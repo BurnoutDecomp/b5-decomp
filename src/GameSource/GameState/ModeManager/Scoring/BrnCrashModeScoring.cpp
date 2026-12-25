@@ -1086,13 +1086,6 @@ namespace BrnGameState
     // them (the inlined sites are bare loads).
     // ========================================================================
 
-    // GetCurrentComboCount -- cars in the chain currently running.
-    // X360 (inlined): *(a2+2652) = *(a1+768) == this+0x2E0.
-    s32 CrashModeScoring::GetCurrentComboCount() const
-    {
-        return miCurrentComboCount;      // +0x2E0
-    }
-
 
     // GetNumCarsLeapt -- how many traffic cars the player jumped over this crash.
     // DERIVED (see the banner note): the declaration at BrnCrashModeScoring.h:180 has exactly

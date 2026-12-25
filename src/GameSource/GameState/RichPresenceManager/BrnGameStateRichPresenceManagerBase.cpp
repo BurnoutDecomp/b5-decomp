@@ -332,7 +332,14 @@ void RichPresenceManagerBase::GameParametersChanged(GameStateModuleIO::EGameMode
 {
     mbPlayerIsInLobby = true;
     meLobbyType       = leGameMode;
-    meIsRanked        = lbIsRanked ? E_GAME_RANKED : E_GAME_UNRANKED;
+    if (lbIsRanked)
+    {
+        meIsRanked = E_GAME_RANKED;
+    }
+    else
+    {
+        meIsRanked = E_GAME_UNRANKED;
+    }
 }
 
 // The local player left the lobby (inlined into the same dispatcher's left-lobby arm).

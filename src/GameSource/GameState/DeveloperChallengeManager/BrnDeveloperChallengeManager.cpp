@@ -27,6 +27,7 @@
 #include "GameSource/GameState/Progression/BrnProgressionCarData.h"        // CarData (GetCurrentCarData id)
 #include "GameSource/Resource/BrnDLCManager.h"                                  // BrnResource::g_DLCFeatureAvailability (Beat The Team enabled byte)
 #include "GameSource/GameState/BrnGameStateModule.h"                        // GameStateModule accessors
+#include "GameSource/GameState/BrnGameActions.h"
 #include "GameSource/GameState/BrnGameStateModuleIO.h"                      // PreWorldInputBuffer / OutputBuffer / TimerStatusInterface
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"            // CgsModule::VariableEventQueue<13312,16>::AddEvent / Event
 #include "GameSource/GameState/StreetData/BrnGameStateStreetManager.h"     // StreetManager (mpStreetManager type)
@@ -80,10 +81,6 @@ namespace
     // inlined BaseGameActionQueue::AddGameAction (queue getter, then li r6,8 / li r5,298 / addi r4,&action:
     // BrnBaseGameActionQueue.h's note), and GameBridgeGameStateToX.cpp reads the same 8-byte payload.
     // File-local until the conductor moves it into BrnGameActions.h.
-    struct DeveloperChallengesCompletedAction : public GameStateModuleIO::GameAction<GameStateModuleIO::E_ACTION_DEVELOPER_CHALLENGES_COMPLETED>
-    {
-        CgsContainers::FastBitArray<15> mCompleted;
-    };
 }
 
 // ----------------------------------------------------------------------------
@@ -582,7 +579,7 @@ void DeveloperChallengeManager::PreWorldUpdate(const GameStateModuleIO::PreWorld
 
             // GameStateModuleIO::GameActionQueue is the real VariableEventQueue<13312,16> typedef now
             // and GetGameActionQueue() is bodied + mounted (BrnGameStateModuleIO.cpp).
-            DeveloperChallengesCompletedAction lCompletedChallenges;
+            GameStateModuleIO::DeveloperChallengesCompletedAction lCompletedChallenges;
             lCompletedChallenges.mCompleted = maCompletedChallenges;
             CGS_STATIC_ASSERT((sizeof(lCompletedChallenges) == 8), "FastBitArray<15> is the single u64 the console posts (li r6, 8 @0x8238D810)");
             lpOutput->GetGameActionQueue()->AddGameAction(lCompletedChallenges);

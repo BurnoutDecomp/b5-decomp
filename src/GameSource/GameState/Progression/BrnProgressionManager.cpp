@@ -4039,9 +4039,9 @@ void ProgressionManager::UpdatePlayerMedals(GsmIO::GameActionQueue* lpGameAction
 
     OnTrophyUnlock(KI_TROPHY_TYPE_MEDAL_TOTAL);
 
-    lSendPlayerMedalAction.mi16TotalWins = static_cast<s16>(luRankWin);
-    lSendPlayerMedalAction.mi16Field02 = static_cast<s16>(luNonRankWin);
-    lSendPlayerMedalAction.mi16Field04 = static_cast<s16>(luSpecialEventsWonBefore);
+    lSendPlayerMedalAction.muGoldMedals = static_cast<u16>(luRankWin);
+    lSendPlayerMedalAction.muSilverMedals = static_cast<u16>(luNonRankWin);
+    lSendPlayerMedalAction.muBronzeMedals = static_cast<u16>(luSpecialEventsWonBefore);
     CGS_ASSERT_AT(mi8ProgressionRank >= 0, "mi8CurrentProgressionRank >= 0", KAC_PROGMGR_FILE, 723);
 
     if (!PlayerHasFinishedLastRank())
@@ -4056,7 +4056,7 @@ void ProgressionManager::UpdatePlayerMedals(GsmIO::GameActionQueue* lpGameAction
     {
         liWinsForNextRank = -1;
     }
-    lSendPlayerMedalAction.mi16WinsToNextRank = static_cast<s16>(liWinsForNextRank);
+    lSendPlayerMedalAction.muNumMedalsToNextRank = static_cast<s16>(liWinsForNextRank);
     lpGameActionQueue->AddGameAction(lSendPlayerMedalAction);
 
     CheckForSpecialCarUnlocks();

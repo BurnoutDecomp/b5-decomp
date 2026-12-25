@@ -858,13 +858,13 @@ namespace BrnGui
             {
                 // GuiPlayerInfoResponse: adopt the car the responding player is on. The
                 // committed id is copied straight into the desired slot (so no
-                // TriggerSetupCar fires for it) and remembered as the drop-in car. mCarId at +0x20 is
-                // DWARF's mPlayerInfo.GetCarId() (X360 ld r11, 0x20(r30) at 0x824D7A24).
+                // TriggerSetupCar fires for it) and remembered as the drop-in car. DWARF: mPlayerInfo.GetCarId()
+                // (X360 ld r11, 0x20(r30) at 0x824D7A24).
                 const GuiPlayerInfoResponse* lpPlayerInfo =   // DWARF cpp:350
                     reinterpret_cast<const GuiPlayerInfoResponse*>(lpEvent);
 
                 // Store order is ARTIST's (0x824D7A3C 0x290, 0x7A44 0x2B0, 0x7A48/0x7A4C the two-qword copy at 0x2A0).
-                mCurrentSetupInfo.mCarId = lpPlayerInfo->mCarId;
+                mCurrentSetupInfo.mCarId = lpPlayerInfo->mPlayerInfo.GetCarId();
                 miMostRecentDropInId     = mCurrentSetupInfo.mCarId;   // one load of the record's id (0x824D7A24)
                 mDesiredSetupInfo        = mCurrentSetupInfo;   // id + selectable (X360 two-qword copy)
 

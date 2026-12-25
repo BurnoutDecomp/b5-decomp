@@ -275,7 +275,7 @@ namespace GameStateModuleIO
     // Native timer and frame-rate request interfaces exposed by OutputBuffer.
     typedef CgsSystem::TimerRequestInterface OutputBufferTimerRequestInterface;
     typedef CgsSystem::FrameRateTypeRequestInterface OutputBufferFrameRateTypeReqInterface;
-    typedef CgsModule::VariableEventQueue<18432, 16> OutputBufferGuiEventQueue;
+    typedef CgsGui::GuiEventQueueBase<18432, 16> OutputBufferGuiEventQueue;
 
     // ========================================================================
     // Minimal member types homed by the class:BrnGameState catch-all TU's remaining

@@ -1490,9 +1490,9 @@ namespace BrnGui
         // DWARF BrnGuiCache.h:746, header-inline: the cached record by value (ARTIST 0x8247FE6C..0x8247FE88 copies its
         // three words straight out of the cache).
         GuiEventChangeDistrict GetDistrictEvent() const          { return mCachedDistrictEvent; }
-        s32  GetChangeDistrictCounty() const                     { return mCachedDistrictEvent.meCounty; }
-        s32  GetChangeDistrictDistrict() const                   { return mCachedDistrictEvent.meDistrict; }
-        bool IsChangeDistrictConsumed() const                    { return mCachedDistrictEvent.mu8Consumed != 0; }
+        s32  GetChangeDistrictCounty() const                     { return mCachedDistrictEvent.mNewWorldRegion.GetCounty(); }
+        s32  GetChangeDistrictDistrict() const                   { return mCachedDistrictEvent.mNewWorldRegion.GetDistrict(); }
+        bool IsChangeDistrictConsumed() const                    { return mCachedDistrictEvent.mbProcessed; }
 
         // ADDITIVE GROW (BrnCrashNavMap wave J): the gate byte for the friend-selected
         // road-rule score prompts. X360-INLINED as a BYTE load (`lbz r11, 0x4B50(cache)` at

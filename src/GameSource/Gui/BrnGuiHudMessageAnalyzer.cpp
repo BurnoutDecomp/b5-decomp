@@ -2587,12 +2587,9 @@ void HudMessageAnalyzer::HandleRoadRageTargetReached(const GuiEventPlayerReached
 // flag is consulted: DWARF GuiEventRoadRagePlayerDamage (BrnGuiEventTypeDefs.h:2546-2548)
 // is { f32 mfHowCloseToTotalled (+0); bool mbOneMoreCrashToTotalled (+4);
 // bool mbPlayerTotalled (+5) }, and the console tests byte +4 (`lbz 4(r?)` in case 348).
-// The tree's home for the record is still the raw-byte placeholder, so the byte is read
-// through maData[4] exactly as _wB_12.cpp:263 does; upgrading the placeholder to the
-// named DWARF shape belongs to whoever homes the producer.
 void HudMessageAnalyzer::HandleRoadRagePlayerDamageEvent(const GuiEventRoadRagePlayerDamage* lpEvent)
 {
-    if (lpEvent->maData[4])                      // mbOneMoreCrashToTotalled
+    if (lpEvent->mbOneMoreCrashToTotalled)
     {
         mbRoadOneMoreCrashToTotalledPending = true;
     }

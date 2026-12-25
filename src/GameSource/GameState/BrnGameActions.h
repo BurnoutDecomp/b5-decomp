@@ -12,6 +12,7 @@
 #include "GameSource/BurnoutConstants.h"                     // EActiveRaceCarIndex
 #include "GameSource/GameState/BrnGameStateSharedIO.h"       // EPlayerScoringIndex, EPlayerTeam
 #include "GameSource/GameState/SharedIO/BrnGameActionData.h" // PlayerInfo (PlayerInfoResponseAction)
+#include "GameSource/GameState/Progression/BrnProfile.h"      // BrnProgression::ProfileEvent (EventStateResponseAction)
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"  // BrnNetwork::NetworkPlayerID
 #include "GameSource/GameState/ModeManager/GameModes/BrnGameModeParams.h"  // BrnGameState::GameModeParams (PrepareForModeAction payload)
 #include "GameShared/GameClasses/Containers/CgsArray.h"      // Array<T, N> (SetUpAllDriveThrusAction::maDriveThrus)
@@ -519,7 +520,7 @@ enum EGameActionType
     // The PS3 DWARF enumerator is also 15 (BrnGameActions.h:25), i.e. no X360 shift here --
     // consistent with every other sub-53 slot in this enum.
     E_ACTION_COMPLETED_STUNT            = 15,    // DWARF BrnGameActions.h:25 (X360-attested)
-    // ---- The six actions ProcessGameEvents_Group3 posts that had no enumerator. Each value is the
+    // ---- The six actions ProcessGameEvents posts that had no enumerator. Each value is the
     // id the arm posts, with its posted size; the name is the debug-info enumerator the value's band
     // shift lands on, and every record size matches that enumerator's record:
     //   119 size 1   case 37  (+5, the PLAYER_INVULNERABLE / SHUTDOWN_FINISHED band; also the id
@@ -1088,6 +1089,20 @@ enum EGameActionType
     //   83  band +5 (DWARF 78): OnlineCarSelectManager::StartWaitForOnline posts the empty record
     //       (li r5,0x53 ; li r6,1 at ARTIST 0x82388460).
     E_ACTION_CAR_SELECT_ONLINE_END                       = 83,
+    //   The actions only TranslateGameActionsToGuiEvents 0x823E9CE0 reads: DWARF ids +5, +8 and +10.
+    E_ACTION_CAR_SELECT_ONLINE_TIME_LEFT                 = 82,   // DWARF 77
+    E_ACTION_PAUSE_SIMULATION                            = 86,   // DWARF 81
+    E_ACTION_UNPAUSE_SIMULATION                          = 87,   // DWARF 82
+    E_ACTION_UNPAUSE_ONLINE                              = 89,   // DWARF 84
+    E_ACTION_PROMPT_START_OFFLINE_GAME_MODE              = 90,   // DWARF 85
+    E_ACTION_TRIGGER                                     = 109,  // DWARF 104
+    E_ACTION_HUD_MESSAGE_STUNT_PERFORMED                 = 132,  // DWARF 242; the X360 moved the three into the stunt group
+    E_ACTION_HUD_MESSAGE_COMBO_PERFORMED                 = 133,  // DWARF 243
+    E_ACTION_HUD_MESSAGE_STUNT_TIME_UP                   = 134,  // DWARF 244
+    E_ACTION_OFFLINE_REMOVE_CAR_FROM_MODE                = 222,  // DWARF 214
+    E_ACTION_CAR_ADDITION_PRESENTATION_START             = 223,  // DWARF 215
+    E_ACTION_CAR_ADDITION_PRESENTATION_END               = 224,  // DWARF 216
+    E_ACTION_HUD_MESSAGE_WRONG_WAY                       = 251,  // DWARF 241
     //   84  band +5: OnlineCarSelectManager::SendOnlineChangeCarAction posts it (car id +0).
     E_ACTION_CAR_SELECT_ONLINE_SELECT_CAR                = 84,
     //   93 / 95  band +5: GameStateModule::ProcessGameEvents posts 93 (size 1) and 95 (the 0x9C-byte
@@ -1212,8 +1227,7 @@ struct PropSmashReportAction : public GameAction<E_ACTION_PROP_SMASH_PROGRESSION
 {
     typedef CgsContainers::BitArray<300000u> HitPropsBitArray;
 
-    explicit PropSmashReportAction(const HitPropsBitArray* lpabHitPropBitArray)   // :691
-        : mpabHitPropBitArray(lpabHitPropBitArray) {}
+    void SetHitProps(const HitPropsBitArray* lpabHitPropBitArray) { mpabHitPropBitArray = lpabHitPropBitArray; }   // :691
 
     const HitPropsBitArray& GetHitProps() const { return *mpabHitPropBitArray; }   // :687
 
@@ -1485,7 +1499,7 @@ CGS_STATIC_ASSERT((offsetof(AddRivalCarAction, mu8RivalIndex)      == 0xA2), "re
 //     li r6, 0x30 (48) ; li r5, 0x90 (144)
 //
 // ⭐⭐⭐ [FX-SHOWTIME2 2026-09-24] THE HEAD IS RECOVERED AND THE PRODUCER IS LANDED
-// (ProcessGameEvents' case-52 arm, GameStateModule_ProcessGameEvents_wBT_05.cpp). The arm also
+// (ProcessGameEvents' case-52 arm, GameStateModule_ProcessGameEvents.cpp). The arm also
 // copies the event's contact point whole -- `li r11, 0x10 ; lvx128 v0, r25, r11 ; stvx128 v0, r0, rec`
 // @0x823A3DE4..0x823A3DF0 -- so +0x00 is DWARF's `Vector3 mContactPoint` (:3446), and the id is read
 // (`li r5, 0x90`), so the record now carries its GameAction<E_ACTION_JUST_BOUNCED> tag like its
@@ -1503,7 +1517,7 @@ struct JustBouncedAction : public GameAction<E_ACTION_JUST_BOUNCED>
     bool mbFromStationary;   // +0x20 DWARF BrnGameActions.h:3439
     bool mbOnCar;            // +0x21 DWARF BrnGameActions.h:3440
     bool mbBoostedBounce;    // +0x22 DWARF BrnGuiEventTypeDefs.h:4520 via the GUI twin
-    u8   mu8EventByte7;      // +0x23 DWARF mbGoodImpact (:3442); MainDirector case 144 reads it (+0x1E9)
+    bool mbGoodImpact;       // +0x23 DWARF (:3442); MainDirector case 144 reads it (+0x1E9)
     u8   maPad24[0x30 - 0x24]; // +0x24..+0x2F -- outside the store run; posted size is 48.
 };
 CGS_STATIC_ASSERT((sizeof(JustBouncedAction) == 0x30),                      "action 144 wire size (li r6, 0x30)");
@@ -1515,7 +1529,7 @@ CGS_STATIC_ASSERT((offsetof(JustBouncedAction, miEventWord2)           == 0x1C),
 CGS_STATIC_ASSERT((offsetof(JustBouncedAction, mbFromStationary)       == 0x20), "rec+0x20  lbz 4(event)");
 CGS_STATIC_ASSERT((offsetof(JustBouncedAction, mbOnCar)                == 0x21), "rec+0x21  lbz 5(event)");
 CGS_STATIC_ASSERT((offsetof(JustBouncedAction, mbBoostedBounce)        == 0x22), "rec+0x22  lbz 6(event)");
-CGS_STATIC_ASSERT((offsetof(JustBouncedAction, mu8EventByte7)          == 0x23), "rec+0x23  lbz 7(event)");
+CGS_STATIC_ASSERT((offsetof(JustBouncedAction, mbGoodImpact)           == 0x23), "rec+0x23  lbz 7(event)");
 
 // Action 145, 1 byte -- "an extra spin was just applied" (DWARF BrnGameActions.h:3457, no members).
 // [FX-SHOWTIME2 2026-09-24] Producer ProcessGameEvents case 53 @0x823A3E10..0x823A3E20 (`li r6, 1 ;
@@ -2213,13 +2227,15 @@ struct RankInfoResponseAction : public GameAction<E_ACTION_RANK_INFO_RESPONSE>
     s32  GetStuntAttackRankWins() const    { return miStuntAttackRankWins; }
     s32  GetMarkedManRankWins() const      { return miMarkedManRankWins; }
 
+    void SetPlayerHasFinishedLastRank()    { miPlayerRank = KI_PLAYER_HAS_FINISHED_LAST_RANK; }
+
     void SetProgressionRanks(s32 liPlayerRank, s32 liRankCount, s32 liOfflineRace,
                              s32 liRoadRage, s32 liStuntAttack, s32 liMarkedMan);
     void SetProgressionRankEventWins(s32 liOfflineRaceRankWins, s32 liRoadRageRankWins,
                                      s32 liStuntAttackRankWins, s32 liMarkedManRankWins);
 };
 
-// ---- the GUI data-request answers ProcessGameEvents_Group4 and SendAllRivalryData post --------
+// ---- the GUI data-request answers ProcessGameEvents and SendAllRivalryData post --------
 // Names and member types are the debug info's; each layout is the one its post writes.
 
 // Action 186 (case 95): the region the asked-for position lies in.
@@ -3294,7 +3310,7 @@ CGS_STATIC_ASSERT((offsetof(CompletedStuntAction, miCompletedBarrelRolls) == 0x1
 CGS_STATIC_ASSERT((offsetof(CompletedStuntAction, mbSuccessfulLanding) == 0x1C),
               "landing flag at +0x1C (ProcessGameEvents stb @0x823A1994)");
 
-// ===== The records ProcessGameEvents_Group3 posts =====
+// ===== The records ProcessGameEvents posts =====
 // Each is the stack image the arm builds and posts; member names and order are the debug info's
 // (BrnGameActions.h line per member), sizes are the posted sizes.
 
@@ -3506,11 +3522,11 @@ CGS_STATIC_ASSERT((offsetof(JunctionInfoAction, mSpecialEventCarId) == 0x10 &&
 // "Medals update: " debug line.
 struct UpdatePlayerMedalsAction : public GameAction<E_ACTION_UPDATE_PLAYER_MEDALS>
 {
-    s16 mi16TotalWins;        // +0x00 Profile::GetTotalWinCount's first out-param
-    s16 mi16Field02;          // +0x02 FLAG: GetTotalWinCount's per-medal array element [0];
+    u16 muGoldMedals;         // +0x00 Profile::GetTotalWinCount's first out-param
+    u16 muSilverMedals;       // +0x02 FLAG: GetTotalWinCount's per-medal array element [0];
                               //       which medal tier it counts is not attested.
-    s16 mi16Field04;          // +0x04 FLAG: GetTotalWinCount's third out-param
-    s16 mi16WinsToNextRank;   // +0x06 GetTotalWinsForNextRank() - total, clamped at 0;
+    u16 muBronzeMedals;       // +0x04 FLAG: GetTotalWinCount's third out-param
+    u16 muNumMedalsToNextRank;// +0x06 GetTotalWinsForNextRank() - total, clamped at 0;
                               //       -1 when the player is already at the top rank
 };
 CGS_STATIC_ASSERT((sizeof(UpdatePlayerMedalsAction) == 8),
@@ -3646,6 +3662,58 @@ struct CaughtFeverAction : public GameAction<E_ACTION_NETWORK_CAUGHT_FEVER> {};
 CGS_STATIC_ASSERT((sizeof(CaughtFeverAction) == 1), "X360 posts the caught-fever action with size 1");
 
 // DWARF BrnGameActions.h:1582: an empty action. Producer GameStateModule::CheckForAllEventsBeingFound (0x82382530, size 1).
+// DWARF h:5568. ARTIST posts 24 bytes (0x18): the id, then the two types, the index and the flag.
+struct TriggerAction : public GameAction<E_ACTION_TRIGGER>
+{
+    CgsID                           mTriggerId;            // +0x00
+    BrnTrigger::TriggerRegion::Type meTriggerType;         // +0x08
+    BrnTrigger::GenericRegion::Type meGenericRegionType;   // +0x0C (generic regions only)
+    s32                             miTriggerIndex;        // +0x10
+    bool                            mbFirstFrame;          // +0x14
+};
+CGS_STATIC_ASSERT((sizeof(TriggerAction) == 24), "action 109 is posted with size 24");
+
+// DWARF h:1289.
+struct CarAdditionPresentationStartAction : public GameAction<E_ACTION_CAR_ADDITION_PRESENTATION_START>
+{
+    CgsID mRivalID;                             // +0x00
+    CgsID mCarID;                               // +0x08
+    EGlobalRaceCarIndex meAddedCarGlobalIndex;  // +0x10
+    f32   mfPresentationDuration;               // +0x14
+    bool  mbDoCamera;                           // +0x18
+};
+
+// DWARF h:6012.
+struct CarSelectOnlineTimeLeftAction : public GameAction<E_ACTION_CAR_SELECT_ONLINE_TIME_LEFT>
+{
+    f32 mfTimeLeft;
+};
+
+// DWARF h:5827.
+struct EventStateResponseAction : public GameAction<E_ACTION_EVENT_STATE_RESPONSE>
+{
+    CgsContainers::Array<BrnProgression::ProfileEvent, 175> maEvents;
+};
+CGS_STATIC_ASSERT((sizeof(EventStateResponseAction) == 1404), "ARTIST 0x823ED7F8 copies 0x57C bytes");
+
+// DWARF h:2852.
+struct LandmarkInfoResponseAction : public GameAction<E_ACTION_LANDMARK_VARIABLE_INFO_RESPONSE>
+{
+    LandmarkVariableInfo mLandmarkVariableInfo;
+};
+
+// DWARF h:5841.
+struct GameStatsResponseAction : public GameAction<E_ACTION_GAME_STATS_RESPONSE>
+{
+    GameStats mGameStats;
+};
+
+// X360-only action 298: the PS3 build has no developer challenges.
+struct DeveloperChallengesCompletedAction : public GameAction<E_ACTION_DEVELOPER_CHALLENGES_COMPLETED>
+{
+    CgsContainers::FastBitArray<15> mCompleted;
+};
+
 struct AllEventsDiscoveredAction : public GameAction<E_ACTION_ALL_EVENTS_DISCOVERED> {};
 CGS_STATIC_ASSERT((sizeof(AllEventsDiscoveredAction) == 1), "X360 posts action 202 with size 1");
 
@@ -3836,19 +3904,19 @@ public:   // class key: ARTIST mangles it `V` (AddEvent<Message<ShowModeResultsA
     f32  mfCurrentGameCompletePercentage; // +0xD0 ProgressionManager::OnEventFinishUpdateProfile
     s32  miNumLossesForGameMode;          // +0xD4 ModeManager::ShowModeResults (Profile loss count)
     u8   maPadD8[0x02];       // +0xD8..+0xD9
-    u8   mu8FieldDA;          // +0xDA FLAG
-    u8   mu8FieldDB;          // +0xDB FLAG
-    u8   mu8FieldDC;          // +0xDC FLAG
+    bool mu8FieldDA;          // +0xDA FLAG
+    bool mu8FieldDB;          // +0xDB FLAG
+    bool mu8FieldDC;          // +0xDC FLAG
     u8   maPadDD[1];          // +0xDD
-    u8   mbHasField40;        // +0xDE gate for the +0x40 qword copy  FLAG (name from its use)
-    u8   mbHasBlock58;        // +0xDF gate for the +0x58 block copy  FLAG (name from its use)
-    u8   mu8FieldE0;          // +0xE0 FLAG
-    u8   mu8FieldE1;          // +0xE1 also the whole payload of GuiEventTriggerOnlinePostEvent(320)
-    u8   mu8FieldE2;          // +0xE2 FLAG
-    u8   mu8FieldE3;          // +0xE3 FLAG
-    u8   mbIsOnlinePostEvent; // +0xE4 picks the online (320) vs offline (GuiEvent<291>) post-event
+    bool mbHasField40;        // +0xDE gate for the +0x40 qword copy  FLAG (name from its use)
+    bool mbHasBlock58;        // +0xDF gate for the +0x58 block copy  FLAG (name from its use)
+    bool mu8FieldE0;          // +0xE0 FLAG
+    bool mu8FieldE1;          // +0xE1 also the whole payload of GuiEventTriggerOnlinePostEvent(320)
+    bool mu8FieldE2;          // +0xE2 FLAG
+    bool mu8FieldE3;          // +0xE3 FLAG
+    bool mbIsOnlinePostEvent; // +0xE4 picks the online (320) vs offline (GuiEvent<291>) post-event
                               //       request, and gates the autosave request at the arm's tail
-    u8   mu8FieldE5;          // +0xE5 IDENTITY: the director's post-event gate. MainDirector's
+    bool mu8FieldE5;          // +0xE5 IDENTITY: the director's post-event gate. MainDirector's
                               //       game-action arm for this record pushes E_EVENT_STATE_POST_EVENT
                               //       onto GameState::mEventState only when this byte is set, so it
                               //       is what starts the post-event camera. FLAG: the producer-side

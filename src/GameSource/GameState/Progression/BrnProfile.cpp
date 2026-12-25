@@ -881,43 +881,6 @@ bool Profile::IsDriveThruDiscoverd(CgsID lId, BrnTrigger::GenericRegion::Type le
 }
 
 // ====================================================================================
-// Profile::GetNumDriveThrusDiscovered  @ 0x823619F8
-// How many of that category have been found -- the same five-case switch, each arm a
-// Set::GetLength on the same set (asm jump table @0x82361A20: case 0 -> this+42520 via
-// Set<CgsID,5>::GetLength, 1 -> +42712 (14), 2 -> +42568 (11), 3 -> +42664 (5),
-// 4 -> +42832 (11)); the default arm streams the same assert (BrnProfile.h:2538) and
-// returns 0. The capacities the jump table's GetLength instantiations name are exactly the
-// five declared set widths, which is what pins each arm to its member.
-// ====================================================================================
-s32 Profile::GetNumDriveThrusDiscovered(BrnTrigger::GenericRegion::Type leType) const
-{
-    switch (leType)
-    {
-    case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:
-        return static_cast<s32>(mJunkYardsDriveThruSet.GetLength());
-
-    case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:
-        return static_cast<s32>(mBodyShopsDriveThruSet.GetLength());
-
-    case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:
-        return static_cast<s32>(mPaintShopsDriveThruSet.GetLength());
-
-    case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION:
-        return static_cast<s32>(mGasStationsDriveThruSet.GetLength());
-
-    case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:
-        return static_cast<s32>(mCarParksDriveThruSet.GetLength());
-
-    default:
-        CGS_FAIL_STREAM_AT("We must know what type of drive through this is! Right now we don't\n",
-                             CGS_ARTIST_FILE_BRNPROFILE, 2538);
-        break;
-    }
-
-    return 0;   // X360 `result = 0` on the assert arm
-}
-
-// ====================================================================================
 // THE THREE CALLER-NAMED ALIASES DriveThruManager::UnlockCarChallengeForCar NEEDS.
 //
 // ⚠️⚠️ NONE OF THESE THREE NAMES IS IN THE BINARY OR IN THE DWARF. The DecFIGS

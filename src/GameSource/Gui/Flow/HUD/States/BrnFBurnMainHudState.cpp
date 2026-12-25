@@ -1041,12 +1041,12 @@ namespace BrnGui
             mDistrictMarker.Update();
 
             GuiEventChangeDistrict lDistrictChange = mpCache->GetDistrictEvent();   // :1059
-            if (!lDistrictChange.mu8Consumed ||
-                (mbFirstFrame && lDistrictChange.meDistrict != BrnWorld::E_DISTRICT_INVALID))
+            if (!lDistrictChange.mbProcessed ||
+                (mbFirstFrame && lDistrictChange.mNewWorldRegion.GetDistrict() != BrnWorld::E_DISTRICT_INVALID))
             {
-                mDistrictMarker.SetCounty(static_cast<BrnWorld::ECounty>(lDistrictChange.meCounty));
-                mDistrictMarker.SetDistrict(static_cast<BrnWorld::EDistrict>(lDistrictChange.meDistrict));
-                lDistrictChange.mu8Consumed = 1;
+                mDistrictMarker.SetCounty(lDistrictChange.mNewWorldRegion.GetCounty());
+                mDistrictMarker.SetDistrict(static_cast<BrnWorld::EDistrict>(lDistrictChange.mNewWorldRegion.GetDistrict()));
+                lDistrictChange.mbProcessed = true;
                 mpCache->RecEvent(&lDistrictChange, 169, static_cast<s32>(sizeof(lDistrictChange)));
                 mbFirstFrame = false;
             }

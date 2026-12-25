@@ -2725,20 +2725,12 @@ void GameStateModule::RequestStreamingForVehicleSelection(GameStateModuleIO::Gam
     const u32 luMaxNeighbours       = E_ACTIVE_RACE_CAR_INDEX_COUNT - 1;
     const u32 luMaxCountPerSide     = E_ACTIVE_RACE_CAR_INDEX_COUNT / 2;
 
-    u32 luNextCount;
-    if (lCars.GetLength() != 0)
-    {
-        luNextCount = lCars.GetLength() - luCurrentVehicleIndex - 1;
-        if (luNextCount >= luMaxNeighbours)
-        {
-            luNextCount = luMaxNeighbours;
-        }
-    }
-    else
-    {
-        luNextCount = 0;
-    }
     u32 luPrevCount = luCurrentVehicleIndex;
+    u32 luNextCount = (lCars.GetLength() != 0) ? lCars.GetLength() - luCurrentVehicleIndex - 1 : 0;
+    if (luNextCount >= luMaxNeighbours)
+    {
+        luNextCount = luMaxNeighbours;
+    }
     if (luPrevCount >= luMaxNeighbours)
     {
         luPrevCount = luMaxNeighbours;
@@ -2751,7 +2743,7 @@ void GameStateModule::RequestStreamingForVehicleSelection(GameStateModuleIO::Gam
         lRequestAction.mauExtraInfoFlags[1] = 2;
         liCount = 2;
 
-        u32 luSlot = 2;
+        u32 luSlot;
         if (luPrevCount != 0)
         {
             if (luNextCount >= luMaxCountPerSide)
@@ -2760,13 +2752,17 @@ void GameStateModule::RequestStreamingForVehicleSelection(GameStateModuleIO::Gam
             }
             luSlot = 3;   // entry 2 belongs to the first car behind
         }
-
-        for (u32 luIndex = 1; luIndex < luNextCount; ++luIndex, ++luSlot)
+        else
         {
-            ++liCount;
+            luSlot = 2;
+        }
+
+        for (u32 luIndex = 1; luIndex < luNextCount; ++luSlot, ++luIndex)
+        {
             lRequestAction.maCars[luSlot]            = lCars.GetItem(luCurrentVehicleIndex + luIndex + 1);
             lRequestAction.mauExtraInfoFlags[luSlot] = 2;
             lRequestAction.maiPriorities[luSlot]     = static_cast<s8>(luIndex + 1);
+            ++liCount;
             CGS_ASSERT_AT(liCount <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "liCount <= BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 7525);
         }
     }
@@ -2779,17 +2775,16 @@ void GameStateModule::RequestStreamingForVehicleSelection(GameStateModuleIO::Gam
         lRequestAction.maiPriorities[luSlot]     = 1;
         ++liCount;
 
-        if (luPrevCount > 1)
+        for (u32 luIndex = 1; luIndex < luPrevCount; ++luIndex)
         {
-            u32 luIndex = 1;
-            do
+            lRequestAction.maCars[liCount]            = lCars.GetItem(luCurrentVehicleIndex - luIndex - 1);
+            lRequestAction.mauExtraInfoFlags[liCount] = 0;
+            lRequestAction.maiPriorities[liCount]     = static_cast<s8>(luIndex + 1);
+            ++liCount;
+            if (liCount == E_ACTIVE_RACE_CAR_INDEX_COUNT)
             {
-                lRequestAction.maCars[liCount] = lCars.GetItem(luCurrentVehicleIndex - luIndex - 1);
-                ++luIndex;
-                lRequestAction.mauExtraInfoFlags[liCount] = 0;
-                lRequestAction.maiPriorities[liCount]     = static_cast<s8>(luIndex);
-                ++liCount;
-            } while (liCount != E_ACTIVE_RACE_CAR_INDEX_COUNT && luIndex < luPrevCount);
+                break;
+            }
         }
     }
 

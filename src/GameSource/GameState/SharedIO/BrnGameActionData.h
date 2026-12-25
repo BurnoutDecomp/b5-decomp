@@ -25,6 +25,7 @@ struct PlayerInfo
                    s32         liCarUnlockedCount,
                    s32         liTotalViolationPoints,
                    s32         liRank);
+    CgsID GetCarId() const { return mCarId; }   // CarSelectMain reads it (ld r11, 0x20(r30) at 0x824D7A24)
 
 private:
     static const s32 KI_NAME_LENGTH = 32;   // strncpy count (X360: li r5, 0x20)
@@ -160,13 +161,20 @@ struct GameStats
     s32  GetTotalRoads() const        { return miTotalRoads; }
     void SetTotalRoads(s32 liRoads)   { miTotalRoads = liRoads; }
 
-    s32  GetMaxStuntElementPerCounty(s32 leStuntElementType, s32 leCounty) const
-    { return maaiMaxStuntElementsPerCounty[leStuntElementType][leCounty]; }
+    // Both getters: ARTIST expands all six calls (0x823ECB7C..0x823ECC70) and holds no copy.
+    __forceinline s32 GetMaxStuntElementPerCounty(s32 leStuntElementType, BrnWorld::ECounty leCounty) const
+    {
+        CGS_ASSERT_AT(leCounty < BrnWorld::E_COUNTY_VALID_COUNT, "leCounty < BrnWorld::E_COUNTY_VALID_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 504 /* ARTIST 0x823ECC00 */);
+        return maaiMaxStuntElementsPerCounty[leStuntElementType][leCounty];
+    }
     void SetMaxStuntElementPerCounty(s32 leStuntElementType, s32 leCounty, s32 liCount)
     { maaiMaxStuntElementsPerCounty[leStuntElementType][leCounty] = liCount; }
 
-    s32  GetCurrentStuntElementPerCounty(s32 leStuntElementType, s32 leCounty) const
-    { return maaiCurrentStuntElementsPerCounty[leStuntElementType][leCounty]; }
+    __forceinline s32 GetCurrentStuntElementPerCounty(s32 leStuntElementType, BrnWorld::ECounty leCounty) const
+    {
+        CGS_ASSERT_AT(leCounty < BrnWorld::E_COUNTY_VALID_COUNT, "leCounty < BrnWorld::E_COUNTY_VALID_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 514 /* ARTIST 0x823ECB88 */);
+        return maaiCurrentStuntElementsPerCounty[leStuntElementType][leCounty];
+    }
     void SetCurrentStuntElementPerCounty(s32 leStuntElementType, s32 leCounty, s32 liCount)
     { maaiCurrentStuntElementsPerCounty[leStuntElementType][leCounty] = liCount; }
 

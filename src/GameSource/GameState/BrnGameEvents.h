@@ -949,7 +949,7 @@ struct BuddyRemovedEvent : public GameEvent<E_EVENT_BUDDY_REMOVED>
     CgsNetwork::PlayerName mRemovedBuddyName;   // 0x00 (16B)
 };
 
-// ===== GUI data-request payloads (GameStateModule::ProcessGameEvents_Group4) =====
+// ===== GUI data-request payloads (GameStateModule::ProcessGameEvents) =====
 // Names and types are the debug info's; every offset is the one the ProcessGameEvents arm loads.
 
 // The GUI asks for the preset race that starts at one landmark (`lhz` of +0x00).
@@ -1215,7 +1215,7 @@ struct VehicleImpactEvent : public GameEvent<E_EVENT_VEHICLE_IMPACT>
     s32 meVictimActiveRaceCarIndex;    // 0x08 (:1329, EActiveRaceCarIndex)
 };
 
-// ---- The crash / pickup / training payloads ProcessGameEvents_Group3 reads. Member names and
+// ---- The crash / pickup / training payloads ProcessGameEvents reads. Member names and
 // types are the debug info's (BrnGameEvents.h line per member); every offset is the arm's own load.
 
 // The player's car was placed on track (id 37, DWARF h:1155, no members; posted with size 1 at 0x822F4700).

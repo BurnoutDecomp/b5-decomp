@@ -1204,7 +1204,7 @@ void GuiModule::Destruct()
                     reinterpret_cast<const GuiEventPrepareForInvite*>(lpEvent);   // DWARF lpInviteEvent: the queue record is the payload (ARTIST reads it at +0)
                 CGS_ASSERT_AT(lpInviteEvent != NULL, "lpInviteEvent != NULL", CGS_ARTIST_FILE, 2136);
                 mbPerformingInvite = false;
-                mbInviteRequiresLogin = *reinterpret_cast<const bool*>(lpInviteEvent->maData);   // ARTIST 0x825283E8 lbz/stbx: the byte is copied without a != 0 test
+                mbInviteRequiresLogin = lpInviteEvent->mbIsLocalUserChangeNeeded;   // ARTIST 0x825283E8
                 break;
             }
             case 493:
@@ -1469,7 +1469,7 @@ void GuiModule::Destruct()
             {
                 const GuiGamePausedEvent* lpPausedEvent = reinterpret_cast<const GuiGamePausedEvent*>(lpEvent);   // DWARF lpPausedEvent: the queue record is the payload (ARTIST reads it at +0)
                 CGS_ASSERT_AT(lpPausedEvent != NULL, "lpPausedEvent", CGS_ARTIST_FILE, 2607);
-                if (lpPausedEvent->maData[4] && mbProfileAutosavePending)
+                if (lpPausedEvent->mbGamePaused && mbProfileAutosavePending)
                     lbForceAutosave = true;
                 break;
             }

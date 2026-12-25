@@ -230,8 +230,15 @@ enum EHUDFSMs
 };
 
 // DWARF BrnGuiEventTypeDefs.h:925: the in-game HUD FSM resource names, one per EHUDFSMs
-// (X360 table @0x820654E4: "BRNBOOTFSM", "BRNFBFSM", "BRNEVENTFSM", "BRNONHUDFSM").
-extern const char* const KAPC_INGAME_FSM_NAMES[E_GUI_HUD_NUMSFSMS];
+// (X360 table @0x820654E4). One internal copy per unit: the game unit holds the four strings 0x82034DC8..0x82034DEC of a
+// table it never reads; ShowtimeInstantResultsState::OnLeave 0x824C6028 loads its name from it (`lwz r3, 4(r11)`).
+const char* const KAPC_INGAME_FSM_NAMES[E_GUI_HUD_NUMSFSMS] =
+{
+    "BRNBOOTFSM",
+    "BRNFBFSM",
+    "BRNEVENTFSM",
+    "BRNONHUDFSM",
+};
 
 // DecFIGS BrnGuiEventTypeDefs.h:3556; ARTIST BridgeGuiToGame
 //823CBA30..BA6C copies this raw16-byte event362 into SnapShotRequest.
@@ -1680,11 +1687,8 @@ CGS_STATIC_ASSERT((sizeof(GuiEventRoadRuleNewRulers) == 8), "AddGuiEvent<GuiEven
 class GuiEventChangeDistrict : public CgsGui::GuiEvent<169>
 {
 public:
-    s32 meCounty;               // +0x00 BrnWorld::ECounty
-    s32 meDistrict;             // +0x04 BrnWorld::EDistrict
-    u8  mu8Consumed;            // +0x08 0 == fresh, 1 == consumed by the HUD marker
-    u8  maPad[3];               // +0x09..+0x0B
-    s32 GetEventType() const { return 169; }
+    BrnWorld::WorldRegion mNewWorldRegion;   // +0x00 DWARF h:1398
+    bool                  mbProcessed;       // +0x08 DWARF h:1399: 0 == fresh, 1 == consumed by the HUD marker
 };
 CGS_STATIC_ASSERT((sizeof(GuiEventChangeDistrict) == 12), "GuiEventChangeDistrict stays the 12-byte record the cache copies");
 
@@ -2305,10 +2309,7 @@ CGS_STATIC_ASSERT((sizeof(GuiEventCarJoinedEvent) == 16), "X360 AddGuiEvent size
 // HudMessageAnalyzer::HandleEliminatedEvent reads its byte: the cache decrements
 // miOpponentsInEvent and the handler formats that count. Preserve a one-byte raw tag without
 // assigning an unattested payload meaning.
-struct GuiEventCarEliminatedFromEvent
-{
-    s32 GetEventType() const { return 151; }
-};
+typedef CgsGui::GuiEvent<151> GuiEventCarEliminatedFromEvent;
 CGS_STATIC_ASSERT((sizeof(GuiEventCarEliminatedFromEvent) == 1), "ARTIST GUI151 is a one-byte tag");
 
 // DWARF :4528 (PS3 GuiEvent<217>; X360 id 219, record 8 bytes). "All collectibles of
@@ -3444,7 +3445,7 @@ CGS_STATIC_ASSERT((offsetof(GuiRoadRageScoreUpdate, miTargetTakedowns) == 0x04),
 // (CgsGuiModule_AddGuiEvent_Inst.cpp:140) is unaffected.
 //
 // Pinned at BOTH ends, field for field:
-//   producer  BrnGame::TranslateEventFlowGameActionToGuiEvent case 23 -- the console's
+//   producer  BrnGameModule::TranslateGameActionsToGuiEvents case 23 -- the console's
 //             GameBridgeGameStateToX @0x823EADCC..0x823EAFD0 store map, transcribed in
 //             GameSource/Game/GameBridgeGameStateToX_EventFlowGuiEvents.cpp (the TU-local
 //             `PrepareForModeStartWire93` this type supersedes -- see the conductor request).

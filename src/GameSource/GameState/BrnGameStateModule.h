@@ -406,30 +406,10 @@ private:
 
     void  ClearData();
 
-    void ProcessGameEvents(const GameStateModuleIO::GameEventQueue*      lpGameEventQueue,
-                           GameStateModuleIO::GameActionQueue*           lpActionQueue,
-                           const GameStateModuleIO::PreWorldInputBuffer* lpPreWorldInput,
+    void ProcessGameEvents(const GameStateModuleIO::GameEventQueue*      lpEventQueue,
+                           GameStateModuleIO::GameActionQueue*           lpOutputActionQueue,
+                           const GameStateModuleIO::PreWorldInputBuffer* lpInput,
                            GameStateModuleIO::OutputBuffer*              lpOutput);
-    void ProcessGameEvents_Group1(s32 liEventType, const CgsModule::Event* lpEvent,
-                                  GameStateModuleIO::GameActionQueue* lpActionQueue,
-                                  const GameStateModuleIO::PreWorldInputBuffer* lpPreWorldInput,
-                                  GameStateModuleIO::OutputBuffer* lpOutput);
-    void ProcessGameEvents_Group2(s32 liEventType, const CgsModule::Event* lpEvent,
-                                  GameStateModuleIO::GameActionQueue* lpActionQueue,
-                                  const GameStateModuleIO::PreWorldInputBuffer* lpPreWorldInput,
-                                  GameStateModuleIO::OutputBuffer* lpOutput);
-    void ProcessGameEvents_Group3(s32 liEventType, const CgsModule::Event* lpEvent,
-                                  GameStateModuleIO::GameActionQueue* lpActionQueue,
-                                  const GameStateModuleIO::PreWorldInputBuffer* lpPreWorldInput,
-                                  GameStateModuleIO::OutputBuffer* lpOutput);
-    void ProcessGameEvents_Group4(s32 liEventType, const CgsModule::Event* lpEvent,
-                                  GameStateModuleIO::GameActionQueue* lpActionQueue,
-                                  const GameStateModuleIO::PreWorldInputBuffer* lpPreWorldInput,
-                                  GameStateModuleIO::OutputBuffer* lpOutput);
-    void ProcessGameEvents_Group5(s32 liEventType, const CgsModule::Event* lpEvent,
-                                  GameStateModuleIO::GameActionQueue* lpActionQueue,
-                                  const GameStateModuleIO::PreWorldInputBuffer* lpPreWorldInput,
-                                  GameStateModuleIO::OutputBuffer* lpOutput);
 
     void ProcessStreamingCompleteEvent(const GameStateModuleIO::StreamingCompleteEvent* lpEvent,
                                        GameStateModuleIO::GameActionQueue*              lpActionQueue);

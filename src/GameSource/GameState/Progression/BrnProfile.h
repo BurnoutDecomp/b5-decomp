@@ -1477,6 +1477,35 @@ __forceinline bool Profile::IsDeveloperChallengeComplete(s32 liChallengeIndex) c
 {
     return mDeveloperChallengesCompleted.IsBitSet(static_cast<u32>(liChallengeIndex));
 }
+
+// ARTIST 0x823619F8, its assert names this header (:2538) and TranslateGameActionsToGuiEvents 0x823ECABC inlines it.
+inline s32 Profile::GetNumDriveThrusDiscovered(BrnTrigger::GenericRegion::Type leType) const
+{
+    switch (leType)
+    {
+    case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:
+        return static_cast<s32>(mJunkYardsDriveThruSet.GetLength());
+
+    case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:
+        return static_cast<s32>(mBodyShopsDriveThruSet.GetLength());
+
+    case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:
+        return static_cast<s32>(mPaintShopsDriveThruSet.GetLength());
+
+    case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION:
+        return static_cast<s32>(mGasStationsDriveThruSet.GetLength());
+
+    case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:
+        return static_cast<s32>(mCarParksDriveThruSet.GetLength());
+
+    default:
+        CGS_FAIL_STREAM_AT("We must know what type of drive through this is! Right now we don't\n",
+                             CGS_ARTIST_FILE_BRNPROFILE, 2538);
+        break;
+    }
+
+    return 0;   // X360 `result = 0` on the assert arm
+}
 }
 
 #endif // BRN_PROFILE_H

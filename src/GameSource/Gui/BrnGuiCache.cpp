@@ -256,9 +256,8 @@ namespace BrnGui
         mpProfile              = 0;
         mStateLoadingHelper.Construct();
 
-        mCachedDistrictEvent.meDistrict  = BrnWorld::E_DISTRICT_INVALID;
-        mCachedDistrictEvent.meCounty    = BrnWorld::WorldRegion::DistrictToCounty(BrnWorld::E_DISTRICT_INVALID);
-        mCachedDistrictEvent.mu8Consumed = 0;
+        mCachedDistrictEvent.mNewWorldRegion.Construct(BrnWorld::E_DISTRICT_INVALID);
+        mCachedDistrictEvent.mbProcessed = false;
         muNumActiveLandmarks = 0;
 
         std::memset(&mOfflinePostEventData, 0, sizeof(mOfflinePostEventData));
@@ -1842,7 +1841,7 @@ namespace BrnGui
         // X360 GuiCache::RecEvent @0x8250DDF0, `jumptable 8250DE3C case 89` @0x8250E7E0
         // (the first sub-switch rebases by -4, so jump-table case N == GUI event id N + 4;
         // 89 + 4 == 93 == GuiEventPrepareForModeStart). Producer:
-        // BrnGame::TranslateEventFlowGameActionToGuiEvent's case-23 arm
+        // BrnGameModule::TranslateGameActionsToGuiEvents' case 23
         // (GameBridgeGameStateToX_EventFlowGuiEvents.cpp:509), mounted and called.
         //
         // ⛔ WHY THIS ARM IS THE #1 BLOCKER IT IS. meGameModeType had NO writer anywhere in

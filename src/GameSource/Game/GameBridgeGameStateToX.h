@@ -37,25 +37,6 @@ namespace BrnGame
     // Returns "ERROR - UNKNOWN TRAINING TYPE" for the unused/gap indices.
     const char* ConvertTrainingTypeToStringId(BrnProgression::ETrainingType leTrainingType);
 
-    // [stuntrace wave E1, 2026-08-26] The event-flow slice of TranslateGameActionsToGuiEvents
-    // (actions 23/37/38/39/44/47/200/201). Called from the drain walk's default arm
-    // in GameBridgeGameStateToX_StuntGuiEvents.cpp; returns true when it consumed the action.
-    // Body: GameBridgeGameStateToX_EventFlowGuiEvents.cpp.
-    bool TranslateEventFlowGameActionToGuiEvent(
-        s32 liActionType,
-        const CgsModule::Event* lpAction,
-        CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput,
-        const BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput);
-
-    // The free-roam slice of TranslateGameActionsToGuiEvents (junkyard, drive-thru discovery,
-    // refusals and closing, landmark areas, the super-jump name and failure, the sat-nav switch).
-    // Called from the default arm of TranslateEventFlowGameActionToGuiEvent; returns true when it
-    // consumed the action. Body: GameBridgeGameStateToX_EventFlowGuiEvents_wZ_00.cpp.
-    bool TranslateFreeRoamGameActionToGuiEvent(
-        s32 liActionType,
-        const CgsModule::Event* lpAction,
-        CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput);
-
 } // namespace BrnGame
 
 #include "GameShared/GameClasses/Gui/CgsGuiModuleIO.h"   // CgsGui::CgsGuiModuleIO::InputBuffer::GetGuiEvents()

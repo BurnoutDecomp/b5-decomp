@@ -3208,7 +3208,7 @@ void EffectsModule::HandleShowtimeTrafficBounce(
 
     // :2690 -- 0x82292994..0x822929FC: playback, or a bounce on a car with a good impact.
     const bool lbVehicleImpact = IsReplayPlayback(mEffectsSerialiser.GetMode())
-                              ? true : (lpJustBouncedAction->mbOnCar && lpJustBouncedAction->mu8EventByte7 != 0);
+                              ? true : (lpJustBouncedAction->mbOnCar && lpJustBouncedAction->mbGoodImpact);
     if (!lbVehicleImpact)
     {
         return;

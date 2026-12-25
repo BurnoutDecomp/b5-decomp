@@ -752,8 +752,10 @@ namespace BrnGameState
             // Style applied to the flyby message (X360 Prepare defaults to NEUTRAL == 1).
             enum EMessageStyle
             {
-                E_MESSAGE_STYLE_INVALID = 0,
+                E_MESSAGE_STYLE_GOOD    = 0,
                 E_MESSAGE_STYLE_NEUTRAL = 1,
+                E_MESSAGE_STYLE_BAD     = 2,
+                E_MESSAGE_TYPE_COUNT    = 3,
             };
 
             void Prepare();   // X360 cpp:267 (inlined into FlybyData::Prepare): per-slot reset.
@@ -778,6 +780,7 @@ namespace BrnGameState
 
             // X360 0x821F2A90. Indexed accessor for one of the rival records. Bounds asserts at
             // BrnGameStateSharedIO.h:1110/1111.
+            s32 GetNumberOfCarsToShow() const { return miNumberOfCars; }     // DWARF h:990 (PS3), header-inline
             const FlybyRivalData* GetCarFlybyData(s32 liRivalIndex) const;   // DWARF BrnGameStateSharedIO.h
 
             s32            miNumberOfCars;                               // +0x00

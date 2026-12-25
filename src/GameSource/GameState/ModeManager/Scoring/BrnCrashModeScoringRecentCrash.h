@@ -78,7 +78,7 @@ struct CrashModeScoring
     // Declared-only: the bodies (and CrashModeScoring's full member layout / remaining methods) belong
     // to the BrnCrashModeScoring.cpp TU -- grow this home in place when that lands, do NOT fork.
     s32 GetScoreMultiplier() const { return miScoreMultiplier; }     // BrnCrashModeScoring.h:171
-    s32 GetCurrentComboCount() const;   // BrnCrashModeScoring.h:174
+    s32 GetCurrentComboCount() const { return miCurrentComboCount; }  // BrnCrashModeScoring.h:174
     s32 GetNumCarsLeapt() const;        // BrnCrashModeScoring.h:180
     f32 GetBestAirTime() const;         // BrnCrashModeScoring.h:183 (reads mfLongestJumpAirTime, +0x31C)
     f32 GetDistanceTravelled() const;   // BrnCrashModeScoring.h:186 (+0x308)
