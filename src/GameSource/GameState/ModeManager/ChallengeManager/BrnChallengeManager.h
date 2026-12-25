@@ -128,7 +128,7 @@ namespace BrnGameState
 
     // The X360 build's ChallengeListEntryAction::E_ACTION_COUNT (drifted enum: the committed
     // ChallengeListEntry.h spells the 22 PS3-named action types; the X360 build appends 19
-    // stunt-run action types 22..40 -- see KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL below,
+    // stunt-run action types 22..40 -- see KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING below,
     // whose 41 entries are that full drifted range). UpdateAction's action-type range assert
     // is `cmplwi 0x29` (41) on X360 -- bound it with THIS constant, not E_ACTION_COUNT.
     static const s32 KI_CHALLENGE_ACTION_TYPE_COUNT_X360 = 41;
@@ -148,45 +148,6 @@ namespace BrnGameState
                    "..\\..\\..\\GameSource\\GameState/ModeManager/ChallengeManager/BrnChallengeManager.h", 113);
         return leOld;
     }
-
-    // ------------------------------------------------------------------------
-    // X360-recovered rodata tables shared by several methods of this TU (values dumped from
-    // BURNOUT_X360_ARTIST.XEX -- big-endian -- at the annotated addresses; NOT invented).
-    // Internal linkage per including TU; the partfile bodies read them by name.
-    // ------------------------------------------------------------------------
-
-    // X360 dword_82021288 (41 x s32). EChallengeActionType -> EFreeburnSkill map used by
-    // UpdateActionSuccess / UpdateChallenge / WriteDataToOutputForTarget / ResetActionData.
-    // 38 (== KI_FREEBURN_SKILL_COUNT_X360) is the "no skill for this action type" sentinel.
-    // The PS3-named action types 0..21 map onto the PS3-named skills (MINIMUM_SPEED, LEAP_CARS,
-    // CRASH_INTO_PLAYER and MEET_UP are the sentinel entries); 22..40 are the X360-drift
-    // stunt-run action types mapping onto the drifted skills 19..37.
-    static const s32 KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[41] =
-    {
-        38, 15, 16, 38,  3,  4,  9,  0,  1,  5,   //  0..9   (MINIMUM_SPEED..LAND_SUCCESSFUL)
-         7,  8, 11, 12, 38, 13, 38, 17, 14, 10,   // 10..19  (ROAD_RULE_TIME..BARREL_ROLLS_REVERSE)
-         2,  6, 19, 20, 21, 22, 23, 24, 25, 26,   // 20..29  (FLATSPIN_REVERSE, LAND_SUCCESSFUL_REVERSE, drift block...)
-        27, 28, 29, 30, 31, 32, 33, 34, 35, 36,   // 30..39
-        37                                        // 40
-    };
-
-    // X360 byte_8202132C (38 x bool). Per-skill "score is a CONTINUOUS value" flag: gates
-    // SetCurrentSkillScore's cache-when-location-not-ok path and its ScoresSetThisFrame bit.
-    // Set for ONCOMING(0), DRIFT(3), NEAR_MISS(4), BURNOUTS(13), BOOST_TIME(14), AIR(15),
-    // AIR_DISTANCE(16) and drift skills 20 + 36. (Name reconstructed; values attested.)
-    static const u8 KAB_FREEBURN_SKILL_IS_CONTINUOUS[KI_FREEBURN_SKILL_COUNT_X360] =
-    {
-        1,0,0,1,1,0,0,0,0,0, 0,0,0,1,1,1,1,0,0,0, 1,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,1,0
-    };
-
-    // X360 byte_82021354 (38 x bool). Per-skill "bank the running value when the player leaves
-    // the action's location" flag: UpdateLocationOKStatusChange banks mafActiveSkillValue[skill]
-    // for these skills on an ok->not-ok transition. Same set as IS_CONTINUOUS minus AIR/
-    // AIR_DISTANCE. (Name reconstructed; values attested.)
-    static const u8 KAB_FREEBURN_SKILL_BANK_ON_LOCATION_EXIT[KI_FREEBURN_SKILL_COUNT_X360] =
-    {
-        1,0,0,1,1,0,0,0,0,0, 0,0,0,1,1,0,0,0,0,0, 1,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,1,0
-    };
 
     // ========================================================================
     // BrnGameState::ChallengeManager (DWARF spells it `struct`, no base class; kept `class`
@@ -481,7 +442,7 @@ namespace BrnGameState
 
         // X360 0x823246F0 (class-bucket ledger TU; called by ProcessEvent/UpdateChallenge).
         // Bodied in BrnChallengeManager.cpp. Its EChallengeActionType->skill dispatch uses
-        // KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL (dword_82021288, dump-verified).
+        // KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING (dword_82021288, dump-verified).
         void ResetActionData(s32 liActionToResetIndex);
 
         // X360 0x8233E530 (class-bucket helper the committed debug component calls).

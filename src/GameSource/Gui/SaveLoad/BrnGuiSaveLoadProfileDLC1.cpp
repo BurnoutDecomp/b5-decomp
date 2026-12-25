@@ -32,13 +32,13 @@ namespace BrnGuiSaveLoad
     }
 
     // @0x824EFF30
-    bool ProfileDLC1::IsDLCCarId(const BrnProgression::CarData& lrCar)
+    bool ProfileDLC1::IsDLCCarId(const CgsID& lrCarId)
     {
         // The X360 reads the 64-bit id (ld r11, 0(r3)), keeps the top 14 bits
         // (clrrdi r11,r11,50) and compares them to the DLC marker shifted up
         // (li r10,0x2957; sldi r10,r10,50). True iff the top 14 bits equal the marker.
         // The mask-and-compare as ARTIST performs it (clrrdi + cmpld against marker << 50).
-        return (lrCar.mId & ~((1ull << 50) - 1)) == (KU_DLC_CAR_ID_MARKER << 50);
+        return (lrCarId & ~((1ull << 50) - 1)) == (KU_DLC_CAR_ID_MARKER << 50);
     }
 
     // @0x824FF400
@@ -47,14 +47,13 @@ namespace BrnGuiSaveLoad
         // X360 store sequence (the +0 version word is intentionally not written here):
         //   stw 0 @+0x7B0, stw 0 @+0xAC8, std 0 @+0x2628, std 0 @+0x2630,
         //   XMemSet(+0x2638,0,4) .. XMemSet(+0x2644,0,4).
-        muField_AC8  = 0;
-        muField_7B0  = 0;
-        muField_2628 = 0;
-        muField_2630 = 0;
-        CgsCore::MemSet(&muField_2638, 0, sizeof(muField_2638));
-        CgsCore::MemSet(&muField_263C, 0, sizeof(muField_263C));
-        CgsCore::MemSet(&muField_2640, 0, sizeof(muField_2640));
-        CgsCore::MemSet(&muField_2644, 0, sizeof(muField_2644));
+        maEventScoresToUpload.Clear();
+        maTargetEventScores.Clear();
+        mDeveloperChallengesCompleted.Construct();
+        CgsCore::MemSet(maGameModeTypeAmount, 0, sizeof(maGameModeTypeAmount));
+        CgsCore::MemSet(maGameModeTypeAmountDiscovered, 0, sizeof(maGameModeTypeAmountDiscovered));
+        CgsCore::MemSet(maGameModeTypeAmountCompleted, 0, sizeof(maGameModeTypeAmountCompleted));
+        CgsCore::MemSet(maGameModeTypeAmountCompletedSinceTheStart, 0, sizeof(maGameModeTypeAmountCompletedSinceTheStart));
     }
 
     // @0x824FF480

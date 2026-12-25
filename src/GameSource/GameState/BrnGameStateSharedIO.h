@@ -173,6 +173,17 @@ namespace BrnGameState
             E_IMAGE_GALLERY_TYPE_COUNT            = 5,
         };
 
+        // PS3 line table BrnGameStateSharedIO.h:240, expanded in Profile::Construct (ARTIST 0x82370BC4..0x82370BF4).
+        inline EImageGalleryType operator++(EImageGalleryType& leEnumIndex, int)
+        {
+            const EImageGalleryType leOldIndex = leEnumIndex;
+            leEnumIndex = static_cast<EImageGalleryType>(static_cast<s32>(leEnumIndex) + 1);
+            CGS_ASSERT_AT(leEnumIndex <= E_IMAGE_GALLERY_TYPE_COUNT,
+                          "leEnumIndex <= E_IMAGE_GALLERY_TYPE_COUNT",
+                          "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedEnums.h", 237);
+            return leOldIndex;
+        }
+
         // ADDITIVE GROW (BrnGameStateImageManagerBase TU): the gallery UI request kind, switched on
         // by GameStateImageManagerBase::HandleImageGalleryRequest. DWARF BrnGameStateSharedIO.h:1450
         // (X360-gated); the switch immediates in the X360 asm match these values.

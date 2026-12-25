@@ -83,10 +83,47 @@ namespace BrnGameState
 // File-scope constants the bodied methods use. KF_RESULTS_TIME_OUT is the DWARF-named
 // const (BrnChallengeManager.cpp:35); the X360 immediate is 5.5f (flt_8202127C).
 // ----------------------------------------------------------------------------
-static const f32 KF_RESULTS_TIME_OUT = 5.5f;
+// DWARF BrnChallengeManager.cpp:31..92, in its order.
+static const f32 KF_DIST_SQUARED_LEAP_RADIUS           = 100.0f;      // ARTIST 0x820049E0
+static const f32 KF_CLEARANCE_FOR_VALID_LEAP           = 0.25f;       // ARTIST 0x82021138
+static const f32 KF_MILLISECONDS_TO_SECONDS_MULTIPLIER = 0.001f;      // ARTIST 0x82021274
+static const f32 KF_SECONDS_TO_MILLISECONDS_MULTIPLIER = 1000.0f;     // ARTIST 0x82021278
+static const f32 KF_RESULTS_TIME_OUT                   = 5.5f;        // ARTIST 0x8202127C
+static const f32 KF_LEAPT_CARS_TIMER                   = 0.25f;       // ARTIST 0x82021280
 
-// The two "make all challenges N-player" debug toggles (DWARF `extern bool` statics; X360
-// backs them with byte_82FAD9C0/C1). Default-cleared, exactly as Construct re-clears the globals.
+// X360 dword_82021288 (41 x s32). EChallengeActionType -> EFreeburnSkill map used by
+// UpdateActionSuccess / UpdateChallenge / WriteDataToOutputForTarget / ResetActionData.
+// 38 (== KI_FREEBURN_SKILL_COUNT_X360) is the "no skill for this action type" sentinel.
+// The PS3-named action types 0..21 map onto the PS3-named skills (MINIMUM_SPEED, LEAP_CARS,
+// CRASH_INTO_PLAYER and MEET_UP are the sentinel entries); 22..40 are the X360-drift
+// stunt-run action types mapping onto the drifted skills 19..37.
+static const s32 KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[41] =
+{
+    38, 15, 16, 38,  3,  4,  9,  0,  1,  5,   //  0..9   (MINIMUM_SPEED..LAND_SUCCESSFUL)
+     7,  8, 11, 12, 38, 13, 38, 17, 14, 10,   // 10..19  (ROAD_RULE_TIME..BARREL_ROLLS_REVERSE)
+     2,  6, 19, 20, 21, 22, 23, 24, 25, 26,   // 20..29  (FLATSPIN_REVERSE, LAND_SUCCESSFUL_REVERSE, drift block...)
+    27, 28, 29, 30, 31, 32, 33, 34, 35, 36,   // 30..39
+    37                                        // 40
+};
+
+// X360 byte_8202132C (38 x bool). Per-skill "score is a CONTINUOUS value" flag: gates
+// SetCurrentSkillScore's cache-when-location-not-ok path and its ScoresSetThisFrame bit.
+// Set for ONCOMING(0), DRIFT(3), NEAR_MISS(4), BURNOUTS(13), BOOST_TIME(14), AIR(15),
+// AIR_DISTANCE(16) and drift skills 20 + 36.
+static const u8 KAB_CACHE_SKILL_IF_NOT_IN_CORRECT_LOCATION[KI_FREEBURN_SKILL_COUNT_X360] =
+{
+    1,0,0,1,1,0,0,0,0,0, 0,0,0,1,1,1,1,0,0,0, 1,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,1,0
+};
+
+// X360 byte_82021354 (38 x bool). Per-skill "bank the running value when the player leaves
+// the action's location" flag: UpdateLocationOKStatusChange banks mafActiveSkillValue[skill]
+// for these skills on an ok->not-ok transition. Same set as the one above minus AIR/
+// AIR_DISTANCE.
+static const u8 KAB_BANK_SKILL_ON_LEAVING_LOCATION[KI_FREEBURN_SKILL_COUNT_X360] =
+{
+    1,0,0,1,1,0,0,0,0,0, 0,0,0,1,1,0,0,0,0,0, 1,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,1,0
+};
+
 bool ChallengeManager::mbChallengesAreAllOnePlayer = false;
 bool ChallengeManager::mbChallengesAreAllTwoPlayer = false;
 
@@ -332,7 +369,7 @@ s32 ChallengeManager::CountCompletedChallenges()
 // GetTargetValue(0) folds away), drop its "individual success update sent" flag, then for every
 // active-race-car slot clear that action's cumulative contribution + success status, and zero
 // the banked score of the skill this action's type maps to. The action-type -> skill lookup
-// (KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL, dumped from the XEX and re-verified against
+// (KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING, dumped from the XEX and re-verified against
 // dword_82021288 -- 41 entries proven by this function's own `cmplwi 0x29` GetActionType guard
 // AND by the next rodata item byte_8202132C starting at entry [41]'s address) is loop-invariant
 // but sits INSIDE the car loop exactly as the X360 emits it (the lbz + range assert repeat per
@@ -360,7 +397,7 @@ void ChallengeManager::ResetActionData(s32 liActionToResetIndex)
         maaePlayersSuccessStatus[leCarIndex][liActionToResetIndex] =
             GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_NONE;              // X360 stw 0,+0x428+8*car+4*idx
 
-        const s32 liSkill = KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()];
+        const s32 liSkill = KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()];
         if (liSkill != KI_FREEBURN_SKILL_COUNT_X360)   // 38 == "no skill for this action type"
         {
             mafBankedActionScores[liSkill] = 0.0f;     // X360 stfs 0.0,+0x4E8+4*skill
@@ -534,7 +571,7 @@ void ChallengeManager::_AssertLayout()
 //
 // BankSkillScore is bodied first because both SetCurrentSkillScore and
 // UpdateLocationOKStatusChange call it. All three use the X360-recovered per-skill flag
-// tables (KAB_FREEBURN_SKILL_IS_CONTINUOUS / KAB_FREEBURN_SKILL_BANK_ON_LOCATION_EXIT) and
+// tables (KAB_CACHE_SKILL_IF_NOT_IN_CORRECT_LOCATION / KAB_BANK_SKILL_ON_LEAVING_LOCATION) and
 // the mScoresSetThisFrameBitArray FastBitArray<38>; the per-skill loops use the header's
 // EFreeburnSkill operator++ (which reproduces the inlined h:113 count assert).
 // ============================================================================
@@ -618,7 +655,7 @@ void ChallengeManager::SetCurrentSkillScore(EFreeburnSkill leFreeburnSkill, f32 
         }
         else
         {
-            if (KAB_FREEBURN_SKILL_IS_CONTINUOUS[leFreeburnSkill])   // X360 LABEL_23: lbzx byte_8202132C
+            if (KAB_CACHE_SKILL_IF_NOT_IN_CORRECT_LOCATION[leFreeburnSkill])   // X360 LABEL_23: lbzx byte_8202132C
             {
                 mafCachedActiveSkillValueOnLocationEnter[leFreeburnSkill] = lfScore;  // X360 stfsx +0xF34
             }
@@ -626,13 +663,13 @@ void ChallengeManager::SetCurrentSkillScore(EFreeburnSkill leFreeburnSkill, f32 
     }
     else
     {
-        if (KAB_FREEBURN_SKILL_IS_CONTINUOUS[leFreeburnSkill])   // X360 LABEL_23 (non-RUNNING fall-through)
+        if (KAB_CACHE_SKILL_IF_NOT_IN_CORRECT_LOCATION[leFreeburnSkill])   // X360 LABEL_23 (non-RUNNING fall-through)
         {
             mafCachedActiveSkillValueOnLocationEnter[leFreeburnSkill] = lfScore;
         }
     }
 
-    if (KAB_FREEBURN_SKILL_IS_CONTINUOUS[leFreeburnSkill])   // X360 2nd lbzx byte_8202132C
+    if (KAB_CACHE_SKILL_IF_NOT_IN_CORRECT_LOCATION[leFreeburnSkill])   // X360 2nd lbzx byte_8202132C
     {
         // X360 inlines FastBitArray<38>::SetBit here (with the "max bits: 38" range assert);
         // call the committed container method (spec pitfall 5).
@@ -644,7 +681,7 @@ void ChallengeManager::SetCurrentSkillScore(EFreeburnSkill leFreeburnSkill, f32 
 // UpdateLocationOKStatusChange -- X360 0x82323FF8. Called by UpdateAction on a location-ok
 // transition. On an ok -> not-ok edge (was ok, now not ok), walk every skill and bank the
 // ones that carry a non-zero running value AND opt into banking on location exit
-// (KAB_FREEBURN_SKILL_BANK_ON_LOCATION_EXIT). Returns whether anything was banked. The
+// (KAB_BANK_SKILL_ON_LEAVING_LOCATION). Returns whether anything was banked. The
 // per-skill loop uses the header's EFreeburnSkill operator++ (which carries the inlined
 // "leEnumIndex <= E_FREEBURN_SKILL_COUNT" assert at BrnChallengeManager.h:113).
 // ----------------------------------------------------------------------------
@@ -659,7 +696,7 @@ bool ChallengeManager::UpdateLocationOKStatusChange(bool lbWasLocationOk, bool l
              leSkill++)
         {
             if (mafActiveSkillValue[leSkill] != 0.0f &&               // X360 lfs +0xE9C; fcmpu vs flt_82001CC0(0.0)
-                KAB_FREEBURN_SKILL_BANK_ON_LOCATION_EXIT[leSkill])    // X360 lbzx byte_82021354
+                KAB_BANK_SKILL_ON_LEAVING_LOCATION[leSkill])    // X360 lbzx byte_82021354
             {
                 BankSkillScore(leSkill, mafActiveSkillValue[leSkill]); // X360 f1 == the just-loaded running value
                 lbBankedAny = true;                                    // X360 li r25,1
@@ -2087,7 +2124,7 @@ void ChallengeManager::HandleRoadRuleScore(BrnStreetData::ChallengePlayerScoreEn
                 if (lChallengeScore.ContainsData(leScoreType))
                 {
                     SetCurrentSkillScore(E_FREEBURN_SKILL_ROAD_RULE_TIME,
-                        static_cast<f32>(lChallengeScore.GetScore(leScoreType)) * 0.001f,   // 0x82013F90
+                        static_cast<f32>(lChallengeScore.GetScore(leScoreType)) * KF_MILLISECONDS_TO_SECONDS_MULTIPLIER,
                         false);
                 }
             }
@@ -2283,7 +2320,7 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
                 if (mpGameStateModule->GetPlayerActiveRaceCarIndex() == leActiveRaceCarIndex)
                 {
                     const EFreeburnSkill leFreeburnSkill = static_cast<EFreeburnSkill>(
-                        KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()]);
+                        KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()]);
                     if (leFreeburnSkill != KI_FREEBURN_SKILL_COUNT_X360 && !mabBankedSkillThisFrame[leFreeburnSkill])
                     {
                         lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
@@ -2315,7 +2352,7 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
                         GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE)
                 {
                     const EFreeburnSkill leFreeburnSkill = static_cast<EFreeburnSkill>(
-                        KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()]);
+                        KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()]);
                     if (leFreeburnSkill != KI_FREEBURN_SKILL_COUNT_X360)
                     {
                         lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
@@ -2344,7 +2381,7 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
                         GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE)
                 {
                     const EFreeburnSkill leFreeburnSkill = static_cast<EFreeburnSkill>(
-                        KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()]);
+                        KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()]);
                     if (leFreeburnSkill != KI_FREEBURN_SKILL_COUNT_X360)
                     {
                         lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
@@ -2371,7 +2408,7 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
                 if (mpGameStateModule->GetPlayerActiveRaceCarIndex() == leActiveRaceCarIndex)
                 {
                     const EFreeburnSkill leFreeburnSkill = static_cast<EFreeburnSkill>(
-                        KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()]);
+                        KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()]);
                     if (leFreeburnSkill != KI_FREEBURN_SKILL_COUNT_X360)
                     {
                         lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
@@ -2692,7 +2729,7 @@ void ChallengeManager::UpdateActionSuccess(const BrnResource::ChallengeListEntry
                 if (lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL ||   // 1
                     lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_COUNT)          // 6
                 {
-                    const s32 liSkill = KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()];
+                    const s32 liSkill = KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()];
                     if (liSkill == KI_FREEBURN_SKILL_COUNT_X360)   // 38 == "no skill" sentinel
                     {
                         break;
@@ -2710,7 +2747,7 @@ void ChallengeManager::UpdateActionSuccess(const BrnResource::ChallengeListEntry
                 }
                 else if (lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION) // 2
                 {
-                    const s32 liSkill = KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()];
+                    const s32 liSkill = KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()];
                     if (liSkill == KI_FREEBURN_SKILL_COUNT_X360)   // 38
                     {
                         break;
@@ -2960,463 +2997,693 @@ void ChallengeManager::UpdateRunning(
 
 namespace BrnGameState
 {
-    // X360 0x8233B410.
+    // ARTIST 0x8233B410, locals from DWARF BrnChallengeManager.cpp:2776. Scores one action of the challenge for this frame.
     EChallengeStatus ChallengeManager::UpdateAction(
         s32                                                                            liActionIndex,
         const BrnResource::ChallengeListEntryAction*                                   lpAction,
-        f32                                                                            lfTimeStep,
+        f32                                                                            lfSimTimerTimeStep,
         const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*   lpActiveRaceCarOutputInterface,
-        bool                                                                           lbIsOnline)
+        bool                                                                           lbIsCumulativeArbitration)
     {
         typedef BrnResource::ChallengeListEntryAction Action;
 
-        (void)lfTimeStep;   // consumed by the (blocked) CheckCurrentLocation path only
+        EActiveRaceCarIndex lePlayerRaceCarIndex;
+        EChallengeStatus leStatus;
+        const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface::RaceCarState* lpRaceCarState;
+        bool lbModifierOK;
+        bool lbIsCarOK;
+        bool lbLocationWasOKLastFrame;
+        bool lbBankedScoresDueToLeavingLocation;
 
-        CGS_ASSERT(lpActiveRaceCarOutputInterface, "lpActiveRaceCarOutputInterface");
+        CGS_ASSERT_AT(lpActiveRaceCarOutputInterface, "lpActiveRaceCarOutputInterface", CGS_ARTIST_FILE, 3006);
         CGS_ASSERT_AT(lpAction, "lpAction", CGS_ARTIST_FILE, 3007);
         CGS_ASSERT_AT(liActionIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE,
                    "liActionIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE", CGS_ARTIST_FILE, 3008);
 
-        EChallengeStatus leChallengeStatus = E_CHALLENGE_STATUS_ONGOING;
+        leStatus = E_CHALLENGE_STATUS_ONGOING;
 
-        const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface::RaceCarState* lpRaceCarState =
-            lpActiveRaceCarOutputInterface->GetPlayerRaceCarState();
+        lpRaceCarState = lpActiveRaceCarOutputInterface->GetPlayerRaceCarState();
         CGS_ASSERT_AT(lpRaceCarState, "lpRaceCarState", CGS_ARTIST_FILE, 3015);
 
-        CGS_ASSERT(lpActiveRaceCarOutputInterface, "lpActiveRaceCarOutputInterface");
+        CGS_ASSERT_AT(lpActiveRaceCarOutputInterface, "lpActiveRaceCarOutputInterface", CGS_ARTIST_FILE, 3018);
+        lePlayerRaceCarIndex = lpActiveRaceCarOutputInterface->GetPlayerActiveRaceCarIndex();
 
-        // Player active-race-car index (baked "Player car index hasn't been set" assert).
-        const EActiveRaceCarIndex leActiveRaceCarIndex =
-            lpActiveRaceCarOutputInterface->GetPlayerActiveRaceCarIndex();
-
-        if (!lbIsOnline)
+        if (!lbIsCumulativeArbitration)
         {
-            maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex] = 0.0f;
+            maafCurrentActionsScores[lePlayerRaceCarIndex][liActionIndex] = 0.0f;
         }
 
-        const bool lbWasLocationOk = mabIsLocationOk[liActionIndex];
+        lbLocationWasOKLastFrame = mabIsLocationOk[liActionIndex];
         mabIsLocationOk[liActionIndex] = CheckCurrentLocation(lpAction, lpActiveRaceCarOutputInterface);
-        const bool lbIsCarOk        = CheckCurrentCar(mpCurrentChallenge, lpActiveRaceCarOutputInterface);
-        const bool lbAreModifiersOk = CheckForModifiers(lpAction, lpActiveRaceCarOutputInterface);
-        const bool lbLocationChanged =
-            UpdateLocationOKStatusChange(lbWasLocationOk, mabIsLocationOk[liActionIndex]);
+        lbIsCarOK    = CheckCurrentCar(mpCurrentChallenge, lpActiveRaceCarOutputInterface);
+        lbModifierOK = CheckForModifiers(lpAction, lpActiveRaceCarOutputInterface);
+        lbBankedScoresDueToLeavingLocation = UpdateLocationOKStatusChange(lbLocationWasOKLastFrame, mabIsLocationOk[liActionIndex]);
 
-        if ((((mabIsLocationOk[liActionIndex] || lbLocationChanged) && lbIsCarOk && lbAreModifiersOk)) || lbIsOnline)
+        if (((mabIsLocationOk[liActionIndex] || lbBankedScoresDueToLeavingLocation) && lbIsCarOK && lbModifierOK) ||
+            lbIsCumulativeArbitration)
         {
-            // The X360 range assert here (`cmplwi 0x29` == 41, the drifted action-type count)
-            // is the one INLINED from the committed ChallengeListEntryAction::GetActionType()
-            // (ChallengeListEntry.h:318, whose X360-drift note records the 22-vs-41 threshold
-            // call) -- do not emit a second explicit copy.
-            const Action::EChallengeActionType leActionType = lpAction->GetActionType();
-
-            const Action::EChallengeCoopType leCoopType = lpAction->GetCoopType();
-            f32 lfCurrentSkillScore = 0.0f;
-
-            switch (leActionType)
+            switch (lpAction->GetActionType())
             {
-            case Action::E_CHALLENGE_ACTION_MINIMUM_SPEED:               // 0
+            case Action::E_CHALLENGE_ACTION_IN_AIR:
             {
-                CGS_ASSERT(leCoopType != Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION,
-                           "Can't currently accumulate minimum speed\n");
+                f32 lfScore;
 
-                f32 lfSpeed;
-                if (lbIsOnline)
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_AIR, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_AIR, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
                 {
-                    CGS_ASSERT(liActionIndex < mpCurrentChallenge->GetNumActions(),
-                               "liActionIndex < mpCurrentChallenge->GetNumActions()");
-                    lfSpeed = mafCumulativeActionScores[liActionIndex];
-                }
-                else
-                {
-                    lfSpeed = lpRaceCarState->mfMaxSpeedMPH;
-                    CGS_ASSERT(liActionIndex < mpCurrentChallenge->GetNumActions(),
-                               "liActionIndex < mpCurrentChallenge->GetNumActions()");
-                    maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex] = lpRaceCarState->mfMaxSpeedMPH;
-                }
-
-                if (lfSpeed >= static_cast<f32>(lpAction->GetTargetValue(0)))
-                {
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                }
-                else if ((leCoopType == Action::E_CHALLENGE_COOP_TYPE_CUMULATIVE ||
-                          leCoopType == Action::E_CHALLENGE_COOP_TYPE_AVERAGE) &&
-                         lfSpeed > 0.0f && !lbIsOnline)
-                {
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
                 }
                 break;
             }
 
-            case Action::E_CHALLENGE_ACTION_IN_AIR:                      // 1 -> AIR
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_AIR, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_AIR, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+            case Action::E_CHALLENGE_ACTION_MEET_UP:
+                leStatus = E_CHALLENGE_STATUS_SUCCESS;
                 break;
 
-            case Action::E_CHALLENGE_ACTION_AIR_DISTANCE:                // 2 -> AIR_DISTANCE
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_AIR_DISTANCE, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_AIR_DISTANCE, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                break;
+            case Action::E_CHALLENGE_ACTION_BARREL_ROLLS:
+            {
+                f32 lfScore;
 
-            case Action::E_CHALLENGE_ACTION_LEAP_CARS:                   // 3 -> LEAP_CARS
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_LEAP_CARS, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_LEAP_CARS, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_BARREL_ROLL, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_BARREL_ROLL, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_DRIFT:                       // 4 -> DRIFT
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_DRIFT, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_DRIFT, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+            case Action::E_CHALLENGE_ACTION_BARREL_ROLLS_REVERSE:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_BARREL_ROLL_REVERSE, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_BARREL_ROLL_REVERSE, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_NEAR_MISS:                   // 5 -> NEAR_MISS
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_NEAR_MISS, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_NEAR_MISS, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+            case Action::E_CHALLENGE_ACTION_MINIMUM_SPEED:
+            {
+                f32 lfScore;
+
+                CGS_ASSERT_STREAM_AT(lpAction->GetCoopType() != Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION,
+                                     "Can't currently accumulate minimum speed\n", CGS_ARTIST_FILE, 3104);
+                if (lbIsCumulativeArbitration)
+                {
+                    CGS_ASSERT_AT(liActionIndex < mpCurrentChallenge->GetNumActions(),
+                                  "liActionIndex < mpCurrentChallenge->GetNumActions()", CGS_ARTIST_FILE, 3108);
+                    lfScore = mafCumulativeActionScores[liActionIndex];
+                }
+                else
+                {
+                    lfScore = lpRaceCarState->mfSpeedMPH;
+                    CGS_ASSERT_AT(liActionIndex < mpCurrentChallenge->GetNumActions(),
+                                  "liActionIndex < mpCurrentChallenge->GetNumActions()", CGS_ARTIST_FILE, 3116);
+                    maafCurrentActionsScores[lePlayerRaceCarIndex][liActionIndex] = lpRaceCarState->mfSpeedMPH;
+                }
+
+                if (lfScore >= static_cast<f32>(lpAction->GetTargetValue(0)) ||
+                    ((lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_CUMULATIVE ||
+                      lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_AVERAGE) &&
+                     lfScore > 0.0f && !lbIsCumulativeArbitration))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_BARREL_ROLLS:                // 6 -> BARREL_ROLL
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_BARREL_ROLL, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_BARREL_ROLL, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+            case Action::E_CHALLENGE_ACTION_LEAP_CARS:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_LEAP_CARS, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_LEAP_CARS, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_ONCOMING:                    // 7 -> ONCOMING(0)
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_ONCOMING, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_ONCOMING, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+            case Action::E_CHALLENGE_ACTION_CRASH_INTO_PLAYER:
+            {
+                s32 liScore;
+
+                CGS_ASSERT_STREAM_AT(lpAction->GetCoopType() != Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION,
+                                     "Can't currently accumulate crashing into player cars\n", CGS_ARTIST_FILE, 3150);
+                if (lbIsCumulativeArbitration)
+                {
+                    CGS_ASSERT_AT(liActionIndex < mpCurrentChallenge->GetNumActions(),
+                                  "liActionIndex < mpCurrentChallenge->GetNumActions()", CGS_ARTIST_FILE, 3154);
+                    liScore = static_cast<s32>(mafCumulativeActionScores[liActionIndex]);
+                }
+                else
+                {
+                    liScore = maiCrashedWithChallengePlayer[lePlayerRaceCarIndex];
+                    CGS_ASSERT_AT(liActionIndex < mpCurrentChallenge->GetNumActions(),
+                                  "liActionIndex < mpCurrentChallenge->GetNumActions()", CGS_ARTIST_FILE, 3162);
+                    maafCurrentActionsScores[lePlayerRaceCarIndex][liActionIndex] = static_cast<f32>(maiCrashedWithChallengePlayer[lePlayerRaceCarIndex]);
+                }
+
+                if (liScore >= lpAction->GetTargetValue(0) ||
+                    ((lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_CUMULATIVE ||
+                      lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_AVERAGE) &&
+                     liScore > 0 && !lbIsCumulativeArbitration))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_FLATSPIN:                    // 8 -> FLATSPIN
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_FLATSPIN, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_FLATSPIN, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+            case Action::E_CHALLENGE_ACTION_ONCOMING:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_ONCOMING, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_ONCOMING, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_LAND_SUCCESSFUL:             // 9 -> SUCCESSFUL_LANDING
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_SUCCESSFUL_LANDING, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_SUCCESSFUL_LANDING, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                else if (mabActiveSkillThisFrame[E_FREEBURN_SKILL_SUCCESSFUL_LANDING] && lfCurrentSkillScore == 0.0f)
-                    leChallengeStatus = E_CHALLENGE_STATUS_RESET_IF_NEEDED;
+            case Action::E_CHALLENGE_ACTION_FLATSPIN:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_FLATSPIN, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_FLATSPIN, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_ROAD_RULE_TIME:             // 10 -> ROAD_RULE_TIME
-                CGS_ASSERT(leCoopType != Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION,
-                           "Can't currently accumulate road rule times\n");
-                if (leCoopType == Action::E_CHALLENGE_COOP_TYPE_CUMULATIVE ||
-                    leCoopType == Action::E_CHALLENGE_COOP_TYPE_AVERAGE)
-                    UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_ROAD_RULE_TIME, leActiveRaceCarIndex, 1000.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_ROAD_RULE_TIME, leCoopType, false, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, false))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+            case Action::E_CHALLENGE_ACTION_FLATSPIN_REVERSE:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_FLATSPIN_REVERSE, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_FLATSPIN_REVERSE, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_ROAD_RULE_CRASH:            // 11 -> ROAD_RULE_CRASH
-                CGS_ASSERT(leCoopType != Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION,
-                           "Can't currently accumulate road rule times\n");
-                if (leCoopType == Action::E_CHALLENGE_COOP_TYPE_CUMULATIVE ||
-                    leCoopType == Action::E_CHALLENGE_COOP_TYPE_AVERAGE)
-                    UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_ROAD_RULE_CRASH, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_ROAD_RULE_CRASH, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+            case Action::E_CHALLENGE_ACTION_DRIFT:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_DRIFT, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_DRIFT, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_PLAYER_POWER_PARKING:       // 12 -> PLAYER_POWER_PARKING
-                CGS_ASSERT(leCoopType != Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION,
-                           "Can't currently accumulate power parking\n");
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_PLAYER_POWER_PARKING, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, (lbIsOnline ? 0 : 1), liActionIndex, leActiveRaceCarIndex, true))
+            case Action::E_CHALLENGE_ACTION_NEAR_MISS:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_NEAR_MISS, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_NEAR_MISS, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
+                break;
+            }
+
+            case Action::E_CHALLENGE_ACTION_LAND_SUCCESSFUL:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_SUCCESSFUL_LANDING, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_SUCCESSFUL_LANDING, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
+                else if (mabActiveSkillThisFrame[E_FREEBURN_SKILL_SUCCESSFUL_LANDING] && lfScore == 0.0f)
+                {
+                    leStatus = E_CHALLENGE_STATUS_RESET_IF_NEEDED;
+                }
+                break;
+            }
+
+            case Action::E_CHALLENGE_ACTION_LAND_SUCCESSFUL_REVERSE:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_SUCCESSFUL_LANDING_REVERSE, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_SUCCESSFUL_LANDING_REVERSE, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
+                else if (mabActiveSkillThisFrame[E_FREEBURN_SKILL_SUCCESSFUL_LANDING_REVERSE] && lfScore == 0.0f)
+                {
+                    leStatus = E_CHALLENGE_STATUS_RESET_IF_NEEDED;
+                }
+                break;
+            }
+
+            case Action::E_CHALLENGE_ACTION_ROAD_RULE_TIME:
+            {
+                f32 lfScore;
+
+                CGS_ASSERT_STREAM_AT(lpAction->GetCoopType() != Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION,
+                                     "Can't currently accumulate road rule times\n", CGS_ARTIST_FILE, 3303);
+                if (lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_CUMULATIVE ||
+                    lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_AVERAGE)
+                {
+                    UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_ROAD_RULE_TIME, lePlayerRaceCarIndex, KF_SECONDS_TO_MILLISECONDS_MULTIPLIER);
+                }
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_ROAD_RULE_TIME, lpAction->GetCoopType(), false, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, false))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
+                break;
+            }
+
+            case Action::E_CHALLENGE_ACTION_ROAD_RULE_CRASH:
+            {
+                f32 lfScore;
+
+                CGS_ASSERT_STREAM_AT(lpAction->GetCoopType() != Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION,
+                                     "Can't currently accumulate road rule times\n", CGS_ARTIST_FILE, 3325);
+                if (lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_CUMULATIVE ||
+                    lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_AVERAGE)
+                {
+                    UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_ROAD_RULE_CRASH, lePlayerRaceCarIndex, 1.0f);
+                }
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_ROAD_RULE_CRASH, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
+                break;
+            }
+
+            case Action::E_CHALLENGE_ACTION_PLAYER_POWER_PARKING:
+            {
+                f32 lfScore;
+                s32 liTargetIndex;
+
+                CGS_ASSERT_STREAM_AT(lpAction->GetCoopType() != Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION,
+                                     "Can't currently accumulate power parking\n", CGS_ARTIST_FILE, 3348);
+                if (lbIsCumulativeArbitration)
+                {
+                    liTargetIndex = 0;
+                }
+                else
+                {
+                    liTargetIndex = 1;
+                }
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_PLAYER_POWER_PARKING, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, liTargetIndex, liActionIndex, lePlayerRaceCarIndex, true))
                 {
                     if (mabActiveSkillThisFrame[E_FREEBURN_SKILL_PLAYER_POWER_PARKING])
                     {
-                        CGS_ASSERT(liActionIndex < mpCurrentChallenge->GetNumActions(),
-                                   "liActionIndex < mpCurrentChallenge->GetNumActions()");
-                        maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex] = 1.0f;
+                        CGS_ASSERT_AT(liActionIndex < mpCurrentChallenge->GetNumActions(),
+                                      "liActionIndex < mpCurrentChallenge->GetNumActions()", CGS_ARTIST_FILE, 3364);
+                        maafCurrentActionsScores[lePlayerRaceCarIndex][liActionIndex] = 1.0f;
                     }
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                }
-                break;
-
-            case Action::E_CHALLENGE_ACTION_TRAFFIC_POWER_PARKING:      // 13 -> TRAFFIC_POWER_PARKING
-                CGS_ASSERT(leCoopType != Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION,
-                           "Can't currently accumulate power parking\n");
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_TRAFFIC_POWER_PARKING, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, (lbIsOnline ? 0 : 1), liActionIndex, leActiveRaceCarIndex, true))
-                {
-                    if (mabActiveSkillThisFrame[E_FREEBURN_SKILL_TRAFFIC_POWER_PARKING])
-                    {
-                        CGS_ASSERT(liActionIndex < mpCurrentChallenge->GetNumActions(),
-                                   "liActionIndex < mpCurrentChallenge->GetNumActions()");
-                        maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex] = 1.0f;
-                    }
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                }
-                break;
-
-            case Action::E_CHALLENGE_ACTION_CRASH_INTO_PLAYER:          // 14
-            {
-                CGS_ASSERT(leCoopType != Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION,
-                           "Can't currently accumulate crashing into player cars\n");
-
-                s32 liCrashValue;
-                if (lbIsOnline)
-                {
-                    CGS_ASSERT(liActionIndex < mpCurrentChallenge->GetNumActions(),
-                               "liActionIndex < mpCurrentChallenge->GetNumActions()");
-                    liCrashValue = static_cast<s32>(mafCumulativeActionScores[liActionIndex]);
-                }
-                else
-                {
-                    liCrashValue = maiCrashedWithChallengePlayer[leActiveRaceCarIndex];
-                    CGS_ASSERT(liActionIndex < mpCurrentChallenge->GetNumActions(),
-                               "liActionIndex < mpCurrentChallenge->GetNumActions()");
-                    maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex] =
-                        static_cast<f32>(maiCrashedWithChallengePlayer[leActiveRaceCarIndex]);
-                }
-
-                if (liCrashValue >= lpAction->GetTargetValue(0))
-                {
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                }
-                else if ((leCoopType == Action::E_CHALLENGE_COOP_TYPE_CUMULATIVE ||
-                          leCoopType == Action::E_CHALLENGE_COOP_TYPE_AVERAGE) &&
-                         liCrashValue > 0 && !lbIsOnline)
-                {
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
                 }
                 break;
             }
 
-            case Action::E_CHALLENGE_ACTION_BURNOUTS:                   // 15 -> BURNOUTS
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_BURNOUTS, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_BURNOUTS, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                break;
+            case Action::E_CHALLENGE_ACTION_TRAFFIC_POWER_PARKING:
+            {
+                f32 lfScore;
+                s32 liTargetIndex;
 
-            case Action::E_CHALLENGE_ACTION_MEET_UP:                    // 16 -- always succeeds when gated in
-                leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+                CGS_ASSERT_STREAM_AT(lpAction->GetCoopType() != Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION,
+                                     "Can't currently accumulate power parking\n", CGS_ARTIST_FILE, 3379);
+                if (lbIsCumulativeArbitration)
+                {
+                    liTargetIndex = 0;
+                }
+                else
+                {
+                    liTargetIndex = 1;
+                }
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_TRAFFIC_POWER_PARKING, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, liTargetIndex, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    if (mabActiveSkillThisFrame[E_FREEBURN_SKILL_TRAFFIC_POWER_PARKING])
+                    {
+                        CGS_ASSERT_AT(liActionIndex < mpCurrentChallenge->GetNumActions(),
+                                      "liActionIndex < mpCurrentChallenge->GetNumActions()", CGS_ARTIST_FILE, 3395);
+                        maafCurrentActionsScores[lePlayerRaceCarIndex][liActionIndex] = 1.0f;
+                    }
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_BILLBOARD:                  // 17 -> BILLBOARDS
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_BILLBOARDS, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_BILLBOARDS, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+            case Action::E_CHALLENGE_ACTION_BURNOUTS:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_BURNOUTS, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_BURNOUTS, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_BOOST_TIME:                 // 18 -> BOOST_TIME
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_BOOST_TIME, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_BOOST_TIME, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+            case Action::E_CHALLENGE_ACTION_BOOST_TIME:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_BOOST_TIME, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_BOOST_TIME, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_BARREL_ROLLS_REVERSE:       // 19 -> BARREL_ROLL_REVERSE
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_BARREL_ROLL_REVERSE, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_BARREL_ROLL_REVERSE, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+            case Action::E_CHALLENGE_ACTION_BILLBOARD:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_BILLBOARDS, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_BILLBOARDS, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_FLATSPIN_REVERSE:           // 20 -> FLATSPIN_REVERSE(2)
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_FLATSPIN_REVERSE, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_FLATSPIN_REVERSE, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+            case Action::E_CHALLENGE_ACTION_AIR_DISTANCE:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_AIR_DISTANCE, lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, E_FREEBURN_SKILL_AIR_DISTANCE, lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case Action::E_CHALLENGE_ACTION_LAND_SUCCESSFUL_REVERSE:    // 21 -> SUCCESSFUL_LANDING_REVERSE(6)
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_SUCCESSFUL_LANDING_REVERSE, leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, E_FREEBURN_SKILL_SUCCESSFUL_LANDING_REVERSE, leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                else if (mabActiveSkillThisFrame[E_FREEBURN_SKILL_SUCCESSFUL_LANDING_REVERSE] && lfCurrentSkillScore == 0.0f)
-                    leChallengeStatus = E_CHALLENGE_STATUS_RESET_IF_NEEDED;
+            // The X360 added actions 22..40 and their skills 19..37; no build names them.
+            case 22:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(19), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(19), lpAction->GetCoopType(), true, 1.0f);
+                if (mabBankedSkillThisFrame[19] && lfScore == 0.0f)
+                {
+                    leStatus = E_CHALLENGE_STATUS_RESET_IF_NEEDED;
+                }
+                else if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            // ---- X360-drift stunt-run action types (22..40) -> drifted skills (19..37). ----
-            // These skill ids have no recoverable PS3 enumerator names; the X360 asm uses them as
-            // plain numeric casts (see BrnChallengeManager.h EFreeburnSkill note), which is
-            // reproduced verbatim here.
-            case 22:   // -> drift skill 19; RESET_IF_NEEDED when the score was banked this frame at 0.
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(19), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(19), leCoopType, true, 1.0f);
-                if (mabBankedSkillThisFrame[19] && lfCurrentSkillScore == 0.0f)
-                    leChallengeStatus = E_CHALLENGE_STATUS_RESET_IF_NEEDED;
-                else if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                break;
+            case 23:
+            {
+                f32 lfScore;
 
-            case 23:   // -> drift skill 20; RESET_IF_NEEDED when the score was banked this frame.
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(20), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(20), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(20), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(20), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 else if (mabBankedSkillThisFrame[20])
-                    leChallengeStatus = E_CHALLENGE_STATUS_RESET_IF_NEEDED;
+                {
+                    leStatus = E_CHALLENGE_STATUS_RESET_IF_NEEDED;
+                }
                 break;
+            }
 
-            case 24:   // -> drift skill 21
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(21), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(21), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                break;
+            case 24:
+            {
+                f32 lfScore;
 
-            case 25:   // -> drift skill 22
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(22), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(22), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(21), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(21), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case 26:   // -> drift skill 23
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(23), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(23), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                break;
+            case 25:
+            {
+                f32 lfScore;
 
-            case 27:   // -> drift skill 24
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(24), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(24), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(22), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(22), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case 28:   // -> drift skill 25
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(25), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(25), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                break;
+            case 26:
+            {
+                f32 lfScore;
 
-            case 29:   // -> drift skill 26
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(26), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(26), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(23), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(23), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case 30:   // -> drift skill 27
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(27), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(27), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                break;
+            case 27:
+            {
+                f32 lfScore;
 
-            case 31:   // -> drift skill 28
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(28), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(28), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(24), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(24), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case 32:   // -> drift skill 29
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(29), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(29), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                break;
+            case 28:
+            {
+                f32 lfScore;
 
-            case 33:   // -> drift skill 30
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(30), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(30), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(25), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(25), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case 34:   // -> drift skill 31
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(31), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(31), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                break;
+            case 29:
+            {
+                f32 lfScore;
 
-            case 35:   // -> drift skill 32
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(32), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(32), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(26), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(26), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case 36:   // -> drift skill 33
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(33), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(33), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                break;
+            case 30:
+            {
+                f32 lfScore;
 
-            case 37:   // -> drift skill 34
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(34), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(34), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(27), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(27), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case 38:   // -> drift skill 35
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(35), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(35), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
-                break;
+            case 31:
+            {
+                f32 lfScore;
 
-            case 39:   // -> drift skill 36
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(36), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(36), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(28), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(28), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
 
-            case 40:   // -> drift skill 37
-                UpdateCurrentActionScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(37), leActiveRaceCarIndex, 1.0f);
-                lfCurrentSkillScore = GetCurrentSkillScore(liActionIndex, lbIsOnline, static_cast<EFreeburnSkill>(37), leCoopType, true, 1.0f);
-                if (IsSkillScoreCurrentlySuccessful(lfCurrentSkillScore, lpAction, lbIsOnline, 0, liActionIndex, leActiveRaceCarIndex, true))
-                    leChallengeStatus = E_CHALLENGE_STATUS_SUCCESS;
+            case 32:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(29), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(29), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
                 break;
+            }
+
+            case 33:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(30), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(30), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
+                break;
+            }
+
+            case 34:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(31), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(31), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
+                break;
+            }
+
+            case 35:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(32), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(32), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
+                break;
+            }
+
+            case 36:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(33), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(33), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
+                break;
+            }
+
+            case 37:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(34), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(34), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
+                break;
+            }
+
+            case 38:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(35), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(35), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
+                break;
+            }
+
+            case 39:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(36), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(36), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
+                break;
+            }
+
+            case 40:
+            {
+                f32 lfScore;
+
+                UpdateCurrentActionScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(37), lePlayerRaceCarIndex, 1.0f);
+                lfScore = GetCurrentSkillScore(liActionIndex, lbIsCumulativeArbitration, static_cast<EFreeburnSkill>(37), lpAction->GetCoopType(), true, 1.0f);
+                if (IsSkillScoreCurrentlySuccessful(lfScore, lpAction, lbIsCumulativeArbitration, 0, liActionIndex, lePlayerRaceCarIndex, true))
+                {
+                    leStatus = E_CHALLENGE_STATUS_SUCCESS;
+                }
+                break;
+            }
 
             default:
-                leChallengeStatus = E_CHALLENGE_STATUS_ONGOING;
+                leStatus = E_CHALLENGE_STATUS_ONGOING;
                 CGS_FAIL_AT("Unknown challenge type.", CGS_ARTIST_FILE, 3749);
                 break;
             }
         }
 
-        // Recompute the per-action remaining target for the two individual coop types.
-        const Action::EChallengeCoopType leTailCoopType = lpAction->GetCoopType();
-        if (leTailCoopType == Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL)
+        // What is left of the target, for the two individual co-op types.
+        if (lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL)
         {
-            s32 liRemaining = lpAction->GetTargetValue(0) -
-                              static_cast<s32>(maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex]);
-            if (liRemaining < 0)
-                liRemaining = 0;
-            maiRemainingTarget[liActionIndex] = liRemaining;
+            maiRemainingTarget[liActionIndex] = lpAction->GetTargetValue(0) - static_cast<s32>(maafCurrentActionsScores[lePlayerRaceCarIndex][liActionIndex]);
+            maiRemainingTarget[liActionIndex] = rw::core::stdc::Max(0, maiRemainingTarget[liActionIndex]);
         }
-        else if (leTailCoopType == Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION &&
-                 leChallengeStatus == E_CHALLENGE_STATUS_SUCCESS)
+        else if (lpAction->GetCoopType() == Action::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION &&
+                 leStatus == E_CHALLENGE_STATUS_SUCCESS)
         {
-            s32 liRemaining = maiRemainingTarget[liActionIndex] -
-                              static_cast<s32>(maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex]);
-            if (liRemaining < 0)
-                liRemaining = 0;
-            maiRemainingTarget[liActionIndex] = liRemaining;
+            maiRemainingTarget[liActionIndex] -= static_cast<s32>(maafCurrentActionsScores[lePlayerRaceCarIndex][liActionIndex]);
+            maiRemainingTarget[liActionIndex] = rw::core::stdc::Max(0, maiRemainingTarget[liActionIndex]);
         }
 
-        return leChallengeStatus;
+        return leStatus;
     }
 }
 
@@ -3808,7 +4075,11 @@ bool ChallengeManager::UpdateConvoyTimer(f32 lfTimeStep)
     {
         mfConvoyTimer = rw::math::fpu::Max<f32>(0.0f, mfConvoyTimer - lfTimeStep);
     }
-    return !IsConvoyTimerDone();
+    if (IsConvoyTimerDone())
+    {
+        return false;
+    }
+    return true;
 }
 
 // X360-inlined (UpdateArbitration 0x82351BA4..0x82351BBC).
@@ -4706,219 +4977,159 @@ bool ChallengeManager::CheckCurrentLocation(
     return false;
 }
 
-// ----------------------------------------------------------------------------
-// UpdateLeaptCars  (X360 0x82333BB8)
-// ----------------------------------------------------------------------------
-// Per-frame tracker for the LEAP_CARS freeburn skill. Two phases:
-//
-//   PHASE 1 -- the player is off the gas: wind down the "leap still counts" grace timer, banking
-//     the running leap count into the skill each frame (or, for the two accumulating co-op types,
-//     only once the timer expires), then reset the tracker.
-//
-//   PHASE 2 -- rebuild the candidate set: every networked car the player is currently flying OVER
-//     (a clear height gap, within a 10m horizontal radius) becomes a candidate. Each candidate is
-//     matched against the persistent mPotentiallyLeaptCars pool by active-race-car index; the sign
-//     of the 2D (XZ) dot of the stored entry vector against the current player->car vector says
-//     whether the player has crossed over that car -- a sign flip is a leap. Slots that were not
-//     re-confirmed this frame are freed.
-//
-// Register map (asm prologue): r3 this (r16), r4 lpActiveRaceCarOutputInterface (r19),
-// f1 lfTimeStep (f31).
+// ARTIST 0x82333BB8, DWARF BrnChallengeManager.cpp:3392..3589 (its line table gives the statement order). Counts the networked cars
+// the player jumps over: a car enters the pool when the player flies within 10 m above it and counts once the player has passed it.
 void ChallengeManager::UpdateLeaptCars(
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarOutputInterface,
     f32 lfTimeStep)
 {
-    CGS_ASSERT_AT(lpActiveRaceCarOutputInterface, "lpActiveRaceCarOutputInterface", CGS_ARTIST_FILE, 3900);   // :3900
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface::RaceCarState* lpPlayerRaceCarState =
-        lpActiveRaceCarOutputInterface->GetPlayerRaceCarState();
-    CGS_ASSERT_AT(lpPlayerRaceCarState, "lpPlayerRaceCarState", CGS_ARTIST_FILE, 3903);                       // X360 line 3903
+    typedef BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface::RaceCarState RaceCarState;
+    typedef CgsContainers::ObjectPool<CarLeapingData, 7, s32> CarLeapingPool;
 
-    // ---------------- phase 1: off-gas wind-down ----------------
-    if (lpPlayerRaceCarState->mfGas <= 0.0f)                                        // lfs +0x404
-    {
-        if (mbUpdateLeaptCars && miNumCarsLeapt > 0)
-        {
-            if (mfLeapCarsValidTimer == -1.0f)                                      // flt_820037C8
-            {
-                mfLeapCarsValidTimer = 0.25f;                                       // flt_82021138
-            }
+    CarLeapingPool lCurrentlyLeaptCars((CarLeapingPool::ModeOwnerNoInitTag()));
+    CgsContainers::BitArray<7> lStillLeaping;
+    ::EActiveRaceCarIndex leActiveRaceCarIndex;
+    s32 liIndex;
+    s32 liStoredLeapeeIndex;
+    const RaceCarState* lpPlayerRaceCarState;
 
-            CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 3921);                   // :3921
-            // Everything EXCEPT the two accumulating co-op types banks the running count every
-            // frame while the grace timer runs down. (lbBankImmediately == true: `li r6, 1`.)
-            if (mpCurrentChallenge->GetAction(miCurrentChallengeAction)->GetCoopType() !=
-                    BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION &&
-                mpCurrentChallenge->GetAction(miCurrentChallengeAction)->GetCoopType() !=
-                    BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_CUMULATIVE)
-            {
-                SetCurrentSkillScore(E_FREEBURN_SKILL_LEAP_CARS,
-                                     static_cast<f32>(miNumCarsLeapt), true);
-            }
+    CGS_ASSERT_AT(lpActiveRaceCarOutputInterface, "lpActiveRaceCarOutputInterface", CGS_ARTIST_FILE, 3900);
+    lpPlayerRaceCarState = lpActiveRaceCarOutputInterface->GetPlayerRaceCarState();
+    CGS_ASSERT_AT(lpPlayerRaceCarState, "lpPlayerRaceCarState", CGS_ARTIST_FILE, 3903);
 
-            mfLeapCarsValidTimer -= lfTimeStep;
-            if (mfLeapCarsValidTimer < 0.0f)
-            {
-                mfLeapCarsValidTimer = -1.0f;
-                mbUpdateLeaptCars = false;
-
-                CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 3942);               // :3942
-                // ...and the two accumulating co-op types bank exactly once, on expiry.
-                if (mpCurrentChallenge->GetAction(miCurrentChallengeAction)->GetCoopType() ==
-                        BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION ||
-                    mpCurrentChallenge->GetAction(miCurrentChallengeAction)->GetCoopType() ==
-                        BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_CUMULATIVE)
-                {
-                    SetCurrentSkillScore(E_FREEBURN_SKILL_LEAP_CARS,
-                                         static_cast<f32>(miNumCarsLeapt), true);
-                }
-
-                mPotentiallyLeaptCars.Clear();   // occupancy=0, free queue refilled {6..0}, numFree=7
-                miNumCarsLeapt = 0;
-            }
-        }
-    }
-    else
+    if (lpPlayerRaceCarState->mfTimeInAir > 0.0f)
     {
         mbUpdateLeaptCars = true;
     }
+    else if (mbUpdateLeaptCars && miNumCarsLeapt > 0)
+    {
+        if (mfLeapCarsValidTimer == -1.0f)                                      // ARTIST 0x820037C8
+        {
+            mfLeapCarsValidTimer = KF_LEAPT_CARS_TIMER;
+        }
 
-    // ---------------- phase 2: rebuild + match the candidate set ----------------
+        CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 3921);
+        if (mpCurrentChallenge->GetAction(miCurrentChallengeAction)->GetCoopType() !=
+                BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION &&
+            mpCurrentChallenge->GetAction(miCurrentChallengeAction)->GetCoopType() !=
+                BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_CUMULATIVE)
+        {
+            SetCurrentSkillScore(E_FREEBURN_SKILL_LEAP_CARS, static_cast<f32>(miNumCarsLeapt), true);
+        }
+
+        mfLeapCarsValidTimer -= lfTimeStep;
+        if (mfLeapCarsValidTimer < 0.0f)
+        {
+            mfLeapCarsValidTimer = -1.0f;
+            mbUpdateLeaptCars = false;
+
+            CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 3942);
+            if (mpCurrentChallenge->GetAction(miCurrentChallengeAction)->GetCoopType() ==
+                    BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION ||
+                mpCurrentChallenge->GetAction(miCurrentChallengeAction)->GetCoopType() ==
+                    BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_CUMULATIVE)
+            {
+                SetCurrentSkillScore(E_FREEBURN_SKILL_LEAP_CARS, static_cast<f32>(miNumCarsLeapt), true);
+            }
+
+            mPotentiallyLeaptCars.Clear();
+            miNumCarsLeapt = 0;
+        }
+    }
+
     if (mbUpdateLeaptCars)
     {
-        // Stack-local candidate pool (X360 sp+0xC0, same 0x108-byte ObjectPool shape as the member).
-        CgsContainers::ObjectPool<CarLeapingData, 7, s32> lLeapCandidates;
-        lLeapCandidates.Clear();
+        lCurrentlyLeaptCars.Construct();
+        lCurrentlyLeaptCars.Clear();
 
-        const Vector3 lPlayerPosition = lpPlayerRaceCarState->mTransform.Pos();
-
-        for (::EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-             static_cast<s32>(leActiveRaceCarIndex) < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+        for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
              leActiveRaceCarIndex++)
         {
-            // The interface's own range asserts (BrnRaceCarEntityModuleOutputInterface.h:898/899)
-            // are inlined into this accessor -- call it, do not duplicate them.
-            if (!lpActiveRaceCarOutputInterface->IsRaceCarNetwork(leActiveRaceCarIndex))
+            if (lpActiveRaceCarOutputInterface->IsRaceCarNetwork(leActiveRaceCarIndex))
             {
-                continue;
-            }
+                const RaceCarState* lpRaceCarState;
 
-            CGS_ASSERT_AT(lpActiveRaceCarOutputInterface,
-                       "lpActiveRaceCarOutputInterface", CGS_ARTIST_FILE, 3970);                           // X360 line 3970 (re-asserted)
+                CGS_ASSERT_AT(lpActiveRaceCarOutputInterface, "lpActiveRaceCarOutputInterface", CGS_ARTIST_FILE, 3970);
+                lpRaceCarState = lpActiveRaceCarOutputInterface->GetRaceCarState(leActiveRaceCarIndex);
+                CGS_ASSERT_AT(lpRaceCarState, "lpRaceCarState", CGS_ARTIST_FILE, 3972);
 
-            const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface::RaceCarState* lpRaceCarState =
-                lpActiveRaceCarOutputInterface->GetRaceCarState(leActiveRaceCarIndex);
-            CGS_ASSERT_AT(lpRaceCarState, "lpRaceCarState", CGS_ARTIST_FILE, 3972);                           // :3972
-            // Element +0x44A -- mbCrashing. A car that is mid-crash cannot be leapt.
-            if (lpRaceCarState->mbCrashing)
-            {
-                continue;
-            }
-
-            const Vector3 lCarPosition = lpRaceCarState->mTransform.Pos();
-
-            // Height gate: the player's underside must clear the car's roof by 0.25m.
-            const f32 lfHeightAboveCar = (lPlayerPosition.mV.y - lCarPosition.mV.y)
-                                       - lpPlayerRaceCarState->mHalfExtent.mV.y
-                                       - lpRaceCarState->mHalfExtent.mV.y;
-            if (lfHeightAboveCar < 0.25f)                                           // flt_82021138
-            {
-                continue;
-            }
-
-            // Horizontal gate: within 10m on the XZ plane (100.0 == flt_820049E0, squared radius).
-            const Vector3 lPlayerToCar = lCarPosition - lPlayerPosition;
-            const __vector4 lvX = __vspltw(lPlayerToCar.mV, 0);
-            const __vector4 lvZ = __vspltw(lPlayerToCar.mV, 2);
-            const f32 lfHorizontalDistanceSquared = __vmaddfp(lvX, lvX, __vmulfp(lvZ, lvZ)).x;
-            if (lfHorizontalDistanceSquared > 100.0f)
-            {
-                continue;
-            }
-
-            const s32 liAllocatedIndex = lLeapCandidates.AllocateObject();
-            CGS_ASSERT_AT(liAllocatedIndex >= 0, "liAllocatedIndex >= 0", CGS_ARTIST_FILE, 4001);             // :4001
-            if (liAllocatedIndex >= 0)
-            {
-                lLeapCandidates[liAllocatedIndex].mActiveRaceCarIndex = leActiveRaceCarIndex;
-                lLeapCandidates[liAllocatedIndex].mPlayerToCar        = lPlayerToCar;
+                if (!lpRaceCarState->mbCrashing)
+                {
+                    const f32 lfHeightAboveOtherCar = lpPlayerRaceCarState->mTransform.Pos().Y() - lpRaceCarState->mTransform.Pos().Y()
+                                                    - lpPlayerRaceCarState->mHalfExtent.Y() - lpRaceCarState->mHalfExtent.Y();
+                    if (lfHeightAboveOtherCar >= KF_CLEARANCE_FOR_VALID_LEAP)
+                    {
+                        const Vector3 lPlayerToCar = lpRaceCarState->mTransform.Pos() - lpPlayerRaceCarState->mTransform.Pos();
+                        const f32 lfDistanceSq = lPlayerToCar.X() * lPlayerToCar.X() + lPlayerToCar.Z() * lPlayerToCar.Z();
+                        if (lfDistanceSq <= KF_DIST_SQUARED_LEAP_RADIUS)
+                        {
+                            const s32 liAllocatedIndex = lCurrentlyLeaptCars.AllocateObject();
+                            CGS_ASSERT_AT(liAllocatedIndex >= 0, "liAllocatedIndex >= 0", CGS_ARTIST_FILE, 4001);
+                            if (liAllocatedIndex >= 0)
+                            {
+                                lCurrentlyLeaptCars[liAllocatedIndex].mActiveRaceCarIndex = leActiveRaceCarIndex;
+                                lCurrentlyLeaptCars[liAllocatedIndex].mPlayerToCar        = lPlayerToCar;
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        // Which persistent slots survive this frame. The X360 keeps this in one stack 64-bit word
-        // (zeroed by the single `std r15, sp+0x90`); the "Index: N, Number of bits: 7" StrStream
-        // blobs around the sets are the container's own inlined range asserts.
-        CgsContainers::BitArray<7> lCarsStillPotentiallyLeapt;
-        lCarsStillPotentiallyLeapt.UnSetAll();
+        lStillLeaping.Construct();
 
-        for (s32 liCandidate = 0; liCandidate < 7; ++liCandidate)
+        for (liIndex = 0; liIndex < 7; ++liIndex)
         {
-            if (!lLeapCandidates.IsObjectAllocated(liCandidate))
+            if (lCurrentlyLeaptCars.IsObjectAllocated(liIndex))
             {
-                continue;
-            }
+                const CarLeapingData& lLeapee = lCurrentlyLeaptCars[liIndex];
 
-            const CarLeapingData& lrCandidate = lLeapCandidates[liCandidate];
+                for (liStoredLeapeeIndex = 0; liStoredLeapeeIndex < 7; ++liStoredLeapeeIndex)
+                {
+                    if (mPotentiallyLeaptCars.IsObjectAllocated(liStoredLeapeeIndex))
+                    {
+                        const StoredLeapingData& lStoredLeapee = mPotentiallyLeaptCars[liStoredLeapeeIndex];
+                        if (lStoredLeapee.mActiveRaceCarIndex == lLeapee.mActiveRaceCarIndex)
+                        {
+                            const Vector3 lEntryVec = lStoredLeapee.mLeapRadiusEntryVector;
+                            const f32 lfDot = lEntryVec.X() * lLeapee.mPlayerToCar.X() + lEntryVec.Z() * lLeapee.mPlayerToCar.Z();
+                            if (lfDot < 0.0f)
+                            {
+                                ++miNumCarsLeapt;
+                            }
+                            else
+                            {
+                                lStillLeaping.SetBit(static_cast<u32>(liStoredLeapeeIndex));
+                            }
+                            break;
+                        }
+                    }
+                }
 
-            s32 liStored = 0;
-            for (; liStored < 7; ++liStored)
-            {
-                if (mPotentiallyLeaptCars.IsObjectAllocated(liStored) &&
-                    mPotentiallyLeaptCars[liStored].mActiveRaceCarIndex == lrCandidate.mActiveRaceCarIndex)
+                if (liStoredLeapeeIndex >= 7)
                 {
-                    break;
-                }
-            }
-
-            if (liStored < 7)
-            {
-                // Already tracked: compare the entry vector against the current one on the XZ plane.
-                const StoredLeapingData& lrStored = mPotentiallyLeaptCars[liStored];
-                const __vector4 lvEntryX = __vspltw(lrStored.mLeapRadiusEntryVector.mV, 0);
-                const __vector4 lvEntryZ = __vspltw(lrStored.mLeapRadiusEntryVector.mV, 2);
-                const __vector4 lvCurrentX = __vspltw(lrCandidate.mPlayerToCar.mV, 0);
-                const __vector4 lvCurrentZ = __vspltw(lrCandidate.mPlayerToCar.mV, 2);
-                const f32 lfEntryDot = __vmaddfp(lvEntryX, lvCurrentX, __vmulfp(lvEntryZ, lvCurrentZ)).x;
-                if (lfEntryDot >= 0.0f)
-                {
-                    // Same side of the car as on entry: still only a POTENTIAL leap; keep the slot
-                    // (and its ORIGINAL entry vector -- the X360 never rewrites it here).
-                    lCarsStillPotentiallyLeapt.SetBit(static_cast<u32>(liStored));
-                }
-                else
-                {
-                    // Sign flip: the player crossed over the car. Count the leap and let the slot
-                    // fall out of the keep-mask so the sweep below frees it.
-                    ++miNumCarsLeapt;
-                }
-            }
-            else
-            {
-                // Newly inside the leap radius: remember where the player entered from.
-                const s32 liAllocatedIndex = mPotentiallyLeaptCars.AllocateObject();
-                CGS_ASSERT_AT(liAllocatedIndex >= 0, "liAllocatedIndex >= 0", CGS_ARTIST_FILE, 4064);         // :4064
-                if (liAllocatedIndex >= 0)
-                {
-                    mPotentiallyLeaptCars[liAllocatedIndex].mActiveRaceCarIndex =
-                        lrCandidate.mActiveRaceCarIndex;
-                    mPotentiallyLeaptCars[liAllocatedIndex].mLeapRadiusEntryVector =
-                        lrCandidate.mPlayerToCar;
-                    lCarsStillPotentiallyLeapt.SetBit(static_cast<u32>(liAllocatedIndex));
+                    const s32 liAllocatedIndex = mPotentiallyLeaptCars.AllocateObject();
+                    CGS_ASSERT_AT(liAllocatedIndex >= 0, "liAllocatedIndex >= 0", CGS_ARTIST_FILE, 4064);
+                    if (liAllocatedIndex >= 0)
+                    {
+                        mPotentiallyLeaptCars[liAllocatedIndex].mActiveRaceCarIndex    = lLeapee.mActiveRaceCarIndex;
+                        mPotentiallyLeaptCars[liAllocatedIndex].mLeapRadiusEntryVector = lLeapee.mPlayerToCar;
+                        lStillLeaping.SetBit(static_cast<u32>(liAllocatedIndex));
+                    }
                 }
             }
         }
 
-        // Sweep: anything not re-confirmed this frame is out of range (or has been leapt) -- free it.
-        for (s32 liStored = 0; liStored < 7; ++liStored)
+        for (liStoredLeapeeIndex = 0; liStoredLeapeeIndex < 7; ++liStoredLeapeeIndex)
         {
-            if (mPotentiallyLeaptCars.IsObjectAllocated(liStored) &&
-                !lCarsStillPotentiallyLeapt.IsBitSet(static_cast<u32>(liStored)))
+            if (mPotentiallyLeaptCars.IsObjectAllocated(liStoredLeapeeIndex) &&
+                !lStillLeaping.IsBitSet(static_cast<u32>(liStoredLeapeeIndex)))
             {
-                mPotentiallyLeaptCars.FreeObject(liStored);
+                mPotentiallyLeaptCars.FreeObject(liStoredLeapeeIndex);
             }
         }
 
-        SetCurrentSkillScore(E_FREEBURN_SKILL_LEAP_CARS,
-                             static_cast<f32>(miNumCarsLeapt), false);              // `li r6, 0`
+        SetCurrentSkillScore(E_FREEBURN_SKILL_LEAP_CARS, static_cast<f32>(miNumCarsLeapt), false);
     }
 }
 
@@ -5651,15 +5862,14 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
     // The per-frame success broadcast is built up across the action loop and posted at the
     // tail; only the flags are cleared here (the scores are memcpy'd in just before the post).
     GameStateModuleIO::FburnChallengeSuccessAction lSuccessAction;
-    lSuccessAction.mabSuccessfulActions[0] = false;
-    lSuccessAction.mabSuccessfulActions[1] = false;
+    memset(lSuccessAction.mabSuccessfulActions, 0, sizeof(lSuccessAction.mabSuccessfulActions));   // sth @0x82347234
 
     // The accessor carries its own "Player car index hasn't been set" assert
     // (BrnRaceCarEntityModuleOutputInterface.h:980) -- do not duplicate it here.
-    const ::EActiveRaceCarIndex leActiveRaceCarIndex =
+    const ::EActiveRaceCarIndex lePlayerActiveRaceCarIndex =
         lpActiveRaceCarOutputInterface->GetPlayerActiveRaceCarIndex();
 
-    bool lbPostSuccessAction = false;
+    bool lbOutputSuccess = false;
 
     for (s32 liActionIndex = miCurrentChallengeAction;
          liActionIndex < mpCurrentChallenge->GetNumActions();
@@ -5679,83 +5889,76 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
              lpAction->GetCoopType() != BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_SIMULTANEOUS);
         lSuccessAction.mabAccumulationThisFrame[liActionIndex] = false;
 
-        if (maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] ==
+        if (maaePlayersSuccessStatus[lePlayerActiveRaceCarIndex][liActionIndex] !=
             GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE)
         {
             if (lSuccessAction.mabSuccessfulActions[liActionIndex])
             {
-                // GetActionType inlines the X360 (drifted, 41-entry) range assert.
-                const s32 liFreeburnSkill =
-                    KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()];
-                if (liFreeburnSkill != KI_FREEBURN_SKILL_COUNT_X360 &&
-                    mabBankedSkillThisFrame[liFreeburnSkill])
+                CGS_ASSERT_STREAM_AT(maafCurrentActionsScores[lePlayerActiveRaceCarIndex][liActionIndex] >= 0.0f,
+                                     "We have banked an action score but have not set a valid current score: "
+                                     << maafCurrentActionsScores[lePlayerActiveRaceCarIndex][liActionIndex]
+                                     << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
+                                     << " Action Index: " << liActionIndex
+                                     << "/" << mpCurrentChallenge->GetNumActions() << "\n",
+                                     CGS_ARTIST_FILE, 4290);
+                lbOutputSuccess = true;
+            }
+            else if (lpAction->GetCoopType() ==
+                     BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION)
+            {
+                const s32 leSkillForAction = KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()];
+                if (leSkillForAction != KI_FREEBURN_SKILL_COUNT_X360 && mabBankedSkillThisFrame[leSkillForAction])
                 {
-                    const f32 lfCurrentActionScore = maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
-                    if (lpAction->GetCoopType() ==
-                        BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL)
-                    {
-                        if (lfCurrentActionScore >= maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex])
-                        {
-                            CGS_ASSERT_STREAM_AT(lfCurrentActionScore >= 0.0f,
-                                                 "We have banked an action score but have not set a valid current score: "
-                                                 << lfCurrentActionScore
-                                                 << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
-                                                 << " Action Index: " << liActionIndex
-                                                 << "/" << mpCurrentChallenge->GetNumActions() << "\n",
-                                                 CGS_ARTIST_FILE, 4337);
-                            lbPostSuccessAction = true;
-                        }
-                    }
-                    else
-                    {
-                        CGS_ASSERT_STREAM_AT(lfCurrentActionScore >= 0.0f,
-                                             "We have banked an action score but have not set a valid current score: "
-                                             << lfCurrentActionScore
-                                             << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
-                                             << " Action Index: " << liActionIndex
-                                             << "/" << mpCurrentChallenge->GetNumActions() << "\n",
-                                             CGS_ARTIST_FILE, 4348);
-                        lbPostSuccessAction = true;
-                    }
+                    CGS_ASSERT_STREAM_AT(maafCurrentActionsScores[lePlayerActiveRaceCarIndex][liActionIndex] >= 0.0f,
+                                         "We have banked an action score but have not set a valid current score: "
+                                         << maafCurrentActionsScores[lePlayerActiveRaceCarIndex][liActionIndex]
+                                         << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
+                                         << " Action Index: " << liActionIndex
+                                         << "/" << mpCurrentChallenge->GetNumActions() << "\n",
+                                         CGS_ARTIST_FILE, 4308);
+                    lbOutputSuccess = true;
+                    lSuccessAction.mabAccumulationThisFrame[liActionIndex] = true;
                 }
             }
         }
         else if (lSuccessAction.mabSuccessfulActions[liActionIndex])
         {
-            const f32 lfCurrentActionScore = maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
-            CGS_ASSERT_STREAM_AT(lfCurrentActionScore >= 0.0f,
-                                 "We have banked an action score but have not set a valid current score: "
-                                 << lfCurrentActionScore
-                                 << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
-                                 << " Action Index: " << liActionIndex
-                                 << "/" << mpCurrentChallenge->GetNumActions() << "\n",
-                                 CGS_ARTIST_FILE, 4290);
-            lbPostSuccessAction = true;
-        }
-        else if (lpAction->GetCoopType() ==
-                 BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION)
-        {
-            const s32 liFreeburnSkill =
-                KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()];
-            if (liFreeburnSkill != KI_FREEBURN_SKILL_COUNT_X360 &&
-                mabBankedSkillThisFrame[liFreeburnSkill])
+            const s32 leSkillForAction = KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()];
+            if (leSkillForAction != KI_FREEBURN_SKILL_COUNT_X360 && mabBankedSkillThisFrame[leSkillForAction])
             {
-                const f32 lfCurrentActionScore = maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
-                CGS_ASSERT_STREAM_AT(lfCurrentActionScore >= 0.0f,
-                                     "We have banked an action score but have not set a valid current score: "
-                                     << lfCurrentActionScore
-                                     << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
-                                     << " Action Index: " << liActionIndex
-                                     << "/" << mpCurrentChallenge->GetNumActions() << "\n",
-                                     CGS_ARTIST_FILE, 4308);
-                lbPostSuccessAction = true;
-                lSuccessAction.mabAccumulationThisFrame[liActionIndex] = true;
+                if (lpAction->GetCoopType() ==
+                    BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL)
+                {
+                    if (maafCurrentActionsScores[lePlayerActiveRaceCarIndex][liActionIndex] >=
+                        maafCumulativeContributions[lePlayerActiveRaceCarIndex][liActionIndex])
+                    {
+                        CGS_ASSERT_STREAM_AT(maafCurrentActionsScores[lePlayerActiveRaceCarIndex][liActionIndex] >= 0.0f,
+                                             "We have banked an action score but have not set a valid current score: "
+                                             << maafCurrentActionsScores[lePlayerActiveRaceCarIndex][liActionIndex]
+                                             << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
+                                             << " Action Index: " << liActionIndex
+                                             << "/" << mpCurrentChallenge->GetNumActions() << "\n",
+                                             CGS_ARTIST_FILE, 4337);
+                        lbOutputSuccess = true;
+                    }
+                }
+                else
+                {
+                    CGS_ASSERT_STREAM_AT(maafCurrentActionsScores[lePlayerActiveRaceCarIndex][liActionIndex] >= 0.0f,
+                                         "We have banked an action score but have not set a valid current score: "
+                                         << maafCurrentActionsScores[lePlayerActiveRaceCarIndex][liActionIndex]
+                                         << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
+                                         << " Action Index: " << liActionIndex
+                                         << "/" << mpCurrentChallenge->GetNumActions() << "\n",
+                                         CGS_ARTIST_FILE, 4348);
+                    lbOutputSuccess = true;
+                }
             }
         }
 
         // NOTE: the 5th argument (the header spells it liNumPlayers) is this frame counter --
         // the X360 threads its own r5 parameter straight through.
-        UpdateActionSuccess(lpAction, liActionIndex, leActionStatus, leActiveRaceCarIndex,
+        UpdateActionSuccess(lpAction, liActionIndex, leActionStatus, lePlayerActiveRaceCarIndex,
                             liFramesSinceNetworkStart, lpActionQueue, lbIsOnline);
 
         if (lpAction->GetCombineAction() == BrnResource::ChallengeListEntryAction::E_COMBINE_ACTION_CHAIN)
@@ -5773,38 +5976,37 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
 
         if (leActionStatus == E_CHALLENGE_STATUS_RESET_IF_NEEDED)
         {
-            if (maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] !=
+            if (maaePlayersSuccessStatus[lePlayerActiveRaceCarIndex][liActionIndex] !=
                 GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE)
             {
                 if (lpAction->GetCombineAction() ==
                     BrnResource::ChallengeListEntryAction::E_COMBINE_ACTION_FAILURE_RESETS_CHAIN)
                 {
-                    // Rewind the whole chain locally: restock the remaining targets and clear
-                    // this player's per-action state.
+                    // The local player's chain starts again: the targets left and this player's state per action.
+                    s32 liActionIndex;                                          // DWARF cpp:3780, over the outer one
+
                     miCurrentChallengeAction  = 0;
                     miCurrentArbitrationIndex = 0;
 
-                    for (s32 liResetIndex = 0;
-                         liResetIndex < mpCurrentChallenge->GetNumActions();
-                         ++liResetIndex)
+                    for (liActionIndex = 0; liActionIndex < mpCurrentChallenge->GetNumActions(); ++liActionIndex)
                     {
-                        maiRemainingTarget[liResetIndex] =
-                            mpCurrentChallenge->GetAction(liResetIndex)->GetTargetValue(0);
+                        const BrnResource::ChallengeListEntryAction* lpAction = mpCurrentChallenge->GetAction(liActionIndex);
+                        maiRemainingTarget[liActionIndex] = lpAction->GetTargetValue(0);
                     }
 
-                    for (s32 liResetIndex = 0;
-                         liResetIndex < mpCurrentChallenge->GetNumActions();
-                         ++liResetIndex)
+                    for (liActionIndex = 0; liActionIndex < mpCurrentChallenge->GetNumActions(); ++liActionIndex)
                     {
-                        maafCumulativeContributions[leActiveRaceCarIndex][liResetIndex] = 0.0f;
-                        maaePlayersSuccessStatus[leActiveRaceCarIndex][liResetIndex] =
-                            GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_NONE;
-                        mabIndividualActionsSuccessUpdateSent[liResetIndex] = false;
+                        EFreeburnSkill leFreeburnSkillType;
 
-                        for (EFreeburnSkill leSkill = E_FREEBURN_SKILL_START;
-                             static_cast<s32>(leSkill) < KI_FREEBURN_SKILL_COUNT_X360; leSkill++)
+                        maafCumulativeContributions[lePlayerActiveRaceCarIndex][liActionIndex] = 0.0f;
+                        maaePlayersSuccessStatus[lePlayerActiveRaceCarIndex][liActionIndex] =
+                            GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_NONE;
+                        mabIndividualActionsSuccessUpdateSent[liActionIndex] = false;
+
+                        for (leFreeburnSkillType = E_FREEBURN_SKILL_START;
+                             static_cast<s32>(leFreeburnSkillType) < KI_FREEBURN_SKILL_COUNT_X360; leFreeburnSkillType++)
                         {
-                            mafBankedActionScores[leSkill] = 0.0f;
+                            mafBankedActionScores[leFreeburnSkillType] = 0.0f;
                         }
                     }
                 }
@@ -5816,13 +6018,14 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
                     miCurrentArbitrationIndex = 0;
 
                     GameStateModuleIO::FreeburnChallengeAction lResetAction;
-                    lResetAction.mChallengeID   = mpCurrentChallenge->GetChallengeID();
-                    lResetAction.meEventType    = BrnNetwork::BrnNetworkModuleIO::E_CHALLENGE_EVENT_RESET;   // 3
+                    lResetAction.Construct();
+                    lResetAction.mChallengeID            = mpCurrentChallenge->GetChallengeID();
                     lResetAction.meChallengeStatus       = E_CHALLENGE_STATUS_ONGOING;
+                    lResetAction.meEventType             = BrnNetwork::BrnNetworkModuleIO::E_CHALLENGE_EVENT_RESET;
                     lResetAction.miActionIndex           = 0;
+                    lResetAction.mbIsHost                = false;
                     lResetAction.miNumChallengesComplete = -1;
                     lResetAction.miTotalNumChallenges    = -1;
-                    lResetAction.mbIsHost                = false;
                     lResetAction.mbAbortingToStartNewChallenge = false;
 
                     ResetCurrentChallengeData(0);
@@ -5842,24 +6045,21 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
             {
                 // Reset every action slot up to (and including) the one before the cursor and
                 // tell the other machines about it.
-                s32 liLastResetAction = miCurrentChallengeAction - 1;
-                if (liLastResetAction <= 0)
-                {
-                    liLastResetAction = 0;
-                }
+                const s32 liLastResetAction = rw::core::stdc::Max(miCurrentChallengeAction - 1, 0);
                 miCurrentChallengeAction  = 0;
                 miCurrentArbitrationIndex = 0;
 
                 GameStateModuleIO::FreeburnChallengeAction lResetAction;
+                lResetAction.Construct();
                 lResetAction.mChallengeID = mpCurrentChallenge->GetChallengeID();
+                lResetAction.meChallengeStatus       = E_CHALLENGE_STATUS_ONGOING;
                 // X360 DRIFT: raw enumerator 4 -- the X360 EChallengeEventType carries one extra
                 // (unattested) enumerator ahead of ENDED, so this is NOT E_CHALLENGE_EVENT_ENDED.
                 lResetAction.meEventType             = 4;
-                lResetAction.meChallengeStatus       = E_CHALLENGE_STATUS_ONGOING;
                 lResetAction.miActionIndex           = liLastResetAction;
+                lResetAction.mbIsHost                = false;
                 lResetAction.miNumChallengesComplete = -1;
                 lResetAction.miTotalNumChallenges    = -1;
-                lResetAction.mbIsHost                = false;
                 lResetAction.mbAbortingToStartNewChallenge = false;
 
                 for (s32 liResetIndex = 0; liResetIndex < liLastResetAction + 1; ++liResetIndex)
@@ -5883,10 +6083,10 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
             if (mpCurrentChallenge->GetAction(liActionIndex - 1)->GetCombineAction() ==
                 BrnResource::ChallengeListEntryAction::E_COMBINE_ACTION_INDEPENDENT)
             {
-                lbPostSuccessAction = false;
+                lbOutputSuccess = false;
                 for (s32 liPreviousIndex = 0; liPreviousIndex < liActionIndex; ++liPreviousIndex)
                 {
-                    maaePlayersSuccessStatus[leActiveRaceCarIndex][liPreviousIndex] =
+                    maaePlayersSuccessStatus[lePlayerActiveRaceCarIndex][liPreviousIndex] =
                         GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_NONE;
                 }
             }
@@ -5898,10 +6098,10 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
         }
     }
 
-    if (lbPostSuccessAction)
+    if (lbOutputSuccess)
     {
-        std::memcpy(lSuccessAction.mafActionScores, maafCurrentActionsScores[leActiveRaceCarIndex],
-                    sizeof(lSuccessAction.mafActionScores));   // X360 XMemCpy(dest, src, 8)
+        CgsCore::MemCpy(lSuccessAction.mafActionScores, maafCurrentActionsScores[lePlayerActiveRaceCarIndex],
+                        sizeof(lSuccessAction.mafActionScores));
 
         for (s32 liScoreIndex = 0; liScoreIndex < KI_MAX_CHALLENGE_ACTIONS; ++liScoreIndex)
         {

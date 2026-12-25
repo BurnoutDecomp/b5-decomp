@@ -55,7 +55,8 @@ namespace BrnGuiSaveLoad
     class ProfileEvent
     {
     public:
-        u32 maRaw[2];
+        u32 muEventID;   // +0x00 (ValidateProfile 0x824EFED8)
+        u16 muFlags;     // +0x04
     };
     CGS_STATIC_ASSERT((sizeof(ProfileEvent) == 0x08), "BrnGuiSaveLoad::ProfileEvent must be the 0x08 SplitArray stride");
 }

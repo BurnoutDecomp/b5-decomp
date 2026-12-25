@@ -3108,7 +3108,7 @@ struct FreeburnChallengeAction : public GameAction<E_ACTION_FREEBURN_CHALLENGE>
     bool  mbIsHost;                      // 0x1C (:5522)
     bool  mbAbortingToStartNewChallenge; // 0x1D (:5523)
 
-    void Construct();                    // :5527 declared-only (not in this TU's X360 ledger)
+    void Construct() { mChallengeID = 0; }   // PS3 line table h:5751, expanded in ChallengeManager::UpdateChallenge
 }; // sizeof == 0x20
 
 // The empty end-not-active notification action (id 154). DWARF BrnGameActions.h:5531 (an EMPTY

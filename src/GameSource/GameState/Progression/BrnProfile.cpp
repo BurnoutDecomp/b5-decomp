@@ -8,6 +8,7 @@
 // ===================================================================================
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProfile.cpp"
 #include "BrnProfile.h"
+#include "GameSource/Network/network_defines.h"   // KU_ROAD_RULES_VERSION
 #include "GameSource/Gui/SaveLoad/BrnGuiSaveLoadProfileDLC1.h"   // BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId (SplitArray DLC test)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"
@@ -45,16 +46,14 @@ namespace GsmIO = BrnGameState::GameStateModuleIO;
 // discovery arm has a caller.
 // (EnableFlags / ClearFlags are header-inline too.)
 
-// ------------------------------------------------------------------------------------
-// CarData::Construct -- initialise one owned-car record (X360 inlines this in AddCar).
-// ------------------------------------------------------------------------------------
+// Order of the PS3 line table (BrnProfile.cpp:49..58), expanded in AddCar (ARTIST 0x82366D00) and Profile::Construct (0x82370A04).
 void CarData::Construct(CgsID lId)
 {
     mId                          = lId;
-    mu8ColourIndex               = 0xFF;   // AddCar stores 0xFF (-1) for both indices
-    mu8PaletteIndex              = 0xFF;
     mbUnlockSequenceAlreadyShown = false;
     mfUnlockDeformedAmount       = 0.0f;
+    mu8ColourIndex               = 0xFF;
+    mu8PaletteIndex              = 0xFF;
     meUnlockType                 = E_UNLOCK_TYPE_UNLOCK;
 }
 
@@ -100,188 +99,156 @@ void RivalData::Construct(CgsID lRivalId, CgsID lCarId)
     miTakedownToInLastEventCount = 0;
 }
 
-// ====================================================================================
-// Profile::Construct  @ 0x823708A8
-// Reset the whole persisted profile to its empty/new state. De-optimised from the X360
-// init (which open-codes every store / memset by offset). Each store below is the named
-// equivalent of an X360 store, in the same logical groups.
-// ====================================================================================
+// ARTIST 0x823708A8. Statement order and locals from the PS3 line table and DWARF (BrnProfile.cpp:94..265).
 void Profile::Construct()
 {
-    s32 liIndex;
+    u64 lu64RoadRulesUniqueID;
+    s32 liStuntElementTypeIndex;
+    s32 liCountyIndex;
+    s32 liTakedownTypeIndex;
+    s32 liCarIndex;
+    s32 liCurrentCarType;
+    s32 liGameModeType;
+    BrnGameState::GameStateModuleIO::EImageGalleryType leImageType;
+    CgsSystem::DateAndTime lDateAndTime;
 
-    miVersionNumber = KI_VERSION_NUMBER;          // *(this+0) = 28
-    macName[0]      = 0;                            // empty name
-
-    mCarPosition.SetZero();                         // (0,0,0,0)
+    mCarPosition  = Vector3(0.0f, 0.0f, 0.0f);
     mCarDirection = Vector3(1.0f, 0.0f, 0.0f);
-
     mSpawnCarId   = 0;
     mSpawnWheelId = 0;
-    muTimeStampOfLastRoadRulesDownload = 0;
 
-    mfDistanceDrivenOnline = 0.0f;
-    mfDistanceDrivenOffline = 0.0f;
-    mfInCarTimePlayed = 0.0f;
-
-    mi8CurrentProgressionRank                       = -2;   // X360 stores -2
-    mi8PowerParkingBestRating                       = 0;
-    mi8PowerParkingBetweenOtherPlayersBestRating    = 0;
-    muBestNewBurnoutChainScore                      = 0;
-
-    // The four 18-entry game-mode-type tally arrays (X360 layout: [18] each, the DLC island
-    // mode's slot 17 included; the X360 unrolls a 13-iteration zero loop over the first words,
-    // the rest land in the wider zeroing). Zero them whole.
-    for (liIndex = 0; liIndex < 18; ++liIndex)
-    {
-        maGameModeTypeAmount[liIndex]                       = 0;
-        maGameModeTypeAmountDiscovered[liIndex]             = 0;
-        maGameModeTypeAmountCompleted[liIndex]              = 0;
-        maGameModeTypeAmountCompletedSinceTheStart[liIndex] = 0;
-    }
-
-    miTotalTakedownCount               = 0;
-    miTotalOnlineVerticleTakedownCount = 0;
-    for (liIndex = 0; liIndex < 13; ++liIndex)
-        maiTakedownTypeCounts[liIndex] = 0;
-
-    // The three 10-entry win/loss arrays (X360 zeroes them in a single interleaved loop).
-    for (liIndex = 0; liIndex < 10; ++liIndex)
-    {
-        maiWinsPerOfflineGameMode[liIndex]     = 0;
-        maiRankWinsPerOfflineGameMode[liIndex] = 0;
-        maiLossesPerOfflineGameMode[liIndex]   = 0;
-    }
-
-    miCompletedBarrelRolls       = 0;
-    mfCompletedAirSpinAngle      = 0.0f;
-    mfCompletedHandbreakTurnAngle = 0.0f;
-    mfCompletedDriftDistance     = 0.0f;
-    mfOncomingDistance           = 0.0f;
-    mfAirMaximum                 = 0.0f;
-    miHighestShowTimeScore       = 0;
-    miBestStuntRunScore          = 0;
-
+    macName[0]        = 0;
     miCarCount        = 0;
     miLiveryDataCount = 0;
     miRivalCount      = 0;
     miEventCount      = 0;
+    mfDistanceDrivenOnline  = 0.0f;
+    mfDistanceDrivenOffline = 0.0f;
+    mfInCarTimePlayed       = 0.0f;
+    mfRealTimePlayed        = 0.0f;
+    miTotalTakedownCount               = 0;
+    miTotalOnlineVerticleTakedownCount = 0;
+    mi8CurrentProgressionRank                    = -2;
+    mi8PowerParkingBestRating                    = 0;
+    mi8PowerParkingBetweenOtherPlayersBestRating = 0;
+    muMedalCountFromTheStart      = 0;
 
-    // The owned-car array: X360 fills all 512 slots (id = 0, colour/palette = 0xFF,
-    // unlock-shown = 0, deform = 0, type = 0).
-    for (liIndex = 0; liIndex < KI_MAX_PROFILE_CAR_COUNT; ++liIndex)
+    muBestNewBurnoutChainScore    = 0;
+    miCompletedBarrelRolls        = 0;
+    mfCompletedAirSpinAngle       = 0.0f;
+    mfCompletedHandbreakTurnAngle = 0.0f;
+    mfCompletedDriftDistance      = 0.0f;
+    mfOncomingDistance            = 0.0f;
+    mfAirMaximum                  = 0.0f;
+    miBestStuntRunScore           = 0;
+    miHighestShowTimeScore        = 0;
+
+    for (liTakedownTypeIndex = 0; liTakedownTypeIndex < 13; ++liTakedownTypeIndex)
     {
-        maCars[liIndex].mId                          = 0;
-        maCars[liIndex].mu8ColourIndex               = 0xFF;
-        maCars[liIndex].mu8PaletteIndex              = 0xFF;
-        maCars[liIndex].mbUnlockSequenceAlreadyShown = false;
-        maCars[liIndex].mfUnlockDeformedAmount       = 0.0f;
-        maCars[liIndex].meUnlockType                 = CarData::E_UNLOCK_TYPE_UNLOCK;
+        maiTakedownTypeCounts[liTakedownTypeIndex] = 0;
     }
 
-    // maLiveryChoices + maRivals + maEvents are zeroed by the wide block clears below.
-    memset(&maLiveryChoices[0], 0, sizeof(maLiveryChoices));
-    memset(&maRivals[0],        0, sizeof(maRivals));
-    memset(&maEvents[0],        0, sizeof(maEvents));
+    for (liStuntElementTypeIndex = 0; liStuntElementTypeIndex < 3; ++liStuntElementTypeIndex)
+    {
+        maStuntElements[liStuntElementTypeIndex].Construct();
+        for (liCountyIndex = 0; liCountyIndex < 5; ++liCountyIndex)
+        {
+            maaiStuntCountsByCounty[liStuntElementTypeIndex][liCountyIndex] = 0;
+        }
+    }
 
-    for (liIndex = 0; liIndex < 3; ++liIndex)
-        maStuntElements[liIndex].Clear();
+    for (liCarIndex = 0; liCarIndex < KI_MAX_PROFILE_CAR_COUNT; ++liCarIndex)
+    {
+        maCars[liCarIndex].Construct(0);
+    }
 
-    muMedalCountFromTheStart = 0;
-    mbSilverCarsUnlocked = false;   // +42516
-    mbGoldCarsUnlocked   = false;   // +42517
+    for (liCurrentCarType = 0; liCurrentCarType < 3; ++liCurrentCarType)
+    {
+        mafCarTypes[liCurrentCarType] = 0.0f;
+    }
 
-    mJunkYardsDriveThruSet.Clear();
-    mBodyShopsDriveThruSet.Clear();
-    mPaintShopsDriveThruSet.Clear();
-    mGasStationsDriveThruSet.Clear();
-    mCarParksDriveThruSet.Clear();
+    for (liGameModeType = 0; liGameModeType < 10; ++liGameModeType)
+    {
+        maiWinsPerOfflineGameMode[liGameModeType]     = 0;
+        maiRankWinsPerOfflineGameMode[liGameModeType] = 0;
+        maiLossesPerOfflineGameMode[liGameModeType]   = 0;
+    }
 
-    maFreeBurnChallengeData.Clear();
+    maHasPlayerSeenTraining.Construct();
+    ClearTrainingFlags();
 
-    memset(&mabHitPropBitArray, 0, sizeof(mabHitPropBitArray));
-    memset(&maaiStuntCountsByCounty[0][0], 0, sizeof(maaiStuntCountsByCounty));
-    memset(&maNetworkChallengeData[0], 0, sizeof(maNetworkChallengeData));
-    memset(&maChallengeData[0],        0, sizeof(maChallengeData));
+    maFreeBurnChallengeData.Construct();
+    mJunkYardsDriveThruSet.Construct();
+    mBodyShopsDriveThruSet.Construct();
+    mPaintShopsDriveThruSet.Construct();
+    mGasStationsDriveThruSet.Construct();
+    mCarParksDriveThruSet.Construct();
 
-    muLastRoadRulesResetTime = 0;
+    memset(maChallengeData, 0, sizeof(maChallengeData));
+    memset(maNetworkChallengeData, 0, sizeof(maNetworkChallengeData));
+    muLastRoadRulesResetTime = KU_ROAD_RULES_VERSION;
 
-    // Licence picture: a 9600-byte DXT1 buffer + the (still-invalid) NetworkTexture header.
-    memset(&macPlayerLicenceTextureData[0], 0, sizeof(macPlayerLicenceTextureData));
+    mabHitPropBitArray.Construct();
+    mabHitPropBitArray.UnSetAll();
+
+    mbOneHundredHudMessageViewed = false;
+    miVersionNumber = KI_VERSION_NUMBER;
+
+    memset(&mPlayerLicencePicture, 0, sizeof(mPlayerLicencePicture));
+    memset(macPlayerLicenceTextureData, 0, sizeof(macPlayerLicenceTextureData));
     mbPlayerLicencePictureIsValid = false;
 
-    // The five mugshot galleries: each is an Array<MugshotInfo,20> (Construct -> empty) plus its
-    // "available file id" bit array. The X360 walks the five galleries and asserts the running
-    // index stays <= E_IMAGE_GALLERY_TYPE_COUNT (== 5).
-    //
-    // ⭐ [progression wave 2026-09-06, lane profile] THE BIT ARRAY IS SET, NOT CLEARED. The X360
-    // loop body (@0x82370BB8..0x82370BD4) issues TWO stores to the SAME address -- `std r31(0),
-    // 0(r11)` then `std r26(-1), 0(r10)`, both r11 and r10 holding this+0x1CC88+8*type -- i.e.
-    // the zero-init followed by a set-every-bit, and the second store is the one that survives.
-    // A SET bit means the file id is AVAILABLE (AddMugshot @0x82370D70 takes the first SET bit
-    // and clears it with `andc`; DeleteMugshot @0x82371018 sets the freed id back). The previous
-    // `memset(..., 0, ...)` left every gallery with NO available file id, so the very first
-    // AddMugshot fell straight through to the full-gallery eviction path on an EMPTY gallery.
-    for (liIndex = 0; liIndex < 5; ++liIndex)
+    for (leImageType = BrnGameState::GameStateModuleIO::E_IMAGE_GALLERY_TYPE_START;
+         leImageType < BrnGameState::GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT; leImageType++)
     {
-        maaMugshotInfo[liIndex].Construct();
-        maAvailableMugshotFileIDs[liIndex].UnSetAll();   // X360 `std r31(0), 0(r11)`
-        maAvailableMugshotFileIDs[liIndex].SetAll();     // X360 `std r26(-1), 0(r10)`
-        CGS_ASSERT_AT(liIndex + 1 <= 5, "leEnumIndex <= E_IMAGE_GALLERY_TYPE_COUNT", "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedEnums.h", 237);
+        maaMugshotInfo[leImageType].Construct();
+        // A set bit is a free file id: AddMugshot 0x82370D70 takes the first, DeleteMugshot 0x82371018 gives it back.
+        maAvailableMugshotFileIDs[leImageType].Construct();
+        maAvailableMugshotFileIDs[leImageType].SetAll();
     }
 
-    // The two milestone dates: asm writes mbIsLocal=1 (byte @+0) + the two FILETIME words = 0
-    // (+117996 mDateLicenceIssued, +118008 mDate100PercentCompleted). Clear() zeroes the time;
-    // SetLocal(true) stamps the leading byte.
-    mDateLicenceIssued.Clear();
-    mDateLicenceIssued.SetLocal(true);
-    mDate100PercentCompleted.Clear();
-    mDate100PercentCompleted.SetLocal(true);
+    const s32 lNumberOfGameModes = 18;
+    for (liGameModeType = 0; liGameModeType < lNumberOfGameModes; ++liGameModeType)
+    {
+        maGameModeTypeAmount[liGameModeType]                       = 0;
+        maGameModeTypeAmountDiscovered[liGameModeType]             = 0;
+        maGameModeTypeAmountCompleted[liGameModeType]              = 0;
+        maGameModeTypeAmountCompletedSinceTheStart[liGameModeType] = 0;
+    }
 
-    mafCarTypes[0] = 0.0f;
-    mafCarTypes[1] = 0.0f;
-    mafCarTypes[2] = 0.0f;
-    meCurrentCarType = 0;
-
-    memset(&maHasPlayerSeenTraining, 0, sizeof(maHasPlayerSeenTraining));
+    mbSilverCarsUnlocked = false;
+    mbGoldCarsUnlocked   = false;
 
     miNumOnlineRacesDone = 0;
-    miNumOnlineRacesWon  = 0;
     miNumMugshotsSent    = 0;
+    miNumOnlineRacesWon  = 0;
 
-    miHighestNumberOfTakeDownsInRoadRage = 0;
+    mDateLicenceIssued.SetLocal(true);
+    mDateLicenceIssued.Clear();
+    mDate100PercentCompleted.SetLocal(true);
+    mDate100PercentCompleted.Clear();
 
     mb100PercentCompletionSequenceShown = false;
-    mbIsNewProfile                      = true;    // X360 stores 1 here
-    mbCreditsSequenceViewed             = false;
-    mbOneHundredHudMessageViewed        = false;
-    mbHasUnlockedCredits                = false;
-    mbHaveSet100PercentCompletedDate    = false;
-    mbHaveSeenEliteCompletionSequence   = false;
-    mbRedundantBool4                    = false;
-
-    mfRealTimePlayed  = 0.0f;
+    mbIsNewProfile = true;
+    mSeenTrophyAwardBitArray.Construct();
+    miHighestNumberOfTakeDownsInRoadRage = 0;
+    mbCreditsSequenceViewed = false;
+    mSeenCompleteAllEventTypeArray.Construct();
     mfRedundantFloat4 = 0.0f;
 
-    // Seed the road-rules id from the current time (X360 stamps a fresh DateAndTime's raw
-    // value into the low/high road-rules id words).
-    CgsSystem::DateAndTime lNow;
-    lNow.Update();
-    u64 lu64RawTime = lNow.GetRawTimeValue();
-    muRoadRulesIDLowBits  = static_cast<u32>(lu64RawTime);
-    muRoadRulesIDHighBits = static_cast<u32>(lu64RawTime >> 32);
+    lDateAndTime.Update();
+    lu64RoadRulesUniqueID = lDateAndTime.GetRawTimeValue();
+    muRoadRulesIDLowBits  = static_cast<u32>(lu64RoadRulesUniqueID);
+    muRoadRulesIDHighBits = static_cast<u32>(lu64RoadRulesUniqueID >> 32);
 
-    memset(&mSeenCompleteAllEventTypeArray, 0, sizeof(mSeenCompleteAllEventTypeArray));
+    mbHasUnlockedCredits              = false;
+    mbHaveSet100PercentCompletedDate  = false;
+    mbHaveSeenEliteCompletionSequence = false;
+    mbRedundantBool4                  = false;
 
-    // Trophy-unlock-sequence-seen bits: all clear on a fresh profile.
-    memset(&mSeenTrophyAwardBitArray, 0, sizeof(mSeenTrophyAwardBitArray));
-
-    // The X360 DLC-era tail: the X360's three late zero stores (+120032 / +120824 / +120832)
-    // are exactly the two Array count-word clears and the developer-challenge bit clear.
-    maTargetEventScores.Clear();               // X360 stw 0 @ +120032
-    maEventScoresToUpload.Clear();             // X360 stw 0 @ +120824
-    mDeveloperChallengesCompleted.Construct(); // X360 8-byte zero @ +120832
-
+    maEventScoresToUpload.Construct();
+    maTargetEventScores.Construct();
+    mDeveloperChallengesCompleted.Construct();
 }
 
 // ====================================================================================
@@ -1641,7 +1608,7 @@ void SplitArray<CarData, BrnGuiSaveLoad::CarData>(
     for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {
         const CarData* lpItem = &lpSrc[liIndex];
-        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(*lpItem))
+        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(lpItem->mId))
         {
             CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
             lpDlc[liDlcIndex] = *reinterpret_cast<const BrnGuiSaveLoad::CarData*>(lpItem);
@@ -1675,7 +1642,7 @@ void SplitArray<LiveryData, BrnGuiSaveLoad::LiveryData>(
     for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {
         const LiveryData* lpItem = &lpSrc[liIndex];
-        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(*reinterpret_cast<const CarData*>(lpItem)))
+        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(lpItem->mBaseCarId))
         {
             CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
             lpDlc[liDlcIndex] = *reinterpret_cast<const BrnGuiSaveLoad::LiveryData*>(lpItem);
@@ -1708,7 +1675,7 @@ void SplitArray<RivalData, BrnGuiSaveLoad::RivalData>(
     for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {
         const RivalData* lpItem = &lpSrc[liIndex];
-        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(*reinterpret_cast<const CarData*>(lpItem)))
+        if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(lpItem->mRivalId))
         {
             CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
             lpDlc[liDlcIndex] = *reinterpret_cast<const BrnGuiSaveLoad::RivalData*>(lpItem);
@@ -1859,851 +1826,351 @@ s32 Profile::GetGameModeTypeCompletedAmountSinceTheStart(GsmIO::EGameModeType lE
 
 } // namespace BrnProgression
 
-// FOLDED FROM BrnProfile_SaveImage.cpp
-// =====================================================================================
-// BrnProgression::Profile::Serialise  @0x8237C1F0
-// BrnProgression::Profile::Deserialise @0x8237D308
-//   GameSource/Unity/../GameState/Progression/BrnProfile.cpp
-//
-// The progression SAVE-IMAGE CODEC: the live BrnProgression::Profile <-> the two console
-// save images (BrnGuiSaveLoad::Profile, 118064 bytes, and BrnGuiSaveLoad::ProfileDLC1,
-// 9800 bytes). The console's own home file for both bodies is BrnProfile.cpp -- every
-// assert in the pair bakes
-//   "d:\p4\b5_main\burnout\main\code\gamesource\unity\../GameState/Progression/BrnProfile.cpp"
-// (Deserialise's version assert is BrnProfile.cpp:2044, its developer-challenge assert
-// BrnProfile.cpp:2292, SplitArray's DLC bound BrnProfile.cpp:56). They live in this
-// per-function TU rather than in BrnProfile.cpp itself for the same reason the
-// StreetManager _wB/_wC bodies are split out: the pair is ~700 lines of console code and
-// BrnProfile.cpp is already 1500. They are kept TOGETHER in ONE TU deliberately -- they
-// are exact inverses over ONE serialised layout table, and duplicating that table across
-// two TUs is precisely how a save codec drifts out of sync.
-//
-// SOURCE OF TRUTH: the X360 ARTIST **assembly** (0x8237C1F0 / 0x8237D308), store for
-// store. The Hex-Rays pseudocode for both suffered "local variable allocation has failed"
-// and is wrong in several places that matter (it renders the DLC1 image's qword-scaled
-// offsets as dword ones, and reports memcpy sizes of 12318/9601 where the asm immediates
-// are 0x3018/0x2580 == 12312/9600). Nothing below is taken from it.
-//
-// -------------------------------------------------------------------------------------
-// THE TWO ADDRESS SPACES (the project's classic bug class -- read this before editing)
-// -------------------------------------------------------------------------------------
-// * The LIVE Profile is reached BY NAME. Its x64 layout is NOT the console's (this TU's
-//   probe measured sizeof(Profile) == 120832 on x64 vs the console's 120848), so no
-//   console offset may ever be applied to it.
-// * The STORED images are fixed-width CONSOLE-FORMAT byte streams -- external serialised
-//   data whose layout is fixed by the save file, not by a C++ class. Their offsets are
-//   therefore hard console constants (this is the AGENTS.md serialised-blob exception),
-//   and they are NOT allowed to move with x64 widths: BrnGuiSaveLoad::Profile's committed
-//   recon pins the same numbers from the other side (muManifestCount @+0x268 == the base
-//   ProfileEvent count word this TU writes, maVersionManifest @+0x7070 == the base
-//   ProfileEvent array this TU fills), and ValidateProfile @0x824EFE30 reads them there.
-//   Every image access below goes through the named-offset helpers, never a bare cast.
-//
-// Two live members are WIDER/NARROWER on x64 than their console serialised slot; both are
-// handled explicitly and called out at their site (mPlayerLicencePicture 40 vs 28,
-// maaMugshotInfo galleries 1124 vs 1128). Every other block is size-identical and is
-// static_assert'ed against the X360 memcpy immediate, so a future layout change fails the
-// gate instead of silently overrunning the next field in the image.
-// =====================================================================================
-
-#include "BrnProfile.h"
-
-#include "GameSource/Gui/SaveLoad/BrnGuiSaveLoadProfile.h"       // BrnGuiSaveLoad::Profile (image width/version)
-#include "GameSource/Gui/SaveLoad/BrnGuiSaveLoadProfileDLC1.h"   // BrnGuiSaveLoad::ProfileDLC1 (+ IsDLCCarId)
-#include "GameShared/GameClasses/Core/CgsAssert.h"               // CGS_ASSERT
-#include "GameShared/GameClasses/Containers/CgsFastBitArray.h"   // FastBitArray<120u> over the DLC1 slot
-#include "GameShared/GameClasses/Network/Texture/CgsNetworkTexture.h"  // licence-picture descriptor rebuild
+// The save-image codec. BrnGuiSaveLoad::Profile is the layout the profile had before the DLC,
+// BrnGuiSaveLoad::ProfileDLC1 what the DLC added; both functions copy member for member. No debug
+// data lists either function.
+#include "GameSource/Gui/SaveLoad/BrnGuiSaveLoadProfile.h"       // BrnGuiSaveLoad::Profile
+#include "GameSource/Gui/SaveLoad/BrnGuiSaveLoadProfileDLC1.h"   // BrnGuiSaveLoad::ProfileDLC1
 #include <string.h>   // memset / memcpy
 
 namespace BrnProgression
 {
 
-namespace
+// DWARF BrnProfile.cpp:1103 (ByteCopy) and :1111 (ByteClear), the helpers of UpgradeFrom: whole objects as bytes.
+template<typename TDestination, typename TSource>
+inline void ByteCopy(TDestination& lrDestination, const TSource& lrSource)
 {
-
-// -------------------------------------------------------------------------------------
-// The two serialised layouts.
-//
-// Every constant here is an immediate lifted from the X360 assembly of the Serialise /
-// Deserialise pair, which agree field-for-field (Deserialise is the exact mirror). The
-// progression image's field offsets run exactly 16 bytes BELOW the live member offsets
-// from +0x60 onwards -- the console profile carries 16 bytes of live-only head that the
-// image does not (`subf r8, r30, r31` + the -0x10 deltas throughout both bodies).
-// -------------------------------------------------------------------------------------
-namespace SaveImage
-{
-    // ---- BrnGuiSaveLoad::Profile (118064 bytes) ----
-    const u32 KU_VERSION                        = 0;        // stw 0x1C
-    const u32 KU_NAME                           = 4;        // memcpy 0x20
-    const u32 KU_CAR_POSITION                   = 48;       // 0x30, two std
-    const u32 KU_CAR_DIRECTION                  = 64;       // 0x40, two std
-    const u32 KU_SPAWN_CAR_ID                   = 80;       // 0x50
-    const u32 KU_SPAWN_WHEEL_ID                 = 88;       // 0x58
-    const u32 KU_ROAD_RULES_DOWNLOAD_TIMESTAMP  = 96;       // 0x60
-    const u32 KU_DISTANCE_DRIVEN_ONLINE         = 100;      // 0x64
-    const u32 KU_DISTANCE_DRIVEN_OFFLINE        = 104;      // 0x68
-    const u32 KU_IN_CAR_TIME_PLAYED             = 108;      // 0x6C
-    const u32 KU_CURRENT_PROGRESSION_RANK       = 112;      // 0x70 (lbz/stb)
-    const u32 KU_POWER_PARKING_BEST             = 113;      // 0x71
-    const u32 KU_POWER_PARKING_BETWEEN          = 114;      // 0x72
-    const u32 KU_BEST_NEW_BURNOUT_CHAIN         = 116;      // 0x74
-    const u32 KU_MODE_AMOUNT                    = 120;      // 0x78  \  17 words each; the
-    const u32 KU_MODE_DISCOVERED                = 188;      // 0xBC   > 18th (DLC island)
-    const u32 KU_MODE_COMPLETED                 = 256;      // 0x100  / slot rides the DLC1
-    const u32 KU_MODE_COMPLETED_SINCE_START     = 324;      // 0x144 /  image, see below
-    const u32 KU_TOTAL_TAKEDOWN_COUNT           = 392;      // 0x188
-    const u32 KU_TOTAL_ONLINE_VERT_TAKEDOWNS    = 396;      // 0x18C
-    const u32 KU_TAKEDOWN_TYPE_COUNTS           = 400;      // 0x190, memcpy 0x34
-    const u32 KU_WINS_PER_MODE                  = 452;      // 0x1C4, 10 words
-    const u32 KU_RANK_WINS_PER_MODE             = 492;      // 0x1EC, 10 words
-    const u32 KU_LOSSES_PER_MODE                = 532;      // 0x214, 10 words
-    const u32 KU_COMPLETED_BARREL_ROLLS         = 572;      // 0x23C
-    const u32 KU_COMPLETED_AIR_SPIN_ANGLE       = 576;      // 0x240
-    const u32 KU_COMPLETED_HANDBRAKE_TURN_ANGLE = 580;      // 0x244
-    const u32 KU_COMPLETED_DRIFT_DISTANCE       = 584;      // 0x248
-    const u32 KU_ONCOMING_DISTANCE              = 588;      // 0x24C
-    const u32 KU_AIR_MAXIMUM                    = 592;      // 0x250
-    const u32 KU_HIGHEST_SHOWTIME_SCORE         = 596;      // 0x254
-    const u32 KU_BEST_STUNT_RUN_SCORE           = 600;      // 0x258
-    const u32 KU_CAR_COUNT                      = 604;      // 0x25C  (SplitArray base-run counts)
-    const u32 KU_LIVERY_COUNT                   = 608;      // 0x260
-    const u32 KU_RIVAL_COUNT                    = 612;      // 0x264
-    const u32 KU_EVENT_COUNT                    = 616;      // 0x268  == BrnGuiSaveLoad::Profile::muManifestCount
-    const u32 KU_CARS                           = 624;      // 0x270  (512 * 0x18)
-    const u32 KU_LIVERIES                       = 12912;    // 0x3270 (512 * 0x18)
-    const u32 KU_RIVALS                         = 25200;    // 0x6270 (64 * 0x38)
-    const u32 KU_EVENTS                         = 28784;    // 0x7070 == BrnGuiSaveLoad::Profile::maVersionManifest
-    const u32 KU_STUNT_ELEMENT_SETS             = 30184;    // 0x75E8, memcpy 0x3018
-    const u32 KU_MEDAL_COUNT_FROM_THE_START     = 42496;    // 0xA600
-    // Renamed 2026-08-27 with the live members: image+42500 mirrors Profile+42516 (SILVER,
-    // rank-gated) and image+42501 mirrors Profile+42517 (GOLD, 100%-gated). Offsets unchanged.
-    const u32 KU_SILVER_CARS_UNLOCKED           = 42500;    // 0xA604 <- Profile+42516
-    const u32 KU_GOLD_CARS_UNLOCKED             = 42501;    // 0xA605 <- Profile+42517
-    const u32 KU_JUNK_YARDS_SET                 = 42504;    // NEVER WRITTEN -- see the note at the copy site
-    const u32 KU_BODY_SHOPS_SET                 = 42552;    // 0xA638, memcpy 0x60
-    const u32 KU_PAINT_SHOPS_SET                = 42648;    // 0xA698, six std
-    const u32 KU_GAS_STATIONS_SET               = 42696;    // 0xA6C8, memcpy 0x78
-    const u32 KU_CAR_PARKS_SET                  = 42816;    // 0xA740, memcpy 0x60
-    const u32 KU_FREEBURN_CHALLENGE_DATA        = 42912;    // 0xA7A0, memcpy 0x3E88
-    const u32 KU_HIT_PROP_BITS                  = 58920;    // 0xE628, memcpy 0x9280
-    const u32 KU_STUNT_COUNTS_BY_COUNTY         = 96424;    // 0x178A8, memcpy 0x1E
-    const u32 KU_NETWORK_CHALLENGE_DATA         = 96456;    // 0x178C8, memcpy 0xE00
-    const u32 KU_CHALLENGE_DATA                 = 100040;   // 0x186C8, memcpy 0xA00
-    const u32 KU_LAST_ROAD_RULES_RESET_TIME     = 102600;   // 0x190C8
-    const u32 KU_LICENCE_PICTURE                = 102604;   // 0x190CC, seven words (see the PARK)
-    const u32 KU_LICENCE_TEXTURE_DATA           = 102632;   // 0x190E8, memcpy 0x2580
-    const u32 KU_LICENCE_PICTURE_IS_VALID       = 112232;   // 0x1B668 (lbz/stb)
-    const u32 KU_MUGSHOT_GALLERIES              = 112240;   // 0x1B670, memcpy 0x1608 (5 * 1128)
-    const u32 KU_MUGSHOT_GALLERY_STRIDE         = 1128;     // console sizeof(Array<MugshotInfo,20>)
-    const u32 KU_MUGSHOT_FILE_ID_BITS           = 117880;   // 0x1CC78, five std
-    const u32 KU_CAR_TYPES                      = 117920;   // 0x1CCA0, three words
-    const u32 KU_CURRENT_CAR_TYPE               = 117932;   // 0x1CCAC
-    const u32 KU_TRAINING_SEEN_BITS             = 117936;   // 0x1CCB0, four std
-    const u32 KU_NUM_ONLINE_RACES_DONE          = 117968;   // 0x1CCD0
-    const u32 KU_NUM_ONLINE_RACES_WON           = 117972;   // 0x1CCD4
-    const u32 KU_NUM_MUGSHOTS_SENT              = 117976;   // 0x1CCD8
-    const u32 KU_DATE_LICENCE_ISSUED            = 117980;   // 0x1CCDC, three words
-    const u32 KU_DATE_100_PERCENT_COMPLETED     = 117992;   // 0x1CCE8, three words
-    const u32 KU_HIGHEST_ROAD_RAGE_TAKEDOWNS    = 118004;   // 0x1CCF4
-    const u32 KU_SEEN_TROPHY_BITS               = 118008;   // 0x1CCF8 (ldx/std)
-    const u32 KU_SEEN_100_PERCENT_SEQUENCE      = 118016;   // 0x1CD00
-    const u32 KU_IS_NEW_PROFILE                 = 118017;   // 0x1CD01
-    const u32 KU_CREDITS_SEQUENCE_VIEWED        = 118018;   // 0x1CD02
-    const u32 KU_ONE_HUNDRED_HUD_MSG_VIEWED     = 118019;   // 0x1CD03
-    const u32 KU_HAS_UNLOCKED_CREDITS           = 118020;   // 0x1CD04
-    const u32 KU_HAVE_SET_100_PERCENT_DATE      = 118021;   // 0x1CD05
-    const u32 KU_SEEN_ELITE_SEQUENCE            = 118022;   // 0x1CD06
-    const u32 KU_ROAD_RULES_ID_LOW_BITS         = 118028;   // 0x1CD0C
-    const u32 KU_SEEN_ALL_EVENT_TYPE_BITS       = 118032;   // 0x1CD10 (ldx/std)
-    const u32 KU_REAL_TIME_PLAYED               = 118040;   // 0x1CD18
-    const u32 KU_REDUNDANT_FLOAT4               = 118044;   // 0x1CD1C
-    const u32 KU_ROAD_RULES_ID_HIGH_BITS        = 118048;   // 0x1CD20 (last field; image ends at 118052)
-
-    // The four game-mode tally arrays are [18] live but only [17] in the image.
-    const s32 KI_SERIALISED_GAME_MODE_COUNT     = 17;
-    const s32 KI_DLC_GAME_MODE_SLOT             = 17;   // the DLC island mode, carried by the DLC1 image
-    const s32 KI_MUGSHOT_GALLERY_COUNT          = 5;
-
-    // The live-side prop-hit bit-array capacity both bodies range-assert against
-    // (X360 `ori r25, r11, 0x93E0` == 300000 == BitArray<300000u>::GetCapacity()).
-    const u32 KU_HIT_PROP_BIT_COUNT             = 300000;
+    CGS_STATIC_ASSERT((sizeof(TDestination) == sizeof(TSource)), "a byte copy between two sizes");
+    memcpy(&lrDestination, &lrSource, sizeof(TDestination));
 }
 
-// ---- BrnGuiSaveLoad::ProfileDLC1 (9800 bytes) ----
-namespace SaveImageDLC1
+template<typename T>
+inline void ByteClear(T& lrObject, unsigned char lu8Value)
 {
-    const u32 KU_VERSION                        = 0;        // stw 6 (Serialise is its only writer)
-    const u32 KU_TARGET_EVENT_SCORES            = 8;        // memcpy 0x7B0 (Array<TargetEventScore,49>)
-    const u32 KU_EVENT_SCORES_TO_UPLOAD         = 1976;     // 0x7B8, memcpy 0x318
-    const u32 KU_SPAWN_CAR_ID                   = 2768;     // 0xAD0 (the TRUE spawn id, DLC or not)
-    const u32 KU_DLC_CAR_COUNT                  = 2776;     // 0xAD8
-    const u32 KU_DLC_LIVERY_COUNT               = 2780;     // 0xADC
-    const u32 KU_DLC_RIVAL_COUNT                = 2784;     // 0xAE0
-    const u32 KU_DLC_EVENT_COUNT                = 2788;     // 0xAE4
-    const u32 KU_DLC_CARS                       = 2792;     // 0xAE8
-    const u32 KU_DLC_LIVERIES                   = 5192;     // 0x1448
-    const u32 KU_DLC_RIVALS                     = 7592;     // 0x1DA8
-    const u32 KU_DLC_EVENTS                     = 9384;     // 0x24A8
-    const u32 KU_DEVELOPER_CHALLENGE_BITS       = 9768;     // 0x2628 (FastBitArray<120u>, 16 bytes)
-    const u32 KU_MODE_AMOUNT_DLC_SLOT           = 9784;     // 0x2638 \ the four game-mode tallies'
-    const u32 KU_MODE_DISCOVERED_DLC_SLOT       = 9788;     // 0x263C  \ 18th (DLC island) slot --
-    const u32 KU_MODE_COMPLETED_DLC_SLOT        = 9792;     // 0x2640  / exactly the four fields
-    const u32 KU_MODE_COMPLETED_START_DLC_SLOT  = 9796;     // 0x2644 /  ProfileDLC1::Construct clears
-
-    // The DLC-run capacities SplitArray is handed (X360 `li r9, 0x64` x3, `li r9, 0x30`).
-    const s32 KI_MAX_DLC_CARS                   = 100;
-    const s32 KI_MAX_DLC_LIVERIES               = 100;
-    const s32 KI_MAX_DLC_RIVALS                 = 100;
-    const s32 KI_MAX_DLC_EVENTS                 = 48;
-
-    // The FastBitArray the DLC1 image carries the developer-challenge bits in. Its own
-    // asserts name its capacity ("... is out of range (max bits: 120)",
-    // CgsFastBitArray.h:431), and 120 bits == the 16 bytes between +0x2628 and +0x2638.
-    const u32 KU_DEVELOPER_CHALLENGE_IMAGE_BITS = 120;
+    memset(&lrObject, lu8Value, sizeof(T));
 }
 
-typedef CgsContainers::FastBitArray<SaveImageDLC1::KU_DEVELOPER_CHALLENGE_IMAGE_BITS> DeveloperChallengeImageBits;
-
-// -------------------------------------------------------------------------------------
-// Named-offset accessors over the two serialised byte images.
-//
-// The images are external, fixed-layout byte streams (see the banner), so field access is
-// by console offset -- but never as a bare pointer-arithmetic cast at the use site. Every
-// read/write goes through one of these four helpers, which take the offset as a NAMED
-// constant from the tables above and use memcpy for the multi-byte fields (aliasing-safe,
-// and it is literally the instruction the console emits for the block fields).
-// -------------------------------------------------------------------------------------
-template <typename T>
-inline void StoreImageField(u8* lpaImage, u32 luOffset, const T& lrValue)
-{
-    memcpy(lpaImage + luOffset, &lrValue, sizeof(T));
-}
-
-template <typename T>
-inline void LoadImageField(const u8* lpaImage, u32 luOffset, T& lrValue)
-{
-    memcpy(&lrValue, lpaImage + luOffset, sizeof(T));
-}
-
-inline void StoreImageBlock(u8* lpaImage, u32 luOffset, const void* lpSource, u32 luBytes)
-{
-    memcpy(lpaImage + luOffset, lpSource, luBytes);
-}
-
-inline void LoadImageBlock(const u8* lpaImage, u32 luOffset, void* lpDestination, u32 luBytes)
-{
-    memcpy(lpDestination, lpaImage + luOffset, luBytes);
-}
-
-// A typed view onto a serialised sub-object (a container the console stores whole, or one
-// of SplitArray's out-params). Offsets are named constants, never literals at the use site.
-template <typename T>
-inline T* ImageObjectAt(u8* lpaImage, u32 luOffset)
-{
-    return reinterpret_cast<T*>(lpaImage + luOffset);
-}
-
-template <typename T>
-inline const T* ImageObjectAt(const u8* lpaImage, u32 luOffset)
-{
-    return reinterpret_cast<const T*>(lpaImage + luOffset);
-}
-
-}  // anonymous namespace
-
-// =====================================================================================
-// BrnProgression::Profile::Serialise  @0x8237C1F0
-//
-// Clear both save images, stamp their version words, then copy the whole live profile
-// into them. Records that are DLC-owned are fanned out into the DLC1 image by SplitArray
-// so that a base-game build (which never sees the DLC1 segment) loads a save containing
-// only content it owns.
-//
-// lpUpgrade is the optional PROFILEUPG resource (ProfileManager::ReadProfileData passes
-// it only when the DLC entitlement gate passes; NULL otherwise, which is always the case
-// on the PC boot path today). It remaps prop-hit bit indices between the build that wrote
-// the save and this one -- see the loop at the end.
-// =====================================================================================
-void Profile::Serialise(BrnGuiSaveLoad::Profile* lpImage,
+// ARTIST 0x8237C1F0. A DLC record goes to the DLC image, so that a game without the DLC loads only
+// content it owns. The upgrade table renumbers the hit-prop bits between two versions of the world.
+void Profile::Serialise(BrnGuiSaveLoad::Profile* lpProfile,
                         const ProfileUpgradeTable* lpUpgrade,
-                        BrnGuiSaveLoad::ProfileDLC1* lpImageDLC1)
+                        BrnGuiSaveLoad::ProfileDLC1* lpProfileDLC1)
 {
-    u8* lpaImage    = reinterpret_cast<u8*>(lpImage);
-    u8* lpaImageDLC = reinterpret_cast<u8*>(lpImageDLC1);
+    ByteClear(*lpProfile, 0);
+    ByteClear(*lpProfileDLC1, 0);
 
-    // ---- prologue: both images cleared, the progression version word stamped ---------
-    // (These two memsets and the two version-word stores -- this one and the DLC1 one at
-    // the very end -- are the ONLY four stores in the function that do not read the live
-    // profile. They are what makes a first-ever boot -- ProfileManager::Bootup runs
-    // ReadProfileData BEFORE the storage boot-up -- still present a version-current image
-    // to ProfileManager::ValidateProfiles when there is no save on the storage device.
-    // BrnGuiSaveLoad::Profile::ConstructImage / ProfileDLC1::ConstructImage were outlined
-    // from exactly these four stores while this body was parked; they are now dead code on
-    // this path and BrnGuiProfile.cpp's shim no longer calls them.)
-    memset(lpaImage,    0, BrnGuiSaveLoad::Profile::KI_IMAGE_SIZE_BYTES);       // memset 0x1CD30
-    memset(lpaImageDLC, 0, BrnGuiSaveLoad::ProfileDLC1::KI_IMAGE_SIZE_BYTES);   // memset 0x2648
+    lpProfile->miVersionNumber = BrnGuiSaveLoad::Profile::E_PROFILE_CURRENT_VERSION_NUMBER;
+    ByteCopy(lpProfile->macName, macName);
+    ByteCopy(lpProfile->mCarPosition, mCarPosition);
+    ByteCopy(lpProfile->mCarDirection, mCarDirection);
 
-    const s32 liImageVersion = BrnGuiSaveLoad::Profile::KI_VERSION_CURRENT;     // 28
-    StoreImageField(lpaImage, SaveImage::KU_VERSION, liImageVersion);
-
-    // ---- identity / last-known car placement ----------------------------------------
-    CGS_STATIC_ASSERT((sizeof(macName) == 32), "X360 memcpy(image+4, name, 0x20)");
-    StoreImageBlock(lpaImage, SaveImage::KU_NAME, macName, sizeof(macName));
-
-    CGS_STATIC_ASSERT((sizeof(Vector3) == 16), "X360 stores each Vector3 as two std");
-    StoreImageField(lpaImage, SaveImage::KU_CAR_POSITION,  mCarPosition);
-    StoreImageField(lpaImage, SaveImage::KU_CAR_DIRECTION, mCarDirection);
-
-    // The DLC1 image always records the TRUE spawn car, DLC or not (the X360 does this
-    // store unconditionally, before the substitution branch below).
-    StoreImageField(lpaImageDLC, SaveImageDLC1::KU_SPAWN_CAR_ID, mSpawnCarId);
-
-    // A DLC car must not be written into the BASE image as the spawn car: a build without
-    // the DLC would try to spawn content it does not have. Substitute the first non-DLC
-    // car the player owns (and clear the wheel id with it); if the player owns no non-DLC
-    // car at all the X360 leaves BOTH image fields at their memset zero.
-    //
-    // FLAG (signature, not behaviour): the X360 hands IsDLCCarId the ADDRESS of a bare
-    // CgsID -- `mr r3, r28` with r28 == &mSpawnCarId, and a stack copy of maCars[i]'s id
-    // in the loop -- so the original declaration is IsDLCCarId(const CgsID&), not the
-    // committed IsDLCCarId(const CarData&). BrnGuiSaveLoad is another agent's file, so the
-    // call is spelled against the committed signature exactly as this file's four
-    // SplitArray specialisations already do (the id is at record +0, so it is the same
-    // load either way).
-    if (!BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(reinterpret_cast<const CarData&>(mSpawnCarId)))
+    // A DLC car is saved in the DLC image only; the base image gets the first car that is not one.
+    if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(mSpawnCarId))
     {
-        StoreImageField(lpaImage, SaveImage::KU_SPAWN_CAR_ID,   mSpawnCarId);
-        StoreImageField(lpaImage, SaveImage::KU_SPAWN_WHEEL_ID, mSpawnWheelId);
-    }
-    else
-    {
-        for (s32 liCar = 0; liCar < miCarCount; ++liCar)
+        ByteCopy(lpProfileDLC1->mSpawnCarId, mSpawnCarId);
+        for (s32 liIndex = 0; liIndex < miCarCount; ++liIndex)
         {
-            const CgsID lCarId = maCars[liCar].GetId();
-            if (!BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(reinterpret_cast<const CarData&>(lCarId)))
+            if (!BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(maCars[liIndex].GetId()))
             {
-                const CgsID lNoWheelId = 0;
-                StoreImageField(lpaImage, SaveImage::KU_SPAWN_CAR_ID,   maCars[liCar].GetId());
-                StoreImageField(lpaImage, SaveImage::KU_SPAWN_WHEEL_ID, lNoWheelId);
+                ByteCopy(lpProfile->mSpawnCarId, maCars[liIndex].mId);
+                lpProfile->mSpawnWheelId = 0;
                 break;
             }
         }
     }
-
-    // ---- scalar statistics -----------------------------------------------------------
-    StoreImageField(lpaImage, SaveImage::KU_ROAD_RULES_DOWNLOAD_TIMESTAMP, muTimeStampOfLastRoadRulesDownload);
-    StoreImageField(lpaImage, SaveImage::KU_DISTANCE_DRIVEN_ONLINE,        mfDistanceDrivenOnline);
-    StoreImageField(lpaImage, SaveImage::KU_DISTANCE_DRIVEN_OFFLINE,       mfDistanceDrivenOffline);
-    StoreImageField(lpaImage, SaveImage::KU_IN_CAR_TIME_PLAYED,            mfInCarTimePlayed);
-    StoreImageField(lpaImage, SaveImage::KU_CURRENT_PROGRESSION_RANK,      mi8CurrentProgressionRank);
-    StoreImageField(lpaImage, SaveImage::KU_POWER_PARKING_BEST,            mi8PowerParkingBestRating);
-    StoreImageField(lpaImage, SaveImage::KU_POWER_PARKING_BETWEEN,         mi8PowerParkingBetweenOtherPlayersBestRating);
-    StoreImageField(lpaImage, SaveImage::KU_BEST_NEW_BURNOUT_CHAIN,        muBestNewBurnoutChainScore);
-
-    // The four game-mode tally arrays: [0..16] into the base image, [17] (the DLC island
-    // mode) into the DLC1 image. The X360 fuses all four into one 17-trip loop.
-    for (s32 liMode = 0; liMode < SaveImage::KI_SERIALISED_GAME_MODE_COUNT; ++liMode)
+    else
     {
-        const u32 luWord = static_cast<u32>(liMode) * sizeof(s32);
-        StoreImageField(lpaImage, SaveImage::KU_MODE_AMOUNT                + luWord, maGameModeTypeAmount[liMode]);
-        StoreImageField(lpaImage, SaveImage::KU_MODE_DISCOVERED            + luWord, maGameModeTypeAmountDiscovered[liMode]);
-        StoreImageField(lpaImage, SaveImage::KU_MODE_COMPLETED             + luWord, maGameModeTypeAmountCompleted[liMode]);
-        StoreImageField(lpaImage, SaveImage::KU_MODE_COMPLETED_SINCE_START + luWord, maGameModeTypeAmountCompletedSinceTheStart[liMode]);
-    }
-    StoreImageField(lpaImageDLC, SaveImageDLC1::KU_MODE_AMOUNT_DLC_SLOT,          maGameModeTypeAmount[SaveImage::KI_DLC_GAME_MODE_SLOT]);
-    StoreImageField(lpaImageDLC, SaveImageDLC1::KU_MODE_DISCOVERED_DLC_SLOT,      maGameModeTypeAmountDiscovered[SaveImage::KI_DLC_GAME_MODE_SLOT]);
-    StoreImageField(lpaImageDLC, SaveImageDLC1::KU_MODE_COMPLETED_DLC_SLOT,       maGameModeTypeAmountCompleted[SaveImage::KI_DLC_GAME_MODE_SLOT]);
-    StoreImageField(lpaImageDLC, SaveImageDLC1::KU_MODE_COMPLETED_START_DLC_SLOT, maGameModeTypeAmountCompletedSinceTheStart[SaveImage::KI_DLC_GAME_MODE_SLOT]);
-
-    StoreImageField(lpaImage, SaveImage::KU_TOTAL_TAKEDOWN_COUNT,        miTotalTakedownCount);
-    StoreImageField(lpaImage, SaveImage::KU_TOTAL_ONLINE_VERT_TAKEDOWNS, miTotalOnlineVerticleTakedownCount);
-
-    CGS_STATIC_ASSERT((sizeof(maiTakedownTypeCounts) == 52), "X360 memcpy(image+0x190, +0x1A0, 0x34)");
-    StoreImageBlock(lpaImage, SaveImage::KU_TAKEDOWN_TYPE_COUNTS, maiTakedownTypeCounts, sizeof(maiTakedownTypeCounts));
-
-    CGS_STATIC_ASSERT((sizeof(maiWinsPerOfflineGameMode) == 40), "X360 10-word copy loop");
-    CGS_STATIC_ASSERT((sizeof(maiRankWinsPerOfflineGameMode) == 40), "X360 10-word copy loop");
-    CGS_STATIC_ASSERT((sizeof(maiLossesPerOfflineGameMode) == 40), "X360 10-word copy loop");
-    StoreImageBlock(lpaImage, SaveImage::KU_WINS_PER_MODE,      maiWinsPerOfflineGameMode,     sizeof(maiWinsPerOfflineGameMode));
-    StoreImageBlock(lpaImage, SaveImage::KU_RANK_WINS_PER_MODE, maiRankWinsPerOfflineGameMode, sizeof(maiRankWinsPerOfflineGameMode));
-    StoreImageBlock(lpaImage, SaveImage::KU_LOSSES_PER_MODE,    maiLossesPerOfflineGameMode,   sizeof(maiLossesPerOfflineGameMode));
-
-    StoreImageField(lpaImage, SaveImage::KU_COMPLETED_BARREL_ROLLS,         miCompletedBarrelRolls);
-    StoreImageField(lpaImage, SaveImage::KU_COMPLETED_AIR_SPIN_ANGLE,       mfCompletedAirSpinAngle);
-    StoreImageField(lpaImage, SaveImage::KU_COMPLETED_HANDBRAKE_TURN_ANGLE, mfCompletedHandbreakTurnAngle);
-    StoreImageField(lpaImage, SaveImage::KU_COMPLETED_DRIFT_DISTANCE,       mfCompletedDriftDistance);
-    StoreImageField(lpaImage, SaveImage::KU_ONCOMING_DISTANCE,              mfOncomingDistance);
-    StoreImageField(lpaImage, SaveImage::KU_AIR_MAXIMUM,                    mfAirMaximum);
-    StoreImageField(lpaImage, SaveImage::KU_HIGHEST_SHOWTIME_SCORE,         miHighestShowTimeScore);
-    StoreImageField(lpaImage, SaveImage::KU_BEST_STUNT_RUN_SCORE,           miBestStuntRunScore);
-
-    // ---- the SplitArray fan-out ------------------------------------------------------
-    // Each of the four record arrays is walked once and split, in order, into a BASE run
-    // (base image) and a DLC run (DLC1 image), each with its own count word. The base runs
-    // land at their console offsets so a DLC-less build reads exactly the records it owns;
-    // the ProfileEvent base run is what ValidateProfile reads as the stored "manifest"
-    // (count @+0x268, entries @+0x7070).
-    //
-    // FLAG (console defect, reproduced): the DLC RIVAL run is handed a cap of 100 but the
-    // DLC1 image only has room for 32 (+0x1DA8..+0x24A8 == 1792 bytes / 0x38). Cars
-    // (100*0x18 == 0xAE8..0x1448), liveries (100*0x18 == 0x1448..0x1DA8) and events
-    // (48*8 == 0x24A8..0x2628) all fit their runs exactly, so the 100 on the rival call is
-    // a copy-paste of the car/livery cap. Kept verbatim -- the cap is the console's.
-    SplitArray<CarData, BrnGuiSaveLoad::CarData>(
-        miCarCount, maCars,
-        *ImageObjectAt<s32>(lpaImage, SaveImage::KU_CAR_COUNT),
-        ImageObjectAt<BrnGuiSaveLoad::CarData>(lpaImage, SaveImage::KU_CARS),
-        *ImageObjectAt<s32>(lpaImageDLC, SaveImageDLC1::KU_DLC_CAR_COUNT),
-        ImageObjectAt<BrnGuiSaveLoad::CarData>(lpaImageDLC, SaveImageDLC1::KU_DLC_CARS),
-        SaveImageDLC1::KI_MAX_DLC_CARS);
-
-    SplitArray<LiveryData, BrnGuiSaveLoad::LiveryData>(
-        miLiveryDataCount, maLiveryChoices,
-        *ImageObjectAt<s32>(lpaImage, SaveImage::KU_LIVERY_COUNT),
-        ImageObjectAt<BrnGuiSaveLoad::LiveryData>(lpaImage, SaveImage::KU_LIVERIES),
-        *ImageObjectAt<s32>(lpaImageDLC, SaveImageDLC1::KU_DLC_LIVERY_COUNT),
-        ImageObjectAt<BrnGuiSaveLoad::LiveryData>(lpaImageDLC, SaveImageDLC1::KU_DLC_LIVERIES),
-        SaveImageDLC1::KI_MAX_DLC_LIVERIES);
-
-    SplitArray<RivalData, BrnGuiSaveLoad::RivalData>(
-        miRivalCount, maRivals,
-        *ImageObjectAt<s32>(lpaImage, SaveImage::KU_RIVAL_COUNT),
-        ImageObjectAt<BrnGuiSaveLoad::RivalData>(lpaImage, SaveImage::KU_RIVALS),
-        *ImageObjectAt<s32>(lpaImageDLC, SaveImageDLC1::KU_DLC_RIVAL_COUNT),
-        ImageObjectAt<BrnGuiSaveLoad::RivalData>(lpaImageDLC, SaveImageDLC1::KU_DLC_RIVALS),
-        SaveImageDLC1::KI_MAX_DLC_RIVALS);
-
-    SplitArray<ProfileEvent, BrnGuiSaveLoad::ProfileEvent>(
-        miEventCount, maEvents,
-        *ImageObjectAt<s32>(lpaImage, SaveImage::KU_EVENT_COUNT),
-        ImageObjectAt<BrnGuiSaveLoad::ProfileEvent>(lpaImage, SaveImage::KU_EVENTS),
-        *ImageObjectAt<s32>(lpaImageDLC, SaveImageDLC1::KU_DLC_EVENT_COUNT),
-        ImageObjectAt<BrnGuiSaveLoad::ProfileEvent>(lpaImageDLC, SaveImageDLC1::KU_DLC_EVENTS),
-        SaveImageDLC1::KI_MAX_DLC_EVENTS);
-
-    // ---- discovery sets / world progress ---------------------------------------------
-    CGS_STATIC_ASSERT((sizeof(maStuntElements) == 12312), "X360 memcpy(image+0x75E8, +0x75F8, 0x3018)");
-    StoreImageBlock(lpaImage, SaveImage::KU_STUNT_ELEMENT_SETS, maStuntElements, sizeof(maStuntElements));
-
-    StoreImageField(lpaImage, SaveImage::KU_MEDAL_COUNT_FROM_THE_START, muMedalCountFromTheStart);
-    StoreImageField(lpaImage, SaveImage::KU_SILVER_CARS_UNLOCKED,       mbSilverCarsUnlocked);
-    StoreImageField(lpaImage, SaveImage::KU_GOLD_CARS_UNLOCKED,         mbGoldCarsUnlocked);
-
-    // FLAG (console defect, reproduced): the JUNK YARD drive-thru set is never serialised.
-    // The X360 emits the body-shop copy TWICE, back to back with identical operands
-    // (0x8237C570 and 0x8237C580, both memcpy(image+0xA638, live+0xA648, 0x60)), where the
-    // first of the pair should have been memcpy(image+0xA608, live+0xA618, 0x30) -- the
-    // junk-yard set. Deserialise mirrors the same duplicated pair (0x8237D604/0x8237D614),
-    // so image+42504 is written by nobody and mJunkYardsDriveThruSet is lost across a
-    // save/load. Reproduced exactly: this is observable behaviour ("visited junkyards"
-    // discovery does not persist), not a transcription slip.
-    CGS_STATIC_ASSERT((sizeof(mBodyShopsDriveThruSet)   == 96),  "X360 memcpy 0x60");
-    CGS_STATIC_ASSERT((sizeof(mPaintShopsDriveThruSet)  == 48),  "X360 six-qword copy loop");
-    CGS_STATIC_ASSERT((sizeof(mGasStationsDriveThruSet) == 120), "X360 memcpy 0x78");
-    CGS_STATIC_ASSERT((sizeof(mCarParksDriveThruSet)    == 96),  "X360 memcpy 0x60");
-    StoreImageBlock(lpaImage, SaveImage::KU_BODY_SHOPS_SET, &mBodyShopsDriveThruSet, sizeof(mBodyShopsDriveThruSet));
-    StoreImageBlock(lpaImage, SaveImage::KU_BODY_SHOPS_SET, &mBodyShopsDriveThruSet, sizeof(mBodyShopsDriveThruSet));
-    StoreImageBlock(lpaImage, SaveImage::KU_PAINT_SHOPS_SET,  &mPaintShopsDriveThruSet,  sizeof(mPaintShopsDriveThruSet));
-    StoreImageBlock(lpaImage, SaveImage::KU_GAS_STATIONS_SET, &mGasStationsDriveThruSet, sizeof(mGasStationsDriveThruSet));
-    StoreImageBlock(lpaImage, SaveImage::KU_CAR_PARKS_SET,    &mCarParksDriveThruSet,    sizeof(mCarParksDriveThruSet));
-
-    CGS_STATIC_ASSERT((sizeof(maFreeBurnChallengeData) == 16008), "X360 memcpy 0x3E88");
-    CGS_STATIC_ASSERT((sizeof(mabHitPropBitArray)      == 37504), "X360 memcpy 0x9280");
-    CGS_STATIC_ASSERT((sizeof(maaiStuntCountsByCounty) == 30),    "X360 memcpy 0x1E");
-    CGS_STATIC_ASSERT((sizeof(maNetworkChallengeData)  == 3584),  "X360 memcpy 0xE00");
-    CGS_STATIC_ASSERT((sizeof(maChallengeData)         == 2560),  "X360 memcpy 0xA00");
-    StoreImageBlock(lpaImage, SaveImage::KU_FREEBURN_CHALLENGE_DATA, &maFreeBurnChallengeData, sizeof(maFreeBurnChallengeData));
-    StoreImageBlock(lpaImage, SaveImage::KU_HIT_PROP_BITS,           &mabHitPropBitArray,      sizeof(mabHitPropBitArray));
-    StoreImageBlock(lpaImage, SaveImage::KU_STUNT_COUNTS_BY_COUNTY,  maaiStuntCountsByCounty,  sizeof(maaiStuntCountsByCounty));
-    StoreImageBlock(lpaImage, SaveImage::KU_NETWORK_CHALLENGE_DATA,  maNetworkChallengeData,   sizeof(maNetworkChallengeData));
-    StoreImageBlock(lpaImage, SaveImage::KU_CHALLENGE_DATA,          maChallengeData,          sizeof(maChallengeData));
-    StoreImageField(lpaImage, SaveImage::KU_LAST_ROAD_RULES_RESET_TIME, muLastRoadRulesResetTime);
-
-    // ---- licence picture --------------------------------------------------------------
-    // PARK (x64 width, documented): the console copies the live CgsNetwork::NetworkTexture
-    // whole into a 28-byte image slot (X360 seven-word loop at image+0x190CC). That record
-    // is TWO raw console pointers plus five scalars; on x64 the live object is 40 bytes, so
-    // copying it verbatim would run 12 bytes into the 9600-byte pixel block that follows at
-    // +0x190E8 and corrupt the picture. The slot is therefore left at its memset zero and
-    // Deserialise rebuilds the descriptor from the persisted pixels instead (see there).
-    // Nothing is lost: the console's own stored pointers were only ever self-consistent
-    // because the Profile object address does not move, and Profile::SetPlayerLicencePicture
-    // @0x8235A020 -- the sole writer -- always Prepares the texture over
-    // macPlayerLicenceTextureData with the fixed KI_PLAYERLICENCEPICTURE_* constants, so the
-    // descriptor carries no information the pixels + the valid flag do not.
-    CGS_STATIC_ASSERT((sizeof(macPlayerLicenceTextureData) == 9600), "X360 memcpy 0x2580");
-    StoreImageBlock(lpaImage, SaveImage::KU_LICENCE_TEXTURE_DATA, macPlayerLicenceTextureData, sizeof(macPlayerLicenceTextureData));
-    StoreImageField(lpaImage, SaveImage::KU_LICENCE_PICTURE_IS_VALID, mbPlayerLicencePictureIsValid);
-
-    // ---- mugshot galleries -------------------------------------------------------------
-    // The console copies all five galleries in one 5640-byte memcpy (5 * 1128). The copy is done
-    // per gallery at the console's 1128-byte image stride, which keeps every gallery's count word
-    // at image + gallery*1128 + 1120, exactly where the console put it (and where
-    // BrnGuiProfile.cpp's stored-image constants expect it).
-    // [progression wave 2026-09-06, lane profile] sizeof(Array<MugshotInfo,20>) is now 1128 on
-    // x64 too -- MugshotInfo stopped being an align-1 opaque pad when its real members landed
-    // (the 24-byte UniquePlayerID gives it the console's 8-byte alignment), so the live gallery
-    // and the image slot are the same size again. The <= assert below still holds either way.
-    CGS_STATIC_ASSERT((sizeof(maaMugshotInfo[0]) <= SaveImage::KU_MUGSHOT_GALLERY_STRIDE),
-                  "a live gallery must fit the console's 1128-byte image slot");
-    for (s32 liGallery = 0; liGallery < SaveImage::KI_MUGSHOT_GALLERY_COUNT; ++liGallery)
-    {
-        StoreImageBlock(lpaImage,
-                        SaveImage::KU_MUGSHOT_GALLERIES
-                            + static_cast<u32>(liGallery) * SaveImage::KU_MUGSHOT_GALLERY_STRIDE,
-                        &maaMugshotInfo[liGallery], sizeof(maaMugshotInfo[liGallery]));
+        ByteCopy(lpProfileDLC1->mSpawnCarId, mSpawnCarId);
+        ByteCopy(lpProfile->mSpawnCarId, mSpawnCarId);
+        ByteCopy(lpProfile->mSpawnWheelId, mSpawnWheelId);
     }
 
-    CGS_STATIC_ASSERT((sizeof(maAvailableMugshotFileIDs) == 40), "X360 five-qword copy loop");
-    CGS_STATIC_ASSERT((sizeof(mafCarTypes)               == 12), "X360 three-word copy");
-    CGS_STATIC_ASSERT((sizeof(maHasPlayerSeenTraining)   == 32), "X360 four-qword copy");
-    StoreImageBlock(lpaImage, SaveImage::KU_MUGSHOT_FILE_ID_BITS, maAvailableMugshotFileIDs, sizeof(maAvailableMugshotFileIDs));
-    StoreImageBlock(lpaImage, SaveImage::KU_CAR_TYPES,            mafCarTypes,               sizeof(mafCarTypes));
-    StoreImageField(lpaImage, SaveImage::KU_CURRENT_CAR_TYPE,     meCurrentCarType);
-    StoreImageBlock(lpaImage, SaveImage::KU_TRAINING_SEEN_BITS,   &maHasPlayerSeenTraining,  sizeof(maHasPlayerSeenTraining));
+    ByteCopy(lpProfile->muTimeStampOfLastRoadRulesDownload, muTimeStampOfLastRoadRulesDownload);
+    ByteCopy(lpProfile->mfDistanceDrivenOnline, mfDistanceDrivenOnline);
+    ByteCopy(lpProfile->mfDistanceDrivenOffline, mfDistanceDrivenOffline);
+    ByteCopy(lpProfile->mfInCarTimePlayed, mfInCarTimePlayed);
+    ByteCopy(lpProfile->mi8CurrentProgressionRank, mi8CurrentProgressionRank);
+    ByteCopy(lpProfile->mi8PowerParkingBestRating, mi8PowerParkingBestRating);
+    ByteCopy(lpProfile->mi8PowerParkingBetweenOtherPlayersBestRating, mi8PowerParkingBetweenOtherPlayersBestRating);
+    ByteCopy(lpProfile->muBestNewBurnoutChainScore, muBestNewBurnoutChainScore);
 
-    // ---- online tallies, dates, completion flags ---------------------------------------
-    CGS_STATIC_ASSERT((sizeof(CgsSystem::DateAndTime) == 12), "X360 three-word date copy");
-    StoreImageField(lpaImage, SaveImage::KU_NUM_ONLINE_RACES_DONE,       miNumOnlineRacesDone);
-    StoreImageField(lpaImage, SaveImage::KU_NUM_ONLINE_RACES_WON,        miNumOnlineRacesWon);
-    StoreImageField(lpaImage, SaveImage::KU_NUM_MUGSHOTS_SENT,           miNumMugshotsSent);
-    StoreImageField(lpaImage, SaveImage::KU_DATE_LICENCE_ISSUED,         mDateLicenceIssued);
-    StoreImageField(lpaImage, SaveImage::KU_DATE_100_PERCENT_COMPLETED,  mDate100PercentCompleted);
-    StoreImageField(lpaImage, SaveImage::KU_HIGHEST_ROAD_RAGE_TAKEDOWNS, miHighestNumberOfTakeDownsInRoadRage);
-    StoreImageField(lpaImage, SaveImage::KU_SEEN_TROPHY_BITS,            mSeenTrophyAwardBitArray);
-
-    // The completion-flag cluster. NOTE the two gaps the X360 leaves: mbRedundantBool4
-    // (+118039) and the miPad1/miPad2 bytes are never copied, so image+118023..118027 stay
-    // zero. (This is the block Profile::_AssertLayout pins on the live side.)
-    StoreImageField(lpaImage, SaveImage::KU_SEEN_100_PERCENT_SEQUENCE,  mb100PercentCompletionSequenceShown);
-    StoreImageField(lpaImage, SaveImage::KU_IS_NEW_PROFILE,             mbIsNewProfile);
-    StoreImageField(lpaImage, SaveImage::KU_CREDITS_SEQUENCE_VIEWED,    mbCreditsSequenceViewed);
-    StoreImageField(lpaImage, SaveImage::KU_ONE_HUNDRED_HUD_MSG_VIEWED, mbOneHundredHudMessageViewed);
-    StoreImageField(lpaImage, SaveImage::KU_HAS_UNLOCKED_CREDITS,       mbHasUnlockedCredits);
-    StoreImageField(lpaImage, SaveImage::KU_HAVE_SET_100_PERCENT_DATE,  mbHaveSet100PercentCompletedDate);
-    StoreImageField(lpaImage, SaveImage::KU_SEEN_ELITE_SEQUENCE,        mbHaveSeenEliteCompletionSequence);
-
-    StoreImageField(lpaImage, SaveImage::KU_ROAD_RULES_ID_LOW_BITS,   muRoadRulesIDLowBits);
-    StoreImageField(lpaImage, SaveImage::KU_SEEN_ALL_EVENT_TYPE_BITS, mSeenCompleteAllEventTypeArray);
-    StoreImageField(lpaImage, SaveImage::KU_REAL_TIME_PLAYED,         mfRealTimePlayed);
-    StoreImageField(lpaImage, SaveImage::KU_REDUNDANT_FLOAT4,         mfRedundantFloat4);
-    StoreImageField(lpaImage, SaveImage::KU_ROAD_RULES_ID_HIGH_BITS,  muRoadRulesIDHighBits);
-
-    // ---- optional PROFILEUPG prop-hit re-index ------------------------------------------
-    // A content patch can renumber the world's props. The PROFILEUPG resource is the
-    // translation table: for each entry, the bit the LIVE profile holds at
-    // muLiveBitIndex is republished into the IMAGE at muImageBitIndex (the image's array was
-    // already copied verbatim above; this rewrites the moved entries on top).
-    // Deserialise runs the same table the other way round.
-    if (lpUpgrade != 0)
+    for (s32 liIndex = 0; liIndex < 17; ++liIndex)
     {
-        CgsContainers::BitArray<SaveImage::KU_HIT_PROP_BIT_COUNT>* lpImageHitProps =
-            ImageObjectAt<CgsContainers::BitArray<SaveImage::KU_HIT_PROP_BIT_COUNT> >(
-                lpaImage, SaveImage::KU_HIT_PROP_BITS);
+        ByteCopy(lpProfile->maGameModeTypeAmount[liIndex], maGameModeTypeAmount[liIndex]);
+        ByteCopy(lpProfile->maGameModeTypeAmountDiscovered[liIndex], maGameModeTypeAmountDiscovered[liIndex]);
+        ByteCopy(lpProfile->maGameModeTypeAmountCompleted[liIndex], maGameModeTypeAmountCompleted[liIndex]);
+        ByteCopy(lpProfile->maGameModeTypeAmountCompletedSinceTheStart[liIndex], maGameModeTypeAmountCompletedSinceTheStart[liIndex]);
+    }
+    ByteCopy(lpProfileDLC1->maGameModeTypeAmount[0], maGameModeTypeAmount[17]);
+    ByteCopy(lpProfileDLC1->maGameModeTypeAmountDiscovered[0], maGameModeTypeAmountDiscovered[17]);
+    ByteCopy(lpProfileDLC1->maGameModeTypeAmountCompleted[0], maGameModeTypeAmountCompleted[17]);
+    ByteCopy(lpProfileDLC1->maGameModeTypeAmountCompletedSinceTheStart[0], maGameModeTypeAmountCompletedSinceTheStart[17]);
 
-        for (s32 liEntry = 0; liEntry < lpUpgrade->miCount; ++liEntry)
+    ByteCopy(lpProfile->miTotalTakedownCount, miTotalTakedownCount);
+    ByteCopy(lpProfile->miTotalOnlineVerticleTakedownCount, miTotalOnlineVerticleTakedownCount);
+    ByteCopy(lpProfile->maiTakedownTypeCounts, maiTakedownTypeCounts);
+    ByteCopy(lpProfile->maiWinsPerOfflineGameMode, maiWinsPerOfflineGameMode);
+    ByteCopy(lpProfile->maiRankWinsPerOfflineGameMode, maiRankWinsPerOfflineGameMode);
+    ByteCopy(lpProfile->maiLossesPerOfflineGameMode, maiLossesPerOfflineGameMode);
+
+    ByteCopy(lpProfile->miCompletedBarrelRolls, miCompletedBarrelRolls);
+    ByteCopy(lpProfile->mfCompletedAirSpinAngle, mfCompletedAirSpinAngle);
+    ByteCopy(lpProfile->mfCompletedHandbreakTurnAngle, mfCompletedHandbreakTurnAngle);
+    ByteCopy(lpProfile->mfCompletedDriftDistance, mfCompletedDriftDistance);
+    ByteCopy(lpProfile->mfOncomingDistance, mfOncomingDistance);
+    ByteCopy(lpProfile->mfAirMaximum, mfAirMaximum);
+    ByteCopy(lpProfile->miHighestShowTimeScore, miHighestShowTimeScore);
+    ByteCopy(lpProfile->miBestStuntRunScore, miBestStuntRunScore);
+
+    SplitArray<CarData, BrnGuiSaveLoad::CarData>(miCarCount, maCars,
+        lpProfile->miCarCount, lpProfile->maCars, lpProfileDLC1->miCarCount, lpProfileDLC1->maCars, 100);
+    SplitArray<LiveryData, BrnGuiSaveLoad::LiveryData>(miLiveryDataCount, maLiveryChoices,
+        lpProfile->miLiveryDataCount, lpProfile->maLiveryChoices, lpProfileDLC1->miLiveryDataCount, lpProfileDLC1->maLiveryChoices, 100);
+    // The DLC image holds 32 rivals; ARTIST passes the cars' limit of 100 (0x8237C4BC).
+    SplitArray<RivalData, BrnGuiSaveLoad::RivalData>(miRivalCount, maRivals,
+        lpProfile->miRivalCount, lpProfile->maRivals, lpProfileDLC1->miRivalCount, lpProfileDLC1->maRivals, 100);
+    SplitArray<ProfileEvent, BrnGuiSaveLoad::ProfileEvent>(miEventCount, maEvents,
+        lpProfile->miEventCount, lpProfile->maEvents, lpProfileDLC1->miEventCount, lpProfileDLC1->maEvents, 48);
+
+    ByteCopy(lpProfile->maStuntElements, maStuntElements);
+    ByteCopy(lpProfile->muMedalCountFromTheStart, muMedalCountFromTheStart);
+    ByteCopy(lpProfile->mbSilverCarsUnlocked, mbSilverCarsUnlocked);
+    ByteCopy(lpProfile->mbGoldCarsUnlocked, mbGoldCarsUnlocked);
+
+    // ARTIST copies the body shops twice and the junk yards never (0x8237C570, 0x8237C580): a game bug.
+    ByteCopy(lpProfile->mBodyShopsDriveThruSet, mBodyShopsDriveThruSet);
+    ByteCopy(lpProfile->mBodyShopsDriveThruSet, mBodyShopsDriveThruSet);
+    ByteCopy(lpProfile->mPaintShopsDriveThruSet, mPaintShopsDriveThruSet);
+    ByteCopy(lpProfile->mGasStationsDriveThruSet, mGasStationsDriveThruSet);
+    ByteCopy(lpProfile->mCarParksDriveThruSet, mCarParksDriveThruSet);
+    ByteCopy(lpProfile->maFreeBurnChallengeData, maFreeBurnChallengeData);
+    ByteCopy(lpProfile->mabHitPropBitArray, mabHitPropBitArray);
+    ByteCopy(lpProfile->maaiStuntCountsByCounty, maaiStuntCountsByCounty);
+    ByteCopy(lpProfile->maNetworkChallengeData, maNetworkChallengeData);
+    ByteCopy(lpProfile->maChallengeData, maChallengeData);
+    ByteCopy(lpProfile->muLastRoadRulesResetTime, muLastRoadRulesResetTime);
+    ByteCopy(lpProfile->mPlayerLicencePicture, mPlayerLicencePicture);
+    ByteCopy(lpProfile->macPlayerLicenceTextureData, macPlayerLicenceTextureData);
+    ByteCopy(lpProfile->mbPlayerLicencePictureIsValid, mbPlayerLicencePictureIsValid);
+    ByteCopy(lpProfile->maaMugshotInfo, maaMugshotInfo);
+    ByteCopy(lpProfile->maAvailableMugshotFileIDs, maAvailableMugshotFileIDs);
+    ByteCopy(lpProfile->mafCarTypes, mafCarTypes);
+
+    ByteCopy(lpProfile->meCurrentCarType, meCurrentCarType);
+    ByteCopy(lpProfile->maHasPlayerSeenTraining, maHasPlayerSeenTraining);
+    ByteCopy(lpProfile->miNumOnlineRacesDone, miNumOnlineRacesDone);
+    ByteCopy(lpProfile->miNumOnlineRacesWon, miNumOnlineRacesWon);
+    ByteCopy(lpProfile->miNumMugshotsSent, miNumMugshotsSent);
+    ByteCopy(lpProfile->mDateLicenceIssued, mDateLicenceIssued);
+    ByteCopy(lpProfile->mDate100PercentCompleted, mDate100PercentCompleted);
+    ByteCopy(lpProfile->miHighestNumberOfTakeDownsInRoadRage, miHighestNumberOfTakeDownsInRoadRage);
+    ByteCopy(lpProfile->mSeenTrophyAwardBitArray, mSeenTrophyAwardBitArray);
+    ByteCopy(lpProfile->mb100PercentCompletionSequenceShown, mb100PercentCompletionSequenceShown);
+    ByteCopy(lpProfile->mbIsNewProfile, mbIsNewProfile);
+    ByteCopy(lpProfile->mbCreditsSequenceViewed, mbCreditsSequenceViewed);
+    ByteCopy(lpProfile->mbOneHundredHudMessageViewed, mbOneHundredHudMessageViewed);
+    ByteCopy(lpProfile->mbHasUnlockedCredits, mbHasUnlockedCredits);
+    ByteCopy(lpProfile->mbHaveSet100PercentCompletedDate, mbHaveSet100PercentCompletedDate);
+    ByteCopy(lpProfile->mbHaveSeenEliteCompletionSequence, mbHaveSeenEliteCompletionSequence);
+    ByteCopy(lpProfile->muRoadRulesIDLowBits, muRoadRulesIDLowBits);
+    ByteCopy(lpProfile->mSeenCompleteAllEventTypeArray, mSeenCompleteAllEventTypeArray);
+    ByteCopy(lpProfile->mfRealTimePlayed, mfRealTimePlayed);
+    ByteCopy(lpProfile->mfRedundantFloat4, mfRedundantFloat4);
+    ByteCopy(lpProfile->muRoadRulesIDHighBits, muRoadRulesIDHighBits);
+
+    if (lpUpgrade)
+    {
+        for (s32 liIndex = 0; liIndex < lpUpgrade->miCount; ++liIndex)
         {
-            const ProfileUpgradeTable::Entry& lrEntry = lpUpgrade->mpaEntries[liEntry];
-
-
-            if (mabHitPropBitArray.IsBitSet(lrEntry.muLiveBitIndex))
+            const u32 luImageBitIndex = lpUpgrade->mpaEntries[liIndex].muImageBitIndex;
+            const u32 luLiveBitIndex  = lpUpgrade->mpaEntries[liIndex].muLiveBitIndex;
+            if (mabHitPropBitArray.IsBitSet(luLiveBitIndex))
             {
-                lpImageHitProps->SetBit(lrEntry.muImageBitIndex);
+                lpProfile->mabHitPropBitArray.SetBit(luImageBitIndex);
             }
             else
             {
-                lpImageHitProps->UnSetBit(lrEntry.muImageBitIndex);
+                lpProfile->mabHitPropBitArray.UnSetBit(luImageBitIndex);
             }
         }
     }
 
-    // ---- the DLC1 image tail ------------------------------------------------------------
-    const s32 liImageVersionDLC1 = BrnGuiSaveLoad::ProfileDLC1::KI_VERSION_CURRENT;   // 6
-    StoreImageField(lpaImageDLC, SaveImageDLC1::KU_VERSION, liImageVersionDLC1);
+    lpProfileDLC1->miVersion = BrnGuiSaveLoad::ProfileDLC1::KI_VERSION_CURRENT;
+    ByteCopy(lpProfileDLC1->maTargetEventScores, maTargetEventScores);
+    ByteCopy(lpProfileDLC1->maEventScoresToUpload, maEventScoresToUpload);
 
-    CGS_STATIC_ASSERT((sizeof(maTargetEventScores)   == 1968), "X360 memcpy(dlc1+8, +0x1CD38, 0x7B0)");
-    CGS_STATIC_ASSERT((sizeof(maEventScoresToUpload) == 792),  "X360 memcpy(dlc1+0x7B8, +0x1D4E8, 0x318)");
-    StoreImageBlock(lpaImageDLC, SaveImageDLC1::KU_TARGET_EVENT_SCORES,    &maTargetEventScores,   sizeof(maTargetEventScores));
-    StoreImageBlock(lpaImageDLC, SaveImageDLC1::KU_EVENT_SCORES_TO_UPLOAD, &maEventScoresToUpload, sizeof(maEventScoresToUpload));
-
-    // The developer-challenge bits are TRANSCRIBED, not copied: the live set is a
-    // FastBitArray<15>, the image's is a FastBitArray<120>. The X360 clears both image
-    // fields first (redundant after the memset, but it is the container's Clear) and then
-    // walks the live set's iterator, setting each index it reports.
-    CGS_STATIC_ASSERT((sizeof(DeveloperChallengeImageBits) == 16), "the DLC1 slot is 0x2628..0x2638");
-    DeveloperChallengeImageBits* lpImageChallengeBits =
-        ImageObjectAt<DeveloperChallengeImageBits>(lpaImageDLC, SaveImageDLC1::KU_DEVELOPER_CHALLENGE_BITS);
-    lpImageChallengeBits->UnSetAll();
-
-    for (CgsContainers::FastBitArray<15u>::Iterator lIt = mDeveloperChallengesCompleted.Begin();
-         lIt != mDeveloperChallengesCompleted.End();
-         ++lIt)
+    lpProfileDLC1->mDeveloperChallengesCompleted.UnSetAll();
+    CgsContainers::FastBitArray<15>::Iterator lIt;
+    for (lIt = mDeveloperChallengesCompleted.Begin();
+         lIt != mDeveloperChallengesCompleted.End(); ++lIt)
     {
-        lpImageChallengeBits->SetBit(static_cast<u32>(lIt.GetIndex()));
+        lpProfileDLC1->mDeveloperChallengesCompleted.SetBit(lIt.GetIndex());
     }
 }
 
-// =====================================================================================
-// BrnProgression::Profile::Deserialise  @0x8237D308
-//
-// The exact inverse of Serialise: version-assert the image, wipe the live profile, then
-// copy every field back. Afterwards, if the DLC1 image is version-current, its DLC runs
-// are APPENDED onto the live arrays (that is the SplitArray inverse -- the base run is
-// restored by the bulk copies, the DLC run is merged on top).
-// =====================================================================================
-void Profile::Deserialise(const BrnGuiSaveLoad::Profile* lpImage,
+// ARTIST 0x8237D308. The base image first, then the DLC image's records behind it.
+void Profile::Deserialise(const BrnGuiSaveLoad::Profile* lpProfile,
                           const ProfileUpgradeTable* lpUpgrade,
-                          const BrnGuiSaveLoad::ProfileDLC1* lpImageDLC1)
+                          const BrnGuiSaveLoad::ProfileDLC1* lpProfileDLC1)
 {
-    const u8* lpaImage    = reinterpret_cast<const u8*>(lpImage);
-    const u8* lpaImageDLC = reinterpret_cast<const u8*>(lpImageDLC1);
+    CGS_ASSERT_AT(lpProfile->miVersionNumber == BrnGuiSaveLoad::Profile::E_PROFILE_CURRENT_VERSION_NUMBER,
+        "lpProfile->miVersionNumber == BrnGuiSaveLoad::Profile::E_PROFILE_CURRENT_VERSION_NUMBER", CGS_ARTIST_FILE, 2044);
 
-    // FLAG (assert text): the X360 rodata string is truncated in the export at
-    // "lpProfile->miVersionNumber == BrnGuiSav"... -- the tail is reconstructed from the
-    // committed constant's name. The file/line (BrnProfile.cpp:2044) and the compared
-    // value (cmpwi 0x1C) are exact. NOTE the parameter name: the console calls the SAVE
-    // IMAGE `lpProfile` here, and the version it checks is the image's, not the live one's.
-    s32 liImageVersion = 0;
-    LoadImageField(lpaImage, SaveImage::KU_VERSION, liImageVersion);
-    CGS_ASSERT(liImageVersion == BrnGuiSaveLoad::Profile::KI_VERSION_CURRENT,
-               "lpProfile->miVersionNumber == BrnGuiSaveLoad::Profile::KI_VERSION_CURRENT");
+    ByteClear(*this, 0);
+    miVersionNumber = KI_VERSION_NUMBER;
+    ByteCopy(macName, lpProfile->macName);
+    ByteCopy(mCarPosition, lpProfile->mCarPosition);
+    ByteCopy(mCarDirection, lpProfile->mCarDirection);
+    ByteCopy(mSpawnCarId, lpProfile->mSpawnCarId);
+    ByteCopy(mSpawnWheelId, lpProfile->mSpawnWheelId);
+    ByteCopy(muTimeStampOfLastRoadRulesDownload, lpProfile->muTimeStampOfLastRoadRulesDownload);
+    ByteCopy(mfDistanceDrivenOnline, lpProfile->mfDistanceDrivenOnline);
+    ByteCopy(mfDistanceDrivenOffline, lpProfile->mfDistanceDrivenOffline);
+    ByteCopy(mfInCarTimePlayed, lpProfile->mfInCarTimePlayed);
+    ByteCopy(mi8CurrentProgressionRank, lpProfile->mi8CurrentProgressionRank);
+    ByteCopy(mi8PowerParkingBestRating, lpProfile->mi8PowerParkingBestRating);
+    ByteCopy(mi8PowerParkingBetweenOtherPlayersBestRating, lpProfile->mi8PowerParkingBetweenOtherPlayersBestRating);
+    ByteCopy(muBestNewBurnoutChainScore, lpProfile->muBestNewBurnoutChainScore);
 
-    memset(this, 0, sizeof(*this));            // X360 memset(this, 0, 0x1D810)
-    miVersionNumber = KI_VERSION_NUMBER;       // ...then re-stamp 28 (NOT read from the image)
-
-    LoadImageBlock(lpaImage, SaveImage::KU_NAME, macName, sizeof(macName));
-    LoadImageField(lpaImage, SaveImage::KU_CAR_POSITION,  mCarPosition);
-    LoadImageField(lpaImage, SaveImage::KU_CAR_DIRECTION, mCarDirection);
-    LoadImageField(lpaImage, SaveImage::KU_SPAWN_CAR_ID,   mSpawnCarId);
-    LoadImageField(lpaImage, SaveImage::KU_SPAWN_WHEEL_ID, mSpawnWheelId);
-
-    LoadImageField(lpaImage, SaveImage::KU_ROAD_RULES_DOWNLOAD_TIMESTAMP, muTimeStampOfLastRoadRulesDownload);
-    LoadImageField(lpaImage, SaveImage::KU_DISTANCE_DRIVEN_ONLINE,        mfDistanceDrivenOnline);
-    LoadImageField(lpaImage, SaveImage::KU_DISTANCE_DRIVEN_OFFLINE,       mfDistanceDrivenOffline);
-    LoadImageField(lpaImage, SaveImage::KU_IN_CAR_TIME_PLAYED,            mfInCarTimePlayed);
-    LoadImageField(lpaImage, SaveImage::KU_CURRENT_PROGRESSION_RANK,      mi8CurrentProgressionRank);
-    LoadImageField(lpaImage, SaveImage::KU_POWER_PARKING_BEST,            mi8PowerParkingBestRating);
-    LoadImageField(lpaImage, SaveImage::KU_POWER_PARKING_BETWEEN,         mi8PowerParkingBetweenOtherPlayersBestRating);
-    LoadImageField(lpaImage, SaveImage::KU_BEST_NEW_BURNOUT_CHAIN,        muBestNewBurnoutChainScore);
-
-    for (s32 liMode = 0; liMode < SaveImage::KI_SERIALISED_GAME_MODE_COUNT; ++liMode)
+    for (s32 liIndex = 0; liIndex < 17; ++liIndex)
     {
-        const u32 luWord = static_cast<u32>(liMode) * sizeof(s32);
-        LoadImageField(lpaImage, SaveImage::KU_MODE_AMOUNT                + luWord, maGameModeTypeAmount[liMode]);
-        LoadImageField(lpaImage, SaveImage::KU_MODE_DISCOVERED            + luWord, maGameModeTypeAmountDiscovered[liMode]);
-        LoadImageField(lpaImage, SaveImage::KU_MODE_COMPLETED             + luWord, maGameModeTypeAmountCompleted[liMode]);
-        LoadImageField(lpaImage, SaveImage::KU_MODE_COMPLETED_SINCE_START + luWord, maGameModeTypeAmountCompletedSinceTheStart[liMode]);
+        ByteCopy(maGameModeTypeAmount[liIndex], lpProfile->maGameModeTypeAmount[liIndex]);
+        ByteCopy(maGameModeTypeAmountDiscovered[liIndex], lpProfile->maGameModeTypeAmountDiscovered[liIndex]);
+        ByteCopy(maGameModeTypeAmountCompleted[liIndex], lpProfile->maGameModeTypeAmountCompleted[liIndex]);
+        ByteCopy(maGameModeTypeAmountCompletedSinceTheStart[liIndex], lpProfile->maGameModeTypeAmountCompletedSinceTheStart[liIndex]);
     }
-    // The 18th (DLC island) slot always comes from the DLC1 image -- unconditionally, ahead
-    // of the version gate further down (X360 0x8237D444..0x8237D46C).
-    LoadImageField(lpaImageDLC, SaveImageDLC1::KU_MODE_AMOUNT_DLC_SLOT,          maGameModeTypeAmount[SaveImage::KI_DLC_GAME_MODE_SLOT]);
-    LoadImageField(lpaImageDLC, SaveImageDLC1::KU_MODE_DISCOVERED_DLC_SLOT,      maGameModeTypeAmountDiscovered[SaveImage::KI_DLC_GAME_MODE_SLOT]);
-    LoadImageField(lpaImageDLC, SaveImageDLC1::KU_MODE_COMPLETED_DLC_SLOT,       maGameModeTypeAmountCompleted[SaveImage::KI_DLC_GAME_MODE_SLOT]);
-    LoadImageField(lpaImageDLC, SaveImageDLC1::KU_MODE_COMPLETED_START_DLC_SLOT, maGameModeTypeAmountCompletedSinceTheStart[SaveImage::KI_DLC_GAME_MODE_SLOT]);
+    ByteCopy(maGameModeTypeAmount[17], lpProfileDLC1->maGameModeTypeAmount[0]);
+    ByteCopy(maGameModeTypeAmountDiscovered[17], lpProfileDLC1->maGameModeTypeAmountDiscovered[0]);
+    ByteCopy(maGameModeTypeAmountCompleted[17], lpProfileDLC1->maGameModeTypeAmountCompleted[0]);
+    ByteCopy(maGameModeTypeAmountCompletedSinceTheStart[17], lpProfileDLC1->maGameModeTypeAmountCompletedSinceTheStart[0]);
 
-    LoadImageField(lpaImage, SaveImage::KU_TOTAL_TAKEDOWN_COUNT,        miTotalTakedownCount);
-    LoadImageField(lpaImage, SaveImage::KU_TOTAL_ONLINE_VERT_TAKEDOWNS, miTotalOnlineVerticleTakedownCount);
-    LoadImageBlock(lpaImage, SaveImage::KU_TAKEDOWN_TYPE_COUNTS, maiTakedownTypeCounts,         sizeof(maiTakedownTypeCounts));
-    LoadImageBlock(lpaImage, SaveImage::KU_WINS_PER_MODE,        maiWinsPerOfflineGameMode,     sizeof(maiWinsPerOfflineGameMode));
-    LoadImageBlock(lpaImage, SaveImage::KU_RANK_WINS_PER_MODE,   maiRankWinsPerOfflineGameMode, sizeof(maiRankWinsPerOfflineGameMode));
-    LoadImageBlock(lpaImage, SaveImage::KU_LOSSES_PER_MODE,      maiLossesPerOfflineGameMode,   sizeof(maiLossesPerOfflineGameMode));
+    ByteCopy(miTotalTakedownCount, lpProfile->miTotalTakedownCount);
+    ByteCopy(miTotalOnlineVerticleTakedownCount, lpProfile->miTotalOnlineVerticleTakedownCount);
+    ByteCopy(maiTakedownTypeCounts, lpProfile->maiTakedownTypeCounts);
+    ByteCopy(maiWinsPerOfflineGameMode, lpProfile->maiWinsPerOfflineGameMode);
+    ByteCopy(maiRankWinsPerOfflineGameMode, lpProfile->maiRankWinsPerOfflineGameMode);
+    ByteCopy(maiLossesPerOfflineGameMode, lpProfile->maiLossesPerOfflineGameMode);
 
-    LoadImageField(lpaImage, SaveImage::KU_COMPLETED_BARREL_ROLLS,         miCompletedBarrelRolls);
-    LoadImageField(lpaImage, SaveImage::KU_COMPLETED_AIR_SPIN_ANGLE,       mfCompletedAirSpinAngle);
-    LoadImageField(lpaImage, SaveImage::KU_COMPLETED_HANDBRAKE_TURN_ANGLE, mfCompletedHandbreakTurnAngle);
-    LoadImageField(lpaImage, SaveImage::KU_COMPLETED_DRIFT_DISTANCE,       mfCompletedDriftDistance);
-    LoadImageField(lpaImage, SaveImage::KU_ONCOMING_DISTANCE,              mfOncomingDistance);
-    LoadImageField(lpaImage, SaveImage::KU_AIR_MAXIMUM,                    mfAirMaximum);
-    LoadImageField(lpaImage, SaveImage::KU_HIGHEST_SHOWTIME_SCORE,         miHighestShowTimeScore);
-    LoadImageField(lpaImage, SaveImage::KU_BEST_STUNT_RUN_SCORE,           miBestStuntRunScore);
+    ByteCopy(miCompletedBarrelRolls, lpProfile->miCompletedBarrelRolls);
+    ByteCopy(mfCompletedAirSpinAngle, lpProfile->mfCompletedAirSpinAngle);
+    ByteCopy(mfCompletedHandbreakTurnAngle, lpProfile->mfCompletedHandbreakTurnAngle);
+    ByteCopy(mfCompletedDriftDistance, lpProfile->mfCompletedDriftDistance);
+    ByteCopy(mfOncomingDistance, lpProfile->mfOncomingDistance);
+    ByteCopy(mfAirMaximum, lpProfile->mfAirMaximum);
+    ByteCopy(miHighestShowTimeScore, lpProfile->miHighestShowTimeScore);
+    ByteCopy(miBestStuntRunScore, lpProfile->miBestStuntRunScore);
 
-    // The record arrays and their counts come back from the BASE runs only; the DLC runs
-    // are appended by the DLC1 block at the end (the SplitArray inverse).
-    LoadImageField(lpaImage, SaveImage::KU_CAR_COUNT,    miCarCount);
-    LoadImageField(lpaImage, SaveImage::KU_LIVERY_COUNT, miLiveryDataCount);
-    LoadImageField(lpaImage, SaveImage::KU_RIVAL_COUNT,  miRivalCount);
-    LoadImageField(lpaImage, SaveImage::KU_EVENT_COUNT,  miEventCount);
+    ByteCopy(miCarCount, lpProfile->miCarCount);
+    ByteCopy(miLiveryDataCount, lpProfile->miLiveryDataCount);
+    ByteCopy(miRivalCount, lpProfile->miRivalCount);
+    ByteCopy(miEventCount, lpProfile->miEventCount);
+    ByteCopy(maCars, lpProfile->maCars);
+    ByteCopy(maLiveryChoices, lpProfile->maLiveryChoices);
+    ByteCopy(maRivals, lpProfile->maRivals);
+    ByteCopy(maEvents, lpProfile->maEvents);
 
-    CGS_STATIC_ASSERT((sizeof(maCars)          == 12288), "X360 memcpy 0x3000 (512 * 0x18)");
-    CGS_STATIC_ASSERT((sizeof(maLiveryChoices) == 12288), "X360 memcpy 0x3000 (512 * 0x18)");
-    CGS_STATIC_ASSERT((sizeof(maRivals)        == 3584),  "X360 memcpy 0xE00 (64 * 0x38)");
-    CGS_STATIC_ASSERT((sizeof(maEvents)        == 1400),  "X360 memcpy 0x578 (175 * 8)");
-    LoadImageBlock(lpaImage, SaveImage::KU_CARS,     maCars,          sizeof(maCars));
-    LoadImageBlock(lpaImage, SaveImage::KU_LIVERIES, maLiveryChoices, sizeof(maLiveryChoices));
-    LoadImageBlock(lpaImage, SaveImage::KU_RIVALS,   maRivals,        sizeof(maRivals));
-    LoadImageBlock(lpaImage, SaveImage::KU_EVENTS,   maEvents,        sizeof(maEvents));
+    ByteCopy(maStuntElements, lpProfile->maStuntElements);
+    ByteCopy(muMedalCountFromTheStart, lpProfile->muMedalCountFromTheStart);
+    ByteCopy(mbSilverCarsUnlocked, lpProfile->mbSilverCarsUnlocked);
+    ByteCopy(mbGoldCarsUnlocked, lpProfile->mbGoldCarsUnlocked);
 
-    LoadImageBlock(lpaImage, SaveImage::KU_STUNT_ELEMENT_SETS, maStuntElements, sizeof(maStuntElements));
+    // ARTIST copies the body shops twice and the junk yards never (0x8237D604, 0x8237D614): a game bug.
+    ByteCopy(mBodyShopsDriveThruSet, lpProfile->mBodyShopsDriveThruSet);
+    ByteCopy(mBodyShopsDriveThruSet, lpProfile->mBodyShopsDriveThruSet);
+    ByteCopy(mPaintShopsDriveThruSet, lpProfile->mPaintShopsDriveThruSet);
+    ByteCopy(mGasStationsDriveThruSet, lpProfile->mGasStationsDriveThruSet);
+    ByteCopy(mCarParksDriveThruSet, lpProfile->mCarParksDriveThruSet);
+    ByteCopy(maFreeBurnChallengeData, lpProfile->maFreeBurnChallengeData);
+    ByteCopy(mabHitPropBitArray, lpProfile->mabHitPropBitArray);
+    ByteCopy(maaiStuntCountsByCounty, lpProfile->maaiStuntCountsByCounty);
+    ByteCopy(maNetworkChallengeData, lpProfile->maNetworkChallengeData);
+    ByteCopy(maChallengeData, lpProfile->maChallengeData);
+    ByteCopy(muLastRoadRulesResetTime, lpProfile->muLastRoadRulesResetTime);
+    ByteCopy(mPlayerLicencePicture, lpProfile->mPlayerLicencePicture);
+    ByteCopy(macPlayerLicenceTextureData, lpProfile->macPlayerLicenceTextureData);
+    ByteCopy(mbPlayerLicencePictureIsValid, lpProfile->mbPlayerLicencePictureIsValid);
+    ByteCopy(maaMugshotInfo, lpProfile->maaMugshotInfo);
+    ByteCopy(maAvailableMugshotFileIDs, lpProfile->maAvailableMugshotFileIDs);
+    ByteCopy(mafCarTypes, lpProfile->mafCarTypes);
 
-    LoadImageField(lpaImage, SaveImage::KU_MEDAL_COUNT_FROM_THE_START, muMedalCountFromTheStart);
-    LoadImageField(lpaImage, SaveImage::KU_SILVER_CARS_UNLOCKED,       mbSilverCarsUnlocked);
-    LoadImageField(lpaImage, SaveImage::KU_GOLD_CARS_UNLOCKED,         mbGoldCarsUnlocked);
+    ByteCopy(meCurrentCarType, lpProfile->meCurrentCarType);
+    ByteCopy(maHasPlayerSeenTraining, lpProfile->maHasPlayerSeenTraining);
+    ByteCopy(miNumOnlineRacesDone, lpProfile->miNumOnlineRacesDone);
+    ByteCopy(miNumOnlineRacesWon, lpProfile->miNumOnlineRacesWon);
+    ByteCopy(miNumMugshotsSent, lpProfile->miNumMugshotsSent);
+    ByteCopy(mDateLicenceIssued, lpProfile->mDateLicenceIssued);
+    ByteCopy(mDate100PercentCompleted, lpProfile->mDate100PercentCompleted);
+    ByteCopy(miHighestNumberOfTakeDownsInRoadRage, lpProfile->miHighestNumberOfTakeDownsInRoadRage);
+    ByteCopy(mSeenTrophyAwardBitArray, lpProfile->mSeenTrophyAwardBitArray);
+    ByteCopy(mb100PercentCompletionSequenceShown, lpProfile->mb100PercentCompletionSequenceShown);
+    ByteCopy(mbIsNewProfile, lpProfile->mbIsNewProfile);
+    ByteCopy(mbCreditsSequenceViewed, lpProfile->mbCreditsSequenceViewed);
+    ByteCopy(mbOneHundredHudMessageViewed, lpProfile->mbOneHundredHudMessageViewed);
+    ByteCopy(mbHasUnlockedCredits, lpProfile->mbHasUnlockedCredits);
+    ByteCopy(mbHaveSet100PercentCompletedDate, lpProfile->mbHaveSet100PercentCompletedDate);
+    ByteCopy(mbHaveSeenEliteCompletionSequence, lpProfile->mbHaveSeenEliteCompletionSequence);
+    ByteCopy(muRoadRulesIDLowBits, lpProfile->muRoadRulesIDLowBits);
+    ByteCopy(mSeenCompleteAllEventTypeArray, lpProfile->mSeenCompleteAllEventTypeArray);
+    ByteCopy(mfRealTimePlayed, lpProfile->mfRealTimePlayed);
+    ByteCopy(mfRedundantFloat4, lpProfile->mfRedundantFloat4);
+    ByteCopy(muRoadRulesIDHighBits, lpProfile->muRoadRulesIDHighBits);
 
-    // The mirrored duplicated body-shop restore (see Serialise): mJunkYardsDriveThruSet is
-    // NOT restored, so it stays zeroed by the memset above. Console defect, reproduced.
-    LoadImageBlock(lpaImage, SaveImage::KU_BODY_SHOPS_SET, &mBodyShopsDriveThruSet, sizeof(mBodyShopsDriveThruSet));
-    LoadImageBlock(lpaImage, SaveImage::KU_BODY_SHOPS_SET, &mBodyShopsDriveThruSet, sizeof(mBodyShopsDriveThruSet));
-    LoadImageBlock(lpaImage, SaveImage::KU_PAINT_SHOPS_SET,  &mPaintShopsDriveThruSet,  sizeof(mPaintShopsDriveThruSet));
-    LoadImageBlock(lpaImage, SaveImage::KU_GAS_STATIONS_SET, &mGasStationsDriveThruSet, sizeof(mGasStationsDriveThruSet));
-    LoadImageBlock(lpaImage, SaveImage::KU_CAR_PARKS_SET,    &mCarParksDriveThruSet,    sizeof(mCarParksDriveThruSet));
-
-    LoadImageBlock(lpaImage, SaveImage::KU_FREEBURN_CHALLENGE_DATA, &maFreeBurnChallengeData, sizeof(maFreeBurnChallengeData));
-    LoadImageBlock(lpaImage, SaveImage::KU_HIT_PROP_BITS,           &mabHitPropBitArray,      sizeof(mabHitPropBitArray));
-    LoadImageBlock(lpaImage, SaveImage::KU_STUNT_COUNTS_BY_COUNTY,  maaiStuntCountsByCounty,  sizeof(maaiStuntCountsByCounty));
-    LoadImageBlock(lpaImage, SaveImage::KU_NETWORK_CHALLENGE_DATA,  maNetworkChallengeData,   sizeof(maNetworkChallengeData));
-    LoadImageBlock(lpaImage, SaveImage::KU_CHALLENGE_DATA,          maChallengeData,          sizeof(maChallengeData));
-    LoadImageField(lpaImage, SaveImage::KU_LAST_ROAD_RULES_RESET_TIME, muLastRoadRulesResetTime);
-
-    // The licence picture: the pixels and the valid flag come back from the image; the
-    // descriptor is REBUILT rather than restored (see the PARK in Serialise). This lands
-    // the live NetworkTexture in exactly the state the console's restored descriptor
-    // described -- Prepared over this profile's own 9600-byte pixel block at the fixed
-    // 160x120 DXT1 the sole writer (SetPlayerLicencePicture @0x8235A020) always uses.
-    LoadImageBlock(lpaImage, SaveImage::KU_LICENCE_TEXTURE_DATA, macPlayerLicenceTextureData, sizeof(macPlayerLicenceTextureData));
-    LoadImageField(lpaImage, SaveImage::KU_LICENCE_PICTURE_IS_VALID, mbPlayerLicencePictureIsValid);
-    mPlayerLicencePicture.Construct();
-    if (mbPlayerLicencePictureIsValid)
+    if (lpUpgrade)
     {
-        mPlayerLicencePicture.Prepare(&macPlayerLicenceTextureData[0],
-                                      KI_PLAYERLICENCEPICTURE_TEXTURESIZEINBYTES,
-                                      KI_PLAYERLICENCEPICTURE_WIDTH,
-                                      KI_PLAYERLICENCEPICTURE_HEIGHT,
-                                      renderengine::PIXELFORMAT_DXT1);
-    }
-
-    for (s32 liGallery = 0; liGallery < SaveImage::KI_MUGSHOT_GALLERY_COUNT; ++liGallery)
-    {
-        LoadImageBlock(lpaImage,
-                       SaveImage::KU_MUGSHOT_GALLERIES
-                           + static_cast<u32>(liGallery) * SaveImage::KU_MUGSHOT_GALLERY_STRIDE,
-                       &maaMugshotInfo[liGallery], sizeof(maaMugshotInfo[liGallery]));
-    }
-
-    LoadImageBlock(lpaImage, SaveImage::KU_MUGSHOT_FILE_ID_BITS, maAvailableMugshotFileIDs, sizeof(maAvailableMugshotFileIDs));
-    LoadImageBlock(lpaImage, SaveImage::KU_CAR_TYPES,            mafCarTypes,               sizeof(mafCarTypes));
-    LoadImageField(lpaImage, SaveImage::KU_CURRENT_CAR_TYPE,     meCurrentCarType);
-    LoadImageBlock(lpaImage, SaveImage::KU_TRAINING_SEEN_BITS,   &maHasPlayerSeenTraining,  sizeof(maHasPlayerSeenTraining));
-
-    LoadImageField(lpaImage, SaveImage::KU_NUM_ONLINE_RACES_DONE,       miNumOnlineRacesDone);
-    LoadImageField(lpaImage, SaveImage::KU_NUM_ONLINE_RACES_WON,        miNumOnlineRacesWon);
-    LoadImageField(lpaImage, SaveImage::KU_NUM_MUGSHOTS_SENT,           miNumMugshotsSent);
-    LoadImageField(lpaImage, SaveImage::KU_DATE_LICENCE_ISSUED,         mDateLicenceIssued);
-    LoadImageField(lpaImage, SaveImage::KU_DATE_100_PERCENT_COMPLETED,  mDate100PercentCompleted);
-    LoadImageField(lpaImage, SaveImage::KU_HIGHEST_ROAD_RAGE_TAKEDOWNS, miHighestNumberOfTakeDownsInRoadRage);
-    LoadImageField(lpaImage, SaveImage::KU_SEEN_TROPHY_BITS,            mSeenTrophyAwardBitArray);
-
-    LoadImageField(lpaImage, SaveImage::KU_SEEN_100_PERCENT_SEQUENCE,  mb100PercentCompletionSequenceShown);
-    LoadImageField(lpaImage, SaveImage::KU_IS_NEW_PROFILE,             mbIsNewProfile);
-    LoadImageField(lpaImage, SaveImage::KU_CREDITS_SEQUENCE_VIEWED,    mbCreditsSequenceViewed);
-    LoadImageField(lpaImage, SaveImage::KU_ONE_HUNDRED_HUD_MSG_VIEWED, mbOneHundredHudMessageViewed);
-    LoadImageField(lpaImage, SaveImage::KU_HAS_UNLOCKED_CREDITS,       mbHasUnlockedCredits);
-    LoadImageField(lpaImage, SaveImage::KU_HAVE_SET_100_PERCENT_DATE,  mbHaveSet100PercentCompletedDate);
-    LoadImageField(lpaImage, SaveImage::KU_SEEN_ELITE_SEQUENCE,        mbHaveSeenEliteCompletionSequence);
-
-    LoadImageField(lpaImage, SaveImage::KU_ROAD_RULES_ID_LOW_BITS,   muRoadRulesIDLowBits);
-    LoadImageField(lpaImage, SaveImage::KU_SEEN_ALL_EVENT_TYPE_BITS, mSeenCompleteAllEventTypeArray);
-    LoadImageField(lpaImage, SaveImage::KU_REAL_TIME_PLAYED,         mfRealTimePlayed);
-    LoadImageField(lpaImage, SaveImage::KU_REDUNDANT_FLOAT4,         mfRedundantFloat4);
-    LoadImageField(lpaImage, SaveImage::KU_ROAD_RULES_ID_HIGH_BITS,  muRoadRulesIDHighBits);
-
-    // ---- the PROFILEUPG prop-hit re-index, run the other way -----------------------------
-    if (lpUpgrade != 0)
-    {
-        const CgsContainers::BitArray<SaveImage::KU_HIT_PROP_BIT_COUNT>* lpImageHitProps =
-            ImageObjectAt<CgsContainers::BitArray<SaveImage::KU_HIT_PROP_BIT_COUNT> >(
-                lpaImage, SaveImage::KU_HIT_PROP_BITS);
-
-        for (s32 liEntry = 0; liEntry < lpUpgrade->miCount; ++liEntry)
+        for (s32 liIndex = 0; liIndex < lpUpgrade->miCount; ++liIndex)
         {
-            const ProfileUpgradeTable::Entry& lrEntry = lpUpgrade->mpaEntries[liEntry];
-
-
-            if (lpImageHitProps->IsBitSet(lrEntry.muImageBitIndex))
+            const u32 luImageBitIndex = lpUpgrade->mpaEntries[liIndex].muImageBitIndex;
+            const u32 luLiveBitIndex  = lpUpgrade->mpaEntries[liIndex].muLiveBitIndex;
+            if (lpProfile->mabHitPropBitArray.IsBitSet(luImageBitIndex))
             {
-                mabHitPropBitArray.SetBit(lrEntry.muLiveBitIndex);
+                mabHitPropBitArray.SetBit(luLiveBitIndex);
             }
             else
             {
-                mabHitPropBitArray.UnSetBit(lrEntry.muLiveBitIndex);
+                mabHitPropBitArray.UnSetBit(luLiveBitIndex);
             }
         }
     }
 
-    // ---- merge the DLC1 image ------------------------------------------------------------
-    // Everything below is gated on the DLC1 image being version-current: a save written by
-    // a build without the DLC (or one Serialise never touched) leaves the live profile as
-    // the base image restored it.
-    s32 liImageVersionDLC1 = 0;
-    LoadImageField(lpaImageDLC, SaveImageDLC1::KU_VERSION, liImageVersionDLC1);
-    if (liImageVersionDLC1 != BrnGuiSaveLoad::ProfileDLC1::KI_VERSION_CURRENT)
+    if (lpProfileDLC1->miVersion == BrnGuiSaveLoad::ProfileDLC1::KI_VERSION_CURRENT)
     {
-        return;
-    }
+        ByteCopy(mSpawnCarId, lpProfileDLC1->mSpawnCarId);
+        mSpawnWheelId = 0;
 
-    // The true spawn car (the base image may hold the non-DLC substitute Serialise picked).
-    LoadImageField(lpaImageDLC, SaveImageDLC1::KU_SPAWN_CAR_ID, mSpawnCarId);
-    mSpawnWheelId = 0;
+        const s32 liFirstCar = miCarCount;
+        for (s32 liIndex = 0; liIndex < lpProfileDLC1->miCarCount; ++liIndex)
+        {
+            ByteCopy(maCars[liFirstCar + liIndex], lpProfileDLC1->maCars[liIndex]);
+        }
+        miCarCount += lpProfileDLC1->miCarCount;
 
-    s32 liDlcCarCount = 0;
-    LoadImageField(lpaImageDLC, SaveImageDLC1::KU_DLC_CAR_COUNT, liDlcCarCount);
-    for (s32 liDlcCar = 0; liDlcCar < liDlcCarCount; ++liDlcCar)
-    {
-        LoadImageBlock(lpaImageDLC,
-                       SaveImageDLC1::KU_DLC_CARS
-                           + static_cast<u32>(liDlcCar) * sizeof(BrnGuiSaveLoad::CarData),
-                       &maCars[miCarCount + liDlcCar], sizeof(BrnGuiSaveLoad::CarData));
-    }
-    miCarCount += liDlcCarCount;
+        const s32 liFirstLivery = miLiveryDataCount;
+        for (s32 liIndex = 0; liIndex < lpProfileDLC1->miLiveryDataCount; ++liIndex)
+        {
+            ByteCopy(maLiveryChoices[liFirstLivery + liIndex], lpProfileDLC1->maLiveryChoices[liIndex]);
+        }
+        miLiveryDataCount += lpProfileDLC1->miLiveryDataCount;
 
-    s32 liDlcLiveryCount = 0;
-    LoadImageField(lpaImageDLC, SaveImageDLC1::KU_DLC_LIVERY_COUNT, liDlcLiveryCount);
-    for (s32 liDlcLivery = 0; liDlcLivery < liDlcLiveryCount; ++liDlcLivery)
-    {
-        LoadImageBlock(lpaImageDLC,
-                       SaveImageDLC1::KU_DLC_LIVERIES
-                           + static_cast<u32>(liDlcLivery) * sizeof(BrnGuiSaveLoad::LiveryData),
-                       &maLiveryChoices[miLiveryDataCount + liDlcLivery], sizeof(BrnGuiSaveLoad::LiveryData));
-    }
-    miLiveryDataCount += liDlcLiveryCount;
+        ByteCopy(maTargetEventScores, lpProfileDLC1->maTargetEventScores);
+        ByteCopy(maEventScoresToUpload, lpProfileDLC1->maEventScoresToUpload);
 
-    // (The X360 interleaves these two block restores between the livery and rival merges;
-    // order preserved.)
-    LoadImageBlock(lpaImageDLC, SaveImageDLC1::KU_TARGET_EVENT_SCORES,    &maTargetEventScores,   sizeof(maTargetEventScores));
-    LoadImageBlock(lpaImageDLC, SaveImageDLC1::KU_EVENT_SCORES_TO_UPLOAD, &maEventScoresToUpload, sizeof(maEventScoresToUpload));
+        const s32 liFirstRival = miRivalCount;
+        for (s32 liIndex = 0; liIndex < lpProfileDLC1->miRivalCount; ++liIndex)
+        {
+            ByteCopy(maRivals[liFirstRival + liIndex], lpProfileDLC1->maRivals[liIndex]);
+        }
+        miRivalCount += lpProfileDLC1->miRivalCount;
 
-    s32 liDlcRivalCount = 0;
-    LoadImageField(lpaImageDLC, SaveImageDLC1::KU_DLC_RIVAL_COUNT, liDlcRivalCount);
-    for (s32 liDlcRival = 0; liDlcRival < liDlcRivalCount; ++liDlcRival)
-    {
-        LoadImageBlock(lpaImageDLC,
-                       SaveImageDLC1::KU_DLC_RIVALS
-                           + static_cast<u32>(liDlcRival) * sizeof(BrnGuiSaveLoad::RivalData),
-                       &maRivals[miRivalCount + liDlcRival], sizeof(BrnGuiSaveLoad::RivalData));
-    }
-    miRivalCount += liDlcRivalCount;
-
-    // FLAG (console asymmetry, reproduced): there is NO event merge here. Serialise writes a
-    // DLC ProfileEvent run (count @+0xAE4, records @+0x24A8, cap 48) that Deserialise never
-    // reads back -- the X360 body references neither offset (verified by scanning the whole
-    // 0x8237D308 disassembly for 0xAE4 / 0x24A8: no hits, while 0xAD8 / 0xADC / 0xAE0 all
-    // appear three times each). DLC-only event progress is therefore write-only in the save.
-    // Not a reconstruction gap: the console does not do it.
-
-    // The developer-challenge bits, transcribed back from the image's FastBitArray<120>
-    // into the live FastBitArray<15>.
-    const DeveloperChallengeImageBits* lpImageChallengeBits =
-        ImageObjectAt<DeveloperChallengeImageBits>(lpaImageDLC, SaveImageDLC1::KU_DEVELOPER_CHALLENGE_BITS);
-
-    mDeveloperChallengesCompleted.UnSetAll();
-    for (DeveloperChallengeImageBits::Iterator lIt = lpImageChallengeBits->Begin();
-         lIt != lpImageChallengeBits->End();
-         ++lIt)
-    {
-        // BrnProfile.cpp:2292 -- the only BrnProfile.cpp-level assert in the loop; the rest
-        // of the machinery in the X360 body is CgsFastBitArray.h's own inlined guards.
-        CGS_ASSERT_AT(lIt.GetIndex() < 15,
-                   "lIt.GetIndex() < GsmIO::E_DEVELOPER_CHALLENGE_COUNT", CGS_ARTIST_FILE, 2292);
-        mDeveloperChallengesCompleted.SetBit(static_cast<u32>(lIt.GetIndex()));
+        // ARTIST never reads the DLC events back: a game bug.
+        mDeveloperChallengesCompleted.UnSetAll();
+        CgsContainers::FastBitArray<120>::Iterator lIt;
+        for (lIt = lpProfileDLC1->mDeveloperChallengesCompleted.Begin();
+             lIt != lpProfileDLC1->mDeveloperChallengesCompleted.End(); ++lIt)
+        {
+            CGS_ASSERT_AT(lIt.GetIndex() < 15,
+                "lIt.GetIndex() < GsmIO::E_DEVELOPER_CHALLENGE_COUNT", CGS_ARTIST_FILE, 2292);
+            mDeveloperChallengesCompleted.SetBit(lIt.GetIndex());
+        }
     }
 }
 

@@ -31,7 +31,7 @@ namespace BrnGuiSaveLoad
     void Profile::ConstructImage()
     {
         std::memset(this, 0, KI_IMAGE_SIZE_BYTES);
-        miVersion = KI_VERSION_CURRENT;
+        miVersionNumber = E_PROFILE_CURRENT_VERSION_NUMBER;
     }
 
     // @0x824EFE30
@@ -39,28 +39,28 @@ namespace BrnGuiSaveLoad
     // then the offline event of every stored event id (the inline FindOfflineEvent scan).
     bool Profile::ValidateProfile(const BrnProgression::ProgressionData* lpProgressionData) const
     {
-        if (miVersion != KI_VERSION_CURRENT)
+        if (miVersionNumber != E_PROFILE_CURRENT_VERSION_NUMBER)
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 *CgsDev::Log::gpDebugPrint
                     << "Progression Profile version mismatch, expected "
-                    << KI_VERSION_CURRENT
+                    << E_PROFILE_CURRENT_VERSION_NUMBER
                     << ", got "
-                    << miVersion
+                    << miVersionNumber
                     << "\n";
             }
             return false;
         }
 
-        if (lpProgressionData->GetEventJunctionCount() != static_cast<u32>(muManifestCount))   // cmplw @0x824EFEB4
+        if (lpProgressionData->GetEventJunctionCount() != static_cast<u32>(miEventCount))   // cmplw @0x824EFEB4
         {
             return false;
         }
 
-        for (s32 liEventIndex = 0; liEventIndex < muManifestCount; ++liEventIndex)   // DWARF cpp:1048
+        for (s32 liEventIndex = 0; liEventIndex < miEventCount; ++liEventIndex)   // DWARF cpp:1048
         {
-            if (lpProgressionData->FindOfflineEvent(maVersionManifest[liEventIndex].muId) == 0)
+            if (lpProgressionData->FindOfflineEvent(maEvents[liEventIndex].muEventID) == 0)
             {
                 return false;
             }

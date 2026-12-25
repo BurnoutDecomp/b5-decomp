@@ -27,13 +27,12 @@
 //       it is not the current version 6, Construct (reset) + log "expected 6, got <v>";
 //       otherwise succeed. Always returns true.
 //
-// The full save-image body is large and belongs to a dedicated TU; only the fields the
-// reconstructed functions touch are named here, with reserved byte-spans between them so
-// each named member lands at its proven offset. All access is by name.
+// The members are the copies Serialise 0x8237C1F0 and Deserialise 0x8237D308 make; no debug data
+// lists this class, so they carry the names of the live members they save.
 // ===================================================================================
 
 #include "types.hpp"
-#include "GameSource/GameState/Progression/BrnProgressionCarData.h"  // BrnProgression::CarData (IsDLCCarId)
+#include "GameSource/GameState/Progression/BrnProfile.h"             // the member types the image shares with the live profile
 
 namespace BrnGuiSaveLoad
 {
@@ -47,9 +46,9 @@ namespace BrnGuiSaveLoad
         // The one concrete DLC1 save-image version this build understands (X360 cmpwi 6).
         static const s32 KI_VERSION_CURRENT = 6;
 
-        // @0x824EFF30 - true when lrCar's id marks it as a DLC car. The X360 keeps the id as
-        // a 64-bit packed value whose top 14 bits hold the DLC marker 0x2957.
-        static bool IsDLCCarId(const BrnProgression::CarData& lrCar);
+        // @0x824EFF30 - true when the id is a DLC car's: the top 14 bits of the packed value hold
+        // the DLC marker 0x2957. Serialise passes the address of a bare id (0x8237C27C, 0x8237C2B4).
+        static bool IsDLCCarId(const CgsID& lrCarId);
 
         // @0x824FF400 - reset the DLC1 save image to defaults (clear the tracked fields).
         void Construct();
@@ -75,20 +74,25 @@ namespace BrnGuiSaveLoad
         // The DLC marker stored in a DLC car id's top 14 bits (X360 li 0x2957; sldi 50).
         static const u64 KU_DLC_CAR_ID_MARKER = 0x2957ull;
 
-        s32 miVersion;            // +0x00 (version word; compared in ValidateProfile)
-
-        u8  maReservedA[0x7B0 - 0x04];     // +0x04 .. +0x7AF  (unmodeled save-image body)
-        u32 muField_7B0;          // +0x7B0  (cleared by Construct)
-
-        u8  maReservedB[0xAC8 - 0x7B4];    // +0x7B4 .. +0xAC7
-        u32 muField_AC8;          // +0xAC8  (cleared by Construct)
-
-        u8  maReservedC[0x2628 - 0xACC];   // +0xACC .. +0x2627
-        u64 muField_2628;         // +0x2628 (cleared by Construct, 8 bytes)
-        u64 muField_2630;         // +0x2630 (cleared by Construct, 8 bytes)
-        u32 muField_2638;         // +0x2638 (XMemSet 0)
-        u32 muField_263C;         // +0x263C (XMemSet 0)
-        u32 muField_2640;         // +0x2640 (XMemSet 0)
-        u32 muField_2644;         // +0x2644 (XMemSet 0)
+    public:
+        // Public: BrnProgression::Profile::Serialise and Deserialise read and write every member.
+        s32 miVersion;                                                                                     // +0x0000
+        CgsContainers::Array<BrnGameState::GameStateModuleIO::TargetEventScore, 49> maTargetEventScores;   // +0x0008
+        CgsContainers::Array<BrnNetwork::LocalEventScoreUploadData, 49>             maEventScoresToUpload; // +0x07B8
+        CgsID mSpawnCarId;                                       // +0x0AD0 (the real spawn car, DLC or not)
+        s32   miCarCount;                                        // +0x0AD8
+        s32   miLiveryDataCount;                                 // +0x0ADC
+        s32   miRivalCount;                                      // +0x0AE0
+        s32   miEventCount;                                      // +0x0AE4
+        CarData      maCars[100];                                // +0x0AE8
+        LiveryData   maLiveryChoices[100];                       // +0x1448
+        RivalData    maRivals[32];                               // +0x1DA8
+        ProfileEvent maEvents[48];                               // +0x24A8
+        CgsContainers::FastBitArray<120> mDeveloperChallengesCompleted;   // +0x2628 (120: line 431's assert in Serialise)
+        // The 18th entry of the four game-mode tallies. Arrays of one: Construct clears each with its own XMemSet.
+        s32   maGameModeTypeAmount[1];                           // +0x2638
+        s32   maGameModeTypeAmountDiscovered[1];                 // +0x263C
+        s32   maGameModeTypeAmountCompleted[1];                  // +0x2640
+        s32   maGameModeTypeAmountCompletedSinceTheStart[1];     // +0x2644
     };
 }

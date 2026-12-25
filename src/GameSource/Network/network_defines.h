@@ -20,4 +20,6 @@
 // GROW this home additively as they are recovered from their own TUs.
 // ===========================================================================
 
+const u32 KU_ROAD_RULES_VERSION = 1192060800;   // DWARF network_defines.h:77 (ARTIST 0x82370AFC, Profile::Construct)
+
 #endif // BRN_NETWORK_DEFINES_H
