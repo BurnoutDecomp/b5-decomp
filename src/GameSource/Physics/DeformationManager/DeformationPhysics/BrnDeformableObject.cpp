@@ -1,3 +1,4 @@
+#include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"   // KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #include "GameShared/GameClasses/Core/CgsAssert.h"          // CGS_ASSERT
@@ -923,10 +924,6 @@ namespace Deformation
     static const u8  KU8_WHEEL_STATE_DETACHED  = 2u;
 	namespace
 	{
-		// KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT -- the four wheel sensor slots that follow the
-		// streamed deformation sensors (the asm's `+ 4` / `< 4` bounds, DWARF asserts).
-		static const s32 KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT = 4;
-
 		// unk_82FB9B30 <- flt_82002138 = 0.01, static-init splat @0x82C5DAA0.
 
 

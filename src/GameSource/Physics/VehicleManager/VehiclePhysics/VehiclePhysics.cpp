@@ -6,6 +6,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h"  // BrnPlayerDriverControls (C07 boost/speed-match)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysicsConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"  // KVF_HANDBRAKE_OFF_TIME_TO_ALLOW_DRIFT (CheckForEnteringDrift)
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEffectsInputInterface.h"   // KF_AIR_RAM_SCALE_FACTOR
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/B5PhysicsHandlingDebugComponent.h"  // DebugComponent::RecordDownForce (UpdateDownForce's tail)
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KVF_MPS_TO_MPH (SetCrashing)
 #include "GameShared/GameClasses/Numeric/CgsRandom.h" // CgsNumeric::Random (the shared LCG ring)
@@ -1375,7 +1376,7 @@ namespace Vehicle
             leImpulseSpace = rw::physics::BODY_SPACE;
         }
 
-        f32 lfImpulseForce = mpAttribs->mBaseAttribs.GetMass() * lfMagnitude * 50.0f;   // 0x820138DC
+        f32 lfImpulseForce = mpAttribs->mBaseAttribs.GetMass() * lfMagnitude * KF_AIR_RAM_SCALE_FACTOR;   // 0x820138DC
         lImpulse = lImpulse * lfImpulseForce;
 
         Vector3 lPosition;

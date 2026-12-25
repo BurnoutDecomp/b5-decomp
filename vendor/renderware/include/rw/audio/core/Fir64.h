@@ -30,6 +30,7 @@
 // =====================================================================================
 
 #include "types.hpp" // f32, s32, u16, u32, u8
+#include "rw/audio/core/private/pbase.h" // PI
 
 namespace rw
 {
@@ -94,6 +95,13 @@ public:
     // r4 = coeff pointer, r5 = numTaps.
     // -------------------------------------------------------------------------------------
     void HammingWindow(f32 *coeffs, int numTaps); // @0x82B69758
+
+    // X360 audio debug data fir64.h:28: a header inline (fdivs, then fmuls by 2 * PI). It is why PI stands in the constants
+    // of every unit that includes the filter plug-ins (0x8208F890).
+    f32 NormalizedFrequency(f32 frequencyInHertz, f32 sampleRate)
+    {
+        return (frequencyInHertz / sampleRate) * (2.0f * PI);
+    }
 
     // -------------------------------------------------------------------------------------
     // The polyphase FIR convolution: for each of `count` outputs, accumulate

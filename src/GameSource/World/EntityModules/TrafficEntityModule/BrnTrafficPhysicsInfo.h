@@ -114,8 +114,9 @@ namespace BrnTraffic
         void Construct(s32 liIndex); // :214
         void Destruct();             // :218
         // :221 / :224. UpdateGiveUpManoeuvre expands both (0x8273EE30, 0x8273EE48); ARTIST keeps no copy.
-        bool IsStuckFront() const { return mfStuckTimeFront > KF_VEHICLE_IS_STUCK_TIME; }
-        bool IsStuckBack() const { return mfStuckTimeBack > KF_VEHICLE_IS_STUCK_TIME; }
+        // Bodies in BrnTrafficPhysicsInfo_Inline.h, which only the traffic units include.
+        bool IsStuckFront() const;
+        bool IsStuckBack() const;
     };
 
     CGS_STATIC_ASSERT((offsetof(TrafficPhysicsInfo::DetachedPartRenderQueue, maTransforms) == 0x20),

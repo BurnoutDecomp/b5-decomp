@@ -1,10 +1,14 @@
 // ARTIST 0x820C3B74..0x820C3CB3: the world constants, the text tables, then the network, power parking and camera constants.
 #include "GameSource/World/BrnWorldSharedConstants.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameSource/Network/Parameters/BrnNetworkCarDeformAmount.h"   // 0x820C3B84
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"
 #include "GameSource/Network/Utilities/BrnNetworkRounder.h"
-#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"
 #include "GameShared/GameClasses/Graphics/CgsCamera.h"
+#include "rw/audio/core/plugins/LowPassFir64.h"                  // 0x820C3CB4
+#include "rw/audio/core/util.h"                                  // 0x820C3CBC
+#include "GameSource/Replays/Stream/BrnReplayStreamHeader.h"     // 0x820C3CC8
+#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"
 // No console word: ARTIST's AI unit does not hold this header's 10.0f. It stands here, not behind the race car headers, because the unit still
 // lacks 0x820C3FC8 (ICE::MILE) and 0x820C3FD4 (KF_VECTOR_NORMALISED_TOLERANCE), whose readers no build names.
 #include "GameSource/World/EntityModules/RaceCarEntityModule/NearMisses/BrnNearMissData.h"
@@ -16,6 +20,8 @@
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 #include "BrnAIModule.h"   // before the game module: its words are 0x820C3DD8..0x820C3FB0, the camera's and ICE's follow
 #include "GameSource/Game/BrnGameModule.hpp"
+// Not this header's word: ARTIST's unit holds a 0.5 at 0x820C40E0 whose name is unknown, and the traffic header's 0.5 takes its place.
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficPhysicsInfo_Inline.h"
 #include "GameSource/World/AI/BrnAIModule_Constants.h"   // ARTIST 0x82CD262C..0x82CD2638, right after them
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT

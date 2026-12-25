@@ -1598,6 +1598,7 @@ void SetGlassFractureConstants( f32 lfFractureStrength,
 #include <cstdlib>  // getenv / atoi ([tdef-upload] witness, opt-in)
 #include <cstdio>
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule_Constants.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficPhysicsInfo_Inline.h"
 // The global runtime shader-constant register (X360 symbol mShaderConstantTable; bodied by
 // the CgsShaderConstants TU). Same extern the sibling render TUs carry.
 namespace CgsGraphics { extern ::ShaderConstantTable mShaderConstantTable; }

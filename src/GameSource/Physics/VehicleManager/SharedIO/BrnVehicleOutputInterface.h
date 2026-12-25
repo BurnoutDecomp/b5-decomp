@@ -450,10 +450,15 @@ namespace Vehicle
         // The queue is the WORLD side's notification that a car was re-placed; nothing on this
         // build drains it yet (RaceCarEntityModule::ProcessResetOnTrackResultQueue is not
         // reconstructed), so posting into it is inert-but-faithful.
-        s32 AddRaceCarResetEvent(const RaceCarResetEvent& lrEvent)
+        // DWARF BrnVehicleOutputInterface.h: void AddRaceCarResetEvent(EActiveRaceCarIndex, bool, Vector3); ARTIST expands it in
+        // ProcessResetEvents (0x82617E10..0x82617E28).
+        void AddRaceCarResetEvent(EActiveRaceCarIndex leActiveRaceCarIndex, bool lbResettingAfterWreck, Vector3 lResetPosition)
         {
-            mRaceCarResetEventQueue.AddEvent(lrEvent);
-            return mRaceCarResetEventQueue.GetLength() - 1;
+            RaceCarResetEvent lEvent;
+            lEvent.meActiveRaceCarIndex  = leActiveRaceCarIndex;
+            lEvent.mbResettingAfterWreck = lbResettingAfterWreck;
+            lEvent.mResetPosition        = lResetPosition;
+            mRaceCarResetEventQueue.AddEvent(lEvent);
         }
 
         // ADDED wave T3 (physical traffic): the three DWARF-declared read accessors

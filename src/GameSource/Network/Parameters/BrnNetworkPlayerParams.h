@@ -2,6 +2,7 @@
 #define BRN_NETWORK_PLAYER_PARAMS_H
 
 #include "types.hpp"
+#include "GameSource/Network/Parameters/BrnNetworkCarDeformAmount.h"
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/X360/CgsServerInterfacePlayerParamsX360.h" // CgsNetwork::ServerInterfacePlayerParamsX360 (base)
 #include "GameShared/GameClasses/Core/CgsID.h"                 // CgsID (car-id accessors)
 #include "GameShared/GameClasses/System/Timer/CgsFrameRate.h"  // CgsSystem::EFrameRate
@@ -158,12 +159,12 @@ namespace BrnNetwork
         // or 0.0f right there, with no bool in between.
         f32 GetCarDeformAmount() const
         {
-            return (mData.mxFlags & CLobbyPlayerParamsData::KX_CAR_DEFORMED) == CLobbyPlayerParamsData::KX_CAR_DEFORMED ? 0.85f : 0.0f;
+            return (mData.mxFlags & CLobbyPlayerParamsData::KX_CAR_DEFORMED) == CLobbyPlayerParamsData::KX_CAR_DEFORMED ? KF_CAR_DEFORMED_AMOUNT : 0.0f;
         }
         void SetIsCarDeformed(f32 lfDeformAmount)
         {
             mData.mxFlags = static_cast<s8>(mData.mxFlags & ~CLobbyPlayerParamsData::KX_CAR_DEFORMED);
-            if (lfDeformAmount >= 0.85f)
+            if (lfDeformAmount >= KF_CAR_DEFORMED_AMOUNT)
                 mData.mxFlags = static_cast<s8>(mData.mxFlags | CLobbyPlayerParamsData::KX_CAR_DEFORMED);
         }
 

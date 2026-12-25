@@ -50,9 +50,15 @@
 // ARTIST compiled this unit through the nested CgsBitArray.h include (its BitArray asserts name
 // containers\./CgsBitArray.h, e.g. RaceCarEntityModule::SetPaddingForResetRaceCars 0x822CEEA8): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
+#include "GameSource/Network/Parameters/BrnNetworkCarDeformAmount.h"   // 0x82014668, then the audio library's run and the replay magic
+#include "rw/audio/core/plugins/LowPassFir64.h"                        // 0x82014674
+#include "rw/audio/core/util.h"                                        // 0x8201467C
+#include "GameSource/Replays/Stream/BrnReplayStreamHeader.h"           // 0x82014688
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.h"
 #include "GameSource/Game/BrnGameModule.hpp"   // the constants of the whole game module stand here in ARTIST (0x8201480C..0x8201487C), as in the traffic and AI units
 // ARTIST 0x82CD0424..0x82CD0438: these follow the race car headers' constants and precede this file's.
+// Not this header's word: ARTIST's unit holds a 0.5 at 0x8201481C whose name is unknown, and the traffic header's 0.5 takes its place.
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficPhysicsInfo_Inline.h"
 #include "GameSource/World/BrnWorldSurfaceConstants.h"
 #include "GameSource/World/EntityModules/PropEntityModule/BrnPropZoneManager.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"

@@ -1,6 +1,18 @@
 #pragma once
 
 #include "types.hpp"
+
+// Ahead of the includes: in every ARTIST unit this word comes before those of the vehicle and GameState headers that the includes
+// below bring in (0x820BA2A8, 0x820C3CAC, 0x8208F884).
+namespace BrnWorld
+{
+    // DWARF BrnPowerParkingManager.h:46. The image carries only its square: CheckVehicleForPowerPark's
+    // range test `lfDistanceSq > KF_POWER_PARK_NEARBY_RADIUS * KF_POWER_PARK_NEARBY_RADIUS` is folded
+    // to the literal 225.0f (flt_82018E3C == 0x43610000, read at 0x822B2004/0x822B200C), and 15.0f is
+    // the one positive binary32 value whose square rounds to it.
+    const f32 KF_POWER_PARK_NEARBY_RADIUS = 15.0f;
+}
+
 #include "BrnCommonTypes.h"   // Vector3 (= rw::math::vpu::Vector3)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingDebugComponent.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (CheckVehicleForPowerPark's :205/:209/:213 range asserts)
@@ -43,12 +55,6 @@ namespace BrnWorld
     class ActiveRaceCar;
     struct PlayerVehicleControls;
     namespace RaceCarEntityModuleIO { typedef BrnGameState::GameStateModuleIO::GameEventQueue GameEventQueue; }   // DWARF BrnRaceCarEntityModuleIO.h:520
-
-    // DWARF BrnPowerParkingManager.h:46. The image carries only its square: CheckVehicleForPowerPark's
-    // range test `lfDistanceSq > KF_POWER_PARK_NEARBY_RADIUS * KF_POWER_PARK_NEARBY_RADIUS` is folded
-    // to the literal 225.0f (flt_82018E3C == 0x43610000, read at 0x822B2004/0x822B200C), and 15.0f is
-    // the one positive binary32 value whose square rounds to it.
-    const f32 KF_POWER_PARK_NEARBY_RADIUS = 15.0f;
 
     // DWARF BrnPowerParkingManager.h:48 -- outcome of a completed power-park attempt.
     enum EPowerParkOutcome

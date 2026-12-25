@@ -14,8 +14,22 @@
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"
+#include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"             // 0x8208F870
+#include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"                       // 0x8208F878
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
 #include "SharedClasses/Physics/BrnPhysicsRWTypeData.h"
+#include "GameSource/World/AI/BrnAISharedConstants.h"                                   // 0x8208F87C
+#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"   // 0x8208F884
+#include "GameSource/Network/Utilities/BrnNetworkRounder.h"                             // 0x8208F888
+#include "GameShared/GameClasses/Graphics/CgsCamera.h"                                  // 0x8208F88C
+#include "rw/audio/core/plugins/LowPassFir64.h"                                         // 0x8208F890
+#include "rw/audio/core/util.h"                                                         // 0x8208F898
+#include "GameSource/Replays/Stream/BrnReplayStreamHeader.h"                            // 0x8208F8A4
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEffectsInputInterface.h" // 0x8208F8AC
+#include "GameSource/Director/Camera/BrnCameraEffects.h"                                // 0x8208F8B0
+#include "SDKs/Packages/ICE/ICEMath.hpp"                                                // 0x8208F8B8
+#include "SDKs/Packages/ICE/ICEWidget/ICEWidgetMenu.hpp"                                // 0x8208F8C8
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.h"  // 0x8208F82C, 0x8208F864
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
 #include "GameSource/World/BrnWorldSurfaceConstants.h"
 #include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"
@@ -1029,15 +1043,15 @@ namespace Vehicle
         lJoiningVector = lpInfo->mRaceCarBTransform.Pos() - lpInfo->mRaceCarATransform.Pos();
         if (rw::math::vpu::Dot(lJoiningVector, lpInfo->mRaceCarATransform.At()) >= rw::math::vpu::GetVecFloat_Zero())
         {
-            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
-            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
             lpInfo->mbPlayerWonImpact = lpInfo->mbRaceCarAIsPlayer;
+            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
+            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
         }
         else
         {
-            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
-            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
             lpInfo->mbPlayerWonImpact = lpInfo->mbRaceCarBIsPlayer;
+            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
+            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
         }
 
         if (maRaceCarVehicles[lpInfo->meAggressorActiveRaceCarIndex].IsBeingSlamedOrShuntedByRaceCar(lpInfo->meVictimActiveRaceCarIndex))

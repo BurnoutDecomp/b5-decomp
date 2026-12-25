@@ -32,6 +32,9 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
+    const f32 KF_AIR_RAM_SCALE_FACTOR = 50.0f;   // DWARF :33, ARTIST 0x8208F8AC
+    const f32 KF_SLAM_MAGNITUDE       = 25.0f;   // DWARF :34
+
     struct CGS_ALIGN(16) VehicleEffectsInputInterface
     {
         // DWARF BrnVehicleQueues.h:43/:44 -- the two queue typedefs.

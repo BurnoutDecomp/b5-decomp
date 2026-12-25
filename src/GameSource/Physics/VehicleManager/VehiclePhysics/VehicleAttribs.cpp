@@ -11,6 +11,7 @@
 #include "GameSource/AttribSys/Generated/classes/physicsvehicleengineattribs.h"        // the engine sub-record wrapper (SetupAttribs(handling))
 
 #include "types.hpp"
+#include "GameSource/World/AI/BrnAISharedConstants.h"   // BrnAI::KF_AI_MAX_SPEED_MULTIPLIER / KF_AI_MAX_BOOST_SPEED_MULTIPLIER
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KVF_MPH_TO_MPS (SetupAttribs)
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"       // GetVecFloat_One (SetupAttribs)
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"          // Max / Clamp (SetupAttribs)
@@ -925,7 +926,7 @@ void VehicleAttribs::SetupAttribsForAI(VehicleAttribs* lpPlayerAttribs)
     mBaseAttribs.SetMass(lpPlayerAttribs->mBaseAttribs.GetMass());   // Mass [re-copy]
     mBaseAttribs.mCOMOffset = lpPlayerAttribs->mBaseAttribs.mCOMOffset;                      // [re-copy]
     mBaseAttribs.SetMaxSpeed(lpPlayerAttribs->mBaseAttribs.GetMaxSpeed()
-          * 1.20000005f /* KF_AI_MAX_SPEED_SCALE */);                              // MaxSpeed = 1.2 * source's
+          * BrnAI::KF_AI_MAX_SPEED_MULTIPLIER);                              // MaxSpeed = 1.2 * source's
     mBaseAttribs.mCrashExtraVelocityFactors.Set(0.0f, 0.300000012f /* KF_AI_CRASH_EXTRA_VEL_FACTOR */, 0.300000012f /* KF_AI_CRASH_EXTRA_VEL_FACTOR */, 0.300000012f /* KF_AI_CRASH_EXTRA_VEL_FACTOR */);  // +0x30
     mBaseAttribs.mDrivetimeDeformLimits.Set(0.300000012f /* KF_AI_DEFORM_LIMIT_X */, 0.200000003f /* KF_AI_DEFORM_LIMIT_Y */, 0.400000006f /* KF_AI_DEFORM_LIMIT_ZW */, 0.400000006f /* KF_AI_DEFORM_LIMIT_ZW */);  // +0x40
 
@@ -938,7 +939,7 @@ void VehicleAttribs::SetupAttribsForAI(VehicleAttribs* lpPlayerAttribs)
 
     // 0x825F5D04..0x825F5DB8: MaxBoostSpeed = 1.1 * the value just copied (ARTIST loads this+0x290 at 0x825F5D08).
     mBoostAttribs.SetMaxBoostSpeed(mBoostAttribs.GetMaxBoostSpeed()
-          * 1.10000002f /* KF_AI_MAX_BOOST_SPEED_SCALE */);
+          * BrnAI::KF_AI_MAX_BOOST_SPEED_MULTIPLIER);
     mBoostAttribs.SetBoostKickHeightOffset(0.0f);   // +0x2B0 vrlimi(4)
 
     // ---- mBodyRollAttribs (+0x260/+0x270): all six live lanes zeroed ------------------------

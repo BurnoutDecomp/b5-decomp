@@ -15,7 +15,6 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Engine.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
-#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"   // 0x8208F884
 
 namespace BrnPhysics
 {

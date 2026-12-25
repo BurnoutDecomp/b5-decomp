@@ -17,6 +17,35 @@ static const f32 PRIORITY_PERMANENT = 100.0f;    // ARTIST 0x8214AED0
 static const f32 PI = 3.1415927f;                // ARTIST 0x8214AED4
 static const f32 CPU_CLOCK_MULTIPLIER = 64.0f;   // ARTIST 0x8214AED8
 
+// DWARF pbase.h:347.
+struct CpuCycleAverager
+{
+    void OverRide(f32 value)
+    {
+        mAverage = value;
+        mHistory[0] = value;
+        mHistory[1] = value;
+    }
+
+    void Average(f32 value)
+    {
+        mAverage = (mHistory[0] + mHistory[1] + value) * 0.33333334f; // ARTIST 0x820065E0
+        mHistory[mSlotSwitcher] = value;
+        mSlotSwitcher = (mSlotSwitcher == 0) ? 1 : 0;
+    }
+
+    // pbase.h:380. No code of ARTIST calls it; it is the header's reader of CPU_CLOCK_MULTIPLIER, which every unit that
+    // includes this header holds (0x8208F894).
+    f32 GetAverage()
+    {
+        return mAverage * CPU_CLOCK_MULTIPLIER;
+    }
+
+    f32 mAverage;
+    f32 mHistory[2];
+    s32 mSlotSwitcher;
+};
+
 } // namespace core
 } // namespace audio
 } // namespace rw

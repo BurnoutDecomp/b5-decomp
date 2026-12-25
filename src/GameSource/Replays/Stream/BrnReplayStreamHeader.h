@@ -10,6 +10,8 @@
 // GROW this home additively when that lands; do NOT fork it.
 
 #include "types.hpp"
+#include "GameSource/Replays/BrnReplayShared.h"   // KAC_STREAM_MAGIC_NUMBER
+#include <string.h>
 #include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr (FixUp / FixDown)
 
 namespace BrnReplays
@@ -48,6 +50,16 @@ namespace BrnReplays
         s32          miNumFrunks;       // @0x0C count of live frunks in the ring
         s32          miFirstFrunk;      // @0x10 ring index of the first live frunk
         StreamOffset* mpFrameOffsets;   // @0x14 base of the frunk index array (ring of KI_MAX_FRUNKS)
+
+        // DWARF h:67. ARTIST expands it in WriteStream::ResetStream (0x8264D12C..0x8264D160).
+        void Clear()
+        {
+            strcpy(macMagicNumber, KAC_STREAM_MAGIC_NUMBER);
+            miVersion      = 0;
+            miNumFrunks    = 0;
+            miFirstFrunk   = 0;
+            mpFrameOffsets = 0;
+        }
 
         // @0x8264B270 -- trim trailing frunks that cannot be replayed from.
         // Walks back from the last recorded frunk and drops every tail frunk that is

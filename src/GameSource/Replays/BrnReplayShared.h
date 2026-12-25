@@ -58,4 +58,6 @@ namespace BrnReplays
     // InvalidateFrunksAhead @0x8264D190 wraps its ring cursor with `i % 1800`,
     // matching this value.
     static const s32 KI_MAX_FRUNKS = 1800; // BrnReplayShared.h:138
+
+    static const char KAC_STREAM_MAGIC_NUMBER[8] = "REPLAY "; // BrnReplayShared.h:148, ARTIST 0x8208F8A4
 }

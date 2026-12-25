@@ -1,5 +1,6 @@
 #pragma once
 
+#include "rw/audio/core/Fir64.h"
 #include "rw/audio/core/Mixer.h"
 #include "rw/audio/core/PlugIn.h"
 

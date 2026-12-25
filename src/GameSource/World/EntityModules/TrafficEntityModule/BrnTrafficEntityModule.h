@@ -60,9 +60,15 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
 // ARTIST's constant runs give the order: the camera's slow-motion factors (0x820BA4A4, 0x820C0DD8), the tweak constants, then the
 // ICE headers' constants and menu styles (0x820BA614..0x820BA70F, 0x820C0E44..0x820C0F3F; the same in every unit with this header).
+#include "GameSource/Network/Parameters/BrnNetworkCarDeformAmount.h"   // 0x820BA2A4
 #include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"   // 15.0f, 0x820BA2A8
 #include "GameSource/Network/Utilities/BrnNetworkRounder.h"   // 0x820BA2AC
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"          // 0x820BA2B0
+#include "GameShared/GameClasses/Graphics/CgsCamera.h"               // 0x820BA3D0
+#include "rw/audio/core/plugins/LowPassFir64.h"                      // 0x820BA3D4
+#include "rw/audio/core/util.h"                                      // 0x820BA3DC
+#include "GameSource/Replays/Stream/BrnReplayStreamHeader.h"         // 0x820BA3E8
+#include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"    // reads 0x820BA2A4
 #include "GameSource/Director/Camera/Camera.h"      // BrnDirector::Camera::Camera (mCameraLastFrame, DWARF :881)
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"   // 0x820BA4AC, then the joint stress limits, then the tweak constants
 #include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"

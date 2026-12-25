@@ -482,11 +482,7 @@ void VehicleManager::ProcessResetEvents(
 
         // 0x82617E28 -- the world-side notification (no null test: 0x82617E1C loads the queue
         // owner straight from its stack slot).
-        RaceCarResetEvent lResult;
-        lResult.meActiveRaceCarIndex  = leRaceCar;
-        lResult.mbResettingAfterWreck = lEvent.mbResettingAfterWreck;
-        lResult.mResetPosition        = lEvent.mInitialTransform.wAxis;
-        lpVehicleManagerOutputInterface->AddRaceCarResetEvent(lResult);
+        lpVehicleManagerOutputInterface->AddRaceCarResetEvent(leRaceCar, lEvent.mbResettingAfterWreck, lEvent.mInitialTransform.Pos());
 
         // 0x82617E2C..0x82617EEC -- THE PLAYER-RESET NETWORK HIDE (G44-D1, 2026-09-23; retires
         // park (P4)). `lwz r11,0(r19)` (r19 = this+0x2A0AC == mePlayerActiveRaceCarIndex) ;

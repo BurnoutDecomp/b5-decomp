@@ -32,6 +32,7 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.h" // bounds and articulation pivots
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficFuzzyLogicBehaviours.h" // fuzzy debug toggle
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficHullRuntime.h"    // IsStoplineRed / GetSectionSpanVehicleCount
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficPhysicsInfo_Inline.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                                    // CgsCore::SPrintf
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                               // CgsDev::StrStream
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"

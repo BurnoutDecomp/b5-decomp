@@ -28,6 +28,7 @@
 // =====================================================================================
 
 #include "types.hpp" // f32, u32
+#include "rw/audio/core/private/pbase.h" // CpuCycleAverager
 
 namespace rw
 {
@@ -47,27 +48,6 @@ struct CpuCycleCounter
     u32 mCpuCycles;
     u32 mCpuCycleStart;
     bool mStarted;
-};
-
-struct CpuCycleAverager
-{
-    void OverRide(f32 value)
-    {
-        mAverage = value;
-        mHistory[0] = value;
-        mHistory[1] = value;
-    }
-
-    void Average(f32 value)
-    {
-        mAverage = (mHistory[0] + mHistory[1] + value) * 0.33333334f; // ARTIST 0x820065E0
-        mHistory[mSlotSwitcher] = value;
-        mSlotSwitcher = (mSlotSwitcher == 0) ? 1 : 0;
-    }
-
-    f32 mAverage;
-    f32 mHistory[2];
-    s32 mSlotSwitcher;
 };
 
 class CpuLoadBalancer
