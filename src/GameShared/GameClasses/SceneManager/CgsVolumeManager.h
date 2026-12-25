@@ -179,7 +179,8 @@ namespace CgsSceneManager
             CGS_ASSERT_AT(mVolumePool.IsObjectAllocated(liVolumeIndex),
                           "mVolumePool.IsObjectAllocated( liVolumeIndex )", CGS_ARTIST_CGSVOLUMEMANAGER_H_FILE, 204);
 
-            return mVolumePool[liVolumeIndex].mxFlags;
+            const VolumeManagerVolume* lpVolumeInfo = &mVolumePool[liVolumeIndex];   // :206
+            return lpVolumeInfo->mxFlags;
         }
 
     private:

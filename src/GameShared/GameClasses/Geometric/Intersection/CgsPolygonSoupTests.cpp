@@ -177,13 +177,15 @@ namespace CgsGeometric
             s32 liRemaining = liTempBufferPos;
 
             lResultMask = VecRotateLeftWithMaskedInsertionImm<8, 0>(VecGetZero(), lTrue);
-            if (--liRemaining > 0)
+            --liRemaining;
+            if (liRemaining > 0)
             {
                 lResultMask = VecRotateLeftWithMaskedInsertionImm<12, 0>(VecGetZero(), lTrue);
-                if (--liRemaining > 0)
-                {
-                    lResultMask = VecRotateLeftWithMaskedInsertionImm<14, 0>(VecGetZero(), lTrue);
-                }
+                --liRemaining;
+            }
+            if (liRemaining > 0)
+            {
+                lResultMask = VecRotateLeftWithMaskedInsertionImm<14, 0>(VecGetZero(), lTrue);
             }
 
             lpBuffer[liMainBufferPos].mValidMasks = Triangle4::Mask4(lResultMask);

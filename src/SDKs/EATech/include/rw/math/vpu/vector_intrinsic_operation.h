@@ -130,11 +130,13 @@ namespace vpu
     // All four lanes equal: the vcmpeqfp. record form, CR6's "all true" bit returned as a
     // bool. ARTIST 0x8270DFB8..0x8270DFC8 (IsValid(VecFloat) in Vehicle::SetWheelRot):
     // li/stw of the zeroed CR word, vcmpeqfp128., mfocrf, rlwinm 25,31,31.
-    inline bool _asmIsEqualV4(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    // The same text as _asmIsEqualV3 below: with the named result a caller's `bool` local folds into its branch, as in
+    // IntervalList::SweepIntervals 0x828C13EC..0x828C13F8.
+    __forceinline bool _asmIsEqualV4(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
     {
-        unsigned int cr = 0;
-        __vcmpeqfpR(v0, v1, &cr);
-        return (cr & 0x80) == 0x80;
+        bool ret;
+        { unsigned int cr = 0; __vcmpeqfpR(v0, v1, &cr); ret = ((cr & 0x80) == 0x80); };
+        return ret;
     }
 
     // x, y and z only: LegacySrc vector_intrinsic_operation_inline.h:251 permutes each operand (X, Y, Z, X) before

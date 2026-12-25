@@ -225,7 +225,8 @@ namespace CgsSceneManager
 
         if (lpQuery->mu16ExcludeEntityIndex != 0xFFFF)
         {
-            const EntityId lExcludeEntityID = mpEntityManager->GetEntityIdByIndex(lpQuery->mu16ExcludeEntityIndex);
+            EntityId lExcludeEntityID;
+            lExcludeEntityID = mpEntityManager->GetEntityIdByIndex(lpQuery->mu16ExcludeEntityIndex);
             lxComparisonMask    = lpQuery->mbExcludeParts ? lExcludeEntityID.GetPartComparisonMask() : ~0u;
             lxExcludeEntityBits = lxComparisonMask & static_cast<u32>(lExcludeEntityID);
         }
@@ -264,11 +265,14 @@ namespace CgsSceneManager
 
                     if (lVolumeType == 6)   // an aggregate, the type of volume handler 0x82F919D0
                     {
+                        const rw::collision::Volume* lpAggVol = lpVolume;   // DWARF: an AggregateVolume*
+                        rw::math::vpu::VecFloat bestDistance;   // never read, like bestPosition
+                        Vector3 bestPosition;
                         Vector3 lineStart = lpQuery->mLineStart;
                         Vector3 lineDelta = lpQuery->mLineEnd - lineStart;
                         Vector3 lineEnd = lineStart + lineDelta;
 
-                        rw::collision::ClusteredMesh* lpCM = static_cast<rw::collision::ClusteredMesh*>(lpVolume->mAggregateData.mpAggregate);
+                        rw::collision::ClusteredMesh* lpCM = static_cast<rw::collision::ClusteredMesh*>(lpAggVol->mAggregateData.mpAggregate);
                         rw::collision::KDTree* kdTree = lpCM->GetKDTree();
 
                         rw::collision::KdTreeLineQuery kdTreeLineQuery(kdTree, lineStart, lineEnd, 0.0f);
@@ -463,15 +467,13 @@ namespace CgsSceneManager
     void FineIntersectionTestModule::ComputeLineTestNearest(const InEventLineTestNearest* lpQuery,
                                                             OutEventLineTestNearestResult* lpOutResult)
     {
-        // The exclude-index sentinel query+0x2A is compared with (`cmplwi cr6, r11, 0xFFFF` @0x828C8D10).
-        static const u16 KU16_NO_EXCLUDE_ENTITY_INDEX = 0xFFFF;
         // lfNearestDepth :570 starts at flt_820F259C (0x7F7FFFFF, the largest finite f32; f31).
         f32 lfNearestDepth = 3.40282346638528859812e+38f;   // :570
         s32 liNumEntities = lpQuery->mu16NumEntities;        // :571
         s32 liI;                                              // :572
         u32 lxComparisonMask;                                 // :574 var_54
         u32 lxExcludeEntityBits;                              // :575 var_58
-        if (lpQuery->mu16ExcludeEntityIndex != KU16_NO_EXCLUDE_ENTITY_INDEX)
+        if (lpQuery->mu16ExcludeEntityIndex != 0xFFFF)
         {
             const EntityId lExcludeEntityID = mpEntityManager->GetEntityIdByIndex(lpQuery->mu16ExcludeEntityIndex);
             lxComparisonMask    = lpQuery->mbExcludeParts ? lExcludeEntityID.GetPartComparisonMask() : ~0u;
@@ -591,17 +593,17 @@ namespace CgsSceneManager
         // lpMatrix :782, liNearestResultIndex :787, liNumResults :788, liResult :789, lpResultsBuffer :791) and the PS3 line table.
         // flt_82001CC0 (0.0f): the starting "deepest" (only a penetration, -distance > 0, can beat it) and the
         // query padding -- one register, f30, feeds both.
-        // The exclude-index sentinel query+0xCA is compared with (`cmplwi r11, 0xFFFF` @0x828C9120).
-        static const u16 KU16_NO_EXCLUDE_ENTITY_INDEX = 0xFFFF;
 
         f32 lfDeepestDepth = 0.0f;                                                         // :725 (f31, flt_82001CC0)
         s32 liNumEntities  = lpQuery->mu16NumEntities;                                    // :726
+        s32 liI;                                                                          // :727
 
+        u32 lxComparisonMask;                                                             // :729
         u32 lxExcludeEntityBits;                                                          // :730 (r14)
-        if (lpQuery->mu16ExcludeEntityIndex != KU16_NO_EXCLUDE_ENTITY_INDEX)              // :732
+        if (lpQuery->mu16ExcludeEntityIndex != 0xFFFF)              // :732
         {
             const EntityId lExcludeEntityID = mpEntityManager->GetEntityIdByIndex(lpQuery->mu16ExcludeEntityIndex);   // :734
-            const u32      lxComparisonMask = lpQuery->mbExcludeParts ? lExcludeEntityID.GetPartComparisonMask()
+            lxComparisonMask = lpQuery->mbExcludeParts ? lExcludeEntityID.GetPartComparisonMask()
                                                                       : ~0u;               // :736
             lxExcludeEntityBits = lxComparisonMask & static_cast<u32>(lExcludeEntityID);   // :745
         }
@@ -613,7 +615,7 @@ namespace CgsSceneManager
         lpOutResult->mbIntersection = false;              // :753  stb 0, 8(r24)
         lpOutResult->mQueryId       = lpQuery->mQueryId;  // :754  lwz 0xC0(r27) ; stw 0(r24)
 
-        for (s32 liI = 0; liI < liNumEntities; ++liI)                                    // :756
+        for (liI = 0; liI < liNumEntities; ++liI)                                        // :756
         {
             const u16 lu16EntityIndex = lpQuery->mpau16EntityIndices[liI];               // :759
             const u32 luEntityID      = static_cast<u32>(mpEntityManager->GetEntityIdByIndex(lu16EntityIndex));   // :760
@@ -628,7 +630,8 @@ namespace CgsSceneManager
             while (lpVolumeInstance != 0)
             {
                 const s32 liVolumeIndex = lpVolumeInstance->miVolumeIndex;               // :774
-                if ((mpVolumeManager->GetVolumeTypeFlags(liVolumeIndex) & lpQuery->mxVolumeTypeFlags) != 0)   // :775 / :777
+                const VolumeManagerVolume::VolumeTypeFlags lxVolumeTypeFlags = mpVolumeManager->GetVolumeTypeFlags(liVolumeIndex);   // :775
+                if ((lxVolumeTypeFlags & lpQuery->mxVolumeTypeFlags) != 0)               // :777
                 {
                     const rw::collision::Volume* lpVolume = mpVolumeManager->GetRwVolume(liVolumeIndex);   // :781
                     const Matrix44Affine*        lpMatrix = &lpVolumeInstance->mWorldSpaceTransform;       // :782
@@ -683,22 +686,17 @@ namespace CgsSceneManager
     // =========================================================================================
     void FineIntersectionTestModule::ComputeVolumeTestFine(const InEventVolumeTestFine* lpQuery,
                                                            OutEventVolumeTestFineResult* lpOutResult,
-                                                           void* lpEntityBuffer)
+                                                           FineIntersectionTestIO::OutputBuffer::EntityBuffer* lpEntityBuffer)
     {
-        // The exclude-index sentinel query+0xCA is compared with.
-        static const u16 KU16_NO_EXCLUDE_ENTITY_INDEX = 0xFFFF;
-
-        FineIntersectionTestIO::OutputBuffer::EntityBuffer* lpEntities =
-            static_cast<FineIntersectionTestIO::OutputBuffer::EntityBuffer*>(lpEntityBuffer);
-
         s32 liNumEntities = lpQuery->mu16NumEntities;   // :837
         s32 liI;                                         // :838
         s32 liOutEntityCount = 0;                        // :840
         u32 lxComparisonMask;                            // :842
         u32 lxExcludeEntityBits;                         // :843
-        if (lpQuery->mu16ExcludeEntityIndex != KU16_NO_EXCLUDE_ENTITY_INDEX)
+        if (lpQuery->mu16ExcludeEntityIndex != 0xFFFF)
         {
-            const EntityId lExcludeEntityID = mpEntityManager->GetEntityIdByIndex(lpQuery->mu16ExcludeEntityIndex);
+            EntityId lExcludeEntityID;
+            lExcludeEntityID = mpEntityManager->GetEntityIdByIndex(lpQuery->mu16ExcludeEntityIndex);
             lxComparisonMask    = lpQuery->mbExcludeParts ? lExcludeEntityID.GetPartComparisonMask() : ~0u;
             lxExcludeEntityBits = lxComparisonMask & static_cast<u32>(lExcludeEntityID);
         }
@@ -726,8 +724,7 @@ namespace CgsSceneManager
             {
                 const s32 liVolumeIndex = lpVolumeInstance->miVolumeIndex;   // :889
                 const VolumeManagerVolume::VolumeTypeFlags lxVolumeTypeFlags = mpVolumeManager->GetVolumeTypeFlags(liVolumeIndex);   // :891
-                if ((lxVolumeTypeFlags & lpQuery->mxVolumeTypeFlags) != 0 &&
-                    static_cast<u16>(lu16EntityIndex & lpQuery->mxVolumeTypeFlags) != 0)
+if ((lxVolumeTypeFlags & lpQuery->mxVolumeTypeFlags) != 0) if ((lu16EntityIndex & lpQuery->mxVolumeTypeFlags) != 0)
                 {
                     const rw::collision::Volume* lpVolume = mpVolumeManager->GetRwVolume(liVolumeIndex);   // :903
                     const Matrix44Affine*        lpMatrix = &lpVolumeInstance->mWorldSpaceTransform;       // :904
@@ -738,7 +735,7 @@ namespace CgsSceneManager
                     const u32 liNumResults = static_cast<u32>(mpVolumeVolumeQuery->GetPrimitiveIntersections());   // :909
                     if (liNumResults != 0)
                     {
-                        lpEntities->Append(lu16EntityIndex);
+                        lpEntityBuffer->Append(lu16EntityIndex);
                         ++liOutEntityCount;
                     }
                 }
@@ -750,7 +747,7 @@ namespace CgsSceneManager
         lpOutResult->miNumEntities = liOutEntityCount;
         if (liOutEntityCount > 0)
         {
-            lpOutResult->mpuResults = &(*lpEntities)[lpEntities->GetLength() - static_cast<u32>(liOutEntityCount)];
+            lpOutResult->mpuResults = &(*lpEntityBuffer)[lpEntityBuffer->GetLength() - static_cast<u32>(liOutEntityCount)];
         }
         else
         {

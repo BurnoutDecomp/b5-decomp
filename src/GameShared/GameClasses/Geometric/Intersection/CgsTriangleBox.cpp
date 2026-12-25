@@ -275,11 +275,13 @@ namespace CgsGeometric
 
         CGS_ASSERT_AT(IsValid(lTriangleNormal), "rw::math::IsValid(lTriangleNormal)", klpTriangleBoxOriginalFile, 986);
 
+        Vector3 lDirDivisor;                                         // :985, never read
         const Matrix44Affine lBoxTransform = lBox.GetTransform();
         const Vector3 lNormalWorldSpace = TransformVector(lTriangleNormal, lBoxTransform);
 
+        s32 liContactIndex;                                          // :995
         s32 liNumPoints = 0;
-        for (s32 liContactIndex = 0; liContactIndex < KI_MAX_INTERMEDIATE_CLIPPED_POINTS; ++liContactIndex)
+        for (liContactIndex = 0; liContactIndex < KI_MAX_INTERMEDIATE_CLIPPED_POINTS; ++liContactIndex)
         {
             if (laClippedPointsValid[liContactIndex].GetBool())
             {

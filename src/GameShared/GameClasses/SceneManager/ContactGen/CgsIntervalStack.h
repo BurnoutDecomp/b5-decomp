@@ -102,9 +102,9 @@ namespace CgsSceneManager
                 if (mpuIndexData[i] == luIndex)
                 {
                     // The last entry takes the free place.
-                    mpuIndexData[i] = mpuIndexData[--muLen];                 // ARTIST stores the new length first (0x828C14EC)
-                    mpIntervalData[i] = mpIntervalData[muLen];
-                    return muLen;
+                    mpuIndexData[i] = mpuIndexData[muLen - 1];               // :151
+                    mpIntervalData[i] = mpIntervalData[muLen - 1];           // :152
+                    return --muLen;                                          // :153
                 }
             }
             CGS_FAIL_AT("Error in IntervalStack::Pop", CGS_ARTIST_FILE_CGSINTERVALSTACK_H, 156);
@@ -120,7 +120,8 @@ namespace CgsSceneManager
         __forceinline void CheckOverlappingAndAddToQueue(const Interval& lTestInterval, OverlapPairQueue* lpOverlappingPairQueue) const
         {
             u32 luIndex;                                                     // DWARF :172
-            Vector4 lvTestZYMinMax = lTestInterval.GetZYMinMax();            // :174
+            Vector4 lvTestZYMinMax;                                          // :174
+            lvTestZYMinMax = lTestInterval.GetZYMinMax();
 
             for (luIndex = 0; luIndex < muLen; ++luIndex)
             {

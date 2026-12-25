@@ -107,7 +107,7 @@ namespace CgsSceneManager
                                       OutEventVolumeTestDeepestResult* lpOutResult);
         void ComputeVolumeTestFine(const InEventVolumeTestFine* lpQuery,
                                    OutEventVolumeTestFineResult* lpOutResult,
-                                   void* lpEntityBuffer);
+                                   FineIntersectionTestIO::OutputBuffer::EntityBuffer* lpEntityBuffer);
 
         // Byte-offset pin (validated in a never-called assert in the .cpp).
         static void _AssertLayout();

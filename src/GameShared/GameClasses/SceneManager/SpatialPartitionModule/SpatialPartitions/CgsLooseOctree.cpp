@@ -73,6 +73,7 @@
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"  // PerfMonCpu::Start/StopMonitor
 #include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"      // TestLineSphere4 / TestLineBoundingBoxAgainstAxisAlignedBox4
 #include "vendor/renderware/collision/CollisionVolume.hpp"                    // rw::collision::Volume / BoxVolume / SphereVolume
+#include "vendor/renderware/collision/LineSegIntersect.hpp"                   // VolumeLineSegIntersectResult
 
 #include <vectorintrinsics.h>
 #include <cmath>     // std::fabs
@@ -1698,6 +1699,7 @@ namespace CgsSceneManager
         const LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];                                      // :1656
         CoarseQueryResultBuffer<16384>* lpResultBufferOut = lpParams->mpResultBufferOut;            // :1658
 
+        rw::collision::VolumeLineSegIntersectResult lResult;                                         // :1659, never read
         Vector3 lLineStart = lpParams->mLineStart;                                                  // :1662
         Vector3 lLineDir = lpParams->mLineDirection;                                                // :1663
         VecFloat lLineLength = lpParams->mfLineLength;                                              // :1664
@@ -1725,7 +1727,7 @@ namespace CgsSceneManager
                     laBoundingSpheres[liBufferIndex] = lEntityBoundingSphere;
                     ++liBufferIndex;
 
-                    if (liBufferIndex == 4)
+                    if (liBufferIndex >= 4)
                     {
                         rw::math::vpu::Mask4 lResult = CgsGeometric::TestLineSphere4(laBoundingSpheres[0], laBoundingSpheres[1], laBoundingSpheres[2], laBoundingSpheres[3],
                                                                                      lLineStart, lLineDir, lLineLength);   // :1713
@@ -1871,6 +1873,7 @@ namespace CgsSceneManager
     {
         LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];
         CoarseQueryResultBuffer<16384>* lpResultBufferOut = lpParams->mpResultBufferOut;
+        rw::collision::VolumeLineSegIntersectResult lResult;   // :2128, never read
         u32 luNumIntersections;
 
         CalcNodeVolumeTransform(lpNode);

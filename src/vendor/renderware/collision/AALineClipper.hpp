@@ -87,7 +87,7 @@ inline void AALineClipper::Init(rw::math::vpu::Vector3 start, rw::math::vpu::Vec
     offset = Mult(signHDelta, extentTolPad);
     m_origin = Subtract(start, offset);
     m_delta = Subtract(Add(end, offset), m_origin);
-    m_recip.mV = math::vpu::_asmReciprocal(m_delta.mV);
+    m_recip = math::vpu::_asmReciprocal(m_delta.mV);
     m_padding = Add(padding, extentTolPad);
 }
 

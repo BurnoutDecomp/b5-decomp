@@ -262,7 +262,7 @@ namespace CgsSceneManager
         virtual void RemoveEntityFromGraph(u16 lu16Id);                // @ 0x828C9818
 
         // ---- geometry helpers ----
-        void CalcNodeCorners(const LooseOctreeNode* lpNode, Vector3* lpCornersOut) const; // @0x828B0D40
+        void CalcNodeCorners(const LooseOctreeNode* __restrict lpNode, Vector3* lpCornersOut) const; // @0x828B0D40
         bool EntityInsideNodeBounds(u16 lu16EntityIndex, LooseOctreeNode* lpNode);        // @0x828C9768
         void FlagBranchForUpdate(LooseOctreeNode* lpNode);                                // @0x828AA800
         bool TestLineAgainstNodeBoundingBox(
@@ -490,7 +490,8 @@ namespace CgsSceneManager
     // ARTIST 0x828B0D40..0x828B0EC4 negates each half extent by the sign-mask xor (`vslw` of an all-ones splat, `vxor`),
     // builds the eight offsets with Vector3(x, y, z) (`vperm` + `vrlimi128`, X the low corner bit, Y bit 1, Z bit 2) and
     // stores them in index order, then adds the node's position to each (`vaddfp`, 0x828B0E10 .. 0x828B0EBC).
-    inline void LooseOctree::CalcNodeCorners(const LooseOctreeNode* lpNode, Vector3* lpCornersOut) const
+    // lpNode is __restrict: ARTIST loads the position (0x828B0DF0) before the corners' stores.
+    inline void LooseOctree::CalcNodeCorners(const LooseOctreeNode* __restrict lpNode, Vector3* lpCornersOut) const
     {
         const VecFloat lfHalfSize = lpNode->GetHalfSize();                                  // :730
         const VecFloat lfHalfHeight = lpNode->GetHalfHeight();                              // :733

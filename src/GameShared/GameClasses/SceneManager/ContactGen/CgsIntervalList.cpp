@@ -265,13 +265,14 @@ namespace CgsSceneManager
     // IntervalList::SweepIntervals @ 0x828C1328 (DWARF CgsIntervalList.cpp:433)
     //
     // One walk over this list's sorted end points: a min point is tested against the open intervals on the stack in Y and Z and
-    // joins them, a max point takes its interval off.
+    // joins them, a max point takes its interval off. The stacks and the interval cursors are __restrict: ARTIST keeps the stack's
+    // length (0x828C14EC) and both end points (f30 / f31 at 0x828C1598 / 0x828C15A0) in registers across the stores to the stacks.
     void IntervalList::SweepIntervals(OverlapPairQueue* lpOverlappingPairQueue,
-                                      IntervalStack* lpDynamicStack) const
+                                      IntervalStack* __restrict lpDynamicStack) const
     {
         u32 luNumDynamicIntervals = GetNumIntervals();                       // :435
         u32 luCurrentDynamicInterval;                                        // :436
-        const Interval* lpDynamicInterval = GetInterval(0);                  // :437
+        const Interval* __restrict lpDynamicInterval = GetInterval(0);                  // :437
         u32 liStackLength;                                                   // :438
 
         for (luCurrentDynamicInterval = 0; luCurrentDynamicInterval < luNumDynamicIntervals; ++luCurrentDynamicInterval)
@@ -298,15 +299,15 @@ namespace CgsSceneManager
     // point is tested against the other list's stack and joins its own. The sweep ends with the shorter list.
     void IntervalList::SweepAgainstList(const IntervalList& lSortedListToSweep,
                                         OverlapPairQueue* lpOverlappingPairQueue,
-                                        IntervalStack* lpStaticStackA,
-                                        IntervalStack* lpStaticStackB) const
+                                        IntervalStack* __restrict lpStaticStackA,
+                                        IntervalStack* __restrict lpStaticStackB) const
     {
         u32 luNumStaticIntervalsA = GetNumIntervals();                       // :482
         u32 luNumStaticIntervalsB = lSortedListToSweep.GetNumIntervals();    // :483
         u32 luCurrentStaticIntervalA = 0;                                    // :484
         u32 luCurrentStaticIntervalB = 0;                                    // :485
-        const Interval* lpStaticIntervalA;                                   // :486
-        const Interval* lpStaticIntervalB;                                   // :487
+        const Interval* __restrict lpStaticIntervalA;                                   // :486
+        const Interval* __restrict lpStaticIntervalB;                                   // :487
         u32 luStackALength;                                                  // :488
         u32 luStackBLength;                                                  // :489
 
@@ -330,7 +331,7 @@ namespace CgsSceneManager
                 }
                 else
                 {
-                    luStackALength = lpStaticStackA->Pop(lCurrentIntervalData.GetObjectIndex());
+                    luStackALength = lpStaticStackA->Pop(lpStaticIntervalA->GetObjectIndex());
                 }
 
                 ++luCurrentStaticIntervalA;
@@ -351,7 +352,7 @@ namespace CgsSceneManager
                 }
                 else
                 {
-                    luStackBLength = lpStaticStackB->Pop(lCurrentIntervalData.GetObjectIndex());
+                    luStackBLength = lpStaticStackB->Pop(lpStaticIntervalB->GetObjectIndex());
                 }
 
                 ++luCurrentStaticIntervalB;
