@@ -491,12 +491,9 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
         }
 
         // --- the spark spawn buffer ----------------------------------------------------------
-        // ⚠ the console stores the count with `sthx` (a HALFWORD) even though the DWARF types
-        // the member u32; both halves are zero either way, so the widened store below is not
-        // observably different. Recorded because it is the console's own quirk, not ours.
-        mu16SpawnBufferCount = 0;
-        mpSparkSpawnBuffer = mpHeapMalloc->Malloc(KU_SPARK_SPAWN_BUFFER_BYTES,
-                                                  KU_SPARK_SPAWN_BUFFER_ALIGN);
+        mDebrisSpawnBufferHeader.mu16DebrisCount = 0;
+        mpDebrisSpawnBuffer = static_cast<DebrisBatchSpawnEvent::DebrisSpawnData*>(
+            mpHeapMalloc->Malloc(KU_SPARK_SPAWN_BUFFER_BYTES, KU_SPARK_SPAWN_BUFFER_ALIGN));
         CGS_ASSERT_AT(mpHeapMalloc->GetAllocator()->ValidateHeap(
                        EA::Allocator::GeneralAllocator::kHeapValidationLevelFull),
                    "mpHeapMalloc->GetAllocator()->ValidateHeap(rw::core::GeneralAllocator::kHeapValidationLevelFull)",

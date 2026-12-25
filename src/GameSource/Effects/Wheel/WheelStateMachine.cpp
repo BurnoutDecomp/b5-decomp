@@ -56,19 +56,13 @@ namespace
 {
     // ---- rodata constants recovered from the X360 build (inline in the Hex-Rays) ----
 
-    // The minimum wheel speed (m/s) below which the wheel emits no skid smoke this
-    // frame (rodata flt_82001C98 == 1.0f).
-    const f32 KF_WHEEL_VELOCITY_THRESHOLD = 1.0f;
-
     // The lateral road speed -> layer-2 skid-factor scale (rodata flt_82008714 == 0.025;
     // Hex-Rays: `-(fabs(mfRoadLatSpeed) * 0.025)`). |latSpeed| * this, clamped to [0,1].
 
-    // The reverse-thrust ramp: below KF_WHEEL_REVERSE_THRUST_CUTOFF_SPEED the wheel
+    // The reverse-thrust ramp: below 6.7041669 m/s the wheel
     // gets a backward velocity that fades to zero at the cutoff. The scale is exactly
     // 1 / cutoff (Hex-Rays: `-((6.7041669 - wheelSpeed) * 0.14916097)`, rodata
     // flt_82013278 / flt_82013274).
-    const f32 KF_WHEEL_REVERSE_THRUST_CUTOFF_SPEED = 6.7041669f;   // ARTIST 0x82013278 (flt_82013278); the ramp divides by it, the
-                                                                   // compiler folds 1 / 6.7041669 = 0.14916097 (ARTIST 0x82013274)
 
     // The visualfxsurface attribute-data byte offsets the two skid-smoke layers read
     // (attested by the WheelStateMachine::Update HandleSmokeLayer arg loads). Layer 0
@@ -202,7 +196,7 @@ void WheelStateMachine::Update(CarState& lCarState,
     const f32 lfWheelEdgeSpeed = lWheel.mfRadius * lWheel.mfRadiansPerSecond;   // DWARF :89
     const f32 lfWheelMaxSpeed  = rw::math::fpu::Max(lfWheelRoadSpeed, lfWheelEdgeSpeed);
     const f32 lfMaxWheelTravel    = lCarState.GetDt() * lfWheelMaxSpeed;   // +0x10
-    if (lfWheelMaxSpeed < KF_WHEEL_VELOCITY_THRESHOLD)
+    if (lfWheelMaxSpeed < 1.0f)
     {
         return;
     }
@@ -212,7 +206,7 @@ void WheelStateMachine::Update(CarState& lCarState,
     const BrnPhysics::Vehicle::RaceCarState* lpCarState = lCarState.mpCarState;
     // 0x82294058 fsel(-x, 0.0, x) = Max(0, x) -- zero first: a NaN ramp stays NaN, -0 becomes +0.
     const f32 lfReverseThrustScale = rw::math::fpu::Max(
-        0.0f, (KF_WHEEL_REVERSE_THRUST_CUTOFF_SPEED - lfWheelRoadSpeed) / KF_WHEEL_REVERSE_THRUST_CUTOFF_SPEED);
+        0.0f, (6.7041669f - lfWheelRoadSpeed) / 6.7041669f)   /* 0x82013278, 1 / it 0x82013274 */;
     const Vector3 lWheelReverseThrustVelocity =
         lpCarState->mTransform.zAxis * -(lfReverseThrustScale * lfWheelEdgeSpeed);
 

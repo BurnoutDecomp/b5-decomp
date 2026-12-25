@@ -14,7 +14,6 @@
 #include "../Effects/BrnEffectsDebugComponent.cpp"
 #include "../Effects/BrnEffectsUtils.cpp"
 #include "../Effects/BrnEffectsBuildUVData.cpp"  // BrnEffectsUtils.cpp (x360 tree split)
-#include "../Effects/BrnEffectsDebrisColourRandomiser.cpp"  // BrnEffectsUtils.h (x360 tree split)
 #include "../Effects/ActiveRaceCarData.cpp"
 // ARTIST's `../Effects/BrnEffectsFrame.cpp` member (UNITY_MAP.md BrnEffectsUnity member 2; one function:
 #include "../Effects/ParticleEffectHelper.cpp"  // ParticleEffectHelper.h (x360 tree split)

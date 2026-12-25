@@ -154,13 +154,8 @@ namespace
     const char* KAC_QA_EFFECT = "gamedb://burnout5/Burnout/Effects/QA.lef.BurnoutFXLionEffectFile?ID=361081";
 
     // The post-fx vault + colour-cube dictionary PrepareResources loads / acquires.
-    const char* const KAC_POSTFX_VAULT_BUNDLE      = "PostFx/postfxvault.bin";
-    const char* const KAC_COLOUR_CUBE_DICT_BUNDLE  = "PostFx/colourcubedictionary.bin";
-    const char* const KAC_POSTFX_VAULT_RESOURCE    = "postfxvault";
     // off_82CDB414 -- the default colour cube's gamedb path (the same literal
-    // BrnEnvironmentManager::Prepare @0x827D4B3C names, KAC_DEFAULT_COLOUR_CUBE_RESOURCE).
-    const char* const KAC_DEFAULT_COLOUR_CUBE_RESOURCE =
-        "gamedb://burnout5/Playground/PostFx/ColourCubeDictionary/rgb_colourcube.tga.ImageFile?ID=217407";
+    // BrnEnvironmentManager::Prepare @0x827D4B3C names, "gamedb://burnout5/Playground/PostFx/ColourCubeDictionary/rgb_colourcube.tga.ImageFile?ID=217407").
     // The pool ids the two LoadBundle / AcquireResource pairs carry (`li r6, 7` / `li r6, 0xA`).
     const s32 KI_POSTFX_VAULT_POOL      = 7;
     const s32 KI_COLOUR_CUBE_DICT_POOL  = 10;
@@ -181,11 +176,14 @@ namespace
     const u32 KU_SURFACE_REFSPEC_SIZE       = 24;     // Attrib::DefaultDataArea(24) fallback
 
     // ---- the contact-spark drains (2026-09-06) -------------------------------------------------
-    // flt_8200DD18 -- ProcessHingedPartContacts' friction-stress floor, used BOTH as its own
-    // pre-filter and as the threshold it hands HandleSparkContacts.
-    const f32 kfHingedPartStressSparkStartThreshold = 7.5f;
-    // flt_8200DD14 -- the same role in ProcessCarDetatchedPartContacts' spark arm.
+    // DWARF EffectsModule.cpp:99..:115, held at 0x8200DD04..0x8200DD1C.
+    const f32 krSparksRaceCarVehicleMinPointVelocity                 = 6.70416689f;    // 15 mph
+    const f32 krSparksRaceCarVehicleMaxPointVelocity                 = 44.6944427f;    // 100 mph
+    const f32 krSparksRaceCarVehicleMinPointVelocitySpawnCountPerSec = 90.0f;
+    const f32 krSparksRaceCarVehicleMaxPointVelocitySpawnCountPerSec = 360.0f;
     const f32 kfDetachedPartStressSparkStartThreshold = 0.004999999888241291f;
+    const f32 kfHingedPartStressSparkStartThreshold   = 7.5f;
+    const f32 kfImpactSmokeVelocityThreshold          = 5.0f;
     // flt_82004A20 / flt_82001DA0 -- the two |mVelocity| gates the detached-part drain uses to
     // pick its arm: above 10 m/s a spark contact, above 0.5 m/s (and part type 91) a dust burst.
     // ⭐ THE TWO EBodyParts IDS ProcessHingedPartContacts SPARKS ON ARE THE TWO EXHAUSTS
@@ -321,7 +319,9 @@ namespace
                     * (mrSpawnCountPerSecMax - mrSpawnCountPerSecMin) + mrSpawnCountPerSecMin) * lrTimestep;
         }
     };
-    CB4SparkSpawnParams _gSparkSpawnParamsRaceCarVehicle = { 6.70416689f, 44.6944427f, 90.0f, 360.0f };
+    CB4SparkSpawnParams _gSparkSpawnParamsRaceCarVehicle = {
+        krSparksRaceCarVehicleMinPointVelocity, krSparksRaceCarVehicleMaxPointVelocity,
+        krSparksRaceCarVehicleMinPointVelocitySpawnCountPerSec, krSparksRaceCarVehicleMaxPointVelocitySpawnCountPerSec };
 
 
     // ARTIST VMX dot, reciprocal-estimate refinements, and lane operations.
@@ -415,18 +415,6 @@ namespace
     const u32 KU_STUNT_COMPLETE_SLIPSTREAM    = 0x400;
 }
 
-// =============================================================================
-// EffectsModule::EffectsModule  @0x827E35E0
-//   The C++ constructor: on the console every sub-object is placement-new'd /
-//   vector-constructed at its byte offset (the particle module, the debug component
-//   and its defaults, the 8 ActiveRaceCarData with their 4+4 machines, the attrib
-//   instances, the surface list); the only scalar stores of its own are the debug
-//   component's default values, which EffectsDebugComponent::Construct now owns.
-//   Every member constructs itself here.
-// =============================================================================
-EffectsModule::EffectsModule()
-{
-}
 
 // =============================================================================
 // Construct  @0x8228FE98  (DWARF EffectsModule.cpp:335)
@@ -544,9 +532,9 @@ bool EffectsModule::PrepareResources(EffectsIO::OutputBuffer* lpOutputBuffer)
     {
     case E_RESOURCESTAGE_START:
         lpOutputBuffer->GetResourceRequestInterface()->LoadBundle(
-            &mReceiverQueue, 1, KI_POSTFX_VAULT_POOL, KAC_POSTFX_VAULT_BUNDLE, false);
+            &mReceiverQueue, 1, KI_POSTFX_VAULT_POOL, "PostFx/postfxvault.bin", false);
         lpOutputBuffer->GetResourceRequestInterface()->LoadBundle(
-            &mReceiverQueue, 2, KI_COLOUR_CUBE_DICT_POOL, KAC_COLOUR_CUBE_DICT_BUNDLE, false);
+            &mReceiverQueue, 2, KI_COLOUR_CUBE_DICT_POOL, "PostFx/colourcubedictionary.bin", false);
         meResourceStage = E_RESOURCESTAGE_LOADING_VAULT;
         // fall through
     case E_RESOURCESTAGE_LOADING_VAULT:
@@ -563,9 +551,9 @@ bool EffectsModule::PrepareResources(EffectsIO::OutputBuffer* lpOutputBuffer)
             // FindResource compares the whole 64-bit value, so a tagged id matches NOTHING
             // and the request parks on the receiver queue for ever.
             lpOutputBuffer->GetResourceRequestInterface()->AcquireResource(
-                &mReceiverQueue, 1, KI_POSTFX_VAULT_POOL, KAC_POSTFX_VAULT_RESOURCE);
+                &mReceiverQueue, 1, KI_POSTFX_VAULT_POOL, "postfxvault");
             lpOutputBuffer->GetResourceRequestInterface()->AcquireResource(
-                &mReceiverQueue, 2, KI_COLOUR_CUBE_DICT_POOL, KAC_DEFAULT_COLOUR_CUBE_RESOURCE);
+                &mReceiverQueue, 2, KI_COLOUR_CUBE_DICT_POOL, "gamedb://burnout5/Playground/PostFx/ColourCubeDictionary/rgb_colourcube.tga.ImageFile?ID=217407");
 
             mReceiverQueue.Clear();
             meResourceStage = E_RESOURCESTAGE_ACQUIRING_VAULT;
@@ -2454,7 +2442,7 @@ void EffectsModule::ProcessRaceCarContacts(
         // ---- CRASH IMPACT DUST: a crashing car against the WORLD above 5 m/s ----
         const Vector3& lrVelocity = lpStateA->mLinearVelocity;          // v127 (the normal is done)
         const f32 lfSpeed = GuardedLength3(lrVelocity);
-        if (!(lfSpeed > 5.0f) || luOwnerB != 0u)
+        if (!(lfSpeed > kfImpactSmokeVelocityThreshold) || luOwnerB != 0u)
             continue;
 
         f32& lrfAccumulated = mafAccumulatedParticleCountCrash[leIndexA];
@@ -2776,123 +2764,118 @@ void EffectsModule::BurstAreaEmitParticles(Vector3* lpCorners,
 
         const f32 lfSizeScale = lParamsB.Z() * lParamsB.Z();
 
-        mParticleModule.SpawnDebris(leDebrisType, lSpawnPos, lSpawnVelocity, mRandom.RandomUnitVector(), Vector4(lfOne), lfSizeScale, lfCurrentTime);
+        mParticleModule.SpawnDebris(lSpawnPos, lSpawnVelocity, leDebrisType, mRandom.RandomUnitVector(), lfSizeScale, lfCurrentTime, Vector4(lfOne));
     }
 }
 
 // -------------------------------------------------------------------------------------------------
 // HandleGlassSmashEventsForAllCars @0x82297420 (491 instr) -- see the region banner above.
 // -------------------------------------------------------------------------------------------------
-void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffer* lpInputBuffer,
-                                                     const RCEntityActiveRaceCarOutputInterface* /*lpActiveRaceCars*/,
-                                                     f32 /*lfDt*/, f32 lfTime)
+void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffer* lpEffectInputBuffer,
+                                                     const RCEntityActiveRaceCarOutputInterface* /*lpActiveRaceCarInterface*/,
+                                                     f32 /*lfCurrentTimeStep*/, f32 lfCurrentTime)
 {
-    typedef BrnPhysics::Deformation::GlassSmashOrCrackEvent GlassEvent;
-    const DeformationOutputInterface::GlassSmashOrCrackQueue& lrQueue =
-        lpInputBuffer->GetDeformationInterface()->mGlassSmashOrCrackQueue;
+    const DeformationOutputInterface::GlassSmashOrCrackQueue* lpCrashOrCrackQueue =
+        &lpEffectInputBuffer->GetDeformationInterface()->mGlassSmashOrCrackQueue;
 
-    s32 liNumEvents = lrQueue.GetLength();                                     // `lwz r15, 8(r16)`
+    // PROVISIONAL NAME, X360-only (the PS3 build has no effects replay): the recorded panes stand in for the queue (0x82297468).
+    s32 liNumEvents = lpCrashOrCrackQueue->GetLength();
     if (IsReplayPlayback(mEffectsSerialiser.GetMode()))
-        liNumEvents = NumRecordedGlassEvents(mEffectsSerialiser.GetStaticLayout());
-
-    for (s32 liEvent = 0; liEvent < liNumEvents; ++liEvent)
     {
-        GlassEvent lEvent;
-        const bool lbPlayback = IsReplayPlayback(mEffectsSerialiser.GetMode());   // re-read per event
-        if (lbPlayback)
+        liNumEvents = NumRecordedGlassEvents(mEffectsSerialiser.GetStaticLayout());
+    }
+
+    for (s32 lnEventLoop = 0; lnEventLoop < liNumEvents; ++lnEventLoop)
+    {
+        bool lbIsRaceCar;
+        bool lbIsTrafficCar;
+        bool lbRaceCarIsCrashing = false;
+        BrnPhysics::Deformation::GlassSmashOrCrackEvent lGlassEvent;
+
+        if (!IsReplayPlayback(mEffectsSerialiser.GetMode()))
         {
-            // The recorded pane (index as a byte, `clrlwi r4, r18, 0x18`): id, transform, corners, normal,
-            // velocity -- called as declared, see the banner. The id out-parameter is the layout's raw
-            // u32 word: EntityId's single member is uint32_t mId (DWARF CgsEntityId.h:103).
-            mEffectsSerialiser.GetStaticLayout()->GetGlassEventData(
-                static_cast<u8>(liEvent), reinterpret_cast<u32*>(&lEvent.mVehicleEntityId), &lEvent.mTransform,
-                &lEvent.maCorners[0], &lEvent.maCorners[1], &lEvent.maCorners[2], &lEvent.maCorners[3],
-                &lEvent.mNormal, &lEvent.mLinearVelocity);
-        }
-        else
-        {
-            lEvent = lrQueue.GetEvent(liEvent);
-            if (lEvent.meNewState != BrnPhysics::Deformation::E_GLASS_STATE_SMASHED || lEvent.mbDontPlaySmashEffect)
+            lGlassEvent = lpCrashOrCrackQueue->GetEvent(lnEventLoop);
+            if (lGlassEvent.meNewState != BrnPhysics::Deformation::E_GLASS_STATE_SMASHED || lGlassEvent.mbDontPlaySmashEffect)
             {
                 continue;
             }
             if (IsReplayRecording(mEffectsSerialiser.GetMode()))
             {
-                // Called as declared: the normal and the velocity have no slot (see the banner).
-                mEffectsSerialiser.GetStaticLayout()->SetGlassEventData(
-                    static_cast<u32>(lEvent.mVehicleEntityId), lEvent.mTransform,
-                    lEvent.maCorners[0], lEvent.maCorners[1], lEvent.maCorners[2], lEvent.maCorners[3],
-                    lEvent.mNormal, lEvent.mLinearVelocity);
+                mEffectsSerialiser.SetGlassEventData(
+                    static_cast<u32>(lGlassEvent.mVehicleEntityId), lGlassEvent.mTransform,
+                    lGlassEvent.maCorners[0], lGlassEvent.maCorners[1], lGlassEvent.maCorners[2], lGlassEvent.maCorners[3],
+                    lGlassEvent.mNormal, lGlassEvent.mLinearVelocity);
             }
         }
-
-        // ---- the debris: a traffic car's pane, or a crashing race car's ----
-        const u32 luOwner = static_cast<u32>(lEvent.mVehicleEntityId) >> 24;
-        bool lbRaceCarIsCrashing = false;
-        if (luOwner == 1u)
-            lbRaceCarIsCrashing = maActiveRaceCarData[(static_cast<u32>(lEvent.mVehicleEntityId) >> 10) & 0x3FFFu].IsCrashing();
-        const bool lbEmit = (luOwner == 2u) || (luOwner == 1u && lbRaceCarIsCrashing);
-        if (lbEmit)
+        else
         {
-            BurstAreaEmitParticles(lEvent.maCorners, lEvent.mNormal, lEvent.mLinearVelocity,
-                                   BrnParticle::Native::eDebrisArray_Glass, lfTime,
-                                   1.0f /* 0x82001C98 */, 1.75f /* 0x82004F68 */, 320.0f /* 0x820137D4 */);
+            // The id out-parameter is the layout's raw word: EntityId's single member is uint32_t mId (DWARF CgsEntityId.h:103).
+            mEffectsSerialiser.GetGlassEventData(
+                static_cast<u8>(lnEventLoop), reinterpret_cast<u32*>(&lGlassEvent.mVehicleEntityId), &lGlassEvent.mTransform,
+                &lGlassEvent.maCorners[0], &lGlassEvent.maCorners[1], &lGlassEvent.maCorners[2], &lGlassEvent.maCorners[3],
+                &lGlassEvent.mNormal, &lGlassEvent.mLinearVelocity);
         }
 
-        // ---- the shatter effects: floor(min(area * 3, 3) + 0.5) ----
-        const Vector3& lCornerA = lEvent.maCorners[0];
-        const Vector3 lCminusA = Sub4(lEvent.maCorners[2], lCornerA);
-        const Vector3 lDminusA = Sub4(lEvent.maCorners[3], lCornerA);
-        const Vector3 lDminusB = Sub4(lEvent.maCorners[3], lEvent.maCorners[1]);
-        const Vector3 lBminusA = Sub4(lEvent.maCorners[1], lCornerA);
-        // |ABC| + |ACD| in that order (`vaddfp v12, v11, v12` at 0x822979A4), halved, then scaled and capped
-        // (`vminfp` keeps a NaN: the comparison is false for it), + 0.5, floor.
-        const f32 lfArea = (GuardedLength3(Cross(lBminusA, lCminusA))
-                          + GuardedLength3(Cross(lCminusA, lDminusA))) * 0.5f;
-        // 3.0f per unit of area, capped at 3.0f (`stfs f25, 0x90(r1)` / `0x94(r1)`).
-        const f32 lfScaled = lfArea * 3.0f;                                        // 0x8200DD24
-        const f32 lfCapped = (lfScaled > 3.0f) ? 3.0f : lfScaled;                  // 0x8200DD24
-        f32 lfNumEffects = std::floor(lfCapped + 0.5f);                           // vrfim128
-        if (!(lfNumEffects >= 1.0f))                                              // vcmpgefp128.
-            continue;
-
-        // The pane's two midlines, (C - A) -/+ (D - B), halved; the effects walk the longer one from the
-        // middle of the edge it starts on, half a step in, one step apart.
-        const Vector3 lvMidlineA = Scale4(Sub4(lCminusA, lDminusB), 0.5f);
-        const Vector3 lvMidlineB = Scale4(Add4(lCminusA, lDminusB), 0.5f);
-        const bool lbAIsLonger = Dot3(lvMidlineA, lvMidlineA) > Dot3(lvMidlineB, lvMidlineB);   // vcmpgtfp / vsel
-        const Vector3& lvLonger    = lbAIsLonger ? lvMidlineA : lvMidlineB;
-        const Vector3& lvStartEdge = lbAIsLonger ? lDminusA : lBminusA;
-        const Vector3 lvStep = Scale4(lvLonger, RefinedRecip(lfNumEffects));
-        // `vmaddcfp128 v124, v0, v124, v125`: 0.5 * (edge + step) + A, rounded once per lane.
-        Vector3 lvPosition = MaddSplat4(Add4(lvStartEdge, lvStep), 0.5f, lCornerA);
-
-        // The effect frame: x = unit(up x normal) (no zero guard -- a pane facing straight up gives the
-        // console's NaNs), z-row the normal, and x / (normal x x) turned by the random angle.
-        const Vector3& lvNormal = lEvent.mNormal;
-        const Vector3 lvCross = Cross(AxisY(), lvNormal);
-        const Vector3 lvAxisX = Scale4(lvCross, RefinedRsqrt(Dot3(lvCross, lvCross)));
-        const Vector3 lvAxisZ = Cross(lvNormal, lvAxisX);
-
-        do
+        lbIsRaceCar    = lGlassEvent.mVehicleEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR;
+        lbIsTrafficCar = lGlassEvent.mVehicleEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE;
+        if (lbIsRaceCar)
         {
-            const f32 lfAngle = ((mRandom.RandomFloat()) * (6.28f /* 0x820137D8 */) + (-3.14f /* 0x820137DC */));          // fmsubs
-            f32 lfSin, lfCos;
-            Utils::SinCosCycles(lfAngle, lfSin, lfCos);
+            ActiveRaceCarData* lpActiveRaceCar = &maActiveRaceCarData[lGlassEvent.mVehicleEntityId.GetEntityIndex()];
+            lbRaceCarIsCrashing = lpActiveRaceCar->IsCrashing();
+        }
 
-            Matrix44Affine lEffectTransform;
-            lEffectTransform.xAxis = MaddSplat4(lvAxisX, lfCos, Scale4(lvAxisZ, lfSin));   // x cos + z sin
-            lEffectTransform.yAxis = Sub4(Scale4(lvAxisZ, lfCos), Scale4(lvAxisX, lfSin)); // z cos - x sin
-            lEffectTransform.zAxis = lvNormal;
-            lEffectTransform.wAxis = lvPosition;
-            mGlassSmashManager.FireGlassEffect(lEffectTransform, lEvent.mTransform, lEvent.mVehicleEntityId, lfTime);
+        // Glass debris over the pane of a traffic car or a crashing race car.
+        if (lbIsTrafficCar || (lbIsRaceCar && lbRaceCarIsCrashing))
+        {
+            BurstAreaEmitParticles(lGlassEvent.maCorners, lGlassEvent.mNormal, lGlassEvent.mLinearVelocity,
+                                   BrnParticle::Native::eDebrisArray_Glass, lfCurrentTime,
+                                   1.0f, 1.75f, 320.0f);   // 0x82001C98, 0x82004F68, 0x820137D4
+        }
 
-            lfNumEffects -= 1.0f;                                                  // vsubfp128
-            lvPosition = Add4(lvPosition, lvStep);                                 // vaddfp128
-        } while (lfNumEffects >= 1.0f);
+        // Up to three shatter effects, three for each square metre.
+        const Vector3 lBminusA = lGlassEvent.maCorners[1] - lGlassEvent.maCorners[0];
+        const Vector3 lCminusA = lGlassEvent.maCorners[2] - lGlassEvent.maCorners[0];
+        const Vector3 lDminusA = lGlassEvent.maCorners[3] - lGlassEvent.maCorners[0];
+        const Vector3 lDminusB = lGlassEvent.maCorners[3] - lGlassEvent.maCorners[1];
+        const Vector3 lCrossABC = Cross(lBminusA, lCminusA);
+        const Vector3 lCrossACD = Cross(lCminusA, lDminusA);
+        const VecFloat lfArea = (Magnitude(lCrossABC) + Magnitude(lCrossACD)) * rw::math::vpu::GetVecFloat_Half();
+
+        const VecFloat lfEffectsPerMetreSq(3.0f);   // 0x8200DD24
+        VecFloat lfNumLionEffects = rw::math::vpu::Round(rw::math::vpu::Min(lfArea * lfEffectsPerMetreSq, VecFloat(3.0f)));
+
+        if (lfNumLionEffects >= rw::math::vpu::GetVecFloat_One())
+        {
+            // The effects walk the longer midline of the pane, half a step in from the edge it starts on.
+            const Vector3 lWidth  = (lCminusA - lDminusB) * rw::math::vpu::GetVecFloat_Half();
+            const Vector3 lHeight = (lCminusA + lDminusB) * rw::math::vpu::GetVecFloat_Half();
+            const rw::math::vpu::MaskScalar lMask = rw::math::vpu::CompGreaterThan(MagnitudeSquared(lWidth), MagnitudeSquared(lHeight));
+
+            const Vector3 lStep   = rw::math::vpu::Select(lMask, lWidth, lHeight) / lfNumLionEffects;
+            const Vector3 lOffset = rw::math::vpu::Select(lMask, lDminusA, lBminusA);
+            Vector3 lSpawnPos = lGlassEvent.maCorners[0] + (lOffset + lStep) * rw::math::vpu::GetVecFloat_Half();
+
+            const Vector3 lZAxis = lGlassEvent.mNormal;
+            const Vector3 lXAxis = Normalize(Cross(rw::math::vpu::GetVector3_YAxis(), lZAxis));
+            const Vector3 lYAxis = Cross(lZAxis, lXAxis);
+
+            while (lfNumLionEffects >= rw::math::vpu::GetVecFloat_One())
+            {
+                const VecFloat lfRotationAngle(mRandom.RandomFloat(-3.14f, 3.14f));   // 0x820137DC, span 6.28f 0x820137D8
+                const Vector4 lSinCos = CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5>::SinCos(lfRotationAngle);
+                const Matrix44Affine lGlassEffectTransform(lXAxis * lSinCos.Y() + lYAxis * lSinCos.X(),
+                                                           lYAxis * lSinCos.Y() - lXAxis * lSinCos.X(),
+                                                           lZAxis,
+                                                           lSpawnPos);
+                mGlassSmashManager.FireGlassEffect(lGlassEffectTransform, lGlassEvent.mTransform, lGlassEvent.mVehicleEntityId, lfCurrentTime);
+
+                lfNumLionEffects -= rw::math::vpu::GetVecFloat_One();
+                lSpawnPos += lStep;
+            }
+        }
     }
 
-    mGlassSmashManager.UpdateVehicleEffectPositions(lpInputBuffer, lfTime);
+    mGlassSmashManager.UpdateVehicleEffectPositions(lpEffectInputBuffer, lfCurrentTime);
 }
 
 // HandleQADebugTests @0x82291700. The restart latch resets the particle simulation rate
@@ -3021,190 +3004,161 @@ void EffectsModule::HandleQADebugTests(f32 /*lfDt*/, f32 /*lfTime*/, const RaceC
 // two fsel, so a NaN ratio becomes 1.0. The caller picks the debrisparams: mCrashingDebrisParams for the player's
 // car, mAIRaceCarCrashingTrailDebris for the others (0x8229E2E4..0x8229E300).
 // =================================================================================================
-namespace
-{
-    // ---- HandleCrashingTrail's literals ----
-
-    // The debrisparams words (debrisparams exposes no accessor -- DebrisParamsLayout). The names are the DWARF's
-    // attribute list in the layout's reverse-alphabetical order, Smoke / Shiny / HighDetail / GlassChunk / Dark /
-    // Coloured within each attribute; the offsets are the loads (0x82290DC8 / 0x82290DD8, the switch arms
-    // 0x82290F78..0x82291024, 0x822913C0..0x822913CC, the assert pair 0x82290DD0 / 0x82290DD4).
-    const u32 KU_TRAIL_VELOCITY_MIN   = 0x10;   // Trail_VelocityMin (f21)
-    const u32 KU_TRAIL_VELOCITY_MAX   = 0x14;   // Trail_VelocityMax (f17)
-    const u32 KU_TRAIL_SMOKE_SIZE_MIN = 0x18;   // Trail_ParticleSizeMin_Smoke
-    const u32 KU_TRAIL_SMOKE_SIZE_MAX = 0x30;   // Trail_ParticleSizeMax_Smoke
-    const u32 KU_TRAIL_SMOKE_RATE     = 0x48;   // Trail_MasterEmissionRate_Smoke
-    const u32 KU_TRAIL_START_SPEED    = 0x74;   // Trail_EmissionStartSpeed
-    const u32 KU_TRAIL_MAX_SPEED      = 0x78;   // Trail_EmissionMaxSpeed
-    struct CrashTrailTypeFields { u32 muRate, muSizeMin, muSizeMax, muThreshold; };
-    const CrashTrailTypeFields KA_CRASH_TRAIL_TYPE_FIELDS[5] =
-    {
-        { 0x5C, 0x2C, 0x44, 0x70 },   // eDebrisArray_Coloured    Trail_MasterEmissionRate / ParticleSizeMin / Max / EmissionThreshold _Coloured
-        { 0x4C, 0x1C, 0x34, 0x60 },   // eDebrisArray_Shiny       ..._Shiny
-        { 0x58, 0x28, 0x40, 0x6C },   // eDebrisArray_Dark        ..._Dark
-        { 0x50, 0x20, 0x38, 0x64 },   // eDebrisArray_HighDetail  ..._HighDetail
-        { 0x54, 0x24, 0x3C, 0x68 },   // eDebrisArray_Glass       ..._GlassChunk
-    };
-    const u32 KU_CRASH_TRAIL_SMOKE_ACCUMULATOR = 5u;   // mafCrashingTrailAccumulators[car][5] (+0x14: 0x822913DC..0x822913E4)
-
-    // `fctidz` + `stfiwx`: the u32 conversion the console compiles -- the saturating int64 truncation, low word
-    // (a NaN gives 0x8000000000000000, low word 0).
-    u32 CrashTrailToU32(f32 lfValue)
-    {
-        const f64 lfWide = static_cast<f64>(lfValue);
-        s64 li64;
-        if (lfWide != lfWide)
-            li64 = static_cast<s64>(0x8000000000000000ull);
-        else if (lfWide >= 9223372036854775808.0)
-            li64 = 0x7FFFFFFFFFFFFFFFll;
-        else if (lfWide <= -9223372036854775808.0)
-            li64 = static_cast<s64>(0x8000000000000000ull);
-        else
-            li64 = static_cast<s64>(lfWide);
-        return static_cast<u32>(static_cast<u64>(li64));
-    }
-
-    // One piece's spot and velocity (0x822910DC..0x82291258 for the debris, 0x82291458..0x822915D4 for the smoke).
-    // RandomSignedVector3 is the vector-slot draw 2 (q - 1) - 1 per lane (`vsubfp ; vaddfp ; vsubfp`): 2 (q - 1) is
-    // exact, so it is bit for bit Random::RandomVector(-1, 1)'s fma(2, q - 1, -1), whose ring refill is the same
-    // two-LCG-step, three-lane pack (0x82291130..0x82291180).
-    void CrashTrailPiece(CgsNumeric::Random& lrRandom, const Matrix44Affine& lrLastTransform, const Vector3& lrCentre,
-                         const Vector3& lrHalfExtent, const Vector3& lrInheritedVelocity, f32 lfVelocityMin,
-                         f32 lfVelocityMax, Vector3& lrPosition, Vector3& lrVelocity)
-    {
-        const Vector3 lvOffset = Mul4(lrRandom.RandomVector(MakeVector3(-1.0f, -1.0f, -1.0f, -1.0f),
-                                                            MakeVector3(1.0f, 1.0f, 1.0f, 1.0f)),
-                                      lrHalfExtent);
-        Vector3 lvPosition = MaddSplat4(lrLastTransform.xAxis, lvOffset.mV.x, lrCentre);
-        lvPosition = MaddSplat4(lrLastTransform.yAxis, lvOffset.mV.y, lvPosition);
-        lvPosition = MaddSplat4(lrLastTransform.zAxis, lvOffset.mV.z, lvPosition);
-        const f32 lfVelocityScale = lrRandom.RandomFloat(lfVelocityMin, lfVelocityMax);
-        const f32 lfInherit       = ((lrRandom.RandomFloat()) * (0.3f /* 0x82004740 */) + (0.1f /* 0x82004014 */));
-        lrVelocity = MaddSplat4(Sub4(lvPosition, lrCentre), lfVelocityScale, Scale4(lrInheritedVelocity, lfInherit));
-        lrPosition = lvPosition;
-    }
-
-    // [DIAG] BRN_CRASH_TRAIL_DIAG=1 -- NOT IN THE X360 BINARY, capped at KU_EFFECTS_DIAG_MAX_LINES. One line per call
-    // that emitted anything: the car, the distance it slid this step, the speed factor, the pieces per type
-    // (Coloured / Shiny / Dark / HighDetail / Glass / smoke) and the first piece's spot.
-}
-
-void EffectsModule::HandleCrashingTrail(ActiveRaceCarData& /*lrActiveRaceCar*/, f32 lfCurrentTimeStep, f32 lfCurrentTime,
+// DWARF EffectsModule.cpp:1831, ARTIST 0x82290D30: a crashing car leaves pieces along the way it slid since the last step. Each debris
+// type, then the impact smoke, emits its rate times the distance, scaled by how far the car's speed is between the two emission
+// speeds; the fraction left over is carried in mafCrashingTrailAccumulators.
+void EffectsModule::HandleCrashingTrail(ActiveRaceCarData& /*lActiveRaceCar*/, f32 lfCurrentTimeStep, f32 lfCurrentTime,
                                         const RaceCarState* lpRaceCarState, EActiveRaceCarIndex leActiveRaceCarIndex,
-                                        const RwRGBAReal& lrCarColour,
+                                        const RwRGBAReal& lCarColour,
                                         const Attrib::Gen::debrisparams& lrDebrisParameters)
 {
-    const u32 luCar = static_cast<u32>(leActiveRaceCarIndex);
-    const u8* const lpLayout = DebrisParamsLayout(lrDebrisParameters);
+    s32 lnDebrisTypeLoop;
 
-    // lRaceCarsPreviousTransform (this + 0x2D140 + car * 64) and the step it moved since (v119 = w - previous w).
-    const Matrix44Affine& lrPreviousTransform = maRaceCarPreviousTransforms[luCar];
-    const Vector3 lvInheritedVelocity = lpRaceCarState->mLinearVelocity;          // +0x330
-    const Vector3 lvVolumeHalfExtent  = lpRaceCarState->mHalfExtent;              // +0x350
-    const Vector3 lvStep              = Sub4(lpRaceCarState->mTransform.wAxis, lrPreviousTransform.wAxis);
-    const f32 lfDistanceTravelled     = GuardedLength3(lvStep);
+    f32 lfParticleSizeMin;
+    f32 lfParticleSizeMax;
+    f32 lfEmissionRate;
+    f32 lfEmissionThreshold;
 
-    // `fcmpu ; ble` (0x82290DDC / 0x82290E2C): it fires only for start > max; a NaN passes.
-    CGS_ASSERT_AT(!(LayoutFloat(lpLayout, KU_TRAIL_START_SPEED) > LayoutFloat(lpLayout, KU_TRAIL_MAX_SPEED)),
+    Vector3        lvInheritedVelocity        = lpRaceCarState->mLinearVelocity;
+    Vector3        lvVolumeHalfExtent         = lpRaceCarState->mHalfExtent;
+    Matrix44Affine lRaceCarTransform          = lpRaceCarState->mTransform;
+    f32            lfParticleVelocityScaleMin = lrDebrisParameters.Trail_VelocityMin();
+    f32            lfParticleVelocityScaleMax = lrDebrisParameters.Trail_VelocityMax();
+
+    Matrix44Affine lRaceCarsPreviousTransform = maRaceCarPreviousTransforms[leActiveRaceCarIndex];
+
+    f32 lfDistanceTravelled = Magnitude(lRaceCarTransform.GetW() - lRaceCarsPreviousTransform.GetW());
+
+    CGS_ASSERT_AT(lrDebrisParameters.Trail_EmissionStartSpeed() <= lrDebrisParameters.Trail_EmissionMaxSpeed(),
                "lDebrisParameters.Trail_EmissionStartSpeed() <= lDebrisParameters.Trail_EmissionMaxSpeed()", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 1959);
 
-    // The speed factor: clamp(ratio, 0, 1) as the console's two fsel (0x82290F28..0x82290F38).
-    const f32 lfStartSpeed = LayoutFloat(lpLayout, KU_TRAIL_START_SPEED);
-    const f32 lfSpeedRange = LayoutFloat(lpLayout, KU_TRAIL_MAX_SPEED) - lfStartSpeed;
-    const f32 lfRatio      = (GuardedLength3(lvInheritedVelocity) - lfStartSpeed) / lfSpeedRange;
-    const f32 lfAtLeastZero        = (-lfRatio >= 0.0f) ? 0.0f : lfRatio;
-    const f32 lfEmissionRateFactor = ((1.0f - lfAtLeastZero) >= 0.0f) ? lfAtLeastZero : 1.0f;
+    f32 lfSpeedRange = lrDebrisParameters.Trail_EmissionMaxSpeed() - lrDebrisParameters.Trail_EmissionStartSpeed();
+    f32 lfEmissionRateFactor = rw::math::fpu::Clamp(
+        (static_cast<f32>(Magnitude(lpRaceCarState->mLinearVelocity)) - lrDebrisParameters.Trail_EmissionStartSpeed()) / lfSpeedRange, 0.0f, 1.0f);
 
-
-    // ---- the five debris types (the jump table 0x82290F64) ----
-    for (s32 lnDebrisTypeLoop = 0; lnDebrisTypeLoop <= 4; ++lnDebrisTypeLoop)
+    for (lnDebrisTypeLoop = 0; lnDebrisTypeLoop <= BrnParticle::Native::eDebrisArray_Glass; ++lnDebrisTypeLoop)
     {
-        Vector4 lParticleColour(1.0f, 1.0f, 1.0f, 1.0f);
-        f32 lfParticleSizeMin, lfParticleSizeMax, lfEmissionRate, lfEmissionThreshold;
-        if (lnDebrisTypeLoop >= 0 && lnDebrisTypeLoop <= 4)
+        Vector4 lParticleColour = rw::math::vpu::GetVector4_One();
+        f32     lfLastEmissionTime = lfCurrentTime;
+
+        switch (lnDebrisTypeLoop)
         {
-            const CrashTrailTypeFields& lrFields = KA_CRASH_TRAIL_TYPE_FIELDS[lnDebrisTypeLoop];
-            if (lnDebrisTypeLoop == BrnParticle::Native::eDebrisArray_Coloured)
-            {
-                lParticleColour = Vector4(lrCarColour.red, lrCarColour.green, lrCarColour.blue, lrCarColour.alpha);
-            }
-            lfParticleSizeMin   = LayoutFloat(lpLayout, lrFields.muSizeMin);
-            lfParticleSizeMax   = LayoutFloat(lpLayout, lrFields.muSizeMax);
-            lfEmissionRate      = LayoutFloat(lpLayout, lrFields.muRate) * lfEmissionRateFactor;   // fmuls
-            lfEmissionThreshold = LayoutFloat(lpLayout, lrFields.muThreshold);
-        }
-        else
-        {
-            lfParticleSizeMin = lfParticleSizeMax = lfEmissionRate = lfEmissionThreshold = 0.0f;
+        case BrnParticle::Native::eDebrisArray_Coloured:
+            lParticleColour.Set(lCarColour.red, lCarColour.green, lCarColour.blue, lCarColour.alpha);
+            lfParticleSizeMin   = lrDebrisParameters.Trail_ParticleSizeMin_Coloured();
+            lfParticleSizeMax   = lrDebrisParameters.Trail_ParticleSizeMax_Coloured();
+            lfEmissionRate      = lrDebrisParameters.Trail_MasterEmissionRate_Coloured() * lfEmissionRateFactor;
+            lfEmissionThreshold = lrDebrisParameters.Trail_EmissionThreshold_Coloured();
+            break;
+
+        case BrnParticle::Native::eDebrisArray_Shiny:
+            lfParticleSizeMin   = lrDebrisParameters.Trail_ParticleSizeMin_Shiny();
+            lfParticleSizeMax   = lrDebrisParameters.Trail_ParticleSizeMax_Shiny();
+            lfEmissionRate      = lrDebrisParameters.Trail_MasterEmissionRate_Shiny() * lfEmissionRateFactor;
+            lfEmissionThreshold = lrDebrisParameters.Trail_EmissionThreshold_Shiny();
+            break;
+
+        case BrnParticle::Native::eDebrisArray_Dark:
+            lfParticleSizeMin   = lrDebrisParameters.Trail_ParticleSizeMin_Dark();
+            lfParticleSizeMax   = lrDebrisParameters.Trail_ParticleSizeMax_Dark();
+            lfEmissionRate      = lrDebrisParameters.Trail_MasterEmissionRate_Dark() * lfEmissionRateFactor;
+            lfEmissionThreshold = lrDebrisParameters.Trail_EmissionThreshold_Dark();
+            break;
+
+        case BrnParticle::Native::eDebrisArray_HighDetail:
+            lfParticleSizeMin   = lrDebrisParameters.Trail_ParticleSizeMin_HighDetail();
+            lfParticleSizeMax   = lrDebrisParameters.Trail_ParticleSizeMax_HighDetail();
+            lfEmissionRate      = lrDebrisParameters.Trail_MasterEmissionRate_HighDetail() * lfEmissionRateFactor;
+            lfEmissionThreshold = lrDebrisParameters.Trail_EmissionThreshold_HighDetail();
+            break;
+
+        case BrnParticle::Native::eDebrisArray_Glass:
+            lfParticleSizeMin   = lrDebrisParameters.Trail_ParticleSizeMin_GlassChunk();
+            lfParticleSizeMax   = lrDebrisParameters.Trail_ParticleSizeMax_GlassChunk();
+            lfEmissionRate      = lrDebrisParameters.Trail_MasterEmissionRate_GlassChunk() * lfEmissionRateFactor;
+            lfEmissionThreshold = lrDebrisParameters.Trail_EmissionThreshold_GlassChunk();
+            break;
+
+        default:
+            lfParticleSizeMin   = 0.0f;
+            lfParticleSizeMax   = 0.0f;
+            lfEmissionRate      = 0.0f;
+            lfEmissionThreshold = 0.0f;
             CGS_FAIL_AT("Unknown Debris Type in HandleCrashingTrail !", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2046);
+            break;
         }
 
-        f32& lrAccumulator = mafCrashingTrailAccumulators[luCar][lnDebrisTypeLoop];
-        const f32 lfNumParticlesToEmit = ((lfDistanceTravelled) * (lfEmissionRate) + (lrAccumulator));
-        const f32 lfReciprocal         = 1.0f / lfNumParticlesToEmit;                           // fdivs
-        const Vector3 lPosStep         = Scale4(lvStep, lfReciprocal);
-        u32 luNumberOfParticlesToEmit  = 0u;
-        if (!(lfNumParticlesToEmit < lfEmissionThreshold))                                     // `fcmpu ; blt`
-            luNumberOfParticlesToEmit = CrashTrailToU32(lfNumParticlesToEmit);
-        const f32 lfTimeDelta = lfReciprocal * lfCurrentTimeStep;
-        lrAccumulator = lfNumParticlesToEmit - static_cast<f32>(static_cast<f64>(luNumberOfParticlesToEmit));
-        if (luNumberOfParticlesToEmit == 0u)
-            continue;
+        f32 lfNumParticlesToEmit = lfDistanceTravelled * lfEmissionRate
+                                 + mafCrashingTrailAccumulators[leActiveRaceCarIndex][lnDebrisTypeLoop];
 
-        // lLastTransform: last step's transform, its w stepped piece by piece.
-        Vector3 lvCentre = lrPreviousTransform.wAxis;
-        f32 lfLastEmissionTime = lfCurrentTime;
-        const f32 lfVelocityMin = LayoutFloat(lpLayout, KU_TRAIL_VELOCITY_MIN);
-        const f32 lfVelocityMax = LayoutFloat(lpLayout, KU_TRAIL_VELOCITY_MAX);
-        for (u32 luDebrisParticle = luNumberOfParticlesToEmit; luDebrisParticle != 0u; --luDebrisParticle)
+        Matrix44Affine lLastTransform = lRaceCarsPreviousTransform;
+        const Vector3  lPosStep = (lRaceCarTransform.GetW() - lRaceCarsPreviousTransform.GetW()) * VecFloat(1.0f / lfNumParticlesToEmit);
+
+        u32 luNumberOfParticlesToEmit = 0;
+        if (lfNumParticlesToEmit >= lfEmissionThreshold)
         {
-            Vector3 lvPosition, lvVelocity;
-            CrashTrailPiece(mRandom, lrPreviousTransform, lvCentre, lvVolumeHalfExtent, lvInheritedVelocity,
-                            lfVelocityMin, lfVelocityMax, lvPosition, lvVelocity);
-            const Vector3 lvRotationAxis = mRandom.RandomUnitVector();
-            const f32 lfRandomSize = mRandom.RandomFloat(lfParticleSizeMin, lfParticleSizeMax);
-            mParticleModule.SpawnDebris(static_cast<BrnParticle::Native::EDebrisArrayID>(lnDebrisTypeLoop), lvPosition,
-                                        lvVelocity, lvRotationAxis, lParticleColour, lfRandomSize, lfLastEmissionTime);
-            lfLastEmissionTime = lfTimeDelta + lfLastEmissionTime;
-            lvCentre = Add4(lvCentre, lPosStep);
+            luNumberOfParticlesToEmit = static_cast<u32>(lfNumParticlesToEmit);
+        }
+        mafCrashingTrailAccumulators[leActiveRaceCarIndex][lnDebrisTypeLoop] = lfNumParticlesToEmit - static_cast<f32>(luNumberOfParticlesToEmit);
+
+        f32 lfTimeDelta = lfCurrentTimeStep * (1.0f / lfNumParticlesToEmit);
+
+        for (u32 luDebrisParticle = 0; luDebrisParticle < luNumberOfParticlesToEmit; ++luDebrisParticle)
+        {
+            Vector3 lvPosition = mRandom.RandomSignedVector3() * lvVolumeHalfExtent;
+            lvPosition = TransformPoint(lvPosition, lLastTransform);
+
+            Vector3 lvVelocity = (lvPosition - lLastTransform.GetW()) * VecFloat(mRandom.RandomFloat(lfParticleVelocityScaleMin, lfParticleVelocityScaleMax));
+            lvVelocity += lvInheritedVelocity * VecFloat(mRandom.RandomFloat(0.1f, 0.4f));   // 0x82004014, span 0.3f 0x82004740
+
+            Vector3 lvRotationAxis = mRandom.RandomUnitVector();
+            f32 lfRandomSize = mRandom.RandomFloat(lfParticleSizeMin, lfParticleSizeMax);
+
+            mParticleModule.SpawnDebris(lvPosition, lvVelocity, static_cast<BrnParticle::Native::EDebrisArrayID>(lnDebrisTypeLoop),
+                                        lvRotationAxis, lfRandomSize, lfLastEmissionTime, lParticleColour);
+
+            lfLastEmissionTime += lfTimeDelta;
+            lLastTransform.SetW(lLastTransform.GetW() + lPosStep);
         }
     }
 
-    // ---- the impact smoke (0x822913A8..0x822916E0) ----
+    // The impact smoke.
+    lfParticleSizeMin = lrDebrisParameters.Trail_ParticleSizeMin_Smoke();
+    lfParticleSizeMax = lrDebrisParameters.Trail_ParticleSizeMax_Smoke();
+    lfEmissionRate    = lrDebrisParameters.Trail_MasterEmissionRate_Smoke() * lfEmissionRateFactor;
+
+    f32 lfNumParticlesToEmit = lfEmissionRate * lfDistanceTravelled + mafCrashingTrailAccumulators[leActiveRaceCarIndex][5];
+
+    Matrix44Affine lLastTransform = lRaceCarsPreviousTransform;
+    const Vector3  lPosStep = (lRaceCarTransform.GetW() - lRaceCarsPreviousTransform.GetW()) * VecFloat(1.0f / lfNumParticlesToEmit);
+
+    u32 luNumberOfParticlesToEmit = 0;
+    if (lfNumParticlesToEmit >= 0.0f)
     {
-        f32& lrAccumulator = mafCrashingTrailAccumulators[luCar][KU_CRASH_TRAIL_SMOKE_ACCUMULATOR];
-        const f32 lfEmissionRate       = LayoutFloat(lpLayout, KU_TRAIL_SMOKE_RATE) * lfEmissionRateFactor;
-        const f32 lfNumParticlesToEmit = ((lfEmissionRate) * (lfDistanceTravelled) + (lrAccumulator));
-        const f32 lfReciprocal         = 1.0f / lfNumParticlesToEmit;
-        const Vector3 lPosStep         = Scale4(lvStep, lfReciprocal);
-        u32 luNumberOfParticlesToEmit  = 0u;
-        if (!(lfNumParticlesToEmit < 0.0f /* 0x82001CC0 */))
-            luNumberOfParticlesToEmit = CrashTrailToU32(lfNumParticlesToEmit);
-        const f32 lfTimeDelta = lfReciprocal * lfCurrentTimeStep;
-        lrAccumulator = lfNumParticlesToEmit - static_cast<f32>(static_cast<f64>(luNumberOfParticlesToEmit));
-        if (luNumberOfParticlesToEmit != 0u)
-        {
-            Vector3 lvCentre = lrPreviousTransform.wAxis;
-            f32 lfLastEmissionTime = lfCurrentTime;
-            const f32 lfVelocityMin = LayoutFloat(lpLayout, KU_TRAIL_VELOCITY_MIN);
-            const f32 lfVelocityMax = LayoutFloat(lpLayout, KU_TRAIL_VELOCITY_MAX);
-            const f32 lfSizeMin     = LayoutFloat(lpLayout, KU_TRAIL_SMOKE_SIZE_MIN);
-            const f32 lfSizeMax     = LayoutFloat(lpLayout, KU_TRAIL_SMOKE_SIZE_MAX);
-            for (u32 luDebrisParticle = luNumberOfParticlesToEmit; luDebrisParticle != 0u; --luDebrisParticle)
-            {
-                Vector3 lvPosition, lvVelocity;
-                CrashTrailPiece(mRandom, lrPreviousTransform, lvCentre, lvVolumeHalfExtent, lvInheritedVelocity,
-                                lfVelocityMin, lfVelocityMax, lvPosition, lvVelocity);
-                (void)mRandom.RandomUnitVector();   // lvRotationAxis: drawn, unused by SpawnSimple (0x822915D8..0x82291670)
-                const f32 lfRandomSize = mRandom.RandomFloat(lfSizeMin, lfSizeMax);
-                mParticleModule.SpawnSimple(lvPosition, lvVelocity, BrnParticle::Native::eParticleArray_ImpactSmoke,
-                                            lfRandomSize, lfLastEmissionTime, 1.0f /* 0x82001C98 */);
-                lfLastEmissionTime = lfTimeDelta + lfLastEmissionTime;
-                lvCentre = Add4(lvCentre, lPosStep);
-            }
-        }
+        luNumberOfParticlesToEmit = static_cast<u32>(lfNumParticlesToEmit);
     }
+    mafCrashingTrailAccumulators[leActiveRaceCarIndex][5] = lfNumParticlesToEmit - static_cast<f32>(luNumberOfParticlesToEmit);
 
+    f32 lfLastEmissionTime = lfCurrentTime;
+    f32 lfTimeDelta = lfCurrentTimeStep * (1.0f / lfNumParticlesToEmit);
+
+    for (u32 luDebrisParticle = 0; luDebrisParticle < luNumberOfParticlesToEmit; ++luDebrisParticle)
+    {
+        Vector3 lvPosition = mRandom.RandomSignedVector3() * lvVolumeHalfExtent;
+        lvPosition = TransformPoint(lvPosition, lLastTransform);
+
+        Vector3 lvVelocity = (lvPosition - lLastTransform.GetW()) * VecFloat(mRandom.RandomFloat(lfParticleVelocityScaleMin, lfParticleVelocityScaleMax));
+        lvVelocity += lvInheritedVelocity * VecFloat(mRandom.RandomFloat(0.1f, 0.4f));   // 0x82004014, span 0.3f 0x82004740
+
+        Vector3 lvRotationAxis = mRandom.RandomUnitVector();
+        f32 lfRandomSize = mRandom.RandomFloat(lfParticleSizeMin, lfParticleSizeMax);
+
+        mParticleModule.SpawnSimple(lvPosition, lvVelocity, BrnParticle::Native::eParticleArray_ImpactSmoke,
+                                    lfRandomSize, lfLastEmissionTime, 1.0f);
+
+        lfLastEmissionTime += lfTimeDelta;
+        lLastTransform.SetW(lLastTransform.GetW() + lPosStep);
+    }
 }
 
 // =================================================================================================
@@ -3239,8 +3193,6 @@ namespace
     const s32 KI_SHOWTIME_BOUNCE_SMALL_BURST    = 150;
     const s32 KI_SHOWTIME_BOUNCE_LARGE_BURST    = 300;
     // :2769 KAC_SHOWTIME_BOUNCE_EFFECT -- the string at 0x820130B0.
-    const char* const KAC_SHOWTIME_BOUNCE_EFFECT =
-        "gamedb://burnout5/Burnout/Effects/ExploShort.lef.BurnoutFXLionEffectFile?ID=592011";
     // The static layout's showtime words. Playback reads them at 0x82292AD4 / 0x82292AD8; recording writes them at
     // 0x82292B8C / 0x82292B90 and then the +0x07 byte at 0x82292B94. The layout class publishes only +0x07.
     const u32 KU_SHOWTIME_BOUNCE_LAYOUT_POSITION = 0x10;
@@ -3352,7 +3304,7 @@ void EffectsModule::HandleShowtimeTrafficBounce(
     if (lpOldLionEffect != 0)
         mParticleModule.StopLionEffect(lpOldLionEffect);
     maShowtimeBounceEffectHandles[muNextShowtimeBounceEffect] = mParticleModule.StartLionEffect(
-        BrnParticle::ParticleDescription::HashString(KAC_SHOWTIME_BOUNCE_EFFECT), KAC_SHOWTIME_BOUNCE_EFFECT, 0u);
+        BrnParticle::ParticleDescription::HashString("gamedb://burnout5/Burnout/Effects/ExploShort.lef.BurnoutFXLionEffectFile?ID=592011"), "gamedb://burnout5/Burnout/Effects/ExploShort.lef.BurnoutFXLionEffectFile?ID=592011", 0u);
     BrnParticle::LionEffect* const lpNewLionEffect = mParticleModule.GetLionEffect(maShowtimeBounceEffectHandles[muNextShowtimeBounceEffect]);
     if (lpNewLionEffect != 0)
     {

@@ -73,10 +73,10 @@ namespace Gen
         const f32& Burst_ParticleSizeMax_HighDetail() const { return FloatAt(0x9Cu); }
         const f32& Burst_ParticleSizeMax_Dark() const { return FloatAt(0xA0u); }
         const f32& Burst_ParticleSizeMax_Coloured() const { return FloatAt(0xA4u); }
-        const f32& Burst_NumParticles_Shiny() const { return FloatAt(0xA8u); }
-        const f32& Burst_NumParticles_HighDetail() const { return FloatAt(0xACu); }
-        const f32& Burst_NumParticles_Dark() const { return FloatAt(0xB0u); }
-        const f32& Burst_NumParticles_Coloured() const { return FloatAt(0xB4u); }
+        const s32& Burst_NumParticles_Shiny() const { return IntAt(0xA8u); }
+        const s32& Burst_NumParticles_HighDetail() const { return IntAt(0xACu); }
+        const s32& Burst_NumParticles_Dark() const { return IntAt(0xB0u); }
+        const s32& Burst_NumParticles_Coloured() const { return IntAt(0xB4u); }
         const f32& Burst_MinimumPercentage() const { return FloatAt(0xB8u); }
         const f32& Burst_MinimumEmissionSpeed() const { return FloatAt(0xBCu); }
         const f32& Burst_MidPointPercentage() const { return FloatAt(0xC0u); }
@@ -88,6 +88,7 @@ namespace Gen
 
     private:
         const f32& FloatAt(u32 luOffset) const { return *reinterpret_cast<const f32*>(static_cast<const u8*>(GetLayoutPointer()) + luOffset); }
+        const s32& IntAt(u32 luOffset) const { return *reinterpret_cast<const s32*>(static_cast<const u8*>(GetLayoutPointer()) + luOffset); }
     };
 
     inline debrisparams::debrisparams(u64 luCollectionKey, void* lpOwner)

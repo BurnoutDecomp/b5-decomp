@@ -598,18 +598,19 @@ namespace BrnParticle
         }
 
         // The spawn batch: a 16-byte header, then 80 bytes for each spark.
-        if (mu16SpawnBufferCount != 0)
+        if (mDebrisSpawnBufferHeader.mu16DebrisCount != 0)
         {
             u8* lpData = static_cast<u8*>(mInterThreadEventQueue.AllocateEventSafe(
-                             eParticleEvent_DebrisBatchSpawn, mu16SpawnBufferCount * 80 + 16));
+                             eParticleEvent_DebrisBatchSpawn, mDebrisSpawnBufferHeader.mu16DebrisCount * sizeof(DebrisBatchSpawnEvent::DebrisSpawnData) + sizeof(DebrisBatchSpawnEvent)));
             if (lpData != 0)
             {
                 CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpData) & 0xF) == 0,
                            "(((uint32_t)lpData) & 0xf) == 0", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 843);
-                memcpy(lpData, &mu16SpawnBufferCount, 16);
-                memcpy(lpData + 16, mpSparkSpawnBuffer, mu16SpawnBufferCount * 80);
+                memcpy(lpData, &mDebrisSpawnBufferHeader, sizeof(DebrisBatchSpawnEvent));
+                memcpy(lpData + sizeof(DebrisBatchSpawnEvent), mpDebrisSpawnBuffer,
+                       mDebrisSpawnBufferHeader.mu16DebrisCount * sizeof(DebrisBatchSpawnEvent::DebrisSpawnData));
             }
-            mu16SpawnBufferCount = 0;
+            mDebrisSpawnBufferHeader.mu16DebrisCount = 0;
         }
 
         lpDispatchThreadInputBuffer->GetParticleInterThreadEventQueue()->Clear();
@@ -1236,8 +1237,8 @@ namespace BrnParticle
         CGS_STATIC_ASSERT((offsetof(ParticleModule, maDebrisUpdateJobData) == 0x27500), "ARTIST native maDebrisUpdateJobData");
         CGS_STATIC_ASSERT((offsetof(ParticleModule, muNumDebrisUpdateJobsToWaitOn) == 0x27780), "ARTIST native muNumDebrisUpdateJobsToWaitOn");
         CGS_STATIC_ASSERT((offsetof(ParticleModule, mInterThreadEventQueue) == 0x27784), "ARTIST native mInterThreadEventQueue");
-        CGS_STATIC_ASSERT((offsetof(ParticleModule, mu16SpawnBufferCount) == 0x2B7A0), "ARTIST native mu16SpawnBufferCount");
-        CGS_STATIC_ASSERT((offsetof(ParticleModule, mpSparkSpawnBuffer) == 0x2B7B0), "ARTIST native mpSparkSpawnBuffer");
+        CGS_STATIC_ASSERT((offsetof(ParticleModule, mDebrisSpawnBufferHeader) == 0x2B7A0), "ARTIST native mDebrisSpawnBufferHeader.mu16DebrisCount");
+        CGS_STATIC_ASSERT((offsetof(ParticleModule, mpDebrisSpawnBuffer) == 0x2B7B0), "ARTIST native mpDebrisSpawnBuffer");
         CGS_STATIC_ASSERT((sizeof(EA::Jobs::Job) == 0x350), "ARTIST native Job extent");
         CGS_STATIC_ASSERT((sizeof(LionBatchArray) == 0x1804), "ARTIST Lion batch array");
         (void)&_AssertLayout;

@@ -233,6 +233,8 @@ public:
     // DWARF CgsRandom.h:98 and :102; defined below the class (see the definitions).
     __forceinline rw::math::vpu::Vector3 RandomVector3();
     __forceinline rw::math::vpu::Vector4 RandomVector4();
+    // DWARF CgsRandom.h:75; defined below the class.
+    __forceinline rw::math::vpu::Vector3 RandomSignedVector3();
     // DWARF CgsRandom.h:81; defined below the class.
     __forceinline rw::math::vpu::Vector3 RandomUnitVector();
     f32  RandomSignedFloat();
@@ -339,6 +341,15 @@ __forceinline rw::math::vpu::Vector3 Random::RandomVector3()
     mauIntegerBuffer[muOldestBufferIndex + 2] = ConvertUnsignedFixed32ToFloatRepresentation(luRandomA);
     muOldestBufferIndex += 3;
     return lvResultPlusOne - rw::math::vpu::GetVector3_One();
+}
+
+// DWARF CgsRandom.h:496 (local lvResult :499): RandomVector3 stretched to [-1, 1). ARTIST keeps no copy and expands both calls in
+// EffectsModule::HandleCrashingTrail (0x82291124..0x8229115C and 0x822914A0..0x822914D8).
+__forceinline rw::math::vpu::Vector3 Random::RandomSignedVector3()
+{
+    rw::math::vpu::Vector3 lvResult = RandomVector3();
+    lvResult += lvResult;
+    return lvResult - rw::math::vpu::GetVector3_One();
 }
 
 // DWARF CgsRandom.h:148: RandomVector3 scaled into the range. ARTIST keeps no out-of-line copy and expands it at each site

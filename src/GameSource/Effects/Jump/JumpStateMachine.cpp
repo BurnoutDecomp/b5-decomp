@@ -265,8 +265,8 @@ void JumpStateMachine::FireWheelDebris(CarState& lCarState,
         const f32 lfSizeRandom = lRandom.RandomFloat();
         const f32 lfSize = rw::math::fpu::Lerp(0.04f, 0.1f, lfSizeRandom * lfSizeRandom);   // 0x82009B88, range 0x82013270
 
-        lEffectHelper.ParticleModule().SpawnDebris(BrnParticle::Native::eDebrisArray_Dark, lDebrisPos, lDebrisVelocity,
-                                                   lRotationAxis, lColour, lfSize, lCarState.GetTime());
+        lEffectHelper.ParticleModule().SpawnDebris(lDebrisPos, lDebrisVelocity, BrnParticle::Native::eDebrisArray_Dark,
+                                                   lRotationAxis, lfSize, lCarState.GetTime(), lColour);
     }
 }
 

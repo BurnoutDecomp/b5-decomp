@@ -75,8 +75,7 @@ namespace Native
         // returns exactly one site, AcquireTexture's own read at 0x8227E500, and x360rd reads
         // both words as 0. It is a .bss handle that stays null (static storage: zero-initialised).
         CgsResource::SafeResourceHandle<renderengine::Texture> gsDefaultTexture;
-        const char K_SIMPLE_PARTICLE_ASSERT_FILE[] =
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/Native/BrnSimpleParticleRenderer.cpp";
+#define K_SIMPLE_PARTICLE_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/Native/BrnSimpleParticleRenderer.cpp"
     }
 
     // gBrnParticleBankSize @0x82CDAEF8 (13 x {type, regular, crash}, read with x360rd.py). Every
@@ -286,7 +285,7 @@ namespace Native
         lpParticle->mPositionTime.SetPlus(lrSpawnTime);
 
         lpParticle->mVelocityRotation.SetVector3(lSpawnVelocity);
-        lpParticle->mVelocityRotation.SetPlus(lrRotationalVelocity * 6.2831855f);
+        lpParticle->mVelocityRotation.SetPlus(lrRotationalVelocity * rw::math::fpu::TWO_PI);
 
         // DecFIGS BrnSimpleParticleRenderer.cpp:1069 calls Vector4::Set.
         // ARTIST builds the four lanes at 0x8227B08C-0x8227B0B8 and stores them at 0x8227B114.

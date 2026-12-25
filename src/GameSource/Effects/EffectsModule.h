@@ -245,7 +245,7 @@ namespace BrnEffects
         // above); the only scalar stores it makes of its own are the debug component's
         // defaults and the random generator's priming, which those members' constructors
         // now own. Body in EffectsModule.cpp.
-        EffectsModule();
+
 
         // ---- the module lifecycle (EffectsModule.cpp) ---------------------------------
         // @0x8228FE98 (DWARF EffectsModule.cpp:335). vtable slot 0 on the console.

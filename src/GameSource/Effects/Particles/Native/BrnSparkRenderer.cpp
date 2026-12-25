@@ -415,142 +415,98 @@ void SparkArray::UpdateParams(f32 lfGravityStrength, f32 lfBounceStrength, f32 l
 }
 
 // =============================================================================================
-// SparkArray::SpawnSpark @0x822955E0 -- launch one spark.
+// SparkArray::SpawnSpark @0x822955E0 (DWARF BrnSparkRenderer.cpp:411): launch one spark.
 //
-// ============================ WHAT THE CONSOLE ACTUALLY COMPUTES =============================
-// A spark is stored ONCE and then evaluated analytically at draw time (SparkArray::RenderBank ->
-// CalculateSparkPosition), so this body has to solve the spark's whole flight up front. The two
-// w lanes of the two stored Vector4s are NOT padding: they carry that solve.
-//
-// The flight model has two phases, driven by the three drag parameters:
-//     phase 1, t in [0, mfDragDuration]: the vertical velocity scale ramps linearly from
-//              mfDragInitialVelocityScale to mfDragTerminalVelocityScale;
-//     phase 2, t >  mfDragDuration:      the scale stays at mfDragTerminalVelocityScale.
-// Each phase gives a quadratic in t for "when does this spark reach the plane lfHeightAbovePlane
-// below it", and the console tries phase 1 first, then phase 2:
-//
-//     aRamp = (term - init) * velocity.y / (2 * duration)  +  gravity / 2
-//     bRamp = velocity.y * init
-//     cRamp = lfHeightAbovePlane
-//     discRamp = bRamp*bRamp - 4*aRamp*cRamp                       ; fmsubs f8, f10, f10, f8
-//     tRamp    = (-bRamp - sqrt(discRamp)) / (2*aRamp)             ; accepted iff <= duration
-//
-//     aTerm = gravity / 2
-//     bTerm = velocity.y * term
-//     cTerm = lfHeightAbovePlane - (term - init) * velocity.y * duration / 2
-//     discTerm = bTerm*bTerm - 4*aTerm*cTerm                       ; fmsubs f30, f6, f6, f30
-//     tTerm    = (-bTerm - sqrt(discTerm)) / (2*aTerm)             ; accepted iff >= duration
-//
-// If a root is accepted, the w lanes are filled with the bounce state at that root:
-//     mVelocity.w = the post-bounce vertical velocity (-mfBounceStrength scaled),
-//     mPosition.w = the y the spark reaches at the bounce.
-// If NEITHER root is accepted the console leaves both w lanes at what the entry permute put
-// there -- see the note on that permute below -- and the spark simply never bounces.
-//
-// ============================ THE ENTRY PERMUTE ==============================================
-// Both incoming Vector3s are widened to Vector4 through the engine-wide lane-insert control at
-// [unk_8327F140 + lane*0x40 + srcword*0x10] with offset 0xD0 == lane 3, source word 1, i.e.
-// `w := y`. That is the SDK's own Vector3 -> Vector4 widening (the same table Wheel.cpp,
-// InterpedParam3.cpp and BrnMainMap.cpp document), and it is what both w lanes hold on the
-// no-bounce path.
-//
-// ============================ WHAT IS *NOT* MODELLED =========================================
-// [!] The tail's `vcmpeqfp. v12, v11, v12` (splat(pos.w) vs splat(pos.y)) writes its CR bits to a
-//     stack slot that is never read again -- a debug predicate whose consumer the optimiser
-//     removed. It has no effect and is not reproduced.
+// A spark is stored once and evaluated analytically when it is drawn (SparkArray::RenderBank), so its bounce is solved
+// here. The vertical velocity scale ramps from mfDragInitialVelocityScale to mfDragTerminalVelocityScale over
+// mfDragDuration, then stays. Each phase gives a quadratic A*t*t + B*t + C for the time the spark reaches the plane:
+// index 0 is the ramp, accepted when its root lies within the duration, index 1 the time after it. The accepted root
+// fills the w lanes: the velocity's with the vertical speed after the bounce, the position's with the height from which
+// that second trajectory starts. Without a root both keep the y value the two SetComponent calls put there.
 // =============================================================================================
-void SparkArray::SpawnSpark(rw::math::vpu::Vector3::InParam lPosition,
-                            rw::math::vpu::Vector3::InParam lVelocity,
+void SparkArray::SpawnSpark(rw::math::vpu::Vector3::InParam lSpawnPosition,
+                            rw::math::vpu::Vector3::InParam lSpawnVelocity,
                             f32  lfSize,
                             f32  lfCurrentTime,
                             f32  lfTimeSinceEvent,
                             f32  lfBirthTimeOffset,
-                            f32  lfHeightAbovePlane,
-                            bool lbIsCrashSpark)
+                            f32  lrHeightAbovePlane,
+                            bool lbCrashBank)
 {
-    // The console's own two NaN self-checks, BrnSparkRenderer.cpp:416 and :417.
-    CGS_ASSERT_AT(lfHeightAbovePlane == lfHeightAbovePlane, "lrHeightAbovePlane == lrHeightAbovePlane", CGS_ARTIST_UNITY_BRNSPARKRENDERER_CPP_FILE, 416);
+    CGS_ASSERT_AT(lrHeightAbovePlane == lrHeightAbovePlane, "lrHeightAbovePlane == lrHeightAbovePlane", CGS_ARTIST_UNITY_BRNSPARKRENDERER_CPP_FILE, 416);
     CGS_ASSERT_AT(mfGravityStrength == mfGravityStrength, "mfGravityStrength == mfGravityStrength", CGS_ARTIST_UNITY_BRNSPARKRENDERER_CPP_FILE, 417);
 
-    SparkBank& lrBank = lbIsCrashSpark ? mCrashBank : mRegularBank;
+    SparkBank* lpBank = lbCrashBank ? &mCrashBank : &mRegularBank;
+    BrnSpark* lpSpark = lpBank->GetNewSpark(lfCurrentTime - lfTimeSinceEvent + lfBirthTimeOffset);
 
-    // fsubs f0, f30, f29 ; fadds f1, f0, f28 -- the birth time handed to GetNewSpark.
-    const f32 lfBirthTime = (lfCurrentTime - lfTimeSinceEvent) + lfBirthTimeOffset;
-
-    BrnSpark* const lpSpark = lrBank.GetNewSpark(lfBirthTime);
-    if (lpSpark == 0)
-        return;
-
-
-    const f32 lfInitialScale  = mfDragInitialVelocityScale;   // +0x80
-    const f32 lfTerminalScale = mfDragTerminalVelocityScale;  // +0x84
-    const f32 lfScaleDelta    = lfTerminalScale - lfInitialScale;
-    const f32 lfDragDuration  = mfDragDuration;               // +0x88
-    const f32 lfGravity       = mfGravityStrength;            // +0x70
-    const f32 lfVelocityY     = lVelocity.GetY().GetFloat();                  // lfs f0, arg_34 -- v2's homed y
-
-    // The SDK Vector3 -> Vector4 widening (w := y) both stores start from.
-    rw::math::vpu::Vector4 lPositionOut(lPosition, lPosition.GetY().GetFloat());
-    rw::math::vpu::Vector4 lVelocityOut(lVelocity, lVelocity.GetY().GetFloat());
-
-    const f32 lfHalfGravity = lfGravity * 0.5f /* 0x82001DA0 */;
-
-    const f32 lfRampA = ((lfScaleDelta * lfVelocityY) / (lfDragDuration * 2.0f /* 0x82001D9C */)) + lfHalfGravity;
-    const f32 lfRampB = lfVelocityY * lfInitialScale;
-    const f32 lfTermB = lfVelocityY * lfTerminalScale;
-    const f32 lfTermC = lfHeightAbovePlane - ((lfScaleDelta * lfVelocityY * lfDragDuration) * 0.5f /* 0x82001DA0 */);
-
-    const f32 lfRampDiscriminant = (lfRampB * lfRampB) - (4.0f /* 0x82004EF4 */ * (lfRampA * lfHeightAbovePlane));
-    const f32 lfTermDiscriminant = (lfTermB * lfTermB) - (4.0f /* 0x82004EF4 */ * (lfTermC * lfHalfGravity));
-
-    bool lbSolved = false;
-
-    if (lfRampDiscriminant >= 0.0f)
+    if (lpSpark)
     {
-        const f32 lfRampTime = (-lfRampB - std::sqrt(lfRampDiscriminant)) / (lfRampA * 2.0f /* 0x82001D9C */);
-        if (!(lfRampTime > lfDragDuration))
+        rw::math::vpu::Vector4 lSpawnPosition4(lSpawnPosition.mV);
+        rw::math::vpu::Vector4 lSpawnVelocity4(lSpawnVelocity.mV);
+        lSpawnPosition4.SetComponent(rw::math::vpu::VectorAxisW, lSpawnPosition4.GetY());
+        lSpawnVelocity4.SetComponent(rw::math::vpu::VectorAxisW, lSpawnVelocity4.GetY());
+
+        const f32 lfG  = mfGravityStrength;
+        const f32 lfV0 = mfDragInitialVelocityScale;
+        const f32 lfV1 = mfDragTerminalVelocityScale;
+        const f32 lfTm = mfDragDuration;
+        const f32 lfVy = lSpawnVelocity.GetY();
+
+        // 0.5f 0x82001DA0, 2.0f 0x82001D9C, 4.0f 0x82004EF4, 1.0f 0x82001C98, 0.0f 0x82001CC0.
+        const f32 lfA0 = (lfV1 - lfV0) * lfVy / (2.0f * lfTm) + 0.5f * lfG;
+        const f32 lfB0 = lfVy * lfV0;
+        const f32 lfC0 = lrHeightAbovePlane;
+
+        const f32 lfA1 = 0.5f * lfG;
+        const f32 lfB1 = lfVy * lfV1;
+        const f32 lfC1 = lrHeightAbovePlane - 0.5f * (lfVy * (lfV1 - lfV0) * lfTm);
+
+        const f32 lfBBminus4AC0 = lfB0 * lfB0 - 4.0f * lfA0 * lfC0;
+        f32 lfBBminus4AC1 = lfB1 * lfB1 - 4.0f * lfA1 * lfC1;
+
+        if (lfBBminus4AC0 >= 0.0f)
         {
-            // ---- phase 1: the bounce happens inside the drag ramp -------------------------
-            const f32 lfNegBounce   = -mfBounceStrength;                          // +0x74
-            const f32 lfScaleAtTime = (lfScaleDelta * lfRampTime) + (lfDragDuration * lfInitialScale);
+            const f32 lfSqrtBBminus4AC0 = std::sqrt(lfBBminus4AC0);
+            const f32 lfT = (-lfB0 - lfSqrtBBminus4AC0) / (2.0f * lfA0);
 
-            lVelocityOut.SetW((lfVelocityY * lfNegBounce)
-                           + ((((lfNegBounce - 1.0f /* 0x82001C98 */) * lfRampTime) * lfDragDuration * lfGravity)
-                              / lfScaleAtTime));
+            if (lfT <= lfTm)
+            {
+                const f32 lfR = -mfBounceStrength;
+                const f32 lfNewSpawnV = lfVy * lfR + (lfR - 1.0f) * lfT * lfTm * lfG / ((lfV1 - lfV0) * lfT + lfTm * lfV0);
+                const f32 lfNewSpawnY = lSpawnPosition.GetY() + (lfVy - lfNewSpawnV) * lfT * lfV0
+                                      + (lfVy - lfNewSpawnV) * (lfV1 - lfV0) * lfT * lfT / (2.0f * lfTm);
+                lSpawnPosition4.SetW(lfNewSpawnY);
+                lSpawnVelocity4.SetW(lfNewSpawnV);
 
-            const f32 lfVelocityDelta = lfVelocityY - lVelocityOut.GetW().GetFloat();
-            lPositionOut.SetW(lPosition.GetY().GetFloat()
-                           + ((lfVelocityDelta * lfRampTime) * lfInitialScale)
-                           + ((((lfVelocityDelta * lfScaleDelta) * lfRampTime) * lfRampTime)
-                              / (lfDragDuration * 2.0f /* 0x82001D9C */)));
-            lbSolved = true;
+                // DWARF declares this one without const: a bounce during the ramp rules the second root out
+                // (0x82295830 branches past its test).
+                lfBBminus4AC1 = -1.0f;
+            }
         }
-    }
 
-    if (!lbSolved && lfTermDiscriminant >= 0.0f)
-    {
-        const f32 lfTermTime = (-lfTermB - std::sqrt(lfTermDiscriminant)) / (lfHalfGravity * 2.0f /* 0x82001D9C */);
-        if (!(lfTermTime < lfDragDuration))
+        if (lfBBminus4AC1 >= 0.0f)
         {
-            // ---- phase 2: the bounce happens after the drag ramp --------------------------
-            const f32 lfNegBounce = -mfBounceStrength;
-            const f32 lfRampArea  = ((lfScaleDelta * lfDragDuration) * 0.5f /* 0x82001DA0 */)
-                                  - (lfTermTime * lfTerminalScale);
+            const f32 lfSqrtBBminus4AC1 = std::sqrt(lfBBminus4AC1);
+            const f32 lfT = (-lfB1 - lfSqrtBBminus4AC1) / (2.0f * lfA1);
 
-            // fdivs f13, f13, f9 -- f9 is mfDragTerminalVelocityScale (loaded at 0x822956B4 and
-            // untouched on this path), i.e. the velocity scale at t. Phase 1 spells the same
-            // quantity as (scaleDelta*t + duration*init) / duration, so both arms are
-            // (-bounce - 1) * t * gravity / scale(t).
-            lVelocityOut.SetW(((((lfNegBounce - 1.0f /* 0x82001C98 */) / lfTerminalScale) * lfTermTime) * lfGravity)
-                           + (lfVelocityY * lfNegBounce));
-
-            lPositionOut.SetW(lPosition.GetY().GetFloat() + (lfRampArea * (lVelocityOut.GetW().GetFloat() - lfVelocityY)));
+            if (lfT >= lfTm)
+            {
+                const f32 lfR = -mfBounceStrength;
+                const f32 lfNewSpawnV = lfVy * lfR + (lfR - 1.0f) / lfV1 * lfT * lfG;
+                const f32 lfNewSpawnY = lSpawnPosition.GetY()
+                                      + (0.5f * ((lfV1 - lfV0) * lfTm) - lfT * lfV1) * (lfNewSpawnV - lfVy);
+                lSpawnPosition4.SetW(lfNewSpawnY);
+                lSpawnVelocity4.SetW(lfNewSpawnV);
+            }
         }
-    }
 
-    lpSpark->mfSize    = lfSize;
-    lpSpark->mPosition = lPositionOut;
-    lpSpark->mVelocity = lVelocityOut;
+        // ARTIST 0x822958EC..0x82295908 compares the position's y and w lanes and never reads the answer.
+        lSpawnPosition4.GetY() == lSpawnPosition4.GetW();
+
+        lpSpark->mPosition = lSpawnPosition4;
+        lpSpark->mVelocity = lSpawnVelocity4;
+        lpSpark->mfSize = lfSize;
+    }
 }
 
 // =============================================================================================

@@ -9,7 +9,7 @@
 // straight from a CgsNumeric::Random LCG ring (reused BY NAME via the existing
 // friend grant in CgsRandom.h) and interpolates a colour out of that pair.
 //
-// The struct used to live inside BrnEffectsDebrisColourRandomiser.cpp, which made
+// The struct used to live inside a .cpp of its own, which made
 // it unreachable from the caller the banner there names --
 // BrnParticle::ParticleModule::SpawnDebris. It is declared here instead; the
 // bodies stay in that .cpp.
@@ -34,7 +34,7 @@ public:
     // 0x8228A3E8 and HandleFireDebrisBurstEvent 0x8229A660).
     void Prepare(Vector4 lBaseColour)
     {
-        const VecFloat lIntensity = Dot(lBaseColour, K_VECTOR4_ONETHIRD_ONETHIRD_ONETHIRD_ZERO);
+        const VecFloat lIntensity = Dot(K_VECTOR4_ONETHIRD_ONETHIRD_ONETHIRD_ZERO, lBaseColour);
         const Vector4 lGrey(lIntensity);
         mMinSaturationBrightness = Lerp(lGrey, lBaseColour, K_VECFLOAT_MINSATURATION);
         mDiffSaturationBrightness = Lerp(lGrey, lBaseColour, K_VECFLOAT_MAXSATURATION);
@@ -45,15 +45,6 @@ public:
         mDiffSaturationBrightness = mDiffSaturationBrightness - mMinSaturationBrightness;
     }
 
-    // Store the minimum colour and high-minus-low span consumed by ARTIST's
-    // `minimum + span * draw` fused vector operation.
-    void Prepare(Vector4 lvLow, Vector4 lvHigh)
-    {
-        mMinSaturationBrightness = lvLow;
-        mDiffSaturationBrightness.mV = __vsubfp(lvHigh.mV, lvLow.mV);
-    }
-
-    // Returns the native Vector4 result; X360 passes the hidden result pointer in r3.
     Vector4 Randomise(CgsNumeric::Random& lrRandom);
 
 private:
@@ -71,6 +62,21 @@ private:
     Vector4 mDiffSaturationBrightness;
 
 };
+
+// DWARF BrnEffectsUtils.h:198, in the header: ARTIST's callers (HandleFireDebrisBurstEvent 0x8229A660) keep every register the
+// ABI lets the out-of-line copy at 0x8227E698 change. The saturation draw picks the colour between the two bounds, the
+// brightness draw scales it by the interpolated w, and w becomes 1.
+inline Vector4 DebrisColourRandomiser::Randomise(CgsNumeric::Random& lRandom)
+{
+    const VecFloat lSaturationLerp   = lRandom.RandomVecFloat();   // DWARF BrnEffectsUtils.h:202
+    const VecFloat lBrightnessLerp   = lRandom.RandomVecFloat();   // DWARF h:203
+    const Vector4  lRandomSaturation = mMinSaturationBrightness + mDiffSaturationBrightness * lSaturationLerp;   // DWARF h:204
+    const Vector4  lRandomBrightness = mMinSaturationBrightness + mDiffSaturationBrightness * lBrightnessLerp;   // DWARF h:205
+
+    Vector4 lFinalColour = lRandomSaturation * lRandomBrightness.GetW();   // DWARF h:207
+    lFinalColour.SetW(rw::math::vpu::GetVecFloat_One());
+    return lFinalColour;
+}
 
 } // namespace Utils
 } // namespace BrnEffects

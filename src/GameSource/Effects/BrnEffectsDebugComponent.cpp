@@ -77,20 +77,6 @@ namespace BrnEffects
     // EffectsModule::KU_MAX_JUNKYARD_VFX; named locally so the asserts read naturally).
     static const u32 KU_MAX_JUNKYARD_VFX = EffectsModule::KU_MAX_JUNKYARD_VFX;
 
-    // ------------------------------------------------------------------------------------
-    // EffectsDebugJumping / EffectsDebugProps constructors (declared in the header).
-    // ARTIST folds these member defaults into EffectsModule's C++ constructor
-    // at827E366C..3684. SetupJumpMenu/SetupPropMenu only register the live fields.
-    // ------------------------------------------------------------------------------------
-    EffectsDebugJumping::EffectsDebugJumping()
-    {
-        mbForceJumping = false;
-        mfJumpLandingSparkSpeed = 50.0f;
-        mfLandingSparksTime = 0.1f;
-        mfVapourDelayTime = 0.2f;
-        mfVapourRampTime = 0.2f;
-    }
-    EffectsDebugProps::EffectsDebugProps() : mbEnable(false), mMaterialIndex(0) {}
 
     // ====================================================================================
     // Construct - X360 0x82278C98

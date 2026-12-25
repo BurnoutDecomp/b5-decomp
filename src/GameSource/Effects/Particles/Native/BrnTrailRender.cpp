@@ -78,7 +78,6 @@ namespace Native
     //   kvOneOverTrailBaseLife  thunk 0x82C4AEA8 -> unk_82FAB920, splat(0.1 = 0x82004014) = 1 / krTrailBaseLife
     const ::Vector3  kvHalfTrailSize(0.125f, 0.125f, 0.125f);
     const ::Vector3  kvMinusHalfTrailSize = -kvHalfTrailSize;
-    const f32        krTrailBaseLife = 10.0f;
     const VecFloat   kvOneOverTrailBaseLife(1.0f / krTrailBaseLife);
 
     namespace

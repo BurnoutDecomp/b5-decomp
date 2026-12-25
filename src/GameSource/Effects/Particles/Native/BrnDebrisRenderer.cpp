@@ -80,7 +80,7 @@ namespace Native
 
     // :64 thunk 0x82C4AC20 (unk_82FAB910): the four full lifetimes, KAF_DEBRIS_LIFETIMES (:51), loaded as
     // 0x820054D0 / 0x82013FD0 / 0x82013FCC / 0x82004A20 (7, 9.000000954, 7.999999046, 10). RenderDebrisArray reads it.
-    const rw::math::vpu::Vector4 K_VECTOR4_DEBRIS_LIFETIMES(7.0f, 9.000000953674316f, 7.999999046325684f, 10.0f);
+    const rw::math::vpu::Vector4 K_VECTOR4_DEBRIS_LIFETIMES(krDebrisLifetimeMin, 9.000000953674316f, 7.999999046325684f, krDebrisLifetimeMax);
 
     // :69 thunk 0x82C4AC68 (unk_82FAB8E0): 0.5 / 0x82004D04 / 0x82005548 / 0x82009BA0 = (0.5, 1.5, 2.5, 3.5).
     const rw::math::vpu::Vector4 K_VECTOR4_INITIALINDICES(0.5f, 1.5f, 2.5f, 3.5f);
@@ -89,19 +89,19 @@ namespace Native
     {
         // eDebrisArray_Coloured
         { "lowres_debris.rf3",     400, 10.0f,  0.2f,  1.0f, 0.2f,
-          rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f), KV_DEBRIS_BOUNCINESS,        0.1f,   0.8f },
+          rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f), KV_DEBRIS_BOUNCINESS,        0.1f,   KF_DEBRIS_DEFAULT_DRAG_RESISTANCE },
         // eDebrisArray_Shiny
         { "lowres_debris.rf3",     300, 10.0f,  0.2f,  0.7f, 0.3f,
-          rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f), KV_DEBRIS_BOUNCINESS * 0.9f,    0.1f,   0.8f },
+          rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f), KV_DEBRIS_BOUNCINESS * 0.9f,    0.1f,   KF_DEBRIS_DEFAULT_DRAG_RESISTANCE },
         // eDebrisArray_Dark
         { "lowres_debris.rf3",     400,  1.0f,  0.01f, 0.5f, 0.2f,
-          rw::math::vpu::Vector4(0.5f, 0.5f, 0.5f, 1.0f), KV_DEBRIS_BOUNCINESS * 0.8f,    0.1f,   0.8f },
+          rw::math::vpu::Vector4(0.5f, 0.5f, 0.5f, 1.0f), KV_DEBRIS_BOUNCINESS * 0.8f,    0.1f,   KF_DEBRIS_DEFAULT_DRAG_RESISTANCE },
         // eDebrisArray_HighDetail
         { "highres_debris_02.rf3", 100, 10.0f,  0.2f,  1.0f, 0.2f,
-          rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f), KV_DEBRIS_BOUNCINESS * 0.5f,    0.1f,   0.8f },
+          rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f), KV_DEBRIS_BOUNCINESS * 0.5f,    0.1f,   KF_DEBRIS_DEFAULT_DRAG_RESISTANCE },
         // eDebrisArray_Glass
         { "Glass_debris.rf3",      400, 50.0f, 50.0f,  1.0f, 0.6f,
-          rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f), KV_DEBRIS_BOUNCINESS * 0.8f,    0.001f, 0.8f },
+          rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f), KV_DEBRIS_BOUNCINESS * 0.8f,    0.001f, KF_DEBRIS_DEFAULT_DRAG_RESISTANCE },
     };
 
     // ------------------------------------------------------------------------
@@ -257,10 +257,8 @@ namespace Native
 
     namespace
     {
-        const char kDebrisRendererSource[] =
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/Native/BrnDebrisRenderer.cpp";
-        const char kBucketSource[] = "..\\..\\..\\GameSource\\Effects/Particles/Native/FXBuckets.h";
-
+#define kDebrisRendererSource CGS_ARTIST_UNITY_BRNDEBRISRENDERER_CPP_FILE
+#define kBucketSource "..\\..\\..\\GameSource\\Effects/Particles/Native/FXBuckets.h"
         CGS_STATIC_ASSERT((sizeof(BrnDebris) == 0x50), "ARTIST debris particle stride");
         CGS_STATIC_ASSERT((offsetof(BrnDebrisArray::DebrisBucket, maParticleBirthTimes) == 0x10),
             "ARTIST debris birth times");
@@ -354,16 +352,15 @@ namespace Native
 
         const __vector4 time = SplatFloat(currentTime);
         const __vector4 inverseFadeIn = SplatFloat(1.0f / params->mfFadeInTime);
-        const __vector4 fadeOutRate = SplatFloat(1.25f);
+        const __vector4 fadeOutRate = SplatFloat(1.0f / krDebrisFadeOutDuration);
         const __vector4 radiansToCycles = SplatFloat(0.15915493667125702f);
         const __vector4 one = SplatFloat(1.0f);
         const __vector4 zero = __vspltisw(0);
         const Vector4 defaultAxis(0.0f, 1.0f, 0.0f, 0.0f);
-        const Vector4 firstIndices(0.5f, 1.5f, 2.5f, 3.5f);
+        const Vector4 firstIndices = K_VECTOR4_INITIALINDICES;
         const __vector4 step = __vcfsx(__vspltisw(4), 0);
-        const Vector4 fullLifetimeLanes(7.0f, 9.000000953674316f, 7.999999046325684f, 10.0f);
-        const __vector4 lifetime = fullLifetime ? fullLifetimeLanes.mV
-            : __vmulfp(fullLifetimeLanes.mV, SplatFloat(0.2f));
+        const __vector4 lifetime = fullLifetime ? K_VECTOR4_DEBRIS_LIFETIMES.mV
+            : __vmulfp(K_VECTOR4_DEBRIS_LIFETIMES.mV, K_VECTOR4_LIFETIME_60HZ_SCALE.mV);
 
         Matrix44 transforms[BrnGraphics::Im3dTexPlusLighting::KU_NUM_TRANSFORMS];
         for (const BrnDebrisArray::DebrisBucket* bucket = array->Buckets(); bucket;

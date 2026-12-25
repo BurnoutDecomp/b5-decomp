@@ -70,9 +70,9 @@ namespace CgsNumeric
             lX = rw::math::vpu::Min(lX, lOneMinusX);
             lX += K_TRIG_VECTOR4_MINUS_QUARTER;
             const rw::math::vpu::Vector4 lX2 = lX * lX;
-            rw::math::vpu::Vector4 lResult =
-                rw::math::vpu::MultAdd(lX2, rw::math::vpu::MultAdd(lX2, K_TRIGFAST_VECTOR4_COS4_COEFF5, K_TRIGFAST_VECTOR4_COS4_COEFF3),
-                                       K_TRIGFAST_VECTOR4_COS4_COEFF1) * lX;
+            rw::math::vpu::Vector4 lResult = rw::math::vpu::MultAdd(lX2, K_TRIGFAST_VECTOR4_COS4_COEFF5, K_TRIGFAST_VECTOR4_COS4_COEFF3);
+            lResult = rw::math::vpu::MultAdd(lX2, lResult, K_TRIGFAST_VECTOR4_COS4_COEFF1);
+            lResult *= lX;
             return lResult;
         }
     };

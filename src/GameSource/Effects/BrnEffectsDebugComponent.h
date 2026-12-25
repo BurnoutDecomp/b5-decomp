@@ -45,7 +45,15 @@ namespace BrnEffects
     // spark speed, +8 landing spark time, +0xC vapour start delay, +0x10 vapour ramp.
     struct EffectsDebugJumping
     {
-        EffectsDebugJumping();
+        // In the header: ARTIST expands both constructors into EffectsModule's (0x827E366C..0x827E3684).
+        EffectsDebugJumping()
+        {
+            mbForceJumping = false;
+            mfJumpLandingSparkSpeed = 50.0f;
+            mfLandingSparksTime = 0.1f;
+            mfVapourDelayTime = 0.2f;
+            mfVapourRampTime = 0.2f;
+        }
 
         bool  IsForceJumping() const   { return mbForceJumping; }
         f32   LandingSparksTime() const{ return mfLandingSparksTime; }
@@ -63,7 +71,7 @@ namespace BrnEffects
     // The "Props" sub-menu's edited values. DWARF home BrnEffectsDebugComponent.h:87.
     struct EffectsDebugProps
     {
-        EffectsDebugProps();
+        EffectsDebugProps() : mbEnable(false), mMaterialIndex(0) {}
 
         bool mbEnable;        // +0x00 ("Force Props")
         u32  mMaterialIndex;  // +0x04 ("Material Index")

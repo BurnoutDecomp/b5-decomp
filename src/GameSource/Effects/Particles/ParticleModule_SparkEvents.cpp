@@ -43,6 +43,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                       // CGS_ASSERT
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"// StartMonitor / StopMonitor
 #include "GameSource/Effects/Particles/ParticleCpuMonitors.h"            // gaCpuMonitors
+#include "GameShared/GameClasses/Numeric/CgsTrig.h"                       // TrigFunctions<TrigBaseFunctions5>::SinCos2
 #include "GameSource/Effects/BrnEffectsUtils.h"                          // Vector3Randomiser
 #include "GameSource/Effects/BrnEffectsDebrisColourRandomiser.h"         // Utils::DebrisColourRandomiser (the burst's colours)
 
@@ -66,111 +67,6 @@ namespace BrnParticle
     // reads through the unity: the PS3 body of HandleSpawnSparksAlongLineEvent loads kvPositionOffset at
     // ParticleModule.cpp:1387, and ARTIST's loads 0x82FAB950 at 0x8229A32C, the global CRT slot 0x82CD02CC sets
     // before EffectsModule.cpp's shower controllers.
-
-    // ---------------------------------------------------------------------------------------------
-    // HandleSpawnSparkShowerFromPointEvent's constants and VMX idioms (FX-CRASHVFX 2026-09-24).
-    // ---------------------------------------------------------------------------------------------
-    // flt_82001D9C -- the reflection amount is doubled before it scales the frame's x axis
-    // (`fmuls f0, f13, f0` at 0x82299D7C): a spark heading INTO the surface loses 2 * amount of its
-    // into-the-surface speed, i.e. amount 1.0 is a mirror bounce.
-    // flt_820139F8 -- one 60 Hz frame (0x3C888889): the burst's sparks are spread back in time over
-    // it, each spawned (1/60) / count earlier than the one before (`fdivs f28, f0, f13`).
-    // The CgsNumeric::TrigBaseFunctions5 sin/cos polynomial the shower evaluates its two angles
-    // with -- every one a CRT-initialised .bss splat (thunk cited), the same seven the simple-particle
-    // quad builder reads (ShadedRotatingRenderMethod.cpp):
-    //   0x8307A680 1/2pi (0x82C6EB00)   0x8307A590 (-0.25, 0, -0.25, 0) (0x82C6EBC8)
-    //   0x8307A3C0 1.0   (0x82C6EB78)   0x8307A560 -0.25 (0x82C6EBA0)
-    //   0x8307A670 C5    (0x82C6F150)   0x8307A3B0 C3    (0x82C6F128)   0x8307A5F0 C1 (0x82C6F100)
-
-    namespace
-    {
-        // vnmsubfp: -(a*c - b), rounded ONCE, then NEGATED -- zeros too (a QNaN keeps its sign).
-        inline f32 ShowerVnmsub(f32 lfA, f32 lfC, f32 lfB)
-        {
-            return BrnParticleMath::VpuNegativeMultiplySubtract(lfA, lfC, lfB);
-        }
-
-        // vminfp: a NaN operand propagates (AltiVec: "the result is a QNaN"), the first one first.
-        inline f32 ShowerVMin(f32 lfA, f32 lfB)
-        {
-            if (lfA != lfA) return lfA;
-            if (lfB != lfB) return lfB;
-            return (lfA < lfB) ? lfA : lfB;
-        }
-
-        // vrefp + two Newton-Raphson steps (vnmsubfp 1 - est*x, vmaddfp est + est*r). FLAG (model):
-        // the hardware estimate is taken as its correctly rounded value; the refinements pin it.
-        inline f32 ShowerRefinedRecip(f32 lfX)
-        {
-            f32 lfEstimate = static_cast<f32>(1.0 / static_cast<f64>(lfX));
-            for (u32 luStep = 0; luStep < 2u; ++luStep)
-                lfEstimate = BrnParticleMath::VpuMultiplyAdd(lfEstimate, ShowerVnmsub(lfEstimate, lfX, 1.0f), lfEstimate);
-            return lfEstimate;
-        }
-
-        // vmsum3fp128 (one rounding of the exact dot -- FLAG (model), as EffectsModule's Dot3),
-        // then vrsqrtefp + two steps, and the vcmpeqfp / vsel that maps a zero vector to 0.
-        inline f32 ShowerGuardedLength3(const Vector3& lrv)
-        {
-            const f32 lfSquared = static_cast<f32>(static_cast<f64>(lrv.mV.x) * lrv.mV.x + static_cast<f64>(lrv.mV.y) * lrv.mV.y
-                                                 + static_cast<f64>(lrv.mV.z) * lrv.mV.z);
-            if (lfSquared == 0.0f)
-                return 0.0f;
-            f32 lfEstimate = static_cast<f32>(1.0 / std::sqrt(static_cast<f64>(lfSquared)));
-            for (u32 luStep = 0; luStep < 2u; ++luStep)
-            {
-                const f32 lfEstimateSquared = lfEstimate * lfEstimate;
-                const f32 lfHalf            = lfEstimate * 0.5f;
-                lfEstimate = BrnParticleMath::VpuMultiplyAdd(lfHalf, ShowerVnmsub(lfSquared, lfEstimateSquared, 1.0f), lfEstimate);
-            }
-            return lfSquared * lfEstimate;
-        }
-
-        inline f32 ShowerDot3(const Vector3& lrA, const Vector3& lrB)
-        {
-            return static_cast<f32>(static_cast<f64>(lrA.mV.x) * lrB.mV.x + static_cast<f64>(lrA.mV.y) * lrB.mV.y
-                                  + static_cast<f64>(lrA.mV.z) * lrB.mV.z);
-        }
-
-        // One lane of the sin/cos polynomial, step for step and FUSED where the console fuses:
-        //   x = angle * 1/2pi + phase        vmaddfp
-        //   t = min(x - floor(x), 1 - (x - floor(x))) - 0.25     vrfim / vsubfp / vsubfp / vminfp / vaddfp
-        //   p = (t^2 * (t^2 * C5 + C3) + C1) * t                 vmulfp128 / vmaddfp / vmaddfp / vmulfp128
-        // Phase -0.25 gives sin(angle), phase 0 gives cos(angle).
-        inline f32 ShowerSinCosLane(f32 lfAngle, f32 lfPhase)
-        {
-            const f32 lfX        = BrnParticleMath::VpuMultiplyAdd(lfAngle, 0.15915493667125702f, lfPhase);
-            const f32 lfFraction = lfX - std::floor(lfX);
-            const f32 lfT        = ShowerVMin(lfFraction, 1.0f /* 0x8307A3C0 */ - lfFraction) + (-0.25f) /* 0x8307A560 */;
-            const f32 lfT2       = lfT * lfT;
-            const f32 lfInner    = BrnParticleMath::VpuMultiplyAdd(lfT2, (-71.17897033691406f) /* 0x8307A670 */, 40.897369384765625f /* 0x8307A3B0 */);
-            const f32 lfPoly     = BrnParticleMath::VpuMultiplyAdd(lfT2, lfInner, (-6.278042793273926f) /* 0x8307A5F0 */);
-            return lfPoly * lfT;
-        }
-
-        // vmaddfp across four lanes: a * splat(s) + b.
-        inline Vector3 ShowerMulAdd(const Vector3& lrA, f32 lfScale, const Vector3& lrB)
-        {
-            Vector3 lv;
-            lv.mV.x = BrnParticleMath::VpuMultiplyAdd(lrA.mV.x, lfScale, lrB.mV.x);
-            lv.mV.y = BrnParticleMath::VpuMultiplyAdd(lrA.mV.y, lfScale, lrB.mV.y);
-            lv.mV.z = BrnParticleMath::VpuMultiplyAdd(lrA.mV.z, lfScale, lrB.mV.z);
-            lv.mV.w = BrnParticleMath::VpuMultiplyAdd(lrA.mV.w, lfScale, lrB.mV.w);
-            return lv;
-        }
-
-        // vmulfp across four lanes by a splat.
-        inline Vector3 ShowerScale(const Vector3& lrA, f32 lfScale)
-        {
-            Vector3 lv;
-            lv.mV.x = lrA.mV.x * lfScale;
-            lv.mV.y = lrA.mV.y * lfScale;
-            lv.mV.z = lrA.mV.z * lfScale;
-            lv.mV.w = lrA.mV.w * lfScale;
-            return lv;
-        }
-    }
-
 
     // ---------------------------------------------------------------------------------------------
     // ProcessEventQueue @0x8229C418 (DWARF ParticleModule.h:576).
@@ -243,7 +139,7 @@ namespace BrnParticle
                     // the records follow the 16-byte event header (ARTIST 0x8229C514 `addi r26,r28,0x10`), and the
                     // DWARF event type carries the count only, so the buffer is reached through the raw byte pointer.
                     const DebrisBatchSpawnEvent* lpSpawnEvent = static_cast<const DebrisBatchSpawnEvent*>(lpEvent);
-                    const u8* lpRawBuffer = reinterpret_cast<const u8*>(lpSpawnEvent) + offsetof(DebrisBatchSpawnEvent, maDebris);
+                    const u8* lpRawBuffer = reinterpret_cast<const u8*>(lpSpawnEvent) + sizeof(DebrisBatchSpawnEvent);
                     const DebrisBatchSpawnEvent::DebrisSpawnData* lpSpawnBuffer =
                         reinterpret_cast<const DebrisBatchSpawnEvent::DebrisSpawnData*>(lpRawBuffer);
                     for (u16 luDebris = 0; luDebris < lpSpawnEvent->mu16DebrisCount; ++luDebris)
@@ -318,152 +214,109 @@ namespace BrnParticle
     //     evaluated at an age outside the blur window and cull.
     // ---------------------------------------------------------------------------------------------
     void ParticleModule::HandleSpawnSparksAlongLineEvent(const SpawnSparksAlongLineEvent* lpEvent,
-                                                         const ParticleRenderData& lrRenderData)
+                                                         const ParticleRenderData& lRenderData)
     {
-        CGS_ASSERT_AT(lpEvent != 0, "lpEvent != NULL", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1288);                  // ParticleModule.cpp:1288
+        CGS_ASSERT_AT(lpEvent != 0, "lpEvent != NULL", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1288);
 
-        // f27 / f26, hoisted out of both loops by the console exactly as they are here.
-        const f32 lfRenderTime = lrRenderData.mfCurrentTime;                             // r18 + 8
-        const f32 lfRingTime   = mParticleRenderJobDataSparks.mSparkFrameDataSet.GetFrame(0).mfTimeStamp;       // +0x250B0
+        // PROVISIONAL NAMES, X360-only temporaries as in HandleSpawnSparksFromPointEvent below: ARTIST reads both before the
+        // loops (0x8229A19C / 0x8229A1C0).
+        const f32 lfRenderTime = lRenderData.mfCurrentTime;
+        const f32 lfRingTime   = mParticleRenderJobDataSparks.mSparkFrameDataSet.GetFrame(0).mfTimeStamp;
 
-        // (1) the speed ramp.
-        const Vector3& lrEventVelocity = lpEvent->mvVelocity;
-        const f32 lfSpeed = sqrtf(lrEventVelocity.mV.x * lrEventVelocity.mV.x
-                                + lrEventVelocity.mV.y * lrEventVelocity.mV.y
-                                + lrEventVelocity.mV.z * lrEventVelocity.mV.z);
-        const f32 lfSpreadScale = (lfSpeed > 50.0f)   // 0x820138DC
-                                ? 1.0f
-                                : lfSpeed * 0.02f;   // 0x82005574
+        BrnEffects::Utils::Vector3Randomiser lPosRandomiser;
+        BrnEffects::Utils::Vector3Randomiser lVelRandomiser;
+        BrnEffects::Utils::Vector3Randomiser lVelInheritanceRandomiser;
+        Vector3 lvStep;
+        Vector3 lvRandomisedVelocity;
+        Vector3 lvRandomisedSpawnPos;
+        Vector3 lvVelocityRandomness;
+        Vector3 lvStartPosLoop;
+        f32     lrLength;
+        f32     lrHeightAboveGroundLoop;
+        s32     lnNumSparks;
+        s32     lnSparksLoops;
+        bool    lbSpawnIntoCrashBank = false;
 
-        const bool lbIsBodyPartContact =
-            (lpEvent->meSparkType == Native::eSparkArray_BodyPart_Contact);
-
-        Vector3 lvSpreadMin;
-        Vector3 lvSpreadMax;
-        if (lbIsBodyPartContact)
+        // The spread scales with the contact's speed: full width above 50.0f (0x820138DC), linear below it
+        // (0.02f = 1/50, 0x82005574).
+        lrLength = rw::math::vpu::Magnitude(lpEvent->mvVelocity);
+        if (lrLength > 50.0f)   // 0x820138DC
         {
-            lvSpreadMin.mV.x = -1.7f; lvSpreadMin.mV.y = 5.9f;   // 0x8200D588 / 0x82013A88
-            lvSpreadMin.mV.z = -4.6f; lvSpreadMin.mV.w = 0.0f;   // 0x82013A84
-            lvSpreadMax.mV.x = 1.8f; lvSpreadMax.mV.y = 10.0f;   // 0x82013A80 / 0x82004A20
-            lvSpreadMax.mV.z = -10.0f; lvSpreadMax.mV.w = 0.0f;   // 0x82013A7C
+            lvVelocityRandomness = rw::math::vpu::GetVector3_One();
         }
         else
         {
-            lvSpreadMin.mV.x = -3.0f;    lvSpreadMin.mV.y = 0.5f;   // 0x820139E8 / 0x82001DA0
-            lvSpreadMin.mV.z = -3.0f;    lvSpreadMin.mV.w = 0.0f;   // 0x820139E8
-            lvSpreadMax.mV.x = 3.0f;    lvSpreadMax.mV.y = 13.0f;   // 0x8200DD24 / 0x820139EC
-            lvSpreadMax.mV.z = 3.0f;    lvSpreadMax.mV.w = 0.0f;   // 0x8200DD24
+            lvVelocityRandomness = VecFloat(lrLength * 0.02f).mV;   // 0x82005574
         }
 
-        Vector3 lvScaledMin, lvScaledMax;
-        lvScaledMin.mV.x = lvSpreadMin.mV.x * lfSpreadScale; lvScaledMin.mV.y = lvSpreadMin.mV.y * lfSpreadScale;
-        lvScaledMin.mV.z = lvSpreadMin.mV.z * lfSpreadScale; lvScaledMin.mV.w = lvSpreadMin.mV.w * lfSpreadScale;
-        lvScaledMax.mV.x = lvSpreadMax.mV.x * lfSpreadScale; lvScaledMax.mV.y = lvSpreadMax.mV.y * lfSpreadScale;
-        lvScaledMax.mV.z = lvSpreadMax.mV.z * lfSpreadScale; lvScaledMax.mV.w = lvSpreadMax.mV.w * lfSpreadScale;
-
-        BrnEffects::Utils::Vector3Randomiser lVelocitySpread;      // var_150 / var_140
-        lVelocitySpread.Prepare(lvScaledMin, lvScaledMax);
-
-        BrnEffects::Utils::Vector3Randomiser lPositionJitter;      // var_170 / var_160
-        lPositionJitter.Prepare(-kvPositionOffset, kvPositionOffset);   // DWARF: operator-, then Prepare
-
-        // The velocity the spark inherits from the contact, drawn once per spark between
-        // mfVelocityInheritanceMin * v and mfVelocityInheritanceMax * v (v123 / v122 -- the
-        // console keeps this pair in registers instead of on the stack, which is why its Prepare
-        // shows up as two vmulfp128s and a vsubfp rather than two stvx128s).
-        Vector3 lvInheritMin, lvInheritMax;
-        lvInheritMin.mV.x = lrEventVelocity.mV.x * lpEvent->mfVelocityInheritanceMin;
-        lvInheritMin.mV.y = lrEventVelocity.mV.y * lpEvent->mfVelocityInheritanceMin;
-        lvInheritMin.mV.z = lrEventVelocity.mV.z * lpEvent->mfVelocityInheritanceMin;
-        lvInheritMin.mV.w = lrEventVelocity.mV.w * lpEvent->mfVelocityInheritanceMin;
-        lvInheritMax.mV.x = lrEventVelocity.mV.x * lpEvent->mfVelocityInheritanceMax;
-        lvInheritMax.mV.y = lrEventVelocity.mV.y * lpEvent->mfVelocityInheritanceMax;
-        lvInheritMax.mV.z = lrEventVelocity.mV.z * lpEvent->mfVelocityInheritanceMax;
-        lvInheritMax.mV.w = lrEventVelocity.mV.w * lpEvent->mfVelocityInheritanceMax;
-
-        BrnEffects::Utils::Vector3Randomiser lVelocityInheritance;
-        lVelocityInheritance.Prepare(lvInheritMin, lvInheritMax);
-
-        Native::SparkArray& lrArray = maSparks[lpEvent->meSparkType];   // this + 0x94D0 + type*0x90
-
-        // (3) the regular pass, then the crash-bank pass when the contact is a crash.
-        bool      lbUseCrashBank = false;
-        const s32 liNumPasses    = lpEvent->mbIsCrashing ? 2 : 1;
-
-        for (s32 liPass = 0; liPass < liNumPasses; ++liPass)
+        Vector3 lvSparkMinVel;
+        Vector3 lvSparkMaxVel;
+        if (lpEvent->meSparkType != Native::eSparkArray_BodyPart_Contact)
         {
-            // Re-read per pass, exactly as the console does at loc_8229A40C.
-            s32 liRemaining = static_cast<s32>(lpEvent->mfNumSparks);   // fctiwz: round toward zero
+            lvSparkMinVel.Set(-3.0f, 0.5f, -3.0f);   // 0x820139E8 / 0x82001DA0
+            lvSparkMaxVel.Set(3.0f, 13.0f, 3.0f);    // 0x8200DD24 / 0x820139EC
+        }
+        else
+        {
+            lvSparkMinVel.Set(-1.7f, 5.9f, -4.6f);   // 0x8200D588 / 0x82013A88 / 0x82013A84
+            lvSparkMaxVel.Set(1.8f, 10.0f, -10.0f);  // 0x82013A80 / 0x82004A20 / 0x82013A7C
+        }
+        lvSparkMinVel *= lvVelocityRandomness;
+        lvSparkMaxVel *= lvVelocityRandomness;
 
-            if (liRemaining > 0)
+        lVelRandomiser.Prepare(lvSparkMinVel, lvSparkMaxVel);
+        lPosRandomiser.Prepare(-kvPositionOffset, kvPositionOffset);
+        lVelInheritanceRandomiser.Prepare(lpEvent->mvVelocity * lpEvent->mfVelocityInheritanceMin,
+                                          lpEvent->mvVelocity * lpEvent->mfVelocityInheritanceMax);
+
+        // A crashing contact spawns the whole line twice: into the regular bank, then into the crash bank.
+        for (lnSparksLoops = 0; lnSparksLoops < (lpEvent->mbIsCrashing ? 2 : 1); ++lnSparksLoops)
+        {
+            lnNumSparks = static_cast<s32>(lpEvent->mfNumSparks);
+
+            if (lnNumSparks > 0)
             {
-                Vector3 lvPoint         = lpEvent->mvStartPos;                       // v125
-                f32     lfHeightAbove   = lpEvent->mfHeightAboveGroundOfStartPos;    // f31
+                lvStep = (lpEvent->mvEndPos - lpEvent->mvStartPos) / VecFloat(static_cast<f32>(lnNumSparks));
+                lvStartPosLoop = lpEvent->mvStartPos;
+                lrHeightAboveGroundLoop = lpEvent->mfHeightAboveGroundOfStartPos;
 
-                const f32 lfOneOverCount = 1.0f / static_cast<f32>(liRemaining);
-                Vector3 lvStep;
-                lvStep.mV.x = (lpEvent->mvEndPos.mV.x - lvPoint.mV.x) * lfOneOverCount;
-                lvStep.mV.y = (lpEvent->mvEndPos.mV.y - lvPoint.mV.y) * lfOneOverCount;
-                lvStep.mV.z = (lpEvent->mvEndPos.mV.z - lvPoint.mV.z) * lfOneOverCount;
-                lvStep.mV.w = (lpEvent->mvEndPos.mV.w - lvPoint.mV.w) * lfOneOverCount;
-
+                // lnNumSparks steps, so lnNumSparks + 1 sparks: one on each end of the line.
                 do
                 {
-                    // ⚠ DRAW ORDER IS PART OF THE BEHAVIOUR -- one shared LCG feeds all of these,
-                    // so re-ordering them changes every spark. The console draws the inheritance
-                    // first (inline, before the RandomiseXYZ call it then makes), then the spread,
-                    // then -- only for non-body-part types -- the position jitter, then the size.
-                    const Vector3 lvInherited = lVelocityInheritance.RandomInterpolate(mRandom);
-                    const Vector3 lvSpread    = lVelocitySpread.RandomiseXYZ(mRandom);
+                    lvRandomisedVelocity = lVelRandomiser.RandomiseXYZ(mRandom) + lVelInheritanceRandomiser.RandomInterpolate(mRandom);
 
-                    Vector3 lvVelocity;
-                    lvVelocity.mV.x = lvSpread.mV.x + lvInherited.mV.x;
-                    lvVelocity.mV.y = lvSpread.mV.y + lvInherited.mV.y;
-                    lvVelocity.mV.z = lvSpread.mV.z + lvInherited.mV.z;
-                    lvVelocity.mV.w = lvSpread.mV.w + lvInherited.mV.w;
-
-                    Vector3 lvSpawnPosition = lvPoint;
-                    if (!lbIsBodyPartContact)
+                    if (lpEvent->meSparkType == Native::eSparkArray_BodyPart_Contact)
                     {
-                        const Vector3 lvJitter = lPositionJitter.RandomiseXYZ(mRandom);
-                        lvSpawnPosition.mV.x += lvJitter.mV.x;
-                        lvSpawnPosition.mV.y += lvJitter.mV.y;
-                        lvSpawnPosition.mV.z += lvJitter.mV.z;
-                        lvSpawnPosition.mV.w += lvJitter.mV.w;
+                        lvRandomisedSpawnPos = lvStartPosLoop;
+                    }
+                    else
+                    {
+                        lvRandomisedSpawnPos = lvStartPosLoop + lPosRandomiser.RandomiseXYZ(mRandom);
                     }
 
-                    // The monitor set is re-selected per spark (the console reloads muFlags each
-                    // iteration); +8 in ParticleCpuMonitors is miSpawnSpark.
-                    const ParticleCpuMonitors& lrMonitors =
-                        ((lrRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate) != 0)
-                            ? gaCpuMonitors[1] : gaCpuMonitors[0];
-                    const s32 liMonitor = lrMonitors.miSpawnSpark;
+                    {
+                        const ParticleCpuMonitors& lCpuMonitors =
+                            ((lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate) != 0)
+                                ? gaCpuMonitors[1] : gaCpuMonitors[0];
+                        CgsDev::PerfMonCpuHelper lMonitor(lCpuMonitors.miSpawnSpark);
 
-                    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
+                        maSparks[lpEvent->meSparkType].SpawnSpark(lvRandomisedSpawnPos,
+                                                                  lvRandomisedVelocity,
+                                                                  mRandom.RandomFloat(0.85f, 1.0f),   // 0x82013A78 / 0x82001C98
+                                                                  lpEvent->mfCurrentTime,
+                                                                  lfRenderTime,
+                                                                  lfRingTime,
+                                                                  lrHeightAboveGroundLoop,
+                                                                  lbSpawnIntoCrashBank);
+                    }
 
-                    const f32 lfSize = mRandom.RandomFloat(0.85f, 1.0f);   // 0x82013A78 / 0x82001C98
-
-                    lrArray.SpawnSpark(lvSpawnPosition,
-                                       lvVelocity,
-                                       lfSize,
-                                       lpEvent->mfCurrentTime,   // f2
-                                       lfRenderTime,             // f3
-                                       lfRingTime,               // f4
-                                       lfHeightAbove,            // f5
-                                       lbUseCrashBank);          // r9
-
-                    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
-
-                    lfHeightAbove += lvStep.mV.y;
-                    lvPoint.mV.x += lvStep.mV.x;
-                    lvPoint.mV.y += lvStep.mV.y;
-                    lvPoint.mV.z += lvStep.mV.z;
-                    lvPoint.mV.w += lvStep.mV.w;
+                    lrHeightAboveGroundLoop += lvStep.GetY();
+                    lvStartPosLoop += lvStep;
                 }
-                while (liRemaining-- != 0);   // (2) N + 1 samples -- see the banner
+                while (lnNumSparks--);
             }
 
-            lbUseCrashBank = true;            // `li r24, 1` at the bottom of every pass
+            lbSpawnIntoCrashBank = true;
         }
     }
 
@@ -610,116 +463,101 @@ namespace BrnParticle
     //     which then steps BACK by (1/60) / count per spark.
     // ---------------------------------------------------------------------------------------------
     void ParticleModule::HandleSpawnSparkShowerFromPointEvent(const SpawnSparkShowerFromPointEvent* lpEvent,
-                                                              const ParticleRenderData& lrRenderData)
+                                                              const ParticleRenderData& lRenderData)
     {
-        CGS_ASSERT_AT(lpEvent->meSparkType >= 0 && lpEvent->meSparkType < Native::eSparkArray_Max,
+        CGS_ASSERT_AT(( lpEvent->meSparkType >= 0 ) && ( lpEvent->meSparkType < Native::eSparkArray_Max ),
                    "( lpEvent->meSparkType >= 0 ) && ( lpEvent->meSparkType < BrnParticle::Native::eSparkArray_Max )", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1190);
 
-        const Matrix44Affine& lrFrame = lpEvent->mTransform;
-        const f32 lfRenderTime = lrRenderData.mfCurrentTime;                            // f27 (r5 + 8)
-        const f32 lfRingTime   = mParticleRenderJobDataSparks.mSparkFrameDataSet.GetFrame(0).mfTimeStamp;      // f26 (+0x250B0)
-        const f32 lfGroundY    = lpEvent->mfGroundPositionY;                           // f25
+        // PROVISIONAL NAMES, X360-only temporaries as in HandleSpawnSparksFromPointEvent above.
+        const f32 lfRenderTime = lRenderData.mfCurrentTime;
+        const f32 lfRingTime   = mParticleRenderJobDataSparks.mSparkFrameDataSet.GetFrame(0).mfTimeStamp;
 
-        // v121 -- the reflection axis: x * (2 * amount).
-        const Vector3 lvReflectionAxis =
-            ShowerScale(lrFrame.xAxis, lpEvent->mfReflectionAmount * 2.0f /* 0x82001D9C */);
+        Native::SparkArray& lSparkArray = maSparks[lpEvent->meSparkType];
 
-        // The speed scale.
-        const f32 lfSpeed      = ShowerGuardedLength3(lpEvent->mVelocityToInherit);
-        const f32 lfSpeedScale =
-            ShowerVMin(1.0f, ShowerRefinedRecip(lpEvent->mfVelocityScaleSpeedThreshold) * lfSpeed);
+        const Vector3 lXAxis             = lpEvent->mTransform.GetX();
+        const Vector3 lYAxis             = lpEvent->mTransform.GetY();
+        const Vector3 lZAxis             = lpEvent->mTransform.GetZ();
+        const Vector3 lSpawnCentre       = lpEvent->mTransform.GetW();
+        const Vector3 lVelocityToInherit = lpEvent->mVelocityToInherit;
+        const Vector3 lReflectionVector  = lXAxis * VecFloat(lpEvent->mfReflectionAmount * 2.0f);   // 0x82001D9C
 
-        const Vector4& lrLateral = lpEvent->mLateralAngleMinMaxForwardAngleMinMax;
-        const Vector4& lrSpeeds  = lpEvent->mVelocityMinMaxInheritanceMinMax;
-        const Vector4& lrSizes   = lpEvent->mSparkSizeMinMaxSpawnRadiusXSpawnRadiusYZ;
+        const VecFloat lVehicleSpeed       = rw::math::vpu::Magnitude(lVelocityToInherit);
+        const VecFloat lSpeedThreshold     = VecFloat(lpEvent->mfVelocityScaleSpeedThreshold);
+        const VecFloat lSpawnVelocityScale = rw::math::vpu::Min(rw::math::vpu::GetVecFloat_One(), lVehicleSpeed / lSpeedThreshold);
 
-        // The direction randomiser (var_B0 / var_C0).
-        Vector4 lvDirectionMin;
-        lvDirectionMin.mV.x = lrLateral.mV.x;
-        lvDirectionMin.mV.y = lrLateral.mV.z;
-        lvDirectionMin.mV.z = lrSpeeds.mV.x * lfSpeedScale;
-        lvDirectionMin.mV.w = lrSpeeds.mV.z;
-        Vector4 lvDirectionMax;
-        lvDirectionMax.mV.x = lrLateral.mV.y;
-        lvDirectionMax.mV.y = lrLateral.mV.w;
-        lvDirectionMax.mV.z = lrSpeeds.mV.y * lfSpeedScale;
-        lvDirectionMax.mV.w = lrSpeeds.mV.w;
-        BrnEffects::Utils::Vector4Randomiser lDirectionRandomiser;
-        lDirectionRandomiser.Prepare(lvDirectionMin, lvDirectionMax);
+        const f32 lfGroundPositionY = lpEvent->mfGroundPositionY;
 
-        // The position / size randomiser (var_D0 / var_E0): the radii's negations are sign-bit
-        // flips (`vxor` with splat(0x80000000)).
-        Vector4 lvOffsetMin;
-        lvOffsetMin.mV.x = -lrSizes.mV.z;
-        lvOffsetMin.mV.y = -lrSizes.mV.w;
-        lvOffsetMin.mV.z = -lrSizes.mV.w;
-        lvOffsetMin.mV.w = lrSizes.mV.x;
-        Vector4 lvOffsetMax;
-        lvOffsetMax.mV.x = lrSizes.mV.z;
-        lvOffsetMax.mV.y = lrSizes.mV.w;
-        lvOffsetMax.mV.z = lrSizes.mV.w;
-        lvOffsetMax.mV.w = lrSizes.mV.y;
-        BrnEffects::Utils::Vector4Randomiser lOffsetRandomiser;
-        lOffsetRandomiser.Prepare(lvOffsetMin, lvOffsetMax);
+        BrnEffects::Utils::Vector4Randomiser lParamsARandomiser;   // lateral angle, forward angle, speed, inherited share
+        lParamsARandomiser.Prepare(
+            Vector4(lpEvent->mLateralAngleMinMaxForwardAngleMinMax.X(),
+                    lpEvent->mLateralAngleMinMaxForwardAngleMinMax.Z(),
+                    lpEvent->mVelocityMinMaxInheritanceMinMax.X() * lSpawnVelocityScale,
+                    lpEvent->mVelocityMinMaxInheritanceMinMax.Z()),
+            Vector4(lpEvent->mLateralAngleMinMaxForwardAngleMinMax.Y(),
+                    lpEvent->mLateralAngleMinMaxForwardAngleMinMax.W(),
+                    lpEvent->mVelocityMinMaxInheritanceMinMax.Y() * lSpawnVelocityScale,
+                    lpEvent->mVelocityMinMaxInheritanceMinMax.W()));
+
+        BrnEffects::Utils::Vector4Randomiser lParamsBRandomiser;   // x, y, z offset, spark size
+        lParamsBRandomiser.Prepare(
+            Vector4(-lpEvent->mSparkSizeMinMaxSpawnRadiusXSpawnRadiusYZ.Z(),
+                    -lpEvent->mSparkSizeMinMaxSpawnRadiusXSpawnRadiusYZ.W(),
+                    -lpEvent->mSparkSizeMinMaxSpawnRadiusXSpawnRadiusYZ.W(),
+                    lpEvent->mSparkSizeMinMaxSpawnRadiusXSpawnRadiusYZ.X()),
+            Vector4(lpEvent->mSparkSizeMinMaxSpawnRadiusXSpawnRadiusYZ.Z(),
+                    lpEvent->mSparkSizeMinMaxSpawnRadiusXSpawnRadiusYZ.W(),
+                    lpEvent->mSparkSizeMinMaxSpawnRadiusXSpawnRadiusYZ.W(),
+                    lpEvent->mSparkSizeMinMaxSpawnRadiusXSpawnRadiusYZ.Y()));
 
         const u32 luNumToSpawn = lpEvent->muNumToSpawn;
         CGS_ASSERT_AT(luNumToSpawn > 0, "luNumToSpawn > 0", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1230);
-        // fcfid of the zero-extended count, frsp, then (1/60) / count.
-        const f32 lfTimeStep = 0.0166666675f /* 0x820139F8 */ / static_cast<f32>(static_cast<f64>(luNumToSpawn));
-        f32 lfSpawnTime = lpEvent->mfCurrentTime;                                      // f31
 
-        Native::SparkArray& lrArray = maSparks[lpEvent->meSparkType];                // this + 0x94D0 + type*0x90
+        // The sparks are spread back in time over one 60 Hz frame (1/60, 0x820139F8).
+        f32 lfSpawnTime = lpEvent->mfCurrentTime;
+        const f32 lfSpawnTimeStep = (1.0f / 60.0f) / static_cast<f32>(luNumToSpawn);
 
-        for (u32 luRemaining = luNumToSpawn; luRemaining != 0u; --luRemaining)
+        for (u32 luCount = 0; luCount < luNumToSpawn; ++luCount)
         {
-            const Vector4 lvDirectionDraw = lDirectionRandomiser.RandomiseXYZW(mRandom);   // var_80
-            const Vector4 lvOffsetDraw    = lOffsetRandomiser.RandomiseXYZW(mRandom);      // var_70
+            const Vector4 lParamsA = lParamsARandomiser.RandomiseXYZW(mRandom);
+            const Vector4 lParamsB = lParamsBRandomiser.RandomiseXYZW(mRandom);
 
-            // (sinL, cosL, sinF, cosF): vmrghw (lat, lat, fwd, fwd) against the phase splat.
-            const f32 lfSinLateral = ShowerSinCosLane(lvDirectionDraw.mV.x, (-0.25f) /* 0x8307A590 */);
-            const f32 lfCosLateral = ShowerSinCosLane(lvDirectionDraw.mV.x, 0.0f /* 0x8307A590 */);
-            const f32 lfSinForward = ShowerSinCosLane(lvDirectionDraw.mV.y, (-0.25f) /* 0x8307A590 */);
-            const f32 lfCosForward = ShowerSinCosLane(lvDirectionDraw.mV.y, 0.0f /* 0x8307A590 */);
+            // (sin lateral, cos lateral, sin forward, cos forward)
+            const Vector4 lSinCosSinCos =
+                CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5>::SinCos2(lParamsA.GetVector());
+            const Vector3 lEmitterDirection = (lXAxis * lSinCosSinCos.X() + lYAxis * lSinCosSinCos.Y()) * lSinCosSinCos.W()
+                                            + lZAxis * lSinCosSinCos.Z();
 
-            // direction = (x * sinL + y * cosL) * cosF + z * sinF (0x8229A078..0x8229A08C).
-            const Vector3 lvAcross    = ShowerMulAdd(lrFrame.xAxis, lfSinLateral, ShowerScale(lrFrame.yAxis, lfCosLateral));
-            const Vector3 lvDirection = ShowerMulAdd(lvAcross, lfCosForward, ShowerScale(lrFrame.zAxis, lfSinForward));
+            const Vector3 lEmitterVelocity   = lEmitterDirection * lParamsA.Z();
+            const Vector3 lInheritedVelocity = lVelocityToInherit * lParamsA.W();
+            const Vector3 lSpawnVelocity     = lEmitterVelocity + lInheritedVelocity;
 
-            // velocity = direction * speed + inherit * share, then the reflection (0x8229A034,
-            // 0x8229A090..0x8229A0A0).
-            const Vector3 lvInherited = ShowerScale(lpEvent->mVelocityToInherit, lvDirectionDraw.mV.w);
-            const Vector3 lvLaunch    = ShowerMulAdd(lvDirection, lvDirectionDraw.mV.z, lvInherited);
-            const f32 lfInto          = ShowerVMin(ShowerDot3(lvLaunch, lrFrame.xAxis), 0.0f);
-            const Vector3 lvBounce    = ShowerScale(lvReflectionAxis, lfInto);
-            Vector3 lvVelocity;
-            lvVelocity.mV.x = lvLaunch.mV.x - lvBounce.mV.x;
-            lvVelocity.mV.y = lvLaunch.mV.y - lvBounce.mV.y;
-            lvVelocity.mV.z = lvLaunch.mV.z - lvBounce.mV.z;
-            lvVelocity.mV.w = lvLaunch.mV.w - lvBounce.mV.w;
+            // The part of the velocity heading into the surface is reflected.
+            const VecFloat lVelocityDotNormal = rw::math::vpu::Dot(lSpawnVelocity, lXAxis);
+            const VecFloat lClampedDot        = rw::math::vpu::Min(lVelocityDotNormal, rw::math::vpu::GetVecFloat_Zero());
+            const Vector3  lRestrictedSpawnVelocity = lSpawnVelocity - lReflectionVector * lClampedDot;
 
-            // position = w + x * ox + y * oy + z * oz (three fused steps, 0x8229A0A8..0x8229A0B8).
-            Vector3 lvPosition = ShowerMulAdd(lrFrame.xAxis, lvOffsetDraw.mV.x, lrFrame.wAxis);
-            lvPosition = ShowerMulAdd(lrFrame.yAxis, lvOffsetDraw.mV.y, lvPosition);
-            lvPosition = ShowerMulAdd(lrFrame.zAxis, lvOffsetDraw.mV.z, lvPosition);
-            const f32 lfHeightAbove = lvPosition.mV.y - lfGroundY;                         // f29
+            const Vector3 lSpawnPos = lSpawnCentre + lXAxis * lParamsB.X() + lYAxis * lParamsB.Y() + lZAxis * lParamsB.Z();
 
-            const ParticleCpuMonitors& lrMonitors =
-                ((lrRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate) != 0)
-                    ? gaCpuMonitors[1] : gaCpuMonitors[0];
-            const s32 liMonitor = lrMonitors.miSpawnSpark;
-            CgsDev::PerfMonCpu::StartMonitor(liMonitor);
+            const f32 lfHeightAbovePlane = static_cast<f32>(lSpawnPos.Y()) - lfGroundPositionY;
+            const f32 lfSparkSize        = lParamsB.W();
 
-            lrArray.SpawnSpark(lvPosition,
-                               lvVelocity,
-                               lvOffsetDraw.mV.w,      // f1 -- the drawn size
-                               lfSpawnTime,         // f2
-                               lfRenderTime,        // f3
-                               lfRingTime,          // f4
-                               lfHeightAbove,       // f5
-                               false);              // r9 -- the regular bank
+            {
+                const ParticleCpuMonitors& lCpuMonitors =
+                    ((lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate) != 0)
+                        ? gaCpuMonitors[1] : gaCpuMonitors[0];
+                CgsDev::PerfMonCpuHelper lMonitor(lCpuMonitors.miSpawnSpark);
 
-            CgsDev::PerfMonCpu::StopMonitor(liMonitor);
-            lfSpawnTime -= lfTimeStep;
+                lSparkArray.SpawnSpark(lSpawnPos,
+                                       lRestrictedSpawnVelocity,
+                                       lfSparkSize,
+                                       lfSpawnTime,
+                                       lfRenderTime,
+                                       lfRingTime,
+                                       lfHeightAbovePlane,
+                                       false);
+            }
+
+            lfSpawnTime -= lfSpawnTimeStep;
         }
     }
 
@@ -743,230 +581,116 @@ namespace BrnParticle
     // Every fused op is fused; the draws are the console's, in its order; every compare keeps the PPC
     // polarity for a NaN.
     // =============================================================================================
-    namespace
-    {
-        // The camera target's offset: unk_82181510, the image's (0, 1, 0, 0) row (`lwz r11, 0x8C(r1)` ->
-        // `lvx128 v13`, then `vmaddfp v0, v13, 0.5, camera`).
-        const f32 KAF_DEBRIS_BURST_CAMERA_UP[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
-        // The colour bounds: CRT-initialised .bss vectors (the image holds zeros; each init thunk was RUN
-        // on emu64 to read them -- scratch/CRASHPARITY_0922/fxcrashvfx_vmxemu/crtinit.py).
-
-        // The debrisparams layout words the handler reads (the names are the attribute names the DWARF lists
-        // for the class, matched to the offsets by the reverse-alphabetical layout rule; the offsets are the
-        // loads: the prologue 0x8229A6F0..0x8229A700, the four arms of the type switch 0x8229A82C..0x8229A8BC,
-        // the probability at 0x8229AB44). debrisparams exposes no accessor (EffectsModule.cpp's
-        // DebrisParamsLayout note).
-        const u32 KU_BURST_VELOCITY_MIN       = 0x7C;   // Burst_VelocityMin
-        const u32 KU_BURST_VELOCITY_MAX       = 0x80;   // Burst_VelocityMax
-        const u32 KU_BURST_EMISSION_ANGLE_DEG = 0xD0;   // Burst_EmissionAngleVariance (degrees)
-        const u32 KU_BURST_CAMERA_PROBABILITY = 0xD4;   // Burst_CameraDirectedBurstProbability
-        struct DebrisBurstTypeFields { u32 muNumParticles, muSizeMin, muSizeMax; };
-        const DebrisBurstTypeFields KA_DEBRIS_BURST_TYPE_FIELDS[4] =
-        {
-            { 0xB4, 0x94, 0xA4 },   // eDebrisArray_Coloured    Burst_NumParticles / SizeMin / SizeMax _Coloured
-            { 0xA8, 0x88, 0x98 },   // eDebrisArray_Shiny       ..._Shiny
-            { 0xB0, 0x90, 0xA0 },   // eDebrisArray_Dark        ..._Dark
-            { 0xAC, 0x8C, 0x9C },   // eDebrisArray_HighDetail  ..._HighDetail
-        };
-
-        inline f32 BurstLayoutF32(const u8* lpLayout, u32 luOffset)
-        {
-            return *reinterpret_cast<const f32*>(lpLayout + luOffset);
-        }
-
-        // `fctiwz` + `stfiwx`: truncation to s32, saturating (a NaN gives 0x80000000).
-        inline s32 BurstFctiwz(f32 lfValue)
-        {
-            const f64 lfWide = static_cast<f64>(lfValue);
-            if (lfWide != lfWide)
-                return static_cast<s32>(0x80000000u);
-            if (lfWide >= 2147483647.0)
-                return 0x7FFFFFFF;
-            if (lfWide <= -2147483648.0)
-                return static_cast<s32>(0x80000000u);
-            return static_cast<s32>(lfWide);
-        }
-
-        // vmsum4fp128 (one rounding of the four-term dot -- FLAG (model), as ShowerDot3).
-        inline f32 BurstDot4(const Vector4& lrA, const Vector4& lrB)
-        {
-            return static_cast<f32>(static_cast<f64>(lrA.mV.x) * lrB.mV.x + static_cast<f64>(lrA.mV.y) * lrB.mV.y
-                                  + static_cast<f64>(lrA.mV.z) * lrB.mV.z + static_cast<f64>(lrA.mV.w) * lrB.mV.w);
-        }
-
-        // [DIAG] BRN_DEBRIS_BURST_DIAG=1 -- NOT IN THE X360 BINARY, capped at 40 lines. DELETE-WHEN-STABLE.
-        // One line per burst record: the pieces spawned into each array (Coloured / Shiny / Dark / HighDetail), how
-        // many were thrown at the camera, and the first piece's position and velocity.
-
-        // CgsNumeric::Random::RandomUnitVector, inlined by the console (0x8229AE44..0x8229AF50): a point of the
-        // unit disc by rejection -- two RandomFloat() a try, x first, each `fmsubs r, 2.0, 1.0`, the squared
-        // length one fused `fmadds y*y + x*x`, retried while it is >= 1 -- lifted onto the sphere:
-        // (2 sqrt(1 - s) x, 2 sqrt(1 - s) y, 2s - 1), w 0.
-        inline Vector3 BurstRandomUnitVector(CgsNumeric::Random& lrRandom)
-        {
-            f32 lfX, lfY, lfLengthSquared;
-            do
-            {
-                lfX = BrnParticleMath::ScalarMultiplyAdd(lrRandom.RandomFloat(), 2.0f /* 0x82001D9C */, -1.0f /* 0x82001C98 */);
-                // ARTIST8229AE9C rounds x*x before8229AED4 fuses y*y+x*x.
-                // Materialize that scalar product: /O2 otherwise reassociates the
-                // inlined multiply-add and rounds y*y instead near the unit circle.
-                const volatile f32 lfXSquared = lfX * lfX;
-                lfY = BrnParticleMath::ScalarMultiplyAdd(lrRandom.RandomFloat(), 2.0f /* 0x82001D9C */, -1.0f /* 0x82001C98 */);
-                lfLengthSquared = BrnParticleMath::ScalarMultiplyAdd(lfY, lfY, lfXSquared);
-            } while (!(lfLengthSquared < 1.0f /* 0x82001C98 */));   // `fcmpu ; bge` loops on a NaN too
-            const f32 lfScale = std::sqrt(1.0f /* 0x82001C98 */ - lfLengthSquared) * 2.0f /* 0x82001D9C */;
-            Vector3 lv;
-            lv.mV.x = lfScale * lfX;
-            lv.mV.y = lfScale * lfY;
-            lv.mV.z = BrnParticleMath::ScalarMultiplyAdd(lfLengthSquared, 2.0f /* 0x82001D9C */, -1.0f /* 0x82001C98 */);
-            lv.mV.w = 0.0f;
-            return lv;
-        }
-    }
-
     void ParticleModule::HandleFireDebrisBurstEvent(const FireDebrisBurstEvent* lpEvent)
     {
+
+        s32     lnDebrisTypeLoop;
+        s32     lnParticlesLoop;
+        s32     lnNumberOfParticlesToSpawn = 0;
+        f32     lfParticleSizeMin = 0.0f;
+        f32     lfParticleSizeMax = 0.0f;
+        Vector3 lvInheritedVelocity;
+        Vector4 lvDebrisColour;
+        lvDebrisColour.SetZero();
+
         CGS_ASSERT_AT(lpEvent != 0, "Received a Null Event", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1444);
 
-        const u8* const lpLayout =
-            static_cast<const u8*>(((const Attrib::Instance&)lpEvent->mDebrisParams).GetLayoutPointer());
-        const f32 lfConeHalfAngle = BurstLayoutF32(lpLayout, KU_BURST_EMISSION_ANGLE_DEG) * 0.0174532924f /* 0x8200D964 */;
-        const f32 lfSpeedMin      = BurstLayoutF32(lpLayout, KU_BURST_VELOCITY_MIN);
-        const f32 lfSpeedMax      = BurstLayoutF32(lpLayout, KU_BURST_VELOCITY_MAX);
+        f32 lfVelocityMin = lpEvent->mDebrisParams.Burst_VelocityMin();
+        f32 lfVelocityMax = lpEvent->mDebrisParams.Burst_VelocityMax();
+        f32 lfAnglePhi    = rw::math::fpu::DegToRad(lpEvent->mDebrisParams.Burst_EmissionAngleVariance());   // 0x8200D964
+        f32 lfAngleTheta;
 
-        // The type switch's four values live across the loop, all zero at entry (r14: `li r28, 0 ; mr r14, r28`;
-        // v123: `vspltisw128 v125, 0 ; vmr128 v123, v125`; f20 / f15: `lfs f20, flt_82001CC0 ; fmr f15, f20`), so
-        // the default arm -- unreachable, the loop runs over 0..3 -- would reuse the previous type's.
-        s32     liNumParticles = 0;
-        Vector4 lvBaseColour;
-        lvBaseColour.mV.x = 0.0f; lvBaseColour.mV.y = 0.0f; lvBaseColour.mV.z = 0.0f; lvBaseColour.mV.w = 0.0f;
-        f32     lfSizeMin = 0.0f;
-        f32     lfSizeMax = 0.0f;
-
-
-        for (u32 luType = 0; luType < 4u; ++luType)
+        for (lnDebrisTypeLoop = 0; lnDebrisTypeLoop < 4; ++lnDebrisTypeLoop)
         {
-            // The type switch (jpt 0x8229A81C): the base colour and the type's three layout words.
-            switch (luType)
+            switch (lnDebrisTypeLoop)
             {
             case Native::eDebrisArray_Coloured:
-                lvBaseColour = lpEvent->mvCarColour;                                   // the car's paint (+0x40)
-                liNumParticles = *reinterpret_cast<const s32*>(lpLayout + KA_DEBRIS_BURST_TYPE_FIELDS[luType].muNumParticles);
-                lfSizeMin = BurstLayoutF32(lpLayout, KA_DEBRIS_BURST_TYPE_FIELDS[luType].muSizeMin);
-                lfSizeMax = BurstLayoutF32(lpLayout, KA_DEBRIS_BURST_TYPE_FIELDS[luType].muSizeMax);
+                lvDebrisColour = lpEvent->mvCarColour;
+                lnNumberOfParticlesToSpawn = lpEvent->mDebrisParams.Burst_NumParticles_Coloured();
+                lfParticleSizeMin = lpEvent->mDebrisParams.Burst_ParticleSizeMin_Coloured();
+                lfParticleSizeMax = lpEvent->mDebrisParams.Burst_ParticleSizeMax_Coloured();
                 break;
+
             case Native::eDebrisArray_Shiny:
-            case Native::eDebrisArray_Dark:
-            case Native::eDebrisArray_HighDetail:
-                lvBaseColour = maDebris[luType].Params()->mColour;                     // the preset's +0x20
-                liNumParticles = *reinterpret_cast<const s32*>(lpLayout + KA_DEBRIS_BURST_TYPE_FIELDS[luType].muNumParticles);
-                lfSizeMin = BurstLayoutF32(lpLayout, KA_DEBRIS_BURST_TYPE_FIELDS[luType].muSizeMin);
-                lfSizeMax = BurstLayoutF32(lpLayout, KA_DEBRIS_BURST_TYPE_FIELDS[luType].muSizeMax);
+                lvDebrisColour = maDebris[Native::eDebrisArray_Shiny].Params()->mColour;
+                lnNumberOfParticlesToSpawn = lpEvent->mDebrisParams.Burst_NumParticles_Shiny();
+                lfParticleSizeMin = lpEvent->mDebrisParams.Burst_ParticleSizeMin_Shiny();
+                lfParticleSizeMax = lpEvent->mDebrisParams.Burst_ParticleSizeMax_Shiny();
                 break;
+
+            case Native::eDebrisArray_Dark:
+                lvDebrisColour = maDebris[Native::eDebrisArray_Dark].Params()->mColour;
+                lnNumberOfParticlesToSpawn = lpEvent->mDebrisParams.Burst_NumParticles_Dark();
+                lfParticleSizeMin = lpEvent->mDebrisParams.Burst_ParticleSizeMin_Dark();
+                lfParticleSizeMax = lpEvent->mDebrisParams.Burst_ParticleSizeMax_Dark();
+                break;
+
+            case Native::eDebrisArray_HighDetail:
+                lvDebrisColour = maDebris[Native::eDebrisArray_HighDetail].Params()->mColour;
+                lnNumberOfParticlesToSpawn = lpEvent->mDebrisParams.Burst_NumParticles_HighDetail();
+                lfParticleSizeMin = lpEvent->mDebrisParams.Burst_ParticleSizeMin_HighDetail();
+                lfParticleSizeMax = lpEvent->mDebrisParams.Burst_ParticleSizeMax_HighDetail();
+                break;
+
             default:
                 CGS_FAIL_AT("Unknown Debris Type in ParticleModule !", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1500);
                 break;
             }
 
-            // The colour bounds: the grey of the base colour pushed 25% / 75% of the way back to it, alpha
-            // 0.5 / 0.9 (vmsum4fp128, vsubfp128, two vmaddfp, two vrlimi128 of w -- 0x8229A8F0..0x8229A92C).
-            Vector4 lvWeights;
-            lvWeights.mV.x = 0.333330005f /* 0x82FAB840 */; lvWeights.mV.y = 0.333330005f /* 0x82FAB840 */;
-            lvWeights.mV.z = 0.333330005f /* 0x82FAB840 */; lvWeights.mV.w = 0.0f;
-            const f32 lfGrey = BurstDot4(lvWeights, lvBaseColour);
-            Vector4 lvLow, lvHigh;
-            lvLow.mV.x  = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.x - lfGrey, 0.25f /* 0x82FAB7F0 */, lfGrey);
-            lvLow.mV.y  = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.y - lfGrey, 0.25f /* 0x82FAB7F0 */, lfGrey);
-            lvLow.mV.z  = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.z - lfGrey, 0.25f /* 0x82FAB7F0 */, lfGrey);
-            lvLow.mV.w  = 0.5f /* 0x82FAB7D0 */;
-            lvHigh.mV.x = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.x - lfGrey, 0.75f /* 0x82FAB890 */, lfGrey);
-            lvHigh.mV.y = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.y - lfGrey, 0.75f /* 0x82FAB890 */, lfGrey);
-            lvHigh.mV.z = BrnParticleMath::VpuMultiplyAdd(lvBaseColour.mV.z - lfGrey, 0.75f /* 0x82FAB890 */, lfGrey);
-            lvHigh.mV.w = 0.899999976f /* 0x82FACC10 */;
+            lnNumberOfParticlesToSpawn = static_cast<s32>(static_cast<f32>(lnNumberOfParticlesToSpawn) * lpEvent->mfScaleFactor);
+
             BrnEffects::Utils::DebrisColourRandomiser lColourRandomiser;
-            lColourRandomiser.Prepare(lvLow, lvHigh);
+            lColourRandomiser.Prepare(lvDebrisColour);
 
-            // count * scale, truncated (`extsw ; fcfid ; frsp ; fmuls ; fctiwz`, 0x8229A8DC..0x8229A95C).
-            const s32 liNumToSpawn = BurstFctiwz(static_cast<f32>(liNumParticles) * lpEvent->mfScaleFactor);
-            if (liNumToSpawn <= 0)
-                continue;
-
-            Native::BrnDebrisArray& lrArray = maDebris[luType];                       // this + 0x22818 + type * 32
-            const Vector3& lrHalf    = lpEvent->mvEmitterHalfExtents;                 // +0x10
-            const Vector3& lrInherit = lpEvent->mvVelocityToInherit;                  // +0x20
-            const Vector3& lrCamera  = lpEvent->mCameraPosition;                      // +0x30
-            for (u32 luLeft = static_cast<u32>(liNumToSpawn); luLeft != 0u; --luLeft)
+            for (lnParticlesLoop = 0; lnParticlesLoop < lnNumberOfParticlesToSpawn; ++lnParticlesLoop)
             {
-                // The spot in the emitter box: RandomFloat(-h, h) per axis, z drawn first, then y, then x
-                // (the range `h - (-h)`, the negation a `vxor` of the sign bit), added to the spawn position.
-                const f32 lfOffsetZ = mRandom.RandomFloat(-lrHalf.mV.z, lrHalf.mV.z);
-                const f32 lfOffsetY = mRandom.RandomFloat(-lrHalf.mV.y, lrHalf.mV.y);
-                const f32 lfOffsetX = mRandom.RandomFloat(-lrHalf.mV.x, lrHalf.mV.x);
-                Vector3 lvPosition;
-                lvPosition.mV.x = lpEvent->mSpawnPosition.mV.x + lfOffsetX;
-                lvPosition.mV.y = lpEvent->mSpawnPosition.mV.y + lfOffsetY;
-                lvPosition.mV.z = lpEvent->mSpawnPosition.mV.z + lfOffsetZ;
-                lvPosition.mV.w = lpEvent->mSpawnPosition.mV.w + 0.0f;
-
+                f32     lfParticleSize;
+                f32     lfRotationalVelocity;
                 Vector3 lvVelocity;
-                const f32 lfAimDraw = mRandom.RandomFloat();
-                if (!(lfAimDraw < BurstLayoutF32(lpLayout, KU_BURST_CAMERA_PROBABILITY)))   // `fcmpu ; bge` 0x8229AB48
+                Vector3 lvSpawnOffset;
+                Vector3 lvSpawnPosition;
+                Vector3 lvRotationAxis;
+                Vector4 lvSpawnAngles;
+
+                lvSpawnOffset.Set(
+                    mRandom.RandomFloat(-lpEvent->mvEmitterHalfExtents.GetX(), lpEvent->mvEmitterHalfExtents.GetX()),
+                    mRandom.RandomFloat(-lpEvent->mvEmitterHalfExtents.GetY(), lpEvent->mvEmitterHalfExtents.GetY()),
+                    mRandom.RandomFloat(-lpEvent->mvEmitterHalfExtents.GetZ(), lpEvent->mvEmitterHalfExtents.GetZ()));
+                lvSpawnPosition = lvSpawnOffset + lpEvent->mSpawnPosition;
+
+                if (mRandom.RandomFloat() < lpEvent->mDebrisParams.Burst_CameraDirectedBurstProbability())
                 {
-                    // ---- the cone (0x8229AC14) ----
-                    const f32 lfLateral = mRandom.RandomFloat(-lfConeHalfAngle, lfConeHalfAngle);
-                    const f32 lfAzimuth = mRandom.RandomFloat() * 6.28318548f /* 0x8200D970 */;
-                    // One TrigBaseFunctions5 evaluation over (az, az, lat, lat) with the (sin, cos, sin, cos)
-                    // phases (vmrghw, 0x8229ACCC..0x8229AD2C).
-                    const f32 lfSinAzimuth = ShowerSinCosLane(lfAzimuth, (-0.25f) /* 0x8307A590 */);
-                    const f32 lfCosAzimuth = ShowerSinCosLane(lfAzimuth, 0.0f /* 0x8307A590 */);
-                    const f32 lfSinLateral = ShowerSinCosLane(lfLateral, (-0.25f) /* 0x8307A590 */);
-                    const f32 lfCosLateral = ShowerSinCosLane(lfLateral, 0.0f /* 0x8307A590 */);
-                    // (cos az sin lat, cos lat, sin az cos lat, cos az sin lat): the vperm of 0x82CDA350
-                    // (00010203 14151617 00010203 00010203 -- A.x, B.y, A.x, A.x) and the vrlimi of z
-                    // (0x8229AD68 / 0x8229AD8C), exactly as built -- z pairs sin az with cos lat, not sin lat.
-                    Vector3 lvDirection;
-                    lvDirection.mV.x = lfCosAzimuth * lfSinLateral;
-                    lvDirection.mV.y = lfCosLateral;
-                    lvDirection.mV.z = lfSinAzimuth * lfCosLateral;
-                    lvDirection.mV.w = lvDirection.mV.x;
-                    const f32 lfSpeed   = mRandom.RandomFloat(lfSpeedMin, lfSpeedMax);
-                    const f32 lfInherit = BrnParticleMath::ScalarMultiplyAdd(mRandom.RandomFloat(), 0.149000004f /* 0x82013ABC */,
-                                                   0.0509999990f /* 0x82013AC0 */);
-                    // v127 = V * splat(inherit), then vmaddfp128 v127 = dir * splat(speed) + v127.
-                    lvVelocity.mV.x = BrnParticleMath::VpuMultiplyAdd(lvDirection.mV.x, lfSpeed, lrInherit.mV.x * lfInherit);
-                    lvVelocity.mV.y = BrnParticleMath::VpuMultiplyAdd(lvDirection.mV.y, lfSpeed, lrInherit.mV.y * lfInherit);
-                    lvVelocity.mV.z = BrnParticleMath::VpuMultiplyAdd(lvDirection.mV.z, lfSpeed, lrInherit.mV.z * lfInherit);
-                    lvVelocity.mV.w = BrnParticleMath::VpuMultiplyAdd(lvDirection.mV.w, lfSpeed, lrInherit.mV.w * lfInherit);
+                    // At the camera: towards half a metre above it at 7 m/s (0x820054D0; 1/7 0x82013AB4), less half the
+                    // speed gravity (-9.81f, 0x82013AB8) gives over the flight. The lift is a splat, so it reaches x and z too.
+                    Vector3 lvTargetPosition =
+                        lpEvent->mCameraPosition + rw::math::vpu::GetVector3_YAxis() * rw::math::vpu::GetVecFloat_Half();
+                    lvVelocity = lvTargetPosition - lvSpawnPosition;
+                    f32 lfDistanceToCamera = rw::math::vpu::Magnitude(lvVelocity);
+                    lvVelocity = lvVelocity * (7.0f / lfDistanceToCamera)
+                               - -9.81f * (0.5f * (lfDistanceToCamera / 7.0f));
                 }
                 else
                 {
-                    // ---- at the camera: 0.5 above it, 7 m/s, lifted by half a gravity drop (0x8229AB50) ----
-                    Vector3 lvToTarget;
-                    lvToTarget.mV.x = BrnParticleMath::VpuMultiplyAdd(KAF_DEBRIS_BURST_CAMERA_UP[0], 0.5f /* 0x82001DA0 */, lrCamera.mV.x) - lvPosition.mV.x;
-                    lvToTarget.mV.y = BrnParticleMath::VpuMultiplyAdd(KAF_DEBRIS_BURST_CAMERA_UP[1], 0.5f /* 0x82001DA0 */, lrCamera.mV.y) - lvPosition.mV.y;
-                    lvToTarget.mV.z = BrnParticleMath::VpuMultiplyAdd(KAF_DEBRIS_BURST_CAMERA_UP[2], 0.5f /* 0x82001DA0 */, lrCamera.mV.z) - lvPosition.mV.z;
-                    lvToTarget.mV.w = BrnParticleMath::VpuMultiplyAdd(KAF_DEBRIS_BURST_CAMERA_UP[3], 0.5f /* 0x82001DA0 */, lrCamera.mV.w) - lvPosition.mV.w;
-                    const f32 lfDistance   = ShowerGuardedLength3(lvToTarget);
-                    const f32 lfFlightTime = lfDistance * 0.142857149f /* 0x82013AB4 */;   // fmuls
-                    const f32 lfSpeedScale = 7.0f /* 0x820054D0 */ / lfDistance;    // fdivs
-                    const f32 lfLift       = (lfFlightTime * 0.5f /* 0x82001DA0 */) * (-9.81000042f) /* 0x82013AB8 */;
-                    lvVelocity.mV.x = lvToTarget.mV.x * lfSpeedScale - lfLift;
-                    lvVelocity.mV.y = lvToTarget.mV.y * lfSpeedScale - lfLift;
-                    lvVelocity.mV.z = lvToTarget.mV.z * lfSpeedScale - lfLift;
-                    lvVelocity.mV.w = lvToTarget.mV.w * lfSpeedScale - lfLift;
+                    // Into the cone: (sin, cos) of a random azimuth and of a random angle within the emission variance.
+                    lfAngleTheta  = mRandom.RandomFloat(-lfAnglePhi, lfAnglePhi);
+                    lvSpawnAngles = CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5>::SinCos2(
+                        Vector2(mRandom.RandomFloat() * rw::math::fpu::TWO_PI, lfAngleTheta));   // 0x8200D970
+                    lvVelocity.Set(lvSpawnAngles.GetY() * lvSpawnAngles.GetZ(),
+                                   lvSpawnAngles.GetW(),
+                                   lvSpawnAngles.GetX() * lvSpawnAngles.GetW());
+                    lvVelocity *= VecFloat(mRandom.RandomFloat(lfVelocityMin, lfVelocityMax));
+                    lvInheritedVelocity = lpEvent->mvVelocityToInherit * VecFloat(mRandom.RandomFloat(0.051f, 0.2f));   // 0x82013AC0 / span 0x82013ABC
+                    lvVelocity += lvInheritedVelocity;
                 }
 
-                const f32 lfSize     = mRandom.RandomFloat(lfSizeMin, lfSizeMax);          // f28
-                const Vector3 lvAxis = BurstRandomUnitVector(mRandom);
-                const f32 lfSpin     = mRandom.RandomFloat();   // `lfsx f30` -- drawn BEFORE the colour's two
-                Vector4 lvColour;
-                lvColour = lColourRandomiser.Randomise(mRandom);
-                lrArray.SpawnDebris(lvPosition, lvVelocity, lvAxis, lvColour,
-                                    BrnParticleMath::VpuMultiplyAdd(lfSpin, 3.5f /* 0x82009BA0 */, 0.5f /* 0x82001DA0 */),
-                                    lfSize, lpEvent->mfCurrentTime);
+                lfParticleSize       = mRandom.RandomFloat(lfParticleSizeMin, lfParticleSizeMax);
+                lvRotationAxis       = mRandom.RandomUnitVector();
+                lfRotationalVelocity = mRandom.RandomFloat(0.5f, 4.0f);   // 0x82001DA0 / span 3.5f 0x82009BA0
+                const Vector4 lRandomisedColour = lColourRandomiser.Randomise(mRandom);
+
+                maDebris[lnDebrisTypeLoop].SpawnDebris(lvSpawnPosition, lvVelocity, lvRotationAxis, lRandomisedColour,
+                                                       lfRotationalVelocity, lfParticleSize, lpEvent->mfCurrentTime);
             }
         }
-   // [DIAG]
     }
 }

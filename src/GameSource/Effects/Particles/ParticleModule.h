@@ -501,19 +501,14 @@ namespace BrnParticle
         void HandleFireDebrisBurstEvent(const FireDebrisBurstEvent* lpEvent);
 
         // THE DEBRIS PRODUCER (update thread), body in ParticleModule_DebrisSpawn.cpp.
-        // Append one debris record to the 32-entry spawn buffer (mu16SpawnBufferCount /
-        // mpSparkSpawnBuffer) and, on the 32nd, publish the whole batch as a type-4 event.
+        // Append one debris record to the 32-entry spawn buffer (mDebrisSpawnBufferHeader /
+        // mpDebrisSpawnBuffer) and, on the 32nd, publish the whole batch as a type-4 event.
         // Callers: EffectsModule::{HandleCrashingTrail, BurstAreaEmitParticles} and
         // JumpStateMachine::FireWheelDebris.
         // lvColour is only read for eDebrisArray_Coloured; every other type takes the colour
         // from its own preset.
-        void SpawnDebris(Native::EDebrisArrayID leDebrisType,
-                         Vector3 lvPosition,
-                         Vector3 lvVelocity,
-                         Vector3 lvRotationAxis,
-                         Vector4 lvColour,
-                         f32 lfSize,
-                         f32 lfSpawnTime);
+        void SpawnDebris(const Vector3 lPoint, const Vector3 lVelocity, const Native::EDebrisArrayID leType,
+                         const Vector3 lRotationAxis, const f32 lfSize, const f32 lfSpawnTime, const Vector4 lColour);
 
         // X360 0x82281A10 (DWARF ParticleModule.cpp:2083) -- THE SIMPLE-PARTICLE PRODUCER (dust,
         // impact smoke). Draws the record's rotational velocity from mRandom over the array's
@@ -851,24 +846,10 @@ namespace BrnParticle
         CgsModule::VariableEventQueue<KI_PARTICLE_MODULE_INTERTHREAD_COMMAND_QUEUE_MEMSIZE, 16>
               mInterThreadEventQueue;                  // +0x27784 (161668)
         u8    maPad2B794To2B7A0[0x2B7A0 - 0x2B794];    // alignment to the 16-aligned pair below
-        // +0x2B7A0 (178080): DWARF :166/:169 name this pair mSparkSpawnBufferHeader /
-        // mpSparkSpawnBuffer (Prepare: Malloc(2560, 16)).
-        // ⚠️ THE ONLY CONSOLE CODE THAT TOUCHES THE PAIR TREATS IT AS THE **DEBRIS** BATCH.
-        // PreRenderUpdate @0x82294940..0x822949E4 reads the u16 count at +0x2B7A0, allocates
-        // `count*5 << 4` + 0x10 == count*80 + 16 bytes as event TYPE 4, memcpy's 0x10 header
-        // bytes then count*80 payload bytes out of *(this+0x2B7B0), and zeroes the count; and
-        // ProcessEventQueue's case 4 walks that event at an 80-byte stride, asserts
-        // "lDebrisData.meType < eDebrisArray_Max" and calls BrnDebrisArray::SpawnDebris.
-        // 80 is sizeof(DebrisBatchSpawnEvent::DebrisSpawnData); SparkSpawnData is 49 -> 64 and
-        // cannot produce that stride. So either ARTIST orders the DWARF's two pairs the other
-        // way round or it carries only one. NOT GUESSED -- the members keep the DWARF's names
-        // and this note carries the contradiction.
-        // The count is a u16, not a word: PreRenderUpdate reads it with `lhz r11, 0(r30)` at
-        // offset 0 of a big-endian record, which is the record's own leading uint16_t (the DWARF
-        // spells both batch headers `uint16_t mu16*Count`), not the high half of a u32.
-        u16   mu16SpawnBufferCount;                    // +0x2B7A0 (Prepare: 0)
-        u8    maSpawnBufferHeaderTail[0x2B7B0 - 0x2B7A2];
-        void* mpSparkSpawnBuffer;                      // +0x2B7B0 (178096)
+        // The debris batch being filled: SpawnDebris (0x8228A3E8) appends to it and PreRenderUpdate (0x82294760) posts what is
+        // left as an eParticleEvent_DebrisBatchSpawn. ARTIST has no spark pair (DWARF :406 / :409): Prepare allocates one buffer.
+        DebrisBatchSpawnEvent                   mDebrisSpawnBufferHeader;   // DWARF :412, +0x2B7A0
+        DebrisBatchSpawnEvent::DebrisSpawnData* mpDebrisSpawnBuffer;        // DWARF :415, +0x2B7B0
 
     };
 

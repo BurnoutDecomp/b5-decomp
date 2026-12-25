@@ -44,6 +44,10 @@ namespace BrnParticle
 {
 namespace Native
 {
+    // DWARF BrnTrailRender.cpp:33 (10 seconds, ARTIST 0x82004A20). In the header here because BrnTrailRender.cpp and BrnTrailSystem.cpp
+    // (EndOfFrame 0x8228C164) both read it and each also compiles alone.
+    const f32 krTrailBaseLife = 10.0f;
+
     // BrnTrailSystem.h:46 (DWARF).
     enum EB4EmitterState
     {

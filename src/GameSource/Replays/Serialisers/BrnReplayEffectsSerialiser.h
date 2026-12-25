@@ -167,6 +167,35 @@ namespace BrnReplays
         // structured boost-locator layout (asserts the buffer is large enough).
         EffectsSerialiserStaticLayout* GetStaticLayout();
 
+        // PROVISIONAL NAMES (the PS3 build has no effects replay, so no DWARF): the layout's own calls, forwarded in the header.
+        // ARTIST's HandleGlassSmashEventsForAllCars copies all eight arguments to temporaries before it calls GetStaticLayout
+        // (0x822976B0..0x82297708, 0x8229777C..0x822977A4), as it does for an inline member that takes them and then gets the layout. Forced: ARTIST expands both and holds no copy.
+        __forceinline void GetGlassEventData(u8 luEventIndex, u32* lpuVehicleEntityId, Matrix44Affine* lpTransform,
+                               rw::math::vpu::Vector3* lpCorner0, rw::math::vpu::Vector3* lpCorner1,
+                               rw::math::vpu::Vector3* lpCorner2, rw::math::vpu::Vector3* lpCorner3,
+                               rw::math::vpu::Vector3* lpNormal, rw::math::vpu::Vector3* lpLinearVelocity)
+        {
+            GetStaticLayout()->GetGlassEventData(luEventIndex, lpuVehicleEntityId, lpTransform, lpCorner0, lpCorner1, lpCorner2,
+                                                 lpCorner3, lpNormal, lpLinearVelocity);
+        }
+        // BoostStateMachine::OnTick likewise has the car and the transforms ready before the call (0x82298C9C..0x82298CA4).
+        __forceinline void GetBoostLocators(s32 liRaceCarIndex, u8& lruActiveMask, Matrix44Affine* lpLocators)
+        {
+            GetStaticLayout()->GetBoostLocators(liRaceCarIndex, lruActiveMask, lpLocators);
+        }
+        __forceinline void SetBoostLocators(s32 liRaceCarIndex, u8 luActiveMask, const Matrix44Affine* lpLocators)
+        {
+            GetStaticLayout()->SetBoostLocators(liRaceCarIndex, luActiveMask, lpLocators);
+        }
+        __forceinline void SetGlassEventData(u32 luVehicleEntityId, const Matrix44Affine& lTransform,
+                               rw::math::vpu::Vector3::InParam lCorner0, rw::math::vpu::Vector3::InParam lCorner1,
+                               rw::math::vpu::Vector3::InParam lCorner2, rw::math::vpu::Vector3::InParam lCorner3,
+                               rw::math::vpu::Vector3::InParam lNormal, rw::math::vpu::Vector3::InParam lLinearVelocity)
+        {
+            GetStaticLayout()->SetGlassEventData(luVehicleEntityId, lTransform, lCorner0, lCorner1, lCorner2, lCorner3, lNormal,
+                                                 lLinearVelocity);
+        }
+
         // X360 0x82650508 / 0x82650600 -- the per-update transfer of the static layout
         // (write it out while RECORDING, read it in while PLAYING).
         bool Read();

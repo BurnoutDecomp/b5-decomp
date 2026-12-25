@@ -50,8 +50,7 @@ namespace Native
     // ---- file-scope constants (DWARF BrnTrailSystem.cpp:32-38) --------------------------
     namespace
     {
-        const char K_TRAIL_SYSTEM_ASSERT_FILE[] =
-            "..\\..\\..\\GameSource\\Effects/Particles/Native/BrnTrailSystem.h";
+#define K_TRAIL_SYSTEM_ASSERT_FILE "..\\..\\..\\GameSource\\Effects/Particles/Native/BrnTrailSystem.h"
         // krTrailHeightAdjustment / kTrailHeightAdjustment (BrnTrailSystem.cpp:33/34).
         //
         // ⭐ THE FLAG THAT STOOD HERE IS DISCHARGED (2026-09-15, issue #21). unk_82FAC1E0 reads
@@ -73,17 +72,6 @@ namespace Native
         // 3DB851EC == 0.3f * 0.3f, no CRT writer), so it is loaded from memory.
         const f32 krTrailsMinSegmentLength        = 0.3f;
         const f32 krTrailsMinSegmentLengthSquared = krTrailsMinSegmentLength * krTrailsMinSegmentLength;
-
-        // flt_82010C18 (TrailEmitter::AddTrailSegment @0x8227AB34): the cosine above which a new
-        // direction is treated as a continuation of the previous segment.
-        const f32 KF_TRAIL_DIRECTION_MERGE_COS = 0.99949998f;
-
-        // TrailSystem::AddTrailSegment @0x8228C310: a wheel's emitter is dropped when more than this
-        // many timesteps passed since its last mark (rodata 1.5).
-        const f32 KF_TRAIL_TIMEOUT_TIMESTEPS = 1.5f;
-
-        // TrailSystem::EndOfFrame @0x8228C058: an emitter idle this long (seconds) is released.
-        const f32 KF_TRAIL_EMITTER_LIFE = 10.0f;
     }
 
     // X360 .data flt_82CDAE78 (8 floats per type: start RGBA, end RGBA). Read out of the image:
@@ -159,7 +147,7 @@ namespace Native
     // =========================================================================================
     EB4EmitterState TrailEmitter::Update(f32 /*lfCurrentTimeStep*/, f32 lfCurrentTime)
     {
-        if ((lfCurrentTime - mrTimeLastSegmentAdded) > KF_TRAIL_EMITTER_LIFE)
+        if ((lfCurrentTime - mrTimeLastSegmentAdded) > krTrailBaseLife)
         {
             return eEMITTER_READYTODELETE;
         }
@@ -209,7 +197,7 @@ namespace Native
                 const ::Vector3 lPrevPrevPos      = mpCurrentSegments->ReadSegmentPosition(lnNumSegments - 2);
                 const ::Vector3 lPrevDirectionVec = Normalize(lPrevPos - lPrevPrevPos);
 
-                if (Dot(lUnitDirection, lPrevDirectionVec) > KF_TRAIL_DIRECTION_MERGE_COS)
+                if (Dot(lUnitDirection, lPrevDirectionVec) > 0.99949998f)   // 0x82010C18
                 {
                     // Nearly collinear: extend the previous segment to the new point instead of
                     // spending a fresh one.
@@ -348,7 +336,7 @@ namespace Native
         {
             lbChangedTrailType = lpTrailEmitterData->mpTrailEmitter->mu8TrailTypeID != lu8TrailTypeID;
             lbTooMuchTimePassedSinceLastTrail =
-                lrCurrentTime > (mfCurrentTimeStep * KF_TRAIL_TIMEOUT_TIMESTEPS + lpTrailEmitterData->mrLastTrailTime);
+                lrCurrentTime > (mfCurrentTimeStep * 1.5f + lpTrailEmitterData->mrLastTrailTime);
             lbRunOutOfSegments = lpTrailEmitterData->mpTrailEmitter->mn8NumSegments == KN_MAX_TRAIL_SIZE;
             if (lbChangedTrailType || lbTooMuchTimePassedSinceLastTrail || lbRunOutOfSegments)
             {

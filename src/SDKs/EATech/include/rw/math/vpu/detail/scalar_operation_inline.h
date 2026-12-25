@@ -12,6 +12,7 @@ __forceinline __vector4 XMVectorPow(__vector4 V1, __vector4 V2);
 __inline __vector4 XMVectorExp(__vector4 V);   // two to the power of each lane
 
 namespace rw { namespace math { namespace vpu {
+inline VecFloat GetVecFloat_Half();   // constants.h
 // Floor, DWARF scalar_operation_inline.h:22, local `result` (:24): one vrfim on the broadcast register. ARTIST expands it in the
 // traffic lane samplers (BrnTraffic::Section::CalcTransformAtParameter 0x82207998, CalcPositionAtParameter 0x821F4BD8).
 inline VecFloat Floor(VecFloat::InParam a)
@@ -19,6 +20,12 @@ inline VecFloat Floor(VecFloat::InParam a)
     VectorIntrinsic result;
     result = __vrfim(a.mV);
     return VecFloat(result);
+}
+// DecFIGS scalar_operation_inline.h:25 (scalar.h:167 lists the overload): the floor of a + 0.5. ARTIST expands it in
+// EffectsModule::HandleGlassSmashEventsForAllCars, 0x822979B4 / 0x822979B8 (vaddfp of the one-half splat, then vrfim128).
+inline VecFloat Round(VecFloat::InParam a)
+{
+    return Floor(a + GetVecFloat_Half());
 }
 // DecFIGS scalar_operation_inline.h:90 (rwmath 1.02.00 :61): a - trunc(a / modulus) * modulus on the
 // broadcast registers. DWARF (the BrnEntityModuleUnity dump's rw::math::vpu::Modulo) lists divResult, truncDivResult and result
