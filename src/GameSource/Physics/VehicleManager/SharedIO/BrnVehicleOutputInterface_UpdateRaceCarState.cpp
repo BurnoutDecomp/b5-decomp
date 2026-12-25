@@ -161,8 +161,8 @@ namespace
     // DWARF BrnVehicleOutputInterface.cpp:21/:22 names them KF_MAXIMUM_TIME_CRASHING / KF_MINIMUM_ANG_VEL.
     // They are the same value at adjacent words and the console loads them separately, so they
     // are kept as two named constants rather than folded into one.
-    const f32 KF_MAXIMUM_TIME_CRASHING = 0.5f;   // flt_82F2A24C
-    const f32 KF_MINIMUM_ANG_VEL     = 0.5f;   // flt_82F2A250
+    f32 KF_MAXIMUM_TIME_CRASHING = 0.5f;   // writable data: flt_82F2A24C
+    f32 KF_MINIMUM_ANG_VEL     = 0.5f;   // writable data: flt_82F2A250
 
     // The wheel state byte the console compares against 2 and 0 (`lbz r7,0xA7(r10)` == Wheel+0xD7
     // == mu8State). 2 == detached (mbAttached is its negation); 0 == the only state that leaves the

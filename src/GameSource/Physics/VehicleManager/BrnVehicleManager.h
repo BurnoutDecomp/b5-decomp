@@ -948,7 +948,7 @@ namespace Vehicle
         // Its only caller is ProcessCreateEvents. Bodied in BrnVehicleManager_MaintenanceEvents.cpp.
         void AddRaceCarDeformationModel(Deformation::DeformationInputInterface* lpDeformationInterface,
                                         s32 liVehicleIndex,
-                                        Matrix44Affine lInitialWorldSpaceTransform,
+                                        const Matrix44Affine& lInitialWorldSpaceTransform,
                                         f32 lfInitialDamageAmount,
                                         Deformation::DeformationResetType leBaseDeformationType);
 
@@ -956,8 +956,8 @@ namespace Vehicle
         // 0x82618484..0x82618554).
         void GetDataFromQueryID(CgsSceneManager::SceneQueryId lQueryId, u8* lpu8Owner, u8* lpu8VehicleIndex, u8* lpu8Wheel) const
         {
-            *lpu8Owner = static_cast<u8>((lQueryId >> 16) & 0xFF);
-            *lpu8VehicleIndex = static_cast<u8>((lQueryId >> 8) & 0xFF);
+            *lpu8Owner = static_cast<u8>((lQueryId & 0x00FF0000) >> 16);
+            *lpu8VehicleIndex = static_cast<u8>((lQueryId & 0x0000FF00) >> 8);
             *lpu8Wheel = static_cast<u8>(lQueryId & 0xFF);
         }
 
@@ -1464,7 +1464,7 @@ namespace Vehicle
         // the shared plane NORMAL in v4 (the old 3-arg guess was FLAGGED inferred and wrong).
         // True when the two plane-side dot signs differ. `this` is unread. Bodied in
         // BrnVehicleManager_ImpactHelpers.cpp.
-        bool IsPointBetweenTwoParallelPlanes(Vector3 lvPoint, Vector3 lvPlaneA, Vector3 lvPlaneB,
+        static bool IsPointBetweenTwoParallelPlanes(Vector3 lvPoint, Vector3 lvPlaneA, Vector3 lvPlaneB,
                                              Vector3 lvPlaneNormal);
 
         // The recency throttle (X360 @0x825B4EB8): mafNoImpactTimeSeconds[index] > 0. BODIED
@@ -3022,9 +3022,9 @@ namespace Vehicle
     //
     // Recorded difference (D12): the universe holds no function of this name, so ARTIST has no out-of-line copy and expands
     // it at every caller (AddRaceCarDeformationModel 0x825E9224.., SetRaceCarCrashing 0x82634E18.., 0x82634ED0.. and
-    // 0x826359D8..). The XDK keeps the streamed-assert body out of line under plain `inline`; no directive steers it.
+    // 0x826359D8..). The XDK keeps the streamed-assert body out of line under plain `inline`, hence __forceinline.
     // ==========================================================================================
-    inline CgsSceneManager::EntityId VehicleManager::GetGlobalEntityIDFromPhysicsEntityID(
+    __forceinline CgsSceneManager::EntityId VehicleManager::GetGlobalEntityIDFromPhysicsEntityID(
         CgsSceneManager::EntityId lEntityID)
     {
         switch (lEntityID.GetOwner())

@@ -70,13 +70,16 @@
 
 #include <cmath>
 #define CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
+// DWARF BrnVehicleManager.cpp, global scope and not const: ARTIST loads both from one base in writable data (0x826406DC), so they are internal.
+static u8 KU8_FRAMES_TO_DEBOUNCE_GRINDING          = 30;   // 0x82F2A1A4
+static u8 KU8_FRAMES_TO_DEBOUNCE_GRINDING_TAKEDOWN = 3;    // 0x82F2A1A5
+
 namespace BrnPhysics
 {
 namespace Vehicle
 {
     namespace vpu = rw::math::vpu;
 #define CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/BrnDeformationManager.h"
-#define CGS_ARTIST_FILE_BURNOUTCONSTANTS_H "..\\..\\..\\GameSource\\BurnoutConstants.h"
 #define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h"
     namespace
     {
@@ -100,8 +103,6 @@ namespace Vehicle
         // a per-car grind duration keeps accumulating only while fewer than 30 frames have passed
         // since the last grinding contact, and the grinding TAKEDOWN fires only while fewer than 3
         // have (i.e. the contact is live this frame or the two before).
-        const unsigned char KU8_GRINDING_FRAMES_TIMEOUT       = 30;   // byte_82F2A1A4
-        const unsigned char KU8_GRINDING_FRAMES_TAKEDOWN_LIVE = 3;    // byte_82F2A1A5
 
 
         // 0x82FB7F30 / 0x82FB7FB0 / 0x82FB9C30 (dynamic-init splats, see the file banner) are KVF_SHOW_TIME_PLAYER_SLAM_POWER,
@@ -123,21 +124,6 @@ namespace Vehicle
         // DoPlayerStuckLineTests (`extrwi 3,16 ; clrlwi 31` == bit 13 == FLAG_DRIVEABLE).
         // So the test is the one the function's NAME states: crash the car on a FATAL,
         // NON-DRIVEABLE triangle.
-
-        // The 12-byte game event UpdateVehicleImpacts posts (AddEvent(..., 31, 12) @0x826360DC):
-        // three stw's of the impact event's type/aggressor/victim words. Same id/size as the
-        // takedown-scored record HandleRaceCarRaceCarContact posts (BrnVehicleManager.cpp names it
-        // TakedownIoEventRecord and marks its third word "provenance untraced" -- this site proves
-        // the third word is the VICTIM index: `lwz r10, 0x18(r30) ; stw r10, var_B8` @0x82636098).
-        struct ImpactIoEventRecord_CRASHSTATE : public CgsModule::Event
-        {
-            s32 miImpactType;       // +0  <- ImpactEvent::meImpactType                  (lwz 0x10(ev))
-            s32 miAggressorIndex;   // +4  <- ImpactEvent::meAggressorActiveRaceCarIndex (lwz 0x14(ev))
-            s32 miVictimIndex;      // +8  <- ImpactEvent::meVictimActiveRaceCarIndex    (lwz 0x18(ev))
-        };
-        CGS_STATIC_ASSERT((sizeof(ImpactIoEventRecord_CRASHSTATE) == 12), "AddEvent(..., 31, 12): the console posts 12 bytes");
-        const s32 KI_GAME_EVENT_IMPACT      = 31;
-        const s32 KI_GAME_EVENT_IMPACT_SIZE = 12;
 
         // The packed-id decode the whole takedown family spells on BrnCommonTypes' EntityId word.
         inline u32 OwnerOf(u32 luEntityId)  { return luEntityId >> 24; }
@@ -291,124 +277,110 @@ namespace Vehicle
     // r6..r8 are stored to the home area and never reloaded.
     // =============================================================================================
     void VehicleManager::UpdateVehicleImpacts(
-        const CgsModule::EventQueue<ImpactEvent, 16>* lpImpactEventQueue,
+        const VehicleInputInterface::ImpactEventQueue* lpEventQueue,
         VehicleOutputInterface* lpVehicleOutputInterface,
-        BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
+        VehicleOutputRequestInterface* lpRequestOutputInterface,
         VehicleManagerOutputInterface* lpVehicleManagerOutputInterface,
-        BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
+        Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        (void)lpRequestOutputInterface;          // r6: stored to the home area, never read
-        (void)lpVehicleManagerOutputInterface;   // r7: idem
-        (void)lpDeformationInterface;            // r8: idem
+        s32 liEventIndex;   // :8966
 
-        const s32 liNumEvents = lpImpactEventQueue->GetLength();                                  // 0x82635C20
-        for (s32 liEvent = 0; liEvent < liNumEvents; ++liEvent)
+        for (liEventIndex = 0; liEventIndex < lpEventQueue->GetLength(); ++liEventIndex)   // :8969
         {
-            const ImpactEvent& lEvent = lpImpactEventQueue->GetEvent(liEvent);                     // 0x82635CC4 @0x8254D8B8
+            const ImpactEvent& lEvent = lpEventQueue->GetEvent(liEventIndex);   // :8971
 
-            const s32 liPlayer    = static_cast<s32>(mePlayerActiveRaceCarIndex);                 // lwz 0(r19)
-            const s32 liAggressor = static_cast<s32>(lEvent.meAggressorActiveRaceCarIndex);       // lwz 0x14(ev)
-            const s32 liVictim    = static_cast<s32>(lEvent.meVictimActiveRaceCarIndex);          // lwz 0x18(ev)
-            if (liAggressor != liPlayer && liVictim != liPlayer)                                   // 0x82635CD4..CE4
-                continue;
-
-            const bool lbPlayerIsAggressor = (liAggressor == liPlayer);                            // 0x82635CE8..CF4 (r24)
-            const s32  liOther             = lbPlayerIsAggressor ? liVictim : liAggressor;         // 0x82635D00..D08 (r26)
-
-            const EImpactType leType = lEvent.meImpactType;                                        // lwz 0x10(ev)
-            const bool lbTypeIsSlam      = (leType == E_IMPACT_SLAM  || leType == E_IMPACT_BOOST_SLAM);           // r22
-            const bool lbPrevTypeIsSlam  = (maeImpactType[liOther] == E_IMPACT_SLAM ||
-                                            maeImpactType[liOther] == E_IMPACT_BOOST_SLAM);                       // r29
-            const bool lbTypeIsShunt     = (leType == E_IMPACT_SHUNT || leType == E_IMPACT_BOOST_SHUNT);          // r25
-
-            // Does this impact REPLACE the one already recorded against the other car? Yes while the
-            // other car is inside its impact cooldown; else only when the recorded type's priority
-            // beats the new one, or ties it as a slam-vs-slam decided by the classifier's score.
-            bool lbApply = false;                                                                  // r27
-            if (HasRaceCarHadRecentImpact(liOther))                                                // 0x82635D80
+            if (lEvent.meAggressorActiveRaceCarIndex == mePlayerActiveRaceCarIndex
+                || lEvent.meVictimActiveRaceCarIndex == mePlayerActiveRaceCarIndex)   // :8974
             {
-                lbApply = true;
-            }
-            else
-            {
-                const signed char liNewPriority = KI_IMPACT_PRIORITIES[static_cast<s32>(leType)];                 // lbzx (type)
-                const signed char liOldPriority = KI_IMPACT_PRIORITIES[static_cast<s32>(maeImpactType[liOther])]; // lbzx (old)
-                if (liOldPriority > liNewPriority)                                                 // 0x82635DAC cmpw old,new ; bgt
+                bool lbPlayerIsAggressor = lEvent.meAggressorActiveRaceCarIndex == mePlayerActiveRaceCarIndex;   // :8976
+                EActiveRaceCarIndex leNetworkActiveRaceCarIndex;   // :8978
+
+                if (lbPlayerIsAggressor)   // :8979
                 {
-                    lbApply = true;
+                    leNetworkActiveRaceCarIndex = lEvent.meVictimActiveRaceCarIndex;   // :8981
                 }
-                else if (liOldPriority == liNewPriority                                            // bne -> skip
-                         && lbTypeIsSlam && lbPrevTypeIsSlam
-                         && lEvent.muScore > mauImpactScore[liOther])                              // 0x82635DD4..DE4 (unsigned compare)
+                else
                 {
-                    lbApply = true;
+                    leNetworkActiveRaceCarIndex = lEvent.meAggressorActiveRaceCarIndex;
                 }
-            }
-            if (!lbApply)                                                                          // 0x82635DF0
-                continue;
 
-            RaceCarPhysics& lrPlayerCar = maRaceCarVehicles[liPlayer];
+                bool lbRegisterThisImpact = false;   // :9004
+                bool lbNewImpactIsSlam = lEvent.meImpactType == E_IMPACT_SLAM || lEvent.meImpactType == E_IMPACT_BOOST_SLAM;   // :9006
+                bool lbCurrentImpactIsSlam = maeImpactType[leNetworkActiveRaceCarIndex] == E_IMPACT_SLAM
+                                          || maeImpactType[leNetworkActiveRaceCarIndex] == E_IMPACT_BOOST_SLAM;   // :9008
+                bool lbNewImpactIsShunt = lEvent.meImpactType == E_IMPACT_SHUNT || lEvent.meImpactType == E_IMPACT_BOOST_SHUNT;   // :9010
 
-            // 0x82635DFC..0x82636070: the player is the victim of a car still in cooldown -> the
-            // player's current slam and shunt are cancelled before the new one is applied.
-            if (!lbPlayerIsAggressor && HasRaceCarHadRecentImpact(liOther))
-            {
-                lrPlayerCar.mSlamEffect.mfSteering         = 0.0f;   // stfs +0x1114
-                lrPlayerCar.mSlamEffect.mfOriginalSteering = 0.0f;   // stfs +0x1118
-                lrPlayerCar.mSlamEffect.mfSlamLife         = 0.0f;   // stfs +0x111C
-                lrPlayerCar.mSlamEffect.mfTotalSlamTime    = 0.0f;   // stfs +0x1120
-                lrPlayerCar.mSlamEffect.mi8SlamNumber      = -1;     // stb  +0x1128
-                const Vector3Plus lvZero(0.0f, 0.0f, 0.0f, 0.0f);
-                lrPlayerCar.mShuntEffect.mDirectionPlusDesiredSpeed = lvZero;   // stvx128 v0(0) +0x1130
-                lrPlayerCar.mShuntEffect.mv4_Life_SpeedIncreaseToQuit.SetY(0.0f);    // vrlimi128 mask 4 (lane y) <- 0.0
-                lrPlayerCar.mShuntEffect.mv4_Life_SpeedIncreaseToQuit.SetX(-1.0f);   // vrlimi128 mask 8 (lane x) <- -1.0 ; z/w kept
-            }
-
-            maeImpactType[liOther]          = leType;                                              // 0x82635E8C
-            mafNoImpactTimeSeconds[liOther] = mfMinSecondsBetweenImpacts;                          // 0x82635EA4 (arms the cooldown)
-            mauImpactScore[liOther]         = lEvent.muScore;                                      // 0x82635EB4
-
-            if (lbPlayerIsAggressor)                                                               // 0x82635EB8
-                mPlayerWonImpact.SetBit(static_cast<u32>(liOther));                                // 0x82635F4C..F60 (or)
-            else
-                mPlayerWonImpact.UnSetBit(static_cast<u32>(liOther));                              // 0x82635F88..F9C (andc)
-
-            mbPlayerWonDisplayImpact = lbPlayerIsAggressor;                                        // 0x82635FBC stbx +0x29ED4
-            meDisplayImpactType      = leType;                                                     // 0x82635FC0 stwx +0x29ED0
-
-            if (!lbPlayerIsAggressor)                                                              // 0x82635FC4: the player was hit
-            {
-                CGS_ASSERT_AT(liVictim != liAggressor,
-                           "leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 9840);         // :9840
-
-                lrPlayerCar.AddSlam(mbIsOnlineGameMode,                                            // r4  lbzx +0x2A11B
-                                    lEvent.mfDuration,                                             // f1  lfs 0x20(ev)
-                                    lEvent.mfSteeringDirection,                                    // f2  lfs 0x24(ev)
-                                    lEvent.mfRecoveryTime,                                         // f3  lfs 0x28(ev)
-                                    static_cast<s8>(liAggressor));                                 // r8  extsb
-                if (lbTypeIsShunt)                                                                 // 0x82636020..28
+                if (HasRaceCarHadRecentImpact(leNetworkActiveRaceCarIndex))   // :9014
                 {
-                    const f32 lfMagnitude = lEvent.mfMagnitude;                                    // lvlx 0x1C(ev) ; vspltw
-                    const VecFloat lvMagnitude(lfMagnitude);
-                    const VecFloat lvQuitSpeed(KVF_MAX_SHUNT_SPEED_INCREASE);
-                    lrPlayerCar.AddShunt(lvMagnitude,   // v1
-                                         lEvent.mDirection,                                               // v2 lvx128 0(ev)
-                                         lvQuitSpeed,
-                                         static_cast<s8>(liAggressor));                                   // r4 extsb
+                    lbRegisterThisImpact = true;
                 }
-                if (lbTypeIsSlam || lbTypeIsShunt)                                                 // 0x8263605C..6C
-                    mafVulnerableTimeSeconds[liOther] = mfAIVulnerabilityDurationSeconds;          // 0x82636084/88
-            }
+                else
+                {
+                    // ARTIST 0x82635D94..0x82635DB0: the first local is the event's priority, the second the recorded impact's.
+                    s8 liCurrentImpactPriority = KI_IMPACT_PRIORITIES[lEvent.meImpactType];   // :9021
+                    s8 liNewImpactPriority = KI_IMPACT_PRIORITIES[maeImpactType[leNetworkActiveRaceCarIndex]];   // :9022
 
-            // 0x8263608C..0x826360DC: the 12-byte game event, whichever side the player was on.
-            ImpactIoEventRecord_CRASHSTATE lRecord;
-            lRecord.miImpactType     = static_cast<s32>(leType);                                   // stw var_C0
-            lRecord.miAggressorIndex = liAggressor;                                                // stw var_BC
-            lRecord.miVictimIndex    = liVictim;                                                   // stw var_B8
-            CGS_ASSERT_AT(liAggressor != liVictim,
-                       "lEvent.meAggressorActiveRaceCarIndex != lEvent.meVictimActiveRaceCarIndex", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 9107);   // :9107
-            lpVehicleOutputInterface->GetGameEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lRecord), KI_GAME_EVENT_IMPACT, KI_GAME_EVENT_IMPACT_SIZE);   // 0x826360DC
+                    if (liNewImpactPriority > liCurrentImpactPriority)   // :9023
+                    {
+                        lbRegisterThisImpact = true;
+                    }
+                    else if (liNewImpactPriority == liCurrentImpactPriority)   // :9028
+                    {
+                        if (lbNewImpactIsSlam && lbCurrentImpactIsSlam
+                            && lEvent.muScore > mauImpactScore[leNetworkActiveRaceCarIndex])   // :9031
+                        {
+                            lbRegisterThisImpact = true;
+                        }
+                    }
+                }
+
+                if (lbRegisterThisImpact)
+                {
+                    if (!lbPlayerIsAggressor && HasRaceCarHadRecentImpact(leNetworkActiveRaceCarIndex))   // :9042
+                    {
+                        maRaceCarVehicles[mePlayerActiveRaceCarIndex].RemoveSlam(maiPhysicsSlamIndex[mePlayerActiveRaceCarIndex]);   // :9044
+                    }
+
+                    maeImpactType[leNetworkActiveRaceCarIndex] = lEvent.meImpactType;                 // :9048
+                    mafNoImpactTimeSeconds[leNetworkActiveRaceCarIndex] = mfMinSecondsBetweenImpacts;   // :9049
+                    mauImpactScore[leNetworkActiveRaceCarIndex] = lEvent.muScore;                     // :9050
+                    mPlayerWonImpact.SetBitToBool(leNetworkActiveRaceCarIndex, lbPlayerIsAggressor);  // :9051
+                    meDisplayImpactType = lEvent.meImpactType;        // :9054
+                    mbPlayerWonDisplayImpact = lbPlayerIsAggressor;   // :9055
+
+                    if (!lbPlayerIsAggressor)   // :9058
+                    {
+                        s8 liAwardedAggressor = static_cast<s8>(GetChainedAttackerIndex(lEvent.meVictimActiveRaceCarIndex,
+                                                                                        lEvent.meAggressorActiveRaceCarIndex));   // :9060
+
+                        maRaceCarVehicles[mePlayerActiveRaceCarIndex].AddSlam(mbIsOnlineGameMode, lEvent.mfDuration,
+                                                                              lEvent.mfSteeringDirection, lEvent.mfRecoveryTime,
+                                                                              liAwardedAggressor);   // :9070
+                        if (lbNewImpactIsShunt)   // :9072
+                        {
+                            maRaceCarVehicles[mePlayerActiveRaceCarIndex].AddShunt(lEvent.mfMagnitude, lEvent.mDirection,
+                                                                                   KVF_MAX_SHUNT_SPEED_INCREASE,
+                                                                                   liAwardedAggressor);   // :9078
+                        }
+
+                        if (lbNewImpactIsSlam || lbNewImpactIsShunt)   // :9082
+                        {
+                            mafVulnerableTimeSeconds[leNetworkActiveRaceCarIndex] = mfAIVulnerabilityDurationSeconds;   // :9085
+                        }
+                    }
+
+                    BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue = lpVehicleOutputInterface->GetGameEventQueue();   // :9091
+                    BrnGameState::GameStateModuleIO::VehicleImpactEvent lVehicleImpactEvent;   // :9093
+
+                    lVehicleImpactEvent.meImpactType = lEvent.meImpactType;                                    // :9094
+                    lVehicleImpactEvent.meAggressorActiveRaceCarIndex = lEvent.meAggressorActiveRaceCarIndex;   // :9095
+                    lVehicleImpactEvent.meVictimActiveRaceCarIndex = lEvent.meVictimActiveRaceCarIndex;         // :9096
+                    CGS_ASSERT_AT(lEvent.meAggressorActiveRaceCarIndex != lEvent.meVictimActiveRaceCarIndex,
+                                  "lEvent.meAggressorActiveRaceCarIndex != lEvent.meVictimActiveRaceCarIndex",
+                                  CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 9107);
+                    lpGameEventQueue->AddGameEvent(lVehicleImpactEvent);   // :9100
+                }
+            }
         }
     }
 
@@ -460,129 +432,128 @@ namespace Vehicle
     // vrsqrtefp + 2 Newton steps ; vmulfp == Normalize) and the two `ld ; srdi 32` handling ids.
     // =============================================================================================
     void VehicleManager::UpdateAggressiveDriving(
-        f32 lfTimeStep,
-        BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
+        f32 lfSimTimerTimeStep,
+        VehicleOutputRequestInterface* lpRequestOutputInterface,
         VehicleManagerOutputInterface* lpVehicleManagerOutputInterface,
         VehicleOutputInterface* lpVehicleOutputInterface,
-        BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
+        Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        AggressiveDrivingFlags&   lrFlags = lpVehicleOutputInterface->GetAggressiveDrivingFlags();          // +0x6C00
-        VehicleGuiOutputMessages& lrGui   = lpVehicleManagerOutputInterface->GetVehicleGuiOutputMessages(); // +0x79C
+        VehicleGuiOutputMessages* lpGuiOutputMessages = &lpVehicleManagerOutputInterface->GetVehicleGuiOutputMessages();   // :8323
+        EActiveRaceCarIndex leActiveRaceCarIndex;   // :8326
 
-        for (s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar)
+        for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leActiveRaceCarIndex)   // :8327
         {
-            const s32 liPlayer = static_cast<s32>(mePlayerActiveRaceCarIndex);
-
-            if (HasRaceCarHadRecentImpact(liCar))                                                  // 0x82640760
-                mafNoImpactTimeSeconds[liCar] -= lfTimeStep;                                       // 0x82640770..78
-
-            if (mafVulnerableTimeSeconds[liCar] > 0.0f)                                            // 0x82640784
+            if (HasRaceCarHadRecentImpact(leActiveRaceCarIndex))   // :8330
             {
-                mafVulnerableTimeSeconds[liCar] -= lfTimeStep;                                     // 0x8264078C..90
-                if (mafVulnerableTimeSeconds[liCar] > 0.0f)                                        // 0x82640794
+                mafNoImpactTimeSeconds[leActiveRaceCarIndex] -= lfSimTimerTimeStep;   // :8332
+            }
+
+            if (mafVulnerableTimeSeconds[leActiveRaceCarIndex] > 0.0f)   // :8336
+            {
+                mafVulnerableTimeSeconds[leActiveRaceCarIndex] -= lfSimTimerTimeStep;   // :8338
+                if (mafVulnerableTimeSeconds[leActiveRaceCarIndex] <= 0.0f)             // :8339
                 {
-                    mafVulnerabilityFactor[liCar] =
-                        KAF_VULNERABILITY_FACTOR[static_cast<s32>(maeRaceCarTypes[liCar])];   // 0x826407AC..C4
+                    mafVulnerableTimeSeconds[leActiveRaceCarIndex] = 0.0f;   // :8341
+                    mafTotalVulnerableTime[leActiveRaceCarIndex] = 0.0f;     // :8342
+                    mafVulnerabilityFactor[leActiveRaceCarIndex] = 1.0f;     // :8343
                 }
                 else
                 {
-                    mafVulnerableTimeSeconds[liCar] = 0.0f;                                        // 0x8264079C
-                    mafTotalVulnerableTime[liCar]   = 0.0f;                                        // 0x826407A0 (+0x40)
-                    mafVulnerabilityFactor[liCar]   = 1.0f;                                        // 0x826407A4 (+0x20)
+                    mafVulnerabilityFactor[leActiveRaceCarIndex] = KAF_VULNERABILITY_FACTOR[maeRaceCarTypes[leActiveRaceCarIndex]];   // :8347
                 }
             }
 
-            // ---- the player is grinding car liCar --------------------------------------------
-            if (mau8FramesSincePlayerGrindingOther[liCar] >= KU8_GRINDING_FRAMES_TIMEOUT)          // 0x826407C8..D4
+            // The player grinds the other car.
+            if (mau8FramesSincePlayerGrindingOther[leActiveRaceCarIndex] < KU8_FRAMES_TO_DEBOUNCE_GRINDING)   // :8352
             {
-                mafPlayerGrindingOtherDurationSeconds[liCar] = 0.0f;                               // 0x826408CC
+                f32 lfOldDuration = mafPlayerGrindingOtherDurationSeconds[leActiveRaceCarIndex];   // :8354
+                f32 lfNewDuration = lfOldDuration + lfSimTimerTimeStep;                            // :8355
+
+                mafPlayerGrindingOtherDurationSeconds[leActiveRaceCarIndex] = lfNewDuration;   // :8359
+
+                if (lfNewDuration >= KF_GRIND_SECONDS_TO_MESSAGE && lfOldDuration < KF_GRIND_SECONDS_TO_MESSAGE)   // :8364
+                {
+                    lpVehicleOutputInterface->GetAggressiveDrivingFlags().mbPlayerWonGrindingThisFrame = true;   // :8366
+                    lpGuiOutputMessages->mbPlayerGrindingOther = true;                                           // :8367
+                }
+
+                if (lfNewDuration >= KF_PLAYER_GRIND_SECONDS_TO_TRIGGER_TAKEDOWN
+                    && maeRaceCarTypes[leActiveRaceCarIndex] != BrnWorld::E_RACE_CAR_TYPE_NETWORK
+                    && mau8FramesSincePlayerGrindingOther[leActiveRaceCarIndex] < KU8_FRAMES_TO_DEBOUNCE_GRINDING_TAKEDOWN)   // :8374
+                {
+                    Vector3 lCollisionNormal = maRaceCarVehicles[leActiveRaceCarIndex].GetPosition()
+                                             - maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetPosition();   // :8379
+
+                    InstantTakedown(maRaceCarHandlingBodyIDs[leActiveRaceCarIndex].GetEntityId(), maRaceCarHandlingBodyIDs[mePlayerActiveRaceCarIndex].GetEntityId(),
+                                    vpu::Normalize(lCollisionNormal), lCollisionNormal, KF_GRIND_TAKEDOWN_NORMAL_STRESS,
+                                    lpRequestOutputInterface, lpVehicleManagerOutputInterface, lpVehicleOutputInterface,
+                                    lpDeformationInterface, BrnGameState::E_TAKEDOWN_GRINDING);   // :8391
+                }
+
+                ++mau8FramesSincePlayerGrindingOther[leActiveRaceCarIndex];   // :8395
             }
             else
             {
-                const f32 lfPrevious = mafPlayerGrindingOtherDurationSeconds[liCar];               // 0x826407D8
-                mafPlayerGrindingOtherDurationSeconds[liCar] = lfPrevious + lfTimeStep;            // 0x826407DC..E0
-                if (mafPlayerGrindingOtherDurationSeconds[liCar] >= KF_PLAYER_GRIND_SECONDS_TO_TRIGGER_TAKEDOWN)   // 0x826407E4
-                {
-                    if (lfPrevious < KF_GRIND_SECONDS_TO_MESSAGE)                         // 0x826407EC (the rising edge)
-                    {
-                        lrFlags.mbPlayerWonGrindingThisFrame = true;                               // stb 0x6C02(VehicleOutput)
-                        lrGui.mbPlayerGrindingOther          = true;                               // stb 0x79C(Manager)
-                    }
-                    if (maeRaceCarTypes[liCar] != BrnWorld::E_RACE_CAR_TYPE_NETWORK                // 0x826407FC..0C
-                        && mau8FramesSincePlayerGrindingOther[liCar] < KU8_GRINDING_FRAMES_TAKEDOWN_LIVE)   // 0x82640810..1C
-                    {
-                        CgsSceneManager::EntityId lVictimId;    lVictimId    = static_cast<u32>(maRaceCarHandlingBodyIDs[liCar]    >> 32);   // ld 0(r26) ; srdi 32
-                        CgsSceneManager::EntityId lAggressorId; lAggressorId = static_cast<u32>(maRaceCarHandlingBodyIDs[liPlayer] >> 32);   // 0x82640854..7C
-                        const Vector3 lvOffset = vpu::Subtract(maRaceCarVehicles[liCar].GetPosition(),          // v11 lvx128 r25
-                                                               maRaceCarVehicles[liPlayer].GetPosition());      // v0  lvx128 r6+0x780
-                        InstantTakedown(lVictimId, lAggressorId,
-                                        vpu::Normalize(lvOffset),                                  // v1 (vmsum3fp/vrsqrtefp cascade)
-                                        lvOffset,                                                  // v2 (the raw difference)
-                                        KF_GRIND_TAKEDOWN_NORMAL_STRESS,                     // f1 flt_82002138
-                                        lpRequestOutputInterface, lpVehicleManagerOutputInterface,
-                                        lpVehicleOutputInterface, lpDeformationInterface,
-                                        BrnGameState::E_TAKEDOWN_GRINDING);                        // stw 1, var_C4
-                    }
-                }
-                ++mau8FramesSincePlayerGrindingOther[liCar];                                       // 0x826408BC..C4
+                mafPlayerGrindingOtherDurationSeconds[leActiveRaceCarIndex] = 0.0f;   // :8399
             }
 
-            // ---- car liCar is grinding the player --------------------------------------------
-            if (mau8FramesSinceOtherGrindingPlayer[liCar] >= KU8_GRINDING_FRAMES_TIMEOUT)          // 0x826408D0..DC
+            // The other car grinds the player.
+            if (mau8FramesSinceOtherGrindingPlayer[leActiveRaceCarIndex] < KU8_FRAMES_TO_DEBOUNCE_GRINDING)   // :8403
             {
-                mafOtherGrindingPlayerDurationSeconds[liCar] = 0.0f;                               // 0x826409FC
+                f32 lfOldDuration;   // :8405
+                f32 lfNewDuration;   // :8406
+
+                CGS_ASSERT_AT(leActiveRaceCarIndex != mePlayerActiveRaceCarIndex, "leActiveRaceCarIndex != mePlayerActiveRaceCarIndex",
+                              CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 8417);   // PS3 :8408
+
+                lfOldDuration = mafOtherGrindingPlayerDurationSeconds[leActiveRaceCarIndex];   // :8411
+                lfNewDuration = lfOldDuration + lfSimTimerTimeStep;
+                mafOtherGrindingPlayerDurationSeconds[leActiveRaceCarIndex] = lfNewDuration;   // :8412
+
+                if (lfNewDuration >= KF_GRIND_SECONDS_TO_MESSAGE && lfOldDuration < KF_GRIND_SECONDS_TO_MESSAGE)   // :8416
+                {
+                    lpVehicleOutputInterface->GetAggressiveDrivingFlags().mbPlayerLostGrindingThisFrame = true;   // :8418
+                    lpGuiOutputMessages->mbOtherGrindingPlayer = true;                                            // :8419
+                }
+
+                if (mafOtherGrindingPlayerDurationSeconds[leActiveRaceCarIndex] >= KF_AI_GRIND_SECONDS_TO_TRIGGER_TAKEDOWN
+                    && mau8FramesSinceOtherGrindingPlayer[leActiveRaceCarIndex] < KU8_FRAMES_TO_DEBOUNCE_GRINDING_TAKEDOWN)   // :8424
+                {
+                    Vector3 lCollisionNormal = maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetPosition()
+                                             - maRaceCarVehicles[leActiveRaceCarIndex].GetPosition();   // :8428
+
+                    InstantTakedown(maRaceCarHandlingBodyIDs[mePlayerActiveRaceCarIndex].GetEntityId(), maRaceCarHandlingBodyIDs[leActiveRaceCarIndex].GetEntityId(),
+                                    vpu::Normalize(lCollisionNormal), lCollisionNormal, KF_GRIND_TAKEDOWN_NORMAL_STRESS,
+                                    lpRequestOutputInterface, lpVehicleManagerOutputInterface, lpVehicleOutputInterface,
+                                    lpDeformationInterface, BrnGameState::E_TAKEDOWN_GRINDING);   // :8440
+                }
+
+                ++mau8FramesSinceOtherGrindingPlayer[leActiveRaceCarIndex];   // :8444
             }
             else
             {
-                CGS_ASSERT_AT(liCar != liPlayer, "leActiveRaceCarIndex != mePlayerActiveRaceCarIndex", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 8417);   // :8417 (not a guard)
-
-                const f32 lfPrevious = mafOtherGrindingPlayerDurationSeconds[liCar];               // 0x8264090C
-                mafOtherGrindingPlayerDurationSeconds[liCar] = lfPrevious + lfTimeStep;            // 0x82640910..14
-                if (mafOtherGrindingPlayerDurationSeconds[liCar] >= KF_GRIND_SECONDS_TO_MESSAGE
-                    && lfPrevious < KF_GRIND_SECONDS_TO_MESSAGE)                          // 0x82640918..24
-                {
-                    lrFlags.mbPlayerLostGrindingThisFrame = true;                                  // stb 0x6C03(VehicleOutput)
-                    lrGui.mbOtherGrindingPlayer           = true;                                  // stb 0x79D(Manager)
-                }
-                if (mafOtherGrindingPlayerDurationSeconds[liCar] >= KF_AI_GRIND_SECONDS_TO_TRIGGER_TAKEDOWN   // 0x82640934..40 (flt_82001D9C)
-                    && mau8FramesSinceOtherGrindingPlayer[liCar] < KU8_GRINDING_FRAMES_TAKEDOWN_LIVE)    // 0x82640944..50
-                {
-                    CgsSceneManager::EntityId lVictimId;    lVictimId    = static_cast<u32>(maRaceCarHandlingBodyIDs[liPlayer] >> 32);   // 0x8264097C..B0
-                    CgsSceneManager::EntityId lAggressorId; lAggressorId = static_cast<u32>(maRaceCarHandlingBodyIDs[liCar]    >> 32);   // ld 0(r26) ; srdi 32
-                    const Vector3 lvOffset = vpu::Subtract(maRaceCarVehicles[liPlayer].GetPosition(),       // v0 lvx128 r6+0x780
-                                                           maRaceCarVehicles[liCar].GetPosition());         // v11 lvx128 r25
-                    InstantTakedown(lVictimId, lAggressorId,
-                                    vpu::Normalize(lvOffset), lvOffset,
-                                    KF_GRIND_TAKEDOWN_NORMAL_STRESS,
-                                    lpRequestOutputInterface, lpVehicleManagerOutputInterface,
-                                    lpVehicleOutputInterface, lpDeformationInterface,
-                                    BrnGameState::E_TAKEDOWN_GRINDING);                            // stw 1, var_C4
-                }
-                ++mau8FramesSinceOtherGrindingPlayer[liCar];                                       // 0x826409EC..F4
+                mafOtherGrindingPlayerDurationSeconds[leActiveRaceCarIndex] = 0.0f;   // :8449
             }
 
-            // ---- rubbing -----------------------------------------------------------------------
-            if (mabRubbingThisUpdate[liCar])                                                       // 0x82640A00..08
+            if (mabRubbingThisUpdate[leActiveRaceCarIndex])   // :8453
             {
-                if (mau8FramesSinceOtherGrindingPlayer[liCar] >= KU8_GRINDING_FRAMES_TIMEOUT       // 0x82640A0C..18
-                    && mau8FramesSincePlayerGrindingOther[liCar] >= KU8_GRINDING_FRAMES_TIMEOUT)   // 0x82640A1C..24
+                if (mau8FramesSinceOtherGrindingPlayer[leActiveRaceCarIndex] >= KU8_FRAMES_TO_DEBOUNCE_GRINDING
+                    && mau8FramesSincePlayerGrindingOther[leActiveRaceCarIndex] >= KU8_FRAMES_TO_DEBOUNCE_GRINDING)   // :8458
                 {
-                    mafRubbingDurationSeconds[liCar] += lfTimeStep;                                // 0x82640A28..34
-                    if (mafRubbingDurationSeconds[liCar] >= KF_RUBBING_SECONDS_TO_MESSAGE)   // 0x82640A3C (flt_8208F9C8)
+                    mafRubbingDurationSeconds[leActiveRaceCarIndex] += lfSimTimerTimeStep;   // :8462
+                    if (mafRubbingDurationSeconds[leActiveRaceCarIndex] >= KF_RUBBING_SECONDS_TO_MESSAGE)   // :8465
                     {
-                        lrFlags.mbRubbingThisFrame = true;                                         // stb 0x6C04(VehicleOutput)
-                        lrGui.mbRubbing            = true;                                         // stb 0x79E(Manager)
-                        mafRubbingDurationSeconds[liCar] = 0.0f;                                   // 0x82640A4C
+                        lpVehicleOutputInterface->GetAggressiveDrivingFlags().mbRubbingThisFrame = true;   // :8467
+                        lpGuiOutputMessages->mbRubbing = true;                                             // :8468
+                        mafRubbingDurationSeconds[leActiveRaceCarIndex] = 0.0f;                            // :8473
                     }
                 }
-                mabRubbingThisUpdate[liCar] = false;                                               // 0x82640A50..54
+                mabRubbingThisUpdate[leActiveRaceCarIndex] = false;   // :8478
             }
             else
             {
-                mafRubbingDurationSeconds[liCar] = 0.0f;                                           // 0x82640A5C
+                mafRubbingDurationSeconds[leActiveRaceCarIndex] = 0.0f;   // :8483
             }
-
-            CGS_ASSERT_AT(liCar + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 39);   // BurnoutConstants.h:39
         }
     }
 
@@ -838,5 +809,4 @@ namespace Vehicle
 } // namespace Vehicle
 } // namespace BrnPhysics
 
-#undef CGS_ARTIST_FILE_BURNOUTCONSTANTS_H
 #undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H

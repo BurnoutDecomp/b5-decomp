@@ -324,8 +324,10 @@ namespace Vehicle
 
     namespace
     {
+        const f32 KF_VELOCITY_DIVIDER = 10.0f;   // DWARF :66, 0x8208FAC4
+
         // The impact-situation names the HUD prints.
-        const char* const KAPC_IMPACT_SITUATION_NAMES[E_IMPACT_SITUATION_COUNT] =
+        static const char* KAPC_IMPACT_SITUATION_NAMES[E_IMPACT_SITUATION_COUNT] =   // writable data, 0x82F2A23C
         {
             "Player on AI", "AI on Player", "AI on AI", "Network",
         };
@@ -644,7 +646,7 @@ namespace Vehicle
                           mLastCrashContact_RaceCarTransform, K_RACE_CAR_COLOUR);
         lpDisplay->DrawArrow(mLastCrashContact_Contact.mPointOnB, lActualContactEnd, K_ACTUAL_CONTACT_COLOUR);        // :1021
         lpDisplay->DrawArrow(mLastCrashContact_RaceCarTransform.wAxis,                                                // :1027
-                            mLastCrashContact_RaceCarTransform.wAxis + mLastCrashContact_RaceCarVelocity / 10.0f,
+                            mLastCrashContact_RaceCarTransform.wAxis + mLastCrashContact_RaceCarVelocity / KF_VELOCITY_DIVIDER,
                             K_RACE_CAR_COLOUR);
     }
 

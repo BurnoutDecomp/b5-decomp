@@ -71,7 +71,9 @@ namespace Vehicle
                       CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 358);
 
         Matrix44Affine lTransform = mTransform;
-        lTransform.wAxis -= RotateCOMOffsetToWorld(mTransform, GetSimpleAttribs()->mCOMOffset);
+        lTransform.wAxis -= mTransform.xAxis * GetSimpleAttribs()->mCOMOffset.X()
+                            + mTransform.yAxis * GetSimpleAttribs()->mCOMOffset.Y()
+                            + mTransform.zAxis * GetSimpleAttribs()->mCOMOffset.Z();
 
         CGS_ASSERT_AT(vpu::IsValid(lTransform), "RwMathVPU::IsValid( lTransform )",
                       CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 367);
@@ -89,7 +91,9 @@ namespace Vehicle
         CGS_ASSERT_AT(vpu::IsValid(lTransform), "RwMathVPU::IsValid( lTransform )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 385);
 
         mTransform = lTransform;
-        mTransform.wAxis += RotateCOMOffsetToWorld(mTransform, GetSimpleAttribs()->mCOMOffset);
+        mTransform.wAxis += mTransform.xAxis * GetSimpleAttribs()->mCOMOffset.X()
+                            + mTransform.yAxis * GetSimpleAttribs()->mCOMOffset.Y()
+                            + mTransform.zAxis * GetSimpleAttribs()->mCOMOffset.Z();
     }
 
     // ===========================================================================================

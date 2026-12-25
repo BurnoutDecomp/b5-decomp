@@ -2182,6 +2182,13 @@ namespace Vehicle
                                          rw::physics::InputSpace lePositionSpace,
                                          bool lbWorldContact);                                               // @0x825D4E00
         s8 AddSlam(bool lbTaper, f32 lfDuration, f32 lfSteer, f32 lfRecoveryTime, s8 li8RaceCarId);          // @0x825D4870
+        // DWARF VehiclePhysics.h, `void RemoveSlam(int8_t)`, inlined at ARTIST 0x82635E18..0x82635E70 (PS3 h:2099 / :2100): both
+        // effects are cleared whatever the slam number; neither build reads the argument.
+        void RemoveSlam(s8 /*liSlamNumber*/)
+        {
+            mSlamEffect.Clear();
+            mShuntEffect.Clear();
+        }
         // __fastcall with three VMX128 args the Hex-Rays signature drops: magnitude,
         // shunt direction (stored verbatim, not normalized), and speed-increase-to-quit.
         s8 AddShunt(VecFloat lvfMagnitude, Vector3 lvWorldDirection,

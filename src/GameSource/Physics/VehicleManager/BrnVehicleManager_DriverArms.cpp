@@ -107,24 +107,6 @@ namespace Vehicle
     // constant here: InstantTakedown consumes lfNormalStressSq for nothing (see its body's note),
     // so this value never reaches the crash.
 
-    // The debug-log category bit DoHornTakedowns gates its one log line on
-    // (`CgsDev::Message::gxMessageFilterFlags & 1`, 0x8263D01C).
-    static const u64 KX_LOG_CATEGORY_DEBUG = 1;
-
-    // EntityId packing for an active-race-car slot: `(index << 10) | 0x1000000`, the 8/14/10
-    // owner|entityIndex|partIndex split with owner == BrnWorld::E_ENTITYTYPE_RACECAR (1). This is
-    // the same encode BrnVehicleManager.cpp's classifiers spell inline; file-local here so this
-    // slice does not depend on that TU's internal helper.
-    static const u32 KU_ENTITY_INDEX_SHIFT_BRNVEHICLEMANAGERDRIVERARMS      = 10;
-    static const u32 KU_ENTITYTYPE_RACECAR_BITS = 0x1000000u;   // asm `oris rX, rY, 0x100`
-
-    static inline CgsSceneManager::EntityId MakeRaceCarEntityId_BRNVEHICLEMANAGERDRIVERARMS(u32 luActiveRaceCarIndex)
-    {
-        CgsSceneManager::EntityId lId;
-        lId = (luActiveRaceCarIndex << KU_ENTITY_INDEX_SHIFT_BRNVEHICLEMANAGERDRIVERARMS) | KU_ENTITYTYPE_RACECAR_BITS;
-        return lId;
-    }
-
     // ==============================================================================================
     // @0x825E9F38  VehicleManager::UpdatePlayerDriver  (401 insns)
     //
@@ -374,88 +356,57 @@ namespace Vehicle
     // 0x8263D120..0x8263D13C and loaded into v1; the contact point is the victim's own position.
     // A horn takedown has no real contact, so the commit is handed a synthetic one.
     // ==============================================================================================
-    void VehicleManager::DoHornTakedowns(
-            BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
-            VehicleOutputInterface* lpVehicleOutputInterface,
-            VehicleManagerOutputInterface* lpManagerOutputInterface,
-            BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
+    void VehicleManager::DoHornTakedowns(VehicleOutputRequestInterface* lpRequestOutputInterface,
+                                         VehicleOutputInterface* lpVehicleOutputInterface,
+                                         VehicleManagerOutputInterface* lpManagerOutputInterface,
+                                         Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        const s32 liPlayerRaceCarIndex = static_cast<s32>(mePlayerActiveRaceCarIndex);
+        bool lbInstantTakedownRequested = DEBUG_mbHornTakedownEnabled
+                                       && maRaceCarVehicles[mePlayerActiveRaceCarIndex].mPreviousControls.mbHorn;   // :4661
 
-        // 0x8263CCA8..0x8263CCE4 -- both halves of the gate, in the console's order.
-        if (!DEBUG_mbHornTakedownEnabled)
-            return;
-        if (!maRaceCarVehicles[liPlayerRaceCarIndex].mPreviousControls.mbHorn)
-            return;
-
-        // 0x8263CD18..0x8263CD20 -- the player's world position, hoisted out of the loop.
-        const Vector3 lPlayerPosition = maRaceCarVehicles[liPlayerRaceCarIndex].GetPosition();
-
-        // 0x8263CCFC / 0x8263CD04 -- the "nothing found yet" seeds (r16 == -1, f31 == 0.0f).
-        s32 liNearestRaceCarIndex = CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
-        f32 lfNearestDistance     = 0.0f;
-
-        // 0x8263CD24..0x8263D018 -- the inlined BitArray<8> walk over mUsedRaceCars, skipping the
-        // player's own slot. The VMX body is `Magnitude(other - player)`: dot3, rsqrt with two
-        // Newton refinements, then `dot * rsqrt(dot)` with a vsel guarding dot == 0 -- which is
-        // exactly rw::math::vpu::Magnitude's committed lowering, so it is spelled as that.
-        for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liCar != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
-             liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
+        if (lbInstantTakedownRequested)
         {
-            if (liCar == liPlayerRaceCarIndex)
-                continue;
+            f32 lfNearestDistance = 0.0f;       // :4669
+            s32 lNearestKillableIndex = -1;     // :4670
+            Vector3 lPlayerPos = maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetPosition();   // :4671
 
-            const f32 lfDistance = rw::math::vpu::Magnitude(
-                rw::math::vpu::Subtract(maRaceCarVehicles[liCar].GetPosition(), lPlayerPosition));
-
-            if (liNearestRaceCarIndex == CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX ||
-                lfDistance < lfNearestDistance)
+            for (s32 i = mUsedRaceCars.GetFirstNonZeroBit(); i >= 0; i = mUsedRaceCars.GetNextNonZeroBit(i))   // :4673
             {
-                liNearestRaceCarIndex = liCar;
-                lfNearestDistance     = lfDistance;
+                if (i != mePlayerActiveRaceCarIndex)   // :4675
+                {
+                    f32 lfDistance = vpu::Magnitude(maRaceCarVehicles[i].GetPosition() - lPlayerPos);   // :4680
+
+                    if (lNearestKillableIndex == -1 || lfDistance < lfNearestDistance)   // :4682
+                    {
+                        lNearestKillableIndex = i;
+                        lfNearestDistance = lfDistance;
+                    }
+                }
+            }
+
+            if (CgsDev::Message::gxMessageFilterFlags & 1)   // :4690
+            {
+                *CgsDev::Log::gpDebugPrint << "Doing Horn Takedown on " << lNearestKillableIndex << '\n';
+            }
+
+            if (lNearestKillableIndex != -1)   // :4693
+            {
+                CgsSceneManager::EntityId lVictimEntityId;   // :4695
+                lVictimEntityId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, lNearestKillableIndex, 0);   // :4696
+
+                CgsSceneManager::EntityId lAggressorEntityId;   // :4698
+                lAggressorEntityId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, mePlayerActiveRaceCarIndex, 0);   // :4699
+
+                Vector3 lCollisionNormal(0.0f, 1.0f, 0.0f);   // :4701
+                const Vector3 lContactPoint = maRaceCarVehicles[lNearestKillableIndex].GetPosition();   // :4703
+                f32 lfNormalStressSq = 50.0f;   // :4705, 0x820138DC
+                BrnGameState::ETakedownType leTakedownType = BrnGameState::E_TAKEDOWN_T_BONE;   // :4707
+
+                InstantTakedown(lVictimEntityId, lAggressorEntityId, lCollisionNormal, lContactPoint, lfNormalStressSq,
+                                lpRequestOutputInterface, lpManagerOutputInterface, lpVehicleOutputInterface,
+                                lpDeformationInterface, leTakedownType);   // :4719
             }
         }
-
-        // 0x8263D01C..0x8263D0B4 -- emitted BEFORE the "did we find one" test, so the console really
-        // does log "Doing Horn Takedown on -1" when the sweep finds nobody. Order preserved.
-        if ((CgsDev::Message::gxMessageFilterFlags & KX_LOG_CATEGORY_DEBUG) != 0)
-        {
-            *CgsDev::Log::gpDebugPrint << "Doing Horn Takedown on " << liNearestRaceCarIndex << "\n";
-        }
-
-        // 0x8263D0B8.
-        if (liNearestRaceCarIndex == CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX)
-            return;
-
-        // 0x8263D0C4 / 0x8263D0FC -- the EntityId ctor bound check, fired once per packed id
-        // (CgsEntityId.h:116). Dead for a 0..7 slot index; emitted on console, so kept.
-        CGS_ASSERT_AT(static_cast<u32>(liNearestRaceCarIndex) < (1u << 14),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
-        CGS_ASSERT_AT(static_cast<u32>(liPlayerRaceCarIndex) < (1u << 14),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
-
-        // CAST RETIRED 2026-08-11 (consolidation wave). This seam used to reinterpret_cast
-        // `lpVehicleOutputInterface` into a `BrnGameState::GameStateModuleIO::VehicleOutputInterface*`
-        // because InstantTakedown's committed declaration named that (non-existent) fork type. The
-        // DWARF settled it -- NS0_ is BrnPhysics::Vehicle in all three takedown-chain mangles --
-        // and the declarations are now re-typed, so the pointer is passed straight through:
-        //   InstantTakedown             ..PNS0_29VehicleManagerOutputInterfaceE PNS0_22VehicleOutputInterfaceE ..
-        //   SetRaceCarCrashing          ..PNS0_29VehicleManagerOutputInterfaceE PNS0_22VehicleOutputInterfaceE ..
-        //   HandleRaceCarRaceCarContact ..PNS0_22VehicleOutputInterfaceE PNS0_29VehicleManagerOutputInterfaceE ..
-
-        // 0x8263D11C..0x8263D180. Victim == the nearest car (r4), aggressor == the player (r5).
-        const Vector3 lvWorldUp(0.0f, 1.0f, 0.0f);
-        InstantTakedown(MakeRaceCarEntityId_BRNVEHICLEMANAGERDRIVERARMS(static_cast<u32>(liNearestRaceCarIndex)),
-                        MakeRaceCarEntityId_BRNVEHICLEMANAGERDRIVERARMS(static_cast<u32>(liPlayerRaceCarIndex)),
-                        lvWorldUp,                           // v1: world up
-                        maRaceCarVehicles[liNearestRaceCarIndex].GetPosition(),       // v2
-                        50.0f,                            // f1
-                        lpRequestOutputInterface,
-                        lpManagerOutputInterface,
-                        lpVehicleOutputInterface,
-                        lpDeformationInterface,
-                        BrnGameState::E_TAKEDOWN_T_BONE);                              // FLAG: see banner
     }
 
     // ==============================================================================================

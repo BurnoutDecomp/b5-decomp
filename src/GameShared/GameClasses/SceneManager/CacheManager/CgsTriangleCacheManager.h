@@ -217,14 +217,12 @@ namespace CgsSceneManager
         // This TU's single recovered function.
         bool Prepare(rw::IResourceAllocator* lpAllocator);
 
-        // @ X360 0x82277790 -- returns a pointer to the first cached SoA triangle-batch
-        // for the given cached-object slot; tail-called by SceneManagerIO::
-        // TriangleCacheInterface::GetCache @ 0x82277810. The IDA symbol is truncated to
-        // 'GetTrianglesForCachedObjec' by symbol-length limits; un-truncated to ...Object
-        // for the C++ home. DWARF (CgsTriangleCacheManager.h:228) is authoritative for the
-        // shape: `const Triangle4 * GetTrianglesForCachedObject(int32_t) const`. Body in
-        // the .cpp (mirrors the single inlined X360 function).
-        const CgsGeometric::Triangle4* GetTrianglesForCachedObject(s32 liObjectIndex) const;
+        // DWARF CgsTriangleCacheManager.h:228, header-inline: ARTIST expands it in the physics managers (0x825E97EC..0x825E9838) and
+        // keeps one copy beside EffectsModule, 0x82277790 (its exported name is cut to ...CachedObjec).
+        const CgsGeometric::Triangle4* GetTrianglesForCachedObject(s32 liObjectIndex) const
+        {
+            return mTrianglesForCachedObjects.GetCachedTriangle(mpaCachedObjectSlots[liObjectIndex].miIndexIntoTriangleCache);
+        }
 
         // ------------------------------------------------------------------
         // The per-frame SLOT BOOKKEEPING trio. All three are driven by

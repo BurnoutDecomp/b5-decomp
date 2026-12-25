@@ -2851,14 +2851,14 @@ namespace Vehicle
     void VehicleManager::AddRaceCarDeformationModel(
         Deformation::DeformationInputInterface* lpDeformationInterface,
         s32 liVehicleIndex,
-        Matrix44Affine lInitialWorldSpaceTransform,
+        const Matrix44Affine& lInitialWorldSpaceTransform,
         f32 lfInitialDamageAmount,
         Deformation::DeformationResetType leBaseDeformationType)
     {
         CGS_ASSERT_AT(lpDeformationInterface != 0, "NULL != lpDeformationInterface", CGS_ARTIST_FILE, 1606);           // :1606
         CGS_ASSERT_AT(liVehicleIndex >= 0 && liVehicleIndex < 8,
                    "(liVehicleIndex >= 0) && (liVehicleIndex < ku8MaxNumRaceCars)", CGS_ARTIST_FILE, 1607);         // :1607
-        CGS_ASSERT_AT(maRaceCarModelHandles[liVehicleIndex].mpResourceMemory != 0,
+        CGS_ASSERT_AT(maRaceCarModelHandles[liVehicleIndex].GetResource()->GetMemoryResource() != 0,
             "maRaceCarModelHandles[liVehicleIndex].GetResource()->GetMemoryResource() != NULL", CGS_ARTIST_FILE, 1611); // :1611
 
         // DWARF's variable hints for this function list no locals, so the body is the one call. Its

@@ -81,9 +81,9 @@ namespace
     // ---------------------------------------------------------------------------------------
     struct TractionLineTestResultRecord
     {
-        f32 mafHitPosition[BrnPhysics::Vehicle::eNumDrivenWheels][4];   // +0x00
+        rw::math::vpu::Vector3 maHitPosition[BrnPhysics::Vehicle::eNumDrivenWheels];   // +0x00
         f32 mafUnread40[4];                                             // +0x40 (not read here)
-        f32 mafHitNormal[BrnPhysics::Vehicle::eNumDrivenWheels][4];     // +0x50
+        rw::math::vpu::Vector3 maHitNormal[BrnPhysics::Vehicle::eNumDrivenWheels];     // +0x50
         f32 mafUnread90[4];                                             // +0x90 (not read here)
         u32 mauSurfaceTag[BrnPhysics::Vehicle::eNumDrivenWheels];       // +0xA0
         u8  mau8UnreadB0[4];                                            // +0xB0 (not read here)
@@ -198,51 +198,35 @@ namespace
     void VehicleManager::ReadRaceCarTractionLineTestResults(
             CgsMemory::SimpleDataStreamResultIterator* lpResultIterator)
     {
-        CGS_ASSERT_AT(mpTractionLineStreamProducer != 0,
-                   "mpTractionLineStreamProducer != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 2175);                             // :2175
+        CGS_ASSERT_AT(mpTractionLineStreamProducer != 0, "mpTractionLineStreamProducer != NULL",
+                      CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 2175);
 
-        for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liCar != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
-             liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
+        s32 liRaceCar;   // PS3 :2175
+        u8 lu8Wheel;     // :2176
+
+        for (liRaceCar = mUsedRaceCars.GetFirstNonZeroBit(); liRaceCar >= 0; liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))   // :2179
         {
-            const TractionLineTestResultRecord* const lpResult =
-                static_cast<const TractionLineTestResultRecord*>(lpResultIterator->GetCurrent());
+            const TractionLineTestResultRecord* lpResult =
+                static_cast<const TractionLineTestResultRecord*>(lpResultIterator->GetCurrent());   // :2183
 
-            RaceCarPhysics& lrCar = maRaceCarVehicles[liCar];
-
-
-
-            for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
+            for (lu8Wheel = 0; lu8Wheel < eNumDrivenWheels; ++lu8Wheel)   // :2188
             {
-                if (lpResult->mau8HitFlags[liWheel] == 0)
-                    continue;
+                EVehicleDrivenWheel leWheel = static_cast<EVehicleDrivenWheel>(lu8Wheel);   // :2190
 
-                const EVehicleDrivenWheel leWheel = static_cast<EVehicleDrivenWheel>(liWheel);
+                if (lpResult->mau8HitFlags[lu8Wheel])   // :2193
+                {
+                    RaceCarPhysics* lpRaceCar = &maRaceCarVehicles[liRaceCar];   // :2195
 
-                // Both are full 16-byte `lvx128` loads on the console, and this tree's Vector3 is
-                // the same 16-byte four-lane register, so the fourth lane is carried through
-                // rather than dropped -- the value handed to AddTractionPoint is bit-identical to
-                // the console's v1/v2.
-                const f32* const lpfPosition = lpResult->mafHitPosition[liWheel];
-                const f32* const lpfNormal   = lpResult->mafHitNormal[liWheel];
-                const Vector3 lvPosition(__lvx(lpfPosition, 0));
-                const Vector3 lvNormal(__lvx(lpfNormal, 0));
+                    lpRaceCar->AddTractionPoint(leWheel, lpResult->maHitPosition[lu8Wheel], lpResult->maHitNormal[lu8Wheel],
+                                                lpResult->mauSurfaceTag[lu8Wheel]);   // :2202
 
-                lrCar.AddTractionPoint(leWheel, lvPosition, lvNormal,
-                                       lpResult->mauSurfaceTag[liWheel]);
-
-                // The console re-reads the surface id back out of the wheel AddTractionPoint just
-                // wrote -- it validates what was STORED, not what was passed:
-                //     lhz r11, 0x156(wheel) ; srwi r11, r11, 4 ; clrlwi r10, r11, 26
-                // 0x156 is the SECOND halfword of mRoadContact.mCollisionTag, i.e. the material
-                // tag, and >>4 & 0x3F is exactly BrnWorld::KU_COLLISION_MASK_SURFACE_ID (0x3F0).
-                const s32 liSurfaceId = lrCar.GetWheel(leWheel).mRoadContact.mCollisionTag.GetSurfaceId();
-                CGS_ASSERT_AT(liSurfaceId < KI_NUM_USED_SURFACES,
-                           "static_cast<int32_t>( lu8SurfaceId ) < KI_NUM_USED_SURFACES", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 2210);
+                    u8 lu8SurfaceId = lpRaceCar->GetWheel(leWheel).mRoadContact.mCollisionTag.GetSurfaceId();   // :2205
+                    CGS_ASSERT_AT(static_cast<s32>(lu8SurfaceId) < KI_NUM_USED_SURFACES,
+                                  "static_cast<int32_t>( lu8SurfaceId ) < KI_NUM_USED_SURFACES",
+                                  CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 2210);   // PS3 :2208
+                }
             }
 
-            // AS SHIPPED: the advance happens even for a car whose four wheels all missed, because
-            // the stream holds one record per COMMAND and one command was posted per live car.
             lpResultIterator->GetNext();
         }
     }
@@ -281,63 +265,48 @@ namespace
             CgsSceneManager::CgsCollision::CollisionGenerator* lpTractionContactGen,
             const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpCacheInterface)
     {
-        CGS_ASSERT_AT(lpTractionContactGen != 0, "lpTractionContactGen != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 1982);     // :1982
-        CGS_ASSERT_AT(lpCacheInterface != 0, "lpCacheInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 1983);             // :1983
-        CGS_ASSERT_AT(mpTractionLineStreamProducer != 0,
-                   "mpTractionLineStreamProducer != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 1984);                              // :1984
+        CGS_ASSERT_AT(lpTractionContactGen != 0, "lpTractionContactGen != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 1982);
+        CGS_ASSERT_AT(lpCacheInterface != 0, "lpCacheInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 1983);
+        CGS_ASSERT_AT(mpTractionLineStreamProducer != 0, "mpTractionLineStreamProducer != NULL",
+                      CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 1984);
 
-        s32 liNumCommands = 0;
+        s32 liNumTestsSubmitted = 0;   // PS3 :1984
+        s32 liRaceCar;                 // :1985
+        u8 lu8Wheel;                   // :1986
 
-
-        for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liCar != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
-             liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
+        for (liRaceCar = mUsedRaceCars.GetFirstNonZeroBit(); liRaceCar >= 0; liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))   // :1989
         {
-            // 1. this car's window into the shared triangle cache.
-            const CgsGeometric::Triangle4* const lpTriangles = lpCacheInterface->GetCache(liCar);
-            const s32 liNumBatches = lpCacheInterface->GetNumCachedTriangleBatches(liCar);
+            const CgsGeometric::Triangle4* lpCachedTriangles = lpCacheInterface->GetCache(liRaceCar);   // :1994
+            s32 liNumCachedTri4s = lpCacheInterface->GetNumCachedTriangleBatches(liRaceCar);            // :1995
+            void* lpCommandAddress;                                                                     // :1997
+            CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamCommand* lpCommand;   // :1998
 
-            // 2. one command, seated with that window.
-            CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamCommand*
-                lpCommand = 0;
-            mpTractionLineStreamProducer->AllocateCommand(
-                reinterpret_cast<void**>(&lpCommand));
+            mpTractionLineStreamProducer->AllocateCommand(&lpCommandAddress);   // :2001
+            lpCommand = static_cast<CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamCommand*>(lpCommandAddress);   // :2002
 
-            lpCommand->mpTriangles          = lpTriangles;
-            lpCommand->miNumTriangleBatches = liNumBatches;
+            // The command's {triangles, batch count} pair at +0xA0 is a TriangleList (ARTIST 0x825E9884..0x825E98CC).
+            CgsSceneManager::CgsCollision::TriangleList& lrTriangleList =
+                *reinterpret_cast<CgsSceneManager::CgsCollision::TriangleList*>(&lpCommand->mpTriangles);
+            lrTriangleList.SetTriangleBuffer(lpCachedTriangles, liNumCachedTri4s);   // :2005
+            lrTriangleList.CheckAlignment();
+            lrTriangleList.ValidateTriangles();
 
-            // The console passes &cmd->mpTriangles -- the {const Triangle4*, s32} pair at +0xA0 IS
-            // a TriangleList, which is why CheckAlignment takes it unchanged.
-            CgsSceneManager::CgsCollision::TriangleList* const lpTriangleList =
-                reinterpret_cast<CgsSceneManager::CgsCollision::TriangleList*>(
-                    &lpCommand->mpTriangles);
-            lpTriangleList->CheckAlignment();
-
-            for (s32 liBatch = 0; liBatch < lpCommand->miNumTriangleBatches; ++liBatch)
+            for (lu8Wheel = 0; lu8Wheel < eNumDrivenWheels; ++lu8Wheel)   // :2009
             {
-                lpCommand->mpTriangles[liBatch].AssertIsValid();
+                Vector3 lTractionLineStart;   // :2011
+                Vector3 lTractionLineEnd;     // :2012
+                EVehicleDrivenWheel leWheel = static_cast<EVehicleDrivenWheel>(lu8Wheel);   // :2013
+
+                maRaceCarVehicles[liRaceCar].GetTractionLine(leWheel, lTractionLineStart, lTractionLineEnd);   // :2018
+                lpCommand->maLineStart[lu8Wheel] = lTractionLineStart.mV;   // :2021
+                lpCommand->maLineEnd[lu8Wheel] = lTractionLineEnd.mV;       // :2022
             }
 
-            // 3. four wheels, four probes.
-            const RaceCarPhysics& lrCar = maRaceCarVehicles[liCar];
-            for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-            {
-                Vector3 lvLineStart;
-                Vector3 lvLineEnd;
-                lrCar.GetTractionLine(static_cast<EVehicleDrivenWheel>(liWheel),
-                                      lvLineStart, lvLineEnd);
-                lpCommand->maLineStart[liWheel] = lvLineStart.mV;
-                lpCommand->maLineEnd[liWheel] = lvLineEnd.mV;
-            }
-
-
-            // 4. AS SHIPPED: a race car posts FOUR of the command's five line slots.
-            lpCommand->miNumLines = eNumDrivenWheels;
-
-            ++liNumCommands;
+            lpCommand->miNumLines = eNumDrivenWheels;   // :2025
+            ++liNumTestsSubmitted;                      // :2027
         }
 
-        return liNumCommands;
+        return liNumTestsSubmitted;   // :2034
     }
 
     // =============================================================================================
@@ -456,7 +425,7 @@ namespace
     // from that record, so a silent size change here would silently mis-seat every wheel.
     CGS_STATIC_ASSERT((sizeof(TractionLineTestResultRecord) == 192),
                   "the line-test result stride is the 0xC0 the console constructs the stream with");
-    CGS_STATIC_ASSERT((offsetof(TractionLineTestResultRecord, mafHitNormal) == 0x50),
+    CGS_STATIC_ASSERT((offsetof(TractionLineTestResultRecord, maHitNormal) == 0x50),
                   "hit normals sit at 16*(wheel+5) -- lvx128 v2, r10, r29 @0x826181A8");
     CGS_STATIC_ASSERT((offsetof(TractionLineTestResultRecord, mauSurfaceTag) == 0xA0),
                   "surface tags sit at 4*(wheel+40) -- lwzx r5, r9, r29 @0x826181AC");

@@ -2407,7 +2407,7 @@ namespace Vehicle
         {
             const VecFloat lfDecayFactor = mpAttribs->mDriftAttribs.GetNaturalDriftDecay() * lfFactor * lfTimeStep;
 
-            if (0.0f < GetDriftScale())
+            if (GetDriftScale() > 0.0f)
             {
                 SetDriftScale(GetDriftScale() - vpu::Min(lfDecayFactor, GetDriftScale()));
             }
@@ -3956,6 +3956,8 @@ namespace Vehicle
         return 0;
     }
 
+    const f32 KF_UPDATE_FREEZE_GAS_BRAKE_THRESHOLD = 0.25f;   // :1156  0x8208FB1C
+    const f32 KF_UPDATE_FREEZE_HANDBRAKE_THRESHOLD = 0.15f;   // :1157  0x8208FB20
     const f32 KF_MIN_SLAM_LIFE = -10.0f;   // :5932  0x8208FB24
 
     // @0x825D4950  BrnPhysics::Vehicle::VehiclePhysics::UpdateSlam (DWARF VehiclePhysics.cpp:5937)
@@ -4136,9 +4138,6 @@ namespace Vehicle
         }
     }
 
-    const f32 KF_UPDATE_FREEZE_GAS_BRAKE_THRESHOLD = 0.25f;   // :1156  0x8208FB1C
-    const f32 KF_UPDATE_FREEZE_HANDBRAKE_THRESHOLD = 0.15f;   // :1157  0x8208FB20
-
     // @0x825CFD20  VehiclePhysics::UpdateFreezing (DWARF VehiclePhysics.cpp:1173)
     //   Freezes a car that has been at rest for a second. Its driver wakes it with the gas or the brake, unless he also holds
     //   the hand brake; on the start line it stays frozen until he boosts.
@@ -4172,7 +4171,7 @@ namespace Vehicle
 
             const f32 lfGasAndBrake = lpControls->mfBrake + lpControls->mfGas;
 
-            lbStationaryWithLowGas = lfGasAndBrake > KF_UPDATE_FREEZE_GAS_BRAKE_THRESHOLD && lpControls->mfHandBrake > KF_UPDATE_FREEZE_HANDBRAKE_THRESHOLD;
+            lbStationaryWithLowGas = lfGasAndBrake > KF_UPDATE_FREEZE_GAS_BRAKE_THRESHOLD && lpControls->mfHandBrake > 0.15f;   // 0x82094574, not the named constant at 0x8208FB20
         }
         else
         {

@@ -418,178 +418,97 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     // =======================================================================================
     // =======================================================================================
-    void RaceCarPhysics::Update(VecFloat lvfSimTimeStep, VecFloat lvfRealTimeStep,
+    void RaceCarPhysics::Update(const VecFloat lfInSimTimerTimeStep, const VecFloat lfInGameTimerTimeStep,
                                 const rw::math::vpu::Matrix44Affine* lpCameraMatrix,
                                 const BrnPlayerDriverControls* lpControls, bool lbImpactTime,
                                 bool lbPlayerAftertouchForceAdditive, bool lbShowtimeAllowed,
                                 CgsNumeric::Random& lrRandom)
     {
+        VecFloat lfSimTimerTimeStep = lfInSimTimerTimeStep;     // :231, scaled by the AI crash slow motion
+        VecFloat lfGameTimerTimeStep = lfInGameTimerTimeStep;   // :232, only the crash timer counts it
 
-
-        // THE ZERO TIMESTEP IS GONE (2026-08-01, physics wave 1). This used to read
-        //     static const f32 KF_DT = 0.0f;   // FLAG: frame dt ... un-homed here
-        // -- a committed zero that made EVERY timer in this function a no-op, and a `0.0f`
-        // "placeholder" is never inert: it means *immediately* / *never*. The dt is lane 0 of
-        // the second incoming vector register; the asm is quoted in RaceCarPhysics.h above the
-        // declaration (`stvx128 v126 ; lfs f13 ; fadds` on mfCrashTimer, at the top of the
-        // CRASHING branch). NOT un-homed -- just never read off the asm.
-        // TWO dt's, as the console has. lvfRealTimeStep is v2 and lvfSimTimeStep
-        // is v1 (the SIM timestep, which the AI crash slow-mo branch below scales by 1/100). Only
-        // mfCrashTimer integrates v2; every other timer in this function integrates v1, so v1 is
-        // read at its use sites (AFTER the possible scaling) rather than snapshotted here.
-        const f32 lfRealDT = lvfRealTimeStep.mV.x;   // v126/v2 lane 0 -- unscaled frame time
-
-        if (mbCrashing)   // asm @0x82641624: `lbz r11, 0x710(r31)` -- see the ⛔ note above
+        if (mbCrashing)   // :235
         {
-            // Crashing: run the AI crash-slowmo timer. It integrates the REAL frame time (v2), and
-            // once it passes KVF_AI_CRASH_PAUSE_TIME the slow-motion window closes.
-            mfCrashTimer += lfRealDT;       // asm 0x82641640..0x82641664 (`fadds f0,f0,v2.x`)
+            mfCrashTimer += lfGameTimerTimeStep;   // :237
 
-            // both constants now read off the image (see the block comment).
-            // asm 0x82641668..0x82641698: splat mfCrashTimer, `vcmpgtfp. v13, v0` against
-            // unk_82FB83B0 (0.75), and on greater-than clear mbAISlowMo @+0x1434.
-            if (mfCrashTimer > KVF_AI_CRASH_PAUSE_TIME.GetFloat())
-                mbAISlowMo = false;         // asm 0x82641698: `stb r30(0), 0x1434(r31)`
-
-            // asm 0x8264169C..0x826416D8: while mbAISlowMo is set, the SIM timestep v1 is divided
-            // by KVF_AI_CRASH_SLOWMO_FACTOR (vrefp + 2 Newton steps, then `vmulfp128 v127, v0, v1`).
-            // v127 is v1, and every later use of v1 in this function reads the SCALED value.
-            if (mbAISlowMo)
+            if (mfCrashTimer > KVF_AI_CRASH_PAUSE_TIME)   // :239
             {
-                const f32 lfScale = 1.0f / KVF_AI_CRASH_SLOWMO_FACTOR.GetFloat();
+                mbAISlowMo = false;   // :241
+            }
+
+            if (mbAISlowMo)   // :244
+            {
+                lfSimTimerTimeStep /= KVF_AI_CRASH_SLOWMO_FACTOR;   // :246
+            }
+
+            mfSlamSteering = 0.0f;   // :249
+        }
+        else
+        {
+            mbAISlowMo = false;      // :253
+            mfCrashTimer = -1.0f;    // :254, 0x820037C8
+
+            if (lpControls->GetType() == E_DRIVER_TYPE_AI)   // :256
+            {
+                const BrnAIDriverControls* lpAIControls = static_cast<const BrnAIDriverControls*>(lpControls);   // :258
+
+                if (lpAIControls->mbSlamPlayer)   // :262
                 {
-                    const VecFloat lAggregateValue(__vmulfp(lvfSimTimeStep.mV, VecFloat(lfScale).mV));
-                    lvfSimTimeStep = lAggregateValue;
+                    mfSlamSteering += lfSimTimerTimeStep * (lpAIControls->mfSteering * 4.0f);   // :264, 0x8208FA0C
                 }
             }
-
-            mfSlamSteering = 0.0f;          // this->float1404 = 0.0 (flt_82001CC0)
-
-        }
-        else
-        {
-            const f32 lfSteer = lpControls->GetSteer();
-
-            // asm 0x826416F0..0x826416FC: clear mbAISlowMo, then re-seed mfCrashTimer from
-            // flt_820037C8. That symbol is READ: 0x820037C8 .rdata = 0xBF800000 = -1.0f, the same
-            // "invalid timer" sentinel it carries at eight other committed sites in this tree.
-            mbAISlowMo = false;             // asm: `stb r30(0), 0x1434(r31)`
-            mfCrashTimer = -1.0f;           // flt_820037C8 == -1.0f (image-attested)
-
-            // RE-NAMED 2026-08-03. The asm is `lwz r11,0x44(r29); cmpwi 1; bne` then
-            // `lbz r11,0x4E(r29)` (@0x82641700..0x82641714): the console checks the DRIVER TYPE and,
-            // if this car is AI-driven, looks at the AI payload's mbSlamPlayer. Was two invented
-            // accessors (GetMode()==1 / GetFlag78()); both are retired.
-            if (lpControls->GetType() == E_DRIVER_TYPE_AI)
+            else if (lpControls->mfSteering * mfSlamSteering < -0.3f)   // :269, 0x82020A80
             {
-                if (static_cast<const BrnAIDriverControls*>(lpControls)->mbSlamPlayer)
-                    mfSlamSteering += lfSteer * 4.0f * lvfSimTimeStep.mV.x;
-            }
-            else if (lfSteer * mfSlamSteering < -0.30000001f)
-            {
-                // 0x82641784..A4: multiply by -0.2, then clamp with the two fsel instructions.
-                mfSlamSteering = rw::math::fpu::Clamp(mfSlamSteering * -0.2f, -0.2f, 0.2f);
+                mfSlamSteering = rw::math::fpu::Clamp(mfSlamSteering * -0.2f, -0.2f, 0.2f);   // :272, 0x82020A84, 0x82004744
             }
 
-            if (std::fabs(lfSteer) >= 0.1f)
-                mfSlamSteering += lfSteer * lvfSimTimeStep.mV.x;
+            if (rw::math::fpu::Abs(lpControls->mfSteering) < 0.1f)   // :276, 0x82004014
+            {
+                mfSlamSteering *= 0.95f;   // :278, 0x82004FDC
+            }
             else
-                mfSlamSteering = mfSlamSteering * 0.94999999f;   // inside -> decay 0.95/frame
+            {
+                mfSlamSteering += lfSimTimerTimeStep * lpControls->mfSteering;   // :283
+            }
 
+            if (miNumCollisions > 0)   // :286
+            {
+                mfSlamSteering = 0.0f;   // :288
+            }
 
-            if (miNumCollisions > 0)   // asm @0x82641814: `lwz r11,0x1354(r31)` -- a WORD at +0x1354, i.e.
-                                       // miNumCollisions. The committed source named mi8SlammingRaceCarId
-                                       // (a BYTE at +0x13E0) while its own comment cited int1354; RaceCarPhysics
-                                       // never references +0x13E0. Corrected during the re-parenting audit.
-                mfSlamSteering = 0.0f;
-
-            // clamp +/-10 (fsel min then max)
-            if (mfSlamSteering < -10.0f) mfSlamSteering = -10.0f;
-            if (mfSlamSteering >  10.0f) mfSlamSteering =  10.0f;
+            mfSlamSteering = rw::math::fpu::Clamp(mfSlamSteering, -10.0f, 10.0f);   // :291, 0x8208FB24, 0x82004A20
         }
 
-        ApplyPropCollisionImpulseSum();
+        ApplyPropCollisionImpulseSum();   // :306
 
-        // The asm restores BOTH vectors verbatim before this call (`vmr128 v2,v126 ;
-        // vmr128 v1,v127` @0x8264185C), i.e. they are pass-through arguments.
-        VehiclePhysics::Update(lvfSimTimeStep, lvfRealTimeStep, lpCameraMatrix, lpControls,
-                               lbImpactTime, lbPlayerAftertouchForceAdditive,
-                               lbShowtimeAllowed, lrRandom);
+        VehiclePhysics::Update(lfSimTimerTimeStep, lfGameTimerTimeStep, lpCameraMatrix, lpControls, lbImpactTime,
+                               lbPlayerAftertouchForceAdditive, lbShowtimeAllowed, lrRandom);   // :315
 
-        // RE-POINTED 2026-08-03 (VehiclePhysics own-block wave). The console gates this
-        // follow-up steering pass on a byte at +0x70 (asm @0x82641884: `lbz r11, 0x70(r31) ;
-        // cmplwi ; beq`), and the committed body read mbUsingAftertouch (+0x140D) instead -- a
-        // different member, and one THIS FUNCTION WRITES twenty lines below, so the condition was
-        // reading its own previous-frame output.
-        //
-        // THE PREVIOUS WAVE'S BLOCKER WAS FALSE. It left this line unfixed because "mbFrozen has
-        // no declared member in this tree yet (only a comment in VehiclePhysics.h)". It has had one
-        // all along: BrnPhysics::ExternallySimulatedBody::mbFrozen (ExternallySimulatedBody.h:112),
-        // whose own banner already documents the leaf seat as +0x70, with the public IsFrozen()
-        // accessor right there. Nothing needed declaring and nothing is invented here.
-        // Independent attestation added this wave: SimpleVehiclePhysics::Construct @0x8262047C does
-        // `stb r30(0), 0x70(r31)` with r31 == the leaf `this` -- Construct clearing mbFrozen -- and
-        // the base chain closes on +0x130 from exactly that framing (see BrnSimpleVehiclePhysics.h).
-        // RE-NAMED 2026-08-03: the byte at controls+0x41 is mbIsSteeringWheel, not a "car type"
-        // (UpdateDriving @0x82638348 passes the same +0x41 byte to UpdateSteering, and
-        // ModifyControlsForSteeringWheelInput is gated on it @0x826381A8).
-        // RE-POINTED 2026-08-07 (orchestrator wave) to the real 4-arg signature. The asm
-        // @0x82641890..0x826418A4: f1 = controls->mfSteering (+0x10), f2 = f31 which this
-        // function loads from flt_82001CC0 == 0.0f (no gas on the frozen path), v1 = v127
-        // (the sim timestep, slow-mo scaled), r6 = mbIsSteeringWheel.
-        if (IsFrozen())   // asm @0x82641884: lbz r11, 0x70(r31) == ExternallySimulatedBody::mbFrozen
-            VehiclePhysics::UpdateSteering(
-                lpControls->GetSteer(), 0.0f,
-                lvfSimTimeStep,
-                lpControls->mbIsSteeringWheel);
-
-        // Decay the uncapped-speed window timer while it is positive.
-        // v1, NOT v2: asm 0x826418CC stores v127 (the sim timestep, slow-mo scaled) into the
-        // scratch it then subtracts at 0x826418D4. Was lfDT (v2) while the scaling was elided.
-        if (mbPlayerCarInShowtime && msPlayerParams.mfUncappedSpeedTimer > 0.0f)
-            msPlayerParams.mfUncappedSpeedTimer -= lvfSimTimeStep.mV.x;
-
-        // RE-POINTED 2026-08-03. This store is at +0x1400 (asm 0x826418E0: `lfs f0,0x1400(r31)`
-        // / 0x826418F8: `stfs f0,0x1400(r31)`), i.e. mfTimeSinceTookDownPlayer -- the post-takedown
-        // invulnerability clock HasRecentlyTakendownPlayer reads. It was written into the +0x1430
-        // member, which is a different timer entirely.
-        // v1, NOT v2: asm 0x826418E4 stores v127 (the sim timestep) into the scratch it adds at
-        // 0x826418F0. Was lfDT (v2) while the slow-mo scaling that makes the two differ was elided.
-        mfTimeSinceTookDownPlayer += lvfSimTimeStep.mV.x;
-
-        // Latch aftertouch-active for this frame: needs the request flag (a5), an aftertouch-enable
-        // input ( > 0 ) and the virtual "can use aftertouch" query (vtbl+20).
-        bool lbUsing = true;
-        // RE-BOUND at the signature conform: the latch reads the AFTERTOUCH request flag --
-        // r7 == lbPlayerAftertouchForceAdditive under the recovered arg map (the old binding
-        // read r6, which is the manager's mbImpactTime byte; this body's own comment already
-        // said "the request flag (a5)").
-        if (!lbPlayerAftertouchForceAdditive || lpControls->GetAftertouchEnable() <= 0.0f /* (a3+32) */
-            || !IsPlayerVehicleActuallyInShowtime() /* the (*+20) virtual on this path */)
-            lbUsing = false;
-        mbUsingAftertouch = lbUsing;
-
-        // 0x82641938..E0: the exact beached-time gate. The four byte loads at
-        // +0x206/+0x2E6/+0x3C6/+0x4A6 are Wheel::mbHasTraction (+0xD6 within each wheel),
-        // not RoadContact::mbIsOnGround.
-        static const f32 KF_MPH_TO_MPS = 0.447039992f; // unk_83017FE0 <- flt_82F31928
-        const bool lbEveryWheelHasTraction =
-            maWheels[eFrontLeftWheel].mbHasTraction
-            && maWheels[eFrontRightWheel].mbHasTraction
-            && maWheels[eRearLeftWheel].mbHasTraction
-            && maWheels[eRearRightWheel].mbHasTraction;
-
-        if (GetSpeedMPH().mV.x * KF_MPH_TO_MPS < 1.0f
-            && !mbHasAir
-            && !lbEveryWheelHasTraction
-            && mbContactingWall
-            && !mbCrashing)
+        if (mbFrozen)   // :317
         {
-            mfBeachedTime += lvfSimTimeStep.mV.x;
+            UpdateSteering(lpControls->mfSteering, 0.0f, lfSimTimerTimeStep, lpControls->mbIsSteeringWheel);   // :319
+        }
+
+        if (mbPlayerCarInShowtime && msPlayerParams.mfUncappedSpeedTimer > 0.0f)   // :322
+        {
+            msPlayerParams.mfUncappedSpeedTimer -= lfSimTimerTimeStep;
+        }
+
+        mfTimeSinceTookDownPlayer += lfSimTimerTimeStep;   // :328
+
+        mbUsingAftertouch = lbPlayerAftertouchForceAdditive && lpControls->mfAftertouchLevel > 0.0f
+                         && IsPlayerVehicleActuallyInShowtime();   // :330
+
+        if (GetSpeed() < vpu::GetVecFloat_One() && !HasAir()
+            && !(maWheels[eRearLeftWheel].mbHasTraction && maWheels[eRearRightWheel].mbHasTraction
+                 && maWheels[eFrontLeftWheel].mbHasTraction && maWheels[eFrontRightWheel].mbHasTraction)
+            && mbContactingWall && !mbCrashing)   // :333
+        {
+            mfBeachedTime += lfSimTimerTimeStep;   // :340
         }
         else
         {
-            mfBeachedTime = 0.0f;
+            mfBeachedTime = 0.0f;   // :344
         }
     }
 

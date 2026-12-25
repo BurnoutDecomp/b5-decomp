@@ -180,14 +180,13 @@ namespace Vehicle
 
         mbFrozen = false;                       // +0x70  (ExternallySimulatedBody frame +0x60)
 
-        const Vector3 lvZero(0.0f, 0.0f, 0.0f);
-        Reset(lvZero);
+        Reset(Vector3(0.0f, 0.0f, 0.0f));
 
         // LANE-Z-ONLY insert, read-modify-write: `lvx128 v0 ; vrlimi128 v0,v127,2,0 ; stvx128 v0`.
         // Mask 2 is lane z under the 8/4/2/1 == x/y/z/w convention, and the PS3 twin does the same
         // lane with `vperm` over VectorPermuteConstant<0,1,6,3> (x, y, SECOND-operand z, w). Every
         // other lane of the register survives.
-        mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.mV.z = 0.0f;
+        SetCarCarResponse(vpu::GetVecFloat_Zero());   // VehiclePhysics.h:1694
 
         // +0x1400. The X360 INLINES CgsNumeric::Random::Construct here; the inline is that function
         // statement for statement -- default seed 0xC87CD8C91AD0891B, ring slot 0 set to exactly

@@ -564,62 +564,48 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
     void VehicleManager::UpdateNetworkCatchup(const VehicleDriverInputInterface* lpInputInterface)
     {
-        const VehicleDriverInputInterface::UpdateDriverEventQueue* const lpDriverQueue =
-            lpInputInterface->GetUpdateDriverQueue();
+        const VehicleDriverInputInterface::UpdateDriverEventQueue* lpDriverQueue = lpInputInterface->GetUpdateDriverQueue();   // :4066
+        s32 liId, liSize;                  // :4067
+        const CgsModule::Event* lpEvent;   // :4068
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liId = lpDriverQueue->GetFirstEvent(&lpEvent, &liSize);
-             liId >= 0;
-             liId = lpDriverQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        liId = lpDriverQueue->GetFirstEvent(&lpEvent, &liSize);
+        while (liId >= 0)   // :4075
         {
-            if (liId != E_DRIVER_TYPE_NETWORK)                                                 // cmpwi r3, 2
+            if (liId == E_DRIVER_TYPE_NETWORK)   // :4077
             {
-                continue;
-            }
+                const BrnNetworkDriverControls* lpControls = static_cast<const BrnNetworkDriverControls*>(lpEvent);   // :4081
+                s32 liRaceCarIndex = lpControls->miVehicleID;   // :4082
 
-            const BrnNetworkDriverControls* const lpControls =
-                static_cast<const BrnNetworkDriverControls*>(lpEvent);
-            const s32 liRaceCarIndex = lpControls->miVehicleID;                                 // lwz r30, 0(r25)
-
-            if (maeRaceCarTypes[liRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_INACTIVE)          // cmpwi 3 ; beq next
-            {
-                continue;
-            }
-            CGS_ASSERT_AT(maeRaceCarTypes[liRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
-                       "Recieved network driver controls for active race car liRaceCarIndex "
-                       "which is of non-network type maeRaceCarTypes[liRaceCarIndex]", CGS_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE, 4098);         // :4098
-
-            RaceCarPhysics* const lpRaceCarPhysics = &maRaceCarVehicles[liRaceCarIndex];        // mulli 0x1460 ; +0x740
-            VehicleDriver*  const lpVehicleDriver  = &maRaceCarDrivers[liRaceCarIndex];         // mulli 0xE0 ; +0x40
-
-            bool lbSnap = lpControls->mbSnap;                                                   // lbz 0xB8
-            if (!lbSnap)
-            {
-                lbSnap = !mNetworkCarsRecievedFirstUpdate.IsBitSet(static_cast<u32>(liRaceCarIndex));
-            }
-
-            lpVehicleDriver->StartCatchupInterpolation(lpRaceCarPhysics, lpControls->mTransform,
-                                                       lpControls->mLinearVelocity,
-                                                       lpControls->mAngularVelocity, lbSnap);  // 0x82619160
-
-            if (lbSnap)
-            {
-                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                if (maeRaceCarTypes[liRaceCarIndex] != BrnWorld::E_RACE_CAR_TYPE_INACTIVE)   // :4087
                 {
-                    CgsDev::StrStreamBase& lrStream = *CgsDev::Log::gpDebugPrint
-                        << "HIDE_ONLINE: " << "Network race car " << liRaceCarIndex
-                        << ", type " << static_cast<s32>(maeRaceCarTypes[liRaceCarIndex])
-                        << " was made hidden because it snapped to ";
-                    const Vector3& lrSnapPosition = lpControls->mTransform.wAxis;               // lvx 0x80(r25)
-                    lrStream.AppendFormat("(%f, %f, %f)", lrSnapPosition.mV.v[0], lrSnapPosition.mV.v[1],
-                                          lrSnapPosition.mV.v[2]);                                     // off_82F31964
-                    lrStream << "\n";
-                }
+                    CGS_ASSERT_STREAM_AT(maeRaceCarTypes[liRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
+                                         "Recieved network driver controls for active race car " << liRaceCarIndex
+                                             << " which is of non-network type " << maeRaceCarTypes[liRaceCarIndex],
+                                         CGS_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE, 4098);   // PS3 :4089
 
-                mNetworkCarsRecievedFirstUpdate.SetBit(static_cast<u32>(liRaceCarIndex));     // stdx @ +0xAEB8
-                SetNetworkRaceCarHidden(static_cast<EActiveRaceCarIndex>(liRaceCarIndex), 1);  // 0x82619318
+                    RaceCarPhysics* lpRaceCarPhysics = &maRaceCarVehicles[liRaceCarIndex];   // :4091
+                    VehicleDriver* lpVehicleDriver = &maRaceCarDrivers[liRaceCarIndex];      // :4092
+                    bool lbSnap = lpControls->mbSnap || !mNetworkCarsRecievedFirstUpdate.IsBitSet(liRaceCarIndex);   // :4108
+
+                    lpVehicleDriver->StartCatchupInterpolation(lpRaceCarPhysics, lpControls->mTransform, lpControls->mLinearVelocity,
+                                                               lpControls->mAngularVelocity, lbSnap);   // :4115
+
+                    if (lbSnap)   // :4119
+                    {
+                        if (CgsDev::Message::gxMessageFilterFlags & 1)   // :4121
+                        {
+                            *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Network race car " << liRaceCarIndex << ", type "
+                                                       << maeRaceCarTypes[liRaceCarIndex] << " was made hidden because it snapped to "
+                                                       << lpControls->mTransform.wAxis << "\n";
+                        }
+
+                        mNetworkCarsRecievedFirstUpdate.SetBit(liRaceCarIndex);   // :4124
+                        SetNetworkRaceCarHidden(static_cast<EActiveRaceCarIndex>(liRaceCarIndex), 1);
+                    }
+                }
             }
+
+            liId = lpDriverQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);   // :4139
         }
     }
 }

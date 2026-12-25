@@ -114,10 +114,10 @@ namespace Vehicle
         const VecFloat lProjectionX = vpu::Dot(lDiff, lTransform.xAxis);                       // :5325
 
         // KF_VERTICAL_TAKEDOWN_BOX_OVERLAP: BrnVehicleManager.cpp:5248, 0x82FB9F70.
-        return lProjectionZ < lpBox->mMax.GetZ() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP
-            && lProjectionZ > lpBox->mMin.GetZ() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP
-            && lProjectionX < lpBox->mMax.GetX() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP
-            && lProjectionX > lpBox->mMin.GetX() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP;
+        return lProjectionZ < lpBox->GetMax().GetZ() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP
+            && lProjectionZ > lpBox->GetMin().GetZ() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP
+            && lProjectionX < lpBox->GetMax().GetX() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP
+            && lProjectionX > lpBox->GetMin().GetX() * KF_VERTICAL_TAKEDOWN_BOX_OVERLAP;   // :5332
     }
 
     // ==============================================================================================

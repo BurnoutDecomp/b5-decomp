@@ -111,8 +111,8 @@ namespace Vehicle
     // GetPointOnGraph @0x825E8DB8 (DWARF :642): the sample in axis units, y down, from the origin.
     inline rw::math::vpu::Vector2 GripCurveDebugGraph::GetPointOnGraph(f32 lfSlipRatio, f32 lfCoefficient) const
     {
-        rw::math::vpu::Vector2 lGraphPointLocal((lfSlipRatio / mAxisRanges.X()) * GetXAxisLength(),
-                                                -(lfCoefficient / mAxisRanges.Y()) * GetYAxisLength());
+        rw::math::vpu::Vector2 lGraphPointLocal(rw::math::vpu::VecFloat(lfSlipRatio / mAxisRanges.X()) * GetXAxisLength(),
+                                                -rw::math::vpu::VecFloat(lfCoefficient / mAxisRanges.Y()) * GetYAxisLength());
         return GetOrigin() + lGraphPointLocal;
     }
 }
