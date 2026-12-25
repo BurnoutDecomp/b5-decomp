@@ -22,7 +22,7 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"   // base: AptCharacterInst (16 bytes)
-#include "SDKs/EATech/Apt/DogmaAllocator.h"              // gpAptSharedPtrPool (off_8324D808)
+#include "SDKs/EATech/Apt/DogmaAllocator.h"              // gpNonGCPoolManager (off_8324D808)
 
 struct AptCharacterShapeInst : public AptCharacterInst
 {
@@ -32,6 +32,6 @@ struct AptCharacterShapeInst : public AptCharacterInst
 
     // CreateCharacterInst 0x82AFFF70 allocates 16 bytes from the pool (off_8324D808) before the
     // constructor; the deleting destructor 0x82AF8620 returns them with Deallocate(pool, this, 16).
-    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
-    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
+    static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
 };

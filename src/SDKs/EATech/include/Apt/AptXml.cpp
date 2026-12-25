@@ -38,14 +38,6 @@
 // ctor body and is not hand-written. AptXml owns no fields, so there is nothing
 // else to initialise.
 // ---------------------------------------------------------------------------
-AptXml::AptXml()
-    : AptXmlNode(AptVFT_Xml, 0)
-{
-    // The X360 builds the XML object by constructing the AptXmlNode base with the
-    // XML vtable index (li r4, 0x19 = AptVFT_Xml) and hash capacity 0 (li r5, 0),
-    // then storing the AptXml vtable as the most-derived ctor (compiler-emitted).
-    // No re-tag is needed -- the base is built with AptVFT_Xml directly.
-}
 
 // ---------------------------------------------------------------------------
 // ~AptXml -- empty.

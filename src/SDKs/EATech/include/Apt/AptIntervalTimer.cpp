@@ -3,7 +3,7 @@
 #include "SDKs/EATech/include/Apt/AptIntervalTimer.h"
 #include "eathread/eathread_atomic.h"
 
-#include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"   // AptValueVector + gpAptOperandStackPool
+#include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"   // AptValueVector + gpNonGCPoolManager
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                    // DOGMA_PoolManager::Deallocate
 
 // AptIntervalTimer member functions, reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -11,9 +11,9 @@
 #include "types.hpp"   // intptr_t for the array-cookie byte arithmetic
 
 // The shared Apt fixed-size pool (X360 off_8324D808) the timer array is allocated
-// from / freed back to (the same single pool gpAptOperandStackPool aliases). The
+// from / freed back to (the same single pool gpNonGCPoolManager aliases). The
 // array deleting destructor frees its pool block through this handle.
-extern DOGMA_PoolManager* gpAptPseudoDataPool;   // off_8324D808
+extern DOGMA_PoolManager* gpNonGCPoolManager;   // off_8324D808
 
 // ---- ctor @ 0x82AE2548 ---------------------------------------------------
 AptIntervalTimer::AptIntervalTimer()
@@ -49,7 +49,7 @@ AptIntervalTimer::~AptIntervalTimer()
 
     if (mParams.mppItems != 0)
     {
-        gpAptOperandStackPool->Deallocate(mParams.mppItems, 4 * mParams.mnCapacity);
+        gpNonGCPoolManager->Deallocate(mParams.mppItems, 4 * mParams.mnCapacity);
     }
 }
 
@@ -61,115 +61,4 @@ s32 AptIntervalTimer::GenerateId()
     static EA::Thread::AtomicInt32 snId(0);   // PS3 names it; 0x8324E8F0, its guard 0x8324E8F4
     ++snId;
     return snId;
-}
-
-// ===========================================================================
-// The interval-table impls. The entry layer (AptActionInterpreter::cbCallMethod_setInterval /
-// _clearInterval) reads the guard args; these do the table work.
-// ===========================================================================
-#include "SDKs/EATech/include/Apt/AptAnimationTarget.h"       // the timer table owner
-#include "SDKs/EATech/include/Apt/AptTarget.h"                // gpAptTarget
-#include "SDKs/EATech/include/Apt/AptValue/AptInteger.h"      // the returned id value
-#include "SDKs/EATech/include/Apt/AptValue/AptString.h"       // the method-name form
-#include "SDKs/EATech/include/Apt/AptActionInterpreter.h"      // AptActionInterpreter::Set/ClearIntervalImpl (members)
-
-extern AptActionInterpreter gAptActionInterpreter;   // AptGlobals.cpp (&dword_8324E760)
-extern AptValue*  gpUndefinedValue;       // off_8324D814
-
-// ---------------------------------------------------------------------------
-// AptActionInterpreter_SetIntervalImpl -- the body of cbCallMethod_setInterval
-// @0x82B019D8 past the defined-guard. Claim the first free AptIntervalTimer
-// slot (mpActiveValue == null); the claim stores the literal-1 SENTINEL into
-// the gate (the X360 `stw 1` -- RemoveTimerFunctions/clearInterval only test
-// null/non-null) and seeds mpContext = undefined. Two argument forms:
-//   * a callable top (script function 34..36 or a native function, defined):
-//     fn = top, period = arg[count-2], 2 args consumed;
-//   * otherwise object+method: name = arg[count-2] (its embedded EAStringC,
-//     the same +8 idiom as gotoAndX), fn = top->findChild(name), mpContext =
-//     the object, period = arg[count-3], 3 consumed. The asm binds the
-//     findChild result unguarded (a console invariant: the method exists).
-// Both arms AddRef the bound fn + context, store toFloat(period) into
-// mfInterval AND mfElapsed (the countdown seed), stamp the id, then push each
-// trailing arg (top-down) into mParams with an AddRef. Returns the new
-// AptInteger id, or the undefined singleton when the table has no free slot.
-// ---------------------------------------------------------------------------
-AptValue* AptActionInterpreter::SetIntervalImpl(AptValue* pCallback, int nArgCount)
-{
-    const s32 nId = AptIntervalTimer::GenerateId();
-
-    AptAnimationTarget* const pDir = GetTargetSim()->mpAnimationTarget;
-    u32 iSlot = 0;
-    for (; iSlot < pDir->mnNumIntervalTimers; ++iSlot)
-        if (pDir->mpIntervalTimers[iSlot].mpActiveValue == 0)
-            break;
-    if (iSlot == pDir->mnNumIntervalTimers)
-        return gpUndefinedValue;   // table full (the X360 tail check)
-
-    AptIntervalTimer& rTimer = pDir->mpIntervalTimers[iSlot];
-    rTimer.mpActiveValue = 1;
-    rTimer.mpContext     = gpUndefinedValue;
-
-    AptValue* pFn       = pCallback;
-    AptValue* pInterval = gAptActionInterpreter.stackAt(1);
-    int       nConsumed = 2;
-
-    const AptVirtualFunctionTable_Indices eType = pCallback->getVtblIndex();
-    const bool bCallable =
-        ((static_cast<u32>(eType) - AptVFT_ScriptFunction1) <= 2u
-            && pCallback->getIsDefined())
-        || (eType == AptVFT_NativeFunction && pCallback->getIsDefined());
-    if (!bCallable)
-    {
-        // The object + method-name form.
-        AptString* const pName =
-            static_cast<AptString*>(gAptActionInterpreter.stackAt(1));
-        pInterval = gAptActionInterpreter.stackAt(2);
-        pFn = pCallback->findChild(pName->GetInternalString(), 0);
-        rTimer.mpContext = pCallback;
-        nConsumed = 3;
-    }
-
-    rTimer.mpCBFunction = pFn;
-    rTimer.mpCBFunction->AddRef();
-    rTimer.mpContext->AddRef();
-
-    const f32 fPeriod = pInterval->toFloat();
-    rTimer.mfInterval = fPeriod;
-    rTimer.mfElapsed  = fPeriod;
-    rTimer.miId       = nId;
-
-    // The trailing args, top-down, each AddRef'd into the param stack.
-    for (int j = 0; j < nArgCount - nConsumed; ++j)
-    {
-        AptValue* const pArg =
-            gAptActionInterpreter.stackAt(j + nConsumed);
-        rTimer.mParams.mppItems[rTimer.mParams.mnTop++] = pArg;
-        pArg->AddRef();
-    }
-
-    return AptInteger::Create(nId);
-}
-
-// ---------------------------------------------------------------------------
-// AptActionInterpreter_ClearIntervalImpl -- the body of cbCallMethod_
-// clearInterval @0x82AE3AE0 past the guard: scan the WHOLE table (no early
-// break); every armed slot whose id matches is torn down -- Release the
-// callback (vtbl[1]), Release the context when non-null, clear the gate,
-// CleanParams (Release + pop every queued param), and zero the id.
-// ---------------------------------------------------------------------------
-void AptActionInterpreter::ClearIntervalImpl(int nId)
-{
-    AptAnimationTarget* const pDir = GetTargetSim()->mpAnimationTarget;
-    for (u32 i = 0; i < pDir->mnNumIntervalTimers; ++i)
-    {
-        AptIntervalTimer& rTimer = pDir->mpIntervalTimers[i];
-        if (rTimer.mpActiveValue == 0 || rTimer.miId != nId)
-            continue;
-        rTimer.mpCBFunction->Release();
-        if (rTimer.mpContext != 0)
-            rTimer.mpContext->Release();
-        rTimer.mpActiveValue = 0;
-        rTimer.CleanParams();
-        rTimer.miId = 0;
-    }
 }

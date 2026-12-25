@@ -16,6 +16,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "eathread/eathread_atomic.h"
 #include "SDKs/EATech/include/Apt/AptTarget.h"
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 
@@ -37,7 +38,7 @@
 //  Apt sub-object (AptAnimationTarget static data / AptActionQueue / the linker
 //  thingies) allocates from. Defined by the Apt pseudo-data layer.
 // =====================================================================
-extern DOGMA_PoolManager* gpAptPseudoDataPool;   // off_8324D808
+extern DOGMA_PoolManager* gpNonGCPoolManager;   // off_8324D808
 
 // =====================================================================
 //  The Apt context/director singletons. These ARE the AptTarget context
@@ -114,22 +115,22 @@ AptTarget::AptTarget(const AptInitParmsT* lpInitParms)
     mInitParams.CopyAptInitParms(lpInitParms);
 
     // ---- mpAnimationTarget (+0x18): the 88-byte director ----
-    void* pAnimMem = gpAptPseudoDataPool->Allocate(sizeof(AptAnimationTarget));   // Allocate(pool, 88)
+    void* pAnimMem = gpNonGCPoolManager->Allocate(sizeof(AptAnimationTarget));   // Allocate(pool, 88)
     mpAnimationTarget = pAnimMem ? MakeAptAnimationTarget(pAnimMem, &mInitParams) : 0;   // AptAnimationTarget ctor
 
     // ---- mpLoader (+0x1C): the loader wrapper (console 4-byte slot -> sizeof(AptLoader)) ----
-    void* pLoaderMem = gpAptPseudoDataPool->Allocate(sizeof(AptLoader));          // Allocate(pool, 4)
+    void* pLoaderMem = gpNonGCPoolManager->Allocate(sizeof(AptLoader));          // Allocate(pool, 4)
     mpLoader = pLoaderMem ? ::new (pLoaderMem) AptLoader : 0;
 
     // ---- mpLinker (+0x20): the 24-byte file linker, constructed inline ----
-    void* pLinkerMem = gpAptPseudoDataPool->Allocate(sizeof(AptLinker));          // Allocate(pool, 24)
+    void* pLinkerMem = gpNonGCPoolManager->Allocate(sizeof(AptLinker));          // Allocate(pool, 24)
     // The X360 inlines the AptLinker ctor here (head=0; empty 2-element SBO vector pointing at
     // its own inline buffer). Reproduce via placement new over the AptLinker default ctor.
     mpLinker = pLinkerMem ? new (pLinkerMem) AptLinker() : 0;
 
     // ---- mpField2C (+0x2C): the render-root anchor slot (one pointer, zeroed) ----
     // Console 4-byte slot -> a one-pointer cell holding a _AptRenderItemRootList*.
-    void* pAnchorMem = gpAptPseudoDataPool->Allocate(
+    void* pAnchorMem = gpNonGCPoolManager->Allocate(
         sizeof(AptRenderTreeManager::_AptRenderItemRootList*));                    // Allocate(pool, 4)
     mppRenderRootAnchor = pAnchorMem
         ? ::new (pAnchorMem) AptRenderTreeManager::_AptRenderItemRootList*(0)   // *v8 = 0
@@ -147,22 +148,22 @@ AptTarget::AptTarget(const AptTargetInitParams* lpTargetParams)
     mInitParams = *lpTargetParams;
 
     // ---- mpAnimationTarget (+0x18): the 88-byte director ----
-    void* pAnimMem = gpAptPseudoDataPool->Allocate(sizeof(AptAnimationTarget));   // Allocate(pool, 88)
+    void* pAnimMem = gpNonGCPoolManager->Allocate(sizeof(AptAnimationTarget));   // Allocate(pool, 88)
     mpAnimationTarget = pAnimMem ? MakeAptAnimationTarget(pAnimMem, &mInitParams) : 0;   // AptAnimationTarget ctor
 
     // ---- mpLoader (+0x1C): the loader wrapper (console 4-byte slot -> sizeof(AptLoader)) ----
-    void* pLoaderMem = gpAptPseudoDataPool->Allocate(sizeof(AptLoader));          // Allocate(pool, 4)
+    void* pLoaderMem = gpNonGCPoolManager->Allocate(sizeof(AptLoader));          // Allocate(pool, 4)
     mpLoader = pLoaderMem ? ::new (pLoaderMem) AptLoader : 0;
 
     // ---- mpLinker (+0x20): the 24-byte file linker, constructed inline ----
-    void* pLinkerMem = gpAptPseudoDataPool->Allocate(sizeof(AptLinker));          // Allocate(pool, 24)
+    void* pLinkerMem = gpNonGCPoolManager->Allocate(sizeof(AptLinker));          // Allocate(pool, 24)
     // The X360 inlines the AptLinker ctor here (head=0; empty 2-element SBO vector pointing at
     // its own inline buffer). Reproduce via placement new over the AptLinker default ctor.
     mpLinker = pLinkerMem ? new (pLinkerMem) AptLinker() : 0;
 
     // ---- mpField2C (+0x2C): the render-root anchor slot (one pointer, zeroed) ----
     // Console 4-byte slot -> a one-pointer cell holding a _AptRenderItemRootList*.
-    void* pAnchorMem = gpAptPseudoDataPool->Allocate(
+    void* pAnchorMem = gpNonGCPoolManager->Allocate(
         sizeof(AptRenderTreeManager::_AptRenderItemRootList*));                    // Allocate(pool, 4)
     mppRenderRootAnchor = pAnchorMem
         ? ::new (pAnchorMem) AptRenderTreeManager::_AptRenderItemRootList*(0)   // *v8 = 0
@@ -171,6 +172,14 @@ AptTarget::AptTarget(const AptTargetInitParams* lpTargetParams)
     // ---- the two TBD slots (+0x24 / +0x28), zeroed last (asm order) ----
     mpNext = 0;
     mpPrevious = 0;
+}
+
+// Whether this is the render side's thread. ARTIST reads the recorded thread before the call (0x82B02430), as an
+// expanded helper with a value of its own does; no build carries its name.
+static inline bool AptIsRenderThread()
+{
+    const EA::Thread::ThreadId nRenderThread = gAptRenderThreadId;
+    return nRenderThread == EA::Thread::GetThreadId();
 }
 
 // AptTarget::GetAnimationTarget @0x82AD5770 (`lwz r3,0x18(r3); blr`) and
@@ -195,6 +204,7 @@ AptTarget::AptTarget(const AptTargetInitParams* lpTargetParams)
 // dword_8324E57C -- the running count of created target instances (the X360 bumps it
 // in AptCreateTargetInstance). Owned here (the create path is homed here).
 int gAptTargetInstanceCount = 0;   // dword_8324E57C
+EA::Thread::AtomicUint32 gAptTargetInstanceLock;   // unk_8324E7D0
 
 // ---------------------------------------------------------------------
 // AptCreateTargetInstance @0x82B003B0 -- allocate + construct a new AptTarget context
@@ -208,90 +218,59 @@ int gAptTargetInstanceCount = 0;   // dword_8324E57C
 //
 AptTarget* AptCreateTargetInstance(const AptTargetInitParams* pParams)
 {
+    while (!gAptTargetInstanceLock.SetValueConditional(1, 0)) {}
+    ++gAptTargetInstanceCount;
 
-    ++gAptTargetInstanceCount;   // ++dword_8324E57C
-
-    // Allocate the 48-byte (12-dword console) AptTarget block from the shared DOGMA pool
-    // (off_8324D808 == gpAptPseudoDataPool, wired in the host bring-up step 1) and
-    // construct it via the homed AptTarget ctor (== the console sub_82B002A0 @0x82B002A0).
-    void* pMem = gpAptPseudoDataPool->Allocate(sizeof(AptTarget));   // Allocate(pool, 48)
-    if (pMem == 0)
-        return 0;
-    AptTarget* pResult = ::new (pMem) AptTarget(pParams);
-
-    // Append to the instance list (head off_8324E570 == gpAptTargetCurrent).
-    if (gpAptTargetCurrent == 0)
+    AptTarget* pResult = new AptTarget(pParams);
+    AptTarget* pTail = gpAptTargetCurrent;
+    if (pTail)
     {
-        gpAptTargetCurrent = pResult;   // off_8324E570 = result (first instance)
+        while (pTail->GetNext() != 0)
+            pTail = pTail->GetNext();
+        pTail->SetNext(pResult);
+        pResult->SetPrevious(pTail);
     }
     else
     {
-        AptTarget* pTail = gpAptTargetCurrent;
-        while (pTail->mpNext)                       // walk +0x24 (NEXT) to the tail
-            pTail = static_cast<AptTarget*>(pTail->mpNext);
-        pTail->mpNext    = pResult;                 // tail->+0x24 = result (link NEXT)
-        pResult->mpPrevious  = pTail;                   // result->+0x28 = tail (link PREV)
+        gpAptTargetCurrent = pResult;
     }
 
+    gAptTargetInstanceLock.SetValue(0);
     return pResult;
 }
 
-// ---------------------------------------------------------------------
-// AptChangeTargetInstance @0x82ADB768 -- make `pTarget` the CURRENT Apt context.
-//
-// X360 body: spin-lock unk_8324E7D0; off_8324E574 = result; off_8324E578 = result;
-// unlock; return result. i.e. it stores the target into gpAptTarget (the canonical
-// "current context" every Apt subsystem dereferences) + gpAptTargetTLS.
-//
-AptTarget* AptChangeTargetInstance(AptTarget* pTarget)
+// AptChangeTargetInstance @0x82ADB768: make pTarget the current target of the simulation and of the render side.
+// The thread's own slot (GetTarget) is not written here.
+void AptChangeTargetInstance(AptTarget* pTarget)
 {
-    gpAptTarget    = pTarget;   // off_8324E574 = result (the canonical current context)
-    gpAptTargetTLS = pTarget;   // off_8324E578 = result
-
-    // PC: mirror into the EA TLS slot GetTarget() reads (console does this in the
-    // per-thread setup around AptUpdateInitialize -- AptInit.cpp -- not here).
-    SetTLSTarget(pTarget);
-
-    return pTarget;
+    while (!gAptTargetInstanceLock.SetValueConditional(1, 0)) {}
+    gpAptTarget    = pTarget;
+    gpAptTargetTLS = pTarget;
+    gAptTargetInstanceLock.SetValue(0);
 }
 
-// ---------------------------------------------------------------------
-// AptDestroyTargetInstance @0x82B099E8 -- remove `pTarget` from the instance list,
-// detach it from any context global that still points at it, tear it down and free it.
-//
-// X360 body: spin-lock unk_8324E7D0; --dword_8324E57C; v9 = *(a1+0x24) [NEXT];
-// v10 = *(a1+0x28) [PREV]; if (a1==off_8324E574) off_8324E574 = NEXT; if
-// (a1==off_8324E578) off_8324E578 = NEXT; if (a1==off_8324E570) off_8324E570 = NEXT;
-// if (PREV) PREV->+0x24 = NEXT; if (NEXT) NEXT->+0x28 = PREV; AptTarget::Shutdown(a1);
-// result = Deallocate(off_8324D808, a1, 48); unlock; return result.
-//
-bool AptDestroyTargetInstance(AptTarget* pTarget)
+// AptDestroyTargetInstance @0x82B099E8: take pTarget out of the list and of the current pointers, then destroy it.
+void AptDestroyTargetInstance(AptTarget* pTarget)
 {
+    while (!gAptTargetInstanceLock.SetValueConditional(1, 0)) {}
+    --gAptTargetInstanceCount;
 
-    --gAptTargetInstanceCount;   // --dword_8324E57C
-
-    AptTarget* pNext = static_cast<AptTarget*>(pTarget->mpNext);   // v9  = *(a1+0x24) NEXT
-    AptTarget* pPrev = static_cast<AptTarget*>(pTarget->mpPrevious);   // v10 = *(a1+0x28) PREV
-
-    // Detach from the three context globals if they still point at this instance.
-    if (pTarget == gpAptTarget)         // off_8324E574 -> NEXT
+    AptTarget* pNext = pTarget->mpNext;
+    AptTarget* pPrevious = pTarget->mpPrevious;
+    if (pTarget == gpAptTarget)
         gpAptTarget = pNext;
-    if (pTarget == gpAptTargetTLS)      // off_8324E578 -> NEXT
+    if (pTarget == gpAptTargetTLS)
         gpAptTargetTLS = pNext;
-    if (pTarget == gpAptTargetCurrent)  // off_8324E570 (list head) -> NEXT
+    if (pTarget == gpAptTargetCurrent)
         gpAptTargetCurrent = pNext;
-
-    // Splice out of the doubly-linked instance list.
-    if (pPrev)
-        pPrev->mpNext = pNext;       // *(v10+0x24) = v9   prev->NEXT = this->NEXT
+    if (pPrevious)
+        pPrevious->mpNext = pNext;
     if (pNext)
-        pNext->mpPrevious = pPrev;       // *(v9+0x28)  = v10  next->PREV = this->PREV
+        pNext->mpPrevious = pPrevious;
 
-    // Tear the context down and free the 48-byte block.
-    pTarget->Shutdown();                // AptTarget::Shutdown(a1)
-    bool bResult = gpAptPseudoDataPool->Deallocate(pTarget, sizeof(AptTarget));   // Deallocate(pool, a1, 48)
-
-    return bResult;
+    pTarget->Shutdown();
+    gpNonGCPoolManager->Deallocate(pTarget, sizeof(AptTarget));
+    gAptTargetInstanceLock.SetValue(0);
 }
 
 // ---------------------------------------------------------------------
@@ -331,7 +310,7 @@ void AptTarget::Shutdown()
     if (pLoader)
     {
         pLoader->~AptLoader();                       // console: explicit ~AptLoader (drains the loaded-file list)
-        gpAptPseudoDataPool->Deallocate(pLoader, sizeof(AptLoader));   // Deallocate(pool, v5, 4)
+        gpNonGCPoolManager->Deallocate(pLoader, sizeof(AptLoader));   // Deallocate(pool, v5, 4)
     }
 
     // ---- destroy + free the linker (its MSVC scalar-deleting destructor) ----
@@ -343,7 +322,7 @@ void AptTarget::Shutdown()
     if (pAnim)
     {
         pAnim->~AptAnimationTarget();               // ~AptAnimationTarget
-        gpAptPseudoDataPool->Deallocate(pAnim, sizeof(AptAnimationTarget));   // Deallocate(pool, v7, 88)
+        gpNonGCPoolManager->Deallocate(pAnim, sizeof(AptAnimationTarget));   // Deallocate(pool, v7, 88)
     }
 
     // ---- restore the guard, null the three owned-sub-object slots ----
@@ -358,7 +337,7 @@ void AptTarget::Shutdown()
     {
         // Free inline when we are already in a shutdown (bWasInShutdown) OR we are
         // running on the render thread; otherwise defer the teardown to the queue.
-        if (bWasInShutdown || gAptRenderThreadId == EA::Thread::GetThreadId())
+        if (bWasInShutdown || AptIsRenderThread())
         {
             AptRenderTreeManager::_AptRenderItemRootList** pAnchorCell = mppRenderRootAnchor;  // v10
             if (*pAnchorCell)
@@ -366,7 +345,7 @@ void AptTarget::Shutdown()
                 AptRenderTreeManager::_AptRenderItemRootList::Shutdown(*pAnchorCell);
                 *pAnchorCell = 0;
             }
-            gpAptPseudoDataPool->Deallocate(
+            gpNonGCPoolManager->Deallocate(
                 mppRenderRootAnchor,
                 sizeof(AptRenderTreeManager::_AptRenderItemRootList*));   // Deallocate(pool, *(this+0x2C), 4)
         }

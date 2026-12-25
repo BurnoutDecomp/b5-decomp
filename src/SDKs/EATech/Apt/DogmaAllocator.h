@@ -54,26 +54,6 @@ void* DOGMA_Malloc(size_t nSize);
 void  DOGMA_Free(void* pBlock);
 void  DOGMA_FreeSized(void* pBlock, size_t nSize);
 
-// ---------------------------------------------------------------------------
-// DOGMA interrupt-masking spin lock.
-//
-// The X360 free-list mutations are bracketed by an interrupt-disabling atomic
-// test-and-set spinlock (the mfmsr/mtmsree/lwarx/stwcx. idiom on the globals
-// unk_8324E720 / unk_8324E758 / unk_8324E8EC -- one lock per free-list family:
-// outside allocations, the by-size free lists, and the overflow pool list).
-// Modelled here as a portable test-and-set lock; the three global instances are
-// defined in DogmaAllocator.cpp.
-// ---------------------------------------------------------------------------
-class DOGMA_SpinLock
-{
-public:
-    void Lock();
-    void Unlock();
-
-private:
-    volatile long mlHeld;
-};
-
 typedef struct _DOGMA_MemPool
 {
     APT_EXPORT void SetupPool(struct _DOGMA_MemPool* pNextPool, size_t nSize)

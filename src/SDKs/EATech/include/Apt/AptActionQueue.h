@@ -44,7 +44,7 @@
 // The ring is allocated with exactly `capacity` slots (X360 ctor @0x82AE6780:
 // Allocate(20 * capacity + 4)); front == back means empty and the full-check
 // sacrifices one slot, so the usable depth is capacity-1. Allocated from
-// the shared Apt fixed-size DOGMA pool (gpAptPseudoDataPool == X360 off_8324D808,
+// the shared Apt fixed-size DOGMA pool (gpNonGCPoolManager == X360 off_8324D808,
 // the same pool the other Apt display-list nodes use); the allocation stores its
 // own slot-count in the dword preceding mpBegin and is freed by the pool.
 //

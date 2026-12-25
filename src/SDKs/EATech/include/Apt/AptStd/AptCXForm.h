@@ -62,6 +62,9 @@ struct AptColorHelper
         memcpy(mfVal, lpafChannels, sizeof(mfVal));   // word copies in ARTIST (0x82AD5C68..0x82AD5CA8)
     }
 
+    // The channels only, word by word (0x82AE0154, 0x82ADFB7C).
+    void Copy(const AptColorHelper& rOther) { memcpy(mfVal, rOther.mfVal, sizeof(mfVal)); }
+
     f32 GetValuef(AptColorValue eColor) const { return mfVal[eColor]; }
 
     // X360 @0x82AD4938 -- MSVC `vector deleting destructor` for the base

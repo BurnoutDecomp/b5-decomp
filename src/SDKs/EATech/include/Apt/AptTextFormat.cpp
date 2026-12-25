@@ -212,7 +212,7 @@ AptValue* AptTextFormat::objectMemberLookup(AptValue* const pThis,
     case 3:   // "bold" -> AptBoolean (bit 16 = defined, bit 0 = value)
         if ((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_BOLD_DEFINED) != TextFormat::KU_BOLD_DEFINED)
             return gpUndefinedValue;
-        return AptBoolean::Create((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_BOLD_VALUE) == TextFormat::KU_BOLD_VALUE ? true : false);
+        return AptBoolean::Create(mFormat.HasStyle(TextFormat::KU_BOLD_VALUE));
 
     case 5:   // "color" -> AptInteger (24-bit RGB); -1 == inherit
         if (mFormat.mnColor == -1)
@@ -237,7 +237,7 @@ AptValue* AptTextFormat::objectMemberLookup(AptValue* const pThis,
     case 8:   // "italic" -> AptBoolean (bit 20 = defined, bit 4 = value)
         if ((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_ITALIC_DEFINED) != TextFormat::KU_ITALIC_DEFINED)
             return gpUndefinedValue;
-        return AptBoolean::Create((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_ITALIC_VALUE) == TextFormat::KU_ITALIC_VALUE ? true : false);
+        return AptBoolean::Create(mFormat.HasStyle(TextFormat::KU_ITALIC_VALUE));
 
     case 10:  // "leftMargin" -> AptInteger; -1 == inherit
         if (mFormat.mnLeftMargin == -1)
@@ -257,7 +257,7 @@ AptValue* AptTextFormat::objectMemberLookup(AptValue* const pThis,
     case 15:  // "underline" -> AptBoolean (bit 24 = defined, bit 8 = value)
         if ((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_UNDERLINE_DEFINED) != TextFormat::KU_UNDERLINE_DEFINED)
             return gpUndefinedValue;
-        return AptBoolean::Create((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_UNDERLINE_VALUE) == TextFormat::KU_UNDERLINE_VALUE ? true : false);
+        return AptBoolean::Create(mFormat.HasStyle(TextFormat::KU_UNDERLINE_VALUE));
 
     default:  // miData 2/4/9/12/13/16 (blockIndent/bullet/leading/tabStops/target/url)
         return 0;   // X360 loc_82AF1AF0: empty jump-table slots -> return 0

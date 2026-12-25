@@ -59,8 +59,8 @@ struct AptCharacterTextInst : public AptCharacterInst
     // deleting destructor 0x82AF7F78 stamps the leaf's vtable (0x82145F84) before chaining 0x82AF45C0,
     // as an own destructor does.
     virtual ~AptCharacterTextInst() {}
-    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
-    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
+    static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
 
     // ---- own cached layout scalars (read/written directly on the instance) ----
     APT_EXPORT float GetTextWidth() const { return mTextWidth; }            // @0x82AD58D0

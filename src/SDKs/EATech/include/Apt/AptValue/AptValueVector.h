@@ -44,7 +44,7 @@
 // loads it from off_8324D808 in Shutdown. Defined in AptGlobals.cpp; wired to
 // the shared DOGMA pool by AptAllocatorInitialize (AptInit.cpp @0x82ADD118).
 // ---------------------------------------------------------------------------
-extern DOGMA_PoolManager* gpAptOperandStackPool;   // off_8324D808
+extern DOGMA_PoolManager* gpNonGCPoolManager;   // off_8324D808
 
 class AptValueVector
 {
@@ -60,7 +60,7 @@ public:
         lvVec.mnCapacity = nCapacity;
         lvVec.mppItems   = 0;
         lvVec.mppItems   = static_cast<AptValue**>(
-            gpAptOperandStackPool->Allocate(sizeof(AptValue*) * nCapacity));
+            gpNonGCPoolManager->Allocate(sizeof(AptValue*) * nCapacity));
         return lvVec;
     }
 

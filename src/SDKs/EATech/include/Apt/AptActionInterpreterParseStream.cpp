@@ -33,126 +33,224 @@ namespace
     unsigned char* AlignActionOperand(unsigned char* p)
     { return reinterpret_cast<unsigned char*>((reinterpret_cast<uintptr_t>(p) + 3u) & ~static_cast<uintptr_t>(3u)); }
 
-    template <class T> void Relocate(T*& p, uintptr_t base, bool unresolve)
+    // Expanded at each of its uses in ARTIST (0x82AF3518, 0x82AF3558, 0x82AF35B4, 0x82AF35EC, 0x82AF37F4, ...).
+    template <class T> __forceinline T* Resolved(T* p, uintptr_t base)
     {
-        if (p)
-            p = reinterpret_cast<T*>(unresolve ? reinterpret_cast<uintptr_t>(p) - base : reinterpret_cast<uintptr_t>(p) + base);
+        return p ? reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(p) + base) : 0;
     }
 
-    AptValue* ResolveConstant(AptParsedConstant& c, AptConstFile* context)
+    template <class T> __forceinline T* Unresolved(T* p, uintptr_t base)
     {
-        switch (c.mnType)
+        return p ? reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(p) - base) : 0;
+    }
+
+    // Each way stores the pointer (one load, one shared store: 0x82AF3518..0x82AF3538).
+    #define APT_RELOCATE(pointer, base) \
+        if (bUnresolve) \
+            pointer = Unresolved(pointer, base); \
+        else \
+            pointer = Resolved(pointer, base)
+
+    // The value of one record of the constant table. Expanded in the one place that asks (0x82AF359C..0x82AF3768).
+    __forceinline AptValue* CreateConstant(AptConstFile* pContext, int nIndex)
+    {
+        AptValue* pValue = 0;
+
+        // The constant's own string is an offset from the constant file.
+        #define APT_PARSED_CONSTANT reinterpret_cast<AptParsedConstant*>(pContext->mnSecondaryOffset)[nIndex]
+        if (APT_PARSED_CONSTANT.mnType == 1)
         {
-        case 1:
+            APT_PARSED_CONSTANT.mpString = Resolved(APT_PARSED_CONSTANT.mpString, reinterpret_cast<uintptr_t>(pContext));
+            pValue = StringPool::GetFromPool(APT_PARSED_CONSTANT.mpString);
+            APT_PARSED_CONSTANT.mpString = Unresolved(APT_PARSED_CONSTANT.mpString, reinterpret_cast<uintptr_t>(pContext));
+        }
+        else if (APT_PARSED_CONSTANT.mnType == 6)
         {
-            Relocate(c.mpString, reinterpret_cast<uintptr_t>(context), false);
-            AptValue* result = StringPool::GetFromPool(c.mpString);
-            Relocate(c.mpString, reinterpret_cast<uintptr_t>(context), true);
-            return result;
+            if (APT_PARSED_CONSTANT.mfValue == 0.0f)
+                pValue = AptInteger::Create(0);
+            else
+                pValue = AptFloat::Create(APT_PARSED_CONSTANT.mfValue);
         }
-        case 6: return c.mfValue == 0.0f ? static_cast<AptValue*>(AptInteger::Create(0)) : static_cast<AptValue*>(AptFloat::Create(c.mfValue));
-        case 7: return AptInteger::Create(c.mnValue);
-        case 8: return AptLookup::PoolHolds(c.mnValue) ? AptLookup::GetPoolEntry(c.mnValue) : 0;
-        case 5: return AptBoolean::Create(c.mnValue != 0);
-        case 4: return AptRegister::FileHolds(c.mnValue) ? AptRegister::GetFileEntry(c.mnValue) : 0;
-        case 3: return gpUndefinedValue;
-        default: return 0;
+        else if (APT_PARSED_CONSTANT.mnType == 7)
+        {
+            pValue = AptInteger::Create(APT_PARSED_CONSTANT.mnValue);
         }
+        else if (APT_PARSED_CONSTANT.mnType == 8)
+        {
+            pValue = AptLookup::GetPoolEntry(APT_PARSED_CONSTANT.mnValue);
+        }
+        else if (APT_PARSED_CONSTANT.mnType == 5)
+        {
+            pValue = AptBoolean::Create(APT_PARSED_CONSTANT.mnValue != 0);
+        }
+        else if (APT_PARSED_CONSTANT.mnType == 4)
+        {
+            pValue = AptRegister::GetFileEntry(APT_PARSED_CONSTANT.mnValue);
+        }
+        else if (APT_PARSED_CONSTANT.mnType == 3)
+        {
+            pValue = gpUndefinedValue;
+        }
+        #undef APT_PARSED_CONSTANT
+        return pValue;
     }
 }
 
-void AptActionInterpreter::_parseStream(unsigned char* stream, uintptr_t base,
-                                        AptConstFile* context, int32_t* valueCount)
+void AptActionInterpreter::_parseStream(unsigned char* pStream, uintptr_t nBase,
+                                        AptConstFile* pContext, int32_t* pnValueCount)
 {
-    const bool unresolve = context == 0;
-    if (!unresolve)
+    const int bUnresolve = pContext == 0;
+    if (!bUnresolve)
         gpValuesToRelease->ReleaseValues();
-    unsigned char* pc = stream;
-    for (unsigned int op = *pc++; op != 0; op = *pc++)
+
+    unsigned char* pc = pStream;
+    for (int nOpcode = *pc++; nOpcode != 0; nOpcode = *pc++)
     {
-        switch (op)
+        switch (nOpcode)
         {
-        case 0x77: case 0xB4: case 0xB7: pc += 4; break;
-        case 0xA2: case 0xAE: case 0xAF: case 0xB0: case 0xB1: case 0xB2: case 0xB3: case 0xB5: ++pc; break;
-        case 0xA3: case 0xB6: pc += 2; break;
-        case 0x81: case 0x87: case 0x99: case 0x9D: case 0x9F: case 0xB8:
-            pc = AlignActionOperand(pc) + 4; break;
+        case 0xA2: case 0xAE: case 0xAF: case 0xB0: case 0xB1: case 0xB2: case 0xB3: case 0xB5:
+            pc += 1;
+            break;
+
+        case 0xA3: case 0xB6:
+            pc += 2;
+            break;
+
         case 0x8B: case 0x8C: case 0xA1: case 0xA4: case 0xA5: case 0xA6: case 0xA7:
         {
-            const char** slot = reinterpret_cast<const char**>(AlignActionOperand(pc));
-            pc = reinterpret_cast<unsigned char*>(slot + 1); Relocate(*slot, base, unresolve); break;
-        }
-        case 0x83:
-        {
-            AptParsedUrl* r = reinterpret_cast<AptParsedUrl*>(AlignActionOperand(pc));
-            pc = reinterpret_cast<unsigned char*>(r + 1); Relocate(r->mpUrl, base, unresolve); Relocate(r->mpTarget, base, unresolve); break;
-        }
-        case 0x94:
-        {
-            uintptr_t* slot = reinterpret_cast<uintptr_t*>(AlignActionOperand(pc));
-            pc = reinterpret_cast<unsigned char*>(slot + 1);
-            *slot = unresolve ? *slot - reinterpret_cast<uintptr_t>(pc) : *slot + reinterpret_cast<uintptr_t>(pc); break;
-        }
-        case 0x8F:
-        {
-            AptParsedTry* r = reinterpret_cast<AptParsedTry*>(AlignActionOperand(pc));
-            pc = reinterpret_cast<unsigned char*>(r + 1);
-            if ((r->maFlagsAndRegister[0] & 4u) == 0) Relocate(r->mpCatchName, base, unresolve); break;
-        }
-        case 0x9B:
-        {
-            AptScriptFunction1ByteCode* r = reinterpret_cast<AptScriptFunction1ByteCode*>(AlignActionOperand(pc));
-            pc = r->maByteCode;
-            Relocate(r->mpName, base, unresolve);
-            if (!unresolve) Relocate(r->mppArgumentNames, base, false);
-            for (int32_t i = 0; i < r->mnNumArguments; ++i) Relocate(r->mppArgumentNames[i], base, unresolve);
-            if (unresolve) { Relocate(r->mppArgumentNames, base, true); r->mConstantPool.mnCount = static_cast<int32_t>(0x98765432u); r->mConstantPool.mppEntries = reinterpret_cast<AptValue**>(0x12345678u); }
+            pc = AlignActionOperand(pc);
+            const char** ppString = reinterpret_cast<const char**>(pc);
+            pc += sizeof(*ppString);
+            APT_RELOCATE(*ppString, nBase);
             break;
         }
-        case 0x8E:
-        {
-            AptScriptFunction2ByteCode* r = reinterpret_cast<AptScriptFunction2ByteCode*>(AlignActionOperand(pc));
-            pc = r->maByteCode;
-            Relocate(r->mpName, base, unresolve);
-            if (!unresolve) Relocate(r->mpArgTable, base, false);
-            for (int32_t i = 0; i < r->mnNumArguments; ++i) Relocate(r->mpArgTable[i].mpName, base, unresolve);
-            if (unresolve) { Relocate(r->mpArgTable, base, true); r->mConstantPool.mnCount = static_cast<int32_t>(0x98765432u); r->mConstantPool.mppEntries = reinterpret_cast<AptValue**>(0x12345678u); }
-            break;
-        }
+
         case 0x88: case 0x96:
         {
-            AptParsedValueList* r = reinterpret_cast<AptParsedValueList*>(AlignActionOperand(pc));
-            pc = reinterpret_cast<unsigned char*>(r + 1);
-            if (!unresolve) Relocate(r->mpValues, base, false);
-            for (int32_t i = 0; i < r->mnCount; ++i)
+            pc = AlignActionOperand(pc);
+            AptParsedValueList* pList = reinterpret_cast<AptParsedValueList*>(pc);
+            pc += sizeof(*pList);
+            if (!bUnresolve)
             {
-                if (unresolve)
+                pList->mpValues = Resolved(pList->mpValues, nBase);
+                for (int i = 0; i < pList->mnCount; ++i)
                 {
-                    AptValue* v = r->mpValues[i].mpValue;
-                    if (v->isString())
-                    {
-                        AptString* str = v->getVtblIndex() == AptVFT_StringValue ? static_cast<AptString*>(v) : static_cast<AptString*>(static_cast<AptStringObject*>(v)->GetBoxedString());
-                        StringPool::RemoveFromPool(str);
-                    }
-                    else v->Release();
-                    r->mpValues[i].mnIndex = (*valueCount)++;
-                }
-                else
-                {
-                    AptParsedConstant* constants = reinterpret_cast<AptParsedConstant*>(context->mnSecondaryOffset);
-                    int32_t index = r->mpValues[i].mnIndex;
-                    ++*valueCount;
-                    AptValue* v = ResolveConstant(constants[index], context);
-                    r->mpValues[i].mpValue = v;
-                    if (!v->isString()) v->AddRef();
-                    if ((i % 16) == 0) gpValuesToRelease->ReleaseValues();
+                    const int nIndex = pList->mpValues[i].mnIndex;
+                    ++*pnValueCount;
+
+                    AptValue* pValue = CreateConstant(pContext, nIndex);
+
+                    pList->mpValues[i].mpValue = pValue;
+                    if (!pValue->isString())
+                        pValue->AddRef();
+                    if (i % 16 == 0)
+                        gpValuesToRelease->ReleaseValues();
                 }
             }
-            if (unresolve) Relocate(r->mpValues, base, true);
+            else
+            {
+                for (int i = 0; i < pList->mnCount; ++i)
+                {
+                    AptValue* pValue = pList->mpValues[i].mpValue;
+                    if (pValue->isString())
+                        StringPool::RemoveFromPool(pValue->c_string());
+                    else
+                        pValue->Release();
+                    pList->mpValues[i].mnIndex = *pnValueCount;
+                    ++*pnValueCount;
+                }
+            }
+            if (bUnresolve)
+                pList->mpValues = Unresolved(pList->mpValues, nBase);
             break;
         }
-        default: break;
+
+        case 0x81: case 0x87: case 0x99: case 0x9D: case 0x9F: case 0xB8:
+            pc = AlignActionOperand(pc) + 4;
+            break;
+
+        case 0x83:
+        {
+            pc = AlignActionOperand(pc);
+            AptParsedUrl* pUrl = reinterpret_cast<AptParsedUrl*>(pc);
+            pc += sizeof(*pUrl);
+            APT_RELOCATE(pUrl->mpUrl, nBase);
+            APT_RELOCATE(pUrl->mpTarget, nBase);
+            break;
         }
-        if (!unresolve) gpValuesToRelease->ReleaseValues();
+
+        case 0x9B:
+        {
+            pc = AlignActionOperand(pc);
+            AptScriptFunction1ByteCode* pFunction = reinterpret_cast<AptScriptFunction1ByteCode*>(pc);
+            pc += offsetof(AptScriptFunction1ByteCode, maByteCode);
+            APT_RELOCATE(pFunction->mpName, nBase);
+            if (!bUnresolve)
+                pFunction->mppArgumentNames = Resolved(pFunction->mppArgumentNames, nBase);
+            for (int i = 0; i < pFunction->mnNumArguments; ++i)
+            {
+                APT_RELOCATE(pFunction->mppArgumentNames[i], nBase);
+            }
+            if (bUnresolve)
+            {
+                pFunction->mppArgumentNames = Unresolved(pFunction->mppArgumentNames, nBase);
+                pFunction->mConstantPool.mnCount = static_cast<int32_t>(0x98765432u);
+                pFunction->mConstantPool.mppEntries = reinterpret_cast<AptValue**>(0x12345678u);
+            }
+            break;
+        }
+
+        case 0x94:
+        {
+            pc = AlignActionOperand(pc);
+            int32_t* pnLength = reinterpret_cast<int32_t*>(pc);
+            pc += sizeof(*pnLength);
+            if (bUnresolve)
+                *pnLength = *pnLength - reinterpret_cast<intptr_t>(pc);
+            else
+                *pnLength = *pnLength + reinterpret_cast<intptr_t>(pc);
+            break;
+        }
+
+        case 0x8E:
+        {
+            pc = AlignActionOperand(pc);
+            AptScriptFunction2ByteCode* pFunction = reinterpret_cast<AptScriptFunction2ByteCode*>(pc);
+            pc += offsetof(AptScriptFunction2ByteCode, maByteCode);
+            APT_RELOCATE(pFunction->mpName, nBase);
+            if (!bUnresolve)
+                pFunction->mpArgTable = Resolved(pFunction->mpArgTable, nBase);
+            for (int i = 0; i < pFunction->mnNumArguments; ++i)
+            {
+                APT_RELOCATE(pFunction->mpArgTable[i].mpName, nBase);
+            }
+            if (bUnresolve)
+            {
+                pFunction->mpArgTable = Unresolved(pFunction->mpArgTable, nBase);
+                pFunction->mConstantPool.mnCount = static_cast<int32_t>(0x98765432u);
+                pFunction->mConstantPool.mppEntries = reinterpret_cast<AptValue**>(0x12345678u);
+            }
+            break;
+        }
+
+        case 0x8F:
+        {
+            pc = AlignActionOperand(pc);
+            AptParsedTry* pTry = reinterpret_cast<AptParsedTry*>(pc);
+            pc += sizeof(*pTry);
+            if (!(pTry->maFlagsAndRegister[0] & 4))   // a name, not a register
+            {
+                APT_RELOCATE(pTry->mpCatchName, nBase);
+            }
+            break;
+        }
+
+        case 0x77: case 0xB4: case 0xB7:
+            pc += 4;
+            break;
+        }
+
+        if (!bUnresolve)
+            gpValuesToRelease->ReleaseValues();
     }
 }

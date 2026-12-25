@@ -35,7 +35,7 @@ struct AptRenderTreeManager
     // The render-tree manager keeps, per AptTarget, a singly-linked list of the
     // root render items currently live in the scene. Each cell is an 8-byte
     // record pulled from the shared Apt fixed-size DOGMA pool (X360 off_8324D808
-    // == gpAptRenderManagerPool); the chain head lives in AptTarget's anchor
+    // == gpNonGCPoolManager); the chain head lives in AptTarget's anchor
     // cell (the `*(target+44)` that AptRenderManagerQueue::Add defers, and that
     // AptRenderManagerItem holds as mppRootListHead).
     //

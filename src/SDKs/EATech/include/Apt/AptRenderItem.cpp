@@ -332,7 +332,9 @@ const AptMatrix* AptRenderItem::GetPositionMatrixConst() const
 
 const AptCXForm* AptRenderItem::GetColorMatrixConst() const
 {
-    return mpColorMatrix ? mpColorMatrix : &gAptNullCXForm;
+    if (!mpColorMatrix)
+        return &gAptNullCXForm;
+    return mpColorMatrix;
 }
 
 const AptMatrix* AptRenderItem::GetMaskPositionMatrixConst() const { return mpMaskPositionMatrix; }
@@ -932,13 +934,13 @@ void _drawCharacterInstOpti(const AptRenderItem* pItem)
 
     if (pItem->GetColorMatrixConst() == &gAptNullCXForm)
     {
-        pNew->vColorMul4 = pCurrent->vColorMul4;
-        pNew->vColorAdd4 = pCurrent->vColorAdd4;
+        pNew->vColorMul4.Copy(pCurrent->vColorMul4);
+        pNew->vColorAdd4.Copy(pCurrent->vColorAdd4);
     }
     else
     {
-        pNew->vColorMul4 = pItem->GetColorMatrixConst()->scale;
-        pNew->vColorAdd4 = pItem->GetColorMatrixConst()->translate;
+        pNew->vColorMul4.Copy(pItem->GetColorMatrixConst()->scale);
+        pNew->vColorAdd4.Copy(pItem->GetColorMatrixConst()->translate);
 
         pNew->vColorMul4.SetValuef(AptColorHelper::Alpha,
             pCurrent->vColorMul4.GetValuef(AptColorHelper::Alpha) * pNew->vColorMul4.GetValuef(AptColorHelper::Alpha) * (1.0f / 255.0f));
@@ -986,8 +988,8 @@ void _drawCharacterInstOpti(const AptMatrix* pMatrix, const AptCXForm* pCXForm)
 
     if (pCXForm == &gAptNullCXForm)
     {
-        pNew->vColorMul4 = pCurrent->vColorMul4;
-        pNew->vColorAdd4 = pCurrent->vColorAdd4;
+        pNew->vColorMul4.Copy(pCurrent->vColorMul4);
+        pNew->vColorAdd4.Copy(pCurrent->vColorAdd4);
     }
     else
     {
@@ -1036,8 +1038,8 @@ void _drawCharacterInstAbsoluteOpti(const AptRenderItem* pItem)
     pNew->mMatrix.mafElements[13] = pMatrix->ty;
     pNew->mMatrix.mafElements[14] = 0.0f;
     pNew->mMatrix.mafElements[15] = 1.0f;
-    pNew->vColorMul4 = pItem->GetColorMatrixConst()->scale;
-    pNew->vColorAdd4 = pItem->GetColorMatrixConst()->translate;
+    pNew->vColorMul4.Copy(pItem->GetColorMatrixConst()->scale);
+    pNew->vColorAdd4.Copy(pItem->GetColorMatrixConst()->translate);
 }
 
 // ARTIST 0x82AEF150, PS3 @0x7F21E4.

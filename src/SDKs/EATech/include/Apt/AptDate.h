@@ -35,16 +35,9 @@ struct AptDate : public AptObject
     // compiler-emitted). Declared virtual to override the AptValue vtable slot.
     APT_EXPORT virtual ~AptDate() {}
 
-protected:
-    // The AptObject base ctor is protected and requires (eType, nHashCapacity);
-    // AptDate is built by the VM's native "Date" constructor (a separate TU), so
-    // the ctor is kept protected like the AptObject/AptValueWithHash siblings.
-    // The X360 build attests no AptDate ctor of its own, so this just establishes
-    // the AptVFT_Date vtable identity over an AptObject; the hash capacity is the
-    // small default the other bare AS objects use (not load-bearing for the only
-    // attested body, the destructor).
-    explicit AptDate(int nHashCapacity = 8)
-        : AptObject(AptVFT_Date, nHashCapacity)
+    // The seven parts of a script date are converted and dropped (0x82B082F0..0x82B083CC).
+    AptDate(int /*nYear*/, int /*nMonth*/, int /*nDay*/, int /*nHours*/, int /*nMinutes*/, int /*nSeconds*/, int /*nMilliseconds*/)
+        : AptObject(AptVFT_Date, 8)
     {
     }
 };

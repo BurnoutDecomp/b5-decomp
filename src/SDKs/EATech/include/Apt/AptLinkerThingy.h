@@ -30,7 +30,7 @@
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptSharedPtr.h"   // AptFilePtr (AptSharedPtr<AptFile>)
-#include "SDKs/EATech/Apt/DogmaAllocator.h"          // DOGMA_PoolManager, gpAptSharedPtrPool
+#include "SDKs/EATech/Apt/DogmaAllocator.h"          // DOGMA_PoolManager, gpNonGCPoolManager
 
 struct AptFile;
 struct AptCIH;
@@ -51,8 +51,8 @@ struct AptLinkerThingy
     AptCIH* GetCIH() const { return mpCIH; }
 
     // Allocations 0x82B068D4 (0x10 bytes), deleting destructor 0x82AE5128.
-    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
-    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
+    static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
 };
 
 // PS3 names them beside the AptFile forms: @0x7E9228, @0x7E9258, @0x80CDB8.

@@ -201,45 +201,26 @@ void AptActionInterpreter::_FunctionAptActionInitObject(AptActionInterpreter* pI
 // into the record, build an AptScriptFunction1 value, then either bind it under its
 // name (setVariable) for a named function, or push it for an anonymous one.
 // ---------------------------------------------------------------------------
-void AptActionInterpreter::_FunctionAptActionDefineFunction(AptActionInterpreter* pInterp,
-                                                            LocalContextT* pContext)
+void AptActionInterpreter::_FunctionAptActionDefineFunction(AptActionInterpreter* pInterp, LocalContextT* pContext)
 {
-    // ARTIST aligns the PC to four bytes and consumes the 24-byte header.
-    AptScriptFunction1ByteCode* pByteCode = reinterpret_cast<AptScriptFunction1ByteCode*>(
-        (reinterpret_cast<uintptr_t>(pContext->mpProgramCounter) + 3) & ~static_cast<uintptr_t>(3));
-
-    // Advance past the native header and inline bytecode body.
-    pContext->mpProgramCounter =
-        pByteCode->maByteCode + pByteCode->mnByteCodeSize;
-
-    // ARTIST stores the count then the table pointer in the native record.
+    // The record follows the opcode at the next multiple of four, its byte code behind it.
+    pContext->mpProgramCounter = reinterpret_cast<const unsigned char*>((reinterpret_cast<uintptr_t>(pContext->mpProgramCounter) + 3) & ~3);
+    AptScriptFunction1ByteCode* pByteCode = reinterpret_cast<AptScriptFunction1ByteCode*>(const_cast<unsigned char*>(pContext->mpProgramCounter));
+    pContext->mpProgramCounter += offsetof(AptScriptFunction1ByteCode, maByteCode);
+    pContext->mpProgramCounter += pByteCode->mnByteCodeSize;
     pByteCode->mConstantPool = pInterp->mConstantPool;
 
-    EAStringC name(pByteCode->mpName);   // console InitFromBuffer(&v10, mpName)
-
-    // x64 FIX (2026-07-05): the console allocates 52 bytes; sizeof widens well past
-    // that on x64 (8-byte vptr + pointers), and the hardcoded 52 UNDER-ALLOCATED the
-    // function object -- its tail members overlapped the next GC-pool block, whose
-    // later use clobbered the pointer high dwords (the init-action bring-up caught
-    // mpCIH/mpParentAnim with 32-bit-stomped high halves at teardown). Same class of
-    // bug as the root-CIH `operator new(40)` fix in _AptGetAnimationAtLevel.
-    void* pMem = AptScriptFunction1::operator new(sizeof(AptScriptFunction1));
-    AptScriptFunction1* pFunction = pMem
-        ? ::new (pMem) AptScriptFunction1(static_cast<AptValue*>(pInterp->mpCurrentFunction),
-                                          pByteCode, static_cast<AptValue*>(pContext->mpCIH))
-        : 0;
-
-    if (pByteCode->mpName[0])
+    EAStringC name(pByteCode->mpName);
+    AptValue* pScope = pContext->mpCIH;   // read before the allocation
+    AptScriptFunction1* pFunction = new AptScriptFunction1(pInterp->mpCurrentFunction, pByteCode, pScope);
+    if (*pByteCode->mpName == 0)
     {
-        // Named function -> bind it in scope under its name.
-        pInterp->setVariable(static_cast<AptValue*>(pContext->mpCIH),
-                             pContext->mpPendingReleaseValue, &name,
-                             pFunction, 1, 1, 0);
+        pInterp->stackPush(pFunction);
     }
     else
     {
-        // Anonymous function -> leave it on the operand stack.
-        pInterp->stackPush(pFunction);
+        name = EAStringC(pByteCode->mpName);
+        pInterp->setVariable(pContext->mpCIH, pContext->mpPendingReleaseValue, &name, pFunction, 1, 1, 0);
     }
 }
 
@@ -249,38 +230,24 @@ void AptActionInterpreter::_FunctionAptActionDefineFunction(AptActionInterpreter
 // record carries the extra register-table header (28-byte header, mnBodyLength
 // advances the PC) and builds an AptScriptFunction2 value.
 // ---------------------------------------------------------------------------
-void AptActionInterpreter::_FunctionAptActionDefineFunction2(AptActionInterpreter* pInterp,
-                                                             LocalContextT* pContext)
+void AptActionInterpreter::_FunctionAptActionDefineFunction2(AptActionInterpreter* pInterp, LocalContextT* pContext)
 {
-    AptScriptFunction2ByteCode* pByteCode = reinterpret_cast<AptScriptFunction2ByteCode*>(
-        (reinterpret_cast<uintptr_t>(pContext->mpProgramCounter) + 3) & ~static_cast<uintptr_t>(3));
-
-    // Advance past the native 28-byte header and inline bytecode body.
-    pContext->mpProgramCounter =
-        pByteCode->maByteCode + pByteCode->mnBodyLength;
-
-    // ARTIST stores the count then the table pointer.
+    pContext->mpProgramCounter = reinterpret_cast<const unsigned char*>((reinterpret_cast<uintptr_t>(pContext->mpProgramCounter) + 3) & ~3);
+    AptScriptFunction2ByteCode* pByteCode = reinterpret_cast<AptScriptFunction2ByteCode*>(const_cast<unsigned char*>(pContext->mpProgramCounter));
+    pContext->mpProgramCounter += offsetof(AptScriptFunction2ByteCode, maByteCode);
+    pContext->mpProgramCounter += pByteCode->mnBodyLength;
     pByteCode->mConstantPool = pInterp->mConstantPool;
 
-    // x64 FIX (2026-07-05): sizeof, not the console's 52 -- see the v1 handler note.
-    void* pMem = AptScriptFunction2::operator new(sizeof(AptScriptFunction2));
-    AptScriptFunction2* pFunction = pMem
-        ? ::new (pMem) AptScriptFunction2(static_cast<AptValue*>(pInterp->mpCurrentFunction),
-                                          pByteCode, static_cast<AptValue*>(pContext->mpCIH))
-        : 0;
-
-    if (pByteCode->mpName[0])
+    AptValue* pScope = pContext->mpCIH;   // read before the allocation
+    AptScriptFunction2* pFunction = new AptScriptFunction2(pInterp->mpCurrentFunction, pByteCode, pScope);
+    if (*pByteCode->mpName == 0)
     {
-        // Named function -> bind it in scope under its name.
-        EAStringC name(pByteCode->mpName);
-        pInterp->setVariable(static_cast<AptValue*>(pContext->mpCIH),
-                             pContext->mpPendingReleaseValue, &name,
-                             pFunction, 1, 1, 0);
+        pInterp->stackPush(pFunction);
     }
     else
     {
-        // Anonymous function -> leave it on the operand stack.
-        pInterp->stackPush(pFunction);
+        EAStringC name(pByteCode->mpName);
+        pInterp->setVariable(pContext->mpCIH, pContext->mpPendingReleaseValue, &name, pFunction, 1, 1, 0);
     }
 }
 

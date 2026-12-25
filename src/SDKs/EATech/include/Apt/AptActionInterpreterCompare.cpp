@@ -238,31 +238,25 @@ void AptActionInterpreter::_FunctionAptActionLessThan(AptActionInterpreter* pInt
 // ---------------------------------------------------------------------------
 void AptActionInterpreter::_FunctionAptActionGreater(AptActionInterpreter* pInterp, LocalContextT*)
 {
-    AptValue* pTop   = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];
-    AptValue* pUnder = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];
+    AptValue* pTop   = pInterp->stackAt(0);
+    AptValue* pUnder = pInterp->stackAt(1);
 
-    AptValue* pResult = gpUndefinedValue;
-    if (ShouldCompute(pTop, pUnder))
+    if (gnAptSwfVersion == 7 && (!pTop->getIsDefined() || !pUnder->getIsDefined()))
     {
-        if (pTop->isString() && pUnder->isString())
-        {
-            // Lexical: strcmp(top, under) < 0  <=>  under > top.
-            const char* sTop   = pTop->c_string()->GetInternalString()->GetBuffer();
-            const char* sUnder = pUnder->c_string()->GetInternalString()->GetBuffer();
-            pResult = AptBoolean::Create(strcmp(sTop, sUnder) < 0);
-        }
-        else if ((pTop->getVtblIndex()   == AptVFT_Float && pTop->getIsDefined()) ||
-                 (pUnder->getVtblIndex() == AptVFT_Float && pUnder->getIsDefined()))
-        {
-            pResult = AptBoolean::Create(pUnder->toFloat() > pTop->toFloat());
-        }
-        else
-        {
-            pResult = AptBoolean::Create(pTop->toInteger() < pUnder->toInteger());
-        }
+        pInterp->stackPop(2);
+        pInterp->stackPush(gpUndefinedValue);
     }
-
-    CollapseTwo(pInterp, pResult);
+    else
+    {
+        int bGreater;
+        if (pTop->isString() && pUnder->isString())
+            bGreater = strcmp(pTop->c_string()->GetInternalString()->GetBuffer(), pUnder->c_string()->GetInternalString()->GetBuffer()) < 0;
+        else if (pTop->isFloat() || pUnder->isFloat())
+            bGreater = pUnder->toFloat() > pTop->toFloat();
+        else
+            bGreater = pUnder->toInteger() > pTop->toInteger();
+        pInterp->stackPopAndPush(2, AptBoolean::Create(bGreater != 0));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -332,189 +326,112 @@ void AptActionInterpreter::_FunctionAptActionLessThan2(AptActionInterpreter* pIn
 // ---------------------------------------------------------------------------
 void AptActionInterpreter::_FunctionAptActionEquals2(AptActionInterpreter* pInterp, LocalContextT*)
 {
-    AptValue* pTop   = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];   // v4
-    AptValue* pUnder = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];   // v5
+    int nResult = 0;
+    AptValue* pTop   = pInterp->stackAt(0);
+    AptValue* pUnder = pInterp->stackAt(1);
 
-    // CIH -> undefined redirect (both operands).
-    pTop   = ResolveCIHToUndefined(pTop);
-    pUnder = ResolveCIHToUndefined(pUnder);
+    // A clip that has no character any more compares as undefined.
+    if (pTop->isCIH() && static_cast<AptCIH*>(pTop)->IsLevelInst())
+        pTop = gpUndefinedValue;
+    if (pUnder->isCIH() && static_cast<AptCIH*>(pUnder)->IsLevelInst())
+        pUnder = gpUndefinedValue;
 
-    // SWF v7 undefined rule: count the undefined operands.
-    int v2 = 0;
-    if (AptGetSwfVersion() == 7)
+    if (gnAptSwfVersion == 7)
     {
         if (!pTop->getIsDefined())
-            v2 = 1;
+            nResult = 1;
         if (!pUnder->getIsDefined())
-            ++v2;
-        if (v2 > 0)
+            ++nResult;
+        if (nResult > 0)
         {
-            // At least one operand undefined: equal only when BOTH are undefined.
-            CollapseTwo(pInterp, AptBoolean::Create(v2 == 2));
+            pInterp->stackPop(2);
+            pInterp->stackPush(AptBoolean::Create(nResult == 2));
             return;
         }
     }
 
-    // ---- LABEL_24: the type-aware comparison; v2 latches the result (1 == equal).
-    const int nTop   = static_cast<int>(pTop->getVtblIndex());     // v15
-    const int nUnder = static_cast<int>(pUnder->getVtblIndex());   // v21
-
-    if (IsPrimitiveCompareType(pTop) && IsPrimitiveCompareType(pUnder))
-    {
-        // Both operands are defined primitive number/string/bool values.
-        if (!pTop->getIsDefined())
-        {
-            v2 = 1;   // LABEL_187 (defensive; pTop is defined here)
-        }
-        else if (nTop == AptVFT_Integer && IsDefinedType(pUnder, AptVFT_Integer))
-        {
-            // LABEL_133/134/135: integer == integer.
-            v2 = (pUnder->toInteger() - pTop->toInteger()) == 0;
-        }
-        else if (nTop == AptVFT_Float && IsDefinedType(pUnder, AptVFT_Float))
-        {
-            // float == float (exact, the asm's fcmpu equal test).
-            v2 = (pTop->toFloat() == pUnder->toFloat()) ? 1 : 0;
-        }
-        else if ((nTop == AptVFT_StringValue || nTop == AptVFT_StringObject)
-              && (IsDefinedType(pUnder, AptVFT_StringValue)
-               || IsDefinedType(pUnder, AptVFT_StringObject)))
-        {
-            // String == String: compare the embedded EAStringC values.
-            const EAStringC& sTop   = *pTop->c_string()->GetInternalString();
-            const EAStringC& sUnder = *pUnder->c_string()->GetInternalString();
-            v2 = (sTop == sUnder) ? 1 : 0;
-        }
-        else
-        {
-            // Mixed primitive types -> the ECMA coercion ladder below.
-            goto MixedCompare;
-        }
-        CollapseTwo(pInterp, AptBoolean::Create(v2 != 0));
-        return;
-    }
-
-    // ---- LABEL_190: at least one operand is NOT a defined primitive type.
-    if (nTop != nUnder)
+    if (!((pTop->isInteger() || pTop->isFloat() || pTop->isBoolean() || pTop->isString())
+          && (pUnder->isInteger() || pUnder->isFloat() || pUnder->isBoolean() || pUnder->isString()))
+        && pTop->getVtblIndex() != pUnder->getVtblIndex())
     {
         if (!pTop->getIsDefined() && !pUnder->getIsDefined())
-            v2 = 1;   // both undefined-ish, same-shaped -> equal
-        // else: different shapes -> not equal (v2 stays 0)
-        CollapseTwo(pInterp, AptBoolean::Create(v2 != 0));
-        return;
+            nResult = 1;
     }
-    // nTop == nUnder (same non-primitive type) -> fall through to the ladder.
-
-MixedCompare:
+    else if (!pTop->getIsDefined())
     {
-        // asm: if ( (v15 != 7 && v15 != 6) || _isNaN(v5) ) { ...maybe LABEL_105... }
-        // The string/identity ladder (LABEL_105) is entered when BOTH:
-        //   (top is not a number)  OR (under is NaN)        -- the outer guard
-        //   (under is not a number) OR (top is NaN)          -- the inner guard
-        // Otherwise execution falls through to the numeric coercion (LABEL_964).
-        const bool bTopIsNumberType   = (nTop   == AptVFT_Integer || nTop   == AptVFT_Float);
-        const bool bUnderIsNumberType = (nUnder == AptVFT_Integer || nUnder == AptVFT_Float);
-
-        bool bStringLadder = false;
-        if (!bTopIsNumberType || _isNaN(pUnder))   // isNaN -- outer guard
+        nResult = 1;
+    }
+    else if (pTop->isInteger() && pUnder->isInteger())
+    {
+        nResult = pTop->toInteger() == pUnder->toInteger();
+    }
+    else if (pTop->isFloat() && pUnder->isFloat())
+    {
+        nResult = pTop->toFloat() == pUnder->toFloat();
+    }
+    else if (pTop->isString() && pUnder->isString())
+    {
+        if (*pUnder->c_string()->GetInternalString() == *pTop->c_string()->GetInternalString())
+            nResult = 1;
+    }
+    else if ((!(pTop->isInteger() || pTop->isFloat()) || _isNaN(pUnder))
+             && (!(pUnder->isInteger() || pUnder->isFloat()) || _isNaN(pTop)))
+    {
+        if (pTop->isString() && !pUnder->isBoolean())
         {
-            if (!bUnderIsNumberType || _isNaN(pTop))   // isNaN -- inner guard
-                bStringLadder = true;
+            EAStringC topText;
+            const EAStringC* pTopText = AptValue::Get_ToString(pTop, &topText);
+            EAStringC underText;
+            const EAStringC* pUnderText = AptValue::Get_ToString(pUnder, &underText);
+            nResult = *pTopText == *pUnderText ? 1 : 0;
         }
-
-        if (bStringLadder)
+        else if ((pTop->isBoolean() && !pUnder->isString()) || (pUnder->isBoolean() && !pTop->isString()))
         {
-            // ---- LABEL_105: string-typed / object coercion sub-ladder. The named
-            // predicates mirror the asm's v39/v40/v43/v46/v47/v48 type-tag tests.
-            const bool bTopDefStr    = IsDefinedStringType(pTop);            // v39 / v48
-            const bool bUnderDefBool = IsDefinedType(pUnder, AptVFT_Boolean);// v40 / v47
-            const bool bUnderDefStr  = IsDefinedStringType(pUnder);          // v46
-
-            // v39 && !v40: both render to strings -> EAStringC string compare.
-            if (bTopDefStr && !bUnderDefBool)
-            {
-                EAStringC scratchTop;
-                EAStringC scratchUnder;
-                const EAStringC* pStrTop   = AptValue::Get_ToString(pTop,   &scratchTop);
-                const EAStringC* pStrUnder = AptValue::Get_ToString(pUnder, &scratchUnder);
-                v2 = (*pStrTop == *pStrUnder) ? 1 : 0;
-                // scratchTop/scratchUnder destructors == the asm's two
-                // EAStringC::DecreaseInternalRefCount calls.
-                CollapseTwo(pInterp, AptBoolean::Create(v2 != 0));
-                return;
-            }
-
-            // asm: if (!v43) goto LABEL_132; else if (v46) -> LABEL_132 else LABEL_133.
-            //      LABEL_132: if (!v47) goto LABEL_136; else if (v48) goto LABEL_136.
-            //      LABEL_136: v51 = (v5 - v4); LABEL_135: v2 = (v51 == 0).
-            bool bLabel136 = false;
-            if (!bTopDefStr || bUnderDefStr)         // reach LABEL_132 (asm v43 = top-is-string-defined, == bTopDefStr)
-            {
-                if (!bUnderDefBool || bTopDefStr)    // !v47, or (v47 && v48)
-                    bLabel136 = true;
-            }
-
-            if (bLabel136)
-            {
-                v2 = (pUnder == pTop) ? 1 : 0;       // LABEL_136: (v5 - v4) == 0
-                CollapseTwo(pInterp, AptBoolean::Create(v2 != 0));
-                return;
-            }
-
-            // LABEL_133/134/135: integer-coerced compare.
-            v2 = (pUnder->toInteger() - pTop->toInteger()) == 0;
-            CollapseTwo(pInterp, AptBoolean::Create(v2 != 0));
-            return;
-        }
-
-        // ---- LABEL_964 region: numeric/string coercion with float tolerance.
-        // ARTIST sets the operand's float flag for a defined float or a
-        // defined string containing '.'. Only strings go through the search.
-        const bool bTopUsesFloat = IsDefinedType(pTop, AptVFT_Float)
-            || (IsDefinedStringType(pTop)
-                && pTop->c_string()->GetInternalString()->UTF8_Find(".", 0) != -1);
-        const bool bUnderUsesFloat = IsDefinedType(pUnder, AptVFT_Float)
-            || (IsDefinedStringType(pUnder)
-                && pUnder->c_string()->GetInternalString()->UTF8_Find(".", 0) != -1);
-
-        float fTop;     // the top side's numeric form
-        float fUnder;   // the under side's numeric form
-
-        if (IsDefinedType(pTop, AptVFT_Integer))
-        {
-            const int nTopInt = pTop->toInteger();
-            if (!bUnderUsesFloat)
-            {
-                // both integral -> integer compare.
-                v2 = (pUnder->toInteger() - nTopInt) == 0;
-                CollapseTwo(pInterp, AptBoolean::Create(v2 != 0));
-                return;
-            }
-            fTop = IntToFloat(nTopInt);          // widened via fcfid
-            fUnder = pUnder->toFloat();
-        }
-        else if (IsDefinedType(pUnder, AptVFT_Integer))
-        {
-            const int nUnderInt = pUnder->toInteger();
-            if (!bTopUsesFloat)
-            {
-                // both integral -> integer compare (v5 side fixed).
-                v2 = (nUnderInt - pTop->toInteger()) == 0;
-                CollapseTwo(pInterp, AptBoolean::Create(v2 != 0));
-                return;
-            }
-            fTop   = pTop->toFloat();
-            fUnder = IntToFloat(nUnderInt);      // widened via fcfid
+            nResult = pTop->toInteger() == pUnder->toInteger();
         }
         else
         {
-            fTop   = pTop->toFloat();
-            fUnder = pUnder->toFloat();
+            nResult = pTop == pUnder;
+        }
+    }
+    else
+    {
+        // A float, or a string with a point in it, makes the comparison one of floats.
+        bool bTopFloat   = false;
+        bool bUnderFloat = false;
+        if (pTop->isString() || pTop->isFloat())
+        {
+            if (pTop->isFloat() || pTop->c_string()->GetInternalString()->Find('.', 0) != -1)
+                bTopFloat = true;
+        }
+        if (pUnder->isString() || pUnder->isFloat())
+        {
+            if (pUnder->isFloat() || pUnder->c_string()->GetInternalString()->Find('.', 0) != -1)
+                bUnderFloat = true;
         }
 
-        // float tolerance: |fTop - fUnder| < 0.001 (flt_82013F90).
-        v2 = (fabsf(fTop - fUnder) < 0.001f) ? 1 : 0;
-        CollapseTwo(pInterp, AptBoolean::Create(v2 != 0));
-        return;
+        if (pTop->isInteger())
+        {
+            const int nTop = pTop->toInteger();
+            if (bUnderFloat)
+                nResult = fabsf(static_cast<float>(nTop) - pUnder->toFloat()) < 0.001f;   // 0x82013F90
+            else
+                nResult = nTop == pUnder->toInteger();
+        }
+        else if (pUnder->isInteger())
+        {
+            const int nUnder = pUnder->toInteger();
+            if (bTopFloat)
+                nResult = fabsf(pTop->toFloat() - static_cast<float>(nUnder)) < 0.001f;   // 0x82013F90
+            else
+                nResult = pTop->toInteger() == nUnder;
+        }
+        else
+        {
+            nResult = fabsf(pTop->toFloat() - pUnder->toFloat()) < 0.001f;   // 0x82013F90
+        }
     }
+
+    pInterp->stackPop(2);
+    pInterp->stackPush(AptBoolean::Create(nResult != 0));
 }

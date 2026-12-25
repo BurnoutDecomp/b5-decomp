@@ -164,14 +164,6 @@ extern const int       gAptPropertyIndexRemap[];  // dword_82F73010
 
 // The AS typeof() type-name literals (entries of the same dword_8324E580 EAStringC
 // table) -- defined with their literal contents in AptGlobals.cpp.
-extern const EAStringC& gAptTypeName_Undefined;   // dword_8324E6C8 "undefined"
-extern const EAStringC& gAptTypeName_Number;      // dword_8324E64C "number"
-extern const EAStringC& gAptTypeName_Boolean;     // dword_8324E608 "boolean"
-extern const EAStringC& gAptTypeName_String;      // dword_8324E6B4 "string"
-extern const EAStringC& gAptTypeName_Object;      // dword_8324E650 "object"
-extern const EAStringC& gAptTypeName_MovieClip;   // dword_8324E640 "movieclip"
-extern const EAStringC& gAptTypeName_Null;        // dword_8324E648 "null"
-extern const EAStringC& gAptTypeName_Function;    // dword_8324E624 "function"
 
 // ---------------------------------------------------------------------------
 // _FunctionAptActionGetProperty @0x82B08B58 (0x22) -- AS `obj.prop` read.
@@ -310,68 +302,52 @@ void AptActionInterpreter::_FunctionAptActionInstanceOf(AptActionInterpreter* pI
 // tag (a clip/sprite -> "movieclip", a destroyed placeholder -> "undefined", else
 // "object"). Unrecognised types leave the freshly-created empty string.
 // ---------------------------------------------------------------------------
-void AptActionInterpreter::_FunctionAptActionTypeOf(AptActionInterpreter* pInterp,
-                                                    LocalContextT* /*pContext*/)
+void AptActionInterpreter::_FunctionAptActionTypeOf(AptActionInterpreter* pInterp, LocalContextT* /*pContext*/)
 {
-    AptValue* pTop = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];   // TOS = the operand
+    AptValue* pValue = pInterp->stackAt(0);
+    AptString* pResult = AptString::Create();
 
-    AptString* pResult = AptString::Create("");   // console seed @0x820046A7 ("" -- overwritten below)
-    const EAStringC* pTypeName = 0;
-
-    if (!pTop->getIsDefined())
+    if (pValue->getIsDefined())
     {
-        pTypeName = &gAptTypeName_Undefined;
+        if (pValue->isInteger() || pValue->isFloat())
+        {
+            *pResult->GetInternalString() = EAStringC(StringPool::saConstant[StringPool::KU_NAME_NUMBER].GetBuffer());
+        }
+        else if (pValue->isBoolean())
+        {
+            *pResult->GetInternalString() = EAStringC(StringPool::saConstant[StringPool::KU_NAME_BOOLEAN].GetBuffer());
+        }
+        else if (pValue->isString())
+        {
+            *pResult->GetInternalString() = EAStringC(StringPool::saConstant[StringPool::KU_NAME_STRING].GetBuffer());
+        }
+        else if (pValue->isObject() || pValue->isArray())
+        {
+            *pResult->GetInternalString() = EAStringC(StringPool::saConstant[StringPool::KU_NAME_OBJECT].GetBuffer());
+        }
+        else if (pValue->isCIH())
+        {
+            if (static_cast<AptCIH*>(pValue)->IsSpriteInst() || static_cast<AptCIH*>(pValue)->IsAnimationInst())
+                *pResult->GetInternalString() = EAStringC(StringPool::saConstant[StringPool::KU_NAME_MOVIECLIP].GetBuffer());
+            else if (static_cast<AptCIH*>(pValue)->IsLevelInst())
+                *pResult->GetInternalString() = EAStringC(StringPool::saConstant[StringPool::KU_NAME_UNDEFINED].GetBuffer());
+            else
+                *pResult->GetInternalString() = EAStringC(StringPool::saConstant[StringPool::KU_NAME_OBJECT].GetBuffer());
+        }
+        else if (pValue->isNone())
+        {
+            *pResult->GetInternalString() = EAStringC(StringPool::saConstant[StringPool::KU_NAME_NULL].GetBuffer());
+        }
+        else if (pValue->isScriptFunction() || pValue->isNativeFunction())
+        {
+            *pResult->GetInternalString() = EAStringC(StringPool::saConstant[StringPool::KU_NAME_FUNCTION].GetBuffer());
+        }
     }
     else
     {
-        const int eType = static_cast<int>(pTop->getVtblIndex());
-        switch (eType)
-        {
-        case AptVFT_Integer:               // 7
-        case AptVFT_Float:                 // 6
-            pTypeName = &gAptTypeName_Number;
-            break;
-        case AptVFT_Boolean:               // 5
-            pTypeName = &gAptTypeName_Boolean;
-            break;
-        case AptVFT_StringValue:           // 1
-        case AptVFT_StringObject:          // 33
-            pTypeName = &gAptTypeName_String;
-            break;
-        case AptVFT_Object:                // 19
-        case AptVFT_Array:                 // 14
-            pTypeName = &gAptTypeName_Object;
-            break;
-        case AptVFT_CharacterInstHandle:   // 12
-        case AptVFT_CIHNone:               // 37
-        {
-            const AptCharacterInst* pInst =
-                static_cast<const AptCIH*>(pTop)->GetCharacterInst();
-            const int nTag = pInst->GetTypeTag();   // mTypeFlags >> 26
-            if (nTag == 5 || nTag == 16 || nTag == 9)
-                pTypeName = &gAptTypeName_MovieClip;
-            else if (nTag == 15)
-                pTypeName = &gAptTypeName_Undefined;
-            else
-                pTypeName = &gAptTypeName_Object;
-            break;
-        }
-        case AptVFT_None:                  // 3
-            pTypeName = &gAptTypeName_Null;
-            break;
-        default:
-            // Script functions (34/35/36) and native functions (9) -> "function";
-            // anything else leaves the empty seed string. (Console: unsigned
-            // `(v6 - 34) <= 2` -- the range test must be unsigned.)
-            if (static_cast<unsigned int>(eType - 34) <= 2u || eType == AptVFT_NativeFunction)
-                pTypeName = &gAptTypeName_Function;
-            break;
-        }
+        *pResult->GetInternalString() = EAStringC(StringPool::saConstant[StringPool::KU_NAME_UNDEFINED].GetBuffer());
     }
 
-    if (pTypeName)
-        *pResult->GetInternalString() = *pTypeName;   // copy the pooled type-name literal
-
-    pInterp->stackPop();                                 // pop the operand
+    pInterp->stackPop();
     pInterp->stackPush(pResult);
 }

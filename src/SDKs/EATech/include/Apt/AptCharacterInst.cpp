@@ -28,7 +28,7 @@
 #include "SDKs/EATech/include/Apt/AptCharacterShapeInst.h"          // the shape leaf (type 1)
 #include "SDKs/EATech/include/Apt/AptCharacterMorphInst.h"          // the morph subtype (type 8)
 #include "SDKs/EATech/include/Apt/AptCharacterLevelInst.h"          // the level leaf (no character)
-#include "SDKs/EATech/include/Apt/AptPseudoCIH.h"                 // gpAptPseudoDataPool (off_8324D808, the ctor's pool)
+#include "SDKs/EATech/include/Apt/AptPseudoCIH.h"                 // gpNonGCPoolManager (off_8324D808, the ctor's pool)
 
 #include <new>   // placement new (factory)
 

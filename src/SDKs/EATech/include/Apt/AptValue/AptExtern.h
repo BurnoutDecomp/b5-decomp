@@ -53,7 +53,7 @@
 // (AptSharedPtr.h / AptLinkerThingy.h); defined in AptGlobals.cpp and wired by
 // AptAllocatorInitialize (AptInit.cpp @0x82ADD118).
 // ---------------------------------------------------------------------------
-extern DOGMA_PoolManager* gpAptSharedPtrPool;   // off_8324D808
+extern DOGMA_PoolManager* gpNonGCPoolManager;   // off_8324D808
 
 class AptExtern : public AptValueNoGC
 {
@@ -62,17 +62,17 @@ public:
     // the X360 allocates the singleton from and the deleting destructor frees back
     // to. ARTIST does not test the pool (0x82AE64B4). The array form keeps the size in front of the
     // block, as AptLookup's does (0x82AE6480-0x82AE6494).
-    static void* operator new(size_t size)              { return gpAptSharedPtrPool->Allocate(size); }
-    static void  operator delete(void* p, size_t size)  { gpAptSharedPtrPool->Deallocate(p, size); }
+    static void* operator new(size_t size)              { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size)  { gpNonGCPoolManager->Deallocate(p, size); }
     static void* operator new[](size_t size)
     {
-        size_t* lpBlock = static_cast<size_t*>(gpAptSharedPtrPool->Allocate(size + sizeof(size_t)));
+        size_t* lpBlock = static_cast<size_t*>(gpNonGCPoolManager->Allocate(size + sizeof(size_t)));
         *lpBlock = size;
         return lpBlock + 1;
     }
     static void operator delete[](void* p)
     {
-        gpAptSharedPtrPool->Deallocate(static_cast<size_t*>(p) - 1, static_cast<size_t*>(p)[-1] + sizeof(size_t));
+        gpNonGCPoolManager->Deallocate(static_cast<size_t*>(p) - 1, static_cast<size_t*>(p)[-1] + sizeof(size_t));
     }
 
     // @0x82AE63D8 -- construct the extern singleton: AptValue(AptVFT_Extern), pin it

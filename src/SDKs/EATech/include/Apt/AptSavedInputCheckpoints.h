@@ -13,6 +13,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptDefine.h"
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptFileSavedInputState.h"
@@ -22,6 +23,9 @@
 class AptSavedInputCheckpoints
 {
 public:
+    static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }                 // 0x82B02E9C
+    static void operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }        // 0x82B0C270
+
     // A file streams in: a loaded record becomes linked, a new one starts linked or pending. @0x82AFD3D0
     void Checkpoint(const EAStringC& name);
 

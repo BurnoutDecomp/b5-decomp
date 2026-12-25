@@ -11,7 +11,7 @@
 #include "types.hpp"
 
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                  // DOGMA_PoolManager
-#include "SDKs/EATech/include/Apt/AptPseudoCIH.h"            // AptPseudoCIH_t, gpAptPseudoDataPool
+#include "SDKs/EATech/include/Apt/AptPseudoCIH.h"            // AptPseudoCIH_t, gpNonGCPoolManager
 #include "SDKs/EATech/include/Apt/AptPseudoDisplayList.h"    // AptPseudoDisplayList
 #include "SDKs/EATech/include/Apt/AptActionQueue.h"          // AptActionQueueC
 #include "SDKs/EATech/include/Apt/AptTarget.h"               // gpAptTarget (the director chain)
@@ -61,7 +61,7 @@
 // ---------------------------------------------------------------------------
 
 // off_8324D808 -- the shared Apt DOGMA pool the 20-byte pseudo nodes come from
-// (AptPseudoCIH.h declares it as gpAptPseudoDataPool; reused by name).
+// (AptPseudoCIH.h declares it as gpNonGCPoolManager; reused by name).
 
 // off_8324E574 -- the current AS animation target: gpAptTarget (typed AptTarget*,
 // declared by AptTarget.h; its director @+0x18 owns the AptActionQueueC* @+0x0C --

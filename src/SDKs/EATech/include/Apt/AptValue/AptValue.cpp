@@ -16,6 +16,7 @@
 
 // XDK size optimization matches ARTIST at 0x82AD8458.
 
+#include "SDKs/EATech/include/Apt/AptGC.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"   // the deferred-release vector
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"              // mp__Proto__ (the MC parent-chain walk)
@@ -33,7 +34,7 @@
 // AptGC::sReferenceRegistrationCb (AptGC.cpp @0x82AD9C80). FLAG (parked): the console
 // installer that stamps this slot (dword_8324E4E8) -- the partial-GC mark/sweep tier,
 // XB1 sub_140832E70 -- is un-homed; the install lands with that sweep TU.
-AptValue::ReferenceRegistrationCb AptValue::sReferenceRegistrationCb = 0;
+AptValue::ReferenceRegistrationCb AptValue::sReferenceRegistrationCb = &AptGC::sReferenceRegistrationCb;
 
 // AptGC::CleanAll sets this while it tears the value graph down (X360 byte_8324E38E).
 bool AptValue::sbSuspendRefcountDeletions = false;

@@ -65,7 +65,7 @@ void AptLoaderMutexUnlock();
 // block through it). Defined in AptGlobals.cpp; constructed + wired by AptInit's
 // AptAllocatorInitialize @0x82ADD118.
 // ---------------------------------------------------------------------------
-extern DOGMA_PoolManager* gpAptSharedPtrPool;   // off_8324D808
+extern DOGMA_PoolManager* gpNonGCPoolManager;   // off_8324D808
 
 // The members and their order are DWARF's (Apt.h:19, AptSharedPtr.h:56-118); AptLinkerThingy is the second pointee
 // (ARTIST 0x82AF5020, PS3 AptSharedPtrDelete(AptLinkerThingy*) @0x80CDB8).
@@ -148,18 +148,18 @@ public:
 
     // Pool storage. An array block keeps its byte size in front of the compiler's element count (ReAlloc
     // 0x82AFD630..0x82AFD650); the vector deleting destructor 0x82AEC678 reads it back.
-    static void* operator new(size_t size)             { return gpAptSharedPtrPool->Allocate(size); }
-    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
+    static void* operator new(size_t size)             { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
     static void* operator new[](size_t size)
     {
-        size_t* const pBlock = static_cast<size_t*>(gpAptSharedPtrPool->Allocate(size + sizeof(size_t)));
+        size_t* const pBlock = static_cast<size_t*>(gpNonGCPoolManager->Allocate(size + sizeof(size_t)));
         *pBlock = size;
         return pBlock + 1;
     }
     static void  operator delete[](void* p)
     {
         size_t* const pBlock = static_cast<size_t*>(p) - 1;
-        gpAptSharedPtrPool->Deallocate(pBlock, *pBlock + sizeof(size_t));
+        gpNonGCPoolManager->Deallocate(pBlock, *pBlock + sizeof(size_t));
     }
 };
 

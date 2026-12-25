@@ -1,4 +1,5 @@
 #include "SDKs/EATech/Apt/DogmaAllocator.h"
+#include "eathread/eathread_atomic.h"
 
 #include <cstring>   // memset
 #include <cstdlib>   // (the retired CRT-heap leaf backing; kept for the debug/guard paths)
@@ -139,26 +140,10 @@ static inline size_t DogmaBucketCount(size_t nMaxSizeAllocation)
     return (nMaxSizeAllocation >> KN_FREE_SLOT_SHIFT) + 1;
 }
 
-// The three DOGMA free-list spinlocks (X360 globals unk_8324E758 / unk_8324E8EC
-// / unk_8324E720). One guards the per-size free lists, one the overflow pool
-// list, one the outside-allocation list.
-static DOGMA_SpinLock gDogmaPoolFreeListLock;     // unk_8324E758
-static DOGMA_SpinLock gDogmaPoolCarveLock;        // unk_8324E8EC
-static DOGMA_SpinLock gDogmaOutsideAllocLock;     // unk_8324E720
-
-void DOGMA_SpinLock::Lock()
-{
-    // X360: interrupt-masking lwarx/stwcx. test-and-set. Modelled portably as an
-    // atomic compare-exchange spin (0 -> 1 acquires).
-    while (_InterlockedCompareExchange(&mlHeld, 1, 0) != 0)
-    {
-    }
-}
-
-void DOGMA_SpinLock::Unlock()
-{
-    _InterlockedExchange(&mlHeld, 0);
-}
+// The reservation locks of the free lists by size, the pool list and the outside allocations.
+static EA::Thread::AtomicUint32 gDogmaPoolFreeListLock;     // unk_8324E758
+static EA::Thread::AtomicUint32 gDogmaPoolCarveLock;        // unk_8324E8EC
+static EA::Thread::AtomicUint32 gDogmaOutsideAllocLock;     // unk_8324E720
 
 // ---------------------------------------------------------------------------
 // operator new / delete @ scalar deleting destructor (0x82ADD1D8) backing.
@@ -267,130 +252,104 @@ DOGMA_PoolManager::~DOGMA_PoolManager()
 }
 
 
+// The declared helpers of Allocate and Deallocate (DWARF DogmaAllocator.h). ARTIST expands all three at every use
+// (0x82AE1068, 0x82AE115C, 0x82AE131C, 0x82AE1430) and keeps no copy.
+__forceinline size_t DOGMA_PoolManager::ToNextValidSize(size_t nSize)
+{
+    if (nSize & (sizeof(uintptr_t) - 1))
+        nSize = (nSize & ~(sizeof(uintptr_t) - 1)) + sizeof(uintptr_t);
+    if (nSize < mnMinimumAllocationSize)
+        nSize = mnMinimumAllocationSize;
+    return nSize;
+}
+
+// Expanded at its one use, 0x82AE115C; no copy exists.
+__forceinline void* DOGMA_PoolManager::ConsumeFreeBlockBySize(size_t nSize)
+{
+    void* pFree;
+
+    while (!gDogmaPoolFreeListLock.SetValueConditional(1, 0)) {}
+    uintptr_t* pItem = mpaFirstFreeBySize[nSize / sizeof(uintptr_t)];
+    if (pItem == 0)
+    {
+        pFree = 0;
+    }
+    else
+    {
+        pFree = pItem;
+        mpaFirstFreeBySize[nSize / sizeof(uintptr_t)] = reinterpret_cast<uintptr_t*>(pItem[mnOffsetToStoreNext]);
+        --mnItemsFreed;
+    }
+    gDogmaPoolFreeListLock.SetValue(0);
+    return pFree;
+}
+
+// Expanded at every use (0x82AE1430); no copy exists.
+__forceinline void DOGMA_PoolManager::AddFreeBlockBySize(void* pNowFree, size_t nSize)
+{
+    while (!gDogmaPoolFreeListLock.SetValueConditional(1, 0)) {}
+    ++mnItemsFreed;
+    static_cast<uintptr_t**>(pNowFree)[mnOffsetToStoreNext] = mpaFirstFreeBySize[nSize / sizeof(uintptr_t)];
+    if (mbStoreFreeBlockSize)
+        static_cast<uintptr_t*>(pNowFree)[mnOffsetToStoreSize] = nSize;
+    mpaFirstFreeBySize[nSize / sizeof(uintptr_t)] = static_cast<uintptr_t*>(pNowFree);
+    gDogmaPoolFreeListLock.SetValue(0);
+}
+
 // ---------------------------------------------------------------------------
 // Allocate @ 0x82AE1058
 // ---------------------------------------------------------------------------
 void* DOGMA_PoolManager::Allocate(size_t nAllocatedSize)
 {
-#if APT_DOGMA_GUARD
-    // TEMPORARY DEBUG (see the flag above): one fresh committed region per block,
-    // the payload flushed against the END of the last page so overruns fault too.
-    {
-        extern void DogmaGuard_DrainRevokes(bool bForce);
-        DogmaGuard_DrainRevokes(false);
-        const size_t nGuardSize = (nAllocatedSize + 0xFFFu) & ~static_cast<size_t>(0xFFFu);
-        unsigned char* pRegion = static_cast<unsigned char*>(
-            ::VirtualAlloc(0, nGuardSize + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-        DWORD nOld;
-        ::VirtualProtect(pRegion + nGuardSize, 0x1000, PAGE_NOACCESS, &nOld);   // tail guard page
-        const size_t nOffset = (nGuardSize - nAllocatedSize) & ~static_cast<size_t>(15);
-        return pRegion + nOffset;
-    }
-#endif
-    // Round the request up, then clamp to the minimum. (x64 alignment fix, Phase-0 regime): the
-    // console rounds to a 4-BYTE multiple (v3 = (v3&~3)+4) -- fine for its 32-bit
-    // pointers, but the pool CARVES blocks sequentially (ConsumeBytes), so a block
-    // whose size is 4-mod-8 (e.g. a 12/20-byte request) leaves every SUBSEQUENT block
-    // at a 4-mod-8 address. On x64 a vtbl'd AptValue there is MISALIGNED: its 8-byte
-    // members straddle an 8-byte word and the tail (e.g. EAStringC::m_pData's high
-    // dword) shares a word with adjacent free-filled memory -> 0xBAADF00D corruption
-    // (the EAStringC use-after-free in Add2). Round to 8 so every carved block stays
-    // 8-aligned. Deallocate mirrors this so the per-size free-list buckets still match.
-    // ORDER MATTERS and is the x64 arbiter's, not the console's: sub_14082D590 rounds
-    // FIRST (`if ( (a2 & 7) != 0 ) v3 = (a2 & ~7) + 8;`) and clamps to the minimum
-    // SECOND (`if ( v3 < *(a1 + 40) ) v3 = *(a1 + 40);`). That is only safe because the
-    // minimum is itself slot-aligned -- which it is once the ctor's `+ 4` is the
-    // arbiter's `+ 8` (see KN_FREE_SLOT_BYTES); with the old 12 the two orders
-    // disagreed and the clamped size was not 8-aligned.
-    size_t nSize = nAllocatedSize;                          // v3
-    if (nSize & (KN_FREE_SLOT_BYTES - 1))
-        nSize = (nSize & ~(KN_FREE_SLOT_BYTES - 1)) + KN_FREE_SLOT_BYTES;
-    if (nSize < mnMinimumAllocationSize)
-        nSize = mnMinimumAllocationSize;
-
-    size_t nMax = mnMaxSizeAllocation;                      // v4
+    const size_t nSize = ToNextValidSize(nAllocatedSize);
     ++mnItemsAllocated;
 
-    if (nSize <= nMax)
+    if (nSize > mnMaxSizeAllocation)
     {
-        // -- In-pool path: pull from the per-size free list, else carve a pool.
-        void* pResult;
+        if (!mbTrackOutsideAllocations)
+            return gAptFuncs.pfnMemAlloc(nAllocatedSize);
 
-        gDogmaPoolFreeListLock.Lock();
-        {
-            uintptr_t** paBySize = mpaFirstFreeBySize;                 // v25 = *a1
-            uintptr_t* pFree = paBySize[DogmaSizeToBucket(nSize)];     // v7 = (*a1 + 8 * (v3 >> 3))
-            if (pFree)
-            {
-                pResult = pFree;
-                // Unlink: head = *(free + 8 * mnOffsetToStoreNext).
-                paBySize[DogmaSizeToBucket(nSize)] = (uintptr_t*)pFree[mnOffsetToStoreNext];
-                --mnItemsFreed;
-            }
-            else
-            {
-                pResult = 0;
-            }
-        }
-        gDogmaPoolFreeListLock.Unlock();
+        // The node in front of the block links it into the list of outside allocations.
+        OutsideAllocationT* pNode = static_cast<OutsideAllocationT*>(
+            gAptFuncs.pfnMemAlloc(nAllocatedSize + OutsideAllocationT::GetStructOverHead()));
+        pNode->pPrev = 0;
 
-        if (!pResult)
-        {
-            // No free item of this size: carve `nSize` bytes from the first pool
-            // that can fit it, allocating a fresh overflow pool if none can.
-            gDogmaPoolCarveLock.Lock();
-            {
-                DOGMA_MemPool* pPool = mpFirstPool;                     // v35 = a1[1]
-                while (!pPool->CanFitBytes(nSize))                      // v35[2] < v3
-                {
-                    pPool = pPool->GetNextPool();                      // v35 = *v35
-                    if (!pPool)
-                    {
-                        // Out of room: allocate and link a new overflow pool.
-                        DOGMA_MemPool* pNewPool =
-                            (DOGMA_MemPool*)DOGMA_Malloc(mnOverflowPoolSize);   // v36
-                        pNewPool->SetupPool(mpFirstPool, mnOverflowPoolSize);
-                        mpFirstPool = pNewPool;
-                        pResult = pNewPool->ConsumeBytes(nSize);
-                        gDogmaPoolCarveLock.Unlock();
-                        return pResult;
-                    }
-                }
-                pResult = pPool->ConsumeBytes(nSize);                  // v35+v42-v41+12
-            }
-            gDogmaPoolCarveLock.Unlock();
-        }
+        while (!gDogmaOutsideAllocLock.SetValueConditional(1, 0)) {}
+        pNode->pNext = mpFirstOutSideAllocation;
+        if (pNode->pNext)
+            pNode->pNext->pPrev = pNode;
+        mpFirstOutSideAllocation = pNode;
+        gDogmaOutsideAllocLock.SetValue(0);
 
+        return pNode->GetReturnedPointer();
+    }
+
+    void* pResult = ConsumeFreeBlockBySize(nSize);
+    if (pResult)
         return pResult;
-    }
-    else if (mbTrackOutsideAllocations)
-    {
-        // -- Tracked outside allocation: wrap with an intrusive list node and
-        //    push it onto the outside-allocation list. (x64 widening, Phase-0 regime): the node
-        //    header is pNext+pPrev = 2*sizeof(ptr) bytes (== GetStructOverHead(), 16 on
-        //    x64), and GetReturnedPointer() returns base+16; the console literal `+8`
-        //    under-allocated by 8 -> the payload overran the block. Use the real overhead.
-        OutsideAllocationT* pNode =
-            (OutsideAllocationT*)DOGMA_Malloc(nAllocatedSize + OutsideAllocationT::GetStructOverHead());
-        pNode->pPrev = 0;                                              // v6[1] = 0
 
-        gDogmaOutsideAllocLock.Lock();
+    // Carve the block from the first pool with room for it.
+    while (!gDogmaPoolCarveLock.SetValueConditional(1, 0)) {}
+    DOGMA_MemPool* pPool = mpFirstPool;
+    do
+    {
+        if (pPool->CanFitBytes(nSize))
         {
-            OutsideAllocationT* pHead = mpFirstOutSideAllocation;      // v14 = a1[9]
-            pNode->pNext = pHead;                                      // *v6 = v14
-            if (pHead)
-                pHead->pPrev = pNode;                                  // *(v14+4) = v6
-            mpFirstOutSideAllocation = pNode;                          // a1[9] = v6
+            pResult = pPool->ConsumeBytes(nSize);
+            gDogmaPoolCarveLock.SetValue(0);
+            return pResult;
         }
-        gDogmaOutsideAllocLock.Unlock();
+        pPool = pPool->GetNextPool();
+    }
+    while (pPool);
 
-        return pNode->GetReturnedPointer();                           // v6 + 2
-    }
-    else
-    {
-        // -- Untracked oversize: straight through to the heap.
-        return DOGMA_Malloc(nAllocatedSize);
-    }
+    // No pool has the room: add an overflow pool in front of the others.
+    DOGMA_MemPool* pNewPool = static_cast<DOGMA_MemPool*>(gAptFuncs.pfnMemAlloc(mnOverflowPoolSize));
+    pNewPool->SetupPool(mpFirstPool, mnOverflowPoolSize);
+    pResult = pNewPool->ConsumeBytes(nSize);
+    mpFirstPool = pNewPool;
+    gDogmaPoolCarveLock.SetValue(0);
+    return pResult;
 }
 
 // ---------------------------------------------------------------------------
@@ -398,87 +357,38 @@ void* DOGMA_PoolManager::Allocate(size_t nAllocatedSize)
 // ---------------------------------------------------------------------------
 bool DOGMA_PoolManager::Deallocate(void* pNowFree, size_t nAllocatedSize)
 {
-#if APT_DOGMA_GUARD
-    // TEMPORARY DEBUG (see the flag above): queue the page for revocation a few
-    // allocations from now (the GC-value free path clears its MemItem flag right
-    // AFTER this call, so an immediate revoke would fault on the freeing code
-    // itself); any later touch of the freed block faults at the offender.
-    {
-        extern void DogmaGuard_QueueRevoke(void* p);
-        DogmaGuard_QueueRevoke(pNowFree);
-        return true;
-    }
-#endif
-    // x64 alignment fix (Phase-0 regime -- MUST mirror Allocate, same order, so the
-    // per-size free-list buckets match): round to the slot width, then clamp.
-    // (x64 sub_140828040 shows only the clamp because its caller's size is already
-    // 8-aligned and the compiler folded the round away.)
-    size_t nSize = nAllocatedSize;                          // v5
-    if (nSize & (KN_FREE_SLOT_BYTES - 1))
-        nSize = (nSize & ~(KN_FREE_SLOT_BYTES - 1)) + KN_FREE_SLOT_BYTES;
-    if (nSize < mnMinimumAllocationSize)
-        nSize = mnMinimumAllocationSize;
-
-    size_t nMax = mnMaxSizeAllocation;                      // v6
+    const size_t nSize = ToNextValidSize(nAllocatedSize);
     --mnItemsAllocated;
 
-    if (nSize <= nMax)
+    if (nSize > mnMaxSizeAllocation)
     {
-        // -- In-pool path: push the freed item back onto its per-size free list.
-        uintptr_t* pFreed = (uintptr_t*)pNowFree;           // a2
-
-        gDogmaPoolFreeListLock.Lock();
-        {
-            uintptr_t** paBySize = mpaFirstFreeBySize;                 // v27 = *a1
-            uint32_t nNextOffset = mnOffsetToStoreNext;                // v28 = a1[4]
-            ++mnItemsFreed;
-            // *(free + 8 * mnOffsetToStoreNext) = current head.
-            pFreed[nNextOffset] = (uintptr_t)paBySize[DogmaSizeToBucket(nSize)];
-            // *(free + 8 * mnOffsetToStoreSize) = nSize -- and with mnOffsetToStoreSize
-            // now 1 (== gAptValueGCSizeOffset 8 >> 3) this lands at byte +8, exactly where
-            // the GC pool walk reads a free item's stride. That is the whole fix.
-            if (mbStoreFreeBlockSize)
-                pFreed[mnOffsetToStoreSize] = nSize;                   // *(v7 + 8 * *(v9 + 36)) = v10
-            paBySize[DogmaSizeToBucket(nSize)] = pFreed;               // head = a2
-        }
-        gDogmaPoolFreeListLock.Unlock();
-
-        return true;
-    }
-    else
-    {
-        // -- Outside allocation path.
-        size_t nFreeSize;                                   // v7
-        if (mbTrackOutsideAllocations)
-        {
-            nFreeSize = nAllocatedSize + OutsideAllocationT::GetStructOverHead();   // console a3+8 == payload + 2*sizeof(ptr); x64 node overhead is 16 -- must mirror Allocate's widened node
-
-            // Recover the list node sitting in front of the returned pointer.
-            OutsideAllocationT* pNode =
-                (OutsideAllocationT*)(((uintptr_t*)pNowFree) - 2);     // a2 -= 2
-
-            gDogmaOutsideAllocLock.Lock();
-            {
-                if (pNode->pNext)
-                    pNode->pNext->pPrev = pNode->pPrev;               // *(*a2+4) = a2[1]
-                OutsideAllocationT* pPrev = pNode->pPrev;             // v15 = a2[1]
-                if (pPrev)
-                    pPrev->pNext = pNode->pNext;                      // *v15 = *a2
-                if (mpFirstOutSideAllocation == pNode)
-                    mpFirstOutSideAllocation = pNode->pNext;          // a1[9] = *a2
-            }
-            gDogmaOutsideAllocLock.Unlock();
-
-            pNowFree = pNode;
-        }
-        else
+        size_t nFreeSize;
+        if (!mbTrackOutsideAllocations)
         {
             nFreeSize = nAllocatedSize;
         }
+        else
+        {
+            nFreeSize = nAllocatedSize + OutsideAllocationT::GetStructOverHead();
 
-        DOGMA_FreeSized(pNowFree, nFreeSize);               // dword_8324E820(a2, v7)
+            while (!gDogmaOutsideAllocLock.SetValueConditional(1, 0)) {}
+            pNowFree = OutsideAllocationT::GetStructPointerFromReturnedPointer(pNowFree);
+            OutsideAllocationT* pNode = static_cast<OutsideAllocationT*>(pNowFree);
+            if (pNode->pNext)
+                pNode->pNext->pPrev = pNode->pPrev;
+            if (pNode->pPrev)
+                pNode->pPrev->pNext = pNode->pNext;
+            if (mpFirstOutSideAllocation == pNode)
+                mpFirstOutSideAllocation = pNode->pNext;
+            gDogmaOutsideAllocLock.SetValue(0);
+
+        }
+        gAptFuncs.pfnMemFreeSize(pNowFree, nFreeSize);
         return false;
     }
+
+    AddFreeBlockBySize(pNowFree, nSize);
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -487,7 +397,7 @@ bool DOGMA_PoolManager::Deallocate(void* pNowFree, size_t nAllocatedSize)
 // ---------------------------------------------------------------------------
 size_t DOGMA_PoolManager::GetTotalBytesUsed()
 {
-    gDogmaPoolCarveLock.Lock();
+    while (!gDogmaPoolCarveLock.SetValueConditional(1, 0)) {}
     size_t nTotal = 0;
     DOGMA_MemPool* pPool = mpFirstPool;
     do
@@ -496,7 +406,7 @@ size_t DOGMA_PoolManager::GetTotalBytesUsed()
         pPool = pPool->GetNextPool();
     }
     while (pPool);
-    gDogmaPoolCarveLock.Unlock();
+    gDogmaPoolCarveLock.SetValue(0);
     return nTotal;
 }
 

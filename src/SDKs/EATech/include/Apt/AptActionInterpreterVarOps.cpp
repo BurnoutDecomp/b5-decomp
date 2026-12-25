@@ -45,22 +45,12 @@
 // ---------------------------------------------------------------------------
 const EAStringC* AptValue::Get_ToString(AptValue* pValue, EAStringC* pScratch)
 {
-    const AptVirtualFunctionTable_Indices eType = pValue->getVtblIndex();
-
-    // String values expose their EAStringC directly -- no conversion. Type 1 is
-    // the AptString itself; tag 33 boxes the AptString behind a pointer at +0x20.
-    if ((eType == AptVFT_StringValue || eType == AptVFT_StringObject)
-        && pValue->getIsDefined())
-    {
-        AptString* pString = (eType == AptVFT_StringValue)
-            ? reinterpret_cast<AptString*>(pValue)
-            : static_cast<AptString*>(
-                  static_cast<AptStringObject*>(pValue)->GetBoxedString());   // tag 33: mpValue [c:+0x20]
-        return pString->GetInternalString();
-    }
-
-    pValue->toString(pScratch);   // homed renderer (AptValueConvert.cpp @0x82AF8FA0)
-    return pScratch;
+    const EAStringC* pString = pScratch;
+    if (pValue->isString())
+        pString = pValue->c_string()->GetInternalString();
+    else
+        pValue->toString(pScratch);
+    return pString;
 }
 
 // ---------------------------------------------------------------------------

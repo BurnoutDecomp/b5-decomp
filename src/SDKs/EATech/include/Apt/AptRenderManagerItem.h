@@ -49,10 +49,10 @@
 // bodies. DEFINED in AptGlobals.cpp and installed by AptCommonInitialize
 // (AptInit.cpp:261); the single underlying pool object is shared with the other
 // Apt families (the sibling Apt headers declare the same off_8324D808 slot under
-// their own names -- gpAptSharedPtrPool / gpAptSingleListPool /
-// gpAptPseudoDataPool / ...).
+// their own names -- gpNonGCPoolManager / gpNonGCPoolManager /
+// gpNonGCPoolManager / ...).
 // ---------------------------------------------------------------------------
-extern DOGMA_PoolManager* gpAptRenderManagerPool;   // off_8324D808
+extern DOGMA_PoolManager* gpNonGCPoolManager;   // off_8324D808
 
 struct AptRenderManagerItem
 {
@@ -63,8 +63,8 @@ struct AptRenderManagerItem
     }
 
     // Pool blocks of 8 bytes (0x82AE576C, 0x82AEFBD0).
-    static void* operator new(size_t size) { return gpAptRenderManagerPool->Allocate(size); }
-    static void  operator delete(void* p, size_t size) { gpAptRenderManagerPool->Deallocate(p, size); }
+    static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
 
     AptRenderManagerItem*                          mpNext;          // +0x00 [0]
     AptRenderTreeManager* mpTreeManager;   // +0x04 [1] the render tree of a closed target

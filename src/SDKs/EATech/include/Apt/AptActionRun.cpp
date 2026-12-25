@@ -44,126 +44,69 @@ extern AptValue* gpUndefinedValue;
 const unsigned char* AptActionInterpreter::runStream(
     const unsigned char* pStream, AptCIH* pCIH, int nLength, AptCharacterInst* pCharInst)
 {
-    const bool bTopLevel = (nLength == -1);
+    if (nLength == -1)
+        thisStack.push(pCIH);
 
-    // Top-level run: push the running CIH onto the target/CIH stack.
-    // (The entry top is snapshotted so the exit pop releases EXACTLY the pushed CIH
-    // and restores the entry depth -- observably identical to the console's push/pop
-    // when the nested handlers stay balanced, and it self-heals when an
-    // un-homed nested path drifts the top; see the exit pop.)
-    const int nSavedCIHTop = thisStack.mnTop;
-    if (bTopLevel)
-    {
-        thisStack.mppItems[thisStack.mnTop] = pCIH;
-        ++thisStack.mnTop;
-        pCIH->AddRef();
-    }
-
-    // The per-run execution context.
     LocalContextT ctx;
+    ctx.mpCIH                 = pCIH;
     ctx.mpProgramCounter      = pStream;
     ctx.mpPendingReleaseValue = 0;
-    ctx.mpPendingReleaseEnd = 0;
-    ctx.mpCIH                 = pCIH;
-    ctx.mpScopeVariable       = getVariable(pCIH, 0, &StringPool::saConstant[StringPool::KU_NAME_SUPER], 1, 1, 0);  // console: the "super" resolve @ctx+0x10
+    ctx.mpPendingReleaseEnd   = 0;
+    ctx.mpScopeVariable       = getVariable(pCIH, 0, &StringPool::saConstant[StringPool::KU_NAME_SUPER], 1, 1, 0);
     ctx.mbStop                = false;
     ctx.mpCharacterInst       = pCharInst;
 
-    // Reserve a fresh operand-stack base for this run (nested runs save/restore it).
-    const int  nSavedBase = mnStackBase;
-    const bool bRun       = (mpAbortValue == 0);
+    int nOpcode = -1;
+    const bool bFunction = nLength >= 0;
+    const int nSavedBase = mnStackBase;
+    const unsigned char* const pEnd = pStream + nLength;   // of a function's own stream only
     mnStackBase = mOperandStack.mnTop;
 
-    bool bRanOffEnd = false;
-    int  nLastOpcode = -1;   // console v12 (r30, init -1): the last DISPATCHED opcode
-    if (bRun)
+    while (!mpAbortValue)
     {
-        const unsigned char* const pEnd = pStream + nLength;  // only meaningful when bounded
-        while (true)
+        // The end of a `with` block gives its object back.
+        if (ctx.mpProgramCounter == ctx.mpPendingReleaseEnd && ctx.mpPendingReleaseEnd)
         {
-            // Drop the pending temporary once the PC reaches its release marker.
-            // (Null-guarded: a handler on a not-yet-complete x64 path can set the PC
-            // marker with no value; the console always pairs them. FLAG hardening.)
-            if (ctx.mpPendingReleaseEnd && ctx.mpProgramCounter == ctx.mpPendingReleaseEnd)
-            {
-                ctx.mpPendingReleaseValue->Release();
-                ctx.mpPendingReleaseValue = 0;
-                ctx.mpPendingReleaseEnd = 0;
-            }
-            if (ctx.mbStop)
-                break;
-
-            const unsigned char opcode = *ctx.mpProgramCounter;
-            ++ctx.mpProgramCounter;
-            nLastOpcode = opcode;
-
-            // Bounded run that has walked past its end -> result is `undefined`.
-            if (!bTopLevel && ctx.mpProgramCounter > pEnd)
-            {
-                bRanOffEnd = true;
-                break;
-            }
-
-            sGlobalTable[opcode](this, &ctx);
-
-            if (mpAbortValue)
-                break;
+            ctx.mpPendingReleaseValue->Release();
+            ctx.mpPendingReleaseValue = 0;
+            ctx.mpPendingReleaseEnd = 0;
         }
+
+        // A function that ends without a return leaves `undefined`.
+        if (ctx.mbStop)
+        {
+            if (nOpcode == 0 && bFunction)
+                stackPush(gpUndefinedValue);
+            break;
+        }
+
+        nOpcode = *ctx.mpProgramCounter++;
+        if (ctx.mpProgramCounter > pEnd && bFunction)
+        {
+            stackPush(gpUndefinedValue);
+            break;
+        }
+
+        sGlobalTable[nOpcode](this, &ctx);
     }
 
-    // The bounded-run RESULT INVARIANT (X360 @0x82ADD440 LABEL_14, `if (!v12 && v16)`):
-    // a bounded run that stopped on the 0x00 terminator -- i.e. a function body that
-    // fell off its end with NO explicit return value -- pushes the `undefined`
-    // singleton as its result, exactly like the ran-past-the-end exit. Every caller
-    // (CallMethodPop's unconditional result pop, the class-binding constructor pop,
-    // ExecuteScriptFunction's result read) relies on one result per call; without
-    // this push a void AS function made each of them consume an ENCLOSING operand
-    // (the SendAptEvent undefined-name cascade). The abort exit skips it (LABEL_15).
-    if (bRanOffEnd || (bRun && !mpAbortValue && !bTopLevel && nLastOpcode == 0))
+    if (mOperandStack.mnTop > mnStackBase)
     {
-        mOperandStack.mppItems[mOperandStack.mnTop] = gpUndefinedValue;
-        ++mOperandStack.mnTop;
-        gpUndefinedValue->AddRef();
+        if (bFunction)
+            stackPop(mOperandStack.mnTop - mnStackBase - 1);   // all but the result
+        else
+            stackPop(mOperandStack.mnTop - mnStackBase);
     }
-
-    // Unwind the operands left above the run's base. A top-level (unbounded) run
-    // releases all of them; a bounded sub-stream leaves its top value as the result.
-    const int nFloor = bTopLevel ? mnStackBase : (mnStackBase + 1);
-    while (mOperandStack.mnTop > nFloor)
-    {
-        // Null-guarded: the console never leaves a raw null on the operand stack
-        // (its miss paths push the `undefined` singleton), but a not-yet-complete
-        // x64 handler path can (e.g. a raw getVariable-result push) -- skip it
-        // rather than AV in Release. FLAG hardening; observably identical on
-        // valid streams.
-        if (mOperandStack.mppItems[mOperandStack.mnTop - 1])
-            mOperandStack.mppItems[mOperandStack.mnTop - 1]->Release();
-        --mOperandStack.mnTop;
-    }
-
     mnStackBase = nSavedBase;
 
-    // Top-level run: pop the CIH off the target stack. Release the exact CIH this
-    // run pushed (pCIH) and restore the entry depth rather than dereferencing an
-    // unwritten slot on a drifted top (the 0xbaadf00d AV this replaces -- see the
-    // entry note).
-    if (bTopLevel)
-    {
-        pCIH->Release();
-        thisStack.mnTop = nSavedCIHTop;
-    }
+    if (nLength == -1)
+        thisStack.pop();
 
-    // The console exit flush (@0x82ADD440 tail): drain the GC deferred-release
-    // vector when the operand stack is empty or holds only the undefined result
-    // (`!*a1 || *a1 == 1 && *a1[2] == off_8324D814`, ARTIST 0x82ADD64C..0x82ADD680), then the reference's
-    // count-guarded `ReleaseValues` (AptActionInterpreter.cpp:3575): off_8324E51C +4 is tested first.
-    if (mOperandStack.mnTop == 0 || (mOperandStack.mnTop == 1 && mOperandStack.mppItems[0] == gpUndefinedValue))
-    {
-        if (gpValuesToRelease->GetNumValues() != 0)
-        {
-            gpValuesToRelease->ReleaseValues();
-        }
-    }
+    bool bIdle = false;
+    if (mOperandStack.mnTop == 0 || (mOperandStack.mnTop == 1 && stackAt(0) == gpUndefinedValue))
+        bIdle = true;
+    if (bIdle && gpValuesToRelease->GetNumValues() != 0)
+        gpValuesToRelease->ReleaseValues();
 
     return ctx.mpProgramCounter;
 }

@@ -87,6 +87,15 @@ struct TextFormat
         KU_UNDERLINE_DEFINED = 0x01000000u
     };
 
+    // ARTIST expands a 0/1 result of its own before AptBoolean::Create tests it (0x82AF19DC..0x82AF19F0); no build
+    // names the helper.
+    bool HasStyle(uint32_t uStyle) const
+    {
+        if ((static_cast<uint32_t>(mnStyleFlags) & uStyle) == uStyle)
+            return true;
+        return false;
+    }
+
     // ctor @0x82AEC320 -- seed the inherit sentinels then copyTextFormatObj(pSource).
     explicit TextFormat(const TextFormat* pSource);
 

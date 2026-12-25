@@ -23,6 +23,8 @@
 
 // XDK size optimization matches ARTIST at 0x82AD84E0.
 
+#include "SDKs/EATech/include/Apt/AptXml.h"
+#include "SDKs/EATech/include/Apt/AptDate.h"
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 #include "SDKs/EATech/include/Apt/AptString/StringPool.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"
@@ -30,7 +32,7 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptBoolean.h"   // AptBoolean::Create
 #include "SDKs/EATech/include/Apt/AptValue/AptFloat.h"     // AptFloat::Create (PushFloat)
 #include "SDKs/EATech/include/Apt/AptValue/AptString.h"    // AptString::Create / GetInternalString
-#include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"  // gpAptOperandStackPool (off_8324D808)
+#include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"  // gpNonGCPoolManager (off_8324D808)
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"    // EAStringC (dictionary-string temp)
 #include "SDKs/EATech/include/Apt/AptCIH.h"                // AptCIH : AptValueGC (mpCIH -> AptValue* upcast) + KU_AptEmbeddedMovieOff
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"          // GetCharacterInst
@@ -545,23 +547,23 @@ void AptActionInterpreter::initialize(const AptInitParmsT& rParms)
     // ARTIST uses each loaded capacity for both the slot count and its allocation.
     const int32_t nStackSize = rParms.iStackSize;
     mOperandStack.mnCapacity = nStackSize;
-    mOperandStack.mppItems = static_cast<AptValue**>(gpAptOperandStackPool->Allocate(sizeof(AptValue*) * nStackSize));
+    mOperandStack.mppItems = static_cast<AptValue**>(gpNonGCPoolManager->Allocate(sizeof(AptValue*) * nStackSize));
 
     const int32_t nCallStackBSize = rParms.iCallStackDepth;
     withStack.mnCapacity = nCallStackBSize;
-    withStack.mppItems = static_cast<AptValue**>(gpAptOperandStackPool->Allocate(sizeof(AptValue*) * nCallStackBSize));
+    withStack.mppItems = static_cast<AptValue**>(gpNonGCPoolManager->Allocate(sizeof(AptValue*) * nCallStackBSize));
 
     const int32_t nCallStackCSize = rParms.iCallStackDepth;
     setTargetStack.mnCapacity = nCallStackCSize;
-    setTargetStack.mppItems = static_cast<AptValue**>(gpAptOperandStackPool->Allocate(sizeof(AptValue*) * nCallStackCSize));
+    setTargetStack.mppItems = static_cast<AptValue**>(gpNonGCPoolManager->Allocate(sizeof(AptValue*) * nCallStackCSize));
 
     const int32_t nCIHStackSize = rParms.iCallStackDepth;
     thisStack.mnCapacity = nCIHStackSize;
-    thisStack.mppItems = static_cast<AptValue**>(gpAptOperandStackPool->Allocate(sizeof(AptValue*) * nCIHStackSize));
+    thisStack.mppItems = static_cast<AptValue**>(gpNonGCPoolManager->Allocate(sizeof(AptValue*) * nCIHStackSize));
 
     const int32_t nCallStackESize = rParms.iCallStackDepth;
     createdObjectsStack.mnCapacity = nCallStackESize;
-    createdObjectsStack.mppItems = static_cast<AptValue**>(gpAptOperandStackPool->Allocate(sizeof(AptValue*) * nCallStackESize));
+    createdObjectsStack.mppItems = static_cast<AptValue**>(gpNonGCPoolManager->Allocate(sizeof(AptValue*) * nCallStackESize));
 
     bShutDown = false;
     mnStackBase = 0;
@@ -661,7 +663,7 @@ void AptActionInterpreter::_FunctionAptActionCallFunction(AptActionInterpreter* 
 // The destroyed/movie-end clip placeholder value the "this"-binding walk re-targets
 // through (the same 0xF sentinel Compare collapses). DEFINED in AptGlobals.cpp,
 // wired by the AS-builtin registration boot.
-extern AptValue* gpAptDestroyedClipValue;   // dword_8324D818 (AptGlobals.cpp)
+extern AptValue* gpAptCurrentTargetMC;   // dword_8324D818
 
 // Engine EAStringC name constants (entries of the static name table at
 // dword_8324E580), DEFINED in AptGlobals.cpp: the default method-name sentinel the
@@ -675,392 +677,249 @@ extern const EAStringC& gAptEmptyMethodName;  // unk_8324E6B8 ("super"; AptGloba
 
 
 
-void AptActionInterpreter::_FunctionAptActionCallMethod(AptActionInterpreter* pInterp,
-                                                       LocalContextT* pContext)
+// The first prototype above an object that has the member. ARTIST expands it once, with its return value in r3
+// (0x82B04D78..0x82B04DCC); no build names it.
+static inline AptValue* AptFindPrototypeWithMember(AptValue* pObject, const EAStringC* pName)
 {
-    // ---- operand fetch (console v5/v6/v7; stack indices top-3/top-1/top-2) ----
-    AptValue* const pCountValue = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 3];   // v5 (r16)
-    AptValue*       pObject     = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];   // v6 (r30)
-    AptValue*       pMethodName = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];   // v7 (r27)
-
-    int       nArgs       = pCountValue->toInteger();   // v8/v9/v25
-    EAStringC** pNameSlot  = 0;                    // v10 (r23): method-name slot
-    bool      bPushedFrame = false;                      // v11 (r15)
-    AptValue* pMethod      = 0;                    // v12 (r26): resolved method value
-    AptValue* pSavedFrame  = 0;                    // v13 (r22)
-    AptValue* pThisBinding = 0;                    // v14 (r19)
-
-    EAStringC scratch;                                   // v69[0] seed (&unk_82F72FF8)
-
-    // ---- undefined-object guard (console: v6 == off_8324D814) ----
-    // An `undefined` object resolves the method through the default name slot, and
-    // (when the method name is a frame-stack-typed value with the boxed bit) re-reads
-    // the per-call register window's top slot as the method value.
-    if (pObject == gpUndefinedValue)
+    AptNativeHash* pHash = pObject->GetNativeHashVirtual();
+    AptValue* pPrototype = pHash ? pHash->Get__Proto__() : 0;
+    while (pPrototype)
     {
-        pNameSlot = const_cast<EAStringC**>(reinterpret_cast<EAStringC* const*>(&gAptEmptyMethodName));  // console v10 = &unk_8324E6B8 (the "super" sentinel)
+        if (AptActionInterpreter::HasMember(pPrototype, pName))
+            return pPrototype;
+        pHash = pPrototype->GetNativeHashVirtual();
+        pPrototype = pHash ? pHash->Get__Proto__() : 0;
+    }
+    return 0;
+}
 
-        // console: (*(v7+1) & 0x7F)==0x14 (tag 20 == AptVFT_Prototype) && boxed bit
-        if (pMethodName->getVtblIndex() == AptVFT_Prototype && pMethodName->getIsDefined())
+void AptActionInterpreter::_FunctionAptActionCallMethod(AptActionInterpreter* pInterp, LocalContextT* pContext)
+{
+    AptValue* pName   = pInterp->stackAt(0);
+    AptValue* pObject = pInterp->stackAt(1);
+    AptValue* pCount  = pInterp->stackAt(2);
+    int nArgs = pCount->toInteger();
+
+    const EAStringC* pMethodName = 0;
+    bool      bWithPushed = false;
+    AptValue* pMethod     = 0;
+    AptValue* pCreated    = 0;
+    AptValue* pSuper      = 0;
+    EAStringC text;
+
+    // No name: super(...), the constructor above this one, or a call of the value itself.
+    if (pName == gpUndefinedValue)
+    {
+        pMethodName = &StringPool::saConstant[StringPool::KU_NAME_SUPER];
+        if (pObject->isPrototype())
         {
-            // console v12 = *(v7 + 7) -- the prototype's +0x1C super-constructor
-            // slot (AptPrototype::mpSuperConstructor; x64 +0x38,
-            // GetSuperConstructor @0x140839C70).
-            pMethod = static_cast<AptPrototype*>(pMethodName)->GetSuperConstructor();
-            const int nReg = pInterp->createdObjectsStack.mnTop;          // console a1[12] (+0x30 == stack #5/E count)
-            if (nReg)
+            pMethod = static_cast<AptPrototype*>(pObject)->GetSuperConstructor();
+            if (pInterp->createdObjectsStack.size() != 0)
             {
-                // the stack-#5 top entry (console *(4*reg + a1[14] - 4); a1[14] = +0x38 == createdObjectsStack.mppItems)
-                pSavedFrame = pInterp->createdObjectsStack.mppItems[nReg - 1];  // v13
-                // keep it only when it is a defined string-object (tag 19 == AptVFT_Object)
-                if (!(pSavedFrame->getVtblIndex() == AptVFT_Object && pSavedFrame->getIsDefined()))
-                    pSavedFrame = 0;
+                pCreated = pInterp->createdObjectsStack.top();
+                if (!pCreated->isObject())
+                    pCreated = 0;
             }
         }
         else
         {
-            pMethod = pMethodName;   // console LABEL: v12 = v7
+            pMethod = pObject;
         }
     }
 
-    // ---- a non-boxed method name short-circuits to a pushed-undefined no-op ----
-    // console: ((*(v7+1) >> 27) & 1) == 0  -> the method name has no boxed bit set.
-    if (!pMethodName->getIsDefined())
+    if (pObject->getIsDefined())
     {
-        pInterp->stackPop(nArgs + 3);                          // console Burnout_X360_Artist_01e3_0 == stackPop(int) (member)
-        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = gpUndefinedValue;   // push off_8324D814
-        // (no AddRef: the console stores the singleton without taking a ref here)
-        return;   // -> the shared LABEL_140 string-scratch teardown (RAII below)
-    }
+        AptValue* pReceiver = pObject;
+        pInterp->thisStack.push(pContext->mpCIH);
 
-    // ---- per-call frame push: stash the context's character-inst handle on the
-    //      call-depth stack #2 and AddRef it (console a2[4] -> a1[9]++/a1[11]) ----
-    AptValue* const pCharHandle = reinterpret_cast<AptValue*>(pContext->mpCIH);   // console v18 = *(a2+4)
-    AptValue* const pMethodNameSaved = pMethodName;            // v19 (r14): released at the end
-    // console *(4*a1[9]++ + a1[11]) -- a1[9] IS the CIH/target stack (+0x24 ==
-    // thisStack.mnTop), PAIRED with the AptApt_PopCallStackC pop at the end. (The old
-    // recon pushed onto setTargetStack.mppItems here -- a DIFFERENT stack -- so the end pop
-    // stole runStream's own pushed CIH entry and double-released it: the dangling
-    // queued-CIH AV. x64 FIX 2026-07-05.)
-    pInterp->thisStack.mppItems[pInterp->thisStack.mnTop++] = pCharHandle;
-    pCharHandle->AddRef();                                     // console (**v18)(v18)
-
-    // ---- resolve the method value when the object guard did not set one ----
-    if (!pMethod || pMethod == gpUndefinedValue)
-    {
-        // OPERAND ROLES (corrected 2026-07-05 vs the X360 @0x82B04758 asm): v6 (this
-        // TU's pObject local, stack top-1) is the METHOD-NAME VALUE and v7 (the
-        // pMethodName local, top-2) is the RECEIVER OBJECT -- the original
-        // transliteration had the labels swapped, and its two stubbed helpers sat on the
-        // COMMON call path (every normal string-named method call), null-derefing
-        // the name slot. "GetMethodNameSlot" == the EAStringC embedded in the name
-        // AptString (console v6+8 == AptString::GetInternalString); a StringObject
-        // name first unboxes its wrapped string (console *(v6+32) == mpValue).
-        const int nType = (static_cast<int>(pObject->getVtblIndex()) << 25) >> 25;   // v21 (the NAME value's tag)
-        const bool bStringName =
-            (nType == 1 || nType == 33) && pObject->getIsDefined();
-        if (bStringName)
+        if (!pMethod || pMethod == gpUndefinedValue)
         {
-            AptValue* pNameValue = pObject;                                    // v6 (the name value)
-            if (nType != 1)
-                pNameValue = static_cast<AptStringObject*>(pNameValue)->GetBoxedString();   // console *(v6+32): unbox
-            pNameSlot = reinterpret_cast<EAStringC**>(
-                static_cast<AptString*>(pNameValue)->GetInternalString());     // console v10 = (v6 + 8)
-
-            // console: (*(v7+1) & 0x7F) == 0x1D (tag 29 == AptVFT_Extension) -> an
-            // EXTENSION receiver resolves the method in its own native hash (the
-            // CAptCommunicator.SendAptEvent/... path).
-            if (pMethodName->getVtblIndex() == AptVFT_Extension)
+            if (pName->isString())
             {
-                AptNativeHash* const pHash = pMethodName->GetNativeHashVirtual();   // console (*(*v7+8))(v7)
-                pMethod = AptActionInterpreter::HashLookupName(pHash, pNameSlot);
+                pMethodName = pName->c_string()->GetInternalString();
+                if (pObject->getVtblIndex() == AptVFT_Extension)
+                    pMethod = pObject->GetNativeHashVirtual()->Lookup(*pMethodName);
+                else
+                    pMethod = pInterp->getVariable(pObject, 0, pMethodName, 1, 1, 0);
             }
             else
             {
-                pMethod = pInterp->getVariable(pMethodName /*the receiver*/, 0,
-                                               reinterpret_cast<const EAStringC*>(pNameSlot), 1, 1, 0);
+                pName->toString(&text);
+                pMethod = pInterp->getVariable(pObject, 0, &text, 1, 1, 0);
+                pMethodName = &text;
             }
         }
-        else
-        {
-            // A non-string name value: render it to text and resolve on the receiver.
-            pObject->toString(&scratch);                       // console AptValue::toString(v6, v69)
-            pMethod = pInterp->getVariable(pMethodName /*the receiver*/, 0, &scratch, 1, 1, 0);
-            pNameSlot = reinterpret_cast<EAStringC**>(&scratch);   // console v10 = v69
-        }
-    }
 
-    // ---- pop the object operand + drop the name/count slots (console Pop; then the
-    //      top-- / top-- pair that drops the name + count without releasing) ----
-    pInterp->stackPop();                                       // console AptValue>::Pop (the NAME slot, top)
-    if (pInterp->mOperandStack.mnTop > 0)
-    {
-        --pInterp->mOperandStack.mnTop;
-        if (pInterp->mOperandStack.mnTop > 0)
-            --pInterp->mOperandStack.mnTop;
-    }
+        // The receiver and the count stay referenced until the end.
+        pInterp->stackPop();
+        pInterp->stackPopNoDec();
+        pInterp->stackPopNoDec();
 
-    // ---- apply()/call() argument spread -----------------------------------
-    // When the resolved method is a non-boxed value (no own member) AND the method
-    // name is "apply" or "call", the method retargets to the original name value and
-    // the call's argument layout is rewritten: call() shifts off the explicit `this`
-    // arg; apply() flattens the trailing array argument onto the stack.
-    const EAStringC* const pResolvedName = reinterpret_cast<const EAStringC*>(pNameSlot);
-    if ((!pMethod || !pMethod->getIsDefined())
-        && (_stricmp(pResolvedName->GetBuffer(), "apply") == 0
-            || _stricmp(pResolvedName->GetBuffer(), "call") == 0))
-    {
-        pMethod = pMethodName;   // console v12 = v7
-
-        const int nCountType = (static_cast<int>(pCountValue->getVtblIndex()) << 25) >> 25;   // v28
-        const bool bIntCount =
-            (nCountType == 7 && pCountValue->getIsDefined())      // Integer
-         || (nCountType == 6 && pCountValue->getIsDefined());     // Float
-        if (bIntCount)
+        if ((!pMethod || !pMethod->getIsDefined())
+            && (_stricmp(pMethodName->GetBuffer(), "apply") == 0 || _stricmp(pMethodName->GetBuffer(), "call") == 0))
         {
-            // call(): the explicit `this` arg is the first operand; drop it.
-            if (nArgs <= 0)
+            pMethod = pObject;
+            if (!pCount->isInteger() && !pCount->isFloat())
             {
-                pMethodName = gpUndefinedValue;   // console v7 = off_8324D814
-            }
-            else
-            {
-                AptValue* const pFirst = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];   // console v33
-                pMethodName = (pFirst && pFirst->getIsDefined()) ? pFirst : gpUndefinedValue;
-                pInterp->stackPop();
-                --nArgs;
-            }
-        }
-        else
-        {
-            // apply(): the explicit `this` is under the args array; re-read arg count.
-            pMethodName = pCountValue;   // console v7 = v5
-            nArgs = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1]->toInteger();   // console v9 = toInteger(top)
-            if (nArgs > 1)
-            {
-                AptValue* const pUnder = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];   // console v31
-                if (pUnder && pUnder->getIsDefined())
-                    pMethodName = pUnder;
-                pInterp->stackPop();
-                --nArgs;
-            }
-            pInterp->stackPop();
-        }
-
-        // apply(): flatten the trailing array argument's elements onto the stack.
-        if (_stricmp(pResolvedName->GetBuffer(), "apply") == 0)
-        {
-            AptValue* const pTopArg = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];   // console v34
-            if (pTopArg->getVtblIndex() == AptVFT_Array && pTopArg->getIsDefined())
-            {
-                pInterp->stackPop();
-                AptArray* const pArray = static_cast<AptArray*>(pTopArg);
-                int nLen = pArray->mnLength;                  // console v34[10]
-                int nIdx = nLen - 1;                          // console v30/v37
-                nArgs = nLen + nArgs - 1;                     // console v9 = v36 + v9 - 1
-                if (nIdx >= 0)
+                pObject = pCount;
+                nArgs = pInterp->stackAt(0)->toInteger();
+                if (nArgs > 1)
                 {
-                    do
+                    AptValue* pThis = pInterp->stackAt(1);
+                    if (pThis && pThis->getIsDefined())
+                        pObject = pThis;
+                    pInterp->stackPop();
+                    --nArgs;
+                }
+                pInterp->stackPop();
+            }
+            else if (nArgs > 0)
+            {
+                AptValue* pThis = pInterp->stackAt(0);
+                pObject = pThis && pThis->getIsDefined() ? pThis : gpUndefinedValue;
+                pInterp->stackPop();
+                --nArgs;
+            }
+            else
+            {
+                pObject = gpUndefinedValue;
+            }
+
+            // The arguments of apply come in one array.
+            if (_stricmp(pMethodName->GetBuffer(), "apply") == 0)
+            {
+                AptValue* pArguments = pInterp->stackAt(0);
+                if (pArguments->isArray())
+                {
+                    pInterp->stackPop();
+                    int i = static_cast<AptArray*>(pArguments)->mnLength - 1;
+                    nArgs = static_cast<AptArray*>(pArguments)->mnLength + nArgs - 1;
+                    for (; i >= 0; --i)
+                        pInterp->stackPush(static_cast<AptArray*>(pArguments)->GetAt(i));
+                }
+            }
+        }
+
+        if (pObject->GetHasClass())
+        {
+            bool bPush = true;
+            AptValue* pWith = pObject;
+            if (pInterp->withStack.size() == 0)
+            {
+                if (pObject == pContext->mpScopeVariable)
+                    pWith = pInterp->getVariable(pContext->mpCIH, 0, &StringPool::saConstant[StringPool::KU_NAME_THIS], 1, 1, 0);
+            }
+            else
+            {
+                AptValue* pTop = pInterp->withStack.top();
+                if (!(pObject->isCIH() && static_cast<AptCIH*>(pObject)->GetDisplayListParent() == pTop) && pObject != pTop)
+                {
+                    // Nothing to push for a prototype of the object on top.
+                    AptNativeHash* pHash = pTop->GetNativeHashVirtual();
+                    while (pHash)
                     {
-                        AptValue* pElem = (nIdx < pArray->mnLength)   // console v37 < v34[10]
-                                        ? pArray->mpArray[nIdx]       // console *(v34[8] + v38)
-                                        : gpUndefinedValue;
-                        pInterp->stackPush(pElem);
-                        --nIdx;
-                    } while (nIdx >= 0);
+                        AptValue* pPrototype = pHash->Get__Proto__();
+                        if (pPrototype)
+                        {
+                            if (pPrototype == pObject)
+                            {
+                                bPush = false;
+                                break;
+                            }
+                            pHash = pPrototype->GetNativeHashVirtual();
+                        }
+                        else
+                        {
+                            pHash = 0;
+                        }
+                    }
                 }
             }
-        }
-    }
 
-    // ---- the "this"-binding prototype-chain walk --------------------------
-    // console: (*(*v7+16))(v7) -- the RECEIVER's vtable slot 4 == GetHasClass()
-    // (AptValue vtbl: 0 AddRef, 1 Release, 2 GetNativeHashVirtual, 3
-    // ContainsNativeHashVirtual, 4 GetHasClass, 5 SetHasClass...). A class-bearing
-    // receiver binds a fresh `this` (pushed on call-frame stack B) unless it is
-    // already in the current activation's __proto__ chain. (The old recon used a
-    // stubbed AptInterp_HasMember(v7, nullptr) stand-in here -- once the class
-    // prototypes went live it walked a real chain into Lookup(*(EAStringC*)null):
-    // the onLoad-dispatch AV. x64 FIX 2026-07-05, verified vs @0x82B04758.)
-    if (pMethodName->GetHasClass())   // console (*(*v7+16))(v7) -- vtbl[4]
-    {
-        bool      bBindThis = true;          // console v40 (r29) = 1
-        AptValue* pBoundThis = pMethodName;  // console v41 (r30) = v7
-
-        if (pInterp->withStack.mnTop)     // console a1[3] (+0x0C == stack B count)
-        {
-            // walk the current activation's __proto__ chain looking for v7; if it
-            // is already in scope, no fresh bind is needed.
-            const int nNameType = (static_cast<int>(pMethodName->getVtblIndex()) << 25) >> 25;   // v43
-            AptValue* const pTopFrame = pInterp->withStack.mppItems[pInterp->withStack.mnTop - 1];   // console *(a1[5] + 4*a1[3] - 4)
-            const bool bClassMatch =
-                (nNameType == 12 && pMethodName->getIsDefined())   // CharacterInstHandle
-             || nNameType == 37;                                   // CIHNone
-            // console: a class-matched name whose display-list parent (*(v7 + 7) --
-            // the CIH's console +0x1C == mpDisplayListParent; x64 +0x30,
-            // GetDisplayListParent @0x1400C95D0) == pTopFrame, or v7 == pTopFrame,
-            // is already bound. (bClassMatch short-circuits the CIH-typed read.)
-            if ((!bClassMatch
-                 || static_cast<AptValue*>(static_cast<AptCIH*>(pMethodName)->GetDisplayListParent()) != pTopFrame)
-                && pMethodName != pTopFrame)
+            if (bPush == true)
             {
-                // console: v46 = (*(*v44+8))(v44); while (v46) { v47 = *(v46+8);
-                //   if (!v47) break-null; if (v47 == v7) { v40 = 0; break; }
-                //   v46 = (*(*v47+8))(v47); } -- the plain __proto__-chain walk.
-                AptNativeHash* pWalkHash = pTopFrame->GetNativeHashVirtual();
-                while (pWalkHash)
+                bWithPushed = true;
+                if (pWith->isObject())
+                    static_cast<AptObject*>(pWith)->SetIsInMainInst(true);
+                pInterp->withStack.push(pWith);
+            }
+        }
+
+        // The prototype above the one that has the method is `super` for the call.
+        if (!(*pMethodName == StringPool::saConstant[StringPool::KU_NAME_SUPER]) && !HasMember(pObject, pMethodName))
+        {
+            AptValue* pOwner = AptFindPrototypeWithMember(pObject, pMethodName);
+            if (pOwner)
+            {
+                AptNativeHash* pHash = pOwner->GetNativeHashVirtual();
+                if (pHash)
+                    pSuper = pHash->Get__Proto__();
+                else
+                    pSuper = 0;
+            }
+        }
+
+        bool bReferenced = false;
+        if (pObject->getRefCount() == 1)
+        {
+            pObject->AddRef();
+            bReferenced = true;
+        }
+
+        if (pObject->isMCInParentChain())
+        {
+            if (pObject == gpAptCurrentTargetMC)
+                pObject = pInterp->thisStack.at(1);
+            if (pObject == pContext->mpScopeVariable)
+            {
+                if (pMethod->isScriptFunction())
                 {
-                    AptValue* const pProto = pWalkHash->mp__Proto__;
-                    if (!pProto)
-                        break;
-                    if (pProto == pMethodName) { bBindThis = false; break; }
-                    pWalkHash = pProto->GetNativeHashVirtual();
+                    AptValue* pSavedCIH = static_cast<AptScriptFunctionBase*>(pMethod)->GetCIH();
+                    static_cast<AptScriptFunctionBase*>(pMethod)->SetCIH(pContext->mpCIH);
+                    pInterp->callFunction(pObject, pMethod, nArgs, 0, pSuper);
+                    static_cast<AptScriptFunctionBase*>(pMethod)->SetCIH(pSavedCIH);
                 }
-            }
-        }
-        else if (pMethodName == pContext->mpScopeVariable)   // console v7 == *(a2+16)
-        {
-            // The receiver IS the stream's resolved `super` value (console ctx+0x10 --
-            // runStream resolves the unk_8324E6B8 "super" key there once per stream;
-            // the recon formerly compared the WRONG context field, mpCharacterInst).
-            // re-resolve the bound function under the "this" key.
-            pBoundThis = pInterp->getVariable(reinterpret_cast<AptValue*>(pContext->mpCIH),
-                                              0, &StringPool::saConstant[StringPool::KU_NAME_THIS], 1, 1, 0);   // console &dword_8324E6C0
-        }
-
-        if (bBindThis)
-        {
-            bPushedFrame = true;   // console v11 = 1
-            // Mark the bound object for super lookup during this call.
-            if (pBoundThis->getVtblIndex() == AptVFT_Object && pBoundThis->getIsDefined())
-                static_cast<AptObject*>(pBoundThis)->SetIsInMainInst(true);
-            // console *(4*a1[3]++ + a1[5]) -- a1[3] is call-frame stack B (+0x0C ==
-            // withStack.mnTop), PAIRED with the AptApt_PopCIHStack pop below. (The
-            // old recon pushed onto the CIH/target stack -- the same cross-stack
-            // mismatch as the char-handle push. x64 FIX 2026-07-05.)
-            pInterp->withStack.mppItems[pInterp->withStack.mnTop++] = pBoundThis;
-            pBoundThis->AddRef();                        // console (**v41)(v41)
-        }
-    }
-
-    // ---- resolve the `this` instance the method runs against (v14) --------
-    // When neither the default name nor the object's own member resolved, walk the
-    // object's prototype chain to find the member's defining object (its `this`).
-    if (!AptActionInterpreter::NameEquals(pNameSlot, &gAptEmptyMethodName)    // console !Burnout_X360_Artist_0040_0(v10, &unk_8324E6B8)
-        && !AptActionInterpreter::HasMember(pMethodName, pNameSlot))   // console !sub_82AE4058(v7, v10)
-    {
-        AptValue* pWalk = pMethodName;
-        AptValue* pOwner = 0;                               // console v50
-        while (pWalk)
-        {
-            AptNativeHash* const pHash = pWalk->GetNativeHashVirtual();   // console (*(v49+8))(v50)
-            AptValue* const pProto = pHash ? pHash->Get__Proto__() : 0;   // console *(v51+8)
-            if (!pProto) break;
-            if (AptActionInterpreter::HasMember(pProto, pNameSlot)) { pOwner = pProto; break; }   // console sub_82AE4058
-            pWalk = pProto;
-        }
-        if (pOwner)
-        {
-            AptNativeHash* const pHash = pOwner->GetNativeHashVirtual();   // console (*(*v50+8))(v50)
-            pThisBinding = pHash ? pHash->Get__Proto__() : 0;       // console v14 = *(v53+8)
-        }
-    }
-
-    // ---- the call: a movie-clip target binds `this` through its parent chain; a
-    //      plain value calls straight through. (console isMCInParentChain split) ----
-    bool bReleaseAfter = false;   // console v54 (r29)
-    // console: (*(v7+1) & 0x3FFC000) == 0x4000 -> the method needs an extra AddRef.
-    // console: (v7->mnValueData & 0x3FFC000) == 0x4000 -- on X360 the 12-bit
-    // mnReferenceCount occupies bits 14..25 (AptValue::Release @0x82AE31D0 reads it as
-    // `(v2 >> 14) & 0xFFF`, setRefCount @0x82AD7E90 writes it with `insrwi r10,r4,12,6`),
-    // so mask 0x03FFC000 / value 0x4000 is exactly "refcount == 1": the receiver's ONLY
-    // live reference is the operand-stack slot this handler is about to drop, so take a
-    // hold ref across the call and release it after.
-    // CORRECTED 2026-08-29 (X360 bit-position survivor, same family as the AptDisplayList
-    // mbIsDefined sites): on x64 the refcount is bits 6..17 (getRefCount @0x14084E5C0
-    // `shr 6; and 0xFFF`), so the literal X360 mask/compare could only match a refcount
-    // in [256,511] with zero GC roots -- i.e. effectively NEVER -- and the hold ref was
-    // silently skipped on every dispatch, leaving the receiver unprotected across
-    // callFunction (a free-while-still-referenced source).
-    if (pMethodName->getRefCount() == 1u)
-    {
-        pMethodName->AddRef();   // console (**v7)(v7)
-        bReleaseAfter = true;
-    }
-
-    if (pMethodName->isMCInParentChain())   // console AptValue::isMCInParentChain(v7)
-    {
-        // re-target a destroyed-clip placeholder through the call-frame register top.
-        if (pMethodName == gpAptDestroyedClipValue)   // console dword_8324D818
-            pMethodName = pInterp->thisStack.mppItems[pInterp->thisStack.mnTop - 2];   // console *(4*(a1[9]-2)+a1[11]) (the CIH/target stack)
-
-        if (pMethodName == pContext->mpScopeVariable)   // console *(a2+16) -- the
-        {   // stream's resolved `super` value (see the note at the walk above)
-            // a super-call: bind the method's defining function through its owner slot.
-            const int nMethodType = (static_cast<int>(pMethod->getVtblIndex()) << 25) >> 25;   // v55
-            const bool bScriptFn = ((nMethodType - 34) <= 2) && pMethod->getIsDefined();   // tags 34..36
-            if (bScriptFn)
-            {
-                // console: v63 = *(v12+8); *(v12+8) = *(a2+4); call; *(v12+8) = v63 --
-                // the script-fn's +8 slot is its bound CIH (AptScriptFunctionBase::
-                // mpCIH): TEMP re-bind the method to the context's CIH for the call.
-                AptScriptFunctionBase* const pFn = static_cast<AptScriptFunctionBase*>(pMethod);
-                AptValue* const pSavedCIH = pFn->GetCIH();
-                pFn->SetCIH(reinterpret_cast<AptValue*>(pContext->mpCIH));
-                pInterp->callFunction(pMethodName, pMethod, nArgs, 0, pThisBinding);
-                pFn->SetCIH(pSavedCIH);
+                else
+                {
+                    pInterp->callFunction(pObject, pMethod, nArgs, 0, pSuper);
+                }
             }
             else
             {
-                pInterp->callFunction(pMethodName, pMethod, nArgs, 0, pThisBinding);
+                pInterp->callFunction(pObject, pMethod, nArgs, 0, pSuper);
             }
         }
         else
         {
-            // a movie-clip target: pass it as the construct/`this` target (v58 = 0).
-            pInterp->callFunction(pMethodName, pMethod, nArgs, 0, pThisBinding);
+            pInterp->callFunction(pObject, pMethod, nArgs, pCreated, pSuper);
         }
+
+        if (bWithPushed == true)
+        {
+            AptValue* pTop = pInterp->withStack.top();
+            if (pTop->isObject())
+                static_cast<AptObject*>(pTop)->SetIsInMainInst(false);
+            pInterp->withStack.pop();
+        }
+        if (bReferenced)
+            pObject->Release();
+
+        // Array.pop and Array.shift hand over a value they still hold a reference to.
+        if (pInterp->stackAt(0) != gpUndefinedValue && pObject->isArray()
+            && (_stricmp(pMethodName->GetBuffer(), "pop") == 0 || _stricmp(pMethodName->GetBuffer(), "shift") == 0))
+        {
+            pInterp->stackAt(0)->Release();
+        }
+
+        pInterp->thisStack.pop();
+        pReceiver->Release();
+        pCount->Release();
     }
     else
     {
-        // a plain value: the saved frame value (v13/v22) is the construct target.
-        pInterp->callFunction(pMethodName, pMethod, nArgs, pSavedFrame, pThisBinding);
+        pInterp->stackPop(nArgs + 3);
+        pInterp->stackPushNoInc(gpUndefinedValue);
     }
-
-    // ---- per-op cleanup ----------------------------------------------------
-    // Clear the main-instance flag on the bound `this`, then pop the call-frame
-    // register stack (console a1+3 / AptValue_::pop).
-    if (bPushedFrame)
-    {
-        AptValue* const pBound = pInterp->withStack.mppItems[pInterp->withStack.mnTop - 1];   // console v64 = *(4*a1[3]+a1[5]-4) (stack B top)
-        if (pBound->getVtblIndex() == AptVFT_Object && pBound->getIsDefined())
-            static_cast<AptObject*>(pBound)->SetIsInMainInst(false);
-        // The frame push above guarantees a live, non-null top.
-        pInterp->withStack.pop();
-    }
-
-    if (bReleaseAfter)
-        pMethodName->Release();   // console (*(*v7+4))(v7)
-
-    // pop()/shift() leave their removed element on the stack as the call result; the
-    // console releases it when the method value is a frame-stack (tag 14) "apply".
-    AptValue* const pResult = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];
-    if (pResult != gpUndefinedValue)
-    {
-        if (pMethodName->getVtblIndex() == AptVFT_Array && pMethodName->getIsDefined()
-            && (_stricmp(pResolvedName->GetBuffer(), "pop") == 0
-                || _stricmp(pResolvedName->GetBuffer(), "shift") == 0))
-        {
-            pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1]->Release();   // console (*(*v67+4))(v67)
-        }
-    }
-
-    // Release the saved this context pushed at entry.
-    pInterp->thisStack.pop();
-    pMethodNameSaved->Release();     // console (*(*v19+4))(v19)
-    pCountValue->Release();          // console (*(*v5+4))(v5)
-
-    // LABEL_140: the string scratch (v69[0]) is released by EAStringC's RAII dtor.
 }
 
 // ---------------------------------------------------------------------------
@@ -1256,243 +1115,141 @@ void AptActionInterpreter::_FunctionAptActionGotoFrame2(AptActionInterpreter* pI
 // ===========================================================================
 AptValue* AptActionInterpreter::_createObject(AptValue* pScope, AptValue* pTarget,
                                               const EAStringC* pClassName,
-                                              int nArgs, char bConstruct)
+                                              int nArgs, bool bConstruct)
 {
-    AptObject* pNew = 0;                                         // console v11
+    AptObject* pNew = 0;
+    AptValue* pClass = getVariable(pScope, pTarget, pClassName, 1, 1, 0);
 
-    // Resolve the class value: getVariable(scope, target, name, bRead=1, ..., 0).
-    AptValue* pClass = getVariable(pScope, pTarget, pClassName, 1, 1, 0);   // console Variable / r16
-
-    // Only a defined class value that CanCreateScriptObject is constructible. The bit
-    // ((Variable[1] >> 27) & 1) is mbIsDefined; when not constructible the operands are
-    // released and the function returns null.
-    if (!pClass->getIsDefined() || !pClass->CanCreateScriptObject())
+    if (pClass->getIsDefined() && pClass->CanCreateScriptObject())
     {
-        stackSafePop(nArgs);                                    // console AptValue_::SafePop(a1, a5)
-        return 0;
-    }
-
-    const char* const pClassStr = pClassName->GetBuffer();      // console *a4 + 8 (the char buffer)
-
-    if (_stricmp(pClassStr, "Array") == 0)
-    {
-        // ---- new Array(...) -------------------------------------------------
-        pNew = new AptArray();                                   // operator new(44) + sub_82AF1CB0 (ctor)
-
-        // new Array(n) with a single non-negative integer/whole-float length sets the
-        // array length to n-1's slot (leaving it sparse); otherwise the operands become
-        // the elements (top-down: element i = stackAt(i)).
-        bool bLengthForm = false;
-        if (nArgs == 1)
+        if (_stricmp(pClassName->GetBuffer(), "Array") == 0)
         {
-            AptValue* pTop = stackAt(0);
-            const AptVirtualFunctionTable_Indices eTop = pTop->getVtblIndex();
-            if (eTop == AptVFT_Integer && pTop->getIsDefined())
+            pNew = new AptArray();
+
+            // One whole number is the length; anything else is the elements.
+            if (nArgs == 1
+                && ((stackAt(0)->isInteger() && stackAt(0)->toInteger() >= 0)
+                    || (stackAt(0)->isFloat() && fmodf(stackAt(0)->toFloat(), 1.0f) == 0.0f)))
             {
-                if (pTop->toInteger() >= 0)
-                    bLengthForm = true;
+                const int nLength = stackAt(0)->toInteger();
+                static_cast<AptArray*>(pNew)->set(nLength - 1, gpUndefinedValue);
             }
-            if (!bLengthForm)
+            else
             {
-                AptValue* pTop2 = stackAt(0);
-                const AptVirtualFunctionTable_Indices eF = pTop2->getVtblIndex();
-                if (eF == AptVFT_Float && pTop2->getIsDefined()
-                    && fmodf(pTop2->toFloat(), 1.0f) == 0.0f)
-                    bLengthForm = true;
+                for (int i = 0; i < nArgs; ++i)
+                    static_cast<AptArray*>(pNew)->set(i, stackAt(i));
             }
         }
-
-        if (bLengthForm)
+        else if (_stricmp(pClassName->GetBuffer(), "String") == 0)
         {
-            const int nLen = stackAt(0)->toInteger();           // console AptValue::toInteger
-            static_cast<AptArray*>(pNew)->set(nLen - 1, gpUndefinedValue);   // off_8324D814
+            AptString* pString = AptString::Create();
+            if (nArgs == 1)
+                stackAt(0)->Append_ToString(pString->GetInternalString());
+            pClass = gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_STRING]);
+            pNew = new AptStringObject(pString);
+        }
+        else if (_stricmp(pClassName->GetBuffer(), "Date") == 0)
+        {
+            pNew = new AptDate(nArgs > 0 ? stackAt(0)->toInteger() : 0,
+                               nArgs > 1 ? stackAt(1)->toInteger() : 0,
+                               nArgs > 2 ? stackAt(2)->toInteger() : 0,
+                               nArgs > 3 ? stackAt(3)->toInteger() : 0,
+                               nArgs > 4 ? stackAt(4)->toInteger() : 0,
+                               nArgs > 5 ? stackAt(5)->toInteger() : 0,
+                               nArgs > 6 ? stackAt(6)->toInteger() : 0);
+        }
+        else if (_stricmp(pClassName->GetBuffer(), "TextFormat") == 0)
+        {
+            AptTextFormat* pFormat = new AptTextFormat(nArgs > 0 ? stackAt(0) : gpUndefinedValue,
+                                     nArgs > 1 ? stackAt(1)->toFloat() : -1.0f,
+                                     nArgs > 2 ? stackAt(2)->toInteger() : -1,
+                                     nArgs > 3 ? stackAt(3)->toInteger() : -1,
+                                     nArgs > 4 ? stackAt(4)->toInteger() : -1,
+                                     nArgs > 5 ? stackAt(5)->toInteger() : -1,
+                                     nArgs > 6 ? stackAt(6)->toInteger() : 0,
+                                     nArgs > 7 ? stackAt(7)->toInteger() : 0,
+                                     nArgs > 8 ? stackAt(8) : gpUndefinedValue,
+                                     nArgs > 9 ? stackAt(9)->toInteger() : -1,
+                                     nArgs > 10 ? stackAt(10)->toInteger() : -1,
+                                     nArgs > 11 ? stackAt(11)->toInteger() : -1,
+                                     nArgs > 12 ? stackAt(12)->toInteger() : -1);
+            pNew = pFormat;
+        }
+        else if (_stricmp(pClassName->GetBuffer(), "Color") == 0)
+        {
+            AptValue* pObject = stackAt(0);
+            if (pObject->isString())
+                pObject = getObject(pScope, 0, pObject->c_string()->GetInternalString());
+            pNew = new AptScriptColour(pObject);
+        }
+        else if (_stricmp(pClassName->GetBuffer(), "MovieClip") == 0)
+        {
+            pNew = new AptMovieClip();
+        }
+        else if (_stricmp(pClassName->GetBuffer(), "XML") == 0)
+        {
+            // ARTIST compares the count and does the same either way (0x82B08770).
+            if (nArgs == 1)
+                pNew = new AptXml();
+            else
+                pNew = new AptXml();
+        }
+        else if (_stricmp(pClassName->GetBuffer(), "Error") == 0)
+        {
+            if (nArgs == 1)
+            {
+                EAStringC text;
+                const EAStringC* pText = AptValue::Get_ToString(stackAt(0), &text);
+                pNew = new AptError(*pText);
+            }
+            else
+            {
+                pNew = new AptError();
+            }
         }
         else
         {
-            for (int i = 0; i < nArgs; ++i)
-                static_cast<AptArray*>(pNew)->set(i, stackAt(i));
+            pNew = new AptObject(AptVFT_Object, 8);
         }
-    }
-    else if (_stricmp(pClassStr, "String") == 0)
-    {
-        // ---- new String(...) ------------------------------------------------
-        // Build an empty AS string, append the (single) argument's string form, then
-        // re-fetch the global String class (its prototype is the live String.prototype)
-        // and box the string in an AptStringObject.
-        AptString* pStr = AptString::Create("");                // console AptString::Create(&unk_820046A7)
-        if (nArgs == 1)
-            stackAt(0)->Append_ToString(pStr->GetInternalString());   // v21 + 8
 
-        // The class used for the prototype link below switches to the global String.
-        pClass = gpAptGlobalFallback->Lookup(gAptStringClassName);    // off_8324E380->Lookup(&dword_8324E6B4)
+        pNew->AddRef();
 
-        AptStringObject* pBoxed = new AptStringObject(pStr);    // operator new(36) + ctor(v21)
-        pNew = pBoxed;
-    }
-    else if (_stricmp(pClassStr, "Date") == 0)
-    {
-        // ---- new Date(...) --------------------------------------------------
-        // The console coerces each supplied operand to an integer (side effect only --
-        // the Date fields are not stored in this build) then makes a generic Date-tagged
-        // object. Reproduced as discarded coercions to match the asm exactly.
-        if (nArgs > 6) (void)stackAt(6)->toInteger();
-        if (nArgs > 5) (void)stackAt(5)->toInteger();
-        if (nArgs > 4) (void)stackAt(4)->toInteger();
-        if (nArgs > 3) (void)stackAt(3)->toInteger();
-        if (nArgs > 2) (void)stackAt(2)->toInteger();
-        if (nArgs > 1) (void)stackAt(1)->toInteger();
-        if (nArgs > 0) (void)stackAt(0)->toInteger();
-        // FLAG: the console builds a bare AptObject shell carrying value tag AptVFT_Date
-        // (21) + the Date vtable (off_82145ECC). There is no dedicated AptDate class and
-        // AptObject's tagged ctor is protected, so a generic AptObject (AptVFT_Object) is
-        // built here; the Date type tag / vtable is the deferred Date-type follow-on.
-        pNew = AptObject::Create(8);                            // operator new(32) + AptValueWithHash(.., 8)
-    }
-    else if (_stricmp(pClassStr, "TextFormat") == 0)
-    {
-        // ---- new TextFormat(font, size, color, bold, italic, underline, url,
-        //      target, align, leftMargin, rightMargin, indent, leading) ----------
-        // Marshal the (up to 13) AS operands into the AptTextFormat field ctor
-        // (X360 sub_82AFB2A8 -> the TextFormat field ctor sub_82AFAEB8), in the
-        // console's coercion order (descending 12..2, then size, then font).
-        // Integer defaults are -1 ("inherit"); url (r26) / target (r25) default 0
-        // (li r15,0 @0x82B0809C); they and leading (r19) are passed on, and the record
-        // never stores them. font
-        // (r4) and align (r24, stack slot var_C4) pass as raw AptValues defaulting
-        // to off_8324D814 (`undefined`); size rides fp1 (default -1.0,
-        // flt_820037C8). Asm-verified against the @0x82B08088 call setup
-        // (@0x82B08414..0x82B08674).
-        const s32       nLeading     = (nArgs > 12) ? stackAt(12)->toInteger() : -1;   // r19
-        const s32       nIndent      = (nArgs > 11) ? stackAt(11)->toInteger() : -1;   // r20
-        const s32       nRightMargin = (nArgs > 10) ? stackAt(10)->toInteger() : -1;   // r21
-        const s32       nLeftMargin  = (nArgs > 9)  ? stackAt(9)->toInteger()  : -1;   // r23
-        AptValue* const pAlign       = (nArgs > 8)  ? stackAt(8) : gpUndefinedValue;   // r24 (raw value, no coercion)
-        const s32       nTarget      = (nArgs > 7)  ? stackAt(7)->toInteger() : 0;     // r25
-        const s32       nUrl         = (nArgs > 6)  ? stackAt(6)->toInteger() : 0;     // r26
-        const s32       nUnderline   = (nArgs > 5)  ? stackAt(5)->toInteger() : -1;    // r27
-        const s32       nItalic     = (nArgs > 4)  ? stackAt(4)->toInteger() : -1;     // r29
-        const s32       nBold       = (nArgs > 3)  ? stackAt(3)->toInteger() : -1;     // r30
-        const s32       nColor      = (nArgs > 2)  ? stackAt(2)->toInteger() : -1;     // r31
-        const float     fSize       = (nArgs > 1)  ? stackAt(1)->toFloat() : -1.0f;    // fp1
-        AptValue* const pFont       = (nArgs > 0)  ? stackAt(0) : gpUndefinedValue;    // r4
+        AptNativeHash* pClassHash = pClass->GetNativeHashVirtual();
+        AptValue* pPrototype = pClassHash->GetPrototype();
+        if (!pPrototype)
+        {
+            pPrototype = new AptPrototype();
+            static_cast<AptPrototype*>(pPrototype)->SetSuperConstructor(pClass);
+            pClassHash->SetPrototype(pPrototype);
+        }
 
-        pNew = new AptTextFormat(pFont, fSize, nColor, nBold, nItalic, nUnderline,
-                                 nUrl, nTarget, pAlign, nLeftMargin, nRightMargin, nIndent, nLeading);   // 0x82AFB2A8
-    }
-    else if (_stricmp(pClassStr, "Color") == 0)
-    {
-        // ---- new Color(target) ----------------------------------------------
-        // The single argument names (or is) the movie clip the colour transform acts on.
-        // A string/path operand is resolved to its object via getObject; the resolved
-        // value (or the raw operand) is handed to the AptScriptColour ctor.
-        AptValue* pTargetVal = stackAt(0);                      // console Object / v67
-        const AptVirtualFunctionTable_Indices eT = pTargetVal->getVtblIndex();
-        if ((eT == AptVFT_StringValue || eT == AptVFT_StringObject) && pTargetVal->getIsDefined())
+        pNew->SetHasClass(1);
+        pNew->SetIsInMainInst(true);
+        pNew->Set__Proto__(pPrototype);
+
+        if (pClass->isObject() || pClass->isScriptFunction())
         {
-            // console: a boxed (tag 33) string indirects through *(Object+32) first.
-            AptValue* pNameVal = pTargetVal;
-            if (eT != AptVFT_StringValue)
-                pNameVal = stackAt(0);                          // *(Object + 32) -- boxed inner string
-            pTargetVal = getObject(pScope, 0, pNameVal->c_string()->GetInternalString());   // Object + 8
+            int nImplemented;
+            AptArray* pImplemented = static_cast<AptObject*>(pClass)->GetImplementedObjects(&nImplemented);
+            if (nImplemented > 0)
+                pNew->SetImplementedObjects(pImplemented, nImplemented);
         }
-        pNew = new AptScriptColour(pTargetVal);                 // operator new(36) + ctor(Object)
-    }
-    else if (_stricmp(pClassStr, "MovieClip") == 0)
-    {
-        // ---- new MovieClip() ------------------------------------------------
-        pNew = new AptMovieClip();                              // operator new(32) + ctor
-    }
-    else if (_stricmp(pClassStr, "XML") == 0)
-    {
-        // ---- new XML() ------------------------------------------------------
-        // FLAG: the console builds an AptXmlNode carrying the AptVFT_Xml (25) tag + the
-        // XML vtable (off_82145F88) via the protected AptXmlNode(eType, cap) ctor (the
-        // AptXml derived form). That ctor is not externally accessible, so the public
-        // AptXmlNode() (AptVFT_XmlNode, 24) is built here; the Xml type tag / vtable is
-        // the deferred AptXml follow-on.
-        pNew = new AptXmlNode();                                // operator new(32) + AptXmlNode()
-    }
-    else if (_stricmp(pClassStr, "Error") == 0)
-    {
-        // ---- new Error([message]) -------------------------------------------
-        if (nArgs == 1)
+
+        if (bConstruct)
         {
-            // new Error(message): coerce the operand to a string, take a ref, build the
-            // Error, then assign its message (and the "Error" name).
-            EAStringC scratch;                                  // console v53 (&unk_82F72FF8 seed)
-            const EAStringC* pMsg = AptValue::Get_ToString(stackAt(0), &scratch);
-            pNew = new AptError(*pMsg);                         // operator new(40) + 0x82AF0C50 with a copy of the message
+            thisStack.push(pNew);
+            createdObjectsStack.push(pNew);
+            callFunction(pNew, pClass, nArgs, 0, 0);
+            createdObjectsStack.pop();
+            stackPop();
+            thisStack.pop();
         }
-        else
-        {
-            pNew = new AptError();                              // operator new(40) + AptError()
-        }
+        pNew->SetIsInMainInst(false);
     }
     else
     {
-        // ---- new Object() (generic) -----------------------------------------
-        pNew = AptObject::Create(8);                            // operator new(32) + AptValueWithHash(19, 8) + off_821459D8
+        stackSafePop(nArgs);
     }
-
-    if (!pNew)
-        return 0;                                               // console LABEL_106 -> v11 = 0
-
-    // ---- common tail: AddRef, link prototype, copy interfaces, construct ----
-    pNew->AddRef();                                             // console (**v11)(v11)
-
-    AptNativeHash* pClassHash = pClass->GetNativeHashVirtual(); // console (*(*Variable+8))(Variable) -> v44
-    AptValue* pProto = pClassHash->GetPrototype();             // console *(v44 + 12) -> v45
-    if (!pProto)
-    {
-        // lazily create the class prototype and back-link it to the class.
-        pProto = new AptPrototype();                           // operator new(32) + ctor
-        static_cast<AptPrototype*>(pProto)->SetSuperConstructor(pClass);
-        pClassHash->SetPrototype(pProto);
-    }
-
-    pNew->SetHasClass(1);                                       // console (*(*v11+0x14))(v11, 1)
-    pNew->SetIsInMainInst(true);
-    pNew->GetNativeHashVirtual()->Set__Proto__(pProto);        // console AptNativeHash::Set__Proto__(v11+8, v45)
-
-    // Copy the class's implemented interfaces when the class is an Object (tag 19) or
-    // one of the script-function class tags (34..36), each requiring mbIsDefined.
-    const AptVirtualFunctionTable_Indices eClass = pClass->getVtblIndex();
-    bool bCopyImpls = (eClass == AptVFT_Object && pClass->getIsDefined());
-    if (!bCopyImpls)
-    {
-        const int d = static_cast<int>(eClass) - 34;           // console (v48 - 34) <= 2
-        if (d >= 0 && d <= 2 && pClass->getIsDefined())
-            bCopyImpls = true;
-    }
-    if (bCopyImpls)
-    {
-        int nImpls = 0;                                        // console v54[0]
-        AptArray* pImpls = static_cast<AptObject*>(pClass)->GetImplementedObjects(&nImpls);
-        if (nImpls > 0)
-            pNew->SetImplementedObjects(pImpls, nImpls);
-    }
-
-    if (bConstruct)
-    {
-        // Protect the new object on two GC-root stacks (the CIH/target stack and call
-        // stack #5) across the constructor run, run the constructor body, then unwind.
-        AptValue** const pCIHStack = thisStack.mppItems;
-        pCIHStack[thisStack.mnTop++] = pNew;                     // console *(4*a1[9]++ + a1[11]) = v11
-        pNew->AddRef();                                        // console (**v11)(v11)
-
-        AptValue** const pRootStackE = createdObjectsStack.mppItems;
-        pRootStackE[createdObjectsStack.mnTop++] = pNew;             // console *(4*a1[12]++ + a1[14]) = v11
-        pNew->AddRef();                                        // console (**v11)(v11)
-
-        callFunction(pNew, pClass, nArgs, 0, 0);              // run the constructor body
-
-        // Release the constructor roots and its operand value in ARTIST order.
-        createdObjectsStack.pop();   // console AptValue_::pop(a1 + 12)
-        stackPop();                                                      // console AptValue_::pop(a1)  (operand stack; guarded stackPop @0x7F3248)
-        thisStack.pop();        // console AptValue_::pop(a1 + 9)
-    }
-
-    pNew->SetIsInMainInst(false);
     return pNew;
 }
 

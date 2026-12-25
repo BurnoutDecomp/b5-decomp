@@ -42,7 +42,7 @@ void AptPseudoDisplayList::ClearList()
     {
         AptPseudoCIH_t* lpNext = lpNode->mpNext;
         lpNode->~AptPseudoCIH_t();
-        gpAptPseudoDataPool->Deallocate(lpNode, sizeof(AptPseudoCIH_t));
+        gpNonGCPoolManager->Deallocate(lpNode, sizeof(AptPseudoCIH_t));
         lpNode = lpNext;
     }
 }

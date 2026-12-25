@@ -80,7 +80,7 @@ extern AptValue* gpUndefinedValue;                    // off_8324D814
 extern AptActionInterpreter gAptActionInterpreter;    // &dword_8324E760
 extern int32_t gAptMouseX;                            // dword_8324E534
 extern int32_t gAptMouseY;                            // dword_8324E538
-extern const AptMatrix gAptIdentityMatrix;            // flt_8324E2B0
+extern AptMatrix gAptIdentityMatrix;            // flt_8324E2B0
 // AS member index (200 and up, SpriteMembersIndex) -> clip event bit; -1 has none. ARTIST 0x82143BA8, 19 entries.
 extern const int32_t gAptMemberIndexToEventBit[] = {
     /* 200 onData           */ 0x00000100,

@@ -40,6 +40,6 @@ struct AptCharacterSpriteInst : public AptCharacterSpriteInstBase
 
     // CreateCharacterInst 0x82AFFF70 allocates 36 bytes from the pool (off_8324D808);
     // the deleting destructor 0x82B004F0 returns them with Deallocate(pool, this, 36).
-    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
-    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
+    static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
 };

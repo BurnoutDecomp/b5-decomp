@@ -79,7 +79,7 @@ AptPseudoCIH_t::~AptPseudoCIH_t()
         lpSnapshot->mpMatrix        = 0;  // v2[1]   = 0
         lpSnapshot->mpColorTransform = 0; // v2[2]   = 0
 
-        gpAptPseudoDataPool->Deallocate(lpSnapshot, sizeof(AptPseudoData_t));  // Deallocate(off_8324D808, v2, 0x1C)
+        gpNonGCPoolManager->Deallocate(lpSnapshot, sizeof(AptPseudoData_t));  // Deallocate(off_8324D808, v2, 0x1C)
         mpPseudoData = 0;   // this[1] = 0
     }
 }

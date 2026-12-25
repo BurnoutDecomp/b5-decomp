@@ -36,7 +36,7 @@
 
 // The shared Apt fixed-size pool (X360 off_8324D808); defined by the Apt pseudo-data
 // layer (same handle AptActionQueue / AptCharacterSpriteInstBase allocate from).
-extern DOGMA_PoolManager* gpAptPseudoDataPool;   // off_8324D808
+extern DOGMA_PoolManager* gpNonGCPoolManager;   // off_8324D808
 
 // ---------------------------------------------------------------------------
 // The Apt input recorder the X360 feeds every accepted input/analog event so a
@@ -178,9 +178,9 @@ void AptAnimationTarget::SetupStaticData(const AptInitParmsT& rParms)
 // CleanupStaticData @0x82AE42A8 -- free the three tables SetupStaticData built.
 void AptAnimationTarget::CleanupStaticData()
 {
-    gpAptPseudoDataPool->Deallocate(spNewInsts, sizeof(void*) * snMaxNewMovieClips);           // native-8 stride (see SetupStaticData)
-    gpAptPseudoDataPool->Deallocate(spDelayedReleaseList, sizeof(void*) * snMaxNewMovieClips); // native-8 stride
-    gpAptPseudoDataPool->Deallocate(spCIHMatrixHelper, 20 * sizeof(AptCIH*));
+    gpNonGCPoolManager->Deallocate(spNewInsts, sizeof(void*) * snMaxNewMovieClips);           // native-8 stride (see SetupStaticData)
+    gpNonGCPoolManager->Deallocate(spDelayedReleaseList, sizeof(void*) * snMaxNewMovieClips); // native-8 stride
+    gpNonGCPoolManager->Deallocate(spCIHMatrixHelper, 20 * sizeof(AptCIH*));
 }
 
 // ===========================================================================
@@ -282,7 +282,7 @@ AptValueSet<T>::AptValueSet(int nCapacity)
     }
     else
     {
-        mppSlots = static_cast<T*>(gpAptPseudoDataPool->Allocate(sizeof(T) * mnCapacity));
+        mppSlots = static_cast<T*>(gpNonGCPoolManager->Allocate(sizeof(T) * mnCapacity));
         mnCount  = 0;
         memset(mppSlots, 0, sizeof(T) * mnCapacity);
     }
@@ -306,7 +306,7 @@ AptValueSet<T>::~AptValueSet()
         }
     }
     if (mppSlots != 0)
-        gpAptPseudoDataPool->Deallocate(mppSlots, sizeof(T) * mnCapacity);
+        gpNonGCPoolManager->Deallocate(mppSlots, sizeof(T) * mnCapacity);
 }
 
 // ---------------------------------------------------------------------------

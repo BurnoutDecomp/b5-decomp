@@ -18,7 +18,7 @@
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"   // AptCurrentRenderTreeManager / AptRTM_* decls
 #include "SDKs/EATech/include/Apt/AptCIH.h"             // the scene node (display-list links + char inst)
 #include "SDKs/EATech/include/Apt/AptDefine.h"           // gpNonGCPoolManager
-#include "SDKs/EATech/include/Apt/AptRenderManagerItem.h" // gpAptRenderManagerPool (off_8324D808)
+#include "SDKs/EATech/include/Apt/AptRenderManagerItem.h" // gpNonGCPoolManager (off_8324D808)
 #include "SDKs/EATech/include/Apt/AptTarget.h"            // gpAptTarget / mppRenderRootAnchor (the manager storage)
 #include "SDKs/EATech/Apt/DogmaAllocator.h"
 
@@ -106,7 +106,7 @@ AptRenderTreeManager* AptCurrentRenderTreeManager()
 //
 // Each cell { AptRenderItem* mpItem; _AptRenderItemRootList* mpNext; } is pulled
 // from the shared Apt fixed-size DOGMA pool (X360 off_8324D808 ==
-// gpAptRenderManagerPool -- the same pool AptRenderManagerQueue / AptSharedPtr /
+// gpNonGCPoolManager -- the same pool AptRenderManagerQueue / AptSharedPtr /
 // the pseudo-display-list nodes draw from). The X360 reaches the pool through the
 // module global off_8324D808; modelled here as the named extern shared with the
 // sibling render-manager TUs (declared in AptRenderManagerItem.h).
@@ -140,7 +140,7 @@ void AptRenderTreeManager::_AptRenderItemRootList::Shutdown(_AptRenderItemRootLi
         lpCell->mpItem = 0;                          // *node = 0
         lpItem->ReleaseReference();                  // release (deletes at zero); no null test (0x82AE1A04)
 
-        gpAptRenderManagerPool->Deallocate(lpCell, sizeof(_AptRenderItemRootList));  // free 8-byte cell
+        gpNonGCPoolManager->Deallocate(lpCell, sizeof(_AptRenderItemRootList));  // free 8-byte cell
 
         lpCell = lpNext;
     }
@@ -197,7 +197,7 @@ AptRenderTreeManager::_AptRenderItemRootList::Get(int nTick)
         lpCur->mpItem = 0;
         lpRelease->ReleaseReference();               // no null test (0x82AE1A94)
 
-        gpAptRenderManagerPool->Deallocate(lpCur, sizeof(_AptRenderItemRootList));
+        gpNonGCPoolManager->Deallocate(lpCur, sizeof(_AptRenderItemRootList));
 
         lpCur       = lpLookAhead;
         lpLookAhead = lpLookAhead->mpNext;

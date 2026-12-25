@@ -74,7 +74,7 @@ void AptMath::ClipStackMakeUnit()
 void AptMath::ClipStackInit(u32 nMaxTransforms)
 {
     m_pAllocatedBase = static_cast<ClipTransformT*>(
-        gpAptSharedPtrPool->Allocate(sizeof(ClipTransformT) * nMaxTransforms + m_nMinimumAlignment));
+        gpNonGCPoolManager->Allocate(sizeof(ClipTransformT) * nMaxTransforms + m_nMinimumAlignment));
 
     uintptr_t luBase = reinterpret_cast<uintptr_t>(m_pAllocatedBase);
     if (luBase & (m_nMinimumAlignment - 1))
@@ -91,7 +91,7 @@ void AptMath::ClipStackShutdown()
 {
     if (m_pStackBase)
     {
-        gpAptSharedPtrPool->Deallocate(
+        gpNonGCPoolManager->Deallocate(
             m_pAllocatedBase, sizeof(ClipTransformT) * m_nStackCapacity + m_nMinimumAlignment);
     }
     m_pStackBase = 0;

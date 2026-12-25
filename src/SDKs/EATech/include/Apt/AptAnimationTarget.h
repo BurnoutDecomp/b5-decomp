@@ -240,6 +240,10 @@ struct AptAnimationTarget
     // values) and either reschedule (setInterval) or tear it down (setTimeout).
     void TickIntervalTimers(int nDeltaMs);
 
+    // setInterval reads the array before it converts the period and indexes it afterwards (0x82B01BA8, 0x82B01BB0),
+    // so the array comes from an inline accessor. No build carries its name.
+    AptIntervalTimer* GetIntervalTimers() const { return mpIntervalTimers; }
+
     // TickNewInsts @0x82B0C8E0 -- tick + release every entry on the shared
     // "new instance" table (CIHs created this frame), then clear the table. A plain member as the reference
     // declares it (AptAnimationTarget.h:366): it works on the module statics, and ARTIST's callers still pass the

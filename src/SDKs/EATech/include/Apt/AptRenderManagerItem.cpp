@@ -46,7 +46,7 @@ AptRenderManagerItem* AptRenderManagerItem::SetNext(AptRenderManagerItem* pNext)
 //       _AptRenderItemRootList::Shutdown(*mppRootListHead);  ; bl ...Shutdown
 //       *mppRootListHead = nullptr;                          ; stw 0, 0(r30)
 //   }
-//   gpAptRenderManagerPool->Deallocate(mppRootListHead, 4);  ; Deallocate(pool, r30, 4)
+//   gpNonGCPoolManager->Deallocate(mppRootListHead, 4);  ; Deallocate(pool, r30, 4)
 //   mppRootListHead = nullptr;       ; stw 0, 4(r31)
 //   mpNext          = nullptr;       ; stw 0, 0(r31)
 //
@@ -58,7 +58,7 @@ AptRenderManagerItem* AptRenderManagerItem::SetNext(AptRenderManagerItem* pNext)
 void AptRenderManagerItem::Clean()
 {
     mpTreeManager->Render_Shutdown();
-    gpAptRenderManagerPool->Deallocate(mpTreeManager, sizeof(AptRenderTreeManager));
+    gpNonGCPoolManager->Deallocate(mpTreeManager, sizeof(AptRenderTreeManager));
     mpTreeManager = 0;
     mpNext = 0;
 }

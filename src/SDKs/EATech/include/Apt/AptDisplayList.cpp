@@ -38,7 +38,7 @@
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"    // the instance-name key
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"     // setGCRoot
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                 // DOGMA_PoolManager::Allocate/Deallocate
-#include "SDKs/EATech/include/Apt/AptPseudoCIH.h"           // gpAptPseudoDataPool (off_8324D808)
+#include "SDKs/EATech/include/Apt/AptPseudoCIH.h"           // gpNonGCPoolManager (off_8324D808)
 #include "SDKs/EATech/include/Apt/AptPseudoDisplayList.h"   // mergeState's source list (GetFirstItem / GetParentSprite)
 #include "SDKs/EATech/include/Apt/AptCharacter.h"            // mpFixupLink / mnType / mpAnimationFile (placed char binding)
 #include "SDKs/EATech/include/Apt/AptCharacterSpriteInstBase.h" // mnClipActionFlags / mpClipEventHandlers (_addToSetCaches)

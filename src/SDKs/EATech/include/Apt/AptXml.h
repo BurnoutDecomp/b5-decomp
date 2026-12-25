@@ -60,7 +60,7 @@ public:
     // (which sets the property-hash capacity + clears the class-flags word) and
     // then re-tags this value as AptVFT_Xml (the base ctor tags it AptVFT_XmlNode;
     // the X360 patches the type index + the AptXml vtable after the base call).
-    AptXml();
+    AptXml() : AptXmlNode(AptVFT_Xml, 0) {}   // expanded at its one use, 0x82B08778
 
 protected:
     // The `vector deleting destructor' thunk @0x82AF8E80 stores the (folded base)

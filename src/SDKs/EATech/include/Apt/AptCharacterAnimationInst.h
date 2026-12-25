@@ -125,7 +125,7 @@ struct AptCharacterAnimationInst : public AptCharacterSpriteInstBase
 
     // AptLinker::Update allocates 0x2C bytes before the constructor 0x82AFFDE8; the deleting destructor 0x82B00858's
     // Deallocate(pool, this, 0x2C): the pool is off_8324D808.
-    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
-    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
+    static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
 };
 

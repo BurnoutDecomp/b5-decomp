@@ -63,7 +63,6 @@ class  AptValueVector;
 AptValue* gpUndefinedValue            = 0;   // off_8324D814 (the shared AS `undefined`)
 AptCIH*   gpAptEmptyCIH               = 0;   // dword_8324D700 (the pinned "EmptyCIH" AptCIHNone placeholder)
 AptValue* gpUndefinedCIH              = 0;   // the undefined-CIH sentinel (AptInit)
-AptValue* gpAptDestroyedClipValue     = 0;   // dword_8324D818
 AptValue* gpAptCurrentTargetMC        = 0;   // dword_8324D818
 AptValue* gpAptRootTargetMC           = 0;   // dword_8324D830
 AptValue* gpAptFunctionPrototypeRoot  = 0;   // dword_8324E4EC
@@ -132,11 +131,6 @@ AptActionInterpreter gAptActionInterpreter;   // &dword_8324E760
 // 5. The Apt allocator pool pointers (all alias the shared fixed-size DOGMA pool
 //    off_8324D808 at runtime).  Owned by the Apt allocator boot TU; null pre-init.
 // ===========================================================================
-DOGMA_PoolManager* gpAptOperandStackPool  = 0;   // off_8324D808 (operand-stack arrays)
-DOGMA_PoolManager* gpAptPseudoDataPool    = 0;   // off_8324D808 (pseudo-data nodes)
-DOGMA_PoolManager* gpAptRenderManagerPool = 0;   // off_8324D808 (render-manager nodes)
-DOGMA_PoolManager* gpAptSharedPtrPool     = 0;   // off_8324D808 (shared-ptr control blocks)
-DOGMA_PoolManager* gpAptSingleListPool    = 0;   // off_8324D808 (single-list nodes)
 
 // ===========================================================================
 // 6. Value-typed engine objects (the render manager draw queue).
@@ -157,7 +151,7 @@ AptRenderManagerQueue gAptRenderManagerQueue = { 0, 0 };// dword_8324E7D8
 // NOTE: namespace-scope `const` objects have INTERNAL linkage in C++ by default;
 // every const definition below is marked `extern` so it has EXTERNAL linkage and
 // actually resolves the other TUs' `extern const ...` references.
-extern const AptMatrix gAptIdentityMatrix = { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f };   // flt_8324E2B0
+AptMatrix gAptIdentityMatrix;   // flt_8324E2B0, written by AptValueInitialize (0x82B02AB4..0x82B02AC8)
 
 // CXForm identity builder: scale channels = 255.0, translate channels = 0.0.
 // The CXForm channel space is FIXED-POINT 0..255 (the SWF cxform): the compose is
@@ -166,15 +160,8 @@ extern const AptMatrix gAptIdentityMatrix = { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f
 // identity of 1.0 here made every appendColourTransform level DIVIDE the colour scale
 // by 255 (1.0*current/255), collapsing nested sprites to ~zero -> the whole apt scene
 // rendered invisible. 255 is the multiplicative identity of this space.
-static AptCXForm AptMakeIdentityCXForm()
-{
-    AptCXForm cx;   // ctor sets vptrs + zeroes all eight channels
-    for (int i = 0; i < 4; ++i)
-        cx.scale.SetValuef(static_cast<AptColorHelper::AptColorValue>(i), 255.0f);
-    // translate stays 0.0 from the ctor (the additive identity)
-    return cx;
-}
-extern const AptCXForm gAptNullCXForm  = AptMakeIdentityCXForm();   // off_82F73388
+// AptValueInitialize writes the channels (0x82B02A80..0x82B02AA0).
+AptCXForm gAptNullCXForm;   // off_82F73388
 
 // ===========================================================================
 // 8. Named views of ARTIST's interned AS strings. StringPool::Initialize
@@ -184,14 +171,6 @@ extern const EAStringC& gAptEmptyMethodName = StringPool::saConstant[StringPool:
 extern const EAStringC& gAptObjectClassName = StringPool::saConstant[StringPool::KU_NAME_OBJECT]; // 8324E650
 extern const EAStringC& gAptStringClassName = StringPool::saConstant[StringPool::KU_NAME_STRING]; // 8324E6B4
 extern const EAStringC& gAptSpriteClassKey = StringPool::saConstant[StringPool::KU_NAME_MOVIECLIP]; // 8324E640
-extern const EAStringC& gAptTypeName_Undefined = StringPool::saConstant[StringPool::KU_NAME_UNDEFINED]; // 8324E6C8
-extern const EAStringC& gAptTypeName_Number = StringPool::saConstant[StringPool::KU_NAME_NUMBER]; // 8324E64C
-extern const EAStringC& gAptTypeName_Boolean = StringPool::saConstant[StringPool::KU_NAME_BOOLEAN]; // 8324E608
-extern const EAStringC& gAptTypeName_String = StringPool::saConstant[StringPool::KU_NAME_STRING]; // 8324E6B4
-extern const EAStringC& gAptTypeName_Object = StringPool::saConstant[StringPool::KU_NAME_OBJECT]; // 8324E650
-extern const EAStringC& gAptTypeName_MovieClip = StringPool::saConstant[StringPool::KU_NAME_MOVIECLIP]; // 8324E640
-extern const EAStringC& gAptTypeName_Null = StringPool::saConstant[StringPool::KU_NAME_NULL]; // 8324E648
-extern const EAStringC& gAptTypeName_Function = StringPool::saConstant[StringPool::KU_NAME_FUNCTION]; // 8324E624
 
 const EAStringC* gpAptThisKey = &StringPool::saConstant[StringPool::KU_NAME_THIS];
 
@@ -238,7 +217,6 @@ enum AptMaskRenderOperation ;                     // matches the Apt render head
 // (gpAptBackToScriptHook RETIRED 2026-07-12: dword_8324E828 is NOT a standalone
 //  hook -- it is &gAptFuncs (dword_8324E818) + 0x10 == pfnSetBackgroundColour.
 //  The tag-5 arm in AptMovie::doFrameControls now calls the table slot directly.)
-void (*gpAptGCTableFree)(void* p, unsigned nBytes)                       = 0;   // dword_8324E820
 AptVarNotFoundCb gpAptVarNotFoundCb                                      = 0;
 // (gpAptInputRecorderSink / gpAptInputRecorderTagSink RETIRED 2026-08-07: like
 //  dword_8324E828 above, dword_8324E830/834 are NOT standalone hooks -- they are

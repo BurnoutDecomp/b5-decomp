@@ -29,7 +29,7 @@ extern AptInitParmsT gAptInitParms;
 // (off_8324D834), and wire every Apt pool-pointer global off them. `a1/a2` = GC
 // main/overflow bytes, `a3/a4` = DOGMA main/overflow. InitializeApt calls it with
 // (0x10000, 0x4000, 0x10000, 0x4000). Returns the GC pool. Body in AptInit.cpp.
-void* AptAllocatorInitialize(int nGcMain, int nGcOvf, int nDogmaMain, int nDogmaOvf);
+void AptAllocatorInitialize(int nGcMain, int nGcOvf, int nDogmaMain, int nDogmaOvf);
 
 // InitializeApt @0x82848E50 -- the keystone host bring-up: the exact 6-call sequence
 // (allocator + update + render + create-target + change-target + [ext-object]). `pAptAux`
@@ -48,7 +48,7 @@ void AptCommonInitialize(const AptInitParmsT* pConfig);
 // context, the Key/Global/Extension objects, the interned String value) and register
 // the AS global native functions (setInterval/clearInterval/isNaN/(un)escape/boolean/
 // ASSetPropFlags). Returns the last AptValueVector::ReleaseValues result (X360 r3).
-int AptValueInitialize();
+void AptValueInitialize();
 
 // ARTIST 0x82AEDE90. Initialize Apt rendering and its deferred-release queue.
 void AptRenderInitialize();
@@ -66,7 +66,7 @@ void AptAllocatorShutdown();
 // list free node, and (when a2 != 0) create + select the initial AptTarget context.
 // `a1` is the AptUpdateParams block (null => the built-in defaults). Returns the
 // EA::Thread::Mutex::Unlock result (X360 r3).
-int AptUpdateInitialize(const AptInitParmsT* lpInitParms, char lbCreateTarget);
+void AptUpdateInitialize(const AptInitParmsT* lpInitParms, bool lbCreateTarget);
 
 // The render and resource threads share this deferred-release queue.
 namespace EA { namespace Thread { class Mutex; } }

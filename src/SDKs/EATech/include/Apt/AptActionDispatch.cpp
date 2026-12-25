@@ -63,10 +63,6 @@
 
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 
-// The table itself (zero-init; filled by InitDispatchTable at startup). The console
-// ships it as static data; building it at startup yields the identical map.
-AptActionInterpreter::AptActionHandler AptActionInterpreter::sGlobalTable[256] = { 0 };
-
 // The shared handler installed at every unhandled/unused opcode slot -- the engine's own
 // empty dispatch routine at X360 0x82AD5078 (leaves the operand stack untouched). The real
 // engine ships this as a genuine do-nothing handler, so the empty body is faithful.
@@ -74,193 +70,263 @@ void AptActionInterpreter::_FunctionAptActionStub(AptActionInterpreter*, LocalCo
 {
 }
 
-// Fill sGlobalTable from the extracted opcode->handler map. Every slot defaults to
-// the stub; the reconstructed handlers are wired at their real opcodes. As more
-// handlers are built they are added here.  Called from the Apt update bring-up
-// (AptInit.cpp calls AptActionInterpreter::InitDispatchTable before the
-// interpreter comes up); the console's equivalent is the static initialiser of
-// the data table.
-void AptActionInterpreter::InitDispatchTable()
+// The opcode table, initialised data on the console: a handler at its opcode, the empty one everywhere else.
+AptActionInterpreter::AptActionHandler AptActionInterpreter::sGlobalTable[256] =
 {
-    for (int i = 0; i < 256; ++i)
-        sGlobalTable[i] = &_FunctionAptActionStub;
-
-    // -- arithmetic --
-    sGlobalTable[0x0A] = &_FunctionAptActionAdd;
-    sGlobalTable[0x0B] = &_FunctionAptActionSubtract;
-    sGlobalTable[0x0C] = &_FunctionAptActionMultiply;
-    sGlobalTable[0x0D] = &_FunctionAptActionDivide;
-    sGlobalTable[0x3F] = &_FunctionAptActionModulo;
-
-    // -- comparison --
-    sGlobalTable[0x0E] = &_FunctionAptActionEquals;
-    sGlobalTable[0x0F] = &_FunctionAptActionLessThan;
-    sGlobalTable[0x67] = &_FunctionAptActionGreater;
-
-    // -- logic --
-    sGlobalTable[0x10] = &_FunctionAptActionAnd;
-    sGlobalTable[0x11] = &_FunctionAptActionOr;
-    sGlobalTable[0x12] = &_FunctionAptActionNot;
-
-    // -- bitwise --
-    sGlobalTable[0x60] = &_FunctionAptActionBitAnd;
-    sGlobalTable[0x61] = &_FunctionAptActionBitOr;
-    sGlobalTable[0x62] = &_FunctionAptActionBitXor;
-    sGlobalTable[0x63] = &_FunctionAptActionBitLShift;
-    sGlobalTable[0x64] = &_FunctionAptActionBitRShift;
-
-    // -- unary numeric --
-    sGlobalTable[0x50] = &_FunctionAptActionIncrement;
-    sGlobalTable[0x51] = &_FunctionAptActionDecrement;
-    sGlobalTable[0x18] = &_FunctionAptActionToInteger;
-
-    // -- branch --
-    sGlobalTable[0x99] = &_FunctionAptActionBranchAlways;
-    sGlobalTable[0x9D] = &_FunctionAptActionBranchIfTrue;
-    sGlobalTable[0xB8] = &_FunctionAptActionBranchIfFalse;
-
-    // -- stack / constant push --
-    sGlobalTable[0x17] = &_FunctionAptActionPop;
-    sGlobalTable[0x4C] = &_FunctionAptActionPushDuplicate;
-    sGlobalTable[0x4D] = &_FunctionAptActionStackSwap;
-    sGlobalTable[0x59] = &_FunctionAptActionPush0;
-    sGlobalTable[0x73] = &_FunctionAptActionPushTrue;
-    sGlobalTable[0x74] = &_FunctionAptActionPushFalse;
-    sGlobalTable[0x75] = &_FunctionAptActionPushUndefined;
-    sGlobalTable[0x76] = &_FunctionAptActionPushNULL;   // X360 folds NULL/Undefined to one fn
-
-    // -- immediate pushes (inline operands) --
-    sGlobalTable[0x5A] = &_FunctionAptActionPush1;
-    sGlobalTable[0xB4] = &_FunctionAptActionPushFloat;
-    sGlobalTable[0xB5] = &_FunctionAptActionPushByte;
-    sGlobalTable[0xB6] = &_FunctionAptActionPushWord;
-    sGlobalTable[0xB7] = &_FunctionAptActionPushDWord;
-
-    // -- variable access (resolve a name against the run scope/target) --
-    sGlobalTable[0x1C] = &_FunctionAptActionGetVariable;
-    sGlobalTable[0x1D] = &_FunctionAptActionSetVariable;
-
-    // -- member access (object[key] get/set) --
-    sGlobalTable[0x4E] = &_FunctionAptActionGetMember;
-    sGlobalTable[0x4F] = &_FunctionAptActionSetMember;
-
-    // -- special value / register / control --
-    sGlobalTable[0x34] = &_FunctionAptActionGetTimer;
-    sGlobalTable[0x3E] = &_FunctionAptActionReturn;
-    sGlobalTable[0x56] = &_FunctionAptActionPushThis;
-    sGlobalTable[0x58] = &_FunctionAptActionPushGlobal;
-    sGlobalTable[0x70] = &_FunctionAptActionPushThisVariable;
-    sGlobalTable[0x71] = &_FunctionAptActionPushGlobalVariable;
-    sGlobalTable[0x87] = &_FunctionAptActionStoreRegister;
-
-    // -- value output / control --
-    sGlobalTable[0x26] = &_FunctionAptActionTrace;
-    sGlobalTable[0x2A] = &_FunctionAptActionThrow;
-    sGlobalTable[0x4B] = &_FunctionAptActionToString;
-
-    // -- delete --
-    sGlobalTable[0x3B] = &_FunctionAptActionDelete2;
-
-    // -- value / string / array utility --
-    sGlobalTable[0x14] = &_FunctionAptActionStringLength;
-    sGlobalTable[0x21] = &_FunctionAptActionStringAdd;
-    sGlobalTable[0x30] = &_FunctionAptActionRandom;
-    sGlobalTable[0x42] = &_FunctionAptActionInitArray;
-    sGlobalTable[0x72] = &_FunctionAptActionPushZeroSetVar;
-
-    // -- ECMA value ops --
-    sGlobalTable[0x13] = &_FunctionAptActionStringEquals;
-    sGlobalTable[0x47] = &_FunctionAptActionAdd2;
-
-    // -- class / prototype ops --
-    sGlobalTable[0x69] = &_FunctionAptActionExtends;
-    sGlobalTable[0x2C] = &_FunctionAptActionImplementsOp;
-
-    // -- string conversion --
-    sGlobalTable[0x15] = &_FunctionAptActionSubString;
-    sGlobalTable[0x4A] = &_FunctionAptActionToNumber;
-
-    // -- local-variable definition --
-    sGlobalTable[0x3C] = &_FunctionAptActionDefineLocal;
-    sGlobalTable[0x41] = &_FunctionAptActionDefineLocal2;
-
-    // =======================================================================
-    // WIRED 2026-07-01: the 47 handlers homed by the later interpreter waves
-    // (call/member/variable/timeline/proto/dict families) were never added to
-    // this table -- every one below dispatched to the no-op stub even though
-    // its faithful body existed. Wired per the extracted X360 map (0x82F73068).
-    // Every opcode in the extracted console map now dispatches to its homed
-    // handler -- the table is COMPLETE (2026-07-01).
-    // =======================================================================
-
-    // -- run control / timeline --
-    sGlobalTable[0x00] = &_FunctionAptActionReturn;
-    sGlobalTable[0x04] = &_FunctionAptActionNextFrame;
-    sGlobalTable[0x05] = &_FunctionAptActionPrevFrame;
-    sGlobalTable[0x06] = &_FunctionAptActionPlay;
-    sGlobalTable[0x07] = &_FunctionAptActionStop;
-    sGlobalTable[0x81] = &_FunctionAptActionGotoFrame;
-    sGlobalTable[0x8C] = &_FunctionAptActionGotoLabel;
-    sGlobalTable[0x9E] = &_FunctionAptActionCallFrame;
-    sGlobalTable[0x9F] = &_FunctionAptActionGotoFrame2;
-
-    // -- target / sprite --
-    sGlobalTable[0x20] = &_FunctionAptActionSetTarget2;
-    sGlobalTable[0x24] = &_FunctionAptActionCloneSprite;
-    sGlobalTable[0x25] = &_FunctionAptActionRemoveSprite;
-    sGlobalTable[0x27] = &_FunctionAptActionStartDragMovie;
-    sGlobalTable[0x28] = &_FunctionAptActionStopDragMovie;
-    sGlobalTable[0x45] = &_FunctionAptActionTargetPath;
-    sGlobalTable[0x8B] = &_FunctionAptActionSetTarget;
-
-    // -- property / member / type --
-    sGlobalTable[0x22] = &_FunctionAptActionGetProperty;
-    sGlobalTable[0x23] = &_FunctionAptActionSetProperty;
-    sGlobalTable[0x2B] = &_FunctionAptActionCastOp;
-    sGlobalTable[0x3A] = &_FunctionAptActionDelete;
-    sGlobalTable[0x48] = &_FunctionAptActionLessThan2;
-    sGlobalTable[0x44] = &_FunctionAptActionTypeOf;
-    sGlobalTable[0x46] = &_FunctionAptActionEnumerate;
-    sGlobalTable[0x49] = &_FunctionAptActionEquals2;
-    sGlobalTable[0x54] = &_FunctionAptActionInstanceOf;
-    sGlobalTable[0x55] = &_FunctionAptActionEnumerate2;
-    sGlobalTable[0x66] = &_FunctionAptActionStrictEquals;
-
-    // -- calls / construction --
-    sGlobalTable[0x3D] = &_FunctionAptActionCallFunction;
-    sGlobalTable[0x40] = &_FunctionAptActionNewObject;
-    sGlobalTable[0x43] = &_FunctionAptActionInitObject;
-    sGlobalTable[0x52] = &_FunctionAptActionCallMethod;
-    sGlobalTable[0x53] = &_FunctionAptActionNewMethod;
-    sGlobalTable[0x5B] = &_FunctionAptActionCallFuncAndPop;
-    sGlobalTable[0x5C] = &_FunctionAptActionCallFuncSetVar;
-    sGlobalTable[0x5D] = &_FunctionAptActionCallMethodPop;
-    sGlobalTable[0x5E] = &_FunctionAptActionCallMethodSetVar;
-
-    // -- functions / exception / misc --
-    sGlobalTable[0x33] = &_FunctionAptActionAsciiToChar;
-    sGlobalTable[0x77] = &_FunctionAptActionTraceStart;
-    sGlobalTable[0x83] = &_FunctionAptActionGetUrl;
-    sGlobalTable[0x88] = &_FunctionAptActionDefineDictionary;
-    sGlobalTable[0x8E] = &_FunctionAptActionDefineFunction2;
-    sGlobalTable[0x8F] = &_FunctionAptActionTry;
-    sGlobalTable[0x94] = &_FunctionAptActionWith;
-    sGlobalTable[0x96] = &_FunctionAptActionPush;
-    sGlobalTable[0x9A] = &_FunctionAptActionGetUrl2;
-    sGlobalTable[0x9B] = &_FunctionAptActionDefineFunction;
-
-    // -- string-dictionary push / fused forms --
-    sGlobalTable[0xA1] = &_FunctionAptActionPushString;   // @0x82AF4128 (table entry extracted 2026-07-10)
-    sGlobalTable[0xA2] = &_FunctionAptActionPushStringDictByte;
-    sGlobalTable[0xA3] = &_FunctionAptActionPushStringDictWord;
-    sGlobalTable[0xA4] = &_FunctionAptActionPushStringGetVar;
-    sGlobalTable[0xA5] = &_FunctionAptActionPushStringGetMember;
-    sGlobalTable[0xA6] = &_FunctionAptActionPushStringSetVar;
-    sGlobalTable[0xA7] = &_FunctionAptActionPushStringSetMember;
-    sGlobalTable[0xAE] = &_FunctionAptActionStringDictByteGetVar;
-    sGlobalTable[0xAF] = &_FunctionAptActionStringDictByteGetMember;
-    sGlobalTable[0xB0] = &_FunctionAptActionDictCallFuncPop;
-    sGlobalTable[0xB1] = &_FunctionAptActionDictCallFuncSetVar;
-    sGlobalTable[0xB2] = &_FunctionAptActionDictCallMethodPop;
-    sGlobalTable[0xB3] = &_FunctionAptActionDictCallMethodSetVar;
-}
+    &_FunctionAptActionReturn,                      // 0x00
+    &_FunctionAptActionStub,                        // 0x01
+    &_FunctionAptActionStub,                        // 0x02
+    &_FunctionAptActionStub,                        // 0x03
+    &_FunctionAptActionNextFrame,                   // 0x04
+    &_FunctionAptActionPrevFrame,                   // 0x05
+    &_FunctionAptActionPlay,                        // 0x06
+    &_FunctionAptActionStop,                        // 0x07
+    &_FunctionAptActionStub,                        // 0x08
+    &_FunctionAptActionStub,                        // 0x09
+    &_FunctionAptActionAdd,                         // 0x0A
+    &_FunctionAptActionSubtract,                    // 0x0B
+    &_FunctionAptActionMultiply,                    // 0x0C
+    &_FunctionAptActionDivide,                      // 0x0D
+    &_FunctionAptActionEquals,                      // 0x0E
+    &_FunctionAptActionLessThan,                    // 0x0F
+    &_FunctionAptActionAnd,                         // 0x10
+    &_FunctionAptActionOr,                          // 0x11
+    &_FunctionAptActionNot,                         // 0x12
+    &_FunctionAptActionStringEquals,                // 0x13
+    &_FunctionAptActionStringLength,                // 0x14
+    &_FunctionAptActionSubString,                   // 0x15
+    &_FunctionAptActionStub,                        // 0x16
+    &_FunctionAptActionPop,                         // 0x17
+    &_FunctionAptActionToInteger,                   // 0x18
+    &_FunctionAptActionStub,                        // 0x19
+    &_FunctionAptActionStub,                        // 0x1A
+    &_FunctionAptActionStub,                        // 0x1B
+    &_FunctionAptActionGetVariable,                 // 0x1C
+    &_FunctionAptActionSetVariable,                 // 0x1D
+    &_FunctionAptActionStub,                        // 0x1E
+    &_FunctionAptActionStub,                        // 0x1F
+    &_FunctionAptActionSetTarget2,                  // 0x20
+    &_FunctionAptActionStringAdd,                   // 0x21
+    &_FunctionAptActionGetProperty,                 // 0x22
+    &_FunctionAptActionSetProperty,                 // 0x23
+    &_FunctionAptActionCloneSprite,                 // 0x24
+    &_FunctionAptActionRemoveSprite,                // 0x25
+    &_FunctionAptActionTrace,                       // 0x26
+    &_FunctionAptActionStartDragMovie,              // 0x27
+    &_FunctionAptActionStopDragMovie,               // 0x28
+    &_FunctionAptActionStub,                        // 0x29
+    &_FunctionAptActionThrow,                       // 0x2A
+    &_FunctionAptActionCastOp,                      // 0x2B
+    &_FunctionAptActionImplementsOp,                // 0x2C
+    &_FunctionAptActionStub,                        // 0x2D
+    &_FunctionAptActionStub,                        // 0x2E
+    &_FunctionAptActionStub,                        // 0x2F
+    &_FunctionAptActionRandom,                      // 0x30
+    &_FunctionAptActionStub,                        // 0x31
+    &_FunctionAptActionStub,                        // 0x32
+    &_FunctionAptActionAsciiToChar,                 // 0x33
+    &_FunctionAptActionGetTimer,                    // 0x34
+    &_FunctionAptActionStub,                        // 0x35
+    &_FunctionAptActionStub,                        // 0x36
+    &_FunctionAptActionStub,                        // 0x37
+    &_FunctionAptActionStub,                        // 0x38
+    &_FunctionAptActionStub,                        // 0x39
+    &_FunctionAptActionDelete,                      // 0x3A
+    &_FunctionAptActionDelete2,                     // 0x3B
+    &_FunctionAptActionDefineLocal,                 // 0x3C
+    &_FunctionAptActionCallFunction,                // 0x3D
+    &_FunctionAptActionReturn,                      // 0x3E
+    &_FunctionAptActionModulo,                      // 0x3F
+    &_FunctionAptActionNewObject,                   // 0x40
+    &_FunctionAptActionDefineLocal2,                // 0x41
+    &_FunctionAptActionInitArray,                   // 0x42
+    &_FunctionAptActionInitObject,                  // 0x43
+    &_FunctionAptActionTypeOf,                      // 0x44
+    &_FunctionAptActionTargetPath,                  // 0x45
+    &_FunctionAptActionEnumerate,                   // 0x46
+    &_FunctionAptActionAdd2,                        // 0x47
+    &_FunctionAptActionLessThan2,                   // 0x48
+    &_FunctionAptActionEquals2,                     // 0x49
+    &_FunctionAptActionToNumber,                    // 0x4A
+    &_FunctionAptActionToString,                    // 0x4B
+    &_FunctionAptActionPushDuplicate,               // 0x4C
+    &_FunctionAptActionStackSwap,                   // 0x4D
+    &_FunctionAptActionGetMember,                   // 0x4E
+    &_FunctionAptActionSetMember,                   // 0x4F
+    &_FunctionAptActionIncrement,                   // 0x50
+    &_FunctionAptActionDecrement,                   // 0x51
+    &_FunctionAptActionCallMethod,                  // 0x52
+    &_FunctionAptActionNewMethod,                   // 0x53
+    &_FunctionAptActionInstanceOf,                  // 0x54
+    &_FunctionAptActionEnumerate2,                  // 0x55
+    &_FunctionAptActionPushThis,                    // 0x56
+    &_FunctionAptActionStub,                        // 0x57
+    &_FunctionAptActionPushGlobal,                  // 0x58
+    &_FunctionAptActionPush0,                       // 0x59
+    &_FunctionAptActionPush1,                       // 0x5A
+    &_FunctionAptActionCallFuncAndPop,              // 0x5B
+    &_FunctionAptActionCallFuncSetVar,              // 0x5C
+    &_FunctionAptActionCallMethodPop,               // 0x5D
+    &_FunctionAptActionCallMethodSetVar,            // 0x5E
+    &_FunctionAptActionStub,                        // 0x5F
+    &_FunctionAptActionBitAnd,                      // 0x60
+    &_FunctionAptActionBitOr,                       // 0x61
+    &_FunctionAptActionBitXor,                      // 0x62
+    &_FunctionAptActionBitLShift,                   // 0x63
+    &_FunctionAptActionBitRShift,                   // 0x64
+    &_FunctionAptActionStub,                        // 0x65
+    &_FunctionAptActionStrictEquals,                // 0x66
+    &_FunctionAptActionGreater,                     // 0x67
+    &_FunctionAptActionStub,                        // 0x68
+    &_FunctionAptActionExtends,                     // 0x69
+    &_FunctionAptActionStub,                        // 0x6A
+    &_FunctionAptActionStub,                        // 0x6B
+    &_FunctionAptActionStub,                        // 0x6C
+    &_FunctionAptActionStub,                        // 0x6D
+    &_FunctionAptActionStub,                        // 0x6E
+    &_FunctionAptActionStub,                        // 0x6F
+    &_FunctionAptActionPushThisVariable,            // 0x70
+    &_FunctionAptActionPushGlobalVariable,          // 0x71
+    &_FunctionAptActionPushZeroSetVar,              // 0x72
+    &_FunctionAptActionPushTrue,                    // 0x73
+    &_FunctionAptActionPushFalse,                   // 0x74
+    &_FunctionAptActionPushUndefined,               // 0x75
+    &_FunctionAptActionPushNULL,                    // 0x76
+    &_FunctionAptActionTraceStart,                  // 0x77
+    &_FunctionAptActionStub,                        // 0x78
+    &_FunctionAptActionStub,                        // 0x79
+    &_FunctionAptActionStub,                        // 0x7A
+    &_FunctionAptActionStub,                        // 0x7B
+    &_FunctionAptActionStub,                        // 0x7C
+    &_FunctionAptActionStub,                        // 0x7D
+    &_FunctionAptActionStub,                        // 0x7E
+    &_FunctionAptActionStub,                        // 0x7F
+    &_FunctionAptActionStub,                        // 0x80
+    &_FunctionAptActionGotoFrame,                   // 0x81
+    &_FunctionAptActionStub,                        // 0x82
+    &_FunctionAptActionGetUrl,                      // 0x83
+    &_FunctionAptActionStub,                        // 0x84
+    &_FunctionAptActionStub,                        // 0x85
+    &_FunctionAptActionStub,                        // 0x86
+    &_FunctionAptActionStoreRegister,               // 0x87
+    &_FunctionAptActionDefineDictionary,            // 0x88
+    &_FunctionAptActionStub,                        // 0x89
+    &_FunctionAptActionStub,                        // 0x8A
+    &_FunctionAptActionSetTarget,                   // 0x8B
+    &_FunctionAptActionGotoLabel,                   // 0x8C
+    &_FunctionAptActionStub,                        // 0x8D
+    &_FunctionAptActionDefineFunction2,             // 0x8E
+    &_FunctionAptActionTry,                         // 0x8F
+    &_FunctionAptActionStub,                        // 0x90
+    &_FunctionAptActionStub,                        // 0x91
+    &_FunctionAptActionStub,                        // 0x92
+    &_FunctionAptActionStub,                        // 0x93
+    &_FunctionAptActionWith,                        // 0x94
+    &_FunctionAptActionStub,                        // 0x95
+    &_FunctionAptActionPush,                        // 0x96
+    &_FunctionAptActionStub,                        // 0x97
+    &_FunctionAptActionStub,                        // 0x98
+    &_FunctionAptActionBranchAlways,                // 0x99
+    &_FunctionAptActionGetUrl2,                     // 0x9A
+    &_FunctionAptActionDefineFunction,              // 0x9B
+    &_FunctionAptActionStub,                        // 0x9C
+    &_FunctionAptActionBranchIfTrue,                // 0x9D
+    &_FunctionAptActionCallFrame,                   // 0x9E
+    &_FunctionAptActionGotoFrame2,                  // 0x9F
+    &_FunctionAptActionStub,                        // 0xA0
+    &_FunctionAptActionPushString,                  // 0xA1
+    &_FunctionAptActionPushStringDictByte,          // 0xA2
+    &_FunctionAptActionPushStringDictWord,          // 0xA3
+    &_FunctionAptActionPushStringGetVar,            // 0xA4
+    &_FunctionAptActionPushStringGetMember,         // 0xA5
+    &_FunctionAptActionPushStringSetVar,            // 0xA6
+    &_FunctionAptActionPushStringSetMember,         // 0xA7
+    &_FunctionAptActionStub,                        // 0xA8
+    &_FunctionAptActionStub,                        // 0xA9
+    &_FunctionAptActionStub,                        // 0xAA
+    &_FunctionAptActionStub,                        // 0xAB
+    &_FunctionAptActionStub,                        // 0xAC
+    &_FunctionAptActionStub,                        // 0xAD
+    &_FunctionAptActionStringDictByteGetVar,        // 0xAE
+    &_FunctionAptActionStringDictByteGetMember,     // 0xAF
+    &_FunctionAptActionDictCallFuncPop,             // 0xB0
+    &_FunctionAptActionDictCallFuncSetVar,          // 0xB1
+    &_FunctionAptActionDictCallMethodPop,           // 0xB2
+    &_FunctionAptActionDictCallMethodSetVar,        // 0xB3
+    &_FunctionAptActionPushFloat,                   // 0xB4
+    &_FunctionAptActionPushByte,                    // 0xB5
+    &_FunctionAptActionPushWord,                    // 0xB6
+    &_FunctionAptActionPushDWord,                   // 0xB7
+    &_FunctionAptActionBranchIfFalse,               // 0xB8
+    &_FunctionAptActionStub,                        // 0xB9
+    &_FunctionAptActionStub,                        // 0xBA
+    &_FunctionAptActionStub,                        // 0xBB
+    &_FunctionAptActionStub,                        // 0xBC
+    &_FunctionAptActionStub,                        // 0xBD
+    &_FunctionAptActionStub,                        // 0xBE
+    &_FunctionAptActionStub,                        // 0xBF
+    &_FunctionAptActionStub,                        // 0xC0
+    &_FunctionAptActionStub,                        // 0xC1
+    &_FunctionAptActionStub,                        // 0xC2
+    &_FunctionAptActionStub,                        // 0xC3
+    &_FunctionAptActionStub,                        // 0xC4
+    &_FunctionAptActionStub,                        // 0xC5
+    &_FunctionAptActionStub,                        // 0xC6
+    &_FunctionAptActionStub,                        // 0xC7
+    &_FunctionAptActionStub,                        // 0xC8
+    &_FunctionAptActionStub,                        // 0xC9
+    &_FunctionAptActionStub,                        // 0xCA
+    &_FunctionAptActionStub,                        // 0xCB
+    &_FunctionAptActionStub,                        // 0xCC
+    &_FunctionAptActionStub,                        // 0xCD
+    &_FunctionAptActionStub,                        // 0xCE
+    &_FunctionAptActionStub,                        // 0xCF
+    &_FunctionAptActionStub,                        // 0xD0
+    &_FunctionAptActionStub,                        // 0xD1
+    &_FunctionAptActionStub,                        // 0xD2
+    &_FunctionAptActionStub,                        // 0xD3
+    &_FunctionAptActionStub,                        // 0xD4
+    &_FunctionAptActionStub,                        // 0xD5
+    &_FunctionAptActionStub,                        // 0xD6
+    &_FunctionAptActionStub,                        // 0xD7
+    &_FunctionAptActionStub,                        // 0xD8
+    &_FunctionAptActionStub,                        // 0xD9
+    &_FunctionAptActionStub,                        // 0xDA
+    &_FunctionAptActionStub,                        // 0xDB
+    &_FunctionAptActionStub,                        // 0xDC
+    &_FunctionAptActionStub,                        // 0xDD
+    &_FunctionAptActionStub,                        // 0xDE
+    &_FunctionAptActionStub,                        // 0xDF
+    &_FunctionAptActionStub,                        // 0xE0
+    &_FunctionAptActionStub,                        // 0xE1
+    &_FunctionAptActionStub,                        // 0xE2
+    &_FunctionAptActionStub,                        // 0xE3
+    &_FunctionAptActionStub,                        // 0xE4
+    &_FunctionAptActionStub,                        // 0xE5
+    &_FunctionAptActionStub,                        // 0xE6
+    &_FunctionAptActionStub,                        // 0xE7
+    &_FunctionAptActionStub,                        // 0xE8
+    &_FunctionAptActionStub,                        // 0xE9
+    &_FunctionAptActionStub,                        // 0xEA
+    &_FunctionAptActionStub,                        // 0xEB
+    &_FunctionAptActionStub,                        // 0xEC
+    &_FunctionAptActionStub,                        // 0xED
+    &_FunctionAptActionStub,                        // 0xEE
+    &_FunctionAptActionStub,                        // 0xEF
+    &_FunctionAptActionStub,                        // 0xF0
+    &_FunctionAptActionStub,                        // 0xF1
+    &_FunctionAptActionStub,                        // 0xF2
+    &_FunctionAptActionStub,                        // 0xF3
+    &_FunctionAptActionStub,                        // 0xF4
+    &_FunctionAptActionStub,                        // 0xF5
+    &_FunctionAptActionStub,                        // 0xF6
+    &_FunctionAptActionStub,                        // 0xF7
+    &_FunctionAptActionStub,                        // 0xF8
+    &_FunctionAptActionStub,                        // 0xF9
+    &_FunctionAptActionStub,                        // 0xFA
+    &_FunctionAptActionStub,                        // 0xFB
+    &_FunctionAptActionStub,                        // 0xFC
+    &_FunctionAptActionStub,                        // 0xFD
+    &_FunctionAptActionStub,                        // 0xFE
+    &_FunctionAptActionStub,                        // 0xFF
+};

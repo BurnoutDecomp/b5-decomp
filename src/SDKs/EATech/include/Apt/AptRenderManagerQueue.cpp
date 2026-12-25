@@ -7,7 +7,7 @@
 //     AptRenderManagerQueue::IsEmpty  @ 0x82AD5780
 //
 // The nodes come from the shared Apt fixed-size DOGMA pool (X360 off_8324D808 ==
-// gpAptRenderManagerPool, the same pool AptSharedPtr / AptSingleListPolicy / the
+// gpNonGCPoolManager, the same pool AptSharedPtr / AptSingleListPolicy / the
 // pseudo-display-list nodes draw from). Both mutating ops bracket their list work
 // in an interrupt-masking spin lock (X360 unk_8324E6E4): the console emits the
 // classic mfmsr/mtmsree/lwarx/stwcx. test-and-set acquire and store-0 release.
@@ -18,7 +18,7 @@
 #include "SDKs/EATech/include/Apt/AptRenderManagerQueue.h"
 #include "eathread/eathread_atomic.h"
 #include "SDKs/EATech/Apt/DogmaAllocator.h"            // DOGMA_PoolManager + DOGMA_SpinLock
-// gpAptRenderManagerPool (off_8324D808) comes from AptRenderManagerItem.h (pulled
+// gpNonGCPoolManager (off_8324D808) comes from AptRenderManagerItem.h (pulled
 // in via AptRenderManagerQueue.h) -- the render-manager family shares one alias of
 // the shared Apt pool with its queued nodes.
 

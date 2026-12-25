@@ -26,6 +26,7 @@
 
 #include "types.hpp"   // uintptr_t
 
+extern int gnAptSwfVersion;
 extern AptActionInterpreter gAptActionInterpreter;
 
 // The shared "undefined" value (off_8324D814) -- defined in AptGlobals.cpp, built
@@ -172,39 +173,33 @@ AptValue* AptActionInterpreter::cbCallMethod_boolean(AptValue* /*pThis*/, int nA
     if (nArgCount == 0)
         return gpUndefinedValue;
 
-    AptValue* pArg = gAptActionInterpreter.stackAt(0);
-    const AptVirtualFunctionTable_Indices eType = pArg->getVtblIndex();
-
-    // A defined movie-clip handle (or a CIHNone), or a defined Object, is always true.
-    if ((eType == AptVFT_CharacterInstHandle && pArg->getIsDefined())
-        || eType == AptVFT_CIHNone
-        || (eType == AptVFT_Object && pArg->getIsDefined()))
+    AptValue* pValue = gAptActionInterpreter.stackAt(0);
+    if (pValue->isCIH() || pValue->isObject())
         return AptBoolean::Create(true);
-
-    // The shared `undefined` value is false.
-    if (pArg == gpUndefinedValue)
+    if (pValue == gpUndefinedValue)
         return AptBoolean::Create(false);
 
-    // A defined number -- or any other value whose numeric coercion is well-defined
-    // (not NaN) -- is true iff that number is non-zero.
-    const bool bNumber = (eType == AptVFT_Float || eType == AptVFT_Integer) && pArg->getIsDefined();
-    if (bNumber || !_isNaN(pArg))
-        return AptBoolean::Create(pArg->toFloat() != 0.0f);
-
-    // NaN bucket: a defined Boolean returns its own value.
-    if (eType == AptVFT_Boolean && pArg->getIsDefined())
-        return AptBoolean::Create(pArg->c_boolean()->GetBool());
-
-    // Under SWF v7 a defined, non-empty string is true; anything else is false.
-    const bool bString = (eType == AptVFT_StringValue || eType == AptVFT_StringObject)
-                      && pArg->getIsDefined();
-    if (!bString || AptGetSwfVersion() != 7)
-        return AptBoolean::Create(false);
-
-    // c_string() unwraps a boxed StringObject to its primitive String (identity for a
-    // raw StringValue); a non-empty embedded EAStringC coerces to true.
-    const bool bEmpty = pArg->c_string()->GetInternalString()->IsEmpty();
-    return AptBoolean::Create(!bEmpty);
+    if (!pValue->isFloat() && !pValue->isInteger())
+    {
+        if (_isNaN(pValue))
+        {
+            if (pValue->isBoolean())
+                return AptBoolean::Create(pValue->c_boolean()->GetBool());
+            // An empty string is false; so is every string before version 7.
+            if (pValue->isString() && gnAptSwfVersion == 7)
+                return AptBoolean::Create(!pValue->c_string()->GetInternalString()->IsEmpty());
+        }
+        else if (pValue->toFloat() != 0.0f)
+        {
+            return AptBoolean::Create(true);
+        }
+    }
+    else if (pValue->isFloat() || pValue->isInteger())
+    {
+        if (pValue->toFloat() != 0.0f)
+            return AptBoolean::Create(true);
+    }
+    return AptBoolean::Create(false);
 }
 
 // ARTIST uses the size-oriented condition-register form in both string callbacks.
@@ -289,32 +284,21 @@ void AptActionInterpreter::_FunctionAptActionAsciiToChar(AptActionInterpreter* p
 // otherwise, when the url ends in ".swf" (suffix stripped in place) or is empty,
 // the linker loads it into the target level.
 // ---------------------------------------------------------------------------
-void AptActionInterpreter::_FunctionAptActionGetUrl(AptActionInterpreter* pInterp,
-                                                    LocalContextT* pContext)
+void AptActionInterpreter::_FunctionAptActionGetUrl(AptActionInterpreter* pInterp, LocalContextT* pContext)
 {
-    // Two native four-byte string pointers follow at the aligned PC.
-    const char* const* pOperands = reinterpret_cast<const char* const*>(
-        (reinterpret_cast<uintptr_t>(pContext->mpProgramCounter) + 3u) & ~static_cast<uintptr_t>(3u));   // ARTIST: align to 4
-    pContext->mpProgramCounter = reinterpret_cast<const unsigned char*>(pOperands + 2);
+    // The address and the target follow the opcode at the next multiple of four.
+    const char* const* ppOperands = reinterpret_cast<const char* const*>((reinterpret_cast<uintptr_t>(pContext->mpProgramCounter) + 3) & ~3);
+    pContext->mpProgramCounter = reinterpret_cast<const unsigned char*>(ppOperands + 2);
 
-    const char* pUrl    = pOperands[0];
-    const char* pTarget = pOperands[1];
-
-    if (pInterp->isFSCommand(pUrl))
+    if (pInterp->isFSCommand(ppOperands[0]))
     {
-        pInterp->doFSCommand(pUrl, pTarget);
-        return;
+        pInterp->doFSCommand(ppOperands[0], ppOperands[1]);
     }
-
-    // Build a scoped EAStringC from the url buffer (the X360 InitFromBuffer; the dtor
-    // is the trailing DecreaseInternalRefCount). A url that ends in ".swf" (suffix
-    // removed) or that is empty triggers the linker load into the target level.
-    EAStringC strUrl(pUrl);
-    const bool bSwf = strUrl.EndWithRemoveIgnoreCase(".swf");
-    if (bSwf || strUrl.IsEmpty())
+    else
     {
-        EAStringC strTarget(pTarget);
-        GetTargetSim()->mpLinker->Load(&strUrl, strTarget);   // AptLinker::Load (the loadMovie member)
+        EAStringC url(ppOperands[0]);
+        if (url.EndWithRemoveIgnoreCase(".swf") || url.IsEmpty())
+            GetTargetSim()->mpLinker->Load(&url, EAStringC(ppOperands[1]));
     }
 }
 

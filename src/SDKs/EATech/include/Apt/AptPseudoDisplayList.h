@@ -36,13 +36,13 @@
 #include "SDKs/EATech/include/Apt/AptExport.h"
 #include "types.hpp"
 
-#include "SDKs/EATech/include/Apt/AptPseudoCIH.h"   // AptPseudoCIH_t (the node), gpAptPseudoDataPool
+#include "SDKs/EATech/include/Apt/AptPseudoCIH.h"   // AptPseudoCIH_t (the node), gpNonGCPoolManager
 #include "SDKs/EATech/Apt/DogmaAllocator.h"          // DOGMA_PoolManager
 
 // ---------------------------------------------------------------------------
 // The shared DOGMA pool the 20-byte display-list nodes are allocated from. The
 // X360 loads it from off_8324D808 (the same slot AptPseudoCIH.h / AptValueVector
-// / AptSingleListPolicy reference). gpAptPseudoDataPool (declared in
+// / AptSingleListPolicy reference). gpNonGCPoolManager (declared in
 // AptPseudoCIH.h) IS that slot -- constructed + wired by AptInit's
 // AptAllocatorInitialize @0x82ADD118 -- reused here by name so the same
 // underlying pool object backs every Apt family.
@@ -69,11 +69,11 @@ public:
     // class's operator new / sized operator delete, as AptPseudoCIH_t has them.
     static void* operator new(size_t luSize)
     {
-        return gpAptPseudoDataPool->Allocate(luSize);
+        return gpNonGCPoolManager->Allocate(luSize);
     }
     static void operator delete(void* lpList, size_t luSize)
     {
-        gpAptPseudoDataPool->Deallocate(lpList, luSize);
+        gpNonGCPoolManager->Deallocate(lpList, luSize);
     }
 
     // ClearList @ 0x82AEAFC8 -- walk mpHead->mpNext, destroying (~AptPseudoCIH_t)

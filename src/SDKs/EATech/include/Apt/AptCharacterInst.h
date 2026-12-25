@@ -28,7 +28,7 @@
 #include "SDKs/EATech/include/Apt/AptRenderItem.h"   // mpRenderItem + delegated accessors
 #include "SDKs/EATech/Apt/DogmaAllocator.h"          // DOGMA_PoolManager (the leaves' pool operator new / delete)
 
-extern DOGMA_PoolManager* gpAptSharedPtrPool;   // off_8324D808
+extern DOGMA_PoolManager* gpNonGCPoolManager;   // off_8324D808
 
 struct AptCharacter;
 struct AptNativeHash;

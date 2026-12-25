@@ -72,8 +72,8 @@
 //     gAptNullCXForm      X360 off_82F73388 -- the "no-op" AptCXForm singleton
 // Defined by the Apt runtime; declared extern here.
 // ---------------------------------------------------------------------------
-extern const AptMatrix  gAptIdentityMatrix;   // X360 flt_8324E2B0
-extern const AptCXForm  gAptNullCXForm;       // X360 off_82F73388
+extern AptMatrix  gAptIdentityMatrix;   // X360 flt_8324E2B0
+extern AptCXForm        gAptNullCXForm;       // X360 off_82F73388
 
 class AptRenderingContext
 {

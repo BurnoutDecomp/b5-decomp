@@ -36,25 +36,26 @@ extern bool         _isNaN(AptValue* pValue);
 // SubString @0x82AF3AE0 (0x15) -- AS substring(str, start, len).
 // Stack: [str, start, len] (len on top).
 // ---------------------------------------------------------------------------
-void AptActionInterpreter::_FunctionAptActionSubString(AptActionInterpreter* pInterp,
-                                                       LocalContextT* /*pContext*/)
+void AptActionInterpreter::_FunctionAptActionSubString(AptActionInterpreter* pInterp, LocalContextT* /*pContext*/)
 {
-    const int nLength = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1]->toInteger();
-    AptValue* pStartV = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];
-    AptValue* pStrV   = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 3];
+    AptValue* pLength = pInterp->stackAt(0);
+    AptValue* pStart  = pInterp->stackAt(1);
+    AptValue* pString = pInterp->stackAt(2);
 
-    int nStart = pStartV->toInteger() - 1;   // AS substring is 1-based
+    const int nLength = pLength->toInteger();
+    int nStart = pStart->toInteger() - 1;   // the script counts from one
     if (nStart < 0)
         nStart = 0;
 
-    EAStringC scratch;
-    const EAStringC* pSrc = AptValue::Get_ToString(pStrV, &scratch);
-    AptString* pResult = AptString::Create("");
-    if (nLength > 0)
-        *pResult->GetInternalString() = pSrc->UTF8_Mid(nStart, nLength);
+    EAStringC text;
+    const EAStringC* pText = AptValue::Get_ToString(pString, &text);
+    AptString* pResult = AptString::Create();
+    if (nLength == 0)
+        pResult->GetInternalString()->Clear();
     else if (nLength < 0)
-        *pResult->GetInternalString() = pSrc->UTF8_Mid(nStart);   // to the end
-    // nLength == 0 -> the empty string from Create("")
+        *pResult->GetInternalString() = pText->UTF8_Mid(nStart);   // to the end
+    else
+        *pResult->GetInternalString() = pText->UTF8_Mid(nStart, nLength);
 
     pInterp->stackPop(3);
     pInterp->stackPush(pResult);

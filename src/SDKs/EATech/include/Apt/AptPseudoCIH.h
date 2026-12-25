@@ -23,7 +23,7 @@
 //      +0x10  mpPrev       list link (zeroed by ctor)
 //
 //  The AptPseudoData_t (28 bytes) is allocated from the shared Apt DOGMA pool
-//  (gpAptPseudoDataPool == X360 off_8324D808, the same pool the other Apt
+//  (gpNonGCPoolManager == X360 off_8324D808, the same pool the other Apt
 //  display-list nodes use) and freed back to it by the dtor.
 // =====================================================================
 
@@ -42,7 +42,7 @@
 // AptAllocatorInitialize @0x82ADD118 (AptInit.cpp). (Sibling TUs declare the
 // same global under their own name; the single underlying object is shared.)
 // ---------------------------------------------------------------------------
-extern DOGMA_PoolManager* gpAptPseudoDataPool;   // off_8324D808
+extern DOGMA_PoolManager* gpNonGCPoolManager;   // off_8324D808
 
 // ---------------------------------------------------------------------------
 // The source character-info record AptPseudoCIH_t wraps. The ctor reads only
@@ -94,13 +94,13 @@ struct AptPseudoCIH_t
 
     static void* operator new(size_t luSize)
     {
-        return gpAptPseudoDataPool->Allocate(luSize);
+        return gpNonGCPoolManager->Allocate(luSize);
     }
 
     // The ARTIST node-delete paths return the sized block to its DOGMA pool.
     static void operator delete(void* lpNode, size_t luSize)
     {
-        gpAptPseudoDataPool->Deallocate(lpNode, luSize);
+        gpNonGCPoolManager->Deallocate(lpNode, luSize);
     }
 };
 

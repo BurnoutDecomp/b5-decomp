@@ -46,7 +46,7 @@
 #include "SDKs/EATech/include/Apt/AptCharacterHelper.h"      // _AptGetAnimationAtLevel
 #include "SDKs/EATech/include/Apt/AptCIH.h"                   // GetRootAnimation (DeriveFunctionAnimation)
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                  // DOGMA_PoolManager
-#include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h" // gpAptOperandStackPool
+#include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h" // gpNonGCPoolManager
 
 // GC leaf couplings (see header above) -- defined in AptGlobals.cpp, wired by
 // AptValueInitialize (AptInit.cpp).
@@ -334,7 +334,7 @@ void AptScriptFunctionBase::InitializeStaticData(const AptInitParmsT& rParms)
 {
     snRegisterBlockSize = rParms.iRegArraySize;
     spRegBlockBase = static_cast<AptValue**>(
-        gpAptOperandStackPool->Allocate(sizeof(AptValue*) * snRegisterBlockSize));
+        gpNonGCPoolManager->Allocate(sizeof(AptValue*) * snRegisterBlockSize));
     spRegBlockCurrentFrameBase = spRegBlockBase;
     for (int32_t i = 0; i < snRegisterBlockSize; ++i)
         spRegBlockBase[i] = gpUndefinedValue;
@@ -346,7 +346,7 @@ void AptScriptFunctionBase::ShutdownStaticData()
 {
     // Free the one flat block through the fixed anchor (dword_8324E3CC) -- the moving
     // window base may have advanced past it. x64: 8-byte slots (console 4*).
-    gpAptOperandStackPool->Deallocate(spRegBlockBase, sizeof(AptValue*) * snRegisterBlockSize);
+    gpNonGCPoolManager->Deallocate(spRegBlockBase, sizeof(AptValue*) * snRegisterBlockSize);
     spRegBlockBase             = 0;
     spRegBlockCurrentFrameBase = 0;
 }

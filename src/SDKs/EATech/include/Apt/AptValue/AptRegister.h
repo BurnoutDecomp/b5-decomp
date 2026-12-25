@@ -29,7 +29,7 @@
 // (mnIndex): the ctor zeroes it and Initialize stamps each slot with its position
 // in the file. Unlike the other non-GC value leaves (which pool through
 // gpNonGCPoolManager), AptRegister's storage comes from the shared Apt fixed-size
-// DOGMA pool gpAptSharedPtrPool (X360 off_8324D808 -- the same pool AptSharedPtr /
+// DOGMA pool gpNonGCPoolManager (X360 off_8324D808 -- the same pool AptSharedPtr /
 // AptActionQueue / the pseudo-display-list nodes use); the X360 Allocate/
 // Deallocate calls in all three owned bodies load it from off_8324D808.
 //
@@ -47,26 +47,26 @@
 
 #include "types.hpp"                                     // s32
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValueNoGC + AptVFT_Register
-#include "SDKs/EATech/include/Apt/AptSharedPtr.h"        // gpAptSharedPtrPool (off_8324D808)
+#include "SDKs/EATech/include/Apt/AptSharedPtr.h"        // gpNonGCPoolManager (off_8324D808)
 #include "SDKs/EATech/Apt/DogmaAllocator.h"              // DOGMA_PoolManager::Allocate/Deallocate
 
 class AptRegister : public AptValueNoGC
 {
 public:
-    // ---- pooled allocation (X360 off_8324D808 == gpAptSharedPtrPool) ------
+    // ---- pooled allocation (X360 off_8324D808 == gpNonGCPoolManager) ------
     // Scalar new/delete take/return a single 12-byte slot from the shared Apt
     // pool. The array forms use the size-saving idiom (stash the requested byte
     // size in a leading word so delete[] can recover it) -- combined with MSVC's
     // own array-length cookie this lays the heap array out exactly as the X360
     // Initialize / `vector deleting destructor' expect: [savedSize][count][slot0..].
-    static void* operator new(size_t size)             { return gpAptSharedPtrPool->Allocate(size); }
-    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
+    static void* operator new(size_t size)             { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
 
     static void* operator new[](size_t size)
     {
         // Stash the requested size in a leading word, hand back the region past
         // it (X360: Allocate(off_8324D808, size + 4); *p = size; return p + 1).
-        size_t* lpBlock = static_cast<size_t*>(gpAptSharedPtrPool->Allocate(size + sizeof(size_t)));
+        size_t* lpBlock = static_cast<size_t*>(gpNonGCPoolManager->Allocate(size + sizeof(size_t)));
         *lpBlock = size;
         return lpBlock + 1;
     }
@@ -76,7 +76,7 @@ public:
         // Recover the leading saved-size word and free the whole block (X360:
         // Deallocate(off_8324D808, p - 1, *(p - 1) + 4)).
         // ARTIST 0x82AE81B4/0x82AE81BC: both operands are formed from p (addi -4, lwz -4).
-        gpAptSharedPtrPool->Deallocate(static_cast<size_t*>(p) - 1, static_cast<size_t*>(p)[-1] + sizeof(size_t));
+        gpNonGCPoolManager->Deallocate(static_cast<size_t*>(p) - 1, static_cast<size_t*>(p)[-1] + sizeof(size_t));
     }
 
     // ---- register file lifecycle -----------------------------------------
@@ -91,8 +91,7 @@ public:
     // Register-file access for the stream parser (_parseStream resolves a serialized
     // Register constant record to &file[idx] when the file exists and idx < count):
     // the class-owned read of the fixed file the console addresses directly.
-    static AptRegister* GetFileEntry(s32 nIndex) { return &spRegisters[nIndex]; }
-    static bool         FileHolds(s32 nIndex)    { return spRegisters != 0 && nIndex < snRegisterCount; }
+    static AptRegister* GetFileEntry(s32 nIndex) { return spRegisters != 0 && nIndex < snRegisterCount ? &spRegisters[nIndex] : 0; }
 
 private:
     // [0x08] this slot's ordinal position in the register file. The ctor zeroes

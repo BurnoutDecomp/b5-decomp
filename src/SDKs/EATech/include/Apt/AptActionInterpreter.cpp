@@ -18,6 +18,10 @@
 
 // XDK size optimization matches ARTIST at 0x82AE3918 and 0x82AD4A98.
 
+#include "SDKs/EATech/include/Apt/AptValue/AptInteger.h"
+#include "SDKs/EATech/include/Apt/AptIntervalTimer.h"
+#include "SDKs/EATech/include/Apt/AptTarget.h"
+#include "SDKs/EATech/include/Apt/AptAnimationTarget.h"
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 #include "SDKs/EATech/include/Apt/Apt.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptLookup.h"       // AptLookup::GetIndex (Lookup indirection)
@@ -93,7 +97,7 @@ void AptActionInterpreter::stackPushIndirect(AptValue* pValue)
 #include "SDKs/EATech/include/Apt/AptValue/AptString.h"     // AptString::Create / GetInternalString
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"     // EAStringC
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                 // DOGMA_PoolManager::Deallocate
-#include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"  // gpAptOperandStackPool (off_8324D808)
+#include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"  // gpNonGCPoolManager (off_8324D808)
 #include <cstring>                                          // strncmp / strlen
 #include <cctype>    // isxdigit (the un-escape codec) / isalnum (the escape codec)
 #include <cstdlib>   // strtoul (the %XX decode)
@@ -125,15 +129,15 @@ const char* FSCOMMAND = "FSCommand:";
 AptActionInterpreter::~AptActionInterpreter()
 {
     if (createdObjectsStack.mppItems)
-        gpAptOperandStackPool->Deallocate(createdObjectsStack.mppItems, sizeof(AptValue*) * createdObjectsStack.mnCapacity);
+        gpNonGCPoolManager->Deallocate(createdObjectsStack.mppItems, sizeof(AptValue*) * createdObjectsStack.mnCapacity);
     if (thisStack.mppItems)
-        gpAptOperandStackPool->Deallocate(thisStack.mppItems, sizeof(AptValue*) * thisStack.mnCapacity);
+        gpNonGCPoolManager->Deallocate(thisStack.mppItems, sizeof(AptValue*) * thisStack.mnCapacity);
     if (setTargetStack.mppItems)
-        gpAptOperandStackPool->Deallocate(setTargetStack.mppItems, sizeof(AptValue*) * setTargetStack.mnCapacity);
+        gpNonGCPoolManager->Deallocate(setTargetStack.mppItems, sizeof(AptValue*) * setTargetStack.mnCapacity);
     if (withStack.mppItems)
-        gpAptOperandStackPool->Deallocate(withStack.mppItems, sizeof(AptValue*) * withStack.mnCapacity);
+        gpNonGCPoolManager->Deallocate(withStack.mppItems, sizeof(AptValue*) * withStack.mnCapacity);
     if (mOperandStack.mppItems)
-        gpAptOperandStackPool->Deallocate(mOperandStack.mppItems, sizeof(AptValue*) * mOperandStack.mnCapacity);
+        gpNonGCPoolManager->Deallocate(mOperandStack.mppItems, sizeof(AptValue*) * mOperandStack.mnCapacity);
 }
 
 // ARTIST 0x82AE3A90. Each scoped stack and the operand stack own their storage.
@@ -442,28 +446,36 @@ void _unEscape(AptNativeString& rString)
 
 const char* AptActionInterpreter::urlDecode(const char* pStream, EAStringC* pOutKey, EAStringC* pOutValue)
 {
-    *pOutKey   = "";
-    *pOutValue = "";
-    if (!pStream)
-        return 0;
+    const char* p = pStream;
+    const char* pEquals = 0;
 
-    const char* p     = pStream;
-    const char* pEq   = 0;
-    for (; *p && *p != '&'; ++p)
+    pOutKey->Clear();
+    pOutValue->Clear();
+    if (pStream)
     {
-        if (*p == '=')
-            pEq = p;
+        for (; p; ++p)
+        {
+            if (*p == 0 || *p == '&')
+                break;
+            if (*p == '=')
+                pEquals = p;
+        }
     }
 
-    if (!pEq)
-        return 0;   // no '=' -> no pair
-
-    pOutKey->Append(pStream, static_cast<uint32_t>(pEq - pStream));
-    _unEscape(*pOutKey);
-    pOutValue->Append(pEq + 1, static_cast<uint32_t>(p - (pEq + 1)));
-    _unEscape(*pOutValue);
-    if (*p == '&')
-        ++p;
+    if (pStream && pEquals)
+    {
+        pOutKey->Append(pStream, static_cast<uint32_t>(pEquals - pStream));
+        _unEscape(*pOutKey);
+        const char* pValue = pEquals + 1;
+        pOutValue->Append(pValue, static_cast<uint32_t>(p - pValue));
+        _unEscape(*pOutValue);
+        if (*p == '&')
+            ++p;
+    }
+    else
+    {
+        p = 0;
+    }
     return p;
 }
 
@@ -476,29 +488,75 @@ const char* AptActionInterpreter::urlDecode(const char* pStream, EAStringC* pOut
 // `undefined` when the table is full or the period arg is undefined).
 // cbCallMethod_clearInterval @0x82AE3AE0 -- clearInterval(id): tear down the timer
 // slot whose id matches the integer argument.
-//
-// Both index the AptIntervalTimer slot by its setup-path fields -- now the NAMED
-// AptIntervalTimer.h members mpCBFunction (+0x04) / mpContext (+0x10) / miId (+0x20).
-// The slot manipulation lives with the timer table (SetIntervalImpl /
-// ClearIntervalImpl, AptIntervalTimer.cpp); the entry layer here reads the args off
-// the native-arg stack faithfully.
 // ---------------------------------------------------------------------------
 
 AptValue* AptActionInterpreter::cbCallMethod_setInterval(AptValue* /*pThis*/, int nArgCount)
 {
-    // Per the asm (r6 = arg[count-1]): the CALLBACK is at native-arg depth count-1, and
-    // the defined-guard tests THAT slot (it is bound as the timer callback). The period
-    // (count-2, r28) is read + toFloat'd inside the interval-table setup.
-    AptValue* pCallback = gAptActionInterpreter.stackAt(0);
-    if (!pCallback->getIsDefined())
+    AptValue* pFunction = gAptActionInterpreter.stackAt(0);
+    AptValue* pInterval = gAptActionInterpreter.stackAt(1);
+    int       nUsed     = 2;
+    if (!pFunction->getIsDefined())
         return gpUndefinedValue;
-    return SetIntervalImpl(pCallback, nArgCount);   // the interval-table setup body
+
+    const int nId = AptIntervalTimer::GenerateId();
+    int i;
+    for (i = 0; i < GetTargetSim()->GetAnimationTarget()->mnNumIntervalTimers; ++i)
+    {
+        if (!GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mpActiveValue)
+        {
+            GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mpActiveValue = 1;
+            GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mpContext = gpUndefinedValue;
+
+            // An object and a method name take the place of a function.
+            if (!pFunction->isScriptFunction() && !pFunction->isNativeFunction())
+            {
+                AptValue* pContext = pFunction;
+                pInterval = gAptActionInterpreter.stackAt(2);
+                pFunction = pContext->findChild(static_cast<AptString*>(gAptActionInterpreter.stackAt(1))->GetInternalString(), 0);
+                GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mpContext = pContext;
+                nUsed = 3;
+            }
+
+            GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mpCBFunction = pFunction;
+            GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mpCBFunction->AddRef();
+            GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mpContext->AddRef();
+            GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mfInterval = pInterval->toFloat();
+            GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mfElapsed = GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mfInterval;
+            GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].miId = nId;
+
+            if (nArgCount > nUsed)
+            {
+                for (int j = 0; j < nArgCount - nUsed; ++j)
+                    GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mParams.push(gAptActionInterpreter.stackAt(j + nUsed));
+            }
+            break;
+        }
+    }
+
+    if (i == GetTargetSim()->GetAnimationTarget()->mnNumIntervalTimers)
+        return gpUndefinedValue;   // no free timer
+    return AptInteger::Create(nId);
 }
 
 AptValue* AptActionInterpreter::cbCallMethod_clearInterval(AptValue* /*pThis*/, int /*nArgCount*/)
 {
-    AptValue* pIdArg = gAptActionInterpreter.stackAt(0);
-    if (pIdArg->getIsDefined())
-        ClearIntervalImpl(pIdArg->toInteger());   // the interval-table teardown body
+    AptValue* pId = gAptActionInterpreter.stackAt(0);
+    if (pId->getIsDefined())
+    {
+        const int nId = pId->toInteger();
+        for (int i = 0; i < GetTargetSim()->GetAnimationTarget()->mnNumIntervalTimers; ++i)
+        {
+            if (GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mpActiveValue
+                && GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].miId == nId)
+            {
+                GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mpCBFunction->Release();
+                if (GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mpContext)
+                    GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mpContext->Release();
+                GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].mpActiveValue = 0;
+                GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].CleanParams();
+                GetTargetSim()->GetAnimationTarget()->GetIntervalTimers()[i].miId = 0;
+            }
+        }
+    }
     return gpUndefinedValue;
 }

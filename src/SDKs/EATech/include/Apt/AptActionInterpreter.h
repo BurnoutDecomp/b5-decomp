@@ -78,10 +78,6 @@ public:
     typedef void (*AptActionHandler)(AptActionInterpreter* pInterp, LocalContextT* pContext);
     static AptActionHandler sGlobalTable[256];
 
-    // Populate sGlobalTable from the extracted map (the console ships it as static
-    // data; here it is filled at startup -- equivalent result). Unbuilt opcodes get
-    // the no-op stub until their handlers are reconstructed.
-    static void InitDispatchTable();
     static void _FunctionAptActionStub(AptActionInterpreter* pInterp, LocalContextT* pContext);
 
     // ---- the execution loop (runStream @0x81BD50) ------------------------
@@ -284,20 +280,8 @@ public:
     // node value. Body in AptActionInterpreterInterpHelpers.cpp.
     static AptNativeHash* GetNodeFrameContextHash(AptValue* pContext);
 
-    // HashLookupName -- AptNativeHash::Lookup over the resolved method-name slot (the
-    // Extension-typed name path of CallMethod); null hash yields no value. Static: reads
-    // only the hash + slot args. Body in AptActionInterpreterInterpHelpers.cpp.
-    static AptValue* HashLookupName(AptNativeHash* pHash, EAStringC** pNameSlot);
-
-    // NameEquals (console Burnout_X360_Artist_0040_0 = EAStringC::operator==) -- does the
-    // resolved method-name slot equal the constant key? Null-guarded. Static: reads only
-    // the slot + constant. Body in AptActionInterpreterInterpHelpers.cpp.
-    static bool NameEquals(EAStringC** pNameSlot, const EAStringC* pConst);
-
-    // HasMember (console sub_82AE4058) -- does pValue (or, for object/CIH-typed values,
-    // its prototype) hold a member keyed by *pNameSlot? Static: reads only the value +
-    // name-slot args. Body in AptActionInterpreterInterpHelpers.cpp.
-    static bool HasMember(AptValue* pValue, EAStringC** pNameSlot);
+    // HasMember (0x82AE4058, unnamed): a prototype, or the prototype of an object or a clip, has the member.
+    static bool HasMember(AptValue* pValue, const EAStringC* pName);
 
     // _createObject @0x82B08088 -- the AS `new ClassName(args...)` value-materialiser.
     // Resolves the class value pClassName under (pScope, pTarget) via getVariable; if
@@ -309,7 +293,7 @@ public:
     // nArrayLenHint doubles as the constructor argument count. Returns the new value
     // (caller owns the construction ref) or null when the class cannot be constructed.
     AptValue* _createObject(AptValue* pScope, AptValue* pTarget, const EAStringC* pClassName,
-                            int nArrayLenHint, char bConstruct);
+                            int nArgs, bool bConstruct);
 
     // isFSCommand @0x82AD9148 / doFSCommand @0x82AD91A0 -- the AS getURL "FSCommand:"
     // host-callback path: detect the "FSCommand:" url prefix and dispatch the
@@ -333,13 +317,6 @@ public:
     // cbCallMethod_clearInterval @0x82AE3AE0 -- clearInterval(id): find + tear down
     // the timer slot whose id matches the (integer) argument.
     static AptValue* cbCallMethod_clearInterval(AptValue* pThis, int nArgCount);
-
-    // SetIntervalImpl / ClearIntervalImpl -- the interval-table work of
-    // cbCallMethod_setInterval @0x82B019D8 / _clearInterval @0x82AE3AE0 past their arg
-    // guards. Static: they touch only the interval table + native-arg stack, no this.
-    // Bodies in AptIntervalTimer.cpp.
-    static AptValue* SetIntervalImpl(AptValue* pCallback, int nArgCount);
-    static void      ClearIntervalImpl(int nId);
 
     // ---- ActionScript opcode handlers (static; (interpreter, context)) ----
     // The bytecode dispatch registers these by opcode. Each is a static function

@@ -319,26 +319,22 @@ void AptUpdate(int nElapsedMs, int nDepthLayerMask, int nMaxBankedFrames)
     }
     else
     {
-        AptAnimationTarget* pAnim = gpAptTarget->mpAnimationTarget;
-        AptCIH* pRootNode = pAnim->mDisplayList.mpHead->mpFirst;
-        if (pRootNode != 0
-            && (pRootNode->GetCharacterInst()->mnType) == 9)   // x64 low-6-bit tag
+        if (gpAptTarget->GetAnimationTarget()->mDisplayList.mpHead->GetFirstItem() != 0
+            && gpAptTarget->GetAnimationTarget()->mDisplayList.mpHead->GetFirstItem()->GetCharacterInst()->mnType == 9)
         {
             if (AptUpdateRunTargetFrames(nElapsedMs, nDepthLayerMask, nMaxBankedFrames))
                 AptUpdateRecordFrame();
         }
         else
         {
-            // No live movie root yet: keep the loader/linker pumping and advance the
-            // frame counter so pending imports still resolve.
+            // No movie at the root yet: keep the linker and the frame counter going.
             gpAptTarget->mpLinker->Update();
             ++gAptInputRecorderTag;
-            pAnim->mnQueuedInputsCount = 0;
+            gpAptTarget->GetAnimationTarget()->mnQueuedInputsCount = 0;
         }
     }
 
-    if (gpValuesToRelease != 0)
-        gpValuesToRelease->ReleaseValues();
+    gpValuesToRelease->ReleaseValues();
     if (gbAptZombiesDirty)
     {
         AptGC::CleanUnreachable();

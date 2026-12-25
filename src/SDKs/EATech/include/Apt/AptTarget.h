@@ -108,6 +108,7 @@ struct AptTarget
     ~AptTarget() { Shutdown(); }
 
     // Pool blocks of 0x30 bytes from 0x8324D808.
+    static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }   // 0x82B00410
     static void operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
 };
 
@@ -146,8 +147,8 @@ extern int gAptTargetInstanceCount;     // X360 dword_8324E57C
 //       the three context globals, tear it down (AptTarget::Shutdown) and free it.
 // ---------------------------------------------------------------------------
 AptTarget* AptCreateTargetInstance(const AptTargetInitParams* pParams);
-AptTarget* AptChangeTargetInstance(AptTarget* pTarget);
-bool       AptDestroyTargetInstance(AptTarget* pTarget);
+void       AptChangeTargetInstance(AptTarget* pTarget);
+void       AptDestroyTargetInstance(AptTarget* pTarget);
 
 // ---------------------------------------------------------------------------
 // The per-frame update drivers (bodies in AptUpdate.cpp).

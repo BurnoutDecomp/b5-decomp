@@ -71,78 +71,25 @@ AptNativeHash* AptActionInterpreter::GetNodeFrameContextHash(AptValue* pContext)
 extern AptValue* gpUndefinedValue;   // off_8324D814 (AptValueConvert.cpp)
 
 // ---------------------------------------------------------------------------
-// AptInterp_HasMember @0x82AE4058 -- does pValue (or, for object/CIH-typed values,
-// its prototype) hold a member keyed by *pNameSlot? A Prototype-typed (tag 20)
-// defined value is probed directly; an Object (19) / CharacterInstHandle (12) /
-// CIHNone (37) value is stepped one link up its __proto__ chain first; any other
-// type has no member. pNameSlot is the (object+8) method-name slot the console reads
-// -- an EAStringC* worth of storage, passed straight to AptNativeHash::Lookup.
+// HasMember (0x82AE4058, unnamed): whether a prototype, or the prototype of an object or a clip, has the member.
 // ---------------------------------------------------------------------------
-bool AptActionInterpreter::HasMember(AptValue* pValue, EAStringC** pNameSlot)
+bool AptActionInterpreter::HasMember(AptValue* pValue, const EAStringC* pName)
 {
-    const AptVirtualFunctionTable_Indices eType = pValue->getVtblIndex();  // (a1[1]<<25)>>25
-    const bool bDefined = pValue->getIsDefined();                          // (a1[1]>>27)&1
-
-    // console v6: a defined Prototype-typed value is probed directly (LABEL_17).
-    bool bDirect = (eType == AptVFT_Prototype && bDefined);
-    if (!bDirect)
+    if (!pValue->isPrototype())
     {
-        // console v7/v8: object / CIH / CIHNone -> step up one __proto__ link.
-        const bool bStepProto =
-            (eType == AptVFT_CharacterInstHandle && bDefined)   // tag 12
-         || (eType == AptVFT_CIHNone)                           // tag 37
-         || (eType == AptVFT_Object && bDefined);               // tag 19
-        if (!bStepProto)
-            return false;                                       // console v4 = 0
-
-        // console LABEL_14: v9 = GetNativeHashVirtual(); pValue = v9 ? *(v9+8) : 0.
-        AptNativeHash* const pHash = pValue->GetNativeHashVirtual();
-        pValue = pHash ? pHash->mp__Proto__ : 0;          // console *(v9 + 8)
+        if (!pValue->isCIH() && !pValue->isObject())
+            return false;
+        AptNativeHash* pHash = pValue->GetNativeHashVirtual();
+        pValue = pHash ? pHash->Get__Proto__() : 0;
     }
 
-    // console LABEL_17: probe the (resolved) value's own hash for the name.
-    // (Null-slot guard: the console never passes a null/empty name slot here; an x64
-    // caller path can -- the same deliberate hardening as NameEquals, cdb-proven.)
-    if (pValue && pNameSlot && *reinterpret_cast<void* const*>(pNameSlot))
+    if (pValue)
     {
-        AptNativeHash* const pHash = pValue->GetNativeHashVirtual();   // (*(*a1+8))(a1)
+        AptNativeHash* pHash = pValue->GetNativeHashVirtual();
         if (pHash)
-            return pHash->Lookup(*reinterpret_cast<const EAStringC*>(pNameSlot)) != 0;
+            return pHash->Lookup(*pName) != 0;
     }
     return false;
-}
-
-// ---------------------------------------------------------------------------
-// AptInterp_NameEquals @0x82AD85D8 (Burnout_X360_Artist_0040_0) -- the resolved
-// method-name slot equals the constant key. This is EAStringC::operator== over the
-// slot (treated as an EAStringC) and the constant: same StringDataC pointer (fast
-// path) or same length + byte-equal buffer. The console uses it to test the resolved
-// method name against the apply/call/empty-method/this sentinels.
-// ---------------------------------------------------------------------------
-bool AptActionInterpreter::NameEquals(EAStringC** pNameSlot, const EAStringC* pConst)
-{
-    // The slot address is punned as an EAStringC (its one data member IS the stored
-    // pointer). A NULL stored pointer means "no resolved name": the console never
-    // holds raw null here (its strings carry the empty-string sentinel data block),
-    // but the x64 CallMethod path can leave the slot null before any name resolves --
-    // operator== would then deref null reading the length word (the 2026-07-05
-    // FADE_IN-window AV, cdb-verified stack: EAStringC::operator== <- NameEquals <-
-    // _FunctionAptActionCallMethod <- DictCallMethodPop). Null slot == "not this name".
-    if (pNameSlot == 0 || *reinterpret_cast<void* const*>(pNameSlot) == 0)
-        return false;
-    return *reinterpret_cast<const EAStringC*>(pNameSlot) == *pConst;
-}
-
-// ---------------------------------------------------------------------------
-// AptInterp_HashLookupName -- AptNativeHash::Lookup over the resolved method-name
-// slot. CallMethod's Extension-typed (tag 29) name path resolves the method through
-// the object's own native hash by this slot; a null hash yields no value.
-// ---------------------------------------------------------------------------
-AptValue* AptActionInterpreter::HashLookupName(AptNativeHash* pHash, EAStringC** pNameSlot)
-{
-    if (!pHash)
-        return 0;
-    return pHash->Lookup(*reinterpret_cast<const EAStringC*>(pNameSlot));
 }
 
 // ---------------------------------------------------------------------------
@@ -341,31 +288,28 @@ void AptActionInterpreter::valueToObject(AptValue* pScope, AptValue* pTarget,
 // ---------------------------------------------------------------------------
 void AptActionInterpreter::loadVariables(AptValue* pScope, AptValue* pTarget, EAStringC* pURL)
 {
-    AptActionInterpreter* const pInterp = this;
-    AptValue* const pLoaded = pURL ? gAptFuncs.pfnLoadVariables(pURL->GetBuffer())
-                                   : gAptFuncs.pfnLoadVariablesNULL();
+    AptValue* pLoaded;
+    if (pURL == 0)
+        pLoaded = gAptFuncs.pfnLoadVariablesNULL();
+    else
+        pLoaded = gAptFuncs.pfnLoadVariables(pURL->GetBuffer());
 
-    EAStringC strBody;                                  // console v13 = &unk_82F72FF8 (empty)
-    if (pLoaded)
-        pLoaded->Append_ToString(&strBody);             // console AptValue::Append_ToString(v7, &v13)
+    EAStringC body;
+    pLoaded->Append_ToString(&body);
 
-    EAStringC strKey;                                   // console v11
-    EAStringC strValue;                                 // console v12
-    // console: for ( i = urlDecode(this, body+8, &key, &val); i; i = urlDecode(...) )
-    for (const char* p = pInterp->urlDecode(strBody.GetBuffer(), &strKey, &strValue);
-         p != 0;
-         p = pInterp->urlDecode(p, &strKey, &strValue))
+    EAStringC key;
+    EAStringC value;
+    const char* pStream = urlDecode(body.GetBuffer(), &key, &value);
+    while (pStream)
     {
-        // console: a non-empty key (v11 != the empty sentinel) -> store key = value.
-        if (strKey.GetInternalSize() != 0)
+        if (!key.IsEmpty())
         {
-            AptString* const pStr = AptString::Create("");          // console AptString::Create(&unk_820046A7)
-            *pStr->GetInternalString() = strValue;                  // console EAStringC::operator=(v9+8, &v12)
-            pInterp->setVariable(pScope, pTarget, &strKey, pStr, 1, 1, 0);
+            AptString* pString = AptString::Create();
+            *pString->GetInternalString() = value;
+            setVariable(pScope, pTarget, &key, pString, 1, 1, 0);
         }
+        pStream = urlDecode(pStream, &key, &value);
     }
-    // strKey/strValue/strBody auto-release on scope exit (console explicit
-    // DecreaseInternalRefCount of v12/v11/v13).
 }
 
 // ---------------------------------------------------------------------------
@@ -413,7 +357,7 @@ void AptActionInterpreter::_doEnumerate(AptValue* pScope, AptValue* pTarget)
             if (pItem->mKey.EqualNoCase(StringPool::saConstant[0]) || pItem->mKey.EqualNoCase(StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE]))   // without case, 0x82AD8700
                 continue;
 
-            AptString* const pStr = AptString::Create("");           // console AptString::Create(&unk_820046A7)
+            AptString* const pStr = AptString::Create();           // console AptString::Create(&unk_820046A7)
             *pStr->GetInternalString() = pItem->mKey;                // console EAStringC::operator=(v12+2, key)
             pInterp->stackPush(pStr);
         }

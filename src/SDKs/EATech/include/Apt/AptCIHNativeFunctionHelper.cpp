@@ -63,7 +63,7 @@
 #include "SDKs/EATech/include/Apt/AptLinker.h"                    // AptLinker::Load (loadMovie)
 #include "SDKs/EATech/include/Apt/AptFile.h"                      // mFileName (getBytesTotal)
 #include "SDKs/EATech/include/Apt/AptValue/AptFloat.h"            // AptFloat::Create (getBytesTotal)
-#include "SDKs/EATech/Apt/DogmaAllocator.h"                       // gpAptPseudoDataPool (the TextFormat pool)
+#include "SDKs/EATech/Apt/DogmaAllocator.h"                       // gpNonGCPoolManager (the TextFormat pool)
 
 AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_gotoAndPlay = 0;   // ARTIST 0x8324E440
 AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_gotoAndStop = 0;   // ARTIST 0x8324E43C
@@ -330,8 +330,9 @@ AptCharacter* findCharacterInLibrary(AptCIH* pNode, EAStringC* pName, bool bSear
         }
     }
 
-    if (pNode->GetDisplayListParent())
-        return findCharacterInLibrary(pNode->GetDisplayListParent(), pName, true);
+    AptCIH* pParent = pNode->GetDisplayListParent();
+    if (pParent)
+        return findCharacterInLibrary(pParent, pName, true);
     return 0;
 }
 
@@ -580,10 +581,10 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_localToGlobal(AptValue* pContext, 
 // ---------------------------------------------------------------------------
 // The shared Apt pseudo-data DOGMA pool (X360 off_8324D808; storage HOMED in
 // AptGlobals.cpp, wired at AptInit) the text-format records are allocated from --
-// the same gpAptPseudoDataPool the sibling Apt TUs (AptActionQueue /
+// the same gpNonGCPoolManager the sibling Apt TUs (AptActionQueue /
 // AptAnimationTarget) declare.
 // ---------------------------------------------------------------------------
-extern DOGMA_PoolManager* gpAptPseudoDataPool;   // off_8324D808
+extern DOGMA_PoolManager* gpNonGCPoolManager;   // off_8324D808
 
 // ---------------------------------------------------------------------------
 // TextFormat::copyTextFormatObj @0x82AE5820 (the X360 callee of get/setTextFormat)

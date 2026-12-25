@@ -109,13 +109,14 @@ EA::Thread::ThreadId gAptSimThreadId = EA::Thread::ThreadId();
 // ARTIST 0x82F733B0. Shared temporary for bytecode string lookups.
 AptNativeString gstrTempString;
 
+// Which sides are up. Statics of this unit: ARTIST reaches the second from the first (0x82B0C300, 0x82B0C194).
+static int gbAptUpdateInitDone;   // dword_8324E50C
+static int gbAptRenderInitDone;   // dword_8324E510
+
 namespace
 {
     // ---- the once-only init guard (dword_8324E6E0) -------------------------
     volatile LONG gbAptCommonInitDone = 0;   // dword_8324E6E0
-    // ---- the render / sim "initialized" latches ----------------------------
-    int gbAptRenderInitDone = 0;   // dword_8324E510
-    int gbAptUpdateInitDone = 0;   // dword_8324E50C
     EA::Thread::AtomicUint32 gAptThreadIdLock;   // unk_8324E724
 
     // (the deferred-release vector: the ONE off_8324E51C global gpValuesToRelease
@@ -128,18 +129,9 @@ namespace
     unsigned char gbAptUpdateFlag393 = 0;   // byte_8324E393
 
     EA::Thread::Mutex gAptUpdateRenderMutex;
-
-    // The DOGMA sized-free hook slot's signature is (void*, unsigned) while
-    // DOGMA_FreeSized takes size_t; a thin adapter forwards it (x64: unsigned !=
-    // size_t -- a straight fn-ptr assign would not type-check).
-    void AptDogmaFreeSizedHook(void* pBlock, unsigned nBytes)
-    {
-        DOGMA_FreeSized(pBlock, static_cast<size_t>(nBytes));
-    }
 } // namespace
 
 // The shared fixed-size pool handle (off_8324D808). Defined in AptGlobals.cpp.
-extern DOGMA_PoolManager* gpAptPseudoDataPool;   // off_8324D808
 
 // The ONE deferred-release vector pointer (off_8324E51C; console symbol
 // gValuesToRelease). Defined in AptGlobals.cpp; allocated + family-(B)-constructed
@@ -147,7 +139,6 @@ extern DOGMA_PoolManager* gpAptPseudoDataPool;   // off_8324D808
 extern AptValueVector* gpValuesToRelease;   // off_8324E51C
 
 // The DOGMA sized-free hook (dword_8324E820) the update-init installs when null.
-extern void (*gpAptGCTableFree)(void* p, unsigned nBytes);   // dword_8324E820 (AptGlobals.cpp)
 
 // byte_8324E392 -- the mouse-wheel default flag (AptGlobals.cpp).
 extern bool gAptDefaultTextMouseWheelEnabled;   // byte_8324E392
@@ -169,10 +160,6 @@ extern AptUserFunctions gAptFuncs;
 // Defined in AptGlobals.cpp; wired here. (off_8324D834 -- the GC value pool -- is
 // gpGCPoolManager, declared by the AptDefine.h include above; the extra `void*
 // gpAptValueGCPool` view of that same slot was RETIRED 2026-08-11, see AptGlobals.cpp.)
-extern DOGMA_PoolManager* gpAptOperandStackPool;   // off_8324D808 (operand-stack arrays)
-extern DOGMA_PoolManager* gpAptRenderManagerPool;  // off_8324D808
-extern DOGMA_PoolManager* gpAptSharedPtrPool;      // off_8324D808
-extern DOGMA_PoolManager* gpAptSingleListPool;     // off_8324D808
 
 // ARTIST 0x82B0AC08. Tear down the shared Apt runtime.
 void AptCommonShutdown();
@@ -205,55 +192,13 @@ extern unsigned int gAptDeferredReleaseCapacity;  // ARTIST 0x82F73004
 // (minSize 4, maxSize 256, 0/0/0, bTrackOutsideAllocations 1) are transcribed from
 // the @0x82ADD118 asm.
 // ===========================================================================
-namespace
-{
-    DOGMA_PoolManager*      s_pDogmaPool = 0;   // off_8324D808
-    AptValueGC_PoolManager* s_pGCPool    = 0;   // off_8324D834
-
-    void WireAllocatorGlobals()
-    {
-        // The five operand/pseudo/render/shared/single-list pool aliases all point at
-        // the one shared DOGMA pool (faithful: X360 off_8324D808).
-        gpAptOperandStackPool  = s_pDogmaPool;
-        gpAptPseudoDataPool    = s_pDogmaPool;
-        gpAptRenderManagerPool = s_pDogmaPool;
-        gpAptSharedPtrPool     = s_pDogmaPool;
-        gpAptSingleListPool    = s_pDogmaPool;
-
-        // The non-GC value pool (AptDefine.h gpNonGCPoolManager) also aliases the DOGMA
-        // pool; the GC value pool pointer (gpGCPoolManager) points at the AptValueGC pool.
-        // gpGCPoolManager IS the console slot off_8324D834 -- the single store below is
-        // the console's `off_8324D834 = <the constructed pool>` (AptAllocatorInitialize
-        // @0x82ADD118). Every consumer (the Apt operator new/delete family, AptGC::CleanAll,
-        // ReplaceReferences, AptAnimationTarget::CleanRemList) reads this one pointer;
-        // the second `gpAptValueGCPool` store that used to sit here was retired 2026-08-11
-        // together with its (empty) namespace-scope twin -- see AptGlobals.cpp.
-        gpNonGCPoolManager = s_pDogmaPool;
-        gpGCPoolManager    = s_pGCPool;
-    }
-}
-
-void* AptAllocatorInitialize(int nGcMain, int nGcOvf, int nDogmaMain, int nDogmaOvf)
+void AptAllocatorInitialize(int nGcMain, int nGcOvf, int nDogmaMain, int nDogmaOvf)
 {
     AptValueGC_PoolManager::StaticInitialize();
 
-    // mem = dword_8324E818(48); off_8324D808 = DOGMA_PoolManager(mem, ...).
-    void* lpDogmaMem = gAptFuncs.pfnMemAlloc(sizeof(DOGMA_PoolManager));   // console 48; x64 sizeof
-    s_pDogmaPool = lpDogmaMem
-                       ? ::new (lpDogmaMem) DOGMA_PoolManager(nDogmaMain, nDogmaOvf,
-                                                            /*minSize*/ 4, /*maxSize*/ 256,
-                                                            /*nOffsetToStoreNextInFreeItem*/ 0,
-                                                            /*bStoreFreeBlockSize*/ false,
-                                                            /*nOffsetToStoreSizeInFreeItem*/ 0,
-                                                            /*bTrackOutsideAllocations*/ true)
-                       : 0;
-
-    // mem2 = dword_8324E818(48); off_8324D834 = AptValueGC_PoolManager(mem2, gcMain, gcOvf).
-    void* lpGCMem = gAptFuncs.pfnMemAlloc(sizeof(AptValueGC_PoolManager));   // console 48; x64 sizeof
-    s_pGCPool = lpGCMem ? ::new (lpGCMem) AptValueGC_PoolManager(nGcMain, nGcOvf) : 0;
-
-    WireAllocatorGlobals();
-    return s_pGCPool;
+    // Minimum 4, maximum 256, the free link at offset 0, no stored size, outside allocations tracked.
+    gpNonGCPoolManager = new DOGMA_PoolManager(nDogmaMain, nDogmaOvf, 4, 256, 0, false, 0, true);
+    gpGCPoolManager = new AptValueGC_PoolManager(nGcMain, nGcOvf);
 }
 
 void AptSetRenderThreadID()
@@ -277,6 +222,12 @@ void AptSetSimulationThreadID()
 // ARTIST 0x82AE91F0. Initialize the shared animation and string data, then
 // construct the deferred-release vector in the shared DOGMA pool.
 // ARTIST uses one epilogue for both outcomes of the allocation.
+// The free function of a host that gives none (0x82AD9030).
+static void AptDefaultMemFreeSize(void* pBlock, unsigned int /*nBytes*/)
+{
+    gAptFuncs.pfnMemFree(pBlock);
+}
+
 void AptCommonInitialize(const AptInitParmsT* pConfig)
 {
     _InterlockedExchange(&gbAptCommonInitDone, 1);
@@ -318,7 +269,6 @@ extern AptValue* gpAptStringObject;           // off_8324D82C  ("")
 extern AptValue* gpObjRegistrationFunc;       // off_8324D748  (the Object.registerClass native fn)
 extern AptValue* gpAptFunctionPrototypeRoot;  // dword_8324E4EC (the builtin prototype root)
 extern AptValue* gpAptRootTargetMC;           // dword_8324D830 (the root-prototype mirror store)
-extern AptValue* gpAptDestroyedClipValue;     // dword_8324D818 (the MovieClip-prototype pin)
 extern AptValue* gpAptCurrentTargetMC;        // dword_8324D818 (SECOND view of the same console slot)
 extern AptNativeHash* gpAptClassRegistry;     // dword_8324E2D4 (AptObject.cpp)
 extern AptValue* gpAptFnSetInterval;          // off_8324D828 (AptGlobals.cpp; AptCIH::objectMemberLookup reads it)
@@ -334,237 +284,181 @@ static AptValue* gpAptFnASSetPropFlags = 0;
 // The registerClass native is AptObject::RegisterClassNative (AptObject.cpp;
 // X360 sub_82AF6A38); its declaration arrives with AptObject.h below.
 
-int AptValueInitialize()
+// ARTIST 0x82AF6B68 (unnamed): the nine built-in classes of the global object, their prototypes and Object.registerClass.
+void AptRegisterBuiltInClasses()
 {
-    if (gpUndefinedValue == 0)
-        gpUndefinedValue = new AptNone();   // pooled operator new (gpNonGCPoolManager)
-                                            // the SAME console slot (one object, two names)
+    AptNativeHash* const pGlobals = gpAptGlobalFallback->GetNativeHashVirtual();
+
+    gpValuesToRelease->ReleaseValues();   // bootstrap-entry drain (off_8324E51C)
+
+    // ARTIST 0x82AF6B68 uses the initialized StringPool slots directly.
+    const EAStringC* const lakNames[9] =
+    {
+        StringPool::GetString(StringPool::KU_NAME_OBJECT),
+        StringPool::GetString(StringPool::KU_NAME_ARRAY),
+        StringPool::GetString(StringPool::KU_NAME_COLOR),
+        StringPool::GetString(StringPool::KU_NAME_DATE),
+        StringPool::GetString(StringPool::KU_NAME_TEXTFORMAT),
+        StringPool::GetString(StringPool::KU_NAME_MOVIECLIP),
+        StringPool::GetString(StringPool::KU_NAME_XML),
+        StringPool::GetString(StringPool::KU_NAME_ERROR),
+        StringPool::GetString(StringPool::KU_NAME_STRING),
+    };
+    for (int li = 0; li < 9; ++li)
+    {
+        AptNativeFunction* const pCtor = AptExtObject::CreateNewAptFunction(
+            reinterpret_cast<AptExtFunctionPtr>(
+                &AptActionInterpreter::cbCallMethod_ASSetPropFlags));
+        if (pCtor)
+            pGlobals->Set(*lakNames[li], pCtor);
+    }
+
+    for (int li = 0; li < 9; ++li)
+    {
+        AptValue* const pClass = pGlobals->Lookup(*lakNames[li]);
+        if (pClass == 0)
+            continue;
+        AptPrototype* const pProto = new AptPrototype();
+        if (li == 5)
+        {
+            // dword_8324D818 = the fresh MovieClip prototype (the console's
+            // pin; both reconstruction views of that one slot stay coherent).
+            gpAptCurrentTargetMC    = pProto;
+        }
+        AptNativeHash* const pClassHash = pClass->GetNativeHashVirtual();
+        if (pClassHash != 0)
+        {
+            pClassHash->SetPrototype(pProto);
+            if (li == 0)
+            {
+                gpAptFunctionPrototypeRoot = pProto;   // dword_8324E4EC (the root)
+                gpAptRootTargetMC          = pProto;   // dword_8324D830 (the console's mirror)
+            }
+            else
+                pClassHash->Set__Proto__(gpAptFunctionPrototypeRoot);
+        }
+        pClass->setGCRoot(1);
+        if (pProto)
+            pProto->setGCRoot(1);
+        // (The MovieClip clip METHODS -- gotoAndPlay / play / getTextFormat /
+        // ... -- are NOT prototype members: the console resolves them through
+        // AptCIH::objectMemberLookup's SpriteMembersIndex recognizer, homed in
+        // AptCIHMembers.cpp 2026-07-09.)
+    }
+
+    // off_8324D748 -- the Object.registerClass native (sub_82AF6A38, homed as
+    // AptObject::RegisterClassNative in AptObject.cpp), wrapped LAST by the
+    // console: new AptNativeFunction; store; setGCRoot(1); AddRef (vtbl[0] on
+    // the reloaded slot -- asm 0x82AF7228..0x82AF7270).
+    if (gpObjRegistrationFunc == 0)
+    {
+        gpObjRegistrationFunc = AptExtObject::CreateNewAptFunction(
+            reinterpret_cast<AptExtFunctionPtr>(&AptObject::RegisterClassNative));
+        if (gpObjRegistrationFunc)
+        {
+            gpObjRegistrationFunc->setGCRoot(1);
+            gpObjRegistrationFunc->AddRef();
+        }
+    }
+
+    // The console resolves Object.registerClass through AptObject::
+    // objectMemberLookup @0x82AD6480 (the vendor hierarchy is AptNativeFunction
+    // : public AptObject -- apt_types.gen.h:510 -- so every class value
+    // inherits the recognizer). FLAG: our AptNativeFunction sits beside
+    // AptObject, so the native is installed as an ORDINARY member of the
+    // Object builtin's hash -- observable-identical for AS lookups; revisit
+    // if the value class tree is re-based onto AptObject.
+    {
+        AptValue* const pObjectClass = pGlobals->Lookup(*StringPool::GetString(StringPool::KU_NAME_OBJECT));
+        AptNativeHash* const pObjHash =
+            pObjectClass ? pObjectClass->GetNativeHashVirtual() : 0;
+        if (pObjHash && gpObjRegistrationFunc)
+        {
+            EAStringC lRegKey("registerClass");
+            pObjHash->Set(lRegKey, gpObjRegistrationFunc);
+        }
+    }
+
+    gpValuesToRelease->ReleaseValues();   // bootstrap-exit drain (off_8324E51C)
+}
+
+void AptValueInitialize()
+{
+    gpUndefinedValue = new AptNone();
 
     AptBoolean::Initialize();
     AptLookup::Initialize();
     AptRegister::Initialize();
 
-    // off_8324E498 / off_8324E49C = 0 -- reset the cached default text/movie character
-    // templates (rebuilt lazily by AptCharacterHelper; Shutdown frees them on teardown).
     AptCharacterHelper::spDefaultTextCharacter  = 0;
     AptCharacterHelper::spDefaultMovieCharacter = 0;
 
-    // dword_8324D700 -- the shared "EmptyCIH" placeholder handle: a pinned AptCIHNone
-    // (X360: AptCIH::operator new(40) + AptCIHNone(); then InitFromBuffer("EmptyCIH")
-    // assigned into the node's instance-name slot [+8] with the RAII temp released).
-    if (gpAptEmptyCIH == 0)
-    {
-        gpAptEmptyCIH = new AptCIHNone();
-        gpAptEmptyCIH->mInstanceName = EAStringC("EmptyCIH");
-    }
+    gpAptEmptyCIH = new AptCIHNone();
+    gpAptEmptyCIH->mInstanceName = EAStringC("EmptyCIH");
 
-    if (!gpAptRenderingContext)
-        gpAptRenderingContext = new AptRenderingContext();
+    gpAptRenderingContext = new AptRenderingContext();
+    gpAptExternObject = new AptExtern();
 
-    // off_8324E2CC -- the extern-interface singleton (console Allocate(8) + placement;
-    // the class's pooled operator new reproduces it).
-    if (gpAptExternObject == 0)
-        gpAptExternObject = new AptExtern();
+    gpAptKeyObject = new AptKey();
+    gpAptKeyObject->AddRef();
 
-    // off_8324E2A8 -- the Key manager singleton (+AddRef, faithful to the asm's vtbl[0]).
-    if (gpAptKeyObject == 0)
-    {
-        gpAptKeyObject = new AptKey();
-        gpAptKeyObject->AddRef();
-    }
+    gpAptGlobalFallback = new AptGlobal();
+    gpAptGlobalFallback->AddRef();
 
-    // off_8324E380 -- the _global fallback scope (+AddRef). The console wraps these in
-    // interlocked one-shot latches (unk_8324E71C/..E720); single-threaded init here, so
-    // the idempotent null-checks are the equivalent one-time guard.
-    if (gpAptGlobalFallback == 0)
-    {
-        gpAptGlobalFallback = new AptGlobal();
-        gpAptGlobalFallback->AddRef();
-    }
+    AptLockNativeGlobals();
+    gpAptNativeGlobals = new AptGlobalExtensionObject();
+    gpAptNativeGlobals->AddRef();
+    AptUnlockNativeGlobals();
 
-    // off_8324E37C -- the _global extension object (+AddRef).
-    if (!gpAptNativeGlobals)
-    {
-        gpAptNativeGlobals = new AptGlobalExtensionObject();
-        gpAptNativeGlobals->AddRef();
-    }
+    gpAptStringObject = AptString::Create();
+    gpAptStringObject->setGCRoot(1);
+    gpAptStringObject->AddRef();
 
-    // off_8324D82C -- the shared empty AptString (Create(&unk_820046A7) == Create("")),
-    // GC-rooted then AddRef'd (asm @0x82B02A34..54: store; setGCRoot(slot, 1); vtbl[0]
-    // on the reloaded slot).
-    if (gpAptStringObject == 0)
-    {
-        gpAptStringObject = AptString::Create("");
-        if (gpAptStringObject)
-        {
-            gpAptStringObject->setGCRoot(1);
-            gpAptStringObject->AddRef();
-        }
-    }
-
-    // dword_8324E2D4 = 0 -- clear the AS export-name class registry before the
-    // AS-globals bootstrap runs (Object.registerClass lazily rebuilds it).
     gpAptClassRegistry = 0;
+    AptRegisterBuiltInClasses();
 
-    // ---- sub_82AF6B68 -- the AS-globals bootstrap (tail-called; wired IN FULL) ----
-    // Drain the shared deferred-release vector, install the NINE builtin class
-    // natives into _global's hash (off_8324E380+8) -- each a fresh AptNativeFunction
-    // wrapping the SHARED generic-constructor stub (the Hex-Rays resolve of every one
-    // of the nine is cbCallMethod_ASSetPropFlags @0x82AD8448, the return-ok stub; the
-    // classes' real behaviour lives in the prototypes + the engine value types) --
-    // then seed each with a fresh AptPrototype: the FIRST entry ("Object",
-    // &dword_8324E650) becomes the prototype ROOT (dword_8324E4EC ==
-    // gpAptFunctionPrototypeRoot, mirrored by the console into dword_8324D830 ==
-    // gpAptRootTargetMC), every other entry's __proto__ links to that root, and the
-    // SIXTH entry's ("MovieClip", dword_8324E640) fresh prototype is ALSO pinned into
-    // dword_8324D818 (both reconstruction views written). Class + prototype are
-    // GC-rooted per entry, then the Object.registerClass native is wrapped LAST and
-    // the vector is drained again on the way out.
-    if (gpAptGlobalFallback != 0)
-    {
-        AptNativeHash* const pGlobals = gpAptGlobalFallback->GetNativeHashVirtual();
-        if (pGlobals != 0 && pGlobals->Lookup(*StringPool::GetString(StringPool::KU_NAME_OBJECT)) == 0)
-        {
-            gpValuesToRelease->ReleaseValues();   // bootstrap-entry drain (off_8324E51C)
+    // The transforms that change nothing: every scale 255 with no offset, and the identity matrix.
+    gAptNullCXForm.scale.SetValuef(AptColorHelper::Red, 255.0f);
+    gAptNullCXForm.scale.SetValuef(AptColorHelper::Green, 255.0f);
+    gAptNullCXForm.scale.SetValuef(AptColorHelper::Blue, 255.0f);
+    gAptNullCXForm.scale.SetValuef(AptColorHelper::Alpha, 255.0f);
+    gAptNullCXForm.translate.SetValuef(AptColorHelper::Red, 0.0f);
+    gAptNullCXForm.translate.SetValuef(AptColorHelper::Green, 0.0f);
+    gAptNullCXForm.translate.SetValuef(AptColorHelper::Blue, 0.0f);
+    gAptNullCXForm.translate.SetValuef(AptColorHelper::Alpha, 0.0f);
+    gAptIdentityMatrix.a  = 1.0f;
+    gAptIdentityMatrix.b  = 0.0f;
+    gAptIdentityMatrix.c  = 0.0f;
+    gAptIdentityMatrix.d  = 1.0f;
+    gAptIdentityMatrix.tx = 0.0f;
+    gAptIdentityMatrix.ty = 0.0f;
 
-            // ARTIST 0x82AF6B68 uses the initialized StringPool slots directly.
-            const EAStringC* const lakNames[9] =
-            {
-                StringPool::GetString(StringPool::KU_NAME_OBJECT),
-                StringPool::GetString(StringPool::KU_NAME_ARRAY),
-                StringPool::GetString(StringPool::KU_NAME_COLOR),
-                StringPool::GetString(StringPool::KU_NAME_DATE),
-                StringPool::GetString(StringPool::KU_NAME_TEXTFORMAT),
-                StringPool::GetString(StringPool::KU_NAME_MOVIECLIP),
-                StringPool::GetString(StringPool::KU_NAME_XML),
-                StringPool::GetString(StringPool::KU_NAME_ERROR),
-                StringPool::GetString(StringPool::KU_NAME_STRING),
-            };
-            for (int li = 0; li < 9; ++li)
-            {
-                AptNativeFunction* const pCtor = AptExtObject::CreateNewAptFunction(
-                    reinterpret_cast<AptExtFunctionPtr>(
-                        &AptActionInterpreter::cbCallMethod_ASSetPropFlags));
-                if (pCtor)
-                    pGlobals->Set(*lakNames[li], pCtor);
-            }
+    gpAptFnSetInterval = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_setInterval));
+    gpAptFnSetInterval->setGCRoot(1);
+    gpAptFnSetInterval->AddRef();
+    gpAptFnClearInterval = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_clearInterval));
+    gpAptFnClearInterval->setGCRoot(1);
+    gpAptFnClearInterval->AddRef();
+    gpAptFnIsNaN = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_isNaN));
+    gpAptFnIsNaN->setGCRoot(1);
+    gpAptFnIsNaN->AddRef();
+    gpAptFnUnescape = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_unescape));
+    gpAptFnUnescape->setGCRoot(1);
+    gpAptFnUnescape->AddRef();
+    gpAptFnEscape = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_escape));
+    gpAptFnEscape->setGCRoot(1);
+    gpAptFnEscape->AddRef();
+    gpAptFnBoolean = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_boolean));
+    gpAptFnBoolean->setGCRoot(1);
+    gpAptFnBoolean->AddRef();
+    gpAptFnASSetPropFlags = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_ASSetPropFlags));
+    gpAptFnASSetPropFlags->setGCRoot(1);
+    gpAptFnASSetPropFlags->AddRef();
 
-            for (int li = 0; li < 9; ++li)
-            {
-                AptValue* const pClass = pGlobals->Lookup(*lakNames[li]);
-                if (pClass == 0)
-                    continue;
-                AptPrototype* const pProto = new AptPrototype();
-                if (li == 5)
-                {
-                    // dword_8324D818 = the fresh MovieClip prototype (the console's
-                    // pin; both reconstruction views of that one slot stay coherent).
-                    gpAptDestroyedClipValue = pProto;
-                    gpAptCurrentTargetMC    = pProto;
-                }
-                AptNativeHash* const pClassHash = pClass->GetNativeHashVirtual();
-                if (pClassHash != 0)
-                {
-                    pClassHash->SetPrototype(pProto);
-                    if (li == 0)
-                    {
-                        gpAptFunctionPrototypeRoot = pProto;   // dword_8324E4EC (the root)
-                        gpAptRootTargetMC          = pProto;   // dword_8324D830 (the console's mirror)
-                    }
-                    else
-                        pClassHash->Set__Proto__(gpAptFunctionPrototypeRoot);
-                }
-                pClass->setGCRoot(1);
-                if (pProto)
-                    pProto->setGCRoot(1);
-                // (The MovieClip clip METHODS -- gotoAndPlay / play / getTextFormat /
-                // ... -- are NOT prototype members: the console resolves them through
-                // AptCIH::objectMemberLookup's SpriteMembersIndex recognizer, homed in
-                // AptCIHMembers.cpp 2026-07-09.)
-            }
+    for (int i = 0; i < 4; ++i)
+        gAptActionInterpreter.mapRegisters[i] = 0;
 
-            // off_8324D748 -- the Object.registerClass native (sub_82AF6A38, homed as
-            // AptObject::RegisterClassNative in AptObject.cpp), wrapped LAST by the
-            // console: new AptNativeFunction; store; setGCRoot(1); AddRef (vtbl[0] on
-            // the reloaded slot -- asm 0x82AF7228..0x82AF7270).
-            if (gpObjRegistrationFunc == 0)
-            {
-                gpObjRegistrationFunc = AptExtObject::CreateNewAptFunction(
-                    reinterpret_cast<AptExtFunctionPtr>(&AptObject::RegisterClassNative));
-                if (gpObjRegistrationFunc)
-                {
-                    gpObjRegistrationFunc->setGCRoot(1);
-                    gpObjRegistrationFunc->AddRef();
-                }
-            }
-
-            // The console resolves Object.registerClass through AptObject::
-            // objectMemberLookup @0x82AD6480 (the vendor hierarchy is AptNativeFunction
-            // : public AptObject -- apt_types.gen.h:510 -- so every class value
-            // inherits the recognizer). FLAG: our AptNativeFunction sits beside
-            // AptObject, so the native is installed as an ORDINARY member of the
-            // Object builtin's hash -- observable-identical for AS lookups; revisit
-            // if the value class tree is re-based onto AptObject.
-            {
-                AptValue* const pObjectClass = pGlobals->Lookup(*StringPool::GetString(StringPool::KU_NAME_OBJECT));
-                AptNativeHash* const pObjHash =
-                    pObjectClass ? pObjectClass->GetNativeHashVirtual() : 0;
-                if (pObjHash && gpObjRegistrationFunc)
-                {
-                    EAStringC lRegKey("registerClass");
-                    pObjHash->Set(lRegKey, gpObjRegistrationFunc);
-                }
-            }
-
-            gpValuesToRelease->ReleaseValues();   // bootstrap-exit drain (off_8324E51C)
-        }
-    }
-
-    // The colour-transform / matrix default stores the console makes next
-    // (flt_82F7338C..98 = 255.0, flt_82F733A0..AC = 0.0, flt_8324E2B0..E2C4 =
-    // {1,0,0,1,0,0}) are the gAptNullCXForm / gAptIdentityMatrix singletons --
-    // const-initialised to those exact values in AptGlobals.cpp, so the runtime
-    // re-store is subsumed by the static initialisation.
-
-    // The seven AS global native-function singletons, in the console's build order:
-    // each a fresh AptNativeFunction over its REAL cbCallMethod_* body (homed in
-    // AptIntervalTimer.cpp / AptActionInterpreterBuiltins.cpp), stored, GC-rooted,
-    // then AddRef'd (asm per slot: store; setGCRoot(v, 1); vtbl[0] on the reload).
-    // The first six slots live in AptGlobals.cpp (AptCIH::objectMemberLookup
-    // @0x82B0DF70 resolves the global function names through them); the seventh
-    // (ASSetPropFlags, off_8324E378) is file-local above.
-    struct SNativeFnInit { AptValue** mppSlot; AptExtFunctionPtr mpFunc; };
-    const SNativeFnInit lakNativeFns[7] =
-    {
-        { &gpAptFnSetInterval,    reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_setInterval)    },  // off_8324D828
-        { &gpAptFnClearInterval,  reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_clearInterval)  },  // off_8324D81C
-        { &gpAptFnIsNaN,          reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_isNaN)          },  // off_8324D824
-        { &gpAptFnUnescape,       reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_unescape)       },  // off_8324E1FC
-        { &gpAptFnEscape,         reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_escape)         },  // off_8324D80C
-        { &gpAptFnBoolean,        reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_boolean)        },  // off_8324D74C
-        { &gpAptFnASSetPropFlags, reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_ASSetPropFlags) },  // off_8324E378
-    };
-    for (int li = 0; li < 7; ++li)
-    {
-        if (*lakNativeFns[li].mppSlot != 0)
-            continue;   // idempotent re-init (the singletons survive until AptValueShutdown)
-        AptNativeFunction* const pFn = AptExtObject::CreateNewAptFunction(lakNativeFns[li].mpFunc);
-        *lakNativeFns[li].mppSlot = pFn;
-        if (pFn)
-        {
-            pFn->setGCRoot(1);
-            pFn->AddRef();
-        }
-    }
-
-    // dword_8324E7AC..E7B8 = 0 -- the console zeroes a 4-dword block with no other
-    // xref anywhere in the ARTIST export set (already-zero .bss scratch); no
-    // reconstruction storage models it, so the clear has no visible effect here.
-
-    // The function-final drain (the console's r3 == this ReleaseValues result, dead
-    // in every caller; non-null on the live init path -- AptCommonInitialize ran).
     gpValuesToRelease->ReleaseValues();
-    return 0;
 }
 
 
@@ -610,15 +504,10 @@ void AptCommonShutdown()
     StringPool::Teardown();
 
     gpValuesToRelease->ReleaseValues();
-    AptValueVector* lpValuesToRelease = gpValuesToRelease;
-    if (lpValuesToRelease != 0)
+    if (gpValuesToRelease)
     {
-        // The X360 family-B vector has capacity at +0, live top at +4, and
-        // items at +8. In this shared named struct, family-B capacity is mnTop.
-        gpNonGCPoolManager->Deallocate(
-            lpValuesToRelease->mppItems,
-            sizeof(AptValue*) * static_cast<size_t>(lpValuesToRelease->mnTop));
-        gpNonGCPoolManager->Deallocate(lpValuesToRelease, sizeof(AptValueVector));
+        gpNonGCPoolManager->Deallocate(gpValuesToRelease->mppItems, sizeof(AptValue*) * gpValuesToRelease->mnTop);
+        delete gpValuesToRelease;
     }
     gpValuesToRelease = 0;
 
@@ -721,7 +610,7 @@ void AptAllocatorShutdown()
 // allocated here from config word [14] (default 8).
 extern AptValueVector* gpAptZombieVector;
 
-int AptUpdateInitialize(const AptInitParmsT* lpInitParms, char lbCreateTarget)
+void AptUpdateInitialize(const AptInitParmsT* lpInitParms, bool lbCreateTarget)
 {
     gAptUpdateRenderMutex.Lock();
 
@@ -742,18 +631,8 @@ int AptUpdateInitialize(const AptInitParmsT* lpInitParms, char lbCreateTarget)
     gAptDefaultTextMouseWheelEnabled = false;
     gbAptUpdateFlag393 = lpParams->bPrintZombieDump;
 
-    // if (!dword_8324E820) dword_8324E820 = sub_82AD9030 (the DOGMA sized-free hook).
-    if (gpAptGCTableFree == 0)
-        gpAptGCTableFree = &AptDogmaFreeSizedHook;
-
-    // dword_8324E4E8 -- the GC reference-registration callback: the console ships the
-    // slot .data-initialised to AptGC::sReferenceRegistrationCb @0x82AD9C80 (its
-    // RegisterReferences consumers call through it UNGUARDED -- e.g. AptNativeHash::
-    // RegisterReferences @0x82ADA3C0 -- and the XB1 partial sweep sub_140832E70
-    // save/stamps/restores the same slot, qword_141479F80 = sub_14085CB40, around its
-    // mark walk). The boot install reproduces that never-null initialised state.
-    if (AptValue::sReferenceRegistrationCb == 0)
-        AptValue::sReferenceRegistrationCb = &AptGC::sReferenceRegistrationCb;
+    if (gAptFuncs.pfnMemFreeSize == 0)
+        gAptFuncs.pfnMemFreeSize = &AptDefaultMemFreeSize;
 
     // if (!dword_8324E6E0) AptCommonInitialize(&unk_82F733B8).
     if (!gbAptCommonInitDone)
@@ -767,12 +646,6 @@ int AptUpdateInitialize(const AptInitParmsT* lpInitParms, char lbCreateTarget)
     // AptValueInitialize() -- the full AS value-singleton bootstrap (its body above).
     AptValueInitialize();
 
-    // Fill the opcode->handler dispatch table before the interpreter comes up. The
-    // console ships sGlobalTable as pre-initialised static DATA; the extracted map is
-    // filled at the same bring-up point here (equivalent result; unbuilt opcodes get
-    // the no-op stub).
-    AptActionInterpreter::InitDispatchTable();
-
     // AptActionInterpreter::initialize(&dword_8324E760, params). The homed initialize
     // takes the AptInitParmsT record and reads +0x20/+0x24/+0x30/
     // +0x40 -- the SAME layout as the AptUpdateParams (iStackSize == word[8],
@@ -780,41 +653,21 @@ int AptUpdateInitialize(const AptInitParmsT* lpInitParms, char lbCreateTarget)
     gAptActionInterpreter.initialize(*lpParams);
 
     // dword_8324D810: the saved-input checkpoints, 28 bytes from the pool, with no file.
-    void* lpListMem = gpAptPseudoDataPool->Allocate(sizeof(AptSavedInputCheckpoints));
-    gpAptSavedInputCheckpoints = lpListMem ? new (lpListMem) AptSavedInputCheckpoints() : 0;
+    gpAptSavedInputCheckpoints = new AptSavedInputCheckpoints();
 
-    // if (a2) create + select the initial AptTarget context; else null the three
-    // context globals. NB: InitializeApt calls AptUpdateInitialize with a2 == 0 (it
-    // creates the context separately via AptCreateTargetInstance), so this branch is
-    // normally NOT taken on the boot path -- kept faithful for completeness.
     if (lbCreateTarget)
     {
-        void* lpTgtMem = gpAptPseudoDataPool->Allocate(sizeof(AptTarget));
-        AptTarget* lpTgt = lpTgtMem ? new (lpTgtMem) AptTarget(lpInitParms) : 0;   // ARTIST 0x82B02F08 passes the argument itself
-        gpAptTargetCurrent = lpTgt;   // off_8324E570 (list head)
-        // off_8324E574/578 + the TLS mirror (unk_8324E814) via AptChangeTargetInstance
-        // (which AptTarget.cpp owns) -- it sets gpAptTarget/gpAptTargetTLS + the TLS
-        // slot GetTarget() reads. (Setting gpAptTargetCurrent above covers the list head
-        // AptChangeTargetInstance does not touch.)
-        if (lpTgt != 0)
-            AptChangeTargetInstance(lpTgt);
-        else
-        {
-            gpAptTarget    = 0;
-            gpAptTargetTLS = 0;
-        }
+        gpAptTargetTLS = gpAptTarget = gpAptTargetCurrent = new AptTarget(lpInitParms);   // 0x82B02F08 passes the argument itself
+        SetTLSTarget(gpAptTargetCurrent);
     }
     else
     {
-        gpAptTargetCurrent = 0;
-        gpAptTarget        = 0;
-        gpAptTargetTLS     = 0;
+        gpAptTargetTLS = gpAptTarget = gpAptTargetCurrent = 0;
     }
 
     gbAptUpdateInitDone = 1;   // dword_8324E50C = 1
 
     gAptUpdateRenderMutex.Unlock();
-    return 0;   // the console returns the Mutex::Unlock result; 0 on the vendor path
 }
 
 // ARTIST unk_8324E71C: shared native-global extension-object lock.
@@ -902,30 +755,24 @@ void AptUpdateShutdown(int bQuiet)
     AptString::CleanNativeFunctions();
     AptError::CleanNativeFunctions();
 
-    // Predestroy the active target's animation director, running "as" that context. The
-    // console saves/restores the current + TLS-mirror context pointers around the pass
-    // (a redundant dance -- both saved values equal the current instance -- reproduced
-    // store-for-store).
-    AptTarget* lpCurrent = gpAptTargetCurrent;   // r4 = off_8324E570
-    gpAptTarget    = lpCurrent;                   // off_8324E574 = off_8324E570
-    gpAptTargetTLS = lpCurrent;                   // off_8324E578 = off_8324E570
-    if (lpCurrent != 0)
+    // Release what the first target's director owns, with that target as the current one on both sides.
+    gpAptTargetTLS = gpAptTarget = gpAptTargetCurrent;
+    if (gpAptTargetCurrent)
     {
-        gpAptTarget = lpCurrent;                       // off_8324E574 (console re-store)
-        AptTarget* lpPrevTarget = lpCurrent;           // r27 -- gpAptTarget restore value
-        SetTLSTarget(lpCurrent);
-        AptTarget* lpPrevTLS = gpAptTargetTLS;         // r26 -- gpAptTargetTLS restore value (== lpCurrent)
-        gpAptTargetTLS = lpCurrent;                    // off_8324E578 = off_8324E570
-        SetTLSTarget(lpCurrent);
+        AptTarget* pSavedSim = gpAptTarget;
+        gpAptTarget = gpAptTargetCurrent;
+        SetTLSTarget(gpAptTargetCurrent);
+        AptTarget* pSavedRender = gpAptTargetTLS;
+        gpAptTargetTLS = gpAptTargetCurrent;
+        SetTLSTarget(gpAptTargetCurrent);
 
-        AptAnimationTarget* lpAnim = lpCurrent->mpAnimationTarget;   // *(off_8324E570 + 0x18)
-        lpAnim->PreDestroy();                          // release the director's owned state
-        lpAnim->CleanRemList();                        // drain the shared delayed-release list
+        gpAptTargetCurrent->GetAnimationTarget()->PreDestroy();
+        gpAptTargetCurrent->GetAnimationTarget()->CleanRemList();
 
-        gpAptTargetTLS = lpPrevTLS;                    // off_8324E578 = r26 (restore)
-        SetTLSTarget(lpPrevTLS);
-        gpAptTarget = lpPrevTarget;                    // off_8324E574 = r27 (restore)
-        SetTLSTarget(lpPrevTarget);
+        gpAptTargetTLS = pSavedRender;
+        SetTLSTarget(pSavedRender);
+        gpAptTarget = pSavedSim;
+        SetTLSTarget(pSavedSim);
     }
 
     // The AS value-singleton teardown (mirror of AptValueInitialize).
@@ -936,12 +783,7 @@ void AptUpdateShutdown(int bQuiet)
     AptUpdateZombieVector(true);
 
     // Destroy the saved-input checkpoints (dword_8324D810; the container's destructor 0x82AF83F8) and give the 28 bytes back.
-    AptSavedInputCheckpoints* lpList = gpAptSavedInputCheckpoints;
-    if (lpList != 0)
-    {
-        lpList->~AptSavedInputCheckpoints();
-        gpAptPseudoDataPool->Deallocate(lpList, sizeof(AptSavedInputCheckpoints));
-    }
+    delete gpAptSavedInputCheckpoints;
     gpAptSavedInputCheckpoints = 0;   // dword_8324D810 = 0
 
     // The GC's full value-pool clean (the console r3 into it is the dead reap/Deallocate
@@ -954,11 +796,10 @@ void AptUpdateShutdown(int bQuiet)
 
     // Free the per-target zombie vector (off_8324E528): item array (4*capacity) + 12-byte
     // header (family-(B) vector -- the +0 word / mnTop member holds the capacity).
-    AptValueVector* lpZombie = gpAptZombieVector;   // v11 = off_8324E528
-    if (lpZombie != 0)
+    if (gpAptZombieVector)
     {
-        gpAptPseudoDataPool->Deallocate(lpZombie->mppItems, sizeof(AptValue*) * lpZombie->mnTop);  // 4 * *v11
-        gpAptPseudoDataPool->Deallocate(lpZombie, sizeof(AptValueVector));                          // 12
+        gpNonGCPoolManager->Deallocate(gpAptZombieVector->mppItems, sizeof(AptValue*) * gpAptZombieVector->mnTop);
+        delete gpAptZombieVector;
     }
     gpAptZombieVector = 0;   // off_8324E528 = 0
 

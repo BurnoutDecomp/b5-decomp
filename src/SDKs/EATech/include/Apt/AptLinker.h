@@ -75,9 +75,9 @@ struct AptLinker
     AptLinker();
 
     // The deleting destructor 0x82B00D50 runs ~mPendingFiles, then ~mThingies (PopFront until empty).
-    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
+    static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }
     static void* operator new(size_t, void* pStorage) { return pStorage; }
-    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
 
     // @0x82B06660 -- resolve a loadMovie: getVariable(name) for the target CIH,
     // (re)load the AptFile through the loader, and -- when it is ready -- enqueue a

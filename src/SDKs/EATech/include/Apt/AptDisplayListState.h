@@ -30,12 +30,12 @@ struct AptDisplayListState
 
     void* operator new(size_t nSize)
     {
-        return gpAptPseudoDataPool->Allocate(nSize);
+        return gpNonGCPoolManager->Allocate(nSize);
     }
 
     void operator delete(void* pState, size_t nSize)
     {
-        gpAptPseudoDataPool->Deallocate(pState, nSize);
+        gpNonGCPoolManager->Deallocate(pState, nSize);
     }
 
     AptDisplayListState() : mpFirst(0) {}   // @0x7E3E7C

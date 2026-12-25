@@ -79,8 +79,8 @@ struct AptFile
     void* GetDataBlock() const { return mpDataBlock; }
 
     // Allocations of 0x1C bytes at 0x82B069B0 and 0x82B06B0C; AptSharedPtrDelete's Deallocate at 0x82AFAEA0.
-    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
-    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
+    static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
 
     // FindExport @0x82AD9DF0 (PS3 @0x7E3920) -- linear-search the loaded movie's export
     // table for the export named pName; returns the exported AptCharacter, or null if the

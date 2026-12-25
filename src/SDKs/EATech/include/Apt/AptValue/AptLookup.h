@@ -58,7 +58,7 @@
 // and wired by AptAllocatorInitialize (AptInit.cpp @0x82ADD118). The null guards
 // below keep a pre-boot call inert.
 // ---------------------------------------------------------------------------
-extern DOGMA_PoolManager* gpAptSharedPtrPool;   // off_8324D808
+extern DOGMA_PoolManager* gpNonGCPoolManager;   // off_8324D808
 
 class AptLookup : public AptValueNoGC
 {
@@ -72,17 +72,17 @@ public:
     // `vector deleting destructor' 0x82AE7FE8 frees unconditionally, and its scalar arm
     // 0x82AE801C frees the 12-byte slot through the pool (class operator delete), as
     // AptRegister's.
-    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
 
     static void* operator new[](size_t size)
     {
-        size_t* lpBlock = static_cast<size_t*>(gpAptSharedPtrPool->Allocate(size + sizeof(size_t)));
+        size_t* lpBlock = static_cast<size_t*>(gpNonGCPoolManager->Allocate(size + sizeof(size_t)));
         *lpBlock = size;
         return lpBlock + 1;
     }
     static void operator delete[](void* p)
     {
-        gpAptSharedPtrPool->Deallocate(static_cast<size_t*>(p) - 1, static_cast<size_t*>(p)[-1] + sizeof(size_t));
+        gpNonGCPoolManager->Deallocate(static_cast<size_t*>(p) - 1, static_cast<size_t*>(p)[-1] + sizeof(size_t));
     }
 
     // This entry's slot index in the pool.
@@ -99,8 +99,7 @@ public:
     // Pool-table access for the stream parser (_parseStream resolves a serialized
     // Lookup constant record to &pool[idx] when the table exists and idx < count):
     // the class-owned read of the fixed table the console addresses directly.
-    static AptLookup* GetPoolEntry(int nIndex) { return &spLookupTable[nIndex]; }
-    static bool       PoolHolds(int nIndex)    { return spLookupTable != 0 && nIndex < siNumLookups; }
+    static AptLookup* GetPoolEntry(int nIndex) { return spLookupTable != 0 && nIndex < siNumLookups ? &spLookupTable[nIndex] : 0; }
 
 protected:
     // @0x82AE5F90 -- base AptValueNoGC(AptVFT_Lookup), clear mnIndex, mark the value

@@ -110,7 +110,7 @@ void AptValueVector::Shutdown()
 {
     if (mppItems)
     {
-        gpAptOperandStackPool->Deallocate(mppItems, sizeof(AptValue*) * mnCapacity);
+        gpNonGCPoolManager->Deallocate(mppItems, sizeof(AptValue*) * mnCapacity);
     }
 
     mnCapacity = 0;

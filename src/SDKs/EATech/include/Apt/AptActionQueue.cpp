@@ -30,7 +30,7 @@
 // display-list nodes use (declared under this name by AptPseudoCIH.h; the single
 // underlying object is shared).
 // ---------------------------------------------------------------------------
-extern DOGMA_PoolManager* gpAptPseudoDataPool;   // off_8324D808
+extern DOGMA_PoolManager* gpNonGCPoolManager;   // off_8324D808
 
 // ---- AptActionQueueC @ 0x82AE6780 ----------------------------------------
 // Allocate the ring and its leading size word from the shared DOGMA pool.
@@ -45,7 +45,7 @@ AptActionQueueC::AptActionQueueC(u32 nCapacity)
         luByteSize = 0xFFFFFFFFu;
 
     // The ring begins after the allocation size stored in the leading word.
-    u32* lpBlock = static_cast<u32*>(gpAptPseudoDataPool->Allocate(luByteSize + sizeof(u32)));
+    u32* lpBlock = static_cast<u32*>(gpNonGCPoolManager->Allocate(luByteSize + sizeof(u32)));
     *lpBlock = luByteSize;
 
     AptAnimationPoolData* lpRing =
@@ -201,11 +201,8 @@ void AptActionQueueC::RegisterReferences()
 {
     // Live slot count, wrapped into [0, mnCapacity) (the X360 adds mnCapacity to
     // a negative front-to-back distance).
-    s32 liCount = static_cast<s32>(mpBack - mpFront);
-    if (liCount < 0)
-    {
-        liCount += static_cast<s32>(mnCapacity);
-    }
+    const s32 liDistance = static_cast<s32>(mpBack - mpFront);
+    const s32 liCount = liDistance >= 0 ? liDistance : static_cast<s32>(mnCapacity) + liDistance;
 
     for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {

@@ -77,55 +77,51 @@ void AptActionInterpreter::_FunctionAptActionStringEquals(AptActionInterpreter* 
 // Add2 @0x82AF9E88 (0x47) -- ECMA `+`: concat if either operand is a string, else
 // numeric add (AptInteger when both are plain ints, otherwise AptFloat).
 // ---------------------------------------------------------------------------
-void AptActionInterpreter::_FunctionAptActionAdd2(AptActionInterpreter* pInterp,
-                                                  LocalContextT* /*pContext*/)
+void AptActionInterpreter::_FunctionAptActionAdd2(AptActionInterpreter* pInterp, LocalContextT* /*pContext*/)
 {
-    AptValue* pTop   = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];
-    AptValue* pUnder = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];
+    AptValue* pTop   = pInterp->stackAt(0);
+    AptValue* pUnder = pInterp->stackAt(1);
 
-    AptValue* pResult;
-    if (pTop->isString() || pUnder->isString())
+    if (!pTop->isString() && !pUnder->isString())
     {
-        // String concatenation: under ++ top.
-        AptString* pStr = AptString::Create("");
-        pUnder->Append_ToString(pStr->GetInternalString());   // Append_ToString @0x82AF9668 (AptValueConvert.cpp)
-        pTop->Append_ToString(pStr->GetInternalString());
-        pInterp->stackPop(2);
-        pResult = pStr;
-    }
-    else
-    {
-        const AptVirtualFunctionTable_Indices eTop   = pTop->getVtblIndex();
-        const AptVirtualFunctionTable_Indices eUnder = pUnder->getVtblIndex();
-        const bool bTopInt    = (eTop == AptVFT_Integer) && pTop->getIsDefined();
-        const bool bUnderInt  = (eUnder == AptVFT_Integer) && pUnder->getIsDefined();
-        const bool bTopFloat  = (eTop == AptVFT_Float) && pTop->getIsDefined();
-        const bool bUnderFloat= (eUnder == AptVFT_Float) && pUnder->getIsDefined();
-        // Float unless both operands are plain ints.
-        const bool bUseFloat  = (!bTopInt && !bUnderInt) || bTopFloat || bUnderFloat;
-        // v7: an undefined operand yields `undefined` rather than computing.
-        const bool bCompute   = (AptGetSwfVersion() != 7) || (pTop->getIsDefined() && pUnder->getIsDefined());
-
-        if (!bCompute)
+        if ((pTop->isInteger() || pUnder->isInteger()) && !pTop->isFloat() && !pUnder->isFloat())
         {
-            pInterp->stackPop(2);
-            pResult = gpUndefinedValue;
-        }
-        else if (bUseFloat)
-        {
-            const float a = pTop->toFloat();
-            const float b = pUnder->toFloat();
-            pInterp->stackPop(2);
-            pResult = AptFloat::Create(b + a);
+            if (gnAptSwfVersion == 7 && (!pTop->getIsDefined() || !pUnder->getIsDefined()))
+            {
+                pInterp->stackPop(2);
+                pInterp->stackPush(gpUndefinedValue);
+            }
+            else
+            {
+                const int nTop   = pTop->toInteger();
+                const int nUnder = pUnder->toInteger();
+                pInterp->stackPop(2);
+                pInterp->stackPush(AptInteger::Create(nUnder + nTop));
+            }
         }
         else
         {
-            const int a = pTop->toInteger();
-            const int b = pUnder->toInteger();
-            pInterp->stackPop(2);
-            pResult = AptInteger::Create(b + a);
+            if (gnAptSwfVersion == 7 && (!pTop->getIsDefined() || !pUnder->getIsDefined()))
+            {
+                pInterp->stackPop(2);
+                pInterp->stackPush(gpUndefinedValue);
+            }
+            else
+            {
+                const float fTop   = pTop->toFloat();
+                const float fUnder = pUnder->toFloat();
+                pInterp->stackPop(2);
+                pInterp->stackPush(AptFloat::Create(fUnder + fTop));
+            }
         }
     }
-
-    pInterp->stackPush(pResult);
+    else
+    {
+        AptString* pResult = AptString::Create();
+        EAStringC* pText = pResult->GetInternalString();
+        pUnder->Append_ToString(pText);
+        pTop->Append_ToString(pText);
+        pInterp->stackPop(2);
+        pInterp->stackPush(pResult);
+    }
 }

@@ -1721,23 +1721,18 @@ void AptCIH::ClearCIH(const bool bDestroyGC)
         }
         setGCRoot(0);
 
+        AptCharacterInst* pTemp = mpCharacterInst;
         if (bDestroyGC)
         {
-            AptCharacterInst* pTemp = mpCharacterInst;
             mpCharacterInst = AptCharacterInst::CreateCharacterInst(NULL);
-
             mpCharacterInst->MoveRenderDataFrom(pTemp);
-            // Don't call the accessor for this, it would think we are moving it.
-            pTemp->DestroyGCPointers();
-            delete pTemp;
         }
         else
         {
-            AptCharacterInst* pTemp = mpCharacterInst;
             mpCharacterInst = NULL;
-            pTemp->DestroyGCPointers();
-            delete pTemp;
         }
+        pTemp->DestroyGCPointers();
+        delete pTemp;
     }
 
     SetASChanged(0);

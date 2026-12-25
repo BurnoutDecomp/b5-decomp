@@ -25,7 +25,7 @@
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"       // the per-instance property hash
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // GetNativeHashVirtual (proto wiring)
 #include "SDKs/EATech/include/Apt/AptGlobal.h"           // gpAptGlobalFallback (off_8324E380)
-#include "SDKs/EATech/include/Apt/AptPseudoCIH.h"        // gpAptPseudoDataPool (off_8324D808)
+#include "SDKs/EATech/include/Apt/AptPseudoCIH.h"        // gpNonGCPoolManager (off_8324D808)
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"  // EAStringC (the class-name key)
 #include "SDKs/EATech/include/Apt/AptString/StringPool.h" // StringPool::saConstant[KU_NAME_MOVIECLIP]
 #include "SDKs/EATech/Apt/DogmaAllocator.h"               // DOGMA_PoolManager::Allocate
