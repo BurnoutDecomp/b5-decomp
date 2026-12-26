@@ -151,13 +151,7 @@ namespace WorldEntityIO
         // X360 +8, and 8 + sizeof(VEQ<32768,16>) == 0x8018 == the shadow-map slot) and the
         // shadow-map pointer cleared.
         void Destruct();   // DecFIGS BrnWorldEntityModuleIO.cpp:160, out of line (ARTIST DestroyIOBuffer 0x827BA1C8 calls it)
-        void Construct()
-        {
-            CgsModule::IOBuffer::Construct();
-            mpDispatchFrame = 0;
-            mSceneResultQueue.Construct();
-            mpShadowMap = 0;
-        }
+        void Construct();   // out of line too: ARTIST CreateIOBuffer 0x827BA0F0 calls 0x822D8BC8
 
         // ADDITIVE (WorldModule::GenerateDispatchLists @0x827D1CE8 seeds the
         // frustum-result event here before the world dispatch feed runs --

@@ -61,7 +61,7 @@ public:
 
 private:
         // DWARF BrnBehaviourDebugOrbitPlayer.cpp:132. ARTIST 0x8222C208.
-        void Update(Camera& lrCamera, const rw::math::vpu::Matrix44Affine& lrTransform, AABBox lAABB, f32 lfDistance, f32 lfYaw, f32 lfPitch);
+        void Update(Camera& lrCamera, rw::math::vpu::Matrix44Affine lTransform, AABBox lAABB, f32 lfDistance, f32 lfYaw, f32 lfPitch);
 
     // Tweaker just-pressed callbacks (D-pad snaps). The original build stores a plain
     // function pointer with no this-adjust into a void(*)(void*) slot, so these are

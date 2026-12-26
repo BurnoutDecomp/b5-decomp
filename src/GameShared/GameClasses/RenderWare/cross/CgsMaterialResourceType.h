@@ -37,6 +37,10 @@ public:
     // other trivial id getters, so it has no distinct export -- the VALUE is
     // attested by the type-id table. Registration needs it (id-keyed lookup).
     uint32_t GetTypeID() const ;
+    // CgsMaterialResourceType.cpp:97 (ARTIST 0x828A9230), :130 and :164 (both expanded in it).
+    ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const ;
+    uint32_t GetShaderConstantSerialisedResourceDescriptorSize(ShaderConstantsInternal* lpShaderConstants, uint32_t luCurrentSize) const;
+    uint32_t GetCPUShaderConstantsSerialisedResourceDescriptorSize(ShaderConstantsCPU* lpShaderConstants, uint32_t luCurrentSize) const;
     void FixUp(void* lpResource, const rw::Resource& lrResource) const ;
     void PostFixUp(void* lpResource, const rw::Resource& lrResource) const ;
 

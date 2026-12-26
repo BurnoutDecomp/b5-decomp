@@ -373,14 +373,14 @@ namespace core
     {
         for (int liLane = static_cast<int>(KU_RESOURCE_LANE_COUNT) - 1; liLane >= 0; --liLane)
         {
-            void* lpBlock = lrResource.m_baseResources[liLane];
-            if (!lpBlock)
-                continue;
-
-            if (liLane == 2)
-                m_physicalAllocator.Free(lpBlock);
-            else
-                m_mainAllocator.Free(lpBlock);
+            // ARTIST 0x82BC0DD0 compares the lane unsigned and 0x82BC0DD8 reads the physical lane again by its own accessor.
+            if (lrResource.GetBaseResource(liLane))
+            {
+                if (static_cast<uint32_t>(liLane) == 2u)
+                    m_physicalAllocator.Free(lrResource.GetPhysicalMemoryResource());
+                else
+                    m_mainAllocator.Free(lrResource.GetBaseResource(liLane));
+            }
         }
     }
 }

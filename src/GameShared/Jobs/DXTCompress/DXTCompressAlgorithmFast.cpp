@@ -55,7 +55,8 @@ namespace
     // transparent black. The same expansion is inlined in every endpoint scorer and in the
     // block encoder.
     // -------------------------------------------------------------------------------------
-    inline void BuildColourPalette(u32 luColour0, u32 luColour1, u32* lpuPalette)
+    // __forceinline: ARTIST expands it in all four users (0x82AD0A34, 0x82AD0C2C, 0x82AD0EC0, 0x82AD10D8) and has no copy.
+    __forceinline void BuildColourPalette(u32 luColour0, u32 luColour1, u32* lpuPalette)
     {
         const u32 luR0 = (((luColour0 >> 11) & 0x1F) * 255 + 16) / 31;
         const u32 luG0 = (((luColour0 >> 5) & 0x3F) * 255 + 32) / 63;
@@ -69,24 +70,18 @@ namespace
         lpuPalette[0] = luEntry0;
         lpuPalette[1] = luEntry1;
 
-        const u32 luER0 = (luEntry0 >> 16) & 0xFF;
-        const u32 luEG0 = (luEntry0 >> 8) & 0xFF;
-        const u32 luEB0 = luEntry0 & 0xFF;
-        const u32 luER1 = (luEntry1 >> 16) & 0xFF;
-        const u32 luEG1 = (luEntry1 >> 8) & 0xFF;
-        const u32 luEB1 = luEntry1 & 0xFF;
-
         if (luColour0 > luColour1)
         {
-            lpuPalette[2] = ((0xFFFF0000u | ((((2 * luER0 + luER1) / 3) & 0xFF) << 8) |
-                              ((2 * luEG0 + luEG1) / 3)) << 8) | ((2 * luEB0 + luEB1) / 3);
-            lpuPalette[3] = ((0xFFFF0000u | ((((2 * luER1 + luER0) / 3) & 0xFF) << 8) |
-                              ((2 * luEG1 + luEG0) / 3)) << 8) | ((2 * luEB1 + luEB0) / 3);
+            lpuPalette[2] = ((0xFFFF0000u | ((((2 * ((luEntry0 >> 16) & 0xFF) + ((luEntry1 >> 16) & 0xFF)) / 3) & 0xFF) << 8) |
+                              ((2 * ((luEntry0 >> 8) & 0xFF) + ((luEntry1 >> 8) & 0xFF)) / 3)) << 8) | ((2 * (luEntry0 & 0xFF) + (luEntry1 & 0xFF)) / 3);
+            lpuPalette[3] = ((0xFFFF0000u | ((((2 * ((luEntry1 >> 16) & 0xFF) + ((luEntry0 >> 16) & 0xFF)) / 3) & 0xFF) << 8) |
+                              ((2 * ((luEntry1 >> 8) & 0xFF) + ((luEntry0 >> 8) & 0xFF)) / 3)) << 8) | ((2 * (luEntry1 & 0xFF) + (luEntry0 & 0xFF)) / 3);
         }
         else
         {
-            const u32 luRG = (((luER0 + luER1) << 15) & 0xFFFF0000u) | ((luEG0 + luEG1) << 7);
-            lpuPalette[2] = (luRG & 0xFFFFFF00u) | ((luEB0 + luEB1) >> 1) | 0xFF000000u;
+            const u32 luRG = (((((luEntry0 >> 16) & 0xFF) + ((luEntry1 >> 16) & 0xFF)) << 15) & 0xFFFF0000u)
+                           | ((((luEntry0 >> 8) & 0xFF) + ((luEntry1 >> 8) & 0xFF)) << 7);
+            lpuPalette[2] = (luRG & 0xFFFFFF00u) | (((luEntry0 & 0xFF) + (luEntry1 & 0xFF)) >> 1) | 0xFF000000u;
             lpuPalette[3] = 0;
         }
     }
@@ -180,86 +175,92 @@ namespace
         return luBest;
     }
 
-    // Explicit alpha: each pixel's alpha rounded to four bits, four pixels to a little-endian
-    // half-word per row.
-    void CompressExplicitAlphaBlock(const u8* lpBlock, s32 liPitch, u8* lpDst)
+    // The helpers of this file are unnamed in ARTIST and no build with symbols has the file: their names are ours.
+
+    // Four pixels' alpha rounded to four bits, the first pixel in the low bits.
+    inline u32 PackExplicitAlphaRow(const u8* lpRow)
     {
-        const u8* lpRow = lpBlock;
-        for (s32 liRow = 0; liRow < 4; ++liRow)
-        {
-            u32 lauAlpha4[4];
-            for (s32 liPixel = 0; liPixel < 4; ++liPixel)
-            {
-                const u32 luAlpha = lpRow[liPixel * 4];
-                lauAlpha4[liPixel] = ((luAlpha << 4) - luAlpha + 0x80) / 255;
-            }
-            const u32 luHigh = (((lauAlpha4[3] << 4) | lauAlpha4[2]) << 4) | lauAlpha4[1];
-            const u32 luWord = ((luHigh & 0xFFF) << 4) | (lauAlpha4[0] & 0xFFFF);
-            lpDst[liRow * 2]     = static_cast<u8>(luWord);
-            lpDst[liRow * 2 + 1] = static_cast<u8>(luWord >> 8);
-            lpRow += liPitch;
-        }
+        const u32 luAlpha3 = (lpRow[12] * 15u + 0x80) / 255;
+        const u32 luAlpha2 = (lpRow[8] * 15u + 0x80) / 255;
+        const u32 luAlpha1 = (lpRow[4] * 15u + 0x80) / 255;
+        const u32 luAlpha0 = (lpRow[0] * 15u + 0x80) / 255;
+        return static_cast<u16>((((luAlpha3 << 4) | luAlpha2) << 4 | luAlpha1) << 4) | static_cast<u16>(luAlpha0);
     }
 
-    // Interpolated alpha: the block's maximum and minimum alpha, then a 3-bit code per pixel
-    // (all zero when the block's alpha is flat).
+    // A half-word in little-endian order.
+    inline void StoreU16(u8* lpDst, u32 luValue)
+    {
+        lpDst[0] = static_cast<u8>(luValue);
+        lpDst[1] = static_cast<u8>(luValue >> 8);
+    }
+
+    // Explicit alpha, one half-word per row. ARTIST 0x82ACFE80 (called by fdxt).
+    void CompressExplicitAlphaBlock(const u8* lpBlock, s32 liPitch, u8* lpDst)
+    {
+        StoreU16(lpDst, PackExplicitAlphaRow(lpBlock));
+        lpBlock += liPitch;
+        StoreU16(lpDst + 2, PackExplicitAlphaRow(lpBlock));
+        lpBlock += liPitch;
+        StoreU16(lpDst + 4, PackExplicitAlphaRow(lpBlock));
+        lpBlock += liPitch;
+        StoreU16(lpDst + 6, PackExplicitAlphaRow(lpBlock));
+    }
+
+    // The 3-bit code of one pixel between the block's extremes; 0 when the block is flat.
+    // __forceinline: ARTIST expands the sixteen uses (0x82AD00D8..0x82AD0530) and has no copy of this or of the row below.
+    __forceinline u32 InterpolatedAlphaCode(u32 luAlpha, u32 luMax, u32 luMin)
+    {
+        if (luMax == luMin)
+        {
+            return 0;
+        }
+        const u32 luRange = luMax - luMin;
+        return KAU_ALPHA_STEP_CODES[((luAlpha - luMin) * 7 + ((luRange + 1) >> 1)) / luRange];
+    }
+
+    __forceinline u32 InterpolatedAlphaRow(const u8* lpRow, u32 luMax, u32 luMin)
+    {
+        const u32 luCode0 = InterpolatedAlphaCode(lpRow[0], luMax, luMin);
+        const u32 luCode1 = InterpolatedAlphaCode(lpRow[4], luMax, luMin);
+        const u32 luCode2 = InterpolatedAlphaCode(lpRow[8], luMax, luMin);
+        const u32 luCode3 = InterpolatedAlphaCode(lpRow[12], luMax, luMin);
+        return (((((luCode3 << 3) | luCode2) << 3) | luCode1) << 3) | luCode0;
+    }
+
+    // Interpolated alpha: the block's maximum and minimum, then twelve bits of codes per row. ARTIST 0x82AD0080 (called by fdxt).
     void CompressInterpolatedAlphaBlock(const u8* lpBlock, s32 liPitch, u8* lpDst)
     {
         u32 luMin = 0xFF;
         u32 luMax = 0;
         const u8* lpRow = lpBlock;
-        for (s32 liRow = 0; liRow < 4; ++liRow)
+        for (s32 liRow = 0; 4 > liRow; ++liRow)
         {
             for (s32 liOffset = 0; liOffset < 16; liOffset += 4)
             {
                 const u32 luAlpha = lpRow[liOffset];
-                if (!(luMin < luAlpha))
-                {
-                    luMin = luAlpha;
-                }
-                if (!(luMax > luAlpha))
-                {
-                    luMax = luAlpha;
-                }
+                luMin = (luMin < luAlpha) ? luMin : luAlpha;
+                luMax = (luMax > luAlpha) ? luMax : luAlpha;
             }
             lpRow += liPitch;
         }
 
-        u32 lauRowCodes[4];
-        lpRow = lpBlock;
-        for (s32 liRow = 0; liRow < 4; ++liRow)
-        {
-            u32 lauCode[4];
-            for (s32 liPixel = 0; liPixel < 4; ++liPixel)
-            {
-                if (luMax == luMin)
-                {
-                    lauCode[liPixel] = 0;
-                }
-                else
-                {
-                    const u32 luRange = luMax - luMin;
-                    const u32 luDelta = lpRow[liPixel * 4] - luMin;
-                    const u32 luStep  = ((luDelta << 3) - luDelta + ((luRange + 1) >> 1)) / luRange;
-                    lauCode[liPixel] = KAU_ALPHA_STEP_CODES[luStep];
-                }
-            }
-            lauRowCodes[liRow] = (((((lauCode[3] << 3) | lauCode[2]) << 3) | lauCode[1]) << 3) | lauCode[0];
-            lpRow += liPitch;
-        }
+        const u32 luRow0 = InterpolatedAlphaRow(lpBlock, luMax, luMin);
+        lpBlock += liPitch;
+        const u32 luRow1 = InterpolatedAlphaRow(lpBlock, luMax, luMin);
+        lpBlock += liPitch;
+        const u32 luRow2 = InterpolatedAlphaRow(lpBlock, luMax, luMin);
+        lpBlock += liPitch;
+        const u32 luRow3 = InterpolatedAlphaRow(lpBlock, luMax, luMin);
 
         lpDst[0] = static_cast<u8>(luMax);
         lpDst[1] = static_cast<u8>(luMin);
-
-        const u32 luBits0 = ((lauRowCodes[1] & 0xF) << 12) | lauRowCodes[0];
-        const u32 luBits1 = ((lauRowCodes[2] & 0xFF) << 8) | (lauRowCodes[1] >> 4);
-        const u32 luBits2 = (lauRowCodes[3] << 4) | (lauRowCodes[2] >> 8);
-        lpDst[2] = static_cast<u8>(luBits0);
-        lpDst[3] = static_cast<u8>(luBits0 >> 8);
-        lpDst[4] = static_cast<u8>(luBits1);
-        lpDst[5] = static_cast<u8>(luBits1 >> 8);
-        lpDst[6] = static_cast<u8>(luBits2);
-        lpDst[7] = static_cast<u8>(luBits2 >> 8);
+        lpDst += 2;
+        const u32 luWord0 = static_cast<u16>(luRow1 << 12) | luRow0;
+        const u32 luWord1 = static_cast<u16>(luRow2 << 8) | (luRow1 >> 4);
+        const u32 luWord2 = (luRow3 << 4) | (luRow2 >> 8);
+        StoreU16(lpDst, luWord0);
+        StoreU16(lpDst + 2, luWord1);
+        StoreU16(lpDst + 4, luWord2);
     }
 }
 
@@ -386,23 +387,30 @@ void CreateARGBBlockFromA1R5G5B5(u32* lpDst, const s16* lpSrc, s32 liPitch)
 
 namespace
 {
-    // Score an endpoint pair against the sixteen packed pixels: the summed squared RGB error of
+    // Has this pair been scored already? ARTIST expands it (0x82AD09B8..0x82AD0A10) and tests the answer as a bool.
+    inline bool IsPairCached(const u32* lpuCache, u32 luKey)
+    {
+        for (s32 liEntry = 0; liEntry < static_cast<s32>(lpuCache[0]); ++liEntry)
+        {
+            if (lpuCache[1 + liEntry] == luKey)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ARTIST 0x82AD09A0. Score an endpoint pair against the sixteen packed pixels: the summed squared RGB error of
     // every pixel's nearest palette entry, abandoned once it passes luLimit. A pair already in
     // the cache scores KU_WORST_ERROR; a new pair is added while the cache has room.
     u32 EvaluateEndpoints(u32* lpuCache, const u8* lpPixels, u32 luColour0, u32 luColour1, u32 luLimit)
     {
         const u32 luKey = (luColour0 << 16) | luColour1;
-        const s32 liCount = static_cast<s32>(lpuCache[0]);
-        if (liCount > 0)
+        if (IsPairCached(lpuCache, luKey))
         {
-            for (s32 liEntry = 0; liEntry < static_cast<s32>(lpuCache[0]); ++liEntry)
-            {
-                if (lpuCache[1 + liEntry] == luKey)
-                {
-                    return KU_WORST_ERROR;
-                }
-            }
+            return KU_WORST_ERROR;
         }
+        const s32 liCount = static_cast<s32>(lpuCache[0]);
         if (liCount < 256)
         {
             lpuCache[liCount + 1] = luKey;

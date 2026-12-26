@@ -61,7 +61,8 @@ bool BandPassFir64::CreateInstance(PlugIn *plugIn, void *)
     CGS_STATIC_ASSERT(sizeof(BandPassFir64) == 0xC8, "ARTIST FIR allocation header");
     CGS_STATIC_ASSERT(offsetof(BandPassFir64, mCoefficients) == 0x38, "ARTIST coefficient table");
     CGS_STATIC_ASSERT(offsetof(BandPassFir64, mFir64Offset) == 0xC4, "ARTIST FIR offset");
-    BandPassFir64 *filter = new (plugIn) BandPassFir64;
+    BandPassFir64 *filter = static_cast<BandPassFir64 *>(plugIn);
+    new (filter) BandPassFir64;
     filter->mpAttribute = filter->mAttribute;
     filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = kBandPassInitialFrequency;
     filter->mLastNormalizedFrequency = kBandPassInitialFrequency;
@@ -71,8 +72,11 @@ bool BandPassFir64::CreateInstance(PlugIn *plugIn, void *)
     const f32 decay = static_cast<f32>(FILTER_ORDER);
     const f32 decayDelta = decay - filter->mDecaySamples;
     filter->mLatencyInSamples = FILTER_ORDER / 2;
-    filter->mpVoice->mfFadeStart = decayDelta + filter->mpVoice->mfFadeStart;
+    filter->mpVoice->mfFadeStart += decayDelta;
     filter->mDecaySamples = decay;
+
+    // ARTIST 0x82BA234C..0x82BA2354 asks for the kernel's size and drops the answer.
+    Fir64::GetSize(filter->mOutputChannels, FILTER_ORDER);
 
     // ARTIST aligns the kernel following the derived object to eight bytes.
     const uintptr_t start = reinterpret_cast<uintptr_t>(filter + 1);

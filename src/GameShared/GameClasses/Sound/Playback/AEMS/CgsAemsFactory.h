@@ -51,6 +51,7 @@ public:
     static Handle<AemsFactory> Create(Environment& arEnvironment,
                                       const AemsFactorySpec& akrSpec);
     AemsFactory(Environment& arEnvironment, const AemsFactorySpec& akrSpec);
+    virtual ~AemsFactory();   // CgsAemsFactory.cpp:96
 
     // DWARF CgsAemsFactory.h:420, header-inline; the assert names the header as ARTIST spells
     // it ("Aems", string 0x820AB1A8, line 422: AemsPlayerVoice::GetClientAllocationSize

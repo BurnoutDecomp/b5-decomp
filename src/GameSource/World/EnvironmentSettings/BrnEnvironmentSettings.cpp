@@ -179,6 +179,16 @@ bool ConsumeBlanks( FILE* lpFile )
 }
 
 // ---------------------------------------------------------------------------
+// IsFieldEmpty (DWARF :493, local lcNext :495): is the next character the end of the line? It is pushed back. ARTIST
+// expands it in every ConsumeFieldValue (0x82675D80..0x82675D9C).
+inline bool IsFieldEmpty( FILE* lpFile )
+{
+    char lcNext = static_cast<char>( fgetc( lpFile ) );
+    ungetc( lcNext, lpFile );
+    return lcNext == '\n';
+}
+
+// ---------------------------------------------------------------------------
 // ConsumeFieldName (DWARF :527, local liRes :531). Reads "<name> =" and the blanks after it; an unreadable name is left
 // empty. ARTIST expands it at the head of ParseEnvironmentFile's loop (0x8267CE24..0x8267CE60).
 bool ConsumeFieldName( char* lacName, FILE* lpFile )
@@ -226,9 +236,7 @@ bool ConsumeFieldValue( float& lrfValue, FILE* lpFile )
     if ( feof( lpFile ) )
         return false;
 
-    const int liPeek = static_cast<signed char>( fgetc( lpFile ) );
-    ungetc( liPeek, lpFile );
-    if ( liPeek == '\n' )
+    if ( IsFieldEmpty( lpFile ) )
         return false;
 
     fscanf( lpFile, "%f", &lrfValue );
@@ -255,9 +263,7 @@ bool ConsumeFieldValue( float& lrfValue0, float& lrfValue1, FILE* lpFile )
     if ( feof( lpFile ) )
         return false;
 
-    const int liPeek = static_cast<signed char>( fgetc( lpFile ) );
-    ungetc( liPeek, lpFile );
-    if ( liPeek == '\n' )
+    if ( IsFieldEmpty( lpFile ) )
         return false;
 
     fscanf( lpFile, "%f;%f", &lrfValue0, &lrfValue1 );
@@ -270,9 +276,7 @@ bool ConsumeFieldValue( float& lrfValue0, float& lrfValue1, float& lrfValue2, FI
     if ( feof( lpFile ) )
         return false;
 
-    const int liPeek = static_cast<signed char>( fgetc( lpFile ) );
-    ungetc( liPeek, lpFile );
-    if ( liPeek == '\n' )
+    if ( IsFieldEmpty( lpFile ) )
         return false;
 
     fscanf( lpFile, "%f;%f;%f", &lrfValue0, &lrfValue1, &lrfValue2 );
@@ -312,9 +316,7 @@ bool ConsumeFieldValue( char* lpBuffer, FILE* lpFile )
     if ( feof( lpFile ) )
         return false;
 
-    const int liPeek = static_cast<signed char>( fgetc( lpFile ) );
-    ungetc( liPeek, lpFile );
-    if ( liPeek == '\n' )
+    if ( IsFieldEmpty( lpFile ) )
         return false;
 
     fscanf( lpFile, "%s", lpBuffer );

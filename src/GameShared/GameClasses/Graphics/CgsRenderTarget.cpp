@@ -100,59 +100,62 @@ void CgsRenderTarget::Construct(rw::IResourceAllocator* lpAllocator)
     lParameters.SetNumSections(mu8NumSections);
 
     // --- the colour sections -----------------------------------------------------------------------
-    bool lbAnyColourInUse     = false;
-    bool lbAnyColourUseDevice = false;
+    bool lbFoundColourTarget = false;   // DWARF :54
+    bool lbFoundDeviceTarget = false;   // DWARF :55
 
     for (u32 luSection = 0; luSection < KU_NUM_COLOUR_SECTIONS; ++luSection)
     {
-        const CgsRenderTargetSurface&             lrSurface = maRenderTargets[luSection];
+        CgsRenderTargetSurface&                   lrSurface = maRenderTargets[luSection];
         rw::graphics::postfx::Target::Parameters& lrColour  = lParameters.GetColorTargetParameters(luSection);
 
-        lbAnyColourInUse     = lbAnyColourInUse     || lrSurface.mbInUse;
-        lbAnyColourUseDevice = lbAnyColourUseDevice || lrSurface.mbUseDevice;
+        lbFoundColourTarget |= lrSurface.GetInUse();
+        lbFoundDeviceTarget |= lrSurface.GetUseDevice();
 
         lrColour.SetAllocator(lpAllocator);
         lrColour.SetWidth(mu32MaxWidth);
         lrColour.SetHeight(mu32MaxHeight);
-        lrColour.SetBufferFormat(static_cast<renderengine::PixelFormat>(lrSurface.mu32BufferFormat));
-        lrColour.SetTextureFormat(static_cast<renderengine::PixelFormat>(lrSurface.mu32TextureFormat));
-        lrColour.SetTextureType(static_cast<renderengine::Texture::Type>(lrSurface.mu32TextureType));
+        lrColour.SetBufferFormat(static_cast<renderengine::PixelFormat>(lrSurface.GetBufferFormat()));
+        lrColour.SetTextureFormat(static_cast<renderengine::PixelFormat>(lrSurface.GetTextureFormat()));
+        lrColour.SetTextureType(static_cast<renderengine::Texture::Type>(lrSurface.GetTextureType()));
         lrColour.SetMultisampleFormat(static_cast<u32>(mn32MultiSampleFormat));
-        lrColour.SetFilterMode(lrSurface.mu32FilterMode);
-        lrColour.SetBaseEDRAM(static_cast<s32>(lrSurface.mu32BaseEDRAM));
-        lrColour.SetUseSystemMemory(lrSurface.mbUseSystemMemory);
+        lrColour.SetFilterMode(lrSurface.GetFilterMode());
+        lrColour.SetBaseEDRAM(static_cast<s32>(lrSurface.GetBaseEDRAM()));
+        lrColour.SetUseSystemMemory(lrSurface.GetUseSystemMemory());
         lrColour.SetNumSections(mu8NumSections);
 
         // A section that shares another target's memory is un-tiled; otherwise it keeps its tile slot.
-        if (lrSurface.mpSharedTarget != 0)
+        if (lrSurface.GetSharedTarget() != 0)
         {
-            lrColour.ShareMemoryWithTarget(lrSurface.mpSharedTarget, lrSurface.mpSharedAddress);
+            lrColour.ShareMemoryWithTarget(lrSurface.GetSharedTarget(), lrSurface.GetSharedAddress());
         }
         else
         {
-            lrColour.SetTileIndex(lrSurface.ms8TileIndex);
+            lrColour.SetTileIndex(lrSurface.GetTileIndex());
         }
     }
 
-    rw::graphics::postfx::RenderTarget::RenderTargetMode lColourMode =
-        rw::graphics::postfx::RenderTarget::eRenderTarget_NONE;
-    if (lbAnyColourInUse)
+    rw::graphics::postfx::RenderTarget::RenderTargetMode lTargetMode;   // DWARF :102
+    if (lbFoundColourTarget)
     {
-        lColourMode = lbAnyColourUseDevice
+        lTargetMode = lbFoundDeviceTarget
                         ? rw::graphics::postfx::RenderTarget::eRenderTarget_USE_DEVICE_FOR_WRITE
                         : rw::graphics::postfx::RenderTarget::eRenderTarget_CREATE;
     }
-    lParameters.SetColorMode(lColourMode);
+    else
+    {
+        lTargetMode = rw::graphics::postfx::RenderTarget::eRenderTarget_NONE;
+    }
+    lParameters.SetColorMode(lTargetMode);
 
     // --- the depth / stencil section ---------------------------------------------------------------
-    if (mDepthTarget.mpTarget != 0)
+    if (mDepthTarget.GetTarget() != 0)
     {
-        lParameters.SetProvidedDepthStencilTarget(mDepthTarget.mpTarget);
+        lParameters.SetProvidedDepthStencilTarget(mDepthTarget.GetTarget());
         lParameters.SetDepthStencilMode(rw::graphics::postfx::RenderTarget::eRenderTarget_USE_PROVIDED);
     }
     else
     {
-        lParameters.SetDepthStencilMode(mDepthTarget.mbInUse
+        lParameters.SetDepthStencilMode(mDepthTarget.GetInUse()
                                           ? rw::graphics::postfx::RenderTarget::eRenderTarget_CREATE
                                           : rw::graphics::postfx::RenderTarget::eRenderTarget_NONE);
     }
@@ -161,22 +164,22 @@ void CgsRenderTarget::Construct(rw::IResourceAllocator* lpAllocator)
     lrDepth.SetAllocator(lpAllocator);
     lrDepth.SetWidth(mu32MaxWidth);
     lrDepth.SetHeight(mu32MaxHeight);
-    lrDepth.SetBufferFormat(static_cast<renderengine::PixelFormat>(mDepthTarget.mu32BufferFormat));
-    lrDepth.SetTextureFormat(static_cast<renderengine::PixelFormat>(mDepthTarget.mu32TextureFormat));
+    lrDepth.SetBufferFormat(static_cast<renderengine::PixelFormat>(mDepthTarget.GetBufferFormat()));
+    lrDepth.SetTextureFormat(static_cast<renderengine::PixelFormat>(mDepthTarget.GetTextureFormat()));
     lrDepth.SetMultisampleFormat(static_cast<u32>(mn32MultiSampleFormat));
-    lrDepth.SetBaseEDRAM(static_cast<s32>(mDepthTarget.mu32BaseEDRAM));
-    lrDepth.SetUseSystemMemory(mDepthTarget.mbUseSystemMemory);
-    lrDepth.SetZCullIndex(mDepthTarget.ms8ZCullIndex);
-    lrDepth.SetZCullAddress(mDepthTarget.miZCullAddress);
+    lrDepth.SetBaseEDRAM(static_cast<s32>(mDepthTarget.GetBaseEDRAM()));
+    lrDepth.SetUseSystemMemory(mDepthTarget.GetUseSystemMemory());
+    lrDepth.SetZCullIndex(mDepthTarget.GetZCullIndex());
+    lrDepth.SetZCullAddress(mDepthTarget.GetZCullAddress());
     lrDepth.SetNumSections(mu8NumSections);
     // The depth record forwards NO texture type and NO filter mode - the X360 writes neither.
-    if (mDepthTarget.mpSharedTarget != 0)
+    if (mDepthTarget.GetSharedTarget() != 0)
     {
-        lrDepth.ShareMemoryWithTarget(mDepthTarget.mpSharedTarget, mDepthTarget.mpSharedAddress);
+        lrDepth.ShareMemoryWithTarget(mDepthTarget.GetSharedTarget(), mDepthTarget.GetSharedAddress());
     }
     else
     {
-        lrDepth.SetTileIndex(mDepthTarget.ms8TileIndex);
+        lrDepth.SetTileIndex(mDepthTarget.GetTileIndex());
     }
 
     // (The X360 leaves -1 sitting in r4 at the call from the tile-index stores above; the callee is

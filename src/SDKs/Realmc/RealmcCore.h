@@ -49,6 +49,7 @@
 // ===========================================================================
 
 #include <cstddef>
+#include <cstring>
 #include <xtl.h>   // _InterlockedExchange (RefCount's constructor)
 #include <coreallocator/icoreallocator_interface.h>
 #include "types.hpp"
@@ -206,6 +207,9 @@ public:
     // RangeInitialize): reserve (pEnd - pBegin + 1) bytes, copy the range,
     // NUL-terminate.
     void Assign(const char* pBegin, const char* pEnd);
+
+    // eastl::basic_string::AllocateSelf(size_type), ARTIST 0x82B56228: a buffer of n characters, or the shared empty string.
+    void AllocateSelf(std::size_t n);
 
     // Release the heap buffer if it is owned: when capacity > 1 and mpBegin is
     // non-null, hand (mpBegin, mpCapEnd - mpBegin) back to the backend.

@@ -28,6 +28,14 @@ public:
     // one; ARTIST's scalar deleting destructor 0x826E9928 calls the base destructor without
     // restoring the vftable pointer(s).
 
+    // h:53 (local :58), ARTIST 0x826D8308: event 4 on the voice's last plug-in, then the base.
+    virtual void DoDispose()
+    {
+        RwacCommandPluginEvent lCommand(GetPlugin(GetPluginCount() - 1), 4u, RwacCommandPluginEvent::E_NO_PARAMETERS);
+        GetRwacFactory().GetCommandQueue() << lCommand;
+        MasterVoice::DoDispose();
+    }
+
     virtual f32 GetCpuTicks();
     virtual void DisplayVoiceCpu(f32* /*lpfX*/, f32* /*lpfY*/, f32 /*lfScale*/, bool /*lbDetail*/) {}
     virtual EProfileVoiceType GetProfileVoiceType();

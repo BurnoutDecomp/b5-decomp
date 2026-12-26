@@ -177,7 +177,7 @@ bool BehaviourDebugOrbitPlayer::Update(Camera& lrCamera, const BehaviourSharedIn
 
 // The private overload (DWARF BrnBehaviourDebugOrbitPlayer.cpp:132), ARTIST 0x8222C208: the orbit about the centre of the
 // box, in the space of the transform, with the second set of angles applied to the finished camera.
-void BehaviourDebugOrbitPlayer::Update(Camera& lrCamera, const Matrix44Affine& lrTransform, AABBox lAABB, f32 lfDistance, f32 lfYaw, f32 lfPitch)
+void BehaviourDebugOrbitPlayer::Update(Camera& lrCamera, Matrix44Affine lTransform, AABBox lAABB, f32 lfDistance, f32 lfYaw, f32 lfPitch)
 {
     Vector3        lCameraPos(0.0f, 0.0f, -1.0f);
     Matrix44Affine lRotationMatrix;
@@ -195,7 +195,7 @@ void BehaviourDebugOrbitPlayer::Update(Camera& lrCamera, const Matrix44Affine& l
     lCameraTransform = Utils::CreateLookAt(lCameraPos, Vector3(0.0f, 0.0f, 0.0f));
     lCameraTransform.Pos() += lAABB.mMin + lSize * 0.5f;
 
-    Matrix44Affine lNewTransform = lCameraTransform * lrTransform;
+    Matrix44Affine lNewTransform = lCameraTransform * lTransform;
     Vector3        lEulerRotationAnglesSecondary(mfSecondaryPitch, mfSecondaryYaw, mfSecondaryRoll);
 
     lRotationMatrix.SetIdentity();

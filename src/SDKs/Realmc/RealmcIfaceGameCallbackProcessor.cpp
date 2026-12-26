@@ -107,12 +107,12 @@ void GameCallbackProcessor::ProcessMessage(MessageCardRemoved*)
 // ARTIST slot +0x10, handler @0x82B547B8.
 void GameCallbackProcessor::ProcessMessage(MessageCheckLoadedData* pMessage)
 {
-    const bool lbLoadedDataIsValid = mpGameInterface->CheckLoadedData(
+    const int liResponse = 0 != mpGameInterface->CheckLoadedData(
         pMessage->GetCount(), pMessage->GetEntries());
 
     void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::Response));
     RealmcCore::Response* const lpResponse = lpMemory
-        ? new (lpMemory) RealmcCore::Response(lbLoadedDataIsValid)
+        ? new (lpMemory) RealmcCore::Response(liResponse)
         : 0;
     RealmcCore::MessagePtr lMessage(pMessage);
     mpQueue->PostResponse(lMessage, RealmcCore::ResponsePtr(lpResponse));

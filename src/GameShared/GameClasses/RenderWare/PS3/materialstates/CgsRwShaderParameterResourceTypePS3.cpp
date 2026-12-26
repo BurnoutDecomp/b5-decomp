@@ -1,6 +1,9 @@
 #include "GameShared/GameClasses/RenderWare/PS3/materialstates/CgsRwShaderParameterResourceTypePS3.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
+#include "GameShared/GameClasses/Graphics/Dispatch/parameter.h"
+#include <cstring>
+#include <new>
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsResource::RwShaderParameterResourceType::FixDown  @ 0x828A8C30
@@ -21,6 +24,48 @@ namespace CgsResource
     uint32_t RwShaderParameterResourceType::GetTypeID() const
     {
         return KU_RW_SHADER_PARAMETER_RESOURCE_TYPE_ID;
+    }
+
+    // DWARF cpp:45: gives this file the block's protected members (only the accessor a recovered body calls).
+    struct ShaderParams : public Shader::ParameterBlock
+    {
+        Shader::ParameterSemanticBlock* GetSemanticBlock() { return mpSemanticBlock; }   // cpp:47
+    };
+
+    // @ 0x828A8AE8 (DWARF cpp:132, locals :134 to :155). ARTIST adds the semantic's name size to both totals (it reads
+    // lpSemanticNameSize back at 0x828A8BEC for the second one) and never frees the two arrays.
+    ResourceDescriptor RwShaderParameterResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
+    {
+        ShaderParams* lpShaderParams = static_cast<ShaderParams*>(const_cast<void*>(lpResource));
+        Shader::ParameterSemanticBlock* lpSemanticBlock = lpShaderParams->GetSemanticBlock();
+
+        Shader::ParameterBlock::Parameters lParameters;
+        lParameters.pSemanticBlock = lpSemanticBlock;
+        ResourceDescriptor lSerialisedDescriptor = Shader::ParameterBlock::GetResourceDescriptor(lParameters);
+
+        Shader::ParameterSemanticBlock::Parameters lSemParameters;
+        lSemParameters.count = lpSemanticBlock->GetCount();
+        lSemParameters.dataSize = lpSemanticBlock->GetDataSize();
+        const Shader::ParameterSemantic* const lpSemanticParams = lpSemanticBlock->GetSemantics();
+
+        unsigned int* lpSemanticNameSize = new unsigned int[lSemParameters.count];
+        unsigned int* lpSemanticNameSpaceSize = new unsigned int[lSemParameters.count];
+        uint32_t lSemanticNameTotal = 0;
+        uint32_t lSemanticNameSpaceTotal = 0;
+        for (uint32_t i = 0; i < lSemParameters.count; ++i)
+        {
+            lpSemanticNameSize[i] = static_cast<unsigned int>(std::strlen(lpSemanticParams[i].m_Semantic)) + 1;
+            lSemanticNameTotal += lpSemanticNameSize[i];
+            lpSemanticNameSpaceSize[i] = static_cast<unsigned int>(std::strlen(lpSemanticParams[i].m_Namespace)) + 1;
+            lSemanticNameSpaceTotal += lpSemanticNameSize[i];
+        }
+
+        lSemParameters.semanticNameTotal = lSemanticNameTotal;
+        lSemParameters.semanticNameSize = lpSemanticNameSize;
+        lSemParameters.namespaceNameTotal = lSemanticNameSpaceTotal;
+        lSemParameters.namespaceNameSize = lpSemanticNameSpaceSize;
+        lSerialisedDescriptor += Shader::ParameterSemanticBlock::GetResourceDescriptor(lSemParameters);
+        return lSerialisedDescriptor;
     }
 
     void RwShaderParameterResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const

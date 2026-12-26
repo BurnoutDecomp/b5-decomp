@@ -72,6 +72,7 @@ namespace CgsSceneManager
         }
 
         void SetObjectIndex(u16 luIndex) { mu16ObjectIndex = luIndex; }
+        void SetMin() { mu16Flags = 0; }   // CgsInterval.h:88
         void SetMax() { mu16Flags = 1; }
 
         // DWARF CgsInterval.h:96 / :110 / :135 / :148.

@@ -260,47 +260,6 @@ Response::~Response()
 // ===========================================================================
 
 // ---------------------------------------------------------------------------
-// RealmcString::Assign  (X360 sub_82B562A0 + the reserve helper sub_82B56228)
-//
-//   reserve(end - begin + 1):
-//     if (n > 1) buf = mAllocator.allocate(n, 0); set {begin=buf, end=buf,
-//                capEnd=buf+n}
-//     else       point all three at the shared 1-byte empty singleton
-//   memcpy(buf, srcBegin, end - begin)
-//   mpEnd = buf + (end - begin) ; *mpEnd = '\0'
-//
-// The 1-byte empty-singleton branch (n <= 1) is the X360's shared empty-string
-// object; modelled here with a function-static 1-byte buffer so an empty assign
-// leaves the string non-owning (mpCapEnd - mpBegin == 1 -> Free() is a no-op),
-// exactly matching the MessageString destructor's ownership guard.
-// ---------------------------------------------------------------------------
-void RealmcString::Assign(const char* pSrcBegin, const char* pSrcEnd)
-{
-    static char saEmpty[1] = { '\0' };
-
-    const std::size_t nLen = static_cast<std::size_t>(pSrcEnd - pSrcBegin);
-    const std::size_t nReserve = nLen + 1;
-
-    if (nReserve > 1)
-    {
-        char* pBuf = static_cast<char*>(mAllocator.allocate(nReserve, 0));
-        mpBegin  = pBuf;
-        mpEnd    = pBuf;
-        mpCapEnd = pBuf + nReserve;
-    }
-    else
-    {
-        mpBegin  = saEmpty;
-        mpEnd    = saEmpty;
-        mpCapEnd = saEmpty + 1;
-    }
-
-    std::memcpy(mpBegin, pSrcBegin, nLen);
-    mpEnd = mpBegin + nLen;
-    *mpEnd = '\0';
-}
-
-// ---------------------------------------------------------------------------
 // RealmcString::RealmcString(const char*, const allocator&)
 //
 //   zero begin / end / capEnd

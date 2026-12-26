@@ -74,6 +74,23 @@ public:
         u32                                 mu32TextureType;    // renderengine::Texture::Type
         const rw::graphics::postfx::Target* mpSharedTarget;     // shares memory with another target
         void*                               mpSharedAddress;
+
+        // DWARF h:177 to :255, header-inline readers: ARTIST expands them in Construct (the pointer tests at 0x827ECD4C,
+        // 0x827ECDD4 and 0x827ECE0C are signed, as a returned value's are).
+        bool GetInUse() const { return mbInUse; }
+        bool GetUseSystemMemory() const { return mbUseSystemMemory; }
+        bool GetUseDevice() const { return mbUseDevice; }
+        rw::graphics::postfx::Target* GetTarget() const { return mpTarget; }
+        u32  GetTextureFormat() const { return mu32TextureFormat; }
+        u32  GetTextureType() const { return mu32TextureType; }
+        u32  GetBufferFormat() const { return mu32BufferFormat; }
+        u32  GetBaseEDRAM() const { return mu32BaseEDRAM; }
+        s8   GetTileIndex() const { return ms8TileIndex; }
+        s8   GetZCullIndex() const { return ms8ZCullIndex; }
+        s32  GetZCullAddress() const { return miZCullAddress; }
+        const rw::graphics::postfx::Target* GetSharedTarget() { return mpSharedTarget; }
+        void* GetSharedAddress() { return mpSharedAddress; }
+        u32  GetFilterMode() const { return mu32FilterMode; }
     };
 
     CgsRenderTarget();

@@ -810,7 +810,10 @@ void ConvertgToA(char* lpcDst, double ldValue, s32 liPrecision, bool lbCapital)
 
     lpcDst = RemoveLeadingZeros(ConvertfToA(lpcDst, ldMantissa, liPrecision));
     char* lpcExponent = lpcDst + 1;
-    *lpcDst = lbCapital ? 'E' : 'e';
+    char lcExponent = 'E';
+    if (!lbCapital)
+        lcExponent = 'e';
+    *lpcDst = lcExponent;
     if (liExponent == 999)
     {
         lpcExponent[0] = '?';

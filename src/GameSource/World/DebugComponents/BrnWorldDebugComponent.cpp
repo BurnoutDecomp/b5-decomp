@@ -163,6 +163,8 @@ void WorldDebugComponent::Update(const BrnDirector::Camera::Utils::DebugControll
 
 void WorldDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay)
 {
+    CGS_ASSERT_AT(mpWorldModule != 0, "mpWorldModule != NULL", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 244);
+
     if (mbVehicleGunIsPrimed)
         DrawVehicleGun(lpDisplay);
     if (mbShowTarget)
@@ -202,7 +204,7 @@ void WorldDebugComponent::DrawTarget(CgsDev::Debug3DImmediateRender* lpDisplay) 
 {
     const BrnDirector::Camera::Camera* lpCamera = &mpWorldModule->mLastCameraInput;
     lpDisplay->DrawHollowSphere(lpCamera->GetTransform().Pos() + lpCamera->GetTransform().At(),
-                                0.01f, rw::RGBA(255, 255, 255, 255));
+                                0.01f, rw::RGBA(255, 0, 0, 255));   // 0xFF0000FF at 0x827BFA60
 }
 
 // @0x827B1AA8.

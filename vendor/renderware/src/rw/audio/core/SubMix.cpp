@@ -91,9 +91,9 @@ int SubMix::GetSize()
 // -------------------------------------------------------------------------------------
 bool SubMix::CreateInstance(PlugIn* instance, void* context)
 {
-    SubMix* self = ::new (static_cast<void*>(instance)) SubMix;
+    SubMix* self = static_cast<SubMix*>(instance);
+    ::new (static_cast<void*>(self)) SubMix;                  // the v-table and the empty send list (0x82BA46A4 / A8)
     const ConstructorParams* params = static_cast<const ConstructorParams*>(context);
-    self->mSendList.phead = 0;
 
     // Unconditional, and BEFORE the params test.
     self->mSubMixAdded = 0;                                   // stb +0x8C
@@ -119,8 +119,7 @@ bool SubMix::CreateInstance(PlugIn* instance, void* context)
     // frame maths it actually is, not as a rotate.
     const u32 luBytes = static_cast<u32>(self->mOutputChannels)
                       * KI_FRAME_SAMPLES * sizeof(f32);
-    System *lpSystem = self->mpSystemUseGetSystemAccessor;
-    void *lpBuffer = lpSystem->Alloc(luBytes, KSZ_SUBMIX_BUFFER_TAG, KI_BUFFER_ALIGN, 0);
+    void *lpBuffer = self->mpSystemUseGetSystemAccessor->Alloc(luBytes, KSZ_SUBMIX_BUFFER_TAG, KI_BUFFER_ALIGN, 0);
 
     // The store happens on BOTH paths -- the console writes r3 to +0x24 before testing it,
     // so a failed allocation explicitly leaves mpSubMixBuffer null rather than stale.
@@ -128,9 +127,10 @@ bool SubMix::CreateInstance(PlugIn* instance, void* context)
     if (!lpBuffer)
         return false;
 
-    std::memset(lpBuffer, 0, luBytes);                         // XMemSet
+    XMemSet(lpBuffer, 0, luBytes);                             // 0x82BA4720
 
     // Queue the deferred registry push.
+    System *lpSystem = self->mpSystemUseGetSystemAccessor;
     const u32 luCursor = lpSystem->muDeferredRingCursor;       // lwz +0x10B8
     Command *lpCommand =
         reinterpret_cast<Command *>(lpSystem->mpDeferredRingBase + luCursor);

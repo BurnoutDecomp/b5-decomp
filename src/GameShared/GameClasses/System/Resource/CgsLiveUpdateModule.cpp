@@ -48,6 +48,10 @@ namespace CgsResource
         meReleaseStage = 1;
     }
 
+    // The channel's name is read from a pointer variable (.data 0x82F34140 -> "LiveUpdate", 0x828E6640). PROVISIONAL NAME: no
+    // build with symbols has this module.
+    static const char* gpcLiveUpdateChannel = "LiveUpdate";
+
     // Raw ARTIST 0x828E65D8: register only on the first prepare pass.
     bool LiveUpdateModule::Prepare()
     {
@@ -58,7 +62,7 @@ namespace CgsResource
             return false;
         case 0:
             miField273 = 0;
-            mpGameTalk->RegisterMessageHandler(&LiveUpdateModule::GameTalkMsgHandler, "LiveUpdate");
+            mpGameTalk->RegisterMessageHandler(&LiveUpdateModule::GameTalkMsgHandler, gpcLiveUpdateChannel);
             mReceiverQueue.Clear();
             // Fall through.
         case 1:

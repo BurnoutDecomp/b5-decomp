@@ -76,6 +76,12 @@ AemsFactory::AemsFactory(Environment& arEnvironment, const AemsFactorySpec& akrS
     Snd9::Aems::SetSamplePlayerFactory(this);                         // 0x826DAB98
 }
 
+// DWARF cpp:96: a written destructor, so ARTIST's deleting one (0x826DABA8) restores both vftables before it drops the
+// RWAC factory handle.
+AemsFactory::~AemsFactory()
+{
+}
+
 // ARTIST @0x826E9AC8. AEMS only accepts player voices. The constructed voice
 // immediately queues its CSIS class binding and delegates the render graph to
 // the retained GenericRwacFactory.

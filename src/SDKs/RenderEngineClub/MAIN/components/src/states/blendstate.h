@@ -112,6 +112,13 @@ namespace renderengine
                 *reinterpret_cast<u8*>(&maBlendFactor[id]) = static_cast<u8>(dest);
             }
 
+            // DWARF stateparams.h (id and one flag per channel): the four bits of the target's RB_COLOR_MASK nibble.
+            void SetColorWriteEnable(RenderTargetState::TargetID id, bool red, bool green, bool blue, bool alpha)
+            {
+                (&muState4)[id] = (red ? D3DCOLORWRITEENABLE_RED : 0) | (green ? D3DCOLORWRITEENABLE_GREEN : 0)
+                                | (blue ? D3DCOLORWRITEENABLE_BLUE : 0) | (alpha ? D3DCOLORWRITEENABLE_ALPHA : 0);
+            }
+
             void SetBlendEnable(bool enable) { mbHasCustomBlendFactors = enable; }
             void SetAlphaTestEnable(bool enable) { mbState16 = enable; }
             // DWARF's two inline readers (listed among the inlined callees of MaterialTechniqueResourceType::PostFixUp,

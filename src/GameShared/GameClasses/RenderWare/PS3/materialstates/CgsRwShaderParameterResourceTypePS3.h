@@ -11,6 +11,7 @@ class RwShaderParameterResourceType : public Type
 {
 public:
     uint32_t GetTypeID() const ;
+    ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const ;   // cpp:132, ARTIST 0x828A8AE8
     void     FixDown(void* lpResource, const rw::Resource& lrResource) const ;
     void     FixUp(void* lpResource, const rw::Resource& lrResource) const ;
 };

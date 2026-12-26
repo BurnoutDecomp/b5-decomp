@@ -200,6 +200,7 @@ namespace GameTalk
     // decoded incoming message to the registered handler. CgsGameTalk's
     // GameTalkProtocol::OnMessageReceived is registered through this.
     typedef void (*MessageHandler)(GameTalkMessage* lpMessage);
+    typedef void (*ContextMessageHandler)(GameTalkMessage* lpMessage, void* lpContext);
 
     class GameTalkManager
     {
@@ -243,7 +244,7 @@ namespace GameTalk
                                           MessageHandler lpHandler,
                                           const char* lpcChannel);
         // The context-handler form (GameTalk_wBT_01.cpp): the entry keeps lpContext and hands the handler its slot's address.
-        static bool RegisterMessageHandler(GameTalkManager* lpManager, void (*lpfnHandler)(GameTalkMessage* lpMessage, void* lpContext), const char* lpcChannel, void* lpContext);
+        static bool RegisterMessageHandler(GameTalkManager* lpManager, ContextMessageHandler lpHandler, const char* lpcChannel, void* lpContext);
 
         // X360 @0x828390B8. Static receive entry: route a decoded incoming message
         // to the server config handler (when it matches "Server Message") and to
@@ -263,13 +264,15 @@ namespace GameTalk
         {
             MessageHandlerEntry(const char* lpcChannel, MessageHandler lpfnHandler)
                 : mpcChannel(lpcChannel), mpfnHandler(lpfnHandler), mpfnContextHandler(0), mpContext(0) {}
+            MessageHandlerEntry(const char* lpcChannel, ContextMessageHandler lpfnHandler, void* lpContext)
+                : mpcChannel(lpcChannel), mpfnHandler(0), mpfnContextHandler(lpfnHandler), mpContext(lpContext) {}
             static void* operator new(size_t luSize)
             {
                 return CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(static_cast<u32>(luSize), 0);
             }
             const char*    mpcChannel;                          // +0x00 channel filter
             MessageHandler mpfnHandler;                         // +0x04 message handler
-            void (*mpfnContextHandler)(GameTalkMessage*, void*);// +0x08 context handler
+            ContextMessageHandler mpfnContextHandler;// +0x08 context handler
             void*          mpContext;                           // +0x0C context slot
         };
 

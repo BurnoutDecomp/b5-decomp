@@ -351,39 +351,29 @@ Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition)
 //   0x8220CC64  assert !IsZero(lYaxis)                                        (:797)
 //   0x8220CC84..0x8220CC9C  rows [+0x00]=lXaxis [+0x10]=lYaxis [+0x20]=lZaxis [+0x30]=eye
 //
-// (this overload does NOT re-check IsValid(lYaxis) -- only !IsZero.)
-// FLAG: the :779 assert's console text is streamed ("Invalid Z Axis after normalisation,
-// pre-normalised: " followed by the pre-normalise direction). CGS_ASSERT takes a plain literal,
-// so the streamed vector is dropped from the message; the predicate is unchanged.
-Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition, Vector3 lUpVector)
+// (this overload does NOT re-check IsValid(lYaxis) -- only !IsZero.) DWARF locals: lZaxis :770, lXaxis :782, lYaxis :796.
+Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition, Vector3 lUp)
 {
-    const Vector3 lDirection = rw::math::vpu::Subtract(lTargetPosition, lEyePosition);
-
-    Vector3 lZaxis = Vector3(__lvx(KA_KV_AXIS_Z, 0));
-    if (!rw::math::vpu::IsZero(lDirection))
-        lZaxis = rw::math::vpu::Normalize(lDirection);
-
-    CGS_ASSERT(rw::math::vpu::IsValid(lZaxis),
-               "Invalid Z Axis after normalisation, pre-normalised: ");
-
-    Vector3 lXaxis = rw::math::vpu::Cross(lUpVector, lZaxis);
-    if (rw::math::vpu::IsZero(lXaxis))
-        lXaxis = Vector3(__lvx(KA_KV_AXIS_X, 0));
+    Vector3 lZaxis = lTargetPosition - lEyePosition;
+    if (!rw::math::vpu::IsZero(lZaxis))
+        lZaxis = rw::math::vpu::Normalize(lZaxis);
     else
+        lZaxis = rw::math::vpu::GetVector3_ZAxis();
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lZaxis),
+                         "Invalid Z Axis after normalisation, pre-normalised: " << (lTargetPosition - lEyePosition),
+                         CGS_ARTIST_FILE, 779);
+
+    Vector3 lXaxis = rw::math::vpu::Cross(lUp, lZaxis);
+    if (!rw::math::vpu::IsZero(lXaxis))
         lXaxis = rw::math::vpu::Normalize(lXaxis);
+    else
+        lXaxis = rw::math::vpu::GetVector3_XAxis();
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lXaxis), "IsValid(lXaxis)", CGS_ARTIST_FILE, 793);
 
-    CGS_ASSERT(rw::math::vpu::IsValid(lXaxis), "IsValid(lXaxis)");
+    Vector3 lYaxis = rw::math::vpu::Cross(lZaxis, lXaxis);
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lYaxis), "!IsZero(lYaxis)", CGS_ARTIST_FILE, 797);
 
-    const Vector3 lYaxis = rw::math::vpu::Cross(lZaxis, lXaxis);
-
-    CGS_ASSERT(!rw::math::vpu::IsZero(lYaxis), "!IsZero(lYaxis)");
-
-    Matrix44Affine lLookAt;
-    lLookAt.xAxis = lXaxis;
-    lLookAt.yAxis = lYaxis;
-    lLookAt.zAxis = lZaxis;
-    lLookAt.wAxis = lEyePosition;
-    return lLookAt;
+    return Matrix44Affine(lXaxis, lYaxis, lZaxis, lEyePosition);
 }
 
 // ARTIST 0x82222180 (DWARF CameraUtils.cpp:455..:459). When the view is close to vertical and the caller has last frame's
@@ -563,30 +553,16 @@ f32 GetSmallestDifferenceBetweenRadAngles(f32 lrFrom, f32 lrTo)
 }
 
 // ----------------------------------------------------------------------------
-// GetSmallestDifferenceBetweenRadAngles(Vector3, Vector3) PS3 @0x382E0   (60 asm lines)
-//
-// Three calls to the scalar overload, one per lane, permuted back into a vector.
-// Store-for-store from the PS3 asm (this overload is fully inlined away in the X360 build,
-// so DecFIGS is the only witness -- and it is an unambiguous one, because every one of the
-// three `bl`s targets the scalar overload by name):
-//   0x38348..0x38378  lane X: f1 = lFromRads.x, f2 = lToRads.x  -> call
-//   0x38384..0x383EC  lane Y: same pair, vperm'd into result lane 1
-//                             (VectorPermuteConstant<4,1,2,3> then <0,4,2,3>)
-//   0x383F8..0x38464  lane Z: same pair, vperm'd into result lane 2
-//                             (VectorPermuteConstant<0,1,4,3>)
-//
-// ⚠️ THE W LANE IS NEVER WRITTEN. The console `lvx v31, 0, r29` loads the (uninitialised)
-// sret buffer and only ever vperms lanes 0/1/2 into it -- the three permute constants above
-// each keep source lane 3. Reproduced by leaving lResult.w alone rather than zeroing it,
-// which would be an invention. (Every caller in this cluster consumes X/Y/Z only.)
+// GetSmallestDifferenceBetweenRadAngles(Vector3, Vector3) @ 0x82222598 (DWARF CameraUtils.cpp:599, local lOut :601): the
+// scalar overload lane by lane. The fourth lane is not written.
 // ----------------------------------------------------------------------------
-Vector3 GetSmallestDifferenceBetweenRadAngles(Vector3 lFromRads, Vector3 lToRads)
+Vector3 GetSmallestDifferenceBetweenRadAngles(Vector3 lrFrom, Vector3 lrTo)
 {
-    Vector3 lResult;
-    lResult.mV.x = GetSmallestDifferenceBetweenRadAngles(lFromRads.mV.x, lToRads.mV.x);
-    lResult.mV.y = GetSmallestDifferenceBetweenRadAngles(lFromRads.mV.y, lToRads.mV.y);
-    lResult.mV.z = GetSmallestDifferenceBetweenRadAngles(lFromRads.mV.z, lToRads.mV.z);
-    return lResult;
+    Vector3 lOut;
+    lOut.X() = GetSmallestDifferenceBetweenRadAngles(lrFrom.X(), lrTo.X());
+    lOut.Y() = GetSmallestDifferenceBetweenRadAngles(lrFrom.Y(), lrTo.Y());
+    lOut.Z() = GetSmallestDifferenceBetweenRadAngles(lrFrom.Z(), lrTo.Z());
+    return lOut;
 }
 
 // ----------------------------------------------------------------------------

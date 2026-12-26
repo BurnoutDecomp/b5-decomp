@@ -4,6 +4,10 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "types.hpp"
 #include "rw/rwcore_structs.h"                  // rw::IResourceAllocator (base), rw::Resource, rw::ResourceDescriptor
+#include "rw/math/fpu/scalar_operation.h"       // Max
+#include "rw/audio/core/PlugIn.h"               // rw::audio::core::System
+#include "GameShared/Jobs/CgsJobAssertBuffer.h"  // CGS_JOB_ASSERT_BREAK
+#include <new>
 #include <eathread/eathread_mutex.h>            // EA::Thread::Mutex (mMutex)
 
 // CgsSound::TestBed::Allocator - the sound "test bed" resource allocator: a debug wrapper around a
@@ -70,7 +74,7 @@ namespace TestBed
         struct Header
         {
             // CgsTestBedAllocator.h:691 - recover the Header that precedes a client pointer.
-            Header& GetHeaderFromAddress(void* lpClientAddress);
+            static Header& GetHeaderFromAddress(void* lpClientAddress) { return *(static_cast<Header*>(lpClientAddress) - 1); }
             // CgsTestBedAllocator.h:697 - the trailing guard word.
             Guard&  GetEndGuard()
             {
@@ -104,7 +108,7 @@ namespace TestBed
         // Header::SanityCheck calls both without an Allocator, so they are static. ARTIST expands them there:
         // `> 0x80000000` for the void one (0x82695F8C..0x82695F98), the sign bit for the string one (0x82696084).
         static bool IsValidMemoryAddress(const void* lpAddress) { if (reinterpret_cast<uintptr_t>(lpAddress) > 0x80000000u) return true; return false; }
-        static bool IsValidMemoryAddress(const char* lpcAddress) { if (reinterpret_cast<uintptr_t>(lpcAddress) >= 0x80000000u) return true; return false; }
+        static bool IsValidMemoryAddress(const char* lpcAddress) { return (reinterpret_cast<uintptr_t>(lpcAddress) & 0x80000000u) != 0; }
 
         // CgsTestBedAllocator.h:206 / :212 / :217 - the optional "tag this alloc" debug string.
         void SetDebugAllocStringBehavior(bool lbRemoveAfterUse);
@@ -260,9 +264,8 @@ ErrorMessage:
             }
             else
             {
-                void* lpPtr = const_cast<char*>(mpcName);
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << "Name [BadPtr]" << lpPtr;
+                    *CgsDev::Log::gpDebugPrint << "Name [BadPtr]" << static_cast<void*>(const_cast<char*>(mpcName));
             }
 
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
@@ -316,7 +319,7 @@ namespace CgsSound { namespace TestBed {
                     *CgsDev::Log::gpDebugPrint << "  "
                                                << reinterpret_cast<void*>(lEndOfBlock)
                                                << ": "
-                                               << (u32)(reinterpret_cast<uintptr_t>(lpPreviousLargest) - lEndOfBlock)
+                                               << (reinterpret_cast<uintptr_t>(lpPreviousLargest) - lEndOfBlock)
                                                << " "
                                                << " \"[Free Space] ----\" "
                                                << "\n";
@@ -329,10 +332,398 @@ namespace CgsSound { namespace TestBed {
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint << "Total of "
-                                       << (u32)muBytesAllocated
+                                       << muBytesAllocated
                                        << " bytes of user memory allocated in "
                                        << luCount
                                        << " allocations.\n";
         }
     }
 }}
+
+// CgsTestBedAllocator.cpp:10 / :11.
+extern const char* gpcDebugAllocString;
+extern bool        gbRemoveDebugStringAfterUse;
+
+namespace CgsSound
+{
+namespace TestBed
+{
+    // -------------------------------------------------------------------------------------------
+    // History::Entry / History - the recent-events ring (zeroed at construction; the X360 inlines
+    // this zeroing into the Allocator ctor's 500-slot loop).
+    // -------------------------------------------------------------------------------------------
+    // ARTIST's ring loop in the Allocator ctor (0x826ADE84..0x826ADE9C) stores +0x0, +0x4 and +0xC of
+    // each 16-byte entry: mpEndMem (+0x8) is left as it is.
+    inline Allocator::History::Entry::Entry()
+        : mpcName(0)
+        , mpStartMem(0)
+        , muSize(0)
+    {
+    }
+
+    inline Allocator::History::Entry::Entry(const char* lpcName, u8* lpStartMem, size_t luSize)
+        : mpcName(lpcName)
+        , mpStartMem(lpStartMem)
+        , mpEndMem(lpStartMem + luSize)
+        , muSize(luSize)
+    {
+    }
+
+    inline Allocator::History::History()
+        : muCurrentPosition(0)
+    {
+        // maHistory's Entry() default ctor zeroes each slot (the X360 ctor's `do{...}while` loop).
+    }
+
+    // -------------------------------------------------------------------------------------------
+    // Allocator ctor @ 0x826ADE08 - set the backing allocator + debug name, clear all bookkeeping
+    // state, and arm thread-safety. The vtable + the History ring init are implicit on PC.
+    // -------------------------------------------------------------------------------------------
+    inline Allocator::Allocator(const char* lpcName, rw::IResourceAllocator* lpAllocator)
+        : mpAllocator(lpAllocator)            // stw r5, 4(this)
+        , mpFirstHeader(0)                    // stw r30(0), 8(this)
+        , mbSanityCheck(false)                // stb r30(0), 0xC(this)
+        , mbVerbose(false)                    // stb r30(0), 0xD(this)
+        , mbAllocEntered(false)               // stb r30(0), 0xE(this)
+        , mbFreeEntered(false)                // stb r30(0), 0xF(this)
+        , mbEnableThreadSafety(true)          // stb r10(1), 0x10(this)
+        , mbTestRwac(false)                   // stb r30(0), 0x11(this)
+        , mpvBadAlloc(0)                      // stw r30(0), 0x14(this)
+        , mpvBadFree(0)                       // stw r30(0), 0x18(this)
+        , mpcName(lpcName)                    // stw r11, 0x1C(this)
+        , muBytesAllocated(0)                 // stw r30(0), 0x20(this)
+        , mMutex(0, true)                     // EA::Thread::Mutex::Mutex(this+0x28, NULL, true)
+    {
+        // The X360 ctor defaults a null name to "Unknown" (lwz 0x1C; cmplwi 0; stw "Unknown").
+        if (!mpcName)
+            mpcName = "Unknown";
+    }
+
+    // -------------------------------------------------------------------------------------------
+    // dtor @ 0x82682690 ('vector deleting destructor' restores the base vtable, runs ~Mutex, then
+    // optionally operator-deletes). The member mMutex destructs automatically; the deleting thunk
+    // and the operator delete are compiler-generated on PC.
+    // -------------------------------------------------------------------------------------------
+    // The body stands in the header (DWARF CgsTestBedAllocator.h:223).
+
+    // -------------------------------------------------------------------------------------------
+    // SetAllocator @ 0x826825F0 - install the backing allocator. Asserts (non-fatally) if one is
+    // already set to a different allocator, then stores the new one regardless.
+    // -------------------------------------------------------------------------------------------
+    // SanityCheck @ 0x826ADED8 - walk the live-allocation list, validating each block's guards.
+    // Detects a corrupt/cyclic list (a node whose next loops back to the head) and asserts.
+    // -------------------------------------------------------------------------------------------
+    // SafeDump @ 0x826ADFA8 - log every live allocation (in list order), bracketed by a header line
+    // and a total-bytes/total-count summary. The logging is gated on the message filter; the same
+    // cyclic-list guard as SanityCheck fires if the list is corrupt.
+    // -------------------------------------------------------------------------------------------
+    // Header::Dump @ 0x826961E8 - sanity-check this one block, then (gated on the message filter)
+    // log one line: "  <blockAddr>: <size> bytes allocated.\"<name>\" \n". The block base address is
+    // the first word of mResource (Header+0x04), streamed as a pointer (rendered 0x%X - the X360
+    // manually forces the stream's PrintMode to HEX around the u32 stream and restores it); muSize
+    // (Header+0x1C) is streamed as a decimal u32 (X360 StrStreamBase::operator<<(u32), "%u"); a null
+    // name renders as "<NULLSTRING>". Called per live block by SafeDump / SortedDump.
+    // -------------------------------------------------------------------------------------------
+    inline void Allocator::Header::Dump(History& lrHistory)
+    {
+        // 0x826961FC - Header::SanityCheck(lrHistory, mpcName): r4 = History&, r5 = mpcName@0x18.
+        SanityCheck(lrHistory, mpcName);
+
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "  "
+                                       << mResource.m_baseResources[0]   // lwz 4(header) - block base ptr, hex
+                                       << ": "
+                                       << (u32)muSize                    // lwz 0x1C(header) - decimal u32
+                                       << " bytes allocated."
+                                       << "\""
+                                       << mpcName                        // null -> "<NULLSTRING>" inside operator<<(const char*) (0x826962C0)
+                                       << "\" "
+                                       << "\n";
+        }
+    }
+
+    // -------------------------------------------------------------------------------------------
+    // Header::SanityCheck (DWARF h:716) - validate this block's start guard, list link and end guard. On a
+    // trample, log the block (client address, allocator name, block name, size), dump every
+    // recent allocation that bracketed the client address, and assert. PS3 lines :718..:761; DWARF's
+    // label ErrorMessage (h:732) is where the start-guard arm joins the end-guard arm.
+    // -------------------------------------------------------------------------------------------
+    // History::DumpAllPossibleDanglers - walk the whole ring, starting at the most recent record,
+    // and log every recorded allocation whose [start, end] range contains lpAddress.
+    // -------------------------------------------------------------------------------------------
+    inline void Allocator::History::DumpAllPossibleDanglers(u8* lpAddress)
+    {
+        // DWARF (BrnSoundUnity, CgsTestBedAllocator.h:131..135): lbFound, luiStartCounting, i,
+        // luiPositionToInspect.
+        bool lbFoundDangler = false;
+        u32  luiStartCounting = muCurrentPosition + KU_HISTORY_LENGTH - 1;
+        for (u32 i = KU_HISTORY_LENGTH; i != 0; --i)   // ARTIST counts down (0x82695EFC..0x82695F0C)
+        {
+            u32 luiPositionToInspect = luiStartCounting++ % KU_HISTORY_LENGTH;
+            const Entry& lrEntry = maHistory[luiPositionToInspect];
+            if (lrEntry.muSize > 0 && lpAddress >= lrEntry.mpStartMem && lpAddress <= lrEntry.mpEndMem)
+            {
+                lbFoundDangler = true;
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "PossibleDangler: "
+                                               << lrEntry.mpcName
+                                               << "\t"
+                                               << "Size: "
+                                               << (u32)lrEntry.muSize
+                                               << "\t"
+                                               << "Start: "
+                                               << static_cast<void*>(lrEntry.mpStartMem)
+                                               << "\t"
+                                               << "End: "
+                                               << static_cast<void*>(lrEntry.mpEndMem)
+                                               << "\t"      // ARTIST streams the separator once more (0x82695EC8)
+                                               << "\n";
+                }
+            }
+        }
+
+        if (!lbFoundDangler && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "No danglers were found.\n";
+    }
+
+    // -------------------------------------------------------------------------------------------
+    // SortedDump - log every live block from the highest address down, reporting the free gap
+    // between each block's end and the block above it, then a total-bytes/total-count summary.
+    // -------------------------------------------------------------------------------------------
+    // DoAllocate - the tracked carve. Over-allocate from the backing allocator, place a Header
+    // (list link, backing Resource, name, user size, start guard) immediately before the aligned
+    // client block and an end guard + name immediately after it, record the carve in the history
+    // ring, and hand the client address back as the Resource's memory lane. A zero-size memory
+    // lane is forwarded to the backing allocator untracked.
+    // -------------------------------------------------------------------------------------------
+    inline rw::Resource Allocator::DoAllocate(const rw::ResourceDescriptor& lrDescriptor, const char* lpcName)
+    {
+        static const u32 SKU_OVERALLOCATE      = 16;
+        static const u32 SKU_MINIMUM_ALIGNMENT = 4;
+
+        if (mbEnableThreadSafety)
+            mMutex.Lock();
+
+        if (mbTestRwac)
+        {
+            CGS_ASSERT_AT(rw::audio::core::System::GetInstance()->IsLocked(),
+                       "rw::audio::core::System::GetInstance()->IsLocked()", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 432);
+        }
+        CGS_ASSERT_AT(mpAllocator, "mpAllocator", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 436);
+        // ARTIST streams both messages (CgsTestBedAllocator.h:437/:438: inlined operator<<(const char*)).
+        CGS_ASSERT_STREAM_AT(!mbAllocEntered, "Another thread is already in this function!", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 437);
+        CGS_ASSERT_STREAM_AT(!mbFreeEntered, "Another thread is already in DoFree()!", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 438);
+        mbAllocEntered = true;
+
+        // DWARF locals: lResDesc (h:441), lMemResDesc (h:442, a reference to its memory lane), lRes (h:443).
+        rw::ResourceDescriptor      lResDesc    = lrDescriptor;
+        rw::BaseResourceDescriptor& lMemResDesc = lResDesc.GetMemoryResourceDescriptor();
+        rw::Resource                lRes;
+
+        if (lMemResDesc.GetSize() != 0)
+        {
+            // Room for the Header before the client block (or the alignment, if larger), the end
+            // guard + end name after it, plus a fixed slack (h:450).
+            size_t luSizeIncludingBunf = rw::math::fpu::Max<unsigned int>(sizeof(Header), lMemResDesc.GetAlignment())
+                                       + sizeof(Guard) + sizeof(const char*) + SKU_OVERALLOCATE;
+            lMemResDesc += rw::BaseResourceDescriptor(luSizeIncludingBunf, SKU_MINIMUM_ALIGNMENT);
+
+            lRes = mpAllocator->Allocate(lResDesc, lpcName);
+            void* lpvAddress = lRes.m_baseResources[0];
+            if (!lpvAddress)
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "Ran out of memory. "
+                                               << muBytesAllocated
+                                               << " bytes allocated.";
+                }
+                SortedDump();
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "Failed allocating "
+                                               << lrDescriptor.m_baseResourceDescriptors[0].m_size
+                                               << " bytes  of alignment "
+                                               << lrDescriptor.m_baseResourceDescriptors[0].m_alignment
+                                               << " for alloc Name:"
+                                               << lpcName
+                                               << "\n";
+                }
+
+                // The unconditional streamed assert at CgsTestBedAllocator.h:469 (ARTIST 0x826AE778): BeginAssert, the
+                // StrStream over the shared message buffer, FireAssert at the header's file and line.
+                CGS_FAIL_STREAM_AT(mpcName
+                                       << " Allocator ran out of memory. QA!!! Copy the whole allocation dump list!!!!",
+                                   CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 469);
+            }
+
+            uintptr_t luMemAddress    = reinterpret_cast<uintptr_t>(lpvAddress) + sizeof(Header);
+            uintptr_t luClientAddress = rw::SizeAlign(luMemAddress, lMemResDesc.GetAlignment());
+            void*     lpvClientAddress = reinterpret_cast<void*>(luClientAddress);
+
+            if (mpvBadAlloc == lpvClientAddress)
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "TestBed::Allocate: ["
+                                               << mpcName
+                                               << "] Trap on "
+                                               << static_cast<void*>(lpvClientAddress)
+                                               << "\n";
+                }
+                CGS_JOB_ASSERT_BREAK();   // ARTIST 0x826AE800
+            }
+
+            Header& lHeader = Header::GetHeaderFromAddress(lpvClientAddress);
+            lHeader.mpNext    = mpFirstHeader;
+            lHeader.mResource = lRes;
+            lHeader.muSize    = lrDescriptor.m_baseResourceDescriptors[0].m_size;
+            lHeader.mStartGuard.Construct();
+            lHeader.GetEndGuard().Construct();
+            CGS_ASSERT_AT(lHeader.muSize, "lHeader.muSize", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 495);
+
+            new (&mHistory.DoAllocate()) History::Entry(lpcName, static_cast<u8*>(lpvAddress), luSizeIncludingBunf);
+
+            if (lpcName)
+            {
+                lHeader.mpcName            = lpcName;
+                *lHeader.GetEndGuardName() = lpcName;
+            }
+            else if (gpcDebugAllocString)
+            {
+                lHeader.mpcName            = gpcDebugAllocString;
+                *lHeader.GetEndGuardName() = gpcDebugAllocString;
+                if (gbRemoveDebugStringAfterUse)
+                    gpcDebugAllocString = 0;
+            }
+            else
+            {
+                lHeader.mpcName            = "";
+                *lHeader.GetEndGuardName() = "";
+            }
+
+            mpFirstHeader                = &lHeader;
+            lRes.m_baseResources[0]      = lpvClientAddress;
+            CGS_ASSERT_AT(rw::IsMemAligned(lpvClientAddress, lMemResDesc.GetAlignment()),
+                       "rw::IsMemAligned(lpvClientAddress, lMemResDesc.GetAlignment())", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 527);
+
+            muBytesAllocated += lHeader.muSize;
+            if (mbSanityCheck)
+                SanityCheck();
+
+            if (mbVerbose && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "TestBed::Allocate: ["
+                                           << mpcName
+                                           << "] "
+                                           << lHeader.muSize
+                                           << " bytes at "
+                                           << lpvClientAddress
+                                           << " ("
+                                           << lpvAddress
+                                           << ") \""
+                                           << (lpcName ? lpcName : "")
+                                           << "\"\n";
+            }
+        }
+        else
+        {
+            lRes = mpAllocator->Allocate(lResDesc, 0);
+            CGS_ASSERT_AT(lRes.m_baseResources[0] == 0, "0 == lRes.GetMemoryResource()", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 546);
+        }
+
+        mbAllocEntered = false;
+        if (mbEnableThreadSafety)
+            mMutex.Unlock();
+        return lRes;
+    }
+
+    // -------------------------------------------------------------------------------------------
+    // DoFree - validate the block, unlink its Header from the live list (sanity-checking every
+    // block on the way), stamp both guards deallocated and return the original backing Resource.
+    // A null memory lane is forwarded to the backing allocator untouched.
+    // -------------------------------------------------------------------------------------------
+    inline void Allocator::DoFree(const rw::Resource& lrResource)
+    {
+        if (mbEnableThreadSafety)
+            mMutex.Lock();
+
+        CGS_ASSERT_AT(mpAllocator, "mpAllocator", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 569);
+        CGS_ASSERT_STREAM_AT(!mbFreeEntered, "Another thread is already in this function!", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 570);
+        CGS_ASSERT_STREAM_AT(!mbAllocEntered, "Another thread is already in DoAllocate()!", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 571);
+        if (mbTestRwac)
+        {
+            CGS_ASSERT_AT(rw::audio::core::System::GetInstance()->IsLocked(),
+                       "rw::audio::core::System::GetInstance()->IsLocked()", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 576);
+        }
+        mbFreeEntered = true;
+
+        if (lrResource.GetMemoryResource())
+        {
+            if (mpvBadFree == lrResource.GetMemoryResource())
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "TestBed::Free: ["
+                                               << mpcName
+                                               << "] Trap on "
+                                               << lrResource.GetMemoryResource()
+                                               << "\n";
+                }
+                CGS_JOB_ASSERT_BREAK();   // ARTIST 0x826AED0C: the inline break that ends a trapped free
+            }
+
+            Header& lHeader = Header::GetHeaderFromAddress(lrResource.GetMemoryResource());
+            lHeader.SanityCheck(mHistory, mpcName);
+
+            if (mbVerbose && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "TestBed::Free: ["
+                                           << mpcName
+                                           << "] "
+                                           << lHeader.muSize
+                                           << " bytes at "
+                                           << lrResource.GetMemoryResource()
+                                           << " ("
+                                           << lHeader.mResource.m_baseResources[0]
+                                           << ")\n";
+            }
+
+            Header* lpPrevHeader = 0;
+            for (Header* lpHeader = mpFirstHeader; lpHeader; lpHeader = lpHeader->mpNext)
+            {
+                lpHeader->SanityCheck(mHistory, mpcName);
+                if (lpHeader == &lHeader)
+                {
+                    if (lpPrevHeader)
+                        lpPrevHeader->mpNext = lHeader.mpNext;
+                    else
+                        mpFirstHeader = lHeader.mpNext;
+                    break;
+                }
+                lpPrevHeader = lpHeader;
+            }
+
+            muBytesAllocated -= lHeader.muSize;
+            lHeader.mStartGuard.Destruct();
+            lHeader.GetEndGuard().Destruct();
+
+            rw::Resource lResourceToFree = lHeader.mResource;
+            mpAllocator->Free(lResourceToFree);
+
+            if (mbSanityCheck)
+                SanityCheck();
+        }
+        else
+        {
+            mpAllocator->Free(lrResource);
+        }
+
+        mbFreeEntered = false;
+        if (mbEnableThreadSafety)
+            mMutex.Unlock();
+    }
+}
+}

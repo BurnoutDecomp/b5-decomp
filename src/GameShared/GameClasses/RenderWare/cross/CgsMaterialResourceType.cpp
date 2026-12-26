@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsTextureScopeTable.h"   // Sampler / TextureScopeTable
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h" // ProgramBuffer::GetVariableHandleByName
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include <cstring>
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the body
 #include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddBasePtr
 #define CGS_ARTIST_CGSMATERIALRESOURCETYPE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\renderware\\cross/CgsMaterialResourceType.cpp"
@@ -20,6 +21,72 @@ namespace CgsResource
     uint32_t MaterialResourceType::GetTypeID() const
     {
         return KU_MATERIAL_RESOURCE_TYPE_ID;
+    }
+
+    // DWARF cpp:130 (locals :132, :133, :142, :143): one stage's constant block, laid out after luCurrentSize bytes: the
+    // header with a size and a data pointer per instance, the 16-byte aligned values, the name hashes and the handles.
+    uint32_t MaterialResourceType::GetShaderConstantSerialisedResourceDescriptorSize(ShaderConstantsInternal* lpShaderConstants,
+                                                                                    uint32_t luCurrentSize) const
+    {
+        uint32_t lIndex;
+        uint32_t lTotalSize;
+
+        lTotalSize = sizeof(ShaderConstantsInternal) + lpShaderConstants->muNumConstantsInstances * 8;
+
+        if (lpShaderConstants->muNumConstantsInstances > 0)
+        {
+            uint32_t lu32AlignedSize;
+            uint32_t lu32AlignedOffset;
+
+            lu32AlignedSize = (lTotalSize + luCurrentSize + 15) & ~15u;
+            lu32AlignedOffset = lu32AlignedSize - lTotalSize - luCurrentSize;
+            lTotalSize += lu32AlignedOffset;
+            for (lIndex = 0; lIndex < lpShaderConstants->muNumConstantsInstances; ++lIndex)
+            {
+                lTotalSize += (lpShaderConstants->mpauConstantsInstanceSize[lIndex] * 16 + 15) & ~15u;
+            }
+        }
+
+        lTotalSize += lpShaderConstants->muNumConstantsInstances * 4;
+        lTotalSize += lpShaderConstants->muNumConstantsInstances * 4;
+        return lTotalSize;
+    }
+
+    // DWARF cpp:164 (local :166).
+    uint32_t MaterialResourceType::GetCPUShaderConstantsSerialisedResourceDescriptorSize(ShaderConstantsCPU* lpShaderConstants,
+                                                                                        uint32_t luCurrentSize) const
+    {
+        uint32_t lTotalSize = 0;
+        if (lpShaderConstants != 0 && lpShaderConstants->ShouldSerialise())
+        {
+            lTotalSize = lpShaderConstants->GetSizeOf(luCurrentSize);
+        }
+        return lTotalSize;
+    }
+
+    // @ 0x828A9230 (DWARF cpp:97, locals :99..:101, :108, :122): the assembly with its technique table and samplers, the
+    // samplers' names, then the constant blocks.
+    ResourceDescriptor MaterialResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
+    {
+        uint32_t luCurrSize;
+        uint32_t luShaderConstantsTotal;
+        CgsGraphics::MaterialAssembly* lpMaterial = static_cast<CgsGraphics::MaterialAssembly*>(const_cast<void*>(lpResource));
+
+        luCurrSize = sizeof(CgsGraphics::MaterialAssembly) + lpMaterial->mu8NumMaterials * sizeof(CgsGraphics::MaterialTechnique*);
+
+        int8_t lIndex;
+        for (lIndex = 0; lIndex < lpMaterial->mi8NumSamplers; ++lIndex)
+        {
+            luCurrSize += (static_cast<uint32_t>(std::strlen(lpMaterial->mpaSamplers[lIndex].purpose)) + 4) & ~3u;
+        }
+        luCurrSize += lpMaterial->mi8NumSamplers * sizeof(CgsGraphics::Sampler);
+
+        luShaderConstantsTotal = GetShaderConstantSerialisedResourceDescriptorSize(lpMaterial->mpVertexShaderConstants, luCurrSize);
+        luShaderConstantsTotal += GetShaderConstantSerialisedResourceDescriptorSize(lpMaterial->mpPixelShaderConstants, luCurrSize + luShaderConstantsTotal);
+        luShaderConstantsTotal += GetCPUShaderConstantsSerialisedResourceDescriptorSize(lpMaterial->mpCPUShaderConstants, luCurrSize + luShaderConstantsTotal);
+
+        ResourceDescriptor lResourceDescriptior(luCurrSize + luShaderConstantsTotal, 16);
+        return lResourceDescriptior;
     }
 
     // FixUp @ 0x828A8280 (DWARF cpp:686, locals lIndex :688, lpMaterial :689, lpBaseData :690): relocate the assembly's

@@ -145,8 +145,8 @@ namespace BrnAI
         0.6f,
     };
 
-    f32 KF_MARKED_MAN_MIN_AGGRESSION                = 0.2f;                               // :111 data 0x82F30170
-    f32 KF_MARKED_MAN_MAX_AGGRESSION                = 1.0f;                               // :112 data 0x82F30174
+    static f32 KF_MARKED_MAN_MIN_AGGRESSION         = 0.2f;                               // :111 data 0x82F30170
+    static f32 KF_MARKED_MAN_MAX_AGGRESSION         = 1.0f;                               // :112 data 0x82F30174
 
     const f32 KF_ROAD_RAGE_MIN_AGGRESSION           = 0.0f;                               // :114 rdata 0x820C4198
     const f32 KF_ROAD_RAGE_MAX_AGGRESSION           = 0.6f;                               // :115 rdata 0x820C419C

@@ -36,6 +36,8 @@ class DataBuffer
 {
 public:
     DataBuffer() : mpData(0), muSize(0) {}
+    // Expanded in both SaveInfo constructors (ARTIST 0x82B51CF0.. and 0x82B51D30..0x82B51D40): one word at a time.
+    DataBuffer(const DataBuffer& rOther) : mpData(rOther.mpData), muSize(rOther.muSize) {}
 
     // @ 0x82B51928 -- copy the source's two words (mpData then muSize) over ours.
     //                 lwz r11,0(r4); stw r11,0(r3); lwz r11,4(r4); stw r11,4(r3).

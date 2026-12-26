@@ -135,7 +135,7 @@ protected:
 template <typename T>
 u32 Factory::CreateVoice(const VoiceSpec& akrSpec, Handle<T>& arHandleOut, u32 au32Ident)
 {
-    if (!DoCreateVoice(akrSpec, reinterpret_cast<Handle<Voice>&>(arHandleOut), au32Ident))
+    if (!DoCreateVoice(akrSpec, arHandleOut, au32Ident))
     {
         return static_cast<u32>(-1);
     }
@@ -143,7 +143,7 @@ u32 Factory::CreateVoice(const VoiceSpec& akrSpec, Handle<T>& arHandleOut, u32 a
     u32 luResult = mEnvironment.AddVoice(*arHandleOut);   // Handle::operator* asserts "mpObject"
     if (luResult == static_cast<u32>(-1))
     {
-        arHandleOut = Handle<T>(0);
+        arHandleOut = Handle<T>();
         return static_cast<u32>(-1);
     }
     return luResult;

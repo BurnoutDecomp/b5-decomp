@@ -27,9 +27,6 @@ namespace core
 
 namespace
 {
-const f32 KF_ZERO = 0.0f;                 // the +0x08 seed; the error/history zero
-const s32 KI_FIELD0C_SEED = 4000;         // the +0x0C seed
-const f32 KF_BYTES_PER_SAMPLE = 0.59375f; // 19 bytes per 32 samples
 const f32 KF_FULL_SCALE = 32767.0f;
 const f32 KF_HEADER_ROUND = 8.0f;         // rounds a header sample to its 12-bit grid
 const f32 KF_BEST_ERROR_INIT = 1.0e9f;
@@ -101,16 +98,19 @@ s32 QuantiseResidual(f32 afScaled)
 // -------------------------------------------------------------------------------------
 XasEnc *XasEnc::CreateInstance(s32 iNumChannels, s32 iSampleRate, System *pSystem)
 {
-    void *lpMem = pSystem->Alloc(static_cast<u32>(sizeof(XasEnc)), 0, 16, 0);
-    if (!lpMem)
-        return 0;
+    XasEnc *pThis;
+    pSystem->New2(&pThis, 0, 0, 16, 0);
+    if (!pThis)
+        goto abort;
 
-    XasEnc *lpEnc = ::new (lpMem) XasEnc; // the v-table store, nothing else
-    lpEnc->miBufferedSamples = 0;
-    lpEnc->mVbrQuality = KF_ZERO;
-    lpEnc->mCbrRate = KI_FIELD0C_SEED;
-    lpEnc->mAverageDataRate = static_cast<f32>(iNumChannels * iSampleRate) * KF_BYTES_PER_SAMPLE;
-    return lpEnc;
+    pThis->mAverageDataRate = static_cast<f32>(iNumChannels * iSampleRate) * 0.59375f /* 0x820580BC, 19 bytes per 32 samples */;
+    pThis->mCbrRate = 4000;
+    pThis->miBufferedSamples = 0;
+    pThis->mVbrQuality = 0.0f;
+    return pThis;
+
+abort:   // the form and the label of Xas1Enc::CreateInstance
+    return 0;
 }
 
 // -------------------------------------------------------------------------------------
@@ -141,8 +141,8 @@ void XasEnc::EncodeBlock(f32 *pafFrames, u8 *pOutput, s32 iNumChannels)
         {
             const f32 lfC0 = KAF_PREDICTOR[liK][0];
             const f32 lfC1 = KAF_PREDICTOR[liK][1];
-            f32 lfPeak = KF_ZERO;
-            lafPeakError[liK] = KF_ZERO;
+            f32 lfPeak = 0.0f;
+            lafPeakError[liK] = 0.0f;
 
             s32 liPrev1 = liHeader1;
             s32 liPrev2 = liHeader0;
@@ -153,7 +153,7 @@ void XasEnc::EncodeBlock(f32 *pafFrames, u8 *pOutput, s32 iNumChannels)
                 f32 lfError = (static_cast<f32>(liPrev1) * lfC0 +
                                static_cast<f32>(liPrev2) * lfC1) + lfScaled;
                 lafError[liK][liN] = lfError;
-                if (!(lfError > KF_ZERO))
+                if (!(lfError > 0.0f))
                     lfError = -lfError;
                 if (!(lfPeak >= lfError))
                     lfPeak = lfError;
@@ -188,8 +188,8 @@ void XasEnc::EncodeBlock(f32 *pafFrames, u8 *pOutput, s32 iNumChannels)
         const f32 lfC0 = KAF_PREDICTOR[liPredictor][0];
         const f32 lfC1 = KAF_PREDICTOR[liPredictor][1];
         const f32 lfScale = static_cast<f32>(1 << liShift);
-        f32 lfHist1 = KF_ZERO;
-        f32 lfHist2 = KF_ZERO;
+        f32 lfHist1 = 0.0f;
+        f32 lfHist2 = 0.0f;
         u8 *lpResidual = lpResidualBase + liChannel;
 
         for (s32 liJ = 0; liJ < KI_RESIDUALS; ++liJ)

@@ -314,27 +314,20 @@ f32 RaceBalancingManager::ComputeTargetSpeed(const AICar* lpAICar,
                                              const AISectionsData* lpAISectionsData,
                                              bool /*lbPlayerIsCrashing*/) const
 {
-    if (!mbInRace)
+    f32 lfTargetSpeed = KF_DEFAULT_SPEED;   // held in f31 from the first instruction (0x82794AC4) to the one exit
+    if (mbInRace && lpAICar->GetRouteFindingStyle() == E_ROUTE_FINDING_RACE && lpAICar->HasValidRoute()
+        && lpAICar->GetNextRouteNodeIndex() < maRaceBalancingRoutes[lpAICar->GetOpponentIndex()].GetTimeCount())
     {
-        return KF_DEFAULT_SPEED;
+        if (lpAICar->GetDistanceAheadOfPlayer() > 80.0f)   // 0x82004A18
+        {
+            return ComputeTargetSpeed(E_GRAPH_TYPE_AHEAD, lpAICar, lpAISectionsData);
+        }
+        else
+        {
+            return ComputeTargetSpeed(E_GRAPH_TYPE_BEHIND, lpAICar, lpAISectionsData);
+        }
     }
-    if (lpAICar->GetRouteFindingStyle() != E_ROUTE_FINDING_RACE)
-    {
-        return KF_DEFAULT_SPEED;
-    }
-    if (!lpAICar->HasValidRoute())
-    {
-        return KF_DEFAULT_SPEED;
-    }
-    const RaceBalancingRoute& lrRoute = maRaceBalancingRoutes[static_cast<u32>(lpAICar->GetOpponentIndex())];
-    if (lpAICar->GetNextRouteNodeIndex() >= lrRoute.GetTimeCount())
-    {
-        return KF_DEFAULT_SPEED;
-    }
-    const f32 KF_AHEAD_GRAPH_DISTANCE = 80.0f;   // flt_82004A18
-    const GraphType leGraphType = (lpAICar->GetDistanceAheadOfPlayer() > KF_AHEAD_GRAPH_DISTANCE)
-                                      ? E_GRAPH_TYPE_AHEAD : E_GRAPH_TYPE_BEHIND;
-    return ComputeTargetSpeed(leGraphType, lpAICar, lpAISectionsData);
+    return lfTargetSpeed;
 }
 
 // ===========================================================================================

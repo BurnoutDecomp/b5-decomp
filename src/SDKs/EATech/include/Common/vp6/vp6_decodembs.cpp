@@ -26,20 +26,12 @@ int nDecodeBool128(BOOL_CODER* br)
 
     const unsigned int luSplit = (luRange + 1) >> 1;
     const unsigned int luBigSplit = luSplit << 24;
-    int liBit;
+    const unsigned int liBit = (luValue >= luBigSplit);
 
-    if (luValue >= luBigSplit)
-    {
-        luRange = (luRange - luSplit) << 1;
-        luValue = (luValue - luBigSplit) << 1;
-        liBit = 1;
-    }
-    else
-    {
-        luRange = luSplit << 1;
-        luValue = luValue << 1;
-        liBit = 0;
-    }
+    luRange = liBit ? luRange - luSplit : luSplit;
+    luValue = liBit ? luValue - luBigSplit : luValue;
+    luValue <<= 1;
+    luRange <<= 1;
 
     if (--liCount == 0)
     {

@@ -78,6 +78,17 @@ inline uint32_t SizeAlign(uint32_t luSize, uint32_t luAlign)
     return (luAlignMask + luSize) & ~luAlignMask;
 }
 
+// DWARF ostypes.h:376 `IsMemAligned(const void*, uint32_t)`: ARTIST 0x826AE958..0x826AE970 (an alignment of one or none
+// is always met; the test is kept as a value).
+inline int IsMemAligned(const void* lpMemory, uint32_t luAlign)
+{
+    if (luAlign <= 1)
+    {
+        return true;
+    }
+    return ((luAlign - 1) & reinterpret_cast<uintptr_t>(lpMemory)) == 0;
+}
+
 inline uint32_t MemCalculateOffset(const void* lpTo, const void* lpFrom)
 {
     return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(lpTo) - reinterpret_cast<uintptr_t>(lpFrom));
@@ -315,6 +326,8 @@ struct ResourceDescriptor : public BaseResourceDescriptors<KU_RESOURCE_LANE_COUN
         m_baseResourceDescriptors[0] = BaseResourceDescriptor(luSize, luAlignment);
     }
 
+    // DWARF resourcetarget.h:134: the memory lane's descriptor, by reference (header-inline: ARTIST expands it).
+    BaseResourceDescriptor& GetMemoryResourceDescriptor() { return m_baseResourceDescriptors[0]; }
     // DWARF resourcetarget.h:248 / :258: the memory lane's size and alignment (header-inline; ARTIST has no
     // out-of-line copy, KdTreeResourceType::GetSerialisedResourceDescriptor 0x828A8FC4 reads lane 0 directly).
     uint32_t GetSize() const { return m_baseResourceDescriptors[0].m_size; }

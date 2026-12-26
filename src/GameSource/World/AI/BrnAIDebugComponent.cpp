@@ -144,7 +144,8 @@ namespace BrnAI
     // The marked-man tunables OnActivate registers (PS3 0x9BF268 names all four): DWARF
     // BrnAICar.cpp:111/:112 and BrnAIAggression.cpp:74/:75, the non-const file-scope globals of
     // those unity members (.data 0x82F30170/0x82F30174, .bss 0x8300D6F0/0x8300D714). The unity TU
-    // sees their definitions; these declarations let this member also compile on its own.
+    // sees their definitions; these declarations let this member also compile on its own. DWARF does not mark the first
+    // two `extern`: they are internal, and OnActivate addresses them off KF_ONE_FLOAT's anchor (0x8277E7B0..0x8277E820).
     extern f32 KF_MARKED_MAN_MIN_AGGRESSION;
     extern f32 KF_MARKED_MAN_MAX_AGGRESSION;
     extern f32 KF_MAX_MAX_MARKED_MAN_OVERTAKE_SPEED;
@@ -391,33 +392,31 @@ const char* AIDebugComponent::GetPath() const
 // ARTIST 0x8277E578.
 void AIDebugComponent::OnActivate()
 {
-    CgsResource::ResourcePtr<AISectionsData> lSections(mpAIModule->mMapDataHandle);
-    mpAISectionsData = lSections.GetMemoryResource();
+    CgsResource::ResourcePtr<AISectionsData> lAISectionsDataPtr;   // DWARF :464
+    lAISectionsDataPtr = mpAIModule->mMapDataHandle;
+    mpAISectionsData = lAISectionsDataPtr.GetMemoryResource();
 
-    const char* const lpcStatesTable = "AI Car States Table";
-    RegisterVariable(&mbDrawAICarStatesTable, lpcStatesTable, "Draw AI car states table");
-    RegisterVariable(&mbDrawSpeedCalculationStateOnTable, lpcStatesTable, "Draw speed calculation state");
-    RegisterVariable(&mbDrawrPersonalityOnTable, lpcStatesTable, "Draw personality");
-    RegisterVariable(&mbDrawBuzzTime, lpcStatesTable, "Show Buzz Timer");
+    RegisterVariable(&mbDrawAICarStatesTable, "AI Car States Table", "Draw AI car states table");
+    RegisterVariable(&mbDrawSpeedCalculationStateOnTable, "AI Car States Table", "Draw speed calculation state");
+    RegisterVariable(&mbDrawrPersonalityOnTable, "AI Car States Table", "Draw personality");
+    RegisterVariable(&mbDrawBuzzTime, "AI Car States Table", "Show Buzz Timer");
 
-    const char* const lpcStatesOnCar = "AI Car States On Car";
-    RegisterVariable(&mbDrawAICarStatesOnCar, lpcStatesOnCar, "Draw AI car states on car");
-    RegisterVariable(&mbDrawFanModeOnCar, lpcStatesOnCar, "Draw fan mode");
-    RegisterVariable(&mbDrawBehaviourOnCar, lpcStatesOnCar, "Draw behaviour");
-    RegisterVariable(&mbDrawProximityOnCar, lpcStatesOnCar, "Draw proximity");
-    RegisterVariable(&mbDrawSpeedOnCar, lpcStatesOnCar, "Draw speed");
-    RegisterVariable(&mbDrawAggressionStateOnCar, lpcStatesOnCar, "Draw aggression state");
-    RegisterVariable(&mbDrawAggressionLevelOnCar, lpcStatesOnCar, "Draw aggression level on car");
-    RegisterVariable(&mbDrawPersonalityTypeOnCar, lpcStatesOnCar, "Draw personality type on car");
-    RegisterVariable(&mbDrawScheduleOffsetOnCar, lpcStatesOnCar, "Draw schedule offset on car");
-    RegisterVariable(&mbDrawInvulnerabilityOnCar, lpcStatesOnCar, "Draw invulnerability on car");
-    RegisterVariable(&mbDrawPlayerSlowSpeedTimeOnCar, lpcStatesOnCar, "Draw player slow speed time on car");
+    RegisterVariable(&mbDrawAICarStatesOnCar, "AI Car States On Car", "Draw AI car states on car");
+    RegisterVariable(&mbDrawFanModeOnCar, "AI Car States On Car", "Draw fan mode");
+    RegisterVariable(&mbDrawBehaviourOnCar, "AI Car States On Car", "Draw behaviour");
+    RegisterVariable(&mbDrawProximityOnCar, "AI Car States On Car", "Draw proximity");
+    RegisterVariable(&mbDrawSpeedOnCar, "AI Car States On Car", "Draw speed");
+    RegisterVariable(&mbDrawAggressionStateOnCar, "AI Car States On Car", "Draw aggression state");
+    RegisterVariable(&mbDrawAggressionLevelOnCar, "AI Car States On Car", "Draw aggression level on car");
+    RegisterVariable(&mbDrawPersonalityTypeOnCar, "AI Car States On Car", "Draw personality type on car");
+    RegisterVariable(&mbDrawScheduleOffsetOnCar, "AI Car States On Car", "Draw schedule offset on car");
+    RegisterVariable(&mbDrawInvulnerabilityOnCar, "AI Car States On Car", "Draw invulnerability on car");
+    RegisterVariable(&mbDrawPlayerSlowSpeedTimeOnCar, "AI Car States On Car", "Draw player slow speed time on car");
 
-    const char* const lpcMarkedMan = "Marked man tweaks";
-    RegisterVariable(&KF_MAX_MIN_MARKED_MAN_OVERTAKE_SPEED, lpcMarkedMan, "Min overtake speed");
-    RegisterVariable(&KF_MAX_MAX_MARKED_MAN_OVERTAKE_SPEED, lpcMarkedMan, "Max overtake speed");
-    RegisterVariable(&KF_MARKED_MAN_MIN_AGGRESSION, lpcMarkedMan, "Min aggression");
-    RegisterVariable(&KF_MARKED_MAN_MAX_AGGRESSION, lpcMarkedMan, "Max aggression");
+    RegisterVariable(&KF_MAX_MIN_MARKED_MAN_OVERTAKE_SPEED, "Marked man tweaks", "Min overtake speed");
+    RegisterVariable(&KF_MAX_MAX_MARKED_MAN_OVERTAKE_SPEED, "Marked man tweaks", "Max overtake speed");
+    RegisterVariable(&KF_MARKED_MAN_MIN_AGGRESSION, "Marked man tweaks", "Min aggression");
+    RegisterVariable(&KF_MARKED_MAN_MAX_AGGRESSION, "Marked man tweaks", "Max aggression");
     SetStep(&KF_MARKED_MAN_MIN_AGGRESSION, 0.05f);
     SetStep(&KF_MARKED_MAN_MAX_AGGRESSION, 0.05f);
     SetRange(&KF_MARKED_MAN_MIN_AGGRESSION, 0.0f, 1.0f);
@@ -448,30 +447,27 @@ void AIDebugComponent::OnActivate()
     RegisterVariable(&mbShowDriftTarget, "Show driving fan");
     RegisterVariable(&mfCruisingSpeed, "Crusing Speed");
 
-    const char* const lpcFeatures = "Feature switches";
-    RegisterVariable(&mpAIModule->mbDoAggressiveDriving, lpcFeatures, "Aggressive Driving");
-    RegisterVariable(&mpAIModule->mbDoInRangeCatchup, lpcFeatures, "In range catchup");
-    RegisterVariable(&mpAIModule->mbDoOutOfRangeCatchup, lpcFeatures, "Out of range catchup");
+    RegisterVariable(&mpAIModule->mbDoAggressiveDriving, "Feature switches", "Aggressive Driving");
+    RegisterVariable(&mpAIModule->mbDoInRangeCatchup, "Feature switches", "In range catchup");
+    RegisterVariable(&mpAIModule->mbDoOutOfRangeCatchup, "Feature switches", "Out of range catchup");
 
-    const char* const lpcPID = "PID";
     mPIDCoefficientsGraph.Prepare();
-    RegisterVariable(&mPIDDebugData.mfPCoefficient, lpcPID, "Coeff P");
-    RegisterVariable(&mPIDDebugData.mfICoefficient, lpcPID, "Coeff I");
-    RegisterVariable(&mPIDDebugData.mfDCoefficient, lpcPID, "Coeff D");
+    RegisterVariable(&mPIDDebugData.mfPCoefficient, "PID", "Coeff P");
+    RegisterVariable(&mPIDDebugData.mfICoefficient, "PID", "Coeff I");
+    RegisterVariable(&mPIDDebugData.mfDCoefficient, "PID", "Coeff D");
     AddMenuItem("PID/Coefficient Graph", &mPIDCoefficientsGraph);
     mPIDCoefficientsGraph.AddFloat(&mPIDDebugData.mfPCoefficient);
     mPIDCoefficientsGraph.AddFloat(&mPIDDebugData.mfICoefficient);
     mPIDCoefficientsGraph.AddFloat(&mPIDDebugData.mfDCoefficient);
 
-    AIDriver& lrDriver = mpAIModule->maAIDrivers[0];
     mSteerAngleVsPIDOutputGraph.Prepare();
-    RegisterVariable(&lrDriver.mfCalculatedSteeringAngle, lpcPID, "Error (steer)");
-    RegisterVariable(&lrDriver.mfPIDOutput, lpcPID, "PID Output 1");
+    RegisterVariable(&mpAIModule->maAIDrivers[0].mfCalculatedSteeringAngle, "PID", "Error (steer)");
+    RegisterVariable(&mpAIModule->maAIDrivers[0].mfPIDOutput, "PID", "PID Output 1");
     AddMenuItem("PID/SteerAngle vs PID Graph", &mSteerAngleVsPIDOutputGraph);
     mSteerAngleVsPIDOutputGraph.AddFloat(&KF_ZERO_FLOAT);
     mSteerAngleVsPIDOutputGraph.AddFloat(&KF_MINUS_ONE_FLOAT);
     mSteerAngleVsPIDOutputGraph.AddFloat(&KF_ONE_FLOAT);
-    mSteerAngleVsPIDOutputGraph.AddFloat(&lrDriver.mfCalculatedSteeringAngle);
+    mSteerAngleVsPIDOutputGraph.AddFloat(&mpAIModule->maAIDrivers[0].mfCalculatedSteeringAngle);
     mSteerAngleVsPIDOutputGraph.AddFloat(&mPIDDebugData.mfPCoefficient);
 
     SetRange(&miCurrentAICar, 0, KI_MAX_OUT_OF_RANGE_RACE_CARS - 1);

@@ -567,6 +567,26 @@ namespace GameTalk
         return false;
     }
 
+    // @ 0x82838C80 -- the same registration for a handler that takes a context (the entry's third and fourth words).
+    bool GameTalkManager::RegisterMessageHandler(
+        GameTalkManager* lpManager, ContextMessageHandler lpHandler, const char* lpcChannel, void* lpContext)
+    {
+        if (lpManager->miNumHandlers < lpManager->miMaxChannels)
+        {
+            for (s32 liSlot = 0; liSlot < lpManager->miMaxChannels; ++liSlot)
+            {
+                if (lpManager->mppHandlers[liSlot] == 0)
+                {
+                    lpManager->mppHandlers[liSlot] = new MessageHandlerEntry(lpcChannel, lpHandler, lpContext);
+                    ++lpManager->miNumHandlers;
+                    break;
+                }
+            }
+            return SendServerChannel(lpcChannel, true);
+        }
+        return false;
+    }
+
     // @ 0x82836D08 -- hierarchical dotted-name channel match.
     bool GameTalkManager::IsMessageMatching(const char* lpcChannel, const char* lpcPattern)
     {
@@ -669,12 +689,14 @@ namespace GameTalk
     {
         const s32 liLength = static_cast<s32>(luLength);
         s32 liOffset = 0;
+        s32 liStep = 0;   // ARTIST keeps the record's length in memory (0x50(r1), cleared at 0x828391BC)
 
         while (liOffset < liLength)
         {
             const char* lpcRecord = lpacMessage + liOffset;
 
-            const s32 liStep = static_cast<s32>(ReadWord(lpcRecord)) + 4;
+            XMemCpy(&liStep, lpcRecord, sizeof(liStep));
+            liStep = static_cast<s32>(SwapBytes(static_cast<u32>(liStep))) + 4;
 
             GameTalkMessage* lpMessage = GameTalkMessage::Create(lpcRecord);
             ReceiveMessage(lpMessage);
@@ -685,65 +707,3 @@ namespace GameTalk
     }
 }
 }
-
-// FOLDED FROM GameTalk_wBT_01.cpp
-// ============================================================================
-// SDKs/EA/GameTalk/GameTalk_wBT_01.cpp
-//
-// EA::GameTalk::GameTalkManager::RegisterMessageHandler, the context-handler overload: the same
-// first-free-slot registration as the plain overload, but the 16-byte entry keeps the handler in
-// its context-handler word and the caller's context in its context slot (the plain handler word
-// stays null, so ReceiveMessage dispatches the context handler with the slot's address). Its two
-// callers register a director camera behaviour and the game module, each as its own context.
-// ============================================================================
-
-#include "SDKs/EA/GameTalk/GameTalk.h"
-
-#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysMemoryManager.h"   // CgsAttribSys::AttribSysMemoryManager
-#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysPackageAllocator.h" // CgsAttribSys::AttribSysPackageAllocator
-#include "GameShared/GameClasses/Core/CgsAssert.h"                                // CGS_ASSERT
-
-namespace EA
-{
-namespace GameTalk
-{
-    // Register lpfnHandler / lpContext against the named channel filter in the first free handler
-    // slot, then announce the filter to the GameTalk server. A full table registers nothing and
-    // returns 0; a table with no free slot only re-announces the filter.
-    bool GameTalkManager::RegisterMessageHandler(GameTalkManager* lpManager,
-                                                 void (*lpfnHandler)(GameTalkMessage* lpMessage, void* lpContext),
-                                                 const char* lpcChannel, void* lpContext)
-    {
-        if (lpManager->miNumHandlers >= lpManager->miMaxChannels)
-            return false;
-
-        if (lpManager->miMaxChannels > 0)
-        {
-            s32 liSlot = 0;
-            while (lpManager->mppHandlers[liSlot])
-            {
-                ++liSlot;
-                if (liSlot >= lpManager->miMaxChannels)
-                    return SendServerChannel(lpcChannel, true);
-            }
-
-            MessageHandlerEntry* lpEntry = static_cast<MessageHandlerEntry*>(
-                CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(
-                    sizeof(MessageHandlerEntry), 0));
-            if (lpEntry)
-            {
-                lpEntry->mpcChannel         = lpcChannel;
-                lpEntry->mpfnContextHandler = lpfnHandler;
-                lpEntry->mpContext          = lpContext;
-                lpEntry->mpfnHandler        = 0;
-            }
-
-            lpManager->mppHandlers[liSlot] = lpEntry;
-            ++lpManager->miNumHandlers;
-        }
-
-        return SendServerChannel(lpcChannel, true);
-    }
-}
-}
-
