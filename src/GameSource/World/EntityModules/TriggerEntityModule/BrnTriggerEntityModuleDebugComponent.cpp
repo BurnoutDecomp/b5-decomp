@@ -16,6 +16,7 @@
 #include "GameSource/World/EntityModules/TriggerEntityModule/BrnTriggerEntityModuleDebugComponent.h"
 
 #include "GameSource/World/Trigger/BrnTriggerEntityModule.h"          // TriggerEntityModule (GetTrigger / GetUsedTriggerList)
+#include "SharedClasses/Trigger/BrnTriggerBase.h"                     // TriggerRegion::KPAC_TRIGGER_TYPE_STRINGS (ARTIST 0x82F2C8EC)
 #include "GameSource/World/EntityModules/TriggerEntityModule/BrnTriggerTypes.h" // Trigger / ETriggerTypeID / KF_PLANE_SEGMENT_TRIGGER_DEPTH
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug3DImmediateRender.h" // DrawBox / DrawSphere
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h" // DrawText
@@ -98,56 +99,43 @@ namespace BrnWorld
         miSphereTriggerCount = 0;
         miPlaneTriggerCount  = 0;
 
-        const CgsContainers::BitArray<512>& lrUsedTriggers = mpTriggerEntityModule->GetUsedTriggerList();
-        for (s32 liIndex = lrUsedTriggers.GetFirstNonZeroBit();
+        for (s32 liIndex = mpTriggerEntityModule->GetUsedTriggerList().GetFirstNonZeroBit();    // :154
              liIndex != -1;
-             liIndex = lrUsedTriggers.GetNextNonZeroBit(liIndex))
+             liIndex = mpTriggerEntityModule->GetUsedTriggerList().GetNextNonZeroBit(liIndex))
         {
-            Trigger& lrTrigger = mpTriggerEntityModule->GetTrigger(liIndex);
+            const Trigger& lTrigger = mpTriggerEntityModule->GetTrigger(liIndex);    // :165
 
-            CGS_ASSERT_AT(lrTrigger.meType > E_TRIGGERTYPE_INVALID && lrTrigger.meType < E_TRIGGERTYPE_COUNT,
+            CGS_ASSERT_AT(lTrigger.meType > E_TRIGGERTYPE_INVALID && lTrigger.meType < E_TRIGGERTYPE_COUNT,
                        "lTrigger.meType > BrnWorld::E_TRIGGERTYPE_INVALID && lTrigger.meType < BrnWorld::E_TRIGGERTYPE_COUNT", CGS_ARTIST_FILE, 167);
 
-            if (!mabTriggerTypeRenderFlags[lrTrigger.meType])
+            if (!mabTriggerTypeRenderFlags[lTrigger.meType])
             {
                 continue;
             }
 
-            switch (lrTrigger.meType)
+            switch (lTrigger.meType)
             {
                 case E_TRIGGERTYPE_PLANE_SEGMENT:
                 {
-                    // Half-extents from the trigger dimensions, with the Z (depth) collapsed to the
-                    // thin plane-segment depth.
-                    const rw::math::vpu::Vector3 lHalfDimensions(
-                        lrTrigger.mDimensions.GetX().GetFloat() * 0.5f,
-                        lrTrigger.mDimensions.GetY().GetFloat() * 0.5f,
-                        KF_PLANE_SEGMENT_TRIGGER_DEPTH * 0.5f);
+                    rw::math::vpu::Vector3 lHalfDimensions = lTrigger.mDimensions * 0.5f;    // :179
+                    lHalfDimensions[2] = KF_PLANE_SEGMENT_TRIGGER_DEPTH * 0.5f;
 
-                    lpDisplay->DrawBox(lHalfDimensions, lHalfDimensions, lrTrigger.mTransform, rw::RGBA(100, 100, 100, 100));
+                    lpDisplay->DrawBox(lHalfDimensions, lHalfDimensions, lTrigger.mTransform, rw::RGBA(100, 100, 100, 100));
                     ++miPlaneTriggerCount;
                 }
                 break;
 
                 case E_TRIGGERTYPE_SPHERE:
                 {
-                    lpDisplay->DrawSphere(lrTrigger.mTransform.Pos(), lrTrigger.mfRadius, KU_SPHERE_TRIGGER_COLOUR);
+                    lpDisplay->DrawSphere(lTrigger.mTransform.Pos(), lTrigger.mfRadius, KU_SPHERE_TRIGGER_COLOUR);
                     ++miSphereTriggerCount;
                 }
                 break;
 
                 case E_TRIGGERTYPE_BOX:
                 {
-                    const rw::math::vpu::Vector3 lHalfDimensions(
-                        lrTrigger.mDimensions.GetX().GetFloat() * 0.5f,
-                        lrTrigger.mDimensions.GetY().GetFloat() * 0.5f,
-                        lrTrigger.mDimensions.GetZ().GetFloat() * 0.5f);
-                    const rw::math::vpu::Vector3 lNegHalfDimensions(
-                        -lHalfDimensions.GetX().GetFloat(),
-                        -lHalfDimensions.GetY().GetFloat(),
-                        -lHalfDimensions.GetZ().GetFloat());
-
-                    lpDisplay->DrawBox(lNegHalfDimensions, lHalfDimensions, lrTrigger.mTransform, KU_BOX_TRIGGER_COLOUR);
+                    rw::math::vpu::Vector3 lHalfDimensions = lTrigger.mDimensions * 0.5f;    // :197
+                    lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lTrigger.mTransform, KU_BOX_TRIGGER_COLOUR);
                     ++miBoxTriggerCount;
                 }
                 break;
@@ -175,54 +163,29 @@ namespace BrnWorld
             return;
         }
 
-        CgsDev::SimpleStrStream lStream;
-        lStream << "Total trigger count: " << (miBoxTriggerCount + miSphereTriggerCount + miPlaneTriggerCount);
-        lpRenderer->DrawText(lStream.GetBuffer(), 50.0f, 80.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
+        CgsDev::SimpleStrStream lStrStream;    // :231
+        s32 liTriggerIndex;                    // :232
+        s32 liTriggerTypeIndex;                // :233
 
-        // ARTIST reads the string-pointer table at off_82F2C8EC for liType 0..3. The raw
-        // big-endian table pins those labels as Landmark, Blackspot, GenericRegion, and VFXBoxRegion.
-        // The loop deliberately includes E_TRIGGERTYPE_COUNT (3), so that final row uses the fourth
-        // table entry even though COUNT is the geometry-enum sentinel. Invalid (-1) uses "Unknown";
-        // retain the original "<NULLSTRING>" fallback for a null or out-of-range table entry.
-        static const char* const KAPC_TRIGGER_TYPE_NAMES[4] =
-        {
-            "Landmark",      // raw pointer at 0x82F2C8EC -> 0x820A3640
-            "Blackspot",     // raw pointer at 0x82F2C8F0 -> 0x8202DD20
-            "GenericRegion", // raw pointer at 0x82F2C8F4 -> 0x820A3630
-            "VFXBoxRegion",  // raw pointer at 0x82F2C8F8 -> 0x8202DD2C
-        };
+        lStrStream << "Total trigger count: " << (miBoxTriggerCount + miSphereTriggerCount + miPlaneTriggerCount);
+        lpRenderer->DrawText(lStrStream.GetBuffer(), 50.0f, 80.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
 
-        const CgsContainers::BitArray<512>& lrUsedTriggers = mpTriggerEntityModule->GetUsedTriggerList();
-        for (s32 liType = E_TRIGGERTYPE_INVALID; liType <= E_TRIGGERTYPE_COUNT; ++liType)
+        for (liTriggerTypeIndex = -1; liTriggerTypeIndex < 4; ++liTriggerTypeIndex)
         {
-            s32 liCount = 0;
-            for (s32 liIndex = lrUsedTriggers.GetFirstNonZeroBit();
-                 liIndex != -1;
-                 liIndex = lrUsedTriggers.GetNextNonZeroBit(liIndex))
+            s32 liTriggerCount = 0;    // :242
+            for (liTriggerIndex = 0; liTriggerIndex < 512; ++liTriggerIndex)
             {
-                if (mpTriggerEntityModule->GetTrigger(liIndex).miTriggerRegionType == liType)
+                if (mpTriggerEntityModule->GetUsedTriggerList().IsBitSet(liTriggerIndex) &&
+                    mpTriggerEntityModule->GetTrigger(liTriggerIndex).miTriggerRegionType == liTriggerTypeIndex)
                 {
-                    ++liCount;
+                    ++liTriggerCount;
                 }
             }
 
-            const char* lpcTypeName;
-            if (liType == E_TRIGGERTYPE_INVALID)
-            {
-                lpcTypeName = "Unknown";
-            }
-            else if (liType >= 0 && liType < 4 && KAPC_TRIGGER_TYPE_NAMES[liType] != 0)
-            {
-                lpcTypeName = KAPC_TRIGGER_TYPE_NAMES[liType];
-            }
-            else
-            {
-                lpcTypeName = "<NULLSTRING>";
-            }
-
-            lStream.Reset();
-            lStream << lpcTypeName << ": " << liCount;
-            lpRenderer->DrawText(lStream.GetBuffer(), 50.0f, (static_cast<f32>(liType) * 16.0f) + 120.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
+            lStrStream.Reset();
+            lStrStream << (liTriggerTypeIndex == -1 ? "Unknown" : BrnTrigger::TriggerRegion::KPAC_TRIGGER_TYPE_STRINGS[liTriggerTypeIndex]) << ": " << liTriggerCount;
+            lpRenderer->DrawText(lStrStream.GetBuffer(), 50.0f, static_cast<f32>(liTriggerTypeIndex) * 16.0f + 120.0f, 16.0f,
+                                 rw::RGBA(255, 255, 255, 255));
         }
     }
 }

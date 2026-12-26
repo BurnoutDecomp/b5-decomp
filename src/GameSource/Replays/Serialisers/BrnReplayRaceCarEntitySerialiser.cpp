@@ -87,7 +87,8 @@ namespace BrnReplays
     // {7}, then the final {4,5,6} gate -- leaving only 5. The frame is read as a raw
     // 0xD7E0-byte blob into the live-frame region.
     // Read / Write return Unlock's bool unconverted (ARTIST 0x8264C688 returns r3 as is).
-    bool RaceCarEntitySerialiser::Read()
+    // The one caller passes two zeroes (ARTIST 0x8230DAD8..0x8230DAE4), as DWARF's BaseSerialiser::Read(void*, int32_t) takes.
+    bool RaceCarEntitySerialiser::Read(void*, s32)
     {
         Lock();
         RaceCarEntitySerialiserStaticLayout* lpLayout = GetStaticLayout();

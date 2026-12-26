@@ -22,7 +22,7 @@ namespace BrnReplays
         // 0x8230DA90 does not consume the incidental value left in r3.
         void CheckStaticLayoutCleared();
         // @0x8264C518 / @0x8264C618 -- playback / record one frame (top-level dispatch).
-        bool Read();
+        bool Read(void*, s32);          // both arguments unused, see the definition
         bool Write(const void*, s32);   // both arguments unused, see the definition
 
     private:

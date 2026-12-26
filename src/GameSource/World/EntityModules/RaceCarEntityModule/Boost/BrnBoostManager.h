@@ -187,6 +187,10 @@ public:
     // flt_820147F4 reads 0x3F19999A == 0.6f out of the image.
     void OnBounceBoost() { mfJustBounceBoostedTimer = KF_BOUNCE_BOOST_FLASH_BAR_TIME; }
 
+    // DWARF names both in HandleGameActions' call list; ARTIST expands them there (0x8230CD84, slot 46, and 0x8230D87C, slot 41).
+    void OnDriveThru() { GetBoostStrategy()->OnDriveThru(); }
+    void RemoveAllBoostAndChunks() { GetBoostStrategy()->RemoveAllBoostAndChunks(); }
+
 private:
     void DebugRender();                                     // DWARF h:246, 0x822A5BD0
 

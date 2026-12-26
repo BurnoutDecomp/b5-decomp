@@ -1046,6 +1046,11 @@ public:
     // HandleGameActions case 11 inlines it as `stb r23(1), 0x21F9` on maActiveRaceCars[idx]
     // (0x8230CD3C; 0x21F9 - 0x1A60 == +0x799).
     void SetDisconnectedFromNetwork()                { mbIsDisconnectedFromNetwork = true; }
+
+    // DWARF :790 / :793 / :922, header-inline: RaceCarEntityModule::PreSceneUpdate (ARTIST 0x8230DBEC..0x8230DC7C).
+    bool AIToBeActivated() const                     { return mbAIToBeActivated && IsAttached(); }
+    void ClearAIToBeActivated()                      { mbAIToBeActivated = false; }
+    void SetReceivedNetworkDriverControls()          { mbReceivedNetworkDriverControls = true; }
     // PS3 h:2663 / :2664, header-inline (0x823010C0..0x823010C4).
     void SetAsOnlineConnecting()
     {

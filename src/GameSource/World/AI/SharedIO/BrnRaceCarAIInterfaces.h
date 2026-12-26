@@ -263,6 +263,13 @@ namespace BrnAI
                 lEvent.mbPlayerIsInControl = lbPlayerIsInControl;
                 mManagementQueue.AddEvent<PlayerControlChangedEvent>(lEvent, E_EVENT_PLAYER_TAKEN_OVER);
             }
+            // DWARF names it in HandleGameActions' call list; ARTIST expands it there (0x8230D694..0x8230D6A8).
+            void RemoveAICarFromCurrentMode(EGlobalRaceCarIndex leGlobalRaceCarIndex)
+            {
+                RemoveCarFromCurrentModeEvent lEvent;
+                lEvent.meGlobalRaceCarIndex = leGlobalRaceCarIndex;
+                mManagementQueue.AddEvent<RemoveCarFromCurrentModeEvent>(lEvent, E_EVENT_REMOVE_CAR_FROM_MODE);
+            }
             // DWARF :91, PS3 h:520..:529, header-inline: SetUpPlayerCarForMode (0x82305D80..0x82305DB8), SetUpAIForMode and
             // AddRaceCarToStartingGridOrFreeburnLobby expand it.
             void AddAICarToCurrentMode(EGlobalRaceCarIndex leGlobalRaceCarIndex, s32 liOpponentIndex, u16 luDestinationAISection,

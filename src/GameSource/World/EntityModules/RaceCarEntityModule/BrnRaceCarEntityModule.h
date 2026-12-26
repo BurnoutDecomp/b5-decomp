@@ -305,7 +305,7 @@ public:
 
         // ---- ADDITIVE (WorldModule::EntityModulePreSceneUpdate @0x827BD1F0) ----
         // Bodied in BrnRaceCarEntityModule.cpp.
-        void PreSceneUpdate( RaceCarEntityModuleIO::InputBuffer_PreScene* lpInput,
+        void PreSceneUpdate( const RaceCarEntityModuleIO::InputBuffer_PreScene* lpInput,
                              RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput,
                              BrnUpdateSet lUpdateSet );
 
@@ -640,7 +640,7 @@ public:
         //   the very next instruction calls); r20 = r5 (the pre-scene OUTPUT buffer, which
         //   every case forwards to its handler). Recovered from the asm, not the pseudocode.
         void HandleSelectionRequestStreamingAction(const BrnGameState::GameStateModuleIO::CarSelectionRequestStreamingAction* lpAction);
-        void HandleGameActions( RaceCarEntityModuleIO::InputBuffer_PreScene* lpInput,
+        void HandleGameActions( const RaceCarEntityModuleIO::InputBuffer_PreScene* lpInput,
                                 RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput );
 
         // ARTIST 0x822A4700; DecFIGS supplies the BrnResource::ECarType shape.
@@ -1124,6 +1124,46 @@ private:
         BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleOutput);
     void SendAddedForCollisionStateToPhysics(BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInput);
     void StorePlayerRoutePortalPositions(const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput);
+
+    // DWARF :285
+    enum EPrepareStage
+    {
+        E_PREPARESTAGE_START = 0,
+        E_PREPARESTAGE_MANAGER = 1,
+        E_PREPARESTAGE_LOADINITIALCARS = 2,
+        E_PREPARESTAGE_DONE = 3,
+    };
+
+    // DWARF :293
+    enum EReleaseStage
+    {
+        E_RELEASESTAGE_START = 0,
+        E_RELEASESTAGE_MANAGER = 1,
+        E_RELEASESTAGE_DONE = 2,
+    };
+
+    // DWARF :300
+    enum EInitialLoadStage
+    {
+        E_INITIALLOADSTAGE_START = 0,
+        E_INITIALLOADSTAGE_PLAYERCARCOLOURS = 1,
+        E_INITIALLOADSTAGE_WFPLAYERCARCOLOURS = 2,
+        E_INITIALLOADSTAGE_LOADSHAREDTEXTURES = 3,
+        E_INITIALLOADSTAGE_WFLOADSHAREDTEXTURES = 4,
+        E_INITIALLOADSTAGE_VEHICLELISTAQUIRE = 5,
+        E_INITIALLOADSTAGE_WFVEHICLELISTAQUIRE = 6,
+        E_INITIALLOADSTAGE_VEHICLEGRAPHICSLOAD = 7,
+        E_INITIALLOADSTAGE_WFVEHICLEGRAPHICSLOAD = 8,
+        E_INITIALLOADSTAGE_WHEELLISTAQUIRE = 9,
+        E_INITIALLOADSTAGE_WFWHEELLISTAQUIRE = 10,
+        E_INITIALLOADSTAGE_WHEELGRAPHICSLOAD = 11,
+        E_INITIALLOADSTAGE_WFWHEELGRAPHICSLOAD = 12,
+        E_INITIALLOADSTAGE_PHYSICSLOAD = 13,
+        E_INITIALLOADSTAGE_WFPHYSICSLOAD = 14,
+        E_INITIALLOADSTAGE_ATTRIBSLOAD = 15,
+        E_INITIALLOADSTAGE_WFATTRIBSLOAD = 16,
+        E_INITIALLOADSTAGE_DONE = 17,
+    };
 
     // Native containment follows DecFIGS declaration order, with ARTIST accesses
     // closing each constituent boundary. Existing source spellings are retained.

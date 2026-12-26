@@ -100,6 +100,8 @@ namespace BrnWorld
         void SetFailedNearMissChain(bool lbFailed)     { mbFailedNearMissChain = lbFailed; }
         TrafficNearMissData& GetTrafficNearMissData()  { return mTrafficNearMissData; }
         RaceCarNearMissData& GetRaceCarNearMissData()  { return mRaceCarNearMissData; }
+        // DWARF :75, bodied in the .cpp beside its siblings.
+        void AddCheckedTraffic(u32 luEntityId);
         // Inlined at ARTIST 822F6D68: manager+0x148 is the race-car tracker.
         void AddTakenDownRaceCar(u32 luEntityId) { mRaceCarNearMissData.AddTakenDown(luEntityId); }
 

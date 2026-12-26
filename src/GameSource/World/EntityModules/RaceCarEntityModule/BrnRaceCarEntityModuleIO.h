@@ -201,10 +201,13 @@ namespace RaceCarEntityModuleIO
         void                           SetReplayStatusInterface(const ReplayStatusInterface*); // :174
         AudioCarLoadedDataQueue*       GetAudioCarLoadedDataQueue();                        // :176
         const AudioCarLoadedDataQueue* GetAudioCarLoadedDataQueue() const;                 // :177
-        // :181. Header-inline on the console: PreSceneUpdate's per-slot pass reads the latch byte
-        // directly (a plain byte load, no lock assert).
-        bool                           GetReceivedNetworkDriverControls(EActiveRaceCarIndex leIndex) const
-        { return mabReceivedNetworkDriverControls[leIndex]; }
+        // DWARF :181, header-inline; PreSceneUpdate (ARTIST 0x8230DBA0..0x8230DBE0) expands it with these lines.
+        bool GetReceivedNetworkDriverControls(EActiveRaceCarIndex leActiveRaceCarIndex) const
+        {
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE_RACECARIO_H, 674);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_RACECARIO_H, 675);
+            return mabReceivedNetworkDriverControls[leActiveRaceCarIndex];
+        }
 
         // ---- per-active-race-car latch SETTERS: X360 HEADER-INLINES -------------------
         // (bodied 2026-08-11, WorldBridgeInputToEntityModules mount). These six carry no
@@ -244,8 +247,20 @@ namespace RaceCarEntityModuleIO
             mau16RaceCarColourIndex[leActiveRaceCarIndex]    = lu16ColourIndex;
             mabRaceCarColourIndexValid[leActiveRaceCarIndex] = true;
         }
-        u16                            GetRaceCarColourIndex(EActiveRaceCarIndex) const;   // :194
-        bool                           IsRaceCarColourIndexValid(EActiveRaceCarIndex) const; // :198
+        // DWARF :194, header-inline like its setter; PreSceneUpdate (ARTIST 0x8230D928) expands it with these lines.
+        u16 GetRaceCarColourIndex(EActiveRaceCarIndex leActiveRaceCarIndex) const
+        {
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE_RACECARIO_H, 724);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_RACECARIO_H, 725);
+            return mau16RaceCarColourIndex[leActiveRaceCarIndex];
+        }
+        // DWARF :198, header-inline like its setter; PreSceneUpdate (ARTIST 0x8230D928) expands it with these lines.
+        bool IsRaceCarColourIndexValid(EActiveRaceCarIndex leActiveRaceCarIndex) const
+        {
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE_RACECARIO_H, 743);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_RACECARIO_H, 744);
+            return mabRaceCarColourIndexValid[leActiveRaceCarIndex];
+        }
         // :203 -- X360 h:760/:761; stores the u16 at +18+2*idx then the valid flag at +50+idx.
         void SetRaceCarPaintFinishIndex(EActiveRaceCarIndex leActiveRaceCarIndex, u16 lu16PaintIndex)
         {
@@ -254,8 +269,20 @@ namespace RaceCarEntityModuleIO
             mau16RaceCarPaintFinishIndex[leActiveRaceCarIndex]    = lu16PaintIndex;
             mabRaceCarPaintFinishIndexValid[leActiveRaceCarIndex] = true;
         }
-        u16                            GetRaceCarPaintFinishIndex(EActiveRaceCarIndex) const; // :207
-        bool                           IsRaceCarPaintFinishIndexValid(EActiveRaceCarIndex) const; // :211
+        // DWARF :207, header-inline like its setter; PreSceneUpdate (ARTIST 0x8230D928) expands it with these lines.
+        u16 GetRaceCarPaintFinishIndex(EActiveRaceCarIndex leActiveRaceCarIndex) const
+        {
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE_RACECARIO_H, 779);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_RACECARIO_H, 780);
+            return mau16RaceCarPaintFinishIndex[leActiveRaceCarIndex];
+        }
+        // DWARF :211, header-inline like its setter; PreSceneUpdate (ARTIST 0x8230D928) expands it with these lines.
+        bool IsRaceCarPaintFinishIndexValid(EActiveRaceCarIndex leActiveRaceCarIndex) const
+        {
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE_RACECARIO_H, 798);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_RACECARIO_H, 799);
+            return mabRaceCarPaintFinishIndexValid[leActiveRaceCarIndex];
+        }
         // :215 -- X360 h:808/:809; `a5[idx + 58] = 1`.
         void SetLostContact(EActiveRaceCarIndex leActiveRaceCarIndex)
         {

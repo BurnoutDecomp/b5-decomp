@@ -2209,6 +2209,12 @@ struct OnlinePlayerAddedAction : public GameAction<E_ACTION_ONLINE_PLAYER_ADDED>
     void SetWheelID(CgsID lWheelID) { mWheelID = lWheelID; }
     void SetTeam(EPlayerTeam leTeam) { meTeam = leTeam; }
     void SetNetworkID(BrnNetwork::NetworkPlayerID lNetworkID) { mAddedPlayerNetworkID = lNetworkID; }
+    // DWARF BrnGameActions.h, header-inline: HandleGameActions reads them in line (0x8230D32C, 0x8230D330, 0x8230D3F4, 0x8230D450).
+    CgsID GetModelID() const { return mModelID; }
+    CgsID GetWheelID() const { return mWheelID; }
+    EPlayerScoringIndex GetPlayerScoringIndex() const { return mePlayerScoringIndex; }
+    u16 GetCarColourIndex() const { return mu16CarColourIndex; }
+    u16 GetCarPaintFinishIndex() const { return mu16CarPaintFinishIndex; }
     void SetCarColourIndex(u16 lu16CarColourIndex) { mu16CarColourIndex = lu16CarColourIndex; }
     void SetCarPaintFinishIndex(u16 lu16CarPaintFinishIndex) { mu16CarPaintFinishIndex = lu16CarPaintFinishIndex; }
 };

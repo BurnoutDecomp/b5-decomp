@@ -342,7 +342,7 @@ static void _AssertRenderLayout()
     namespace
     {
         typedef void ( PropEntityModule::*RenderReplayPropFn )(
-            PropEntityID, DispatchFrame*, Matrix44::InParam, Vector3::InParam, f32,
+            CgsSceneManager::EntityId, DispatchFrame*, Matrix44::InParam, Vector3::InParam, f32,
             s32, s32, s32, bool, const ShaderLodInfo*, bool, const BrnParticle::VFXProp*, bool,
             BrnCoronaManager::BrnSubmissionInterface* );
         const RenderReplayPropFn KP_RENDER_REPLAY_PROP = &PropEntityModule::RenderReplayProp;
@@ -2313,7 +2313,7 @@ static void _AssertRenderLayout()
     // ========================================================================
     void
     PropEntityModule::RenderReplayProp(
-        PropEntityID lPropEntityId,
+        CgsSceneManager::EntityId lPropEntityId,
         DispatchFrame* lpDispatchFrame,
         Matrix44::InParam lCameraViewProjection,
         Vector3::InParam lCameraPosition,
@@ -2338,7 +2338,7 @@ static void _AssertRenderLayout()
         // with AssertIsProp().  The field is therefore read straight off the packed word
         // (EntityId::GetEntityIndex, the bare extrwi at 0x822EF9AC), without the tripwire
         // the console does not have here.
-        const u32 luPropIndex = lPropEntityId.mEntityId.GetEntityIndex();
+        const u32 luPropIndex = lPropEntityId.GetEntityIndex();
 
         // 0x822EF9B0..0x822EF9CC.  The recorded type, out of the LIVE frame's type table.
         // The index is truncated to a byte on the way in (0x822EF9B8 `clrlwi r4,r30,24`) --
@@ -4250,7 +4250,7 @@ PropEntityModule::RenderPropAndCoronas(
 
                             lpSerialiser->GetStaticLayout()->mLiveFrame.WritePart( lpPart->mWorldTransform, luTypeId, luPartId );
 
-                            if ( lpSerialiser->GetStaticLayout()->mLiveFrame.maPartPositions.muLength == KU_PROP_PART_REPLAY_FULL_WARNING )
+                            if ( lpSerialiser->GetStaticLayout()->mLiveFrame.maPartPositions.GetLength() == KU_PROP_PART_REPLAY_FULL_WARNING )
                             {
                                 if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
                                 {
@@ -4450,6 +4450,8 @@ PropEntityModule::GenerateDispatchLists(
             continue;
         }
 
+        // DWARF :2175 types this one PropEntityID. ARTIST tests the raw id first, because a replay prop's owner (34) would fail
+        // PropEntityID's own check, and makes a PropEntityID of it only in the two calls below (0x822FB82C and 0x822FBA88).
         const CgsSceneManager::EntityId lEntityId = laVisiblePropEntityArray[ liLoop ];
 
         if ( lEntityId.GetPartIndex() == 0 )
@@ -4458,9 +4460,7 @@ PropEntityModule::GenerateDispatchLists(
             {
                 // ---- a whole, unsmashed prop (@0x822FB82C..0x822FBA04) -----------
                 liInstanceCount = lEntityId.GetEntityIndex();
-                PropEntityID lEntityID( lEntityId );
-
-                PropEntityInstance* lpProp = mZoneManager.GetProp( lEntityID );
+                PropEntityInstance* lpProp = mZoneManager.GetProp( lEntityId );
 
                 const u32 luTypeId = lpProp->GetTypeId();
                 liZoneIndex = lpProp->GetZone();
@@ -4472,8 +4472,7 @@ PropEntityModule::GenerateDispatchLists(
                 if ( mbInReplay )
                 {
                     const BrnPhysics::Props::PropCellId lCellId =
-                        BrnPhysics::Props::PropZoneData::GetCellId( lpProp->GetWorldTransform().Pos().GetX().GetFloat(),
-                                                                    lpProp->GetWorldTransform().Pos().GetZ().GetFloat() );
+                        BrnPhysics::Props::PropZoneData::GetCellId( lpProp->GetWorldTransform().Pos() );
                     if ( mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.IsCellActive(
                              ( static_cast< u32 >( lCellId.GetX() ) << 16 ) | static_cast< u32 >( lCellId.GetZ() ) ) )
                     {
@@ -4519,9 +4518,7 @@ PropEntityModule::GenerateDispatchLists(
                 // tripwire (the owner here is the replay prop owner, 34). lEntityID is DWARF's :2175 local
                 // (a scope with operator[] and no constructor). RenderReplayProp is X360-only (no DWARF);
                 // its first parameter could be the raw EntityId instead (header lead).
-                PropEntityID lEntityID;
-                lEntityID.mEntityId = laVisiblePropEntityArray[ liLoop ];
-                RenderReplayProp( lEntityID, lpDispatchFrame,
+                RenderReplayProp( laVisiblePropEntityArray[ liLoop ], lpDispatchFrame,
                                   lCameraViewProjection, lCameraPosition, lfLodDistanceZoomScale,
                                   liModelOnlyDisplayList, liOpaqueList, liTransparentList,
                                   lbRenderingEnvironmentMap, lpShaderLodInfo, lbRenderCoronas,
@@ -4541,27 +4538,29 @@ PropEntityModule::GenerateDispatchLists(
                     continue;
                 }
 
-                PropEntityID lEntityID( lEntityId );
-
-                PropPartEntityInstance* lpPart = mZoneManager.GetPart( lEntityID );
+                PropPartEntityInstance* lpPart = mZoneManager.GetPart( lEntityId );
                 CGS_ASSERT_AT( lpPart != 0, "lpPart != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2693);
 
-                lMatrix = lpPart->mWorldTransform;
                 liPropTypeId = lpPart->muTypeId;
                 liPartTypeId = lpPart->muPartId;
+                lMatrix = lpPart->mWorldTransform;
             }
             else
             {
                 // @0x822FBB20..0x822FBCD0: a recorded replay part.
-                CGS_ASSERT_STREAM_AT( lEntityId.GetEntityIndex() < mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength,
-                                      "Part index: " << lEntityId.GetEntityIndex() << " Entity id: " << CgsDev::E_PRINTMODE_HEXONCE
+                liInstanceCount = lEntityId.GetEntityIndex();
+                CGS_ASSERT_STREAM_AT( liInstanceCount < mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength(),
+                                      "Part index: " << liInstanceCount << " Entity id: " << CgsDev::E_PRINTMODE_HEXONCE
                                       << static_cast< u32 >( lEntityId )
-                                      << " Num recorded parts: " << mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.muLength
+                                      << " Num recorded parts: " << mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartPositions.GetLength()
                                       << " Num Parts in scene: " << muReplayPartsInScene << "\n",
                                       CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2707 );
-                liPropTypeId = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartTypes[ static_cast< u8 >( lEntityId.GetEntityIndex() ) ];
-                liPartTypeId = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.maPartIds[ static_cast< u8 >( lEntityId.GetEntityIndex() ) ];
-                lMatrix = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPartTransform( static_cast< u8 >( lEntityId.GetEntityIndex() ) );
+                liPropTypeId = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPartType( liInstanceCount );
+                liPartTypeId = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPartId( liInstanceCount );
+                // Two matrices in ARTIST: the call fills r1+0x180 and that one is copied into lMatrix (0x822FBC98..0x822FBCDC).
+                // The branch is not in the PS3 build, so no name for the first one is known.
+                const Matrix44Affine lPartTransform = mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetPartTransform( liInstanceCount );
+                lMatrix = lPartTransform;
             }
 
             // ---- shared part tail (@0x822FBCD4..0x822FBDF0) ------------------
@@ -4629,7 +4628,15 @@ PropEntityModule::GenerateDispatchLists(
                         BrnGui::OverheadSignScore* lpSignScore = mVisibleOverheadSigns.Grow();
                         lpSignScore->mWorldSpacePosition = lpProp->GetWorldTransform().Pos();
                         lpSignScore->muEntityIndex = lEntityID.GetEntityIndex();
-                        lpSignScore->mWorldSpacePosition += lpType->IsBillboard() ? KVF_DISPLACEMENT_FOR_BILLBOARD_SCORES : KVF_DISPLACEMENT_FOR_OVERHEAD_SIGN_SCORES;
+                        // ARTIST loads the position once, before the test (0x822FC090): the same first operand in both arms.
+                        if ( lpType->IsBillboard() )
+                        {
+                            lpSignScore->mWorldSpacePosition += KVF_DISPLACEMENT_FOR_BILLBOARD_SCORES;
+                        }
+                        else
+                        {
+                            lpSignScore->mWorldSpacePosition += KVF_DISPLACEMENT_FOR_OVERHEAD_SIGN_SCORES;
+                        }
                     }
                 }
             }

@@ -93,6 +93,14 @@ void BrnWorld::NearMissManager::AddContactedTraffic(u32 luEntityId)
     mbFailedNearMissChain = true;
 }
 
+// DWARF :75 in the header. No out-of-line copy: HandleGameActions expands it (0x8230D1C4..0x8230D1DC).
+void BrnWorld::NearMissManager::AddCheckedTraffic(u32 luEntityId)
+{
+    mTrafficNearMissData.AddChecked(luEntityId);
+    mfNearMissTimeout     = 0.0f;
+    mbFailedNearMissChain = true;
+}
+
 // BrnWorld::NearMissManager::NearMissEvent @ 0x822F88B8. Re-prime the chain timeout to
 // KF_NEAR_MISS_CHAIN_TIME (5.0), bump the running chain count, notify the boost manager, then push
 // one NearMiss chain event { miCount, category } (type 64 / '@', 8 bytes). The X360 loads the count

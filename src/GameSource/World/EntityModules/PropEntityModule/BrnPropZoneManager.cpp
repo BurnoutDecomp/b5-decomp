@@ -933,14 +933,16 @@ namespace BrnWorld
         if (lpInstanceData->IsAnimated())
         {
             liRotationIndex = mUsedRotationParams.GetFirstZeroBit();                                     // :801
-            if (liRotationIndex != -1)                                                                   // :805
-            {
-                mUsedRotationParams.SetBit(liRotationIndex);
-                maRotationParams[liRotationIndex].miPropIndex = static_cast<s16>(liPoolIndex);
-                maRotationParams[liRotationIndex].mnRotSpeed  = lpInstanceData->GetRotVelocity();
-                maRotationParams[liRotationIndex].muMaxAngle  = lpInstanceData->GetMaxAngle();
-                maRotationParams[liRotationIndex].muMinAngle  = lpInstanceData->GetMinAngle();
-            }
+        }
+        // Not nested in the test above: only then does the compiler expand the two operator<<(u32) of SetBit's assert, as
+        // ARTIST does (0x822F3318..0x822F33C8).
+        if (liRotationIndex != -1)                                                                       // :805
+        {
+            mUsedRotationParams.SetBit(liRotationIndex);
+            maRotationParams[liRotationIndex].miPropIndex = static_cast<s16>(liPoolIndex);
+            maRotationParams[liRotationIndex].mnRotSpeed  = lpInstanceData->GetRotVelocity();
+            maRotationParams[liRotationIndex].muMaxAngle  = lpInstanceData->GetMaxAngle();
+            maRotationParams[liRotationIndex].muMinAngle  = lpInstanceData->GetMinAngle();
         }
 
         PropEntityID lEntityId;                                                                          // :815

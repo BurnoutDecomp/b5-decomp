@@ -426,8 +426,10 @@ namespace BrnWorld
                         {
                             rw::collision::Volume* lpVolume = lpPartTypeData->GetCollisionVolume(luCollisionVolumeId);
                             Matrix44Affine* lpRelativeTransform = lpVolume->GetRelativeTransform();
-                            Matrix44Affine lVolumeMatrix = *lpRelativeTransform * lMatrix;
-                            Draw(lpVolume, lpDisplay, lVolumeMatrix);
+                            // The part's own transform, loaded again for each volume (0x822DD28C..0x822DD2A4), not lMatrix.
+                            Matrix44Affine lVolumeMatrix = *lpRelativeTransform * lpPartInstance->mWorldTransform;
+                            // ARTIST fetches the volume a second time for the call (0x822DD33C, 0x822DD340).
+                            Draw(lpPartTypeData->GetCollisionVolume(luCollisionVolumeId), lpDisplay, lVolumeMatrix);
                         }
 
                         lpDisplay->DrawHollowSphere(lMatrix.Pos(), lpPartTypeData->GetBoundingRadius(), rw::RGBA(255, 255, 255, 255));

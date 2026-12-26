@@ -379,7 +379,7 @@ namespace BrnWorld
         //     @0x84-> outgoing @0x94                  @0x8C-> outgoing @0x9C
         // Return type is void: the epilogue sets no result and the `beq loc_822EFA88` early-out
         // leaves r3 holding a leftover.
-        void RenderReplayProp( PropEntityID lPropEntityId,                       // r4
+        void RenderReplayProp( CgsSceneManager::EntityId lPropEntityId,          // r4 (the owner is 34, so never a PropEntityID)
                                DispatchFrame* lpDispatchFrame,                   // r5
                                Matrix44::InParam lCameraViewProjection,          // r6
                                Vector3::InParam lCameraPosition,                 // v1

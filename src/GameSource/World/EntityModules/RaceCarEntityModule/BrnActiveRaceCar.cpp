@@ -61,6 +61,7 @@
 // includes folded in from the BrnActiveRaceCar_w*.cpp partfiles (2026-09-15)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h" // StreamedDeformationSpec::mHandlingBodyDimensions
 #include "vendor/renderware/collision/CollisionVolume.hpp"                      // rw::collision::BoxVolume
+#include "vendor/renderware/collision/AABBox.hpp"                               // rw::collision::AABBox
 #include "rw/rwcore_structs.h"                                                 // rw::Resource (BoxVolume::Initialize's first argument)
 #include "rw/physics/rigidbody.h"                                              // rw::physics::ACTIVE_BODY
 #include "GameSource/AttribSys/Generated/classes/burnoutcarasset.h"            // OnResourcesLoaded's colour leg (0x822EB474)
@@ -1320,238 +1321,54 @@ void ActiveRaceCar::RemoveHandlingModel( BrnPhysics::Vehicle::VehicleInputInterf
     lpVehicleInterface->RemoveRaceCar(mHandlingBodyVolumeId);
 }
 
-// ============================================================================
-// AddToScene @ 0x822EB768   (332 insns)  -- THE CAR'S SCENE REGISTRATION.
-//
-// Asm order, leg by leg (every offset below is read off the listing in
-// scratchpad/waveQ5/caradd/asm_0x822EB768.txt):
-//
-//   0x822EB78C  IsActive()                 assert :0x4D8 == :1240
-//   0x822EB7C0  lpSceneInterface != NULL   assert :0x4D9 == :1241
-//   0x822EB7E4  r3 = this + 0x1C90 -> BrnPhysics::Def... (ResourcePtr<StreamedDeformationSpec>
-//               ::operator->)  ->  lpSpec
-//   0x822EB80C  lvx128 v0, [this + 0xC0]        == mCentreOfMassTransform.wAxis (row 3)
-//   0x822EB814  vspltw v10, v0, 1              == splat(COM.y)
-//   0x822EB81C  lvx128 v0, [lpSpec + 0x40]     == StreamedDeformationSpec::mHandlingBodyDimensions
-//                                                 (the header's own static_assert pins +64)
-//   0x822EB834  vandc v12, v10, <sign mask>    == fabs(COM.y)
-//   0x822EB83C  vsubfp / vmaxfp / vaddfp       == max(fabs(COM.y) - dims.y, 0) + 0.05f
-//   0x822EB850  vmulfp128 v124, v13, 0.5       == the HALF-DELTA, kept in a callee-saved
-//                                                 vector register for the whole body
-//   0x822EB858  v0 = dims + halfDelta ; vrlimi v9, v0, 4, 0  -- ONLY the Y lane is taken
-//   0x822EB860  stvx -> var_240                == the box half-extents
-//   0x822EB864  vmsum3fp128 + rsqrt refine -> var_280 == Length3(halfExtents)
-//   0x822EB8AC  IsAttached()                   assert BrnActiveRaceCar.h:0x441 == :1089
-//   0x822EB8E4  ld [this+0xD0] ; srdi 32       == the EMBEDDED 32-BIT ENTITY WORD
-//   0x822EB8F8  RaceCar::GetPosition(mpRaceCar)
-//   0x822EB914  AddEntity(entityWord, 0x484, position, Length3(halfExtents))
-//   0x822EB948  BoxVolume::Initialize(<128-byte image>, halfExtents)  -> lpVolume
-//   0x822EB95C  BoxVolume::GetBBox(lpVolume, NULL, 1, &var_230)
-//   0x822EB964  IsAttached()                   assert h:1089
-//   0x822EB994  RaceCar::GetModelId -> CgsIDUnCompress(id, &var_270)  -- the assert MESSAGE only
-//   0x822EBA1C  1000.0f > Length3(bbox.Min())  assert :0x4FA == :1274  "\nInvalid handling
-//                                                                      body on race car: <id>"
-//   0x822EBB30  1000.0f > Length3(bbox.Max())  assert :0x4FB == :1275  (same message)
-//   0x822EBBB0  lpVolume != NULL               assert :0x4FF == :1279  "NULL != lpVolume"
-//   0x822EBBD4  [lpVolume+0x30].y -= halfDelta.y                       [FLAG BLOCKED 2]
-//   0x822EBC08  AddDynamicVolume(mHandlingBodyVolumeId, lpVolume, 1)   LANDED (wave Q5 fin.)
-//   0x822EBC18  IsAttached()                   assert h:1089
-//   0x822EBC54  RaceCar::GetTransform(mpRaceCar)
-//   0x822EBC68  AddVolumeInstance(mHandlingBodyVolumeId, mHandlingBodyVolumeId, transform)
-//   0x822EBC78  AddToCollision(lpSceneInterface, lpVehicleInterface)
-//   0x822EBC80  stb 1, 0x78A                   mbAddedToScene = true
-//
-// FOUR THINGS A READER WILL GET WRONG, all measured:
-//
-//  1. THE ID PASSED TO AddVolumeInstance IS THE SAME 64-BIT WORD TWICE. `ld r5,0(r31)` and
-//     `ld r4,0(r29)` (0x822EBC5C / 0x822EBC64) read two different stack slots that were both
-//     just filled from the SAME `ld r11,0xD0(r30)` (0x822EBC4C / 0x822EBC50). The car's
-//     VolumeInstanceId and its VolumeId are one and the same handle -- unlike a prop, which
-//     carries a separate PropVolumeID.
-//
-//  2. THE BOX GROWS IN Y ONLY. Both `vrlimi128 ...,4,0` inserts take lane 1 (Y) and leave
-//     x/z/w alone, and the pre-delta terms are splats of ONE lane each. Applying the delta to
-//     all three axes -- the obvious misreading of a splat -- inflates the car's collision box
-//     by up to a metre in X and Z.
-//
-//  3. THE ENTITY GETS THE 32-BIT ENTITY WORD, THE VOLUME/INSTANCE GET THE 64-BIT HANDLE.
-//     `srdi r11,r11,32 ; clrlwi r31,r11,0` before AddEntity, a bare `ld` before the other
-//     two. Exactly the asymmetry RemoveFromScene already documents in the other direction.
-//
-//  4. THE FLOAT ARGUMENT IS NEVER READ. f1 arrives and is never touched; the f31 spill in
-//     the prologue is the callee-save of the scratch register the 1000.0f literal later
-//     occupies (`lfs f31, flt_82009E10` @0x822EB9C0). It is not the parameter.
-//
-// PC-SAFETY GUARD (not console behaviour, stated so): the console asserts on a NULL
-// lpSceneInterface and then dereferences it anyway. The early return below mirrors the one
-// RemoveFromScene already carries in BrnActiveRaceCar.cpp -- same file, same convention.
-// ============================================================================
+// ARTIST 0x822EB768. The box is the handling body's, stretched downward to the model's origin; the car's entity, its volume and
+// the volume's instance go to the scene. The last parameter is not read.
 void ActiveRaceCar::AddToScene(
         CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
         BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
         f32 lfTimeStep )
 {
-    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1240);                              // X360 :1240
-    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", CGS_ARTIST_FILE, 1241);     // X360 :1241
-    if (lpSceneInterface == 0)
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1240);
+    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", CGS_ARTIST_FILE, 1241);
+
+    u8 lauScratch[256];                                                             // :1238
+
+    Vector3 lHalfExtent = mDeformationModelResourcePtr->GetHalfExtents();           // :1244
+    const VecFloat lvfExtraHeightForWheels =                                        // :1248
+        rw::math::vpu::Max( rw::math::vpu::Abs( mCentreOfMassTransform.wAxis.Y() ) - lHalfExtent.Y(), rw::math::vpu::GetVecFloat_Zero() );
+    const VecFloat lvfExtraHeight = lvfExtraHeightForWheels + KVF_BOX_Y_PADDING;    // :1249
+    const VecFloat lvfHalfExtraHeight = lvfExtraHeight * rw::math::vpu::GetVecFloat_Half();    // :1250
+    lHalfExtent.Y() += lvfHalfExtraHeight;
+
+    lpSceneInterface->AddEntity( mHandlingBodyVolumeId.GetEntityId(), KU_RACECAR_SCENE_ENTITY_TYPE_FLAG,
+                                 GetGlobalRaceCar()->GetPosition(), rw::math::vpu::Magnitude( lHalfExtent ) );
+
+
+    rw::Resource lVolumeResource;
+    lVolumeResource.m_baseResources[0] = lauScratch;
+    rw::collision::BoxVolume* lpVolume = rw::collision::BoxVolume::Initialize( lVolumeResource, lHalfExtent );    // :1261
+
     {
-        return;
+        rw::collision::AABBox lHandlingBodyAabb;                                    // :1267
+        lpVolume->GetBBox( 0, 1, lHandlingBodyAabb );
+
+        char lacModelIdString[KI_CGSID_STRING_LEN];                                 // :1271
+        CgsIDUnCompress( GetGlobalRaceCar()->GetModelId(), lacModelIdString );
+        CGS_ASSERT_STREAM_AT( rw::math::vpu::Magnitude( lHandlingBodyAabb.Min() ) < 1000.0f /* 0x82009E10 */,
+                              "\nInvalid handling body on race car: " << lacModelIdString, CGS_ARTIST_FILE, 1274 );
+        CGS_ASSERT_STREAM_AT( rw::math::vpu::Magnitude( lHandlingBodyAabb.Max() ) < 1000.0f /* 0x82009E10 */,
+                              "\nInvalid handling body on race car: " << lacModelIdString, CGS_ARTIST_FILE, 1275 );
     }
+    CGS_ASSERT_AT( NULL != lpVolume, "NULL != lpVolume", CGS_ARTIST_FILE, 1279 );
 
-    (void)lfTimeStep;   // arrives in f1; no instruction in the console body reads it
+    lpVolume->GetRelativeTransform()->wAxis.Y() -= lvfHalfExtraHeight;
 
-    // ---- 1. the handling-body box half-extents -------------------------------------
-    const BrnPhysics::Deformation::StreamedDeformationSpec* lpSpec =
-        mDeformationModelResourcePtr.operator->();
-    CGS_ASSERT(lpSpec != 0,
-               "Can not instance resource pointer - it has no main memory resource\n");
-    if (lpSpec == 0)
-    {
-        return;
-    }
+    const u8 lHACKVolumeTypeFlags = KU8_RACECAR_VOLUME_TYPE_FLAG;                   // :1284; the interface takes the flags as a u8
+    lpSceneInterface->AddDynamicVolume( static_cast<u64>( mHandlingBodyVolumeId ), lpVolume, lHACKVolumeTypeFlags );
+    lpSceneInterface->AddVolumeInstance( static_cast<u64>( mHandlingBodyVolumeId ), static_cast<u64>( mHandlingBodyVolumeId ), GetGlobalRaceCar()->GetTransform() );
+    AddToCollision( lpSceneInterface, lpVehicleInterface );
 
-    const Vector3& lrHandlingBodyDimensions = lpSpec->mHandlingBodyDimensions;   // spec + 0x40
-
-    // fabs(COM.y) is how far the handling frame's origin sits from the model origin; the
-    // box is stretched by half of whatever that exceeds the authored half-height, plus the
-    // 0.05 m pad, and (leg 2) its centre is dropped by the same amount so the growth is
-    // downward. Note both operands are SPLATS of one lane each in the asm -- the vector
-    // arithmetic is scalar arithmetic on Y.
-    const f32 lfComY      = mCentreOfMassTransform.wAxis.GetY().GetFloat();                       // this + 0xC0
-    const f32 lfAbsComY   = fabsf(lfComY);                                        // vandc <sign mask>
-    const f32 lfOverhang  = lfAbsComY - lrHandlingBodyDimensions.GetY().GetFloat();               // vsubfp
-    // `vmaxfp128 v13, v13, v127` @0x822EB848 with v127 = vspltisw128 0 (@0x822EB800). vmaxfp is NOT
-    // `(x > 0) ? x : 0`: the maximum of anything and a NaN is a QNaN (AltiVec PEM), and +0 is the
-    // larger of +-0 -- so a NaN overhang stays NaN (GetPropCollisionBox @0x822D3DB0 has the same vmaxfp).
-    // (Corrected 2026-09-24, crash parity FX-RCEM4: this used to claim the "unordered-false compare"
-    // hands a NaN the zero, which turned a NaN COM height into the bare 0.025 m half-pad.)
-    const f32 lfOverhangOrZero =
-        (lfOverhang != lfOverhang) ? lfOverhang : ((lfOverhang > 0.0f) ? lfOverhang : 0.0f);   // vmaxfp128
-    const f32 lfHalfDelta =
-        0.5f * (lfOverhangOrZero + KVF_BOX_Y_PADDING.GetFloat());                      // vaddfp ; vmulfp128 (0.5)
-
-    Vector3 lHalfExtents = lrHandlingBodyDimensions;
-    lHalfExtents.SetY( lrHandlingBodyDimensions.GetY().GetFloat() + lfHalfDelta );   // vrlimi128 v9, v0, 4, 0
-
-    // ---- 2. the scene entity --------------------------------------------------------
-    CGS_ASSERT(IsAttached(), "IsAttached()");                    // BrnActiveRaceCar.h:1089
-
-    // The console hands AddEntity only the embedded 32-bit entity word (`srdi r11,r11,32`),
-    // never the whole handle -- the mirror image of RemoveFromScene's RemoveEntity post.
-    const CgsSceneManager::EntityId lEntityId(
-        static_cast<u32>(mHandlingBodyVolumeId.muId >> 32));
-
-    lpSceneInterface->AddEntity(lEntityId,
-                                KU_RACECAR_SCENE_ENTITY_TYPE_FLAG,
-                                GetGlobalRaceCar()->GetPosition(),
-                                rw::math::vpu::Magnitude(lHalfExtents));   // 0x822EB864..0x822EB8A4: vmsum3fp128 + rsqrt refine (the SDK Magnitude)
-
-    // ---- 3. the collision volume ----------------------------------------------------
-    // REWRITTEN 2026-08-18 (wave Q5 finisher) against the REAL rw::collision::BoxVolume,
-    // which landed in vendor/renderware/collision/CollisionVolume.hpp the same day. It
-    // replaced the 128-byte placeholder whose `bool Initialize(f32,f32,f32)` this leg used to
-    // call; the real one is the DWARF/asm shape
-    //     static BoxVolume* Initialize(const rw::Resource&, Vector3)   @0x82BAA188
-    // and it is exactly what the console calls here.
-    //
-    // The console stages the resource itself, on the stack, at 0x822EB918..0x822EB944:
-    //     addi r11, r1, var_260        ; the rw::Resource record
-    //     stw  r31(=0), 0(r11) 4(r11) 8(r11) 0xC(r11) 0x10(r11)   ; FIVE words zeroed
-    //     addi r11, r1, var_1D0        ; the volume's own memory block
-    //     stw  r11, var_260(r1)        ; block pointer into WORD 0
-    //     lvx128 v1, r0, r10(=var_240) ; the half-extents Vector3
-    //     bl   BoxVolume::Initialize   ; r3 = &var_260
-    // Initialize reads only word 0 (`lwz r3, 0(r3)`) and hands it to the ctor, so the X360's
-    // five-entry record is retained by the PC rw::Resource. Every word is zeroed first, exactly as the console
-    // does, so nothing but word 0 is ever meaningful.
-    //
-    // The block stays 128 bytes even though sizeof(BoxVolume) == 96: AddDynamicVolume
-    // block-copies 128 bytes FROM THE VOLUME POINTER (`li r5, 0x80` @0x822B1534), so the
-    // console over-reads 32 bytes of its own stack past the record and the host must have
-    // those bytes addressable too. Shrinking this to 96 is a buffer overrun, not a tidy-up.
-    u8 laVolumeStorage[128];
-
-    // (Same two lines the tree's other producer uses -- BrnTriggerEntityModule.cpp's three
-    // volume branches -- so the two consumers of this SDK entry point stay spelled alike.)
-    rw::Resource lVolumeResource;                            // stw 0, 0/4/8/0xC/0x10
-    lVolumeResource.m_baseResources[0] = laVolumeStorage;         // stw r11, var_260(r1)
-
-    rw::collision::BoxVolume* lpVolume = rw::collision::BoxVolume::Initialize(
-        lVolumeResource, lHalfExtents.GetX().GetFloat(), lHalfExtents.GetY().GetFloat(), lHalfExtents.GetZ().GetFloat());
-
-    CGS_ASSERT(IsAttached(), "IsAttached()");                    // BrnActiveRaceCar.h:1089
-
-    // The console composes the assert MESSAGE here -- CgsIDUnCompress(mpRaceCar->GetModelId(),
-    // buf) feeding "\nInvalid handling body on race car: " << buf into the assert buffer
-    // (0x822EB994..0x822EBAA4 and again at 0x822EBB74..0x822EBB98). The condition is what
-    // matters; per this file's established convention (see UpdatePhysicsState's banner in
-    // BrnActiveRaceCar.cpp) the runtime string composition is diagnostic-only and is not
-    // rebuilt by hand.
-    //
-    // THE TWO CONDITIONS ARE OVER THE BOX'S OWN AABB, and it is derivable exactly here rather
-    // than through rw::collision::BoxVolume::GetBBox. GetBBox @0x82BA9FC8 now HAS a body
-    // (vendor/renderware/collision/BoxVolume.cpp, landed 2026-08-18) -- it is still not called
-    // from here because it is NOT SPELLABLE from this translation unit: its out-parameter type
-    // is rw::collision::AABBox, and CollisionVolume.hpp:89-96 deliberately only NAMES that
-    // class because AABBox.hpp drags in the EATech rw::math::vpu vector vocabulary, which this
-    // GAME translation unit (vendor-POD Vector3 world) cannot include. That is the rwcollision
-    // owner's own stated constraint, not an avoidance.
-    // The substitution is EXACT, not a convenience: GetBBox with a NULL transform argument
-    // reads the volume's four transform rows, folds |row| * halfExtents + radius, and returns
-    // {t - v, t + v}. The box was built one instruction earlier by BoxVolume::BoxVolume
-    // @0x82BAA0F0, which writes the IDENTITY rows (gIVector / unk_82181510 / unk_82181520), a
-    // ZERO translation row and a ZERO fatness (`lfs f0, flt_82001CC0 == 0.0f ; stfs f0,
-    // 0x50(r3)`). So v == halfExtents, t == 0, and the AABB is exactly
-    // {-halfExtents, +halfExtents}: both tripwires reduce to the same magnitude test, which is
-    // why the console emits the identical VMX block twice. (The transform tweak below happens
-    // AFTER GetBBox, so it does not enter either test.)
-    CGS_ASSERT(1000.0f /* 0x82009E10 */ > rw::math::vpu::Magnitude(lHalfExtents),
-               "Invalid handling body on race car");             // X360 :1274 (bbox.Min())
-    CGS_ASSERT(1000.0f /* 0x82009E10 */ > rw::math::vpu::Magnitude(lHalfExtents),
-               "Invalid handling body on race car");             // X360 :1275 (bbox.Max())
-
-    // `cmplwi cr6, r21, 0 ; bne` @0x822EBBB0 -- the console's own null test on Initialize's
-    // RESULT, now spellable exactly (the placeholder's invented bool return is gone).
-    CGS_ASSERT_AT(lpVolume != 0, "NULL != lpVolume", CGS_ARTIST_FILE, 1279);               // X360 :1279
-
-    // ---- the volume's transform row ([FLAG BLOCKED 2] RETIRED 2026-08-18) ------------
-    // 0x822EBBD4..0x822EBBF8, and it is scalar arithmetic on ONE lane:
-    //     addi   r11, r21, 0x30     ; &lpVolume->transform.wAxis  (Volume::maTransform[3])
-    //     lvx128 v0,  r0,  r11
-    //     vmr    v13, v0            ; keep x/z/w
-    //     vsubfp128 v0, v0, v124    ; v124 == splat(lfHalfDelta)
-    //     vrlimi128 v13, v0, 4, 0   ; mask bit 4 == lane 1 == Y ONLY
-    //     stvx128 v13, r0, r11
-    // i.e. the box's CENTRE drops by the same half-delta its Y half-extent just gained, so it
-    // grows DOWNWARD and its top face stays on the authored handling-body top
-    // (top = -halfDelta + (dims.y + halfDelta) = dims.y). Applying the delta to x/z as well --
-    // the obvious misreading of the splat -- would shift the car's box sideways.
-    //
-    // Spellable now because rw::collision::Volume carries the real `Vec4 maTransform[4]` with
-    // maTransform[3] the translation row, pinned by that header's own
-    // static_assert(offsetof(Volume, maTransform) == 0x00) plus the +0x30 row offset the asm
-    // addresses. The console dereferences lpVolume here unconditionally (it asserts one
-    // instruction earlier and carries on), and so does this -- no PC null guard is added,
-    // because Initialize only returns NULL for a resource with no block and the resource above
-    // always carries one.
-    lpVolume->GetRelativeTransform()->wAxis.SetY( lpVolume->GetRelativeTransform()->wAxis.GetY().GetFloat() - lfHalfDelta );
-
-    // ARTIST 0x822EBBFC–0x822EBC08 posts the complete 64-bit volume ID.
-    lpSceneInterface->AddDynamicVolume(CgsSceneManager::VolumeId(mHandlingBodyVolumeId.muId),
-                                        lpVolume, KU8_RACECAR_VOLUME_TYPE_FLAG);
-
-    // ---- 4. the volume instance -----------------------------------------------------
-    CGS_ASSERT(IsAttached(), "IsAttached()");                    // BrnActiveRaceCar.h:1089
-
-    // Both ids are the SAME 64-bit handle (see note 1 in the banner).
-    lpSceneInterface->AddVolumeInstance(mHandlingBodyVolumeId,
-                                        CgsSceneManager::VolumeId(mHandlingBodyVolumeId.muId),
-                                        GetGlobalRaceCar()->GetTransform());
-
-    // ---- 5. the collision registration ----------------------------------------------
-    AddToCollision(lpSceneInterface, lpVehicleInterface);
-
-    mbAddedToScene = true;                                       // 0x78A
+    mbAddedToScene = true;
 }
 
 // ----------------------------------------------------------------------------

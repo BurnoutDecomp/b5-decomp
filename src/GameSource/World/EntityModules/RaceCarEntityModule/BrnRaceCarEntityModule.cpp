@@ -733,23 +733,6 @@ namespace
     const s32 KI_POOL_GAMEDATA   = 5;
     const s32 KI_POOL_CAR_SHARED = 25;
 
-    // Read the head of a receiver queue as a GameData reply, or 0 when it is empty.
-    // (The X360 open-codes this as buffer + miStartOffset + 8 with a `count > 0` guard.)
-    const BrnResource::GameDataIO::GameDataAssetEvent*
-    PeekGameDataReply( const CgsModule::BaseEventReceiverQueue& lrQueue, s32* lpiReplyId )
-    {
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        const s32 liType = lrQueue.GetFirstEvent( &lpEvent, &liSize );
-        if( lpEvent == 0 )
-        {
-            *lpiReplyId = -1;
-            return 0;
-        }
-        *lpiReplyId = liType;
-        return reinterpret_cast<const BrnResource::GameDataIO::GameDataAssetEvent*>( lpEvent );
-    }
-
 }
 
 // The monitor page of the four update legs (`li r4, 12` at 0x822FE324). PROVISIONAL NAME.
@@ -887,6 +870,13 @@ namespace
     struct CarSelectWaitingForAudioActionRecord { bool mbWaiting; };
 
     // DWARF SwitchCarCoronasOnOffAction { bool mbIsOn; } -- `lbz r11, 0(r27)` @0x8230CD58.
+    // DWARF BrnGameActions.h:4192 (OfflineRemoveCarFromModeAction): the car's global index, then its scoring index.
+    struct OfflineRemoveCarFromModeActionRecord
+    {
+        ::EGlobalRaceCarIndex meRemovedCarGlobalIndex;   // +0x00
+        s32                   meCarScoringIndex;         // +0x04
+    };
+
     struct SwitchCarCoronasOnOffActionRecord { bool mbIsOn; };
     // DWARF CarSelectTransitionInAction { bool mbStart; bool mbUnlockingCars; } -- `lbz 0(r27)`.
     struct CarSelectTransitionInActionRecord { bool mbStart; bool mbUnlockingCars; };
@@ -1977,104 +1967,75 @@ void RaceCarEntityModule::Construct()
     mbIsNewModule  = true;
 }
 
-// X360 0x82303E78. Prepare's four-stage machine (the stage word is this+0x22C).
-//
-//   0 : one-time bring-up -- WorldMap2D::Construct against the district-map resource,
-//       BoostManager::Prepare, the near-miss/crash-play/power-parking scalar reset block,
-//       PowerParkingManager::Prepare and three DebugComponent::Register calls.
-//   1 : ModuleSingleBuffered::Prepare (the module base)
-//   2 : LockForWrite(lpOutput); LoadGlobalResources; UnlockForWrite
-//   3 : RaceCar::Prepare x35, ActiveRaceCar::Prepare x8, the two per-module RNG seeds,
-//       the identity transform + tail scalar block, ClearAllActiveRaceCarToPlayer-
-//       ScoringMappings, then hand mpVehicleList to the streamer
-//       (BrnRaceCarStreamer.cpp:87 asserts it is non-null).
-//
+// ARTIST 0x82303E78.
 bool RaceCarEntityModule::Prepare( RaceCarEntityModuleIO::OutputBuffer_Prepare* lpOutput,
-                                   CgsResource::ResourceHandle lDistrictMapHandle )
+                                   CgsResource::ResourceHandle lDistrictMapResourceHandle )
 {
-    const char* const lpcSourceFile =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.cpp";
-    if( lpOutput == 0 )
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert( "lpOutput != NULL", CGS_ASSERT_LOCATION(lpcSourceFile, 663) );
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT( lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 663 );
 
     switch( mePrepareStage )
     {
-    case 0:
-        {
-            CgsResource::SmallResource* const lpResource =
-                static_cast<CgsResource::SmallResource*>( lDistrictMapHandle.mpResourceMemory );
-            if( lpResource == 0 )
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert( "lDistrictMapResourceHandle.GetResource() != NULL", CGS_ASSERT_LOCATION(lpcSourceFile, 671) );
-                CgsDev::Assert::EndAssert();
-            }
-            if( lpResource->m_baseResources[CgsResource::E_MEMTYPE_MAINMEMORY] == 0 )
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert( "lDistrictMapResourceHandle.GetResource()->GetMemoryResource() != NULL", CGS_ASSERT_LOCATION(lpcSourceFile, 672) );
-                CgsDev::Assert::EndAssert();
-            }
+    case E_PREPARESTAGE_START:
+    {
+        CGS_ASSERT_AT( lDistrictMapResourceHandle.GetResource() != 0, "lDistrictMapResourceHandle.GetResource() != NULL", CGS_ARTIST_FILE, 671 );
+        CGS_ASSERT_AT( lDistrictMapResourceHandle.GetResource()->GetMemoryResource() != 0,
+                       "lDistrictMapResourceHandle.GetResource()->GetMemoryResource() != NULL", CGS_ARTIST_FILE, 672 );
 
-            mDistrictMapResourceHandle = lDistrictMapHandle;
-            const CgsResource::SmallResource* const lpBoundResource =
-                static_cast<const CgsResource::SmallResource*>( mDistrictMapResourceHandle.mpResourceMemory );
-            const CgsResource::BinaryFileResource* const lpDistrictMap =
-                static_cast<const CgsResource::BinaryFileResource*>( lpBoundResource->m_baseResources[CgsResource::E_MEMTYPE_MAINMEMORY] );
-            mWorldMap2D.Construct( lpDistrictMap->GetData(),
-                                   K_WORLD_ORIGIN, K_WORLD_SIZE );
-        }
+        mDistrictMapResourceHandle = lDistrictMapResourceHandle;
+        const CgsResource::BinaryFileResource* lpBinaryFileResource =    // :659
+            static_cast<const CgsResource::BinaryFileResource*>( mDistrictMapResourceHandle.GetResource()->GetMemoryResource() );
+        mWorldMap2D.Construct( lpBinaryFileResource->GetData(), K_WORLD_ORIGIN, K_WORLD_SIZE );
 
-        // Breaker RaceCarEntityModule::Prepare @0x82303FB0..0x82303FB8. This
-        // establishes the selected B5 strategy before the first physics frame.
         mBoostManager.Prepare();
-
-        // The inlined NearMissManager::Prepare on +0x17E68 (its fourteen list counts, three
-        // scalars and two flags zeroed).
         mNearMissManager.Prepare();
         mAirTimeManager.Construct();
         mTrafficCheckManager.Construct();
-
         mPowerParkingManager.Prepare();
         mCrashPlayManager.mCrashPlayDebugComponent.Register();
-        mRandom.SetSeed(KU_PREPARE_RANDOM_SEED);
+        mRandom.Construct();
         mBoostDebugComponent.Register();
         mRCEntityModuleDebugComponent.Register();
-    // fall through
-    case 1:
-        mePrepareStage = 1;
-        if( !CgsModule::ModuleSingleBuffered::Prepare() )
-            return false;
-    case 2:
-    {
-        mePrepareStage = 2;
-        lpOutput->LockForWrite();
-        const bool lbLoaded = LoadGlobalResources( lpOutput );
-        lpOutput->UnlockForWrite();
-        if( !lbLoaded )
-            return false;
     }
-    // fall through
-    case 3:
-        mePrepareStage = 1;
-        miPrepareCarIndex = 0;
+        // fall through
+    case E_PREPARESTAGE_MANAGER:
+        mePrepareStage = E_PREPARESTAGE_MANAGER;
+        if( !CgsModule::ModuleSingleBuffered::Prepare() )
+        {
+            return false;
+        }
+        // fall through
+    case E_PREPARESTAGE_LOADINITIALCARS:
+    {
+        mePrepareStage = E_PREPARESTAGE_LOADINITIALCARS;
+        lpOutput->LockForWrite();
+        bool lbReady = LoadGlobalResources( lpOutput );    // :701
+        lpOutput->UnlockForWrite();
+        if( !lbReady )
+        {
+            return false;
+        }
+    }
+        // fall through
+    case E_PREPARESTAGE_DONE:
+    {
+        mePrepareStage = E_PREPARESTAGE_MANAGER;
+        miPrepareCarIndex = E_RELEASESTAGE_START;
         mePlayerActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
 
-        for( s32 liGlobal = 0; liGlobal < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++liGlobal )
+        EGlobalRaceCarIndex leGlobalRaceCarIndex;    // :720
+        for( leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0; leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; leGlobalRaceCarIndex++ )
         {
-            maRaceCars[liGlobal].Prepare();
-        }
-        for( s32 liActive = 0; liActive < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liActive )
-        {
-            maActiveRaceCars[liActive].Prepare();
+            maRaceCars[leGlobalRaceCarIndex].Prepare();
         }
 
-        mDeterministicRandom.SetSeed(KU_PREPARE_RANDOM_SEED);
-        mNonDeterministicRandom.SetSeed(KU_PREPARE_RANDOM_SEED);
+        EActiveRaceCarIndex leActiveRaceCarIndex;    // :727
+        for( leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++ )
+        {
+            maActiveRaceCars[leActiveRaceCarIndex].Prepare();
+        }
+
+        mDeterministicRandom.Construct();
+        mNonDeterministicRandom.Construct();
 
         mfCurrentTailgateDuration = 0.0f;
         mfRandomBoostTime = -1.0f;
@@ -2086,18 +2047,17 @@ bool RaceCarEntityModule::Prepare( RaceCarEntityModuleIO::OutputBuffer_Prepare* 
         mCameraTransform.SetIdentity();
         meActivePaybackType = BrnNetwork::E_PAYBACK_TYPE_COUNT;
         meActivePaybackAggressor = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-        std::memset(&mPlayerVehicleControls, 0, sizeof(mPlayerVehicleControls));
+        std::memset( &mPlayerVehicleControls, 0, sizeof( mPlayerVehicleControls ) );
 
         ClearAllActiveRaceCarToPlayerScoringMappings();
-        mRaceCarStreamer.Prepare(mpVehicleList, mpWheelList);
+        mRaceCarStreamer.Prepare( mpVehicleList, mpWheelList );
         return true;
+    }
 
     default:
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert( "Invalid Stage\n", CGS_ASSERT_LOCATION(lpcSourceFile, 776) );
-        CgsDev::Assert::EndAssert();
-        return false;
+        CGS_FAIL_AT( "Invalid Stage\n", CGS_ARTIST_FILE, 776 );
     }
+    return false;
 }
 
 // ============================================================================
@@ -2359,219 +2319,145 @@ void RaceCarEntityModule::UpdateActiveToAICarLookup(RaceCarEntityModuleIO::Outpu
 // ============================================================================================
 // (The word is DWARF :232 KF_RESET_ON_TRACK_SPEED, defined above Construct: the win-arm below reads it directly.)
 
-// X360 0x8230D928 -- PARTIAL SLICE.
-//
-// The console body is a 15-step per-frame spine (replay enter/leave edge, the camera-vector
-// copy, the serialiser read, UpdateSerialiser, HandleGameActions, the per-slot AI/palette
-// pass, UpdateRaceCars_PreScene / UpdateInAndOutOfRangeCars, UpdateStreaming,
-// WriteUpdatedAIData, UpdatePropBoundingBoxes_PreScene, UpdateOutputInterfaces,
-// UpdateActiveToAICarLookup, UpdateDisconnectedPlayers). Every one of those except the
-// two reproduced here reaches the un-homed RaceCar/ActiveRaceCar/manager interiors.
-//
-// REPRODUCED, exactly as the console orders them:
-//   * step 10: the sim time step latch. `if (update-set bit 0) mfTimeStep = 0 else
-//     mfTimeStep = simStatus->mfBaseTimeStep * simStatus->mfTimeStepMultiplier`
-//     (asm `*(v52+28) * *(v52+32)` on the input's TimerStatusInterface, whose sim block
-//     starts at +24). Bit 0 of the update set is the "sim paused" bit.
-//   * step 11: `if (!mbInReplay) UpdateStreaming(lpInput, lpOutput)`. mbInReplay
-//     (+0x18774... console +99828) is not modelled here; the PC build has no replay, so
-//     the guard is constant-false and the call is unconditional. FLAGGED rather than faked.
-//   * (later waves, see each block below) HandleGameActions, the per-slot AI activation leg,
-//     UpdateRaceCars_PreScene (2026-09-23), the rival range pass, the pad-state latch,
-//     WriteUpdatedAIData, UpdatePropBoundingBoxes_PreScene (2026-09-24, CC-3) and the pre-scene
-//     UpdateOutputInterfaces.
-//
+// ARTIST 0x8230D928, in DWARF's statement order (.cpp:969..:1131).
 void RaceCarEntityModule::PreSceneUpdate(
-        RaceCarEntityModuleIO::InputBuffer_PreScene* lpInput,
+        const RaceCarEntityModuleIO::InputBuffer_PreScene* lpInput,
         RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput,
         BrnUpdateSet lUpdateSet )
 {
-    CGS_ASSERT( lpInput != 0, "lpInputBuffer" );     // X360 :986
-    CGS_ASSERT( lpOutput != 0, "lpOutputBuffer" );   // X360 :987
+    CgsDev::PerfMonCpu::StartMonitor( miPreSceneUpdatePM );
 
-    if( lpInput == 0 || lpOutput == 0 )
-    {
-        return;
-    }
+    bool lbSimPaused = ( lUpdateSet & 1 ) != 0;          // :973
+    EActiveRaceCarIndex leActiveRaceCarIndex;            // :974
+
+    CGS_ASSERT_AT( lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 986 );
+    CGS_ASSERT_AT( lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 987 );
 
     lpInput->LockForRead();
     lpOutput->LockForWrite();
 
-    // 0x8230D9D8..0x8230DA10 (crash parity G61-D4): one LCG step of mNonDeterministicRandom every
-    // pre-scene update -- `ld 0x20 ; mulld ; addi 1 ; std 0x20` on module +0x18490, the DWARF's
-    // Random::RandomUInt with its result unused (the ring is not touched).
-    (void)mNonDeterministicRandom.RandomUInt();
+    // 0x8230D9D8..0x8230DA10: one step of the generator every update, its result unused.
+    mNonDeterministicRandom.RandomUInt();
 
-    // ---- step 10: latch the sim time step -----------------------------------
-    if( ( lUpdateSet & 1 ) != 0 )
+    bool lbNewInReplay = ( lUpdateSet & 0x100 ) != 0;    // :985
+    if( lbNewInReplay != mbInReplay )
     {
-        mfTimeStep = 0.0f;
-        mfTimeStepMultiplier = 0.0f;   // the paused arm zeroes BOTH seats
+        if( lbNewInReplay )
+        {
+            EnterReplay( lpOutput );
+        }
+        else
+        {
+            LeaveReplay( lpOutput );
+        }
     }
-    else
+    mbInReplay = lbNewInReplay;
+
+    mCameraTransform = lpInput->GetCameraInput()->GetTransform();
+
+    mReplaySerialiser.CheckStaticLayoutCleared();
+    if( mReplaySerialiser.IsPlaying() && !mReplaySerialiser.SkipModuleSerialise() )
     {
-        const RaceCarEntityModuleIO::TimerStatusInterface* lpTimers =
-            lpInput->GetTimerStatusInterface();
-        mfTimeStep = ( lpTimers != 0 )
-            ? lpTimers->GetSimTimerStatus()->GetCurrentTimeStep()
-            : 0.0f;
-        // The BARE multiplier is latched in the same breath (the console stores
-        // `simStatus->mfTimeStepMultiplier` into module +0x183A4 four instructions after the
-        // product above). It is the scale ActiveRaceCar::CalculateWheelAngularVelocities
-        // applies to each wheel's spin rate, so without this latch the wheel-blur input
-        // would be a permanent zero.
-        mfTimeStepMultiplier = ( lpTimers != 0 )
-            ? lpTimers->GetSimTimerStatus()->GetTimeStepMultiplier()
-            : 0.0f;
+        mReplaySerialiser.Read( 0, 0 );
     }
 
-    // ---- step 5: apply this frame's game actions ----------------------------
-    // The console runs HandleGameActions here, before the per-slot passes, so a car spawned
-    // by an action is already in the world when the streaming sweep below looks at it. Its
-    // source queue is filled by WorldModule::BridgeActionsToRaceCarModule.
+    UpdateSerialiser( lpInput, lpOutput );
     HandleGameActions( lpInput, lpOutput );
 
-    // ---- console step 7a: THE PER-SLOT PRE-SCENE PASS + THE INTRO COUNTDOWN (0x8230E288) ----
-    // ⭐ ADDED 2026-09-23 (crash parity G61-D2 / G68-D5) at the console's own slot: the `bl` at
-    // 0x8230E288, inside the `!(lUpdateSet & 1)` arm (the paused arm at 0x8230E2C8 skips it and
-    // the range pass below), after the frame's latches and immediately before the rate-gated
-    // UpdateInAndOutOfRangeCars, with r4 == the pre-scene OUTPUT buffer (r29).
-    if( ( lUpdateSet & 1 ) == 0 )
+    for( leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++ )
     {
-        // ARTIST 0x8230E234–0x8230E278 latches Payback and controls before the car pass.
+        ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );   // :1010
+
+        if( lpInput->GetReceivedNetworkDriverControls( leActiveRaceCarIndex ) )
+        {
+            lpActiveRaceCar->SetReceivedNetworkDriverControls();
+        }
+
+        if( lpActiveRaceCar->AIToBeActivated() )
+        {
+            lpOutput->GetRaceCarAIInterface()->ActivateRaceCar( lpActiveRaceCar->GetGlobalRaceCar()->GetGlobalRaceCarIndex(), leActiveRaceCarIndex );
+            lpActiveRaceCar->ClearAIToBeActivated();
+        }
+
+        if( lpInput->IsRaceCarPaintFinishIndexValid( leActiveRaceCarIndex ) )
+        {
+            CGS_ASSERT_STREAM_AT( lpInput->GetRaceCarPaintFinishIndex( leActiveRaceCarIndex ) < E_NUM_PALETTES,
+                                  "Invalid Palette Index: " << lpInput->GetRaceCarPaintFinishIndex( leActiveRaceCarIndex ),
+                                  CGS_ARTIST_FILE, 1048 );
+            lpActiveRaceCar->GetGlobalRaceCar()->SetColourPalette( lpInput->GetRaceCarPaintFinishIndex( leActiveRaceCarIndex ) );
+        }
+
+        if( lpInput->IsRaceCarColourIndexValid( leActiveRaceCarIndex ) )
+        {
+            CGS_ASSERT_STREAM_AT( lpInput->GetRaceCarColourIndex( leActiveRaceCarIndex ) <
+                                  mCarColoursResource->maPalettes[lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].GetNumColours(),
+                                  "Invalid Colour Index: " << lpInput->GetRaceCarColourIndex( leActiveRaceCarIndex ),
+                                  CGS_ARTIST_FILE, 1056 );
+            lpActiveRaceCar->GetGlobalRaceCar()->SetColourIndex( lpInput->GetRaceCarColourIndex( leActiveRaceCarIndex ) );
+        }
+
+        if( lpInput->IsCarSelectStatusValid( leActiveRaceCarIndex ) )
+        {
+            lpActiveRaceCar->UpdateCarSelectStateOnline( lpInput->GetCarSelectStatus( leActiveRaceCarIndex ) );
+        }
+    }
+
+    if( !lbSimPaused )
+    {
+        const CgsSystem::TimerStatus* lpSimTimerStatus = lpInput->GetTimerStatusInterface()->GetSimTimerStatus();   // :1064
+        mfTimeStep = lpSimTimerStatus->GetCurrentTimeStep();
+        s32 liSimFps = static_cast<s32>( 1.0f / mfTimeStep );                                                       // :1065
+        mfSimTime = lpSimTimerStatus->GetTime().GetFloatVal();
+        mfTimeStepMultiplier = lpSimTimerStatus->GetTimeStepMultiplier();
         meActivePaybackType = lpInput->GetActivePaybackType();
         meActivePaybackAggressor = lpInput->GetActivePaybackAggressor();
         mPlayerVehicleControls = *lpInput->GetPlayerVehicleControls();
+
         UpdateRaceCars_PreScene( lpOutput );
+
+        // Once per simulated second.
+        if( lpSimTimerStatus->GetFrameCount() % liSimFps == 0 )
+        {
+            UpdateInAndOutOfRangeCars( lpOutput );
+        }
+    }
+    else
+    {
+        mfTimeStep = 0.0f;
+        mfTimeStepMultiplier = 0.0f;
     }
 
-    // ---- the ONCE-PER-SECOND RIVAL RANGE PASS (console step 7, asm 0x8230E28C..0x8230E2C4)
-    // ⭐ ADDED 2026-09-05 (rival range-loop wave, lane W1), at the console's own position: the
-    // `bl` at 0x8230E2C0, i.e. after UpdateRaceCars_PreScene (0x8230E288, landed 2026-09-23 just
-    // above) and before UpdateStreaming (0x8230E308, immediately below), with r4 == the pre-scene
-    // OUTPUT buffer -- the same r29 both of those neighbours receive.
-    //
-    // [!] IT IS RATE-GATED, AND THE GATE IS THE CONSOLE'S. 0x8230E28C..0x8230E2B4 divides the
-    // sim timer's miFrameCount by `(s32)(1.0f / mfTimeStep)` (the `fctiwz` computed at
-    // 0x8230E20C off the same TimerStatus this function already latches at step 10) and runs
-    // the pass only when the remainder is zero -- i.e. ONCE PER SIMULATED SECOND, not per
-    // frame. Attaching/detaching a car costs a streamer round trip, so this is load-bearing.
-    // The console's `twllei`/`twlgei` trap pair around the divide is the compiler's
-    // divide-by-zero / overflow guard; here it is an explicit zero test.
+    if( !mbInReplay )
     {
-        const RaceCarEntityModuleIO::TimerStatusInterface* lpRangeTimers =
-            lpInput->GetTimerStatusInterface();
-        if( lpRangeTimers != 0 )
-        {
-            const s32 liFrameCount = lpRangeTimers->GetSimTimerStatus()->GetFrameCount();
-            const s32 liUpdatesPerSecond =
-                ( mfTimeStep > 0.0f ) ? static_cast<s32>( 1.0f / mfTimeStep ) : 0;
+        UpdateStreaming( lpInput, lpOutput );
+    }
 
-            if( liUpdatesPerSecond > 0 && ( liFrameCount % liUpdatesPerSecond ) == 0 )
+    // ARTIST 0x8230E30C..0x8230E3EC, not in the PS3 build: the render flags of the last frame go out while a replay plays.
+    if( mReplaySerialiser.IsPlaying() )
+    {
+        for( leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++ )
+        {
+            if( mabRaceCarsRendered[leActiveRaceCarIndex] )
             {
-                UpdateInAndOutOfRangeCars( lpOutput );
+                lpOutput->SetReplayRaceCarRendered( leActiveRaceCarIndex );
             }
-        }
-    }
-
-    // ---- step 11: pump the five component streamers -------------------------
-    UpdateStreaming( lpInput, lpOutput );
-
-    // ---- step 13: the PRE-SCENE output publish ------------------------------
-    // ⭐⭐ ADDED 2026-08-01 (car-select hand-off wave). The console runs UpdateOutputInterfaces
-    // TWICE per frame -- once here and once in PostPhysicsUpdate -- and only the PostPhysics
-    // half was reproduced. VERIFIED in the asm, not inferred: PreSceneUpdate @0x8230D928 fetches
-    // the FOUR output interfaces off its own OutputBuffer_PreScene at 0x8230E410..0x8230E434 and
-    // calls UpdateOutputInterfaces at 0x8230E44C, in the same (active, global, replayActive,
-    // replayGlobal) argument order the PostPhysics site uses.
-    //
-    // ⛔ WITHOUT IT the PRE-SCENE output buffer's RCEntityActiveRaceCarOutputInterface stays
-    // Clear()ed for ever, so IsPlayerCarActive() is false there and
-    // WorldModule::BridgeRaceCarModuleToWorldModule_PreScene -- the only producer of
-    // WorldModule::meLocalPlayerActiveRaceCarIndex, and itself only just un-stubbed this wave --
-    // correctly publishes E_ACTIVE_RACE_CAR_INDEX_INVALID every frame. MEASURED: with the bridge
-    // real but this call missing, the bridge's one-shot "player active race-car index published"
-    // diag never printed, while the PostPhysics publish was reporting `playerIdx 1` in the same
-    // run. Two layers, both silent.
-    // ---- step 14 (console order): PUBLISH THE AI'S VIEW OF EVERY ACTIVE CAR ---------------
-    // ⭐⭐⭐ ADDED 2026-08-26 (resetpump wave). The console runs WriteUpdatedAIData here, at
-    // 0x8230E3FC -- immediately before UpdatePropBoundingBoxes_PreScene (0x8230E408) and the
-    // four output-interface fetches that feed the UpdateOutputInterfaces call below.
-    //
-    // ⛔ WITHOUT IT the AI module does NOTHING AT ALL: AIModule::Update @0x8279B478 wraps its
-    // entire body in `if (GetRaceCarAIInterface()->mbPlayerDataSet == 1)`, and this function is
-    // the only thing in the image that sets that flag (through
-    // RaceCarAIInterface::SetPlayerActiveRaceCarData). MEASURED as the blocker by the
-    // aicar_reset wave; landed here.
-    // ---- the per-slot AI ACTIVATION leg (console step 6, asm 0x8230DB8C..0x8230DC7C) -----------
-    // ⭐ ADDED 2026-09-03 (aiwave, lane A7 request #1). Inside the console's per-active-slot pass:
-    //   lpCar = GetActiveRaceCar(slot); asserts :674/:675 on the slot;
-    //   if (lpCar->mbAIToBeActivated (+0x781) && lpCar->IsAttached() @0x822A1F10)
-    //       assert IsAttached() (:1089); lpOutput->GetRaceCarAIInterface()->ActivateRaceCar(
-    //           lpCar->GetGlobalRaceCar()->GetGlobalRaceCarIndex(), slot) @0x822FD610;   // event id 1
-    //       lpCar->mbAIToBeActivated = false;                                            // 0x8230DC7C
-    // ActivateRaceCar is the ONLY producer of E_EVENT_ACTIVATE_RACE_CAR, the event that binds an
-    // AIDriver to an AICar (AIModule::HandleManagementEvents @0x82798620 case 1); mbAIToBeActivated
-    // is raised by ActiveRaceCar::Create on the live reset path. Without this leg no
-    // rival ever drives. The rest of the per-slot pass is still dropped (see the banner).
-    for (s32 liActivateSlot = 0; liActivateSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liActivateSlot)
-    {
-        const EActiveRaceCarIndex leActivateSlot = static_cast<EActiveRaceCarIndex>(liActivateSlot);
-        ActiveRaceCar* lpActivateCar = GetActiveRaceCar(leActivateSlot);
-        // The pass's first leg: a slot whose network driver controls arrived this frame (the
-        // world bridge's CheckForNetworkDriverControlsReceived latch) gets its car's
-        // "received" byte raised -- what moves a CONNECTING network car to NORMAL (drawn and
-        // added for collision) in ActiveRaceCar::Update_PreScene. Only ever set, never cleared here.
-        if (lpInput->GetReceivedNetworkDriverControls(leActivateSlot))
-        {
-            lpActivateCar->mbReceivedNetworkDriverControls = true;
-        }
-        if (lpActivateCar != 0 && lpActivateCar->mbAIToBeActivated && lpActivateCar->IsAttached())
-        {
-            CGS_ASSERT(lpActivateCar->IsAttached(), "IsAttached()");   // BrnActiveRaceCar.h:1089
-            lpOutput->GetRaceCarAIInterface()->ActivateRaceCar(
-                lpActivateCar->GetGlobalRaceCar()->GetGlobalRaceCarIndex(), leActivateSlot);
-            lpActivateCar->mbAIToBeActivated = false;
-        }
-
-        // The pass's LAST leg (crash parity G60-D6, 2026-09-24), 0x8230E118..0x8230E170: a slot whose
-        // online car-select status arrived this frame (BrnGameModule::TranslateNetworkEventsToWorld ->
-        // the world bridge -> SetCarSelectStatus) hands it to the car -- every slot, attached or not.
-        if (lpInput->IsCarSelectStatusValid(leActivateSlot))
-        {
-            lpActivateCar->UpdateCarSelectStateOnline(lpInput->GetCarSelectStatus(leActivateSlot));
-        }
-    }
-
-    // ARTIST 0x8230E30C–0x8230E3EC drains the render-side flags during replay playback.
-    if (mReplaySerialiser.IsPlaying())
-    {
-        for (EActiveRaceCarIndex leIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-             leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leIndex++)
-        {
-            if (mabRaceCarsRendered[leIndex])
-                lpOutput->SetReplayRaceCarRendered(leIndex);
-            mabRaceCarsRendered[leIndex] = false;
+            mabRaceCarsRendered[leActiveRaceCarIndex] = false;
         }
     }
 
     WriteUpdatedAIData( lpOutput );
-
-    // 0x8230E408 (crash parity CC-3 = G60-D3): the deformed cars' scene volumes, between
-    // WriteUpdatedAIData (0x8230E3FC) and the output-interface fetches (0x8230E40C..0x8230E44C).
     UpdatePropBoundingBoxes_PreScene( lpOutput );
-
     UpdateOutputInterfaces( lpOutput->GetActiveRaceCarOutputInterface(),
                             lpOutput->GetGlobalRaceCarOutputInterface(),
                             lpOutput->GetReplayActiveRaceCarOutputInterface(),
                             lpOutput->GetReplayGlobalRaceCarOutputInterface() );
-
-    // The console's last call before the two unlocks (after UpdateActiveToAICarLookup, which is
-    // not reproduced): the per-slot lost / regained contact latches -> mbNotSendingNetworkUpdates.
+    UpdateActiveToAICarLookup( lpOutput );
     UpdateDisconnectedPlayers( lpInput );
 
-    lpOutput->UnlockForWrite();
     lpInput->UnlockForRead();
+    lpOutput->UnlockForWrite();
+
+    CgsDev::PerfMonCpu::StopMonitor( miPreSceneUpdatePM );
 }
 
 // =================================================================================================
@@ -4915,7 +4801,8 @@ void RaceCarEntityModule::GenerateDispatchLists(
     ShadowMap* lpShadowMap = lpInput->GetShadowMap();
     CGS_ASSERT_AT(lpShadowMap != 0, "lpShadowMap", CGS_ARTIST_FILE, 3156);
 
-    if (gUseVisibleRaceCars)
+    bool lbCulling = gUseVisibleRaceCars;    // :3100
+    if (lbCulling)
     {
         const s32 liVisibleEntityCount = laVisibleEntityArray.GetLength();    // :3107
 
@@ -4943,10 +4830,10 @@ void RaceCarEntityModule::GenerateDispatchLists(
 
                 const u16 luEntityIndex = lEntityId.GetEntityIndex();    // :3142
                 if (!maActiveRaceCars[luEntityIndex].IsActive() || !maActiveRaceCars[luEntityIndex].ShouldRenderThisFrame()) continue;
+                bool lbReallyReallyDraw = true;
                 const RaceCarStreamer::GraphicsResourcePtr& lpCarGraphicsSpec = mRaceCarStreamer.GetGraphicsResource(luEntityIndex);
                 const RaceCarStreamer::WheelGraphicsResourcePtr& lpWheelGraphicsSpec = mRaceCarStreamer.GetWheelGraphicsResource(luEntityIndex);
                 ActiveRaceCar::RenderParams* lpRenderParams = maActiveRaceCars[luEntityIndex].GetRenderParams();
-                bool lbReallyReallyDraw = true;
                 if (lpShadowMap->IsRenderingShadowMap())
                 {
                     CgsGraphics::Model::State leLod = lpShadowMap->CalcOptimisedLod(lpRenderParams->GetLOD(), CgsGraphics::Model::E_STATE_LOD_4);    // :3157
@@ -5002,11 +4889,13 @@ void RaceCarEntityModule::GenerateDispatchLists(
                 const rw::math::vpu::VecFloat lDistanceDiff           = rw::math::vpu::Sqrt(lDistanceDiffSq);
                 if (lbFarShadowMapCullOptimisation && lDistanceDiffSq < saNearShadowMapThreshSq[lpShadowMap->GetCurrentShadowMap()])
                     continue;
-                CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec> lpCarGraphicsSpec(mRaceCarStreamer.GetGraphicsResource(luEntityIndex).GetResourceHandle());
-                CgsResource::ResourcePtr<BrnWheel::GraphicsSpec> lpWheelGraphicsSpec(mRaceCarStreamer.GetWheelGraphicsResource(luEntityIndex).GetResourceHandle());
-                const ActiveRaceCar::RenderParams* lpRenderParams = &mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRenderParams[luEntityIndex];
+                CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec> lpCarGraphicsSpec;
+                CgsResource::ResourcePtr<BrnWheel::GraphicsSpec> lpWheelGraphicsSpec;
+                lpCarGraphicsSpec = mRaceCarStreamer.GetGraphicsResource(luEntityIndex);
+                lpWheelGraphicsSpec = mRaceCarStreamer.GetWheelGraphicsResource(luEntityIndex);
                 RenderRaceCar(lpDispatchFrame, lDistanceDiff, lFogScattering, lFogColourPlusWhiteLevel,
-                              lpRenderParams, lpCarGraphicsSpec, lpWheelGraphicsSpec, liModelOnlyDisplayList, liOpaqueList,
+                              &mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRenderParams[luEntityIndex], lpCarGraphicsSpec, lpWheelGraphicsSpec,
+                              liModelOnlyDisplayList, liOpaqueList,
                               liTransparentList, lpShadowMap, true);
                 mabRaceCarsRendered[luEntityIndex] = true;
             }
@@ -5020,8 +4909,10 @@ void RaceCarEntityModule::GenerateDispatchLists(
             const Vector3                 lDistanceDiffVector = lCameraPosition - maActiveRaceCars[luEntityIndex].GetTransform().Pos();                 // :3322
             const rw::math::vpu::VecFloat lDistanceDiffSq     = rw::math::vpu::MagnitudeSquared(lDistanceDiffVector);          // :3323
             const rw::math::vpu::VecFloat lDistanceDiff           = rw::math::vpu::Sqrt(lDistanceDiffSq);                          // :3324
-            CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec> lpCarGraphicsSpec(mRaceCarStreamer.GetGraphicsResource(luEntityIndex).GetResourceHandle());
-            CgsResource::ResourcePtr<BrnWheel::GraphicsSpec> lpWheelGraphicsSpec(mRaceCarStreamer.GetWheelGraphicsResource(luEntityIndex).GetResourceHandle());
+            CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec> lpCarGraphicsSpec;
+            CgsResource::ResourcePtr<BrnWheel::GraphicsSpec> lpWheelGraphicsSpec;
+            lpCarGraphicsSpec = mRaceCarStreamer.GetGraphicsResource(luEntityIndex);
+            lpWheelGraphicsSpec = mRaceCarStreamer.GetWheelGraphicsResource(luEntityIndex);
             RenderRaceCar(lpDispatchFrame, lDistanceDiff, lFogScattering, lFogColourPlusWhiteLevel,
                           maActiveRaceCars[luEntityIndex].GetRenderParams(), lpCarGraphicsSpec, lpWheelGraphicsSpec, liModelOnlyDisplayList,
                           liOpaqueList, liTransparentList, lpShadowMap, true);
@@ -7718,130 +7609,103 @@ void RaceCarEntityModule::ProcessPlayerVehicleInput(
 //
 bool RaceCarEntityModule::LoadGlobalResources( RaceCarEntityModuleIO::OutputBuffer_Prepare* lpOutput )
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 6324);   // X360 :6324
-    if( lpOutput == 0 )
-        return false;
+    const CgsModule::Event* lpEvent;    // :6216
+    s32 liEventId;                      // :6217
+    s32 liEventSize;                    // :6218
 
-    RaceCarEntityModuleIO::ResourceRequestInterface* lpRequests =
-        lpOutput->GetResourceRequestInterface();
+    CGS_ASSERT_AT( lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 6324 );
 
     switch( meLoadGlobalResourcesStage )
     {
-    case 0:
-    case 1:
-    {
-        meLoadGlobalResourcesStage = 1;
+    case E_INITIALLOADSTAGE_START:
+        meLoadGlobalResourcesStage = E_INITIALLOADSTAGE_START;
+        // fall through
+    case E_INITIALLOADSTAGE_PLAYERCARCOLOURS:
+        meLoadGlobalResourcesStage = E_INITIALLOADSTAGE_PLAYERCARCOLOURS;
         miExpectedResponseCount    = 1;
-
-        CgsResource::Events::AcquireResourceRequest lRequest;
-        memset( &lRequest, 0, sizeof( lRequest ) );
-        lRequest.mpUser    = &mReceiverQueue;
-        lRequest.miEventId = 0;
-        lRequest.miPoolId  = KI_POOL_GAMEDATA;
-        lRequest.mResourceId.SetHash( static_cast<u64>( static_cast<u32>(
-            CgsResource::ID::HashString( reinterpret_cast<const u8*>( "CarColours" ) ) ) ) );
-
-        // X360 posts 24 bytes -- its 32-bit sizeof(AcquireResourceRequest). On x64 the
-        // record is wider, and the consumer reads it back by NAME, so the host must copy
-        // the whole struct (same convention as every committed GameDataModule request).
-        lpRequests->mRequestQueue.AddEvent(
-            reinterpret_cast<const CgsModule::Event*>( &lRequest ),
-            4 /*AcquireResource*/, static_cast<s32>( sizeof( lRequest ) ) );
+        lpOutput->GetResourceRequestInterface()->AcquireResource( &mReceiverQueue, 0, KI_POOL_GAMEDATA, "CarColours" );
         mReceiverQueue.Clear();
-    }
-    // fall through
-    case 2:
+        // fall through
+    case E_INITIALLOADSTAGE_WFPLAYERCARCOLOURS:
     {
-        meLoadGlobalResourcesStage = 2;
-        if( mReceiverQueue.GetCount() < miExpectedResponseCount )
+        meLoadGlobalResourcesStage = E_INITIALLOADSTAGE_WFPLAYERCARCOLOURS;
+        if( mReceiverQueue.GetLength() < miExpectedResponseCount )
+        {
             return false;
+        }
 
-        // The resource response supplies the handle used to bind CarColours.
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
         mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize );
-        if( lpEvent != 0 )
-        {
-            const CgsResource::Events::AcquireResourceResponse* lpAcquire =
-                reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEvent );
-
-            CgsResource::ResourceHandle lHandle;
-            lHandle = lpAcquire->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
-
-            CgsResource::ResourcePtr<GlobalColourPalette> lPalette( lHandle );
-            mCarColoursResource  = lPalette;
-        }
+        const CgsResource::Events::AcquireResourceResponse* lpAcquire =    // :6250
+            static_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEvent );
+        // DWARF lists the copy; ARTIST passes the response's own handle (0x823008A8), which is all that keeps this function from matching.
+        CgsResource::ResourceHandle lResourceHandle = lpAcquire->GetHandle();    // :6254
+        mCarColoursResource = lResourceHandle;
     }
-    // fall through
-    case 3:
-        meLoadGlobalResourcesStage = 3;
+        // fall through
+    case E_INITIALLOADSTAGE_LOADSHAREDTEXTURES:
+        meLoadGlobalResourcesStage = E_INITIALLOADSTAGE_LOADSHAREDTEXTURES;
         miExpectedResponseCount    = 1;
-        lpRequests->LoadBundle( &mReceiverQueue, 0, KI_POOL_CAR_SHARED,
-                                "Vehicles/VEHICLETEX.BIN", false );
+        lpOutput->GetResourceRequestInterface()->LoadBundle( &mReceiverQueue, 0, KI_POOL_CAR_SHARED, "Vehicles/VEHICLETEX.BIN", false );
         mReceiverQueue.Clear();
-    // fall through
-    case 4:
-        meLoadGlobalResourcesStage = 4;
-        if( mReceiverQueue.GetCount() < miExpectedResponseCount )
+        // fall through
+    case E_INITIALLOADSTAGE_WFLOADSHAREDTEXTURES:
+        meLoadGlobalResourcesStage = E_INITIALLOADSTAGE_WFLOADSHAREDTEXTURES;
+        if( mReceiverQueue.GetLength() < miExpectedResponseCount )
+        {
             return false;
-    // fall through
-    case 5:
-        meLoadGlobalResourcesStage = 5;
+        }
+        // fall through
+    case E_INITIALLOADSTAGE_VEHICLELISTAQUIRE:
+        meLoadGlobalResourcesStage = E_INITIALLOADSTAGE_VEHICLELISTAQUIRE;
         miExpectedResponseCount    = 1;
-        lpRequests->GetVehicleList( &mReceiverQueue, 0 );
+        lpOutput->GetResourceRequestInterface()->GetVehicleList( &mReceiverQueue, 0 );
         mReceiverQueue.Clear();
-    // fall through
-    case 6:
+        // fall through
+    case E_INITIALLOADSTAGE_WFVEHICLELISTAQUIRE:
     {
-        meLoadGlobalResourcesStage = 6;
-        if( mReceiverQueue.GetCount() < miExpectedResponseCount )
-            return false;
-
-        s32 liReplyId = -1;
-        const BrnResource::GameDataIO::GameDataAssetEvent* lpReply =
-            PeekGameDataReply( mReceiverQueue, &liReplyId );
-        CGS_ASSERT( lpReply != 0 && liReplyId == KI_REPLY_ID_GET_VEHICLE_LIST,
-                    "Invalid event id received\n" );          // X360 :6408
-        if( lpReply != 0 )
+        meLoadGlobalResourcesStage = E_INITIALLOADSTAGE_WFVEHICLELISTAQUIRE;
+        if( mReceiverQueue.GetLength() < miExpectedResponseCount )
         {
-            CGS_ASSERT( !lpReply->mbFailFlag, "Invalid event id received\n" );   // X360 :6416
-            mpVehicleList = static_cast<const BrnResource::GameDataIO::GetVehicleListResponse*>(lpReply)->GetVehicleListPtr();
+            return false;
         }
+
+        liEventId = mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize );
+        CGS_ASSERT_STREAM_AT( liEventId == KI_REPLY_ID_GET_VEHICLE_LIST, "Invalid event id received\n", CGS_ARTIST_FILE, 6408 );
+        const BrnResource::GameDataIO::GetVehicleListResponse* lpResponse =    // :6306
+            static_cast<const BrnResource::GameDataIO::GetVehicleListResponse*>( lpEvent );
+        CGS_ASSERT_STREAM_AT( lpResponse->GetEventId() == 0, "Invalid event id received\n", CGS_ARTIST_FILE, 6416 );
+        mpVehicleList = lpResponse->GetVehicleListPtr();
     }
-    // fall through
-    case 9:
-        meLoadGlobalResourcesStage = 9;
+        // fall through
+    case E_INITIALLOADSTAGE_WHEELLISTAQUIRE:
+        meLoadGlobalResourcesStage = E_INITIALLOADSTAGE_WHEELLISTAQUIRE;
         miExpectedResponseCount    = 1;
-        lpRequests->GetWheelList( &mReceiverQueue, 0 );
+        lpOutput->GetResourceRequestInterface()->GetWheelList( &mReceiverQueue, 0 );
         mReceiverQueue.Clear();
-    // fall through
-    case 10:
+        // fall through
+    case E_INITIALLOADSTAGE_WFWHEELLISTAQUIRE:
     {
-        meLoadGlobalResourcesStage = 10;
-        if( mReceiverQueue.GetCount() < miExpectedResponseCount )
-            return false;
-
-        s32 liReplyId = -1;
-        const BrnResource::GameDataIO::GameDataAssetEvent* lpReply =
-            PeekGameDataReply( mReceiverQueue, &liReplyId );
-        CGS_ASSERT( lpReply != 0 && liReplyId == KI_REPLY_ID_GET_WHEEL_LIST,
-                    "Invalid event id received\n" );          // X360 :6449
-        if( lpReply != 0 )
+        meLoadGlobalResourcesStage = E_INITIALLOADSTAGE_WFWHEELLISTAQUIRE;
+        if( mReceiverQueue.GetLength() < miExpectedResponseCount )
         {
-            CGS_ASSERT( !lpReply->mbFailFlag, "Invalid event id received\n" );   // X360 :6457
-            mpWheelList = static_cast<const BrnResource::GameDataIO::GetWheelListResponse*>(lpReply)->GetWheelListPtr();
+            return false;
         }
 
+        liEventId = mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize );
+        CGS_ASSERT_STREAM_AT( liEventId == KI_REPLY_ID_GET_WHEEL_LIST, "Invalid event id received\n", CGS_ARTIST_FILE, 6449 );
+        const BrnResource::GameDataIO::GetWheelListResponse* lpResponse =    // :6347
+            static_cast<const BrnResource::GameDataIO::GetWheelListResponse*>( lpEvent );
+        CGS_ASSERT_STREAM_AT( lpResponse->GetEventId() == 0, "Invalid event id received\n", CGS_ARTIST_FILE, 6457 );
+        mpWheelList = lpResponse->GetWheelListPtr();
     }
-    // fall through
-    case 0x11:
+        // fall through
+    case E_INITIALLOADSTAGE_DONE:
         return true;
 
     default:
-        CGS_FAIL_AT( "Invalid load stage\n" , CGS_ARTIST_FILE, 6471);   // X360 :6471
-        return false;
+        CGS_FAIL_AT( "Invalid load stage\n", CGS_ARTIST_FILE, 6471 );
     }
+    return false;
 }
 
 // X360 0x822BDAB0; DecFIGS declares this const. The first four rows are the player's
@@ -7943,1141 +7807,618 @@ void RaceCarEntityModule::DebugRenderPosition() const
     }
 }
 
+// ARTIST 0x8230BE08. The cases stand in the order of DWARF's lines (6534..7293), which is also ARTIST's order of blocks inside
+// each of its two jump tables (0x8230C09C and 0x8230CDC0). DWARF names the locals; the asserts carry ARTIST's lines.
 void RaceCarEntityModule::HandleGameActions(
-        RaceCarEntityModuleIO::InputBuffer_PreScene* lpInput,
+        const RaceCarEntityModuleIO::InputBuffer_PreScene* lpInput,
         RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput )
 {
-    if( lpInput == 0 || lpOutput == 0 )
+    using namespace BrnGameState::GameStateModuleIO;
+
+    const RaceCarEntityModuleIO::InputBuffer_PreScene::GameActionQueue* lpGameActionQueue = lpInput->GetGameActionQueue();   // :6522
+    const CgsModule::Event* lpAction;                                                                                       // :6525
+    s32 liActionSize;                                                                                                       // :6526
+    s32 liActionType;                                                                                                       // :6527
+
+    liActionType = lpGameActionQueue->GetFirstEvent( &lpAction, &liActionSize );
+    while( lpAction != 0 )
     {
-        return;
-    }
-
-    const RaceCarEntityModuleIO::InputBuffer_PreScene::GameActionQueue* lpQueue =
-        const_cast<const RaceCarEntityModuleIO::InputBuffer_PreScene*>( lpInput )
-            ->GetGameActionQueue();
-    if( lpQueue == 0 )
-    {
-        return;
-    }
-
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liType = lpQueue->GetFirstEvent( &lpEvent, &liSize );
-    while( lpEvent != 0 )
-    {
-        switch( liType )
+        switch( liActionType )
         {
-        case BrnGameState::GameStateModuleIO::E_ACTION_CAR_SELECTION_REQUEST_STREAMING:
-            HandleSelectionRequestStreamingAction(reinterpret_cast<const BrnGameState::GameStateModuleIO::CarSelectionRequestStreamingAction*>(lpEvent));
-            break;
-        case BrnGameState::GameStateModuleIO::E_ACTION_RESET_PLAYER_CAR:   // 0
-            HandleResetPlayerCarAction(
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::ResetPlayerCarAction*>(
-                    lpEvent ),
-                lpOutput );
-            break;
-
-        // ARTIST 0x8230C418..0x8230C450: payload assertion followed by the
-        // selected strategy's vtable slot 48.
-        case BrnGameState::GameStateModuleIO::E_ACTION_COMPLETED_STUNT: // 15
+        case E_ACTION_ALLOW_CAR_TO_JOIN_ROAD_RAGE:   // 129, 0x8230D068
         {
-            const BrnGameState::GameStateModuleIO::CompletedStuntAction* lpCompletedStunt =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::CompletedStuntAction*>(lpEvent);
-            CGS_ASSERT_AT(lpCompletedStunt != 0, "lpCompletedStuntAction != NULL", CGS_ARTIST_FILE, 6744);
-            mBoostManager.UpdateStuntBoost(lpCompletedStunt);
-            break;
-        }
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_SET_PLAYER_CAR_DRIVER:
-        {
-            // ARTIST 0x8230CA34..0x8230CCA0. Notify AI before the active-car gate:
-            // physics control ownership alone does not update the driver's routing policy.
-            const BrnGameState::GameStateModuleIO::SetPlayerCarDriverAction* lpAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::SetPlayerCarDriverAction*>(lpEvent);
-            BrnAI::AIModuleIO::PlayerControlChangedEvent lChanged;
-            lChanged.mbPlayerIsInControl = lpAction->meCarControl == E_CAR_CONTROL_ENTITY_MODULE;
-            lpOutput->GetRaceCarAIInterface()->mManagementQueue.AddEvent(
-                lChanged, BrnAI::AIModuleIO::E_EVENT_PLAYER_TAKEN_OVER);
-            if (mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID) break;
-            ActiveRaceCar* lpCar = GetActiveRaceCar(mePlayerActiveRaceCarIndex);
-            if (!lpCar->IsActive()) break;
-            if (lChanged.mbPlayerIsInControl)
-                mBoostManager.GetBoostStrategy()->SetForceBoost(false);
-            else
-            {
-                mfLastPlayerCarSpeed = lpCar->GetPhysicsState()->mfSpeedMPH * 0.44704f;
-                if (mbIsInGameMode || mbIsInOnlineGameMode)
-                    mBoostManager.GetBoostStrategy()->SetForceBoost(true);
-            }
-            if (lpAction->mbIsDriveThru)
-            {
-                BrnTrigger::BoxRegion lBox;
-                CGS_STATIC_ASSERT((sizeof(lBox) == sizeof(lpAction->maDriveThruBoxRegion)), "drive-through box payload");
-                std::memcpy(&lBox, lpAction->maDriveThruBoxRegion, sizeof(lBox));
-                Vector3 lDirection = lBox.ComputeDirection();
-                const Vector3 lVelocity = lpCar->GetVelocity();
-                if (lVelocity.mV.x * lDirection.mV.x + lVelocity.mV.y * lDirection.mV.y + lVelocity.mV.z * lDirection.mV.z < 0.0f)
-                    lDirection = -lDirection;
-                // G68-D3 (crash parity 2026-09-23): both placements run at KF_DRIVE_THRU_ENTRY_SPEED,
-                // the 60 mph floor this arm used to read as the .bss zero of flt_82FAD3F4.
-                //   regain 0x8230CBE8..0x8230CC20: f0 = +0x28 mfMaxResetSpeed, f13 = +0x184C0
-                //     mfLastPlayerCarSpeed ; fsubs ; fsel -> (last - max >= 0) ? max : last
-                //     lfs f13, flt_82FAD3F4 ; fsubs ; fsel -> (v - K >= 0) ? v : K ; fabs f1
-                //   lose   0x8230CC70/0x8230CC7C: lfs f0, flt_82FAD3F4 ; fabs f1, f0
-                if (lChanged.mbPlayerIsInControl)
-                {
-                    f32 lfSpeed = (mfLastPlayerCarSpeed - lpAction->mfMaxResetSpeed >= 0.0f)
-                                      ? lpAction->mfMaxResetSpeed : mfLastPlayerCarSpeed;
-                    lfSpeed = (lfSpeed - KF_DRIVE_THRU_ENTRY_SPEED >= 0.0f)
-                                      ? lfSpeed : KF_DRIVE_THRU_ENTRY_SPEED;
-                    lpCar->RequestPlaceOnTrack(lpCar->GetPosition(), lpCar->GetDirection(), std::fabs(lfSpeed));
-                }
-                else
-                    lpCar->RequestPlaceOnTrack(lBox.GetPosition() - lDirection * (lBox.GetDimensionZ() * 0.5f), lDirection,
-                                               std::fabs(KF_DRIVE_THRU_ENTRY_SPEED));
-            }
-            break;
-        }
-
-        // Action 219 (OnlinePlayerAddedAction; second jump table, entry 112): a player joined the
-        // online free-burn lobby -- spawn its NETWORK car. The console builds the transform at the
-        // ORIGIN looking along the local car's direction (the network car's first update snaps it
-        // to its owner's pose), spawns and attaches it to any free slot, puts it in the current
-        // mode, marks it CONNECTING with no driver controls yet, applies the record's palette /
-        // colour (both asserted against the palette resource) and base deformation, and maps the
-        // record's scoring slot to the new active slot.
-        case BrnGameState::GameStateModuleIO::E_ACTION_ONLINE_PLAYER_ADDED: // 219
-        {
-            const BrnGameState::GameStateModuleIO::OnlinePlayerAddedAction* lpPlayerAddedAction =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::OnlinePlayerAddedAction*>(lpEvent);
-            CGS_ASSERT_AT(lpPlayerAddedAction != 0, "lpPlayerAddedAction", CGS_ARTIST_FILE, 7171);
-
-            BrnAI::AIModuleIO::RaceCarAIInterface* lpRaceCarAIInterface = lpOutput->GetRaceCarAIInterface();
-            const rw::math::vpu::VectorIntrinsic lOriginIntrinsic = { 0.0f, 0.0f, 0.0f, 0.0f }; const Vector3 lOrigin(lOriginIntrinsic);
-            const Vector3 lDirection = GetActiveRaceCar(mePlayerActiveRaceCarIndex)->GetDirection();
-            const Matrix44Affine lTransform =
-                BrnDirector::Camera::Utils::CreateLookAt(lOrigin, rw::math::vpu::Add(lOrigin, lDirection));
-
-            const EGlobalRaceCarIndex leGlobalRaceCarIndex =
-                SpawnRaceCar(lpRaceCarAIInterface, lTransform, E_RACE_CAR_TYPE_NETWORK,
-                             lpPlayerAddedAction->mModelID, false, lpPlayerAddedAction->mWheelID,
-                             0 /* lpRivalId: none */, -1 /* liOpponentIndex */);
-            RaceCar* lpRaceCar = GetGlobalRaceCar(leGlobalRaceCarIndex);
-            AttachActiveRaceCar(lpRaceCar, E_ACTIVE_RACE_CAR_INDEX_INVALID);
-            lpRaceCar->SetInCurrentGameMode(mbIsInGameMode, mbCarSelectAllowedInGameMode);
-
-            ActiveRaceCar* lpActiveRaceCar = lpRaceCar->GetActiveRaceCar();
-            lpActiveRaceCar->meOnlineState                   = ActiveRaceCar::E_ONLINE_STATE_CONNECTING;
-            lpActiveRaceCar->mbReceivedNetworkDriverControls = false;
-
-            const s32 liPalette = static_cast<s32>(lpPlayerAddedAction->mu16CarPaintFinishIndex);
-            CGS_ASSERT(liPalette < E_NUM_PALETTES, "Invalid Palette Index: ");
-            lpRaceCar->SetColourPalette(liPalette);
-            const s32 liColour = static_cast<s32>(lpPlayerAddedAction->mu16CarColourIndex);
-            // The colour check indexes the palette table by that palette; evaluated only for an
-            // in-range palette so a failed first assert cannot read past the four entries.
-            if (liPalette < E_NUM_PALETTES)
-            {
-                CGS_ASSERT(liColour < mCarColoursResource->maPalettes[liPalette].GetNumColours(),
-                           "Invalid Colour Index: ");
-            }
-            lpRaceCar->SetColourIndex(liColour);
-
-            const f32 lfDeformAmount = lpPlayerAddedAction->mfBaseDeformationAmount;
-            lpRaceCar->GetActiveRaceCar()->mfBaseDeformAmount = lfDeformAmount;
-            lpRaceCar->GetActiveRaceCar()->meBaseDeformationType =
-                static_cast<BrnPhysics::Deformation::DeformationResetType>((lfDeformAmount == 0.0f) ? -1 : 1);
-
-            SetActiveRaceCarForPlayerScoringIndex(lpPlayerAddedAction->mePlayerScoringIndex,
-                                                  lpRaceCar->GetActiveRaceCarIndex());
-
-            break;
-        }
-
-        // Action 5 (SetupNetworkCarAction; low jump table, entry 5): a remote player changed car.
-        // The console forwards this / record / output with no reshaping.
-        case BrnGameState::GameStateModuleIO::E_ACTION_SETUP_NETWORK_CAR: // 5
-            HandleSetupNetworkCarAction(
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::SetupNetworkCarAction*>(lpEvent),
-                lpOutput);
-            break;
-
-        // ARTIST 0x8230C75C..0x8230C76C forwards this/action/output with no
-        // reshaping. The handler's non-Showtime boost spine is reconstructed
-        // in BrnRaceCarEntityModule_ModeArming.cpp.
-        case BrnGameState::GameStateModuleIO::E_ACTION_PREPARE_FOR_MODE: // 23
-            HandlePrepareForModeAction(
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::PrepareForModeAction*>(lpEvent),
-                lpOutput);
-            break;
-
-        // ARTIST 0x8230C7A0..0x8230C880 (low jump table entry 34): the assert, SetAllCarsOnStartLine,
-        // SetBoostEarningEnabled, the mbModeStartedPlaying store at 0x8230C7F8 (rival range-loop
-        // wave, lane W1, 2026-09-05) and -- G68-D9, crash parity 2026-09-23 -- the donut-start
-        // placement 0x8230C804..0x8230C880:
-        //     0x8230C7F4  lbzx r11, +0x18352        mbPlayerDonutsOnEventStart (DWARF :384)
-        //     0x8230C800  beq  -> break
-        //     0x8230C810  GetActiveRaceCar(mePlayerActiveRaceCarIndex) ; assert :6943 (li r5,0x1B1F)
-        //     0x8230C840  GetActiveRaceCar(...) again -- the receiver
-        //     0x8230C850  GetDirection (v2) ; 0x8230C860 GetPosition (v1)
-        //     0x8230C874  lfs f1, flt_82FAD4FC      KF_MIN_STUNT_RESET_SPEED (15 mph)
-        //     0x8230C87C  bl  ActiveRaceCar::RequestPlaceOnTrack
-        // HandlePrepareForModeAction sets the flag from KU_FLAG_DONUT_START (StuntAttackMode), so at
-        // every Stunt Run start the player's car is re-placed on the track at its own pose, 15 mph.
-        //
-        // ⭐ `mbModeStartedPlaying = true` (asm `stbx r23, r31, 0x18354`, r23 == the literal 1)
-        // IS THE GATE OF THE WHOLE RIVAL RANGE LOOP. UpdateInAndOutOfRangeCars @0x822FF924
-        // early-outs on `!mbModeStartedPlaying && mbIsInGameMode`, and mbIsInGameMode is set
-        // true by HandlePrepareForModeAction for every offline event -- so with this one byte
-        // missing the loop landed inert in Road Rage and every rival that fell behind stayed
-        // behind for ever. The console's other two writers (Construct @0x822FDBD4 and
-        // HandlePrepareForModeAction's clear @0x823095E8) are declaration-only on this build;
-        // the member is zero-initialised with the rest of the module, which is what that clear
-        // leaves behind, so this set is the only one the loop needs.
-        // G68-D5 (crash parity 2026-09-23) -- ARTIST low jump table, case 29 (0x8230C770..0x8230C79C),
-        // E_ACTION_START_MODE_INTRO:
-        //     lbzx +0x18350 (mbSpawnAIBehindStartGrid) ; beq -> break
-        //     lfs f13, 0(record) (mfDurationSeconds) ; lfs f0, flt_820148A0 (0x3FB33333 == 1.4f)
-        //     fsubs ; stfsx +0x1839C (mfIntroTimer)
-        // Arms the drive-by start: UpdateRaceCars_PreScene counts it down and releases the rivals
-        // (ROLLING_START) 1.4 s before the intro ends.
-        case BrnGameState::GameStateModuleIO::E_ACTION_START_MODE_INTRO: // 29
-            if (mbSpawnAIBehindStartGrid)
-            {
-                mfIntroTimer = reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::StartModeIntroAction*>(lpEvent)
-                        ->mfDurationSeconds - KF_RESET_AT_MODE_START_TIME;                               // flt_820148A0
-            }
-            break;
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_START_PLAYING_MODE: // 34
-            CGS_ASSERT_AT(mbIsInGameMode, "mbIsInGameMode", CGS_ARTIST_FILE, 6930);
-            SetAllCarsOnStartLine(ActiveRaceCar::E_RACE_START_STATE_RACING, true);
-            mBoostManager.SetBoostEarningEnabled(true);
-            mbModeStartedPlaying = true;                      // 0x8230C7F8
-            if (mbPlayerDonutsOnEventStart)                   // lbzx +0x18352 @0x8230C7F4, beq @0x8230C800
-            {
-                const ActiveRaceCar* lpPlayerActiveRaceCar = GetActiveRaceCar(mePlayerActiveRaceCarIndex);
-                CGS_ASSERT_AT(lpPlayerActiveRaceCar != 0, "lpPlayerActiveRaceCar", CGS_ARTIST_FILE, 6943);         // :6943
-                const Vector3 lDirection = lpPlayerActiveRaceCar->GetDirection();       // v2 @0x8230C850
-                const Vector3 lPosition  = lpPlayerActiveRaceCar->GetPosition();        // v1 @0x8230C860
-                GetActiveRaceCar(mePlayerActiveRaceCarIndex)->RequestPlaceOnTrack(      // @0x8230C87C
-                    lPosition, lDirection, KF_MIN_STUNT_RESET_SPEED);                    // f1 = flt_82FAD4FC
-            }
-            break;
-
-        // ====================================================================================
-        // ACTION 129 -- E_ACTION_ALLOW_CAR_TO_JOIN_ROAD_RAGE (rival range-loop wave, lane W1,
-        // 2026-09-05). THE ANSWER TO RoadRageMode::BroadcastEventsToRivals @0x82344798.
-        //
-        // The game-state side has been posting this action once per rival per latch since the
-        // Road Rage wave landed, and NOTHING in this module consumed it: the world side never
-        // learned which rivals were still serving a hide timer, so RaceCar::mbIsAllowedInRoadRage
-        // stayed at whatever Prepare left it and IsRaceCarWrappable's `!IsAllowedInRoadRage()`
-        // gate could never open.
-        //
-        // ARTIST second jump table, case 22 == type 107 + 22 == 129 (asm 0x8230D068..0x8230D098):
-        //     mr   r3, r31 ; lwz r4, 0(r27) ; bl GetActiveRaceCar
-        //     bl   ActiveRaceCar::IsActive  ; beq -> break
-        //     mr   r3, r30 ; bl ActiveRaceCar::GetGlobalRaceCar
-        //     lbz  r11, 4(r27) ; stb r11, 0xAE(r3)        == RaceCar::SetAllowedInRoadRage
-        // Note the record's index is an ACTIVE slot, not a global one, and the flag lands on
-        // the GLOBAL car behind that slot.
-        // ====================================================================================
-        case KI_ACTION_ALLOW_CAR_TO_JOIN_ROAD_RAGE:  // 129
-        {
-            const AllowCarToJoinRoadRageActionRecord* lpAllowAction =
-                reinterpret_cast<const AllowCarToJoinRoadRageActionRecord*>( lpEvent );
-
-            ActiveRaceCar* lpActiveRaceCar =
-                GetActiveRaceCar( lpAllowAction->mActiveRaceCarIndex );
-
-            if( lpActiveRaceCar != 0 && lpActiveRaceCar->IsActive() )
+            const AllowCarToJoinRoadRageAction* lpCarAllowedToJoinRoadRageAction =
+                reinterpret_cast<const AllowCarToJoinRoadRageAction*>( lpAction );
+            ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( lpCarAllowedToJoinRoadRageAction->mActiveRaceCarIndex );
+            if( lpActiveRaceCar->IsActive() )
             {
                 RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
-                if( lpRaceCar != 0 )    // [GUARD]: IsActive() asserts this on console
-                {
-                    lpRaceCar->SetAllowedInRoadRage( lpAllowAction->mbAllowedInRoadRage );
-                }
+                lpRaceCar->SetAllowedInRoadRage( lpCarAllowedToJoinRoadRageAction->mbAllowedInRoadRage );
             }
             break;
         }
 
-        // ARTIST 0x8230C3D8..0x8230C408.  DecFIGS gives the exact one-bool
-        // AllowBoostEarningAction declaration used here.
-        case BrnGameState::GameStateModuleIO::E_ACTION_ALLOW_BOOST_EARNING: // 70
+        case E_ACTION_CAR_SELECT_TRANSITION_IN:   // 73, 0x8230C228
         {
-            const BrnGameState::GameStateModuleIO::AllowBoostEarningAction* lpAllow =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::AllowBoostEarningAction*>(lpEvent);
-            CGS_ASSERT_AT(lpAllow != 0, "lpAllowBoostEarningAction != NULL", CGS_ARTIST_FILE, 6729);
-            mBoostManager.SetBoostEarningEnabled(lpAllow->mbAllowBoostEarning);
-            break;
-        }
-
-        // ARTIST 0x8230C40C..0x8230C414 is the selected strategy's +0xC5
-        // mbBoosting byte store.  TurnOffBoosting is that exact named base body.
-        case BrnGameState::GameStateModuleIO::E_ACTION_STOP_BOOSTING: // 71
-            mBoostManager.TurnOffBoosting();
-            break;
-
-        // ⭐⭐⭐ [boost-ticker wave 2026-09-14] THE STUNT-ELEMENT BOOST AWARD -- ARTIST
-        // 0x8230CD74, the console's `case 61`:
-        //     (*(**(this + 97504) + 40))(*(this + 97504), *payload)
-        // i.e. a straight dispatch through mpBoostStrategy's vtable slot 10 (+0x28),
-        // OnStuntCompletion(StuntElementType), with the action's single word as the argument.
-        // No gate, no player check -- the action only ever reaches this module for the player.
-        //
-        // ⛔ WHY IT MATTERS: the PRODUCER has been committed and live for weeks --
-        // StuntManager_gUI_00.cpp:343 posts action 61 every time a stunt element (a smashed
-        // billboard, a broken gate, a super jump) completes -- and NOTHING in the tree
-        // consumed it, so one of the game's headline boost sources paid out nothing at all.
-        // BoostBurnout2/3/5 all override OnStuntCompletion with a real AddBoost.
-        case BrnGameState::GameStateModuleIO::E_ACTION_STUNT_ELEMENT_BOOST: // 61
-        {
-            const BrnGameState::GameStateModuleIO::StuntElementBoostAction* lpStuntBoost =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::StuntElementBoostAction*>(lpEvent);
-            CGS_ASSERT(lpStuntBoost != 0, "lpStuntElementBoostAction != NULL");
-            mBoostManager.OnStuntCompletion(lpStuntBoost->meStuntElementType);
-            break;
-        }
-
-        // ⭐⭐⭐ [boost-wave2 2026-09-14] TRADING PAINT / NUDGE / SLAM / SHUNT -- the AGGRESSOR's
-        // boost award. ARTIST 0x8230C5DC..0x8230C604, the console's `case 53`:
-        //     lwz  r11, 4(r27)          ; the action's meAggressorActiveRaceCarIndex
-        //     lwzx r10, r31, 0x182F8    ; mePlayerActiveRaceCarIndex
-        //     cmpw ; bne -> default     ; only when the player is the aggressor
-        //     lwzx r3, r31, 0x17CE0     ; mpBoostStrategy
-        //     lwz  r4, 0(r27)           ; the action's meImpactType
-        //     lwz r11,0(r3) ; lwz r11,0x14(r11) ; bctrl   <- slot 5, OnPlayerAttacksRival
-        //
-        // ⚠️ THE PLAYER TEST IS REDUNDANT AND IT IS KEPT: SendVehicleImpactMessages only ever
-        // posts 53 when the aggressor IS the player (it posts 54 otherwise), so this compare can
-        // never fail today. It is the console's, and a future producer that posts 53 for a
-        // non-player aggressor would be gated by it.
-        //
-        // ⛔ WHY IT PAID NOTHING: the action's ONLY producer,
-        // GameStateModule::SendVehicleImpactMessages @0x82381A00, had no body in the tree, so
-        // actions 53/54 were never posted at all -- and there is no case 54 here (the victim
-        // side is a HUD message, not a boost award; 54 sits in this jump table's default list).
-        // Landed this wave in GameStateModule_gUI_00.cpp together with the case-31 arm that
-        // calls it.
-        case BrnGameState::GameStateModuleIO::E_ACTION_PLAYER_HIT_RIVAL: // 53
-        {
-            const BrnGameState::GameStateModuleIO::PlayerHitRivalAction* lpHitRival =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::PlayerHitRivalAction*>(lpEvent);
-            CGS_ASSERT(lpHitRival != 0, "lpPlayerHitRivalAction != NULL");
-
-            if (static_cast<s32>(lpHitRival->meAggressorActiveRaceCarIndex)
-                    == static_cast<s32>(mePlayerActiveRaceCarIndex))
+            const CarSelectTransitionInAction* lpTransitionInAction = reinterpret_cast<const CarSelectTransitionInAction*>( lpAction );
+            if( lpTransitionInAction->mbStart )
             {
-                mBoostManager.OnPlayerAttacksRival(lpHitRival->meImpactType);
-
+                RemoveRivals( lpOutput, false );
+                mbInCarSelectScreen  = true;
+                meCarSelectResetType = 0;
             }
             break;
         }
 
-        // ⭐⭐ [boost-ticker wave 2026-09-14] THE TRAFFIC-CHECK AWARD -- ARTIST 0x8230D198,
-        // the console's `case 107`, four statements in this order:
-        //     (*(**(this + 97504) + 48))(strategy)          // slot 12 OnTrafficCheck -> AddBoost
-        //     assert(lpTrafficCheckingAction)               // BrnRaceCarEntityModule.cpp:6916
-        //     NearMissData<4,8>::AddChecked(this + 97908, *payload)
-        //     *(this + 97900) = 0.0f;  *(this + 98516) = 1;
-        // The last two are mNearMissManager's own seats (+97896 is the manager, so +97900 is
-        // mfNearMissTimeout and +98516 is mbFailedNearMissChain): a traffic check CANCELS the
-        // near-miss chain and marks it failed, and AddChecked stops the checked vehicle from
-        // also scoring a near miss when it leaves the near list.
-        //
-        // ⚠️ DECLARED HONESTLY: on this image the arm is REACHABLE BUT CURRENTLY SILENT.
-        // Action 107 is produced by ProcessGameEvents' case-73 arm (landed by this wave) from
-        // world event 73, and an exhaustive scan of all 30,084 exported ARTIST functions found
-        // NO producer of world event 73 on a <1536,16> queue anywhere in the image -- see the
-        // matching note at TrafficCheckManager in the report. The consumer is reconstructed here
-        // because it is the console's arm and it is what a future producer will need; it is not
-        // evidence that traffic checks pay out today.
-        case BrnGameState::GameStateModuleIO::E_ACTION_ON_TRAFFIC_CHECKING: // 107
+        case E_ACTION_SHUTDOWN:   // 120, 0x8230D09C
         {
-            mBoostManager.OnTrafficCheck();
-
-            const BrnGameState::GameStateModuleIO::TrafficCheckingAction* lpChecking =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::TrafficCheckingAction*>(lpEvent);
-            CGS_ASSERT_AT(lpChecking != 0, "lpTrafficCheckingAction != NULL", CGS_ARTIST_FILE, 6916);   // :6916
-
-            mNearMissManager.GetTrafficNearMissData().AddChecked(lpChecking->muVehicleIndex);
-            mNearMissManager.SetNearMissTimeout(0.0f);
-            mNearMissManager.SetFailedNearMissChain(true);
-            break;
-        }
-
-        // ⭐⭐⭐ [showtime session-length wave 2026-08-29] THE SHOWTIME LATCH. Four instructions,
-        // and without them an offline showtime session is FIVE SECONDS LONG.
-        //
-        // ARTIST 0x8230D6F4..0x8230D728, the SECOND jump table's case 36:
-        //     cmplwi r27, 0 ; bne  -> assert "lpModeSwitchAction"   (baked line 0x1CAF == 7343)
-        //     mr    r3, r31 ; lwz  r4, 4(r27)  ; bl GetActiveRaceCar
-        //     lbz   r11, 0xC(r27)
-        //     stb   r11, 0x788(r3)                                  ; ActiveRaceCar::mbIsInShowtime
-        // ⚠️ IDA LABELS THIS "jumptable 8230CDBC case 36" AND 36 IS NOT THE ACTION ID. This body
-        // has TWO tables and IDA prints the SECOND one's INDEX; the arm's identity comes from its
-        // ASSERT STRING instead -- var_2C0 is loaded with "lpModeSwitchAction" at 0x8230BE90, and
-        // the only 16-byte mode-switch action is E_ACTION_SHOWTIME_MODE_SWITCH == 143 (its two
-        // producers are ModeManager::UpdateCurrentMode @0x82350F70 and SendModeStopMessages
-        // @0x8234C000, both `li r5,0x8F` + `li r6,0x10`). Case index 36 of table 1 IS a different
-        // action; do not merge them.
-        //
-        // WHY IT IS LOAD-BEARING, measured end to end 2026-08-29 on a -Drive -Showtime run BEFORE
-        // this arm existed:
-        //     [crash-exit]  OPENED crash record for active race car 0 seconds=4.000000
-        //     [crash-latch] mbPlayerIsCrashing 1 -> 0 at tMode=4.049997 playerIdx=0
-        //                   playerActive=1 rawState.mbCrashing=0
-        //     [crash-end]   ENDED via !mbPlayerIsCrashing
-        // The FREE-BURN crash-recovery timer ended the showtime session. CrashModule::TickCrashes
-        // @0x827C6690 exists to stop precisely that -- `if (IsCarInShowtime(owner)) continue;`, a
-        // showtime wreck is never ticked -- and it read false forever, because IsCarInShowtime
-        // tests E_RACE_CAR_OUTPUT_FLAG_IN_SHOWTIME, which UpdateOutputInterfaces raises from
-        // ActiveRaceCar::mbIsInShowtime, whose ONLY writer of a 1 in the whole image is this arm.
-        //
-        // ⛔ NOT REPRODUCED, and it costs nothing here: the console's own assert is a null test on
-        // an event the queue walk has already proven non-null (the `while (lpEvent != 0)` above),
-        // so it can only fire on a corrupt queue. Kept as a CGS_ASSERT for the tripwire.
-        case BrnGameState::GameStateModuleIO::E_ACTION_SHOWTIME_MODE_SWITCH: // 143
-        {
-            const BrnGameState::GameStateModuleIO::ShowtimeModeSwitchAction* lpModeSwitch =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::ShowtimeModeSwitchAction*>(lpEvent);
-            CGS_ASSERT_AT(lpModeSwitch != 0, "lpModeSwitchAction", CGS_ARTIST_FILE, 7343);   // BrnRaceCarEntityModule.cpp:7343
-
-            ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(lpModeSwitch->meActiveRaceCarIndex);
-            if (lpActiveRaceCar != 0)   // [PC GUARD] the console indexes unconditionally
+            const ShutdownAction* lplShutdown = reinterpret_cast<const ShutdownAction*>( lpAction );
+            ActiveRaceCar* lpVictim = GetActiveRaceCar( lplShutdown->meVictimIndex );
+            CGS_ASSERT_AT( lpVictim, "lpVictim", CGS_ARTIST_FILE, 6671 );
+            if( lpVictim->GetGlobalRaceCar()->IsAIDriven() )
             {
-                lpActiveRaceCar->SetInShowtime(lpModeSwitch->mbEnteringShowtime);
+                lpVictim->RenderDamaged();
             }
             break;
         }
 
-        // ⭐⭐⭐ [drive-thru wave 2026-08-27] THE GAS-STATION BOOST REFILL -- the last link in the
-        // chain, and the one that was missing. Action 100 is posted by
-        // DriveThruManager::ProcessDriveThru @0x8239B6E8 case 1 and reaches this module unfiltered
-        // (BridgeGameStateToWorld -> BridgeActionsToRaceCarModule both Append the WHOLE queue).
-        //
-        // ARTIST @0x8230CD84..0x8230CD94, the `case 100` arm of the low jump table:
-        //     lwzx  r3, r31, r17     ; r17 == 0x17CE0 == 97504 == mBoostManager.mpBoostStrategy
-        //     lwz   r11, 0(r3)       ; vtable
-        //     lwz   r11, 0xB8(r11)   ; 0xB8 == 184 == slot 46
-        //     mtctr r11 / bctrl      ; ONE argument (this)
-        // Slot 46 is BoostStrategy::OnDriveThru (pinned in BrnBoostBurnout5.h:174), whose B5 body
-        // is `UpdateMaxBoost(true)` -- i.e. the bar is snapped to max. The offset arithmetic is
-        // confirmed independently: BoostManager sits at +96400 and SetBoostStrategy @0x822A3288
-        // stores the active strategy at manager+1104; 96400 + 1104 == 97504.
-        //
-        // THE PAYLOAD IS NOT READ BY THIS ARM. The console reaches the strategy directly off the
-        // module; the action-100 payload's only reader is MainDirector::ProcessInputQueue (which
-        // takes the region transform for the drive-thru camera). So this arm is correct with the
-        // event untouched -- do not "improve" it by decoding the payload.
-        case BrnGameState::GameStateModuleIO::E_ACTION_GAS_STATION_DRIVE_THRU: // 100
+        case E_ACTION_CAR_SELECT_MODIFICATION_SCREEN:   // 76, 0x8230C260
         {
-            BoostStrategy* lpBoostStrategy = mBoostManager.GetBoostStrategy();
-            CGS_ASSERT(lpBoostStrategy != 0, "lpBoostStrategy != NULL");
-            if (lpBoostStrategy == 0)
-            {
-                break;
-            }
-            lpBoostStrategy->OnDriveThru();
+            const CarSelectModificationScreen* lModScreenAction = reinterpret_cast<const CarSelectModificationScreen*>( lpAction );
+            CGS_ASSERT_AT( mbInCarSelectScreen, "IsInCarSelect()", CGS_ARTIST_FILE, 6685 );
+            mbInCarModScreen = lModScreenAction->mbEntering;
             break;
         }
 
-        // X360 `case 79`: ChangePlayerCarColour(payload[0], payload[4]). The payload is
-        // CarSelectChangeColourAction -- PALETTE first (see the record's banner in
-        // BrnGameActions.h). This is the action that carries the car's AUTHORED default
-        // colour out of the VehicleList and into the world, so dropping it painted every
-        // car in palette 0 / colour 0.
-        case BrnGameState::GameStateModuleIO::E_ACTION_CAR_SELECT_CHANGE_COLOUR:   // 79
+        case E_ACTION_CAR_SELECT_FINISHED:   // 77, 0x8230C2A0
         {
-            const BrnGameState::GameStateModuleIO::CarSelectChangeColourAction* lpColour =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::CarSelectChangeColourAction*>(
-                        lpEvent );
-            ChangePlayerCarColour( lpColour->muPaletteIndex, lpColour->muColourIndex );
-            break;
-        }
-
-        // G67-D6 (crash parity 2026-09-23) -- ARTIST low jump table entry 76, 0x8230C260..0x8230C298:
-        //     lbzx +0x186C9 (mbInCarSelectScreen) ; bne -> skip the assert
-        //     assert "IsInCarSelect()" (:6685, li r5,0x1A1D; string 0x820204D0)
-        //     lbz r11, 4(record) ; stbx r11, +0x186CA   mbInCarModScreen = mbEntering
-        // The junkyard's livery screen tells the world module it is in (or leaving) the
-        // modification screen; ResetActiveRaceCar reads the byte as AddHandlingModel's
-        // physics-state-reset gate. Case 77 clears it again.
-        case KI_ACTION_CAR_SELECT_MODIFICATION_SCREEN: // 76
-            CGS_ASSERT_AT( mbInCarSelectScreen, "IsInCarSelect()" , CGS_ARTIST_FILE, 6685);                         // :6685
-            mbInCarModScreen =
-                reinterpret_cast<const CarSelectModificationScreenActionRecord*>( lpEvent )->mbEntering;
-            break;
-
-        // ⭐ [tut-ticker] ARTIST case 77 (0x8230BE08's low jump table). The payload is IGNORED
-        // by the console arm; it re-reads the ACTIVE player car's VehicleListEntry and
-        // refreshes the boost strategy + queues the car-type training tip:
-        //     idx   = mePlayerActiveRaceCarIndex               (`lwz` this+0x182F8)
-        //     [three tail byte stores +0x186C9/+0x186CA/+0x186D0 = 0 -- see the FLAG below]
-        //     car   = GetActiveRaceCar(idx);                    assert :6699
-        //     rc    = car->GetGlobalRaceCar();                  assert :6702
-        //     vIdx  = mpVehicleList->GetVehicleIndex(rc->GetModelId());  assert :6705
-        //     entry = mpVehicleList->GetVehicleData(vIdx);      asserts :6709/:6712
-        //     HandleCarStatsUpdate(entry byte 0xE8 /*GetCarType()*/,
-        //                          entry byte 0x98, entry byte 0x9A);
-        //     HandleCarTypeTrainingMessage(entry byte 0xE8);
-        // The two stats bytes sit in VehicleListEntry's opaque gameplay header -- read raw
-        // with the SAME offsets GameStateModule::ApplyCarStats already documents (its payload
-        // +0x0C <- entry+0x98, +0x08 <- entry+0x9A pair).
-        // The three zeroed tail bytes are mbInCarModScreen / mbInCarSelectScreen /
-        // mbCarSelectDontStreamAudio (DWARF :445/:444/:447) -- stored below since 2026-09-18.
-        case BrnGameState::GameStateModuleIO::E_ACTION_CAR_SELECT_FINISHED: // 77
-        {
-            const EActiveRaceCarIndex lePlayerIndex = mePlayerActiveRaceCarIndex;
-            // The three tail byte stores (X360 pseudocode 1032..1034: +0x186CA, +0x186C9,
-            // +0x186D0 = 0), landed 2026-09-18 now the members are named.
             mbInCarModScreen           = false;
             mbInCarSelectScreen        = false;
             mbCarSelectDontStreamAudio = false;
-            ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(lePlayerIndex);
-            CGS_ASSERT(lpActiveRaceCar != 0, "lpActiveCar");                       // :6699
-            if (lpActiveRaceCar == 0)
-            {
-                break;
-            }
+
+            ActiveRaceCar* lpActiveRaceCar = GetPlayerActiveRaceCar();
+            CGS_ASSERT_AT( lpActiveRaceCar != 0, "lpActiveRaceCar != NULL", CGS_ARTIST_FILE, 6699 );
             RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
-            CGS_ASSERT(lpRaceCar != 0, "lpRaceCar");                               // :6702
-            if (lpRaceCar == 0)
+            CGS_ASSERT_AT( lpRaceCar != 0, "lpRaceCar != NULL", CGS_ARTIST_FILE, 6702 );
+            s32 liModelIndex = mpVehicleList->GetVehicleIndex( lpRaceCar->GetModelId() );
+            CGS_ASSERT_AT( liModelIndex >= 0, "liModelIndex >= 0", CGS_ARTIST_FILE, 6705 );
+            const BrnResource::VehicleListEntry* lpListEntry = mpVehicleList->GetVehicleData( liModelIndex );
+            CGS_ASSERT_AT( lpListEntry != 0, "lpListEntry != NULL", CGS_ARTIST_FILE, 6709 );
+            const BrnResource::VehicleListEntryGamePlayData* lpVehicleListEntryGamePlayData = lpListEntry->GetGamePlayData();
+            CGS_ASSERT_AT( lpVehicleListEntryGamePlayData, "lpVehicleListEntryGamePlayData", CGS_ARTIST_FILE, 6712 );
+            BrnResource::CarStatsCollection lCarStatsCollection;
+            lpVehicleListEntryGamePlayData->GetCarStats( &lCarStatsCollection );
+            HandleCarStatsUpdate( static_cast<BrnResource::ECarType>( lpListEntry->GetCarType() ), lCarStatsCollection.miBoostLevel,
+                                  lCarStatsCollection.miControlLevel );
+            HandleCarTypeTrainingMessage( static_cast<BrnResource::ECarType>( lpListEntry->GetCarType() ) );
+            break;
+        }
+
+        case E_ACTION_ALLOW_BOOST_EARNING:   // 70, 0x8230C3D8
+        {
+            const AllowBoostEarningAction* lpAllowBoostEarningAction = reinterpret_cast<const AllowBoostEarningAction*>( lpAction );
+            CGS_ASSERT_AT( lpAllowBoostEarningAction != 0, "lpAllowBoostEarningAction != NULL", CGS_ARTIST_FILE, 6729 );
+            mBoostManager.SetBoostEarningEnabled( lpAllowBoostEarningAction->mbAllowBoostEarning );
+            break;
+        }
+
+        case E_ACTION_STOP_BOOSTING:   // 71, 0x8230C40C
+            mBoostManager.TurnOffBoosting();
+            break;
+
+        case E_ACTION_COMPLETED_STUNT:   // 15, 0x8230C418
+        {
+            const CompletedStuntAction* lpCompletedStuntAction = reinterpret_cast<const CompletedStuntAction*>( lpAction );
+            CGS_ASSERT_AT( lpCompletedStuntAction != 0, "lpCompletedStuntAction != NULL", CGS_ARTIST_FILE, 6744 );
+            mBoostManager.UpdateStuntBoost( lpCompletedStuntAction );
+            break;
+        }
+
+        case E_ACTION_CAR_SELECT_WAITING_FOR_AUDIO:   // 74, 0x8230C454
+        {
+            const CarSelectWaitingForAudioAction* lpWaitForAudioAction =
+                reinterpret_cast<const CarSelectWaitingForAudioAction*>( lpAction );
+            if( lpWaitForAudioAction->mbWaiting )
             {
-                break;
-            }
-            const s32 liVehicleIndex = mpVehicleList->GetVehicleIndex(lpRaceCar->GetModelId());
-            CGS_ASSERT(liVehicleIndex >= 0, "liVehicleIndex >= 0");                // :6705
-            const BrnResource::VehicleListEntry* lpEntry =
-                (liVehicleIndex < 0) ? 0 : mpVehicleList->GetVehicleData(liVehicleIndex);
-            CGS_ASSERT(lpEntry != 0, "lpVehicleListEntry");                        // :6709/:6712
-            if (lpEntry == 0)
-            {
-                break;
-            }
+                CGS_ASSERT_AT( ( mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID ) &&
+                               ( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ),
+                               "(mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
+                               "(mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 6762 );
+                ActiveRaceCar* lpActiveRaceCar = GetPlayerActiveRaceCar();
+                CGS_ASSERT_AT( lpActiveRaceCar, "lpActiveRaceCar", CGS_ARTIST_FILE, 6765 );
+                RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
+                CGS_ASSERT_AT( lpRaceCar, "lpRaceCar", CGS_ARTIST_FILE, 6767 );
 
-            const u8* lpcEntryBytes = reinterpret_cast<const u8*>(lpEntry);
-            HandleCarStatsUpdate(static_cast<BrnResource::ECarType>(lpEntry->GetCarType()),
-                                 static_cast<s32>(lpcEntryBytes[0x98]),
-                                 static_cast<s32>(lpcEntryBytes[0x9A]));
-            HandleCarTypeTrainingMessage(static_cast<BrnResource::ECarType>(lpEntry->GetCarType()));
-            break;
-        }
+                mRaceCarStreamer.HACK_SetWaitingForAudioAfterCarSelect( true );
+                mbHACK_ExitingCarSelectWaitForAudio = true;
 
-        // ⭐ [tut-ticker] ARTIST case 149: `AddTrainingRequest(this, *payload)` -- the 4-byte
-        // ETrainingType relay (the junkyard exit posts payload 0 == LEAVES_JUNKYARD).
-        case BrnGameState::GameStateModuleIO::E_ACTION_REQUEST_GAME_TRAINING: // 149
-        {
-            const s32 liTrainingType = *reinterpret_cast<const s32*>(lpEvent);
-            AddTrainingRequest(static_cast<BrnProgression::ETrainingType>(liTrainingType));
-            break;
-        }
+                char lacVehicleID[KI_CGSID_STRING_LEN];
+                CgsIDUnCompress( lpRaceCar->GetModelId(), lacVehicleID );
+                CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ) == 0, "strstr(lacVehicleID, \"VEH_\") == 0", CGS_ARTIST_FILE, 6778 );
 
-        // ARTIST case 198 reads +0x14/+0x0C/+0x08 in that order and calls
-        // HandleCarStatsUpdate @0x822A4700.
-        case BrnGameState::GameStateModuleIO::E_ACTION_UPDATE_CAR_STATS: // 198
-        {
-            const BrnGameState::GameStateModuleIO::SendCarStatsAction* lpStats =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::SendCarStatsAction*>(lpEvent);
-            CGS_ASSERT_AT(lpStats != 0, "lpSendCarStatsAction != NULL", CGS_ARTIST_FILE, 6993);
-            HandleCarStatsUpdate(
-                lpStats->meCarType, lpStats->miCarBoost, lpStats->miCarControl);
-            break;
-        }
-
-        // ARTIST 0x8230BE08 case 39: `HandleStopModeAction(this, record, lpOutput)` -- the
-        // world-side mode teardown (BrnRaceCarEntityModule_Rivals.cpp). Landed 2026-09-10: without
-        // it a finished event left every rival in the world, the player's car flagged in-mode,
-        // and mxGameModeFlags / meGameModeType frozen at the finished event's values.
-        case BrnGameState::GameStateModuleIO::E_ACTION_STOP_MODE: // 39
-            HandleStopModeAction(
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::StopModeAction*>(lpEvent),
-                lpOutput);
-            break;
-
-        // ARTIST cases 195 / 196: the rival-refresh pair ProgressionManager::UpdateRivals drives
-        // (one REMOVE_ALL, then one ADD_RIVAL per frame). Bodies in BrnRaceCarEntityModule_Rivals.cpp.
-        case BrnGameState::GameStateModuleIO::E_ACTION_REMOVE_ALL_RIVALS: // 195
-            RemoveAllRivalsFromWorld(lpOutput);
-            break;
-
-        case BrnGameState::GameStateModuleIO::E_ACTION_ADD_RIVAL: // 196
-            AddRivalCar(
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::AddRivalCarAction*>(lpEvent),
-                lpOutput);
-            break;
-
-        // ====================================================================================
-        // THE TAKEDOWN FLOW'S FOUR WORLD-SIDE CONSUMERS (crash-parity 2026-09-22). Their producer,
-        // BrnGameState::TakedownManager, has posted all four since the takedown wave landed
-        // (BrnTakedownManager.cpp / BrnTakedownManager_Detect.cpp), and until this change every
-        // one of them fell into `default:` below: the player was never protected after a
-        // takedown, never put back on the road by the takedown camera, a free-burn SHUTDOWN
-        // victim was drawn without its damage, and the beaten rival was never removed.
-        // f30 in these arms is flt_82001CC0 (image-read 0.0), loaded once in the prologue
-        // @0x8230BF98; r23 is the literal 1 (`li r23, 1` @0x8230BFA0).
-        // ====================================================================================
-
-        // ARTIST low jump table, case 3 (0x8230C720..0x8230C744):
-        //     mr r3,r31 ; lwzx r4,r31,0x182F8 ; bl GetActiveRaceCar     -- the PLAYER's slot
-        //     lfs f31, 0(record)                                         -- mfSpeed
-        //     bl ActiveRaceCar::GetGlobalRaceCar
-        //     li r5,1 ; fmr f1,f31 ; fmr f2,f30 ; bl RaceCar::RequestResetOnTrack
-        // Producer: TakedownManager::UpdatePlayerResetStatus @0x82388AC0, during the takedown
-        // camera, when the player car is slow (in a mode), airborne or spinning; the speed is the
-        // takedown speed clamped to [40, 140] mph.
-        case BrnGameState::GameStateModuleIO::E_ACTION_RESET_PLAYER_CAR_ON_TRACK: // 3
-        {
-            const BrnGameState::GameStateModuleIO::ResetPlayerCarOnTrackAction* lpResetAction =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::ResetPlayerCarOnTrackAction*>(lpEvent);
-            GetActiveRaceCar(mePlayerActiveRaceCarIndex)->GetGlobalRaceCar()->RequestResetOnTrack(
-                lpResetAction->mfSpeed,             // f1 = lfs 0(record)
-                BrnAI::E_RESET_TYPE_STANDARD,       // li r5, 1
-                0.0f);                              // f2 = f30 = flt_82001CC0
-
-            break;
-        }
-
-        // ARTIST high jump table (index = id - 107), case 4 == 111 (0x8230D230..0x8230D244):
-        //     mr r3,r31 ; lwzx r4,r31,0x182F8 ; bl GetActiveRaceCar     -- the PLAYER's slot
-        //     lfs f0, 0(record) ; stfs f0, 0x724(r3)                     -- mfInvulnerablityTime
-        // Producer: TakedownManager::StartTakedownCamera @0x82388DD8, the camera time plus
-        // KF_POST_TAKEDOWN_INVULNERABLE_TIME (2.5, flt_8202AEB8). ActiveRaceCar::Update ticks it
-        // down, and ProcessPlayerVehicleInput turns `> 0` into mbIsInvulnerableToVehicles/World,
-        // which VehicleManager::SetRaceCarCrashing reads to suppress the player's crashes.
-        case BrnGameState::GameStateModuleIO::E_ACTION_PLAYER_INVULNERABLE: // 111
-        {
-            const BrnGameState::GameStateModuleIO::PlayerInvulnerableAction* lpInvulnerable =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::PlayerInvulnerableAction*>(lpEvent);
-            GetActiveRaceCar(mePlayerActiveRaceCarIndex)->SetInvulnerabilityTime(
-                lpInvulnerable->mfInvulnerableTime);
-
-            break;
-        }
-
-        // ARTIST high jump table, case 13 == 120 (0x8230D09C..0x8230D0E8):
-        //     mr r3,r31 ; lwz r4, 0x10(record) ; bl GetActiveRaceCar    -- meVictimIndex
-        //     assert(lpVictim)                                           -- :6671 (0x1A0F)
-        //     bl ActiveRaceCar::GetGlobalRaceCar ; bl RaceCar::IsAIDriven ; beq -> break
-        //     stb r23, 0x1BE4(victim)       -- mRenderParams (+0x7E0) . mbDamaged (+0x1404) = 1
-        // Producer: TakedownManager::ProcessTakedownEvent posts 120 (size 24) for a player
-        // takedown with NO current game mode (@0x823940AC..0x823940D0) INSTEAD of queuing the
-        // TakedownEvent, so UpdateBoost's damage switch-on never sees a free-burn SHUTDOWN and
-        // this arm is its only one. ARTIST has no five-damaged-car budget here;
-        // UpdateBoost's original budget is also removed by the owner-requested fix below.
-        case BrnGameState::GameStateModuleIO::E_ACTION_SHUTDOWN: // 120
-        {
-            const BrnGameState::GameStateModuleIO::ShutdownAction* lpShutdown =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::ShutdownAction*>(lpEvent);
-            ActiveRaceCar* lpVictim = GetActiveRaceCar(lpShutdown->meVictimIndex);
-            CGS_ASSERT_AT(lpVictim != 0, "lpVictim", CGS_ARTIST_FILE, 6671);                              // :6671
-
-            const bool lbAIDriven = lpVictim->GetGlobalRaceCar()->IsAIDriven();
-            if (lbAIDriven)
-            {
-                lpVictim->GetRenderParams()->SetDamaged(true);                  // stb r23, 0x1BE4
-            }
-
-            break;
-        }
-
-        // ARTIST high jump table, case 14 == 121 (0x8230D26C..0x8230D2D4):
-        //     GetActiveRaceCar(record word 0)->IsAttached() ; beq -> break
-        //     RemoveRaceCar(GetActiveRaceCar(record word 0)->GetGlobalRaceCar()
-        //                       ->GetGlobalRaceCarIndex(), r20 == lpOutput)
-        //     GetActiveRaceCar(mePlayerActiveRaceCarIndex)->GetGlobalRaceCar()
-        //         ->RequestResetOnTrack(f1 = flt_82FAD720, r5 = 1, f2 = f30)
-        // Both the removal and the player reset sit inside the IsAttached gate, and the player
-        // index is re-read AFTER RemoveRaceCar (`lwzx r4, r31, r26` @0x8230D2B0).
-        // Producer: TakedownManager::EndTakedownCamera @0x82388ED8 (free burn, a victim other
-        // than the player), right after it hands the car back to the player (action 7).
-        case BrnGameState::GameStateModuleIO::E_ACTION_SHUTDOWN_FINISHED: // 121
-        {
-            const BrnGameState::GameStateModuleIO::ShutdownFinishedAction* lpFinished =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::ShutdownFinishedAction*>(lpEvent);
-            const EActiveRaceCarIndex leVictimIndex =
-                static_cast<EActiveRaceCarIndex>(lpFinished->meActiveRaceCarIndex);   // lwz 0(record)
-
-            const bool lbAttached = GetActiveRaceCar(leVictimIndex)->IsAttached();
-            if (lbAttached)
-            {
-                const EGlobalRaceCarIndex leVictimGlobalIndex =
-                    GetActiveRaceCar(leVictimIndex)->GetGlobalRaceCar()->GetGlobalRaceCarIndex();
-                RemoveRaceCar(leVictimGlobalIndex, lpOutput);
-
-                GetActiveRaceCar(mePlayerActiveRaceCarIndex)->GetGlobalRaceCar()->RequestResetOnTrack(
-                    KF_RESET_ON_TRACK_SPEED,        // f1 = flt_82FAD720 (50 mph)
-                    BrnAI::E_RESET_TYPE_STANDARD,   // li r5, 1
-                    0.0f);                          // f2 = f30 = flt_82001CC0
-
+                CgsID lModelIdWithVEH_ = lpRaceCar->GetModelId();
+                CgsID lWheelIdWithVEH_ = lpRaceCar->GetWheelModelId();
+                mRaceCarStreamer.HACKGetValidModelIds( lModelIdWithVEH_, lWheelIdWithVEH_ );
+                mRaceCarStreamer.GetAudioCarStreamer()->RemoveEntry( mePlayerActiveRaceCarIndex );
+                mRaceCarStreamer.GetAudioCarStreamer()->AddEntry( lModelIdWithVEH_, mePlayerActiveRaceCarIndex, true );
+                mbWaitingForStreaming = true;
             }
             break;
         }
 
-        // ====================================================================================
-        // FX-RCEM2 (crash parity 2026-09-23): the end-of-event, repair-shop, Road Rage damage and
-        // Showtime crash-play arms. Every one of them had a live PC producer (or a declared
-        // handler with no caller) and fell into `default:` below.
-        // ====================================================================================
+        case E_ACTION_WAIT_FOR_STREAMING:   // 192, 0x8230C5B8
+            mbWaitingForStreaming = true;
+            break;
 
-        // G68-D4 -- ARTIST low jump table, case 35 (0x8230C884..0x8230C914):
-        //     GetActiveRaceCar(+0x182F8)->SetIndicatorState(0, 0)          @0x8230C89C
-        //     if (lbzx +0x18345) stbx r23(1), +0x18346                      mbOnlineModeJustFinished
-        //     if (lwzx +0x18368 == 0 && lbz 0(record) != 0)                 OFFLINE_RACE and byte 0
-        //         RemoveRivals(this, r20 == lpOutput, 0) @0x8230C8EC ; re-fetch the player car ;
-        //         stb r24(0), 0x78C                                          mbWonLastEvent = false
-        //     else stb r23(1), 0x78C @0x8230C910                             mbWonLastEvent = true
-        // The ONLY writer of a 1 to ActiveRaceCar+0x78C in the image; without it HandleStopModeAction's
-        // winner tail (the 50 mph RequestResetOnTrack / RequestPlaceOnTrack) never ran. The console
-        // producer (SendFinishedModeAction @0x82343628) posts one never-written stack byte, which reads
-        // 0 there; the PC producer posts 0 -- so the RemoveRivals sub-arm is dead on both and every
-        // finished mode sets mbWonLastEvent. The byte test is kept because it is the console's.
-        case BrnGameState::GameStateModuleIO::E_ACTION_FINISHED_MODE_NOTIFY: // 35
+        case E_ACTION_CAR_SELECT_CHANGE_COLOUR:   // 79, 0x8230C5C8
         {
-            const BrnGameState::GameStateModuleIO::FinishedModeNotifyAction* lpFinishedNotify =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::FinishedModeNotifyAction*>(lpEvent);
+            const CarSelectChangeColourAction* lpChangeColourAction = reinterpret_cast<const CarSelectChangeColourAction*>( lpAction );
+            ChangePlayerCarColour( lpChangeColourAction->muPaletteIndex, lpChangeColourAction->muColourIndex );
+            break;
+        }
 
-            GetActiveRaceCar(mePlayerActiveRaceCarIndex)->SetIndicatorState(false, false);
-            if (mbIsInOnlineGameMode)                                           // lbzx +0x18345
+        case E_ACTION_PLAYER_HIT_RIVAL:   // 53, 0x8230C5DC
+        {
+            const PlayerHitRivalAction* lpPlayerHitRivalAction = reinterpret_cast<const PlayerHitRivalAction*>( lpAction );
+            if( static_cast<s32>( lpPlayerHitRivalAction->meAggressorActiveRaceCarIndex ) == static_cast<s32>( mePlayerActiveRaceCarIndex ) )
             {
-                mbOnlineModeJustFinished = true;                                // stbx r23, +0x18346
-            }
-            if (meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE
-                && lpFinishedNotify->mbPlayerWon)                               // lbz 0(record)
-            {
-                RemoveRivals(lpOutput, false);                                  // r5 = 0
-                GetActiveRaceCar(mePlayerActiveRaceCarIndex)->mbWonLastEvent = false;   // stb r24, 0x78C
-            }
-            else
-            {
-                GetActiveRaceCar(mePlayerActiveRaceCarIndex)->mbWonLastEvent = true;    // stb r23, 0x78C
+                mBoostManager.OnPlayerAttacksRival( lpPlayerHitRivalAction->meImpactType );
             }
             break;
         }
 
-        // G68-D7 -- ARTIST low jump table, case 97 (0x8230C608..0x8230C6E8), the BODY-SHOP repair
-        // (E_ACTION_BODY_SHOP_DRIVE_THRU; the old "network add/remove arm" banners were wrong).
-        // For every slot (the range-guarded EActiveRaceCarIndex operator++, no early break):
-        //     assert(lpActiveRaceCar) :6822 ; IsActive() ; PhysicsState+0x3C8 (mEntityId) ==
-        //     lwz 0x80(record) ->
-        //         stb r24(0), 0x1BF6               mRenderParams.mu8RenderDamageFlags
-        //         8x stw 0 from 0x1BF8             mRenderParams.mafCrackedGlassFractureAmount
-        //         stfs f30(0.0), 0x7CC             mfBaseDeformAmount (+0x7C8, the type, untouched)
-        //         if (slot == +0x182F8):
-        //             +0x184E0 = 0.0  +0x184D8 = 0.0  +0x184DC = r23(1)  +0x184D4 = -1
-        //             (the saved amount, the live amount mirror, THE one-shot, the saved type --
-        //              the live TYPE mirror +0x184D0 is not written)
-        // This is the ONLY arm site of mbPlayerBaseDeformRequestPending: the next ResetActiveRaceCar
-        // of the player forces resetDeformation instead of re-applying the stale mirror.
-        case BrnGameState::GameStateModuleIO::E_ACTION_BODY_SHOP_DRIVE_THRU: // 97
+        case E_ACTION_BODY_SHOP_DRIVE_THRU:   // 97, 0x8230C608
         {
-            // [serialised event payload] action 97 has no typed record in BrnGameActions.h yet (see
-            // the HEADER REQUEST on KU_BODY_SHOP_ACTION_ENTITY_ID_OFFSET); the producer
-            // (DriveThruManager PostShopAction) writes the u32 entity id at +0x80.
-            u32 luEntityId = 0;
-            std::memcpy(&luEntityId,
-                        reinterpret_cast<const u8*>(lpEvent) + KU_BODY_SHOP_ACTION_ENTITY_ID_OFFSET,
-                        sizeof(luEntityId));
-
-            for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
+            const BodyShopDriveThruAction* lpBodyShopAction = reinterpret_cast<const BodyShopDriveThruAction*>( lpAction );
+            EActiveRaceCarIndex leIndex;
+            for( leIndex = E_ACTIVE_RACE_CAR_INDEX_0; leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leIndex++ )
             {
-                const EActiveRaceCarIndex leSlot = static_cast<EActiveRaceCarIndex>(liSlot);
-                ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(leSlot);
-                CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", CGS_ARTIST_FILE, 6822);            // :6822
-                if (!lpActiveRaceCar->IsActive()
-                    || static_cast<u32>(lpActiveRaceCar->GetPhysicsState()->mEntityId) != luEntityId)
+                ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leIndex );
+                CGS_ASSERT_AT( lpActiveRaceCar, "lpActiveRaceCar", CGS_ARTIST_FILE, 6822 );
+                if( lpActiveRaceCar->IsActive() && lpActiveRaceCar->GetPhysicsState()->mEntityId == lpBodyShopAction->mCarEntityID )
                 {
-                    continue;
-                }
-
-                ActiveRaceCar::RenderParams* lpRenderParams = lpActiveRaceCar->GetRenderParams();
-                lpRenderParams->SetRenderDamageFlag(0);                         // stb 0, 0x1BF6
-                for (u32 luPane = 0; luPane < 8; ++luPane)
-                {
-                    lpRenderParams->SetCrackedGlassFractureAmountN(luPane, 0.0f);   // stw 0, 0x1BF8+4n
-                }
-                lpActiveRaceCar->mfBaseDeformAmount = 0.0f;                     // stfs f30, 0x7CC
-
-                if (leSlot == mePlayerActiveRaceCarIndex)
-                {
-                    mfPlayerBaseDeformAmountSaved    = 0.0f;                    // stfsx +0x184E0
-                    mfPlayerBaseDeformAmountMirror   = 0.0f;                    // stfsx +0x184D8
-                    mbPlayerBaseDeformRequestPending = true;                    // stbx r23, +0x184DC
-                    miPlayerBaseDeformationTypeSaved = -1;                      // stwx -1, +0x184D4
+                    lpActiveRaceCar->GetRenderParams()->ResetRenderDamageFlag();
+                    lpActiveRaceCar->GetRenderParams()->ResetCrackedGlassFractureAmounts();
+                    lpActiveRaceCar->mfBaseDeformAmount = 0.0f;
+                    if( leIndex == mePlayerActiveRaceCarIndex )
+                    {
+                        mfPlayerBaseDeformAmountMirror   = 0.0f;
+                        miPlayerBaseDeformationTypeSaved = -1;
+                        mbPlayerBaseDeformRequestPending = true;
+                        mfPlayerBaseDeformAmountSaved    = 0.0f;
+                    }
                 }
             }
             break;
         }
 
-        // G68-D6 -- ARTIST high jump table (index = id - 107), case 98 == 205 (0x8230D0EC..0x8230D18C),
-        // E_ACTION_ROAD_RAGE_PLAYER_DAMAGE. Posted by ScoringSystem::OnRoadRagePlayerCrashed on every
-        // Road Rage / Marked Man player crash; the mirror pair it writes is what ResetActiveRaceCar's
-        // player arm (0x822F4A70/0x822F4A74) feeds into every live reset of the player:
-        //     assert :6846 (0x1ABE) ; assert :6849 (0x1AC1) f30(0.0) <= f <= f28(1.0)
-        //     lbz 5(record) (mbPlayerTotalled) ?
-        //         +0x184D8 <- +0x184E0 ; +0x184D0 <- +0x184D4      (restore the pre-mode stash)
-        //       : stwx r24(0), +0x184D0 ; lfs 0(record) -> stfsx +0x184D8   (type 0 == the EVENT
-        //                                        compression ratio, amount == how close to totalled)
-        case BrnGameState::GameStateModuleIO::E_ACTION_ROAD_RAGE_PLAYER_DAMAGE: // 205
+        case E_ACTION_ROAD_RAGE_PLAYER_DAMAGE:   // 205, 0x8230D0EC
         {
-            const BrnGameState::GameStateModuleIO::RoadRagePlayerDamageAction* lpRoadRagePlayerDamageAction =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::RoadRagePlayerDamageAction*>(lpEvent);
-            CGS_ASSERT_AT(lpRoadRagePlayerDamageAction != 0,
-                       "lpRoadRagePlayerDamageAction != NULL", CGS_ARTIST_FILE, 6846);                // :6846
-            // NaN polarity (FX-NANPOL sweep, 2026-09-24): `fcmpu f0, f30(0.0) ; blt` @0x8230D114 FIRES
-            // (taken only when cr6.LT is set) and `fcmpu f0, f28(1.0) ; ble` @0x8230D11C SKIPS (taken
-            // whenever cr6.GT is clear), so an unordered value does NOT fire on the console. Spelled as
-            // the two branch tests, not as the printed `>=` / `<=` (which fire on NaN).
-            CGS_ASSERT_AT(!(lpRoadRagePlayerDamageAction->mfHowCloseToTotalled < 0.0f)
-                           && !(lpRoadRagePlayerDamageAction->mfHowCloseToTotalled > 1.0f),
-                       "(lpRoadRagePlayerDamageAction->mfHowCloseToTotalled >= 0.0f) && "
-                       "(lpRoadRagePlayerDamageAction->mfHowCloseToTotalled <= 1.0f)", CGS_ARTIST_FILE, 6849);   // :6849
-
-            if (lpRoadRagePlayerDamageAction->mbPlayerTotalled)                 // lbz 5(record)
+            const RoadRagePlayerDamageAction* lpRoadRagePlayerDamageAction = reinterpret_cast<const RoadRagePlayerDamageAction*>( lpAction );
+            CGS_ASSERT_AT( lpRoadRagePlayerDamageAction != 0, "lpRoadRagePlayerDamageAction != NULL", CGS_ARTIST_FILE, 6846 );
+            CGS_ASSERT_AT( ( lpRoadRagePlayerDamageAction->mfHowCloseToTotalled >= 0.0f ) &&
+                           ( lpRoadRagePlayerDamageAction->mfHowCloseToTotalled <= 1.0f ),
+                           "(lpRoadRagePlayerDamageAction->mfHowCloseToTotalled >= 0.0f) && "
+                           "(lpRoadRagePlayerDamageAction->mfHowCloseToTotalled <= 1.0f)", CGS_ARTIST_FILE, 6849 );
+            if( lpRoadRagePlayerDamageAction->mbPlayerTotalled )
             {
                 mfPlayerBaseDeformAmountMirror    = mfPlayerBaseDeformAmountSaved;
                 miPlayerBaseDeformationTypeMirror = miPlayerBaseDeformationTypeSaved;
             }
             else
             {
-                miPlayerBaseDeformationTypeMirror = 0;                          // stwx r24(0)
-                mfPlayerBaseDeformAmountMirror    =
-                    lpRoadRagePlayerDamageAction->mfHowCloseToTotalled;         // lfs 0 -> +0x184D8
+                miPlayerBaseDeformationTypeMirror = 0;
+                mfPlayerBaseDeformAmountMirror    = lpRoadRagePlayerDamageAction->mfHowCloseToTotalled;
             }
             break;
         }
 
-        // G68-D8 -- the Showtime crash-play arms, all on mCrashPlayManager (this + 0x20000 - 0x7F10
-        // == +0x180F0). High jump table (index = id - 107):
-        //   case 21 == 128 (0x8230D790)  OnHitOverheadSign(mgr)
-        //   case 33 == 140 (0x8230D7A0)  OnVehicleHitConfirmed(mgr, r4 = lwz 0xC, r5 = lwz 0x1C,
-        //                                                       r6 = lwz 8)
-        //   case 37 == 144 (0x8230D72C)  assert(lpBounceAction) :7353 (0x1CB9) ; OnBounce(mgr, record) ;
-        //                                if (lbz 0x22) +0x17CEC = flt_820147F4 (0.6) -- BoostManager
-        //                                (+0x17890) + 0x45C mfJustBounceBoostedTimer
-        //   case 94 == 201 (0x8230D6D4)  if (lbz 0x1E) OnEnterJunction(mgr, record)
-        //   case 166 == 273 (0x8230D6C0) OnEnterRoad(mgr, record)
-        // 273 and 201 are posted on PC today (RoadRulesManager::OnEnterRoad, the junction-event
-        // check); OnEnterRoad / OnEnterJunction are Showtime-gated inside. 128/140/144 wait on
-        // their producers (UpdateShowtimeMode @0x82380EF8, ProcessGameEvents cases 52/118).
-        case BrnGameState::GameStateModuleIO::E_ACTION_OVERHEAD_SIGN_HIT: // 128
+        case E_ACTION_RESET_PLAYER_CAR:   // 0, 0x8230C6EC
+            HandleResetPlayerCarAction( reinterpret_cast<const ResetPlayerCarAction*>( lpAction ), lpOutput );
+            break;
+
+        case E_ACTION_SET_PLAYER_OPPONENTS:   // 4, 0x8230C700
+            HandleSetPlayerOpponentsAction( reinterpret_cast<const SetPlayerOpponentsActionRecord*>( lpAction ) );
+            break;
+
+        case E_ACTION_CAR_SELECTION_REQUEST_STREAMING:   // 69, 0x8230C710
+            HandleSelectionRequestStreamingAction( reinterpret_cast<const CarSelectionRequestStreamingAction*>( lpAction ) );
+            break;
+
+        case E_ACTION_RESET_PLAYER_CAR_ON_TRACK:   // 3, 0x8230C720
+            GetPlayerActiveRaceCar()->GetGlobalRaceCar()->RequestResetOnTrack(
+                reinterpret_cast<const ResetPlayerCarOnTrackAction*>( lpAction )->mfSpeed, BrnAI::E_RESET_TYPE_STANDARD, 0.0f );
+            break;
+
+        case E_ACTION_SETUP_NETWORK_CAR:   // 5, 0x8230C748
+            HandleSetupNetworkCarAction( reinterpret_cast<const SetupNetworkCarAction*>( lpAction ), lpOutput );
+            break;
+
+        case E_ACTION_PREPARE_FOR_MODE:   // 23, 0x8230C75C
+            HandlePrepareForModeAction( reinterpret_cast<const PrepareForModeAction*>( lpAction ), lpOutput );
+            break;
+
+        case E_ACTION_START_MODE_INTRO:   // 29, 0x8230C770
+        {
+            const StartModeIntroAction* lpStartModeIntroAction = reinterpret_cast<const StartModeIntroAction*>( lpAction );
+            if( mbSpawnAIBehindStartGrid )
+            {
+                mfIntroTimer = lpStartModeIntroAction->mfDurationSeconds - KF_RESET_AT_MODE_START_TIME;
+            }
+            break;
+        }
+
+        case E_ACTION_ON_TRAFFIC_CHECKING:   // 107, 0x8230D190
+        {
+            const TrafficCheckingAction* lpTrafficCheckingAction = reinterpret_cast<const TrafficCheckingAction*>( lpAction );
+            mBoostManager.OnTrafficCheck();
+            CGS_ASSERT_AT( lpTrafficCheckingAction != 0, "lpTrafficCheckingAction != NULL", CGS_ARTIST_FILE, 6916 );
+            mNearMissManager.AddCheckedTraffic( lpTrafficCheckingAction->muVehicleIndex );
+            break;
+        }
+
+        case E_ACTION_SET_BOOST:   // 170, 0x8230D1E4
+            HandleSetBoost( reinterpret_cast<const SetBoostActionRecord*>( lpAction ), lpOutput );
+            break;
+
+        case E_ACTION_START_PLAYING_MODE:   // 34, 0x8230C7A0
+            CGS_ASSERT_AT( mbIsInGameMode, "mbIsInGameMode", CGS_ARTIST_FILE, 6930 );
+            SetAllCarsOnStartLine( ActiveRaceCar::E_RACE_START_STATE_RACING, true );
+            mBoostManager.SetBoostEarningEnabled( true );
+            mbModeStartedPlaying = true;
+            if( mbPlayerDonutsOnEventStart )
+            {
+                ActiveRaceCar* lpPlayerActiveRaceCar = GetPlayerActiveRaceCar();
+                CGS_ASSERT_AT( lpPlayerActiveRaceCar, "lpPlayerActiveRaceCar", CGS_ARTIST_FILE, 6943 );
+                GetPlayerActiveRaceCar()->RequestPlaceOnTrack( lpPlayerActiveRaceCar->GetPosition(), lpPlayerActiveRaceCar->GetDirection(),
+                                                               KF_MIN_STUNT_RESET_SPEED );
+            }
+            break;
+
+        case E_ACTION_FINISHED_MODE_NOTIFY:   // 35, 0x8230C884
+        {
+            const FinishedModeNotifyAction* lpPlayerFinishAction = reinterpret_cast<const FinishedModeNotifyAction*>( lpAction );
+            GetPlayerActiveRaceCar()->SetIndicatorState( false, false );
+            if( mbIsInOnlineGameMode )
+            {
+                mbOnlineModeJustFinished = true;
+            }
+            if( meGameModeType == E_MODE_OFFLINE_RACE && lpPlayerFinishAction->mbPlayerWon )
+            {
+                RemoveRivals( lpOutput, false );
+                GetPlayerActiveRaceCar()->SetWonLastEvent( false );
+            }
+            else
+            {
+                GetPlayerActiveRaceCar()->SetWonLastEvent( true );
+            }
+            break;
+        }
+
+        case E_ACTION_STOP_MODE:   // 39, 0x8230C918
+            HandleStopModeAction( reinterpret_cast<const StopModeAction*>( lpAction ), lpOutput );
+            break;
+
+        case E_ACTION_UPDATE_CAR_STATS:   // 198, 0x8230D1F8
+        {
+            const SendCarStatsAction* lpSendCarStatsAction = reinterpret_cast<const SendCarStatsAction*>( lpAction );
+            CGS_ASSERT_AT( lpSendCarStatsAction != 0, "lpSendCarStatsAction != NULL", CGS_ARTIST_FILE, 6993 );
+            HandleCarStatsUpdate( lpSendCarStatsAction->meCarType, lpSendCarStatsAction->miCarBoost, lpSendCarStatsAction->miCarControl );
+            break;
+        }
+
+        case E_ACTION_PAINT_SHOP_DRIVE_THRU:   // 98, 0x8230C92C
+        {
+            const PaintShopDriveThruAction* lpPaintShopDriveThruAction = reinterpret_cast<const PaintShopDriveThruAction*>( lpAction );
+            CGS_ASSERT_AT( lpPaintShopDriveThruAction, "lpPaintShopDriveThruAction", CGS_ARTIST_FILE, 7018 );
+            ActiveRaceCar* lpActiveRaceCar = GetPlayerActiveRaceCar();
+            CGS_ASSERT_AT( lpActiveRaceCar, "lpActiveRaceCar", CGS_ARTIST_FILE, 7021 );
+            lpActiveRaceCar->GetGlobalRaceCar()->SetColourPalette( lpPaintShopDriveThruAction->muPaletteIndex );
+            lpActiveRaceCar->GetGlobalRaceCar()->SetColourIndex( lpPaintShopDriveThruAction->muColourIndex );
+            CGS_ASSERT_AT( lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette() < E_NUM_PALETTES, "Invalid Number of Palettes",
+                           CGS_ARTIST_FILE, 7027 );
+            CGS_ASSERT_AT( lpActiveRaceCar->GetGlobalRaceCar()->GetColourIndex() <
+                           mCarColoursResource->maPalettes[lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].GetNumColours(),
+                           "lpActiveRaceCar->GetGlobalRaceCar()->GetColourIndex() < mpPlayerCarColours->"
+                           "mItems[lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].miNumColours", CGS_ARTIST_FILE, 7028 );
+            break;
+        }
+
+        case E_ACTION_PLAYER_INVULNERABLE:   // 111, 0x8230D230
+        {
+            const PlayerInvulnerableAction* lpPlayerInvulnerableAction = reinterpret_cast<const PlayerInvulnerableAction*>( lpAction );
+            GetPlayerActiveRaceCar()->SetInvulnerabilityTime( lpPlayerInvulnerableAction->mfInvulnerableTime );
+            break;
+        }
+
+        case E_ACTION_SET_PLAYER_CAR_DRIVER:   // 7, 0x8230CA34
+        {
+            const SetPlayerCarDriverAction* lpPlayerCarDriverAction = reinterpret_cast<const SetPlayerCarDriverAction*>( lpAction );
+            BrnAI::AIModuleIO::RaceCarAIInterface* lpRaceCarAIInterface = lpOutput->GetRaceCarAIInterface();
+            ActiveRaceCar* lpPlayerActiveRaceCar = GetPlayerActiveRaceCar();
+            lpRaceCarAIInterface->SetPlayerControlChange( lpPlayerCarDriverAction->meCarControl == E_CAR_CONTROL_ENTITY_MODULE );
+            if( lpPlayerActiveRaceCar->IsActive() )
+            {
+                if( lpPlayerCarDriverAction->meCarControl != E_CAR_CONTROL_ENTITY_MODULE )
+                {
+                    mfLastPlayerCarSpeed = lpPlayerActiveRaceCar->GetPhysicsState()->mfSpeedMPH * CgsCore::KF_MPH_TO_MPS;
+                    if( mbIsInGameMode || mbIsInOnlineGameMode )
+                    {
+                        mBoostManager.SetForceBoost( true );
+                    }
+                }
+                else
+                {
+                    mBoostManager.SetForceBoost( false );
+                }
+
+                if( lpPlayerCarDriverAction->mbIsDriveThru )
+                {
+                    const BrnTrigger::BoxRegion* lpDriveThruBoxRegion =
+                        reinterpret_cast<const BrnTrigger::BoxRegion*>( lpPlayerCarDriverAction->maDriveThruBoxRegion );
+                    Vector3 lResetPosition  = lpDriveThruBoxRegion->GetPosition();
+                    Vector3 lResetDirection = lpDriveThruBoxRegion->ComputeDirection();
+                    f32 lfResetSpeed;
+                    if( rw::math::vpu::Dot( lpPlayerActiveRaceCar->GetVelocity(), lResetDirection ) < 0.0f )
+                    {
+                        lResetDirection = -lResetDirection;
+                    }
+                    if( lpPlayerCarDriverAction->meCarControl == E_CAR_CONTROL_ENTITY_MODULE )
+                    {
+                        lResetPosition  = GetPlayerActiveRaceCar()->GetPosition();
+                        lResetDirection = GetPlayerActiveRaceCar()->GetDirection();
+                        lfResetSpeed    = rw::math::fpu::Max( rw::math::fpu::Min( mfLastPlayerCarSpeed, lpPlayerCarDriverAction->mfMaxResetSpeed ),
+                                                              KF_DRIVE_THRU_ENTRY_SPEED );
+                    }
+                    else
+                    {
+                        lResetPosition -= lResetDirection * lpDriveThruBoxRegion->GetDimensions().GetZ() * 0.5f;
+                        lfResetSpeed    = KF_DRIVE_THRU_ENTRY_SPEED;
+                    }
+                    lpPlayerActiveRaceCar->RequestPlaceOnTrack( lResetPosition, lResetDirection, rw::math::fpu::Abs( lfResetSpeed ) );
+                }
+            }
+            break;
+        }
+
+        case E_ACTION_REMOVE_ALL_RIVALS:   // 195, 0x8230D248
+            RemoveAllRivalsFromWorld( lpOutput );
+            break;
+
+        case E_ACTION_ADD_RIVAL:   // 196, 0x8230D258
+            AddRivalCar( reinterpret_cast<const AddRivalCarAction*>( lpAction ), lpOutput );
+            break;
+
+        case E_ACTION_SHUTDOWN_FINISHED:   // 121, 0x8230D26C
+        {
+            const ShutdownFinishedAction* lpShutdownFinishedAction = reinterpret_cast<const ShutdownFinishedAction*>( lpAction );
+            if( GetActiveRaceCar( lpShutdownFinishedAction->meActiveRaceCarIndex )->IsAttached() )
+            {
+                RemoveRaceCar( GetActiveRaceCar( lpShutdownFinishedAction->meActiveRaceCarIndex )->GetGlobalRaceCar()->GetGlobalRaceCarIndex(),
+                               lpOutput );
+                GetPlayerActiveRaceCar()->GetGlobalRaceCar()->RequestResetOnTrack( KF_RESET_ON_TRACK_SPEED, BrnAI::E_RESET_TYPE_STANDARD, 0.0f );
+            }
+            break;
+        }
+
+        case E_ACTION_REMOTE_PLAYER_DISCONNECTED:   // 11, 0x8230CCA8
+        {
+            const RemotePlayerDisconnectedAction* lpPlayerDisconnectedAction =
+                reinterpret_cast<const RemotePlayerDisconnectedAction*>( lpAction );
+            CGS_ASSERT_AT( lpPlayerDisconnectedAction, "lpPlayerDisconnectedAction", CGS_ARTIST_FILE, 7150 );
+            CGS_ASSERT_AT( !mbIsInOnlineGameMode || ( lpPlayerDisconnectedAction->meActiveRaceCarIndex != mePlayerActiveRaceCarIndex ),
+                           "!mbIsInOnlineGameMode || (lpPlayerDisconnectedAction->GetActiveRaceCarIndex() != mePlayerActiveRaceCarIndex)",
+                           CGS_ARTIST_FILE, 7156 );
+            CGS_ASSERT_AT( ( lpPlayerDisconnectedAction->meActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT ) &&
+                           ( lpPlayerDisconnectedAction->meActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID ),
+                           "(lpPlayerDisconnectedAction->GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_COUNT ) && "
+                           "(lpPlayerDisconnectedAction->GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)",
+                           CGS_ARTIST_FILE, 7160 );
+            maActiveRaceCars[lpPlayerDisconnectedAction->meActiveRaceCarIndex].SetDisconnectedFromNetwork();
+            break;
+        }
+
+        case E_ACTION_FINISH_MODE_FINAL_ONLINE:   // 27 and 41, 0x8230CD44
+        case E_ACTION_QUIT_MODE_ONLINE:
+            RemoveAllNetworkCarsFromWorld( lpOutput );
+            break;
+
+        case E_ACTION_ONLINE_PLAYER_ADDED:   // 219, 0x8230D2D8
+        {
+            const OnlinePlayerAddedAction* lpPlayerAddedAction = reinterpret_cast<const OnlinePlayerAddedAction*>( lpAction );
+            CGS_ASSERT_AT( lpPlayerAddedAction, "lpPlayerAddedAction", CGS_ARTIST_FILE, 7171 );
+
+            BrnAI::AIModuleIO::RaceCarAIInterface* lpRaceCarAIInterface = lpOutput->GetRaceCarAIInterface();
+            Vector3 lCarPos = rw::math::vpu::GetVector3_Zero();
+            Vector3 lCarAt  = lCarPos + maActiveRaceCars[mePlayerActiveRaceCarIndex].GetDirection();
+            CgsID lModelID  = lpPlayerAddedAction->GetModelID();
+            CgsID lWheelID  = lpPlayerAddedAction->GetWheelID();
+            Matrix44Affine lTransform;
+            Vector3 lNewCarPosition;    // :7075, no statement of either build uses it
+            lTransform = BrnDirector::Camera::Utils::CreateLookAt( lCarPos, lCarAt );
+            EGlobalRaceCarIndex leGlobalRaceCarIndex =
+                SpawnRaceCar( lpRaceCarAIInterface, lTransform, E_RACE_CAR_TYPE_NETWORK, lModelID, false, lWheelID, 0, -1 );
+            RaceCar* lpRaceCar = GetGlobalRaceCar( leGlobalRaceCarIndex );
+            AttachActiveRaceCar( lpRaceCar, E_ACTIVE_RACE_CAR_INDEX_INVALID );
+            lpRaceCar->SetInCurrentGameMode( mbIsInGameMode, mbCarSelectAllowedInGameMode );
+            lpRaceCar->GetActiveRaceCar()->SetAsOnlineConnecting();
+
+            CGS_ASSERT_STREAM_AT( lpPlayerAddedAction->GetCarPaintFinishIndex() < static_cast<u32>( E_NUM_PALETTES ),
+                                  "Invalid Palette Index: " << lpPlayerAddedAction->GetCarPaintFinishIndex(), CGS_ARTIST_FILE, 7212 );
+            lpRaceCar->SetColourPalette( lpPlayerAddedAction->GetCarPaintFinishIndex() );
+            CGS_ASSERT_STREAM_AT( lpPlayerAddedAction->GetCarColourIndex() <
+                                  mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].GetNumColours(),
+                                  "Invalid Colour Index: " << lpPlayerAddedAction->GetCarColourIndex(), CGS_ARTIST_FILE, 7215 );
+            lpRaceCar->SetColourIndex( lpPlayerAddedAction->GetCarColourIndex() );
+
+            // The record's deformation is not in the PS3 build. ARTIST reads the amount and picks the type before it asks for the
+            // active car, twice (0x8230D4C4..0x8230D4F4), so both are locals; no build gives their names.
+            const f32 lfBaseDeformAmount = lpPlayerAddedAction->mfBaseDeformationAmount;
+            const BrnPhysics::Deformation::DeformationResetType leBaseDeformationType =
+                static_cast<BrnPhysics::Deformation::DeformationResetType>( lfBaseDeformAmount == 0.0f ? -1 : 1 );
+            lpRaceCar->GetActiveRaceCar()->mfBaseDeformAmount    = lfBaseDeformAmount;
+            lpRaceCar->GetActiveRaceCar()->meBaseDeformationType = leBaseDeformationType;
+            SetActiveRaceCarForPlayerScoringIndex( lpPlayerAddedAction->GetPlayerScoringIndex(), lpRaceCar->GetActiveRaceCarIndex() );
+            break;
+        }
+
+        case E_ACTION_ONLINE_PLAYER_REMOVED:   // 220, 0x8230D50C
+        {
+            const OnlinePlayerRemovedAction* lpPlayerRemovedAction = reinterpret_cast<const OnlinePlayerRemovedAction*>( lpAction );
+            CGS_ASSERT_AT( lpPlayerRemovedAction, "lpPlayerRemovedAction", CGS_ARTIST_FILE, 7240 );
+            CGS_ASSERT_AT( lpPlayerRemovedAction->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                           "lpPlayerRemovedAction->GetActiveRaceCarIndex() >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 7241 );
+            CGS_ASSERT_AT( lpPlayerRemovedAction->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                           "lpPlayerRemovedAction->GetActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 7242 );
+            if( lpPlayerRemovedAction->meActiveRaceCarIndex != mePlayerActiveRaceCarIndex )
+            {
+                ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( lpPlayerRemovedAction->meActiveRaceCarIndex );
+                CGS_ASSERT_AT( lpActiveRaceCar, "lpActiveRaceCar", CGS_ARTIST_FILE, 7250 );
+                RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
+                CGS_ASSERT_AT( lpRaceCar, "lpRaceCar", CGS_ARTIST_FILE, 7252 );
+                ClearActiveRaceCarToPlayerScoringMapping( lpPlayerRemovedAction->meActiveRaceCarIndex );
+                lpRaceCar->SetInCurrentGameMode( false, false );
+                lpActiveRaceCar->SetInCurrentGameMode( false );
+                RemoveRaceCar( lpRaceCar->GetGlobalRaceCarIndex(), lpOutput );
+            }
+            break;
+        }
+
+        case E_ACTION_OFFLINE_REMOVE_CAR_FROM_MODE:   // 222, 0x8230D618
+        {
+            const OfflineRemoveCarFromModeActionRecord* lpCarRemovedAction =
+                reinterpret_cast<const OfflineRemoveCarFromModeActionRecord*>( lpAction );
+            CGS_ASSERT_AT( lpCarRemovedAction, "lpCarRemovedAction", CGS_ARTIST_FILE, 7268 );
+            RaceCar* lpRaceCar = GetGlobalRaceCar( lpCarRemovedAction->meRemovedCarGlobalIndex );
+            EActiveRaceCarIndex leActiveRaceCarIndex = lpRaceCar->GetActiveRaceCarIndex();
+            mbSetRaceCarEliminated = true;
+            mCarToCrashActiveIndex = leActiveRaceCarIndex;
+            BrnAI::AIModuleIO::RaceCarAIInterface* lpRaceCarAIInterface = lpOutput->GetRaceCarAIInterface();
+            CGS_ASSERT_AT( lpRaceCarAIInterface, "lpRaceCarAIInterface", CGS_ARTIST_FILE, 7277 );
+            lpRaceCarAIInterface->RemoveAICarFromCurrentMode( lpCarRemovedAction->meRemovedCarGlobalIndex );
+            break;
+        }
+
+        case KI_ACTION_SWITCH_CAR_CORONAS_ON_OFF:   // 68, 0x8230CD54
+        {
+            const SwitchCarCoronasOnOffActionRecord* lpCoronasAction = reinterpret_cast<const SwitchCarCoronasOnOffActionRecord*>( lpAction );
+            mbRenderRaceCarCoronas = lpCoronasAction->mbIsOn;
+            break;
+        }
+
+        case E_ACTION_REQUEST_GAME_TRAINING:   // 149, 0x8230D6B0
+        {
+            const RequestGameTrainingAction* lpRequest = reinterpret_cast<const RequestGameTrainingAction*>( lpAction );
+            AddTrainingRequest( lpRequest->meTrainingType );
+            break;
+        }
+
+        case E_ACTION_STUNT_ELEMENT_BOOST:   // 61, 0x8230CD68
+        {
+            const StuntElementBoostAction* lpStuntBoostAction = reinterpret_cast<const StuntElementBoostAction*>( lpAction );
+            mBoostManager.OnStuntCompletion( lpStuntBoostAction->meStuntElementType );
+            break;
+        }
+
+        case E_ACTION_ROAD_RULES_ENTER_ROAD:   // 273, 0x8230D6C0
+        {
+            const RoadRulesEnterRoadAction* lpRRAction = reinterpret_cast<const RoadRulesEnterRoadAction*>( lpAction );
+            mCrashPlayManager.OnEnterRoad( lpRRAction );
+            break;
+        }
+
+        case E_ACTION_EVENT_AT_JUNCTION_AVAILABLE:   // 201, 0x8230D6D4
+        {
+            const JunctionInfoAction* lpJAction = reinterpret_cast<const JunctionInfoAction*>( lpAction );
+            if( lpJAction->mbOnEntry )
+            {
+                mCrashPlayManager.OnEnterJunction( reinterpret_cast<const SendJunctionPlayerIsAtAction*>( lpJAction ) );
+            }
+            break;
+        }
+
+        case E_ACTION_SHOWTIME_MODE_SWITCH:   // 143, 0x8230D6F4
+        {
+            const ShowtimeModeSwitchAction* lpModeSwitchAction = reinterpret_cast<const ShowtimeModeSwitchAction*>( lpAction );
+            CGS_ASSERT_AT( lpModeSwitchAction, "lpModeSwitchAction", CGS_ARTIST_FILE, 7343 );
+            ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( lpModeSwitchAction->meActiveRaceCarIndex );
+            lpActiveRaceCar->SetInShowtime( lpModeSwitchAction->mbEnteringShowtime );
+            break;
+        }
+
+        case E_ACTION_JUST_BOUNCED:   // 144, 0x8230D72C
+        {
+            const JustBouncedAction* lpBounceAction = reinterpret_cast<const JustBouncedAction*>( lpAction );
+            CGS_ASSERT_AT( lpBounceAction, "lpBounceAction", CGS_ARTIST_FILE, 7353 );
+            mCrashPlayManager.OnBounce( lpBounceAction );
+            if( lpBounceAction->mbBoostedBounce )
+            {
+                mBoostManager.OnBounceBoost();
+            }
+            break;
+        }
+
+        case KI_ACTION_SET_SIXAXIS_STEERING:   // 125, 0x8230D77C
+        {
+            const SetSixaxisSteeringActionRecord* lpSixaxis = reinterpret_cast<const SetSixaxisSteeringActionRecord*>( lpAction );
+            mbSixaxisSteeringEnabled = lpSixaxis->mbState;
+            break;
+        }
+
+        case E_ACTION_OVERHEAD_SIGN_HIT:   // 128, 0x8230D790
             mCrashPlayManager.OnHitOverheadSign();
             break;
 
-        case BrnGameState::GameStateModuleIO::E_ACTION_VEHICLE_HIT: // 140
+        case E_ACTION_VEHICLE_HIT:   // 140, 0x8230D7A0
         {
-            const BrnGameState::GameStateModuleIO::VehicleHitAction* lpVehicleHit =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::VehicleHitAction*>(lpEvent);
-            mCrashPlayManager.OnVehicleHitConfirmed(lpVehicleHit->miVehicleBaseScore,       // r4 = +0xC
-                                                    lpVehicleHit->miComboBonusEarned,       // r5 = +0x1C
-                                                    lpVehicleHit->miTotalVehiclesCrashed);  // r6 = +0x8
+            const VehicleHitAction* lpHitAction = reinterpret_cast<const VehicleHitAction*>( lpAction );
+            mCrashPlayManager.OnVehicleHitConfirmed( lpHitAction->miVehicleBaseScore, lpHitAction->miComboBonusEarned,
+                                                     lpHitAction->miTotalVehiclesCrashed );
             break;
         }
 
-        case BrnGameState::GameStateModuleIO::E_ACTION_JUST_BOUNCED: // 144
+        case KI_ACTION_SWITCH_CAR_COLOUR:   // 126, 0x8230D7BC
         {
-            const BrnGameState::GameStateModuleIO::JustBouncedAction* lpBounceAction =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::JustBouncedAction*>(lpEvent);
-            CGS_ASSERT_AT(lpBounceAction != 0, "lpBounceAction", CGS_ARTIST_FILE, 7353);                  // :7353
-            mCrashPlayManager.OnBounce(lpBounceAction);
-            if (lpBounceAction->mbBoostedBounce)                                // lbz 0x22
-            {
-                mBoostManager.OnBounceBoost();                                  // +0x17CEC = 0.6f
-            }
+            const SwitchCarColourActionRecord* lpSwitchCarColourAction = reinterpret_cast<const SwitchCarColourActionRecord*>( lpAction );
+            CGS_ASSERT_AT( lpSwitchCarColourAction, "lpSwitchCarColourAction", CGS_ARTIST_FILE, 7393 );
+            ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( lpSwitchCarColourAction->meActiveRaceCarIndex );
+            CGS_ASSERT_AT( lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette() < E_NUM_PALETTES, "Invalid Number of Palettes",
+                           CGS_ARTIST_FILE, 7397 );
+            CGS_ASSERT_AT( static_cast<s32>( lpSwitchCarColourAction->muColourIndex ) <
+                           mCarColoursResource->maPalettes[lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].GetNumColours(),
+                           "(int32_t)lpSwitchCarColourAction->muColourIndex < mpPlayerCarColours->"
+                           "mItems[lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].miNumColours", CGS_ARTIST_FILE, 7398 );
+            lpActiveRaceCar->GetGlobalRaceCar()->SetColourIndex( lpSwitchCarColourAction->muColourIndex );
             break;
         }
 
-        case BrnGameState::GameStateModuleIO::E_ACTION_EVENT_AT_JUNCTION_AVAILABLE: // 201
+        case E_ACTION_GAS_STATION_DRIVE_THRU:   // 100, 0x8230CD84
+            mBoostManager.OnDriveThru();
+            break;
+
+        case E_ACTION_LOAD_PROFILE:   // 194, 0x8230D87C
+            mBoostManager.RemoveAllBoostAndChunks();
+            break;
+
+        case E_ACTION_UPCOMING_ROAD_CHANGE:   // 276, 0x8230D894
         {
-            const BrnGameState::GameStateModuleIO::JunctionInfoAction* lpJunctionInfo =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::JunctionInfoAction*>(lpEvent);
-            if (lpJunctionInfo->mbOnEntry)                                      // lbz 0x1E
-            {
-                // OnEnterJunction reads only +0x00 (its assert "lpJAction->muJunctionID != 0");
-                // the console passes this very record, whose word 0 is the junction box id.
-                mCrashPlayManager.OnEnterJunction(
-                    reinterpret_cast<
-                        const BrnGameState::GameStateModuleIO::SendJunctionPlayerIsAtAction*>(lpEvent));
-            }
+            const UpcomingRoadChangeAction* lpUpcomingRoadsAction = reinterpret_cast<const UpcomingRoadChangeAction*>( lpAction );
+            GetPlayerActiveRaceCar()->SetIndicatorState(
+                lpUpcomingRoadsAction->miLeftRoadHighlightState == UpcomingRoadChangeAction::E_SIGN_STATE_FLASHING,
+                lpUpcomingRoadsAction->miRightRoadHighlightState == UpcomingRoadChangeAction::E_SIGN_STATE_FLASHING );
             break;
         }
 
-        // ============================================================================================
-        // G68-D11 (crash parity 2026-09-23): the remaining console arms of this switch. Every one is
-        // read from the jump tables' own targets (low 0x8230C09C / high 0x8230CDC0).
-        // ============================================================================================
-
-        // Low 4 -> 0x8230C700: `mr r4, r27 ; mr r3, r31 ; bl HandleSetPlayerOpponentsAction`.
-        case KI_ACTION_SET_PLAYER_OPPONENTS: // 4
-            HandleSetPlayerOpponentsAction(
-                reinterpret_cast<const SetPlayerOpponentsActionRecord*>(lpEvent));
+        case E_ACTION_AWARD_SEQUENCE_START:   // 122, 0x8230D8C8
+            GetPlayerActiveRaceCar()->EnableEngineSwitchOff( false );
             break;
 
-        // Low 74 -> 0x8230C454..0x8230C5C4, the junkyard exit's audio wait. On mbWaiting:
-        //     assert player slot valid :6762 ; car = GetActiveRaceCar(player) ; assert :6765
-        //     rc = car->GetGlobalRaceCar() ; assert :6767
-        //     stbx 1, +0x17844   mRaceCarStreamer.mbHACK_WaitingForAudioAfterCarSelect
-        //     stbx 1, +0x186D1   mbHACK_ExitingCarSelectWaitForAudio
-        //     CgsIDUnCompress(rc->GetModelId()) ; assert strstr(.., "VEH_") == 0 :6778
-        //     model/wheel = rc ids ; mRaceCarStreamer.HACKGetValidModelIds(&model, &wheel)  @0x8230C56C
-        //     audio.RemoveEntry(maEntries[player].mDesiredId, player)                         @0x8230C59C
-        //     audio.AddEntry(model, player, true)                                            @0x8230C5B4
-        //     stbx 1, +0x18348   mbWaitingForStreaming -- the compiler tail-merged this last store
-        //                        with case 192's identical arm (0x8230C5B8); !mbWaiting -> break.
-        // The player's streaming sound is re-registered under its valid "VEH_" id and the
-        // streaming-complete edge waits for it (UpdateStreaming's +0x186D1 leg).
-        case KI_ACTION_CAR_SELECT_WAITING_FOR_AUDIO: // 74
-            if (reinterpret_cast<const CarSelectWaitingForAudioActionRecord*>(lpEvent)->mbWaiting)
-            {
-                CGS_ASSERT_AT((mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
-                               && (mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                           "(mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                           "(mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 6762);      // :6762
-                ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(mePlayerActiveRaceCarIndex);
-                CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", CGS_ARTIST_FILE, 6765);                            // :6765
-                RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
-                CGS_ASSERT(lpRaceCar != 0, "lpRaceCar");                                        // :6767
-
-                mRaceCarStreamer.HACK_SetWaitingForAudioAfterCarSelect(true);
-                mbHACK_ExitingCarSelectWaitForAudio = true;
-
-                char lacVehicleID[KI_CGSID_STRING_LEN];
-                CgsIDUnCompress(lpRaceCar->GetModelId(), lacVehicleID);
-                CGS_ASSERT_AT(strstr(lacVehicleID, "VEH_") == 0,
-                           "strstr(lacVehicleID, \"VEH_\") == 0", CGS_ARTIST_FILE, 6778);                              // :6778
-
-                CgsID lModelId = lpRaceCar->GetModelId();
-                CgsID lWheelId = lpRaceCar->GetWheelModelId();
-                mRaceCarStreamer.HACKGetValidModelIds(lModelId, lWheelId);
-
-                // 0x8230C570..0x8230C59C: extsw of the player index, then the inlined 1-arg
-                // RemoveEntry(u64) (`ldx` of maEntries[player].mDesiredId) -> bl 0x822C0B60.
-                mRaceCarStreamer.GetAudioCarStreamer()->RemoveEntry(
-                    static_cast<u64>(static_cast<s64>(mePlayerActiveRaceCarIndex)));
-                mRaceCarStreamer.GetAudioCarStreamer()->AddEntry(
-                    lModelId, static_cast<u64>(static_cast<s64>(mePlayerActiveRaceCarIndex)), true);
-
-                mbWaitingForStreaming = true;
-            }
-            break;
-
-        // Low 68 -> 0x8230CD54: `lbz r11, 0(r27) ; stbx r11, +0x1834F` (mbRenderRaceCarCoronas).
-        // (No AddEvent site in ARTIST posts 68: the arm is dead on the console too.)
-        case KI_ACTION_SWITCH_CAR_CORONAS_ON_OFF: // 68
-            mbRenderRaceCarCoronas =
-                reinterpret_cast<const SwitchCarCoronasOnOffActionRecord*>(lpEvent)->mbIsOn;
-            break;
-
-        // Low 73 -> 0x8230C228..0x8230C25C, the junkyard transition-in (CarSelectManager's
-        // Start/EndTransitionIn): on mbStart, the rivals are removed and the module enters car select.
-        //     lbz r11, 0(r27) ; beq -> break
-        //     RemoveRivals(this, lpOutput = r20, 0)            bl @0x8230C240
-        //     stbx r23 (1), +0x186C9    mbInCarSelectScreen = true
-        //     stwx r24 (0), +0x186CC    meCarSelectResetType = 0
-        case KI_ACTION_CAR_SELECT_TRANSITION_IN: // 73
-            if (reinterpret_cast<const CarSelectTransitionInActionRecord*>(lpEvent)->mbStart)
-            {
-                RemoveRivals(lpOutput, false);
-                mbInCarSelectScreen  = true;
-                meCarSelectResetType = 0;
-            }
-            break;
-
-        // Low 98 -> 0x8230C92C..0x8230CA30, the paint-shop drive-thru: the player's global car takes
-        // the shop's palette and colour (UpdateActiveRaceCarColours repaints from them).
-        //     assert record :7018 ; car = GetActiveRaceCar(player) ; assert car :7021
-        //     stw +0x84 -> car->GetGlobalRaceCar()->miColourPalette (+0x98)    @0x8230C990
-        //     stw +0x80 -> car->GetGlobalRaceCar()->miColourIndex   (+0x94)    @0x8230C9A4
-        //     assert palette < 4 :7027 ; assert colour < mItems[palette].miNumColours :7028
-        case BrnGameState::GameStateModuleIO::E_ACTION_PAINT_SHOP_DRIVE_THRU: // 98
-        {
-            const PaintShopDriveThruActionRecord* lpPaintShopDriveThruAction =
-                reinterpret_cast<const PaintShopDriveThruActionRecord*>(lpEvent);
-            CGS_ASSERT_AT(lpPaintShopDriveThruAction != 0, "lpPaintShopDriveThruAction", CGS_ARTIST_FILE, 7018);        // :7018
-            ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(mePlayerActiveRaceCarIndex);
-            CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", CGS_ARTIST_FILE, 7021);                                // :7021
-            lpActiveRaceCar->GetGlobalRaceCar()->SetColourPalette(
-                static_cast<s32>(lpPaintShopDriveThruAction->muPaletteIndex));
-            lpActiveRaceCar->GetGlobalRaceCar()->SetColourIndex(
-                static_cast<s32>(lpPaintShopDriveThruAction->muColourIndex));
-            CGS_ASSERT(lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette() < E_NUM_PALETTES,
-                       "Invalid Number of Palettes");                                            // :7027
-            CGS_ASSERT_AT(lpActiveRaceCar->GetGlobalRaceCar()->GetColourIndex() <
-                           mCarColoursResource->maPalettes[
-                               lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].GetNumColours(),
-                       "lpActiveRaceCar->GetGlobalRaceCar()->GetColourIndex() < mpPlayerCarColours->"
-                       "mItems[lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].miNumColours", CGS_ARTIST_FILE, 7028); // :7028
+        case E_ACTION_AWARD_SEQUENCE_END:   // 123, 0x8230D8DC
+            GetPlayerActiveRaceCar()->EnableEngineSwitchOff( true );
             break;
         }
 
-        // High 122 / 123 -> 0x8230D8C8 / 0x8230D8DC: the award sequence keeps the player's engine
-        // from switching itself off -- `stb r24 (0)` / `stb r23 (1)` to the player car's +0x770.
-        case BrnGameState::GameStateModuleIO::E_ACTION_AWARD_SEQUENCE_START: // 122
-            GetActiveRaceCar(mePlayerActiveRaceCarIndex)->EnableEngineSwitchOff(false);
-            break;
-        case BrnGameState::GameStateModuleIO::E_ACTION_AWARD_SEQUENCE_END: // 123
-            GetActiveRaceCar(mePlayerActiveRaceCarIndex)->EnableEngineSwitchOff(true);
-            break;
-
-        // High 125 -> 0x8230D77C: `lbz r11, 0(r27) ; stbx r11, +0x1834D` (mbSixaxisSteeringEnabled).
-        // (No ARTIST producer posts 125: dead on the console too.)
-        case KI_ACTION_SET_SIXAXIS_STEERING: // 125
-            mbSixaxisSteeringEnabled =
-                reinterpret_cast<const SetSixaxisSteeringActionRecord*>(lpEvent)->mbState;
-            break;
-
-        // High 126 -> 0x8230D7BC..0x8230D874: re-colour one car in its current palette.
-        //     assert record :7393 ; car = GetActiveRaceCar(record +0)
-        //     assert GetGlobalRaceCar()->miColourPalette < 4 :7397
-        //     assert (s32)muColourIndex < mItems[palette].miNumColours :7398
-        //     stw muColourIndex -> GetGlobalRaceCar()->miColourIndex (+0x94)   @0x8230D874
-        // (No ARTIST producer posts 126: dead on the console too.)
-        case KI_ACTION_SWITCH_CAR_COLOUR: // 126
-        {
-            const SwitchCarColourActionRecord* lpSwitchCarColourAction =
-                reinterpret_cast<const SwitchCarColourActionRecord*>(lpEvent);
-            CGS_ASSERT_AT(lpSwitchCarColourAction != 0, "lpSwitchCarColourAction", CGS_ARTIST_FILE, 7393);              // :7393
-            ActiveRaceCar* lpActiveRaceCar =
-                GetActiveRaceCar(lpSwitchCarColourAction->meActiveRaceCarIndex);
-            CGS_ASSERT(lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette() < E_NUM_PALETTES,
-                       "Invalid Number of Palettes");                                            // :7397
-            CGS_ASSERT_AT(static_cast<s32>(lpSwitchCarColourAction->muColourIndex) <
-                           mCarColoursResource->maPalettes[
-                               lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].GetNumColours(),
-                       "(int32_t)lpSwitchCarColourAction->muColourIndex < mpPlayerCarColours->"
-                       "mItems[lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].miNumColours", CGS_ARTIST_FILE, 7398); // :7398
-            lpActiveRaceCar->GetGlobalRaceCar()->SetColourIndex(
-                static_cast<s32>(lpSwitchCarColourAction->muColourIndex));
-            break;
-        }
-
-        // High 170 -> 0x8230D1E4: `mr r4, r27 ; mr r3, r31 ; bl HandleSetBoost`.
-        case KI_ACTION_SET_BOOST: // 170
-            HandleSetBoost(reinterpret_cast<const SetBoostActionRecord*>(lpEvent), lpOutput);
-            break;
-
-        // High 192 -> 0x8230C5B8: `stbx r23 (1), +0x18348` (mbWaitingForStreaming) -- the same
-        // store the case-74 audio-wait arm falls through into.
-        case KI_ACTION_WAIT_FOR_STREAMING: // 192
-            mbWaitingForStreaming = true;
-            break;
-
-        // High 194 -> 0x8230D87C: `lwzx r3, r31, r17` (the boost strategy) ; vtable +0xA4 (slot 41).
-        case KI_ACTION_LOAD_PROFILE: // 194
-            mBoostManager.GetBoostStrategy()->RemoveAllBoostAndChunks();
-            break;
-
-        case KI_ACTION_ROAD_RULES_ENTER_ROAD: // 273
-            mCrashPlayManager.OnEnterRoad(
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::RoadRulesEnterRoadAction*>(lpEvent));
-            break;
-
-        // Crash parity 2026-09-23 (G68-D11 arm 276, with G60-D1/G60-D2/G61-D5) -- ARTIST high jump
-        // table case 169 (0x8230D894..0x8230D8C0), E_ACTION_UPCOMING_ROAD_CHANGE:
-        //     GetActiveRaceCar(mePlayerActiveRaceCarIndex)          lwzx +0x182F8
-        //     lwz 0x14C (miLeftRoadHighlightState) ; addi -2 ; cntlzw ; rlwinm 27,31,31   -> == 2
-        //     lwz 0x150 (miRightRoadHighlightState) ; same                                 -> == 2
-        //     bl ActiveRaceCar::SetIndicatorState(r4 = left == 2, r5 = right == 2)
-        // The route's turn signal: StreetManager highlights the upcoming road (state 2) on the side
-        // the route turns, and the player's car blinks that indicator (UpdateIndicators).
-        case KI_ACTION_UPCOMING_ROAD_CHANGE: // 276
-        {
-            const BrnGameState::GameStateModuleIO::UpcomingRoadChangeAction* lpUpcomingRoad =
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::UpcomingRoadChangeAction*>(lpEvent);
-            GetActiveRaceCar(mePlayerActiveRaceCarIndex)->SetIndicatorState(
-                lpUpcomingRoad->miLeftRoadHighlightState == 2,
-                lpUpcomingRoad->miRightRoadHighlightState == 2);
-            break;
-        }
-
-        // ====================================================================================
-        // THE ONLINE ARMS (crash parity G68-D10, 2026-09-24). Their producers are live on PC now
-        // that the LAN free-burn starts: 11 from ModeManager's online intro
-        // (BrnModeManager_IntroPlay.cpp), 27 / 41 from its online stop arms (BrnModeManager_Start.cpp).
-        // Action 5 (HandleSetupNetworkCarAction) sits with the other network-car arms above.
-        // Still missing here: 222 (no producer anywhere in ARTIST).
-        // ====================================================================================
-
-        // Low jump table case 11 -> 0x8230CCA8..0x8230CD40. A remote player dropped out: the three
-        // asserts (:7150 / :7156 / :7160; `lbzx +0x18345` is mbIsInOnlineGameMode), then
-        // SetDisconnectedFromNetwork on maActiveRaceCars[idx] indexed directly -- `mulli 0x1CD0 ;
-        // stb r23(1), 0x21F9`, no GetActiveRaceCar call (DWARF local lpPlayerDisconnectedAction :7043).
-        case BrnGameState::GameStateModuleIO::E_ACTION_REMOTE_PLAYER_DISCONNECTED: // 11
-        {
-            const BrnGameState::GameStateModuleIO::RemotePlayerDisconnectedAction* lpPlayerDisconnectedAction =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::RemotePlayerDisconnectedAction*>(lpEvent);
-            CGS_ASSERT_AT(lpPlayerDisconnectedAction != 0, "lpPlayerDisconnectedAction", CGS_ARTIST_FILE, 7150);
-            CGS_ASSERT_AT(!mbIsInOnlineGameMode
-                       || (lpPlayerDisconnectedAction->meActiveRaceCarIndex != mePlayerActiveRaceCarIndex),
-                       "!mbIsInOnlineGameMode || (lpPlayerDisconnectedAction->GetActiveRaceCarIndex() != mePlayerActiveRaceCarIndex)", CGS_ARTIST_FILE, 7156);
-            CGS_ASSERT_AT((lpPlayerDisconnectedAction->meActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT)
-                       && (lpPlayerDisconnectedAction->meActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID),
-                       "(lpPlayerDisconnectedAction->GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_COUNT ) && "
-                       "(lpPlayerDisconnectedAction->GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)", CGS_ARTIST_FILE, 7160);
-            maActiveRaceCars[lpPlayerDisconnectedAction->meActiveRaceCarIndex].SetDisconnectedFromNetwork();
-
-            break;
-        }
-
-        // Low jump table cases 27 and 41 share 0x8230CD44: `mr r4, r20 ; mr r3, r31 ; bl
-        // RemoveAllNetworkCarsFromWorld` (BrnRaceCarEntityModule_Rivals.cpp).
-        case BrnGameState::GameStateModuleIO::E_ACTION_FINISH_MODE_FINAL_ONLINE: // 27
-        case BrnGameState::GameStateModuleIO::E_ACTION_QUIT_MODE_ONLINE:         // 41
-            RemoveAllNetworkCarsFromWorld(lpOutput);
-            break;
-
-        // High jump table case 113 (220) -> 0x8230D50C..0x8230D614. A player left the online
-        // lobby: the three record asserts (:7240 / :7241 / :7242), then -- unless it is the local
-        // player's own slot (`cmpw ; beq` out @0x8230D580) -- its active car (:7250) and global car
-        // (:7252) leave the scoring map and the mode, the slot's mbIsInGameMode (+0x777) clears
-        // (`stb r24(0)` @0x8230D5FC) and the car is removed (DWARF locals :7118 / :7127 / :7128).
-        case BrnGameState::GameStateModuleIO::E_ACTION_ONLINE_PLAYER_REMOVED: // 220
-        {
-            const BrnGameState::GameStateModuleIO::OnlinePlayerRemovedAction* lpPlayerRemovedAction =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::OnlinePlayerRemovedAction*>(lpEvent);
-            CGS_ASSERT_AT(lpPlayerRemovedAction != 0, "lpPlayerRemovedAction", CGS_ARTIST_FILE, 7240);
-            CGS_ASSERT_AT(lpPlayerRemovedAction->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                       "lpPlayerRemovedAction->GetActiveRaceCarIndex() >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 7241);
-            CGS_ASSERT_AT(lpPlayerRemovedAction->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "lpPlayerRemovedAction->GetActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 7242);
-
-            if (lpPlayerRemovedAction->meActiveRaceCarIndex != mePlayerActiveRaceCarIndex)
-            {
-                ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(lpPlayerRemovedAction->meActiveRaceCarIndex);
-                CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", CGS_ARTIST_FILE, 7250);
-                RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
-                CGS_ASSERT(lpRaceCar != 0, "lpRaceCar");
-
-                ClearActiveRaceCarToPlayerScoringMapping(lpPlayerRemovedAction->meActiveRaceCarIndex);
-                lpRaceCar->SetInCurrentGameMode(false, false);
-                lpActiveRaceCar->SetInCurrentGameMode(false);
-
-                RemoveRaceCar(lpRaceCar->GetGlobalRaceCarIndex(), lpOutput);
-            }
-            break;
-        }
-
-        default:
-            break;           }
-
-        liType = lpQueue->GetNextEvent( lpEvent, &lpEvent, &liSize );
+        liActionType = lpGameActionQueue->GetNextEvent( lpAction, &lpAction, &liActionSize );
     }
 }
 

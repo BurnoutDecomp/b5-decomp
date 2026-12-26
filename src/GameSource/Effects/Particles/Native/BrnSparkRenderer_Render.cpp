@@ -94,11 +94,11 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
         return;
 
     const f32 lfCurrentTime = lrFrameData.GetFrame(0).mfTimeStamp;
-    const u32 luNumSamples = luNumFrames + 1;
+
 
     f32 lafSampleU[knSparksMaxBlurFrames];
     const f32 lfOneOverWindow = 1.0f / lfMotionBlurWindow;
-    for (u32 luFrame = 0; luFrame < luNumSamples; ++luFrame)
+    for (u32 luFrame = 0; luFrame < luNumFrames + 1; ++luFrame)
         lafSampleU[luFrame] = (lfNewestTime - lrFrameData.GetFrame(luFrame).mfTimeStamp) * lfOneOverWindow;
 
     // 255.9 (0x82101590) scales a channel to a byte; the white level leaves alpha alone.
@@ -123,6 +123,7 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
     const rw::math::vpu::VecFloat lNewestTime(lrFrameData.GetFrame(0).mfTimeStamp);
     const rw::math::vpu::VecFloat lOldestTime(lrFrameData.GetFrame(luNumFrames - 1).mfTimeStamp);
 
+    const rw::math::vpu::VecFloat lZero = rw::math::vpu::GetVecFloat_Zero();   // 0x82920088, before the second GetFrame
     const rw::math::vpu::Matrix44Affine lA = lrFrameData.GetFrame(0).mViewMatrix;
     const rw::math::vpu::Matrix44Affine lB = lrFrameData.GetFrame(luNumFrames - 1).mViewMatrix;
     const rw::math::vpu::Matrix44 lA44(lA);
@@ -158,7 +159,7 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
                     + lOldestViewProjection.yAxis * lOldestPosition.GetY() + lOldestViewProjection.zAxis * lOldestPosition.GetZ();
 
                 // A spark is dropped when both its ends are outside the same side of the view.
-                if ((lNewest.GetW() > rw::math::vpu::GetVecFloat_Zero() || lOldest.GetW() > rw::math::vpu::GetVecFloat_Zero())
+                if ((lNewest.GetW() > lZero || lOldest.GetW() > lZero)
                     && (lNewest.GetX() >= -lNewest.GetW() || lOldest.GetX() >= -lOldest.GetW())
                     && (lNewest.GetW() >= lNewest.GetX() || lOldest.GetW() >= lOldest.GetX())
                     && (lNewest.GetY() >= -lNewest.GetW() || lOldest.GetY() >= -lOldest.GetW())
@@ -187,7 +188,7 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
             const BrnSpark& lrSpark = lpBucket->GetParticleData(luParticle);
 
             SparkSamples lSamples;
-            lSamples.muNumSamples = luNumSamples;
+            lSamples.muNumSamples = luNumFrames + 1;
             const rw::math::vpu::Vector4 lSparkPosition = lrSpark.mPosition;
             const rw::math::vpu::Vector4 lSparkVelocity = lrSpark.mVelocity;
             for (u32 luFrame = 0; luFrame < lSamples.muNumSamples; ++luFrame)
