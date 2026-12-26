@@ -1711,7 +1711,7 @@ void RacingLineGenerator::GetSimpleHermite(Vector2 lVertA, Vector2 lVertB, Vecto
 
     VecFloat KF_1 = rw::math::vpu::GetVecFloat_One();
     VecFloat KF_2 = rw::math::vpu::GetVecFloat_Two();
-    VecFloat KF_3 = KF_1 + KF_2;
+    VecFloat KF_3 = KF_1 + rw::math::vpu::GetVecFloat_Two();
 
     VecFloat t2 = lfT * lfT;
     VecFloat t3 = t2 * lfT;

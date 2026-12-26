@@ -2427,37 +2427,37 @@ void DebugComponent::RenderVerticalMeter(CgsDev::Debug3DImmediateRender* lpDispl
 {
     CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3926);
 
-    const Vector3 lScreenBase = rw::math::vpu::TransformPoint(lBasePosition, lpDisplay->GetViewProjectionMatrix());
+    Vector3 lScreenBase = rw::math::vpu::TransformPoint(lBasePosition, lpDisplay->GetViewProjectionMatrix());
     if (lScreenBase.GetZ() < 0.001f /* 0x820C0BC4 */)
     {
         return;
     }
 
     Vector4 lDeterminant;
-    const Matrix44 lInvVP = rw::math::vpu::Inverse(lpDisplay->GetViewProjectionMatrix(), lDeterminant);
-    const Vector3 lScreenUp = lInvVP.yAxis;
+    Matrix44 lInvVP = rw::math::vpu::Inverse(lpDisplay->GetViewProjectionMatrix(), lDeterminant);
+    Vector3 lScreenUp = lInvVP.yAxis;
     Vector3 lScreenRight = lInvVP.xAxis;
     lScreenRight *= lpDisplay->GetVirtualScreenSize().Y() / lpDisplay->GetVirtualScreenSize().X();
 
-    const Vector3 lRenderBase = lBasePosition + lScreenRight * lBaseOffset.GetX() + lScreenUp * lBaseOffset.GetY();
+    Vector3 lRenderBase = lBasePosition + lScreenRight * lBaseOffset.GetX() + lScreenUp * lBaseOffset.GetY();
 
-    const Vector3 lHDelta = lScreenRight * lfBarWidth;
-    const Vector3 lTopOfBar = lRenderBase + lScreenUp * lfBarHeight;
-    const Vector3 lMiddleOfBar = lRenderBase + lScreenUp * (lfBarHeight * 0.5f);
+    Vector3 lHDelta = lScreenRight * lfBarWidth;
+    Vector3 lTopOfBar = lRenderBase + lScreenUp * lfBarHeight;
+    Vector3 lMiddleOfBar = lRenderBase + lScreenUp * (lfBarHeight * 0.5f);
 
-    lpDisplay->DrawLine(lRenderBase, lTopOfBar, lBarScaleColour);
+    lpDisplay->DrawLine(lRenderBase, lRenderBase + lScreenUp * lfBarHeight, lBarScaleColour);
 
     lpDisplay->DrawLine(lRenderBase - lHDelta, lRenderBase + lHDelta, lBarScaleColour);
     lpDisplay->DrawLine(lTopOfBar - lHDelta, lTopOfBar + lHDelta, lBarScaleColour);
     lpDisplay->DrawLine(lMiddleOfBar - lHDelta, lMiddleOfBar + lHDelta, lBarScaleColour);
 
-    const f32 lfScaledReading = rw::math::fpu::Clamp(lfReading / lfReadingMax, 0.0f, 1.0f) * lfBarHeight;
+    f32 lfScaledReading = rw::math::fpu::Clamp(lfReading / lfReadingMax, 0.0f, 1.0f) * lfBarHeight;
 
-    const Vector3 lVDelta = lScreenUp * lfScaledReading;
-    const Vector3 lBarBL = lRenderBase - lHDelta;
-    const Vector3 lBarBR = lRenderBase + lHDelta;
-    const Vector3 lBarTR = lBarBR + lVDelta;
-    const Vector3 lBarTL = lBarBL + lVDelta;
+    Vector3 lVDelta = lScreenUp * lfScaledReading;
+    Vector3 lBarBL = lRenderBase - lHDelta;
+    Vector3 lBarBR = lRenderBase + lHDelta;
+    Vector3 lBarTR = lBarBR + lVDelta;
+    Vector3 lBarTL = lBarBL + lVDelta;
     lpDisplay->DrawSolidQuad(lBarBL, lBarBR, lBarTR, lBarTL, lBarMarkerColour);
 }
 

@@ -1,4 +1,5 @@
 // ARTIST 0x820C3B74..0x820C3CB3: the world constants, the text tables, then the network, power parking and camera constants.
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // its resource names stand ahead of the rwmath constants (0x820C3B20)
 #include "GameSource/World/BrnWorldSharedConstants.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #include "GameSource/Network/Parameters/BrnNetworkCarDeformAmount.h"   // 0x820C3B84

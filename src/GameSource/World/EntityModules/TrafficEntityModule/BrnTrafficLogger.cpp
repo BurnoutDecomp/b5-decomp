@@ -22,6 +22,7 @@
 
 #include <cstddef> // offsetof
 #include <cstring> // std::memset, std::memcpy
+#define CGS_ARTIST_FILE_BRNTRAFFICLOGGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficLogger.cpp"
 #define CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficEntityModule.h"
 
 namespace BrnTraffic
@@ -98,87 +99,83 @@ namespace BrnTraffic
         {
             CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_H, 2365);
 
-            const Param&           lrParam = lpModule->maParams[luParam];
+            const Param*           lpParam = &lpModule->maParams[luParam];
             HashBuffer::ParamData* lpData  = &lHashBuffer.maParamData[luParam];
 
-            if (!lrParam.IsAlive())
+            if (lpParam->IsAlive())
+            {
+                // Identity / behaviour: the flag byte keeps only ALIVE and IN_PURGATORY, the effect
+                // byte only its three history bits.
+                lpData->mxFlags        = static_cast<u8>(lpParam->mxFlags & (Param::E_FLAG_ALIVE | Param::E_FLAG_IN_PURGATORY));
+                lpData->mxEffectHist   = static_cast<u8>(lpParam->mxEffectAndHistoryState & 0x0E);
+                lpData->muHullIndex    = lpParam->muHullIndex;
+                lpData->muSectionIndex = lpParam->muSectionIndex;
+                lpData->miBehaviour    = lpParam->miBehaviour;
+                lpData->mfParamAlong   = lpParam->mfParamAlong;
+                lpData->mfTargetSpeed  = lpParam->mfTargetSpeed;
+                lpData->mfStopDist     = lpParam->mfStopDist;
+
+                // Queued plans: the type byte always, then the payload of that type. muDirection
+                // is never sampled; bytes a type does not use keep the 0xD2 fill.
+                for (u32 luPlan = 0; luPlan < KU_PARAM_NUM_PLANS; ++luPlan)
+                {
+                    lpData->maPlans[luPlan].muType = lpParam->maPlans[luPlan].muType;
+
+                    switch (lpParam->maPlans[luPlan].muType)
+                    {
+                    case ParamPlan::E_TYPE_NONE:
+                        break;
+
+                    case ParamPlan::E_TYPE_CHANGE_LANE:
+                        lpData->maPlans[luPlan].mChangeLaneData.muRungToCarryOut = lpParam->maPlans[luPlan].mChangeLaneData.muRungToCarryOut;
+                        // fall through: the section arm copies the same bytes of the union (0x8275E200..0x8275E214)
+
+                    case ParamPlan::E_TYPE_CHANGE_SECTION:
+                        lpData->maPlans[luPlan].mChangeSectionData.muNewHull    = lpParam->maPlans[luPlan].mChangeSectionData.muNewHull;
+                        lpData->maPlans[luPlan].mChangeSectionData.muNewSection = lpParam->maPlans[luPlan].mChangeSectionData.muNewSection;
+                        break;
+
+                    default:
+                        CGS_FAIL_STREAM_AT("Invalid param plan in log: " << static_cast<u32>(lpData->maPlans[luPlan].muType), CGS_ARTIST_FILE_BRNTRAFFICLOGGER_CPP, 433);
+                        break;
+                    }
+                }
+
+                // Parallel records sampled alongside the param.
+                const ParamNeedToSlowData* lpSlowData = &lpModule->maParamNeedToSlowData[luParam];
+                lpData->muParamInFront  = lpSlowData->muParamInFront;
+                lpData->mfNextParamDist = lpSlowData->mfNextParamDist;
+
+                const ParamListNode* lpNode = &lpModule->maParamListNodes[luParam];
+                lpData->muPrevParam      = lpNode->muPrevParam;
+                lpData->muNextParam      = lpNode->muNextParam;
+                lpData->mfListParamAlong = lpNode->mfParamAlong;
+
+                // The deterministic position goes in as (x, y, z, 0); the direction/acceleration
+                // quad is copied whole.
+                const ParamTransform* lpTransform = &lpModule->maParamTransforms[luParam];
+                lpData->mPos = Vector4(lpTransform->mPos[0], lpTransform->mPos[1], lpTransform->mPos[2], rw::math::vpu::GetVecFloat_Zero());
+                lpData->mDirAndAccel = lpTransform->mDirAndAccel;
+            }
+            else
             {
                 // Dead slot: record just a zero flag byte (the rest stays at the 0xD2 fill).
                 lpData->mxFlags = 0;
-                continue;
             }
-
-            // Identity / behaviour: the flag byte keeps only ALIVE and IN_PURGATORY, the effect
-            // byte only its three history bits.
-            lpData->mxFlags        = static_cast<u8>(lrParam.mxFlags & (Param::E_FLAG_ALIVE | Param::E_FLAG_IN_PURGATORY));
-            lpData->mxEffectHist   = static_cast<u8>(lrParam.mxEffectAndHistoryState & 0x0E);
-            lpData->muHullIndex    = lrParam.muHullIndex;
-            lpData->muSectionIndex = lrParam.muSectionIndex;
-            lpData->miBehaviour    = lrParam.miBehaviour;
-            lpData->mfParamAlong   = lrParam.mfParamAlong;
-            lpData->mfStopDist     = lrParam.mfStopDist;
-            lpData->mfTargetSpeed  = lrParam.mfTargetSpeed;
-
-            // Queued plans: the type byte always, then the payload of that type. muDirection
-            // is never sampled; bytes a type does not use keep the 0xD2 fill.
-            for (u32 luPlan = 0; luPlan < KU_PARAM_NUM_PLANS; ++luPlan)
-            {
-                const ParamPlan& lrPlan     = lrParam.maPlans[luPlan];
-                ParamPlan&       lrPlanData = lpData->maPlans[luPlan];
-                lrPlanData.muType = lrPlan.muType;
-
-                switch (lrPlan.muType)
-                {
-                case ParamPlan::E_TYPE_NONE:
-                    break;
-
-                case ParamPlan::E_TYPE_CHANGE_LANE:
-                    lrPlanData.mChangeLaneData.muRungToCarryOut = lrPlan.mChangeLaneData.muRungToCarryOut;
-                    lrPlanData.mChangeLaneData.muNewSection     = lrPlan.mChangeLaneData.muNewSection;
-                    lrPlanData.mChangeLaneData.muNeighbourData  = lrPlan.mChangeLaneData.muNeighbourData;
-                    break;
-
-                case ParamPlan::E_TYPE_CHANGE_SECTION:
-                    lrPlanData.mChangeSectionData.muNewSection = lrPlan.mChangeSectionData.muNewSection;
-                    lrPlanData.mChangeSectionData.muNewHull    = lrPlan.mChangeSectionData.muNewHull;
-                    break;
-
-                default:
-                    // The console appends the plan type (%d) to this message.
-                    CGS_FAIL("Invalid param plan in log: ");
-                    break;
-                }
-            }
-
-            // Parallel records sampled alongside the param.
-            const ParamNeedToSlowData& lrSlowData = lpModule->maParamNeedToSlowData[luParam];
-            lpData->muParamInFront  = lrSlowData.muParamInFront;
-            lpData->mfNextParamDist = lrSlowData.mfNextParamDist;
-
-            const ParamListNode& lrNode = lpModule->maParamListNodes[luParam];
-            lpData->muNextParam      = lrNode.muNextParam;
-            lpData->muPrevParam      = lrNode.muPrevParam;
-            lpData->mfListParamAlong = lrNode.mfParamAlong;
-
-            // The deterministic position goes in as (x, y, z, 0); the direction/acceleration
-            // quad is copied whole.
-            const ParamTransform& lrTransform = lpModule->maParamTransforms[luParam];
-            lpData->mPos = Vector4(lrTransform.mPos, 0.0f);
-            lpData->mDirAndAccel = lrTransform.mDirAndAccel;
         }
 
         // ---- static (parked) params -----------------------------------------
         for (u32 luParam = 0; luParam < KU_MAX_STATIC_TRAFFIC; ++luParam)
         {
-            const StaticTrafficParam&    lrParam = lpModule->maStaticTrafficParams[luParam];
+            const StaticTrafficParam*    lpParam = &lpModule->maStaticTrafficParams[luParam];
             HashBuffer::StaticParamData* lpData  = &lHashBuffer.maStaticParamData[luParam];
 
-            if (lrParam.IsAlive())
+            if (lpParam->IsAlive())
             {
-                lpData->mxFlags                    = static_cast<u8>(lrParam.mxFlags & StaticTrafficParam::E_FLAG_ALIVE);
-                lpData->muHullIndex                = lrParam.muHull;
-                lpData->muStaticTrafficIndexOnHull = lrParam.muStaticTrafficIndexOnHull;
-                lpData->muVehicleType              = lrParam.muVehicleType;
+                lpData->mxFlags                    = static_cast<u8>(lpParam->mxFlags & StaticTrafficParam::E_FLAG_ALIVE);
+                lpData->muHullIndex                = lpParam->muHull;
+                lpData->muStaticTrafficIndexOnHull = lpParam->muStaticTrafficIndexOnHull;
+                lpData->muVehicleType              = lpParam->muVehicleType;
             }
             else
             {
@@ -224,37 +221,40 @@ namespace BrnTraffic
         {
             const Hull*                 lpHull        = lpModule->GetHull(lpModule->mActiveHulls[luActiveHull]);
             const HullRuntime*          lpHullRuntime = lpModule->GetHullRuntime(lpModule->mActiveHulls[luActiveHull]);
-            HashBuffer::ActiveHullData* lpData        = &lHashBuffer.maActiveHullData[luActiveHull];
+            HashBuffer::ActiveHullData* lpHullData        = &lHashBuffer.maActiveHullData[luActiveHull];
 
-            lpData->muHullIndex    = lpModule->mActiveHulls[luActiveHull];
-            lpData->muNumJunctions = lpHull->muNumJunctions;
-            lpData->muNumStopLines = lpHull->muNumStoplines;
+            lpHullData->muHullIndex    = lpModule->mActiveHulls[luActiveHull];
+            lpHullData->muNumJunctions = lpHull->muNumJunctions;
+            lpHullData->muNumStopLines = lpHull->muNumStoplines;
 
             for (u32 luJunction = 0; luJunction < lpHull->muNumJunctions; ++luJunction)
             {
-                lpData->mauJunctionStates[luJunction] = lpHullRuntime->GetJunctionCurrentStates()[luJunction];
+                lpHullData->mauJunctionStates[luJunction] = lpHullRuntime->GetJunctionCurrentStates()[luJunction];
             }
 
             // Stopline red-state packed into a 64-bit mask, one bit per stopline.
-            lpData->mxStopLineStates = 0;
+            u64 lxMask = 1;
+            lpHullData->mxStopLineStates = 0;
             for (u32 luStopline = 0; luStopline < lpHull->muNumStoplines; ++luStopline)
             {
                 if (lpHullRuntime->IsStoplineRed(luStopline))
                 {
-                    lpData->mxStopLineStates |= (static_cast<u64>(1) << luStopline);
+                    lpHullData->mxStopLineStates |= lxMask;
                 }
+                lxMask <<= 1;
             }
 
             // The whole section-span occupancy table (256 u16 == 0x200 bytes).
-            std::memcpy(lpData->mauSectionSpanVehicleCount,
+            std::memcpy(lpHullData->mauSectionSpanVehicleCount,
                         lpHullRuntime->mauSectionSpanVehicleCount,
-                        sizeof(lpData->mauSectionSpanVehicleCount));
+                        sizeof(lpHullData->mauSectionSpanVehicleCount));
         }
 
         // Fold the CRC-32 of the whole snapshot to 16 bits.
         const u32 luHash32 = CgsContainers::CgsHash::CalculateHash(
             reinterpret_cast<char*>(&lHashBuffer), static_cast<int>(sizeof(HashBuffer)));
-        return static_cast<u16>((luHash32 >> 16) ^ luHash32);
+        const u16 luHash   = static_cast<u16>((luHash32 >> 16) ^ luHash32);
+        return luHash;
     }
 }
 

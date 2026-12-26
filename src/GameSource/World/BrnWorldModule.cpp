@@ -1,6 +1,7 @@
 // BrnWorld::WorldModule: native lifecycle, update, dispatch, and folded bridges.
 // ARTIST controls the member stores, virtual slots, and native operations.
 // The corresponding header records the contained layout dependencies.
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // its resource names stand ahead of the rwmath constants (0x820CA130)
 #include "GameSource/World/BrnWorldModule.h"   // first: ARTIST 0x82CD2888..0x82CD28E0 opens with this header's constants
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"   // CgsGraphics::ShaderConstantTable

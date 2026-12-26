@@ -23,6 +23,7 @@
 #define CGS_ARTIST_FILE_BURNOUTCONSTANTS_H "..\\..\\..\\GameSource\\BurnoutConstants.h"
 #define CGS_ARTIST_FILE_CGSENTITYID_H "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
 #define CGS_ARTIST_FILE_BRNTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // first: its resource names stand ahead of the rwmath constants (0x820BA220..0x820BA238)
 #include "rw/math/fpu/trig.h"   // rw::math::fpu::DegToRad (KF_TRAFFIC_AVOIDANCE_FEELERS_ANGLE)
 
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"                   // CgsCore::KF_MPH_TO_MPS / KF_MPS_TO_MPH (the namespace-scope constants below)
@@ -1520,7 +1521,7 @@ void SetGlassFractureConstants( f32 lfFractureStrength,
 //   G6 BrnBlobbyShadowBuffer::AddShadow -- main-view producer recovered from the ARTIST
 //      VehicleTypeRuntime bounds, vehicle transform and optional physics road-test normal;
 //   G7 RenderTrafficLightCoronas' replay-playback source (the serialiser at module +0x724C0).
-// PreDispatchUpdate is otherwise real, including the FastBitArray duplicate suppression and the
+// PreDispatchUpdate is otherwise real, including the alive test of each entity and the
 // species-dispatched liveness predicate; GenerateDispatchLists submits vehicle coronas;
 // RenderTrafficCar's entry gates, asset/spec resolution, paint colour, body transform, shader
 // constants 20/21/22/23/24/26, body-part loop and wheel loop are real.
@@ -4345,7 +4346,7 @@ void TrafficEntityModule::GeneratePotentialLeapedAndStompedCarsOutput(
         // 0x8271F4BC..0x8271F4C8 `mfocrf ; extrwi 1,24 ; bne` is the mask's GetBool.
         VecFloat lfT0;
         VecFloat lfT1;
-        if (CgsNumeric::SolveQuadratic(-4.905f,
+        if (CgsNumeric::SolveQuadratic(-0.5f * KF_GRAVITY,
                                        lpPlayerRaceCarState->mLinearVelocity.GetY(),
                                        lfGroundHeight,
                                        lfT0, lfT1).GetBool())
@@ -10157,10 +10158,10 @@ void TrafficEntityModule::UpdateJunctions()
                 for (u32 luStopLine = 0; luStopLine < lpLight->muNumStopLines; ++luStopLine)
                 {
                     const u32 luStopLineHull  = lpLight->mauStopLineHulls[luStopLine];
-                    const u32 luStopLineIndex = lpLight->mauStopLineIds[luStopLine];
                     HullRuntime* const lpStopLineHullRuntime = GetHullRuntimeSafe(luStopLineHull);
                     if (lpStopLineHullRuntime != NULL)
                     {
+                        const u32 luStopLineIndex = lpLight->mauStopLineIds[luStopLine];
                         lpStopLineHullRuntime->SetStoplineRed(luStopLineIndex, lbLightIsRed);
                     }
                 }
@@ -12084,13 +12085,21 @@ void TrafficEntityModule::UpdateParams_PrecalcBehaviourParams(u32 luParam,
 // Retail adds the divergent-behaviour head arm.
 // ----------------------------------------------------------------------------
 bool TrafficEntityModule::DoesParamNeedToStopForStopline(u32 luParam,
-                                                         u32 luSectionIndex,
+                                                         u32 luSection,
                                                          const Section* lpSection,
                                                          const Hull* lpHull,
                                                          f32* lpfOutStopDist) const
 {
-    CGS_ASSERT(lpHull->GetSection(luSectionIndex) == lpSection,
-               "lpHull->GetSection( luSection ) == lpSection");             // .cpp 11698
+    u32 luCachedStopline;
+    u32 luStopline;
+    f32 lfDistFromEndOfSection;
+    f32 lfParamAlongSection;
+    f32 lfStoplineParam;
+    u32 luStoplineSegment;
+    f32 lfStopLineAlongSection;
+    f32 lfCarFromStopLine;
+
+    CGS_ASSERT_AT(lpHull->GetSection(luSection) == lpSection, "lpHull->GetSection( luSection ) == lpSection", CGS_ARTIST_FILE, 11698);
     CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_H, 2365);         // .h 2365
 
     Param* const lpParam = const_cast<Param*>(&maParams[luParam]);
@@ -12098,7 +12107,7 @@ bool TrafficEntityModule::DoesParamNeedToStopForStopline(u32 luParam,
     // 0x82724A90..0x82724AE8 -- a slammed or extreme-swerving car ignores stop lines.
     if (mbAllowDivergentBehaviour)
     {
-        const Vehicle* const lpVehicle = GetVehicle(luParam);
+        const Vehicle* lpVehicle = GetVehicle(luParam);
         if (lpVehicle->IsAlive() &&
             (lpVehicle->IsRecoveringFromSlam() || lpVehicle->IsExtremeSwerving()))
         {
@@ -12106,142 +12115,130 @@ bool TrafficEntityModule::DoesParamNeedToStopForStopline(u32 luParam,
         }
     }
 
-    u32 luStopline      = lpParam->muNextStopLineIndex;
-    f32 lfStoplineParam = lpParam->mfNextStopLineParam;
-    u32 luStoplineSegment;
+    luCachedStopline = lpParam->muNextStopLineIndex;
 
-    if (luStopline == KU_UNKNOWN_STOPLINE || lfStoplineParam <= lpParam->mfParamAlong)
+    if (luCachedStopline != KU_UNKNOWN_STOPLINE && lpParam->mfNextStopLineParam > lpParam->GetParamAlong())
     {
-        luStopline = lpSection->FindNextStopLineIndex(lpParam->mfParamAlong, lpHull);
+        // 0x82724B1C -- the cached param is the 8.8 value in float form, so its integer part is the segment.
+        luStopline        = luCachedStopline;
+        lfStoplineParam   = lpParam->mfNextStopLineParam;
+        luStoplineSegment = static_cast<u32>(lfStoplineParam);
+    }
+    else
+    {
+        luStopline = lpSection->FindNextStopLineIndex(lpParam->GetParamAlong(), lpHull);
 
-        if (luStopline == KU_INVALID_STOPLINE)
+        if (luStopline != KU_INVALID_STOPLINE)
         {
-            lfStoplineParam   = rw::math::fpu::MAX_FLOAT;
-            luStoplineSegment = 0xFFFFFFFFu;
+            const StopLine* lpStopline = lpHull->GetStopLine(luStopline);
+            lfStoplineParam   = StopLine::ConvertToFloat(lpStopline->GetParameterAlongSection());
+            luStoplineSegment = lpStopline->GetSegmentAlongSection();
         }
         else
         {
-            const StopLine* const lpStopline = lpHull->GetStopLine(luStopline);
-            lfStoplineParam   = StopLine::ConvertToFloat(lpStopline->GetParameterAlongSection());
-            luStoplineSegment = lpStopline->GetSegmentAlongSection();
+            lfStoplineParam   = rw::math::fpu::MAX_FLOAT;
+            luStoplineSegment = 0xFFFFFFFFu;
         }
 
         lpParam->mfNextStopLineParam = lfStoplineParam;
         lpParam->muNextStopLineIndex = static_cast<u8>(luStopline);
     }
-    else
-    {
-        // 0x82724B70 -- the cached param is the 8.8 value in float form, so its integer part
-        // is the segment (the console re-reads the same stack slot's high word).
-        luStoplineSegment = static_cast<u32>(lfStoplineParam);
-    }
 
-    CGS_ASSERT(lpHull->GetSection(luSectionIndex) == lpSection,
-               "lpHull->GetSection( luSection ) == lpSection");             // .cpp 11751
+    CGS_ASSERT_AT(lpHull->GetSection(luSection) == lpSection, "lpHull->GetSection( luSection ) == lpSection", CGS_ARTIST_FILE, 11751);
 
-    const f32* const lpafRungLengths = lpHull->GetRungLengthsForSection(luSectionIndex);
-
-    f32 lfStopLineAlongSection = 0.0f;
+    const f32* lpafRungLengths = lpHull->GetRungLengthsForSection(luSection);
 
     if (luStopline != KU_INVALID_STOPLINE)
     {
         CGS_ASSERT_AT(luStopline != KU_UNKNOWN_STOPLINE, "luStopline != KU_UNKNOWN_STOPLINE", CGS_ARTIST_FILE, 11755);
 
-        const HullRuntime* const lpHullRuntime = GetHullRuntime(lpParam->muHullIndex);
+        const HullRuntime* lpHullRuntime = GetHullRuntime(lpParam->muHullIndex);
         if (!lpHullRuntime->IsStoplineRed(luStopline))
         {
             return false;
         }
 
-        lfStopLineAlongSection =
-            lpSection->CalcDistanceAlongSection(lfStoplineParam, luStoplineSegment, lpafRungLengths);
-        CGS_ASSERT(lfStopLineAlongSection >= -0.1f,
-                   "Stopline is at a negative position along is section");  // .cpp 11764
+        lfStopLineAlongSection = lpSection->CalcDistanceAlongSection(lfStoplineParam, luStoplineSegment, lpafRungLengths);
+        CGS_ASSERT_STREAM_AT(lfStopLineAlongSection >= -0.1f, "Stopline is at a negative position along is section", CGS_ARTIST_FILE, 11764);
     }
     else
     {
-        // 0x82724D04 -- nothing on this section, so look one section down each queued plan.
-        const f32 lfDistFromEndOfSection =
-            lpSection->CalcDistanceFromEndOfSection(lpParam->mfParamAlong, lpParam->muCurrentSegment,
-                                                    lpafRungLengths);
-        CGS_ASSERT(lfDistFromEndOfSection >= -0.1f,
-                   "Param is well beyond the end of its section");          // .cpp 11770
+        // 0x82724C9C -- nothing on this section, so look one section down each queued plan.
+        lfDistFromEndOfSection = lpSection->CalcDistanceFromEndOfSection(lpParam->GetParamAlong(), lpParam->muCurrentSegment, lpafRungLengths);
+        CGS_ASSERT_STREAM_AT(lfDistFromEndOfSection >= -0.1f, "Param is well beyond the end of its section", CGS_ARTIST_FILE, 11770);
 
         if (lfDistFromEndOfSection >= KF_STOP_LINE_REACTION_DISTANCE)
         {
             return false;
         }
 
+        const StopLine* lpStopline = NULL;
+        f32             lfDistFromStartOfSection;
+
+        lfStopLineAlongSection = lpSection->mfLength;
+
         for (u32 luPlan = 0; luPlan < KU_PARAM_NUM_PLANS; ++luPlan)
         {
-            const ParamPlan* const lpPlan = GetParamPlan(luParam, luPlan);
-            CGS_ASSERT_AT(lpPlan != 0, "lpPlan", CGS_ARTIST_FILE, 11781);                              // .cpp 11781
+            const ParamPlan* lpPlan = GetParamPlan(luParam, luPlan);
+            CGS_ASSERT_AT(lpPlan, "lpPlan", CGS_ARTIST_FILE, 11781);
 
-            if (lpPlan->muType != ParamPlan::E_TYPE_CHANGE_SECTION ||
-                lpPlan->mChangeSectionData.muNewHull == KU_INVALID_HULL)
+            if (lpPlan->muType == ParamPlan::E_TYPE_CHANGE_SECTION &&
+                lpPlan->mChangeSectionData.muNewHull != KU_INVALID_HULL)
             {
-                if (lpPlan->muType == ParamPlan::E_TYPE_NONE)
+                const Hull*    lpNextHull    = GetHull(lpPlan->mChangeSectionData.muNewHull);
+                u32            luNextSection = lpPlan->mChangeSectionData.muNewSection;
+                const Section* lpNextSection = lpNextHull->GetSection(luNextSection);
+
+                luStopline = lpNextSection->FindNextStopLineIndex(0.0f, lpNextHull);
+                if (luStopline != KU_INVALID_STOPLINE)
                 {
-                    return false;
+                    const HullRuntime* lpNextHullRuntime = GetHullRuntimeSafe(lpPlan->mChangeSectionData.muNewHull);
+                    if (lpNextHullRuntime == NULL || !lpNextHullRuntime->IsStoplineRed(luStopline))
+                    {
+                        return false;
+                    }
+
+                    lpStopline      = lpNextHull->GetStopLine(luStopline);
+                    lfStoplineParam = StopLine::ConvertToFloat(lpStopline->GetParameterAlongSection());
+                    lfDistFromStartOfSection = lpNextSection->CalcDistanceAlongSection(
+                        lfStoplineParam, lpStopline->GetSegmentAlongSection(), lpNextHull->GetRungLengthsForSection(luNextSection));
+                    CGS_ASSERT_STREAM_AT(lfDistFromStartOfSection >= -0.1f, "Stopline is at a negative position along is section", CGS_ARTIST_FILE, 11805);
+
+                    lfStopLineAlongSection += lfDistFromStartOfSection;
+                    break;
                 }
-                continue;
             }
-
-            const Hull* const    lpNextHull    = GetHull(lpPlan->mChangeSectionData.muNewHull);
-            const Section* const lpNextSection =
-                lpNextHull->GetSection(lpPlan->mChangeSectionData.muNewSection);
-
-            luStopline = lpNextSection->FindNextStopLineIndex(0.0f, lpNextHull);
-            if (luStopline == KU_INVALID_STOPLINE)
-            {
-                continue;
-            }
-
-            const HullRuntime* const lpNextHullRuntime =
-                GetHullRuntimeSafe(lpPlan->mChangeSectionData.muNewHull);
-            if (lpNextHullRuntime == 0 || !lpNextHullRuntime->IsStoplineRed(luStopline))
+            else if (lpPlan->muType == ParamPlan::E_TYPE_NONE)
             {
                 return false;
             }
-
-            const StopLine* const lpStopline = lpNextHull->GetStopLine(luStopline);
-            lfStoplineParam = StopLine::ConvertToFloat(lpStopline->GetParameterAlongSection());
-
-            lfStopLineAlongSection = lpNextSection->CalcDistanceAlongSection(
-                lfStoplineParam, lpStopline->GetSegmentAlongSection(),
-                lpNextHull->GetRungLengthsForSection(lpPlan->mChangeSectionData.muNewSection));
-            CGS_ASSERT(lfStopLineAlongSection >= -0.1f,
-                       "Stopline is at a negative position along is section");   // .cpp 11805
-
-            lfStopLineAlongSection += lpSection->mfLength;
-            break;
         }
 
-        if (luStopline == KU_INVALID_STOPLINE)
+        if (lpStopline == NULL)
         {
             return false;
         }
     }
 
-    CGS_ASSERT(lpHull->GetSection(luSectionIndex) == lpSection,
-               "lpHull->GetSection( luSection ) == lpSection");             // .cpp 11827
+    CGS_ASSERT_AT(lpHull->GetSection(luSection) == lpSection, "lpHull->GetSection( luSection ) == lpSection", CGS_ARTIST_FILE, 11827);
 
-    const f32 lfParamAlongSection =
-        lpSection->CalcDistanceAlongSection(lpParam->mfParamAlong, lpParam->muCurrentSegment,
-                                            lpafRungLengths);
-    CGS_ASSERT(lfParamAlongSection >= -0.1f,
-               "Param is at a negative position along is section");         // .cpp 11829
+    lfParamAlongSection = lpSection->CalcDistanceAlongSection(lpParam->GetParamAlong(), lpParam->muCurrentSegment,
+                                                              lpHull->GetRungLengthsForSection(luSection));
+    CGS_ASSERT_STREAM_AT(lfParamAlongSection >= -0.1f,
+                         "Param is at a negative position along is section. t=" << lpParam->GetParamAlong(), CGS_ARTIST_FILE, 11829);
 
-    const f32 lfCarFromStopLine = lfStopLineAlongSection - lfParamAlongSection;
-    CGS_ASSERT(lfCarFromStopLine >= 0.0f, "Next stopline was behind param"); // .cpp 11832
+    lfCarFromStopLine = lfStopLineAlongSection - lfParamAlongSection;
+    CGS_ASSERT_STREAM_AT(lfCarFromStopLine >= 0.0f,
+                         "Next stopline was behind param: dist=" << lfCarFromStopLine << ", stopline=" << lfStopLineAlongSection
+                                                                 << ", param=" << lfParamAlongSection, CGS_ARTIST_FILE, 11832);
 
-    if (lfCarFromStopLine >= KF_STOP_LINE_REACTION_DISTANCE)
+    if (lfCarFromStopLine < KF_STOP_LINE_REACTION_DISTANCE)
     {
-        return false;
+        *lpfOutStopDist = lfCarFromStopLine;
+        return true;
     }
 
-    *lpfOutStopDist = lfCarFromStopLine;
-    return true;
+    return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -13711,7 +13708,7 @@ void TrafficEntityModule::UpdateTrailers_MoveToCab(u32 luTrailer)
 // PreDispatchUpdate  @ 0x8274D900 (DWARF BrnTrafficEntityModule.cpp:13736)
 //
 // Keep the visible traffic vehicles that are inside the render cull radius and not about to die, nearest first,
-// up to muMaxVehiclesToRender. The rendered-last-frame set drops an id seen twice. X360 only: in replay playback
+// up to muMaxVehiclesToRender. Ids whose vehicle is no longer alive are skipped. X360 only: in replay playback
 // the vehicles come from the recorded frame. mLOD is written afterwards by WorldModule::CalculateVehicleLODs.
 // ============================================================================
 void
@@ -13733,7 +13730,7 @@ TrafficEntityModule::PreDispatchUpdate( const BrnTrafficIO::InputBuffer_PreDispa
         {
             u32 luVehicleIndex = lpInput->maTrafficEntityIds[ luIndex ].GetEntityIndex();
 
-            if ( !mVehicleSoaData.mVehiclesRenderedLastFrame.IsBitSet( luVehicleIndex ) )
+            if ( mVehicleSoaData.mAliveVehicles.IsBitSet( luVehicleIndex ) )   // 0x8274DB58..0x8274DB9C: this + 0x282D0
             {
                 Vector3 lPosition    = GetVehicleTransform( luVehicleIndex ).Pos();
                 f32     lfDistanceSq = rw::math::vpu::MagnitudeSquared( lPosition - lCameraPosition );
@@ -13792,10 +13789,11 @@ TrafficEntityModule::PreDispatchUpdate( const BrnTrafficIO::InputBuffer_PreDispa
     else
     {
         typedef CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES> TrafficBitArray;
-        const TrafficBitArray* lpAliveVehicles = &mTrafficEntitySerialiser.GetStaticLayout()->mVehicleUpdateBits;
+        const TrafficBitArray* lpAliveVehicles = &static_cast<const BrnReplays::TrafficEntitySerialiser&>( mTrafficEntitySerialiser ).GetStaticLayout()->mVehicleUpdateBits;   // the const overload, 0x82707090
         CGS_ASSERT_AT( lpAliveVehicles != 0, "lpAliveVehicles", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 13944 );
 
-        for ( TrafficBitArray::Iterator lItVehicle = lpAliveVehicles->Begin(); lItVehicle != 600; ++lItVehicle )
+        TrafficBitArray::Iterator lItVehicle;
+        for ( lItVehicle = lpAliveVehicles->Begin(); lItVehicle != lpAliveVehicles->End(); ++lItVehicle )
         {
             u32      luVehicleIndex = lItVehicle.GetIndex();
             Vector3  lPosition      = mTrafficEntitySerialiser.GetVehicleTransform( luVehicleIndex )->mTransform.Pos();
@@ -17062,10 +17060,10 @@ inline VecFloat TrafficEntityModule::Avoidance_CalculatePassingScore(Vector3 lPo
         Vector2 lRelativeVelocity2D;
         Convert3DVectorTo2D(lRelativePosition, lRelativePosition2D);
         Convert3DVectorTo2D(lRelativeVelocity, lRelativeVelocity2D);
-        lfPassingSpace = Avoidance_CalculateDistancePosVelToOrigin(lRelativePosition2D, lRelativeVelocity2D);
+        lfPassingSpace = rw::math::vpu::Abs(Avoidance_CalculateDistancePosVelToOrigin(lRelativePosition2D, lRelativeVelocity2D));
     }
 
-    lfPassingScore      = GetAvoidPassMaxDistance() - rw::math::vpu::Min(rw::math::vpu::Abs(lfPassingSpace), GetAvoidPassMaxDistance());
+    lfPassingScore      = GetAvoidPassMaxDistance() - rw::math::vpu::Min(lfPassingSpace, GetAvoidPassMaxDistance());
     lfTimeToImpactScore = (GetAvoidPassImpactTimeMax() - lfTimeToImpact) * GetAvoidPassImpactTimeScoreFactor();
 
     VecFloat lfTotalScore = lfPassingScore + lfTimeToImpactScore;
@@ -17142,8 +17140,15 @@ void TrafficEntityModule::Avoidance_GetBestVehicleDirection(u32 luVehicle, Vecto
     Vector3  laFeelerVelocity[KI_TRAFFIC_AVOIDANCE_FEELERS];
     VecFloat lafFeelerScore[KI_TRAFFIC_AVOIDANCE_FEELERS];
     VecFloat lafOffcourseScore[KI_TRAFFIC_AVOIDANCE_FEELERS];
+    f32      laDEBUG_PassScore[KI_TRAFFIC_AVOIDANCE_FEELERS];
+    for (s32 liDEBUG_Index = 0; liDEBUG_Index < KI_TRAFFIC_AVOIDANCE_FEELERS; ++liDEBUG_Index)
+    {
+        laDEBUG_PassScore[liDEBUG_Index] = 0.0f;
+    }
+
     s32      liBestFeeler      = 0;
     VecFloat lfBestFeelerScore = KF_MAX_FLOAT;
+    VecFloat lfBestDotFeelerDir;
     s32      liFeelerIndex;
     u32      luCachedIndex;
     u32      luCachedStructIndex;
@@ -17176,7 +17181,8 @@ void TrafficEntityModule::Avoidance_GetBestVehicleDirection(u32 luVehicle, Vecto
 
             for (liFeelerIndex = 0; liFeelerIndex < KI_TRAFFIC_AVOIDANCE_FEELERS; ++liFeelerIndex)
             {
-                VecFloat lfPassingScore = Avoidance_CalculatePassingScore(lPosition, laFeelerVelocity[liFeelerIndex],
+                VecFloat lfPassingScore;
+                lfPassingScore = Avoidance_CalculatePassingScore(lPosition, laFeelerVelocity[liFeelerIndex],
                                                                           lCachedPosition, lCachedVelocity,
                                                                           lpCachedCollidableInfo->mHalfLengths[luCachedStructIndex],
                                                                           lpCachedCollidableInfo->mHalfWidths[luCachedStructIndex]);
@@ -17188,7 +17194,7 @@ void TrafficEntityModule::Avoidance_GetBestVehicleDirection(u32 luVehicle, Vecto
     for (liFeelerIndex = 0; liFeelerIndex < KI_TRAFFIC_AVOIDANCE_FEELERS; ++liFeelerIndex)
     {
         VecFloat lfOffcourse = lafOffcourseScore[liFeelerIndex];
-        lafFeelerScore[liFeelerIndex] += lfOffcourse;
+        lafFeelerScore[liFeelerIndex] = lafFeelerScore[liFeelerIndex] + lfOffcourse;
 
         if (lfBestFeelerScore > lafFeelerScore[liFeelerIndex])
         {

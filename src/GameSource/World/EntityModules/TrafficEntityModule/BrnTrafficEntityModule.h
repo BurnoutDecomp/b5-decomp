@@ -17,6 +17,7 @@
 // =============================================================================
 
 // The order is ARTIST's: both traffic unities' start-up tables run these headers' constants in this sequence (0x82CD22B0..0x82CD2318).
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // its resource names stand ahead of the rwmath constants (0x820BA220, 0x820C0B70)
 #include "GameSource/World/BrnWorldSharedConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
@@ -69,15 +70,17 @@
 #include "GameSource/Replays/Stream/BrnReplayStreamHeader.h"         // 0x820BA3E8
 #include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"    // reads 0x820BA2A4
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"        // the vehicle physics constants, 0x820BA3F0
+#include "GameSource/PhysicsConstants.h"             // KF_GRAVITY, 0x820BA4A0
 #include "GameSource/Director/Camera/Camera.h"      // BrnDirector::Camera::Camera (mCameraLastFrame, DWARF :881)
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"   // 0x820BA4AC, then the joint stress limits, then the tweak constants
 #include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"          // Vehicle, VehicleAxles, VehicleSoaData
+#include "SDKs/Packages/ICE/ICEMath.hpp"                             // 0x820BA624
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficPhysicsInfo.h"   // KF_VEHICLE_IS_STUCK_TIME, 0x820BA62C, ahead of the ICE menus
 #include "SDKs/Packages/ICE/ICEController.hpp"
 #include "GameSource/Replays/Serialisers/BrnReplayTrafficEntitySerialiser.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficParam.h"            // Param, ParamSoaData, ParamTransform, ParamListNode, ParamNeedToSlowData
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficRaceCarCache.h"     // RaceCarStateData
-#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficPhysicsInfo.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficPhysicalVehicleInfo.h" // PhysicalVehicleInfo
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficStaticParam.h"      // StaticTrafficParam
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.h"
