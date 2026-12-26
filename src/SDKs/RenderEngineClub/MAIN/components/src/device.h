@@ -384,6 +384,13 @@ namespace renderengine
         static void UnSetResource(const VertexDescriptorData* lpDescriptor);
         static void UnSetResource(const ProgramBufferData* lpProgram);
 
+        // DWARF Device::SetNumVSyncToWait, expanded in BrnRendererModule::Render (ARTIST 0x8240C3DC..0x8240C408).
+        static void SetNumVSyncToWait(u32 luNumVSyncs)
+        {
+            m_parameterCopy.numVsyncs = luNumVSyncs;
+            D3DDevice_SetRenderState_PresentInterval(gpD3DDevice, luNumVSyncs);
+        }
+
     protected:
         // ARTIST 8240C404 updates m_parameterCopy.numVsyncs from Render.
         friend class ::BrnRendererModule;

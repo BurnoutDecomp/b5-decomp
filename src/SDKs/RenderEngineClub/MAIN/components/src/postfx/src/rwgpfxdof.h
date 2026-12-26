@@ -59,6 +59,15 @@ namespace postfx
                 m_dofAmount      = 1.0f;
                 m_blurRadius     = 4.5f;
             }
+
+            // DWARF rwgpfxdof.h, PS3 lines :57..:87, expanded in BrnRendererModule::Render (ARTIST 0x8240D950..0x8240D990).
+            void SetFocalNearPlane(f32 plane)      { m_focalPlanes[0] = plane; }
+            void SetFocalPlane1(f32 plane)         { m_focalPlanes[1] = plane; }
+            void SetFocalPlane2(f32 plane)         { m_focalPlanes[2] = plane; }
+            void SetFocalFarPlane(f32 plane)       { m_focalPlanes[3] = plane; }
+            void SetProjectionNearPlane(f32 plane) { m_projNearPlane = plane; }
+            void SetProjectionFarPlane(f32 plane)  { m_projFarPlane = plane; }
+            void SetDofAmount(f32 amount)          { m_dofAmount = amount; }
         };
 
         // The effect's construction parameters (DWARF DepthOfField::Parameters); its leading member

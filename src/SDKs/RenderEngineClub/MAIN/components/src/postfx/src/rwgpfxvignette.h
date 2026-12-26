@@ -92,6 +92,22 @@ namespace postfx
             {
             }
 
+            // DWARF rwgpfxvignette.h:53..:79, expanded in BrnRendererModule::Render (ARTIST 0x8240D828..0x8240D8C4).
+            void SetSharpness(f32 sharpness) { m_gradientScalars.SetX(sharpness); }
+            void SetAngle(f32 angle) { m_gradientScalars.SetY(angle); }
+            void SetInnerColour(rw::math::vpu::Vector4::InParam colour) { m_innerColour = colour; }
+            void SetOuterColour(rw::math::vpu::Vector4::InParam colour) { m_outerColour = colour; }
+            void SetCenter(rw::math::vpu::Vector2::InParam center)
+            {
+                m_centerScale.SetX(center.X());
+                m_centerScale.SetY(center.Y());
+            }
+            void SetAmount(rw::math::vpu::Vector2::InParam amount)
+            {
+                m_centerScale.SetZ(amount.X());
+                m_centerScale.SetW(amount.Y());
+            }
+
             rw::math::vpu::Vector4 m_gradientScalars;   // +0x00  rwgpfxvignette.h:40
             rw::math::vpu::Vector4 m_innerColour;       // +0x10  rwgpfxvignette.h:41
             rw::math::vpu::Vector4 m_outerColour;       // +0x20  rwgpfxvignette.h:42

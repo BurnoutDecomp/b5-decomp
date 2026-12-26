@@ -487,7 +487,7 @@ namespace CgsGui
                         liResponseEventId == static_cast<s32>(lBundle.muRequestId))
                     {
                         CGS_ASSERT_AT(lBundle.mbLoaded == false, "lBundle.mbLoaded == false", CGS_ARTIST_FILE, 329);
-                        if (lpAcquireResponse->GetHandle() != CgsResource::NULLResourceHandle)
+                        if (!(lpAcquireResponse->GetHandle() == CgsResource::NULLResourceHandle))
                         {
                             lBundle.mbParsed        = true;
                             lBundle.mbLoaded        = true;

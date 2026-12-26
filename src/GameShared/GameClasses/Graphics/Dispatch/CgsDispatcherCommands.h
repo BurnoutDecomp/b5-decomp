@@ -127,7 +127,7 @@ struct DrawRenderable : public DispatchCommand
     static void SetPreZAlpha(bool enabled) { sbPreZAlpha = enabled; }
     static void SetPreZNearThreshold(f32 distance)
     {
-        sPreZNearThreshold.mV = __vspltw(__lvlx(&distance, 0), 0);
+        sPreZNearThreshold = rw::math::vpu::VecFloat(distance);
     }
 
     // ARTIST 827FA0D0. Header word 1 packs opaque list, transparent list,
@@ -192,8 +192,14 @@ struct DrawRenderableMesh : public DispatchCommand
 
     static void SetMaterialShadowingAddress(u32 luAddress) { su32MaterialShadowingAddress = luAddress; }
 
+    // CgsDispatcherCommands.h:305 / :311, expanded in BrnRendererModule::Render (ARTIST 0x8240C0E4 / 0x8240C0F8).
+    static void SetOcclusionManager(OcclusionCullManager* lpOcclusionManager) { spOcclusionCullManager = lpOcclusionManager; }
+    static void SetOcclusionCullIndexCountThreshold(u32 luThreshold) { suOcclusionCullIndexCountThreshold = luThreshold; }
+
 private:
     friend class DispatchList;
+    static OcclusionCullManager* spOcclusionCullManager;        // 0x83010FAC
+    static u32 suOcclusionCullIndexCountThreshold;              // 0x83010FB0
     static u32 su32MaterialShadowingAddress;
 };
 

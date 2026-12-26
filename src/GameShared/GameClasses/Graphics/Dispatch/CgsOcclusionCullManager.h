@@ -113,6 +113,9 @@ namespace CgsGraphics
         void RenderOccludeeBoundingBox(const rw::math::vpu::Matrix44* lpWorldViewProjection,
                                        const Matrix44& lBoxMatrix);
 
+        // DWARF CgsOcclusionCullManager.h:164 / :193, expanded in BrnRendererModule::Render (ARTIST 0x8240C154..0x8240C178, 0x8240C1FC..0x8240C210).
+        void SetOccludeeNearClipOffset(f32 lfOffset) { mNearClipOffset.SetZ(lfOffset); }
+        void SetViewProjectionMatrix(Matrix44::InParam lViewProjectionMatrix) { mViewProjectionMatrix = lViewProjectionMatrix; }
         const Matrix44& GetViewProjectionMatrix() const { return mViewProjectionMatrix; }   // DWARF CgsOcclusionCullManager.h
 
         // Console offsets in the comments; members after the first pointer move on x64.

@@ -69,12 +69,10 @@ extern ShaderConstantTable mShaderConstantTable;     // global; bodied by CgsSha
 
 // Module occlusion-cull state (CgsDispatcherCommands.h:260/261). The manager is a
 // singleton pointer; the threshold gates whether a mesh is occlusion-tested.
-extern OcclusionCullManager* spOcclusionCullManager;          // @ 0x83010FAC
 // DWARF: suOcclusionCullIndexCountThreshold, uint32_t. The asm compares the mesh index count
 // against it with cmplw (UNSIGNED, @0x827EE5BC), so the threshold + the count are u32.
-extern u32                   suOcclusionCullIndexCountThreshold; // @ 0x83010FB0
-OcclusionCullManager* spOcclusionCullManager          = 0;
-u32                   suOcclusionCullIndexCountThreshold = 0;
+OcclusionCullManager* DrawRenderableMesh::spOcclusionCullManager = 0;
+u32 DrawRenderableMesh::suOcclusionCullIndexCountThreshold = 0;
 
 // ARTIST 83010F96, 83010F97 and 830110E0. The vector initializer at
 // 82C6C6F0 (_cinit slot 0x82CD2B80) splats flt_82001CC0 (0.0f) into all four lanes.
@@ -1043,12 +1041,12 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* pInterprete
         shadow::Device::SetVertexDescriptor(lpMesh->GetVertexDescriptor(liTechniqueIndex));
         shadow::Device::SetMeshBuffers(lpMesh);
 
-        CGS_ASSERT_AT(spOcclusionCullManager, "DrawRenderableMesh::spOcclusionCullManager",
+        CGS_ASSERT_AT(DrawRenderableMesh::spOcclusionCullManager, "DrawRenderableMesh::spOcclusionCullManager",
             CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2388);
-        const bool lbOcclusionModeRender = spOcclusionCullManager->meOcclusionMode == OcclusionCullManager::OCCLUSIONMODE_RENDER;
+        const bool lbOcclusionModeRender = DrawRenderableMesh::spOcclusionCullManager->meOcclusionMode == OcclusionCullManager::OCCLUSIONMODE_RENDER;
         if (lbOcclusionModeRender)
         {
-            spOcclusionCullManager->BeginMeshConditionalRender();
+            DrawRenderableMesh::spOcclusionCullManager->BeginMeshConditionalRender();
         }
 
         if (lpMaterial->IsInstanced())
@@ -1064,7 +1062,7 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* pInterprete
 
         if (lbOcclusionModeRender)
         {
-            spOcclusionCullManager->EndMeshConditionalRender();
+            DrawRenderableMesh::spOcclusionCullManager->EndMeshConditionalRender();
         }
     }
 

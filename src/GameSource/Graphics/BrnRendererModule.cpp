@@ -1,4 +1,10 @@
 // The unit's constants follow this order in ARTIST (0x8203B704..0x8203BA6F).
+#include "rw/rwcore_structs.h"                                              // 0x8203B6B0
+#include "GameShared/GameClasses/System/Resource/CgsResourceType.h"
+#include "rw/math/fpu/constants.h"                                          // 0x8203B6C8
+#include "rw/rwcore_structs.h"                                              // 0x8203B6B0
+#include "GameShared/GameClasses/System/Resource/CgsResourceType.h"
+#include "rw/math/fpu/constants.h"                                          // 0x8203B6C8
 #include "GameShared/GameClasses/System/Resource/CgsSmallResourcePS3.h"     // 0x8203B704
 #include "GameSource/Graphics/BrnBlobbyShadowManager.h"                     // 0x8203B710
 #include "GameSource/Graphics/BrnCoronaManager.h"                           // 0x8203B714
@@ -45,8 +51,6 @@
 
 namespace CgsGraphics
 {
-    extern OcclusionCullManager* spOcclusionCullManager;
-    extern u32 suOcclusionCullIndexCountThreshold;
 }
 
 // ARTIST byte_82FAEDD0: shared with Render's present-interval change check.
@@ -1766,119 +1770,131 @@ void BrnRendererModule::ClearGraphicsContext()
     lpDevice->SetIndices(0);
 }
 
-// ARTIST 8240BFA8.
-void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
-                               const BrnGame::DispatchThreadInputBuffer* input)
+// ARTIST 0x8240BFA8. The locals are DWARF's (BrnRendererModule.cpp:2188..3429), the statements follow the PS3 line table.
+// Four DWARF locals have no code in ARTIST and are left out: lPatchTask (:2354, the PS3 shader patcher), sbBulkOcclusion (:2748),
+// luOldFormat (:3300) and lbDiskError (:3352).
+void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
+                               const BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInputBuffer)
 {
     using namespace CgsGraphics;
     using CgsDev::PerfMonCpu;
     using CgsDev::PerfMonGpu;
-    if (!shadow::Device::FrameBegin())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("shadow::Device::FrameBegin()", CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 2185));
-        CgsDev::Assert::EndAssert();
-    }
+
+    CGS_ASSERT_AT(shadow::Device::FrameBegin(), "shadow::Device::FrameBegin()", CGS_ARTIST_BRNRENDERERMODULE_FILE, 2185);
     PerfMonCpu::StartMonitor(mCpuMonitors.miWholeDispatchThread);
     PerfMonCpu::StartMonitor(miCpuPerfMonDispatchThread);
 
-    DispatchPacketInterpreter* const interpreter = mpInterpreter;
+    // DWARF has these two the other way round (:2188, :2189); ARTIST takes the single-buffered address first (0x8240C054, 0x8240C05C).
+    DispatchFrame& lSingleBufferedDispatchFrame = mSingleBufferedDispatchFrame;
+    BufferedDispatchFrame& lDoubleBufferedDisplayBuffer = mDoubleBufferedDispatchFrame;
+    DispatchPacketInterpreter* lpDispatchInterpreter = mpInterpreter;
+
+    DispatchObjectContext lDispatchObjectContextShared;
+    CgsGraphics::DispatchMeshContext lDispatchMeshContext;
+
     DrawRenderable::SetPreZMode(mbRenderPreZ);
     DrawRenderable::SetPreZAlpha(mbRenderPreZAlpha);
-    DrawRenderable::SetPreZNearThreshold(mbPreZNearOnly ? mfPreZDistanceThreshold : 100000.0f);
-    CgsGraphics::spOcclusionCullManager = &mOcclusionCullManager;
-    CgsGraphics::suOcclusionCullIndexCountThreshold = muOcclusionCullIndexCountThreshold;
+    if (mbPreZNearOnly)
+        DrawRenderable::SetPreZNearThreshold(mfPreZDistanceThreshold);
+    else
+        DrawRenderable::SetPreZNearThreshold(100000.0f);   // 0x820080E8
+    DrawRenderableMesh::SetOcclusionManager(&mOcclusionCullManager);
+    DrawRenderableMesh::SetOcclusionCullIndexCountThreshold(muOcclusionCullIndexCountThreshold);
 
-    DispatchObjectContext objectContext;
-    objectContext.miListIdBase = 0;
-    objectContext.mpJobState = 0;
-    objectContext.mbPreZEnabled = mbRenderPreZ;
-    objectContext.mbPreZAlphaEnabled = mbRenderPreZAlpha;
-    objectContext.mvfPreZNearThreshold = VecFloat(mfPreZDistanceThreshold);
-    objectContext.ResetShadowing();
-    mOcclusionCullManager.mNearClipOffset.SetZ(mfOccludeeNearClipOffset);
+    lDispatchObjectContextShared.miListIdBase = 0;
+    lDispatchObjectContextShared.mpJobState = 0;
+    lDispatchObjectContextShared.mbPreZEnabled = mbRenderPreZ;
+    lDispatchObjectContextShared.mbPreZAlphaEnabled = mbRenderPreZAlpha;
+    lDispatchObjectContextShared.mvfPreZNearThreshold = mfPreZDistanceThreshold;
+    lDispatchObjectContextShared.ResetShadowing();
+    mOcclusionCullManager.SetOccludeeNearClipOffset(mfOccludeeNearClipOffset);
 
-    mLoadingScreenRenderer.AddCommand(input->GetLoadingScreenCommand());
-    const char* const readBuffer = "lpDispatchThreadInputBuffer->IsReadBuffer()";
-    if (input->IsWriteBuffer())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(readBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 2223));
-        CgsDev::Assert::EndAssert();
-    }
-    input->LockForRead();
-    const Matrix44 viewProjection = input->GetOcclusionViewProjectionMatrix();
-    mOcclusionCullManager.mViewProjectionMatrix = viewProjection;
-    input->UnlockForRead();
+    mLoadingScreenRenderer.AddCommand(lpDispatchThreadInputBuffer->GetLoadingScreenCommand());
 
-    DispatchFrame& meshFrame = mSingleBufferedDispatchFrame;
-    meshFrame.Reset();
-    interpreter->SetSingleBufferedDispatchFrame(&meshFrame);
-    interpreter->SetTime(0.0f);
+    CGS_ASSERT_AT(lpDispatchThreadInputBuffer->IsReadBuffer(), "lpDispatchThreadInputBuffer->IsReadBuffer()", CGS_ARTIST_BRNRENDERERMODULE_FILE, 2223);
+    lpDispatchThreadInputBuffer->LockForRead();
+    Matrix44 lMainCameraViewProjectionMatrix;
+    lMainCameraViewProjectionMatrix = lpDispatchThreadInputBuffer->GetOcclusionViewProjectionMatrix();
+    mOcclusionCullManager.SetViewProjectionMatrix(lMainCameraViewProjectionMatrix);
+    lpDispatchThreadInputBuffer->UnlockForRead();
+
+    lSingleBufferedDispatchFrame.Reset();
+    lpDispatchInterpreter->SetTime(0.0f);
+    lpDispatchInterpreter->SetSingleBufferedDispatchFrame(&lSingleBufferedDispatchFrame);
+
     PerfMonCpu::StartMonitor(mCpuMonitors.miObjectToMeshListConversion);
-    ConvertObjectsToMeshes(mDoubleBufferedDispatchFrame, meshFrame, interpreter, objectContext);
+    ConvertObjectsToMeshes(lDoubleBufferedDisplayBuffer, lSingleBufferedDispatchFrame, lpDispatchInterpreter, lDispatchObjectContextShared);
     PerfMonCpu::StopMonitor(mCpuMonitors.miObjectToMeshListConversion);
+
     PerfMonCpu::StartMonitor(mCpuMonitors.miStartSortJobs);
-    SortDispatchLists(meshFrame);
+    SortDispatchLists(lSingleBufferedDispatchFrame);
     PerfMonCpu::StopMonitor(mCpuMonitors.miStartSortJobs);
 
-    const BrnDirector::Camera::MotionBlurData& motion = mEffectsArbitrator.GetMotionBlurData();
-    const bool motionBlurActive = motion.mbIsActive;
-    const u8 worldStencil = static_cast<u8>(static_cast<s32>(motion.mfWorldBlurAmount * 255.0f));
-    const u8 carStencil = static_cast<u8>(static_cast<s32>(motion.mfCarsBlurAmount * 255.0f));
+    const bool lbMotionBlurEnabled = mEffectsArbitrator.GetMotionBlurData().IsActive();
+    const u8 luStencilValueWorld = static_cast<u8>(static_cast<s32>(mEffectsArbitrator.GetMotionBlurData().GetWorldBlendAmount() * 255.0f));   // 0x82010C20
+    const u8 luStencilValueVehicles = static_cast<u8>(static_cast<s32>(mEffectsArbitrator.GetMotionBlurData().GetCarsBlendAmount() * 255.0f));   // 0x82010C20
 
     PerfMonCpu::StartMonitor(mCpuMonitors.miEffectsUpdate);
-    effects->DispatchThreadUpdate(input);
+    lpEffectsModule->DispatchThreadUpdate(lpDispatchThreadInputBuffer);
     PerfMonCpu::StopMonitor(mCpuMonitors.miEffectsUpdate);
-    const bool drawFrame = meFrameStallStage == E_FRAMESTALL_NOT_STALLED
-        || meFrameStallStage == E_FRAMESTALL_SYNCING_BUFFERS;
-    if (input->IsWriteBuffer())
+
+    bool lbDoRender = (meFrameStallStage == E_FRAMESTALL_NOT_STALLED) || (meFrameStallStage == E_FRAMESTALL_SYNCING_BUFFERS);
+    renderengine::PixelBuffer* lpBackBuffer = &renderengine::gOriginalColorBuffer;
+
+    CGS_ASSERT_AT(lpDispatchThreadInputBuffer->IsReadBuffer(), "lpDispatchThreadInputBuffer->IsReadBuffer()", CGS_ARTIST_BRNRENDERERMODULE_FILE, 2274);
+    lpDispatchThreadInputBuffer->LockForRead();
+    if (lbDoRender)
     {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(readBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 2274));
-        CgsDev::Assert::EndAssert();
-    }
-    input->LockForRead();
-    if (drawFrame)
-    {
-        bool fullFrameRate = input->GetIsRenderingAtFullFrameRate();
+        bool lbRenderAtFullFrameRate = lpDispatchThreadInputBuffer->GetIsRenderingAtFullFrameRate();
         if (mLoadingScreenRenderer.IsRenderingLoadingScreen())
-            fullFrameRate = true;
-        if (fullFrameRate != gRendererPresentInterval82FAEDD0)
         {
-            gRendererPresentInterval82FAEDD0 = fullFrameRate;
-            const u32 interval = fullFrameRate ? 1 : 2;
-            renderengine::Device::m_parameterCopy.numVsyncs = interval;
-            D3DDevice_SetRenderState_PresentInterval(gpD3DDevice, interval);
+            lbRenderAtFullFrameRate = true;
+        }
+        if (lbRenderAtFullFrameRate != gRendererPresentInterval82FAEDD0)
+        {
+            gRendererPresentInterval82FAEDD0 = lbRenderAtFullFrameRate;
+            if (lbRenderAtFullFrameRate)
+            {
+                renderengine::Device::SetNumVSyncToWait(1);
+            }
+            else
+            {
+                renderengine::Device::SetNumVSyncToWait(2);
+            }
         }
 
-        const bool effectsAllowed = input->GetCalibrationUnfriendlyEnablePostFx();
-        const bool inputStalled = input->GetIsStalled();
-        const bool renderParticles = mbRenderParticles && effectsAllowed && !inputStalled;
-        const BrnParticle::ParticleModule::ParticleRenderData* const particleData = input->GetParticleRenderData();
-        BrnParticle::ParticleModule* const particles = particleData->mpParticleModule;
+        const bool lbEnableCalibrationUnfriendlyPostFx = lpDispatchThreadInputBuffer->GetCalibrationUnfriendlyEnablePostFx();
+        const bool lbIsStalled = lpDispatchThreadInputBuffer->GetIsStalled();
+        const bool lbRenderParticles = mbRenderParticles && lbEnableCalibrationUnfriendlyPostFx && !lbIsStalled;
+
+        const BrnParticle::ParticleModule::ParticleRenderData& lParticleRenderData = *lpDispatchThreadInputBuffer->GetParticleRenderData();
+        BrnParticle::ParticleModule* lpParticleModule = lParticleRenderData.mpParticleModule;
         PerfMonCpu::StartMonitor(mCpuMonitors.miBuildParticleVertexBuffers);
-        if (renderParticles)
+        if (lbRenderParticles)
         {
-            particles->BeginParticleRenderJob(*particleData);
-            particles->BuildLionVertexBuffers(*particleData);
+            lpParticleModule->BeginParticleRenderJob(lParticleRenderData);
+            lpParticleModule->BuildLionVertexBuffers(lParticleRenderData);
         }
         PerfMonCpu::StopMonitor(mCpuMonitors.miBuildParticleVertexBuffers);
 
-        const BrnShaderConstantsFrame& shaderFrame = maShaderConstantsFrames[mu8ShaderConstantsFrameInternal];
-        const f32 whiteLevel = shaderFrame.GetWhiteLevel();
-        interpreter->SetTime(shaderFrame.GetGameTime());
+        const BrnShaderConstantsFrame& lShaderConstantsFrame = maShaderConstantsFrames[mu8ShaderConstantsFrameInternal];
+        const f32 lTime = lShaderConstantsFrame.GetGameTime();
+        const f32 lfWhiteLevel = lShaderConstantsFrame.GetWhiteLevel();
+        lpDispatchInterpreter->SetTime(lTime);
+
         PerfMonGpu::StartProfiling();
 
-        mu32NumWorldOpaqueObjectTotals += meshFrame.GetList(11)->GetCount();
-        mu32NumCarOpaqueObjectTotals += meshFrame.GetList(19)->GetCount();
-        mu32NumWorldTransparentObjectTotals += meshFrame.GetList(15)->GetCount();
-        mu32NumCarTransparentObjectTotals += meshFrame.GetList(20)->GetCount();
-        u32 shadowCount = 0;
-        for (u32 list = 0; list < 5; ++list)
-            shadowCount += meshFrame.GetList(list)->GetCount();
-        mu32NumShadowObjectTotals += shadowCount;
-        if (++mu32DispatchFrameCounter == 60)
+        mu32NumWorldOpaqueObjectTotals += lSingleBufferedDispatchFrame.GetList(11)->GetCount();
+        mu32NumCarOpaqueObjectTotals += lSingleBufferedDispatchFrame.GetList(19)->GetCount();
+        mu32NumWorldTransparentObjectTotals += lSingleBufferedDispatchFrame.GetList(15)->GetCount();
+        mu32NumCarTransparentObjectTotals += lSingleBufferedDispatchFrame.GetList(20)->GetCount();
+        mu32NumShadowObjectTotals += lSingleBufferedDispatchFrame.GetList(0)->GetCount()
+                                   + lSingleBufferedDispatchFrame.GetList(1)->GetCount()
+                                   + lSingleBufferedDispatchFrame.GetList(2)->GetCount()
+                                   + lSingleBufferedDispatchFrame.GetList(3)->GetCount()
+                                   + lSingleBufferedDispatchFrame.GetList(4)->GetCount();
+        ++mu32DispatchFrameCounter;
+        if (mu32DispatchFrameCounter == 60)
         {
             mu32NumWorldOpaqueObjects = mu32NumWorldOpaqueObjectTotals / 60;
             mu32NumCarOpaqueObjects = mu32NumCarOpaqueObjectTotals / 60;
@@ -1896,57 +1912,81 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
         PerfMonCpu::StartMonitor(mCpuMonitors.miStartTintBlendJob);
         if (mbRenderPostFX)
         {
-            rw::graphics::postfx::ColourCube* cubes[BrnGraphics::EffectsArbitrator::KU_TINT_COLOUR_CUBE_CNT];
-            f32 weights[BrnGraphics::EffectsArbitrator::KU_TINT_COLOUR_CUBE_CNT];
-            const bool tintActive = mEffectsArbitrator.EvalTint(cubes, weights) && effectsAllowed;
-            msPostFx.SetTint(tintActive);
-            if (tintActive)
+            BrnPostFx& lPostFX = msPostFx;
+            bool lbUseTint;
+            rw::graphics::postfx::ColourCube* lapColourCubes[BrnGraphics::EffectsArbitrator::KU_TINT_COLOUR_CUBE_CNT];
+            f32 lafWeights[BrnGraphics::EffectsArbitrator::KU_TINT_COLOUR_CUBE_CNT];
+
+            lbUseTint = mEffectsArbitrator.EvalTint(lapColourCubes, lafWeights) && lbEnableCalibrationUnfriendlyPostFx;
+            lPostFX.SetTint(lbUseTint);
+            if (lbUseTint)
             {
-                for (u32 i = 0; i < BrnGraphics::EffectsArbitrator::KU_TINT_COLOUR_CUBE_CNT; ++i)
+                for (u32 luCubeIdx = 0; luCubeIdx < BrnGraphics::EffectsArbitrator::KU_TINT_COLOUR_CUBE_CNT; ++luCubeIdx)
                 {
-                    if (cubes[i])
-                        msPostFx.SetColourCube(i, cubes[i]);
-                    msPostFx.SetTintBlendFactor(i, weights[i]);
+                    if (lapColourCubes[luCubeIdx])
+                    {
+                        lPostFX.SetColourCube(luCubeIdx, lapColourCubes[luCubeIdx]);
+                        lPostFX.SetTintBlendFactor(luCubeIdx, lafWeights[luCubeIdx]);
+                    }
+                    else
+                    {
+                        lPostFX.SetTintBlendFactor(luCubeIdx, lafWeights[luCubeIdx]);
+                    }
                 }
-                msPostFx.BeginTintBlend();
+                lPostFX.BeginTintBlend();
             }
         }
         PerfMonCpu::StopMonitor(mCpuMonitors.miStartTintBlendJob);
+
         shadow::Device::ResetShadowing();
         shadow::Device::SetState(mpShadowMapTextureState[0], 15);
         if (mpGlassFractureTextureState)
+        {
             shadow::Device::SetState(mpGlassFractureTextureState, 14);
+        }
         shadow::Device::SetState(mpEnvMapTextureState, 13);
 
-        CgsGraphics::DispatchMeshContext meshContext;
         PerfMonGpu::StartMonitor(mGpuMonitors.miShadowmap);
         D3DDevice_SetShaderGPRAllocation(gpD3DDevice, 0, 64, 64);
         if (mRenderSwitches.mbRenderShadows)
         {
-            for (s32 cascade = 0; cascade < 2; ++cascade)
-            {
-                const s32 dispatchMonitor = cascade == 0 ? mCpuMonitors.miDispatchShadowmapNearCSMList
-                    : mCpuMonitors.miDispatchShadowmapFarCSMList;
-                const s32 sortMonitor = cascade == 0 ? mCpuMonitors.miWaitOnShadowNearSortJob
-                    : mCpuMonitors.miWaitOnShadowFarSortJob;
-                PerfMonCpu::StartMonitor(dispatchMonitor);
-                mShadowMapRenderManager.BeginRenderShadowMap(cascade, true, &mAllocatedRenderTargets);
-                mShadowMapRenderManager.BeginFrontFaceCullRender();
-                PerfMonCpu::StartMonitor(sortMonitor);
-                maShadowMapSortJob[2 * cascade].WaitOn();
-                PerfMonCpu::StopMonitor(sortMonitor);
-                meshFrame.GetList(cascade)->DispatchAllMeshesZOnly(interpreter, &meshContext);
-                mShadowMapRenderManager.EndFrontFaceCullRender();
+            PerfMonCpu::StartMonitor(mCpuMonitors.miDispatchShadowmapNearCSMList);
+            mShadowMapRenderManager.BeginRenderShadowMap(0, true, &mAllocatedRenderTargets);
 
-                PerfMonCpu::StartMonitor(sortMonitor);
-                maShadowMapSortJob[2 * cascade + 1].WaitOn();
-                PerfMonCpu::StopMonitor(sortMonitor);
-                mShadowMapRenderManager.BeginBackFaceCullRender();
-                meshFrame.GetList(cascade + 2)->DispatchAllMeshesZOnly(interpreter, &meshContext);
-                mShadowMapRenderManager.EndBackFaceCullRender();
-                mShadowMapRenderManager.EndRenderShadowMap(cascade, &mAllocatedRenderTargets);
-                PerfMonCpu::StopMonitor(dispatchMonitor);
-            }
+            mShadowMapRenderManager.BeginFrontFaceCullRender();
+            PerfMonCpu::StartMonitor(mCpuMonitors.miWaitOnShadowNearSortJob);
+            maShadowMapSortJob[0].WaitOn();
+            PerfMonCpu::StopMonitor(mCpuMonitors.miWaitOnShadowNearSortJob);
+            lSingleBufferedDispatchFrame.GetList(0)->DispatchAllMeshesZOnly(lpDispatchInterpreter, &lDispatchMeshContext);
+            mShadowMapRenderManager.EndFrontFaceCullRender();
+
+            PerfMonCpu::StartMonitor(mCpuMonitors.miWaitOnShadowNearSortJob);
+            maShadowMapSortJob[1].WaitOn();
+            PerfMonCpu::StopMonitor(mCpuMonitors.miWaitOnShadowNearSortJob);
+            mShadowMapRenderManager.BeginBackFaceCullRender();
+            lSingleBufferedDispatchFrame.GetList(2)->DispatchAllMeshesZOnly(lpDispatchInterpreter, &lDispatchMeshContext);
+            mShadowMapRenderManager.EndBackFaceCullRender();
+            mShadowMapRenderManager.EndRenderShadowMap(0, &mAllocatedRenderTargets);
+            PerfMonCpu::StopMonitor(mCpuMonitors.miDispatchShadowmapNearCSMList);
+
+            PerfMonCpu::StartMonitor(mCpuMonitors.miDispatchShadowmapFarCSMList);
+            mShadowMapRenderManager.BeginRenderShadowMap(1, true, &mAllocatedRenderTargets);
+
+            mShadowMapRenderManager.BeginFrontFaceCullRender();
+            PerfMonCpu::StartMonitor(mCpuMonitors.miWaitOnShadowFarSortJob);
+            maShadowMapSortJob[2].WaitOn();
+            PerfMonCpu::StopMonitor(mCpuMonitors.miWaitOnShadowFarSortJob);
+            lSingleBufferedDispatchFrame.GetList(1)->DispatchAllMeshesZOnly(lpDispatchInterpreter, &lDispatchMeshContext);
+            mShadowMapRenderManager.EndFrontFaceCullRender();
+
+            PerfMonCpu::StartMonitor(mCpuMonitors.miWaitOnShadowFarSortJob);
+            maShadowMapSortJob[3].WaitOn();
+            PerfMonCpu::StopMonitor(mCpuMonitors.miWaitOnShadowFarSortJob);
+            mShadowMapRenderManager.BeginBackFaceCullRender();
+            lSingleBufferedDispatchFrame.GetList(3)->DispatchAllMeshesZOnly(lpDispatchInterpreter, &lDispatchMeshContext);
+            mShadowMapRenderManager.EndBackFaceCullRender();
+            mShadowMapRenderManager.EndRenderShadowMap(1, &mAllocatedRenderTargets);
+            PerfMonCpu::StopMonitor(mCpuMonitors.miDispatchShadowmapFarCSMList);
 
             PerfMonCpu::StartMonitor(mCpuMonitors.miDispatchShadowmapFarCSMList);
             PerfMonCpu::StartMonitor(mCpuMonitors.miWaitOnShadowFarSortJob);
@@ -1954,7 +1994,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
             PerfMonCpu::StopMonitor(mCpuMonitors.miWaitOnShadowFarSortJob);
             mShadowMapRenderManager.BeginRenderShadowMap(2, true, &mAllocatedRenderTargets);
             mShadowMapRenderManager.BeginFrontFaceCullRender();
-            meshFrame.GetList(4)->DispatchAllMeshesZOnly(interpreter, &meshContext);
+            lSingleBufferedDispatchFrame.GetList(4)->DispatchAllMeshesZOnly(lpDispatchInterpreter, &lDispatchMeshContext);
             mShadowMapRenderManager.EndFrontFaceCullRender();
             mShadowMapRenderManager.EndRenderShadowMap(2, &mAllocatedRenderTargets);
             PerfMonCpu::StopMonitor(mCpuMonitors.miDispatchShadowmapFarCSMList);
@@ -1966,37 +2006,40 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
         PerfMonCpu::StartMonitor(mCpuMonitors.miDispatchEnvmapLists);
         if (mRenderSwitches.mbRenderEnvmap)
         {
-            for (u32 face = 0; face < 6; ++face)
+            for (u32 luFace = 0; luFace < 6; ++luFace)
             {
                 PerfMonCpu::StartMonitor(mCpuMonitors.miWaitOnEnvmapSortJobs);
-                maEnvmapSortJobs[face].WaitOn();
+                maEnvmapSortJobs[luFace].WaitOn();
                 PerfMonCpu::StopMonitor(mCpuMonitors.miWaitOnEnvmapSortJobs);
-                if (input->GetEnvMapFaceRender(face))
+                if (lpDispatchThreadInputBuffer->GetEnvMapFaceRender(luFace))
                 {
-                    BeginRenderEnvironmentMapFace(face, whiteLevel);
+                    BeginRenderEnvironmentMapFace(luFace, lfWhiteLevel);
                     shadow::Device::LockRasteriserState();
                     shadow::Device::LockDepthStencilState();
-                    meshFrame.GetList(face + 5)->DispatchAllMeshes(interpreter, &meshContext, 0, -1);
+                    lSingleBufferedDispatchFrame.GetList(luFace + 5)->DispatchAllMeshes(lpDispatchInterpreter, &lDispatchMeshContext, 0, -1);
                     shadow::Device::UnlockRasteriserState();
                     shadow::Device::UnlockDepthStencilState();
-                    const BrnShaderConstantsFrame faceConstants = maShaderConstantsFrames[mu8ShaderConstantsFrameInternal];
-                    mSkyDome.RenderToEnvironmentMap(static_cast<BrnGraphics::EEnvironmentMapFace>(face),
-                        &mIm3dRendererSkyDome, mpCloudDensity0Texture, mpCloudLighting0Texture, &faceConstants);
-                    EndRenderEnvironmentMapFace(face);
+                    BrnShaderConstantsFrame lShaderConstantsFrame = maShaderConstantsFrames[mu8ShaderConstantsFrameInternal];
+                    mSkyDome.RenderToEnvironmentMap(static_cast<BrnGraphics::EEnvironmentMapFace>(luFace),
+                        &mIm3dRendererSkyDome, mpCloudDensity0Texture, mpCloudLighting0Texture, &lShaderConstantsFrame);
+                    EndRenderEnvironmentMapFace(luFace);
                 }
             }
         }
         PerfMonCpu::StopMonitor(mCpuMonitors.miDispatchEnvmapLists);
         PerfMonGpu::StopMonitor(mGpuMonitors.miEnvironmentMap);
 
-        BeginRenderAntiAliased(whiteLevel, motionBlurActive, worldStencil);
+        BeginRenderAntiAliased(lfWhiteLevel, lbMotionBlurEnabled, luStencilValueWorld);
+
         PerfMonCpu::StartMonitor(mCpuMonitors.miDispatchPreZ);
         PerfMonGpu::StartMonitor(mGpuMonitors.miPreZ);
         PerfMonCpu::StartMonitor(mCpuMonitors.miWaitOnPreZSortJob);
         mPreZSortJob.WaitOn();
         PerfMonCpu::StopMonitor(mCpuMonitors.miWaitOnPreZSortJob);
         if (mbRenderPreZ)
-            meshFrame.GetList(21)->DispatchAllMeshesZOnly(interpreter, &meshContext);
+        {
+            lSingleBufferedDispatchFrame.GetList(21)->DispatchAllMeshesZOnly(lpDispatchInterpreter, &lDispatchMeshContext);
+        }
         PerfMonGpu::StopMonitor(mGpuMonitors.miPreZ);
         PerfMonCpu::StopMonitor(mCpuMonitors.miDispatchPreZ);
 
@@ -2008,26 +2051,32 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
         PerfMonCpu::StopMonitor(mCpuMonitors.miWaitOnCarOpaqueSortJob);
         if (mbRenderCarsOpaque)
         {
-            if (motionBlurActive)
-                shadow::Device::BeginForceStencilWrite(carStencil);
-            DispatchList* const list = meshFrame.GetList(19);
+            if (lbMotionBlurEnabled)
+            {
+                shadow::Device::BeginForceStencilWrite(luStencilValueVehicles);
+            }
+            DispatchList* lpCarOpaqueList = lSingleBufferedDispatchFrame.GetList(19);
+            s32 liCurrentIndex = 0;
             if (mOcclusionCullManager.mbOcclusionEnabled && mbOcclusionCullCarOpaque)
             {
-                s32 first = 0;
-                do
+                while (liCurrentIndex != -1)
                 {
                     mOcclusionCullManager.BeginQueries();
-                    list->DispatchAllMeshOcclusionQueries(interpreter, first, 64);
+                    lpCarOpaqueList->DispatchAllMeshOcclusionQueries(lpDispatchInterpreter, liCurrentIndex, 64);
                     mOcclusionCullManager.EndQueries();
                     mOcclusionCullManager.BeginConditionalRender();
-                    first = list->DispatchAllMeshes(interpreter, &meshContext, first, 64);
+                    liCurrentIndex = lpCarOpaqueList->DispatchAllMeshes(lpDispatchInterpreter, &lDispatchMeshContext, liCurrentIndex, 64);
                     mOcclusionCullManager.EndConditionalRender();
-                } while (first != -1);
+                }
             }
             else
-                list->DispatchAllMeshes(interpreter, &meshContext, 0, -1);
-            if (motionBlurActive)
+            {
+                lpCarOpaqueList->DispatchAllMeshes(lpDispatchInterpreter, &lDispatchMeshContext, 0, -1);
+            }
+            if (lbMotionBlurEnabled)
+            {
                 shadow::Device::EndForceStencilWrite();
+            }
         }
         PerfMonGpu::StopMonitor(mGpuMonitors.miCarOpaque);
         PerfMonCpu::StopMonitor(mCpuMonitors.miDispatchCarOpaqueList);
@@ -2041,34 +2090,40 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
         PerfMonCpu::StopMonitor(mCpuMonitors.miWaitOnWorldOpaqueSortJob);
         if (mbRenderWorldOpaque)
         {
-            DispatchList* const list = meshFrame.GetList(11);
+            DispatchList* lpWorldOpaqueList = lSingleBufferedDispatchFrame.GetList(11);
             if (mOcclusionCullManager.mbOcclusionEnabled && mbOcclusionCullWorldOpaque)
             {
-                s32 first = 0;
-                do
+                // DWARF :2748 also lists a static sbBulkOcclusion that picks between two loops (:2752, :2773); ARTIST
+                // 0x8240D054..0x8240D0C8 holds the second one only.
+                s32 liCurrentIndex = 0;
+                while (liCurrentIndex != -1)
                 {
                     PerfMonCpu::StartMonitor(mCpuMonitors.miDispatchOcclusionQueries);
                     mOcclusionCullManager.BeginQueries();
-                    list->DispatchAllMeshOcclusionQueries(interpreter, first, 64);
+                    lpWorldOpaqueList->DispatchAllMeshOcclusionQueries(lpDispatchInterpreter, liCurrentIndex, 64);
                     mOcclusionCullManager.EndQueries();
                     PerfMonCpu::StopMonitor(mCpuMonitors.miDispatchOcclusionQueries);
                     mOcclusionCullManager.BeginConditionalRender();
-                    first = list->DispatchAllMeshes(interpreter, &meshContext, first, 64);
+                    liCurrentIndex = lpWorldOpaqueList->DispatchAllMeshes(lpDispatchInterpreter, &lDispatchMeshContext, liCurrentIndex, 64);
                     mOcclusionCullManager.EndConditionalRender();
-                } while (first != -1);
+                }
             }
             else
-                list->DispatchAllMeshes(interpreter, &meshContext, 0, -1);
+            {
+                lpWorldOpaqueList->DispatchAllMeshes(lpDispatchInterpreter, &lDispatchMeshContext, 0, -1);
+            }
         }
         PerfMonGpu::StopMonitor(mGpuMonitors.miWorldOpaque);
         PerfMonCpu::StopMonitor(mCpuMonitors.miDispatchWorldOpaqueList);
         PerfMonCpu::StopMonitor(mCpuMonitors.miDispatchWorldLists);
 
-        const BrnShaderConstantsFrame* const skyFrame = &maShaderConstantsFrames[mu8ShaderConstantsFrameInternal];
+        BrnShaderConstantsFrame* lpShaderConstantsFrame = &maShaderConstantsFrames[mu8ShaderConstantsFrameInternal];
         PerfMonCpu::StartMonitor(mCpuMonitors.miRenderSky);
         PerfMonGpu::StartMonitor(mGpuMonitors.miSky);
         if (mbRenderSky)
-            mSkyDome.Render(&mIm3dRendererSkyDome, mpCloudDensity0Texture, mpCloudLighting0Texture, skyFrame);
+        {
+            mSkyDome.Render(&mIm3dRendererSkyDome, mpCloudDensity0Texture, mpCloudLighting0Texture, lpShaderConstantsFrame);
+        }
         PerfMonGpu::StopMonitor(mGpuMonitors.miSky);
         PerfMonCpu::StopMonitor(mCpuMonitors.miRenderSky);
 
@@ -2083,14 +2138,16 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
             if (mOcclusionCullManager.mbOcclusionEnabled && mbOcclusionCullWorldTransparent)
             {
                 mOcclusionCullManager.BeginQueries();
-                meshFrame.GetList(15)->DispatchAllMeshOcclusionQueries(interpreter, 0, -1);
+                lSingleBufferedDispatchFrame.GetList(15)->DispatchAllMeshOcclusionQueries(lpDispatchInterpreter, 0, -1);
                 mOcclusionCullManager.EndQueries();
                 mOcclusionCullManager.BeginConditionalRender();
-                meshFrame.GetList(15)->DispatchAllMeshes(interpreter, &meshContext, 0, -1);
+                lSingleBufferedDispatchFrame.GetList(15)->DispatchAllMeshes(lpDispatchInterpreter, &lDispatchMeshContext, 0, -1);
                 mOcclusionCullManager.EndConditionalRender();
             }
             else
-                meshFrame.GetList(15)->DispatchAllMeshes(interpreter, &meshContext, 0, -1);
+            {
+                lSingleBufferedDispatchFrame.GetList(15)->DispatchAllMeshes(lpDispatchInterpreter, &lDispatchMeshContext, 0, -1);
+            }
         }
         PerfMonGpu::StopMonitor(mGpuMonitors.miWorldTransparent);
         PerfMonCpu::StopMonitor(mCpuMonitors.miDispatchWorldTransparentList);
@@ -2105,23 +2162,31 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
         if (mbRenderCarsTransparent)
         {
             if (mbRenderBlobbyShadows)
-                mBlobbyShadowManager.Render(viewProjection, &mIm3dRenderer, mpBlobbyShadowTexture,
-                    mfBlobbyShadowAlpha, whiteLevel);
-            if (motionBlurActive)
-                shadow::Device::BeginForceStencilWrite(carStencil);
+            {
+                mBlobbyShadowManager.Render(lMainCameraViewProjectionMatrix, &mIm3dRenderer, mpBlobbyShadowTexture,
+                    mfBlobbyShadowAlpha, lfWhiteLevel);
+            }
+            if (lbMotionBlurEnabled)
+            {
+                shadow::Device::BeginForceStencilWrite(luStencilValueVehicles);
+            }
             if (mOcclusionCullManager.mbOcclusionEnabled && mbOcclusionCullCarTransparent)
             {
                 mOcclusionCullManager.BeginQueries();
-                meshFrame.GetList(20)->DispatchAllMeshOcclusionQueries(interpreter, 0, -1);
+                lSingleBufferedDispatchFrame.GetList(20)->DispatchAllMeshOcclusionQueries(lpDispatchInterpreter, 0, -1);
                 mOcclusionCullManager.EndQueries();
                 mOcclusionCullManager.BeginConditionalRender();
-                meshFrame.GetList(20)->DispatchAllMeshes(interpreter, &meshContext, 0, -1);
+                lSingleBufferedDispatchFrame.GetList(20)->DispatchAllMeshes(lpDispatchInterpreter, &lDispatchMeshContext, 0, -1);
                 mOcclusionCullManager.EndConditionalRender();
             }
             else
-                meshFrame.GetList(20)->DispatchAllMeshes(interpreter, &meshContext, 0, -1);
-            if (motionBlurActive)
+            {
+                lSingleBufferedDispatchFrame.GetList(20)->DispatchAllMeshes(lpDispatchInterpreter, &lDispatchMeshContext, 0, -1);
+            }
+            if (lbMotionBlurEnabled)
+            {
                 shadow::Device::EndForceStencilWrite();
+            }
         }
         PerfMonGpu::StopMonitor(mGpuMonitors.miCarTransparent);
         PerfMonCpu::StopMonitor(mCpuMonitors.miDispatchCarTransparentList);
@@ -2130,18 +2195,25 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
         PerfMonCpu::StartMonitor(mCpuMonitors.miRenderCoronas);
         PerfMonGpu::StartMonitor(mGpuMonitors.miCoronas);
         if (mbRenderCoronas)
-            mCoronaManager.Render(whiteLevel);
+        {
+            mCoronaManager.Render(lfWhiteLevel);
+        }
         PerfMonGpu::StopMonitor(mGpuMonitors.miCoronas);
         PerfMonCpu::StopMonitor(mCpuMonitors.miRenderCoronas);
 
         PerfMonCpu::StartMonitor(mCpuMonitors.miWaitOnParticleVertexBuffersJob);
-        if (renderParticles)
-            particles->WaitOnParticleRenderJob(*particleData);
+        if (lbRenderParticles)
+        {
+            lpParticleModule->WaitOnParticleRenderJob(lParticleRenderData);
+        }
         PerfMonCpu::StopMonitor(mCpuMonitors.miWaitOnParticleVertexBuffersJob);
+
         PerfMonCpu::StartMonitor(mCpuMonitors.miRenderFullResParticles);
         PerfMonGpu::StartMonitor(mGpuMonitors.miFullResParticles);
-        if (renderParticles)
-            particles->RenderFullResParticles(*particleData);
+        if (lbRenderParticles)
+        {
+            lpParticleModule->RenderFullResParticles(lParticleRenderData);
+        }
         PerfMonCpu::StopMonitor(mCpuMonitors.miRenderFullResParticles);
         PerfMonGpu::StopMonitor(mGpuMonitors.miFullResParticles);
 
@@ -2159,170 +2231,193 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
         PerfMonCpu::StartMonitor(mCpuMonitors.miRenderDebugData);
         PerfMonGpu::StartMonitor(mGpuMonitors.miDebug3d);
         if (!mbDispatchThreadTakeScreenshot || mbCaptureOverlaysInScreenshot)
+        {
             mIm3dDebugRenderBuffer.Dispatch(&mIm3dRenderer);
+        }
         PerfMonGpu::StopMonitor(mGpuMonitors.miDebug3d);
         PerfMonCpu::StopMonitor(mCpuMonitors.miRenderDebugData);
 
-        ResolveMSAA(whiteLevel, worldStencil);
-        if (effectsAllowed)
+        ResolveMSAA(lfWhiteLevel, luStencilValueWorld);
+        if (lbEnableCalibrationUnfriendlyPostFx)
+        {
             ComputeSunCoronaVisibility();
+        }
 
         PerfMonCpu::StartMonitor(mCpuMonitors.miRenderQuarterResParticles);
         PerfMonGpu::StartMonitor(mGpuMonitors.miQuarterResParticles);
-        if (renderParticles)
+        if (lbRenderParticles)
         {
             BeginQuarterResBuffer();
-            CgsRenderTarget* const particleTarget = mAllocatedRenderTargets.GetParticleBuffer();
-            particleTarget->GetRenderTarget()->Resolve(true, false);
-            particles->RenderQuarterResParticles(*particleData, particleTarget);
-            if (effectsAllowed)
+            CgsRenderTarget* const lpQuarterResBuffer = mAllocatedRenderTargets.GetParticleBuffer();
+            lpQuarterResBuffer->GetRenderTarget()->Resolve(true, false);
+            lpParticleModule->RenderQuarterResParticles(lParticleRenderData, lpQuarterResBuffer);
+            if (lbEnableCalibrationUnfriendlyPostFx)
             {
-                CgsRenderTarget* const coronaTarget = mAllocatedRenderTargets.GetSunCoronaBuffer();
-                const BrnShaderConstantsFrame& coronaFrame = maShaderConstantsFrames[mu8ShaderConstantsFrameInternal];
-                const bool overrideBrightness = mDebugComponent.GetOverrideSunBrightness();
-                const f32 brightness = mDebugComponent.GetOverriddenSunBrightness();
-                const f32 coronaWhiteLevel = coronaFrame.GetWhiteLevel();
-                const Vector3 keyLightColour = coronaFrame.GetKeyLightColour();
-                mSunCorona.RenderOccludedFlare(coronaTarget, keyLightColour, coronaWhiteLevel,
-                    brightness, overrideBrightness);
+                bool lbOverrideSunIntensity = mDebugComponent.GetOverrideSunBrightness();
+                f32 lfOverriddenSunIntensity = mDebugComponent.GetOverriddenSunBrightness();
+                mSunCorona.RenderOccludedFlare(mAllocatedRenderTargets.GetSunCoronaBuffer(),
+                    maShaderConstantsFrames[mu8ShaderConstantsFrameInternal].GetKeyLightColour(),
+                    maShaderConstantsFrames[mu8ShaderConstantsFrameInternal].GetWhiteLevel(),
+                    lfOverriddenSunIntensity, lbOverrideSunIntensity);
             }
             mAllocatedRenderTargets.GetParticleBuffer()->GetRenderTarget()->Resolve(false, true);
         }
         PerfMonCpu::StopMonitor(mCpuMonitors.miRenderQuarterResParticles);
         PerfMonGpu::StopMonitor(mGpuMonitors.miQuarterResParticles);
+
         EndRenderAntiAliased();
 
         PerfMonCpu::StartMonitor(mCpuMonitors.miRenderPostFX);
+        BrnPostFx& lPostFX = msPostFx;
         if (mbRenderPostFX)
         {
             D3DDevice_SetShaderGPRAllocation(gpD3DDevice, 0, 64, 64);
-            const f32 degreesToRadians = 0.017453292f;
-            const BrnEffectsFrame& baseEffects = mEffectsArbitrator
-                .GetInternalEffectsFrame(BrnGraphics::E_EFLAYER_BASE, 0);
-
-            BrnEffects::BloomData bloom;
-            const bool evaluateBloom = baseEffects.GetUseBloom();
-            if (evaluateBloom)
-                mEffectsArbitrator.EvalBloom(bloom);
-            const bool useBloom = evaluateBloom && effectsAllowed;
-            msPostFx.SetBloom(useBloom);
-            if (useBloom)
             {
-                BrnPostFxBloomData* const state = msPostFx.GetBloom();
-                state->mColour = bloom.mv4Scale;
-                state->mfThreshold = bloom.mfThreshold * gfBloomThresholdScale;
-                state->mfLuminance = bloom.mfLuminance * gfBloomLuminanceScale;
+                bool lbUseBloom;
+                BrnEffects::BloomData lBloomData;
+                lbUseBloom = mEffectsArbitrator.EvalBloom(lBloomData) && lbEnableCalibrationUnfriendlyPostFx;
+                lPostFX.SetBloom(lbUseBloom);
+                if (lbUseBloom)
+                {
+                    BrnPostFxBloomData* lpBloomData = lPostFX.GetBloom();
+                    lpBloomData->mColour = lBloomData.mv4Scale;
+                    lpBloomData->mfThreshold = lBloomData.mfThreshold * gfBloomThresholdScale;
+                    lpBloomData->mfLuminance = lBloomData.mfLuminance * gfBloomLuminanceScale;
+                }
             }
-
-            BrnEffects::VignetteData vignette;
-            const bool evaluateVignette = baseEffects.GetUseVignette();
-            if (evaluateVignette)
-                mEffectsArbitrator.EvalVignette(vignette);
-            const bool useVignette = evaluateVignette && effectsAllowed;
-            msPostFx.SetVignette(useVignette);
-            if (useVignette)
             {
-                rw::graphics::postfx::Vignette::State* const state = msPostFx.GetVignetteState();
-                state->m_gradientScalars.SetX(vignette.mfSharpness);
-                state->m_gradientScalars.SetY(vignette.mfAngle * degreesToRadians);
-                state->m_innerColour = vignette.mv4InnerColour;
-                state->m_outerColour = vignette.mv4OuterColour;
-                state->m_centerScale.Set(vignette.mv2Centre.mV.x, vignette.mv2Centre.mV.y,
-                    vignette.mv2Amount.mV.x, vignette.mv2Amount.mV.y);
-                msPostFx.GetVignette()->SetState(*state);
+                bool lbUseVignette;
+                BrnEffects::VignetteData lVignetteData;
+                lbUseVignette = mEffectsArbitrator.EvalVignette(lVignetteData) && lbEnableCalibrationUnfriendlyPostFx;
+                lPostFX.SetVignette(lbUseVignette);
+                if (lbUseVignette)
+                {
+                    rw::graphics::postfx::Vignette::State& lVignetteState = *lPostFX.GetVignetteState();
+                    lVignetteState.SetInnerColour(lVignetteData.mv4InnerColour);
+                    lVignetteState.SetOuterColour(lVignetteData.mv4OuterColour);
+                    lVignetteState.SetSharpness(lVignetteData.mfSharpness);
+                    lVignetteState.SetAngle(rw::math::fpu::DegToRad(lVignetteData.mfAngle));
+                    lVignetteState.SetCenter(lVignetteData.mv2Centre);
+                    lVignetteState.SetAmount(lVignetteData.mv2Amount);
+                    lPostFX.GetVignette()->SetState(lVignetteState);
+                }
             }
-
-            BrnEffects::DepthOfFieldData depthOfField;
-            const bool evaluateDof = baseEffects.GetUseDepthOfField();
-            if (evaluateDof)
-                mEffectsArbitrator.EvalDepthOfField(depthOfField);
-            const bool useDof = evaluateDof && effectsAllowed;
-            msPostFx.SetDepthOfField(useDof);
-            if (useDof)
             {
-                rw::graphics::postfx::DepthOfField::State* const state = msPostFx.GetDofState();
-                state->m_focalPlanes[0] = depthOfField.mfNearPlane;
-                state->m_focalPlanes[1] = depthOfField.mfFocalPlane;
-                state->m_focalPlanes[2] = depthOfField.mfFocalPlane2;
-                state->m_focalPlanes[3] = depthOfField.mfFarPlane;
-                state->m_projNearPlane = 0.1f;
-                state->m_projFarPlane = 1000.0f;
-                state->m_dofAmount = depthOfField.mfDofAmount;
-                msPostFx.GetDepthOfField()->SetState(*state);
+                bool lbUseDepthOfField;
+                BrnEffects::DepthOfFieldData lDepthOfFieldData;
+                lbUseDepthOfField = mEffectsArbitrator.EvalDepthOfField(lDepthOfFieldData) && lbEnableCalibrationUnfriendlyPostFx;
+                lPostFX.SetDepthOfField(lbUseDepthOfField);
+                if (lbUseDepthOfField)
+                {
+                    rw::graphics::postfx::DepthOfField::State& lDofState = *lPostFX.GetDofState();
+                    lDofState.SetFocalNearPlane(lDepthOfFieldData.mfNearPlane);
+                    lDofState.SetFocalPlane1(lDepthOfFieldData.mfFocalPlane);
+                    lDofState.SetFocalPlane2(lDepthOfFieldData.mfFocalPlane2);
+                    lDofState.SetFocalFarPlane(lDepthOfFieldData.mfFarPlane);
+                    lDofState.SetDofAmount(lDepthOfFieldData.mfDofAmount);
+                    lDofState.SetProjectionNearPlane(0.1f);   // 0x82004014
+                    lDofState.SetProjectionFarPlane(1000.0f);   // 0x82009E10
+                    lPostFX.GetDepthOfField()->SetState(lDofState);
+                }
             }
-
-            BrnEffects::BlurData blur;
-            const bool evaluateBlur = baseEffects.GetUseBlur();
-            if (evaluateBlur)
-                mEffectsArbitrator.EvalBlur(blur);
-            const bool useBlur = evaluateBlur && effectsAllowed;
-            msPostFx.SetB4Blur(useBlur);
-            if (useBlur)
             {
-                const __vector4 yaw = __vspltw(baseEffects.GetAngularVelocity().mV, 1);
-                const f32 centreScale = -0.125f;
-                const f32 amountScale = 0.25f;
-                const __vector4 centreBias = __vmulfp(yaw, __vspltw(__lvlx(&centreScale, 0), 0));
-                const __vector4 signedAmountBias = __vmulfp(yaw, __vspltw(__lvlx(&amountScale, 0), 0));
-                const __vector4 signBit = __vslw(__vspltisw(-1), __vspltisw(-1));
-                const __vector4 amountBias = __vandc(signedAmountBias, signBit);
-                f32 speed = baseEffects.GetSpeedMPH() * 0.0060606059f;
-                if (speed > 1.0f)
-                    speed = 1.0f;
+                bool lbUseBlur;
+                BrnEffects::BlurData lBlurData;
+                lbUseBlur = mEffectsArbitrator.EvalBlur(lBlurData) && lbEnableCalibrationUnfriendlyPostFx;
+                lPostFX.SetB4Blur(lbUseBlur);
+                if (lbUseBlur)
+                {
+                    const f32 B4BLUR_OO_MAX_CAR_SPEED = 0.0060606059f;   // ARTIST 0x82048914
 
-                rw::graphics::postfx::B4Blur::State* const state = msPostFx.GetB4BlurState();
-                const f32 blendCentre = blur.mv2BlendCentre.mV.x + centreBias.x;
-                const f32 blurCentre = blur.mv2BlurCentre.mV.x + centreBias.x;
-                const f32 blendLow = static_cast<f32>(__fsel(-blendCentre, 0.0f, blendCentre));
-                const f32 blurLow = static_cast<f32>(__fsel(-blurCentre, 0.0f, blurCentre));
-                const f32 blendX = static_cast<f32>(__fsel(1.0f - blendLow, blendLow, 1.0f));
-                const f32 blurX = static_cast<f32>(__fsel(1.0f - blurLow, blurLow, 1.0f));
-                state->m_blurAmount = blur.mv2BlurAmount;
-                state->m_blurOpacity = blur.mfOpacity;
-                state->m_blendCenter = ::Vector2(blendX, blur.mv2BlendCentre.mV.y);
-                state->m_blurCenter = ::Vector2(blurX, blur.mv2BlurCentre.mV.y);
-                state->m_blurVelocity = blur.mfVelocity * speed * speed;
-                const __vector4 blendAmount = __vsubfp(__vspltw(blur.mv2BlendAmount.mV, 0), amountBias);
-                state->m_blendAmount = ::Vector2(blendAmount.x, blur.mv2BlendAmount.mV.y);
-                state->SetBlendSharpness(blur.mfSharpness);
-                state->m_blendNoise = blur.mfNoise;
-                state->m_blendAngle = blur.mfAngle * degreesToRadians;
-                msPostFx.GetB4Blur()->SetState(*state);
+                    Vector3 lvPlayerAngularVelocity;
+                    Vector2 lvBlurCentre;
+                    Vector2 lvBlendCentre;
+                    Vector2 lvBlendAmount;
+                    f32 lfPlayerSpeedMPH;
+                    f32 lfBlurStrength;
+
+                    lvPlayerAngularVelocity = mEffectsArbitrator.GetAngularVelocity();
+                    lfPlayerSpeedMPH = mEffectsArbitrator.GetSpeedMPH();
+                    lfBlurStrength = lfPlayerSpeedMPH * B4BLUR_OO_MAX_CAR_SPEED;
+                    if (lfBlurStrength > 1.0f)
+                    {
+                        lfBlurStrength = 1.0f;
+                    }
+
+                    f32 lfBlurHorizontal = lBlurData.mv2BlurCentre.X();
+                    f32 lfBlurVertical = lBlurData.mv2BlurCentre.Y();
+                    f32 lfBlurSteeringOffset = -0.125f;   // 0x82009B70
+                    f32 lfBlendHorizontal = lBlurData.mv2BlendCentre.X();
+                    f32 lfBlendVertical = lBlurData.mv2BlendCentre.Y();
+                    f32 lfBlendSteeringOffset = -0.125f;   // 0x82009B70
+                    f32 lfBlendWidth;
+                    f32 lfBlendHeight;
+
+                    lfBlurHorizontal = lfBlurHorizontal + lvPlayerAngularVelocity.Y() * lfBlurSteeringOffset;
+                    lfBlendHorizontal = lfBlendHorizontal + lvPlayerAngularVelocity.Y() * lfBlendSteeringOffset;
+                    lfBlendWidth = lBlurData.mv2BlendAmount.X() - rw::math::vpu::Abs(lvPlayerAngularVelocity.Y() * 0.25f);   // 0x82003F40
+                    lfBlendHeight = lBlurData.mv2BlendAmount.Y();
+
+                    lfBlurHorizontal = rw::math::vpu::Clamp(lfBlurHorizontal, 0.0f, 1.0f);
+                    lfBlendHorizontal = rw::math::vpu::Clamp(lfBlendHorizontal, 0.0f, 1.0f);
+
+                    lvBlurCentre = Vector2(lfBlurHorizontal, lfBlurVertical);
+                    lvBlendCentre = Vector2(lfBlendHorizontal, lfBlendVertical);
+                    lvBlendAmount = Vector2(lfBlendWidth, lfBlendHeight);
+
+                    rw::graphics::postfx::B4Blur::State& lBlurState = *lPostFX.GetB4BlurState();
+                    lBlurState.SetBlurAmount(lBlurData.mv2BlurAmount);
+                    lBlurState.SetBlurOpacity(lBlurData.mfOpacity);
+                    lBlurState.SetBlendCenter(lvBlendCentre);
+                    lBlurState.SetBlurCenter(lvBlurCentre);
+                    lBlurState.SetBlurVelocity(lBlurData.mfVelocity * lfBlurStrength * lfBlurStrength);
+                    lBlurState.SetBlendAmount(lvBlendAmount);
+                    lBlurState.SetBlendSharpness(lBlurData.mfSharpness);
+                    lBlurState.SetBlendNoise(lBlurData.mfNoise);
+                    lBlurState.SetBlendAngle(rw::math::fpu::DegToRad(lBlurData.mfAngle));
+                    lPostFX.GetB4Blur()->SetState(lBlurState);
+                }
             }
         }
 
-        CgsRenderTarget* const postFxTarget = mAllocatedRenderTargets.GetBackBuffer();
-        CgsRenderTarget* const downsampleTarget = mAllocatedRenderTargets.GetDownSampleBuffer();
+        CgsRenderTarget* lpDestination = mAllocatedRenderTargets.GetBackBuffer();
+        CgsRenderTarget* lpWorkBuffer = mAllocatedRenderTargets.GetDownSampleBuffer();
         PerfMonGpu::StartMonitor(mGpuMonitors.miPostFX);
         if (mbRenderPostFX)
         {
-            const BrnEffectsFrame& baseEffects = mEffectsArbitrator
-                .GetInternalEffectsFrame(BrnGraphics::E_EFLAYER_BASE, 0);
-            BrnEffects::TintData2d tint;
-            tint.mv4Colour.SetZero();
-            if (effectsAllowed && baseEffects.GetUseTint2d())
-                mEffectsArbitrator.EvalTint2d(tint);
-            const f32 brightness = static_cast<f32>(input->GetBrightness()) * 0.01f - 0.5f;
-            const f32 contrast = static_cast<f32>(input->GetContrast()) * 0.01f + 0.5f;
-            const MotionBlurState::EQuality quality = baseEffects.GetMotionBlurData().mbIsExpensiveMotionBlur
-                ? MotionBlurState::E_QUALITY_EXPENSIVE : MotionBlurState::E_QUALITY_CHEAP;
-            msPostFx.GetMotionBlurState().Update(particleData->mCgsCamera.mView, particleData->mCgsCamera.mProjection,
-                particleData->mfCurrentTimeStep, quality);
-
-            renderengine::Texture* calibration = 0;
-            if (!effectsAllowed)
+            BrnEffects::TintData2d lTintData2d;
+            lTintData2d.mv4Colour.SetZero();
+            if (lbEnableCalibrationUnfriendlyPostFx)
             {
-                const CgsResource::ResourceHandle handle = input->GetCalibrationTextureHandle();
-                if (handle != CgsResource::NULLResourceHandle)
-                    mCalibrationTextureHandle = handle;
-                if (mCalibrationTextureHandle != CgsResource::NULLResourceHandle)
-                    calibration = *static_cast<renderengine::Texture**>(mCalibrationTextureHandle.mpResourceMemory);
+                mEffectsArbitrator.EvalTint2d(lTintData2d);
             }
-            msPostFx.Render(mAllocatedRenderTargets, downsampleTarget->GetRenderTarget(),
-                postFxTarget->GetRenderTarget(), tint.mv4Colour, motionBlurActive, brightness,
-                contrast, whiteLevel, mfAspectCorrection, calibration);
+            const f32 lfBrightness = static_cast<f32>(lpDispatchThreadInputBuffer->GetBrightness()) * 0.01f - 0.5f;   // 0x82002138, 0x82001DA0
+            const f32 lfContrast = static_cast<f32>(lpDispatchThreadInputBuffer->GetContrast()) * 0.01f + 0.5f;   // 0x82002138, 0x82001DA0
+
+            MotionBlurState& lMotionBlurState = lPostFX.GetMotionBlurState();
+            MotionBlurState::EQuality leBlurQuality = mEffectsArbitrator.GetMotionBlurData().IsExpensiveMotionBlur()
+                ? MotionBlurState::E_QUALITY_EXPENSIVE : MotionBlurState::E_QUALITY_CHEAP;
+            lMotionBlurState.Update(lParticleRenderData.mCgsCamera.mView, lParticleRenderData.mCgsCamera.mProjection,
+                lParticleRenderData.mfCurrentTimeStep, leBlurQuality);
+
+            renderengine::Texture* lpCalibrationTexture = 0;
+            if (!lbEnableCalibrationUnfriendlyPostFx)
+            {
+                const CgsResource::ResourceHandle& lNewCalibrationTextureHandle = lpDispatchThreadInputBuffer->GetCalibrationTextureHandle();
+                if (lNewCalibrationTextureHandle != CgsResource::NULLResourceHandle)
+                {
+                    mCalibrationTextureHandle = lNewCalibrationTextureHandle;
+                }
+                if (mCalibrationTextureHandle != CgsResource::NULLResourceHandle)
+                {
+                    lpCalibrationTexture = *static_cast<renderengine::Texture**>(mCalibrationTextureHandle.mpResourceMemory);
+                }
+            }
+            lPostFX.Render(mAllocatedRenderTargets, lpWorkBuffer->GetRenderTarget(),
+                lpDestination->GetRenderTarget(), lTintData2d.mv4Colour, lbMotionBlurEnabled, lfBrightness,
+                lfContrast, lfWhiteLevel, mfAspectCorrection, lpCalibrationTexture);
         }
-        EndRenderPostFx(postFxTarget->GetRenderTarget());
+        EndRenderPostFx(lpDestination->GetRenderTarget());
         D3DDevice_SetShaderGPRAllocation(gpD3DDevice, 0, 0, 0);
         PerfMonGpu::StopMonitor(mGpuMonitors.miPostFX);
         PerfMonCpu::StopMonitor(mCpuMonitors.miRenderPostFX);
@@ -2330,19 +2425,27 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
         PerfMonGpu::StartMonitor(mGpuMonitors.miMenusAndHud);
         PerfMonCpu::StartMonitor(mCpuMonitors.miRenderHUD);
         PerfMonCpu::StopMonitor(mCpuMonitors.miRenderHUD);
+
         PerfMonCpu::StartMonitor(mCpuMonitors.miRenderDebugData);
         if (mbShowShadowMap)
         {
+            float lfStartX = 0.7f;   // 0x8203B710
+            float lfStartY = 0.0f;
+            float lfWidth = 0.3f;   // 0x82004740
+            float lfHeight = 0.3f;   // 0x82004740
+            Vector2 lPosition(lfStartX, lfStartY);
+            Vector2 lSize(lfWidth, lfHeight);
             shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(
                 E_FACTORY_DEPTH_STENCIL_STATE_ZOFF_ZALL_ZWRITEOFF));
             shadow::Device::SetState(CgsBlendStateFactory::GetState(
                 E_FACTORY_BLEND_STATE_OPAQUE_MODULATE_NO_ALPHA_TEST_DEST_RGBA));
-            miShowShadowMapIndex %= 4;
-            renderengine::Texture* const texture = mAllocatedRenderTargets
-                .GetShadowMapBuffer(miShowShadowMapIndex)->GetDepthTexture();
-            DebugDisplayRenderTarget(texture, ::Vector2(0.7f, 0.0f), ::Vector2(0.3f, 0.3f), rw::RGBA(255, 255, 255, 255));
+            miShowShadowMapIndex = miShowShadowMapIndex % 4;
+            // DWARF :3300 also lists luOldFormat, the PS3 texture format around the draw; ARTIST has no code for it.
+            renderengine::Texture* lpTexture = mAllocatedRenderTargets.GetShadowMapBuffer(miShowShadowMapIndex)->GetDepthTexture();
+            DebugDisplayRenderTarget(lpTexture, lPosition, lSize, rw::RGBA(255, 255, 255, 255));
         }
         PerfMonCpu::StopMonitor(mCpuMonitors.miRenderDebugData);
+
         PerfMonCpu::StartMonitor(mCpuMonitors.miRenderHUD);
         if (mbRenderHudImmediateMode)
         {
@@ -2363,47 +2466,59 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
         }
         PerfMonCpu::StopMonitor(mCpuMonitors.miRenderHUD);
         PerfMonGpu::StopMonitor(mGpuMonitors.miMenusAndHud);
+
         PerfMonCpu::StartMonitor(mCpuMonitors.miRenderHUD);
         PerfMonCpu::StopMonitor(mCpuMonitors.miRenderHUD);
 
         PerfMonCpu::StartMonitor(mCpuMonitors.miRenderDebugData);
         PerfMonGpu::StartMonitor(mGpuMonitors.miDebug2d);
         if (mbRenderHudImmediateMode && (!mbDispatchThreadTakeScreenshot || mbCaptureOverlaysInScreenshot))
+        {
             mIm2dDebugRenderBuffer.Dispatch(&mIm2dRenderer);
+        }
         if (mbRenderHudImmediateMode && (!mbDispatchThreadTakeScreenshot || mbCaptureOverlaysInScreenshot))
         {
-            bool thread0, thread1, thread2;
-            input->GetThreadsOverBudget(thread0, thread1, thread2);
-            RenderThreeThreadMonitors(thread0, thread1, thread2);
+            bool lbUpdateOver;
+            bool lbDispatchOver;
+            bool lbGpuOver;
+            lpDispatchThreadInputBuffer->GetThreadsOverBudget(lbUpdateOver, lbDispatchOver, lbGpuOver);
+            RenderThreeThreadMonitors(lbUpdateOver, lbDispatchOver, lbGpuOver);
         }
         PerfMonCpu::StopMonitor(mCpuMonitors.miRenderDebugData);
+
         PerfMonCpu::StartMonitor(mCpuMonitors.miRenderHUD);
         PerfMonCpu::StopMonitor(mCpuMonitors.miRenderHUD);
         PerfMonGpu::StopMonitor(mGpuMonitors.miDebug2d);
-    }
 
-    PerfMonCpu::StopMonitor(mCpuMonitors.miWholeDispatchThread);
-    PerfMonCpu::StopMonitor(miCpuPerfMonDispatchThread);
-    PerfMonCpu::StartMonitor(mCpuMonitors.miShowPixelBuffer);
-    shadow::Device::FrameEnd();
-    renderengine::Device::ShowPixelBuffer(&renderengine::gOriginalColorBuffer);
-    PerfMonCpu::StopMonitor(mCpuMonitors.miShowPixelBuffer);
-    if (drawFrame)
+        PerfMonCpu::StopMonitor(mCpuMonitors.miWholeDispatchThread);
+        PerfMonCpu::StopMonitor(miCpuPerfMonDispatchThread);
+        PerfMonCpu::StartMonitor(mCpuMonitors.miShowPixelBuffer);
+        shadow::Device::FrameEnd();
+        renderengine::Device::ShowPixelBuffer(lpBackBuffer);
+        PerfMonCpu::StopMonitor(mCpuMonitors.miShowPixelBuffer);
         PerfMonGpu::StopProfiling();
-    PerfMonCpu::StartMonitor(mCpuMonitors.miWholeDispatchThread);
-    PerfMonCpu::StartMonitor(miCpuPerfMonDispatchThread);
+        PerfMonCpu::StartMonitor(mCpuMonitors.miWholeDispatchThread);
+        PerfMonCpu::StartMonitor(miCpuPerfMonDispatchThread);
+    }
+    else
+    {
+        PerfMonCpu::StopMonitor(mCpuMonitors.miWholeDispatchThread);
+        PerfMonCpu::StopMonitor(miCpuPerfMonDispatchThread);
+        PerfMonCpu::StartMonitor(mCpuMonitors.miShowPixelBuffer);
+        shadow::Device::FrameEnd();
+        renderengine::Device::ShowPixelBuffer(lpBackBuffer);
+        PerfMonCpu::StopMonitor(mCpuMonitors.miShowPixelBuffer);
+        PerfMonCpu::StartMonitor(mCpuMonitors.miWholeDispatchThread);
+        PerfMonCpu::StartMonitor(miCpuPerfMonDispatchThread);
+    }
 
     TakeScreenshot();
     PerfMonCpu::StartMonitor(mCpuMonitors.miClearGraphicsContext);
     ClearGraphicsContext();
     PerfMonCpu::StopMonitor(mCpuMonitors.miClearGraphicsContext);
-    if (input->IsWriteBuffer())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(readBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 3557));
-        CgsDev::Assert::EndAssert();
-    }
-    input->UnlockForRead();
+
+    CGS_ASSERT_AT(lpDispatchThreadInputBuffer->IsReadBuffer(), "lpDispatchThreadInputBuffer->IsReadBuffer()", CGS_ARTIST_BRNRENDERERMODULE_FILE, 3557);
+    lpDispatchThreadInputBuffer->UnlockForRead();
     PerfMonCpu::StopMonitor(mCpuMonitors.miWholeDispatchThread);
     PerfMonCpu::StopMonitor(miCpuPerfMonDispatchThread);
 }

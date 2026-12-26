@@ -102,7 +102,7 @@ public:
 
     // Render @0x824071B0. Matrix44 is passed by value; register placement and behavior are
     // verified against ARTIST, while this declaration's named types follow the DecFIGS DWARF.
-    void Render(Matrix44 lViewProjection,
+    void Render(Matrix44::InParam lViewProjection,
                 CgsGraphics::Im3d* lpIm3d,
                 renderengine::Texture* lpBlobbyShadowTexture,
                 f32 lfAlpha,

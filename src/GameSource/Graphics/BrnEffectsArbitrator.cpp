@@ -381,13 +381,12 @@ void EffectsArbitrator::EndOfFrame()
 // bloom bit and write mColour/mfThreshold/mfLuminance).
 bool EffectsArbitrator::EvalBloom(BrnEffects::BloomData& lData) const
 {
-    if (!EvalUseEffect<BrnEffects::BloomData>(mapaEffectsFrames, mu8EffectsFrameInternal))
+    if (EvalUseEffect<BrnEffects::BloomData>(mapaEffectsFrames, mu8EffectsFrameInternal))
     {
-        return false;
+        EvalEffectData<BrnEffects::BloomData>(lData, mapaEffectsFrames, mu8EffectsFrameInternal);
+        return true;
     }
-
-    EvalEffectData<BrnEffects::BloomData>(lData, mapaEffectsFrames, mu8EffectsFrameInternal);
-    return true;
+    return false;
 }
 
 // ---- EvalVignette (DWARF BrnEffectsArbitrator.cpp:202) ------------------------------
@@ -395,39 +394,36 @@ bool EffectsArbitrator::EvalBloom(BrnEffects::BloomData& lData) const
 // { sub_823F9DE0(v330, (v12 + 1152), v151); v152 = 1; } else v152 = 0;`
 bool EffectsArbitrator::EvalVignette(BrnEffects::VignetteData& lData) const
 {
-    if (!EvalUseEffect<BrnEffects::VignetteData>(mapaEffectsFrames, mu8EffectsFrameInternal))
+    if (EvalUseEffect<BrnEffects::VignetteData>(mapaEffectsFrames, mu8EffectsFrameInternal))
     {
-        return false;
+        EvalEffectData<BrnEffects::VignetteData>(lData, mapaEffectsFrames, mu8EffectsFrameInternal);
+        return true;
     }
-
-    EvalEffectData<BrnEffects::VignetteData>(lData, mapaEffectsFrames, mu8EffectsFrameInternal);
-    return true;
+    return false;
 }
 
 // ---- EvalDepthOfField (DWARF BrnEffectsArbitrator.cpp:226) --------------------------
 // Render pseudocode 1067-1071 (frame byte +2 -> sub_823FA060).
 bool EffectsArbitrator::EvalDepthOfField(BrnEffects::DepthOfFieldData& lData) const
 {
-    if (!EvalUseEffect<BrnEffects::DepthOfFieldData>(mapaEffectsFrames, mu8EffectsFrameInternal))
+    if (EvalUseEffect<BrnEffects::DepthOfFieldData>(mapaEffectsFrames, mu8EffectsFrameInternal))
     {
-        return false;
+        EvalEffectData<BrnEffects::DepthOfFieldData>(lData, mapaEffectsFrames, mu8EffectsFrameInternal);
+        return true;
     }
-
-    EvalEffectData<BrnEffects::DepthOfFieldData>(lData, mapaEffectsFrames, mu8EffectsFrameInternal);
-    return true;
+    return false;
 }
 
 // ---- EvalBlur (DWARF BrnEffectsArbitrator.cpp:250) ----------------------------------
 // Render pseudocode 1097-1101 (frame byte +3 -> sub_823FA390).
 bool EffectsArbitrator::EvalBlur(BrnEffects::BlurData& lData) const
 {
-    if (!EvalUseEffect<BrnEffects::BlurData>(mapaEffectsFrames, mu8EffectsFrameInternal))
+    if (EvalUseEffect<BrnEffects::BlurData>(mapaEffectsFrames, mu8EffectsFrameInternal))
     {
-        return false;
+        EvalEffectData<BrnEffects::BlurData>(lData, mapaEffectsFrames, mu8EffectsFrameInternal);
+        return true;
     }
-
-    EvalEffectData<BrnEffects::BlurData>(lData, mapaEffectsFrames, mu8EffectsFrameInternal);
-    return true;
+    return false;
 }
 
 // ---- EvalTint2d (DWARF BrnEffectsArbitrator.cpp:350) --------------------------------
@@ -436,13 +432,12 @@ bool EffectsArbitrator::EvalBlur(BrnEffects::BlurData& lData) const
 // "effects allowed" gate (it guards all six effects), not part of this function.
 bool EffectsArbitrator::EvalTint2d(BrnEffects::TintData2d& lData) const
 {
-    if (!EvalUseEffect<BrnEffects::TintData2d>(mapaEffectsFrames, mu8EffectsFrameInternal))
+    if (EvalUseEffect<BrnEffects::TintData2d>(mapaEffectsFrames, mu8EffectsFrameInternal))
     {
-        return false;
+        EvalEffectData<BrnEffects::TintData2d>(lData, mapaEffectsFrames, mu8EffectsFrameInternal);
+        return true;
     }
-
-    EvalEffectData<BrnEffects::TintData2d>(lData, mapaEffectsFrames, mu8EffectsFrameInternal);
-    return true;
+    return false;
 }
 
 // ---- EvalTint @0x823FD570 (DWARF BrnEffectsArbitrator.cpp:275) ----------------------

@@ -50,7 +50,12 @@ namespace CgsGraphics
         void SetState(const RenderTargetState* lpState);
         void SetState(const SamplerState* lpState);
         void SetState(const SamplerState* lpState, u32 luSampler);
-        void SetState(const ProgramBuffer* lpVertexProgram, const ProgramBuffer* lpPixelProgram);
+        // CgsImRenderer.h:151. Header-inline without an active-renderer assert: ARTIST BlitComposite 0x82406B78..0x82406BA0 loads both programs, then binds them.
+        void SetState(const renderengine::ProgramBufferData* const lpVertexProgramBuffer, const renderengine::ProgramBufferData* const lpPixelProgramBuffer)
+        {
+            shadow::Device::SetVertexProgram(lpVertexProgramBuffer);
+            shadow::Device::SetPixelProgram(lpPixelProgramBuffer);
+        }
         void SetState(const renderengine::TextureState* lpTextureState);
         void SetState(const renderengine::TextureState* lpTextureState, u32 luStage);
 

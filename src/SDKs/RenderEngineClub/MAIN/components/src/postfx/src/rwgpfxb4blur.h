@@ -76,7 +76,16 @@ namespace postfx
             // X360 0x823F53A8 -- derive the blend-sharpness MUL/ADD pair from a [-1,1] sharpness
             // value: maps it to [0,1], raises to the 16th power, scales by 500, and stores the
             // additive/multiplicative gradient terms the blur shader applies.
+            // DWARF rwgpfxb4blur.h, PS3 lines :68..:121, expanded in BrnRendererModule::Render (ARTIST 0x8240DBC0..0x8240DC4C).
+            void SetBlendAmount(rw::math::vpu::Vector2::InParam amount) { m_blendAmount = amount; }
+            void SetBlurAmount(rw::math::vpu::Vector2::InParam amount)  { m_blurAmount = amount; }
+            void SetBlendCenter(rw::math::vpu::Vector2::InParam center) { m_blendCenter = center; }
+            void SetBlurCenter(rw::math::vpu::Vector2::InParam center)  { m_blurCenter = center; }
+            void SetBlurOpacity(f32 opacity)   { m_blurOpacity = opacity; }
+            void SetBlurVelocity(f32 velocity) { m_blurVelocity = velocity; }
             void SetBlendSharpness(f32 lfSharpness);
+            void SetBlendNoise(f32 noise)      { m_blendNoise = noise; }
+            void SetBlendAngle(f32 angle)      { m_blendAngle = angle; }
         };
 
         // rwgpfxb4blur.h:126-132 (DWARF) -- the construction parameter block. The X360 constructor

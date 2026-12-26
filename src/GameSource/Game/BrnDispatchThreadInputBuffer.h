@@ -55,6 +55,8 @@ namespace CgsModule { struct IOBufferStack; }            // the manager Construc
 // accessor signature are identical -- they just resolve to nested types instead of namespace
 // members now.
 
+#define CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE "..\\..\\..\\GameSource\\Game/BrnDispatchThreadInputBuffer.h"   // the header-inline accessors' assert path
+
 namespace BrnGame
 {
     // DWARF h:68 -- struct BrnGame::DispatchThreadInputBuffer : public IOBuffer (IOBuffer here is
@@ -157,6 +159,8 @@ namespace BrnGame
 
         // ---- ADDITIVE (WorldModule::GenerateDispatchLists @0x827D1CE8). ----
         bool IsWriteBuffer() const { return mbIsWriteBuffer; }
+        // The expression of the console's asserts (ARTIST 0x82048918 "lpDispatchThreadInputBuffer->IsReadBuffer()").
+        bool IsReadBuffer() const { return !IsWriteBuffer(); }
         // Declaration-only; bodies with this buffer's own TU (the camera block
         // @X360 +39360, the per-face env-map-rendered bytes @+39348).
         // DecFIGS declares this public const-reference accessor at h:160. The X360 Render
@@ -205,7 +209,11 @@ namespace BrnGame
         void SetEnvMapFaceRender( u32 luIndex, bool lbRender );
         // Inline: the X360 has no out-of-line getter to be faithful to, and the read is
         // one byte. Caller-checked index, exactly like the console's raw byte read.
-        bool GetEnvMapFaceRender( u32 luIndex ) const { return mabEnvMapFaceRender[ luIndex ]; }
+        bool GetEnvMapFaceRender( u32 luIndex ) const
+        {
+            CGS_ASSERT_AT(luIndex<6, "luIndex<6", CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE, 244);   // ARTIST 0x8240CC04
+            return mabEnvMapFaceRender[ luIndex ];
+        }
 
         // ---- full-frame-rate flag ----------------------------------------------------------
         // DWARF h:181/h:185; X360 inlined (DoDispatch stores +0x99B0 from the camera flags,
@@ -288,9 +296,6 @@ namespace BrnGame
     };
 }
 
-#ifndef CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE
-#define CGS_ARTIST_BRNDISPATCHTHREADINPUTBUFFER_H_FILE "..\\..\\..\\GameSource\\Game/BrnDispatchThreadInputBuffer.h"   // the header-inline accessors' assert path
-#endif
 
 namespace BrnGame {
     // GetParticleData() const @ 0x8227F4F0 (DWARF h:97). Read-lock, return &mParticleData (+16).

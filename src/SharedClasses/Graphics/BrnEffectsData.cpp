@@ -93,18 +93,6 @@ const Vector4 TintData2d::kv4DefaultColour     (0.0f, 0.0f, 0.0f, 0.0f);        
 
 // 4-way @0x823F34B0: scalars mfLuminance/mfThreshold folded individually (lfs 0(r4)/0(r6)/
 // 0(r8)/0(r10) then three fmadds); mv4Scale via the 4-source vmaddfp chain + stvx128 r3,16.
-void BloomData::SetToBlend(const BloomData& lA, f32 lfWa,
-                           const BloomData& lB, f32 lfWb,
-                           const BloomData& lC, f32 lfWc,
-                           const BloomData& lD, f32 lfWd)
-{
-    mfLuminance = lA.mfLuminance * lfWa + lB.mfLuminance * lfWb
-                + lC.mfLuminance * lfWc + lD.mfLuminance * lfWd;
-    mfThreshold = lA.mfThreshold * lfWa + lB.mfThreshold * lfWb
-                + lC.mfThreshold * lfWc + lD.mfThreshold * lfWd;
-    mv4Scale = lA.mv4Scale * lfWa + lB.mv4Scale * lfWb + lC.mv4Scale * lfWc + lD.mv4Scale * lfWd;
-}
-
 // ---- VignetteData --------------------------------------------------------
 // ==========================================================================
 // BrnEffects::VignetteData::Construct(const u64&) @0x826780D0 -- the ASSET-KEYED Construct.
@@ -237,37 +225,7 @@ void VignetteData::Construct(const u64& lruAssetKey)
 // members (mv2Amount @0x10, mv2Centre @0x20, mv4InnerColour @0x30, mv4OuterColour @0x40 --
 // the `li r30,0x10 / li r31,0x20 / li r5,0x30 / li r7,0x40` index registers) each via a
 // 2-source vmulfp128 + vmaddfp + stvx128.
-void VignetteData::SetToBlend(const VignetteData& lA, f32 lfWa,
-                              const VignetteData& lB, f32 lfWb)
-{
-    mfAngle     = lA.mfAngle * lfWa + lB.mfAngle * lfWb;
-    mfSharpness = lA.mfSharpness * lfWa + lB.mfSharpness * lfWb;
-    mv2Amount = lA.mv2Amount * lfWa + lB.mv2Amount * lfWb;
-    mv2Centre = lA.mv2Centre * lfWa + lB.mv2Centre * lfWb;
-    mv4InnerColour = lA.mv4InnerColour * lfWa + lB.mv4InnerColour * lfWb;
-    mv4OuterColour = lA.mv4OuterColour * lfWa + lB.mv4OuterColour * lfWb;
-}
-
 // 4-way sub_823F3758: identical member set, four sources (r4/r6/r8/r10, f1..f4).
-void VignetteData::SetToBlend(const VignetteData& lA, f32 lfWa,
-                              const VignetteData& lB, f32 lfWb,
-                              const VignetteData& lC, f32 lfWc,
-                              const VignetteData& lD, f32 lfWd)
-{
-    mfAngle     = lA.mfAngle * lfWa + lB.mfAngle * lfWb
-                + lC.mfAngle * lfWc + lD.mfAngle * lfWd;
-    mfSharpness = lA.mfSharpness * lfWa + lB.mfSharpness * lfWb
-                + lC.mfSharpness * lfWc + lD.mfSharpness * lfWd;
-    mv2Amount = lA.mv2Amount * lfWa + lB.mv2Amount * lfWb
-        + lC.mv2Amount * lfWc + lD.mv2Amount * lfWd;
-    mv2Centre = lA.mv2Centre * lfWa + lB.mv2Centre * lfWb
-        + lC.mv2Centre * lfWc + lD.mv2Centre * lfWd;
-    mv4InnerColour = lA.mv4InnerColour * lfWa + lB.mv4InnerColour * lfWb
-        + lC.mv4InnerColour * lfWc + lD.mv4InnerColour * lfWd;
-    mv4OuterColour = lA.mv4OuterColour * lfWa + lB.mv4OuterColour * lfWb
-        + lC.mv4OuterColour * lfWc + lD.mv4OuterColour * lfWd;
-}
-
 // ---- DepthOfFieldData ----------------------------------------------------
 // Both SetToBlend forms are header-inline (BrnEffectsData.h). FOUR MEMBERS ONLY: both
 // expansions read frame+0x90/+0x94/+0x98/+0x9C and write the result's +0/+4/+8/+0xC;
@@ -279,60 +237,12 @@ void VignetteData::SetToBlend(const VignetteData& lA, f32 lfWa,
 // individually (offsets 0,4,8,0xC,0x10); the four Vector2 members (mv2BlendAmount @0x20,
 // mv2BlurAmount @0x30, mv2BlendCentre @0x40, mv2BlurCentre @0x50) each via vmulfp128 +
 // vmaddfp + stvx128.
-void BlurData::SetToBlend(const BlurData& lA, f32 lfWa,
-                          const BlurData& lB, f32 lfWb)
-{
-    mfOpacity   = lA.mfOpacity * lfWa + lB.mfOpacity * lfWb;
-    mfVelocity  = lA.mfVelocity * lfWa + lB.mfVelocity * lfWb;
-    mfSharpness = lA.mfSharpness * lfWa + lB.mfSharpness * lfWb;
-    mfNoise     = lA.mfNoise * lfWa + lB.mfNoise * lfWb;
-    mfAngle     = lA.mfAngle * lfWa + lB.mfAngle * lfWb;
-    mv2BlendAmount = lA.mv2BlendAmount * lfWa + lB.mv2BlendAmount * lfWb;
-    mv2BlurAmount = lA.mv2BlurAmount * lfWa + lB.mv2BlurAmount * lfWb;
-    mv2BlendCentre = lA.mv2BlendCentre * lfWa + lB.mv2BlendCentre * lfWb;
-    mv2BlurCentre = lA.mv2BlurCentre * lfWa + lB.mv2BlurCentre * lfWb;
-}
-
 // 4-way sub_823F3C30: same member set, four sources (r4/r6/r8/r10, f1..f4) -- the five
 // scalar quads at 0/4/8/0xC/0x10 and the four vectors ending with `li r9, 0x50` /
 // `stvx128 v0, r3, r9`.
-void BlurData::SetToBlend(const BlurData& lA, f32 lfWa,
-                          const BlurData& lB, f32 lfWb,
-                          const BlurData& lC, f32 lfWc,
-                          const BlurData& lD, f32 lfWd)
-{
-    mfOpacity   = lA.mfOpacity * lfWa + lB.mfOpacity * lfWb
-                + lC.mfOpacity * lfWc + lD.mfOpacity * lfWd;
-    mfVelocity  = lA.mfVelocity * lfWa + lB.mfVelocity * lfWb
-                + lC.mfVelocity * lfWc + lD.mfVelocity * lfWd;
-    mfSharpness = lA.mfSharpness * lfWa + lB.mfSharpness * lfWb
-                + lC.mfSharpness * lfWc + lD.mfSharpness * lfWd;
-    mfNoise     = lA.mfNoise * lfWa + lB.mfNoise * lfWb
-                + lC.mfNoise * lfWc + lD.mfNoise * lfWd;
-    mfAngle     = lA.mfAngle * lfWa + lB.mfAngle * lfWb
-                + lC.mfAngle * lfWc + lD.mfAngle * lfWd;
-    mv2BlendAmount = lA.mv2BlendAmount * lfWa + lB.mv2BlendAmount * lfWb
-        + lC.mv2BlendAmount * lfWc + lD.mv2BlendAmount * lfWd;
-    mv2BlurAmount = lA.mv2BlurAmount * lfWa + lB.mv2BlurAmount * lfWb
-        + lC.mv2BlurAmount * lfWc + lD.mv2BlurAmount * lfWd;
-    mv2BlendCentre = lA.mv2BlendCentre * lfWa + lB.mv2BlendCentre * lfWb
-        + lC.mv2BlendCentre * lfWc + lD.mv2BlendCentre * lfWd;
-    mv2BlurCentre = lA.mv2BlurCentre * lfWa + lB.mv2BlurCentre * lfWb
-        + lC.mv2BlurCentre * lfWc + lD.mv2BlurCentre * lfWd;
-}
-
 // ---- TintData2d ----------------------------------------------------------
 // One 16-byte member. 2-way: `vmulfp128 v0, v0, v12` + `vmaddfp v0, v13, v0, v11`
 // (@0x823FA85C/0x823FA86C). 4-way: the same with three vmaddfp (@0x823FA7B0..0x823FA7EC).
-void TintData2d::SetToBlend(const TintData2d& lA, f32 lfWa,
-                            const TintData2d& lB, f32 lfWb,
-                            const TintData2d& lC, f32 lfWc,
-                            const TintData2d& lD, f32 lfWd)
-{
-    mv4Colour = lA.mv4Colour * lfWa + lB.mv4Colour * lfWb
-        + lC.mv4Colour * lfWc + lD.mv4Colour * lfWd;
-}
-
 // ---- The text-field tables read by BrnWorld::EnvironmentSettings::ConsumeFieldValue<T>.
 // ARTIST 0x820A3AC8.
 const NamedField BloomData::kaNamedFields[3] =

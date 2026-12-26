@@ -523,7 +523,8 @@ void BrnRendererMemory::BlitComposite(CgsGraphics::Im2d& lIm2d,
 {
     rw::graphics::postfx::RenderTarget* lpSourceRenderTargetBase = lpInSourceRenderTargetBase->GetRenderTarget();        // DWARF :1296
     rw::graphics::postfx::RenderTarget* lpSourceRenderTargetOverlay = lpInSourceRenderTargetOverlay->GetRenderTarget();  // DWARF :1297
-    CgsGraphics::Im2dTransform lTransform = CgsGraphics::Im2dTransform::GetDefault();           // DWARF :1301
+    CgsGraphics::Im2dTransform lTransform;                                                      // DWARF :1301
+    lTransform = CgsGraphics::Im2dTransform::GetDefault();
     const renderengine::TextureState* const lpSourceTextureStateBase =
         lpSourceRenderTargetBase->maColourTargets[0].mpTextureState;                            // DWARF :1305
     const renderengine::TextureState* const lpSourceTextureStateOverlay =
@@ -532,8 +533,7 @@ void BrnRendererMemory::BlitComposite(CgsGraphics::Im2d& lIm2d,
     lIm2d.SetTransform(lTransform);
     lIm2d.SetState(lpSourceTextureStateBase, 0);
     lIm2d.SetState(lpSourceTextureStateOverlay, 1);
-    shadow::Device::SetVertexProgram(mpCompositeBlitVertexProgramBuffer);
-    shadow::Device::SetPixelProgram(mpCompositeBlitPixelProgramBuffer);
+    lIm2d.SetState(mpCompositeBlitVertexProgramBuffer, mpCompositeBlitPixelProgramBuffer);
 
     CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                                  // DWARF :1346
     lVertexList[0].mv2Pos.Set(0.0f, 0.0f);
@@ -600,7 +600,8 @@ void BrnRendererMemory::BlitDepth(CgsGraphics::Im2d& lIm2d, CgsRenderTarget* lpI
     rw::graphics::postfx::RenderTarget* lpSourceRenderTarget = lpInSourceRenderTarget->GetRenderTarget();  // DWARF :1485
     D3DDevice_SetShaderGPRAllocation(::gpD3DDevice, 0, 64, 64);
 
-    CgsGraphics::Im2dTransform lTransform = CgsGraphics::Im2dTransform::GetDefault();           // DWARF :1498
+    CgsGraphics::Im2dTransform lTransform;                                                      // DWARF :1498
+    lTransform = CgsGraphics::Im2dTransform::GetDefault();
     lIm2d.BeginRendering();
     lIm2d.SetTransform(lTransform);
     {
@@ -611,8 +612,7 @@ void BrnRendererMemory::BlitDepth(CgsGraphics::Im2d& lIm2d, CgsRenderTarget* lpI
         mpBlitTextureState = renderengine::TextureState::Initialize(mBlitTextureStateResource, lBlitTextureStateParams);
         lIm2d.SetState(mpBlitTextureState);
     }
-    shadow::Device::SetVertexProgram(mpDepthBlitVertexProgramBuffer);
-    shadow::Device::SetPixelProgram(mpDepthBlitPixelProgramBuffer);
+    lIm2d.SetState(mpDepthBlitVertexProgramBuffer, mpDepthBlitPixelProgramBuffer);
 
     CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                                  // DWARF :1514
     lVertexList[0].mv2Pos.Set(0.0f, 0.0f);

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "BrnCommonTypes.h"   // Vector2, Vector3, Vector4, Matrix44Affine (shared rw::math::vpu types)
+#include "rw/math/vpu/vector2_operation.h"   // Vector2 operator* / operator+ (the SetToBlend vector members)
+#include "rw/math/vpu/vector4_operation.h"
 
 // rw::graphics::postfx::ColourCube -- BrnEffects::TintData holds one BY POINTER (DWARF
 // SharedClasses/Graphics/BrnEffectsData.h:275, and the DWARF's own forward declaration of it
@@ -118,7 +120,14 @@ struct BloomData
     void SetToBlend(const BloomData& lA, f32 lfWa,
                     const BloomData& lB, f32 lfWb,
                     const BloomData& lC, f32 lfWc,
-                    const BloomData& lD, f32 lfWd);
+                    const BloomData& lD, f32 lfWd)
+    {
+        mfLuminance = lA.mfLuminance * lfWa + lB.mfLuminance * lfWb
+                    + lC.mfLuminance * lfWc + lD.mfLuminance * lfWd;
+        mfThreshold = lA.mfThreshold * lfWa + lB.mfThreshold * lfWb
+                    + lC.mfThreshold * lfWc + lD.mfThreshold * lfWd;
+        mv4Scale = lA.mv4Scale * lfWa + lB.mv4Scale * lfWb + lC.mv4Scale * lfWc + lD.mv4Scale * lfWd;
+    }
 };
 
 struct VignetteData
@@ -159,12 +168,34 @@ struct VignetteData
 
     // DWARF :161, X360 @0x823F35B8.
     void SetToBlend(const VignetteData& lA, f32 lfWa,
-                    const VignetteData& lB, f32 lfWb);
+                    const VignetteData& lB, f32 lfWb)
+    {
+        mfAngle     = lA.mfAngle * lfWa + lB.mfAngle * lfWb;
+        mfSharpness = lA.mfSharpness * lfWa + lB.mfSharpness * lfWb;
+        mv2Amount = lA.mv2Amount * lfWa + lB.mv2Amount * lfWb;
+        mv2Centre = lA.mv2Centre * lfWa + lB.mv2Centre * lfWb;
+        mv4InnerColour = lA.mv4InnerColour * lfWa + lB.mv4InnerColour * lfWb;
+        mv4OuterColour = lA.mv4OuterColour * lfWa + lB.mv4OuterColour * lfWb;
+    }
     // DWARF :168, X360 sub_823F3758 (called by EvalEffectData<VignetteData> @0x823F9F6C).
     void SetToBlend(const VignetteData& lA, f32 lfWa,
                     const VignetteData& lB, f32 lfWb,
                     const VignetteData& lC, f32 lfWc,
-                    const VignetteData& lD, f32 lfWd);
+                    const VignetteData& lD, f32 lfWd)
+    {
+        mfAngle     = lA.mfAngle * lfWa + lB.mfAngle * lfWb
+                    + lC.mfAngle * lfWc + lD.mfAngle * lfWd;
+        mfSharpness = lA.mfSharpness * lfWa + lB.mfSharpness * lfWb
+                    + lC.mfSharpness * lfWc + lD.mfSharpness * lfWd;
+        mv2Amount = lA.mv2Amount * lfWa + lB.mv2Amount * lfWb
+            + lC.mv2Amount * lfWc + lD.mv2Amount * lfWd;
+        mv2Centre = lA.mv2Centre * lfWa + lB.mv2Centre * lfWb
+            + lC.mv2Centre * lfWc + lD.mv2Centre * lfWd;
+        mv4InnerColour = lA.mv4InnerColour * lfWa + lB.mv4InnerColour * lfWb
+            + lC.mv4InnerColour * lfWc + lD.mv4InnerColour * lfWd;
+        mv4OuterColour = lA.mv4OuterColour * lfWa + lB.mv4OuterColour * lfWb
+            + lC.mv4OuterColour * lfWc + lD.mv4OuterColour * lfWd;
+    }
 };
 
 struct DepthOfFieldData
@@ -270,12 +301,43 @@ struct BlurData
     // @0x826781C8 -- the ASSET-KEYED Construct (the b4blurasset collection named by a PFX group). Body in BrnEffectsData.cpp.
     void Construct(const u64& lruAssetKey);
     void SetToBlend(const BlurData& lA, f32 lfWa,
-                    const BlurData& lB, f32 lfWb);
+                    const BlurData& lB, f32 lfWb)
+    {
+        mfOpacity   = lA.mfOpacity * lfWa + lB.mfOpacity * lfWb;
+        mfVelocity  = lA.mfVelocity * lfWa + lB.mfVelocity * lfWb;
+        mfSharpness = lA.mfSharpness * lfWa + lB.mfSharpness * lfWb;
+        mfNoise     = lA.mfNoise * lfWa + lB.mfNoise * lfWb;
+        mfAngle     = lA.mfAngle * lfWa + lB.mfAngle * lfWb;
+        mv2BlendAmount = lA.mv2BlendAmount * lfWa + lB.mv2BlendAmount * lfWb;
+        mv2BlurAmount = lA.mv2BlurAmount * lfWa + lB.mv2BlurAmount * lfWb;
+        mv2BlendCentre = lA.mv2BlendCentre * lfWa + lB.mv2BlendCentre * lfWb;
+        mv2BlurCentre = lA.mv2BlurCentre * lfWa + lB.mv2BlurCentre * lfWb;
+    }
     // DWARF :267, X360 sub_823F3C30 (called by EvalEffectData<BlurData> @0x823FA540).
     void SetToBlend(const BlurData& lA, f32 lfWa,
                     const BlurData& lB, f32 lfWb,
                     const BlurData& lC, f32 lfWc,
-                    const BlurData& lD, f32 lfWd);
+                    const BlurData& lD, f32 lfWd)
+    {
+        mfOpacity   = lA.mfOpacity * lfWa + lB.mfOpacity * lfWb
+                    + lC.mfOpacity * lfWc + lD.mfOpacity * lfWd;
+        mfVelocity  = lA.mfVelocity * lfWa + lB.mfVelocity * lfWb
+                    + lC.mfVelocity * lfWc + lD.mfVelocity * lfWd;
+        mfSharpness = lA.mfSharpness * lfWa + lB.mfSharpness * lfWb
+                    + lC.mfSharpness * lfWc + lD.mfSharpness * lfWd;
+        mfNoise     = lA.mfNoise * lfWa + lB.mfNoise * lfWb
+                    + lC.mfNoise * lfWc + lD.mfNoise * lfWd;
+        mfAngle     = lA.mfAngle * lfWa + lB.mfAngle * lfWb
+                    + lC.mfAngle * lfWc + lD.mfAngle * lfWd;
+        mv2BlendAmount = lA.mv2BlendAmount * lfWa + lB.mv2BlendAmount * lfWb
+            + lC.mv2BlendAmount * lfWc + lD.mv2BlendAmount * lfWd;
+        mv2BlurAmount = lA.mv2BlurAmount * lfWa + lB.mv2BlurAmount * lfWb
+            + lC.mv2BlurAmount * lfWc + lD.mv2BlurAmount * lfWd;
+        mv2BlendCentre = lA.mv2BlendCentre * lfWa + lB.mv2BlendCentre * lfWb
+            + lC.mv2BlendCentre * lfWc + lD.mv2BlendCentre * lfWd;
+        mv2BlurCentre = lA.mv2BlurCentre * lfWa + lB.mv2BlurCentre * lfWb
+            + lC.mv2BlurCentre * lfWc + lD.mv2BlurCentre * lfWd;
+    }
 };
 
 struct TintData
@@ -336,7 +398,11 @@ struct TintData2d
     void SetToBlend(const TintData2d& lA, f32 lfWa,
                     const TintData2d& lB, f32 lfWb,
                     const TintData2d& lC, f32 lfWc,
-                    const TintData2d& lD, f32 lfWd);
+                    const TintData2d& lD, f32 lfWd)
+    {
+        mv4Colour = lA.mv4Colour * lfWa + lB.mv4Colour * lfWb
+            + lC.mv4Colour * lfWc + lD.mv4Colour * lfWd;
+    }
 };
 }
 

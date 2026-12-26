@@ -57,8 +57,18 @@ namespace CgsResource
         }
         bool operator==(const ResourceHandle& lrOther) { return IsEqual(lrOther); }
         bool operator==(const ResourceHandle& lrOther) const { return IsEqual(lrOther); }
-        bool operator!=(const ResourceHandle& lrOther) { return !IsEqual(lrOther); }
-        bool operator!=(const ResourceHandle& lrOther) const { return !IsEqual(lrOther); }
+        // ARTIST tests a second 0/1 value made from the equality (0x8240DD9C..0x8240DDA4 in BrnRendererModule::Render, also in
+        // PerfMonGpu::Construct 0x82825BC8 and ColourCalibrationScreen::Update 0x8246AA28).
+        bool operator!=(const ResourceHandle& lrOther)
+        {
+            if (false == IsEqual(lrOther)) return true;
+            return false;
+        }
+        bool operator!=(const ResourceHandle& lrOther) const
+        {
+            if (false == IsEqual(lrOther)) return true;
+            return false;
+        }
     };
 
     // The null handle sentinel (X360 .data qword @0x82FB3688, initial value {NULL, NULL} --

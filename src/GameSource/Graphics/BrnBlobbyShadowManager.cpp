@@ -137,7 +137,7 @@ bool BrnBlobbyShadowManager::BrnBlobbyShadowBuffer::AddShadow(
 // rear extents by 1 + 0.4*fade, emit the eight front/axle/rear strip vertices, then EndRendering.
 // The static opacity is intentional: the X360 guard initializes lfMaxOpacity from the first alpha
 // argument only, so later debug edits do not replace it.
-void BrnBlobbyShadowManager::Render(Matrix44 lViewProjectionMatrix,
+void BrnBlobbyShadowManager::Render(Matrix44::InParam lViewProjectionMatrix,
                                    CgsGraphics::Im3d* lpIm3d,
                                    renderengine::Texture* lpBlobbyShadowTexture,
                                    f32 lfBlobbyShadowAlpha,
@@ -188,22 +188,21 @@ void BrnBlobbyShadowManager::Render(Matrix44 lViewProjectionMatrix,
                 rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());               // DWARF :197
             VecFloat lfShadowScale = rw::math::vpu::GetVecFloat_One() + lfFadeAmount * kfAmbientShadowScaleFactor;   // DWARF :201
             s32 liOpacity = static_cast<s32>(static_cast<f32>(lfMaxOpacity - lfMaxOpacity * lfFadeAmount));   // DWARF :206
-            laVertexList[0].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
-            laVertexList[1].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
-            laVertexList[2].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
-            laVertexList[3].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
-            laVertexList[4].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
-            laVertexList[5].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
-            laVertexList[6].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
-            laVertexList[7].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
-
-            lRightOffset *= lfShadowScale;
             Vector3 lFront = lShadowData.mvPos
                 + lShadowData.mvAt * lShadowData.mvFront_Rear_BackAxle_FrontAxle.GetX() * lfShadowScale;   // DWARF :219..:222
             Vector3 lFrontAxel = lShadowData.mvPos + lShadowData.mvAt * lShadowData.mvFront_Rear_BackAxle_FrontAxle.GetW();
             Vector3 lRearAxel = lShadowData.mvPos + lShadowData.mvAt * lShadowData.mvFront_Rear_BackAxle_FrontAxle.GetZ();
             Vector3 lRear = lShadowData.mvPos
                 + lShadowData.mvAt * lShadowData.mvFront_Rear_BackAxle_FrontAxle.GetY() * lfShadowScale;
+            lRightOffset *= lfShadowScale;                                                          // :203
+            laVertexList[0].mv4Colour.SetAlpha(static_cast<u8>(liOpacity));
+            laVertexList[1].mv4Colour.SetAlpha(static_cast<u8>(liOpacity));
+            laVertexList[2].mv4Colour.SetAlpha(static_cast<u8>(liOpacity));
+            laVertexList[3].mv4Colour.SetAlpha(static_cast<u8>(liOpacity));
+            laVertexList[4].mv4Colour.SetAlpha(static_cast<u8>(liOpacity));
+            laVertexList[5].mv4Colour.SetAlpha(static_cast<u8>(liOpacity));
+            laVertexList[6].mv4Colour.SetAlpha(static_cast<u8>(liOpacity));
+            laVertexList[7].mv4Colour.SetAlpha(static_cast<u8>(liOpacity));
             laVertexList[0].mv3Pos = lFront - lRightOffset;
             laVertexList[1].mv3Pos = lFront + lRightOffset;
             laVertexList[2].mv3Pos = lFrontAxel - lRightOffset;
