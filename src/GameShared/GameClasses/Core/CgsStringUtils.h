@@ -14,8 +14,6 @@ extern void CGSSTRNLOWER(char* pcString, u32 uMaxLen);
 namespace CgsCore
 {
 
-    extern void SPrintf(char* buffer, u32 len, const char* fmt, ...);
-    extern void SnPrintf(char* buffer, u32 len, const char* fmt, ...);
 #define CGS_ARTIST_STRING_UTILS_FILE "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h"
 
     // DWARF CgsStringUtils.h:53/:63/:73 (header-inline). ARTIST inlines all three, asserts included,
@@ -57,6 +55,38 @@ namespace CgsCore
         const s32 lNumBytesCopied = ::vsnprintf(lpcDest, luBytes, lpcFormat, lArgs);
         CGS_ASSERT_AT(lNumBytesCopied < static_cast<s32>(luBytes), "lNumBytesCopied<(int32_t)luBytes",
                       CGS_ARTIST_STRING_UTILS_FILE, 96);
+    }
+
+    // SPrintf's assert names this header at line 119.
+    // DecFIGS declares the wrapper void. ARTIST returns directly after vsnprintf on
+    // the success path, leaving its result in r3 incidentally; source callers ignore it.
+    inline void SPrintf(char* buffer, u32 len, const char* fmt, ...)
+    {
+        va_list args;
+        va_start(args, fmt);
+        const int lNumBytesCopied = vsnprintf(buffer, len, fmt, args);
+        va_end(args);
+
+        // ARTIST @0x821F14F8 uses a signed cmpw against the signed length and
+        // asserts for result >= len. A negative XDK CRT return stays negative and
+        // takes the non-assert path; do not reinterpret it as an unsigned count.
+        if (lNumBytesCopied >= static_cast<s32>(len))
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert(
+                "lNumBytesCopied<(int32_t)luBytes",
+                CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h",
+                119));
+            CgsDev::Assert::EndAssert();
+        }
+    }
+
+    inline void SnPrintf(char* buffer, u32 len, const char* fmt, ...)
+    {
+        va_list args;
+        va_start(args, fmt);
+        vsnprintf(buffer, len, fmt, args);
+        va_end(args);
     }
 
 #undef CGS_ARTIST_STRING_UTILS_FILE

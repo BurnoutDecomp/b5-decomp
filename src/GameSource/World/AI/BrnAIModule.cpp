@@ -340,10 +340,6 @@ void AIModule::AssertNativeLayout()
     CGS_STATIC_ASSERT((sizeof(AIModule) == 0x4ED20), "AIModule native size");
 }
 
-AIModule::AIModule()
-{
-}
-
 // The loaded AI road network. The X360's GetAISectionsData @0x8277BC00 builds a temporary
 // ResourcePtr<AISectionsData> from mMapDataHandle, reads its memory resource, asserts it non-null
 // ("lpAISectionsData != NULL", BrnAIModule.cpp:2485) and unlinks the temporary. This is that read

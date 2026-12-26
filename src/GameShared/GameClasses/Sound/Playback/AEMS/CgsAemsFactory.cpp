@@ -55,14 +55,6 @@ const Name AemsFactory::SK_NAME("~AemsFactory::SK_NAME~");
 // the MI proof), which on the host is the same Object::Acquire through the
 // Factory base.
 // ---------------------------------------------------------------------------
-Handle<AemsFactory> AemsFactory::Create(Environment& arEnvironment,
-                                        const AemsFactorySpec& akrSpec)
-{
-    void* lpvMem = arEnvironment.Allocate(static_cast<u32>(GetAllocationSize(akrSpec)), 4, "AemsFactory");   // DWARF :89
-    return Handle<AemsFactory>(::new (lpvMem) AemsFactory(arEnvironment, akrSpec));
-}
-
-// ---------------------------------------------------------------------------
 // AemsFactory ctor @ 0x826DAAD0. Console store order after the AemsRW base:
 // the final vptr pair (host: compiler-emitted), the retained RWAC handle
 // (+0x64 + the pointee refcount increment), the two command-queue control

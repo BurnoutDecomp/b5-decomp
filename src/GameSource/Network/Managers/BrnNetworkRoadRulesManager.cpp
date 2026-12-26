@@ -56,10 +56,6 @@ namespace BrnNetwork
     // CgsSystem::Time's header-inline default constructor (seconds word 0, fraction 0.0f: the
     // four stores at ARTIST 0x827E2C7C..0x827E2C88); the body itself is empty.
     // -----------------------------------------------------------------------------
-    NetworkRoadRulesManager::NetworkRoadRulesManager()
-    {
-    }
-
     // -----------------------------------------------------------------------------
     // The first free slot (mPlayerID == invalid); asserts and returns nullptr when all seven are
     // taken.

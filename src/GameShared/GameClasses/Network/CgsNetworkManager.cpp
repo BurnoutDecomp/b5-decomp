@@ -18,11 +18,6 @@ namespace CgsNetwork
     s32 NetworkManager::_miStartTimeManagerUpdatePerfMon;
     s32 NetworkManager::_miVOIPManagerUpdatePerfMon;
 
-    // Only the sub-objects' own constructors run here (vtables, embedded messages, the
-    // network clocks); every manager field is seeded later by Construct.
-    NetworkManager::NetworkManager()
-    {
-    }
 
     // Construct every sub-object, wire the start-time manager to its collaborators, reset the
     // staged state machines and register the per-sub-manager CPU monitors.

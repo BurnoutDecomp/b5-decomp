@@ -82,7 +82,7 @@ namespace BrnNetwork
     public:
         // The C++ constructor: the embedded messages and the debug component install their
         // vtables; the two result timers are zeroed.
-        NetworkRoadRulesManager();
+        // NetworkRoadRulesManager() is implicit: ARTIST emits it (0x827E2BE8) among the compiler-made members.
 
         // ---- lifecycle / per-frame / per-player (called by BrnNetworkManager) ----------------
         void Construct();

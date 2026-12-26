@@ -99,7 +99,7 @@ private:
 public:
     // Default constructor: constructs the embedded takes (and the controller).
     // Body in ICEManager.cpp.
-    ICEManager();                                 // @0x827E13B8
+    // ICEManager() is implicit: ARTIST emits it (0x827E13B8) among the compiler-made members.
 
     // ====================================================================
     // Functions OWNED by this TU (bodies in ICEManager.cpp).

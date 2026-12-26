@@ -228,58 +228,6 @@ namespace Vehicle
     //
     //   No caller existed until ValidateRaceCarWorldContact (walls leg 3) -- the wrong-arity body
     //   was latent, never load-bearing (grep witness: zero in-tree callers before this wave).
-    // ---------------------------------------------------------------------------------------
-    VecFloat RaceCarPhysics::GetHeightAboveRoad(Vector3 lWorldPoint)
-    {
-        VecFloat lvfMinPlaneDistSoFar(rw::math::fpu::MAX_FLOAT);                                                           // :443, 0x8208F5EC
-
-        {
-            const Wheel::RoadContact lFrontLeftRoadContact = maWheels[eFrontLeftWheel].GetRoadContact();                       // :447
-            const Vector3 lFrontLeftPlaneNormal = lFrontLeftRoadContact.mNormal;
-            const Vector3 lFrontLeftPlanePoint = lFrontLeftRoadContact.mPosition;
-            const vpu::MaskScalar lFrontLeftValid(lFrontLeftRoadContact.mbLineTestIsValid
-                                                    && vpu::Dot(lFrontLeftPlaneNormal, mTransform.yAxis) > 0.5f);         // 0x82001DA0
-            const VecFloat lvfFrontLeftDistToPlane = vpu::Dot(lWorldPoint - lFrontLeftPlanePoint, lFrontLeftPlaneNormal);
-            const vpu::MaskScalar lFrontLeftClosestSoFar = vpu::CompLessThan(lvfFrontLeftDistToPlane, lvfMinPlaneDistSoFar);
-            lvfMinPlaneDistSoFar = vpu::Select(vpu::And(lFrontLeftClosestSoFar, lFrontLeftValid), lvfFrontLeftDistToPlane, lvfMinPlaneDistSoFar);
-        }
-
-        {
-            const Wheel::RoadContact lFrontRightRoadContact = maWheels[eFrontRightWheel].GetRoadContact();                       // :462
-            const Vector3 lFrontRightPlaneNormal = lFrontRightRoadContact.mNormal;
-            const Vector3 lFrontRightPlanePoint = lFrontRightRoadContact.mPosition;
-            const vpu::MaskScalar lFrontRightValid(lFrontRightRoadContact.mbLineTestIsValid
-                                                    && vpu::Dot(lFrontRightPlaneNormal, mTransform.yAxis) > 0.5f);         // 0x82001DA0
-            const VecFloat lvfFrontRightDistToPlane = vpu::Dot(lWorldPoint - lFrontRightPlanePoint, lFrontRightPlaneNormal);
-            const vpu::MaskScalar lFrontRightClosestSoFar = vpu::CompLessThan(lvfFrontRightDistToPlane, lvfMinPlaneDistSoFar);
-            lvfMinPlaneDistSoFar = vpu::Select(vpu::And(lFrontRightClosestSoFar, lFrontRightValid), lvfFrontRightDistToPlane, lvfMinPlaneDistSoFar);
-        }
-
-        {
-            const Wheel::RoadContact lRearLeftRoadContact = maWheels[eRearLeftWheel].GetRoadContact();                       // :477
-            const Vector3 lRearLeftPlaneNormal = lRearLeftRoadContact.mNormal;
-            const Vector3 lRearLeftPlanePoint = lRearLeftRoadContact.mPosition;
-            const vpu::MaskScalar lRearLeftValid(lRearLeftRoadContact.mbLineTestIsValid
-                                                    && vpu::Dot(lRearLeftPlaneNormal, mTransform.yAxis) > 0.5f);         // 0x82001DA0
-            const VecFloat lvfRearLeftDistToPlane = vpu::Dot(lWorldPoint - lRearLeftPlanePoint, lRearLeftPlaneNormal);
-            const vpu::MaskScalar lRearLeftClosestSoFar = vpu::CompLessThan(lvfRearLeftDistToPlane, lvfMinPlaneDistSoFar);
-            lvfMinPlaneDistSoFar = vpu::Select(vpu::And(lRearLeftClosestSoFar, lRearLeftValid), lvfRearLeftDistToPlane, lvfMinPlaneDistSoFar);
-        }
-
-        {
-            const Wheel::RoadContact lRearRightRoadContact = maWheels[eRearRightWheel].GetRoadContact();                       // :492
-            const Vector3 lRearRightPlaneNormal = lRearRightRoadContact.mNormal;
-            const Vector3 lRearRightPlanePoint = lRearRightRoadContact.mPosition;
-            const vpu::MaskScalar lRearRightValid(lRearRightRoadContact.mbLineTestIsValid
-                                                    && vpu::Dot(lRearRightPlaneNormal, mTransform.yAxis) > 0.5f);         // 0x82001DA0
-            const VecFloat lvfRearRightDistToPlane = vpu::Dot(lWorldPoint - lRearRightPlanePoint, lRearRightPlaneNormal);
-            const vpu::MaskScalar lRearRightClosestSoFar = vpu::CompLessThan(lvfRearRightDistToPlane, lvfMinPlaneDistSoFar);
-            lvfMinPlaneDistSoFar = vpu::Select(vpu::And(lRearRightClosestSoFar, lRearRightValid), lvfRearRightDistToPlane, lvfMinPlaneDistSoFar);
-        }
-
-        return lvfMinPlaneDistSoFar;
-    }
-
     // =========================================================================================
     // C10 group: showtime / aftertouch / target-assist / bounce-boost.
     //
@@ -362,10 +310,6 @@ namespace Vehicle
         mvfTargetAssistLerpFactor      = 0.01f;                    // :125, 0x82002138: the splat ARTIST stores to +0x100 (0x825B8A60)
         mfTimeUntilPush      = 0.0f;                     // :126
     }
-
-
-
-
 
 
     // ---------------------------------------------------------------------------------------
@@ -682,16 +626,6 @@ namespace Vehicle
     //   (`lbz r11,0x710(r30); cmplwi; bne` -> assert 'mbCrashing'). That +0x710 byte lives in the
     //   base VehiclePhysics (mbIsCrashing) and is read via the base IsCrashing() accessor -- it is
     //   NOT a fresh RaceCarPhysics member (declaring one at +0x710 would collide with the base).
-    // ---------------------------------------------------------------------------------------
-    Vector3 RaceCarPhysics::GetNormalCausingCrash()
-    {
-        CGS_ASSERT_AT(IsCrashing(),
-            "mbCrashing",
-                "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\VehiclePhysics/RaceCarPhysics.h", 328 /* ARTIST 0x825B3958 */);   // lbz this+0x710 (base mbIsCrashing)
-
-        return mCrashNormal;   // lvx128 this+0x1440 -> hidden-sret stvx128
-    }
-
     // ---------------------------------------------------------------------------------------
     // RaceCarPhysics::AddTractionPoint  @0x825FFAE8  (49 insns)
     // RE-SIGNATURED 2026-08-07 (orchestrator wave). The committed 2-arg form and its

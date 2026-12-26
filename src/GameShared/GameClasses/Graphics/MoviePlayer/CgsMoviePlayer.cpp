@@ -77,12 +77,6 @@ static int DecodeCallback(s64 /*FrameNumber*/, char* /*YBufferStart*/, int /*YWi
 namespace CgsGraphics
 {
 
-    // ARTIST 0x827DD390. The stream, allocator and resource records initialize themselves.
-    MoviePlayer::MoviePlayer()
-        : mRwVideoRendererResource(0), mRwVideoRenderableOperationsResource(0)
-    {
-    }
-
     // ARTIST 0x827EA178
     void MoviePlayer::Construct()
     {

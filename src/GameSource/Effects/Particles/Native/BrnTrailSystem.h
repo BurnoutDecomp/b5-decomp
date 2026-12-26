@@ -179,11 +179,7 @@ namespace Native
         // type's pair from the surface's visualfxsurface SkidMarkStart/EndColour.
         static TrailParams mgaDefaultParams[KI_MAX_NUM_TRAIL_TYPES];
 
-        // The X360 ParticleModule ctor @0x827E2218 stamps the Stack's unconstructed
-        // sentinel at +0x22190 (== this Stack's miLength) -- the inlined
-        // Stack<TrailEmitter*,96> constructor. Reproduced here since the tree's Stack
-        // has no constructor of its own.
-        TrailSystem() { mFreeEmitters.miLength = CgsContainers::KI_STACK_UNCONSTRUCTED; }
+        // TrailSystem() is implicit: the stack marks itself, once (ARTIST ParticleModule 0x827E2370).
 
         // :297 -- inlined into ParticleModule::Prepare @0x8229BEA0.
         void Construct(CgsMemory::HeapMalloc* lpHeapMalloc, BrnGraphics::Im3dSkidsRenderer* lpRenderer);

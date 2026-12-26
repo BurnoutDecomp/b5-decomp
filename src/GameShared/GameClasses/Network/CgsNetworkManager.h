@@ -170,7 +170,7 @@ namespace CgsNetwork
         static s32 _miStartTimeManagerUpdatePerfMon;
         static s32 _miVOIPManagerUpdatePerfMon;
 
-        NetworkManager();
+        // The constructor is implicit: ARTIST emits it with the other compiler-made members (0x827DD000..0x827E6000).
 
         PlayerManager*              GetPlayerManager()              { return &mPlayerManager; }
         const PlayerManager*        GetPlayerManager() const        { return &mPlayerManager; }

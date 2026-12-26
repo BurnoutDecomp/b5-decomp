@@ -102,11 +102,7 @@ private:
 class ICECameraMover
 {
 public:
-    // Default constructor (embedded by value in BrnDirector::ICEWrapper). Clears the
-    // pointers + scalar hysteresis and leaves the cubic followers / transform to their
-    // members' default-init; the real per-frame state is set by Construct. Body in the
-    // sibling TU GameSource/Director/Camera/ICECameraMover.cpp.
-    ICECameraMover();
+    // The constructor is implicit: ARTIST emits it (0x827DB878) with the other compiler-made members.
 
     // Rebuild the mover from a camera take. The real recovered shape (RECONCILED from
     // the earlier guessed `Construct(bool, CameraSpaceHandler*, ICECamera*, ICETake*,

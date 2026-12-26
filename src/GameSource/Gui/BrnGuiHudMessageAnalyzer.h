@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                // CgsID
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h" // CgsContainers::FastBitArray<15> (mCompletedDeveloperChallenges)
@@ -9,6 +10,7 @@
 #include "GameSource/GameState/BrnCgsPlayerName.h"         // CgsNetwork::PlayerName (embedded name slots)
 #include "GameShared/GameClasses/Core/CgsAssert.h"         // CGS_ASSERT / CGS_ASSERT_STREAM (TriggerMessage)
 #include "GameShared/GameClasses/Development/CgsStrStream.h" // the streamed assert messages
+#include "GameSource/Gui/BrnGuiCache.h"                 // GuiCache (GetOnlineName)
 #include "GameSource/Gui/BrnGuiHudMessageDirector.h"       // HudMessageDirector::AddMessage (TriggerMessage)
 #define CGS_ARTIST_FILE_BRNGUIHUDMESSAGEANALYZER_H "..\\..\\..\\GameSource\\Gui/BrnGuiHudMessageAnalyzer.h"
 
@@ -776,3 +778,66 @@ inline void HudMessageAnalyzer::TriggerMessage(const GuiHudMessage* lpMessage) c
 }
 
 #undef CGS_ARTIST_FILE_BRNGUIHUDMESSAGEANALYZER_H
+
+#ifndef CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE
+#define CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiHudMessageAnalyzer.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnGui {
+// @ 0x824ECE10
+inline const char* HudMessageAnalyzer::GetOnlineName(EActiveRaceCarIndex leActiveRaceCarIndex,
+                                              bool* lpbValid) const
+{
+    // Non-gating range tripwires: BrnGuiHudMessageAnalyzer.h:792-794 (a header body).
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE, 792);
+    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE, 793);
+    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE, 794);
+
+    // DWARF h:751 lpPlayerInfo; GuiCache::GetOnlinePlayerInfo(EActiveRaceCarIndex) is inlined
+    // (the eight-slot scan @0x824ECEA0).
+    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
+        mpGuiCache->GetOnlinePlayerInfo(leActiveRaceCarIndex);
+    if (lpPlayerInfo != NULL)
+    {
+        *lpbValid = true;
+        return lpPlayerInfo->mPlayerName.macName;
+    }
+
+
+
+
+
+    // No matching player: empty name, flagged invalid (callers skip the message).
+    *lpbValid = false;
+    return "";
+}
+
+// @ 0x824ECF10
+// The network-player-id keyed sibling of the EActiveRaceCarIndex overload in the class
+// TU. Where that one linear-scans the cache's eight player records by car index, this one
+// hands the id to the cache's own lookup and reads the name off the record it returns
+// (X360 `sub_82482738(mpGuiCache, id)` == GuiCache::GetOnlinePlayerInfo, then
+// `record + 256` == mPlayerName). PITFALL, per the header: pass a genuine s32 player id --
+// an EActiveRaceCarIndex argument silently binds the OTHER overload.
+inline const char* HudMessageAnalyzer::GetOnlineName(s32 liNetworkPlayerID, bool* lpbValid) const
+{
+    // Non-gating tripwires (h:827/828).
+    CGS_ASSERT_AT(liNetworkPlayerID != -1, "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE, 827);
+    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE, 828);
+
+    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
+        mpGuiCache->GetOnlinePlayerInfo(liNetworkPlayerID);
+
+    if (lpPlayerInfo != NULL)
+    {
+        *lpbValid = true;
+        return lpPlayerInfo->mPlayerName.macName;
+    }
+
+    // No matching player: empty name, flagged invalid (callers skip the message).
+    *lpbValid = false;
+    return "";
+}
+}

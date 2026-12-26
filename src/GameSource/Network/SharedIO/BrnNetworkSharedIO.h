@@ -371,3 +371,29 @@ namespace BrnNetwork
 }
 
 #undef CGS_ARTIST_SHAREDIO_HEADER
+
+#ifndef CGS_ARTIST_BRNNETWORKSHAREDIO_H_FILE
+#define CGS_ARTIST_BRNNETWORKSHAREDIO_H_FILE "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkSharedIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnNetwork { namespace BrnNetworkModuleIO {
+    inline void TelemetryData::AddParameter(Vector3 lVector)
+    {
+        char lacBuffer[16];   // DWARF BrnNetworkSharedIO.h:688
+
+        // The four range checks compare the VMX lanes (vspltw / vcmpgtfp.): the asserts name the
+        // header and its lines 721, 722, 724 and 725 (li r5, 0x2D1 .. 0x2D5).
+        CGS_ASSERT_AT(lVector.GetX() < 10000.0f, "lVector.GetX() < 10000.0f",
+                      CGS_ARTIST_BRNNETWORKSHAREDIO_H_FILE, 721);
+        CGS_ASSERT_AT(lVector.GetZ() < 10000.0f, "lVector.GetZ() < 10000.0f",
+                      CGS_ARTIST_BRNNETWORKSHAREDIO_H_FILE, 722);
+        CGS_ASSERT_AT(lVector.GetX() > -10000.0f, "lVector.GetX() > -10000.0f",
+                      CGS_ARTIST_BRNNETWORKSHAREDIO_H_FILE, 724);
+        CGS_ASSERT_AT(lVector.GetZ() > -10000.0f, "lVector.GetZ() > -10000.0f",
+                      CGS_ARTIST_BRNNETWORKSHAREDIO_H_FILE, 725);
+
+        CgsCore::SPrintf(lacBuffer, static_cast<u32>(sizeof(lacBuffer)), "%i.%i",
+                         static_cast<s32>(lVector.GetX()), static_cast<s32>(lVector.GetZ()));
+        AddParameter(lacBuffer);
+    }
+}}

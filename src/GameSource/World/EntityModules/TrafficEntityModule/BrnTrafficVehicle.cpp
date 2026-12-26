@@ -618,34 +618,6 @@ void Vehicle::UpdateEffects(f32 lfTimeDelta, s32 liBulbWarmthDelta, CgsNumeric::
 // ---- crash/physical classifiers. IsCrashing/IsRecoveringFromSlam/IsBeingChecked test
 // ---- single-lane vector setters: scalar input or ARTIST VecFloat input, as declared ----
 // ---- effect-state bit setters / togglers ----
-// SetFlashingHeadlights (X360 @0x827536D0). The asm inlines
-// CgsNumeric::Random::RandomUInt() (muSeed >> 32, then muSeed = muSeed * 0x5851F42D4C957F2D
-// + 1 @0x827537D0..E4) and the unsigned %3 reduction (mulhwu 0xAAAAAAAB @0x827537E8). The
-// IsAlive assert inside the inlined IsFlashingHeadlights() is baked at header line 0x6DD.
-void Vehicle::SetFlashingHeadlights(bool lbOn, CgsNumeric::Random* lpRand)
-{
-    CGS_ASSERT_AT(IsAlive(),
-        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1622 /* ARTIST 0x8275370C */);
-    CGS_ASSERT_AT(lpRand != 0,
-        "lpRand", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1623 /* ARTIST 0x82753730 */);
-
-    if (IsFlashingHeadlights() != lbOn)
-    {
-        if (lbOn)
-        {
-            mfHeadlightTimeToFlash = 0.0f;
-            mxEffectState |= 0x80;
-            muHeadlightFlashState = 0;
-            muHeadlightFlashPattern = static_cast<u8>(lpRand->RandomUInt() % 3);
-            SetHeadlightsFlashed(false);
-        }
-        else
-        {
-            mxEffectState &= 0x7F;
-            SetHeadlightsFlashed(false);
-        }
-    }
-}
 
 // Layout pins. NEVER CALLED -- static member functions so offsetof() reaches the private
 // members. Absolute offsets are safe here because Axle, VehicleAxles and Vehicle are

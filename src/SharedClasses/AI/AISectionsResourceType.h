@@ -1,9 +1,11 @@
 #ifndef AI_SECTIONS_RESOURCE_TYPE_H
 #define AI_SECTIONS_RESOURCE_TYPE_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h"
 #include "BrnCommonTypes.h"   // Vector3 (rw::math::vpu alias)
 #include "GameSource/World/AI/BrnAIBoundaryLine.h"   // BoundaryLine (GetHNGLine indexes the array)
+#include "GameSource/World/AI/BrnAIPortal.h"         // Portal (AISection::GetPortal indexes the array)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT (GetAISection's header-inline assert)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"  // GetMiddle's streamed range assert
 
@@ -342,6 +344,34 @@ public:
     void                            FixUp(void* lpResource, const rw::Resource& lrResource) const ;
     CgsResource::ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const ;
 };
+}
+
+namespace BrnAI {
+    // 0x8230F5D0 -- return the luPortalIndex'th portal of this section.
+    //
+    // asm: lbz r11, 0x14(r27) reads mu8NumPortals (@+20); if luPortalIndex >= that it
+    // fires the dev-assert, building the diagnostic with the StrStream operator<<(int)
+    // overloads ("Trying to access portal " << index << " when only " << count <<
+    // " available."). The hit path computes 20*index + *this == &mpaPortals[index]
+    // (Portal is a 20-byte struct: slwi r11,r28,2 + add r28 + slwi 2 == *20). The
+    // X360-baked d:\p4 path/line (AISectionsData.h:880, li r5,0x370) is kept on the
+    // FireAssert call, matching the committed AISectionsResourceType::GetMiddle precedent.
+    inline const Portal* AISection::GetPortal(u8 luPortalIndex) const
+    {
+        if (luPortalIndex >= mu8NumPortals)
+        {
+            // ARTIST holds the assert mutex while streaming into the shared message buffer.
+            CgsDev::Assert::BeginAssert();
+            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+            lStream << "Trying to access portal " << static_cast<s32>(luPortalIndex)
+                    << " when only " << static_cast<s32>(mu8NumPortals) << " available.";
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
+                CGS_ASSERT_LOCATION("..\\..\\..\\SharedClasses\\AI/AISectionsData.h", 880)); // ARTIST 0x8230F6AC
+            CgsDev::Assert::EndAssert();
+        }
+
+        return &mpaPortals[luPortalIndex];
+    }
 }
 
 #endif

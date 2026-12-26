@@ -61,29 +61,6 @@ namespace Vehicle
     //   result, then subtracts the world-space COM offset from the translation row, and
     //   asserts the produced transform is finite.
     // ---------------------------------------------------------------------------------------
-    Matrix44Affine SimpleVehiclePhysics::GetGraphicsVehicleTransform() const
-    {
-        // The asserts name BrnSimpleVehiclePhysics.h lines 356..358 and 367 (0x825BF188 / 0x825BF350 /
-        // 0x825BF3DC / 0x825BF5F4): a header-inline body in the original.
-        CGS_ASSERT_AT(GetSimpleAttribs()->IsValid(), "GetSimpleAttribs()->IsValid()",
-                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 356);
-        CGS_ASSERT_AT(vpu::IsValid(mTransform), "RwMathVPU::IsValid( mTransform )",
-                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 357);
-        CGS_ASSERT_AT(vpu::IsValid(GetSimpleAttribs()->mCOMOffset),
-                      "RwMathVPU::IsValid( GetSimpleAttribs()->mCOMOffset )",
-                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 358);
-
-        Matrix44Affine lTransform = mTransform;
-        lTransform.wAxis -= mTransform.xAxis * GetSimpleAttribs()->mCOMOffset.X()
-                            + mTransform.yAxis * GetSimpleAttribs()->mCOMOffset.Y()
-                            + mTransform.zAxis * GetSimpleAttribs()->mCOMOffset.Z();
-
-        CGS_ASSERT_AT(vpu::IsValid(lTransform), "RwMathVPU::IsValid( lTransform )",
-                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 367);
-        return lTransform;
-    }
-
-    // ---------------------------------------------------------------------------------------
     // SetGraphicsVehicleTransform  @0x825BF618
     //   asserts the incoming graphics transform is finite, copies it into mTransform, then adds
     //   the world-space COM offset (rotated by the INCOMING transform's basis) back into the
@@ -102,8 +79,6 @@ namespace Vehicle
     // ===========================================================================================
     //  C11_simple_traffic_attribs group -- the tractable SimpleVehiclePhysics body set.
     //  The X360 originals are VMX128 inline asm; these are the de-SIMD'd named-member equivalents.
-    // ===========================================================================================
-
     // -------------------------------------------------------------------------------------------
     // Construct @0x826203E8 -- RE-MERGED 2026-08-09 (attribs-setup wave), exactly per the
     // split TU's own contract ("TO RE-MERGE: body SimpleVehicleAttribs::Construct, then move

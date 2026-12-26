@@ -227,18 +227,6 @@ namespace BrnWorld
         }
     }
 
-    // 0x827DE960. The X360 ctor stores the base ModuleSingleBuffered vtable, constructs the two
-    // base RWMutexes (mInputMutex @ +0x10, mOutputMutex @ +0x118), re-points the vtable to the
-    // derived CrashModule slot, then stores -1 into the count word of each crash array
-    // (mRaceCarCrashes @ +0x2F0, mTrafficCrashes @ +0x7F8) -- i.e. marks both arrays as
-    // not-yet-constructed (the "Array used before Construct/Clear" sentinel). The base sub-object
-    // init and vtable stores are emitted by the compiler-generated base ctor + vtable setup, and the
-    // two -1 stores are the arrays' own default constructors (CgsArray marks itself unconstructed);
-    // ARTIST stores each once, so the ctor body is empty.
-    CrashModule::CrashModule()
-    {
-    }
-
     // 0x827C6AD8. Walk every live RaceCarCrash record (mRaceCarCrashes, count @ +0xC0) and return
     // the index of the one whose crashing-race-car volume-instance entity index matches the given
     // active-race-car slot; KU_INVALID_CRASH (-1) when none matches. The GetItem accessor asserts

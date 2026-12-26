@@ -106,7 +106,7 @@ namespace CgsNetwork
         typedef void StartMessageArrivedLateCallback();
         typedef void ClientReadyCallback(NetworkPlayerID lClientReadyID, void* lpUserData);
 
-        StartTimeManager();
+        // The constructor is implicit: ARTIST emits it with the other compiler-made members (0x827DD000..0x827E6000).
 
         void Construct(HostMigrationManager* lpHostMigrationManager, TimeManager* lpTimeManager,
                        PlayerManager* lpPlayerManager,

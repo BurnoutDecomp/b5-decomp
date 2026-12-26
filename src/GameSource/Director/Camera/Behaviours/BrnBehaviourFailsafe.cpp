@@ -31,6 +31,15 @@
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"                  // rw::math::vpu::ACos (VecFloat)
 #include "rw/math/vpu/matrix44affine_operation.h"                   // rw::math::vpu::MakeRotationY / MakeRotationZ
 #include <cmath>
+
+namespace BrnDirector { namespace Camera {
+// DWARF BrnBehaviourFailsafe.cpp:34.
+void BehaviourFailsafe::Parameters::Construct()
+{
+    Behaviour::Parameters::Construct();
+    mType = eBehaviourFailsafe;
+}
+}}
 namespace BrnDirector
 {
 namespace Camera

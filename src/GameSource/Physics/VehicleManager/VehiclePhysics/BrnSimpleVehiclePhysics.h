@@ -7,6 +7,7 @@
 // Only this result struct is reconstructed; the SimpleVehiclePhysics class that also owns
 // it (and its methods Reset/SetFrom/SetValidResult) is a separate future TU. Those methods
 // are declared-only here so that TU can define them later without an ODR clash.
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KVF_MPH_TO_MPS (GetSpeed)
 #include "BrnCommonTypes.h"   // Vector3, Vector3Plus, Matrix44Affine, CollisionTag, VecFloat
 #include "types.hpp"          // f32, u16, u64, s32
@@ -668,3 +669,31 @@ namespace Vehicle
     }
 }
 }
+
+#ifndef CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE
+#define CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\vehiclephysics\\BrnSimpleVehiclePhysics.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnPhysics { namespace Vehicle {
+    inline Matrix44Affine SimpleVehiclePhysics::GetGraphicsVehicleTransform() const
+    {
+        // The asserts name BrnSimpleVehiclePhysics.h lines 356..358 and 367 (0x825BF188 / 0x825BF350 /
+        // 0x825BF3DC / 0x825BF5F4): a header-inline body in the original.
+        CGS_ASSERT_AT(GetSimpleAttribs()->IsValid(), "GetSimpleAttribs()->IsValid()",
+                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 356);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mTransform), "RwMathVPU::IsValid( mTransform )",
+                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 357);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(GetSimpleAttribs()->mCOMOffset),
+                      "RwMathVPU::IsValid( GetSimpleAttribs()->mCOMOffset )",
+                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 358);
+
+        Matrix44Affine lTransform = mTransform;
+        lTransform.wAxis -= mTransform.xAxis * GetSimpleAttribs()->mCOMOffset.X()
+                            + mTransform.yAxis * GetSimpleAttribs()->mCOMOffset.Y()
+                            + mTransform.zAxis * GetSimpleAttribs()->mCOMOffset.Z();
+
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMathVPU::IsValid( lTransform )",
+                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 367);
+        return lTransform;
+    }
+}}

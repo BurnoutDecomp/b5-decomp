@@ -31,12 +31,6 @@ namespace Debug
 // BrnDebugComponent.cpp:48; ARTIST byte_82FFB93E.
 extern bool gbResetStatistics;
 
-// ARTIST 0x827DF720. The typed counter/history constructors perform exactly
-// the original clears; module pointers, positions and labels await use/init.
-Statistics::Statistics()
-{
-}
-
 // Inlined by DebugComponent::Construct, ARTIST 0x826A1250..0x826A1290.
 void Statistics::Construct(CgsSound::Playback::Module::Module* lpPlaybackModule,
                            BrnSound::Module::SoundLogicModule* lpLogicModule)

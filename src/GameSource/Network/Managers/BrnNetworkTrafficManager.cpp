@@ -95,10 +95,6 @@ namespace BrnNetwork
     // (ARTIST 0x827E2B6C..0x827E2BD4); the -1 stores are CgsContainers::Array's own
     // constructor, so the body adds nothing (a second MarkUnconstructed pass is not there).
     // =========================================================================
-    TrafficManager::TrafficManager()
-    {
-    }
-
     // =========================================================================
     // Construct
     // =========================================================================

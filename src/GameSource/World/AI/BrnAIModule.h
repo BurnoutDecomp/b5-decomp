@@ -231,7 +231,7 @@ public:
         // RaceBalancingManager::OnRaceStart. Bodied in BrnAIModule_Events.cpp.
         void SetupRaceBalancingManager( const BrnGameState::GameModeParams* lpGameModeParams );                          // @0x8278A460
 
-    AIModule();
+    // AIModule() is implicit: ARTIST emits it (0x827E3780) among the compiler-made members.
 
     // The AI road network, once LoadMapData + RouteMapModule::Prepare have resolved it.
     // Non-null only from prepare stage 4 onward. (The X360's own GetAISectionsData
@@ -414,5 +414,22 @@ inline AIDriver* AIModule::GetAIDriver(EActiveRaceCarIndex leActiveRaceCarIndex)
         CgsDev::Assert::EndAssert();
     }
     return &maAIDrivers[static_cast<s32>(leActiveRaceCarIndex)];
+}
+}
+
+
+namespace BrnAI {
+inline AICar* AIModule::GetAICar(EGlobalRaceCarIndex leGlobalRaceCarIndex)
+{
+    if (!(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0 && leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT))
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+        lMessage << "Invalid AI car index: " << static_cast<s32>(leGlobalRaceCarIndex);
+        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
+                                  CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\BrnAIModule.h", 445));
+        CgsDev::Assert::EndAssert();
+    }
+    return &maAICars[static_cast<s32>(leGlobalRaceCarIndex)];
 }
 }

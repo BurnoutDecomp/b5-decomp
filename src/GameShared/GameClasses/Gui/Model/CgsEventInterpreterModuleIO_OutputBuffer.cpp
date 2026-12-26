@@ -49,62 +49,6 @@ namespace EventInterpreterModuleIO
         CGS_STATIC_ASSERT((sizeof(OutputBuffer) == 0x15834), "ARTIST interpreter output size");
     }
 
-    // X360 0x8284E480: read-lock (bit 4) const handle to the out-event queue (this+4).
-    const OutputBuffer::GuiEventQueue* OutputBuffer::GetOutEventQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-            "Not locked for reading\n",
-            CGS_ARTIST_FILE, 146);
-        return &mGuiOutEvents;
-    }
-
-    // X360 0x8284E528: write-lock (bit 3) non-const handle to the out-event queue (this+4).
-    OutputBuffer::GuiEventQueue* OutputBuffer::GetOutEventQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-            "Not locked for writing\n",
-            CGS_ARTIST_FILE, 162);
-        return &mGuiOutEvents;
-    }
-
-    // X360 0x8284E5D0: read-lock (bit 4) const handle to the resource-event queue
-    // (this+0x4814 == 18452).
-    const OutputBuffer::GuiEventQueueSmall* OutputBuffer::GetResourceEventQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-            "Not locked for reading\n",
-            CGS_ARTIST_FILE, 178);
-        return &mGuiOutResource;
-    }
-
-    // ARTIST raw bytes 0x8284E678: write-lock handle to the resource queue.
-    OutputBuffer::GuiEventQueueSmall* OutputBuffer::GetResourceEventQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-            "Not locked for writing\n",
-            CGS_ARTIST_FILE, 194);
-        return &mGuiOutResource;
-    }
-
-    // X360 0x8284E720: read-lock (bit 4) const handle to the view-event queue
-    // (this+0x5824 == 22564).
-    const OutputBuffer::GuiEventQueueLarge* OutputBuffer::GetViewEventQueue() const
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-            "Not locked for reading\n",
-            CGS_ARTIST_FILE, 210);
-        return &mGuiOutView;
-    }
-
-    // X360 0x8284E7C8: write-lock (bit 3) non-const handle to the view-event queue
-    // (this+0x5824 == 22564).
-    OutputBuffer::GuiEventQueueLarge* OutputBuffer::GetViewEventQueue()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-            "Not locked for writing\n",
-            CGS_ARTIST_FILE, 226);
-        return &mGuiOutView;
-    }
 }
 }
 

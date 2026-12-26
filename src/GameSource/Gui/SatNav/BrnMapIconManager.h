@@ -110,7 +110,7 @@ namespace BrnGui
         // @ 0x827DF138 -- constructs the manager: brings each icon pool's elements up as
         // live (polymorphic) icon objects. In the X360 build this is the manual vtable
         // write across the three pools; in C++ it is the members' own construction.
-        MapIconManager();
+        // MapIconManager() is implicit: ARTIST emits it (0x827DF138) among the compiler-made members.
 
         // @ 0x824FA0F0 (DWARF h:110) -- bind the cache and reset the selection/flag
         // surface (GuiModule::Construct calls it right after GuiCache::Construct).

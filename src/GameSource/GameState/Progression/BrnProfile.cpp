@@ -1435,14 +1435,6 @@ u32 Profile::CompleteFreeburnChallenge(CgsID lChallengeID)
 // @0x823A0040, which compares it against GetGameModeTypeAmount to decide the
 // "every event of this mode is completed" trophy.
 // ====================================================================================
-s32 Profile::GetGameModeTypeCompletedAmountSinceTheStart(GsmIO::EGameModeType lEGameModeType) const
-{
-    CGS_ASSERT_AT(lEGameModeType > -1,
-        "lEGameModeType > GsmIO::E_MODE_NONE", CGS_ARTIST_FILE_BRNPROFILE, 2108 /* ARTIST 0x82354BC4 */);
-
-
-    return maGameModeTypeAmountCompletedSinceTheStart[lEGameModeType];
-}
 
    // anonymous namespace
 

@@ -36,6 +36,7 @@
 // should adopt the named type additively.
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                       // Vector3 (AddEntity / SetEntityPosition params)
 
@@ -216,3 +217,18 @@ namespace SpatialPartitionIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_CGSSPATIALPARTITIONMANAGERIO_H_FILE
+#define CGS_ARTIST_CGSSPATIALPARTITIONMANAGERIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\spatialpartitionmodule\\CgsSpatialPartitionManagerIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsSceneManager { namespace SpatialPartitionIO {
+    // X360 0x828AFE40: write-lock (bit 3) handle to the embedded coarse query-result buffer.
+    inline OutputBuffer::CoarseQueryResultBufferDefault*
+    OutputBuffer::GetCoarseResultBuffer()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+                             CGS_ARTIST_CGSSPATIALPARTITIONMANAGERIO_H_FILE, 222);
+        return &mCoarseResultBuffer;
+    }
+}}

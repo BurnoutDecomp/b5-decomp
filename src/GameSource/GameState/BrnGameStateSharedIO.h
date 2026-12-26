@@ -2,6 +2,7 @@
 
 // Order from ARTIST: BrnGameStateUnity and BrnSharedClassesUnity run these headers' constants first, in this sequence
 // (0x82CD05AC..0x82CD0614 and 0x82CD1BE0..0x82CD1C48).
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameSource/World/BrnWorldSharedConstants.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
@@ -1616,5 +1617,24 @@ inline s32 CarCheckpointData::GetAllRemainingCheckpointIndexes(s32* lpaiCheckpoi
     }
 
     return liCount;
+}
+}}
+
+
+namespace BrnGameState { namespace GameStateModuleIO {
+// X360 0x8240E7E0. Return one of this event's landmark indices by value. Bounds-asserts the index
+// in [0, miNumLandmarks) (the X360 streams the live count as "GetNumLandmarks()" into the dynamic
+// assert text; reduced to the static expressions per the committed convention). The X360 reads
+// maLandmarkIndices[liIndex] (lhzx, 2-byte stride from offset 0) into the returned LandmarkIndex.
+inline LandmarkIndex SpecificGameModeEventInterface::Event::GetLandmark(s32 liIndex) const
+{
+    // Header-inline member (BrnGameStateSharedIO.h:1929 / :1930, streamed, relative header path).
+    CGS_ASSERT_STREAM_AT(liIndex >= 0, "liIndex=" << liIndex,
+        CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE, 1929);
+    CGS_ASSERT_STREAM_AT(liIndex < GetNumLandmarks(),
+        "liIndex=" << liIndex << " GetNumLandmarks()=" << GetNumLandmarks(),
+        CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE, 1930);
+
+    return maLandmarkIndices[liIndex];
 }
 }}

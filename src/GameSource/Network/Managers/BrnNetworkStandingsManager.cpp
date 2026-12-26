@@ -59,10 +59,6 @@ namespace BrnNetwork
     //   In human C++ that is precisely default member construction, so the body is empty -- the
     //   StandingsData / PlayerFinishedRoundMessage / Time default constructors emit those stores.
     // ---------------------------------------------------------------------------------
-    StandingsManager::StandingsManager()
-    {
-    }
-
     // ---------------------------------------------------------------------------------
     // ClearStandingsData  (X360 @ 0x82545278)
     //   Reset every slot's recorded result -- finish time 0, distance -1.0, eliminator -1, all

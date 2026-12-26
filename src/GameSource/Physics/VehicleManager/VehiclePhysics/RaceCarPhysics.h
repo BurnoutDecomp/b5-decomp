@@ -21,6 +21,7 @@
 //     stride 0xE0) reading each wheel's road-contact result and the vehicle up axis -- accessed
 //     here BY NAME through the VehiclePhysics accessors, not by absolute offset.
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3, EntityId
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"   // base + Wheel
@@ -921,3 +922,66 @@ namespace Vehicle
     extern PlayerParameters msPlayerParams;
 }
 }
+
+
+namespace BrnPhysics { namespace Vehicle {
+    inline VecFloat RaceCarPhysics::GetHeightAboveRoad(Vector3 lWorldPoint)
+    {
+        VecFloat lvfMinPlaneDistSoFar(rw::math::fpu::MAX_FLOAT);                                                           // :443, 0x8208F5EC
+
+        {
+            const Wheel::RoadContact lFrontLeftRoadContact = maWheels[eFrontLeftWheel].GetRoadContact();                       // :447
+            const Vector3 lFrontLeftPlaneNormal = lFrontLeftRoadContact.mNormal;
+            const Vector3 lFrontLeftPlanePoint = lFrontLeftRoadContact.mPosition;
+            const rw::math::vpu::MaskScalar lFrontLeftValid(lFrontLeftRoadContact.mbLineTestIsValid
+                                                    && rw::math::vpu::Dot(lFrontLeftPlaneNormal, mTransform.yAxis) > 0.5f);         // 0x82001DA0
+            const VecFloat lvfFrontLeftDistToPlane = rw::math::vpu::Dot(lWorldPoint - lFrontLeftPlanePoint, lFrontLeftPlaneNormal);
+            const rw::math::vpu::MaskScalar lFrontLeftClosestSoFar = rw::math::vpu::CompLessThan(lvfFrontLeftDistToPlane, lvfMinPlaneDistSoFar);
+            lvfMinPlaneDistSoFar = rw::math::vpu::Select(rw::math::vpu::And(lFrontLeftClosestSoFar, lFrontLeftValid), lvfFrontLeftDistToPlane, lvfMinPlaneDistSoFar);
+        }
+
+        {
+            const Wheel::RoadContact lFrontRightRoadContact = maWheels[eFrontRightWheel].GetRoadContact();                       // :462
+            const Vector3 lFrontRightPlaneNormal = lFrontRightRoadContact.mNormal;
+            const Vector3 lFrontRightPlanePoint = lFrontRightRoadContact.mPosition;
+            const rw::math::vpu::MaskScalar lFrontRightValid(lFrontRightRoadContact.mbLineTestIsValid
+                                                    && rw::math::vpu::Dot(lFrontRightPlaneNormal, mTransform.yAxis) > 0.5f);         // 0x82001DA0
+            const VecFloat lvfFrontRightDistToPlane = rw::math::vpu::Dot(lWorldPoint - lFrontRightPlanePoint, lFrontRightPlaneNormal);
+            const rw::math::vpu::MaskScalar lFrontRightClosestSoFar = rw::math::vpu::CompLessThan(lvfFrontRightDistToPlane, lvfMinPlaneDistSoFar);
+            lvfMinPlaneDistSoFar = rw::math::vpu::Select(rw::math::vpu::And(lFrontRightClosestSoFar, lFrontRightValid), lvfFrontRightDistToPlane, lvfMinPlaneDistSoFar);
+        }
+
+        {
+            const Wheel::RoadContact lRearLeftRoadContact = maWheels[eRearLeftWheel].GetRoadContact();                       // :477
+            const Vector3 lRearLeftPlaneNormal = lRearLeftRoadContact.mNormal;
+            const Vector3 lRearLeftPlanePoint = lRearLeftRoadContact.mPosition;
+            const rw::math::vpu::MaskScalar lRearLeftValid(lRearLeftRoadContact.mbLineTestIsValid
+                                                    && rw::math::vpu::Dot(lRearLeftPlaneNormal, mTransform.yAxis) > 0.5f);         // 0x82001DA0
+            const VecFloat lvfRearLeftDistToPlane = rw::math::vpu::Dot(lWorldPoint - lRearLeftPlanePoint, lRearLeftPlaneNormal);
+            const rw::math::vpu::MaskScalar lRearLeftClosestSoFar = rw::math::vpu::CompLessThan(lvfRearLeftDistToPlane, lvfMinPlaneDistSoFar);
+            lvfMinPlaneDistSoFar = rw::math::vpu::Select(rw::math::vpu::And(lRearLeftClosestSoFar, lRearLeftValid), lvfRearLeftDistToPlane, lvfMinPlaneDistSoFar);
+        }
+
+        {
+            const Wheel::RoadContact lRearRightRoadContact = maWheels[eRearRightWheel].GetRoadContact();                       // :492
+            const Vector3 lRearRightPlaneNormal = lRearRightRoadContact.mNormal;
+            const Vector3 lRearRightPlanePoint = lRearRightRoadContact.mPosition;
+            const rw::math::vpu::MaskScalar lRearRightValid(lRearRightRoadContact.mbLineTestIsValid
+                                                    && rw::math::vpu::Dot(lRearRightPlaneNormal, mTransform.yAxis) > 0.5f);         // 0x82001DA0
+            const VecFloat lvfRearRightDistToPlane = rw::math::vpu::Dot(lWorldPoint - lRearRightPlanePoint, lRearRightPlaneNormal);
+            const rw::math::vpu::MaskScalar lRearRightClosestSoFar = rw::math::vpu::CompLessThan(lvfRearRightDistToPlane, lvfMinPlaneDistSoFar);
+            lvfMinPlaneDistSoFar = rw::math::vpu::Select(rw::math::vpu::And(lRearRightClosestSoFar, lRearRightValid), lvfRearRightDistToPlane, lvfMinPlaneDistSoFar);
+        }
+
+        return lvfMinPlaneDistSoFar;
+    }
+
+    inline Vector3 RaceCarPhysics::GetNormalCausingCrash()
+    {
+        CGS_ASSERT_AT(IsCrashing(),
+            "mbCrashing",
+                "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\VehiclePhysics/RaceCarPhysics.h", 328 /* ARTIST 0x825B3958 */);   // lbz this+0x710 (base mbIsCrashing)
+
+        return mCrashNormal;   // lvx128 this+0x1440 -> hidden-sret stvx128
+    }
+}}

@@ -936,6 +936,22 @@ namespace CgsContainers
                                   BrnDirector::Camera::BehaviourHelperIndex>::ObjectPool() {}
 }
 
+#ifndef CGS_ARTIST_BRNBEHAVIOURMANAGER_H_FILE
+#define CGS_ARTIST_BRNBEHAVIOURMANAGER_H_FILE "..\\..\\..\\GameSource\\Director/Camera/BrnBehaviourManager.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnDirector { namespace Camera {
+    inline bool BehaviourManager::IsBehaviourWaitingToPrepare(u32 luAllocationKey) const
+    {
+        const BehaviourHelperIndex lBehaviourIndex(static_cast<s32>(luAllocationKey));
+
+        CGS_ASSERT_AT(mBehaviourHelperPool.IsObjectAllocated(lBehaviourIndex),
+                   "mBehaviourHelperPool.IsObjectAllocated(lBehaviourIndex)", CGS_ARTIST_BRNBEHAVIOURMANAGER_H_FILE, 218);
+
+        return mBehaviourNeedsPreparingFlags.IsBitSet(luAllocationKey);
+    }
+}}
+
 #endif // GAMESOURCE_DIRECTOR_CAMERA_BRN_BEHAVIOUR_MANAGER_H
 
 #undef CGS_ARTIST_BRNBEHAVIOURMANAGER_FILE

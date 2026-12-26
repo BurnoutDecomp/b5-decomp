@@ -11,6 +11,9 @@
 #include "rw/math/vpu/types.h"   // rw::math::vpu::Vector4 / Vector3Plus (BuildLerp)
 #include "SDKs/Packages/Lion/Final/eauk_common/Maths/Vector.h"  // cVector -- Build(cVector&,...)
 
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // Build's monitor
+#include "GameSource/Effects/Particles/LionPerfMon.h"
+#include "rw/math/vpu/vector4_operation.h"  // Vector4 operator+ / operator*
 #include <cstddef>   // offsetof
 
 // DWARF ParticleRandomSeed.h:23 (global-namespace const in the original header,
@@ -103,3 +106,48 @@ private:
         CGS_STATIC_ASSERT((__alignof(cParticleRandomSeed) == 16), "Lion ARTIST seed alignment");
     }
 };
+
+
+
+// cParticleRandomSeed::Init @ 0x82911BE0
+inline void cParticleRandomSeed::Init()
+{
+    mBaseSeed += 42;              // dword_82F350FC += 42 (stored WITHOUT the |1)
+    mSeed = mBaseSeed | 1u;       // force odd
+    mCgsRandom.SetSeed(static_cast<u64>(mSeed) << 32);
+}
+
+inline f32 cParticleRandomSeed::Build(f32 afBase, f32 afVariance)
+{
+    const s32 liMonitor = gLionPerfMon.miRandomSeedBuild;          // dword_82FAB68C, loaded once
+    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
+
+    const f32 lfT = mCgsRandom.RandomFloat();
+    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
+
+    return ((afBase + afVariance) - afBase) * lfT + afBase;
+}
+
+inline rw::math::vpu::Vector3Plus cParticleRandomSeed::Build(rw::math::vpu::Vector4 lvBase,
+                                                      rw::math::vpu::Vector4 lvVariance)
+{
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miRandomSeedBuild);
+    return rw::math::vpu::Vector3Plus((lvBase + mCgsRandom.RandomVector4() * lvVariance).GetVector());
+}
+
+inline s32 cParticleRandomSeed::Build(s32 aiBase, s32 aiVariance)
+{
+    const s32 liMonitor = gLionPerfMon.miRandomSeedBuild;          // dword_82FAB68C, loaded once
+    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
+
+    const s32 liValue = mCgsRandom.RandomInt(aiBase, aiBase + aiVariance);
+    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
+    return liValue;
+}
+
+inline void cParticleRandomSeed::Build(rw::math::vpu::Vector3& lvDest, rw::math::vpu::Vector3 lvBase,
+                                rw::math::vpu::Vector3 lvVariance)
+{
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miRandomSeedBuild);
+    lvDest = lvBase + mCgsRandom.RandomVector3() * lvVariance;
+}

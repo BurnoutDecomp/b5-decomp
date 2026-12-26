@@ -42,22 +42,6 @@ namespace Collision
 // X360 reads lInfo's fields via r29 and *this via r31; the two asserts are
 // non-gating tripwires.
 // ---------------------------------------------------------------------------
-bool ScrapeInfo::operator==( const ScrapeInfo& lInfo ) const
-{
-    // Inline in BrnCollisionDataStructures.h on the original: ARTIST's copy asserts on the
-    // header's lines 111/112 (string 0x820AB6B0) and returns the whole comparison as one bool
-    // (each exit materialises it: li 1/0 + clrlwi 24 at 0x826822A4 / 0x826822B4).
-    CGS_ASSERT_AT( mbValid,       "mbValid",       BRN_COLLISIONDATASTRUCTURES_H_FILE, 111 );
-    CGS_ASSERT_AT( lInfo.mbValid, "lInfo.mbValid", BRN_COLLISIONDATASTRUCTURES_H_FILE, 112 );
-
-    return lInfo.meOrientation == meOrientation
-        && ( ( static_cast<u32>(lInfo.mEntityIdA) == static_cast<u32>(mEntityIdA) &&
-               static_cast<u32>(lInfo.mEntityIdB) == static_cast<u32>(mEntityIdB) )
-          || ( static_cast<u32>(lInfo.mEntityIdA) == static_cast<u32>(mEntityIdB) &&
-               static_cast<u32>(lInfo.mEntityIdB) == static_cast<u32>(mEntityIdA) ) );
-}
-
-// ---------------------------------------------------------------------------
 // ScrapeInfo::UpdateHistory  @ 0x826822C8
 //
 //   assert(*this == lInfo)     ; bl operator== ; "*this == lInfo"     (h:146)
@@ -66,18 +50,6 @@ bool ScrapeInfo::operator==( const ScrapeInfo& lInfo ) const
 //
 // Store-for-store with the X360: both copies are f32 (lfs/stfs), in the asm order
 // (+0x24 then +0x18). The leading assert calls operator== (non-gating tripwire).
-// ---------------------------------------------------------------------------
-void ScrapeInfo::UpdateHistory( const ScrapeInfo& lInfo )
-{
-    CGS_ASSERT_AT( *this == lInfo,
-        "*this == lInfo",
-            "..\\..\\..\\GameSource\\Sound/Collision/BrnCollisionDataStructures.h", 146 /* ARTIST 0x826822FC */);
-
-
-    mfIntensity = lInfo.mfIntensity;
-    mfTimeStamp = lInfo.mfTimeStamp;
-}
-
 } // namespace Collision
 } // namespace Logic
 } // namespace BrnSound

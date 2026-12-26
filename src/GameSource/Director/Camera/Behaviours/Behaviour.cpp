@@ -41,19 +41,6 @@ namespace Camera
 //                                                : camera-validity-account SetNoCutFromFlag
 //       li   r11,0; stb r11,0xC(this)            : mbCanSwitchFromMeNow = false
 // ============================================================================
-void Behaviour::SetCantSwitchFromMeNow(Camera& lrCamera, ValidityAccount::ENoCutFromFlag leNoCutFromFlag)
-{
-    CGS_ASSERT_AT(!mbHasFailed,
-        "Setting \"Cant switch from me now\" when behaviour has failed",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\camera\\behaviours\\Behaviour.h", 460 /* ARTIST 0x822063B4 */);   // Behaviour.h:460
-
-
-    lrCamera.GetState().GetValidityAccount().SetFlag(leNoCutFromFlag);
-
-    mbCanSwitchFromMeNow = false;   // stb 0, 0xC(this)
-}
-
-// ============================================================================
 // Behaviour::SetCantSwitchToMeNow (Behaviour.h:447)
 //
 // The "the director cannot cut TO me this frame" twin. It has no standalone X360 export: the
@@ -217,7 +204,5 @@ const char* Behaviour::GetName() const
 // path is genuinely unrecovered and is NOT fabricated here.
 // DELETE-WHEN: the behaviour->manager back-reach is identified (the most likely shape is the
 // manager threading it through BehaviourSharedInfo::mpBehaviourManager).
-// ----------------------------------------------------------------------------
-
 } // namespace Camera
 } // namespace BrnDirector

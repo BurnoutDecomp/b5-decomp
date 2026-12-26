@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
 #include "rw/rwcore_structs.h"  // rw::Resource, rw::IResourceAllocator
@@ -194,3 +195,18 @@ private:
 };
 
 CGS_STATIC_ASSERT((sizeof(BrnRendererMemory) == 0x70), "ARTIST renderer memory");
+
+
+
+inline CgsRenderTarget* BrnRendererMemory::GetShadowMapBuffer(s32 liIndex)
+{
+    // ARTIST 0x823F492C/0x823F4934 test both bounds signed (cmpwi 0 ; cmpwi 4), the assert text.
+    if (!(liIndex >= 0 && liIndex < 4))
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("liIndex >=0 && liIndex<4",
+            CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Graphics/BrnRendererMemory.h", 359));
+        CgsDev::Assert::EndAssert();
+    }
+    return mapRenderTarget[liIndex + 1];
+}

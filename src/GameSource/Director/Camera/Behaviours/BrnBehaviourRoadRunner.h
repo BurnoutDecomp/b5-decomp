@@ -329,4 +329,31 @@ private:
 } // namespace Camera
 } // namespace BrnDirector
 
+#ifndef CGS_ARTIST_BRNBEHAVIOURROADRUNNER_H_FILE
+#define CGS_ARTIST_BRNBEHAVIOURROADRUNNER_H_FILE "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourRoadRunner.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnDirector { namespace Camera {
+inline rw::math::vpu::Matrix44Affine TrafficLaneTruck::GetTransform() const
+{
+    CGS_ASSERT_AT(mbPrepared,
+        "mbPrepared", CGS_ARTIST_BRNBEHAVIOURROADRUNNER_H_FILE, 63 /* ARTIST 0x821F5408 */);
+    return mTransform;                                 // 4x lvx128 (this+0x20) -> 4x stvx128 (sret)
+}
+
+inline rw::math::vpu::Vector3 TrafficLaneTruck::GetLocalAngularVelocity() const
+{
+    CGS_ASSERT_AT(mbPrepared,
+        "mbPrepared", CGS_ARTIST_BRNBEHAVIOURROADRUNNER_H_FILE, 73 /* ARTIST 0x821F54A0 */);
+    return mLocalAngularVelocity;                      // lvx128 (this+0x60) -> stvx128 (sret)
+}
+
+inline rw::math::vpu::Vector3 TrafficLaneTruck::GetLinearVelocity() const
+{
+    CGS_ASSERT_AT(mbPrepared,
+        "mbPrepared", CGS_ARTIST_BRNBEHAVIOURROADRUNNER_H_FILE, 76 /* ARTIST 0x821F5510 */);
+    return mLinearVelocity;                            // lvx128 (this+0x70) -> stvx128 (sret)
+}
+}}
+
 #endif // GAMESOURCE_DIRECTOR_CAMERA_BEHAVIOURS_BRN_BEHAVIOUR_ROAD_RUNNER_H

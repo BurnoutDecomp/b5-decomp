@@ -147,11 +147,6 @@ namespace BrnDirector
         }
     }
 
-    // ARTIST 0x827E4AB8 holds the members' own constructors only.
-    MainDirector::MainDirector()
-    {
-    }
-
     // ------------------------------------------------------------------------
     // Construct (ARTIST 0x8225B448; PS3 DirectorModule::Construct, BrnDirectorModule.cpp:42)
     // ------------------------------------------------------------------------

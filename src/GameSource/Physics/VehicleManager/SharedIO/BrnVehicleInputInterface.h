@@ -701,3 +701,41 @@ namespace BrnPhysics { namespace Vehicle {
         mTriangleCacheInterface.Append(lpTriangleCacheInterface);
     }
 }}
+
+
+namespace BrnPhysics { namespace Vehicle {
+    inline void VehicleInputInterface::Construct()
+    {
+        // ARTIST's call order, 0x822E66B8..0x822E6764 (not declaration order: the XDK never reorders
+        // calls, and the triangle-cache store sits between the twelfth and thirteenth queue).
+        mLineTestResultsQueue.Construct();
+        mCreateRaceCarEventQueue.Construct();
+        mRemoveRaceCarEventQueue.Construct();
+        mResetRaceCarEventQueue.Construct();
+        mCreateTrafficEventQueue.Construct();
+        mSetTrafficCrashingEventQueue.Construct();
+        mRemoveCrashedTrafficEventQueue.Construct();
+        mUpdateNetworkTrafficEventQueue.Construct();
+        mImpactEventQueue.Construct();
+        mValidateRaceCarEventQueue.Construct();
+        mSetRaceCarCollisionEventQueue.Construct();
+        mSetRaceCarCullingGroupEventQueue.Construct();
+
+        // 0x822E6740 lis r11,1 / 0x822E6748 ori r11,r11,0xF410 / 0x822E6754 stwx r30(=0),r31,r11:
+        // this+128016 == mTriangleCacheInterface.mpTriangleCacheManager -- the inlined
+        // TriangleCacheInterface::Construct (DWARF CgsSceneManagerModuleIO.h:572; no out-of-line
+        // X360 symbol). Crash parity G27-D1: the comment was here, the store was not, and PC IO
+        // buffers are not zero-filled, so the pointer kept whatever the IO stack held.
+        mTriangleCacheInterface.mpTriangleCacheManager = 0;
+
+        mCreateArticulatedTrafficEventQueue.Construct();
+        mNetworkCarsAddedRemovedForCollisionQueue.Construct();
+
+        // asm `*(a1 + 142160) = 0` -- mRaceCarsAddedForCollision (BitArray<8>), stored twice
+        // (0x822E6770 / 0x822E6774): Construct() then an inline UnSetAll(), as the PS3 line table of
+        // VehicleInputInterface::Construct (0x1B4FB0) shows (one `bl BitArray<8>::Construct`, one
+        // inline store attributed to CgsBitArray.h:326).
+        mRaceCarsAddedForCollision.Construct();
+        mRaceCarsAddedForCollision.UnSetAll();
+    }
+}}

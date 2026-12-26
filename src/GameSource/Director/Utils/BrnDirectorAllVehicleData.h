@@ -87,21 +87,7 @@ namespace BrnDirector
         // into +0x00 / +0x40 / +0x80, i.e. the three player spaces are seeded to IDENTITY;
         // then it clears the pointer, index, bitset, array and flag fields (`stw r11(0), 0xD0`
         // and the rest of the zero stores).
-        void Construct()
-        {
-            // The members in the order of the PS3 line table (:38..), the matrices last.
-            mpTrafficVehicleArray            = 0;
-            mpRaceCars                       = 0;
-            mePlayerRaceCarIndex             = static_cast<EActiveRaceCarIndex>(0);
-            maNearestRaceCarsToPlayer.Clear();
-            mUsedRaceCars.UnSetAll();
-            mbShouldUpdateNearestRaceCars    = true;
-            mbSorteddNearestRaceCarsToPlayer = false;
-
-            mPlayerImpactSpace.SetIdentity();
-            mPlayerHeadingSpace.SetIdentity();
-            mPlayerLooseHeadingSpace.SetIdentity();
-        }
+        void Construct();   // BrnDirectorAllVehicleData.cpp:36
 
         // @0x8221D938 (DWARF .cpp:59). Its asserts name the .cpp, so its body stands there.
         void Update(CgsContainers::BitArray<8u> lUsedRaceCars,

@@ -67,21 +67,6 @@ namespace BrnAI
 // DWARF BrnAIModule.h:442 `AICar * GetAICar(EGlobalRaceCarIndex)`, non-const; both bounds are
 // signed (cmpwi 0 / blt, cmpwi 0x23 / blt at 0x82765AE4..0x82765AF0), as in GetAIDriver.
 // =================================================================================================
-AICar* AIModule::GetAICar(EGlobalRaceCarIndex leGlobalRaceCarIndex)
-{
-    if (!(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0 && leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-        lMessage << "Invalid AI car index: " << static_cast<s32>(leGlobalRaceCarIndex);
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                                  CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\BrnAIModule.h", 445));
-        CgsDev::Assert::EndAssert();
-    }
-    return &maAICars[static_cast<s32>(leGlobalRaceCarIndex)];
-}
-
-// =================================================================================================
 // Update @0x8279B478. The time UpdateResetOnTrackManager gets is the simulation clock (TimerStatus::mTime,
 // 0x8279B844..0x8279B870), not a frame delta: the manager ages its recent resets with it.
 // =================================================================================================

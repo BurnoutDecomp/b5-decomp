@@ -228,3 +228,30 @@ namespace CgsGui { namespace ModelIO {
         mLoadNotifications.Append(*lpSourceQueue);
     }
 }}
+
+
+namespace CgsGui { namespace ModelIO {
+    // ARTIST 0x8284E0A0 (an unnamed export; Model.Update's resource bridge calls it at 0x8285F49C): the read-lock
+    // check is a streamed assert on the header's line 198 (0x8284E130, file string ...Gui/Model/CgsModelModuleIO.h),
+    // not a plain CGS_ASSERT. With the plain form this body is small enough for the XDK to inline into Update, where
+    // ARTIST calls it out of line.
+    inline const InputBuffer::GuiEventQueueSmall* InputBuffer::GetLoadRequests() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/CgsModelModuleIO.h", 198);
+        return &mLoadRequests;
+    }
+}}
+
+
+namespace CgsGui { namespace ModelIO {
+    // X360 0x824F7490 (non-const overload -- write-lock guarded).
+    inline InputBuffer::GuiEventQueueSmall* InputBuffer::GetLoadRequests()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/CgsModelModuleIO.h", 214);
+        return &mLoadRequests;
+    }
+}}

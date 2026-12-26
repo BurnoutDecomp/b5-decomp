@@ -66,8 +66,6 @@ namespace BrnAI
 // SetNextRouteNodeIndex) owns what a -1 default start means.
 // ---------------------------------------------------------------------------------------
 
-RouteMapModule::RouteMapModule() {}
-
 // The route map's bound road network (X360 offset 0x65A0; RouteMapDebugComponent::OnActivate
 // @0x8277FE50 reads it through the same ResourcePtr accessor).
 AISectionsData* RouteMapModule::GetAISectionsData() const

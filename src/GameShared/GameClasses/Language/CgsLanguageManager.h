@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Containers/CgsHash.h"
 
@@ -100,7 +101,7 @@ namespace CgsLanguage
         // are left untouched here (Construct() nulls mpResource + the allocator/element ptrs and sets
         // the metric flag; Prepare() stashes the allocator; PrepareDefaultFormattingStrings() fills the
         // format strings). See ViewModule.h for the by-value-member call site (CgsGui::ViewModule).
-        LanguageManager();
+        // LanguageManager() is implicit: ARTIST emits it (0x827DF9C8) among the compiler-made members.
 
         // X360 0x82862490. Runtime (re-)init to a clean PRE-LOAD state (NOT the string-table loader --
         // the asm NULLS mpResource + Init's mStrings EMPTY, disproving a prior comment): resets the
@@ -412,4 +413,22 @@ namespace CgsLanguage
 
         LanguageManagerDebugComponent mDebugComponent;              // +0x6154 -- vtable stamped by the ctor
     };
+}
+
+
+namespace CgsLanguage {
+    // X360 0x824434C0 CgsLanguage::LanguageManager::GetDefaultFont.
+    //
+    // Faithful decompile: assert the loaded default font name is non-null (mpcDefaultFontName,
+    // set up by PrepareDefaultFont() during Construct(), not yet reconstructed), then return it --
+    // the X360 returns the pointer either way, even after a failed assert (asserts are
+    // non-fatal/continue in this codebase).
+    inline const char* LanguageManager::GetDefaultFont() const
+    {
+        CGS_ASSERT_AT(mpcDefaultFontName != 0,
+            "Invalid Default Font Name in Language Manager",
+                "..\\..\\..\\GameShared\\GameClasses\\Language/CgsLanguageManager.h", 642 /* ARTIST 0x824434E8 */);
+
+        return mpcDefaultFontName;
+    }
 }

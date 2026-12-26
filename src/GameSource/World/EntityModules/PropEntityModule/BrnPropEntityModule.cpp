@@ -413,10 +413,6 @@ static void _AssertRenderLayout()
     // the X360 emitted it out of line and the ledger tracks it. The class was already
     // non-trivially constructible via its base, so nothing about it changes.
     // ========================================================================
-    PropEntityModule::PropEntityModule()
-    {
-    }
-
     // ========================================================================
     // PropEntityModule::Construct   @ 0x822FA068   (308 insns)
     // ------------------------------------------------------------------------

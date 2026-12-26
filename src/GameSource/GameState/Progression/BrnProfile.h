@@ -1,6 +1,7 @@
 #ifndef BRN_PROFILE_H
 #define BRN_PROFILE_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include <cstddef>  // offsetof (Profile::_AssertLayout)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
@@ -1732,6 +1733,17 @@ inline void Profile::SetTrainingAlreadySeen(ETrainingType leTrainingType)
     const u32 luIndex = static_cast<u32>(leTrainingType);
 
     lrFlags.SetBit(luIndex);
+}
+}
+
+namespace BrnProgression {
+inline s32 Profile::GetGameModeTypeCompletedAmountSinceTheStart(BrnGameState::GameStateModuleIO::EGameModeType lEGameModeType) const
+{
+    CGS_ASSERT_AT(lEGameModeType > -1,
+        "lEGameModeType > GsmIO::E_MODE_NONE", CGS_ARTIST_FILE_BRNPROFILE, 2108 /* ARTIST 0x82354BC4 */);
+
+
+    return maGameModeTypeAmountCompletedSinceTheStart[lEGameModeType];
 }
 }
 

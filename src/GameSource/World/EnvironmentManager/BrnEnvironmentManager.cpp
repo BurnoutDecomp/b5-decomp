@@ -114,13 +114,6 @@ static const char* KAC_JUNKYARD_LIGHTING_DATA_FILENAME = "ENVIRONMENTSETTINGS/JU
 // DWARF BrnEnvironmentManager.cpp:51; ARTIST reads the variable at 0x82F307F0.
 static f32 KF_JUNKYARD_TIME_OF_DAY_SECONDS = 64800.0f;
 
-EnvironmentManager::EnvironmentManager()
-{
-    // ARTIST 827DE8A8 constructs the four ResourcePtr members and mAsyncOp.
-    // Their real C++ constructors perform those stores in declaration order.
-}
-
-
 // @ 0x827B0D08. Normal environment pause transition. This is deliberately a
 // separate state machine from UpdateFromTool below: normal pause owns the DWARF
 // E_BLENDMODE_PAUSED value (2), while the tool refresh uses the unnamed value 3.

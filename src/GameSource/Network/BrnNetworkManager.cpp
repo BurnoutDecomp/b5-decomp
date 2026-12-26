@@ -135,10 +135,6 @@ namespace BrnNetwork
     // Only the sub-objects' own constructors run (base, server interface, every manager, the
     // seven network players, the menu data and the clocks); Construct seeds every field.
     // ----------------------------------------------------------------------------------------
-    BrnNetworkManager::BrnNetworkManager()
-    {
-    }
-
     // ----------------------------------------------------------------------------------------
     // BrnNetworkManager::Construct
     //

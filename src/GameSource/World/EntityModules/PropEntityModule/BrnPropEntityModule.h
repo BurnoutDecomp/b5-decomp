@@ -407,7 +407,7 @@ namespace BrnWorld
         // empty is the faithful port: an empty body default-initialises exactly the same set,
         // and the host compiler emits the same chain. It changes nothing about the class --
         // the base already made it non-trivial.
-        PropEntityModule();
+        // PropEntityModule() is implicit: ARTIST emits it (0x827E0488) among the compiler-made members.
 
         const PropPhysicsDataHeader* GetPropPhysicsDataHeader() const
         {

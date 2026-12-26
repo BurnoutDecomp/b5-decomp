@@ -55,28 +55,10 @@ namespace BrnResource
                 " is not a raw resource\n", 123)];
         }
 
-        CgsMemory::LinearMalloc* AllocatorList::GetLinearAllocator(s32 liBankId) const
-        {
-            return mapLinearAllocators[GetAllocatorSlot(liBankId, CgsMemory::MemoryMap::E_ALLOCATORTYPE_LINEAR,
-                " is not a linear allocator\n", 132)];
-        }
-
-        CgsMemory::HeapMalloc* AllocatorList::GetHeapAllocator(s32 liBankId) const
-        {
-            return mapHeapAllocators[GetAllocatorSlot(liBankId, CgsMemory::MemoryMap::E_ALLOCATORTYPE_HEAP,
-                " is not a heap allocator\n", 141)];
-        }
-
         rw::LinearResourceAllocator* AllocatorList::GetRWLinearResourceAllocator(s32 liBankId) const
         {
             return mapRWLinearAllocators[GetAllocatorSlot(liBankId, CgsMemory::MemoryMap::E_ALLOCATORTYPE_RWLINEAR,
                 " is not a rw linear resource allocator\n", 150)];
-        }
-
-        rw::core::GeneralResourceAllocator* AllocatorList::GetRWGeneralResourceAllocator(s32 liBankId) const
-        {
-            return mapRWGeneralAllocators[GetAllocatorSlot(liBankId, CgsMemory::MemoryMap::E_ALLOCATORTYPE_RWHEAP,
-                " is not a rw general resource allocator\n", 159)];
         }
 
         // ARTIST 0x82669E40; DWARF BrnGameDataAllocatorList.cpp:47 (lpBuffer :49). The PS3 build compiles the report out;

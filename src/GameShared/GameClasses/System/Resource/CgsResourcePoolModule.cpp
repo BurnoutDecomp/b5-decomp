@@ -27,19 +27,6 @@ namespace CgsResource
     s32 PoolModule::_miIntellifragStateTraceId = -1;
 
 
-    // @ 0x828D80E8 - linear search of the 128 pools for the one with this id; -1 if absent.
-    s32 PoolModule::GetPoolIndex(s32 liPoolId)
-    {
-        CGS_ASSERT_STREAM_AT(liPoolId >= 0, "Invalid pool id: " << liPoolId << "\n",
-            CGS_ARTIST_POOL_MODULE_HEADER, 409);
-        for (s32 li = 0; li < KI_MAX_POOLS; ++li)
-        {
-            if (maPools[li].GetId() == liPoolId)
-                return li;
-        }
-        return -1;
-    }
-
     // @ 0x828D8268 - linear search of the registered types for this id; null if absent.
     const Type* PoolModule::FindResourceType(u32 lId)
     {

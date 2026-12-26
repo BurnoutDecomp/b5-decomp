@@ -376,7 +376,7 @@ void Attrib::Collection::Clear()
     // ---- Phase 1: remove every attribute this collection owns -----------------------
     for (unsigned int index = GetNextValidIndex(0xFFFFFFFFu); ValidIndex(index); index = GetNextValidIndex(index))
     {
-        HashMap::Node* node = &mpBuckets[index];
+        HashMap::Node* node = GetNodeAtIndex(index);
         // ARTIST 0x8280AF8C (li r5,0x1b0): the assert sits at attribcollection.cpp:432.
         CGS_ASSERT_AT(node->IsValid(), "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 432);
 

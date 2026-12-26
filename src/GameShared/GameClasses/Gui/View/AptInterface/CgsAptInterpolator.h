@@ -65,4 +65,13 @@ namespace CgsGui
     };
 }
 
+namespace CgsGui {
+    // ARTIST 824E5BC8; the original virtual getter reads the actual named field.
+    // The compiler supplies its native host offset and vtable slot.
+    inline f32 Interpolator::GetCurrentValue() const
+    {
+        return mfCurrentValue;
+    }
+}
+
 #endif // CGS_APT_INTERPOLATOR_H

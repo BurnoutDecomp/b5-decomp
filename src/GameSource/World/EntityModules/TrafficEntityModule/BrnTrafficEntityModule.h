@@ -2310,3 +2310,22 @@ namespace BrnTraffic {
         return maParamListNodes[luParam].muPrevParam;
     }
 }
+
+
+namespace BrnTraffic {
+inline void TrafficEntityModule::EatParamsNextPlan(u32 luParam)
+{
+    // DWARF .cpp:9333 / :9334 locals; GetParam and Param::SetNeedsNewPlan inlined.
+    u32 luPlan;
+    Param* lpParam = GetParam(luParam);
+
+    // The slot copy runs `luPlan + 1 < KU_PARAM_NUM_PLANS` (ARTIST keeps the counted loop: its index
+    // register starts at luPlan + 1 == 1, 0x82708818, and tests `cmplwi 2` at 0x8270883C).
+    for (luPlan = 0; luPlan + 1 < KU_PARAM_NUM_PLANS; luPlan++)
+    {
+        lpParam->maPlans[luPlan] = lpParam->maPlans[luPlan + 1];
+    }
+    lpParam->maPlans[KU_PARAM_NUM_PLANS - 1].muType = ParamPlan::E_TYPE_NONE;
+    lpParam->SetNeedsNewPlan();
+}
+}

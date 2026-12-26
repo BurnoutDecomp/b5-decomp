@@ -115,8 +115,6 @@ namespace Deformation
     // 8-byte width is corroboration, not assumption: it is the SAME `stdx` pairing that settled
     // both handles' widths on the PhysicsModule side.
     // -----------------------------------------------------------------------------------
-
-    // -----------------------------------------------------------------------------------
     // Prepare  @0x82630230
     //
     // Per-level prepare: register the debug component, allocate the pool of 28 DeformableObjects
@@ -474,8 +472,6 @@ namespace Deformation
     // OutputData -- ⭐ SPLIT OUT 2026-08-14 (deformation-mount wave) to the slice
     // BrnDeformationManager_Output.cpp, exactly as the walls-wave census prescribed. That slice
     // is mounted and carries the real body; see its banner for OutputData's own closure.
-    // -----------------------------------------------------------------------------------
-
     // ==========================================================================================
     // GetPlayerCarModel @ 0x825B44F0  (DWARF spelling truncates to "GetPlaye")
     // ⭐ MOVED HERE 2026-08-14 (deformation-mount wave) from the still-unmounted
@@ -484,15 +480,6 @@ namespace Deformation
     // The player car's deformable model. Asserts the player's deformation model is active
     // (miPlayerModelIndex >= 0), then returns &mpaModels[miPlayerModelIndex].
     // ==========================================================================================
-    DeformableObject* DeformationManager::GetPlayerCarModel()
-    {
-        // ARTIST 0x825B4514..0x825B4588 streams the message and names this header with line 677 (assert_kind:
-        // stream, "..\\..\\..\\GameSource\\Physics/DeformationManager/BrnDeformationManager.h").
-        CGS_ASSERT_STREAM_AT(miPlayerModelIndex >= 0,
-                             "Trying to access deformable object for player when it isn't active",
-                             CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 677);
-        return &mpaModels[miPlayerModelIndex];
-    }
 
     // ⚠️ DeformationManager::_AssertLayout IS NOT HOMED HERE. This TU is UNMOUNTED (see
     // build_game_exe.bat's `rem BrnDeformationManager.cpp  25 unresolved`), so a gate placed
@@ -898,8 +885,6 @@ namespace Deformation
 {
     // The Construct memset loop bounds (duplicated from BrnDeformationManager.cpp; `static const`
     // so each TU keeps its own copy -- no ODR surface). Values are the frozen-header array extents.
-
-
 
 
     // -----------------------------------------------------------------------------------
@@ -1504,8 +1489,6 @@ namespace Deformation
     // the part's oriented bounding box, and append ONE box-vs-box record to the caller's builder with
     // (part pool slot, car model index) as the two primitive tags. StartVehicleContactGeneration
     // collides the finished builders at the end of its overlap walk.
-    // =================================================================================================
-
     // -------------------------------------------------------------------------------------------------
     // AddRaceCarBodyPartPair @0x82605928 (92)  -- one DETACHED body part vs one car.
     //   0x82605938  the part's pool slot == the LOW 16 bits of the packed volume-instance id

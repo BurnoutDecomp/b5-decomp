@@ -15,12 +15,6 @@ namespace BrnReplays
     {
     }
 
-    GuiModuleStaticLayout* GuiModuleSerialiser::GetStaticLayout()
-    {
-        CGS_ASSERT_STREAM_AT(GetStaticBufferSize() >= 992, "Static buffer size is too small\n", "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayGuiModuleSerialiser.h", 155);
-        return reinterpret_cast<GuiModuleStaticLayout*>(GetStaticBuffer());
-    }
-
     // Read / Write return Unlock's bool unconverted (no clrlwi before the epilogue,
     // 0x82650828 / 0x8265072C): their return type is bool.
     bool GuiModuleSerialiser::Read()

@@ -232,36 +232,6 @@ void HudMessageAnalyzer::HandleLiveRevengeUpdate(const GuiLiveRevengeUpdateEvent
     }
 }
 
-// @ 0x824ECE10
-const char* HudMessageAnalyzer::GetOnlineName(EActiveRaceCarIndex leActiveRaceCarIndex,
-                                              bool* lpbValid) const
-{
-    // Non-gating range tripwires: BrnGuiHudMessageAnalyzer.h:792-794 (a header body).
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 792);
-    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 793);
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 794);
-
-    // DWARF h:751 lpPlayerInfo; GuiCache::GetOnlinePlayerInfo(EActiveRaceCarIndex) is inlined
-    // (the eight-slot scan @0x824ECEA0).
-    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
-        mpGuiCache->GetOnlinePlayerInfo(leActiveRaceCarIndex);
-    if (lpPlayerInfo != NULL)
-    {
-        *lpbValid = true;
-        return lpPlayerInfo->mPlayerName.macName;
-    }
-
-
-
-
-
-    // No matching player: empty name, flagged invalid (callers skip the message).
-    *lpbValid = false;
-    return "";
-}
-
 // The event payloads carry the remote player's network id; -1 is the "no player" sentinel
 // (CgsNetwork::K_INVALID_PLAYER_ID).
 static const s32 KI_INVALID_PLAYER_ID = -1;
@@ -950,25 +920,6 @@ namespace BrnGui
 
 // (The payback handlers call GuiCache::GetOnlinePlayerInfo(EActiveRaceCarIndex), the header-inline
 // DWARF h:775 scan; the local helper that re-built it over the by-index accessor is gone.)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 // @ 0x8251D868
@@ -2493,8 +2444,6 @@ void HudMessageAnalyzer::Update(const CgsGui::GuiEventQueueBase<32768, 16>* lpEv
 // The partfile's own header follows verbatim (its address annotations are the
 // evidence trail); its bodies come after it.
 // ============================================================================
-
-// ============================================================================
 // GameSource/Gui/BrnGuiHudMessageAnalyzer_wRR.cpp
 //
 // BrnGui::HudMessageAnalyzer -- the two ROAD RAGE event handlers. Reconstructed from
@@ -3591,33 +3540,6 @@ namespace
     // The two metres-to-display-unit factors the boundary handlers below bake in
     // (X360 rodata flt_8203AF08 / flt_82013F90).
     const f32 KF_METRES_TO_MILES      = 0.0006213712f;
-}
-
-// @ 0x824ECF10
-// The network-player-id keyed sibling of the EActiveRaceCarIndex overload in the class
-// TU. Where that one linear-scans the cache's eight player records by car index, this one
-// hands the id to the cache's own lookup and reads the name off the record it returns
-// (X360 `sub_82482738(mpGuiCache, id)` == GuiCache::GetOnlinePlayerInfo, then
-// `record + 256` == mPlayerName). PITFALL, per the header: pass a genuine s32 player id --
-// an EActiveRaceCarIndex argument silently binds the OTHER overload.
-const char* HudMessageAnalyzer::GetOnlineName(s32 liNetworkPlayerID, bool* lpbValid) const
-{
-    // Non-gating tripwires (h:827/828).
-    CGS_ASSERT_AT(liNetworkPlayerID != -1, "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 827);
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 828);
-
-    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
-        mpGuiCache->GetOnlinePlayerInfo(liNetworkPlayerID);
-
-    if (lpPlayerInfo != NULL)
-    {
-        *lpbValid = true;
-        return lpPlayerInfo->mPlayerName.macName;
-    }
-
-    // No matching player: empty name, flagged invalid (callers skip the message).
-    *lpbValid = false;
-    return "";
 }
 
 // @ 0x8251BE40

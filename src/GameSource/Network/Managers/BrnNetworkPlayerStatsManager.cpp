@@ -92,13 +92,6 @@ namespace BrnNetwork
     // sub-objects' own constructors (StatsUpdateMessage / NetworkPlayerStatsResults /
     // OnlineGameResults), exactly as the binary inlines them here.
     // -----------------------------------------------------------------------------
-    NetworkPlayerStatsManager::NetworkPlayerStatsManager()
-    {
-        // (no explicit body: the embedded sub-objects construct themselves, matching the
-        //  binary's inlined sub-object construction; the manager's own scalars are set by
-        //  Construct(), not by this ctor.)
-    }
-
     // -----------------------------------------------------------------------------
     // GetPlayerStatsByName(const char* lpcName) @ 0x825526C8
     //

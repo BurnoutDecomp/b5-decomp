@@ -1,6 +1,8 @@
 #ifndef BRN_ROUTE_H
 #define BRN_ROUTE_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // GetNode's streamed assert
 #include "types.hpp"
 #include "BrnCommonTypes.h"
 #include "rw/math/vpu/vector2_operation.h"   // Vector2 operator!= (AddNode)
@@ -114,6 +116,24 @@ struct Route
 private:
     static void _AssertLayout();
 };
+}
+
+namespace BrnAI {
+// ARTIST8230F4D0: report an invalid index, then return the indexed node.
+inline const RouteNode* Route::GetNode(s32 liNodeIndex) const
+{
+    if (liNodeIndex < 0 || liNodeIndex >= miNodeCount)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
+        lStream << "Error accesing route node: index = " << liNodeIndex
+                << ", node count = " << miNodeCount << "\n";
+        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
+            CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\World/AI/Route/BrnRoute.h", 325));
+        CgsDev::Assert::EndAssert();
+    }
+    return &maNodes[liNodeIndex];
+}
 }
 
 #endif

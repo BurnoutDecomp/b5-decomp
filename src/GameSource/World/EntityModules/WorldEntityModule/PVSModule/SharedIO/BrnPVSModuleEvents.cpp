@@ -24,16 +24,6 @@ namespace PVSIO
         CGS_STATIC_ASSERT((offsetof(GetZoneRequest, mVelocity)     == 0x30), "mVelocity offset drift");
     }
 
-    void GetZoneRequest::GetVelocity(Vector3& lOutVelocity, bool* lpbOutUseVelocity) const
-    {
-        // X360: if (!lpbOutUseVelocity) Begin/Fire/EndAssert("lpbOutUseVelocity is NULL", "...h", 208);
-        CGS_ASSERT_STREAM_AT(lpbOutUseVelocity != 0, "lpbOutUseVelocity is NULL\n",
-                             CGS_ARTIST_ABS_BRNPVSMODULEEVENTS_H_FILE, 208);
-
-        lOutVelocity       = mVelocity;       // lvx128 0x30(this) -> stvx128 lOutVelocity
-        *lpbOutUseVelocity = mbUseVelocity;  // lbz 0x24(this) -> stb *lpbOutUseVelocity
-    }
-
     void OutputBuffer::_AssertLayout()
     {
 #if defined(D_PLATFORM_X360) && D_PLATFORM_X360

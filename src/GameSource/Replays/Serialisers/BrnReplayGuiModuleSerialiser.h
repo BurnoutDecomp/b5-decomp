@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameSource/Replays/BrnReplayBaseSerialiser.h"
 #include "GameSource/Replays/BrnReplayGuiModuleStaticLayout.h"
 
@@ -19,4 +20,13 @@ public:
 private:
     bool mbStaticLayoutReset;
 };
+}
+
+
+namespace BrnReplays {
+    inline GuiModuleStaticLayout* GuiModuleSerialiser::GetStaticLayout()
+    {
+        CGS_ASSERT_STREAM_AT(GetStaticBufferSize() >= 992, "Static buffer size is too small\n", "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayGuiModuleSerialiser.h", 155);
+        return reinterpret_cast<GuiModuleStaticLayout*>(GetStaticBuffer());
+    }
 }

@@ -23,7 +23,7 @@ namespace BrnDirector
 class ReplayDirector
 {
 public:
-    ReplayDirector();
+    // ReplayDirector() is implicit: ARTIST emits it (0x827E2020) among the compiler-made members.
 
     // Inlined into DirectorModule::Construct, which holds the replay director's own base (0x8225C650: +0x35F50) while it stores the
     // flag and passes the last camera (0x8225C65C..0x8225C668). No build names it; the name follows the module's other members.

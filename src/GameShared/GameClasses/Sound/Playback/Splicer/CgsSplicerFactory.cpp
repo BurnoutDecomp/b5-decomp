@@ -56,13 +56,6 @@ inline size_t SplicerFactory::GetAllocationSize(const SplicerFactorySpec& akrSpe
     return sizeof(SplicerFactory) + Registry::GetAllocationSize(akrSpec.mRegistrySpec) + sizeof(SpliceManager);
 }
 
-Handle<SplicerFactory> SplicerFactory::Create(Environment& arEnvironment,
-                                              const SplicerFactorySpec& akrSpec)
-{
-    void* lpvMem = arEnvironment.Allocate(static_cast<u32>(GetAllocationSize(akrSpec)), 4, "SplicerFactory");   // DWARF :80
-    return Handle<SplicerFactory>(::new (lpvMem) SplicerFactory(arEnvironment, akrSpec));
-}
-
 // @ 0x826DB010. Store order per the decode: base Factory (name = the intern
 // above), the final vtable (host: implicit), the retained RWAC handle (+0x14),
 // the registry pointer (+0x10) + the in-place Registry (+0x1C), the trailing

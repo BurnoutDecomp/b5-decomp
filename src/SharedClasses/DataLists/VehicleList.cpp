@@ -190,17 +190,6 @@ void VehicleList::AddListResource(CgsResource::ResourcePtr<VehicleListResource>&
     }
 }
 
-// VehicleList::GetVehicleData(s32) @ 0x822187E0
-// Bounds-assert the vehicle index against miCount, then resolve the record: the slot names
-// which loaded list owns the vehicle (miListIndex) and its ordinal within that list's
-// resource (miEntryIndex); instance that list's resource and return its entry.
-const VehicleListEntry* VehicleList::GetVehicleData(s32 liIndex) const
-{
-    CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < miCount, "Index out of range\n",
-                         "..\\..\\..\\SharedClasses\\DataLists/VehicleList.h", 191);
-    return &maStaticDataLists[maSlots[liIndex].miListIndex]->mpEntries[maSlots[liIndex].miEntryIndex];
-}
-
 } // namespace BrnResource
 
 #undef CGS_ARTIST_VEHICLELIST_FILE

@@ -91,32 +91,6 @@ namespace BrnAI
         return lMiddle;
     }
 
-    // 0x8230F5D0 -- return the luPortalIndex'th portal of this section.
-    //
-    // asm: lbz r11, 0x14(r27) reads mu8NumPortals (@+20); if luPortalIndex >= that it
-    // fires the dev-assert, building the diagnostic with the StrStream operator<<(int)
-    // overloads ("Trying to access portal " << index << " when only " << count <<
-    // " available."). The hit path computes 20*index + *this == &mpaPortals[index]
-    // (Portal is a 20-byte struct: slwi r11,r28,2 + add r28 + slwi 2 == *20). The
-    // X360-baked d:\p4 path/line (AISectionsData.h:880, li r5,0x370) is kept on the
-    // FireAssert call, matching the committed AISectionsResourceType::GetMiddle precedent.
-    const Portal* AISection::GetPortal(u8 luPortalIndex) const
-    {
-        if (luPortalIndex >= mu8NumPortals)
-        {
-            // ARTIST holds the assert mutex while streaming into the shared message buffer.
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStream << "Trying to access portal " << static_cast<s32>(luPortalIndex)
-                    << " when only " << static_cast<s32>(mu8NumPortals) << " available.";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION("..\\..\\..\\SharedClasses\\AI/AISectionsData.h", 880)); // ARTIST 0x8230F6AC
-            CgsDev::Assert::EndAssert();
-        }
-
-        return &mpaPortals[luPortalIndex];
-    }
-
     // @0x82677058 (DWARF AISectionsData.cpp:860): the point is inside when it is on the inner side of all four edges.
     bool AISection::IsInside(f32 lfX, f32 lfY) const
     {

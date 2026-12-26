@@ -25,19 +25,6 @@
 namespace CgsFileSystem
 {
 
-    // @0x827DF320 (boot trace). The X360 ctor walks the 16 file handles and 8 read-stream engines
-    // calling RtlInitializeCriticalSection on each embedded lock, constructs the FileLog, inits the
-    // subsystem-wide lock, and installs the embedded subobjects' vtables. In faithful C++ that is
-    // exactly the default member-subobject construction: each File / StreamDeviceDiskRead / FileLog /
-    // Futex constructs itself (installing its own lock + vtable). The constructor writes no member of its own
-    // (0x827DF320..0x827DF3E0 holds the lock loops, the FileLog and Futex constructors and the four device vtable
-    // stores, and no zero store): mbPrepared and the allocator / layout pointers are set by Construct. DWARF
-    // CgsDevice.h:44 declares the Device constructor with no initialisers either.
-    FileSystem::FileSystem()
-    {
-    }
-
-
     // ARTIST829033C0: native per-instance DVD/HDD devices and their logical remaps.
     void FileSystem::Construct(rw::IResourceAllocator* lpAllocator, rw::IResourceAllocator* lpDebugAllocator, const char* lpcSearchPath, DiskLayout* lpDiskLayout, const char* /*lpcDiskCacheDrive*/)
     {

@@ -26,6 +26,7 @@
 // @0x825BD208 already reconstructed in CgsTriangle4.cpp. Both AssertIsValid bodies
 // are now in that TU and the TU is mounted, so this home calls the REAL member and
 // the element type is typed rather than walked as a byte cursor.
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"  // CgsGeometric::Triangle4 (the ONE definition)
 
@@ -75,3 +76,15 @@ namespace CgsCollision
     };
 }
 }
+
+
+namespace CgsSceneManager { namespace CgsCollision {
+    inline void TriangleList::CheckAlignment() const
+    {
+        const intptr_t liTriangleAddress = reinterpret_cast<intptr_t>(mpTriangles);
+        CGS_ASSERT_STREAM_AT(liTriangleAddress % 16 == 0,
+            "Triangles not aligned to 16 bytes: "
+            << CgsDev::E_PRINTMODE_HEXONCE << static_cast<s32>(liTriangleAddress) << "\n",
+            "..\\..\\..\\GameShared\\GameClasses\\SceneManager/Collision/Primitives/CgsTriangleList.h", 164);
+    }
+}}

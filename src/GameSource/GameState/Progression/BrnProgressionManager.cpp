@@ -56,14 +56,6 @@ namespace BrnProgression
 
 
 
-// ARTIST827DEA50: all stores are the native C++ construction of the real members.
-// Array default constructors mark their count words unconstructed; Profile recursively
-// constructs its arrays; the debug member installs only its vtable; resource pointers
-// self-link. The two-phase Construct method owns the later clears and scalar seeds.
-ProgressionManager::ProgressionManager()
-{
-}
-
 // The two progression files, arrays in the unit's own constants: ARTIST 0x8202AEF8 and 0x8202AF08 (loaded from one base at
 // 0x82399F44 / 0x82399F50). PROVISIONAL NAMES: no DWARF, PS3 or SDK name found.
 static const char KAC_PROGRESSION_FILE_NAME[] = "Progression.dat";

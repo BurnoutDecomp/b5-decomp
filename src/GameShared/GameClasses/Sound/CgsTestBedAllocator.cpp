@@ -167,67 +167,6 @@ namespace TestBed
     // SortedDump - log every live block from the highest address down, reporting the free gap
     // between each block's end and the block above it, then a total-bytes/total-count summary.
     // -------------------------------------------------------------------------------------------
-    void Allocator::SortedDump()
-    {
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-        {
-            *CgsDev::Log::gpDebugPrint << "Dumping all allocations ["
-                                       << mpcName
-                                       << "]:\n";
-        }
-
-        Header* lpPreviousLargest = 0;
-        size_t  luCount           = 0;
-        bool    lbDoContinue      = true;
-        while (lbDoContinue)
-        {
-            Header* lpCurrentLargest = 0;
-            for (Header* lpHeader = mpFirstHeader; lpHeader; lpHeader = lpHeader->mpNext)
-            {
-                if ((lpPreviousLargest == 0 || lpPreviousLargest > lpHeader)
-                    && (lpCurrentLargest == 0 || lpHeader > lpCurrentLargest))
-                {
-                    lpCurrentLargest = lpHeader;
-                }
-            }
-
-            if (!lpCurrentLargest)
-            {
-                break;
-            }
-            else
-            {
-                ++luCount;
-                // The console adds a fixed 160-byte allowance past the user size (the same constant
-                // on both 32-bit builds, whatever their Header size).
-                uintptr_t lEndOfBlock = reinterpret_cast<uintptr_t>(lpCurrentLargest) + lpCurrentLargest->muSize + 160;
-                if (lpPreviousLargest && lEndOfBlock < reinterpret_cast<uintptr_t>(lpPreviousLargest)
-                    && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                {
-                    *CgsDev::Log::gpDebugPrint << "  "
-                                               << reinterpret_cast<void*>(lEndOfBlock)
-                                               << ": "
-                                               << (u32)(reinterpret_cast<uintptr_t>(lpPreviousLargest) - lEndOfBlock)
-                                               << " "
-                                               << " \"[Free Space] ----\" "
-                                               << "\n";
-                }
-                lpCurrentLargest->Dump(mHistory);
-                lpPreviousLargest = lpCurrentLargest;
-            }
-        }
-
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-        {
-            *CgsDev::Log::gpDebugPrint << "Total of "
-                                       << (u32)muBytesAllocated
-                                       << " bytes of user memory allocated in "
-                                       << luCount
-                                       << " allocations.\n";
-        }
-    }
-
-    // -------------------------------------------------------------------------------------------
     // DoAllocate - the tracked carve. Over-allocate from the backing allocator, place a Header
     // (list link, backing Resource, name, user size, start guard) immediately before the aligned
     // client block and an end guard + name immediately after it, record the carve in the history

@@ -111,7 +111,7 @@ struct WorldModule : public CgsModule::ModuleSingleBuffered
     friend class BrnWorld::WorldDebugComponent;
 
 public:
-    WorldModule(); // ARTIST 827E5998: real by-value member constructors.
+    // WorldModule() is implicit: ARTIST emits it (0x827E5998) among the compiler-made members.
 
     // ---- prepare / release / resource / district-map stage enums (DWARF :127..185) ----
     enum EWorldPrepareStage : s32

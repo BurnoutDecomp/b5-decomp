@@ -323,3 +323,36 @@ namespace Deformation
 	};
 }
 }
+
+namespace BrnPhysics
+{
+namespace Deformation
+{
+	// 0x825C1050; its local liIndex is DWARF BrnDeformationSensor.h:320.
+	inline void DeformationSensor::ClearNonWorldContacts()
+	{
+		// DWARF local liIndex (BrnDeformationSensor.h:320). Swap-remove: pull the last live
+		// contact into this slot, drop the live count, step back so the refilled slot is re-tested.
+		for ( s32 liIndex = 0; liIndex < mi32NumStoredContacts; ++liIndex )
+		{
+			if ( maStoredContacts[liIndex].IsVehicleContact() )
+			{
+				maStoredContacts[liIndex] = maStoredContacts[mi32NumStoredContacts - 1];
+				--liIndex;
+				--mi32NumStoredContacts;
+			}
+		}
+
+
+
+
+
+		// Post-physics scratch reset.
+		mImpulseContact.mfImpactTimeInFrame = 100.0f;   // disarm (walls leg 4 rename)
+		CgsPhysics::PhysicsSimulationIO::OutContactSpy& lrSpy = mContactSpy;
+		lrSpy.mFrictionStress.SetZero();
+		lrSpy.mNormalStress.SetZero();
+		lrSpy.muTag = 0;   // spy reset (walls leg 4 rename)
+	}
+}
+}

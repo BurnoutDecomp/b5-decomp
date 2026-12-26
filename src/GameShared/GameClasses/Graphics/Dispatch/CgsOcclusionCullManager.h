@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                                    // Matrix44 / Vector4
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderer.h"            // ImRenderer<V>
@@ -155,4 +156,54 @@ namespace CgsGraphics
                   "ARTIST Construct advances Im3dUntexVertex by 0x20 bytes");
     CGS_STATIC_ASSERT((sizeof(PositionOnlyVertex) == 0x10),
                   "ARTIST Construct advances PositionOnlyVertex by 0x10 bytes");
+}
+
+#ifndef CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_H_FILE
+#define CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\dispatch\\./CgsOcclusionCullManager.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsGraphics {
+    inline void OcclusionCullManager::BeginMeshConditionalRender()
+    {
+        CGS_ASSERT_AT(meOcclusionMode == OCCLUSIONMODE_RENDER,
+            "meOcclusionMode == OCCLUSIONMODE_RENDER", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_H_FILE, 282 /* ARTIST 0x827E8F4C */);
+
+        CGS_ASSERT_AT(mbOcclusionEnabled,
+            "mbOcclusionEnabled", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_H_FILE, 283 /* ARTIST 0x827E8F74 */);
+        CGS_ASSERT_AT(!mbRenderingMesh,
+            "!mbRenderingMesh", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_H_FILE, 286 /* ARTIST 0x827E8F9C */);
+
+        mbRenderingMesh = 1;
+        CGS_ASSERT_AT(miOccludeeIndex < KI_MAX_NUM_QUERIES,
+            "miOccludeeIndex < KI_MAX_NUM_QUERIES", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_H_FILE, 291 /* ARTIST 0x827E8FCC */);
+
+
+        const s16 li16QueryId = static_cast<s16>(maQueryIds[miOccludeeIndex]);
+        if (li16QueryId != -1)
+        {
+            ::D3DDevice_BeginConditionalRendering(gpD3DDevice, static_cast<u32>(li16QueryId));
+        }
+    }
+
+    inline void OcclusionCullManager::EndMeshConditionalRender()
+    {
+        CGS_ASSERT_AT(meOcclusionMode == OCCLUSIONMODE_RENDER,
+            "meOcclusionMode == OCCLUSIONMODE_RENDER", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_H_FILE, 328 /* ARTIST 0x827E9054 */);
+
+        CGS_ASSERT_AT(mbOcclusionEnabled,
+            "mbOcclusionEnabled", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_H_FILE, 329 /* ARTIST 0x827E907C */);
+        CGS_ASSERT_AT(mbRenderingMesh,
+            "mbRenderingMesh", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_H_FILE, 332 /* ARTIST 0x827E90A4 */);
+
+        mbRenderingMesh = 0;
+        CGS_ASSERT_AT(miOccludeeIndex < KI_MAX_NUM_QUERIES,
+            "miOccludeeIndex < KI_MAX_NUM_QUERIES", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_H_FILE, 337 /* ARTIST 0x827E90D4 */);
+
+
+        if (maQueryIds[miOccludeeIndex] != 0xFFFF)
+        {
+            ::D3DDevice_EndConditionalRendering(gpD3DDevice);
+        }
+        ++miOccludeeIndex;
+    }
 }

@@ -62,9 +62,6 @@ namespace BrnGame
     static const char* gacGameStateDumpFile = "gamestate.xml";
     const s32 KI_DUMP_FRAMES_COUNT = 600;
 
-    AutoTestManager::AutoTestManager()
-    {
-    }
     // ARTIST 823C0438. The log sinks are already constructed by the constructor.
     void AutoTestManager::Init(BrnGameModule* lpGameModule)
     {

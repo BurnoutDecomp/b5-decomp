@@ -7,8 +7,31 @@
 // ============================================================================
 
 #include "GameSource/Director/Camera/Utils/BrnCameraShake.h"
+#include "GameSource/Director/Camera/Utils/BrnCameraImpactEffect.h"
 
 #include "GameSource/Director/Camera/Behaviours/Serialisation.h"   // the three serialisers
+
+namespace BrnDirector { namespace Camera { namespace Utils {
+// DWARF BrnCameraShake.cpp:51.
+void CameraShake::Parameters::Construct()
+{
+    mfWobbleCenteringFactor = 0.11f;   // stfs flt_820047C0
+    mfXYWobbleMagnitudeDegs = 1.15f;   // stfs flt_820047BC
+    mfXYShakeMagnitudeDegs  = 0.06f;   // stfs flt_820047B8
+    mfZShakeMagnitudeDegs   = 0.0f;    // stfs flt_82001CC0
+}
+}}}
+
+namespace BrnDirector { namespace Camera { namespace Utils {
+// DWARF BrnCameraShake.cpp:156.
+void CameraImpactEffect::Parameters::Construct()
+{
+    mShakeParams.Construct();
+    mfShakeDecayFactor    = 0.05f;
+    mfShakeMagnitude      = 15.0f;
+    mfShakeFrequencyScale = 5.0f;
+}
+}}}
 
 namespace BrnDirector
 {

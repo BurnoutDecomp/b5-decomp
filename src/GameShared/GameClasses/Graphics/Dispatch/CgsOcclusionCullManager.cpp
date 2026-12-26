@@ -297,50 +297,6 @@ namespace CgsGraphics
         shadow::Device::ResetShadowing();
     }
 
-    void OcclusionCullManager::BeginMeshConditionalRender()
-    {
-        CGS_ASSERT_AT(meOcclusionMode == OCCLUSIONMODE_RENDER,
-            "meOcclusionMode == OCCLUSIONMODE_RENDER", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 282 /* ARTIST 0x827E8F4C */);
-
-        CGS_ASSERT_AT(mbOcclusionEnabled,
-            "mbOcclusionEnabled", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 283 /* ARTIST 0x827E8F74 */);
-        CGS_ASSERT_AT(!mbRenderingMesh,
-            "!mbRenderingMesh", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 286 /* ARTIST 0x827E8F9C */);
-
-        mbRenderingMesh = 1;
-        CGS_ASSERT_AT(miOccludeeIndex < KI_MAX_NUM_QUERIES,
-            "miOccludeeIndex < KI_MAX_NUM_QUERIES", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 291 /* ARTIST 0x827E8FCC */);
-
-
-        const s16 li16QueryId = static_cast<s16>(maQueryIds[miOccludeeIndex]);
-        if (li16QueryId != -1)
-        {
-            ::D3DDevice_BeginConditionalRendering(gpD3DDevice, static_cast<u32>(li16QueryId));
-        }
-    }
-
-    void OcclusionCullManager::EndMeshConditionalRender()
-    {
-        CGS_ASSERT_AT(meOcclusionMode == OCCLUSIONMODE_RENDER,
-            "meOcclusionMode == OCCLUSIONMODE_RENDER", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 328 /* ARTIST 0x827E9054 */);
-
-        CGS_ASSERT_AT(mbOcclusionEnabled,
-            "mbOcclusionEnabled", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 329 /* ARTIST 0x827E907C */);
-        CGS_ASSERT_AT(mbRenderingMesh,
-            "mbRenderingMesh", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 332 /* ARTIST 0x827E90A4 */);
-
-        mbRenderingMesh = 0;
-        CGS_ASSERT_AT(miOccludeeIndex < KI_MAX_NUM_QUERIES,
-            "miOccludeeIndex < KI_MAX_NUM_QUERIES", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 337 /* ARTIST 0x827E90D4 */);
-
-
-        if (maQueryIds[miOccludeeIndex] != 0xFFFF)
-        {
-            ::D3DDevice_EndConditionalRendering(gpD3DDevice);
-        }
-        ++miOccludeeIndex;
-    }
-
     void OcclusionCullManager::TrivialAcceptOccludeeBoundingBox()
     {
         CGS_ASSERT_AT(miOccludeeIndex < KI_MAX_NUM_QUERIES,

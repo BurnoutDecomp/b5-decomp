@@ -671,3 +671,14 @@ namespace Vehicle
     }
 }
 }
+
+
+namespace BrnPhysics { namespace Vehicle {
+    // Check the three position lanes for NaN before writing mPosition (+0x80).
+    inline void Wheel::SetPosition(Vector3 lNewPos)
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lNewPos), "RwMathVPU::IsValid( lNewPos )",
+            CGS_ARTIST_WHEEL_H_FILE, 417);
+        mPosition = lNewPos;                         // stvx128 v127(arg) -> this+0x80
+    }
+}}

@@ -38,10 +38,6 @@ namespace BrnNetwork
     // Constructor: the console body only runs the member constructors (each slot's two
     // messages and the three AggressiveMoveData arrays, whose element constructor is empty).
     // ---------------------------------------------------------------------------------
-    NetworkAggressiveDrivingManager::NetworkAggressiveDrivingManager()
-    {
-    }
-
     // ---------------------------------------------------------------------------------
     // Construct / Destruct  (X360 @ 0x82542DF8 / 0x82542E68 -- identical reset loop)
     // ---------------------------------------------------------------------------------

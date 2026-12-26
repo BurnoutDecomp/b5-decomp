@@ -139,17 +139,6 @@ namespace Vehicle
     }
 
     // ===========================================================================================
-    //  Wheel::SetPosition   @0x825BDA10
-    // ===========================================================================================
-    // Check the three position lanes for NaN before writing mPosition (+0x80).
-    void Wheel::SetPosition(Vector3 lNewPos)
-    {
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lNewPos), "RwMathVPU::IsValid( lNewPos )",
-            CGS_ARTIST_WHEEL_HEADER, 417);
-        mPosition = lNewPos;                         // stvx128 v127(arg) -> this+0x80
-    }
-
-    // ===========================================================================================
     //  Wheel::SetRoadContact   @0x825D6C08
     // ===========================================================================================
     // Stamp this frame's road-contact result and derive traction. Args (de-fastcall'd): the two

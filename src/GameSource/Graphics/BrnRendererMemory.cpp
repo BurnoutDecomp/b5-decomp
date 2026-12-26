@@ -378,19 +378,6 @@ void BrnRendererMemory::CreateBackBuffer(rw::IResourceAllocator* lpAllocator, u3
     mapRenderTarget[E_RENDER_TARGET_BACK_BUFFER] = lpBackBuffer;
 }
 
-CgsRenderTarget* BrnRendererMemory::GetShadowMapBuffer(s32 liIndex)
-{
-    // ARTIST 0x823F492C/0x823F4934 test both bounds signed (cmpwi 0 ; cmpwi 4), the assert text.
-    if (!(liIndex >= 0 && liIndex < 4))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("liIndex >=0 && liIndex<4",
-            CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Graphics/BrnRendererMemory.h", 359));
-        CgsDev::Assert::EndAssert();
-    }
-    return mapRenderTarget[liIndex + 1];
-}
-
 void BrnRendererMemory::CreateBloomBuffer(rw::IResourceAllocator* lpAllocator)
 {
     CgsRenderTarget* lpBloom = new CgsRenderTarget();

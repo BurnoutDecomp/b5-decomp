@@ -213,7 +213,7 @@ namespace BrnNetwork
                                                NetworkPlayerID* lpNetworkPlayerID);
 
         // ---- lifecycle -------------------------------------------------------------------
-        BrnNetworkManager();
+        // BrnNetworkManager() is implicit: ARTIST emits it (0x827E5530) among the compiler-made members.
         void Construct(BrnNetworkModule* lpNetworkModule, bool lbEnableJuice);
         bool Prepare(CgsSystem::EFrameRate leLocalConsoleFrameRate,
                      const BrnHW::LaunchData* lpLaunchData,

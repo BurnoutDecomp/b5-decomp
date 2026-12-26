@@ -186,6 +186,8 @@ namespace Attrib
             return luIndex < muCapacity && mpBuckets[luIndex].IsValid();
         }
 
+        Node* GetNodeAtIndex(unsigned int luIndex) const { return ValidIndex(luIndex) ? &mpBuckets[luIndex] : NULL; }
+
         unsigned int GetNextValidIndex(unsigned int luIndex) const
         {
             ++luIndex;

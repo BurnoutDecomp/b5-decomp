@@ -118,16 +118,6 @@ Vector3 MapIconManager::KAV_HACKED_DRIVETHROUGH_POSITIONS[15] =
     Vector3(-896.84f,  0.0f, -25.0f)       // 0x476B9
 };
 
-// @ 0x827DF138
-//   The X360 ctor walks each of the three icon pools and writes the per-element vtable
-//   pointers (50 crash-nav icons @ stride 0x1F0 from +0x9A0, 16 sat-nav icons @ stride
-//   0x60 from +0x6A80, and 64 road-sign-icon slots @ stride 0xC0 from +0x7090). In C++
-//   those vtable writes are simply the pool members' own construction, so the manager's
-//   constructor lets its members default-construct.
-MapIconManager::MapIconManager()
-{
-}
-
 // @ 0x824EBF98
 //   Reset the owner id to invalid, emitting a debug trace when message logging is enabled.
 void MapIconManager::ResetOwnerParameter()

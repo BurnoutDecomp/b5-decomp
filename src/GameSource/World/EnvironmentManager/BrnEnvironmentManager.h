@@ -57,7 +57,7 @@ class DebugComponent;
 class EnvironmentManager
 {
 public:
-        EnvironmentManager(); // ARTIST 827DE8A8: ResourcePtr and AsyncOp construction.
+        // EnvironmentManager() is implicit: ARTIST emits it (0x827DE8A8) among the compiler-made members.
 
         // ---- ADDITIVE (attested by WorldModule::Construct @0x827CF540, which
         //      virtual-dispatches the fleet lifecycle) ----

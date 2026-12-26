@@ -109,7 +109,7 @@ namespace BrnWorld
 
         // X360 0x827DE960. Default ctor: base ModuleSingleBuffered init (the two RWMutexes), then
         // mark the two crash arrays unconstructed (count = -1). Called by WorldModule::WorldModule.
-        CrashModule();
+        // CrashModule() is implicit: ARTIST emits it (0x827DE960) among the compiler-made members.
 
         // ---- ADDITIVE (called from WorldModule::Update / EntityModulePostPhysicsUpdate).
         //      Bodies in BrnCrashModule_RaceCarCrashes.cpp. ----

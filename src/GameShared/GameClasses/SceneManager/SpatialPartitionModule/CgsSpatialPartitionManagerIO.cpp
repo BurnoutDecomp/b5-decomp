@@ -33,13 +33,5 @@ namespace SpatialPartitionIO
         return &mSpatialPartitionUpdateQueue;
     }
 
-    // X360 0x828AFE40: write-lock (bit 3) handle to the embedded coarse query-result buffer.
-    OutputBuffer::CoarseQueryResultBufferDefault*
-    OutputBuffer::GetCoarseResultBuffer()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
-                             KAC_SPATIAL_PARTITION_ARTIST_FILE, 222);
-        return &mCoarseResultBuffer;
-    }
 }
 }

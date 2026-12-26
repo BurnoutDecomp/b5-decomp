@@ -60,25 +60,6 @@ namespace CrashIO
         return &mTrafficOutputInterface;
     }
 
-    // +0x670 -- vehicle interface.
-    const OutputBuffer_PreScene::VehicleInputInterface*
-    OutputBuffer_PreScene::GetVehicleInputInterface() const   // 0x827A2488 read-lock
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
-            "Not locked for reading\n",
-            CGS_ARTIST_FILE, 133);
-        return &mVehicleInputInterface;
-    }
-
-    OutputBuffer_PreScene::VehicleInputInterface*
-    OutputBuffer_PreScene::GetVehicleInputInterface()         // 0x827BB678 write-lock
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-            "Not locked for writing\n",
-            CGS_ARTIST_FILE, 134);
-        return &mVehicleInputInterface;
-    }
-
     // +0x231D0 -- race-car interface.
     const RaceCarOutputInterface*
     OutputBuffer_PreScene::GetRaceCarOutputInterface() const   // 0x827A2530 read-lock

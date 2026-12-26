@@ -95,7 +95,7 @@ namespace BrnNetwork
             u16 muUpdate10HzFrame;                                    // +0x02
         };
 
-        TrafficManager();
+        // TrafficManager() is implicit: ARTIST emits it (0x827E2B28) among the compiler-made members.
 
         // ---- lifecycle ----------------------------------------------------------------
         void Construct(BrnNetworkModule* lpNetworkModule,

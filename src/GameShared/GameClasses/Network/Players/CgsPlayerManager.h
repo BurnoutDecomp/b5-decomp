@@ -158,7 +158,7 @@ namespace CgsNetwork
             void*                 mpUserData;    // +0x04
         };
 
-        PlayerManager();
+        // The constructor is implicit: ARTIST emits it with the other compiler-made members (0x827DD000..0x827E6000).
 
         // --- lifecycle ---
         void Construct(PlayerManagerConstructParams* lpConstructParams);

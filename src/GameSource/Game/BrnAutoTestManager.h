@@ -51,7 +51,7 @@ namespace BrnGame
 
         // X360 0x827DB4C0. Default-construct the harness: brings up the three log streams (file,
         // channel, combined) and leaves the script/FSM/pad state for Init().
-        AutoTestManager();
+        // AutoTestManager() is implicit: ARTIST emits it (0x827DB4C0) among the compiler-made members.
 
         // --- public interface (DWARF, bodied in other TUs) ---
         void Init(BrnGame::BrnGameModule* lpGameModule);

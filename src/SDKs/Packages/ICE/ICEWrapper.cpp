@@ -135,13 +135,6 @@ void ICEWrapper::UpdateAction(const Camera::Utils::DebugController& lrController
 namespace BrnDirector
 {
 
-ICEWrapper::ICEWrapper()
-{
-    // The action stack starts unconstructed (any use before Construct/Clear asserts): that is CgsContainers::Stack's own
-    // constructor (CgsStack.h:36), run once by the member initialisation. ARTIST 0x827E2684 stores 0x7FFFFFFF to +0x11BC8
-    // once, before the ICECameraMover constructor, and nothing after it.
-}
-
 } // namespace BrnDirector
 
 // FOLDED FROM ICEWrapper_wG_11.cpp

@@ -143,7 +143,7 @@ namespace BrnNetwork
         // each of which default-constructs its two embedded PlayerFinishedRoundMessage objects
         // (vtable + zeroed mFinishTime) and the slot's own mFinishTime. Relies entirely on member
         // construction -- the ASM is exactly the aggregate of those sub-object constructors.
-        StandingsManager();
+        // StandingsManager() is implicit: ARTIST emits it (0x827E29D8) among the compiler-made members.
 
         // ---- lifecycle / API (DWARF h:94-179) --------------------------------------
         void          Construct(BrnNetworkModule* lpNetworkModule, CgsNetwork::TimeManager* lpTimeManager);

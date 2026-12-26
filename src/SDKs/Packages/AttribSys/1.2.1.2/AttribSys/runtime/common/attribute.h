@@ -14,6 +14,7 @@
 #include "types.hpp"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribarray.h"
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabaseprivate.h" // Database::GetIndexedTypeDesc (Node::GetTypeDesc)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribclassprivate.h" // ClassPrivate::mStaticData, Class::GetPrivates (Node::GetPointer's body)
 
 namespace Attrib
@@ -190,5 +191,25 @@ namespace Attrib
             return reinterpret_cast<Array*>(
                 static_cast<u8*>(lpCollection->mpClass->GetPrivates()->mStaticData) + muValue);
         return static_cast<Array*>(mpValue);
+    }
+
+    // Attrib::Node::GetCount @ 0x82804610 (DWARF attribhashmap.h:326): a free bucket has no element, a single
+    // value one, an array its header's count.
+    inline unsigned int Node::GetCount(void* lpLayout, const Collection* lpCollection)
+    {
+        if ((muFlags & 0x80u) != 0)
+        {
+            if ((muFlags & 0x2u) != 0)
+                return GetArray(lpLayout, lpCollection)->muNumElements;
+            return 1;
+        }
+        return 0;
+    }
+
+    // Attrib::Node::GetTypeDesc @ 0x828079E8 (PS3 attribhashmap.h:327).
+    // ARTIST clamps the packed schema index before the compiled-type vector lookup.
+    inline const TypeDesc& Node::GetTypeDesc() const
+    {
+        return Database::Get().GetIndexedTypeDesc(mTypeIndex);
     }
 }

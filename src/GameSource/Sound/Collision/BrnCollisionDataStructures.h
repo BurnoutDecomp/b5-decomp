@@ -1,6 +1,7 @@
 #ifndef BRN_SOUND_LOGIC_COLLISION_DATA_STRUCTURES_H
 #define BRN_SOUND_LOGIC_COLLISION_DATA_STRUCTURES_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Sound/CgsSoundUtils.h"
@@ -235,5 +236,37 @@ struct OutputCollision
 } // namespace Collision
 } // namespace Logic
 } // namespace BrnSound
+
+#ifndef CGS_ARTIST_BRNCOLLISIONDATASTRUCTURES_H_FILE
+#define CGS_ARTIST_BRNCOLLISIONDATASTRUCTURES_H_FILE "..\\..\\..\\GameSource\\Sound/Collision/BrnCollisionDataStructures.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnSound { namespace Logic { namespace Collision {
+inline bool ScrapeInfo::operator==( const ScrapeInfo& lInfo ) const
+{
+    // Inline in BrnCollisionDataStructures.h on the original: ARTIST's copy asserts on the
+    // header's lines 111/112 (string 0x820AB6B0) and returns the whole comparison as one bool
+    // (each exit materialises it: li 1/0 + clrlwi 24 at 0x826822A4 / 0x826822B4).
+    CGS_ASSERT_AT( mbValid,       "mbValid",       CGS_ARTIST_BRNCOLLISIONDATASTRUCTURES_H_FILE, 111 );
+    CGS_ASSERT_AT( lInfo.mbValid, "lInfo.mbValid", CGS_ARTIST_BRNCOLLISIONDATASTRUCTURES_H_FILE, 112 );
+
+    return lInfo.meOrientation == meOrientation
+        && ( ( static_cast<u32>(lInfo.mEntityIdA) == static_cast<u32>(mEntityIdA) &&
+               static_cast<u32>(lInfo.mEntityIdB) == static_cast<u32>(mEntityIdB) )
+          || ( static_cast<u32>(lInfo.mEntityIdA) == static_cast<u32>(mEntityIdB) &&
+               static_cast<u32>(lInfo.mEntityIdB) == static_cast<u32>(mEntityIdA) ) );
+}
+
+inline void ScrapeInfo::UpdateHistory( const ScrapeInfo& lInfo )
+{
+    CGS_ASSERT_AT( *this == lInfo,
+        "*this == lInfo",
+            "..\\..\\..\\GameSource\\Sound/Collision/BrnCollisionDataStructures.h", 146 /* ARTIST 0x826822FC */);
+
+
+    mfIntensity = lInfo.mfIntensity;
+    mfTimeStamp = lInfo.mfTimeStamp;
+}
+}}}
 
 #endif // BRN_SOUND_LOGIC_COLLISION_DATA_STRUCTURES_H

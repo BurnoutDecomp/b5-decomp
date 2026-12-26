@@ -80,14 +80,6 @@ namespace ModelIO
                                       static_cast<s32>(sizeof(GuiEventLoadRequest)));
     }
 
-    // X360 0x824F7490 (non-const overload -- write-lock guarded).
-    InputBuffer::GuiEventQueueSmall* InputBuffer::GetLoadRequests()
-    {
-        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
-            "Not locked for writing\n",
-            "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/CgsModelModuleIO.h", 214);
-        return &mLoadRequests;
-    }
 }
 }
 

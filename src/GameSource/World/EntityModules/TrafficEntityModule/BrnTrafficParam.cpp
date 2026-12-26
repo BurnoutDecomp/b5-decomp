@@ -256,10 +256,6 @@ void Param::ReinsertInLanes(u32 luHullIndex,
 // (Param::SetShouldBeRemoved is header-inline: BrnTrafficParam.h.)
 
 // ===========================================================================
-// BrnTraffic::ParamTransform -- per-vehicle orientation/position transform block.
-// ===========================================================================
-
-// ===========================================================================
 // BrnTraffic::ParamListNode / BrnTraffic::ParamNeedToSlowData
 // ===========================================================================
 
@@ -287,30 +283,6 @@ bool Param::ShouldBeIndicatingRight() const
     }
 
     return false;
-}
-
-// 0x8274FA08 — read the history entry luHistoryIndex steps back from the write cursor.
-void Param::GetHistoryEntry(u32 luHistoryIndex, u32* lpOutSegmentIndex, u32* lpOutHullIndex) const
-{
-    CGS_ASSERT_AT(luHistoryIndex < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER,
-        "luHistoryIndex < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER",
-            CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 768 /* ARTIST 0x8274FA3C */);
-
-    CGS_ASSERT_AT(muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER,
-        "muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER",
-            CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 769 /* ARTIST 0x8274FA64 */);
-
-    CGS_ASSERT_AT(lpOutSegmentIndex != 0,
-        "lpOutSegmentIndex", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 770 /* ARTIST 0x8274FA88 */);
-    CGS_ASSERT_AT(lpOutHullIndex != 0,
-        "lpOutHullIndex", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 771 /* ARTIST 0x8274FAAC */);
-
-    const u32 luIndexToRead =
-        (muNextHistoryToWrite + (2 * KU_PARAM_NUM_SEGMENTS_TO_REMEMBER) - 1 - luHistoryIndex) %
-        KU_PARAM_NUM_SEGMENTS_TO_REMEMBER;
-
-    *lpOutSegmentIndex = mauHistorySegments[luIndexToRead];
-    *lpOutHullIndex = mauHistoryHulls[luIndexToRead];
 }
 
 // 0x82751AF8 -- the pool-wide reset, run 400 times from Reset @0x8272CDA0. The asm loads the

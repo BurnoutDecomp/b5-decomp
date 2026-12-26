@@ -158,14 +158,6 @@ namespace BrnGui
         const char* KPC_DRIVETHRU_CAR_PARK_PLURAL    = "DRIVETHRU_CAR_PARK_PLURAL";
         const char* KPC_DRIVETHRU_JUNK_YARD_PLURAL   = "DRIVETHRU_JUNK_YARD_PLURAL";
 
-    // ARTIST827E05B8: member constructors provide queue markers, Array
-    // sentinels and Time defaults. Leave every other byte untouched.
-    GuiCache::GuiCache()
-    {
-        // mCachedEventStarts / mEvents / mProfileEventState: their Array ctors (implicit).
-        // mOfflinePostEventData: its DerivedCarArray's two Array ctors (implicit).
-    }
-
     // @ 0x824FD978 (per-slot body inlined there) -- one watched slot to its reset state:
     // UNLOADED, no live resource, and the type back to the 23 wildcard ("no type
     // recorded yet" -- the value EnsureResourceIsLoaded/UnloadResource admit alongside

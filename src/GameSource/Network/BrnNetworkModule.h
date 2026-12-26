@@ -44,6 +44,7 @@
 //   +852392  mNetworkEventQueue              +866408..+866444 the ten perf-monitor ids
 // (+866448 .. +866560 is tail padding.)
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 // Order from ARTIST's network unity (0x82CD1384..0x82CD143C).
 #include "GameSource/World/BrnWorldSharedConstants.h"
@@ -354,6 +355,29 @@ namespace BrnNetwork
         s32                                                     miNetworkAfterSim7PM;             // +866440
         s32                                                     miNetworkAfterSim8PM;             // +866444
     };
+}
+
+#ifndef CGS_ARTIST_BRNNETWORKMODULE_H_FILE
+#define CGS_ARTIST_BRNNETWORKMODULE_H_FILE "..\\..\\..\\GameSource\\Network/BrnNetworkModule.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnNetwork {
+    // ARTIST keeps the copies 0x825818F8 / 0x825819A0; their asserts name this header.
+    inline CgsModule::VariableEventQueue<18432, 16>* BrnNetworkModule::GetInputGuiEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(mbIsUpdating,
+            "Can not use this function unless module is updating\n",
+            CGS_ARTIST_BRNNETWORKMODULE_H_FILE, 458);
+        return &mInputGuiEventQueue;
+    }
+
+    inline bool BrnNetworkModule::IsRecvUpdateMessageToBeShown() const
+    {
+        CGS_ASSERT_STREAM_AT(mbIsUpdating,
+            "Can not use this function unless module is updating\n",
+            CGS_ARTIST_BRNNETWORKMODULE_H_FILE, 522);
+        return mbOutputRecvUpdateMessages;
+    }
 }
 
 #endif

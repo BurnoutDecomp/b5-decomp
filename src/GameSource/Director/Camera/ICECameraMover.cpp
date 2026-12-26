@@ -16,7 +16,4 @@
 
 namespace ICE
 {
-ICECameraMover::ICECameraMover()
-{
-}
 }

@@ -103,7 +103,7 @@ namespace GameStateModuleIO
 class GameStateModule : public CgsModule::ModuleSingleBuffered
 {
 public:
-    GameStateModule();
+    // GameStateModule() is implicit: ARTIST emits it (0x827E44B8) among the compiler-made members.
 
     // ARTIST 0x82311570 (54 callers call it out of line): a streamed assert on gpcMessageBuffer at this
     // header's line 971 (`li r5,0x3CB`, file 0x8202292C).

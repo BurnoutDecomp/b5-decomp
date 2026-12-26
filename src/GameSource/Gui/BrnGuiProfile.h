@@ -47,6 +47,9 @@
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"          // CgsGui::GuiEventQueueSmall (the out queue)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h" // CgsResource::BaseResourcePtr (X360 +20: PROFILEUPG handle)
 #include "GameSource/Gui/BrnGuiOptionsDataProfileDLC1.h"     // BrnGui::OptionsDataProfileDLC1 (stored DLC1 options segment)
+#include "GameSource/Gui/SaveLoad/BrnGuiSaveLoadProfile.h"     // BrnGuiSaveLoad::Profile (stored progression segment)
+#include "GameSource/Network/Managers/BrnNetworkLiveRevengeManager.h" // BrnNetwork::LiveRevengeProfile (stored live-revenge segment)
+#include "GameSource/Gui/BrnGuiOptionsDataProfile.h"         // BrnGui::OptionsDataProfile (stored options segment)
 #include "GameSource/Gui/SaveLoad/BrnGuiSaveLoadProfileDLC1.h" // BrnGuiSaveLoad::ProfileDLC1 (stored DLC1 progression segment)
 
 // ARTIST's assert path of the members this header defines inline (GuiModule::Update 0x82527A58 passes it with
@@ -139,7 +142,7 @@ namespace BrnGui
         // @0x827E0CD0. Bases' vtables + the embedded sub-objects construct themselves on
         // the host; the nine deep -1 stores are the stored-image CgsArray count-word
         // KI_UNCONSTRUCTED sentinels (see the .cpp ctor note for the full mapping).
-        ProfileManager();
+        // ProfileManager() is implicit: ARTIST emits it (0x827E0CD0) among the compiler-made members.
 
         // BrnGuiProfile.cpp:91 @0x824FEED0 (GuiModule::Construct @0x82518028 passes its
         // GuiCache/+1005376, SystemUserProfile/+949152 and LanguageManager/+163980).
@@ -287,19 +290,6 @@ namespace BrnGui
             E_COLLISIONWORLDSTATE_VALIDATING   = 5,
         };
 
-        // DWARF BrnGuiProfile.h:141 -- a raw byte image of one serialised profile segment.
-        // The PS3 DWARF sizes each instantiation by that platform's sizeof(ProfileType)
-        // (121392/30016/29552); the X360 images are 118064/30016/29552 (Construct's
-        // "Size of" debug prints @0x824FEED0). The x64 host cannot evaluate sizeof for the
-        // serialised console layouts, so the byte size is an explicit template argument
-        // carrying the X360 value.
-        template <typename ProfileType, s32 TI_SIZE_BYTES>
-        class FixedSizeOpaqueBuffer
-        {
-        public:
-            u8 maData[TI_SIZE_BYTES];   // DWARF :142
-        };
-
         // Serialised segment sizes (X360; the Construct debug prints name each class).
         static const s32 KI_PROGRESSION_PROFILE_SIZE_BYTES  = 118064;  // "BrnGuiSaveLoad::Profile"
         static const s32 KI_LIVEREVENGE_PROFILE_SIZE_BYTES  = 30016;   // "BrnNetwork::LiveRevengeProfile"
@@ -324,12 +314,11 @@ namespace BrnGui
         // byte-identical to the X360 images: 9800 / 16 -- static_asserted in the .cpp).
         struct ProfileStoredData
         {
-            FixedSizeOpaqueBuffer<BrnProgression::Profile, KI_PROGRESSION_PROFILE_SIZE_BYTES>
-                mProgressionProfile;                            // DWARF :154
-            FixedSizeOpaqueBuffer<BrnNetwork::LiveRevengeProfile, KI_LIVEREVENGE_PROFILE_SIZE_BYTES>
-                mLiveRevengeProfile;                            // DWARF :156
-            FixedSizeOpaqueBuffer<BrnGui::OptionsDataProfile, KI_OPTIONSDATA_PROFILE_SIZE_BYTES>
-                mOptionsDataProfile;                            // DWARF :158
+            // The PS3 build wraps the first three in a byte buffer (FixedSizeOpaqueBuffer, h:141). ARTIST holds the segments
+            // themselves: the constructor 0x827E0CD0 marks each of their arrays unconstructed (0x827E0DB4..0x827E0DCC).
+            BrnGuiSaveLoad::Profile        mProgressionProfile;       // DWARF :154
+            BrnNetwork::LiveRevengeProfile mLiveRevengeProfile;       // DWARF :156
+            BrnGui::OptionsDataProfile     mOptionsDataProfile;       // DWARF :158
             BrnGuiSaveLoad::ProfileDLC1    mProgressionProfileDLC1;   // X360 v1.9 (ValidateProfiles @0x825073A0)
             BrnGui::OptionsDataProfileDLC1 mOptionsDataProfileDLC1;   // X360 v1.9 (ReadProfileData @0x824FF298)
             char macPadData[KI_REQUIRED_PADDING];               // DWARF :161

@@ -269,17 +269,6 @@ namespace Camera
     // therefore byte-attested here, not inferred. The rich dynamic message the X360 streams for
     // the bounds assert is reduced to a plain CGS_ASSERT string per the project's asserts rule.
     // ------------------------------------------------------------------------
-    bool BehaviourManager::IsBehaviourWaitingToPrepare(u32 luAllocationKey) const
-    {
-        const BehaviourHelperIndex lBehaviourIndex(static_cast<s32>(luAllocationKey));
-
-        CGS_ASSERT_AT(mBehaviourHelperPool.IsObjectAllocated(lBehaviourIndex),
-                   "mBehaviourHelperPool.IsObjectAllocated(lBehaviourIndex)", CGS_ARTIST_FILE, 218);
-
-        return mBehaviourNeedsPreparingFlags.IsBitSet(luAllocationKey);
-    }
-
-    // ------------------------------------------------------------------------
     // BehaviourManager::SetBehaviourUsedByHandle    @0x82219188
     // BehaviourManager::UnSetBehaviourUsedByHandle  @0x822194B0
     //
@@ -597,8 +586,6 @@ namespace Camera
     // ⭐ THE BEHAVIOUR-HELPER SPINE -- the four functions that turn a pooled Camera::Behaviour
     // into a per-frame camera. Every one of them dispatches the Behaviour base's vtable, which
     // is why none of them could be written before Camera::Behaviour was homed.
-    // ========================================================================
-
     // ------------------------------------------------------------------------
     // BehaviourHelper::Prepare @0x82255F48 -- take ownership of a freshly-allocated pool slot.
     //

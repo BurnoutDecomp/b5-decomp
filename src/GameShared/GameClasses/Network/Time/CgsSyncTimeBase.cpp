@@ -21,12 +21,6 @@
 
 namespace CgsNetwork
 {
-    // -------------------------------------------------------------------------------
-    // Only the embedded messages' own constructors run (vtable, zeroed times); Construct
-    // seeds the rest.
-    SyncTimeMessageManager::SyncTimeMessageManager()
-    {
-    }
 
     // -------------------------------------------------------------------------------
     // Reset both messages of every slot, free the slot and put the manager in the idle

@@ -216,56 +216,6 @@ namespace CgsGraphics
         }
     }
 
-    // ARTIST 0x8246F638 (DecFIGS CgsIm2dRenderBuffer.h:195-200): the command is appended first, then
-    // two vertices are carved from the vertex stream; both must exist before anything is stored.
-    void Im2dRenderBuffer::PushMask(renderengine::Texture* lpTexture,
-        const Basic2dColouredTexturedVertex* lpVertices)
-    {
-        ImCommandPushMaskTexture<Basic2dColouredTexturedVertex>* lpCommand =
-            static_cast<ImCommandPushMaskTexture<Basic2dColouredTexturedVertex>*>(
-                AllocateCommand(IM_CMD_PUSH_MASK_GEOMETRY,
-                    ImCommandRecord<ImCommandPushMaskTexture<Basic2dColouredTexturedVertex> >::KU_BYTES));
-        Basic2dColouredTexturedVertex* lpDestVertices = AllocVertices(2);
-        if (!lpDestVertices)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Im2dRenderBuffer: Push Mask, we have run out of vertex buffer space...",
-                CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/ImRenderBuffer/CgsIm2dRenderBuffer.h", 200));
-            CgsDev::Assert::EndAssert();
-        }
-        if (lpCommand && lpDestVertices)
-        {
-            lpCommand->mpTexture = lpTexture;
-            lpCommand->mpVertices = lpDestVertices;
-            // ARTIST 0x8246F79C-0x8246F7C4 copies the two 20-byte vertices as one ten-word counted loop.
-            std::memcpy(lpDestVertices, lpVertices, 2 * sizeof(Basic2dColouredTexturedVertex));
-        }
-    }
-
-    // ARTIST 0x82450030 (DecFIGS CgsIm2dRenderBuffer.h:176): the texture-state form of the function above, under command 17.
-    void Im2dRenderBuffer::PushMask(const renderengine::TextureState* lpTextureState,
-        const Basic2dColouredTexturedVertex* lpVertices)
-    {
-        ImCommandPushMaskTextureState<Basic2dColouredTexturedVertex>* lpCommand =
-            static_cast<ImCommandPushMaskTextureState<Basic2dColouredTexturedVertex>*>(
-                AllocateCommand(IM_CMD_PUSH_MASK,
-                    ImCommandRecord<ImCommandPushMaskTextureState<Basic2dColouredTexturedVertex> >::KU_BYTES));
-        Basic2dColouredTexturedVertex* lpDestVertices = AllocVertices(2);
-        if (!lpDestVertices)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Im2dRenderBuffer: Push Mask, we have run out of vertex buffer space...",
-                CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/ImRenderBuffer/CgsIm2dRenderBuffer.h", 178));
-            CgsDev::Assert::EndAssert();
-        }
-        if (lpCommand && lpDestVertices)
-        {
-            lpCommand->mpTextureState = lpTextureState;
-            lpCommand->mpVertices = lpDestVertices;
-            std::memcpy(lpDestVertices, lpVertices, 2 * sizeof(Basic2dColouredTexturedVertex));
-        }
-    }
-
     // -------------------------------------------------------------------------
     // PopMask @0x824501C8 - pop/clear the current clip mask: a 16-byte header-only
     // {muType=19, muSize=16} record (overflow rewinds like the other writers). Same

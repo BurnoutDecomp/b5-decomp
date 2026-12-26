@@ -207,12 +207,7 @@ unsigned int Attrib::HashMap::CountSearchCacheLines(u64 luKey, unsigned int luLi
 // or the bucket is free).
 Attrib::HashMap::Bucket* Attrib::HashMap::Find(u64 luKey) const
 {
-    const unsigned int luIndex = FindIndex(luKey);
-
-    const bool lbValid = luIndex < muCapacity && mpBuckets[luIndex].IsValid();
-    if (lbValid)
-        return &mpBuckets[luIndex];
-    return NULL;
+    return GetNodeAtIndex(FindIndex(luKey));
 }
 
 // ============================================================================

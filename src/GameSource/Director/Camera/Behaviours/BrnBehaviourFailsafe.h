@@ -65,11 +65,7 @@ public:
 
         // The head only: the parameter bank's Construct inlines exactly these two stores (the
         // cleared debug name and the tag) for its failsafe block and seeds nothing else.
-        void Construct()
-        {
-            Behaviour::Parameters::Construct();
-            mType = eBehaviourFailsafe;
-        }
+        void Construct();   // BrnBehaviourFailsafe.cpp:34
 
         // ---- embedded camera post-process parameter sub-blocks (serialised as nested sections) ----
         Utils::CameraShake::Parameters mShakeParams;   // +0x08  "Shake Params"  (CameraShake::Parameters, 16B)

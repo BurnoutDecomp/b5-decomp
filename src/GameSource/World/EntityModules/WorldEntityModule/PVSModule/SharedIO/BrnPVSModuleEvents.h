@@ -1,6 +1,7 @@
 #ifndef BRN_PVS_MODULE_EVENTS_H
 #define BRN_PVS_MODULE_EVENTS_H
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector4 (== rw::math::vpu::Vector4)
 #include "GameShared/GameClasses/Module/CgsDataStructure.h"  // CgsModule::DataStructure
@@ -317,5 +318,17 @@ struct CGS_ALIGN(16) OutputBuffer : public CgsModule::DataStructure
 };
 }
 }
+
+namespace BrnWorld { namespace PVSIO {
+    inline void GetZoneRequest::GetVelocity(Vector3& lOutVelocity, bool* lpbOutUseVelocity) const
+    {
+        // X360: if (!lpbOutUseVelocity) Begin/Fire/EndAssert("lpbOutUseVelocity is NULL", "...h", 208);
+        CGS_ASSERT_STREAM_AT(lpbOutUseVelocity != 0, "lpbOutUseVelocity is NULL\n",
+                             BRN_PVSMODULEEVENTS_H_ASSERT_FILE, 208);
+
+        lOutVelocity       = mVelocity;       // lvx128 0x30(this) -> stvx128 lOutVelocity
+        *lpbOutUseVelocity = mbUseVelocity;  // lbz 0x24(this) -> stb *lpbOutUseVelocity
+    }
+}}
 
 #endif // BRN_PVS_MODULE_EVENTS_H

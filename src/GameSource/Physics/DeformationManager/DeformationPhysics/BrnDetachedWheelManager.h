@@ -43,6 +43,8 @@
 // all reproduce on the 64-bit host; indexing is BY NAME (sizeof(PhysicalWheel) stride).
 // ============================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Physics/CgsPhysicsSimulationModuleIO.h"
 #include "types.hpp"           // s32, u8, u16, u32, f32
 #include "BrnCommonTypes.h"    // Matrix44Affine, Vector3, VecFloat, EntityId, RigidBodyId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
@@ -223,3 +225,40 @@ namespace Deformation
     };
 }
 }
+
+
+namespace BrnPhysics { namespace Deformation {
+    inline void DetachedWheelManager::RemoveWheel(s32 liSlot,
+                                           CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
+                                           CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface)
+    {
+        CGS_ASSERT_AT(liSlot < KI_MAX_DETACHED_WHEELS, "liSlot < KI_MAX_DETACHED_WHEELS", BRN_DETACHEDWHEELMANAGER_H_FILE, 162);
+        CGS_ASSERT_AT(mUsedWheels.IsBitSet(static_cast<u32>(liSlot)), "mUsedWheels.IsBitSet(liSlot)",
+                      BRN_DETACHEDWHEELMANAGER_H_FILE, 163);
+
+        PhysicalWheel* lpWheel = &maWheels[liSlot];
+
+        // Queue the wheel's rigid body for removal from the sim. The asm: `v26 = *(wheel+112)` (the
+        // WHOLE 8-byte packed mWheelBodyId, entity word high -- the same packing GetVolumeInstanceId
+        // does), `v27 = 1` (mbFailIfRigidBodyNotFound, the byte right after it), v21 = sub_825BCF58
+        // (lpSimInput) == the write-side GetRemoveRigidBodyQueue, InRemoveRigidBody_::AddEvent(v21, &v26).
+        // ⭐ LANDED 2026-09-03 (takedown wave, run 8): this stood behind the log-once
+        // EmitRemoveRigidBodyEvent gate, so the sim kept every released wheel body and reported it
+        // into a freed slot on every frame after the player's reset (15,349 UpdatePostPhysics asserts).
+        {
+            CgsPhysics::PhysicsSimulationIO::InRemoveRigidBody lRemoveEvent;
+            lRemoveEvent.mID                     = lpWheel->GetVolumeInstanceId().muId;
+            lRemoveEvent.mbFailIfRigidBodyNotFound = true;
+            lpSimInput->GetRemoveRigidBodyQueue()->AddEvent(lRemoveEvent);
+        }
+
+        // if ( mbAddedToScene ) remove the wheel's volume instance from the scene.
+        if (lpWheel->IsAddedToScene())
+        {
+            lpWheel->RemoveFromScene(lpSceneInterface);
+        }
+
+        // Clear the slot's used bit (the :241 "luIndex < NUMBITS" tripwire fires inline, non-gating).
+        mUsedWheels.UnSetBit(static_cast<u32>(liSlot));
+    }
+}}

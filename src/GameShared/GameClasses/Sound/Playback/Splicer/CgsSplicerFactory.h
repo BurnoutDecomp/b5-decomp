@@ -98,4 +98,13 @@ private:
 } // namespace Playback
 } // namespace CgsSound
 
+namespace CgsSound { namespace Playback {
+inline Handle<SplicerFactory> SplicerFactory::Create(Environment& arEnvironment,
+                                              const SplicerFactorySpec& akrSpec)
+{
+    void* lpvMem = arEnvironment.Allocate(static_cast<u32>(GetAllocationSize(akrSpec)), 4, "SplicerFactory");   // DWARF :80
+    return Handle<SplicerFactory>(::new (lpvMem) SplicerFactory(arEnvironment, akrSpec));
+}
+}}
+
 #endif // CGS_SOUND_PLAYBACK_SPLICER_CGSSPLICERFACTORY_H

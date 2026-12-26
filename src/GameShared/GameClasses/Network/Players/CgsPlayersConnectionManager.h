@@ -87,7 +87,7 @@ namespace CgsNetwork
             ConnectionStatusMessage mConnectionStatusMessageRecv;                            // +0x1A4
         };
 
-        PlayersConnectionManager();
+        // The constructor is implicit: ARTIST emits it with the other compiler-made members (0x827DD000..0x827E6000).
 
         // Construct / Release / ResetConnectionData / Disconnected are inlined into the
         // player registry on the console: the pointer members to zero and, per entry, the

@@ -1428,3 +1428,24 @@ inline Vector3 PhysicalTrafficVehicle::GetArticulationPointWorldSpace() const
     return rw::math::vpu::TransformPoint(mArticulationPointLocal, GetPhysics()->GetTransform());
 }
 }}
+
+
+namespace BrnPhysics { namespace Vehicle {
+    inline void PhysicalTrafficManager::DeallocateInternalBuffers(CgsModule::IOBufferStack* lpInputBufferStack,
+                                                           CgsModule::IOBufferStack* lpOutputBufferStack)
+    {
+        CGS_ASSERT_AT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL",
+                      CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 865);
+        CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL",
+                      CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 866);
+        CGS_ASSERT_AT(mpArticulatedJointCreateBuffer != 0,
+                      "mpArticulatedJointCreateBuffer != NULL",
+                      CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 867);
+
+        lpInputBufferStack->DestroyIOBuffer<ArticulatedJointCreateBuffer>(&mpArticulatedJointCreateBuffer);
+
+        CGS_ASSERT_AT(mpArticulatedJointCreateBuffer == 0,
+                      "mpArticulatedJointCreateBuffer == NULL",
+                      CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 872);
+    }
+}}

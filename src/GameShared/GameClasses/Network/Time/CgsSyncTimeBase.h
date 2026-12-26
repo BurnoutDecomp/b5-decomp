@@ -71,8 +71,7 @@ namespace CgsNetwork
             E_MESSAGE_MODE_COUNT  = 2,
         };
 
-        // Seeds the embedded send/receive message objects only.
-        SyncTimeMessageManager();
+        // The constructor is implicit: ARTIST emits it with the other compiler-made members (0x827DD000..0x827E6000).
 
         void Construct();
         void Destruct();

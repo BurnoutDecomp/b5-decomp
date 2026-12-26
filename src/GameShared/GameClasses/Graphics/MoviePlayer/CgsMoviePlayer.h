@@ -18,7 +18,7 @@ namespace CgsGraphics
     class MoviePlayer
     {
     public:
-        MoviePlayer();
+        // MoviePlayer() is implicit: ARTIST emits it (0x827DD390) among the compiler-made members.
         void Construct();
         bool SetMovieFile(const char* lpcMovieFileName, const char* lpcLanguageCode, bool lbLooped);
         bool Prepare(rw::IResourceAllocator* lpAllocator, const char* lpcMovieFileName,

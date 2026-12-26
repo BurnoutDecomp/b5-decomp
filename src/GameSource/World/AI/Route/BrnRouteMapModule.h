@@ -48,7 +48,7 @@ struct SectionAndPortalIndices
 class RouteMapModule : public CgsModule::ModuleSingleBuffered
 {
 public:
-    RouteMapModule();
+    // RouteMapModule() is implicit: ARTIST emits it (0x827E23F0) among the compiler-made members.
 
     // DecFIGS .cpp:46; inlined in ARTIST AIModule::Construct @0x82794D08.
     void Construct(AIModule* lpAIModule);

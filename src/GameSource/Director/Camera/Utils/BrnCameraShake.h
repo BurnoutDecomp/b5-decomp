@@ -103,13 +103,7 @@ namespace Utils
             // the seed can be told apart from the caller's own tunings: the seed is the store
             // that is dead (overwritten) at the sites that re-tune, and live at the ones that
             // do not.
-            void Construct()
-            {
-                mfWobbleCenteringFactor = 0.11f;   // stfs flt_820047C0
-                mfXYWobbleMagnitudeDegs = 1.15f;   // stfs flt_820047BC
-                mfXYShakeMagnitudeDegs  = 0.06f;   // stfs flt_820047B8
-                mfZShakeMagnitudeDegs   = 0.0f;    // stfs flt_82001CC0
-            }
+            void Construct();   // BrnCameraShake.cpp:51
         };
 
         // :62 -- clear the live wobble state. BODIED (inline) and X360-attested: the console

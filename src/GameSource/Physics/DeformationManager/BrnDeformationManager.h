@@ -39,6 +39,7 @@
 // additively.
 // ============================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"           // s32, s8, u8, u16, u32, f32
 #include "BrnCommonTypes.h"    // Vector3, Matrix44Affine, VecFloat, EntityId
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"   // first: ARTIST runs its constants before KVF_PROJECTSPHERE_RADIUS_PADDING (0x82CD1518..0x82CD151C)
@@ -953,3 +954,16 @@ namespace Deformation
     }
 }
 }
+
+
+namespace BrnPhysics { namespace Deformation {
+    inline DeformableObject* DeformationManager::GetPlayerCarModel()
+    {
+        // ARTIST 0x825B4514..0x825B4588 streams the message and names this header with line 677 (assert_kind:
+        // stream, "..\\..\\..\\GameSource\\Physics/DeformationManager/BrnDeformationManager.h").
+        CGS_ASSERT_STREAM_AT(miPlayerModelIndex >= 0,
+                             "Trying to access deformable object for player when it isn't active",
+                             CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 677);
+        return &mpaModels[miPlayerModelIndex];
+    }
+}}

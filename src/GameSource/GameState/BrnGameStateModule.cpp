@@ -110,14 +110,6 @@ enum EGsmGameAction
 // BrnGameModule::BridgeGameStateToDirector @0x823CD170 Appends this buffer's +0x04 queue into
 // the director input buffer's queue every frame, and MainDirector::ProcessInputQueue drains it.
 // ----------------------------------------------------------------------------
-// ARTIST827E44B8. Real members perform their C++ construction in native declaration order.
-GameStateModule::GameStateModule()
-{
-    mOutputGuiEventQueue.MarkUnconstructed();
-    mGameEventCarryQueue.MarkUnconstructed();
-    mShowtimePendingTrafficIndexStack.miLength = CgsContainers::KI_STACK_UNCONSTRUCTED;
-}
-
 void GameStateModule::Construct()
 {
     mbIsUpdating = true;

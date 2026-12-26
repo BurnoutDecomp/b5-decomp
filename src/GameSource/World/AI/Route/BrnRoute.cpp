@@ -17,22 +17,6 @@ namespace BrnAI
 {
 
 
-// ARTIST8230F4D0: report an invalid index, then return the indexed node.
-const RouteNode* Route::GetNode(s32 liNodeIndex) const
-{
-    if (liNodeIndex < 0 || liNodeIndex >= miNodeCount)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-        lStream << "Error accesing route node: index = " << liNodeIndex
-                << ", node count = " << miNodeCount << "\n";
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-            CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\World/AI/Route/BrnRoute.h", 325));
-        CgsDev::Assert::EndAssert();
-    }
-    return &maNodes[liNodeIndex];
-}
-
 // Never called: pins the offsets the Construct/Prepare/AddNode asm touches.
 void Route::_AssertLayout()
 {

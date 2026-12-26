@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h"     // base
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"   // mReceiverQueue
@@ -294,4 +295,23 @@ namespace CgsResource
         // ARTIST 829076D8 dequeues at most one request while idle.
         CgsContainers::FifoQueue<Events::AllocateResourceListRequest, 4> mPendingAllocationRequests;
     };
+}
+
+#ifndef CGS_ARTIST_CGSPOOLMODULE_H_FILE
+#define CGS_ARTIST_CGSPOOLMODULE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsPoolModule.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsResource {
+    // @ 0x828D80E8 - linear search of the 128 pools for the one with this id; -1 if absent.
+    inline s32 PoolModule::GetPoolIndex(s32 liPoolId)
+    {
+        CGS_ASSERT_STREAM_AT(liPoolId >= 0, "Invalid pool id: " << liPoolId << "\n",
+            CGS_ARTIST_CGSPOOLMODULE_H_FILE, 409);
+        for (s32 li = 0; li < KI_MAX_POOLS; ++li)
+        {
+            if (maPools[li].GetId() == liPoolId)
+                return li;
+        }
+        return -1;
+    }
 }

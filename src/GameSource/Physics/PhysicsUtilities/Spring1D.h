@@ -17,6 +17,7 @@
 // state-setter API (Set*) is bodied in SuspensionSpring.cpp; the remaining declared-only methods
 // are owned by a future TU.
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"          // f32
 #include "BrnCommonTypes.h"   // Vector4
 #include "GameShared/GameClasses/Core/CgsAssert.h"               // CGS_ASSERT_STREAM_AT (Integrate)
@@ -283,4 +284,79 @@ namespace BrnPhysics
         // :149  +0x20  {x=external force}
         rw::math::vpu::VectorIntrinsic mvExternalForce;
     };
+}
+
+
+namespace BrnPhysics {
+    inline void SuspensionSpring::SetStiffness(VecFloat lvStiffness)
+    {
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvStiffness),
+            "Setting invalid stiffness: " << lvStiffness.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SPRING1D_H_FILE, 91);
+        mvStiffness_Damping_Mass_Position = __vrlimi(mvStiffness_Damping_Mass_Position, lvStiffness.mV, 8, 0);
+    }
+
+    inline void SuspensionSpring::SetDamping(VecFloat lvDamping)
+    {
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvDamping),
+            "Setting invalid damping: " << lvDamping.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SPRING1D_H_FILE, 99);
+        mvStiffness_Damping_Mass_Position = __vrlimi(mvStiffness_Damping_Mass_Position, lvDamping.mV, 4, 0);
+    }
+
+    inline void SuspensionSpring::SetMass(VecFloat lvMass)
+    {
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvMass),
+            "Setting invalid mass: " << lvMass.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SPRING1D_H_FILE, 107);
+        mvStiffness_Damping_Mass_Position = __vrlimi(mvStiffness_Damping_Mass_Position, lvMass.mV, 2, 0);
+    }
+
+    inline void SuspensionSpring::SetPosition(VecFloat lvPosition)
+    {
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvPosition),
+            "Setting invalid position: " << lvPosition.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SPRING1D_H_FILE, 115);
+        mvStiffness_Damping_Mass_Position = __vrlimi(mvStiffness_Damping_Mass_Position, lvPosition.mV, 1, 0);
+    }
+
+    inline void SuspensionSpring::SetVelocity(VecFloat lvVelocity)
+    {
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvVelocity),
+            "Setting invalid velocity: " << lvVelocity.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SPRING1D_H_FILE, 123);
+        mvVelocity_Acceleration_DampingForce_SpringForce = __vrlimi(mvVelocity_Acceleration_DampingForce_SpringForce, lvVelocity.mV, 8, 0);
+    }
+
+    inline void SuspensionSpring::SetAcceleration(VecFloat lvAcceleration)
+    {
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvAcceleration),
+            "Setting invalid acceleration: " << lvAcceleration.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SPRING1D_H_FILE, 169);
+        mvVelocity_Acceleration_DampingForce_SpringForce = __vrlimi(mvVelocity_Acceleration_DampingForce_SpringForce, lvAcceleration.mV, 4, 0);
+    }
+
+    inline void SuspensionSpring::SetDampingForce(VecFloat lvDampingForce)
+    {
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvDampingForce),
+            "Setting invalid damping force: " << lvDampingForce.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SPRING1D_H_FILE, 177);
+        mvVelocity_Acceleration_DampingForce_SpringForce = __vrlimi(mvVelocity_Acceleration_DampingForce_SpringForce, lvDampingForce.mV, 2, 0);
+    }
+
+    inline void SuspensionSpring::SetSpringForce(VecFloat lvSpringForce)
+    {
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvSpringForce),
+            "Setting invalid force: " << lvSpringForce.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SPRING1D_H_FILE, 185);
+        mvVelocity_Acceleration_DampingForce_SpringForce = __vrlimi(mvVelocity_Acceleration_DampingForce_SpringForce, lvSpringForce.mV, 1, 0);
+    }
+
+    inline void SuspensionSpring::SetExternalForce(VecFloat lvExternalForce)
+    {
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvExternalForce),
+            "Setting invalid external force: " << lvExternalForce.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SPRING1D_H_FILE, 193);
+        mvExternalForce = __vrlimi(mvExternalForce, lvExternalForce.mV, 8, 0);
+    }
 }

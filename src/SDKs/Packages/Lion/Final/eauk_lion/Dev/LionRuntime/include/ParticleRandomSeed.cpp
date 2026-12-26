@@ -40,14 +40,6 @@
 // ARTIST stores its initial value at 0x82F350FC.
 u32 cParticleRandomSeed::mBaseSeed = 0x12345678u;
 
-// cParticleRandomSeed::Init @ 0x82911BE0
-void cParticleRandomSeed::Init()
-{
-    mBaseSeed += 42;              // dword_82F350FC += 42 (stored WITHOUT the |1)
-    mSeed = mBaseSeed | 1u;       // force odd
-    mCgsRandom.SetSeed(static_cast<u64>(mSeed) << 32);
-}
-
 // cParticleRandomSeed::Offset @ 0x8290E8B0
 void cParticleRandomSeed::Offset(u32 auOffset)
 {
@@ -126,18 +118,6 @@ rw::math::vpu::Vector3Plus cParticleRandomSeed::BuildLerp(rw::math::vpu::Vector4
 // The perf monitor STOPS BEFORE the arithmetic (bl StopMonitor at 0x8290A3F8, the fadds at
 // 0x8290A3FC). Reproduced in that order -- the monitor brackets the DRAW, not the lerp.
 // ================================================================================================
-f32 cParticleRandomSeed::Build(f32 afBase, f32 afVariance)
-{
-    const s32 liMonitor = gLionPerfMon.miRandomSeedBuild;          // dword_82FAB68C, loaded once
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
-
-    const f32 lfT = mCgsRandom.RandomFloat();
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
-
-    return ((afBase + afVariance) - afBase) * lfT + afBase;
-}
-
-// ================================================================================================
 // cParticleRandomSeed::Build(Vector4, Vector4)  @ 0x8290A648   (DWARF ParticleRandomSeed.h:117)
 //
 // The PER-LANE draw -- the one cParticleEmitter::InitialiseParticle calls to fill a particle's
@@ -152,14 +132,6 @@ f32 cParticleRandomSeed::Build(f32 afBase, f32 afVariance)
 // multiplies the quad in vA by the variance, vector4_operation_inline.h:132, and adds the base, :773; the
 // reverse factor order gives the swapped vA / vB at 97.7), and `stvx128 v127,r0,r30` (0x8290A708) is the
 // Vector3Plus constructor's store to the return slot, before the slot refills.
-// ================================================================================================
-rw::math::vpu::Vector3Plus cParticleRandomSeed::Build(rw::math::vpu::Vector4 lvBase,
-                                                      rw::math::vpu::Vector4 lvVariance)
-{
-    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miRandomSeedBuild);
-    return rw::math::vpu::Vector3Plus((lvBase + mCgsRandom.RandomVector4() * lvVariance).GetVector());
-}
-
 // ----------------------------------------------------------------------------
 // EVERY cParticleRandomSeed METHOD THE X360 LEDGER ATTESTS NOW HAS A BODY IN THIS FILE:
 // Init @0x82911BE0, Offset @0x8290E8B0, Update @0x8290EAB0, BuildLerp @0x8290A7A8,
@@ -167,8 +139,6 @@ rw::math::vpu::Vector3Plus cParticleRandomSeed::Build(rw::math::vpu::Vector4 lvB
 // @0x8290A510 and Build(Vector4,Vector4) @0x8290A648. The DWARF also declares Set(U32) /
 // Get() const / Build(cVector&,const cVector&,const cVector&); none of those has an X360
 // body, so per the attestation rule they are neither declared nor written.
-// ----------------------------------------------------------------------------
-
 // ================================================================================================
 // cParticleRandomSeed::Build(S32, S32)  @0x8290A438      (DWARF ParticleRandomSeed.h:87)
 //
@@ -205,17 +175,6 @@ rw::math::vpu::Vector3Plus cParticleRandomSeed::Build(rw::math::vpu::Vector4 lvB
 // divide 2^32. That is the console's generator and it is not "improved" here -- a different
 // distribution is a different game.
 // ================================================================================================
-s32 cParticleRandomSeed::Build(s32 aiBase, s32 aiVariance)
-{
-    const s32 liMonitor = gLionPerfMon.miRandomSeedBuild;          // dword_82FAB68C, loaded once
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
-
-    const s32 liValue = mCgsRandom.RandomInt(aiBase, aiBase + aiVariance);
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
-    return liValue;
-}
-
-// ================================================================================================
 // cParticleRandomSeed::Build(Vector3&, Vector3, Vector3)  @0x8290A510   (DWARF ParticleRandomSeed.h:107)
 //
 // Unnamed in the idb (sub_8290A510); the DWARF names it. cParticleEmitter::ParticleBuild
@@ -231,9 +190,3 @@ s32 cParticleRandomSeed::Build(s32 aiBase, s32 aiVariance)
 // destination reference with one `stvx128 v127,r0,r29` (0x8290A624), the last store before the
 // monitor stops.
 // ================================================================================================
-void cParticleRandomSeed::Build(rw::math::vpu::Vector3& lvDest, rw::math::vpu::Vector3 lvBase,
-                                rw::math::vpu::Vector3 lvVariance)
-{
-    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miRandomSeedBuild);
-    lvDest = lvBase + mCgsRandom.RandomVector3() * lvVariance;
-}

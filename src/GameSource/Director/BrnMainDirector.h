@@ -65,7 +65,7 @@ namespace BrnDirector
         // sentinel index fields the asm stores. Now that the sub-objects are named members,
         // the placement-new builds the previous model needed are gone -- the members'
         // own constructors run for free.
-        MainDirector();
+        // MainDirector() is implicit: ARTIST emits it (0x827E4AB8) among the compiler-made members.
 
         // ---- staged-init lifecycle -----------------------------------------------------
 

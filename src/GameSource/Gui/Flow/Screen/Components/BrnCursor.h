@@ -53,6 +53,9 @@
 
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include "rw/math/vpu/vector2_operation.h"
+#include <cmath>
 #include <stddef.h>                                              // offsetof (_AssertLayout)
 
 #include "types.hpp"
@@ -265,4 +268,40 @@ namespace BrnGui
                           "SnapResults locked index follows the 16-byte offset lane (sret+0x10)");
         }
     };
+}
+
+#ifndef CGS_ARTIST_BRNCURSOR_H_FILE
+#define CGS_ARTIST_BRNCURSOR_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCursor.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace BrnGui {
+// @ 0x82428AD8
+// The public position writer. It early-outs when the caller hands back the position it was
+// last given, which is what keeps a stationary cursor from re-clamping and re-asserting
+// every frame; note the guard compares against mv2LastOutputPosition, NOT mv2Position, so
+// an internal move (the snap pull above) is still published on the next call.
+inline void GuiCursor::SetPosition(Vector2 lv2Position, bool lbClamp)
+{
+    // rw::math::vpu::operator!= (DWARF's call; `vrlimi128 v0, v1, 3, 2` duplicates (x, y) into the z/w lanes of both
+    // operands before `vcmpeqfp.`, so the all-lanes-equal bit is exactly "x equal AND y equal").
+    if (lv2Position != mv2LastOutputPosition)
+    {
+        mv2Position = lv2Position;              // stvx128 v1, r0, r30 (this+0xA0)
+
+        if (lbClamp)
+        {
+            ClampPosition();
+        }
+
+        mv2LastOutputPosition = mv2Position;    // lvx128 from +0xA0, stvx128 to +0xC0
+
+        // BrnCursor.h:245 / :249 (ARTIST 0x82428BE4 / 0x82428C50): the streamed form, the offending float and a newline.
+        CGS_ASSERT_STREAM_AT(std::fabs(float(mv2Position.X())) < 10000.0f,   // flt_82005D9C: a literal (the shared pool word), not a named constant
+                   
+                   "Crazy position being printed in the cursor : " << float(mv2Position.X()) << "\n", CGS_ARTIST_BRNCURSOR_H_FILE, 245);
+        CGS_ASSERT_STREAM_AT(std::fabs(float(mv2Position.Y())) < 10000.0f,
+                   
+                   "Crazy position being printed in the cursor : " << float(mv2Position.Y()) << "\n", CGS_ARTIST_BRNCURSOR_H_FILE, 249);
+    }
+}
 }

@@ -84,7 +84,7 @@ namespace BrnNetwork
 
         // The C++ constructor (called from BrnNetworkManager's constructor): member construction
         // only (the per-slot messages and their move arrays). Distinct from Construct().
-        NetworkAggressiveDrivingManager();
+        // NetworkAggressiveDrivingManager() is implicit: ARTIST emits it (0x827E11F0) among the compiler-made members.
 
         // ---- lifecycle / per-frame API (bodied in this TU) -------------------------
         void Construct(BrnNetworkModule* lpNetworkModule,

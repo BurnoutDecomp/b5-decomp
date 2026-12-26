@@ -35,6 +35,7 @@
 //
 // SectionData (the cache element) lives in its DWARF home Route/BrnRacingLine.h:149.
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                               // Vector2 / Vector3
 #include "GameSource/World/AI/Route/BrnRacingLine.h"      // RacingLine + SectionData
@@ -83,6 +84,9 @@ struct SectionAndPortalIndices;   // fwd (GameSource/World/AI/Route/BrnRouteMapM
 // typedef may be redeclared to the same type, so this copy stays legal once it lands there too.
 // The tree spells the container as the unqualified Array<T,N> (see the CgsArray.h banner).
 typedef CgsContainers::Array<SectionAndPortalIndices, 16> ExtrapolatedIndexArray;
+
+// The cache is 16 slots addressed by `sectionIndex & 15` (`clrlwi r11, r5, 28` everywhere).
+const s32 KI_SECTION_CACHE_MASK = KI_RACING_LINE_MAX_AVAILABLE_SECTIONS - 1;
 
 class RacingLineGenerator
 {
@@ -309,6 +313,20 @@ private:
     // ARTIST 0x8277EC40), so the original granted it access.
     friend class AIDebugComponent;
 };
+}
+
+namespace BrnAI {
+inline SectionData* RacingLineGenerator::GetSectionPointer(RacingLine* lpRacingLine, s32 liIndex)
+{
+    const s32 liCacheIndex = liIndex & KI_SECTION_CACHE_MASK;
+
+    // @0x827655FC..0x827656BC: the header's own streamed assert (BrnRacingLineGenerator.h:418).
+    CGS_ASSERT_STREAM_AT(lpRacingLine->maSectionCache[liCacheIndex].mCachedSectionIndex == liIndex,
+                         "Cached Sections wrapped [Section" << liIndex << " not cached in " << liCacheIndex << "]",
+                         "..\\..\\..\\GameSource\\World/AI/RacingLine/BrnRacingLineGenerator.h", 418);
+
+    return &lpRacingLine->maSectionCache[liCacheIndex];
+}
 }
 
 #endif

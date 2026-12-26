@@ -120,4 +120,24 @@ namespace BrnResource { namespace GameDataIO {
         }
 }}
 
+namespace BrnResource { namespace GameDataIO {
+        inline CgsMemory::LinearMalloc* AllocatorList::GetLinearAllocator(s32 liBankId) const
+        {
+            return mapLinearAllocators[GetAllocatorSlot(liBankId, CgsMemory::MemoryMap::E_ALLOCATORTYPE_LINEAR,
+                " is not a linear allocator\n", 132)];
+        }
+
+        inline CgsMemory::HeapMalloc* AllocatorList::GetHeapAllocator(s32 liBankId) const
+        {
+            return mapHeapAllocators[GetAllocatorSlot(liBankId, CgsMemory::MemoryMap::E_ALLOCATORTYPE_HEAP,
+                " is not a heap allocator\n", 141)];
+        }
+
+        inline rw::core::GeneralResourceAllocator* AllocatorList::GetRWGeneralResourceAllocator(s32 liBankId) const
+        {
+            return mapRWGeneralAllocators[GetAllocatorSlot(liBankId, CgsMemory::MemoryMap::E_ALLOCATORTYPE_RWHEAP,
+                " is not a rw general resource allocator\n", 159)];
+        }
+}}
+
 #endif

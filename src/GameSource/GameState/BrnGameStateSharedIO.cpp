@@ -69,28 +69,6 @@ void StuntScoreInfo::Clear()
 // SpecificGameModeEventInterface::Event::Construct (X360 0x82354340) is header-inline now (see the
 // header): DWARF places it in BrnGameStateSharedIO.h and ARTIST's assert names that header.
 
-// X360 0x8240E7E0. Return one of this event's landmark indices by value. Bounds-asserts the index
-// in [0, miNumLandmarks) (the X360 streams the live count as "GetNumLandmarks()" into the dynamic
-// assert text; reduced to the static expressions per the committed convention). The X360 reads
-// maLandmarkIndices[liIndex] (lhzx, 2-byte stride from offset 0) into the returned LandmarkIndex.
-LandmarkIndex SpecificGameModeEventInterface::Event::GetLandmark(s32 liIndex) const
-{
-    // Header-inline member (BrnGameStateSharedIO.h:1929 / :1930, streamed, relative header path).
-    CGS_ASSERT_STREAM_AT(liIndex >= 0, "liIndex=" << liIndex,
-        CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 1929);
-    CGS_ASSERT_STREAM_AT(liIndex < GetNumLandmarks(),
-        "liIndex=" << liIndex << " GetNumLandmarks()=" << GetNumLandmarks(),
-        CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 1930);
-
-    return maLandmarkIndices[liIndex];
-}
-
-
-
-
-
-
-
 
 // X360 0x82357470. Reset the per-car race-distance interface: zero the 8 distance-to-finish
 // floats and the active-car count, and set the total race distance to 0.0f. (The X360 zeroes the

@@ -122,55 +122,5 @@ namespace BrnNetwork
 
         // GetPlayerInFreeburnChallenge (@ 0x825422D0) is header-inline: BrnNetworkModuleGameStateIOInterfaces.h.
 
-        // @ 0x823558A0 -- bind a network-player id to an active-race-car-index in the mapping table.
-        // Asserts the ARCI is neither the invalid sentinel nor COUNT (non-gating). Then linearly
-        // scans the table: if a row already holds this ARCI, its mNetworkPlayerID is updated in
-        // place and the change is logged on the net stream channel (ServerInterfaceDirtySock::
-        // mNetStreamLogChannelOutput, ARTIST 0x82F335C8: "Changed entry at " ... " to NPID " ...
-        // " and ARCI " ... "\n", 0x82355994..0x82355B00). The log reads the rows through
-        // liFreeEntry, not the row that was just updated (r29 in ARTIST: only the free-entry
-        // branch writes it). Otherwise the first free row (mNetworkPlayerID == -1, tracked as
-        // liFreeEntry) is claimed: its mNetworkPlayerID and meActiveRaceCarIndex are set. The
-        // "liFreeEntry >= 0" assert is a non-gating tripwire for a full table. DWARF
-        // BrnNetworkModuleGameStateIOInterfaces.h:455 / :456 lists liIndex and liFreeEntry.
-        void GameStateToNetworkInterface::SetActiveRaceCarIndex(
-                NetworkPlayerID lNetworkPlayerID, EActiveRaceCarIndex leActiveRaceCarIndex)
-        {
-            s32 liIndex;
-            s32 liFreeEntry = -1;
-
-            if (leActiveRaceCarIndex == static_cast<EActiveRaceCarIndex>(-1) ||
-                leActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_COUNT)
-            {
-                CGS_ASSERT_AT(leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
-                               leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                           "( leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID ) && "
-                           "( leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 459);
-            }
-
-            for (liIndex = 0; liIndex < KI_MAX_ACTIVE_RACE_CARS; ++liIndex)
-            {
-                if (maMapping[liIndex].meActiveRaceCarIndex == leActiveRaceCarIndex)
-                {
-                    maMapping[liIndex].mNetworkPlayerID = lNetworkPlayerID;
-                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
-                        << "Changed entry at " << liFreeEntry
-                        << " to NPID " << maMapping[liFreeEntry].mNetworkPlayerID
-                        << " and ARCI " << maMapping[liFreeEntry].meActiveRaceCarIndex << "\n";
-                    return;
-                }
-                if (maMapping[liIndex].mNetworkPlayerID == -1)
-                {
-                    liFreeEntry = liIndex;
-                }
-            }
-
-            CGS_ASSERT_AT(liFreeEntry >= 0, "liFreeEntry >= 0", CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 475);
-            CGS_ASSERT_AT(liFreeEntry < KI_MAX_ACTIVE_RACE_CARS,
-                       "liFreeEntry < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 476);
-
-            maMapping[liFreeEntry].mNetworkPlayerID     = lNetworkPlayerID;
-            maMapping[liFreeEntry].meActiveRaceCarIndex = leActiveRaceCarIndex;
-        }
     } // namespace BrnNetworkModuleIO
 } // namespace BrnNetwork

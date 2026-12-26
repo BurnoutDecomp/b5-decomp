@@ -70,13 +70,6 @@ namespace renderengine { extern s32 gEnvironmentMap; }
 using namespace BrnWorld;
 
 
-WorldModule::WorldModule()
-{
-    // ARTIST 827E5998: construction is the declared fleet, debug components,
-    // and ShadowMap's native sampler/resource constructors. Construct below
-    // is the separate engine lifecycle entry, reached through virtual slot 16.
-}
-
 // The eleven scene-query ids this module stamps its coarse frustum queries with, read out of
 // the retail data image. Slot 0 is the main view, slots 2..7 the six environment-map faces and
 // slots 8..10 the three shadow cascades; slot 1 is present in the table but has no emitter.

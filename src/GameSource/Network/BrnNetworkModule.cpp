@@ -438,33 +438,12 @@ namespace BrnNetwork
         BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 498);
     }
 
-    // The other member accessors are header inline, as DecFIGS places them (BrnNetworkModule.h:
-    // 310..545). These three stay out of line for now: their only ARTIST callers
-    // (BrnNetworkPlayer::HandleSendingUpdateMessage, TellNetworkCarAboutRecievedUpdateMessage,
-    // ProcessAfterSimulation) call the copies 0x825818F8 / 0x825819A0 / 0x82581850, while our
-    // larger reconstructions of those callers would inline them and drop the exact copies.
-    CgsModule::VariableEventQueue<18432, 16>* BrnNetworkModule::GetInputGuiEventQueue()
-    {
-        CGS_ASSERT_STREAM_AT(mbIsUpdating,
-            "Can not use this function unless module is updating\n",
-            CGS_ARTIST_FILE_BRNNETWORKMODULE, 458);
-        return &mInputGuiEventQueue;
-    }
-
     bool BrnNetworkModule::IsSendUpdateMessageToBeShown() const
     {
         CGS_ASSERT_STREAM_AT(mbIsUpdating,
             "Can not use this function unless module is updating\n",
             CGS_ARTIST_FILE_BRNNETWORKMODULE, 514);
         return mbOutputSendUpdateMessages;
-    }
-
-    bool BrnNetworkModule::IsRecvUpdateMessageToBeShown() const
-    {
-        CGS_ASSERT_STREAM_AT(mbIsUpdating,
-            "Can not use this function unless module is updating\n",
-            CGS_ARTIST_FILE_BRNNETWORKMODULE, 522);
-        return mbOutputRecvUpdateMessages;
     }
 
     // Never called. The object starts with a vtable pointer, so no member has a meaningful ABSOLUTE

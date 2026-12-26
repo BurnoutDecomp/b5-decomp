@@ -665,7 +665,7 @@ namespace BrnGui
         //  remain declaration-only: their element strides/types and per-element
         //  callees are out-of-scope boundary records not yet recovered.)
         // ====================================================================
-        GuiCache();                                 // X360 @0x827E05B8 (field inits only)
+        // GuiCache() is implicit: ARTIST emits it (0x827E05B8) among the compiler-made members.
 
         f32 GetCurrentTimeInEvent() const;          // X360 @0x8240F2C8 (mfEventTime,  >= 0)
         f32 GetTargetTimeInEvent() const;           // X360 @0x8240F330 (mfTargetTime, >= 0)

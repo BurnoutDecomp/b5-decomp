@@ -780,7 +780,7 @@ public:
     // X360 0x827DEA50. Constructor: resets the 18 manager-handle head slots to the -1 sentinel,
     // marks the embedded Profile's index->element containers unconstructed, installs the debug
     // component's vtable, and empties the two intrusive event lists. EXECUTED in the boot trace.
-    ProgressionManager();
+    // ProgressionManager() is implicit: ARTIST emits it (0x827DEA50) among the compiler-made members.
 
     // X360 0x8239DC98. Two-phase load entry: validates the output/queue/trigger/achievement
     // pointers, loads the progression resource, wires the trigger-data + achievement back-pointers,

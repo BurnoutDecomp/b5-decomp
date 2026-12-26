@@ -90,7 +90,7 @@ namespace CgsFileSystem
         // @0x827DF320 (boot trace). Default-constructs the embedded handles/streams/log; the
         // member subobjects install their own locks (the X360 ctor inlined RtlInitializeCriticalSection
         // per embedded Futex).
-        FileSystem();
+        // FileSystem() is implicit: ARTIST emits it (0x827DF320) among the compiler-made members.
 
         // @0x8264AE28. Locked file-state read for file id `luFileId` (0..KU_MAXNOOFFILES-1).
         FileState GetStatus(u32 luFileId);

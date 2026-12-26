@@ -37,7 +37,7 @@ namespace Debug
     class Statistics
     {
     public:
-        Statistics();
+        // Statistics() is implicit: ARTIST emits it (0x827DF720) among the compiler-made members.
         void Construct(CgsSound::Playback::Module::Module* lpPlaybackModule,
                        BrnSound::Module::SoundLogicModule* lpLogicModule);
         void Update();

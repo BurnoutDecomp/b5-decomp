@@ -24,26 +24,6 @@ namespace Attrib
 {
     // Attrib::Node::GetPointer @ 0x828045B0 is header-inline: its body is in attribute.h.
 
-    // Attrib::Node::GetCount @ 0x82804610 (DWARF attribhashmap.h:326): a free bucket has no element, a single
-    // value one, an array its header's count.
-    unsigned int Node::GetCount(void* lpLayout, const Collection* lpCollection)
-    {
-        if ((muFlags & 0x80u) != 0)
-        {
-            if ((muFlags & 0x2u) != 0)
-                return GetArray(lpLayout, lpCollection)->muNumElements;
-            return 1;
-        }
-        return 0;
-    }
-
-    // ========================================================================
-    // ARTIST clamps the packed schema index before the compiled-type vector lookup.
-    const TypeDesc& Node::GetTypeDesc() const
-    {
-        return Database::Get().GetIndexedTypeDesc(mTypeIndex);
-    }
-
     // Bind a cursor to (instance, collection, node). Cache the value pointer eagerly
     // unless the node carries the no-pointer flag (0x2). The cached pointer is resolved
     // from the instance's layout block (instance.mpAttributeData, +4) -- and, for an

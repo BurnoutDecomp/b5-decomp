@@ -520,3 +520,25 @@ namespace BrnWorld { namespace CrashIO {
         return &mNetworkOutputInterface;
     }
 }}
+
+
+namespace BrnWorld { namespace CrashIO {
+    // +0x670 -- vehicle interface.
+    inline const OutputBuffer_PreScene::VehicleInputInterface*
+    OutputBuffer_PreScene::GetVehicleInputInterface() const   // 0x827A2488 read-lock
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_BRNCRASHMODULEIO_H_FILE, 133);
+        return &mVehicleInputInterface;
+    }
+
+    inline OutputBuffer_PreScene::VehicleInputInterface*
+    OutputBuffer_PreScene::GetVehicleInputInterface()         // 0x827BB678 write-lock
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_BRNCRASHMODULEIO_H_FILE, 134);
+        return &mVehicleInputInterface;
+    }
+}}

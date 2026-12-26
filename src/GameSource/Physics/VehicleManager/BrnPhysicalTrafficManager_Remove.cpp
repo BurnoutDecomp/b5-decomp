@@ -94,25 +94,6 @@ namespace Vehicle
     //   DWARF :269. The AllocateInternalBuffers twin: the buffer is popped off the INPUT stack.
     // lpOutputBufferStack is NULL-checked and then unused, exactly as in AllocateInternalBuffers.
     // =============================================================================================
-    void PhysicalTrafficManager::DeallocateInternalBuffers(CgsModule::IOBufferStack* lpInputBufferStack,
-                                                           CgsModule::IOBufferStack* lpOutputBufferStack)
-    {
-        CGS_ASSERT_AT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL",
-                      BRN_PHYSICALTRAFFICMANAGER_H_FILE, 865);
-        CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL",
-                      BRN_PHYSICALTRAFFICMANAGER_H_FILE, 866);
-        CGS_ASSERT_AT(mpArticulatedJointCreateBuffer != 0,
-                      "mpArticulatedJointCreateBuffer != NULL",
-                      BRN_PHYSICALTRAFFICMANAGER_H_FILE, 867);
-
-        lpInputBufferStack->DestroyIOBuffer<ArticulatedJointCreateBuffer>(&mpArticulatedJointCreateBuffer);
-
-        CGS_ASSERT_AT(mpArticulatedJointCreateBuffer == 0,
-                      "mpArticulatedJointCreateBuffer == NULL",
-                      BRN_PHYSICALTRAFFICMANAGER_H_FILE, 872);
-    }
-
-    // =============================================================================================
     // PhysicallyUncrashTrafficCar @0x825F00D8 (140)
     //   asserts BrnPhysicalTrafficManager.cpp:2434 / :2435, plus the two CgsBitArray.h bounds
     //   (:203 streamed by IsBitSet, :241 by UnSetBit). DWARF :297; the body hints sit at

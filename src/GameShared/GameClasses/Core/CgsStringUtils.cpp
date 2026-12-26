@@ -23,34 +23,3 @@ void CGSSTRNLOWER(char* pcString, u32 uMaxLen)
         ++pcString;
     }
 }
-
-// DecFIGS declares the wrapper void. ARTIST returns directly after vsnprintf on
-// the success path, leaving its result in r3 incidentally; source callers ignore it.
-void CgsCore::SPrintf(char* buffer, u32 len, const char* fmt, ...)
-{
-    va_list args;
-    va_start(args, fmt);
-    const int lNumBytesCopied = vsnprintf(buffer, len, fmt, args);
-    va_end(args);
-
-    // ARTIST @0x821F14F8 uses a signed cmpw against the signed length and
-    // asserts for result >= len. A negative XDK CRT return stays negative and
-    // takes the non-assert path; do not reinterpret it as an unsigned count.
-    if (lNumBytesCopied >= static_cast<s32>(len))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "lNumBytesCopied<(int32_t)luBytes",
-            CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h",
-            119));
-        CgsDev::Assert::EndAssert();
-    }
-}
-
-void CgsCore::SnPrintf(char* buffer, u32 len, const char* fmt, ...)
-{
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(buffer, len, fmt, args);
-    va_end(args);
-}

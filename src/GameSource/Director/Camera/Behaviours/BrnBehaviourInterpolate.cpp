@@ -14,6 +14,21 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Director/Camera/BrnBehaviourManager.h"   // BehaviourManager (the two GetCamera resolves)
 
+namespace BrnDirector { namespace Camera {
+// DWARF BrnBehaviourInterpolate.cpp:34.
+void BehaviourInterpolate::Parameters::Construct()
+{
+        // DWARF BrnBehaviourInterpolate.cpp:2 lists Behaviour::Parameters::Construct (mType = 0, debug name = 0)
+        // and the other Parameters::Construct bodies of this folder open the same way; ARTIST's inlined copies
+        // (ArbStateDriveThru::Construct 0x8225AE6C / 0x8225AE70) store the debug name (+0x04) before the type
+        // tag (+0x00) because the base's dead `mType = 0` folds into the tag store.
+        Behaviour::Parameters::Construct();
+        mType                  = 8;                     // +0x00 the interpolate behaviour-type tag
+        meInterpolationMapping = E_MAPPING_SINUSOIDAL;  // +0x0C (:190)
+        meInterpolationMethod  = E_METHOD_SLERP;        // +0x08 (:189)
+    }
+}}
+
 
 namespace BrnDirector
 {
@@ -129,41 +144,9 @@ BehaviourInterpolate::GetParametricTime() const
 //   IsValid asserts are likewise absent -- CameraReference::Setup itself asserts the
 //   reference is still E_TYPE_INVALID, which is the stronger check.
 // ----------------------------------------------------------------------------
-void
-BehaviourInterpolate::Setup(f32 lfDuration,
-                            BehaviourHelperIndex lFromHelper,
-                            BehaviourHelperIndex lToHelper,
-                            const BehaviourManager* lpBehaviourController)
-{
-    CGS_ASSERT_AT(!mbSetup, "Can't setup twice", CGS_ARTIST_FILE_BRNBEHAVIOURINTERPOLATE_H, 240);
-
-    mfDuration = lfDuration;
-    mbSetup    = true;
-
-    mFromCamera.Setup(lFromHelper, lpBehaviourController);
-    mToCamera.Setup(lToHelper, lpBehaviourController);
-}
-
-// ----------------------------------------------------------------------------
 // BrnDirector::Camera::BehaviourInterpolate::Setup(f32, const Camera&, BehaviourHelperIndex,
 //   const BehaviourManager*) @0x8224EEE0 -- DestructionPathTakedownPlayer::Prepare's blend from a
 //   synthesised camera (0x8226CCE8).
-// ----------------------------------------------------------------------------
-void
-BehaviourInterpolate::Setup(f32 lfDuration,
-                            const Camera& lrFromCamera,
-                            BehaviourHelperIndex lToHelper,
-                            const BehaviourManager* lpBehaviourController)
-{
-    CGS_ASSERT_AT(!mbSetup, "Can't setup twice", CGS_ARTIST_FILE_BRNBEHAVIOURINTERPOLATE_H, 257);
-
-    mfDuration = lfDuration;
-    mbSetup    = true;
-
-    mFromCamera.Setup(lrFromCamera);
-    mToCamera.Setup(lToHelper, lpBehaviourController);
-}
-
 // ----------------------------------------------------------------------------
 // BrnDirector::Camera::BehaviourInterpolate::Construct @0x82255FC8
 //

@@ -362,7 +362,7 @@ namespace BrnGameState
         // {0, 0.0f}); the only ScoringSystem-OWNED scalar it explicitly stores is the tail
         // miUpdateRacePositionsPM = -1 sentinel. All other ScoringSystem scalars are left for the
         // post-construction ClearData() pass (the X360 ctor does not touch them either).
-        ScoringSystem();                                                            // X360 0x827E0998
+        // ScoringSystem() is implicit: ARTIST emits it (0x827E0998) among the compiler-made members.
 
         // ===== lifecycle / mode hooks (declare-only -- substantial) =====
         void Construct(StuntModeScoring::AchievementManager* lpAchievementManager); // :314 / X360 0x82337FE0

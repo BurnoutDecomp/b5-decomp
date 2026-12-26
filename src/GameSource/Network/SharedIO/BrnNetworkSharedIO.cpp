@@ -87,26 +87,5 @@ namespace BrnNetworkModuleIO
     // then 0x8236AA6C..0x8236AAA0: `fctiwz` both lanes (truncate toward zero == the C cast) into
     // r6 (x) / r7 (z) and SPrintf(buf, 16, "%i.%i", (int)x, (int)z); 0x8236AAAC hands the string
     // to the overload above. The Y lane is never read.
-    // ----------------------------------------------------------------------------------------
-    void TelemetryData::AddParameter(Vector3 lVector)
-    {
-        char lacBuffer[16];   // DWARF BrnNetworkSharedIO.h:688
-
-        // The four range checks compare the VMX lanes (vspltw / vcmpgtfp.): the asserts name the
-        // header and its lines 721, 722, 724 and 725 (li r5, 0x2D1 .. 0x2D5).
-        CGS_ASSERT_AT(lVector.GetX() < 10000.0f, "lVector.GetX() < 10000.0f",
-                      CGS_ARTIST_SHAREDIO_HEADER, 721);
-        CGS_ASSERT_AT(lVector.GetZ() < 10000.0f, "lVector.GetZ() < 10000.0f",
-                      CGS_ARTIST_SHAREDIO_HEADER, 722);
-        CGS_ASSERT_AT(lVector.GetX() > -10000.0f, "lVector.GetX() > -10000.0f",
-                      CGS_ARTIST_SHAREDIO_HEADER, 724);
-        CGS_ASSERT_AT(lVector.GetZ() > -10000.0f, "lVector.GetZ() > -10000.0f",
-                      CGS_ARTIST_SHAREDIO_HEADER, 725);
-
-        CgsCore::SPrintf(lacBuffer, static_cast<u32>(sizeof(lacBuffer)), "%i.%i",
-                         static_cast<s32>(lVector.GetX()), static_cast<s32>(lVector.GetZ()));
-        AddParameter(lacBuffer);
-    }
-
 }
 }

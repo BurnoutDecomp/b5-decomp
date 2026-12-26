@@ -141,8 +141,6 @@ bool TrafficLaneTruck::Prepare(const BrnDirector::WorldMap& lrWorldMap,
 // lane position and the transform as out-parameters instead of mutating members, which is why
 // Update can run two independent walks (one at the frame's distance, one further ahead) off
 // the same starting position.
-// ============================================================================
-
 // ----------------------------------------------------------------------------
 // PickSplitToTake @0x821FAE58 -- which way to continue when a section runs out.
 //
@@ -646,34 +644,6 @@ void TrafficLaneTruck::Update(const BrnDirector::WorldMap& lWorldMap, f32 lfTime
 // TrafficLaneTruck::GetTransform @0x821F53D8
 // Asserts the truck is prepared, then copies the 64-byte transform (four 16-byte aligned rows,
 // lvx128/stvx128 at base this+0x20, stride 16) into the by-value return slot.
-// ----------------------------------------------------------------------------
-rw::math::vpu::Matrix44Affine TrafficLaneTruck::GetTransform() const
-{
-    CGS_ASSERT_AT(mbPrepared,
-        "mbPrepared", CGS_ARTIST_BRNBEHAVIOURROADRUNNER_FILE, 63 /* ARTIST 0x821F5408 */);
-    return mTransform;                                 // 4x lvx128 (this+0x20) -> 4x stvx128 (sret)
-}
-
-// ----------------------------------------------------------------------------
-// TrafficLaneTruck::GetLocalAngularVelocity @0x821F5470
-// ----------------------------------------------------------------------------
-rw::math::vpu::Vector3 TrafficLaneTruck::GetLocalAngularVelocity() const
-{
-    CGS_ASSERT_AT(mbPrepared,
-        "mbPrepared", CGS_ARTIST_BRNBEHAVIOURROADRUNNER_FILE, 73 /* ARTIST 0x821F54A0 */);
-    return mLocalAngularVelocity;                      // lvx128 (this+0x60) -> stvx128 (sret)
-}
-
-// ----------------------------------------------------------------------------
-// TrafficLaneTruck::GetLinearVelocity @0x821F54E0
-// ----------------------------------------------------------------------------
-rw::math::vpu::Vector3 TrafficLaneTruck::GetLinearVelocity() const
-{
-    CGS_ASSERT_AT(mbPrepared,
-        "mbPrepared", CGS_ARTIST_BRNBEHAVIOURROADRUNNER_FILE, 76 /* ARTIST 0x821F5510 */);
-    return mLinearVelocity;                            // lvx128 (this+0x70) -> stvx128 (sret)
-}
-
 // ============================================================================
 // BehaviourRoadRunner::Construct @0x8222BCE0  -- vtable slot 0, dispatched by
 // BehaviourHelper::Prepare the instant the pool hands out a slot.

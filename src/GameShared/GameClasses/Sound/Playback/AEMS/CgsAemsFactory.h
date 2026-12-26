@@ -1,6 +1,7 @@
 #ifndef CGS_SOUND_PLAYBACK_AEMS_CGSAEMSFACTORY_H
 #define CGS_SOUND_PLAYBACK_AEMS_CGSAEMSFACTORY_H
 
+#include <new>      // placement new (Create)
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsInterfaceImplementation.h"
@@ -87,5 +88,14 @@ private:
 
 } // namespace Playback
 } // namespace CgsSound
+
+namespace CgsSound { namespace Playback {
+inline Handle<AemsFactory> AemsFactory::Create(Environment& arEnvironment,
+                                        const AemsFactorySpec& akrSpec)
+{
+    void* lpvMem = arEnvironment.Allocate(static_cast<u32>(GetAllocationSize(akrSpec)), 4, "AemsFactory");   // DWARF :89
+    return Handle<AemsFactory>(::new (lpvMem) AemsFactory(arEnvironment, akrSpec));
+}
+}}
 
 #endif

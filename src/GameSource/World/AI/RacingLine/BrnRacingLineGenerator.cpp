@@ -312,9 +312,6 @@ namespace
 // DropHardNoGoLinesIntoMap @0x8278F600).
 const s32 KI_MAX_HNG_LINES_TO_PLACE_PER_FRAME = 60;
 
-// The cache is 16 slots addressed by `sectionIndex & 15` (`clrlwi r11, r5, 28` everywhere).
-const s32 KI_SECTION_CACHE_MASK = KI_RACING_LINE_MAX_AVAILABLE_SECTIONS - 1;
-
 // DWARF BrnRacingLineGenerator.cpp file-scope constants, in declaration order (ARTIST .rdata 0x820C47F0..0x820C4800).
 const f32 KF_APROX_CAR_WIDTH        = 3.0f;    // 0x820C47F0
 const f32 K_UNKNOWN_ROAD_WIDTH      = 10.0f;   // 0x820C47F4
@@ -549,18 +546,6 @@ bool IsInsideSectionFast(SectionData* lpSectionData, f32 lfPX, f32 lfPY)
     rw::math::vpu::Mask4 lNegative = rw::math::vpu::CompLessThan(lResult, rw::math::vpu::GetVector4_Zero());
 
     return CgsNumeric::VecAllTrue(lNegative.mV);
-}
-
-SectionData* RacingLineGenerator::GetSectionPointer(RacingLine* lpRacingLine, s32 liIndex)
-{
-    const s32 liCacheIndex = liIndex & KI_SECTION_CACHE_MASK;
-
-    // @0x827655FC..0x827656BC: the header's own streamed assert (BrnRacingLineGenerator.h:418).
-    CGS_ASSERT_STREAM_AT(lpRacingLine->maSectionCache[liCacheIndex].mCachedSectionIndex == liIndex,
-                         "Cached Sections wrapped [Section" << liIndex << " not cached in " << liCacheIndex << "]",
-                         "..\\..\\..\\GameSource\\World/AI/RacingLine/BrnRacingLineGenerator.h", 418);
-
-    return &lpRacingLine->maSectionCache[liCacheIndex];
 }
 
 // The six PerfMon handles: ONE definition, here (see the header_request above).

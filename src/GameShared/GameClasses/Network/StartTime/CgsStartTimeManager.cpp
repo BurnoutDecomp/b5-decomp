@@ -32,11 +32,6 @@ namespace CgsNetwork
     static const s32 KI_E_MESSAGE_TYPE_READY      = 1;
     static const s32 KI_E_MESSAGE_TYPE_START_TIME = 3;
 
-// The console ctor only seeds the embedded members: the start-time and ready message
-// objects of every slot and the time members (CgsSystem::Time's own ctor zeroes them).
-StartTimeManager::StartTimeManager()
-{
-}
 
 // Latch the collaborators, construct the clock and install the default timeouts.
 void StartTimeManager::Construct(HostMigrationManager* lpHostMigrationManager,

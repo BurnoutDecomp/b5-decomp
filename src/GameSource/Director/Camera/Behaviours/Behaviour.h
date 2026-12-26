@@ -1,6 +1,7 @@
 #ifndef GAMESOURCE_DIRECTOR_CAMERA_BEHAVIOURS_BEHAVIOUR_H
 #define GAMESOURCE_DIRECTOR_CAMERA_BEHAVIOURS_BEHAVIOUR_H
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                              // Vector2 (rw::math::vpu)
 #include "GameSource/BurnoutConstants.h"                                 // EActiveRaceCarIndex
@@ -423,5 +424,19 @@ namespace Camera
 
 } // namespace Camera
 } // namespace BrnDirector
+
+namespace BrnDirector { namespace Camera {
+inline void Behaviour::SetCantSwitchFromMeNow(Camera& lrCamera, ValidityAccount::ENoCutFromFlag leNoCutFromFlag)
+{
+    CGS_ASSERT_AT(!mbHasFailed,
+        "Setting \"Cant switch from me now\" when behaviour has failed",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\camera\\behaviours\\Behaviour.h", 460 /* ARTIST 0x822063B4 */);   // Behaviour.h:460
+
+
+    lrCamera.GetState().GetValidityAccount().SetFlag(leNoCutFromFlag);
+
+    mbCanSwitchFromMeNow = false;   // stb 0, 0xC(this)
+}
+}}
 
 #endif // GAMESOURCE_DIRECTOR_CAMERA_BEHAVIOURS_BEHAVIOUR_H

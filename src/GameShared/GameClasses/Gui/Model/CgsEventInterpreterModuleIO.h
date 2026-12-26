@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"            // CgsModule::IOBuffer
@@ -90,3 +91,66 @@ namespace EventInterpreterModuleIO
     };
 }
 }
+
+#ifndef CGS_ARTIST_CGSEVENTINTERPRETERMODULEIO_H_FILE
+#define CGS_ARTIST_CGSEVENTINTERPRETERMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\model\\CgsEventInterpreterModuleIO.h"   // the path these bodies' asserts carry in ARTIST
+#endif
+
+namespace CgsGui { namespace EventInterpreterModuleIO {
+    // X360 0x8284E480: read-lock (bit 4) const handle to the out-event queue (this+4).
+    inline const OutputBuffer::GuiEventQueue* OutputBuffer::GetOutEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_CGSEVENTINTERPRETERMODULEIO_H_FILE, 146);
+        return &mGuiOutEvents;
+    }
+
+    // X360 0x8284E528: write-lock (bit 3) non-const handle to the out-event queue (this+4).
+    inline OutputBuffer::GuiEventQueue* OutputBuffer::GetOutEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_CGSEVENTINTERPRETERMODULEIO_H_FILE, 162);
+        return &mGuiOutEvents;
+    }
+
+    // X360 0x8284E5D0: read-lock (bit 4) const handle to the resource-event queue
+    // (this+0x4814 == 18452).
+    inline const OutputBuffer::GuiEventQueueSmall* OutputBuffer::GetResourceEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_CGSEVENTINTERPRETERMODULEIO_H_FILE, 178);
+        return &mGuiOutResource;
+    }
+
+    // ARTIST raw bytes 0x8284E678: write-lock handle to the resource queue.
+    inline OutputBuffer::GuiEventQueueSmall* OutputBuffer::GetResourceEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_CGSEVENTINTERPRETERMODULEIO_H_FILE, 194);
+        return &mGuiOutResource;
+    }
+
+    // X360 0x8284E720: read-lock (bit 4) const handle to the view-event queue
+    // (this+0x5824 == 22564).
+    inline const OutputBuffer::GuiEventQueueLarge* OutputBuffer::GetViewEventQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            CGS_ARTIST_CGSEVENTINTERPRETERMODULEIO_H_FILE, 210);
+        return &mGuiOutView;
+    }
+
+    // X360 0x8284E7C8: write-lock (bit 3) non-const handle to the view-event queue
+    // (this+0x5824 == 22564).
+    inline OutputBuffer::GuiEventQueueLarge* OutputBuffer::GetViewEventQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_CGSEVENTINTERPRETERMODULEIO_H_FILE, 226);
+        return &mGuiOutView;
+    }
+}}

@@ -167,7 +167,7 @@ namespace BrnNetwork
     public:
         // The C++ constructor (@ 0x827E1110) -- installs the embedded sub-objects and clears the
         // manager's own scalar state. Distinct from Construct() (the Brn lifecycle method).
-        NetworkPlayerStatsManager();
+        // NetworkPlayerStatsManager() is implicit: ARTIST emits it (0x827E1110) among the compiler-made members.
 
     private:
         // Console layout, pinned in a 32-bit build; inert on the x64 host.

@@ -100,13 +100,7 @@ namespace Utils
             //   * the stack block ImpactShakeController::Update builds for its one call.
             // The shake block's own seed (0.06 / 0.0 / 1.15 / 0.11), then decay 0.05 (flt_820047C8),
             // magnitude 15.0 (flt_820047C4), frequency scale 5.0 (flt_8200426C).
-            void Construct()
-            {
-                mShakeParams.Construct();
-                mfShakeDecayFactor    = 0.05f;
-                mfShakeMagnitude      = 15.0f;
-                mfShakeFrequencyScale = 5.0f;
-            }
+            void Construct();   // BrnCameraShake.cpp:156
 
             CameraShake::Parameters mShakeParams;           // +0x00  embedded shake tunings ("Shake parameters")
             f32                     mfShakeDecayFactor;      // +0x10  "Shake decay factor"

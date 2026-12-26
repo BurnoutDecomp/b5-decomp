@@ -22,6 +22,25 @@
 
 #define CGS_ARTIST_FILE_BRNDIRECTORALLVEHICLEDATA_CPP "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorAllVehicleData.cpp"
 
+namespace BrnDirector {
+// DWARF BrnDirectorAllVehicleData.cpp:36.
+void AllVehicleData::Construct()
+{
+    // The members in the order of the PS3 line table (:38..), the matrices last.
+    mpTrafficVehicleArray            = 0;
+    mpRaceCars                       = 0;
+    mePlayerRaceCarIndex             = static_cast<EActiveRaceCarIndex>(0);
+    maNearestRaceCarsToPlayer.Clear();
+    mUsedRaceCars.UnSetAll();
+    mbShouldUpdateNearestRaceCars    = true;
+    mbSorteddNearestRaceCarsToPlayer = false;
+
+    mPlayerImpactSpace.SetIdentity();
+    mPlayerHeadingSpace.SetIdentity();
+    mPlayerLooseHeadingSpace.SetIdentity();
+}
+}
+
 namespace BrnDirector
 {
 

@@ -202,14 +202,6 @@ f32 ICEManager::GetCurrentTakeParameter()
 namespace ICE
 {
 
-// FLAG: the controller's second take (console offset +0x760) is not a declared member of
-// the still-partial ICEController, so this ctor cannot construct it; nothing in the linked
-// set reads it. Self-corrects when the ICEController layout is completed.
-ICEManager::ICEManager()
-{
-    // The controller member's own constructor clears the two bubble look angles (controller +0x7260/+0x7262).
-}
-
 } // namespace ICE
 
 // ============================================================================

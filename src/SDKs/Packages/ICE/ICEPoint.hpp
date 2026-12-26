@@ -60,24 +60,12 @@ struct Cubic1D
     //     (Update / ClampDerivative / ClampSecondDerivative) have bodies; the
     //     rest are declaration-only until their own TUs land. ---
 
-    // DWARF ICEPoint.hpp:42 `Cubic1D(short int, float32_t)`: the short is the flags, as Cubic3D's.
-    Cubic1D(s16 li16Flags, f32 lfDuration)
+    // DWARF ICEPoint.hpp:42 `Cubic1D(short int, float32_t)`: the short is the flags, as Cubic3D's. DWARF has no other constructor, so a
+    // plain Cubic1D uses the defaults ARTIST stores in ICECameraMover's constructor (0x827DB8A8: 1, 0x827DB8C4: 1.0).
+    Cubic1D(s16 li16Flags = 1, f32 lfDuration = 1.0f)
         : Val(0.0f), dVal(0.0f), ValDesired(0.0f), dValDesired(0.0f),
           time(0.0f), duration(lfDuration), state(0), flags(li16Flags)
     {
-        Coeff[0] = 0.0f;
-        Coeff[1] = 0.0f;
-        Coeff[2] = 0.0f;
-        Coeff[3] = 0.0f;
-    }
-
-    // Default-init applied to every Cubic1D in a fresh ICETake: all scalars zero,
-    // the duration set to 1.0, the flags set to 1, the state cleared.
-    Cubic1D()
-        : Val(0.0f), dVal(0.0f), ValDesired(0.0f), dValDesired(0.0f),
-          time(0.0f), duration(1.0f), state(0), flags(1)
-    {
-        // DWARF ICEPoint.hpp:52..:55, one statement each.
         Coeff[0] = 0.0f;
         Coeff[1] = 0.0f;
         Coeff[2] = 0.0f;
@@ -141,11 +129,9 @@ struct Cubic3D
     Cubic1D y;   // @0x2C
     Cubic1D z;   // @0x58 (3 * 44 = 132 bytes)
 
-    Cubic3D() {}
-
     // DWARF ICEPoint.hpp:143 `Cubic3D(short int, float32_t)`. ARTIST expands it in ICECameraMover::Construct: the short is
     // the component's flags (+0x2A: 1 at 0x8252B774, 0 at 0x8252B7F8), the float its duration.
-    Cubic3D(s16 li16Flags, f32 lfDuration)
+    Cubic3D(s16 li16Flags = 1, f32 lfDuration = 1.0f)
         : x(li16Flags, lfDuration), y(li16Flags, lfDuration), z(li16Flags, lfDuration) {}
 
     // DWARF ICEPoint.hpp:170 SetValDesired(const Vector3 *) and :159 Update(float, float, float), one call per component.

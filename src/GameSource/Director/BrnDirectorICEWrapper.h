@@ -119,7 +119,7 @@ public:
     // Construct the wrapper object: builds the two heaps + the manager + the mover and
     // seeds the action queue to its unconstructed sentinel (the queue is made usable by
     // Construct()/UpdateAction's Clear).
-    ICEWrapper();
+    // ICEWrapper() is implicit: ARTIST emits it (0x827E2610) among the compiler-made members.
 
     // Construct the runtime: build the vehicle ref + ICE camera, clear the action queue,
     // clear the playback / accept-input / movie-id state, and zero the sim-time scale.
