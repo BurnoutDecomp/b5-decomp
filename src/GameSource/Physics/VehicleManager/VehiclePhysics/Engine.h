@@ -95,11 +95,11 @@ namespace Vehicle
         // Opt-versus-Unopt harness of DWARF Engine.cpp:184..:728; see the note above Update in Engine.cpp.
         // v1 wheel velocity, v2 gas, v3 brake, r4 handbrake, v4 steering, v5 wheel radius (unread),
         // r5 allow reverse gear, v6 vehicle speed, v7 time step.
-        void Update(VecFloat lfWheelVelocity, VecFloat lfGas, VecFloat lfBrake, bool lbHandbrake, VecFloat lfSteering,
-                    VecFloat lfWheelRadius, bool lbAllowReverseGear, VecFloat lfVehicleSpeedMPS, VecFloat lfTimeStep);   // h:121
+        void Update(const VecFloat lfWheelVelocity, const VecFloat lfGas, const VecFloat lfBrake, bool lbHandbrake, const VecFloat lfSteering,
+                    VecFloat lfWheelRadius, bool lbAllowReverseGear, const VecFloat lfVehicleSpeedMPS, const VecFloat lfTimeStep);   // h:121
 
         // @0x825CF130: seed the running state from a wheel angular velocity.
-        void Reset(VecFloat lfWheelAngularVelocity);                     // h:126
+        void Reset(const VecFloat lfWheelAngularVelocity);                     // h:126
 
         // @0x825BFDA0: the rev limiter mapped through the current gearing. Header-inline in DWARF (Engine.h:136, assert on
         // Engine.h line 0x8A / 138); ARTIST keeps an out-of-line copy and the callers call it. The assert is IsZero's
@@ -116,13 +116,13 @@ namespace Vehicle
         // `ForceClutch`: AIPhysicsControl::UpdateParams @0x826CE8D8 (0x826CE9B4..0x826CE9D4) forces the
         // clutch-factor lane to 1.0 before every Update: `lvx128 v13, engine+0xB0 ; vrlimi128 v13,
         // splat(1.0), 8, 0 ; stvx128`.
-        void ForceClutch(VecFloat lfClutch) { SetClutchFactor(lfClutch); }   // h:147
+        void ForceClutch(const VecFloat lfClutch) { SetClutchFactor(lfClutch); }   // h:147
 
         // DWARF h:153, header-inline (no out-of-line copy in ARTIST): the torque curve sampled at RPM over twice the
         // fall-off RPM, scaled by the gear's torque scale. Engine::Update inlines it twice (0x825CB3AC..0x825CB498 on
         // the member RPM and gear, 0x825CB72C..0x825CB8E8 on the entry snapshots): TorqueFallOffRPM * GetVecFloat_Two(),
         // vrefp with two Newton steps times the RPM, the curve's de Casteljau pair, times the gear row's y lane.
-        VecFloat GetMaxTorque(VecFloat lfRPM, s32 liGear) const
+        VecFloat GetMaxTorque(const VecFloat lfRPM, s32 liGear) const
         {
             return mAttribs.mTorqueCurve.GetInterped(lfRPM / (mAttribs.GetTorqueFallOffRPM() * rw::math::vpu::GetVecFloat_Two()))
                    * mAttribs.GetTorqueScale(liGear);
@@ -137,8 +137,8 @@ namespace Vehicle
 
         // DWARF h:177 / h:183: @0x825CF010 (ComputeGear is an out-of-line function in ARTIST;
         // ComputeRpm is header-inline).
-        u8       ComputeGear(VecFloat lfWheelVelocity);
-        VecFloat ComputeRpm(VecFloat lfWheelAngularVelocity, u8 lu8Gear)
+        u8       ComputeGear(const VecFloat lfWheelVelocity);
+        VecFloat ComputeRpm(const VecFloat lfWheelAngularVelocity, u8 lu8Gear)
         {
             return Abs(lfWheelAngularVelocity * mAttribs.GetGearRatio(lu8Gear)
                        * mAttribs.GetDifferential() * KVR_RADS_TO_RPM);
@@ -151,13 +151,13 @@ namespace Vehicle
         VecFloat GetClutchDelay() const                { return mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.W(); }     // h:198
         VecFloat GetClutchFactor() const               { return mvClutchFactor_RPM_CurrentGearChangeTime.X(); }                             // h:202
         VecFloat GetCurrentGearChangeTime() const      { return mvClutchFactor_RPM_CurrentGearChangeTime.Z(); }                             // h:206
-        void SetEngineDrive(VecFloat lfEngineDrive)                       { mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.SetX(lfEngineDrive); }               // h:210
-        void SetReactionTorque(VecFloat lfReactionTorque)                 { mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.SetY(lfReactionTorque); }            // h:214
-        void SetFlyWheelAngularVelocity(VecFloat lfFlyWheelAngularVelocity) { mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.SetZ(lfFlyWheelAngularVelocity); }   // h:218
-        void SetClutchDelay(VecFloat lfClutchDelay)                       { mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.SetW(lfClutchDelay); }               // h:222
-        void SetClutchFactor(VecFloat lfClutchFactor)                     { mvClutchFactor_RPM_CurrentGearChangeTime.SetX(lfClutchFactor); }                                      // h:226
-        void SetRPM(VecFloat lfRPM)                                       { mvClutchFactor_RPM_CurrentGearChangeTime.SetY(lfRPM); }                                               // h:230
-        void SetCurrentGearChangeTime(VecFloat lfCurrentGearChangeTime)   { mvClutchFactor_RPM_CurrentGearChangeTime.SetZ(lfCurrentGearChangeTime); }                            // h:234
+        void SetEngineDrive(const VecFloat lfEngineDrive)                       { mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.SetX(lfEngineDrive); }               // h:210
+        void SetReactionTorque(const VecFloat lfReactionTorque)                 { mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.SetY(lfReactionTorque); }            // h:214
+        void SetFlyWheelAngularVelocity(const VecFloat lfFlyWheelAngularVelocity) { mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.SetZ(lfFlyWheelAngularVelocity); }   // h:218
+        void SetClutchDelay(const VecFloat lfClutchDelay)                       { mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.SetW(lfClutchDelay); }               // h:222
+        void SetClutchFactor(const VecFloat lfClutchFactor)                     { mvClutchFactor_RPM_CurrentGearChangeTime.SetX(lfClutchFactor); }                                      // h:226
+        void SetRPM(const VecFloat lfRPM)                                       { mvClutchFactor_RPM_CurrentGearChangeTime.SetY(lfRPM); }                                               // h:230
+        void SetCurrentGearChangeTime(const VecFloat lfCurrentGearChangeTime)   { mvClutchFactor_RPM_CurrentGearChangeTime.SetZ(lfCurrentGearChangeTime); }                            // h:234
 
         EngineAttribs mAttribs;                                                                  // +0x00, h:158
         Vector4 mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay;                 // +0xA0, h:159

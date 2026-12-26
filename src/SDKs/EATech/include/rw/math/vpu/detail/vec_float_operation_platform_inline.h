@@ -16,13 +16,17 @@ namespace vpu
 {
     inline VecFloat Add(VecFloat::InParam a, VecFloat::InParam b)
     {
-        return VecFloat(__vaddfp(a.mV, b.mV));
+        VectorIntrinsic ret;
+        ret = __vaddfp(a.mV, b.mV);
+        return VecFloat(ret);
     }
 
     // ARTIST 0x82771684 (Lerp in AIAggression::GetMaxOvertakeSpeed): vsubfp b, a.
     inline VecFloat Subtract(VecFloat::InParam a, VecFloat::InParam b)
     {
-        return VecFloat(__vsubfp(a.mV, b.mV));
+        VectorIntrinsic ret;
+        ret = __vsubfp(a.mV, b.mV);
+        return VecFloat(ret);
     }
 
     // DWARF _compile/CgsNetworkUnity.cpp:2778 `Subtract(const float &, const float &)` (called by IsSimilar(const float &,
@@ -61,7 +65,9 @@ namespace vpu
 
     inline VecFloat Mult(VecFloat::InParam a, VecFloat::InParam b)
     {
-        return VecFloat(__vmulfp(a.mV, b.mV));
+        VectorIntrinsic ret;
+        ret = __vmulfp(a.mV, b.mV);
+        return VecFloat(ret);
     }
 
     // DWARF `Mult(VecFloat, const float &)`: the float operand is splatted as in Subtract(VecFloat, const float&) above.

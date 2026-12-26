@@ -356,25 +356,25 @@ namespace Vehicle
         {
             // DWARF VehicleAttribs.h lane accessors (generated from the member names: lane i of `mv<N1>_<N2>_...` is N_i).
             VecFloat GetRestDisplacement() const { return mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.X(); }
-            void SetRestDisplacement(VecFloat lValue) { mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.SetX(lValue); }
+            void SetRestDisplacement(const VecFloat lValue) { mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.SetX(lValue); }
             VecFloat GetDampening() const { return mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.Y(); }
-            void SetDampening(VecFloat lValue) { mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.SetY(lValue); }
+            void SetDampening(const VecFloat lValue) { mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.SetY(lValue); }
             VecFloat GetUpwardMovement() const { return mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.Z(); }
-            void SetUpwardMovement(VecFloat lValue) { mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.SetZ(lValue); }
+            void SetUpwardMovement(const VecFloat lValue) { mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.SetZ(lValue); }
             VecFloat GetDownwardMovement() const { return mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.W(); }
-            void SetDownwardMovement(VecFloat lValue) { mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.SetW(lValue); }
+            void SetDownwardMovement(const VecFloat lValue) { mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.SetW(lValue); }
             VecFloat GetFrontWheelHeightOffset() const { return mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.X(); }
-            void SetFrontWheelHeightOffset(VecFloat lValue) { mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.SetX(lValue); }
+            void SetFrontWheelHeightOffset(const VecFloat lValue) { mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.SetX(lValue); }
             VecFloat GetRearWheelHeightOffset() const { return mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.Y(); }
-            void SetRearWheelHeightOffset(VecFloat lValue) { mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.SetY(lValue); }
+            void SetRearWheelHeightOffset(const VecFloat lValue) { mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.SetY(lValue); }
             VecFloat GetInAirDamping() const { return mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.Z(); }
-            void SetInAirDamping(VecFloat lValue) { mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.SetZ(lValue); }
+            void SetInAirDamping(const VecFloat lValue) { mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.SetZ(lValue); }
             VecFloat GetMaxPitchDampingOnLanding() const { return mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.W(); }
-            void SetMaxPitchDampingOnLanding(VecFloat lValue) { mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.SetW(lValue); }
+            void SetMaxPitchDampingOnLanding(const VecFloat lValue) { mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.SetW(lValue); }
             VecFloat GetMaxYawDampingOnLanding() const { return mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.X(); }
-            void SetMaxYawDampingOnLanding(VecFloat lValue) { mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.SetX(lValue); }
+            void SetMaxYawDampingOnLanding(const VecFloat lValue) { mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.SetX(lValue); }
             VecFloat GetMaxRollDampingOnLanding() const { return mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.Y(); }
-            void SetMaxRollDampingOnLanding(VecFloat lValue) { mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.SetY(lValue); }
+            void SetMaxRollDampingOnLanding(const VecFloat lValue) { mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.SetY(lValue); }
             VecFloat GetMaxVertVelocityDampingOnLanding() const { return mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.Z(); }
             void SetMaxVertVelocityDampingOnLanding(VecFloat lValue) { mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.SetZ(lValue); }
             VecFloat GetTimeToDampAfterLanding() const { return mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.W(); }

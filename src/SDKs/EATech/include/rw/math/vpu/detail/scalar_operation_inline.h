@@ -48,9 +48,13 @@ inline VecFloat Modulo(VecFloat::InParam a, VecFloat::InParam modulus)
 template <>
 inline VecFloat Abs<VecFloat>(const VecFloat& a)
 {
-    const VectorIntrinsic mask = __vspltisw(-1);
-    const VectorIntrinsic signBitMask = __vslw(mask, mask);
-    return VecFloat(__vandc(a.mV, signBitMask));
+    VectorIntrinsic ret;
+    {
+        const VectorIntrinsic mask = __vspltisw(-1);
+        const VectorIntrinsic signBitMask = __vslw(mask, mask);
+        ret = __vandc(a.mV, signBitMask);
+    }
+    return VecFloat(ret);
 }
 // DecFIGS scalar_operation_inline.h:120 (rwmath 1.02.00 :78): splat the referenced lane, then the sign-bit clear above
 // (ARTIST PropManager::GetPropInertia 0x82612918..0x82612978: vspltw128 of each corner lane, vandc against the
@@ -97,7 +101,9 @@ inline VecFloat Ceil(VecFloat::InParam a)
 // DecFIGS scalar_operation_inline.h:163.
 inline VecFloat Lerp(VecFloat::InParam a, VecFloat::InParam b, VecFloat::InParam t)
 {
-    return Add(a, Mult(Subtract(b, a), t));
+    VecFloat r;
+    r = Add(a, Mult(Subtract(b, a), t));
+    return r;
 }
 // DecFIGS scalar_operation_inline.h:236: the VecFloat form of the clamp below, Min(max, Max(min, value)) on the
 // broadcast registers: ARTIST VehicleAttribs::SetupAttribs 0x825F51EC / 0x825F51F4 is vmaxfp(min, value) then
@@ -116,12 +122,16 @@ inline float Clamp(const float& value, const float& min, const float& max)
 // complement of >=, including unordered lanes; greater-than is a bare compare.
 inline MaskScalar CompLessThan(VecFloat::InParam a, VecFloat::InParam b)
 {
-    const VectorIntrinsic greaterEqual = __vcmpgefp(a.mV, b.mV);
-    return MaskScalar(__vnor(greaterEqual, greaterEqual));
+    VectorIntrinsic result;
+    result = __vcmpgefp(a.mV, b.mV);
+    result = __vnor(result, result);
+    return MaskScalar(result);
 }
 inline MaskScalar CompGreaterThan(VecFloat::InParam a, VecFloat::InParam b)
 {
-    return MaskScalar(__vcmpgtfp(a.mV, b.mV));
+    VectorIntrinsic result;
+    result = __vcmpgtfp(a.mV, b.mV);
+    return MaskScalar(result);
 }
 // rwmath 1.02.00 detail/scalar_operation_inline.h:257/:265/:272 (DecFIGS Engine::Update lists all three): less-equal
 // is the complement of a bare greater-than, greater-equal and equal are bare compares (ARTIST Engine::Update

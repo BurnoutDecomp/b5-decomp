@@ -37,11 +37,11 @@ namespace BrnPhysics
         // with B as the control point: ARTIST Engine::Update 0x825CB404..0x825CB494 splats x / y / z, vsubfp C-B and B-A,
         // vmaddfp (C-B)*t+B and (B-A)*t+A, then vsubfp and vmaddfp for the final step. DWARF Engine::Update lists the
         // operator-<VectorAxisZ, VectorAxisY> and operator+<VectorAxisX> / <VectorAxisY> lane forms this text uses.
-        VecFloat GetInterped(VecFloat lvfI) const
+        VecFloat GetInterped(const VecFloat lfI) const
         {
-            const VecFloat lvfAB = (mvParams.Y() - mvParams.X()) * lvfI + mvParams.X();
-            const VecFloat lvfBC = (mvParams.Z() - mvParams.Y()) * lvfI + mvParams.Y();
-            return (lvfBC - lvfAB) * lvfI + lvfAB;
+            VecFloat lfA = (mvParams.Y() - mvParams.X()) * lfI + mvParams.X();
+            VecFloat lfB = (mvParams.Z() - mvParams.Y()) * lfI + mvParams.Y();
+            return (lfB - lfA) * lfI + lfA;
         }
 
     private:
