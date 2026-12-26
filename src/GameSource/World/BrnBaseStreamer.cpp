@@ -313,32 +313,37 @@ void InternalBaseStreamer::Update()
 
     mGDRequestInterface.Clear();
 
-    switch ( meCurrentStreamMode )
+    // DWARF's one local ends the loop after the first pass: ARTIST has no branch back, but its inliner treats the assert's
+    // operator<< (0x827D5FD0..0x827D5FDC, the virtual Append) as a call inside a loop.
+    do
     {
-    case E_STREAMMODE_IDLE:
-        meCurrentStreamMode = UpdateIdle();
-        break;
+        lbUpdateLoopFinished = true;
 
-    case E_STREAMMODE_LOADING:
-        lbUpdateLoopFinished = UpdateLoading();
-        if ( lbUpdateLoopFinished )
+        switch ( meCurrentStreamMode )
         {
-            meCurrentStreamMode = E_STREAMMODE_IDLE;
-        }
-        break;
+        case E_STREAMMODE_IDLE:
+            meCurrentStreamMode = UpdateIdle();
+            break;
 
-    case E_STREAMMODE_UNLOADING:
-        lbUpdateLoopFinished = UpdateUnloading();
-        if ( lbUpdateLoopFinished )
-        {
-            meCurrentStreamMode = E_STREAMMODE_IDLE;
-        }
-        break;
+        case E_STREAMMODE_LOADING:
+            if ( UpdateLoading() )
+            {
+                meCurrentStreamMode = E_STREAMMODE_IDLE;
+            }
+            break;
 
-    default:
-        CGS_FAIL_STREAM_AT( "Invalid stream mode\n", CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 472 );
-        break;
-    }
+        case E_STREAMMODE_UNLOADING:
+            if ( UpdateUnloading() )
+            {
+                meCurrentStreamMode = E_STREAMMODE_IDLE;
+            }
+            break;
+
+        default:
+            CGS_FAIL_STREAM_AT( "Invalid stream mode\n", CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 472 );
+            break;
+        }
+    } while ( !lbUpdateLoopFinished );
 }
 
 // ---------------------------------------------------------------------------

@@ -545,6 +545,7 @@ public:
         // `lfsx f0, r30, r17` with r17 = this + 0xD8C and r30 = 4*luWheel. This exists
         // so the wheel block reads it BY NAME instead of by offset.
         f32  GetWheelAngularVelocity(u32 luWheel) const { return mafWheelAngularVelocities[luWheel]; }
+        const f32* GetWheelAngularVelocities() const { return mafWheelAngularVelocities; }   // DWARF, read by RenderRaceCar
         void SetWheelAngularVelocity(u32 luWheel, f32 lfValue) { mafWheelAngularVelocities[luWheel] = lfValue; }
 
         // --- light locators (up to 24 lamp anchors) --------------------------

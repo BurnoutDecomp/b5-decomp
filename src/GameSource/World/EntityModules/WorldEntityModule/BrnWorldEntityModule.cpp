@@ -307,7 +307,8 @@ WorldEntityModule::RenderInstance(
     }
 
     // X360 only (0x822D64EC..0x822D6684): the "draw bounding spheres" debug circles of the player's track unit, one colour per LOD.
-    rw::RGBA laLodColours[5] =
+    // One entry per LOD state, LOD_0..LOD_15: ARTIST keeps 64 bytes for it (0x1B0..0x1EF of the frame) and sets the first five.
+    rw::RGBA laLodColours[CgsGraphics::Model::E_STATE_GAME_SPECIFIC_0] =
     {
         rw::RGBA( 0, 255, 0, 255 ), rw::RGBA( 0, 0, 255, 255 ), rw::RGBA( 255, 0, 0, 255 ), rw::RGBA( 255, 255, 0, 255 ), rw::RGBA( 0, 255, 255, 255 )
     };

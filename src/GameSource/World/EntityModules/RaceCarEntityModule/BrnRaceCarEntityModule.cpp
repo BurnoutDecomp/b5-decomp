@@ -1286,559 +1286,317 @@ namespace
 // ============================================================================
 void
 RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
-                                    rw::math::vpu::VecFloat lCameraDistance,
-                                    Vector4 lvFogScattering,
-                                    Vector4 lvFogColourPlusWhiteLevel,
+                                    rw::math::vpu::VecFloat lDistanceFromCamera,
+                                    Vector4 lFogScattering,
+                                    Vector4 lFogColourPlusWhiteLevel,
                                     const ActiveRaceCar::RenderParams* lpRenderParams,
-                                    const CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec>& lrCarGraphics,
-                                    const CgsResource::ResourcePtr<BrnWheel::GraphicsSpec>& lrWheelGraphics,
-                                    s32 liObjectList,
-                                    s32 liOpaqueMeshList,
-                                    s32 liTransparentMeshList,
+                                    const CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec>& lpCarGraphicsSpec,
+                                    const CgsResource::ResourcePtr<BrnWheel::GraphicsSpec>& lpWheelGraphicsSpec,
+                                    s32 liModelOnlyDisplayList,
+                                    s32 liOpaqueList,
+                                    s32 liTransparentList,
                                     ShadowMap* lpShadowMap,
-                                    bool lbRenderAttachedGeometry ) const
+                                    bool lbRenderAttachedParts ) const
 {
-    CGS_ASSERT( lpRenderParams != 0, "lpRenderParams" );
-    CGS_ASSERT( lpDispatchFrame != 0, "lpDispatchFrame" );
-    CGS_ASSERT( lpShadowMap != 0, "lpShadowMap" );
+    // Locals and helpers from DWARF (BrnRaceCarEntityModule.cpp:3373..3814), branches and arguments from ARTIST 0x822CF6A0.
+    CgsResource::ResourcePtr< Renderable > lResourcePointer;                                                // :3375
+    Matrix44Affine lBodyTransform = lpRenderParams->GetBodyTransform();                                     // :3377
+    s32 liTechnique;                                                                                        // :3378
+    Vector4 lDamageOverride( 0.0f, 0.0f, 0.0f, 0.0f );                                                      // :3379
+    Vector4 lSelfIllumination;                                                                              // :3380
 
-    // The X360 loads the four body-transform rows into v124/v126/v125/v117 straight from
-    // r5 (the RenderParams) before anything else -- the matrix at offset 0 IS
-    // mBodyTransform.
-    const Matrix44Affine lBodyTransform = lpRenderParams->GetBodyTransform();
-    // DWARF lists rw::math::vpu::IsNormal3x3 / IsOrthogonal3x3 (SDK, always_inline: matrix44affine_operation.h) and the
-    // streamed matrix printer StrStreamBase::operator<<(Matrix44Affine) (0x821F0FC0, called at 0x822CF8A8 / 0x822CFA48).
-    // Tolerances: 0.01f @0x82002138 (0x822CF7D8) and 0.1f @0x820147E0 (0x822CF8EC).
-    if (!mbInReplay)
-        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsNormal3x3(lBodyTransform, rw::math::vpu::VecFloat(0.01f)),
-                             "Non-normal racecar body transform: " << lBodyTransform, CGS_ARTIST_FILE, 3457);
-    if (!mbInReplay)
-        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsOrthogonal3x3(lBodyTransform, rw::math::vpu::VecFloat(0.1f)),   // 0x820147E0
-                             "Body transform is not orthogonal " << lBodyTransform, CGS_ARTIST_FILE, 3458);
+    if ( !mbInReplay )
+    {
+        CGS_ASSERT_STREAM_AT( rw::math::vpu::IsNormal3x3( lBodyTransform, 0.01f ),
+                              "Non-normal racecar body transform: " << lBodyTransform, CGS_ARTIST_FILE, 3457 );
+    }
+    if ( !mbInReplay )
+    {
+        CGS_ASSERT_STREAM_AT( rw::math::vpu::IsOrthogonal3x3( lBodyTransform, 0.1f ),                       // 0x820147E0
+                              "Body transform is not orthogonal " << lBodyTransform, CGS_ARTIST_FILE, 3458 );
+    }
 
-    // `if (!*(rp + 5131))` -- mbIsHidden gates the ENTIRE function body.
     if ( lpRenderParams->IsRaceCarHidden() )
     {
         return;
     }
 
-    // Every spec read in the console body goes through ResourcePtr::operator-> (the
-    // `BrnVehicle::GraphicsSpec_::operat(v56)` calls); it is hoisted once here.
-    const BrnVehicle::GraphicsSpec* lpCarGraphicsSpec = lrCarGraphics.operator->();
-
-    // ---- the DEBUG damage overrides (@0x822CFAB4..0x822CFB0C) ---------------
-    // `if (DEBUG_mbOverrideDamage) { v119 = {crumple, 0, dust, 0};
-    //    RenderParams::DEBUG_OverrideScratchAmount(DEBUG_mfVehicleScratchAmount); }`
-    // v119 is the vector the console later uploads as shader constant 23
-    // (`vmr128 v1, v119 ; SetShaderConstantData(23)` @0x822CFE64..0x822CFE70).
-    //
-    // ARTIST 822CF708/70C/718/720 zeros all four lanes of var_4D0; 822CF738
-    // addresses that stack vector and 822CF760 loads it into v119. The override-off
-    // value is therefore the original zero vector, not an uninitialized register.
-    Vector4 lv4DamageConstants(0.0f, 0.0f, 0.0f, 0.0f);
     if ( DEBUG_mbOverrideDamage )
     {
-        // `stfs module+0x18784 -> var_510 (lane X)` / `stfs module+0x18780 -> var_508
-        // (lane Z)`, with f31 (== flt_82001CC0 == 0.0f) in lanes Y and W.
-        lv4DamageConstants.mV.x = DEBUG_mfVehicleCrumpleAmount;
-        lv4DamageConstants.mV.z = DEBUG_mfVehicleDustAmount;
-        // The original const input is passed to this non-const debug method at 822CFB0C.
-        const_cast<ActiveRaceCar::RenderParams*>(lpRenderParams)->DEBUG_OverrideScratchAmount( DEBUG_mfVehicleScratchAmount );
+        lDamageOverride = Vector4( DEBUG_mfVehicleCrumpleAmount, 0.0f, DEBUG_mfVehicleDustAmount, 0.0f );
+        // The debug method writes the snapshot it is called on (0x822CFB0C).
+        const_cast< ActiveRaceCar::RenderParams* >( lpRenderParams )->DEBUG_OverrideScratchAmount( DEBUG_mfVehicleScratchAmount );
     }
 
-    // ========================================================================
-    // ⭐ SHADER CONSTANT 24 -- `g_selfIlluminationMask` (@0x822CFB10..0x822CFBC4).
-    // THE HEAD / BRAKE / REVERSE LIGHT EMISSION VECTOR. This is the block the file's
-    // banner used to list as "not reconstructed".
-    //
-    // ---- WHAT THE CONSOLE DOES, instruction for instruction --------------------------
-    //   0x822CFB10  lbz  r11, 0x1406(r16)        mRenderParams.mbIsEngineOff
-    //   0x822CFB18  bne  -> 0x822CFB68                 -> vspltisw v0, 0   (lights out)
-    //   0x822CFB20  lfs  f13, 0xD9C(r16)         mRenderParams.mfDeformationSquared
-    //   0x822CFB24  lfs  f0,  flt_82003F40       0.25f
-    //   0x822CFB2C  bge  -> 0x822CFB68                 -> vspltisw v0, 0   (lights out)
-    //   0x822CFB34  lvx128 v0, r0, r22           v0 = unk_82181510 == (0, 1, 0, 0)
-    //   0x822CFB30  lbz  r11, 0x1407(r16)        mRenderParams.mbIsBraking
-    //   0x822CFB48    vrlimi128 v0, 1.0f, 8, 0        -> lane X = 1
-    //   0x822CFB4C  lbz  r11, 0x1408(r16)        mRenderParams.mbIsReversing
-    //   0x822CFB60    vrlimi128 v0, 1.0f, 2, 0        -> lane Z = 1
-    //   0x822CFB84  lfsx module+0x18788/0x1878C/0x18790 -> var_510/50C/508, var_504 = 0.0f
-    //                                            v12 = DEBUG selfIllumination (R, G, B, 0)
-    //   0x822CFBB8  vmaxfp    v0, v12, v0        componentwise max
-    //   0x822CFBC4  vmulfp128 v118, v0, v13      * splat(8.0f)
-    // The vrlimi128 MASK->LANE mapping is this file's own, already recorded on the wheel
-    // block below: mask 8 == lane X, mask 1 == lane W, so mask 2 == lane Z.
-    //
-    // ---- WHAT THE LANES MEAN -- READ OFF THE CONSUMER, NOT GUESSED -------------------
-    // Exactly two PC programs declare `g_selfIlluminationMask`, both at PS c5, and both
-    // belong to `Vehicle_GreyScale_Light_Textured_EnvMapped` (_Default and _Damaged) --
-    // the technique the car's LIGHT-GLASS parts use. Its pixel shader (disassembled from
-    // build/game/SHADERS.BNDL this wave, work/ps_vehicle_light_disasm.txt) does:
-    //     texld r4, v2, s3          ; r4 = EmissiveTextureSampler.Sample(uv0)   -- a MASK
-    //     dp4   r1.x, r4, c5        ; illumination = dot4(emissiveMask, g_selfIlluminationMask)
-    //     mul   r1.x, r1.x, c1.w    ; * FogColourPlusWhiteLevel.w  (the HDR white level)
-    //     max   r4.xyz, r1.xxxx, r2 ; the emission REPLACES the lit term where it is brighter
-    //     mul   r3.xyz, r4, r5      ; ... and is then modulated by the paint-blended albedo
-    // So the emissive texture is a FOUR-CHANNEL SELECTOR: each channel tags one light
-    // group on the car's light lens, and constant 24 says how bright each group is. With
-    // the measured base vector that makes the mapping
-    //     lane X (mask R) = BRAKE          0 -> 8 while mbIsBraking
-    //     lane Y (mask G) = ALWAYS-ON      8 whenever the lights are alive (head lamps +
-    //                                      tail-light glow: the base vector's only 1.0f)
-    //     lane Z (mask B) = REVERSE        0 -> 8 while mbIsReversing
-    //     lane W (mask A) = never written by this build (base 0, no vrlimi touches it)
-    // and the whole vector collapses to zero when the engine is off or the car is
-    // deformed past 0.25 -- i.e. a dead or wrecked car has dead lights.
-    //
-    // ⚠️ WHAT A WRONG LANE ORDER WOULD LOOK LIKE, so a boot can falsify this: X<->Z
-    // swapped puts the REVERSE lamps on under braking and the brake lamps on in reverse;
-    // Y in the wrong lane means the head/tail lamps never come on while the brake lamps
-    // still work; the whole vector one lane out (or the base vector taken as (1,0,0,0))
-    // lights the WRONG lens colour, e.g. white reverse lamps glowing when the car is
-    // simply driving forward.
-    //
-    // NOTHING HERE IS INVENTED: every branch is an ARTIST instruction, every scalar was
-    // read out of the shipped image (see the three constants at the top of this file),
-    // and every RenderParams member is one this header already names and pins.
-    // ========================================================================
-    Vector4 lv4LightState(0.0f, 0.0f, 0.0f, 0.0f);
-    if ( !lpRenderParams->IsEngineOff()
-         && lpRenderParams->GetDeformationSquared() < KF_DEFORMATION_LIGHTBREAK_THRESHOLD )
+    // The lamp mask: X brake, Y always on, Z reverse; dark with the engine off or a car deformed past the threshold.
+    if ( !lpRenderParams->IsEngineOff() && lpRenderParams->GetDeformationSquared() < KF_DEFORMATION_LIGHTBREAK_THRESHOLD )
     {
-        // unk_82181510 == (0, 1, 0, 0): the always-on channel, and only that one.
-        lv4LightState.mV.y = 1.0f;
-
+        lSelfIllumination = rw::math::vpu::GetVector4_YAxis();
         if ( lpRenderParams->IsBraking() )
         {
-            lv4LightState.mV.x = 1.0f;     // vrlimi128 mask 8 -> lane X
+            lSelfIllumination.SetX( rw::math::vpu::GetVecFloat_One() );
         }
         if ( lpRenderParams->IsReversing() )
         {
-            lv4LightState.mV.z = 1.0f;     // vrlimi128 mask 2 -> lane Z
+            lSelfIllumination.SetZ( rw::math::vpu::GetVecFloat_One() );
         }
     }
-
-    // vmaxfp against the three editable floats, then vmulfp. Both flush
-    // subnormals; the vector maximum propagates unordered operands.
-    const Vector4 lv4DebugIllumination(DEBUG_mfSelfIlluminationR,
-                                       DEBUG_mfSelfIlluminationG,
-                                       DEBUG_mfSelfIlluminationB, 0.0f);
-    const Vector4 lv4SelfIlluminationMask(__vmulfp(
-        __vmaxfp(lv4DebugIllumination.mV, lv4LightState.mV),
-        KVF_SELFILLUMINATION_MULTIPLER.mV));
-
-    // ---- the shadow-pass selector ------------------------------------------
-    // v320 = (shadowMap[0] && shadowMap[1]): the two LEADING ShadowMap bytes the asm reads
-    // as `lbz r11, 0(a40)` / `lbz r11, 1(a40)` -- the same pair
-    // WorldEntityModule::GenerateDispatchLists reads to select its shadow pass, i.e.
-    // {mbRenderingShadowMap, mbUseZOnlyRenderingPath}. It selects the shadow variant of both
-    // the technique index and the AddToBin routing (see below).
-    const bool lbShadowPass = lpShadowMap->IsRenderingShadowMap()
-                           && lpShadowMap->IsUsingZOnlyRenderingPath();
-
-    // ---- per-car shader constants ------------------------------------------
-    // ⭐ THE "NO FRACTURE" RESET, restored 2026-09-06. `fmr f1, f31(=0.0f) ; fmr f2, f29(=1.0f)
-    // ; addi r5, r1, var_510 (= {0,0}) ; vmr128 v1, v123 (= vspltisw 0) ; bl
-    // SetGlassFractureConstants` @0x822CFBE0..0x822CFC08 -- one call per car, immediately
-    // before constants 20/21. It is what makes an INTACT pane intact: with strength 0 the
-    // helper writes inv = 0 into constant 30, and the pixel shader's
-    // `mad_sat r1.xy, r4, c5.y, -c5.x` then collapses to saturate(0) on every glass pixel.
-    // Without it the register keeps the LAST cracked pane's strength -- and an unset external
-    // shader constant is SKIPPED rather than zeroed (shadowingdevice.cpp:847), so before this
-    // wave constants 30/31/32 were never published by anything at all and every glass program
-    // read whatever the previous draw left in c5 / c159 / c160.
-    // (SetGlassFractureConstants is defined above Construct, DWARF :394; it used to live in the
-    // separate partfile BrnRaceCarEntityModule_GlassFracture.cpp, now folded into this file.)
+    else
     {
-        const rw::math::fpu::Vector2Template<float> lv2NoFractureScale(0.0f, 0.0f);
-        const Vector4 lv4NoFractureOffsets(0.0f, 0.0f, 0.0f, 0.0f);
-        SetGlassFractureConstants( 0.0f, 1.0f, lv2NoFractureScale, lv4NoFractureOffsets );
+        lSelfIllumination = rw::math::vpu::GetVector4_Zero();
     }
+    lSelfIllumination = rw::math::vpu::Max( Vector4( DEBUG_mfSelfIlluminationR, DEBUG_mfSelfIlluminationG, DEBUG_mfSelfIlluminationB, 0.0f ),
+                                            lSelfIllumination );
+    lSelfIllumination *= KVF_SELFILLUMINATION_MULTIPLER;
 
-    // 20 / 21: the paint + pearlescent tints, straight out of the render snapshot
-    // (`lvx128 v1, r16, 2944` / `..., 2960`).
+    bool lbUseZOnlyPath = lpShadowMap->IsRenderingShadowMap() && lpShadowMap->IsUsingZOnlyRenderingPath();  // :3428
+
+    // No fracture until a cracked pane is drawn.
+    SetGlassFractureConstants( 0.0f, 1.0f, rw::math::fpu::GetVector2_Zero(), rw::math::vpu::GetVector4_Zero() );
+
+    const f32* lpfWheelAngularVelocities = lpRenderParams->GetWheelAngularVelocities();                     // :3433
+
     CgsGraphics::mShaderConstantTable.SetShaderConstantData( 20, lpRenderParams->GetPaintColour() );
     CgsGraphics::mShaderConstantTable.SetShaderConstantData( 21, lpRenderParams->GetPearlescentColour() );
+    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 24, lSelfIllumination );
+    bool lbSelfIlluminationEnabled = true;                                                                  // :3441
 
-    // 24: the self-illumination mask, published here (`vmr128 v1, v118 ; li r4, 0x18 ; bl
-    // SetShaderConstantData` @0x822CFC40..0x822CFC4C -- the very next call after 21) and
-    // then LATCHED. The body-part loop toggles the register between this vector and zero
-    // as it walks attached and detached parts, and the latch is what stops it re-uploading
-    // the same value for every part: `li r11, 1 ; stb r11, var_51F(r1)` @0x822CFC88 arms it
-    // to "the emission vector is currently in the register".
-    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 24, lv4SelfIlluminationMask );
-    bool lbSelfIlluminationArmed = true;
-
-    // ARTIST 0x822CFC50..0x822CFE18. Keep VMX estimates, masks and fused operations.
     {
-        static const __declspec(align(16)) u32 auPowC0[4] = {0x3c1d8c54u,0xbaae1854u,0x391aa7d7u,0xb7364261u};
-        static const __declspec(align(16)) u32 auPowC1[4] = {0x3f800000u,0xbf317218u,0x3e75fdedu,0xbd6357cau};
-        static const __declspec(align(16)) u32 auPowC2[4] = {0x3e77adbdu,0xbe0cd4fbu,0x3d5541c6u,0xbc188b0bu};
-        static const __declspec(align(16)) u32 auPowC3[4] = {0x3fb8aa0eu,0xbf389e52u,0x3ef5162du,0xbeb1d204u};
-        const __vector4 v123 = __vspltisw(0);
-        const __vector4 v127 = __vspltisw(-1);
-        __vector4 v8 = __vspltisw(1);
-        __vector4 v4 = __vspltisw(-9);
-        __vector4 v7 = lvFogScattering.mV;
-        const __vector4 v121 = __vcfsx(v8, 0);
-        __vector4 v0 = __vspltw(v7, 0);
-        __vector4 v13 = __vspltw(v7, 1);
-        __vector4 v3 = __vslw(v127, v127);
-        const __vector4 v6 = __vspltw(__vupkd3d(v123, VPACK_NORMSHORT2), 3);
-        __vector4 v12 = __vmulfp(lCameraDistance.mV, v0);
-        v0 = __vspltw(v7, 2);
-        __vector4 v10 = __lvx(auPowC3, 0);
-        __vector4 v31 = __vspltw(v10, 1);
-        __vector4 v1 = __vspltw(v10, 0);
-        const __vector4 v27 = __vspltw(v10, 3);
-        v13 = __vsubfp(v12, v13);
-        v12 = __vslw(v127, v4);
-        __vector4 v9 = __lvx(auPowC2, 0);
-        __vector4 v29 = __vspltw(v9, 1);
-        __vector4 v30 = __vspltw(v9, 0);
-        const __vector4 v26 = __vspltw(v9, 3);
-        v13 = __vmaxfp(v123, v13);
-        __vector4 v11 = __vminfp(v121, v13);
-        __vector4 v5 = __vandc(v11, v3);
-        v13 = __vsel(v5, v6, v12);
-        __vector4 v28 = __vlogefp(v5);
-        v13 = __vsubfp(v13, v6);
-        v12 = __vmulfp(v13, v13);
-        v1 = __vmaddfp(v13, v31, v1);
-        v31 = __vspltw(v10, 2);
-        v30 = __vmaddfp(v13, v29, v30);
-        v10 = __lvx(auPowC1, 0);
-        v29 = __vspltw(v9, 2);
-        v5 = __vspltw(v10, 0);
-        v9 = __lvx(auPowC0, 0);
-        __vector4 v2 = __vmulfp(v13, v12);
-        v1 = __vmaddfp(v12, v31, v1);
-        v31 = __vmulfp(v12, v12);
-        v12 = __vmaddfp(v12, v29, v30);
-        v13 = __vmulfp(v13, v0);
-        v30 = __vrfim(v28);
-        v1 = __vmaddfp(v2, v27, v1);
-        v29 = __vspltw(v10, 1);
-        v12 = __vmaddfp(v2, v26, v12);
-        const __vector4 v25 = __vspltw(v9, 0);
-        v2 = __vmulfp(v30, v0);
-        const __vector4 v24 = __vspltw(v9, 1);
-        v28 = __vspltw(v10, 2);
-        v30 = __vrfiz(v0);
-        v10 = __vspltw(v10, 3);
-        v3 = __vand(v11, v3);
-        v4 = __vslw(v127, v4);
-        v7 = __vspltw(v7, 3);
-        v12 = __vmaddfp(v31, v12, v1);
-        v13 = __vmaddfp(v13, v12, v2);
-        v12 = __vrfim(v13);
-        v13 = __vsubfp(v13, v12);
-        v2 = __vexptefp(v12);
-        v12 = __vmulfp(v13, v13);
-        v1 = __vmaddfp(v13, v29, v5);
-        v31 = __vmaddfp(v13, v24, v25);
-        v13 = __vmulfp(v13, v12);
-        v1 = __vmaddfp(v12, v28, v1);
-        v10 = __vmaddfp(v13, v10, v1);
-        v1 = __vspltw(v9, 2);
-        v9 = __vspltw(v9, 3);
-        v1 = __vmaddfp(v12, v1, v31);
-        v12 = __vmulfp(v12, v12);
-        v31 = __vctsxs(v0, 0);
-        v13 = __vmaddfp(v13, v9, v1);
-        v1 = __vcmpeqfp(v0, v30);
-        v9 = __vcmpeqfp(v0, v123);
-        v0 = __vcmpgtfp(v123, v0);
-        v12 = __vmaddfp(v12, v13, v10);
-        v13 = __vand(v31, v8);
-        v31 = __vcmpgtfp(v123, v11);
-        v8 = __vsrw(v4, v8);
-        v10 = __vcmpeqfp(v11, v123);
-        v13 = __vslw(v13, v127);
-        v11 = __vand(v3, v13);
-        v13 = __vrefp(v12);
-        v4 = __vandc(v31, v1);
-        v0 = __vandc(v10, v0);
-        v1 = __vor(v123, v11);
-        v10 = __vor(v10, v9);
-        v0 = __vsel(v8, v1, v0);
-        v10 = __vor(v4, v10);
-        v9 = __vsel(v0, v6, v9);
-        v0 = __vnmsubfp(v12, v13, v5);
-        v0 = __vmaddfp(v13, v0, v13);
-        v12 = __vnmsubfp(v12, v0, v5);
-        v8 = __vcmpeqfp(v0, v0);
-        v0 = __vmaddfp(v0, v12, v0);
-        v0 = __vsel(v13, v0, v8);
-        v0 = __vmulfp(v2, v0);
-        v0 = __vor(v0, v11);
-        v0 = __vsel(v0, v9, v10);
-        v0 = __vmulfp(v0, v7);
-        v13 = __vsubfp(v121, v0);
-        Vector4 lv4Fog;
-        lv4Fog.mV = __vrlimi(__vmulfp(lvFogColourPlusWhiteLevel.mV, v0), v13, 1, 0);
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData(26, lv4Fog);
+        Vector4 lPerVehicleData;                                                                            // :3445
+        VecFloat lClampedRange = rw::math::vpu::Clamp( lDistanceFromCamera * lFogScattering.GetX() - lFogScattering.GetY(),
+                                                       rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One() );   // :3446
+        VecFloat lFogAmount = rw::math::vpu::Pow( lClampedRange, VecFloat( lFogScattering.GetZ() ) ) * lFogScattering.GetW();    // :3447
+        VecFloat lOneMinusFogAmount = rw::math::vpu::GetVecFloat_One() - lFogAmount;                        // :3448
+
+        lPerVehicleData = lFogColourPlusWhiteLevel * lFogAmount;
+        lPerVehicleData.SetW( lOneMinusFogAmount );
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 26, lPerVehicleData );
     }
 
-    // ARTIST uploads the verlet offsets and damage constants when deformation is enabled.
-    const bool lbDamaged = lpRenderParams->IsDamaged() || BrnPhysics::Deformation::kbAllowDeformationDebug;
-    if (lbDamaged || DEBUG_mbOverrideDamage)
+    bool lbRenderDamagedCar = lpRenderParams->IsDamaged();                                                  // :3464
+    if ( BrnPhysics::Deformation::kbAllowDeformationDebug )
     {
-        CgsGraphics::mShaderConstantTable.SetShaderConstantArrayData(22, lpRenderParams->GetVerletOffsets());
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData(23, lv4DamageConstants);
+        lbRenderDamagedCar = true;
     }
 
-    // ARTIST 822CFE78..822D15BC: body, glass and wheel dispatch.
-    if (mbRenderCarsDuringCrash)
+    if ( lbRenderDamagedCar || DEBUG_mbOverrideDamage )
     {
-        const u32 luPartCount = lrCarGraphics->muPartsCount;
-        for (u32 luPart = 0; luPart < luPartCount; ++luPart)
+        CgsGraphics::mShaderConstantTable.SetShaderConstantArrayData( 22, lpRenderParams->GetVerletOffsets() );
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 23, lDamageOverride );
+    }
+
+    // The body parts.
+    if ( mbRenderCarsDuringCrash )
+    {
+        u32 luPartIdx;                                                                                      // :3484
+        u32 luPartCount = lpCarGraphicsSpec->muPartsCount;                                                  // :3485
+        for ( luPartIdx = 0; luPartIdx < luPartCount; ++luPartIdx )
         {
-            const s32 liSelectedPart = BrnPhysics::Deformation::giDebugOnlyRenderThisCarPart;
-            if (liSelectedPart != -1 && liSelectedPart != static_cast<s32>(luPart)) continue;
-            if (!lpRenderParams->IsPartVisible(static_cast<u8>(luPart))) continue;
-            const CgsGraphics::Model* lpPartModel = lrCarGraphics->GetPartModel(luPart);
-            if (!lpPartModel) continue;
-            const CgsGraphics::Model::State leLOD = lpRenderParams->GetLOD();
-            if (!lpPartModel->DoesStateExist(leLOD)) continue;
-            const Matrix44Affine& lrNormalLocator = lrCarGraphics->GetPartLocators()[luPart];
-            CGS_ASSERT_AT(rw::math::vpu::IsNormal3x3(lrNormalLocator, rw::math::vpu::VecFloat(0.01f)),   // 0x82002138 (f30, 0x822CF7D8)
-                          "IsNormal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ], 0.01f )", CGS_ARTIST_FILE, 3583);
-            const Matrix44Affine& lrOrthogonalLocator = lrCarGraphics->GetPartLocators()[luPart];
-            CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lrOrthogonalLocator, rw::math::vpu::VecFloat(::rw::math::fpu::EPSILON)),
-                          "IsOrthogonal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ] )", CGS_ARTIST_FILE, 3584);
-            const Matrix44Affine& lrLocator = lrCarGraphics->GetPartLocators()[luPart];
-            Matrix44Affine lPart;
-            __vector4 lvRow = lrLocator.xAxis.mV;
-            __vector4 lvResult = __vmulfp(__vspltw(lvRow, 0), lBodyTransform.xAxis.mV);
-            lvResult = __vmaddfp(__vspltw(lvRow, 1), lBodyTransform.yAxis.mV, lvResult);
-            lPart.xAxis.mV = __vmaddfp(__vspltw(lvRow, 2), lBodyTransform.zAxis.mV, lvResult);
-            lvRow = lrLocator.yAxis.mV;
-            lvResult = __vmulfp(__vspltw(lvRow, 0), lBodyTransform.xAxis.mV);
-            lvResult = __vmaddfp(__vspltw(lvRow, 1), lBodyTransform.yAxis.mV, lvResult);
-            lPart.yAxis.mV = __vmaddfp(__vspltw(lvRow, 2), lBodyTransform.zAxis.mV, lvResult);
-            lvRow = lrLocator.zAxis.mV;
-            lvResult = __vmulfp(__vspltw(lvRow, 0), lBodyTransform.xAxis.mV);
-            lvResult = __vmaddfp(__vspltw(lvRow, 1), lBodyTransform.yAxis.mV, lvResult);
-            lPart.zAxis.mV = __vmaddfp(__vspltw(lvRow, 2), lBodyTransform.zAxis.mV, lvResult);
-            lvRow = lrLocator.wAxis.mV;
-            lvResult = __vmaddfp(__vspltw(lvRow, 0), lBodyTransform.xAxis.mV, lBodyTransform.wAxis.mV);
-            lvResult = __vmaddfp(__vspltw(lvRow, 1), lBodyTransform.yAxis.mV, lvResult);
-            lPart.wAxis.mV = __vmaddfp(__vspltw(lvRow, 2), lBodyTransform.zAxis.mV, lvResult);
-            bool lbAttached = true;
-            const ActiveRaceCar::RenderParams::DetachedPartRenderQueue& lrQueue = lpRenderParams->GetDetachedPartQueue();
-            for (s32 liEvent = 0; liEvent < lrQueue.GetLength(); ++liEvent)
+            if ( BrnPhysics::Deformation::giDebugOnlyRenderThisCarPart != -1
+                 && BrnPhysics::Deformation::giDebugOnlyRenderThisCarPart != static_cast< s32 >( luPartIdx ) )
             {
-                const DetachedPartRenderEvent& lrEvent = lrQueue.GetEvent(liEvent);
-                if (lrEvent.miPartIndex == static_cast<s32>(luPart))
-                {
-                    lPart = lrEvent.mTransform;
-                    lbAttached = lrEvent.mbIsAttached;
-                    break;
-                }
-            }
-            if (lbAttached)
-            {
-                if (!lbRenderAttachedGeometry) continue;
-                if (!lbSelfIlluminationArmed)
-                {
-                    CgsGraphics::mShaderConstantTable.SetShaderConstantData(24, lv4SelfIlluminationMask);
-                    lbSelfIlluminationArmed = true;
-                }
-            }
-            else if (lbSelfIlluminationArmed)
-            {
-                const Vector4 lvZero(0.0f,0.0f,0.0f,0.0f);
-                CgsGraphics::mShaderConstantTable.SetShaderConstantData(24, lvZero);
-                lbSelfIlluminationArmed = false;
-            }
-            // 0x822D03B4 / 0x822D0514: the same SDK predicates; the orthogonal tolerance is EPSILON (IsZero's default, 0x82014460).
-            if (!mbInReplay)
-                CGS_ASSERT_STREAM_AT(rw::math::vpu::IsNormal3x3(lPart, rw::math::vpu::VecFloat(0.01f)),
-                                     "Part matrix is not normal" << lPart, CGS_ARTIST_FILE, 3627);
-            if (!mbInReplay)
-                CGS_ASSERT_STREAM_AT(rw::math::vpu::IsOrthogonal3x3(lPart, rw::math::vpu::VecFloat(::rw::math::fpu::EPSILON)),
-                                     "Part matrix is not orthogonal" << lPart, CGS_ARTIST_FILE, 3628);
-            const u8 lu8Technique = (lbDamaged || DEBUG_mbOverrideDamage)
-                ? (lbShadowPass ? 3u : 0u) : (lbShadowPass ? 2u : 1u);
-            const CgsGraphics::Model::State leDrawLOD = lpRenderParams->GetLOD();
-            const u8 luDamageFlags = lpRenderParams->GetRenderDamageFlag();
-            const CgsGraphics::Renderable* lpRenderable = lpPartModel->GetRenderable(leDrawLOD);
-            CGS_ASSERT(lpRenderable != 0, "Missing renderable in a model");
-            CgsGraphics::DispatchList* lpList = lpDispatchFrame->GetList(liObjectList);
-            CGS_ASSERT(lpList != 0, "lpDispatchList");
-            CGS_ASSERT(!lpPartModel->GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER),
-                       "lbInstancing == GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER )");
-            CgsGraphics::mShaderConstantTable.SetShaderConstantData(0, lPart);
-            const bool lbFirst = (lpList->GetCount() & 0x7F) == 0;
-            lpDispatchFrame->GetBin().BeginPacket();
-            CgsGraphics::DrawRenderable::AddToBin(lpRenderable, lpDispatchFrame, lbFirst,
-                static_cast<s8>(liOpaqueMeshList),
-                static_cast<s8>(lbShadowPass ? liOpaqueMeshList : liTransparentMeshList),
-                1, lu8Technique, lbShadowPass, 0xFFu, 0u, 0, luDamageFlags);
-            lpList->Submit(0, lpDispatchFrame->GetBin().EndPacket());
-        }
-    }
-    // ARTIST 0x822D0964..0x822D0F64: the glass pass follows the body-part pass.
-    if (lbRenderAttachedGeometry)
-    {
-        for (u32 luGlass = 0; luGlass < lrCarGraphics->muShatteredGlassPartsCount; ++luGlass)
-        {
-            const BrnVehicle::ShatteredGlassPart* lpPart = &lrCarGraphics->GetShatteredGlassParts()[luGlass];
-            CGS_ASSERT_AT(lpPart != 0, "lpPart != NULL", CGS_ARTIST_FILE, 3701);
-            const s32 liPane = static_cast<s32>(lpPart->muBodyPartType) - 16;
-            const f32 lfFracture = lpRenderParams->GetCrackedGlassFractureAmountN(liPane);
-            if ((lpRenderParams->GetRenderDamageFlag() & (1u << liPane)) == 0 || lfFracture > 1.0f)
                 continue;
-            const f32 lfEqualisation = lpRenderParams->GetCrackedGlassEqualisationFactorN(liPane);
-            const Vector4 lUVOffsets = KAV_GLASS_FRACTURE_UV_OFFSETS[luGlass];
-            const rw::math::fpu::Vector2Template<float> lScale = lpRenderParams->GetCrackedGlassScaleFactorsN(liPane);
-            SetGlassFractureConstants(lfFracture, lfEqualisation, lScale, lUVOffsets);
-
-            const Matrix44Affine& lrLocator = lrCarGraphics->GetPartLocators()[lpPart->muBodyPartIndex];
-            Matrix44Affine lGlass;
-            __vector4 lvRow = lrLocator.xAxis.mV;
-            __vector4 lvResult = __vmulfp(__vspltw(lvRow, 0), lBodyTransform.xAxis.mV);
-            lvResult = __vmaddfp(__vspltw(lvRow, 1), lBodyTransform.yAxis.mV, lvResult);
-            lGlass.xAxis.mV = __vmaddfp(__vspltw(lvRow, 2), lBodyTransform.zAxis.mV, lvResult);
-            lvRow = lrLocator.yAxis.mV;
-            lvResult = __vmulfp(__vspltw(lvRow, 0), lBodyTransform.xAxis.mV);
-            lvResult = __vmaddfp(__vspltw(lvRow, 1), lBodyTransform.yAxis.mV, lvResult);
-            lGlass.yAxis.mV = __vmaddfp(__vspltw(lvRow, 2), lBodyTransform.zAxis.mV, lvResult);
-            lvRow = lrLocator.zAxis.mV;
-            lvResult = __vmulfp(__vspltw(lvRow, 0), lBodyTransform.xAxis.mV);
-            lvResult = __vmaddfp(__vspltw(lvRow, 1), lBodyTransform.yAxis.mV, lvResult);
-            lGlass.zAxis.mV = __vmaddfp(__vspltw(lvRow, 2), lBodyTransform.zAxis.mV, lvResult);
-            lvRow = lrLocator.wAxis.mV;
-            lvResult = __vmaddfp(__vspltw(lvRow, 0), lBodyTransform.xAxis.mV, lBodyTransform.wAxis.mV);
-            lvResult = __vmaddfp(__vspltw(lvRow, 1), lBodyTransform.yAxis.mV, lvResult);
-            lGlass.wAxis.mV = __vmaddfp(__vspltw(lvRow, 2), lBodyTransform.zAxis.mV, lvResult);
-
-            const ActiveRaceCar::RenderParams::DetachedPartRenderQueue& lrQueue = lpRenderParams->GetDetachedPartQueue();
-            for (s32 liEvent = 0; liEvent < lrQueue.GetLength(); ++liEvent)
-            {
-                const DetachedPartRenderEvent& lrEvent = lrQueue.GetEvent(liEvent);
-                if (lrEvent.miPartIndex == static_cast<s32>(lpPart->muBodyPartIndex))
-                {
-                    lGlass = lrEvent.mTransform;
-                    break;
-                }
             }
-            const u8 lu8Technique = (lbDamaged || DEBUG_mbOverrideDamage)
-                ? (lbShadowPass ? 3u : 0u) : (lbShadowPass ? 2u : 1u);
-            const CgsGraphics::Model* lpModel = lpPart->GetModel();
-            const CgsGraphics::Renderable* lpRenderable = lpModel->GetRenderable(CgsGraphics::Model::E_STATE_LOD_0);
-            CGS_ASSERT(lpRenderable != 0, "lpRenderable");
-            CgsGraphics::DispatchList* lpList = lpDispatchFrame->GetList(liObjectList);
-            CGS_ASSERT(lpList != 0, "lpDispatchList");
-            CGS_ASSERT(!lpModel->GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER),
-                       "lbInstancing == GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER )");
-            CgsGraphics::mShaderConstantTable.SetShaderConstantData(0, lGlass);
-            const bool lbFirst = (lpList->GetCount() & 0x7F) == 0;
-            lpDispatchFrame->GetBin().BeginPacket();
-            CgsGraphics::DrawRenderable::AddToBin(lpRenderable, lpDispatchFrame, lbFirst,
-                static_cast<s8>(liOpaqueMeshList),
-                static_cast<s8>(lbShadowPass ? liOpaqueMeshList : liTransparentMeshList),
-                1, lu8Technique, lbShadowPass, 0xFFu, 0u, 0, 0u);
-            lpList->Submit(0, lpDispatchFrame->GetBin().EndPacket());
-        }
-    }
-    // ARTIST 0x822D0F68..0x822D15BC.
-    if (mbRenderWheels && lbRenderAttachedGeometry)
-    {
-        const BrnWheel::GraphicsSpec* lpWheelSpec = lrWheelGraphics.operator->();
-        const CgsGraphics::Model* lpWheelModel = lpWheelSpec->GetWheelModel();
-        CgsGraphics::Model::State leLOD = lpRenderParams->GetLOD();
-        if (leLOD <= CgsGraphics::Model::E_STATE_LOD_1) leLOD = CgsGraphics::Model::E_STATE_LOD_1;
-        if (lpWheelModel)
-        {
-            if (!lpWheelModel->DoesStateExist(leLOD)) leLOD = CgsGraphics::Model::E_STATE_LOD_1;
-            if (lpWheelModel->DoesStateExist(leLOD))
+
+            if ( !lpRenderParams->IsPartVisible( static_cast< u8 >( luPartIdx ) ) )
             {
-                // The four real constant vectors immediately precede the four real
-                // matrices in ARTIST's stack frame. The provider reads a fifth vector,
-                // which is the first matrix row, rather than a fifth constant entry.
-                struct WheelInstanceStack
+                continue;
+            }
+
+            const CgsGraphics::Model* lpModel = lpCarGraphicsSpec->mppPartModels[ luPartIdx ];                // :3502
+            if ( lpModel && lpModel->DoesStateExist( lpRenderParams->GetLOD() ) )
+            {
+                CGS_ASSERT_AT( rw::math::vpu::IsNormal3x3( lpCarGraphicsSpec->GetPartLocators()[ luPartIdx ], 0.01f ),
+                               "IsNormal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ], 0.01f )", CGS_ARTIST_FILE, 3583 );
+                CGS_ASSERT_AT( rw::math::vpu::IsOrthogonal3x3( lpCarGraphicsSpec->GetPartLocators()[ luPartIdx ] ),
+                               "IsOrthogonal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ] )", CGS_ARTIST_FILE, 3584 );
+
+                Matrix44Affine lPartMatrix = rw::math::vpu::Mult( lpCarGraphicsSpec->GetPartLocators()[ luPartIdx ], lBodyTransform );   // :3506
+                bool lbIsAttached = true;                                                                   // :3512
+
+                for ( s32 liDetachedPartEventIndex = 0; liDetachedPartEventIndex < lpRenderParams->GetDetachedPartQueue().GetLength();
+                      ++liDetachedPartEventIndex )                                                          // :3514
                 {
-                    Vector4 maConstants[4];
-                    Matrix44Affine maMatrices[4];
-                } lWheelStack;
-                CGS_STATIC_ASSERT((offsetof(WheelInstanceStack, maMatrices) == 0x40), "ARTIST adjacent wheel vectors and matrices");
-                const Matrix44Affine* lapMatrices[4] = {0, 0, 0, 0};
-                s32 liCount = 0;
-                u8 lu8Technique = 0;
-                u32 luWheelCount = static_cast<u32>(giWheelsToRender);
-                if (luWheelCount != 0)
-                {
-                    u8 luWheel = 0;
-                    do
+                    const DetachedPartRenderEvent* lpDetachedPart =
+                        &lpRenderParams->GetDetachedPartQueue().GetEvent( liDetachedPartEventIndex );       // :3516
+                    if ( lpDetachedPart->miPartIndex == static_cast< s32 >( luPartIdx ) )
                     {
-                        if (lpRenderParams->GetWheelExists(luWheel))
-                        {
-                            const Matrix44Affine& lrWheel = lpRenderParams->GetWheelTransform(luWheel);
-                            const Matrix44Affine& lrScale = lpRenderParams->GetWheelScaleMatrix(luWheel);
-                            Matrix44Affine lWheel;
-                            __vector4 lvRow = lrScale.xAxis.mV;
-                            __vector4 lv = __vmulfp(__vspltw(lvRow, 0), lrWheel.xAxis.mV);
-                            lv = __vmaddfp(__vspltw(lvRow, 1), lrWheel.yAxis.mV, lv);
-                            lWheel.xAxis.mV = __vmaddfp(__vspltw(lvRow, 2), lrWheel.zAxis.mV, lv);
-                            lvRow = lrScale.yAxis.mV;
-                            lv = __vmulfp(__vspltw(lvRow, 0), lrWheel.xAxis.mV);
-                            lv = __vmaddfp(__vspltw(lvRow, 1), lrWheel.yAxis.mV, lv);
-                            lWheel.yAxis.mV = __vmaddfp(__vspltw(lvRow, 2), lrWheel.zAxis.mV, lv);
-                            lvRow = lrScale.zAxis.mV;
-                            lv = __vmulfp(__vspltw(lvRow, 0), lrWheel.xAxis.mV);
-                            lv = __vmaddfp(__vspltw(lvRow, 1), lrWheel.yAxis.mV, lv);
-                            lWheel.zAxis.mV = __vmaddfp(__vspltw(lvRow, 2), lrWheel.zAxis.mV, lv);
-                            lvRow = lrScale.wAxis.mV;
-                            lv = __vmaddfp(__vspltw(lvRow, 0), lrWheel.xAxis.mV, lrWheel.wAxis.mV);
-                            lv = __vmaddfp(__vspltw(lvRow, 1), lrWheel.yAxis.mV, lv);
-                            lWheel.wAxis.mV = __vmaddfp(__vspltw(lvRow, 2), lrWheel.zAxis.mV, lv);
-                            const f32 lfAngularVelocity = lpRenderParams->GetWheelAngularVelocity(luWheel);
-                            const f32 lfSpin = lfAngularVelocity / BrnWorld::KVF_BLURRED_WHEEL_VELOCITY.mV.x;
-                            const __vector4 lvSpin = __vspltw(__lvlx(&lfSpin, 0), 0);
-                            const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-                            Vector4 lWheelConstants;
-                            lWheelConstants.mV = __vrlimi(__vspltisw(0), __vminfp(lvSpin, lvOne), 8, 0);
-                            CgsGraphics::mShaderConstantTable.SetShaderConstantData(25, lWheelConstants);
-                            const f32 lfTechniqueVelocity = lpRenderParams->GetWheelAngularVelocity(luWheel);
-                            const __vector4 lvAngularVelocity = __vspltw(__lvlx(&lfTechniqueVelocity, 0), 0);
-                            unsigned int luCompare;
-                            __vcmpgtfpR(BrnWorld::KVF_BLURRED_WHEEL_VELOCITY.mV, lvAngularVelocity, &luCompare);
-                            if (luCompare & 0x80u) lu8Technique = 1;
-                            if (lbShadowPass) lu8Technique = 2;
-                            CGS_ASSERT_AT(rw::math::vpu::IsValid(lWheel), "rw::math::IsValid(lWheelMatrix)", CGS_ARTIST_FILE, 3856);
-                            luWheelCount = static_cast<u32>(giWheelsToRender);
-                            lWheelStack.maMatrices[liCount] = lWheel;
-                            lWheelStack.maConstants[liCount] = lWheelConstants;
-                            lapMatrices[liCount] = &lWheelStack.maMatrices[liCount];
-                            ++liCount;
-                        }
-                        ++luWheel;
-                    } while (static_cast<u32>(luWheel) < luWheelCount);
+                        lPartMatrix = lpDetachedPart->mTransform;
+                        lbIsAttached = lpDetachedPart->mbIsAttached;
+                        break;
+                    }
                 }
-                if (liCount > 0)
+
+                // A detached part has no light: its mask is zero.
+                if ( lbIsAttached )
                 {
-                    CGS_ASSERT_AT(lpWheelModel->GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER),
-                               "lpWheelModel->GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER)", CGS_ARTIST_FILE, 3867);
-                    const CgsGraphics::Renderable* lpRenderable = lpWheelModel->GetRenderable(leLOD);
-                    CGS_ASSERT(lpRenderable != 0, "lpRenderable");
-                    CgsGraphics::DispatchList* lpList = lpDispatchFrame->GetList(liObjectList);
-                    CGS_ASSERT(lpList != 0, "lpDispatchList");
-                    CGS_ASSERT(lpWheelModel->GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER),
-                               "lbInstancing == GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER )");
-                    CgsGraphics::Model::SetupShaderConstantsForInstancing(liCount, lapMatrices, lWheelStack.maConstants);
-                    const bool lbFirst = (lpList->GetCount() & 0x7F) == 0;
-                    lpDispatchFrame->GetBin().BeginPacket();
-                    CgsGraphics::DrawRenderable::AddToBin(lpRenderable, lpDispatchFrame, lbFirst,
-                        static_cast<s8>(liOpaqueMeshList), static_cast<s8>(liTransparentMeshList),
-                        0, lu8Technique, lbShadowPass, 0xFFu, 0u, liCount, 0u);
-                    lpList->Submit(0, lpDispatchFrame->GetBin().EndPacket());
+                    if ( !lbRenderAttachedParts )
+                    {
+                        continue;
+                    }
+                    if ( !lbSelfIlluminationEnabled )
+                    {
+                        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 24, lSelfIllumination );
+                        lbSelfIlluminationEnabled = true;
+                    }
+                }
+                else if ( lbSelfIlluminationEnabled )
+                {
+                    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 24, rw::math::vpu::GetVector4_Zero() );
+                    lbSelfIlluminationEnabled = false;
+                }
+
+                if ( !mbInReplay )
+                {
+                    CGS_ASSERT_STREAM_AT( rw::math::vpu::IsNormal3x3( lPartMatrix, 0.01f ),
+                                          "Part matrix is not normal" << lPartMatrix, CGS_ARTIST_FILE, 3627 );
+                }
+                if ( !mbInReplay )
+                {
+                    CGS_ASSERT_STREAM_AT( rw::math::vpu::IsOrthogonal3x3( lPartMatrix ),
+                                          "Part matrix is not orthogonal" << lPartMatrix, CGS_ARTIST_FILE, 3628 );
+                }
+
+                if ( !lbRenderDamagedCar && !DEBUG_mbOverrideDamage )
+                {
+                    liTechnique = lbUseZOnlyPath ? 2 : 1;
+                }
+                else
+                {
+                    liTechnique = lbUseZOnlyPath ? 3 : 0;
+                }
+
+                if ( lbUseZOnlyPath )
+                {
+                    lpModel->RenderZOnly( lpRenderParams->GetLOD(), lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList,
+                                          liTechnique, false, lpRenderParams->GetRenderDamageFlag() );
+                }
+                else
+                {
+                    lpModel->RenderModelOnly( lpRenderParams->GetLOD(), lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList,
+                                              liTransparentList, true, liTechnique, false, false, 0xFF, 0, 0, 0, 0,
+                                              lpRenderParams->GetRenderDamageFlag() );
+                }
+            }
+        }
+
+        // X360 only (0x822D0964..0x822D0F64): the cracked panes, each with its own fracture constants.
+        if ( lbRenderAttachedParts )
+        {
+            for ( u32 luGlass = 0; luGlass < lpCarGraphicsSpec->muShatteredGlassPartsCount; ++luGlass )
+            {
+                const BrnVehicle::ShatteredGlassPart* lpPart = &lpCarGraphicsSpec->GetShatteredGlassParts()[ luGlass ];
+                CGS_ASSERT_AT( lpPart != 0, "lpPart != NULL", CGS_ARTIST_FILE, 3701 );
+
+                const s32 liPane = static_cast< s32 >( lpPart->muBodyPartType ) - 16;
+                const f32 lfFracture = lpRenderParams->GetCrackedGlassFractureAmountN( liPane );
+                if ( ( lpRenderParams->GetRenderDamageFlag() & ( 1u << liPane ) ) != 0 && !( lfFracture > 1.0f ) )
+                {
+                    const f32 lfEqualisation = lpRenderParams->GetCrackedGlassEqualisationFactorN( liPane );
+                    SetGlassFractureConstants( lfFracture, lfEqualisation, lpRenderParams->GetCrackedGlassScaleFactorsN( liPane ),
+                                               KAV_GLASS_FRACTURE_UV_OFFSETS[ luGlass ] );
+
+                    Matrix44Affine lGlassMatrix = rw::math::vpu::Mult( lpCarGraphicsSpec->GetPartLocators()[ lpPart->muBodyPartIndex ], lBodyTransform );
+                    for ( s32 liDetachedPartEventIndex = 0; liDetachedPartEventIndex < lpRenderParams->GetDetachedPartQueue().GetLength();
+                          ++liDetachedPartEventIndex )
+                    {
+                        const DetachedPartRenderEvent* lpDetachedPart =
+                            &lpRenderParams->GetDetachedPartQueue().GetEvent( liDetachedPartEventIndex );
+                        if ( lpDetachedPart->miPartIndex == static_cast< s32 >( lpPart->muBodyPartIndex ) )
+                        {
+                            lGlassMatrix = lpDetachedPart->mTransform;
+                            break;
+                        }
+                    }
+
+                    if ( !lbRenderDamagedCar && !DEBUG_mbOverrideDamage )
+                    {
+                        liTechnique = lbUseZOnlyPath ? 2 : 1;
+                    }
+                    else
+                    {
+                        liTechnique = lbUseZOnlyPath ? 3 : 0;
+                    }
+
+                    if ( lbUseZOnlyPath )
+                    {
+                        lpPart->GetModel()->RenderZOnly( CgsGraphics::Model::E_STATE_LOD_0, lpDispatchFrame, lGlassMatrix, liModelOnlyDisplayList,
+                                                         liOpaqueList, liTechnique, false, 0 );
+                    }
+                    else
+                    {
+                        lpPart->GetModel()->RenderModelOnly( CgsGraphics::Model::E_STATE_LOD_0, lpDispatchFrame, lGlassMatrix, liModelOnlyDisplayList,
+                                                             liOpaqueList, liTransparentList, true, liTechnique, false, false, 0xFF, 0, 0, 0, 0, 0 );
+                    }
                 }
             }
         }
     }
 
+    // The wheels, all in one instanced draw.
+    if ( mbRenderWheels && lbRenderAttachedParts )
+    {
+        const CgsGraphics::Model* lpWheelModel = lpWheelGraphicsSpec->GetWheelModel();                      // :3726
+        CgsGraphics::Model::State lWheelLOD = static_cast< CgsGraphics::Model::State >(
+            rw::math::fpu::Max< s32 >( lpRenderParams->GetLOD(), CgsGraphics::Model::E_STATE_LOD_1 ) );     // :3727
+        u8 lu8Wheel;                                                                                        // :3728
+
+        if ( lpWheelModel )
+        {
+            if ( !lpWheelModel->DoesStateExist( lWheelLOD ) )
+            {
+                lWheelLOD = CgsGraphics::Model::E_STATE_LOD_1;
+            }
+
+            if ( lpWheelModel->DoesStateExist( lWheelLOD ) )
+            {
+                const int kiMaxWheelsPerCar = 4;                                                            // :3741
+                int liWheelInstancingCount = 0;                                                             // :3743
+                Matrix44Affine laWheelInstancingMatrixArray[ kiMaxWheelsPerCar ];                           // :3744
+                Vector4 laWheelInstancingStreamDataArray[ kiMaxWheelsPerCar ];                              // :3745
+                const Matrix44Affine* laWheelInstancingMatrixPointers[ kiMaxWheelsPerCar ] = { 0 };         // :3747
+                int liInstancingTechnique = 0;                                                              // :3749
+
+                for ( lu8Wheel = 0; lu8Wheel < giWheelsToRender; ++lu8Wheel )
+                {
+                    if ( lpRenderParams->GetWheelExists( lu8Wheel ) )
+                    {
+                        Matrix44Affine lWheelMatrix = rw::math::vpu::Mult( lpRenderParams->GetWheelScaleMatrix( lu8Wheel ),
+                                                                           lpRenderParams->GetWheelTransform( lu8Wheel ) );   // :3758
+                        Vector4 lvWheelBlur = rw::math::vpu::GetVector4_Zero();                             // :3761
+                        lvWheelBlur.SetX( rw::math::vpu::Min< VecFloat >( lpfWheelAngularVelocities[ lu8Wheel ] / KVF_BLURRED_WHEEL_VELOCITY,
+                                                                          rw::math::vpu::GetVecFloat_One() ) );
+                        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 25, lvWheelBlur );
+
+                        if ( lpfWheelAngularVelocities[ lu8Wheel ] < KVF_BLURRED_WHEEL_VELOCITY )
+                        {
+                            liInstancingTechnique = 1;
+                        }
+                        if ( lbUseZOnlyPath )
+                        {
+                            liInstancingTechnique = 2;
+                        }
+
+                        CGS_ASSERT_AT( rw::math::vpu::IsValid( lWheelMatrix ), "rw::math::IsValid(lWheelMatrix)", CGS_ARTIST_FILE, 3856 );
+
+                        laWheelInstancingMatrixArray[ liWheelInstancingCount ] = lWheelMatrix;
+                        laWheelInstancingStreamDataArray[ liWheelInstancingCount ] = lvWheelBlur;
+                        laWheelInstancingMatrixPointers[ liWheelInstancingCount ] = &laWheelInstancingMatrixArray[ liWheelInstancingCount ];
+                        ++liWheelInstancingCount;
+                    }
+                }
+
+                if ( liWheelInstancingCount > 0 )
+                {
+                    CGS_ASSERT_AT( lpWheelModel->GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER ),
+                                   "lpWheelModel->GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER)", CGS_ARTIST_FILE, 3867 );
+                    lpWheelModel->RenderModelOnly( lWheelLOD, lpDispatchFrame, laWheelInstancingMatrixArray[ 0 ], liModelOnlyDisplayList, liOpaqueList,
+                                                   liTransparentList, false, liInstancingTechnique, lbUseZOnlyPath, true, 0xFF, 0,
+                                                   liWheelInstancingCount, laWheelInstancingMatrixPointers, laWheelInstancingStreamDataArray, 0 );
+                }
+            }
+        }
+    }
 }
 
 void RaceCarEntityModule::Construct()

@@ -236,9 +236,9 @@ namespace BrnWorld
 
 // ARTIST image: byte_82CDB6B0 = 1, flt_82CDB6B4 = 2000.0f. Both have only their
 // RenderModel reader in the absolute-address scan; neither has a CRT-init writer.
-static bool sbDrawPropCircles = true;
+bool sbDrawPropCircles = true;
 
-static f32 sfPropCircleDrawDistance = 2000.0f;
+f32 sfPropCircleDrawDistance = 2000.0f;
 
 // =============================================================================
 // Layout tripwires for the ONE structural assumption this TU makes (never called).
@@ -4681,16 +4681,17 @@ PropEntityModule::RenderModel(
 {
     f32 lfDistanceSquared;                                                                                  // DWARF :2427
     s32 liLODCount;                                                                                         // :2428
-    CgsGraphics::Model::State leLodState = CgsGraphics::Model::E_STATE_LOD_0;                               // :2429
+    CgsGraphics::Model::State leLodState;                                                                   // :2429
 
     CGS_ASSERT_AT( lpModel != 0, "lpModel != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3008);
     CGS_ASSERT_AT( lpModel->GetNumLods() > 0, "lpModel->GetNumLods() > 0" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3009);
 
     f32 lfLodDistance;                                                                                      // :2434
 
-    lfDistanceSquared = rw::math::vpu::MagnitudeSquared( lCameraPosition - lpTransform->Pos() ) * lfLodDistanceZoomScale;
+    lfDistanceSquared = rw::math::vpu::MagnitudeSquared( lCameraPosition - lpTransform->Pos() ).GetFloat() * lfLodDistanceZoomScale;
 
     u32 luNumLods = lpModel->GetNumLods();                                                                  // :2446
+    leLodState = CgsGraphics::Model::E_STATE_LOD_0;
     lfLodDistance = lpModel->GetLodDistance( luNumLods - 1 );
     if ( mbOverrideLodDistances )
     {
@@ -4743,48 +4744,55 @@ PropEntityModule::RenderModel(
 
     CGS_ASSERT_AT( lpModel->DoesStateExist( leLodState ), "lpModel->DoesStateExist( leLodState )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3092);
 
-    if ( lpModel->GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER ) )
+    bool lbRenderThis = true;                                                                               // :2520
+    if ( lbRenderThis )
     {
-        CgsGraphics::ModelInstanceCollector::AddInstance( lpModel, lpTransform, leLodState );
-    }
-    else if ( lbUseZOnlyRendering )
-    {
-        // Both mesh lists take the opaque list (0x822C4D7C..0x822C4DB8).
-        lpModel->RenderModelOnly( leLodState, lpDispatchFrame, *lpTransform, liModelOnlyDisplayList, liOpaqueList, liOpaqueList,
-                                  true, E_TECHNIQUE_ZONLY, true, false, 0xFF, 0, 0, 0, 0, 0 );
-    }
-    else
-    {
-        WorldShaderTechnique leTechnique;                                                                   // :2550
-        if ( lbRenderingEnvironmentMap )
+        bool lbInstancing = lpModel->GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER );           // :2528
+        if ( lbInstancing )
         {
-            leTechnique = lpShaderLodInfo->GetEnvMapTechnique();
+            CgsGraphics::ModelInstanceCollector::AddInstance( lpModel, lpTransform, leLodState );
+        }
+        else if ( lbUseZOnlyRendering )
+        {
+            // Both mesh lists take the opaque list (0x822C4D7C..0x822C4DB8).
+            lpModel->RenderModelOnly( leLodState, lpDispatchFrame, *lpTransform, liModelOnlyDisplayList, liOpaqueList, liOpaqueList,
+                                      true, E_TECHNIQUE_ZONLY, true, false, 0xFF, 0, 0, 0, 0, 0 );
         }
         else
         {
-            leTechnique = lpShaderLodInfo->GetLodTechnique( lpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 )->mBoundingSphere,
-                                                            *lpTransform, lCameraPosition );
-        }
+            WorldShaderTechnique leTechnique;                                                                   // :2550
+            if ( lbRenderingEnvironmentMap )
+            {
+                leTechnique = lpShaderLodInfo->GetEnvMapTechnique();
+            }
+            else
+            {
+                leTechnique = lpShaderLodInfo->GetLodTechnique( lpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 )->mBoundingSphere,
+                                                                *lpTransform, lCameraPosition );
+            }
 
-        lpModel->RenderModelOnly( leLodState, lpDispatchFrame, *lpTransform, liModelOnlyDisplayList, liOpaqueList, liTransparentList,
-                                  true, leTechnique, false, false, 0xFF, 0, 0, 0, 0, 0 );
+            lpModel->RenderModelOnly( leLodState, lpDispatchFrame, *lpTransform, liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+                                      true, leTechnique, false, false, 0xFF, 0, 0, 0, 0, 0 );
+        }
     }
 
     // X360 only (0x822C50C4..0x822C52AC): the "draw bounding spheres" debug circles, one colour per LOD.
-    rw::RGBA laLodColours[5] =
+    // One entry per LOD state, LOD_0..LOD_15: ARTIST keeps 64 bytes for it (0xB0..0xEF of the frame) and sets the first five.
+    rw::RGBA laLodColours[CgsGraphics::Model::E_STATE_GAME_SPECIFIC_0] =
     {
-        rw::RGBA( 0, 255, 0, 255 ), rw::RGBA( 255, 0, 0, 255 ), rw::RGBA( 0, 0, 255, 255 ), rw::RGBA( 0, 255, 255, 255 ), rw::RGBA( 255, 255, 0, 255 )
+        rw::RGBA( 0, 255, 0, 255 ), rw::RGBA( 0, 0, 255, 255 ), rw::RGBA( 255, 0, 0, 255 ), rw::RGBA( 255, 255, 0, 255 ), rw::RGBA( 0, 255, 255, 255 )
     };
 
-    if ( mbDrawBoundingSpheres && rw::math::vpu::Magnitude( lCameraPosition - lpTransform->Pos() ) < sfPropCircleDrawDistance )
+    if ( mbDrawBoundingSpheres && rw::math::vpu::Magnitude( lCameraPosition - lpTransform->Pos() ).GetFloat() < sfPropCircleDrawDistance )
     {
         CgsDev::DebugInterface lDebugInterface;
         CgsDev::DebugRender& lrDebugRender = lDebugInterface.GetRender();
 
-        Vector3Plus lBoundingSphere = lpModel->GetRenderable( leLodState )->mBoundingSphere;
-        Vector3 lCentre = rw::math::vpu::TransformPoint( lBoundingSphere.GetVector3(), *lpTransform );
-        f32 lfRadius = lBoundingSphere.GetPlus() *
-            rw::math::vpu::Magnitude( rw::math::vpu::Max( rw::math::vpu::Max( lpTransform->xAxis, lpTransform->yAxis ), lpTransform->zAxis ) );
+        const Renderable* lpRenderable = lpModel->GetRenderable( leLodState );
+        VecFloat lScale = rw::math::vpu::Magnitude( rw::math::vpu::Max(
+            rw::math::vpu::Max( lpTransform->xAxis, lpTransform->yAxis ), lpTransform->zAxis ) );
+        Vector3 lCentre = rw::math::vpu::TransformPoint( lpRenderable->mBoundingSphere.GetVector3(), *lpTransform );
+        f32 lfRadius = lpRenderable->mBoundingSphere.GetPlus() * lScale;
 
         if ( sbDrawPropCircles )
         {

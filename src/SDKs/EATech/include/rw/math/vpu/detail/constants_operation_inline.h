@@ -58,6 +58,12 @@ namespace vpu
         return Vector4(__vspltisw(0));
     }
 
+    // DecFIGS declares it in this header; ARTIST RaceCarEntityModule::RenderRaceCar 0x822CFB34 loads the unit-axis register 0x82181510.
+    inline Vector4 GetVector4_YAxis()
+    {
+        return Vector4(detail::gJVector);
+    }
+
     // DecFIGS constants_operation_inline.h:227: the three rows from the zero register. ARTIST's start-up initializer of
     // BrnGui's gs33MaskAspectCorrectionMatrix 0x82C511F0 stores one vspltisw 0 three times.
     inline Matrix33 GetMatrix33_Zero()
