@@ -1697,6 +1697,7 @@ s32 RacingLineGenerator::GetNearSectionID(RacingLine* lpRacingLine, Vector2 lVPU
 void RacingLineGenerator::GetSimpleHermite(Vector2 lVertA, Vector2 lVertB, Vector2 lInVector, Vector2 lOutVector,
                                            VecFloat lfT, Vector2& lResult)
 {
+    // The conversions to f32 are read in place from the stack slot in ARTIST (from 0x827767F0): VecFloat::GetFloat.
     CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lVertA), "Bad in vector A in simple\n",
                          CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1806);
     CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lVertB), "Bad in vector B in simple\n",
@@ -1723,7 +1724,7 @@ void RacingLineGenerator::GetSimpleHermite(Vector2 lVertA, Vector2 lVertB, Vecto
     lResult = lVertA * h1 + lVertB * h2 + lInVector * h3 + lOutVector * h4;
 
     CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lResult),
-                         "NAN rsult in simple hermite : h1=" << (f32)h1 << " h2=" << (f32)h2 << " h3=" << (f32)h3
+                         "NAN rsult in simple hermite : h1=" << h1.GetFloat() << " h2=" << h2.GetFloat() << " h3=" << h3.GetFloat()
                          << " In=" << lInVector << " Out=" << lOutVector << "\n",
                          CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1826);
 }
@@ -1758,6 +1759,7 @@ void RacingLineGenerator::GetSimpleHermite(Vector2 lVertA, Vector2 lVertB, Vecto
 f32 RacingLineGenerator::GetIterativeHermite(Vector2 lVertA, Vector2 lVertB, Vector2 lInVector, Vector2 lOutVector,
                                              f32 lInterp, Vector2& lResult)
 {
+    // The conversions to f32 are read in place from the stack slot in ARTIST (from 0x82776D70): VecFloat::GetFloat.
     CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lVertA), "Bad in vector A\n",
                          CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1847);
     CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lVertB), "Bad in vector B\n",
@@ -1799,16 +1801,16 @@ f32 RacingLineGenerator::GetIterativeHermite(Vector2 lVertA, Vector2 lVertB, Vec
         VecFloat lNewInterp = rw::math::vpu::Dot(lVectorLine, lPointLine);
         VecFloat lError = lNewInterp - lInterp;
         CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lError),
-                             "'Error' is a NAN in iterative hermite lfBestGuess=" << (f32)lfBestGuess
+                             "'Error' is a NAN in iterative hermite lfBestGuess=" << lfBestGuess.GetFloat()
                              << " liIterate=" << liIterate << " lVectorLine=" << lVectorLine
-                             << " lPointLine=" << lPointLine << " lNewInterp=" << (f32)lNewInterp
+                             << " lPointLine=" << lPointLine << " lNewInterp=" << lNewInterp.GetFloat()
                              << " lInterp=" << lInterp << "\n",
                              CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1899);
 
         lfBestGuess -= lError * lErrorReduction;
         lfBestGuess = rw::math::vpu::Clamp(lfBestGuess, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
         CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lfBestGuess),
-                             "NAN in iterative hermite :Iteration" << liIterate << " lError " << (f32)lError
+                             "NAN in iterative hermite :Iteration" << liIterate << " lError " << lError.GetFloat()
                              << " vertA=" << lVertA << " vertB=" << lVertB << " In=" << lInVector
                              << " Out=" << lOutVector << " Result=" << lResult << "\n",
                              CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1906);
@@ -1821,7 +1823,7 @@ f32 RacingLineGenerator::GetIterativeHermite(Vector2 lVertA, Vector2 lVertB, Vec
     }
 
     GetSimpleHermite(lVertA, lVertB, lInVector, lOutVector, lfBestGuess, lResult);
-    return lfBestGuess;
+    return lfBestGuess.GetFloat();
 }
 
 // =================================================================================================

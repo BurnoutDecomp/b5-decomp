@@ -111,9 +111,9 @@ Timestep::Set(
 {
     // The scalar copies come from the VecFloats: ARTIST reads each back from its splatted register (0x82255438,
     // 0x82255448, 0x82255454), PS3 converts them with VecFloat::operator float at :103..:105.
-    mafTimestep[E_WORLD] = lWorldTimestep;
-    mafTimestep[E_WORLD_NO_SLOMO] = lWorldNoSlomoTimestep;
-    mafTimestep[E_GAME] = lGameTimestep;
+    mafTimestep[E_WORLD] = lWorldTimestep.GetFloat();
+    mafTimestep[E_WORLD_NO_SLOMO] = lWorldNoSlomoTimestep.GetFloat();
+    mafTimestep[E_GAME] = lGameTimestep.GetFloat();
     maVecFloatTimestep[E_WORLD] = lWorldTimestep;
     maVecFloatTimestep[E_WORLD_NO_SLOMO] = lWorldNoSlomoTimestep;
     maVecFloatTimestep[E_GAME] = lGameTimestep;

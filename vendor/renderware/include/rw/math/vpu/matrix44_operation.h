@@ -230,7 +230,9 @@ namespace vpu
     // the splatted angles (three `vrfin` range reductions per matrix), the four products cc / cs / sc / ss, and the sixteen elements written
     // through the stack. Element formulas measured from that block: xAxis = (cj*ch, cj*sh, -sj), yAxis = (sj*sc - cs, sj*ss + cc, cj*si),
     // zAxis = (sj*cc + ss, sj*cs - sc, cj*ci). The inline XMVectorSinCos behind SinCos needs XM_NO_MISALIGNED_VECTOR_ACCESS (XMINLINE =
-    // __forceinline); the Lion library sets it in build_x360.py PATH_FLAGS.
+    // __forceinline); the Lion library sets it in build_x360.py PATH_FLAGS. The body is Matrix44AffineFromEulerXYZ's (DWARF locals cc, cs, sc,
+    // ss, zero there); the DWARF of this one lists the PS3's vector form. Each element is read in place from its stack slot
+    // (0x82910964..0x82910A64), which is VecFloat::GetFloat and not the union copy of operator float.
     __forceinline Matrix44 Matrix44FromEulerXYZ(Vector3::InParam euler)
     {
         VecFloat ci, cj, ch, si, sj, sh;
@@ -238,10 +240,17 @@ namespace vpu
         SinCos(euler.GetY(), sj, cj);
         SinCos(euler.GetZ(), sh, ch);
 
-        return Matrix44(static_cast<f32>(cj * ch), static_cast<f32>(cj * sh), static_cast<f32>(-sj), 0.0f,
-                        static_cast<f32>(sj * (si * ch) - ci * sh), static_cast<f32>(sj * (si * sh) + ci * ch), static_cast<f32>(cj * si), 0.0f,
-                        static_cast<f32>(sj * (ci * ch) + si * sh), static_cast<f32>(sj * (ci * sh) - si * ch), static_cast<f32>(cj * ci), 0.0f,
-                        0.0f, 0.0f, 0.0f, 1.0f);
+        VecFloat cc = ci * ch;
+        VecFloat cs = ci * sh;
+        VecFloat sc = si * ch;
+        VecFloat ss = si * sh;
+
+        const VecFloat zero(0.0f);
+        const VecFloat one(1.0f);
+        return Matrix44((cj * ch).GetFloat(), (cj * sh).GetFloat(), (-sj).GetFloat(), zero.GetFloat(),
+                        (sj * sc - cs).GetFloat(), (sj * ss + cc).GetFloat(), (cj * si).GetFloat(), zero.GetFloat(),
+                        (sj * cc + ss).GetFloat(), (sj * cs - sc).GetFloat(), (cj * ci).GetFloat(), zero.GetFloat(),
+                        zero.GetFloat(), zero.GetFloat(), zero.GetFloat(), one.GetFloat());
     }
 } // namespace vpu
 } // namespace math

@@ -559,12 +559,13 @@ void PlaceOnTrackManager::GetValuesForCarSelect(
 void GetRandomVector( CgsNumeric::Random& lRandom, Vector3& lResult,
                       const Vector3& lSource, const Vector3& lBias )
 {
+    // The conversions to f32 are read in place from the stack slot in ARTIST (from 0x822BE3AC): VecFloat::GetFloat.
     // DecFIGS BrnPlaceOnTrackManager.cpp:418..: lRandomVec (:420) built through Vector3::Set from the three
     // RandomFloat(-bias, +bias) draws (VecFloatRef operator- on each axis), then lResult = lSource + lRandomVec.
     Vector3 lRandomVec;
-    lRandomVec.Set( lRandom.RandomFloat( -lBias.X(), lBias.X() ),
-                    lRandom.RandomFloat( -lBias.Y(), lBias.Y() ),
-                    lRandom.RandomFloat( -lBias.Z(), lBias.Z() ) );
+    lRandomVec.Set( lRandom.RandomFloat( (-lBias.X()).GetFloat(), lBias.X() ),
+                    lRandom.RandomFloat( (-lBias.Y()).GetFloat(), lBias.Y() ),
+                    lRandom.RandomFloat( (-lBias.Z()).GetFloat(), lBias.Z() ) );
     lResult = lSource + lRandomVec;
 }
 

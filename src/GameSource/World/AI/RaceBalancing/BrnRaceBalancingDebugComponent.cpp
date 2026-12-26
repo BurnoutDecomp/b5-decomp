@@ -362,14 +362,15 @@ void RaceBalancingDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lp
 void RaceBalancingDebugComponent::DrawGraphFrame(CgsDev::Debug2DImmediateRender* lpDisplay, Vector2 lPosition, Vector2 lSize,
                                                  const char* lpcXAxisLabel, const char* lpcYAxisLabel)
 {
+    // The conversions to f32 are read in place from the stack slot in ARTIST (from 0x827747F8): VecFloat::GetFloat.
     lpDisplay->DrawLine(lPosition, Vector2(lPosition.X() + lSize.X(), lPosition.Y()), rw::RGBA(255, 255, 255, 255));
     lpDisplay->DrawLine(lPosition, Vector2(lPosition.X(), lPosition.Y() - lSize.Y()), rw::RGBA(255, 255, 255, 255));
-    lpDisplay->DrawBox(lPosition.X(), lPosition.Y(), lPosition.X() + lSize.X(), lPosition.Y() - lSize.Y(),
+    lpDisplay->DrawBox(lPosition.X(), lPosition.Y(), (lPosition.X() + lSize.X()).GetFloat(), (lPosition.Y() - lSize.Y()).GetFloat(),
                        rw::RGBA(255, 255, 255, 64));
 
     // The labels: 50.0f (0x820C4244), 10.0f (0x820C4150) and 100.0f (0x820C3FAC) from the origin, size 16.0f (0x82004000).
-    lpDisplay->DrawText(lpcXAxisLabel, lPosition.X() + 50.0f, lPosition.Y() + 10.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
-    lpDisplay->DrawText(lpcYAxisLabel, lPosition.X() - 50.0f, lPosition.Y() - 100.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawText(lpcXAxisLabel, (lPosition.X() + 50.0f).GetFloat(), (lPosition.Y() + 10.0f).GetFloat(), 16.0f, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawText(lpcYAxisLabel, (lPosition.X() - 50.0f).GetFloat(), (lPosition.Y() - 100.0f).GetFloat(), 16.0f, rw::RGBA(255, 255, 255, 255));
 }
 
 // ====================================================================================================

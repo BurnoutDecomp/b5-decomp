@@ -289,6 +289,7 @@ namespace BrnWorld
     // decompiler artifacts (confirmed against the sibling RoadRules/Trigger reconstructions).
     void PVSDebugComponent::RenderCollisionZones(CgsDev::Debug2DImmediateRender* lpRenderer)
     {
+        // The conversions to f32 are read in place from the stack slot in ARTIST (from 0x827C760C): VecFloat::GetFloat.
         s32 liI;
 
         Vector2 lScreenSize   = lpRenderer->GetVirtualScreenSize();
@@ -323,7 +324,7 @@ namespace BrnWorld
                 CgsCore::SPrintf(lacTemp, sizeof(lacTemp), "%d", lpCollisionZone->GetZoneNumber());
 
                 f32 lrTextWidth = lpRenderer->CalcTextWidth(lacTemp, KR_BOUNDING_SPHERE_TEXT_SIZE);
-                lpRenderer->DrawText(lacTemp, lSpherePos2D.X() - lrTextWidth * 0.5f, lSpherePos2D.Y() - 10.0f, KR_BOUNDING_SPHERE_TEXT_SIZE, lColour);
+                lpRenderer->DrawText(lacTemp, (lSpherePos2D.X() - lrTextWidth * 0.5f).GetFloat(), (lSpherePos2D.Y() - 10.0f).GetFloat(), KR_BOUNDING_SPHERE_TEXT_SIZE, lColour);
             }
         }
 

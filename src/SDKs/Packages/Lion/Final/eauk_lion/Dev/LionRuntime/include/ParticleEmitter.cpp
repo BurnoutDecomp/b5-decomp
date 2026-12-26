@@ -1540,8 +1540,8 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     // ---- 5. DO_RADIAL (asm 0x829102B0..0x82910388) -----------------------------------------
     // The acceleration the integrate below uses. Normally the nucleus's own; under DO_RADIAL it
     // is redirected onto the random axis with everything else.
-    // DWARF :1458 `Vector3Plus lvAcc`: the acceleration the integrate below uses (the plus lane carries the particle age
-    // into the evaluator call, `vrlimi128` 0x829103A0). v126 holds it for the whole function.
+    // DWARF :1458 `Vector3Plus lvAcc`: the acceleration the integrate below uses. Only SetVector3 writes it, so its plus lane is
+    // never set: ARTIST inserts the lane of its unwritten stack slot (0x82910320 / 0x82910398 read 0x70(r1), then `vrlimi128`).
     rw::math::vpu::Vector3Plus lvAcc;
     if ((lpBhv.mFlags & cParticleBehaviour::E_DO_RADIAL) != 0)
     {
@@ -1553,13 +1553,17 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
         // The draw is Build(Vector3&, Vector3, Vector3) (DWARF ParticleRandomSeed.h:107); only its xyz lanes are read.
         // They are BrnEffects::Utils::K_VECTOR3_MINUS_ONE (unk_82FAB7B0) and K_VECTOR3_TWO (unk_82FAC140), DWARF
         // BrnEffectsUtils.h:46/:47, defined in BrnEffectsUtils.cpp:40/:41 (CRT slots 0x82CD02B8 / 0x82CD02BC).
+        // DWARF :1466 lRad, lRadBase, lRadRand (PS3 :1469 / :1470 load the two constants).
+        rw::math::vpu::Vector3 lRad;
+        rw::math::vpu::Vector3 lRadBase;
         rw::math::vpu::Vector3 lRadRand;
-        aSeed.Build(lRadRand, BrnEffects::Utils::K_VECTOR3_MINUS_ONE, BrnEffects::Utils::K_VECTOR3_TWO);
-
+        lRadBase = BrnEffects::Utils::K_VECTOR3_MINUS_ONE;
+        lRadRand = BrnEffects::Utils::K_VECTOR3_TWO;
+        aSeed.Build(lRad, lRadBase, lRadRand);
         // asm 0x8291031C..0x8291035C -- the axis is the per-lane PRODUCT of the draw and the particle's velocity, then
         // normalised (vmsum3fp128 + vrsqrtefp + two NR steps = Normalize).
-        const rw::math::vpu::Vector3 lRad = rw::math::vpu::Normalize(lRadRand * lSimulatedParticle.mVel.GetVector3());
-
+        lRad *= lSimulatedParticle.mVel.GetVector3();
+        lRad = rw::math::vpu::Normalize(lRad);
         // asm 0x82910360..0x82910384. mRingRadius is a vector, so the offset is per-lane; the velocity and the
         // acceleration are then scaled by the same axis, again per-lane. Every store re-inserts the destination's own
         // plus lane (`vrlimi128 ..., 1, 0` = SetVector3).
@@ -1568,13 +1572,11 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
         lSimulatedParticle.mVel.SetVector3(lSimulatedParticle.mVel.GetVector3() * lRad);
 
         lvAcc.SetVector3(lSimulatedParticle.mAcc.GetVector3() * lRad);
-        lvAcc.SetPlus(lvfParticleAge);
     }
     else
     {
         // asm 0x82910390..0x829103A0.
-        lvAcc = lSimulatedParticle.mAcc;
-        lvAcc.SetPlus(lvfParticleAge);
+        lvAcc.SetVector3(lSimulatedParticle.mAcc.GetVector3());
     }
 
     // ---- 6/7. the position evaluator, or the integrate (asm 0x829103A4..0x82910418) --------
@@ -1586,11 +1588,12 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
         // reference would have consumed a GPR and none is set), the two scalars in f1/f2, and
         // the console DISCARDS the result and skips the integrate entirely. Reproduced as it
         // is: an attached evaluator owns the particle's motion.
-        p_position_evaluator->Evaluate(lvfParticleAge,
-                                       lRenderedParticle.mvTimeScaleAndLifeScale.GetY(),
-                                       lSimulatedParticle.mPos,
+        // The age is read in place from its stack slot (0x829103A8, once for all four calls): VecFloat::GetFloat.
+        p_position_evaluator->Evaluate(lSimulatedParticle.mPos,
                                        lSimulatedParticle.mVel,
-                                       lvAcc);
+                                       lvAcc,
+                                       lvfParticleAge.GetFloat(),
+                                       lRenderedParticle.mvTimeScaleAndLifeScale.GetY());
     }
     else
     {
@@ -1646,8 +1649,8 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
 
         // asm 0x8291050C / 0x82910518 -- integrate the offset rotation exactly as RotationBehaviour::Process
         // integrates the particle's own.
-        lRot = lRot + lRotVel * lvfScaledDeltaTime;
-        lRotVel = lRotVel + lRotAcc * lvfScaledDeltaTime;
+        lRot += lRotVel * lvfScaledDeltaTime;
+        lRotVel += lRotAcc * lvfScaledDeltaTime;
 
         // asm 0x8291051C..0x82910AAC -- the first matrix, applied to the nucleus position.
         lMat = Matrix44FromEulerXYZ(lRot);
@@ -1675,19 +1678,19 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     // different function.
     if ((lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEX) != 0 && lpBhv.mpWaveFormX != 0)
     {
-        const f32 lWave = lpBhv.mpWaveFormX->Evaluate(lvfParticleAge);
+        f32 lWave = lpBhv.mpWaveFormX->Evaluate(lvfParticleAge.GetFloat());
         lOffsetPos.SetX(lSimulatedParticle.mPos.GetX() * lWave);
         lRenderedParticle.mPos1.SetX(lRenderedParticle.mPos1.GetX() * lWave);
     }
     if ((lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEY) != 0 && lpBhv.mpWaveFormY != 0)
     {
-        const f32 lWave = lpBhv.mpWaveFormY->Evaluate(lvfParticleAge);
+        f32 lWave = lpBhv.mpWaveFormY->Evaluate(lvfParticleAge.GetFloat());
         lOffsetPos.SetY(lSimulatedParticle.mPos.GetY() * lWave);
         lRenderedParticle.mPos1.SetY(lRenderedParticle.mPos1.GetY() * lWave);
     }
     if ((lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEZ) != 0 && lpBhv.mpWaveFormZ != 0)
     {
-        const f32 lWave = lpBhv.mpWaveFormZ->Evaluate(lvfParticleAge);
+        f32 lWave = lpBhv.mpWaveFormZ->Evaluate(lvfParticleAge.GetFloat());
         lOffsetPos.SetZ(lSimulatedParticle.mPos.GetZ() * lWave);
         lRenderedParticle.mPos1.SetZ(lRenderedParticle.mPos1.GetZ() * lWave);
     }
@@ -1971,8 +1974,8 @@ void cParticleEmitter::Emit(cParticleRandomSeed& aSeed,
     {
         ParentMatrixCurrentBuild(lMat, aTime, mDt, lCurrentLocatorTime);
         lPos = lMat.GetAxisW();
-        lVel = mParentVel;
         lPos += mParentVel * aTime.GetTimeDiffSeconds(mParentTime);
+        lVel = mParentVel;   // DWARF lists this operator= after operator+=
     }
     else
     {

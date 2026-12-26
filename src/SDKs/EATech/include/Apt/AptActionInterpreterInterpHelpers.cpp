@@ -479,13 +479,11 @@ void AptActionInterpreter::callFunction(AptValue* pScope, AptValue* pFunction, i
         mConstantPool = mpCurrentFunction->GetConstantPool();
 
         // 0x82AE3CF4: a function bound to an undefined CIH, or to a dead / zombie one, is reduced.
-        AptValue* const lpCIH = mpCurrentFunction->GetCIH();
-        AptCIH* const lpCIHNode = static_cast<AptCIH*>(lpCIH);
-        if (lpCIH->getIsDefined()
-            && (!lpCIH->isCIH()
-                || (lpCIHNode->GetCIHState() != 3
-                    && !(lpCIHNode->GetCharacterInst()->GetTypeTag() == 0xF && lpCIHNode->GetCIHState() == 0)
-                    && !(lpCIHNode->GetCharacterInst()->GetTypeTag() == 0xF && lpCIHNode->GetCIHState() == 1))))
+        if (mpCurrentFunction->GetCIH()->getIsDefined()
+            && (!mpCurrentFunction->GetCIH()->isCIH()
+                || (static_cast<AptCIH*>(mpCurrentFunction->GetCIH())->GetCIHState() != 3
+                    && !(static_cast<AptCIH*>(mpCurrentFunction->GetCIH())->GetCharacterInst()->GetTypeTag() == 0xF && static_cast<AptCIH*>(mpCurrentFunction->GetCIH())->GetCIHState() == 0)
+                    && !(static_cast<AptCIH*>(mpCurrentFunction->GetCIH())->GetCharacterInst()->GetTypeTag() == 0xF && static_cast<AptCIH*>(mpCurrentFunction->GetCIH())->GetCIHState() == 1))))
         {
             // 0x82AE3D74: push the scope on the CIH / target stack and take a reference on it and on the function.
             thisStack.push(pScope);

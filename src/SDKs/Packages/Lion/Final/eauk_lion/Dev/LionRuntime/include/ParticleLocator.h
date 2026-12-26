@@ -72,11 +72,12 @@
 // for what the interface's own name says it does.
 struct iLionPosEvaluator
 {
-    virtual void Evaluate(f32 afParticleAge,
-                          f32 afLifeFraction,
-                          rw::math::vpu::Vector3Plus avPos,
+    // The vectors come first: ARTIST loads the age before the velocity (0x829103CC / 0x829103D0), which only this order gives.
+    virtual void Evaluate(rw::math::vpu::Vector3Plus avPos,
                           rw::math::vpu::Vector3Plus avVel,
-                          rw::math::vpu::Vector3Plus avAcc) = 0;
+                          rw::math::vpu::Vector3Plus avAcc,
+                          f32 afParticleAge,
+                          f32 afLifeFraction) = 0;
 };
 
 // cVector now comes from its real home, eauk_common/Maths/Vector.h (included above);

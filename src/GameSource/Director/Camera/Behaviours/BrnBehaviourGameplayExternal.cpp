@@ -605,6 +605,7 @@ void BehaviourGameplayExternal::InterpolateLastPlayerTransform(const Matrix44Aff
                                                                ::VecFloat lvfPlayerSpeed,
                                                                ::VecFloat lvfTimeStep)
 {
+    // The conversions to f32 are read in place from the stack slot in ARTIST (from 0x82224BF0): VecFloat::GetFloat.
     // Locals are the DWARF's (.cpp:579..:590).
     ::VecFloat lvfOutAngle = rw::math::vpu::AngleBetweenVectors(lPlayerTransform.zAxis, mLastPlayerTransform.zAxis);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lvfOutAngle), "IsValid( lvfOutAngle )", CGS_ARTIST_FILE, 654);
@@ -617,8 +618,8 @@ void BehaviourGameplayExternal::InterpolateLastPlayerTransform(const Matrix44Aff
     ::VecFloat lvfAngleToRotateClamped = rw::math::vpu::Clamp(lvfAngleToRotate, KVF_LAST_PLAYER_TRANSFORM_MIN_INTERP, KVF_LAST_PLAYER_TRANSFORM_MAX_INTERP);
     lvfSpeedMod = lvfAngleToRotateClamped / rw::math::vpu::Max(lvfOutAngle, KVF_LAST_PLAYER_TRANSFORM_MIN_DIV_ANGLE);
     CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvfSpeedMod),
-        "lvfSpeedMod: " << static_cast<f32>(lvfSpeedMod) << " lvfAngleToRotate: " << static_cast<f32>(lvfAngleToRotate)
-                        << " lvfAngleToRotateClamped: " << static_cast<f32>(lvfAngleToRotateClamped) << "\n",
+        "lvfSpeedMod: " << lvfSpeedMod.GetFloat() << " lvfAngleToRotate: " << lvfAngleToRotate.GetFloat()
+                        << " lvfAngleToRotateClamped: " << lvfAngleToRotateClamped.GetFloat() << "\n",
         CGS_ARTIST_FILE, 666);
 
     mLastPlayerTransform = rw::math::vpu::SLerp(mLastPlayerTransform, lPlayerTransform,
