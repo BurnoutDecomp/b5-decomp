@@ -140,7 +140,7 @@ public:
     static const f32 sTwoToNegativeQuarterPower[256];    // ARTIST 0x8214D718
     static const f32 sToPowerOf4over3[8207];             // ARTIST 0x8214DB18
     static const SBI sfBandIndex[9];
-    static AntiAliasCoefficients sAntiAliasCoefficients;
+    static const AntiAliasCoefficients sAntiAliasCoefficients;
     static const f32 *spTwoToNegativeQuarterPower2;   // PDB: the gain table's unit entry (&sTwoToNegativeQuarterPower[45])
 
     Layer3Temp *mpTemp;                  // +0x54

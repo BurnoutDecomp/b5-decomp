@@ -335,11 +335,11 @@ RestartLoop:   // label in the audio library's symbols; the camera state is sear
                 if (lfDist1 > lfMax1)
                     lfDist1 = lfMax1;
 
-                int laiDist[2];
-                laiDist[0] = static_cast<int>(((lfDist0 - lfMin0) / (lfMax0 - lfMin0)) * 32767.0f /* 0x820AD310 */);
-                laiDist[1] = static_cast<int>(((lfDist1 - lfMin1) / (lfMax1 - lfMin1)) * 32767.0f /* 0x820AD310 */);
+                int qDist[2];
+                qDist[0] = static_cast<int>(((lfDist0 - lfMin0) / (lfMax0 - lfMin0)) * 32767.0f /* 0x820AD310 */);
+                qDist[1] = static_cast<int>(((lfDist1 - lfMin1) / (lfMax1 - lfMin1)) * 32767.0f /* 0x820AD310 */);
                 lrpUnique->q15Rolloff =
-                    NFSMixShape::GetAzimShapeOutput(liCurve0, liCurve1, laiDist, liRatio);
+                    NFSMixShape::GetAzimShapeOutput(liCurve0, liCurve1, qDist, liRatio);
                 lrpUnique->dBRolloff =
                     NFSMixShape::GetdBFromQ15(lrpUnique->q15Rolloff);
 

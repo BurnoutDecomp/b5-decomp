@@ -114,7 +114,7 @@ public:
     static const u8 sHuffTableLinearBits[32];                   // ARTIST 0x82159290
     static const f32 sToPowerOf4over3Coefficients0To31[32];     // ARTIST 0x821597C8
     static HuffCountTable sHuffCountTables[2];                  // ARTIST 0x82F89378
-    static AntiAliasCoefficients sAntiAliasCoefficients;
+    static const AntiAliasCoefficients sAntiAliasCoefficients;
 
     CMpegLayer3Base();
     virtual ~CMpegLayer3Base();

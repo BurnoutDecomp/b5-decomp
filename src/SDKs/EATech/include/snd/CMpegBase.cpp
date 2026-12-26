@@ -116,15 +116,16 @@ s32 CMpegBase::ProcessHeader(u32 hdr)
         mucIsMpeg25 = 1;
     }
 
+    const s32 sampleRateBits = (hdr >> 10) & 3; // read before the test (ARTIST 0x82B74AC4)
     if (mucIsMpeg25)
     {
-        mucSampleRateIndex = static_cast<u8>(6 + ((hdr >> 10) & 3));
-        sfreq = mucSampleRateIndex;
+        mucSampleRateIndex = static_cast<u8>(6 + sampleRateBits);
+        sfreq = static_cast<u8>(6 + sampleRateBits);
     }
     else
     {
-        mucSampleRateIndex = static_cast<u8>(((hdr >> 10) & 3) + mucIsLsf * 3);
-        sfreq = static_cast<u8>(((hdr >> 10) & 3) + (mucIsLsf ? 3 : 0));
+        mucSampleRateIndex = static_cast<u8>(sampleRateBits + mucIsLsf * 3);
+        sfreq = static_cast<u8>(sampleRateBits + (mucIsLsf ? 3 : 0));
     }
 
     mucChannelCount = mucMode == 3 ? 1 : 2;
@@ -137,7 +138,7 @@ s32 CMpegBase::ProcessHeader(u32 hdr)
     miBitRate = tabsel_123[mucIsLsf][mucLayerValue - 1][mucBitRateIndex];
     if (mucLayerValue == 1)
     {
-        miFrameSize = (miBitRate * 12000 / static_cast<s32>(muSampleRate) + mucPaddingBit) * 4;
+        miFrameSize = (miBitRate * 12000 / static_cast<s32>(muSampleRate) + mucPaddingBit) * 4 - 4;
     }
     else
     {
@@ -146,8 +147,8 @@ s32 CMpegBase::ProcessHeader(u32 hdr)
             miFrameSize >>= 1;
         if (mucPaddingBit)
             ++miFrameSize;
+        miFrameSize -= 4;
     }
-    miFrameSize -= 4;
     return 0;
 }
 

@@ -147,12 +147,20 @@ static void ScaleSamples(f32 *pSamples, f32 scale, s32 numSamples)
 }
 
 // Three 12-point IMDCTs of one short-block sub-band, one per window, each windowed and overlap-added at row 6, 12 or 18
-// of output (PDB Snd::Imdct12X1; ARTIST 0x82B78748 and its twin 0x82B8D470). input holds the windows' lines interleaved.
+// of output (PDB Snd::Imdct12X1; ARTIST 0x82B78748). input holds the windows' lines interleaved. Not exact yet: ARTIST subtracts tmp3 from
+// save later and keeps the copy of tmp3 in tmp0's register.
 static void Imdct12X1(f32 (*input)[4], f32 (*output)[4])
 {
-    for (s32 i = 0; i < 36; ++i)
-        output[i][0] = 0.0f;
+    for (s32 i = 0; i < 36; i += 4)
+    {
+        output[i][0] = output[i + 1][0] = output[i + 2][0] = output[i + 3][0] = 0.0f;
+    }
 
+    f32 tmp0, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10, tmp11;
+    f32 save;
+    f32 pp1;
+    f32 pp2;
+    f32 sum;
     s32 offset = 0;
     for (s32 i = 0; i < 3; ++i)
     {
@@ -168,20 +176,20 @@ static void Imdct12X1(f32 (*input)[4], f32 (*output)[4])
         input[9 + i][0] += input[3 + i][0];
 
         // 3-point IDCT on the even indices.
-        f32 pp2 = input[12 + i][0] * 0.5f;       // 0x82001DA0
-        f32 pp1 = input[6 + i][0] * 0.8660254f;  // 0x821564CC
-        f32 sum = input[0 + i][0] + pp2;
-        f32 tmp1 = input[0 + i][0] - input[12 + i][0];
-        f32 tmp0 = sum + pp1;
-        f32 tmp2 = sum - pp1;
+        pp2 = input[12 + i][0] * 0.5f;       // 0x82001DA0
+        pp1 = input[6 + i][0] * 0.8660254f;  // 0x821564CC
+        sum = input[0 + i][0] + pp2;
+        tmp1 = input[0 + i][0] - input[12 + i][0];
+        tmp0 = sum + pp1;
+        tmp2 = sum - pp1;
 
         // 3-point IDCT on the odd indices.
         pp2 = input[15 + i][0] * 0.5f;
-        pp1 = input[9 + i][0] * 0.8660254f;
-        sum = input[3 + i][0] + pp2;
-        f32 tmp4 = input[3 + i][0] - input[15 + i][0];
-        f32 tmp5 = sum + pp1;
-        f32 tmp3 = sum - pp1;
+        pp1 = input[9 + i][0] * 0.8660254f; // 0x821564CC
+        tmp3 = input[3 + i][0] + pp2;
+        tmp4 = input[3 + i][0] - input[15 + i][0];
+        tmp5 = tmp3 + pp1;
+        tmp3 -= pp1;
 
         // Twiddle factors on the odd indices.
         tmp3 *= 1.9318516f;  // 0x821564D0
@@ -189,7 +197,7 @@ static void Imdct12X1(f32 (*input)[4], f32 (*output)[4])
         tmp5 *= 0.5176381f;  // 0x821564D4
 
         // Output butterflies on the two 3-point IDCTs.
-        f32 save = tmp0;
+        save = tmp0;
         tmp0 += tmp5;
         tmp5 = save - tmp5;
         save = tmp1;
@@ -208,19 +216,19 @@ static void Imdct12X1(f32 (*input)[4], f32 (*output)[4])
         tmp5 *= 3.830649f;   // 0x821564E4
 
         // The 12-point modified IDCT times the short window.
-        f32 tmp8 = tmp0 * -0.7933533f;    // 0x821564E8
-        f32 tmp9 = tmp0 * -0.6087614f;    // 0x821564EC
-        f32 tmp7 = tmp1 * -0.9238795f;    // 0x821564F0
-        f32 tmp10 = tmp1 * -0.38268343f;  // 0x821564F4
-        f32 tmp6 = tmp2 * -0.9914449f;    // 0x821564F8
-        f32 tmp11 = tmp2 * -0.13052619f;  // 0x821564FC
-        tmp0 = tmp3;
-        tmp1 = tmp4 * 0.38268343f;        // 0x82156500
-        tmp2 = tmp5 * 0.6087614f;         // 0x82156508
-        tmp3 = tmp5 * -0.7933533f;
-        tmp4 *= -0.9238795f;
-        tmp5 = tmp0 * -0.9914449f;
-        tmp0 *= 0.13052619f;              // 0x82156504
+        tmp8 = -tmp0 * 0.7933533f;    // 0x821564E8
+        tmp9 = -tmp0 * 0.6087614f;    // 0x821564EC
+        tmp10 = -tmp1 * 0.38268343f;  // 0x821564F4
+        tmp7 = -tmp1 * 0.9238795f;    // 0x821564F0
+        tmp6 = -tmp2 * 0.9914449f;    // 0x821564F8
+        tmp11 = -tmp2 * 0.13052619f;  // 0x821564FC
+        tmp0 = tmp3 * 0.13052619f;    // 0x82156504
+        tmp1 = tmp4 * 0.38268343f;    // 0x82156500
+        tmp2 = tmp5 * 0.6087614f;     // 0x82156508
+        save = tmp3;
+        tmp3 = -tmp5 * 0.7933533f; // 0x821564E8
+        tmp4 = -tmp4 * 0.9238795f; // 0x821564F0
+        tmp5 = -save * 0.9914449f; // 0x821564F8
 
         if (offset == 0)
         {
@@ -271,9 +279,9 @@ static void Imdct12X1(f32 (*input)[4], f32 (*output)[4])
     }
 }
 
-// 36-point IMDCT of one sub-band (PDB Snd::Imdct36X1; ARTIST 0x82B78B18 and its twin 0x82B8D840): input aliasing, two 9-point
-// IDCTs on the even and odd lines, the butterflies between them, then the window. The literals are the cosines of the
-// 9-point IDCT (0x82156524..0x8215653C).
+// 36-point IMDCT of one sub-band (PDB Snd::Imdct36X1; ARTIST 0x82B78B18): input aliasing, two 9-point IDCTs on the even and the odd
+// lines, the butterflies between them, then the window. The first sum of each IDCT half is made term by term (each has its own
+// evaluation order in ARTIST, which one expression loses).
 static void Imdct36X1(f32 (*input)[4], f32 (*output)[4], const f32* window)
 {
     input[17][0] += input[16][0];
@@ -304,34 +312,46 @@ static void Imdct36X1(f32 (*input)[4], f32 (*output)[4], const f32* window)
     input[3][0] += input[1][0];
 
     // 9-point IDCT on the even indices.
-    const f32 i0 = input[0][0] * 2.0f; // 0x82001D9C
+    const f32 i0 = input[0][0] * 2.0f;
     const f32 i0p12 = i0 + input[12][0];
-    const f32 tmp0 = i0p12 + input[4][0] * 1.8793852f + input[8][0] * 1.5320889f + input[16][0] * 0.34729636f;
+    f32 tmp0 = input[4][0] * 1.8793852f; // 0x8215653C
+    tmp0 += input[8][0] * 1.5320889f; // 0x82156534
+    tmp0 += input[16][0] * 0.34729636f; // 0x82156538
+    tmp0 += i0p12;
     const f32 tmp1 = i0 + input[4][0] - input[8][0] - input[12][0] - input[12][0] - input[16][0];
-    const f32 tmp2 = i0p12 - input[4][0] * 0.34729636f - input[8][0] * 1.8793852f + input[16][0] * 1.5320889f;
-    const f32 tmp3 = i0p12 - input[4][0] * 1.5320889f + input[8][0] * 0.34729636f - input[16][0] * 1.8793852f;
+    const f32 tmp2 = i0p12 - input[4][0] * 0.34729636f - input[8][0] * 1.8793852f + input[16][0] * 1.5320889f; // 0x82156538, 0x8215653C, 0x82156534
+    const f32 tmp3 = i0p12 - input[4][0] * 1.5320889f + input[8][0] * 0.34729636f - input[16][0] * 1.8793852f; // 0x82156534, 0x82156538, 0x8215653C
     const f32 tmp4 = input[0][0] - input[4][0] + input[8][0] - input[12][0] + input[16][0];
 
     const f32 i6 = input[6][0] * 1.7320508f; // 0x82156528
-    const f32 tmp0_ = input[2][0] * 1.9696155f + i6 + input[10][0] * 1.2855753f + input[14][0] * 0.6840403f;
-    const f32 tmp1_ = (input[2][0] - input[10][0] - input[14][0]) * 1.7320508f;
-    const f32 tmp2_ = input[2][0] * 1.2855753f - i6 - input[10][0] * 0.6840403f + input[14][0] * 1.9696155f;
-    const f32 tmp3_ = input[2][0] * 0.6840403f - i6 + input[10][0] * 1.9696155f - input[14][0] * 1.2855753f;
+    f32 tmp0_ = input[2][0] * 1.9696155f; // 0x82156530
+    tmp0_ += i6;
+    tmp0_ += input[10][0] * 1.2855753f; // 0x8215652C
+    tmp0_ += input[14][0] * 0.6840403f; // 0x82156524
+    const f32 tmp1_ = (input[2][0] - input[10][0] - input[14][0]) * 1.7320508f; // 0x82156528
+    const f32 tmp2_ = input[2][0] * 1.2855753f - i6 - input[10][0] * 0.6840403f + input[14][0] * 1.9696155f; // 0x8215652C, 0x82156524, 0x82156530
+    const f32 tmp3_ = input[2][0] * 0.6840403f - i6 + input[10][0] * 1.9696155f - input[14][0] * 1.2855753f; // 0x82156524, 0x82156530, 0x8215652C
 
     // 9-point IDCT on the odd indices.
-    const f32 i0o = input[1][0] * 2.0f; // 0x82001D9C
+    const f32 i0o = input[1][0] * 2.0f;
     const f32 i0p12o = i0o + input[13][0];
-    const f32 tmp0o = i0p12o + input[5][0] * 1.8793852f + input[9][0] * 1.5320889f + input[17][0] * 0.34729636f;
+    f32 tmp0o = input[5][0] * 1.8793852f; // 0x8215653C
+    tmp0o += input[9][0] * 1.5320889f; // 0x82156534
+    tmp0o += input[17][0] * 0.34729636f; // 0x82156538
+    tmp0o += i0p12o;
     const f32 tmp1o = i0o + input[5][0] - input[9][0] - input[13][0] - input[13][0] - input[17][0];
-    const f32 tmp2o = i0p12o - input[5][0] * 0.34729636f - input[9][0] * 1.8793852f + input[17][0] * 1.5320889f;
-    const f32 tmp3o = i0p12o - input[5][0] * 1.5320889f + input[9][0] * 0.34729636f - input[17][0] * 1.8793852f;
+    const f32 tmp2o = i0p12o - input[5][0] * 0.34729636f - input[9][0] * 1.8793852f + input[17][0] * 1.5320889f; // 0x82156538, 0x8215653C, 0x82156534
+    const f32 tmp3o = i0p12o - input[5][0] * 1.5320889f + input[9][0] * 0.34729636f - input[17][0] * 1.8793852f; // 0x82156534, 0x82156538, 0x8215653C
     const f32 tmp4o = (input[1][0] - input[5][0] + input[9][0] - input[13][0] + input[17][0]) * cos4_0;
 
     const f32 i6o = input[7][0] * 1.7320508f; // 0x82156528
-    const f32 tmp0o_ = input[3][0] * 1.9696155f + i6o + input[11][0] * 1.2855753f + input[15][0] * 0.6840403f;
-    const f32 tmp1o_ = (input[3][0] - input[11][0] - input[15][0]) * 1.7320508f;
-    const f32 tmp2o_ = input[3][0] * 1.2855753f - i6o - input[11][0] * 0.6840403f + input[15][0] * 1.9696155f;
-    const f32 tmp3o_ = input[3][0] * 0.6840403f - i6o + input[11][0] * 1.9696155f - input[15][0] * 1.2855753f;
+    f32 tmp0o_ = input[3][0] * 1.9696155f; // 0x82156530
+    tmp0o_ += i6o;
+    tmp0o_ += input[11][0] * 1.2855753f; // 0x8215652C
+    tmp0o_ += input[15][0] * 0.6840403f; // 0x82156524
+    const f32 tmp1o_ = (input[3][0] - input[11][0] - input[15][0]) * 1.7320508f; // 0x82156528
+    const f32 tmp2o_ = input[3][0] * 1.2855753f - i6o - input[11][0] * 0.6840403f + input[15][0] * 1.9696155f; // 0x8215652C, 0x82156524, 0x82156530
+    const f32 tmp3o_ = input[3][0] * 0.6840403f - i6o + input[11][0] * 1.9696155f - input[15][0] * 1.2855753f; // 0x82156524, 0x82156530, 0x8215652C
 
     // Butterflies and the twiddle factors of the 36-point IDCT.
     f32 tmp[18];
@@ -472,9 +492,9 @@ const SBI CMpegLayer3Base::sfBandIndex[9] =
     { { 0, 12, 24, 36, 48, 60, 72, 88, 108, 132, 160, 192, 232, 280, 336, 400, 476, 566, 568, 570, 572, 574, 576 }, { 0, 8, 16, 24, 36, 52, 72, 96, 124, 160, 162, 164, 166, 168 } },
 };
 
-// The alias-reduction coefficients (PDB: static AntiAliasCoefficients sAntiAliasCoefficients; ARTIST
+// The alias-reduction coefficients (PDB: static const AntiAliasCoefficients sAntiAliasCoefficients; ARTIST
 // 0x82155EB8): cs[8] then ca[8].
-AntiAliasCoefficients CMpegLayer3Base::sAntiAliasCoefficients =
+const AntiAliasCoefficients CMpegLayer3Base::sAntiAliasCoefficients =
 {
     {
     0.8574929f, // 0x82155EB8
@@ -1038,39 +1058,39 @@ void CMpegLayer3Base::AntiAlias(u32 ch, u32 gr, f32 *samples)
 
     for (f32 *p = samples; p < end; p += 18)
     {
-        const f32 bd0 = p[18];
-        const f32 bu0 = p[17];
-        const f32 bd1 = p[19];
-        const f32 bu1 = p[16];
-        const f32 bd2 = p[20];
-        const f32 bu2 = p[15];
-        const f32 bd3 = p[21];
-        const f32 bu3 = p[14];
-        const f32 bd4 = p[22];
-        const f32 bu4 = p[13];
-        const f32 bd5 = p[23];
-        const f32 bu5 = p[12];
-        const f32 bd6 = p[24];
-        const f32 bu6 = p[11];
-        const f32 bd7 = p[25];
-        const f32 bu7 = p[10];
+        f32 temp;
 
-        p[17] = bu0 * sAntiAliasCoefficients.cs[0] - bd0 * sAntiAliasCoefficients.ca[0];
-        p[18] = bd0 * sAntiAliasCoefficients.cs[0] - bu0 * 0.51449573f; // 0x821564AC
-        p[16] = bu1 * sAntiAliasCoefficients.cs[1] - bd1 * sAntiAliasCoefficients.ca[1];
-        p[19] = bd1 * sAntiAliasCoefficients.cs[1] - bu1 * 0.47173196f; // 0x821564B0
-        p[15] = bu2 * sAntiAliasCoefficients.cs[2] - bd2 * sAntiAliasCoefficients.ca[2];
-        p[20] = bd2 * sAntiAliasCoefficients.cs[2] - bu2 * 0.31337744f; // 0x821564B4
-        p[14] = bu3 * sAntiAliasCoefficients.cs[3] - bd3 * sAntiAliasCoefficients.ca[3];
-        p[21] = bd3 * sAntiAliasCoefficients.cs[3] - bu3 * 0.1819132f; // 0x821564B8
-        p[13] = bu4 * sAntiAliasCoefficients.cs[4] - bd4 * sAntiAliasCoefficients.ca[4];
-        p[22] = bd4 * sAntiAliasCoefficients.cs[4] - bu4 * 0.09457419f; // 0x821564BC
-        p[12] = bu5 * sAntiAliasCoefficients.cs[5] - bd5 * sAntiAliasCoefficients.ca[5];
-        p[23] = bd5 * sAntiAliasCoefficients.cs[5] - bu5 * 0.040965583f; // 0x821564C0
-        p[11] = bu6 * sAntiAliasCoefficients.cs[6] - bd6 * sAntiAliasCoefficients.ca[6];
-        p[24] = bd6 * sAntiAliasCoefficients.cs[6] - bu6 * 0.014198569f; // 0x821564C4
-        p[10] = bu7 * sAntiAliasCoefficients.cs[7] - bd7 * sAntiAliasCoefficients.ca[7];
-        p[25] = bd7 * sAntiAliasCoefficients.cs[7] - bu7 * 0.0036999746f; // 0x821564C8
+        temp = p[17];
+        p[17] = p[17] * sAntiAliasCoefficients.cs[0] - p[18] * sAntiAliasCoefficients.ca[0];
+        p[18] = p[18] * sAntiAliasCoefficients.cs[0] - temp * 0.51449573f; // 0x821564AC
+
+        temp = p[16];
+        p[16] = p[16] * sAntiAliasCoefficients.cs[1] - p[19] * sAntiAliasCoefficients.ca[1];
+        p[19] = p[19] * sAntiAliasCoefficients.cs[1] - temp * 0.47173196f; // 0x821564B0
+
+        temp = p[15];
+        p[15] = p[15] * sAntiAliasCoefficients.cs[2] - p[20] * sAntiAliasCoefficients.ca[2];
+        p[20] = p[20] * sAntiAliasCoefficients.cs[2] - temp * 0.31337744f; // 0x821564B4
+
+        temp = p[14];
+        p[14] = p[14] * sAntiAliasCoefficients.cs[3] - p[21] * sAntiAliasCoefficients.ca[3];
+        p[21] = p[21] * sAntiAliasCoefficients.cs[3] - temp * 0.1819132f; // 0x821564B8
+
+        temp = p[13];
+        p[13] = p[13] * sAntiAliasCoefficients.cs[4] - p[22] * sAntiAliasCoefficients.ca[4];
+        p[22] = p[22] * sAntiAliasCoefficients.cs[4] - temp * 0.09457419f; // 0x821564BC
+
+        temp = p[12];
+        p[12] = p[12] * sAntiAliasCoefficients.cs[5] - p[23] * sAntiAliasCoefficients.ca[5];
+        p[23] = p[23] * sAntiAliasCoefficients.cs[5] - temp * 0.040965583f; // 0x821564C0
+
+        temp = p[11];
+        p[11] = p[11] * sAntiAliasCoefficients.cs[6] - p[24] * sAntiAliasCoefficients.ca[6];
+        p[24] = p[24] * sAntiAliasCoefficients.cs[6] - temp * 0.014198569f; // 0x821564C4
+
+        temp = p[10];
+        p[10] = p[10] * sAntiAliasCoefficients.cs[7] - p[25] * sAntiAliasCoefficients.ca[7];
+        p[25] = p[25] * sAntiAliasCoefficients.cs[7] - temp * 0.0036999746f; // 0x821564C8
     }
 }
 
