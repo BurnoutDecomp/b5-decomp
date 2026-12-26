@@ -1023,7 +1023,7 @@ PropManager::SetupAndValidatePropContact(
             s32                     liPartIndex      = FindPartIndex( PropEntityID( lPropRigidBodyId.GetEntityId() ) );
             lPartRigidBodyId.SetUserIDB( static_cast<u16>( liPartIndex ) );
             PropPartInstance*       lpPart           = &mpaPartInstances[ liPartIndex ];
-            f32 lfMass = mpPhysicsData->GetType( lpPart->GetType() )->GetParts()[ lpPart->GetPartId() ].GetMass();
+            f32 lfMass = mpPhysicsData->GetType( lpPart->GetType() )->maParts[ lpPart->GetPartId() ].GetMass();
 
             ApplyAntiHerdingForce( lpSimInputBuffer, lpRaceCar, lPartRigidBodyId, lpPart->GetPosition(),
                                    VecFloat( lfMass ), lpPart->GetLinearVelocity(), lpInPotentialContact->mNormal );

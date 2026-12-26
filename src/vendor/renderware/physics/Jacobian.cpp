@@ -96,54 +96,47 @@ namespace
         return reinterpret_cast<rw::math::vpu::Vector4*>(luAddress);
     }
 
-    // The permute controls and vector constants of the solvers, one run of the image: 0x82181670 / 0x82181680 rotate the
-    // first three lanes (zxy, yzx), 0x82181760 gathers {a.w, b.w, c.w, c.w} after a merge of a and b, 0x82181660 selects
-    // the first three lanes.
-    const CGS_ALIGN(16) u32 KAU_SELECT_XYZ[4]  = {0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0x00000000u};   // 0x82181660
-    const CGS_ALIGN(16) u32 KAU_PERMUTE_ZXY[4] = {0x08090A0Bu, 0x00010203u, 0x04050607u, 0x0C0D0E0Fu};   // 0x82181670
-    const CGS_ALIGN(16) u32 KAU_PERMUTE_YZX[4] = {0x04050607u, 0x08090A0Bu, 0x00010203u, 0x0C0D0E0Fu};   // 0x82181680
-    const CGS_ALIGN(16) u32 KAU_GATHER_W[4]    = {0x08090A0Bu, 0x0C0D0E0Fu, 0x1C1D1E1Fu, 0x1C1D1E1Fu};   // 0x82181760
+    // The permute controls and vector constants of the solvers are xenonconstants.h's: this unit holds the whole set, 0x82181650..0x821817CF.
 
     // ---------------------------------------------------------------------------------
     // One CONTACT record, one iteration -- the per-record body of Anubis_Pipeline
     // @0x82BC11C0 (and Horus's contact segment 0x82BC1B48..0x82BC1D58, fused copy).
     // Lane-verified against the X360 asm; algorithm cross-read on XB1 sub_1409ADBF0.
     // ---------------------------------------------------------------------------------
-    inline __vector4 ContactMotion(__vector4 linear, __vector4 angular, __vector4 radius)
+    // linear + angular x radius, with the two rotations of the image (0x82BC129C..0x82BC1334); the constants stay in registers.
+    __forceinline __vector4 ContactMotion(__vector4 linear, __vector4 angular, __vector4 radius, __vector4 zxy, __vector4 yzx)
     {
-        const __vector4 first = __vmaddfp(__vpermwi(angular, 0x63), __vpermwi(radius, 0x87), linear);
-        return __vnmsubfp(__vpermwi(angular, 0x87), __vpermwi(radius, 0x63), first);
+        const __vector4 first = __vmaddfp(__vperm(angular, angular, yzx), __vperm(radius, radius, zxy), linear);
+        return __vnmsubfp(__vperm(angular, angular, zxy), __vperm(radius, radius, yzx), first);
     }
 
-    inline void SolveContactRecord(rw::physics::ContactJacobian& lrJ, void* lpRFStack)
+    // Expanded in Anubis (0x82BC1270) and in Horus (0x82BC1B48); ARTIST has no copy of it.
+    __forceinline void SolveContactRecord(rw::physics::ContactJacobian& lrJ)
     {
         rw::math::vpu::Vector4* const lpA = ReactionRows(lrJ.mBodyA);
         rw::math::vpu::Vector4* const lpB = ReactionRows(lrJ.mBodyB);
         // ARTIST 0x82BC1294..1418. Four-lane controls retain the positional
         // update in W and carry the packed metadata exactly as the loads do.
-        static const CGS_ALIGN(16) u32 kJ[4] = {0x00010203,0x04050607,0x08090A0B,0x00010203};
-        static const CGS_ALIGN(16) u32 kX[4] = {0x00010203,0x00010203,0x00010203,0x10111213};
-        static const CGS_ALIGN(16) u32 kY[4] = {0x04050607,0x04050607,0x04050607,0x14151617};
-        static const CGS_ALIGN(16) u32 kZ[4] = {0x08090A0B,0x08090A0B,0x08090A0B,0x18191A1B};
-        static const CGS_ALIGN(16) u32 kFriction[4] = {0x10111213,0x00010203,0x00010203,0x10111213};
-        static const CGS_ALIGN(16) u32 kCorner[4] = {0x7F7FFFFF,0,0,0x7F7FFFFF};
-        const __vector4 zero = __vspltisw(0);
+        __dcbt(0x200, &lrJ);
+        __dcbt(0x280, &lrJ);
+        const __vector4 zero = __vspltisb(0);
+        const __vector4 zxy = __lvx(Swizzle_ZXYW, 0), yzx = __lvx(Swizzle_YZXW, 0);
         const __vector4 ra = __lvx(&lrJ.mRA, 0), rb = __lvx(&lrJ.mRB, 0);
         const __vector4 a0 = lpA[0].mV, a1 = lpA[1].mV, a2 = lpA[2].mV, a3 = lpA[3].mV;
         const __vector4 b0 = lpB[0].mV, b1 = lpB[1].mV, b2 = lpB[2].mV, b3 = lpB[3].mV;
-        const __vector4 pos = __vsubfp(ContactMotion(b1,b3,rb), ContactMotion(a1,a3,ra));
-        const __vector4 vel = __vsubfp(ContactMotion(b0,b2,rb), ContactMotion(a0,a2,ra));
+        const __vector4 pos = __vsubfp(ContactMotion(b1,b3,rb,zxy,yzx), ContactMotion(a1,a3,ra,zxy,yzx));
+        const __vector4 vel = __vsubfp(ContactMotion(b0,b2,rb,zxy,yzx), ContactMotion(a0,a2,ra,zxy,yzx));
         const __vector4 total = __vaddfp(vel, pos);
         const __vector4 lambda = __lvx(&lrJ.mLambda, 0);
         const __vector4 jx = __lvx(&lrJ.mJx, 0), jy = __lvx(&lrJ.mJy, 0), jz = __lvx(&lrJ.mJz, 0);
-        const __vector4 jc = __lvx(kJ, 0);
+        const __vector4 jc = __lvx(Swizzle_XYZX, 0);
         __vector4 raw = __vaddfp(lambda, __lvx(&lrJ.mBias, 0));
-        raw = __vmaddfp(__vperm(jx,jx,jc), __vperm(total,pos,__lvx(kX,0)), raw);
-        raw = __vmaddfp(__vperm(jy,jy,jc), __vperm(total,pos,__lvx(kY,0)), raw);
-        raw = __vmaddfp(__vperm(jz,jz,jc), __vperm(total,pos,__lvx(kZ,0)), raw);
-        const __vector4 center = __vperm(lambda,zero,__lvx(kFriction,0));
+        raw = __vmaddfp(__vperm(jx,jx,jc), __vperm(total,pos,__lvx(Combine_X0X0X0X1,0)), raw);
+        raw = __vmaddfp(__vperm(jy,jy,jc), __vperm(total,pos,__lvx(Combine_Y0Y0Y0Y1,0)), raw);
+        raw = __vmaddfp(__vperm(jz,jz,jc), __vperm(total,pos,__lvx(Combine_Z0Z0Z0Z1,0)), raw);
+        const __vector4 center = __vperm(lambda,zero,__lvx(Combine_X1X0X0X1,0));
         const __vector4 mus = __vspltw(jy,3), mud = __vspltw(jz,3);
-        const __vector4 corner = __lvx(kCorner,0);
+        const __vector4 corner = __lvx(Friction_Filters,0);
         const __vector4 minStatic = __vnmsubfp(mus,center,zero);
         const __vector4 maxStatic = __vmaddfp(mus,center,corner);
         const __vector4 minDynamic = __vnmsubfp(mud,center,zero);
@@ -357,18 +350,6 @@ void Simulation::ContactBatchBuild()
     // ARTIST 0x82BC14C0..1A14. The controls are the native big-endian
     // words at 0x82181650..16EF; the register transcription retains every
     // full-row load/store, packed W lane, active mask and unrefined vrefp.
-    static const CGS_ALIGN(16) u32 kControl[10][4] = {
-        {0xFFFFFFFFu, 0x00000000u, 0x00000000u, 0x00000000u},
-        {0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0x00000000u},
-        {0x08090A0Bu, 0x00010203u, 0x04050607u, 0x0C0D0E0Fu},
-        {0x04050607u, 0x08090A0Bu, 0x00010203u, 0x0C0D0E0Fu},
-        {0x00010203u, 0x04050607u, 0x08090A0Bu, 0x00010203u},
-        {0x08090A0Bu, 0x18191A1Bu, 0x10111213u, 0x0C0D0E0Fu},
-        {0x04050607u, 0x14151617u, 0x18191A1Bu, 0x0C0D0E0Fu},
-        {0x08090A0Bu, 0x0C0D0E0Fu, 0x14151617u, 0x10111213u},
-        {0x00010203u, 0x04050607u, 0x18191A1Bu, 0x10111213u},
-        {0x00010203u, 0x04050607u, 0x10111213u, 0x14151617u}
-    };
     const __vector4 time = __vspltw(__lvlx(&m_TimeStep, 0), 0);
     Contact* lpC = static_cast<Contact*>(m_CJ_Stack);
     for (u32 i = 0; i < m_CT_Count; ++i, ++lpC)
@@ -378,11 +359,11 @@ void Simulation::ContactBatchBuild()
         __vector4 stack_100, stack_110, stack_120, stack_50, stack_60, stack_70, stack_80, stack_90, stack_A0, stack_B0, stack_C0, stack_D0, stack_E0, stack_F0;
         v0 = __vspltisw(0); v18 = __vspltisw(4); v56 = __vspltisw(8);
         v55 = time; v54 = __vmulfp(time, time);
-        v57 = __lvx(kControl[0], 0); v13 = __lvx(kControl[1], 0);
-        v6 = __lvx(kControl[2], 0); v7 = __lvx(kControl[3], 0);
-        v1 = __lvx(kControl[5], 0);
-        stack_100 = __lvx(kControl[6], 0); stack_110 = __lvx(kControl[7], 0);
-        stack_F0 = __lvx(kControl[8], 0); stack_120 = __lvx(kControl[9], 0);
+        v57 = __lvx(Select_1000, 0); v13 = __lvx(Select_1110, 0);
+        v6 = __lvx(Swizzle_ZXYW, 0); v7 = __lvx(Swizzle_YZXW, 0);
+        v1 = __lvx(Swizzle_Z0Z1X1W0, 0);
+        stack_100 = __lvx(Swizzle_Y0Y1Z1W0, 0); stack_110 = __lvx(Swizzle_Z0W0Y1X1, 0);
+        stack_F0 = __lvx(Swizzle_X0Y0Z1X1, 0); stack_120 = __lvx(Permute_0X0Y1X1Y, 0);
         v29 = __lvx(&lrC.mPosA, 0); // 82BC1584
         v9 = __lvx(&lrC.mIspltA, 0); // 82BC158C
         v26 = __vspltw(v9, 3); // 82BC1594
@@ -644,68 +625,118 @@ void Simulation::ContactBatchBuild()
 // Contact records walk at sizeof(Contact) (console 0x100); jacobians at JacobianStride()
 // (console 0x180).
 // -------------------------------------------------------------------------------------
-void Simulation::Anubis_Pipeline()                      // @ 0x82BC11C0  (contacts only)
+// ARTIST reads the count and the array once, in front of the iteration loop (0x82BC2698 / 0x82BC26A0), although the loop stores
+// through other pointers; ours reads them again in every sweep. What made the original do so is not known.
+void Simulation::Anubis_Pipeline()          // @ 0x82BC11C0  (contacts only)
 {
-    for (u32 luIt = m_MaxIteration; luIt != 0u; --luIt)             // +0xAC
+    u32 luIteration = m_MaxIteration;                               // +0xAC
+    if (luIteration == 0u)
+        return;
+
+    while (luIteration--)
     {
+        u32 luCount = m_CT_Count;
         ContactJacobian* lpJ = static_cast<ContactJacobian*>(m_CJ_Stack);
-        for (u32 luI = m_CT_Count; luI != 0u; --luI, ++lpJ)         // +0x64
-            SolveContactRecord(*lpJ, m_RF_Stack);
-    }
-}
-
-void Simulation::Osiris_Pipeline()                      // @ 0x82BC2680  (joints only)
-{
-    u32       luIteration = m_MaxIteration;                         // +0xAC
-    const u32 luCount     = m_JT_Count;                             // +0x6C
-    const __vector4 lZXY = __lvx(KAU_PERMUTE_ZXY, 0), lYZX = __lvx(KAU_PERMUTE_YZX, 0), lGather = __lvx(KAU_GATHER_W, 0);
-    while (luIteration != 0u)
-    {
-        --luIteration;
-        Jacobian* lpJ = static_cast<Jacobian*>(m_JJ_Stack);         // +0x14
         __dcbt(0x000, lpJ);
         __dcbt(0x080, lpJ);
         __dcbt(0x100, lpJ);
-        for (u32 luI = luCount; luI != 0u; --luI, ++lpJ)
-            SolveJointRecord(lpJ, lZXY, lYZX, lGather);
+        __dcbt(0x180, lpJ);
+        while (luCount--)
+        {
+            SolveContactRecord(*lpJ);
+            ++lpJ;
+        }
     }
 }
 
-void Simulation::Isis_Pipeline()                        // @ 0x82BC2218  (drives only)
+void Simulation::Osiris_Pipeline()          // @ 0x82BC2680  (joints only)
 {
-    u32       luIteration = m_MaxIteration;                         // +0xAC
-    const u32 luCount     = m_DR_Count;                             // +0x74
-    const __vector4 lZXY = __lvx(KAU_PERMUTE_ZXY, 0), lYZX = __lvx(KAU_PERMUTE_YZX, 0), lGather = __lvx(KAU_GATHER_W, 0);
-    const __vector4 lSelectXYZ = __lvx(KAU_SELECT_XYZ, 0);
-    while (luIteration != 0u)
-    {
-        --luIteration;
-        Jacobian* lpJ = static_cast<Jacobian*>(m_DJ_Stack);         // +0x18
-        __dcbt(0x000, lpJ);
-        __dcbt(0x080, lpJ);
-        __dcbt(0x100, lpJ);
-        for (u32 luI = luCount; luI != 0u; --luI, ++lpJ)
-            SolveDriveRecord(lpJ, lZXY, lYZX, lGather, lSelectXYZ);
-    }
-}
+    u32 luIteration = m_MaxIteration;                               // +0xAC
+    if (luIteration == 0u)
+        return;
 
-void Simulation::Horus_Pipeline()                       // @ 0x82BC1A20  (any mix)
-{
-    const __vector4 lZXY = __lvx(KAU_PERMUTE_ZXY, 0), lYZX = __lvx(KAU_PERMUTE_YZX, 0), lGather = __lvx(KAU_GATHER_W, 0);
-    const __vector4 lSelectXYZ = __lvx(KAU_SELECT_XYZ, 0);
-    for (u32 luIt = m_MaxIteration; luIt != 0u; --luIt)
+    const __vector4 lZXY = __lvx(Swizzle_ZXYW, 0), lYZX = __lvx(Swizzle_YZXW, 0), lGather = __lvx(Transpo_Z0W0W1W1, 0);
+    while (luIteration--)
     {
-        ContactJacobian* lpC = static_cast<ContactJacobian*>(m_CJ_Stack);
-        for (u32 luI = m_CT_Count; luI != 0u; --luI, ++lpC)
-            SolveContactRecord(*lpC, m_RF_Stack);
-
+        u32 luCount = m_JT_Count;
         Jacobian* lpJ = static_cast<Jacobian*>(m_JJ_Stack);
-        for (u32 luI = m_JT_Count; luI != 0u; --luI, ++lpJ)
+        __dcbt(0x000, lpJ);
+        __dcbt(0x080, lpJ);
+        __dcbt(0x100, lpJ);
+        while (luCount--)
+        {
             SolveJointRecord(lpJ, lZXY, lYZX, lGather);
+            ++lpJ;
+        }
+    }
+}
 
+void Simulation::Isis_Pipeline()            // @ 0x82BC2218  (drives only)
+{
+    u32 luIteration = m_MaxIteration;                               // +0xAC
+    if (luIteration == 0u)
+        return;
+
+    const __vector4 lZXY = __lvx(Swizzle_ZXYW, 0), lYZX = __lvx(Swizzle_YZXW, 0), lGather = __lvx(Transpo_Z0W0W1W1, 0);
+    const __vector4 lSelectXYZ = __lvx(Select_1110, 0);
+    while (luIteration--)
+    {
+        u32 luCount = m_DR_Count;
+        Jacobian* lpJ = static_cast<Jacobian*>(m_DJ_Stack);
+        __dcbt(0x000, lpJ);
+        __dcbt(0x080, lpJ);
+        __dcbt(0x100, lpJ);
+        while (luCount--)
+        {
+            SolveDriveRecord(lpJ, lZXY, lYZX, lGather, lSelectXYZ);
+            ++lpJ;
+        }
+    }
+}
+
+void Simulation::Horus_Pipeline()           // @ 0x82BC1A20  (any mix)
+{
+    u32 luIteration = m_MaxIteration;                               // +0xAC
+    if (luIteration == 0u)
+        return;
+
+    const __vector4 lZXY = __lvx(Swizzle_ZXYW, 0), lYZX = __lvx(Swizzle_YZXW, 0), lGather = __lvx(Transpo_Z0W0W1W1, 0);
+    const __vector4 lSelectXYZ = __lvx(Select_1110, 0);
+    while (luIteration--)
+    {
+        u32 luContacts = m_CT_Count;
+        ContactJacobian* lpC = static_cast<ContactJacobian*>(m_CJ_Stack);
+        __dcbt(0x000, lpC);
+        __dcbt(0x080, lpC);
+        __dcbt(0x100, lpC);
+        __dcbt(0x180, lpC);
+        while (luContacts--)
+        {
+            SolveContactRecord(*lpC);
+            ++lpC;
+        }
+
+        u32 luJoints = m_JT_Count;
+        Jacobian* lpJ = static_cast<Jacobian*>(m_JJ_Stack);
+        __dcbt(0x000, lpJ);
+        __dcbt(0x080, lpJ);
+        __dcbt(0x100, lpJ);
+        while (luJoints--)
+        {
+            SolveJointRecord(lpJ, lZXY, lYZX, lGather);
+            ++lpJ;
+        }
+
+        u32 luDrives = m_DR_Count;
         Jacobian* lpD = static_cast<Jacobian*>(m_DJ_Stack);
-        for (u32 luI = m_DR_Count; luI != 0u; --luI, ++lpD)
+        __dcbt(0x000, lpD);
+        __dcbt(0x080, lpD);
+        __dcbt(0x100, lpD);
+        while (luDrives--)
+        {
             SolveDriveRecord(lpD, lZXY, lYZX, lGather, lSelectXYZ);
+            ++lpD;
+        }
     }
 }
 
