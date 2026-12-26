@@ -44,8 +44,10 @@ namespace Logic
 // ARTIST82FFB8D2 / 82F2CE60..78, DecFIGS BrnMusicEffect.cpp:21..39.
 // These are mutable shared menu cells, read when sending parameters or starting
 // a jump-filter transition. The rest frequency remains an original constant.
-// DWARF BrnMusicEffect.cpp:46 / :48 (0x820AA548 / 0x820AA550); :47 KF_MUSIC_PREVIEW_FADE_TIME (1.0, 0x820AA54C) has no known reader.
+// DWARF BrnMusicEffect.cpp:46 / :48 (0x820AA548 / 0x820AA550); :47 KF_MUSIC_PREVIEW_FADE_TIME (1.0, 0x820AA54C) has no reader, and an
+// unread word stays in the block only when the constant is external.
 const f32 KF_MUSIC_FADE_TIME = 2.0f;
+extern const f32 KF_MUSIC_PREVIEW_FADE_TIME = 1.0f;
 const f32 KF_JUNKYARD_AMBIENCE_FADE_TIME = 0.5f;
 const char* KPC_START_SCREEN_MUSIC = "Guns_And_Roses";   // DWARF :37 (external), 0x82F2CE5C; no ARTIST reader
 bool KB_MUSIC_MUTE = false;

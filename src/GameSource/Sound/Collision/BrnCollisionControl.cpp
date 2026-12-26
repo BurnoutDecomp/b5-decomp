@@ -159,15 +159,15 @@ void CollisionControl::UpdateParams(f32 /*afDeltaTime*/)
     // 0x826F8474..0x826F84BC tests the finished byte and the lifetime once per arm of the condition, and the release goes
     // through the base State's virtual Detach (slot +0x18 on the pointer at +8), not CollisionState's.
     const f32 KF_SCRAPE_IDLE_OUT_TIME = 0.5f;
-    f32 lfTimeSinceLastScrape = GetStateBase()->GetCurTime() - mScrapeInfo.GetCurrent().mfTimeStamp;
+    f32 lfTimeSinceLastScrape = mpState->GetCurTime() - mScrapeInfo.GetCurrent().mfTimeStamp;
     if (mbCollisionFinished && mpCollisionState->GetLifetime().GetCurrent() != CollisionState::E_SCRAPE)         // :194
     {
-        GetStateBase()->Detach();
+        mpState->Detach();
     }
     else if (mbCollisionFinished && mpCollisionState->GetLifetime().GetCurrent() == CollisionState::E_SCRAPE &&  // :204
              lfTimeSinceLastScrape > KF_SCRAPE_IDLE_OUT_TIME)
     {
-        GetStateBase()->Detach();
+        mpState->Detach();
     }
 
     if (KI_DEBUG_RENDER_COLLISIONS)

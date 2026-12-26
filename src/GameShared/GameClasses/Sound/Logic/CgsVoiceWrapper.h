@@ -121,7 +121,7 @@ public:
         if (mVoice.IsCreated())
             mVoice.SetGain(au32SendIndex, af32Gain, apSendName);
     }
-    f32 GetGain(const s32* apSendName) const;
+    f32 GetGain(Playback::Name lSendName);
     void SetParameter(s32 as32ParamIndex, f32 af32Value, const u32* apParamName)
     {
         if (mVoice.IsCreated())

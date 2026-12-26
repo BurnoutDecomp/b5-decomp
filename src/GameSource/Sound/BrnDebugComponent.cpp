@@ -641,7 +641,7 @@ void DebugComponent::OnActivate()
 namespace
 {
     // ARTIST pointer table off_82F2CF6C, followed by the local "Off" choice.
-    const char* const KA_COLLISION_ACTION_NAMES[6] =
+    const char* KA_COLLISION_ACTION_NAMES[6] =
     {
         "Collision", "Detach", "Hinging", "HingeOpen", "HingeClose", "Cracking"
     };

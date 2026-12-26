@@ -79,7 +79,7 @@ namespace ePassbyTypes
 
     const int KI_NUM_ENUMS = 20; // ePassbyTypes.h:35
     const int KI_MAX_VALUE = 19; // ePassbyTypes.h:36
-    extern const char* const gaNames[KI_NUM_ENUMS];
+    extern const char* gaNames[KI_NUM_ENUMS];
 }
 }
 }

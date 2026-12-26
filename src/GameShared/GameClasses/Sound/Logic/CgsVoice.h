@@ -127,7 +127,7 @@ public:
 
     // GetGain(send)  @ 0x826AD808. Find the named send on the playback voice and
     // return its gain (send+0x04); the CRT quiet NaN at 0x82F93D88 when not found.
-    f32 GetGain(const s32* lpSendName) const;
+    f32 GetGain(Playback::Name lSendName);   // DWARF h:377: not const, the name by value
 
     // DWARF CgsVoice.h:176 `void SetGain(uint32_t, float32_t, Name)` (ARTIST 0x826942C0) and :609 `void SetParameter(int32_t,
     // float32_t, Name)` (0x826AD8C0), header-inline: their asserts name this header. The name is passed by value, so a caller

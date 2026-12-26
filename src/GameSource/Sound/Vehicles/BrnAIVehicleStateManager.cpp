@@ -75,10 +75,10 @@ const char* KAPC_DEBUG_AI_EXHAUST_NAME[KI_NUMBER_OF_AI_ENGINES] =
 };
 
 // DWARF BrnAIVehicleStateManager.cpp:46 (`const int32_t[5]`, no `extern` in the dump: internal to ARTIST's unity unit, where
-// AIVehicleState::Attach reads it too; the header declares it extern for the standalone members). ARTIST .rdata 0x820AA4B4:
-// the vehicleengine attribute-collection ids, which the console renders in decimal
-// (rw::core::stdc::ConvertI64ToA(id, buf, 10)) and hashes with Attrib::StringToKey.
-extern const s32 KAI_DEBUG_AI_EXHAUST_ENTITY_KEY[KI_NUMBER_OF_AI_ENGINES] =
+// AIVehicleState::Attach reads it too). ARTIST .rdata 0x820AA4B4: the vehicleengine attribute-collection ids, which the console
+// renders in decimal (rw::core::stdc::ConvertI64ToA(id, buf, 10)) and hashes with Attrib::StringToKey.
+#define BRN_AI_EXHAUST_KEYS_IN_UNIT   // BrnAIVehicleState.cpp, compiled alone, declares the table itself
+const s32 KAI_DEBUG_AI_EXHAUST_ENTITY_KEY[KI_NUMBER_OF_AI_ENGINES] =
 {
     563494,
     613976,

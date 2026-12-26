@@ -29,6 +29,10 @@ namespace BrnSound
 namespace Vehicles
 {
 
+#ifndef BRN_AI_EXHAUST_KEYS_IN_UNIT
+extern const s32 KAI_DEBUG_AI_EXHAUST_ENTITY_KEY[AIVehicleStateManager::KI_NUMBER_OF_AUDIO_AI_ENGINES];   // BrnAIVehicleStateManager.cpp, one unit in ARTIST
+#endif
+
 // Descriptor 0x82F2E89C: {0x20000, "AIVehicleState", base BrnState (0x82F2E7DC),
 // &CreateObject}. The base descriptor is passed as null here like the committed
 // sibling PlayerVehicleState (BrnState has no in-tree descriptor); the base chain

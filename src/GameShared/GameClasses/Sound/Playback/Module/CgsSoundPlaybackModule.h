@@ -199,6 +199,8 @@ public:
         void  SetStatus(EStreamBufferStatus leStatus)  { mBufferStatus = leStatus; } // h:435
         void  SetReadStream(const CgsFileSystem::ReadStream& lrReadStream)          // h:443
         {
+            CGS_ASSERT_AT(E_USING_BUFFER == GetStatus(), "E_USING_BUFFER == GetStatus()",
+                          "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Module/CgsSoundPlaybackModule.h", 651);
             mReadStream = lrReadStream;
         }
         void SetQueuedForClose()

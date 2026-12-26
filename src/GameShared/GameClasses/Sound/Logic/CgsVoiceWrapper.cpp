@@ -73,12 +73,11 @@ void VoiceWrapper::Stop()
         Release();
 }
 
-f32 VoiceWrapper::GetGain(const s32* apSendName) const
+f32 VoiceWrapper::GetGain(Playback::Name lSendName)
 {
     if (mVoice.IsCreated())
     {
-        const s32 liSendName = *apSendName;
-        return mVoice.GetGain(&liSendName);
+        return mVoice.GetGain(lSendName);
     }
     return 0.0f;
 }

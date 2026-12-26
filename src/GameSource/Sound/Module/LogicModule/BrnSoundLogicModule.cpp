@@ -46,6 +46,10 @@ namespace Module
 // 0x82C61BA8 from the float 2.5 at 0x82005548 (vspltw, stvx128).
 rw::math::vpu::VecFloat KVF_CAR_MIC_OFFSET = rw::math::vpu::VecFloat(2.5f);
 
+// DWARF BrnSoundLogicModule.cpp `const ModuleParams K_MODULE_PARAMS`: 16 voice proxies, content proxies and state managers. ARTIST
+// 0x820AA480, handed to the engine base's Prepare (0x82703D2C).
+const CgsSound::Logic::ModuleParams K_MODULE_PARAMS = { 16, 16, 16 };
+
 // DWARF BrnSoundLogicModule.cpp:108: the collection key of BurnoutGlobalData.bin (ARTIST 0x82F2C9FC -> "292859").
 const char* KPC_GLOBAL_DATA_KEY = "292859";
 
@@ -224,7 +228,7 @@ bool SoundLogicModule::Prepare(rw::IResourceAllocator* apAllocator,
         meBrnPrepareStage = E_PREPSTAGE_BASE;
         // The ENGINE base's resumable Prepare (base + environment + proxies stages).
         if (CgsSound::Logic::Module::Prepare(apAllocator, apInputBuffer, apOutputBuffer,
-                                             CgsSound::Logic::ModuleParams::DEFAULT))
+                                             K_MODULE_PARAMS))
         {
             meBrnPrepareStage = E_PREPSTAGE_VOICES;
             meBrnReleaseStage = E_BRN_RELEASE_SELF;

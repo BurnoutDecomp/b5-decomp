@@ -157,6 +157,9 @@ static const f32 KF_RE_TRIGGER_TIME = 0.5f;
 // so they are adjacent named .rdata consts: 25.0 at 0x820AA53C, 1/15 (0x3D888889) at 0x820AA540.
 static const f32 KF_SLIPSTREAM_SPEED_FACTOR_START = 25.0f;
 static const f32 KF_SLIPSTREAM_SPEED_FACTOR_SCALE = 1.0f / 15.0f;
+// PROVISIONAL NAME: ARTIST's block holds one more 2.0 here, before BrnMusicEffect.cpp's KF_MUSIC_FADE_TIME (0x820AA548). Nothing reads
+// it and neither DWARF nor the PS3 build has it; an unread word stays in the block only when the constant is external.
+extern const f32 KF_UNREAD_820AA544 = 2.0f;
 
 // @ 0x826E1940 (DWARF BrnHUDEffect.h:403).
 HUDEffect::HUDEffect()

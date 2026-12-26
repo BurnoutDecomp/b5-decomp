@@ -122,7 +122,6 @@ private:
 // 613976, 565137, 576566, 564456), whose key is Attrib::StringToKey of the id's decimal text. Defined in BrnAIVehicleStateManager.cpp and
 // read by AIVehicleState::Attach (ARTIST 0x826CA998 indexes both tables by the car's engine assignment).
 extern const char* KAPC_DEBUG_AI_EXHAUST_NAME[AIVehicleStateManager::KI_NUMBER_OF_AUDIO_AI_ENGINES];
-extern const s32   KAI_DEBUG_AI_EXHAUST_ENTITY_KEY[AIVehicleStateManager::KI_NUMBER_OF_AUDIO_AI_ENGINES];
 
 } // namespace Vehicles
 } // namespace BrnSound

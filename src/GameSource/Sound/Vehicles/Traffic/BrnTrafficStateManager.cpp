@@ -266,32 +266,30 @@ void TrafficStateManager::UpdateParams( f32 lfTimeStep )
             lrSerialiser.IsPlaying() ? lrSerialiser.GetStaticLayout()->mCurrentFrame.maTrafficEntities[i]
                                      : lTraffic.GetTrafficEntity( laResults[i].muIndex );
 
-        if ( laInputMatchCount[i] == 0 )
+        // DWARF declares the height difference beside lTrafficEntity (:271), ahead of the test (:273).
+        VecFloat lHeightDiff = rw::math::vpu::Abs( lCamPosition.Y() - lTrafficEntity.mLocalTransform.Pos().Y() );
+        if ( laInputMatchCount[i] == 0 && lHeightDiff < K_TRAFFIC_IGNORE_HEIGHT )
         {
-            const VecFloat lHeightDiff = rw::math::vpu::Abs( lCamPosition.Y() - lTrafficEntity.mLocalTransform.Pos().Y() );
-            if ( lHeightDiff < K_TRAFFIC_IGNORE_HEIGHT )
+            if ( !AttachEntity( lTrafficEntity ) )
             {
-                if ( !AttachEntity( lTrafficEntity ) )
+                if ( CullIfFurtherThan( laResults[i].mfDistance, lCamPosition ) )
                 {
-                    if ( CullIfFurtherThan( laResults[i].mfDistance, lCamPosition ) )
+                    if ( AttachEntity( lTrafficEntity ) )
                     {
-                        if ( AttachEntity( lTrafficEntity ) )
-                        {
-                            i = lTraffic.GetTrafficEntityCount();
-                        }
-                        if ( KI_SPEW_TRAFFIC_MANAGEMENT )
-                            BrnSound::Debug::DebugComponent::mLogCombined << "[Traffic] Successfully Culled. \n";
+                        i = lTraffic.GetTrafficEntityCount();
                     }
-                    else
+                    if ( KI_SPEW_TRAFFIC_MANAGEMENT )
+                        BrnSound::Debug::DebugComponent::mLogCombined << "[Traffic] Successfully Culled. \n";
+                }
+                else
+                {
+                    if ( KI_SPEW_TRAFFIC_MANAGEMENT )
                     {
-                        if ( KI_SPEW_TRAFFIC_MANAGEMENT )
-                        {
-                            BrnSound::Debug::DebugComponent::mLogCombined
-                                << "[Traffic] Failed to Cull for item @ distance of "
-                                << rw::math::vpu::Sqrt( laResults[i].mfDistance ).GetFloat() << "\n";
-                        }
-                        break;
+                        BrnSound::Debug::DebugComponent::mLogCombined
+                            << "[Traffic] Failed to Cull for item @ distance of "
+                            << rw::math::vpu::Sqrt( laResults[i].mfDistance ).GetFloat() << "\n";
                     }
+                    break;
                 }
             }
         }

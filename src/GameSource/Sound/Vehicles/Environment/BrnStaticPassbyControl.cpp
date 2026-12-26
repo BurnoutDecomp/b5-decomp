@@ -99,9 +99,11 @@ const char* StaticPassbyControl::GetTypeName() const
 // ---------------------------------------------------------------------------
 bool StaticPassbyControl::PassbyHistory::Record( rw::math::vpu::Vector3 lvPosition )
 {
-    for ( u32 luIndex = 0; luIndex < mPassbyRecords.GetLength(); ++luIndex )
+    for ( u32 luCount = 0; luCount < mPassbyRecords.GetLength(); ++luCount )
     {
-        if ( rw::math::vpu::IsSimilar( mPassbyRecords[luIndex].mvPosition, lvPosition, rw::math::fpu::SMALL_FLOAT ) )   // 0x820AA0E0
+        // ARTIST 0x8269B844 calls operator[] before it loads the tolerance.
+        const PassbyRecord& lRecord = mPassbyRecords[luCount];   // DWARF :302
+        if ( rw::math::vpu::IsSimilar( lRecord.mvPosition, lvPosition, rw::math::vpu::VecFloat( rw::math::fpu::SMALL_FLOAT ) ) )   // 0x820AA0E0
         {
             return false;
         }
@@ -113,8 +115,8 @@ bool StaticPassbyControl::PassbyHistory::Record( rw::math::vpu::Vector3 lvPositi
     }
 
     PassbyRecord lRecord;
+    lRecord.mfTimeStamp = KF_TIME_TO_WAIT_FOR_RETRIGGER;   // stored first, 0x8269B8E4
     lRecord.mvPosition  = lvPosition;
-    lRecord.mfTimeStamp = KF_TIME_TO_WAIT_FOR_RETRIGGER;
     mPassbyRecords.Append(lRecord);
     return true;
 }

@@ -2,6 +2,24 @@
 #define BRN_SOUND_MODULE_BRN_ROOT_SOUND_MODULE_H
 
 #include "types.hpp"
+
+// ARTIST 0x820AA0C0..0x820AA26B: the resource names, the rwmath constants, the text tables, the small resource names, then the
+// network, power parking, camera and audio constants.
+#include "GameShared/GameClasses/Development/CgsStrStream.h"           // 0x820AA0C0, ahead of the rwmath constants (0x820AA0D8)
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"                   // 0x820AA118
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"     // 0x820AA238
+#include "GameSource/Network/Parameters/BrnNetworkCarDeformAmount.h"   // 0x820AA244
+#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"   // 0x820AA248
+#include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"      // reads 0x820AA244
+#include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"   // the joint stress limits, 0x820AA324
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"   // 0x820AA32C
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"   // 0x820AA338
+#include "GameSource/Director/Camera/BrnCameraEffects.h"               // 0x820AA358
+#include "SDKs/Packages/ICE/ICEMath.hpp"                               // 0x820AA360
+#include "SDKs/Packages/ICE/ICEController.hpp"                         // the ICE menu styles, 0x820AA378
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/ext-include/GameStructs/cTime.h"   // 0x820AA458
+#include "SDKs/Packages/Lion/Final/eauk_common/Maths/Matrix.h"         // gSelectXYZ and gOneVec, 0x820AA460
 // Order from ARTIST's sound unity (0x82CD1D0C..0x82CD1DC8).
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"

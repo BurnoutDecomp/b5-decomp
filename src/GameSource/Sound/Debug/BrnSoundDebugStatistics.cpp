@@ -20,6 +20,10 @@ extern CgsSound::TestBed::Allocator gCsisTestBedAlloc;
 extern CgsSound::TestBed::Allocator gPlaybackTestBedAlloc;
 extern CgsSound::TestBed::Allocator gLogicTestBedAlloc;
 
+// DWARF BrnSoundStatistics.cpp:22, ARTIST 0x820AA7AC. RenderHUD's tests use the pooled 99.0 instead (0x820AFF04), so nothing reads the
+// word, and an unread word stays in the block only when the constant is external.
+extern const f32 KF_RED_ALERT_THRESHOLD = 99.0f;
+
 namespace BrnSound
 {
 namespace Debug

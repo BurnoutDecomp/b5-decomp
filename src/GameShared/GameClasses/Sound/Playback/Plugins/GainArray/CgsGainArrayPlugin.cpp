@@ -41,7 +41,6 @@ using rw::audio::core::PlugInDescRunTime;
 // The per-block ramp-step scale is the literal 0.015625f at its use in Process (flt_820ADC00, f31 in
 // ARTIST: hoisted out of the channel loop, which a named static const does not give). RECOVERED
 // 2026-08-25 from the decrypted XEX rodata (file_off 0x3000 + 0xADC00: BE bytes 3C 80 00 00) == 1/64.
-static const f32 KF_UNITY = 1.0f;                 // flt_82001C98
 enum { KI_FRAME_SAMPLES = 256 };                  // MIXER_FRAME_SIZE (r7 at every kernel call)
 
 // off_82F2E664 -- the "GainArray" runtime descriptor, REAL. Its 52 bytes were recovered
@@ -97,8 +96,8 @@ bool GainArray::CreateInstance(PlugIn* instance, void* /*context*/)
     // gains by 4, six iterations.
     for (int liChannel = 0; liChannel < KI_CHANNELS; ++liChannel)
     {
-        self->maCurrentGain[liChannel] = KF_UNITY;             // stfs 0(r10), r10 += 4
-        self->maTargetGain[liChannel].f32 = KF_UNITY;      // stfs 0(r9),  r9  += 8
+        self->maCurrentGain[liChannel] = 1.0f;             // stfs 0(r10), r10 += 4
+        self->maTargetGain[liChannel].f32 = 1.0f;      // stfs 0(r9),  r9  += 8
     }
     return true;
 }

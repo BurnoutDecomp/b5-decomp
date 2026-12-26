@@ -17,6 +17,7 @@
 // =============================================================================
 
 #include "GameShared/GameClasses/Sound/Playback/Module/CgsSoundPlaybackModule.h"
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
 #define CGS_ARTIST_PLAYBACK_MODULE_CPP "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Module/CgsSoundPlaybackModule.cpp"
@@ -38,6 +39,9 @@
 
 #include <cstring>  // memcpy / memset (the 0xF0 stream-buffer scrub)
 #define CGS_ARTIST_CGSHANDLE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsHandle.h"
+// DWARF CgsSoundPlaybackModule.cpp:36, ARTIST 0x820AA7B4. Nothing reads the word; it stays in the block because it is external.
+extern const f32 KF_GRACE_WAIT_PERIOD_FOR_STREAMS = 0.0f;
+
 namespace CgsSound
 {
 namespace Playback
@@ -573,24 +577,6 @@ Handle<Content> Module::CreateContent(u32 lu32Ident, u32 lu32ContentClassName,
     return Handle<Content>();
 }
 
-namespace
-{
-    // Access adapter for the type-4 receiver arm: the console's bare
-    // `bl BaseResourcePtr::CreateFromHandle` there is the inlined ResourcePtr
-    // rebind (the AddListResource family emits the identical two-instruction
-    // shape); CreateFromHandle is protected on the committed type, so the rebind
-    // is expressed through this data-free derived adapter rather than loosening
-    // the committed access.
-    struct ResourcePtrBinder : public CgsResource::BaseResourcePtr
-    {
-        static void Bind(CgsResource::BaseResourcePtr* lpTarget,
-                         const CgsResource::ResourceHandle* lpHandle)
-        {
-            static_cast<ResourcePtrBinder*>(lpTarget)->CreateFromHandle(lpHandle);
-        }
-    };
-
-}
 
 // ---------------------------------------------------------------------------
 // Module::Update  @ 0x826E9700  (bodied 2026-08-25, faithful-audio-engine
@@ -645,94 +631,62 @@ void Module::Update(Io::InputBuffer* apInputBuffer, Io::OutputBuffer* apOutputBu
 // ---------------------------------------------------------------------------
 void Module::ProcessResourceReceiverQueue()
 {
-    if (mResourceReceiverQueue.GetCount() > 0)
+    const CgsModule::Event* lpEvent;   // :581
+    s32 li32EventType;                 // :582
+    s32 li32EventSize;                 // :583
+    li32EventType = mResourceReceiverQueue.GetFirstEvent(&lpEvent, &li32EventSize);
+    while (lpEvent)
     {
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liType = mResourceReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
-
-        while (lpEvent)
+        switch (li32EventType)                                                                                // :588
         {
-            switch (liType)
-            {
-            case 4:   // content-load response
-            {
-                const CgsResource::Events::AcquireResourceResponse* lpResponse =
-                    reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-
-                // The console stores lpUserData in PoolEvent::miEventId, a 32-bit word.
-                // The PC resource/content heaps are intentionally carved below 4 GB, so
-                // reconstruct the same pointer from that echoed word after the producer's
-                // range check in DoServiceContentLoadRequest.
-                CgsResource::BaseResourcePtr* lpTarget =
-                    reinterpret_cast<CgsResource::BaseResourcePtr*>(
-                        static_cast<uintptr_t>(static_cast<u32>(lpResponse->miEventId)));
-                CgsResource::ResourceHandle lHandle;
-                lHandle = lpResponse->GetHandle();
-                // DWARF CgsResourceIOEvents.h:816 GetHandle()
-                CGS_ASSERT(lpTarget != 0, "lpResponse->GetUserData()");
-                ResourcePtrBinder::Bind(lpTarget, &lHandle);
-                break;
-            }
-            case 16:  // stream-open response
-            {
-                const CgsResource::Events::ReadStreamEvent* lpResponse =
-                    reinterpret_cast<const CgsResource::Events::ReadStreamEvent*>(lpEvent);
-
-                rw::audio::core::System* lpSystem = GetDefaultRwacSystem();
-                CGS_ASSERT_AT(lpSystem != 0, "mpSystem", CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE, 59);
-                rw::audio::core::RwacSystemLock(lpSystem);
-                mStreamMutex.Lock();
-
-                const u32 luIndex = static_cast<u32>(lpResponse->GetEventId());
-                CGS_ASSERT_AT(luIndex < SKU_NUMBER_OF_STREAM_BUFFERS,
-                           "( liIndex >= 0 ) && ( liIndex < SKU_NUMBER_OF_STREAM_BUFFERS )", CGS_ARTIST_PLAYBACK_MODULE_CPP, 611);
-                StreamBuffer& lrBuffer = maStreamBuffers[luIndex];
-                CGS_ASSERT_AT(lrBuffer.GetStatus() == StreamBuffer::E_USING_BUFFER,
-                           "E_USING_BUFFER == GetStatus()", CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE, 651);
-                lrBuffer.SetReadStream(lpResponse->GetStream());
-                lrBuffer.SetStatus(StreamBuffer::E_STREAM_OPEN);
-
-                mStreamMutex.Unlock();
-                rw::audio::core::RwacSystemUnlock(lpSystem);
-                break;
-            }
-            case 18:  // stream-close response
-            {
-                const CgsResource::Events::ReadStreamEvent* lpResponse =
-                    reinterpret_cast<const CgsResource::Events::ReadStreamEvent*>(lpEvent);
-
-                rw::audio::core::System* lpSystem = GetDefaultRwacSystem();
-                CGS_ASSERT_AT(lpSystem != 0, "mpSystem", CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE, 59);
-                rw::audio::core::RwacSystemLock(lpSystem);
-                mStreamMutex.Lock();
-
-                const u32 luIndex = static_cast<u32>(lpResponse->GetEventId());
-                CGS_ASSERT_AT(luIndex < SKU_NUMBER_OF_STREAM_BUFFERS,
-                           "( lIndex >= 0 ) && ( lIndex < SKU_NUMBER_OF_STREAM_BUFFERS )", CGS_ARTIST_PLAYBACK_MODULE_CPP, 632);
-                StreamBuffer& lrBuffer = maStreamBuffers[luIndex];
-                CGS_ASSERT_AT(lrBuffer.GetStatus() == StreamBuffer::E_WAITING_FOR_CLOSE,
-                           "StreamBuffer::E_WAITING_FOR_CLOSE == mStreamBuffers[ lIndex ].GetStatus()", CGS_ARTIST_PLAYBACK_MODULE_CPP, 633);
-                std::memset(lrBuffer.mpBuffer, 0xF0, muStreamBufferSize);   // the scrub pattern
-                lrBuffer.SetStatus(StreamBuffer::E_WAITING_GRACE_PERIOD);
-
-                mStreamMutex.Unlock();
-                rw::audio::core::RwacSystemUnlock(lpSystem);
-                break;
-            }
-            default:
-                // The console streams the message then fires; kept as a static
-                // string (the typo is the X360's own).
-                CGS_FAIL("Unanticiapated Resource Response. Eek.\n");
-                break;
-            }
-
-            const CgsModule::Event* lpNext = 0;
-            liType = mResourceReceiverQueue.GetNextEvent(lpEvent, &lpNext, &liSize);
-            lpEvent = lpNext;
+        case 4:
+        {
+            const CgsResource::Events::AcquireResourceResponse* lpResponse =                                  // :592
+                static_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+            // The request carries the caller's resource pointer in the event id (ARTIST 0x826A2880).
+            *reinterpret_cast<CgsResource::ResourcePtr<CgsResource::BinaryFileResource>*>(
+                static_cast<uintptr_t>(static_cast<u32>(lpResponse->GetEventId()))) = lpResponse->GetHandle();
+            CGS_ASSERT_AT(lpResponse->GetHandle().GetResource()->GetMemoryResource(),
+                          "lpResponse->GetHandle().GetResource()->GetMemoryResource()", CGS_ARTIST_PLAYBACK_MODULE_CPP, 598);
+            break;
         }
-    }
 
+        case 16:
+        {
+            const CgsResource::Events::OpenReadStreamResponse* lpResponse =                                   // :605
+                static_cast<const CgsResource::Events::OpenReadStreamResponse*>(lpEvent);
+            RwacLock lLock(0);                                                                                // :607
+            EA::Thread::AutoMutex lAutoMutex(mStreamMutex);                                                   // :608
+            s32 liIndex = lpResponse->GetEventId();                                                           // :610
+            CGS_ASSERT_AT((liIndex >= 0) && (liIndex < SKU_NUMBER_OF_STREAM_BUFFERS),
+                          "( liIndex >= 0 ) && ( liIndex < SKU_NUMBER_OF_STREAM_BUFFERS )", CGS_ARTIST_PLAYBACK_MODULE_CPP, 611);
+            maStreamBuffers[liIndex].SetReadStream(lpResponse->GetStream());                                  // :614
+            maStreamBuffers[liIndex].SetStatus(StreamBuffer::E_STREAM_OPEN);
+            break;
+        }
+
+        case 18:
+        {
+            const CgsResource::Events::CloseReadStreamResponse* lpResponse =                                  // :625
+                static_cast<const CgsResource::Events::CloseReadStreamResponse*>(lpEvent);
+            RwacLock lLock(0);                                                                                // :627
+            EA::Thread::AutoMutex lAutoMutex(mStreamMutex);                                                   // :628
+            s32 lIndex = lpResponse->GetEventId();                                                            // :630
+            CGS_ASSERT_AT((lIndex >= 0) && (lIndex < SKU_NUMBER_OF_STREAM_BUFFERS),
+                          "( lIndex >= 0 ) && ( lIndex < SKU_NUMBER_OF_STREAM_BUFFERS )", CGS_ARTIST_PLAYBACK_MODULE_CPP, 632);
+            CGS_ASSERT_AT(StreamBuffer::E_WAITING_FOR_CLOSE == maStreamBuffers[lIndex].GetStatus(),
+                          "StreamBuffer::E_WAITING_FOR_CLOSE == mStreamBuffers[ lIndex ].GetStatus()", CGS_ARTIST_PLAYBACK_MODULE_CPP, 633);
+            maStreamBuffers[lIndex].SetStatus(StreamBuffer::E_WAITING_GRACE_PERIOD);
+            CgsCore::MemSet(maStreamBuffers[lIndex].GetBuffer(), 0xF0, muStreamBufferSize);
+            break;
+        }
+
+        default:
+            CGS_FAIL_STREAM_AT("Unanticiapated Resource Response. Eek.\n", CGS_ARTIST_PLAYBACK_MODULE_CPP, 652);
+            break;
+        }
+        li32EventType = mResourceReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &li32EventSize);
+    }
     mResourceReceiverQueue.Clear();
 }
 

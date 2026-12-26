@@ -244,13 +244,13 @@ void RoadnoiseEffect::UpdateParams(f32 lf32TimeStep)
         if (lWheelSurfaceFront.HasChanged())                                                // :166
         {
             CgsSound::Utils::DataPoint<u8> lWheelChanging = lWheelSurfaceFront;             // :168
-            u8 lOntoSurface = lWheelChanging.GetCurrent();                                  // :170 (ARTIST 0x826E5C90: no sign extension)
-            u8 lOffOfSurface = lWheelChanging.GetPrevious();
+            s16 lOntoSurface = lWheelChanging.GetCurrent();                                 // :170 (not exact: ARTIST has no sign extension at
+            s16 lOffOfSurface = lWheelChanging.GetPrevious();                               //       0x826E5D80; two u8 match, DWARF has int16_t)
             {
                 Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(lOntoSurface));   // :177
                 Attrib::Gen::audiosurface lAudioSurface(lSurface.AudioSurface());           // :178
-                mpWheelControl->SetRoadnoiseLoop(muRoadnoiseLoop[liSideIndex] = lAudioSurface.mRoadnoiseLoop(),
-                                                 static_cast<u8>(liSideIndex));             // :180 / :181
+                muRoadnoiseLoop[liSideIndex].Update(lAudioSurface.mRoadnoiseLoop());         // :180
+                mpWheelControl->SetRoadnoiseLoop(muRoadnoiseLoop[liSideIndex], static_cast<u8>(liSideIndex));   // :181
                 maLoopEnvelope[liSideIndex].Setup(lAudioSurface.EnvelopeAttackTime(),
                                                   lAudioSurface.EnvelopeDecayTime(),
                                                   lAudioSurface.EnvelopeVolume());          // :187
@@ -260,7 +260,7 @@ void RoadnoiseEffect::UpdateParams(f32 lf32TimeStep)
                 Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(lOffOfSurface));   // :194
                 Attrib::Gen::audiosurface lAudioSurface(lSurface.AudioSurface());           // :195
             }
-            muSurfaceID[liSideIndex] = lOntoSurface;                       // :201
+            muSurfaceID[liSideIndex] = lWheelChanging.GetCurrent();                       // :201
             SetMixerInputValue(0, 0x7FFF);                                                  // :203
         }
 

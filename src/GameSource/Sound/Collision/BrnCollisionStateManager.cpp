@@ -129,12 +129,12 @@ static CgsSound::Playback::Name K_CollisionSpliceBanks[E_COLLISION_SPLICE_BANK_M
     CgsSound::Playback::Name("CollisionSpliceBank")
 };
 
-const char* const KAPC_ORIENTATION_NAMES[5] = {"Front", "Side", "Rear", "Roof", "Bottom"};
+const char* KAPC_ORIENTATION_NAMES[5] = {"Front", "Side", "Rear", "Roof", "Bottom"};
 // The original action lookup runs into the shared "False" slot for bit six.
-const char* const KAPC_ACTION_NAMES[7] = {"Collision", "Detach", "Hinging", "HingeOpen", "HingeClose", "Cracking", "False"};
-const char* const KAPC_IMPACT_TIME_NAMES[2] = {"False", "True"};
-const char* const KAPC_FATALITY_NAMES[3] = {"Off", "On", "SwitchedOn"};
-const char* const KAPC_MATERIAL_NAMES[25] = {
+const char* KAPC_ACTION_NAMES[7] = {"Collision", "Detach", "Hinging", "HingeOpen", "HingeClose", "Cracking", "False"};
+const char* KAPC_IMPACT_TIME_NAMES[2] = {"False", "True"};
+const char* KAPC_FATALITY_NAMES[3] = {"Off", "On", "SwitchedOn"};
+const char* KAPC_MATERIAL_NAMES[25] = {
     "Nothing", "PlayerCar", "AiCar", "TrafficCar", "World", "BodyPartSmall", "BodyPartLarge",
     "Mirrors", "GlassSmall", "GlassLarge", "Wheels", "Lights", "Crane", "Mixer", "Tipper",
     "NumberPlate", "Seats", "RoofRacks", "Extinguisher", "Ladder", "Body", "Suspension",
@@ -2625,7 +2625,7 @@ void CollisionStateManager::UpdateParams(f32 lfTimeStep)
             lOutputCollisions.Construct();
             // The original adds the count to the literal's address (0x82704568) instead of streaming it.
             CGS_ASSERT_STREAM_AT(mu32OutputCollisionCount <= 64,
-                                 "GetOutputCollisionCount " << mu32OutputCollisionCount + " inputs" << mu32InputCollisionCount,
+                                 "GetOutputCollisionCount " << GetOutputCollisionCount() + " inputs" << mu32InputCollisionCount,
                                  KAC_BRNCOLLISIONSTATEMANAGER_CPP, 613);
             for (u32 j = 0; j < mu32OutputCollisionCount; ++j)
                 lOutputCollisions.Append(&maOutputCollision[j]);
@@ -2636,19 +2636,20 @@ void CollisionStateManager::UpdateParams(f32 lfTimeStep)
                 lSoundSerialiser.GetStaticLayout()->miNumCollisions = 0;
                 for (u32 i = 0; i < mu32OutputCollisionCount; ++i)
                 {
-                    OutputCollision* lpCollision = lOutputCollisions.GetItem(i);
-                    if (!PlayCollision(lpCollision))
+                    OutputCollision& lCollision = *lOutputCollisions.GetItem(i);
+                    if (!PlayCollision(&lCollision))
                         break;
                     if (lSoundSerialiser.GetNumCollisions() < BrnReplays::SoundSerialiserStaticLayout::KI_MAX_COLLISIONS &&
-                        lpCollision->miSampleID != -1)
-                        lSoundSerialiser.AddCollision(lpCollision);
+                        lCollision.miSampleID != -1)
+                        lSoundSerialiser.AddCollision(&lCollision);
                 }
             }
             else
             {
                 for (u32 i = 0; i < mu32OutputCollisionCount; ++i)
                 {
-                    if (!PlayCollision(lOutputCollisions.GetItem(i)))
+                    OutputCollision& lCollision = *lOutputCollisions.GetItem(i);
+                    if (!PlayCollision(&lCollision))
                         break;
                 }
             }
@@ -2658,8 +2659,8 @@ void CollisionStateManager::UpdateParams(f32 lfTimeStep)
             mu32InputCollisionCount = 0;
             for (s32 i = 0; i < lSoundSerialiser.GetNumScrapes(); ++i)
             {
-                maInputCollision[mu32InputCollisionCount].mPosition = lSoundSerialiser.GetStaticLayout()->maScrapePositions[i];
-                maInputCollision[mu32InputCollisionCount].mScrapeInfo = lSoundSerialiser.GetStaticLayout()->maScrapes[i];
+                maInputCollision[mu32InputCollisionCount].mPosition = lSoundSerialiser.GetScrapePosition(i);
+                maInputCollision[mu32InputCollisionCount].mScrapeInfo = lSoundSerialiser.GetScrape(i);
                 maInputCollision[mu32InputCollisionCount].mScrapeInfo.mfTimeStamp = GetCurTime();
                 ++mu32InputCollisionCount;
             }

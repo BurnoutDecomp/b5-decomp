@@ -192,18 +192,18 @@ void AIPhysicsControl::UpdateParams( f32 lf32TimeStep )
          && mProcessedPhysicsData.mAccelerationMagnitude.GetCurrent() < KF_MIN_THROTTLE_THRESHOLD )   // :196
     {
         mProcessedPhysicsData.mThrottle =                                                   // :199 .. :202
-            ( rw::math::vpu::Abs( 0.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) > 0.15f )
+            ( rw::math::vpu::Abs( 0.0f - mProcessedPhysicsData.mThrottle ) > 0.15f )
                 ? mProcessedPhysicsData.mThrottle.GetCurrent()
-                      + rw::math::fpu::Sgn( 0.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) * 0.15f
+                      + rw::math::fpu::Sgn( 0.0f - mProcessedPhysicsData.mThrottle ) * 0.15f
                 : 0.0f;
     }
     else if ( !rw::math::fpu::IsSimilar( mProcessedPhysicsData.mThrottle.GetCurrent(), 1.0f )
               && mProcessedPhysicsData.mAccelerationMagnitude.GetCurrent() > KF_MAX_THROTTLE_THRESHOLD )
     {
         mProcessedPhysicsData.mThrottle =                                                   // :204 .. :207
-            ( rw::math::vpu::Abs( 1.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) > 0.15f )
+            ( rw::math::vpu::Abs( 1.0f - mProcessedPhysicsData.mThrottle ) > 0.15f )
                 ? mProcessedPhysicsData.mThrottle.GetCurrent()
-                      + rw::math::fpu::Sgn( 1.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) * 0.15f
+                      + rw::math::fpu::Sgn( 1.0f - mProcessedPhysicsData.mThrottle ) * 0.15f
                 : 1.0f;
     }
 

@@ -335,10 +335,6 @@ f32 Slope::GetValue(f32 lfInput, Curve::ECurveType leCurve) const
 // are instantiated.
 // ============================================================================================
 
-// flt_82013F90 -- length input scale (ms fixed-point -> the path's internal units).
-static const f32 KF_STAGE_LENGTH_SCALE = 0.001f;
-// flt_82002138 -- minimum stage length floor applied when the scaled length is <= 0.
-static const f32 KF_MIN_STAGE_LENGTH   = 0.0099999998f;
 #define KAC_SOUND_UTILS_H_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/CgsSoundUtils.h"
 
 // -------------------------------------------------------------------------------------------
@@ -469,10 +465,10 @@ s32 PathLine<tuNumStages>::AddStage(f32 lfStart, f32 lfFinish, f32 lfLength,
     CGS_ASSERT_AT(mnNumStages != static_cast<s32>(tuNumStages),
         "mnNumStages != TNumPoints", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 334);  // 0x8268EF40
 
-    maLength[mnNumStages] = lfLength * KF_STAGE_LENGTH_SCALE;
+    maLength[mnNumStages] = lfLength * 0.001f;   // 0x82013F90, milliseconds to seconds
     if (maLength[mnNumStages] <= 0.0f)
     {
-        maLength[mnNumStages] = KF_MIN_STAGE_LENGTH;
+        maLength[mnNumStages] = 0.01f;   // 0x82002138
     }
 
     maFinish[mnNumStages]     = lfFinish;

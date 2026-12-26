@@ -40,6 +40,9 @@ static bool KB_HORN_DRAW_CAR_HOOTING = false;
 // ABGR word at 0x82F2E8CC is 0xFFFFA000 (red 0, green 160, blue 255, alpha 255); gapcSizeNames:
 // the non-const pointer table at 0x82F2CBF0 ("Small", "Medium", "Large", "Unknown").
 static const f32 KF_HORN_TEXT_DRAW_SIZE = 25.0f;
+// PROVISIONAL NAME: ARTIST's block holds four more words here (0, 0, 1, 1), before BrnTrafficStateManager.cpp's KAE_TRAFFIC_SIZES
+// (0x820AA4DC). Nothing reads them and neither DWARF nor the PS3 build has them.
+extern const f32 KAF_UNREAD_820AA4CC[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
 static const CgsDev::RGBA K_HORN_TEXT_DRAW_COLOUR = rw::RGBA(0, 160, 255, 255);
 static const char* gapcSizeNames[4] = { "Small", "Medium", "Large", "Unknown" };
 

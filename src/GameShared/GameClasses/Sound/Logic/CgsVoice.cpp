@@ -150,10 +150,11 @@ bool Voice::IsReady() const
 // ----------------------------------------------------------------------------
 // ARTIST 0x826AD808. Return the named send's gain or the XDK CRT's quiet NaN
 // at 0x82F93D88 when the voice has no corresponding send.
-f32 Voice::GetGain(const s32* lpSendName) const
+f32 Voice::GetGain(Playback::Name lSendName)
 {
     CGS_ASSERT_AT(mVoiceHandle, "Voice not yet created!", CGS_VOICE_ARTIST_H, 593);
-    const s32 liSendHash = *lpSendName;
+    // ARTIST reads the hash before the handle's assert (0x826AD854) and builds the argument after it (0x826AD888).
+    const s32 liSendHash = static_cast<s32>(lSendName.GetValue());
     CGS_ASSERT_AT(mVoiceHandle, "mpObject", CGS_HANDLE_ARTIST_H, 287);
     Playback::Send* lpSend = mVoiceHandle.GetObject()->FindNamedSend(Playback::Name(static_cast<uintptr_t>(liSendHash)));
     f32 lfGain;

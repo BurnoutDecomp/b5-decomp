@@ -96,11 +96,8 @@ public:
         // fallback path in the binary.
         void Update(f32 lfFrameTime)
         {
-            const rw::math::vpu::Matrix44Affine& lCurrent = mMicrophoneMatrix.GetCurrent();
-            const rw::math::vpu::Matrix44Affine& lPrevious = mMicrophoneMatrix.GetPrevious();
-
-            mDirection = rw::math::vpu::Normalize(lCurrent.zAxis);
-            mVelocity = (lCurrent.wAxis - lPrevious.wAxis) / lfFrameTime;
+            mDirection = rw::math::vpu::Normalize(mMicrophoneMatrix.GetCurrent().At());
+            mVelocity = (mMicrophoneMatrix.GetCurrent().Pos() - mMicrophoneMatrix.GetPrevious().Pos()) / lfFrameTime;
         }
 
         // @ 0x826AB8A8. Validate the incoming microphone matrix is finite, then PUSH
@@ -119,7 +116,7 @@ public:
         const CgsSound::Utils::DataPoint<rw::math::vpu::Matrix44Affine>& GetMicrophoneMatrix() const;
 
         // Inlined native accessors used by GetPanningAngle (CgsMicrophone.h:94/108).
-        rw::math::vpu::Vector3 GetCurPosition() const { return mMicrophoneMatrix.GetCurrent().wAxis; }
+        rw::math::vpu::Vector3 GetCurPosition() const { return mMicrophoneMatrix.GetCurrent().Pos(); }
         rw::math::vpu::Vector3 GetDirection() const { return mDirection; }
 
         // DWARF CgsMicrophone.h `Vector2 Get2dCurPosition() const`, `const Vector2 Get2dDirection() const` (:135) and

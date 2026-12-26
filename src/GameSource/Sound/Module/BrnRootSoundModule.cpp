@@ -38,6 +38,11 @@ bool KB_TESTBED_ALLOCATORS_VERBOSE = false;
 bool KB_TESTBED_ALLOCATORS_SANITY  = false;
 s32 KI_DEBUG_PRINT_AUDIO_ALLOCATIONS = 0;
 
+// ARTIST's block holds a 1.0 at 0x820AA45C, between cTime.h's 3000.0 and Matrix.h's gSelectXYZ. PROVISIONAL NAME: the likely constant
+// is DWARF's kfSteeringPower (GameInputActions.h:113, 1.0), but nothing in this unit reads the word, and an unread word stays in the
+// block only when the constant is external.
+extern const f32 KF_UNREAD_820AA45C = 1.0f;
+
 namespace BrnSound
 {
 namespace Module

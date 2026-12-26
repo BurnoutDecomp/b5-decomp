@@ -95,9 +95,6 @@ namespace
     // The mixer-input full scale. The console uses the immediate 0x7FFF at every integer
     // site (e.g. 0x826F6694 `li r5, 0x7FFF`) and the float form at the one float site.
     const s32 KI_MIXER_INPUT_MAX = 0x7FFF;
-    const f32 KF_MIXER_INPUT_MAX = 32767.0f;            // .rdata 0x820AD310
-    // The per-call step the race-end effect level walks toward its target.
-    const f32 KF_RACE_END_EFFECT_STEP = 0.1f;           // .rdata 0x820ABB14
     // The sim-timestep scale at or below which the camera counts as slow motion.
 
     // The destination effect id every FX message in this TU addresses (`sth r31, 0xE`
@@ -400,11 +397,11 @@ void CameraControl::UpdateParams(f32 /*lf32TimeStep*/)
     f32 lfNewRaceEndEffect = 0.0f;                                                                                // :123
     if (lCameraState.IsFlagSet(CameraState::E_FLAG_APPLYING_RACE_END_EFFECT))
         lfNewRaceEndEffect = lCameraEffects.GetRaceEndEffectAmount();
-    mfRaceEndEffect = rw::math::fpu::Abs(lfNewRaceEndEffect - mfRaceEndEffect) > KF_RACE_END_EFFECT_STEP            // :128
-        ? mfRaceEndEffect + rw::math::fpu::Sgn(lfNewRaceEndEffect - mfRaceEndEffect) * KF_RACE_END_EFFECT_STEP
+    mfRaceEndEffect = rw::math::fpu::Abs(lfNewRaceEndEffect - mfRaceEndEffect) > 0.1f            // :128
+        ? mfRaceEndEffect + rw::math::fpu::Sgn(lfNewRaceEndEffect - mfRaceEndEffect) * 0.1f   // 0x820ABB14
         : lfNewRaceEndEffect;
     // DWARF's EffectBase::SetMixerInputValue(int32_t, float32_t) overload (CgsEffectBase.h:609), written out.
-    SetMixerInputValue(11, static_cast<s32>(mfRaceEndEffect * KF_MIXER_INPUT_MAX));
+    SetMixerInputValue(11, static_cast<s32>(mfRaceEndEffect * 32767.0f));   // 0x820AD310
 
     // ---- the per-flag mixer inputs (:131..:137) -------------------------------
     SetMixerInputValue(4, lCameraEffects.IsUsingSuperSloMo() ? KI_MIXER_INPUT_MAX : 0);

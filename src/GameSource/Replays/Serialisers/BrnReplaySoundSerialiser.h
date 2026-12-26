@@ -57,6 +57,12 @@ namespace BrnReplays
         s32 GetNumScrapes()         { return GetStaticLayout()->GetNumScrapes(); }
         s32 GetNumTrafficEntities() { return GetStaticLayout()->GetNumTrafficEntities(); }
 
+        // PROVISIONAL NAMES (X360-only class, no DWARF): the playback leg of CollisionStateManager::UpdateParams reads each
+        // recorded scrape behind its own GetStaticLayout call (ARTIST 0x82704790 / 0x827047B0), and its operand order needs
+        // the two reads in inline helpers.
+        ::Vector3 GetScrapePosition(s32 liIndex) { return GetStaticLayout()->maScrapePositions[liIndex]; }
+        const BrnSound::Logic::Collision::ScrapeInfo& GetScrape(s32 liIndex) { return GetStaticLayout()->maScrapes[liIndex]; }
+
         // @0x82695AC8 / @0x826959B8 / @0x82695B88 -- record one event into the static layout.
         SoundSerialiserStaticLayout* AddCollision(const void* lpCollision);
         SoundSerialiserStaticLayout* AddScrape(const BrnSound::Logic::Collision::ScrapeInfo& lrScrape, ::Vector3 lvPosition);

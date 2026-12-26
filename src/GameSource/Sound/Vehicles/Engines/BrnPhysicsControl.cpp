@@ -83,201 +83,205 @@ f32 KF_ENGINE_REVING_RESUME_TIME = 500.0f;   // flt_82F2CC24
 // =============================================================================
 
 namespace {
+// DWARF BrnPhysicsControl.cpp:49, ARTIST 0x820AA4EC. The times are tenths scaled by it: only the product gives the image's words
+// (0x82F2E98C is 0.71999997, 0.9f * 0.8f, not 0.72f), in all 162 entries.
+const f32 KF_PATTERN_MULTIPLIER = 0.8f;
+
 // 82F2E920 -- 25 points
-static const PhysicsControl::EngineRevEntry KA_START_LINE_REV_0[25] = {
+static const PhysicsControl::EngineRevEntry KA_REV_PATTERN5[25] = {
     PhysicsControl::EngineRevEntry(0.0f, 1000.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(0.08f, 1631.0f, 0.83f),
-    PhysicsControl::EngineRevEntry(0.16f, 2833.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.24f, 4250.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.32f, 5856.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.4f, 6746.0f, 0.7f),
-    PhysicsControl::EngineRevEntry(0.48f, 6098.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(0.56f, 5970.0f, 0.3f),
-    PhysicsControl::EngineRevEntry(0.64f, 7556.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.72f, 9337.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.8f, 9939.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.88f, 9946.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.96f, 9964.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(1.04f, 9906.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(1.12f, 9348.0f, 0.16f),
-    PhysicsControl::EngineRevEntry(1.2f, 8678.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.28f, 7979.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.36f, 6551.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.44f, 5830.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.52f, 5111.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.6f, 3676.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.68f, 2959.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.76f, 2377.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.84f, 1897.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.92f, 1000.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(0.1f * KF_PATTERN_MULTIPLIER, 1631.0f, 0.83f),
+    PhysicsControl::EngineRevEntry(0.2f * KF_PATTERN_MULTIPLIER, 2833.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.3f * KF_PATTERN_MULTIPLIER, 4250.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.4f * KF_PATTERN_MULTIPLIER, 5856.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.5f * KF_PATTERN_MULTIPLIER, 6746.0f, 0.7f),
+    PhysicsControl::EngineRevEntry(0.6f * KF_PATTERN_MULTIPLIER, 6098.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(0.7f * KF_PATTERN_MULTIPLIER, 5970.0f, 0.3f),
+    PhysicsControl::EngineRevEntry(0.8f * KF_PATTERN_MULTIPLIER, 7556.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.9f * KF_PATTERN_MULTIPLIER, 9337.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.0f * KF_PATTERN_MULTIPLIER, 9939.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.1f * KF_PATTERN_MULTIPLIER, 9946.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.2f * KF_PATTERN_MULTIPLIER, 9964.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.3f * KF_PATTERN_MULTIPLIER, 9906.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.4f * KF_PATTERN_MULTIPLIER, 9348.0f, 0.16f),
+    PhysicsControl::EngineRevEntry(1.5f * KF_PATTERN_MULTIPLIER, 8678.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.6f * KF_PATTERN_MULTIPLIER, 7979.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.7f * KF_PATTERN_MULTIPLIER, 6551.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.8f * KF_PATTERN_MULTIPLIER, 5830.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.9f * KF_PATTERN_MULTIPLIER, 5111.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.0f * KF_PATTERN_MULTIPLIER, 3676.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.1f * KF_PATTERN_MULTIPLIER, 2959.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.2f * KF_PATTERN_MULTIPLIER, 2377.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.3f * KF_PATTERN_MULTIPLIER, 1897.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.4f * KF_PATTERN_MULTIPLIER, 1000.0f, 0.0f),
 };
 
 // 82F2EA50 -- 20 points
-static const PhysicsControl::EngineRevEntry KA_START_LINE_REV_1[20] = {
+static const PhysicsControl::EngineRevEntry KA_REV_PATTERN6[20] = {
     PhysicsControl::EngineRevEntry(0.0f, 1000.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(0.08f, 1052.0f, 0.1f),
-    PhysicsControl::EngineRevEntry(0.16f, 2010.0f, 0.96f),
-    PhysicsControl::EngineRevEntry(0.24f, 3285.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.32f, 4770.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.4f, 6427.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.48f, 7965.0f, 0.9f),
-    PhysicsControl::EngineRevEntry(0.56f, 7571.0f, 0.3f),
-    PhysicsControl::EngineRevEntry(0.64f, 6864.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(0.72f, 6219.0f, 0.1f),
-    PhysicsControl::EngineRevEntry(0.8f, 7544.0f, 0.96f),
-    PhysicsControl::EngineRevEntry(0.88f, 9154.0f, 0.9f),
-    PhysicsControl::EngineRevEntry(0.96f, 8831.0f, 0.3f),
-    PhysicsControl::EngineRevEntry(1.04f, 8154.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.12f, 6727.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.2f, 6008.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.28f, 5291.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.36f, 3853.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.44f, 3137.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.52f, 2193.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(0.1f * KF_PATTERN_MULTIPLIER, 1052.0f, 0.1f),
+    PhysicsControl::EngineRevEntry(0.2f * KF_PATTERN_MULTIPLIER, 2010.0f, 0.96f),
+    PhysicsControl::EngineRevEntry(0.3f * KF_PATTERN_MULTIPLIER, 3285.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.4f * KF_PATTERN_MULTIPLIER, 4770.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.5f * KF_PATTERN_MULTIPLIER, 6427.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.6f * KF_PATTERN_MULTIPLIER, 7965.0f, 0.9f),
+    PhysicsControl::EngineRevEntry(0.7f * KF_PATTERN_MULTIPLIER, 7571.0f, 0.3f),
+    PhysicsControl::EngineRevEntry(0.8f * KF_PATTERN_MULTIPLIER, 6864.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(0.9f * KF_PATTERN_MULTIPLIER, 6219.0f, 0.1f),
+    PhysicsControl::EngineRevEntry(1.0f * KF_PATTERN_MULTIPLIER, 7544.0f, 0.96f),
+    PhysicsControl::EngineRevEntry(1.1f * KF_PATTERN_MULTIPLIER, 9154.0f, 0.9f),
+    PhysicsControl::EngineRevEntry(1.2f * KF_PATTERN_MULTIPLIER, 8831.0f, 0.3f),
+    PhysicsControl::EngineRevEntry(1.3f * KF_PATTERN_MULTIPLIER, 8154.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.4f * KF_PATTERN_MULTIPLIER, 6727.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.5f * KF_PATTERN_MULTIPLIER, 6008.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.6f * KF_PATTERN_MULTIPLIER, 5291.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.7f * KF_PATTERN_MULTIPLIER, 3853.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.8f * KF_PATTERN_MULTIPLIER, 3137.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.9f * KF_PATTERN_MULTIPLIER, 2193.0f, 0.0f),
 };
 
 // 82F2EB40 -- 16 points
-static const PhysicsControl::EngineRevEntry KA_START_LINE_REV_2[16] = {
+static const PhysicsControl::EngineRevEntry KA_REV_PATTERN7[16] = {
     PhysicsControl::EngineRevEntry(0.0f, 1037.0f, 0.47f),
-    PhysicsControl::EngineRevEntry(0.08f, 1192.0f, 0.54f),
-    PhysicsControl::EngineRevEntry(0.16f, 1674.0f, 0.72f),
-    PhysicsControl::EngineRevEntry(0.24f, 2496.0f, 0.85f),
-    PhysicsControl::EngineRevEntry(0.32f, 3506.0f, 0.87f),
-    PhysicsControl::EngineRevEntry(0.4f, 4960.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.48f, 6634.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.56f, 8375.0f, 0.97f),
-    PhysicsControl::EngineRevEntry(0.64f, 8146.0f, 0.12f),
-    PhysicsControl::EngineRevEntry(0.72f, 7455.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(0.8f, 6022.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(0.88f, 5304.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(0.96f, 3872.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.04f, 3272.0f, 0.2f),
-    PhysicsControl::EngineRevEntry(1.12f, 2302.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.2f, 1822.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(0.1f * KF_PATTERN_MULTIPLIER, 1192.0f, 0.54f),
+    PhysicsControl::EngineRevEntry(0.2f * KF_PATTERN_MULTIPLIER, 1674.0f, 0.72f),
+    PhysicsControl::EngineRevEntry(0.3f * KF_PATTERN_MULTIPLIER, 2496.0f, 0.85f),
+    PhysicsControl::EngineRevEntry(0.4f * KF_PATTERN_MULTIPLIER, 3506.0f, 0.87f),
+    PhysicsControl::EngineRevEntry(0.5f * KF_PATTERN_MULTIPLIER, 4960.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.6f * KF_PATTERN_MULTIPLIER, 6634.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.7f * KF_PATTERN_MULTIPLIER, 8375.0f, 0.97f),
+    PhysicsControl::EngineRevEntry(0.8f * KF_PATTERN_MULTIPLIER, 8146.0f, 0.12f),
+    PhysicsControl::EngineRevEntry(0.9f * KF_PATTERN_MULTIPLIER, 7455.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.0f * KF_PATTERN_MULTIPLIER, 6022.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.1f * KF_PATTERN_MULTIPLIER, 5304.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.2f * KF_PATTERN_MULTIPLIER, 3872.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.3f * KF_PATTERN_MULTIPLIER, 3272.0f, 0.2f),
+    PhysicsControl::EngineRevEntry(1.4f * KF_PATTERN_MULTIPLIER, 2302.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.5f * KF_PATTERN_MULTIPLIER, 1822.0f, 0.0f),
 };
 
 // 82F2EEC8 -- 39 points
-static const PhysicsControl::EngineRevEntry KA_START_LINE_REV_3[39] = {
+static const PhysicsControl::EngineRevEntry KA_REV_PATTERN9[39] = {
     PhysicsControl::EngineRevEntry(0.0f, 1588.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(0.08f, 1546.0f, 0.49f),
-    PhysicsControl::EngineRevEntry(0.16f, 1580.0f, 0.5f),
-    PhysicsControl::EngineRevEntry(0.24f, 1701.0f, 0.76f),
-    PhysicsControl::EngineRevEntry(0.32f, 1983.0f, 0.94f),
-    PhysicsControl::EngineRevEntry(0.4f, 2410.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.48f, 2856.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.56f, 3318.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.64f, 3785.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.72f, 4266.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.8f, 4759.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.88f, 5266.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.96f, 5597.0f, 0.7f),
-    PhysicsControl::EngineRevEntry(1.04f, 5379.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.12f, 5193.0f, 0.28f),
-    PhysicsControl::EngineRevEntry(1.2f, 5612.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(1.28f, 6160.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(1.36f, 6729.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(1.44f, 7335.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(1.52f, 7977.0f, 0.94f),
-    PhysicsControl::EngineRevEntry(1.6f, 7922.0f, 0.7f),
-    PhysicsControl::EngineRevEntry(1.68f, 7648.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.76f, 7363.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.84f, 7294.0f, 0.3f),
-    PhysicsControl::EngineRevEntry(1.92f, 7890.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(2.0f, 8600.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(2.08f, 9347.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(2.16f, 9884.0f, 0.9f),
-    PhysicsControl::EngineRevEntry(2.24f, 9648.0f, 0.3f),
-    PhysicsControl::EngineRevEntry(2.32f, 9380.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.4f, 7550.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.48f, 7170.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.56f, 5827.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.64f, 5105.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.72f, 3339.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.8f, 3644.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.88f, 2799.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.96f, 1847.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(3.04f, 1004.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(0.1f * KF_PATTERN_MULTIPLIER, 1546.0f, 0.49f),
+    PhysicsControl::EngineRevEntry(0.2f * KF_PATTERN_MULTIPLIER, 1580.0f, 0.5f),
+    PhysicsControl::EngineRevEntry(0.3f * KF_PATTERN_MULTIPLIER, 1701.0f, 0.76f),
+    PhysicsControl::EngineRevEntry(0.4f * KF_PATTERN_MULTIPLIER, 1983.0f, 0.94f),
+    PhysicsControl::EngineRevEntry(0.5f * KF_PATTERN_MULTIPLIER, 2410.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.6f * KF_PATTERN_MULTIPLIER, 2856.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.7f * KF_PATTERN_MULTIPLIER, 3318.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.8f * KF_PATTERN_MULTIPLIER, 3785.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.9f * KF_PATTERN_MULTIPLIER, 4266.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.0f * KF_PATTERN_MULTIPLIER, 4759.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.1f * KF_PATTERN_MULTIPLIER, 5266.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.2f * KF_PATTERN_MULTIPLIER, 5597.0f, 0.7f),
+    PhysicsControl::EngineRevEntry(1.3f * KF_PATTERN_MULTIPLIER, 5379.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.4f * KF_PATTERN_MULTIPLIER, 5193.0f, 0.28f),
+    PhysicsControl::EngineRevEntry(1.5f * KF_PATTERN_MULTIPLIER, 5612.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.6f * KF_PATTERN_MULTIPLIER, 6160.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.7f * KF_PATTERN_MULTIPLIER, 6729.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.8f * KF_PATTERN_MULTIPLIER, 7335.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.9f * KF_PATTERN_MULTIPLIER, 7977.0f, 0.94f),
+    PhysicsControl::EngineRevEntry(2.0f * KF_PATTERN_MULTIPLIER, 7922.0f, 0.7f),
+    PhysicsControl::EngineRevEntry(2.1f * KF_PATTERN_MULTIPLIER, 7648.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.2f * KF_PATTERN_MULTIPLIER, 7363.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.3f * KF_PATTERN_MULTIPLIER, 7294.0f, 0.3f),
+    PhysicsControl::EngineRevEntry(2.4f * KF_PATTERN_MULTIPLIER, 7890.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(2.5f * KF_PATTERN_MULTIPLIER, 8600.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(2.6f * KF_PATTERN_MULTIPLIER, 9347.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(2.7f * KF_PATTERN_MULTIPLIER, 9884.0f, 0.9f),
+    PhysicsControl::EngineRevEntry(2.8f * KF_PATTERN_MULTIPLIER, 9648.0f, 0.3f),
+    PhysicsControl::EngineRevEntry(2.9f * KF_PATTERN_MULTIPLIER, 9380.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(3.0f * KF_PATTERN_MULTIPLIER, 7550.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(3.1f * KF_PATTERN_MULTIPLIER, 7170.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(3.2f * KF_PATTERN_MULTIPLIER, 5827.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(3.3f * KF_PATTERN_MULTIPLIER, 5105.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(3.4f * KF_PATTERN_MULTIPLIER, 3339.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(3.5f * KF_PATTERN_MULTIPLIER, 3644.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(3.6f * KF_PATTERN_MULTIPLIER, 2799.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(3.7f * KF_PATTERN_MULTIPLIER, 1847.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(3.8f * KF_PATTERN_MULTIPLIER, 1004.0f, 0.0f),
 };
 
 // 82F2F0A0 -- 31 points
-static const PhysicsControl::EngineRevEntry KA_START_LINE_REV_4[31] = {
+static const PhysicsControl::EngineRevEntry KA_REV_PATTERN10[31] = {
     PhysicsControl::EngineRevEntry(0.0f, 1864.0f, 0.96f),
-    PhysicsControl::EngineRevEntry(0.08f, 3111.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.16f, 4570.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.24f, 6211.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.32f, 7707.0f, 0.81f),
-    PhysicsControl::EngineRevEntry(0.4f, 8127.0f, 0.47f),
-    PhysicsControl::EngineRevEntry(0.48f, 8455.0f, 0.49f),
-    PhysicsControl::EngineRevEntry(0.56f, 8571.0f, 0.38f),
-    PhysicsControl::EngineRevEntry(0.64f, 8611.0f, 0.38f),
-    PhysicsControl::EngineRevEntry(0.72f, 8650.0f, 0.38f),
-    PhysicsControl::EngineRevEntry(0.8f, 8689.0f, 0.38f),
-    PhysicsControl::EngineRevEntry(0.88f, 8731.0f, 0.38f),
-    PhysicsControl::EngineRevEntry(0.96f, 8629.0f, 0.24f),
-    PhysicsControl::EngineRevEntry(1.04f, 8023.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.12f, 7315.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.2f, 6590.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.28f, 5879.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.36f, 5290.0f, 0.21f),
-    PhysicsControl::EngineRevEntry(1.44f, 6618.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(1.52f, 6547.0f, 0.16f),
-    PhysicsControl::EngineRevEntry(1.6f, 5839.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.68f, 7064.0f, 0.83f),
-    PhysicsControl::EngineRevEntry(1.76f, 7489.0f, 0.37f),
-    PhysicsControl::EngineRevEntry(1.84f, 6814.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.92f, 6098.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.0f, 5376.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.08f, 3947.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.16f, 3227.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.24f, 2525.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.32f, 2187.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.4f, 1227.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(0.1f * KF_PATTERN_MULTIPLIER, 3111.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.2f * KF_PATTERN_MULTIPLIER, 4570.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.3f * KF_PATTERN_MULTIPLIER, 6211.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.4f * KF_PATTERN_MULTIPLIER, 7707.0f, 0.81f),
+    PhysicsControl::EngineRevEntry(0.5f * KF_PATTERN_MULTIPLIER, 8127.0f, 0.47f),
+    PhysicsControl::EngineRevEntry(0.6f * KF_PATTERN_MULTIPLIER, 8455.0f, 0.49f),
+    PhysicsControl::EngineRevEntry(0.7f * KF_PATTERN_MULTIPLIER, 8571.0f, 0.38f),
+    PhysicsControl::EngineRevEntry(0.8f * KF_PATTERN_MULTIPLIER, 8611.0f, 0.38f),
+    PhysicsControl::EngineRevEntry(0.9f * KF_PATTERN_MULTIPLIER, 8650.0f, 0.38f),
+    PhysicsControl::EngineRevEntry(1.0f * KF_PATTERN_MULTIPLIER, 8689.0f, 0.38f),
+    PhysicsControl::EngineRevEntry(1.1f * KF_PATTERN_MULTIPLIER, 8731.0f, 0.38f),
+    PhysicsControl::EngineRevEntry(1.2f * KF_PATTERN_MULTIPLIER, 8629.0f, 0.24f),
+    PhysicsControl::EngineRevEntry(1.3f * KF_PATTERN_MULTIPLIER, 8023.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.4f * KF_PATTERN_MULTIPLIER, 7315.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.5f * KF_PATTERN_MULTIPLIER, 6590.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.6f * KF_PATTERN_MULTIPLIER, 5879.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.7f * KF_PATTERN_MULTIPLIER, 5290.0f, 0.21f),
+    PhysicsControl::EngineRevEntry(1.8f * KF_PATTERN_MULTIPLIER, 6618.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.9f * KF_PATTERN_MULTIPLIER, 6547.0f, 0.16f),
+    PhysicsControl::EngineRevEntry(2.0f * KF_PATTERN_MULTIPLIER, 5839.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.1f * KF_PATTERN_MULTIPLIER, 7064.0f, 0.83f),
+    PhysicsControl::EngineRevEntry(2.2f * KF_PATTERN_MULTIPLIER, 7489.0f, 0.37f),
+    PhysicsControl::EngineRevEntry(2.3f * KF_PATTERN_MULTIPLIER, 6814.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.4f * KF_PATTERN_MULTIPLIER, 6098.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.5f * KF_PATTERN_MULTIPLIER, 5376.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.6f * KF_PATTERN_MULTIPLIER, 3947.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.7f * KF_PATTERN_MULTIPLIER, 3227.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.8f * KF_PATTERN_MULTIPLIER, 2525.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.9f * KF_PATTERN_MULTIPLIER, 2187.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(3.0f * KF_PATTERN_MULTIPLIER, 1227.0f, 0.0f),
 };
 
 // 82F2F218 -- 31 points
-static const PhysicsControl::EngineRevEntry KA_START_LINE_REV_5[31] = {
+static const PhysicsControl::EngineRevEntry KA_REV_PATTERN11[31] = {
     PhysicsControl::EngineRevEntry(0.0f, 1148.0f, 0.3f),
-    PhysicsControl::EngineRevEntry(0.08f, 2207.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.16f, 3517.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.24f, 5035.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.32f, 6716.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.4f, 8489.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.48f, 9788.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(0.56f, 9508.0f, 0.16f),
-    PhysicsControl::EngineRevEntry(0.64f, 8852.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(0.72f, 8161.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(0.8f, 7450.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(0.88f, 6733.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(0.96f, 6013.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.04f, 6603.0f, 0.6f),
-    PhysicsControl::EngineRevEntry(1.12f, 8317.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(1.2f, 8107.0f, 0.16f),
-    PhysicsControl::EngineRevEntry(1.28f, 7414.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.36f, 7371.0f, 0.3f),
-    PhysicsControl::EngineRevEntry(1.44f, 9029.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(1.52f, 9892.0f, 1.0f),
-    PhysicsControl::EngineRevEntry(1.6f, 9783.0f, 0.7f),
-    PhysicsControl::EngineRevEntry(1.68f, 9170.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.76f, 8492.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.84f, 7793.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(1.92f, 7077.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.0f, 6360.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.08f, 5646.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.16f, 4927.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.24f, 4209.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.32f, 3496.0f, 0.0f),
-    PhysicsControl::EngineRevEntry(2.4f, 2776.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(0.1f * KF_PATTERN_MULTIPLIER, 2207.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.2f * KF_PATTERN_MULTIPLIER, 3517.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.3f * KF_PATTERN_MULTIPLIER, 5035.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.4f * KF_PATTERN_MULTIPLIER, 6716.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.5f * KF_PATTERN_MULTIPLIER, 8489.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.6f * KF_PATTERN_MULTIPLIER, 9788.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(0.7f * KF_PATTERN_MULTIPLIER, 9508.0f, 0.16f),
+    PhysicsControl::EngineRevEntry(0.8f * KF_PATTERN_MULTIPLIER, 8852.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(0.9f * KF_PATTERN_MULTIPLIER, 8161.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.0f * KF_PATTERN_MULTIPLIER, 7450.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.1f * KF_PATTERN_MULTIPLIER, 6733.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.2f * KF_PATTERN_MULTIPLIER, 6013.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.3f * KF_PATTERN_MULTIPLIER, 6603.0f, 0.6f),
+    PhysicsControl::EngineRevEntry(1.4f * KF_PATTERN_MULTIPLIER, 8317.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.5f * KF_PATTERN_MULTIPLIER, 8107.0f, 0.16f),
+    PhysicsControl::EngineRevEntry(1.6f * KF_PATTERN_MULTIPLIER, 7414.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(1.7f * KF_PATTERN_MULTIPLIER, 7371.0f, 0.3f),
+    PhysicsControl::EngineRevEntry(1.8f * KF_PATTERN_MULTIPLIER, 9029.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(1.9f * KF_PATTERN_MULTIPLIER, 9892.0f, 1.0f),
+    PhysicsControl::EngineRevEntry(2.0f * KF_PATTERN_MULTIPLIER, 9783.0f, 0.7f),
+    PhysicsControl::EngineRevEntry(2.1f * KF_PATTERN_MULTIPLIER, 9170.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.2f * KF_PATTERN_MULTIPLIER, 8492.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.3f * KF_PATTERN_MULTIPLIER, 7793.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.4f * KF_PATTERN_MULTIPLIER, 7077.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.5f * KF_PATTERN_MULTIPLIER, 6360.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.6f * KF_PATTERN_MULTIPLIER, 5646.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.7f * KF_PATTERN_MULTIPLIER, 4927.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.8f * KF_PATTERN_MULTIPLIER, 4209.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(2.9f * KF_PATTERN_MULTIPLIER, 3496.0f, 0.0f),
+    PhysicsControl::EngineRevEntry(3.0f * KF_PATTERN_MULTIPLIER, 2776.0f, 0.0f),
 };
 
 // unk_82F2F508 -- the six EngRevDataSet records the draw indexes (stride 16;
 // {mnNumPoints, mpDataPoints, mfTime, mnCurrentPoint}, the last two 0 on disk).
 static const PhysicsControl::EngRevDataSet KA_START_LINE_REV_SETS[PhysicsControl::KI_START_LINE_REV_SETS] = {
-    PhysicsControl::EngRevDataSet(25, KA_START_LINE_REV_0, 0.0f, 0),   // 82F2E920
-    PhysicsControl::EngRevDataSet(20, KA_START_LINE_REV_1, 0.0f, 0),   // 82F2EA50
-    PhysicsControl::EngRevDataSet(16, KA_START_LINE_REV_2, 0.0f, 0),   // 82F2EB40
-    PhysicsControl::EngRevDataSet(39, KA_START_LINE_REV_3, 0.0f, 0),   // 82F2EEC8
-    PhysicsControl::EngRevDataSet(31, KA_START_LINE_REV_4, 0.0f, 0),   // 82F2F0A0
-    PhysicsControl::EngRevDataSet(31, KA_START_LINE_REV_5, 0.0f, 0),   // 82F2F218
+    PhysicsControl::EngRevDataSet(25, KA_REV_PATTERN5, 0.0f, 0),   // 82F2E920
+    PhysicsControl::EngRevDataSet(20, KA_REV_PATTERN6, 0.0f, 0),   // 82F2EA50
+    PhysicsControl::EngRevDataSet(16, KA_REV_PATTERN7, 0.0f, 0),   // 82F2EB40
+    PhysicsControl::EngRevDataSet(39, KA_REV_PATTERN9, 0.0f, 0),   // 82F2EEC8
+    PhysicsControl::EngRevDataSet(31, KA_REV_PATTERN10, 0.0f, 0),   // 82F2F0A0
+    PhysicsControl::EngRevDataSet(31, KA_REV_PATTERN11, 0.0f, 0),   // 82F2F218
 };
 } // namespace
 
@@ -485,18 +489,19 @@ void PhysicsControl::UpdateParams(f32 lf32TimeStep)
 
     mProcessedPhysicsData.mSpeedMPH.Update(rw::math::vpu::Abs(mpVehiclePhysicsData->mfSpeedMPH));   // :627
     mProcessedPhysicsData.mPosition3d.Update(mpVehiclePhysicsData->mTransform.Pos());       // :633
+    // The three 2d values are assigned, not updated: DWARF lists no DataPoint<Vector2>::Update here, and ARTIST's copies (0x826CB8E8) show it.
     // :635: ARTIST 0x826CB8E0..0x826CB904 builds the 2d POSITION from the linear velocity (+0x330) as well.
-    mProcessedPhysicsData.mPosition2d.Update(
-        Vector2(mpVehiclePhysicsData->mLinearVelocity.X(), mpVehiclePhysicsData->mLinearVelocity.Z()));
+    mProcessedPhysicsData.mPosition2d =
+        Vector2(mpVehiclePhysicsData->mLinearVelocity.X(), mpVehiclePhysicsData->mLinearVelocity.Z());
     mProcessedPhysicsData.mVelocity3d.Update(mpVehiclePhysicsData->mLinearVelocity);        // :639
-    mProcessedPhysicsData.mVelocity2d.Update(
-        Vector2(mpVehiclePhysicsData->mLinearVelocity.X(), mpVehiclePhysicsData->mLinearVelocity.Z()));   // :641
+    mProcessedPhysicsData.mVelocity2d =
+        Vector2(mpVehiclePhysicsData->mLinearVelocity.X(), mpVehiclePhysicsData->mLinearVelocity.Z());   // :641
     mProcessedPhysicsData.mVelocityMagnitude.Update(
         rw::math::vpu::Magnitude(mProcessedPhysicsData.mVelocity3d.GetCurrent()));          // :643
     mProcessedPhysicsData.mAcceleration3d.Update(
         mProcessedPhysicsData.mVelocity3d.GetCurrent() - mProcessedPhysicsData.mVelocity3d.GetPrevious());   // :648
-    mProcessedPhysicsData.mAcceleration2d.Update(
-        Vector2(mProcessedPhysicsData.mAcceleration3d.GetCurrent().X(), mProcessedPhysicsData.mAcceleration3d.GetCurrent().Z()));   // :650
+    mProcessedPhysicsData.mAcceleration2d =
+        Vector2(mProcessedPhysicsData.mAcceleration3d.GetCurrent().X(), mProcessedPhysicsData.mAcceleration3d.GetCurrent().Z());   // :650
     if (!rw::math::fpu::IsZero(lf32TimeStep))
     {
         mProcessedPhysicsData.mAccelerationMagnitude.Update(

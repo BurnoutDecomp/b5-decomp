@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // CgsDev::Log::gpDebugPrint, CgsDev::Message::gxMessageFilterFlags
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameSource/Sound/Vehicles/BrnVehicleStateManager.h"
+#include "GameSource/GameState/BrnGameStateModuleIO.h"   // its 0.25f is 0x820AA488, right before this file's first table
 #include "GameSource/Sound/BrnDebugComponent.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnEngineControl.h"   // EngineControl::GenerateEngineRegistryResourceName / GenerateEngineBundlePath
 #include "GameSource/Sound/Vehicles/BrnVehicleState.h"

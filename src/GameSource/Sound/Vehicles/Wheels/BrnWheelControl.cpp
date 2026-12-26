@@ -289,10 +289,17 @@ void WheelControl::UpdateSkidValues(f32 lf32timeStep)
                     }
                 }
                 ++luSideWheelsOnGround;                                               // :785
-                if (IsZero(Sgn(lWheel.mfWheelLongSpeed) - Sgn(lWheel.mfRoadLongSpeed)) &&
-                    lWheel.mfWheelLongSpeed < lWheel.mfRoadLongSpeed)                 // :788
+                // Two tests, not one: ARTIST numbers lfPeel ahead of lfBrake (f29 / f28, 0x826B7B0C..0x826B7BE4), as when it is set in two arms.
+                if (IsZero(Sgn(lWheel.mfWheelLongSpeed) - Sgn(lWheel.mfRoadLongSpeed)))   // :788
                 {
-                    lfBrake = lfLongSlipRatio;                                        // :791
+                    if (lWheel.mfWheelLongSpeed < lWheel.mfRoadLongSpeed)             // :791
+                    {
+                        lfBrake = lfLongSlipRatio;
+                    }
+                    else
+                    {
+                        lfPeel = lfLongSlipRatio;
+                    }
                 }
                 else
                 {

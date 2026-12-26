@@ -232,9 +232,7 @@ bool StreamingEffect::Detach()
     {
         meDetachState = E_DETACH_STATE_NONE;
         mfTimeThroughFade = 0.0f;
-        const s32 liSendName = static_cast<s32>(
-            CgsSound::Playback::K_DefaultSendName.GetValue());
-        mfGainPreFade = mVoice.GetGain(&liSendName);
+        mfGainPreFade = mVoice.GetGain(CgsSound::Playback::K_DefaultSendName);
         // fall through
     }
     case E_DETACH_STATE_BEGIN:

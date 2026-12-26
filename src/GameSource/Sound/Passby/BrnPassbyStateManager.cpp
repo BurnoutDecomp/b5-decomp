@@ -23,7 +23,7 @@
 
 // ARTIST off_82F2D0C8; DecFIGS names this ePassbyTypes::gaNames.
 namespace AttribSys { namespace Enums { namespace ePassbyTypes {
-const char* const gaNames[KI_NUM_ENUMS] =
+const char* gaNames[KI_NUM_ENUMS] =
 {
     "PassbyAzimuth", "PassbyPitch", "PassbyCutoff", "TrafficSmall", "TrafficMedium",
     "TrafficLarge", "LampPost", "Tree", "Bridge", "Tunnel", "Camera", "Misc",

@@ -82,11 +82,11 @@ extern f32 KF_HINGING_VELOCITY_MIN_TOLERANCE;
 extern f32 KF_HINGING_VELOCITY_DELTA_TOLERANCE;
 
 // Stripped original name tables, at 0x82F2CF0C/CF6C/CF84/D020/D030.
-extern const char* const KAPC_ORIENTATION_NAMES[5];
-extern const char* const KAPC_ACTION_NAMES[7];
-extern const char* const KAPC_IMPACT_TIME_NAMES[2];
-extern const char* const KAPC_FATALITY_NAMES[3];
-extern const char* const KAPC_MATERIAL_NAMES[25];
+extern const char* KAPC_ORIENTATION_NAMES[5];
+extern const char* KAPC_ACTION_NAMES[7];
+extern const char* KAPC_IMPACT_TIME_NAMES[2];
+extern const char* KAPC_FATALITY_NAMES[3];
+extern const char* KAPC_MATERIAL_NAMES[25];
 // ARTIST computes this as `cntlzd ; subfic 63` (Debug_GetMaterialName 0x82688798): the XDK's own
 // _CountLeadingZeros64 (ppcintrinsics.h), as CgsFastBitArray.h calls it. Zero gives 63 - 64 = -1.
 inline u32 DebugFlagIndex(u64 lxFlags)
@@ -379,6 +379,8 @@ private:
                         const BrnSound::Logic::FrameInformation& lrFrame,
                         f32 afDeltaTime);
     void AddInputCollision(const InputCollision& lCollision);
+    // DWARF h:611, not const; UpdateParams' assert text names it (ARTIST 0x82704554..0x82704568).
+    u32 GetOutputCollisionCount() { return mu32OutputCollisionCount; }
     void CullInputCollisions();
     bool IsInputCollisionCullable(u32 lu32I) const;   // DWARF cpp:2304
     void CullInputCollisions_RemoveDuplicates();

@@ -10,6 +10,9 @@
 // 0x826A7F10 Registry::operator*, 0x826A82A8 LoopModelData's, 0x826AAD48 AlignedBinaryFileResource::operator->) all
 // load the GameShared-relative CgsResourcePtr.h spelling (string 0x82007258).
 #define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
+// ARTIST's sound unit does not hold the replay stream's "REPLAY " (KAC_STREAM_MAGIC_NUMBER), which the physics, traffic, AI and
+// entity units have behind PITCHLINEARTOCENTSCONST (0x820AA268 here).
+#define BRN_UNIT_WITHOUT_REPLAY_STREAM_HEADER
 #include "../Sound/Module/BrnRootSoundModule.cpp"
 #include "../Sound/Module/BrnRootSoundModuleIO.cpp"
 #include "../Sound/Module/LogicModule/BrnState.cpp"
