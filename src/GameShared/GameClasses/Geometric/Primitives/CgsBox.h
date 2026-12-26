@@ -1,12 +1,13 @@
 #ifndef CGS_BOX_H
 #define CGS_BOX_H
 
-#include <cmath>              // std::fabs -- the `vandc v,v,0x80000000` sign clear in Set's assert
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Matrix44Affine, Vector3, Vector3Plus, VecFloat (rw::math::vpu)
 #include "rw/math/vpu/vector3_operation.h"    // Dot / Cross / MagnitudeSquared / GetVector3_?Axis
-#include "GameShared/GameClasses/Core/CgsAssert.h"          // CgsDev::Assert Begin/Fire/End + KI_MESSAGEBUFFERSIZE
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Numeric/CgsVectorUtilities.h"   // CgsNumeric::IsRightHanded
+#include "rw/math/vpu/matrix44affine_operation.h"                // IsOrthogonal3x3 / IsNormal3x3
 #include "GameShared/GameClasses/Development/CgsStrStream.h" // CgsDev::StrStream (Set's streamed diagnostic)
 
 // ============================================================================
@@ -108,174 +109,22 @@ namespace CgsGeometric
         void Set(Matrix44Affine::InParam lTransform, Vector3Plus lDimensionsAndFatness);
 
         // --------------------------------------------------------------------
-        // Set(Matrix44Affine, Vector3, VecFloat) @0x825E6918 -- DWARF CgsBox.h:41.
-        // 269 instructions, 0x825E6918..0x825E6D4C (boundaries MEASURED in wave Q6 on a
-        // private .i64 copy, scratchpad/waveQ6/ida_addprim/out.json `leaves`).
-        //
-        // REGISTER MAP, read off the prologue (raw `assembly`,
-        // .ida-exports/BURNOUT_X360_ARTIST.XEX/0x825E6918.json):
-        //     r3 = this                       (`mr r30, r3`   @0x825E692C)
-        //     r4 = the Matrix44Affine         (`mr r28, r4`   @0x825E6934; a 64-byte
-        //          by-value struct rides a hidden pointer on this ABI, and the body
-        //          reads it as four rows: lvx128 r28+0/0x10/0x20/0x30)
-        //     v1 = the Vector3 dimensions     (`vmr128 v127, v1` @0x825E6930 -- saved
-        //          across the assert call, then `vmr128 v0, v127` @0x825E6964)
-        //     v2 = the VecFloat fatness       (spilled to the stack @0x825E6958 so the
-        //          assert's message printer can re-read it as a scalar, 0x825E6C20)
-        //
-        // THE SEVEN STORES, verbatim:
-        //     0x825E694C/54  lvx128 v0,[r28+0x00]  ; stvx128 v0,[r30+0x00]   row 0
-        //     0x825E6960/68  lvx128 v13,[r28+0x10] ; stvx128 v13,[r30+0x10]  row 1
-        //     0x825E696C/70  lvx128 v13,[r28+0x20] ; stvx128 v13,[r30+0x20]  row 2
-        //     0x825E6974/78  lvx128 v13,[r28+0x30] ; stvx128 v13,[r30+0x30]  row 3
-        //     0x825E697C     lvx128 v13,[r30+0x40]                 (read-modify-write)
-        //     0x825E6980/84  vrlimi128 v0,v13,1,0 ; stvx128 v0,[r30+0x40]
-        //                       -> +0x40 = {dims.xyz, OLD w}   == SetVector3(dims)
-        //     0x825E6988/8C  vrlimi128 v0,v2,1,0  ; stvx128 v0,[r30+0x40]
-        //                       -> +0x40 = {dims.xyz, fatness} == SetPlus(fatness)
-        // `vrlimi128 vD,vB,1,0` inserts WORD 3 (the w lane) of vB into vD, which is why
-        // the fatness is taken from the VecFloat's w lane below. A VecFloat is one float
-        // broadcast to all four lanes, so any lane would do; w is the one the asm reads.
-        //
-        // ⭐⭐ THE VALIDATION IS BACK (wave Q7). The banner that stood here said the
-        // console's `bl CgsGeometric::Box::IsValid @0x825E6990` and the ~200-instruction
-        // diagnostic behind it were OMITTED because IsValid had no body. IsValid now has
-        // one (CgsBox.cpp, from the raw asm, with all four of its .rdata constants dumped),
-        // so both are restored and the consequence the old banner recorded -- "a degenerate
-        // box that the console would have SHOUTED about is accepted silently on this build"
-        // -- NO LONGER APPLIES. The assert still has NO effect on the box or on any program
-        // state: FireAssert only reports.
-        //
-        // ⚠️⚠️ MOUNT REQUIREMENT, and it is a HARD one. Because this inline now calls
-        // IsValid, and IsValid's definition lives in CgsBox.cpp, that TU MUST be added to
-        // tools/build/build_game_exe.bat (beside CgsSphere.cpp, bat:2773) IN THE SAME
-        // CHANGE. This header is reached from CgsPrimitivePairListBuilder.cpp, which IS
-        // mounted (bat:867), so without the mount line every one of the 55 including TUs
-        // takes an LNK2019 on `CgsGeometric::Box::IsValid(void) const`. `cl /c` cannot see
-        // that -- the compile gate stays green either way.
-        //
-        // ---- THE DIAGNOSTIC, DECODED 0x825E69A0..0x825E6D38 ----------------------------
-        // The console builds ONE message in CgsDev::Assert::gpcMessageBuffer through a
-        // stack StrStream and fires it at CgsBox.h:95. Every literal below was dumped from
-        // the image this wave (scratchpad/waveQ7/ida_box/out.json, `str_*` / `ptrstr_*`):
-        //     aTransform_1  @0x82096D28  "Transform: "
-        //     aDimensions   @0x82096D18  " Dimensions: "
-        //     aFatness      @0x82096D0C  " Fatness: "
-        //     aOrthogonal   @0x82096CFC  " Orthogonal: "
-        //     aNormal_1     @0x82096CF0  " Normal:"          <- NO trailing space; kept
-        //     aRighthanded  @0x82096CE0  " Righthanded: "
-        //     asc_82001CC4  @0x82001CC4  "\n"
-        //     off_82F31958 -> 0x820489E8 "true"   /  off_82F3195C -> 0x82036800 "false"
-        //
-        // ⚠️ TWO UNAVOIDABLE SPELLING CHANGES, FLAGGED -- the same two, for the same
-        //    reason, that PropManager_wQ2_05.cpp:783 and PropManager_wQ2_04.cpp:685 already
-        //    record. `bl sub_821F0FC0` is the free
-        //    `operator<<(StrStreamBase&, const Matrix44Affine&)` and `bl sub_82203F70` is
-        //    the free `operator<<(StrStreamBase&, Vector3)`. NEITHER has a home anywhere in
-        //    this tree and this cluster may not add one, so both go through
-        //    StrStreamBase::AppendFormat with the console's OWN format strings -- which is
-        //    what those callees do internally. Byte-identical output, one call frame fewer.
-        //    Replace with `<< lTransform` / `<< lDimensions` the moment they are homed.
-        //    The Fatness leg needs NO such change: `bl sub_821F0F40` IS
-        //    CgsDev::StrStreamBase::operator<<(f32), which this tree has.
-        //
-        // ⚠️ THE DIAGNOSTIC RE-DERIVES WHAT ISVALID JUST COMPUTED, and so does the console:
-        //    IsValid returns one bit, so the three named sub-verdicts the message prints are
-        //    computed a SECOND time at 0x825E69F0..0x825E6BC0 -- the same Gram-matrix
-        //    residual, the same MagnitudeSquared-minus-one triple and the same
-        //    cross-then-dot sign test, against the same flt_82004014. That duplication is
-        //    the console's, not this port's. The three blocks are annotated with their own
-        //    instruction ranges below and are the SAME code CgsBox.cpp's IsValid documents
-        //    at length; read that file for the SDK names (IsOrthogonal3x3 / IsNormal3x3 /
-        //    CgsNumeric::IsRightHanded) and for why they are spelled inline instead of
-        //    called.
+        // Set(Matrix44Affine, Vector3, VecFloat) @0x825E6918 -- DWARF CgsBox.h:41, body :80..:96. Stores the four rows, the
+        // dimensions and the fatness, then asserts the result (ARTIST line 95); the message works its three verdicts out
+        // from the stored transform (r30) and prints the parameters.
         // --------------------------------------------------------------------
-        void Set(Matrix44Affine::InParam lTransform, Vector3 lDimensions, VecFloat lvfFatness)
+        void Set(Matrix44Affine::InParam lTransform, Vector3 lDimensions, VecFloat lFatness)
         {
-            mTransform = lTransform;                        // rows 0..3, verbatim
-            mDimensionsAndFatness.SetVector3(lDimensions);  // vrlimi128 v0,v13,1,0 -> xyz
-            mDimensionsAndFatness.SetPlus(lvfFatness.mV.w);    // vrlimi128 v0,v2,1,0  -> w
+            mTransform = lTransform;
+            mDimensionsAndFatness.SetVector3(lDimensions);
+            mDimensionsAndFatness.SetPlus(lFatness);
 
-            // 0x825E6990 `bl CgsGeometric::Box::IsValid`, then
-            // 0x825E6994 `clrlwi r11,r3,24 ; cmplwi cr6,r11,0 ; bne cr6, <epilogue>`.
-            if (!IsValid())
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer,
-                                             CgsDev::Assert::giMessageBufferSize);
-                const Vector3& lrRight = lTransform.Right();
-                const Vector3& lrUp    = lTransform.Up();
-                const Vector3& lrAt    = lTransform.At();
-
-                // 0x825E6B54..0x825E6BB8 -- the ORTHOGONALITY verdict (printed after
-                // " Orthogonal: ", read back from var_70 at 0x825E6C44). Transpose +
-                // Mult + SelfSubtract(identity) + three MagnitudeSquared + one more, then
-                // `vandc` (Abs) and `vcmpgtfp` against the broadcast tolerance.
-                const Vector3 lGramRight( rw::math::vpu::Dot(lrRight, lrRight),
-                             rw::math::vpu::Dot(lrRight, lrUp),
-                             rw::math::vpu::Dot(lrRight, lrAt));
-                const Vector3 lGramErrorRight = lGramRight - rw::math::vpu::GetVector3_XAxis();
-                const Vector3 lGramUp( rw::math::vpu::Dot(lrUp, lrRight),
-                             rw::math::vpu::Dot(lrUp, lrUp),
-                             rw::math::vpu::Dot(lrUp, lrAt));
-                const Vector3 lGramErrorUp = lGramUp - rw::math::vpu::GetVector3_YAxis();
-                const Vector3 lGramAt( rw::math::vpu::Dot(lrAt, lrRight),
-                             rw::math::vpu::Dot(lrAt, lrUp),
-                             rw::math::vpu::Dot(lrAt, lrAt));
-                const Vector3 lGramErrorAt = lGramAt - rw::math::vpu::GetVector3_ZAxis();
-                const Vector3 lGramMagnitudes( rw::math::vpu::MagnitudeSquared(lGramErrorRight),
-                             rw::math::vpu::MagnitudeSquared(lGramErrorUp),
-                             rw::math::vpu::MagnitudeSquared(lGramErrorAt));
-                const f32 lfOrthogonalError = rw::math::vpu::MagnitudeSquared(lGramMagnitudes);
-                const bool lbOrthogonal =
-                    !(std::fabs(lfOrthogonalError) > 0.1f);   // 0x82004014
-
-                // 0x825E6A30..0x825E6ADC -- the NORMALITY verdict (printed after
-                // " Normal:", read back from var_60 at 0x825E6C94).
-                const Vector3 lNormalMagnitudes( rw::math::vpu::MagnitudeSquared(lrRight) - 1.0f,
-                             rw::math::vpu::MagnitudeSquared(lrUp)    - 1.0f,
-                             rw::math::vpu::MagnitudeSquared(lrAt)    - 1.0f);
-                const f32 lfNormalError = rw::math::vpu::MagnitudeSquared(lNormalMagnitudes);
-                const bool lbNormal =
-                    !(std::fabs(lfNormalError) > 0.1f);   // 0x82004014
-
-                // 0x825E69F4..0x825E6A40 -- the HANDEDNESS verdict (printed after
-                // " Righthanded: ", held in r26 to 0x825E6CDC). Cross(right, up) via the
-                // two `vpermwi128 ..,0x63` YZXW swizzles + `vmulfp128` + `vnmsubfp`, then
-                // `vmsum3fp128` with the at row and `vcmpgefp` against zero.
-                const bool lbRightHanded =
-                    rw::math::vpu::Dot(rw::math::vpu::Cross(lrRight, lrUp), lrAt) >= 0.0f;
-
-                lStrStream << "Transform: ";
-                lStrStream.AppendFormat(   // sub_821F0FC0's own format string
-                    "\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n",
-                    lTransform.xAxis.mV.x, lTransform.xAxis.mV.y, lTransform.xAxis.mV.z, lTransform.xAxis.mV.w,
-                    lTransform.yAxis.mV.x, lTransform.yAxis.mV.y, lTransform.yAxis.mV.z, lTransform.yAxis.mV.w,
-                    lTransform.zAxis.mV.x, lTransform.zAxis.mV.y, lTransform.zAxis.mV.z, lTransform.zAxis.mV.w,
-                    lTransform.wAxis.mV.x, lTransform.wAxis.mV.y, lTransform.wAxis.mV.z, lTransform.wAxis.mV.w);
-                lStrStream << " Dimensions: ";
-                lStrStream.AppendFormat(   // sub_82203F70's own format string
-                    "(%f, %f, %f)", lDimensions.mV.x, lDimensions.mV.y, lDimensions.mV.z);
-                lStrStream << " Fatness: ";
-                // 0x825E6C20 `lfs f1, arg_30(r1)` reads lane 0 of the spilled VecFloat
-                // while the STORE above takes lane 3; identical value, a VecFloat is one
-                // float in every lane. Spelled .w here to match the store.
-                lStrStream << lvfFatness.mV.w;                       // sub_821F0F40
-                lStrStream << " Orthogonal: ";
-                lStrStream << (lbOrthogonal  ? "true" : "false"); // off_82F31958/off_82F3195C
-                lStrStream << " Normal:";
-                lStrStream << (lbNormal      ? "true" : "false");
-                lStrStream << " Righthanded: ";
-                lStrStream << (lbRightHanded ? "true" : "false");
-                lStrStream << "\n";
-
-                // console: FireAssert(gpcMessageBuffer,
-                //     "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsBox.h", 95)
-                // The path and line are ARTIST's (FireAssert at 0x825E6D34: line 95, the string at 0x82096CA0).
-                CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                    CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsBox.h", 95));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_STREAM_AT(IsValid(),
+                "Transform: " << lTransform << " Dimensions: " << lDimensions << " Fatness: " << lFatness.GetFloat()
+                    << " Orthogonal: " << rw::math::vpu::IsOrthogonal3x3(mTransform, 0.1f)   // 0x82004014
+                    << " Normal:" << rw::math::vpu::IsNormal3x3(mTransform, 0.1f)       // 0x82004014
+                    << " Righthanded: " << CgsNumeric::IsRightHanded(mTransform).GetBool() << "\n",
+                "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsBox.h", 95);
         }
 
         // --------------------------------------------------------------------

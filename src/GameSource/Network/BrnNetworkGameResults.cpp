@@ -113,26 +113,27 @@ namespace BrnNetwork
         mGameData.miNumberOfPlayers = lpResults->miNumberOfPlayers;
         mGameData.miNumberOfRounds = lpResults->miNumberOfRoundsPlayed;
 
-        for (s32 liIndex = 0; liIndex < mGameData.miNumberOfRounds; ++liIndex)
+        for (s32 liRoundIndex = 0; liRoundIndex < mGameData.miNumberOfRounds; ++liRoundIndex)
         {
             switch (lpResults->miEventType)
             {
                 case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:   // 10
                 {
                     CgsSystem::Time lRoundTime;
-                    f32 lfRoundDistance = 0.0f;
+                    f32 lfRoundDistance;
                     lRoundTime.SetFloatVal(0.0f);
-                    lpResults->GetRaceResults(liIndex, &lRoundTime, &lfRoundDistance);
+                    lfRoundDistance = 0.0f;   // stored after the call (0x8258AAF8)
+                    lpResults->GetRaceResults(liRoundIndex, &lRoundTime, &lfRoundDistance);
 
                     if (lRoundTime.GetFloatVal() > 0.0f)
                     {
-                        mGameData.maRaceResults[liIndex].miRoundDistance = 0;
-                        mGameData.maRaceResults[liIndex].miRoundTime = lRoundTime.GetSeconds() * 100 - static_cast<s32>(lRoundTime.GetFraction() * -100.0f);
+                        mGameData.maRaceResults[liRoundIndex].miRoundDistance = 0;
+                        mGameData.maRaceResults[liRoundIndex].miRoundTime = lRoundTime.GetSeconds() * 100 - static_cast<s32>(lRoundTime.GetFraction() * -100.0f);
                     }
                     else
                     {
-                        mGameData.maRaceResults[liIndex].miRoundTime = 0;
-                        mGameData.maRaceResults[liIndex].miRoundDistance = static_cast<s32>(lfRoundDistance * 100.0f);
+                        mGameData.maRaceResults[liRoundIndex].miRoundTime = 0;
+                        mGameData.maRaceResults[liRoundIndex].miRoundDistance = static_cast<s32>(lfRoundDistance * 100.0f);
                     }
                 }
                 break;
@@ -142,9 +143,9 @@ namespace BrnNetwork
                 {
                     s32 liMultiplier = 0;
                     s32 liScore      = 0;
-                    lpResults->GetStuntResults(liIndex, &liScore, &liMultiplier);
-                    mGameData.maStuntResults[liIndex].miScore = liScore;
-                    mGameData.maStuntResults[liIndex].miMultiplier = liMultiplier;
+                    lpResults->GetStuntResults(liRoundIndex, &liScore, &liMultiplier);
+                    mGameData.maStuntResults[liRoundIndex].miScore = liScore;
+                    mGameData.maStuntResults[liRoundIndex].miMultiplier = liMultiplier;
                 }
                 break;
                 default:

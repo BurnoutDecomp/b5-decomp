@@ -28,18 +28,6 @@
 
 namespace BrnNetwork
 {
-    // The concrete network event queue behind the OutputBuffer's incomplete NetworkEventQueue
-    // forward (same pattern as BrnChallengeSuccessManager.cpp / BrnEventScoresManager.cpp).
-    namespace
-    {
-        typedef CgsModule::VariableEventQueue<14000, 16> NetworkEventQueueConcrete;
-
-        inline NetworkEventQueueConcrete* AsConcreteQueue(
-            BrnNetworkModuleIO::NetworkEventQueue* lpQueue)
-        {
-            return reinterpret_cast<NetworkEventQueueConcrete*>(lpQueue);
-        }
-    }
 
     // ---------------------------------------------------------------------------------
     // InitialiseUpdateArray @ 0x8255E738
@@ -423,7 +411,7 @@ namespace BrnNetwork
             CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 301);
             CGS_ASSERT_AT(lpOutput->GetNetworkEventQueue() != 0, "lpOutput->GetNetworkEventQueue()", CGS_ARTIST_FILE, 302);
 
-            AsConcreteQueue(lpOutput->GetNetworkEventQueue())->AddEvent(
+            lpOutput->GetNetworkEventQueue()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(laTeams),
                 KI_OUTEVENT_TEAM_SELECTION, KI_OUTEVENT_TEAM_SELECTION_SIZE);
 

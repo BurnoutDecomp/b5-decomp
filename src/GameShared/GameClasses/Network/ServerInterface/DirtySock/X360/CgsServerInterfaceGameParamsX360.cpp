@@ -58,21 +58,4 @@ void ServerInterfaceGameParamsX360::SerialiseToString(char* lpcRecord, s32 liRec
     ServerInterfaceGameParamsBase::SerialiseToString(lpcRecord, liRecLen);
 }
 
-// operator= @ 0x82558DB0 -- chain to the base member-wise copy, then copy the
-// leaf's 10-entry context array followed by both counters, in that store order.
-ServerInterfaceGameParamsX360&
-ServerInterfaceGameParamsX360::operator=(const ServerInterfaceGameParamsX360& lrOther)
-{
-    ServerInterfaceGameParamsBase::operator=(lrOther);
-
-    for (s32 li = 0; li < KI_GAMEPARAMS_MAX_CONTEXTS; ++li)
-    {
-        maRankedContexts[li] = lrOther.maRankedContexts[li];
-    }
-    miContextCount  = lrOther.miContextCount;
-    miPropertyCount = lrOther.miPropertyCount;
-
-    return *this;
-}
-
 }

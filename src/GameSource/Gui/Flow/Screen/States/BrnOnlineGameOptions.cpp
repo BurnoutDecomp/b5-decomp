@@ -2357,39 +2357,37 @@ namespace BrnGui
         // ---- the ticker line ----------------------------------------------------------
         // Which of the three online blurbs runs along the ticker depends on how the match
         // was entered: ranked, free-burn, or plain unranked.
-        {
             // ARTIST builds the record first (flags, string block memset, type array) and tests the entry kind
             // afterwards, with the literal in each arm (OnlineQuickCustomCreate::UpdateGetCache 0x824A16FC onwards).
-            GuiEventTickerCustomMessage lTicker;
-            lTicker.Construct(true, false, true, false);
+            GuiEventTickerCustomMessage lTickerMessage;
+            lTickerMessage.Construct(true, false, true, false);
             if (mpGuiCache->mbOnlineMatchRanked)             // GuiCache +0x4B51
             {
-                lTicker.AddString("ONLINE_RANKED_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
+                lTickerMessage.AddString("ONLINE_RANKED_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
             }
             else if (mpGuiCache->mbOnlineMatchUnranked)      // GuiCache +0x4B52
             {
-                lTicker.AddString("ONLINE_FREEBURN_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
+                lTickerMessage.AddString("ONLINE_FREEBURN_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
             }
             else
             {
-                lTicker.AddString("ONLINE_UNRANKED_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
+                lTickerMessage.AddString("ONLINE_UNRANKED_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
             }
 
-            mpStateInterface->OutputGuiEvent(lTicker);   // record size 0x824
-        }
+            mpStateInterface->OutputGuiEvent(lTickerMessage);   // record size 0x824
 
         // ---- either arm the page, or back straight out --------------------------------
         if (!CheckPrivileges())
         {
-            if (mpGuiCache->mbOnlineStartPending)          // GuiCache +0x4B53
+            if (mpGuiCache->GetEnteredOnlineViaEasyDrive())          // GuiCache +0x4B53
             {
                 // No multiplayer privilege, and this screen owns the pending online start:
                 // lift the network suspension it armed, then back out on the quiet path.
-                CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
-                lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-                mpStateInterface->OutputGuiEvent(lNetworkSuspension);   // record size 16
+                CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+                lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                mpStateInterface->OutputGuiEvent(lSuspensionEvent);   // record size 16
 
-                mpGuiCache->mbOnlineStartPending = false;
+                mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");
             }
             else
@@ -2417,9 +2415,7 @@ namespace BrnGui
         }
 
         // ---- take a working copy of the cache's params mirror -------------------------
-        memcpy(&mGameOptions,
-               mpGuiCache->GetOnlineGameModeOptions(),
-               sizeof(mGameOptions));   // size 0x1E0 == the whole cache mirror
+        mGameOptions = *mpGuiCache->GetOnlineGameModeOptions();   // size 0x1E0, assigned whole (a memcpy here moves `this` from r27 to r28)
 
         // ---- ask for a fresh publish when the options went stale ----------------------
         // Either something changed the options while this screen was away, or the lobby is

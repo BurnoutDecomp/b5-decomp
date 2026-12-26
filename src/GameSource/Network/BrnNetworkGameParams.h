@@ -105,9 +105,8 @@ namespace BrnNetwork
         // X360 deleting destructor 0x82567338 stores the structure base vtable into the seven
         // embedded records and this object.
 
-        // Member-wise copy. X360 @ 0x82566A00: chain to the X360 base operator=
-        // then copy the leaf's +0x150 block and the seven +0x170 slot records.
-        GameParams& operator=(const GameParams& lrOther);
+        // The copy assignment (0x82566A00) is the compiler's own: it stands with the other compiler-made members of the unit
+        // (0x825662D8..0x82567338), copies the base, the +0x150 block and the seven +0x170 records, and leaves the vtables alone.
 
         // The ServerInterfaceStructureInterface pure-virtuals the game leaf provides
         // (replicated-payload pattern + data accessors); declared here so GameParams

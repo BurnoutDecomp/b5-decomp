@@ -339,9 +339,20 @@ namespace Vehicle
         // first thing it does.
         BrnNetworkDriverControls() { meDriverType = E_DRIVER_TYPE_NETWORK; }
 
-        // Out of line (BrnPlayerDriverControls.cpp): no vehicle, neutral controls, identity
-        // rotation, no motion, no crasher. The driver type is left as constructed.
-        void Clear();
+        // ARTIST keeps the copy at 0x82581200; the PS3 lines expand it from this header (:222 / :303 in
+        // TellNetworkCarAboutRecievedUpdateMessage), so its callers see the body: no vehicle, neutral controls,
+        // identity rotation, no motion, no crasher. The driver type is left as constructed.
+        void Clear()
+        {
+            BrnPlayerDriverControls::Clear();
+            mTransform.SetIdentity();
+            mLinearVelocity.SetZero();
+            mAngularVelocity.SetZero();
+            mfCatchupTime         = 0.0f;
+            meCrasherRaceCarIndex = -1;
+            mbSnap                = false;
+            mbCrash               = false;
+        }
 
         Matrix44Affine mTransform;              // @0x50
         Vector3        mLinearVelocity;         // @0x90

@@ -87,9 +87,7 @@ namespace CgsNetwork
             AmendRankedContexts(lbRanked, &miContextCount, maRankedContexts);
         }
 
-        // Member-wise copy (asm @ 0x82558DB0): chain to the base operator= then
-        // copy the leaf's context array + both counters, in that order.
-        ServerInterfaceGameParamsX360& operator=(const ServerInterfaceGameParamsX360& lrOther);
+        // The copy assignment (0x82558DB0) is the compiler's own.
 
         // ADDITIVE GROW (flagged by the ServerInterfaceGamesX360 group): read accessors
         // so the games component can read the LIVE context array + slot counts by name.

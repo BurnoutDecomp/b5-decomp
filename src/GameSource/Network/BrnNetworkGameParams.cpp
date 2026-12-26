@@ -23,25 +23,6 @@ namespace BrnNetwork
 // The `scalar deleting destructor' @ 0x82567338 is compiler-generated from GameParams'
 // implicit virtual destructor (DWARF h:57).
 
-// Member-wise copy: chain to the platform base operator=, then copy the game leaf's own
-// storage in the console order -- the 0x20-byte GameData block (eight words), then each
-// of the seven PlayerParams records over its member span [+4 .. +0xA0) (a 0x40-byte run,
-// seven words, a 0x24-byte run, seven words: exactly PlayerParams' member-wise copy,
-// which leaves the vtable slot alone).
-GameParams& GameParams::operator=(const GameParams& lrOther)
-{
-    CgsNetwork::ServerInterfaceGameParamsX360::operator=(lrOther);
-
-    mGameData = lrOther.mGameData;
-
-    for (s32 liSlot = 0; liSlot < KI_GAMEPARAMS_PLAYER_SLOTS; ++liSlot)
-    {
-        maPlayerParams[liSlot] = lrOther.maPlayerParams[liSlot];
-    }
-
-    return *this;
-}
-
 // =============================================================================
 // Game-surface packed-flag accessors. The search-data word is muCustomFlags (+0xE8),
 // the leaf game-params word is mGameData.muUser1 (+0x15C). Each base-bit/num-bit

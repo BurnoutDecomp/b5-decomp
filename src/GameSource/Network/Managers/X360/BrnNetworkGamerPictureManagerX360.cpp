@@ -25,7 +25,6 @@ namespace BrnNetwork
     {
         // The 'onln' DirtySDK connection-status selector NetConnStatus is polled with each frame
         // (X360 Update: lis 0x6F6E / ori 0x6C6E -> 0x6F6E6C6E). A return of 1 means connected.
-        const int KI_NETCONNSTATUS_ONLINE_SELECTOR = 0x6F6E6C6E;
         const int KI_NETCONNSTATUS_CONNECTED       = 1;
 
         // The decoded mug-shot geometry the picture textures are allocated at (X360
@@ -402,7 +401,7 @@ namespace BrnNetwork
     void GamerPictureManagerX360::Update()
     {
         const bool lbConnected =
-            (static_cast<u32>(NetConnStatus(KI_NETCONNSTATUS_ONLINE_SELECTOR, 0, NULL, 0)) == KI_NETCONNSTATUS_CONNECTED);
+            (static_cast<u32>(NetConnStatus('onln', 0, NULL, 0)) == KI_NETCONNSTATUS_CONNECTED);
 
         if (mDownloadingXuid == 0 && !mLocalPlayerGamerPictureData.mbReady)
         {

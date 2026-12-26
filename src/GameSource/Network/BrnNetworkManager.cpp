@@ -1593,14 +1593,24 @@ namespace BrnNetwork
     // ----------------------------------------------------------------------------------------
     void BrnNetworkManager::OutputPlayerStatusInfo(BrnNetworkModuleIO::OutputBuffer* lpOutput)
     {
+        BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatusData;
+        BrnNetworkModuleIO::LobbyPlayerStatusData*  lpPlayerLobbyData;
+        PlayerMenuData* lpPlayerMenuData;
+        PlayerMenuData* lpLocalPlayerMenuData;
         PlayerParams    lPlayerParams;
         GameParams      lGameParams;   // constructed and destroyed, never read
-        PlayerMenuData* lpLocalPlayerMenuData = NULL;
+        NetworkPlayerID lPlayerID;
+        NetworkPlayerID lLocalPlayerID;
+        s32             liPlayerStatusDataIndex;
+        s32             liNumPlayerStats;
+        CgsNetwork::ConnectionData lConnectionData;
+
+        lpLocalPlayerMenuData = NULL;
 
         CGS_ASSERT_AT(lpOutput != NULL, "lpOutput", CGS_ARTIST_FILE, 2648);
 
         // ARTIST 0x82596078..0x8259608C is GetNextLocalPlayerID's two arms over an invalid seed.
-        NetworkPlayerID lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+        lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
         GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID);
 
         if (GetServerInterface()->GetGameComponent()->IsPlayerInGame(lLocalPlayerID))
@@ -1612,8 +1622,8 @@ namespace BrnNetwork
             CGS_ASSERT_AT(lpLocalPlayerMenuData != NULL, "lpLocalPlayerMenuData", CGS_ARTIST_FILE, 2660);
         }
 
-        s32             liPlayerStatusDataIndex = 0;
-        NetworkPlayerID lPlayerID               = CgsNetwork::K_INVALID_PLAYER_ID;
+        liPlayerStatusDataIndex = 0;
+        lPlayerID               = CgsNetwork::K_INVALID_PLAYER_ID;
 
         while (GetPlayerManager()->GetNextPlayerID(&lPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
         {
@@ -1622,9 +1632,9 @@ namespace BrnNetwork
                 continue;
             }
 
-            BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatusData =
+            lpPlayerStatusData =
                 lpOutput->GetInGamePlayerStatusInterface()->GetPlayerStatusDataForWriting(liPlayerStatusDataIndex);
-            PlayerMenuData* lpPlayerMenuData =
+            lpPlayerMenuData =
                 static_cast<PlayerMenuData*>(GetPlayerManager()->GetMenuDataByID(lPlayerID));
 
             lPlayerParams.PreparePattern();
@@ -1655,11 +1665,11 @@ namespace BrnNetwork
 
             if (lPlayerID != lLocalPlayerID)
             {
-                const LiveRevengeRelationship* lpRelationship =
-                    GetLiveRevengeManager()->GetNonConstRevengeRelation(lPlayerID);
-                if (lpRelationship != NULL)
+                const LiveRevengeRelationship* lpRevengeRelationship =
+                    GetLiveRevengeManager()->GetRevengeRelationship(lPlayerID);
+                if (lpRevengeRelationship != NULL)
                 {
-                    lpPlayerStatusData->mLiveRevengeRelationship = *lpRelationship;
+                    lpPlayerStatusData->mLiveRevengeRelationship = *lpRevengeRelationship;
                 }
             }
 
@@ -1674,10 +1684,10 @@ namespace BrnNetwork
             else
             {
                 lpPlayerStatusData->mbIsLocalPlayer = false;
-                const BrnNetworkPlayer* lpNetworkPlayer =
-                    static_cast<const BrnNetworkPlayer*>(GetPlayerManager()->GetPlayerByID(lPlayerID));
-                lpPlayerStatusData->mbIsInLocalGameWorld = !lpNetworkPlayer->IsFirstUpdateMessage();
-                lpPlayerStatusData->mbIsEliminated       = lpNetworkPlayer->IsEliminated();
+                BrnNetworkPlayer* lpNetPlayer =
+                    static_cast<BrnNetworkPlayer*>(GetPlayerManager()->GetPlayerByID(lPlayerID));
+                lpPlayerStatusData->mbIsInLocalGameWorld = !lpNetPlayer->IsFirstUpdateMessage();
+                lpPlayerStatusData->mbIsEliminated       = lpNetPlayer->IsEliminated();
             }
 
             lpPlayerStatusData->mbIsHost = (GetServerInterface()->GetGameComponent()->GetHostPlayerID() == lPlayerID);
@@ -1688,10 +1698,10 @@ namespace BrnNetwork
                        "lpPlayerMenuData->meCameraStatus < BrnNetwork::E_CAMERA_STATUS_COUNT", CGS_ARTIST_FILE, 2731);
             lpPlayerStatusData->meCameraStatus = lpPlayerMenuData->meCameraStatus;
 
-            BrnNetworkModuleIO::LobbyPlayerStatusData* lpPlayerLobbyData =
+            lpPlayerLobbyData =
                 lpOutput->GetOnlineLobbyPlayerStatusInterface()->GetPlayerLobbyData(liPlayerStatusDataIndex);
             lpPlayerLobbyData->Clear();
-            lpPlayerLobbyData->mbLocalPlayer          = (lPlayerID == lLocalPlayerID);
+            lpPlayerLobbyData->mbLocalPlayer          = (lLocalPlayerID == lPlayerID);
             lpPlayerLobbyData->mbIsHost               = lpPlayerStatusData->mbIsHost;
             lpPlayerLobbyData->mPlayerID              = lPlayerParams.GetID();
             lpPlayerLobbyData->mbFinalSelection       = lpPlayerMenuData->mbFinalCarSelection;
@@ -1709,7 +1719,7 @@ namespace BrnNetwork
             }
             else
             {
-                const CgsNetwork::ConnectionData lConnectionData =
+                lConnectionData =
                     GetPlayerManager()->GetPlayerByID(lPlayerID)->GetConnectionData();
                 lpPlayerLobbyData->meGameConnectionType = lConnectionData.meGameConnectionType;
                 lpPlayerLobbyData->meVoipConnectionType = lConnectionData.meVoipConnectionType;
@@ -1723,11 +1733,13 @@ namespace BrnNetwork
             {
                 lpPlayerLobbyData->meReadyStatus = BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_HOST;
             }
+            else if (lPlayerParams.IsReady())
+            {
+                lpPlayerLobbyData->meReadyStatus = BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_READY;
+            }
             else
             {
-                lpPlayerLobbyData->meReadyStatus = lPlayerParams.IsReady()
-                    ? BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_READY
-                    : BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_NOT_READY;
+                lpPlayerLobbyData->meReadyStatus = BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_NOT_READY;
             }
 
             lpPlayerLobbyData->mePlayerTeam = lPlayerParams.GetPlayerTeam();

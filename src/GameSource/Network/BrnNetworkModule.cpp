@@ -371,8 +371,8 @@ namespace BrnNetwork
                                                   const BrnNetworkModuleIO::PostSimulationInputBuffer* lpInputBuffer,
                                                   BrnUpdateSet                                        lUpdateSet)
     {
-        u32 luAvailableMemory = BrnResource::GetAvailableMemory();
-        BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 426);
+        u32 luMemory = BrnResource::GetAvailableMemory();
+        BRN_RESOURCE_MEMORY_CHECK_AT(luMemory, CGS_ARTIST_FILE, 426);
 
         CgsDev::PerfMonCpu::StartMonitor(miNetworkAfterSimPM);
         mbIsUpdating = true;
@@ -404,10 +404,9 @@ namespace BrnNetwork
         mActiveRaceCarInterface        = *lpInputBuffer->GetActiveRaceCarInterface();
         mPlayerVehicleControls         = *lpInputBuffer->GetPlayerVehicleControls();
         mTrafficNetworkOutputInterface = *lpInputBuffer->GetTrafficNetworkOutputInterface();
-        mCrashNetworkOutputInterface.Append(lpInputBuffer->GetCrashNetworkOutputInterface());
+        mCrashNetworkOutputInterface   = *lpInputBuffer->GetCrashNetworkOutputInterface();
         mGameStateToNetworkInterface   = *lpInputBuffer->GetGameStateToNetworkInterface();
-        mTakedownEventInputQueue.Clear();
-        mTakedownEventInputQueue.Append(*lpInputBuffer->GetTakedownEventInputQueue());
+        mTakedownEventInputQueue       = *lpInputBuffer->GetTakedownEventInputQueue();
         CgsDev::PerfMonCpu::StopMonitor(miNetworkAfterSim4PM);
 
         CgsDev::PerfMonCpu::StartMonitor(miNetworkAfterSim5PM);
@@ -415,7 +414,7 @@ namespace BrnNetwork
         GetInputGuiEventQueue()->Append(*lpInputBuffer->GetGuiEventQueue());
         CgsDev::PerfMonCpu::StopMonitor(miNetworkAfterSim5PM);
 
-        BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 475);
+        BRN_RESOURCE_MEMORY_CHECK_AT(luMemory, CGS_ARTIST_FILE, 475);
 
         CgsDev::PerfMonCpu::StartMonitor(miNetworkAfterSim6PM);
         mNetworkManager.ProcessAfterSimulation(lpInputBuffer, lUpdateSet);
@@ -423,7 +422,7 @@ namespace BrnNetwork
         // inert unless BRN_NET_HOST or BRN_NET_JOIN is set.
         CgsDev::PerfMonCpu::StopMonitor(miNetworkAfterSim6PM);
 
-        BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 480);
+        BRN_RESOURCE_MEMORY_CHECK_AT(luMemory, CGS_ARTIST_FILE, 480);
 
         CgsDev::PerfMonCpu::StartMonitor(miNetworkAfterSim7PM);
         lpInputBuffer->UnlockForRead();
@@ -435,7 +434,7 @@ namespace BrnNetwork
         mbIsUpdating = false;
         CgsDev::PerfMonCpu::StopMonitor(miNetworkAfterSimPM);
 
-        BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 498);
+        BRN_RESOURCE_MEMORY_CHECK_AT(luMemory, CGS_ARTIST_FILE, 498);
     }
 
     bool BrnNetworkModule::IsSendUpdateMessageToBeShown() const

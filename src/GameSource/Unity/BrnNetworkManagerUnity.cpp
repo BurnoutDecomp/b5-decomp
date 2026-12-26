@@ -2,7 +2,8 @@
 // ARTIST 0x82542DF8-0x82579C30. Each member also compiles on its own; this file holds only their includes.
 // Include form: as ARTIST's other unity TUs' __FILE__ strings show (relative to this directory).
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
-// level in definition order: 116/125 transitions forward); first member from GCC's _GLOBAL__I_BrnNetwork::NetworkAggressiveDrivingManager::Construct (DecFIGS).
+// level in definition order: 116/125 transitions forward; EventScoresManager 0x8254B4B0 .. NetworkGamerCardManagerX360 0x8254C9A8 follow the
+// challenge manager in every pass); first member from GCC's _GLOBAL__I_BrnNetwork::NetworkAggressiveDrivingManager::Construct (DecFIGS).
 
 #include "../Network/Managers/BrnNetworkAggressiveDrivingManager.cpp"
 #include "../Network/Managers/BrnNetworkLoginManagerBase.cpp"
@@ -31,3 +32,11 @@
 #include "../Network/Managers/BrnNetworkRoadRulesManager.cpp"
 #include "../Network/Managers/BrnNetworkImageManager.cpp"
 #include "../Network/Managers/BrnChallengeSuccessManager.cpp"
+#include "../Network/Managers/BrnEventScoresManager.cpp"
+#include "../Network/Managers/BrnNetworkAutoLoginManager.cpp"
+#include "../Network/Managers/BrnNetworkTeamSelectionManager.cpp"
+#include "../Network/Managers/X360/BrnNetworkLoginManagerX360.cpp"
+#include "../Network/Managers/X360/BrnNetworkGamerPictureManagerX360.cpp"
+#include "../Network/Managers/X360/BrnNetworkNotificationManagerX360.cpp"
+#include "../Network/Managers/X360/BrnNetworkBuddyManagerX360.cpp"
+#include "../Network/Managers/X360/BrnNetworkGamerCardManagerX360.cpp"

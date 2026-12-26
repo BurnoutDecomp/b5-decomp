@@ -31,10 +31,6 @@ namespace BrnNetwork
         // The CgsModule queue base the BrnNetwork IN-event AddEvent call sites drive.
         typedef CgsModule::VariableEventQueue<14000, 16> NetworkEventQueueConcrete;
 
-        inline NetworkEventQueueConcrete* AsNetworkQueue(BrnNetworkModuleIO::NetworkEventQueue* lpQueue)
-        {
-            return lpQueue;
-        }
 
         // ---- network IN-event payloads ----------------------------------------
         // The cross-title invite-status events DoInvite posts: a single s32 status code carried
@@ -227,7 +223,7 @@ namespace BrnNetwork
             {
                 InviteStatusEvent lEvent;
                 lEvent.miStatus = KI_INVITE_STATUS_IN_SESSION_AS_HOST;
-                AsNetworkQueue(GetNetworkModule()->GetNetworkEventQueue())
+                GetNetworkModule()->GetNetworkEventQueue()
                     ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
                                KI_INVITE_STATUS_EVENT_TYPE, 4);
             }
@@ -235,7 +231,7 @@ namespace BrnNetwork
             {
                 InviteStatusEvent lEvent;
                 lEvent.miStatus = KI_INVITE_STATUS_IN_SESSION_NOT_HOST;
-                AsNetworkQueue(GetNetworkModule()->GetNetworkEventQueue())
+                GetNetworkModule()->GetNetworkEventQueue()
                     ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
                                KI_INVITE_STATUS_EVENT_TYPE, 4);
             }
@@ -248,7 +244,7 @@ namespace BrnNetwork
                 {
                     InviteStatusEvent lEvent;
                     lEvent.miStatus = KI_INVITE_STATUS_NOT_SIGNED_IN;
-                    AsNetworkQueue(GetNetworkModule()->GetNetworkEventQueue())
+                    GetNetworkModule()->GetNetworkEventQueue()
                         ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
                                    KI_INVITE_STATUS_EVENT_TYPE, 4);
                     return;
@@ -312,7 +308,7 @@ namespace BrnNetwork
             case KI_NETWORK_EVENT_BUDDY_JOIN:
             {
                 BuddyListUpdatedEvent lUpdatedEvent;
-                AsNetworkQueue(GetNetworkModule()->GetNetworkEventQueue())
+                GetNetworkModule()->GetNetworkEventQueue()
                     ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lUpdatedEvent),
                                KI_BUDDY_LIST_UPDATED_EVENT_TYPE, 1);
                 break;
@@ -392,7 +388,7 @@ namespace BrnNetwork
 
                 InviteStatusEvent lEvent;
                 lEvent.miStatus = 0;
-                AsNetworkQueue(GetNetworkModule()->GetNetworkEventQueue())
+                GetNetworkModule()->GetNetworkEventQueue()
                     ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
                                KI_INVITE_STATUS_EVENT_TYPE, 4);
                 break;

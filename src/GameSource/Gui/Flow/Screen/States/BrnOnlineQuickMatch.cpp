@@ -389,17 +389,33 @@ namespace BrnGui
             if (mMessageButtons.GetHighlightedIndex() == KI_MESSAGE_BUTTON_AFFIRMATIVE)
             {
                 SendStateEvent("TO_GAME_OPT");
-                break;
             }
-            // NO leaves the way cancel does (the console branches into the cancel arm).
-            // fall through
+            else
+            {
+                // NO leaves the way cancel does, written out again: the PS3 lines leave the same 25 lines between :356 and :381, and
+                // the compiler merges the two copies (0x8249FDB8); `this` keeps r29 only with both of them in the source.
+                if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
+                {
+                    CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+                    lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                    mpStateInterface->OutputGuiEvent(lSuspensionEvent);
+
+                    mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
+                    SendStateEvent("GO_BACK_EASY");
+                }
+                else
+                {
+                    SendStateEvent("GO_BACK");
+                }
+            }
+            break;
 
         case E_GAMEINPUTACTIONS_GUI_CANCEL:
             if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
             {
-                CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
-                lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-                mpStateInterface->OutputGuiEvent(lNetworkSuspension);
+                CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+                lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                mpStateInterface->OutputGuiEvent(lSuspensionEvent);
 
                 mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");
@@ -439,14 +455,28 @@ namespace BrnGui
         case E_GAMEINPUTACTIONS_GUI_SELECT:
             CGS_ASSERT_AT(mMessageButtons.GetHighlightedIndex() == KI_MESSAGE_BUTTON_AFFIRMATIVE,
                        "mMessageButtons.GetHighlightedIndex() == E_OK_BUTTON_OK", CGS_ARTIST_FILE, 440);
-            // fall through
+            // The cancel body again, merged by the compiler as in HandleControllerInputNoGames.
+            if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
+            {
+                CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+                lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                mpStateInterface->OutputGuiEvent(lSuspensionEvent);
+
+                mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
+                SendStateEvent("GO_BACK_EASY");
+            }
+            else
+            {
+                SendStateEvent("GO_BACK");
+            }
+            break;
 
         case E_GAMEINPUTACTIONS_GUI_CANCEL:
             if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
             {
-                CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
-                lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-                mpStateInterface->OutputGuiEvent(lNetworkSuspension);
+                CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+                lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                mpStateInterface->OutputGuiEvent(lSuspensionEvent);
 
                 mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");

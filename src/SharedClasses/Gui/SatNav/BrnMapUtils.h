@@ -103,7 +103,7 @@ struct MapTransform
     // 0x82CDA450 = (x, z, x, x) ARTIST emits at the caller (OnlineGameRoomPlayerInfo::Update 0x824B13E8..0x824B13EC).
     static Vector2  Flatten(Vector3 lv3In)
     {
-        return Vector2(rw::math::vpu::_asmCreateVectorAxis<rw::math::vpu::VectorAxisX, rw::math::vpu::VectorAxisZ>(lv3In.mV, lv3In.mV));
+        return Vector2(lv3In.X(), lv3In.Z());
     }
     // DecFIGS BrnMapUtils.h:140 places Unflatten in the header. ARTIST
     // 0x82502BCC-0x82502BF8 inlines the by-value input and the three-float constructor.

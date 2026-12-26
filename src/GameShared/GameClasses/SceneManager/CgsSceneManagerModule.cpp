@@ -1863,8 +1863,6 @@ namespace CgsSceneManager
     {
         // The console brackets each pass with `if (id > -1) StartMonitor(id)` ... `if (id > -1)
         // StopMonitor(id)` (a literal `cmpwi cr6, r3, -1 ; ble` before every call).
-        inline void StartPassMonitor(s32 liMonitor) { if (liMonitor > -1) CgsDev::PerfMonCpu::StartMonitor(liMonitor); }
-        inline void StopPassMonitor(s32 liMonitor)  { if (liMonitor > -1) CgsDev::PerfMonCpu::StopMonitor(liMonitor); }
 
         // The result capacity both callers of BaseCollisionGenerator::CollideLineAgainstPolySoupList
         // hand it (`li r6, 0x20` at 0x828CDFBC in ProcessLineTestFine and 0x828C7064 in
@@ -2162,7 +2160,7 @@ namespace CgsSceneManager
         lpTriCacheQueryBuffer->LockForWrite();
 
         // ---- LineFine -----------------------------------------------------------------------
-        StartPassMonitor(siProcessFineQueriesLineFinePerfMon);
+        if (siProcessFineQueriesLineFinePerfMon > -1) CgsDev::PerfMonCpu::StartMonitor(siProcessFineQueriesLineFinePerfMon);
         liSize = lpSceneInputBuffer->GetFineLineTestQueue()->GetLength();
         siProcessFineQueriesLineFineCount += liSize;
         for (liId = 0; liId < liSize; ++liId)
@@ -2173,10 +2171,10 @@ namespace CgsSceneManager
                                     lCommand,
                                     lpSceneOutputBuffer, lpFineTestOutputBuffer);
         }
-        StopPassMonitor(siProcessFineQueriesLineFinePerfMon);
+        if (siProcessFineQueriesLineFinePerfMon > -1) CgsDev::PerfMonCpu::StopMonitor(siProcessFineQueriesLineFinePerfMon);
 
         // ---- LineNear -----------------------------------------------------------------------
-        StartPassMonitor(siProcessFineQueriesLineNearPerfMon);
+        if (siProcessFineQueriesLineNearPerfMon > -1) CgsDev::PerfMonCpu::StartMonitor(siProcessFineQueriesLineNearPerfMon);
         liSize = lpSceneInputBuffer->GetFineLineTestNearestQueue()->GetLength();
         siProcessFineQueriesLineNearCount += liSize;
         for (liId = 0; liId < liSize; ++liId)
@@ -2187,10 +2185,10 @@ namespace CgsSceneManager
                                        lCommand,
                                        lpSceneOutputBuffer);
         }
-        StopPassMonitor(siProcessFineQueriesLineNearPerfMon);
+        if (siProcessFineQueriesLineNearPerfMon > -1) CgsDev::PerfMonCpu::StopMonitor(siProcessFineQueriesLineNearPerfMon);
 
         // ---- LineFastDS ---------------------------------------------------------------------
-        StartPassMonitor(siProcessFineQueriesLineFastDSPerfMon);
+        if (siProcessFineQueriesLineFastDSPerfMon > -1) CgsDev::PerfMonCpu::StartMonitor(siProcessFineQueriesLineFastDSPerfMon);
         liSize = lpSceneInputBuffer->GetFineLineTestFastDoubleSidedQueue()->GetLength();
         siProcessFineQueriesLineFastDSCount += liSize;
         for (liId = 0; liId < liSize; ++liId)
@@ -2201,10 +2199,10 @@ namespace CgsSceneManager
                                                lCommand,
                                                lpSceneOutputBuffer);
         }
-        StopPassMonitor(siProcessFineQueriesLineFastDSPerfMon);
+        if (siProcessFineQueriesLineFastDSPerfMon > -1) CgsDev::PerfMonCpu::StopMonitor(siProcessFineQueriesLineFastDSPerfMon);
 
         // ---- SphereFast ---------------------------------------------------------------------
-        StartPassMonitor(siProcessFineQueriesSphereFastPerfMon);
+        if (siProcessFineQueriesSphereFastPerfMon > -1) CgsDev::PerfMonCpu::StartMonitor(siProcessFineQueriesSphereFastPerfMon);
         liSize = lpSceneInputBuffer->GetFineSphereTestFastQueue()->GetLength();
         siProcessFineQueriesSphereFastCount += liSize;
         for (liId = 0; liId < liSize; ++liId)
@@ -2214,10 +2212,10 @@ namespace CgsSceneManager
                                       lRequest,
                                       lpSpatialPartitionOutputBuffer, lpSceneOutputBuffer);
         }
-        StopPassMonitor(siProcessFineQueriesSphereFastPerfMon);
+        if (siProcessFineQueriesSphereFastPerfMon > -1) CgsDev::PerfMonCpu::StopMonitor(siProcessFineQueriesSphereFastPerfMon);
 
         // ---- VolNear (deepest) --------------------------------------------------------------
-        StartPassMonitor(siProcessFineQueriesVolNearPerfMon);
+        if (siProcessFineQueriesVolNearPerfMon > -1) CgsDev::PerfMonCpu::StartMonitor(siProcessFineQueriesVolNearPerfMon);
         liSize = lpSceneInputBuffer->GetFineVolumeTestDeepestQueue()->GetLength();
         siProcessFineQueriesVolNearCount += liSize;
         for (liId = 0; liId < liSize; ++liId)
@@ -2227,10 +2225,10 @@ namespace CgsSceneManager
                                          lRequest,
                                          lpSpatialPartitionOutputBuffer, lpSceneOutputBuffer);
         }
-        StopPassMonitor(siProcessFineQueriesVolNearPerfMon);
+        if (siProcessFineQueriesVolNearPerfMon > -1) CgsDev::PerfMonCpu::StopMonitor(siProcessFineQueriesVolNearPerfMon);
 
         // ---- VolFine ------------------------------------------------------------------------
-        StartPassMonitor(siProcessFineQueriesVolFinePerfMon);
+        if (siProcessFineQueriesVolFinePerfMon > -1) CgsDev::PerfMonCpu::StartMonitor(siProcessFineQueriesVolFinePerfMon);
         liSize = lpSceneInputBuffer->GetFineVolumeTestQueue()->GetLength();
         siProcessFineQueriesVolFineCount += liSize;
         for (liId = 0; liId < liSize; ++liId)
@@ -2240,7 +2238,7 @@ namespace CgsSceneManager
                                       lpSpatialPartitionOutputBuffer, lpSceneOutputBuffer,
                                       lpFineTestOutputBuffer);
         }
-        StopPassMonitor(siProcessFineQueriesVolFinePerfMon);
+        if (siProcessFineQueriesVolFinePerfMon > -1) CgsDev::PerfMonCpu::StopMonitor(siProcessFineQueriesVolFinePerfMon);
 
         // ---- merge the input buffer's own triangle-collision tests onto the pass buffer ------
         siProcessGeneratedTriCollisionLineTestsCount    += lpTriCacheQueryBuffer->GetTriangleCollisionLineTestQueue()->GetLength();
@@ -2474,7 +2472,7 @@ namespace CgsSceneManager
         const CgsModule::BaseEventQueue<SceneManagerIO::InEventTriangleCollisionLineTestNearest>* lpQueue,
         SceneManagerIO::OutputBuffer*                                          lpSceneOutputBuffer)
     {
-        StartPassMonitor(siProcessTriCollisionLineTestNearestsPerfMon);
+        if (siProcessTriCollisionLineTestNearestsPerfMon > -1) CgsDev::PerfMonCpu::StartMonitor(siProcessTriCollisionLineTestNearestsPerfMon);
 
         if (lpQueue->GetLength() > siProcessMaxSingleTriCollisionLineTestNearestsCount)
         {
@@ -2564,7 +2562,7 @@ namespace CgsSceneManager
             }
         }
 
-        StopPassMonitor(siProcessTriCollisionLineTestNearestsPerfMon);
+        if (siProcessTriCollisionLineTestNearestsPerfMon > -1) CgsDev::PerfMonCpu::StopMonitor(siProcessTriCollisionLineTestNearestsPerfMon);
     }
 
     // =========================================================================================
@@ -3374,7 +3372,7 @@ namespace CgsSceneManager
                                                                const CgsModule::BaseEventQueue<SceneManagerIO::InEventTriangleCollisionLineTest>* lpQueue,
                                                                SceneManagerIO::OutputBuffer*                                            lpSceneOutputBuffer)
     {
-        StartPassMonitor(siProcessTriCollisionLineTestsPerfMon);
+        if (siProcessTriCollisionLineTestsPerfMon > -1) CgsDev::PerfMonCpu::StartMonitor(siProcessTriCollisionLineTestsPerfMon);
 
         if (lpQueue->GetLength() > siProcessMaxSingleTriCollisionLineTestsCount)
         {
@@ -3412,7 +3410,7 @@ namespace CgsSceneManager
             }
         }
 
-        StopPassMonitor(siProcessTriCollisionLineTestsPerfMon);
+        if (siProcessTriCollisionLineTestsPerfMon > -1) CgsDev::PerfMonCpu::StopMonitor(siProcessTriCollisionLineTestsPerfMon);
     }
 }
 

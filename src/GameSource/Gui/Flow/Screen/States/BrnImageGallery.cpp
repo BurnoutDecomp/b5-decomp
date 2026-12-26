@@ -611,8 +611,6 @@ namespace BrnGui
                 }
                 break;
 
-            default:
-                break;
         }
     }
 

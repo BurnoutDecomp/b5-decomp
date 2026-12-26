@@ -108,8 +108,8 @@ namespace BrnNetwork
             "lpServerInterfaceBase",
             CGS_ARTIST_FILE, 86 /* ARTIST 0x8258573C */);
 
-        mpServerInterfaceBase       = lpServerInterfaceBase;
         miConnectionType            = CgsNetwork::ServerInterfaceGames::E_GAME_SERVER_CONNECTION_TYPE_FALLBACK_GAME_ONLY; // 3
+        mpServerInterfaceBase       = lpServerInterfaceBase;
         mbDisconnectNextUpdate      = false;
         mbApplyServerTypeNextUpdate = false;
         mbDisplayConnectionStatus   = false;
@@ -339,8 +339,14 @@ namespace BrnNetwork
                     break;
                 }
 
-                lpDisplay->DrawText((lrClient.GameInfo.bDemangling != 0) ? "Yes" : "No",
-                              lfBaseX + sColumnX.mfGameDemangle, lfRowY, lfTextSize, lTextColour);
+                if (lrClient.GameInfo.bDemangling != 0)
+                {
+                    lpDisplay->DrawText("Yes", lfBaseX + sColumnX.mfGameDemangle, lfRowY, lfTextSize, lTextColour);
+                }
+                else
+                {
+                    lpDisplay->DrawText("No", lfBaseX + sColumnX.mfGameDemangle, lfRowY, lfTextSize, lTextColour);
+                }
 
                 switch (lrClient.VoipInfo.eStatus)
                 {
@@ -368,16 +374,32 @@ namespace BrnNetwork
                     break;
                 }
 
-                lpDisplay->DrawText((lrClient.VoipInfo.bDemangling != 0) ? "Yes" : "No",
-                              lfBaseX + sColumnX.mfVoipDemangle, lfRowY, lfTextSize, lTextColour);
+                if (lrClient.VoipInfo.bDemangling != 0)
+                {
+                    lpDisplay->DrawText("Yes", lfBaseX + sColumnX.mfVoipDemangle, lfRowY, lfTextSize, lTextColour);
+                }
+                else
+                {
+                    lpDisplay->DrawText("No", lfBaseX + sColumnX.mfVoipDemangle, lfRowY, lfTextSize, lTextColour);
+                }
 
-                lpDisplay->DrawText(
-                              ((lrClient.GameInfo.uConnFlags & 2) == 2) ? gapcConnectionTypeLabels[1] : gapcConnectionTypeLabels[0],
-                              lfBaseX + sColumnX.mfGameConnType, lfRowY, lfTextSize, lTextColour);
+                if ((lrClient.GameInfo.uConnFlags & 2) == 2)
+                {
+                    lpDisplay->DrawText(gapcConnectionTypeLabels[1], lfBaseX + sColumnX.mfGameConnType, lfRowY, lfTextSize, lTextColour);
+                }
+                else
+                {
+                    lpDisplay->DrawText(gapcConnectionTypeLabels[0], lfBaseX + sColumnX.mfGameConnType, lfRowY, lfTextSize, lTextColour);
+                }
 
-                lpDisplay->DrawText(
-                              ((lrClient.VoipInfo.uConnFlags & 2) == 2) ? gapcConnectionTypeLabels[1] : gapcConnectionTypeLabels[0],
-                              lfBaseX + sColumnX.mfVoipConnType, lfRowY, lfTextSize, lTextColour);
+                if ((lrClient.VoipInfo.uConnFlags & 2) == 2)
+                {
+                    lpDisplay->DrawText(gapcConnectionTypeLabels[1], lfBaseX + sColumnX.mfVoipConnType, lfRowY, lfTextSize, lTextColour);
+                }
+                else
+                {
+                    lpDisplay->DrawText(gapcConnectionTypeLabels[0], lfBaseX + sColumnX.mfVoipConnType, lfRowY, lfTextSize, lTextColour);
+                }
             }
 
             lfRowY += lfTextSize;
