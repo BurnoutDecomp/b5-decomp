@@ -69,6 +69,10 @@ namespace vpu
         // DecFIGS vector2_type_inline.h:114 `operator=(VectorIntrinsicInParam v)`: a register goes straight into the vector (the SinCosFast
         // result SteeringFan::GenerateFanVectors stores at 0x827796C8).
         Vector2& operator=(VectorIntrinsicInParam v) { mV = v; return *this; }
+        // DecFIGS vector2.h:66 / :67 (vector2_type_inline.h:128): the register itself, as Vector3's and Vector4's, so that a Vector2
+        // goes to the rw::math::vpl functions as it is (VehiclePhysics::HandleWheelPairFriction 0x825FB458).
+        operator VectorIntrinsic&() { return mV; }
+        operator const VectorIntrinsic&() const { return mV; }
         void SetZero() { mV = __vspltisw(0); }
 
         // DecFIGS vector2_type_inline.h:224 (local `VectorIntrinsicUnion u`, :226): the same x/y fill as the

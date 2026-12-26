@@ -219,7 +219,7 @@ namespace Vehicle
             SetClutchFactor(0.0f);
         }
 
-        if (rw::math::fpu::IsZero(lfGas) && lfBrake > 0.95f && mu8CurrentGear != ku8ReverseGear)
+        if (rw::math::fpu::IsZero(lfGas.GetFloat()) && lfBrake > 0.95f && mu8CurrentGear != ku8ReverseGear)   // read in place, 0x825CB538; 0.95 0x82004FDC
         {
             SetClutchFactor(0.0f);
         }

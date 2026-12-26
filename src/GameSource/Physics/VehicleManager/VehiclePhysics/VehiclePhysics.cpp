@@ -321,9 +321,9 @@ namespace Vehicle
     // block of its own whose locals carry the line of the use (:5483 .. :5577). No build keeps the macros' names, so these are ours.
 #define BRN_WHEEL_PAIR_DOT(lOut, lA, lB) \
     { \
-        VectorIntrinsic lDP0 = VecMult(lA##X.mV, lB##X.mV); \
-        VectorIntrinsic lDP1 = VecMultAdd(lA##Y.mV, lB##Y.mV, lDP0); \
-        lOut = VecMultAdd(lA##Z.mV, lB##Z.mV, lDP1); \
+        VectorIntrinsic lDP0 = VecMult(lA##X, lB##X); \
+        VectorIntrinsic lDP1 = VecMultAdd(lA##Y, lB##Y, lDP0); \
+        lOut = VecMultAdd(lA##Z, lB##Z, lDP1); \
     }
 #define BRN_WHEEL_PAIR_NORMALIZE(lOut, lA) \
     { \
@@ -331,18 +331,18 @@ namespace Vehicle
         VectorIntrinsic lInvSqrt; \
         BRN_WHEEL_PAIR_DOT(lMagSq, lA, lA) \
         lInvSqrt = CgsNumeric::NewtonRaphsonInvSqrt(lMagSq); \
-        lOut##X = VecMult(lA##X.mV, lInvSqrt); \
-        lOut##Y = VecMult(lA##Y.mV, lInvSqrt); \
-        lOut##Z = VecMult(lA##Z.mV, lInvSqrt); \
+        lOut##X = VecMult(lA##X, lInvSqrt); \
+        lOut##Y = VecMult(lA##Y, lInvSqrt); \
+        lOut##Z = VecMult(lA##Z, lInvSqrt); \
     }
 #define BRN_WHEEL_PAIR_NORMALIZED_CROSS(lOut, lA, lB) \
     { \
-        VectorIntrinsic lCrossX0 = VecMult(lA##Y.mV, lB##Z.mV); \
-        VectorIntrinsic lCrossY0 = VecMult(lA##Z.mV, lB##X.mV); \
-        VectorIntrinsic lCrossZ0 = VecMult(lA##X.mV, lB##Y.mV); \
-        VectorIntrinsic lCrossX = VecNegMultSub(lA##Z.mV, lB##Y.mV, lCrossX0); \
-        VectorIntrinsic lCrossY = VecNegMultSub(lA##X.mV, lB##Z.mV, lCrossY0); \
-        VectorIntrinsic lCrossZ = VecNegMultSub(lA##Y.mV, lB##X.mV, lCrossZ0); \
+        VectorIntrinsic lCrossX0 = VecMult(lA##Y, lB##Z); \
+        VectorIntrinsic lCrossY0 = VecMult(lA##Z, lB##X); \
+        VectorIntrinsic lCrossZ0 = VecMult(lA##X, lB##Y); \
+        VectorIntrinsic lCrossX = VecNegMultSub(lA##Z, lB##Y, lCrossX0); \
+        VectorIntrinsic lCrossY = VecNegMultSub(lA##X, lB##Z, lCrossY0); \
+        VectorIntrinsic lCrossZ = VecNegMultSub(lA##Y, lB##X, lCrossZ0); \
         { \
             VectorIntrinsic lMagSq; \
             VectorIntrinsic lInvSqrt; \
@@ -397,10 +397,10 @@ namespace Vehicle
         VecFloat lTireLongForceBias_1 = lTireAttribs_1.GetLongForceBias();
 
         Vector2 lTireDynamicFrictionCo, lTireStaticFrictionCo, lTireAdhesiveLimit, lTireLongForceBias;   // :5418
-        lTireDynamicFrictionCo = VecMergeHigh_Word(lTireDynamicFrictionCo_0.mV, lTireDynamicFrictionCo_1.mV);
-        lTireStaticFrictionCo = VecMergeHigh_Word(lTireStaticFrictionCo_0.mV, lTireStaticFrictionCo_1.mV);
-        lTireAdhesiveLimit = VecMergeHigh_Word(lTireAdhesiveLimit_0.mV, lTireAdhesiveLimit_1.mV);
-        lTireLongForceBias = VecMergeHigh_Word(lTireLongForceBias_0.mV, lTireLongForceBias_1.mV);
+        lTireDynamicFrictionCo = VecMergeHigh_Word(lTireDynamicFrictionCo_0.GetVector(), lTireDynamicFrictionCo_1.GetVector());
+        lTireStaticFrictionCo = VecMergeHigh_Word(lTireStaticFrictionCo_0.GetVector(), lTireStaticFrictionCo_1.GetVector());
+        lTireAdhesiveLimit = VecMergeHigh_Word(lTireAdhesiveLimit_0.GetVector(), lTireAdhesiveLimit_1.GetVector());
+        lTireLongForceBias = VecMergeHigh_Word(lTireLongForceBias_0.GetVector(), lTireLongForceBias_1.GetVector());
 
         Mask2 lvbForceDynamicFriction(lbForceDynamicFriction, lbForceDynamicFriction);   // :5425
         Mask2 lvbHasBrokenAdhesionLimitPreAdhesion(maWheels[leWheel_0].HasBrokenAdhesiveLimit(), maWheels[leWheel_1].HasBrokenAdhesiveLimit());
@@ -412,7 +412,7 @@ namespace Vehicle
         Vector3 lvContactPos_1 = lContact_1.mPosition;
 
         Vector2 lvContactNormalX, lvContactNormalY, lvContactNormalZ;   // :5436
-        CgsNumeric::Convert2SOAVectorsTo3AOSVectors(lContact_0.mNormal.mV, lContact_1.mNormal.mV, lvContactNormalX.mV, lvContactNormalY.mV, lvContactNormalZ.mV);
+        CgsNumeric::Convert2SOAVectorsTo3AOSVectors(lContact_0.mNormal, lContact_1.mNormal, lvContactNormalX, lvContactNormalY, lvContactNormalZ);
 
         VecFloat lvfWheelAngularVelocity_0 = maWheels[leWheel_0].GetAngularVelocity();   // :5440
         VecFloat lvfWheelRadius_0 = maWheels[leWheel_0].GetRadius();
@@ -422,24 +422,24 @@ namespace Vehicle
         VecFloat lvfMassOnWheel_1 = maWheels[leWheel_1].GetMassOnWheel();
 
         Vector2 lvfWheelAngularVelocity, lvfWheelRadius, lvfMassOnWheel;   // :5448
-        lvfWheelAngularVelocity = VecMergeHigh_Word(lvfWheelAngularVelocity_0.mV, lvfWheelAngularVelocity_1.mV);
-        lvfWheelRadius = VecMergeHigh_Word(lvfWheelRadius_0.mV, lvfWheelRadius_1.mV);
-        lvfMassOnWheel = VecMergeHigh_Word(lvfMassOnWheel_0.mV, lvfMassOnWheel_1.mV);
+        lvfWheelAngularVelocity = VecMergeHigh_Word(lvfWheelAngularVelocity_0.GetVector(), lvfWheelAngularVelocity_1.GetVector());
+        lvfWheelRadius = VecMergeHigh_Word(lvfWheelRadius_0.GetVector(), lvfWheelRadius_1.GetVector());
+        lvfMassOnWheel = VecMergeHigh_Word(lvfMassOnWheel_0.GetVector(), lvfMassOnWheel_1.GetVector());
 
         Vector3 lvWheelStreamedPos_0 = maWheels[leWheel_0].GetStreamedPosition();   // :5454
         Vector3 lvWheelStreamedPos_1 = maWheels[leWheel_1].GetStreamedPosition();
         Vector2 lvWheelStreamedPosX, lvWheelStreamedPosY, lvWheelStreamedPosZ;
-        CgsNumeric::Convert2SOAVectorsTo3AOSVectors(lvWheelStreamedPos_0.mV, lvWheelStreamedPos_1.mV, lvWheelStreamedPosX.mV, lvWheelStreamedPosY.mV, lvWheelStreamedPosZ.mV);
+        CgsNumeric::Convert2SOAVectorsTo3AOSVectors(lvWheelStreamedPos_0, lvWheelStreamedPos_1, lvWheelStreamedPosX, lvWheelStreamedPosY, lvWheelStreamedPosZ);
 
-        Vector2 lvfWheelLongForceHeightOffset = mpAttribs->mBodyRollAttribs.GetWheelLongForceHeightOffset().mV;   // :5459
-        Vector2 lvfWheelLatForceHeightOffset = mpAttribs->mBodyRollAttribs.GetWheelLatForceHeightOffset().mV;
+        Vector2 lvfWheelLongForceHeightOffset = mpAttribs->mBodyRollAttribs.GetWheelLongForceHeightOffset().GetVector();   // :5459
+        Vector2 lvfWheelLatForceHeightOffset = mpAttribs->mBodyRollAttribs.GetWheelLatForceHeightOffset().GetVector();
         VecFloat lvfMass = GetMass();
 
-        Vector2 lWheelDirectionX = VecFloat(lWheelDirection.GetX()).mV;   // :5464
-        Vector2 lWheelDirectionY = VecFloat(lWheelDirection.GetY()).mV;
-        Vector2 lWheelDirectionZ = VecFloat(lWheelDirection.GetZ()).mV;
-        Vector2 lAdditionalLoad = lvfAdditionalLoad.mV;
-        Vector2 lTimeStep = lvfTimeStep.mV;
+        Vector2 lWheelDirectionX = VecFloat(lWheelDirection.GetX()).GetVector();   // :5464
+        Vector2 lWheelDirectionY = VecFloat(lWheelDirection.GetY()).GetVector();
+        Vector2 lWheelDirectionZ = VecFloat(lWheelDirection.GetZ()).GetVector();
+        Vector2 lAdditionalLoad = lvfAdditionalLoad.GetVector();
+        Vector2 lTimeStep = lvfTimeStep.GetVector();
 
         // The contact frame of each wheel.
         Vector2 lWheelUpDirectionX, lWheelUpDirectionY, lWheelUpDirectionZ;   // :5480
@@ -451,33 +451,39 @@ namespace Vehicle
 
         // :5491. The weight each wheel carries, by the slope under it.
         Vector2 lvfWeightOnWheel = rw::math::vpu::Max(lvfMassOnWheel * KVF_GRAVITY * lvContactNormalY, rw::math::vpu::GetVector2_Zero());
-        Vector2 lvfMassProportionOnWheel;   // :5494, no instruction of either build belongs to it
+        // Nothing reads this one or the three relative velocities below, so neither build keeps an instruction of them. That they had an
+        // initialiser follows from DWARF's lines (a declaration without one shares its line with its siblings, these have a line each)
+        // and from ARTIST: the inline calls in them are what sends the second ApplyFrictionReaction out of line (0x825FC020). The
+        // expressions are read from the names; lvfMass has no other use.
+        Vector2 lvfMassProportionOnWheel = lvfMassOnWheel / lvfMass;   // :5494
 
         Vector3 lPointVelocityAtWheel_0 = GetLocalVelocity(lvContactPos_0, rw::physics::WORLD_SPACE);   // :5498
         Vector3 lPointVelocityAtWheel_1 = GetLocalVelocity(lvContactPos_1, rw::physics::WORLD_SPACE);
         Vector2 lPointVelocityAtWheelX, lPointVelocityAtWheelY, lPointVelocityAtWheelZ;
-        CgsNumeric::Convert2SOAVectorsTo3AOSVectors(lPointVelocityAtWheel_0.mV, lPointVelocityAtWheel_1.mV, lPointVelocityAtWheelX.mV, lPointVelocityAtWheelY.mV, lPointVelocityAtWheelZ.mV);
+        CgsNumeric::Convert2SOAVectorsTo3AOSVectors(lPointVelocityAtWheel_0, lPointVelocityAtWheel_1, lPointVelocityAtWheelX, lPointVelocityAtWheelY, lPointVelocityAtWheelZ);
 
         Vector2 lvfWheelLongSpeed = lvfWheelAngularVelocity * lvfWheelRadius;   // :5503
         Vector2 lvfRoadLongSpeed;
         BRN_WHEEL_PAIR_DOT(lvfRoadLongSpeed, lPointVelocityAtWheel, lWheelLongDirection)
 
-        Vector2 lRelativeVelocityX, lRelativeVelocityY, lRelativeVelocityZ;   // :5510 .. :5512, no instruction of either build belongs to them
+        Vector2 lRelativeVelocityX = lPointVelocityAtWheelX - lWheelLongDirectionX * lvfWheelLongSpeed;   // :5510
+        Vector2 lRelativeVelocityY = lPointVelocityAtWheelY - lWheelLongDirectionY * lvfWheelLongSpeed;
+        Vector2 lRelativeVelocityZ = lPointVelocityAtWheelZ - lWheelLongDirectionZ * lvfWheelLongSpeed;
 
         // The slip of each wheel.
         Vector2 lvfMaxVelocity = rw::math::vpu::Max(rw::math::vpu::Abs(lvfRoadLongSpeed), Vector2(VecGetOne()));   // :5515
-        Vector2 lvfMaxVelRecip = CgsNumeric::NewtonRaphsonReciprocal(lvfMaxVelocity.mV);
+        Vector2 lvfMaxVelRecip = CgsNumeric::NewtonRaphsonReciprocal(lvfMaxVelocity);
         Vector2 lvfLongSlipRatio = (lvfWheelLongSpeed - lvfRoadLongSpeed) * lvfMaxVelRecip;
         Vector2 lvfRoadLatSpeed;
-        BRN_WHEEL_PAIR_DOT(lvfRoadLatSpeed, lPointVelocityAtWheel, lWheelLatDirection)
+        BRN_WHEEL_PAIR_DOT(lvfRoadLatSpeed, lWheelLatDirection, lPointVelocityAtWheel)
 
         Vector4 lvfGripFactors;   // :5523
-        Vector4 lvfSlipRatios = VecMergeHigh_Word(lvfLongSlipRatio.mV, VecMult(lvfRoadLatSpeed.mV, VecGetNegOne()));
+        Vector4 lvfSlipRatios = VecMergeHigh_Word(lvfLongSlipRatio, VecMult(lvfRoadLatSpeed, VecGetNegOne()));
         Wheel::TireGripCurve::GetCurveCoefficient4(lvfGripFactors, lLongGripCurve_0, lLatGripCurve_0, lLongGripCurve_1, lLatGripCurve_1, lvfSlipRatios);
 
         Vector2 lvfLongGripFactors, lvfLatGripFactors;   // :5531
-        lvfLongGripFactors = VecPermuteSingleImm<0x0213>(lvfGripFactors.mV);
-        lvfLatGripFactors = VecPermuteSingleImm<0x1302>(lvfGripFactors.mV);
+        lvfLongGripFactors = VecPermuteSingleImm<0x0213>(lvfGripFactors);
+        lvfLatGripFactors = VecPermuteSingleImm<0x1302>(lvfGripFactors);
 
         // The force each wheel asks for.
         Vector2 lvfAbsRelativeRoadVelocity = rw::math::vpu::Abs(lvfRoadLongSpeed - lvfWheelLongSpeed);   // :5538
@@ -488,7 +494,7 @@ namespace Vehicle
         Vector2 lvfTotalForceMagSq = lvfLatForcePreAdhesion * lvfLatForcePreAdhesion + lvfLongForcePreAdhesion * lvfLongForcePreAdhesion;   // :5545
         Vector2 lvfFrictionCo = rw::math::vpu::Select(lvbHasBrokenAdhesionLimitPreAdhesion, lTireDynamicFrictionCo, lTireStaticFrictionCo);
         Vector2 lvfMaxForce = rw::math::vpu::Min(lvfFrictionCo * (lvfWeightOnWheel + lAdditionalLoad), lTireAdhesiveLimit);
-        lvbHasBrokenAdhesionLimitPostAdhesion = Mask2(VecOr(VecCompGreaterThan(lvfTotalForceMagSq.mV, (lvfMaxForce * lvfMaxForce).mV), lvbForceDynamicFriction.mV));
+        lvbHasBrokenAdhesionLimitPostAdhesion = Mask2(VecOr(VecCompGreaterThan(lvfTotalForceMagSq, lvfMaxForce * lvfMaxForce), lvbForceDynamicFriction.mV));
 
         Vector2 lTotalLatScale = lvfLatForcePreAdhesion * (Vector2(VecGetOne()) - lTireLongForceBias);   // :5561
         Vector2 lTotalForceX0 = lWheelLatDirectionX * lTotalLatScale + lWheelLongDirectionX * lvfLongForcePreAdhesion;

@@ -84,7 +84,7 @@ namespace Vehicle
 
         Matrix44Affine lCoMOffsetTransform = lpEvent->mInitialTransform;                  // :143
         Vector3 lCoMOffsetCarSpace = lpAttribs->mBaseAttribs.mCOMOffset;                  // :146
-        lCoMOffsetTransform.wAxis += vpu::Mult3x3(lCoMOffsetCarSpace, lpEvent->mInitialTransform);
+        lCoMOffsetTransform.Pos() += vpu::Mult3x3(lCoMOffsetCarSpace, lpEvent->mInitialTransform);
 
         VehiclePhysics::Prepare(lCoMOffsetTransform, lpEvent->mInitialVelocity, lpEvent->mAngularVelocity, lHandlingBodyOffset,
                                 lpDeformSpec->mHandlingBodyDimensions, lrAABB, lpAttribs, lpWheelPositions, lpafWheelRadii);

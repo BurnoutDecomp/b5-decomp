@@ -398,20 +398,20 @@ namespace Vehicle
         mfLastFrameRpm = mpRaceCarPhysics->mEngine.GetRPM().GetFloat();
 
         const u32 KU_STRING_BUFFER_SIZE = 2000;
-        const f32 KF_TEXT_SIZE = 15.0f;   // 0x820047C4
+        static const f32 KF_TEXT_SIZE = 15.0f;   // 0x820047C4
         char lacStringBuffer[KU_STRING_BUFFER_SIZE];
         CgsDev::StrStream lOutputStream(lacStringBuffer, KU_STRING_BUFFER_SIZE);
         Vector2 lTextVec;
         lTextVec.Set(50.0f, 50.0f);   // 50.0 0x820138DC
-        const f32 KF_LINE_HEIGHT = 18.0f;   // 0x8208F9DC
-        for (u32 luGearIndex = 0; luGearIndex < 6; ++luGearIndex)
+        static const f32 KF_LINE_HEIGHT = 18.0f;   // 0x8208F9DC
+        for (u32 luGearIndex = 0; luGearIndex <= 5; ++luGearIndex)
         {
             if (luGearIndex == 0)
             {
                 lOutputStream << "Reverse: \t";
                 CGS_ASSERT_AT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
                               "strlen( lOutputStream.GetBuffer() ) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 1002);
-                lTextVec.SetY(lTextVec.Y() + KF_LINE_HEIGHT);
+                lTextVec.Y() += KF_LINE_HEIGHT;
                 lpDisplay->DrawText(lOutputStream.GetBuffer(), lTextVec.X(), lTextVec.Y(), KF_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
                 lOutputStream.Reset();
             }
@@ -420,39 +420,39 @@ namespace Vehicle
                 lOutputStream << "Gear " << luGearIndex << ": \t";
                 CGS_ASSERT_AT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
                               "strlen( lOutputStream.GetBuffer() ) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 1010);
-                lTextVec.SetY(lTextVec.Y() + KF_LINE_HEIGHT);
+                lTextVec.Y() += KF_LINE_HEIGHT;
                 lpDisplay->DrawText(lOutputStream.GetBuffer(), lTextVec.X(), lTextVec.Y(), KF_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
                 lOutputStream.Reset();
             }
             lOutputStream << "Time in gear: " << mGearStats[luGearIndex].mfTimeInGear;
             CGS_ASSERT_AT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
                           "strlen( lOutputStream.GetBuffer() ) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 1018);
-            lTextVec.SetY(lTextVec.Y() + KF_LINE_HEIGHT);
+            lTextVec.Y() += KF_LINE_HEIGHT;
             lpDisplay->DrawText(lOutputStream.GetBuffer(), lTextVec.X(), lTextVec.Y(), KF_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
             lOutputStream.Reset();
             lOutputStream << "\t\t\tSpeed when changing up: " << mGearStats[luGearIndex].mfSpeedOutOfGearGoingUp;
             CGS_ASSERT_AT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
                           "strlen( lOutputStream.GetBuffer() ) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 1024);
-            lTextVec.SetY(lTextVec.Y() + KF_LINE_HEIGHT);
+            lTextVec.Y() += KF_LINE_HEIGHT;
             lpDisplay->DrawText(lOutputStream.GetBuffer(), lTextVec.X(), lTextVec.Y(), KF_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
             lOutputStream.Reset();
             lOutputStream << "\t\t\tRpm when changed in: " << mGearStats[luGearIndex].mfRpmWhenChangedInGoingUp;
             CGS_ASSERT_AT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
                           "strlen( lOutputStream.GetBuffer() ) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 1030);
-            lTextVec.SetY(lTextVec.Y() + KF_LINE_HEIGHT);
+            lTextVec.Y() += KF_LINE_HEIGHT;
             lpDisplay->DrawText(lOutputStream.GetBuffer(), lTextVec.X(), lTextVec.Y(), KF_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
             lOutputStream.Reset();
             lOutputStream << "\t\t\tRpm when changed out: " << mGearStats[luGearIndex].mfRpmWhenChangedOutGoingUp;
             CGS_ASSERT_AT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
                           "strlen( lOutputStream.GetBuffer() ) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 1036);
-            lTextVec.SetY(lTextVec.Y() + KF_LINE_HEIGHT);
+            lTextVec.Y() += KF_LINE_HEIGHT;
             lpDisplay->DrawText(lOutputStream.GetBuffer(), lTextVec.X(), lTextVec.Y(), KF_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
             lOutputStream.Reset();
         }
         lOutputStream << "Rpm: " << mfLastFrameRpm;
         CGS_ASSERT_AT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
                       "strlen( lOutputStream.GetBuffer() ) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 1042);
-        lTextVec.SetY(lTextVec.Y() + KF_LINE_HEIGHT);
+        lTextVec.Y() += KF_LINE_HEIGHT;
         lpDisplay->DrawText(lOutputStream.GetBuffer(), lTextVec.X(), lTextVec.Y(), KF_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
         lOutputStream.Reset();
     }
