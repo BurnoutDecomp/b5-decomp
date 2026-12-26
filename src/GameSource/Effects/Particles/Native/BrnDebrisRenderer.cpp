@@ -276,7 +276,7 @@ namespace Native
 
         CGS_ASSERT_AT(lpArray != NULL, "lpArray != NULL", CGS_ARTIST_UNITY_BRNDEBRISRENDERER_CPP_FILE, 524);
 
-        if (!lpArray->Buckets())
+        if (lpArray->mpBuckets == NULL)
         {
             return;
         }
@@ -311,7 +311,7 @@ namespace Native
             lDebrisLifetimesMaxCorrected = lDebrisLifetimesMaxCorrected * K_VECTOR4_LIFETIME_60HZ_SCALE;
         }
 
-        const BrnDebrisArray::DebrisBucket* lpCurrentBucket = lpArray->Buckets();
+        const BrnDebrisArray::DebrisBucket* lpCurrentBucket = lpArray->mpBuckets;
         while (lpCurrentBucket != NULL)
         {
             CGS_ASSERT_AT((((uint32_t)lpCurrentBucket) & 0xf) == 0, "(((uint32_t)lpCurrentBucket) & 0xf) == 0",
@@ -392,9 +392,9 @@ namespace Native
                     laTransforms[luCount + 1] = Matrix44(lXAxis1, lYAxis1, lZAxis1, lWAxis1);
                     laTransforms[luCount + 2] = Matrix44(lXAxis2, lYAxis2, lZAxis2, lWAxis2);
                     laTransforms[luCount + 3] = Matrix44(lXAxis3, lYAxis3, lZAxis3, lWAxis3);
-                    ++lpSpawnTimes;
                     lParticleIndices += lFour;
                     luParticleIndex += 4;
+                    ++lpSpawnTimes;
                 }
 
                 if (CompAnyTrue(lRenderBatchMask).GetBool())

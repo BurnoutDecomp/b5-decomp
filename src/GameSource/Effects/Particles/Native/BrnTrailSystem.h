@@ -209,16 +209,8 @@ namespace Native
 
         bool IsReady() const { return mbIsReady; }
 
-        // The two stores ParticleModule::LoadFXBundle @0x8229C950 makes into this object,
-        // inline, on the acquire reply whose TextureNameMap entry hashes equal to
-        // HashString("fxskid"):  `*(module + 139668) = descriptor` (mTrailTexture) and
-        // `*(module + 141320) = 1` (mbIsReady). Named here so the loader never pokes them
-        // by offset -- this is THE gate TrailSystem::Render tests before drawing a tyre mark.
-        void SetTrailTexture(const CgsResource::SafeResourceHandle<renderengine::Texture>& lrTexture)
-        {
-            mTrailTexture = lrTexture;
-        }
-        void SetReady() { mbIsReady = true; }
+        // DWARF :213 (body BrnTrailSystem.cpp:235). ARTIST expands it in ParticleModule::LoadFXBundle (0x8229D430..0x8229D464).
+        void AcquireTexture(u32 uLionTextureNameHash, CgsResource::SafeResourceHandle<renderengine::Texture> lTexture);
 
     private:
         TrailSegmentCollection                          maSegments[2 * KN_TRAIL_EMITTER_POOL_SIZE]; // [+0]      (:346) two 96-collection buffers

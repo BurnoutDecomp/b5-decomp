@@ -126,9 +126,6 @@ namespace
     // ---- the X360 data cells this TU owns -------------------------------------------
     EffectsModule* gpEffectsModule = 0;          // off_82FAB594 (Construct stores `this`)
     bool           sbRestartEffects = false;     // byte_82FAB694 (RestartEffects raises, HandleQADebugTests consumes)
-    s32            siEffectsSuspendState = 0;    // dword_82FAD294 (Update's suspend / resume ladder)
-    s32            siEffectsSuspendFrames = 0;   // dword_82FAD290 (the 5-frame wait in state 4)
-    f32            sfLastUpdateTime = 0.0f;      // flt_82FAD28C (the last non-stalled update time)
 
     // flt_82001CC0 -- the 0.0f the timer branch loads when the sim timer is not running.
     // PrepareResources @0x8229D8A8: the five default tint weights (flt_8200DD40 == 0.2f) and
@@ -1061,24 +1058,23 @@ void EffectsModule::Destruct()
 // =============================================================================
 void EffectsModule::Update(CgsModule::IOBufferStack* /*lpInputBufferStack*/,
                            CgsModule::IOBufferStack* /*lpOutputBufferStack*/,
-                           const EffectsIO::InputBuffer* lpInputBuffer,
-                           EffectsIO::OutputBuffer* lpOutputBuffer,
-                           BrnUpdateSet /*leUpdateSet*/)
+                           const EffectsIO::InputBuffer* lpInput,
+                           EffectsIO::OutputBuffer* lpOutput,
+                           BrnUpdateSet /*lUpdateSet*/)
 {
-    // +0x2C340 -- the debug component's "bypass all VFX processing" byte.
     if (mDebugComponent.BypassAllVFXProcessing())
     {
         return;
     }
-    // ARTIST 0x8229EC60..0x8229EC8C computes this+0x2C351 using addis/addi, reads the
-    // "Dump running Lion effects" latch, clears it when set, and returns before either IO lock.
-    if (mDebugComponent.ConsumeDumpRunningLionEffects())
+    if (mDebugComponent.mbDumpRunningLionEffects)
     {
+        mDebugComponent.mbDumpRunningLionEffects = false;
         return;
     }
-    lpOutputBuffer->LockForWrite();
-    lpOutputBuffer->GetReplayRequestInterface()->RegisterSerialiser(&mEffectsSerialiser);
-    lpInputBuffer->LockForRead();
+
+    lpOutput->LockForWrite();
+    lpOutput->GetReplayRequestInterface()->RegisterSerialiser(&mEffectsSerialiser);
+    lpInput->LockForRead();
 
     if (mResetAttribs)
     {
@@ -1086,73 +1082,61 @@ void EffectsModule::Update(CgsModule::IOBufferStack* /*lpInputBufferStack*/,
         mResetAttribs = false;
     }
 
-    // ---- the suspend / resume ladder (dword_82FAD294) ------------------------------------
-    // 0 normal; on mbSuspendEffects: Lion off, -> 4 (wait 5 frames) -> 3 (suspend the playing
-    // effects) -> 1 (wait for the flag to clear) -> 2 (resume, re-push every surface's skid
-    // colours, and run THIS step) -> 0.
-    bool lbRunStep = false;
+    // The effects are suspended in steps (0x8229ECE8..0x8229EF04): Lion off, five updates later the playing effects are
+    // suspended, and when the flag clears they resume and every surface gives its skid mark colours to the trails again.
+    static s32 siEffectsSuspendState = 0;    // 0x82FAD294
+    static s32 siEffectsSuspendFrames = 0;   // 0x82FAD290
     switch (siEffectsSuspendState)
     {
     case 0:
-        if (!lpInputBuffer->GetSuspendEffects())
+        if (lpInput->GetSuspendEffects())
         {
-            lbRunStep = true;
-            break;
+            siEffectsSuspendFrames = 0;
+            mParticleModule.SetLionEnabled(false);
+            siEffectsSuspendState = 4;
         }
-        mParticleModule.mbLionEnabled = false;      // +0x23BB4
-        siEffectsSuspendFrames = 0;
-        siEffectsSuspendState  = 4;
+        break;
+    case 4:
+        if (++siEffectsSuspendFrames == 5)
+        {
+            siEffectsSuspendState = 3;
+        }
         break;
     case 1:
-        if (!lpInputBuffer->GetSuspendEffects())
-            siEffectsSuspendState = 2;
-        break;
-    case 2:
-        mParticleModule.ResumePlayingEffects();
-        mParticleModule.mbLionEnabled = true;
-        siEffectsSuspendState = 0;
-        for (u32 luSurface = 0; luSurface < static_cast<u32>(mSurfaceList.Num_Surfaces()); ++luSurface)
+        if (!lpInput->GetSuspendEffects())
         {
-            Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(luSurface), 0);
-            Attrib::Gen::visualfxsurface lVfx(lSurface.VisualFXSurface(), 0);
-            const void* lpVfxData = lVfx.GetAttributeData();
-            mParticleModule.TrailSystem().UpdateTrailType(
-                ReadS16(lpVfxData, KU_VFX_SKID_MARK_TYPE_ID),
-                ReadVector4(lpVfxData, KU_VFX_SKID_MARK_START_COLOUR),
-                ReadVector4(lpVfxData, KU_VFX_SKID_MARK_END_COLOUR));
+            siEffectsSuspendState = 2;
         }
-        lbRunStep = (siEffectsSuspendState == 0);
         break;
     case 3:
         mParticleModule.SuspendPlayingEffects();
         siEffectsSuspendState = 1;
         break;
-    case 4:
-        if (++siEffectsSuspendFrames == 5)
-            siEffectsSuspendState = 3;
-        break;
-    default:
-        lbRunStep = (siEffectsSuspendState == 0);
+    case 2:
+        mParticleModule.ResumePlayingEffects();
+        mParticleModule.SetLionEnabled(true);
+        siEffectsSuspendState = 0;
+        for (u32 luSurface = 0; luSurface < static_cast<u32>(mSurfaceList.Num_Surfaces()); ++luSurface)
+        {
+            Attrib::Gen::surface lSurface(const_cast<Attrib::Collection*>(mSurfaceList.Surfaces(luSurface).GetCollection()));
+            Attrib::Gen::visualfxsurface lVisualFXSurface(lSurface.VisualFXSurface(), 0);
+            mParticleModule.TrailSystem().UpdateTrailType(lVisualFXSurface.SkidMarkTypeID(), lVisualFXSurface.SkidMarkStartColour(), lVisualFXSurface.SkidMarkEndColour());
+        }
         break;
     }
-
-    if (!lbRunStep)
+    if (siEffectsSuspendState != 0)
     {
-        lpInputBuffer->UnlockForRead();
-        lpOutputBuffer->UnlockForWrite();
+        lpInput->UnlockForRead();
+        lpOutput->UnlockForWrite();
         return;
     }
 
-    // ---- the per-system enables, debug component -> particle module (asm 0x8229EF2C..C0) ----
-    // [skid-gate] the POSITIVE witness: no exit fired, the per-system enables are about to be
-    // copied. Prints once with the values, because mbTrailsEnabled is what puts
-    // eRenderDataFlagRenderTrails (0x20) into the render-data flag word.
-    mParticleModule.mbSparksEnabled = mDebugComponent.SparksEnabled();   // +0x2C341 -> +0x23BB0
-    mParticleModule.mbTrailsEnabled = mDebugComponent.TrailsEnabled();   // +0x2C342 -> +0x23BB1
-    mParticleModule.mbDebrisEnabled = mDebugComponent.DebrisEnabled();   // +0x2C343 -> +0x23BB2
-    mParticleModule.mbSimpleEnabled = mDebugComponent.SimpleEnabled();   // +0x2C346 -> +0x23BB3
-    mParticleModule.mbLionEnabled   = mDebugComponent.LionEnabled();     // +0x2C347 -> +0x23BB4
-    mParticleModule.mbZFadeEnabled  = mDebugComponent.UseZFade();        // +0x2C349 -> +0x23BB5
+    mParticleModule.SetSparksEnabled(mDebugComponent.SparksEnabled());
+    mParticleModule.SetTrailsEnabled(mDebugComponent.TrailsEnabled());
+    mParticleModule.SetDebrisEnabled(mDebugComponent.DebrisEnabled());
+    mParticleModule.SetSimpleEnabled(mDebugComponent.SimpleEnabled());
+    mParticleModule.SetLionEnabled(mDebugComponent.LionEnabled());
+    mParticleModule.SetZFadeEnabled(mDebugComponent.UseZFade());
 
     for (s32 lnCount = 0; static_cast<s32>(KU_NUM_SPARK_PARAMS) > lnCount; ++lnCount)
     {
@@ -1174,155 +1158,134 @@ void EffectsModule::Update(CgsModule::IOBufferStack* /*lpInputBufferStack*/,
 
     if (mEffectsSerialiser.GetStaticLayout() == 0)
     {
-        lpInputBuffer->UnlockForRead();
-        lpOutputBuffer->UnlockForWrite();
+        lpInput->UnlockForRead();
+        lpOutput->UnlockForWrite();
         return;
     }
 
-    const BrnDirector::Camera::Camera* lpCamera = lpInputBuffer->GetCameraInput();
-    CGS_ASSERT_AT(lpCamera != 0, "lpCamera != NULL", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 1035);   // EffectsModule.cpp:1035
-    const BrnDirector::Camera::CameraState& lrCameraState = lpCamera->GetState();
+    const BrnDirector::Camera::Camera* const lpCamera = lpInput->GetCameraInput();
+    CGS_ASSERT_AT(lpCamera != NULL, "lpCamera != NULL", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 1035);
+    const BrnDirector::Camera::CameraState& lCameraState = lpCamera->GetState();
 
-    // `(*(camera + 81) & 0x400000)` == CameraState flag index 22 (E_FLAG_IN_JY_CAMERA).
-    bool lbInJunkyardCamera = lrCameraState.IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_IN_JY_CAMERA);
-    bool lbWasInJunkyard    = mParticleModule.mbIsInJunkyard;   // +0x23BB6
+    bool lbInJunkyardCamera = lCameraState.IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_IN_JY_CAMERA);
+    bool lbWasInJunkyard    = mParticleModule.IsInJunkyard();
 
-    // The SIM timer status (+0x18 of the interface): dt = running ? base * multiplier : 0.
-    const CgsSystem::TimerStatus* lpSimTimer = lpInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus();
-    const f32 lfTimeStepMultiplier = lpSimTimer->GetTimeStepMultiplier();
-    const f32 lfDt = lpSimTimer->IsRunning()
-                   ? (lpSimTimer->GetBaseTimeStep() * lfTimeStepMultiplier)
-                   : 0.0f;
-    const CgsSystem::Time lTime = lpSimTimer->GetTime();
-    const f32 lfTime = static_cast<f32>(lTime.GetSeconds()) + lTime.GetFraction();
+    const CgsSystem::TimerStatus& lTimerStatus = *lpInput->GetTimerStatusInterface()->GetSimTimerStatus();
+    const f32 lfTimeStepMultiplier = lTimerStatus.GetTimeStepMultiplier();
+    const f32 lfCurrentTimeStep = !lTimerStatus.IsRunning() ? 0.0f : lTimerStatus.GetCurrentTimeStep();
+    const f32 lfCurrentTime = lTimerStatus.GetTime().GetFloatVal();
 
-    EffectsModuleParams lParams;
-    lParams.mDt   = lfDt;
-    lParams.mTime = lfTime;
-    lParams.mPad08[0] = lParams.mPad08[1] = lParams.mPad08[2] = lParams.mPad08[3] = 0;
-    lParams.mPad08[4] = lParams.mPad08[5] = lParams.mPad08[6] = lParams.mPad08[7] = 0;
-    lParams.mCameraPosition = lpCamera->GetTransform().wAxis;   // camera +0x30, the transform's position row
+    EffectsModuleParams lEffectsModuleParams;
+    lEffectsModuleParams.mDt = lfCurrentTimeStep;
+    lEffectsModuleParams.mTime = lfCurrentTime;
+    lEffectsModuleParams.mCameraPosition = lpCamera->GetTransform().wAxis;
 
     mEffectsSerialiser.SetDataRestored(true);
     mEffectsSerialiser.SetDataReady(true);
 
-    BrnReplays::EffectsSerialiserStaticLayout* lpLayout = mEffectsSerialiser.GetStaticLayout();
-    const BrnReplays::EffectsSerialiser::EMode leMode = mEffectsSerialiser.GetMode();
-    const bool lbPlaying   = (leMode == BrnReplays::EffectsSerialiser::E_MODE_PLAYING_PREPARING)
-                          || (leMode == BrnReplays::EffectsSerialiser::E_MODE_PLAYING)
-                          || (leMode == BrnReplays::EffectsSerialiser::E_MODE_PLAYING_STALLED);
-    const bool lbStalled   = (leMode == BrnReplays::EffectsSerialiser::E_MODE_RECORDING_STALLED)
-                          || (leMode == BrnReplays::EffectsSerialiser::E_MODE_PLAYING_STALLED);
-    const bool lbRecording = (leMode == BrnReplays::EffectsSerialiser::E_MODE_RECORDING_PREPARING)
-                          || (leMode == BrnReplays::EffectsSerialiser::E_MODE_RECORDING)
-                          || (leMode == BrnReplays::EffectsSerialiser::E_MODE_RECORDING_STALLED);
-
-    if (lbPlaying && !lbStalled)
+    // The replay keeps what the effects take from the game: the mode, the junkyard flags and the intro.
+    static f32 sfLastUpdateTime = 0.0f;      // 0x82FAD28C
+    BrnReplays::EffectsSerialiserStaticLayout* lpStaticLayout = mEffectsSerialiser.GetStaticLayout();
+    if (mEffectsSerialiser.IsPlaying() && !mEffectsSerialiser.IsStalled())
     {
-        if (sfLastUpdateTime > lfTime)
-            mParticleModule.ResetSparkFrameData(lfTime);   // `fmr f1, f31` -- the frame time
+        if (sfLastUpdateTime > lfCurrentTime)
+        {
+            mParticleModule.ResetSparkFrameData(lfCurrentTime);
+        }
         mEffectsSerialiser.Read();
-        meCurrentGameMode  = static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(lpLayout->GetGameMode());
-        lbInJunkyardCamera = lpLayout->GetInJunkyardCamera();
-        lbWasInJunkyard    = lpLayout->GetWasInJunkyard();
-        mbEventIntroActive = lpLayout->GetEventIntroActive();
+        meCurrentGameMode  = static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(lpStaticLayout->GetGameMode());
+        lbInJunkyardCamera = lpStaticLayout->GetInJunkyardCamera();
+        lbWasInJunkyard    = lpStaticLayout->GetWasInJunkyard();
+        mbEventIntroActive = lpStaticLayout->GetEventIntroActive();
     }
-    if (!lbStalled)
-        sfLastUpdateTime = lfTime;
-    if (lbRecording)
+    if (!mEffectsSerialiser.IsStalled())
     {
-        lpLayout->Clear();
-        lpLayout->SetInJunkyardCamera(lbInJunkyardCamera);
-        lpLayout->SetWasInJunkyard(lbWasInJunkyard);
-        lpLayout->SetGameMode(static_cast<s32>(meCurrentGameMode));
-        lpLayout->SetEventIntroActive(mbEventIntroActive);
+        sfLastUpdateTime = lfCurrentTime;
+    }
+    if (mEffectsSerialiser.IsRecording())
+    {
+        lpStaticLayout->Clear();
+        lpStaticLayout->SetGameMode(static_cast<s32>(meCurrentGameMode));
+        lpStaticLayout->SetInJunkyardCamera(lbInJunkyardCamera);
+        lpStaticLayout->SetWasInJunkyard(lbWasInJunkyard);
+        lpStaticLayout->SetEventIntroActive(mbEventIntroActive);
     }
 
-    if (lbPlaying)
+    if (mEffectsSerialiser.IsPlaying())
     {
-        if (lpLayout->GetShowtimeBouncePending())
-            HandleShowtimeTrafficBounce(0, lpInputBuffer);
+        if (lpStaticLayout->GetShowtimeBouncePending())
+        {
+            HandleShowtimeTrafficBounce(0, lpInput);
+        }
     }
     else
     {
-        HandleGameActions(lpInputBuffer->GetGameActionQueue(), lpInputBuffer);
+        HandleGameActions(lpInput->GetGameActionQueue(), lpInput);
     }
 
     if (lbInJunkyardCamera)
     {
         if (!lbWasInJunkyard)
         {
-            mParticleModule.mbIsInJunkyard = true;
-            JunkyardVfxStart(lParams.mCameraPosition);
+            mParticleModule.SetIsInJunkyard(true);
+            JunkyardVfxStart(lpCamera->GetTransform().wAxis);
         }
     }
     else if (lbWasInJunkyard)
     {
         JunkyardVfxStop();
-        mParticleModule.mbIsInJunkyard = false;
+        mParticleModule.SetIsInJunkyard(false);
     }
 
-    const RCEntityActiveRaceCarOutputInterface* lpActiveRaceCars = lpInputBuffer->GetActiveRaceCarInterface();
-    // `(*(camera + 81) & 0x10)` == flag index 4 (E_FLAG_BUMPER_CAM): the player's effects go
-    // to world 1 (the in-car world) while the bumper camera is up.
-    const bool lbBumperCam = lrCameraState.IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_BUMPER_CAM);
-    const AudioEffectsMessageQueue*   lpAudioEffects = lpInputBuffer->GetAudioEffectsMessageQueue();
-    const DeformationOutputInterface* lpDeformation  = lpInputBuffer->GetDeformationInterface();
+    const RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface = lpInput->GetActiveRaceCarInterface();
 
-    ProcessActiveRaceCars(lParams, lpActiveRaceCars, lpInputBuffer->GetBoostInfos(),
-                          lpDeformation, lpAudioEffects, lbBumperCam);
-    ProcessCarContactQueues(lParams, lpActiveRaceCars, lpInputBuffer->GetContactSpyInterface(), lpCamera);
-    HandleGlassSmashEventsForAllCars(lpInputBuffer, lpActiveRaceCars, lfDt, lfTime);
+    ProcessActiveRaceCars(lEffectsModuleParams, lpActiveRaceCarInterface, lpInput->GetBoostInfos(), lpInput->GetDeformationInterface(),
+                          lpInput->GetAudioEffectsMessageQueue(), lCameraState.IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_BUMPER_CAM));
+    ProcessCarContactQueues(lEffectsModuleParams, lpActiveRaceCarInterface, lpInput->GetContactSpyInterface(), lpCamera);
+    HandleGlassSmashEventsForAllCars(lpInput, lpActiveRaceCarInterface, lfCurrentTimeStep, lfCurrentTime);
 
-    // The prop-strike VFX (0x8229F3D8..0x8229F438; FX-CRASHVFX 2026-09-25, item 6b):
-    //   r8  the debug component's material override -- EffectsDebugProps +0x78 mbEnable ? +0x7C mMaterialIndex : -1
-    //       (EffectsModule +0x2C3A8 / +0x2C3AC). The ctor @0x827E35E0 stores 0 into both (0x827E3680 / 0x827E3684),
-    //       so a retail build passes -1 -- and UpdateLocatorVfx never reads r8 (its first write of r8 is at
-    //       0x822994C4), so the override selects nothing either way;
-    //   r9  the player's race-car state; r7 the prop VFX locator queue; r10 the camera;
-    //   r3  &mParticleModule.mPropCollisions (+0x4CF0 == +0xA80 + 0x4270), r6 the particle module.
-    const EffectsDebugProps& lrPropParams = mDebugComponent.PropParams();
-    const s32 liMaterialOverride = lrPropParams.mbEnable ? static_cast<s32>(lrPropParams.mMaterialIndex) : -1;
-    const RaceCarState* const lpPlayerRaceCarState = GetPlayerRaceCarState(lpActiveRaceCars);
-    mParticleModule.mPropCollisions.UpdateLocatorVfx(lfDt, lfTime, mParticleModule,
-                                                     *lpInputBuffer->GetPropVFXLocatorQueue(), liMaterialOverride,
-                                                     lpPlayerRaceCarState, lpCamera);
-
-    if (lpActiveRaceCars->IsPlayerCarActive())
+    s32 lPropMaterial = -1;
+    if (mDebugComponent.PropParams().mbEnable)
     {
-        const EActiveRaceCarIndex lePlayer = lpActiveRaceCars->GetPlayerActiveRaceCarIndex();
-        const RaceCarState* lpPlayerState  = lpActiveRaceCars->GetRaceCarState(lePlayer);
-        HandlePlayerTriangleCache(lpInputBuffer, lpPlayerState, maActiveRaceCarData[lePlayer]);
-        HandleQADebugTests(lfDt, lfTime, lpPlayerState);
-        if (lrCameraState.HasChanged(BrnDirector::Camera::CameraState::E_FLAG_BUMPER_CAM))
+        lPropMaterial = mDebugComponent.PropParams().mMaterialIndex;
+    }
+    const RaceCarState* lpPlayer = GetPlayerRaceCarState(lpActiveRaceCarInterface);
+    mParticleModule.PropCollision().UpdateLocatorVfx(lfCurrentTimeStep, lfCurrentTime, mParticleModule, *lpInput->GetPropVFXLocatorQueue(),
+                                                     lPropMaterial, lpPlayer, lpCamera);
+
+    if (lpActiveRaceCarInterface->IsPlayerCarActive())
+    {
+        const EActiveRaceCarIndex lePlayerActiveRaceCarIndex = lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();
+        const RaceCarState* lpRaceCarState = lpActiveRaceCarInterface->GetRaceCarState(lePlayerActiveRaceCarIndex);
+        HandlePlayerTriangleCache(lpInput, lpRaceCarState, maActiveRaceCarData[lePlayerActiveRaceCarIndex]);
+        HandleQADebugTests(lfCurrentTimeStep, lfCurrentTime, lpRaceCarState);
+        if (lCameraState.HasChanged(BrnDirector::Camera::CameraState::E_FLAG_BUMPER_CAM))
         {
-            // `ld r11, 8(state); rlwinm r11,r11,0,27,27` == the current BUMPER_CAM bit -> world 1.
-            ParticleEffectHelper lHelper(mParticleModule);
-            maActiveRaceCarData[lePlayer].mBoostMachine.SetWorldIndex(lHelper, lbBumperCam ? 1u : 0u);
+            ParticleEffectHelper lEffectHelper(mParticleModule);
+            maActiveRaceCarData[lePlayerActiveRaceCarIndex].CameraChanged(lEffectHelper, lCameraState);
         }
     }
 
-    // The particle module's own step (console vtable +68): f1 = dt, f2 = time, f3 = multiplier.
-    mParticleModule.Update(lfDt, lfTime, lfTimeStepMultiplier, lpCamera);
+    mParticleModule.Update(lfCurrentTimeStep, lfCurrentTime, lfTimeStepMultiplier, lpCamera);
 
-    if (lpActiveRaceCars->IsPlayerCarActive())
+    if (lpActiveRaceCarInterface->IsPlayerCarActive())
     {
-        const RaceCarState* lpPlayerState =
-            lpActiveRaceCars->GetRaceCarState(lpActiveRaceCars->GetPlayerActiveRaceCarIndex());
-        mCarStateCache.SetLinearVelocity(lpPlayerState->mLinearVelocity);     // +816  -> +0x2C300
-        mCarStateCache.SetAngularVelocity(lpPlayerState->mAngularVelocity);   // +832  -> +0x2C310
-        mCarStateCache.SetSpeedMPH(lpPlayerState->mfSpeedMPH);                // +972  -> +0x2C320
-        mCarStateCache.SetSteering(lpPlayerState->mfSteering);                // +1044 -> +0x2C324
-        // `(*(camera + 81) & 8)` == flag index 3 (E_FLAG_RACING_GAMEPLAY_CAMERA).
-        mCarStateCache.SetIsRacingGameplayCamera(
-            lrCameraState.IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA));
+        const EActiveRaceCarIndex lePlayerActiveRaceCarIndex = lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();
+        const RaceCarState* lpRaceCarState = lpActiveRaceCarInterface->GetRaceCarState(lePlayerActiveRaceCarIndex);
+        mCarStateCache.SetLinearVelocity(lpRaceCarState->mLinearVelocity);
+        mCarStateCache.SetAngularVelocity(lpRaceCarState->mAngularVelocity);
+        mCarStateCache.SetSpeedMPH(lpRaceCarState->mfSpeedMPH);
+        mCarStateCache.SetSteering(lpRaceCarState->mfSteering);
+        mCarStateCache.SetIsRacingGameplayCamera(lCameraState.IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA));
     }
 
-    lpInputBuffer->UnlockForRead();
-    lpOutputBuffer->UnlockForWrite();
+    lpInput->UnlockForRead();
+    lpOutput->UnlockForWrite();
 
-    if (lbRecording)
+    if (mEffectsSerialiser.IsRecording())
+    {
         mEffectsSerialiser.Write();
+    }
 }
 
 // ARTIST 0x8227FE10: copy the crash cache, then publish the particle inputs.

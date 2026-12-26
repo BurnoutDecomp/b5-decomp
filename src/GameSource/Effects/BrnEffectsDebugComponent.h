@@ -116,14 +116,6 @@ namespace BrnEffects
         bool UseZFade() const                    { return mbUseZFade; }
         bool IsEnabled() const                   { return mbEnabled; }
         bool QAEnabled() const                   { return mbQAEnabled; }
-        // Update @0x8229EC28: when set, clear the registered latch and skip this whole step
-        // before the input/output locks. No dump routine call is present in that path.
-        bool ConsumeDumpRunningLionEffects()
-        {
-            const bool lbSet = mbDumpRunningLionEffects;
-            mbDumpRunningLionEffects = false;
-            return lbSet;
-        }
     protected:
         // X360 0x82278EB8 / 0x8228F3E8 (DebugComponent virtual overrides).
         virtual const char* GetName() const;

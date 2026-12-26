@@ -117,15 +117,15 @@ inline Matrix33 FastMatrix33FromAxisAngle(const Vector3 lAxis, const VecFloat lS
     const VecFloat lOneMinusCos = rw::math::vpu::GetVecFloat_One() - lCosAngle;
     const Vector3 lAxisTimesOneMinusCos = lAxis * lOneMinusCos;
     const Vector3 lAxisTimesSin = lAxis * lSinAngle;
-    const Vector3 lX(lCosAngle, VecFloat(lAxisTimesSin.GetZ()), -lAxisTimesSin.GetY());
-    const Vector3 lY(-lAxisTimesSin.GetZ(), lCosAngle, VecFloat(lAxisTimesSin.GetX()));
-    const Vector3 lZ(VecFloat(lAxisTimesSin.GetY()), -lAxisTimesSin.GetX(), lCosAngle);
-    Vector3 lRow0 = lAxis * lAxisTimesOneMinusCos.GetX();
-    lRow0 += lX;
-    Vector3 lRow1 = lAxis * lAxisTimesOneMinusCos.GetY();
-    lRow1 += lY;
-    Vector3 lRow2 = lAxis * lAxisTimesOneMinusCos.GetZ();
-    lRow2 += lZ;
+    const Vector3 lX(lCosAngle, lAxisTimesSin.GetZ(), -lAxisTimesSin.GetY());
+    const Vector3 lY(-lAxisTimesSin.GetZ(), lCosAngle, lAxisTimesSin.GetX());
+    const Vector3 lZ(lAxisTimesSin.GetY(), -lAxisTimesSin.GetX(), lCosAngle);
+    Vector3 lRow0 = lX;
+    lRow0 += lAxis * lAxisTimesOneMinusCos.GetX();
+    Vector3 lRow1 = lY;
+    lRow1 += lAxis * lAxisTimesOneMinusCos.GetY();
+    Vector3 lRow2 = lZ;
+    lRow2 += lAxis * lAxisTimesOneMinusCos.GetZ();
     const Matrix33 lMatrix(lRow0, lRow1, lRow2);
     return lMatrix;
 }

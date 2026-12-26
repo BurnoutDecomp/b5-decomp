@@ -284,66 +284,67 @@ namespace BrnReplays
 
         const ReplayIO::InputBuffer_PostSim::GuiEventQueue* lpQueue =
             lpInputBuffer->GetGuiEvent();
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
-        s32 liEventType = lpQueue->GetFirstEvent(&lpEvent, &liEventSize);
-        while (lpEvent != 0)
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        for (s32 liEventType = lpQueue->GetFirstEvent(&lpEvent, &liEventSize); lpEvent != 0;
+             liEventType = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             switch (liEventType)
             {
-            case 349:
-                mUnidentified6260 = reinterpret_cast<const ReplayEvent349Payload*>(lpEvent)->mValue;
+            case 531:
+                mUnidentified6259 = true;
+                break;
+            case 532:
+                mUnidentified625A = true;
                 break;
             case 525:
             {
-                const s32 liMode = reinterpret_cast<const ReplayModePayload*>(lpEvent)->miMode;
-                CGS_ASSERT_STREAM_AT(liMode >= 0 && liMode < E_MODE_COUNT, "Invalid mode\n", CGS_ARTIST_FILE, 438);
-                meMode = static_cast<EMode>(liMode);
+                const ReplayModePayload* lpMode = reinterpret_cast<const ReplayModePayload*>(lpEvent);
+                CGS_ASSERT_STREAM_AT(lpMode->miMode >= 0 && lpMode->miMode < E_MODE_COUNT, "Invalid mode\n", CGS_ARTIST_FILE, 438);
+                meMode = static_cast<EMode>(lpMode->miMode);
                 break;
             }
             case 526:
             {
                 const ReplayPlayReelPayload* lpPlay =
                     reinterpret_cast<const ReplayPlayReelPayload*>(lpEvent);
-                const s32 liReel = lpPlay->miReel;
                 CGS_ASSERT_STREAM_AT(meMode == E_MODE_PAUSEMENU, "Invalid mode to trigger playback\n",
                                      CGS_ARTIST_FILE, 447);
                 CGS_ASSERT_STREAM_AT(meState == E_STREAM_STATE_IDLE, "Invalid state to trigger playback\n",
                                      CGS_ARTIST_FILE, 448);
-                CGS_ASSERT_STREAM_AT(liReel >= 0 && liReel < 6, "Reel " << liReel << " out of range\n",
+                CGS_ASSERT_STREAM_AT(lpPlay->miReel >= 0 && lpPlay->miReel < 6, "Reel " << lpPlay->miReel << " out of range\n",
                                      CGS_ARTIST_FILE, 449);
-                CGS_ASSERT_STREAM_AT(liReel != miCurrentRecordReel,
-                                     "Currently recording to reel " << liReel << " so can't play it\n",
+                CGS_ASSERT_STREAM_AT(lpPlay->miReel != miCurrentRecordReel,
+                                     "Currently recording to reel " << lpPlay->miReel << " so can't play it\n",
                                      CGS_ARTIST_FILE, 450);
-                CGS_ASSERT_STREAM_AT(maReels[liReel].mbUsed,
-                                     "Reel " << liReel << " is empty so can't play it\n", CGS_ARTIST_FILE, 451);
+                CGS_ASSERT_STREAM_AT(maReels[lpPlay->miReel].mbUsed,
+                                     "Reel " << lpPlay->miReel << " is empty so can't play it\n", CGS_ARTIST_FILE, 451);
                 if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
-                    *CgsDev::Log::gpDebugPrint << "Replay module playing back reel " << liReel << "\n";
-                miCurrentPlayReel = liReel;
+                    *CgsDev::Log::gpDebugPrint << "Replay module playing back reel " << lpPlay->miReel << "\n";
+                miCurrentPlayReel = lpPlay->miReel;
                 mUnidentified5C38 = lpPlay->mByte04;
                 mUnidentified5C39 = lpPlay->mByte06;
-                const u8 luByte05 = lpPlay->mByte05;
+                mUnidentified5C3C = lpPlay->mByte05;
                 mUnidentified5C3B = false;
-                mUnidentified5C3C = luByte05;
                 break;
             }
             case 527:
             {
-                const s32 liReel = reinterpret_cast<const ReplayReelPayload*>(lpEvent)->miReel;
+                const ReplayReelPayload* lpDelete = reinterpret_cast<const ReplayReelPayload*>(lpEvent);
                 CGS_ASSERT_STREAM_AT(meMode == E_MODE_PAUSEMENU, "Invalid mode to trigger delete\n",
                                      CGS_ARTIST_FILE, 465);
                 CGS_ASSERT_STREAM_AT(meState == E_STREAM_STATE_IDLE, "Invalid state to trigger delete\n",
                                      CGS_ARTIST_FILE, 466);
-                CGS_ASSERT_STREAM_AT(liReel >= 0 && liReel < 6, "Reel " << liReel << " out of range\n",
+                CGS_ASSERT_STREAM_AT(lpDelete->miReel >= 0 && lpDelete->miReel < 6, "Reel " << lpDelete->miReel << " out of range\n",
                                      CGS_ARTIST_FILE, 467);
-                CGS_ASSERT_STREAM_AT(liReel != miCurrentRecordReel,
-                                     "Currently recording to reel " << liReel << " so can't delete it\n",
+                CGS_ASSERT_STREAM_AT(lpDelete->miReel != miCurrentRecordReel,
+                                     "Currently recording to reel " << lpDelete->miReel << " so can't delete it\n",
                                      CGS_ARTIST_FILE, 468);
-                CGS_ASSERT_STREAM_AT(maReels[liReel].mbUsed,
-                                     "Reel " << liReel << " is empty so can't delete it\n", CGS_ARTIST_FILE, 469);
+                CGS_ASSERT_STREAM_AT(maReels[lpDelete->miReel].mbUsed,
+                                     "Reel " << lpDelete->miReel << " is empty so can't delete it\n", CGS_ARTIST_FILE, 469);
                 if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
-                    *CgsDev::Log::gpDebugPrint << "Replay module deleting reel " << liReel << "\n";
-                maReels[liReel].mbUsed = false;
+                    *CgsDev::Log::gpDebugPrint << "Replay module deleting reel " << lpDelete->miReel << "\n";
+                maReels[lpDelete->miReel].mbUsed = false;
                 break;
             }
             case 528:
@@ -369,39 +370,25 @@ namespace BrnReplays
                 mUnidentified5C3C = 0;
                 mUnidentified5C3B = false;
                 break;
-            case 531:
-                mUnidentified6259 = true;
-                break;
-            case 532:
-                mUnidentified625A = true;
-                break;
             case 533:
                 if (meState == E_STREAM_STATE_RECORDING &&
                     mGpuWriteStream.GetStatus() == GPUDiskWriteStream::KI_STATE_OPEN &&
                     !(mfEndTime > 0.0f))
                     mWriteStream.ResetStream();
                 break;
+            case 349:
+                mUnidentified6260 = reinterpret_cast<const ReplayEvent349Payload*>(lpEvent)->mValue;
+                break;
             case 594:
             {
                 const ReplayReelNamePayload* lpName =
                     reinterpret_cast<const ReplayReelNamePayload*>(lpEvent);
-                if (std::strlen(lpName->macName) >= 256u)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-                    lMessage << "String too long: " << lpName->macName;
-                    CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                        CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h",55));
-                    CgsDev::Assert::EndAssert();
-                }
-                // Original has no additional reel-index guard or forced terminator.
-                std::strncpy(maReels[lpName->miReel].macName, lpName->macName,256);
+                CgsCore::StrnCpy(maReels[lpName->miReel].macName, lpName->macName, 256);
                 break;
             }
             default:
                 break;
             }
-            liEventType = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         switch (meState)

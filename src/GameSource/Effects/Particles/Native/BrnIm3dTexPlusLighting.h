@@ -60,7 +60,15 @@ namespace BrnGraphics
         {
             renderengine::FloatShaderStateIterator lShaderStateIterator;
             renderengine::Device::BeginShaderStates(mTransformArrayStateHandle, lShaderStateIterator);
-            memcpy(lShaderStateIterator.m_dest, laDebrisTransforms, KU_NUM_TRANSFORMS * sizeof(Matrix44));
+            // ARTIST copies whole vectors here (0x8228BB74..0x8228BB7C, one _blkmov of 0x800 bytes); the iterator's own array
+            // Write goes by floats (BrnPostFxShader::Shader::SetProgram 0x823FDC1C). DWARF, PS3 only, shows one Write of 128 rows.
+            const rw::math::vpu::Vector4* lpRow = reinterpret_cast<const rw::math::vpu::Vector4*>(laDebrisTransforms);
+            const rw::math::vpu::Vector4* const lpEnd = lpRow + KU_NUM_TRANSFORMS * 4;
+            for (; lpRow != lpEnd; ++lpRow)
+            {
+                lShaderStateIterator.Write(*lpRow);
+                ++lShaderStateIterator.m_dest;
+            }
         }
 
         // DWARF BrnIm3dTexPlusLighting.h:139 / :152 / :167 / :181 / :199 declare these five and no .cpp dump defines

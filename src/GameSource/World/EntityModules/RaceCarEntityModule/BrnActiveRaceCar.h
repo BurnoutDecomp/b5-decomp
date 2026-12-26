@@ -100,6 +100,7 @@ namespace CgsNumeric { class Random; }   // ActiveRaceCar::Update's lpRandom (po
 namespace rw { namespace collision { struct BoxVolume; } }
 namespace BrnGameState { namespace GameStateModuleIO { class GameEventQueue; } }   // DWARF home BrnGameEvents.h:314
 
+namespace BrnReplays { struct RaceCarSerialiserFrame; }
 namespace BrnWorld
 {
 namespace RaceCarEntityModuleIO { typedef BrnGameState::GameStateModuleIO::GameEventQueue GameEventQueue; }   // DWARF BrnRaceCarEntityModuleIO.h:520
@@ -500,6 +501,8 @@ public:
     // ========================================================================
     class RenderParams
     {
+        // RaceCarSerialiserFrame::Clear 0x82657820..0x82657A0C sets these members in place, without Reset.
+        friend struct BrnReplays::RaceCarSerialiserFrame;
     public:
         typedef CgsModule::EventQueue<DetachedPartRenderEvent, 20> DetachedPartRenderQueue;
 

@@ -97,15 +97,15 @@ namespace BrnReplays
         static const s32 KI_OFF_IN_JUNKYARD_CAMERA   = 0x05;
         static const s32 KI_OFF_WAS_IN_JUNKYARD      = 0x06;
         static const s32 KI_OFF_SHOWTIME_BOUNCE      = 0x07;
-        s32  GetGameMode() const          { return *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(this) + KI_OFF_GAME_MODE); }
-        void SetGameMode(s32 liMode)      { *reinterpret_cast<s32*>(reinterpret_cast<u8*>(this) + KI_OFF_GAME_MODE) = liMode; }
-        bool GetEventIntroActive() const  { return reinterpret_cast<const u8*>(this)[KI_OFF_EVENT_INTRO_ACTIVE] != 0; }
-        void SetEventIntroActive(bool lb) { reinterpret_cast<u8*>(this)[KI_OFF_EVENT_INTRO_ACTIVE] = lb ? 1 : 0; }
-        bool GetInJunkyardCamera() const  { return reinterpret_cast<const u8*>(this)[KI_OFF_IN_JUNKYARD_CAMERA] != 0; }
-        void SetInJunkyardCamera(bool lb) { reinterpret_cast<u8*>(this)[KI_OFF_IN_JUNKYARD_CAMERA] = lb ? 1 : 0; }
-        bool GetWasInJunkyard() const     { return reinterpret_cast<const u8*>(this)[KI_OFF_WAS_IN_JUNKYARD] != 0; }
-        void SetWasInJunkyard(bool lb)    { reinterpret_cast<u8*>(this)[KI_OFF_WAS_IN_JUNKYARD] = lb ? 1 : 0; }
-        bool GetShowtimeBouncePending() const { return reinterpret_cast<const u8*>(this)[KI_OFF_SHOWTIME_BOUNCE] != 0; }
+        s32  GetGameMode() const          { return mGameMode; }
+        void SetGameMode(s32 liMode)      { mGameMode = liMode; }
+        bool GetEventIntroActive() const  { return mbEventIntroActive; }
+        void SetEventIntroActive(bool lb) { mbEventIntroActive = lb; }
+        bool GetInJunkyardCamera() const  { return mbInJunkyardCamera; }
+        void SetInJunkyardCamera(bool lb) { mbInJunkyardCamera = lb; }
+        bool GetWasInJunkyard() const     { return mbWasInJunkyard; }
+        void SetWasInJunkyard(bool lb)    { mbWasInJunkyard = lb; }
+        bool GetShowtimeBouncePending() const { return mbShowtimeBouncePending; }
 
         // X360 0x82278918. Read a race car's boost data (index < 8): active byte,
         // value float, and boost type (asserted in [-1,3)).

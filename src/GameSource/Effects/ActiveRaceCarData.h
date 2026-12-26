@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                              // CgsID
+#include "GameSource/Director/Camera/BrnCameraState.h"                    // BrnDirector::Camera::CameraState
 #include "GameSource/Effects/Wheel/WheelStateMachine.h"                  // BrnEffects::WheelStateMachine (by value x4)
 #include "GameSource/Effects/Boost/BoostStateMachine.h"                  // BrnEffects::BoostStateMachine (by value)
 #include "GameSource/Effects/Jump/JumpStateMachine.h"                    // BrnEffects::JumpStateMachine (by value)
@@ -149,6 +150,9 @@ namespace BrnEffects
                         const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lrPhysicsResource,
                         ParticleEffectHelper& lHelper);
 
+        // DWARF ActiveRaceCarData.cpp:169. ARTIST expands it in EffectsModule::Update (0x8229F4C0..0x8229F4F8).
+        void CameraChanged(ParticleEffectHelper& lEffectHelper, const BrnDirector::Camera::CameraState& lCameraState);
+
         // :159 -- @0x8229B618. Clear the slot (car gone / model changed).
         void Reset(ParticleEffectHelper& lHelper);
 
@@ -181,10 +185,6 @@ namespace BrnEffects
         u16                 mFlags;                           // +0x130  (:230)
         f32                 mfTimeCrashStarted;               // +0x134  (:232)
         f32                 mfGroundPositionY;                // +0x138  (:235)
-
-    public:
-        // The boost machine is reached by EffectsModule::Update's camera-changed arm
-        // (BoostStateMachine::SetWorldIndex on the player's slot) -- kept reachable by name.
         BoostStateMachine   mBoostMachine;                    // +0x13C  (:237)
 
     private:

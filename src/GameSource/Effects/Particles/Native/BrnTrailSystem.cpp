@@ -37,6 +37,7 @@
 
 #define CGS_ARTIST_UNITY_BRNTRAILSYSTEM_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/Native/BrnTrailSystem.cpp"
 #include "GameSource/Effects/Particles/Native/BrnTrailSystem.h"
+#include "SharedClasses/Graphics/TextureNameMapResourceType.h"            // TextureNameMap::Entry::HashString
 #include "GameSource/Effects/Particles/Native/BrnIm3dSkidsRenderer.h"   // BrnGraphics::Im3dSkidsRenderer (EndRender fold)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                       // CGS_ASSERT
 #include "rw/math/vpu/vector3_operation.h"                               // rw::math::vpu::{operator+,operator-,MagnitudeSquared,Normalize,Cross,Dot}
@@ -47,6 +48,9 @@ namespace BrnParticle
 {
 namespace Native
 {
+    // DWARF BrnTrailSystem.cpp:38; ARTIST 0x82CDAE74.
+    const char* kpcTrailTextureName = "fxskid";
+
     // ---- file-scope constants (DWARF BrnTrailSystem.cpp:32-38) --------------------------
     namespace
     {
@@ -267,6 +271,16 @@ namespace Native
         mfCurrentTimeStep = lfCurrentTimeStep;
         mfCurrentTime     = lfCurrentTime;
         mRenderer.Update(lfCurrentTime, lViewProjMatrix);
+    }
+
+    // DWARF BrnTrailSystem.cpp:235: only the tyre mark's own texture is taken, and the trails draw from then on.
+    void TrailSystem::AcquireTexture(u32 uLionTextureNameHash, CgsResource::SafeResourceHandle<renderengine::Texture> lTexture)
+    {
+        if (uLionTextureNameHash == TextureNameMap::Entry::HashString(kpcTrailTextureName))
+        {
+            mTrailTexture = lTexture;
+            mbIsReady = true;
+        }
     }
 
     // =========================================================================================

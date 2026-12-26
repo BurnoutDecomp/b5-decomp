@@ -107,9 +107,9 @@ namespace BrnParticle
         // ParticleModule::LoadFXBundle stage 4 stores the acquired TextureNameMap handle
         // into this renderer inline (`*(module + 21116) = *(module + 16988)`, i.e.
         // mLionRenderer + 0x0C). Named so the loader never forms that address itself.
-        void SetTextureNameMap(const CgsResource::SafeResourceHandle<BrnParticle::TextureNameMap>& lrMap)
+        void SetTextureNameMap(CgsResource::SafeResourceHandle<BrnParticle::TextureNameMap> lTextureNameMap)   // DWARF :186
         {
-            mTextureNameMap = lrMap;
+            mTextureNameMap = lTextureNameMap;
         }
 
         // ------------------------------------------------------------------------------------

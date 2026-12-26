@@ -649,8 +649,17 @@ namespace BrnParticle
         BrnGraphics::Im3dSkidsRenderer& SkidsRenderer()          { return mSkidsRenderer; }
         const ParticleRenderData&       RenderData() const       { return mRenderData; }
         bool                            IsSuspended() const      { return mbPlayingEffectsSuspended; }
-        bool                            IsFXBundleLoaded() const { return meInitialLoadStage == E_LOADSTAGE_DONE; }
-        EInitialLoadStage               GetInitialLoadStage() const { return meInitialLoadStage; }
+
+        // DWARF :448, :462..:501.
+        BrnEffects::PropCollisions&     PropCollision()          { return mPropCollisions; }
+        void SetSparksEnabled(bool lbEnabled) { mbSparksEnabled = lbEnabled; }
+        void SetTrailsEnabled(bool lbEnabled) { mbTrailsEnabled = lbEnabled; }
+        void SetDebrisEnabled(bool lbEnabled) { mbDebrisEnabled = lbEnabled; }
+        void SetSimpleEnabled(bool lbEnabled) { mbSimpleEnabled = lbEnabled; }
+        void SetLionEnabled(bool lbEnabled)   { mbLionEnabled = lbEnabled; }
+        void SetZFadeEnabled(bool lbEnabled)  { mbZFadeEnabled = lbEnabled; }
+        bool IsInJunkyard() const             { return mbIsInJunkyard; }
+        void SetIsInJunkyard(bool lbIsInJunkyard) { mbIsInJunkyard = lbIsInJunkyard; }
 
     public:
         // ===================================================================

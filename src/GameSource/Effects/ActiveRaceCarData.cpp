@@ -8,6 +8,7 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h" // StreamedDeformationSpec / LocatorPointSpecList
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"                  // CgsResource::ResourcePtr / NULLResourcePtr
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                  // CGS_ASSERT
+#include "GameSource/Director/Camera/BrnCameraState.h"
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"                               // CgsNumeric::Random
 #include "GameSource/Effects/Particles/Native/BrnParticleMath.h"
 #include <cfloat>                                                                   // FLT_MAX
@@ -172,6 +173,13 @@ void ActiveRaceCarData::Initialise(CgsID lID,
     }
 
     mBurstAccumulatorWorldGrinding.Reset(0.0f);
+}
+
+// DWARF ActiveRaceCarData.cpp:169: the bumper camera puts the car's boost effects into the in-car world.
+void ActiveRaceCarData::CameraChanged(ParticleEffectHelper& lEffectHelper, const BrnDirector::Camera::CameraState& lCameraState)
+{
+    const u32 luWorldIndex = lCameraState.IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_BUMPER_CAM) ? 1 : 0;
+    mBoostMachine.SetWorldIndex(lEffectHelper, luWorldIndex);
 }
 
 // ---- ExtractTags @ 0x8229B6C0 --------------------------------------------------

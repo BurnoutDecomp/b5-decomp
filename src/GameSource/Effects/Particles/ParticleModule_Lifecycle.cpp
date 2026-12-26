@@ -83,14 +83,9 @@ namespace
 
     // ---- LoadFXBundle's literal operands ---------------------------------------------
     const s32   KI_FX_BUNDLE_POOL          = 13;      // every request in the ladder uses pool 13
-    const char* KAC_FX_BUNDLE_NAME         = "particles.bundle";
-    const char* KAC_VFX_PROPS_RESOURCE     = "vfx_props_collection";
-    const char* KAC_TEXTURE_NAME_MAP       = "texture_name_map";
-    const char* KAC_DESCRIPTION_COLLECTION = "particle_description_collection";
-    // The trail (tyre-mark) texture. `off_82CDAE74` -> 0x8200D600 -> "fxskid".
-    const char* KAC_TRAIL_TEXTURE_NAME     = "fxskid";
     // Stage 14 keeps only the AcquireResourceResponse events (`cmpwi r3, 4 ; bne`, 0x8229CBBC).
     const s32   KI_EVENT_ACQUIRE_RESOURCE_RESPONSE = 4;
+    const s32   KI_EVENT_LOAD_BUNDLE_RESPONSE      = 2;   // `cmpwi r3, 2`, 0x8229CAAC
     // Stage 17's LoadGameDataEvent: `li r11, 1 ; stw r11, 0x78(r1)` (0x8229D5C0 / 0x8229D5C8) -- the pool,
     // BrnResource::E_POOL_PHYSICS -- the same pool PropEntityModule::Prepare asks for.
     const s32   KI_PROP_PHYSICS_POOL       = 1;
@@ -105,25 +100,6 @@ namespace
 
     typedef CgsResource::Events::AcquireResourceResponse AcquireResponse;
 
-    // ParticleModule's own copy of the module-wide reply walk (EffectsModule spells the
-    // same thing as GetNextAcquireResourceResponse @0x8227F098): with no previous reply,
-    // the first queued event; otherwise the one after it; null at the end.
-    const AcquireResponse* NextAcquireResponse(
-        CgsModule::EventReceiverQueue<16384, 16>& lrQueue, const AcquireResponse* lpPrevious)
-    {
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        if (lpPrevious != 0)
-        {
-            lrQueue.GetNextEvent(reinterpret_cast<const CgsModule::Event*>(lpPrevious),
-                                 &lpEvent, &liSize);
-            return reinterpret_cast<const AcquireResponse*>(lpEvent);
-        }
-        if (lrQueue.GetCount() <= 0)
-            return 0;
-        lrQueue.GetFirstEvent(&lpEvent, &liSize);
-        return reinterpret_cast<const AcquireResponse*>(lpEvent);
-    }
 
 }
 
@@ -585,342 +561,274 @@ bool ParticleModule::PostPreparePrepare(ParticleIO::PrepareOutputBuffer* lpOutpu
 // stage 8 into stage 11 (0x8229D1A8); the cases below sit in that order. Stages 5..8 are the
 // DEBRIS MESHES: one mesh collection and one texture per debris array (see there).
 //
-// ⭐ THE TYRE MARK'S GATE IS IN STAGE 12. For each texture reply the console
-//    (a) hands the descriptor to LionParticleRender::AcquireTexture,
-//    (b) publishes it into any of the four spark arrays whose name hash matches,
-//    (c) IF the entry's hash equals HashString("fxskid"): stores the descriptor into
-//        TrailSystem::mTrailTexture (module +139668) and raises
-//        TrailSystem::mbIsReady (module +141320),
-//    (d) publishes it into all 13 native simple-particle arrays.
+// Stage 12 gives each texture reply to everything that names its entry: the Lion renderer, the spark arrays, the
+// trail system and the 13 simple particle arrays. Stage 19 returns true without storing itself (0x8229D67C).
 // =========================================================================================
-bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput)
+bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutputBuffer)
 {
-    lpOutput->LockForWrite();
-    bool lbDone = false;
+    lpOutputBuffer->LockForWrite();
+
+    const CgsModule::Event* lpEvent;
+    s32 liEventId;
+    s32 liEventSize;
 
     switch (meInitialLoadStage)
     {
     case E_LOADSTAGE_START:
+        meInitialLoadStage = E_LOADSTAGE_START;
+        // fall through
+
     case E_LOADSTAGE_LOAD_BUNDLE:
         meInitialLoadStage = E_LOADSTAGE_LOAD_BUNDLE;
         miResourceCount = 0;
         mReceiverQueue.Clear();
-        lpOutput->GetResourceRequestInterface()->LoadBundle(
-            &mReceiverQueue, miResourceCount++, KI_FX_BUNDLE_POOL, KAC_FX_BUNDLE_NAME, false);
+        lpOutputBuffer->GetResourceRequestInterface()->LoadBundle(&mReceiverQueue, miResourceCount++, KI_FX_BUNDLE_POOL, "particles.bundle", false);
         // fall through
+
     case E_LOADSTAGE_WAIT_BUNDLE:
         meInitialLoadStage = E_LOADSTAGE_WAIT_BUNDLE;
-        if (mReceiverQueue.GetCount() < miResourceCount)
+        if (mReceiverQueue.GetLength() < miResourceCount)
+        {
             break;
-        // The console drains the queue asserting every event is id 2 (a bundle reply) and
-        // keeps nothing from it, then clears.
+        }
+        for (liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize); lpEvent; liEventId = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        {
+            CGS_ASSERT_STREAM_AT(liEventId == KI_EVENT_LOAD_BUNDLE_RESPONSE, "Invalid event id received\n", CGS_ARTIST_FILE, 2840);
+        }
         mReceiverQueue.Clear();
         // fall through
+
     case E_LOADSTAGE_ACQUIRE_VFX_PROPS:
         meInitialLoadStage = E_LOADSTAGE_ACQUIRE_VFX_PROPS;
         miResourceCount = 1;
-        lpOutput->GetResourceRequestInterface()->AcquireResource(
-            &mReceiverQueue, 0, KI_FX_BUNDLE_POOL,
-            KAC_VFX_PROPS_RESOURCE);
+        lpOutputBuffer->GetResourceRequestInterface()->AcquireResource(&mReceiverQueue, 0, KI_FX_BUNDLE_POOL, "vfx_props_collection");
         mReceiverQueue.Clear();
         // fall through
+
     case E_LOADSTAGE_WAIT_VFX_PROPS:
-    {
         meInitialLoadStage = E_LOADSTAGE_WAIT_VFX_PROPS;
-        if (mReceiverQueue.GetCount() < miResourceCount)
-            break;
-        // 0x8229CB80..0x8229CC1C: every queued AcquireResourceResponse must answer stage 13's event id 0
-        // (`lwz r11, 4(event) ; cmpwi ; beq`, else "Invalid event id\n", ParticleModule.cpp:2897, and no bind),
-        // and binds mPropCollisions' VFX prop collection from its handle -- `ld r11, 0x18(event)`,
-        // BaseResourcePtr::CreateFromHandle(this + 0x4270, &handle).
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liType = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize); lpEvent != 0;
-             liType = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liSize))
+        if (mReceiverQueue.GetLength() < miResourceCount)
         {
-            if (liType != KI_EVENT_ACQUIRE_RESOURCE_RESPONSE)
-                continue;
-            const AcquireResponse* const lpReply = reinterpret_cast<const AcquireResponse*>(lpEvent);
-            if (lpReply->miEventId != 0)
+            break;
+        }
+        for (liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize); lpEvent; liEventId = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        {
+            if (liEventId == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE)
             {
-                CGS_FAIL_AT("Invalid event id\n", CGS_ARTIST_FILE, 2897);
-                continue;
+                const AcquireResponse* lpResponse = static_cast<const AcquireResponse*>(lpEvent);
+                if (lpResponse->GetEventId() != 0)
+                {
+                    CGS_FAIL_AT("Invalid event id\n", CGS_ARTIST_FILE, 2897);
+                }
+                else
+                {
+                    CgsResource::ResourceHandle lHandle = lpResponse->GetHandle();
+                    mPropCollisions.SetPropCollection(lHandle);
+                }
             }
-            CgsResource::ResourceHandle lHandle;
-            lHandle = lpReply->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
-            mPropCollisions.SetPropCollection(lHandle);
         }
         // fall through
-    }
+
     case E_LOADSTAGE_ACQUIRE_TEXTURE_NAME_MAP:
         meInitialLoadStage = E_LOADSTAGE_ACQUIRE_TEXTURE_NAME_MAP;
         miResourceCount = 1;
-        lpOutput->GetResourceRequestInterface()->AcquireResource(
-            &mReceiverQueue, 0, KI_FX_BUNDLE_POOL,
-            KAC_TEXTURE_NAME_MAP);
+        lpOutputBuffer->GetResourceRequestInterface()->AcquireResource(&mReceiverQueue, 0, KI_FX_BUNDLE_POOL, "texture_name_map");
         mReceiverQueue.Clear();
         // fall through
+
     case E_LOADSTAGE_WAIT_TEXTURE_NAME_MAP:
-    {
         meInitialLoadStage = E_LOADSTAGE_WAIT_TEXTURE_NAME_MAP;
-        if (mReceiverQueue.GetCount() < miResourceCount)
-            break;
-        // `*(this+16992) = reply[7]; *(this+16988) = reply[6];` == mTextureNameMap's two
-        // handle lanes, then `*(this+21116) = *(this+16988)` == mLionRenderer + 0x0C, the
-        // renderer's own copy of the map's resource-memory pointer.
-        const AcquireResponse* lpReply = NextAcquireResponse(mReceiverQueue, 0);
-        if (lpReply != 0)
+        if (mReceiverQueue.GetLength() < miResourceCount)
         {
-            mTextureNameMap = lpReply->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
-            mLionRenderer.SetTextureNameMap(mTextureNameMap);
+            break;
+        }
+        for (liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize); lpEvent; liEventId = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        {
+            if (liEventId == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE)
+            {
+                const AcquireResponse* lpResponse = static_cast<const AcquireResponse*>(lpEvent);
+                if (lpResponse->GetEventId() != 0)
+                {
+                    CGS_FAIL_AT("Invalid event id\n", CGS_ARTIST_FILE, 2958);
+                }
+                else
+                {
+                    mTextureNameMap = static_cast<const CgsResource::SafeResourceHandle<TextureNameMap>&>(lpResponse->GetHandle());
+                    mLionRenderer.SetTextureNameMap(mTextureNameMap);
+                }
+            }
         }
         // fall through
-    }
+
     case E_LOADSTAGE_ACQUIRE_DESCRIPTIONS:
         meInitialLoadStage = E_LOADSTAGE_ACQUIRE_DESCRIPTIONS;
         miResourceCount = 1;
-        lpOutput->GetResourceRequestInterface()->AcquireResource(
-            &mReceiverQueue, 0, KI_FX_BUNDLE_POOL,
-            KAC_DESCRIPTION_COLLECTION);
+        lpOutputBuffer->GetResourceRequestInterface()->AcquireResource(&mReceiverQueue, 0, KI_FX_BUNDLE_POOL, "particle_description_collection");
         mReceiverQueue.Clear();
         // fall through
+
     case E_LOADSTAGE_WAIT_DESCRIPTIONS:
-    {
         meInitialLoadStage = E_LOADSTAGE_WAIT_DESCRIPTIONS;
-        if (mReceiverQueue.GetCount() < miResourceCount)
+        if (mReceiverQueue.GetLength() < miResourceCount)
+        {
             break;
-        // `*(this+16980) = reply[3]` == mDescriptionCollection's resource-memory lane.
-        const AcquireResponse* lpReply = NextAcquireResponse(mReceiverQueue, 0);
-        if (lpReply != 0)
-        {
-            mDescriptionCollection = lpReply->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
         }
-        // fall through (into stage 5, 0x8229CEB4)
-    }
-    // ---- THE DEBRIS MESHES: stages 5..8 (0x8229CEB4..0x8229D1A4) --------------------------------------------
-    case E_LOADSTAGE_ACQUIRE_MESH_COLLECTIONS:
-    {
-        // 0x8229CEB4..0x8229CF88: one acquire per debris array (`li r29, 5`), pool 13 (`li r25, 0xD`), for the
-        // mesh collection its own preset names -- maDebris[i] at +0x22818 + 0x20 i, `lwz r11, 0(r28)` mpParams,
-        // `lwz r3, 0(r11)` mpMeshCollectionName -- its event id the running miResourceCount; then the queue is
-        // cleared (the inlined BaseEventReceiverQueue::Clear, 0x8229CF30..0x8229CF88).
-        meInitialLoadStage = E_LOADSTAGE_ACQUIRE_MESH_COLLECTIONS;
-        miResourceCount = 0;
-        for (u32 luArray = 0; luArray < KU_NUM_DEBRIS_ARRAYS; ++luArray)
+        for (liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize); lpEvent; liEventId = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
-            lpOutput->GetResourceRequestInterface()->AcquireResource(
-                &mReceiverQueue, miResourceCount++, KI_FX_BUNDLE_POOL,
-                maDebris[luArray].Params()->mpMeshCollectionName);
-        }
-        mReceiverQueue.Clear();
-        // fall through
-    }
-    case E_LOADSTAGE_WAIT_MESH_COLLECTIONS:
-    {
-        meInitialLoadStage = E_LOADSTAGE_WAIT_MESH_COLLECTIONS;
-        if (mReceiverQueue.GetCount() < miResourceCount)
-            break;
-        // 0x8229CFA4..0x8229D024: every AcquireResourceResponse (`cmpwi r3, 4 ; bne`) hands its handle
-        // (`ld r10, 0x18(event)`) to the array its event id names -- `slwi r11, id, 5` + this + 0x22830 is
-        // maDebris[id].mMeshCollection, i.e. BrnDebrisArray::AcquireMeshCollection. NO event-id check: stages 14,
-        // 4 and 10 assert "Invalid event id", this one indexes with it.
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liType = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize); lpEvent != 0;
-             liType = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liSize))
-        {
-            if (liType != KI_EVENT_ACQUIRE_RESOURCE_RESPONSE)
-                continue;
-            const AcquireResponse* const lpReply = reinterpret_cast<const AcquireResponse*>(lpEvent);
-            CgsResource::SafeResourceHandle<BrnVFXMeshCollection> lMeshCollection;
-            lMeshCollection = lpReply->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
-            maDebris[lpReply->miEventId].AcquireMeshCollection(lMeshCollection);
-        }
-        // fall through
-    }
-    case E_LOADSTAGE_ACQUIRE_MESH_TEXTURES:
-    {
-        // 0x8229D028..0x8229D100: one acquire per debris array, pool 13, for the texture its collection names --
-        // BrnDebrisArray::GetTextureName (the collection's const operator-> @0x822864A0, then +0x90) -- its event
-        // id the running miResourceCount; then the queue cleared (inlined, 0x8229D0A8..0x8229D100).
-        meInitialLoadStage = E_LOADSTAGE_ACQUIRE_MESH_TEXTURES;
-        miResourceCount = 0;
-        for (u32 luArray = 0; luArray < KU_NUM_DEBRIS_ARRAYS; ++luArray)
-        {
-            lpOutput->GetResourceRequestInterface()->AcquireResource(
-                &mReceiverQueue, miResourceCount++, KI_FX_BUNDLE_POOL, maDebris[luArray].GetTextureName());
-        }
-        mReceiverQueue.Clear();
-        // fall through
-    }
-    case E_LOADSTAGE_WAIT_MESH_TEXTURES:
-    {
-        meInitialLoadStage = E_LOADSTAGE_WAIT_MESH_TEXTURES;
-        if (mReceiverQueue.GetCount() < miResourceCount)
-            break;
-        // 0x8229D11C..0x8229D1A4: every AcquireResourceResponse's handle into maDebris[event id].mTexture
-        // (`slwi r11, id, 5` + this + 0x22828) -- BrnDebrisArray::AcquireTexture; again no event-id check.
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liType = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize); lpEvent != 0;
-             liType = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liSize))
-        {
-            if (liType != KI_EVENT_ACQUIRE_RESOURCE_RESPONSE)
-                continue;
-            const AcquireResponse* const lpReply = reinterpret_cast<const AcquireResponse*>(lpEvent);
-            CgsResource::SafeResourceHandle<renderengine::Texture> lTexture;
-            lTexture = lpReply->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
-            maDebris[lpReply->miEventId].AcquireTexture(lTexture);
-        }
-        // fall through (into stage 11, 0x8229D1A8)
-    }
-    case E_LOADSTAGE_ACQUIRE_TEXTURES:
-    {
-        meInitialLoadStage = E_LOADSTAGE_ACQUIRE_TEXTURES;
-        miResourceCount = 0;
-        // One acquire per TextureNameMap entry, its event id being the entry index (that
-        // index is what stage 12 keys the trail-texture test on).
-        // The map is reached through the handle's operator-> (ARTIST calls 0x82286698 for each access,
-        // no null test; the handle's own assert guards it).
-        for (u32 luEntry = 0; luEntry < mTextureNameMap->GetEntryCount(); ++luEntry)
-        {
-            lpOutput->GetResourceRequestInterface()->AcquireResource(
-                &mReceiverQueue, miResourceCount++, KI_FX_BUNDLE_POOL,
-                mTextureNameMap->GetEntries()[luEntry].GDBTextureName());
-        }
-        mReceiverQueue.Clear();
-        // fall through
-    }
-    case E_LOADSTAGE_WAIT_TEXTURES:
-    {
-        meInitialLoadStage = E_LOADSTAGE_WAIT_TEXTURES;
-        if (mReceiverQueue.GetCount() < miResourceCount)
-            break;
-
-        const u32 luEntryCount = mTextureNameMap->GetEntryCount();
-        const u32 luTrailNameHash = TextureNameMap::Entry::HashString(KAC_TRAIL_TEXTURE_NAME);
-
-        for (const AcquireResponse* lpReply = NextAcquireResponse(mReceiverQueue, 0);
-             lpReply != 0;
-             lpReply = NextAcquireResponse(mReceiverQueue, lpReply))
-        {
-            const u32 luEntryIndex = static_cast<u32>(lpReply->miEventId);
-            if (luEntryIndex >= luEntryCount)
-                continue;
-
-            const u32 luEntryHash = mTextureNameMap->GetEntries()[luEntryIndex].muHashedLionTextureName;
-
-            // The console's "descriptor" is the reply's 8-byte {resource memory, source
-            // entry} pair -- i.e. a ResourceHandle. On the host that is the same pair,
-            // widened. Carried as the committed SafeResourceHandle, not as a u64.
-            CgsResource::SafeResourceHandle<renderengine::Texture> lTexture;
-            lTexture = lpReply->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
-
-            mLionRenderer.AcquireTexture(luEntryHash, lTexture);
-
-            // (b) ⭐ THE FOUR SPARK ARRAYS. BODIED 2026-09-06 (was announced while
-            // SparkArray had no type). The console loop, 0x8229D3AC..0x8229D420:
-            //     r26 = &unk_82FAC230 (the STATIC 4-entry handle table)
-            //     r27 = &maSparks[0].mpcSparkTextureName
-            //     do { hash = TextureNameMap::Entry::HashString(*r27);
-            //          if (hash == entry[replyIndex].muHashedLionTextureName) {
-            //              assert(0 <= i && i < 4); *r26 = handle; }
-            //          r26 += 8; ++i; r27 += 0x90;
-            //     } while (r26 < &qword_82FAC250);
-            // i.e. every array whose OWN texture name hashes to this reply's entry takes
-            // the handle. The array index is the ESparkArrayID -- the same index
-            // SparkRenderer::Dispatch reads the table back with.
-            for (u32 luSparkArray = 0; luSparkArray < KU_NUM_SPARK_ARRAYS; ++luSparkArray)
+            if (liEventId == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE)
             {
-                const char* const lpcSparkTextureName = maSparks[luSparkArray].GetTextureName();
-                if (TextureNameMap::Entry::HashString(lpcSparkTextureName) == luEntryHash)
+                const AcquireResponse* lpResponse = static_cast<const AcquireResponse*>(lpEvent);
+                if (lpResponse->GetEventId() != 0)
                 {
-                    Native::SparkArray::AcquireTexture(
-                        lTexture, static_cast<Native::ESparkArrayID>(luSparkArray));
+                    CGS_FAIL_AT("Invalid event id\n", CGS_ARTIST_FILE, 3014);
+                }
+                else
+                {
+                    CgsResource::ResourceHandle lHandle = lpResponse->GetHandle();
+                    mDescriptionCollection = lHandle;
                 }
             }
-
-            // (c) ⭐ THE TRAIL TEXTURE. `off_82CDAE74` is the literal "fxskid".
-            if (luEntryHash == luTrailNameHash)
-            {
-                mTrailSystem.SetTrailTexture(lTexture);   // module +139668
-                mTrailSystem.SetReady();                  // module +141320 = 1
-            }
-
-            // (d) the 13 native simple-particle arrays, 0x8229D468..0x8229D4AC:
-            //     for (type = 0; type < 13; ++type)
-            //         maSimpleParticles[type].AcquireTexture(entry[reply].hash, handle, type);
-            // LIVE as of 2026-09-24 (FX-CRASHVFX): BrnSimpleParticleArray::Construct runs in
-            // Prepare now, so every array's mpStandardParams is bound, and
-            // EffectsModule::LoadNativeParticleParams (the RESOURCES stage, BEFORE this
-            // PostPreparePrepare ladder) has filled arrays 1..12's texture names.
-            for (u32 luSimpleArray = 0; luSimpleArray < KU_NUM_SIMPLE_ARRAYS; ++luSimpleArray)
-            {
-                maSimpleParticles[luSimpleArray].AcquireTexture(
-                    luEntryHash, lTexture, static_cast<Native::ENativeParticleType>(luSimpleArray));
-            }
-        }
-        // 0x8229D4D0..0x8229D518: then every simple array must have come out ready.
-        // "Missing Native Particle Texture. Did you forget to include it in the Native Lion
-        // Effect ?" (ParticleModule.cpp:3197 -- `li r5, 0xC7D`). The console tests the byte
-        // against 1 (`cmplwi r11, 1 ; beq`).
-        for (u32 luSimpleArray = 0; luSimpleArray < KU_NUM_SIMPLE_ARRAYS; ++luSimpleArray)
-        {
-            CGS_ASSERT_AT(maSimpleParticles[luSimpleArray].IsReady(),
-                       "Missing Native Particle Texture. Did you forget to include it in the Native Lion Effect ?", CGS_ARTIST_FILE, 3197);
         }
         // fall through
-    }
+
+    case E_LOADSTAGE_ACQUIRE_MESH_COLLECTIONS:
+        meInitialLoadStage = E_LOADSTAGE_ACQUIRE_MESH_COLLECTIONS;
+        miResourceCount = 0;
+        for (s32 lnCount = 0; lnCount < Native::eDebrisArray_Max; ++lnCount)
+        {
+            lpOutputBuffer->GetResourceRequestInterface()->AcquireResource(&mReceiverQueue, miResourceCount++, KI_FX_BUNDLE_POOL, maDebris[lnCount].Params()->mpMeshCollectionName);
+        }
+        mReceiverQueue.Clear();
+        // fall through
+
+    case E_LOADSTAGE_WAIT_MESH_COLLECTIONS:
+        meInitialLoadStage = E_LOADSTAGE_WAIT_MESH_COLLECTIONS;
+        if (mReceiverQueue.GetLength() < miResourceCount)
+        {
+            break;
+        }
+        for (liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize); lpEvent; liEventId = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        {
+            // No check of the event id here or in stage 8 (0x8229CFDC, 0x8229D15C): it indexes the debris arrays.
+            if (liEventId == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE)
+            {
+                const AcquireResponse* lpResponse = static_cast<const AcquireResponse*>(lpEvent);
+                CgsResource::SafeResourceHandle<BrnVFXMeshCollection> lHandle = static_cast<const CgsResource::SafeResourceHandle<BrnVFXMeshCollection>&>(lpResponse->GetHandle());
+                maDebris[lpResponse->GetEventId()].AcquireMeshCollection(lHandle);
+            }
+        }
+        // fall through
+
+    case E_LOADSTAGE_ACQUIRE_MESH_TEXTURES:
+        meInitialLoadStage = E_LOADSTAGE_ACQUIRE_MESH_TEXTURES;
+        miResourceCount = 0;
+        for (s32 lnCount = 0; lnCount < Native::eDebrisArray_Max; ++lnCount)
+        {
+            const char* lpTextureName = maDebris[lnCount].GetTextureName();
+            lpOutputBuffer->GetResourceRequestInterface()->AcquireResource(&mReceiverQueue, miResourceCount++, KI_FX_BUNDLE_POOL, lpTextureName);
+        }
+        mReceiverQueue.Clear();
+        // fall through
+
+    case E_LOADSTAGE_WAIT_MESH_TEXTURES:
+        meInitialLoadStage = E_LOADSTAGE_WAIT_MESH_TEXTURES;
+        if (mReceiverQueue.GetLength() < miResourceCount)
+        {
+            break;
+        }
+        for (liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize); lpEvent; liEventId = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        {
+            if (liEventId == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE)
+            {
+                const AcquireResponse* lpResponse = static_cast<const AcquireResponse*>(lpEvent);
+                const CgsResource::SafeResourceHandle<renderengine::Texture> lHandle = static_cast<const CgsResource::SafeResourceHandle<renderengine::Texture>&>(lpResponse->GetHandle());
+                maDebris[lpResponse->GetEventId()].AcquireTexture(lHandle);
+            }
+        }
+        // fall through
+
+    case E_LOADSTAGE_ACQUIRE_TEXTURES:
+        meInitialLoadStage = E_LOADSTAGE_ACQUIRE_TEXTURES;
+        miResourceCount = 0;
+        for (u32 luEntry = 0; luEntry < mTextureNameMap->GetEntryCount(); ++luEntry)
+        {
+            lpOutputBuffer->GetResourceRequestInterface()->AcquireResource(&mReceiverQueue, miResourceCount++, KI_FX_BUNDLE_POOL, mTextureNameMap->GetEntries()[luEntry].mpGDBTextureName);
+        }
+        mReceiverQueue.Clear();
+        // fall through
+
+    case E_LOADSTAGE_WAIT_TEXTURES:
+        meInitialLoadStage = E_LOADSTAGE_WAIT_TEXTURES;
+        if (mReceiverQueue.GetLength() < miResourceCount)
+        {
+            break;
+        }
+        for (liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize); lpEvent; liEventId = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        {
+            if (liEventId == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE)
+            {
+                const AcquireResponse* lpResponse = static_cast<const AcquireResponse*>(lpEvent);
+                if (static_cast<u32>(lpResponse->GetEventId()) < mTextureNameMap->GetEntryCount())
+                {
+                    const CgsResource::SafeResourceHandle<renderengine::Texture> lHandle = static_cast<const CgsResource::SafeResourceHandle<renderengine::Texture>&>(lpResponse->GetHandle());
+
+                    // The texture goes to everything that names its entry: the Lion renderer, the sparks, the trails and
+                    // the simple particles.
+                    mLionRenderer.AcquireTexture(mTextureNameMap->GetEntries()[lpResponse->GetEventId()].muHashedLionTextureName, lHandle);
+                    for (int lnCount = 0; lnCount < Native::eSparkArray_Max; ++lnCount)
+                    {
+                        if (mTextureNameMap->GetEntries()[lpResponse->GetEventId()].muHashedLionTextureName == TextureNameMap::Entry::HashString(maSparks[lnCount].GetTextureName()))
+                        {
+                            Native::SparkArray::AcquireTexture(lHandle, static_cast<Native::ESparkArrayID>(lnCount));
+                        }
+                    }
+                    mTrailSystem.AcquireTexture(mTextureNameMap->GetEntries()[lpResponse->GetEventId()].muHashedLionTextureName, lHandle);
+                    for (int lnCount = 0; lnCount < Native::eParticleArray_Max; ++lnCount)
+                    {
+                        maSimpleParticles[lnCount].AcquireTexture(mTextureNameMap->GetEntries()[lpResponse->GetEventId()].muHashedLionTextureName, lHandle, static_cast<Native::ENativeParticleType>(lnCount));
+                    }
+                }
+            }
+        }
+        for (int lnCount = 0; lnCount < Native::eParticleArray_Max; ++lnCount)
+        {
+            CGS_ASSERT_AT(maSimpleParticles[lnCount].IsReady() == true, "Missing Native Particle Texture. Did you forget to include it in the Native Lion Effect ?", CGS_ARTIST_FILE, 3197);
+        }
+        // fall through
+
     case E_LOADSTAGE_LOAD_PROP_COLLISIONS:
-        // 0x8229D51C..0x8229D5CC: the prop physics data, asked for on the game-data queue stage 1 used.
-        // RequestInterface<4096>::LoadPropPhysics, inlined: a LoadGameDataEvent {event id 17 (`li r8, 0x11`,
-        // the stage's own number), &mReceiverQueue, pool 1, id 0xA773D7113DF454BF (`lis/ori` 0x3DF454BF |
-        // 0xA773D711 << 32 at 0x8229D5A8..0x8229D5B8), meType PHYSICS, fail false}, event type 26 -- byte for
-        // byte what PropEntityModule::Prepare posts for itself.
         meInitialLoadStage = E_LOADSTAGE_LOAD_PROP_COLLISIONS;
         miResourceCount = 0;
         mReceiverQueue.Clear();
-        lpOutput->GetResourceRequestInterface()->LoadPropPhysics(
-            &mReceiverQueue, static_cast<s32>(E_LOADSTAGE_LOAD_PROP_COLLISIONS), KI_PROP_PHYSICS_POOL);
+        lpOutputBuffer->GetResourceRequestInterface()->LoadPropPhysics(&mReceiverQueue, E_LOADSTAGE_LOAD_PROP_COLLISIONS, KI_PROP_PHYSICS_POOL);
         // fall through
+
     case E_LOADSTAGE_WAIT_PROP_COLLISIONS:
-    {
         meInitialLoadStage = E_LOADSTAGE_WAIT_PROP_COLLISIONS;
-        // ONE reply, not miResourceCount (`cmpwi r10, 1 ; blt`, 0x8229D5D8).
-        if (mReceiverQueue.GetCount() < 1)
+        if (mReceiverQueue.GetLength() < 1)
+        {
             break;
-        // 0x8229D5E4..0x8229D618: the first event's GameDataAssetEvent::mHandle (`ld r11, 0x20(event)`) into
-        // PropCollisions +0x20 (`std r11, 0x4290(r31)`), then PropCollisions::Initialise @0x822937A8, then the
-        // queue cleared (0x8229D61C..0x8229D678) and the ladder done (the case-19 code at 0x8229D67C).
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        mReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
-        const BrnResource::GameDataIO::LoadGameDataEvent* const lpLoaded =
-            static_cast<const BrnResource::GameDataIO::LoadGameDataEvent*>(lpEvent);
-        mPropCollisions.SetPropDataResource(reinterpret_cast<const BrnResource::GameDataIO::GetPropPhysicsResponse*>(lpLoaded)->GetPropPhysicsObjectHandle());
-        mPropCollisions.Initialise();
-        mReceiverQueue.Clear();
+        }
+        {
+            mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            const BrnResource::GameDataIO::GetPropPhysicsResponse* lpGetPropPhysicsResponse = reinterpret_cast<const BrnResource::GameDataIO::GetPropPhysicsResponse*>(lpEvent);
+            mPropCollisions.SetPropDataResource(lpGetPropPhysicsResponse->GetPropPhysicsObjectHandle());
+            mPropCollisions.Initialise();
+            mReceiverQueue.Clear();
+        }
         // fall through
-    }
+
     case E_LOADSTAGE_DONE:
-    {
-        meInitialLoadStage = E_LOADSTAGE_DONE;
-        lbDone = true;
-        break;
-    }
+        lpOutputBuffer->UnlockForWrite();
+        return true;
+
     default:
         CGS_FAIL_AT("Invalid load stage\n", CGS_ARTIST_FILE, 3246);
         break;
     }
 
-    lpOutput->UnlockForWrite();
-    return lbDone;
+    lpOutputBuffer->UnlockForWrite();
+    return false;
 }
 
 // =========================================================================================

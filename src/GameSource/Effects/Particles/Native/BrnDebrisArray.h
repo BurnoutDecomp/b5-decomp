@@ -154,7 +154,6 @@ namespace Native
         // ARTIST 8228B158 and 8228B174 call the const handle conversions.
         const renderengine::Texture* Texture() const { return mTexture; }
         const BrnVFXMeshCollection* MeshCollection() const { return mMeshCollection; }
-        const DebrisBucket* Buckets() const { return mpBuckets; }
 
         // The render-resource half of ParticleModule::LoadFXBundle (stages 5..8), the DWARF's own members
         // (BrnDebrisRenderer.h:144 / :151 / :157). The console inlines all three:
@@ -179,6 +178,8 @@ namespace Native
         // list head and its preset's bounciness / drag straight out of it -- the same header on the
         // console, so the same access.
         friend class BrnDebrisArrayLite;
+        // RenderDebrisArray reads mpBuckets in place (0x8228B0E0, an unsigned compare); DWARF has no accessor for it.
+        friend class BrnDebrisRenderer;
 
         // BrnParticle::Native::BrnDebrisArray::GetNewDebris (BrnDebrisRenderer.cpp:250). Claim the
         // next free debris slot from the tail bucket, threading in a fresh bucket from the pool
