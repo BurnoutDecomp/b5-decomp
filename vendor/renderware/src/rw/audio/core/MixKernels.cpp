@@ -178,8 +178,8 @@ void CopyWithGainRamp(f32 *pDst, const f32 *pSrc, f32 gain, f32 gainIncrement, u
     const f32 gainIncrement4 = gainIncrement * 4.0f;
     __dcbt(0, pSrcVector);
     const __vector4 *const pEnd = pSrcVector + (numSamples >> 2);
-    const __vector4 vecgainincrement = {gainIncrement4, gainIncrement4, gainIncrement4, gainIncrement4};
     __vector4 vecgain = {gain, gain + gainIncrement, gain + gainIncrement * 2.0f, gain + gainIncrement * 3.0f};
+    const __vector4 vecgainincrement = {gainIncrement4, gainIncrement4, gainIncrement4, gainIncrement4};
     static const __vector4 one = {1.0f, 1.0f, 1.0f, 1.0f};
     static const __vector4 two = {2.0f, 2.0f, 2.0f, 2.0f};
     static const __vector4 three = {3.0f, 3.0f, 3.0f, 3.0f};
@@ -320,8 +320,8 @@ void MixWithGainRamp(f32 *pDst, const f32 *pSrc, f32 gain, f32 gainIncrement, u3
     const f32 gainIncrement4 = gainIncrement * 4.0f;
     __dcbt(0, pSrcVector);
     const __vector4 *const pEnd = pSrcVector + (numSamples >> 2);
-    const __vector4 vecgainincrement = {gainIncrement4, gainIncrement4, gainIncrement4, gainIncrement4};
     __vector4 vecgain = {gain, gain + gainIncrement, gain + gainIncrement * 2.0f, gain + gainIncrement * 3.0f};
+    const __vector4 vecgainincrement = {gainIncrement4, gainIncrement4, gainIncrement4, gainIncrement4};
     static const __vector4 one = {1.0f, 1.0f, 1.0f, 1.0f};
     static const __vector4 two = {2.0f, 2.0f, 2.0f, 2.0f};
     static const __vector4 three = {3.0f, 3.0f, 3.0f, 3.0f};

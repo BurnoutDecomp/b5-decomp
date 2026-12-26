@@ -115,6 +115,9 @@ enum BufferStatus
 class Mixer
 {
 public:
+    SampleBuffer *GetSrcSampleBuffer() { return mpSrcBuffer; }
+    SampleBuffer *GetDstSampleBuffer() { return mpDstBuffer; }
+
     // The original stage helper exchanges the source and destination slots.
     void SwapBuffers()
     {

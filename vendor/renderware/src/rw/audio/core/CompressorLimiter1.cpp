@@ -5,18 +5,15 @@
 // authoritative for every store. No DecFIGS DWARF exists.
 //   ClearBuffer @0x82B671F0 -- store-for-store
 //   Configure   @0x82B67188 -- store-for-store
-//   Process     @0x82B64DB0 -- the VMX128 DSP kernel, decoded and bodied 2026-08-28
-//                              (phase E; ONE marked deviation -- see its header comment)
+//   Process     @0x82B64DB0 -- the gain kernel, see its comment
 // See CompressorLimiter1.h for the byte-exact layout.
 // =====================================================================================
 
 #include "rw/audio/core/CompressorLimiter1.h"
 #include "rw/audio/core/Mixer.h"  // Mixer (the process context) + SampleBuffer
 
-#include <cstring> // std::memcpy (the gain-word compare)
-#include <cmath>
 #include <xtl.h>   // XMemSet
-#include <vectorintrinsics.h>
+#include <xboxmath.h>
 
 namespace rw
 {
@@ -24,6 +21,8 @@ namespace audio
 {
 namespace core
 {
+
+const f32 CompressorLimiter1::mLpfPole = 0.997f;   // 0x8214AF04
 
 // -------------------------------------------------------------------------------------
 // ClearBuffer @0x82B671F0 -- XMemSet(self, 0, 0x30): zero the 48-byte envelope scratch.
@@ -62,185 +61,333 @@ void CompressorLimiter1::Configure(f32 thresholdOn, f32 thresholdOff, f32 compEx
     mCompExponentStepOff = compExponent / static_cast<f32>(static_cast<s64>(releaseSamples));
 }
 
-// =====================================================================================
-// Process @0x82B64DB0 -- the per-block envelope-follower + gain-curve kernel.
+// -------------------------------------------------------------------------------------
+// Process @0x82B64DB0. Parameters, members and named locals come from the X360 audio debug data, which
+// also gives the two inline steps, FilterAbsSignal and CalcExponent: compiled alone, both make the exact
+// bytes of the copies that build keeps.
 //
-// DECODED AND BODIED 2026-08-28 (phase E). The console body is 2,294 instructions of
-// hand-written VMX128 working four samples per lane-group; the full instruction-level walk,
-// the lane-mask audit and the rodata re-reads are in
-// progress/scratch_dossiers/compressorlimiter1_process_vmx_decode_codex.md. It is written
-// here as the scalar equivalent because the vectorisation is a scheduling detail -- every
-// lane runs the identical per-sample recurrence in increasing memory order, so the sample
-// ORDER, the state, and the arithmetic are all preserved by the scalar form. What is NOT a
-// scheduling detail and IS reproduced exactly: the 8-chunks-of-32 structure (the history
-// commit and the threshold-reciprocal rounding happen per chunk), the fixed 256-sample
-// frame, the destination-as-gain-scratch protocol, the reverse channel order of the linked
-// application loop, and the unconditional slot swap.
+// First pass: per channel, 32 samples at a time, the filtered level and the exponent of each sample, then
+// the gains (level / mThresholdOn) ^ exponent through XMVectorPowEst. Separate channels keep their gains
+// in the destination buffer. Grouped channels (mGroupChannels) keep one set in destination channel 0:
+// the smaller gain wins (vcmpgtuw, 0x82B66F24), and the first channel writes its own.
+// Second pass: destination = source * gain. The grouped form runs from the last channel to the first,
+// because channel 0 holds the gains.
 //
-// The native path uses the console VMX log2 and exp2 estimate instructions.
-// The scalar reconstruction still does not model the console edge-mask network.
-//
-// Buffer protocol (load-bearing, and the reason NEITHER caller swaps): source and
-// destination must be DISTINCT. The kernel first fills the destination with per-sample GAIN
-// values, then overwrites that same destination with source*gain audio, then swaps the
-// slots itself so the freshly written destination becomes the published source. It never
-// touches mNumSamples, mbChannelCount, mfSampleRate or mpFormat, and it swaps even when the
-// channel count is zero.
-// =====================================================================================
-namespace
+// The gain pointers are __restrict: ARTIST loads mThresholdOn once before the channel loop (0x82B64E0C)
+// and again only after the history stores (0x82B658F4), so the gain stores cannot alias it.
+// Not exact: the scheduling and the registers of the 32 unrolled steps, and the order of the loads in the
+// separate form's second pass.
+// -------------------------------------------------------------------------------------
+void CompressorLimiter1::Process(Mixer *pMixer, int numChannels)
 {
-    // The envelope recurrence's three rodata coefficients, re-read big-endian from the
-    // decrypted XEX (file_off = 0x3000 + vaddr - 0x82000000):
-    const f32 KF_ENVELOPE_FEEDBACK = 0.997f;      // flt_8214AF04 (0x3F7F3B64)
-    const f32 KF_ENVELOPE_INPUT    = 0.003000021f;// flt_8214B10C (0x3B449C00)
-    const f32 KF_ENVELOPE_BIAS     = 1.0e-18f;    // flt_8214B108 (0x219392EF) -- keeps the
-                                                  //   envelope off exact zero so the
-                                                  //   logarithm stays on its normal path
-    enum { KI_FRAME_SAMPLES = 256, KI_CHUNK_SAMPLES = 32, KI_CHUNKS = 8 };
+    SampleBuffer *pSrcSampleBuffer = pMixer->GetSrcSampleBuffer();
+    SampleBuffer *pDstSampleBuffer = pMixer->GetDstSampleBuffer();
 
-    // The console reduces the linked gain curve with vcmpgtuw -- an UNSIGNED comparison of
-    // the raw float WORDS, not a floating min. For the positive finite gains this kernel
-    // produces the two agree, but the bit form is what the asm does, so it is what is
-    // written here.
-    inline bool GainBitsGreater(f32 afLhs, f32 afRhs)
+    History *pHistory = mChannelHistory;
+    for (u32 channel = 0; channel < static_cast<u32>(numChannels); ++channel)
     {
-        u32 luLhs;
-        u32 luRhs;
-        std::memcpy(&luLhs, &afLhs, sizeof(luLhs));
-        std::memcpy(&luRhs, &afRhs, sizeof(luRhs));
-        return luLhs > luRhs;
-    }
-
-    // One sample of the envelope + exponent state machine, returning that sample's gain.
-    // The rounding order is the console's: a separately rounded fmuls of the old level,
-    // then a FUSED fmadds of the input term, then a plain fadds of the bias.
-    f32 UpdateOneSample(CompressorLimiter1::History &arHistory,
-                        const CompressorLimiter1 &akrCoefficients,
-                        f32 afThresholdReciprocal, f32 afInput)
-    {
-        const f32 lfFeedbackTerm = arHistory.lpfDelay1 * KF_ENVELOPE_FEEDBACK;   // fmuls
-        f32 lfLevel = std::fabs(afInput) * KF_ENVELOPE_INPUT + lfFeedbackTerm; // fmadds
-        lfLevel = lfLevel + KF_ENVELOPE_BIAS;                                    // fadds
-
-        // Attack steps the exponent toward the (negative) target and simply STOPS stepping
-        // once it has passed it -- there is no clamp to the target. Release steps back
-        // toward zero and DOES clamp a would-cross-zero step to exactly 0.
-        const f32 lfExponent = arHistory.compExponentCurrent;
-        const f32 lfAttack =
-            (lfExponent - akrCoefficients.mCompExponent >= 0.0f)
-                ? lfExponent + akrCoefficients.mCompExponentStepOn
-                : lfExponent;
-        const f32 lfRelease =
-            (akrCoefficients.mCompExponentStepOff - lfExponent >= 0.0f)
-                ? lfExponent - akrCoefficients.mCompExponentStepOff
-                : 0.0f;
-
-        // The two threshold tests are hysteresis: compress at/above mThresholdOn, release
-        // at/below mThresholdOff, HOLD the current curve between them. The asm applies the
-        // off-select first and the on-select last, so the order below is load-bearing.
-        f32 lfNextExponent = lfExponent;
-        if (akrCoefficients.mThresholdOff - lfLevel >= 0.0f)
-            lfNextExponent = lfRelease;
-        if (lfLevel - akrCoefficients.mThresholdOn >= 0.0f)
-            lfNextExponent = lfAttack;
-
-        arHistory.lpfDelay1 = lfLevel;
-        arHistory.compExponentCurrent = lfNextExponent;
-
-        // gain = (level / thresholdOn) ^ exponent. On the console this is the estimate pair
-        // vexptefp(vlogefp(|B|) * E). The
-        // console's surrounding mask network handles negative/zero bases and integral
-        // exponents; the configured domain here always has a positive, nonzero base (the
-        // bias guarantees it) and an exponent in [mCompExponent, 0], so the normal path is
-        // the only reachable one and the edge machinery is documented rather than emulated.
-        const f32 lfNormalizedLevel = lfLevel * afThresholdReciprocal;
-        __vector4 lvBase, lvExponent;
-        lvBase.x = lfNormalizedLevel;
-        lvExponent.x = lfNextExponent;
-        return __vexptefp(__vmulfp(__vlogefp(lvBase), lvExponent)).x;
-    }
-}
-
-int CompressorLimiter1::Process(CompressorLimiter1 *self, AudioProcessContext *ctx,
-                                u8 channelCount)
-{
-    SampleBuffer *lpSrcDesc = ctx->mpSrcBuffer;
-    SampleBuffer *lpDstDesc = ctx->mpDstBuffer;
-
-    // The linked curve lives in destination channel 0 while it is being built.
-    f32 *lpSharedGain = lpDstDesc ? lpDstDesc->mpSamples : 0;
-
-    // ---- pass 1: build the gain curve(s) ------------------------------------------------
-    for (u32 luChannel = 0; luChannel < channelCount; ++luChannel)
-    {
-        const f32 *lpSrc = lpSrcDesc->mpSamples + lpSrcDesc->muStride * luChannel;
-        f32 *lpChannelDst = lpDstDesc->mpSamples + lpDstDesc->muStride * luChannel;
-
-        // Eight chunks of 32: the console reloads the history and re-rounds the threshold
-        // reciprocal per chunk, and commits the history back at the end of each one.
-        for (u32 luChunk = 0; luChunk < KI_CHUNKS; ++luChunk)
+        f32 *__restrict pDst = pDstSampleBuffer->LockChannel(channel);
+        f32 *__restrict pGroupGains = NULL;
+        if (mGroupChannels)
         {
-            History lHistory = self->mChannelHistory[luChannel];
-            const f32 lfThresholdReciprocal = 1.0f / self->mThresholdOn;
-            const u32 luFirst = luChunk * KI_CHUNK_SAMPLES;
-
-            for (u32 luLane = 0; luLane < KI_CHUNK_SAMPLES; ++luLane)
-            {
-                const u32 luSample = luFirst + luLane;
-                const f32 lfGain = UpdateOneSample(lHistory, *self, lfThresholdReciprocal,
-                                                   lpSrc[luSample]);
-
-                if (!self->mGroupChannels)
-                {
-                    lpChannelDst[luSample] = lfGain;   // per-channel curve
-                }
-                else if (luChannel == 0 || GainBitsGreater(lpSharedGain[luSample], lfGain))
-                {
-                    // LINKED does NOT share the envelope STATE -- every channel keeps its
-                    // own mChannelHistory[c] and derives its own curve from its own samples.
-                    // What is shared is only the APPLIED gain: the strongest attenuation
-                    // across channels wins, with channel 0 seeding every lane.
-                    lpSharedGain[luSample] = lfGain;
-                }
-            }
-            self->mChannelHistory[luChannel] = lHistory;
+            pGroupGains = (channel != 0) ? pDstSampleBuffer->LockChannel(0) : pDst;
         }
+        const f32 *pSrc = pSrcSampleBuffer->LockChannel(channel);
+
+        if (!mGroupChannels)
+        {
+            __dcbt(0, pSrc);
+            __dcbt(128, pSrc);
+            __dcbt(256, pSrc);
+            __dcbt(384, pSrc);
+            __dcbt(0, pDst);
+            __dcbt(128, pDst);
+            __dcbt(256, pDst);
+            __dcbt(384, pDst);
+
+            for (int i = 0; i < 256; i += 32)
+            {
+                f32 lpfDelay1[32];
+                f32 compExponentCurrent[32];
+
+                lpfDelay1[0] = FilterAbsSignal(pSrc[i], pHistory->lpfDelay1);
+                compExponentCurrent[0] = CalcExponent(pHistory->compExponentCurrent, lpfDelay1[0]);
+                lpfDelay1[1] = FilterAbsSignal(pSrc[i + 1], lpfDelay1[0]);
+                compExponentCurrent[1] = CalcExponent(compExponentCurrent[0], lpfDelay1[1]);
+                lpfDelay1[2] = FilterAbsSignal(pSrc[i + 2], lpfDelay1[1]);
+                compExponentCurrent[2] = CalcExponent(compExponentCurrent[1], lpfDelay1[2]);
+                lpfDelay1[3] = FilterAbsSignal(pSrc[i + 3], lpfDelay1[2]);
+                compExponentCurrent[3] = CalcExponent(compExponentCurrent[2], lpfDelay1[3]);
+                lpfDelay1[4] = FilterAbsSignal(pSrc[i + 4], lpfDelay1[3]);
+                compExponentCurrent[4] = CalcExponent(compExponentCurrent[3], lpfDelay1[4]);
+                lpfDelay1[5] = FilterAbsSignal(pSrc[i + 5], lpfDelay1[4]);
+                compExponentCurrent[5] = CalcExponent(compExponentCurrent[4], lpfDelay1[5]);
+                lpfDelay1[6] = FilterAbsSignal(pSrc[i + 6], lpfDelay1[5]);
+                compExponentCurrent[6] = CalcExponent(compExponentCurrent[5], lpfDelay1[6]);
+                lpfDelay1[7] = FilterAbsSignal(pSrc[i + 7], lpfDelay1[6]);
+                compExponentCurrent[7] = CalcExponent(compExponentCurrent[6], lpfDelay1[7]);
+                lpfDelay1[8] = FilterAbsSignal(pSrc[i + 8], lpfDelay1[7]);
+                compExponentCurrent[8] = CalcExponent(compExponentCurrent[7], lpfDelay1[8]);
+                lpfDelay1[9] = FilterAbsSignal(pSrc[i + 9], lpfDelay1[8]);
+                compExponentCurrent[9] = CalcExponent(compExponentCurrent[8], lpfDelay1[9]);
+                lpfDelay1[10] = FilterAbsSignal(pSrc[i + 10], lpfDelay1[9]);
+                compExponentCurrent[10] = CalcExponent(compExponentCurrent[9], lpfDelay1[10]);
+                lpfDelay1[11] = FilterAbsSignal(pSrc[i + 11], lpfDelay1[10]);
+                compExponentCurrent[11] = CalcExponent(compExponentCurrent[10], lpfDelay1[11]);
+                lpfDelay1[12] = FilterAbsSignal(pSrc[i + 12], lpfDelay1[11]);
+                compExponentCurrent[12] = CalcExponent(compExponentCurrent[11], lpfDelay1[12]);
+                lpfDelay1[13] = FilterAbsSignal(pSrc[i + 13], lpfDelay1[12]);
+                compExponentCurrent[13] = CalcExponent(compExponentCurrent[12], lpfDelay1[13]);
+                lpfDelay1[14] = FilterAbsSignal(pSrc[i + 14], lpfDelay1[13]);
+                compExponentCurrent[14] = CalcExponent(compExponentCurrent[13], lpfDelay1[14]);
+                lpfDelay1[15] = FilterAbsSignal(pSrc[i + 15], lpfDelay1[14]);
+                compExponentCurrent[15] = CalcExponent(compExponentCurrent[14], lpfDelay1[15]);
+                lpfDelay1[16] = FilterAbsSignal(pSrc[i + 16], lpfDelay1[15]);
+                compExponentCurrent[16] = CalcExponent(compExponentCurrent[15], lpfDelay1[16]);
+                lpfDelay1[17] = FilterAbsSignal(pSrc[i + 17], lpfDelay1[16]);
+                compExponentCurrent[17] = CalcExponent(compExponentCurrent[16], lpfDelay1[17]);
+                lpfDelay1[18] = FilterAbsSignal(pSrc[i + 18], lpfDelay1[17]);
+                compExponentCurrent[18] = CalcExponent(compExponentCurrent[17], lpfDelay1[18]);
+                lpfDelay1[19] = FilterAbsSignal(pSrc[i + 19], lpfDelay1[18]);
+                compExponentCurrent[19] = CalcExponent(compExponentCurrent[18], lpfDelay1[19]);
+                lpfDelay1[20] = FilterAbsSignal(pSrc[i + 20], lpfDelay1[19]);
+                compExponentCurrent[20] = CalcExponent(compExponentCurrent[19], lpfDelay1[20]);
+                lpfDelay1[21] = FilterAbsSignal(pSrc[i + 21], lpfDelay1[20]);
+                compExponentCurrent[21] = CalcExponent(compExponentCurrent[20], lpfDelay1[21]);
+                lpfDelay1[22] = FilterAbsSignal(pSrc[i + 22], lpfDelay1[21]);
+                compExponentCurrent[22] = CalcExponent(compExponentCurrent[21], lpfDelay1[22]);
+                lpfDelay1[23] = FilterAbsSignal(pSrc[i + 23], lpfDelay1[22]);
+                compExponentCurrent[23] = CalcExponent(compExponentCurrent[22], lpfDelay1[23]);
+                lpfDelay1[24] = FilterAbsSignal(pSrc[i + 24], lpfDelay1[23]);
+                compExponentCurrent[24] = CalcExponent(compExponentCurrent[23], lpfDelay1[24]);
+                lpfDelay1[25] = FilterAbsSignal(pSrc[i + 25], lpfDelay1[24]);
+                compExponentCurrent[25] = CalcExponent(compExponentCurrent[24], lpfDelay1[25]);
+                lpfDelay1[26] = FilterAbsSignal(pSrc[i + 26], lpfDelay1[25]);
+                compExponentCurrent[26] = CalcExponent(compExponentCurrent[25], lpfDelay1[26]);
+                lpfDelay1[27] = FilterAbsSignal(pSrc[i + 27], lpfDelay1[26]);
+                compExponentCurrent[27] = CalcExponent(compExponentCurrent[26], lpfDelay1[27]);
+                lpfDelay1[28] = FilterAbsSignal(pSrc[i + 28], lpfDelay1[27]);
+                compExponentCurrent[28] = CalcExponent(compExponentCurrent[27], lpfDelay1[28]);
+                lpfDelay1[29] = FilterAbsSignal(pSrc[i + 29], lpfDelay1[28]);
+                compExponentCurrent[29] = CalcExponent(compExponentCurrent[28], lpfDelay1[29]);
+                lpfDelay1[30] = FilterAbsSignal(pSrc[i + 30], lpfDelay1[29]);
+                compExponentCurrent[30] = CalcExponent(compExponentCurrent[29], lpfDelay1[30]);
+                lpfDelay1[31] = FilterAbsSignal(pSrc[i + 31], lpfDelay1[30]);
+                compExponentCurrent[31] = CalcExponent(compExponentCurrent[30], lpfDelay1[31]);
+
+                __dcbt(512 + i * 128, pSrc);
+                __dcbt(512 + i * 128, pDst);
+
+                pHistory->lpfDelay1 = lpfDelay1[31];
+                pHistory->compExponentCurrent = compExponentCurrent[31];
+
+                const f32 thresholdOnInverse = 1.0f / mThresholdOn;
+                const __vector4 thresholdOnInverseVec = { thresholdOnInverse, thresholdOnInverse, thresholdOnInverse, thresholdOnInverse };
+
+                __vector4 lpfDelay1Vec1 = { lpfDelay1[0], lpfDelay1[1], lpfDelay1[2], lpfDelay1[3] };
+                __vector4 exponentVals1 = { compExponentCurrent[0], compExponentCurrent[1], compExponentCurrent[2], compExponentCurrent[3] };
+                *reinterpret_cast<__vector4 *>(&pDst[i + 0]) = XMVectorPowEst(__vmulfp(lpfDelay1Vec1, thresholdOnInverseVec), exponentVals1);
+                __vector4 lpfDelay1Vec2 = { lpfDelay1[4], lpfDelay1[5], lpfDelay1[6], lpfDelay1[7] };
+                __vector4 exponentVals2 = { compExponentCurrent[4], compExponentCurrent[5], compExponentCurrent[6], compExponentCurrent[7] };
+                *reinterpret_cast<__vector4 *>(&pDst[i + 4]) = XMVectorPowEst(__vmulfp(lpfDelay1Vec2, thresholdOnInverseVec), exponentVals2);
+                __vector4 lpfDelay1Vec3 = { lpfDelay1[8], lpfDelay1[9], lpfDelay1[10], lpfDelay1[11] };
+                __vector4 exponentVals3 = { compExponentCurrent[8], compExponentCurrent[9], compExponentCurrent[10], compExponentCurrent[11] };
+                *reinterpret_cast<__vector4 *>(&pDst[i + 8]) = XMVectorPowEst(__vmulfp(lpfDelay1Vec3, thresholdOnInverseVec), exponentVals3);
+                __vector4 lpfDelay1Vec4 = { lpfDelay1[12], lpfDelay1[13], lpfDelay1[14], lpfDelay1[15] };
+                __vector4 exponentVals4 = { compExponentCurrent[12], compExponentCurrent[13], compExponentCurrent[14], compExponentCurrent[15] };
+                *reinterpret_cast<__vector4 *>(&pDst[i + 12]) = XMVectorPowEst(__vmulfp(lpfDelay1Vec4, thresholdOnInverseVec), exponentVals4);
+                __vector4 lpfDelay1Vec5 = { lpfDelay1[16], lpfDelay1[17], lpfDelay1[18], lpfDelay1[19] };
+                __vector4 exponentVals5 = { compExponentCurrent[16], compExponentCurrent[17], compExponentCurrent[18], compExponentCurrent[19] };
+                *reinterpret_cast<__vector4 *>(&pDst[i + 16]) = XMVectorPowEst(__vmulfp(lpfDelay1Vec5, thresholdOnInverseVec), exponentVals5);
+                __vector4 lpfDelay1Vec6 = { lpfDelay1[20], lpfDelay1[21], lpfDelay1[22], lpfDelay1[23] };
+                __vector4 exponentVals6 = { compExponentCurrent[20], compExponentCurrent[21], compExponentCurrent[22], compExponentCurrent[23] };
+                *reinterpret_cast<__vector4 *>(&pDst[i + 20]) = XMVectorPowEst(__vmulfp(lpfDelay1Vec6, thresholdOnInverseVec), exponentVals6);
+                __vector4 lpfDelay1Vec7 = { lpfDelay1[24], lpfDelay1[25], lpfDelay1[26], lpfDelay1[27] };
+                __vector4 exponentVals7 = { compExponentCurrent[24], compExponentCurrent[25], compExponentCurrent[26], compExponentCurrent[27] };
+                *reinterpret_cast<__vector4 *>(&pDst[i + 24]) = XMVectorPowEst(__vmulfp(lpfDelay1Vec7, thresholdOnInverseVec), exponentVals7);
+                __vector4 lpfDelay1Vec8 = { lpfDelay1[28], lpfDelay1[29], lpfDelay1[30], lpfDelay1[31] };
+                __vector4 exponentVals8 = { compExponentCurrent[28], compExponentCurrent[29], compExponentCurrent[30], compExponentCurrent[31] };
+                *reinterpret_cast<__vector4 *>(&pDst[i + 28]) = XMVectorPowEst(__vmulfp(lpfDelay1Vec8, thresholdOnInverseVec), exponentVals8);
+            }
+        }
+        else
+        {
+            __dcbt(0, pSrc);
+            __dcbt(128, pSrc);
+            __dcbt(256, pSrc);
+            __dcbt(384, pSrc);
+            __dcbt(0, pGroupGains);
+            __dcbt(128, pGroupGains);
+            __dcbt(256, pGroupGains);
+            __dcbt(384, pGroupGains);
+
+            const __vector4 zerosVect = { 0.0f, 0.0f, 0.0f, 0.0f };
+            const __vector4 iVect = { static_cast<f32>(channel), static_cast<f32>(channel), static_cast<f32>(channel), static_cast<f32>(channel) };
+            const __vector4 isFirstChannel = __vcmpeqfp(iVect, zerosVect);
+
+            for (int i = 0; i < 256; i += 32)
+            {
+                f32 lpfDelay1[32];
+                f32 compExponentCurrent[32];
+
+                lpfDelay1[0] = FilterAbsSignal(pSrc[i], pHistory->lpfDelay1);
+                compExponentCurrent[0] = CalcExponent(pHistory->compExponentCurrent, lpfDelay1[0]);
+                lpfDelay1[1] = FilterAbsSignal(pSrc[i + 1], lpfDelay1[0]);
+                compExponentCurrent[1] = CalcExponent(compExponentCurrent[0], lpfDelay1[1]);
+                lpfDelay1[2] = FilterAbsSignal(pSrc[i + 2], lpfDelay1[1]);
+                compExponentCurrent[2] = CalcExponent(compExponentCurrent[1], lpfDelay1[2]);
+                lpfDelay1[3] = FilterAbsSignal(pSrc[i + 3], lpfDelay1[2]);
+                compExponentCurrent[3] = CalcExponent(compExponentCurrent[2], lpfDelay1[3]);
+                lpfDelay1[4] = FilterAbsSignal(pSrc[i + 4], lpfDelay1[3]);
+                compExponentCurrent[4] = CalcExponent(compExponentCurrent[3], lpfDelay1[4]);
+                lpfDelay1[5] = FilterAbsSignal(pSrc[i + 5], lpfDelay1[4]);
+                compExponentCurrent[5] = CalcExponent(compExponentCurrent[4], lpfDelay1[5]);
+                lpfDelay1[6] = FilterAbsSignal(pSrc[i + 6], lpfDelay1[5]);
+                compExponentCurrent[6] = CalcExponent(compExponentCurrent[5], lpfDelay1[6]);
+                lpfDelay1[7] = FilterAbsSignal(pSrc[i + 7], lpfDelay1[6]);
+                compExponentCurrent[7] = CalcExponent(compExponentCurrent[6], lpfDelay1[7]);
+                lpfDelay1[8] = FilterAbsSignal(pSrc[i + 8], lpfDelay1[7]);
+                compExponentCurrent[8] = CalcExponent(compExponentCurrent[7], lpfDelay1[8]);
+                lpfDelay1[9] = FilterAbsSignal(pSrc[i + 9], lpfDelay1[8]);
+                compExponentCurrent[9] = CalcExponent(compExponentCurrent[8], lpfDelay1[9]);
+                lpfDelay1[10] = FilterAbsSignal(pSrc[i + 10], lpfDelay1[9]);
+                compExponentCurrent[10] = CalcExponent(compExponentCurrent[9], lpfDelay1[10]);
+                lpfDelay1[11] = FilterAbsSignal(pSrc[i + 11], lpfDelay1[10]);
+                compExponentCurrent[11] = CalcExponent(compExponentCurrent[10], lpfDelay1[11]);
+                lpfDelay1[12] = FilterAbsSignal(pSrc[i + 12], lpfDelay1[11]);
+                compExponentCurrent[12] = CalcExponent(compExponentCurrent[11], lpfDelay1[12]);
+                lpfDelay1[13] = FilterAbsSignal(pSrc[i + 13], lpfDelay1[12]);
+                compExponentCurrent[13] = CalcExponent(compExponentCurrent[12], lpfDelay1[13]);
+                lpfDelay1[14] = FilterAbsSignal(pSrc[i + 14], lpfDelay1[13]);
+                compExponentCurrent[14] = CalcExponent(compExponentCurrent[13], lpfDelay1[14]);
+                lpfDelay1[15] = FilterAbsSignal(pSrc[i + 15], lpfDelay1[14]);
+                compExponentCurrent[15] = CalcExponent(compExponentCurrent[14], lpfDelay1[15]);
+                lpfDelay1[16] = FilterAbsSignal(pSrc[i + 16], lpfDelay1[15]);
+                compExponentCurrent[16] = CalcExponent(compExponentCurrent[15], lpfDelay1[16]);
+                lpfDelay1[17] = FilterAbsSignal(pSrc[i + 17], lpfDelay1[16]);
+                compExponentCurrent[17] = CalcExponent(compExponentCurrent[16], lpfDelay1[17]);
+                lpfDelay1[18] = FilterAbsSignal(pSrc[i + 18], lpfDelay1[17]);
+                compExponentCurrent[18] = CalcExponent(compExponentCurrent[17], lpfDelay1[18]);
+                lpfDelay1[19] = FilterAbsSignal(pSrc[i + 19], lpfDelay1[18]);
+                compExponentCurrent[19] = CalcExponent(compExponentCurrent[18], lpfDelay1[19]);
+                lpfDelay1[20] = FilterAbsSignal(pSrc[i + 20], lpfDelay1[19]);
+                compExponentCurrent[20] = CalcExponent(compExponentCurrent[19], lpfDelay1[20]);
+                lpfDelay1[21] = FilterAbsSignal(pSrc[i + 21], lpfDelay1[20]);
+                compExponentCurrent[21] = CalcExponent(compExponentCurrent[20], lpfDelay1[21]);
+                lpfDelay1[22] = FilterAbsSignal(pSrc[i + 22], lpfDelay1[21]);
+                compExponentCurrent[22] = CalcExponent(compExponentCurrent[21], lpfDelay1[22]);
+                lpfDelay1[23] = FilterAbsSignal(pSrc[i + 23], lpfDelay1[22]);
+                compExponentCurrent[23] = CalcExponent(compExponentCurrent[22], lpfDelay1[23]);
+                lpfDelay1[24] = FilterAbsSignal(pSrc[i + 24], lpfDelay1[23]);
+                compExponentCurrent[24] = CalcExponent(compExponentCurrent[23], lpfDelay1[24]);
+                lpfDelay1[25] = FilterAbsSignal(pSrc[i + 25], lpfDelay1[24]);
+                compExponentCurrent[25] = CalcExponent(compExponentCurrent[24], lpfDelay1[25]);
+                lpfDelay1[26] = FilterAbsSignal(pSrc[i + 26], lpfDelay1[25]);
+                compExponentCurrent[26] = CalcExponent(compExponentCurrent[25], lpfDelay1[26]);
+                lpfDelay1[27] = FilterAbsSignal(pSrc[i + 27], lpfDelay1[26]);
+                compExponentCurrent[27] = CalcExponent(compExponentCurrent[26], lpfDelay1[27]);
+                lpfDelay1[28] = FilterAbsSignal(pSrc[i + 28], lpfDelay1[27]);
+                compExponentCurrent[28] = CalcExponent(compExponentCurrent[27], lpfDelay1[28]);
+                lpfDelay1[29] = FilterAbsSignal(pSrc[i + 29], lpfDelay1[28]);
+                compExponentCurrent[29] = CalcExponent(compExponentCurrent[28], lpfDelay1[29]);
+                lpfDelay1[30] = FilterAbsSignal(pSrc[i + 30], lpfDelay1[29]);
+                compExponentCurrent[30] = CalcExponent(compExponentCurrent[29], lpfDelay1[30]);
+                lpfDelay1[31] = FilterAbsSignal(pSrc[i + 31], lpfDelay1[30]);
+                compExponentCurrent[31] = CalcExponent(compExponentCurrent[30], lpfDelay1[31]);
+
+                __dcbt(512 + i * 128, pSrc);
+                __dcbt(512 + i * 128, pGroupGains);
+
+                pHistory->lpfDelay1 = lpfDelay1[31];
+                pHistory->compExponentCurrent = compExponentCurrent[31];
+
+                const f32 thresholdOnInverse = 1.0f / mThresholdOn;
+                const __vector4 thresholdOnInverseVec = { thresholdOnInverse, thresholdOnInverse, thresholdOnInverse, thresholdOnInverse };
+
+                __vector4 lpfDelay1Vec1 = { lpfDelay1[0], lpfDelay1[1], lpfDelay1[2], lpfDelay1[3] };
+                __vector4 exponentVals1 = { compExponentCurrent[0], compExponentCurrent[1], compExponentCurrent[2], compExponentCurrent[3] };
+                __vector4 gains1 = XMVectorPowEst(__vmulfp(lpfDelay1Vec1, thresholdOnInverseVec), exponentVals1);
+                __vector4 lpfDelay1Vec2 = { lpfDelay1[4], lpfDelay1[5], lpfDelay1[6], lpfDelay1[7] };
+                __vector4 exponentVals2 = { compExponentCurrent[4], compExponentCurrent[5], compExponentCurrent[6], compExponentCurrent[7] };
+                __vector4 gains2 = XMVectorPowEst(__vmulfp(lpfDelay1Vec2, thresholdOnInverseVec), exponentVals2);
+                __vector4 lpfDelay1Vec3 = { lpfDelay1[8], lpfDelay1[9], lpfDelay1[10], lpfDelay1[11] };
+                __vector4 exponentVals3 = { compExponentCurrent[8], compExponentCurrent[9], compExponentCurrent[10], compExponentCurrent[11] };
+                __vector4 gains3 = XMVectorPowEst(__vmulfp(lpfDelay1Vec3, thresholdOnInverseVec), exponentVals3);
+                __vector4 lpfDelay1Vec4 = { lpfDelay1[12], lpfDelay1[13], lpfDelay1[14], lpfDelay1[15] };
+                __vector4 exponentVals4 = { compExponentCurrent[12], compExponentCurrent[13], compExponentCurrent[14], compExponentCurrent[15] };
+                __vector4 gains4 = XMVectorPowEst(__vmulfp(lpfDelay1Vec4, thresholdOnInverseVec), exponentVals4);
+                __vector4 lpfDelay1Vec5 = { lpfDelay1[16], lpfDelay1[17], lpfDelay1[18], lpfDelay1[19] };
+                __vector4 exponentVals5 = { compExponentCurrent[16], compExponentCurrent[17], compExponentCurrent[18], compExponentCurrent[19] };
+                __vector4 gains5 = XMVectorPowEst(__vmulfp(lpfDelay1Vec5, thresholdOnInverseVec), exponentVals5);
+                __vector4 lpfDelay1Vec6 = { lpfDelay1[20], lpfDelay1[21], lpfDelay1[22], lpfDelay1[23] };
+                __vector4 exponentVals6 = { compExponentCurrent[20], compExponentCurrent[21], compExponentCurrent[22], compExponentCurrent[23] };
+                __vector4 gains6 = XMVectorPowEst(__vmulfp(lpfDelay1Vec6, thresholdOnInverseVec), exponentVals6);
+                __vector4 lpfDelay1Vec7 = { lpfDelay1[24], lpfDelay1[25], lpfDelay1[26], lpfDelay1[27] };
+                __vector4 exponentVals7 = { compExponentCurrent[24], compExponentCurrent[25], compExponentCurrent[26], compExponentCurrent[27] };
+                __vector4 gains7 = XMVectorPowEst(__vmulfp(lpfDelay1Vec7, thresholdOnInverseVec), exponentVals7);
+                __vector4 lpfDelay1Vec8 = { lpfDelay1[28], lpfDelay1[29], lpfDelay1[30], lpfDelay1[31] };
+                __vector4 exponentVals8 = { compExponentCurrent[28], compExponentCurrent[29], compExponentCurrent[30], compExponentCurrent[31] };
+                __vector4 gains8 = XMVectorPowEst(__vmulfp(lpfDelay1Vec8, thresholdOnInverseVec), exponentVals8);
+
+                const __vector4 current1 = *reinterpret_cast<const __vector4 *>(&pGroupGains[i + 0]);
+                *reinterpret_cast<__vector4 *>(&pGroupGains[i + 0]) = __vsel(__vsel(current1, gains1, __vcmpgtuw(current1, gains1)), gains1, isFirstChannel);
+                const __vector4 current2 = *reinterpret_cast<const __vector4 *>(&pGroupGains[i + 4]);
+                *reinterpret_cast<__vector4 *>(&pGroupGains[i + 4]) = __vsel(__vsel(current2, gains2, __vcmpgtuw(current2, gains2)), gains2, isFirstChannel);
+                const __vector4 current3 = *reinterpret_cast<const __vector4 *>(&pGroupGains[i + 8]);
+                *reinterpret_cast<__vector4 *>(&pGroupGains[i + 8]) = __vsel(__vsel(current3, gains3, __vcmpgtuw(current3, gains3)), gains3, isFirstChannel);
+                const __vector4 current4 = *reinterpret_cast<const __vector4 *>(&pGroupGains[i + 12]);
+                *reinterpret_cast<__vector4 *>(&pGroupGains[i + 12]) = __vsel(__vsel(current4, gains4, __vcmpgtuw(current4, gains4)), gains4, isFirstChannel);
+                const __vector4 current5 = *reinterpret_cast<const __vector4 *>(&pGroupGains[i + 16]);
+                *reinterpret_cast<__vector4 *>(&pGroupGains[i + 16]) = __vsel(__vsel(current5, gains5, __vcmpgtuw(current5, gains5)), gains5, isFirstChannel);
+                const __vector4 current6 = *reinterpret_cast<const __vector4 *>(&pGroupGains[i + 20]);
+                *reinterpret_cast<__vector4 *>(&pGroupGains[i + 20]) = __vsel(__vsel(current6, gains6, __vcmpgtuw(current6, gains6)), gains6, isFirstChannel);
+                const __vector4 current7 = *reinterpret_cast<const __vector4 *>(&pGroupGains[i + 24]);
+                *reinterpret_cast<__vector4 *>(&pGroupGains[i + 24]) = __vsel(__vsel(current7, gains7, __vcmpgtuw(current7, gains7)), gains7, isFirstChannel);
+                const __vector4 current8 = *reinterpret_cast<const __vector4 *>(&pGroupGains[i + 28]);
+                *reinterpret_cast<__vector4 *>(&pGroupGains[i + 28]) = __vsel(__vsel(current8, gains8, __vcmpgtuw(current8, gains8)), gains8, isFirstChannel);
+            }
+        }
+
+        ++pHistory;
     }
 
-    // ---- pass 2: apply the curve, overwriting the gain scratch with audio ---------------
-    if (!self->mGroupChannels)
+    if (!mGroupChannels)
     {
-        for (u32 luChannel = 0; luChannel < channelCount; ++luChannel)
+        for (u32 channel = 0; channel < static_cast<u32>(numChannels); ++channel)
         {
-            const f32 *lpSrc = lpSrcDesc->mpSamples + lpSrcDesc->muStride * luChannel;
-            f32 *lpDst = lpDstDesc->mpSamples + lpDstDesc->muStride * luChannel;
-            for (u32 luSample = 0; luSample < KI_FRAME_SAMPLES; ++luSample)
-                lpDst[luSample] = lpSrc[luSample] * lpDst[luSample]; // dst held the gain
+            const f32 *pSrc = pSrcSampleBuffer->LockChannel(channel);
+            f32 *pDst = pDstSampleBuffer->LockChannel(channel);
+            for (int i = 0; i < 256; i += 16)
+            {
+                *reinterpret_cast<__vector4 *>(&pDst[i + 0]) = __vmulfp(*reinterpret_cast<const __vector4 *>(&pSrc[i + 0]), *reinterpret_cast<__vector4 *>(&pDst[i + 0]));
+                *reinterpret_cast<__vector4 *>(&pDst[i + 4]) = __vmulfp(*reinterpret_cast<const __vector4 *>(&pSrc[i + 4]), *reinterpret_cast<__vector4 *>(&pDst[i + 4]));
+                *reinterpret_cast<__vector4 *>(&pDst[i + 8]) = __vmulfp(*reinterpret_cast<const __vector4 *>(&pSrc[i + 8]), *reinterpret_cast<__vector4 *>(&pDst[i + 8]));
+                *reinterpret_cast<__vector4 *>(&pDst[i + 12]) = __vmulfp(*reinterpret_cast<const __vector4 *>(&pSrc[i + 12]), *reinterpret_cast<__vector4 *>(&pDst[i + 12]));
+            }
         }
     }
     else
     {
-        // REVERSE channel order, and that is load-bearing: channel 0's destination IS the
-        // shared curve, so it must be consumed last or the higher channels would read audio
-        // where they expect gains.
-        for (u32 luRemaining = channelCount; luRemaining != 0; --luRemaining)
+        const __vector4 *pGroupGains;
+        for (int channel = numChannels - 1; channel >= 0; --channel)
         {
-            const u32 luChannel = luRemaining - 1;
-            const f32 *lpSrc = lpSrcDesc->mpSamples + lpSrcDesc->muStride * luChannel;
-            f32 *lpDst = lpDstDesc->mpSamples + lpDstDesc->muStride * luChannel;
-            for (u32 luSample = 0; luSample < KI_FRAME_SAMPLES; ++luSample)
-                lpDst[luSample] = lpSrc[luSample] * lpSharedGain[luSample];
+            const __vector4 *pSrc = reinterpret_cast<const __vector4 *>(pSrcSampleBuffer->LockChannel(channel));
+            __vector4 *pDst = reinterpret_cast<__vector4 *>(pDstSampleBuffer->LockChannel(channel));
+            if (channel <= 0)
+                pGroupGains = pDst;
+            else
+                pGroupGains = reinterpret_cast<const __vector4 *>(pDstSampleBuffer->LockChannel(0));
+            for (u32 i = 0; i < 64; i += 4)
+            {
+                pDst[i] = __vmulfp(pSrc[i], pGroupGains[i]);
+                pDst[i + 1] = __vmulfp(pSrc[i + 1], pGroupGains[i + 1]);
+                pDst[i + 2] = __vmulfp(pSrc[i + 2], pGroupGains[i + 2]);
+                pDst[i + 3] = __vmulfp(pSrc[i + 3], pGroupGains[i + 3]);
+            }
         }
     }
 
-    // The swap is UNCONDITIONAL -- it happens even for a zero channel count, which is why
-    // the zero-channel early-out above still falls through to here.
-    SampleBuffer *lpTemp = ctx->mpSrcBuffer;
-    ctx->mpSrcBuffer = ctx->mpDstBuffer;
-    ctx->mpDstBuffer = lpTemp;
-
-    // The console forms no return value; both callers discard it.
-    return 0;
+    pMixer->SwapBuffers();
 }
 
 } // namespace core

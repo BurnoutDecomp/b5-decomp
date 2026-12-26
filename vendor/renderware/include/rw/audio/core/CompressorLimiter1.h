@@ -91,22 +91,9 @@ public:
     void Configure(f32 thresholdOn, f32 thresholdOff, f32 compExponent,
                    s32 attackSamples, s32 releaseSamples, bool groupChannels);
 
-    // @0x82B64DB0 -- the per-block envelope-follower + gain-curve kernel. Hand-written
-    // X360 VMX128 (2,294 instructions); DECODED AND BODIED 2026-08-28 (phase E; report
-    // progress/scratch_dossiers/compressorlimiter1_process_vmx_decode_codex.md). Every
-    // algorithmic element is recovered -- the one-pole envelope and its three rodata
-    // coefficients, the on/off hysteresis, the exponent attack/release stepping, the
-    // level^exponent gain curve, both channel topologies, the fixed 256-sample frame, the
-    // destination-as-gain-scratch protocol and the buffer-slot swap. See the .cpp for the
-    // single marked deviation (the vlogefp/vexptefp ESTIMATE pair has no bit-identical
-    // portable form) and for the exact state/rounding order.
-    //
-    // ABI corrected 3-arg (was Process(self) placeholder) from the asm-attested call sites in
-    // Compressor1::Process @0x82B9DA8C and Limiter1::Process: r3=self, r4=the audio process
-    // context, r5=the base channel count (lbz 0x21). The console forms NO return value (the
-    // independent path even reuses r3 as a pointer delta) and both callers discard it; the
-    // `int` return is kept only as the committed declaration's shape and always returns 0.
-    static int Process(CompressorLimiter1 *self, AudioProcessContext *ctx, u8 channelCount);
+    // @0x82B64DB0 -- the per-block envelope follower and gain curve over 256 samples, then the gains
+    // applied from the source buffer to the destination buffer and the buffer swap.
+    void Process(Mixer *pMixer, int numChannels);
 
     History mChannelHistory[6];  // +0x00..+0x2F (48 bytes)
     f32 mThresholdOn;            // +0x30
@@ -117,6 +104,29 @@ public:
     f32 mCompExponentStepOn;     // +0x44
     f32 mCompExponentStepOff;    // +0x48
     u8  mGroupChannels;          // +0x4C
+
+private:
+    static const f32 mLpfPole;   // 0x8214AF04
+
+    // One-pole low-pass of the absolute input (audio debug data; ARTIST expands every call). The
+    // 1e-18 bias (0x8214B108) keeps the filter state away from denormals.
+    f32 FilterAbsSignal(f32 currentInput, f32 filteredAbsSignal)
+    {
+        return static_cast<f32>(__fabs(currentInput)) * (1.0f - mLpfPole) + filteredAbsSignal * mLpfPole + 1.0e-18f;
+    }
+
+    // Steps the exponent towards the attack target above the on threshold, back to zero below the
+    // off threshold, and holds it in between (audio debug data; ARTIST expands every call).
+    f32 CalcExponent(f32 currentExponent, f32 filteredAbsSignal)
+    {
+        const f64 attackExponent = currentExponent + mCompExponentStepOn;
+        const f64 releaseExponent = currentExponent - mCompExponentStepOff;
+        const f64 releaseTest = mCompExponentStepOff - currentExponent;
+        const f64 attack = __fsel(currentExponent - mCompExponent, attackExponent, currentExponent);
+        const f64 release = __fsel(releaseTest, releaseExponent, 0.0);
+        const f64 exponent = __fsel(mThresholdOff - filteredAbsSignal, release, currentExponent);
+        return static_cast<f32>(__fsel(filteredAbsSignal - mThresholdOn, attack, exponent));
+    }
 };
 
 } // namespace core

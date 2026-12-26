@@ -275,18 +275,20 @@ void EngineControl::UpdateRPM(f32 lfTimeStep)
     else if (mpClutchControl->IsActive())
         lfCurrentRpm = mpClutchControl->GetClutchRPM() + mpWheelControl->GetAudioRPM();
     else if (meRedLiningState != E_REDLINING_STATE_OFF)
-        lfCurrentRpm = GetTargetRPM() + mfRedlingRPMOffset;
+    {
+        lfCurrentRpm = GetTargetRPM();
+        lfCurrentRpm += mfRedlingRPMOffset;
+    }
     else
         lfCurrentRpm = GetTargetRPM();
 
     if (ShouldTurnOnClutch(lfCurrentRpm))
     {
         mbClutchStateOn = true;
-        const f32 lfCurrent = mfAudioRpm.GetCurrent();
-        if (lfCurrentRpm - lfCurrent > 999.0f)    // 0x820AF234
-            lfCurrentRpm = lfCurrent + 999.0f;    // 0x820AF234
-        else if (lfCurrent - lfCurrentRpm > KF_CLUTCH_MODEL_RPM_DELTA * lfTimeStep)
-            lfCurrentRpm = lfCurrent - KF_CLUTCH_MODEL_RPM_DELTA * lfTimeStep;
+        if (lfCurrentRpm - mfAudioRpm.GetCurrent() > 999.0f)    // 0x820AF234
+            lfCurrentRpm = mfAudioRpm.GetCurrent() + 999.0f;    // 0x820AF234
+        else if (mfAudioRpm.GetCurrent() - lfCurrentRpm > KF_CLUTCH_MODEL_RPM_DELTA * lfTimeStep)
+            lfCurrentRpm = mfAudioRpm.GetCurrent() - KF_CLUTCH_MODEL_RPM_DELTA * lfTimeStep;
     }
     else
     {

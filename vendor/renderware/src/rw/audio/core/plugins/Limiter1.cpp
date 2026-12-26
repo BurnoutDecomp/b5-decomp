@@ -223,8 +223,7 @@ BufferStatus Limiter1::Process(PlugIn *pPlugIn, Mixer *ctx, bool /*discontinuity
         // The kernel reads the source, writes the destination, and performs the src/dst SWAP
         // ITSELF -- which is exactly why this body does not swap (the two must stay distinct
         // while the gain curve is being built in the destination).
-        CompressorLimiter1::Process(&self->mCompressorLimiter1, ctx,
-                                    self->mOutputChannels); // lbz +0x21
+        self->mCompressorLimiter1.Process(ctx, self->mOutputChannels); // lbz +0x21
     }
     return BUFFERSTATUS_AVAILABLE;
 }

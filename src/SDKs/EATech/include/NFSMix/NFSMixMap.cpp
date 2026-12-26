@@ -1685,8 +1685,8 @@ void NFSMixMap::AllocateInputArrays()
     {
         bool lbUnique = true;
         const int liID = DMIX_BLOCK_ID(lpCurve->nINPUTID);
-        const int liType = liID & 0xE0000000;
-        if ((liType == 0x60000000) | (liType == 0x40000000) | (liType == static_cast<int>(0x80000000)))
+        const u32 luType = liID & 0xE0000000;
+        if ((luType == 0x60000000) | (luType == 0x40000000) | (luType == 0x80000000))
         {
             stCurveDataProc* lpOther = m_pCurveDataArray;
             for (int liOther = 0; liOther < li; ++liOther, ++lpOther)
@@ -1772,14 +1772,14 @@ void NFSMixMap::AllocateInputArrays()
                         if (static_cast<int>(DMIX_BLOCK_ID(m_pScalePtrArray[liOther])) == liID)
                             lbUnique = false;
                     }
-                }
-                if (lbUnique)
-                {
-                    st3DMixCtlProc* lp3D = m_p3DMixCtlProc;
-                    for (int liOther = 0; liOther < m_3DMixCtlsAdded; ++liOther, ++lp3D)
+                    if (lbUnique)
                     {
-                        if (lp3D->p3DMixCtlData_U->nINPUTID == liID)
-                            lbUnique = false;
+                        st3DMixCtlProc* lp3D = m_p3DMixCtlProc;
+                        for (int liOther = 0; liOther < m_3DMixCtlsAdded; ++liOther, ++lp3D)
+                        {
+                            if (lp3D->p3DMixCtlData_U->nINPUTID == liID)
+                                lbUnique = false;
+                        }
                     }
                 }
                 if (lbUnique)
@@ -1809,7 +1809,8 @@ void NFSMixMap::AllocateDMixIOArrays()
         stMasterMixChProc* lpOther = m_pMasterChProc;
         for (int liOther = 0; liOther < li; ++liOther, ++lpOther)
         {
-            if (liID == static_cast<int>(DMIX_BLOCK_ID(lpOther->pMixChData_U->outputID)))
+            const int liOtherID = DMIX_BLOCK_ID(lpOther->pMixChData_U->outputID);
+            if (liOtherID == liID)
             {
                 lbUnique = false;
                 break;
@@ -1821,14 +1822,14 @@ void NFSMixMap::AllocateDMixIOArrays()
                 mpMixerInterface->DMixPrintf("Unique Master: %d,ID: 0x%x \n", liNumObj, liOutputID);
             switch (luType)
             {
-            case 0x80000000:
-                ++liNum3D;
+            case 0x40000000:
+                ++liNumObj;
                 break;
             case 0x60000000:
                 ++liNumCtl;
                 break;
-            case 0x40000000:
-                ++liNumObj;
+            case 0x80000000:
+                ++liNum3D;
                 break;
             }
         }
@@ -1846,7 +1847,8 @@ void NFSMixMap::AllocateDMixIOArrays()
             stCurveDataProc* lpOther = m_pCurveDataArray;
             for (int liOther = 0; liOther < li; ++liOther, ++lpOther)
             {
-                if (liID == static_cast<int>(DMIX_BLOCK_ID(lpOther->nINPUTID)))
+                const int liOtherID = DMIX_BLOCK_ID(lpOther->nINPUTID);
+                if (liOtherID == liID)
                 {
                     lbUnique = false;
                     break;
@@ -1857,7 +1859,8 @@ void NFSMixMap::AllocateDMixIOArrays()
                 stMasterMixChProc* lpOther = m_pMasterChProc;
                 for (int liOther = 0; liOther < m_MasterChannelsAdded; ++liOther, ++lpOther)
                 {
-                    if (liID == static_cast<int>(DMIX_BLOCK_ID(lpOther->pMixChData_U->outputID)))
+                    const int liOtherID = DMIX_BLOCK_ID(lpOther->pMixChData_U->outputID);
+                    if (liOtherID == liID)
                     {
                         lbUnique = false;
                         break;
@@ -1868,14 +1871,14 @@ void NFSMixMap::AllocateDMixIOArrays()
             {
                 switch (luType)
                 {
-                case 0x80000000:
-                    ++liNum3D;
+                case 0x40000000:
+                    ++liNumObj;
                     break;
                 case 0x60000000:
                     ++liNumCtl;
                     break;
-                case 0x40000000:
-                    ++liNumObj;
+                case 0x80000000:
+                    ++liNum3D;
                     break;
                 }
                 int liIndex = liNumObj - 1;
@@ -1896,7 +1899,8 @@ void NFSMixMap::AllocateDMixIOArrays()
         {
             for (int liOther = 0; liOther < li; ++liOther)
             {
-                if (liID == static_cast<int>(DMIX_BLOCK_ID(m_pScalePtrArray[liOther])))
+                const int liOtherID = DMIX_BLOCK_ID(m_pScalePtrArray[liOther]);
+                if (liID == liOtherID)
                 {
                     lbUnique = false;
                     break;
@@ -1907,22 +1911,24 @@ void NFSMixMap::AllocateDMixIOArrays()
                 stMasterMixChProc* lpOther = m_pMasterChProc;
                 for (int liOther = 0; liOther < m_MasterChannelsAdded; ++liOther, ++lpOther)
                 {
-                    if (liID == static_cast<int>(DMIX_BLOCK_ID(lpOther->pMixChData_U->outputID)))
+                    const int liOtherID = DMIX_BLOCK_ID(lpOther->pMixChData_U->outputID);
+                    if (liOtherID == liID)
                     {
                         lbUnique = false;
                         break;
                     }
                 }
-            }
-            if (lbUnique)
-            {
-                stCurveDataProc* lpOther = m_pCurveDataArray;
-                for (int liOther = 0; liOther < m_CurveProcsAdded; ++liOther, ++lpOther)
+                if (lbUnique)
                 {
-                    if (liID == static_cast<int>(DMIX_BLOCK_ID(lpOther->nINPUTID)))
+                    stCurveDataProc* lpOther = m_pCurveDataArray;
+                    for (int liOther = 0; liOther < m_CurveProcsAdded; ++liOther, ++lpOther)
                     {
-                        lbUnique = false;
-                        break;
+                        const int liOtherID = DMIX_BLOCK_ID(lpOther->nINPUTID);
+                        if (liOtherID == liID)
+                        {
+                            lbUnique = false;
+                            break;
+                        }
                     }
                 }
             }
@@ -1931,14 +1937,14 @@ void NFSMixMap::AllocateDMixIOArrays()
         {
             switch (luType)
             {
-            case 0x80000000:
-                ++liNum3D;
+            case 0x40000000:
+                ++liNumObj;
                 break;
             case 0x60000000:
                 ++liNumCtl;
                 break;
-            case 0x40000000:
-                ++liNumObj;
+            case 0x80000000:
+                ++liNum3D;
                 break;
             default:
                 continue;
@@ -1967,7 +1973,8 @@ void NFSMixMap::AllocateDMixIOArrays()
         const int liID = DMIX_BLOCK_ID(liInputID);
         for (int liOther = 0; liOther < li; ++liOther)
         {
-            if (liID == static_cast<int>(DMIX_BLOCK_ID(m_p3DMixCtlProc[liOther].p3DMixCtlData_U->nINPUTID)))
+            const int liOtherID = DMIX_BLOCK_ID(m_p3DMixCtlProc[liOther].p3DMixCtlData_U->nINPUTID);
+            if (liID == liOtherID)
             {
                 lbUnique = false;
                 break;
@@ -1978,33 +1985,36 @@ void NFSMixMap::AllocateDMixIOArrays()
             stMasterMixChProc* lpOther = m_pMasterChProc;
             for (int liOther = 0; liOther < m_MasterChannelsAdded; ++liOther, ++lpOther)
             {
-                if (liID == static_cast<int>(DMIX_BLOCK_ID(lpOther->pMixChData_U->outputID)))
+                const int liOtherID = DMIX_BLOCK_ID(lpOther->pMixChData_U->outputID);
+                if (liOtherID == liID)
                 {
                     lbUnique = false;
                     break;
                 }
             }
-        }
-        if (lbUnique)
-        {
-            stCurveDataProc* lpOther = m_pCurveDataArray;
-            for (int liOther = 0; liOther < m_CurveProcsAdded; ++liOther, ++lpOther)
+            if (lbUnique)
             {
-                if (liID == static_cast<int>(DMIX_BLOCK_ID(lpOther->nINPUTID)))
+                stCurveDataProc* lpOther = m_pCurveDataArray;
+                for (int liOther = 0; liOther < m_CurveProcsAdded; ++liOther, ++lpOther)
                 {
-                    lbUnique = false;
-                    break;
+                    const int liOtherID = DMIX_BLOCK_ID(lpOther->nINPUTID);
+                    if (liOtherID == liID)
+                    {
+                        lbUnique = false;
+                        break;
+                    }
                 }
-            }
-        }
-        if (lbUnique)
-        {
-            for (int liOther = 0; liOther < m_ScaleParamsAdded; ++liOther)
-            {
-                if (liID == static_cast<int>(DMIX_BLOCK_ID(m_pScalePtrArray[liOther])))
+                if (lbUnique)
                 {
-                    lbUnique = false;
-                    break;
+                    for (int liOther = 0; liOther < m_ScaleParamsAdded; ++liOther)
+                    {
+                        const int liOtherID = DMIX_BLOCK_ID(m_pScalePtrArray[liOther]);
+                        if (liOtherID == liID)
+                        {
+                            lbUnique = false;
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -2027,7 +2037,8 @@ void NFSMixMap::AllocateDMixIOArrays()
         {
             for (int liOther = 0; liOther < li; ++liOther)
             {
-                if (liID == static_cast<int>(DMIX_BLOCK_ID(reinterpret_cast<int>(m_pEvtMixCtlProc[liOther].pData_U->pTriggerPtr))))
+                const int liOtherID = DMIX_BLOCK_ID(reinterpret_cast<int>(m_pEvtMixCtlProc[liOther].pData_U->pTriggerPtr));
+                if (liOtherID == liID)
                 {
                     lbUnique = false;
                     break;
@@ -2038,7 +2049,8 @@ void NFSMixMap::AllocateDMixIOArrays()
                 stMasterMixChProc* lpOther = m_pMasterChProc;
                 for (int liOther = 0; liOther < m_MasterChannelsAdded; ++liOther, ++lpOther)
                 {
-                    if (liID == static_cast<int>(DMIX_BLOCK_ID(lpOther->pMixChData_U->outputID)))
+                    const int liOtherID = DMIX_BLOCK_ID(lpOther->pMixChData_U->outputID);
+                    if (liOtherID == liID)
                     {
                         lbUnique = false;
                         break;
@@ -2050,7 +2062,8 @@ void NFSMixMap::AllocateDMixIOArrays()
                 stCurveDataProc* lpOther = m_pCurveDataArray;
                 for (int liOther = 0; liOther < m_CurveProcsAdded; ++liOther, ++lpOther)
                 {
-                    if (liID == static_cast<int>(DMIX_BLOCK_ID(lpOther->nINPUTID)))
+                    const int liOtherID = DMIX_BLOCK_ID(lpOther->nINPUTID);
+                    if (liOtherID == liID)
                     {
                         lbUnique = false;
                         break;
@@ -2061,7 +2074,8 @@ void NFSMixMap::AllocateDMixIOArrays()
             {
                 for (int liOther = 0; liOther < m_ScaleParamsAdded; ++liOther)
                 {
-                    if (liID == static_cast<int>(DMIX_BLOCK_ID(m_pScalePtrArray[liOther])))
+                    const int liOtherID = DMIX_BLOCK_ID(m_pScalePtrArray[liOther]);
+                    if (liOtherID == liID)
                     {
                         lbUnique = false;
                         break;
@@ -2073,7 +2087,8 @@ void NFSMixMap::AllocateDMixIOArrays()
                 st3DMixCtlProc* lpOther = m_p3DMixCtlProc;
                 for (int liOther = 0; liOther < m_3DMixCtlsAdded; ++liOther, ++lpOther)
                 {
-                    if (liID == static_cast<int>(DMIX_BLOCK_ID(lpOther->p3DMixCtlData_U->nINPUTID)))
+                    const int liOtherID = DMIX_BLOCK_ID(lpOther->p3DMixCtlData_U->nINPUTID);
+                    if (liID == liOtherID)
                     {
                         lbUnique = false;
                         break;
@@ -2084,14 +2099,14 @@ void NFSMixMap::AllocateDMixIOArrays()
             {
                 switch (luType)
                 {
-                case 0x80000000:
-                    ++liNum3D;
+                case 0x40000000:
+                    ++liNumObj;
                     break;
                 case 0x60000000:
                     ++liNumCtl;
                     break;
-                case 0x40000000:
-                    ++liNumObj;
+                case 0x80000000:
+                    ++liNum3D;
                     break;
                 }
                 int liIndex = liNumObj - 1;

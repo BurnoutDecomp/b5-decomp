@@ -237,8 +237,7 @@ BufferStatus Compressor1::Process(PlugIn *pPlugIn, Mixer *ctx, bool /*discontinu
             self->mLastSampleRate  = lfSampleRate;
         }
 
-        CompressorLimiter1::Process(&self->mCompressorLimiter1, ctx,
-                                    self->mOutputChannels);
+        self->mCompressorLimiter1.Process(ctx, self->mOutputChannels);
     }
     else
     {
