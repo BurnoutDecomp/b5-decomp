@@ -318,8 +318,8 @@ namespace BrnPhysics { namespace PhysicsModuleIO {
     {
         // The locals are named by ARTIST's own assert text ("lu16EventIndex < maCustomEventQueues[leQueueId]...",
         // header line 674).
-        const ECustomQueueTypes leQueueId = lContactId.GetQueueId();
-        const u16 lu16EventIndex = lContactId.GetEventIndex();
+        ECustomQueueTypes leQueueId = lContactId.GetQueueId();
+        u16 lu16EventIndex = lContactId.GetEventIndex();
 
         if (leQueueId == E_QUEUE_TYPE_EXTERNAL_FROM_SCENE_CONTACTS)
         {

@@ -97,7 +97,7 @@ namespace Deformation
         void CompressSelectedRig_MaxDrivetime();
 
         // X360 0x825DED20. Draw a hollow sphere at each detached wheel's world centre (4 wheels). Calls
-        // back into StreamedDeformationSpec::GetW to resolve the wheel spec; asserts the wheel/spec.
+        // back into StreamedDeformationSpec::GetWheelSpec to resolve the wheel spec; asserts the wheel/spec.
         void DrawDetachedWheels(CgsDev::Debug3DImmediateRender* lpDisplay);
 
         // X360 0x825B97F8. Mark the selected rig's "render car part" detach flag (the asm flags the

@@ -3040,17 +3040,15 @@ namespace Vehicle
         {
             bool lbHitWater = false;
 
-            PhysicalTrafficVehicle* const lpTrafficVehicle = GetTrafficVehicle(liTraffic);
-            const SimpleVehiclePhysics* const lpTrafficPhysics = lpTrafficVehicle->mpVehicleBody;
-            const AboveGroundTestResult* const lpAboveGroundTest =
+            PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liTraffic);
+            SimpleVehiclePhysics* lpTrafficPhysics = lpTrafficVehicle->GetPhysics();
+            const AboveGroundTestResult* lpAboveGroundTest =
                 lpTrafficPhysics->GetAboveGroundTestResult();
 
             if (lpAboveGroundTest->mbValid)
             {
-                const BrnWorld::CollisionTag lCollisionTag = lpAboveGroundTest->mCollisionTag;
-                const u16 lu16Tag = lCollisionTag.GetMaterialTag();   // lhz: the low halfword
-                const u8  lu8SurfaceId =
-                    static_cast<u8>((lu16Tag & BrnWorld::KU_COLLISION_MASK_SURFACE_ID) >> 4);   // srwi 4 ; clrlwi 26
+                BrnWorld::CollisionTag lCollisionTag = lpAboveGroundTest->mCollisionTag;
+                u8                     lu8SurfaceId = lCollisionTag.GetSurfaceId();   // srwi 4 ; clrlwi 26
 
                 CGS_ASSERT_AT(gbReadSurfaceProperties, "BrnPhysics::Vehicle::gbReadSurfaceProperties", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 4230);   // :4230
 

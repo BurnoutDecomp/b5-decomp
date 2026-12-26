@@ -703,7 +703,7 @@ namespace Deformation
     {
         CGS_ASSERT_AT( lpDisplay != 0, "lpDisplay != NULL", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 536);
 
-        if ( mpSelectedRig != 0 && mpSelectedRig->GetDeformationSpec() != 0 && mpSelectedRig->GetVehiclePhysics() != 0 )
+        if ( mpSelectedRig != 0 && mpSelectedRig->mpDeformationSpec != 0 && mpSelectedRig->GetVehiclePhysics() != 0 )
         {
             BrnPhysics::Vehicle::VehiclePhysics* lpVehiclePhysics = mpSelectedRig->GetVehiclePhysics();
             for ( u8 lu8Wheel = 0; lu8Wheel < 4; ++lu8Wheel )
@@ -711,7 +711,7 @@ namespace Deformation
                 BrnPhysics::Vehicle::EVehicleDrivenWheel leWheel = static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(lu8Wheel);
                 const BrnPhysics::Vehicle::Wheel* lpWheel = lpVehiclePhysics->SimpleVehiclePhysics::GetWheel( leWheel );
                 CGS_ASSERT_AT( lpWheel, "lpWheel", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 556);
-                const WheelSpec* lpWheelSpec = mpSelectedRig->GetDeformationSpec()->GetW( leWheel );
+                const WheelSpec* lpWheelSpec = mpSelectedRig->mpDeformationSpec->GetWheelSpec( leWheel );
                 CGS_ASSERT_AT( lpWheelSpec, "lpWheelSpec", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 560);
                 if ( lpWheelSpec->liTagPointIndex != -1 )
                 {

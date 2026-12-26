@@ -103,7 +103,7 @@ namespace PhysicsModuleIO
                           CGS_ARTIST_BRNCONTACTID_H_FILE, 171);
             return static_cast<PhysicsModuleIO::ECustomQueueTypes>(luQueueId);
         }
-        u16 GetEventIndex() const { return static_cast<u16>(muId & KU_EVENT_INDEX_MASK); }
+        u16 GetEventIndex() const { u32 luEventIndex = muId & KU_EVENT_INDEX_MASK; return static_cast<u16>(luEventIndex); }
         u8  GetUserData()   const;
 
         // DWARF :100. Implicit conversion to the raw packed word.

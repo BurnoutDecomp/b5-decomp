@@ -166,7 +166,7 @@ namespace Deformation
         bool DetachablePart();
 
         // Expanded in DetachPart (0x8263089C..0x826308BC and 0x82630B68..0x82630B90); ARTIST keeps no copy. The two exhausts.
-        bool IsExhaustPart() { return GetPartType() == 0x54 || GetPartType() == 0x55; }
+        bool IsExhaustPart() { EBodyParts leType = GetPartType(); return leType == 0x54 || leType == 0x55; }
 
         // X360 0x825B3E60. True for the "toughened" part types (the part-type switch covering the
         // structural/chassis parts 1/2/26-29 and 108-115); these use the higher detach-impulse band.

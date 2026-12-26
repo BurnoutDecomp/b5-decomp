@@ -60,7 +60,8 @@ namespace CgsPhysics
     inline CgsSceneManager::EntityId
     JointId::GetEntityId() const
     {
-        return (CgsSceneManager::EntityId)(u32)( mId >> 32 );
+        u32 luEntityId = static_cast<u32>( mId >> 32 );
+        return (CgsSceneManager::EntityId)luEntityId;
     }
 
     inline u16

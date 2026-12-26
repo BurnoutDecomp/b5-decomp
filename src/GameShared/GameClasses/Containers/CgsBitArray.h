@@ -288,25 +288,30 @@ public:
     // (CgsBitArray.h:611, ARTIST BitArray<512> in TriggerEntityModule::ProcessAddTriggerEvents 0x822D9280, li r5, 0x263; the
     // message streams the index then ", NUMBITS=" and the bit count, operator<<(s32) / (u32) called out of line). Under
     // plain `inline` the XDK keeps it out of line, so it is __forceinline, the same baseline as IsBitSet (D19 amendment).
+    // Each half of the split on the bit count has its own index local (DWARF :600 / :606; :553 / :559 below).
     __forceinline s32 GetFirstZeroBit() const
     {
         for (u32 luField = 0; luField < kuNumberOfBitFields; ++luField)
         {
             if (maxBits[luField] != ~static_cast<u64>(0))
             {
-                const s32 liFirstZeroBit = GetZeroBitInInt(maxBits[luField]) + static_cast<s32>(luField * kuNumberOfBitsInBitField);
                 if ((tuNumBits & kuBitsInBitFieldMask) == 0)
                 {
+                    s32 liFirstZeroBit = GetZeroBitInInt(maxBits[luField]) + static_cast<s32>(luField * kuNumberOfBitsInBitField);
                     CGS_ASSERT_STREAM_AT(liFirstZeroBit < static_cast<s32>(tuNumBits),
                                          "Got a bit off the end of a bit array: " << liFirstZeroBit << ", NUMBITS=" << tuNumBits,
                                          CGS_ARTIST_CGSBITARRAY_FILE, 611);
                     return liFirstZeroBit;
                 }
-                if (liFirstZeroBit >= static_cast<s32>(tuNumBits))
+                else
                 {
-                    return KI_INVALID_BITINDEX;
+                    s32 liFirstZeroBit = GetZeroBitInInt(maxBits[luField]) + static_cast<s32>(luField * kuNumberOfBitsInBitField);
+                    if (liFirstZeroBit >= static_cast<s32>(tuNumBits))
+                    {
+                        return KI_INVALID_BITINDEX;
+                    }
+                    return liFirstZeroBit;
                 }
-                return liFirstZeroBit;
             }
         }
         return KI_INVALID_BITINDEX;
@@ -326,19 +331,23 @@ public:
         {
             if (maxBits[luField] != 0)
             {
-                const s32 liFirstOneBit = GetZeroBitInInt(~maxBits[luField]) + static_cast<s32>(luField * kuNumberOfBitsInBitField);
                 if ((tuNumBits & kuBitsInBitFieldMask) == 0)
                 {
+                    s32 liFirstOneBit = GetZeroBitInInt(~maxBits[luField]) + static_cast<s32>(luField * kuNumberOfBitsInBitField);
                     CGS_ASSERT_STREAM_AT(liFirstOneBit < static_cast<s32>(tuNumBits),
                                          "Got a bit off the end of a bit array: " << liFirstOneBit << ", NUMBITS=" << tuNumBits,
                                          CGS_ARTIST_CGSBITARRAY_FILE, 564);
                     return liFirstOneBit;
                 }
-                if (liFirstOneBit >= static_cast<s32>(tuNumBits))
+                else
                 {
-                    return KI_INVALID_BITINDEX;
+                    s32 liFirstOneBit = GetZeroBitInInt(~maxBits[luField]) + static_cast<s32>(luField * kuNumberOfBitsInBitField);
+                    if (liFirstOneBit >= static_cast<s32>(tuNumBits))
+                    {
+                        return KI_INVALID_BITINDEX;
+                    }
+                    return liFirstOneBit;
                 }
-                return liFirstOneBit;
             }
         }
         return KI_INVALID_BITINDEX;
@@ -411,12 +420,13 @@ private:
     // DWARF CgsBitArray.h:785 `int32_t GetZeroBitInInt(long long) const`: the index of the lowest ZERO bit of the
     // value (so GetFirstNonZeroBit passes the complement). ARTIST has no out-of-line copy: every user expands the
     // same sequence, isolate the lowest set bit of the complement (`v - (v & (v - 1))`) and take 63 - cntlzd
-    // (ChallengeData::ContainsData 0x82325F58..0x82325F70).
+    // (ChallengeData::ContainsData 0x82325F58..0x82325F70). DWARF :796 names the count.
     s32 GetZeroBitInInt(s64 liValue) const
     {
         liValue = ~liValue;
         liValue = liValue - (liValue & (liValue - 1));
-        return static_cast<s32>(kuBitsInBitFieldMask - _CountLeadingZeros64(liValue));
+        u32 liLeadingZeros = static_cast<u32>(_CountLeadingZeros64(liValue));
+        return static_cast<s32>(kuBitsInBitFieldMask - liLeadingZeros);
     }
 
     u64 maxBits[kuNumberOfBitFields];

@@ -171,8 +171,8 @@ namespace CgsSceneManager
         // embedded entity word [32..63] are preserved.
         void SetVolumeIndex(u8 lu8VolumeIndex)
         {
-            muId = (muId & ~KU_VOLUME_INDEX_MASK)
-                   | (static_cast<u64>(lu8VolumeIndex) & KU_VOLUME_INDEX_UNSHIFTED_MASK);
+            u64 lu64Index = static_cast<u64>(lu8VolumeIndex) & KU_VOLUME_INDEX_UNSHIFTED_MASK;
+            muId = (muId & ~KU_VOLUME_INDEX_MASK) | lu64Index;
         }
 
         // DWARF spells the return uint16_t even though the stored field is 8 bits wide

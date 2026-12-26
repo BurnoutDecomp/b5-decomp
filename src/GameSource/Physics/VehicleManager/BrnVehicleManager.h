@@ -837,12 +837,11 @@ namespace Vehicle
         // `mulli 0x1460` + `addi 0x740` into maRaceCarVehicles).
         RaceCarPhysics* GetRaceCarPhysics(CgsPhysics::RigidBodyId lRigidBodyId)
         {
-            const u32 luEntityId = static_cast<u32>(lRigidBodyId.GetEntityId());
-            for (u32 luCar = 0; luCar < 8; ++luCar)
+            for (u32 luIndex = 0; luIndex < 8; ++luIndex)
             {
-                if (static_cast<u32>(maRaceCarEntityIDs[luCar]) == luEntityId)
+                if (maRaceCarEntityIDs[luIndex] == lRigidBodyId.GetEntityId())
                 {
-                    return &maRaceCarVehicles[luCar];
+                    return &maRaceCarVehicles[luIndex];
                 }
             }
             return 0;
@@ -1480,7 +1479,7 @@ namespace Vehicle
 
         // The recency throttle (X360 @0x825B4EB8): mafNoImpactTimeSeconds[index] > 0. BODIED
         // 2026-08-24 (wave B3b) in BrnVehicleManager_ImpactHelpers.cpp.
-        bool HasRaceCarHadRecentImpact(s32 liActiveRaceCarIndex);
+        bool HasRaceCarHadRecentImpact(EActiveRaceCarIndex leActiveRaceCarIndex);
 
         // The grind/rubbing pre-pass detector (X360 CheckForGrindingAndRubbing @0x825B5450). Returns
         // true when the player is grinding/rubbing the other car this frame. Declare-only -- bodied by
@@ -3142,16 +3141,16 @@ namespace BrnPhysics { namespace Vehicle {
         return mPhysicalTrafficManager.GetVehiclePhysics(lPhysicsVehicleId);
     }
 
-    inline bool VehicleManager::HasRaceCarHadRecentImpact(s32 liActiveRaceCarIndex)
+    inline bool VehicleManager::HasRaceCarHadRecentImpact(EActiveRaceCarIndex leActiveRaceCarIndex)
     {
-        CGS_ASSERT_AT(liActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+        CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
             "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1840 /* ARTIST 0x825B4EE4 */);
 
-        CGS_ASSERT_AT(liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
             "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1841 /* ARTIST 0x825B4F08 */);
 
 
-        return mafNoImpactTimeSeconds[liActiveRaceCarIndex] > 0.0f;
+        return mafNoImpactTimeSeconds[leActiveRaceCarIndex] > 0.0f;
     }
 
     inline void VehicleManager::SetNetworkRaceCarHidden(EActiveRaceCarIndex leActiveRaceCarIndex, s32 liMinNumHiddenFrames)

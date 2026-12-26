@@ -131,14 +131,15 @@ namespace Deformation
 
         // DWARF locals :152 / :157 / :160. The pool is 28 * sizeof(DeformableObject) = 0xB5200 bytes (0x8263027C),
         // announced under message filter bit 0 (0x82630288..0x826302DC), then carved with alignment 16
-        // (0x8263031C) under the name "DeformationModels" (0x8209B920) through the allocator's DoAllocate slot.
-        const s32 liModelsSize = static_cast<s32>(KU_MAX_DEFORMATION_MODELS * sizeof(DeformableObject));
+        // (0x8263031C) under the name "DeformationModels" (0x8209B920) through Allocate, the inline over the DoAllocate slot.
+        s32 liModelsSize = static_cast<s32>(KU_MAX_DEFORMATION_MODELS * sizeof(DeformableObject));
         if (CgsDev::Message::gxMessageFilterFlags & 1)
         {
             *CgsDev::Log::gpDebugPrint << "DeformationManager: array of deformation models required " << liModelsSize << " bytes\n";
         }
         rw::ResourceDescriptor lModelsResDesc(static_cast<u32>(liModelsSize), 16);
-        rw::Resource lModelsRes = lpAllocator->DoAllocate(lModelsResDesc, "DeformationModels");
+        rw::Resource lModelsRes;
+        lModelsRes = lpAllocator->Allocate(lModelsResDesc, "DeformationModels");
 
         // The array placement-new: ARTIST 0x82630350..0x82630370 constructs models 27..0 only when the pool
         // pointer is non-null, then the assert below tests the stored pointer (it has no early return).
@@ -153,9 +154,9 @@ namespace Deformation
         // +0x6730) and then `bl ClearVariables`. The old comment said those pokes were "folded into"
         // ClearVariables; neither console's ClearVariables makes them, so the tree left six fields
         // holding the allocator's bytes.
-        for (u32 lu = 0; lu < KU_MAX_DEFORMATION_MODELS; ++lu)
+        for (u32 i = 0; i < KU_MAX_DEFORMATION_MODELS; ++i)
         {
-            mpaModels[lu].Construct();
+            mpaModels[i].Construct();
         }
 
         // The tail, store for store (0x826303DC..0x82630410; PS3 Prepare 0x739BC8 the same):

@@ -338,10 +338,6 @@ namespace Deformation
         u8 GetNumIKParts() const { return static_cast<u8>(miNumberOfIKParts); }   // DWARF h:194 returns uint8_t (`clrlwi 24`, 0x825E0F74)
         s32 GetNumberOfIKParts() const { return miNumberOfIKParts; }
 
-        // The four streamed wheel specs the detached-wheel debug draw reads (asm DrawDetachedWheels:
-        // *(spec+...) wheel spec table). Returns the wheel spec at liWheel, or the typed table accessor.
-        const WheelSpec* GetW(s32 liWheel) const { return GetWheelSpec(liWheel); }
-
         // DWARF BrnStreamedDeformationSpec.h:216 (`const LocatorPointSpecList & GetLightLocators() const`), header-inline:
         // StreamedDeformationSpecResourceType::CalculateSizeOfResource takes its end from the last (light) array.
         const LocatorPointSpecList& GetLightLocators() const { return mLightTags; }

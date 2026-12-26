@@ -28,6 +28,8 @@
 // the element type is typed rather than walked as a byte cursor.
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"  // CgsGeometric::Triangle4 (the ONE definition)
 
 namespace CgsSceneManager
@@ -59,18 +61,27 @@ namespace CgsCollision
             miNumTriangles = liNumTriangleBatches;
         }
 
+        // Defined here: its assert names this header (:164) and ARTIST emits its copy inside the physics unit.
         // CheckAlignment @ 0x825B3858 — assert the triangle base pointer is 16-byte
         // aligned (fires "Triangles not aligned to 16 bytes: <ptr>").
-        void CheckAlignment() const;
+        void CheckAlignment() const
+        {
+            intptr_t lpIntPtr = reinterpret_cast<intptr_t>(mpTriangles);   // :163
+            CGS_ASSERT_STREAM_AT(lpIntPtr % 16 == 0,
+                "Triangles not aligned to 16 bytes: "
+                << CgsDev::E_PRINTMODE_HEXONCE << static_cast<s32>(lpIntPtr) << "\n",
+                "..\\..\\..\\GameShared\\GameClasses\\SceneManager/Collision/Primitives/CgsTriangleList.h", 164);
+        }
 
         // ValidateTriangles @ 0x825C0C28 — run Triangle4::AssertIsValid over every
         // record in the list (debug validation; no-op when the list is empty).
         // Defined in the class: AddTrafficTractionLineTests 0x8261D934..0x8261D964 expands it.
         void ValidateTriangles() const
         {
-            for (s32 liTriangle = 0; liTriangle < miNumTriangles; ++liTriangle)
+            CgsGeometric::Triangle4::AOSTriangle lTriangle;   // :178, no use of it is left
+            for (s32 liTriBatchIndex = 0; liTriBatchIndex < miNumTriangles; ++liTriBatchIndex)   // :179
             {
-                mpTriangles[liTriangle].AssertIsValid();
+                mpTriangles[liTriBatchIndex].AssertIsValid();
             }
         }
     };

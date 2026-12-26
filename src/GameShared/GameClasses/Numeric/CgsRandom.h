@@ -180,9 +180,9 @@ public:
     // ARTIST 0x827537D0 draws the old seed's high word before stepping the LCG.
     u32 RandomUInt()
     {
-        const u32 luDraw = static_cast<u32>(muSeed >> 32);
+        u32 luResult = static_cast<u32>(muSeed >> 32);
         muSeed = muSeed * KU_RANDOM_MULTIPLIER + 1u;
-        return luDraw;
+        return luResult;
     }
 
     // DWARF CgsRandom.h:48; defined below the class, forced (see the definition).

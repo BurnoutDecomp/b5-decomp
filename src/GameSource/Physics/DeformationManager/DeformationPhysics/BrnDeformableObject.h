@@ -409,18 +409,18 @@ namespace Deformation
         // 0x825DF26C..0x825DF278 loads the vehicle body pointer at +0x194C and its transform rows from +0x10).
         BrnPhysics::Vehicle::VehiclePhysics*       GetVehiclePhysics()       { return mVehicleBody.GetVehiclePhysics(); }   // :361
         const BrnPhysics::Vehicle::VehiclePhysics* GetVehiclePhysics() const { return mVehicleBody.GetVehiclePhysics(); }   // :365
-        void GetTransform(Matrix44Affine& lrOut) const { lrOut = mVehicleBody.GetVehiclePhysics()->GetTransform(); }        // :370
-        Matrix44Affine GetTransformDelta() const { return mVehicleBody.GetVehiclePhysics()->GetTransformDelta(); }                                              // :373
+        void GetTransform(Matrix44Affine& lrOut) const { lrOut = GetVehiclePhysics()->GetTransform(); }        // :370
+        Matrix44Affine GetTransformDelta() const { return GetVehiclePhysics()->GetTransformDelta(); }                                              // :373
         void SetTransform(const rw::math::vpu::Matrix44Affine* lpTransform);                    // :378
         void GetInverseTransform(Matrix44Affine& lrOut)
         {
-            lrOut = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(mVehicleBody.GetVehiclePhysics()->GetTransform());
+            lrOut = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(GetVehiclePhysics()->GetTransform());
         }                                      // :383
-        void GetLinearVelocity(Vector3& lrOut) const { lrOut = mVehicleBody.GetVehiclePhysics()->GetLinearVelocity(); }                                           // :387
-        void GetAngularVelocity(Vector3& lrOut) const { lrOut = mVehicleBody.GetVehiclePhysics()->GetAngularVelocity(); }                                          // :391
-        Vector3 GetHalfExtents() { return mVehicleBody.GetVehiclePhysics()->GetHalfExtent(); }                                                               // :394
-        Vector3 GetLocalVelocityFromLocalPoint(Vector3::InParam lPoint) const { return mVehicleBody.GetVehiclePhysics()->GetLocalVelocity(lPoint, rw::physics::BODY_SPACE); }                           // :398
-        Vector3 GetLocalVelocityFromWorldPoint(Vector3::InParam lPoint) const { return mVehicleBody.GetVehiclePhysics()->GetLocalVelocity(lPoint, rw::physics::WORLD_SPACE); }                           // :403
+        void GetLinearVelocity(Vector3& lrOut) const { lrOut = GetVehiclePhysics()->GetLinearVelocity(); }                                           // :387
+        void GetAngularVelocity(Vector3& lrOut) const { lrOut = GetVehiclePhysics()->GetAngularVelocity(); }                                          // :391
+        Vector3 GetHalfExtents() { return GetVehiclePhysics()->GetHalfExtent(); }                                                               // :394
+        Vector3 GetLocalVelocityFromLocalPoint(Vector3::InParam lPoint) const { return GetVehiclePhysics()->GetLocalVelocity(lPoint, rw::physics::BODY_SPACE); }                           // :398
+        Vector3 GetLocalVelocityFromWorldPoint(Vector3::InParam lPoint) const { return GetVehiclePhysics()->GetLocalVelocity(lPoint, rw::physics::WORLD_SPACE); }                           // :403
 
         // DWARF :407. The deformation sensor at the given index (indexes maDeformationSensors).
         // DECLARE-ONLY (ApplyCarCarImpulse calls it BY NAME).

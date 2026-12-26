@@ -144,8 +144,9 @@ namespace CgsMemory
         // it is modelled as the freshly stored count, like AddCommand.
         s32 AllocateCommand(void** lppOutBuffer)
         {
-            miNumAddedCommands = mCommandPoster.AllocateCommand(lppOutBuffer);
-            return miNumAddedCommands;
+            s32 liAdded = mCommandPoster.AllocateCommand(lppOutBuffer);
+            miNumAddedCommands = liAdded;
+            return liAdded;
         }
 
         s32  AllocateCommands(s32 liCommandCount, void** lppOutBuffer);

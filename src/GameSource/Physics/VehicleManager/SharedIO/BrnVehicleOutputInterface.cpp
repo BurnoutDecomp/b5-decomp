@@ -268,6 +268,7 @@ void VehicleOutputInterface::AddTrafficState(CgsSceneManager::EntityId lEntityID
 {
     PhysicalTrafficState*       lpState          = mTrafficStateQueue.AllocateEvent();        // DWARF :48
     const SimpleVehiclePhysics* lpTrafficPhysics = lpPhysicalTrafficVehicle->GetPhysics();    // :51
+    Vector3                     lCoMOffset;                                                   // :54, no code of its own
 
     lpState->mEntityID           = lEntityID;
     lpState->mTransform          = lpTrafficPhysics->GetGraphicsVehicleTransform();
@@ -299,11 +300,11 @@ void VehicleOutputInterface::AddTrafficState(CgsSceneManager::EntityId lEntityID
 
         // The console stores the two ground flags crosswise (0x825EC738..0x825EC768) and leaves mbIsCloseToGround alone.
         Wheel::RoadContact lRoadContact = lWheel.GetRoadContact();   // :83
+        lLiteWheel.mRoadContact.mbLineTestIsValid       = lRoadContact.mbLineTestIsValid;
+        lLiteWheel.mRoadContact.mbIsOnGround            = lWheel.WasOnGroundLastUpdate();
         lLiteWheel.mRoadContact.mfLineDistanceToRoad    = lRoadContact.mfLineDistanceToRoad;
         lLiteWheel.mRoadContact.mNormal                 = lRoadContact.mNormal;
-        lLiteWheel.mRoadContact.mbLineTestIsValid       = lRoadContact.mbLineTestIsValid;
         lLiteWheel.mRoadContact.mbWasOnGroundLastUpdate = lRoadContact.mbIsOnGround;
-        lLiteWheel.mRoadContact.mbIsOnGround            = lWheel.WasOnGroundLastUpdate();
         lLiteWheel.mRoadContact.mCollisionTag           = lRoadContact.mCollisionTag;
         lLiteWheel.mRoadContact.mPosition = rw::math::vpu::TransformPoint(
             lpTrafficPhysics->GetLocalTractionPoint(static_cast<u8>(liWheel)), lpTrafficPhysics->GetTransform());
