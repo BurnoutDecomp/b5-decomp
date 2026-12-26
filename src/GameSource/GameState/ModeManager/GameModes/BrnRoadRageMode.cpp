@@ -264,11 +264,11 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->miNumNetworkPlayers = 0;
     // The grid size reads the narrowed s8 back from the params (ARTIST 0x82330964 `addi r5,r10,1` on the value
     // 0x8233094C narrowed with extsb), as BurningRoute / StuntAttack / Survivor do.
-    GetModeManager()->SetStartingGrid(lpGameModeParams, lpGameModeParams->GetNumRivals() + 1, false);
+    mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->GetNumRivals() + 1, false);
 
     // 0x82330978..0x823309C4 -- the rank's takedown target (u32, widened at 0x82330980) converted to the gold
     // need. The PS3 line table puts this statement (RoadRage.cpp:126) before the threshold (:127).
-    lpGameModeParams->mfNeedForGold = static_cast<f32>(static_cast<u64>(GetModeManager()->GetRoadRageTakedownTarget()));
+    lpGameModeParams->mfNeedForGold = static_cast<f32>(static_cast<u64>(mpModeManager->GetRoadRageTakedownTarget()));
 
     // 0x82330984..0x823309A4 `lfs f0, 0x60(r31) ; fctiwz ; stfiwx -> 0x4C(r31)`: the road-rage
     // threshold is the TRUNCATED bronze threshold as it stands in the params at this point (i.e.

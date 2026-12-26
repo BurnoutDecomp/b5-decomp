@@ -118,8 +118,6 @@ namespace BrnGameState
         // (160), so any roll that clears the gate is already at least "good" -- barrel rolls are
         // rated GOOD at one half-revolution past the gate and AWESOME at 320 degrees. Both values
         // re-read from the image; the spin triple (45/80/160) is ordered the way you would expect.
-        // (X360 0x8232C640 uses this inline flt_82CDB780 multiplier; the PS3 branch refactored
-        //  it into a GetTakeOffMultiplier() method -- we keep the X360-faithful inline form.)
 
         // Drift (UpdateDriftStunts).
 
@@ -190,149 +188,88 @@ namespace BrnGameState
     bool StuntModeScoring::UpdateAirStunts(f32 lfSimTimeStep,
                                            const ActiveRaceCarOutputInterface* lpActiveRaceCarInterface)
     {
-        bool lbReturn = false;
+        bool lbStunting = false;
 
-        // IsPlayerInAir() is the whole first gate (player index set and air time > 0); the
-        // player's RaceCarState is only fetched once it holds, so a car without a player index
-        // never reaches the asserting getter.
         if (lpActiveRaceCarInterface->IsPlayerInAir()
             && lpActiveRaceCarInterface->GetPlayerRaceCarState()->mfTimeInAir > KF_STUNT_ATTACK_MIN_AIR_TIME
             && RegisterStunt())
         {
             if (!mbWasInAirLastFrame)
             {
-                // Takeoff edge -- runs once per jump.
                 mbWasInAirLastFrame = true;
 
-                // --- reverse-takeoff test (X360 VMX normalise + dot block) ---
+                // A take-off away from the way the car faces is a reverse take-off.
                 Vector3 lUnitVelocity = lpActiveRaceCarInterface->GetPlayerLinearVelocity();
-                const VecFloat lvfVelocity = rw::math::vpu::Magnitude(lUnitVelocity);
+                VecFloat lvfVelocity = rw::math::vpu::Magnitude(lUnitVelocity);
                 if (lvfVelocity >= KVF_REVERSE_TAKEOFF_MIN_VELOCITY)
                 {
-                    lUnitVelocity = rw::math::vpu::Normalize(lUnitVelocity);
-                    const Vector3 lPlayerDirection = lpActiveRaceCarInterface->GetPlayerDirection();
-                    if (rw::math::vpu::Dot(lUnitVelocity, lPlayerDirection)
+                    lUnitVelocity /= lvfVelocity;
+                    if (rw::math::vpu::Dot(lpActiveRaceCarInterface->GetPlayerDirection(), lUnitVelocity)
                         <= KVF_REVERSE_TAKEOFF_COS_MAX_ANGLE)
                     {
-                        // Facing away from travel at takeoff -- flag a reverse takeoff.
                         muStuntTypesInProgress |= (1u << E_STUNT_TYPE_REVERSE_TAKEOFF);
                     }
                 }
 
-                // Reverse-takeoff multiplier (bit 14 of the in-progress mask).
-                const f32 lfTakeOffMultiplier =
-                    ((muStuntTypesInProgress >> E_STUNT_TYPE_REVERSE_TAKEOFF) & 1u) != 0u
-                        ? KF_STUNT_ATTACK_REVERSE_TAKEOFF_SCORE_MULTIPLIER
-                        : 1.0f;
-
-                UpdateScore(lfTakeOffMultiplier * KF_STUNT_ATTACK_SCORE_PER_SECOND_OF_AIR * KF_STUNT_ATTACK_MIN_AIR_TIME,
+                UpdateScore(GetTakeOffMultiplier() * KF_STUNT_ATTACK_SCORE_PER_SECOND_OF_AIR * KF_STUNT_ATTACK_MIN_AIR_TIME,
                             E_STUNT_TYPE_AIR, false);
 
-                // --- jump-repetition check against the recent-jump ring buffer ---
-                const Vector3 lPlayerPosition = lpActiveRaceCarInterface->GetPlayerPosition();
-                // The X360 (0x8232C640) drives the fresh-jump decision off the mbValidStunt
-                // member (byte +0x2B): on a repeat it CLEARS mbValidStunt (`*(v6+43)=0`) + sets
-                // the repetition bit, and the Push is gated on mbValidStunt still being set
-                // (`if (*(v6+43)) Push(...)`). Both the X360 and the PS3 DecFIGS (0x1E15F0)
-                // agree on the member + the gate; the round-1 local `lbFreshJump` flag was a
-                // misreconstruction (it never wrote the member). Reached BY NAME.
-                const s32 liJumpCount = mRecentJumpSet.GetLength();
-                for (s32 liJumpSetIndex = 0; liJumpSetIndex < liJumpCount; ++liJumpSetIndex)
+                // A jump from a place already jumped from is not valid.
+                Vector3 lPlayerPosition = lpActiveRaceCarInterface->GetPlayerPosition();
+                for (s32 liJumpSetIndex = 0; liJumpSetIndex < mRecentJumpSet.GetLength(); ++liJumpSetIndex)
                 {
-                    const Vector3 lOffset = lPlayerPosition - mRecentJumpSet[liJumpSetIndex];
-                    const f32 lfDistSq = rw::math::vpu::MagnitudeSquared(lOffset);
-                    if (lfDistSq <= (KF_STUNT_ATTACK_JUMP_REPETITION_RADIUS
-                                     * KF_STUNT_ATTACK_JUMP_REPETITION_RADIUS))
+                    f32 lfDistSq = rw::math::vpu::MagnitudeSquared(mRecentJumpSet[liJumpSetIndex] - lPlayerPosition);
+                    if (lfDistSq <= KF_STUNT_ATTACK_JUMP_REPETITION_RADIUS * KF_STUNT_ATTACK_JUMP_REPETITION_RADIUS)
                     {
-                        // Already jumped from here -- invalidate the stunt + flag the repetition.
-                        mbValidStunt = false;                  // X360 *(v6+43) = 0
-                        muStuntTypesInProgress |= 0x40000u;    // X360 *(v6+80) |= 0x40000
+                        mbValidStunt = false;
+                        muStuntTypesInProgress |= 0x40000u;
                     }
                 }
-                if (mbValidStunt)                              // X360 if (*(v6+43)) Push(...)
+
+                if (mbValidStunt)
                 {
                     mRecentJumpSet.Push(&lPlayerPosition);
                 }
             }
 
-            // Per-frame air score (scaled by the still-current air time).
-            const f32 lfAirTimeNow = lpActiveRaceCarInterface->GetPlayerRaceCarState()->mfTimeInAir;
-            const f32 lfTakeOffMultiplier =
-                ((muStuntTypesInProgress >> E_STUNT_TYPE_REVERSE_TAKEOFF) & 1u) != 0u
-                    ? KF_STUNT_ATTACK_REVERSE_TAKEOFF_SCORE_MULTIPLIER
-                    : 1.0f;
-            UpdateScore(lfTakeOffMultiplier * KF_STUNT_ATTACK_SCORE_PER_SECOND_OF_AIR * lfSimTimeStep,
-                        E_STUNT_TYPE_AIR, false);
-            UpdateStuntRating(E_STUNT_TYPE_AIR, lfAirTimeNow,
-                              KF_STUNT_ATTACK_GOOD_SECONDS_OF_AIR,
-                              KF_STUNT_ATTACK_AWESOME_SECONDS_OF_AIR);
-            lbReturn = true;
+            f32 lfAirTime = lpActiveRaceCarInterface->GetPlayerRaceCarState()->mfTimeInAir;
+            UpdateScore(GetTakeOffMultiplier() * KF_STUNT_ATTACK_SCORE_PER_SECOND_OF_AIR * lfSimTimeStep, E_STUNT_TYPE_AIR, false);
+            UpdateStuntRating(E_STUNT_TYPE_AIR, lfAirTime, KF_STUNT_ATTACK_GOOD_SECONDS_OF_AIR, KF_STUNT_ATTACK_AWESOME_SECONDS_OF_AIR);
+            lbStunting = true;
         }
         else
         {
             mbWasInAirLastFrame = false;
         }
 
-        // The accessor's own h:980 assert, inlined once (ARTIST 0x8232C6.. holds a single "Player car index" assert).
-        const EActiveRaceCarIndex lePlayerIndex = lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();
-
-        // --- landing pass: rate accumulated spin / barrel-roll ---
-        // GetCurrentInAirRotations -> a Vector3 of per-axis rotation; the X360 takes the
-        // per-axis max against mStuntRollInProgress (the leftover), then the abs of the spin
-        // (Y) and roll (Z) lanes for the gate + rating.
-        Vector3 lCurrentRotation = lpActiveRaceCarInterface->GetCurrentInAirRotations(lePlayerIndex);
-
-        // X360 0x8232C984..0x8232C9C0: abs the accumulated rotation (vandc against the sign
-        // mask), duplicate lane X into W (`vrlimi128 v10, v13, 1, 1`), then
-        // `vcmpgtfp. v10, splat(flt_82020B30)` and branch on CR6 bit 26 ("no lane true").
-        // So the SKIP arm is taken only when EVERY lane |x|, |y|, |z| is <= the epsilon, i.e.
-        // nothing has been accumulated at all; any non-zero lane falls through to the commit.
-        // ⛔ [issue #23 wave 2026-09-15] This read `if (x > eps) skip; else commit` -- the
-        // polarity was inverted AND only lane X (pitch) was tested. Invisible while the in-air
-        // rotation accumulator was always zero; once ActiveRaceCar::UpdateInAirRotations landed
-        // (3eb66679) any pitch made the landing pass unreachable, so a barrel roll could never be
-        // rated or scored and the roll stayed "in progress" for the rest of the run.
-        const Vector3 lAbsRotation = rw::math::vpu::Abs(lCurrentRotation);
-        if (!(rw::math::vpu::GetX(lAbsRotation) > 1.1920929e-07f   // 0x82020B30 (FLT_EPSILON)
-              || rw::math::vpu::GetY(lAbsRotation) > 1.1920929e-07f   // 0x82020B30
-              || rw::math::vpu::GetZ(lAbsRotation) > 1.1920929e-07f))   // 0x82020B30
+        // Spins (y) and barrel rolls (z): the largest turn of the jump so far.
+        Vector3 lCurrentRotation =
+            lpActiveRaceCarInterface->GetCurrentInAirRotations(lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex());
+        if (!rw::math::vpu::IsZero(lCurrentRotation))
         {
-            // Nothing accumulated: nothing to commit. Return the air-stunt result as-is.
-        }
-        else
-        {
-            // X360 (0x8232C9C4): abs the current rotation FIRST (vandc sign-mask), THEN lane-wise
-            // max against the leftover mStuntRollInProgress -- not max-then-discard-abs.
-            lCurrentRotation = rw::math::vpu::Max(rw::math::vpu::Abs(lCurrentRotation), mStuntRollInProgress);
-            mStuntRollInProgress = lCurrentRotation;
+            Vector3 lAbsCurrentRotation = rw::math::vpu::Max(rw::math::vpu::Abs(lCurrentRotation), mStuntRollInProgress);
+            mStuntRollInProgress = lAbsCurrentRotation;
 
-            const f32 lfAbsSpin = std::fabs(rw::math::vpu::GetY(lCurrentRotation));
-            const f32 lfAbsRoll = std::fabs(rw::math::vpu::GetZ(lCurrentRotation));
+            f32 lfAbsSpin = rw::math::fpu::Abs(lAbsCurrentRotation.Y().GetFloat());
+            f32 lfAbsRoll = rw::math::fpu::Abs(lAbsCurrentRotation.Z().GetFloat());
 
             if (lfAbsSpin > KF_STUNT_ATTACK_MIN_SPIN_DEGREES && RegisterStunt())
             {
-                UpdateStuntRating(E_STUNT_TYPE_SPIN, lfAbsSpin,
-                                  KF_STUNT_ATTACK_GOOD_DEGREES_SPUN,
-                                  KF_STUNT_ATTACK_AWESOME_DEGREES_SPUN);
+                UpdateStuntRating(E_STUNT_TYPE_SPIN, lfAbsSpin, KF_STUNT_ATTACK_GOOD_DEGREES_SPUN, KF_STUNT_ATTACK_AWESOME_DEGREES_SPUN);
                 UpdateScore(0.0f, E_STUNT_TYPE_SPIN, false);
             }
+
             if (lfAbsRoll > KF_STUNT_ATTACK_MIN_ROLL_DEGREES && RegisterStunt())
             {
-                UpdateStuntRating(E_STUNT_TYPE_BARREL_ROLL, lfAbsRoll,
-                                  KF_STUNT_ATTACK_GOOD_DEGREES_ROLLED,
-                                  KF_STUNT_ATTACK_AWESOME_DEGREES_ROLLED);
+                UpdateStuntRating(E_STUNT_TYPE_BARREL_ROLL, lfAbsRoll, KF_STUNT_ATTACK_GOOD_DEGREES_ROLLED, KF_STUNT_ATTACK_AWESOME_DEGREES_ROLLED);
                 UpdateScore(0.0f, E_STUNT_TYPE_BARREL_ROLL, false);
             }
 
-            // X360 tail: return true if an air stunt happened OR the spin/roll bits are now set
-            // in muStuntTypesInProgress (a spin/roll was scored this pass).
-            const bool lbSpinOrRoll =
-                (muStuntTypesInProgress & (1u << E_STUNT_TYPE_SPIN)) != 0u
-                || (muStuntTypesInProgress & (1u << E_STUNT_TYPE_BARREL_ROLL)) != 0u;
-            lbReturn = (lbReturn || lbSpinOrRoll);
+            lbStunting |= ((muStuntTypesInProgress & (1u << E_STUNT_TYPE_SPIN)) ? true : false) ||
+                          ((muStuntTypesInProgress & (1u << E_STUNT_TYPE_BARREL_ROLL)) ? true : false);
         }
 
-        return lbReturn;
+        return lbStunting;
     }
 
     // ------------------------------------------------------------------------

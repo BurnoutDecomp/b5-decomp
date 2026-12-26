@@ -178,7 +178,7 @@ void OnlineFreeBurnLobbyMode::Start(const StartGameModeParams* /*lpStartGameMode
 {
     // v5: the cached StartNetworkGameEvent (X360 *(*(this+160)+28004)); see OnlineShowtimeMode::Start.
     const GameStateModuleIO::StartNetworkGameEvent* lpStartNetworkGameEvent =
-        GetModeManager()->GetNetworkRoundManager()->GetNetworkGameEvent();
+        mpModeManager->GetNetworkRoundManager()->GetNetworkGameEvent();
 
     // `li r28,1` @0x82322348 / `stb r28, 0xAC(r29)` @0x82322360 -> *(this+172) = 1.
     // [!] NAME CORRECTED 2026-08-26 (wave-B fix round): +0xAC is mbIsOnline, not `mbConstructed`.
@@ -212,7 +212,7 @@ void OnlineFreeBurnLobbyMode::Start(const StartGameModeParams* /*lpStartGameMode
             static_cast<EPlayerTeam_Stub>(static_cast<s32>(lpStartNetworkGameEvent->maePlayerTeam[liPlayer]));
     }
 
-    GetModeManager()->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkGameEvent);
+    mpModeManager->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkGameEvent);
 }
 
 // X360 vtable slot 23 (vtbl+92), folded leaf 0x827E2F38 == `li r3,0; blr` at slot 23 of vtable

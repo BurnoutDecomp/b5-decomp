@@ -113,7 +113,7 @@ void FaceOffMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     miNumRivalsInRace = KI_NUM_RIVALS_IN_FACE_OFF;
 
-    lpTriggerData = GetModeManager()->GetTriggerData();
+    lpTriggerData = mpModeManager->GetTriggerData();
 
     lPlayerPos = lpStartGameModeParams->GetPlayerPosition();
     lStartDir  = lpStartGameModeParams->GetStartDirection();
@@ -139,7 +139,7 @@ void FaceOffMode::Start(const StartGameModeParams* lpStartGameModeParams,
                   CGS_ARTIST_FILE, 150);
 
     // Random::RandomUInt(0, n - 1) inlined (CgsRandom.h:303's "luMod > 0" assert, the seed step, draw % n).
-    luChosenLandmarkLocalIndex = GetModeManager()->GetRandom()->RandomUInt(0u, luNumLandmarksInRange - 1u);
+    luChosenLandmarkLocalIndex = mpModeManager->GetRandom()->RandomUInt(0u, luNumLandmarksInRange - 1u);
 
     lpGameModeParams->AddCheckpoint(laLandmarkIndices[luChosenLandmarkLocalIndex],
                                     luLandmarkAISections[luChosenLandmarkLocalIndex]);

@@ -139,9 +139,9 @@ namespace BrnGame
             mePrepareStage = E_PREPARESTAGE_MANAGER;
             if (!CgsModule::ModuleSingleBuffered::Prepare())
                 break;
-            mpResourceInputBufferStack = lpResourceInput;
             mpUpdateInputBufferStack = lpUpdateInput;
             mpUpdateOutputBufferStack = lpUpdateOutput;
+            mpResourceInputBufferStack = lpResourceInput;
             mpResourceOutputBufferStack = lpResourceOutput;
             mpResourceInputBufferStack->CreateIOBuffer(&mpGameDataModuleInputBuffer, "GameData");
             mpResourceOutputBufferStack->CreateIOBuffer(&mpGameDataModuleOutputBuffer, "GameData");
@@ -154,23 +154,27 @@ namespace BrnGame
         case E_PREPARESTAGE_RENDERMODULE:
             {
                 mePrepareStage = E_PREPARESTAGE_RENDERMODULE;
-                const BrnResource::GameDataIO::OutputBuffer* const lpOutput = mpGameDataModuleOutputBuffer;
-                lpOutput->LockForRead();
-                const bool lbPrepared = mRenderModule.Prepare(lpOutput->GetAllocatorList());
-                lpOutput->UnlockForRead();
-                if (!lbPrepared)
+                const BrnResource::GameDataIO::OutputBuffer* const lpGDMOutput = mpGameDataModuleOutputBuffer;
+                lpGDMOutput->LockForRead();
+                if (!mRenderModule.Prepare(lpGDMOutput->GetAllocatorList()))
+                {
+                    lpGDMOutput->UnlockForRead();
                     break;
+                }
+                lpGDMOutput->UnlockForRead();
                 D3DDevice_ReleaseThreadOwnership(gpD3DDevice);
             }
         case E_PREPARESTAGE_HARDWAREMEMORY:
             {
                 mePrepareStage = E_PREPARESTAGE_HARDWAREMEMORY;
-                const BrnResource::GameDataIO::OutputBuffer* const lpOutput = mpGameDataModuleOutputBuffer;
-                lpOutput->LockForRead();
-                const bool lbPrepared = mHardware.PrepareMassiveMemory(lpOutput->GetAllocatorList()) != 0;
-                lpOutput->UnlockForRead();
-                if (!lbPrepared)
+                const BrnResource::GameDataIO::OutputBuffer* const lpGDMOutput = mpGameDataModuleOutputBuffer;
+                lpGDMOutput->LockForRead();
+                if (!mHardware.PrepareMassiveMemory(lpGDMOutput->GetAllocatorList()))
+                {
+                    lpGDMOutput->UnlockForRead();
                     break;
+                }
+                lpGDMOutput->UnlockForRead();
             }
         case E_PREPARESTAGE_THREADS:
             mePrepareStage = E_PREPARESTAGE_THREADS;

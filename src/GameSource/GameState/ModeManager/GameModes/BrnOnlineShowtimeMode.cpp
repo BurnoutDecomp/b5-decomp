@@ -103,7 +103,7 @@ void OnlineShowtimeMode::Start(const StartGameModeParams* /*lpStartGameModeParam
     // event. Reconstructed via the two DWARF-attested accessors (ModeManager::GetNetworkRoundManager
     // -> NetworkRoundManager::GetNetworkGameEvent) rather than an invented single accessor.
     const GameStateModuleIO::StartNetworkGameEvent* lpStartNetworkGameEvent =
-        GetModeManager()->GetNetworkRoundManager()->GetNetworkGameEvent();
+        mpModeManager->GetNetworkRoundManager()->GetNetworkGameEvent();
 
     // `li r28,1` @0x82322288 / `stb r28, 0xAC(r29)` @0x823222A0 -> *(this+172) = 1.
     // [!] NAME CORRECTED 2026-08-26 (wave-B fix round): +0xAC is mbIsOnline, not `mbConstructed`.
@@ -150,7 +150,7 @@ void OnlineShowtimeMode::Start(const StartGameModeParams* /*lpStartGameModeParam
     }
 
     // Place the online race cars on the grid from the start event (DWARF-attested 2-arg const).
-    GetModeManager()->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkGameEvent);
+    mpModeManager->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkGameEvent);
 }
 
 // X360 vtable slot 13 (vtbl+52), folded leaf 0x827E2F38 == `li r3,0; blr` at slot 13 of vtable

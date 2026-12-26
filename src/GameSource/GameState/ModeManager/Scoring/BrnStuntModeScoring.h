@@ -112,6 +112,18 @@ namespace BrnGameState
         u16 muBarrelRolls;         // :105
         u16 mu16X360Tail14;        // +0x14, handler reads this halfword; semantic name unresolved
         u16 mu16X360Tail16;        // +0x16, handler reads this halfword; semantic name unresolved
+
+        // X360 only: UpdateBufferedScore clears the record in line before filling it (0x8232C1D4..0x8232C1E8);
+        // the score and the multiplier are left alone. PROVISIONAL NAME: DWARF's StuntInfo has no method.
+        void Clear()
+        {
+            muStuntTypes        = 0;
+            muAwesomeStuntTypes = 0;
+            muFlatSpins         = 0;
+            muBarrelRolls       = 0;
+            mu16X360Tail14      = 0;
+            mu16X360Tail16      = 0;
+        }
     };
     CGS_STATIC_ASSERT((offsetof(StuntInfo, mu16X360Tail14) == 0x14 &&
                   offsetof(StuntInfo, mu16X360Tail16) == 0x16 && sizeof(StuntInfo) == 24),

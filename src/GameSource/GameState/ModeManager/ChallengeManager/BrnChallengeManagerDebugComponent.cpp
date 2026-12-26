@@ -67,31 +67,21 @@ namespace BrnGameState
         ChallengeManagerDebugComponent* lpDebugComponent = static_cast<ChallengeManagerDebugComponent*>(lpContext);
         CGS_ASSERT_AT(lpDebugComponent != 0, "lpDebugComponent", CGS_ARTIST_FILE, 148);
 
-        ChallengeManager* lpManager = lpDebugComponent->mpChallengeManager;
+        ChallengeManager* lpChallengeManager = lpDebugComponent->mpChallengeManager;
 
-        for (s32 liIndex = 0; liIndex < lpManager->GetFreeburnChallengeList()->GetChallengeCount(); ++liIndex)
+        for (s32 liChallengeIndex = 0; liChallengeIndex < lpChallengeManager->GetFreeburnChallengeList()->GetChallengeCount(); ++liChallengeIndex)
         {
-            const BrnResource::ChallengeListEntry* lpChallengeData = lpManager->GetFreeburnChallengeList()->GetChallengeData(liIndex);
-            if (lpChallengeData == 0)
+            const BrnResource::ChallengeListEntry* lpChallenge = lpChallengeManager->GetFreeburnChallengeList()->GetChallengeData(liChallengeIndex);
+            if (lpChallenge != 0)
             {
-                continue;
+                if (!lpChallengeManager->GetProgressionManager()->HasPlayerCompletedFreeburnChallenge(lpChallenge->GetChallengeID()))
+                {
+                    lpChallengeManager->GetProgressionManager()->CompleteFreeburnChallenge(lpChallenge->GetChallengeID());
+                }
+                lpChallengeManager->GetLocalChallengeCompletionData().SetBit(liChallengeIndex);
             }
-
-            BrnProgression::ProgressionManager* lpProgression = lpManager->GetProgressionManager();
-            BrnProgression::Profile* lpProfile = lpProgression->GetProfile();
-
-            const CgsID lChallengeID = lpChallengeData->GetChallengeID();
-            if (!lpProfile->HasPlayerCompletedFreeburnChallenge(lChallengeID))
-            {
-                const u32 luCompletedCount = lpProfile->CompleteFreeburnChallenge(lChallengeID);
-                lpProgression->GetAchievementManager()->OnFreeburnChallengeComplete(luCompletedCount);
-            }
-
-            // ARTIST inlines FastBitArray<2000>::SetBit here (its streamed range assert, CgsFastBitArray.h:431,
-            // and the bit store).
-            lpManager->GetLocalChallengeCompletionData().SetBit(liIndex);
         }
 
-        lpManager->CheckForOnlineChallengeUnlocks();
+        lpChallengeManager->CheckForOnlineChallengeUnlocks();
     }
 }

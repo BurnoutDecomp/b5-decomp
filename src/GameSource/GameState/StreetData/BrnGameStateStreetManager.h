@@ -162,50 +162,6 @@ namespace BrnGameState
     // Defined once, in the WalkAISection partfile.
     int32_t CompareSectionWalkData( const void* lpA, const void* lpB );
 
-    // ---- TU-scope constants (DWARF BrnGameStateStreetManager.cpp:39..:73) ----
-    // Values recovered from the X360 image (scratchpad/waveB/streetmgr_rodata_dump.txt
-    // + the visible float immediates in the pseudocode). const at namespace scope has
-    // internal linkage, so partfiles share these definitions safely.
-    const char  KAC_LOCAL_PLAYER_NAME_TEXT[12]         = "LCL_PLAY_NM";  // :39 (string @ 0x82021404)
-    // Its one reader, UpdateBufferedHighScores, compares the unbuffer timer against 20.0f.
-    const f32   KF_TIME_BETWEEN_HIGH_SCORE_UNBUFFERS   = 20.0f;
-    const s32   KI_MAX_SECTION_WALK_DEPTH              = 11;             // :43
-    const s32   KI_MAX_PORTAL_WALK_DIRECTION_PERSISTANCE = 5;            // :44 (sic -- DWARF spelling)
-    const f32   KF_UPCOMING_ROAD_SIDEWAYS_ANGLE        = 0.12217305f;    // :45 (flt_82CDB88C == 7 degrees in radians)
-    const f32   KF_UPCOMING_ROAD_SIGNIFICANT_ANGLE     = 0.95993108f;    // :46 (flt_82CDB890 == 55 degrees in radians)
-    const f32   KF_MAX_ROAD_LOOKAHEAD_DIST             = 250.0f;         // :47 (flt_82021390)
-    const f32   KF_UPCOMING_ROADS_STICKY_TIME          = 0.1f;           // :48 (flt_82020F70)
-    const f32   KF_UPCOMING_ROADS_STICKY_TIME_RACE     = 0.2f;           // :49 (flt_820213B8)
-    const s32   KI_MIN_NODES_FOR_DECISION              = 2;              // :50
-    const s32   KI_ROUTE_ROAD_PREDICTION_LOOKAHEAD_NODES = 13;           // :51
-    const f32   KF_TIME_IN_JUNCTION_TO_KILL_UPCOMING   = 2.0f;           // :53 (flt_820211CC)
-    // :52 KF_MIN_DISTANCE_FOR_DECSION / :54 KI_MIN_TIME_GOING_WRONG_WAY /
-    // :56 KF_MIN_TIME_BEFORE_WE_SHOW_SIGN / :57 KF_MIN_DISTANCE_BEFORE_WE_SHOW_SIGN /
-    // :59 KF_ROUTE_GUIDANCE_LOCK_TIME back the (not-in-this-wave) UpdateWrongWayMessages /
-    // sign-lock path; recover their literals from that TU's asm when it lands.
-
-    // :61..:64 -- the four interstate section road indices.
-    const BrnStreetData::RoadIndex KI_INTERSTATE_SECTION_1 = 52;
-    const BrnStreetData::RoadIndex KI_INTERSTATE_SECTION_2 = 54;
-    const BrnStreetData::RoadIndex KI_INTERSTATE_SECTION_3 = 48;
-    const BrnStreetData::RoadIndex KI_INTERSTATE_SECTION_4 = 49;
-
-    const s32 KI_NUM_END_OF_ROUTE_IGNORE_NODES = 2;   // :67
-    const s32 KI_NUM_ROADS_IN_A_PAIR           = 2;   // :70
-    const s32 KI_NUM_PAIRED_ROADS              = 6;   // :71
-
-    // :73 -- follow-on road pairs (X360 rodata @ 0x820213D4, dumped 2026-07-16).
-    // AreRoadsAFollowOnPair scans these unordered pairs.
-    const BrnStreetData::RoadIndex KAA_FOLLOW_ON_ROAD_PAIRS[KI_NUM_PAIRED_ROADS][KI_NUM_ROADS_IN_A_PAIR] =
-    {
-        { 46, 50 },
-        { 29, 26 },
-        { 21, 26 },
-        { 62, 63 },
-        { 52, 54 },
-        { 48, 54 },
-    };
-
     // ========================================================================
     // BrnGameState::StreetManager  (DWARF :199; X360 sizeof == 0x1E08)
     //

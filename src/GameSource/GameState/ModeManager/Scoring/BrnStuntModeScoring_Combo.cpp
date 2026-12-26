@@ -1,3 +1,4 @@
+#include "GameSource/Math/BrnMathUtils.h"   // BrnMath::IntMax (0x82312E1C..0x82312E70)
 #include "GameSource/GameState/ModeManager/Scoring/BrnStuntModeScoring.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnStuntModeScoring.cpp"
 #include "GameSource/GameState/BrnGameActions.h"      // GameStateModuleIO action types (parity with sibling bodies)
@@ -231,8 +232,8 @@ s32 StuntModeScoring::CalculateMultiplier(const StuntInfo* lpStuntInfo,
 {
     // One per awesome stunt type, one per flat spin and barrel roll past the first, and the barrel rolls themselves.
     const s32 liMultiplier = CgsNumeric::BitOperations::GetNumberOfSetBits(lpStuntInfo->muAwesomeStuntTypes)
-                           + rw::math::vpu::Max<s32>(lpStuntInfo->muBarrelRolls - 1, 0)
-                           + rw::math::vpu::Max<s32>(lpStuntInfo->muFlatSpins - 1, 0)
+                           + BrnMath::IntMax(lpStuntInfo->muFlatSpins - 1, 0)
+                           + BrnMath::IntMax(lpStuntInfo->muBarrelRolls - 1, 0)
                            + lpStuntInfo->muBarrelRolls;
 
     CGS_ASSERT_AT(lpMultiplierOutInfo, "lpMultiplierOutInfo", CGS_ARTIST_FILE, 537);

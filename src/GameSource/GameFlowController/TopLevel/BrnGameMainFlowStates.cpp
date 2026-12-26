@@ -273,6 +273,17 @@ bool LoadingScriptedState::LoadWorldCollision(BrnResource::GameDataIO::InputBuff
     return lbResult;
 }
 
+bool LoadingScriptedState::LoadGuiModule2(
+        BrnResource::GameDataIO::InputBuffer* lpGameDataInputBuffer,
+        const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutputBuffer)
+{
+    if (!gpBurnoutGame->mGuiModule.Prepare2(lpGameDataInputBuffer))
+    {
+        return false;
+    }
+    return true;
+}
+
 // ⭐ X360 0x823EF4D8 -- LoadingScriptedState::LoadGameState2, scripted stage 3.
 //
 // The console body:
@@ -446,7 +457,7 @@ void LoadingScriptedState::Update()
             // fall through
         case 4:
             gBrnScriptedLoadStage = 4;
-            if (!gpBurnoutGame->mGuiModule.Prepare2(lpGDMInput))
+            if (!LoadGuiModule2(lpGDMInput, lpGDMOutput))
                 break;
             // fall through
         case 5:

@@ -77,10 +77,10 @@ void OnlineBurningHomeRunMode::Start(const StartGameModeParams* lpStartGameModeP
     (void)lpStartGameModeParams;
     (void)lpScoringSystem;
 
-    const GameStateModuleIO::StartNetworkGameEvent*  lpStartNetworkGameEvent  = GetModeManager()->GetNetworkRoundManager()->GetNetworkGameEvent();
-    const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent = GetModeManager()->GetNetworkRoundManager()->GetNetworkRoundEvent();
+    const GameStateModuleIO::StartNetworkGameEvent*  lpStartNetworkGameEvent  = mpModeManager->GetNetworkRoundManager()->GetNetworkGameEvent();
+    const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent = mpModeManager->GetNetworkRoundManager()->GetNetworkRoundEvent();
 
-    const s32 liRoundNumber = GetModeManager()->GetNetworkRoundManager()->GetCurrentRound();
+    const s32 liRoundNumber = mpModeManager->GetNetworkRoundManager()->GetCurrentRound();
 
     mbIsOnline = true;
 
@@ -118,9 +118,9 @@ void OnlineBurningHomeRunMode::Start(const StartGameModeParams* lpStartGameModeP
 
     lpGameModeParams->mbInfiniteBoost = lpStartNetworkGameEvent->GetRedTeamInfiniteBoost();
 
-    GetModeManager()->SetOnlineLandmarks(lpGameModeParams, lpStartNetworkRoundEvent, liRoundNumber);
-    GetModeManager()->SetupOnlineStartingGrid(lpGameModeParams, lpStartNetworkGameEvent->miNumRaceCars, &mRandom, false);
-    GetModeManager()->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkGameEvent);
+    mpModeManager->SetOnlineLandmarks(lpGameModeParams, lpStartNetworkRoundEvent, liRoundNumber);
+    mpModeManager->SetupOnlineStartingGrid(lpGameModeParams, lpStartNetworkGameEvent->miNumRaceCars, &mRandom, false);
+    mpModeManager->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkGameEvent);
 
     miNumCrashesWhenPlayerBecameRunner = 0;
     miNumCrashesAsRunner               = 0;
@@ -212,6 +212,10 @@ void OnlineBurningHomeRunMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* l
     }
 }
 
+// The shortest time between two switches. A named constant: ARTIST loads 1.0f again after the calls (0x82344A70, 0x82344B80),
+// a literal would stay in its register. PROVISIONAL NAME: the function is X360-only.
+static const f32 KF_MIN_TIME_BETWEEN_RUNNER_SWITCHES = 1.0f;
+
 void OnlineBurningHomeRunMode::SwitchBurningHomeRunRunner(::EActiveRaceCarIndex            leOldRunnerRaceCarIndex,
                                                           ::EActiveRaceCarIndex            leNewRunnerRaceCarIndex,
                                                           GameStateModuleIO::OutputBuffer* lpOutputBuffer)
@@ -229,7 +233,7 @@ void OnlineBurningHomeRunMode::SwitchBurningHomeRunRunner(::EActiveRaceCarIndex 
     CGS_ASSERT_AT(mpModeManager->GetScoringSystem() != NULL, "mpModeManager->GetScoringSystem()", CGS_ARTIST_FILE, 249);
     CGS_ASSERT_AT(mpModeManager->GetHUDMessageLogic() != NULL, "mpModeManager->GetHUDMessageLogic()", CGS_ARTIST_FILE, 250);
 
-    if (mfTimeSinceRunnerSwitch >= 1.0f)   // flt_82001C98: the minimum time between two runner switches (ARTIST 0x82344A70)
+    if (mfTimeSinceRunnerSwitch >= KF_MIN_TIME_BETWEEN_RUNNER_SWITCHES)   // flt_82001C98: the minimum time between two runner switches (ARTIST 0x82344A70)
     {
         mpModeManager->GetScoringSystem()->SetPlayerTeam(leOldRunnerRaceCarIndex, GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM);
         mpModeManager->GetScoringSystem()->SetPlayerTeam(leNewRunnerRaceCarIndex, GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM);

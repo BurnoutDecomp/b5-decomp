@@ -227,14 +227,14 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // (`lbz r11, 0(r31); extsb; addi r5, r11, 1`) to size the grid -- rivals plus the player -- so
     // for a stunt race that is exactly one car. lbPushForwards is `li r6,1`.
     lpGameModeParams->SetTrafficLightTriggerId(lpStartGameModeParams->GetTrafficLightTriggerId());
-    GetModeManager()->SetStartingGrid(lpGameModeParams, lpGameModeParams->GetNumRivals() + 1, true);
+    mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->GetNumRivals() + 1, true);
 
     // 0x8233207C..0x82332088. `li r4,7` == E_MODE_STUNT_ATTACK; the caller sign-extends the s8
     // result (`extsb r30, r30` @0x82332240) before using it as a rank index.
     // ARTIST reloads the ModeManager and its progression manager from the mode at every use (0x82332074,
     // 0x8233207C..84, 0x823320B8, 0x823320E4..E8, 0x82332110..18, 0x82332140..4C): no pointer local, DWARF's
     // only local here is liRank (BrnStuntAttackMode.cpp:100).
-    s8 liRank = GetModeManager()->GetProgressionManager()->GetProgressionRankForGameMode(
+    s8 liRank = mpModeManager->GetProgressionManager()->GetProgressionRankForGameMode(
                     GameStateModuleIO::E_MODE_STUNT_ATTACK);
 
     // 0x8233208C..0x8233210C -- three guards, all fired AFTER the call above (the console
@@ -242,8 +242,8 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // field itself (`cmplwi`, its text is the member's name), the next two an accessor's value (`cmpwi`,
     // `addic.` for the profile's address).
     CGS_ASSERT_AT(mpModeManager != 0, "mpModeManager", CGS_ARTIST_FILE, 105);                                          // :105
-    CGS_ASSERT_AT(GetModeManager()->GetProgressionManager() != 0, "mpModeManager->GetProgressionManager()", CGS_ARTIST_FILE, 106); // :106
-    CGS_ASSERT_AT(GetModeManager()->GetProgressionManager()->GetProfile() != 0, "mpModeManager->GetProgressionManager()->GetProfile()", CGS_ARTIST_FILE, 107); // :107
+    CGS_ASSERT_AT(mpModeManager->GetProgressionManager() != 0, "mpModeManager->GetProgressionManager()", CGS_ARTIST_FILE, 106); // :106
+    CGS_ASSERT_AT(mpModeManager->GetProgressionManager()->GetProfile() != 0, "mpModeManager->GetProgressionManager()->GetProfile()", CGS_ARTIST_FILE, 107); // :107
 
     // 0x82332110..0x8233215C. If the profile already carries a target-event record for this
     // event, its stored score (TargetEventScore::miScore @+0x20) is the target; otherwise ask the
@@ -255,7 +255,7 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // BrnStuntAttackMode.cpp:98 to its own rank query at :100, and ARTIST asserts :105..:107), so DWARF lists no
     // local for it. ARTIST calls GetTargetEvent once (0x82332120) and both tests and reads the result.
     const GameStateModuleIO::TargetEventScore* lpTargetEvent =
-        GetModeManager()->GetProgressionManager()->GetProfile()->GetTargetEvent(lpGameModeParams->muEventJunctionID);
+        mpModeManager->GetProgressionManager()->GetProfile()->GetTargetEvent(lpGameModeParams->muEventJunctionID);
 
     // 0x82332160..0x82332184 `fcfid / frsp / stfs 0x68(r31)` -- an s64->f64->f32 conversion of the
     // sign-extended integer target, taken from the arm that produced it.
@@ -266,7 +266,7 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     else
     {
         lpGameModeParams->mfNeedForGold = static_cast<f32>(
-            GetModeManager()->GetProgressionManager()->GetStuntRunScoreTarget(lpGameModeParams, lpStartGameModeParams));
+            mpModeManager->GetProgressionManager()->GetStuntRunScoreTarget(lpGameModeParams, lpStartGameModeParams));
     }
 
     // 0x82332188..0x823321EC -- the start direction. The console loads the 16-byte

@@ -42,6 +42,12 @@ namespace BrnGameState
         // through the component pointer (0x823406F8, 0x823406FC) and calls the base teardown (0x82340700).
         void Destruct();
 
+        // Checks the two interfaces and draws the table.
+        void PreWorldUpdate(const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface,
+                            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusInterface* lpPlayerStatusInterface,
+                            s32 liMaxMultiplier,
+                            bool lbSimTimerAt50Hz);
+
         // @ 0x82337C38 - draw the live chainable-stunt multiplier table for the current mode. Asserts
         // mpScoringSystem is wired; only renders when mbShowChainableStunts is set AND the mode has at
         // least one car (ScoringSystem::muCarsInCurrentMode > 0). Acquires a stack DebugInterface,

@@ -87,7 +87,7 @@ void OnlineRaceMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
 
     // Only recompute the time limit while the race is actually in progress: ModeManager::IsInProgress, which the
     // unity inlines (ARTIST 0x82330ED0: the current mode's state word == E_GMS_IN_PROGRESS).
-    if (GetModeManager()->IsInProgress())
+    if (mpModeManager->IsInProgress())
     {
         // Find the earliest (smallest positive) finish time across all active-race-car slots: the
         // race winner's time. Slots that have not finished report a zero finish time and are skipped.
@@ -110,7 +110,7 @@ void OnlineRaceMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
         // (ARTIST 0x82022E34; the non-const SetTimeLimitSeconds goes through the ModeManager's own object).
         if (lfWinnersTime < KF_ONLINE_RACE_TIME_LIMIT_SECONDS)
         {
-            GetModeManager()->GetScoringSystem()->SetTimeLimitSeconds(lfWinnersTime + 20.0f);
+            mpModeManager->GetScoringSystem()->SetTimeLimitSeconds(lfWinnersTime + 20.0f);
         }
     }
 }
@@ -138,7 +138,7 @@ f32 OnlineRaceMode::GetOutroTimeout() const
 {
     // The module is read from the ModeManager twice (the assert's test, ARTIST 0x82330FF0, then the call's `this`,
     // 0x8233101C): the ModeManager's player-index lookup, inlined, with its assert on BrnModeManager.cpp:5700.
-    const EActiveRaceCarIndex leLocalPlayerActiveRaceCarIndex = GetModeManager()->GetLocalPlayerActiveRaceCarIndex();
+    const EActiveRaceCarIndex leLocalPlayerActiveRaceCarIndex = mpModeManager->GetLocalPlayerActiveRaceCarIndex();
     CGS_ASSERT_AT(leLocalPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
                "leLocalPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_BRNONLINERACEMODE_FILE, 268);
 
@@ -153,7 +153,7 @@ f32 OnlineRaceMode::GetOutroTimeout() const
          leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
          leActiveRaceCarIndex++)
     {
-        const f32 lfFinishTime = GetModeManager()->GetScoringSystem()->GetFinishTime(leActiveRaceCarIndex).GetFloatVal();
+        const f32 lfFinishTime = mpModeManager->GetScoringSystem()->GetFinishTime(leActiveRaceCarIndex).GetFloatVal();
         if (lfWinnersTime == 0.0f || (lfFinishTime > 0.0f && lfFinishTime < lfWinnersTime))
         {
             lfWinnersTime = lfFinishTime;
@@ -162,7 +162,7 @@ f32 OnlineRaceMode::GetOutroTimeout() const
 
     // The local player's own finish time.
     const f32 lfLocalPlayersTime =
-        GetModeManager()->GetScoringSystem()->GetFinishTime(leLocalPlayerActiveRaceCarIndex).GetFloatVal();
+        mpModeManager->GetScoringSystem()->GetFinishTime(leLocalPlayerActiveRaceCarIndex).GetFloatVal();
 
     // If the local player has finished, the outro hold scales with how close they finished to the
     // winner (25.0 s, ARTIST 0x82004FD8, less the gap). If they have not finished, return the fixed 5.0 s
@@ -211,9 +211,9 @@ void OnlineRaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
 {
     (void)lpScoringSystem;
 
-    const GameStateModuleIO::StartNetworkGameEvent*  lpStartNetworkRaceEvent  = GetModeManager()->GetNetworkRoundManager()->GetNetworkGameEvent();
-    const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent = GetModeManager()->GetNetworkRoundManager()->GetNetworkRoundEvent();
-    const s32  liCurrentRound = GetModeManager()->GetNetworkRoundManager()->GetCurrentRound();
+    const GameStateModuleIO::StartNetworkGameEvent*  lpStartNetworkRaceEvent  = mpModeManager->GetNetworkRoundManager()->GetNetworkGameEvent();
+    const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent = mpModeManager->GetNetworkRoundManager()->GetNetworkRoundEvent();
+    const s32  liCurrentRound = mpModeManager->GetNetworkRoundManager()->GetCurrentRound();
     const bool lbIsFirstRound = (liCurrentRound == 0);
 
     mbIsOnline = true;
@@ -234,7 +234,7 @@ void OnlineRaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
     CGS_ASSERT_AT(lpStartNetworkRoundEvent->miNumLandmarksInRound > 0,
                   "lpStartNetworkRoundEvent->miNumLandmarksInRound > 0", CGS_ARTIST_BRNONLINERACEMODE_FILE, 85);
 
-    const BrnTrigger::Landmark* lpFirstCheckpoint = GetModeManager()->GetTriggerData()->GetLandmarkFromRegionIndex(
+    const BrnTrigger::Landmark* lpFirstCheckpoint = mpModeManager->GetTriggerData()->GetLandmarkFromRegionIndex(
         lpStartNetworkRoundEvent->maLandmarks[0]);
 
     lpGameModeParams->SetTrafficLightTriggerId(GetBestStartGridID(lpStartNetworkRoundEvent->mLightTriggerID,
@@ -261,13 +261,13 @@ void OnlineRaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
         lpGameModeParams->maePlayerTeam[liPlayer] = static_cast<EPlayerTeam_Stub>(lpStartNetworkRaceEvent->maePlayerTeam[liPlayer]);
     }
 
-    GetModeManager()->SetOnlineLandmarks(lpGameModeParams, lpStartNetworkRoundEvent, liCurrentRound);
+    mpModeManager->SetOnlineLandmarks(lpGameModeParams, lpStartNetworkRoundEvent, liCurrentRound);
 
     // The first round shuffles the grid; later rounds line up by the standings so far
     // (`cntlzw r11, r27 / extrwi r7, r11, 1,26` == first-round flag negated).
-    GetModeManager()->SetupOnlineStartingGrid(lpGameModeParams, lpStartNetworkRaceEvent->miNumRaceCars,
+    mpModeManager->SetupOnlineStartingGrid(lpGameModeParams, lpStartNetworkRaceEvent->miNumRaceCars,
                                               &mRandom, !lbIsFirstRound);
-    GetModeManager()->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkRaceEvent);
+    mpModeManager->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkRaceEvent);
 }
 
 // ===========================================================================
@@ -294,7 +294,7 @@ LightTriggerId OnlineRaceMode::GetBestStartGridID(LightTriggerId             lLi
     s32 liBestLightIndex = -1;
     f32 lfMinAngleFound  = rw::math::fpu::MAX_FLOAT;   // 0x82020AFC
 
-    const BrnTraffic::TrafficData* lpTrafficData = GetModeManager()->GetTrafficData();
+    const BrnTraffic::TrafficData* lpTrafficData = mpModeManager->GetTrafficData();
     const BrnTraffic::Hull* lpHull = lpTrafficData->GetHull(lLightTriggerID.GetHull());
     const u8 luJunctionIndex = lpHull->mpaLightTriggerJunctionLookup[lLightTriggerID.GetLightTriggerIndex()];
 

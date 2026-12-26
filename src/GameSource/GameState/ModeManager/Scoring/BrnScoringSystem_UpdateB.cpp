@@ -618,7 +618,8 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
     // ------------------------------------------------------------------------
     // Gather live car slots into the typed online stunt table after expiring old chains.
     void ScoringSystem::UpdateOnlineStuntModeScorePreWorld(s32 liCurrentTimeMs,
-                                                           CgsModule::VariableEventQueue<13312, 16>* lpOutputActionQueue)
+                                                           CgsModule::VariableEventQueue<13312, 16>* lpOutputActionQueue,
+                                                           bool lbStuntChallengeActive)
     {
         CgsContainers::Array<GameStateModuleIO::ChainableMultiplierInfo, 8> laChainableMultipliers;
         laChainableMultipliers.Clear();

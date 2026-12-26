@@ -52,10 +52,10 @@ void OnlineRoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     (void)lpStartGameModeParams;
     (void)lpScoringSystem;
 
-    const GameStateModuleIO::StartNetworkGameEvent*  lpStartNetworkGameEvent  = GetModeManager()->GetNetworkRoundManager()->GetNetworkGameEvent();
-    const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent = GetModeManager()->GetNetworkRoundManager()->GetNetworkRoundEvent();
+    const GameStateModuleIO::StartNetworkGameEvent*  lpStartNetworkGameEvent  = mpModeManager->GetNetworkRoundManager()->GetNetworkGameEvent();
+    const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent = mpModeManager->GetNetworkRoundManager()->GetNetworkRoundEvent();
 
-    const s32 liRoundNumber = GetModeManager()->GetNetworkRoundManager()->GetCurrentRound();
+    const s32 liRoundNumber = mpModeManager->GetNetworkRoundManager()->GetCurrentRound();
 
     mbIsOnline = true;
 
@@ -89,12 +89,12 @@ void OnlineRoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
         mRandom.SetSeed(lpStartNetworkGameEvent->muRandomSeedForGame);
     }
 
-    GetModeManager()->SetOnlineRoadRageTeamsGameParams(lpGameModeParams, lpStartNetworkGameEvent, liRoundNumber);
+    mpModeManager->SetOnlineRoadRageTeamsGameParams(lpGameModeParams, lpStartNetworkGameEvent, liRoundNumber);
 
     lpGameModeParams->mbInfiniteBoost = lpStartNetworkGameEvent->GetRedTeamInfiniteBoost();
 
-    GetModeManager()->SetOnlineLandmarks(lpGameModeParams, lpStartNetworkRoundEvent, liRoundNumber);
-    GetModeManager()->SetupOnlineStartingGrid(lpGameModeParams, lpStartNetworkGameEvent->miNumRaceCars, &mRandom, false);
-    GetModeManager()->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkGameEvent);
+    mpModeManager->SetOnlineLandmarks(lpGameModeParams, lpStartNetworkRoundEvent, liRoundNumber);
+    mpModeManager->SetupOnlineStartingGrid(lpGameModeParams, lpStartNetworkGameEvent->miNumRaceCars, &mRandom, false);
+    mpModeManager->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkGameEvent);
 }
 }

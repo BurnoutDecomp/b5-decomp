@@ -142,6 +142,10 @@ protected:
     // not read it (@0x823EF4D8); it had been dropped from our signature entirely, which is
     // the kind of quiet divergence that makes a later diff against the asm confusing.
     // Restored 2026-08-16 (boot audit F-P6-15).
+    // Stage 4: the GUI module's second prepare. ARTIST has no copy: Update holds the call and the bool built from its result
+    // (0x823F25EC..0x823F2614). PROVISIONAL NAME, after LoadGameState2: PS3 has no such stage.
+    bool LoadGuiModule2(BrnResource::GameDataIO::InputBuffer* lpGameDataInputBuffer,
+                        const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutputBuffer);
     bool LoadGameState2(BrnResource::GameDataIO::InputBuffer* lpGameDataInputBuffer,
                         const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutputBuffer);
 

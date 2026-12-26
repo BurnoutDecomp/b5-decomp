@@ -174,7 +174,7 @@ namespace BrnHW
 
         // ARTIST823C1290 receives the genuine hardware receiver in r3 and the
         // allocator list in r4. The receiver is unused by this member body.
-        int PrepareMassiveMemory(const BrnResource::GameDataIO::AllocatorList* lpAllocatorList);
+        bool PrepareMassiveMemory(const BrnResource::GameDataIO::AllocatorList* lpAllocatorList);
         bool HasGameBeenRebootedDueToInvite();
     };
 

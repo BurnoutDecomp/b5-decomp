@@ -130,7 +130,7 @@ bool OnlineStuntRunMode::ShouldFinish(ScoringSystem* lpScoringSystem)
             // Skip the winning team unless the mode is ending (E_MODE_ONLINE_MODE_END == 17). The
             // X360 reads the current mode type off the ModeManager (+0xD94).
             if (leEnumIndex == liWinnerTeam
-                && GetModeManager()->GetCurrentGameModeType() != GameStateModuleIO::E_MODE_ONLINE_MODE_END)
+                && mpModeManager->GetCurrentGameModeType() != GameStateModuleIO::E_MODE_ONLINE_MODE_END)
             {
                 continue;
             }
@@ -189,9 +189,9 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // against; ARTIST loads the manager once into a callee-saved register (0x82339E90 / 0x82339E98 `lwz r11,0xA0(r29) /
     // lwz r31,0x6D64(r11)`) and reads the event and the round counters through it. The three online siblings that
     // DWARF covers (Race / RoadRage / BurningHomeRun) carry no such local and call
-    // GetModeManager()->GetNetworkRoundManager() per use; here that form gives 92.7 (1,400 B) against 93.3
+    // mpModeManager->GetNetworkRoundManager() per use; here that form gives 92.7 (1,400 B) against 93.3
     // (1,404 B = ARTIST's size) with the local.
-    const NetworkRoundManager* lpNetworkRoundManager = GetModeManager()->GetNetworkRoundManager();
+    const NetworkRoundManager* lpNetworkRoundManager = mpModeManager->GetNetworkRoundManager();
     const GameStateModuleIO::StartNetworkGameEvent* lpStartNetworkGameEvent =
         lpNetworkRoundManager->GetNetworkGameEvent();
 
@@ -290,9 +290,9 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->muJunctionID      = lpStartGameModeParams->GetJunctionID();
 
     // Lay the grid out with the shuffle and place the online cars.
-    GetModeManager()->SetupOnlineStartingGrid(lpGameModeParams, lpStartNetworkGameEvent->miNumRaceCars,
+    mpModeManager->SetupOnlineStartingGrid(lpGameModeParams, lpStartNetworkGameEvent->miNumRaceCars,
                                               &mRandom, false);
-    GetModeManager()->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkGameEvent);
+    mpModeManager->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkGameEvent);
 
     // Arm the countdown timer.
     mfTimeRemaining    = KF_STUNT_RUN_TIME_SECONDS;    // *(this+240) = flt_82CDB7B8, read first (0x8233A3D4)
@@ -320,7 +320,7 @@ LightTriggerId OnlineStuntRunMode::GetBestStartGridID(LightTriggerId lLightTrigg
     s32 liBestLightIndex = -1;
     f32 lfMinAngleFound  = rw::math::fpu::MAX_FLOAT;   // 0x82020AFC
 
-    const BrnTraffic::TrafficData* lpTrafficData = GetModeManager()->GetTrafficData();
+    const BrnTraffic::TrafficData* lpTrafficData = mpModeManager->GetTrafficData();
     const BrnTraffic::Hull* lpHull = lpTrafficData->GetHull(lLightTriggerID.GetHull());
     const u8 luJunctionIndex = lpHull->mpaLightTriggerJunctionLookup[lLightTriggerID.GetLightTriggerIndex()];
 

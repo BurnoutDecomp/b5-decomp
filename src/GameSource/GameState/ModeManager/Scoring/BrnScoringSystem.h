@@ -671,7 +671,8 @@ namespace BrnGameState
         // Per-frame pre-world step driving the online stunt scorer's PreWorldUpdate (reconciled
         // AddEvent-queue signature). VariableEventQueue<13312,16> is forward-declared via the stunt header.
         void UpdateOnlineStuntModeScorePreWorld(s32 liCurrentTimeMs,
-                                                CgsModule::VariableEventQueue<13312, 16>* lpOutputActionQueue); // 0x8234CE48
+                                                CgsModule::VariableEventQueue<13312, 16>* lpOutputActionQueue,
+                                                bool lbStuntChallengeActive); // 0x8234CE48; the last one is passed (r6, 0x82353C60) and never read
 
         // ===== points leader / loser / standings (declare-only -- search) =====
         BrnNetwork::NetworkPlayerID GetPointsLeader() const;                                  // :868 / 0x82312648

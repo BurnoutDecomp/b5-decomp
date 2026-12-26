@@ -291,35 +291,18 @@ namespace BrnGameState
         return KF_STUNT_TYPE_MINIMUM_LEVEL;
     }
 
-    // ------------------------------------------------------------------------
-    // StuntModeScoring::UpdateBufferedScore  (X360 0x8232C118)
-    // ------------------------------------------------------------------------
-    // The score-banking heart of the per-frame pass. When there is pending score and the bank gate
-    // (ShouldBankScore) opens, it counts down the pending-score timer; once the timer elapses it
-    // commits the buffered combo into a "recent stunt" record (mRecentStunt), computes the combo
-    // multiplier via the virtual CalculateMultiplier, banks the multiplied score into the current
-    // score, arms the stunt-info HUD event (mbStuntInfoEventPending), and resets the buffer. When
-    // there is no pending score and no stunt is in progress, it just zeroes the per-frame rating
-    // state.
-    //
-    // X360 (0x8232C118): the SPIN / BARREL-ROLL committal uses VMX lane math over the Vector3
-    // mStuntRollInProgress (this+0x40):
-    //   * lane 1 (.y) -> flat-spin: score = lane1 * (reverseTakeoffMult or 1.0) * KF_STUNT_ATTACK_SCORE_PER_DEGREE_SPUN
-    //                    when muStuntTypesInProgress bit 0 set; the awesome-flat-spin case
-    //                    (muAwesomeStuntTypesInProgress bit 0) also counts flat spins:
-    //                    muFlatSpins = floor(lane1 * KF_FLAT_SPIN_DEGREES_PER_SPIN + bias), asserted >= 1.
-    //   * lane 2 (.z) -> barrel-roll, symmetric, stunt type 1, muBarrelRolls.
-    // The reverse-takeoff multiplier is gated on muStuntTypesInProgress bit 14 ((v>>14)&1).
-    //
-    // The float MAGNITUDES (KF_FLAT_SPIN_*, KF_BARREL_ROLL_*, the spin/roll degree divisors and the
-    // floor-rounding bias) are RECOVERED from the X360 rodata -- see the file-scope constant block
-    // for the per-constant VAs. The VMX lane->degree mapping is pinned by the two divisor loads:
-    // 0x8232C2EC (flt_8202616C, 1/180) follows `vspltw v0,v0,1` == the Y/spin lane, and 0x8232C41C
-    // (flt_82004920, 1/360) follows `vspltw v0,v0,2` == the Z/roll lane. The CalculateMultiplier
-    // call dispatches through the X360 vtable slot +0x24; here it is called BY NAME (it is declared
-    // virtual in the committed home, so the C++ call binds polymorphically without the vtable ORDER
-    // being reconstructed).
-    void StuntModeScoring::UpdateBufferedScore(f32 lfDelta)
+    // DWARF BrnStuntModeScoring.cpp (PS3 0x1CD2A8, lines 923 to 931). ARTIST has no copy: every caller holds the test on a
+    // materialised bool, 1.0f first (0x8232C258..0x8232C26C, 0x8232C80C..0x8232C824).
+    f32 StuntModeScoring::GetTakeOffMultiplier() const
+    {
+        return !((muStuntTypesInProgress & (1u << E_STUNT_TYPE_REVERSE_TAKEOFF)) ? true : false)
+                   ? 1.0f
+                   : KF_STUNT_ATTACK_REVERSE_TAKEOFF_SCORE_MULTIPLIER;
+    }
+
+    // 0x8232C118, DWARF BrnStuntModeScoring.cpp:296: turns the stunt in progress into mRecentStunt once the pending score has
+    // waited long enough, banks its multiplier and score, and clears the pending state.
+    void StuntModeScoring::UpdateBufferedScore(f32 lfSimTimeStep)
     {
         CGS_ASSERT_AT(!mbRecentStunt, "!mbRecentStunt", CGS_ARTIST_FILE, 373);
 
@@ -327,129 +310,90 @@ namespace BrnGameState
         {
             if (ShouldBankScore())
             {
-                // Count down the pending-score timer; arm it from the NOT_STARTED sentinel first.
                 if (mfPendingScoreTimer >= KF_PENDING_SCORE_TIMER_NOT_STARTED)
                 {
                     mfPendingScoreTimer = KF_PENDING_SCORE_PENDING_TIME;
                 }
-                const f32 lfTimerAfter = mfPendingScoreTimer - lfDelta;
-                mfPendingScoreTimer = lfTimerAfter;
 
-                if (lfTimerAfter <= 0.0f)
+                mfPendingScoreTimer -= lfSimTimeStep;
+
+                if (mfPendingScoreTimer <= 0.0f)
                 {
-                    // The pending window has elapsed: commit the buffered combo into mRecentStunt.
-                    // ARTIST re-seeds the record word by word, including its opaque trailing
-                    // halfwords at StuntInfo+0x14/+0x16 (scorer+0x7C/+0x7E); the score and
-                    // multiplier words are NOT cleared here (each banking arm below writes its own).
-                    mRecentStunt.muFlatSpins      = 0;
-                    mRecentStunt.muBarrelRolls    = 0;
-                    mRecentStunt.mu16X360Tail14   = 0;
-                    mRecentStunt.mu16X360Tail16   = 0;
+                    mRecentStunt.Clear();
                     mRecentStunt.muStuntTypes        = muStuntTypesInProgress;
                     mRecentStunt.muAwesomeStuntTypes = muAwesomeStuntTypesInProgress;
-
+                    mRecentStunt.muFlatSpins         = 0;
+                    mRecentStunt.muBarrelRolls       = 0;
                     CGS_ASSERT_AT(mRecentStunt.muStuntTypes != 0, "mRecentStunt.muStuntTypes != 0", CGS_ARTIST_FILE, 395);
-
-                    // The reverse-takeoff bonus multiplier is applied to spin/roll banking when the
-                    // REVERSE_TAKEOFF bit (bit 14) of muStuntTypesInProgress is set.
-                    const bool lbReverseTakeoff = ((muStuntTypesInProgress >> 14) & 1u) != 0;
-                    const f32  lfTakeoffMult =
-                        lbReverseTakeoff ? KF_STUNT_ATTACK_REVERSE_TAKEOFF_SCORE_MULTIPLIER : 1.0f;
 
                     if (mbValidStunt)
                     {
-                        // ---- Flat-spin (stunt type 0) ----
-                        if ((mRecentStunt.muStuntTypes & 0x01u) != 0)
+                        // Bit 14 is the reverse take-off. The counts are floors of the turn plus a half: DWARF names
+                        // fpu::Round<VecFloat> and FastFloatToInt32<VecFloat>, ARTIST rounds in the vector unit (vrfim).
+                        if (mRecentStunt.muStuntTypes & 0x01u)
                         {
-                            const f32 lfSpinDegrees = rw::math::vpu::GetY(mStuntRollInProgress);  // VMX lane 1
-                            const f32 lfSpinScore   =
-                                KF_STUNT_ATTACK_SCORE_PER_DEGREE_SPUN * (lfTakeoffMult * lfSpinDegrees);
-                            UpdateScore(lfSpinScore, static_cast<EStuntType>(0), false);
-
-                            if ((mRecentStunt.muAwesomeStuntTypes & 0x01u) != 0)
+                            UpdateScore(GetTakeOffMultiplier() * KF_STUNT_ATTACK_SCORE_PER_DEGREE_SPUN * mStuntRollInProgress.Y(),
+                                        static_cast<EStuntType>(0), false);
+                            if (mRecentStunt.muAwesomeStuntTypes & 0x01u)
                             {
-                                // muFlatSpins = floor(spinDegrees * (1/180) + bias) (vmaddfp+vrfim).
-                                const f32 lfSpins =
-                                    lfSpinDegrees * 0.0055555557f + 0.5f;   // 0x8202616C == 1/180
-                                mRecentStunt.muFlatSpins =
-                                    static_cast<u16>(static_cast<s32>(lfSpins));
+                                mRecentStunt.muFlatSpins = static_cast<u16>(static_cast<s32>(
+                                    rw::math::vpu::Floor(mStuntRollInProgress.Y() / 180.0f + 0.5f).GetFloat()));
                                 CGS_ASSERT_AT(mRecentStunt.muFlatSpins >= 1, "mRecentStunt.muFlatSpins >= 1", CGS_ARTIST_FILE, 408);
                             }
                         }
 
-                        // ---- Barrel-roll (stunt type 1) ----
-                        if ((mRecentStunt.muStuntTypes & 0x02u) != 0)
+                        if (mRecentStunt.muStuntTypes & 0x02u)
                         {
-                            const f32 lfRollDegrees = rw::math::vpu::GetZ(mStuntRollInProgress);  // VMX lane 2
-                            const f32 lfRollScore   =
-                                (lfTakeoffMult * lfRollDegrees) * KF_STUNT_ATTACK_SCORE_PER_DEGREE_ROLLED;
-                            UpdateScore(lfRollScore, static_cast<EStuntType>(1), false);
-
-                            if ((mRecentStunt.muAwesomeStuntTypes & 0x02u) != 0)
+                            UpdateScore(GetTakeOffMultiplier() * KF_STUNT_ATTACK_SCORE_PER_DEGREE_ROLLED * mStuntRollInProgress.Z(),
+                                        static_cast<EStuntType>(1), false);
+                            if (mRecentStunt.muAwesomeStuntTypes & 0x02u)
                             {
-                                const f32 lfRolls =
-                                    lfRollDegrees * 0.0027777778f + 0.5f;   // 0x82004920 == 1/360
-                                mRecentStunt.muBarrelRolls =
-                                    static_cast<u16>(static_cast<s32>(lfRolls));
+                                mRecentStunt.muBarrelRolls = static_cast<u16>(static_cast<s32>(
+                                    rw::math::vpu::Floor(mStuntRollInProgress.Z() / 360.0f + 0.5f).GetFloat()));
                                 CGS_ASSERT_AT(mRecentStunt.muBarrelRolls >= 1, "mRecentStunt.muBarrelRolls >= 1", CGS_ARTIST_FILE, 420);
                             }
                         }
 
-                        // Bank the combo: round the non-guaranteed pot down to a multiple of 100,
-                        // store it as the recent-stunt score, then call BankMultiplier (X360 vtable
-                        // slot +0x24, one StuntInfo* arg) which fills mRecentStunt.miStuntMultiplier
-                        // (internally via CalculateMultiplier) and returns the multiplier; arm the
-                        // HUD event. (The asm dispatches BankMultiplier virtually; the committed home
-                        // declares it non-virtual -- a vtable-ORDER detail, not a call-correctness one.)
-                        const s32 liBankedScore = 100 * (static_cast<s32>(mfPendingNonGuaranteedScore) / 100);
-                        mRecentStunt.miStuntScore = liBankedScore;
+                        mRecentStunt.miStuntScore = static_cast<s32>(mfPendingNonGuaranteedScore) / 100 * 100;
                         BankMultiplier(&mRecentStunt);
 
-                        mbRecentStunt = (mRecentStunt.miStuntScore > 0);
-                        // Arm the stunt-info HUD event when there are any awesome stunt types.
-                        mbStuntInfoEventPending = (mRecentStunt.muAwesomeStuntTypes != 0);
+                        mbRecentStunt           = mRecentStunt.miStuntScore > 0;
+                        mbStuntInfoEventPending = mRecentStunt.muAwesomeStuntTypes > 0;
 
                         CGS_ASSERT_AT(mbComboInProgress, "mbComboInProgress", CGS_ARTIST_FILE, 435);
-
                         if (mbRecentStunt)
                         {
-                            // Accumulate the banked score + multiplier into the running combo.
-                            miComboMultiplier += mRecentStunt.miStuntMultiplier;
                             mfComboScore      += static_cast<f32>(mRecentStunt.miStuntScore);
+                            miComboMultiplier += mRecentStunt.miStuntMultiplier;
                         }
                     }
-                    else if ((mRecentStunt.muStuntTypes & 0xC0000u) != 0)
+                    else if (mRecentStunt.muStuntTypes & 0xC0000u)
                     {
-                        // Non-air banking path (stunt types 18/19 bits): bank with no multiplier.
-                        mRecentStunt.miStuntScore     = 0;
+                        mRecentStunt.miStuntScore      = 0;
                         mRecentStunt.miStuntMultiplier = 0;
-                        mbRecentStunt = true;
+                        mbRecentStunt                  = true;
                     }
 
-                    // Fold the guaranteed pending pot into the combo score, tidy it, and reset the
-                    // buffer (clear the in-progress/awesome type masks + pending pots + timer +
-                    // the Vector3 roll accumulator at this+0x40).
                     mfComboScore += mfPendingGuaranteedScore;
                     mfComboScore  = TidyStuntScore(mfComboScore);
 
-                    muStuntTypesInProgress        = 0;
-                    muAwesomeStuntTypesInProgress = 0;
                     mfPendingGuaranteedScore      = 0.0f;
                     mfPendingNonGuaranteedScore   = 0.0f;
                     mfPendingScoreTimer           = KF_PENDING_SCORE_TIMER_NOT_STARTED;
-                    mStuntRollInProgress.SetZero();   // stvx128 v0(zero), this+0x40
+                    mStuntRollInProgress.SetZero();
+                    muStuntTypesInProgress        = 0;
+                    muAwesomeStuntTypesInProgress = 0;
                 }
             }
         }
         else if (!mbStuntInProgress)
         {
-            // No pending score and no stunt in progress: zero the per-frame rating state.
-            mStuntRollInProgress.SetZero();   // stvx128 v0(zero), this+0x40
+            mStuntRollInProgress.SetZero();
             muStuntTypesInProgress        = 0;
             muAwesomeStuntTypesInProgress = 0;
-            for (s32 liType = 0; liType < 18; ++liType)
+            for (s32 liIndex = 0; liIndex < 18; ++liIndex)
             {
-                mStuntTypeInfo[liType].mfScore = 0.0f;   // asm: 18-wide stride-16 zero of .mfScore (+8)
+                mStuntTypeInfo[liIndex].mfScore = 0.0f;
             }
         }
     }

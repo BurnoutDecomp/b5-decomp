@@ -6222,32 +6222,36 @@ void ModeManager::HandleOnlineTeamCheckForModeFinished()
 //   :1549), 0, 0}) @0x82328BB8: the local player "timed out" unless it is on the blue team.
 void ModeManager::HandleOnlineBurningHomeRunCheckForModeFinished()
 {
-    ScoringSystem* lpScoringSystem = GetScoringSystem();
+    bool                                       lbLocalPlayerTimedOut;   // DWARF BrnModeManager.cpp:4430
+    EActiveRaceCarIndex                        leLocalPlayerRaceCarIndex;       // :4431
+    ScoringSystem*                             lpScoringSystem = GetScoringSystem();   // :4432
+    EActiveRaceCarIndex                        leRaceCarIndex;                  // :4434
+    s32                                        liNumActiveCars;                 // :4435
+
     CGS_ASSERT_AT(lpScoringSystem != NULL, "lpScoringSystem != NULL", CGS_ARTIST_FILE, 4616);
 
-    const s32 liNumActiveCars = lpScoringSystem->GetNumberOfActiveCars();
+    liNumActiveCars = lpScoringSystem->GetNumberOfActiveCars();
     if (liNumActiveCars > 0)
     {
+        // The first car with no checkpoint left ends the run; the local player times out unless on the blue team.
         for (EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
              leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; leGlobalRaceCarIndex++)
         {
             if (CountCheckpointsRemaining(leGlobalRaceCarIndex) == 0)
             {
-                // ARTIST hands the slot over AS the network player id (0x82328B18).
-                const EActiveRaceCarIndex leRaceCarIndex = mpGameStateModule->GetActiveRaceCarIndex(
-                    static_cast<BrnNetwork::NetworkPlayerID>(leGlobalRaceCarIndex));
+                leRaceCarIndex = mpGameStateModule->GetActiveRaceCarIndex(leGlobalRaceCarIndex);
                 if (leRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                 {
                     lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->SetCompletedBurningHomeRun(true);
 
-                    const EActiveRaceCarIndex leLocalPlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
-                    bool lbLocalPlayerTimedOut = false;
+                    leLocalPlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
+                    lbLocalPlayerTimedOut = false;
                     if (lpScoringSystem->GetPlayerTeam(leLocalPlayerRaceCarIndex) != GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
                     {
                         lbLocalPlayerTimedOut = true;
                     }
 
-                    GameStateModuleIO::PlayerFinishedModeEvent lPlayerFinishedModeEvent;
+                    GameStateModuleIO::PlayerFinishedModeEvent lPlayerFinishedModeEvent;   // :4472
                     lPlayerFinishedModeEvent.mbTimedOut          = lbLocalPlayerTimedOut;
                     lPlayerFinishedModeEvent.mbCarDestroyed      = false;
                     lPlayerFinishedModeEvent.mbCrossedFinishLine = false;
@@ -6360,392 +6364,151 @@ namespace BrnGameState
 extern s32 miPreWorldUpdatePM;
 extern s32 miPostWorldUpdatePM;
 
-// The idiom both bodies below re-evaluate at every gate: `lwz r11, 0x28(mode); addi r11, r11, -2;
-// cntlzw; extrwi r11, r11, 1, 26` -- i.e. (mode != NULL && mode->GetCurrentState() == E_GMS_IN_PROGRESS).
-// PreWorldUpdate spells it out three times and PostWorldUpdate SIX (0x8234AC1C, 0x8234AC8C,
-// 0x8234ADB4, 0x8234AE30, 0x8234AFA4, 0x8234B08C), each one a FRESH load of mpCurrentGameMode and a
-// fresh read of +0x28. Kept as a re-evaluated call rather than one hoisted local on purpose: the
-// mode's own PostWorldUpdate (vtable slot 3) runs between the first two sites and can move the
-// state, so caching it once would be a behaviour change the console does not make.
-static bool
-IsGameModeInProgress(const GameMode* lpGameMode)
-{
-    return (lpGameMode != NULL) &&
-           (lpGameMode->GetCurrentState() == GameStateModuleIO::E_GMS_IN_PROGRESS);
-}
-
-// ⭐⭐ THE SAME IDIOM FOR IsOnline, AND IT IS NOT DEFENSIVE PADDING -- IT IS THE CONSOLE'S
-// (added 2026-08-29, drive-away round, after this exact omission crashed the build).
-// `lwz r11, 0xD98(r31); cmplwi r11, 0; beq -> r11 = 0; else lbz r11, 0xAC(r11)` -- the null-safe
-// IsOnline() the X360 emits at EVERY use, the same shape ExitCurrentMode's banner already quotes.
-// PreWorldUpdate reads mpCurrentGameMode SIX times after it calls UpdateCurrentMode (0x82353A00,
-// 0x82353AA0, 0x82353D04, 0x82353D90, 0x82353F10, 0x82353F38) and null-tests it on every one.
-//
-// ⛔⛔ WHY A SINGLE `if (mpCurrentGameMode != NULL)` AT THE TOP OF THE BLOCK IS NOT EQUIVALENT,
-// MEASURED NOT ARGUED. UpdateCurrentMode's exit gate calls ExitCurrentMode, which sets
-// mpCurrentGameMode = NULL -- so the pointer can go null IN THE MIDDLE of this function, and the
-// compiler must (correctly) re-load it after the opaque call. The two bare `mpCurrentGameMode->`
-// derefs that used to sit below compiled to
-//     mov rax, [rdi+0x1340] ; cmp byte [rax+0x140], 0
-// and took an ACCESS VIOLATION reading 0x140 on the first run in which an event was ever actually
-// torn down (ModeManager::PreWorldUpdate+0x109, 2026-08-29). The crash was unreachable before only
-// because ResultsAccept was parked and no offline event had ever reached ExitCurrentMode.
-// ⇒ The re-evaluation is load-bearing, exactly as IsGameModeInProgress's banner above already
-// said about ITS three sites. Do not hoist either of them into a local.
-static bool
-IsGameModeOnline(const GameMode* lpGameMode)
-{
-    return (lpGameMode != NULL) && lpGameMode->IsOnline();
-}
-
-// ==============================================================================================
-// ModeManager::PreWorldUpdate -- X360 0x823537B8
-// ==============================================================================================
-// Console call order, verbatim from the asm:
-//   PerfMonCpu::StartMonitor(miPreWorldUpdatePM)
-//   mpGameActionQueue = lpGameActionQueue                                     (+0x6D68)
-//   mTimerStatusInterface = lrTimerStatusInterface                            (+0x6DA0, 2 x 24 B)
-//   mePlayerActiveRaceCarIndex / mePlayerGlobalRaceCarIndex                   (+0x8038 / +0x803C)
-//   if (mpCurrentGameMode) { UpdateCurrentMode; <online results sweep>;
-//                            UpdateNetworkPlayerResults; UpdatePaybackTakedowns;
-//                            mfTimeInMode += dt; mfTimeInOnline += dt or 0 }
-//   else                   { mfTimeInOnline = 0; mfTimeInFreeBurn += dt or 0 }
-//   <the per-mode stunt-scorer pre-world fork>
-//   ChallengeManager::PreWorldUpdate
-//   TransmitCheckPointDistancesToFinishLine / ...CheckPointsReached / ...FinishReached
-//   HUDMessageLogic::PreWorldUpdate
-//   mbEventJustFinished = 0; the two consume-and-clear latches
-//   the ShouldFinish / ShouldExit ladder
-//   publish the game-mode output block; roll the previous type/state; mpGameActionQueue = 0
-//   ScoringSystemDebugComponent::DebugRenderChainableStunts
-//   PerfMonCpu::StopMonitor(miPreWorldUpdatePM)
-// ==============================================================================================
+// 0x823537B8, DWARF BrnModeManager.cpp:528.
 void
-ModeManager::PreWorldUpdate(GameStateModuleIO::OutputBuffer*              lpOutputBuffer,
-                            const GameStateModuleIO::PreWorldInputBuffer* lpPreWorldInputBuffer,
-                            const CgsSystem::TimerStatusInterface&        lrTimerStatusInterface,
+ModeManager::PreWorldUpdate(GameStateModuleIO::OutputBuffer*              lpOutput,
+                            const GameStateModuleIO::PreWorldInputBuffer* lpInput,
+                            const CgsSystem::TimerStatusInterface&        lTimerStatusInterface,
                             ::EActiveRaceCarIndex                         lePlayerActiveRaceCarIndex,
                             ::EGlobalRaceCarIndex                         lePlayerGlobalRaceCarIndex,
-                            bool                                          lbIsOnline,
-                            GameStateModuleIO::GameActionQueue*           lpGameActionQueue,
-                            const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalRaceCarOutput,
-                            const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarOutput,
-                            bool                                          lbPaused)
+                            bool                                          lbAllCarsReady,
+                            GameStateModuleIO::GameActionQueue*           lpOutputGameActionQueue,
+                            const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalCarInterface,
+                            const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface,
+                            bool                                          lbTakedownCamActive)
 {
     CgsDev::PerfMonCpu::StartMonitor(miPreWorldUpdatePM);
 
-    // `stw r18, 0x6D68(r31)` -- the queue is published on the member for the whole tick and
-    // cleared again at the very end (see the tail). Nothing may leave it set across frames.
-    mpGameActionQueue = lpGameActionQueue;
+    mpGameActionQueue = lpOutputGameActionQueue;
 
-    // 0x823537F8..0x82353870: twelve field-for-field copies, source +0x00..+0x14 then +0x18..+0x2C,
-    // destination this+0x6DA0 (== +28064) -- i.e. the WHOLE 48-byte TimerStatusInterface, both
-    // 24-byte sub-statuses. That store run is what pins mTimerStatusInterface at +28064 and NOT at
-    // header_grow_spec's +28060: agent 1's deviation D2, confirmed here independently.
-    mTimerStatusInterface = lrTimerStatusInterface;
-
-    // `stwx r29, r31, 0x8038` / `stwx r28, r31, 0x803C`.
+    mTimerStatusInterface      = lTimerStatusInterface;
     mePlayerActiveRaceCarIndex = lePlayerActiveRaceCarIndex;
     mePlayerGlobalRaceCarIndex = lePlayerGlobalRaceCarIndex;
 
-    // The console reads the timestep off the INCOMING interface (`r26 = a4 + 0x18`, then
-    // `lfs 8(r26) * lfs 4(r26)`), i.e. the SIM sub-status' mfTimeStepMultiplier * mfBaseTimeStep.
-    // Same number as the member copy above by construction; kept on the parameter to stay literal.
-    const f32 lfSimTimeStep =
-        lrTimerStatusInterface.GetSimTimerStatus()->GetCurrentTimeStep();
-
     if (mpCurrentGameMode != NULL)
     {
-        UpdateCurrentMode(lpOutputBuffer,
-                          lpPreWorldInputBuffer,
-                          lpPreWorldInputBuffer->GetPlayerStatusInterface(),
+        UpdateCurrentMode(lpOutput,
+                          lpInput,
+                          lpInput->GetPlayerStatusInterface(),
                           lePlayerActiveRaceCarIndex,
-                          lbIsOnline,
-                          lpGameActionQueue,
-                          lpGlobalRaceCarOutput,
-                          lpActiveRaceCarOutput,
-                          lbPaused);
+                          lbAllCarsReady,
+                          lpOutputGameActionQueue,
+                          lpGlobalCarInterface,
+                          lpActiveCarInterface,
+                          lbTakedownCamActive);
 
-        // [!] [stuntrace] ONLINE ARM DEFERRED -- the online-stunt disconnect sweep.
-        // Console 0x823538F4..0x823539FC, entered only for meCurrentGameModeType 12 / 14 / 17 (the
-        // one aliased OnlineStuntRunMode): it walks the player-results array on
-        // lpActiveRaceCarOutput (`*(iface+512)` entries of 28 bytes), fires the three verbatim
-        // asserts
-        //   "Array used before Construct/Clear was called" (CgsArray.h:336),
-        //   "liIndex >= 0"            (BrnNetworkModulePlayerResultsInterface.h:141),
-        //   "lpPlayerResultsData"     (BrnModeManager.cpp:599)
-        // and, for each still-present record whose scoring CarData is not marked at +217, stores
-        // the record's active-car index into this+27868 (X360 +0x6CDC).
-        // NOT REPRODUCED: +0x6CDC has no member on this tree. It lands INSIDE the HUDMessageLogic
-        // span (27392..27992) -- the same SUSPECT region the header's SetNetworkStuntScore stand-in
-        // trio (+0x6CD0/D4/D8) is already flagged against -- so naming a fourth byte there blind
-        // would guess a layout the header explicitly refuses to guess. An offline stunt race
-        // (mode 7) never enters this arm.
-
-        // ScoringSystem::UpdateNetworkPlayerResults(&mScoringSystem, results, lbFinal).
-        // lbFinal (r29) = mode->IsOnline() && !(type == 15 || type == 16) -- 0x82353A00..0x82353A50.
-        // KEPT WHOLE: both the interface accessor and the scorer entry point exist by name with the
-        // console's arity, and on an offline event the results interface carries no players.
-        // [!] THE NULL TEST IS THE CONSOLE'S, NOT A GUARD WE ADDED. 0x82353A00 reloads 0xD98 and
-        // branches to `r11 = 0` when it is null -- see IsGameModeOnline's banner. UpdateCurrentMode
-        // above can have torn the mode down on this very tick.
-        const bool lbFinalNetworkResults =
-            IsGameModeOnline(mpCurrentGameMode) &&
-            !(meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-              meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME);
-        mScoringSystem.UpdateNetworkPlayerResults(
-            lpPreWorldInputBuffer->GetNetworkPlayerResultsInterface(), lbFinalNetworkResults);
-
-        // Payback (dirty-trick) takedowns: the inbound network queue (interface +0x2268) and this
-        // frame's outbound one (the output interface's first member). Offline both are empty.
-        mScoringSystem.UpdatePaybackTakedowns(
-            lpPreWorldInputBuffer->GetNetworkToGameStateInterface()->GetDirtyTrickQueue(),
-            lpOutputBuffer->GetGameStateToNetworkInterface()->GetDirtyTrickQueue());
-
-        // Clocks, mode branch. `addi r11, r11, -0x6AE0` == this+0x9520 == mfTimeInMode.
-        mfTimeInMode += lfSimTimeStep;
-        // [!] Again the console's own null-safe IsOnline, 0x82353AA0..0x82353AD4: it loads 0xD98
-        // into r10, adds the timestep into mfTimeInMode UNCONDITIONALLY, then `cmplwi r10,0 /
-        // beq -> r11 = 0` before reading +0xAC. A torn-down mode therefore takes the ELSE arm and
-        // mfTimeInOnline is RESET, which is the shipped behaviour, not a fallback we invented.
-        if (IsGameModeOnline(mpCurrentGameMode))
+        // X360 only (0x823538C0..0x823539FC): in an online stunt run a rival the network results report eliminated, and
+        // the scores do not yet, is handed to the HUD messages.
+        if (GameStateModuleIO::IsOnlineStuntRun(meCurrentGameModeType))
         {
-            mfTimeInOnline += lfSimTimeStep;   // this+0x9524
+            for (s32 liPlayer = 0; liPlayer < lpActiveCarInterface->maCarsInTheRace.GetLength(); ++liPlayer)
+            {
+                const BrnNetwork::BrnNetworkModuleIO::PlayerResultsData* lpPlayerResultsData =
+                    lpInput->GetNetworkPlayerResultsInterface()->GetPlayerResultsData(liPlayer);
+                CGS_ASSERT_AT(lpPlayerResultsData != NULL, "lpPlayerResultsData", CGS_ARTIST_FILE, 599);
+
+                if (lpPlayerResultsData->mbValid && lpPlayerResultsData->meActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                {
+                    CarData* lpCarData = mScoringSystem.GetCarData(lpPlayerResultsData->meActiveRaceCarIndex);
+                    if (lpCarData != NULL && lpPlayerResultsData->mbEliminated && !lpCarData->GetScoreData()->GetEliminated())
+                    {
+                        mHUDMessageLogic.meEliminationRaceCarIndex = lpPlayerResultsData->meActiveRaceCarIndex;
+                    }
+                }
+            }
+        }
+
+        mScoringSystem.UpdateNetworkPlayerResults(lpInput->GetNetworkPlayerResultsInterface(),
+                                                  IsOnlineGameMode() && !IsOnlineFreeBurnLobby());
+
+        mScoringSystem.UpdatePaybackTakedowns(lpInput->GetNetworkToGameStateInterface()->GetDirtyTrickQueue(),
+                                              lpOutput->GetGameStateToNetworkInterface()->GetDirtyTrickQueue());
+
+        mfTimeInMode += lTimerStatusInterface.GetSimTimerStatus()->GetCurrentTimeStep();
+        if (IsOnlineGameMode())
+        {
+            mfTimeInOnline += lTimerStatusInterface.GetSimTimerStatus()->GetCurrentTimeStep();
         }
         else
         {
-            // `lfs f0, flt_82001CC0` -- IMAGE-CITED: image.bin offset 0x1CC0 reads 00 00 00 00,
-            // i.e. 0.0f. Not a placeholder zero: it is the authored reset.
             mfTimeInOnline = 0.0f;
-        }
-
-        // ==========================================================================================
-        // [DIAG] NOT IN THE X360 BINARY -- the `[mode-fsm]` rung (added 2026-08-26, stuntrace fsm
-        // round). ONE rung, and it is the instrument the previous round did not have.
-        // ==========================================================================================
-        // WHAT IT ANSWERS, and why the ladder could not: run 20260826_194302 concluded "the mode
-        // state machine never ticks" from the `e-count (never)` mark, but that mark reads the
-        // `[evt-flow]` bridge diag, which has a SHARED 24-LINE BUDGET
-        // (GameBridgeGameStateToX_EventFlowGuiEvents.cpp:396) that the per-frame action-201 junction
-        // post exhausts within half a second of the start. The ladder went blind, not quiet. This
-        // rung has no budget and reports the three words the question is actually about:
-        //   * the mode type,
-        //   * GameMode::GetCurrentState() (the SAME word SetCurrentState writes -- host +0x50 at
-        //     both ends, verified in the built objects, so there is no reader/writer split here),
-        //   * the meControllerState-equivalent IsControllerActive() (the member itself is private;
-        //     this is its only public reader, and UpdateCurrentMode's countdown arm now writes 3),
-        // plus TWO starvation meters that are the point of the rung:
-        //   * `tick`, the number of times THIS arm has run, and
-        //   * mfTimeInMode, the game time the mode has actually been given.
-        // A mode that is alive but starved prints a slowly-rising tick with a still state; a mode
-        // whose arm is skipped prints nothing at all. The two were indistinguishable before.
-        // KEY includes floor(mfTimeInMode), so a healthy run prints one line per second of mode
-        // time (a heartbeat) and an extra line the instant the state moves -- ~8 lines for a whole
-        // stunt-run start, not a per-frame stream.
-        // GATE: BRN_PROP_DIAG, the same env the rest of the `[UI-gate]`/`[evt-flow]` ladder stands
-        // behind and the one flow_run.ps1 already records in marks.txt as DIAGENV -- so the rung
-        // prints on the next stunt run with no harness change. Delete with the bring-up.
-        {
-        }
-
-        // ==========================================================================================
-        // [DIAG] NOT IN THE X360 BINARY -- the `[evt-score]` rung (added 2026-08-29, event-finish
-        // round). Gated on BRN_MODEMGR_DIAG, alongside this file's `[queue-hwm]` sibling.
-        // ==========================================================================================
-        // WHAT IT ANSWERS, and why the `[evt-finish]` pair alone could not. Those two rungs report
-        // the stunt score ONCE, at the finish. If that single reading is zero they cannot separate
-        // the two explanations that matter -- "the scorer works and this scripted drive simply did
-        // no stunts" versus "the scorer never scores at all" -- because both end at zero. This rung
-        // separates them: it prints every time miCurrentScore MOVES, so a working scorer leaves a
-        // trail of lines even on a run that ends below target, and a dead one leaves exactly one.
-        //
-        // ⭐ IT IS NOT A SAMPLER, AND IT IS NOT PER-SECOND. It is evaluated on EVERY pre-world tick
-        // and prints on the CHANGE, so a score that rises for one frame and is cleared again is
-        // still recorded -- the failure mode the 1-in-60 traffic sampler had, where the quantity
-        // being sampled was cleared between samples. `tick` is carried so "silent because nothing
-        // changed" is distinguishable from "silent because this arm stopped running".
-        // The 10-second floor is a LIVENESS heartbeat, not the sample period.
-        //
-        // ⛔ It reads only const accessors on the OFFLINE scorer (ss+0x350) -- the same one
-        // StuntAttackMode::ShouldFinish and ModeManager::GetPlayersFinishPosition read.
-        // DELETE-WHEN the event-finish bring-up is done.
-        if (meCurrentGameModeType == GameStateModuleIO::E_MODE_STUNT_ATTACK)
-        {
         }
     }
     else
     {
-        mfTimeInOnline = 0.0f;   // flt_82001CC0 again, stored BEFORE the junkyard test
-
-        // `lwz r9, 0x6D58(r31)` -- mpGameStateModule, read WITHOUT an assert at this console site.
-        // (The bring-up leg's CGS_ASSERT is deliberately NOT reproduced: no such assert exists at
-        //  0x82353B10..0x82353B5C, and this file carries only verbatim X360 asserts.)
-        // `ldx r11, r9, 0x2CDC0` is a 64-bit CgsID load == the junkyard id;
-        // `lbzx r11, r9, 0xB644` is the picture-paradise bool. Both are read by name on the selected
-        // full PreWorldUpdate path.
-        const bool lbInJunkyard =
-            (mpGameStateModule->GetCarSelectManager()->GetJunkyardId() != 0);
-        const bool lbInPictureParadise =
-            (mpGameStateModule->GetTrainingManager() != NULL) &&
-            mpGameStateModule->GetTrainingManager()->IsInPictureParadise();
-
-        if (lbInJunkyard || lbInPictureParadise)
+        mfTimeInOnline = 0.0f;
+        if (!mpGameStateModule->GetCarSelectManager()->IsInJunkyard() &&
+            !mpGameStateModule->GetTrainingManager()->IsInPictureParadise())
+        {
+            mfTimeInFreeBurn += lTimerStatusInterface.GetSimTimerStatus()->GetCurrentTimeStep();
+        }
+        else
         {
             mfTimeInFreeBurn = 0.0f;
         }
-        else
-        {
-            mfTimeInFreeBurn += lfSimTimeStep;   // this+0x951C
-        }
     }
 
-    // ------------------------------------------------------------------------------------------
-    // The per-mode stunt-scorer pre-world fork (0x82353B94..0x82353C80).
-    // ------------------------------------------------------------------------------------------
-    if (meCurrentGameModeType == GameStateModuleIO::E_MODE_STUNT_ATTACK &&
-        IsGameModeInProgress(mpCurrentGameMode))
+    // X360 only: the stunt scorers' own pre-world step (0x82353B94..0x82353C80).
+    if (meCurrentGameModeType == GameStateModuleIO::E_MODE_STUNT_ATTACK && IsInProgress())
     {
-        // THE offline stunt-race producer: StuntModeScoring::PreWorldUpdate(this+0x1100,
-        // lpOutputBuffer->GetGameActionQueue()). this+0x1100 == 4352 == &mScoringSystem + 0x350 ==
-        // the OFFLINE stunt scorer, reached BY NAME through GetStuntScorer() (hazards H9: never a
-        // raw offset off `this`).
-        mScoringSystem.GetStuntScorer()->PreWorldUpdate(lpOutputBuffer->GetGameActionQueue());
+        mScoringSystem.GetStuntScorer()->PreWorldUpdate(lpOutput->GetGameActionQueue());
     }
-    else
+    else if ((GameStateModuleIO::IsOnlineStuntRun(meCurrentGameModeType) || mbStuntChallengeActive) && IsInProgress())
     {
-        const bool lbOnlineStuntFamily =
-            (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FUGITIVE)  ||
-            (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN) ||
-            (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_MODE_END);
-        if ((lbOnlineStuntFamily || mbStuntChallengeActive) &&
-            IsGameModeInProgress(mpCurrentGameMode))
-        {
-            const GameStateModuleIO::NetworkToGameStateInterface* lpNetworkInput =
-                lpPreWorldInputBuffer->GetNetworkToGameStateInterface();
-            CGS_ASSERT(lpNetworkInput != NULL, "lpNetworkToGameStateInterface");
-            mScoringSystem.UpdateOnlineStuntModeScorePreWorld(
-                lpNetworkInput->GetFramesSinceStart(),
-                lpOutputBuffer->GetGameActionQueue());
-        }
+        mScoringSystem.UpdateOnlineStuntModeScorePreWorld(lpInput->GetNetworkToGameStateInterface()->GetFramesSinceStart(),
+                                                          lpOutput->GetGameActionQueue(),
+                                                          mbStuntChallengeActive);
     }
 
-    // The embedded ChallengeManager's tick, unconditionally, after the stunt-scorer fork and
-    // before the transmitters: the member timer interface, the network frame counter, the
-    // completed-challenges queue, the active-car output, the local player's host flag (handed to
-    // the callee's parameter the header spells lbIsOnline) and the output buffer. Offline it has
-    // nothing observable to do: the queue is empty, the remote latches are only set by the online
-    // arms, UpdateRunning / UpdateResults need a challenge begun, and WriteDataToOutput only
-    // republishes the eight per-car "in a freeburn challenge" flags (all false).
-    {
-        const GameStateModuleIO::NetworkToGameStateInterface* lpNetworkInput =
-            lpPreWorldInputBuffer->GetNetworkToGameStateInterface();
-        mChallengeManager.PreWorldUpdate(
-            &mTimerStatusInterface,
-            lpNetworkInput->GetFramesSinceStart(),
-            lpNetworkInput->GetCompletedChallengesQueue(),
-            lpActiveRaceCarOutput,
-            lpPreWorldInputBuffer->GetPlayerStatusInterface()->GetLocalPlayerIsHost(),
-            lpOutputBuffer);
-    }
+    mChallengeManager.PreWorldUpdate(&mTimerStatusInterface,
+                                     lpInput->GetNetworkToGameStateInterface()->GetFramesSinceStart(),
+                                     lpInput->GetNetworkToGameStateInterface()->GetCompletedChallengesQueue(),
+                                     lpActiveCarInterface,
+                                     lpInput->GetPlayerStatusInterface()->GetLocalPlayerIsHost(),
+                                     lpOutput);
 
-    // ------------------------------------------------------------------------------------------
-    // The three checkpoint/finish transmitters (agent 7b's bodies -- CALLED here).
-    // ------------------------------------------------------------------------------------------
-    TransmitCheckPointDistancesToFinishLine(lpOutputBuffer, mScoringSystem);
-    TransmitAndIncrementCheckPointsReached(lpGameActionQueue);
-    TransmitAndIncrementFinishReached(lpGameActionQueue);
+    TransmitCheckPointDistancesToFinishLine(lpOutput, mScoringSystem);
+    TransmitAndIncrementCheckPointsReached(lpOutputGameActionQueue);
+    TransmitAndIncrementFinishReached(lpOutputGameActionQueue);
 
-    // [x] UN-PARKED 2026-08-27 (stunt-scorer latch-drain fix). Console 0x82353CF4:
-    //   HUDMessageLogic::PreWorldUpdate(&mHUDMessageLogic, lpGameActionQueue);
-    // THE DRAIN half of the HUD-message pump: it bulk-Appends the frame's notifications into the
-    // outgoing game-action queue and Clears the local <256,16> one. Without it the post-world
-    // producer (GenerateStuntMessage, now live) would fill a 256-byte queue that nothing empties
-    // and trip CgsVariableEventQueue.h's overflow assert after a handful of stunts. The GUI bridge
-    // ignores the four notification types it has no arm for (TranslateGameActionsToGuiEvents'
-    // `default:` returns false), so appending them is inert until those arms land.
-    mHUDMessageLogic.PreWorldUpdate(lpGameActionQueue);
+    mHUDMessageLogic.PreWorldUpdate(lpOutputGameActionQueue);
 
-    // `stbx r27(=0), r31, 0x950B`. THIS IS THE ONLY WRITER OF mbEventJustFinished ANYWHERE: the byte
-    // is cleared unconditionally every pre-world tick, before the two latch arms below. The header
-    // records "no reader identified anywhere" -- still true, but the byte now has a proven writer,
-    // which is why it cannot be pad. Reported to the verifier's bool-block collision pass (H4).
-    mbEventJustFinished = 0;
+    mbEventJustFinished = false;
 
     if (mpCurrentGameMode != NULL)
     {
-        // Latch 1: FinishCurrentModeNextUpdate(WithFinishPosition) sets +0x94F7; it is consumed and
-        // cleared HERE, and the finish is suppressed (but the latch still cleared) while mode data
-        // is loading. The Time handed to FinishCurrentMode is read from the MEMBER interface at
-        // +0x6DC8 / +0x6DCC == the SIM sub-status' mTime pair (seconds + fraction).
         if (mbFinishCurrentModeNextUpdate)
         {
             if (!mbHasPlayerFinished)
             {
-                const CgsSystem::Time lTime = mTimerStatusInterface.GetSimTimerStatus()->GetTime();
-                FinishCurrentMode(lpOutputBuffer, lTime);
+                FinishCurrentMode(lpOutput, mTimerStatusInterface.GetSimTimerStatus()->GetTime());
             }
             mbFinishCurrentModeNextUpdate = false;
         }
 
-        // Latch 2: the TellGuiToShowOnlineFinalStandings latch (+0x94F8) posts action 38 --
-        // E_ACTION_FINISHED_MODE_RESULTS, size 1 -- and clears itself. The console passes an
-        // UNINITIALISED one-byte stack local (`addi r4, r1, var_B0`, no preceding store): the action
-        // carries no payload. Modelled as the same never-written byte (no zeroing store).
         if (mbOnlineFinalStandingsShown)
         {
-            u8 lacFinishedModeResults[1];
-            lpGameActionQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(lacFinishedModeResults),
-                GameStateModuleIO::E_ACTION_FINISHED_MODE_RESULTS, 1);
+            GameStateModuleIO::FinishedModeResultsAction lFinishedModeResultsAction;
+            lpOutputGameActionQueue->AddGameAction(lFinishedModeResultsAction);
             mbOnlineFinalStandingsShown = false;
         }
     }
 
-    // ------------------------------------------------------------------------------------------
-    // The finish / exit ladder (0x82353D90..0x82353EF4). Slot numbers are the vtable micro-check's
-    // console map: vtbl+0x38 == slot 14 == ShouldFinish(ScoringSystem*),
-    //              vtbl+0x34 == slot 13 == ShouldExit(const ScoringSystem*) const.
-    // Both console call sites pass `r4 = this + 0xDB0` == &mScoringSystem.
-    // ------------------------------------------------------------------------------------------
     if (IsOnlineGameMode())
     {
-        const bool lbInstantIntroMode =
-            (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-             meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME);
-
-        if (!lbInstantIntroMode && !mbHasPlayerFinished &&
-            mpCurrentGameMode->ShouldFinish(&mScoringSystem))
+        if (!IsOnlineFreeBurnLobby() && !mbHasPlayerFinished && mpCurrentGameMode->ShouldFinish(&mScoringSystem))
         {
-            const CgsSystem::Time lTime = mTimerStatusInterface.GetSimTimerStatus()->GetTime();
-            FinishCurrentMode(lpOutputBuffer, lTime);
+            FinishCurrentMode(lpOutput, mTimerStatusInterface.GetSimTimerStatus()->GetTime());
         }
     }
-    else if ((mpCurrentGameMode != NULL) &&
-             (mpCurrentGameMode->GetCurrentState() == GameStateModuleIO::E_GMS_IN_PROGRESS))
+    else if (mpCurrentGameMode != NULL && IsInProgress())
     {
         if (!mbHasPlayerFinished && mpCurrentGameMode->ShouldFinish(&mScoringSystem))
         {
-            const CgsSystem::Time lTime = mTimerStatusInterface.GetSimTimerStatus()->GetTime();
-            FinishCurrentMode(lpOutputBuffer, lTime);
+            FinishCurrentMode(lpOutput, mTimerStatusInterface.GetSimTimerStatus()->GetTime());
         }
-        // [x] ARGUMENT RESTORED 2026-08-26 (fix round) -- the 26-slot BrnGameMode.h has landed, so
-        // the "written in the compiling shape, re-point when the block lands" note that used to
-        // stand here is DISCHARGED. Console 0x82353E9C..0x82353EAC:
-        //     lwz r3, 0xD98(r31)        ; mpCurrentGameMode
-        //     mr  r4, r29               ; r29 == this + 0xDB0 == &mScoringSystem
-        //                               ;   (`addi r29, r31, 0xDB0` @0x82353CC8)
-        //     lwz r11, 0(r3) / lwz r11, 0x34(r11) / mtctr / bctrl
-        // vtbl+0x34 == slot 13 == `bool ShouldExit(const ScoringSystem*) const`, and the base body
-        // (GameMode::ShouldExit @0x82315B80) READS that pointer -- it polls the shared "mode has
-        // been quiet long enough" float pair with the 4.0 / 3.0 thresholds (10.0 for the second
-        // while mbVisibleCars is set). The sibling slot-14 ShouldFinish call above takes the SAME
-        // r29 (`mr r4, r29` @0x82353E5C), which is the cross-check that r29 is the ScoringSystem.
         else if (mpCurrentGameMode->ShouldExit(&mScoringSystem))
         {
-            // The unsuccessful-attempt counter: reset when the attempted type changes, then
-            // increment, then exit with lbTimedOut = true and the "no next mode" sentinel 18
-            // (the console's `li r6, 0x12` == KI_GAME_MODE_SLOTS, hazards H3 -- NOT E_MODE_COUNT,
-            // which is 17 on this build and is the last enumerator, not a count).
             if (meLastAttemptedGameModeType != meCurrentGameModeType)
             {
                 miNumUnsucessfulGameModeAttempts = 0;
@@ -6753,101 +6516,26 @@ ModeManager::PreWorldUpdate(GameStateModuleIO::OutputBuffer*              lpOutp
             meLastAttemptedGameModeType = meCurrentGameModeType;
             ++miNumUnsucessfulGameModeAttempts;
 
-            ExitCurrentMode(lpOutputBuffer, true,
-                            static_cast<GameStateModuleIO::EGameModeType>(KI_GAME_MODE_SLOTS));
+            ExitCurrentMode(lpOutput, true, static_cast<GameStateModuleIO::EGameModeType>(KI_GAME_MODE_SLOTS));
         }
     }
 
-    // ------------------------------------------------------------------------------------------
-    // Publish the game-mode output block, then roll the previous type/state.
-    // `addis r11, r16, 3; addi r11, r11, -0x4F28` == lpOutputBuffer + 176344, the
-    // GameModeOutputInterface seat (BrnGameStateModuleIO.h:259, console span 16):
-    //     +0  = mePreviousGameModeType       +4  = mePreviousGameModeState
-    //     +8  = meCurrentGameModeType        +12 = current mode state (or -1 with no mode)
-    // ORDER IS LOAD-BEARING: the PREVIOUS pair is published BEFORE it is overwritten.
-    //
-    // [x] PARK DISCHARGED (sound pass, 2026-09-15). The record is complete in
-    // BrnGameStateModuleIO.h -- its layout is attested from both ends (this writer and the
-    // sound-side readers MusicEffect::GetMusicType @0x8269CE70 / CollisionStateManager /
-    // PhysicsControl) -- and OutputBuffer has the write-lock getter. Until this landed the
-    // sound module read game mode 0 / state 0 forever: EA Trax never chose a type, the
-    // start-line rev never left STARTLINE, mode-change cues never re-triggered.
-    //
-    // The member ROLL itself is NOT parked -- it is ModeManager's own state and UpdateCurrentMode /
-    // ExitCurrentMode read it.
-    // ------------------------------------------------------------------------------------------
     {
-        GameStateModuleIO::GameModeOutputInterface* lpGameModeOut =
-            lpOutputBuffer->GetGameModeOutputInterface();
-        lpGameModeOut->GetPreviousState()->SetGameModeType(mePreviousGameModeType);
-        lpGameModeOut->GetPreviousState()->SetGameModeState(mePreviousGameModeState);
-        lpGameModeOut->GetCurrentState()->SetGameModeType(meCurrentGameModeType);
-        lpGameModeOut->GetCurrentState()->SetGameModeState(GetCurrentGameModeState());
+        GameStateModuleIO::GameModeOutputInterface* lpGameModeOutputInterface = lpOutput->GetGameModeOutputInterface();
+        lpGameModeOutputInterface->GetCurrentState()->SetGameModeType(meCurrentGameModeType);
+        lpGameModeOutputInterface->GetPreviousState()->SetGameModeType(mePreviousGameModeType);
+        lpGameModeOutputInterface->GetCurrentState()->SetGameModeState(GetCurrentGameModeState());
+        lpGameModeOutputInterface->GetPreviousState()->SetGameModeState(mePreviousGameModeState);
     }
     mePreviousGameModeType  = meCurrentGameModeType;
     mePreviousGameModeState = GetCurrentGameModeState();
 
-    // ==============================================================================================
-    // [DIAG] NOT IN THE X360 BINARY -- the GameAction-queue PEAK WATERMARK rung.
-    // ==============================================================================================
-    // Seam-audit action 12 (S4). WHY IT EARNS ITS PLACE, and why it is not optional before the
-    // first boot test: CgsVariableEventQueue.h:443-467's AddEvent fires the overflow assert and
-    // then **falls through to the memcpy anyway** -- there is no early return. Past 13312 bytes
-    // that memcpy walks straight over miBufferWritePos / miLength / miFirstEventOffset, i.e. an
-    // overflow here is a MEMORY-CORRUPTING WRITE, not a dropped event. The semantics are
-    // console-faithful and are deliberately NOT changed; what changes is that the approach to the
-    // cliff becomes visible instead of silent.
-    //
-    // The budget it watches (S4, measured, console record sizes): wave B's own worst plausible
-    // frame -- a mode ending while the next one starts -- is ~7.1 KB of 13312 (53%), of which the
-    // two reachable action-23 posts alone are 4,576 B (34%). Today the host posts action 23 at
-    // 1792 B, not 2272 (the BrnGameModeParams.h hole), so the live figure reads ~6.1 KB and HIDES
-    // the real headroom; when that hole closes the 4,576 comes back. The remaining ~6.2 KB is
-    // shared with every other GameState producer in the same frame (StuntManager, ChallengeManager,
-    // CarSelectManager, RoadRules, GuiEvents) and cannot be bounded statically. Hence: measure.
-    //
-    // WHY HERE AND NOT IN StartGameMode (the H10 rung's home -- deviation, stated openly):
-    // StartGameMode has no GameActionQueue. Its only route to one is the member mpGameActionQueue,
-    // which is published at the head of THIS function and cleared four lines below -- and
-    // StartGameMode is driven from ProcessGameEvents, outside the pre-world leg, so that member is
-    // NULL there and the rung would print nothing. This spot is also the strictly better
-    // measurement point: it is the last instruction of the frame's GameState posting, so what it
-    // samples IS the frame's peak rather than a mid-frame sample. It prints meCurrentGameModeType
-    // so its lines pair one-for-one with the StartGameMode rung H10 asks for.
-    //
-    // GetSizeInBytes() is the PUBLIC accessor for exactly the quantity wanted:
-    // `return miBufferWritePos - miFirstEventOffset` (CgsVariableEventQueue.h:653-665), and
-    // miFirstEventOffset is a fixed sub-ALIGN constant set once by Construct. No protected member
-    // is touched. Reads only; cannot change queue state.
-    //
-    // Guarded by BRN_MODEMGR_DIAG. Prints only on a NEW high-water mark, so a steady frame is
-    // silent and the log is one line per genuine escalation; the 50% and 75% lines are the two
-    // thresholds worth stopping at (75% of 13312 == 9984, i.e. one action-23 pair from the edge).
-    {
-    }
-
-    // `stw r27(=0), 0x6D68(r31)` -- the queue pointer never outlives the tick.
     mpGameActionQueue = NULL;
 
-    // `lfs 0x6DC0 * lfs 0x6DBC` compared against flt_82005574 -- IMAGE-CITED: image.bin offset
-    // 0x5574 reads 3C A3 D7 0A == 0.019999999552965164f, i.e. a 0.02 s (50 Hz) sim step. That is
-    // exactly CgsSystem::TimerStatusInterface::IsSimTimerFrequency50Hz (X360 0x8230E990), de-inlined.
-    // [!] NAME DIVERGENCE, reported not fixed: the committed
-    // ScoringSystemDebugComponent::DebugRenderChainableStunts spells this fourth argument
-    // `bool lbThirtyFps`; the console value is "the SIM timer is running at 50 Hz".
-    const bool lbSimTimerAt50Hz = mTimerStatusInterface.IsSimTimerFrequency50Hz();
-    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusInterface* lpPlayerStatusInterface =
-        lpPreWorldInputBuffer->GetPlayerStatusInterface();
-    const GameStateModuleIO::NetworkToGameStateInterface* lpNetworkInput =
-        lpPreWorldInputBuffer->GetNetworkToGameStateInterface();
-    CGS_ASSERT_AT(lpActiveRaceCarOutput != NULL, "lpActiveCarInterface", CGS_ARTIST_BRNSCORINGSYSTEMDEBUGCOMPONENT_FILE, 135);
-    CGS_ASSERT_AT(lpPlayerStatusInterface != NULL, "lpPlayerStatusInterface", CGS_ARTIST_FILE, 4388);
-    CGS_ASSERT(lpNetworkInput != NULL, "lpNetworkToGameStateInterface");
-    mScoringSystemDebugComponent.DebugRenderChainableStunts(
-        lpActiveRaceCarOutput,
-        lpPlayerStatusInterface,
-        lpNetworkInput->GetFramesSinceStart(),
-        lbSimTimerAt50Hz);
+    mScoringSystemDebugComponent.PreWorldUpdate(lpActiveCarInterface,
+                                                lpInput->GetPlayerStatusInterface(),
+                                                lpInput->GetNetworkToGameStateInterface()->GetFramesSinceStart(),
+                                                mTimerStatusInterface.IsSimTimerFrequency50Hz());
 
     CgsDev::PerfMonCpu::StopMonitor(miPreWorldUpdatePM);
 }
@@ -7406,16 +7094,12 @@ void ModeManager::LocalPlayerDisconnected(GameStateModuleIO::GameActionQueue* lp
 // intro in +0x94FC, then aborts the current mode's state machine. With no mode it does nothing.
 void ModeManager::UserCancelCurrentMode()
 {
-    if (mpCurrentGameMode == NULL)
+    if (mpCurrentGameMode != NULL)
     {
-        return;
+        SetAbortedDuringIntro(GameStateModuleIO::E_GMS_INTRO == mpCurrentGameMode->GetCurrentState());
+        SetAborted(true);
+        mpCurrentGameMode->SendEvent(E_GME_ABORT);
     }
-
-    // DWARF's call list names SetAbortedDuringIntro ahead of SetAborted. ARTIST's stores run the other way round (+0x94FB at
-    // 0x82311838, +0x94FC at 0x8231183C); nothing reads the flags in between.
-    SetAbortedDuringIntro(mpCurrentGameMode->GetCurrentState() == GameStateModuleIO::E_GMS_INTRO);
-    SetAborted(true);
-    mpCurrentGameMode->SendEvent(E_GME_ABORT);
 }
 
 // In the lobby / showtime pair only: showtime (and the offline showtime value the

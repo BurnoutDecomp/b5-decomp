@@ -49,6 +49,45 @@
 
 namespace BrnGameState
 {
+    // The file's constants, DWARF BrnGameStateStreetManager.cpp:39..:73 in declaration order: ARTIST's .rdata run
+    // 0x820213A4..0x82021403, the two angles apart (they are computed, .data 0x82CDB88C / 0x82CDB890).
+    const char KAC_LOCAL_PLAYER_NAME_TEXT[12]             = "LCL_PLAY_NM";   // :39, 0x820213A4
+    const f32  KF_TIME_BETWEEN_HIGH_SCORE_UNBUFFERS       = 20.0f;           // :40, 0x820213B0
+    const s32  KI_MAX_SECTION_WALK_DEPTH                  = 11;              // :43
+    const s32  KI_MAX_PORTAL_WALK_DIRECTION_PERSISTANCE   = 5;               // :44
+    const f32  KF_UPCOMING_ROAD_SIDEWAYS_ANGLE            = 7.0f * rw::math::fpu::DEGREES_TO_RADIANS;    // :45, 0x82CDB88C
+    const f32  KF_UPCOMING_ROAD_SIGNIFICANT_ANGLE         = 55.0f * rw::math::fpu::DEGREES_TO_RADIANS;   // :46, 0x82CDB890
+    const f32  KF_MAX_ROAD_LOOKAHEAD_DIST                 = 250.0f;          // :47, 0x820213B4
+    const f32  KF_UPCOMING_ROADS_STICKY_TIME              = 0.2f;            // :48, 0x820213B8
+    const f32  KF_UPCOMING_ROADS_STICKY_TIME_RACE         = 0.1f;            // :49, 0x820213BC
+    const s32  KI_MIN_NODES_FOR_DECISION                  = 2;               // :50
+    const s32  KI_ROUTE_ROAD_PREDICTION_LOOKAHEAD_NODES   = 13;              // :51
+    const f32  KF_TIME_IN_JUNCTION_TO_KILL_UPCOMING       = 2.0f;            // :53, 0x820213C0
+
+    // :61..:64, the four interstate section road indices.
+    const BrnStreetData::RoadIndex KI_INTERSTATE_SECTION_1 = 52;
+    const BrnStreetData::RoadIndex KI_INTERSTATE_SECTION_2 = 54;
+    const BrnStreetData::RoadIndex KI_INTERSTATE_SECTION_3 = 48;
+    const BrnStreetData::RoadIndex KI_INTERSTATE_SECTION_4 = 49;
+
+    const s32 KI_NUM_END_OF_ROUTE_IGNORE_NODES = 2;   // :67
+    const s32 KI_NUM_ROADS_IN_A_PAIR           = 2;   // :70
+    const s32 KI_NUM_PAIRED_ROADS              = 6;   // :71
+
+    // :73, 0x820213D4: the unordered road pairs AreRoadsAFollowOnPair scans.
+    const BrnStreetData::RoadIndex KAA_FOLLOW_ON_ROAD_PAIRS[KI_NUM_PAIRED_ROADS][KI_NUM_ROADS_IN_A_PAIR] =
+    {
+        { 46, 50 },
+        { 29, 26 },
+        { 21, 26 },
+        { 62, 63 },
+        { 52, 54 },
+        { 48, 54 },
+    };
+}
+
+namespace BrnGameState
+{
 
 // StreetManager::Release (DWARF BrnGameStateStreetManager.cpp:84, h:226). ARTIST has no function of its
 // own name: the linker folded the body (`li r3,1 ; blr`) into the shared return-true body 0x82C296C8
@@ -1697,8 +1736,8 @@ namespace BrnGameState
                 ClearUpcomingRoadIds();
             }
 
-            const f32 lfStickyThreshold = lbInRace ? KF_UPCOMING_ROADS_STICKY_TIME_RACE
-                                                   : KF_UPCOMING_ROADS_STICKY_TIME;
+            const f32 lfStickyThreshold = lbInRace ? KF_UPCOMING_ROADS_STICKY_TIME
+                                                   : KF_UPCOMING_ROADS_STICKY_TIME_RACE;
             if ( mfHopefulRoadTimer > lfStickyThreshold )
             {
                 if ( mbNeedToUpdateUpcomingRoads )

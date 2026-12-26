@@ -55,8 +55,8 @@ namespace BrnGameState
         const f32 KF_TABLE_ORIGIN_X        = 50.0f;       // 0x82020F3C
         const f32 KF_TABLE_ORIGIN_Y        = 300.0f;      // 0x82020F40
         const f32 KF_TEXT_SCALE            = 20.0f;       // 0x82020F44
-        const f32 KF_CELL_CHAR_WIDTH       = 4.0f;        // 0x82020F48, per-character advance estimate
-        const f32 KF_CELL_GAP_X            = 8.0f;        // 0x82020F4C, gap after the widest cell of a column
+        const f32 KF_ROW_GAP               = 4.0f;        // 0x82020F48
+        const f32 KF_COLUMN_GAP            = 8.0f;        // 0x82020F4C
         const f32 KF_LEAP_CAR_RADIUS_SQ    = 102400.0f;   // 0x82020F50, 320 m squared
 
         // The fixed row-header labels (X360 off_82CDB6FC[]). Row 0 is the player-name header column,
@@ -79,14 +79,6 @@ namespace BrnGameState
         // 0.785f at 0x820298E4 at start-up, right after BrnModeManagerDebugComponent.cpp's K_TEMP_TIMER_POS_TARGET.
         // PROVISIONAL NAME: no DWARF/PS3/SDK name found.
         const f32 KF_LEAP_CAR_MIN_COS_ANGLE = XboxMath::XMVectorCos(0.785f);
-
-        inline u32 StringLength(const char* lpcString)
-        {
-            u32 luLen = 0;
-            while (lpcString[luLen] != '\0')
-                ++luLen;
-            return luLen;
-        }
     }
 
     // @ 0x82312470
@@ -101,6 +93,18 @@ namespace BrnGameState
     void ScoringSystemDebugComponent::OnActivate()
     {
         RegisterVariable(&mbShowChainableStunts, "Show chainable stunts");
+    }
+
+    // ARTIST has no copy of its own: ModeManager::PreWorldUpdate holds the two checks (0x82353F9C..0x82353FE4, this file's
+    // lines 135 and 136) before the call. PROVISIONAL NAME: the class is X360-only.
+    void ScoringSystemDebugComponent::PreWorldUpdate(const ActiveCarOutput* lpActiveCarInterface,
+                                                     const PlayerStatusInterface* lpPlayerStatusInterface,
+                                                     s32 liMaxMultiplier,
+                                                     bool lbSimTimerAt50Hz)
+    {
+        CGS_ASSERT_AT(lpActiveCarInterface != 0, "lpActiveCarInterface", CGS_ARTIST_FILE, 135);
+        CGS_ASSERT_AT(lpPlayerStatusInterface != 0, "lpPlayerStatusInterface", CGS_ARTIST_FILE, 136);
+        DebugRenderChainableStunts(lpActiveCarInterface, lpPlayerStatusInterface, liMaxMultiplier, lbSimTimerAt50Hz);
     }
 
     // @ 0x82329D60 - fill one table cell (text + colour).
@@ -225,55 +229,37 @@ namespace BrnGameState
     {
         CGS_ASSERT_AT(mpScoringSystem != 0, "mpScoringSystem", CGS_ARTIST_FILE, 195);
 
-        // Only render when the toggle is on AND the mode has at least one car.
-        if (!mbShowChainableStunts)
-            return;
-        const u32 luNumCars = mpScoringSystem->GetNumberOfActiveCars();
-        if (luNumCars == 0)
-            return;
-
-        // The number of table columns = the header column + one column per car (X360 muCarsInCurrentMode
-        // + 1). The X360 forwards its own received maxMultiplier (a6) and 30fps display flag (a7) to
-        // every GetChainableTableEntry call unchanged (saved r22/r21 at 0x82337C68-6C).
-        const s32 liNumColumns = static_cast<s32>(luNumCars) + 1;
-
-        CgsDev::DebugInterface lDebugInterface;
-        CgsDev::DebugRender& lRender = lDebugInterface.Get2dRender();
-
-        // Backing box: from the table origin, 600 wide x (columns * row pitch) tall.
-        const Vector2 lv2BoxMin = Vector2(KF_TABLE_ORIGIN_X, KF_TABLE_ORIGIN_Y);
-        const Vector2 lv2BoxSize = Vector2(600.0f,   // 0x82021128
-                                               static_cast<f32>(liNumColumns) * 24.0f);   // 0x82025D50
-        lRender.Draw2DBox(lv2BoxMin, lv2BoxSize, KU_BOX_COLOUR);
-
-        char lacCell[280];
-
-        // Walk the grid column-major (the X360 outer loop is the 7 rows, inner is the columns), tracking
-        // an x pen that advances by the widest cell drawn in each column so columns stay aligned.
-        f32 lfPenX = KF_TABLE_ORIGIN_X;
-        for (s32 liRow = 0; liRow < 7; ++liRow)
+        if (mbShowChainableStunts && mpScoringSystem->GetNumberOfActiveCars() > 0)
         {
-            f32 lfMaxCellWidth = 0.0f;
-            f32 lfPenY = KF_TABLE_ORIGIN_Y;
-            for (s32 liColumn = 0; liColumn < liNumColumns; ++liColumn)
+            CgsDev::DebugInterface lDebugInterface;
+
+            // Backing box: 600 (0x82021128) wide, one row per player and the header row high.
+            Vector2 lv2Position(KF_TABLE_ORIGIN_X, KF_TABLE_ORIGIN_Y);
+            lDebugInterface.Get2dRender().Draw2DBox(
+                lv2Position,
+                Vector2(600.0f, static_cast<f32>(mpScoringSystem->GetNumberOfActiveCars() + 1) * (KF_TEXT_SCALE + KF_ROW_GAP)),
+                KU_BOX_COLOUR);
+
+            // The text starts 2 (0x820211CC) and 3 (0x82020F90) units inside the box.
+            lv2Position = Vector2(lv2Position.GetX() + 2.0f, lv2Position.GetY() + 3.0f);
+
+            // Seven columns, each as wide as its longest entry.
+            for (s32 liColumn = 0; liColumn < 7; ++liColumn)
             {
-                CgsDev::RGBA luCellColour = KU_CELL_DEFAULT_COLOUR;
-                GetChainableTableEntry(liColumn, liRow, lpActiveCarOutput,
-                                       lpPlayerStatusInterface, liMaxMultiplier, lbSimTimerAt50Hz,
-                                       lacCell, &luCellColour);
-
-                const Vector2 lv2CellPos = Vector2(lfPenX, lfPenY);
-                lRender.Draw2DText(lacCell, lv2CellPos, KF_TEXT_SCALE, luCellColour);
-
-                const f32 lfCellWidth = static_cast<f32>(StringLength(lacCell)) * KF_CELL_CHAR_WIDTH;
-                if (lfCellWidth > lfMaxCellWidth)
-                    lfMaxCellWidth = lfCellWidth;
-
-                lfPenY += 24.0f;   // 0x82025D50
+                f32 lfColumnWidth = 0.0f;
+                for (s32 liRow = 0; liRow < static_cast<s32>(mpScoringSystem->GetNumberOfActiveCars() + 1); ++liRow)
+                {
+                    char lacText[200];
+                    CgsDev::RGBA lColour;
+                    GetChainableTableEntry(liRow, liColumn, lpActiveCarOutput, lpPlayerStatusInterface, liMaxMultiplier,
+                                           lbSimTimerAt50Hz, lacText, &lColour);
+                    lDebugInterface.Get2dRender().Draw2DText(lacText, lv2Position, KF_TEXT_SCALE, lColour);
+                    lfColumnWidth = rw::math::fpu::Max(lfColumnWidth, static_cast<f32>(strlen(lacText)) * (KF_TEXT_SCALE * 0.5f));
+                    lv2Position.SetY(lv2Position.GetY() + KF_TEXT_SCALE + KF_ROW_GAP);
+                }
+                lv2Position = Vector2(lv2Position.GetX().GetFloat() + lfColumnWidth + KF_COLUMN_GAP, KF_TABLE_ORIGIN_Y);
             }
-            lfPenX += lfMaxCellWidth + KF_CELL_GAP_X;
         }
-
     }
 }
 
