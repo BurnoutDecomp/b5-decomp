@@ -3,6 +3,8 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // CgsID (u64)
 #include "SharedClasses/World/BrnWorldRegion.h"   // BrnWorld::ECounty
+#include "GameSource/GameState/BrnGameStateTypes.h"   // StuntElementType
+#include "GameSource/GameState/BrnTakedownType.h"     // ETakedownType
 #include "SharedClasses/Progression/BrnRace.h"   // BrnProgression::Race (LandmarkVariableInfo)
 
 // Owning header for the BrnGameState::GameStateModuleIO value-record types reconstructed by the
@@ -154,7 +156,11 @@ struct GameStats
     void  SetValue(FloatValueType leType, f32 lfValue) { maFloatValues[leType] = lfValue; }
 
     s32  GetTakedownTypeCount(s32 leTakedownType) const { return maTakedownTypeCounts[leTakedownType]; }
-    void SetTakedownTypeCount(s32 leTakedownType, s32 liCount) { maTakedownTypeCounts[leTakedownType] = liCount; }
+    void SetTakedownTypeCount(ETakedownType leTakedownType, s32 liCount)
+    {
+        CGS_ASSERT_AT(leTakedownType >= 0 && leTakedownType <BrnGameState::E_TAKEDOWN_COUNT, "leTakedownType >= 0 && leTakedownType <BrnGameState::E_TAKEDOWN_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 454 /* ARTIST 0x8238ACA8 */);
+        maTakedownTypeCounts[leTakedownType] = liCount;
+    }
 
     s32  GetRoadsRuledCount(s32 leScoreType) const { return maRoadsRuledCounts[leScoreType]; }
     void SetRoadsRuledCount(s32 leScoreType, s32 liCount) { maRoadsRuledCounts[leScoreType] = liCount; }
@@ -168,16 +174,24 @@ struct GameStats
         CGS_ASSERT_AT(leCounty < BrnWorld::E_COUNTY_VALID_COUNT, "leCounty < BrnWorld::E_COUNTY_VALID_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 504 /* ARTIST 0x823ECC00 */);
         return maaiMaxStuntElementsPerCounty[leStuntElementType][leCounty];
     }
-    void SetMaxStuntElementPerCounty(s32 leStuntElementType, s32 leCounty, s32 liCount)
-    { maaiMaxStuntElementsPerCounty[leStuntElementType][leCounty] = liCount; }
+    void SetMaxStuntElementPerCounty(StuntElementType leStuntElementType, BrnWorld::ECounty leCounty, s32 liCount)
+    {
+        CGS_ASSERT_AT(leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT, "leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 524 /* ARTIST 0x8238AB20 */);
+        CGS_ASSERT_AT(leCounty < BrnWorld::E_COUNTY_VALID_COUNT, "leCounty < BrnWorld::E_COUNTY_VALID_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 525);
+        maaiMaxStuntElementsPerCounty[leStuntElementType][leCounty] = liCount;
+    }
 
     __forceinline s32 GetCurrentStuntElementPerCounty(s32 leStuntElementType, BrnWorld::ECounty leCounty) const
     {
         CGS_ASSERT_AT(leCounty < BrnWorld::E_COUNTY_VALID_COUNT, "leCounty < BrnWorld::E_COUNTY_VALID_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 514 /* ARTIST 0x823ECB88 */);
         return maaiCurrentStuntElementsPerCounty[leStuntElementType][leCounty];
     }
-    void SetCurrentStuntElementPerCounty(s32 leStuntElementType, s32 leCounty, s32 liCount)
-    { maaiCurrentStuntElementsPerCounty[leStuntElementType][leCounty] = liCount; }
+    void SetCurrentStuntElementPerCounty(StuntElementType leStuntElementType, BrnWorld::ECounty leCounty, s32 liCount)
+    {
+        CGS_ASSERT_AT(leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT, "leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 535 /* ARTIST 0x8238ABAC */);
+        CGS_ASSERT_AT(leCounty < BrnWorld::E_COUNTY_VALID_COUNT, "leCounty < BrnWorld::E_COUNTY_VALID_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 536);
+        maaiCurrentStuntElementsPerCounty[leStuntElementType][leCounty] = liCount;
+    }
 
 private:
     // DWARF BrnGameActionData.h:196-206 (CgsID == u64), with the X360's 33-int / 3-float split

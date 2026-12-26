@@ -68,6 +68,8 @@ namespace
     // test; same achievement, console numbering -- so, like the one above, not spelled with the
     // declaration-record name.
     const EAchievement E_CONSOLE_ACHIEVEMENT_SHOWTIME_MULTIPLIER   = static_cast<EAchievement>(13); // OnShowTimeMultiplier
+    // Console id 0x12, `li r4, 0x12` @0x8238F844: the same band of differing numbers.
+    const EAchievement E_CONSOLE_ACHIEVEMENT_BOOST_CHAIN           = static_cast<EAchievement>(18); // OnBoostChain
 
     // OnSetRoadRule street ids (X360 64-bit CgsID literals).
     const CgsID KU_ROAD_ID_TIME_WATT_ST   = 0x5E2C9u;   // 385737  (score type TIME / 0)
@@ -85,6 +87,7 @@ namespace
     const s32 KI_PERFECT_RAGE_TAKEDOWNS        = 10;
     const s32 KI_GET_500_TAKEDOWNS             = 500;
     const s32 KI_TAKEDOWN_CHAIN_FOR_ACHIEVEMENT = 10;   // OnTakedownChain (cmpwi chain, 0xA)
+    const s32 KI_BOOST_CHAIN_FOR_ACHIEVEMENT   = 20;    // OnBoostChain (cmpwi r28, 0x14 @0x8238F868)
     const s32 KI_SHOWTIME_MULTIPLIER_FOR_ACHIEVEMENT = 10;   // OnShowTimeMultiplier (cmpwi r29, 0xA ; blt @0x8238115C)
 }
 
@@ -438,6 +441,20 @@ void AchievementManagerBase::OnShowTimeMultiplier(s32 liMultiplier)
         && liMultiplier >= KI_SHOWTIME_MULTIPLIER_FOR_ACHIEVEMENT)
     {
         AchievementEarnt(E_CONSOLE_ACHIEVEMENT_SHOWTIME_MULTIPLIER);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// OnBoostChain  (DWARF BrnGameStateAchievementManagerBase.h:163)
+//   Console id 0x12 at a chain of twenty burnouts. ARTIST has it only expanded, in
+//   GameStateModule::PostWorldUpdate (0x8238F840..0x8238F888: slot 1, `cmpwi r28, 0x14 ; blt`, slot 0).
+// ----------------------------------------------------------------------------
+void AchievementManagerBase::OnBoostChain(s32 liChainLength)
+{
+    if (!IsAchievementEarnt(E_CONSOLE_ACHIEVEMENT_BOOST_CHAIN)
+        && liChainLength >= KI_BOOST_CHAIN_FOR_ACHIEVEMENT)
+    {
+        AchievementEarnt(E_CONSOLE_ACHIEVEMENT_BOOST_CHAIN);
     }
 }
 

@@ -106,7 +106,15 @@ public:
     Type            GetType() const { return static_cast<Type>( meType ); }
 
     // BrnGenericRegion.h:117 / body @ :231 -- THIS TU (X360 0x82354760).
-    const char*     GetTypeName() const;
+    // ARTIST keeps the copy 0x82354760; ResetPlayerDebugComponent::OnActivate expands it (0x823912D8..0x82391308).
+    const char*     GetTypeName() const
+    {
+        CGS_ASSERT_AT( meType < E_TYPE_COUNT,
+            "meType < E_TYPE_COUNT",
+                "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\trigger\\BrnGenericRegion.h", 231 /* ARTIST 0x82354788 */);
+
+        return KAPC_GENERIC_REGION_TYPE_STRINGS[meType];
+    }
 
     // BrnGenericRegion.h:120-138 -- inlined accessors.
     //

@@ -86,6 +86,8 @@ namespace BrnGameState
         // while paused, scan the game-action queue to mirror the pause request into
         // mbRumblePaused. lpGameActionQueue is the GameStateModuleIO InputBuffer's
         // GameActionQueue == CgsModule::VariableEventQueue<13312,16>.
+        // DWARF :74. ARTIST has it only expanded, in GameStateModule::PostWorldUpdate (0x8238FB1C..0x8238FB30).
+        void UpdatePictureParadiseState(bool lbInPictureParadise);
         void UpdatePauseState(bool lbPaused, CgsModule::VariableEventQueue<13312, 16>* lpGameActionQueue);
 
         // @ 0x82378AE0 -- DWARF BrnRumbleManager.h:79 (cpp :362). The road-surface rumble: every

@@ -285,6 +285,12 @@ namespace BrnGameState
         }
     }
 
+    // DWARF BrnRumbleManager.h:74; expanded at 0x8238FB1C..0x8238FB30.
+    void RumbleManager::UpdatePictureParadiseState(bool lbInPictureParadise)
+    {
+        mbInPictureParadise = lbInPictureParadise;
+    }
+
     // ------------------------------------------------------------------------
     // @ 0x82378AE0 -- BrnGameState::RumbleManager::UpdateSurfaceRumble()  (DWARF h:79, cpp :362..)
     //

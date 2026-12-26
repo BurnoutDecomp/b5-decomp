@@ -211,6 +211,15 @@ void FlybyData::AddMessage(const char* lpcMessage, const char* lpcParameter)
     ++mRivalsToShow[liFlybyCarIndex].miNumberOfMessages;
 }
 
+// The style of the car added last. The asserts name this file (string 0x8202C360).
+void FlybyData::SetMessageStyle(FlybyRivalData::EMessageStyle leMessageStyle)
+{
+    CGS_ASSERT_AT(miNumberOfCars > 0, "miNumberOfCars > 0", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateSharedIO.cpp", 305);
+    CGS_ASSERT_AT(miNumberOfCars <= FlybyRivalData::KI_MAX_CARS_IN_FLYBY, "miNumberOfCars <= FlybyRivalData::KI_MAX_CARS_IN_FLYBY",
+                  "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateSharedIO.cpp", 306);
+    mRivalsToShow[miNumberOfCars - 1].meMessageStyle = leMessageStyle;
+}
+
 
 // IsOnlineFreeBurnLobby (X360 0x821F2B08) is header-inline: see BrnGameStateSharedIO.h.
 

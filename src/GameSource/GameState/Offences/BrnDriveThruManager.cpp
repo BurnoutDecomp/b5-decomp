@@ -575,7 +575,7 @@ void DriveThruManager::ProcessDriveThru(BrnTrigger::GenericRegion::Type leTrigge
                 }
 
                 lPlayerCarID             = lpCurrentCarData->GetId();
-                mbCurrentCarJustRepaired = mpProgressionManager->GetProfile()->GetPlayerBaseDeformAmount(lPlayerCarID) > KF_DRIVE_THRU_NO_DEFORMATION;
+                mbCurrentCarJustRepaired = mpProgressionManager->GetProfile()->GetPlayerBaseDeformAmount(lPlayerCarID) > 0.0f;
                 mRepairedCarID           = lPlayerCarID;
                 mpProgressionManager->RepairUnlockedVehicle(lPlayerCarID);
 
@@ -597,7 +597,8 @@ void DriveThruManager::ProcessDriveThru(BrnTrigger::GenericRegion::Type leTrigge
 
                 // Always the paint shop's palette, and the car's next colour in it (an unsigned modulo, 0x8239BD1C).
                 lPaintShopAction.muPaletteIndex = 2;
-                lPaintShopAction.muColourIndex  = (lPaintShopAction.muColourIndex + 1) % mpPlayerCarColours->maPalettes[2].miNumColours;
+                lPaintShopAction.muColourIndex++;
+                lPaintShopAction.muColourIndex %= mpPlayerCarColours->maPalettes[lPaintShopAction.muPaletteIndex].miNumColours;
                 lPaintShopAction.mBaseTransform.SetIdentity();
                 lpActionQueue->AddGameAction(lPaintShopAction);
 

@@ -344,7 +344,7 @@ void TrainingManager::Update(const GameStateModuleIO::PreWorldInputBuffer* lpInp
             UpdateOnlinePossible(lpInput);
 
             // One mask and one branch in both builds (ARTIST 0x823938D4..0x823938F4; PS3 0x2C5724, all of it line 192).
-            if (!mbInPictureParadise & lbAllowTimedTutorialTips)
+            if (static_cast<bool>(!mbInPictureParadise & lbAllowTimedTutorialTips))   // a bool: ARTIST tests it with cmplwi (0x823938F4)
             {
                 for (u32 luIndex = 0; luIndex < KU_TIMED_TIPS_COUNT; ++luIndex)   // DWARF :194
                 {

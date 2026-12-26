@@ -116,6 +116,10 @@ public:
     // them earnt, post their telemetry and the new earnt count, and start the system write.
     void WriteAchievements(GameStateModuleIO::OutputBuffer* lpOutputBuffer);
 
+    // The count of earnt achievements. The name is ours: ARTIST has it only expanded, in ProgressionManager::GetGameStats
+    // (0x8238A9E0..0x8238AA3C), and the PS3 keeps its count in the profile (Profile::GetNumAchievementsWritten).
+    s32 GetNumAchievementsEarnt() const { return static_cast<s32>(mAchievementsEarnt.CountSetBits()); }
+
 protected:
     // ===== the two base pure virtuals, realised over the bit sets (X360-attested) =====
 

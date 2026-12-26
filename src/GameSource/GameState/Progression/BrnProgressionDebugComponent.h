@@ -38,6 +38,8 @@ namespace BrnProgression
 
     struct ProgressionDebugComponent : public CgsDev::DebugComponent
     {
+        friend class ProgressionManager;   // GetGameModeForEvent reads meDebugGameModeType
+
     public:
         // No constructor is declared: DWARF lists it as implicit (BrnProgressionDebugComponent.h:63).
 

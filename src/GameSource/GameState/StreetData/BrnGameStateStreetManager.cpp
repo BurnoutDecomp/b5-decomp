@@ -2888,19 +2888,19 @@ void StreetManager::UpdateTrophyUnlockOnRoadRuleWin( BrnStreetData::ScoreType le
     case BrnStreetData::E_SCORE_TYPE_CRASH:
         if ( liNumberOfShowTimeRoadsRuled == liTotalNumberOfRoads )
         {
-            mpProgressionManager->OnTrophyUnlock( 7 );
+            mpProgressionManager->OnTrophyUnlock( static_cast<BrnProgression::TrophyUnlockData::UnlockType>( 7 ) );
             mpProgressionManager->GetAchievementManager()->OnSetAllRoadRules( BrnStreetData::E_SCORE_TYPE_CRASH );
         }
-        mpProgressionManager->OnTrophyUnlock( 25 );
+        mpProgressionManager->OnTrophyUnlock( static_cast<BrnProgression::TrophyUnlockData::UnlockType>( 25 ) );
         break;
 
     case BrnStreetData::E_SCORE_TYPE_TIME:
         if ( liNumberOfTimeTrailRoadsRuled == liTotalNumberOfRoads )
         {
-            mpProgressionManager->OnTrophyUnlock( 6 );
+            mpProgressionManager->OnTrophyUnlock( static_cast<BrnProgression::TrophyUnlockData::UnlockType>( 6 ) );
             mpProgressionManager->GetAchievementManager()->OnSetAllRoadRules( BrnStreetData::E_SCORE_TYPE_TIME );
         }
-        mpProgressionManager->OnTrophyUnlock( 24 );
+        mpProgressionManager->OnTrophyUnlock( static_cast<BrnProgression::TrophyUnlockData::UnlockType>( 24 ) );
         break;
 
     default:
@@ -2908,9 +2908,9 @@ void StreetManager::UpdateTrophyUnlockOnRoadRuleWin( BrnStreetData::ScoreType le
     }
 
     if ( liNumberOfCompleteRoadsRuled == liTotalNumberOfRoads )
-        mpProgressionManager->OnTrophyUnlock( 8 );
+        mpProgressionManager->OnTrophyUnlock( static_cast<BrnProgression::TrophyUnlockData::UnlockType>( 8 ) );
 
-    mpProgressionManager->OnTrophyUnlock( 23 );
+    mpProgressionManager->OnTrophyUnlock( static_cast<BrnProgression::TrophyUnlockData::UnlockType>( 23 ) );
     mpProgressionManager->CheckForSpecialCarUnlocks();
 }
 

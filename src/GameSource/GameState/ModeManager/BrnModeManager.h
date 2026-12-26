@@ -512,6 +512,23 @@ public:
         }
         return false;
     }
+    // DWARF :315 / :327, the same form (GameStateModule::PreWorldUpdate 0x823A5CCC..0x823A5D34).
+    bool CurrentGameModeUsesNavigation() const
+    {
+        if (mpCurrentGameMode != 0)
+        {
+            return mCurrentGameModeParams.GetFlag(GameModeParams::KU_FLAG_USES_NAVIGATION);
+        }
+        return false;
+    }
+    bool CurrentGameModeDisablesUpcomingRoads() const
+    {
+        if (mpCurrentGameMode != 0)
+        {
+            return mCurrentGameModeParams.GetFlag(GameModeParams::KU_FLAG_DISABLE_UPCOMING_ROAD_SIGNS);
+        }
+        return false;
+    }
     bool CurrentGameModeAllowsTakedowns() const
     {
         if (mpCurrentGameMode != 0)

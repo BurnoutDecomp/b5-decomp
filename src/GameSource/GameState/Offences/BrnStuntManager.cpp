@@ -738,7 +738,7 @@ void StuntManager::CheckForTrophyUnlocks(GameStateModuleIO::OnStuntElementComple
         // (BrnProgressionManager_Completion.cpp:405) and its ComputeCompletionPercentage (:254)
         // + UnlockSpecialCars (BrnProgressionManager_Unlocks.cpp:123). Both partfiles are
         // mounted in tools/build/build_game_exe.bat.
-        mpProgressionManager->OnTrophyUnlock(liTrophyId);        // X360 0x82389740
+        mpProgressionManager->OnTrophyUnlock(static_cast<BrnProgression::TrophyUnlockData::UnlockType>(liTrophyId));        // X360 0x82389740
         mpProgressionManager->CheckForSpecialCarUnlocks();       // X360 0x82396058
 
     }

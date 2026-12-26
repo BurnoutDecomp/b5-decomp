@@ -32,6 +32,7 @@
 // resets, the base Prepare).
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"          // PerfMonCpu::AddMonitor
 #include "GameShared/GameClasses/Containers/CgsLocklessQueue.h"                  // CgsContainers::LocklessQueue
 #include "GameSource/GameState/RichPresenceManager/BrnGameStateRichPresenceManagerBase.h"
 #include "eathread/eathread_thread.h"                                           // EA::Thread::Thread
@@ -41,10 +42,6 @@ namespace BrnGameState
 
 class RichPresenceManagerX360 : public RichPresenceManagerBase
 {
-    // The construct half (the perfmon registration into miSetContextPM) is inlined into
-    // GameStateModule::Construct on the console.
-    friend class GameStateModule;
-
 public:
     // One XUserSetContext request.
     struct PresenceContext
@@ -56,6 +53,15 @@ public:
 
     // The number of context records in circulation (the size of both queues).
     static const u16 KU_NUM_PRESENCE_CONTEXTS = 5;
+
+    // The perfmon registration, the presence thread, then the base Construct, all through the one sub-object pointer. ARTIST
+    // keeps no copy: GameStateModule::Construct expands it (0x823806D4..0x8238071C), hence defined in the class.
+    void Construct(GameStateModule* lpGameStateModule, NetworkRoundManager* lpNetworkRoundManager, ModeManager* lpModeManager)
+    {
+        miSetContextPM = CgsDev::PerfMonCpu::AddMonitor("XUserSetContext", CgsDev::E_PMP_5, false, 1.0f, true);
+        CreatePresenceThread();
+        RichPresenceManagerBase::Construct(lpGameStateModule, lpNetworkRoundManager, lpModeManager);
+    }
 
     // GameStateModule::Prepare stage 21 (ARTIST 0x8239EB70..0x8239EB8C): the two cache resets, then the base
     // Prepare, all through the one sub-object pointer (`addi r3,r3,-0x3b30`; `stw 0,0xD0(r3)`; `stw -1,0xD4(r3)`;

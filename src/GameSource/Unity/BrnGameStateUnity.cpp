@@ -7,14 +7,17 @@
 namespace BrnProgression { struct ProgressionData; }
 namespace BrnTrigger { struct TriggerData; }
 namespace BrnAI { struct AISectionsData; }
+namespace BrnStreetData { struct StreetData; }
 // ARTIST 0x823685E8 (TriggerData), 0x823690C0 (ProgressionData) and 0x82367718 (AISectionsData, const operator->)
+// and GetGameStats 0x8238AD20 (StreetData)
 // load the relative CgsResourcePtr.h spelling; 0x822C9A48 (ResourcePtr<GlobalColourPalette>::operator->) loads
 // the absolute one.
 #define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
 #define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS_FOR(Type) \
     (ResourcePtrAssertTypeMatches<Type, BrnProgression::ProgressionData>::value || \
      ResourcePtrAssertTypeMatches<Type, BrnTrigger::TriggerData>::value || \
-     ResourcePtrAssertTypeMatches<Type, BrnAI::AISectionsData>::value)
+     ResourcePtrAssertTypeMatches<Type, BrnAI::AISectionsData>::value || \
+     ResourcePtrAssertTypeMatches<Type, BrnStreetData::StreetData>::value)
 #include "../GameState/BrnGameStateModule.cpp"
 #include "../GameState/GameStateModule_GetActiveRaceCarIndexFromNetworkPlayer.cpp"  // holds functions of BrnGameStateModule.cpp (x360 tree split)
 #include "../GameState/GameStateModule_SendSetUpAllDriveThrus.cpp"  // holds functions of BrnGameStateModule.cpp (x360 tree split)

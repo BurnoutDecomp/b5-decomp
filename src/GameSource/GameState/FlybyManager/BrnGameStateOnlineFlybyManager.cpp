@@ -613,125 +613,110 @@ s32 OnlineFlybyManager::CountAvailableNewRivalryMessages(ENewRivalryCompare leSt
 // ---------------------------------------------------------------------------
 void OnlineFlybyManager::CalculateOnlineRivals()
 {
-    GameStateModuleIO::FlybyData* lpFlybyData = GetFlybyData();
-
-    const s32 liNumCars = CalculateNumberOfCarsInFlyby();
-    lpFlybyData->Prepare();
-
-    if (liNumCars == 0)
-        return;
-
-    const BrnNetwork::NetworkPlayerID lLocalId = GetLocalPlayerNetworkID();
-    if (lLocalId == CgsNetwork::K_INVALID_PLAYER_ID)
-        return;
-
-    GameStateModule* lpModule = GetGameStateModule();
-    const s32 leLocalActiveRaceCarIndex = lpModule->GetPlayerActiveRaceCarIndex();
-
-    // Build the 8 rival-rating slots.
+    // DWARF BrnGameStateOnlineFlybyManager.cpp:329..:332.
+    const s32                 liNumberOfRivalsToShow = CalculateNumberOfCarsInFlyby();
+    EActiveRaceCarIndex       leLocalPlayerCarIndex;
+    s32                       liPlayerIndex;
     FlybyManager::RivalRating laRivalRatings[8];
-    s32 liPlayer = 0;
-    const s32 liNumPlayers = mPlayerInputInterface.GetNumPlayers();
-    for (; liPlayer < liNumPlayers; ++liPlayer)
+
+    GetFlybyData()->Prepare();
+
+    if (liNumberOfRivalsToShow == 0 || GetLocalPlayerNetworkID() == CgsNetwork::K_INVALID_PLAYER_ID)
+    {
+        return;
+    }
+
+    leLocalPlayerCarIndex = GetGameStateModule()->GetPlayerActiveRaceCarIndex();
+
+    // One slot for each player; the local player's is marked invalid.
+    for (liPlayerIndex = 0; liPlayerIndex < mPlayerInputInterface.GetNumPlayers(); ++liPlayerIndex)
     {
         const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatusData =
-            mPlayerInputInterface.GetPlayerStatusData(liPlayer);
-        CGS_ASSERT_AT(lpPlayerStatusData, "lpPlayerStatusData", CGS_ARTIST_FILE, 359);
+            mPlayerInputInterface.GetPlayerStatusData(liPlayerIndex);
+        CGS_ASSERT_AT(lpPlayerStatusData, "lpPlayerStatusData", CGS_ARTIST_FILE, 359);   // :359
 
-        const BrnNetwork::NetworkPlayerID lThisId = lpPlayerStatusData->mNetworkPlayerID;
+        BrnNetwork::NetworkPlayerID lPlayerID = lpPlayerStatusData->mNetworkPlayerID;
 
-        CGS_ASSERT(mpGameStateModule, "mpGameStateModule");
-
-        // The X360 cross-references the player to its active-race-car index via the module's
-        // player table (sub_8231DD88). When that index equals the local player's active-race-car
-        // index this slot is the local player and is marked invalid (mPlayerID = -1).
-        const s32 leActiveRaceCarIndex = mpGameStateModule->GetActiveRaceCarIndex(lThisId);
-
-        laRivalRatings[liPlayer].mbHasValidRelationship = false;
-        laRivalRatings[liPlayer].miRivalWeighting = 0;
-        if (leLocalActiveRaceCarIndex == leActiveRaceCarIndex)
-            laRivalRatings[liPlayer].mPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-        else
-            laRivalRatings[liPlayer].mPlayerID = lThisId;
-    }
-
-    // Pad the remaining slots up to 8 as invalid.
-    for (; liPlayer < 8; ++liPlayer)
-    {
-        laRivalRatings[liPlayer].mbHasValidRelationship = false;
-        laRivalRatings[liPlayer].miRivalWeighting = 0;
-        laRivalRatings[liPlayer].mPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-    }
-
-    // Score every valid slot.
-    for (s32 li = 0; li < 8; ++li)
-    {
-        if (laRivalRatings[li].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID)
-            laRivalRatings[li].miRivalWeighting = 0;
-        else
-            CalculateRivalryRating(&laRivalRatings[li]);
-    }
-
-    // Sort highest-weighting first (invalid ids sink to the bottom -- see SortRivalsCallback).
-    ::qsort(laRivalRatings, 8, sizeof(FlybyManager::RivalRating),
-            &FlybyManager::RivalRating::SortRivalsCallback);
-
-    // Emit the top liNumCars.
-    for (s32 li = 0; li < liNumCars; ++li)
-    {
-        FlybyManager::RivalRating* lpRating = &laRivalRatings[li];
-
-        CGS_ASSERT(mpGameStateModule, "mpGameStateModule");
-        CGS_ASSERT(lpRating->mPlayerID != mpGameStateModule->GetLocalPlayerNetworkID(),
-                   "laRivalRatings[liPlayerIndex].mPlayerID != GetLocalPlayerNetworkID()");
-        CGS_ASSERT_AT(lpRating->miRivalWeighting != -1,
-                   "laRivalRatings[liPlayerIndex].miRivalWeighting != -1", CGS_ARTIST_FILE, 401);
-
-        const s32 leActiveRaceCarIndex =
-            GetScoringSystem()->GetCarData(lpRating->mPlayerID)->GetActiveRaceCarIndex();
-        CGS_ASSERT_AT(leActiveRaceCarIndex > -1, "leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 406);
-        CGS_ASSERT_AT(leActiveRaceCarIndex < 8, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 407);
-
-        const CgsNetwork::PlayerName* lpPlayerName = GetRivalName(lpRating->mPlayerID);
-        CGS_ASSERT_AT(lpPlayerName, "lpPlayerName", CGS_ARTIST_FILE, 413);
-
-        lpFlybyData->AddCar(static_cast<EActiveRaceCarIndex>(leActiveRaceCarIndex), lpPlayerName);
-        lpFlybyData->AddMessage(KPC_GAMERTAG_STRING_ID, lpPlayerName->GetPlayerName());
-
-        // Resolve this rival's relationship for the message-flavour decision.
-        const BrnNetwork::LiveRevengeRelationship* lpRelationship =
-            GetLiveRevengeRelationship(lpRating->mPlayerID);
-        CGS_ASSERT_AT(lpRelationship, "lpLiveRevengeRelationship", CGS_ARTIST_FILE, 423);
-
-        if (lpRating->mPlayerID == GetScoringSystem()->GetPointsLeader())
+        if (leLocalPlayerCarIndex == GetGameStateModule()->GetActiveRaceCarIndex(lPlayerID))
         {
-            lpFlybyData->AddMessage(KAC_POINTS_LEADER, NULL);
-            // The X360 then re-validates the car count and tags the just-added car as the
-            // style 2; bounds asserts preserved verbatim.
-            CGS_ASSERT_AT(lpFlybyData->miNumberOfCars > 0, "miNumberOfCars > 0", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 305);
-            CGS_ASSERT_AT(lpFlybyData->miNumberOfCars <= 3,
-                       "miNumberOfCars <= FlybyRivalData::KI_MAX_CARS_IN_FLYBY", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 306);
-            lpFlybyData->mRivalsToShow[lpFlybyData->miNumberOfCars - 1].meMessageStyle =
-                static_cast<GameStateModuleIO::FlybyRivalData::EMessageStyle>(2);
-        }
-        else if (!lpRating->mbHasValidRelationship)
-        {
-            AddNoRivalryFlybyMessage(lpRating);
+            laRivalRatings[liPlayerIndex].mbHasValidRelationship = false;
+            laRivalRatings[liPlayerIndex].mPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+            laRivalRatings[liPlayerIndex].miRivalWeighting = 0;
         }
         else
         {
-            const s32 liTotalTakedowns = lpRelationship->GetTotalTakedowns();
-            if (liTotalTakedowns >= 5)
+            laRivalRatings[liPlayerIndex].mbHasValidRelationship = false;
+            laRivalRatings[liPlayerIndex].mPlayerID = lPlayerID;
+            laRivalRatings[liPlayerIndex].miRivalWeighting = 0;
+        }
+    }
+
+    // The slots nobody uses.
+    for (; liPlayerIndex < 8; ++liPlayerIndex)
+    {
+        laRivalRatings[liPlayerIndex].mbHasValidRelationship = false;
+        laRivalRatings[liPlayerIndex].mPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+        laRivalRatings[liPlayerIndex].miRivalWeighting = 0;
+    }
+
+    for (liPlayerIndex = 0; liPlayerIndex < 8; ++liPlayerIndex)
+    {
+        if (laRivalRatings[liPlayerIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID)
+        {
+            laRivalRatings[liPlayerIndex].miRivalWeighting = 0;
+        }
+        else
+        {
+            CalculateRivalryRating(&laRivalRatings[liPlayerIndex]);
+        }
+    }
+
+    // The highest weighting first; the invalid slots sink to the bottom.
+    ::qsort(laRivalRatings, 8, sizeof(FlybyManager::RivalRating), &FlybyManager::RivalRating::SortRivalsCallback);
+
+    for (liPlayerIndex = 0; liPlayerIndex < liNumberOfRivalsToShow; ++liPlayerIndex)
+    {
+        CGS_ASSERT_AT(laRivalRatings[liPlayerIndex].mPlayerID != GetGameStateModule()->GetLocalPlayerNetworkID(),
+                      "laRivalRatings[liPlayerIndex].mPlayerID != GetLocalPlayerNetworkID()", CGS_ARTIST_FILE, 400);   // :400
+        CGS_ASSERT_AT(laRivalRatings[liPlayerIndex].miRivalWeighting != -1,
+                      "laRivalRatings[liPlayerIndex].miRivalWeighting != -1", CGS_ARTIST_FILE, 401);                   // :401
+
+        const CgsNetwork::PlayerName*              lpPlayerName;
+        EActiveRaceCarIndex                        leActiveRaceCarIndex;
+        const BrnNetwork::LiveRevengeRelationship* lpLiveRevengeRelationship;
+
+        leActiveRaceCarIndex = GetScoringSystem()->GetCarData(laRivalRatings[liPlayerIndex].mPlayerID)->GetActiveRaceCarIndex();
+        CGS_ASSERT_AT(leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID, "leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 406);
+        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 407);
+
+        lpPlayerName = GetRivalName(laRivalRatings[liPlayerIndex].mPlayerID);
+        CGS_ASSERT_AT(lpPlayerName, "lpPlayerName", CGS_ARTIST_FILE, 413);   // :413
+
+        GetFlybyData()->AddCar(leActiveRaceCarIndex, lpPlayerName);
+        GetFlybyData()->AddMessage(KPC_GAMERTAG_STRING_ID, lpPlayerName->GetPlayerName());
+
+        lpLiveRevengeRelationship = GetLiveRevengeRelationship(laRivalRatings[liPlayerIndex].mPlayerID);
+        CGS_ASSERT_AT(lpLiveRevengeRelationship, "lpLiveRevengeRelationship", CGS_ARTIST_FILE, 423);   // :423
+
+        if (laRivalRatings[liPlayerIndex].mPlayerID == GetScoringSystem()->GetPointsLeader())
+        {
+            GetFlybyData()->AddMessage(KAC_POINTS_LEADER, NULL);
+            GetFlybyData()->SetMessageStyle(static_cast<GameStateModuleIO::FlybyRivalData::EMessageStyle>(2));
+        }
+        else if (laRivalRatings[liPlayerIndex].mbHasValidRelationship && lpLiveRevengeRelationship->GetTotalTakedowns() >= 5)
+        {
+            if (lpLiveRevengeRelationship->GetTotalTakedowns() < 10)
             {
-                if (liTotalTakedowns >= 10)
-                    AddOngoingRivalryMessage(lpRating);
-                else
-                    AddNewRivalryMessage(lpRating);
+                AddNewRivalryMessage(&laRivalRatings[liPlayerIndex]);
             }
             else
             {
-                AddNoRivalryFlybyMessage(lpRating);
+                AddOngoingRivalryMessage(&laRivalRatings[liPlayerIndex]);
             }
+        }
+        else
+        {
+            AddNoRivalryFlybyMessage(&laRivalRatings[liPlayerIndex]);
         }
     }
 }

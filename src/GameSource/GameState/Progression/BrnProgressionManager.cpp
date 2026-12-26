@@ -34,6 +34,7 @@
 #include "GameSource/GameState/ModeManager/GameModes/BrnGameModeParams.h" // BrnGameState::StartGameModeParams (+ RaceEventData via its own include)
 #include "SharedClasses/Trigger/BrnTriggerData.h"                         // BrnTrigger::TriggerData (FindLandmarkAISectionIndex's landmark count)
 #include "SharedClasses/AI/AISectionsResourceType.h"                      // AISectionsData::FindNearestAISection (FindAISectionIndexForPosition)
+#include "GameSource/GameState/AchievementManager/X360/BrnGameStateAchievementManagerX360.h" // GetNumAchievementsEarnt (GetGameStats)
 #include "GameSource/Math/BrnMathUtils.h"                             // BrnMath::RoundWithNumSignificantFigures (GetStuntRunScoreTarget)
 #include "SharedClasses/DataLists/VehicleList.h"                      // BrnResource::VehicleList (GetVehicleIndex / GetVehicleData)
 #include "SharedClasses/DataLists/VehicleListEntry.h"                 // BrnResource::VehicleListEntry (livery type / parent id)
@@ -380,6 +381,17 @@ s32 ProgressionManager::GetOnlineEventModeTypeFromRaceEventData(u32 luGameType)
     }
 }
 
+// The mode of an offline event: the one the progression debug menu has set, or the event's own while that menu is
+// "DISABLED" (E_MODE_COUNT). PS3 BrnProgressionManager.cpp:4072; ARTIST has it only expanded, e.g. 0x8236B924..0x8236B93C.
+RaceEventData::EModeType ProgressionManager::GetGameModeForEvent(const RaceEventData* lpRaceEventData) const
+{
+    if (mDebugComponent.meDebugGameModeType != RaceEventData::E_MODE_COUNT)
+    {
+        return mDebugComponent.meDebugGameModeType;
+    }
+    return static_cast<RaceEventData::EModeType>(lpRaceEventData->GetMode());
+}
+
 
 
 
@@ -543,6 +555,18 @@ u16 ProgressionManager::FindLandmarkAISectionIndex(CgsID lLandmarkId) const
 u16 ProgressionManager::FindAISectionIndexForPosition(const Vector3 lPosition) const
 {
     return mpAISectionData->FindNearestAISection(lPosition);
+}
+
+// DWARF BrnProgressionManager.h:411.
+u16 ProgressionManager::FindAISectionIndexForPosition(const Vector3 lPosition, BrnAI::AISectionPointMap* lpMap) const
+{
+    return mpAISectionData->FindNearestAISection(lPosition, lpMap);
+}
+
+// DWARF BrnProgressionManager.h:414.
+BrnAI::AISectionPointMap* ProgressionManager::BuildAISectionPointMap(CgsMemory::LinearMalloc* lpMalloc) const
+{
+    return mpAISectionData->BuildAISectionPointMap(lpMalloc);
 }
 
 // ============================================================================================
@@ -2523,331 +2547,170 @@ u32 ProgressionManager::GetTotalWinsForNextRank() const
 // +0x48. That is the binary's behaviour, not an omission here: the GUI's "all medals"/"road
 // rule medals" readouts really do read zero on this build's console counterpart.
 //
-void ProgressionManager::GetGameStats(GsmIO::GameStats*                 lpGameStats,
-                                      const BrnGameState::StuntManager* lpStuntManager,
-                                      s32                               liNumChallengesCompleted) const
+void ProgressionManager::GetGameStats(GsmIO::GameStats*           lpGameStats,
+                                      BrnGameState::StuntManager* lpStuntManager,
+                                      s32                         liNumChallengesCompleted) const
 {
-    CGS_ASSERT(lpGameStats != 0, "lpGameStats");
-    if (lpGameStats == 0)
-    {
-        return;
-    }
+    const Profile* lpProfile = GetProfile();
+
+    CgsID lFavouriteCar = 0;
+    CgsID lForgottenCar = 0;
+    CgsID lNemesis      = 0;
+
+    s32 liRivalIndex;
+    s32 liTakedownTypeIndex;
+    s32 liMaxTakedownFromCount = 0;
+    s32 liIndex;
+    s32 liCollectedCount = 0;
+
+    BrnGameState::StuntElementType leStuntElementType;
 
     lpGameStats->Construct();
 
-    // ---- 1) the profile scalars the console converts on the way in ----------------------
+    // ---- the profile's distances, time and parking ratings ----
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_DISTANCE_DRIVEN_ONLINE,
-                          static_cast<s32>(mProfile.GetDistanceDrivenOnline()));   // lfs 0x64 / fctiwz
+                          static_cast<s32>(lpProfile->GetDistanceDrivenOnline()));
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_DISTANCE_DRIVEN_OFFLINE,
-                          static_cast<s32>(mProfile.GetDistanceDrivenOffline()));  // lfs 0x68 / fctiwz
-    // `lfsx f0, r21, 0x1CD28` -- the REAL-time counter at Profile+118056, not mfInCarTimePlayed.
+                          static_cast<s32>(lpProfile->GetDistanceDrivenOffline()));
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_TIME_PLAYED,
-                          static_cast<s32>(mProfile.GetRealTimePlayed()));
+                          static_cast<s32>(lpProfile->GetRealTimePlayed()));   // +0x1CD28: the real-time counter
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_POWER_PARKING,
-                          static_cast<s32>(mProfile.GetPowerParkingBestRating()));            // lbz/extsb 0x71
+                          lpProfile->GetPowerParkingBestRating());
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_POWER_PARKING_BETWEEN_OTHER_PLAYERS,
-                          static_cast<s32>(mProfile.GetPowerParkingBetweenOtherPlayersBestRating())); // 0x72
+                          lpProfile->GetPowerParkingBetweenOtherPlayersBestRating());
 
-    // ---- 2) CARS COLLECTED -- one pass over the profile's car list ----------------------
-    // A car counts when EITHER
-    //   (a) its CarData unlock type is E_UNLOCK_TYPE_SPONSOR (5) and the player's progression
-    //       rank has reached the vehicle entry's required rank (`lbz 0x99`), OR
-    //   (b) the entry's flags word has bit 0 set (`lwz 0x94 & 1`) AND its livery-type tag is
-    //       NOT one of 1 / 3 / 4 (`lbz 0xE9`) -- i.e. a base or pattern car, never one of its
-    //       colour / silver variants.
-    // ⛔ [owner list 2026-09-28, L6] (b) WAS INVERTED, and CARS OWNED read 171/86 on the owner's
-    // profile (the 101 colour + 70 silver variants it holds) where the console shows 70/86.
-    // Read the tail of the livery test with both arms named:
-    //     0x8238A848  lbz    r11, 0xE9(r31)
-    //     0x8238A84C  cmplwi r11, 1 / beq 0x8238A868     ; }
-    //     0x8238A854  cmplwi r11, 3 / beq 0x8238A868     ; } r11 = (livery in {1,3,4})
-    //     0x8238A85C  cmplwi r11, 4 / mr r11, 0 / bne 0x8238A86C
-    //     0x8238A868  li     r11, 1                      ; }
-    //     0x8238A870  cmplwi r11, 0
-    //     0x8238A874  li     r11, 1
-    //     0x8238A878  beq    0x8238A880                  ; NOT in the set -> r11 = 1 -> COUNT
-    //     0x8238A87C  mr     r11, 0                      ; in the set (or bit 0 clear) -> no count
-    //     0x8238A884  cmplwi r11, 0 / beq 0x8238A890 (skip) ; 0x8238A88C addi r26, r26, 1
-    // The set is exactly VehicleListEntry::IsLiveryColour() -- the same {1, 3, 4} the colour-livery
-    // builders test (ConstructColourLiveryList @0x82374F60) -- so it is spelled through it.
-    // The two asserts are the console's: the index-range one is the inlined
-    // Profile::GetCarData's (BrnProfile.h:1923) and the two null ones are this function's own
-    // (BrnProgressionManager.cpp:3475 / :3478).
-    s32 liCarsCollected = 0;
-    if (mpVehicleList != 0)
+    // ---- cars collected: a sponsor car once the player's rank has reached it, any other when it is selectable (a race
+    // vehicle that is not a colour livery) ----
+    for (liIndex = 0; liIndex < lpProfile->GetCarCount(); ++liIndex)
     {
-        const s32 liCarCount = mProfile.GetCarCount();
-        for (s32 liCarIndex = 0; liCarIndex < liCarCount; ++liCarIndex)
+        const CarData* lpCarData = lpProfile->GetCarData(liIndex);
+        CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 3475);           // :3475
+
+        const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(lpCarData->GetId());
+        CGS_ASSERT_AT(lpVehicleData, "lpVehicleData", CGS_ARTIST_FILE, 3478);   // :3478
+
+        bool lbIsSponsorUnlock = lpCarData->GetUnlockType() == CarData::E_UNLOCK_TYPE_SPONSOR;
+        if (lbIsSponsorUnlock)
         {
-            if (liCarIndex < 0 || liCarIndex >= mProfile.GetCarCount())
+            const BrnResource::VehicleListEntryGamePlayData* lpGameplayData = lpVehicleData->GetGamePlayData();
+            if (GetProgressionRank() >= lpGameplayData->GetStat(BrnResource::VehicleListEntryGamePlayData::E_PLAYERSTATS_SPEED))
             {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("liCarIndex >= 0 && liCarIndex < miCarCount",
-                                           CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h", 1923));
-                CgsDev::Assert::EndAssert();
-            }
-
-            const CarData* lpCarData = mProfile.GetCarData(liCarIndex);
-            if (lpCarData == 0)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("lpCarData", CGS_ASSERT_LOCATION(KAC_PROGRESSION_MANAGER_CPP, 3475));
-                CgsDev::Assert::EndAssert();   // falls through: ARTIST 0x8238A7A0 bne over the assert, then 0x8238A7BC `ld r4, 0(r30)`
-            }
-
-            const s32 liVehicleIndex = mpVehicleList->GetVehicleIndex(lpCarData->GetId());
-            const BrnResource::VehicleListEntry* lpVehicleData =
-                mpVehicleList->GetVehicleData(liVehicleIndex);
-            if (lpVehicleData == 0)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("lpVehicleData", CGS_ASSERT_LOCATION(KAC_PROGRESSION_MANAGER_CPP, 3478));
-                CgsDev::Assert::EndAssert();   // falls through: ARTIST 0x8238A7E8 bne over the assert, then 0x8238A804 reads through r31
-            }
-
-            if (lpCarData->GetUnlockType() == CarData::E_UNLOCK_TYPE_SPONSOR)
-            {
-                // `extsb r10, r3` on GetProgressionRank's return -- it is an s8 on the console.
-                if (GetProgressionRank() >= static_cast<s32>(lpVehicleData->GetUnlockRank()))
-                {
-                    ++liCarsCollected;
-                }
-            }
-            else if (lpVehicleData->IsTrophyCar() && !lpVehicleData->IsLiveryColour())
-            {
-                // IsTrophyCar() is the `lwz 0x94 & 1` bit (VehicleListEntry.h's name for it).
-                ++liCarsCollected;
+                ++liCollectedCount;
             }
         }
+        else if (lpVehicleData->IsSelectable())
+        {
+            ++liCollectedCount;
+        }
     }
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_CARS_COLLECTED, liCarsCollected);
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_CARS_COLLECTED, liCollectedCount);
 
-    // ---- 3) the three medal tallies ------------------------------------------------------
-    // ⚠️ NAME TENSION, NOT A BUG: Profile::GetTotalWinCount's three out-params are DWARF-named
-    // (rankWins, nonRankWins, specialEventWins) and the console stores them, in that order,
-    // into MEDALS_GOLD / MEDALS_SILVER / MEDALS_BRONZE (`stw` +0x30/+0x34/+0x38 @0x8238A8CC).
-    // The GUI then shows them as the gold/silver/bronze medal counts. Transcribed as the asm
-    // has it; the naming disagreement is the original's.
-    u32 luGold = 0;
-    u32 luSilver = 0;
-    u32 luBronze = 0;
-    mProfile.GetTotalWinCount(luGold, luSilver, luBronze);
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_MEDALS_GOLD,   static_cast<s32>(luGold));
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_MEDALS_SILVER, static_cast<s32>(luSilver));
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_MEDALS_BRONZE, static_cast<s32>(luBronze));
+    // ---- the wins, shown as the gold / silver / bronze medals ----
+    u32 luRankWin;
+    u32 luNonRankWin;
+    u32 luSpecialEventsWonBefore;
+    lpProfile->GetTotalWinCount(luRankWin, luNonRankWin, luSpecialEventsWonBefore);
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_MEDALS_GOLD,   static_cast<s32>(luRankWin));
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_MEDALS_SILVER, static_cast<s32>(luNonRankWin));
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_MEDALS_BRONZE, static_cast<s32>(luSpecialEventsWonBefore));
 
-    // ---- 4) collected stunt elements (profile sets) and their world totals ---------------
-    // The console inlines Set<CgsID,512>::GetLength three times, each behind its own
-    // CgsSet.h:227 "Set used before Construct/Clear was called" sentinel check; that IS
-    // Profile::GetStuntElementCount, which carries the same assert.
+    // ---- the stunt elements found and their totals ----
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_JUMPS,
-                          mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP));
+                          lpProfile->GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP));
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_SMASHES,
-                          mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH));
+                          lpProfile->GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH));
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_STUNTS,
-                          mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD));
+                          lpProfile->GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD));
 
-    // `lhz 0x5C4 / 0x5C6 / 0x5C8` + `extsh` -- the world totals, SIGNED halfwords. Note the
-    // GameStats enumerator named STUNTS_MAX is the BILLBOARD total (the DWARF's "stunts" is
-    // this build's billboards; the district columns below agree, and so does the GUI).
-    if (lpStuntManager != 0)
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_JUMPS_MAX,
+                          lpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP));
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_SMASHES_MAX,
+                          lpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH));
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_STUNTS_MAX,
+                          lpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD));
+
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_TAKEDOWNS, lpProfile->GetTotalTakedownCount());
+
+    // The pointer is the platform's achievement manager in the original (ARTIST reads its +0x18 word, 0x8238A9E0).
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_ACHIEVEMENTS,
+                          static_cast<const BrnGameState::AchievementManagerX360*>(mpAchievementManager)->GetNumAchievementsEarnt());
+
+    // ---- the stunt elements by county ----
+    for (leStuntElementType = BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP;
+         leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT;
+         leStuntElementType++)
     {
-        lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_JUMPS_MAX,
-                              lpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP));
-        lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_SMASHES_MAX,
-                              lpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH));
-        lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_STUNTS_MAX,
-                              lpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD));
-    }
-
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_TAKEDOWNS,
-                          mProfile.GetTotalTakedownCount());                       // lwz 0x198
-
-    // ---- 5) ACHIEVEMENTS -- the population count of the manager's 64-bit earned mask -----
-    // ⛔ THE ONE FIELD THIS WAVE DOES NOT PRODUCE, AND IT IS SAID OUT LOUD RATHER THAN LEFT
-    // TO LOOK FINISHED. X360 @0x8238A9D4: `lwzx r11, this, 0x20938` (mpAchievementManager),
-    // `ld r11, 0x18(r11)`, then the open-coded 64-bit SWAR popcount
-    //     x -= (x >> 1) & 0x5555555555555555
-    //     x  = ((x >> 2) & 0x3333333333333333) + (x & 0x3333333333333333)
-    //     x  = ((x >> 4) + x) & 0x0F0F0F0F0F0F0F0F
-    //     result = (x * 0x0101010101010101) >> 56
-    // -> maIntValues[ACHIEVEMENTS]. TWO reasons it cannot be written here yet, neither of them
-    // "it was hard":
-    //   (a) +0x18 is the first 8-byte-aligned slot PAST AchievementManagerBase's 0x14-byte head
-    //       (vtable + the four DWARF-attested back-pointers, :228..:231 -- that DWARF member
-    //       list ENDS there), i.e. it belongs to the CONCRETE manager. The console's concrete
-    //       manager is BrnGameState::AchievementManagerX360 (its AchievementEarnt @0x82367000 /
-    //       IsAchievementEarnt @0x82367240 both bound the index at 0x32 == 50 achievements, so
-    //       the mask is one u64), and that class does not exist in this tree at all -- only a
-    //       placeholder AchievementManagerPS3 with no members.
-    //   (b) mpAchievementManager is NULL on this build regardless: nothing calls
-    //       ProgressionManager::Prepare2 (the same hole this class's own header FLAGs).
-    // Reaching +0x18 through a cast off the base pointer would be exactly the offset-hack this
-    // project's faithfulness gate exists to stop. The field therefore keeps Construct()'s zero
-    // (the PC-era "[stats] ACHIEVEMENTS reported as 0" log that stood here is not in the X360 binary).
-
-    // ---- 6) the two 3x5 stunt-element district grids -------------------------------------
-    // MAX comes from the StuntManager's authored world grid (+0x5CA, s16); CURRENT comes from
-    // the profile's own per-county tally (+96440, s16). Both are read `lhz`+`extsh`.
-    // The two asserts inside the county loop are the inlined
-    // StuntManager::GetMaxStuntElementCountByCounty's own pair (BrnStuntManager.h:284/285).
-    for (s32 liStuntElementType = 0;
-         liStuntElementType < GsmIO::GameStats::KI_STUNT_ELEMENT_TYPE_COUNT;
-         ++liStuntElementType)
-    {
-        for (s32 liCounty = 0; liCounty < GsmIO::GameStats::KI_COUNTY_VALID_COUNT; ++liCounty)
+        for (BrnWorld::ECounty leCounty = static_cast<BrnWorld::ECounty>(0);
+             leCounty < BrnWorld::E_COUNTY_VALID_COUNT;
+             leCounty++)
         {
-            if (liStuntElementType == BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("leType != E_STUNT_ELEMENT_TYPE_COUNT",
-                                           CGS_ASSERT_LOCATION(KAC_STUNT_MANAGER_H, 284));
-                CgsDev::Assert::EndAssert();
-            }
-            if (liCounty >= BrnWorld::E_COUNTY_VALID_COUNT)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("leCounty < BrnWorld::E_COUNTY_VALID_COUNT",
-                                           CGS_ASSERT_LOCATION(KAC_STUNT_MANAGER_H, 285));
-                CgsDev::Assert::EndAssert();
-            }
-
-            if (lpStuntManager != 0)
-            {
-                lpGameStats->SetMaxStuntElementPerCounty(
-                    liStuntElementType, liCounty,
-                    lpStuntManager->GetTotalStuntElementCountByCounty(
-                        static_cast<BrnGameState::StuntElementType>(liStuntElementType), liCounty));
-            }
-
+            lpGameStats->SetMaxStuntElementPerCounty(
+                leStuntElementType, leCounty, lpStuntManager->GetMaxStuntElementCountByCounty(leStuntElementType, leCounty));
             lpGameStats->SetCurrentStuntElementPerCounty(
-                liStuntElementType, liCounty,
-                mProfile.GetStuntElementCountByCounty(
-                    static_cast<BrnGameState::StuntElementType>(liStuntElementType),
-                    static_cast<BrnWorld::ECounty>(liCounty)));
+                leStuntElementType, leCounty, lpProfile->GetStuntElementCountByCounty(leStuntElementType, leCounty));
         }
     }
 
-    // ---- 7) the 13 takedown-type tallies -------------------------------------------------
-    // One clean 13-word copy from Profile+416 into GameStats+0xA8. The two asserts are the
-    // inlined Profile::GetTakedownTypeCount (BrnProfile.h:2167) and
-    // GameStats::SetTakedownTypeCount (BrnGameActionData.h:454) range checks.
-    for (s32 liTakedownType = 0;
-         liTakedownType < GsmIO::GameStats::KI_TAKEDOWN_TYPE_COUNT;
-         ++liTakedownType)
+    // ---- the takedowns by type ----
+    for (liTakedownTypeIndex = 0; liTakedownTypeIndex < BrnGameState::E_TAKEDOWN_COUNT; ++liTakedownTypeIndex)
     {
-        lpGameStats->SetTakedownTypeCount(liTakedownType,
-                                          mProfile.GetTakedownTypeCount(liTakedownType));
+        BrnGameState::ETakedownType leTakedownType = static_cast<BrnGameState::ETakedownType>(liTakedownTypeIndex);
+        lpGameStats->SetTakedownTypeCount(leTakedownType, lpProfile->GetTakedownTypeCount(leTakedownType));
     }
 
-    // ---- 8) roads ruled + the world's road count ------------------------------------------
-    if (mpStreetManager != 0)
-    {
-        lpGameStats->SetRoadsRuledCount(
-            0, mpStreetManager->GetNumberOfParTimeTrialRoadsRuledByLocalPlayer());   // +0xDC
-        lpGameStats->SetRoadsRuledCount(
-            1, mpStreetManager->GetNumberOfParShowTimeRoadsRuledByLocalPlayer());    // +0xE0
-        lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_TOTALROADSRULED,
-                              mpStreetManager->GetNumberOfCompleteRoadsRuledByLocalPlayer());  // +0x90
+    // ---- the roads ruled ----
+    lpGameStats->SetRoadsRuledCount(0, mpStreetManager->GetNumberOfParTimeTrialRoadsRuledByLocalPlayer());
+    lpGameStats->SetRoadsRuledCount(1, mpStreetManager->GetNumberOfParShowTimeRoadsRuledByLocalPlayer());
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_TOTALROADSRULED,
+                          mpStreetManager->GetNumberOfCompleteRoadsRuledByLocalPlayer());
+    lpGameStats->SetTotalRoads(mpStreetManager->GetRoadCount());
 
-        // `lwz r11, 0x1CC8(streetMgr)` (the ResourcePtr's main-memory word, behind the
-        // CgsResourcePtr.h:563 assert) then `lwz r11, 0x20(r11)` == StreetData::miRoadCount.
-        const BrnStreetData::StreetData* lpStreetData = mpStreetManager->GetStreetData();
-        CGS_ASSERT(lpStreetData != 0,
-                   "Can not instance resource pointer - it has no main memory resource");
-        if (lpStreetData != 0)
+    // Nothing works these two out: they stay zero.
+    lpGameStats->SetValue(GsmIO::GameStats::E_ID_VALUE_TYPE_FAVOURITE_CAR, lFavouriteCar);
+    lpGameStats->SetValue(GsmIO::GameStats::E_ID_VALUE_TYPE_FORGOTTEN_CAR, lForgottenCar);
+
+    // ---- the nemesis: the rival who took the player down most (the first one at the maximum) ----
+    for (liRivalIndex = 0; liRivalIndex < lpProfile->GetRivalCount(); ++liRivalIndex)
+    {
+        const RivalData* lpRivalData = lpProfile->GetRivalData(liRivalIndex);
+        if (lpRivalData->miTakedownFromCount > liMaxTakedownFromCount)
         {
-            lpGameStats->SetTotalRoads(lpStreetData->GetRoadCount());
+            lNemesis               = lpRivalData->mRivalId;
+            liMaxTakedownFromCount = lpRivalData->miTakedownFromCount;
         }
     }
+    lpGameStats->SetValue(GsmIO::GameStats::E_ID_VALUE_TYPE_NEMESIS, lNemesis);
 
-    // The console re-zeroes the favourite/forgotten car ids here (`std r20, 0(r28)` /
-    // `std r20, 8(r28)` with r20 == 0) even though Construct already did -- neither has a
-    // producer in this function. Reproduced so the record is not left looking under-written.
-    lpGameStats->SetValue(GsmIO::GameStats::E_ID_VALUE_TYPE_FAVOURITE_CAR, static_cast<CgsID>(0));
-    lpGameStats->SetValue(GsmIO::GameStats::E_ID_VALUE_TYPE_FORGOTTEN_CAR, static_cast<CgsID>(0));
+    // ---- the personal bests ----
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_NO_BARREL_ROLLS, lpProfile->GetCompletedBarrelRolls());
+    lpGameStats->SetValue(GsmIO::GameStats::E_FLOAT_VALUE_TYPE_BEST_SPIN, lpProfile->GetCompletedAirSpinAngle());
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_DRIFT, static_cast<s32>(lpProfile->GetCompletedDriftDistance()));
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_BOOST_CHAIN, static_cast<s32>(lpProfile->GetBestNewBurnoutChainScore()));
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_ONCOMING, static_cast<s32>(lpProfile->GetOncomingDistance()));
+    lpGameStats->SetValue(GsmIO::GameStats::E_FLOAT_VALUE_TYPE_BEST_AIRTIME, lpProfile->GetAirMaximum());
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_SHOWTIME, lpProfile->GetNewHighShowtimeScore());
 
-    // ---- 9) the NEMESIS -- the rival who has taken the player down most --------------------
-    // `r7 = profile + 0x6280` walked with `addi r7, r7, 0x38`; the compared field is
-    // RivalData+0x18 == miTakedownFromCount and the kept value is the record's leading CgsID.
-    // Strictly greater-than, so the FIRST rival at the maximum wins.
-    CgsID lNemesisId       = 0;
-    s32   liNemesisTakedowns = 0;
-    const s32 liRivalCount = mProfile.GetRivalCount();
-    for (s32 liRivalIndex = 0; liRivalIndex < liRivalCount; ++liRivalIndex)
-    {
-        const RivalData* lpRival = mProfile.GetRivalData(liRivalIndex);
-        if (lpRival->miTakedownFromCount > liNemesisTakedowns)
-        {
-            lNemesisId         = lpRival->mRivalId;
-            liNemesisTakedowns = lpRival->miTakedownFromCount;
-        }
-    }
-    lpGameStats->SetValue(GsmIO::GameStats::E_ID_VALUE_TYPE_NEMESIS, lNemesisId);
-
-    // ---- 10) the personal-best block ------------------------------------------------------
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_NO_BARREL_ROLLS,
-                          mProfile.GetCompletedBarrelRolls());                       // lwz 0x24C
-    lpGameStats->SetValue(GsmIO::GameStats::E_FLOAT_VALUE_TYPE_BEST_SPIN,
-                          mProfile.GetCompletedAirSpinAngle());                      // lfs 0x250 -> stfs
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_DRIFT,
-                          static_cast<s32>(mProfile.GetCompletedDriftDistance()));   // lfs 0x258 / fctiwz
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_BOOST_CHAIN,
-                          static_cast<s32>(mProfile.GetBestNewBurnoutChainScore())); // lwz 0x74
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_ONCOMING,
-                          static_cast<s32>(mProfile.GetOncomingDistance()));         // lfs 0x25C / fctiwz
-    lpGameStats->SetValue(GsmIO::GameStats::E_FLOAT_VALUE_TYPE_BEST_AIRTIME,
-                          mProfile.GetAirMaximum());                                 // lfs 0x260 -> stfs
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_SHOWTIME,
-                          mProfile.GetNewHighShowtimeScore());                       // lwz 0x264
-
-    // ---- 11) wins to next rank -------------------------------------------------------------
-    // `extsb(mi8ProgressionRank) == ProgressionData::GetProgressionRankCount()` is exactly
-    // PlayerHasFinishedLastRank @0x82370180, inlined; -1 is the "no next rank" sentinel the
-    // GUI's licence card already understands.
-    if (PlayerHasFinishedLastRank())
-    {
-        lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_TOTAL_WINS_FOR_NEXT_RANK, -1);
-    }
-    else
+    if (!PlayerHasFinishedLastRank())
     {
         lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_TOTAL_WINS_FOR_NEXT_RANK,
                               static_cast<s32>(GetTotalWinsForNextRank()));
     }
-
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_TOTAL_CARS_TO_SHUTDOWN,
-                          mProfile.GetTotalCarsToShutDown());
-    // `stfs f1, 0xA4(r28)` -- the f32 return goes into the record as a FLOAT, and the GUI
-    // bridge is what converts it to an integer percentage (`fctiwz`, case 180).
-    lpGameStats->SetValue(GsmIO::GameStats::E_FLOAT_VALUE_PERCENTAGE_COMPLETE,
-                          ComputeCompletionPercentage());
-
-    // ---- 12) events found / total, and the stunt-run high score -----------------------------
-    // The console walks maEvents' flag halfword directly (`r10 = profile + 0x7084`, `lhz`,
-    // `& 1`, stride 8) -- that is ProfileEvent::IsFound().
-    s32       liEventsFound = 0;
-    const s32 liEventCount  = static_cast<s32>(mProfile.GetEventCount());
-    for (s32 liEventIndex = 0; liEventIndex < liEventCount; ++liEventIndex)
+    else
     {
-        const ProfileEvent* lpEvent = mProfile.GetEvent(static_cast<u32>(liEventIndex));
-        if (lpEvent != 0 && lpEvent->IsFound())
-        {
-            ++liEventsFound;
-        }
+        lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_TOTAL_WINS_FOR_NEXT_RANK, -1);
     }
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_EVENTS_FOUND, liEventsFound);
 
-    // The console emits each of these two stores TWICE (@0x8238AF50/+0x8238AF60 and
-    // @0x8238AF58/0x8238AF6C) -- a repeated-expression artefact, not two different values.
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_EVENTS_TOTAL, liEventCount);
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_HIGHEST_STUNT_SCORE,
-                          mProfile.GetBestStuntRunScore());
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_TOTAL_CARS_TO_SHUTDOWN, lpProfile->GetTotalCarsToShutDown());
+    lpGameStats->SetValue(GsmIO::GameStats::E_FLOAT_VALUE_PERCENTAGE_COMPLETE, ComputeCompletionPercentage());
 
-    // ---- 13) the X360-only third parameter --------------------------------------------------
-    // `stw r10, 0x98(r28)` -- maIntValues[32], the count
-    // ChallengeManager::CountCompletedChallenges handed the caller.
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_FREEBURN_CHALLENGES_COMPLETE,
-                          liNumChallengesCompleted);
+    // ARTIST stores the event total and the stunt score twice, the second time around the challenge count
+    // (0x8238AF50..0x8238AF6C); the challenge count is an X360 value (0x98).
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_EVENTS_FOUND, lpProfile->GetDiscoveredEventsCount());
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_EVENTS_TOTAL, static_cast<s32>(mProfile.GetEventCount()));
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_HIGHEST_STUNT_SCORE, mProfile.GetBestStuntRunScore());
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_EVENTS_TOTAL, static_cast<s32>(mProfile.GetEventCount()));
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_HIGHEST_STUNT_SCORE, mProfile.GetBestStuntRunScore());
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_FREEBURN_CHALLENGES_COMPLETE, liNumChallengesCompleted);
 }
 
 } // namespace BrnProgression
@@ -3949,7 +3812,7 @@ void ProgressionManager::UpdatePlayerMedals(GsmIO::GameActionQueue* lpGameAction
         }
     }
 
-    OnTrophyUnlock(KI_TROPHY_TYPE_MEDAL_TOTAL);
+    OnTrophyUnlock(static_cast<TrophyUnlockData::UnlockType>(KI_TROPHY_TYPE_MEDAL_TOTAL));
 
     lSendPlayerMedalAction.muGoldMedals = static_cast<u16>(luRankWin);
     lSendPlayerMedalAction.muSilverMedals = static_cast<u16>(luNonRankWin);
@@ -3996,11 +3859,7 @@ void ProgressionManager::UpdatePlayerMedals(GsmIO::GameActionQueue* lpGameAction
 void ProgressionManager::DEBUG_ClearMedals()
 {
     mProfile.DEBUG_ClearMedals();
-
-    for (s32 liRivalIndex = 0; liRivalIndex < mProfile.GetRivalCount(); ++liRivalIndex)
-    {
-        mProfile.GetRivalData(liRivalIndex)->meState = RivalData::E_STATE_LOCKED;
-    }
+    mProfile.DEBUG_LockUnlockAllRivals(true);
 
     mi8ProgressionRank = -2;
 
@@ -5053,7 +4912,7 @@ void ProgressionManager::UnlockSpecialCars(BrnResource::VehicleListEntry::ELiver
 // is called out of line once before the loop (the count, 0x8238979C) and once per record (0x82389834: GetTrophyUnlock
 // is inlined, its bound assert is the header's line 302). The 13 data-authoring asserts form an if-chain in the
 // order 22, 25, 23, 24, 26..34 (the compare chain at 0x823898B4..0x82389C74) and merge their FireAssert tail.
-void ProgressionManager::OnTrophyUnlock(s32 leUnlockType)
+void ProgressionManager::OnTrophyUnlock(TrophyUnlockData::UnlockType leUnlockType)
 {
     u32 luTotalWinsForCurrentRank;      // DWARF cpp:2062
     u32 luRankWin = 0;                  // DWARF cpp:2063
@@ -5170,12 +5029,8 @@ void ProgressionManager::OnTrophyUnlock(s32 leUnlockType)
                 case TrophyUnlockData::E_UNLOCKTYPE_NUM_MUG_SHOTS_COLLECTED:
                     lbCarUnlocked = static_cast<u32>(mProfile.GetNumAllMugshots()) >= luNumberForTrophyUnlock;
                     break;
-                // This arm ignores the threshold: the profile's completed counts of the online race, road rage and
-                // burning home run modes (+0x130 / +0x134 / +0x13C of the profile, 0x82389E18) against the literal 5.
                 case TrophyUnlockData::E_UNLOCKTYPE_NUM_OF_EACH_ONLINE_EVENT_COMPLETE:
-                    lbCarUnlocked = mProfile.GetGameModeTypeCompleted(GsmIO::E_MODE_ONLINE_RACE) >= 5
-                                 && mProfile.GetGameModeTypeCompleted(GsmIO::E_MODE_ONLINE_ROAD_RAGE) >= 5
-                                 && mProfile.GetGameModeTypeCompleted(GsmIO::E_MODE_ONLINE_BURNING_HOME_RUN) >= 5;
+                    lbCarUnlocked = mProfile.CheckForOnlineEventCompletionTrophyUnlock(luNumberForTrophyUnlock);
                     break;
                 // The comparison is the other way round in this arm (`subfc r11, r11, r25`, 0x82389E50): the number
                 // against the tally.
@@ -5245,7 +5100,7 @@ void ProgressionManager::OnDriveThru(CgsID lId, BrnTrigger::GenericRegion::Type 
     const s32 liTrophyType = mProfile.AddDriveThru(lId, leType);
     if (liTrophyType != TrophyUnlockData::E_UNLOCKTYPE_NONE)
     {
-        OnTrophyUnlock(liTrophyType);
+        OnTrophyUnlock(static_cast<TrophyUnlockData::UnlockType>(liTrophyType));
 
         // `li r4, 0x15` == 21 == E_UNLOCKTYPE_FIND_ALL_DRIVE_THRUS -- the umbrella trophy on
         // top of the per-category one, awarded only when this was the last category to close.
@@ -5309,7 +5164,7 @@ s32 ProgressionManager::AddMugshot(BrnGameState::GameStateModuleIO::EImageGaller
 {
     const s32 liFileID = mProfile.AddMugshot(leMugshotType, lUniquePlayerID, lCaptureDate, lWorldRegion);   // DWARF :3921
 
-    OnTrophyUnlock(34);
+    OnTrophyUnlock(TrophyUnlockData::E_UNLOCKTYPE_NUM_MUG_SHOTS_COLLECTED);
     mpAchievementManager->OnMugshotAdded(static_cast<u32>(mProfile.GetNumAllMugshots()));
 
     return liFileID;

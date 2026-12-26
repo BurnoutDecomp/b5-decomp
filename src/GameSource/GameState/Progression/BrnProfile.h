@@ -512,6 +512,7 @@ public:
     bool AreGoldCarsUnlocked() const   { return mbGoldCarsUnlocked; }                   // +42517
 
     void DEBUG_ClearMedals();
+    void DEBUG_LockUnlockAllRivals(bool lbLock);   // ARTIST expands it in ProgressionManager::DEBUG_ClearMedals (0x82366C10..0x82366C3C)
 
     // ------------------------------------------------------------------------
     // Tally / query / persistence-tail functions reconstructed in this TU (BrnProfile.cpp);
@@ -569,6 +570,18 @@ public:
     s32  GetGameModeTypeCompleted(BrnGameState::GameStateModuleIO::EGameModeType lEGameModeType) const
     {
         return maGameModeTypeAmountCompleted[lEGameModeType];
+    }
+    // DWARF :775. ARTIST has it only expanded, in ProgressionManager::OnTrophyUnlock (0x82389E18..0x82389E44): the completed
+    // counts of the online race, road rage and burning home run modes against the literal 5; the number is not read.
+    bool CheckForOnlineEventCompletionTrophyUnlock(u32 /*luNumber*/)
+    {
+        if (GetGameModeTypeCompleted(BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE) >= 5 &&
+            GetGameModeTypeCompleted(BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE) >= 5 &&
+            GetGameModeTypeCompleted(BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN) >= 5)
+        {
+            return true;
+        }
+        return false;
     }
     // ADDITIVE GROW [pause-stats wave 2026-08-29] -- the FOURTH tally array (+336), the sibling
     // of the +264 one above. AddGameModeTypeCompleted @0x82354B10 increments BOTH, which is what
@@ -947,6 +960,7 @@ public:
     f32  GetRealTimePlayed() const            { return mfRealTimePlayed; }               // +118056
     s8   GetPowerParkingBestRating() const    { return mi8PowerParkingBestRating; }      // +113 (lbz/extsb)
     u32  GetBestNewBurnoutChainScore() const  { return muBestNewBurnoutChainScore; }     // +116
+    void SetBestBurnoutChain(u32 luBestBurnoutChain) { muBestNewBurnoutChainScore = luBestBurnoutChain; }   // DWARF :850, PS3 h:2631
     s32  GetCompletedBarrelRolls() const      { return miCompletedBarrelRolls; }         // +588
     f32  GetCompletedAirSpinAngle() const     { return mfCompletedAirSpinAngle; }        // +592 (lfs)
     f32  GetCompletedDriftDistance() const    { return mfCompletedDriftDistance; }       // +600 (lfs)
@@ -978,7 +992,12 @@ public:
     }
     // maiTakedownTypeCounts (+416), the array AddTakedown writes. The DWARF spells the index
     // BrnGameState::ETakedownType; kept as s32 here so this header keeps pulling no extra enum.
-    s32  GetTakedownTypeCount(s32 leTakedownType) const { return maiTakedownTypeCounts[leTakedownType]; }
+    s32  GetTakedownTypeCount(BrnGameState::ETakedownType leTakedownType) const
+    {
+        CGS_ASSERT_AT(leTakedownType > BrnGameState::E_TAKEDOWN_NONE, "leTakedownType > BrnGameState::E_TAKEDOWN_NONE",
+                      CGS_ARTIST_FILE_BRNPROFILE, 2167 /* ARTIST 0x8238AC78 */);
+        return maiTakedownTypeCounts[leTakedownType];
+    }
     // miRivalCount (+0x274) and the rival table's row accessor -- the "greatest rival" scan in
     // GetGameStats walks maRivals with an 0x38 stride and reads miTakedownFromCount off each.
     // The DWARF's own FindRival(CgsID) sits above; this is the by-INDEX pair the scan needs.
@@ -1339,6 +1358,31 @@ inline u32 Profile::GetTotalWinCount(u32& lruRankWins, u32& lruNonRankWins, u32&
     }
 
     return lruRankWins;
+}
+
+// ====================================================================================
+// Profile::GetMedalAchievedForEventWithID  @ 0x82354EB0
+// The medal earned for the event with the given id: 0 (gold) when the rank-win flag is
+// set, 1 (silver) for a non-rank win, 2 (bronze) for a special-event win, -1 when the
+// event is unknown or unwon. The .cpp dump of DWARF does not have it, and ARTIST keeps the copy with the header's others.
+// ====================================================================================
+inline s32 Profile::GetMedalAchievedForEventWithID(s32 liEventID) const
+{
+    for (s32 liIndex = 0; liIndex < miEventCount; ++liIndex)
+    {
+        const ProfileEvent& lEvent = maEvents[liIndex];
+        if (lEvent.GetID() == static_cast<u32>(liEventID))
+        {
+            if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_RANK_WIN))
+                return 0;
+            if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_NON_RANK_WIN))
+                return 1;
+            if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE))
+                return 2;
+            break;
+        }
+    }
+    return -1;
 }
 
 } // namespace BrnProgression

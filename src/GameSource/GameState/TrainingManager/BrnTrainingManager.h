@@ -136,6 +136,9 @@ public:
                meCurrentTrainingType < BrnProgression::E_TRAINING_TYPE_NOT_TIMED_COUNT;
     }
 
+    // DWARF :80. ARTIST has the read only expanded (GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent 0x82390B24).
+    bool DidVoiceoverFinishLastFrame() { return mbVoiceoverFinishedLastFrame; }
+
     // The player Profile (X360 forwards mpProgressionManager->GetProfile(); the *(this+8) the asm
     // reads). Used to skip a tip the player has already seen.
     BrnProgression::Profile* GetProfile();

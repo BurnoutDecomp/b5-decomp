@@ -44,17 +44,6 @@ const char* GenericRegion::KAPC_GENERIC_REGION_TYPE_STRINGS[GenericRegion::E_TYP
     "Ramp",                      // 31 E_TYPE_RAMP
 };
 
-// X360 0x82354760. Maps the region's type enum to its human-readable name via
-// the static KAPC_GENERIC_REGION_TYPE_STRINGS table. Asserts the type index is in
-// range first (BrnGenericRegion.h:231: meType < E_TYPE_COUNT).
-const char*
-GenericRegion::GetTypeName() const
-{
-    CGS_ASSERT_AT( meType < E_TYPE_COUNT,
-        "meType < E_TYPE_COUNT",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\trigger\\BrnGenericRegion.h", 231 /* ARTIST 0x82354788 */);
-
-    return KAPC_GENERIC_REGION_TYPE_STRINGS[meType];
-}
+// GenericRegion::GetTypeName (0x82354760) is header-inline: its assert names BrnGenericRegion.h.
 
 } // namespace BrnTrigger

@@ -312,12 +312,15 @@ namespace BrnGameState
     // then lpVehicleData / lParentCarId / lStrStream / lacCarIdString inside the variant loop.
     void ResetPlayerDebugComponent::OnChangeCarSelection()
     {
+        s32 liWheelIndex;
+        s32 liCarCount = 0;
+        s32 liCarIndex;
         const BrnResource::VehicleList* lpVehicleList = mpGameStateModule->GetVehicleList();
-        const BrnResource::WheelList* lpWheelList = mpGameStateModule->GetWheelList();
+        const BrnResource::WheelList*   lpWheelList   = mpGameStateModule->GetWheelList();
 
         // The wheel scan re-evaluates the selected car's entry on every pass (ARTIST 0x82376FC4..0x82377004: the
         // header-inline GetVehicleData(CgsID), GetVehicleIndex then the entry or NULL below 0, sits inside the loop).
-        for (s32 liWheelIndex = 0; liWheelIndex < lpWheelList->GetWheelCount(); ++liWheelIndex)
+        for (liWheelIndex = 0; liWheelIndex < lpWheelList->GetWheelCount(); ++liWheelIndex)
         {
             if (::_stricmp(lpWheelList->GetWheelData(liWheelIndex)->macName,
                            lpVehicleList->GetVehicleData(maCarIds[miCurrentCarIndex])->GetDefaultWheelName()) == 0)
@@ -329,28 +332,24 @@ namespace BrnGameState
             }
         }
 
-        s32 liCarCount = 0;
-        for (s32 liCarIndex = 0; liCarIndex < lpVehicleList->GetVehicleCount(); ++liCarIndex)
+        for (liCarIndex = 0; liCarIndex < lpVehicleList->GetVehicleCount() && liCarCount < KI_MAX_CAR_VERSION_NAME_COUNT; ++liCarIndex)
         {
-            if (liCarCount >= KI_MAX_CAR_VERSION_NAME_COUNT)
+            const BrnResource::VehicleListEntry* lpVehicleData = mpGameStateModule->GetVehicleList()->GetVehicleData(liCarIndex);
+            CgsID lParentCarId = maCarIds[miCurrentCarIndex];
+
+            if (lParentCarId == lpVehicleData->GetParentId() || lParentCarId == lpVehicleData->GetId())
             {
-                break;
+                CgsDev::StrStream lStrStream(maCarVersionStrings[liCarCount], KI_CAR_TEXT_LENGTH);
+                char lacCarIdString[KI_CGSID_STRING_LEN];
+                CgsIDUnCompress(lpVehicleData->GetId(), lacCarIdString);
+                lStrStream << lpVehicleData->GetVehicleName() << " - " << lacCarIdString;
+                maCarVersionNames[liCarCount].miValue = liCarCount;
+                maCarVersionNames[liCarCount].mpcName = lStrStream.GetBuffer();
+                maCarVersionIds[liCarCount] = lpVehicleData->GetId();
+                ++liCarCount;
             }
-
-            const BrnResource::VehicleListEntry* lpVehicleData = lpVehicleList->GetVehicleData(liCarIndex);
-            const CgsID lParentCarId = maCarIds[miCurrentCarIndex];
-            if (lpVehicleData->GetParentId() != lParentCarId && lpVehicleData->GetId() != lParentCarId)
-                continue;
-
-            char lacCarIdString[KI_CGSID_STRING_LEN];
-            CgsIDUnCompress(lpVehicleData->GetId(), lacCarIdString);
-            CgsDev::StrStream lStrStream(maCarVersionStrings[liCarCount], KI_CAR_TEXT_LENGTH);
-            lStrStream << lpVehicleData->GetVehicleName() << " - " << lacCarIdString;
-            maCarVersionNames[liCarCount].miValue = liCarCount;
-            maCarVersionNames[liCarCount].mpcName = lStrStream.GetBuffer();
-            maCarVersionIds[liCarCount] = lpVehicleData->GetId();
-            ++liCarCount;
         }
+
         SetRange(&miCurrentCarVersionIndex, 0, rw::math::vpu::Min(liCarCount - 1, KI_MAX_CAR_VERSION_NAME_COUNT - 1));   // `addi r6, r21, -1 ; cmpwi r6, 0xF ; blt ; li r6, 0xF` @0x82377204..0x82377210 (15 = KI_MAX_CAR_VERSION_NAME_COUNT 16 - 1)
         miCurrentCarVersionIndex = 0;
     }
@@ -362,138 +361,87 @@ namespace BrnGameState
     // ------------------------------------------------------------------------------------------------
     void ResetPlayerDebugComponent::OnActivate()
     {
+        s32 liWheelIndex;
+        s32 liFilterIndex;
+        s32 liCarIndex;
+        s32 liLocationCount = 0;
+
+        s32 liLocationIndex;
         const BrnTrigger::TriggerData* lpTriggerData = mpGameStateModule->GetTriggerQueryManager()->GetTriggerData();
 
-        // --- car-filter list: seed the 10 filter options from the label table -----------------------
-        for (s32 liFilter = 0; liFilter < KI_CAR_FILTER_COUNT; ++liFilter)
+        for (liFilterIndex = 0; liFilterIndex < KI_CAR_FILTER_COUNT; ++liFilterIndex)
         {
-            maCarFilterNames[liFilter].miValue = liFilter;
-            maCarFilterNames[liFilter].mpcName = KAPC_CAR_FILTER_STRINGS[liFilter];
+            maCarFilterNames[liFilterIndex].miValue = liFilterIndex;
+            maCarFilterNames[liFilterIndex].mpcName = KAPC_CAR_FILTER_STRINGS[liFilterIndex];
         }
 
-        // --- car list / car-version list: start every option pointing at the empty string ----------
-        for (s32 liCar = 0; liCar < KI_MAX_CAR_NAME_COUNT; ++liCar)
+        // --- the car and car version lists: every option points at the empty string until a filter is chosen
+        for (liCarIndex = 0; liCarIndex < KI_MAX_CAR_NAME_COUNT; ++liCarIndex)
         {
-            maCarNames[liCar].miValue = 0;
-            maCarNames[liCar].mpcName = "";
-            maCarStrings[liCar][0]    = '\0';
+            maCarNames[liCarIndex].miValue = 0;
+            maCarNames[liCarIndex].mpcName = "";
+            maCarStrings[liCarIndex][0]    = '\0';
         }
-        for (s32 liVersion = 0; liVersion < KI_MAX_CAR_VERSION_NAME_COUNT; ++liVersion)
+        for (liCarIndex = 0; liCarIndex < KI_MAX_CAR_VERSION_NAME_COUNT; ++liCarIndex)
         {
-            maCarVersionNames[liVersion].miValue = 0;
-            maCarVersionNames[liVersion].mpcName = "";
-            maCarVersionStrings[liVersion][0]    = '\0';
+            maCarVersionNames[liCarIndex].miValue = 0;
+            maCarVersionNames[liCarIndex].mpcName = "";
+            maCarVersionStrings[liCarIndex][0]    = '\0';
         }
 
-        // --- wheel list: enumerate the loaded wheels, recording the option-id and the index that
-        //     matches the player's currently-equipped wheel ------------------------------------------
-        const BrnResource::WheelList* lpWheelList = mpGameStateModule->GetWheelList();
-        const s32 liWheelCount = lpWheelList->GetWheelCount();
-        for (s32 liWheel = 0; (liWheel < liWheelCount) && (liWheel < KI_MAX_WHEEL_NAME_COUNT); ++liWheel)
+        // --- the wheel list, with the player's wheel selected
+        for (liWheelIndex = 0;
+             liWheelIndex < mpGameStateModule->GetWheelList()->GetWheelCount() && liWheelIndex < KI_MAX_WHEEL_NAME_COUNT;
+             ++liWheelIndex)
         {
-            // (X360 also guards liWheel >= 128 == KI_MAX_WHEEL_NAME_COUNT, matched by the loop bound.)
-            const BrnResource::WheelListEntry* lpWheelEntry = lpWheelList->GetWheelData(liWheel);
+            const BrnResource::WheelListEntry* lpWheelData = mpGameStateModule->GetWheelList()->GetWheelData(liWheelIndex);
 
-            // Pre-select the wheel that matches the player's currently-equipped wheel (X360 compares
-            // this entry's id at WheelData+0 against the active player wheel id at GSM+0x456E0).
-            if (lpWheelEntry->mID == mpGameStateModule->GetCurrentWheelId())
+            if (lpWheelData->mID == mpGameStateModule->GetCurrentWheelId())
             {
-                miCurrentWheelIndex = liWheel;
+                miCurrentWheelIndex = liWheelIndex;
             }
 
-            maWheelNames[liWheel].miValue = liWheel;
-            // X360 stores &entry->macName (the wheel record's name field, entry + 8) as the option name.
-            maWheelNames[liWheel].mpcName = lpWheelEntry->macName;
+            maWheelNames[liWheelIndex].miValue = liWheelIndex;
+            maWheelNames[liWheelIndex].mpcName = lpWheelData->macName;
         }
 
-        // --- teleport-location list: walk the track's generic regions, transform each region's box
-        //     into world space, sample the district map for its county/district and build a label ----
-        s32 liLocationCount = 0;
-        const s32 liRegionCount = lpTriggerData->GetGenericRegionCount();
-        for (s32 liRegion = 0; liRegion < liRegionCount; ++liRegion)
+        // --- the teleport locations: the junk yards and gas stations, "<N>: <type> in <district>, <county>"
+        for (liLocationIndex = 0;
+             liLocationIndex < lpTriggerData->GetGenericRegionCount() && liLocationCount < KI_MAX_TELEPORT_LOCATION_COUNT;
+             ++liLocationIndex)
         {
-            if (liLocationCount >= KI_LOCATION_MENU_LIMIT)   // X360 caps at 128 (cmpwi 0x80)
+            const BrnTrigger::GenericRegion* lpGenericRegion = lpTriggerData->GetGenericRegion(liLocationIndex);
+            BrnWorld::WorldRegion lWorldRegion;
+            CgsDev::StrStream lStrStream(maLocationStrings[liLocationCount], KI_LOCATION_TEXT_LENGTH);
+            const BrnTrigger::BoxRegion* lpBoxRegion = lpGenericRegion->GetBoxRegion();
+            const CgsWorld::WorldMap2D* lpWorldMap = mpGameStateModule->GetWorldMap2D();
+            u8 luValue = lpWorldMap->GetValue(lpBoxRegion->GetPosition());
+
+            if (luValue != CgsWorld::KU_INVALID_WORLD_MAP_VALUE)
             {
-                break;
-            }
-
-            const BrnTrigger::GenericRegion* lpRegion = lpTriggerData->GetGenericRegion(liRegion);
-
-            // Sample the district map at the region's centre (a w lane of 0 is filled before the
-            // GetValue(Vector3) call; an off-map sample reads back as E_DISTRICT_INVALID).
-            Vector3 lSamplePos = lpRegion->GetBoxRegion()->GetPosition();
-            lSamplePos.SetComponent(3, 0.0f);
-
-            CgsWorld::WorldMap2D* lpDistrictMap = mpGameStateModule->GetDistrictMap();
-            const u8 luDistrictByte = lpDistrictMap->GetValue(lSamplePos);
-
-            // Off-map sample (255) -> the INVALID district (X360 falls back to district id 18 ==
-            // E_DISTRICT_INVALID == E_DISTRICT_VALID_COUNT); an in-range sample is range-asserted.
-            BrnWorld::EDistrict leDistrict;
-            if (luDistrictByte == CgsWorld::KU_INVALID_WORLD_MAP_VALUE)
-            {
-                leDistrict = BrnWorld::E_DISTRICT_INVALID;
+                lWorldRegion.Construct(static_cast<BrnWorld::EDistrict>(luValue));
             }
             else
             {
-                CGS_ASSERT_AT(luDistrictByte < BrnWorld::E_DISTRICT_COUNT, "leDistrict < E_DISTRICT_COUNT", CGS_ARTIST_FILE_BRNWORLDREGION_H, 155);
-                leDistrict = static_cast<BrnWorld::EDistrict>(luDistrictByte);
+                lWorldRegion.Construct(BrnWorld::E_DISTRICT_INVALID);
             }
-            const BrnWorld::ECounty leCounty = BrnWorld::WorldRegion::DistrictToCounty(leDistrict);
 
-            // Only enclose-able regions get a teleport entry (the X360 keeps meType == 0 == JUNK_YARD
-            // or meType == 1 == GAS_STATION).
-            const BrnTrigger::GenericRegion::Type leType = lpRegion->GetType();
-            if (!(leType == BrnTrigger::GenericRegion::E_TYPE_GAS_STATION ||
-                  leType == BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD))
+            if (lpGenericRegion->GetType() == BrnTrigger::GenericRegion::E_TYPE_GAS_STATION ||
+                lpGenericRegion->GetType() == BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD)
             {
-                continue;
+                Vector3 lDirection = lpBoxRegion->ComputeDirection();
+
+                lStrStream << (liLocationCount + 1) << ": ";
+                lStrStream << lpGenericRegion->GetTypeName() << " in "
+                           << BrnWorld::WorldRegion::DistrictToString(lWorldRegion.GetDistrict()) << ", "
+                           << BrnWorld::WorldRegion::CountyToString(lWorldRegion.GetCounty());
+
+                maLocationPositions[liLocationCount]  = lpBoxRegion->GetPosition() + lDirection * lpBoxRegion->GetDimensionZ();
+                maLocationDirections[liLocationCount] = lDirection;
+                maLocationNames[liLocationCount].miValue = liLocationCount;
+                maLocationNames[liLocationCount].mpcName = maLocationStrings[liLocationCount];
+                ++liLocationCount;
             }
-
-            // Build "<N>: <region type> in <district>, <county>" into this location's backing
-            // string, where N == liLocationCount + 1 is the 1-based ordinal of this teleport entry.
-            char* lpcLabel = maLocationStrings[liLocationCount];
-            CgsDev::StrStream lLabelStream(lpcLabel, KI_LOCATION_TEXT_LENGTH);
-
-            // Stream the 1-based ordinal then ": " BEFORE the type name. The X360 (@0x8239127C /
-            // 0x823912A8) loads liLocationCount (var_140), computes `liLocationCount + 1` (addi
-            // r5,r11,1) and renders it via StrStreamBase::AppendFormat -- the integer operator<<
-            // overload -- choosing one of two runtime format strings by region type (the JUNK_YARD
-            // path @0x823912A8 vs the GAS_STATION path @0x8239127C; both kept types are < 3 so the
-            // ordinal is always emitted). It then streams var_FC == ": " (asc_82010A2C) @0x823912C0.
-            lLabelStream << (liLocationCount + 1);
-            lLabelStream << ": ";
-
-            CGS_ASSERT_AT(static_cast<u32>(leType) < BrnTrigger::GenericRegion::E_TYPE_COUNT,
-                       "meType < E_TYPE_COUNT", CGS_ARTIST_FILE_BRNGENERICREGION_H, 231);
-            const char* lpcTypeName =
-                BrnTrigger::GenericRegion::KAPC_GENERIC_REGION_TYPE_STRINGS[static_cast<s32>(leType)];
-            if (lpcTypeName == 0)
-            {
-                lpcTypeName = "<NULLSTRING>";
-            }
-            lLabelStream << lpcTypeName;
-            lLabelStream << " in ";
-            lLabelStream << BrnWorld::WorldRegion::DistrictToString(leDistrict);
-            lLabelStream << ", ";
-            lLabelStream << BrnWorld::WorldRegion::CountyToString(leCounty);
-
-            // ARTIST 0x823913F0..0x82391410: position + facing * dimensionZ.
-            const BrnTrigger::BoxRegion* lpBox = lpRegion->GetBoxRegion();
-            const Vector3 lFacing   = lpBox->ComputeDirection();
-            const Vector3 lPosition = lpBox->GetPosition();
-            const f32     lfDimZ    = lpBox->GetDimensionZ();
-
-            // ARTIST 0x8239140C uses one fused four-lane multiply-add, facing * dimensionZ + position.
-            const Vector3 lSpawnPoint(__vmaddfp(lFacing.mV, ::XMVectorReplicate(lfDimZ),
-                                                lPosition.mV));
-
-            maLocationDirections[liLocationCount] = lFacing;       // X360 +0x37A0
-            maLocationPositions[liLocationCount]  = lSpawnPoint;   // X360 +0x2FA0
-
-            maLocationNames[liLocationCount].miValue = liLocationCount;
-            maLocationNames[liLocationCount].mpcName = lpcLabel;
-            ++liLocationCount;
         }
 
         // --- register the action + the five menu variables -----------------------------------------
@@ -513,41 +461,17 @@ namespace BrnGameState
         RegisterVariable(&miCurrentCarIndex, "Car");
         SetOptions(&miCurrentCarIndex, maCarNames);
         SetChangeCallback(&miCurrentCarIndex, &ResetPlayerDebugComponent::OnChangeCarSelectionCallback, this);
-        {
-            // X360 reads the vehicle count at VehicleList+0x3400 (GetVehicleCount), clamps to 99.
-            s32 liMax = mpGameStateModule->GetVehicleList()->GetVehicleCount() - 1;
-            if (liMax >= KI_CAR_MENU_MAX_INDEX)
-            {
-                liMax = KI_CAR_MENU_MAX_INDEX;
-            }
-            SetRange(&miCurrentCarIndex, 0, liMax);
-        }
+        SetRange(&miCurrentCarIndex, 0, rw::math::fpu::Min<s32>(mpGameStateModule->GetVehicleList()->GetVehicleCount() - 1, KI_CAR_MENU_MAX_INDEX));
 
         RegisterVariable(&miCurrentCarVersionIndex, "Car version");
         SetOptions(&miCurrentCarVersionIndex, maCarVersionNames);
         // X360 re-arms the selection hook on the car-index slot here (same callback as above).
         SetChangeCallback(&miCurrentCarIndex, &ResetPlayerDebugComponent::OnChangeCarSelectionCallback, this);
-        {
-            // X360 reads the same vehicle count, clamps the version range to 15.
-            s32 liMax = mpGameStateModule->GetVehicleList()->GetVehicleCount() - 1;
-            if (liMax >= KI_VERSION_MENU_MAX_INDEX)
-            {
-                liMax = KI_VERSION_MENU_MAX_INDEX;
-            }
-            SetRange(&miCurrentCarVersionIndex, 0, liMax);
-        }
+        SetRange(&miCurrentCarVersionIndex, 0, rw::math::fpu::Min<s32>(mpGameStateModule->GetVehicleList()->GetVehicleCount() - 1, KI_VERSION_MENU_MAX_INDEX));
 
         RegisterVariable(&miCurrentWheelIndex, "Wheel");
         SetOptions(&miCurrentWheelIndex, maWheelNames);
-        {
-            // X360 reads the wheel count at WheelList+0x1000 (GetWheelCount), clamps to 127.
-            s32 liMax = lpWheelList->GetWheelCount() - 1;
-            if (liMax >= KI_WHEEL_MENU_MAX_INDEX)
-            {
-                liMax = KI_WHEEL_MENU_MAX_INDEX;
-            }
-            SetRange(&miCurrentWheelIndex, 0, liMax);
-        }
+        SetRange(&miCurrentWheelIndex, 0, rw::math::fpu::Min<s32>(mpGameStateModule->GetWheelList()->GetWheelCount() - 1, KI_WHEEL_MENU_MAX_INDEX));
 
         RegisterVariable(&mbShowCarInfo, "Show car info");
 

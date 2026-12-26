@@ -523,11 +523,11 @@ namespace BrnGameState
                        "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2227);
 
             const CarData* lpCarData = GetCarData(leRaceCarIndex);
-            if (lpCarData != NULL)
+            if (lpCarData == NULL)
             {
-                return lpCarData->GetScoreData()->GetRacePositionImproved();
+                return false;
             }
-            return false;
+            return lpCarData->GetScoreData()->GetRacePositionImproved();
         }
 
         // ===== lead / last (trivial inline) =====

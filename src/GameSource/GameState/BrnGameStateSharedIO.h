@@ -783,6 +783,8 @@ namespace BrnGameState
                         const CgsNetwork::PlayerName* lpPlayerName);     // X360 0x82356EF0
             void AddMessage(const char* lpcMessage, const char* lpcParameter); // X360 0x82357070
 
+            void SetMessageStyle(FlybyRivalData::EMessageStyle leMessageStyle);   // DWARF :150; ARTIST expands it at 0x82386670..0x823866C8
+
             // X360 0x821F2A90. Indexed accessor for one of the rival records. Bounds asserts at
             // BrnGameStateSharedIO.h:1110/1111.
             s32 GetNumberOfCarsToShow() const { return miNumberOfCars; }     // DWARF h:990 (PS3), header-inline

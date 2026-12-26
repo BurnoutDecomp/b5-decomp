@@ -553,6 +553,24 @@ void Profile::DEBUG_ClearMedals()
     }
 }
 
+// Every rival locked (true) or unlocked (false); PS3 BrnProfile.cpp:1563..:1567.
+void Profile::DEBUG_LockUnlockAllRivals(bool lbLock)
+{
+    for (s32 liIndex = 0; liIndex < miRivalCount; ++liIndex)
+    {
+        RivalData* lpRival = &maRivals[liIndex];
+
+        if (lbLock)
+        {
+            lpRival->meState = RivalData::E_STATE_LOCKED;
+        }
+        else
+        {
+            lpRival->meState = RivalData::E_STATE_UNLOCKED;
+        }
+    }
+}
+
 // ====================================================================================
 // Profile::GetNumMugshots  @ 0x82366DA0
 // The live count of one mugshot gallery.
@@ -1039,30 +1057,7 @@ s32 Profile::GetTotalCarsToShutDown() const
 }
 
 
-// ====================================================================================
-// Profile::GetMedalAchievedForEventWithID  @ 0x82354EB0
-// The medal earned for the event with the given id: 0 (gold) when the rank-win flag is
-// set, 1 (silver) for a non-rank win, 2 (bronze) for a special-event win, -1 when the
-// event is unknown or unwon.
-// ====================================================================================
-s32 Profile::GetMedalAchievedForEventWithID(s32 liEventID) const
-{
-    for (s32 liIndex = 0; liIndex < miEventCount; ++liIndex)
-    {
-        const ProfileEvent& lEvent = maEvents[liIndex];
-        if (lEvent.GetID() == static_cast<u32>(liEventID))
-        {
-            if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_RANK_WIN))
-                return 0;
-            if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_NON_RANK_WIN))
-                return 1;
-            if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE))
-                return 2;
-            break;
-        }
-    }
-    return -1;
-}
+// Profile::GetMedalAchievedForEventWithID (0x82354EB0) is header-inline: see BrnProfile.h.
 
 // Profile::GetPlayerBaseDeformAmount (0x8230FBA8) is header-inline now: see BrnProfile.h.
 

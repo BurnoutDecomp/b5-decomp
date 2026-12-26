@@ -63,6 +63,8 @@ namespace BrnGameState    { namespace GameStateModuleIO { class ShowModeResultsA
 namespace BrnGameState    { namespace GameStateModuleIO { struct GameStats; } }
 // mpVehicleList is a pointer member only (the bodies that walk it include the owning header).
 namespace BrnResource     { struct VehicleList; struct VehicleListEntry; }
+namespace BrnAI           { struct AISectionPointMap; }
+namespace CgsMemory       { class LinearMalloc; }
 // BrnStreetData::ChallengeHighScoreEntry / ChallengePlayerScoreEntry come in via BrnProfile.h.
 
 namespace BrnProgression
@@ -137,12 +139,10 @@ public:
     // expands it, the position copied first, then ResourcePtr::operator-> and AISectionsData::FindNearestAISection).
     u16 FindAISectionIndexForPosition(const Vector3 lPosition) const;
 
-    // [FX-BRIDGES CC-11, 2026-09-24] The AI-sections resource (mpAISectionData, X360 +133380), for
-    // GameStateModule::SendRouteRequestAction @0x82381DC8, which reaches it INLINE: gsm + 181300
-    // (== mProgressionManager + 133380) handed to the const ResourcePtr::operator-> @0x82367718
-    // (its "Can not instance resource pointer" assert, CgsResourcePtr.h line 0x233). This is that
-    // operator-> by name -- the member stays private.
-    const BrnAI::AISectionsData* GetAISectionsData() const { return mpAISectionData.operator->(); }
+    // DWARF h:411 / h:414. ARTIST expands both in GameStateModule::SendSetUpAllEventStartsMessage (0x82375A38..0x82375A50 and
+    // 0x82375C5C..0x82375C74): the arguments first, then ResourcePtr's const operator-> (0x82367718).
+    u16 FindAISectionIndexForPosition(const Vector3 lPosition, BrnAI::AISectionPointMap* lpMap) const;
+    BrnAI::AISectionPointMap* BuildAISectionPointMap(CgsMemory::LinearMalloc* lpMalloc) const;
 
     // ------------------------------------------------------------------------
     // ADDITIVE GROW (declare-only) for the AchievementManagerBase TU.
@@ -294,30 +294,7 @@ public:
                             CgsID                          lStuntElementKey) const;
 
     // X360 0x82389740. CheckForTrophyUnlocks fires this when an element-complete count tops out.
-    // FLAG: the exact arg type/count is not recovered; modelled as a single trophy-id s32 (the
-    // X360 li-immediate the call site passes). DWARF :345 types the parameter
-    // `BrnProgression::TrophyUnlockData::UnlockType` (an enum with no owning header in this
-    // tree yet), which is consistent with the s32 model.
-    //
-    // ⭐⭐ BODIED 2026-08-27 (drive-thru link-closure wave), in BrnProgressionManager_Unlocks.cpp.
-    // The 2026-08-20 park below is DISCHARGED, and two of its three blockers had already gone
-    // stale by the time it was written:
-    //   * "an owning header for ProgressionData's trophy table -- MISSING" -- the table's ROOT
-    //     was already modelled (BrnProgressionData.h muaTrophyUnlocks/muTrophyUnlockCount @0x40,
-    //     with GetTrophyUnlock @0x823569F0 bodied). What was genuinely missing was the ELEMENT:
-    //     TrophyUnlockData existed only as a members-less placeholder in BrnGameActions.h, so
-    //     the bodied accessor was indexing a 16-byte serialised table with a stride of ONE. It
-    //     now has its DWARF home, SharedClasses/Progression/BrnTrophyUnlockData.h.
-    //   * "four unmodelled manager/Profile fields (+776, +780, +482 ...)" -- all three ARE
-    //     modelled: manager+776/+780/+482 are Profile+408/+412/+114, i.e.
-    //     miTotalTakedownCount / miTotalOnlineVerticleTakedownCount /
-    //     mi8PowerParkingBetweenOtherPlayersBestRating. Only their accessors were missing.
-    //   * UnlockCarFromTrophy @0x8237B0E8 was real, and is bodied in the same TU.
-    // ⚠️ Parameter stays s32, not the DWARF's TrophyUnlockData::UnlockType: the console passes
-    // it in r4 as a plain word and compares it with `cmpw` against the record's zero-extended
-    // u16, Profile::AddDriveThru already returns the awarded type as s32, and the committed call
-    // sites pass integer literals. The enum's values are the ones in BrnTrophyUnlockData.h.
-    void OnTrophyUnlock(s32 liTrophyType);
+    void OnTrophyUnlock(TrophyUnlockData::UnlockType leUnlockType);   // DWARF: the enum
 
     // X360 0x8237B0E8. Award the car a trophy unlocks. Returns false (and does nothing) when the
     // profile already owns it -- which is what stops OnTrophyUnlock's table walk from re-awarding
@@ -371,7 +348,7 @@ public:
     // CONSTNESS: `const`, as DWARF BrnProgressionManager.h:454 (the console body only reads).
     // ComputeCompletionPercentage(), which it calls, is const too (DWARF :694).
     void GetGameStats(BrnGameState::GameStateModuleIO::GameStats* lpGameStats,
-                      const BrnGameState::StuntManager*           lpStuntManager,
+                      BrnGameState::StuntManager*           lpStuntManager,
                       s32                                         liNumChallengesCompleted) const;
 
     // X360 0x82370510 (50 instructions). The medal threshold of the player's CURRENT rank --
@@ -477,7 +454,7 @@ public:
     // many players the cleared block was for.
     void CompleteFreeburnChallengeBlock(s32 liNumPlayers)
     {
-        OnTrophyUnlock(10);
+        OnTrophyUnlock(static_cast<TrophyUnlockData::UnlockType>(10));
         mpAchievementManager->OnFreeburnChallengeBlockComplete(liNumPlayers);
     }
 
@@ -704,8 +681,13 @@ public:
     // GameStateModule::PreWorldUpdate reads it (ProgressionManager +0x20988), clears it in the
     // same breath, and only then decides whether to run SendSetUpAllDriveThrusMessage. The pair
     // below is that read + clear, by name -- the same de-inlined-byte-poke idiom as the setter.
-    bool IsDriveThruDataDirty() const     { return mbDriveThrusDirty; }
-    void ClearDriveThruDataDirtyFlag()    { mbDriveThrusDirty = false; }
+    // PS3 BrnProgressionManager.h:1169 / :1171; expanded at 0x823A5BB0..0x823A5BC4.
+    bool TestAndResetDriveThrusDirtyFlag()
+    {
+        const bool lbFlag = mbDriveThrusDirty;
+        mbDriveThrusDirty = false;
+        return lbFlag;
+    }
 
     // X360 this+133448 (0x20948). The loaded vehicle list the progression layer resolves car
     // records through (ProgressionManager::OnPlayerCarChange / GetCarColourAndPalette / AddCar all
@@ -850,6 +832,10 @@ public:
     // X360 0x82359960 (static, no `this` in r3: DWARF GetOnlineEventModeTypeFromRaceEventData, BrnProgressionManager.h:603). Map an online game-mode index (0..2) to its event id. Asserts (returns -1) for an
     // unknown mode. Pure index->constant map, no member access.
     static s32 GetOnlineEventModeTypeFromRaceEventData(u32 luGameType);
+
+    // DWARF h:594, body BrnProgressionManager.cpp:4072 (PS3). ARTIST expands it at every call (0x8236B924, 0x82390764,
+    // 0x82390AB8, 0x82396F10).
+    RaceEventData::EModeType GetGameModeForEvent(const RaceEventData* lpRaceEventData) const;
 
     // X360 0x823635C0. True when the player already owns lCarId (linear scan of the embedded Profile's
     // owned-car list). Routes through the named Profile car accessors.

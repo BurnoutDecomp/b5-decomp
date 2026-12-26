@@ -413,8 +413,8 @@ void GameStateInviteManager::Construct()
     mInputBindResultQueue.Construct();
     mInputUnBindResultQueue.Construct();
 
-    mePrepareInviteSubstate = E_PREPARE_INVITE_SUBSTATE_COUNT;
     meInviteState           = E_INVITE_STATE_COUNT;
+    mePrepareInviteSubstate = E_PREPARE_INVITE_SUBSTATE_COUNT;
     mModulePreparedBitArray.UnSetAll();
 }
 

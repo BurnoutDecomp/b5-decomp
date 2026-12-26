@@ -107,6 +107,8 @@ namespace BrnGameState
         // DWARF :123, header-inline (body h:285..:287): ARTIST expands it in DrawStuntBreakdown (0x82357674, this path and line).
         int32_t GetMaxStuntElementCountByCounty(StuntElementType leType, BrnWorld::ECounty leCounty)
         {
+            CGS_ASSERT_AT(leType != E_STUNT_ELEMENT_TYPE_COUNT, "leType != E_STUNT_ELEMENT_TYPE_COUNT",
+                          "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\offences\\BrnStuntManager.h", 284);
             CGS_ASSERT_AT(leCounty < BrnWorld::E_COUNTY_VALID_COUNT, "leCounty < BrnWorld::E_COUNTY_VALID_COUNT",
                           "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\offences\\BrnStuntManager.h", 285);
             return maaiTotalStuntElementCountsPerCounty[leType][leCounty];
@@ -171,24 +173,6 @@ namespace BrnGameState
         s32 GetTotalStuntElementCount(StuntElementType leStuntElementType) const
         {
             return maiTotalStuntElementCounts[leStuntElementType];
-        }
-
-        // Additive accessor (FLAG: not its own X360 function -- inlined at the call site), the
-        // per-county sibling of the getter above.
-        // ProgressionManager::GetGameStats @0x8238A6A0 reads the grid straight off this manager
-        // through the same +0x20944 back-pointer, as a 3x5 s16 table:
-        //     r26 = stuntMgr + 0x5CA + 10*type   ; then `lhz r11, 0(r26)` / `extsh` / r26 += 2
-        // i.e. a SIGNED halfword per (type, county), stride 10 per type and 2 per county -- and
-        // it is the MAX/TOTAL half of the pause screen's "billboards 3/8" style readouts (the
-        // FOUND half comes from Profile::GetStuntElementCountByCounty).
-        // ⚠️ DELIBERATELY NOT SPELLED `GetMaxStuntElementCountByCounty`: that name is already
-        // declared (:106) as a non-const own-TU member with no definition anywhere in the tree,
-        // and defining it here would pre-empt that TU. Same member, same read, distinct name --
-        // matching the sibling getter above rather than the unbodied declaration.
-        s16 GetTotalStuntElementCountByCounty(StuntElementType leStuntElementType,
-                                              s32 leCounty) const
-        {
-            return maaiTotalStuntElementCountsPerCounty[leStuntElementType][leCounty];
         }
 
     private:
