@@ -88,14 +88,3 @@ namespace CgsCollision
 }
 }
 
-
-namespace CgsSceneManager { namespace CgsCollision {
-    inline void TriangleList::CheckAlignment() const
-    {
-        const intptr_t liTriangleAddress = reinterpret_cast<intptr_t>(mpTriangles);
-        CGS_ASSERT_STREAM_AT(liTriangleAddress % 16 == 0,
-            "Triangles not aligned to 16 bytes: "
-            << CgsDev::E_PRINTMODE_HEXONCE << static_cast<s32>(liTriangleAddress) << "\n",
-            "..\\..\\..\\GameShared\\GameClasses\\SceneManager/Collision/Primitives/CgsTriangleList.h", 164);
-    }
-}}
