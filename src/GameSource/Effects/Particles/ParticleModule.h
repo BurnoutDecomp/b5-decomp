@@ -889,12 +889,8 @@ namespace BrnParticle
             "luArrayIndex < KU_MAX_PLAYING_EFFECTS",
                 CGS_ARTIST_PARTICLEMODULE_H_FILE, 382);
 
-        LionEffect* lpEffect = &maPlayingEffects[luArrayIndex];
-        if (lpEffect->muHandle != luHandle)
-        {
-            lpEffect = 0;
-        }
-        return lpEffect;
+        LionEffect* const lpEffect = &maPlayingEffects[luArrayIndex];
+        return lpEffect->muHandle == luHandle ? lpEffect : 0;
     }
 
     // ParticleModule.h:329 (see the declaration): ParticleDescription::HashString is the out-of-line 0x82276FF8.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameSource/Replays/BrnReplayBaseSerialiser.h"
 
 namespace BrnReplays
@@ -31,4 +32,19 @@ namespace BrnReplays
         bool mbStaticLayoutCleared; // @0x5C
     };
 
+}
+
+
+namespace BrnReplays {
+    // @0x822A3400
+    // Assert the static buffer is big enough, then return it. The X360 fires a SINGLE
+    // assert (size), unlike the traffic sibling which also asserts non-null.
+    inline RaceCarEntitySerialiserStaticLayout* RaceCarEntitySerialiser::GetStaticLayout()
+    {
+        // asm: `lwz r11,0x24(this)` (miStaticBufferSize) compared `< 0x1B000`; named-member
+        // access is what matters on the 64-bit host.
+        CGS_ASSERT_STREAM_AT(GetStaticBufferSize() >= 0x1B000, "Static buffer size is too small\n", "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayRaceCarEntitySerialiser.h", 151);
+
+        return reinterpret_cast<RaceCarEntitySerialiserStaticLayout*>(GetStaticBuffer());
+    }
 }

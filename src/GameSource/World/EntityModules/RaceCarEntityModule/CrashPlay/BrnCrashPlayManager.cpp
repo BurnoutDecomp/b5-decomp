@@ -190,9 +190,9 @@ namespace GsIO = BrnGameState::GameStateModuleIO;
 // =================================================================================================
 void CrashPlayManager::Construct()
 {
-    mfTimeSinceLastVehicleImpact = FLT_MAX;
-    mfTimeSinceLastTrafficStomp = FLT_MAX;
-    mfTimeSinceLastHitOverheadSign = FLT_MAX;
+    mfTimeSinceLastVehicleImpact = rw::math::fpu::MAX_FLOAT;
+    mfTimeSinceLastTrafficStomp = rw::math::fpu::MAX_FLOAT;
+    mfTimeSinceLastHitOverheadSign = rw::math::fpu::MAX_FLOAT;
     mfCrashPlayTime = 0.0f;
     mfBoostPercentage = 0.0f;
     mfBounceBoostTimer = 0.0f;

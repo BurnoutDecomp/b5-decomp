@@ -68,37 +68,7 @@ namespace Vehicle
     //   Enqueues a spawn-race-car request and returns the index of the freshly-appended slot
     //   (queue.miLength - 1). The event's field order is identical to this method's parameter
     //   order (DWARF BrnVehicleInputInterface.h:73).
-    s32 VehicleInputInterface::CreateRaceCar(
-            VolumeInstanceId lVolumeInstanceId,
-            Matrix44Affine::InParam   lInitialTransform,
-            Vector3          lInitialVelocity,
-            Vector3          lAngularVelocity,
-            u64              lCarAssetAttribKey,
-            ResourceHandle   lModelHandle,
-            ResourceHandle   lGraphicsHandle,
-            BrnWorld::ERaceCarType leRaceCarType,
-            f32              lfDeformAmount,
-            BrnPhysics::Deformation::DeformationResetType leBaseDeformationType,
-            bool             lbDisablePhysicsStateReset,
-            s32              liCarStrengthStat)
-    {
-        CreateRaceCarEvent lEvent;
-        lEvent.mVolumeInstanceID          = lVolumeInstanceId;
-        lEvent.mInitialTransform          = lInitialTransform;
-        lEvent.mInitialVelocity           = lInitialVelocity;
-        lEvent.mAngularVelocity           = lAngularVelocity;
-        lEvent.mCarAssetAttribKey         = lCarAssetAttribKey;
-        lEvent.mModelHandle               = lModelHandle;
-        lEvent.mGraphicsHandle            = lGraphicsHandle;
-        lEvent.meRaceCarType              = leRaceCarType;
-        lEvent.mfDeformAmount             = lfDeformAmount;
-        lEvent.meBaseDeformationType      = leBaseDeformationType;
-        lEvent.mbDisablePhysicsStateReset = lbDisablePhysicsStateReset;
-        lEvent.miCarStrengthStat          = liCarStrengthStat;
-
-        mCreateRaceCarEventQueue.AddEvent(lEvent);
-        return mCreateRaceCarEventQueue.GetLength() - 1;
-    }
+    // (body in the header: DWARF h:343)
 
 
     // @0x822CC2A0  VehicleInputInterface::ResetRaceCar
@@ -136,41 +106,13 @@ namespace Vehicle
     //
     // The parameter NAMES below are re-ordered to match; the declaration in the header moves
     //   with them, and no other caller exists to update.
-    void VehicleInputInterface::ResetRaceCar(
-            u32              luRaceCarIndex,
-            Matrix44Affine::InParam lInitialTransform,
-            Vector3          lInitialVelocity,
-            Vector3          lAngularVelocity,
-            u8               lu8VehicleListIndexUnused,
-            bool             lbResetTransform,
-            bool             lbResetDeformation,
-            f32              lfRoadRageHowCloseToWrecked,
-            bool             lbResettingAfterWreck,
-            BrnPhysics::Deformation::DeformationResetType leDeformationResetType)
-    {
-        ResetVehicleEvent lEvent;
-        lEvent.miRaceCarIndex              = luRaceCarIndex;
-        lEvent.mInitialTransform           = lInitialTransform;
-        lEvent.mInitialVelocity            = lInitialVelocity;
-        lEvent.mAngularVelocity            = lAngularVelocity;
-        lEvent.mbResetTransform            = lbResetTransform;
-        lEvent.mbResetDeformation          = lbResetDeformation;
-        lEvent.mbResettingAfterWreck       = lbResettingAfterWreck;
-        lEvent.mfRoadRageHowCloseToWrecked = lfRoadRageHowCloseToWrecked;
-        lEvent.meDeformationResetType      = leDeformationResetType;
-        (void)lu8VehicleListIndexUnused;   // r6 -- read by nothing; see the banner
-
-        mResetRaceCarEventQueue.AddEvent(lEvent);
-    }
+    // (body in the header: DWARF h:454)
 
     // @0x822B4770  VehicleInputInterface::SetRaceCarAddedForCollision
     //   Marks the given active-race-car slot as added-for-collision by setting its bit in the
     //   mRaceCarsAddedForCollision BitArray<8>. The inlined bounds guard is reduced to the static
     //   expression per the committed convention. DWARF return type is void.
-    void VehicleInputInterface::SetRaceCarAddedForCollision(EActiveRaceCarIndex leRaceCarIndex)
-    {
-        mRaceCarsAddedForCollision.SetBit(static_cast<u32>(leRaceCarIndex));
-    }
+    // (body in the header)
 
     // @0x823C87C0  VehicleInputInterface::Append
     //
@@ -185,24 +127,7 @@ namespace Vehicle
     // emits no store for either. Each `bl` names its element type, which pins the member
     // unambiguously; the member order below is the console's CALL order (which is not the
     // declaration order), with each console byte offset quoted for cross-reference.
-    void VehicleInputInterface::Append(const VehicleInputInterface& lrOther)
-    {
-        mLineTestResultsQueue.Append(lrOther.mLineTestResultsQueue);                            // +0
-        mCreateRaceCarEventQueue.Append(lrOther.mCreateRaceCarEventQueue);                      // +0x1F420
-        mRemoveRaceCarEventQueue.Append(lrOther.mRemoveRaceCarEventQueue);                      // +0x1F930
-        mResetRaceCarEventQueue.Append(lrOther.mResetRaceCarEventQueue);                        // +0x1F980
-        mCreateTrafficEventQueue.Append(lrOther.mCreateTrafficEventQueue);                      // +0x20770
-        mSetTrafficCrashingEventQueue.Append(lrOther.mSetTrafficCrashingEventQueue);            // +0x22040
-        mRemoveCrashedTrafficEventQueue.Append(lrOther.mRemoveCrashedTrafficEventQueue);        // +0x22118
-        mUpdateNetworkTrafficEventQueue.Append(lrOther.mUpdateNetworkTrafficEventQueue);        // +0x221F0
-        mImpactEventQueue.Append(lrOther.mImpactEventQueue);                                    // +0x22840
-        mValidateRaceCarEventQueue.Append(lrOther.mValidateRaceCarEventQueue);                  // +0x20190
-        mSetRaceCarCollisionEventQueue.Append(lrOther.mSetRaceCarCollisionEventQueue);          // +0x202A0
-        mSetRaceCarCullingGroupEventQueue.Append(lrOther.mSetRaceCarCullingGroupEventQueue);    // +0x202FC
-        mCreateArticulatedTrafficEventQueue.Append(lrOther.mCreateArticulatedTrafficEventQueue);// +0x21590
-        mNetworkCarsAddedRemovedForCollisionQueue.Append(
-            lrOther.mNetworkCarsAddedRemovedForCollisionQueue);                                 // +0x20358
-    }
+    // (body in the header)
 
     // ========================================================================
     // @0x8279B978  VehicleInputInterface::AppendTriangleCacheInterface   (25 insns)

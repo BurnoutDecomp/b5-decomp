@@ -39,13 +39,6 @@ namespace BrnReplays
                                  4816, 4784, "Effects", false);
     }
 
-    EffectsSerialiserStaticLayout* EffectsSerialiser::GetStaticLayout()
-    {
-        CGS_ASSERT_STREAM_AT(miStaticBufferSize >= EffectsSerialiserStaticLayout::KI_STATIC_LAYOUT_SIZE, "Static buffer size is too small\n", "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayEffectsSerialiser.h", 418);
-
-        return reinterpret_cast<EffectsSerialiserStaticLayout*>(mpStaticBuffer);
-    }
-
     // Read / Write return Unlock's bool unconverted (ARTIST 0x82650660 returns r3 as is).
     bool EffectsSerialiser::Read()
     {

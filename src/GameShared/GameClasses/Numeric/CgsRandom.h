@@ -174,8 +174,7 @@ public:
         muOldestBufferIndex = 0;
         for (u32 luIndex = 0; luIndex < KU_FLOAT_BUFFER_SIZE; ++luIndex)
         {
-            mauIntegerBuffer[muOldestBufferIndex] = ConvertUnsignedFixed32ToFloatRepresentation(RandomUInt());
-            muOldestBufferIndex = (muOldestBufferIndex + 1u) & (KU_FLOAT_BUFFER_SIZE - 1u);
+            AddRandomFloatToBuffer();
         }
     }
     // ARTIST 0x827537D0 draws the old seed's high word before stepping the LCG.
@@ -197,8 +196,7 @@ public:
     f32 RandomFloat()
     {
         const f32 lfRandomFractionPlusOne = mafFloatBuffer[muOldestBufferIndex];
-        mauIntegerBuffer[muOldestBufferIndex] = ConvertUnsignedFixed32ToFloatRepresentation(RandomUInt());
-        muOldestBufferIndex = (muOldestBufferIndex + 1u) & (KU_FLOAT_BUFFER_SIZE - 1u);
+        AddRandomFloatToBuffer();
 
         const f32 lfRandomFraction = lfRandomFractionPlusOne - 1.0f;
         return lfRandomFraction;
@@ -279,8 +277,8 @@ private:
     // the ring buffer's next slot.
     void AddRandomFloatToBuffer()
     {
-        muOldestBufferIndex = (muOldestBufferIndex + 1) & (KU_FLOAT_BUFFER_SIZE - 1);
         mauIntegerBuffer[muOldestBufferIndex] = ConvertUnsignedFixed32ToFloatRepresentation(RandomUInt());
+        muOldestBufferIndex = (muOldestBufferIndex + 1u) & (KU_FLOAT_BUFFER_SIZE - 1u);
     }
 };
 
@@ -360,7 +358,7 @@ __forceinline rw::math::vpu::VecFloat Random::RandomSignedVecFloat()
 __forceinline rw::math::vpu::Vector3 Random::RandomSignedVector3()
 {
     rw::math::vpu::Vector3 lvResult = RandomVector3();
-    lvResult += lvResult;
+    lvResult = lvResult + lvResult;
     return lvResult - rw::math::vpu::GetVector3_One();
 }
 

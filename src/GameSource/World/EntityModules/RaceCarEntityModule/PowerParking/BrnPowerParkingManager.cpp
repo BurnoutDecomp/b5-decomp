@@ -336,7 +336,7 @@ namespace BrnWorld
         miWeightedSpeedScore             = 0;
         miWeightedAngleAlignmentScore    = 0;
         miWeightedPositionAlignmentScore = 0;
-        mfLowestSpeedThisPark            = FLT_MAX;   // flt_8201442C
+        mfLowestSpeedThisPark            = rw::math::fpu::MAX_FLOAT;   // flt_8201442C
         mePowerParkOutcome               = E_PPO_TO_BE_DETERMINED;
         mfTimeUntilDisplayOutcome        = 0.0f;
         mbPowerParkInProgress            = false;

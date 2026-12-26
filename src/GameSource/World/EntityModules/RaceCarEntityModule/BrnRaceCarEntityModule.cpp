@@ -1694,8 +1694,8 @@ void RaceCarEntityModule::Construct()
     mCarToCrashActiveIndex            = E_ACTIVE_RACE_CAR_INDEX_INVALID;
 
     miOpponentCount                   = 0;
+    mfPlayerBaseDeformAmountMirror    = 0.0f;   // :540
     miPlayerBaseDeformationTypeMirror = -1;
-    mfPlayerBaseDeformAmountMirror    = 0.0f;
     miPlayerBaseDeformationTypeSaved  = -1;
     mfPlayerBaseDeformAmountSaved     = 0.0f;
     mbPlayerBaseDeformRequestPending  = false;
@@ -5906,7 +5906,9 @@ void RaceCarEntityModule::UpdateOutputInterfaces(
 
             if( lpActiveRaceCar->IsAttached() )
             {
-                mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRaceCarModelIds[leActiveRaceCarIndex] = lpActiveRaceCar->GetGlobalRaceCar()->GetModelId();
+                // Read before the frame is addressed (0x822F68E0..0x822F68FC). The local's name is ours: DWARF has no replay arm here.
+                const CgsID lModelId = lpActiveRaceCar->GetGlobalRaceCar()->GetModelId();
+                mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRaceCarModelIds[leActiveRaceCarIndex] = lModelId;
                 mReplaySerialiser.GetStaticLayout()->mLiveFrame.maWheelModelIds[leActiveRaceCarIndex]   = lpActiveRaceCar->GetGlobalRaceCar()->GetWheelModelId();
 
                 memset( &mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRenderParams[leActiveRaceCarIndex], 0, sizeof( ActiveRaceCar::RenderParams ) );

@@ -271,9 +271,10 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
             }
             for( s32 liLineTestPrintOut = 0; liLineTestPrintOut < lpLineTestResult->miNumIntersections; ++liLineTestPrintOut )
             {
+                const CgsSceneManager::LineTestIntersection& lIntersection = lpLineTestResult->GetIntersections()[liLineTestPrintOut];   // :181
                 if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
                 {
-                    *CgsDev::Log::gpDebugPrint << "      Intersection 0: " << lpLineTestResult->GetIntersections()[liLineTestPrintOut] << "\n";
+                    *CgsDev::Log::gpDebugPrint << "      Intersection 0: " << lIntersection << "\n";
                 }
             }
 
@@ -408,9 +409,9 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
             if( leActiveRaceCarIndex == mpRaceCarEntityModule->GetActiveRaceCar(
                     mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex() )->GetActiveRaceCarIndex() )
             {
-                BrnGameState::GameStateModuleIO::PlayerCarPlacedOnTrackEvent lEvent;
-                lEvent.mbIsInCarSelect = mpRaceCarEntityModule->IsInCarSelectScreen();
-                lpOutput->GetGameEventQueue()->AddGameEvent( lEvent );
+                BrnGameState::GameStateModuleIO::PlayerCarPlacedOnTrackEvent lPlayerCarPlacedOnTrackEvent;
+                lPlayerCarPlacedOnTrackEvent.mbIsInCarSelect = mpRaceCarEntityModule->IsInCarSelectScreen();
+                lpOutput->GetGameEventQueue()->AddGameEvent( lPlayerCarPlacedOnTrackEvent );
             }
 
             mpRaceCarEntityModule->ResetActiveRaceCar( leActiveRaceCarIndex, lTransform,

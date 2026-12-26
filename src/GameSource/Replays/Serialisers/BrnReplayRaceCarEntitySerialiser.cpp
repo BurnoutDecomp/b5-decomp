@@ -30,9 +30,6 @@
 
 namespace BrnReplays
 {
-    // Static buffer size (Construct arg / GetStaticLayout guard): 0x1B000 == 110592.
-    static const s32 KI_STATIC_BUFFER_SIZE = 0x1B000;
-
     // -------------------------------------------------------------------------
 
     // @0x8264C4C0 (already homed in a prior wave; re-based here onto the real
@@ -41,21 +38,9 @@ namespace BrnReplays
     void RaceCarEntitySerialiser::Construct()
     {
         BaseSerialiser::Construct(E_ID_RACECAR_ENTITY, E_CONTEXT_NORMAL,
-                                 KI_STATIC_BUFFER_SIZE, KI_STATIC_BUFFER_SIZE,
+                                 0x1B000, 0x1B000,   // the static layout: 0x1B000 == 110592 bytes
                                  "RaceCarEntity", true);
         mbStaticLayoutCleared = false;
-    }
-
-    // @0x822A3400
-    // Assert the static buffer is big enough, then return it. The X360 fires a SINGLE
-    // assert (size), unlike the traffic sibling which also asserts non-null.
-    RaceCarEntitySerialiserStaticLayout* RaceCarEntitySerialiser::GetStaticLayout()
-    {
-        // asm: `lwz r11,0x24(this)` (miStaticBufferSize) compared `< 0x1B000`; named-member
-        // access is what matters on the 64-bit host.
-        CGS_ASSERT_STREAM_AT(GetStaticBufferSize() >= KI_STATIC_BUFFER_SIZE, "Static buffer size is too small\n", "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayRaceCarEntitySerialiser.h", 151);
-
-        return reinterpret_cast<RaceCarEntitySerialiserStaticLayout*>(GetStaticBuffer());
     }
 
     // @0x82657A48

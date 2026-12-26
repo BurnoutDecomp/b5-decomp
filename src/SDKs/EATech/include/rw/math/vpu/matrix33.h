@@ -34,7 +34,12 @@ namespace vpu
         Matrix33(const float& m00, const float& m01, const float& m02,
                  const float& m10, const float& m11, const float& m12,
                  const float& m20, const float& m21, const float& m22)
-            : xAxis(m00, m01, m02), yAxis(m10, m11, m12), zAxis(m20, m21, m22) {}
+        {
+            // One assignment per row: ARTIST FastMatrix33FromEulerXYZ stores the finished second row before it loads the first (0x8227E964).
+            xAxis = Vector3(m00, m01, m02);
+            yAxis = Vector3(m10, m11, m12);
+            zAxis = Vector3(m20, m21, m22);
+        }
 
         // DWARF detail/matrix33_type_inline.h:82 (PS3 lines :23..:25): the scalar matrix, row by row.
         template <typename T>

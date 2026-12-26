@@ -1,6 +1,7 @@
 #ifndef GAMESOURCE_REPLAYS_SERIALISERS_BRNREPLAYEFFECTSSERIALISER_H
 #define GAMESOURCE_REPLAYS_SERIALISERS_BRNREPLAYEFFECTSSERIALISER_H
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Matrix44Affine
@@ -351,6 +352,15 @@ namespace BrnReplays {
         *lpNormal = rw::math::vpu::Vector3(maGlassEventData[luEventIndex][0].GetPlus(),
                                            maGlassEventData[luEventIndex][1].GetPlus(),
                                            maGlassEventData[luEventIndex][2].GetPlus());
+    }
+}
+
+namespace BrnReplays {
+    inline EffectsSerialiserStaticLayout* EffectsSerialiser::GetStaticLayout()
+    {
+        CGS_ASSERT_STREAM_AT(miStaticBufferSize >= EffectsSerialiserStaticLayout::KI_STATIC_LAYOUT_SIZE, "Static buffer size is too small\n", "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayEffectsSerialiser.h", 418);
+
+        return reinterpret_cast<EffectsSerialiserStaticLayout*>(mpStaticBuffer);
     }
 }
 

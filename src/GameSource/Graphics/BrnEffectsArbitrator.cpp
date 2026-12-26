@@ -223,9 +223,47 @@ namespace
     {
         u8 lu8Layer = E_EFLAYER_BASE;
 
+        // The base layer has one slot, so ARTIST keeps case 1 only (0x823FA084..0x823FA0AC). The PS3 build keeps the whole switch
+        // (EvalDepthOfField 0x35422C, :406..:459), which counts for the compiler here too.
+        switch (kau8SlotsPerEffectsLayer[lu8Layer])
         {
-            const BrnEffectsFrame& lSlot = lapaEffectsFrames[lu8Layer][0][lu8EffectsFrameInternal];
-            lRes = EffectData<T>(lSlot);
+        case 1:
+            {
+                const BrnEffectsFrame& lSlot = lapaEffectsFrames[lu8Layer][0][lu8EffectsFrameInternal];
+                lRes = EffectData<T>(lSlot);
+            }
+            break;
+
+        case 2:
+            {
+                const BrnEffectsFrame& lSlot0 = lapaEffectsFrames[lu8Layer][0][lu8EffectsFrameInternal];
+                const BrnEffectsFrame& lSlot1 = lapaEffectsFrames[lu8Layer][1][lu8EffectsFrameInternal];
+
+                f32 lrTotalWeight = EffectWeight<T>(lSlot0) + EffectWeight<T>(lSlot1);
+                lRes.SetToBlend(EffectData<T>(lSlot0), EffectWeight<T>(lSlot0) / lrTotalWeight,
+                                EffectData<T>(lSlot1), EffectWeight<T>(lSlot1) / lrTotalWeight);
+            }
+            break;
+
+        case 4:
+            {
+                const BrnEffectsFrame& lSlot0 = lapaEffectsFrames[lu8Layer][0][lu8EffectsFrameInternal];
+                const BrnEffectsFrame& lSlot1 = lapaEffectsFrames[lu8Layer][1][lu8EffectsFrameInternal];
+                const BrnEffectsFrame& lSlot2 = lapaEffectsFrames[lu8Layer][2][lu8EffectsFrameInternal];
+                const BrnEffectsFrame& lSlot3 = lapaEffectsFrames[lu8Layer][3][lu8EffectsFrameInternal];
+
+                f32 lrTotalWeight = EffectWeight<T>(lSlot0) + EffectWeight<T>(lSlot1)
+                                  + EffectWeight<T>(lSlot2) + EffectWeight<T>(lSlot3);
+                lRes.SetToBlend(EffectData<T>(lSlot0), EffectWeight<T>(lSlot0) / lrTotalWeight,
+                                EffectData<T>(lSlot1), EffectWeight<T>(lSlot1) / lrTotalWeight,
+                                EffectData<T>(lSlot2), EffectWeight<T>(lSlot2) / lrTotalWeight,
+                                EffectData<T>(lSlot3), EffectWeight<T>(lSlot3) / lrTotalWeight);
+            }
+            break;
+
+        default:
+            CGS_FAIL_AT("Invalid number of slots per frame source", CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 459);
+            break;
         }
 
         for (lu8Layer = E_EFLAYER_WORLD; lu8Layer < E_EFLAYER_CNT; ++lu8Layer)

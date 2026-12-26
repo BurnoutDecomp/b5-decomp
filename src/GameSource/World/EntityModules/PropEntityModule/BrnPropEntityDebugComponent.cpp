@@ -625,8 +625,7 @@ namespace BrnWorld
         lPosition.Set(500.0f, 80.0f);
 
         // One counter is recounted per tick (0x822DE440..0x822DE9A8): 10 the used props, 20 the used parts, 30 wraps.
-        ++muFrameCountForUpdate;
-        switch (muFrameCountForUpdate)
+        switch (++muFrameCountForUpdate)
         {
             case 10:
                 muUsedProps = 0;
@@ -691,14 +690,10 @@ namespace BrnWorld
 
                 lPosition.Y() += 16.0f;
 
-                CgsDev::RGBA lTextColour;
+                CgsDev::RGBA lTextColour = rw::RGBA(255, 255, 255, 255);
                 if (luNumberOfProps > 300)
                 {
                     lTextColour = rw::RGBA(255, 0, 0, 255);
-                }
-                else
-                {
-                    lTextColour = rw::RGBA(255, 255, 255, 255);
                 }
 
                 lpDisplay->DrawText(lOutputStream.GetBuffer(), lPosition.X(), lPosition.Y(), KF_TEXT_SIZE, lTextColour);
