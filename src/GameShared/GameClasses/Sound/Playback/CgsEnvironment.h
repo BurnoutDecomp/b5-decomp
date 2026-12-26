@@ -95,11 +95,14 @@ namespace Playback
         virtual ~Environment();
         static size_t GetAllocationSize(const EnvironmentSpec& lrSpec);
 
-        // @ (the debug-size read Prepare's gxMessageFilterFlags print inlines:
-        // 4*(fc+vc+cc + registry capacity + 35) + registry string/data sizes on
-        // the console -- the 35 == the 28-word Environment + the 7-word Registry
-        // header). Bodied in CgsEnvironment.cpp (phase B3) with host strides.
-        size_t GetAllocatedSize();
+        // DWARF, header-inline (ARTIST Module::Prepare 0x826E9258..0x826E9290): the object, its three handle tables and
+        // the registry behind them.
+        size_t GetAllocatedSize()
+        {
+            return sizeof(Environment)
+                 + sizeof(void*) * (mu32FactoryCount + mu32VoiceCount + mu32ContentCount)
+                 + mpRegistry->GetAllocatedSize();
+        }
 
         // @ 0x826ACF98 (bodied phase B3). Asserts sizeof + the spec allocator,
         // then carves ONE block holding the Environment + the three handle

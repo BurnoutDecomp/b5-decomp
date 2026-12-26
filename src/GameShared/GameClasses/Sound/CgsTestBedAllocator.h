@@ -17,6 +17,10 @@
 // DWARF (GameShared/GameClasses/Sound/CgsTestBedAllocator.h); ctor field stores + the dump/sanity/set
 // bodies come from the X360 (Allocator 0x826ADE08, SafeDump 0x826ADFA8, SanityCheck 0x826ADED8,
 // SetAllocator 0x826825F0, 'vector deleting destructor' 0x82682690).
+// CgsTestBedAllocator.cpp:10 - the optional "tag the next allocation with this string" debug hook.
+extern const char* gpcDebugAllocString;
+extern bool        gbRemoveDebugStringAfterUse;
+
 namespace CgsSound
 {
 namespace TestBed
@@ -108,11 +112,11 @@ namespace TestBed
         // Header::SanityCheck calls both without an Allocator, so they are static. ARTIST expands them there:
         // `> 0x80000000` for the void one (0x82695F8C..0x82695F98), the sign bit for the string one (0x82696084).
         static bool IsValidMemoryAddress(const void* lpAddress) { if (reinterpret_cast<uintptr_t>(lpAddress) > 0x80000000u) return true; return false; }
-        static bool IsValidMemoryAddress(const char* lpcAddress) { return (reinterpret_cast<uintptr_t>(lpcAddress) & 0x80000000u) != 0; }
+        static bool IsValidMemoryAddress(const char* lpcAddress) { if (reinterpret_cast<uintptr_t>(lpcAddress) & 0x80000000u) return true; return false; }
 
         // CgsTestBedAllocator.h:206 / :212 / :217 - the optional "tag this alloc" debug string.
         void SetDebugAllocStringBehavior(bool lbRemoveAfterUse);
-        void SetDebugAllocString(const char* lpcString);
+        static void SetDebugAllocString(const char* lpcString) { gpcDebugAllocString = lpcString; }
         void ClearDebugAllocString();
 
         // CgsTestBedAllocator.h:229 / :236 -- header-inline flag setters (the X360
@@ -162,9 +166,6 @@ namespace TestBed
 }
 }
 
-// CgsTestBedAllocator.cpp:10 - the optional "tag the next allocation with this string" debug hook.
-extern const char* gpcDebugAllocString;
-extern bool        gbRemoveDebugStringAfterUse;
 
 #ifndef CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE
 #define CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/CgsTestBedAllocator.h"   // the path these bodies' asserts carry in ARTIST

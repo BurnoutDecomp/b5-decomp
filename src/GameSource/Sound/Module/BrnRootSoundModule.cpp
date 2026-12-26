@@ -416,6 +416,7 @@ namespace Module
 
         // Sample the optional diagnostic switch before creating the System/device callbacks.
 
+        Io::LogicInputBuffer* lpLogicInputBuffer = lpSoundModuleInputBuffer;
         Io::LogicOutputBuffer* lpLogicOutputBuffer = 0;
         CgsSound::Playback::Module::Io::InputBuffer* lpPlaybackInputBuffer = 0;
         CgsSound::Playback::Module::Io::OutputBuffer* lpPlaybackOutputBuffer = 0;
@@ -442,8 +443,8 @@ namespace Module
         case E_PREPARESTAGE_RWAC:
         {
             mePrepareStage = E_PREPARESTAGE_RWAC;
-            rw::core::GeneralResourceAllocator* lpRwacAllocator = lpAllocatorList->GetRWGeneralResourceAllocator(0x18);
-            lpRwacAllocator->GetGeneralAllocator().SetOption(1, 0);
+            rw::IResourceAllocator* lpRwacAllocator = lpAllocatorList->GetRWGeneralResourceAllocator(0x18);
+            static_cast<rw::core::GeneralResourceAllocator*>(lpRwacAllocator)->GetGeneralAllocator().SetOption(1, 0);
             gRwacTestBedAlloc.SetAllocator(lpRwacAllocator);
             gRwacTestBedAlloc.EnableThreadSafety(false);
             gRwacTestBedAlloc.SetVerbose(KB_TESTBED_ALLOCATORS_VERBOSE);
@@ -485,9 +486,9 @@ namespace Module
         case E_PREPARESTAGE_PLAYBACK_MODULE:
         {
             mePrepareStage = E_PREPARESTAGE_PLAYBACK_MODULE;
-            rw::core::GeneralResourceAllocator* lpPlaybackAllocator = lpAllocatorList->GetRWGeneralResourceAllocator(9);
+            rw::IResourceAllocator* lpPlaybackAllocator = lpAllocatorList->GetRWGeneralResourceAllocator(9);
             CgsMemory::LinearMalloc* lpStreamLinearMalloc = lpAllocatorList->GetAudioStreamAllocator();
-            lpPlaybackAllocator->GetGeneralAllocator().SetOption(1, 0);
+            static_cast<rw::core::GeneralResourceAllocator*>(lpPlaybackAllocator)->GetGeneralAllocator().SetOption(1, 0);
             gPlaybackTestBedAlloc.SetAllocator(lpPlaybackAllocator);
             gPlaybackTestBedAlloc.EnableThreadSafety(false);
             gPlaybackTestBedAlloc.SetVerbose(KB_TESTBED_ALLOCATORS_VERBOSE);
@@ -519,14 +520,14 @@ namespace Module
         case E_PREPARESTAGE_LOGIC_MODULE:
         {
             mePrepareStage = E_PREPARESTAGE_LOGIC_MODULE;
-            rw::core::GeneralResourceAllocator* lpLogicAllocator = lpAllocatorList->GetRWGeneralResourceAllocator(0x19);
-            lpLogicAllocator->GetGeneralAllocator().SetOption(1, 0);
+            rw::IResourceAllocator* lpLogicAllocator = lpAllocatorList->GetRWGeneralResourceAllocator(0x19);
+            static_cast<rw::core::GeneralResourceAllocator*>(lpLogicAllocator)->GetGeneralAllocator().SetOption(1, 0);
             gLogicTestBedAlloc.SetAllocator(lpLogicAllocator);
             gLogicTestBedAlloc.EnableThreadSafety(false);
             gLogicTestBedAlloc.SetVerbose(KB_TESTBED_ALLOCATORS_VERBOSE);
             gLogicTestBedAlloc.SetSanityCheck(KB_TESTBED_ALLOCATORS_SANITY);
 
-            bool lbPrepareResult = mLogicModule.Prepare(&gLogicTestBedAlloc, lpSoundModuleInputBuffer, lpLogicOutputBuffer);
+            bool lbPrepareResult = mLogicModule.Prepare(&gLogicTestBedAlloc, lpLogicInputBuffer, lpLogicOutputBuffer);
 
             // The requests flow out and the playback module runs whether or not the logic module is ready.
             lpSoundModuleOutputBuffer->LockForWrite();
@@ -672,7 +673,7 @@ namespace Module
     //       root-out WRITE, playback-in WRITE (the console brackets the playback
     //       input for the frame even though this build's bridge writes none of
     //       it), unlocked in the console's exact order.
-    //   [4] the playback time-pair store (AdvanceTime: mf32TimeStep = gameDt,
+    //   [4] the playback time-pair store (SetTimeStep: mf32TimeStep = gameDt,
     //       mf32TotalTime += gameDt) then the playback Module::Update virtual
     //       (vtbl+0x48) with the playback scratch pair.
     //   [5] root-out WRITE + playback-out READ: append the playback output's
@@ -702,6 +703,7 @@ namespace Module
         CGS_ASSERT_AT(lpSoundModuleInputBuffer != 0, "lpSoundModuleInputBuffer != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 882);
         CGS_ASSERT_AT(lpSoundModuleOutputBuffer != 0, "lpSoundModuleOutputBuffer != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 883);
 
+        Io::LogicInputBuffer* lpLogicInputBuffer = lpSoundModuleInputBuffer;
         Io::LogicOutputBuffer* lpLogicOutputBuffer = 0;
         CgsSound::Playback::Module::Io::InputBuffer* lpPlaybackInputBuffer = 0;
         CgsSound::Playback::Module::Io::OutputBuffer* lpPlaybackOutputBuffer = 0;
@@ -713,7 +715,7 @@ namespace Module
 
         CgsDev::PerfMonCpu::StartMonitor(miLogicUpdate);
         mLogicModule.Update(af32GameTimeStep, af32SimTimeStep,
-                            lpSoundModuleInputBuffer, lpLogicOutputBuffer,
+                            lpLogicInputBuffer, lpLogicOutputBuffer,
                             leUpdateSet);
         CgsDev::PerfMonCpu::StopMonitor(miLogicUpdate);
 
@@ -725,7 +727,7 @@ namespace Module
         lpSoundModuleOutputBuffer->UnlockForWrite();
         lpPlaybackInputBuffer->UnlockForWrite();
 
-        mLogicModule.GetPlaybackModule().AdvanceTime(af32GameTimeStep);
+        mLogicModule.GetPlaybackModule().SetTimeStep(af32GameTimeStep);
         mLogicModule.GetPlaybackModule().Update(lpPlaybackInputBuffer, lpPlaybackOutputBuffer);
 
         lpSoundModuleOutputBuffer->LockForWrite();

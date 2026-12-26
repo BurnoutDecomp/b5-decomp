@@ -270,8 +270,8 @@ public:
     // environment CPU monitors (3), done (4). Returns false while still
     // preparing. The stage-3 factory creates are DEFERRED (the AEMS keystone --
     // see the .cpp banner); the handles stay null until that slice lands.
-    virtual bool Prepare(rw::IResourceAllocator* apAllocator,
-                         CgsMemory::LinearMalloc* apLinearMalloc);
+    virtual bool Prepare(rw::IResourceAllocator* lpAllocator,
+                         CgsMemory::LinearMalloc* lpStreamLinearMalloc);
 
     // Module::Update @ 0x826E9700 (virtual -- the per-frame pump; phase B4).
     // Bracketed by the environment's Playback/Environment CPU monitors: attach +
@@ -301,7 +301,7 @@ public:
     // paired store at +0x2700/+0x2704 -- mf32TimeStep = dt (the dt this module's
     // Update hands Environment::Update) and mf32TotalTime += dt (read-before-store
     // on the console). Additive by-name access over the DWARF h:491/:492 fields.
-    void AdvanceTime(f32 af32TimeStep)
+    void SetTimeStep(f32 af32TimeStep)   // DWARF h:299
     {
         mf32TimeStep   = af32TimeStep;
         mf32TotalTime += af32TimeStep;
@@ -426,7 +426,7 @@ private:
     Handle<Environment>  mhEnvironment;     // X360 +0x2258 (DWARF h:362)
     Handle<GenericRwacFactory> mhRwacFactory; // X360 +0x225C (DWARF h:367)
     Handle<AemsFactory>  mhAemsFactory;     // X360 +0x2260 (IAems primary pointer)
-    Handle<Factory>      mhSplicerFactory;  // X360 +0x2264 (DWARF h:374, Handle<SplicerFactory>)
+    Handle<SplicerFactory> mhSplicerFactory;  // X360 +0x2264 (DWARF h:374)
     EA::Thread::Mutex    mStreamMutex;      // X360 +0x2268 (DWARF h:379)
     CgsResource::ResourceIO::ResourceRequestQueue<1024> mDeferredResourceRequestQueue; // X360 +0x2298 (DWARF h:380)
     StreamBuffer         maStreamBuffers[3]; // X360 +0x26A8 (DWARF h:465, 24B records)

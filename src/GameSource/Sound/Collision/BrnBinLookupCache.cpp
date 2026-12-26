@@ -51,9 +51,7 @@ void BinLookupCache::Build( const List& lrList )
     {
         // The i-th crash-bin RefSpec (out of range -> the shared null RefSpec); its collection
         // key is the qword at +8.
-        const void* lpRef = lrList.GetCrashBinRefData( i );
-        const u64 luCollectionKey =
-            *reinterpret_cast<const u64*>( reinterpret_cast<const u8*>( lpRef ) + 8 );
+        const u64 luCollectionKey = lrList.CrashBins( i ).GetCollectionKey();
 
         // DWARF BrnCollisionStateManager.h:253/:254: a generated Bin local built through its Key
         // constructor (the unnamed 0x826971B0 body: FindCollection, Instance::Instance, then the

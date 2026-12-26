@@ -31,7 +31,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp" // s32/u16/u8/f32
-#include <cfloat>    // FLT_MAX (Construct's per-car distance seed)
+#include "GameSource/World/BrnWorldSharedConstants.h" // BrnWorld::KF_INVALID_DISTANCE
 #include "GameShared/GameClasses/Core/CgsAssert.h" // CGS_ASSERT
 #include "GameSource/World/AI/Route/BrnRoute.h"      // BrnAI::Route (mPlayerRoute, DWARF BrnAICarOutputInterface.h:92)
 #define CGS_ARTIST_FILE_BRNAICAROUTPUTINTERFACE_H "..\\..\\..\\GameSource\\World/AI/SharedIO/BrnAICarOutputInterface.h"
@@ -57,14 +57,14 @@ namespace AIModuleIO
         // interface and ARTIST keeps no out-of-line copy. It is the 35-iteration loop inlined into
         // OutputBuffer::Construct (0x8278AD30..0x8278AD7C), GameStateModule::ClearData (0x8236B444..
         // 0x8236B478): per car
-        // `stfs f0, 0(r10) ; sth r8, 0(r9)` with f0 = FLT_MAX (0x7F7FFFFF; the image holds it at
-        // 0x82CDB9AC for ClearData and 0x82F302F4 for OutputBuffer::Construct) and r8 = 0x7FFF, over +0x140C (mafDistanceToCheckpoint) and +0x1498
+        // `stfs f0, 0(r10) ; sth r8, 0(r9)` with f0 = BrnWorld::KF_INVALID_DISTANCE (each unit's .data copy: 0x82CDB9AC
+        // for ClearData, 0x82F302F4 for OutputBuffer::Construct, 0x82F2E758 for the sound input buffer) and r8 = 0x7FFF, over +0x140C (mafDistanceToCheckpoint) and +0x1498
         // (mauAISections). mPlayerRoute / miPlayerRouteNodeIndex / mbPlayerIsInShortcut are not written.
         void Construct()
         {
             for (s32 liAICarIndex = 0; liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS; ++liAICarIndex)
             {
-                mafDistanceToCheckpoint[liAICarIndex] = FLT_MAX;
+                mafDistanceToCheckpoint[liAICarIndex] = BrnWorld::KF_INVALID_DISTANCE;
                 mauAISections[liAICarIndex]           = 0x7FFF;
             }
         }

@@ -115,7 +115,10 @@ s32 Decoder::Decode(DecoderBuffer *pDecodedSampleBuffer, s32 numSamples)
                         pSource->mpData + (pSource->muStride * channel - muCarrySamples + pSource->muSampleCursor),
                         samplesDecoded * sizeof(f32));
             }
-            muCarrySamples = static_cast<u16>(muCarrySamples - samplesDecoded);
+            // The 16-bit remainder is formed first and then stored: ARTIST's address order at 0x82B67B1C
+            // and 0x82B67C18 shows its conversion.
+            const u16 samplesLeft = static_cast<u16>(muCarrySamples - samplesDecoded);
+            muCarrySamples = samplesLeft;
             AdvanceDecodeState(samplesDecoded);
         }
 

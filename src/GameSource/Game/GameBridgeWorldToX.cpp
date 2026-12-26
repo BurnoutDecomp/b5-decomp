@@ -489,8 +489,7 @@ namespace BrnGame
             reinterpret_cast<const RootIn::SoundWorldLoadInterface*>(
                 lpWorldOutputBuffer->GetSoundWorldLoadInterface()));
         lpSoundInputBuffer->SetAICarOutputInterface(
-            reinterpret_cast<const RootIn::AICarOutputInterface*>(
-                lpWorldOutputBuffer->GetAICarOutputInterface()));
+            lpWorldOutputBuffer->GetAICarOutputInterface());
 
         // [3] the queue appends.
         lpSoundInputBuffer->GetAudioCarLoadedDataQueue()->Append(
@@ -502,14 +501,10 @@ namespace BrnGame
             lpSoundInputBuffer->GetGameEventQueue())->Append(
                 *reinterpret_cast<const CgsModule::VariableEventQueue<1536, 16>*>(
                     lpWorldOutputBuffer->GetGameEventQueue()));
-        // The prop pairs: the world side owns the typed queues; the root side's
-        // attested-width storage is viewed through the same types.
-        reinterpret_cast<BrnWorldIO::UpdateOutputBuffer::PropBecamePhysicalEventQueue*>(
-            lpSoundInputBuffer->GetPropBecamePhysicalEventQueue())->Append(
-                *lpWorldOutputBuffer->GetPropBecamePhysicalEventQueue());
-        reinterpret_cast<BrnWorldIO::UpdateOutputBuffer::PropUpdateNotificationQueue*>(
-            lpSoundInputBuffer->GetPropUpdateNotificationQueue())->Append(
-                *lpWorldOutputBuffer->GetPropUpdateNotificationQueue());
+        lpSoundInputBuffer->GetPropBecamePhysicalEventQueue()->Append(
+            *lpWorldOutputBuffer->GetPropBecamePhysicalEventQueue());
+        lpSoundInputBuffer->GetPropUpdateNotificationQueue()->Append(
+            *lpWorldOutputBuffer->GetPropUpdateNotificationQueue());
     }
 
 // =================================================================================================

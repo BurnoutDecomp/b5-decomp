@@ -41,6 +41,14 @@ namespace rw { namespace audio { namespace core { struct Command; } } }
 // function reads; sizeof stays 0x58).
 namespace AemsDef
 {
+// DWARF aemsdef.h:149. One live module instance on the variable timer: its program and its data.
+struct TIMERCLIENT
+{
+    CListDNode ln;          // +0x00
+    void*      pclientfn;   // +0x08
+    void*      pclientdata; // +0x0C
+};
+
 struct ModuleBank
 {
     u8    maId[4];                 // +0x00 id

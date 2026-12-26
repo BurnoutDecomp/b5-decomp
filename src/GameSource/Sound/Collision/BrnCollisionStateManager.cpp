@@ -617,7 +617,7 @@ void CollisionStateManager::SetCollisionBinList(
     CGS_ASSERT_AT(mCrashBinList.mNumCrashBins() != 0, "mCrashBinList.mNumCrashBins() != 0", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3511);
     for (s32 i = 0; i < mCrashBinList.mNumCrashBins(); ++i)
     {
-        Attribute::Key lBinKey = mCrashBinList.GetCrashBinCollectionKey(i);   // 64-bit since x360 002dcc796 (ARTIST `ld r4, 8(r3)`)
+        Attribute::Key lBinKey = mCrashBinList.CrashBins(i).GetCollectionKey();   // 64-bit since x360 002dcc796 (ARTIST `ld r4, 8(r3)`)
         Attrib::Gen::crashbin lBin(lBinKey, 0);
         ECollisionSpliceBankType leType = FindCollisionContentSpec(lBin.mSpliceBankAsset());
         CGS_ASSERT_STREAM_AT(leType < E_COLLISION_SPLICE_BANK_MAX,
@@ -631,7 +631,7 @@ void CollisionStateManager::SetCollisionBinList(
     mPropMaterialMappings.ChangeWithDefault(lPropsMappingKey);
     for (s32 i = 0; i < mPropsCrashBinList.mNumCrashBins(); ++i)
     {
-        Attribute::Key lBinKey = mPropsCrashBinList.GetCrashBinCollectionKey(i);
+        Attribute::Key lBinKey = mPropsCrashBinList.CrashBins(i).GetCollectionKey();
         Attrib::Gen::propscrashbin lBin(lBinKey, 0);
         ECollisionSpliceBankType leType = FindCollisionContentSpec(lBin.mSpliceBankAsset());
         CGS_ASSERT_STREAM_AT(leType < E_COLLISION_SPLICE_BANK_MAX,
@@ -657,7 +657,7 @@ void CollisionStateManager::BuildPropToMaterialTable()
         {
             CgsResource::ID lID;
             lID.SetHash(mPropMaterialMappings.CgsIds(i));
-            if (lpPhysics->GetType(j)->GetResourceId() == lID)
+            if (lpPhysics->GetType(j)->mResourceId == lID)
             {
                 CGS_ASSERT_AT(!maPropToMaterialMappings[j].mbValid, "!maPropToMaterialMappings[ j ].mbValid",
                               KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3441);
@@ -674,7 +674,7 @@ void CollisionStateManager::BuildPropToMaterialTable()
         if (!maPropToMaterialMappings[j].mbValid)
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                *CgsDev::Log::gpDebugPrint << "[SOUND] Warning: No Prop mapping for Prop: " << lpPhysics->GetType(j)->GetResourceId() << "\n";
+                *CgsDev::Log::gpDebugPrint << "[SOUND] Warning: No Prop mapping for Prop: " << lpPhysics->GetType(j)->mResourceId << "\n";
         }
     }
 
@@ -701,7 +701,7 @@ bool CollisionStateManager::MapPropTypeToMaterial(
         const BrnPhysics::Props::PropTypeData* lpPropType = lpPhysics->GetType(luPropTypeFromSpy);
         if (lpPropType && KI_DEBUG_SPEW_PROP_LOOKUP_FAULTS)
         {
-            BrnSound::Debug::DebugComponent::mLogCombined << "[PropSpew] PropID: " << lpPropType->GetResourceId() << "\n";
+            BrnSound::Debug::DebugComponent::mLogCombined << "[PropSpew] PropID: " << lpPropType->mResourceId << "\n";
         }
     }
 
@@ -1252,8 +1252,7 @@ bool CollisionStateManager::UniqueScrape(const BrnSound::Logic::Collision::Scrap
 // ---------------------------------------------------------------------------
 bool CollisionStateManager::FindEntity(const CgsSceneManager::EntityId& lEntityId, GenericEntity& lEntity) const
 {
-    const LogicInputBuffer* lpInputBuffer =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetBrnInputStructure();
+    LogicInputBuffer* lpInputBuffer = GetBrnLogicModule()->GetBrnInputStructure();
     CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3100);
 
     switch (lEntityId.GetOwner())                                                   // PS3 :3009
@@ -1391,7 +1390,7 @@ void CollisionStateManager::UpdateScrapes(const BrnSound::Logic::FrameInformatio
 {
     UpdateScrapeHistory(lFrameInformation);
 
-    const f32 KF_SCRAPE_MAX_AGE = 0.1f;   // cpp:2682, 0x820ABB14
+    static const f32 KF_SCRAPE_MAX_AGE = 0.1f;   // cpp:2682, 0x820ABB14
     InputCollision* lapDetectedScrapes[64];
     InputCollision* lapToBeInsertedScrapes[64];
     u32 luDetectedScrapeCount = 0;
@@ -2070,8 +2069,6 @@ void CollisionStateManager::CullInputCollisions_RemoveDuplicates()
                         }
                         lpCurrent = lapInputCollisions[j];
                         lvfBiggestImpulse = lvfImpulse;
-                        lapInputCollisions[j] = lapInputCollisions[luCollisionCount - 1];
-                        --luCollisionCount;
                     }
                     else
                     {
@@ -2081,9 +2078,9 @@ void CollisionStateManager::CullInputCollisions_RemoveDuplicates()
                             BrnSound::Debug::DebugComponent::mLogCombined << "Found Something Bigger Ver 2";
                             lapInputCollisions[j]->DebugPrint(*this);
                         }
-                        lapInputCollisions[j] = lapInputCollisions[luCollisionCount - 1];
-                        --luCollisionCount;
                     }
+                    lapInputCollisions[j] = lapInputCollisions[luCollisionCount - 1];         // :2191
+                    --luCollisionCount;
                 }
                 else
                 {
@@ -2102,12 +2099,13 @@ void CollisionStateManager::CullInputCollisions_RemoveDuplicates()
 void CollisionStateManager::CullAgainstPlaying()
 {
     CollisionState* lapLiveCollisions[7];
+    CollisionState* lpIter = static_cast<CollisionState*>(GetHeadState());
     u32 luiNumLiveCollisions = 0;
-    for (CollisionState* lpIter = static_cast<CollisionState*>(GetHeadState()); lpIter;
-         lpIter = static_cast<CollisionState*>(lpIter->GetNextState()))                       // PS3 :1917
+    while (lpIter)                                                                            // PS3 :1917
     {
         lapLiveCollisions[luiNumLiveCollisions] = lpIter;
         luiNumLiveCollisions += lpIter->IsAttached();
+        lpIter = static_cast<CollisionState*>(lpIter->GetNextState());
     }
 
     for (u32 lu32I = 0; lu32I < mu32InputCollisionCount; ++lu32I)                             // :1927
@@ -2130,40 +2128,45 @@ void CollisionStateManager::CullAgainstPlaying()
                 break;
             }
 
-            bool lbMaterialsAreSimilar;   // not in DWARF: carries the first block's result to the test below
             {
                 bool lbMatch = lInputCollision.maMaterial[0] == lLiveCollision.maMaterial[0] &&
                                lInputCollision.maMaterial[1] == lLiveCollision.maMaterial[1];
                 bool lbInverseMatch = lInputCollision.maMaterial[1] == lLiveCollision.maMaterial[0] &&
                                       lInputCollision.maMaterial[0] == lLiveCollision.maMaterial[1];
-                lbMaterialsAreSimilar = lbMatch || (lbInverseMatch && lbAllowInverseLookup);
+                bool lbEntityIDAreSimilar = lbMatch || (lbInverseMatch && lbAllowInverseLookup);
+                if (!lbEntityIDAreSimilar)
+                    continue;
             }
-            if (lbMaterialsAreSimilar)
+
             {
                 bool lbMatch = lInputCollision.maEntityID[0] == lLiveCollision.maEntityID[0] &&
                                lInputCollision.maEntityID[1] == lLiveCollision.maEntityID[1];
                 bool lbInverseMatch = lInputCollision.maEntityID[1] == lLiveCollision.maEntityID[0] &&
                                       lInputCollision.maEntityID[0] == lLiveCollision.maEntityID[1];
                 bool lbEntityIDAreSimilar = lbMatch || (lbInverseMatch && lbAllowInverseLookup);
-                if (lbEntityIDAreSimilar &&
-                    mFrameInformation.meFatality == lLiveCollision.meFatality &&              // :2002
-                    mFrameInformation.meImpactTime == lLiveCollision.meImpactTime)
+                if (!lbEntityIDAreSimilar)
+                    continue;
+            }
+
+            if (mFrameInformation.meFatality != lLiveCollision.meFatality ||                  // :2002
+                mFrameInformation.meImpactTime != lLiveCollision.meImpactTime)
+                continue;
+
+            if (lInputCollision.meAction == AttribSys::Enums::eAction::Collision &&           // :2010
+                maInputCollision[lu32I].mePipeline != InputCollision::E_PROP &&
+                lLiveCollision.maParameter[0] < maInputCollision[lu32I].maParameter[0] * KF_CULLAGAINSTPLAYING_IMPULSE)
+                continue;
+
+            if (lLiveCollision.meOrientation == lInputCollision.meOrientation &&              // :2019
+                lapLiveCollisions[luiCurrentLiveCollision]->GetTimeWeAttached() + KF_MIN_TIME_BETWEEN_SIMILAR_COLLISIONS > GetCurTime())
+            {
+                lInputCollision.mbCull = true;
+                if (KI_DEBUG_CULL_AGAINST_PLAYING >= 2)                                       // :2025
                 {
-                    if (!(lInputCollision.meAction == AttribSys::Enums::eAction::Collision && // :2010
-                          maInputCollision[lu32I].mePipeline != InputCollision::E_PROP &&
-                          lLiveCollision.maParameter[0] < maInputCollision[lu32I].maParameter[0] * KF_CULLAGAINSTPLAYING_IMPULSE) &&
-                        lLiveCollision.meOrientation == lInputCollision.meOrientation &&      // :2019
-                        lapLiveCollisions[luiCurrentLiveCollision]->GetTimeWeAttached() + KF_MIN_TIME_BETWEEN_SIMILAR_COLLISIONS > GetCurTime())
-                    {
-                        lInputCollision.mbCull = true;
-                        if (KI_DEBUG_CULL_AGAINST_PLAYING >= 2)                               // :2025
-                        {
-                            BrnSound::Debug::DebugComponent::mLogCombined << "Cull: Already Playing ";
-                            lInputCollision.DebugPrint(*this);
-                        }
-                        break;
-                    }
+                    BrnSound::Debug::DebugComponent::mLogCombined << "Cull: Already Playing ";
+                    lInputCollision.DebugPrint(*this);
                 }
+                break;
             }
         }
     }
@@ -2316,182 +2319,145 @@ void CollisionStateManager::ImportContactSpies(const SpyQueue& lSpyQueue,
     }
 }
 
-void CollisionStateManager::UpdateResolver(
-    const BrnSound::Module::Io::RootInputBuffer& lrInput,
-    const BrnSound::Logic::FrameInformation& lrFrame,
-    f32 afDeltaTime)
+void CollisionStateManager::UpdateResolver(const LogicInputBuffer* lpInputBuffer,
+                                           const BrnSound::Logic::FrameInformation& lFrameInformation,
+                                           f32 lfTimeStep)
 {
-    // 0x826F8F64..0x826F8F84 -- right after the three input getters, on EVERY call (no branch
-    // around them): both bin lookup caches are rebuilt from their lists, exactly as
-    // ResourcesAreReady first built them (+0x98 <- +0x8234, +0x4A0 <- +0x8244).
+    const BrnDirector::Camera::Camera& lCamera = *lpInputBuffer->GetDirectorCamera();
+    const BrnPhysics::ContactSpy::ContactSpyInterface& lContactSpyInterface =
+        lpInputBuffer->GetContactSpyQueueInterface();
+    const BrnPhysics::Deformation::DeformationOutputInterface& lDeformInterface =
+        lpInputBuffer->GetDeformationInterface();
+
+    // ARTIST only (0x826F8F64..0x826F8F84): both bin lookup caches are rebuilt from their lists on
+    // every call, exactly as ResourcesAreReady first built them.
     maBinLoopupCache[InputCollision::E_REGULAR]
         .Build<Attrib::Gen::crashbinlist, Attrib::Gen::crashbin>(mCrashBinList);
     maBinLoopupCache[InputCollision::E_PROP]
         .Build<Attrib::Gen::propscrashbinlist, Attrib::Gen::propscrashbin>(mPropsCrashBinList);
 
-    // 0x826F9238..0x826F92CC: the frame copy (mgr+0x81A0 <- the frame). The console makes it just
-    // after the race-car cache update below; the two touch disjoint state, so it stays here at the
-    // head. The director camera is a member of the input (GetDirectorCamera @0x82694B38 returns its
-    // address) -- there is no null test on the console.
     if (KI_SPEW_COLLISION_INFO || KI_DEBUG_CULL_AGAINST_PLAYING)
     {
-        CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-        if (mFrameInformation.meImpactTime.GetCurrent() != lrFrame.meImpactTime.GetCurrent())
-            lrLog << "[" << mfCurrentTime << "]>>>> IMPACT TIME STATE CHANGE, NOW: "
-                  << KAPC_IMPACT_TIME_NAMES[DebugFlagIndex(lrFrame.meImpactTime.GetCurrent())] << "\n";
-        if (mFrameInformation.meFatality.GetCurrent() != lrFrame.meFatality.GetCurrent())
+        if (mFrameInformation.meImpactTime != lFrameInformation.meImpactTime)
         {
-            const char* const lapFatalNames[3] = {"OFF", "ON", "START"};
-            lrLog << "[" << mfCurrentTime << "]>>>> FATALITY STATE CHANGE, NOW "
-                  << lapFatalNames[lrFrame.meFatality.GetCurrent()] << "\n";
+            u32 luImpactTimeLog2 = DebugFlagIndex(lFrameInformation.meImpactTime);
+            BrnSound::Debug::DebugComponent::mLogCombined
+                << "[" << GetCurTime() << "]" << ">>>> IMPACT TIME STATE CHANGE, NOW: "
+                << KAPC_IMPACT_TIME_NAMES[luImpactTimeLog2] << "\n";
+        }
+        if (mFrameInformation.meFatality != lFrameInformation.meFatality)
+        {
+            const char* arr[3] = { "OFF", "ON", "START" };
+            BrnSound::Debug::DebugComponent::mLogCombined
+                << "[" << GetCurTime() << "]" << ">>>> FATALITY STATE CHANGE, NOW "
+                << arr[lFrameInformation.meFatality] << "\n";
         }
     }
-    mFrameInformation = lrFrame;
-    const BrnDirector::Camera::Camera& lrCamera = *lrInput.GetDirectorCamera();
 
-    mx32CameraBinFlags = MapCameraStateToBinFlags(&lrCamera.GetState());              // 0x826F9180
+    mx32CameraBinFlags = MapCameraStateToBinFlags(&lCamera.GetState());
     // The sound input holds the game state's 16-byte mode record as its own same-layout struct (BrnRootSoundModuleIo.h:305,
     // sizeof 0x10 both); ARTIST 0x826F919C hands that record straight to the function that takes the game state's type.
     mx32GameModeBinFlags = MapGameModesToBinFlags(reinterpret_cast<
-        const BrnGameState::GameStateModuleIO::GameModeOutputInterface*>(lrInput.GetGameModeInterface()));   // 0x826F919C
+        const BrnGameState::GameStateModuleIO::GameModeOutputInterface*>(lpInputBuffer->GetGameModeInterface()));
 
-    // 0x826F91E4..0x826F9234: the race-car cache is refreshed from the vehicle interface only while
-    // the deformation output carries a state (`lwz r30, 0x70(deform) ; cmplwi ; beq`). It is what
-    // MapPositionToOrientation reads for every contact's orientation.
-    const BrnPhysics::Deformation::DeformationState* lpDeformationState =
-        lrInput.GetDeformationInterface().mpDeformationState;
-    if (lpDeformationState)
-        mRaceCarCache.Update(lrInput.GetVehicleInterface(), *lpDeformationState);
+    const BrnPhysics::Deformation::DeformationState* lDeformationState =
+        GetBrnLogicModule()->GetBrnInputStructure()->GetDeformationInterface().GetDeformationState();
+    if (lDeformationState)
+    {
+        mRaceCarCache.Update(GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface(), *lDeformationState);
+    }
 
-    // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): a race car entering the cache, with
-    // the transform and deformed box every contact's orientation will be read from.
+    mFrameInformation = lFrameInformation;
 
-    // 0x826F92D0..0x826F9328, on the frame just copied: any change of the impact time (either way,
-    // `lwz 4 / lwz 0 ; cmpw ; bne` at +0x81E8) or the fatality turning to E_FATAL_START (+0x81E0,
-    // `cmpw ; beq` then `cmpwi 2`) forgets every scrape in the history (`stb 0` to each slot's
-    // mbValid, +0x1E69 stride 0x30).
+    // A change of the impact time, or the fatality starting, forgets every scrape (ARTIST 0x826F92D0..0x826F9328).
     if (mFrameInformation.meImpactTime.HasChanged() ||
         mFrameInformation.meFatality.HasChangedTo(E_FATAL_START))
     {
-        for (u32 lu32Index = 0; lu32Index < E_MAX_SCRAPE_HISTORY; ++lu32Index)
-            maScrapeHistory[lu32Index].mbValid = false;
+        for (u32 i = 0; i < E_MAX_SCRAPE_HISTORY; ++i)
+        {
+            maScrapeHistory[i].mbValid = false;
+        }
     }
 
-    mu32InputCollisionCount = 0;                                                      // 0x826F933C
-    SetCameraInfo(lrCamera);                                                          // 0x826F9340
+    mu32InputCollisionCount = 0;
+    SetCameraInfo(lCamera);
 
-    // 0x826F9344..0x826F9504: with contact data bound, each queue goes through ImportContactSpies
-    // stamped with the manager's current time (`lfs f1, 4(r31)`) and the frame step. Console order:
-    // race cars (data+0), traffic (+0x70A0), the discarded contacts (+0x193C0) -- then the glass,
-    // hinging body-part, broken-joint, detached-part and car-part legs -- then the props (+0x167E0).
-    // Each group retains its original live menu filter (0x82FFB920/B92C/B928/B924).
-    const BrnPhysics::ContactSpy::ContactSpyInterface& lrContacts =
-        lrInput.GetContactSpyQueueInterface();
-    s32 liPropCount = 0;
-    if (lrContacts.IsValid())
+    // Each group has its own debug filter (0x82FFB920 / B92C / B928 / B924).
+    if (lContactSpyInterface.IsValid())
     {
         if (!KI_DEBUG_FILTER_NO_COLLISION)
         {
-            ImportContactSpies(*lrContacts.GetRaceCarContacts(), lrInput, mfCurrentTime, afDeltaTime);
-            ImportContactSpies(*lrContacts.GetTrafficContacts(), lrInput, mfCurrentTime, afDeltaTime);
-
-            // 0x826F93C4..0x826F9408: the discarded contacts, through the inlined
-            // ContactSpyInterface::GetDiscardedContacts ("mpData != NULL", h:219, then mpData + 0x193C0),
-            // one builder each (sub_826BDAE8). CONSOLE FACT: the queue is empty on every frame. Its only
-            // producer is PhysicsModule::BridgeSimulationToOutput draining VehicleManager::mDiscardedContacts
-            // (0x825B055C..0x825B05EC), and nothing in the image appends to that one -- every instruction on
-            // its seats is Construct's bind (0x8263BFA0..0x8263C060), a Clear (PrepareData 0x82633710,
-            // DoCrashPrediction 0x82646198) or that drain. The leg runs as the console runs it, over nothing.
-            const u32 lu32DiscardedFrom = mu32InputCollisionCount;
-            ImportContactSpies(*lrContacts.GetDiscardedContacts(), lrInput, mfCurrentTime, afDeltaTime);
-            // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): proves the leg is dispatched and
-            // counts what it carried -- the first three frames, every 1800th after that (8 lines), and any
-            // frame whose queue is not empty (16 lines).
-
+            ImportContactSpies(*lContactSpyInterface.GetRaceCarContacts(), *lpInputBuffer, GetCurTime(), lfTimeStep);
+            ImportContactSpies(*lContactSpyInterface.GetTrafficContacts(), *lpInputBuffer, GetCurTime(), lfTimeStep);
+            ImportContactSpies(*lContactSpyInterface.GetDiscardedContacts(), *lpInputBuffer, GetCurTime(), lfTimeStep);
         }
-        // The deformation legs (item 3), on the deformation output the sound input carries (the
-        // third input getter, r16): glass 0x826F9420, hinged parts (+0x74) 0x826F9438, broken joints
-        // (+0x9F0) 0x826F9450, detached parts (+0x3A0) 0x826F9468, then ContactSpyData's physical
-        // car-part contacts (+0x106C0, the inlined GetPhysicalCarPartContacts "mpData != NULL"
-        // tripwire, h:195) 0x826F94B0.
-        const BrnPhysics::Deformation::DeformationOutputInterface& lrDeformation =
-            lrInput.GetDeformationInterface();
-        // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): the inputs each deformation leg adds
-        // (a budget PER LEG, so a burst on one leg cannot hide the others), the raw queue census on any
-        // frame one of them is non-empty, and each glass event's state and suppression flag -- the
-        // glass builder culls everything but an unsuppressed smash (0x826BE544..0x826BE564).
-        // Per leg: up to 8 culled inputs and, separately, up to 24 live ones.
+
         if (!KI_DEBUG_FILTER_NO_GLASS)
-            UpdateGlass(lrDeformation);
+        {
+            UpdateGlass(lDeformInterface);
+        }
 
         if (!KI_DEBUG_FILTER_NO_BODY_PARTS)
         {
-            UpdateHingingBodyParts(&lrDeformation.mJointedPartStateQueue);
-
-            ImportContactSpies(lrDeformation.mBrokenJointNotificationQueue, lrInput, mfCurrentTime, afDeltaTime);
-
-            ImportContactSpies(lrDeformation.mDetachedPartNotificationQueue, lrInput, mfCurrentTime, afDeltaTime);
-
-            ImportContactSpies(*lrContacts.GetPhysicalCarPartContacts(), lrInput, mfCurrentTime, afDeltaTime);
-
+            UpdateHingingBodyParts(&lDeformInterface.mJointedPartStateQueue);
+            ImportContactSpies(lDeformInterface.mBrokenJointNotificationQueue, *lpInputBuffer, GetCurTime(), lfTimeStep);
+            ImportContactSpies(lDeformInterface.mDetachedPartNotificationQueue, *lpInputBuffer, GetCurTime(), lfTimeStep);
+            ImportContactSpies(*lContactSpyInterface.GetPhysicalCarPartContacts(), *lpInputBuffer, GetCurTime(), lfTimeStep);
         }
 
         if (!KI_DEBUG_FILTER_NO_PROPS)
         {
-            liPropCount = lrContacts.GetPropContacts()->GetLength();
-            ImportContactSpies(*lrContacts.GetPropContacts(), lrInput, mfCurrentTime, afDeltaTime);
+            ImportContactSpies(*lContactSpyInterface.GetPropContacts(), *lpInputBuffer, GetCurTime(), lfTimeStep);
         }
     }
 
     if (KI_DEBUG_SPEW_ALL_INPUT_COLLISIONS)
     {
-        for (u32 luIndex = 0; luIndex < mu32InputCollisionCount; ++luIndex)
+        for (u32 lCount = 0; lCount < mu32InputCollisionCount; ++lCount)
         {
             BrnSound::Debug::DebugComponent::mLogCombined << "Input Collision";
-            maInputCollision[luIndex].DebugPrint(*this);
+            maInputCollision[lCount].DebugPrint(*this);
         }
     }
 
-    // ARTIST 0x826F9590..9650. The original Force-ID audition really leaves
-    // position, entity IDs and priority uninitialized. Preserve that broken
-    // leftover rather than supply a newly invented camera/player position.
-    static s32 siForcedSampleFrames = 0; // dword_8300C7A8
-    if (KI_DEBUG_SAMPLE_ID_TO_PLAY_SMALL != -1 && siForcedSampleFrames++ == 120)
+    // The original audition of one sample leaves the position, the entity ids and the priority
+    // uninitialised (ARTIST 0x826F9590..0x826F9650).
+    static s32 FrameCount = 0;   // 0x8300C7A8
+    if (KI_DEBUG_SAMPLE_ID_TO_PLAY_SMALL != -1 && FrameCount++ == 120)
     {
-        siForcedSampleFrames = 0;
-        InputCollision lCollision;
-        lCollision.maMaterial[0] = 2;
-        lCollision.maMaterial[1] = 0x10;
-        lCollision.meAction = AttribSys::Enums::eAction::Collision;
-        lCollision.meOrientation = AttribSys::Enums::eOrientation::Front;
-        lCollision.mePipeline = static_cast<InputCollision::EPipeline>(KI_DEBUG_PIPELINE_TOPLAY);
-        lCollision.mbCull = false;
-        lCollision.maParameter[0] = Splat(3.0f);
-        lCollision.maParameter[1] = Splat(1.0f);
-        lCollision.maParameter[2] = Splat(1.0f);
-        AddInputCollision(lCollision);
-    }
-    // 0x826F9654..9714: Play Tons does set a position, but retains the same
-    // indeterminate entity IDs/priority. Its sample override is in GetRandomSampleID.
-    if (KI_DEBUG_SPAWN_LOTS_OF_SAMPLES)
-    {
-        InputCollision lCollision;
-        lCollision.mPosition = mCameraInfo.mTransform.Pos();
-        lCollision.maMaterial[0] = 2;
-        lCollision.maMaterial[1] = 0x10;
-        lCollision.meAction = AttribSys::Enums::eAction::Collision;
-        lCollision.meOrientation = AttribSys::Enums::eOrientation::Front;
-        lCollision.mePipeline = static_cast<InputCollision::EPipeline>(KI_DEBUG_PIPELINE_TOPLAY);
-        lCollision.mbCull = false;
-        lCollision.maParameter[0] = Splat(3.0f);
-        lCollision.maParameter[1] = Splat(1.0f);
-        lCollision.maParameter[2] = Splat(1.0f);
-        AddInputCollision(lCollision);
+        FrameCount = 0;
+        InputCollision xx;
+        xx.maMaterial[0] = 2;
+        xx.maMaterial[1] = 0x10;
+        xx.meAction = AttribSys::Enums::eAction::Collision;
+        xx.meOrientation = AttribSys::Enums::eOrientation::Front;
+        xx.maParameter[0] = 3.0f;
+        xx.maParameter[1] = 1.0f;
+        xx.maParameter[2] = 1.0f;
+        xx.mePipeline = static_cast<InputCollision::EPipeline>(KI_DEBUG_PIPELINE_TOPLAY);
+        xx.mbCull = false;
+        AddInputCollision(xx);
     }
 
-    UpdateScrapes(lrFrame);                                                           // 0x826F9720
-    CullInputCollisions();                                                            // 0x826F9728
-    ProcessCollisions();                                                              // 0x826F9730
+    if (KI_DEBUG_SPAWN_LOTS_OF_SAMPLES)
+    {
+        InputCollision xx;
+        xx.maMaterial[0] = 2;
+        xx.maMaterial[1] = 0x10;
+        xx.meAction = AttribSys::Enums::eAction::Collision;
+        xx.meOrientation = AttribSys::Enums::eOrientation::Front;
+        xx.maParameter[0] = 3.0f;
+        xx.maParameter[1] = 1.0f;
+        xx.maParameter[2] = 1.0f;
+        xx.mPosition = mCameraInfo.mTransform.Pos();
+        xx.mePipeline = static_cast<InputCollision::EPipeline>(KI_DEBUG_PIPELINE_TOPLAY);
+        xx.mbCull = false;
+        AddInputCollision(xx);
+    }
+
+    UpdateScrapes(lFrameInformation);
+    CullInputCollisions();
+    ProcessCollisions();
 }
 
 // DWARF locals: lbNoMoreCollisionsToPlay (cpp:2350), lCnt (:2354). Once a crash's first sound has a sample, the logic module's
@@ -2619,7 +2585,7 @@ void CollisionStateManager::UpdateParams(f32 lfTimeStep)
 
         if (!lSoundSerialiser.IsPlaying())
         {
-            UpdateResolver(*lpInput, lCollisionFrame, lfTimeStep);
+            UpdateResolver(lpInput, lCollisionFrame, lfTimeStep);
 
             CgsContainers::Array<OutputCollision*, 64> lOutputCollisions;
             lOutputCollisions.Construct();
@@ -2766,7 +2732,7 @@ void CollisionStateManager::SelectBin(const ListType& lBinlist, OutputCollision&
 
         // lBinKey is DWARF's Attribute::Key: ARTIST carries it as a 64-bit value (`ld r25, 8(r3)` at 0x826A9B80, no
         // clrldi); the typedef is 64-bit since x360 002dcc796 (AttributeKey.h).
-        Attribute::Key lBinKey = lBinlist.GetCrashBinCollectionKey(luBinIndex);
+        Attribute::Key lBinKey = lBinlist.CrashBins(luBinIndex).GetCollectionKey();
         BinType lCrashBin(lBinKey, 0);
 
         if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 3)

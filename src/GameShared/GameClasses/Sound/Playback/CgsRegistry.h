@@ -97,8 +97,8 @@ struct RegistrySpec
     size_t muDataSize;          // CgsRegistry.h:44  entity data-blob byte size
     size_t muStringTableSize;   // CgsRegistry.h:45  string-table byte size
 
-    // CgsRegistry.h:47. FLAG: ctor not in this TU's set; defaulted for shape.
-    RegistrySpec() : mu32EntityCount(0), muDataSize(0), muStringTableSize(0) {}
+    // CgsRegistry.h:47. Only the string table has a default: Module::Prepare 0x826E933C..0x826E9358 stores one zero per spec.
+    RegistrySpec() : muStringTableSize(0) {}
 };
 
 // CgsRegistry.h:55. Open-addressed Entity-pointer hash table.

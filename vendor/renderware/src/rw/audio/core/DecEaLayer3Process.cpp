@@ -143,9 +143,7 @@ s32 EaLayer3DecBase::DecodeGranule(u8 *pSrc, f32 **ppOutputSamples, EALayer3Core
     else
     {
         blockSize = block.Read(reinterpret_cast<const s16 *>(pSrc));
-        pGranule = pSrc + block.mGranuleOffset;
-        if (block.mGranuleOffset == 0)
-            pGranule = 0;
+        pGranule = block.mGranuleOffset != 0 ? pSrc + block.mGranuleOffset : 0;
     }
 
     if (pGranule)
@@ -176,7 +174,7 @@ s32 EaLayer3DecBase::DecodeGranule(u8 *pSrc, f32 **ppOutputSamples, EALayer3Core
             {
                 *pLatencyConsumed = mLatency;
                 *pFramesDecoded -= mLatency;
-                framesSkipped = mLatency;
+                framesSkipped += mLatency;
             }
             else
             {
@@ -273,13 +271,14 @@ s32 EaLayer3DecBase::DecodeEvent(Decoder *pDecoder, DecoderBuffer *pSampleBuffer
     do
     {
         u8 *pStart = self->mpEncodedSample;
-        s32 channel = 0;
         for (s32 i = 0; i < self->mNumEaLayer3CoreInstances; ++i)
         {
             f32 *ppOutputSamples[2];
 
             u8 *pSrc = self->mpEncodedSample;
             self->mpLoadedEALayer3Core = self->mppEaLayer3Core[i];
+            // ARTIST starts the channel behind the loop guard (0x82B958A8): it is derived from the instance index.
+            const s32 channel = i * 2;
             const s32 numChannels = i == self->mTotalChannels / 2 ? 1 : 2;
             for (s32 ch = channel; ch < channel + numChannels; ++ch)
                 ppOutputSamples[ch - channel] = pSampleBuffer->mpData + ch * pSampleBuffer->muStride;
@@ -294,7 +293,6 @@ s32 EaLayer3DecBase::DecodeEvent(Decoder *pDecoder, DecoderBuffer *pSampleBuffer
                 return -1;
             }
             self->mpEncodedSample += bytes;
-            channel += 2;
         }
 
         if (self->mNewFeed)

@@ -20,8 +20,9 @@ extern CgsSound::TestBed::Allocator gCsisTestBedAlloc;
 extern CgsSound::TestBed::Allocator gPlaybackTestBedAlloc;
 extern CgsSound::TestBed::Allocator gLogicTestBedAlloc;
 
-// DWARF BrnSoundStatistics.cpp:22, ARTIST 0x820AA7AC. RenderHUD's tests use the pooled 99.0 instead (0x820AFF04), so nothing reads the
-// word, and an unread word stays in the block only when the constant is external.
+// DWARF BrnSoundStatistics.cpp:22, ARTIST 0x820AA7AC. RenderHUD loads the threshold again for every row, as the named constant does
+// here; ARTIST's loads go to a second 99.0 (0x820AFF04), so nothing there reads the word, and an unread word stays in the block only
+// when the constant is external.
 extern const f32 KF_RED_ALERT_THRESHOLD = 99.0f;
 
 namespace BrnSound
@@ -168,12 +169,12 @@ void Statistics::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender, bool lbDraw
         DrawGraph(lpRender, &mMixerProfile, rw::RGBA(255, 255, 255, 255));
     RenderLine(lpRender, false, "");
     RenderLine(lpRender, false, "SPU Costs:");
-    RenderLine(lpRender, mMixerProfile.GetMostRecentTime() >= 99.0f ? true : false,
+    RenderLine(lpRender, mMixerProfile.GetMostRecentTime() < KF_RED_ALERT_THRESHOLD ? false : true,
                "* Mixer:        %7.3f %7.3f %7.3f", mMixerProfile.GetMostRecentTime(),
                mMixerProfile.GetAverageTime(), mMixerProfile.GetMaximumTime());
     for (u32 luType = 0; luType < 5; ++luType)
     {
-        RenderLine(lpRender, mVoiceProfiles[luType].mData.GetMostRecentTime() >= 99.0f ? true : false,
+        RenderLine(lpRender, mVoiceProfiles[luType].mData.GetMostRecentTime() < KF_RED_ALERT_THRESHOLD ? false : true,
                    "        * %s:   %7.3f %7.3f %7.3f", mVoiceProfiles[luType].mpcName,
                    mVoiceProfiles[luType].mData.GetMostRecentTime(), mVoiceProfiles[luType].mData.GetAverageTime(),
                    mVoiceProfiles[luType].mData.GetMaximumTime());
@@ -182,15 +183,15 @@ void Statistics::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender, bool lbDraw
     // All PPU rows intentionally share the total-overhead alert condition.
     // The time is read once (0x826A1CFC) and compared again for each row.
     const f32 lfOverheadTime = mPpuOverheadProfile.GetMostRecentTime();
-    RenderLine(lpRender, lfOverheadTime >= 99.0f ? true : false, "");
-    RenderLine(lpRender, lfOverheadTime >= 99.0f ? true : false, "PPU Costs:");
-    RenderLine(lpRender, lfOverheadTime >= 99.0f ? true : false, "* Overhead:%7.3f %7.3f %7.3f",
+    RenderLine(lpRender, lfOverheadTime < KF_RED_ALERT_THRESHOLD ? false : true, "");
+    RenderLine(lpRender, lfOverheadTime < KF_RED_ALERT_THRESHOLD ? false : true, "PPU Costs:");
+    RenderLine(lpRender, lfOverheadTime < KF_RED_ALERT_THRESHOLD ? false : true, "* Overhead:%7.3f %7.3f %7.3f",
                mPpuOverheadProfile.GetMostRecentTime(), mPpuOverheadProfile.GetAverageTime(), mPpuOverheadProfile.GetMaximumTime());
-    RenderLine(lpRender, lfOverheadTime >= 99.0f ? true : false, "* Command:%7.3f %7.3f %7.3f",
+    RenderLine(lpRender, lfOverheadTime < KF_RED_ALERT_THRESHOLD ? false : true, "* Command:%7.3f %7.3f %7.3f",
                mPpuCommandProfile.GetMostRecentTime(), mPpuCommandProfile.GetAverageTime(), mPpuCommandProfile.GetMaximumTime());
-    RenderLine(lpRender, lfOverheadTime >= 99.0f ? true : false, "* Timer:      %7.3f %7.3f %7.3f",
+    RenderLine(lpRender, lfOverheadTime < KF_RED_ALERT_THRESHOLD ? false : true, "* Timer:      %7.3f %7.3f %7.3f",
                mPpuTimerProfile.GetMostRecentTime(), mPpuTimerProfile.GetAverageTime(), mPpuTimerProfile.GetMaximumTime());
-    RenderLine(lpRender, lfOverheadTime >= 99.0f ? true : false, "* Profile:   %7.3f %7.3f %7.3f",
+    RenderLine(lpRender, lfOverheadTime < KF_RED_ALERT_THRESHOLD ? false : true, "* Profile:   %7.3f %7.3f %7.3f",
                mPpuBalanceProfile.GetMostRecentTime(), mPpuBalanceProfile.GetAverageTime(), mPpuBalanceProfile.GetMaximumTime());
 }
 }

@@ -34,6 +34,11 @@
 #include "SDKs/Csis/CsisClass.h"
 #include "SDKs/EATech/include/snd/sndaems.h" // Snd9::Aems::SetSamplePlayerFactory
 
+#include "SDKs/Csis/CsisClassData.h"                 // Csis::ClassData
+#include "SDKs/EATech/include/snd/sndsys.h"          // Snd9::gVariableTimerPeriod
+#include "GameShared/GameClasses/Sound/CgsTestBedAllocator.h"                // TestBed::Allocator::SetDebugAllocString
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
+
 #include <cstring>
 #include <new>      // placement new (the in-carve construct)
 #define CGS_ARTIST_CGSAEMSFACTORY_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/AEMS/CgsAemsFactory.cpp"
@@ -127,69 +132,106 @@ bool AemsFactory::DoCreateContent(const ContentSpec& lContentSpec,
 }
 
 // ARTIST @0x826C2358. Drain the fixed CSIS command ring on the playback thread.
-void AemsFactory::DoUpdate(f32 /*af32DeltaTime*/)
+void AemsFactory::DoUpdate(f32 lf32TimeStep)
 {
-    uintptr_t laWords[16];
-    for (;;)
+    CgsDev::PerfMonCpu::StartMonitor(GetEnvironment().GetCpuMonitors().miAemsFactoryUpdate);
+    CgsDev::PerfMonCpu::StartMonitor(GetEnvironment().GetCpuMonitors().miAemsFactoryUpdate2);
+
+    uintptr_t lauCommandBuffer[SKU_COMMAND_SIZE];
+    uintptr_t luCommandSize = SKU_COMMAND_SIZE;
+    while (mCommandQueue.GetCommand(luCommandSize, lauCommandBuffer))
     {
-        u32 luCount = 16;
-        if (!mCommandQueue.GetCommand(luCount, laWords))
+        switch (static_cast<ECsisCommandType>(lauCommandBuffer[0]))
+        {
+        default:
+            CGS_FAIL_AT("Invalid Command", CGS_ARTIST_CGSAEMSFACTORY_FILE, 171);
             break;
 
-        CGS_ASSERT(luCount != 0 && luCount <= 16, "luCommandCount");
-        if (luCount == 0 || luCount > 16)
-            continue;
-
-        switch (static_cast<ECsisCommandType>(laWords[0]))
-        {
         case E_CSIS_COMMAND_SET_CLASS_HANDLE:
         {
-            CGS_ASSERT(luCount == 5, "SetClassHandle command size");
-            Csis::ClassHandle* lpHandle =
-                reinterpret_cast<Csis::ClassHandle*>(laWords[1]);
-            Csis::InterfaceId lId;
-            // The command words are 32-bit values: word 2 holds the address of the interface name (ARTIST 0x82B0F7A0 reads it as the first field of the
-            // InterfaceId handed to SetFast, csis.h:96), so the word is read back as a pointer.
-            lId.pString = reinterpret_cast<const char*>(laWords[2]);
-            lId.systemCrc = static_cast<u16>(laWords[3]);
-            lId.interfaceCrc = static_cast<u16>(laWords[4]);
-            const Csis::Result leResult = lpHandle->SetFast(&lId);
-            CGS_ASSERT(static_cast<s32>(leResult) >= 0, "ClassHandle::SetFast");
+            CsisSetClassHandleCommand lCommand(luCommandSize, lauCommandBuffer);
+            CGS_ASSERT_AT(lCommand.mpName, "lCommand.mpName", CGS_ARTIST_CGSAEMSFACTORY_FILE, 178);
+            CGS_ASSERT_AT(lCommand.mpHandle, "lCommand.mpHandle", CGS_ARTIST_CGSAEMSFACTORY_FILE, 179);
+
+            Csis::InterfaceId lIface;
+            lIface.pString      = lCommand.mpName;
+            lIface.systemCrc    = static_cast<s16>(lCommand.muSystemCrc);
+            lIface.interfaceCrc = static_cast<s16>(lCommand.muInterfaceCrc);
+
+            Csis::Result lResult = lCommand.mpHandle->SetFast(&lIface);
+            CGS_ASSERT_AT(Csis::RESULT_OK == lResult, "Csis::RESULT_OK == lResult", CGS_ARTIST_CGSAEMSFACTORY_FILE, 192);
             break;
         }
+
         case E_CSIS_COMMAND_CREATE:
         {
-            CGS_ASSERT(luCount == 4, "Create command size");
-            Csis::ClassHandle* lpHandle =
-                reinterpret_cast<Csis::ClassHandle*>(laWords[1]);
-            void* lpParameters = reinterpret_cast<void*>(laWords[2]);
-            Csis::Class** lppClass = reinterpret_cast<Csis::Class**>(laWords[3]);
-            const int liResult = Csis::Class::CreateInstanceFast(
-                lpHandle, lpParameters, lppClass);
-            CGS_ASSERT(liResult >= 0, "Class::CreateInstanceFast");
+            CsisCreateCommand lCommand(luCommandSize, lauCommandBuffer);
+            CGS_ASSERT_AT(lCommand.mpHandle, "lCommand.mpHandle", CGS_ARTIST_CGSAEMSFACTORY_FILE, 199);
+            CGS_ASSERT_AT(lCommand.mpData, "lCommand.mpData", CGS_ARTIST_CGSAEMSFACTORY_FILE, 200);
+            CGS_ASSERT_AT(lCommand.mppClass, "lCommand.mppClass", CGS_ARTIST_CGSAEMSFACTORY_FILE, 201);
+
+            TestBed::Allocator::SetDebugAllocString("ClassData");
+            Csis::Result lResult =
+                Csis::Class::CreateInstanceFast(lCommand.mpHandle, lCommand.mpData, lCommand.mppClass);
+            CGS_ASSERT_AT(Csis::RESULT_OK == lResult, "Csis::RESULT_OK == lResult", CGS_ARTIST_CGSAEMSFACTORY_FILE, 211);
+
+            AddPatchMonitor(reinterpret_cast<Csis::ClassData*>(*lCommand.mppClass));
             break;
         }
+
         case E_CSIS_COMMAND_RELEASE:
         {
-            CGS_ASSERT(luCount == 2, "Release command size");
-            Csis::Class* lpClass = reinterpret_cast<Csis::Class*>(laWords[1]);
-            if (lpClass)
-                lpClass->ReleaseFast();
+            CsisReleaseCommand lCommand(luCommandSize, lauCommandBuffer);
+            CGS_ASSERT_AT(lCommand.mpClass, "lCommand.mpClass", CGS_ARTIST_CGSAEMSFACTORY_FILE, 222);
+
+            Csis::Result lResult = lCommand.mpClass->ReleaseFast();
+            CGS_ASSERT_AT(Csis::RESULT_OK == lResult, "Csis::RESULT_OK == lResult", CGS_ARTIST_CGSAEMSFACTORY_FILE, 229);
             break;
         }
+
         case E_CSIS_COMMAND_UPDATE:
         {
-            CGS_ASSERT(luCount == 3, "Update command size");
-            Csis::Class* lpClass = reinterpret_cast<Csis::Class*>(laWords[1]);
-            if (lpClass)
-                lpClass->SetMemberDataFast(reinterpret_cast<void*>(laWords[2]));
+            CsisUpdateCommand lCommand(luCommandSize, lauCommandBuffer);
+            CGS_ASSERT_AT(lCommand.mpClass, "lCommand.mpClass", CGS_ARTIST_CGSAEMSFACTORY_FILE, 237);
+            CGS_ASSERT_AT(lCommand.mpData, "lCommand.mpData", CGS_ARTIST_CGSAEMSFACTORY_FILE, 238);
+
+            Csis::Result lResult = lCommand.mpClass->SetMemberDataFast(lCommand.mpData);
+            CGS_ASSERT_AT(Csis::RESULT_OK == lResult, "Csis::RESULT_OK == lResult", CGS_ARTIST_CGSAEMSFACTORY_FILE, 244);
             break;
         }
-        default:
-            CGS_FAIL("Invalid CSIS command");
-            break;
         }
+        luCommandSize = SKU_COMMAND_SIZE;
     }
+
+    UpdateAEMSPatches(lf32TimeStep);
+
+    CgsDev::PerfMonCpu::StopMonitor(GetEnvironment().GetCpuMonitors().miAemsFactoryUpdate);
+    CgsDev::PerfMonCpu::StopMonitor(GetEnvironment().GetCpuMonitors().miAemsFactoryUpdate2);
+}
+
+// DWARF CgsAemsFactory.cpp:260, ARTIST 0x826A2C30. Runs every live module instance's program, each under the monitor of
+// its patch, with the variable timer's period (in ms) set to this step for the duration.
+void AemsFactory::UpdateAEMSPatches(f32 lf32TimeStep)
+{
+    Snd9::gVariableTimerPeriod = lf32TimeStep * 1000.0f;   // 0x82009E10
+
+    AemsDef::TIMERCLIENT* pclient = reinterpret_cast<AemsDef::TIMERCLIENT*>(sndaems.timerclient.GetHead());
+    while (pclient)
+    {
+        CListDNode* pNode = pclient->ln.GetNext();
+
+        PatchMonitor* lpPatchMonitor =
+            FindPatchMonitor(reinterpret_cast<TIMERCLIENTFN*>(pclient->pclientfn));
+        CGS_ASSERT_AT(lpPatchMonitor, "lpPatchMonitor", CGS_ARTIST_CGSAEMSFACTORY_FILE, 282);
+
+        CgsDev::PerfMonCpu::StartMonitor(lpPatchMonitor->miPerfmon);
+        Snd9::InterpretModule(pclient->pclientfn, pclient->pclientdata);
+        CgsDev::PerfMonCpu::StopMonitor(lpPatchMonitor->miPerfmon);
+
+        pclient = reinterpret_cast<AemsDef::TIMERCLIENT*>(pNode);
+    }
+
+    Snd9::gVariableTimerPeriod = 10.0f;   // 0x82004A20
 }
 
 // ---------------------------------------------------------------------------
@@ -201,6 +243,21 @@ void AemsFactory::CsisPrint(const char* lpcText)
     {
         *CgsDev::Log::gpDebugPrint << lpcText;   // operator<<(const char*) substitutes "<NULLSTRING>" itself (ARTIST 0x8268A030..0x8268A054)
     }
+}
+
+// DWARF CgsAemsFactory.cpp:308 (inlined into UpdateAEMSPatches 0x826A2C74..0x826A2CAC): the monitor of the patch whose
+// program this is.
+PatchMonitor* AemsFactory::FindPatchMonitor(TIMERCLIENTFN* lpClientFunc)
+{
+    for (u32 luPatchMonitorIndex = 0; luPatchMonitorIndex < muPatchMonitorCount; ++luPatchMonitorIndex)
+    {
+        PatchMonitor* lpPatchMonitor = &maPatchMonitors[luPatchMonitorIndex];
+        if (lpClientFunc == lpPatchMonitor->mpClientFunc)
+        {
+            return lpPatchMonitor;
+        }
+    }
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -217,6 +274,37 @@ PatchMonitor* AemsFactory::FindPatchMonitor(const char* lpcName)
         }
     }
     return 0;
+}
+
+// DWARF CgsAemsFactory.cpp:358, ARTIST 0x82689EF8. The first time a class is created its patch (the module subscribed to
+// the class's constructor) gets a performance monitor of its own.
+void AemsFactory::AddPatchMonitor(Csis::ClassData* lpClassData)
+{
+    CGS_ASSERT_AT(lpClassData, "lpClassData", CGS_ARTIST_CGSAEMSFACTORY_FILE, 360);
+
+    Csis::ClassClientNode* pClient =
+        reinterpret_cast<Csis::ClassClientNode*>(lpClassData->GetClassDesc()->clients.GetHead());
+    Snd9::Aems::ModuleRecord* lpModule = static_cast<Snd9::Aems::ModuleRecord*>(pClient->mpClientData);
+    CGS_ASSERT_AT(lpModule, "lpModule", CGS_ARTIST_CGSAEMSFACTORY_FILE, 365);
+
+    PatchMonitor* lpPatchMonitor = FindPatchMonitor(lpClassData->GetClassDesc()->pStringId);
+    if (!lpPatchMonitor)
+    {
+        CGS_ASSERT_AT(muPatchMonitorCount < KU_MAX_PATCH_MONITORS, "muPatchMonitorCount < KU_MAX_PATCH_MONITORS",
+                      CGS_ARTIST_CGSAEMSFACTORY_FILE, 374);
+
+        lpPatchMonitor = &maPatchMonitors[muPatchMonitorCount];
+        lpPatchMonitor->mpName       = lpClassData->GetClassDesc()->pStringId;
+        lpPatchMonitor->mpClientFunc = reinterpret_cast<TIMERCLIENTFN*>(lpModule->mpProgram);
+        lpPatchMonitor->mpClientData = 0;
+        lpPatchMonitor->miPerfmon    = CgsDev::PerfMonCpu::AddMonitor(
+            lpClassData->GetClassDesc()->pStringId, static_cast<CgsDev::PerfMonCpuPage>(19), false, 0.25f /* 0x82003F40 */, true);
+        ++muPatchMonitorCount;
+    }
+    else
+    {
+        lpPatchMonitor->mpClientFunc = reinterpret_cast<TIMERCLIENTFN*>(lpModule->mpProgram);
+    }
 }
 
 } // namespace Playback

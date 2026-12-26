@@ -655,10 +655,10 @@ inline void PlugIn::SetAttribute(System *pSystem, int attribute, f32 value)
 {
     PlugInSetAttributeCommand *pCommand =
         static_cast<PlugInSetAttributeCommand *>(pSystem->GetCommandSlot(sizeof(PlugInSetAttributeCommand)));
-    pCommand->mfValue = value;
     pCommand->handler = &PlugIn::SetAttributeHandler;
     pCommand->pObject = this;
     pCommand->miIndex = attribute;
+    pCommand->mfValue = value;
 }
 
 } // namespace core

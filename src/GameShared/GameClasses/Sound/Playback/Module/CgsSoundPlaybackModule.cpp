@@ -39,7 +39,7 @@
 
 #include <cstring>  // memcpy / memset (the 0xF0 stream-buffer scrub)
 #define CGS_ARTIST_CGSHANDLE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsHandle.h"
-// DWARF CgsSoundPlaybackModule.cpp:36, ARTIST 0x820AA7B4. Nothing reads the word; it stays in the block because it is external.
+// DWARF CgsSoundPlaybackModule.cpp:36, ARTIST 0x820AA7B4. UpdateStreamBuffers names it, but its zero comes from the shared literal (0x82001CC0).
 extern const f32 KF_GRACE_WAIT_PERIOD_FOR_STREAMS = 0.0f;
 
 namespace CgsSound
@@ -151,10 +151,10 @@ void Module::Construct(s32 li32PoolId)
 // mhAemsFactory / mhSplicerFactory, then publishes the
 // module's stream-provider sub-object (+0x228) to the stream-provider global.
 // ---------------------------------------------------------------------------
-bool Module::Prepare(rw::IResourceAllocator* apAllocator,
-                     CgsMemory::LinearMalloc* apLinearMalloc)
+bool Module::Prepare(rw::IResourceAllocator* lpAllocator,
+                     CgsMemory::LinearMalloc* lpStreamLinearMalloc)
 {
-    CGS_ASSERT_AT(apAllocator != 0, "lpAllocator", CGS_ARTIST_PLAYBACK_MODULE_CPP, 132);
+    CGS_ASSERT_AT(lpAllocator != 0, "lpAllocator", CGS_ARTIST_PLAYBACK_MODULE_CPP, 132);
 
     switch (mePrepareStage)
     {
@@ -172,18 +172,15 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
         // fall through
     case E_PREPARESTAGE_ENVIRONMENT:
     {
-        EnvironmentSpec lSpec;
-        lSpec.mpAllocator      = apAllocator;
-        lSpec.mu32FactoryCount = 4;      // SKU32_FACTORY_COUNT (DWARF h:346)
-        lSpec.mu32VoiceCount   = 192;    // SKU32_VOICE_COUNT (h:348; the 0xC0 word)
-        lSpec.mu32ContentCount = 128;    // SKU32_CONTENT_COUNT (h:347; the 0x80 word)
-        lSpec.mRegistrySpec.mu32EntityCount   = 2048;    // SKU32_MAIN_REGISTRY_ENTITY_COUNT (h:349)
-        lSpec.mRegistrySpec.muDataSize        = 388608;  // SKU_MAIN_REGISTRY_DATA_SIZE (h:350)
-        lSpec.mRegistrySpec.muStringTableSize = 0;
+        EnvironmentSpec lEnvironmentSpec;
+        lEnvironmentSpec.mpAllocator      = lpAllocator;
+        lEnvironmentSpec.mu32FactoryCount = 4;      // SKU32_FACTORY_COUNT (DWARF h:346)
+        lEnvironmentSpec.mu32VoiceCount   = 192;    // SKU32_VOICE_COUNT (h:348)
+        lEnvironmentSpec.mu32ContentCount = 128;    // SKU32_CONTENT_COUNT (h:347)
+        lEnvironmentSpec.mRegistrySpec.mu32EntityCount = 2048;    // SKU32_MAIN_REGISTRY_ENTITY_COUNT (h:349)
+        lEnvironmentSpec.mRegistrySpec.muDataSize      = 0x5EE00; // SKU_MAIN_REGISTRY_DATA_SIZE (h:350)
 
-        // Assign the created handle (operator= takes a reference and drops the old
-        // one); the temporary's destructor then drops its own (ARTIST 0x826E91E8..F8).
-        mhEnvironment = Environment::Create(lSpec);
+        mhEnvironment = Environment::Create(lEnvironmentSpec);
         CGS_ASSERT_AT(mhEnvironment, "mhEnvironment", CGS_ARTIST_PLAYBACK_MODULE_CPP, 177);
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
@@ -200,116 +197,76 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
     }
     case E_PREPARESTAGE_FACTORIES:
     {
-        // The THREE factory creates (console @0x826E92B8..; AEMS-cascade wave).
-        // [1/3] RWAC -- REAL (GenericRwacFactory::Create @0x826C7AD0): spec
-        // {off_83271928, 128 entities, 32384 data, 0 strings} built at
-        // @0x826E92B8-D8 (the by-value r5:r6 packing); the returned temp handle
-        // is assigned into +0x225C and asserted (cpp:196 "mhRwacFactory").
-        // operator= takes the member's reference; the temporary's reference is
-        // then released as its console destructor does (the same pattern for all
-        // three factories).
         {
-            GenericRwacFactorySpec lRwacSpec;
-            lRwacSpec.mpSystem            = GetDefaultRwacSystem();
-            lRwacSpec.mRegistrySpec.mu32EntityCount = 128;
-            lRwacSpec.mRegistrySpec.muDataSize = 32384;
-            lRwacSpec.mRegistrySpec.muStringTableSize = 0;
-            mhRwacFactory = GenericRwacFactory::Create(GetEnvironment(), lRwacSpec);
+            GenericRwacFactorySpec lSpec;
+            lSpec.mpSystem                      = rw::audio::core::System::GetInstance();
+            lSpec.mRegistrySpec.mu32EntityCount = 128;
+            lSpec.mRegistrySpec.muDataSize      = 32384;
+            mhRwacFactory = GenericRwacFactory::Create(GetEnvironment(), lSpec);
             CGS_ASSERT_AT(mhRwacFactory, "mhRwacFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 196);
         }
-        // [2/3] AEMS -- REAL (AemsFactory::Create @0x826DAC28, cascade slice 2):
-        // spec {the RWAC handle, 128, 32384, 0} passed by reference; the temp
-        // assigned into +0x2260 and asserted (cpp:207). The console releases the
-        // temp through the IAems vtable +4 slot and then the spec's RWAC handle;
-        // the spec here carries a raw pointer (no reference taken, none dropped),
-        // and the ctor's own retain of the RWAC pointer stands on its own.
         {
-            AemsFactorySpec lAemsSpec;
-            lAemsSpec.mhRwacFactory                       = mhRwacFactory;
-            lAemsSpec.mRegistrySpec.mu32EntityCount       = 128;
-            lAemsSpec.mRegistrySpec.muDataSize            = 32384;
-            lAemsSpec.mRegistrySpec.muStringTableSize     = 0;
-            mhAemsFactory = AemsFactory::Create(GetEnvironment(), lAemsSpec);
+            AemsFactorySpec lSpec;
+            lSpec.mhRwacFactory                 = mhRwacFactory;
+            lSpec.mRegistrySpec.mu32EntityCount = 128;
+            lSpec.mRegistrySpec.muDataSize      = 32384;
+            mhAemsFactory = AemsFactory::Create(GetEnvironment(), lSpec);
             CGS_ASSERT_AT(mhAemsFactory, "mhAemsFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 207);
         }
-        // [3/3] SPLICER -- REAL (SplicerFactory::Create @0x826DB130, cascade
-        // slice 3): spec {the RWAC handle, 128, 32384, 0}; the temp assigned
-        // into +0x2264 and asserted (cpp:219). The console then releases the
-        // temp and the spec's RWAC handle (the [1/3]-[2/3] precedent), and finally
-        // PUBLISHES the module's IStreamProvider sub-object (+0x228) to the
-        // off_82FFBA0C interface global -- the SndPlayer1_CgsStreamMod side's
-        // stream-provider hook.
         {
-            SplicerFactorySpec lSplicerSpec;
-            lSplicerSpec.mhRwacFactory                       = mhRwacFactory;
-            lSplicerSpec.mRegistrySpec.mu32EntityCount       = 128;
-            lSplicerSpec.mRegistrySpec.muDataSize            = 32384;
-            lSplicerSpec.mRegistrySpec.muStringTableSize     = 0;
-            mhSplicerFactory = SplicerFactory::Create(GetEnvironment(), lSplicerSpec);
+            SplicerFactorySpec lSpec;
+            lSpec.mhRwacFactory                 = mhRwacFactory;
+            lSpec.mRegistrySpec.mu32EntityCount = 128;
+            lSpec.mRegistrySpec.muDataSize      = 32384;
+            mhSplicerFactory = SplicerFactory::Create(GetEnvironment(), lSpec);
             CGS_ASSERT_AT(mhSplicerFactory, "mhSplicerFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 219);
-
-            // DWARF: SndPlayer1_CgsStreamMod::SetStreamProvider inlined here (BrnSoundUnity);
-            // the store to spStreamProvider (X360 off_82FFBA0C) of `&this->+0x228`.
-            rw::audio::core::SndPlayer1_CgsStreamMod::SetStreamProvider(static_cast<IStreamProvider*>(this));
         }
 
-        // The stream-buffer carve (real): LinearMalloc-backed when supplied
-        // (size = GetSize()/3, 2 blocks, main-allocator flag OFF -> Malloc), else
-        // 0x20000-byte buffers, 4 blocks, flag ON -> AllocateMemoryResource.
-        u32 lu32BufferSize;
-        if (apLinearMalloc)
+        rw::audio::core::SndPlayer1_CgsStreamMod::SetStreamProvider(static_cast<IStreamProvider*>(this));
+
+        // The stream buffers come out of the caller's linear heap, or out of the main allocator without one.
+        if (lpStreamLinearMalloc)
         {
-            apLinearMalloc->SetAlignment(16);
-            lu32BufferSize = static_cast<u32>(apLinearMalloc->GetSize() / 3u);
+            lpStreamLinearMalloc->SetAlignment(16);
+            muStreamBufferSize          = lpStreamLinearMalloc->GetSize() / SKU_NUMBER_OF_STREAM_BUFFERS;
             muStreamNumBlocks           = 2;
             mbStreamsUsingMainAllocator = false;
         }
         else
         {
+            muStreamBufferSize          = 0x20000;
             muStreamNumBlocks           = 4;
-            lu32BufferSize              = 0x20000;
             mbStreamsUsingMainAllocator = true;
         }
-        muStreamBufferSize = lu32BufferSize;
 
-        for (u32 lu = 0; lu < 3; ++lu)
+        for (s32 lIndex = 0; lIndex < SKU_NUMBER_OF_STREAM_BUFFERS; ++lIndex)
         {
-            void* lpBuffer;
+            void* lpvStreamBuffer;
             if (mbStreamsUsingMainAllocator)
-                lpBuffer = apAllocator->AllocateMemoryResource(muStreamBufferSize, 16,
-                                                  "SndPlayer1_CgsStreamMod Stream Buffer");
+                lpvStreamBuffer = lpAllocator->AllocateMemoryResource(muStreamBufferSize, 16,
+                                                                      "SndPlayer1_CgsStreamMod Stream Buffer");
             else
-                lpBuffer = apLinearMalloc->Malloc(muStreamBufferSize);
-            CGS_ASSERT_AT(lpBuffer != 0, "lpBuffer", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1303);
-            maStreamBuffers[lu].mpBuffer      = lpBuffer;
-            maStreamBuffers[lu].mBufferStatus = StreamBuffer::E_FREE_BUFFER;
+                lpvStreamBuffer = lpStreamLinearMalloc->Malloc(muStreamBufferSize);
+            maStreamBuffers[lIndex].Prepare(lpvStreamBuffer);
         }
 
-        // The 8 environment CPU monitors, BY NAME through the env's CpuMonitors
-        // (the console v27[2/4/6/5/8/9/10/7] word stores == env+8 .. -- the
-        // CpuMonitors sub-object's fields in declaration order).
-        CGS_ASSERT_AT(mhEnvironment.GetObject(), "mpObject", CGS_ARTIST_CGSHANDLE_H_FILE, 305);
-        CpuMonitors& lrMonitors = mhEnvironment.GetObject()->GetCpuMonitors();
-        {
-            using CgsDev::PerfMonCpuPage;
-
-            lrMonitors.miModule = CgsDev::PerfMonCpu::AddMonitor(
-                "Playback", static_cast<PerfMonCpuPage>(14), false, 1.0f, true);
-            lrMonitors.miEnvironmentUpdate = CgsDev::PerfMonCpu::AddMonitor(
-                " Environment", static_cast<PerfMonCpuPage>(14), false, 1.0f, true);
-            lrMonitors.miAemsFactoryUpdate = CgsDev::PerfMonCpu::AddMonitor(
-                "  Aems factory", static_cast<PerfMonCpuPage>(14), false, 1.0f, true);
-            lrMonitors.miRwacFactoryUpdate = CgsDev::PerfMonCpu::AddMonitor(
-                "  Rwac factory", static_cast<PerfMonCpuPage>(14), false, 1.0f, true);
-            lrMonitors.miSplicerFactoryUpdate = CgsDev::PerfMonCpu::AddMonitor(
-                "  Splicer factory", static_cast<PerfMonCpuPage>(14), false, 1.0f, true);
-            lrMonitors.miContentUpdate = CgsDev::PerfMonCpu::AddMonitor(
-                "  Content update", static_cast<PerfMonCpuPage>(14), false, 1.0f, true);
-            lrMonitors.miVoiceUpdate = CgsDev::PerfMonCpu::AddMonitor(
-                "  Voice update", static_cast<PerfMonCpuPage>(14), false, 1.0f, true);
-            lrMonitors.miAemsFactoryUpdate2 = CgsDev::PerfMonCpu::AddMonitor(
-                "Aems Update", static_cast<PerfMonCpuPage>(19), false, 1.0f, true);
-        }
+        CpuMonitors& lMonitors = GetEnvironment().GetCpuMonitors();
+        lMonitors.miModule = CgsDev::PerfMonCpu::AddMonitor(
+            "Playback", static_cast<CgsDev::PerfMonCpuPage>(14), false, 1.0f, true);
+        lMonitors.miEnvironmentUpdate = CgsDev::PerfMonCpu::AddMonitor(
+            " Environment", static_cast<CgsDev::PerfMonCpuPage>(14), false, 1.0f, true);
+        lMonitors.miAemsFactoryUpdate = CgsDev::PerfMonCpu::AddMonitor(
+            "  Aems factory", static_cast<CgsDev::PerfMonCpuPage>(14), false, 1.0f, true);
+        lMonitors.miRwacFactoryUpdate = CgsDev::PerfMonCpu::AddMonitor(
+            "  Rwac factory", static_cast<CgsDev::PerfMonCpuPage>(14), false, 1.0f, true);
+        lMonitors.miSplicerFactoryUpdate = CgsDev::PerfMonCpu::AddMonitor(
+            "  Splicer factory", static_cast<CgsDev::PerfMonCpuPage>(14), false, 1.0f, true);
+        lMonitors.miContentUpdate = CgsDev::PerfMonCpu::AddMonitor(
+            "  Content update", static_cast<CgsDev::PerfMonCpuPage>(14), false, 1.0f, true);
+        lMonitors.miVoiceUpdate = CgsDev::PerfMonCpu::AddMonitor(
+            "  Voice update", static_cast<CgsDev::PerfMonCpuPage>(14), false, 1.0f, true);
+        lMonitors.miAemsFactoryUpdate2 = CgsDev::PerfMonCpu::AddMonitor(
+            "Aems Update", static_cast<CgsDev::PerfMonCpuPage>(19), false, 1.0f, true);
 
         mePrepareStage++;   // the raw bump with the .h:500 bound assert (inlined op++)
         meReleaseStage = E_RELEASESTAGE_FACTORIES;
@@ -352,7 +309,7 @@ bool Module::Release()
         // The AEMS handle releases through the sample-player factory interface.
         mhRwacFactory    = Handle<GenericRwacFactory>();
         mhAemsFactory    = Handle<AemsFactory>();
-        mhSplicerFactory = Handle<Factory>();
+        mhSplicerFactory = Handle<SplicerFactory>();
         meReleaseStage++;
         // fall through
     case 3:
@@ -694,7 +651,7 @@ void Module::ProcessResourceReceiverQueue()
 // Module::UpdateStreamBuffers (0x826A2B20..0x826A2B38). The buffer itself stays.
 void Module::StreamBuffer::ReleaseBuffer()
 {
-    mReadStream      = static_cast<CgsFileSystem::StreamDeviceDiskRead*>(0);
+    mReadStream.Construct(0);
     mBufferStatus    = E_FREE_BUFFER;
     mfGraceWaitTime  = 0.0f;
     mVoiceId         = 0;
@@ -736,7 +693,7 @@ void Module::UpdateStreamBuffers(Io::OutputBuffer::FreedBuffersArray& lFreedBuff
             CGS_ASSERT_STREAM_AT(!lbStompOccurred, "****[" << mf32TotalTime << "] STOMP OCCURRED: " << liCount << "\n",
                                  CGS_ARTIST_FILE_CGSSOUNDPLAYBACKMODULE_CPP, 1395);
 
-            if (maStreamBuffers[liCount].mfGraceWaitTime > 0.0f)
+            if (maStreamBuffers[liCount].mfGraceWaitTime > KF_GRACE_WAIT_PERIOD_FOR_STREAMS)
             {
                 lFreedBufferArray.Append(maStreamBuffers[liCount].GetVoiceId());
                 maStreamBuffers[liCount].ReleaseBuffer();
@@ -893,6 +850,15 @@ void Module::StreamBuffer::Construct()
     mfGraceWaitTime  = 0.0f;
     mVoiceId         = 0;
     mbQueuedForClose = false;
+}
+
+// DWARF CgsSoundPlaybackModule.cpp:1301 (its assert is ARTIST's line 1303, 0x826E9508); inlined into Module::Prepare.
+bool Module::StreamBuffer::Prepare(void* lpBuffer)
+{
+    CGS_ASSERT_AT(lpBuffer != 0, "lpBuffer", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1303);
+    mpBuffer      = lpBuffer;
+    mBufferStatus = E_FREE_BUFFER;
+    return true;
 }
 
 // ---------------------------------------------------------------------------

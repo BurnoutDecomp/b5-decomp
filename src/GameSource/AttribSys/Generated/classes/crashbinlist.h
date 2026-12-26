@@ -35,19 +35,14 @@ namespace Gen
                 static_cast<const u8*>(mpAttributeData) + 0x4D0u);
         }
 
-        const void* GetCrashBinRefData(u32 luIndex) const
+        // DWARF `const RefSpec & CrashBins(unsigned int) const` (h:138): past the end it reads the shared default area.
+        const RefSpec& CrashBins(u32 luIndex) const
         {
-            const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            if (luIndex < reinterpret_cast<const Private*>(lpData)->GetLength())
-                return lpData + 8u + luIndex * 24u;
+            const u8* lp = static_cast<const u8*>(mpAttributeData);
+            if (luIndex < reinterpret_cast<const Private*>(lp)->GetLength())
+                return reinterpret_cast<const RefSpec*>(lp + 8u)[luIndex];
             else
-                return DefaultDataArea(0x18u);
-        }
-
-        u64 GetCrashBinCollectionKey(u32 luIndex) const
-        {
-            return *reinterpret_cast<const u64*>(
-                static_cast<const u8*>(GetCrashBinRefData(luIndex)) + 8u);
+                return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
         }
     };
 

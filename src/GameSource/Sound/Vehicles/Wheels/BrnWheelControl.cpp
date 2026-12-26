@@ -112,18 +112,12 @@ WheelControl::WheelControl()
     , mfTimeSinceLanding(0.0f)
 {
     // ARTIST 0x826CFE1C..0x826CFED4 stores the tuning in this order.
-    mWheelAttribs.mBrakeSlow.X() = 0.1f;
-    mWheelAttribs.mBrakeSlow.Y() = 0.5f;
-    mWheelAttribs.mBrakeFast.X() = 0.1f;
-    mWheelAttribs.mBrakeFast.Y() = 0.5f;
-    mWheelAttribs.mPeelSlow.X() = 0.2f;
-    mWheelAttribs.mPeelSlow.Y() = 4.0f;
-    mWheelAttribs.mPeelFast.X() = 0.2f;
-    mWheelAttribs.mPeelFast.Y() = 4.0f;
-    mWheelAttribs.mLateralSlow.X() = 1.0f;
-    mWheelAttribs.mLateralSlow.Y() = 7.0f;
-    mWheelAttribs.mLateralFast.X() = 2.5f;
-    mWheelAttribs.mLateralFast.Y() = 13.0f;
+    mWheelAttribs.mBrakeSlow = rw::math::fpu::Vector2Template<f32>(0.1f, 0.5f);
+    mWheelAttribs.mBrakeFast = rw::math::fpu::Vector2Template<f32>(0.1f, 0.5f);
+    mWheelAttribs.mPeelSlow = rw::math::fpu::Vector2Template<f32>(0.2f, 4.0f);      // 0x82004744, 0x82004EF4
+    mWheelAttribs.mPeelFast = rw::math::fpu::Vector2Template<f32>(0.2f, 4.0f);      // 0x82004744, 0x82004EF4
+    mWheelAttribs.mLateralSlow = rw::math::fpu::Vector2Template<f32>(1.0f, 7.0f);   // 0x82001C98, 0x820054D0
+    mWheelAttribs.mLateralFast = rw::math::fpu::Vector2Template<f32>(2.5f, 13.0f);  // 0x82005548, 0x820139EC
     mWheelAttribs.mfSlowFastThreshold = 35.0f;
     mWheelAttribs.mafSideLeftLateralMultipler[0] = 1.2f;
     mWheelAttribs.mafSideLeftLateralMultipler[1] = 0.95f;

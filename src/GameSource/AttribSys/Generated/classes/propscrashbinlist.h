@@ -63,26 +63,14 @@ namespace Gen
                 reinterpret_cast<const u8*>(mpAttributeData) + 0x4D0);
         }
 
-        // Data pointer for the i-th crash-bin entry of the list's RefSpec array attribute.
-        // The array lives at the start of mpAttributeData, fronted by the 8-byte
-        // Attrib::Private length header; elements are 24-byte RefSpec records. Mirrors the
-        // committed languagestreamconfiguration::GetContentSpecsData idiom: bounds-check
-        // luIndex against Private::GetLength(), return the shared DefaultDataArea(0x18)
-        // null-RefSpec sentinel (24 bytes) when out of range, else &element[luIndex]
-        // (= mpAttributeData + 8 + luIndex*24, matching the X360 `dataArea + i*24 + 8`).
-        const void* GetCrashBinRefData(u32 luIndex) const
+        // DWARF `const RefSpec & CrashBins(unsigned int) const` (h:138): past the end it reads the shared default area.
+        const RefSpec& CrashBins(u32 luIndex) const
         {
-            const void* lpArrayData = mpAttributeData;
-            if (luIndex < static_cast<const Private*>(lpArrayData)->GetLength())
-                return reinterpret_cast<const u8*>(lpArrayData) + 8 + luIndex * 24;
+            const u8* lp = static_cast<const u8*>(mpAttributeData);
+            if (luIndex < reinterpret_cast<const Private*>(lp)->GetLength())
+                return reinterpret_cast<const RefSpec*>(lp + 8u)[luIndex];
             else
-                return DefaultDataArea(0x18u);
-        }
-
-        u64 GetCrashBinCollectionKey(u32 luIndex) const
-        {
-            return *reinterpret_cast<const u64*>(
-                static_cast<const u8*>(GetCrashBinRefData(luIndex)) + 8u);
+                return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
         }
     };
 

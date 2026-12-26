@@ -111,8 +111,19 @@ namespace
 {
     enum { KI_RNG_XOR = 0x1D872B41, KI_RNG_MODULUS = 0x7FFFFFFF, KI_RNG_SEED = 0x12345678 };
 
-    // @0x8268B530: the only out-of-line one of the three rounding helpers.
-    int FloorToInt(f32 afValue)
+    // The X360 audio PDB names these four helpers and their parameters (IntRound :37, IntCeil :46, IntFloor :62,
+    // ginsuRandom :107). ARTIST keeps only IntFloor out of line (0x8268B530).
+    inline int IntRound(f32 x)
+    {
+        int i;
+        if (x > 0.0f)
+            i = static_cast<int>(x + 0.5f);
+        else
+            i = static_cast<int>(x - 0.5f);
+        return i;
+    }
+
+    int IntFloor(f32 afValue)
     {
         if (afValue >= 0.0f)
             return static_cast<int>(afValue);
@@ -122,7 +133,7 @@ namespace
         return liTrunc - 1;
     }
 
-    int CeilToInt(f32 afValue)
+    int IntCeil(f32 afValue)
     {
         if (afValue > 0.0f)
         {
@@ -338,15 +349,11 @@ int GinsuPlayer::GinsuSynthData::FrequencyToSample(f32 afFrequency) const
 
     const f32 lfPosition = (afFrequency - mMinFrequency) * static_cast<f32>(mSegCount)
                          / (mMaxFrequency - mMinFrequency);
-    const int liIndex = FloorToInt(lfPosition);
-    f32 lfSample = (lfPosition - static_cast<f32>(liIndex))
-                     * static_cast<f32>(lpTable[liIndex + 1] - lpTable[liIndex])
-                 + static_cast<f32>(lpTable[liIndex]);
-    if (lfSample > 0.0f)
-        lfSample += 0.5f;
-    else
-        lfSample -= 0.5f;
-    return static_cast<int>(lfSample);
+    const int liIndex = IntFloor(lfPosition);
+    int samp = IntRound((lfPosition - static_cast<f32>(liIndex))
+                        * static_cast<f32>(lpTable[liIndex + 1] - lpTable[liIndex])
+                        + static_cast<f32>(lpTable[liIndex]));
+    return samp;
 }
 
 // -------------------------------------------------------------------------------------
@@ -363,15 +370,11 @@ int GinsuPlayer::GinsuSynthData::CycleToSample(f32 afCycle) const
     if (afCycle >= static_cast<f32>(mCycleCount))
         return lpTable[mCycleCount];
 
-    const int liIndex = FloorToInt(afCycle);
-    f32 lfSample = (afCycle - static_cast<f32>(liIndex))
-                     * static_cast<f32>(lpTable[liIndex + 1] - lpTable[liIndex])
-                 + static_cast<f32>(lpTable[liIndex]);
-    if (lfSample > 0.0f)
-        lfSample += 0.5f;
-    else
-        lfSample -= 0.5f;
-    return static_cast<int>(lfSample);
+    const int liIndex = IntFloor(afCycle);
+    int samp = IntRound((afCycle - static_cast<f32>(liIndex))
+                        * static_cast<f32>(lpTable[liIndex + 1] - lpTable[liIndex])
+                        + static_cast<f32>(lpTable[liIndex]));
+    return samp;
 }
 
 // -------------------------------------------------------------------------------------
@@ -391,7 +394,7 @@ f32 GinsuPlayer::GinsuSynthData::CyclePeriod(f32 afCycle) const
         return 0.0f;
 
     const s32 *lpTable = CycleTable();
-    int liIndex = FloorToInt(afCycle);
+    int liIndex = IntFloor(afCycle);
     f32 lfLeft;
     f32 lfRight;
 
@@ -449,14 +452,14 @@ f32 GinsuPlayer::GinsuSynthData::SampleToCycle(int aiSample) const
     int liIndex = 0;
     while (liCount != 0)
     {
-        liIndex = FloorToInt(static_cast<f32>(aiSample - lpTable[liLow])
+        liIndex = IntFloor(static_cast<f32>(aiSample - lpTable[liLow])
                              / static_cast<f32>(lpTable[liHigh] - lpTable[liLow])
                              * static_cast<f32>(liHigh - liLow)) + liLow;
 
         if (aiSample < lpTable[liIndex])
         {
             const int liBound = liIndex
-                - CeilToInt(static_cast<f32>(lpTable[liIndex] - aiSample) / mMinPeriod);
+                - IntCeil(static_cast<f32>(lpTable[liIndex] - aiSample) / mMinPeriod);
             if (liBound > liLow)
                 liLow = liBound;
             liHigh = liIndex;
@@ -465,7 +468,7 @@ f32 GinsuPlayer::GinsuSynthData::SampleToCycle(int aiSample) const
         {
             liLow = liIndex + 1;
             const int liBound =
-                CeilToInt(static_cast<f32>(aiSample - lpTable[liIndex]) / mMinPeriod) + liIndex + 1;
+                IntCeil(static_cast<f32>(aiSample - lpTable[liIndex]) / mMinPeriod) + liIndex + 1;
             if (liBound < liHigh)
                 liHigh = liBound;
         }
@@ -558,11 +561,10 @@ bool GinsuPlayer::GinsuSynthData::GetSamples(int aiStartSample, int aiNumInputSa
 // (0x8268C940..0x8268C960): keep the eight records from the given sample on, for the next
 // jump to fade out of.
 // -------------------------------------------------------------------------------------
-void GinsuPlayer::GinsuSynthData::StoreDataForCrossfades(int aiSample)
+void GinsuPlayer::GinsuSynthData::StoreDataForCrossfades(int playbackPos)
 {
-    const int liBlock = aiSample >> 5;
-    mOldDataBlockIndex = liBlock;
-    std::memcpy(mOldDataBlock, mSampleData + KI_GINSU_RECORD_BYTES * liBlock, KI_GINSU_OLD_BYTES);
+    mOldDataBlockIndex = playbackPos >> 5;
+    std::memcpy(mOldDataBlock, mSampleData + mOldDataBlockIndex * KI_GINSU_RECORD_BYTES, KI_GINSU_OLD_BYTES);
 }
 
 // =====================================================================================
@@ -744,12 +746,12 @@ int GinsuPlayer::Process(GinsuPlayer *self, Mixer *ctx, bool /*isLastInput*/)
     SampleBuffer *lpDst = ctx->mpDstBuffer;
     f32 *lpScratch = lpDst->LockChannel(CHANNEL_FOR_RESAMPLE_BUFFER);
 
-    int liOverlap = static_cast<int>(self->mSampleRate * OVERLAP_DURATION);
+    int xfadeSamples = static_cast<int>(self->mSampleRate * OVERLAP_DURATION);
     int liProduced = 0;
 
     // ---- the periodic cycle jump ---------------------------------------------------
     if (ctx->mdStreamTime >= self->mNextJumpTime
-        && self->mOutputSamplesRequested >= liOverlap)
+        && self->mOutputSamplesRequested >= xfadeSamples)
     {
         const f32 lfCurrentCycle = self->mSynthData.SampleToCycle(self->mPlaybackPos);
         const f32 lfTargetCycle = self->mSynthData.SampleToCycle(
@@ -807,72 +809,71 @@ int GinsuPlayer::Process(GinsuPlayer *self, Mixer *ctx, bool /*isLastInput*/)
         {
             // Without a valid look-back cache there is nothing to fade from.
             if (self->mSynthData.mOldDataBlockIndex == -1)
-                liOverlap = 0;
+                xfadeSamples = 0;
 
             // Output samples per source cycle at the requested frequency.
-            const f32 lfSamplesPerCycle = self->mSampleRate * 120.0f /* 0x82004A28 */
+            const f32 lfSamplesPerCycle = (self->mSampleRate * 120.0f /* 0x82004A28 */)
                 / self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32;
             f32 *lpCrossfade = lpDst->LockChannel(CHANNEL_FOR_CROSSFADES);
             f32 *lpOutput = lpDst->LockChannel(0);
-            const f32 lfCyclesPerSample = 1.0f / lfSamplesPerCycle;
 
             // Fade out the old position.
             self->mSynthData.GetSamples(self->mPlaybackPos,
-                static_cast<int>(self->mSynthData.CyclePeriod(lfCurrentCycle) * static_cast<f32>(liOverlap)
-                                 * lfCyclesPerSample),
-                liOverlap, lpCrossfade, lpScratch, true, self->mpSystemUseGetSystemAccessor);
-            f32 *lpTo = lpOutput;
+                static_cast<int>(self->mSynthData.CyclePeriod(lfCurrentCycle) * static_cast<f32>(xfadeSamples)
+                                 / lfSamplesPerCycle),
+                xfadeSamples, lpCrossfade, lpScratch, true, self->mpSystemUseGetSystemAccessor);
             f32 *lpFrom = lpCrossfade;
-            for (int liSample = 0; liSample < liOverlap; ++liSample)
+            f32 *lpTo = lpOutput;
+            for (int liSample = 0; liSample < xfadeSamples; ++liSample)
             {
-                *lpTo++ = (1.0f - static_cast<f32>(liSample) / static_cast<f32>(liOverlap))
+                *lpTo++ = (1.0f - static_cast<f32>(liSample) / static_cast<f32>(xfadeSamples))
                     * *lpFrom++;
             }
 
             // Fade in the new position.
             self->mPlaybackPos = liNewPos;
-            const int liNewInput = static_cast<int>(
+            const int inputSamplesToGetThisTime = static_cast<int>(
                 self->mSynthData.CyclePeriod(self->mSynthData.SampleToCycle(self->mPlaybackPos))
-                * static_cast<f32>(liOverlap) * lfCyclesPerSample);
-            self->mSynthData.GetSamples(self->mPlaybackPos, liNewInput, liOverlap,
+                * static_cast<f32>(xfadeSamples) / lfSamplesPerCycle);
+            self->mSynthData.GetSamples(self->mPlaybackPos, inputSamplesToGetThisTime, xfadeSamples,
                 lpCrossfade, lpScratch, false, self->mpSystemUseGetSystemAccessor);
-            lpTo = lpOutput;
             lpFrom = lpCrossfade;
-            for (int liSample = 0; liSample < liOverlap; ++liSample)
+            lpTo = lpOutput;
+            for (int liSample = 0; liSample < xfadeSamples; ++liSample)
             {
-                *lpTo++ += static_cast<f32>(liSample) / static_cast<f32>(liOverlap) * *lpFrom++;
+                *lpTo++ += static_cast<f32>(liSample) / static_cast<f32>(xfadeSamples) * *lpFrom++;
             }
 
-            liProduced = liOverlap;
-            self->mOutputSamplesRequested -= liOverlap;
-            self->mPlaybackPos += liNewInput;
+            liProduced = xfadeSamples;
+            self->mOutputSamplesRequested -= xfadeSamples;
+            self->mPlaybackPos += inputSamplesToGetThisTime;
         }
     }
 
     // ---- steady-state rendering ------------------------------------------------------
     while (self->mOutputSamplesRequested > 0)
     {
-        int liOutCount = self->mOutputSamplesRequested;
+        int outputSamplesToGetThisTime = self->mOutputSamplesRequested;
         const f32 lfPeriod =
             self->mSynthData.CyclePeriod(self->mSynthData.SampleToCycle(self->mPlaybackPos));
-        const f32 lfSamplesPerCycle = self->mSampleRate * 120.0f /* 0x82004A28 */
+        const f32 lfSamplesPerCycle = (self->mSampleRate * 120.0f /* 0x82004A28 */)
             / self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32;
 
-        int liInCount =
-            static_cast<int>(static_cast<f32>(liOutCount) / lfSamplesPerCycle * lfPeriod);
-        if (liInCount > 64)
+        int inputSamplesToGetThisTime =
+            static_cast<int>(static_cast<f32>(outputSamplesToGetThisTime) / lfSamplesPerCycle * lfPeriod);
+        if (inputSamplesToGetThisTime > 64)
         {
             // Cap the source chunk and recompute how much output that yields.
-            liInCount = 64;
-            liOutCount = static_cast<int>(lfSamplesPerCycle / lfPeriod * 64.0f /* 0x82020A7C */);
+            inputSamplesToGetThisTime = 64;
+            outputSamplesToGetThisTime = static_cast<int>(lfSamplesPerCycle / lfPeriod * 64.0f /* 0x82020A7C */);
         }
 
-        self->mSynthData.GetSamples(self->mPlaybackPos, liInCount, liOutCount,
+        self->mSynthData.GetSamples(self->mPlaybackPos, inputSamplesToGetThisTime, outputSamplesToGetThisTime,
                                     lpDst->LockChannel(0) + liProduced, lpScratch, false,
                                     self->mpSystemUseGetSystemAccessor);
-        liProduced += liOutCount;
-        self->mPlaybackPos += liInCount;
-        self->mOutputSamplesRequested -= liOutCount;
+        liProduced += outputSamplesToGetThisTime;
+        self->mPlaybackPos += inputSamplesToGetThisTime;
+        self->mOutputSamplesRequested -= outputSamplesToGetThisTime;
     }
 
     self->mSynthData.StoreDataForCrossfades(self->mPlaybackPos);

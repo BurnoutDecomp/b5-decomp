@@ -78,18 +78,4 @@ namespace CgsResource
         return luCrc;
     }
 
-    // ARTIST 0x826801F0 formats the native big-endian ID bytes in address order.
-    CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lStream, ID lId)
-    {
-        const u8* lpuBytes = reinterpret_cast<const u8*>(&lId);
-        char lacBuffer[32];
-        CgsCore::SPrintf(
-            lacBuffer, sizeof(lacBuffer), "%02x%02x%02x%02x%02x%02x%02x%02x",
-            static_cast<u32>(lpuBytes[0]), static_cast<u32>(lpuBytes[1]),
-            static_cast<u32>(lpuBytes[2]), static_cast<u32>(lpuBytes[3]),
-            static_cast<u32>(lpuBytes[4]), static_cast<u32>(lpuBytes[5]),
-            static_cast<u32>(lpuBytes[6]), static_cast<u32>(lpuBytes[7]));
-        lStream << lacBuffer;
-        return lStream;
-    }
 }

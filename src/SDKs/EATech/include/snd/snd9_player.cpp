@@ -585,9 +585,9 @@ int parseLayer3(const unsigned char* apData, MP3STATE* apState)
     }
     unsigned int luBitrateIndex = (liResult >> 12) & 0xF;
     int luPadding = (liResult >> 9) & 1;
+    apState->version = (liResult >> 19) & 3;
     unsigned int luRateIndex = (liResult >> 10) & 3;
     unsigned int luLayer = 4 - ((liResult >> 17) & 3);
-    apState->version = (liResult >> 19) & 3;
     if (luLayer == 4)
         return 0;
     if (luBitrateIndex == 0xF)

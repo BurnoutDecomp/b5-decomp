@@ -6,6 +6,9 @@
 #include "types.hpp" // std::uintptr_t
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+
+namespace Csis { class Class; }
+
 #define CGS_ARTIST_CGSCOMMANDQUEUE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsCommandQueue.h"
 
 // =============================================================================
@@ -177,10 +180,10 @@ protected:
 // uses can store it directly, mirroring the {type, handle} pair Stop builds).
 struct CsisReleaseCommand : public CsisCommand
 {
-    uintptr_t mhClass; // +4  the Csis::Class* / request handle to release
+    Csis::Class* mpClass; // +4  the class to release
 
-    explicit CsisReleaseCommand(uintptr_t ahClass)
-        : CsisCommand(E_CSIS_COMMAND_RELEASE), mhClass(ahClass) {}
+    explicit CsisReleaseCommand(Csis::Class* lpClass)
+        : CsisCommand(E_CSIS_COMMAND_RELEASE), mpClass(lpClass) {}
 
     CsisReleaseCommand(uintptr_t luCommandCount, uintptr_t* lpuCommandBuffer);
 };

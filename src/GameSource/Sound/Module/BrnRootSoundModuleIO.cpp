@@ -42,9 +42,7 @@ namespace Io
 //   AudioCarDataLoadedEvent,16::Construct @0x822E3670 (this+0xED50)
 //   PropBecamePhysicalEvent,20::Construct @0x822E4F10 (this+0x103D0)
 //   PropUpdateNotification,200::Construct @0x825A80D8 (this+0x10520)
-//   35x { flt_82F2E758 -> AICar+0x140C+4i ; 0x7FFF -> AICar+0x1498+2i } [FLAG deferred:
-//     inside the opaque AICarOutputInterface; SetAICarOutputInterface's 0x14E8 copy
-//     overwrites the whole span on every bridged frame]
+//   35x { flt_82F2E758 -> AICar+0x140C+4i ; 0x7FFF -> AICar+0x1498+2i } (AICarOutputInterface::Construct)
 //   this+0x13730 := 0 (u32) + flt_82001CC0 @+0x13734 [BOTH slots, and the FLAG that
 //     used to stand here is retired: GuiAudioEventResults is the 8-byte pair above,
 //     and the memset below now covers the float as the console's store does]
@@ -71,11 +69,8 @@ void RootInputBuffer::Construct()
     mAudioCarDataLoadedQueue.Construct();
     mPropBecamePhysicalEventQueue.Construct();
     mPropUpdateNotificationQueue.Construct();
-    // ARTIST then inlines AICarOutputInterface::Construct on mAICarOutputInterface (35 x
-    // {FLT_MAX 0x82F2E758, 0x7FFF}, 0x826C82DC..0x826C8314); the member is opaque storage here
-    // (its type is the world lane's BrnAI::AIModuleIO::AICarOutputInterface): not reproduced.
-    mGuiAudioEventResults.miStuntResultScore = 0;                         // stw 0 @+0x13730
-    mGuiAudioEventResults.mfShowtimeScore    = 0.0f;                      // stfs 0.0 @+0x13734
+    mAICarOutputInterface.Construct();          // inlined, 0x826C82DC..0x826C8314
+    mGuiAudioEventResults.Construct();
     // ⚠️ CORRECTED (C4): the console stores literal 0 here (`li r30,0` ... `stw r30,
     // 0x2F10(r31)`) == E_ACTIVE_RACE_CAR_INDEX_0 -- NOT the -1 INVALID sentinel the
     // C3b bring-up seeded. SetVehicleData republishes the live value each bridged frame.

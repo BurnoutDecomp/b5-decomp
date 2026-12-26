@@ -375,9 +375,9 @@ private:
                              u64 luPropsCollisionBinListKey,
                              u64 luPropsMappingKey);
     void BuildPropToMaterialTable();
-    void UpdateResolver(const BrnSound::Module::Io::RootInputBuffer& lrInput,
-                        const BrnSound::Logic::FrameInformation& lrFrame,
-                        f32 afDeltaTime);
+    void UpdateResolver(const LogicInputBuffer* lpInputBuffer,
+                        const BrnSound::Logic::FrameInformation& lFrameInformation,
+                        f32 lfTimeStep);
     void AddInputCollision(const InputCollision& lCollision);
     // DWARF h:611, not const; UpdateParams' assert text names it (ARTIST 0x82704554..0x82704568).
     u32 GetOutputCollisionCount() { return mu32OutputCollisionCount; }

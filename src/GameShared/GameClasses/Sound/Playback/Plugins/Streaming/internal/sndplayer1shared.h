@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 
+#include "rw/audio/core/Mixer.h"        // Mixer, BufferStatus
 #include "rw/audio/core/PlugIn.h"       // rw::audio::core::PlugIn (base) + Attribute_t
 #include "rw/audio/core/TimerHandle.h"  // rw::audio::core::TimerHandle (mCpuTicks @ console +0x50)
 #include "rw/audio/core/Voice.h"        // PlugInConfig (GetSize's config argument)
@@ -216,8 +217,7 @@ private:
 
 public:
     static bool CreateInstance(PlugIn* instance, void* context);
-    static int Process(SndPlayer1_CgsStreamMod *apSelf, Mixer *apMixer,
-                       bool abDiscontinuity);
+    static BufferStatus Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity);
     static void RwacTimerClient(void *apContext, f32 afTimeToNextCall);
 
     // @ 0x8268FE88. Return the plugin timer's tick counter (`*(this+0x50)` ==
@@ -228,7 +228,7 @@ public:
     static unsigned int GetSize(PlugInConfig *pPlugInConfig);       // @0x826A4210 (DWARF signature)
     static int PreProcess(SndPlayer1_CgsStreamMod *self, Mixer *ctx,
                           bool discontinuity, int outputSamplesRequested); // @0x8268CD10
-    int  Declick(Mixer *ctx);                                            // @0x8268CB78
+    BufferStatus Declick(Mixer *pMixer);                                          // @0x8268CB78
 
     static s32 PlayHandler(Command *apCommand);
     static s32 StopHandler(Command *apCommand);
@@ -246,7 +246,7 @@ public:
     // Both live past the fixed object, at byte offsets recorded in the 16-bit fields the
     // console keeps for exactly this purpose -- so the walk stays self-consistent at host
     // widths without any console literal appearing in the arithmetic.
-    f32 *DeclickBuffer()
+    f32 *GetDeclickBuffer()
     {
         return reinterpret_cast<f32 *>(reinterpret_cast<u8 *>(this) + mDeclickBufferOffset);
     }
@@ -297,9 +297,9 @@ private:
     void RemoveRequest(u32 auIndex);
     RequestInternal *GetRequestInternal(u32 auIndex)
     {
-        return reinterpret_cast<RequestInternal *>(
-            reinterpret_cast<u8 *>(this) + mRequestInternalOffset
-            + sizeof(RequestInternal) * auIndex);
+        RequestInternal *lpArray = reinterpret_cast<RequestInternal *>(
+            reinterpret_cast<char *>(this) + mRequestInternalOffset);
+        return &lpArray[auIndex];
     }
     // @ 0x8268CD20. Advance the current-request cursor around the ring and cache
     // the new current request's parameters (if it is still active).

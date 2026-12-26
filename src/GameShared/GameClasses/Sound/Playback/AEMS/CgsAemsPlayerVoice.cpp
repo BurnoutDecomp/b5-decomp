@@ -153,9 +153,7 @@ bool AemsPlayerVoice::Play(u32 /*au32Param*/)
         }
 
         CsisCreateCommand lCommand(
-            reinterpret_cast<uintptr_t>(&mCsisHandle),
-            reinterpret_cast<uintptr_t>(&GetAemsParameter(0)),
-            reinterpret_cast<uintptr_t>(&mpCsisClass));
+            &mCsisHandle, reinterpret_cast<u32*>(&GetAemsParameter(0)), &mpCsisClass);
         GetAemsFactory().GetCommandQueue() << lCommand;
         return true;
     }
@@ -188,8 +186,7 @@ bool AemsPlayerVoice::Update(f32 /*af32Dt*/)
             if (lbChanged)
             {
                 CsisUpdateCommand lCommand(
-                    reinterpret_cast<uintptr_t>(mpCsisClass),
-                    reinterpret_cast<uintptr_t>(&GetAemsParameter(0)));
+                    mpCsisClass, reinterpret_cast<u32*>(&GetAemsParameter(0)));
                 GetAemsFactory().GetCommandQueue() << lCommand;
             }
         }
@@ -206,7 +203,7 @@ bool AemsPlayerVoice::Stop()
 {
     if (mpCsisClass)
     {
-        CsisReleaseCommand lCommand(reinterpret_cast<uintptr_t>(mpCsisClass));
+        CsisReleaseCommand lCommand(mpCsisClass);
         GetAemsFactory().GetCommandQueue() << lCommand;
         mpCsisClass = 0;
         return true;

@@ -359,24 +359,6 @@ Handle<Environment> Environment::Create(const EnvironmentSpec& lrSpec)
 }
 
 // =============================================================================
-// Environment::GetAllocatedSize  (the debug-size read Module::Prepare's
-// gxMessageFilterFlags print inlines @0x826E90C0: console 4*(fc+vc+cc +
-// registry capacity + 35) + registry string/data sizes; host strides mirror
-// operator new's carve math)
-// =============================================================================
-size_t Environment::GetAllocatedSize()
-{
-    CGS_ASSERT(mpRegistry, "mpRegistry");
-    return sizeof(Environment)
-         + sizeof(void*) * (static_cast<size_t>(mu32FactoryCount)
-                            + mu32VoiceCount + mu32ContentCount
-                            + mpRegistry->GetEntityCapacity())
-         + sizeof(Registry)
-         + mpRegistry->GetStringTableSize()
-         + mpRegistry->GetDataSize();
-}
-
-// =============================================================================
 // Environment::UpdateContent  @ 0x826C00B8  (bodied phase B4)
 //
 // Tick every live content slot: Content::Update(dt); clear the CHANGED high bit

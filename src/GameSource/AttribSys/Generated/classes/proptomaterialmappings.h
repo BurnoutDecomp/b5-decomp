@@ -40,17 +40,19 @@ namespace Gen
         const u64& CgsIds(u32 luIndex) const
         {
             const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            if (luIndex >= reinterpret_cast<const Private*>(lpData)->GetLength())
+            if (luIndex < reinterpret_cast<const Private*>(lpData)->GetLength())
+                return reinterpret_cast<const u64*>(lpData + 8u)[luIndex];
+            else
                 return *static_cast<const u64*>(DefaultDataArea(sizeof(u64)));
-            return reinterpret_cast<const u64*>(lpData + 8u)[luIndex];
         }
 
         const u8& MaterialIndices(u32 luIndex) const
         {
             const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            if (luIndex >= reinterpret_cast<const Private*>(lpData + 0x100Cu)->GetLength())
+            if (luIndex < reinterpret_cast<const Private*>(lpData + 0x100Cu)->GetLength())
+                return lpData[0x1014u + luIndex];
+            else
                 return *static_cast<const u8*>(DefaultDataArea(sizeof(u8)));
-            return lpData[0x1014u + luIndex];
         }
     };
 

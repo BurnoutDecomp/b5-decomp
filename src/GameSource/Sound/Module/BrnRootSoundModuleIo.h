@@ -20,6 +20,9 @@
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysModuleIO.h" // CgsAttribSys::AttribSysIO::AttribSysRequestInterface<N> (the DWARF typedef's target)
 #include "GameSource/Director/Camera/Camera.h"            // BrnDirector::Camera::Camera (mDirectorCamera)
 #include "GameSource/Physics/ContactSpies/BrnContactSpyInterface.h"
+#include "GameSource/Physics/PropManager/SharedIO/BrnPropEvents.h"      // BrnPhysics::Props::PropUpdateNotification
+#include "GameSource/World/EntityModules/PropEntityModule/SharedIO/BrnPropBecamePhysicalEvent.h"
+#include "GameSource/World/AI/SharedIO/BrnAICarOutputInterface.h"        // BrnAI::AIModuleIO::AICarOutputInterface
 #include "GameSource/World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficSoundInterfaces.h" // BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface (mTrafficOutputInterface)
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h" // BrnPhysics::Deformation::DeformationOutputInterface (mDeformationInterface)
 
@@ -73,53 +76,10 @@ namespace Module
 {
 namespace Io
 {
-    // The prop-update notification queue handed out (by pointer) from
-    // RootInputBuffer::GetPropUpdateNotificationQueue. Opaque storage viewed by the
-    // appenders through the world's typed EventQueue<PropUpdateNotification,200>.
-    // (phase C3b: WIDTH ATTESTED -- the +0x10520..+0x13730 span == 0x3210 == 12816
-    // == the world UpdateOutputBuffer's own PropUpdateNotificationQueue width; the
-    // old nominal 0x40 under-sized the append target.)
-    // The host header shape of CgsModule::BaseEventQueue<T> -- {T* mpEvents; s32
-    // miMaxLength; s32 miLength;} with the 16-aligned inline maEvents landing at +16
-    // (8+4+4 == 16 on host; 4+4+4+pad == 16 on console). This is the SAME layout
-    // identity the typed appender views (BridgeWorldToSound's world-side EventQueue
-    // casts over these spans) already rely on; it lets the opaque twins below
-    // reproduce the console's three Construct stores (BaseEventQueue::Construct ==
-    // {mpEvents = &maEvents; miMaxLength = N; miLength = 0}, attested at 0x822E4F10)
-    // without dragging the element-type headers into this shared header.
-    struct EventQueueHeaderView { void* mpEvents; s32 miMaxLength; s32 miLength; };
-
-    struct PropUpdateNotificationQueue
-    {
-        u8 mData[0x3210];
-        // @0x825A80D8 -- EventQueue<PropUpdateNotification,200>::Construct, called by
-        // the console RootInputBuffer::Construct @0x826C82D8 (phase C4).
-        void Construct()
-        {
-            EventQueueHeaderView* lpView = reinterpret_cast<EventQueueHeaderView*>(mData);
-            lpView->mpEvents    = mData + 16;
-            lpView->miMaxLength = 200;
-            lpView->miLength    = 0;
-        }
-    };
-
-    // The prop-became-physical event queue handed out (by pointer) from
-    // RootInputBuffer::GetPropBecamePhysicalEventQueue @ +0x103D0. Opaque, correctly
-    // sized to its X360-attested span (+0x103D0 .. +0x10520 == 0x150 bytes) so the
-    // following PropUpdateNotificationQueue keeps its +0x10520 offset.
-    struct PropBecamePhysicalEventQueue
-    {
-        u8 mData[0x10520 - 0x103D0];   // 0x150 attested span
-        // @0x822E4F10 -- EventQueue<PropBecamePhysicalEvent,20>::Construct, called by
-        // the console RootInputBuffer::Construct @0x826C82CC (phase C4).
-        void Construct()
-        {
-            EventQueueHeaderView* lpView = reinterpret_cast<EventQueueHeaderView*>(mData);
-            lpView->mpEvents    = mData + 16;
-            lpView->miMaxLength = 20;
-            lpView->miLength    = 0;
-        }
-    };
+    // The world's own queue types (DWARF: PropOutputInterface::PropUpdateNotificationQueue and OutputBuffer_PostPhysics::
+    // PropBecamePhysicalEventQueue): 0x3210 bytes @ +0x10520 and 0x150 bytes @ +0x103D0.
+    typedef CgsModule::EventQueue<BrnPhysics::Props::PropUpdateNotification, 200>      PropUpdateNotificationQueue;
+    typedef CgsModule::EventQueue<BrnWorld::PropEntityIO::PropBecamePhysicalEvent, 20> PropBecamePhysicalEventQueue;
 
     // =========================================================================
     // BrnSound::Module::Io::PreUpdateOutput -- MINIMAL SLICE (canonical home is
@@ -299,7 +259,7 @@ namespace Io
         // scoring typedefs above). Readers go through GetCurrentState()->GetGameModeType() / GetGameModeState().
         typedef BrnGameState::GameStateModuleIO::GameModeOutputInterface GameModeOutputInterface;
         struct UpdateInfo                    { u8 mData[1]; };       // single-byte copy (SetUpdateInfo)
-        struct AICarOutputInterface          { u8 mData[0x14E8]; };  // memcpy 0x14E8 (SetAICarOutputInterface)
+        typedef BrnAI::AIModuleIO::AICarOutputInterface AICarOutputInterface;   // 0x14E8 bytes
         // ⭐ GROWN 2026-09-16 from the nominal `u8 mData[4]`: it is EIGHT bytes, and this
         // header's own Construct note already said so and FLAG'd it -- the console's
         // RootInputBuffer::Construct writes `0` as a u32 at this+0x13730 AND flt_82001CC0
@@ -311,6 +271,13 @@ namespace Io
         {
             s32 miStuntResultScore;   // +0x00
             f32 mfShowtimeScore;      // +0x04
+
+            // Inlined at the end of RootInputBuffer::Construct (ARTIST 0x826C8318..0x826C8324).
+            void Construct()
+            {
+                miStuntResultScore = 0;
+                mfShowtimeScore    = 0.0f;
+            }
         };
 
         // InputBuffer::GameActionQueue typedef (BrnRootSoundModuleIo.h:49). Modelled as
@@ -964,7 +931,7 @@ inline void RootInputBuffer::SetUpdateInfo(const UpdateInfo* lpInfo)
 inline void RootInputBuffer::SetAICarOutputInterface(const AICarOutputInterface* lpInterface)
 {
     CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNROOTSOUNDMODULEIO_H_FILE, 213);
-    std::memcpy(&mAICarOutputInterface, lpInterface, sizeof(AICarOutputInterface));
+    mAICarOutputInterface = *lpInterface;
 }
 
 // X360 0x823B8A68 -- read-lock accessor for the sound resource request interface @ +0x04.

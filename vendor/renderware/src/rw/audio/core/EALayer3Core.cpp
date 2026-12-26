@@ -746,7 +746,11 @@ s32 EALayer3Core::Decode(f32 **ppOutputSamples)
         else
             GetLsfScaleFactors(ch, gr);
 
-        const s32 numTables = mGranuleInfo[ch][gr].windowSwitchingFlag == 0 ? 3 : 2;
+        s32 numTables;
+        if (mGranuleInfo[ch][gr].windowSwitchingFlag)
+            numTables = 2;
+        else
+            numTables = 3;
         for (s32 i = 0; i < numTables; ++i)
             mpLoadedTableSelect[i] = mHuffTables[mGranuleInfo[ch][gr].tableSelect[i]].pEntries;
 

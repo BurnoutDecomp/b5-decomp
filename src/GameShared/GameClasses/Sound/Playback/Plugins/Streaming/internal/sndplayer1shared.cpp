@@ -78,6 +78,7 @@ namespace rw { namespace audio { namespace core {
 // =====================================================================================
 
 #include "rw/audio/core/BitGetter.h" // the packed-header bit reader
+#include "SDKs/EATech/include/snd/snd_endian.h" // ENDIAN::PutUB (DWARF endian.h:258)
 #define CGS_ARTIST_SNDPLAYER1SHARED_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Plugins/Streaming/internal/sndplayer1.cpp"
 namespace rw { namespace audio { namespace core {
 
@@ -170,19 +171,6 @@ inline void LinearAlloc(TAddress& addr, TMemBlock& memBlock, unsigned int size, 
     memBlock = addr + size;
 }
 
-// endian.h:258: store a value in big-endian byte order (ARTIST SubmitChunk
-// 0x826C3944..0x826C39BC copies the four bytes one at a time).
-template <class TDst, class TSrc>
-inline void PutUB(const TDst& dst, const TSrc& src)
-{
-    unsigned char* pDst = reinterpret_cast<unsigned char*>(const_cast<TDst*>(&dst));
-    const unsigned char* pSrc = reinterpret_cast<const unsigned char*>(&src);
-    pDst[0] = pSrc[0];
-    pDst[1] = pSrc[1];
-    pDst[2] = pSrc[2];
-    pDst[3] = pSrc[3];
-}
-
 // The two big-endian words in front of every chunk of samples.
 struct SndPlayerChunkHeader
 {
@@ -258,37 +246,31 @@ bool SndPlayer1_CgsStreamMod::WaitForStartTime(Mixer *ctx, f64 adStartTime, u32 
 // request is torn down, this fades that DC offset out over mNumDeclickSamples rather than
 // letting the output step to silence. The ramp spans as many frames as it needs.
 // -------------------------------------------------------------------------------------
-int SndPlayer1_CgsStreamMod::Declick(Mixer* ctx)
+BufferStatus SndPlayer1_CgsStreamMod::Declick(Mixer* pMixer)
 {
-    f32* lpDeclick = DeclickBuffer();
-    SampleBuffer* lpDst = ctx->mpDstBuffer;
-    const u8 luRemaining = mNumDeclickSamples;
-    u32 luEmit = luRemaining;
-    if (luEmit >= mSamplesRequested)
-        luEmit = mSamplesRequested;
+    SampleBuffer* pDstBuffer = pMixer->mpDstBuffer;
+    f32* __restrict pDeclickBuffer = GetDeclickBuffer();
+    const u32 numSamples =
+        mNumDeclickSamples < mSamplesRequested ? mNumDeclickSamples : mSamplesRequested;
 
-    const u8 luChannels = mOutputChannels;
-    for (u32 luChannel = 0; luChannel < luChannels; ++luChannel)
+    for (int channel = 0; channel < mOutputChannels; channel++)
     {
-        const f32 lfStep = *lpDeclick / static_cast<f32>(luRemaining);
-        f32* lpSamples = lpDst->LockChannel(luChannel);
-        for (u32 luSample = 0; luSample < luEmit; ++luSample)
+        f32* __restrict pDst = pDstBuffer->LockChannel(channel);
+        const f32 delta = pDeclickBuffer[channel] * (1.0f / static_cast<f32>(mNumDeclickSamples));
+        for (u32 sample = 0; sample < numSamples; sample++)
         {
-            *lpDeclick -= lfStep;
-            lpSamples[luSample] = *lpDeclick;
+            pDeclickBuffer[channel] -= delta;
+            pDst[sample] = pDeclickBuffer[channel];
         }
-        ++lpDeclick;
     }
 
-    mNumDeclickSamples = static_cast<u8>(luRemaining - luEmit);
-
-    ctx->SwapBuffers();
-    ctx->mbChannelCount = mOutputChannels;
-    ctx->mfSampleRate = mPreviousSampleRate;
-    ctx->mNumSamples = luEmit;
-
+    mNumDeclickSamples = static_cast<u8>(mNumDeclickSamples - numSamples);
+    pMixer->SwapBuffers();
+    pMixer->mbChannelCount = mOutputChannels;
+    pMixer->mfSampleRate = mPreviousSampleRate;
+    pMixer->mNumSamples = numSamples;
     if (mNumDeclickSamples == 0)
-        mDcOffsetsGathered = 0;   // the fade is done; stop diverting Process into here
+        mDcOffsetsGathered = 0;
     return BUFFERSTATUS_AVAILABLE;
 }
 
@@ -771,15 +753,15 @@ u8* SndPlayer1_CgsStreamMod::SubmitChunk(u8* pChunk, u32 requestIndex, bool rese
 
     int numBytes;
     int numSamples;
-    PutUB(numBytes, pChunkHeader->numBytes);
-    PutUB(numSamples, pChunkHeader->numSamples);
+    ENDIAN::PutUB(numBytes, pChunkHeader->numBytes);
+    ENDIAN::PutUB(numSamples, pChunkHeader->numSamples);
 
     SndPlayer1FeedDesc* pSndPlayer1FeedDesc = &mFeedDesc[pRequestExternal->latestFeedSlot];
     pSndPlayer1FeedDesc->feedState = 1;
     pSndPlayer1FeedDesc->chunkSamplesPlayed = 0;
     pSndPlayer1FeedDesc->requestIndex = static_cast<u8>(requestIndex);
     pSndPlayer1FeedDesc->decoderRequestHandle = pRequestInternal->pDecoder->Feed(
-        pChunk + sizeof(SndPlayerChunkHeader), numSamples,
+        pChunkHeader + 1, numSamples,
         resetDecoder ? Decoder::FEEDTYPE_NEW : Decoder::FEEDTYPE_CONTINUE, 0, 0, 0);
 
     pRequestExternal->numSamplesFed += numSamples;
@@ -978,182 +960,178 @@ abort:
     return false;
 }
 
-int SndPlayer1_CgsStreamMod::Process(
-    SndPlayer1_CgsStreamMod* self, Mixer* mixer, bool /*abDiscontinuity*/)
+// Process @0x826A46B0: the vendor player's (SndPlayer1::Process), without its seek skips.
+BufferStatus SndPlayer1_CgsStreamMod::Process(PlugIn* pPlugIn, Mixer* pMixer, bool /*discontinuity*/)
 {
-    if (self->mNumDeclickSamples && self->mDcOffsetsGathered)
-        return self->Declick(mixer);
+    SndPlayer1_CgsStreamMod* pThis = static_cast<SndPlayer1_CgsStreamMod*>(pPlugIn);
+    if (pThis->mNumDeclickSamples && pThis->mDcOffsetsGathered)
+        return pThis->Declick(pMixer);
 
-    RequestInternal* pRequestInternal = self->GetRequestInternal(self->mCurrentRequest);
-    self->mpLoadedDecoder = 0;
-    u8* lpStackTop = 0;     // the scratch stack before and after the decoder's block
-    u8* lpStackBlock = 0;
-    s32 liProduced = 0;
+    pThis->mpLoadedDecoder = 0;
+    RequestInternal* pRequestInternal = pThis->GetRequestInternal(pThis->mCurrentRequest);
+    u8* pMem = 0;
+    u8* pLastTop = 0;
+    int samplesDecoded = 0;
 
-    // Retire requests that hold no samples.
-    while (self->IsRequestActive(pRequestInternal->state) && pRequestInternal->numSamples == 0)
+    if (!pThis->IsRequestActive(pRequestInternal->state))
+        goto abort;
+
     {
-        pRequestInternal->state = E_REQUESTSTATE_COMPLETE;
-        self->AdvanceCurrentRequest();
-        pRequestInternal = self->GetRequestInternal(self->mCurrentRequest);
-    }
-
-    if (self->IsRequestActive(pRequestInternal->state))
-    {
-        // A format change spends one frame publishing the new format and no samples.
-        if (pRequestInternal->sampleRate != self->mPreviousSampleRate ||
-            pRequestInternal->numChannels != self->mOutputChannels)
+        while (pRequestInternal->numSamples == 0)
         {
-            mixer->mNumSamples = 0;
-            mixer->mbChannelCount = pRequestInternal->numChannels;
-            mixer->mfSampleRate = pRequestInternal->sampleRate;
-            self->mPreviousSampleRate = pRequestInternal->sampleRate;
-            self->mOutputChannels = pRequestInternal->numChannels;
+            pRequestInternal->state = E_REQUESTSTATE_COMPLETE;
+            pThis->AdvanceCurrentRequest();
+            pRequestInternal = pThis->GetRequestInternal(pThis->mCurrentRequest);
+            if (!pThis->IsRequestActive(pRequestInternal->state))
+                goto abort;
+        }
+
+        if (pRequestInternal->sampleRate != pThis->mPreviousSampleRate ||
+            pRequestInternal->numChannels != pThis->mOutputChannels)
+        {
+            pMixer->mNumSamples = 0;
+            pMixer->mbChannelCount = pRequestInternal->numChannels;
+            pMixer->mfSampleRate = pRequestInternal->sampleRate;
+            pThis->mPreviousSampleRate = pRequestInternal->sampleRate;
+            pThis->mOutputChannels = pRequestInternal->numChannels;
             return BUFFERSTATUS_AVAILABLE;
         }
 
-        while (self->mFeedDesc[self->mNextFeedSlotToFree].feedState == 0 &&
-               self->mNextFeedSlotToFree != self->mNextFeedSlotToFill)
+        while (pThis->mFeedDesc[pThis->mNextFeedSlotToFree].feedState == 0 &&
+               pThis->mNextFeedSlotToFree != pThis->mNextFeedSlotToFill)
         {
-            self->mNextFeedSlotToFree =
-                IncrementCircularIndex<u8>(self->mNextFeedSlotToFree, KU_MAX_DECODERFEEDS);
+            pThis->mNextFeedSlotToFree = IncrementCircularIndex(
+                pThis->mNextFeedSlotToFree, static_cast<u8>(KU_MAX_DECODERFEEDS));
         }
 
-        if (self->mFeedDesc[self->mNextFeedSlotToFree].feedState == 1)
+        if (pThis->mFeedDesc[pThis->mNextFeedSlotToFree].feedState == 1)
         {
             if (pRequestInternal->startTime != 0.0)
             {
-                u32 luSilence;
-                if (!self->WaitForStartTime(mixer, pRequestInternal->startTime, &luSilence))
+                u32 silentSamples;
+                if (!pThis->WaitForStartTime(pMixer, pRequestInternal->startTime, &silentSamples))
                 {
-                    self->mCurrentRequestSamplesPlayed = 0;
-                    goto finish;
+                    pThis->mCurrentRequestSamplesPlayed = 0;
+                    goto abort;
                 }
-                if (luSilence)
+                if (silentSamples)
                 {
-                    // The start falls inside this frame: silence up to it.
-                    if (luSilence >= self->mSamplesRequested)
-                        luSilence = self->mSamplesRequested;
-                    SampleBuffer* lpDst = mixer->mpDstBuffer;
-                    for (u32 luChannel = 0; luChannel < pRequestInternal->numChannels; ++luChannel)
-                        CgsCore::MemSet(lpDst->LockChannel(luChannel), 0, luSilence * sizeof(f32));
-                    mixer->mNumSamples = luSilence;
-                    mixer->SwapBuffers();
-                    mixer->mbChannelCount = pRequestInternal->numChannels;
-                    mixer->mfSampleRate = pRequestInternal->sampleRate;
-                    self->mCurrentRequestSamplesPlayed = 0;
+                    if (silentSamples >= pThis->mSamplesRequested)
+                        silentSamples = pThis->mSamplesRequested;
+                    SampleBuffer* pDstBuffer = pMixer->mpDstBuffer;
+                    const u32 numBytes = silentSamples * sizeof(f32);
+                    for (u32 channel = 0; channel < pRequestInternal->numChannels; ++channel)
+                        XMemSet(pDstBuffer->LockChannel(channel), 0, numBytes);
+
+                    pMixer->mNumSamples = silentSamples;
+                    pMixer->SwapBuffers();
+                    pMixer->mbChannelCount = pRequestInternal->numChannels;
+                    pMixer->mfSampleRate = pRequestInternal->sampleRate;
+                    pThis->mCurrentRequestSamplesPlayed = 0;
                     return BUFFERSTATUS_AVAILABLE;
                 }
                 pRequestInternal->startTime = 0.0;
             }
 
             {
-                StackAllocator* lpStack = static_cast<StackAllocator*>(
-                    self->mpSystemUseGetSystemAccessor->mpObjectTable);
-                lpStackTop = lpStack->mpTop;
-                lpStackBlock = lpStackTop - AlignUp<unsigned int>(pRequestInternal->decoderInstanceSize, 128);
-                lpStack->mpTop = lpStackBlock;
+                StackAllocator* pStackAllocator = static_cast<StackAllocator*>(
+                    pThis->mpSystemUseGetSystemAccessor->mpObjectTable);
+                pLastTop = pStackAllocator->mpTop;
+                pStackAllocator->mpTop -= (pRequestInternal->decoderInstanceSize + 127) & ~127;
+                pMem = pStackAllocator->mpTop;
             }
 
             Decoder* pDecoder = pRequestInternal->pDecoder;
-            self->mpLoadedDecoder = pDecoder;
-            const s32 liAvailable = pDecoder->GetSamplesRemaining(
-                self->mFeedDesc[self->mNextFeedSlotToFree].decoderRequestHandle);
-            s32 liToDecode = self->mSamplesRequested;
-            if (liToDecode >= liAvailable)
-                liToDecode = liAvailable;
+            pThis->mpLoadedDecoder = pDecoder;
+            int samplesRemaining = pDecoder->GetSamplesRemaining(
+                pThis->mFeedDesc[pThis->mNextFeedSlotToFree].decoderRequestHandle);
+            int samplesToDecode = pThis->mSamplesRequested < samplesRemaining ? pThis->mSamplesRequested : samplesRemaining;
 
-            pRequestInternal = self->GetRequestInternal(self->mCurrentRequest);
-            liProduced = pDecoder->Decode(
-                reinterpret_cast<DecoderBuffer*>(mixer->mpDstBuffer), liToDecode);
+            pRequestInternal = pThis->GetRequestInternal(pThis->mCurrentRequest);
+            samplesDecoded = pDecoder->Decode(reinterpret_cast<DecoderBuffer*>(pMixer->mpDstBuffer), samplesToDecode);
 
-            mixer->SwapBuffers();
-            mixer->mNumSamples = liProduced;
-            mixer->mbChannelCount = pRequestInternal->numChannels;
-            mixer->mfSampleRate = pRequestInternal->sampleRate;
+            pMixer->SwapBuffers();
+            pMixer->mNumSamples = samplesDecoded;
+            pMixer->mbChannelCount = pRequestInternal->numChannels;
+            pMixer->mfSampleRate = pRequestInternal->sampleRate;
 
-            s32 liRemaining = liAvailable - liProduced;
-            self->mCurrentRequestHandle = pRequestInternal->requestHandle;
-            self->mCurrentRequestSamplesPlayed += liProduced;
-            self->mCurrentRequestSampleRate = pRequestInternal->sampleRate;
-            self->mCurrentRequestNumSamples = pRequestInternal->numSamples;
-            self->mFeedDesc[self->mNextFeedSlotToFree].chunkSamplesPlayed += liProduced;
+            pThis->mCurrentRequestHandle = pRequestInternal->requestHandle;
+            samplesRemaining = samplesRemaining - samplesDecoded;
+            pThis->mCurrentRequestSamplesPlayed += samplesDecoded;
+            pThis->mCurrentRequestSampleRate = pRequestInternal->sampleRate;
+            pThis->mCurrentRequestNumSamples = pRequestInternal->numSamples;
+            pThis->mFeedDesc[pThis->mNextFeedSlotToFree].chunkSamplesPlayed += samplesDecoded;
 
-            if (self->mCurrentRequestSamplesPlayed == pRequestInternal->numSamples)
+            if (pThis->mCurrentRequestSamplesPlayed == pRequestInternal->numSamples)
             {
                 if (pRequestInternal->loopStart >= 0)
                 {
-                    self->mCurrentRequestSamplesPlayed = pRequestInternal->loopStart;
+                    pThis->mCurrentRequestSamplesPlayed = pRequestInternal->loopStart;
                 }
                 else
                 {
                     pRequestInternal->state = E_REQUESTSTATE_COMPLETE;
-                    if (self->mpLoadedDecoder)
+                    if (pThis->mpLoadedDecoder)
                     {
-                        self->mpLoadedDecoder = 0;
+                        pThis->mpLoadedDecoder = 0;
                         static_cast<StackAllocator*>(
-                            self->mpSystemUseGetSystemAccessor->mpObjectTable)->mpTop = lpStackTop;
+                            pThis->mpSystemUseGetSystemAccessor->mpObjectTable)->mpTop = pLastTop;
                     }
-                    self->AdvanceCurrentRequest();
-
-                    RequestInternal* pNextRequest = self->GetRequestInternal(self->mCurrentRequest);
-                    if (self->IsRequestActive(pNextRequest->state) && pNextRequest->pDecoder)
+                    pThis->AdvanceCurrentRequest();
+                    pRequestInternal = pThis->GetRequestInternal(pThis->mCurrentRequest);
+                    if (pThis->IsRequestActive(pRequestInternal->state) && pRequestInternal->pDecoder)
                     {
-                        StackAllocator* lpStack = static_cast<StackAllocator*>(
-                            self->mpSystemUseGetSystemAccessor->mpObjectTable);
-                        lpStackTop = lpStack->mpTop;
-                        lpStackBlock = lpStackTop - AlignUp<unsigned int>(pNextRequest->decoderInstanceSize, 128);
-                        lpStack->mpTop = lpStackBlock;
-                        self->mpLoadedDecoder = pNextRequest->pDecoder;
+                        StackAllocator* pStackAllocator = static_cast<StackAllocator*>(
+                            pThis->mpSystemUseGetSystemAccessor->mpObjectTable);
+                        pLastTop = pStackAllocator->mpTop;
+                        pStackAllocator->mpTop -= (pRequestInternal->decoderInstanceSize + 127) & ~127;
+                        pMem = pStackAllocator->mpTop;
+                        pThis->mpLoadedDecoder = pRequestInternal->pDecoder;
                     }
                 }
             }
 
-            while (liRemaining == 0 &&
-                   self->mFeedDesc[self->mNextFeedSlotToFree].feedState == 1)
+            while (samplesRemaining == 0 &&
+                   pThis->mFeedDesc[pThis->mNextFeedSlotToFree].feedState == 1)
             {
-                self->mFeedDesc[self->mNextFeedSlotToFree].feedState = 2;
-                self->mNextFeedSlotToFree =
-                    IncrementCircularIndex<u8>(self->mNextFeedSlotToFree, KU_MAX_DECODERFEEDS);
-                if (self->mpLoadedDecoder &&
-                    self->mFeedDesc[self->mNextFeedSlotToFree].feedState == 1)
+                pThis->mFeedDesc[pThis->mNextFeedSlotToFree].feedState = 2;
+                pThis->mNextFeedSlotToFree = IncrementCircularIndex(
+                    pThis->mNextFeedSlotToFree, static_cast<u8>(KU_MAX_DECODERFEEDS));
+                if (pThis->mpLoadedDecoder &&
+                    pThis->mFeedDesc[pThis->mNextFeedSlotToFree].feedState == 1)
                 {
-                    liRemaining = self->mpLoadedDecoder->GetSamplesRemaining(
-                        self->mFeedDesc[self->mNextFeedSlotToFree].decoderRequestHandle);
+                    samplesRemaining = pThis->mpLoadedDecoder->GetSamplesRemaining(pThis->mFeedDesc[pThis->mNextFeedSlotToFree].decoderRequestHandle);
                 }
             }
         }
     }
 
-finish:
-    if (self->mpLoadedDecoder)
+abort:
+    if (pThis->mpLoadedDecoder)
     {
-        self->mpLoadedDecoder = 0;
-        if (lpStackBlock)
-        {
+        pThis->mpLoadedDecoder = 0;
+        if (pMem)
             static_cast<StackAllocator*>(
-                self->mpSystemUseGetSystemAccessor->mpObjectTable)->mpTop = lpStackTop;
-        }
+                pThis->mpSystemUseGetSystemAccessor->mpObjectTable)->mpTop = pLastTop;
     }
 
-    mixer->mbChannelCount = self->mOutputChannels;
-    mixer->mfSampleRate = self->mPreviousSampleRate;
-    if (liProduced == 0)
+    pMixer->mbChannelCount = pThis->mOutputChannels;
+    pMixer->mfSampleRate = pThis->mPreviousSampleRate;
+    if (samplesDecoded == 0 && pThis->mSamplesRequested != 0)
+        return BUFFERSTATUS_UNAVAILABLE;
+
+    if (samplesDecoded != 0)
     {
-        if (self->mSamplesRequested != 0)
-            return BUFFERSTATUS_UNAVAILABLE;
-        mixer->mNumSamples = 0;
+        SampleBuffer* pSrcBuffer = pMixer->mpSrcBuffer;
+        const u8 channels = pMixer->mbChannelCount < pThis->mMaxChannels ? pMixer->mbChannelCount
+                                                                         : pThis->mMaxChannels;
+        f32* pDeclickBuffer = pThis->GetDeclickBuffer();
+        for (u32 channel = 0; channel < channels; ++channel)
+            pDeclickBuffer[channel] = pSrcBuffer->LockChannel(channel)[samplesDecoded - 1];
+        pThis->mDcOffsetsGathered = 1;
         return BUFFERSTATUS_AVAILABLE;
     }
-
-    // Keep each channel's last sample for the declick ramp.
-    const u8 luChannels = mixer->mbChannelCount < self->mMaxChannels
-        ? mixer->mbChannelCount : self->mMaxChannels;
-    SampleBuffer* lpSrc = mixer->mpSrcBuffer;
-    f32* lpDeclick = self->DeclickBuffer();
-    for (u32 luChannel = 0; luChannel < luChannels; ++luChannel)
-        lpDeclick[luChannel] = lpSrc->LockChannel(luChannel)[liProduced - 1];
-    self->mDcOffsetsGathered = 1;
+    pMixer->mNumSamples = 0;
     return BUFFERSTATUS_AVAILABLE;
 }
 
@@ -1170,9 +1148,9 @@ void SndPlayer1_CgsStreamMod::RwacTimerClient(void* pContext, f32 /*timeToNextCa
     pThis->FeedCleanup();
     pThis->RequestCleanup();
 
+    RequestInternal* pRequestInternal = pThis->GetRequestInternal(pThis->mCurrentRequest);
+    RequestExternal* pRequestExternal = &pThis->mpRequestExternal[pThis->mCurrentRequest];
     unsigned char requestIndex = pThis->mCurrentRequest;
-    RequestInternal* pRequestInternal = pThis->GetRequestInternal(requestIndex);
-    RequestExternal* pRequestExternal = &pThis->mpRequestExternal[requestIndex];
     if (!pThis->IsRequestActive(pRequestInternal->state))
     {
         pThis->mAttribute[2].f64 = 0.0;

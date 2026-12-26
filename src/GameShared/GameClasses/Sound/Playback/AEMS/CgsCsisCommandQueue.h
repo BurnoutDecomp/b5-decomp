@@ -75,15 +75,17 @@ struct CsisSetClassHandleCommand : public CsisCommand
 // Type tag E_CSIS_COMMAND_CREATE (== 1). Word count posted: 4.
 struct CsisCreateCommand : public CsisCommand
 {
-    uintptr_t maOperands[3]; // +4  words 1..3 -- carried verbatim through the queue
+    // DWARF CgsAemsFactory.h:172..:174.
+    Csis::ClassHandle* mpHandle;   // +0x04
+    u32*               mpData;     // +0x08
+    Csis::Class**      mppClass;   // +0x0C
 
-    CsisCreateCommand(uintptr_t ahClass, uintptr_t apParameters,
-                      uintptr_t apRequestHandle)
-        : CsisCommand(E_CSIS_COMMAND_CREATE)
+    CsisCreateCommand(Csis::ClassHandle* lpHandle, u32* lpData, Csis::Class** lppClass)
+        : CsisCommand(E_CSIS_COMMAND_CREATE),
+          mpHandle(lpHandle),
+          mpData(lpData),
+          mppClass(lppClass)
     {
-        maOperands[0] = ahClass;
-        maOperands[1] = apParameters;
-        maOperands[2] = apRequestHandle;
     }
 
     CsisCreateCommand(uintptr_t luCommandCount, uintptr_t* lpuCommandBuffer);
@@ -93,17 +95,92 @@ struct CsisCreateCommand : public CsisCommand
 // Type tag E_CSIS_COMMAND_UPDATE (== 3). Word count posted: 3.
 struct CsisUpdateCommand : public CsisCommand
 {
-    uintptr_t maOperands[2]; // +4  words 1..2 -- carried verbatim through the queue
+    Csis::Class* mpClass;   // +0x04
+    u32*         mpData;    // +0x08
 
-    CsisUpdateCommand(uintptr_t ahRequest, uintptr_t apParameters)
-        : CsisCommand(E_CSIS_COMMAND_UPDATE)
+    CsisUpdateCommand(Csis::Class* lpClass, u32* lpData)
+        : CsisCommand(E_CSIS_COMMAND_UPDATE),
+          mpClass(lpClass),
+          mpData(lpData)
     {
-        maOperands[0] = ahRequest;
-        maOperands[1] = apParameters;
     }
 
     CsisUpdateCommand(uintptr_t luCommandCount, uintptr_t* lpuCommandBuffer);
 };
+
+// DWARF CgsAemsFactory.h:133 / :165 / :192 / :217, header-inline (the asserts name that header): a command read back from
+// the queue's words. AemsFactory::DoUpdate keeps what it loads of them in registers across the asserts' calls.
+#define CGS_ARTIST_CGSAEMSFACTORY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Aems/CgsAemsFactory.h"
+// ARTIST 0x826819E0.
+inline CsisSetClassHandleCommand::CsisSetClassHandleCommand(uintptr_t luCommandCount,
+                                                     uintptr_t* lpuCommandBuffer)
+    : CsisCommand(static_cast<u32>(lpuCommandBuffer[0]))
+{
+    mpHandle = reinterpret_cast<Csis::ClassHandle*>(lpuCommandBuffer[1]);
+    mpName = reinterpret_cast<const char*>(lpuCommandBuffer[2]);
+    muSystemCrc = lpuCommandBuffer[3];
+    muInterfaceCrc = lpuCommandBuffer[4];
+
+    CGS_ASSERT_AT(luCommandCount == 5u,
+        "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
+            CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 137);
+
+    CGS_ASSERT_AT(GetCommandType() == E_CSIS_COMMAND_SET_CLASS_HANDLE,
+        "E_CSIS_COMMAND_SET_CLASS_HANDLE == GetCommandType()",
+            CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 138);
+}
+
+// ARTIST 0x82681A90.
+inline CsisCreateCommand::CsisCreateCommand(uintptr_t luCommandCount,
+                                     uintptr_t* lpuCommandBuffer)
+    : CsisCommand(static_cast<u32>(lpuCommandBuffer[0]))
+{
+    mpHandle = reinterpret_cast<Csis::ClassHandle*>(lpuCommandBuffer[1]);
+    mpData   = reinterpret_cast<u32*>(lpuCommandBuffer[2]);
+    mppClass = reinterpret_cast<Csis::Class**>(lpuCommandBuffer[3]);
+
+    CGS_ASSERT_AT(luCommandCount == 4u,
+        "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
+            CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 169);
+
+    CGS_ASSERT_AT(GetCommandType() == E_CSIS_COMMAND_CREATE,
+        "E_CSIS_COMMAND_CREATE == GetCommandType()",
+            CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 170);
+}
+
+// ARTIST 0x82681B38.
+inline CsisReleaseCommand::CsisReleaseCommand(uintptr_t luCommandCount,
+                                       uintptr_t* lpuCommandBuffer)
+    : CsisCommand(static_cast<u32>(lpuCommandBuffer[0]))
+{
+    mpClass = reinterpret_cast<Csis::Class*>(lpuCommandBuffer[1]);
+
+    CGS_ASSERT_AT(luCommandCount == 2u,
+        "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
+            CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 195);
+
+    CGS_ASSERT_AT(GetCommandType() == E_CSIS_COMMAND_RELEASE,
+        "E_CSIS_COMMAND_RELEASE == GetCommandType()",
+            CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 196);
+}
+
+// ARTIST 0x82681BD0.
+inline CsisUpdateCommand::CsisUpdateCommand(uintptr_t luCommandCount,
+                                     uintptr_t* lpuCommandBuffer)
+    : CsisCommand(static_cast<u32>(lpuCommandBuffer[0]))
+{
+    mpClass = reinterpret_cast<Csis::Class*>(lpuCommandBuffer[1]);
+    mpData  = reinterpret_cast<u32*>(lpuCommandBuffer[2]);
+
+    CGS_ASSERT_AT(luCommandCount == 3u,
+        "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
+            CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 220);
+
+    CGS_ASSERT_AT(GetCommandType() == E_CSIS_COMMAND_UPDATE,
+        "E_CSIS_COMMAND_UPDATE == GetCommandType()",
+            CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 221);
+}
+#undef CGS_ARTIST_CGSAEMSFACTORY_H_FILE
 
 // CsisCommandQueue::operator<< <T> (DWARF CgsAemsFactory.h:240) is a member template
 // declared in CgsCommandQueue.h and instantiated in CgsCsisCommandQueue.cpp.

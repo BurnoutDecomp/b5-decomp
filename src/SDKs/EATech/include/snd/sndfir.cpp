@@ -58,7 +58,9 @@ void calcFIRCoeffs(SNDFIRSTATE* apFir, s32 aiType)
     // 0x82008064: pi / 4. The window stage is a switch too: the high-pass arm first (0x82B7AD00), then the arm the
     // low-pass and band-pass share (0x82B7AD4C, reached from two compares).
     f32 lfSum = 0.0f;
-    for (s32 i = 0; i <= 4; ++i)
+    // One counter serves the window loop and the scaling loop: it decides the operand order at 0x82B7ADDC.
+    s32 i;
+    for (i = 0; i <= 4; ++i)
     {
         if (aiType == 2 || aiType == 4)
         {
@@ -87,7 +89,7 @@ void calcFIRCoeffs(SNDFIRSTATE* apFir, s32 aiType)
     if (lfGain < 0.0f)
         lfGain = lfGain * -1.0f;
     lfGain = 1.0f / lfGain;
-    for (s32 i = 0; i < 5; ++i)
+    for (i = 0; i < 5; ++i)
         apFir->coef[i] = lfGain * apFir->coef[i];
 }
 

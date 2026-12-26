@@ -463,10 +463,7 @@ void PassbyStateManager::UpdateDynamicPropBys( f32 /*lfTimeStep*/ )
     Vector3 lCameraVelocity = lMicrophone.GetVelocity();
 
     const BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer = GetBrnLogicModule()->GetBrnInputStructure();
-    // The input buffer declares the queue's storage; this is the world's typed queue in it.
-    typedef CgsModule::EventQueue<BrnPhysics::Props::PropUpdateNotification, 200> PropUpdateNotificationQueue;
-    const PropUpdateNotificationQueue* lpPropUpdateQueue =
-        reinterpret_cast<const PropUpdateNotificationQueue*>( lpInputBuffer->GetPropUpdateNotificationQueue() );
+    const BrnSound::Module::Io::PropUpdateNotificationQueue* lpPropUpdateQueue = lpInputBuffer->GetPropUpdateNotificationQueue();
 
     f32 lfTime = GetCurTime();
     mDynamicPropCache.Update( lfTime );
