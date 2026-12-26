@@ -195,6 +195,19 @@ public:
     // Named by SetHasEntity's baked assert strings (BrnTrafficVehicle.h:979/:980). The console
     // inlines it as `(mxFlags >> 1) & 1`, e.g. 0x8270EB44 `lbz r11,5(r3) ; extrwi r11,r11,1,30`.
     bool HasEntity() const { return (mxFlags & E_FLAG_HASENTITY) != 0; }
+    // DWARF BrnTrafficVehicle.h:436 / :437. The top bit of muSpecies: ARTIST UpdateVehiclesJob::UpdateVehicle 0x8291D9E4..0x8291DA00.
+    bool WasPartiallyUpdated() const { return (muSpecies & 0x80) != 0; }
+    void SetWasPartiallyUpdated(bool lbPartialUpdate)
+    {
+        if (lbPartialUpdate)
+        {
+            muSpecies |= 0x80;
+        }
+        else
+        {
+            muSpecies &= 0x7F;
+        }
+    }
     Manoeuvre GetCurrentManoeuvre() const;
 
     // DWARF BrnTrafficVehicle.h:339, X360 @0x8270E4C8: IsOfTrailerSpecies() assert (baked at

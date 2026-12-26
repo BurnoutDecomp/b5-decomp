@@ -1,8 +1,6 @@
 // BrnTraffic::FuzzyEnvelopeSet4 -- the four trapezoidal fuzzy-membership envelopes packed one
 // per SIMD lane. Construct @0x82752570 and SetEnvelope @0x82752598 are real X360 exports;
-// CalcScores / CalcScore have no out-of-line body in either build (fully folded at every call
-// site, and the PS3 DWARF for this .cpp lists only the other two), so they were header-inline
-// originals -- recovered here from their inline expansions.
+// CalcScores / CalcScore are header-inline (BrnTrafficFuzzyEnvelopeSet.h).
 
 #include "SharedClasses/Traffic/BrnTrafficFuzzyEnvelopeSet.h"
 
@@ -46,26 +44,5 @@ namespace BrnTraffic
         mDecayStop.SetComponent(liEnvelope, lfDecayStop);
         mAttackGradient.SetComponent(liEnvelope, rw::math::vpu::Reciprocal(lfAttackStop - lfAttackStart));
         mDecayGradient.SetComponent(liEnvelope, rw::math::vpu::Reciprocal(lfDecayStart - lfDecayStop));
-    }
-
-    // Inline expansion: UpdateVehiclesJob::ProcessSwervingRules @0x82918828..0x829188EC evaluates
-    // four sets this way. Both ramps are (value - startCorner) * gradient; the decay gradient is
-    // negative, so its term falls as the value passes mDecayStop.
-    Vector4 FuzzyEnvelopeSet4::CalcScores(VecFloat lfValue) const
-    {
-        const Vector4 lAttack = (lfValue - mAttackStart) * mAttackGradient;
-        const Vector4 lDecay  = (lfValue - mDecayStop)   * mDecayGradient;
-
-        return rw::math::vpu::Clamp(rw::math::vpu::Min(lAttack, lDecay),
-                                    rw::math::vpu::GetVector4_Zero(),
-                                    rw::math::vpu::GetVector4_One());
-    }
-
-    // Inline expansion: UpdateVehiclesJob::CalcSwerveAmount @0x8291D14C..0x8291D168 -- CalcScores
-    // followed by a vperm that broadcasts lane liEnvelope.
-    VecFloat FuzzyEnvelopeSet4::CalcScore(s32 liEnvelope, VecFloat lfValue) const
-    {
-        return VecFloat(
-                   rw::math::vpu::GetComponent(CalcScores(lfValue), liEnvelope));
     }
 }

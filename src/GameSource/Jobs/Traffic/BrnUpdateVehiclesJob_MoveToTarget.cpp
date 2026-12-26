@@ -2,19 +2,9 @@
 // MoveToTarget @0x8291BEE0. Kinematic mover: walk the front axle toward the target, shape the
 // speed, filter steering / roll / pitch, spin the wheels, seat both axles, republish the matrix.
 //
-// Structural key: TrafficEntityModule::UpdateVehicles_MoveToTarget. Ship divergences, each
-// asm-attested:
-//   - No early exit. One epilogue (0x8291CE3C/0x8291CE44) and no branch reaches it; the small-error
-//     return became a branchless distance clamp.
-//   - No too-close recovery arm. lMoveVector is written once @0x8291C334, read after.
-//   - Param::mfSpeedDiff is gone; ParamTransform::GetSpeed @0x827128E0 feeds the stopped test,
-//     not a pitch term. Pitch is only re-clamped @0x8291CA18..0x8291CA24.
-//   - VehicleAxles::UpdateForRoadCollision became PlaceVehicleOnRoad @0x82918A20.
-//   - Vehicle::UpdateMatrix grew the lOldUp fourth argument.
-//   - every KF_ constant is now a tuning lane, seeded by Initialise @0x82919AD0.
-//
-// VMX128 operand note: xxx128 forms accumulate into the dest (product = operands 1 and 2);
-// plain vmaddfp / vnmsubfp print as vD, vA, vB, vC with product vA * vC and addend vB.
+// TrafficEntityModule::UpdateVehicles_MoveToTarget's counterpart: no early exit (one epilogue, 0x8291CE34), a distance clamp
+// in place of the small-error return, the pitch only clamped, PlaceVehicleOnRoad @0x82918A20 for the road collision and every
+// KF_ constant a lane of the vectors Initialise @0x82919AD0 fills.
 
 #include "GameShared/Jobs/CgsJobAssert.h"   // first: the headers below assert in the job form
 #include "GameSource/Jobs/Traffic/BrnUpdateVehiclesJob.h"
@@ -23,8 +13,7 @@
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include "rw/math/vpu/vector3_operation.h"
 #include "rw/math/vpu/vector4_operation.h"
-
-#include <cmath>
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"
 
 // The job-side assertion of this unit, as ARTIST expands it (GetHull 0x829177CC..0x82917820): PrintStringed(file, 0, line,
 // message) and the MSR[SE] break of CgsJobAssertBuffer.h, twice, then on with the function.
@@ -43,181 +32,126 @@
 
 namespace BrnTraffic
 {
-namespace
-{
-    inline f32 ClampF(f32 lfValue, f32 lfMin, f32 lfMax)
-    {
-        return lfValue < lfMin ? lfMin : (lfValue > lfMax ? lfMax : lfValue);
-    }
-
-    // 0x8291C83C..0x8291C860: strictly-greater / greater-equal pair, so exact zero gives zero.
-    inline f32 SgnF(f32 lfValue)
-    {
-        return lfValue > 0.0f ? 1.0f : (lfValue < 0.0f ? -1.0f : 0.0f);
-    }
-
-    // The two wheel-radius sanity streams the console prints.
-    const f32 KF_MIN_SANE_WHEEL_RADIUS = 0.1f;
-    const f32 KF_MAX_SANE_WHEEL_RADIUS = 2.0f;
-}
-
-// @0x8291BEE0. lTargetPos arrives in v1, lbPartialUpdate in r4.
+// @0x8291BEE0 (:1341). lTargetPos arrives in v1, lbPartialUpdate in r4.
 void UpdateVehiclesJob::MoveToTarget(Vector3 lTargetPos, bool lbPartialUpdate)
 {
     Vehicle* lpVehicle = GetCurrentVehicle();
     VehicleAxles* lpVehicleAxles = GetCurrentVehicleAxles();
     Matrix44Affine lVehicleTransform = GetCurrentVehicleTransform();
-
     UPDATEVEHICLESJOB_ASSERT(lpVehicle->IsAlive(), 1341, "lpVehicle->IsAlive()");
     UPDATEVEHICLESJOB_ASSERT(lpVehicleAxles, 1342, "lpVehicleAxles");
+    const Vector3 lOldUp = lVehicleTransform.Up();
+    const Vector3 lOldAt = lVehicleTransform.At();
+    const Vector3 lOldPos = lVehicleTransform.Pos();
     UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(lVehicleTransform), 1343, "RwMath::IsValid( lVehicleTransform )");
 
     const VehicleTypeRuntime* lpVehicleTypeRuntime = GetCurrentVehicleTypeRuntime();
-    CGS_ASSERT(lpVehicleTypeRuntime, "lpVehicleTypeRuntime");
+    UPDATEVEHICLESJOB_ASSERT(lpVehicleTypeRuntime, 1346, "lpVehicleTypeRuntime");
 
-    // 0x8291C264: lane 2 of mCabPivot_TrailerPivot_BackAxle_FwdAxle.
-    const f32 lfBackAxleOffset = lpVehicleTypeRuntime->GetBackAxleOffset();
-
+    const VecFloat lfBackAxleOffset = lpVehicleTypeRuntime->GetBackAxleOffset();
     const Vector3 lOldFrontAxlePos = lpVehicleAxles->mFrontAxle.mPosAndWheelRadius.GetVector3();
-    CGS_ASSERT(rw::math::vpu::IsValid(lOldFrontAxlePos), "RwMath::IsValid( lOldFrontAxlePos )");
+    UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(lOldFrontAxlePos), 1350, "RwMath::IsValid( lOldFrontAxlePos )");
 
-    // 0x8291C334. Written once; every later reference is a read.
     const Vector3 lMoveVector = lTargetPos - lOldFrontAxlePos;
-    CGS_ASSERT(rw::math::vpu::IsValid(lMoveVector), "RwMath::IsValid( lMoveVector )");
-
-    // 0x8291C3F8 + 0x8291C594: |lMoveVector| via vmsum3fp128 and a two-step rsqrt refinement,
-    // vsel to 0 when the squared length is exactly 0.
-    const f32 lfMaxDistanceToMove = rw::math::vpu::Magnitude(lMoveVector);
+    UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(lMoveVector), 1353, "RwMath::IsValid( lMoveVector )");
+    const VecFloat lfMaxDistanceToMove = rw::math::vpu::Magnitude(lMoveVector);
 
     Vector4 lPitch_Roll_Steering_WheelRot = lpVehicle->GetPitch_Roll_Steering_WheelRot();
-
     const Param* lpParam = GetCurrentParam();
     const ParamTransform* lpParamTransform = GetCurrentParamTransform();
     const Vector3 lParamDir = lpParamTransform->GetDirection();
 
-    // 0x8291C46C: 0.1f (flt_82004014, the same value as E_TUNE_LIMITS.w) over Param+0x3C.
-    const f32 lfPitchFactor = maTuning[E_TUNE_LIMITS].mV.w / lpParam->mfFrontDist;
+    // 0x8291C48C: the pitch limit is 0.1 over the param's front distance.
+    const VecFloat lfMaxPitch = 0.1f / lpParam->mfFrontDist;
 
-    const Vector3 lAt = lVehicleTransform.At();
+    // 0x8291C464..0x8291C524: the distance error drives the speed through x + x^3.
+    const VecFloat lfSpeedModifier = rw::math::vpu::Dot(lMoveVector, lOldAt) - VecFloat(mTuneSwerve[2]);
+    const VecFloat lfSpeedBalance = VecFloat(mTuneSwerve[3]);
+    VecFloat lfNewSpeed = lpVehicle->GetSpeed();
+    lfNewSpeed += (lfSpeedModifier + lfSpeedModifier * lfSpeedModifier * lfSpeedModifier) * lfSpeedBalance * VecFloat(mTuneTime[2]);
 
-    // 0x8291C464/0x8291C4B4: Dot(lMoveVector, At) minus E_TUNE_SWERVE.z.
-    const f32 lfSpeedModifier =
-        rw::math::vpu::Dot(lMoveVector, lAt) - maTuning[E_TUNE_SWERVE].mV.z;
-
-    const f32 lfSimTimeStep = maTuning[E_TUNE_TIME].mV.z;
-
-    // 0x8291C4C0..0x8291C524: cubic shaping, E_TUNE_SWERVE.w gain, integrated over one step.
-    const f32 lfSpeedShaped =
-        (lfSpeedModifier * lfSpeedModifier * lfSpeedModifier) + lfSpeedModifier;
-    const f32 lfNewSpeed = lpVehicle->GetSpeed().GetFloat()
-                           + (lfSpeedShaped * maTuning[E_TUNE_SWERVE].mV.w) * lfSimTimeStep;
-
-    // 0x8291C514..0x8291C584: both speeds below E_TUNE_MOVE.x hold the vehicle still. Both
-    // compares splat LANE 0 (lvsl with r31 == 0 at 0x8291C4D4 and 0x8291C4E0).
-    const f32 lfStoppedSpeed = maTuning[E_TUNE_MOVE].mV.x;
-    const bool lbStopped = (lfNewSpeed < lfStoppedSpeed)
-                           && (lpParamTransform->GetSpeed().GetFloat() < lfStoppedSpeed);
-
-    // 0x8291C59C..0x8291C5A8: the length ceiling collapses to 0 when stopped, and the whole
-    // distance collapses to 0 under mpParams->mbDEBUGStopTrafficMoving (params+0x77).
-    const f32 lfDistanceCeiling = lbStopped ? 0.0f : lfMaxDistanceToMove;
-    f32 lfDistanceToMove = ClampF(lfNewSpeed * lfSimTimeStep, 0.0f, lfDistanceCeiling);
+    // 0x8291C528..0x8291C5A8: a vehicle and a param both below 0.15 m/s hold the vehicle still.
+    const rw::math::vpu::MaskScalar lbVehicleStopped = rw::math::vpu::CompLessThan(lfNewSpeed, VecFloat(mTuneMove[0]));
+    const rw::math::vpu::MaskScalar lbStopped =
+        rw::math::vpu::And(lbVehicleStopped, rw::math::vpu::CompLessThan(lpParamTransform->GetSpeed(), VecFloat(mTuneMove[0])));
+    VecFloat lfDistanceToMove = rw::math::vpu::Clamp(lfNewSpeed * VecFloat(mTuneTime[2]),
+                                                     rw::math::vpu::GetVecFloat_Zero(),
+                                                     rw::math::vpu::Select(lbStopped, rw::math::vpu::GetVecFloat_Zero(), lfMaxDistanceToMove));
     if (mpParams->mbDEBUGStopTrafficMoving)
     {
-        lfDistanceToMove = 0.0f;
+        lfDistanceToMove = rw::math::vpu::GetVecFloat_Zero();
     }
 
-    // 0x8291C5B0..0x8291C5F8: the amortised param direction. E_TUNE_LANE.x, the NEW speed.
-    const f32 lfDot = rw::math::vpu::Dot(lParamDir, lAt);
-    const f32 lfTurningFactor = lfDot < 0.0f ? -lfDot : lfDot;
-    const Vector3 lAmortizedParamDir =
-        lParamDir * (lfDistanceToMove * lfNewSpeed * maTuning[E_TUNE_LANE].mV.x * lfTurningFactor);
+    Vector3 lAt = lOldAt;
+    const Vector3 lAmortizedParamDir = lParamDir * (lfDistanceToMove * lfNewSpeed * VecFloat(mTuneLane[0])
+                                                    * rw::math::vpu::Abs(rw::math::vpu::Dot(lParamDir, lOldAt)));
+    UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(lMoveVector), 1402, "RwMath::IsValid( lMoveVector )");
+    UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(lAmortizedParamDir), 1403, "RwMath::IsValid( lAmortizedParamDir )");
 
-    CGS_ASSERT(rw::math::vpu::IsValid(lMoveVector), "RwMath::IsValid( lMoveVector )");
-    CGS_ASSERT(rw::math::vpu::IsValid(lAmortizedParamDir), "RwMath::IsValid( lAmortizedParamDir )");
-
-    // 0x8291C768..0x8291C7E0
     const Vector3 lNewVelocity = lMoveVector + lAmortizedParamDir;
-    Vector3 lNewDirection = rw::math::vpu::IsZero(lNewVelocity)
-                                ? lParamDir
-                                : rw::math::vpu::Normalize(lNewVelocity);
+    Vector3 lNewDirection = rw::math::vpu::Select(
+        rw::math::vpu::CompNotEqual(rw::math::vpu::MagnitudeSquared(lNewVelocity), rw::math::vpu::GetVecFloat_Zero()),
+        rw::math::vpu::Normalize(lNewVelocity), lParamDir);
 
-    // 0x8291C7E4..0x8291C898: sin(theta) is the signed magnitude of Cross(newDir, At); the
-    // DELTA against the previous steering is rate-limited to +/- E_TUNE_ANGLES.w.
-    const Vector3 lCrossProduct = rw::math::vpu::Cross(lNewDirection, lAt);
-    const f32 lfSinThetaRaw =
-        rw::math::vpu::Magnitude(lCrossProduct) * SgnF(lCrossProduct.mV.y);
+    // 0x8291C7E4..0x8291C920: the sine of the angle to the new direction, its change limited to mTuneAngles.w a step and
+    // itself to a limit that grows with the vehicle's half length.
+    const Vector3 lCross = rw::math::vpu::Cross(lNewDirection, lAt);
+    VecFloat lfSinTheta = rw::math::vpu::Magnitude(lCross) * rw::math::vpu::Sgn(lCross.GetY());
+    const VecFloat lfOldSteering = lPitch_Roll_Steering_WheelRot.GetZ();
+    const VecFloat lfSteeringDelta = rw::math::vpu::Clamp(lfSinTheta - lfOldSteering, -VecFloat(mTuneAngles[3]), VecFloat(mTuneAngles[3]));
+    const VecFloat lfLength = GetCurrentVehicleTypeRuntime()->GetBBoxHalfSize().GetZ() * VecFloat(mTuneAngles[2]);
+    const VecFloat lfMaxSinTheta = rw::math::vpu::Lerp(VecFloat(mTuneAngles[0]), VecFloat(mTuneAngles[1]), lfLength);
+    lfSinTheta = rw::math::vpu::Clamp(lfOldSteering + lfSteeringDelta, -lfMaxSinTheta, lfMaxSinTheta);
+    lPitch_Roll_Steering_WheelRot.SetZ(lfSinTheta);
 
-    const f32 lfOldSteering = lPitch_Roll_Steering_WheelRot.mV.z;
-    const f32 lfMaxSteeringDelta = maTuning[E_TUNE_ANGLES].mV.w;   // 0.025
-    const f32 lfSteeringDelta =
-        ClampF(lfSinThetaRaw - lfOldSteering, -lfMaxSteeringDelta, lfMaxSteeringDelta);
+    // 0x8291C930..0x8291C9CC: the heading turned by that angle in the XZ plane.
+    const VecFloat lfCosTheta = rw::math::vpu::SqrtFast(rw::math::vpu::GetVecFloat_One() - lfSinTheta * lfSinTheta);
+    lNewDirection.SetX(lAt.GetX() * lfCosTheta - lAt.GetZ() * lfSinTheta);
+    lNewDirection.SetZ(lAt.GetX() * lfSinTheta + lAt.GetZ() * lfCosTheta);
 
-    // 0x8291C89C..0x8291C918: the second GetCurrentVehicleTypeRuntime call. The absolute
-    // steering limit lerps E_TUNE_ANGLES.x -> .y by (mBBoxHalfSize.z * E_TUNE_ANGLES.z).
-    const VehicleTypeRuntime* lpSteeringTypeRuntime = GetCurrentVehicleTypeRuntime();
-    const f32 lfLerp = lpSteeringTypeRuntime->GetBBoxHalfSize().mV.z * maTuning[E_TUNE_ANGLES].mV.z;
-    const f32 lfMaxSteering = maTuning[E_TUNE_ANGLES].mV.x
-                              + (maTuning[E_TUNE_ANGLES].mV.y - maTuning[E_TUNE_ANGLES].mV.x) * lfLerp;
+    // 0x8291C988..0x8291C9F0: the roll follows the steering and the speed, filtered over the step.
+    const VecFloat lfOldRoll = lPitch_Roll_Steering_WheelRot.GetY();
+    VecFloat lfDesiredRoll = rw::math::vpu::Clamp(lfSinTheta * rw::math::vpu::GetVecFloat_Two(),
+                                                  rw::math::vpu::GetVecFloat_NegativeOne(), rw::math::vpu::GetVecFloat_One());
+    lfDesiredRoll = rw::math::vpu::Clamp(lfDesiredRoll * (lfNewSpeed * VecFloat(mTuneFilters[0])),
+                                         rw::math::vpu::GetVecFloat_NegativeOne(), rw::math::vpu::GetVecFloat_One());
+    lfDesiredRoll = lfDesiredRoll * VecFloat(mTuneFilters[1]);
+    lPitch_Roll_Steering_WheelRot.SetY(lfOldRoll + (lfDesiredRoll - lfOldRoll) * VecFloat(mTuneFilters[2]));
 
-    const f32 lfSinTheta =
-        ClampF(lfOldSteering + lfSteeringDelta, -lfMaxSteering, lfMaxSteering);
-    lPitch_Roll_Steering_WheelRot.mV.z = lfSinTheta;
+    lPitch_Roll_Steering_WheelRot.SetX(rw::math::vpu::Clamp(VecFloat(lPitch_Roll_Steering_WheelRot.GetX()), -lfMaxPitch, lfMaxPitch));
 
-    // 0x8291C930..0x8291C9CC: cos from sqrt(1 - sin^2), then the heading rebuilt in XZ.
-    const f32 lfCosTheta = std::sqrt(1.0f - (lfSinTheta * lfSinTheta));
-    lNewDirection.mV.x = (lAt.mV.x * lfCosTheta) - (lAt.mV.z * lfSinTheta);
-    lNewDirection.mV.z = (lAt.mV.x * lfSinTheta) + (lAt.mV.z * lfCosTheta);
+    UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(lNewDirection), 1452, "RwMath::IsValid( lNewDirection )");
+    UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(lfDistanceToMove), 1453, "RwMath::IsValid( lfDistanceToMove )");
 
-    // 0x8291C988..0x8291C9F0: roll. Steering doubled and clamped, scaled by
-    // newSpeed * E_TUNE_FILTERS.x and clamped again, weighted by E_TUNE_FILTERS.y, then
-    // filtered toward the old roll by E_TUNE_FILTERS.z.
-    const f32 lfDesiredRoll0 = ClampF(lfSinTheta * 2.0f, -1.0f, 1.0f);
-    const f32 lfDesiredRoll1 =
-        ClampF(lfDesiredRoll0 * (lfNewSpeed * maTuning[E_TUNE_FILTERS].mV.x), -1.0f, 1.0f);
-    const f32 lfDesiredRoll = lfDesiredRoll1 * maTuning[E_TUNE_FILTERS].mV.y;
-    const f32 lfOldRoll = lPitch_Roll_Steering_WheelRot.mV.y;
-    lPitch_Roll_Steering_WheelRot.mV.y =
-        lfOldRoll + (lfDesiredRoll - lfOldRoll) * maTuning[E_TUNE_FILTERS].mV.z;
-
-    // 0x8291CA18..0x8291CA24: pitch is only re-clamped. The ship computes no desired pitch;
-    // ParamTransform::GetSpeed feeds the stopped test above instead.
-    lPitch_Roll_Steering_WheelRot.mV.x =
-        ClampF(lPitch_Roll_Steering_WheelRot.mV.x, -lfPitchFactor, lfPitchFactor);
-
-    CGS_ASSERT(rw::math::vpu::IsValid(lNewDirection), "RwMath::IsValid( lNewDirection )");
-    CGS_ASSERT(lfDistanceToMove == lfDistanceToMove, "RwMath::IsValid( lfDistanceToMove )");
-
-    // 0x8291CB50..0x8291CB98: seat both axles. The vsel pair holds both when lbStopped.
-    if (!lbStopped)
-    {
-        const Vector3 lFrontAxleDiff = lNewDirection * lfDistanceToMove;
-        const Vector3 lBackAxlePos = lVehicleTransform.Pos() + (lAt * lfBackAxleOffset);
-
-        lpVehicleAxles->mFrontAxle.mPosAndWheelRadius.SetVector3(lOldFrontAxlePos + lFrontAxleDiff);
-        lpVehicleAxles->mBackAxle.mPosAndWheelRadius.SetVector3(lBackAxlePos);
-    }
+    // 0x8291CB50..0x8291CBB0: a stopped vehicle keeps both axles.
+    const Vector3 lBackAxlePos = rw::math::vpu::Select(lbStopped, lpVehicleAxles->mBackAxle.mPosAndWheelRadius.GetVector3(),
+                                                       lOldPos + lOldAt * lfBackAxleOffset);
+    const Vector3 lFrontAxlePos = rw::math::vpu::Select(lbStopped, lpVehicleAxles->mFrontAxle.mPosAndWheelRadius.GetVector3(),
+                                                        lpVehicleAxles->mFrontAxle.mPosAndWheelRadius.GetVector3() + lNewDirection * lfDistanceToMove);
+    lpVehicleAxles->mFrontAxle.mPosAndWheelRadius.SetVector3(lFrontAxlePos);
+    lpVehicleAxles->mBackAxle.mPosAndWheelRadius.SetVector3(lBackAxlePos);
+    lpVehicleAxles->mFrontAxle.mUpAndDebug.SetPlus(rw::math::vpu::GetVecFloat_Zero());
+    lpVehicleAxles->mBackAxle.mUpAndDebug.SetPlus(rw::math::vpu::GetVecFloat_Zero());
 
     if (!lbPartialUpdate)
     {
         PlaceVehicleOnRoad();
     }
 
-    // Console streams "Stupidly small/large wheels on traffic vehicle: <r>".
-    const f32 lfWheelRadius = lpVehicleAxles->mFrontAxle.mPosAndWheelRadius.GetPlus();
-    CGS_ASSERT(lfWheelRadius > KF_MIN_SANE_WHEEL_RADIUS, "Stupidly small wheels on traffic vehicle");
-    CGS_ASSERT(lfWheelRadius < KF_MAX_SANE_WHEEL_RADIUS, "Stupidly large wheels on traffic vehicle");
+    CGS_ASSERT_STREAM_AT(lpVehicleAxles->mFrontAxle.mPosAndWheelRadius.GetPlus() > 0.1f,
+                         "Stupidly small wheels on traffic vehicle: " << lpVehicleAxles->mFrontAxle.mPosAndWheelRadius.GetPlus().GetFloat(),
+                         UPDATEVEHICLESJOB_CPP, 1483);
+    CGS_ASSERT_STREAM_AT(lpVehicleAxles->mFrontAxle.mPosAndWheelRadius.GetPlus() < 2.0f,
+                         "Stupidly large wheels on traffic vehicle: " << lpVehicleAxles->mFrontAxle.mPosAndWheelRadius.GetPlus().GetFloat(),
+                         UPDATEVEHICLESJOB_CPP, 1484);
 
-    // 0x8291CDF8..0x8291CE0C: distance over radius, wrapped once at E_TUNE_LIMITS.y (2*pi).
-    const f32 lfNewRotationUnclamped =
-        lPitch_Roll_Steering_WheelRot.mV.w + (lfDistanceToMove / lfWheelRadius);
-    const f32 lfTwoPi = maTuning[E_TUNE_LIMITS].mV.y;
-    lPitch_Roll_Steering_WheelRot.mV.w = lfNewRotationUnclamped > lfTwoPi
-                                          ? lfNewRotationUnclamped - lfTwoPi
-                                          : lfNewRotationUnclamped;
+    // 0x8291CDF8..0x8291CE0C: the wheels turn by distance over radius, wrapped once at TWO_PI.
+    VecFloat lfWheelRot = lPitch_Roll_Steering_WheelRot.GetW()
+                          + lfDistanceToMove * rw::math::vpu::ReciprocalFast(lpVehicleAxles->mFrontAxle.mPosAndWheelRadius.GetPlus());
+    lfWheelRot = rw::math::vpu::Select(rw::math::vpu::CompGreaterThan(lfWheelRot, VecFloat(mTuneLimits[1])),
+                                       lfWheelRot - VecFloat(mTuneLimits[1]), lfWheelRot);
+    lPitch_Roll_Steering_WheelRot.SetW(lfWheelRot);
 
-    // 0x8291CE14..0x8291CE30: rebuild and publish. lOldUp is the pre-move Up row (v111).
-    const Vector3 lOldUp = lVehicleTransform.Up();
     lpVehicle->UpdateMatrix(lpVehicleAxles, lVehicleTransform, lpVehicleTypeRuntime, lOldUp);
     SetCurrentVehicleTransform(lVehicleTransform);
     lpVehicle->SetPitch_Roll_Steering_WheelRot(lPitch_Roll_Steering_WheelRot);

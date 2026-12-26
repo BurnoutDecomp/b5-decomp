@@ -54,36 +54,6 @@ namespace BrnTraffic
 class UpdateVehiclesJob
 {
 public:
-    // The four envelope sets Initialise @0x82919AD0 Constructs at console +0xA0/+0xE0/+0x120/
-    // +0x160 and fills with 4/3/2/1 envelopes. Set roles come from which input each one scores
-    // in ProcessSwervingRules @0x82918828 (set 2 <- v1 = signed distance, set 0 <- v2 = closing
-    // speed) and are corroborated by the corner values and by the CalcScore gate @0x8291D0AC.
-    enum SwerveEnvelopeSet
-    {
-        E_SWERVE_ENVELOPES_CLOSING_SPEED = 0,
-        E_SWERVE_ENVELOPES_LANE_POS      = 1,
-        E_SWERVE_ENVELOPES_DISTANCE      = 2,
-        E_SWERVE_ENVELOPES_ANGLE         = 3,
-        E_SWERVE_ENVELOPE_SETS_COUNT     = 4
-    };
-
-    // The eight tuning Vector4s Initialise builds at console +0x1A0..+0x210. They are read
-    // lane-wise (lvsl/vperm) by MoveToTarget, CalcTargetPos, CalcSwerveAmount,
-    // FindInterestingRaceCar and UpdateSwerveState; the lane values are recovered in
-    // BrnUpdateVehiclesJob.cpp beside the seeding code.
-    enum TuningVector
-    {
-        E_TUNE_LIMITS       = 0,   // +0x1A0 { MAX_FLOAT, KF_TWO_PI, 4.0, 0.1 }
-        E_TUNE_SWERVE       = 1,   // +0x1B0 { 1.25, 0.5, 2.0, 2.0 }
-        E_TUNE_LANE         = 2,   // +0x1C0 { 2.5, 0.4, 4.5, 0.0 }
-        E_TUNE_ANGLES       = 3,   // +0x1D0 { sin 10deg, sin 35deg, 0.2, 0.025 }
-        E_TUNE_LANE_CENTRE  = 4,   // +0x1E0 { 0.7, 0.9, 0.25, 1.3 }
-        E_TUNE_FILTERS      = 5,   // +0x1F0 { recip roll speed min, -0.1, dt*dt*360, 0.2 }
-        E_TUNE_TIME         = 6,   // +0x200 { 0.95, 0.05, mfSimTimeStep, mfSimTimeSinceLastDecision }
-        E_TUNE_MOVE         = 7,   // +0x210 { 0.15, 0.0, 0.125, 15.0 }
-        E_TUNE_VECTOR_COUNT = 8
-    };
-
     // ARTIST 0x8291DCC8 receives the workspace in r5.
     void Execute(UpdateVehiclesJobParams* lpParams, void* lpWorkspace);
 
@@ -95,6 +65,9 @@ public:
     const Param* GetCurrentParam() const;
     const ParamPlan* GetCurrentParamPlan(u32 luPlan) const;
     const ParamTransform* GetCurrentParamTransform() const;
+
+    // Inline accessor without an ARTIST symbol: FindInterestingRaceCar reloads both pointers at each of its seven uses.
+    const RaceCarStateData* GetRaceCarState() const { return mpParams->mpRaceCarState; }
 
     // @0x82917E78 (:230) and its const overload @0x82917FD8 (:244), which IDA leaves unnamed
     // as sub_82917FD8.
@@ -117,7 +90,7 @@ public:
     void UpdateVehicle();                                 // @0x8291D810 (:633)
 
     // @0x8291B258 (:796). Five out-parameters in r4..r8, in the console's register order.
-    // Returns false (and seeds lrfOutDistanceSq with E_TUNE_LIMITS.x == MAX_FLOAT) when the
+    // Returns false (and seeds lrfOutDistanceSq with mTuneLimits.x == MAX_FLOAT) when the
     // cached race-car list is empty.
     bool FindInterestingRaceCar(Vector3& lrOutPosition,
                                 Vector3& lrOutLinearVelocity,
@@ -127,27 +100,27 @@ public:
 
     // @0x8291CF18 (:826/:827). The bool out-parameter names are the console's baked assert
     // strings; they arrive in r4 / r5 with the four vectors in v1..v4.
-    VecFloat CalcSwerveAmount(Vector3 lRaceCarPosition,
-                              Vector3 lRaceCarVelocity,
-                              Vector3 lRaceCarDirection,
-                              VecFloat lfRaceCarSpeed,
-                              bool* lpbOutIsExtreme,
-                              bool* lpbOutIsNormalPhysical);
+    f32 CalcSwerveAmount(Vector3 lRaceCarPosition,
+                         Vector3 lRaceCarVelocity,
+                         Vector3 lRaceCarDirection,
+                         VecFloat lfRaceCarSpeed,
+                         bool* lpbOutIsExtreme,
+                         bool* lpbOutIsNormalPhysical) const;
 
     // @0x8291B508 (:996).
     f32 GetObjectEstimatedDistanceToLaneCenterAccordingToParam(Vector3 lObjectPos,
                                                                     Vector3& lrOutPredictedPos) const;
 
     // @0x82918748 (:1081). r4 is a TWO-element output array; r5 / r6 are the two bools; the
-    // four scores arrive in v1..v4 and are matched to maSwerveEnvelopes[2], [0], [1], [3] in
-    // that order (0x8291880C..0x82918888).
+    // four scores arrive in v1..v4 and are matched to the distance, closing speed, lane position
+    // and angle envelopes (0x8291880C..0x82918888).
     void ProcessSwervingRules(VecFloat* lpafOutputs,
-                              bool lbIsExtremeSwerving,
-                              bool lbAllowsHardcoreSwerving,
                               VecFloat lfDistance,
                               VecFloat lfClosingSpeed,
                               VecFloat lfLanePos,
-                              VecFloat lfAngleDot) const;
+                              VecFloat lfAngleDot,
+                              bool lbIsExtremeSwerving,
+                              bool lbAllowsHardcoreSwerving) const;
 
     // @0x8291B870 (:1123/:1124). The race-car position arrives in v1, the two out-parameters
     // in r4 / r5; both names are baked assert strings.
@@ -156,7 +129,7 @@ public:
                            bool* lpbUpdatedExtremeSwerve);
 
     // @0x8291A5E0 (:1283). lfSwerve arrives in v1.
-    void CalcTargetPos(VecFloat lfSwerve, Vector3& lrOutTargetPos, bool lbPartialUpdate) const;
+    void CalcTargetPos(VecFloat lfSwerve, Vector3& lrOutTargetPos, bool lbIsSwerving) const;
 
     // @0x8291BEE0 (:1341). Bodied on its own in BrnUpdateVehiclesJob_MoveToTarget.cpp.
     // lTargetPos arrives in v1, lbPartialUpdate in r4.
@@ -167,9 +140,7 @@ public:
     // @0x8291CE48 (:1668). GATED -- no reader of GetNewPhysicalRequests() exists yet.
     void RequestNewPhysicalVehicle(u16 luVehicle, PhysicalReason leReason, CgsSceneManager::EntityId lTargetEntityId);
 
-    // @0x8291A8C0 (:approx 700). EXPORT HOLE -- no per-function JSON exists at that address
-    // (the export set jumps 0x8291A5E0 -> 0x8291AC60). Declared so UpdateVehicle can name its
-    // gate; the body logs and returns.
+    // @0x8291A8C0 (:1625).
     void UpdateEffects(const Param* lpParam);
 
     // @0x829179A8 (368 B). Four arguments after `this` (r4 lpHull, r5 lpSection, r6 the hull index, r7 the section
@@ -189,8 +160,20 @@ private:
     Matrix44Affine            mCurrentVehicleTransform;     // +0x020
     CgsNumeric::Random        mEffectRand;                  // +0x060
     u8                        muEffectTickRate;             // +0x090
-    FuzzyEnvelopeSet4         maSwerveEnvelopes[E_SWERVE_ENVELOPE_SETS_COUNT]; // +0x0A0
-    Vector4                   maTuning[E_TUNE_VECTOR_COUNT];                   // +0x1A0
+    // Each envelope set scores one input of ProcessSwervingRules @0x82918748 (0x8291880C..0x82918888).
+    FuzzyEnvelopeSet4         mClosingSpeedEnvelopes;       // +0x0A0
+    FuzzyEnvelopeSet4         mLanePosEnvelopes;            // +0x0E0
+    FuzzyEnvelopeSet4         mDistanceEnvelopes;           // +0x120
+    FuzzyEnvelopeSet4         mAngleEnvelopes;              // +0x160
+    // The constants Initialise packs into vectors (0x8291A070..0x8291A1BC); every reader takes one lane by index.
+    Vector4                   mTuneLimits;                  // +0x1A0 { MAX_FLOAT, TWO_PI, 4.0, 0.1 }
+    Vector4                   mTuneSwerve;                  // +0x1B0 { 1.25, 0.5, 2.0, 2.0 }
+    Vector4                   mTuneLane;                    // +0x1C0 { 2.5, 0.4, 4.5, 0.0 }
+    Vector4                   mTuneAngles;                  // +0x1D0 { sin 10deg, sin 35deg, 0.2, 0.025 }
+    Vector4                   mTuneLaneCentre;              // +0x1E0 { 0.7, 0.9, 0.25, 1.3 }
+    Vector4                   mTuneFilters;                 // +0x1F0 { recip roll speed min, -0.1, dt*dt*360, 0.2 }
+    Vector4                   mTuneTime;                    // +0x200 { 0.95, 0.05, mfSimTimeStep, mfSimTimeSinceLastDecision }
+    Vector4                   mTuneMove;                    // +0x210 { 0.15, 0.0, 0.125, 15.0 }
 };
 
 } // namespace BrnTraffic

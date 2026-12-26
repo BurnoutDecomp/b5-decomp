@@ -330,9 +330,11 @@ public:
     Vector3  GetRight() const;                                 // 0x827126A0
     Vector3  CalcUp() const;                                   // 0x82712770
     VecFloat GetSpeed() const;                                 // 0x827128E0
-    // PARK: no ARTIST symbol and no caller in the traffic function set, so there is no
-    // attested body. Declaration only.
-    Vector3  GetLerpedPositionAcross(VecFloat lfAcross) const;
+    // Inlined in UpdateVehiclesJob::CalcTargetPos (0x8291A898..0x8291A8A8): the two members are read without an assert.
+    Vector3  GetLerpedPositionAcross(VecFloat lfAcross) const
+    {
+        return mLerpedPosAndSpeed.GetVector3() + mRight * lfAcross;
+    }
     void     UpdateLerpedPosition(VecFloat lfSimTimeStep);     // 0x82712968
     void     Construct();                                      // 0x82751AF8
     void     Initialise(Vector3 lPos, Vector3 lDir, Vector3 lRight, VecFloat lfSpeed); // 0x82712BA8

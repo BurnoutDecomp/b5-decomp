@@ -11,22 +11,22 @@
 //   NOT(a)   = 1 - a      (vsubfp of the broadcast 1.0 produced by vspltisw/vcfsx)
 
 #include "BrnCommonTypes.h"                  // VecFloat
-#include "rw/math/vpu/vector4_operation.h"   // Min / Max / operator- / GetVector4_One
+#include "rw/math/vpu/vector4_operation.h"   // Min / Max / operator- / GetVecFloat_One
 
 namespace BrnTraffic
 {
-    inline VecFloat FuzzyAND(VecFloat lLhs, VecFloat lRhs)
+    inline VecFloat FuzzyAND(VecFloat lfA, VecFloat lfB)
     {
-        return VecFloat(__vminfp(lLhs.GetVector(), lRhs.GetVector()));
+        return rw::math::vpu::Min(lfA, lfB);
     }
 
-    inline VecFloat FuzzyOR(VecFloat lLhs, VecFloat lRhs)
+    inline VecFloat FuzzyOR(VecFloat lfA, VecFloat lfB)
     {
-        return VecFloat(__vmaxfp(lLhs.GetVector(), lRhs.GetVector()));
+        return rw::math::vpu::Max(lfA, lfB);
     }
 
-    inline VecFloat FuzzyNOT(VecFloat lValue)
+    inline VecFloat FuzzyNOT(VecFloat lfA)
     {
-        return VecFloat(__vsubfp(rw::math::vpu::GetVecFloat_One().GetVector(), lValue.GetVector()));
+        return rw::math::vpu::GetVecFloat_One() - lfA;
     }
 }

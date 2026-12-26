@@ -4,23 +4,51 @@
 // ============================================================================
 // BrnTrafficMathsUtils.h -- OWNING HEADER.
 //
-// The traffic module's small geometry helpers: free functions in namespace BrnTraffic, all
-// inline on the console, so none appears in the ARTIST ledger.
-//
-// The file lands DECLARED-ONLY, in the exact DWARF shape, the same convention this directory
-// uses for LaneRung::EndianSwap. `GetLineLineIntersectionParamXZ` appears nowhere in the DWARF, which
-// instead names two functions at lines :80 and :191, so the ship file is at least 191 lines. Vector2
-// operations (Normalize, operator-, IsSimilar) are not carried by this tree's vector2_operation.h.
+// The traffic module's small geometry helpers: free functions in namespace BrnTraffic. DWARF names the two at
+// lines :80 and :191; GetLineLineIntersectionParamXZ is ARTIST's (0x8291AC60), its asserts at lines 44..67.
 // ============================================================================
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"
+#include "rw/math/vpu/vector2_operation.h"   // Dot, Normalize, IsValid (Vector2)
 #include "rw/math/vpu/vector3_operation.h"   // Dot, operator-, operator*
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#define CGS_ARTIST_BRNTRAFFICMATHSUTILS_FILE "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficMathsUtils.h"
 
 #include <cmath>   // std::sqrt
 
 namespace BrnTraffic
 {
+    // ARTIST 0x8291AC60: how far along line A (from its point, on the XZ plane) it meets line B; MAX_FLOAT for parallel lines.
+    inline f32 GetLineLineIntersectionParamXZ(Vector3 lLineADir,
+                                              Vector3 lLineAPos,
+                                              Vector3 lLineBDir,
+                                              Vector3 lLineBPos)
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lLineADir), "RwMath::IsValid( lLineADir )", CGS_ARTIST_BRNTRAFFICMATHSUTILS_FILE, 44);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lLineBDir), "RwMath::IsValid( lLineBDir )", CGS_ARTIST_BRNTRAFFICMATHSUTILS_FILE, 45);
+
+        Vector2 lLineADirXZ(lLineADir.GetX(), lLineADir.GetZ());
+        Vector2 lLineBDirXZPerp(-lLineBDir.GetZ(), lLineBDir.GetX());
+        const Vector2 lLineAPosXZ(lLineAPos.GetX(), lLineAPos.GetZ());
+        const Vector2 lLineBPosXZ(lLineBPos.GetX(), lLineBPos.GetZ());
+
+        if (rw::math::vpu::IsSimilar(rw::math::vpu::Dot(lLineADirXZ, lLineBDirXZPerp), 0.0f))
+        {
+            return rw::math::fpu::MAX_FLOAT;
+        }
+
+        lLineADirXZ = rw::math::vpu::Normalize(lLineADirXZ);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lLineADirXZ), "RwMath::IsValid( lLineADirXZ )", CGS_ARTIST_BRNTRAFFICMATHSUTILS_FILE, 61);
+        lLineBDirXZPerp = rw::math::vpu::Normalize(lLineBDirXZPerp);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lLineBDirXZPerp), "RwMath::IsValid( lLineBDirXZPerp )", CGS_ARTIST_BRNTRAFFICMATHSUTILS_FILE, 63);
+
+        const VecFloat lfIntersection = rw::math::vpu::Dot(lLineBPosXZ - lLineAPosXZ, lLineBDirXZPerp)
+                                        / rw::math::vpu::Dot(lLineADirXZ, lLineBDirXZPerp);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lfIntersection), "RwMath::IsValid( lfIntersection )", CGS_ARTIST_BRNTRAFFICMATHSUTILS_FILE, 67);
+        return lfIntersection.GetFloat();
+    }
+
     // DWARF BrnTrafficMathsUtils.h:80; out-of-line body @0x82714768 (called by
     // UpdateParam_CheckIfNeedToSlow @0x82738948 and by 0x82717110). PARAMETER ORDER is the
     // asm's v1..v6, which corrects this header's earlier guess.

@@ -6,27 +6,20 @@
 // divergence. Every member offset comes from the raw assembly listing, never from the pseudocode
 // (Hex-Rays renders this class's member reads in two incompatible index forms inside
 // MoveToNextVehicle alone).
-//
-// PARTIAL. Gated legs, each with its blocker:
-//   UpdateEffects                                          @0x8291A8C0  EXPORT HOLE
-//   CalcSwerveAmount's intersection refinement             @0x8291D644  needs
-//     BrnTraffic::GetLineLineIntersectionParamXZ @0x8291AC60 (BrnTrafficMathsUtils.h, not ours)
-//   UpdateVehicle's partial-update latch into Vehicle+4    @0x8291D9E4  needs a Vehicle
-//     accessor for muSpecies bit 7 (BrnTrafficVehicle.h, not ours)
-//   (RequestNewPhysicalVehicle @0x8291CE48 is LIVE: SendPhysicalRequests @0x8274C510
-//    drains the lists it fills.)
 
 // ARTIST runs this object's header constants in the order BrnVehicleConstants.h (0x82CD3AC8 / 3AD0: BrnWorldSharedConstants.h
 // :83/:84, the vehicle constants), BrnTrafficConstants.h (3AD4..3ADC), BrnTrafficTweakConstants.h (3AE0..3B24), Wheel.h (3B28..),
 // the scene-manager, engine and vehicle-physics headers (3B38..3B68), then BrnTrafficVehicle.h (3B6C); the includes below
 // reproduce that order (crtcheck 0x82CD3AC8-0x82CD3B6C).
 #include "GameShared/Jobs/CgsJobAssert.h"   // first: the headers below assert in the job form
+#define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"   // 0x8208C644
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
 #include "GameSource/Jobs/Traffic/BrnUpdateVehiclesJob.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficMathsUtils.h"   // GetLineLineIntersectionParamXZ
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameSource/Jobs/Traffic/BrnTrafficSwerveWatch.h"   // [DIAG] the swerve witness
@@ -35,12 +28,12 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficStaticParam.h"   // KU_INVALID_HULL
 #include "SharedClasses/Traffic/BrnTrafficSharedConstants.h"
+#include "SharedClasses/Traffic/BrnTrafficFuzzyLogic.h"   // FuzzyAND
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include "rw/math/vpu/vector3_operation.h"
 #include "rw/math/vpu/vector4_operation.h"
 
 #include <cmath>
-#include <cstdlib>   // getenv (the BRN_TRAFFIC_DIAG probe)
 
 // The job-side assertion of this unit, as ARTIST expands it (GetHull 0x829177CC..0x82917820): PrintStringed(file, 0, line,
 // message) and the MSR[SE] break of CgsJobAssertBuffer.h, twice, then on with the function.
@@ -72,44 +65,9 @@ SwerveWatch gSwerveWatch = { 0.0f, 0.0f, 0.0f, -1, -1, 0u, 0u, 0u,
 
 namespace
 {
-
-
-    // The consumer this waited for is
-    // TrafficEntityModule::SendPhysicalRequests @0x8274C510 (_wT3_01.cpp), live in
-    // PrePhysicsUpdate's RUNNING arm; it drains the same lists and clears them each frame.
-    // The knob itself is kept as the one-line kill switch for the whole promotion chain.
+    // The kill switch of the promotion chain: TrafficEntityModule::SendPhysicalRequests @0x8274C510 drains the lists the job
+    // fills and clears them each frame.
     const bool KB_T2_ALLOW_PHYSICAL_PROMOTION = true;
-
-    // ---- console rodata, dumped out of BURNOUT_X360_ARTIST.XEX.i64 -----------------------
-    // Initialise's envelope corners. Every one is a plain .rdata float; the module-side twin
-    // Fuzzy::FuzzyBehaviourLogic::ResetToDefaults @0x8275D500 reads the same pool.
-
-    // Initialise's eight tuning vectors, lane by lane.
-    // (Initialise's other seed, flt_831BBC1C read at 0x8291A13C, is this unit's own BrnTrafficTweakConstants.h
-    // KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs: 1 / 10 mph in m/s, set by the initialiser 0x82C71640, slot 0x82CD3B00.)
-
-    // Initialise @0x82919B84: (u8)(mfSimTimeStep * 5000.0f), the effect-rand tick rate.
-
-    // UpdateVehicle @0x8291D810: the squared distance from mBehaviourCentre past which a
-    // vehicle updates in PARTIAL mode. flt_82F36B40 == 22500 == 150 m squared.
-
-    // The default race-car direction FindInterestingRaceCar seeds (unk_82181520 == unit Z).
-    inline Vector3 UnitZ() { { const Vector3 lResult(0.0f, 0.0f, 1.0f); return lResult; } }
-    inline Vector3 ZeroV3() { { const Vector3 lResult(0.0f, 0.0f, 0.0f); return lResult; } }
-    inline bool IsValidF(f32 lfValue) { return lfValue == lfValue; }
-
-    inline f32 ClampF(f32 lfValue, f32 lfMin, f32 lfMax)
-    {
-        return lfValue < lfMin ? lfMin : (lfValue > lfMax ? lfMax : lfValue);
-    }
-
-    // rw::math::fpu::Sgn @0x8291D278 / 0x8291B9CC: fsel pair, so exact zero gives zero.
-    inline f32 SgnF(f32 lfValue)
-    {
-        return lfValue == 0.0f ? 0.0f : (lfValue >= 0.0f ? 1.0f : -1.0f);
-    }
-
-    // CalcSwerveAmount @0x8291D384 / UpdateSwerveState @0x8291BAC4..0x8291BE60 rodata.
 }
 
 // ---------------------------------------------------------------------------------------
@@ -253,61 +211,57 @@ void UpdateVehiclesJob::Initialise(UpdateVehiclesJobParams* lpParams)
     // 0x82919B9C: the 6x ld/std copy of the 48-byte Random.
     mEffectRand = lpParams->mEffectRand;
 
-    maSwerveEnvelopes[E_SWERVE_ENVELOPES_CLOSING_SPEED].Construct();
-    maSwerveEnvelopes[E_SWERVE_ENVELOPES_LANE_POS].Construct();
-    maSwerveEnvelopes[E_SWERVE_ENVELOPES_DISTANCE].Construct();
-    maSwerveEnvelopes[E_SWERVE_ENVELOPES_ANGLE].Construct();
+    mClosingSpeedEnvelopes.Construct();
+    mLanePosEnvelopes.Construct();
+    mDistanceEnvelopes.Construct();
+    mAngleEnvelopes.Construct();
 
     // 0x82919BE0..0x82919FEC. SetEnvelope(index, attackStart, attackStop, decayStart,
     // decayStop) -- the four scalars arrive splatted in v1..v4 in that order.
     // 0x82919C48/0x82919CB4/0x82919D20/0x82919D8C -- all four r3 = r29 = this+0xA0 (set 0).
-    FuzzyEnvelopeSet4& lrClosingSpeed = maSwerveEnvelopes[E_SWERVE_ENVELOPES_CLOSING_SPEED];
-    lrClosingSpeed.SetEnvelope(0, -1000.1f /* 0x820C26D4 */, -1000.0f /* 0x8200D4F8 */, -4.0f, -3.0f);
-    lrClosingSpeed.SetEnvelope(1, -3.5f, -2.0f, -0.5f, 0.5f);
-    lrClosingSpeed.SetEnvelope(2, 0.0f /* 0x82001CC0 */, 3.0f /* 0x82004270 */, 1000.0f /* 0x82009E10 */, 1000.1f /* 0x820C26D0 */);
-    lrClosingSpeed.SetEnvelope(3, 10.0f /* 0x82004A20 */, 20.0f /* 0x820054CC */, 75.0f /* 0x82019A30 */, 95.0f /* 0x8200A030 */);
+    mClosingSpeedEnvelopes.SetEnvelope(0, -1000.1f /* 0x820C26D4 */, -1000.0f /* 0x8200D4F8 */, -4.0f, -3.0f);
+    mClosingSpeedEnvelopes.SetEnvelope(1, -3.5f, -2.0f, -0.5f, 0.5f);
+    mClosingSpeedEnvelopes.SetEnvelope(2, 0.0f /* 0x82001CC0 */, 3.0f /* 0x82004270 */, 1000.0f /* 0x82009E10 */, 1000.1f /* 0x820C26D0 */);
+    mClosingSpeedEnvelopes.SetEnvelope(3, 10.0f /* 0x82004A20 */, 20.0f /* 0x820054CC */, 75.0f /* 0x82019A30 */, 95.0f /* 0x8200A030 */);
 
-    FuzzyEnvelopeSet4& lrLanePos = maSwerveEnvelopes[E_SWERVE_ENVELOPES_LANE_POS];
-    lrLanePos.SetEnvelope(0, -2.5f, -1.5f, 1.5f, 2.5f);
-    lrLanePos.SetEnvelope(1, -8.5f, -7.0f, 7.0f, 8.5f);
-    lrLanePos.SetEnvelope(2, -3.5f, -2.0f, 2.0f, 3.5f);
+    mLanePosEnvelopes.SetEnvelope(0, -2.5f, -1.5f, 1.5f, 2.5f);
+    mLanePosEnvelopes.SetEnvelope(1, -8.5f, -7.0f, 7.0f, 8.5f);
+    mLanePosEnvelopes.SetEnvelope(2, -3.5f, -2.0f, 2.0f, 3.5f);
 
     // 0x82919F24/0x82919F80 -- both r3 = r27 = this+0x120 (set 2). Envelope 0 is the whole
     // swerve gate CalcSwerveAmount tests at 0x8291D16C.
-    FuzzyEnvelopeSet4& lrDistance = maSwerveEnvelopes[E_SWERVE_ENVELOPES_DISTANCE];
-    lrDistance.SetEnvelope(0, -25.0f, -15.0f, 80.0f, 110.0f);
-    lrDistance.SetEnvelope(1, -3.0f, 0.0f /* 0x82001CC0 */, 50.0f, 65.0f);
+    mDistanceEnvelopes.SetEnvelope(0, -25.0f, -15.0f, 80.0f, 110.0f);
+    mDistanceEnvelopes.SetEnvelope(1, -3.0f, 0.0f /* 0x82001CC0 */, 50.0f, 65.0f);
 
-    maSwerveEnvelopes[E_SWERVE_ENVELOPES_ANGLE]
+    mAngleEnvelopes
         .SetEnvelope(0, -10.0f, -1.0f, -0.96499997f, -0.90600002f);
 
-    // 0x8291A070..0x8291A1BC -- the eight tuning vectors, built in three stack blocks and
-    // stored at console +0x1A0..+0x210.
-    maTuning[E_TUNE_LIMITS] = Vector4( rw::math::fpu::MAX_FLOAT, rw::math::fpu::TWO_PI, 4.0f /* 0x82004EF4 */, 0.1f /* 0x82004014 */ );
-    maTuning[E_TUNE_SWERVE] = Vector4( 1.25f /* 0x820092CC */, 0.5f /* 0x82001DA0 */,
+    // 0x8291A070..0x8291A1BC -- the eight tuning vectors, built in three stack blocks.
+    mTuneLimits = Vector4( rw::math::fpu::MAX_FLOAT, rw::math::fpu::TWO_PI, 4.0f /* 0x82004EF4 */, 0.1f /* 0x82004014 */ );
+    mTuneSwerve = Vector4( 1.25f /* 0x820092CC */, 0.5f /* 0x82001DA0 */,
                                      KF_VEHICLE_OPTIMAL_DISTANCE_FROM_TARGET_lhs, KF_VEHICLE_SPEED_BALANCE_FACTOR_lhs );
-    maTuning[E_TUNE_LANE] = Vector4( KF_VEHICLE_DIRECTION_DAMPING_FACTOR_lhs, KF_VEHICLE_MIN_DISTANCE_TO_MOVE_lhs, KF_APPROX_LANE_WIDTH_lhs, 0.0f /* 0x82001CC0 */ );
+    mTuneLane = Vector4( KF_VEHICLE_DIRECTION_DAMPING_FACTOR_lhs, KF_VEHICLE_MIN_DISTANCE_TO_MOVE_lhs, KF_APPROX_LANE_WIDTH_lhs, 0.0f /* 0x82001CC0 */ );
 
     // 0x8291A088/0x8291A09C: two runtime sin() calls on the 35 deg / 10 deg doubles.
-    maTuning[E_TUNE_ANGLES] = Vector4( static_cast<f32>(std::sin(0.17453292f /* 0x8200D500 */)),
+    mTuneAngles = Vector4( static_cast<f32>(std::sin(0.17453292f /* 0x8200D500 */)),
                                      static_cast<f32>(std::sin(0.61086523f /* 0x82100D60 */)),
                                      0.2f /* 0x82004744 */, KF_VEHICLE_MAX_STEERING_DELTA_lhs );
 
-    maTuning[E_TUNE_LANE_CENTRE] = Vector4( KF_MAX_DIST_ACROSS_LANE_lhs, KF_VEHICLE_STOPLINE_SIDE_SPACE_lhs,
+    mTuneLaneCentre = Vector4( KF_MAX_DIST_ACROSS_LANE_lhs, KF_VEHICLE_STOPLINE_SIDE_SPACE_lhs,
                                      KF_VEHICLE_STOPLINE_SIDE_VARIATION_lhs,
                                      KF_VEHICLE_MAX_DIST_FROM_LANE_CENTRE_lhs );
 
     // Lane z is rebuilt from the params every Initialise: mfSimTimeStep^2 * 360.
-    maTuning[E_TUNE_FILTERS] = Vector4( KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs, KF_VEHICLE_ROLL_FACTOR_lhs,
+    mTuneFilters = Vector4( KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs, KF_VEHICLE_ROLL_FACTOR_lhs,
                                      mpParams->mfSimTimeStep * mpParams->mfSimTimeStep
                                      * KF_VEHICLE_ROLL_FILTER_lhs,
-                                     KF_VEHICLE_PITCH_RECIP_MAX_DECEL_lhs );
+                                     0.2f /* 0x82004744 */ );
 
-    maTuning[E_TUNE_TIME] = Vector4( KF_VEHICLE_PITCH_DAMPING_FACTOR_lhs, KF_VEHICLE_PITCH_SCALE_lhs,
+    mTuneTime = Vector4( KF_VEHICLE_PITCH_DAMPING_FACTOR_lhs, KF_VEHICLE_PITCH_SCALE_lhs,
                                      mpParams->mfSimTimeStep,
                                      mpParams->mfSimTimeSinceLastDecision );
 
-    maTuning[E_TUNE_MOVE] = Vector4( 0.15f /* 0x82004E58 */, 0.0f /* 0x82001CC0 */,
+    mTuneMove = Vector4( 0.15f /* 0x82004E58 */, 0.0f /* 0x82001CC0 */,
                                      0.125f /* 0x82004010 */, 15.0f /* 0x820047C4 */ );
 
     // 0x8291A198..0x8291A1B0
@@ -393,7 +347,8 @@ void UpdateVehiclesJob::Execute(UpdateVehiclesJobParams* lpParams, void* /*lpWor
 // Per-vehicle driving
 // ---------------------------------------------------------------------------------------
 
-// @0x8291D810 (:633/:634). The per-vehicle body inside TrafficEntityModule::UpdateVehicles.
+// @0x8291D810 (:633/:634). One vehicle's step: the race car it reacts to, the swerve, the target position, the move, the effects
+// and the requests to become a physical vehicle.
 void UpdateVehiclesJob::UpdateVehicle()
 {
     Vehicle* lpVehicle = GetCurrentVehicle();
@@ -402,68 +357,51 @@ void UpdateVehiclesJob::UpdateVehicle()
 
     const Param* lpParam = GetCurrentParam();
 
-    // [DIAG] NOT IN THE X360 BINARY, OFF BY DEFAULT. THE TRACK that turns the swerve camera's
-    // pictures into a measurement. Once BRN_WORLD_CAMTRAFFIC has latched its static shot on a
-    // vehicle, every frame of that ONE vehicle is logged: the present count (which is also the
-    // dumped frame's filename, bb_<present>.bmp, so a pixel and a number come from the same
-    // frame), the world position, the heading, and -- the number that matters --
-    // GetObjectEstimatedDistanceToLaneCenterAccordingToParam applied to the CAR ITSELF, i.e.
-    // how far it is from the lane centre its own param says it should be on. A swerve is that
-    // value walking away from zero and coming back. DELETE-WHEN-STABLE.
-
     if (!lpVehicle->IsPhysical())
     {
-        // Param+0x14 (mfSpeed) then Param+0x1A bit 0. Bit 0 of mxEffectAndHistoryState has
-        // no name in BrnTrafficParam.h's enum (which starts at E_HISTORY_BORN == 0x02); the
-        // asm is `lbz r11,26(param) ; clrlwi r11,r11,31`, so the raw mask stands.
-        lpVehicle->SetSpeed(VecFloat(lpParam->mfSpeed));
-        lpVehicle->SetBrakelightsOn((lpParam->mxEffectAndHistoryState & 0x01u) != 0);
+        lpVehicle->SetSpeed(lpParam->mfSpeed);
+        lpVehicle->SetBrakelightsOn((lpParam->mxEffectAndHistoryState & 0x01u) != 0);   // 0x8291D938: the bit has no name in DWARF's enum
     }
 
-    Vector3  lRaceCarPosition = ZeroV3();
-    Vector3  lRaceCarVelocity = ZeroV3();
-    Vector3  lRaceCarDirection = UnitZ();
-    VecFloat lfRaceCarSpeed = VecFloat(0.0f);
-    VecFloat lfNearestRaceCarDistSq = VecFloat(0.0f);
+    Vector3  lRaceCarPosition = rw::math::vpu::GetVector3_Zero();
+    Vector3  lRaceCarVelocity = rw::math::vpu::GetVector3_Zero();
+    Vector3  lRaceCarDirection = rw::math::vpu::GetVector3_ZAxis();
+    VecFloat lfRaceCarSpeed = rw::math::vpu::GetVecFloat_Zero();
+    VecFloat lfRaceCarDistSq = rw::math::vpu::GetVecFloat_Zero();
+    const bool lbFoundRaceCar = FindInterestingRaceCar(lRaceCarPosition, lRaceCarVelocity, lRaceCarDirection,
+                                                       lfRaceCarSpeed, lfRaceCarDistSq);
 
-    const bool lbFoundRaceCar = FindInterestingRaceCar(lRaceCarPosition, lRaceCarVelocity,
-                                                       lRaceCarDirection, lfRaceCarSpeed,
-                                                       lfNearestRaceCarDistSq);
-
-    // 0x8291D9AC..0x8291D9E0: the partial-update test, distance squared from mBehaviourCentre
-    // to this vehicle's transform Pos() against 150 m squared.
-    const Matrix44Affine lVehicleTransform = GetCurrentVehicleTransform();
-    const Vector3 lToCentre(__vsubfp(mpParams->mBehaviourCentre, lVehicleTransform.Pos().mV));
-    const bool lbPartialUpdate =
-        rw::math::vpu::MagnitudeSquared(lToCentre) >= KF_VEHICLE_PARTIAL_UPDATE_DISTANCE_SQ;
-
-    // FLAG the partial-update latch @0x8291D9E4..0x8291DA00: the console writes lbPartialUpdate
-    // into bit 0x80 of Vehicle+4 (muSpecies, low nibble is the species). muSpecies is private
-    // and BrnTrafficVehicle.h is not this cluster's file, so no accessor exists to set it.
-    // Nothing in the tree reads the bit yet. DELETE-WHEN Vehicle gains the setter.
+    bool lbPartialUpdate;
+    const f32 lfBehaviourCentreDistSq =
+        rw::math::vpu::MagnitudeSquared(Vector3(mpParams->mBehaviourCentre) - GetCurrentVehicleTransform().Pos());
+    if (lfBehaviourCentreDistSq < KF_VEHICLE_PARTIAL_UPDATE_DISTANCE_SQ)
     {
+        lbPartialUpdate = false;
+        lpVehicle->SetWasPartiallyUpdated(false);
+    }
+    else
+    {
+        lbPartialUpdate = true;
+        lpVehicle->SetWasPartiallyUpdated(true);
     }
 
     f32  lfSwerveAmount = 0.0f;
     bool lbIsExtreme = false;
     bool lbIsNormalPhysical = false;
+    bool lbIsSwerving = false;
 
     if (!lpVehicle->IsSympatheticallyCrashing())
     {
-        // 0x8291DA34..0x8291DAA8
         if (!lbPartialUpdate && mpParams->mbGameModeAllowsSwerving && lbFoundRaceCar)
         {
-            lfSwerveAmount = CalcSwerveAmount(lRaceCarPosition, lRaceCarVelocity,
-                                              lRaceCarDirection, lfRaceCarSpeed,
-                                              &lbIsExtreme, &lbIsNormalPhysical).mV.x;
+            lfSwerveAmount = CalcSwerveAmount(lRaceCarPosition, lRaceCarVelocity, lRaceCarDirection, lfRaceCarSpeed,
+                                              &lbIsExtreme, &lbIsNormalPhysical);
             UpdateSwerveState(lRaceCarPosition, &lfSwerveAmount, &lbIsExtreme);
         }
+        lbIsSwerving = lbIsExtreme || lbIsNormalPhysical;
 
-        // 0x8291DAB0: either swerve flag makes CalcTargetPos treat the car as swerving.
-        const bool lbSwerveActive = lbIsExtreme || lbIsNormalPhysical;
-
-        Vector3 lTargetPos = ZeroV3();
-        CalcTargetPos(VecFloat(lfSwerveAmount), lTargetPos, lbSwerveActive);
+        Vector3 lTargetPos;
+        CalcTargetPos(lfSwerveAmount, lTargetPos, lbIsSwerving);
         lpVehicle->SetTargetPos(lTargetPos);
 
         if (!lpVehicle->IsPhysical())
@@ -472,22 +410,18 @@ void UpdateVehiclesJob::UpdateVehicle()
 
             if (!mpParams->mbDEBUGStopTrafficMoving)
             {
-                // 0x8291DA?? -- promote to a physical car when the swerve state says so.
-                // miLocalPlayerIndex == -1 means there is no local player to target.
-                const s8 liLocalPlayer = mpParams->miLocalPlayerIndex;
-                if (lbIsExtreme && liLocalPlayer != -1)
+                // The target of both requests is the local player's car (entity type 1).
+                if (lbIsExtreme && mpParams->miLocalPlayerIndex != -1)
                 {
-                    CgsSceneManager::EntityId lTarget;
-                    lTarget = (static_cast<u32>(liLocalPlayer) << 10) | 0x1000000u;
-                    RequestNewPhysicalVehicle(muCurrentVehicle,
-                                              E_PHYSICALREASON_SWERVING, lTarget);
+                    CgsSceneManager::EntityId lTargetEntityId;
+                    lTargetEntityId.Set(1, mpParams->miLocalPlayerIndex, 0);
+                    RequestNewPhysicalVehicle(muCurrentVehicle, E_PHYSICALREASON_SWERVING, lTargetEntityId);
                 }
                 else if (lbIsNormalPhysical)
                 {
-                    CgsSceneManager::EntityId lTarget;
-                    lTarget = (static_cast<u32>(liLocalPlayer) << 10) | 0x1000000u;
-                    RequestNewPhysicalVehicle(muCurrentVehicle,
-                                              E_PHYSICALREASON_NORMAL, lTarget);
+                    CgsSceneManager::EntityId lTargetEntityId;
+                    lTargetEntityId.Set(1, mpParams->miLocalPlayerIndex, 0);
+                    RequestNewPhysicalVehicle(muCurrentVehicle, E_PHYSICALREASON_NORMAL, lTargetEntityId);
                 }
             }
         }
@@ -498,135 +432,113 @@ void UpdateVehiclesJob::UpdateVehicle()
         UpdateEffects(lpParam);
     }
 
-    // 0x8291DB?? -- a live param whose behaviour byte is 0 (Param+0x1B) and whose vehicle is
-    // neither physical nor already sympathetically crashing asks for promotion, carrying its
-    // own crash target (Param+0x48 == mSympCrashTarget).
     if (lpParam->IsAlive() && lpParam->miBehaviour == 0 && !lpVehicle->IsPhysical()
         && !lpVehicle->IsSympatheticallyCrashing())
     {
-        RequestNewPhysicalVehicle(muCurrentVehicle, E_PHYSICALREASON_SYMPATHETIC_CRASHING,
-                                  lpParam->mSympCrashTarget);
+        RequestNewPhysicalVehicle(muCurrentVehicle, E_PHYSICALREASON_SYMPATHETIC_CRASHING, lpParam->mSympCrashTarget);
     }
 }
 
-// @0x8291B258 (:336/:796). Walk the cached race-car list and keep the nearest one. The
-// accumulators are SIMD-selected, so every list entry is read and the winner is chosen
-// lane-wise; the scalar form below is behaviour-identical.
+// @0x8291B258 (:796). Walk the cached race-car list and keep the nearest one: every entry is read and the winner is
+// selected register by register.
 bool UpdateVehiclesJob::FindInterestingRaceCar(Vector3& lrOutPosition,
                                                Vector3& lrOutLinearVelocity,
                                                Vector3& lrOutDirection,
                                                VecFloat& lrOutSpeed,
                                                VecFloat& lrOutDistanceSq) const
 {
-    const RaceCarStateData* lpRaceCarState = mpParams->mpRaceCarState;
-    const Matrix44Affine lVehicleTransform = GetCurrentVehicleTransform();
-    const Vector3 lVehiclePos = lVehicleTransform.Pos();
+    const Vector3 lVehiclePos = GetCurrentVehicleTransform().Pos();
 
-    // 0x8291B2?? -- the running minimum starts at E_TUNE_LIMITS lane 0 == MAX_FLOAT, and the
-    // direction accumulator starts at unk_82181520 == unit Z.
-    f32 lfMinDistSq = maTuning[E_TUNE_LIMITS].mV.x;
+    Vector3  lPosition       = rw::math::vpu::GetVector3_Zero();
+    Vector3  lLinearVelocity = rw::math::vpu::GetVector3_Zero();
+    Vector3  lDirection      = rw::math::vpu::GetVector3_ZAxis();
+    VecFloat lfSpeed         = rw::math::vpu::GetVecFloat_Zero();
+    VecFloat lfMinDistSq     = VecFloat(mTuneLimits[0]);
 
-    if (lpRaceCarState->mRaceCarPositions.GetLength() == 0)
+    if (GetRaceCarState()->mRaceCarPositions.GetLength() != 0)
     {
-        lrOutDistanceSq = VecFloat(lfMinDistSq);
-        return false;
-    }
+        bool lbFoundRaceCar = false;
 
-    Vector3 lPosition = ZeroV3();
-    Vector3 lLinearVelocity = ZeroV3();
-    Vector3 lDirection = UnitZ();
-    f32     lfSpeed = 0.0f;
-    bool    lbFoundRaceCar = false;
-
-    const u32 luCount = lpRaceCarState->mRaceCarPositions.GetLength();
-    for (u32 luRaceCar = 0; luRaceCar < luCount; ++luRaceCar)
-    {
-        const Vector3 lRaceCarPos = lpRaceCarState->mRaceCarPositions.GetItem(luRaceCar);
-        const f32 lfDistSq = rw::math::vpu::MagnitudeSquared(lRaceCarPos - lVehiclePos);
-
-        if (lfDistSq < lfMinDistSq)
+        for (u32 luRaceCar = 0; luRaceCar < GetRaceCarState()->mRaceCarPositions.GetLength(); ++luRaceCar)
         {
-            lbFoundRaceCar  = true;
-            lfMinDistSq     = lfDistSq;
-            lPosition       = lRaceCarPos;
-            lLinearVelocity = lpRaceCarState->mRaceCarLinearVelocities.GetItem(luRaceCar);
-            lDirection      = lpRaceCarState->mRaceCarXZVelocityDirs.GetItem(luRaceCar);
-            lfSpeed         = lpRaceCarState->mRaceCarSpeeds.GetItem(luRaceCar).mV.x;
+            const Vector3 lRaceCarPos = GetRaceCarState()->mRaceCarPositions[luRaceCar];
+            const VecFloat lfDistSq = rw::math::vpu::MagnitudeSquared(lRaceCarPos - lVehiclePos);
+            const rw::math::vpu::MaskScalar lbNearer = rw::math::vpu::CompLessThan(lfDistSq, lfMinDistSq);
+
+            lbFoundRaceCar  = lbFoundRaceCar || lbNearer.GetBool();
+            lPosition       = rw::math::vpu::Select(lbNearer, lRaceCarPos, lPosition);
+
+            const Vector3 lRaceCarVelocity = GetRaceCarState()->mRaceCarLinearVelocities[luRaceCar];
+            lLinearVelocity = rw::math::vpu::Select(lbNearer, lRaceCarVelocity, lLinearVelocity);
+
+            const Vector3 lRaceCarDirection = GetRaceCarState()->mRaceCarXZVelocityDirs[luRaceCar];
+            lDirection      = rw::math::vpu::Select(lbNearer, lRaceCarDirection, lDirection);
+
+            lfSpeed         = rw::math::vpu::Select(lbNearer, GetRaceCarState()->mRaceCarSpeeds[luRaceCar], lfSpeed);
+            lfMinDistSq     = rw::math::vpu::Select(lbNearer, lfDistSq, lfMinDistSq);
         }
+
+        UPDATEVEHICLESJOB_ASSERT(lbFoundRaceCar, 796, "lbFoundRaceCar");
+
+        lrOutPosition       = lPosition;
+        lrOutLinearVelocity = lLinearVelocity;
+        lrOutDirection      = lDirection;
+        lrOutSpeed          = lfSpeed;
+        lrOutDistanceSq     = lfMinDistSq;
+        return true;
     }
 
-    UPDATEVEHICLESJOB_ASSERT(lbFoundRaceCar, 796, "lbFoundRaceCar");
-
-    lrOutPosition       = lPosition;
-    lrOutLinearVelocity = lLinearVelocity;
-    lrOutDirection      = lDirection;
-    lrOutSpeed          = VecFloat(lfSpeed);
-    lrOutDistanceSq     = VecFloat(lfMinDistSq);
-    return true;
+    lrOutDistanceSq = VecFloat(mTuneLimits[0]);
+    return false;
 }
 
-// @0x8291A5E0 (:1283/:1284). Reference key: TrafficEntityModule::UpdateVehicles_CalcTargetPos,
-// BrnTrafficEntityModule.cpp:7407. Ship divergences, all asm-attested:
-//  - the lane-centring weight comes from Vehicle::GetSpeed() * 0.125 clamped to [0,1]; the
-//    reference's Section::mfSpeed reciprocal is gone (the ship calls no Get{Hull,Section}).
-//  - a LEFT neighbour biases the centre line NEGATIVE and a RIGHT one positive (0x8291A7C4 vxor of
-//    the sign mask on the left arm).
-//  - a partial update returns the raw swerved lane offset with no centring at all.
+// @0x8291A5E0 (:1283/:1284). TrafficEntityModule::UpdateVehicles_CalcTargetPos's counterpart; the lane-centring weight
+// comes from the vehicle's speed (mTuneMove.z, 1/8), a left neighbour biases the line to the negative side, a right one to
+// the positive side (0x8291A7DC / 0x8291A800). A swerving vehicle takes its offset as it is.
 void UpdateVehiclesJob::CalcTargetPos(VecFloat lfSwerve, Vector3& lrOutTargetPos,
-                                      bool lbPartialUpdate) const
+                                      bool lbIsSwerving) const
 {
     UPDATEVEHICLESJOB_ASSERT(GetCurrentVehicle()->IsAlive(), 1283, "GetCurrentVehicle()->IsAlive()");
-    CGS_ASSERT(IsValidF(lfSwerve.mV.x), "IsValid( lfSwerve )");
+    UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(lfSwerve), 1284, "RwMath::IsValid( lfSwerve )");
 
     const Param* lpParam = GetCurrentParam();
     const ParamTransform* lpParamTransform = GetCurrentParamTransform();
     const Vehicle* lpVehicle = GetCurrentVehicle();
 
-    const f32 lfRandomVal = lpVehicle->GetRandomVal();
-    const f32 lfSpeed     = lpVehicle->GetSpeed().mV.x;
+    VecFloat lfRandomVal;
+    lfRandomVal = lpVehicle->GetRandomVal();
+    VecFloat lfSpeed;
+    lfSpeed = lpVehicle->GetSpeed();
+    VecFloat lfDistAcrossLane = lpVehicle->GetDistAcrossLane() + lfSwerve * VecFloat(mTuneLane[2]);
 
-    f32 lfDistAcrossLane = lpVehicle->GetDistAcrossLane().mV.x
-                           + lfSwerve.mV.x * maTuning[E_TUNE_LANE].mV.z;   // KF_APPROX_LANE_WIDTH_lhs
-
-    f32 lfDistAcross;
-    if (lbPartialUpdate)
+    VecFloat lfDistAcross;
+    if (!lbIsSwerving)
     {
-        lfDistAcross = lfDistAcrossLane;
-    }
-    else
-    {
-        const f32 lfMaxAcrossLane = maTuning[E_TUNE_LANE_CENTRE].mV.x;
-        lfDistAcrossLane = ClampF(lfDistAcrossLane, -lfMaxAcrossLane, lfMaxAcrossLane);
+        lfDistAcrossLane = rw::math::vpu::Clamp(lfDistAcrossLane, -VecFloat(mTuneLaneCentre[0]), VecFloat(mTuneLaneCentre[0]));
 
-        const f32 lfSideSpace = maTuning[E_TUNE_LANE_CENTRE].mV.y;
-        f32 lfCentreLine = 0.0f;
-        // 0x8291A798 / 0x8291A7E8 `cmplwi 0xFFFE ; bge` -- a BAND, so both the 0xFFFE cache
-        // sentinel and Section::FindNeighbourForRung's 0xFFFF "none" count as no neighbour.
+        // 0x8291A798 / 0x8291A7E8: KU_UNKNOWN_NEIGHBOUR and the 0xFFFF "none" above it both count as no neighbour.
+        VecFloat lfCentreLine = rw::math::vpu::GetVecFloat_Zero();
         if (lpParam->mauNeighbourData[E_LEFT] < KU_UNKNOWN_NEIGHBOUR)
         {
-            lfCentreLine = -lfSideSpace;
+            lfCentreLine = -VecFloat(mTuneLaneCentre[1]);
         }
         else if (lpParam->mauNeighbourData[E_RIGHT] < KU_UNKNOWN_NEIGHBOUR)
         {
-            lfCentreLine = lfSideSpace;
+            lfCentreLine = VecFloat(mTuneLaneCentre[1]);
         }
+        lfCentreLine += lfRandomVal * VecFloat(mTuneLaneCentre[2]) * rw::math::vpu::GetVecFloat_Two() - VecFloat(mTuneLaneCentre[2]);
 
-        const f32 lfSideVariation = maTuning[E_TUNE_LANE_CENTRE].mV.z;
-        lfCentreLine += (lfRandomVal * lfSideVariation * 2.0f) - lfSideVariation;
-
-        const f32 lfSpeedScale =
-            ClampF(lfSpeed * maTuning[E_TUNE_MOVE].mV.z, 0.0f, 1.0f);   // 1/8 m/s per unit
-
-        lfDistAcross = lfCentreLine
-                       + (lfDistAcrossLane - lfCentreLine) * (lfSpeedScale * lfSpeedScale);
-
-        const f32 lfMaxFromCentre = maTuning[E_TUNE_LANE_CENTRE].mV.w;
-        lfDistAcross = ClampF(lfDistAcross, -lfMaxFromCentre, lfMaxFromCentre);
+        const VecFloat lfSpeedScale = rw::math::vpu::Clamp(lfSpeed * VecFloat(mTuneMove[2]),
+                                                           rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+        lfDistAcross = lfCentreLine + (lfDistAcrossLane - lfCentreLine) * (lfSpeedScale * lfSpeedScale);
+        lfDistAcross = rw::math::vpu::Clamp(lfDistAcross, -VecFloat(mTuneLaneCentre[3]), VecFloat(mTuneLaneCentre[3]));
+    }
+    else
+    {
+        lfDistAcross = lfDistAcrossLane;
     }
 
-    // 0x8291A8A0: ParamTransform::GetLerpedPositionAcross, inlined -- mLerpedPos + mRight*d.
-    lrOutTargetPos = lpParamTransform->GetLerpedPos()
-                     + lpParamTransform->GetRight() * lfDistAcross;
+    lrOutTargetPos = lpParamTransform->GetLerpedPositionAcross(lfDistAcross);
 }
 
 // @0x82918A20 (:1517). Drop both axles onto the lane the param remembers driving over, walking
@@ -690,10 +602,6 @@ void UpdateVehiclesJob::RequestNewPhysicalVehicle(u16 luVehicle, PhysicalReason 
     }
 }
 
-// ---------------------------------------------------------------------------------------
-// Gated legs
-// ---------------------------------------------------------------------------------------
-
 // @0x8291A8C0. The headlights, horn and indicators of the current vehicle, then its own per-frame effects.
 void UpdateVehiclesJob::UpdateEffects(const Param* lpParam)
 {
@@ -716,14 +624,27 @@ void UpdateVehiclesJob::UpdateEffects(const Param* lpParam)
         lbIsAnnoyed = true;
     }
 
-    lpVehicle->SetFlashingHeadlights(lbIsAnnoyed
-                                         && rw::math::vpu::Abs(lpVehicle->GetSwerveAmount()) < KF_VEHICLE_STOPLINE_SIDE_SPACE_lhs   // 0x8210084C
-                                         && lfRandomVal <= KF_PARAM_FLASH_LIGHTS_PROB,
-                                     &mEffectRand);
+    if (lbIsAnnoyed
+        && rw::math::vpu::Abs(lpVehicle->GetSwerveAmount()) < 0.9f   // 0x8210084C
+        && lfRandomVal <= KF_PARAM_FLASH_LIGHTS_PROB)
+    {
+        lpVehicle->SetFlashingHeadlights(true, &mEffectRand);
+    }
+    else
+    {
+        lpVehicle->SetFlashingHeadlights(false, &mEffectRand);
+    }
 
     // 0x82100DDC is 1.0f - 0.8f.
-    lpVehicle->SetHornOn((lbIsAnnoyed && lfRandomVal >= 1.0f - KF_PARAM_BEEP_HORN_PROB)
-                         || (lbIsCrashing && lfRandomVal < KF_PARAM_BEEP_HORN_PROB_PANICKING));
+    if ((lbIsAnnoyed && lfRandomVal >= 1.0f - KF_PARAM_BEEP_HORN_PROB)
+        || (lbIsCrashing && lfRandomVal < KF_PARAM_BEEP_HORN_PROB_PANICKING))
+    {
+        lpVehicle->SetHornOn(true);
+    }
+    else
+    {
+        lpVehicle->SetHornOn(false);
+    }
 
     if (lpParam->ShouldBeIndicatingLeft() && !lbIsCrashing)
     {
@@ -745,8 +666,7 @@ void UpdateVehiclesJob::UpdateEffects(const Param* lpParam)
     lpVehicle->UpdateEffects(mpParams->mfSimTimeStep, static_cast<s8>(muEffectTickRate), &mEffectRand);
 }
 
-// @0x8291B508 (:996). Ship divergences: the console
-// takes the SECTION-LOCAL rung slice through GetRungLengthsForSection, reads the lane position
+// @0x8291B508 (:996). ARTIST takes the SECTION-LOCAL rung slice through GetRungLengthsForSection, reads the lane position
 // from ParamTransform::GetLerpedPos, and spells CalcDistanceFromEndOfSection inline as
 // Section::mfLength - CalcDistanceAlongSection.
 f32 UpdateVehiclesJob::GetObjectEstimatedDistanceToLaneCenterAccordingToParam(
@@ -754,8 +674,8 @@ f32 UpdateVehiclesJob::GetObjectEstimatedDistanceToLaneCenterAccordingToParam(
 {
     const Matrix44Affine lVehicleTransform = GetCurrentVehicleTransform();
     const Param* lpParam = GetCurrentParam();
-    u32 luHull = lpParam->muHullIndex;         // ARTIST r29 (0x8291B54C)
-    const Hull* lpHull = GetHull(luHull);
+    u32 luHull = lpParam->muHullIndex;         // ARTIST r29 (0x8291B550)
+    const Hull* lpHull = GetHull(lpParam->muHullIndex);
     u32 luSection = lpParam->muSectionIndex;   // ARTIST r27 (0x8291B558)
     const Section* lpSection = GetSection(lpHull, luHull, luSection);
 
@@ -770,9 +690,8 @@ f32 UpdateVehiclesJob::GetObjectEstimatedDistanceToLaneCenterAccordingToParam(
     u32 luSegmentAlong = lpParam->muCurrentSegment;
 
     f32 lfDistanceToEndOfSection =
-        lpSection->mfLength
-        - lpSection->CalcDistanceAlongSection(lfParamAlong, luSegmentAlong,
-                                              GetRungLengthsForSection(lpHull, lpSection, luHull, luSection));
+        lpSection->CalcDistanceFromEndOfSection(lfParamAlong, luSegmentAlong,
+                                                GetRungLengthsForSection(lpHull, lpSection, luHull, luSection));
 
     if (lfDistanceToObject > 0.0f && lfDistanceToObject > lfDistanceToEndOfSection)
     {
@@ -794,10 +713,8 @@ f32 UpdateVehiclesJob::GetObjectEstimatedDistanceToLaneCenterAccordingToParam(
                 lfDistanceToObject -= lfDistanceToEndOfSection;
 
                 lfDistanceToEndOfSection =
-                    lpSection->mfLength
-                    - lpSection->CalcDistanceAlongSection(
-                          lfParamAlong, luSegmentAlong,
-                          GetRungLengthsForSection(lpHull, lpSection, luHull, luSection));
+                    lpSection->CalcDistanceFromEndOfSection(lfParamAlong, luSegmentAlong,
+                                                            GetRungLengthsForSection(lpHull, lpSection, luHull, luSection));
 
                 if (lfDistanceToObject <= lfDistanceToEndOfSection)
                 {
@@ -814,183 +731,161 @@ f32 UpdateVehiclesJob::GetObjectEstimatedDistanceToLaneCenterAccordingToParam(
     const f32 lfEstimatedObjectParam =
         lpSection->CalcParamFromStartParamAndDistanceAlongSection(
             lfParamAlong, lfDistanceToObject, GetRungLengthsForSection(lpHull, lpSection, luHull, luSection));
-    const u32 luEstimatedSegment = static_cast<u32>(lfEstimatedObjectParam);
 
     // 0x8291B7F0..0x8291B828: the segment's two rungs, straight from the hull's table.
-    const LaneRung* lpRung = lpHull->mpaRungs + lpSection->GetGlobalRungForSegment(lfEstimatedObjectParam, luEstimatedSegment);
+    const s32 liRung = lpSection->GetGlobalRungForSegment(lfEstimatedObjectParam, static_cast<u32>(lfEstimatedObjectParam));
+    const LaneRung* lpRung = lpHull->mpaRungs + liRung;
 
     Vector3 lEstimatedPosition;
     Vector3 lEstimatedDirection;
     Vector3 lEstimatedRight;
-    lpSection->CalcTransformAtParameter(lpRung[0], lpRung[1], lfEstimatedObjectParam, luEstimatedSegment,
+    lpSection->CalcTransformAtParameter(lpRung[0], lpRung[1], lfEstimatedObjectParam, static_cast<u32>(lfEstimatedObjectParam),
                                         lEstimatedPosition, lEstimatedDirection, lEstimatedRight);
 
     lrOutPredictedPos = lEstimatedPosition;
     return rw::math::vpu::Dot(lObjectPos - lEstimatedPosition, lEstimatedRight);
 }
 
-// @0x82918748 (:1081). Four fuzzy envelope sets scored against the four inputs, then the lanes
-// min-combined into two rule outputs. Console set/argument pairing (0x8291880C..0x82918888):
-// job+0x120 (set 2) sees lfDistance, +0xA0 (set 0) lfClosingSpeed, +0xE0 (set 1) lfLanePos,
-// +0x160 (set 3) lfAngleDot.
-//
-// The rule combination @0x82918924..0x829189AC draws rule 0's selected lane from SET 0 and its
-// last min term from SET 2 -- crossed over from the sets the per-input scoring uses first.
+// @0x82918748 (:1081). Four fuzzy envelope sets scored against the four inputs, then the lanes combined into two rules.
+// 0x82918924 / 0x82918950: a game mode that allows hardcore swerving takes envelope 2 of the closing speed ("approaching at
+// all"), otherwise envelope 3 ("approaching fast"); a vehicle already in an extreme swerve gets mTuneLimits.w on rule 0.
 void UpdateVehiclesJob::ProcessSwervingRules(VecFloat* lpafOutputs,
-                                             bool lbIsExtremeSwerving,
-                                             bool lbAllowsHardcoreSwerving,
                                              VecFloat lfDistance,
                                              VecFloat lfClosingSpeed,
                                              VecFloat lfLanePos,
-                                             VecFloat lfAngleDot) const
+                                             VecFloat lfAngleDot,
+                                             bool lbIsExtremeSwerving,
+                                             bool lbAllowsHardcoreSwerving) const
 {
+    const rw::math::vpu::MaskScalar lbHardcore(lbAllowsHardcoreSwerving);
+    const rw::math::vpu::MaskScalar lbExtreme(lbIsExtremeSwerving);
+
     UPDATEVEHICLESJOB_ASSERT(lpafOutputs, 1081, "lpafOutputs");
 
-    const Vector4 lDistanceScores = maSwerveEnvelopes[E_SWERVE_ENVELOPES_DISTANCE].CalcScores(lfDistance);
-    const Vector4 lClosingScores  = maSwerveEnvelopes[E_SWERVE_ENVELOPES_CLOSING_SPEED].CalcScores(lfClosingSpeed);
-    const Vector4 lLanePosScores  = maSwerveEnvelopes[E_SWERVE_ENVELOPES_LANE_POS].CalcScores(lfLanePos);
-    const Vector4 lAngleScores    = maSwerveEnvelopes[E_SWERVE_ENVELOPES_ANGLE].CalcScores(lfAngleDot);
+    Vector4 lDistanceScores     = mDistanceEnvelopes.CalcScores(lfDistance);
+    Vector4 lClosingSpeedScores = mClosingSpeedEnvelopes.CalcScores(lfClosingSpeed);
+    Vector4 lLanePosScores      = mLanePosEnvelopes.CalcScores(lfLanePos);
+    Vector4 lAngleScores        = mAngleEnvelopes.CalcScores(lfAngleDot);
 
-    // 0x82918924 / 0x82918950 / 0x8291896C: both selected lanes are set 0 (closing speed) --
-    // hardcore takes envelope 2 ("approaching at all"), otherwise envelope 3 ("approaching fast").
-    const f32 lfClosingLane = lbAllowsHardcoreSwerving ? lClosingScores.mV.z : lClosingScores.mV.w;
+    // ARTIST keeps both rules in registers up to the subtraction and splats each lane index anew (0x82918908..0x8291897C).
+    const VecFloat lfExtremeSwerve =
+        FuzzyAND(lDistanceScores[1],
+                 FuzzyAND(lLanePosScores[2],
+                          FuzzyAND(lAngleScores[0],
+                                   rw::math::vpu::Select(lbHardcore, lClosingSpeedScores[2], lClosingSpeedScores[3]))))
+        + rw::math::vpu::Select(lbExtreme, mTuneLimits[3], rw::math::vpu::GetVecFloat_Zero());
+    const VecFloat lfNormalSwerve = FuzzyAND(lDistanceScores[0], lLanePosScores[1]);
 
-    // 0x8291899C: an already-extreme vehicle gets an E_TUNE_LIMITS.w bonus on rule 0.
-    const f32 lfExtremeBonus = lbIsExtremeSwerving ? maTuning[E_TUNE_LIMITS].mV.w : 0.0f;
+    lpafOutputs[0] = lfExtremeSwerve;
+    lpafOutputs[1] = lfNormalSwerve;
 
-    // 0x82918984 / 0x829189A0 / 0x829189A8, in that order.
-    f32 lfRule0 = lAngleScores.mV.x;
-    lfRule0 = lfRule0 < lfClosingLane     ? lfRule0 : lfClosingLane;
-    lfRule0 = lfRule0 < lLanePosScores.mV.z  ? lfRule0 : lLanePosScores.mV.z;
-    lfRule0 = lfRule0 < lDistanceScores.mV.y ? lfRule0 : lDistanceScores.mV.y;
-    lfRule0 += lfExtremeBonus;
-
-    // 0x8291898C: min(set2.x, set1.y).
-    f32 lfRule1 = lDistanceScores.mV.x < lLanePosScores.mV.y ? lDistanceScores.mV.x : lLanePosScores.mV.y;
-
-    // 0x829189B4..0x829189FC: both rules are offset by the crash slider.
-    const f32 lfCrashSlider = mpParams->mfCrashSliderFinalValue;
-    lpafOutputs[0] = VecFloat(lfRule0 - lfCrashSlider);
-    lpafOutputs[1] = VecFloat(lfRule1 - lfCrashSlider);
+    // 0x829189B4..0x82918A0C: both rules are offset by the crash slider.
+    lpafOutputs[0] -= mpParams->mfCrashSliderFinalValue;
+    lpafOutputs[1] -= mpParams->mfCrashSliderFinalValue;
 }
 
-// @0x8291CF18 (:826..:928). The ship fuzzy swerve controller.
-//
-// PARTIAL -- one gated leg:
-//   FLAG the predicted-intersection refinement @0x8291D644. It calls
-//   BrnTraffic::GetLineLineIntersectionParamXZ @0x8291AC60, declared nowhere in this tree; its
-//   owning header BrnTrafficMathsUtils.h is not this cluster's file. Cost: inside the extreme
-//   arm the swerve direction keeps the lane-offset sign. DELETE-WHEN that helper lands.
-VecFloat UpdateVehiclesJob::CalcSwerveAmount(Vector3 lRaceCarPosition,
-                                             Vector3 lRaceCarVelocity,
-                                             Vector3 lRaceCarDirection,
-                                             VecFloat lfRaceCarSpeed,
-                                             bool* lpbOutIsExtreme,
-                                             bool* lpbOutIsNormalPhysical)
+// @0x8291CF18 (:826..:928). The fuzzy swerve controller. An orphaned half keeps whatever it was already doing.
+f32 UpdateVehiclesJob::CalcSwerveAmount(Vector3 lRaceCarPosition,
+                                        Vector3 lRaceCarVelocity,
+                                        Vector3 lRaceCarDirection,
+                                        VecFloat lfRaceCarSpeed,
+                                        bool* lpbOutIsExtreme,
+                                        bool* lpbOutIsNormalPhysical) const
 {
     UPDATEVEHICLESJOB_ASSERT(lpbOutIsExtreme, 826, "lpbOutIsExtreme");
     UPDATEVEHICLESJOB_ASSERT(lpbOutIsNormalPhysical, 827, "lpbOutIsNormalPhysical");
 
     const Vehicle* lpVehicle = GetCurrentVehicle();
-
-    // 0x8291D020: an orphaned half keeps whatever it was already doing.
-    if ((lpVehicle->GetFlags() & Vehicle::E_FLAG_ORPHAN) != 0)
+    if (lpVehicle->IsOrphan())
     {
         *lpbOutIsExtreme = false;
-        return lpVehicle->GetSwerveAmount();
+        return lpVehicle->GetSwerveAmount().GetFloat();
     }
 
-    const Matrix44Affine lTransform = GetCurrentVehicleTransform();
-    const Vector3 lPos   = lTransform.Pos();
-    const Vector3 lAt    = lTransform.At();
-    const Vector3 lRight = lTransform.Right();
+    const Vector3 lPos   = GetCurrentVehicleTransform().Pos();
+    const Vector3 lAt    = GetCurrentVehicleTransform().At();
+    const Vector3 lRight = GetCurrentVehicleTransform().Right();
 
+    // The distance, negative for a race car behind the vehicle.
     const Vector3 lDiff = lRaceCarPosition - lPos;
-    const VecFloat lfAngleDot = VecFloat(rw::math::vpu::Dot(lRaceCarDirection, lAt));
+    Vector3 lDirectionToRaceCar;
+    const VecFloat lfDistance = rw::math::vpu::NormalizeReturnMagnitude(lDiff, lDirectionToRaceCar);
+    const VecFloat lfSignedDistance = rw::math::vpu::Select(
+        rw::math::vpu::CompLessThan(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::Dot(lDiff, lAt)), lfDistance, -lfDistance);
+    const VecFloat lfAngleDot = rw::math::vpu::Dot(lRaceCarDirection, lAt);
 
-    const f32 lfDistSq = rw::math::vpu::MagnitudeSquared(lDiff);
-    const f32 lfDist   = rw::math::vpu::Magnitude(lDiff);
-    const f32 lfSignedDist = rw::math::vpu::Dot(lDiff, lAt) > 0.0f ? lfDist : -lfDist;
-
-    // 0x8291D16C: envelope 0 of the distance set is the whole gate -- out of band, no swerve.
-    if (maSwerveEnvelopes[2].CalcScore(0, VecFloat(lfSignedDist)).mV.x <= 0.0f)
+    // 0x8291D16C: envelope 0 of the distance set is the whole gate.
+    if (!(mDistanceEnvelopes.CalcScore(0, lfSignedDistance) > rw::math::vpu::GetVecFloat_Zero()))
     {
-        return VecFloat(0.0f);
+        return 0.0f;
     }
 
-    const Vector3 lUnitToRaceCar = lfDistSq > 0.0f ? lDiff * (1.0f / lfDist) : ZeroV3();
-    const Vector3 lOwnVelocity = lAt * lpVehicle->GetSpeed().mV.x;
     const VecFloat lfClosingSpeed =
-        VecFloat(rw::math::vpu::Dot(lOwnVelocity - lRaceCarVelocity, lUnitToRaceCar));
+        rw::math::vpu::Dot(lAt * lpVehicle->GetSpeed() - lRaceCarVelocity, lDirectionToRaceCar);
 
-    Vector3 lPredictedPos = ZeroV3();
-    const f32 lfRCLanePos =
-        GetObjectEstimatedDistanceToLaneCenterAccordingToParam(lRaceCarPosition, lPredictedPos);
-    UPDATEVEHICLESJOB_ASSERT(IsValidF(lfRCLanePos), 885, "RwMath::fpu::IsValid( lfRCLanePos )");
+    Vector3 lPredictedPos;
+    VecFloat lfRCLanePos;
+    lfRCLanePos = GetObjectEstimatedDistanceToLaneCenterAccordingToParam(lRaceCarPosition, lPredictedPos);
+    UPDATEVEHICLESJOB_ASSERT(rw::math::fpu::IsValid(lfRCLanePos.GetFloat()), 885, "RwMath::fpu::IsValid( lfRCLanePos )");
 
-    const f32 lfSwerveDirection = -SgnF(lfRCLanePos);
-    CGS_ASSERT(IsValidF(lfSwerveDirection), "RwMath::fpu::IsValid( lfSwerveDirection )");
+    VecFloat lfSwerveDirection = -rw::math::fpu::Sgn(lfRCLanePos);
+    UPDATEVEHICLESJOB_ASSERT(rw::math::fpu::IsValid(lfSwerveDirection.GetFloat()), 888, "RwMath::fpu::IsValid( lfSwerveDirection )");
 
-    const VecFloat lfAbsLanePos =
-        VecFloat(lfRCLanePos >= 0.0f ? lfRCLanePos : -lfRCLanePos);
-
-    VecFloat laOutputs[2];
-    ProcessSwervingRules(laOutputs,
+    VecFloat lafOutputs[2];
+    ProcessSwervingRules(lafOutputs,
+                         lfSignedDistance,
+                         lfClosingSpeed,
+                         rw::math::fpu::Abs(lfRCLanePos),
+                         lfAngleDot,
                          lpVehicle->GetCurrentManoeuvre() == Vehicle::E_MANOEUVRE_EXTREME_SWERVE,
-                         mpParams->mbGameModeAllowsHardcoreSwerving,
-                         VecFloat(lfSignedDist), lfClosingSpeed,
-                         lfAbsLanePos, lfAngleDot);
+                         mpParams->mbGameModeAllowsHardcoreSwerving);
 
     bool lbIsExtreme = false;
-    f32  lfSwerveAmount;
+    f32 lfSwerveAmount;
 
-    // 0x8291D3B8: rule 0 wins ties by 0.01 (0x82100A6C).
-    if (laOutputs[0].mV.x + 0.01f /* 0x82100A6C */ > laOutputs[1].mV.x)
+    if (lafOutputs[0] + 0.01f /* 0x82100A6C */ > lafOutputs[1])
     {
-        lfSwerveAmount = laOutputs[0].mV.x * maTuning[E_TUNE_SWERVE].mV.x;
-
-        if (laOutputs[0].mV.x > 0.0f)
+        lfSwerveAmount = lafOutputs[0] * VecFloat(mTuneSwerve[0]);
+        if (lafOutputs[0] > 0.0f)
         {
             lbIsExtreme = true;
 
-            // 0x8291D490: close enough to aim at where the race car will be.
-            if (maTuning[E_TUNE_MOVE].mV.w > lfDist)
+            // 0x8291D490: close enough to steer for the side the race car will pass on.
+            if (VecFloat(mTuneMove[3]) > rw::math::vpu::Magnitude(lDiff))
             {
-                const f32 lfAlongDot = rw::math::vpu::Dot(lAt, lDiff);
-                const f32 lfOwnSpeed = lpVehicle->GetSpeed().mV.x;
-                const f32 lfSumSpeed = lfOwnSpeed + lfRaceCarSpeed.mV.x;
-                const f32 lfRelativeSpeed =
-                    lfSumSpeed == 0.0f ? 0.0f : (lfOwnSpeed / lfSumSpeed);
-                CGS_ASSERT(IsValidF(lfRelativeSpeed), "RwMath::IsValid( lfRelativeSpeed )");
+                const VecFloat lfDistanceAlong = rw::math::vpu::Dot(lAt, lDiff);
+                const VecFloat lfRelativeSpeed = rw::math::vpu::Select(
+                    rw::math::vpu::CompNotEqual(lpVehicle->GetSpeed() + lfRaceCarSpeed, rw::math::vpu::GetVecFloat_Zero()),
+                    lpVehicle->GetSpeed() * rw::math::vpu::ReciprocalFast(lpVehicle->GetSpeed() + lfRaceCarSpeed),
+                    rw::math::vpu::GetVecFloat_Zero());
+                UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(lfRelativeSpeed), 921, "RwMath::IsValid( lfRelativeSpeed )");
 
-                lPredictedPos = lPos + (lAt * lfRelativeSpeed) * lfAlongDot;
-                CGS_ASSERT(rw::math::vpu::IsValid(lPredictedPos),
-                           "RwMath::IsValid( lPredictedPos )");
+                const Vector3 lPredictedPos = lPos + lAt * lfRelativeSpeed * lfDistanceAlong;
+                UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(lPredictedPos), 923, "RwMath::IsValid( lPredictedPos )");
 
-                (void)lRight;
+                const VecFloat lfDistToRight = GetLineLineIntersectionParamXZ(lRight, lPredictedPos, lRaceCarDirection, lRaceCarPosition);
+                UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(lfDistToRight), 925, "RwMath::IsValid( lfDistToRight )");
+
+                lfSwerveDirection = -rw::math::fpu::Sgn(lfDistToRight);
+                UPDATEVEHICLESJOB_ASSERT(rw::math::fpu::IsValid(lfSwerveDirection.GetFloat()), 928, "RwMath::fpu::IsValid( lfSwerveDirection )");
             }
         }
     }
     else
     {
-        lfSwerveAmount = laOutputs[1].mV.x * maTuning[E_TUNE_LIMITS].mV.z;
+        lfSwerveAmount = lafOutputs[1] * VecFloat(mTuneLimits[2]);
     }
 
-    // 0x8291D794: Param+0x1B == 2 is KI_BEHAVIOUR_DRIVE_AROUND_OBSTRUCTION (attested by
-    // UpdateParams_PrecalcBehaviourParams' switch case 0 @0x827181E8); such a param
-    // always goes normal-physical at full swerve.
-    if (GetCurrentParam()->miBehaviour == 2)
+    // 0x8291D794: a param driving around an obstruction always swerves fully, as a normal physical vehicle.
+    if (GetCurrentParam()->miBehaviour == Param::KI_BEHAVIOUR_DRIVING_AROUND_OBSTRUCTION)
     {
         *lpbOutIsExtreme = false;
         *lpbOutIsNormalPhysical = true;
-        lfSwerveAmount = 1.0f;
-    }
-    else
-    {
-        *lpbOutIsExtreme = lbIsExtreme;
+        return lfSwerveDirection * 1.0f;
     }
 
-    return VecFloat(lfSwerveDirection * lfSwerveAmount);
+    *lpbOutIsExtreme = lbIsExtreme;
+    return lfSwerveDirection * lfSwerveAmount;
 }
 
 // @0x8291B870 (:1123/:1124). The swerve timer / hysteresis over the amount CalcSwerveAmount
@@ -1037,10 +932,10 @@ void UpdateVehiclesJob::UpdateSwerveState(Vector3 lRaceCarPosition,
         return;
     }
 
-    // 0x8291BAC4: an extreme-swerving car whose countdown is still negative restarts its hold at E_TUNE_SWERVE.y.
+    // 0x8291BAC4: an extreme-swerving car whose countdown is still negative restarts its hold at mTuneSwerve.y.
     if (lpVehicle->GetCurrentManoeuvre() == Vehicle::E_MANOEUVRE_EXTREME_SWERVE && lpVehicle->GetSwerveTime() < 0.0f)
     {
-        lpVehicle->SetSwerveTime(VecFloat(maTuning[E_TUNE_SWERVE][1]).GetFloat());
+        lpVehicle->SetSwerveTime(VecFloat(mTuneSwerve[1]).GetFloat());
     }
 
     if (lpVehicle->GetSwerveTime() > 0.0f)

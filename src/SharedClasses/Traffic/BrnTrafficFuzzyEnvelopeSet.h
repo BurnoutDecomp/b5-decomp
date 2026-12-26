@@ -8,10 +8,11 @@
 //
 // Declaration shape from the DecFIGS DWARF (SharedClasses/Traffic/BrnTrafficFuzzyEnvelopeSet.h),
 // gated on the X360 ARTIST ledger (Construct @0x82752570 / SetEnvelope @0x82752598 are attested).
-// Bodies live in SharedClasses/Traffic/BrnTrafficFuzzyEnvelopeSet.cpp.
+// Construct and SetEnvelope live in SharedClasses/Traffic/BrnTrafficFuzzyEnvelopeSet.cpp.
 
 #include "types.hpp"          // s32
-#include "BrnCommonTypes.h"   // Vector4, VecFloat (== rw::math::vpu::Vector4)
+#include "BrnCommonTypes.h"   // Vector4, VecFloat
+#include "rw/math/vpu/vector4_operation.h"   // Min / Clamp / GetVector4_One
 
 namespace BrnTraffic
 {
@@ -30,10 +31,10 @@ namespace BrnTraffic
         void SetEnvelope(s32 liEnvelope, VecFloat lfAttackStart, VecFloat lfAttackStop,
                          VecFloat lfDecayStart, VecFloat lfDecayStop);
 
-        // Evaluate all four envelopes against the broadcast scalar lfValue, returning the four
+        // Evaluate all four envelopes against the broadcast scalar lfX, returning the four
         // clamped [0,1] membership scores (one per lane):
         //   clamp01( min( (x-AttackStart)*AttackGradient, (x-DecayStop)*DecayGradient ) ).
-        Vector4 CalcScores(VecFloat lfValue) const;
+        Vector4 CalcScores(VecFloat lfX) const;
 
         // Evaluate a single envelope (liEnvelope).
         VecFloat CalcScore(s32 liEnvelope, VecFloat lfValue) const;
@@ -44,4 +45,22 @@ namespace BrnTraffic
         Vector4 mAttackGradient;  // 0x20  1/(attackStop-attackStart)
         Vector4 mDecayGradient;   // 0x30  1/(decayStart-decayStop)
     };
+
+    // ARTIST expands it four times in UpdateVehiclesJob::ProcessSwervingRules (0x82918828..0x829188EC): both ramps are
+    // (value - corner) * gradient, the smaller of the two clamped to [0, 1].
+    inline Vector4 FuzzyEnvelopeSet4::CalcScores(VecFloat lfX) const   // DWARF h:113..h:126
+    {
+        Vector4 lfX4(lfX.mV);
+        Vector4 lAttackVal  = (lfX4 - mAttackStart) * mAttackGradient;
+        Vector4 lDecayVal   = (lfX4 - mDecayStop) * mDecayGradient;
+        Vector4 lGradVal    = rw::math::vpu::Min(lAttackVal, lDecayVal);
+        Vector4 lClampedVal = rw::math::vpu::Clamp(lGradVal, rw::math::vpu::GetVector4_Zero(), rw::math::vpu::GetVector4_One());
+        return lClampedVal;
+    }
+
+    // ARTIST expands it in UpdateVehiclesJob::CalcSwerveAmount (0x8291D14C..0x8291D168): the scores, then the lane's permute.
+    inline VecFloat FuzzyEnvelopeSet4::CalcScore(s32 liEnvelope, VecFloat lfValue) const
+    {
+        return VecFloat(CalcScores(lfValue).mV, liEnvelope);
+    }
 }

@@ -111,22 +111,10 @@ namespace Fuzzy
     }
 
     // ---------------------------------------------------------------------------------
-    // ProcessParamRules: evaluate the fuzzy rule base for one traffic car.
-    //
-    // Each input scalar is scored against its category's envelope set (CalcScores returns
-    // the four per-envelope membership values, one per SIMD lane), then specific lanes are
-    // combined with fuzzy AND (vminfp) / OR (vmaxfp) / NOT (1-x, vsubfp) into the behaviour
-    // outputs and a final Select. The X360 body is fully VMX-vectorised and lane-shuffled;
-    // the per-category CalcScores evaluations, the lane picks (vperm/vspltw), and the
-    // combine-with-Fuzzy{AND,OR,NOT}/Select tree below are re-derived directly from the RAW
-    // PPC/VMX assembly at 0x82750C28..0x82751080. The six VecFloat outputs are written to
-    // lpafOutputs[0..5] (stores at r30 offsets 0x00/0x10/0x20/0x30/0x40/0x50).
-    //
-    // Envelope sets are loaded by member offset (verified against the class layout): Distance
-    // @0x30, Height @0x70, ClosingSpeed @0xB0, LanePos @0xF0, TrafficLight @0x170,
-    // NextParamDist @0x1B0, TimeQueueing @0x1F0, mNormalScore @0x230. mAbsoluteSpeedEnvelopes
-    // (@0x130) is NOT referenced by this function. mClosingSpeedEnvelopes is evaluated TWICE:
-    // once on lRC.z (RC closing speed) and once on lTLNP.z (next-param / NP closing speed).
+    // ProcessParamRules (DWARF cpp:350..:421, ARTIST 0x82750C28): every input lane is scored against its category's envelope
+    // set, then the scores are combined with fuzzy AND (vminfp) / OR (vmaxfp) / NOT (1 - x) into the six behaviour outputs.
+    // Sets by offset: Distance 0x30, Height 0x70, ClosingSpeed 0xB0 (used twice), LanePos 0xF0, TrafficLight 0x170,
+    // NextParamDist 0x1B0, TimeQueueing 0x1F0. Each output is stored as soon as it is known (PS3 lines 385, 392, 409, 417, 421).
     // ---------------------------------------------------------------------------------
     void FuzzyBehaviourLogic::ProcessParamRules(
             VecFloat* lpafOutputs,
@@ -136,89 +124,55 @@ namespace Fuzzy
     {
         CGS_ASSERT_AT(lpafOutputs != 0, "lpafOutputs", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 362);
 
-        const Vector4& lRC   = lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos;
-        const Vector4& lTLNP = lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane;
-        const Vector4& lTQ   = lf_TimeQueueing_Obstructedness_DriveAroundStickiness_W;
+        Vector4 lafRCDistanceScores;
+        Vector4 lafRCHeightScores;
+        Vector4 lafRCClosingSpeedScores;
+        Vector4 lafRCLanePosScores;
+        Vector4 lafRCLaneSpeedScores;   // DWARF cpp:356; ARTIST never scores the race car speed lane
+        Vector4 lafNPDistScores;
+        Vector4 lafNPClosingSpeedScores;
+        Vector4 lafTrafLightDistScores;
+        Vector4 lafTimeQueueingScores;
 
-        // --- per-category membership scores (each broadcast input lane fed to its envelope
-        //     set; Splat is the asm's vspltw/vperm broadcasting one input lane). Each
-        //     CalcScores returns the four per-envelope memberships in lanes x/y/z/w.
-        const Vector4 lafRCDistanceScores     = mDistanceEnvelopes.CalcScores(lRC[0]);      // @0x30, lRC.x
-        const Vector4 lafRCHeightScores       = mHeightEnvelopes.CalcScores(lRC[1]);        // @0x70, lRC.y
-        const Vector4 lafRCClosingSpeedScores = mClosingSpeedEnvelopes.CalcScores(lRC[2]);  // @0xB0, lRC.z
-        const Vector4 lafRCLanePosScores      = mLanePosEnvelopes.CalcScores(lRC[3]);       // @0xF0, lRC.w
-        const Vector4 lafTrafLightDistScores  = mTrafficLightEnvelopes.CalcScores(lTLNP[0]);// @0x170, lTLNP.x
-        const Vector4 lafNPDistScores         = mNextParamDistEnvelopes.CalcScores(lTLNP[1]);//@0x1B0, lTLNP.y
-        const Vector4 lafNPClosingSpeedScores = mClosingSpeedEnvelopes.CalcScores(lTLNP[2]);// @0xB0 (2nd), lTLNP.z
-        const Vector4 lafTimeQueueingScores   = mTimeQueueingEnvelopes.CalcScores(lTQ[0]);  // @0x1F0, lTQ.x
+        lafRCDistanceScores     = mDistanceEnvelopes.CalcScores(lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos[0]);
+        lafRCHeightScores       = mHeightEnvelopes.CalcScores(lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos[1]);
+        lafRCClosingSpeedScores = mClosingSpeedEnvelopes.CalcScores(lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos[2]);
+        lafRCLanePosScores      = mLanePosEnvelopes.CalcScores(lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos[3]);
+        lafTrafLightDistScores  = mTrafficLightEnvelopes.CalcScores(lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane[0]);
+        lafNPDistScores         = mNextParamDistEnvelopes.CalcScores(lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane[1]);
+        lafNPClosingSpeedScores = mClosingSpeedEnvelopes.CalcScores(lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane[2]);
+        lafTimeQueueingScores   = mTimeQueueingEnvelopes.CalcScores(lf_TimeQueueing_Obstructedness_DriveAroundStickiness_W[0]);
 
-        // --- behaviour rules (fuzzy combination of specific category-score lanes) ---------
-        // The exact lane picks (.x/.y/.z) below are the vperm lane selections in the asm.
-
-        // Output 1 (r30+0x10, follow score):
-        //   MIN( Height[x], MIN( LanePos[x],
-        //        MAX( MIN(Dist[y], RCClosingSpeed[z]),
-        //             MIN(Dist[x], 1 - RCClosingSpeed[x]) ) ) )
-        const VecFloat lfFollowPlayerScore =
+        // Close and closing, or further off and not falling behind, in our lane and at our height.
+        const VecFloat lfStopForObstructionScore =
             FuzzyAND(lafRCHeightScores[0],
                      FuzzyAND(lafRCLanePosScores[0],
-                              FuzzyOR(FuzzyAND(lafRCDistanceScores[1],
-                                               lafRCClosingSpeedScores[2]),
-                                      FuzzyAND(lafRCDistanceScores[0],
-                                               FuzzyNOT(lafRCClosingSpeedScores[0])))));
+                              FuzzyOR(FuzzyAND(lafRCDistanceScores[1], lafRCClosingSpeedScores[2]),
+                                      FuzzyAND(lafRCDistanceScores[0], FuzzyNOT(lafRCClosingSpeedScores[0])))));
+        lpafOutputs[1] = lfStopForObstructionScore;
 
-        // Output 2 (r30+0x20, drive-around-obstruction score):
-        //   MIN( Height[x],
-        //        MIN( MAX(Dist[y], Dist[z]),
-        //             MIN(LanePos[x], 1 - RCClosingSpeed[z]) ) )
-        const VecFloat lfDriveAroundObstructionScore =
+        const VecFloat lfFollowPlayerScore =
             FuzzyAND(lafRCHeightScores[0],
-                     FuzzyAND(FuzzyOR(lafRCDistanceScores[1],
-                                      lafRCDistanceScores[2]),
-                              FuzzyAND(lafRCLanePosScores[0],
-                                       FuzzyNOT(lafRCClosingSpeedScores[2]))));
+                     FuzzyAND(FuzzyOR(lafRCDistanceScores[1], lafRCDistanceScores[2]),
+                              FuzzyAND(lafRCLanePosScores[0], FuzzyNOT(lafRCClosingSpeedScores[2]))));
+        lpafOutputs[2] = lfFollowPlayerScore;
 
-        // Output 3 (r30+0x30): a single TrafficLight envelope membership, no combinator
-        //   (asm stores the clamped TrafficLight(lTLNP.x) lane0 broadcast directly).
-        const VecFloat lfQueueingScore = lafTrafLightDistScores[0];
+        // Driving around needs a queue; once begun (the stickiness lane) with a reason left to, it wins outright.
+        const VecFloat lfDriveAroundObstructionScore =
+            FuzzyAND(FuzzyOR(lf_TimeQueueing_Obstructedness_DriveAroundStickiness_W[1],
+                             FuzzyOR(lfStopForObstructionScore, lfFollowPlayerScore)),
+                     lafTimeQueueingScores[0])
+            + lf_TimeQueueing_Obstructedness_DriveAroundStickiness_W[2];
+        lpafOutputs[0] = rw::math::vpu::Select(
+            rw::math::vpu::And(
+                rw::math::vpu::CompGreaterThan(lf_TimeQueueing_Obstructedness_DriveAroundStickiness_W[2], rw::math::vpu::GetVecFloat_Zero()),
+                rw::math::vpu::CompGreaterThan(FuzzyOR(lfStopForObstructionScore, lfFollowPlayerScore), rw::math::vpu::GetVecFloat_Zero())),
+            rw::math::vpu::GetVecFloat_One(),
+            lfDriveAroundObstructionScore);
 
-        // Output 4 (r30+0x40): MIN( NextParamDist[x], 1 - NPClosingSpeed[x] ).
-        const VecFloat lfNextParamScore =
-            FuzzyAND(lafNPDistScores[0],
-                     FuzzyNOT(lafNPClosingSpeedScores[0]));
-
-        // Output 5 (r30+0x50): the cached normal-score vector, lane0 (0.2) broadcast.
-        const VecFloat lfNormalScore = mNormalScore_ExtremeSwerveStickiness_Z_W[0];
-
-        // --- Output 0 (r30+0x00): the Select at the tail -------------------------------
-        // The asm computes maxOutputs = MAX(out1, out2), gates a "stickiness" fallback by
-        // a mask, and selects between 1.0 (when the mask fires) and that fallback:
-        //   false branch = MIN( MAX(Obstructedness(lTQ.y), maxOutputs), TimeQueueing[x] )
-        //                  + DriveAroundStickiness(lTQ.z)
-        //   mask         = (maxOutputs > 0) AND (DriveAroundStickiness(lTQ.z) > 0)
-        //   output0      = mask ? 1.0 : false branch
-        // (vcmpgtfp v6,maxOutputs,0; vcmpgtfp v13,lTQ.z,0; vand; vsel(false,1.0,mask).)
-        const VecFloat lfMaxOutputs = FuzzyOR(lfFollowPlayerScore, lfDriveAroundObstructionScore);
-        const VecFloat lfDriveAroundStickiness = lTQ[2];
-
-        const VecFloat lfStickyBase =
-            FuzzyAND(FuzzyOR(lTQ[1], lfMaxOutputs),
-                     lafTimeQueueingScores[0]);
-        const rw::math::vpu::MaskScalar lMaskDrivingAround =
-            rw::math::vpu::CompGreaterThan(lfMaxOutputs, rw::math::vpu::GetVecFloat_Zero());
-        const rw::math::vpu::MaskScalar lMaskStopForObstruction =
-            rw::math::vpu::CompGreaterThan(lfDriveAroundStickiness, rw::math::vpu::GetVecFloat_Zero());
-        const VecFloat lfSelectedScore = rw::math::vpu::Select(
-            rw::math::vpu::And(lMaskDrivingAround, lMaskStopForObstruction),
-            rw::math::vpu::GetVecFloat_One(), lfStickyBase + lfDriveAroundStickiness);
-
-        // --- store the six behaviour scores -------------------------------------------
-        lpafOutputs[0] = lfSelectedScore;                 // r30 + 0x00
-        lpafOutputs[1] = lfFollowPlayerScore;             // r30 + 0x10
-        lpafOutputs[2] = lfDriveAroundObstructionScore;   // r30 + 0x20
-        lpafOutputs[3] = lfQueueingScore;                 // r30 + 0x30
-        lpafOutputs[4] = lfNextParamScore;                // r30 + 0x40
-        lpafOutputs[5] = lfNormalScore;                   // r30 + 0x50
+        lpafOutputs[3] = lafTrafLightDistScores[0];
+        lpafOutputs[4] = FuzzyAND(lafNPDistScores[0], FuzzyNOT(lafNPClosingSpeedScores[0]));
+        lpafOutputs[5] = mNormalScore_ExtremeSwerveStickiness_Z_W[0];
     }
 
     // Case-insensitive index of lpcString in the list, or -1.
