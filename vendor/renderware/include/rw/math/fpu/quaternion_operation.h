@@ -6,6 +6,8 @@
 
 #include "rw/math/fpu/quaternion.h"
 #include "rw/math/fpu/scalar_operation.h"   // Clamp, Sqrt
+#include "rw/math/fpu/trig.h"               // SinCos
+#include "rw/math/fpu/vector3_operation.h"  // Vector3Template
 
 namespace rw
 {
@@ -23,6 +25,16 @@ namespace fpu
     inline QuaternionTemplate<T> Clamp(const QuaternionTemplate<T>& q, const QuaternionTemplate<T>& lo, const QuaternionTemplate<T>& hi)
     {
         return QuaternionTemplate<T>(Clamp(q.x, lo.x, hi.x), Clamp(q.y, lo.y, hi.y), Clamp(q.z, lo.z, hi.z), Clamp(q.w, lo.w, hi.w));
+    }
+
+    // :773, locals s / c (:777) and r (:781): the turn by an angle about a unit axis.
+    template <class T>
+    inline QuaternionTemplate<T> QuaternionFromAxisRotationAngle(const Vector3Template<T>& v, T angle_radians)
+    {
+        T s, c;
+        SinCos(angle_radians * static_cast<T>(0.5f), s, c);
+        QuaternionTemplate<T> r(v.X() * s, v.Y() * s, v.Z() * s, c);
+        return r;
     }
 
     template <class T>

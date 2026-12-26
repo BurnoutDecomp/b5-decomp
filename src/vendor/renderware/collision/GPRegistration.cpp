@@ -121,7 +121,7 @@ gapFindBestSeparatingDirection[GPInstance::NUMINTERNALTYPES][GPInstance::NUMINTE
 };
 
 // ---------------------------------------------------------------------------
-// rw::collision::g_aGPVolumeMethods -- X360 unk_82F918F0
+// rw::collision::GPInstance::sVolumeMethods (DWARF volume.h:492), ARTIST 0x82F918F0
 //
 // One 0x10-byte record per VolumeType, copied wholesale into
 // GPInstance::mMethods by each volume's CreateGPInstance (CapsuleVolume.cpp:198
@@ -143,7 +143,7 @@ gapFindBestSeparatingDirection[GPInstance::NUMINTERNALTYPES][GPInstance::NUMINTE
 // Row 0 is all-zero in the image and is reproduced as all-null: a GPInstance
 // of type UNUSED that reaches a dispatch would null-call on the console too.
 // ---------------------------------------------------------------------------
-const GPInstance::VolumeMethods g_aGPVolumeMethods[GPInstance::NUMINTERNALTYPES] =
+GPInstance::VolumeMethods GPInstance::sVolumeMethods[GPInstance::NUMINTERNALTYPES] =
 {
     { 0, 0, 0, 0 },
     { static_cast<GPInstance::GetMaximumFeatureFn>(&GPSphere::GetMaximumFeature),

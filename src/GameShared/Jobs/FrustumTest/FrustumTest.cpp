@@ -32,16 +32,16 @@ namespace CgsSceneManager
 {
 #define CGS_ARTIST_FRUSTUM_JOB_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\jobs\\frustumtest\\FrustumTestJob.h"
     // 0x82BDF7B8 and 0x82BDF848: resolve and enqueue entity indices.
-    SpatialPartitionEntityNode& FrustumTestJob::GetEntityNode(u16 lu16Entity)
+    SpatialPartitionEntityNode& FrustumTestJob::GetEntityNode(u32 luIndex)
     {
-        if (lu16Entity >= SpatialPartition::KI_MAX_NUM_ENTITIES)
+        if (luIndex >= SpatialPartition::KI_MAX_NUM_ENTITIES)
         {
             CGS_JOB_ASSERT_LOG(CGS_ARTIST_FRUSTUM_JOB_FILE, 317, "luIndex < KI_MAX_NUM_ENTITIES");
             CGS_JOB_ASSERT_BREAK();
             CGS_JOB_ASSERT_LOG(CGS_ARTIST_FRUSTUM_JOB_FILE, 317, "luIndex < KI_MAX_NUM_ENTITIES");
             CGS_JOB_ASSERT_BREAK();
         }
-        return mpEntityArray[lu16Entity];
+        return mpEntityArray[luIndex];
     }
 
     void FrustumTestJob::PushEntityForTesting(u16 lu16Entity)

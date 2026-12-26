@@ -16,6 +16,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3 / Vector3Plus / Vector4 (rw::math::vpu, 16-byte lanes)
+#include "rw/math/vpu/vector3_operation.h"   // IsValid / IsZero
 #include "GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.h"   // CgsGeometric::IntersectLinePolygonSoupResult
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                // CGS_ASSERT_AT (GetLineTestResult's header assert)
 
@@ -146,6 +147,18 @@ namespace CgsCollision
     CGS_STATIC_ASSERT((sizeof(PrimitiveTestResult) == 80),
                   "PrimitiveTestResult is the 80-byte result-list record "
                   "(pointer-free; the list stride is a contract)");
+
+    // PrimitiveTestResult::IsValid @ 0x82921378: the four vectors hold no NaN, and neither normal is zero within rwmath's
+    // EPSILON (0x821016C0, 2^-23). A header inline: ARTIST emits it among the contact job's functions, its only user.
+    inline bool PrimitiveTestResult::IsValid() const
+    {
+        return rw::math::vpu::IsValid(mPrimitive0Normal)
+            && rw::math::vpu::IsValid(mPrimitive1Normal)
+            && rw::math::vpu::IsValid(mPrimitive0Contact.GetVector3())
+            && rw::math::vpu::IsValid(mPrimitive1Contact.GetVector3())
+            && !rw::math::vpu::IsZero(mPrimitive0Normal)
+            && !rw::math::vpu::IsZero(mPrimitive1Normal);
+    }
 
     inline void CollisionResultList::AddResult(const PrimitiveTestResult* lpResult)
     {

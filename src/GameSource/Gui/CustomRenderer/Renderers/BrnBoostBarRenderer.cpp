@@ -8,6 +8,8 @@
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h" // AddMonitor ("BoostBar", page 3)
 #include "GameSource/Gui/BrnGuiCache.h"                   // GuiCache (resources, time, loaded textures)
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h" // CgsGui::sResourceTuple (the load table)
+#include "rw/math/fpu/matrix44affine_operation.h"
+#include "rw/math/fpu/quaternion_operation.h"
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"      // rw::math::fpu::Vector4Template
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBufferTemplate.h" // the 2D command buffer (SetState/SetTransform/Render/PushMask)
 #include "GameShared/GameClasses/Gui/CgsGuiModuleIO.h"    // CgsGuiModuleIO::ImRendererSet (complete type for the render handler)
@@ -1263,78 +1265,190 @@ void BoostBarRenderer::RenderDebugFireGlow(const Vector4& lv4FireRect,
                ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
 }
 
-// Faithful port of X360 ShowDebugScreen @0x82461250 (PS3 0x4260A8): the 4x5 debug grid.
-// Program 3 (the boost-bar gradient shader) is bound for the whole grid; each cell pushes its
-// gradient colour pair (opcode 21) then draws one fire building block -- rows are the four
-// blocks (body / overlay / end cap / glow), columns the five colour pairings:
-//   0: {0,0,0,0} / {1,1,1,0}          1: {1,1,1,0} / {0,0,0,0}
-//   2: {0,0,0,0} / inner[type]        3: outer[type] / {0,0,0,0}
-//   4: outer[type] / inner[type]           (type = meCurrentBoostType)
-// ⭐ FLAG CLEARED 2026-08-28. This used to read "the PC Im2d dispatch has no programmable 2D
-// pipeline ... the opcode-21 colour pairs are recorded but not yet consumed", which was stale
-// on both halves. The pairs ARE consumed, and the console's program-3 formula is now recovered
-// from the ARTIST Xenos microcode rather than approximated:
-//     rgb = (tex.R * gv3InnerColour + tex.G * gv3OuterColour) * vertexColour + colourShift
-//     a   =  tex.A * vertexAlpha  [* the mask alpha while a mask is open]
-// (unmasked program @0x820D36C0, masked sibling @0x820D39F8; the two constants are bound by
-// name in Im2d::Construct @0x827FBDB8 to c0 = OUTER, c1 = INNER). The fire atlases are
-// therefore NOT colour maps -- their R and G channels are the two blend WEIGHTS, which is why
-// they read as "magenta" when sampled directly. The PC dispatch reproduces the formula with a
-// ps_2_0 compiled through the same d3dcompiler path the world fallback shader uses; see
-// DispatchBoostBarShader in CgsImRenderBufferTemplate.cpp.
+// BrnGui::BoostBarRenderer::ShowDebugScreen, ARTIST 0x82461250 (PS3 0x4260A8): the four parts of the boost fire, one row each
+// (body, overlay, end cap, glow), in five columns of colour pairs, under the boost bar program. Every cell is written out, as the
+// PS3 line table shows (cpp:2420 .. :2668).
 void BoostBarRenderer::ShowDebugScreen()
 {
-    Im2dCommandBuffer* lpRenderBuffer = ResolveBoostBarBuffer(mpImRenderers);
-    if (lpRenderBuffer == 0)
-        return;
+    const f32 lfBoostbarWidth = (KV4_BOOSTBAR_RECT.GetZ() - KV4_BOOSTBAR_RECT.GetX()) / 3.0f;
+    const f32 lfBoostbarHeight = KV4_BOOSTBAR_RECT.GetW() - KV4_BOOSTBAR_RECT.GetY();
+    const f32 lfXOffset = 0.015f;   // ARTIST 0x82004C74
+    const f32 lfYOffset = 0.1f;     // ARTIST 0x82004014
 
-    const f32 lfWidth   = KV4_BOOSTBAR_RECT.GetZ().GetFloat() - KV4_BOOSTBAR_RECT.GetX().GetFloat();
-    const f32 lfHeight  = KV4_BOOSTBAR_RECT.GetW().GetFloat() - KV4_BOOSTBAR_RECT.GetY().GetFloat();
-    const f32 lfColumnW = 0.33333334f * lfWidth;
-    const f32 lfStep    = lfColumnW + 0.015f;
+    f32 lfCurrentCol = 0.0f;
+    f32 lfCurrentRow = 1.0f;
 
-    lpRenderBuffer->SetProgram(3);
+    Vector4 lv4BoostBarRect = KV4_BOOSTBAR_RECT;
 
-    const Vector4 lv4Zero( 0.0f, 0.0f, 0.0f, 0.0f );
-    const Vector4 lv4Unit( 1.0f, 1.0f, 1.0f, 0.0f );
-    const Vector4 lv4White( 1.0f, 1.0f, 1.0f, 1.0f );
+    CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = mpImRenderers->mpIm2dRenderBuffer;
+    lpIm2dRenderBuffer->SetProgram(3);
 
-    // The live boost type's gradient pair, widened to Vector4 (the guest indexes the two
-    // 16-byte-stride Vector3 arrays directly).
-    const s32 liType = static_cast<s32>(meCurrentBoostType);
-    const Vector4 lv4Inner( mav3BoostInnerColours[liType].GetX().GetFloat(), mav3BoostInnerColours[liType].GetY().GetFloat(),
-                               mav3BoostInnerColours[liType].GetZ().GetFloat(), 0.0f );
-    const Vector4 lv4Outer( mav3BoostOuterColours[liType].GetX().GetFloat(), mav3BoostOuterColours[liType].GetY().GetFloat(),
-                               mav3BoostOuterColours[liType].GetZ().GetFloat(), 0.0f );
+    lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 1.0f, 1.0f));
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireBody(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+    lfCurrentCol += 1.0f;
 
-    const Vector4* lapv4ColourA[5] = { &lv4Zero, &lv4Unit, &lv4Zero,  &lv4Outer, &lv4Outer };
-    const Vector4* lapv4ColourB[5] = { &lv4Unit, &lv4Zero, &lv4Inner, &lv4Zero,  &lv4Inner };
-    const f32      lafRowY[4]      = { 0.1f, 0.2f, 0.30000001f, 0.40000001f };
+    lpIm2dRenderBuffer->PushBoostBarColours(Vector3(1.0f, 1.0f, 1.0f), Vector3(0.0f, 0.0f, 0.0f));
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireBody(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+    lfCurrentCol += 1.0f;
 
-    for (s32 liRow = 0; liRow < 4; ++liRow)
-    {
-        for (s32 liColumn = 0; liColumn < 5; ++liColumn)
-        {
-            lpRenderBuffer->PushBoostBarColours(*lapv4ColourA[liColumn],
-                                                *lapv4ColourB[liColumn]);
+    lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), mav3BoostInnerColours[meCurrentBoostType]);
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireBody(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+    lfCurrentCol += 1.0f;
 
-            Vector4 lv4CellRect;
-            lv4CellRect.SetX(lfStep * static_cast<f32>(liColumn) + 0.015f);
-            lv4CellRect.SetY(lafRowY[liRow]);
-            lv4CellRect.SetZ(lv4CellRect.GetX().GetFloat() + lfColumnW);
-            lv4CellRect.SetW(lv4CellRect.GetY().GetFloat() + lfHeight);
+    lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], Vector3(0.0f, 0.0f, 0.0f));
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireBody(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+    lfCurrentCol += 1.0f;
 
-            switch (liRow)
-            {
-            case 0: RenderDebugFireBody(lv4CellRect, lv4White, mpGuiCache->GetTime());    break;
-            case 1: RenderDebugFireOverlay(lv4CellRect, lv4White, mpGuiCache->GetTime()); break;
-            case 2: RenderDebugFireEndCap(lv4CellRect, lv4White, mpGuiCache->GetTime());  break;
-            case 3: RenderDebugFireGlow(lv4CellRect, lv4White);                           break;
-            }
-        }
-    }
+    lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], mav3BoostInnerColours[meCurrentBoostType]);
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireBody(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
 
-    lpRenderBuffer->SetProgram(0);
+    lfCurrentCol = 0.0f;
+    lfCurrentRow += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 1.0f, 1.0f));
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireOverlay(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+    lfCurrentCol += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(Vector3(1.0f, 1.0f, 1.0f), Vector3(0.0f, 0.0f, 0.0f));
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireOverlay(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+    lfCurrentCol += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), mav3BoostInnerColours[meCurrentBoostType]);
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireOverlay(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+    lfCurrentCol += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], Vector3(0.0f, 0.0f, 0.0f));
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireOverlay(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+    lfCurrentCol += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], mav3BoostInnerColours[meCurrentBoostType]);
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireOverlay(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+
+    lfCurrentCol = 0.0f;
+    lfCurrentRow += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 1.0f, 1.0f));
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireEndCap(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+    lfCurrentCol += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(Vector3(1.0f, 1.0f, 1.0f), Vector3(0.0f, 0.0f, 0.0f));
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireEndCap(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+    lfCurrentCol += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), mav3BoostInnerColours[meCurrentBoostType]);
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireEndCap(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+    lfCurrentCol += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], Vector3(0.0f, 0.0f, 0.0f));
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireEndCap(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+    lfCurrentCol += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], mav3BoostInnerColours[meCurrentBoostType]);
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireEndCap(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f), mpGuiCache->GetTime());
+
+    lfCurrentCol = 0.0f;
+    lfCurrentRow += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 1.0f, 1.0f));
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireGlow(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f));
+    lfCurrentCol += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(Vector3(1.0f, 1.0f, 1.0f), Vector3(0.0f, 0.0f, 0.0f));
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireGlow(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f));
+    lfCurrentCol += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), mav3BoostInnerColours[meCurrentBoostType]);
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireGlow(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f));
+    lfCurrentCol += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], Vector3(0.0f, 0.0f, 0.0f));
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireGlow(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f));
+    lfCurrentCol += 1.0f;
+
+    lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], mav3BoostInnerColours[meCurrentBoostType]);
+    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
+    lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
+    lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
+    RenderDebugFireGlow(lv4BoostBarRect, Vector4(1.0f, 1.0f, 1.0f, 1.0f));
+
+    lpIm2dRenderBuffer->SetProgram(0);
 }
 
 // Faithful port of PS3 0x3FA070 (the X360 inlines it): each shard's tear-off is staggered by
@@ -1601,129 +1715,152 @@ void BoostBarRenderer::RenderFire(const Vector4& lv4FireRect, const Vector4& lv4
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// RenderShatteredBar -- faithful port of X360 @0x82460630 (PS3 0x424634; the DWARF keeps this
-// one FPU-side, hence the scalar rect parameter). The chunk-loss shatter: the 4x6 lattice cells
-// split into two triangles each (48 shards, 144 vertices, one triangle list). Per shard:
-//   * lifetime from CalculateBoostShardLifetime (the reverse-index stagger);
-//   * a positional offset {life*vel.x, life*(life*0.98 + vel.y)} while life is in [0,1] (the
-//     0.98 gravity term is X360 rodata flt_82054EA4 = -0.98 through an fnmsubs -- the SAME
-//     +0.98*life^2 the PS3 computes directly);
-//   * a rotation of life*mafChunkLossShardRotations[i] about the triangle's own centroid
-//     (pos[row][col] + {w/3,h/3} for the upper-left triangle, {2w/3,2h/3} for the lower-right;
-//     w/h = the CALLER rect's cell extents). The console composes this as
-//     T(-centroid) * M(quatZ(angle), centroid+offset) -- affine identities that reduce exactly
-//     to p' = R(angle)*(p - centroid) + centroid + offset for the z=0 lattice points, which is
-//     how the scalar body below spells it;
-//   * vertex positions = the stored lattice points shifted by (rect.xy - lattice[0][0]) (the
-//     lattice was built in KV4_BOOSTBAR_RECT space at loss time; the render rect may differ);
-//   * vertex colours: the FIRST vertex of each triangle carries the caller's colour, the other
-//     two carry white -- attested identically on BOTH consoles -- and every vertex's alpha
-//     byte is replaced by CalculateBoostShardAlpha(life, colour.w);
-//   * UVs straight from the stored lattice.
-// Submit: SetState(mpBackgroundTextureState), SetState(standard blend dword_83010F20),
-// SetTransform(83011090), Render(TRIANGLES(4), verts, 144).
-//
-// (The PS3-only standalone CalculateBoostShardTransformation @0x401668 -- an uncalled sibling
-// of the open-coded transform here, using a 0.3 edge-lerp centroid and a /48 column derivation
-// where this body uses /4 -- is deliberately not reconstructed; the X360 target never emits it.)
-// ---------------------------------------------------------------------------------------------
+// BrnGui::BoostBarRenderer::RenderShatteredBar, ARTIST 0x82460630 (PS3 cpp:1707): the bar in its last moments, 48 triangles that
+// fall, turn about their centres and fade. Two of them make one square of the vertex lattice.
 void BoostBarRenderer::RenderShatteredBar(const rw::math::fpu::Vector4Template<f32>& lv4Rect,
-                                          f32 lfTime, const Vector4& lv4Colour)
+                                          f32 lfTimeNow, const Vector4& lv4BaseColour)
 {
-    Im2dCommandBuffer* lpRenderBuffer = ResolveBoostBarBuffer(mpImRenderers);
-    if (lpRenderBuffer == 0)
-        return;
+    f32 lfChunkPerturbationX = lv4Rect.X() - mv2VertexPos[0][0].GetX();
+    f32 lfChunkPerturbationY = lv4Rect.Y() - mv2VertexPos[0][0].GetY();
 
-    static const s32 KI_CHUNK_LOSS_NUM_VERTS = 144;   // 48 shards x 3 (the :1749 assert bound)
+    f32 lfShardWidth = (lv4Rect.Z() - lv4Rect.X()) * KF_SHARED_WIDTH_PROP;
+    f32 lfShardHeight = (lv4Rect.W() - lv4Rect.Y()) * KF_SHARED_HEIGHT_PROP;
 
-    const f32 lfShardWidth  = (lv4Rect.Z() - lv4Rect.X()) * 0.16666667f;
-    const f32 lfShardHeight = (lv4Rect.W() - lv4Rect.Y()) * 0.25f;
-    const f32 lfThirdW      = lfShardWidth  * 0.33333334f;
-    const f32 lfThirdH      = lfShardHeight * 0.33333334f;
-    const f32 lfTwoThirdW   = (lfShardWidth  * 2.0f) * 0.33333334f;
-    const f32 lfTwoThirdH   = (lfShardHeight * 2.0f) * 0.33333334f;
-    const f32 lfBaseX       = lv4Rect.X() - mv2VertexPos[0][0].x;
-    const f32 lfBaseY       = lv4Rect.Y() - mv2VertexPos[0][0].y;
+    const s32 KI_CHUNK_LOSS_NUM_VERTS = KI_CHUNK_LOSS_MAX_NUM_SHARDS * 3;
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[KI_CHUNK_LOSS_NUM_VERTS];
 
-    // The base RGB of the caller's colour and of the two white corners, packed once (clamped
-    // x255, the console's KF_COLOURSCALE fold); the per-shard alpha byte replaces .a below.
-    const u32 luShardColourRGB = PackBoostColour(lv4Colour) & 0x00FFFFFFu;
-    const u32 luWhiteRGB       = 0x00FFFFFFu;
+    rw::math::fpu::Matrix44Affine lm44ShardTransform;
+    rw::math::fpu::Vector4Template<f32> lv4VertexPosition;
 
-    CgsGraphics::Basic2dColouredTexturedVertex laVerts[144];
+    f32 lfShardLifetime;
+    f32 lfOffsetX;
+    f32 lfOffsetY;
+    u8 luShardAlpha;
+
+    s32 liCurrentRow;
+    s32 liCurrentCol;
     s32 liCurrentVertex = 0;
+    s32 liCurrentShard;
 
-    for (s32 liShardIndex = 0; liShardIndex != KI_CHUNK_LOSS_MAX_NUM_SHARDS; liShardIndex += 2)
+    for (liCurrentShard = 0; liCurrentShard < KI_CHUNK_LOSS_MAX_NUM_SHARDS; ++liCurrentShard)
     {
-        CGS_ASSERT_AT(liCurrentVertex + 5 < KI_CHUNK_LOSS_NUM_VERTS,
-                   "liCurrentVertex + 5 < KI_CHUNK_LOSS_NUM_VERTS", CGS_ARTIST_FILE, 1749);   // :1749
+        CGS_ASSERT_AT(liCurrentVertex + 5 < KI_CHUNK_LOSS_NUM_VERTS, "liCurrentVertex + 5 < KI_CHUNK_LOSS_NUM_VERTS", CGS_ARTIST_FILE, 1749);
 
-        const s32 liSquare = liShardIndex / 2;   // 0..23
-        const s32 liRow    = liSquare % KI_CHUNK_LOSS_NUM_OF_SHARD_ROWS;
-        const s32 liColumn = liSquare / KI_CHUNK_LOSS_NUM_OF_SHARD_ROWS;
+        s32 liCurrentSquare = liCurrentShard >> 1;
+        liCurrentRow = liCurrentSquare % KI_CHUNK_LOSS_NUM_OF_SHARD_ROWS;
+        liCurrentCol = (liCurrentSquare - liCurrentRow) / KI_CHUNK_LOSS_NUM_OF_SHARD_ROWS;
 
-        // The two triangles of this lattice cell: shard 2n = (R,C)(R,C+1)(R+1,C) about the
-        // {w/3,h/3} centroid, shard 2n+1 = (R+1,C)(R+1,C+1)(R,C+1) about {2w/3,2h/3}.
-        for (s32 liHalf = 0; liHalf < 2; ++liHalf)
+        lfShardLifetime = CalculateBoostShardLifetime(liCurrentShard, lfTimeNow);
+        if (lfShardLifetime >= 0.0f && lfShardLifetime <= 1.0f)
         {
-            const s32 liShard = liShardIndex + liHalf;
-            const f32 lfLife  = CalculateBoostShardLifetime(liShard, lfTime);
-
-            f32 lfOffsetX = 0.0f;
-            f32 lfOffsetY = 0.0f;
-            if (lfLife >= 0.0f && lfLife <= 1.0f)
-            {
-                lfOffsetX = lfLife * mav2ChunkLossShardVelocities[liShard].x;
-                lfOffsetY = lfLife * (lfLife * 0.98000002f +
-                                      mav2ChunkLossShardVelocities[liShard].y);
-            }
-
-            const u8  lu8Alpha  = CalculateBoostShardAlpha(lfLife, lv4Colour.GetW().GetFloat());
-            const u32 luAlphaHi = static_cast<u32>(lu8Alpha) << 24;
-
-            const f32 lfCentroidX = mv2VertexPos[liRow][liColumn].x +
-                                    ((liHalf == 0) ? lfThirdW : lfTwoThirdW);
-            const f32 lfCentroidY = mv2VertexPos[liRow][liColumn].y +
-                                    ((liHalf == 0) ? lfThirdH : lfTwoThirdH);
-
-            const f32 lfAngle = lfLife * mafChunkLossShardRotations[liShard];
-            const f32 lfSin   = static_cast<f32>(std::sin(static_cast<double>(lfAngle)));
-            const f32 lfCos   = static_cast<f32>(std::cos(static_cast<double>(lfAngle)));
-
-            const s32 laiRows[2][3] = { { liRow,     liRow,     liRow + 1 },
-                                        { liRow + 1, liRow + 1, liRow     } };
-            const s32 laiCols[2][3] = { { liColumn,  liColumn + 1, liColumn     },
-                                        { liColumn,  liColumn + 1, liColumn + 1 } };
-            for (s32 liCorner = 0; liCorner < 3; ++liCorner)
-            {
-                const s32 liR = laiRows[liHalf][liCorner];
-                const s32 liC = laiCols[liHalf][liCorner];
-
-                const f32 lfInX = mv2VertexPos[liR][liC].x + lfBaseX;
-                const f32 lfInY = mv2VertexPos[liR][liC].y + lfBaseY;
-
-                // p' = R(angle)*(p - centroid) + centroid + offset (the console's
-                // T(-c) * M(quatZ, c+off) affine pair, reduced -- see the banner).
-                const f32 lfRelX = lfInX - lfCentroidX;
-                const f32 lfRelY = lfInY - lfCentroidY;
-
-                CgsGraphics::Basic2dColouredTexturedVertex& lrVert = laVerts[liCurrentVertex++];
-                lrVert.mv2Pos.x = lfRelX * lfCos - lfRelY * lfSin + lfCentroidX + lfOffsetX;
-                lrVert.mv2Pos.y = lfRelX * lfSin + lfRelY * lfCos + lfCentroidY + lfOffsetY;
-                *reinterpret_cast<u32*>(&lrVert.mv4Colour) =
-                    ((liCorner == 0) ? luShardColourRGB : luWhiteRGB) | luAlphaHi;
-                lrVert.mv2Tex0UV.x = mv2VertexTex[liR][liC].x;
-                lrVert.mv2Tex0UV.y = mv2VertexTex[liR][liC].y;
-            }
+            lfOffsetX = mav2ChunkLossShardVelocities[liCurrentShard].GetX() * lfShardLifetime;
+            lfOffsetY = (mav2ChunkLossShardVelocities[liCurrentShard].GetY() - lfShardLifetime * KF_CHUNK_LOSS_GRAVITY) * lfShardLifetime;
         }
+        else
+        {
+            lfOffsetX = 0.0f;
+            lfOffsetY = 0.0f;
+        }
+        luShardAlpha = CalculateBoostShardAlpha(lfShardLifetime, lv4BaseColour.GetW());
+
+        {
+            rw::math::fpu::Vector3Template<f32> lv3ShardCentre(mv2VertexPos[liCurrentRow][liCurrentCol].GetX() + lfShardWidth * KF_CHUNK_LOSS_SHARD_CENTRE_OFFSET,
+                                                               mv2VertexPos[liCurrentRow][liCurrentCol].GetY() + lfShardHeight * KF_CHUNK_LOSS_SHARD_CENTRE_OFFSET, 0.0f);
+            lm44ShardTransform = rw::math::fpu::Matrix44AffineFromTranslation(-1.0f * lv3ShardCentre);
+            rw::math::fpu::Quaternion lqShardRotation = rw::math::fpu::QuaternionFromAxisRotationAngle(
+                rw::math::fpu::Vector3Template<f32>(0.0f, 0.0f, 1.0f), mafChunkLossShardRotations[liCurrentShard] * lfShardLifetime);
+            rw::math::fpu::Vector3Template<f32> lv3ShardReposition(lv3ShardCentre.GetX() + lfOffsetX, lv3ShardCentre.GetY() + lfOffsetY, 0.0f);
+            rw::math::fpu::Matrix44Affine lm44ShardRotRepos =
+                rw::math::fpu::Matrix44AffineFromQuaternionTranslation(lqShardRotation, lv3ShardReposition);
+            lm44ShardTransform = lm44ShardTransform * lm44ShardRotRepos;
+        }
+
+        lv4VertexPosition.Set(mv2VertexPos[liCurrentRow][liCurrentCol].GetX() + lfChunkPerturbationX,
+                              mv2VertexPos[liCurrentRow][liCurrentCol].GetY() + lfChunkPerturbationY, 0.0f, 1.0f);
+        lv4VertexPosition = lv4VertexPosition * lm44ShardTransform;
+        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.X(), lv4VertexPosition.Y());
+        lVertexList[liCurrentVertex].mv2Tex0UV.Set(mv2VertexTex[liCurrentRow][liCurrentCol].GetX(), mv2VertexTex[liCurrentRow][liCurrentCol].GetY());
+        lVertexList[liCurrentVertex].mv4Colour = CgsGui::ParticleSystem2d::GetRGBA(lv4BaseColour);
+        lVertexList[liCurrentVertex].mv4Colour.SetAlpha(luShardAlpha);
+        ++liCurrentVertex;
+
+        lv4VertexPosition.Set(mv2VertexPos[liCurrentRow][liCurrentCol + 1].GetX() + lfChunkPerturbationX,
+                              mv2VertexPos[liCurrentRow][liCurrentCol + 1].GetY() + lfChunkPerturbationY, 0.0f, 1.0f);
+        lv4VertexPosition = lv4VertexPosition * lm44ShardTransform;
+        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.X(), lv4VertexPosition.Y());
+        lVertexList[liCurrentVertex].mv2Tex0UV.Set(mv2VertexTex[liCurrentRow][liCurrentCol + 1].GetX(), mv2VertexTex[liCurrentRow][liCurrentCol + 1].GetY());
+        lVertexList[liCurrentVertex].mv4Colour = CgsGui::ParticleSystem2d::GetRGBA(Vector4(rw::math::vpu::GetVecFloat_One()));
+        lVertexList[liCurrentVertex].mv4Colour.SetAlpha(luShardAlpha);
+        ++liCurrentVertex;
+
+        lv4VertexPosition.Set(mv2VertexPos[liCurrentRow + 1][liCurrentCol].GetX() + lfChunkPerturbationX,
+                              mv2VertexPos[liCurrentRow + 1][liCurrentCol].GetY() + lfChunkPerturbationY, 0.0f, 1.0f);
+        lv4VertexPosition = lv4VertexPosition * lm44ShardTransform;
+        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.X(), lv4VertexPosition.Y());
+        lVertexList[liCurrentVertex].mv2Tex0UV.Set(mv2VertexTex[liCurrentRow + 1][liCurrentCol].GetX(), mv2VertexTex[liCurrentRow + 1][liCurrentCol].GetY());
+        lVertexList[liCurrentVertex].mv4Colour = CgsGui::ParticleSystem2d::GetRGBA(Vector4(rw::math::vpu::GetVecFloat_One()));
+        lVertexList[liCurrentVertex].mv4Colour.SetAlpha(luShardAlpha);
+        ++liCurrentVertex;
+
+        ++liCurrentShard;
+
+        lfShardLifetime = CalculateBoostShardLifetime(liCurrentShard, lfTimeNow);
+        if (lfShardLifetime >= 0.0f && lfShardLifetime <= 1.0f)
+        {
+            lfOffsetX = mav2ChunkLossShardVelocities[liCurrentShard].GetX() * lfShardLifetime;
+            lfOffsetY = (mav2ChunkLossShardVelocities[liCurrentShard].GetY() - lfShardLifetime * KF_CHUNK_LOSS_GRAVITY) * lfShardLifetime;
+        }
+        else
+        {
+            lfOffsetX = 0.0f;
+            lfOffsetY = 0.0f;
+        }
+        luShardAlpha = CalculateBoostShardAlpha(lfShardLifetime, lv4BaseColour.GetW());
+
+        {
+            rw::math::fpu::Vector3Template<f32> lv3ShardCentre(mv2VertexPos[liCurrentRow][liCurrentCol].GetX() + (lfShardWidth + lfShardWidth) * KF_CHUNK_LOSS_SHARD_CENTRE_OFFSET,
+                                                               mv2VertexPos[liCurrentRow][liCurrentCol].GetY() + (lfShardHeight + lfShardHeight) * KF_CHUNK_LOSS_SHARD_CENTRE_OFFSET, 0.0f);
+            lm44ShardTransform = rw::math::fpu::Matrix44AffineFromTranslation(-1.0f * lv3ShardCentre);
+            rw::math::fpu::Quaternion lqShardRotation = rw::math::fpu::QuaternionFromAxisRotationAngle(
+                rw::math::fpu::Vector3Template<f32>(0.0f, 0.0f, 1.0f), mafChunkLossShardRotations[liCurrentShard] * lfShardLifetime);
+            rw::math::fpu::Vector3Template<f32> lv3ShardReposition(lv3ShardCentre.GetX() + lfOffsetX, lv3ShardCentre.GetY() + lfOffsetY, 0.0f);
+            rw::math::fpu::Matrix44Affine lm44ShardRotRepos =
+                rw::math::fpu::Matrix44AffineFromQuaternionTranslation(lqShardRotation, lv3ShardReposition);
+            lm44ShardTransform = lm44ShardTransform * lm44ShardRotRepos;
+        }
+
+        lv4VertexPosition.Set(mv2VertexPos[liCurrentRow + 1][liCurrentCol].GetX() + lfChunkPerturbationX,
+                              mv2VertexPos[liCurrentRow + 1][liCurrentCol].GetY() + lfChunkPerturbationY, 0.0f, 1.0f);
+        lv4VertexPosition = lv4VertexPosition * lm44ShardTransform;
+        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.X(), lv4VertexPosition.Y());
+        lVertexList[liCurrentVertex].mv2Tex0UV.Set(mv2VertexTex[liCurrentRow + 1][liCurrentCol].GetX(), mv2VertexTex[liCurrentRow + 1][liCurrentCol].GetY());
+        lVertexList[liCurrentVertex].mv4Colour = CgsGui::ParticleSystem2d::GetRGBA(lv4BaseColour);
+        lVertexList[liCurrentVertex].mv4Colour.SetAlpha(luShardAlpha);
+        ++liCurrentVertex;
+
+        lv4VertexPosition.Set(mv2VertexPos[liCurrentRow + 1][liCurrentCol + 1].GetX() + lfChunkPerturbationX,
+                              mv2VertexPos[liCurrentRow + 1][liCurrentCol + 1].GetY() + lfChunkPerturbationY, 0.0f, 1.0f);
+        lv4VertexPosition = lv4VertexPosition * lm44ShardTransform;
+        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.X(), lv4VertexPosition.Y());
+        lVertexList[liCurrentVertex].mv2Tex0UV.Set(mv2VertexTex[liCurrentRow + 1][liCurrentCol + 1].GetX(), mv2VertexTex[liCurrentRow + 1][liCurrentCol + 1].GetY());
+        lVertexList[liCurrentVertex].mv4Colour = CgsGui::ParticleSystem2d::GetRGBA(Vector4(rw::math::vpu::GetVecFloat_One()));
+        lVertexList[liCurrentVertex].mv4Colour.SetAlpha(luShardAlpha);
+        ++liCurrentVertex;
+
+        lv4VertexPosition.Set(mv2VertexPos[liCurrentRow][liCurrentCol + 1].GetX() + lfChunkPerturbationX,
+                              mv2VertexPos[liCurrentRow][liCurrentCol + 1].GetY() + lfChunkPerturbationY, 0.0f, 1.0f);
+        lv4VertexPosition = lv4VertexPosition * lm44ShardTransform;
+        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.X(), lv4VertexPosition.Y());
+        lVertexList[liCurrentVertex].mv2Tex0UV.Set(mv2VertexTex[liCurrentRow][liCurrentCol + 1].GetX(), mv2VertexTex[liCurrentRow][liCurrentCol + 1].GetY());
+        lVertexList[liCurrentVertex].mv4Colour = CgsGui::ParticleSystem2d::GetRGBA(Vector4(rw::math::vpu::GetVecFloat_One()));
+        lVertexList[liCurrentVertex].mv4Colour.SetAlpha(luShardAlpha);
+        ++liCurrentVertex;
     }
 
-    lpRenderBuffer->SetState(mpBackgroundTextureState);
-    lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);   // X360 dword_83010F20
-    lpRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected());   // console &unk_83011090
-    lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(4),   // TRIANGLES
-                           laVerts, static_cast<u32>(KI_CHUNK_LOSS_NUM_VERTS));
+    mpImRenderers->mpIm2dRenderBuffer->SetState(mpBackgroundTextureState);
+    mpImRenderers->mpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);   // ARTIST 0x83010F20
+    mpImRenderers->mpIm2dRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected());                 // ARTIST 0x83011090
+    mpImRenderers->mpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(4), lVertexList, KI_CHUNK_LOSS_NUM_VERTS);
 }
 
 // Faithful port of X360 SetBackground @0x8245B040 (PS3 export: SetBackground(Im2dRenderBuffer*,

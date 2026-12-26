@@ -1804,18 +1804,6 @@ using rw::collision::GPInstance;
 namespace
 {
 
-    // X360 flt_82001CC0 -- the fatness the CYLINDER arm stores (`lfs f0, flt_82001CC0@l(r10)`).
-    // The four bytes at that address are 00 00 00 00, measured twice and independently: this
-    // wave's headless-idat dump (scratchpad/waveQ6/ida_pstream/out.json, recorded in
-    // pstream.owner.md 2.3) and the committed FeatureEdge::KF_START_THRESHOLD, which the linker
-    // folded onto the SAME rodata slot (FeatureEdge.cpp:31). It is spelled as its own constant
-    // here rather than reused from FeatureEdge because the two are unrelated quantities that
-    // merely share a zero.
-    // WHY A CYLINDER GETS ZERO FATNESS AND A BOX DOES NOT: CgsGeometric::Cylinder simply has no
-    // fatness member (Matrix44Affine + mfRadius + mfLength and 8 bytes of tail padding), while
-    // CgsGeometric::Box packs one into mDimensionsAndFatness.w. The console is not discarding a
-    // value here; there is none to read.
-    const f32 KF_GP_CYLINDER_FATNESS = 0.0f;
 
 }
 
@@ -1831,65 +1819,37 @@ void ContactGeneratorJob::BuildGPInstance(PrimitivePairList::EVolumeType leVolum
                                           GPInstance*                    lpInstance,
                                           u16                            lu16Tag)
 {
-    // The console's r4 is a 32-bit register holding the pair header's zero-extended
-    // mu8PrimTypeA byte; the VALUES are PrimitivePairList::EVolumeType, which is how the
-    // declaration spells it, and the five arms below are the jump table's five cases.
+    using namespace rw::collision;
+
     switch (leVolumeType)
     {
-        // -------------------------------------------------------------------------------------
-        case PrimitivePairList::E_VOLUME_TYPE_SPHERE:            // jumptable case 0 -> 0x829223B0
+        case PrimitivePairList::E_VOLUME_TYPE_BOX:   // 0x829222E4
         {
-            const CgsGeometric::Sphere* lpSphere =
-                static_cast<const CgsGeometric::Sphere*>(lpcPrimitiveData);
-
-            std::memcpy(&lpInstance->mPos, &lpSphere->mData, sizeof(lpInstance->mPos));
-            lpInstance->mVolumeTag         = lu16Tag;
-            lpInstance->mUserTag           = lu16Tag;
-            lpInstance->mNumFaceNormals    = 0;
-            lpInstance->mNumEdgeDirections = 0;
-            lpInstance->mFlags             = 0;
-            lpInstance->mVolumeType        = GPInstance::SPHERE;
-            lpInstance->mFatness           = lpSphere->mData.mV.w;   // vspltw lane 3
-            lpInstance->mMethods           = rw::collision::g_aGPVolumeMethods[GPInstance::SPHERE];
+            const CgsGeometric::Box* lpBox = static_cast<const CgsGeometric::Box*>(lpcPrimitiveData);
+            Matrix44Affine lTransform = lpBox->GetTransform();
+            static_cast<GPBox*>(lpInstance)->Initialize(lTransform.Pos(), lTransform.Right(),
+                                                        lTransform.Up(), lTransform.At(),
+                                                        lpBox->GetDimensions(), lpBox->GetFatness(), lu16Tag, lu16Tag, 0);
             break;
         }
 
-        // -------------------------------------------------------------------------------------
-        case PrimitivePairList::E_VOLUME_TYPE_CAPSULE:           // jumptable case 1 -> 0x8292242C
+        case PrimitivePairList::E_VOLUME_TYPE_SPHERE:   // 0x829223B0
         {
-            const CgsGeometric::Capsule* lpCapsule =
-                static_cast<const CgsGeometric::Capsule*>(lpcPrimitiveData);
-
-            // The two packed rows, rebuilt with their w lanes intact (the accessors split them).
-            const Vector3 lvPosition  = lpCapsule->GetPosition();
-            const Vector3 lvDirection = lpCapsule->GetDirection();
-            const f32     lfRadius    = lpCapsule->GetRadius().mV.w;
-            const f32     lfLength    = lpCapsule->GetLength().mV.w;
-
-            lpInstance->mPos               = Vector3(rw::math::vpu::Vector4(lvPosition.mV.x, lvPosition.mV.y,
-                                                      lvPosition.mV.z, lfRadius).mV);
-            lpInstance->mEdgeDirections[0] = Vector3(rw::math::vpu::Vector4(lvDirection.mV.x, lvDirection.mV.y,
-                                                      lvDirection.mV.z, lfLength).mV);
-            lpInstance->mVolumeTag         = lu16Tag;
-            lpInstance->mUserTag           = lu16Tag;
-            lpInstance->mNumFaceNormals    = 0;
-            lpInstance->mNumEdgeDirections = 1;
-            lpInstance->mFlags             = 0;
-            lpInstance->mVolumeType        = GPInstance::CAPSULE;
-            lpInstance->mFatness           = lfRadius;
-
-            // The +0x70 round trip: lane x only; y/z/w survive untouched.
-            lpInstance->mDimensions.mV.x      = lfLength;
-
-            // The console re-reads the type word it just stored; keep that read.
-            lpInstance->mMethods = rw::collision::g_aGPVolumeMethods[lpInstance->mVolumeType];
+            const CgsGeometric::Sphere* lpSphere = static_cast<const CgsGeometric::Sphere*>(lpcPrimitiveData);
+            static_cast<GPSphere*>(lpInstance)->Initialize(lpSphere->GetPosition(), lpSphere->GetRadius(), lu16Tag, lu16Tag, 0);
             break;
         }
 
-        // -------------------------------------------------------------------------------------
-        case PrimitivePairList::E_VOLUME_TYPE_4TRIANGLES:        // jumptable case 2 -> 0x829224F4
+        case PrimitivePairList::E_VOLUME_TYPE_CAPSULE:   // 0x8292242C
         {
-            // Assert and return; the instance is left exactly as the caller had it.
+            const CgsGeometric::Capsule* lpCapsule = static_cast<const CgsGeometric::Capsule*>(lpcPrimitiveData);
+            static_cast<GPCapsule*>(lpInstance)->Initialize(lpCapsule->GetPosition(), lpCapsule->GetDirection(), lpCapsule->GetLength(),
+                                                            lpCapsule->GetRadius(), lu16Tag, lu16Tag, 0);
+            break;
+        }
+
+        case PrimitivePairList::E_VOLUME_TYPE_4TRIANGLES:   // 0x829224F4
+        {
             CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1660, "Are you mad? Triangle-Triangle collision");
             CGS_JOB_ASSERT_BREAK();
             CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1660, "Are you mad? Triangle-Triangle collision");
@@ -1897,73 +1857,17 @@ void ContactGeneratorJob::BuildGPInstance(PrimitivePairList::EVolumeType leVolum
             break;
         }
 
-        // -------------------------------------------------------------------------------------
-        case PrimitivePairList::E_VOLUME_TYPE_BOX:               // jumptable case 3 -> 0x829222E4
+        case PrimitivePairList::E_VOLUME_TYPE_CYLINDER:   // 0x82922534
         {
-            const CgsGeometric::Box* lpBox =
-                static_cast<const CgsGeometric::Box*>(lpcPrimitiveData);
-
-            const Matrix44Affine lTransform  = lpBox->GetTransform();
-            const Vector3        lvDimensions = lpBox->GetDimensions();
-            const f32            lfFatness    = lpBox->GetFatness().mV.w;
-
-            lpInstance->mPos               = lTransform.Pos();
-            lpInstance->mFaceNormals[0]    = lTransform.Right();
-            lpInstance->mEdgeDirections[0] = lTransform.Right();
-            lpInstance->mFaceNormals[1]    = lTransform.Up();
-            lpInstance->mEdgeDirections[1] = lTransform.Up();
-            lpInstance->mFaceNormals[2]    = lTransform.At();
-            lpInstance->mEdgeDirections[2] = lTransform.At();
-
-            // mDimensions takes the WHOLE packed row -- half-extents in xyz, fatness in w.
-            lpInstance->mDimensions        = Vector3(rw::math::vpu::Vector4(lvDimensions.mV.x, lvDimensions.mV.y,
-                                                      lvDimensions.mV.z, lfFatness).mV);
-
-            lpInstance->mVolumeTag         = lu16Tag;
-            lpInstance->mUserTag           = lu16Tag;
-            lpInstance->mNumFaceNormals    = 3;
-            lpInstance->mNumEdgeDirections = 3;
-            lpInstance->mFlags             = 0;
-            lpInstance->mVolumeType        = GPInstance::BOX;
-            lpInstance->mFatness           = lfFatness;
-            lpInstance->mMethods           = rw::collision::g_aGPVolumeMethods[GPInstance::BOX];
+            const CgsGeometric::Cylinder* lpCylinder = static_cast<const CgsGeometric::Cylinder*>(lpcPrimitiveData);
+            Matrix44Affine lTransform = lpCylinder->GetTransform();
+            static_cast<GPCylinder*>(lpInstance)->Initialize(lTransform.Pos(), lTransform.At(),
+                                                             lTransform.Up(), lTransform.Right(),
+                                                             lpCylinder->GetLength(), lpCylinder->GetRadius(), 0.0f, lu16Tag, lu16Tag, 0);
             break;
         }
 
-        // -------------------------------------------------------------------------------------
-        case PrimitivePairList::E_VOLUME_TYPE_CYLINDER:          // jumptable case 4 -> 0x82922534
-        {
-            const CgsGeometric::Cylinder* lpCylinder =
-                static_cast<const CgsGeometric::Cylinder*>(lpcPrimitiveData);
-
-            const Matrix44Affine lTransform = lpCylinder->GetTransform();
-
-            lpInstance->mPos               = lTransform.Pos();
-            lpInstance->mFaceNormals[0]    = lTransform.At();     // THE AXIS
-            lpInstance->mEdgeDirections[0] = lTransform.At();     // the same row
-            lpInstance->mFaceNormals[1]    = lTransform.Up();
-            lpInstance->mFaceNormals[2]    = lTransform.Right();
-
-            lpInstance->mVolumeTag         = lu16Tag;
-            lpInstance->mUserTag           = lu16Tag;
-            lpInstance->mNumFaceNormals    = 1;   // 1, while THREE face-normal rows are written
-            lpInstance->mNumEdgeDirections = 1;
-            lpInstance->mFlags             = 0;
-            lpInstance->mVolumeType        = GPInstance::CYLINDER;
-
-            // The two +0x70 round trips: lanes x then y; z/w survive untouched.
-            lpInstance->mDimensions.mV.x      = lpCylinder->GetLength().mV.w;   // f32 @ src+0x44
-            lpInstance->mDimensions.mV.y      = lpCylinder->GetRadius().mV.w;   // f32 @ src+0x40
-
-            lpInstance->mFatness           = KF_GP_CYLINDER_FATNESS;      // flt_82001CC0 == 0.0f
-
-            // The console re-reads the type word it just stored; keep that read.
-            lpInstance->mMethods = rw::collision::g_aGPVolumeMethods[lpInstance->mVolumeType];
-            break;
-        }
-
-        // -------------------------------------------------------------------------------------
-        default:                                     // jumptable default case -> 0x82922640
+        default:   // 0x82922640
         {
             // E_VOLUME_TYPE_INVALID and anything past CYLINDER. The console's expression text is
             // literally "false" -- an unconditional CGS_ASSERT( false ) in the source.
@@ -2187,24 +2091,13 @@ using CgsSceneManager::CgsCollision::SphereListWithSphereListStreamJobDesc;
 // and the three save/restore thunks (__savegprlr_17 / __savevmx_122 / __restvmx_122;
 // __restgprlr_17 arrives via the tail `b`) — nothing else.
 //
-// ⚠️ mu16TestIndex (+0x4C) and muPad (+0x4E) ARE NEVER WRITTEN by this worker either, so on the
-// console they carry stack garbage into every queued copy. Zero-initialised once here instead
-// (deterministic; garbage is not reproducible) — the same call, for the same reason, that
-// ExecuteSphereListWithTriangleList and CollideGPInstances already make.
+// mu16TestIndex (+0x4C) is never written here: the record is not initialised, as in ARTIST.
 //
 // ⚠️ THE THREE VECTOR FIELDS AT +0x10/+0x20/+0x30 ARE STORED **BEFORE** THE ACCEPTANCE TEST
 // (0x82921718 / 0x82921738 / 0x8292174C all sit above the `bne` at 0x8292176C) while +0x00 is
 // stored after it. Kept in that order. It is not observable — an accepted pair rewrites all four
 // before the copy — but it is what the console does and the next reader should not have to
 // re-derive it.
-//
-// ⚠️ ONE STORE IS DELIBERATELY NOT REPRODUCED, and this note is why the next reader diffing the
-// listing does not have to re-derive it: 0x829216B4 `stw r30, var_180(r1)` writes zero into the
-// stack slot that held sphere list A's {base,count} pair, once per INNER iteration. Both halves
-// of that slot were already latched into registers before the loops (`lwz r19, var_180` at
-// 0x8292162C for the base, `lwz r10, var_180+4` at 0x829215F4 for the count) and nothing reads
-// the slot again in the remaining 190 instructions. It is a dead compiler artifact — a spilled
-// zero for a value the optimiser folded away — not a field of anything.
 //
 // ⚠️ TWO COINCIDENT SPHERE CENTRES ARE WHY THE IsValid ASSERT EXISTS. With dot3 == 0 the
 // reciprocal square root is infinite, so `dir` is 0*inf == NaN, and the `vsel` at 0x82921750
@@ -2213,169 +2106,54 @@ using CgsSceneManager::CgsCollision::SphereListWithSphereListStreamJobDesc;
 // degenerate guard is invented here (the same call BuildGPTriangleInstance makes for its zero
 // edge length).
 // =================================================================================================
-void ContactGeneratorJob::ExecuteSphereListWithSphereList(
-    const SphereListWithSphereListJobDesc* lpDesc)
+void ContactGeneratorJob::ExecuteSphereListWithSphereList(const SphereListWithSphereListJobDesc* lpDesc)
 {
     using CgsGeometric::Sphere;
 
-    // 0x829215CC / 0x829215D8 — one 8-byte load each on the console (a {base,count} pair is two
-    // dwords there); reached by name here, so the host's wider pointer costs nothing.
-    const SphereList lSphereListA = lpDesc->GetSphereListA();
-    const SphereList lSphereListB = lpDesc->GetSphereListB();
-
+    SphereList lSphereListA = lpDesc->GetSphereListA();
+    SphereList lSphereListB = lpDesc->GetSphereListB();
     CollisionResultList lResultsList;
     LoadResultList(lpDesc->mpResultsList, &lResultsList);
+    VecFloat lPadding;
+    lPadding = lpDesc->mfRadius;
 
-    // 0x829215E8 `lfs f0, 0xF4(desc)` + 0x82921620 `vspltw128 v122, v0, 0` — the reach the pair
-    // test adds to the two radii. Scalar here: every lane of v122 carries this same float.
-    const f32 lfPadding = lpDesc->mfRadius;
-
-    // 0x82921600 / 0x82921604 / 0x82921634 — `clrlwi ..., 16` on both counts.
-    const u16 lu16NumSpheresA = static_cast<u16>(lSphereListA.miNumSpheres);
-    const u16 lu16NumSpheresB = static_cast<u16>(lSphereListB.miNumSpheres);
-
-    // 0x8292162C / 0x82921630 — both bases are hoisted out of both loops on the console.
-    const Sphere* const lpaSpheresA = reinterpret_cast<const Sphere*>(lSphereListA.mpSpheres);
-    const Sphere* const lpaSpheresB = reinterpret_cast<const Sphere*>(lSphereListB.mpSpheres);
-
-    // 0x82921644 — the results buffer is the meResultType == 0 / 80-byte carve
-    // (PrepareNewPrimitiveTestResultsList Mallocs 80*max), so the base is reinterpreted as
-    // PrimitiveTestResult[]; CollisionResult's 112-byte stride belongs to the OTHER record type.
-    PrimitiveTestResult* const lpaResults =
-        reinterpret_cast<PrimitiveTestResult*>(lResultsList.mpResults);
-
-    // 0x82921648 / 0x8292163C — the live count and the capacity, read ONCE from the local header.
-    u16       lu16NumResults = lResultsList.mu16NumResults;
-    const u16 lu16MaxResults = lResultsList.mu16MaxNumResults;
-
-    // ONE stack record for the whole call (the console's var_130), refilled per accepted pair.
-    // The `= {}` is what zeroes mu16TestIndex/muPad — see the banner.
-    PrimitiveTestResult lRecord = {};
-
+    PrimitiveTestResult lResult;
+    u16 lu16NumSpheresA = static_cast<u16>(lSphereListA.miNumSpheres);
+    u16 lu16NumSpheresB = static_cast<u16>(lSphereListB.miNumSpheres);
     for (u16 lu16SphereA = 0; lu16SphereA < lu16NumSpheresA; ++lu16SphereA)
     {
-        // 0x82921678..0x82921684 — sphere A is COPIED to a stack local once per outer iteration
-        // (two ld/std), then loaded as a vector; sphere B is read straight out of its array.
-        const Sphere lSphereA = lpaSpheresA[lu16SphereA];
-
-        const f32 lfRadiusA = lSphereA.mData.mV.w;      // vspltw v9, v10, 3
-
+        const Sphere lSphereA = lSphereListA.mpSpheres[lu16SphereA];
         for (u16 lu16SphereB = 0; lu16SphereB < lu16NumSpheresB; ++lu16SphereB)
         {
-            const Sphere& lrSphereB = lpaSpheresB[lu16SphereB];
+            const Sphere& lSphereB = lSphereListB.mpSpheres[lu16SphereB];
+            VecFloat lvfMaxDistance = lSphereA.GetRadius() + lSphereB.GetRadius() + lPadding;
+            Vector3 lvAToB = lSphereB.GetPosition() - lSphereA.GetPosition();
+            VecFloat lvfDistance;
+            lResult.mPrimitive1Normal = Normalize(lvAToB, lvfDistance);
+            lResult.mPrimitive0Contact.SetVector3(lSphereA.GetPosition() + lResult.mPrimitive1Normal * lSphereA.GetRadius());
+            lResult.mPrimitive0Contact.SetPlus(rw::math::vpu::GetVecFloat_Zero());
+            lResult.mPrimitive1Contact.SetVector3(lSphereB.GetPosition() - lResult.mPrimitive1Normal * lSphereB.GetRadius());
+            lResult.mPrimitive1Contact.SetPlus(rw::math::vpu::GetVecFloat_Zero());
 
-            const f32 lfRadiusB = lrSphereB.mData.mV.w; // vspltw v8, v12, 3
-
-            // 0x829216C4 `vsubfp v11, v12, v10` — a WHOLE-VECTOR subtract, so the w lane carries
-            // (rB - rA) and rides through every multiply below exactly as it does on the console.
-            const f32 lfDeltaX = lrSphereB.mData.mV.x - lSphereA.mData.mV.x;
-            const f32 lfDeltaY = lrSphereB.mData.mV.y - lSphereA.mData.mV.y;
-            const f32 lfDeltaZ = lrSphereB.mData.mV.z - lSphereA.mData.mV.z;
-            const f32 lfDeltaW = lrSphereB.mData.mV.w - lSphereA.mData.mV.w;
-
-            // 0x829216CC / 0x829216D4 — the reach this pair is tested against.
-            const f32 lfReach = (lfRadiusA + lfRadiusB) + lfPadding;
-
-            // 0x829216D0 `vmsum3fp128` — three lanes only, broadcast to all four.
-            const f32 lfSeparationSquared =
-                (lfDeltaX * lfDeltaX) + (lfDeltaY * lfDeltaY) + (lfDeltaZ * lfDeltaZ);
-
-            // ⚠️ PC LOWERING, FLAGGED: `vrsqrtefp` + 2 Newton-Raphson rounds (0x829216D8..
-            // 0x82921708) is a ~23-bit reciprocal square root; `1/std::sqrt()` is exact to the
-            // last ulp. Same precedent and same wording as ContactGeneratorJob.cpp:553.
-            // NO GUARD: a zero separation gives +inf here exactly as the console's estimate does,
-            // and the NaN that follows is caught by the IsValid assert below, not by an invented
-            // early-out (see the banner).
-            const f32 lfInverseLength = 1.0f / std::sqrt(lfSeparationSquared);
-
-            // 0x8292170C — the unit A->B direction. All four lanes, w included.
-            const f32 lfDirectionX = lfDeltaX * lfInverseLength;
-            const f32 lfDirectionY = lfDeltaY * lfInverseLength;
-            const f32 lfDirectionZ = lfDeltaZ * lfInverseLength;
-            const f32 lfDirectionW = lfDeltaW * lfInverseLength;
-
-            // 0x82921718 — record +0x10. Sphere B's separation direction is A->B.
-            lRecord.mPrimitive1Normal.mV.x = lfDirectionX;
-            lRecord.mPrimitive1Normal.mV.y = lfDirectionY;
-            lRecord.mPrimitive1Normal.mV.z = lfDirectionZ;
-            lRecord.mPrimitive1Normal.mV.w = lfDirectionW;
-
-            // 0x8292171C `vmaddfp v9, v13, v10, v9` — A + dir*rA, the point on A's surface facing
-            // B. 0x82921724 `vsubfp v12, v12, v11` — B - dir*rB, the point on B's facing A.
-            // ⚠️ BOTH CONTACT POINTS LAND WITH w == 0 and that is measured, not assumed: the
-            // console runs `vrlimi128 <v>, v127, 1, 0` on each (0x8292172C / 0x82921740) with
-            // v127 == 0 and the immediate mask selecting the w lane, right before the store. The
-            // vrlimi that PRECEDES each of those (0x82921728 / 0x82921734) inserts the PREVIOUS
-            // iteration's w and is immediately overwritten by the zero — dead, and not reproduced.
-            lRecord.mPrimitive0Contact.mV.x = lSphereA.mData.mV.x + (lfDirectionX * lfRadiusA);
-            lRecord.mPrimitive0Contact.mV.y = lSphereA.mData.mV.y + (lfDirectionY * lfRadiusA);
-            lRecord.mPrimitive0Contact.mV.z = lSphereA.mData.mV.z + (lfDirectionZ * lfRadiusA);
-            lRecord.mPrimitive0Contact.mV.w = 0.0f;
-
-            lRecord.mPrimitive1Contact.mV.x = lrSphereB.mData.mV.x - (lfDirectionX * lfRadiusB);
-            lRecord.mPrimitive1Contact.mV.y = lrSphereB.mData.mV.y - (lfDirectionY * lfRadiusB);
-            lRecord.mPrimitive1Contact.mV.z = lrSphereB.mData.mV.z - (lfDirectionZ * lfRadiusB);
-            lRecord.mPrimitive1Contact.mV.w = 0.0f;
-
-            // 0x82921710 + the vsel at 0x82921750: the separation is `dot3 * invLen` (== sqrt of
-            // dot3), with a HARD ZERO substituted when dot3 compared equal to 0. Written as the
-            // select it is, not as a plain sqrt, because the two differ exactly at dot3 == 0.
-            f32 lfSeparation = lfSeparationSquared * lfInverseLength;
-            if (lfSeparationSquared == 0.0f)
+            if (CompLessEqual(lvfDistance, lvfMaxDistance).GetBool())
             {
-                lfSeparation = 0.0f;
+                lResult.mPrimitive0Normal = lResult.mPrimitive1Normal * rw::math::vpu::GetVecFloat_NegativeOne();
+                if (!lResult.IsValid())
+                {
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 721, "lResult.IsValid()");
+                    CGS_JOB_ASSERT_BREAK();
+                    CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 721, "lResult.IsValid()");
+                    CGS_JOB_ASSERT_BREAK();
+                }
+                lResult.muPrimitive0Index = lu16SphereA;
+                lResult.muPrimitive1Index = lu16SphereB;
+                lResult.muPrimitive0Tag = 0;
+                lResult.muPrimitive1Tag = 0;
+                lResultsList.AddResult(&lResult);
             }
-
-            // 0x82921754 `vcmpgtfp` + 0x82921758 `vnot` — the accept test is the NEGATION of a
-            // GREATER-THAN, and that is not the same as `<=` (gotcha 4): `vcmpgtfp` is FALSE for a
-            // NaN operand, so `vnot` makes a NaN separation ACCEPTED. Reproduced as shipped.
-            const bool lbTouching = !(lfSeparation > lfReach);
-            if (!lbTouching)
-            {
-                continue;
-            }
-
-            // 0x8292177C `vspltisw v0,-1 ; vcfsx v0,v0,0` == -1.0f, 0x82921780 `vmulfp128` —
-            // record +0x00. Sphere A's separation direction is B->A, the opposite of B's.
-            lRecord.mPrimitive0Normal.mV.x = lfDirectionX * -1.0f;
-            lRecord.mPrimitive0Normal.mV.y = lfDirectionY * -1.0f;
-            lRecord.mPrimitive0Normal.mV.z = lfDirectionZ * -1.0f;
-            lRecord.mPrimitive0Normal.mV.w = lfDirectionW * -1.0f;
-
-            // 0x82921788 — the console's only assert in this worker. Its message is the source
-            // expression, read whole out of the image at 0x821019D0.
-            if (!(lRecord.IsValid()))
-            {
-                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 721, "lResult.IsValid()");
-                CGS_JOB_ASSERT_BREAK();
-                CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 721, "lResult.IsValid()");
-                CGS_JOB_ASSERT_BREAK();
-            }
-
-            // 0x829217EC / 0x829217F0 / 0x829217FC / 0x82921800 — the four tail fields.
-            lRecord.muPrimitive0Index = lu16SphereA;   // sth r27
-            lRecord.muPrimitive1Index = lu16SphereB;   // sth r31
-            lRecord.muPrimitive0Tag   = 0;             // stw r30
-            lRecord.muPrimitive1Tag   = 0;             // stw r30
-
-            // 0x82921804..0x82921828 — ten ld/std at `base + 80*index` (`n + 4n` then `<< 4`).
-            lpaResults[lu16NumResults] = lRecord;
-
-            // 0x8292182C..0x82921850 — idx+1, clamped to max-1, then published into the LOCAL
-            // header. An overflowing list keeps overwriting its last slot; there is no assert on
-            // this path (see the banner).
-            u16 lu16Next = static_cast<u16>(lu16NumResults + 1);
-            if (lu16Next >= lu16MaxResults)
-            {
-                lu16Next = static_cast<u16>(lu16MaxResults - 1);
-            }
-            lu16NumResults = lu16Next;
-            lResultsList.mu16NumResults = lu16NumResults;
         }
     }
 
-    // 0x8292187C..0x829218A0 — the unconditional 16-byte header write-back. This is what publishes
-    // mu16NumResults to whoever harvests the command's result list.
     *lpDesc->GetResultsList() = lResultsList;
 }
 

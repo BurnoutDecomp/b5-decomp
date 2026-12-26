@@ -34,6 +34,25 @@ namespace fpu
             wAxis = Vector3Template<T>(m.wAxis.GetX(), m.wAxis.GetY(), m.wAxis.GetZ());
         }
         Matrix44AffineTemplate() {}                                                            // :110
+        Matrix44AffineTemplate(const Vector3Template<T>& row0, const Vector3Template<T>& row1, const Vector3Template<T>& row2,
+                               const Vector3Template<T>& row3)                                  // :113
+            : xAxis(row0), yAxis(row1), zAxis(row2), wAxis(row3) {}
+        Matrix44AffineTemplate(T m0, T m1, T m2, T m3, T m4, T m5, T m6, T m7, T m8, T m9, T m10, T m11)   // :123
+        {
+            xAxis.Set(m0, m1, m2);
+            yAxis.Set(m3, m4, m5);
+            zAxis.Set(m6, m7, m8);
+            wAxis.Set(m9, m10, m11);
+        }
+
+        Vector3Template<T>& XAxis() { return xAxis; }                                          // :239..:242
+        Vector3Template<T>& YAxis() { return yAxis; }
+        Vector3Template<T>& ZAxis() { return zAxis; }
+        Vector3Template<T>& WAxis() { return wAxis; }
+        const Vector3Template<T>& XAxis() const { return xAxis; }                              // :244..:247
+        const Vector3Template<T>& YAxis() const { return yAxis; }
+        const Vector3Template<T>& ZAxis() const { return zAxis; }
+        const Vector3Template<T>& WAxis() const { return wAxis; }
 
         Vector3Template<T> xAxis;   // :342
         Vector3Template<T> yAxis;   // :343

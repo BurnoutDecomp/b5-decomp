@@ -80,7 +80,7 @@ namespace CgsSceneManager
     private:
         int  NodeInsideFrustumVp(LooseOctreeNode* lpNode, const Matrix44& lViewProjection) const;
         void PushEntityForTesting(u16 lu16Entity);
-        SpatialPartitionEntityNode& GetEntityNode(u16 lu16Entity);
+        SpatialPartitionEntityNode& GetEntityNode(u32 luIndex);
 
         // ---- attested layout (byte offsets pinned by the four job methods) ------------------
         u16                mau16EntitiesToTest[(0x4E20) / 2];   // +0x0000  candidate index scratch list

@@ -66,8 +66,6 @@ namespace collision
 // extern only -- the same treatment the committed GPInstance.hpp gives the
 // sibling dispatch table off_82F91800 (gapFindBestSeparatingDirection).
 // FLAGGED: definition pending -> link blocker until that TU lands.
-extern const GPInstance::VolumeMethods
-    g_aGPVolumeMethods[GPInstance::NUMINTERNALTYPES];   // X360 unk_82F918F0
 
 namespace
 {

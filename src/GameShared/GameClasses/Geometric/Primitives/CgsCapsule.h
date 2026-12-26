@@ -101,23 +101,9 @@ namespace CgsGeometric
         Vector3 GetPosition()  const { return mPositionAndRadius.GetVector3(); }
         Vector3 GetDirection() const { return mDirectionAndLength.GetVector3(); }
 
-        VecFloat GetRadius() const
-        {
-            const f32 lfRadius = mPositionAndRadius.GetPlus();
-            VecFloat lvfResult;
-            lvfResult.mV.x = lfRadius; lvfResult.mV.y = lfRadius;
-            lvfResult.mV.z = lfRadius; lvfResult.mV.w = lfRadius;
-            return lvfResult;
-        }
+        VecFloat GetRadius() const { return VecFloat(mPositionAndRadius.GetPlus()); }
 
-        VecFloat GetLength() const
-        {
-            const f32 lfLength = mDirectionAndLength.GetPlus();
-            VecFloat lvfResult;
-            lvfResult.mV.x = lfLength; lvfResult.mV.y = lfLength;
-            lvfResult.mV.z = lfLength; lvfResult.mV.w = lfLength;
-            return lvfResult;
-        }
+        VecFloat GetLength() const { return VecFloat(mDirectionAndLength.GetPlus()); }
 
     private:
         Vector3Plus mPositionAndRadius;    // +0x00 (DWARF :73) xyz = position, w = radius

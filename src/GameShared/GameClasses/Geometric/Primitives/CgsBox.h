@@ -289,18 +289,7 @@ namespace CgsGeometric
 
         Vector3 GetDimensions() const { return mDimensionsAndFatness.GetVector3(); }
 
-        VecFloat GetFatness() const
-        {
-            // A VecFloat is one scalar in every lane (the console's vspltw); the scalar
-            // is the +0x40 row's w lane.
-            const f32 lfFatness = mDimensionsAndFatness.GetPlus();
-            VecFloat lvfResult;
-            lvfResult.mV.x = lfFatness;
-            lvfResult.mV.y = lfFatness;
-            lvfResult.mV.z = lfFatness;
-            lvfResult.mV.w = lfFatness;
-            return lvfResult;
-        }
+        VecFloat GetFatness() const { return VecFloat(mDimensionsAndFatness.GetPlus()); }
 
         // --------------------------------------------------------------------
         // IsValid @0x825BEB80 (264 instructions, 0x825BEB80..0x825BEF98) -- DWARF

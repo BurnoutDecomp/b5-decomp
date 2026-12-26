@@ -80,21 +80,9 @@ namespace CgsGeometric
 
         Vector3 GetPosition() const { return mTransform.Pos(); }   // the wAxis row
 
-        VecFloat GetRadius() const
-        {
-            VecFloat lvfResult;
-            lvfResult.mV.x = mfRadius; lvfResult.mV.y = mfRadius;
-            lvfResult.mV.z = mfRadius; lvfResult.mV.w = mfRadius;
-            return lvfResult;
-        }
+        VecFloat GetRadius() const { return VecFloat(mfRadius); }
 
-        VecFloat GetLength() const
-        {
-            VecFloat lvfResult;
-            lvfResult.mV.x = mfLength; lvfResult.mV.y = mfLength;
-            lvfResult.mV.z = mfLength; lvfResult.mV.w = mfLength;
-            return lvfResult;
-        }
+        VecFloat GetLength() const { return VecFloat(mfLength); }
 
         // --------------------------------------------------------------------
         // GetDirection -- DWARF CgsCylinder.h:55.

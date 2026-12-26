@@ -307,8 +307,6 @@ namespace collision
 //                      STUB (lone blr)               @0x82AD5078 }.
 // The DEFINITION belongs to the un-recovered GP registration TU.
 // FLAGGED: definition pending -> link blocker until that TU lands.
-extern const GPInstance::VolumeMethods
-    g_aGPVolumeMethods[GPInstance::NUMINTERNALTYPES];   // X360 unk_82F918F0
 
 namespace
 {

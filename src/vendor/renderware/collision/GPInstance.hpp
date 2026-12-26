@@ -146,7 +146,9 @@ struct GPInstance
 
     // --- members (DWARF volume.h:551-563; console offsets in the comments) --
     // DWARF volume.h:576.
-    static const VolumeMethods& GetVolumeMethods(VolumeType aType);
+    // DWARF volume.h:492 / :576. ARTIST 0x82F918F0, in writable data.
+    static VolumeMethods sVolumeMethods[NUMINTERNALTYPES];
+    static VolumeMethods* GetVolumeMethods(VolumeType aType) { return &sVolumeMethods[aType]; }
 
     // DWARF volume.h:592..:598.
     VolumeType Type() const { return mVolumeType; }
@@ -179,9 +181,6 @@ struct GPInstance
                                       // X360 instance stride is 0xC0)
 };
 
-extern const GPInstance::VolumeMethods
-    g_aGPVolumeMethods[GPInstance::NUMINTERNALTYPES];
-inline const GPInstance::VolumeMethods& GPInstance::GetVolumeMethods(VolumeType aType) { return g_aGPVolumeMethods[aType]; }
 
 CGS_STATIC_ASSERT((offsetof(GPInstance, mFatness)           == 0x80), "GPInstance::mFatness");
 CGS_STATIC_ASSERT((offsetof(GPInstance, mVolumeTag)         == 0x84), "GPInstance::mVolumeTag");
@@ -203,10 +202,41 @@ CGS_STATIC_ASSERT((sizeof(GPInstance) == 0xC0), "GPInstance size");
 // ARTIST folds the five empty bodies to 0x82AD5078.
 // ---------------------------------------------------------------------------
 
+// One over the square root, the vrsqrtefp estimate refined once in a straight line: ARTIST expands it three times in
+// TriangleVolume::CreateGPInstance (0x82BBABCC..0x82BBAC1C). No build shows its name.
+static __forceinline rw::math::vpu::VecFloat ReciprocalRootFast(rw::math::vpu::VecFloat::InParam a)
+{
+    using namespace rw::math::vpu;
+    VectorIntrinsic recipSqrt;
+    {
+        VectorIntrinsic estimate;
+        estimate = __vrsqrtefp(a.mV);
+        VectorIntrinsic vOne, vHalf;
+        vOne = __vcfsx(__vspltisw(1), 0);
+        vHalf = __vcfsx(__vspltisw(1), 1);
+        recipSqrt = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(a.mV, __vmulfp(estimate, estimate), vOne), estimate);
+    }
+    return VecFloat(recipSqrt);
+}
+
 // The GP sphere image (canonical rwccore.h:1182: the core primitive is a
 // point -- the radius rides in mFatness and is applied by the callers).
 struct GPSphere : public GPInstance
 {
+    // ARTIST expands it in ContactGeneratorJob::BuildGPInstance (0x829223B0) and has no copy.
+    __forceinline void Initialize(rw::math::vpu::Vector3 aPos, const f32& arFatness, u32 auVolumeTag, u32 auUserTag, u32 auFlags)
+    {
+        SetPos(aPos);
+        mVolumeTag = auVolumeTag;
+        mVolumeType = SPHERE;
+        mNumFaceNormals = 0;
+        mNumEdgeDirections = 0;
+        mUserTag = auUserTag;
+        mFatness = arFatness;
+        mFlags = auFlags;
+        mMethods = *GetVolumeMethods(SPHERE);
+    }
+
     void GetMaximumFeature(RwBool abCcw, rw::math::vpu::Vector3 arDir, Feature& arFeature) const;
     void GetInterval(rw::math::vpu::Vector3 arDir, Interval& arInterval) const;
     void GetIntervals(const rw::math::vpu::Vector3* lapDirs, u32 auNumDirs, Interval* lapIntervals) const;
@@ -232,7 +262,7 @@ struct GPCapsule : public GPInstance
         SetEdgeDirection(0, aAxis);
         mDimensions.SetX(arHalfHeight);
         mFlags = auFlags;
-        mMethods = GetVolumeMethods(mVolumeType);
+        mMethods = *GetVolumeMethods(mVolumeType);
     }
 
     void GetMaximumFeature(RwBool abCcw, rw::math::vpu::Vector3 arDir, Feature& arFeature) const;
@@ -251,21 +281,21 @@ struct GPBox : public GPInstance
                     const f32& arFatness, u32 auVolumeTag, u32 auUserTag, u32 auFlags)
     {
         SetPos(aPos);
-        mVolumeTag = auVolumeTag;
         mVolumeType = BOX;
+        mVolumeTag = auVolumeTag;
         mNumFaceNormals = 3;
         mNumEdgeDirections = 3;
         mUserTag = auUserTag;
         SetFaceNormal(0, aFaceNormal0);
-        SetFaceNormal(1, aFaceNormal1);
-        SetFaceNormal(2, aFaceNormal2);
         SetEdgeDirection(0, aFaceNormal0);
+        SetFaceNormal(1, aFaceNormal1);
         SetEdgeDirection(1, aFaceNormal1);
+        SetFaceNormal(2, aFaceNormal2);
         SetEdgeDirection(2, aFaceNormal2);
         mDimensions = aDimensions;
         mFatness = arFatness;
         mFlags = auFlags;
-        mMethods = GetVolumeMethods(BOX);
+        mMethods = *GetVolumeMethods(BOX);
     }
 
     // @ 0x82BA8918 -- VolumeMethods +0xA4 (GetMaximumFeatureFn).
@@ -290,19 +320,19 @@ struct GPCylinder : public GPInstance
     {
         mVolumeTag = auVolumeTag;
         SetPos(aPos);
-        mNumFaceNormals = 1;
         mVolumeType = CYLINDER;
+        mNumFaceNormals = 1;
         mNumEdgeDirections = 1;
         mUserTag = auUserTag;
-        SetFaceNormal(1, aFaceNormal1);
-        SetFaceNormal(2, aFaceNormal2);
         SetEdgeDirection(0, aAxis);
         SetFaceNormal(0, aAxis);
+        SetFaceNormal(1, aFaceNormal1);
+        SetFaceNormal(2, aFaceNormal2);
         mDimensions.SetX(afHalfHeight);
         mDimensions.SetY(afRadius);
         mFatness = arFatness;
         mFlags = auFlags;
-        mMethods = GetVolumeMethods(mVolumeType);
+        mMethods = *GetVolumeMethods(mVolumeType);
     }
 
     // @ 0x82BAE430 -- VolumeMethods +0xA4 (GetMaximumFeatureFn).
@@ -330,12 +360,12 @@ struct GPTriangle : public GPInstance
         const Vector3 edge0 = aV2 - aV0;
         const Vector3 edge1 = aV1 - aV2;
         const Vector3 edge2 = aV0 - aV1;
-        mVolumeType = TRIANGLE;
-        mNumEdgeDirections = 3;
-        SetPos(aV0);
-        mNumFaceNormals = 1;
-        mUserTag = auUserTag;
         mVolumeTag = auVolumeTag;
+        SetPos(aV0);
+        mVolumeType = TRIANGLE;
+        mNumFaceNormals = 1;
+        mNumEdgeDirections = 3;
+        mUserTag = auUserTag;
         SetFaceNormal(1, aV1);
         SetFaceNormal(2, aV2);
         mFatness = arFatness;
@@ -343,29 +373,25 @@ struct GPTriangle : public GPInstance
         SetEdgeCosines(afEdgeCos0, afEdgeCos1, afEdgeCos2);
         mFlags = auFlags;
 
-        const VecFloat lengthSq0 = MagnitudeSquared(edge0);
-        const VecFloat lengthSq1 = MagnitudeSquared(edge1);
-        const VecFloat lengthSq2 = MagnitudeSquared(edge2);
-        const VecFloat invLength0(VecFloat(detail::Vector3NativeReciprocalRoot(lengthSq0.mV, 1)));
-        const VecFloat invLength1(VecFloat(detail::Vector3NativeReciprocalRoot(lengthSq1.mV, 1)));
-        const VecFloat invLength2(VecFloat(detail::Vector3NativeReciprocalRoot(lengthSq2.mV, 1)));
-        const Vector3 invLengths(invLength0, invLength1, invLength2);
-        const VecFloat length0 = GetVecFloat_One() / invLengths.GetX();
-        const VecFloat length1 = GetVecFloat_One() / invLengths.GetY();
-        const VecFloat length2 = GetVecFloat_One() / invLengths.GetZ();
-        mDimensions = Vector3(length0, length1, length2);
-        SetEdgeDirection(0, edge0 * invLengths.GetX());
-        SetEdgeDirection(1, edge1 * invLengths.GetY());
-        SetEdgeDirection(2, edge2 * invLengths.GetZ());
-        mMethods = GetVolumeMethods(TRIANGLE);
+        const Vector3 invLengths(ReciprocalRootFast(MagnitudeSquared(edge0)), ReciprocalRootFast(MagnitudeSquared(edge1)),
+                                 ReciprocalRootFast(MagnitudeSquared(edge2)));
+        const Vector3 direction0 = edge0 * invLengths.GetX();
+        const Vector3 direction1 = edge1 * invLengths.GetY();
+        const Vector3 direction2 = edge2 * invLengths.GetZ();
+        mDimensions = Vector3(GetVecFloat_One() / invLengths.GetX(), GetVecFloat_One() / invLengths.GetY(),
+                              GetVecFloat_One() / invLengths.GetZ());
+        SetEdgeDirection(0, direction0);
+        SetEdgeDirection(1, direction1);
+        SetEdgeDirection(2, direction2);
+        mMethods = *GetVolumeMethods(TRIANGLE);
     }
 
     // DWARF volume.h:818.
     void SetEdgeCosines(f32 afEdgeCos0, f32 afEdgeCos1, f32 afEdgeCos2)
     {
-        SetEdgeData(2, afEdgeCos2);
-        SetEdgeData(1, afEdgeCos1);
         SetEdgeData(0, afEdgeCos0);
+        SetEdgeData(1, afEdgeCos1);
+        SetEdgeData(2, afEdgeCos2);
     }
 
     // DWARF volume.h:785..:790.

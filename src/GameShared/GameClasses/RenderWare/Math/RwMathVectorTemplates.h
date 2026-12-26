@@ -174,10 +174,11 @@ public:
     void SetY(Type lY) { mY = lY; }
     void SetZ(Type lZ) { mZ = lZ; }
     void SetW(Type lW) { mW = lW; }
-    Type X() const { return mX; }
-    Type Y() const { return mY; }
-    Type Z() const { return mZ; }
-    Type W() const { return mW; }
+    // DWARF vector4.h:134 .. :137 -- the lane readers return references (ARTIST CrashNavIconRenderer::RotatateRect 0x8245DD28).
+    const Type& X() const { return mX; }
+    const Type& Y() const { return mY; }
+    const Type& Z() const { return mZ; }
+    const Type& W() const { return mW; }
 
     // DWARF vector4.h:141 / :142 -- the lane by index.
     Type& operator[](int liIndex) { return (&mX)[liIndex]; }

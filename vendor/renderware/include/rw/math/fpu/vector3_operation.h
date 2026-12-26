@@ -57,6 +57,14 @@ namespace fpu
         return r;
     }
 
+    // :104, local r (:106)
+    template <class T>
+    inline Vector3Template<T> operator*(const T& scalar, const Vector3Template<T>& vec)
+    {
+        Vector3Template<T> r(scalar * vec.X(), scalar * vec.Y(), scalar * vec.Z());
+        return r;
+    }
+
     // vector3_operation.h:155 -- x*x + y*y + z*z.
     template <class T>
     inline T MagnitudeSquared(const Vector3Template<T>& vec)
