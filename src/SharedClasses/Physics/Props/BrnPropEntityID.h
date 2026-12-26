@@ -67,7 +67,7 @@ namespace BrnWorld
         // inlines it, with the field read, into callers such as PropZoneManager::GetZone
         // 0x822C5FF0; the out-of-line copies (0x822B7888.. 0x822B7BC8) are the few calls
         // the inliner declined. DWARF h:68 types GetEntityIndex as uint16_t.
-        explicit PropEntityID(CgsSceneManager::EntityId lEntityId);  // DWARF h:87; 0x822B7888 — store word + AssertIsProp
+        PropEntityID(CgsSceneManager::EntityId lEntityId);  // DWARF h:87; 0x822B7888 — store word + AssertIsProp
 
         u16 GetEntityIndex() const;             // 0x822B7B08
         u32 GetPartIndex() const;               // 0x822B7B68

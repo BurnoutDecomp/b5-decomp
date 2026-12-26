@@ -93,8 +93,18 @@ namespace vpu
         const VectorIntrinsic s2 = __vmulfp(half, recipSqrt);
 
         // (m12, m20, m01, 0.5) and (m21, m02, m10, 0): their difference and sum hold every off-diagonal term (0x82658C64..0x82658CE8).
-        const VectorIntrinsic quat_from_mat_temp1 = _asmCreateVectorAxis<VectorAxisZ, VectorAxisX, VectorAxisY, VectorAxisX>(m.yAxis.mV, m.zAxis.mV, m.xAxis.mV, half);
-        const VectorIntrinsic quat_from_mat_temp2 = _asmCreateVectorAxis<VectorAxisY, VectorAxisZ, VectorAxisX, VectorAxisX>(m.zAxis.mV, m.xAxis.mV, m.yAxis.mV, zero);
+        VectorIntrinsic quat_from_mat_temp1;
+        {
+            const VectorIntrinsic temp0 = __vperm(m.yAxis.mV, m.zAxis.mV, __lvx(detail::VectorPermuteConstant<0, 0, VectorAxisZ, 4 + VectorAxisX>::value, 0));
+            const VectorIntrinsic temp1 = __vperm(m.xAxis.mV, half, __lvx(detail::VectorPermuteConstant<VectorAxisY, 4 + VectorAxisX, 0, 0>::value, 0));
+            quat_from_mat_temp1 = __vsldoi(temp0, temp1, 8);
+        }
+        VectorIntrinsic quat_from_mat_temp2;
+        {
+            const VectorIntrinsic temp0 = __vperm(m.zAxis.mV, m.xAxis.mV, __lvx(detail::VectorPermuteConstant<0, 0, VectorAxisY, 4 + VectorAxisZ>::value, 0));
+            const VectorIntrinsic temp1 = __vperm(m.yAxis.mV, zero, __lvx(detail::VectorPermuteConstant<VectorAxisX, 4 + VectorAxisX, 0, 0>::value, 0));
+            quat_from_mat_temp2 = __vsldoi(temp0, temp1, 8);
+        }
         const VectorIntrinsic N = __vsubfp(quat_from_mat_temp1, quat_from_mat_temp2);
         const VectorIntrinsic S = __vaddfp(quat_from_mat_temp1, quat_from_mat_temp2);
 

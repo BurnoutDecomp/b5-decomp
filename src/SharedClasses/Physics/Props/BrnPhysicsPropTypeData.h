@@ -117,7 +117,7 @@ namespace Props
         const Vector3&    GetCOMOffset() const      { return mCOMOffset; }
         const Vector3&    GetInertia() const        { return mInertia; }
         CgsResource::ID   GetResourceId() const     { return mResourceId; }
-        f32               GetMass() const           { return mfMass; }
+        const f32&        GetMass() const           { return mfMass; }   // by reference: ARTIST 0x8262884C loads it in place
         f32               GetLeanThreshold() const  { return mfLeanThreshold; }
         f32               GetMoveThreshold() const  { return mfMoveThreshold; }
         const f32&        GetSmashThreshold() const { return mfSmashThreshold; }   // by reference: ARTIST 0x822FADCC takes its address
@@ -204,8 +204,19 @@ namespace Props
         //   `if ( *(type + 93) != 0 ) *(this + 74) |= 8u;`   (93 == 0x5D == muNumberOfParts)
         bool IsSmashable() const        { return muNumberOfParts > 0; }
 
-        // DWARF BrnPhysicsPropTypeData.h:107, bodied @0x822A1A00 in the sibling .cpp.
-        bool IsLamppost() const;
+        // DWARF BrnPhysicsPropTypeData.h:107, header-inline like its siblings: ARTIST keeps the copy 0x822A1A00 for its two
+        // callers, and SetupAndValidatePropContact keeps the contact's normal in a register over its call (0x82628820).
+        bool IsLamppost() const
+        {
+            return muSceneUriId == 0x50F5Bu ||
+                   muSceneUriId == 0x68984u ||
+                   muSceneUriId == 0x689BDu ||
+                   muSceneUriId == 0x68AE4u ||
+                   muSceneUriId == 0x689C4u ||
+                   muSceneUriId == 0x689CBu ||
+                   muSceneUriId == 0x6894Cu ||
+                   muSceneUriId == 0x68964u;
+        }
 
         // DWARF BrnPhysicsPropTypeData.h:118 / :122, header-inline (no ARTIST copy). PropManager::
         // CreateContactEvent 0x825A53A0 reads the scene id (+0x58, muSceneUriId) once per test:

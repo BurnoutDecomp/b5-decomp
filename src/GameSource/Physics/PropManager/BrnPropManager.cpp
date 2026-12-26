@@ -780,11 +780,8 @@ namespace
     static const u8 KU8_JOINT_TYPE_TILT = 2;   // == PropTypeData::E_TILT (assert text @0x826288E8)
 }
 
-// =============================================================================================
-// SetupAndValidatePropContact -- X360 0x82628190, 573 instructions.
-// DecFIGS: dwarfdump BrnPropManager.h:191 (declaration) / BrnPropManager.cpp:2653 (scope,
-// source :1300 onwards). Parameter names and every local name below are the DWARF's.
-// =============================================================================================
+// PropManager::SetupAndValidatePropContact, ARTIST 0x82628190 (DWARF BrnPropManager.cpp:1298..:1667): completes the simulation's
+// contact of a prop (friction, body slots), passes a car's contact on to the prop, and returns whether the contact stays.
 bool
 PropManager::SetupAndValidatePropContact(
     CgsPhysics::PhysicsSimulationIO::InAddPotentialContact*   lpOutContact,
@@ -796,288 +793,210 @@ PropManager::SetupAndValidatePropContact(
     bool                                                      lbOtherEntityIsFrozen,
     f32                                                       lfTimeStep )
 {
-    namespace vpu = rw::math::vpu;
+    s32                     liPhysicsIndex;
+    PropEntityID            lPropEntityId;
+    CgsPhysics::RigidBodyId lPropRigidBodyId;
+    CgsPhysics::RigidBodyId lOtherRigidBodyId;
+    PropInstance*           lpPropInstance = NULL;
+    Vector3                 lPointOnOtherRigidBody;
+    Vector3                 lPointOnProp;
 
-    // -----------------------------------------------------------------------------------------
-    // (1) The two traffic remaps -- 0x826281C0..0x8262826C. DWARF blocks at :1313/:1314 (side A)
-    //     and :1333/:1334 (side B) name `bool lbTrafficExists` + `EntityId lDummyTrafficEntityId`
-    //     once per side, which is why this is written twice rather than folded into a loop.
-    // -----------------------------------------------------------------------------------------
-    if ( lpInPotentialContact->muVolumeInstanceIdA.GetEntityIDOwner()
-             == static_cast<u8>( BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE ) )
+    if ( lpInPotentialContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
     {
-        // ⚠️ HEADER DEFECT (REPORTED, NOT FIXED HERE -- VehicleManager/** is outside this
-        // cluster's ownership). BrnVehicleManager.h:1246 declares the out-parameter as the
-        // BrnCommonTypes.h storage-word `::EntityId`, but the DWARF declares it as the real
-        // handle class (dwarfdump BrnVehicleManager.h:1028 `bool
-        // GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(EntityId, EntityId*)`, and this
-        // function's own DecFIGS scope resolves that name by calling
-        // `CgsSceneManager::EntityId::SetOwner` on the very slot it wrote). The console proves
-        // they are one object: 0x826281E0 passes `r1+var_100` as the out-param and 0x826281FC
-        // passes THE SAME slot as `this` to CgsSceneManager::EntityId::SetOwner. So the two
-        // spellings are one 32-bit word and the hop below is exact, not a reinterpretation --
-        // it is written by VALUE rather than by cast for exactly that reason.
-        CgsSceneManager::EntityId lRawTrafficEntityId;
-        const bool lbTrafficExists =
-            lpVehicleManager->GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(
-                GetVolumeInstanceEntityWord( lpInPotentialContact->muVolumeInstanceIdA ),
-                &lRawTrafficEntityId );
+        bool                      lbTrafficExists;
+        CgsSceneManager::EntityId lDummyTrafficEntityId;
+        lbTrafficExists = lpVehicleManager->GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(
+            lpInPotentialContact->muVolumeInstanceIdA.GetEntityId(), &lDummyTrafficEntityId );
         if ( !lbTrafficExists )
         {
-            return false;                                             // 0x826281F4 beq
+            return false;
         }
-
-        CgsSceneManager::EntityId lDummyTrafficEntityId( static_cast<u32>(lRawTrafficEntityId) );
-        lDummyTrafficEntityId.SetOwner(
-            static_cast<u8>( BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC ) );   // li r4,0xC
-
-        CgsPhysics::RigidBodyId lIdA( lpOutContact->mIDA );
-        lIdA.SetEntityId( lDummyTrafficEntityId );
-        lpOutContact->mIDA = lIdA;
+        lDummyTrafficEntityId.SetOwner( BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC );
+        lpOutContact->mIDA.SetEntityId( lDummyTrafficEntityId );
     }
 
-    if ( lpInPotentialContact->muVolumeInstanceIdB.GetEntityIDOwner()
-             == static_cast<u8>( BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE ) )
+    if ( lpInPotentialContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
     {
-        CgsSceneManager::EntityId lRawTrafficEntityId;                               // see the block above
-        const bool lbTrafficExists =
-            lpVehicleManager->GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(
-                GetVolumeInstanceEntityWord( lpInPotentialContact->muVolumeInstanceIdB ),
-                &lRawTrafficEntityId );
+        bool                      lbTrafficExists;
+        CgsSceneManager::EntityId lDummyTrafficEntityId;
+        lbTrafficExists = lpVehicleManager->GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(
+            lpInPotentialContact->muVolumeInstanceIdB.GetEntityId(), &lDummyTrafficEntityId );
         if ( !lbTrafficExists )
         {
-            return false;                                             // 0x82628248 beq
+            return false;
         }
-
-        CgsSceneManager::EntityId lDummyTrafficEntityId( static_cast<u32>(lRawTrafficEntityId) );
-        lDummyTrafficEntityId.SetOwner(
-            static_cast<u8>( BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC ) );
-
-        CgsPhysics::RigidBodyId lIdB( lpOutContact->mIDB );
-        lIdB.SetEntityId( lDummyTrafficEntityId );
-        lpOutContact->mIDB = lIdB;
+        lDummyTrafficEntityId.SetOwner( BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC );
+        lpOutContact->mIDB.SetEntityId( lDummyTrafficEntityId );
     }
 
-    // -----------------------------------------------------------------------------------------
-    // (2) The prop friction/restitution seed -- 0x82628270..0x82628294.
-    // -----------------------------------------------------------------------------------------
-    lpOutContact->mStaticFriction  = mfStaticFriction;                // lfs 0x74 / stfs 0x40
-    lpOutContact->mDynamicFriction = mfDynamicFriction;               // lfs 0x78 / stfs 0x44
-    lpOutContact->mRestitution     = KF_PROP_RESTITUTION;             // flt_82F2A398 / stfs 0x48
+    lpOutContact->mStaticFriction  = mfStaticFriction;
+    lpOutContact->mDynamicFriction = mfDynamicFriction;
+    lpOutContact->mRestitution     = KF_PROP_RESTITUTION;
 
-    // -----------------------------------------------------------------------------------------
-    // (3) Which side is the prop -- 0x8262829C..0x826282AC (DWARF `bool lbPropIsEntityA` :1355).
-    // -----------------------------------------------------------------------------------------
-    const bool lbPropIsEntityA =
-        ( CgsPhysics::RigidBodyId( lpOutContact->mIDA ).GetEntityIDOwner()
-              == static_cast<u8>( BrnWorld::E_ENTITYTYPE_PROP ) );
+    const bool lbPropIsEntityA = lpOutContact->mIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_PROP;
 
-    // -----------------------------------------------------------------------------------------
-    // (4) The mirrored prop-side resolution -- 0x826282B0..0x8262855C.
-    //     DWARF locals :1300..:1306.
-    // -----------------------------------------------------------------------------------------
-    CgsPhysics::RigidBodyId lPropRigidBodyId(
-        lbPropIsEntityA ? lpOutContact->mIDA : lpOutContact->mIDB );          // DWARF :1302
-    const CgsPhysics::RigidBodyId lOtherRigidBodyId(
-        lbPropIsEntityA ? lpOutContact->mIDB : lpOutContact->mIDA );          // DWARF :1303
-
-    const PropEntityID lPropEntityId(                                          // DWARF :1301
-        GetVolumeInstanceEntityWord( lbPropIsEntityA
-                                         ? lpInPotentialContact->muVolumeInstanceIdA
-                                         : lpInPotentialContact->muVolumeInstanceIdB ) );
-
-    const u8 lu8OtherOwner = lOtherRigidBodyId.GetEntityIDOwner();
-
-    // The prop's own contact-generation legs stamp their slot index into the per-primitive tag,
-    // which AddContactResultsToQueue copies into muPolyTagA -- see THE POLY-TAG SEAM above. Only
-    // a world contact carries it; anything else has to be searched for.
-    const bool lbOtherIsWorld = ( lu8OtherOwner == static_cast<u8>( BrnWorld::E_ENTITYTYPE_WORLD ) );
-
-    int32_t       liPhysicsIndex = KI_PROP_INDEX_NOT_FOUND;                    // DWARF :1300
-    PropInstance* lpPropInstance = NULL;                                       // DWARF :1304
-
-    if ( lPropEntityId.GetPartIndex() == 0u )
+    if ( lbPropIsEntityA )
     {
-        liPhysicsIndex = lbOtherIsWorld
-                             ? static_cast<int32_t>( lpInPotentialContact->muPolyTagA )
-                             : FindPropIndex( lPropEntityId );
+        lPropRigidBodyId  = lpOutContact->mIDA;
+        lOtherRigidBodyId = lpOutContact->mIDB;
+        lPropEntityId     = lpInPotentialContact->muVolumeInstanceIdA.GetEntityId();
 
-        CGS_ASSERT_AT( liPhysicsIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS ),
-                    "liPhysicsIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROPS )" , CGS_ARTIST_BRNPROPMANAGER_FILE, 1384);  // :1384
-
-        if ( liPhysicsIndex == KI_PROP_INDEX_NOT_FOUND )
+        if ( !lPropEntityId.IsPart() )
         {
-            return false;                                             // 0x82628344 beq
+            if ( lOtherRigidBodyId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD )
+            {
+                liPhysicsIndex = lpInPotentialContact->muPolyTagA;
+            }
+            else
+            {
+                liPhysicsIndex = FindPropIndex( lPropEntityId );
+            }
+            CGS_ASSERT_AT( liPhysicsIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS ),
+                        "liPhysicsIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROPS )" , CGS_ARTIST_BRNPROPMANAGER_FILE, 1384);
+            if ( liPhysicsIndex == KI_PROP_INDEX_NOT_FOUND || HasPropJustBeenRemoved( lPropEntityId, liPhysicsIndex ) )
+            {
+                return false;
+            }
+            lpPropInstance = &mpaPropInstances[ liPhysicsIndex ];
         }
-        if ( HasPropJustBeenRemoved( lPropEntityId, liPhysicsIndex ) )
+        else
         {
-            return false;                                             // 0x82628360 bne
+            if ( lOtherRigidBodyId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD )
+            {
+                liPhysicsIndex = lpInPotentialContact->muPolyTagA;
+            }
+            else
+            {
+                liPhysicsIndex = FindPartIndex( lPropEntityId );
+            }
+            CGS_ASSERT_AT( liPhysicsIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROP_PARTS ),
+                        "liPhysicsIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROP_PARTS )" , CGS_ARTIST_BRNPROPMANAGER_FILE, 1408);
+            if ( liPhysicsIndex == KI_PROP_INDEX_NOT_FOUND || HasPartJustBeenRemoved( lPropEntityId, liPhysicsIndex ) )
+            {
+                return false;
+            }
         }
 
-        lpPropInstance = &mpaPropInstances[ liPhysicsIndex ];          // mulli 0x70 == the stride
+        lPointOnProp           = lpInPotentialContact->mPointOnA;
+        lPointOnOtherRigidBody = lpInPotentialContact->mPointOnB;
+        lpOutContact->mIDA.SetUserIDB( static_cast<u16>( liPhysicsIndex ) );
     }
     else
     {
-        liPhysicsIndex = lbOtherIsWorld
-                             ? static_cast<int32_t>( lpInPotentialContact->muPolyTagA )
-                             : FindPartIndex( lPropEntityId );
+        lPropRigidBodyId  = lpOutContact->mIDB;
+        lOtherRigidBodyId = lpOutContact->mIDA;
+        lPropEntityId     = lpInPotentialContact->muVolumeInstanceIdB.GetEntityId();
 
-        CGS_ASSERT_AT( liPhysicsIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROP_PARTS ),
-                    "liPhysicsIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROP_PARTS )" , CGS_ARTIST_BRNPROPMANAGER_FILE, 1408);  // :1408
+        if ( !lPropEntityId.IsPart() )
+        {
+            if ( lOtherRigidBodyId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD )
+            {
+                liPhysicsIndex = lpInPotentialContact->muPolyTagA;
+            }
+            else
+            {
+                liPhysicsIndex = FindPropIndex( lPropEntityId );
+            }
+            CGS_ASSERT_AT( liPhysicsIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS ),
+                        "liPhysicsIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROPS )" , CGS_ARTIST_BRNPROPMANAGER_FILE, 1447);
+            if ( liPhysicsIndex == KI_PROP_INDEX_NOT_FOUND || HasPropJustBeenRemoved( lPropEntityId, liPhysicsIndex ) )
+            {
+                return false;
+            }
+            lpPropInstance = &mpaPropInstances[ liPhysicsIndex ];
+        }
+        else
+        {
+            if ( lOtherRigidBodyId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD )
+            {
+                liPhysicsIndex = lpInPotentialContact->muPolyTagA;
+            }
+            else
+            {
+                liPhysicsIndex = FindPartIndex( lPropEntityId );
+            }
+            CGS_ASSERT_AT( liPhysicsIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROP_PARTS ),
+                        "liPhysicsIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROP_PARTS )" , CGS_ARTIST_BRNPROPMANAGER_FILE, 1471);
+            if ( liPhysicsIndex == KI_PROP_INDEX_NOT_FOUND || HasPartJustBeenRemoved( lPropEntityId, liPhysicsIndex ) )
+            {
+                return false;
+            }
+        }
 
-        if ( liPhysicsIndex == KI_PROP_INDEX_NOT_FOUND )
-        {
-            return false;                                             // 0x826283C4 beq
-        }
-        if ( HasPartJustBeenRemoved( lPropEntityId, liPhysicsIndex ) )
-        {
-            return false;                                             // 0x826283E0 bne
-        }
+        lPointOnProp           = lpInPotentialContact->mPointOnB;
+        lPointOnOtherRigidBody = lpInPotentialContact->mPointOnA;
+        lpOutContact->mIDB.SetUserIDB( static_cast<u16>( liPhysicsIndex ) );
     }
 
-    // The two contact points, PROP SIDE FIRST (v124 is always the prop's point, v126 the
-    // other body's -- measured in both mirrored branches), and the out event's prop-side
-    // user-id-B. DWARF :1305 / :1306.
-    const Vector3 lPointOnProp           = lbPropIsEntityA ? lpInPotentialContact->mPointOnA
-                                                           : lpInPotentialContact->mPointOnB;
-    const Vector3 lPointOnOtherRigidBody = lbPropIsEntityA ? lpInPotentialContact->mPointOnB
-                                                           : lpInPotentialContact->mPointOnA;
-    {
-        CgsPhysics::RigidBodyId lOutPropSideId(
-            lbPropIsEntityA ? lpOutContact->mIDA : lpOutContact->mIDB );
-        SetRigidBodyIdUserIDB( lOutPropSideId, static_cast<u16>( liPhysicsIndex ) );
-        if ( lbPropIsEntityA ) { lpOutContact->mIDA = lOutPropSideId; }
-        else                   { lpOutContact->mIDB = lOutPropSideId; }
-    }
-
-    // -----------------------------------------------------------------------------------------
-    // (5) The jointed/static prop gate -- 0x82628560..0x82628728.
-    // -----------------------------------------------------------------------------------------
-    if ( lpPropInstance != NULL
-         && ( lpPropInstance->IsJointed() || lpPropInstance->IsStatic() ) )   // lbz 0x6C / lbz 0x6D
+    if ( lpPropInstance != NULL && ( lpPropInstance->IsJointed() || lpPropInstance->IsStatic() ) )
     {
         if ( lbOtherEntityIsFrozen )
         {
-            return false;                                             // 0x82628588 bne
-        }
-
-        if ( lbOtherIsWorld )
-        {
-            // ⭐ THE SMASH-GATE BREAK. DWARF block :1497/:1499.
-            Vector3 lFlatNormal = lpInPotentialContact->mNormal;
-            lFlatNormal.GetVector().y = 0.0f;   // the DWARF spells this SetY(GetVecFloat_Zero()); this
-                                    // tree's Vector3 has named lanes and no SetY -- same store.
-
-            // `vmsum3fp128` is the 3-lane dot and it BROADCASTS, so the console's all-lanes
-            // CR6[0] test below reduces exactly to this scalar compare.
-            const f32 lvfPenetration =
-                vpu::Dot( lFlatNormal, vpu::Subtract( lpInPotentialContact->mPointOnB,
-                                                      lpInPotentialContact->mPointOnA ) );
-
-            // gotcha 4: `vcmpgtfp.` + "all lanes true" -- an unordered compare DROPS the contact.
-            if ( !( lvfPenetration > KVF_MAX_LEAN_PROP_WORLD_PENETRATION.GetVector().x ) )
-            {
-                return false;                                         // 0x826285D8 beq
-            }
-
-            // GetJointIndex carries its own IsJointed() tripwire; the console additionally
-            // inlines BitArray<15>::SetBit's own index assert (baked CgsBitArray.h:222).
-            mBreakPropJoints.SetBit(
-                static_cast<u32>( lpPropInstance->GetJointIndex() ) );
-
-            // ⚠️ The contact is dropped EITHER WAY: the SetBit falls straight into the console's
-            // `li r3,0` return at 0x826286BC. A jointed prop resolves through the joint, never
-            // through the simulation's contact solver.
             return false;
         }
 
-        if ( lu8OtherOwner == static_cast<u8>( BrnWorld::E_ENTITYTYPE_PROP )
-             && ( static_cast<u32>( lOtherRigidBodyId.GetEntityId() ) & 0x3FFu ) == 0u )
+        if ( lOtherRigidBodyId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD )
         {
-            // A leaning/static prop may not lean on another leaning/static prop.
-            // DWARF locals :1513 (liOtherPropIndex) / :1516 (lpOtherProp).
-            // ⚠️ the part-index test above is the console's raw `clrlwi r11,r14,22` on the entity
-            // word, taken BEFORE the PropEntityID is constructed; spelled with the same mask
-            // rather than through PropEntityID::GetPartIndex() so the ORDER matches (that getter
-            // runs an out-of-line AssertIsProp the console does not emit here).
-            const PropEntityID lOtherEntityId(
-                static_cast<u32>( lOtherRigidBodyId.GetEntityId() ) );
-            const int32_t liOtherPropIndex = FindPropIndex( lOtherEntityId );
+            Vector3 lFlatNormal = lpInPotentialContact->mNormal;
+            lFlatNormal.SetY( rw::math::vpu::GetVecFloat_Zero() );
+            VecFloat lvfPenetration = Dot( lFlatNormal, lpInPotentialContact->mPointOnB - lpInPotentialContact->mPointOnA );
+            if ( lvfPenetration > KVF_MAX_LEAN_PROP_WORLD_PENETRATION )
+            {
+                mBreakPropJoints.SetBit( lpPropInstance->GetJointIndex() );
+            }
+            return false;
+        }
+        else if ( lOtherRigidBodyId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_PROP
+                  && lOtherRigidBodyId.GetEntityId().GetPartIndex() == 0 )
+        {
+            s32 liOtherPropIndex = FindPropIndex( PropEntityID( lOtherRigidBodyId.GetEntityId() ) );
             if ( liOtherPropIndex == KI_PROP_INDEX_NOT_FOUND )
             {
-                return false;                                         // 0x82628708 beq
+                return false;
             }
-
-            const PropInstance* lpOtherProp = &mpaPropInstances[ liOtherPropIndex ];
-            if ( lpOtherProp->IsJointed() )
+            PropInstance* lpOtherProp = &mpaPropInstances[ liOtherPropIndex ];
+            if ( lpOtherProp->IsJointed() || lpOtherProp->IsStatic() )
             {
-                return false;                                         // 0x82628720 bne
-            }
-            if ( lpOtherProp->IsStatic() )
-            {
-                return false;                                         // 0x8262872C bne
+                return false;
             }
         }
     }
 
-    // -----------------------------------------------------------------------------------------
-    // (6) The race-car leg -- 0x82628730..0x82628A00.
-    // -----------------------------------------------------------------------------------------
-    if ( lu8OtherOwner == static_cast<u8>( BrnWorld::E_ENTITYTYPE_RACECAR ) )
+    if ( lOtherRigidBodyId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR )
     {
-        // flt_82001CC0 == 0.0f into both -- a prop/car contact carries no surface friction.
-        lpOutContact->mStaticFriction  = 0.0f;                        // stfs 0x40
-        lpOutContact->mDynamicFriction = 0.0f;                        // stfs 0x44
+        lpOutContact->mStaticFriction  = 0.0f;
+        lpOutContact->mDynamicFriction = 0.0f;
 
-        // DWARF :1538. The console INLINES this accessor (the eight-slot maRaceCarEntityIDs
-        // scan at +43584 then `mulli 0x1460 ; addi 0x740`); it is re-rolled into the named call.
-        // ⚠️ NOT null-checked -- see the banner. The console's own deref is unguarded.
-        BrnPhysics::Vehicle::RaceCarPhysics* lpRaceCar =
-            lpVehicleManager->GetRaceCarPhysics( lOtherRigidBodyId );
+        BrnPhysics::Vehicle::RaceCarPhysics* lpRaceCar = lpVehicleManager->GetRaceCarPhysics( lOtherRigidBodyId );
 
-        if ( lPropEntityId.GetPartIndex() == 0u )
+        if ( !lPropEntityId.IsPart() )
         {
-            // ---- whole prop ------------------------------------------------------------------
-            // DWARF :1543..:1557. lpProp aliases lpPropInstance above (the console recomputes
-            // &mpaPropInstances[liPhysicsIndex]); both locals are the DWARF's.
-            PropInstance*         lpProp        = &mpaPropInstances[ liPhysicsIndex ];   // :1544
-            const Matrix44Affine  lCarTransform = lpRaceCar->GetTransform();             // :1543
-            const PropTypeData*   lpPropType    = mpPhysicsData->GetType( lpProp->GetTypeId() ); // :1545
+            Matrix44Affine      lCarTransform = lpRaceCar->GetTransform();
+            PropInstance*       lpProp        = &mpaPropInstances[ liPhysicsIndex ];
+            const PropTypeData* lpPropType    = mpPhysicsData->GetType( lpProp->GetTypeId() );
 
             if ( !lpProp->IsStatic() || lpProp->IsJointed() )
             {
                 RoutePropVsRaceCarContactToDummyCar( lbPropIsEntityA, lpOutContact );
             }
 
-            SetRigidBodyIdUserIDB( lPropRigidBodyId, static_cast<u16>( liPhysicsIndex ) );
+            lPropRigidBodyId.SetUserIDB( static_cast<u16>( liPhysicsIndex ) );
 
-            // :1556 / :1557 -- flip the normal so it points at the car.
-            // gotcha 4: the console is `vcmpgefp` then `vnot128`, so an unordered compare FLIPS.
-            const f32 lfNormalDotToCar =
-                vpu::Dot( lpInPotentialContact->mNormal,
-                          vpu::Subtract( lCarTransform.wAxis, lPointOnOtherRigidBody ) );
-            const bool    lNormalTowardsCar = !( lfNormalDotToCar >= 0.0f );
-            const Vector3 lNormal           = lNormalTowardsCar
-                                                  ? vpu::Negate( lpInPotentialContact->mNormal )
-                                                  : lpInPotentialContact->mNormal;
+            Vector3    lNormal           = lpInPotentialContact->mNormal;
+            rw::math::vpu::MaskScalar lNormalTowardsCar = CompLessThan( Dot( lNormal, lCarTransform.Pos() - lPointOnOtherRigidBody ),
+                                                         rw::math::vpu::GetVecFloat_Zero() );
+            lNormal = Select( lNormalTowardsCar, -lNormal, lNormal );
 
             if ( !lpPropType->IsLamppost() )
             {
-                ApplyAntiHerdingForce( lpSimInputBuffer,
-                                       lpRaceCar,
-                                       lPropRigidBodyId,
-                                       lpProp->GetTransform().wAxis,          // lvx +0x30
-                                       VecFloat( lpPropType->GetMass() ),     // lvlx +0x38 / vspltw
-                                       lpProp->GetLinearVelocity(),           // lvx +0x40
-                                       lpInPotentialContact->mNormal );       // the UNREAD 7th
+                ApplyAntiHerdingForce( lpSimInputBuffer, lpRaceCar, lPropRigidBodyId, lpProp->GetTransform().Pos(),
+                                       VecFloat( lpPropType->GetMass() ), lpProp->GetLinearVelocity(),
+                                       lpInPotentialContact->mNormal );
             }
 
             if ( lpPropInstance->IsJointed() )
             {
-                // DWARF :1575 -- the joint resolvers re-look-up the type through the instance.
-                const PropTypeData* lpType =
-                    mpPhysicsData->GetType( lpPropInstance->GetTypeId() );
-
+                const PropTypeData* lpType = mpPhysicsData->GetType( lpPropInstance->GetTypeId() );
                 if ( lpType->GetJointType() == KU8_JOINT_TYPE_LEAN )
                 {
                     HandleContactWithLeanProp( lpPropInstance, liPhysicsIndex, lpType, lpRaceCar,
@@ -1087,7 +1006,7 @@ PropManager::SetupAndValidatePropContact(
                 else
                 {
                     CGS_ASSERT_AT( lpType->GetJointType() == KU8_JOINT_TYPE_TILT,
-                                "lpType->mu8JointType == BrnPhysics::Props::PropTypeData::E_TILT", CGS_ARTIST_BRNPROPMANAGER_FILE, 1592); // :1592
+                                "lpType->mu8JointType == BrnPhysics::Props::PropTypeData::E_TILT", CGS_ARTIST_BRNPROPMANAGER_FILE, 1592);
                     HandleContactWithTiltProp( lpPropInstance, liPhysicsIndex, lpType, lpRaceCar,
                                                lNormal, lPointOnProp, lPointOnOtherRigidBody,
                                                lpOutContact, lbPropIsEntityA, lfTimeStep );
@@ -1095,65 +1014,46 @@ PropManager::SetupAndValidatePropContact(
             }
             else
             {
-                ApplyPropRaceCarCollisionImpulse( lpRaceCar, lpProp, lpPropType,
-                                                  lNormal, lPointOnOtherRigidBody );
+                ApplyPropRaceCarCollisionImpulse( lpRaceCar, lpProp, lpPropType, lNormal, lPointOnOtherRigidBody );
             }
         }
         else
         {
-            // ---- a broken-off part ------------------------------------------------------------
-            // DWARF :1613..:1618. The part index is searched on the PROP RIGID BODY's own entity
-            // word (not on lPropEntityId) -- `srdi r11, r20, 32` at 0x8262894C.
-            const PropEntityID lPartEntityId(
-                static_cast<u32>( lPropRigidBodyId.GetEntityId() ) );
-            const int32_t     liPartIndex = FindPartIndex( lPartEntityId );          // :1614
-            PropPartInstance* lpPart      = &mpaPartInstances[ liPartIndex ];        // :1617
+            CgsPhysics::RigidBodyId lPartRigidBodyId = lPropRigidBodyId;
+            s32                     liPartIndex      = FindPartIndex( PropEntityID( lPropRigidBodyId.GetEntityId() ) );
+            lPartRigidBodyId.SetUserIDB( static_cast<u16>( liPartIndex ) );
+            PropPartInstance*       lpPart           = &mpaPartInstances[ liPartIndex ];
+            f32 lfMass = mpPhysicsData->GetType( lpPart->GetType() )->GetParts()[ lpPart->GetPartId() ].GetMass();
 
-            CgsPhysics::RigidBodyId lPartRigidBodyId = lPropRigidBodyId;             // :1613
-            SetRigidBodyIdUserIDB( lPartRigidBodyId, static_cast<u16>( liPartIndex ) );
-
-            // The part's own type record: the PROP type's part table indexed by the part id.
-            // ⚠️ The console walks it at its own 48-byte stride (`(id + id*2) << 4`) off the
-            // console +0x40 slot; on the host both the slot and the stride are the compiler's
-            // (PropPartTypeData is 64 bytes here) -- gotcha 1, reached by name.
-            const PropTypeData* lpPropType = mpPhysicsData->GetType( lpPart->GetType() );
-            const f32 lfMass = lpPropType->GetParts()[ lpPart->GetPartId() ].GetMass();  // :1618
-
-            ApplyAntiHerdingForce( lpSimInputBuffer,
-                                   lpRaceCar,
-                                   lPartRigidBodyId,
-                                   lpPart->GetPosition(),              // lvx +0x00
-                                   VecFloat( lfMass ),                 // lfs +0x20 / vspltw
-                                   lpPart->GetLinearVelocity(),        // lvx +0x10
-                                   lpInPotentialContact->mNormal );    // the UNREAD 7th
-
+            ApplyAntiHerdingForce( lpSimInputBuffer, lpRaceCar, lPartRigidBodyId, lpPart->GetPosition(),
+                                   VecFloat( lfMass ), lpPart->GetLinearVelocity(), lpInPotentialContact->mNormal );
             RoutePropVsRaceCarContactToDummyCar( lbPropIsEntityA, lpOutContact );
         }
     }
 
-    // -----------------------------------------------------------------------------------------
-    // (7) The shared tail -- 0x82628A04..0x82628A80. Reachable with the prop as entity B only
-    //     when lu8OtherOwner != PROP (see the banner), so writing mIDB is always the OTHER side.
-    // -----------------------------------------------------------------------------------------
-    if ( lu8OtherOwner == static_cast<u8>( BrnWorld::E_ENTITYTYPE_PROP ) )
+    if ( lOtherRigidBodyId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_PROP )
     {
-        const u32          luOtherEntityWord = static_cast<u32>( lOtherRigidBodyId.GetEntityId() );
-        const PropEntityID lOtherEntityId( luOtherEntityWord );
-
-        const int32_t liOtherIndex = ( ( luOtherEntityWord & 0x3FFu ) == 0u )
-                                         ? FindPropIndex( lOtherEntityId )   // DWARF :1639
-                                         : FindPartIndex( lOtherEntityId );  // DWARF :1651
-        if ( liOtherIndex == KI_PROP_INDEX_NOT_FOUND )
+        if ( lOtherRigidBodyId.GetEntityId().GetPartIndex() == 0 )
         {
-            return false;                                             // 0x82628A50 beq
+            s32 liPropIndex = FindPropIndex( PropEntityID( lOtherRigidBodyId.GetEntityId() ) );
+            if ( liPropIndex == KI_PROP_INDEX_NOT_FOUND )
+            {
+                return false;
+            }
+            lpOutContact->mIDB.SetUserIDB( static_cast<u16>( liPropIndex ) );
         }
-
-        CgsPhysics::RigidBodyId lIdB( lpOutContact->mIDB );
-        SetRigidBodyIdUserIDB( lIdB, static_cast<u16>( liOtherIndex ) );
-        lpOutContact->mIDB = lIdB;
+        else
+        {
+            s32 liPartIndex = FindPartIndex( PropEntityID( lOtherRigidBodyId.GetEntityId() ) );
+            if ( liPartIndex == KI_PROP_INDEX_NOT_FOUND )
+            {
+                return false;
+            }
+            lpOutContact->mIDB.SetUserIDB( static_cast<u16>( liPartIndex ) );
+        }
     }
 
-    return true;                                                      // 0x82628A6C li r3,1
+    return true;
 }
 
 }
@@ -3255,521 +3155,171 @@ void PropManager::ApplyAntiHerdingForce( CgsPhysics::PhysicsSimulationIO::InputB
     lpSimInputBuffer->GetApplyForceQueue()->AddEventSafe( lApplyForceEvent );
 }
 
-// =================================================================================================
-// BrnPhysics::Props::PropManager::ReadUpdatedBodies  @ 0x82632918   (752 instructions, MEASURED:
-// 752 non-blank lines, 0x82632918 `mflr r12` .. 0x826334D4 `b __restgprlr`)
-//
-// DWARF: dwarfdump BrnPropManager.h dumpfile line 217 (class declaration) and dwarfdump
-// BrnPropManager.cpp dumpfile line 1133 == SOURCE line :962.
-// ⚠️ Round 1's banner cited "BrnPropManager.h:154 / .cpp:1133" as source lines. Both are DUMPFILE
-// lines; the real source line for the definition is :962. Same defect class as the two functions
-// above, corrected here. The per-statement citations below (:964, :969, :970, :974, :1008..:1011,
-// :1027, :1035, :1041..:1047, :1078..:1109) ARE source lines -- the dumpfile prints them as
-// `// BrnPropManager.cpp:NNN` comments above each local.
-//
-// ⚠️ PARAMETER NAMES: the definition below uses the DWARF's own spellings (source :962 --
-// lpUpdatedBodies / lpSceneInput / lpSimModuleInputBuffer / lvfTimeStep). The committed
-// ReadUpdatedBodies declaration in BrnPropManager.h still
-// spells them lpUpdatedBodyQueue / lpSceneInterface / lpSimInputBuffer -- the 2026-08-09 conductor
-// wave's names, which predate the DWARF read. C++ lets a definition rename parameters, so this
-// compiles either way; the header rename is filed as a name-only request, not applied here (this
-// lander may not edit headers). The DWARF additionally spells the fourth parameter
-// `const VecFloat` -- a top-level const on a by-value parameter, which is not part of the
-// signature and is dropped, as everywhere else in this tree.
-//
-// -------------------------------------------------------------------------------------------------
-// WHAT THIS FUNCTION IS
-// -------------------------------------------------------------------------------------------------
-// The per-frame prop leg of PhysicsModule::Update @0x825B0640 (its only caller, from xrefs_to). It
-// drains the simulation's OutUpdateRigidBody queue, keeps the events whose RigidBodyId owner byte
-// is E_ENTITYTYPE_PROP (3), and for each one writes the resolved pose/velocity back into the
-// PropManager's own PropInstance / PropPartInstance table and re-publishes it as an
-// UpdatePropEvent on mUpdatedProps. Along the way it (a) fires the extra prop gravity, (b) drops
-// props that froze or fell out of the world, (c) clamps per-frame acceleration, and (d) pins the
-// "always smash" props (smash gates, fences, billboards) back to their authored transform.
-//
-// TRANSCRIPTION BASIS
-//   * X360 ARTIST 0x82632918, read instruction by instruction (.ida-exports JSON `assembly`).
-//   * DecFIGS dwarfdump BrnPropManager.cpp source :962.. -- it names every local (liIndex /
-//     lpUpdateBodyEvent / lRigidBodyId / lUpdatePropEvent / lbFrozen / lbIsPart /
-//     lvfOneOverTimeStep / lUpdatedTransform / lUpdatedPosition / lUpdatedLinearVelocity /
-//     lUpdatedAngularVelocity / lEntityId / liPartIndex / lpPart / liPropIndex / lpProp / lpEvent)
-//     AND the inlined callee set, which is what identifies the two big VMX blocks below.
-//   * Two rodata floats byte-read out of IDA Files/BURNOUT_X360_ARTIST.XEX.i64 with headless
-//     IDA 9.3 (flt_82004014 and word 0 of stru_8208F620); see the two file-scope constants.
-//
-// -------------------------------------------------------------------------------------------------
-// L. DWARF CONSTRUCTS WITH NO ARTIST COUNTERPART -- CORRECTLY ABSENT, WITH THE NEGATIVE EVIDENCE
-//    (round-1 G6 NIT 3, applied. Written down so the next verifier does not re-derive it for an
-//     hour, or worse, "restore" invented code.)
-//    The DecFIGS scope for this function contains things this build did not emit:
-//      * a top-level `InRemoveRigidBody lRemoveBodyEvent;` at source :970.
-//      * SIX local-`StrStream` diagnostic blocks (dumpfile 1331-1338, 1350-1368, 1377-1380,
-//        1381-1388, 1389-1392, 1393-1396), two of which end in a queue-full warning built from
-//        BaseEventQueue<UpdatePropEvent>::GetMaxLength and BaseEventQueue<InApplyForce>::GetMaxLength.
-//    NEGATIVE EVIDENCE, measured this round:
-//      * the `bl` census of the 752 instructions is 26 unique NON-HELPER targets (29 unique targets
-//        minus __savegprlr_14 / __savevmx_119 / __restvmx_119; 60 `bl` LINES in total -- all three
-//        numbers re-counted in round 3, the earlier "29 lines" was the unique-target count
-//        mislabelled). NONE of them is
-//        InputBuffer::GetRemoveRigidBodyQueue, an InRemoveRigidBody AddEvent, or
-//        CgsDev::StrStream::StrStream.
-//      * a grep of the whole disassembly for `0x684` returns ZERO hits -- and mUpdatedProps+0x684
-//        is where a GetMaxLength read would land. (`0x680`/`0x688` DO appear: the Append source
-//        and the Clear store.)
-//    The one logging path that IS emitted is the fell-out-of-the-world line, and it goes through
-//    the gpDebugPrint GLOBAL, not a local StrStream -- which is exactly what the DWARF's four
-//    BARE `StrStreamBase::operator<<` calls (dumpfile 1342-1345, outside every StrStream block)
-//    describe: four inserts, one of them the u64 through sub_82203EE8.
-//
-// -------------------------------------------------------------------------------------------------
-// THE DECODES A BODY AUTHOR WILL OTHERWISE GET WRONG (all MEASURED unless marked)
-// -------------------------------------------------------------------------------------------------
-//
-// A. `lbFrozen` IS THE RIGID BODY'S OWN STATE BIT, not an event flag word.
-//    The asm is `lwz r11, 0x9C(event)` + `extrwi r10,r11,1,30` == (word >> 1) & 1. event+0x9C is
-//    event+0x10 (mRigidBody) + 0x8C, and rigidbody.h's committed layout puts mIsplt at +0x80 with
-//    the console packing mState in its w lane at +0x8C. So the word IS rw::physics::BodyState and
-//    bit 1 is FROZEN_BODY (== 2). Reading it as "some flags field at +0x9C" would compile, run,
-//    and freeze the wrong props. (The wave brief's "(bodyFlags >> 1) & 1" is this, named.)
-//
-// B. THE ~200-INSTRUCTION VMX BLOCK IN THE ALWAYS-SMASH ARM IS `RigidBody::SetTransform`
-//    FOLLOWED BY `RigidBody::InertiaUpdate`, BOTH ALREADY BODIED IN THE TREE.
-//    Its shape gives it away and the DWARF confirms it: four w-preserving `vrlimi128 vD,vOld,1,0`
-//    row copies into +0x40/+0x50/+0x60/+0x10 from the PropInstance's own four transform rows, then
-//    the branchless matrix->quaternion network (`vcmpgtfp` trace comparisons, the ±0.5f from
-//    `vcsxwfp128 v121,1`, `vrsqrtefp` + two Newton steps, the `vsel` cascade) stored FULL-WIDTH to
-//    +0x00 == mQuat -- i.e. rw::math::vpu::QuaternionFromMatrix33, whose epsilon here is
-//    `lvlx` of flt_8208F60C == 0.0f (byte-read; identical to the committed inline's default, so no
-//    explicit epsilon is passed). Then `lwz r8, 0x5C(body)` -- mUp's w lane == mInertia -- guards
-//    the `vpermwi128 0x97 / 0x9B` + three `vmulfp128` + four `vmaddfp` tensor rebuild into
-//    +0x70/+0x80 plus the `lvlx v13, r10, 0x10` read of mInertia->mInvMass. That is exactly and
-//    only RigidBody::InertiaUpdate, with the caller-side `if (mInertia != NULL)` guard the
-//    committed rigidbody.h banner says every call site carries.
-//    ⚠️ Hand-transcribing that block instead of calling the two methods is how a tensor gets
-//    written twice and transposed once, which is the risk rigidbody.h factored InertiaUpdate out
-//    to avoid. It is called, not copied.
-//
-// C. THE ALWAYS-SMASH ARM `continue`s -- no UpdatePropEvent, no PropInstance write-back.
-//    `b loc_82633490` from both its exits (the mInertia==NULL early-out at 0x8263327C and the tail
-//    at 0x82633340) jumps past the AddEvent. The prop is snapped back to its authored pose with
-//    zero velocity and zero accumulated force/torque and is NOT reported as moved. That is the
-//    right behaviour for a smash gate: it breaks, it does not tumble.
-//
-// D. THE OUT-OF-WORLD TEST IS AN ORDERED COMPARE AND STAYS ONE (AGENTS.md gotcha 4).
-//    `vcmpgtfp. v13(K splat), v0(pos.y splat)` + the CR6 "all true" bit. vcmpgtfp is false for
-//    unordered, and so is C++ `<`, so `lUpdatedPosition.y < KVF_PROP_FLOOR.x` is the
-//    faithful spelling (the DWARF spells it `operator< <VectorAxisY>`). No negated-predicate
-//    rewrite is needed here -- unlike the `bge`/`ble` forms that need `!(a < b)`.
-//
-// E. THE TWO SLOT-BOUNDS ASSERTS ARE A PAIR, AND THE FIRST OF EACH PAIR CAN NEVER FIRE.
-//    liPartIndex / liPropIndex are `clrlwi r27,r11,16` == the LOW 16 BITS of the RigidBodyId,
-//    zero-extended -- i.e. RigidBodyId::GetIndex(). A u16 is never -1, so
-//    "liPartIndex != KI_PROP_INDEX_NOT_FOUND" (:1042 / :1079) is dead in the shipped build. The
-//    console emits it anyway (and falls through into the range assert when it trips, which is why
-//    the two share one emission), so both are reproduced. Not tidied away.
-//
-// F. THE EVENT CARRIES THE **RAW** VELOCITIES; THE INSTANCE GETS THE **CLAMPED** ONES.
-//    lUpdatePropEvent.mLinearVelocity / .mAngularVelocity are stored at 0x82632DC4/0x82632DD4,
-//    BEFORE ClampAcceleration runs; the instance setters afterwards read the sp+0x100/sp+0x110
-//    slots ClampAcceleration writes through its two Vector3& out-params. On the remove path
-//    ClampAcceleration is not called and those slots still hold the raw values, so both consumers
-//    agree there. Hoisting the event stores after the clamp would change what the world/sound
-//    bridge sees.
-//
-// G. THE EXTRA-COM UNDO IS A BASIS ROTATION, AND IT REWRITES BOTH COPIES OF THE POSITION.
-//    `pos - (xAxis*off.x + yAxis*off.y + zAxis*off.z)` -- the same rotation AddPropToSim
-//    @0x82627714 applies in the forward direction under the same mu8Flags bit. The result is
-//    stored to sp+0x1E0 (the Matrix44Affine handed to PropInstance::SetTransform) AND to sp+0x150
-//    (the event's own mTransform.wAxis), which is one `lUpdatePropEvent.mTransform =
-//    lUpdatedTransform` re-assignment -- the compiler's redundant re-store of the three unchanged
-//    basis rows at 0x82632FDC..0x82632FEC is that assignment, not three separate writes.
-//
-//    ⚠️⚠️ WHY THE HOMED HELPER IS DELIBERATELY *NOT* CALLED HERE (round-1 G6 NIT 2, applied).
-//    The DWARF names `rw::math::vpu::TransformVector` then `rw::math::vpu::operator-=` for exactly
-//    this expression (dumpfile lines 1339/1340), and TransformVector IS homed, at
-//    vendor/renderware/include/rw/math/vpu/matrix44affine_operation.h:41. It is still written
-//    longhand below, ON PURPOSE, because the longhand is MORE faithful:
-//      * the committed TransformVector forces `lvResult.w = 0.0f`;
-//      * the console's chain at 0x82632FD8-0x82632FFC (`vmulfp128 v13,v126,v13` / two `vmaddfp128`
-//        / `vsubfp128 v0,v122,v13`) is FULL 4-LANE and carries the basis rows' packed w scalars
-//        (mStasis / mInertia / mTag) through into the result;
-//        ⚠️ THOSE TWO ARE **VMX128** MULTIPLY-ADDS (`vmaddfp128 v13, v125, v12, v13` @0x82632FF4 and
-//        `vmaddfp128 v13, v124, v0, v13` @0x82632FF8) and therefore read op1 = op2*op3 + op4 --
-//        the OPPOSITE field order from the plain `vmaddfp` rule calibrated in ClampAcceleration's
-//        banner above. Carrying the plain rule across gives row1*(row0*off.x) + off.y instead of
-//        row0*off.x + row1*off.y, i.e. it would "correct" this correct decode into nonsense. The
-//        same 128-vs-plain split is visible one screen down, in the 1/|v| Newton pair at
-//        0x826331E0/0x826331E4, which is where the VMX128 order was re-derived.
-//      * the tree's Vector3 operator* / operator- are full 4-lane too, so the longhand reproduces
-//        the console lane for lane.
-//    This is the OPPOSITE call to decode (B)'s "call the homed helper, do not copy it", and the
-//    difference is exactly that InertiaUpdate is lane-identical while TransformVector is not.
-//    A later sweep that reads the DWARF and "fixes" this to TransformVector will silently zero a
-//    live lane. Do not.
-//
-// H. THE FOUR `BrnPropEntityID.h:278` OWNER TRIPWIRES ARE INLINED ACCESSORS, NOT HAND-WRITTEN
-//    ASSERTS. In order: the explicit `PropEntityID(u32)` constructor (0x82632C34), the inlined
-//    `GetPartIndex()` (0x82632DE0), and the two `GetEntityId().GetValue()` reads on the part /
-//    prop slot (0x82632E8C / 0x82633358). The committed BrnPropEntityID.cpp already carries
-//    AssertIsProp inside all three accessors, so calling them by name reproduces all four --
-//    writing them out by hand would double them.
-//
-// I. `mUpdatedJointedProps` IS MERGED IN AND CLEARED AT THE **END**, `mUpdatedProps` IS CLEARED AT
-//    THE **START**. `stw r27,0x688(this)` before the loop == mUpdatedProps.Clear(); the tail is
-//    `Append(this+0x680, this+0x5E10)` then `stw 0, 0x5E18(this)` ==
-//    mUpdatedProps.Append(mUpdatedJointedProps) + mUpdatedJointedProps.Clear(). The DWARF lists
-//    Clear twice for exactly this reason.
-//
-// J. 1/dt IS `vrefp128` + TWO NEWTON REFINEMENT STEPS, x 1.0f. The DWARF spells the source
-//    `VecFloat lvfOneOverTimeStep = GetVecFloat_One() / lvfTimeStep` (`rw::math::vpu::operator/`,
-//    source :974). VecFloat is a broadcast lane quad in this tree with no operator/, so it is
-//    written as an exact reciprocal splatted over the four lanes -- the same de-optimisation
-//    vector3_operation.h's own banner documents for the SDK's rsqrt estimates.
-//
-// K. THE ZERO-PAGE CONSTANTS ARE NO LONGER ZERO (2026-08-18 round 3b) -- this item used to say
-//    they were, and that the gap should be reported rather than fixed. It has now been fixed,
-//    because the "no initialiser in the image" premise it rested on was measured false: the
-//    initialisers are MSVC dynamic-initialiser thunks sitting outside every IDA function, which
-//    is why every export-based scan reported readers only. The first two are seated in this file:
-//        K_DEFAULT_GRAVITY            = (0, -9.8, 0)   [per-lane decode, not a splat]
-//        KVF_GRAVITY_SCALE            = Splat(3.0f)
-//        KVF_PROP_FLOOR               = Splat(-1000.0f)   [BrnPropConstants.h]
-//    So the InApplyForce this function posts is `K_DEFAULT_GRAVITY * (3 - 1)` == 19.6 m/s^2
-//    downward on top of the simulation's own 1g -- a 3g prop fall, which is what the (scale - 1)
-//    shape was always for -- and the out-of-world floor is a kilometre down instead of at Y == 0.
-//    ⚠️ Worth keeping in mind for anyone reading old notes: with the placeholder zeroes the posted
-//    force was not merely absent, it was NEGATIVE (0 - 1 == -1), i.e. props were being pushed up.
-//    0x82FB94C0 is this unity's copy of KVF_PROP_FLOOR (DWARF BrnPropConstants.h:176): the original
-//    name, shared with the prop entity module's copy 0x82FAD840.
-//
-// -------------------------------------------------------------------------------------------------
-// CALLEES -- 29 unique `bl` targets (26 of them non-helper), 60 `bl` lines; every one resolved
-// -------------------------------------------------------------------------------------------------
-//   0x825BB538 "CgsPh" (IDA-TRUNCATED)  = BaseEventQueue<OutUpdateRigidBody>::GetEvent (stride 192,
-//                                   asserts at CgsBaseEventQueue.h:272/274/275) -- committed
-//   0x822868E0 "BrnPhysics::Props::Prop" (IDA-truncated) = ResourcePtr<T>::operator-> with the
-//                                   "Can not instance resource pointer - it has no main memory
-//                                   resource\n" assert at CgsResourcePtr.h:544 -- committed
-//                                   (round-2 fix: the earlier "- it is NULL" wording was wrong; the
-//                                   committed spelling is CgsResourcePtr.h:201/:209 and the console
-//                                   string is aCanNotInstance @0x820072A0)
-//   0x825BCCB8 "CgsPhysics_" (truncated) = InputBuffer::GetUpdateRigidBodyQueue() NON-CONST -- LANDED
-//   0x825BCD60 sub_825BCD60       = InputBuffer::GetApplyForceQueue() NON-CONST        -- LANDED
-//   0x825E3C30 sub_825E3C30       = BaseEventQueue<InUpdateRigidBody>::AllocateEventSafe -- LANDED
-//   0x82203EE8 sub_82203EE8       = StrStreamBase::operator<<(u64)  (it reads mePrintMode at +4,
-//                                   hex-formats for modes 1..2 and resets HEXONCE to DECIMAL) --
-//                                   committed; the `stw 2, gpDebugPrint+4` before it IS
-//                                   `<< E_PRINTMODE_HEXONCE`
-//   0x825E3CC8                    = BaseEventQueue<InApplyForce>::AddEvent -- committed
-//   0x825E5DF8 / 0x825E61F0       = BaseEventQueue<UpdatePropEvent>::AddEvent / ::Append -- committed
-//   0x825E3410                    = rw::physics::RigidBody::operator= -- committed
-//   0x8260F540 / 0x8260F988       = PropManager::RemoveProp / RemovePart -- ✅ BODIED, in the
-//                                   same file, below.
-//   0x82627F00                    = PropManager::ClampAcceleration -- bodied ABOVE, in this file
-//   0x825DE798 / 0x825DE860       = PropPartInstance::SetPosition / SetLinearVelocity -- committed
-//   0x825DE370 / 0x825DE6C8 / 0x825DE5F8 = PropInstance::SetTransform / SetLinearVelocity /
-//                                   SetAngularVelocity -- committed
-//   0x82277C50                    = PropPhysicsDataHeader::GetType -- committed
-//   0x821F1F20 / 0x828226D8 / 0x8282BE40 = DebugInterface::DebugInterface / ::GetRender /
-//                                   DebugRender::DrawAxis -- the debug arm. GetRender is bodied in
-//                                   CgsDebugInterface.cpp, DrawAxis(const f32*) in CgsDebugRender.cpp.
-//   0x82BBC4F0                    = rw::core::debug::detail::DebugCriticalSection::Leave -- its own
-//                                   real symbol (the export's xrefs_from names it), NOT an alias for
-//                                   ThreadSafeRelease. Round-2 correction: the earlier census
-//                                   attributed this address to "the inlined
-//                                   DebugManager::ThreadSafeRelease" and then listed Leave a second
-//                                   time, counting one callee twice under two identities.
-//                                   ThreadSafeRelease (CgsDebugManager.h:353) IS genuinely inlined
-//                                   at that site -- it is Leave followed by the mpInstance assert --
-//                                   and therefore has NO address of its own here.
-//   plus CgsDev::Assert::{Begin,Fire,End}Assert and the three __save*/__rest* compiler helpers.
-//
-// ⚠️ TWO DWARF-NAMED HELPERS ARE SPELLED OUT OF COMMITTED ACCESSORS RATHER THAN GROWN:
-//    * `RigidBody::SetLinearAcceleration` / `SetAngularAcceleration` (neither declared in the
-//      committed rw/physics/rigidbody.h). The console emits the two as a bare
-//      `vrlimi128 vD,vOld,1,0` + `stvx128` zeroing of mTorque (+0xA0) then mForce (+0x90), which is
-//      byte-for-byte what the committed `ResetForces(Vector3(0))` does (mForce := arg,
-//      mTorque := 0). ResetForces is used, with this note.
-//    * `PropTypeData::ShouldAlwaysSmash()` -- spelled out of the committed IsSmashable() /
-//      GetSmashThreshold() / GetMoveThreshold() accessors.
-//    Both are recorded as optional, non-blocking header requests; neither is invented here.
-// =================================================================================================
+// PropManager::ReadUpdatedBodies, ARTIST 0x82632918 (DWARF BrnPropManager.cpp:962..:1168): the simulation's results come back to
+// the props and prop parts; frozen ones leave, moving ones are clamped, and each gives one UpdatePropEvent.
 void PropManager::ReadUpdatedBodies(
     const CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody, 200>* lpUpdatedBodies,
     CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInput,
     CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimModuleInputBuffer,
     VecFloat lvfTimeStep )
 {
-    // `stw r27,0x688(r29)` before the loop -- mUpdatedProps.miLength = 0. FIRST, not last.
+    s32                                                        liIndex;
+    const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody* lpUpdateBodyEvent;
+    CgsPhysics::RigidBodyId                                    lRigidBodyId;
+    UpdatePropEvent                                            lUpdatePropEvent;
+    bool                                                       lbFrozen;
+    bool                                                       lbIsPart;
+    CgsPhysics::PhysicsSimulationIO::InRemoveRigidBody         lRemoveBodyEvent;
+
     mUpdatedProps.Clear();
+    VecFloat lvfOneOverTimeStep = rw::math::vpu::GetVecFloat_One() / lvfTimeStep;
 
-    // :974  `vrefp128 v0,dt` + two Newton refinement steps, x 1.0f (v127 == vcsxwfp128 of
-    // vspltisw 1). DWARF `VecFloat lvfOneOverTimeStep`, produced by rw::math::vpu::operator/ over
-    // GetVecFloat_One(). De-optimised to an exact reciprocal, broadcast over the four lanes --
-    // VecFloat is a broadcast lane quad in this tree.
-    const f32 lfOneOverTimeStep = 1.0f / lvfTimeStep.GetVector().x;
-    const VecFloat lvfOneOverTimeStep( lfOneOverTimeStep );
-
-    // :964
-    for ( s32 liIndex = 0; liIndex < lpUpdatedBodies->GetLength(); ++liIndex )
+    for ( liIndex = 0; liIndex < lpUpdatedBodies->GetLength(); ++liIndex )
     {
-        // :965
-        const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody* lpUpdateBodyEvent =
-            &lpUpdatedBodies->GetEvent( liIndex );
+        lpUpdateBodyEvent = &lpUpdatedBodies->GetEvent( liIndex );
+        lRigidBodyId      = lpUpdateBodyEvent->mID;
 
-        // :966
-        const CgsPhysics::RigidBodyId lRigidBodyId = lpUpdateBodyEvent->mID;
-
-        // `srdi r11,r25,32 ; srwi r11,r24,24 ; cmplwi r11,3 ; bne <next iteration>`.
         if ( lRigidBodyId.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_PROP )
         {
             continue;
         }
 
-        // :967
-        UpdatePropEvent lUpdatePropEvent;
+        lbFrozen = ( lpUpdateBodyEvent->mRigidBody.GetState() & rw::physics::FROZEN_BODY ) != 0;
 
-        // :1008..:1011  rw::physics::RigidBody::GetTransform() -- the mRi/mUp/mAt basis rows
-        // (+0x40/+0x50/+0x60) with mCom (+0x10) as the translation row. The console materialises
-        // the same value three times on the stack (a dead copy at sp+0x210, the event's own row at
-        // sp+0x120 and the SetTransform argument at sp+0x1B0); one source local, copied.
+        if ( lpUpdateBodyEvent->mRigidBody.GetTransform().Pos().Y() < KVF_PROP_FLOOR )
+        {
+            if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+            {
+                *CgsDev::Log::gpDebugPrint << "\t Warning!! prop fell out of the world: " << CgsDev::E_PRINTMODE_HEXONCE
+                                           << static_cast<u64>( lRigidBodyId ) << "\n";
+            }
+            lbFrozen = true;
+        }
+
+        lbFrozen = lbFrozen && !mbDisableFreezing;
+
+        lUpdatePropEvent.mbFrozen      = lbFrozen;
+        lUpdatePropEvent.mEntityId     = PropEntityID( lRigidBodyId.GetEntityId() );
+        lUpdatePropEvent.mTransform    = lpUpdateBodyEvent->mRigidBody.GetTransform();
+        lUpdatePropEvent.miPhysicsSlot = lRigidBodyId.GetIndex();
+
         Matrix44Affine lUpdatedTransform       = lpUpdateBodyEvent->mRigidBody.GetTransform();
         Vector3        lUpdatedPosition        = lUpdatedTransform.Pos();
         Vector3        lUpdatedLinearVelocity  = lpUpdateBodyEvent->mRigidBody.GetLinearVelocity();
         Vector3        lUpdatedAngularVelocity = lpUpdateBodyEvent->mRigidBody.GetAngularVelocity();
 
-        // :968  See decode (A): `lwz r11,0x9C(event)` is mRigidBody.mState (event+0x10 + 0x8C),
-        // and `extrwi r10,r11,1,30` isolates FROZEN_BODY.
-        bool lbFrozen =
-            ( lpUpdateBodyEvent->mRigidBody.GetState() & rw::physics::FROZEN_BODY ) != 0;
-
-        // Out-of-world floor. See decode (D) for the compare polarity.
-        if ( lUpdatedPosition.GetVector().y < KVF_PROP_FLOOR.GetVector().x )
-        {
-            if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
-            {
-                // The `stw 2, gpDebugPrint+4` between the two virtual sink calls is mePrintMode
-                // := E_PRINTMODE_HEXONCE, i.e. the id is logged in hex exactly once. This is the
-                // gpDebugPrint GLOBAL, which is why the DWARF spells it as four BARE
-                // StrStreamBase::operator<< calls and not as a local StrStream -- see note (L).
-                *CgsDev::Log::gpDebugPrint << "\t Warning!! prop fell out of the world: "
-                                           << CgsDev::E_PRINTMODE_HEXONCE
-                                           << static_cast<u64>( lRigidBodyId )
-                                           << "\n";
-
-            }
-            lbFrozen = true;
-        }
-
-        // `if (raw) { if (!mbDisableFreezing) 1 else 0 } else 0` -- the debug switch suppresses
-        // BOTH the freeze-driven and the fell-out-of-the-world removal.
-        lbFrozen = lbFrozen && !mbDisableFreezing;
-
-        lUpdatePropEvent.mbFrozen = lbFrozen;
-
-        // :1035  The explicit PropEntityID(u32) ctor stores the word then fires AssertIsProp --
-        // owner tripwire #1 of four, BrnPropEntityID.h:278. See decode (H).
-        const PropEntityID lEntityId( static_cast<u32>( lRigidBodyId.GetEntityId() ) );
-
-        lUpdatePropEvent.mEntityId     = lEntityId;
-        lUpdatePropEvent.miPhysicsSlot = static_cast<s16>( lRigidBodyId.GetIndex() );
-        lUpdatePropEvent.mTransform    = lUpdatedTransform;
-
-        // :1017  The extra prop gravity: one InApplyForce per moving, non-removed prop.
-        // `vmsum3fp128 v0,v123,v123` then `vcmpgtfp128. v0,v0,v127(1.0f)`.
-        // ⚠️ Both globals read as ZERO in the shipped image -- see decode (K).
         if ( !lbFrozen )
         {
-            if ( rw::math::vpu::MagnitudeSquared( lUpdatedLinearVelocity ) > 1.0f )
+            if ( rw::math::vpu::MagnitudeSquared( lUpdatedLinearVelocity ) > rw::math::vpu::GetVecFloat_One() )
             {
                 CgsPhysics::PhysicsSimulationIO::InApplyForce lApplyForceEvent;
-                lApplyForceEvent.mID    = lRigidBodyId;
-                lApplyForceEvent.mForce = K_DEFAULT_GRAVITY * ( KVF_GRAVITY_SCALE.GetVector().x - 1.0f );
-
-                // @0x82632D44 `bl sub_825BCD60` -> the NON-const accessor; @0x82632D4C the
-                // ONE-ARG AddEvent(const T&), which has been committed all along. (Round 1 filed
-                // this as needing a NEW AddEvent overload. It did not -- the C2663 was purely the
-                // const-ness of the accessor. Recorded so the retired request is not re-filed.)
+                lApplyForceEvent.mID    = lpUpdateBodyEvent->mID;
+                lApplyForceEvent.mForce = K_DEFAULT_GRAVITY * ( KVF_GRAVITY_SCALE - rw::math::vpu::GetVecFloat_One() );
                 lpSimModuleInputBuffer->GetApplyForceQueue()->AddEvent( lApplyForceEvent );
             }
         }
 
-        // :1027 mbRenderCOM (+0x48). The console builds an automatic DebugInterface and draws the
-        // gizmo on the event's own transform row (sp+0x120). Its destructor tests
-        // mbIsAutomaticClass and releases the manager, matching the inlined ARTIST tail.
         if ( mbRenderCOM )
         {
             CgsDev::DebugInterface lInt;
-            lInt.GetRender().DrawAxis(
-                reinterpret_cast<const f32*>( &lUpdatePropEvent.mTransform ) );
+            lInt.GetRender().DrawAxis( lUpdatePropEvent.mTransform );
         }
 
-        // See decode (F): the event carries the RAW velocities, written before any clamping.
-        lUpdatePropEvent.mLinearVelocity  = lUpdatedLinearVelocity;
-        lUpdatePropEvent.mAngularVelocity = lUpdatedAngularVelocity;
+        lUpdatePropEvent.mLinearVelocity  = lpUpdateBodyEvent->mRigidBody.GetLinearVelocity();
+        lUpdatePropEvent.mAngularVelocity = lpUpdateBodyEvent->mRigidBody.GetAngularVelocity();
 
-        // :969  `clrlwi r11,r24,22` -- the id's low 10-bit part field. Owner tripwire #2 rides the
-        // inlined GetPartIndex(). DWARF `bool lbIsPart`.
-        if ( lEntityId.GetPartIndex() != 0 )
+        PropEntityID lEntityId( lRigidBodyId.GetEntityId() );
+        lbIsPart = lEntityId.IsPart();
+
+        if ( lbIsPart )
         {
-            // ---- one shed PART of a smashed prop -------------------------------------------
-            // :1041
-            const s32 liPartIndex = static_cast<s32>( lRigidBodyId.GetIndex() );
-
+            s32 liPartIndex = lpUpdateBodyEvent->mID.GetIndex();
             CGS_ASSERT_AT( liPartIndex != KI_PROP_INDEX_NOT_FOUND,
-                        "liPartIndex != KI_PROP_INDEX_NOT_FOUND", CGS_ARTIST_BRNPROPMANAGER_FILE, 1042);                       // :1042
+                        "liPartIndex != KI_PROP_INDEX_NOT_FOUND", CGS_ARTIST_BRNPROPMANAGER_FILE, 1042);
             CGS_ASSERT_AT( liPartIndex >= 0
                         && liPartIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROP_PARTS ),
-                        "liPartIndex >= 0 && liPartIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROP_PARTS )", CGS_ARTIST_BRNPROPMANAGER_FILE, 1043); // :1043
+                        "liPartIndex >= 0 && liPartIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROP_PARTS )", CGS_ARTIST_BRNPROPMANAGER_FILE, 1043);
 
-            // :1045  `slwi r11,r27,6` == index * 64 == the CONSOLE PropPartInstance stride; the
-            // slot is reached by NAME, not by that constant (AGENTS.md gotcha 1).
             PropPartInstance* lpPart = &mpaPartInstances[ liPartIndex ];
-
-            // Owner tripwire #3 rides GetEntityId().GetValue().
-            CGS_ASSERT_AT( static_cast<u32>( lRigidBodyId.GetEntityId() )
-                            == lpPart->GetEntityId().GetValue(),
-                        "lpUpdateBodyEvent->mID.GetEntityId() == lpPart->GetEntityId().GetValue()", CGS_ARTIST_BRNPROPMANAGER_FILE, 1047); // :1047
+            CGS_ASSERT_AT( lpUpdateBodyEvent->mID.GetEntityId() == lpPart->GetEntityId().GetValue(),
+                        "lpUpdateBodyEvent->mID.GetEntityId() == lpPart->GetEntityId().GetValue()", CGS_ARTIST_BRNPROPMANAGER_FILE, 1047);
 
             lUpdatePropEvent.miTypeId = static_cast<s16>( lpPart->GetType() );
 
             if ( lbFrozen )
             {
-                RemovePart( lEntityId, static_cast<u32>( liPartIndex ),
-                            lpSceneInput, lpSimModuleInputBuffer );
+                RemovePart( lEntityId, static_cast<u32>( liPartIndex ), lpSceneInput, lpSimModuleInputBuffer );
             }
             else
             {
-                // v1 = lpPart->mLinearVelocity (+0x10), v2 = lpPart->mAngularVelocity (+0x20) --
-                // LAST frame's values; the two Vector3& out-params are updated in place.
-                ClampAcceleration( lpPart->GetLinearVelocity(), lpPart->GetAngularVelocity(),
-                                   lRigidBodyId, lpUpdateBodyEvent,
+                ClampAcceleration( lpPart->GetLinearVelocity(), lpPart->GetAngularVelocity(), lRigidBodyId, lpUpdateBodyEvent,
                                    lUpdatedLinearVelocity, lUpdatedAngularVelocity,
                                    lvfTimeStep, lvfOneOverTimeStep, lpSimModuleInputBuffer );
             }
 
             lpPart->SetPosition( lUpdatedPosition );
             lpPart->SetLinearVelocity( lUpdatedLinearVelocity );
-            // ⚠️ MEASURED: a BARE `stvx128 v0, r31, 32` -- no IsValid tripwire, unlike its two
-            // siblings above. BrnPropPartInstance.h's SetAngularVelocity is inline and
-            // assert-free for exactly this reason; do not "restore" a tripwire here.
             lpPart->SetAngularVelocity( lUpdatedAngularVelocity );
         }
         else
         {
-            // ---- a whole prop ----------------------------------------------------------------
-            // :1078
-            const s32 liPropIndex = static_cast<s32>( lRigidBodyId.GetIndex() );
-
+            s32 liPropIndex = lpUpdateBodyEvent->mID.GetIndex();
             CGS_ASSERT_AT( liPropIndex != KI_PROP_INDEX_NOT_FOUND,
-                        "liPropIndex != KI_PROP_INDEX_NOT_FOUND", CGS_ARTIST_BRNPROPMANAGER_FILE, 1079);                       // :1079
+                        "liPropIndex != KI_PROP_INDEX_NOT_FOUND", CGS_ARTIST_BRNPROPMANAGER_FILE, 1079);
             CGS_ASSERT_AT( liPropIndex >= 0
                         && liPropIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS ),
-                        "liPropIndex >= 0 && liPropIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS )", CGS_ARTIST_BRNPROPMANAGER_FILE, 1080); // :1080
+                        "liPropIndex >= 0 && liPropIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS )", CGS_ARTIST_BRNPROPMANAGER_FILE, 1080);
 
-            // :1082  `mulli r11,r27,0x70` == index * 112 == the CONSOLE PropInstance stride;
-            // reached by name (AGENTS.md gotcha 1).
             PropInstance* lpProp = &mpaPropInstances[ liPropIndex ];
 
-            // `lbz r11,0x6F(prop) ; rlwinm r11,r11,0,30,30` == mu8Flags &
-            // KU_HAS_EXTRA_COM_OFFSET_FLAG -- undo the shift AddPropToSim applied. Decode (G),
-            // including why TransformVector is NOT called here.
             if ( lpProp->HasExtraComOffset() )
             {
-                lUpdatedPosition = lUpdatedPosition
-                                 - ( lUpdatedTransform.Right() * K_PROP_EXTRA_COM_OFFSET.GetVector().x
-                                   + lUpdatedTransform.Up()    * K_PROP_EXTRA_COM_OFFSET.GetVector().y
-                                   + lUpdatedTransform.At()    * K_PROP_EXTRA_COM_OFFSET.GetVector().z );
-
-                lUpdatedTransform.Pos()     = lUpdatedPosition;
+                lUpdatedTransform.Pos() -= rw::math::vpu::TransformVector( K_PROP_EXTRA_COM_OFFSET, lUpdatedTransform );
                 lUpdatePropEvent.mTransform = lUpdatedTransform;
             }
 
-            const PropTypeData* lpType = mpPhysicsData->GetType( lpProp->GetTypeId() );
-
-            // PropTypeData::ShouldAlwaysSmash() (DWARF). The asm is `lbz r11,0x5D(type)`
-            // (muNumberOfParts != 0 == IsSmashable) AND `lfs 0x54 < lfs 0x50 + 0.1f`
-            // (mfSmashThreshold below mfMoveThreshold + slack, i.e. the prop breaks before it can
-            // ever be reported as moving). The float test is `fcmpu`+`blt` == an ORDERED `<`, so no
-            // negated-predicate rewrite is needed (AGENTS.md gotcha 4). Spelled out of the
-            // committed accessors because the DWARF's helper has no declaration in the tree; the
-            // console +0x50/+0x54 are the header's host +0x5C/+0x60 and are reached by accessor.
-            if ( lpType->IsSmashable()
-                 && lpType->GetSmashThreshold()
-                        < lpType->GetMoveThreshold() + KF_ALWAYS_SMASH_THRESHOLD_SLACK )
+            // A prop that always smashes stays where it was until it is smashed (ARTIST 0x82633060..0x82633340).
+            if ( mpPhysicsData->GetType( lpProp->GetTypeId() )->ShouldAlwaysSmash() )
             {
-                // :1096  Pin the body back to the prop instance's authored pose and stop it dead.
-                // See decodes (B) and (C). @0x82633064 `bl sub_825BCCB8` (the NON-const accessor)
-                // then @0x82633068 `bl sub_825E3C30` (AllocateEventSafe) -- both landed this round.
                 CgsPhysics::PhysicsSimulationIO::InUpdateRigidBody* lpEvent =
                     lpSimModuleInputBuffer->GetUpdateRigidBodyQueue()->AllocateEventSafe();
-
-                // ⚠️ The console does NOT null-check the result -- reproduced as-is. (The callee
-                // CAN return NULL on a full queue; that is the console's own exposure, not an
-                // omission here.)
-                lpEvent->mID        = lRigidBodyId;
-                lpEvent->mRigidBody = lpUpdateBodyEvent->mRigidBody;   // RigidBody::operator=
-
-    const Vector3 lZero( 0.0f, 0.0f, 0.0f );
-
-                // `vrlimi128 vD,vOld,1,0` + `stvx128` into +0xA0 then +0x90 -- the DWARF's
-                // SetAngularAcceleration(0) / SetLinearAcceleration(0) pair. The committed
-                // rigidbody.h exposes exactly that pair as ResetForces (mForce := arg,
-                // mTorque := 0); with a zero argument the two spellings are identical.
-                lpEvent->mRigidBody.ResetForces( lZero );
-                lpEvent->mRigidBody.SetLinearVelocity( lZero );    // +0x20 mVel
-                lpEvent->mRigidBody.SetAngularVelocity( lZero );   // +0x30 mOmega
-
-                // The four w-preserving row copies + the matrix->quaternion network.
+                lpEvent->mID        = lpUpdateBodyEvent->mID;
+                lpEvent->mRigidBody = lpUpdateBodyEvent->mRigidBody;
+                lpEvent->mRigidBody.SetAngularAcceleration( rw::math::vpu::GetVector3_Zero() );
+                lpEvent->mRigidBody.SetLinearAcceleration( rw::math::vpu::GetVector3_Zero() );
+                lpEvent->mRigidBody.SetLinearVelocity( rw::math::vpu::GetVector3_Zero() );
+                lpEvent->mRigidBody.SetAngularVelocity( rw::math::vpu::GetVector3_Zero() );
                 lpEvent->mRigidBody.SetTransform( lpProp->GetTransform() );
-
-                // `lwz r8,0x5C(body)` == mUp.w == mInertia; the guard is the CALL SITE's, exactly
-                // as Simulation::AddRigidBody emits it.
-                if ( lpEvent->mRigidBody.GetInertia() != NULL )
-                {
-                    lpEvent->mRigidBody.InertiaUpdate( lpEvent->mRigidBody.GetInertia() );
-                }
-
-                // `b loc_82633490` -- no UpdatePropEvent, no instance write-back.
                 continue;
             }
 
-            // Owner tripwire #4 rides GetEntityId().GetValue().
-            CGS_ASSERT_AT( static_cast<u32>( lRigidBodyId.GetEntityId() )
-                            == lpProp->GetEntityId().GetValue(),
-                        "lpUpdateBodyEvent->mID.GetEntityId() == lpProp->GetEntityId().GetValue()", CGS_ARTIST_BRNPROPMANAGER_FILE, 1109); // :1109
+            CGS_ASSERT_AT( lpUpdateBodyEvent->mID.GetEntityId() == lpProp->GetEntityId().GetValue(),
+                        "lpUpdateBodyEvent->mID.GetEntityId() == lpProp->GetEntityId().GetValue()", CGS_ARTIST_BRNPROPMANAGER_FILE, 1109);
 
-            // `lbz r11,0x6E(prop) ; cmplwi r11,1 ; blt / bne` -- a three-way on the movement
-            // state: 0 promotes to 1 only once the body actually has velocity, 1 promotes to 2
-            // unconditionally, 2 stays. The IsZero test reads the PRE-clamp velocity (decode F).
-            if ( lpProp->GetMovementState() == E_PROP_MOVESTATE_STATIONARY )
+            switch ( lpProp->GetMovementState() )
             {
-                if ( !rw::math::vpu::IsZero( lUpdatedLinearVelocity, KF_PROP_MOVED_EPSILON ) )
+            case E_PROP_MOVESTATE_STATIONARY:
+                if ( !IsZero( lUpdatedLinearVelocity ) )
                 {
                     lpProp->SetMovementState( E_PROP_MOVESTATE_JUST_MOVED );
                 }
-            }
-            else if ( lpProp->GetMovementState() == E_PROP_MOVESTATE_JUST_MOVED )
-            {
+                break;
+            case E_PROP_MOVESTATE_JUST_MOVED:
                 lpProp->SetMovementState( E_PROP_MOVESTATE_MOVING );
+                break;
             }
 
             lUpdatePropEvent.miTypeId = static_cast<s16>( lpProp->GetTypeId() );
 
             if ( lbFrozen )
             {
-                RemoveProp( lEntityId, static_cast<u32>( liPropIndex ),
-                            lpSceneInput, lpSimModuleInputBuffer );
+                RemoveProp( lEntityId, static_cast<u32>( liPropIndex ), lpSceneInput, lpSimModuleInputBuffer );
             }
             else
             {
-                // v1 = lpProp->mLinearVelocity (+0x40), v2 = lpProp->mAngularVelocity (+0x50).
-                ClampAcceleration( lpProp->GetLinearVelocity(), lpProp->GetAngularVelocity(),
-                                   lRigidBodyId, lpUpdateBodyEvent,
+                ClampAcceleration( lpProp->GetLinearVelocity(), lpProp->GetAngularVelocity(), lRigidBodyId, lpUpdateBodyEvent,
                                    lUpdatedLinearVelocity, lUpdatedAngularVelocity,
                                    lvfTimeStep, lvfOneOverTimeStep, lpSimModuleInputBuffer );
-
             }
 
             lpProp->SetTransform( lUpdatedTransform );
@@ -3780,10 +3330,8 @@ void PropManager::ReadUpdatedBodies(
         mUpdatedProps.AddEvent( lUpdatePropEvent );
     }
 
-    // Tail: fold the jointed (leaning / tilting) props' own queue in and empty it. Decode (I).
     mUpdatedProps.Append( mUpdatedJointedProps );
     mUpdatedJointedProps.Clear();
-
 }
 
 }
@@ -6132,129 +5680,29 @@ void PropManager::BreakJoint( PropEntityID                                  lEnt
                   lpSimModuleInputBuffer, lLinearVelocity, lAngularVelocity );
 }
 
-// =================================================================================================
-// BrnPhysics::Props::PropManager::UpdateJointedProps @ 0x82631260   (938 instructions)
-// DWARF: class decl BrnPropManager.h:151, body scope BrnPropManager.cpp:343.
-//
-// The per-frame jointed-prop driver, and the second-largest body in this class. TWO passes, both
-// over mUsedPropJoints (the console re-walks the same bit set from scratch -- measured: the second
-// walk re-materialises `addi r10, r22, 0x670` at 0x82631894 rather than reusing pass 1's cursor):
-//
-//   PASS 1 (0x82631280..0x8263188C) -- for every live joint whose bit is ALSO set in
-//     mBreakPropJoints, call BreakJoint. Note BreakJoint clears the joint's mUsedPropJoints bit but
-//     NOT its mBreakPropJoints bit; the walk re-reads the array each step, so the freed slot simply
-//     stops being visited. Transcribed as-is -- whoever owns the producer of mBreakPropJoints
-//     should know the request bit is not self-clearing here.
-//
-//   PASS 2 (0x82631890..0x82632104) -- for every live joint, lerp the manager's own
-//     maCurrentJointTransforms[joint] toward the prop's live world transform, re-orthonormalise the
-//     3x3, store it back, and queue one UpdatePropEvent on mUpdatedJointedProps. Props whose
-//     transform has not moved enough are skipped entirely.
-//
-// ---- REGISTER MAP, prologue 0x82631274..0x82631288 ---------------------------------------------
-//   r3 = this (r22, and spilled to arg_14 because both passes reload it across calls)
-//   r4 = lpSimModuleInputBuffer (spilled to arg_1C at 0x82631278; the ONLY use is BreakJoint's 5th
-//        argument at 0x82631690)
-//
-// ---- THE SOURCE LINES THE ASSERTS BAKE ---------------------------------------------------------
-//   CgsBitArray.h:203 (0xCB)        IsBitSet's bound tripwire -- the StrStream form,
-//                                   "invalid index : " << i << " < " << 15. THREE copies in pass 1
-//                                   (the joint index @0x82631364, the prop index @0x826314BC, and
-//                                   the walk cursor @0x826316C8) and ONE in pass 2's walk
-//                                   @0x82631F0C.
-//                                   ⚠️ Only TWO of those four are spelled below (the joint and prop
-//                                   indices). The other two live inside GetNextNonZeroBit's inlined
-//                                   IsBitSet, and the committed CgsBitArray.h is deliberately
-//                                   assert-free (see its GetBitRange note), so they are
-//                                   unreproducible by design -- recorded here rather than spelled.
-//   BrnPropManager.cpp:359 (0x167)  "mUsedProps.IsBitSet( liPropIndex )"
-//   BrnPropPhysicsDataHeader.h:173/174 (0xAD/0xAE)  GetType's two bounds asserts, inlined
-//   BrnPropManager.cpp:392 (0x188)  the IsValid(lLerpMatrix) tripwire, StrStream message
-//   BrnPropManager.cpp:393 (0x189)  the IsOrthogonal3x3(lLerpMatrix) tripwire, StrStream message
-//
-// ---- THE DWARF LOCALS (dwarfdump BrnPropManager.cpp:2090-2148) ---------------------------------
-// The nesting is explicit in the dump and it is what settles which loop owns what:
-//   function scope : int32_t liPropIndex @345 - PropInstance* lpProp @346 -
-//                    Matrix44Affine lTransform @347 - lDesiredTransform @348 - lLerpMatrix @349 -
-//                    UpdatePropEvent lUpdateEvent @350 - bool lbNeedsRotating @351
-//     nested block : int32_t liJointIndex @354                       <- PASS 1's cursor
-//     nested block : int32_t liPropIndex @358 - PropInstance* lpProp @360 -
-//                    const PropTypeData* lpType @361                 <- PASS 1's body (shadows)
-//     nested block : int32_t liLeaningPropIndex @367                 <- PASS 2's cursor
-// so the seven function-scope locals are PASS 2's working set, hoisted to the top of the function
-// in the source. INFERENCE, flagged: the dump gives declaration lines, not statement order, so
-// "which of the two loops came first in the .cpp" is not directly attested -- what IS attested is
-// the emission order (break first, update second), and that is the order written below.
-//
-// ---- THE CALLEE LIST THE DWARF NAMES, AND WHERE EACH ONE LANDS ---------------------------------
-//   BitArray<15>::{GetFirstNonZeroBit, GetNextNonZeroBit, IsBitSet} - ResourcePtr<>::operator-> -
-//   PropInstance::GetTypeId - PropPhysicsDataHeader::GetType - Matrix44Affine::Matrix44Affine/
-//   operator= - operator- x4, Abs x4, operator+ x3, IsZero  (the lbNeedsRotating test) -
-//   NormalizeFast x3, operator*=, operator+ x4              (the lerp) -
-//     ⚠️ Those counts were MACHINE-COUNTED over the dumpfile block (round-2 MUST_FIX; the earlier
-//     "operator- x3, Abs x3, operator+ x2" was wrong and, worse, was used below as the reason the
-//     code emits three Abs): over
-//     references/DecFIGS/dwarfdump/GameSource/Physics/PropManager/BrnPropManager.cpp lines
-//     2090-2263 the totals are Abs=4, operator-=4, operator+=7 (3 in the test + 4 in the lerp),
-//     operator*==1, MagnitudeSquared=4, NormalizeFast=3, IsZero=2, SetZero=2, IsBitSet=2,
-//     IsOrthogonal3x3=1, SelfSubtract=1, Matrix44Affine ctor=3, operator= =4. The code below
-//     matches that exactly -- four deltas, four Abs, four subtractions.
-//   IsValid, IsOrthogonal3x3, SelfSubtract, MagnitudeSquared x4, IsZero  (the two tripwires) -
-//   Vector3::SetZero x2, BaseEventQueue<UpdatePropEvent>::AddEvent  (the event).
-// Every one of those is spelled below except IsOrthogonal3x3, which has no home in this tree --
-// see its block.
-// =================================================================================================
+// PropManager::UpdateJointedProps, ARTIST 0x82631260 (DWARF BrnPropManager.cpp:343..:407): breaks the joints marked during the
+// contacts, then moves each jointed prop's cached transform a tenth of the way to its live one and queues the props that moved.
 void PropManager::UpdateJointedProps( CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimModuleInputBuffer )
 {
-    // =============================================================================================
-    // PASS 1 -- break every joint flagged this frame.
-    // 0x82631280 `addi r10, r22, 0x670` == &mUsedPropJoints, then the ld/cmpldi/cntlzd sequence at
-    // 0x8263130C..0x82631338 which is BitArray<15>::GetFirstNonZeroBit inlined (including its
-    // `>= tuNumBits -> KI_INVALID_BITINDEX` guard, emitted as `cmpwi r11, 0xF ; bge <exit>`), and
-    // the block at 0x826316A8..0x8263188C which is GetNextNonZeroBit inlined.
-    // =============================================================================================
+    s32             liPropIndex;
+    PropInstance*   lpProp;
+    Matrix44Affine  lTransform;
+    Matrix44Affine  lDesiredTransform;
+    Matrix44Affine  lLerpMatrix;
+    UpdatePropEvent lUpdateEvent;
+    bool            lbNeedsRotating;
+
     for ( s32 liJointIndex = mUsedPropJoints.GetFirstNonZeroBit();
           liJointIndex != CgsContainers::BitArray<15>::KI_INVALID_BITINDEX;
           liJointIndex = mUsedPropJoints.GetNextNonZeroBit( liJointIndex ) )
     {
-        // IsBitSet's own bound tripwire (CgsBitArray.h:203, `cmplwi cr6, r27, 0xF` at 0x82631364).
-        // The console builds its message with a StrStream -- "invalid index : " << liJointIndex <<
-        // " < " << 15 -- through the same BasePriorityQueue::Clear + AppendFormat pair every other
-        // BitArray tripwire in this cluster uses; spelled with the short form here, exactly as the
-        // committed siblings in PropManager_wQ2_04.cpp's RemovePart/RemoveProp do.
-
-        // 0x8263147C..0x826314B0 -- `(liJointIndex>>6 + 0xCF)*8 + this`. 0xCF*8 == 0x678 ==
-        // &mBreakPropJoints (mUsedPropJoints is 0x670; the two BitArray<15>s are adjacent). CONSOLE
-        // offset, reached by name -- and the 0x678/0x670 pair is the arithmetic self-check that the
-        // two names are not swapped.
         if ( mBreakPropJoints.IsBitSet( static_cast<u32>( liJointIndex ) ) )
         {
-            // :358. 0x826314B4/0x826314B8 `add r11, r27, r22 ; lbz r28, 0x2A0(r11)` ==
-            // mauPropIndexForJoint[liJointIndex] (a u8 array; CONSOLE +0x2A0, by name here).
             const s32 liPropIndex = mauPropIndexForJoint[ liJointIndex ];
-
-            // The second CgsBitArray.h:203 copy, this one on the prop index (`cmplwi cr6, r28, 0xF`
-            // at 0x826314BC), then :359 itself at 0x826315D4..0x82631620 --
-            // `(liPropIndex>>6 + 0x10)*8 + this`, 0x10*8 == 0x80 == &mUsedProps.
             CGS_ASSERT_AT( mUsedProps.IsBitSet( static_cast<u32>( liPropIndex ) ),
                         "mUsedProps.IsBitSet( liPropIndex )", CGS_ARTIST_BRNPROPMANAGER_FILE, 359);
-
-            // :360. `lwz r10, 0x7C(r22)` + `mulli r11, r28, 0x70` == mpaPropInstances + idx*112.
             PropInstance* lpProp = &mpaPropInstances[ liPropIndex ];
-
-            // :361. 0x82631630..0x82631684 -- `addi r3, r22, 0x54` into
-            // CgsResource::ResourcePtr<T>::operator-> (mpPhysicsData), `lwz r30, 0x64(r31)` ==
-            // PropInstance::muTypeId, then GetType INLINED: both of its bounds asserts
-            // (BrnPropPhysicsDataHeader.h:173 against 0x1F4 == KU_MAX_PROP_TYPES, and :174 against
-            // the header's own muNumberOfPropTypes at +0x00) followed by
-            // `addi r11, r30, 4 ; slwi r11, r11, 2 ; lwzx r7, r11, r29` == mapPropTypes[typeId]
-            // (the array base is header+0x10 == word 4). Calling the committed GetType reproduces
-            // all three, in order.
             const PropTypeData* lpType = mpPhysicsData->GetType( lpProp->GetTypeId() );
-
-            // 0x82631688..0x826316A4 -- r4 = `lwz 0x60(r31)` == PropInstance::mEntityId,
-            // r6 = r31 itself == &lpProp->mWorldTransform (the affine is at +0x00), r8 reloads the
-            // spilled lpSimModuleInputBuffer.
             BreakJoint( lpProp->GetEntityId(),
                         liPropIndex,
                         lpProp->GetTransform(),
@@ -6263,177 +5711,48 @@ void PropManager::UpdateJointedProps( CgsPhysics::PhysicsSimulationIO::InputBuff
         }
     }
 
-    // =============================================================================================
-    // PASS 2 -- lerp every live joint's cached transform toward the prop's live transform.
-    // 0x82631890 re-walks mUsedPropJoints from the start.
-    // =============================================================================================
     for ( s32 liLeaningPropIndex = mUsedPropJoints.GetFirstNonZeroBit();
           liLeaningPropIndex != CgsContainers::BitArray<15>::KI_INVALID_BITINDEX;
           liLeaningPropIndex = mUsedPropJoints.GetNextNonZeroBit( liLeaningPropIndex ) )
     {
-        // :345 / :346. 0x8263196C..0x826319B0 -- `lbzx r27, r11, r26` with r11 == this + 0x2A0
-        // (mauPropIndexForJoint) and `mulli r11, r27, 0x70` + `lwz r10, 0x7C(r30)` for the
-        // instance. ⚠️ MEASURED: this pass emits NO bounds assert on either index -- there is no
-        // `cmplwi 0xF` and no `bl BeginAssert` between 0x8263196C and 0x826319B8. Pass 1 has three
-        // and this pass has none; that asymmetry is the shipped image's, not an omission here.
-        const s32 liPropIndex = mauPropIndexForJoint[ liLeaningPropIndex ];
-        PropInstance* lpProp  = &mpaPropInstances[ liPropIndex ];
+        liPropIndex       = mauPropIndexForJoint[ liLeaningPropIndex ];
+        lpProp            = &mpaPropInstances[ liPropIndex ];
+        lTransform        = maCurrentJointTransforms[ liLeaningPropIndex ];
+        lDesiredTransform = lpProp->GetTransform();
 
-        // :347 / :348. 0x8263199C `addi r31, r11, 0x2B0` with r11 == this + liLeaningPropIndex*64
-        // == &maCurrentJointTransforms[liLeaningPropIndex] (CONSOLE +0x2B0, 64-byte affine stride;
-        // reached by name), and the four lvx128 off r28 == the prop's own mWorldTransform.
-        // ⚠️ WHICH IS WHICH, and it matters: the SUBTRACTION at 0x826319C0..0x826319D4 is
-        //    `prop - cached`, and the sum is added back onto `cached`. So the manager's cached
-        //    joint transform is what LERPS, and the prop's live transform is the TARGET. That is
-        //    why the DWARF calls the cached one lTransform and the live one lDesiredTransform.
-        const Matrix44Affine lTransform        = maCurrentJointTransforms[ liLeaningPropIndex ];
-        const Matrix44Affine lDesiredTransform = lpProp->GetTransform();
+        lLerpMatrix.xAxis = lDesiredTransform.xAxis - lTransform.xAxis;
+        lLerpMatrix.yAxis = lDesiredTransform.yAxis - lTransform.yAxis;
+        lLerpMatrix.zAxis = lDesiredTransform.zAxis - lTransform.zAxis;
+        lLerpMatrix.wAxis = lDesiredTransform.wAxis - lTransform.wAxis;
 
-        const Vector3 lDeltaXAxis = lDesiredTransform.xAxis - lTransform.xAxis;
-        const Vector3 lDeltaYAxis = lDesiredTransform.yAxis - lTransform.yAxis;
-        const Vector3 lDeltaZAxis = lDesiredTransform.zAxis - lTransform.zAxis;
-        const Vector3 lDeltaWAxis = lDesiredTransform.wAxis - lTransform.wAxis;
-
-        // :351. 0x826319D8..0x82631A10 -- four `vandc <row>, 0x80000000` (the sign-bit clear that
-        // is Abs; the mask is built by `vspltisw128 v127,-1` + `vslw128`), three `vaddfp`, then a
-        // fifth `vandc` and `vcmpgtfp. v13, v8` against KVF_LEAN_PROP_MIN_LERP. The fifth Abs and
-        // the compare together ARE rw::math::vpu::IsZero(v, tolerance) inlined
-        // (vector3_operation.h:269 -- |lane| <= tolerance over xyz).
-        // ⚠️ STATED CORRECTLY (round-2 MUST_FIX -- the earlier wording said the DWARF names
-        // "three Abs calls and one IsZero rather than four", and a reader trusting it would delete
-        // the wAxis term): the DWARF names Abs FOUR times and IsZero twice. The four SOURCE-level
-        // Abs calls are the four deltas here (x/y/z/w -> the four vandc at 0x826319D8/DC/E0/E4) and
-        // the FIFTH vandc @0x826319F4 is IsZero's OWN inlined Abs, which has no separate DWARF entry
-        // -- so five vandc for four Abs plus one IsZero is exactly what Abs x4 + IsZero predicts.
-        // Four Abs is right; do not "correct" it down.
-        // GOTCHA 4: the branch is `mfocrf` + CR6 bit 2 ("no lane compared greater") + `bne <skip>`,
-        // i.e. the whole body runs only when SOME lane exceeded the tolerance. ⚠️ The committed
-        // IsZero spells that as `all lanes <= tolerance`, which is the SAME for every ordered value
-        // and the OPPOSITE for a NaN lane -- see the gotcha-4 block in the file banner. Documented,
-        // not silently absorbed.
-        const bool lbNeedsRotating =
-            !IsZero( Abs( lDeltaXAxis ) + Abs( lDeltaYAxis ) + Abs( lDeltaZAxis ) + Abs( lDeltaWAxis ),
-                     KVF_LEAN_PROP_MIN_LERP.GetVector().x );
-
+        lbNeedsRotating = !IsZero( Abs( lLerpMatrix.xAxis ) + Abs( lLerpMatrix.yAxis ) + Abs( lLerpMatrix.zAxis ) + Abs( lLerpMatrix.wAxis ),
+                                   KVF_LEAN_PROP_MIN_LERP );
         if ( lbNeedsRotating )
         {
-            // :349. 0x82631A14..0x82631AD0. Each row's delta is scaled by
-            // KVF_LEAN_PROP_LERP_SPEED and added back onto the cached row; the three BASIS rows are
-            // then renormalised and the translation row is not.
-            // The normalise is `vmsum3fp128` + `vrsqrtefp` + ONE Newton-Raphson refinement
-            // (`vnmsubfp` / `vmaddfp` with the 1.0f and 0.5f that `vcfsx v13,1,0` / `vcfsx v13,1,1`
-            // materialise) -- that estimate-plus-one-step pipeline is rw::math::vpu::NormalizeFast,
-            // which the DWARF callee list names three times. The committed NormalizeFast
-            // (vector3_operation.h:165) reduces to the exact Normalize on the host: numerically
-            // tighter than the console's estimate, never a placeholder. Standing convention of
-            // that vendor home.
-            Matrix44Affine lLerpMatrix;
-            lLerpMatrix.xAxis = NormalizeFast( lTransform.xAxis + lDeltaXAxis * KVF_LEAN_PROP_LERP_SPEED.GetVector().x );
-            lLerpMatrix.yAxis = NormalizeFast( lTransform.yAxis + lDeltaYAxis * KVF_LEAN_PROP_LERP_SPEED.GetVector().x );
-            lLerpMatrix.zAxis = NormalizeFast( lTransform.zAxis + lDeltaZAxis * KVF_LEAN_PROP_LERP_SPEED.GetVector().x );
-            lLerpMatrix.wAxis = lTransform.wAxis + lDeltaWAxis * KVF_LEAN_PROP_LERP_SPEED.GetVector().x;
+            lLerpMatrix.xAxis *= KVF_LEAN_PROP_LERP_SPEED;
+            lLerpMatrix.yAxis *= KVF_LEAN_PROP_LERP_SPEED;
+            lLerpMatrix.zAxis *= KVF_LEAN_PROP_LERP_SPEED;
+            lLerpMatrix.wAxis *= KVF_LEAN_PROP_LERP_SPEED;
 
-            // :392. 0x82631A98..0x82631C4C -- twelve `vspltw` + `vcmpeqfp.` self-equality tests
-            // (three lanes x four rows, COUNTED: the first pair is 0x82631A98/0x82631AA4 and the
-            // last is 0x82631C14/0x82631C1C) ANDed together at 0x82631C38..0x82631C40, i.e.
-            // rw::math::vpu::IsValid(Matrix44Affine) (matrix44affine_operation.h:276) inlined lane
-            // for lane. Branch at 0x82631C4C.
-            if ( !IsValid( lLerpMatrix ) )
-            {
-                // 0x82631C50..0x82631CD4 -- the console builds the message in
-                // CgsDev::Assert::gpcMessageBuffer with a stack StrStream:
-                //     << "Transform: "        (the virtual char* sink, `bctrl` through vtable+4)
-                //     << lLerpMatrix          (`bl sub_821F0FC0`)
-                //     << "\n"
-                //     FireAssert(gpcMessageBuffer, BrnPropManager.cpp, 392)
-                // ⚠️ ONE UNAVOIDABLE SPELLING CHANGE, FLAGGED -- the same one, for the same reason,
-                //    that PropManager_wQ2_04.cpp's RemoveProp added-this-frame block records for the Vector3
-                //    printer. 0x821F0FC0 is
-                //    `operator<<(StrStreamBase&, const Matrix44Affine&)`; its format string was
-                //    dumped this round from off_82F31970 -> 0x820DBED8 and is exactly
-                //    "\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n"
-                //    (scratchpad/waveQ2/probe_wQ2_05/ida_fmt.txt). That free operator has NO home
-                //    anywhere in this tree, and this lander may not add one, so the sixteen lanes go
-                //    through StrStreamBase::AppendFormat with the console's OWN format string --
-                //    which is what that callee does internally. Byte-identical output, one call
-                //    frame fewer. The operator is homed now (CgsStrStream.h, StrStreamBase::operator<<(Matrix44Affine), exact
-                //    against 0x821F0FC0), but spelling both arms `<< lLerpMatrix` (CGS_FAIL_STREAM_AT) makes the XDK inline its
-                //    body at each site where ARTIST calls 0x821F0FC0 (UpdateJointedProps 46.4 -> 30.4, 3912 B vs 3752 B; the D12
-                //    inliner disagreement), so this spelling stays as the better-measured baseline until that is resolved.
-                // The assert macros' sequence by hand (the matrix printer is not an `<<` operand here): BeginAssert,
-                // the StrStream over the shared gpcMessageBuffer, the pieces, FireAssert at ARTIST's file and line.
-                CgsDev::Assert::BeginAssert();
-                CgsDev::StrStream lStrStream( CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize );
+            lLerpMatrix.xAxis = NormalizeFast( lTransform.xAxis + lLerpMatrix.xAxis );
+            lLerpMatrix.yAxis = NormalizeFast( lTransform.yAxis + lLerpMatrix.yAxis );
+            lLerpMatrix.zAxis = NormalizeFast( lTransform.zAxis + lLerpMatrix.zAxis );
+            lLerpMatrix.wAxis = lTransform.wAxis + lLerpMatrix.wAxis;
 
-                lStrStream << "Transform: ";
-                lStrStream.AppendFormat(
-                    "\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n",
-                    lLerpMatrix.xAxis.GetVector().x, lLerpMatrix.xAxis.GetVector().y, lLerpMatrix.xAxis.GetVector().z, lLerpMatrix.xAxis.GetVector().w,
-                    lLerpMatrix.yAxis.GetVector().x, lLerpMatrix.yAxis.GetVector().y, lLerpMatrix.yAxis.GetVector().z, lLerpMatrix.yAxis.GetVector().w,
-                    lLerpMatrix.zAxis.GetVector().x, lLerpMatrix.zAxis.GetVector().y, lLerpMatrix.zAxis.GetVector().z, lLerpMatrix.zAxis.GetVector().w,
-                    lLerpMatrix.wAxis.GetVector().x, lLerpMatrix.wAxis.GetVector().y, lLerpMatrix.wAxis.GetVector().z, lLerpMatrix.wAxis.GetVector().w );
-                lStrStream << "\n";
+            CGS_ASSERT_STREAM_AT( IsValid( lLerpMatrix ), "Transform: " << lLerpMatrix << "\n", CGS_ARTIST_BRNPROPMANAGER_FILE, 392 );
+            CGS_ASSERT_STREAM_AT( IsOrthogonal3x3( lLerpMatrix, KVF_LEAN_PROP_ORTHOGONAL_TOLERANCE ),
+                                  "Transform: " << lLerpMatrix << "\n", CGS_ARTIST_BRNPROPMANAGER_FILE, 393 );
 
-                CgsDev::Assert::FireAssert( CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION( CGS_ARTIST_FILE, 392 ) );
-                CgsDev::Assert::EndAssert();
-            }
-
-            // :393. 0x82631CFC..0x82631DD8: DWARF's rw::math::vpu::IsOrthogonal3x3 inlined (its Matrix33 identity rows are the
-            // SDK's 0x82181500 / 0x82181510 / 0x82181520), against KVF_LEAN_PROP_ORTHOGONAL_TOLERANCE.
-            if ( !rw::math::vpu::IsOrthogonal3x3( lLerpMatrix, KVF_LEAN_PROP_ORTHOGONAL_TOLERANCE ) )
-            {
-                // 0x82631DDC..0x82631E60 -- the same StrStream message and the same un-homed matrix
-                // printer as the :392 arm; see that block's flag.
-                CgsDev::Assert::BeginAssert();
-                CgsDev::StrStream lStrStream( CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize );
-
-                lStrStream << "Transform: ";
-                lStrStream.AppendFormat(
-                    "\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n(%f, %f, %f, %f)\n",
-                    lLerpMatrix.xAxis.GetVector().x, lLerpMatrix.xAxis.GetVector().y, lLerpMatrix.xAxis.GetVector().z, lLerpMatrix.xAxis.GetVector().w,
-                    lLerpMatrix.yAxis.GetVector().x, lLerpMatrix.yAxis.GetVector().y, lLerpMatrix.yAxis.GetVector().z, lLerpMatrix.yAxis.GetVector().w,
-                    lLerpMatrix.zAxis.GetVector().x, lLerpMatrix.zAxis.GetVector().y, lLerpMatrix.zAxis.GetVector().z, lLerpMatrix.zAxis.GetVector().w,
-                    lLerpMatrix.wAxis.GetVector().x, lLerpMatrix.wAxis.GetVector().y, lLerpMatrix.wAxis.GetVector().z, lLerpMatrix.wAxis.GetVector().w );
-                lStrStream << "\n";
-
-                CgsDev::Assert::FireAssert( CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION( CGS_ARTIST_FILE, 393 ) );
-                CgsDev::Assert::EndAssert();
-            }
-
-            // 0x82631E90..0x82631EA4 -- four stvx128 back through r31 ==
-            // &maCurrentJointTransforms[liLeaningPropIndex]. This is the ONLY writer of that array
-            // in this body.
             maCurrentJointTransforms[ liLeaningPropIndex ] = lLerpMatrix;
 
-            // :350. 0x82631EA8..0x82631EE4 -- the UpdatePropEvent stack record. Offset map, with
-            // the record base at var_120 (frame 0x160) and every member DECLARED at
-            // BrnPropEvents.h:15-24 (⚠️ DECLARED, not "pinned" -- round-2 NIT: there is no
-            // static_assert for UpdatePropEvent anywhere; BrnPropEvents.h's only two pins are
-            // RemovePhysicalPropEvent :75 and RemovePhysicalPartEvent :90. The member ORDER at
-            // :17-23 is what yields these offsets, and this file has now measured all seven off the
-            // asm, so an offsetof/sizeof pin block for them is worth a header request):
-            //   +0x00..+0x30 mTransform         four stvx128
-            //   +0x40 mLinearVelocity           `stvx128 v11` (v11 == vspltisw 0)
-            //   +0x50 mAngularVelocity          `stvx128 v11`
-            //   +0x60 mEntityId                 `stw`  from `lwz 0x60(r28)`
-            //   +0x64 miPhysicsSlot             `sth r27`  == liPropIndex
-            //   +0x66 miTypeId                  `sth 0`
-            //   +0x68 mbFrozen                  `stb 0`
-            // Nothing writes +0x69..+0x6F, so that tail ships as stack garbage, as on the console.
-            UpdatePropEvent lUpdateEvent;
-            lUpdateEvent.mTransform = lLerpMatrix;
-            lUpdateEvent.mLinearVelocity.SetZero();
-            lUpdateEvent.mAngularVelocity.SetZero();
+            // The order ARTIST's stores need (0x82631EA8..0x82631EE4); the slot is on the last line of the PS3 table (:407).
             lUpdateEvent.mEntityId     = lpProp->GetEntityId();
-            lUpdateEvent.miPhysicsSlot = static_cast<s16>( liPropIndex );
-            lUpdateEvent.miTypeId      = 0;
             lUpdateEvent.mbFrozen      = false;
-
-            // 0x82631E9C `addi r3, r30, 0x5E10` == &mUpdatedJointedProps (the
-            // EventQueue<UpdatePropEvent,15>, CONSOLE +0x5E10; reached by name) then
-            // 0x82631EE8 `bl BaseEventQueue<UpdatePropEvent>::AddEvent`.
-            // ⚠️ mUpdatedJointedProps, NOT mUpdatedProps (+0x680): measured, the base register is
-            //    r30 + 0x5E10 and nothing in this body touches +0x680.
+            lUpdateEvent.mTransform    = lLerpMatrix;
+            lUpdateEvent.miTypeId      = 0;
+            lUpdateEvent.mAngularVelocity.SetZero();
+            lUpdateEvent.mLinearVelocity.SetZero();
+            lUpdateEvent.miPhysicsSlot = static_cast<s16>( liPropIndex );
             mUpdatedJointedProps.AddEvent( lUpdateEvent );
         }
     }

@@ -836,11 +836,11 @@ namespace Vehicle
         RaceCarPhysics* GetRaceCarPhysics(CgsPhysics::RigidBodyId lRigidBodyId)
         {
             const u32 luEntityId = static_cast<u32>(lRigidBodyId.GetEntityId());
-            for (s32 liCar = 0; liCar < 8; ++liCar)
+            for (u32 luCar = 0; luCar < 8; ++luCar)
             {
-                if (static_cast<u32>(maRaceCarEntityIDs[liCar]) == luEntityId)
+                if (static_cast<u32>(maRaceCarEntityIDs[luCar]) == luEntityId)
                 {
-                    return &maRaceCarVehicles[liCar];
+                    return &maRaceCarVehicles[luCar];
                 }
             }
             return 0;

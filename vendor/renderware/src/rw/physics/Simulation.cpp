@@ -56,6 +56,7 @@
 #include "vendor/renderware/physics/JointFrames.hpp" // rw::math::vpu::QuaternionFromMatrix33 (AddRigidBody)
 
 #include <string.h>   // memset -- the `vspltisb v0,0` + four stvx128 block-clear
+#include "rw/math/vpu/matrix44affine_operation.h"   // TransformPoint (SpyDriveJacobians)
 #include "rw/math/fpu/constants.h"   // rw::math::fpu::MAX_FLOAT -- AddRigidBody's mKine seed (X360 flt_821815B0 = 0x7F7FFFFF)
 #include <cmath>      // std::fabs -- SpyDriveJacobians' angular separation
 
@@ -573,37 +574,16 @@ void Simulation::DriveBatchBuild()
     while (lpNode != m_ActiveDR_Anchor);
 }
 
-// -------------------------------------------------------------------------------------
-// Simulation::BatchIntegrator @ 0x82BC2FC8   (17 instructions, no VMX)
-//
-// A circular intrusive walk of the ACTIVE body list, calling DynamicUpdate on each:
-//     0x82BC2FDC  lwz r11,0x28(r31)      ; m_ActiveRB_Anchor
-//     0x82BC2FE0  lwz r3,0x2C(r11)       ; anchor->mRight  -- the first real body
-//     0x82BC2FE4  bl  RigidBody::DynamicUpdate
-//     0x82BC2FE8  lwz r3,0x2C(r3)        ; <returned body>->mRight
-//     0x82BC2FEC  lwz r11,0x28(r31)      ; RE-LOAD the anchor every iteration
-//     0x82BC2FF0  cmplw / bne loc_82BC2FE4
-//
-// Two faithfulness details the asm settles and a paraphrase would lose:
-//   * `lwz r3,0x2C(r3)` AFTER the call reads the body through r3: DynamicUpdate is void
-//     (DecFIGS rigidbody.h:267) and never reassigns r3, which the compiler only exploits when
-//     the callee sits in the same TU (rwphysics is a bulk TU in ARTIST: RigidBody and
-//     Simulation functions interleave in 0x82BC0000..0x82BC6000). Ours keeps the body in a
-//     saved register until that bulk TU exists.
-//   * the anchor is re-loaded from `this` on EVERY iteration, not hoisted. Kept.
-//
-// It is a DO-WHILE: the list is never empty here because SimulationUpdate has already
-// returned early when m_ActiveRB_Count == 0.
-// -------------------------------------------------------------------------------------
+// Simulation::BatchIntegrator, ARTIST 0x82BC2FC8. The body stays in r3 over the call (0x82BC2FE8): the unit sees DynamicUpdate.
 void Simulation::BatchIntegrator()
 {
-    RigidBody* lpBody = m_ActiveRB_Anchor->GetRight();
+    RigidBody* rb = m_ActiveRB_Anchor->GetRight();
     do
     {
-        lpBody->DynamicUpdate();
-        lpBody = lpBody->GetRight();
+        rb->DynamicUpdate();
+        rb = rb->GetRight();
     }
-    while (lpBody != m_ActiveRB_Anchor);
+    while (rb != m_ActiveRB_Anchor);
 }
 
 // The membership editors below expand RigidBody::Move (DWARF rigidbody.h:252; the splice is documented there): unlink
@@ -669,211 +649,111 @@ void Simulation::RemoveRigidBody(RigidBody* lpBody)
     ++m_FreeRB_Count;                   // +0x3C
 }
 
-// -------------------------------------------------------------------------------------
-// Simulation::AddRigidBody @ 0x82BC3318   (669 instructions)  -- the exact inverse of
-// RemoveRigidBody above: pop one node off the free list and splice it onto the static,
-// frozen or active list. See simulation.h for the per-path table and the transcription
-// notes; every offset quoted here was read off the asm this wave (task #140).
-//
-// The three console paths are ONE source-level body: the compiler emitted it three times
-// because SetStatic/SetDynamic, QuaternionFromMatrix33 and InertiaUpdate are all inlined
-// into each arm. Written once here, with the five per-path values selected up front --
-// that is what the source has to have looked like for the console to emit what it emits.
-// -------------------------------------------------------------------------------------
-RigidBody* Simulation::AddRigidBody(const rw::math::vpu::Matrix44Affine& lrFrame,
-                                    Inertia* lpInertia, BodyState leState)
+// The two placements AddRigidBody makes (DWARF rigidbody.h:365 / :369; both have only ARTIST 0x82BC3318 as witness).
+__forceinline void RigidBody::ResetForces()
 {
-    // `lwz r11,0x3C(r3)` ; `cmplwi r11,0` ; `li r3,0` -- the free list is the pool, so an
-    // exhausted pool is a NULL return, not an assert.
-    if (m_FreeRB_Count == 0u)
-        return 0;
-
-    --m_FreeRB_Count;                                   // `addi r9,r11,-1` ; `stw r9,0x3C`
-    RigidBody* const lpBody = m_FreeRB_Anchor->GetRight();  // `lwz r10,0x1C` ; `lwz r11,0x2C(r10)`
-
-    // ---- the five per-path values (simulation.h's table) --------------------------------
-    RigidBody* lpAnchor;
-    u32*       lpuCount;
-    u32        luCool;
-    Inertia*   lpBodyInertia;
-
-    switch (leState)                                    // `cmpwi r6,1` then `cmpwi r6,2`
-    {
-    case STATIC_BODY:                                   // @0x82BC3A28
-        lpAnchor      = m_StaticRB_Anchor;              // +0x20
-        lpuCount      = &m_StaticRB_Count;              // +0x40
-        luCool        = m_CoolDown;                     // +0xAC <- +0xA4
-        lpBodyInertia = 0;                        // ⚠️ `stw r29(=0),0x5C` -- drops lpInertia
-        break;
-
-    case FROZEN_BODY:                                   // @0x82BC36CC
-        lpAnchor      = m_FrozenRB_Anchor;              // +0x24
-        lpuCount      = &m_FrozenRB_Count;              // +0x44
-        luCool        = m_CoolDown;                     // +0xAC <- +0xA4
-        lpBodyInertia = lpInertia;                      // `stw r5,0x5C`
-        break;
-
-    default:                                            // ACTIVE_BODY, the fallthrough arm
-        lpAnchor      = m_ActiveRB_Anchor;              // +0x28
-        lpuCount      = &m_ActiveRB_Count;              // +0x48
-        luCool        = 0u;                             // `li r31,0` ; `stw r31,0xAC`
-        lpBodyInertia = lpInertia;                      // `stw r5,0x5C`
-        break;
-    }
-
-    // ---- 1. unlink from the free list, append at the tail of the chosen list -------------
-    // 0x82BC3374..0x82BC33C4 is MoveToListTail store for store.
-    lpBody->Move(lpAnchor);
-
-    lpBody->mState   = leState;                         // +0x8C
-    lpBody->mCool    = luCool;                          // +0xAC
-    lpBody->mInertia = lpBodyInertia;                   // +0x5C
-
-    // ---- 2. the frame, w lanes preserved -------------------------------------------------
-    // `lvx128` the CURRENT register, `lvx128` the frame row, `vrlimi128 vFrame,vCur,1,0`
-    // (w lane from the current value), store. Each fourth word is a distinct
-    // packed member, so retain it while replacing the three vector lanes.
-    //     mRi (+0x40) <- r4+0x00     mUp  (+0x50) <- r4+0x10
-    //     mAt (+0x60) <- r4+0x20     mCom (+0x10) <- r4+0x30
-    __stvx(__vrlimi(lrFrame.xAxis.mV, __lvx(&lpBody->mRi, 0), 1, 0), &lpBody->mRi, 0);
-    __stvx(__vrlimi(lrFrame.yAxis.mV, __lvx(&lpBody->mUp, 0), 1, 0), &lpBody->mUp, 0);
-    __stvx(__vrlimi(lrFrame.zAxis.mV, __lvx(&lpBody->mAt, 0), 1, 0), &lpBody->mAt, 0);
-    __stvx(__vrlimi(lrFrame.wAxis.mV, __lvx(&lpBody->mCom, 0), 1, 0), &lpBody->mCom, 0);
-
-    // ---- 3. the orientation quaternion ----------------------------------------------------
-    // 0x82BC33D0..0x82BC35A0. The three `vxor` masks the asm loads (unk_8327F120/F100/F0F0) are
-    // gQuatFromMat_{x,y,z}Signs; they read ALL ZERO out of the image only because they sit in a
-    // 9,216-byte zero run of the RW `.data` segment (0x8327E000..0x83280400). ⛔ Do NOT byte-recover
-    // them and do NOT read the zeros as "no sign flip" -- the routine is already committed from the
-    // rwmath source it was compiled from.
-    {
-        rw::math::vpu::Matrix33 lBasis;
-        lBasis.xAxis = lrFrame.xAxis;
-        lBasis.yAxis = lrFrame.yAxis;
-        lBasis.zAxis = lrFrame.zAxis;
-        lpBody->mQuat = rw::math::vpu::QuaternionFromMatrix33(lBasis);   // +0x00
-    }
-
-    // ---- 4. the world inverse inertia, gated on the MEMBER, not the argument ---------------
-    // `lwz r10,0x5C(r11)` ; `cmplwi r10,0` ; `beq` -- the console re-reads mInertia back out
-    // of the body it just stored it into (0x82BC34C0/0x82BC3814/0x82BC3B74, one per path), so
-    // the STATIC arm always skips the block even though the block is emitted there.
-    if (lpBody->mInertia != 0)
-        lpBody->InertiaUpdate(lpBody->mInertia);        // mIfull/+0x70, mIsplt/+0x80, mInvm/+0x7C
-
-    // ---- 5. the common tail ---------------------------------------------------------------
-    // 0x82BC3660..0x82BC36B8. mVel/mOmega/mTorque are zeroed .xyz-only; mKine takes
-    // flt_821815B0, re-read from the image this wave as 0x7F7FFFFF == FLT_MAX.
-    const __vector4 lZero = __vspltisw(0);
-    __stvx(__vrlimi(lZero, __lvx(&lpBody->mVel, 0), 1, 0), &lpBody->mVel, 0);
-    __stvx(__vrlimi(lZero, __lvx(&lpBody->mOmega, 0), 1, 0), &lpBody->mOmega, 0);
-    __stvx(__vrlimi(lZero, __lvx(&lpBody->mTorque, 0), 1, 0), &lpBody->mTorque, 0);
-    lpBody->mKine     = rw::math::fpu::MAX_FLOAT;       // +0x9C (rwmath constants.h:43, 0x8200173C = 0x7F7FFFFF)
-
-    // ⚠️⚠️ mForce IS SEEDED WITH GRAVITY, NOT ZEROED. `lwz r10,0x4C(r11)` reads the body's own
-    // mStasis and `lvx128 v12,r10,r6(=0x90)` loads m_Gravity through it -- so the source
-    // really is `ResetForces(GetSimulation()->GetGravity())` on the body, not `this`. Same
-    // object (Initialize threads mStasis when it builds the free list), kept faithful anyway.
-    // ⚠️ The DEFAULT gravity in this build is -600.0f (flt_8202CF3C), not -9.81f.
-    {
-        const rw::math::vpu::Vector3& lrG = lpBody->mStasis->GetGravity();
-        __stvx(__vrlimi(lrG.mV, __lvx(&lpBody->mForce, 0), 1, 0), &lpBody->mForce, 0);
-    }
-
-    ++(*lpuCount);                                      // `lwz/addi/stw` on +0x40/+0x44/+0x48
-    return lpBody;                                      // `mr r3,r11`
+    rw::math::vpu::Vector3 gravityForce = mStasis->GetGravity();   // rigidbodymethods.h:1049
+    ResetForces(gravityForce);
 }
 
-// -------------------------------------------------------------------------------------
-// Simulation::SpyJointJacobians @ 0x82BC24F8   (97 instructions)   [2026-08-05]
-//
-// Walk the frame's joint jacobians and, for every one whose mSpy flag is set, emit a
-// 48-byte JointJacobianSpy record over the HEAD of m_JJ_Stack (emit cursor = array base,
-// +0x30 per record; read cursor = 0x180 per record on the console, sizeof(Jacobian) here,
-// so the emit can never catch the read on either target).
-//
-//   force  = (R12*r2.x + R16*r2.y + R20*r2.z) / ts^2                 ; rows +0xC0/0x100/0x140
-//   torque = (M0*r3.x + M1*r3.y + M2*r3.z                            ; M = GetMatIBT(jac)
-//           +  R14*r3.x + R18*r3.y + R22*r3.z) / ts^2                ; rows +0xE0/0x120/0x160
-// where r2/r3 = mRows[2]/mRows[3] (+0x20/+0x30) and 1/ts^2 is the console's vrefp + two
-// Newton-Raphson refinements of 1/(m_TimeStep^2).
-//
-// ⭐ DECODE NOTE that unblocked this body (banked for the seven remaining stages): in this
-// IDA listing plain `vmaddfp vD,vA,vB,vC` is the VA-form with the ADDEND PRINTED THIRD
-// (vD = vA*vC + vB -- the brief's standing rule), while `vmaddfp128 vD,vA,vB,vC` prints the
-// addend FOURTH (vD = vA*vB + vC). Both occur in this one function and each decodes to
-// algebra the XB1 oracle (sub_1409B7B80) confirms only under its own rule.
-//
-// The original stores all four lanes, including the packed pointer and inverse-mass
-// words that participate in its vector arithmetic.
-//
-// -------------------------------------------------------------------------------------
+__forceinline void RigidBody::SetStatic(const rw::math::vpu::Matrix44Affine& frame)
+{
+    mInertia = 0;
+    mState   = STATIC_BODY;
+    SetTransform(frame);
+    rw::math::vpu::Vector3 zero = rw::math::vpu::GetVector3_Zero();
+    SetLinearVelocity(zero);
+    SetAngularVelocity(zero);
+    SetAngularAcceleration(zero);
+    rw::math::vpu::Vector3Plus force = *reinterpret_cast<const rw::math::vpu::Vector3Plus*>(&mForce);
+    force.SetVector3(zero);
+    force.SetPlus(rw::math::vpu::GetVecFloat_Zero());
+    *reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mForce) = force;
+}
+
+__forceinline void RigidBody::SetDynamic(const rw::math::vpu::Matrix44Affine& frame, Inertia* inertia)
+{
+    mInertia = inertia;
+    SetTransform(frame);
+    rw::math::vpu::Vector3 zero = rw::math::vpu::GetVector3_Zero();
+    SetLinearVelocity(zero);
+    SetAngularVelocity(zero);
+    mKine = rw::math::fpu::MAX_FLOAT;
+    ResetForces();
+}
+
+// Simulation::AddRigidBody, ARTIST 0x82BC3318: takes a body from the free list and puts it on the list of its state. ARTIST
+// expands the placement in each arm.
+RigidBody* Simulation::AddRigidBody(const rw::math::vpu::Matrix44Affine& frame, Inertia* inertia, BodyState state)
+{
+    if (m_FreeRB_Count == 0)
+    {
+        return 0;
+    }
+
+    RigidBody* rb = m_FreeRB_Anchor->GetRight();
+    --m_FreeRB_Count;
+
+    switch (state)
+    {
+    case STATIC_BODY:
+        rb->SetCoolDown(m_CoolDown);
+        rb->Move(m_StaticRB_Anchor);
+        rb->SetStatic(frame);
+        ++m_StaticRB_Count;
+        break;
+    case FROZEN_BODY:
+        rb->SetState(FROZEN_BODY);
+        rb->SetCoolDown(m_CoolDown);
+        rb->Move(m_FrozenRB_Anchor);
+        rb->SetDynamic(frame, inertia);
+        ++m_FrozenRB_Count;
+        break;
+    default:
+        rb->SetState(ACTIVE_BODY);
+        rb->SetCoolDown(0);
+        rb->Move(m_ActiveRB_Anchor);
+        rb->SetDynamic(frame, inertia);
+        ++m_ActiveRB_Count;
+        break;
+    }
+    return rb;
+}
+
+// Simulation::SpyJointJacobians, ARTIST 0x82BC24F8: writes the force and torque of each spied joint over the head of the
+// jacobian stack, always behind the record being read. The names are ours: no build holds the library's own.
 void Simulation::SpyJointJacobians()
 {
-    // ARTIST 0x82BC2558..2578: squared timestep, reciprocal estimate and
-    // two fused Newton refinements. This path does not use a scalar divide.
-    const __vector4 lTimeStep = __vspltw(__lvlx(&m_TimeStep, 0), 0);
-    const __vector4 lTimeStepSq = __vmulfp(lTimeStep, lTimeStep);
-    const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-    __vector4 lRecip = __vrefp(lTimeStepSq);
-    lRecip = __vmaddfp(lRecip, __vnmsubfp(lTimeStepSq, lRecip, lOne), lRecip);
-    lRecip = __vmaddfp(lRecip, __vnmsubfp(lTimeStepSq, lRecip, lOne), lRecip);
-    const __vector4 lInvTsSq = __vmulfp(lRecip, lOne);
+    rw::math::vpu::VecFloat dt(GetTimeStep());
+    rw::math::vpu::VecFloat recipDtSqr = rw::math::vpu::VecFloat(1.0f) / (dt * dt);
 
-    if (m_JT_Count == 0u)                               // +0x6C (`ble` after the recip setup)
-        return;
+    const JointJacobian* jac = static_cast<const JointJacobian*>(m_JJ_Stack);
+    JointJacobianSpy*    spy = static_cast<JointJacobianSpy*>(m_JJ_Stack);
 
-    char*             lpArray = static_cast<char*>(m_JJ_Stack);            // +0x14, read cursor
-    JointJacobianSpy* lpOut   = reinterpret_cast<JointJacobianSpy*>(m_JJ_Stack);  // emit cursor
-
-    for (u32 luIndex = 0u; luIndex < m_JT_Count; ++luIndex, lpArray += JacobianStride())
+    for (u32 i = 0; i < m_JT_Count; ++i, ++jac)
     {
-        const Jacobian* lpJac = reinterpret_cast<const Jacobian*>(lpArray);
-        if (lpJac->mRows[4].mV.u[3] == 0u)                          // +0x4C
-            continue;
+        if (jac->mRows[4].mV.u[3] != 0)
+        {
+            // The record's last word of row 12 is the joint (ARTIST 0x82BC2598).
+            Joint* joint = reinterpret_cast<Joint*>(jac->mRows[12].mV.u[3]);
 
-        Joint* const lpJoint = reinterpret_cast<Joint*>(lpJac->mRows[12].mV.u[3]);         // +0xCC
+            rw::math::vpu::Vector3  linear(jac->mRows[2].mV);
+            rw::math::vpu::Vector3  angular(jac->mRows[3].mV);
+            rw::math::vpu::Matrix33 linearMat(jac->mRows[12].mV, jac->mRows[16].mV, jac->mRows[20].mV);
+            rw::math::vpu::Matrix33 result;
 
-        rw::math::vpu::Matrix33 lMat;
-        DriveJacobian::GetMatIBT(&lMat, lpJac);         // shared joint/drive sub-layout
 
-        const rw::math::vpu::Vector4& lrR2  = lpJac->mRows[2];    // +0x20
-        const rw::math::vpu::Vector4& lrR3  = lpJac->mRows[3];    // +0x30
-        const rw::math::vpu::Vector4& lrR12 = lpJac->mRows[12];   // +0xC0
-        const rw::math::vpu::Vector4& lrR14 = lpJac->mRows[14];   // +0xE0
-        const rw::math::vpu::Vector4& lrR16 = lpJac->mRows[16];   // +0x100
-        const rw::math::vpu::Vector4& lrR18 = lpJac->mRows[18];   // +0x120
-        const rw::math::vpu::Vector4& lrR20 = lpJac->mRows[20];   // +0x140
-        const rw::math::vpu::Vector4& lrR22 = lpJac->mRows[22];   // +0x160
+            rw::math::vpu::Vector3 force  = Mult(linear, linearMat) * recipDtSqr;
+            rw::math::vpu::Vector3 torque = (Mult(angular, rw::math::vpu::Matrix33(jac->mRows[14].mV, jac->mRows[18].mV, jac->mRows[22].mV))
+                                             + Mult(angular, *DriveJacobian::GetMatIBT(&result, jac))) * recipDtSqr;
 
-        // ARTIST 0x82BC25C8..2638: round the first products, fuse the
-        // remaining terms in each chain, and retain all four stored lanes.
-        const __vector4 lR2X = __vspltw(lrR2.mV, 0);
-        const __vector4 lR2Y = __vspltw(lrR2.mV, 1);
-        const __vector4 lR2Z = __vspltw(lrR2.mV, 2);
-        __vector4 lForce = __vmulfp(lrR12.mV, lR2X);
-        lForce = __vmaddfp(lrR16.mV, lR2Y, lForce);
-        lForce = __vmaddfp(lrR20.mV, lR2Z, lForce);
-        lForce = __vmulfp(lForce, lInvTsSq);
-
-        const __vector4 lR3X = __vspltw(lrR3.mV, 0);
-        const __vector4 lR3Y = __vspltw(lrR3.mV, 1);
-        const __vector4 lR3Z = __vspltw(lrR3.mV, 2);
-        __vector4 lMatrixTorque = __vmulfp(lMat.xAxis.mV, lR3X);
-        __vector4 lBodyTorque = __vmulfp(lrR14.mV, lR3X);
-        lMatrixTorque = __vmaddfp(lMat.yAxis.mV, lR3Y, lMatrixTorque);
-        lBodyTorque = __vmaddfp(lrR18.mV, lR3Y, lBodyTorque);
-        lMatrixTorque = __vmaddfp(lMat.zAxis.mV, lR3Z, lMatrixTorque);
-        lBodyTorque = __vmaddfp(lrR22.mV, lR3Z, lBodyTorque);
-        const __vector4 lTorque = __vmulfp(__vaddfp(lBodyTorque, lMatrixTorque), lInvTsSq);
-
-        lpOut->mForce = rw::math::vpu::Vector4(lForce);
-        lpOut->mTorque = rw::math::vpu::Vector4(lTorque);
-        lpOut->mpJoint = lpJoint;                       // stw     @r30+0x20
-        lpOut->muTag   = lpJoint->GetTag();             // `lwz 0x18(r28)` -> stw @r30+0x24
-        ++lpOut;                                        // addi r30, r30, 0x30
-
-        ++m_JS_Count;                                   // +0x70
+            spy->mpJoint = joint;
+            spy->mForce  = force.mV;
+            spy->mTorque = torque.mV;
+            spy->muTag   = joint->GetTag();
+            ++spy;
+            ++m_JS_Count;
+        }
     }
 }
 
@@ -904,143 +784,105 @@ void Simulation::SpyJointJacobians()
 using namespace jacobian_detail;
 
 
-// -------------------------------------------------------------------------------------
-// Simulation::SpyContactJacobians @ 0x82BC4138   (107 instructions)
-//
-// Emit a ContactJacobianSpy over the HEAD of m_CJ_Stack for every post-batch record with
-// the spy flag AND a positive accumulated normal impulse (gate order is the console's:
-// flags first @0x82BC41C4, then `fcmpu` L.x > 0 @0x82BC41DC). The emit cursor advances
-// only on emit (console 0x70/record) and can never catch the read cursor.
-//
-// The world points are rebuilt by chasing the record's body pointers -- [ptr+0x10] is
-// RigidBody::mCom on the console (`lvx128 v5,r8,0x10` @0x82BC4260); named member here.
-// 1/ts^2 is the console's NR-refined vrefp; 1/(invmA+invmB) is a genuine `fdivs` there too.
-// -------------------------------------------------------------------------------------
+// Simulation::SpyContactJacobians, ARTIST 0x82BC4138: writes the frame, point and forces of each spied contact that pushes over
+// the head of the contact stack. The point is the two bodies' contact points weighted by their inverse masses.
 void Simulation::SpyContactJacobians()
 {
     CGS_STATIC_ASSERT((sizeof(ContactJacobianSpy) <= sizeof(Contact)),
                   "the in-place emit must stay behind the read cursor");
 
-    const __vector4 lTime = __vspltw(__lvlx(&m_TimeStep, 0), 0);
-    const __vector4 lTimeSq = __vmulfp(lTime, lTime);
-    const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-    __vector4 lInvTsSq = __vrefp(lTimeSq);
-    lInvTsSq = __vmaddfp(lInvTsSq, __vnmsubfp(lTimeSq, lInvTsSq, lOne), lInvTsSq);
-    lInvTsSq = __vmaddfp(lInvTsSq, __vnmsubfp(lTimeSq, lInvTsSq, lOne), lInvTsSq);
-    lInvTsSq = __vmulfp(lInvTsSq, lOne);
+    rw::math::vpu::VecFloat dt(GetTimeStep());
+    rw::math::vpu::VecFloat recipDtSqr = rw::math::vpu::VecFloat(1.0f) / (dt * dt);
 
-    const ContactJacobian* lpJ   = static_cast<const ContactJacobian*>(m_CJ_Stack);
-    ContactJacobianSpy*    lpOut = static_cast<ContactJacobianSpy*>(m_CJ_Stack);
+    const ContactJacobian* jac = static_cast<const ContactJacobian*>(m_CJ_Stack);
+    ContactJacobianSpy*    spy = static_cast<ContactJacobianSpy*>(m_CJ_Stack);
 
-    for (u32 luI = 0u; luI < m_CT_Count; ++luI, ++lpJ)              // +0x64
+    for (u32 i = 0; i < m_CT_Count; ++i, ++jac)
     {
-        if ((lpJ->mFlags & static_cast<u32>(SPY_BODY)) == 0u)       // `lwz 0x2C` + `& 8`
-            continue;
-        if (lpJ->mLambda.X() <= 0.0f)                               // fcmpu + ble
-            continue;
+        if (jac->mFlags & SPY_BODY)
+        {
+            rw::math::vpu::Vector3 lambda(__lvx(&jac->mLambda, 0));
+            if (static_cast<f32>(lambda.X()) > 0.0f)
+            {
+                RigidBody*             bodyA = jac->mpBodyA;
+                RigidBody*             bodyB = jac->mpBodyB;
+                u32                    tag   = jac->mTag;
+                rw::math::vpu::Vector3 ri(__lvx(&jac->mRi, 0));
+                rw::math::vpu::Vector3 up(__lvx(&jac->mUp, 0));
+                rw::math::vpu::Vector3 at(__lvx(&jac->mAt, 0));
+                rw::math::vpu::Vector3 forceN = ri * lambda.X() * recipDtSqr;
+                rw::math::vpu::Vector3 forceT = (up * lambda.Y() + at * lambda.Z()) * recipDtSqr;
+                rw::math::vpu::Vector3 posA = bodyA->GetPosition() + rw::math::vpu::Vector3(__lvx(&jac->mRA, 0));
+                rw::math::vpu::Vector3 posB = bodyB->GetPosition() + rw::math::vpu::Vector3(__lvx(&jac->mRB, 0));
+                f32                    invmA = jac->mInvmA;
+                f32                    invmB = jac->mInvmB;
+                f32                    recip = 1.0f / (invmB + invmA);
+                rw::math::vpu::Vector3 point = (posA * rw::math::vpu::VecFloat(invmA) + posB * rw::math::vpu::VecFloat(invmB))
+                                               * rw::math::vpu::VecFloat(recip);
 
-        const f32 lfWeight = 1.0f / (lpJ->mInvmB + lpJ->mInvmA);    // fdivs, +0x9C + +0x8C
-        RigidBody* const lpBodyA = lpJ->mpBodyA;
-        RigidBody* const lpBodyB = lpJ->mpBodyB;
-        const u32 luTag = lpJ->mTag;
-        const __vector4 lN = __lvx(&lpJ->mRi, 0), lUp = __lvx(&lpJ->mUp, 0), lAt = __lvx(&lpJ->mAt, 0);
-        const __vector4 lLambda = __lvx(&lpJ->mLambda, 0);
-        const __vector4 lPointA = __vaddfp(__lvx(&lpBodyA->mCom, 0), __lvx(&lpJ->mRA, 0));
-        const __vector4 lPointB = __vaddfp(__lvx(&lpBodyB->mCom, 0), __lvx(&lpJ->mRB, 0));
-        const __vector4 lMassA = __vspltw(__lvlx(&lpJ->mInvmA, 0), 0);
-        const __vector4 lMassB = __vspltw(__lvlx(&lpJ->mInvmB, 0), 0);
-        const __vector4 lWeight = __vspltw(__lvlx(&lfWeight, 0), 0);
-        const __vector4 lPoint = __vmulfp(__vmaddfp(lPointA, lMassA, __vmulfp(lPointB, lMassB)), lWeight);
-        const __vector4 lForceN = __vmulfp(__vmulfp(lN, __vspltw(lLambda, 0)), lInvTsSq);
-        const __vector4 lForceT = __vmulfp(__vmaddfp(lUp, __vspltw(lLambda, 1),
-                                                     __vmulfp(lAt, __vspltw(lLambda, 2))), lInvTsSq);
-        lpOut->mRi.mV = lN; lpOut->mUp.mV = lUp; lpOut->mAt.mV = lAt;
-        lpOut->mPoint.mV = lPoint; lpOut->mForceN.mV = lForceN; lpOut->mForceT.mV = lForceT;
-        lpOut->mpBodyA = lpBodyA;
-        lpOut->mpBodyB = lpBodyB;
-        lpOut->muTag = luTag;
-        ++lpOut;                                        // addi r10, r10, 0x70
-
-        ++m_CS_Count;                                   // +0x68
+                spy->mRi     = ri.mV;
+                spy->mUp     = up.mV;
+                spy->mAt     = at.mV;
+                spy->mForceN = forceN.mV;
+                spy->mForceT = forceT.mV;
+                spy->mPoint  = point.mV;
+                spy->mpBodyA = bodyA;
+                spy->mpBodyB = bodyB;
+                spy->muTag   = tag;
+                ++spy;
+                ++m_CS_Count;
+            }
+        }
     }
 }
 
-// -------------------------------------------------------------------------------------
-// Simulation::SpyDriveJacobians @ 0x82BC3010   (193 instructions)
-//
-// Emit a DriveJacobianSpy over the HEAD of m_DJ_Stack for every drive jacobian with mSpy
-// set. Force/torque are the SpyJointJacobians shape (rows 12/16/20 . mRows[2] and
-// MatIBT-gather + rows 14/18/22 . mRows[3], each * 1/ts^2 -- NR-refined vrefp there, exact
-// divide here). The held-back "quaternion block" (0x82BC30D0..0x82BC323C) decodes as
-// DriveJacobian::Build's OWN prologue re-run against the live bodies:
-//     anchorA = comA + R_A . skel.mPosA        anchorB = comB + R_B . skel.mPosB
-//     qA'     = bodyA.mQuat (x) skel.mQuatA    qB'     = bodyB.mQuat (x) skel.mQuatB
-// emitting |anchorB - anchorA| (vcmpeqfp-guarded vrsqrtefp + 2xNR == jacobian_detail::Sqrt)
-// and fabs(1 - dot4(qA', qB')). The Hamilton products are the `vpermwi128 0x63` (yzxw)
-// pairs -- QuatMul's exact console shape.
-// -------------------------------------------------------------------------------------
+// Simulation::SpyDriveJacobians, ARTIST 0x82BC3010: the drive form of SpyJointJacobians, with the distance between the two
+// anchors and how far the two drive frames are turned from each other.
 void Simulation::SpyDriveJacobians()
 {
-    const __vector4 lTime = __vspltw(__lvlx(&m_TimeStep, 0), 0);
-    const __vector4 lTimeSq = __vmulfp(lTime, lTime), lOne = __vcfsx(__vspltisw(1), 0);
-    __vector4 lInvTsSq = __vrefp(lTimeSq);
-    lInvTsSq = __vmaddfp(lInvTsSq, __vnmsubfp(lTimeSq, lInvTsSq, lOne), lInvTsSq);
-    lInvTsSq = __vmaddfp(lInvTsSq, __vnmsubfp(lTimeSq, lInvTsSq, lOne), lInvTsSq);
-    lInvTsSq = __vmulfp(lInvTsSq, lOne);
+    rw::math::vpu::VecFloat dt(GetTimeStep());
+    rw::math::vpu::VecFloat recipDtSqr = rw::math::vpu::VecFloat(1.0f) / (dt * dt);
 
-    char*             lpArray = static_cast<char*>(m_DJ_Stack);     // +0x18, read cursor
-    DriveJacobianSpy* lpOut   = static_cast<DriveJacobianSpy*>(m_DJ_Stack);   // emit cursor
+    const DriveJacobian* jac = static_cast<const DriveJacobian*>(m_DJ_Stack);
+    DriveJacobianSpy*    spy = static_cast<DriveJacobianSpy*>(m_DJ_Stack);
 
-    for (u32 luI = 0u; luI < m_DR_Count; ++luI, lpArray += JacobianStride())  // +0x74
+    for (u32 i = 0; i < m_DR_Count; ++i, ++jac)
     {
-        const Jacobian* lpJ = reinterpret_cast<const Jacobian*>(lpArray);
-        if (lpJ->mRows[4].mV.u[3] == 0u)                            // `lwz 0x4C` @0x82BC30C4
-            continue;
+        if (jac->mRows[4].mV.u[3] != 0)
+        {
+            // The record's last word of row 12 is the drive (ARTIST 0x82BC30D0).
+            Drive*             drive  = reinterpret_cast<Drive*>(jac->mRows[12].mV.u[3]);
+            const DriveFrames* frames = drive->GetFrames();
+            const RigidBody*   child  = drive->GetChild();
+            const RigidBody*   parent = drive->GetParent();
 
-        Drive* const lpDrive = reinterpret_cast<Drive*>(lpJ->mRows[12].mV.u[3]);    // `lwz 0xCC` @0x82BC30D0
-        const DriveFrames& lrF = *lpDrive->GetFrames();             // `lwz 0(r29)`
-        RigidBody* const lpA = lpDrive->GetChild();                 // `lwz 0x10(r29)`
-        RigidBody* const lpB = lpDrive->GetParent();                // `lwz 0x14(r29)`
+            rw::math::vpu::Vector3 childPos   = rw::math::vpu::TransformPoint(frames->GetChildPosition(), child->GetTransform());
+            rw::math::vpu::Vector3 parentPos  = rw::math::vpu::TransformPoint(frames->GetParentPosition(), parent->GetTransform());
+            f32                    separation = Magnitude(parentPos - childPos);
 
-        // anchor separation (Build block 2's r = axis*component + com, per body)
-        const V3 lvPA = lrF.GetChildPosition(), lvPB = lrF.GetParentPosition();
-        __vector4 lAnchorA = __vmaddfp(__lvx(&lpA->mRi, 0), __vspltw(lvPA.mV, 0), __lvx(&lpA->mCom, 0));
-        lAnchorA = __vmaddfp(__lvx(&lpA->mUp, 0), __vspltw(lvPA.mV, 1), lAnchorA);
-        lAnchorA = __vmaddfp(__lvx(&lpA->mAt, 0), __vspltw(lvPA.mV, 2), lAnchorA);
-        __vector4 lAnchorB = __vmaddfp(__lvx(&lpB->mRi, 0), __vspltw(lvPB.mV, 0), __lvx(&lpB->mCom, 0));
-        lAnchorB = __vmaddfp(__lvx(&lpB->mUp, 0), __vspltw(lvPB.mV, 1), lAnchorB);
-        lAnchorB = __vmaddfp(__lvx(&lpB->mAt, 0), __vspltw(lvPB.mV, 2), lAnchorB);
-        const __vector4 lSep = __vsubfp(lAnchorB, lAnchorA);
-        const f32 lfSep = Sqrt(__vmsum3fp(lSep, lSep).v[0]);
+            Quat childQuat     = QuatMul(child->mQuat, frames->GetChildOrientation());
+            Quat parentQuat    = QuatMul(parent->mQuat, frames->GetParentOrientation());
+            f32  angSeparation = std::fabs(1.0f - static_cast<f32>(Dot(childQuat, parentQuat)));
 
-        // orientation separation (Build block 1's two Hamilton products)
-        const Quat lqA = QuatMul(lpA->mQuat, lrF.GetChildOrientation());    // skel +0x00
-        const Quat lqB = QuatMul(lpB->mQuat, lrF.GetParentOrientation());   // skel +0x20
-        const f32  lfDot4 = __vmsum4fp(__lvx(&lqA, 0), __lvx(&lqB, 0)).v[0];
-        const f32  lfAngSep = std::fabs(1.0f - lfDot4); // fsubs + fabs @0x82BC3290/0x82BC32A8
+            rw::math::vpu::Vector3  linear(jac->mRows[2].mV);
+            rw::math::vpu::Vector3  angular(jac->mRows[3].mV);
+            rw::math::vpu::Matrix33 linearMat(jac->mRows[12].mV, jac->mRows[16].mV, jac->mRows[20].mV);
+            rw::math::vpu::Matrix33 result;
 
-        M33 lMat;
-        DriveJacobian::GetMatIBT(&lMat, lpJ);           // bl @0x82BC3240
 
-        const __vector4 lLam = lpJ->mRows[2].mV, lAng = lpJ->mRows[3].mV;
-        __vector4 lForce = __vmulfp(lpJ->mRows[12].mV, __vspltw(lLam, 0));
-        lForce = __vmaddfp(lpJ->mRows[16].mV, __vspltw(lLam, 1), lForce);
-        lForce = __vmaddfp(lpJ->mRows[20].mV, __vspltw(lLam, 2), lForce);
-        __vector4 lTorqueM = __vmulfp(lMat.xAxis.mV, __vspltw(lAng, 0));
-        lTorqueM = __vmaddfp(lMat.yAxis.mV, __vspltw(lAng, 1), lTorqueM);
-        lTorqueM = __vmaddfp(lMat.zAxis.mV, __vspltw(lAng, 2), lTorqueM);
-        __vector4 lTorqueB = __vmulfp(lpJ->mRows[14].mV, __vspltw(lAng, 0));
-        lTorqueB = __vmaddfp(lpJ->mRows[18].mV, __vspltw(lAng, 1), lTorqueB);
-        lTorqueB = __vmaddfp(lpJ->mRows[22].mV, __vspltw(lAng, 2), lTorqueB);
-        lpOut->mForce.mV = __vmulfp(lForce, lInvTsSq);
-        lpOut->mTorque.mV = __vmulfp(__vaddfp(lTorqueB, lTorqueM), lInvTsSq);
-        lpOut->mSeparation    = lfSep;                  // stfs +0x20
-        lpOut->mAngSeparation = lfAngSep;               // stfs +0x24
-        lpOut->mpDrive        = lpDrive;                // stw  +0x28
-        lpOut->muTag          = lpDrive->GetTag();      // `lwz 0x18(r29)` -> stw +0x2C
-        ++lpOut;                                        // addi r30, r30, 0x30
+            rw::math::vpu::Vector3 force  = Mult(linear, linearMat) * recipDtSqr;
+            rw::math::vpu::Vector3 torque = (Mult(angular, rw::math::vpu::Matrix33(jac->mRows[14].mV, jac->mRows[18].mV, jac->mRows[22].mV))
+                                             + Mult(angular, *DriveJacobian::GetMatIBT(&result, jac))) * recipDtSqr;
 
-        ++m_DS_Count;                                   // +0x78
+            spy->mpDrive        = drive;
+            spy->mSeparation    = separation;
+            spy->mAngSeparation = angSeparation;
+            spy->mForce         = force.mV;
+            spy->mTorque        = torque.mV;
+            spy->muTag          = drive->GetTag();
+            ++spy;
+            ++m_DS_Count;
+        }
     }
 }
 

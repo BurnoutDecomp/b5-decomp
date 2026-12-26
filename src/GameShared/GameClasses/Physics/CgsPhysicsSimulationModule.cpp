@@ -1676,13 +1676,9 @@ namespace CgsPhysics
             rw_physics::RigidBody* const lpBody = mBodyData.GetRigidBody(liBodyIndex);
             CGS_ASSERT_AT(lpBody != NULL, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1466);   // .cpp:1466
 
-            lpBody->SetTransform(lrEvent.mTransform);           // 0x828A3E28..0x828A3FAC
-            if (lpBody->GetInertia() != NULL)                   // `lwz 0x5C` guard, 0x828A3FB0
-            {
-                lpBody->InertiaUpdate(lpBody->GetInertia());    // 0x828A3FB4..0x828A4070
-            }
-            lpBody->SetLinearVelocity(lrEvent.mVel);            // event+0x50 -> mVel  (+0x20)
+            lpBody->SetTransform(lrEvent.mTransform);           // 0x828A3E28..0x828A4070
             lpBody->SetAngularVelocity(lrEvent.mAngularVel);    // event+0x60 -> mOmega(+0x30)
+            lpBody->SetLinearVelocity(lrEvent.mVel);            // event+0x50 -> mVel  (+0x20)
 
             // Opt-in witness: an actual body-part update reached its live simulation body.
             const u32 luOwner = static_cast<u32>(lrEvent.mID >> 56);

@@ -117,7 +117,6 @@ namespace
     // ---------------------------------------------------------------------------------------
 
     // rw::math::vpu::detail::gSqrt2s @0x821814F0: 0x3FB504F3 (1.41421354f) in all four lanes.
-    const f32 KF_SQRT2 = 1.41421354f;
 
     // rwmath Matrix33FromQuaternion, X360 0x82BC2C94..0x82BC2D14 (the source's names quoted):
     //   s     = gSqrt2s * q            "scaled_q"        vmulfp128 @0x82BC2C9C
@@ -132,12 +131,10 @@ namespace
     // With s = sqrt(2) q that is the textbook basis, but ROUNDED DIFFERENTLY from 0x82BC3EC0.
     // The console's row w lanes are permute leftovers that DynamicUpdate's stores replace with the
     // member's own w (vrlimi128 mask 1).
-    inline rw::math::vpu::Matrix33 Matrix33FromQuaternion(const rw::math::vpu::Quaternion& lrQ)
+    // ARTIST expands it in DynamicUpdate (0x82BC2C94..0x82BC2D14) and keeps no copy.
+    __forceinline rw::math::vpu::Matrix33 Matrix33FromQuaternion(const rw::math::vpu::Quaternion& lrQ)
     {
-        static const CGS_ALIGN(16) u32 kX[4] = {0x04050607, 0x10111213, 0x00010203, 0x00010203};
-        static const CGS_ALIGN(16) u32 kY[4] = {0x00010203, 0x18191A1B, 0x00010203, 0x00010203};
-        static const CGS_ALIGN(16) u32 kZ[4] = {0x08090A0B, 0x14151617, 0x00010203, 0x00010203};
-        static const CGS_ALIGN(16) f32 kSqrt2[4] = {KF_SQRT2, KF_SQRT2, KF_SQRT2, KF_SQRT2};
+        static const CGS_ALIGN(16) f32 kSqrt2[4] = {1.41421354f, 1.41421354f, 1.41421354f, 1.41421354f};   // ARTIST 0x821814F0
         const __vector4 s = __vmulfp(__lvx(&lrQ, 0), __lvx(kSqrt2, 0));
         const __vector4 half = __vcfsx(__vspltisw(1), 1);
         const __vector4 d = __vnmsubfp(s, s, half);
@@ -146,197 +143,91 @@ namespace
         const __vector4 diagonal = __vaddfp(d, __vpermwi(d, 0x60));
         const __vector4 add = __vaddfp(p, r);
         const __vector4 sub = __vsubfp(p, r);
-        const __vector4 x = __vrlimi(__vperm(diagonal, add, __lvx(kX, 0)), sub, 2, 0);
-        const __vector4 y = __vrlimi(__vperm(sub, diagonal, __lvx(kY, 0)), add, 2, 3);
-        const __vector4 z = __vrlimi(__vperm(add, sub, __lvx(kZ, 0)), diagonal, 2, 2);
+        const __vector4 x = __vrlimi(__vperm(diagonal, add, __lvx(rw::math::vpu::detail::VectorPermuteConstant<1, 4, 0, 0>::value, 0)), sub, 2, 0);
+        const __vector4 y = __vrlimi(__vperm(sub, diagonal, __lvx(rw::math::vpu::detail::VectorPermuteConstant<0, 6, 0, 0>::value, 0)), add, 2, 3);
+        const __vector4 z = __vrlimi(__vperm(add, sub, __lvx(rw::math::vpu::detail::VectorPermuteConstant<2, 5, 0, 0>::value, 0)), diagonal, 2, 2);
         return rw::math::vpu::Matrix33(x, y, z);
     }
 }
 
-// ---------------------------------------------------------------------------
-// RigidBody::InertiaUpdate(Inertia*)   -- DWARF rigidbody.h:387. NO OWN X360 SYMBOL:
-// the console inlines it, and it inlines it TWICE, which is the whole reason it is
-// factored out here rather than copied:
-//     DynamicUpdate            0x82BC2D60 .. 0x82BC2DE8
-//     Simulation::AddRigidBody 0x82BC35A8 .. 0x82BC365C   (once per BodyState path)
-// Both emissions are the same instruction sequence, transcribed from AddRigidBody's copy
-// (task #140) and checked against DynamicUpdate's, which was already in this file:
-//     vspltw v9/v10/v7 <- the Inertia's inverse-inertia diagonal, lanes 0/1/2
-//     vmulfp128 v0,v13,v9  /  v10,v12,v10  /  v9,v11,v7      = I_k * r_k, k = Ri/Up/At
-//     vpermwi128 .. 0x97 (.zyyw) and 0x9B (.zyzw)            = the (2,2)/(1,1)/(1,2) gather
-//     vspltw .. ,0                                           = r_k.x
-//     four vmaddfp                                           = the two accumulations
-//
-// I_world = sum_k I_k * (r_k (x) r_k). The tensor is symmetric, so only the six unique
-// terms are kept, in the split rigidbody.h documents:
-//     mIfull.xyz = { W00, W01, W02 }   ("Ixx, Ixy, Ixz")
-//     mIsplt.xyz = { W22, W11, W12 }   ("Izz, Iyy, Iyz")  -- Izz FIRST
-// (BurnoutPR writes those six sums to +112/+116/+120 and +128/+132/+136 in that order.)
-//
-// ⚠️ `vmaddfp vD,vA,vB,vC` is `vD = vA*vC + vB`. Applying it left-to-right transposes the
-// tensor, and nothing in this subsystem would assert -- the car would simply tumble wrong.
-// The two accumulations decode as:
-//     v0  = (At*Iz)*At.x + [ (Ri*Ix)*Ri.x + (Up*Iy)*Up.x ]                 -> mIfull
-//     v13 = At.zyyw*(At*Iz).zyzw + [ Ri.zyyw*(Ri*Ix).zyzw + Up.zyyw*(Up*Iy).zyzw ] -> mIsplt
-// which is exactly the {W00,W01,W02} / {W22,W11,W12} pair below.
-//
-// The tensor stores preserve mInvm and mState. AddRigidBody then refreshes mInvm
-// from the Inertia block; DynamicUpdate's tensor rebuild leaves it unchanged.
-// ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
-// RigidBody::SetTransform(const Matrix44Affine&)   -- DWARF rigidbody.h:200. NO OWN X360
-// SYMBOL: the console inlines it into PhysicsSimulationModule::ProcessUpdateExternalBodyQueue
-// @0x828A3E28..0x828A3FAC, which is the transcription basis (task: the rigid-body drain
-// group, 2026-08-05).
-//
-// The inline decomposes as:
-//   1. four w-preserving row copies (`vrlimi128 vD,vOld,1,0` before every store):
-//          mRi  (+0x40) <- xAxis     mUp  (+0x50) <- yAxis
-//          mAt  (+0x60) <- zAxis     mCom (+0x10) <- wAxis (the position row)
-//      The original W words (mStasis/mInertia/mTag/mId) are retained.
-//   2. mQuat (+0x00) = QuaternionFromMatrix33(upper 3x3), stored as a FULL 16-byte row (the
-//      one store in the block with no vrlimi -- mQuat.w is the quaternion's real part, not a
-//      packed scalar). The console computes it from the ARGUMENT's rows (`lvx128` from the
-//      event copy at r30+0x10/+0x20/+0x30), not from the just-written body rows; same values,
-//      but the source is transcribed as-is. The epsilon the console feeds the vsel network is
-//      `lvlx` of flt_820F105C == 0.0f (byte-read via x360rd this wave) == the committed
-//      inline's defaulted argument, so no explicit epsilon is passed.
-//
-// ⚠️ WHAT IS *NOT* IN HERE: the drain follows this inline with the `if (mInertia != NULL)`
-// world-inertia rebuild. That block is RigidBody::InertiaUpdate (above) -- a separate DWARF
-// method with its own guard at the CALL SITE, exactly as Simulation::AddRigidBody emits it.
-// Folding it into SetTransform would make the two other InertiaUpdate call sites wrong.
-// ---------------------------------------------------------------------------
-void RigidBody::SetTransform(const rw::math::vpu::Matrix44Affine& lrTransform)
-{
-    __stvx(__vrlimi(lrTransform.xAxis.mV, __lvx(&mRi, 0), 1, 0), &mRi, 0);
-    __stvx(__vrlimi(lrTransform.yAxis.mV, __lvx(&mUp, 0), 1, 0), &mUp, 0);
-    __stvx(__vrlimi(lrTransform.zAxis.mV, __lvx(&mAt, 0), 1, 0), &mAt, 0);
-    __stvx(__vrlimi(lrTransform.wAxis.mV, __lvx(&mCom, 0), 1, 0), &mCom, 0);
-
-    rw::math::vpu::Matrix33 lBasis;
-    lBasis.xAxis = lrTransform.xAxis;
-    lBasis.yAxis = lrTransform.yAxis;
-    lBasis.zAxis = lrTransform.zAxis;
-    mQuat = rw::math::vpu::QuaternionFromMatrix33(lBasis);   // epsilon 0.0f (flt_820F105C)
-}
-
-// ---------------------------------------------------------------------------
-// RigidBody::DynamicUpdate @ 0x82BC2B78   (276 instructions, 71% VMX)
-//
-// One body, one tick. This is a POSITION-LEVEL (Verlet-flavoured) integrator: it forms
-// position/orientation DELTAS from acceleration + velocity + the solver's accumulated
-// impulses, applies them, then BACK-DERIVES the velocities as delta/dt with damping. That
-// asymmetry is real and is confirmed on all three builds.
-//
-// TRANSCRIPTION BASIS
-//   * X360 0x82BC2B78, read instruction by instruction (every offset below is quoted).
-//   * BurnoutPR 0x5992A60 -- Hex-Rays `_mm_*`, struct offsets byte-identical to X360.
-//   * Burnout_External_Xbox_One.exe 0x1409B3180 (AVX) for the x64 widening.
-//
-// ⚠️ `vmaddfp vD,vA,vB,vC` is `vD = vA*vC + vB` -- the THIRD printed operand is the second
-// multiplicand and the SECOND is the addend. That is the AltiVec definition, not an IDA
-// quirk (proved from the image word at 0x82BC4E88 = 0x139D1C6E, whose VD/VA/VB/VC fields
-// decode field-for-field). Read left to right, every expression here comes out transposed.
-//
-// SIGNATURE: DecFIGS rigidbody.h:267 declares `void DynamicUpdate()`. r3 is never reassigned,
-// and ARTIST's BatchIntegrator 0x82BC2FE8 reads the next body through r3 after the call: the
-// compiler knew the callee keeps r3 (same bulk TU), not a returned value.
-// ---------------------------------------------------------------------------
+// RigidBody::DynamicUpdate, ARTIST 0x82BC2B78 (DWARF rigidbody.h:381): one time step of the body from its forces and the four
+// vectors the solver gathered for it, then the world inertia, drag, velocity limits, sleep counter and cleared forces.
+// Only ARTIST holds this body; the locals are named after what they hold.
 void RigidBody::DynamicUpdate()
 {
-    Simulation* const lpSim = mStasis;
-    const f32 lfDt = lpSim->GetTimeStep();
-    const __vector4 dt = __vspltw(__lvlx(&lfDt, 0), 0);
-    const __vector4 one = __vcfsx(__vspltisw(1), 0);
+    // The reaction forces' id is the address of the body's four vectors (ARTIST 0x82BC2B8C).
+    rw::math::vpu::Vector3* reaction = reinterpret_cast<rw::math::vpu::Vector3*>(mId);
+
+    rw::math::vpu::VecFloat dt(mStasis->GetTimeStep());
+    rw::math::vpu::Vector3  move = (GetLinearVelocity() + rw::math::vpu::Vector3(__lvx(&mForce, 0)) * dt) * dt + rw::math::vpu::Vector3(__lvx(&reaction[0], 0));
+    rw::math::vpu::Vector3  turn = (GetAngularVelocity() + rw::math::vpu::Vector3(__lvx(&mTorque, 0)) * dt) * dt + rw::math::vpu::Vector3(__lvx(&reaction[2], 0));
+
+    SetPosition(reinterpret_cast<const rw::math::vpu::Vector3&>(mCom) + rw::math::vpu::Vector3(__lvx(&reaction[1], 0)) + move);
+
+    const rw::math::vpu::Vector3 spin = turn + rw::math::vpu::Vector3(__lvx(&reaction[3], 0));
+    const __vector4 q = mQuat.mV;
     const __vector4 half = __vcfsx(__vspltisw(1), 1);
-    rw::math::vpu::Vector4* const lpAccum = reinterpret_cast<rw::math::vpu::Vector4*>(mId);
-
-    const __vector4 velocity = __vmaddfp(__lvx(&mForce, 0), dt, __lvx(&mVel, 0));
-    const __vector4 omega = __vmaddfp(__lvx(&mTorque, 0), dt, __lvx(&mOmega, 0));
-    const __vector4 move = __vmaddfp(velocity, dt, lpAccum[0].mV);
-    const __vector4 turn = __vmaddfp(omega, dt, lpAccum[2].mV);
-    const __vector4 oldCom = __lvx(&mCom, 0);
-    const __vector4 com = __vaddfp(__vaddfp(oldCom, lpAccum[1].mV), move);
-    __stvx(__vrlimi(com, oldCom, 1, 0), &mCom, 0);
-
-    const __vector4 spin = __vaddfp(turn, lpAccum[3].mV);
-    const __vector4 q = __lvx(&mQuat, 0);
-    const __vector4 first = __vmulfp(spin, __vpermwi(q, 0x63));
-    const __vector4 cross = __vpermwi(__vnmsubfp(__vpermwi(spin, 0x63), q, first), 0x63);
-    const __vector4 vec = __vmulfp(__vmaddfp(spin, __vspltw(q, 3), cross), half);
     const __vector4 sign = __vslw(__vspltisw(-1), __vspltisw(-1));
-    const __vector4 real = __vmulfp(__vmsum3fp(spin, q), __vxor(half, sign));
-    rw::math::vpu::Quaternion qNew;
-    __stvx(__vaddfp(q, __vrlimi(vec, real, 1, 0)), &qNew, 0);
-    mQuat = rw::math::vpu::Normalize(qNew);   // two fused refinements, no zero or NaN guard (0x82BC2C58..0x82BC2C90)
+    const __vector4 cross = __vpermwi(__vnmsubfp(__vpermwi(spin.mV, 0x63), q, __vmulfp(spin.mV, __vpermwi(q, 0x63))), 0x63);
+    const __vector4 vec = __vmulfp(__vmaddfp(spin.mV, __vspltw(q, 3), cross), half);
+    const __vector4 real = __vmulfp(__vmsum3fp(spin.mV, q), __vxor(half, sign));
+    mQuat = rw::math::vpu::Normalize(rw::math::vpu::Quaternion(__vaddfp(q, __vrlimi(vec, real, 1, 0))));
+
     const rw::math::vpu::Matrix33 basis = Matrix33FromQuaternion(mQuat);
-    __stvx(__vrlimi(basis.xAxis.mV, __lvx(&mRi, 0), 1, 0), &mRi, 0);
-    __stvx(__vrlimi(basis.yAxis.mV, __lvx(&mUp, 0), 1, 0), &mUp, 0);
-    __stvx(__vrlimi(basis.zAxis.mV, __lvx(&mAt, 0), 1, 0), &mAt, 0);
+    reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mRi)->SetVector3(basis.xAxis);
+    reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mUp)->SetVector3(basis.yAxis);
+    reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mAt)->SetVector3(basis.zAxis);
 
-    // DynamicUpdate rebuilds inertia without the inverse-mass reload used by AddRigidBody.
-    const Inertia* const lpInertia = mInertia;
-    const __vector4 ri = __lvx(&mRi, 0), up = __lvx(&mUp, 0), at = __lvx(&mAt, 0);
-    const __vector4 diagonal = lpInertia->GetInverseInertia().mV;
-    const __vector4 ir = __vmulfp(ri, __vspltw(diagonal, 0));
-    const __vector4 iu = __vmulfp(up, __vspltw(diagonal, 1));
-    const __vector4 ia = __vmulfp(at, __vspltw(diagonal, 2));
-    __vector4 full = __vmulfp(iu, __vspltw(up, 0));
-    full = __vmaddfp(ir, __vspltw(ri, 0), full);
-    full = __vmaddfp(ia, __vspltw(at, 0), full);
-    __stvx(__vrlimi(full, __lvx(&mIfull, 0), 1, 0), &mIfull, 0);
-    __vector4 split = __vmulfp(__vpermwi(up, 0x97), __vpermwi(iu, 0x9B));
-    split = __vmaddfp(__vpermwi(ri, 0x97), __vpermwi(ir, 0x9B), split);
-    split = __vmaddfp(__vpermwi(at, 0x97), __vpermwi(ia, 0x9B), split);
-    __stvx(__vrlimi(split, __lvx(&mIsplt, 0), 1, 0), &mIsplt, 0);
+    InertiaDynamicUpdate(mInertia);
 
-    const __vector4 invDt = rw::math::vpu::detail::Vector3NativeReciprocal(dt);
-    const f32 linDrag = lpInertia->GetLinearDrag(), angDrag = lpInertia->GetAngularDrag();
-    const __vector4 linScale = __vmulfp(__vsubfp(one, __vspltw(__lvlx(&linDrag, 0), 0)), invDt);
-    const __vector4 angScale = __vmulfp(__vsubfp(one, __vspltw(__lvlx(&angDrag, 0), 0)), invDt);
-    __vector4 linear = __vmulfp(move, linScale);
-    __vector4 angular = __vmulfp(turn, angScale);
-    f32 angMeasure = __vmsum3fp(angular, angular).v[0];
-    const f32 angMax = lpInertia->GetMaxAngularVelocity();
-    const f32 angMaxSq = angMax * angMax;
-    if (angMeasure > angMaxSq)
+    const Inertia* inertia = mInertia;
+    rw::math::vpu::VecFloat recipDt     = rw::math::vpu::VecFloat(__vcfsx(__vspltisw(1), 0)) / dt;
+    rw::math::vpu::VecFloat linearDrag(inertia->GetLinearDrag());
+    rw::math::vpu::VecFloat angularDrag(inertia->GetAngularDrag());
+    rw::math::vpu::Vector3  angular     = turn * ((rw::math::vpu::GetVecFloat_One() - angularDrag) * recipDt);
+    rw::math::vpu::Vector3  linear      = move * ((rw::math::vpu::GetVecFloat_One() - linearDrag) * recipDt);
+
+    f32 angularSqr    = MagnitudeSquared(angular);
+    f32 maxAngularSqr = inertia->GetMaxAngularVelocity() * inertia->GetMaxAngularVelocity();
+    if (angularSqr > maxAngularSqr)
     {
-        const f32 ratio = angMaxSq / angMeasure;
-        const __vector4 x = __vspltw(__lvlx(&ratio, 0), 0);
-        const __vector4 root = rw::math::vpu::detail::Vector3NativeReciprocalRoot(x, 2);
-        const __vector4 zero = __vspltisw(0);
-        angular = __vmulfp(angular, __vsel(__vmulfp(x, root), zero, __vcmpeqfp(x, zero)));
-        angMeasure = angMaxSq;
+        angular *= Sqrt(rw::math::vpu::VecFloat(maxAngularSqr / angularSqr));
+        angularSqr = maxAngularSqr;
     }
-    f32 linMeasure = __vmsum3fp(linear, linear).v[0];
-    const f32 linMax = lpInertia->GetMaxLinearVelocity();
-    const f32 linMaxSq = linMax * linMax;
-    if (linMeasure > linMaxSq)
+
+    f32 linearSqr    = MagnitudeSquared(linear);
+    f32 maxLinearSqr = inertia->GetMaxLinearVelocity() * inertia->GetMaxLinearVelocity();
+    if (linearSqr > maxLinearSqr)
     {
-        const f32 ratio = linMaxSq / linMeasure;
-        const __vector4 x = __vspltw(__lvlx(&ratio, 0), 0);
-        const __vector4 root = rw::math::vpu::detail::Vector3NativeReciprocalRoot(x, 2);
-        const __vector4 zero = __vspltisw(0);
-        linear = __vmulfp(linear, __vsel(__vmulfp(x, root), zero, __vcmpeqfp(x, zero)));
-        linMeasure = linMaxSq;
+        linear *= Sqrt(rw::math::vpu::VecFloat(maxLinearSqr / linearSqr));
+        linearSqr = maxLinearSqr;
     }
-    const f32 sphericalMass = lpInertia->GetSphericalInertia() * mInvm;
-    const f32 energy = sphericalMass * angMeasure + linMeasure;
-    if (!(energy < lpSim->GetFreezingEnergy()))
-        mCool = 0;
+
+    f32 energy = inertia->GetSphericalInertia() * mInvm * angularSqr + linearSqr;
+    if (energy < mStasis->GetFreezingEnergy())
+    {
+        if (energy <= mKine)
+        {
+            ++mCool;
+        }
+        if (mCool > mStasis->GetCoolDown())
+        {
+            mCool = mStasis->GetCoolDown();
+        }
+    }
     else
     {
-        if (!(energy > mKine)) ++mCool;
-        if (mCool > lpSim->GetCoolDown()) mCool = lpSim->GetCoolDown();
+        mCool = 0;
     }
     mKine = energy;
-    __stvx(__vrlimi(linear, __lvx(&mVel, 0), 1, 0), &mVel, 0);
-    __stvx(__vrlimi(angular, __lvx(&mOmega, 0), 1, 0), &mOmega, 0);
-    const __vector4 zero = __vspltisw(0);
-    for (int i = 0; i != 4; ++i) lpAccum[i].mV = zero;
-    __stvx(__vrlimi(lpSim->GetGravity().mV, __lvx(&mForce, 0), 1, 0), &mForce, 0);
-    __stvx(__vrlimi(zero, __lvx(&mTorque, 0), 1, 0), &mTorque, 0);
+
+    SetLinearVelocity(linear);
+    SetAngularVelocity(angular);
+    reaction[3] = rw::math::vpu::Vector3(__vspltisb(0));
+    reaction[2] = rw::math::vpu::Vector3(__vspltisb(0));
+    reaction[1] = rw::math::vpu::Vector3(__vspltisb(0));
+    reaction[0] = rw::math::vpu::Vector3(__vspltisb(0));
+    ResetForces(mStasis->GetGravity());
 }
 
 } // namespace physics

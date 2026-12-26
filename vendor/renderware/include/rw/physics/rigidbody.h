@@ -11,6 +11,7 @@
 #include "rw/math/vpu/types.h"   // rw::math::vpu::{Vector3, Vector4, Matrix44Affine}
 #include "SDKs/EATech/include/rw/math/vpu/vector3plus.h"   // Vector3Plus::SetVector3 (PS3 vector3plus_type_inline.h:381)
 #include "rw/physics/inertia.h"  // rw::physics::Inertia
+#include "vendor/renderware/physics/JointFrames.hpp"   // rw::math::vpu::QuaternionFromMatrix44Affine (its current home)
 
 namespace rw
 {
@@ -58,13 +59,9 @@ namespace physics
         // GetLinearVelocity / GetAngularVelocity are the same kind of inline read (mVel / mOmega).
         rw::math::vpu::Matrix44Affine GetTransform() const
         {
-            rw::math::vpu::Matrix44Affine lResult;
-            // Each aligned native row comprises the packed triple and its adjacent word.
-            lResult.xAxis = __lvx(&mRi, 0);
-            lResult.yAxis = __lvx(&mUp, 0);
-            lResult.zAxis = __lvx(&mAt, 0);
-            lResult.wAxis = __lvx(&mCom, 0);
-            return lResult;
+            // The arguments load from the last to the first (ARTIST 0x82632B4C..0x82632B88).
+            return rw::math::vpu::Matrix44Affine(rw::math::vpu::Vector3(__lvx(&mRi, 0)), rw::math::vpu::Vector3(__lvx(&mUp, 0)),
+                                                 rw::math::vpu::Vector3(__lvx(&mAt, 0)), rw::math::vpu::Vector3(__lvx(&mCom, 0)));
         }
         rw::math::vpu::Vector3        GetLinearVelocity() const    // mVel
         { return rw::math::vpu::Vector3(__lvx(&mVel, 0)); }
@@ -79,9 +76,10 @@ namespace physics
         RigidBody& operator=(const RigidBody& rOther);   // @ 0x825E3410
         void DynamicUpdate();                            // @ 0x82BC2B78 (DWARF rigidbody.h:267, void)
 
-        // ARTIST AddRigidBody @0x82BC35A8..365C computes the tensor and
-        // refreshes mInvm. DynamicUpdate's corresponding block preserves mInvm.
-        void InertiaUpdate(Inertia* lpInertia);
+        // DecFIGS rigidbodymethods.h:208 / :146. InertiaDynamicUpdate builds the world inverse inertia from the basis and the
+        // local diagonal; InertiaUpdate also stores the inverse mass (ARTIST 0x82633284..0x8263333C in ReadUpdatedBodies).
+        void InertiaUpdate();
+        void InertiaDynamicUpdate(Inertia* inertia);
 
         // ADDITIVE GROW (BrnPhysics::ExternalPhysicsBody::ReadPropertiesFromRenderware
         // @0x825A2280, which reads these four properties back out of the body):
@@ -169,6 +167,10 @@ namespace physics
             reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mTorque)->SetVector3(rw::math::vpu::Vector3(__vspltisw(0)));
         }
 
+        void ResetForces();                                                                   // rigidbody.h:306
+        void SetStatic(const rw::math::vpu::Matrix44Affine& frame);
+        void SetDynamic(const rw::math::vpu::Matrix44Affine& frame, Inertia* inertia);
+
         void SetState(BodyState leState) { mState = leState; }        // +0x8C
         void SetTag(u32 luTag)           { mTag   = luTag;   }        // +0x6C
 
@@ -198,12 +200,14 @@ namespace physics
             mForce += Vector3U_32(lAcceleration);                           // :1081
         }
 
-        // DWARF rigidbody.h:200 (the Matrix44Affine overload; the :203 QuatPos overload has
-        // no witness in this build and is not declared). NO OWN X360 SYMBOL -- inlined into
-        // ProcessUpdateExternalBodyQueue @0x828A3E28..0x828A3FAC, which is the transcription
-        // basis. Bodied out-of-line in src/vendor/renderware/physics/RigidBody.cpp (it needs
-        // rw::math::vpu::QuaternionFromMatrix33, whose current home is JointFrames.hpp).
-        void SetTransform(const rw::math::vpu::Matrix44Affine& lrTransform);
+        // DWARF rigidbody.h:266 / :270: the acceleration rows (forces are held divided by the mass).
+        void SetLinearAcceleration(const rw::math::vpu::Vector3& a)
+        { reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mForce)->SetVector3(a); }
+        void SetAngularAcceleration(const rw::math::vpu::Vector3& a)
+        { reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mTorque)->SetVector3(a); }
+
+        // DWARF rigidbody.h:274 (the :278 QuatPos overload has no witness in this build).
+        void SetTransform(const rw::math::vpu::Matrix44Affine& m);
 
         void SetSpy(bool lbSpy)
         {
@@ -263,29 +267,54 @@ namespace physics
         return out;
     }
 
-    inline void RigidBody::InertiaUpdate(Inertia* lpInertia)
+    // rigidbodymethods.h:146 (the locals are DWARF's, :150..:183).
+    __forceinline void RigidBody::InertiaDynamicUpdate(Inertia* inertia)
     {
-        const __vector4 lRi = __lvx(&mRi, 0);
-        const __vector4 lUp = __lvx(&mUp, 0);
-        const __vector4 lAt = __lvx(&mAt, 0);
-        const __vector4 lDiagonal = lpInertia->GetInverseInertia().mV;
-        const __vector4 lRiScaled = __vmulfp(lRi, __vspltw(lDiagonal, 0));
-        const __vector4 lUpScaled = __vmulfp(lUp, __vspltw(lDiagonal, 1));
-        const __vector4 lAtScaled = __vmulfp(lAt, __vspltw(lDiagonal, 2));
+        rw::math::vpu::Vector3 ivt = inertia->GetInverseInertia();
+        rw::math::vpu::Vector3 ri = reinterpret_cast<const rw::math::vpu::Vector3&>(mRi);
+        rw::math::vpu::Vector3 up = reinterpret_cast<const rw::math::vpu::Vector3&>(mUp);
+        rw::math::vpu::Vector3 at = reinterpret_cast<const rw::math::vpu::Vector3&>(mAt);
+        rw::math::vpu::Vector3 sri = ri * ivt.X();
+        rw::math::vpu::Vector3 sup = up * ivt.Y();
+        rw::math::vpu::Vector3 sat = at * ivt.Z();
 
-        __vector4 lFull = __vmulfp(lUpScaled, __vspltw(lUp, 0));
-        lFull = __vmaddfp(lRiScaled, __vspltw(lRi, 0), lFull);
-        lFull = __vmaddfp(lAtScaled, __vspltw(lAt, 0), lFull);
-        lFull = __vrlimi(lFull, __lvx(&mIfull, 0), 1, 0);
-        __stvx(lFull, &mIfull, 0);
+        rw::math::vpu::Vector3 Ifull = sri * ri.X() + sup * up.X() + sat * at.X();
 
-        __vector4 lSplit = __vmulfp(__vpermwi(lUp, 0x97), __vpermwi(lUpScaled, 0x9B));
-        lSplit = __vmaddfp(__vpermwi(lRi, 0x97), __vpermwi(lRiScaled, 0x9B), lSplit);
-        lSplit = __vmaddfp(__vpermwi(lAt, 0x97), __vpermwi(lAtScaled, 0x9B), lSplit);
-        lSplit = __vrlimi(lSplit, __lvx(&mIsplt, 0), 1, 0);
-        __stvx(lSplit, &mIsplt, 0);
-        const __vector4 lMass = __vspltw(__lvlx(&lpInertia->GetInverseMass(), 0), 0);
-        __stvx(__vrlimi(__lvx(&mIfull, 0), lMass, 1, 0), &mIfull, 0);
+        rw::math::vpu::Vector3 ri_ZYY(__vpermwi(__lvx(&ri, 0), 0x97));
+        rw::math::vpu::Vector3 up_ZYY(__vpermwi(__lvx(&up, 0), 0x97));
+        rw::math::vpu::Vector3 at_ZYY(__vpermwi(__lvx(&at, 0), 0x97));
+
+        rw::math::vpu::Vector3 sri_ZYZ(__vpermwi(sri.mV, 0x9B));
+        rw::math::vpu::Vector3 sup_ZYZ(__vpermwi(sup.mV, 0x9B));
+        rw::math::vpu::Vector3 sat_ZYZ(__vpermwi(sat.mV, 0x9B));
+
+        rw::math::vpu::Vector3 Isplt = Mult(ri_ZYY, sri_ZYZ) + Mult(up_ZYY, sup_ZYZ) + Mult(at_ZYY, sat_ZYZ);
+
+        reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mIfull)->SetVector3(Ifull);
+        reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mIsplt)->SetVector3(Isplt);
+    }
+
+    // rigidbodymethods.h:208
+    __forceinline void RigidBody::InertiaUpdate()
+    {
+        InertiaDynamicUpdate(mInertia);
+        rw::math::vpu::VecFloat invm(mInertia->GetInverseMass());
+        reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mIfull)->SetPlus(invm);
+    }
+
+    // rigidbodymethods.h:843 (PS3 lines :846..:848 the rows, :851 the inertia). ARTIST expands it in ReadUpdatedBodies
+    // (0x826330F8..0x8263333C) and in ProcessUpdateExternalBodyQueue (0x828A3E28..0x828A4070) and keeps no copy.
+    __forceinline void RigidBody::SetTransform(const rw::math::vpu::Matrix44Affine& m)
+    {
+        reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mRi)->SetVector3(m.xAxis);
+        reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mUp)->SetVector3(m.yAxis);
+        reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mAt)->SetVector3(m.zAxis);
+        SetPosition(m.wAxis);
+        mQuat = rw::math::vpu::QuaternionFromMatrix33(rw::math::vpu::Matrix33(m.xAxis, m.yAxis, m.zAxis));
+        if (mInertia)
+        {
+            InertiaUpdate();
+        }
     }
     CGS_STATIC_ASSERT((sizeof(RigidBody) == 0xB0), "ARTIST RigidBody size");
 }
