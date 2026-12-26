@@ -98,6 +98,7 @@ public:
     // -------------------------------------------------------------------------------------
     struct LinkIterator
     {
+        LinkIterator() {}
         LinkIterator(PairSet* lpPairSet, u32 luCur) : mpPairSet(lpPairSet), muCur(luCur) {}
 
         // DWARF :166 -- the pair this link belongs to (link indices are 2*pair / 2*pair+1).
@@ -109,9 +110,10 @@ public:
         // DWARF :171 -- chase the bucket's `next` thread.
         LinkIterator& operator++() { muCur = mpPairSet->mpLinks[muCur].next; return *this; }
 
-        // DWARF :172 -- the console compares BOTH fields (see the banner).
-        bool operator!=(const LinkIterator& lrOther) const
-        { return mpPairSet != lrOther.mpPairSet || muCur != lrOther.muCur; }
+        // DWARF :172, `RwBool` (RwUInt32): the loops of ActiveSetClosure branch on the two fields (0x828A0C48..0x828A0C5C) and make
+        // no bool of them.
+        u32 operator!=(const LinkIterator& lrOther) const
+        { return lrOther.mpPairSet != mpPairSet || lrOther.muCur != muCur; }
 
     private:
         PairSet* mpPairSet;   // DWARF :184 m_pairSet

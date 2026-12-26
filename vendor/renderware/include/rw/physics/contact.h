@@ -31,8 +31,8 @@
 //
 // DWARF methods NOT reconstructed here (recorded so nobody re-derives the list): ctor/dtor,
 // GetResourceDescriptor (:93), GetBodyA/GetBodyB(Simulation*) (:105/:109 -- the accessor pair
-// that proves mBodyA/mBodyB are pool-relative indices), Get/Set accessor family (:113..:189),
-// and the 9-arg GenerateFromCollision (:207). ARTIST's drain expands the 5-arg form (:196) and
+// that proves mBodyA/mBodyB are pool-relative indices), and most of the Get/Set accessor family (:113..:189).
+// ARTIST's drain expands the 5-arg form (:196) and
 // then calls SetFriction, SetTag and SetRestitution through its own record pointer. Declaring the rest without bodies would
 // be decls no TU defines; they land with witnesses or not at all.
 // =====================================================================================
@@ -98,19 +98,22 @@ struct CGS_ALIGN(16) Contact
     Vector3U_32 mTorqueB;   // +0xF0  bodyB mTorque.xyz
     u32         mCoolB;     // +0xFC  bodyB mCool
 
-    // DWARF contactmethods.h:900, the 5-argument form: it keeps the record's friction, restitution and tag over the clear. ARTIST
-    // 0x828A3708..0x828A3990. Locals, names and order are the DWARF's (contactmethods.h:670..738, the 9-argument form); c1 is the
-    // Y Z X rotation, c2 the Z X Y one. __forceinline: ARTIST expands it in ProcessAddContactQueue and holds no copy.
+    f32 GetStaticFriction() const  { return mMus; }   // contactmethods.h:267
+    f32 GetDynamicFriction() const { return mMud; }   // contactmethods.h:292
+    f32 GetRestitution() const     { return mRes; }   // contactmethods.h:317
+    u32 GetTag() const             { return mTag; }   // contactmethods.h:143
+    void SetFriction(const f32 s, const f32 d) { mMus = s; mMud = d; }   // contactmethods.h:564
+    void SetRestitution(const f32 r)           { mRes = r; }             // contactmethods.h:594
+    void SetTag(const u32 tag)                 { mTag = tag; }           // contactmethods.h:406
+    // DWARF contactmethods.h:662, the 9-argument form: locals, names and order are the DWARF's (contactmethods.h:670..738); c1 is the
+    // Y Z X rotation, c2 the Z X Y one. __forceinline: ARTIST expands it in ProcessAddContactQueue (0x828A3708..0x828A3990) and
+    // holds no copy.
     __forceinline void GenerateFromCollision(RigidBody* ba, RigidBody* bb, const rw::math::vpu::Vector3& posa,
-                                             const rw::math::vpu::Vector3& posb, const rw::math::vpu::Vector3& normal)
+                                             const rw::math::vpu::Vector3& posb, const rw::math::vpu::Vector3& normal,
+                                             const f32 staticFriction, const f32 dynamicFriction, const f32 restitution, const u32 tag)
     {
         // reinterpret_cast: DWARF contactmethods.h:670 `vector_union * contact`, the record as its rows (ARTIST 0x828A37B8 stvx)
         __vector4* contact = reinterpret_cast<__vector4*>(this);
-
-        const u32 tag         = contact[5].u[3];
-        const f32 restitution = contact[2].v[3];
-        const f32 dynamicFric = contact[4].v[3];
-        const f32 staticFric  = contact[3].v[3];
 
         __dcbz128(0, contact);
         __dcbz128(128, contact);
@@ -153,27 +156,28 @@ struct CGS_ALIGN(16) Contact
         ct_dsp_a = __vmaddfp(cposa_c2, comga_c1, ct_dsp_a);
         ct_dsp_b = __vmaddfp(cposb_c2, comgb_c1, ct_dsp_b);
 
+        // The squared length runs through the three splats, each into the next (PS3 vmaddfp v0, v6, v7; ARTIST 0x828A3844..0x828A387C).
         // Three candidates for the second tangent: the arm of an active body crossed with the normal, or an axis made square to it.
         __vector4 dst_at_3 = __vsel(dst_at_b, dst_at_a, flag_rba);
         __vector4 ctx_dspl = __vsubfp(ct_dsp_b, ct_dsp_a);
         __vector4 splat_nx = __vspltw(dst_at_3, 0);
-        __vector4 nrm_at_3 = __vmaddfp(splat_nx, splat_nx, vec_zero);
+        __vector4 dst_ri_x = __vspltw(dst_c_ri, 0);
+        __vector4 dst_ri_z = __vspltw(dst_c_ri, 2);
+        splat_nx = __vmaddfp(splat_nx, splat_nx, vec_zero);
         __vector4 splat_ny = __vspltw(dst_at_3, 1);
-        nrm_at_3 = __vmaddfp(splat_ny, splat_ny, nrm_at_3);
         __vector4 splat_nz = __vspltw(dst_at_3, 2);
-        nrm_at_3 = __vmaddfp(splat_nz, splat_nz, nrm_at_3);
-        splat_nx = __vspltw(dst_c_ri, 0);
-        splat_nz = __vspltw(dst_c_ri, 2);
-        __vector4 dst_ri_x = __vnmsubfp(dst_c_ri, splat_nx, __lvx(Identity_R0, 0));
-        __vector4 dst_ri_z = __vnmsubfp(dst_c_ri, splat_nz, __lvx(Identity_R2, 0));
-        __vector4 dot_c_ri = __vnmsubfp(splat_nx, splat_nx, __lvx(OneHalf, 0));
-        __vector4 tmp_at_1 = __vxor(dst_ri_z, __lvx(NegativeZero, 0));
-        __vector4 nrm_at_1 = __vspltw(dst_ri_x, 0);
-        __vector4 nrm_at_2 = __vspltw(dst_ri_z, 2);
+        __vector4 dot_c_ri = __vnmsubfp(dst_ri_x, dst_ri_x, __lvx(OneHalf, 0));
+        splat_ny = __vmaddfp(splat_ny, splat_ny, splat_nx);
+        __vector4 nrm_at_3 = __vmaddfp(splat_nz, splat_nz, splat_ny);
+        __vector4 tmp_at_1 = __vnmsubfp(dst_c_ri, dst_ri_z, __lvx(Identity_R2, 0));
+        __vector4 dst_at_2 = __vnmsubfp(dst_c_ri, dst_ri_x, __lvx(Identity_R0, 0));
+        __vector4 dst_at_1 = __vxor(tmp_at_1, __lvx(NegativeZero, 0));
+        __vector4 nrm_at_1 = __vspltw(tmp_at_1, 2);
+        __vector4 nrm_at_2 = __vspltw(dst_at_2, 0);
         __vector4 flag_nrm = __vcmpgefp(dot_c_ri, __lvx(NegativeZero, 0));
         __vector4 test_nrm = __vcmpgefp(nrm_at_3, __lvx(Tolerance_Normal, 0));
-        __vector4 dst_c_at = __vsel(__vsel(tmp_at_1, dst_ri_x, flag_nrm), dst_at_3, test_nrm);
-        __vector4 nrm_c_at = __vsel(__vsel(nrm_at_2, nrm_at_1, flag_nrm), nrm_at_3, test_nrm);
+        __vector4 dst_c_at = __vsel(__vsel(dst_at_1, dst_at_2, flag_nrm), dst_at_3, test_nrm);
+        __vector4 nrm_c_at = __vsel(__vsel(nrm_at_1, nrm_at_2, flag_nrm), nrm_at_3, test_nrm);
 
         __vector4 estimate = __vrsqrtefp(nrm_c_at);
         __vector4 cross_a1 = __vperm(dst_c_at, dst_c_at, __lvx(Swizzle_YZXW, 0));
@@ -187,8 +191,8 @@ struct CGS_ALIGN(16) Contact
         contact[4] = __vsel(contact[4], dst_c_at, __lvx(Select_1110, 0));
         contact[5] = __vsel(contact[5], ctx_dspl, __lvx(Select_1110, 0));
         contact[2].v[3] = restitution;
-        contact[3].v[3] = staticFric;
-        contact[4].v[3] = dynamicFric;
+        contact[3].v[3] = staticFriction;
+        contact[4].v[3] = dynamicFriction;
         contact[5].u[3] = tag;
 
         contact[6]  = rbody_a[1];    // mCom
@@ -203,9 +207,13 @@ struct CGS_ALIGN(16) Contact
         contact[15] = rbody_b[10];
     }
 
-    void SetFriction(const f32 s, const f32 d) { mMus = s; mMud = d; }   // contactmethods.h:564
-    void SetRestitution(const f32 r)           { mRes = r; }             // contactmethods.h:594
-    void SetTag(const u32 tag)                 { mTag = tag; }           // contactmethods.h:406
+    // DWARF contactmethods.h:900, the 5-argument form: it hands the record's own friction, restitution and tag on, so they outlive
+    // the clear (PS3 contactmethods.h:909 and :146; ARTIST reads them at 0x828A3708..0x828A3718, before the dcbz128).
+    __forceinline void GenerateFromCollision(RigidBody* ba, RigidBody* bb, const rw::math::vpu::Vector3& posa,
+                                             const rw::math::vpu::Vector3& posb, const rw::math::vpu::Vector3& normal)
+    {
+        GenerateFromCollision(ba, bb, posa, posb, normal, GetStaticFriction(), GetDynamicFriction(), GetRestitution(), GetTag());
+    }
 
 };
 

@@ -909,6 +909,7 @@ namespace CgsPhysics
             mpDrivenPairs = rw::physics::PairSet::Initialize(lPairResource, KU_NUM_BODIES, KU_NUM_DRIVES);
 
             // 800 bytes, 4-aligned == s32[200], one per body slot (ARTIST calls 0x823FF7D0 with r4 0x320, r5 4, r6 0).
+            rw::Resource lRes;   // DWARF :308, never read
             mpiNextIndex = static_cast<s32*>(lpAllocator->AllocateMemoryResource(KU_NUM_BODIES * sizeof(s32), 4, 0));
         }
         else
@@ -921,8 +922,11 @@ namespace CgsPhysics
                     mpSimulation->RemoveJoint(mJointData.GetJoint(luLoop));
             }
 
-            if (mDriveData.mabUsedSlot[0])
-                mpSimulation->RemoveDrive(mDriveData.GetDrive(0));
+            for (luLoop = 0; luLoop < DriveData::KI_SIZE; ++luLoop)
+            {
+                if (mDriveData.mabUsedSlot[luLoop])
+                    mpSimulation->RemoveDrive(mDriveData.GetDrive(luLoop));
+            }
 
             for (luLoop = 0; luLoop < RigidBodyData::KI_SIZE; ++luLoop)
             {
@@ -991,48 +995,51 @@ namespace CgsPhysics
     // =====================================================================================
     void PhysicsSimulationModule::ProcessAddRigidBodyQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        const PhysicsSimulationIO::InputBuffer::InAddRigidBodyQueue* const lpQueue = lpInput->GetAddRigidBodyQueue();
+        const PhysicsSimulationIO::InputBuffer::InAddRigidBodyQueue* const lpAddBodyQueue = lpInput->GetAddRigidBodyQueue();
 
-        for (s32 liIndexA = 0; liIndexA < lpQueue->GetLength(); ++liIndexA)
+        for (s32 liIndexA = 0; liIndexA < lpAddBodyQueue->GetLength(); ++liIndexA)
         {
-            const RigidBodyId lGameID = lpQueue->GetEvent(liIndexA).mID;
+            const RigidBodyId lBodyIdA = lpAddBodyQueue->GetEvent(liIndexA).mID;
 
-            for (s32 liIndexB = 0; liIndexB < lpQueue->GetLength(); ++liIndexB)
+            for (s32 liIndexB = 0; liIndexB < lpAddBodyQueue->GetLength(); ++liIndexB)
             {
-                CGS_ASSERT_STREAM_AT(liIndexA == liIndexB || lGameID != lpQueue->GetEvent(liIndexB).mID,
-                    "Trying to add rigid bodies with the same ID on the same frame: " << CgsDev::E_PRINTMODE_HEXONCE << lGameID,
+                CGS_ASSERT_STREAM_AT(liIndexA == liIndexB || lBodyIdA != lpAddBodyQueue->GetEvent(liIndexB).mID,
+                    "Trying to add rigid bodies with the same ID on the same frame: " << CgsDev::E_PRINTMODE_HEXONCE << lBodyIdA,
                     KAC_ARTIST_ASSERT_SOURCE, 1034);
             }
         }
 
-        for (s32 liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
+        for (s32 liIndex = 0; liIndex < lpAddBodyQueue->GetLength(); ++liIndex)
         {
-            const PhysicsSimulationIO::InAddRigidBody& lEvent = lpQueue->GetEvent(liIndex);
-            const RigidBodyId lGameID = lEvent.mID;
-            const NewRigidBody lRigidBody = *lEvent.mRigidBody.GetObjectPointer();
-            const rw_physics::BodyState lState = lEvent.meState;
+            const PhysicsSimulationIO::InAddRigidBody& lEvent = lpAddBodyQueue->GetEvent(liIndex);
+            const NewRigidBody& lNewBody = lEvent.mRigidBody;
+            RigidBodyId lID = lEvent.mID;
+            Inertia* lpInertia;
+            rw_physics::BodyState lState = lEvent.meState;
+            rw_physics::RigidBody* lpRwBody;
+            s32 liBodyIndex;
 
             for (s32 liBodyCheckIndex = 0; liBodyCheckIndex < RigidBodyData::KI_SIZE; ++liBodyCheckIndex)
             {
                 if (mBodyData.IsSlotUsed(liBodyCheckIndex))
                 {
-                    CGS_ASSERT_STREAM_AT(lGameID != mBodyData.GetGameID(liBodyCheckIndex),
-                        "Trying to add a rigid body with ID that already exists in the simulation: " << CgsDev::E_PRINTMODE_HEXONCE << lGameID,
+                    CGS_ASSERT_STREAM_AT(lID != mBodyData.GetGameID(liBodyCheckIndex),
+                        "Trying to add a rigid body with ID that already exists in the simulation: " << CgsDev::E_PRINTMODE_HEXONCE << lID,
                         KAC_ARTIST_ASSERT_SOURCE, 1058);
                 }
             }
 
-            const s32 liBodyIndex = mBodyData.AddBody(0, lGameID, lRigidBody.mInertia);
+            liBodyIndex = mBodyData.AddBody(0, lID, lNewBody.mInertia);
             CGS_ASSERT_AT(liBodyIndex != -1, "liBodyIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1065);
 
-            rw_physics::RigidBody* lpRwBody =
-                mpSimulation->AddRigidBody(lRigidBody.mTransform, mBodyData.GetInertia(liBodyIndex), lState);
+            lpInertia = mBodyData.GetInertia(liBodyIndex);
+            lpRwBody = mpSimulation->AddRigidBody(lNewBody.mTransform, lpInertia, lState);
 
             lpRwBody->ResetForces(lpRwBody->GetSimulation()->GetGravity());
             lpRwBody->SetSpy(true);
-            lpRwBody->SetLinearVelocity(lRigidBody.mVelocity);
-            lpRwBody->SetAngularVelocity(lRigidBody.mAngularVelocity);
-            lpRwBody->SetSpy(lRigidBody.mbSpy);
+            lpRwBody->SetLinearVelocity(lNewBody.mVelocity);
+            lpRwBody->SetAngularVelocity(lNewBody.mAngularVelocity);
+            lpRwBody->SetSpy(lNewBody.mbSpy);
             lpRwBody->SetTag(static_cast<u32>(liBodyIndex));
             mBodyData.maRWBodies[liBodyIndex] = lpRwBody;
             ++miNumRigidBodies;
@@ -1982,54 +1989,46 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::ProcessAddContactQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        const PhysicsSimulationIO::InputBuffer::InAddContactQueue* const lpQueue =
-            lpInput->GetAddContactQueue();                                  // `bl sub_8289E7F8`
+        const PhysicsSimulationIO::InputBuffer::InAddContactQueue* lpAddContactQueue = lpInput->GetAddContactQueue();
+        s32 liLastIdA = -1;
+        s32 liLastIdB = -1;
 
-        // The one-deep pair-dedup state (var_110/var_10C, init -1 -- 0x828A3488/0x828A3490).
-        s32 liPrevIndexA = -1;
-        s32 liPrevIndexB = -1;
-
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)   // length RE-READ every pass (0x828A39EC)
+        for (s32 liIndex = 0; liIndex < lpAddContactQueue->GetLength(); ++liIndex)
         {
-            const PhysicsSimulationIO::InAddPotentialContact& lrEvent = lpQueue->GetEvent(li);
+            s32 liBodyAIndex;
+            s32 liBodyBIndex;
+            rw_physics::RigidBody* lpBodyA;
+            rw_physics::RigidBody* lpBodyB;
+            const PhysicsSimulationIO::InAddPotentialContact& lNewContact = lpAddContactQueue->GetEvent(liIndex);
 
-            const s32 liIndexA = mBodyData.GetIndexFromGameID(RigidBodyId(lrEvent.mIDA));   // `ld 0x30(event)`
-            const s32 liIndexB = mBodyData.GetIndexFromGameID(RigidBodyId(lrEvent.mIDB));   // `ld 0x38(event)`
-            if (liIndexA == -1 || liIndexB == -1)
+            liBodyAIndex = mBodyData.GetIndexFromGameID(lNewContact.mIDA);
+            liBodyBIndex = mBodyData.GetIndexFromGameID(lNewContact.mIDB);
+
+            if (liBodyAIndex != -1 && liBodyBIndex != -1)
             {
-                continue;   // SILENT -- 0x828A3580 / 0x828A3588, no assert on this path
-            }
+                lpBodyA = mBodyData.GetRigidBody(liBodyAIndex);
+                lpBodyB = mBodyData.GetRigidBody(liBodyBIndex);
+                CGS_ASSERT_STREAM_AT((lpBodyA->GetState() & rw_physics::ACTIVE_BODY) != 0 || (lpBodyB->GetState() & rw_physics::ACTIVE_BODY) != 0,
+                    "Rigid Body A: " << CgsDev::E_PRINTMODE_HEX << lNewContact.mIDA << "Rigid Body B: " << CgsDev::E_PRINTMODE_HEX << lNewContact.mIDB,
+                    KAC_ARTIST_ASSERT_SOURCE, 1302);
+                CGS_ASSERT_AT(lpBodyB != NULL, "lpBodyB", KAC_ARTIST_ASSERT_SOURCE, 1307);
 
-            // Inlined checked accessors (h:594/h:595 fire from this frame on the console).
-            rw_physics::RigidBody* const lpBodyA = mBodyData.GetRigidBody(liIndexA);
-            rw_physics::RigidBody* const lpBodyB = mBodyData.GetRigidBody(liIndexB);
+                rw_physics::Contact* lpContact = mpSimulation->GetFreeContact();
+                CGS_ASSERT_AT(lpContact != NULL, "lpContact", KAC_ARTIST_ASSERT_SOURCE, 1312);
 
-            // Both bodies asleep -> the streamed diagnostic (its two values are the raw event
-            // ids, already in lrEvent -- this file's standing plain-literal convention).
-            CGS_ASSERT_STREAM_AT((lpBodyA->GetState() & rw_physics::ACTIVE_BODY) != 0 || (lpBodyB->GetState() & rw_physics::ACTIVE_BODY) != 0,
-                "Rigid Body A: " << CgsDev::E_PRINTMODE_HEX << lrEvent.mIDA << "Rigid Body B: " << CgsDev::E_PRINTMODE_HEX << lrEvent.mIDB,
-                KAC_ARTIST_ASSERT_SOURCE, 1302);
-            CGS_ASSERT_AT(lpBodyB != NULL, "lpBodyB", KAC_ARTIST_ASSERT_SOURCE, 1307);             // .cpp:1307 -- fire-and-continue
+                // 0x828A3708..0x828A39B4: the fill keeps the four parameters of the record, then the drain sets its own. The tag is the
+                // loop index.
+                lpContact->GenerateFromCollision(lpBodyA, lpBodyB, lNewContact.mPointOnA, lNewContact.mPointOnB, lNewContact.mNormal);
+                lpContact->SetFriction(lNewContact.mStaticFriction, lNewContact.mDynamicFriction);
+                lpContact->SetRestitution(lNewContact.mRestitution);
+                lpContact->SetTag(static_cast<u32>(liIndex));
 
-            // Bump-allocate the record (the inlined Simulation::GetFreeContact, 0x828A36B0).
-            rw_physics::Contact* const lpContact = mpSimulation->GetFreeContact();
-            CGS_ASSERT_AT(lpContact != NULL, "lpContact", KAC_ARTIST_ASSERT_SOURCE, 1312);         // .cpp:1312 -- fire-and-continue,
-                                                                // straight into the fill, as shipped
-
-            // 0x828A3708..0x828A39B4: the fill keeps the record's four parameter words, then the drain writes them through the
-            // record pointer it still holds (0x828A3994..0x828A39B4). The tag is the loop index.
-            lpContact->GenerateFromCollision(lpBodyA, lpBodyB, lrEvent.mPointOnA, lrEvent.mPointOnB, lrEvent.mNormal);
-            lpContact->SetFriction(lrEvent.mStaticFriction, lrEvent.mDynamicFriction);
-            lpContact->SetTag(static_cast<u32>(li));
-            lpContact->SetRestitution(lrEvent.mRestitution);
-
-            // Register the pair -- skipped ONLY when both indices match the previous event's
-            // (0x828A39B8..0x828A39C4); the memo updates only when LinkParts runs.
-            if (liIndexA != liPrevIndexA || liIndexB != liPrevIndexB)
-            {
-                mpContactPairs->LinkParts(liIndexA, liIndexB, 0);   // `bl 0x82BC6F18`, liData = 0
-                liPrevIndexA = liIndexA;
-                liPrevIndexB = liIndexB;
+                if (liBodyAIndex != liLastIdA || liBodyBIndex != liLastIdB)
+                {
+                    mpContactPairs->LinkParts(liBodyAIndex, liBodyBIndex, 0);
+                    liLastIdA = liBodyAIndex;
+                    liLastIdB = liBodyBIndex;
+                }
             }
         }
     }
@@ -2100,119 +2099,89 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     // PhysicsSimulationModule::AddContactSpiesToOutputQueue @ 0x828A4ED8   (641 instructions)
     //
-    // Join each ContactJacobianSpy record the solver emitted with the ORIGINAL drain event
-    // (the spy's muTag is the drain's loop index into the input add-contact queue -- see
-    // ProcessAddContactQueue's tag note above) and push an OutContactSpy. The output stresses
-    // are the accumulated impulses over the step: the vendor spy divided by ts^2, this
-    // multiplies by ts, net impulse/ts == force.
-    //
-    // ⚠️ 500+ of the 641 instructions are ONE diagnostic: when a spy's tag does not index a
-    // live queue event, the console dumps the whole queue and every spy record to
-    // gpDebugPrint and fires .cpp:2112 ("...please tell Andy or Graham..."), then FALLS
-    // THROUGH into the emit with the bad tag -- GetEvent's own tripwires fire and the read
-    // is out of range, as shipped (the ProcessRemoveRigidBodyQueue -1 fall-through rule).
-    // The dump is reconstructed (it is behaviour, gated on gxMessageFilterFlags bit 0, and
-    // this build routes gpDebugPrint to the game log); the E_PRINTMODE_HEXONCE pushes are
-    // the console's own `mePrintMode = 2` stores before each 64-bit id.
-    // ⚠️ The queue add is AddEventSafe -- the ONE bounded add in this module family: a full
-    // spy queue drops the event and logs, it does not overrun (the console's `!result` +
-    // "Warning: ..." path).
+    // Each contact spy the solver left behind carries the index of the potential contact it came from (ProcessAddContactQueue sets
+    // it as the tag). Pair the two again and hand the game an OutContactSpy: the points, the normal and the tag of the potential
+    // contact, the ids of the two bodies, and the two stresses times the step. An index past the queue dumps the queue and every spy,
+    // fires (cpp:2112) and then goes on with it. The output queue takes what fits (AddEventSafe) and logs the rest. Locals: DWARF.
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::AddContactSpiesToOutputQueue(const PhysicsSimulationIO::InputBuffer* lpInput,
                                                                PhysicsSimulationIO::OutputBuffer* lpOutput)
     {
-        const PhysicsSimulationIO::InputBuffer::InAddContactQueue* const lpQueue =
-            lpInput->GetAddContactQueue();                              // `bl sub_8289E7F8`
+        const PhysicsSimulationIO::InputBuffer::InAddContactQueue* lpAddContactQueue = lpInput->GetAddContactQueue();
+        s32 liNumContacts = mpSimulation->GetContactSpyCount();
 
-        const s32 liNumSpies = static_cast<s32>(mpSimulation->GetContactSpyCount());   // `lwz 0x68`
-        for (s32 liSpy = 0; liSpy < liNumSpies; ++liSpy)
+        for (s32 liContactLoop = 0; liContactLoop < liNumContacts; ++liContactLoop)
         {
-            const rw_physics::ContactJacobianSpy* const lpSpy = mpSimulation->GetContactSpy(liSpy);
+            rw_physics::ContactJacobianSpy* lpContact = mpSimulation->GetContactSpy(liContactLoop);
+            PhysicsSimulationIO::OutContactSpy lOutSpy;
+            u32 luPotentialContactIndex = lpContact->muTag;
+            const PhysicsSimulationIO::InAddPotentialContact* lpInContact;
 
-            const s32 liTag = static_cast<s32>(lpSpy->muTag);
-            if (liTag >= lpQueue->GetLength())
+            if (static_cast<s32>(luPotentialContactIndex) >= lpAddContactQueue->GetLength())
             {
-                // ---- the "Invalid contact pair ID" diagnostic dump (0x828A4FD0..0x828A58A8) --
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
                 {
-                    *CgsDev::Log::gpDebugPrint
-                        << "Invalid contact pair ID:\n\nContact spy index = " << liSpy << "\n";
+                    *CgsDev::Log::gpDebugPrint << "Invalid contact pair ID:\n\nContact spy index = " << liContactLoop << "\n";
                 }
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
                 {
                     *CgsDev::Log::gpDebugPrint << "\nPotential contacts:\n";
                 }
-                for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+                for (s32 liPotential = 0; liPotential < lpAddContactQueue->GetLength(); ++liPotential)
                 {
-                    const PhysicsSimulationIO::InAddPotentialContact& lrDump = lpQueue->GetEvent(li);
+                    const PhysicsSimulationIO::InAddPotentialContact& lPotentialContact = lpAddContactQueue->GetEvent(liPotential);
                     if (CgsDev::Message::gxMessageFilterFlags & 1)
                     {
-                        // (The console streams an empty rodata string @0x820046A7 as the line
-                        // prefix -- appending nothing; not reproduced.)
-                        *CgsDev::Log::gpDebugPrint
-                            << li << ". IdA = " << CgsDev::E_PRINTMODE_HEXONCE << lrDump.mIDA
-                            << ", IdB = "       << CgsDev::E_PRINTMODE_HEXONCE << lrDump.mIDB
-                            << ", Tag = "       << lrDump.muTag << "\n";
+                        *CgsDev::Log::gpDebugPrint << "" << liPotential << ". IdA = " << CgsDev::E_PRINTMODE_HEXONCE << lPotentialContact.mIDA
+                            << ", IdB = " << CgsDev::E_PRINTMODE_HEXONCE << lPotentialContact.mIDB << ", Tag = " << lPotentialContact.muTag << "\n";
                     }
                 }
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
                 {
                     *CgsDev::Log::gpDebugPrint << "\nContact spies:\n";
                 }
-                for (s32 li = 0; li < liNumSpies; ++li)
+                for (s32 liSpy = 0; liSpy < liNumContacts; ++liSpy)
                 {
-                    const rw_physics::ContactJacobianSpy* const lpDumpSpy = mpSimulation->GetContactSpy(li);
-                    // Resolve each side's game id ONLY when its tag lands on a live slot; a
-                    // dead side prints the invalid sentinel (the console seeds both from
-                    // qword_82F33E18 == K_INVALID_RIGID_BODY_ID and overwrites under the
-                    // same guards).
-                    u64 luIdA = K_INVALID_RIGID_BODY_ID;
-                    u64 luIdB = K_INVALID_RIGID_BODY_ID;
-                    const s32 liTagA = static_cast<s32>(lpDumpSpy->mpBodyA->GetTag());
-                    if (liTagA < RigidBodyData::KI_SIZE && mBodyData.IsSlotUsed(liTagA))
+                    rw_physics::ContactJacobianSpy* lpSpy = mpSimulation->GetContactSpy(liSpy);
+                    s32 liBodyIndexA = static_cast<s32>(lpSpy->mpBodyA->GetTag());
+                    s32 liBodyIndexB = static_cast<s32>(lpSpy->mpBodyB->GetTag());
+                    RigidBodyId lBodyIdA = K_INVALID_RIGID_BODY_ID;
+                    RigidBodyId lBodyIdB = K_INVALID_RIGID_BODY_ID;
+
+                    // The id is looked up through the spy again (ARTIST 0x828A5368 repeats the range test, 0x828A5414 reloads body B).
+                    if (liBodyIndexA < RigidBodyData::KI_SIZE && mBodyData.IsSlotUsed(liBodyIndexA))
                     {
-                        luIdA = mBodyData.GetGameID(liTagA);            // h:585/h:586
+                        lBodyIdA = mBodyData.GetGameID(static_cast<s32>(lpSpy->mpBodyA->GetTag()));
                     }
-                    const s32 liTagB = static_cast<s32>(lpDumpSpy->mpBodyB->GetTag());
-                    if (liTagB < RigidBodyData::KI_SIZE && mBodyData.IsSlotUsed(liTagB))
+                    if (liBodyIndexB < RigidBodyData::KI_SIZE && mBodyData.IsSlotUsed(liBodyIndexB))
                     {
-                        luIdB = mBodyData.GetGameID(liTagB);            // h:585/h:586
+                        lBodyIdB = mBodyData.GetGameID(static_cast<s32>(lpSpy->mpBodyB->GetTag()));
                     }
                     if (CgsDev::Message::gxMessageFilterFlags & 1)
                     {
-                        *CgsDev::Log::gpDebugPrint
-                            << li << ". IdA = " << CgsDev::E_PRINTMODE_HEXONCE << luIdA
-                            << ", IdB = "       << CgsDev::E_PRINTMODE_HEXONCE << luIdB
-                            << ", Tag = "       << lpDumpSpy->muTag << "\n";
+                        *CgsDev::Log::gpDebugPrint << "" << liSpy << ". IdA = " << CgsDev::E_PRINTMODE_HEXONCE << lBodyIdA
+                            << ", IdB = " << CgsDev::E_PRINTMODE_HEXONCE << lBodyIdB << ", Tag = " << lpSpy->GetTag() << "\n";
                     }
                 }
-                // Streamed on the console; plain-literal per this file's standing convention.
-                CGS_ASSERT_AT(liTag < lpQueue->GetLength(),
-                           "\nInvalid contact pair ID - please tell Andy or Graham and include the debug output above!", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 2112);   // .cpp:2112
-                // fire-and-continue INTO the emit with the bad tag, as shipped.
+                CGS_FAIL_STREAM_AT("\nInvalid contact pair ID - please tell Andy or Graham and include the debug output above!", KAC_ARTIST_ASSERT_SOURCE, 2112);
             }
 
-            const PhysicsSimulationIO::InAddPotentialContact& lrEvent = lpQueue->GetEvent(liTag);   // `bl sub_8259D258`
-            const f32 lfTimeStep = mpSimulation->GetTimeStep();                                      // `lfs 0xA0`
+            lpInContact = &lpAddContactQueue->GetEvent(luPotentialContactIndex);
+            lOutSpy.muTag = lpInContact->muTag;
+            lOutSpy.mPointOnA = lpInContact->mPointOnA;
+            lOutSpy.mPointOnB = lpInContact->mPointOnB;
+            lOutSpy.mNormal = lpInContact->mNormal;
+            lOutSpy.mIDA = mBodyData.GetGameID(static_cast<s32>(lpContact->mpBodyA->GetTag()));
+            lOutSpy.mIDB = mBodyData.GetGameID(static_cast<s32>(lpContact->mpBodyB->GetTag()));
+            lOutSpy.mFrictionStress = lpContact->mForceT * mpSimulation->GetTimeStep();
+            lOutSpy.mNormalStress = lpContact->mForceN * mpSimulation->GetTimeStep();
 
-            PhysicsSimulationIO::OutContactSpy lEvent;
-            const __vector4 step = __vspltw(__lvlx(&lfTimeStep, 0), 0);
-            lEvent.mFrictionStress = __vmulfp(lpSpy->mForceT.mV, step);
-            lEvent.mNormalStress = __vmulfp(lpSpy->mForceN.mV, step);
-            lEvent.mNormal   = lrEvent.mNormal;                         // drain event +0x20
-            lEvent.mPointOnA = lrEvent.mPointOnA;                       // drain event +0x00
-            lEvent.mPointOnB = lrEvent.mPointOnB;                       // drain event +0x10
-            // The two ids resolve through the spy's tail pointers (the relocated event
-            // w-lane RigidBody* -- contact.h's 272 tail) and each body's slot tag.
-            lEvent.mIDA  = mBodyData.GetGameID(static_cast<s32>(lpSpy->mpBodyA->GetTag()));   // h:585/h:586
-            lEvent.mIDB  = mBodyData.GetGameID(static_cast<s32>(lpSpy->mpBodyB->GetTag()));   // h:585/h:586
-            lEvent.muTag = lrEvent.muTag;                               // drain event +0x4C
-
-            const bool lbAdded = lpOutput->GetContactSpyQueue()->AddEventSafe(lEvent);
-            if (!lbAdded && (CgsDev::Message::gxMessageFilterFlags & 1))
+            if (!lpOutput->GetContactSpyQueue()->AddEventSafe(lOutSpy))
             {
-                *CgsDev::Log::gpDebugPrint
-                    << "Warning: Physics simulation contact spy queue full. Some contacts were not output";
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << "Warning: Physics simulation contact spy queue full. Some contacts were not output";
+                }
             }
         }
     }
@@ -2406,20 +2375,22 @@ namespace CgsPhysics
     void PhysicsSimulationModule::ActiveSetClosure(IslandGenerator* lpIslandGenerator, s32 depthLimit,
                                                    s32 pairCountLimit, s32 bodyCountLimit)
     {
-        (void)lpIslandGenerator;
+        (void)lpIslandGenerator;   // no build reads it
+        s32 partIndex, nextPartIndex;
+        s32 currentList, nextList;
+        s32 depth, numPairsAdded = 0, bodyCount = 0;
+        s32 otherPartIndex;
 
         mDone.UnSetAll();
-        s32 currentList = miActive;
+        currentList = miActive;
         miNeedThaw = -1;
-        s32 bodyCount = 0;
-        s32 numPairsAdded = 0;
 
-        for (s32 depth = 0; depth <= depthLimit && currentList != -1; ++depth)
+        for (depth = 0; depth <= depthLimit && currentList != -1; ++depth)
         {
             CGS_ASSERT_AT(depth != depthLimit - 1, "About to run out of depth\n", KAC_ARTIST_ASSERT_SOURCE, 3021);
 
-            s32 nextList = -1;
-            s32 partIndex = currentList;
+            nextList = -1;
+            partIndex = currentList;
 
             while (partIndex != -1)
             {
@@ -2430,7 +2401,7 @@ namespace CgsPhysics
                 }
 
                 mDone.SetBit(partIndex);
-                const s32 nextIndex = mpiNextIndex[partIndex];
+                nextPartIndex = mpiNextIndex[partIndex];
 
                 if (depth > 0)
                 {
@@ -2444,11 +2415,11 @@ namespace CgsPhysics
                     }
                 }
 
-                for (rw_physics::PairSet::LinkIterator lIt = mpContactPairs->PartLinksBegin(partIndex);
-                     lIt != mpContactPairs->PartLinksEnd(); ++lIt)
+                rw_physics::PairSet::LinkIterator it;
+                for (it = mpContactPairs->PartLinksBegin(partIndex); it != mpContactPairs->PartLinksEnd(); ++it)
                 {
-                    const s32 otherPartIndex = lIt.GetOtherPartIndex();
-                    const bool lbStatic = (mBodyData.GetRigidBody(otherPartIndex)->GetState() & rw_physics::STATIC_BODY) != 0;
+                    otherPartIndex = it.GetOtherPartIndex();
+                    bool lbOtherPartStatic = (mBodyData.GetRigidBody(otherPartIndex)->GetState() & rw_physics::STATIC_BODY) != 0;
 
                     if (!mDone.IsBitSet(otherPartIndex))
                     {
@@ -2458,9 +2429,10 @@ namespace CgsPhysics
                             return;
                         }
 
-                        mpContactPairs->SetPairFlags(lIt.GetPairIndex(), 0);
+                        u32 pairIndex = it.GetPairIndex();
+                        mpContactPairs->SetPairFlags(pairIndex, 0);
 
-                        if (!lbStatic && !mSeen.IsBitSet(otherPartIndex))
+                        if (!lbOtherPartStatic && !mSeen.IsBitSet(otherPartIndex))
                         {
                             AddBodyToList(nextList, otherPartIndex);
                             mSeen.SetBit(otherPartIndex);
@@ -2468,14 +2440,13 @@ namespace CgsPhysics
                     }
                 }
 
-                for (rw_physics::PairSet::LinkIterator lIt = mpJointedPairs->PartLinksBegin(partIndex);
-                     lIt != mpJointedPairs->PartLinksEnd(); ++lIt)
+                for (it = mpJointedPairs->PartLinksBegin(partIndex); it != mpJointedPairs->PartLinksEnd(); ++it)
                 {
-                    const s32 otherPartIndex = lIt.GetOtherPartIndex();
+                    otherPartIndex = it.GetOtherPartIndex();
 
                     if (!mDone.IsBitSet(otherPartIndex))
                     {
-                        if ((mBodyData.GetRigidBody(otherPartIndex)->GetState() & rw_physics::STATIC_BODY) == 0 && !mSeen.IsBitSet(otherPartIndex))
+                        if (!(mBodyData.GetRigidBody(otherPartIndex)->GetState() & rw_physics::STATIC_BODY) && !mSeen.IsBitSet(otherPartIndex))
                         {
                             AddBodyToList(nextList, otherPartIndex);
                             mSeen.SetBit(otherPartIndex);
@@ -2483,14 +2454,13 @@ namespace CgsPhysics
                     }
                 }
 
-                for (rw_physics::PairSet::LinkIterator lIt = mpDrivenPairs->PartLinksBegin(partIndex);
-                     lIt != mpDrivenPairs->PartLinksEnd(); ++lIt)
+                for (it = mpDrivenPairs->PartLinksBegin(partIndex); it != mpDrivenPairs->PartLinksEnd(); ++it)
                 {
-                    const s32 otherPartIndex = lIt.GetOtherPartIndex();
+                    otherPartIndex = it.GetOtherPartIndex();
 
                     if (!mDone.IsBitSet(otherPartIndex))
                     {
-                        if ((mBodyData.GetRigidBody(otherPartIndex)->GetState() & rw_physics::STATIC_BODY) == 0 && !mSeen.IsBitSet(otherPartIndex))
+                        if (!(mBodyData.GetRigidBody(otherPartIndex)->GetState() & rw_physics::STATIC_BODY) && !mSeen.IsBitSet(otherPartIndex))
                         {
                             AddBodyToList(nextList, otherPartIndex);
                             mSeen.SetBit(otherPartIndex);
@@ -2498,7 +2468,7 @@ namespace CgsPhysics
                     }
                 }
 
-                partIndex = nextIndex;
+                partIndex = nextPartIndex;
             }
 
             currentList = nextList;

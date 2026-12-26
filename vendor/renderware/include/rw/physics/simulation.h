@@ -135,6 +135,8 @@ struct ContactJacobianSpy
     RigidBody*             mpBodyA;   // console +0x60  (4-byte there; widened here)
     RigidBody*             mpBodyB;   // console +0x64
     u32                    muTag;     // console +0x68  the drain's loop-index tag
+
+    u32 GetTag() const { return muTag; }   // contactspymethods.h:143
 };
 
 class Simulation
@@ -474,9 +476,7 @@ inline Contact* Simulation::GetFreeContact()
     {
         return NULL;
     }
-    Contact* const lpContact = static_cast<Contact*>(m_CJ_Stack) + m_CT_Count;
-    ++m_CT_Count;
-    return lpContact;
+    return static_cast<Contact*>(m_CJ_Stack) + m_CT_Count++;
 }
 }
 }
