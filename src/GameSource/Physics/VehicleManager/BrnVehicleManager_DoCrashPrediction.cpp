@@ -99,9 +99,10 @@ void VehicleManager::DoCrashPrediction(
         Vector3 lLineStart;
         Vector3 lLineEnd;
         static const VecFloat KVF_LINE_TEST_START_DIST = 0.75f;   // 0x82004018 -> 0x82FBA360
+        // The Z lane comes first: ARTIST loads the forward row before it stores the half extents (0x82646604 / 0x82646608).
         lLineStart = maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetTransform().Pos()
-                     + maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetTransform().At()
-                           * maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetHalfExtent().Z() * KVF_LINE_TEST_START_DIST;
+                     + maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetHalfExtent().Z()
+                           * maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetTransform().At() * KVF_LINE_TEST_START_DIST;
         lLineEnd = lLineStart + maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetTransform().At() * rw::math::vpu::GetVecFloat_Two();
 
         bool lbIntersections;

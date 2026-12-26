@@ -496,8 +496,9 @@ namespace Vehicle
         const Vector3& GetWorldUpRow() const { return mTransform.yAxis; }
 
         // DecFIGS VehiclePhysics.h:1228 declares this BY VALUE. Breaker inlines the
-        // same +0x40 transform-row load throughout StuntOffencesManager.
-        Vector3 GetPosition() const { return mTransform.wAxis; }
+        // same +0x40 transform-row load throughout StuntOffencesManager. It goes through GetTransform(), a value on
+        // both consoles: the copies it leaves decide an index expression of UpdateAggressiveDriving (0x82640758).
+        Vector3 GetPosition() const { return GetTransform().Pos(); }
 
         const VehicleAttribs* GetAttribs() const { return mpAttribs; }
 

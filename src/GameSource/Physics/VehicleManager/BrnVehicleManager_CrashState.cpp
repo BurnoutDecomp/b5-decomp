@@ -482,8 +482,9 @@ namespace Vehicle
                     && maeRaceCarTypes[leActiveRaceCarIndex] != BrnWorld::E_RACE_CAR_TYPE_NETWORK
                     && mau8FramesSincePlayerGrindingOther[leActiveRaceCarIndex] < KU8_FRAMES_TO_DEBOUNCE_GRINDING_TAKEDOWN)   // :8374
                 {
-                    Vector3 lCollisionNormal = maRaceCarVehicles[leActiveRaceCarIndex].GetPosition()
-                                             - maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetPosition();   // :8379
+                    Vector3 lCollisionNormal;   // :8379
+
+                    lCollisionNormal = maRaceCarVehicles[leActiveRaceCarIndex].GetPosition() - maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetPosition();
 
                     InstantTakedown(maRaceCarHandlingBodyIDs[leActiveRaceCarIndex].GetEntityId(), maRaceCarHandlingBodyIDs[mePlayerActiveRaceCarIndex].GetEntityId(),
                                     vpu::Normalize(lCollisionNormal), lCollisionNormal, KF_GRIND_TAKEDOWN_NORMAL_STRESS,
@@ -520,8 +521,9 @@ namespace Vehicle
                 if (mafOtherGrindingPlayerDurationSeconds[leActiveRaceCarIndex] >= KF_AI_GRIND_SECONDS_TO_TRIGGER_TAKEDOWN
                     && mau8FramesSinceOtherGrindingPlayer[leActiveRaceCarIndex] < KU8_FRAMES_TO_DEBOUNCE_GRINDING_TAKEDOWN)   // :8424
                 {
-                    Vector3 lCollisionNormal = maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetPosition()
-                                             - maRaceCarVehicles[leActiveRaceCarIndex].GetPosition();   // :8428
+                    Vector3 lCollisionNormal;   // :8428
+
+                    lCollisionNormal = maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetPosition() - maRaceCarVehicles[leActiveRaceCarIndex].GetPosition();
 
                     InstantTakedown(maRaceCarHandlingBodyIDs[mePlayerActiveRaceCarIndex].GetEntityId(), maRaceCarHandlingBodyIDs[leActiveRaceCarIndex].GetEntityId(),
                                     vpu::Normalize(lCollisionNormal), lCollisionNormal, KF_GRIND_TAKEDOWN_NORMAL_STRESS,

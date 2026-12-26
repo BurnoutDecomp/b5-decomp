@@ -650,8 +650,8 @@ namespace Vehicle
 
         if (maWheels[leWheel].HasTraction() && !maWheels[leWheel].IsDetached())
         {
-            lContact = maWheels[leWheel].GetRoadContact();
-            lWheelPosition = lContact.mPosition;
+            lContact = maWheels[leWheel].GetRoadContact();                      // :5731
+            lWheelPosition = maWheels[leWheel].GetRoadContact().mPosition;      // DWARF lists GetRoadContact twice; ARTIST copies the record twice (0x825D424C..0x825D42F4)
             lPointVelocityAtWheel = GetLocalVelocity(lWheelPosition, rw::physics::WORLD_SPACE);
 
             const Vector3 lMovementInPlane = lPointVelocityAtWheel - lContact.mNormal * vpu::Dot(lPointVelocityAtWheel, lContact.mNormal);
@@ -2412,15 +2412,15 @@ namespace Vehicle
         VecFloat lfSideForceMag;
         VecFloat lfSideForceFactor;
 
-        const VecFloat lfMaxSteeringAngle = mpAttribs->mDriftAttribs.GetSideForcePeakDriftAngle();
         lfRatio = vpu::Min(lfAbsDriftScale, mpAttribs->mDriftAttribs.GetSideForceDriftScaleCutOff()) / mpAttribs->mDriftAttribs.GetSideForceDriftScaleCutOff();
+        VecFloat lfMaxSteeringAngle = mpAttribs->mDriftAttribs.GetSideForcePeakDriftAngle();
 
         if (!vpu::IsZero(mLinearVelocity))
         {
-            lfSideForceFactor = lfRatio
-                * (vpu::GetVecFloat_One()
+            lfSideForceFactor = lfRatio;
+            lfSideForceFactor *= vpu::GetVecFloat_One()
                    - vpu::Clamp(vpu::Abs(GetCurrentDriftAngle()) - lfMaxSteeringAngle, vpu::GetVecFloat_Zero(), mpAttribs->mDriftAttribs.GetSideForceDriftAngleCutOff() - lfMaxSteeringAngle)
-                         / (mpAttribs->mDriftAttribs.GetSideForceDriftAngleCutOff() - lfMaxSteeringAngle));
+                         / (mpAttribs->mDriftAttribs.GetSideForceDriftAngleCutOff() - lfMaxSteeringAngle);
         }
         else
         {
@@ -2430,29 +2430,29 @@ namespace Vehicle
         VecFloat lfSpeedRatio;
         if (mpAttribs->mDriftAttribs.GetMinSpeedForDrift() < mpAttribs->mDriftAttribs.GetSideForceDriftSpeedCutOff())
         {
-            lfSpeedRatio = (vpu::Clamp(mfSpeedMPH, mpAttribs->mDriftAttribs.GetMinSpeedForDrift(), mpAttribs->mDriftAttribs.GetSideForceDriftSpeedCutOff()) - mpAttribs->mDriftAttribs.GetMinSpeedForDrift())
-                           / (mpAttribs->mDriftAttribs.GetSideForceDriftSpeedCutOff() - mpAttribs->mDriftAttribs.GetMinSpeedForDrift());
+            lfSpeedRatio = vpu::Clamp(mfSpeedMPH, mpAttribs->mDriftAttribs.GetMinSpeedForDrift(), mpAttribs->mDriftAttribs.GetSideForceDriftSpeedCutOff()) - mpAttribs->mDriftAttribs.GetMinSpeedForDrift();
+            lfSpeedRatio /= mpAttribs->mDriftAttribs.GetSideForceDriftSpeedCutOff() - mpAttribs->mDriftAttribs.GetMinSpeedForDrift();
         }
         else
         {
             lfSpeedRatio = vpu::GetVecFloat_One();
         }
 
-        lfSideForceFactor = lfSideForceFactor * (vpu::Clamp(lfSpeedRatio, vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One()) * GetLatDriftForceFactor());
+        lfSideForceFactor *= vpu::Clamp(lfSpeedRatio, vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One()) * GetLatDriftForceFactor();
 
-        const VecFloat lvfYaw = vpu::Dot(mAngularVelocity, mTransform.yAxis);
+        VecFloat lvfYaw = vpu::Dot(mAngularVelocity, mTransform.yAxis);
+        VecFloat lvfMaxPowerSlideFactor = mpAttribs->mDriftAttribs.GetMaxPowerSlideFactor();
 
         if (lvfSteering * lvfYaw > vpu::GetVecFloat_Zero())
         {
-            const VecFloat lvfMaxPowerSlideFactor = mpAttribs->mDriftAttribs.GetMaxPowerSlideFactor() * vpu::Abs(GetDriftScale());
-
             SetCounterSteerSideMag(rw::math::fpu::Max<VecFloat>(GetCounterSteerSideMag(),
-                                                                lvfMaxPowerSlideFactor * vpu::Clamp(vpu::Abs(lvfYaw) * vpu::GetVecFloat_Half(), vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One())));
+                                                                lvfMaxPowerSlideFactor * vpu::Abs(GetDriftScale()) * vpu::Clamp(vpu::Abs(lvfYaw) * vpu::GetVecFloat_Half(), vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One())));
         }
 
         SetCounterSteerSideMag(rw::math::fpu::Max<VecFloat>(GetCounterSteerSideMag() - lvfTimeStep * vpu::GetVecFloat_Two(), vpu::GetVecFloat_Zero()));
 
-        SetSideForceMag(vpu::Min(lfSideForceFactor * (vpu::GetVecFloat_One() + GetCounterSteerSideMag()), KVF_MAX_POWER_SLIDE_FACTOR)
+        lfSideForceFactor *= vpu::GetVecFloat_One() + GetCounterSteerSideMag();
+        SetSideForceMag(vpu::Min(lfSideForceFactor, KVF_MAX_POWER_SLIDE_FACTOR)
                         * mpAttribs->mBaseAttribs.GetMass() * mpAttribs->mDriftAttribs.GetSideForceMagnitude());
 
         if (mu8DriftState == eDriftState_FacingLeft)
@@ -4849,7 +4849,7 @@ namespace Vehicle
     {
         const VehicleAttribs::SteeringAttribs* lpSteerAttribs = &mpAttribs->mSteeringAttribs;
 
-        const VecFloat lfMaxSteerAngleAttribRad = vpu::DegToRad(lpSteerAttribs->GetMaxAngle());
+        VecFloat lfMaxSteerAngleAttribRad = vpu::DegToRad(lpSteerAttribs->GetMaxAngle());
 
         VecFloat lfMaxSteeringDelta;
         VecFloat lfSteeringDelta;
@@ -4857,7 +4857,7 @@ namespace Vehicle
         VecFloat lfMaxSpeedFx;
         VecFloat lfCurrentSpeedFx;
         VecFloat lfCurrentProp;
-        const VecFloat lfMinSpeedThreshold = 30.0f;
+        VecFloat lfMinSpeedThreshold;
 
         if (mbOverrideSteering)
         {
@@ -4873,20 +4873,23 @@ namespace Vehicle
         }
         else
         {
-            lfCappedSpeedMPH = vpu::Abs(mfSpeedMPH) * (lfGas * 0.1f + 0.9f);
+            lfCappedSpeedMPH = vpu::Abs(mfSpeedMPH);
+            lfCappedSpeedMPH *= lfGas * 0.1f + 0.9f;
         }
 
-        const bool lbRearWheelsSlipping = maWheels[eRearLeftWheel].HasBrokenAdhesiveLimit() && maWheels[eRearRightWheel].HasBrokenAdhesiveLimit();
+        lfMinSpeedThreshold = 30.0f;
 
-        const VecFloat lfDesiredMaxAngleRad(GetMaxSteeringAngleDuringDrift(lfSteering));
+        bool lbRearWheelsSlipping = maWheels[eRearLeftWheel].HasBrokenAdhesiveLimit() && maWheels[eRearRightWheel].HasBrokenAdhesiveLimit();
+
+        VecFloat lfDesiredMaxAngleRad(GetMaxSteeringAngleDuringDrift(lfSteering));
 
         VecFloat lfReactionInDriftMultiplier = vpu::GetVecFloat_One();
 
-        const VecFloat lfCurrentMaxSteeringAngleRad = vpu::DegToRad(GetMaxSteeringAngle());
+        VecFloat lfCurrentMaxSteeringAngleRad = vpu::DegToRad(GetMaxSteeringAngle());
 
-        const VecFloat lfSideVelocity = vpu::Dot(mLinearVelocity, mTransform.xAxis);
+        VecFloat lfSideVelocity = vpu::Dot(mLinearVelocity, mTransform.xAxis);
 
-        const bool lbCounterSteering = lfSideVelocity * lfSteering < vpu::GetVecFloat_Zero();
+        bool lbCounterSteering = lfSideVelocity * lfSteering < vpu::GetVecFloat_Zero();
 
         if (mu8DriftState != eDriftState_None)
         {
@@ -4895,11 +4898,13 @@ namespace Vehicle
 
         if (lbRearWheelsSlipping && vpu::Abs(lfCurrentMaxSteeringAngleRad) < vpu::Abs(lfDesiredMaxAngleRad) && lbCounterSteering)
         {
-            SetMaxSteeringAngle(vpu::RadToDeg(vpu::Min(lfCurrentMaxSteeringAngleRad + kfChangeInMaxSteerAngleRad, vpu::Abs(lfDesiredMaxAngleRad))));
+            lfCurrentMaxSteeringAngleRad += kfChangeInMaxSteerAngleRad;
+            SetMaxSteeringAngle(vpu::RadToDeg(vpu::Min(lfCurrentMaxSteeringAngleRad, vpu::Abs(lfDesiredMaxAngleRad))));
         }
         else if (vpu::Abs(lfMaxSteerAngleAttribRad) < vpu::Abs(lfCurrentMaxSteeringAngleRad))
         {
-            SetMaxSteeringAngle(vpu::RadToDeg(lfCurrentMaxSteeringAngleRad - kfChangeInMaxSteerAngleRad));
+            lfCurrentMaxSteeringAngleRad -= kfChangeInMaxSteerAngleRad;
+            SetMaxSteeringAngle(vpu::RadToDeg(lfCurrentMaxSteeringAngleRad));
         }
         else if (lfCappedSpeedMPH < lfMinSpeedThreshold)
         {
@@ -4909,20 +4914,23 @@ namespace Vehicle
         {
             lfMaxSpeedFx = vpu::GetVecFloat_One() / (mpAttribs->mBaseAttribs.GetMaxSpeed() + vpu::GetVecFloat_One());
             lfCurrentProp = mpAttribs->mBaseAttribs.GetMaxSpeed() / (mpAttribs->mBaseAttribs.GetMaxSpeed() - lfMinSpeedThreshold);
-
             lfMaxSpeedFx = rw::math::fpu::Pow<f32>(lfMaxSpeedFx, 0.1f);
-            lfCurrentSpeedFx = rw::math::fpu::Pow<f32>(vpu::GetVecFloat_One() / ((lfCappedSpeedMPH - lfMinSpeedThreshold) * lfCurrentProp + vpu::GetVecFloat_One()), 0.1f);
 
-            lfCurrentProp = vpu::Clamp((lfCurrentSpeedFx - lfMaxSpeedFx) / (vpu::GetVecFloat_One() - lfMaxSpeedFx), vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One());
+            lfCappedSpeedMPH -= lfMinSpeedThreshold;
+            lfCappedSpeedMPH *= lfCurrentProp;
+            lfCurrentSpeedFx = rw::math::fpu::Pow<f32>(vpu::GetVecFloat_One() / (lfCappedSpeedMPH + vpu::GetVecFloat_One()), 0.1f);
 
-            SetMaxSteeringAngle(vpu::Lerp(lpSteerAttribs->GetMinAngle(), lpSteerAttribs->GetMaxAngle(), lfCurrentProp));
+            lfCurrentProp = (lfCurrentSpeedFx - lfMaxSpeedFx) / (vpu::GetVecFloat_One() - lfMaxSpeedFx);
+            lfCurrentProp = vpu::Clamp(lfCurrentProp, vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One());
+
+            SetMaxSteeringAngle(lpSteerAttribs->GetMinAngle() + (lpSteerAttribs->GetMaxAngle() - lpSteerAttribs->GetMinAngle()) * lfCurrentProp);
         }
 
         if (!lbUseSteeringWheel)
         {
-            const VecFloat lfAbsSteeringAngle = vpu::RadToDeg(vpu::Abs(GetPackedSteeringAngle()));
-            const VecFloat lfFactor = vpu::Exp((GetMaxSteeringAngle() - lfAbsSteeringAngle) / GetMaxSteeringAngle());
-            const VecFloat lfDeltaCap = lpSteerAttribs->GetMinAngle();
+            VecFloat lfAbsSteeringAngle = vpu::RadToDeg(vpu::Abs(GetPackedSteeringAngle()));
+            VecFloat lfFactor = vpu::Exp((GetMaxSteeringAngle() - lfAbsSteeringAngle) / GetMaxSteeringAngle());
+            VecFloat lfDeltaCap = lpSteerAttribs->GetMinAngle();
 
             lfMaxSteeringDelta = lpSteerAttribs->GetReactionPerSec() * lfTimeStep * lfReactionInDriftMultiplier * lfFactor * GetMaxSteeringAngle();
             lfMaxSteeringDelta = vpu::Clamp(lfMaxSteeringDelta, -lfDeltaCap, lfDeltaCap) / GetMaxSteeringAngle();
@@ -4956,7 +4964,7 @@ namespace Vehicle
         {
             SetSteering(lfSteering);
 
-            VecFloat lvfSteeringAngle = lpSteerAttribs->GetMaxAngle() * GetSteering();
+            VecFloat lvfSteeringAngle = mpAttribs->mSteeringAttribs.GetMaxAngle() * GetSteering();
             const VecFloat lvfMaxAngleInRads = vpu::DegToRad(GetMaxSteeringAngle() * 1.5f);
 
             lvfSteeringAngle = vpu::Clamp(lvfSteeringAngle, -lvfMaxAngleInRads, lvfMaxAngleInRads);

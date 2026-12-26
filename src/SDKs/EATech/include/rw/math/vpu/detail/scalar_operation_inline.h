@@ -292,7 +292,8 @@ __forceinline VecFloat Pow(VecFloat::InParam base, VecFloat::InParam exponent)
 // scaled by log2(e) first (ARTIST 0x82181570). ARTIST VehiclePhysics::UpdateSteering 0x825D3C78..0x825D3D9C.
 __forceinline VecFloat Exp(VecFloat::InParam exponent)
 {
-    const VectorIntrinsic log2e = { 1.4426950f, 1.4426950f, 1.4426950f, 1.4426950f };
+    // A static table: ARTIST loads the vector itself (0x825D3CA0) where a plain local is built on the stack.
+    static const VectorIntrinsic log2e = { 1.4426950f, 1.4426950f, 1.4426950f, 1.4426950f };
     return VecFloat(::XMVectorExp(__vmulfp(exponent.mV, log2e)));
 }
 }}}
