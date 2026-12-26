@@ -264,8 +264,8 @@ namespace CgsSceneManager
                         static_cast<const CgsCollision::FillTriangleCacheStreamJobDesc::StreamResult*>(
                             lIterator.GetCurrent());
 
-                    lpCacheSlot->SetIsDirty(false);
                     lpCacheSlot->SetNumTriangleBatches(lpResult->mu16NumCachedTriangleBatches);
+                    lpCacheSlot->SetIsDirty(false);
                     lpCacheSlot->SetOverflow(lpResult->miOverflow);
                     lIterator.GetNext();   // 0x828BF2BC..0x828BF2DC; the answer is dropped
                 }

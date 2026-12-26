@@ -595,11 +595,7 @@ namespace BrnNetwork
             BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 565);
             if (!mpNetworkManager->GetSuspensionManager()->IsSuspending())
             {
-                if (mpNetworkManager->GetServerInterface()->NativeServerInterface::IsSuspended())
-                {
-                    meState = E_STATE_COUNT;
-                }
-                else
+                if (!mpNetworkManager->GetServerInterface()->NativeServerInterface::IsSuspended())
                 {
                     meState = E_STATE_WAIT_SUSPENSION;
                     // FLAG: Suspend is expanded inline here and both suspension types yield the
@@ -607,6 +603,10 @@ namespace BrnNetwork
                     // assumed.
                     mpNetworkManager->GetSuspensionManager()->Suspend(SuspensionManager::E_SUSPENSION_TYPE_OFFLINE,
                                                                      &SuspensionFinishedCallback, this);
+                }
+                else
+                {
+                    meState = E_STATE_COUNT;
                 }
             }
             break;
@@ -616,16 +616,16 @@ namespace BrnNetwork
             BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 585);
             if (!mpNetworkManager->GetSuspensionManager()->IsSuspending())
             {
-                if (mpNetworkManager->GetServerInterface()->NativeServerInterface::IsSuspended())
-                {
-                    meState = E_STATE_COUNT;
-                }
-                else
+                if (!mpNetworkManager->GetServerInterface()->NativeServerInterface::IsSuspended())
                 {
                     meState = E_STATE_WAIT_SUSPENSION_LEAVING_GAME;
                     // FLAG: suspension type not recoverable (see above); OFFLINE is assumed.
                     mpNetworkManager->GetSuspensionManager()->Suspend(SuspensionManager::E_SUSPENSION_TYPE_OFFLINE,
                                                                      &SuspensionFinishedCallback, this);
+                }
+                else
+                {
+                    meState = E_STATE_COUNT;
                 }
             }
             break;
@@ -2095,19 +2095,25 @@ namespace BrnNetwork
             if (lpGamesComponent->IsLocalPlayerInGame())
             {
                 mpNetworkManager->GetCamera()->SetGameEnabled(true);
+                lpTextureToDisplay = mpNetworkManager->GetCamera()->GetRequestedCameraPicture();
+                if (lpTextureToDisplay == 0)
+                {
+                    lpTextureToDisplay = mpNetworkManager->GetGamerPictureManager()->GetGamerPictureTexture(
+                        mpNetworkManager->GetCamera()->GetRequestedPlayerID());
+                }
+                mpNetworkManager->PackTextureAndSendDisplayEventToGui(lpTextureToDisplay, 0);
             }
             else
             {
                 mpNetworkManager->GetCamera()->SetGameEnabled(true);
+                lpTextureToDisplay = mpNetworkManager->GetCamera()->GetRequestedCameraPicture();
+                if (lpTextureToDisplay == 0)
+                {
+                    lpTextureToDisplay = mpNetworkManager->GetGamerPictureManager()->GetGamerPictureTexture(
+                        mpNetworkManager->GetCamera()->GetRequestedPlayerID());
+                }
+                mpNetworkManager->PackTextureAndSendDisplayEventToGui(lpTextureToDisplay, 0);
             }
-
-            lpTextureToDisplay = mpNetworkManager->GetCamera()->GetRequestedCameraPicture();
-            if (lpTextureToDisplay == 0)
-            {
-                lpTextureToDisplay = mpNetworkManager->GetGamerPictureManager()->GetGamerPictureTexture(
-                    mpNetworkManager->GetCamera()->GetRequestedPlayerID());
-            }
-            mpNetworkManager->PackTextureAndSendDisplayEventToGui(lpTextureToDisplay, 0);
             for (liPlayerIndex = 1; liPlayerIndex < 3; ++liPlayerIndex)
             {
                 mpNetworkManager->PackTextureAndSendDisplayEventToGui(0, liPlayerIndex);
@@ -3848,8 +3854,10 @@ namespace BrnNetwork
 
             CgsCore::MemSet(labFoundTeams, 0, sizeof(labFoundTeams));
 
+            // ARTIST 0x8256AD00..0x8256AD60 tests at the top and jumps back, which the compiler only does when
+            // the comparison is itself compared.
             for (liPlayerIndex = 0;
-                 liPlayerIndex < mpNetworkManager->GetServerInterface()->GetGameComponent()->GetNumberPlayersInGame();
+                 (liPlayerIndex < mpNetworkManager->GetServerInterface()->GetGameComponent()->GetNumberPlayersInGame()) == true;
                  ++liPlayerIndex)
             {
                 lPlayerParams.Prepare();
@@ -4533,15 +4541,20 @@ namespace BrnNetwork
     {
         const CgsModule::Event* lpEvent;
         s32                     liEventSize;
-        s32                     liEventId = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        s32                     liEventId;
 
-        while (lpEvent != 0)
+        for (liEventId = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize); lpEvent != 0;
+             liEventId = lpGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             // ARTIST 0x82577F5C..0x82578150: the switch is on the queue's event id itself (cmpwi r3,0xfc /
             // 0xd.. jump tables) and every arm reads its record straight from lpEvent (r25); there is no
             // channel-40 header unwrapping (the PC GUI module's wrapped records are absent from the image).
             switch (liEventId)
             {
+            case KI_GUI_EVENT_NETWORK_CONNECT:
+                HandleConnectEvent(static_cast<const BrnGui::GuiEventNetworkConnect*>(lpEvent));
+                break;
+
             case KI_GUI_EVENT_NETWORK_SUSPENSION:
             {
                 // DWARF BrnNetworkStateManager.cpp:917. ARTIST 0x82578510: r25 (lpEvent) points at the
@@ -4705,8 +4718,9 @@ namespace BrnNetwork
                         break;
                     }
 
+                    // ARTIST 0x82578A70..0x82578AB4: tested at the top, as in GameModeHasEnoughTeams.
                     for (liPlayerIndex = 0;
-                         liPlayerIndex < mpNetworkManager->GetServerInterface()->GetGameComponent()->GetNumberPlayersInGame();
+                         (liPlayerIndex < mpNetworkManager->GetServerInterface()->GetGameComponent()->GetNumberPlayersInGame()) == true;
                          ++liPlayerIndex)
                     {
                         lPlayerParams.Prepare();
@@ -4930,96 +4944,6 @@ namespace BrnNetwork
                 break;
             }
 
-            case KI_GUI_EVENT_NETWORK_QUIT_PLAYING:
-            {
-                // ARTIST 0x82579100..0x82579108: the network log channel, before the event is queued.
-                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
-                    << "***** NetworkManager got a E_GUI_NETWORK_QUIT_PLAYING_EVENT - SO SEND PlayerExitedModeEvent\n";
-                GsmIO::PlayerExitedModeEvent lPlayerExitedModeEvent;
-                mpNetworkModule->GetGameEventQueue()->AddGameEvent(lPlayerExitedModeEvent);
-                break;
-            }
-
-            case KI_GUI_EVENT_NETWORK_QUICK_MATCH:
-            {
-                const BrnGui::GuiEventNetworkQuickMatch* lpQuickMatchEvent =
-                    reinterpret_cast<const BrnGui::GuiEventNetworkQuickMatch*>(lpEvent);
-
-                mbForceStartFreeburnLobby = false;
-                mpNetworkManager->GetMatchMakingManager()->QuickJoinGame(
-                    lpQuickMatchEvent->mbRanked, lpQuickMatchEvent->mbFreeburn, QuickJoinFinishedCallback, this);
-                meState = E_STATE_WAIT_MATCHMAKING;
-                break;
-            }
-
-            case KI_GUI_EVENT_LOADING_SCREEN_STATE:
-            {
-                const CgsGui::GuiEventLoadingScreenState* lpLoadingScreenStateEvent =
-                    reinterpret_cast<const CgsGui::GuiEventLoadingScreenState*>(lpEvent);
-                CGS_ASSERT_AT(lpLoadingScreenStateEvent, "lpLoadingScreenStateEvent", CGS_ARTIST_FILE, 1498);
-
-                mbLoadingScreenVisible = lpLoadingScreenStateEvent->mbIsVisible;
-                break;
-            }
-
-            case KI_GUI_EVENT_LOCALISED_TEXT_POINTER_REMOVED:
-            {
-                // The GUI dropped a downloaded text: free our copy of it.
-                const CgsGui::GuiEventLocalisedTextPointerRemoved* lpTextRemovedEvent =
-                    reinterpret_cast<const CgsGui::GuiEventLocalisedTextPointerRemoved*>(lpEvent);
-                CGS_ASSERT_AT(lpTextRemovedEvent, "lpTextRemovedEvent", CGS_ARTIST_FILE, 1582);
-
-                if (lpTextRemovedEvent->IsThisTheRemovedString("TOS_TEXT"))
-                {
-                    CgsNetwork::ServerInterfaceDirtySock::MemFree(mpTOS, 0, 0);
-                    mpTOS = 0;
-                }
-                else if (lpTextRemovedEvent->IsThisTheRemovedString("NEWS_TEXT"))
-                {
-                    CgsNetwork::ServerInterfaceDirtySock::MemFree(mpNews, 0, 0);
-                    mpNews = 0;
-                }
-                break;
-            }
-
-            case KI_GUI_EVENT_AUTOSAVE_STARTED:
-                mbAreWeAutosaving = true;
-                break;
-
-            case KI_GUI_EVENT_AUTOSAVE_FINISHED:
-                mbAreWeAutosaving = false;
-                break;
-
-            case KI_GUI_EVENT_NETWORK_CUSTOM_MATCH_SEARCH:
-            {
-                // Search for games matching the GUI's filters at the local player's rank.
-                const BrnGui::GuiEventNetworkCustomMatchSearch* lpCustomMatchSearchEvent =
-                    static_cast<const BrnGui::GuiEventNetworkCustomMatchSearch*>(lpEvent);
-                GameSearchParams lSearchParams;
-                PlayerParams     lPlayerParams;
-                PlayerInfoData   lPlayerInfo;
-
-                lPlayerParams.Prepare();
-                lPlayerInfo.Prepare();
-                mpNetworkManager->GetServerInterface()->GetPlayerInfoComponent()->GetLocalPlayerInfo(&lPlayerInfo);
-
-                lSearchParams.Prepare(lpCustomMatchSearchEvent->meGameMode, E_GAMESTATE_WAITING_FOR_PLAYERS,
-                                      static_cast<u32>(lPlayerInfo.GetRank()),
-                                      lpCustomMatchSearchEvent->meSearchOpponentTypes,
-                                      lpCustomMatchSearchEvent->mbRanked, lpCustomMatchSearchEvent->mbFreeburn,
-                                      KU_SEARCH_REQUIRED_SLOTS, lPlayerParams.GetFirewallSettings(),
-                                      mpNetworkManager, KU_SEARCH_FIELD_29C);
-                lSearchParams.SetReturnPlayers(true);
-
-                mpNetworkManager->GetMatchMakingManager()->SearchForGames(&lSearchParams, SearchFinishedCallback, this);
-                meState = E_STATE_WAIT_MATCHMAKING;
-                break;
-            }
-
-            case KI_GUI_EVENT_NETWORK_CONNECT:
-                HandleConnectEvent(static_cast<const BrnGui::GuiEventNetworkConnect*>(lpEvent));
-                break;
-
             case KI_GUI_EVENT_NETWORK_REQUEST_LOCAL_STATS:
             {
                 if (mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn())
@@ -5050,6 +4974,54 @@ namespace BrnNetwork
                 break;
             }
 
+            case KI_GUI_EVENT_NETWORK_QUIT_PLAYING:
+            {
+                // ARTIST 0x82579100..0x82579108: the network log channel, before the event is queued.
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "***** NetworkManager got a E_GUI_NETWORK_QUIT_PLAYING_EVENT - SO SEND PlayerExitedModeEvent\n";
+                GsmIO::PlayerExitedModeEvent lPlayerExitedModeEvent;
+                mpNetworkModule->GetGameEventQueue()->AddGameEvent(lPlayerExitedModeEvent);
+                break;
+            }
+
+            case KI_GUI_EVENT_NETWORK_QUICK_MATCH:
+            {
+                const BrnGui::GuiEventNetworkQuickMatch* lpQuickMatchEvent =
+                    reinterpret_cast<const BrnGui::GuiEventNetworkQuickMatch*>(lpEvent);
+
+                mbForceStartFreeburnLobby = false;
+                mpNetworkManager->GetMatchMakingManager()->QuickJoinGame(
+                    lpQuickMatchEvent->mbRanked, lpQuickMatchEvent->mbFreeburn, QuickJoinFinishedCallback, this);
+                meState = E_STATE_WAIT_MATCHMAKING;
+                break;
+            }
+
+            case KI_GUI_EVENT_NETWORK_CUSTOM_MATCH_SEARCH:
+            {
+                // Search for games matching the GUI's filters at the local player's rank.
+                const BrnGui::GuiEventNetworkCustomMatchSearch* lpCustomMatchSearchEvent =
+                    static_cast<const BrnGui::GuiEventNetworkCustomMatchSearch*>(lpEvent);
+                GameSearchParams lSearchParams;
+                PlayerParams     lPlayerParams;
+                PlayerInfoData   lPlayerInfo;
+
+                lPlayerParams.Prepare();
+                lPlayerInfo.Prepare();
+                mpNetworkManager->GetServerInterface()->GetPlayerInfoComponent()->GetLocalPlayerInfo(&lPlayerInfo);
+
+                lSearchParams.Prepare(lpCustomMatchSearchEvent->meGameMode, E_GAMESTATE_WAITING_FOR_PLAYERS,
+                                      static_cast<u32>(lPlayerInfo.GetRank()),
+                                      lpCustomMatchSearchEvent->meSearchOpponentTypes,
+                                      lpCustomMatchSearchEvent->mbRanked, lpCustomMatchSearchEvent->mbFreeburn,
+                                      KU_SEARCH_REQUIRED_SLOTS, lPlayerParams.GetFirewallSettings(),
+                                      mpNetworkManager, KU_SEARCH_FIELD_29C);
+                lSearchParams.SetReturnPlayers(true);
+
+                mpNetworkManager->GetMatchMakingManager()->SearchForGames(&lSearchParams, SearchFinishedCallback, this);
+                meState = E_STATE_WAIT_MATCHMAKING;
+                break;
+            }
+
             case KI_GUI_EVENT_NETWORK_CANCEL_SEARCH:
                 if (mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn())
                 {
@@ -5076,14 +5048,22 @@ namespace BrnNetwork
             }
 
             case KI_GUI_EVENT_NETWORK_CREATE_GAME:
-                CreateGame(reinterpret_cast<const BrnGui::GuiEventNetworkCreateGame*>(lpEvent), true);
+            {
+                const BrnGui::GuiEventNetworkCreateGame* lpGameParamsEvent =
+                    reinterpret_cast<const BrnGui::GuiEventNetworkCreateGame*>(lpEvent);
+                CreateGame(lpGameParamsEvent, true);
                 break;
+            }
 
             case KI_GUI_EVENT_NETWORK_GAME_PARAMS:
+            {
+                const BrnGui::GuiEventNetworkGameParams* lpGameParamsEvent =
+                    reinterpret_cast<const BrnGui::GuiEventNetworkGameParams*>(lpEvent);
                 CGS_ASSERT_AT(mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame(),
                            "mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame()", CGS_ARTIST_FILE, 1471);
-                ModifyGame(reinterpret_cast<const BrnGui::GuiEventNetworkGameParams*>(lpEvent));
+                ModifyGame(lpGameParamsEvent);
                 break;
+            }
 
             case KI_GUI_EVENT_NETWORK_REQUEST_GAME_PARAMS:
                 if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame())
@@ -5095,6 +5075,16 @@ namespace BrnNetwork
             case KI_GUI_EVENT_NETWORK_READY_TO_JOIN_SESSION:
                 mbReadyToJoinGameSession = true;
                 break;
+
+            case KI_GUI_EVENT_LOADING_SCREEN_STATE:
+            {
+                const CgsGui::GuiEventLoadingScreenState* lpLoadingScreenStateEvent =
+                    reinterpret_cast<const CgsGui::GuiEventLoadingScreenState*>(lpEvent);
+                CGS_ASSERT_AT(lpLoadingScreenStateEvent, "lpLoadingScreenStateEvent", CGS_ARTIST_FILE, 1498);
+
+                mbLoadingScreenVisible = lpLoadingScreenStateEvent->mbIsVisible;
+                break;
+            }
 
             case KI_GUI_EVENT_NETWORK_OUTPUT_PLAYER_TEXTURE:
             {
@@ -5173,6 +5163,26 @@ namespace BrnNetwork
                 break;
             }
 
+            case KI_GUI_EVENT_LOCALISED_TEXT_POINTER_REMOVED:
+            {
+                // The GUI dropped a downloaded text: free our copy of it.
+                const CgsGui::GuiEventLocalisedTextPointerRemoved* lpTextRemovedEvent =
+                    reinterpret_cast<const CgsGui::GuiEventLocalisedTextPointerRemoved*>(lpEvent);
+                CGS_ASSERT_AT(lpTextRemovedEvent, "lpTextRemovedEvent", CGS_ARTIST_FILE, 1582);
+
+                if (lpTextRemovedEvent->IsThisTheRemovedString("TOS_TEXT"))
+                {
+                    CgsNetwork::ServerInterfaceDirtySock::MemFree(mpTOS, 0, 0);
+                    mpTOS = 0;
+                }
+                else if (lpTextRemovedEvent->IsThisTheRemovedString("NEWS_TEXT"))
+                {
+                    CgsNetwork::ServerInterfaceDirtySock::MemFree(mpNews, 0, 0);
+                    mpNews = 0;
+                }
+                break;
+            }
+
             case KI_GUI_EVENT_NETWORK_SPLASH:
             {
                 // The splash screen has finished: in a game the local player's marking is final.
@@ -5199,11 +5209,17 @@ namespace BrnNetwork
                 break;
             }
 
+            case KI_GUI_EVENT_AUTOSAVE_STARTED:
+                mbAreWeAutosaving = true;
+                break;
+
+            case KI_GUI_EVENT_AUTOSAVE_FINISHED:
+                mbAreWeAutosaving = false;
+                break;
+
             default:
                 break;
             }
-
-            liEventId = lpGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 

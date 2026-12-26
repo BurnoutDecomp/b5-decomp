@@ -951,11 +951,16 @@ namespace BrnNetwork
                             lEvent.mfRecoveryTime                = laAggressiveMoveDataArray[liMoveIndex].mfRecoveryTime;
                             lEvent.muScore                       = laAggressiveMoveDataArray[liMoveIndex].muImpactScore;
 
-                            // ARTIST 0x82570858..0x825708E8: the received-move log (type, aggressor, victim).
-                            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
-                                << "Received Aggressive move type " << lEvent.meImpactType
-                                << " Agg=" << leAggressorActiveRaceCarIndex
-                                << " victim=" << leVictimActiveRaceCarIndex << "\n";
+                            // ARTIST 0x82570858..0x825708E8: the received-move log (type, aggressor, victim). The PS3 (:407) streams
+                            // it under a test of the message filter. ARTIST's network channel has no test left, but its three
+                            // integer writes are calls (0x8257088C, 0x825708B0, 0x825708D4), as under a condition that is always true.
+                            if (true)
+                            {
+                                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                                    << "Received Aggressive move type " << lEvent.meImpactType
+                                    << " Agg=" << leAggressorActiveRaceCarIndex
+                                    << " victim=" << leVictimActiveRaceCarIndex << "\n";
+                            }
 
                             CGS_ASSERT_STREAM_AT(leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex,
                                 " Type=" << lEvent.meImpactType << " Agg=" << leAggressorActiveRaceCarIndex

@@ -93,7 +93,9 @@ namespace CgsSceneManager
         //   depth  = -lrMax.mfMinusZMaxInterval - lrMin.mfZMinInterval
         // ARTIST 0x828B4780..0x828B48F0: each extent is a float subtraction (fsubs) splatted into a VecFloat
         // (the VecFloat(float) constructor DWARF lists, through the stack) and tested with rw::math::vpu::IsZero.
-        CGS_ASSERT_AT(!rw::math::vpu::IsZero(lrMin.mfXInterval - lrMax.mfXInterval), "Bounding box added with zero width", CGS_ARTIST_ASSERT_FILE, 167);
+        // ARTIST's operand order at 0x828B4980 / 0x828B4988 needs the VecFloat of this first test written out (the three tests do not
+        // construct the same number of temporaries; DWARF's call list has the constructor before the first IsZero too).
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(VecFloat(lrMin.mfXInterval - lrMax.mfXInterval)), "Bounding box added with zero width", CGS_ARTIST_ASSERT_FILE, 167);
 
         CGS_ASSERT_AT(!rw::math::vpu::IsZero(-lrMax.mfMinusYMaxInterval - lrMin.mfYMinInterval), "Bounding box added with zero height", CGS_ARTIST_ASSERT_FILE, 168);
 

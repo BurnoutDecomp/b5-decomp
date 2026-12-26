@@ -362,11 +362,11 @@ namespace BrnNetwork
             mpNetworkManager->GetServerInterface()->GetConnectionComponent()->DisconnectFromServer();
         }
 
-        ESignInType leSignInType = meSignInType;
-        meSignInState        = E_SIGN_IN_STATE_COUNT;
-        meSubState           = E_SUBSTATE_DONE;
-        meCompletedSignInType = leSignInType;
-        meSignInType         = E_SIGN_IN_TYPE_COUNT;
+        // The order of the PS3's lines :1077 to :1080.
+        meSubState            = E_SUBSTATE_DONE;
+        meSignInState         = E_SIGN_IN_STATE_COUNT;
+        meCompletedSignInType = meSignInType;
+        meSignInType          = E_SIGN_IN_TYPE_COUNT;
     }
 
     // ---- private steps ----------------------------------------------------------------------

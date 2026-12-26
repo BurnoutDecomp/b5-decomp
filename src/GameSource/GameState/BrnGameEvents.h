@@ -1781,6 +1781,28 @@ GameEventQueue::AddGameEvent(const DerivedGameEvent& lEvent)
 
 
 namespace BrnGameState { namespace GameStateModuleIO {
+// ARTIST 0x82542068. Header-inline: the PS3 build expands it at every caller, and ARTIST's callers in the network manager
+// unit order their loads as if they knew its body. Reset the start-network-game event to empty defaults. The console does
+// not reset mabPlayerHasFever, the network player ids or mbIsStartingGameAfterPlayerJoin: only the members below.
+inline void StartNetworkGameEvent::Clear()
+{
+    // ARTIST 0x82542068..0x825420BC: the counted loop clears CarIds, the team, both u16 indices and the f32 player data (not the
+    // network player ids), and the tail clears +0xF9 / +0xFA / +0x10 / +0xE4 in that order (mbIsStartingGameAfterPlayerJoin at +0xF8 is untouched).
+    for (s32 liPlayerDataIndex = 0; liPlayerDataIndex < KI_MAX_RACE_CARS; ++liPlayerDataIndex)
+    {
+        maCarIds[liPlayerDataIndex]                 = 0;
+        maePlayerTeam[liPlayerDataIndex]            = E_PLAYER_TEAM_NONE;
+        mau16CarColourIndex[liPlayerDataIndex]      = 0;
+        mau16CarPaintFinishIndex[liPlayerDataIndex] = 0;
+        mafPlayerData[liPlayerDataIndex]            = 0.0f;
+    }
+
+    mbIsStartingFreeburnLobbyAfterOnlineEvent = false;
+    mbForceStartFreeburnLobby                 = false;
+    mbRefreshOnly                             = false;
+    miHostGridPosition                        = 0;
+}
+
 // Populate one player's slot; the host's slot index becomes the host grid position.
 inline void StartNetworkGameEvent::SetPlayerData(s32                         liPlayerIndex,
                                           BrnNetwork::NetworkPlayerID lNetworkPlayerID,
