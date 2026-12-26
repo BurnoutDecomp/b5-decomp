@@ -23,19 +23,12 @@
 namespace ICE
 {
 
-// The shuttle engage threshold MoveCursor compares the engage axis (JoyVelocity(18))
-// against to decide whether the parameter change snaps/accumulates (lbApply).
-// FLAG (engage threshold value): the comparison reads a file-local constant whose raw
-// value is not recoverable from the available material; modelled here as a small
-// engage threshold matching the neighbouring 0.1f joystick gates. If the true value
-// is later attested, replace this placeholder.
 // The main time bar's origin, from which the editor places its other parts (ARTIST .data 0x82F28848 / 0x82F2884C). Not const:
 // every use loads them. File-local: ConstructMenus keeps both in volatile registers across ICEWidgetTimeBar::Construct
 // (0x825320D8..0x82532118). PROVISIONAL NAMES: no DWARF/PS3/SDK name found.
-static f32 KF_ICE_TIMEBAR_X = 32.0f;
-static f32 KF_ICE_TIMEBAR_Y = 418.0f;
+extern f32 KF_ICE_TIMEBAR_X;
+extern f32 KF_ICE_TIMEBAR_Y;
 
-static const f32 KF_ICE_PARAM_ENGAGE_THRESHOLD = 0.1f;
 
 static const s32 KI_ICE_NUM_CHANGE_ELEMENTS = 37;
 static const s32 KI_ICE_NUM_MENU_WIDGETS = 7;

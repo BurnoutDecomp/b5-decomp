@@ -539,7 +539,7 @@ namespace ICE
     // Format the caption from the time parameter and the take length: both in frames at 30 a second with a
     // 0.0005 bias, split into seconds and frames, plus the current time's remainder below one frame.
     // ------------------------------------------------------------------------
-    void ICEWidgetTimeBar::SetTimeInfo(f32 lfTime, f32 lfTotal)
+    void ICEWidgetTimeBar::SetTimeInfo(f32 lfTime, f32 lfTotal, s32 /*liFrameRate*/)
     {
         // Frames, rounded: the current time (the parameter times the length) and the whole take.
         const s32 liCurFrames = (s32)((lfTime * lfTotal) * 30.0f + 0.00050000002f);

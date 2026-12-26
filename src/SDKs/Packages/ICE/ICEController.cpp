@@ -7,6 +7,9 @@
 namespace ICE
 {
 
+f32 KF_ICE_TIMEBAR_X = 32.0f;    // ARTIST 0x82F28848
+f32 KF_ICE_TIMEBAR_Y = 418.0f;   // ARTIST 0x82F2884C
+
 // ---------------------------------------------------------------------------
 // Construct: ARTIST8253DA30 chains Author, binds bundle services, initializes
 // editor state and calls ConstructMenus. The unobserved representation windows
@@ -192,7 +195,7 @@ void ICEController::MoveCursor()
     mfCursorRatio = lfSpeed;
     const f32 lfDelta = (JoyVelocity(34) - JoyVelocity(33)) * mpMenuB->GetTimestep() * mfBarFade * lfSpeed;
     mfCursorParam = lfParameter;
-    SetParameterChange(lfDelta, JoyVelocity(18) > KF_ICE_PARAM_ENGAGE_THRESHOLD ? 1 : 0);
+    SetParameterChange(lfDelta, JoyVelocity(18) > 0.1f ? 1 : 0);
 
     // The visible range follows the cursor over either edge.
     lfParameter = mEditTake.GetParameter();

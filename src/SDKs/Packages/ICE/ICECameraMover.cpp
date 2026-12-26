@@ -29,9 +29,13 @@
 // (the DWARF names those same helpers at these sites).
 // ============================================================================
 
-#include "GameSource/Director/Camera/ICECameraMover.h"   // the mover home (this type)
 
+// Order of ARTIST's constant block: the UTF-8 tables (0x8207AA20), the traffic constants (0x8207AB74), ICE_EPSILON (0x8207AB94),
+// the menu constants (0x8207AB98), then this file's two (0x8207AC98).
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"
 #include "GameSource/Director/Camera/BrnBehaviourManager.h" // the director headers whose constants ARTIST holds before the editor's
+#include "GameSource/Director/Camera/ICECameraMover.h"   // the mover home (this type)
 #include "SDKs/Packages/ICE/ICEController.hpp"              // the editor's menu constants precede this file's two (0x8207AB98 / 0x8207AC98)
 #include "SDKs/Packages/ICE/ICEData.hpp"                    // ICE::ICETake value / interval queries
 #include "SDKs/Packages/ICE/ICEDataEnums.hpp"               // ICE::ICEElementDescriptions (the lens range), eICESpace
@@ -78,7 +82,6 @@ namespace
     const s32 KI_HARD_CUT_ELEMENT = 0;
 
     // The constants, read from the image (x360rd):
-    const f32 KF_TWO_PI               = 6.2831855f;    // flt_82001C94 == 0x40C90FDB (the dutch is authored in turns)
 
     // ICECameraMover.cpp:18 / :19 (DWARF names): flt_8207AC98 == 0x42480000, flt_8207AC9C == 0x3A83126F.
     const f32 KI_DEPTH_OF_FIELD_MAX_FALLOFF_DISTANCE = 50.0f;
@@ -288,7 +291,7 @@ void ICECameraMover::UpdateTransformationMatrix(f32 /*lfTimeStep*/)
                      : BrnDirector::Camera::Utils::CreateLookAt(lWorldEye, lWorldLook);
 
     // The dutch, in turns (0x82001C94 == 2 pi), rolls the camera round its forward axis.
-    const f32 lfDutch = mpTake->GetValueFloat(E_ICE_DUTCH) * KF_TWO_PI;
+    const f32 lfDutch = mpTake->GetValueFloat(E_ICE_DUTCH) * 6.2831855f /* 0x82001C94, the dutch is in turns */;
     rw::math::vpu::VecFloat lvSin, lvCos;
     rw::math::vpu::SinCos(rw::math::vpu::VecFloat(lfDutch), lvSin, lvCos);
 

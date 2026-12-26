@@ -111,15 +111,17 @@ void ICEController::ConstructMenus()
     // 0 for the main bar and 1 for the second bar (the recovered per-bar immediate).
     // The trailing byte occupies r7 after the three float arguments (ARTIST
     // 825320C8 and 825320EC); there are no intervening integer arguments.
-    mTimeBar.Construct(KF_ICE_TIMEBAR_X, KF_ICE_TIMEBAR_Y, 560.0f,
+    const f32 lfBarX = KF_ICE_TIMEBAR_X;
+    const f32 lfBarY = KF_ICE_TIMEBAR_Y;
+    mTimeBar.Construct(lfBarX, lfBarY, 560.0f,
                        KU_ICE_TIMEBAR_FLAG_MAIN);
-    mTimeBar2.Construct(KF_ICE_TIMEBAR_X, KF_ICE_TIMEBAR_Y + 32.0f,
+    mTimeBar2.Construct(lfBarX, lfBarY + 32.0f,
                         560.0f, KU_ICE_TIMEBAR_FLAG_2);
 
     // ARTIST 82532108/1C/20 initializes the info-list fields.
-    mInfoList.mfFirstLineY = KF_ICE_TIMEBAR_Y - 25.0f;
+    mInfoList.mfFirstLineY = lfBarY - 25.0f;
     mInfoList.miItemCount = 0;
-    mInfoList.mfX = KF_ICE_TIMEBAR_X + 415.0f;
+    mInfoList.mfX = lfBarX + 415.0f;
 
     // ARTIST 82532124..8253216C: the contained color picker at7144.
     mColorPicker.Construct(KF_ICE_COLORPICKER_X, KF_ICE_COLORPICKER_Y, 50.0f);   // 50: 8207AC98
@@ -129,8 +131,8 @@ void ICEController::ConstructMenus()
     mfHudRectY = 0.0f;
     mfHudRectWidth = 0.0f;
     mfHudRectHeight = 0.0f;
-    mfHudRectX = KF_ICE_TIMEBAR_X + 2.0f;
-    mfHudRectY = KF_ICE_TIMEBAR_Y - 34.0f;
+    mfHudRectX = lfBarX + 2.0f;
+    mfHudRectY = lfBarY - 34.0f;
     mfHudRectWidth = 28.0f;
     mfHudRectHeight = 28.0f;
 
@@ -155,31 +157,28 @@ void ICEController::ConstructMenus()
 // edit take.
 // ---------------------------------------------------------------------------
 
-// The info-list read-out formats, ARTIST .data 0x82F27FD0..0x82F28018 (19 entries; no DWARF names this table, ICEController
-// has no dump). Entries 4, 5, 6 and 9 ('Near', the two 'f /' lines, 'Tag') are not read by RefreshInfoList.
-// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82F27FD0.
-const char* gapcICEInfoFormats[19] =
-{
-    "Look  %.1f, %.1f, %.1f",              // 0  0x8207A8C8
-    "Eye   %.2f, %.2f, %.2f",              // 1  0x8207A8B0
-    "Dutch  %.1f",                         // 2  0x8207A8A4
-    "Lens %.1fmm",                         // 3  0x8207A898
-    "Near  %.2f",                          // 4  0x8207A88C
-    "f / %.0f  %.1fm",                     // 5  0x8207A87C
-    "f / %.1f  %.1fm",                     // 6  0x8207A86C
-    "Near    %.1f   Far       %.1f",       // 7  0x8207A84C
-    "Falloff %.2f   Intensity %.2f",       // 8  0x8207A82C
-    "Tag  %s",                             // 9  0x8207A824
-    "PostFX %d",                           // 10 0x8207A818
-    "Overlay  %s",                         // 11 0x8207A80C
-    "Shake  %s",                           // 12 0x8207A800
-    "Ampl  %.2f",                          // 13 0x8207A7F4
-    "Freq  %.2f",                          // 14 0x8207A7E8
-    "lBox  %d",                            // 15 0x8207A7DC
-    "Sim  %d",                             // 16 0x8207A7D4
-    "Fade  %d",                            // 17 0x8207A7C8
-    "MODE: %s"                             // 18 0x8207A7BC
-};
+// The info-list read-out formats: 19 pointers in ARTIST .data 0x82F27FD0..0x82F28018, each its own object (RefreshInfoList forms the
+// address of each from its own symbol, 0x8252EA70, 0x8252EB44, 0x8252EB78). NEAR, FSTOP0, FSTOP1 and TAG are not read here.
+// PROVISIONAL NAMES: no DWARF/PS3/SDK name found (ICEController has no dump).
+const char* KPC_ICE_INFO_LOOK = "Look  %.1f, %.1f, %.1f";   // 0x82F27FD0 -> 0x8207A8C8
+const char* KPC_ICE_INFO_EYE = "Eye   %.2f, %.2f, %.2f";   // 0x82F27FD4 -> 0x8207A8B0
+const char* KPC_ICE_INFO_DUTCH = "Dutch  %.1f";   // 0x82F27FD8 -> 0x8207A8A4
+const char* KPC_ICE_INFO_LENS = "Lens %.1fmm";   // 0x82F27FDC -> 0x8207A898
+const char* KPC_ICE_INFO_NEAR = "Near  %.2f";   // 0x82F27FE0 -> 0x8207A88C
+const char* KPC_ICE_INFO_FSTOP0 = "f / %.0f  %.1fm";   // 0x82F27FE4 -> 0x8207A87C
+const char* KPC_ICE_INFO_FSTOP1 = "f / %.1f  %.1fm";   // 0x82F27FE8 -> 0x8207A86C
+const char* KPC_ICE_INFO_NEAR_FAR = "Near    %.1f   Far       %.1f";   // 0x82F27FEC -> 0x8207A84C
+const char* KPC_ICE_INFO_FALLOFF = "Falloff %.2f   Intensity %.2f";   // 0x82F27FF0 -> 0x8207A82C
+const char* KPC_ICE_INFO_TAG = "Tag  %s";   // 0x82F27FF4 -> 0x8207A824
+const char* KPC_ICE_INFO_POSTFX = "PostFX %d";   // 0x82F27FF8 -> 0x8207A818
+const char* KPC_ICE_INFO_OVERLAY = "Overlay  %s";   // 0x82F27FFC -> 0x8207A80C
+const char* KPC_ICE_INFO_SHAKE = "Shake  %s";   // 0x82F28000 -> 0x8207A800
+const char* KPC_ICE_INFO_AMPL = "Ampl  %.2f";   // 0x82F28004 -> 0x8207A7F4
+const char* KPC_ICE_INFO_FREQ = "Freq  %.2f";   // 0x82F28008 -> 0x8207A7E8
+const char* KPC_ICE_INFO_LETTERBOX = "lBox  %d";   // 0x82F2800C -> 0x8207A7DC
+const char* KPC_ICE_INFO_SIM = "Sim  %d";   // 0x82F28010 -> 0x8207A7D4
+const char* KPC_ICE_INFO_FADE = "Fade  %d";   // 0x82F28014 -> 0x8207A7C8
+const char* KPC_ICE_INFO_MODE = "MODE: %s";   // 0x82F28018 -> 0x8207A7BC
 
 // The overlay names the overlay read-out prints: three 40-byte rows in .data at ARTIST 0x82F286A0 (the same row
 // size as the info list's text cells). PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82F286A0.
@@ -196,7 +195,7 @@ void ICEController::RefreshInfoList()
 
     // Line 0: the current editor state name.
     const char* lpcStateName = lpAuthor->GetStateName(miState);
-    mInfoList.AddFormattedItem(gapcICEInfoFormats[18], lpcStateName);
+    mInfoList.AddFormattedItem(KPC_ICE_INFO_MODE, lpcStateName);
 
     // The remaining read-out lines depend on the current channel/value group.
     switch (miCurrentChannel)
@@ -208,13 +207,13 @@ void ICEController::RefreshInfoList()
             const f32 lfEyeX = lpAuthor->GetValueFloat(0);
             const f32 lfEyeY = lpAuthor->GetValueFloat(1);
             const f32 lfEyeZ = lpAuthor->GetValueFloat(2);
-            mInfoList.AddFormattedItem(gapcICEInfoFormats[0],
+            mInfoList.AddFormattedItem(KPC_ICE_INFO_LOOK,
                                        lpAuthor->GetValueFloat(3), lpAuthor->GetValueFloat(4), lpAuthor->GetValueFloat(5));
-            mInfoList.AddFormattedItem(gapcICEInfoFormats[1], lfEyeX, lfEyeY, lfEyeZ);
+            mInfoList.AddFormattedItem(KPC_ICE_INFO_EYE, lfEyeX, lfEyeY, lfEyeZ);
 
             // Element 6 is the dutch angle in turns (ARTIST scales it by 360.0f from 0x8207A938), element 9 the lens.
-            mInfoList.AddFormattedItem(gapcICEInfoFormats[2], lpAuthor->GetValueFloat(6) * 360.0f);
-            mInfoList.AddFormattedItem(gapcICEInfoFormats[3], lpAuthor->GetValueFloat(9));
+            mInfoList.AddFormattedItem(KPC_ICE_INFO_DUTCH, lpAuthor->GetValueFloat(6) * 360.0f);
+            mInfoList.AddFormattedItem(KPC_ICE_INFO_LENS, lpAuthor->GetValueFloat(9));
             break;
         }
         case 1:
@@ -229,8 +228,8 @@ void ICEController::RefreshInfoList()
         case 2:
         {
             // Two pairs of focus read-outs: near / far (elements 12, 13) and falloff / intensity (14, 15).
-            mInfoList.AddFormattedItem(gapcICEInfoFormats[7], lpAuthor->GetValueFloat(12), lpAuthor->GetValueFloat(13));
-            mInfoList.AddFormattedItem(gapcICEInfoFormats[8], lpAuthor->GetValueFloat(14), lpAuthor->GetValueFloat(15));
+            mInfoList.AddFormattedItem(KPC_ICE_INFO_NEAR_FAR, lpAuthor->GetValueFloat(12), lpAuthor->GetValueFloat(13));
+            mInfoList.AddFormattedItem(KPC_ICE_INFO_FALLOFF, lpAuthor->GetValueFloat(14), lpAuthor->GetValueFloat(15));
             break;
         }
         case 3:
@@ -241,15 +240,15 @@ void ICEController::RefreshInfoList()
             const f32 lfFrequency = lpAuthor->GetValueFloat(18);
             const u32 luShake = static_cast<u32>(mEditTake.GetValueInt(40));
             if (luShake <= 5)
-                mInfoList.AddFormattedItem(gapcICEInfoFormats[12], ICEShakeTypeNames[luShake]);
-            mInfoList.AddFormattedItem(gapcICEInfoFormats[13], lfAmplitude);
-            mInfoList.AddFormattedItem(gapcICEInfoFormats[14], lfFrequency);
+                mInfoList.AddFormattedItem(KPC_ICE_INFO_SHAKE, ICEShakeTypeNames[luShake]);
+            mInfoList.AddFormattedItem(KPC_ICE_INFO_AMPL, lfAmplitude);
+            mInfoList.AddFormattedItem(KPC_ICE_INFO_FREQ, lfFrequency);
             break;
         }
         case 4:
         {
             // Simulation flag (element 19).
-            mInfoList.AddFormattedItem(gapcICEInfoFormats[16], mEditTake.GetValueInt(19));
+            mInfoList.AddFormattedItem(KPC_ICE_INFO_SIM, mEditTake.GetValueInt(19));
             break;
         }
         case 6:
@@ -257,25 +256,25 @@ void ICEController::RefreshInfoList()
             // Overlay (element 42): one of the three named overlays; a larger value prints the first.
             const u32 luOverlay = static_cast<u32>(mEditTake.GetValueInt(42));
             const char* lpcOverlay = (luOverlay <= 2u) ? gacICEOverlayNames[luOverlay] : gacICEOverlayNames[0];
-            mInfoList.AddFormattedItem(gapcICEInfoFormats[11], lpcOverlay);
-            break;
-        }
-        case 7:
-        {
-            // Letterbox (element 20).
-            mInfoList.AddFormattedItem(gapcICEInfoFormats[15], mEditTake.GetValueInt(20));
+            mInfoList.AddFormattedItem(KPC_ICE_INFO_OVERLAY, lpcOverlay);
             break;
         }
         case 8:
         {
             // Fade (element 21).
-            mInfoList.AddFormattedItem(gapcICEInfoFormats[17], mEditTake.GetValueInt(21));
+            mInfoList.AddFormattedItem(KPC_ICE_INFO_FADE, mEditTake.GetValueInt(21));
+            break;
+        }
+        case 7:
+        {
+            // Letterbox (element 20).
+            mInfoList.AddFormattedItem(KPC_ICE_INFO_LETTERBOX, mEditTake.GetValueInt(20));
             break;
         }
         case 9:
         {
             // Post effect (element 44).
-            mInfoList.AddFormattedItem(gapcICEInfoFormats[10], mEditTake.GetValueInt(44));
+            mInfoList.AddFormattedItem(KPC_ICE_INFO_POSTFX, mEditTake.GetValueInt(44));
             break;
         }
         default:

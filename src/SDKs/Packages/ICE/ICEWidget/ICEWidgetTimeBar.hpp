@@ -111,6 +111,13 @@ namespace ICE
 
         // ARTIST expands both in ICEController::JoyHandler
         // (0x8253F0A0..0x8253F0A4, 0x8253F0D0..0x8253F10C). A mark before the first one replaces it.
+        // Both loop marks back to unset, as ARTIST's JoyHandler does three times; the stores at 0x8253F170 stay ahead of the load that
+        // follows the call site, which an expanded member gives. PROVISIONAL NAME: no DWARF/PS3/SDK name found.
+        void ClearMarks()
+        {
+            mfLoopStart = -0.1f;   // 0x8200D530
+            mfLoopEnd   = -0.1f;
+        }
         void SetMarkIn(f32 lfParameter, s32 liFrame)
         {
             mfLoopStart = lfParameter;
@@ -130,13 +137,67 @@ namespace ICE
             }
         }
 
+        // The setters ICEController::RenderBars expands. Every one that writes two or more members addresses them from the bar's
+        // own pointer (r26 / r22 / r30), the guard on the marker count and on the marker index is repeated per call, and each
+        // colour is loaded again for its second store. PROVISIONAL NAMES: no DWARF/PS3/SDK name found.
+        void AddMarker(f32 lfTime)   // ARTIST 0x82539020, 0x8253916C, 0x8253973C, 0x82539868
+        {
+            if (miNumMarkers < KI_ICE_TIMEBAR_MAX_MARKERS)
+            {
+                maMarkers[miNumMarkers].mfTime = lfTime;
+                ++miNumMarkers;
+            }
+        }
+        void SetMarkerColour(s32 liMarker, s32 liColour, const Vector4& lrColour)   // ARTIST 0x82539310, 0x82539904, 0x8253995C
+        {
+            if (liMarker < KI_ICE_TIMEBAR_MAX_MARKERS)
+                maMarkers[liMarker].maColours[liColour] = lrColour;
+        }
+        void SetMarkerKeyframe(s32 liMarker)   // ARTIST 0x82539354, 0x82539944
+        {
+            if (liMarker < KI_ICE_TIMEBAR_MAX_MARKERS)
+                maMarkers[liMarker].mbIsKeyframe = 1;
+        }
+        void SetDomain(f32 lfLo, f32 lfHi)   // ARTIST 0x82539654, 0x825397CC
+        {
+            mfDomainLo = lfLo;
+            mfDomainHi = lfHi;
+        }
+        void SetFrameNums(s32 liElement, s32 liStart, s32 liEnd, s32 liFirst, s32 liLast, s32 liCurrent)   // ARTIST 0x8253965C, 0x82539B4C
+        {
+            miFrameNumFirst        = liFirst;
+            miFrameNumLast         = liLast;
+            miFrameNumElementStart = liStart;
+            miFrameNumElementEnd   = liEnd;
+            miFrameNumCurrent      = liCurrent;
+            miFrameNumElement      = liElement;
+        }
+        void ShowFrameNums()   // ARTIST 0x82539C38, 0x82539C54, 0x82539EA0
+        {
+            mbShowFrameNum = 1;
+            mbReserved2F44 = 1;
+        }
+        void SetLoopActive(f32 lfFlag, s32 liActive)   // ARTIST 0x82539D94
+        {
+            mfSelFlagB   = lfFlag;
+            mbLoopActive = liActive;
+        }
+        void SetTangentLengths(s32 liMarker, s32 liEnd, f32 lfBottom, f32 lfTop)   // ARTIST 0x82539D54, 0x82539D7C
+        {
+            miMarkerSelA          = liMarker;
+            miMarkerSelB          = liEnd;
+            mfTangentLengthTop    = lfTop;
+            mfTangentLengthBottom = lfBottom;
+        }
+
         // ------------------------------------------------------------------
         // Format the "min:sec.ms / min:sec" caption from a (time, totalTime) pair
         // into the read-out text buffer. `lfTime` is the current time and
         // `lfTotal` the take length (both in seconds); the ICE frame rate (30) maps
-        // them to frames/ms. OWNED here.
+        // them to frames/ms. ARTIST's two calls pass 30 as a third argument (0x825396D0, 0x82539BC4), which
+        // the body leaves alone. OWNED here.
         // ------------------------------------------------------------------
-        void SetTimeInfo(f32 lfTime, f32 lfTotal);
+        void SetTimeInfo(f32 lfTime, f32 lfTotal, s32 liFrameRate);
 
         // ------------------------------------------------------------------
         // The number of decimal digits of `liNumber` (1 for zero); PS3 symbol table: ICEWidgetTimeBar::GetNumDigits(int).

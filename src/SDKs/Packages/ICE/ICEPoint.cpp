@@ -1,4 +1,5 @@
 #include "SDKs/Packages/ICE/ICEPoint.hpp"
+#include "SDKs/Packages/ICE/ICEData.hpp"   // ICE_EPSILON
 
 // ============================================================================
 // SDKs/Packages/ICE/ICEPoint.cpp
@@ -22,7 +23,6 @@
 // ============================================================================
 
 // DWARF ICEPoint.cpp:8; 0x8207AB94 == 0x3727C5AC.
-const f32 ICE_SMALL_FLOAT = 0.00001f;
 
 namespace ICE
 {
@@ -162,7 +162,7 @@ void Cubic1D::Update(f32 dt, f32 derivativeLimit, f32 secondDerivativeLimit)
         }
         // fall through
     case 1:
-        if (duration > ICE_SMALL_FLOAT)
+        if (duration > ICE_EPSILON /* ARTIST 0x8252CF24 reads 0x8207AB94 */)
         {
             const f32 interval = duration;   // DWARF ICEPoint.cpp:176
             time += dt / interval;

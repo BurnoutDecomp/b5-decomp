@@ -279,11 +279,20 @@ struct ICEAuthor
     bool        IsEndKeyState(s32 liKey) const;
 
     // --- trivial getters / range ---
-    f32  GetValueFloat(s32 liElement) const;
+    // Defined here: ARTIST's RefreshInfoList keeps the values of its earlier calls in the saved f27..f31 and sets r3 again before
+    // each call (0x8252EAC4..0x8252EB1C), what the compiler does over a callee a header defines.
+    f32  GetValueFloat(s32 liElement) const { return mEditTake.GetValueFloat(liElement); }
     s32  GetCurrentSubtakeGuid() const;
     f32  GetShuttleSpeed() const;
     void AdjustZoomRange();
-    f32  GetSubAssemRatio() const;
+    // The sub-take's length over the edit take's, 0 for a take without length. Defined here: ARTIST's JoyHandler keeps the mark in
+    // the saved f31 across its call of 0x8252B1A8 (0x8253F23C) and RenderBars expands it (0x82539DD8..0x82539E28).
+    f32  GetSubAssemRatio() const
+    {
+        if (mEditTake.GetLength() == 0.0f)
+            return 0.0f;
+        return mEditTake.GetSubTakeLength() / mEditTake.GetLength();
+    }
 
     // --- interval queries (delegators) ---
     // All four forward to the current channel of the edit take, whose own forwarders (ICEData.hpp:289..:294) are

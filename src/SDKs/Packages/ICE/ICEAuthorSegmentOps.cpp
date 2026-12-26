@@ -44,7 +44,6 @@ namespace ICE
 // The boundary-search epsilon (a fraction under one frame at 30fps): the segment
 // ops snap the current playback parameter onto the nearest interval boundary using
 // this tolerance window. The constant value is 0.0000099999997f.
-static const f32 KF_ICE_SEGMENT_EPSILON = 0.0000099999997f;
 
 // Magnitude of a parameter delta. The segment-insert nearest-boundary pick selects
 // the value when it is non-negative, otherwise its negation.
@@ -243,7 +242,7 @@ bool ICEAuthor::DeleteTakeSegment()
 // ===========================================================================
 void ICEAuthor::JumpToNextKey()
 {
-    const f32 lfParamPlusEps = mEditTake.GetParameter() + KF_ICE_SEGMENT_EPSILON;
+    const f32 lfParamPlusEps = mEditTake.GetParameter() + ICE_EPSILON;
 
     const s32 liInterval = mEditTake.GetCurrentInterval(miCurrentChannel);
     f32 lfIntervalEnd = GetIntervalEnd(liInterval);
@@ -297,7 +296,7 @@ void ICEAuthor::JumpToNextKey()
 // ===========================================================================
 void ICEAuthor::JumpToPreviousKey()
 {
-    const f32 lfParamMinusEps = mEditTake.GetParameter() - KF_ICE_SEGMENT_EPSILON;
+    const f32 lfParamMinusEps = mEditTake.GetParameter() - ICE_EPSILON;
 
     const s32 liInterval = mEditTake.GetCurrentInterval(miCurrentChannel);
     // Current-channel current-interval start (the inlined GetIntervalStart): the

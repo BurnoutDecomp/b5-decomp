@@ -77,9 +77,9 @@ void ICEController::ChangeKeyElementValue(s32 liChangeIndex)
             const u16 lu16Key = (u16)(GetIntervalKey(lu16Interval) + lbEndKey);
 
             const s32 liOldValue = mEditTake.GetValueInt(liChangeIndex, lu16Key);
-            mEditTake.SetValue(liChangeIndex, lu16Key, ICEMath::Clamp(
+            mEditTake.SetValue(liChangeIndex, lu16Key, ICEValue(ICEMath::Clamp(
                 liOldValue + (s32)ICEElementDescriptions[liChangeIndex].mfIncDecSpeed * liDirection,
-                ICEElementDescriptions[liChangeIndex].mMin.GetSignedInt(), ICEElementDescriptions[liChangeIndex].mMax.GetSignedInt()));
+                ICEElementDescriptions[liChangeIndex].mMin.GetSignedInt(), ICEElementDescriptions[liChangeIndex].mMax.GetSignedInt())));
         }
     }
 }

@@ -27,14 +27,7 @@
 // ICEController.hpp; the widget draw work is delegated to the committed widget
 // Render/Reset/SetTimeInfo APIs and ICERender.
 //
-// FLAG (ICEAuthor base): the controller IS-AN ICEAuthor and the bodies here call a
-// few ICEAuthor methods (GetCurrentSubtakeGuid / IsEndKeyState) on `this`. Until the
-// ICEAuthor base lands on the struct (see ICEController.hpp), those calls are made
-// through a static_cast<ICEAuthor*>(this) -- the controller shares the author's
-// `this`, and the author fields sit at the same offsets. FLAGged at each call site.
-//
-// The marker colours and the tables that select them are ARTIST's (see the colour constants below). FLAG: the walk over
-// the channel's intervals is still a summary of ARTIST's marker loop.
+// The marker colours and the tables that select them are ARTIST's (see the colour constants below).
 // ============================================================================
 
 #include "SDKs/Packages/ICE/ICEController.hpp"
@@ -204,335 +197,329 @@ void ICEController::Render()
 
 // ============================================================================
 // ============================================================================
-// ICEController::RenderBars
+// ICEController::RenderBars   @0x82538E18
 //
-// Fill and draw the two editor timeline bars and the read-out info list.
-//
-// Structure (per the draw path):
-//   1. Reset the main time bar.
-//   2. When the status flag is set, print the current sub-take name caption (its
-//      source depends on the editor state: the assembly source in ASSEMBLY_MARK,
-//      the live sub-take name otherwise, "Invalid"/"Not Selected" fallbacks).
-//   3. Resolve the channel to draw markers for (channel 0 when status, else the
-//      current channel), look up its marker count, and clamp the selected marker.
-//   4. Walk the channel's marker-description table; for each live marker compute its
-//      normalised time (the quantized u16 interval key * 1/65535), push it into the
-//      bar's marker slot with a style-selected colour, and flag hard-cut boundaries.
-//   5. Compute the bar's time window / domain from the take parameter + length and
-//      hand the (time,total) read-out to SetTimeInfo.
-//   6. Repeat the per-marker fill for the secondary/assembly bar.
-//   7. Refresh the read-out info list, set the per-state read-out lines, then draw
-//      the info list and both bars.
-//
-// FLAG: the marker walk is summarised; its colour selection follows ARTIST.
+// Fill and draw the two editor time bars and the read-out info list: the take captions (assembly mode), the main bar's markers
+// for the edited channel, its frame numbers and caption, the second bar's markers (channel 0, or the assembly channel in
+// assembly mode), the info list and the read-outs each editor state lights.
 // ============================================================================
 void ICEController::RenderBars()
 {
-    ICEAuthor* lpAuthor = static_cast<ICEAuthor*>(this); // is-a author
-
     const s32 liState = miState;
 
-    // (1) Clear the main bar back to its empty state.
     mTimeBar.Reset();
 
-    // (2) Status caption: the current sub-take name (+ a category line). Drawn only
-    // when the status flag (the time-bar's auxiliary read-out flag) is set.
-    if (mTimeBar.mbShowAux)
+    if (mbAssemblyMode)
     {
-        // The category sub-line (held in the sub-take source record). PLACEHOLDER:
-        // the record's name field offset is reached through the sub-take source
-        // pointer; modelled as the source's own name.
-        // FLAG: placeholder category text (source-record name-field offset inferred).
-        const char* lpcCategory = mpSubTakeSource
-            ? reinterpret_cast<const char*>(mpSubTakeSource)
-            : "";
-
-        const char* lpcName;
-        if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK)                 // 8
+        const char* lpcAssemblyName = mpAssemblyTakeData->GetName();
+        const char* lpcTakeName;
+        if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK)
         {
-            // Assembly-mark: the assembly edit-source take's name, or "Not Selected".
-            // The source is the author-base sub-take data pointer (controller +0x18).
-            // FLAG (ICEAuthor base): mpSubTakeData lives on the ICEAuthor base; reached
-            //       through the author cast until the base lands on the controller.
-            const ICETakeData* lpAssemblySource = lpAuthor->mpSubTakeData;
-            lpcName = lpAssemblySource
-                ? reinterpret_cast<const char*>(lpAssemblySource)
-                : "Not Selected";
-        }
-        else if (lpAuthor->GetCurrentSubtakeGuid() == -1)
-        {
-            lpcName = "Invalid";
+            // ARTIST compares the pointer as a signed word here (cmpwi, 0x82538E6C).
+            lpcTakeName = (s32)mpSubTakeData ? mpSubTakeData->GetName() : "Not Selected";
         }
         else
         {
-            // The live sub-take name reached through the sub-take source virtual
-            // (mpSubTakeSource). PLACEHOLDER name-field offset.
-            // FLAG: placeholder sub-take name text.
-            lpcName = mpSubTakeSource
-                ? reinterpret_cast<const char*>(mpSubTakeSource)
-                : "";
-        }
-
-        mRenderContext.ScrShadowPrintf((s32)(KF_ICE_TIMEBAR_X + 2.0f), (s32)(KF_ICE_TIMEBAR_Y - 25.0f),
-                                   16.0f, "%s", lpcName);
-        mRenderContext.ScrShadowPrintf((s32)(KF_ICE_TIMEBAR_X + 2.0f), (s32)(KF_ICE_TIMEBAR_Y + 55.0f),
-                                   16.0f, "%s", lpcCategory);
-
-        // Clear the bar's auxiliary read-out gate after the caption.
-        mTimeBar.mbShowAux = 0;
-    }
-
-    // (3) The channel to draw markers for: channel 0 while the status flag is set,
-    // otherwise the current channel.
-    const s32 liBarChannel = mTimeBar.mbShowAux ? 0 : miCurrentChannel;
-
-    const u16 lu16NumIntervals  = mEditTake.GetNumIntervals(liBarChannel);
-    u16       lu16SelectedKey   = mEditTake.GetCurrentInterval(liBarChannel);
-    if (lu16SelectedKey >= lu16NumIntervals)
-        lu16SelectedKey = 0;
-
-    // No intervals on this channel: push a single zero-time marker and skip the walk.
-    if (lu16NumIntervals == 0)
-    {
-        if (mTimeBar.miNumMarkers < KI_ICE_TIMEBAR_MAX_MARKERS)
-        {
-            mTimeBar.maMarkers[mTimeBar.miNumMarkers].mfTime = 0.0f;
-            ++mTimeBar.miNumMarkers;
-        }
-        lu16SelectedKey = 0;
-    }
-    else
-    {
-        // (4) Per-marker fill: a walk over the channel's intervals. Each interval's normalised time is the quantized
-        // key parameter * 1/65535; the box colours follow ARTIST's selection (0x825391B8..0x82539334); a hard-cut
-        // boundary flags the marker.
-
-        // The channel's interpolation element (ARTIST 0x82539044..0x825390C4, sp+0x94): the first of its key elements whose
-        // descriptor names a valid element in miCubicLinear, -1 when none does.
-        s32 liInterpElement = -1;
-        {
-            const ICEElementChannel& lrElementChannel = gaICEElementChannels[liBarChannel];
-            for (s32 liKeyElement = 0; liKeyElement < lrElementChannel.miNumKeyElements; ++liKeyElement)
-            {
-                const s32 liCubicLinear = ICEElementDescriptions[lrElementChannel.maiKeyElements[liKeyElement]].miCubicLinear;
-                if (IsElementValid(liCubicLinear))
-                {
-                    liInterpElement = liCubicLinear;
-                    break;
-                }
-            }
-        }
-
-        for (u16 lu16Interval = 0; lu16Interval < lu16NumIntervals; ++lu16Interval)
-        {
-            f32 lfTime;
-            if (lu16Interval == 0)
-            {
-                lfTime = 0.0f;
-            }
-            else if (lu16Interval < lu16NumIntervals)
-            {
-                const u16 lu16Key = mEditTake.GetIntervalKey(liBarChannel,
-                                                             (u16)(lu16Interval - 1));
-                lfTime = (f32)lu16Key * 0.000015259022f /* 0x8207AD48, 1 / 65535 */;
-            }
+            const s32 liGuid = GetCurrentSubtakeGuid();
+            if (liGuid != -1)
+                lpcTakeName = mpSubTakeSource->GetTakeData(liGuid)->GetName();
             else
-            {
-                lfTime = 1.0f;
-            }
-
-            if (mTimeBar.miNumMarkers < KI_ICE_TIMEBAR_MAX_MARKERS)
-            {
-                const s32  liSlot     = mTimeBar.miNumMarkers;
-                const bool lbSelected = (liState >= E_ICE_AUTHOR_STATE_SCRUBBER) // >= 7
-                                        && (lu16Interval == lu16SelectedKey);
-
-                ICEWidgetTimeBarMarker& lrMarker = mTimeBar.maMarkers[liSlot];
-                lrMarker.mfTime = lfTime;
-
-                // The marker's four colour vectors: [0] and [1] the fill, [2] and [3] the outline (ARTIST 0x82539318..0x82539334).
-                // The default fill is the green pair (HI when the marker is the selected key). Channel 0 fills from the space of the
-                // eye and of the look-at point, channel 2 from the raw-focus override flag.
-                const Vector4* lpFillA = lbSelected ? &BAR_FILL_DEFAULT_HI_COLOR : &BAR_FILL_DEFAULT_LO_COLOR;
-                const Vector4* lpFillB = lpFillA;
-                const Vector4* lpOutlineA = &BAR_OUTLINE_DEFAULT_COLOR;
-                const Vector4* lpOutlineB = &BAR_OUTLINE_DEFAULT_COLOR;
-                if (liInterpElement != -1)
-                {
-                    if (liBarChannel == 0)
-                    {
-                        // Elements 28 CUBIC_EYE, 29 CUBIC_LOOK, 30 SPACE_EYE, 31 SPACE_LOOK (ARTIST 0x825391D8..0x82539270).
-                        lpOutlineA = mEditTake.GetValueInt(28, lu16Interval) ? &BAR_OUTLINE_CUBIC_COLOR : &BAR_OUTLINE_LINEAR_COLOR;
-                        lpOutlineB = mEditTake.GetValueInt(29, lu16Interval) ? &BAR_OUTLINE_CUBIC_COLOR : &BAR_OUTLINE_LINEAR_COLOR;
-                        lpFillA = SpaceBarColors[mEditTake.GetValueInt(30, lu16Interval)][lbSelected];
-                        lpFillB = SpaceBarColors[mEditTake.GetValueInt(31, lu16Interval)][lbSelected];
-                    }
-                    else
-                    {
-                        lpOutlineA = mEditTake.GetValueInt(liInterpElement, lu16Interval) ? &BAR_OUTLINE_CUBIC_COLOR : &BAR_OUTLINE_LINEAR_COLOR;
-                        lpOutlineB = lpOutlineA;
-                        if (liBarChannel == 2)   // element 39 RAWFOCUS_OVERRIDE (ARTIST 0x82539298..0x825392CC)
-                        {
-                            lpFillA = OverrideBarColors[mEditTake.GetValueInt(39, lu16Interval)][lbSelected];
-                            lpFillB = lpFillA;
-                        }
-                    }
-                }
-                lrMarker.maColours[0] = *lpFillA;
-                lrMarker.maColours[1] = *lpFillB;
-                lrMarker.maColours[2] = *lpOutlineA;
-                lrMarker.maColours[3] = *lpOutlineB;
-
-                // A hard-cut interval boundary draws the keyframe sub-box (ARTIST 0x82539338: IsHardCut(interval, 1)).
-                if (mEditTake.IsHardCut(liBarChannel, lu16Interval, 1))
-                    lrMarker.mbIsKeyframe = 1;
-
-                ++mTimeBar.miNumMarkers;
-            }
+                lpcTakeName = "Invalid";
         }
+        mRenderContext.ScrShadowPrintf((s32)(KF_ICE_TIMEBAR_X + 2.0f), (s32)(KF_ICE_TIMEBAR_Y - 25.0f), 16.0f, "%s", lpcTakeName);      // 25.0f 0x82004FD8
+        mRenderContext.ScrShadowPrintf((s32)(KF_ICE_TIMEBAR_X + 2.0f), (s32)(KF_ICE_TIMEBAR_Y + 55.0f), 16.0f, "%s", lpcAssemblyName);  // 55.0f 0x8200805C
+        mTimeBar.mbShowIcon = 0;
     }
 
-    // (5) The bar's time window + domain. The take parameter is the playback param
-    // (or the sub-parameter in the assembly-edit states); the take length scales it
-    // to the read-out frame count.
-    const f32 lfBarParam = (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT          // 9
-                            || liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_PLAYING) // 10
-                           ? mEditTake.GetSubParameter()
-                           : mEditTake.GetParameter();
+    // The main bar: one marker per interval of the edited channel (channel 0 in assembly mode).
+    const s32 liChannel = mbAssemblyMode ? 0 : miCurrentChannel;
+    s32 liInterval = mEditTake.GetCurrentInterval(liChannel);
+    if (liInterval >= mEditTake.GetNumIntervals(liChannel))
+        liInterval = 0;
 
-    const ICETakeData* lpTakeData = mEditTake.GetData();
-    const f32 lfTakeLength = lpTakeData ? lpTakeData->GetLength() : 0.0f;
-
-    // The play-head normalised time of the selected key.
-    f32 lfSelectedTime;
-    if (lu16SelectedKey == 0)
-        lfSelectedTime = 0.0f;
-    else if (lu16SelectedKey < lu16NumIntervals)
-        lfSelectedTime = (f32)mEditTake.GetIntervalKey(liBarChannel, lu16SelectedKey)
-                         * 0.000015259022f /* 0x8207AD48, 1 / 65535 */;
-    else
-        lfSelectedTime = 1.0f;
-    (void)lfSelectedTime;
-
-    // Hand the (current-time, total-time) read-out to the main bar.
-    mTimeBar.SetTimeInfo(lfBarParam, lfTakeLength * 30.0f + 0.0005f);
-
-    // (6) The secondary / assembly bar: Reset + the same per-marker fill (channel 10
-    // = the assembly channel in the assembly-edit states, else channel 0).
-    mTimeBar2.Reset();
-    const s32 liSecondChannel = (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_PLAYING)
-                                ? 10 : 0;
-    const u16 lu16Num2 = mEditTake.GetNumIntervals(liSecondChannel);
-    if (lu16Num2 == 0)
+    if (mEditTake.GetNumIntervals(liChannel) == 0)
     {
-        if (mTimeBar2.miNumMarkers < KI_ICE_TIMEBAR_MAX_MARKERS)
-        {
-            mTimeBar2.maMarkers[mTimeBar2.miNumMarkers].mfTime = 0.0f;
-            ++mTimeBar2.miNumMarkers;
-        }
-        if (liSecondChannel == 10)
-        {
-            // ARTIST 0x82539774..0x825397A8: the assembly channel's first marker takes the no-take fill and the assembly outline.
-            ICEWidgetTimeBarMarker& lrFirstMarker = mTimeBar2.maMarkers[0];
-            lrFirstMarker.maColours[2] = BAR_ASSEMBLY_OUTLINE_COLOR;
-            lrFirstMarker.maColours[3] = BAR_ASSEMBLY_OUTLINE_COLOR;
-            lrFirstMarker.maColours[0] = BAR_ASSEMBLY_NO_TAKE_COLOR;
-            lrFirstMarker.maColours[1] = BAR_ASSEMBLY_NO_TAKE_COLOR;
-        }
+        mTimeBar.AddMarker(0.0f);
+        liInterval = 0;
     }
     else
     {
-        for (u16 lu16Interval = 0; lu16Interval < lu16Num2; ++lu16Interval)
+        // The interpolation element of the channel: the first its key elements name (ARTIST 0x82539054..0x825390C0).
+        s32 liCubicLinear = -1;
+        const ICEElementChannel& lrChannel = gaICEElementChannels[liChannel];
+        for (s32 liKeyElement = 0; liKeyElement < lrChannel.miNumKeyElements; ++liKeyElement)
         {
-            if (mTimeBar2.miNumMarkers >= KI_ICE_TIMEBAR_MAX_MARKERS)
+            const s32 liElement = lrChannel.maiKeyElements[liKeyElement];
+            if (IsElementValid(ICEElementDescriptions[liElement].miCubicLinear))
+            {
+                liCubicLinear = ICEElementDescriptions[liElement].miCubicLinear;
                 break;
-            const f32 lfTime = (lu16Interval == 0)
-                ? 0.0f
-                : (f32)mEditTake.GetIntervalKey(liSecondChannel,
-                                                (u16)(lu16Interval - 1)) * 0.000015259022f /* 0x8207AD48, 1 / 65535 */;
-            ICEWidgetTimeBarMarker& lrMarker2 = mTimeBar2.maMarkers[mTimeBar2.miNumMarkers];
-            lrMarker2.mfTime = lfTime;
-            if (liSecondChannel == 10)
+            }
+        }
+        for (s32 li = 0; li < mEditTake.GetNumIntervals(liChannel); ++li)
+        {
+            mTimeBar.AddMarker(mEditTake.GetIntervalStart(liChannel, (u16)li));
+
+            const u8 lu8Selected = (liState >= E_ICE_AUTHOR_STATE_SCRUBBER && li == liInterval) ? 1 : 0;
+            const Vector4* lpFillTop;
+            const Vector4* lpFillBottom;
+            const Vector4* lpOutlineTop;
+            const Vector4* lpOutlineBottom;
+            if (liCubicLinear != -1)
             {
-                // ARTIST 0x82539954..0x825399BC: the assembly outline, and the has-take or no-take fill by element 47 at the key.
-                lrMarker2.maColours[2] = BAR_ASSEMBLY_OUTLINE_COLOR;
-                lrMarker2.maColours[3] = BAR_ASSEMBLY_OUTLINE_COLOR;
-                const Vector4& lrTakeFill = mEditTake.GetValueInt(47, lu16Interval) ? BAR_ASSEMBLY_HAS_TAKE_COLOR : BAR_ASSEMBLY_NO_TAKE_COLOR;
-                lrMarker2.maColours[0] = lrTakeFill;
-                lrMarker2.maColours[1] = lrTakeFill;
+                if (liChannel == 0)
+                {
+                    // Elements 28 CUBIC_EYE, 29 CUBIC_LOOK, 30 SPACE_EYE, 31 SPACE_LOOK (ARTIST 0x825391D8..0x82539270).
+                    lpOutlineTop    = mEditTake.GetValueInt(28, (u16)li) ? &BAR_OUTLINE_CUBIC_COLOR : &BAR_OUTLINE_LINEAR_COLOR;
+                    lpOutlineBottom = mEditTake.GetValueInt(29, (u16)li) ? &BAR_OUTLINE_CUBIC_COLOR : &BAR_OUTLINE_LINEAR_COLOR;
+                    lpFillTop    = SpaceBarColors[mEditTake.GetValueInt(30, (u16)li)][lu8Selected ? 1 : 0];
+                    lpFillBottom = SpaceBarColors[mEditTake.GetValueInt(31, (u16)li)][lu8Selected ? 1 : 0];
+                }
+                else if (liChannel == 2)
+                {
+                    lpOutlineTop = lpOutlineBottom = mEditTake.GetValueInt(liCubicLinear, (u16)li) ? &BAR_OUTLINE_CUBIC_COLOR : &BAR_OUTLINE_LINEAR_COLOR;
+                    // Element 39 RAWFOCUS_OVERRIDE (ARTIST 0x82539298..0x825392CC).
+                    lpFillTop = lpFillBottom = OverrideBarColors[mEditTake.GetValueInt(39, (u16)li)][lu8Selected ? 1 : 0];
+                }
+                else
+                {
+                    lpOutlineTop = lpOutlineBottom = mEditTake.GetValueInt(liCubicLinear, (u16)li) ? &BAR_OUTLINE_CUBIC_COLOR : &BAR_OUTLINE_LINEAR_COLOR;
+                    lpFillTop = lpFillBottom = lu8Selected ? &BAR_FILL_DEFAULT_HI_COLOR : &BAR_FILL_DEFAULT_LO_COLOR;
+                }
             }
             else
             {
-                // ARTIST 0x825398B8..0x8253994C: channel 0 fills from the eye and look-at spaces and flags its hard cuts.
-                const bool lbSelected = (liState >= E_ICE_AUTHOR_STATE_SCRUBBER) // >= 7
-                                        && (lu16Interval == mEditTake.GetCurrentInterval(liSecondChannel));
-                lrMarker2.maColours[0] = *SpaceBarColors[mEditTake.GetValueInt(30, lu16Interval)][lbSelected];
-                lrMarker2.maColours[1] = *SpaceBarColors[mEditTake.GetValueInt(31, lu16Interval)][lbSelected];
-                if (mEditTake.IsHardCut(liSecondChannel, lu16Interval, 1))
-                    lrMarker2.mbIsKeyframe = 1;
+                lpOutlineTop = lpOutlineBottom = &BAR_OUTLINE_DEFAULT_COLOR;
+                lpFillTop = lpFillBottom = lu8Selected ? &BAR_FILL_DEFAULT_HI_COLOR : &BAR_FILL_DEFAULT_LO_COLOR;
             }
-            ++mTimeBar2.miNumMarkers;
+            mTimeBar.SetMarkerColour(li, 2, *lpOutlineTop);
+            mTimeBar.SetMarkerColour(li, 3, *lpOutlineBottom);
+            mTimeBar.SetMarkerColour(li, 0, *lpFillTop);
+            mTimeBar.SetMarkerColour(li, 1, *lpFillBottom);
+            if (mEditTake.IsHardCut(liChannel, (u16)li, 1))
+                mTimeBar.SetMarkerKeyframe(li);
         }
     }
-    if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT)                     // 9
-        mTimeBar2.SetTimeInfo(mEditTake.GetParameter(), lfTakeLength * 30.0f);
 
-    // (7) Refresh + draw the read-outs and both bars.
+    f32 lfParameter;
+    if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT || liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_PLAYING)
+        lfParameter = mEditTake.GetSubParameter();
+    else
+        lfParameter = mEditTake.GetParameter();
+    mTimeBar.mfScreenLeft = lfParameter;
+
+    f32 lfIntervalStart = mEditTake.GetIntervalStart(liChannel, (u16)liInterval);
+    f32 lfIntervalEnd   = mEditTake.GetIntervalEnd(liChannel, (u16)liInterval);
+    // Frames at 30 a second (0x82004F5C) with the bias 0.0005 (0x82029250), here and for the second bar.
+    f32 lfRangeLo, lfRangeHi;
+    s32 liCurrentFrame, liFirstFrame, liLastFrame, liStartFrame, liEndFrame;
+    if (mbAssemblyMode)
+    {
+        lfRangeLo = mfZoomLo;
+        lfRangeHi = mfZoomHi;
+        liCurrentFrame = (s32)(mEditTake.GetSubTakeLength() * lfParameter * 30.0f + 0.00050000002f);
+        liFirstFrame   = (s32)(mEditTake.GetSubTakeLength() * lfRangeLo * 30.0f + 0.00050000002f);
+        liLastFrame    = (s32)(mEditTake.GetSubTakeLength() * lfRangeHi * 30.0f + 0.00050000002f);
+        liStartFrame   = (s32)(mEditTake.GetSubTakeLength() * lfIntervalStart * 30.0f + 0.00050000002f);
+        liEndFrame     = (s32)(mEditTake.GetSubTakeLength() * lfIntervalEnd * 30.0f + 0.00050000002f);
+    }
+    else
+    {
+        lfRangeLo = mfRangeLo;
+        lfRangeHi = mfRangeHi;
+        liCurrentFrame = (s32)(mEditTake.GetLength() * lfParameter * 30.0f + 0.00050000002f);
+        liFirstFrame   = (s32)(mEditTake.GetLength() * lfRangeLo * 30.0f + 0.00050000002f);
+        liLastFrame    = (s32)(mEditTake.GetLength() * lfRangeHi * 30.0f + 0.00050000002f);
+        liStartFrame   = (s32)(mEditTake.GetLength() * lfIntervalStart * 30.0f + 0.00050000002f);
+        liEndFrame     = (s32)(mEditTake.GetLength() * lfIntervalEnd * 30.0f + 0.00050000002f);
+    }
+    mTimeBar.SetDomain(lfRangeLo, lfRangeHi);
+    mTimeBar.SetFrameNums(liInterval, liStartFrame, liEndFrame, liFirstFrame, liLastFrame, liCurrentFrame);
+    mTimeBar.mfAuxValueA = mfBarFade;
+    const f32 lfLength = mbAssemblyMode ? mEditTake.GetSubTakeLength() : mEditTake.GetLength();
+    mTimeBar.mfAuxValueB = mEditTake.GetLength() * ((lfParameter - mfCursorParam) / mpMenuB->GetTimestep());
+    mTimeBar.SetTimeInfo(lfParameter, lfLength, 30);
+
+    // The second bar: channel 0, or the assembly channel in assembly mode.
+    mTimeBar2.Reset();
+    const s32 liChannel2 = mbAssemblyMode ? KI_ICE_ASSEMBLY_CHANNEL : 0;
+    s32 liInterval2 = mEditTake.GetCurrentInterval(liChannel2);
+    if (liInterval2 >= mEditTake.GetNumIntervals(liChannel2))
+        liInterval2 = 0;
+
+    if (mEditTake.GetNumIntervals(liChannel2) == 0)
+    {
+        mTimeBar2.AddMarker(0.0f);
+        if (liChannel2 == KI_ICE_ASSEMBLY_CHANNEL)
+        {
+            mTimeBar2.SetMarkerColour(0, 2, BAR_ASSEMBLY_OUTLINE_COLOR);
+            mTimeBar2.SetMarkerColour(0, 3, BAR_ASSEMBLY_OUTLINE_COLOR);
+            mTimeBar2.SetMarkerColour(0, 0, BAR_ASSEMBLY_NO_TAKE_COLOR);
+            mTimeBar2.SetMarkerColour(0, 1, BAR_ASSEMBLY_NO_TAKE_COLOR);
+        }
+    }
+    else
+    {
+        for (s32 li = 0; li < mEditTake.GetNumIntervals(liChannel2); ++li)
+        {
+            mTimeBar2.AddMarker(mEditTake.GetIntervalStart(liChannel2, (u16)li));
+
+            const u8 lu8Selected = (liState >= E_ICE_AUTHOR_STATE_SCRUBBER && li == mEditTake.GetCurrentInterval(liChannel2)) ? 1 : 0;
+            if (liChannel2 == 0)
+            {
+                const Vector4* lpFillTop    = SpaceBarColors[mEditTake.GetValueInt(30, (u16)li)][lu8Selected ? 1 : 0];
+                const Vector4* lpFillBottom = SpaceBarColors[mEditTake.GetValueInt(31, (u16)li)][lu8Selected ? 1 : 0];
+                mTimeBar2.SetMarkerColour(li, 0, *lpFillTop);
+                mTimeBar2.SetMarkerColour(li, 1, *lpFillBottom);
+                if (mEditTake.IsHardCut(0, (u16)li, 1))
+                    mTimeBar2.SetMarkerKeyframe(li);
+            }
+            else if (liChannel2 == KI_ICE_ASSEMBLY_CHANNEL)
+            {
+                mTimeBar2.SetMarkerColour(li, 2, BAR_ASSEMBLY_OUTLINE_COLOR);
+                mTimeBar2.SetMarkerColour(li, 3, BAR_ASSEMBLY_OUTLINE_COLOR);
+                if (mEditTake.GetValueInt(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, (u16)li))
+                {
+                    mTimeBar2.SetMarkerColour(li, 0, BAR_ASSEMBLY_HAS_TAKE_COLOR);
+                    mTimeBar2.SetMarkerColour(li, 1, BAR_ASSEMBLY_HAS_TAKE_COLOR);
+                }
+                else
+                {
+                    mTimeBar2.SetMarkerColour(li, 0, BAR_ASSEMBLY_NO_TAKE_COLOR);
+                    mTimeBar2.SetMarkerColour(li, 1, BAR_ASSEMBLY_NO_TAKE_COLOR);
+                }
+            }
+        }
+    }
+
+    lfParameter = mEditTake.GetParameter();
+    lfRangeLo = mfRangeLo;
+    lfRangeHi = mfRangeHi;
+    mTimeBar2.mfScreenLeft = lfParameter;
+    mTimeBar2.SetDomain(lfRangeLo, lfRangeHi);
+    lfIntervalStart = mEditTake.GetIntervalStart(liChannel2, (u16)liInterval2);
+    lfIntervalEnd   = mEditTake.GetIntervalEnd(liChannel2, (u16)liInterval2);
+    liCurrentFrame = (s32)(mEditTake.GetLength() * lfParameter * 30.0f + 0.00050000002f);
+    liFirstFrame   = (s32)(mEditTake.GetLength() * lfRangeLo * 30.0f + 0.00050000002f);
+    liLastFrame    = (s32)(mEditTake.GetLength() * lfRangeHi * 30.0f + 0.00050000002f);
+    liStartFrame   = (s32)(mEditTake.GetLength() * lfIntervalStart * 30.0f + 0.00050000002f);
+    liEndFrame     = (s32)(mEditTake.GetLength() * lfIntervalEnd * 30.0f + 0.00050000002f);
+    mTimeBar2.SetFrameNums(liInterval2, liStartFrame, liEndFrame, liFirstFrame, liLastFrame, liCurrentFrame);
+
+    if (miState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT)
+    {
+        mTimeBar.mfAuxValueB = mEditTake.GetLength() * ((lfParameter - mfCursorParam) / mpMenuB->GetTimestep());
+        mTimeBar.SetTimeInfo(lfParameter, mEditTake.GetLength(), 30);
+    }
+
     RefreshInfoList();
 
-    // Per-state read-out line flags. Each editor state lights a different combination
-    // of the time-bar / info-list read-out flags (the play head, the selection span,
-    // the loop markers). The flag combinations are reconstructed from the draw path;
-    // the individual read-out scratch fields they set are the time-bar's named flags.
+    // What each editor state shows.
     switch (liState)
     {
-    case E_ICE_AUTHOR_STATE_PLAYING_ANIMATION:                          // 5
-    case E_ICE_AUTHOR_STATE_SCRUBBER:                                   // 7
-        mTimeBar.mbHasSelection = 1;
-        mTimeBar.mbShowIcon     = 1;
+    case E_ICE_AUTHOR_STATE_PLAYING_ANIMATION:
+    case E_ICE_AUTHOR_STATE_SCRUBBER:
+        mTimeBar.mfTrackFlagA = 1.0f;
+        mTimeBar.ShowFrameNums();
+        mTimeBar.mbShowTimeInfo = 1;
+        if (liState == E_ICE_AUTHOR_STATE_SCRUBBER)
+            mTimeBar.mbShowAux = 1;
+        else
+            mTimeBar.mbReserved2F18 = 1;
+        mTimeBar2.mfTrackFlagA = 1.0f;
+        mTimeBar2.ShowFrameNums();
+        mInfoList.Render(&mRenderContext);
         break;
-    case E_ICE_AUTHOR_STATE_ASSEMBLY_MARK:                              // 8
-        mTimeBar.mbHasSelection = 1;
-        mTimeBar.mbShowIcon     = 1;
-        break;
-    case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT:                              // 9
-    case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_PLAYING:                      // 10
-        mTimeBar.mbHasSelection = 1;
-        mTimeBar.mbShowIcon     = 1;
-        // The assembly read-out additionally checks element 47 (the assembly-loop
-        // flag) to decide whether the loop marker is shown.
-        if (mEditTake.GetValueInt(47) != 0)
-            mTimeBar.mbHasSelection = 1;
-        break;
-    case E_ICE_AUTHOR_STATE_INTERVAL_SETTINGS:                          // 11
-        mTimeBar.mbShowIcon = 1;
-        break;
-    case E_ICE_AUTHOR_STATE_START_KEY_SELECTED:                        // 12
-    case E_ICE_AUTHOR_STATE_END_KEY_SELECTED:                          // 13
-        mTimeBar.mbShowIcon = 1;
-        // The key-selected read-out marks the selected key and the end-edge flag.
+
+    case E_ICE_AUTHOR_STATE_START_KEY_SELECTED:
+    case E_ICE_AUTHOR_STATE_END_KEY_SELECTED:
+    {
+        mTimeBar.mfTrackFlagA = 1.0f;
+        mTimeBar.mbReserved2F44 = 1;
+        mTimeBar2.mfTrackFlagA = 1.0f;
+        mTimeBar.mbShowTimeInfo = 1;
+        mTimeBar2.ShowFrameNums();
+        const s32 liEditChannel = miCurrentChannel;
+        const s32 liEnd = IsEndKeyState(-1);
+        // The tangent element of the channel, found the same way (ARTIST 0x82539CCC..0x82539D38).
+        s32 liTangentScale = -1;
+        const ICEElementChannel& lrChannel = gaICEElementChannels[liEditChannel];
+        for (s32 liKeyElement = 0; liKeyElement < lrChannel.miNumKeyElements; ++liKeyElement)
         {
-            const s32 liEndEdge = IsEndKeyState(-1);
-            mTimeBar.miMarkerSelA = (s32)lu16SelectedKey;
-            mTimeBar.miMarkerSelB = liEndEdge;
+            const s32 liElement = lrChannel.maiKeyElements[liKeyElement];
+            if (IsElementValid(ICEElementDescriptions[liElement].miTangentScale))
+            {
+                liTangentScale = ICEElementDescriptions[liElement].miTangentScale;
+                break;
+            }
         }
-        break;
-    case E_ICE_AUTHOR_STATE_EDIT_START_KEY:                            // 14
-    case E_ICE_AUTHOR_STATE_EDIT_END_KEY:                              // 15
-        mTimeBar.mfSelFlagB    = 1.0f;
-        mTimeBar.mbLoopActive  = (liState == E_ICE_AUTHOR_STATE_EDIT_END_KEY) ? 1 : 0;
-        mTimeBar.mbShowIcon    = 1;
-        break;
-    case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_START:                       // 17
-    case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END:                         // 18
-        mTimeBar.mbHasSelection = 1;
-        mTimeBar.mbShowIcon     = 1;
-        break;
-    default:
+        if (liTangentScale != -1)
+        {
+            // The two tangent lengths of the eye and of the look-at point (elements 7 and 8), or the channel's one.
+            if (liEditChannel == 0)
+                mTimeBar.SetTangentLengths(liInterval2, liEnd, ElementValueCache()[8], ElementValueCache()[7]);
+            else
+                mTimeBar.SetTangentLengths(liInterval2, liEnd, -1.0f, ElementValueCache()[liTangentScale]);
+        }
+        mInfoList.Render(&mRenderContext);
         break;
     }
 
-    mInfoList.Render(&mRenderContext);
+    case E_ICE_AUTHOR_STATE_EDIT_START_KEY:
+    case E_ICE_AUTHOR_STATE_EDIT_END_KEY:
+        mTimeBar.SetLoopActive(1.0f, liState != E_ICE_AUTHOR_STATE_EDIT_START_KEY);
+        mTimeBar.mbReserved2F44 = 1;
+        mTimeBar.mbShowTimeInfo = 1;
+        mTimeBar2.ShowFrameNums();
+        mInfoList.Render(&mRenderContext);
+        break;
+
+    case E_ICE_AUTHOR_STATE_INTERVAL_SETTINGS:
+        mTimeBar.mbShowTimeInfo = 1;
+        mInfoList.Render(&mRenderContext);
+        break;
+
+    case E_ICE_AUTHOR_STATE_ASSEMBLY_MARK:
+        mTimeBar.mfTrackFlagA = 1.0f;
+        mTimeBar.ShowFrameNums();
+        mTimeBar.mbShowAux = 1;
+        mTimeBar.mbShowTimeInfo = 1;
+        mTimeBar2.ShowFrameNums();
+        mTimeBar2.mbHasSelection = 1;
+        mInfoList.Render(&mRenderContext);
+        break;
+
+    case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT:
+    case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_PLAYING:
+        mTimeBar2.mfBarLength = (mfMarkOut - mfMarkIn) * GetSubAssemRatio();
+        mTimeBar.ShowFrameNums();
+        if (mEditTake.GetValueInt(KI_ICE_ELEMENT_CONTAINS_SUBTAKE))
+            mTimeBar.mfTrackFlagA = 1.0f;
+        else
+            mTimeBar.mbReserved2F44 = 0;
+        mTimeBar.mbShowTimeInfo = 1;
+        if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT)
+            mTimeBar.mbShowAux = 1;
+        else
+            mTimeBar.mbReserved2F18 = 1;
+        mTimeBar2.mfTrackFlagA = 1.0f;
+        mTimeBar2.ShowFrameNums();
+        mTimeBar2.mbHasSelection = 1;
+        mInfoList.Render(&mRenderContext);
+        break;
+
+    case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_START:
+    case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END:
+        mTimeBar.mfTrackFlagA = 1.0f;
+        mTimeBar.mbReserved2F44 = 1;
+        mTimeBar2.mfTrackFlagA = 1.0f;
+        mTimeBar.mbShowTimeInfo = 1;
+        mTimeBar2.ShowFrameNums();
+        mTimeBar2.mbHasSelection = 1;
+        mInfoList.Render(&mRenderContext);
+        break;
+    }
+
     mTimeBar.Render(&mRenderContext);
     mTimeBar2.Render(&mRenderContext);
 }

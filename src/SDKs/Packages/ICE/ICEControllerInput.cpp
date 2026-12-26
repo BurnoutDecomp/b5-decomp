@@ -205,7 +205,17 @@ void ICEController::JoyHandler()
                                     }
                                     else
                                     {
-                                        luNewValue = ICEMath::SignedMod(luOldValue + liStep, ICEElementDescriptions[liElement].miTokens);
+                                        // The wrap is written out here: ARTIST adds the token count first in the loop (add r11, r10, r11 at 0x8253E78C), the order
+                                        // of a value read from the table and not of ICEMath::SignedMod's second parameter.
+                                        s32 liValue = luOldValue + liStep;
+                                        if (ICEElementDescriptions[liElement].miTokens > 0)
+                                        {
+                                            while (liValue < 0)
+                                                liValue += ICEElementDescriptions[liElement].miTokens;
+                                            luNewValue = liValue % ICEElementDescriptions[liElement].miTokens;
+                                        }
+                                        else
+                                            luNewValue = 0;
                                     }
 
                                     // A changed value needs its interval cut off from the neighbours.
@@ -225,7 +235,7 @@ void ICEController::JoyHandler()
                                 else if (liElement == 33)
                                     SwitchLookSpace(mEditTake.GetCurrentInterval(0), mEditTake.GetValueInt(31), luNewValue);
 
-                                mEditTake.SetValue(liElement, mEditTake.GetCurrentInterval(miCurrentChannel), luNewValue);
+                                mEditTake.SetValue(liElement, mEditTake.GetCurrentInterval(miCurrentChannel), ICEValue(luNewValue));
                                 RefreshIntervalMenu();
                             }
                             break;
@@ -351,7 +361,7 @@ void ICEController::JoyHandler()
                 case E_ICE_AUTHOR_STATE_START_KEY_SELECTED:
                 case E_ICE_AUTHOR_STATE_END_KEY_SELECTED:
                 {
-                    const s32 liWhichEnd = liState != E_ICE_AUTHOR_STATE_START_KEY_SELECTED;
+                    const s32 liWhichEnd = E_ICE_AUTHOR_STATE_START_KEY_SELECTED != liState;
                     switch (lAction.ID())
                     {
                         case E_ICE_ACTION_PREV_KEY:
@@ -428,8 +438,7 @@ void ICEController::JoyHandler()
                         case E_ICE_ACTION_BACK:
                             if ((mTimeBar.mfLoopStart >= 0.0f ? true : false) || (mTimeBar.mfLoopEnd >= 0.0f ? true : false))
                             {
-                                mTimeBar.mfLoopStart = -0.1f;
-                                mTimeBar.mfLoopEnd = -0.1f;
+                                mTimeBar.ClearMarks();
                             }
                             else
                             {
@@ -444,8 +453,7 @@ void ICEController::JoyHandler()
                             if ((mTimeBar.mfLoopStart >= 0.0f ? true : false) && (mTimeBar.mfLoopEnd >= 0.0f ? true : false))
                             {
                                 // Both marks set: start over.
-                                mTimeBar.mfLoopStart = -0.1f;
-                                mTimeBar.mfLoopEnd = -0.1f;
+                                mTimeBar.ClearMarks();
                                 mfMarkIn = -1.0f;
                                 mfMarkOut = -1.0f;
                                 mTimeBar.SetMarkIn(lfParameter, liFrame);
@@ -462,12 +470,6 @@ void ICEController::JoyHandler()
                             }
                             break;
                         }
-                        case E_ICE_ACTION_PASTE:
-                            ResetJoyVelocities();
-                            SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT);
-                            mTimeBar.mfLoopStart = -0.1f;
-                            mTimeBar.mfLoopEnd = -0.1f;
-                            break;
                         case E_ICE_ACTION_TOGGLE_UI:
                             miShowUi = !miShowUi;
                             break;
@@ -476,6 +478,11 @@ void ICEController::JoyHandler()
                             break;
                         case E_ICE_ACTION_NEXT_KEY:
                             JumpToNextKey();
+                            break;
+                        case E_ICE_ACTION_PASTE:
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT);
+                            mTimeBar.ClearMarks();
                             break;
                     }
                     break;
@@ -500,6 +507,15 @@ void ICEController::JoyHandler()
                         case E_ICE_ACTION_DOWN:
                             DeleteTakeSegment();
                             break;
+                        case E_ICE_ACTION_TOGGLE_UI:
+                            miShowUi = !miShowUi;
+                            break;
+                        case E_ICE_ACTION_PREV_KEY:
+                            JumpToPreviousKey();
+                            break;
+                        case E_ICE_ACTION_NEXT_KEY:
+                            JumpToNextKey();
+                            break;
                         case E_ICE_ACTION_PASTE:
                             ResetJoyVelocities();
                             SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_MARK);
@@ -521,15 +537,6 @@ void ICEController::JoyHandler()
                                 ResetJoyVelocities();
                                 SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END);
                             }
-                            break;
-                        case E_ICE_ACTION_TOGGLE_UI:
-                            miShowUi = !miShowUi;
-                            break;
-                        case E_ICE_ACTION_PREV_KEY:
-                            JumpToPreviousKey();
-                            break;
-                        case E_ICE_ACTION_NEXT_KEY:
-                            JumpToNextKey();
                             break;
                     }
                     break;

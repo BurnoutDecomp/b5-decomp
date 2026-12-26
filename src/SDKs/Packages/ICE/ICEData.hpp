@@ -82,7 +82,7 @@ static const u16 ICE_INVALID_INTERVAL     = 65535;
 static const u16 ICE_MAX_EDIT_KEYS        = 100;
 static const u16 ICE_MAX_EDIT_INTERVALS   = 99;
 static const u32 ICE_MAX_UNDO_SIZE        = 102400;
-extern const f32 ICE_EPSILON;
+const f32 ICE_EPSILON = 1.0e-5f;   // 0x8207AB94; DWARF ICE::ICE_EPSILON
 extern const f32 ICE_DATA_SMALL_FLOAT;
 static const s32 ICE_GROUP_NAME_LENGTH       = 128;
 static const s32 ICE_SHORT_GROUP_NAME_LENGTH = 4;
@@ -272,7 +272,7 @@ public:
     bool IsNewSubTakeThisFrame() const     { return mbNewSubTakeThisFrame; }
     // The take pointer is guarded (0 == mpTakeData ? 0.0f : ...); ARTIST inlines the guard into
     // GetSubAssemRatio (0x8252B1AC..0x8252B1B8, 0x8252B1E0..0x8252B1EC).
-    f32  GetLength() const                 { if (0 == mpTakeData) return 0.0f; return mpTakeData->GetLength(); }
+    f32  GetLength() const                 { return (0 == mpTakeData) ? 0.0f : mpTakeData->mfLength; }
 
     // --- DECLARE-ONLY (data binding / parameter & sub-take setup; bodies elsewhere) ---
     void SetData(ICETakeData* lpTakeData, f32 lfParameter);
@@ -287,7 +287,7 @@ public:
     // Inlined into ICEAuthor::ChangeAssemTakeLength (0x8252E304..0x8252E310).
     void SetLength(f32 lfLength) { if (0 != mpTakeData) mpTakeData->SetLength(lfLength); }
     // ARTIST 8252B1C8..8252B1E0 and 8253F01C..8253F038 inline this null guard.
-    f32  GetSubTakeLength() const { return (0 == mpSubTakeData) ? 0.0f : mpSubTakeData->GetLength(); }
+    f32  GetSubTakeLength() const { return (0 == mpSubTakeData) ? 0.0f : mpSubTakeData->mfLength; }
 
     // --- DECLARE-ONLY (value queries; bodies elsewhere) ---
     ICEValue GetValue(s32 liChannel, u16 lu16Key) const;

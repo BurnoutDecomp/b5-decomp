@@ -83,14 +83,12 @@ namespace ICE
 // the `size > ICE_EPSILON` assert in the private ICETake::SetParameter @0x82530668
 // (ICEData.cpp:2473), JumpToPreviousKey and ICEAuthor::DeleteTakeSegment.
 // -----------------------------------------------------------------------------
-extern const f32 ICE_EPSILON;
-const f32 ICE_EPSILON = 1.0e-5f;   // X360 flt_8207AB94
 
 // eICE_NUM_CHANNELS == 12 (see docs/ICEData.md ICEChannels). The 12 channel names, in
 // channel order, seeded into the per-channel index records by InitICEDescriptions loop 1.
 // (A .rodata string list.)
 static const s32 eICE_NUM_CHANNELS = 12;
-static const char* const KAPC_ICE_CHANNEL_NAMES[eICE_NUM_CHANNELS] =
+static const char* KAPC_ICE_CHANNEL_NAMES[eICE_NUM_CHANNELS] =
 {
     "MAIN", "BLEND", "RAWFOCUS", "SHAKE", "TIME", "TAG",
     "OVERLAY", "LETTERBOX", "FADE", "POSTFX", "ASSEMBLY", "SHAKE_DATA"
@@ -1719,9 +1717,8 @@ ICEValue ICETake::GetValue(s32 liElementNumber, u16 lu16Index) const
 // ---------------------------------------------------------------------------
 void ICETake::SetValue(s32 liChannel, u16 lu16Key, ICEValue lValue)
 {
-    static const char KAC_ICE_DATA_ARTIST_PATH[] = "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp";
     CGS_ASSERT_AT(liChannel < eICE_NUM_ELEMENTS,
-        "liElementNumber < eICE_NUM_ELEMENTS", KAC_ICE_DATA_ARTIST_PATH, 865);
+        "liElementNumber < eICE_NUM_ELEMENTS", CGS_ARTIST_FILE_ICEDATA_CPP, 865);
 
     const ICEElementDescription& lrDesc = ICEElementDescriptions[liChannel];
     const ICEChannel& lrChannel = mChannels[lrDesc.miChannelNumber];
@@ -1730,7 +1727,7 @@ void ICETake::SetValue(s32 liChannel, u16 lu16Key, ICEValue lValue)
     const bool lbIsKey = liChannel < 28;
     CGS_ASSERT_AT(lu16Key < (lbIsKey ? lrChannel.GetNumKeys() : lrChannel.GetNumIntervals()),
         "lu16Index < ( lbIsKey ? lChannel.GetNumKeys() : lChannel.GetNumIntervals())",
-        KAC_ICE_DATA_ARTIST_PATH, 870);
+        CGS_ARTIST_FILE_ICEDATA_CPP, 870);
 
     lrDesc.SetValue(mpElementData[liChannel], lu16Key, lValue);
 }

@@ -194,10 +194,7 @@ bool ICEAuthor::IsEndKeyState(s32 liKey) const
 // directly with the raw element index -- NOT the element's description channel
 // number, which drives a different (per-channel) table.
 // ---------------------------------------------------------------------------
-f32 ICEAuthor::GetValueFloat(s32 liElement) const
-{
-    return mEditTake.GetValueFloat(liElement);
-}
+// GetValueFloat is defined in ICEAuthor.hpp.
 
 // ---------------------------------------------------------------------------
 // GetCurrentSubtakeGuid
@@ -259,22 +256,6 @@ f32 ICEAuthor::GetShuttleSpeed() const
         return (lpfWindow[1] - lpfWindow[0]) / mEditTake.GetLength();
     }
     return 1.0f;
-}
-
-// ---------------------------------------------------------------------------
-// GetSubAssemRatio
-//
-// Ratio of the sub-take parameter span to the edit-take length -- 0 when there is
-// no take or a zero-length take. (mEditTake.GetSubParameter scaled by the sub-take
-// length over the edit take length, as the runtime reads the two takes' lengths.)
-// ---------------------------------------------------------------------------
-f32 ICEAuthor::GetSubAssemRatio() const
-{
-    if (mEditTake.GetLength() != 0.0f)
-    {
-        return mEditTake.GetSubTakeLength() / mEditTake.GetLength();
-    }
-    return 0.0f;
 }
 
 // GetIntervalBracket (fill (start, end) bracketing interval lu16Interval of the current channel; the sentinel
