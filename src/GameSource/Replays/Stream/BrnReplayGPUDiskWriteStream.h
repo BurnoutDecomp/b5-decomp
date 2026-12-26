@@ -36,7 +36,7 @@
 //     data ptrs +0x2100+     Relocator +0x2180   ops +0x2580    lock +0x3180
 //     filename +0x31A0       free-list +0x32A0   tail scalars +0x35A0+ (handle +0x35E0)
 
-#include <xtl.h>  // RTL_CRITICAL_SECTION
+#include "eathread/eathread_futex.h"  // EA::Thread::Futex / AutoFutex
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/System/FileSystem/CgsDeviceOperation.h"  // CgsFileSystem::Handle
@@ -87,9 +87,12 @@ namespace BrnReplays
 
         // ---- one slot of a ring: which global block it points at, the on-disk offset, and
         //      a back-pointer to the owning stream (Construct seeds the back-pointer). ----
+        // The state of both kinds of block is volatile, as in the PS3 twin's WriteStreamBlock (DWARF BrnReplayDiskWriteStream.h: miFilePos,
+        // miStreamPos and muFlags all `volatile`, the owner pointer not): the device and relocator callbacks write it. ARTIST reads
+        // miSecondPass again for the decrement after testing it (0x8265C6F4 / 0x8265C704). A local block's miOffset is set once, in Construct.
         struct LocalBlock
         {
-            s32                 miGlobalBlockIndex; // [0] index into maGlobalBlocks, or -1
+            volatile s32        miGlobalBlockIndex; // [0] index into maGlobalBlocks, or -1
             s32                 miOffset;           // [1] on-disk byte offset
             GPUDiskWriteStream* mpStream;           // [2] owner (set in Construct)
         };
@@ -98,13 +101,13 @@ namespace BrnReplays
         //      of the 4-byte "frk" frunk magic and the owner back-pointer (set in Construct). ----
         struct GlobalBlock
         {
-            s32                 miPrimaryLocalIndex;   // [0] owning primary local-block index
-            s32                 miSecondaryLocalIndex; // [1] owning secondary local-block index
-            s32                 miTertiaryLocalIndex;  // [2] owning tertiary local-block index
-            s32                 miOffset;              // [3] on-disk byte offset (a2 in AddBlock)
-            u32                 miStatus;              // [4] KI_STATUS_* (unsigned: ARTIST tests it with cmplwi, SubmitWriteRequest 0x8264D6C4 / 0x8264D71C)
+            volatile s32        miPrimaryLocalIndex;   // [0] owning primary local-block index
+            volatile s32        miSecondaryLocalIndex; // [1] owning secondary local-block index
+            volatile s32        miTertiaryLocalIndex;  // [2] owning tertiary local-block index
+            volatile s32        miOffset;              // [3] on-disk byte offset (a2 in AddBlock)
+            volatile u32        miStatus;              // [4] KI_STATUS_* (unsigned: ARTIST tests it with cmplwi, SubmitWriteRequest 0x8264D6C4 / 0x8264D71C)
             u8                  maFrunk[4];            // [5] cached "frk\0" frunk magic
-            s8                  miSecondPass;          // [6] flag: 1 sec->ter copy, 0 prim->sec (a signed byte: ARTIST Dispatch loads it with lbz / extsb and decrements it with stb, 0x8265C6F4 / 0x8265C704)
+            volatile s8         miSecondPass;          // [6] flag: 1 sec->ter copy, 0 prim->sec (a signed byte: ARTIST Dispatch loads it with lbz / extsb and decrements it with stb, 0x8265C6F4 / 0x8265C704)
             GPUDiskWriteStream* mpStream;              // [7] owner (set in Construct)
         };
 
@@ -191,15 +194,7 @@ namespace BrnReplays
         CgsMemory::Relocator   mRelocator;                            // +0x2180
         CgsMemory::RelocateOp  maRelocatorOps[KI_NUM_GLOBAL_BLOCKS];  // +0x2580
 
-        // EAThread Microsoft futex platform storage: vendor eathread_futex.h
-        // specifies four u64 words (32 bytes) for the 28-byte X360 critical section.
-        // ARTIST initializes this storage directly at +0x3180.
-        union FutexPlatformStorage
-        {
-            u64 mCRITICAL_SECTION[4];
-            RTL_CRITICAL_SECTION mCriticalSection;
-        };
-        FutexPlatformStorage mLock; // +0x3180
+        EA::Thread::Futex mLock;   // +0x3180 (32 bytes; RtlInitializeCriticalSection in the constructor, an AutoFutex in every member)
 
         char        macFileName[256];      // +0x31A0  the stream file name (for asserts)
         s32         maGlobalBlockFreeList[KI_NUM_GLOBAL_BLOCKS]; // +0x32A0

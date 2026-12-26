@@ -2481,16 +2481,18 @@ void ActiveRaceCar::UpdateDeformationState(
     mRenderParams.SetDeformationSquared(lpCarState->GetSummedDisplacementSquared());
 
     // The lowest point of the oriented box: its centre less the vertical reach of each half axis.
-    Vector3        lRaceCarHalfExtent = mPhysicsState.mHalfExtent;
-    Matrix44Affine lRaceCarTransform = mPhysicsState.mTransform;
-    lRaceCarTransform.xAxis = lRaceCarTransform.xAxis * lRaceCarHalfExtent.X();
-    lRaceCarTransform.yAxis = lRaceCarTransform.yAxis * lRaceCarHalfExtent.Y();
-    lRaceCarTransform.zAxis = lRaceCarTransform.zAxis * lRaceCarHalfExtent.Z();
+    Vector3        lRaceCarHalfExtent = mPhysicsState.mHalfExtent;   // :2149
+    Matrix44Affine lRaceCarTransform = mPhysicsState.mTransform;    // :2150
+    Matrix44Affine lHalfExtentsWorld;    // :2151
+
+    lHalfExtentsWorld.xAxis = lRaceCarTransform.xAxis * lRaceCarHalfExtent.X();
+    lHalfExtentsWorld.yAxis = lRaceCarTransform.yAxis * lRaceCarHalfExtent.Y();
+    lHalfExtentsWorld.zAxis = lRaceCarTransform.zAxis * lRaceCarHalfExtent.Z();
 
     mvfLowestPointWorldSpace = mPhysicsState.mTransform.wAxis.Y();
-    mvfLowestPointWorldSpace -= rw::math::vpu::Abs(lRaceCarTransform.xAxis.Y());
-    mvfLowestPointWorldSpace -= rw::math::vpu::Abs(lRaceCarTransform.yAxis.Y());
-    mvfLowestPointWorldSpace -= rw::math::vpu::Abs(lRaceCarTransform.zAxis.Y());
+    mvfLowestPointWorldSpace -= rw::math::vpu::Abs(lHalfExtentsWorld.xAxis.Y());
+    mvfLowestPointWorldSpace -= rw::math::vpu::Abs(lHalfExtentsWorld.yAxis.Y());
+    mvfLowestPointWorldSpace -= rw::math::vpu::Abs(lHalfExtentsWorld.zAxis.Y());
 
     mDeformedBBox = lpCarState->mDeformedBBox;
 

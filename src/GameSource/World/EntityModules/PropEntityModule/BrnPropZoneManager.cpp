@@ -272,43 +272,27 @@ namespace BrnWorld
         CGS_ASSERT_STREAM_AT(mu16NumberOfLoadedProps < KU_MAX_LOADED_PROP_INSTANCES,                     // :170
                              "Number of props: " << static_cast<s32>(mu16NumberOfLoadedProps) << "\n", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 172);
 
-        // The pools are cleared a cache line ahead of the instance being built.
-        {
-            uintptr_t luAddress = reinterpret_cast<uintptr_t>(&maProps[liStartIndex]);                   // :173
-            __dcbz128(0, reinterpret_cast<void*>(luAddress));
-        }
-        {
-            uintptr_t luAddress = reinterpret_cast<uintptr_t>(&maParts[liPartPoolIndex]);                // :174
-            __dcbz128(0, reinterpret_cast<void*>(luAddress));
-        }
+        // The pools are cleared a cache line ahead of the instance being built. DWARF's block-scoped luAddress belongs to the
+        // PS3 form of the clear, which takes one address; the XDK's __dcbz128 takes offset and base, and ARTIST computes the slot's address
+        // as its direct operand here and at 0x822F3AA4 in LoadProp.
+        __dcbz128(0, &maProps[liStartIndex]);                   // :173
+        __dcbz128(0, &maParts[liPartPoolIndex]);                // :174
         mauTrafficLightsToRestore.Clear();
 
         const s32 KI_PROP_LOOP_UNRAVEL = 4;                                                              // :180
         s32 liUnravelIterations = liNumberOfPropsInZone / KI_PROP_LOOP_UNRAVEL;                          // :181
         for (liZoneDataPropIndex = 0; liZoneDataPropIndex < liUnravelIterations; liZoneDataPropIndex += KI_PROP_LOOP_UNRAVEL)   // :182
         {
-            {
-                uintptr_t luAddress = reinterpret_cast<uintptr_t>(&maProps[liPoolIndex]);   // :185
-                __dcbz128(128, reinterpret_cast<void*>(luAddress));
-            }
+            __dcbz128(128, &maProps[liPoolIndex]);   // :185
             LoadProp(&liPoolIndex, &liPartPoolIndex, liZoneDataPropIndex, lpZoneData, lpTypes, lPlayerPosition,
                      lpSceneInput, lbReplayActive, lpSerialiser);
-            {
-                uintptr_t luAddress = reinterpret_cast<uintptr_t>(&maProps[liPoolIndex]);   // :188
-                __dcbz128(128, reinterpret_cast<void*>(luAddress));
-            }
+            __dcbz128(128, &maProps[liPoolIndex]);   // :188
             LoadProp(&liPoolIndex, &liPartPoolIndex, liZoneDataPropIndex + 1, lpZoneData, lpTypes, lPlayerPosition,
                      lpSceneInput, lbReplayActive, lpSerialiser);
-            {
-                uintptr_t luAddress = reinterpret_cast<uintptr_t>(&maProps[liPoolIndex]);   // :191
-                __dcbz128(128, reinterpret_cast<void*>(luAddress));
-            }
+            __dcbz128(128, &maProps[liPoolIndex]);   // :191
             LoadProp(&liPoolIndex, &liPartPoolIndex, liZoneDataPropIndex + 2, lpZoneData, lpTypes, lPlayerPosition,
                      lpSceneInput, lbReplayActive, lpSerialiser);
-            {
-                uintptr_t luAddress = reinterpret_cast<uintptr_t>(&maProps[liPoolIndex]);   // :194
-                __dcbz128(128, reinterpret_cast<void*>(luAddress));
-            }
+            __dcbz128(128, &maProps[liPoolIndex]);   // :194
             LoadProp(&liPoolIndex, &liPartPoolIndex, liZoneDataPropIndex + 3, lpZoneData, lpTypes, lPlayerPosition,
                      lpSceneInput, lbReplayActive, lpSerialiser);
         }
@@ -317,10 +301,7 @@ namespace BrnWorld
                       "liZoneDataPropIndex - liNumberOfPropsInZone < KI_PROP_LOOP_UNRAVEL", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 200);
         for (; liZoneDataPropIndex < liNumberOfPropsInZone; ++liZoneDataPropIndex)                       // :201
         {
-            {
-                uintptr_t luAddress = reinterpret_cast<uintptr_t>(&maProps[liPoolIndex]);   // :203
-                __dcbz128(128, reinterpret_cast<void*>(luAddress));
-            }
+            __dcbz128(128, &maProps[liPoolIndex]);   // :203
             LoadProp(&liPoolIndex, &liPartPoolIndex, liZoneDataPropIndex, lpZoneData, lpTypes, lPlayerPosition,
                      lpSceneInput, lbReplayActive, lpSerialiser);
         }
@@ -1020,10 +1001,7 @@ namespace BrnWorld
 
         for (; liPartPoolIndex < liEndOfParts; ++liPartPoolIndex)                                        // :880
         {
-            {
-                uintptr_t luAddress = reinterpret_cast<uintptr_t>(&maParts[liPartPoolIndex]);            // :882
-                __dcbz128(128, reinterpret_cast<void*>(luAddress));
-            }
+            __dcbz128(128, &maParts[liPartPoolIndex]);            // :882
 
             lpPart = &maParts[liPartPoolIndex];
             lpPart->Construct();

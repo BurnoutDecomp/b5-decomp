@@ -19,12 +19,10 @@ namespace BrnReplays
 {
     GPUDiskWriteStream::GPUDiskWriteStream()
     {
-        CGS_STATIC_ASSERT((sizeof(FutexPlatformStorage) == 0x20), "native futex storage");
         CGS_STATIC_ASSERT((offsetof(GPUDiskWriteStream, mRelocatorParams) == 0x2130), "native relocator parameter offset");
         CGS_STATIC_ASSERT((offsetof(GPUDiskWriteStream, mLock) == 0x3180), "native stream lock offset");
         CGS_STATIC_ASSERT((offsetof(GPUDiskWriteStream, macFileName) == 0x31A0), "native stream filename offset");
         CGS_STATIC_ASSERT((offsetof(GPUDiskWriteStream, miState) == 0x35D0), "native stream state offset");
-        RtlInitializeCriticalSection(&mLock.mCriticalSection);
     }
 
     // ---- file-scope debug toggles. ----
@@ -71,7 +69,7 @@ namespace BrnReplays
     // =====================================================================================
     bool GPUDiskWriteStream::AddBlock(s32 liFilePosition, const u8* lpData, s32 liDataSize)
     {
-        RtlEnterCriticalSection(&mLock.mCriticalSection);
+        EA::Thread::AutoFutex lMutexHelper(mLock);
 
         CGS_ASSERT_STREAM_AT((liDataSize % KI_BLOCK_SIZE) == 0, "Data size must be a multiple of " << KI_BLOCK_SIZE << "\n",
                              CGS_ARTIST_FILE, 207);
@@ -87,12 +85,10 @@ namespace BrnReplays
         // second jumps back to it (0x8265C4FC / 0x8265C500 / 0x8265C51C), as with two `if (...) return`s.
         if (liBlocksNeeded > liBlocksAvailable)
         {
-            RtlLeaveCriticalSection(&mLock.mCriticalSection);
             return false;
         }
         if (liBlocksNeeded > miGlobalBlocksFree)
         {
-            RtlLeaveCriticalSection(&mLock.mCriticalSection);
             return false;
         }
 
@@ -106,7 +102,7 @@ namespace BrnReplays
             CGS_ASSERT_AT(lLocalBlock.miGlobalBlockIndex == KI_INVALID_BLOCK,
                        "lLocalBlock.miGlobalBlockIndex == -1", CGS_ARTIST_FILE, 235);
 
-            lGlobal.miOffset            = liFilePosition;
+            lGlobal.miOffset            = liFilePosition + li * KI_BLOCK_SIZE;
             lGlobal.miStatus            = KI_STATUS_PRIMARY;
             lGlobal.miPrimaryLocalIndex = miPrimaryWriteIndex;
             lLocalBlock.miGlobalBlockIndex = liGlobalBlock;
@@ -118,14 +114,12 @@ namespace BrnReplays
             // Four byte assignments read the pointer before the increment and come out 4 bytes shorter.
             std::memcpy(lGlobal.maFrunk, lpcBuffer, sizeof(lGlobal.maFrunk));
             lpcBuffer += KI_BLOCK_SIZE;
-            liFilePosition += KI_BLOCK_SIZE;
 
             miPrimaryWriteIndex = (miPrimaryWriteIndex + 1) % miNumGlobalBlocks;
             ++miBlocksInPrimary;
         }
 
         Service();
-        RtlLeaveCriticalSection(&mLock.mCriticalSection);
         return true;
     }
 
@@ -210,163 +204,162 @@ namespace BrnReplays
     // =====================================================================================
     void GPUDiskWriteStream::Dispatch()
     {
-        RtlEnterCriticalSection(&mLock.mCriticalSection);
+        EA::Thread::AutoFutex lMutexHelper(mLock);
 
-        if (mRelocator.Update(true, true))
+        if (!mRelocator.Update(true, true))
+            return;
+
+        // --- reclaim blocks whose secondary copy has completed (status bit (s&7)==7). ---
+        if (miPrimaryInFlight > 0)   // the console reads +0x35D4 here
         {
-            // --- reclaim blocks whose secondary copy has completed (status bit (s&7)==7). ---
-            if (miPrimaryInFlight > 0)   // the console reads +0x35D4 here
+            for (s32 li = 0; li < KI_NUM_GLOBAL_BLOCKS; ++li)
             {
-                for (s32 li = 0; li < KI_NUM_GLOBAL_BLOCKS; ++li)
+                GlobalBlock& lGlobal = maGlobalBlocks[li];
+                if ((lGlobal.miStatus & 7) == 7)
                 {
-                    GlobalBlock& lGlobal = maGlobalBlocks[li];
-                    if ((lGlobal.miStatus & 7) == 7)
+                    if (lGlobal.miSecondPass > 0)
                     {
-                        if (lGlobal.miSecondPass > 0)
-                        {
-                            --lGlobal.miSecondPass;
-                        }
-                        else
-                        {
-                            // ARTIST 0x8265C6E8..: the inlined byte compare of memcmp (4 bytes) against the global block's copy.
-                            CGS_ASSERT_STREAM_AT(std::memcmp(mpPrimaryData + maPrimaryBlocks[lGlobal.miPrimaryLocalIndex].miOffset,
-                                                             lGlobal.maFrunk, 4) == 0,
-                                                 "Invalid frunk has been transferred: LocalBlock=" << lGlobal.miPrimaryLocalIndex
-                                                 << ", GlobalBlock=" << li << "\n",
-                                                 CGS_ARTIST_FILE, 299);
+                        --lGlobal.miSecondPass;
+                    }
+                    else
+                    {
+                        // ARTIST 0x8265C6E8..: the inlined byte compare of memcmp (4 bytes) against the global block's copy.
+                        CGS_ASSERT_STREAM_AT(std::memcmp(mpPrimaryData + maPrimaryBlocks[lGlobal.miPrimaryLocalIndex].miOffset,
+                                                         lGlobal.maFrunk, 4) == 0,
+                                             "Invalid frunk has been transferred: LocalBlock=" << lGlobal.miPrimaryLocalIndex
+                                             << ", GlobalBlock=" << li << "\n",
+                                             CGS_ARTIST_FILE, 299);
 
-                            std::memset(mpPrimaryData
-                                + maPrimaryBlocks[lGlobal.miPrimaryLocalIndex].miOffset,
-                                0xCD, KI_BLOCK_SIZE);
-                            maPrimaryBlocks[lGlobal.miPrimaryLocalIndex].miGlobalBlockIndex
-                                = KI_INVALID_BLOCK;
-                            --miBlocksInPrimary;
-                            lGlobal.miPrimaryLocalIndex = KI_INVALID_BLOCK;
-                            lGlobal.miStatus            = KI_STATUS_SEC_DONE;
-                            --miPrimaryInFlight;   // +0x35D4 (keep --miBlocksInPrimary above)
-                        }
+                        std::memset(mpPrimaryData
+                            + maPrimaryBlocks[lGlobal.miPrimaryLocalIndex].miOffset,
+                            0xCD, KI_BLOCK_SIZE);
+                        maPrimaryBlocks[lGlobal.miPrimaryLocalIndex].miGlobalBlockIndex
+                            = KI_INVALID_BLOCK;
+                        --miBlocksInPrimary;
+                        lGlobal.miPrimaryLocalIndex = KI_INVALID_BLOCK;
+                        lGlobal.miStatus            = KI_STATUS_SEC_DONE;
+                        --miPrimaryInFlight;   // +0x35D4 (keep --miBlocksInPrimary above)
                     }
                 }
             }
-
-            // --- reclaim blocks whose tertiary copy has completed (status (s&0xD)==0xD). ---
-            if (miSecondaryInFlight > 0)   // the console reads +0x35D8 here
-            {
-                for (s32 li = 0; li < KI_NUM_GLOBAL_BLOCKS; ++li)
-                {
-                    GlobalBlock& lGlobal = maGlobalBlocks[li];
-                    if ((lGlobal.miStatus & 0xD) == 0xD)
-                    {
-                        if (lGlobal.miSecondPass > 0)
-                        {
-                            --lGlobal.miSecondPass;
-                        }
-                        else
-                        {
-                            maSecondaryBlocks[lGlobal.miSecondaryLocalIndex].miGlobalBlockIndex
-                                = KI_INVALID_BLOCK;
-                            --miBlocksInSecondary;
-                            lGlobal.miSecondaryLocalIndex = KI_INVALID_BLOCK;
-                            lGlobal.miStatus              = KI_STATUS_TER_DONE;
-                            --miSecondaryInFlight;   // +0x35D8 (keep --miBlocksInSecondary above)
-                        }
-                    }
-                }
-            }
-
-            Service();
-
-            // Reset the relocator op list for this frame.
-            mRelocatorParams.miNumOps = 0;
-            mRelocatorParams.mpOps    = maRelocatorOps;
-
-            // --- build secondary->tertiary copy ops (status 5 -> 13). ---
-            if (gbEnableSecondaryTransfer && miBlocksInSecondary > miSecondaryInFlight)
-            {
-                do
-                {
-                    if (maTertiaryBlocks[miTertiaryWriteIndex].miGlobalBlockIndex != KI_INVALID_BLOCK)
-                        break;
-
-                    LocalBlock& lSecondary = maSecondaryBlocks[miTertiaryReadIndex];
-                    CGS_ASSERT_AT(lSecondary.miGlobalBlockIndex >= 0,
-                               "lSecondary.miGlobalBlockIndex >= 0", CGS_ARTIST_FILE, 381);
-
-                    GlobalBlock& lGlobal = maGlobalBlocks[lSecondary.miGlobalBlockIndex];
-                    if (lGlobal.miStatus != KI_STATUS_SEC_DONE)
-                        break;
-
-                    LocalBlock& lTertiary = maTertiaryBlocks[miTertiaryWriteIndex];
-                    CGS_ASSERT_AT(lTertiary.miGlobalBlockIndex == KI_INVALID_BLOCK,
-                               "lTertiary.miGlobalBlockIndex == -1", CGS_ARTIST_FILE, 392);
-
-                    CgsMemory::RelocateOp& lOp = mRelocatorParams.mpOps[mRelocatorParams.miNumOps];
-                    lOp.mpSource      = mpSecondaryData + lSecondary.miOffset;
-                    lOp.mpDest        = mpTertiaryData + lTertiary.miOffset;
-                    lOp.muSize        = KI_BLOCK_SIZE;
-                    lOp.muMemorySpace = 1;   // the tag the console stores for this leg
-                    ++mRelocatorParams.miNumOps;
-
-                    lTertiary.miGlobalBlockIndex = lSecondary.miGlobalBlockIndex;
-                    lGlobal.miTertiaryLocalIndex = miTertiaryWriteIndex;
-                    lGlobal.miStatus             = KI_STATUS_TERTIARY;
-                    lGlobal.miSecondPass         = 1;
-
-                    miTertiaryReadIndex  = (miTertiaryReadIndex + 1) % miSecondaryRingSize;
-                    miTertiaryWriteIndex = (miTertiaryWriteIndex + 1) % miTertiaryRingSize;
-                    ++miBlocksInTertiary;  // +0x35A8
-                    ++miSecondaryInFlight; // +0x35D8
-                } while (miBlocksInSecondary > miSecondaryInFlight);
-            }
-
-            // --- build primary->secondary copy ops (status 3 -> 7). ---
-            if (gbEnablePrimaryTransfer && miBlocksInPrimary > miPrimaryInFlight)
-            {
-                do
-                {
-                    if (maSecondaryBlocks[miSecondaryWriteIndex].miGlobalBlockIndex != KI_INVALID_BLOCK)
-                        break;
-
-                    LocalBlock& lPrimary = maPrimaryBlocks[miSecondaryReadIndex];
-                    CGS_ASSERT_AT(lPrimary.miGlobalBlockIndex >= 0,
-                               "lPrimary.miGlobalBlockIndex >= 0", CGS_ARTIST_FILE, 435);
-
-                    GlobalBlock& lGlobal = maGlobalBlocks[lPrimary.miGlobalBlockIndex];
-                    if (lGlobal.miStatus != KI_STATUS_PRIMARY)
-                        break;
-
-                    CGS_ASSERT_STREAM_AT(std::memcmp(mpPrimaryData + lPrimary.miOffset, lGlobal.maFrunk, 4) == 0,
-                                         "Invalid frunk is beginning transfer: LocalBlock=" << miSecondaryReadIndex
-                                         << ", GlobalBlock=" << lPrimary.miGlobalBlockIndex << "\n",
-                                         CGS_ARTIST_FILE, 445);
-
-                    LocalBlock& lSecondary = maSecondaryBlocks[miSecondaryWriteIndex];
-                    CGS_ASSERT_AT(lSecondary.miGlobalBlockIndex == KI_INVALID_BLOCK,
-                               "lSecondary.miGlobalBlockIndex == -1", CGS_ARTIST_FILE, 450);
-
-                    CgsMemory::RelocateOp& lOp = mRelocatorParams.mpOps[mRelocatorParams.miNumOps];
-                    lOp.mpSource      = mpPrimaryData + lPrimary.miOffset;
-                    lOp.mpDest        = mpSecondaryData + lSecondary.miOffset;
-                    lOp.muSize        = KI_BLOCK_SIZE;
-                    lOp.muMemorySpace = 2;   // the tag the console stores for this leg
-                    ++mRelocatorParams.miNumOps;
-
-                    lSecondary.miGlobalBlockIndex = lPrimary.miGlobalBlockIndex;
-                    lGlobal.miSecondaryLocalIndex = miSecondaryWriteIndex;
-                    lGlobal.miStatus              = KI_STATUS_SECONDARY;
-                    lGlobal.miSecondPass          = 0;
-
-                    miSecondaryReadIndex  = (miSecondaryReadIndex + 1) % miNumGlobalBlocks;
-                    miSecondaryWriteIndex = (miSecondaryWriteIndex + 1) % miSecondaryRingSize;
-                    ++miBlocksInSecondary;
-                    ++miPrimaryInFlight;
-                } while (miBlocksInPrimary > miPrimaryInFlight);
-            }
-
-            mRelocator.Execute(&mRelocatorParams);
         }
 
-        RtlLeaveCriticalSection(&mLock.mCriticalSection);
+        // --- reclaim blocks whose tertiary copy has completed (status (s&0xD)==0xD). ---
+        if (miSecondaryInFlight > 0)   // the console reads +0x35D8 here
+        {
+            for (s32 li = 0; li < KI_NUM_GLOBAL_BLOCKS; ++li)
+            {
+                GlobalBlock& lGlobal = maGlobalBlocks[li];
+                if ((lGlobal.miStatus & 0xD) == 0xD)
+                {
+                    if (lGlobal.miSecondPass > 0)
+                    {
+                        --lGlobal.miSecondPass;
+                    }
+                    else
+                    {
+                        maSecondaryBlocks[lGlobal.miSecondaryLocalIndex].miGlobalBlockIndex
+                            = KI_INVALID_BLOCK;
+                        --miBlocksInSecondary;
+                        lGlobal.miSecondaryLocalIndex = KI_INVALID_BLOCK;
+                        lGlobal.miStatus              = KI_STATUS_TER_DONE;
+                        --miSecondaryInFlight;   // +0x35D8 (keep --miBlocksInSecondary above)
+                    }
+                }
+            }
+        }
+
+        Service();
+
+        // Reset the relocator op list for this frame.
+        mRelocatorParams.miNumOps = 0;
+        mRelocatorParams.mpOps    = maRelocatorOps;
+
+        // --- build secondary->tertiary copy ops (status 5 -> 13). ---
+        if (gbEnableSecondaryTransfer && miBlocksInSecondary > miSecondaryInFlight)
+        {
+            do
+            {
+                if (maTertiaryBlocks[miTertiaryWriteIndex].miGlobalBlockIndex != KI_INVALID_BLOCK)
+                    break;
+
+                LocalBlock& lSecondary = maSecondaryBlocks[miTertiaryReadIndex];
+                CGS_ASSERT_AT(lSecondary.miGlobalBlockIndex >= 0,
+                           "lSecondary.miGlobalBlockIndex >= 0", CGS_ARTIST_FILE, 381);
+
+                GlobalBlock& lGlobal = maGlobalBlocks[lSecondary.miGlobalBlockIndex];
+                if (lGlobal.miStatus != KI_STATUS_SEC_DONE)
+                    break;
+
+                LocalBlock& lTertiary = maTertiaryBlocks[miTertiaryWriteIndex];
+                CGS_ASSERT_AT(lTertiary.miGlobalBlockIndex == KI_INVALID_BLOCK,
+                           "lTertiary.miGlobalBlockIndex == -1", CGS_ARTIST_FILE, 392);
+
+                CgsMemory::RelocateOp& lOp = mRelocatorParams.mpOps[mRelocatorParams.miNumOps];
+                lOp.mpSource      = mpSecondaryData + lSecondary.miOffset;
+                lOp.mpDest        = mpTertiaryData + lTertiary.miOffset;
+                lOp.muSize        = KI_BLOCK_SIZE;
+                lOp.muMemorySpace = 1;   // the tag the console stores for this leg
+                ++mRelocatorParams.miNumOps;
+
+                lTertiary.miGlobalBlockIndex = lSecondary.miGlobalBlockIndex;
+                lGlobal.miTertiaryLocalIndex = miTertiaryWriteIndex;
+                lGlobal.miStatus             = KI_STATUS_TERTIARY;
+                lGlobal.miSecondPass         = 1;
+
+                miTertiaryReadIndex  = (miTertiaryReadIndex + 1) % miSecondaryRingSize;
+                miTertiaryWriteIndex = (miTertiaryWriteIndex + 1) % miTertiaryRingSize;
+                ++miBlocksInTertiary;  // +0x35A8
+                ++miSecondaryInFlight; // +0x35D8
+            } while (miBlocksInSecondary > miSecondaryInFlight);
+        }
+
+        // --- build primary->secondary copy ops (status 3 -> 7). ---
+        if (gbEnablePrimaryTransfer && miBlocksInPrimary > miPrimaryInFlight)
+        {
+            do
+            {
+                if (maSecondaryBlocks[miSecondaryWriteIndex].miGlobalBlockIndex != KI_INVALID_BLOCK)
+                    break;
+
+                LocalBlock& lPrimary = maPrimaryBlocks[miSecondaryReadIndex];
+                CGS_ASSERT_AT(lPrimary.miGlobalBlockIndex >= 0,
+                           "lPrimary.miGlobalBlockIndex >= 0", CGS_ARTIST_FILE, 435);
+
+                GlobalBlock& lGlobal = maGlobalBlocks[lPrimary.miGlobalBlockIndex];
+                if (lGlobal.miStatus != KI_STATUS_PRIMARY)
+                    break;
+
+                CGS_ASSERT_STREAM_AT(std::memcmp(mpPrimaryData + lPrimary.miOffset, lGlobal.maFrunk, 4) == 0,
+                                     "Invalid frunk is beginning transfer: LocalBlock=" << miSecondaryReadIndex
+                                     << ", GlobalBlock=" << lPrimary.miGlobalBlockIndex << "\n",
+                                     CGS_ARTIST_FILE, 445);
+
+                LocalBlock& lSecondary = maSecondaryBlocks[miSecondaryWriteIndex];
+                CGS_ASSERT_AT(lSecondary.miGlobalBlockIndex == KI_INVALID_BLOCK,
+                           "lSecondary.miGlobalBlockIndex == -1", CGS_ARTIST_FILE, 450);
+
+                CgsMemory::RelocateOp& lOp = mRelocatorParams.mpOps[mRelocatorParams.miNumOps];
+                lOp.mpSource      = mpPrimaryData + lPrimary.miOffset;
+                lOp.mpDest        = mpSecondaryData + lSecondary.miOffset;
+                lOp.muSize        = KI_BLOCK_SIZE;
+                lOp.muMemorySpace = 2;   // the tag the console stores for this leg
+                ++mRelocatorParams.miNumOps;
+
+                lSecondary.miGlobalBlockIndex = lPrimary.miGlobalBlockIndex;
+                lGlobal.miSecondaryLocalIndex = miSecondaryWriteIndex;
+                lGlobal.miStatus              = KI_STATUS_SECONDARY;
+                lGlobal.miSecondPass          = 0;
+
+                miSecondaryReadIndex  = (miSecondaryReadIndex + 1) % miNumGlobalBlocks;
+                miSecondaryWriteIndex = (miSecondaryWriteIndex + 1) % miSecondaryRingSize;
+                ++miBlocksInSecondary;
+                ++miPrimaryInFlight;
+            } while (miBlocksInPrimary > miPrimaryInFlight);
+        }
+
+        mRelocator.Execute(&mRelocatorParams);
+
     }
 
     // =====================================================================================
@@ -375,11 +368,10 @@ namespace BrnReplays
     // =====================================================================================
     void GPUDiskWriteStream::Close()
     {
-        RtlEnterCriticalSection(&mLock.mCriticalSection);
+        EA::Thread::AutoFutex lMutexHelper(mLock);
         CGS_ASSERT_STREAM_AT(miState != 0, "Invalid state to perform operation\n", CGS_ARTIST_FILE, 181);
         mbClosePending = true;
         Service();
-        RtlLeaveCriticalSection(&mLock.mCriticalSection);
     }
 
     // =====================================================================================
@@ -392,11 +384,10 @@ namespace BrnReplays
     // =====================================================================================
     void GPUDiskWriteStream::GetBufferUsage(f32* lpfPrimaryUsage, f32* lpfSecondaryUsage, f32* lpfTertiaryUsage)
     {
-        RtlEnterCriticalSection(&mLock.mCriticalSection);
+        EA::Thread::AutoFutex lMutexHelper(mLock);
         *lpfPrimaryUsage   = static_cast<f32>(miBlocksInPrimary) / static_cast<f32>(miNumGlobalBlocks) * 100.0f;   // 0x820049E0
         *lpfSecondaryUsage = static_cast<f32>(miBlocksInSecondary) / static_cast<f32>(miSecondaryRingSize) * 100.0f;   // 0x820049E0
         *lpfTertiaryUsage  = static_cast<f32>(miBlocksInTertiary) / static_cast<f32>(miTertiaryRingSize) * 100.0f;   // 0x820049E0
-        RtlLeaveCriticalSection(&mLock.mCriticalSection);
     }
 
     // =====================================================================================
@@ -426,7 +417,7 @@ namespace BrnReplays
     // =====================================================================================
     void GPUDiskWriteStream::OnWrite(s32 liResult, CgsFileSystem::Handle /*lHandle*/, u64 /*luSize*/, void* lpBlock)
     {
-        RtlEnterCriticalSection(&mLock.mCriticalSection);
+        EA::Thread::AutoFutex lMutexHelper(mLock);
 
         CGS_ASSERT_STREAM_AT(miState != 0, "Incorrect stream state\n", CGS_ARTIST_FILE, 732);
         CGS_ASSERT_STREAM_AT(miPendingOps > 0, "Received file event with 0 pending operations\n", CGS_ARTIST_FILE, 733);
@@ -448,7 +439,7 @@ namespace BrnReplays
             GlobalBlock& lGlobal = maGlobalBlocks[lpLocal->miGlobalBlockIndex];
             CGS_ASSERT_STREAM_AT(lGlobal.miStatus == KI_STATUS_WRITING,
                                  "Invalid block status when writing: LocalBlock=" << static_cast<s32>(lpLocal - maTertiaryBlocks)
-                                 << ", GlobalBlock=" << static_cast<s32>(&lGlobal - maGlobalBlocks) << "" /* 0x82001CC4, both messages */,
+                                 << ", GlobalBlock=" << static_cast<s32>(&lGlobal - maGlobalBlocks) << "\n",
                                  CGS_ARTIST_FILE, 743);
 
             // The same 4-byte .bss scratch + inlined byte compare as SubmitWriteRequest (ARTIST 0x82FFA7DC).
@@ -456,7 +447,7 @@ namespace BrnReplays
             std::memcpy(sacFrunk, mpTertiaryData + lpLocal->miOffset, 4);
             CGS_ASSERT_STREAM_AT(std::memcmp(sacFrunk, lGlobal.maFrunk, 4) == 0,
                                  "Invalid frunk has been written: LocalBlock=" << static_cast<s32>(lpLocal - maTertiaryBlocks)
-                                 << ", GlobalBlock=" << static_cast<s32>(&lGlobal - maGlobalBlocks) << "" /* 0x82001CC4, both messages */,
+                                 << ", GlobalBlock=" << static_cast<s32>(&lGlobal - maGlobalBlocks) << "\n",
                                  CGS_ARTIST_FILE, 746);
 
             std::memset(mpTertiaryData + lpLocal->miOffset, 0xCD, KI_BLOCK_SIZE);
@@ -475,7 +466,6 @@ namespace BrnReplays
 
         --miPendingOps;
         Service();
-        RtlLeaveCriticalSection(&mLock.mCriticalSection);
     }
 
     // =====================================================================================
@@ -483,7 +473,7 @@ namespace BrnReplays
     // =====================================================================================
     void GPUDiskWriteStream::OnClose(s32 liResult, CgsFileSystem::Handle /*lHandle*/, u64 /*luSize*/, void* /*lpContext*/)
     {
-        RtlEnterCriticalSection(&mLock.mCriticalSection);
+        EA::Thread::AutoFutex lMutexHelper(mLock);
 
         CGS_ASSERT_STREAM_AT(miState != 0, "Incorrect stream state\n", CGS_ARTIST_FILE, 808);
         CGS_ASSERT_STREAM_AT(miPendingOps > 0, "Received stream event with 0 pending operations\n", CGS_ARTIST_FILE, 809);
@@ -509,7 +499,6 @@ namespace BrnReplays
         }
 
         --miPendingOps;
-        RtlLeaveCriticalSection(&mLock.mCriticalSection);
     }
 
 }

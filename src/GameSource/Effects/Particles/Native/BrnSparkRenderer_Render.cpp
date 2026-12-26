@@ -103,14 +103,13 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
 
     // 255.9 (0x82101590) scales a channel to a byte; the white level leaves alpha alone.
     f32 lafLifetimes[4];
-    for (u32 luType = 0; luType < 4; ++luType)
-        lafLifetimes[luType] = mafLifetimes[luType];
     rw::RGBA laColours[4];
     const f32 lfColourScale = lfWhiteLevel * 255.9f;   // 0x82101590
     const rw::math::vpu::Vector4 lColourScale(lfColourScale, lfColourScale, lfColourScale, 255.9f);
     const rw::math::vpu::Vector4 lMaxColour(255.9f, 255.9f, 255.9f, 255.9f);
     for (u32 luColour = 0; luColour < 4; ++luColour)
     {
+        lafLifetimes[luColour] = mafLifetimes[luColour];
         const rw::math::vpu::Vector4 lColour = rw::math::vpu::Min(maColours[luColour] * lColourScale, lMaxColour);
         laColours[luColour] = rw::RGBA(static_cast<u8>(lColour.GetX().GetFloat()), static_cast<u8>(lColour.GetY().GetFloat()),
                                        static_cast<u8>(lColour.GetZ().GetFloat()), static_cast<u8>(lColour.GetW().GetFloat()));
@@ -222,8 +221,7 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
             u32 luNumEdges = 0;
             for (u32 luFrame = 0; luFrame < lSamples.muNumSamples; ++luFrame)
             {
-                const f32 lfAge = lSamples.maSamples[luFrame].mfAge;
-                if (lfAge < lfLifetime && lfAge > 0.0f)
+                if (lSamples.maSamples[luFrame].mfAge < lfLifetime && lSamples.maSamples[luFrame].mfAge > 0.0f)
                 {
                     const rw::math::vpu::Vector4 lOffset = lSamples.maSamples[luFrame].mNormal * (lrSpark.mfSize * lfSparkRadius);
                     laLeft[luNumEdges]  = lSamples.maSamples[luFrame].mPosition + lOffset;

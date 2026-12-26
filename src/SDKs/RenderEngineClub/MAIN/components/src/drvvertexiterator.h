@@ -87,14 +87,20 @@ namespace renderengine
     }
 
     // ARTIST 0x8227C2F0..0x8227C34C: the cursor is read again for every lane, then advanced.
+    // The lanes are read out as VecFloats: ARTIST splats y, z and w before x although x is stored first (0x8227C2F8..0x8227C324). DWARF
+    // has only the PS3 body of this header, so the names of the four are ours.
     template<> template<>
     inline void VertexIterator<VertexTypeFloat4>::Write<rw::math::vpu::Vector4>(const rw::math::vpu::Vector4& val)
     {
-        const __vector4 v = val.mV;
-        __stvewx(__vspltw(v, 0), m_dest, 4);
-        __stvewx(__vspltw(v, 1), m_dest, 8);
-        __stvewx(__vspltw(v, 2), m_dest, 12);
-        __stvewx(__vspltw(v, 3), m_dest, 16);
+        const rw::math::vpu::Vector4 v(val);
+        const rw::math::vpu::VecFloat lX = v.GetX();
+        const rw::math::vpu::VecFloat lY = v.GetY();
+        const rw::math::vpu::VecFloat lZ = v.GetZ();
+        const rw::math::vpu::VecFloat lW = v.GetW();
+        __stvewx(lX.mV, m_dest, 4);
+        __stvewx(lY.mV, m_dest, 8);
+        __stvewx(lZ.mV, m_dest, 12);
+        __stvewx(lW.mV, m_dest, 16);
         m_dest = static_cast<u8*>(m_dest) + 16;
     }
 

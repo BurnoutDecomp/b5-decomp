@@ -651,8 +651,7 @@ namespace Deformation
 			CGS_ASSERT_AT(liNumWorldContacts < KI_MAX_PENETRATION_CONTACTS,
 			              "liNumWorldContacts < KI_MAX_PENETRATION_CONTACTS", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 816);
 
-			uintptr_t luAddress = reinterpret_cast<uintptr_t>(&lpaWorldContacts[liNumWorldContacts]);   // :818
-			__dcbz128(128, reinterpret_cast<void*>(luAddress));
+			__dcbz128(128, &lpaWorldContacts[liNumWorldContacts]);   // :818 (the luAddress DWARF lists belongs to the PS3 form of the clear)
 			lpaWorldContacts[liNumWorldContacts].mPointOnA = lPointOnA;
 			lpaWorldContacts[liNumWorldContacts].mPointOnB = lContact.mLocalPointOnB;
 			lpaWorldContacts[liNumWorldContacts].mNormal   = lContact.mNormal;
@@ -681,8 +680,7 @@ namespace Deformation
 			lNormal = rw::math::vpu::Select(rw::math::vpu::MaskScalar(lContact.mpOtherVehicle->GetVehiclePhysics()->GetAllWheelsHaveTraction()),
 			                                rw::math::vpu::Select(lbAllWheelsHaveTractionMask, lZeroYNormal, lContact.mNormal), lContact.mNormal);
 
-			uintptr_t luAddress = reinterpret_cast<uintptr_t>(&lpaVehicleContacts[liNumVehicleContacts]);   // :861
-			__dcbz128(128, reinterpret_cast<void*>(luAddress));
+			__dcbz128(128, &lpaVehicleContacts[liNumVehicleContacts]);   // :861 (the luAddress DWARF lists belongs to the PS3 form of the clear)
 			lpaVehicleContacts[liNumVehicleContacts].mPointOnA = lPointOnA;
 			lpaVehicleContacts[liNumVehicleContacts].mPointOnB = lPointOnB;
 			lpaVehicleContacts[liNumVehicleContacts].mNormal   = lNormal;

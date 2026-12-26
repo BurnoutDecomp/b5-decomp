@@ -504,12 +504,12 @@ namespace BrnReplays
         {
             liNumRows += 1;
         }
-        // 2.0f = 0x82001D9C. ARTIST forms ONE total (border * 2 + width, 0x8264F510) and strides both axes with it.
+        // 2.0f = 0x82001D9C. ARTIST forms ONE total (border * 2 + width, 0x8264F510) and strides both axes with it. Both totals are written out over the width: one shared value.
         f32 lfTotalBlockWidth = _lfBlockBorder * 2.0f + _lfBlockWidth;
-        f32 lfTotalBlockHeight = lfTotalBlockWidth;
-        Vector2f lMin(lOrigin.X() + _lfXOffset, lOrigin.Y() + _lfYOffset);
+        f32 lfTotalBlockHeight = _lfBlockBorder * 2.0f + _lfBlockWidth;
         f32 lfWidth = _liBlocksPerRow * lfTotalBlockWidth;
         f32 lfHeight = liNumRows * lfTotalBlockHeight;
+        Vector2f lMin(lOrigin.X() + _lfXOffset, lOrigin.Y() + _lfYOffset);
         Vector2f lMax(lMin.X() + lfWidth, lMin.Y() + lfHeight);
         if (lpOutMinExtent)
         {
@@ -594,12 +594,12 @@ namespace BrnReplays
         {
             liNumRows += 1;
         }
-        // 2.0f = 0x82001D9C. ARTIST forms ONE total (border * 2 + width, 0x8264F510) and strides both axes with it.
+        // 2.0f = 0x82001D9C. ARTIST forms ONE total (border * 2 + width, 0x8264F510) and strides both axes with it. Both totals are written out over the width: one shared value.
         f32 lfTotalBlockWidth = _lfBlockBorder * 2.0f + _lfBlockWidth;
-        f32 lfTotalBlockHeight = lfTotalBlockWidth;
-        Vector2f lMin(lOrigin.X() + _lfXOffset, lOrigin.Y() + _lfYOffset);
+        f32 lfTotalBlockHeight = _lfBlockBorder * 2.0f + _lfBlockWidth;
         f32 lfWidth = _liBlocksPerRow * lfTotalBlockWidth;
         f32 lfHeight = liNumRows * lfTotalBlockHeight;
+        Vector2f lMin(lOrigin.X() + _lfXOffset, lOrigin.Y() + _lfYOffset);
         Vector2f lMax(lMin.X() + lfWidth, lMin.Y() + lfHeight);
         if (lpOutMinExtent)
         {

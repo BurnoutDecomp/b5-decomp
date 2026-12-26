@@ -72,25 +72,25 @@ namespace BrnReplays
         lStream.Prepare(static_cast<u8*>(lpDest), 0, 0, liTotalBits);
 
         u32 luPacked;
-        u8 luBits = lpCompression->maBitCounts[0];
+        s32 liBits = lpCompression->maBitCounts[0];
         CgsNetwork::FloatQuantiser::Pack(static_cast<float>(lrValue.GetX()), static_cast<float>(lpCompression->mMin.GetX()), static_cast<float>(lpCompression->mMax.GetX()),
-                                        luBits, &luPacked);
-        lStream.AddBits(luPacked, luBits);
+                                        liBits, &luPacked);
+        lStream.AddBits(luPacked, liBits);
 
-        luBits = lpCompression->maBitCounts[1];
+        liBits = lpCompression->maBitCounts[1];
         CgsNetwork::FloatQuantiser::Pack(static_cast<float>(lrValue.GetY()), static_cast<float>(lpCompression->mMin.GetY()), static_cast<float>(lpCompression->mMax.GetY()),
-                                        luBits, &luPacked);
-        lStream.AddBits(luPacked, luBits);
+                                        liBits, &luPacked);
+        lStream.AddBits(luPacked, liBits);
 
-        luBits = lpCompression->maBitCounts[2];
+        liBits = lpCompression->maBitCounts[2];
         CgsNetwork::FloatQuantiser::Pack(static_cast<float>(lrValue.GetZ()), static_cast<float>(lpCompression->mMin.GetZ()), static_cast<float>(lpCompression->mMax.GetZ()),
-                                        luBits, &luPacked);
-        lStream.AddBits(luPacked, luBits);
+                                        liBits, &luPacked);
+        lStream.AddBits(luPacked, liBits);
 
-        luBits = lpCompression->maBitCounts[3];
+        liBits = lpCompression->maBitCounts[3];
         CgsNetwork::FloatQuantiser::Pack(static_cast<float>(lrValue.GetW()), static_cast<float>(lpCompression->mMin.GetW()), static_cast<float>(lpCompression->mMax.GetW()),
-                                        luBits, &luPacked);
-        lStream.AddBits(luPacked, luBits);
+                                        liBits, &luPacked);
+        lStream.AddBits(luPacked, liBits);
     }
 
     // @0x8265ACC8 -- reconstruct the Vector4 from lpSource into lpDest; returns lpDest.
@@ -112,21 +112,21 @@ namespace BrnReplays
         float lfZ;
         float lfW;
 
-        u8 luBits = lpCompression->maBitCounts[0];
+        s32 liBits = lpCompression->maBitCounts[0];
         CgsNetwork::FloatQuantiser::UnPack(&lfX, static_cast<float>(lpCompression->mMin.GetX()), static_cast<float>(lpCompression->mMax.GetX()),
-                                          luBits, static_cast<u32>(lStream.GetBits(luBits)));
+                                          liBits, static_cast<u32>(lStream.GetBits(liBits)));
 
-        luBits = lpCompression->maBitCounts[1];
+        liBits = lpCompression->maBitCounts[1];
         CgsNetwork::FloatQuantiser::UnPack(&lfY, static_cast<float>(lpCompression->mMin.GetY()), static_cast<float>(lpCompression->mMax.GetY()),
-                                          luBits, static_cast<u32>(lStream.GetBits(luBits)));
+                                          liBits, static_cast<u32>(lStream.GetBits(liBits)));
 
-        luBits = lpCompression->maBitCounts[2];
+        liBits = lpCompression->maBitCounts[2];
         CgsNetwork::FloatQuantiser::UnPack(&lfZ, static_cast<float>(lpCompression->mMin.GetZ()), static_cast<float>(lpCompression->mMax.GetZ()),
-                                          luBits, static_cast<u32>(lStream.GetBits(luBits)));
+                                          liBits, static_cast<u32>(lStream.GetBits(liBits)));
 
-        luBits = lpCompression->maBitCounts[3];
+        liBits = lpCompression->maBitCounts[3];
         CgsNetwork::FloatQuantiser::UnPack(&lfW, static_cast<float>(lpCompression->mMin.GetW()), static_cast<float>(lpCompression->mMax.GetW()),
-                                          luBits, static_cast<u32>(lStream.GetBits(luBits)));
+                                          liBits, static_cast<u32>(lStream.GetBits(liBits)));
 
         Vector4 lValue(lfX, lfY, lfZ, lfW);
 

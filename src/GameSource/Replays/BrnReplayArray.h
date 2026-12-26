@@ -57,6 +57,7 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (operator[]'s streamed assert)
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"       // the changed-element set Write builds
 #include "GameSource/Replays/BrnReplayBaseSerialiser.h"          // BaseSerialiser: Read / Write / IsKeyFrame
+#include "rw/math/fpu/scalar_operation.h"                        // rw::math::fpu::Min
 
 namespace BrnReplays
 {
@@ -151,7 +152,7 @@ namespace BrnReplays
             lChangedBits.Construct();
             lChangedBits.UnSetAll();
             u8 luNumChanged = 0;
-            const u8 luCompareCount = (muLength >= lu8PrevLength) ? lu8PrevLength : muLength;
+            const u8 luCompareCount = rw::math::fpu::Min(muLength, lu8PrevLength);   // 0x82655A18..0x82655A30
             for (u8 luElement = 0; luElement < luCompareCount; ++luElement)
             {
                 if (TAreDifferent::AreDifferent(lpPrevData[luElement], maElements[luElement]))
