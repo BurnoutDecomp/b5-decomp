@@ -163,7 +163,7 @@ void BrnCoronaManager::BrnSubmissionInterface::AddPropCorona(Vector3 lvPosition,
     const VecFloat lvScale = lScaleCurve.Evaluate(lDistSqr);
     gPropCoronaColour.SetAlpha(static_cast<u8>(lfAlpha * 255.0f));
     const Vector2 lvScaledVPUSize(lvScale.mV);
-    mBufferIterator.Write(lvPosition, lvDirection, lvScaledVPUSize, 0.5f,
+    mBufferIterator.Write(lvPosition, lvDirection, lvScaledVPUSize, KF_CORONA_OFFSET,
         gPropCoronaColour, liTextureID);
 }
 

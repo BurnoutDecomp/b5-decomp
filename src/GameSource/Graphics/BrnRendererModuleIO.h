@@ -78,7 +78,17 @@ namespace RendererIO
         bool mbRenderRaceCars;
         bool mbRenderTraffic;
 
-        void Construct();
+        // DecFIGS BrnRendererModuleIO.h:87..:94; ARTIST expands it at 0x8240BB88.
+        void Construct()
+        {
+            mbRenderShadows = true;
+            mbRenderEnvmap = true;
+
+            mbRenderWorld = true;
+            mbRenderProps = true;
+            mbRenderRaceCars = true;
+            mbRenderTraffic = true;
+        }
     };
 
     // DWARF BrnRendererModuleIO.h:108 -- CPU/GPU timing counters published for the externally

@@ -68,22 +68,21 @@ namespace renderengine
     inline void VertexIterator<VertexTypeFloat3>::Write<rw::math::vpu::Vector3>(const rw::math::vpu::Vector3& val)
     {
         const __vector4 v = val.mV;   // DWARF :276 `v`: ARTIST loads the vector once (lvx128 @0x824084B8)
-        u8* const vbData = static_cast<u8*>(m_dest);
-        __stvewx(__vspltw(v, 0), vbData, 4);
-        __stvewx(__vspltw(v, 1), vbData, 8);
-        m_dest = vbData + 12;
-        __stvewx(__vspltw(v, 2), m_dest, 0);
+        __stvewx(__vspltw(v, 0), static_cast<u8*>(m_dest) + 4, 0);
+        __stvewx(__vspltw(v, 1), static_cast<u8*>(m_dest) + 8, 0);
+        __stvewx(__vspltw(v, 2), static_cast<u8*>(m_dest) + 12, 0);
+        m_dest = static_cast<u8*>(m_dest) + 12;
     }
 
     // DWARF drvvertexiterator.h:218. UV: u at +4, v at the advanced cursor (ARTIST 0x8240850C / 0x82408514).
     template<> template<>
     inline void VertexIterator<VertexTypeFloat2>::Write<rw::math::vpu::Vector2>(const rw::math::vpu::Vector2& val)
     {
-        const __vector4 v = val.mV;   // DWARF :222 `v`
-        u8* const vbData = static_cast<u8*>(m_dest);
-        __stvewx(__vspltw(v, 0), vbData, 4);
-        m_dest = vbData + 8;
-        __stvewx(__vspltw(v, 1), m_dest, 0);
+        // The Xenon body reads the parameter for each lane: ARTIST forms the caller's sum before the position's first
+        // store (0x82402170 against 0x82402174). DWARF's v, permFlags and vbData (:222) belong to the PS3 permute.
+        __stvewx(__vspltw(val.mV, 0), static_cast<u8*>(m_dest) + 4, 0);
+        __stvewx(__vspltw(val.mV, 1), static_cast<u8*>(m_dest) + 8, 0);
+        m_dest = static_cast<u8*>(m_dest) + 8;
     }
 
     // ARTIST 0x8227C2F0..0x8227C34C: the cursor is read again for every lane, then advanced.

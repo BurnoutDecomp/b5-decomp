@@ -340,13 +340,25 @@ public:
         void Construct()
         {
             // ARTIST8240AD28..AD7C initializes each monitor ID to -1.
-            miScreenClear = miShadowmap = miSky = miEnvironmentMap = -1;
-            miWorldOpaque = miWorldTransparent = miCarOpaque = miCarTransparent = -1;
-            miResolveMSAAFromEDRAM = miDownsampleMSAAAndCompParticles = -1;
-            // ARTIST leaves the sun-visibility ID untouched until registration.
-            miFullResParticles = miQuarterResParticles = -1;
-            miCoronas = miPostFX = miIm3dAndRacePositions = miMenusAndHud = -1;
-            miDebug3d = miDebug2d = miPreZ = -1;
+            miScreenClear = -1;
+            miShadowmap = -1;
+            miSky = -1;
+            miEnvironmentMap = -1;
+            miPreZ = -1;
+            miWorldOpaque = -1;
+            miWorldTransparent = -1;
+            miCarOpaque = -1;
+            miCarTransparent = -1;
+            miResolveMSAAFromEDRAM = -1;
+            miDownsampleMSAAAndCompParticles = -1;
+            miFullResParticles = -1;
+            miQuarterResParticles = -1;
+            miCoronas = -1;
+            miPostFX = -1;
+            miIm3dAndRacePositions = -1;
+            miMenusAndHud = -1;
+            miDebug3d = -1;
+            miDebug2d = -1;
         }
     };
 
@@ -363,8 +375,13 @@ public:
         void Construct()
         {
             // ARTIST8240AD84..AD9C, before CPU/GPU monitor registration.
-            miEnvMap = miShadowMap = miWorldOpaque = miCarOpaque = -1;
-            miWorldTransparent = miCarTransparent = miPostFX = -1;
+            miEnvMap = -1;
+            miShadowMap = -1;
+            miWorldOpaque = -1;
+            miCarOpaque = -1;
+            miPostFX = -1;
+            miWorldTransparent = -1;
+            miCarTransparent = -1;
         }
     };
 
@@ -461,11 +478,8 @@ private:
     // (CgsRenderTarget.h), i.e. rw::graphics::postfx::RenderTarget*.
     void EndRenderPostFx(rw::graphics::postfx::RenderTarget* lpRenderTarget);
 
-    void ClearDispatchCounters();
     void ClearGraphicsContext(); // ARTIST 0x823F6690
-    void ClearScreenshotState();
     void MemoryUsage();
-    void ConstructRenderSwitches();
 
     // The three per-thread monitor squares (bottom-centre): each is green when its
     // thread is keeping up (running in real time) and red when it has fallen behind. The console draws
@@ -821,55 +835,6 @@ inline BrnRendererModule::ERendererReleaseStage operator++(
         CgsDev::Assert::EndAssert();
     }
     return old;
-}
-
-inline void BrnRendererModule::ClearDispatchCounters()
-{
-    mu32NumWorldOpaqueObjectTotals = 0;
-    mu32NumCarOpaqueObjectTotals = 0;
-    mu32NumWorldTransparentObjectTotals = 0;
-    mu32NumCarTransparentObjectTotals = 0;
-    mu32NumShadowObjectTotals = 0;
-    mu32DispatchFrameCounter = 0;
-    mu32NumWorldOpaqueObjects = 0;
-    mu32NumCarOpaqueObjects = 0;
-    mu32NumWorldTransparentObjects = 0;
-    mu32NumCarTransparentObjects = 0;
-    mu32NumShadowObjects = 0;
-}
-
-inline void BrnRendererModule::ClearScreenshotState()
-{
-    mbUpdateThreadTakeScreenshot = false;
-    mbDispatchThreadTakeScreenshot = false;
-    mbCaptureOverlaysInScreenshot = false;
-    muScreenshotCounter = 0;
-
-    for (u32 luIndex = 0; luIndex < KU_SCREENSHOT_TEXT_LENGTH; ++luIndex)
-        macScreenShotText[luIndex] = 0;
-}
-
-inline void BrnRendererModule::ConstructRenderSwitches()
-{
-    mRenderSwitches.mbRenderShadows = true;
-    mRenderSwitches.mbRenderEnvmap = true;
-    mRenderSwitches.mbRenderWorld = true;
-    mRenderSwitches.mbRenderProps = true;
-    mRenderSwitches.mbRenderRaceCars = true;
-    mRenderSwitches.mbRenderTraffic = true;
-
-    mbRenderPreZ = true;
-    mbRenderWorldOpaque = true;
-    mbRenderCarsOpaque = true;
-    mbRenderSky = true;
-    mbRenderWorldTransparent = true;
-    mbRenderCarsTransparent = true;
-    mbRenderBlobbyShadows = true;
-    mbRenderParticles = true;
-    mbRenderCoronas = true;
-    mbRenderWorldImmediateMode = true;
-    mbRenderPostFX = true;
-    mbRenderHudImmediateMode = true;
 }
 
 // Every embedded EA::Jobs::Job is constructed empty and null-named -- `Job(0)` -- which is what

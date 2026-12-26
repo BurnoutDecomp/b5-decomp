@@ -1209,16 +1209,19 @@ void BrnPostFxShader::Render(f32 lfWhiteLevel,
     }
 
     {
-        const u32 lxDofBit = lbEnableDof ? 2 : 0;
-        const u32 lxTint3dBit = lbEnableTint3d ? 1 : 0;
+        const u32 lxDofBit = 1 << 1;                                                 // DWARF :795
+        const u32 lxTint3dBit = 1 << 0;                                              // DWARF :796
 
         CGS_ASSERT_AT((lMotionBlurState.meQuality >= 0) &&
                    (lMotionBlurState.meQuality < MotionBlurState::E_QUALITY_COUNT),
                    "( lMotionBlurState.meQuality >= 0 ) && ( lMotionBlurState.meQuality <"
                    " MotionBlurState::E_QUALITY_COUNT )", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 798);
 
-        const u32 lxBlurBit = lbEnableMotionBlur ? (lMotionBlurState.meQuality + 1) << 2 : 0;
-        const u32 leShader = lxDofBit | lxTint3dBit | lxBlurBit;
+        const u32 lxBlurBit = (lMotionBlurState.meQuality + 1) << 2;                 // DWARF :799
+        // The three switches are read here, after the assert (ARTIST 0x824096E8..0x8240970C; PS3 :803).
+        const u32 leShader = (lbEnableDof ? lxDofBit : 0)
+                           | (lbEnableTint3d ? lxTint3dBit : 0)
+                           | (lbEnableMotionBlur ? lxBlurBit : 0);
 
         CGS_ASSERT_AT(leShader < E_SHADER_COUNT, "leShader < E_Shader_Count", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 804);
 

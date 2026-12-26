@@ -38,6 +38,12 @@ namespace shadow
     // ARTIST 0x827E8950 applies one sampler state to the device.
     void ApplyNativeSamplerState(const renderengine::SamplerState* lpState, u32 luSampler, bool lbWasUnset);
 
+    namespace InstancingPrototype
+    {
+        // DWARF shadowingdevice.cpp:198.
+        void StartupInstancingSupport(rw::IResourceAllocator* lpAllocator);
+    }
+
     class Device
     {
         friend struct CgsGraphics::ImRendererBase;

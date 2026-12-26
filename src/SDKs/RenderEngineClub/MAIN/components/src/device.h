@@ -319,12 +319,9 @@ namespace renderengine
                     const u32 requiredSize = numVertices * vertexIterator.GetStride();
                     if (requiredSize > 0x80000)
                         m_device->InsertFence();
-                    // The SDK method hands the buffer back through its out parameter, so callers build their vertex
-                    // temporaries after the call (ARTIST 0x82409970..0x824099C8, 0x82400CF8).
-                    void* lpVertexData;
-                    m_device->BeginVertices(static_cast<D3DPRIMITIVETYPE>(m_primitiveType), numVertices,
-                                            vertexIterator.GetStride(), &lpVertexData);
-                    vertexIterator.SetBuffer(lpVertexData);
+                    // The call's result seeds the cursor directly (ARTIST 0x82402130: addi r9,r3,-4 straight after the call).
+                    vertexIterator.SetBuffer(D3DDevice_BeginVertices(m_device, static_cast<D3DPRIMITIVETYPE>(m_primitiveType),
+                                                                     numVertices, vertexIterator.GetStride()));
                     return true;
                 }
 
@@ -346,8 +343,12 @@ namespace renderengine
         // EndDirectDraw leaves no code of its own.
         static bool BeginDirectDraw(const DirectDraw::Parameters& params, DirectDraw::BatchIterator& iterator)
         {
-            iterator.m_device = gpD3DDevice;
-            iterator.m_primitiveType = params.GetPrimitiveType();
+            // The pair is filled aside and handed over as a block: written through the reference member by member, ARTIST's callers
+            // would load the device earlier and move it to r3 earlier (0x824020E4, 0x824022C8, 0x82401F18). No build names this local.
+            DirectDraw::BatchIterator lIterator;
+            lIterator.m_device = gpD3DDevice;
+            lIterator.m_primitiveType = params.GetPrimitiveType();
+            iterator = lIterator;
             return true;
         }
         static bool EndDirectDraw(const DirectDraw::BatchIterator&) { return true; }

@@ -147,7 +147,9 @@ public:
     // DWARF vector4.h:58 -- the four-lane constructor (defined here: the boost-bar TU's
     // KV4_FPU_BOOSTBAR_RECT static is built through it, and a declaration-only template
     // member has no other TU to live in).
-    Vector4Template(Type lX, Type lY, Type lZ, Type lW) : mX(lX), mY(lY), mZ(lZ), mW(lW) {}
+    // Through Set: ARTIST emits the products built on this constructor (0x823FF708, 0x82405690) one pass after Determinant 0x823FAAE8,
+    // which only reads lanes, so the constructor itself has a callee.
+    Vector4Template(Type lX, Type lY, Type lZ, Type lW) { Set(lX, lY, lZ, lW); }
 
     // Additive grow (post-fx reprojection wave). The DecFIGS DWARF for this type
     // (dwarfdump/SDKs/EATech/include/rw/math/fpu/vector4.h) declares a default constructor
@@ -305,9 +307,11 @@ inline Matrix33Template<Type> operator*(const Matrix33Template<Type>& lLhs, cons
 // ==================================================================================================
 
 // DWARF matrix44.h:17/331-334. Four Vector4Template rows.
+// A class: ARTIST's own symbols return `?AV?$Matrix44Template@N@012@` (0x82405780, 0x824058A0).
 template <typename Type>
-struct Matrix44Template
+class Matrix44Template
 {
+public:
     Matrix44Template() {}
     // DWARF matrix44.h:84 declares the copy constructor and :143 operator= for Matrix44Template<double>
     // (user-declared, member-wise over the four rows). ARTIST's Camera::Camera 0x823C51D0 copies the

@@ -379,22 +379,25 @@ namespace CgsGraphics
         // The native code preserves miNumRendersStarted and natural padding here.
         void Construct()
         {
-            for (u32 i = 0; i != 2; ++i)
-            {
-                maBuffers[i].mpu8VertexBuffer = 0;
-                maBuffers[i].mpu8CommandBuffer = 0;
-                maBuffers[i].muCommandBufferWritePos = 0;
-                maBuffers[i].muVertexBufferWritePos = 0;
-            }
+            maBuffers[0].mpu8VertexBuffer = 0;
+            maBuffers[0].mpu8CommandBuffer = 0;
+            maBuffers[0].muCommandBufferWritePos = 0;
+            maBuffers[0].muVertexBufferWritePos = 0;
+
+            maBuffers[1].mpu8VertexBuffer = 0;
+            maBuffers[1].mpu8CommandBuffer = 0;
+            maBuffers[1].muCommandBufferWritePos = 0;
+            maBuffers[1].muVertexBufferWritePos = 0;
+
             mpWriteBuffer = 0;
             mpDispatchBuffer = 0;
             miWriteBufferIndex = 0;
             muVertexBufferSize = 0;
             muCommandBufferSize = 0;
             mbInRenderBlock = false;
-            muLastEndRenderPos = 0;
-            mbBufferIsFull = false;
             mbFailGracefully = false;
+            mbBufferIsFull = false;
+            muLastEndRenderPos = 0;
         }
         bool Prepare(u32 luCommandBufferSizeBytes, u32 luVertexBufferSizeBytes,
                      rw::IResourceAllocator* lpAllocator, bool lbFailGracefully);            // @0x1EC844

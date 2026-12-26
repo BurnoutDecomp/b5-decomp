@@ -465,14 +465,16 @@ void BrnPostFxBloom::Generate2PassBlurredBloomBuffer(rw::graphics::postfx::Rende
     lafFiveWeightsFromNine[3] = (kafTapWeights[6] + kafTapWeights[7]) / lfTotalWeight;
     lafFiveWeightsFromNine[4] = kafTapWeights[8] / lfTotalWeight;
 
-    lafFiveOffsetsFromNine[0] = kafTapOffsets[0] + rw::math::fpu::Lerp(0.5f, 1.0f,          // PS3 :587..:591
-        (kafTapWeights[1] - kafTapWeights[0]) / (kafTapWeights[0] + kafTapWeights[1]));
-    lafFiveOffsetsFromNine[1] = kafTapOffsets[2] + rw::math::fpu::Lerp(0.5f, 1.0f,
-        (kafTapWeights[3] - kafTapWeights[2]) / (kafTapWeights[2] + kafTapWeights[3]));
-    lafFiveOffsetsFromNine[2] = kafTapOffsets[4] + rw::math::fpu::Lerp(0.5f, 1.0f,
-        (kafTapWeights[5] - kafTapWeights[4]) / (kafTapWeights[4] + kafTapWeights[5]));
-    lafFiveOffsetsFromNine[3] = kafTapOffsets[6] + rw::math::fpu::Lerp(0.5f, 1.0f,
-        (kafTapWeights[7] - kafTapWeights[6]) / (kafTapWeights[6] + kafTapWeights[7]));
+    // PS3 :587..:591 (one Lerp each, scalar.h:277): the pair's shared tap lies between its two offsets. The odd offsets fold away, but
+    // their words stay with the table: BrnRendererModule::Construct reads its 3.0f from kafTapOffsets[7] (ARTIST 0x8240B484).
+    lafFiveOffsetsFromNine[0] = rw::math::fpu::Lerp(kafTapOffsets[0], kafTapOffsets[1],
+        0.5f + 0.5f * ((kafTapWeights[1] - kafTapWeights[0]) / (kafTapWeights[0] + kafTapWeights[1])));
+    lafFiveOffsetsFromNine[1] = rw::math::fpu::Lerp(kafTapOffsets[2], kafTapOffsets[3],
+        0.5f + 0.5f * ((kafTapWeights[3] - kafTapWeights[2]) / (kafTapWeights[2] + kafTapWeights[3])));
+    lafFiveOffsetsFromNine[2] = rw::math::fpu::Lerp(kafTapOffsets[4], kafTapOffsets[5],
+        0.5f + 0.5f * ((kafTapWeights[5] - kafTapWeights[4]) / (kafTapWeights[4] + kafTapWeights[5])));
+    lafFiveOffsetsFromNine[3] = rw::math::fpu::Lerp(kafTapOffsets[6], kafTapOffsets[7],
+        0.5f + 0.5f * ((kafTapWeights[7] - kafTapWeights[6]) / (kafTapWeights[6] + kafTapWeights[7])));
     lafFiveOffsetsFromNine[4] = kafTapOffsets[8];
     {
         renderengine::FloatShaderStateIterator lIterator;                                   // DWARF :595
@@ -490,6 +492,7 @@ void BrnPostFxBloom::Generate2PassBlurredBloomBuffer(rw::graphics::postfx::Rende
     lpWorkRt->Begin(0);
     {
         renderengine::FloatShaderStateIterator lIterator;                                   // DWARF :614
+        rw::math::fpu::Vector4Template<f32> lVector;
         rw::math::fpu::Vector4Template<f32> lOffset_00_01;
         rw::math::fpu::Vector4Template<f32> lOffset_02_03;
         rw::math::fpu::Vector4Template<f32> lOffset_04_05;
@@ -504,8 +507,7 @@ void BrnPostFxBloom::Generate2PassBlurredBloomBuffer(rw::graphics::postfx::Rende
         ++lIterator.m_dest;
         renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_04_05, lIterator);
         lIterator.Write(lOffset_04_05);
-    }
-    {
+
         PostFxBloomVertexIterator lVertexIterator;                                          // DWARF :645
         shadow::Device::SetState(lpBloomRt->maColourTargets[0].GetTextureState(), 0);
         shadow::Device::FlushVertexProgramState();
@@ -531,6 +533,7 @@ void BrnPostFxBloom::Generate2PassBlurredBloomBuffer(rw::graphics::postfx::Rende
     lpBloomRt->Begin(0);
     {
         renderengine::FloatShaderStateIterator lIterator;                                   // DWARF :677
+        rw::math::fpu::Vector4Template<f32> lVector;
         rw::math::fpu::Vector4Template<f32> lOffset_00_01;
         rw::math::fpu::Vector4Template<f32> lOffset_02_03;
         rw::math::fpu::Vector4Template<f32> lOffset_04_05;
@@ -545,8 +548,7 @@ void BrnPostFxBloom::Generate2PassBlurredBloomBuffer(rw::graphics::postfx::Rende
         ++lIterator.m_dest;
         renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_04_05, lIterator);
         lIterator.Write(lOffset_04_05);
-    }
-    {
+
         PostFxBloomVertexIterator lVertexIterator;                                          // DWARF :708
         shadow::Device::SetState(lpWorkRt->maColourTargets[0].GetTextureState(), 0);
         shadow::Device::FlushVertexProgramState();

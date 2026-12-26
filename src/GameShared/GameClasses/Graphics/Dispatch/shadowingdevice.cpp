@@ -109,6 +109,12 @@ CGS_STATIC_ASSERT(sizeof(NativeSamplerShadow) == 0x10, "ARTIST sampler cache str
 CGS_STATIC_ASSERT(sizeof(LowLevelRenderStateShadow) == 0x1D0, "ARTIST low-level render state cache");
 static LowLevelRenderStateShadow gLowLevelRenderStateShadow;
 
+// DWARF shadowingdevice.cpp:198. The shared instancing stream belongs to the PS3 build: ARTIST's body is empty
+// (the linker folded it with the other lone returns at 0x8284CB38; BrnRendererModule::Construct calls it at 0x8240A94C).
+void shadow::InstancingPrototype::StartupInstancingSupport(rw::IResourceAllocator*)
+{
+}
+
 namespace shadow
 {
     // DecFIGS shadowingdevice.cpp:174-180 supplies the byte-storage wrapper and
