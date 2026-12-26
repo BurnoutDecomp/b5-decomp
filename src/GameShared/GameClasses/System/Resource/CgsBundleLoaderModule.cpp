@@ -24,8 +24,8 @@ void BundleLoaderModule::ProcessReceiverQueue(
     s32 liSize;
     s32 liEventId;
 
-    liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
-    while (lpEvent != 0)
+    for (liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize); lpEvent != 0;
+         liEventId = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liSize))
     {
         switch (liEventId)
         {
@@ -45,7 +45,6 @@ void BundleLoaderModule::ProcessReceiverQueue(
             break;
         }
         }
-        liEventId = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liSize);
     }
     mReceiverQueue.Clear();
 }
@@ -1279,7 +1278,7 @@ bool BundleLoaderModule::CheckForLoads(BundleLoaderIO::OutputBuffer* lpOutputBuf
     // stream's busy flag and the queue length gate the whole pass (0x828FB770..0x828FB788, both to the shared `return false`
     // at 0x828FBAFC), already-loaded bundles get their reference count raised (0x828FB96C..0x828FBAF8), the first bundle that
     // is not resident is opened on the next stream (0x828FBB08..0x828FBFA4).
-    if (!mabStreamBuffersUsed[1 - miCurrentStream] && mLoadRequestQueue.GetLength() > 0)
+    if (!mabStreamBuffersUsed[1 - miCurrentStream])
     {
         Events::LoadBundleRequest lNextLoadRequest;
         Events::OpenReadStreamRequest lRequest;

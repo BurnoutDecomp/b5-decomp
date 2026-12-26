@@ -43,6 +43,14 @@ namespace {
         RtlLeaveCriticalSection(&pMutex->mCriticalSection);
         return nCount;
     }
+    // Every check of the ARTIST validators adds the inverse of a materialised bool (CheckState 0x82B4E8D4..0x82B4E8F0,
+    // CheckChunk, CheckFreeChunk): a small inline that takes a bool. No build has its name.
+    int CheckFailed(bool bCondition)
+    {
+        if (bCondition)
+            return 0;
+        return 1;
+    }
 }
 
 volatile GeneralAllocator::InitCallbackNode* GeneralAllocator::mpInitCallbackNode = 0;
@@ -264,9 +272,9 @@ void GeneralAllocator::SetOption(int option, int nValue) // 82B4DF60, table 8214
     }
 }
 
-GeneralAllocator::Chunk* GeneralAllocator::GetBin(int i)
+GeneralAllocator::Chunk* GeneralAllocator::GetBin(int i) const
 {
-    return reinterpret_cast<Chunk*>(reinterpret_cast<char*>(&mpBinArray[2 * i]) - 8);
+    return reinterpret_cast<Chunk*>(reinterpret_cast<char*>(const_cast<Chunk**>(&mpBinArray[2 * i])) - 8);
 }
 GeneralAllocator::Chunk* GeneralAllocator::GetInitialTopChunk() const
 {
@@ -309,9 +317,86 @@ GeneralAllocator::Chunk* GeneralAllocator::GetPrevChunk(const Chunk* pChunk)
     return GetChunkAtOffset(pChunk, -static_cast<int>(pChunk->mnPriorSize));
 }
 
+void GeneralAllocator::SetChunkIsInternal(Chunk* pChunk) { pChunk->mnSize |= 4; }
+void GeneralAllocator::ClearChunkIsFastBin(Chunk* pChunk) { pChunk->mnSize &= ~0x80000004; }
+void GeneralAllocator::SetChunkIsFastBin(Chunk* pChunk) { pChunk->mnSize |= 0x80000004; }
+int GeneralAllocator::GetChunkIsFastBin(const Chunk* pChunk) { return pChunk->mnSize & 0x80000000; }
+void GeneralAllocator::SetChunkIsInUse(Chunk* pChunk) { GetNextChunk(pChunk)->mnSize |= 1; }
+int GeneralAllocator::GetChunkInUseOffset(const Chunk* pChunk, int nOffset) { return GetChunkAtOffset(pChunk, nOffset)->mnSize & 1; }
+void GeneralAllocator::SetChunkInUseOffset(Chunk* pChunk, int nOffset) { GetChunkAtOffset(pChunk, nOffset)->mnSize |= 1; }
+void GeneralAllocator::ClearChunkInUseOffset(Chunk* pChunk, int nOffset) { GetChunkAtOffset(pChunk, nOffset)->mnSize &= ~1u; }
+void GeneralAllocator::SetChunkSize(Chunk* pChunk, unsigned int nChunkSize) { pChunk->mnSize = nChunkSize; }
+void GeneralAllocator::SetChunkSizePreserveFlags(Chunk* pChunk, unsigned int nChunkSize)
+{
+    pChunk->mnSize = (pChunk->mnSize & 0x80000007) | nChunkSize;
+}
+void GeneralAllocator::SetNextChunkPrevSize(Chunk* pChunk, unsigned int nPrevSize)
+{
+    GetChunkAtOffset(pChunk, nPrevSize)->mnPriorSize = nPrevSize;
+}
+GeneralAllocator::Chunk* GeneralAllocator::GetFenceChunk(const CoreBlock* pCoreBlock)
+{
+    return reinterpret_cast<Chunk*>(reinterpret_cast<char*>(const_cast<CoreBlock*>(pCoreBlock)) + pCoreBlock->mnSize - 16);
+}
+GeneralAllocator::Chunk* GeneralAllocator::GetFirstChunkInBin(const Chunk* pBin) { return pBin->mpNextChunk; }
+GeneralAllocator::Chunk* GeneralAllocator::GetLastChunkInBin(const Chunk* pBin) { return pBin->mpPrevChunk; }
+GeneralAllocator::Chunk* GeneralAllocator::GetNextBin(Chunk* pBin)
+{
+    return reinterpret_cast<Chunk*>(reinterpret_cast<char*>(pBin) + 8);
+}
+bool GeneralAllocator::SizeIsWithinSmallBinRange(unsigned int nChunkSize) { return nChunkSize < 0x200; }
+int GeneralAllocator::GetSmallBinIndexFromChunkSize(unsigned int nChunkSize) { return static_cast<int>(nChunkSize >> 3); }
+int GeneralAllocator::GetBinIndexFromChunkSize(unsigned int nChunkSize)
+{
+    if (SizeIsWithinSmallBinRange(nChunkSize))
+        return GetSmallBinIndexFromChunkSize(nChunkSize);
+    return GetLargeBinIndexFromChunkSize(nChunkSize);
+}
+int GeneralAllocator::GetBinBitmapWordFromBinIndex(int nIndex) { return nIndex >> 5; }
+int GeneralAllocator::GetBinBitmapBitFromBinIndex(int nIndex) { return 1 << (nIndex & 31); }
+void GeneralAllocator::MarkBinBitmapBit(int nIndex)
+{
+    mBinBitmap[GetBinBitmapWordFromBinIndex(nIndex)] |= GetBinBitmapBitFromBinIndex(nIndex);
+}
+int GeneralAllocator::GetBinBitmapBit(int nIndex) const
+{
+    return static_cast<int>(mBinBitmap[GetBinBitmapWordFromBinIndex(nIndex)] & GetBinBitmapBitFromBinIndex(nIndex));
+}
+void GeneralAllocator::SetFastBinChunksExist(bool bExist)
+{
+    if (bExist)
+        mnMaxFastBinChunkSize |= 1;
+    else
+        mnMaxFastBinChunkSize &= ~1u;
+}
+unsigned int GeneralAllocator::GetMaxFastBinChunkSize() const { return mnMaxFastBinChunkSize & ~1u; }
+unsigned int GeneralAllocator::GetFastBinIndexFromChunkSize(unsigned int nChunkSize) { return (nChunkSize >> 3) - 2; }
+bool GeneralAllocator::ChunkMatchesLowHigh(int nBlockType, const Chunk* pChunk, unsigned int nChunkSize) const
+{
+    if (mpHighFence)
+    {
+        if (nBlockType)
+            return reinterpret_cast<const char*>(pChunk) + nChunkSize >= static_cast<const char*>(mpHighFence);
+        return pChunk < mpHighFence;
+    }
+    return true;
+}
+inline void GeneralAllocator::AdjustTopChunk(Chunk* pChunk, unsigned int nChunkSize)
+{
+    mpTopChunk = pChunk;
+    pChunk->mpNextChunk = pChunk;
+    pChunk->mpPrevChunk = pChunk;
+    SetChunkSize(pChunk, nChunkSize | 1);
+    SetNextChunkPrevSize(pChunk, nChunkSize);
+    AdjustHighFence();
+}
 GeneralAllocator::Chunk* GeneralAllocator::GetChunkPtrFromDataPtr(const void* pData)
 {
     return reinterpret_cast<Chunk*>(static_cast<char*>(const_cast<void*>(pData)) - 8);
+}
+void* GeneralAllocator::GetPostHeaderPtrFromChunkPtr(const Chunk* pChunk)
+{
+    return reinterpret_cast<char*>(const_cast<Chunk*>(pChunk)) + 16;
 }
 void* GeneralAllocator::GetDataPtrFromChunkPtr(const Chunk* pChunk)
 {
@@ -476,26 +561,32 @@ GeneralAllocator::Chunk* GeneralAllocator::AddCoreInternal(size_t nMinSize) // 8
     {
         nSize = nReserved;
         pCore = MMapAllocInternal(nReserved, &nSize);
-        if (!pCore) return 0;
-        nFlags = 3;
+        if (pCore)
+            nFlags = 3;
     }
-    CoreBlock* pBlock = static_cast<CoreBlock*>(pCore);
-    pBlock->mnSize = nSize;
-    pBlock->mnReservedSize = nSize;
-    pBlock->mbMMappedMemory = (nFlags & 2) != 0;
-    pBlock->mpCore = reinterpret_cast<char*>(AlignUp(reinterpret_cast<size_t>(pBlock) + sizeof(CoreBlock), 8));
-    pBlock->mbShouldFreeOnShutdown = true;
-    pBlock->mpCoreFreeFunction = 0;
-    pBlock->mpCoreFreeFunctionContext = 0;
-    pBlock->mbShouldFree = mHeadCoreBlock.mpNextCoreBlock != &mHeadCoreBlock;
-    pBlock->mbShouldTrim = pBlock->mbShouldFree;
-    LinkCoreBlock(pBlock, &mHeadCoreBlock);
-    if (mpHighFence && mHeadCoreBlock.mpNextCoreBlock != mHeadCoreBlock.mpPrevCoreBlock)
+    if (pCore)
     {
-        mpHighFence = 0;
-        mbHighFenceInternallyDisabled = true;
+        CoreBlock* const pBlock = static_cast<CoreBlock*>(pCore);
+
+        pBlock->mnSize = nSize;
+        pBlock->mnReservedSize = nSize;
+        pBlock->mpCore = reinterpret_cast<char*>(AlignUp(reinterpret_cast<size_t>(pBlock) + sizeof(CoreBlock), 8));
+        pBlock->mbMMappedMemory = (nFlags & 2) != 0;
+        pBlock->mbShouldFree = mHeadCoreBlock.mpNextCoreBlock != &mHeadCoreBlock;
+        pBlock->mbShouldFreeOnShutdown = true;
+        pBlock->mbShouldTrim = pBlock->mbShouldFree;
+        pBlock->mpCoreFreeFunction = 0;
+        pBlock->mpCoreFreeFunctionContext = 0;
+        LinkCoreBlock(pBlock, &mHeadCoreBlock);
+
+        if (mpHighFence && mHeadCoreBlock.mpNextCoreBlock != mHeadCoreBlock.mpPrevCoreBlock)
+        {
+            mpHighFence = 0;
+            mbHighFenceInternallyDisabled = true;
+        }
+        return MakeChunkFromCore(pBlock->mpCore, reinterpret_cast<char*>(pBlock) + nSize - pBlock->mpCore, nFlags);
     }
-    return MakeChunkFromCore(pBlock->mpCore, reinterpret_cast<char*>(pBlock) + nSize - pBlock->mpCore, nFlags);
+    return 0;
 }
 GeneralAllocator::Chunk* GeneralAllocator::ExtendCoreInternal(size_t nMinSize) // 82B4F9A8
 {
@@ -537,7 +628,7 @@ void* GeneralAllocator::MMapMalloc(size_t nSize) // 82B4F1E8
 
     if (nMMapSize >= nSize)
     {
-        void* pMMap = MMapAllocInternal(nMMapSize, &nMMapSize);
+        void* const pMMap = MMapAllocInternal(nMMapSize, &nMMapSize);
 
         if (pMMap)
         {
@@ -545,33 +636,32 @@ void* GeneralAllocator::MMapMalloc(size_t nSize) // 82B4F1E8
             mnMMapMallocTotal += nMMapSize;
 
             unsigned int nChunkSize = nMMapSize - 16;
+            unsigned int nOffset    = reinterpret_cast<size_t>(pMMap) & 7;
             Chunk*       pChunk;
-            unsigned int nField;
-            unsigned int nOffset = reinterpret_cast<size_t>(pMMap) & 7;
+
             if (nOffset)
             {
-                nOffset = 8 - nOffset;
+                nOffset     = 8 - nOffset;
                 nChunkSize -= nOffset;
-                pChunk = reinterpret_cast<Chunk*>(static_cast<char*>(pMMap) + nOffset);
-                nField = (nChunkSize - nOffset) | 2;
+                pChunk      = reinterpret_cast<Chunk*>(static_cast<char*>(pMMap) + nOffset);
+                SetChunkSize(pChunk, (nChunkSize - nOffset) | 2);
             }
             else
             {
-                nOffset = 0;
                 pChunk = static_cast<Chunk*>(pMMap);
-                nField = nChunkSize | 2;
+                SetChunkSize(pChunk, nChunkSize | 2);
+                nOffset = 0;
             }
-            pChunk->mnSize = nField;
             pChunk->mnPriorSize = nOffset;
 
-            Chunk* pList = GetChunkAtOffset(pChunk, nChunkSize);
-            pList->mnPriorSize = nChunkSize;
-            pList->mnSize = 19;
-            LinkChunk(pList, &mHeadMMapChunk, mHeadMMapChunk.mpNextChunk);
+            Chunk* const pListChunk = GetChunkAtOffset(pChunk, nChunkSize);
+
+            pListChunk->mnPriorSize = nChunkSize;
+            SetChunkSize(pListChunk, 16 | 2 | 1);
+            LinkChunk(pListChunk, &mHeadMMapChunk, mHeadMMapChunk.mpNextChunk);
             return GetDataPtrFromChunkPtr(pChunk);
         }
     }
-
     return 0;
 }
 
@@ -681,63 +771,70 @@ size_t GeneralAllocator::TrimCore(size_t) // 82B4F0A0: padding argument unused o
 
 void GeneralAllocator::FreeInternal(void* pData) // 82B4F5D8
 {
-    if (!pData) return;
-    Chunk* pChunk = GetChunkPtrFromDataPtr(pData);
-    unsigned int nSize = GetChunkSize(pChunk);
-    if (nSize <= mnMaxFastBinChunkSize && (!mpHighFence || pChunk < mpHighFence))
+    if (pData)
     {
-        const unsigned int nIndex = (nSize >> 3) - 2;
-        mnMaxFastBinChunkSize |= 1;
-        pChunk->mpNextChunk = mpFastBinArray[nIndex];
-        pChunk->mnSize |= 0x80000004;
-        mpFastBinArray[nIndex] = pChunk;
-        return;
+        Chunk*       pChunk     = GetChunkPtrFromDataPtr(pData);
+        unsigned int nChunkSize = GetChunkSize(pChunk);
+
+        if (nChunkSize <= mnMaxFastBinChunkSize && ChunkMatchesLowHigh(0, pChunk, nChunkSize))
+        {
+            SetFastBinChunksExist(true);
+            pChunk->mpNextChunk = mpFastBinArray[GetFastBinIndexFromChunkSize(nChunkSize)];
+            SetChunkIsFastBin(pChunk);
+            mpFastBinArray[GetFastBinIndexFromChunkSize(nChunkSize)] = pChunk;
+        }
+        else if (!GetChunkIsMMapped(pChunk))
+        {
+            Chunk* const       pNextChunk     = GetChunkAtOffset(pChunk, nChunkSize);
+            const unsigned int nNextChunkSize = GetChunkSize(pNextChunk);
+
+            if (!GetPrevChunkIsInUse(pChunk))
+            {
+                nChunkSize += pChunk->mnPriorSize;
+                pChunk      = GetPrevChunk(pChunk);
+                SetChunkSize(pChunk, nChunkSize | 1);
+                pNextChunk->mnPriorSize = nChunkSize;
+                UnlinkChunk(pChunk);
+            }
+
+            if (GetChunkInUseOffset(pNextChunk, nNextChunkSize))
+            {
+                pNextChunk->mnPriorSize = nChunkSize;
+                pNextChunk->mnSize &= ~1u;
+            }
+            else
+            {
+                nChunkSize += nNextChunkSize;
+                UnlinkChunk(pNextChunk);
+                SetChunkSize(pChunk, nChunkSize | 1);
+                SetNextChunkPrevSize(pChunk, nChunkSize);
+            }
+
+            if (pChunk == mpTopChunk || pNextChunk == mpTopChunk)
+                AdjustTopChunk(pChunk, nChunkSize);
+            else
+            {
+                Chunk* const pUnsortedBin = GetUnsortedBin();
+
+                LinkChunk(pChunk, pUnsortedBin, pUnsortedBin->mpNextChunk);
+            }
+
+            if (nChunkSize >= 0x10000 && GetChunkIsFenceChunk(GetChunkAtOffset(pChunk, nChunkSize)) &&
+                nChunkSize >= mnTrimThreshold)
+                TrimCore(mnTopPad);
+        }
+        else
+        {
+            Chunk* const       pListChunk = GetChunkAtOffset(pChunk, nChunkSize);
+            void* const        pMMap      = GetPrevChunk(pChunk);
+            const unsigned int nMMapSize  = nChunkSize + pChunk->mnPriorSize + 16;
+
+            UnlinkChunk(pListChunk);
+            mnMMapMallocTotal -= nMMapSize;
+            --mnMMapCount;
+            VirtualFree(pMMap, 0, MEM_RELEASE);
+        }
     }
-    Chunk* pNext = GetChunkAtOffset(pChunk, nSize);
-    if (pChunk->mnSize & 2)
-    {
-        void* pCore = reinterpret_cast<char*>(pChunk) - pChunk->mnPriorSize;
-        unsigned int nCoreSize = pChunk->mnPriorSize + nSize;
-        UnlinkChunk(pNext);
-        --mnMMapCount;
-        mnMMapMallocTotal -= nCoreSize + 16;
-        VirtualFree(pCore, 0, MEM_RELEASE);
-        return;
-    }
-    const unsigned int nNextSize = GetChunkSize(pNext);
-    if (!(pChunk->mnSize & 1))
-    {
-        nSize += pChunk->mnPriorSize;
-        pChunk = GetChunkAtOffset(pChunk, -static_cast<int>(pChunk->mnPriorSize));
-        pChunk->mnSize = nSize | 1;
-        pNext->mnPriorSize = nSize;
-        UnlinkChunk(pChunk);
-    }
-    if (GetChunkAtOffset(pNext, nNextSize)->mnSize & 1)
-    {
-        pNext->mnPriorSize = nSize;
-        pNext->mnSize &= ~1u;
-    }
-    else
-    {
-        nSize += nNextSize;
-        UnlinkChunk(pNext);
-        pChunk->mnSize = nSize | 1;
-        GetChunkAtOffset(pChunk, nSize)->mnPriorSize = nSize;
-    }
-    if (pChunk == mpTopChunk || pNext == mpTopChunk)
-    {
-        mpTopChunk = pChunk;
-        pChunk->mpNextChunk = pChunk;
-        pChunk->mpPrevChunk = pChunk;
-        pChunk->mnSize = nSize | 1;
-        GetChunkAtOffset(pChunk, nSize)->mnPriorSize = nSize;
-        AdjustHighFence();
-    }
-    else
-        LinkChunk(pChunk, GetUnsortedBin(), GetUnsortedBin()->mpNextChunk);
-    if (nSize >= 0x10000 && GetChunkIsFenceChunk(GetChunkAtOffset(pChunk, nSize)) && nSize >= mnTrimThreshold)
-        TrimCore(mnTopPad);
 }
 void GeneralAllocator::Free(void* pData) // 82B4FC08
 {
@@ -847,45 +944,43 @@ GeneralAllocator::~GeneralAllocator() { Shutdown(); }
 
 void* GeneralAllocator::MallocInternal(size_t nSize, int nAllocationFlags) // 82B502C0
 {
-    unsigned int nFlags = nAllocationFlags;
-    unsigned int nFailureCount = 0;
-    const unsigned int nPaddedSize = nSize + 11;
+    unsigned int nMallocFailureCount = 0;
+    void*        pData = 0;
     unsigned int nChunkSize;
-    int nBinIndex;
-    bool bHigh;
-    Chunk* pChunk;
-    Chunk* pBin;
-    Chunk* pUnsorted = GetUnsortedBin();
-    unsigned int nSizeAvailable;
-    unsigned int nRemainderSize;
-    bool bSetLastRemainder;
+    int          nBinIndex;
+    Chunk*       pChunk;
+    Chunk*       pBin;
 
-    if (nFlags & 8)
+    if (nAllocationFlags & 8)
         return MMapMalloc(nSize);
-retry:
-    nChunkSize = nPaddedSize > 16 ? nPaddedSize & ~7u : 16;
+
+Retry:
+    nChunkSize = GetChunkSizeFromDataSize(nSize);
+
     if (nChunkSize <= mnMaxFastBinChunkSize)
     {
-        const unsigned int nFastIndex = (nChunkSize >> 3) - 2;
-        pChunk = mpFastBinArray[nFastIndex];
+        Chunk** const ppFastBin = &mpFastBinArray[GetFastBinIndexFromChunkSize(nChunkSize)];
+
+        pChunk = *ppFastBin;
         if (pChunk)
         {
-            mpFastBinArray[nFastIndex] = pChunk->mpNextChunk;
-            pChunk->mnSize &= 0x7ffffffb;
+            ClearChunkIsFastBin(pChunk);
+            *ppFastBin = pChunk->mpNextChunk;
             return GetDataPtrFromChunkPtr(pChunk);
         }
     }
-    bHigh = (nFlags & 1) != 0;
-    if (nChunkSize < 0x200)
+
+    const int nHigh = nAllocationFlags & 1;
+
+    if (SizeIsWithinSmallBinRange(nChunkSize))
     {
-        nBinIndex = nChunkSize >> 3;
-        pBin = GetBin(nBinIndex);
-        pChunk = pBin->mpPrevChunk;
-        if (pChunk != pBin && (!mpHighFence ||
-            (bHigh ? reinterpret_cast<size_t>(pChunk) + nChunkSize >= reinterpret_cast<size_t>(mpHighFence)
-                   : reinterpret_cast<size_t>(pChunk) < reinterpret_cast<size_t>(mpHighFence))))
+        nBinIndex = GetSmallBinIndexFromChunkSize(nChunkSize);
+        pBin      = GetBin(nBinIndex);
+        pChunk    = GetLastChunkInBin(pBin);
+
+        if (pChunk != pBin && ChunkMatchesLowHigh(nHigh, pChunk, nChunkSize))
         {
-            GetChunkAtOffset(pChunk, nChunkSize)->mnSize |= 1;
+            SetChunkInUseOffset(pChunk, nChunkSize);
             UnlinkChunk(pChunk);
             return GetDataPtrFromChunkPtr(pChunk);
         }
@@ -893,218 +988,290 @@ retry:
     else
     {
         nBinIndex = GetLargeBinIndexFromChunkSize(nChunkSize);
-        if (GetFastBinChunksExist()) ClearFastBins();
+        if (GetFastBinChunksExist())
+            ClearFastBins();
     }
-scan_unsorted:
-    while ((pChunk = pUnsorted->mpPrevChunk) != pUnsorted)
+
+    Chunk* const pUnsortedBin = GetUnsortedBin();
+
+    for (;;)
     {
-        nSizeAvailable = GetChunkSize(pChunk);
-        Chunk* pPrev = pChunk->mpPrevChunk;
-        const bool bMatches = !mpHighFence ||
-            (bHigh ? reinterpret_cast<size_t>(pChunk) + nSizeAvailable >= reinterpret_cast<size_t>(mpHighFence)
-                   : reinterpret_cast<size_t>(pChunk) < reinterpret_cast<size_t>(mpHighFence));
-        if (nChunkSize < 0x200 && pChunk == mpLastRemainderChunk && pPrev == pUnsorted &&
-            nSizeAvailable > nChunkSize + 16 && bMatches)
+        while ((pChunk = GetLastChunkInBin(pUnsortedBin)) != pUnsortedBin)
         {
-            Chunk* pRemainder = GetChunkAtOffset(pChunk, nChunkSize);
-            const unsigned int nRemaining = nSizeAvailable - nChunkSize;
-            pUnsorted->mpNextChunk = pRemainder;
-            pUnsorted->mpPrevChunk = pRemainder;
-            mpLastRemainderChunk = pRemainder;
-            pRemainder->mpNextChunk = pUnsorted;
-            pRemainder->mpPrevChunk = pUnsorted;
-            pChunk->mnSize = nChunkSize | 1;
-            pRemainder->mnSize = nRemaining | 1;
-            GetChunkAtOffset(pRemainder, nRemaining)->mnPriorSize = nRemaining;
-            return GetDataPtrFromChunkPtr(pChunk);
-        }
-        pUnsorted->mpPrevChunk = pPrev;
-        pPrev->mpNextChunk = pUnsorted;
-        if (nSizeAvailable == nChunkSize && bMatches)
-        {
-            GetChunkAtOffset(pChunk, nSizeAvailable)->mnSize |= 1;
-            return GetDataPtrFromChunkPtr(pChunk);
-        }
-        const int nIndex = nSizeAvailable < 0x200 ? nSizeAvailable >> 3 : GetLargeBinIndexFromChunkSize(nSizeAvailable);
-        Chunk* pBefore = GetBin(nIndex);
-        Chunk* pAfter = pBefore->mpNextChunk;
-        if (nSizeAvailable >= 0x200 && pBefore != pAfter)
-        {
-            if (nSizeAvailable >= pBefore->mpPrevChunk->mnSize)
+            Chunk* const       pChunkPrev     = pChunk->mpPrevChunk;
+            const unsigned int nSizeAvailable = GetChunkSize(pChunk);
+            const bool         bMatches       = ChunkMatchesLowHigh(nHigh, pChunk, nSizeAvailable);
+
+            if (SizeIsWithinSmallBinRange(nChunkSize) && pChunk == mpLastRemainderChunk &&
+                pChunkPrev == pUnsortedBin && nSizeAvailable > nChunkSize + 16 && bMatches)
             {
-                while (nSizeAvailable < GetChunkSize(pAfter)) pAfter = pAfter->mpNextChunk;
-                pBefore = pAfter->mpPrevChunk;
+                const unsigned int nRemainderSize = nSizeAvailable - nChunkSize;
+                Chunk* const       pRemainder     = GetChunkAtOffset(pChunk, nChunkSize);
+
+                pUnsortedBin->mpNextChunk = pRemainder;
+                pUnsortedBin->mpPrevChunk = pRemainder;
+                mpLastRemainderChunk = pRemainder;
+                pRemainder->mpNextChunk = pUnsortedBin;
+                pRemainder->mpPrevChunk = pUnsortedBin;
+                SetChunkSize(pChunk, nChunkSize | 1);
+                SetChunkSize(pRemainder, nRemainderSize | 1);
+                SetNextChunkPrevSize(pRemainder, nRemainderSize);
+                return GetDataPtrFromChunkPtr(pChunk);
+            }
+
+            pUnsortedBin->mpPrevChunk = pChunkPrev;
+            pChunkPrev->mpNextChunk = pUnsortedBin;
+
+            if (nSizeAvailable == nChunkSize && bMatches)
+            {
+                SetChunkInUseOffset(pChunk, nSizeAvailable);
+                return GetDataPtrFromChunkPtr(pChunk);
+            }
+
+            int    nIndex;
+            Chunk* pBefore;
+            Chunk* pAfter;
+
+            if (SizeIsWithinSmallBinRange(nSizeAvailable))
+            {
+                nIndex  = GetSmallBinIndexFromChunkSize(nSizeAvailable);
+                pBefore = GetBin(nIndex);
+                pAfter  = GetFirstChunkInBin(pBefore);
             }
             else
             {
-                pAfter = pBefore;
-                pBefore = pBefore->mpPrevChunk;
+                nIndex  = GetLargeBinIndexFromChunkSize(nSizeAvailable);
+                pBefore = GetBin(nIndex);
+                pAfter  = GetFirstChunkInBin(pBefore);
+
+                if (pBefore != pAfter)
+                {
+                    if (nSizeAvailable < pBefore->mpPrevChunk->mnSize)
+                    {
+                        pAfter  = pBefore;
+                        pBefore = pBefore->mpPrevChunk;
+                    }
+                    else
+                    {
+                        while (nSizeAvailable < GetChunkSize(pAfter))
+                            pAfter = pAfter->mpNextChunk;
+                        pBefore = pAfter->mpPrevChunk;
+                    }
+                }
             }
+
+            MarkBinBitmapBit(nIndex);
+            pChunk->mpPrevChunk = pBefore;
+            pChunk->mpNextChunk = pAfter;
+            pAfter->mpPrevChunk = pChunk;   // the next chunk first, 0x82B50508
+            pBefore->mpNextChunk = pChunk;
         }
-        mBinBitmap[nIndex >> 5] |= 1u << (nIndex & 31);
-        LinkChunk(pChunk, pBefore, pAfter);
-    }
-    if (nChunkSize >= 0x200)
-    {
-        pBin = GetBin(nBinIndex);
-        for (pChunk = pBin->mpPrevChunk; pChunk != pBin; pChunk = pChunk->mpPrevChunk)
+
+        if (!SizeIsWithinSmallBinRange(nChunkSize))
         {
-            nSizeAvailable = GetChunkSize(pChunk);
-            if (nSizeAvailable >= nChunkSize && (!mpHighFence ||
-                (bHigh ? reinterpret_cast<size_t>(pChunk) + nSizeAvailable >= reinterpret_cast<size_t>(mpHighFence)
-                       : reinterpret_cast<size_t>(pChunk) < reinterpret_cast<size_t>(mpHighFence))))
+            pBin = GetBin(nBinIndex);
+
+            for (pChunk = GetLastChunkInBin(pBin); pChunk != pBin; pChunk = pChunk->mpPrevChunk)
             {
-                bSetLastRemainder = false;
-                goto use_chunk;
+                const unsigned int nSizeAvailable = GetChunkSize(pChunk);
+
+                if (nSizeAvailable >= nChunkSize && ChunkMatchesLowHigh(nHigh, pChunk, nSizeAvailable))
+                {
+                    const unsigned int nRemainderSize = nSizeAvailable - nChunkSize;
+
+                    UnlinkChunk(pChunk);
+                    if (nRemainderSize < 16)
+                    {
+                        SetChunkInUseOffset(pChunk, nSizeAvailable);
+                        return GetDataPtrFromChunkPtr(pChunk);
+                    }
+                    else
+                    {
+                        Chunk* const pRemainder = GetChunkAtOffset(pChunk, nChunkSize);
+
+                        pUnsortedBin->mpNextChunk = pRemainder;
+                        pUnsortedBin->mpPrevChunk = pRemainder;
+                        pRemainder->mpNextChunk = pUnsortedBin;
+                        pRemainder->mpPrevChunk = pUnsortedBin;
+                        SetChunkSize(pChunk, nChunkSize | 1);
+                        SetChunkSize(pRemainder, nRemainderSize | 1);
+                        SetNextChunkPrevSize(pRemainder, nRemainderSize);
+                        return GetDataPtrFromChunkPtr(pChunk);
+                    }
+                }
             }
         }
-    }
-    {
-        unsigned int nWordIndex = (nBinIndex + 1) >> 5;
-        unsigned int nBit = 1u << ((nBinIndex + 1) & 31);
+
+        ++nBinIndex;
+        pBin = GetBin(nBinIndex);
+        unsigned int nWordIndex = GetBinBitmapWordFromBinIndex(nBinIndex);
         unsigned int nMap = mBinBitmap[nWordIndex];
-        pBin = GetBin(nBinIndex + 1);
+        unsigned int nBit = GetBinBitmapBitFromBinIndex(nBinIndex);
+
         for (;;)
         {
-            if (nBit > nMap || !nBit)
+            if (nBit > nMap || nBit == 0)
             {
                 do
                 {
-                    if (++nWordIndex >= 4) goto use_top;
-                    nMap = mBinBitmap[nWordIndex];
-                } while (!nMap);
-                nBit = 1;
+                    if (++nWordIndex >= 4)
+                        goto UseTopChunk;
+                } while ((nMap = mBinBitmap[nWordIndex]) == 0);
+
                 pBin = GetBin(nWordIndex << 5);
+                nBit = 1;
             }
-            while (!(nBit & nMap))
+
+            while ((nBit & nMap) == 0)
             {
+                pBin = GetNextBin(pBin);
                 nBit <<= 1;
-                pBin = GetChunkAtOffset(pBin, 8);
             }
-            pChunk = pBin->mpPrevChunk;
+
+            pChunk = GetLastChunkInBin(pBin);
+
             if (pChunk == pBin)
             {
                 nMap &= ~nBit;
                 mBinBitmap[nWordIndex] = nMap;
-                pBin = GetChunkAtOffset(pBin, 8);
+                pBin = GetNextBin(pBin);
                 nBit <<= 1;
-                continue;
             }
-            nSizeAvailable = GetChunkSize(pChunk);
-            if (mpHighFence)
+            else
             {
-                do
+                unsigned int nSizeAvailable = GetChunkSize(pChunk);
+
+                if (mpHighFence)
                 {
-                    if (bHigh ? reinterpret_cast<size_t>(pChunk) + nSizeAvailable >= reinterpret_cast<size_t>(mpHighFence)
-                              : reinterpret_cast<size_t>(pChunk) < reinterpret_cast<size_t>(mpHighFence)) break;
-                    pChunk = pChunk->mpPrevChunk;
-                    nSizeAvailable = GetChunkSize(pChunk);
-                } while (pChunk != pBin);
-                if (pChunk == pBin)
+                    while (pChunk != pBin && !ChunkMatchesLowHigh(nHigh, pChunk, nSizeAvailable))
+                    {
+                        pChunk         = pChunk->mpPrevChunk;
+                        nSizeAvailable = GetChunkSize(pChunk);
+                    }
+                    if (pChunk == pBin)
+                    {
+                        pBin = GetNextBin(pBin);
+                        nBit <<= 1;
+                        continue;
+                    }
+                }
+
+                const unsigned int nRemainderSize = nSizeAvailable - nChunkSize;
+
+                UnlinkChunk(pChunk);
+                if (nRemainderSize < 16)
                 {
-                    pBin = GetChunkAtOffset(pBin, 8);
-                    nBit <<= 1;
-                    continue;
+                    SetChunkInUseOffset(pChunk, nSizeAvailable);
+                    return GetDataPtrFromChunkPtr(pChunk);
+                }
+                else
+                {
+                    Chunk* const pRemainder = GetChunkAtOffset(pChunk, nChunkSize);
+
+                    pUnsortedBin->mpNextChunk = pRemainder;
+                    pUnsortedBin->mpPrevChunk = pRemainder;
+                    pRemainder->mpNextChunk = pUnsortedBin;
+                    pRemainder->mpPrevChunk = pUnsortedBin;
+                    if (SizeIsWithinSmallBinRange(nChunkSize))
+                        mpLastRemainderChunk = pRemainder;
+                    SetChunkSize(pChunk, nChunkSize | 1);
+                    SetChunkSize(pRemainder, nRemainderSize | 1);
+                    SetNextChunkPrevSize(pRemainder, nRemainderSize);
+                    return GetDataPtrFromChunkPtr(pChunk);
                 }
             }
-            bSetLastRemainder = nChunkSize < 0x200;
-            goto use_chunk;
         }
-    }
-use_top:
-    pChunk = mpTopChunk;
-    nSizeAvailable = GetChunkSize(pChunk);
-    if (nSizeAvailable >= nChunkSize + 16)
-    {
-        Chunk* pNewTop;
-        if (mpHighFence && bHigh)
+
+    UseTopChunk:
+        pChunk = mpTopChunk;
+        const unsigned int nTopSize = GetChunkSize(pChunk);
+
+        if (nTopSize >= nChunkSize + 16)
         {
-            pNewTop = pChunk;
-            pChunk = GetChunkAtOffset(pChunk, nSizeAvailable - nChunkSize);
-            if (reinterpret_cast<size_t>(pChunk) & 7)
+            Chunk*       pNewTop;
+            unsigned int nRemainderSize = nTopSize - nChunkSize;
+
+            if (mpHighFence && nHigh)
             {
-                pChunk = reinterpret_cast<Chunk*>(reinterpret_cast<size_t>(pChunk) & ~7u);
-                nRemainderSize = reinterpret_cast<char*>(pChunk) - reinterpret_cast<char*>(pNewTop);
-                nChunkSize = nSizeAvailable - nRemainderSize;
+                pNewTop = pChunk;
+                pChunk = GetChunkAtOffset(pNewTop, nTopSize - nChunkSize);
+                if (!(reinterpret_cast<size_t>(pChunk) & 7))
+                    nRemainderSize = nTopSize - nChunkSize;
+                else
+                {
+                    pChunk         = reinterpret_cast<Chunk*>(reinterpret_cast<size_t>(pChunk) & ~7u);
+                    nRemainderSize = reinterpret_cast<char*>(pChunk) - reinterpret_cast<char*>(pNewTop);
+                    nChunkSize     = nTopSize - nRemainderSize;
+                }
+                SetChunkSize(pChunk, nChunkSize);
+
+                Chunk* const pNextChunk = GetChunkAtOffset(pChunk, nChunkSize);
+
+                pNextChunk->mnPriorSize = nChunkSize;
+                pNextChunk->mnSize |= 1;
             }
-            else nRemainderSize = nSizeAvailable - nChunkSize;
-            pChunk->mnSize = nChunkSize;
-            Chunk* pNext = GetChunkAtOffset(pChunk, nChunkSize);
-            pNext->mnPriorSize = nChunkSize;
-            pNext->mnSize |= 1;
+            else
+            {
+                nRemainderSize = nTopSize - nChunkSize;
+                pNewTop = GetChunkAtOffset(pChunk, nChunkSize);
+                SetChunkSize(pChunk, nChunkSize | 1);
+                SetChunkSize(pNewTop, nRemainderSize | 1);
+            }
+
+            AdjustTopChunk(pNewTop, nRemainderSize);
+            return GetDataPtrFromChunkPtr(pChunk);
         }
-        else
-        {
-            nRemainderSize = nSizeAvailable - nChunkSize;
-            pNewTop = GetChunkAtOffset(pChunk, nChunkSize);
-            pChunk->mnSize = nChunkSize | 1;
-            pNewTop->mnSize = nRemainderSize | 1;
-        }
-        mpTopChunk = pNewTop;
-        pNewTop->mpNextChunk = pNewTop;
-        pNewTop->mpPrevChunk = pNewTop;
-        pNewTop->mnSize = nRemainderSize | 1;
-        GetChunkAtOffset(pNewTop, nRemainderSize)->mnPriorSize = nRemainderSize;
-        AdjustHighFence();
-        return GetDataPtrFromChunkPtr(pChunk);
-    }
-    if (GetFastBinChunksExist())
-    {
+
+        if (!GetFastBinChunksExist())
+            break;
+
         ClearFastBins();
-        nBinIndex = nChunkSize >> 3;
-        goto scan_unsorted;
+        nBinIndex = GetSmallBinIndexFromChunkSize(nChunkSize);
     }
+
     if (mbSystemAllocEnabled && nChunkSize >= mnMMapThreshold && mnMMapCount < mnMMapMaxAllowed)
     {
-        void* pData = MMapMalloc(nSize);
-        if (pData) return pData;
+        pData = MMapMalloc(nSize);
+        if (pData)
+            return pData;
     }
-    if (mpHighFence && !(nFlags & 0x40000000))
+
+    // The other side of the high fence is tried once (0x82B50820 clears both counters again: a call of itself).
+    if (mpHighFence && !(nAllocationFlags & 0x40000000))
     {
-        nFlags |= 0x40000000;
-        if (bHigh) nFlags &= ~3u;
-        else nFlags |= 1;
-        nFailureCount = 0;
-        goto retry;
+        nAllocationFlags |= 0x40000000;
+        if (nHigh)
+            nAllocationFlags &= ~3;
+        else
+            nAllocationFlags |= 1;
+        return MallocInternal(nSize, nAllocationFlags);
     }
+
     if (mbSystemAllocEnabled)
     {
         pChunk = ExtendCoreInternal(nChunkSize);
         if (pChunk)
         {
-            GetChunkAtOffset(pChunk, GetChunkSize(pChunk))->mnSize |= 1;
-            return GetDataPtrFromChunkPtr(pChunk);
+            pData = GetDataPtrFromChunkPtr(pChunk);
+            SetChunkIsInUse(pChunk);
         }
     }
-    if (mpMallocFailureFunction && ++nFailureCount < mnMaxMallocFailureCount)
+
+    if (!pData && mpMallocFailureFunction && ++nMallocFailureCount < mnMaxMallocFailureCount)
     {
-        // ARTIST releases every recursive acquisition before calling user code.
-        // The callback path requires the native mutex, as does the original.
-        int nLockCount = static_cast<PPMMutex*>(mpMutex)->mnLockCount;
-        for (int i = 0; i < nLockCount; ++i) MutexUnlock(mpMutex);
+        // Every recursive acquisition is released before the callback (0x82B507A0).
+        const int nLockCount = static_cast<PPMMutex*>(mpMutex)->mnLockCount;
+
+        for (int i = 0; i < nLockCount; ++i)
+            MutexUnlock(mpMutex);
         const bool bRetry = mpMallocFailureFunction(this, nSize, nSize + 64, mpMallocFailureFunctionContext);
-        for (int i = 0; i < nLockCount; ++i) MutexLock(mpMutex);
-        if (bRetry) goto retry;
+        for (int j = 0; j < nLockCount; ++j)
+            MutexLock(mpMutex);
+        if (bRetry)
+            goto Retry;
     }
-    return 0;
-use_chunk:
-    nRemainderSize = nSizeAvailable - nChunkSize;
-    UnlinkChunk(pChunk);
-    if (nRemainderSize < 16)
-        GetChunkAtOffset(pChunk, nSizeAvailable)->mnSize |= 1;
-    else
-    {
-        Chunk* pRemainder = GetChunkAtOffset(pChunk, nChunkSize);
-        pUnsorted->mpNextChunk = pRemainder;
-        pUnsorted->mpPrevChunk = pRemainder;
-        pRemainder->mpNextChunk = pUnsorted;
-        pRemainder->mpPrevChunk = pUnsorted;
-        if (bSetLastRemainder) mpLastRemainderChunk = pRemainder;
-        pChunk->mnSize = nChunkSize | 1;
-        pRemainder->mnSize = nRemainderSize | 1;
-        GetChunkAtOffset(pRemainder, nRemainderSize)->mnPriorSize = nRemainderSize;
-    }
-    return GetDataPtrFromChunkPtr(pChunk);
+
+    return pData;
 }
 
 void* GeneralAllocator::MallocAlignedInternal(size_t nSize, size_t nAlignment,
@@ -1127,87 +1294,114 @@ void* GeneralAllocator::MallocAlignedInternal(size_t nSize, size_t nAlignment,
     const unsigned int nChunkSize = GetChunkSizeFromDataSize(nSize);
     if (nAllocationFlags & 4)
     {
-        Chunk* pHead = GetUnsortedBin();
-        for (int nPass = 0; nPass != 2; ++nPass)
+        Chunk*       pChunk = GetUnsortedBin();
+        const Chunk* pBin   = pChunk;
+
+        while ((pChunk = pChunk->mpNextChunk) != pBin)
         {
-            for (Chunk* pChunk = pHead->mpNextChunk; pChunk != pHead; pChunk = pChunk->mpNextChunk)
-                if (GetChunkSize(pChunk) == nChunkSize && (!nAlignment ||
-                    !((reinterpret_cast<size_t>(pChunk) + nAlignmentOffset + 8) & (nAlignment - 1))))
-                {
-                    GetChunkAtOffset(pChunk, nChunkSize)->mnSize |= 1;
-                    UnlinkChunk(pChunk);
-                    return GetDataPtrFromChunkPtr(pChunk);
-                }
-            const int nIndex = nChunkSize < 0x200 ? nChunkSize >> 3 : GetLargeBinIndexFromChunkSize(nChunkSize);
-            // The original second scan starts at this stored pointer, rather
-            // than the usual GetBin(nIndex) sentinel (82B50B58..82B50B64).
-            pHead = mpBinArray[nIndex];
-        }
-    }
-    void* pData = MallocInternal(nChunkSize + nAlignment + nAlignmentOffset + 16, nAllocationFlags);
-    if (!pData) return 0;
-    Chunk* pChunk = GetChunkPtrFromDataPtr(pData);
-    if ((reinterpret_cast<size_t>(pData) + nAlignmentOffset) % nAlignment)
-    {
-        Chunk* pAligned = reinterpret_cast<Chunk*>(((reinterpret_cast<size_t>(pData) + nAlignment +
-            nAlignmentOffset - 1) & -nAlignment) - nAlignmentOffset - 8);
-        if (reinterpret_cast<char*>(pAligned) - reinterpret_cast<char*>(pChunk) < 16)
-            pAligned = GetChunkAtOffset(pAligned, nAlignment);
-        const unsigned int nPrefix = reinterpret_cast<char*>(pAligned) - reinterpret_cast<char*>(pChunk);
-        const unsigned int nRemaining = GetChunkSize(pChunk) - nPrefix;
-        if (pChunk->mnSize & 2)
-        {
-            pAligned->mnSize = nRemaining | 2;
-            pAligned->mnPriorSize = pChunk->mnPriorSize + nPrefix;
-            GetChunkAtOffset(pAligned, nRemaining)->mnPriorSize = nRemaining;
-            return GetDataPtrFromChunkPtr(pAligned);
-        }
-        pAligned->mnSize = nRemaining | 1;
-        Chunk* pNext = GetChunkAtOffset(pAligned, nRemaining);
-        pNext->mnPriorSize = nRemaining;
-        pNext->mnSize |= 1;
-        pChunk->mnSize = (pChunk->mnSize & 0x80000007) | nPrefix;
-        pAligned->mnPriorSize = nPrefix;
-        HeapValidationLevel nSavedLevel = mAutoHeapValidationLevel;
-        mAutoHeapValidationLevel = kHeapValidationLevelNone;
-        FreeInternal(GetDataPtrFromChunkPtr(pChunk));
-        mAutoHeapValidationLevel = nSavedLevel;
-        pChunk = pAligned;
-    }
-    if (!(pChunk->mnSize & 2) && GetChunkSize(pChunk) > nChunkSize + 16)
-    {
-        unsigned int nRemaining = GetChunkSize(pChunk) - nChunkSize;
-        Chunk* pRemainder = GetChunkAtOffset(pChunk, nChunkSize);
-        Chunk* pNext = GetChunkAtOffset(pRemainder, nRemaining);
-        pRemainder->mnSize = nRemaining | 1;
-        pChunk->mnSize = (pChunk->mnSize & 0x80000007) | nChunkSize;
-        const unsigned int nNextSize = GetChunkSize(pNext);
-        if (GetChunkAtOffset(pNext, nNextSize)->mnSize & 1)
-        {
-            HeapValidationLevel nSavedLevel = mAutoHeapValidationLevel;
-            mAutoHeapValidationLevel = kHeapValidationLevelNone;
-            FreeInternal(GetDataPtrFromChunkPtr(pRemainder));
-            mAutoHeapValidationLevel = nSavedLevel;
-        }
-        else
-        {
-            UnlinkChunk(pNext);
-            nRemaining += nNextSize;
-            pRemainder->mnSize = nRemaining | 1;
-            GetChunkAtOffset(pRemainder, nRemaining)->mnPriorSize = nRemaining;
-            if (pRemainder == mpTopChunk || pNext == mpTopChunk)
+            if (GetChunkSize(pChunk) == nChunkSize &&
+                (!nAlignment || !((reinterpret_cast<size_t>(GetDataPtrFromChunkPtr(pChunk)) + nAlignmentOffset) & (nAlignment - 1))))
             {
-                mpTopChunk = pRemainder;
-                pRemainder->mpNextChunk = pRemainder;
-                pRemainder->mpPrevChunk = pRemainder;
-                pRemainder->mnSize = nRemaining | 1;
-                GetChunkAtOffset(pRemainder, nRemaining)->mnPriorSize = nRemaining;
-                AdjustHighFence();
+                SetChunkInUseOffset(pChunk, nChunkSize);
+                UnlinkChunk(pChunk);
+                return GetDataPtrFromChunkPtr(pChunk);
             }
-            else LinkChunk(pRemainder, GetUnsortedBin(), GetUnsortedBin()->mpNextChunk);
+        }
+
+        // The second walk starts at the stored pointer, not at the bin's head (0x82B50B58..0x82B50B64).
+        pChunk = mpBinArray[GetBinIndexFromChunkSize(nChunkSize)];
+        pBin   = pChunk;
+
+        while ((pChunk = pChunk->mpNextChunk) != pBin)
+        {
+            if (GetChunkSize(pChunk) == nChunkSize &&
+                (!nAlignment || !((reinterpret_cast<size_t>(GetDataPtrFromChunkPtr(pChunk)) + nAlignmentOffset) & (nAlignment - 1))))
+            {
+                SetChunkInUseOffset(pChunk, nChunkSize);
+                UnlinkChunk(pChunk);
+                return GetDataPtrFromChunkPtr(pChunk);
+            }
         }
     }
-    return GetDataPtrFromChunkPtr(pChunk);
+
+    void* const pData = MallocInternal(nChunkSize + nAlignment + nAlignmentOffset + 16, nAllocationFlags);
+
+    if (pData)
+    {
+        Chunk* pChunk = GetChunkPtrFromDataPtr(pData);
+
+        if ((reinterpret_cast<size_t>(pData) + nAlignmentOffset) % nAlignment)
+        {
+            Chunk* pChunkAligned = GetChunkPtrFromDataPtr(reinterpret_cast<void*>(
+                ((reinterpret_cast<size_t>(pData) + nAlignment + nAlignmentOffset - 1) & -nAlignment) - nAlignmentOffset));
+
+            if (reinterpret_cast<size_t>(pChunkAligned) - reinterpret_cast<size_t>(pChunk) < 16)
+                pChunkAligned = GetChunkAtOffset(pChunkAligned, nAlignment);
+
+            const unsigned int nPrefixSize       = reinterpret_cast<char*>(pChunkAligned) - reinterpret_cast<char*>(pChunk);
+            const unsigned int nChunkSizeAligned = GetChunkSize(pChunk) - nPrefixSize;
+
+            if (GetChunkIsMMapped(pChunk))
+            {
+                pChunkAligned->mnPriorSize = pChunk->mnPriorSize + nPrefixSize;
+                SetChunkSize(pChunkAligned, nChunkSizeAligned | 2);
+                SetNextChunkPrevSize(pChunkAligned, nChunkSizeAligned);
+                return GetDataPtrFromChunkPtr(pChunkAligned);
+            }
+
+            SetChunkSize(pChunkAligned, nChunkSizeAligned | 1);
+            SetNextChunkPrevSize(pChunkAligned, nChunkSizeAligned);
+            SetChunkInUseOffset(pChunkAligned, nChunkSizeAligned);
+            SetChunkSizePreserveFlags(pChunk, nPrefixSize);
+            pChunkAligned->mnPriorSize = nPrefixSize;
+
+            const HeapValidationLevel nSavedLevel = mAutoHeapValidationLevel;
+
+            mAutoHeapValidationLevel = kHeapValidationLevelNone;
+            FreeInternal(GetDataPtrFromChunkPtr(pChunk));
+            mAutoHeapValidationLevel = nSavedLevel;
+            pChunk = pChunkAligned;
+        }
+
+        if (!GetChunkIsMMapped(pChunk) && GetChunkSize(pChunk) > nChunkSize + 16)
+        {
+            unsigned int nRemainderSize = GetChunkSize(pChunk) - nChunkSize;
+            Chunk* const pRemainder     = GetChunkAtOffset(pChunk, nChunkSize);
+            Chunk* const pNextChunk     = GetChunkAtOffset(pRemainder, nRemainderSize);
+
+            SetChunkSize(pRemainder, nRemainderSize | 1);
+            SetChunkSizePreserveFlags(pChunk, nChunkSize);
+
+            const unsigned int nNextChunkSize = GetChunkSize(pNextChunk);
+
+            if (GetChunkInUseOffset(pNextChunk, nNextChunkSize))
+            {
+                const HeapValidationLevel nSavedLevel = mAutoHeapValidationLevel;
+
+                mAutoHeapValidationLevel = kHeapValidationLevelNone;
+                FreeInternal(GetDataPtrFromChunkPtr(pRemainder));
+                mAutoHeapValidationLevel = nSavedLevel;
+            }
+            else
+            {
+                UnlinkChunk(pNextChunk);
+                nRemainderSize += nNextChunkSize;
+                SetChunkSize(pRemainder, nRemainderSize | 1);
+                SetNextChunkPrevSize(pRemainder, nRemainderSize);
+
+                if (pRemainder == mpTopChunk || pNextChunk == mpTopChunk)
+                    AdjustTopChunk(pRemainder, nRemainderSize);
+                else
+                {
+                    Chunk* const pUnsortedBin = GetUnsortedBin();
+
+                    LinkChunk(pRemainder, pUnsortedBin, pUnsortedBin->mpNextChunk);
+                }
+            }
+        }
+        return GetDataPtrFromChunkPtr(pChunk);
+    }
+    return 0;
 }
 
 void* GeneralAllocator::MallocAligned(size_t nSize, size_t nAlignment,
@@ -1219,83 +1413,123 @@ void* GeneralAllocator::MallocAligned(size_t nSize, size_t nAlignment,
 
 void* GeneralAllocator::ReallocInternal(void* pData, size_t nNewSize, int nAllocationFlags) // 82B50DB0
 {
-    if (!pData) return MallocInternal(nNewSize, nAllocationFlags);
-    const unsigned int nChunkSize = GetChunkSizeFromDataSize(nNewSize);
-    Chunk* pChunk = GetChunkPtrFromDataPtr(pData);
-    const unsigned int nOldSize = GetChunkSize(pChunk);
-    if (pChunk->mnSize & 2)
+    if (!pData)
+        return MallocInternal(nNewSize, nAllocationFlags);
+
+    const unsigned int nChunkSizeNew = GetChunkSizeFromDataSize(nNewSize);
+    Chunk* const       pChunk        = GetChunkPtrFromDataPtr(pData);
+    const unsigned int nChunkSize    = GetChunkSize(pChunk);
+    void*              pReturnValue;
+
+    if (!GetChunkIsMMapped(pChunk))
     {
-        if (nChunkSize + 4 <= nOldSize) return pData;
-        void* pNewData = MallocInternal(nChunkSize - 7, nAllocationFlags);
-        if (pNewData)
-        {
-            memcpy(pNewData, pData, nOldSize - 8);
-            FreeInternal(pData);
-        }
-        return pNewData;
-    }
-    unsigned int nSizeAvailable = nOldSize;
-    if (nChunkSize > nOldSize)
-    {
-        Chunk* pNext = GetChunkAtOffset(pChunk, nOldSize);
-        const unsigned int nNextSize = GetChunkSize(pNext);
-        nSizeAvailable += nNextSize;
-        if (pNext == mpTopChunk && nSizeAvailable >= nChunkSize + 16)
-        {
-            const unsigned int nRemaining = nSizeAvailable - nChunkSize;
-            Chunk* pNewTop = GetChunkAtOffset(pChunk, nChunkSize);
-            pChunk->mnSize = (pChunk->mnSize & 0x80000007) | nChunkSize;
-            mpTopChunk = pNewTop;
-            pNewTop->mpNextChunk = pNewTop;
-            pNewTop->mpPrevChunk = pNewTop;
-            pNewTop->mnSize = nRemaining | 1;
-            GetChunkAtOffset(pNewTop, nRemaining)->mnPriorSize = nRemaining;
-            AdjustHighFence();
-            return pData;
-        }
-        if (pNext != mpTopChunk && !(GetChunkAtOffset(pNext, nNextSize)->mnSize & 1) &&
-            nSizeAvailable >= nChunkSize)
-            UnlinkChunk(pNext);
+        unsigned int nSizeAvailable;
+
+        if (nChunkSizeNew <= nChunkSize)
+            nSizeAvailable = nChunkSize;
         else
         {
-            void* pNewData = MallocInternal(nChunkSize - 7, nAllocationFlags);
-            if (!pNewData) return 0;
-            Chunk* pNewChunk = GetChunkPtrFromDataPtr(pNewData);
-            if (pNewChunk == pNext)
-                nSizeAvailable = nOldSize + GetChunkSize(pNewChunk);
+            Chunk* const pNextChunk = GetChunkAtOffset(pChunk, nChunkSize);
+
+            if (pNextChunk == mpTopChunk)
+            {
+                const unsigned int nTopSize = nChunkSize + GetChunkSize(pNextChunk);
+
+                if (nTopSize >= nChunkSizeNew + 16)
+                {
+                    SetChunkSizePreserveFlags(pChunk, nChunkSizeNew);
+                    AdjustTopChunk(GetChunkAtOffset(pChunk, nChunkSizeNew), nTopSize - nChunkSizeNew);
+                    return GetDataPtrFromChunkPtr(pChunk);
+                }
+            }
+
+            if (pNextChunk != mpTopChunk && !GetChunkIsInUse(pNextChunk) &&
+                (nSizeAvailable = nChunkSize + GetChunkSize(pNextChunk)) >= nChunkSizeNew)
+            {
+                UnlinkChunk(pNextChunk);
+            }
             else
             {
-                const unsigned int nCopySize = nOldSize - 4;
-                if (nCopySize > 32) memcpy(pNewData, pData, nCopySize);
-                else if ((nCopySize >> 2) - 1 <= 7)
-                    for (unsigned int i = 0; i != (nCopySize >> 2); ++i)
-                        static_cast<unsigned int*>(pNewData)[i] = static_cast<unsigned int*>(pData)[i];
-                FreeInternal(pData);
-                return pNewData;
+                void* const pNewData = MallocInternal(nChunkSizeNew - 7, nAllocationFlags);
+
+                if (pNewData)
+                {
+                    Chunk* const pNewChunk = GetChunkPtrFromDataPtr(pNewData);
+
+                    if (pNewChunk == pNextChunk)
+                        nSizeAvailable = nChunkSize + GetChunkSize(pNewChunk);
+                    else
+                    {
+                        const unsigned int nCopySize = nChunkSize - 4;
+
+                        if (nCopySize > 32)
+                            memcpy(pNewData, pData, nCopySize);
+                        else
+                        {
+                            unsigned int*       pDest   = static_cast<unsigned int*>(pNewData);
+                            const unsigned int* pSource = static_cast<const unsigned int*>(pData);
+
+                            switch (nCopySize >> 2)
+                            {
+                            case 8: *pDest++ = *pSource++; // fall through
+                            case 7: *pDest++ = *pSource++; // fall through
+                            case 6: *pDest++ = *pSource++; // fall through
+                            case 5: *pDest++ = *pSource++; // fall through
+                            case 4: *pDest++ = *pSource++; // fall through
+                            case 3: *pDest++ = *pSource++; // fall through
+                            case 2: *pDest++ = *pSource++; // fall through
+                            case 1: *pDest = *pSource;
+                            }
+                        }
+                        FreeInternal(pData);
+                        return GetDataPtrFromChunkPtr(pNewChunk);
+                    }
+                }
+                else
+                    return 0;
             }
         }
-    }
-    const unsigned int nRemaining = nSizeAvailable - nChunkSize;
-    const unsigned int nFlags = pChunk->mnSize & 0x80000007;
-    if (nRemaining < 16)
-    {
-        pChunk->mnSize = nFlags | nSizeAvailable;
-        GetChunkAtOffset(pChunk, nSizeAvailable)->mnSize |= 1;
+
+        const unsigned int nRemainderSize = nSizeAvailable - nChunkSizeNew;
+
+
+        if (nRemainderSize < 16)
+        {
+            SetChunkSizePreserveFlags(pChunk, nSizeAvailable);
+            SetChunkInUseOffset(pChunk, nSizeAvailable);
+        }
+        else
+        {
+            Chunk* const pRemainder = GetChunkAtOffset(pChunk, nChunkSizeNew);
+
+            SetChunkSizePreserveFlags(pChunk, nChunkSizeNew);
+            SetChunkSize(pRemainder, nRemainderSize | 1);
+            SetNextChunkPrevSize(pRemainder, nRemainderSize);
+            SetChunkInUseOffset(pRemainder, nRemainderSize);
+
+            const HeapValidationLevel nSavedLevel = mAutoHeapValidationLevel;
+
+            mAutoHeapValidationLevel = kHeapValidationLevelNone;
+            FreeInternal(GetDataPtrFromChunkPtr(pRemainder));
+            mAutoHeapValidationLevel = nSavedLevel;
+        }
+        pReturnValue = GetDataPtrFromChunkPtr(pChunk);
     }
     else
     {
-        Chunk* pRemainder = GetChunkAtOffset(pChunk, nChunkSize);
-        pChunk->mnSize = nFlags | nChunkSize;
-        pRemainder->mnSize = nRemaining | 1;
-        Chunk* pNext = GetChunkAtOffset(pRemainder, nRemaining);
-        pNext->mnPriorSize = nRemaining;
-        pNext->mnSize |= 1;
-        const HeapValidationLevel nSaved = mAutoHeapValidationLevel;
-        mAutoHeapValidationLevel = kHeapValidationLevelNone;
-        FreeInternal(GetDataPtrFromChunkPtr(pRemainder));
-        mAutoHeapValidationLevel = nSaved;
+        if (nChunkSizeNew + 4 <= nChunkSize)
+            pReturnValue = pData;
+        else
+        {
+            pReturnValue = MallocInternal(nChunkSizeNew - 7, nAllocationFlags);
+            if (pReturnValue)
+            {
+                memcpy(pReturnValue, pData, nChunkSize - 8);
+                FreeInternal(pData);
+            }
+        }
     }
-    return pData;
+    return pReturnValue;
 }
 
 void* GeneralAllocator::CallocInternal(size_t nElementCount, size_t nElementSize, int nAllocationFlags) // 82B510C8
@@ -1383,217 +1617,286 @@ size_t GeneralAllocator::GetLargestFreeBlock(bool bClearCache) // 82B4FE28
 int GeneralAllocator::CheckChunk(const Chunk* pChunk) // 82B4E258
 {
     PPMAutoMutex lock(mpMutex);
-    int nErrors = 0;
+    int nErrorCount = 0;
+
     if (mnCheckChunkReentrancyCount <= 1)
     {
-        const int nCount = ++mnCheckChunkReentrancyCount;
-        const unsigned int nSize = GetChunkSize(pChunk);
-        const size_t nAddress = reinterpret_cast<size_t>(pChunk);
-        nErrors += nSize >= 0x40000000;
-        if (pChunk->mnSize & 2)
+        ++mnCheckChunkReentrancyCount;
+
+        const unsigned int nChunkSize = GetChunkSize(pChunk);
+
+        nErrorCount += CheckFailed(nChunkSize < 0x40000000);
+
+        if (GetChunkIsMMapped(pChunk))
         {
-            const CoreBlock* pCore = FindCoreBlockForAddress(pChunk);
-            nErrors += pCore != 0;
-            nErrors += ((nAddress - pChunk->mnPriorSize) & (mnPageSize - 1)) != 0;
-            nErrors += ((nAddress + nSize + 16) & (mnPageSize - 1)) != 0;
-            nErrors += (nAddress & 7) != 0;
+            const CoreBlock* const pCoreBlock = FindCoreBlockForAddress(pChunk);
+
+            nErrorCount += CheckFailed(pCoreBlock == 0);
+            nErrorCount += CheckFailed(((reinterpret_cast<size_t>(pChunk) - pChunk->mnPriorSize) & (mnPageSize - 1)) == 0);
+            nErrorCount += CheckFailed(((reinterpret_cast<size_t>(pChunk) + nChunkSize + 16) & (mnPageSize - 1)) == 0);
+            nErrorCount += CheckFailed((reinterpret_cast<size_t>(pChunk) & 7) == 0);
         }
         else
         {
-            const CoreBlock* pCore = FindCoreBlockForAddress(pChunk);
-            nErrors += pCore == 0;
-            nErrors += nAddress < reinterpret_cast<size_t>(pCore->mpCore);
-            nErrors += nAddress >= reinterpret_cast<size_t>(pCore->mpCore) + pCore->mnSize;
-            nErrors += nAddress + nSize >= reinterpret_cast<size_t>(pCore->mpCore) + pCore->mnSize;
+            const CoreBlock* const pCoreBlock = FindCoreBlockForAddress(pChunk);
+            const char* const      pChunkEnd  = reinterpret_cast<const char*>(pChunk) + nChunkSize;
+
+            nErrorCount += CheckFailed(pCoreBlock != 0);
+            nErrorCount += CheckFailed(reinterpret_cast<const char*>(pChunk) >= pCoreBlock->mpCore);
+            nErrorCount += CheckFailed(reinterpret_cast<const char*>(pChunk) < pCoreBlock->mpCore + pCoreBlock->mnSize);
+            nErrorCount += CheckFailed(pChunkEnd < pCoreBlock->mpCore + pCoreBlock->mnSize);
+
             if (pChunk == mpTopChunk)
             {
-                nErrors += !GetChunkIsListHead(pChunk);
-                nErrors += nSize < 16;
-                nErrors += !(pChunk->mnSize & 1);
+                nErrorCount += CheckFailed(GetChunkIsListHead(pChunk));
+                nErrorCount += CheckFailed(nChunkSize >= 16);
+                nErrorCount += CheckFailed(GetPrevChunkIsInUse(pChunk) != 0);
             }
             else if (mHeadCoreBlock.mpNextCoreBlock == mHeadCoreBlock.mpPrevCoreBlock)
             {
-                nErrors += nAddress < reinterpret_cast<size_t>(pCore->mpCore);
-                nErrors += nAddress + nSize > reinterpret_cast<size_t>(pCore) + pCore->mnSize - 16;
+                nErrorCount += CheckFailed(reinterpret_cast<const char*>(pChunk) >= pCoreBlock->mpCore);
+                nErrorCount += CheckFailed(pChunkEnd <= reinterpret_cast<const char*>(GetFenceChunk(pCoreBlock)));
             }
         }
-        mnCheckChunkReentrancyCount = nCount - 1;
+
+        --mnCheckChunkReentrancyCount;
     }
-    return nErrors;
+    return nErrorCount;
 }
 int GeneralAllocator::CheckFreeChunk(const Chunk* pChunk) // 82B4E498
 {
     PPMAutoMutex lock(mpMutex);
-    const unsigned int nSize = GetChunkSize(pChunk);
-    Chunk* pNext = GetChunkAtOffset(pChunk, nSize);
-    int nErrors = CheckChunk(pChunk);
-    nErrors += GetChunkIsInUse(pChunk);
-    nErrors += GetChunkIsMMapped(pChunk) != 0;
-    if (nSize >= 16)
+    const unsigned int nChunkSize  = GetChunkSize(pChunk);
+    const Chunk* const pNextChunk  = GetChunkAtOffset(pChunk, nChunkSize);
+    int                nErrorCount = CheckChunk(pChunk);
+
+    nErrorCount += CheckFailed(!GetChunkIsInUse(pChunk));
+    nErrorCount += CheckFailed(!GetChunkIsMMapped(pChunk));
+
+    if (nChunkSize >= 16)
     {
-        nErrors += (nSize & 7) != 0;
-        nErrors += (reinterpret_cast<size_t>(pChunk) & 7) != 0;
-        nErrors += nSize != pNext->mnPriorSize;
-        nErrors += !GetPrevChunkIsInUse(pChunk);
-        nErrors += !(pChunk == mpTopChunk || GetChunkIsInUse(pNext));
-        nErrors += pChunk->mpNextChunk->mpPrevChunk != pChunk;
-        nErrors += pChunk->mpPrevChunk->mpNextChunk != pChunk;
+        nErrorCount += CheckFailed((nChunkSize & 7) == 0);
+        nErrorCount += CheckFailed((reinterpret_cast<size_t>(pChunk) & 7) == 0);
+        nErrorCount += CheckFailed(pNextChunk->mnPriorSize == nChunkSize);
+        nErrorCount += CheckFailed(GetPrevChunkIsInUse(pChunk) != 0);
+        nErrorCount += CheckFailed(pChunk == mpTopChunk || GetChunkIsInUse(pNextChunk));
+        nErrorCount += CheckFailed(pChunk->mpNextChunk->mpPrevChunk == pChunk);
+        nErrorCount += CheckFailed(pChunk->mpPrevChunk->mpNextChunk == pChunk);
+
         if (pChunk == pChunk->mpNextChunk || pChunk == pChunk->mpPrevChunk)
         {
-            nErrors += pChunk->mpPrevChunk != pChunk->mpNextChunk;
-            nErrors += mpTopChunk != pChunk;
+            nErrorCount += CheckFailed(pChunk->mpPrevChunk == pChunk->mpNextChunk);
+            nErrorCount += CheckFailed(pChunk == mpTopChunk);
         }
     }
     else
-        nErrors += nSize > 4;
-    return nErrors;
+        nErrorCount += CheckFailed(nChunkSize <= 4);
+    return nErrorCount;
 }
 int GeneralAllocator::CheckUsedChunk(const Chunk* pChunk) // 82B4E630
 {
     PPMAutoMutex lock(mpMutex);
-    int nErrors = CheckChunk(pChunk);
+    int nErrorCount = CheckChunk(pChunk);
+
     if (!GetChunkIsMMapped(pChunk))
     {
-        nErrors += !GetChunkIsInUse(pChunk);
-        const Chunk* pNext = GetNextChunk(pChunk);
+        nErrorCount += CheckFailed(GetChunkIsInUse(pChunk) != 0);
+
+        const Chunk* const pNextChunk = GetNextChunk(pChunk);
+
         if (!GetPrevChunkIsInUse(pChunk))
-            nErrors += GetNextChunk(GetPrevChunk(pChunk)) != pChunk;
-        if (pNext == mpTopChunk)
+            nErrorCount += CheckFailed(GetNextChunk(GetPrevChunk(pChunk)) == pChunk);
+
+        if (pNextChunk == mpTopChunk)
         {
-            nErrors += !GetPrevChunkIsInUse(pNext);
-            nErrors += GetChunkSize(pNext) < 16;
+            nErrorCount += CheckFailed(GetPrevChunkIsInUse(pNextChunk) != 0);
+            nErrorCount += CheckFailed(GetChunkSize(pNextChunk) >= 16);
         }
     }
-    return nErrors;
+    return nErrorCount;
 }
 int GeneralAllocator::CheckMMappedChunk(const Chunk* pChunk) // 82B4E720
 {
     PPMAutoMutex lock(mpMutex);
-    int nErrors = CheckChunk(pChunk);
-    nErrors += (~pChunk->mnSize >> 1) & 1;
+    int nErrorCount = CheckChunk(pChunk);
+
+    nErrorCount += CheckFailed(GetChunkIsMMapped(pChunk) != 0);
+
     const Chunk* pList = mHeadMMapChunk.mpNextChunk;
+
     while (pList != &mHeadMMapChunk && GetMMapChunk(pList) != pChunk)
         pList = pList->mpNextChunk;
-    nErrors += pList == &mHeadMMapChunk;
-    return nErrors;
+    nErrorCount += CheckFailed(pList != &mHeadMMapChunk);
+    return nErrorCount;
 }
 int GeneralAllocator::CheckState(HeapValidationLevel nLevel) // 82B4E7D8
 {
     PPMAutoMutex lock(mpMutex);
-    int nErrors = 0;
+    int nErrorCount = 0;
+
     if (nLevel >= kHeapValidationLevelBasic)
     {
-        if (!mpTopChunk || mpTopChunk == GetInitialTopChunk()) return 0;
-        unsigned int nFastTotal = 0;
-        const unsigned int nMaxFast = mnMaxFastBinChunkSize;
-        unsigned int nProblems = nMaxFast >= 0x50;
+        unsigned int nFastBinTotal = 0;
+
+        if (!mpTopChunk || mpTopChunk == GetInitialTopChunk())
+            return nErrorCount;
+
+        nErrorCount += CheckFailed(mnMaxFastBinChunkSize < 80);
+
         if (nLevel >= kHeapValidationLevelDetail)
         {
-            for (int i = 0; i != 10; ++i)
+            int i;
+
+            for (i = 0; i < 10; ++i)
             {
                 const Chunk* pChunk = mpFastBinArray[i];
-                int nCount = 0;
-                while (pChunk)
+                int          nCount = 0;
+
+                while (pChunk && nCount < 2000000)
                 {
-                    if (nCount >= 2000000) break;
-                    const CoreBlock* pCore = FindCoreBlockForAddress(pChunk);
-                    ++nCount;
-                    nProblems += ((~pChunk->mnSize >> 2) & 1) + (static_cast<int>(pChunk->mnSize) >= 0) + (pCore == 0);
+                    nErrorCount += CheckFailed(FindCoreBlockForAddress(pChunk));
+                    nErrorCount += CheckFailed(GetChunkIsFastBin(pChunk));
+                    nErrorCount += CheckFailed(GetChunkIsInternal(pChunk));
                     pChunk = pChunk->mpNextChunk;
-                    nProblems += nCount >= 2000000;
+                    ++nCount;
+                    nErrorCount += CheckFailed(nCount < 2000000);
                 }
             }
-            for (int i = 0; i < 256; i += 2)
+
+            for (i = 0; i < 256; i += 2)
             {
-                const Chunk* pChunk = mpBinArray[i];
-                if (i < 2) nProblems += pChunk != 0;
+                const Chunk* const pChunk = mpBinArray[i];
+
+                if (i < 2)
+                    nErrorCount += CheckFailed(pChunk == 0);
                 else
                 {
-                    const Chunk* pHead = reinterpret_cast<const Chunk*>(&mpBinArray[i - 2]);
-                    const Chunk* pNext = pChunk->mpNextChunk;
-                    nProblems += pChunk == 0;
-                    int nHeads = pNext == pHead;
+                    const Chunk* const pHead = GetChunkPtrFromDataPtr(&mpBinArray[i]);
+                    const Chunk*       pNext;
+                    int                nHeadCount = 0;
+
+                    nErrorCount += CheckFailed(pChunk != 0);
+                    pNext = pChunk->mpNextChunk;
+                    if (pNext == pHead)
+                        ++nHeadCount;
                     while (pNext != pChunk)
                     {
-                        if (pNext == pHead) ++nHeads;
-                        else nProblems += FindCoreBlockForAddress(pNext) == 0;
+                        if (pNext == pHead)
+                            ++nHeadCount;
+                        else
+                            nErrorCount += CheckFailed(FindCoreBlockForAddress(pNext));
                         pNext = pNext->mpNextChunk;
                     }
-                    nProblems += nHeads == 0;
+                    nErrorCount += CheckFailed(nHeadCount != 0);
                 }
             }
-            nProblems += (nMaxFast & ~1u) > 0x58;
-            nProblems += ((mnPageSize - 1) & mnPageSize) != 0;
-            nProblems += mpInitialTopChunk == 0;
-            nProblems += mnTopPad >= 100000;
-            for (int i = 0; i != 10; ++i)
+
+            const unsigned int nMaxFastBinChunkSize = GetMaxFastBinChunkSize();
+
+            nErrorCount += CheckFailed(mnTopPad < 100000);
+            nErrorCount += CheckFailed(mpInitialTopChunk != 0);
+            nErrorCount += CheckFailed((mnPageSize & (mnPageSize - 1)) == 0);
+            nErrorCount += CheckFailed(nMaxFastBinChunkSize <= 88);
+
+            const int    nMaxFastBinIndex = GetFastBinIndexFromChunkSize(nMaxFastBinChunkSize);
+
+            for (i = 0; i < 10; ++i)
             {
                 const Chunk* pChunk = mpFastBinArray[i];
-                if (static_cast<unsigned int>(i) > (((nMaxFast & ~1u) >> 3) - 2)) nProblems += pChunk != 0;
+
+                if (i > nMaxFastBinIndex)
+                    nErrorCount += CheckFailed(pChunk == 0);
                 while (pChunk)
                 {
-                    const unsigned int nSize = pChunk->mnSize;
+                    nFastBinTotal += GetChunkSize(pChunk);
+                    nErrorCount += CheckFailed(static_cast<int>(GetFastBinIndexFromChunkSize(GetChunkSize(pChunk))) == i);
                     pChunk = pChunk->mpNextChunk;
-                    nFastTotal += nSize & 0x7ffffff8;
-                    nProblems += static_cast<unsigned int>(i) != (((nSize >> 3) & 0xfffffff) - 2);
                 }
             }
-            if (nFastTotal) nProblems += !(nMaxFast & 1);
-            for (int i = 1; i < 128; ++i)
+            if (nFastBinTotal)
+                nErrorCount += CheckFailed(GetFastBinChunksExist());
+
+            for (i = 1; i < 128; ++i)
             {
-                Chunk* pBin = GetBin(i);
-                if (i >= 2 && !(mBinBitmap[i >> 5] & (1u << (i & 31)))) nProblems += pBin->mpPrevChunk != pBin;
-                for (const Chunk* pChunk = pBin->mpPrevChunk; pChunk != pBin; pChunk = pChunk->mpPrevChunk)
+                const Chunk* const pBin = GetBin(i);
+
+                if (i >= 2)
                 {
-                    nProblems += CheckFreeChunk(pChunk);
+                    const bool bBinBit   = GetBinBitmapBit(i) != 0;
+                    const bool bNotEmpty = pBin != GetLastChunkInBin(pBin);
+
+                    // The bit and the bin must agree; the second test adds nothing (0x82B4EABC..0x82B4EB14).
+                    if (!bBinBit)
+                        nErrorCount += CheckFailed(!bNotEmpty);
+                    else if (bNotEmpty)
+                        nErrorCount += CheckFailed(bBinBit);
+                }
+
+                for (const Chunk* pChunk = GetLastChunkInBin(pBin); pChunk != pBin; pChunk = pChunk->mpPrevChunk)
+                {
+                    nErrorCount += CheckFreeChunk(pChunk);
+
                     const unsigned int nSize = GetChunkSize(pChunk);
+
                     if (i >= 2)
                     {
-                        const int nIndex = nSize >= 0x200 ? GetLargeBinIndexFromChunkSize(nSize) : nSize >> 3;
-                        nProblems += i != nIndex;
-                        if (nSize >= 0x200)
-                            nProblems += pChunk->mpPrevChunk != pBin && GetChunkSize(pChunk->mpPrevChunk) < nSize;
+                        nErrorCount += CheckFailed(GetBinIndexFromChunkSize(nSize) == i);
+                        if (!SizeIsWithinSmallBinRange(nSize))
+                            nErrorCount += CheckFailed(pChunk->mpPrevChunk == pBin || GetChunkSize(pChunk->mpPrevChunk) >= nSize);
                     }
-                    for (const Chunk* pNext = GetChunkAtOffset(pChunk, nSize); !GetChunkIsFenceChunk(pNext);
-                         pNext = GetChunkAtOffset(pNext, GetChunkSize(pNext)))
+
+                    const Chunk* pNext = GetChunkAtOffset(pChunk, nSize);
+
+                    while (!GetChunkIsFenceChunk(pNext) && GetChunkIsInUse(pNext) && GetChunkSize(pNext) >= 16)
                     {
-                        const unsigned int nNextSize = GetChunkSize(pNext);
-                        if (!(GetChunkAtOffset(pNext, nNextSize)->mnSize & 1) || nNextSize < 16) break;
-                        nProblems += CheckUsedChunk(pNext);
+                        nErrorCount += CheckUsedChunk(pNext);
+                        pNext = GetNextChunk(pNext);
                     }
                 }
             }
+
             for (const Chunk* pList = mHeadMMapChunk.mpNextChunk; pList != &mHeadMMapChunk; pList = pList->mpNextChunk)
             {
-                const Chunk* pChunk = GetMMapChunk(pList);
-                nProblems += ((~pChunk->mnSize >> 1) & 1) + ((~pList->mnSize >> 1) & 1);
+                nErrorCount += CheckFailed(GetChunkIsMMapped(pList));
+                nErrorCount += CheckFailed(GetChunkIsMMapped(GetMMapChunk(pList)));
             }
         }
-        nErrors = (mnMMapCount > mnMMapMaxAllowed) + (static_cast<unsigned int>(mnMMapCount) >= 0x80000000) +
-                  CheckChunk(mpTopChunk) + nProblems;
+
+        nErrorCount += CheckChunk(mpTopChunk);
+        nErrorCount += CheckFailed(mnMMapCount >= 0);
+        nErrorCount += CheckFailed(mnMMapCount <= mnMMapMaxAllowed);
     }
+
     if (nLevel >= kHeapValidationLevelFull)
     {
         for (const Chunk* pList = mHeadMMapChunk.mpNextChunk; pList != &mHeadMMapChunk; pList = pList->mpNextChunk)
-            nErrors += CheckMMappedChunk(GetMMapChunk(pList));
-        for (const CoreBlock* pCore = mHeadCoreBlock.mpNextCoreBlock; pCore != &mHeadCoreBlock; pCore = pCore->mpNextCoreBlock)
+            nErrorCount += CheckMMappedChunk(GetMMapChunk(pList));
+
+        for (const CoreBlock* pCoreBlock = mHeadCoreBlock.mpNextCoreBlock; pCoreBlock != &mHeadCoreBlock;
+             pCoreBlock = pCoreBlock->mpNextCoreBlock)
         {
-            const Chunk* pFence = reinterpret_cast<const Chunk*>(reinterpret_cast<const char*>(pCore) + pCore->mnSize - 16);
-            const Chunk* pChunk = reinterpret_cast<const Chunk*>(pCore->mpCore);
+            const Chunk*       pChunk = reinterpret_cast<const Chunk*>(pCoreBlock->mpCore);
+            const Chunk* const pFence = GetFenceChunk(pCoreBlock);
+
             while (pChunk < pFence)
             {
-                const bool bInUse = (GetChunkAtOffset(pChunk, GetChunkSize(pChunk))->mnSize & 1) != 0;
-                nErrors += bInUse ? CheckUsedChunk(pChunk) : CheckFreeChunk(pChunk);
+                const int bInUse = GetChunkIsInUse(pChunk);
+
+                if (bInUse)
+                    nErrorCount += CheckUsedChunk(pChunk);
+                else
+                    nErrorCount += CheckFreeChunk(pChunk);
+
                 if (!bInUse && pChunk == pChunk->mpNextChunk)
                 {
-                    nErrors += mpTopChunk != pChunk;
+                    nErrorCount += CheckFailed(pChunk == mpTopChunk);
                     break;
                 }
-                pChunk = GetChunkAtOffset(pChunk, GetChunkSize(pChunk));
+                pChunk = GetNextChunk(pChunk);
             }
         }
     }
-    return nErrors;
+    return nErrorCount;
 }
 bool GeneralAllocator::ValidateHeap(HeapValidationLevel nLevel) // 82B4EDF0
 {
@@ -1618,217 +1921,262 @@ int GeneralAllocator::ChunkMatchesBlockType(const Chunk* pChunk, int nFlags) // 
     if (nFlags & 4) return !nInUse;
     return 0;
 }
-void GeneralAllocator::GetBlockInfoForChunk(const Chunk* pChunk, BlockInfo* pInfo, const void* pCore) const // 82B4F2C8
+void GeneralAllocator::GetBlockInfoForChunk(const Chunk* pChunk, BlockInfo* pBlockInfo, const void* pCore) const // 82B4F2C8
 {
-    const unsigned int nSize = GetChunkSize(pChunk);
-    const int bMMapped = GetChunkIsMMapped(pChunk);
+    const unsigned int nChunkSize = GetChunkSize(pChunk);
+    const int          bMMapped   = GetChunkIsMMapped(pChunk);
+    const int          bInUse     = GetChunkIsInUse(pChunk);
 
-    const int bInUse = GetChunkIsInUse(pChunk);
-
-    pInfo->mpCore = pCore;
+    pBlockInfo->mpCore = pCore;
 
     if (bInUse)
     {
-        const void* pData = GetDataPtrFromChunkPtr(pChunk);
-        const int bInternal = GetChunkIsInternal(pChunk);
-        const size_t nUsable = GetUsableSize(pData);
+        void* const  pData       = GetDataPtrFromChunkPtr(pChunk);
+        const int    bInternal   = GetChunkIsInternal(pChunk);
+        const size_t nUsableSize = GetUsableSize(pData);
 
-        pInfo->mpBlock = pChunk;
-        pInfo->mBlockType = bInternal ? 16 : 2;
+        pBlockInfo->mpBlock    = pChunk;
+        pBlockInfo->mBlockType = bInternal ? 16 : 2;
         if (bMMapped)
         {
-            pInfo->mnBlockSize = pChunk->mnPriorSize + nSize + 16;
-            pInfo->mpData = const_cast<void*>(pData);
-            pInfo->mnDataSize = nUsable;
-            pInfo->mbMemoryMapped = true;
+            pBlockInfo->mnBlockSize    = pChunk->mnPriorSize + nChunkSize + 16;
+            pBlockInfo->mpData         = pData;
+            pBlockInfo->mnDataSize     = nUsableSize;
+            pBlockInfo->mbMemoryMapped = true;
         }
         else
         {
-            pInfo->mnBlockSize = nSize;
-            pInfo->mpData = const_cast<void*>(pData);
-            pInfo->mnDataSize = nUsable;
-            pInfo->mbMemoryMapped = false;
+            pBlockInfo->mnBlockSize    = nChunkSize;
+            pBlockInfo->mpData         = pData;
+            pBlockInfo->mnDataSize     = nUsableSize;
+            pBlockInfo->mbMemoryMapped = false;
         }
     }
     else
     {
-        pInfo->mpBlock = pChunk;
-        pInfo->mnBlockSize = nSize;
-        pInfo->mBlockType = 4;
-        pInfo->mpData = const_cast<char*>(reinterpret_cast<const char*>(pChunk)) + 16;
-        pInfo->mnDataSize = GetChunkSize(pChunk) - 16;
-        pInfo->mbMemoryMapped = false;
+        pBlockInfo->mpBlock        = pChunk;
+        pBlockInfo->mnBlockSize    = nChunkSize;
+        pBlockInfo->mBlockType     = 4;
+        pBlockInfo->mpData         = GetPostHeaderPtrFromChunkPtr(pChunk);
+        pBlockInfo->mnDataSize     = GetChunkSize(pChunk) - 16;
+        pBlockInfo->mbMemoryMapped = false;
     }
+}
+void GeneralAllocator::GetBlockInfoForCoreBlock(const CoreBlock* pCoreBlock, BlockInfo* pBlockInfo) const
+{
+    pBlockInfo->mpCore         = pCoreBlock->mpCore;
+    pBlockInfo->mBlockType     = 8;
+    pBlockInfo->mpBlock        = pCoreBlock->mpCore;
+    pBlockInfo->mnBlockSize    = pCoreBlock->mnSize;
+    pBlockInfo->mbMemoryMapped = false;
 }
 void* GeneralAllocator::TakeSnapshot(int nFlags, bool bMakeCopy, void* pStorage, size_t nStorageSize) // 82B511B0
 {
     PPMAutoMutex lock(mpMutex);
     Snapshot* pSnapshot = 0;
+
     if (bMakeCopy)
     {
-        if (GetFastBinChunksExist()) ClearFastBins();
-        unsigned int nCapacity = 0;
-        for (int nPass = 0; nPass != 2; ++nPass)
+        if (GetFastBinChunksExist())
+            ClearFastBins();
+
+        size_t nBlockInfoCount = 0;
+
+        // The first pass counts, the second one fills.
+        for (unsigned int nPass = 0; nPass < 2; ++nPass)
         {
-            unsigned int nCount = 0;
+            size_t nCount = 0;
+
             if (nPass)
             {
-                nCapacity += 4;
-                const size_t nBytes = 24 * nCapacity + 60;
-                if (pStorage && nStorageSize < nBytes) pStorage = 0;
-                pSnapshot = static_cast<Snapshot*>(pStorage ? pStorage : MallocInternal(nBytes, 0x80000000));
-                if (pSnapshot)
+                nBlockInfoCount += 4;
+
+                const size_t nSnapshotSize = sizeof(Snapshot) + nBlockInfoCount * sizeof(BlockInfo);
+                void*        pMemory;
+
+                if (pStorage && nStorageSize < nSnapshotSize)
+                    pStorage = 0;
+                if (pStorage)
+                    pMemory = pStorage;
+                else
+                    pMemory = MallocInternal(nSnapshotSize, 0x80000000);
+
+                if (pMemory)
                 {
-                    if (!pStorage) GetChunkPtrFromDataPtr(pSnapshot)->mnSize |= 4;
-                    memset(pSnapshot, 0, nBytes);
-                    pSnapshot->mnMagicNumber = 0x534e4150;
-                    pSnapshot->mnSizeOfThis = nBytes;
-                    pSnapshot->mnBlockTypeFlags = nFlags;
-                    pSnapshot->mbUserAllocated = pStorage != 0;
-                    pSnapshot->mnBlockInfoCount = nCapacity;
+                    if (!pStorage)
+                        SetChunkIsInternal(GetChunkPtrFromDataPtr(pMemory));
+                    memset(pMemory, 0, nSnapshotSize);
+                    pSnapshot = new(pMemory) Snapshot(nSnapshotSize, nFlags);
+                    pSnapshot->mnSizeOfThis     = nSnapshotSize;
+                    pSnapshot->mbUserAllocated  = (pStorage != 0);
+                    pSnapshot->mbDynamic        = false;
+                    pSnapshot->mnBlockInfoCount = nBlockInfoCount;
+                    pSnapshot->mnBlockInfoIndex = 0;
                 }
-                if (nCapacity == 4) return pSnapshot;
+                if (nBlockInfoCount == 4)
+                    return pSnapshot;
             }
-            for (const CoreBlock* pCore = mHeadCoreBlock.mpNextCoreBlock; pCore != &mHeadCoreBlock; pCore = pCore->mpNextCoreBlock)
+
+            for (const CoreBlock* pCoreBlock = mHeadCoreBlock.mpNextCoreBlock; pCoreBlock != &mHeadCoreBlock;
+                 pCoreBlock = pCoreBlock->mpNextCoreBlock)
             {
                 if (nFlags & 8)
                 {
-                    if (nPass && nCount < nCapacity)
-                    {
-                        BlockInfo* pInfo = &pSnapshot->mBlockInfo[nCount];
-                        pInfo->mpCore = pCore->mpCore;
-                        pInfo->mBlockType = 8;
-                        pInfo->mpBlock = pCore->mpCore;
-                        pInfo->mbMemoryMapped = false;
-                        pInfo->mnBlockSize = pCore->mnSize;
-                    }
+                    if (nPass && nCount < nBlockInfoCount)
+                        GetBlockInfoForCoreBlock(pCoreBlock, &pSnapshot->mBlockInfo[nCount]);
                     ++nCount;
                 }
-                if (nFlags & 6)
+
+                if (nFlags & (2 | 4))
                 {
-                    const Chunk* pFence = reinterpret_cast<const Chunk*>(reinterpret_cast<const char*>(pCore) + pCore->mnSize - 16);
-                    const Chunk* pChunk = reinterpret_cast<const Chunk*>(pCore->mpCore);
+                    const Chunk*       pChunk = reinterpret_cast<const Chunk*>(pCoreBlock->mpCore);
+                    const Chunk* const pFence = GetFenceChunk(pCoreBlock);
+
                     while (pChunk < pFence)
                     {
-                        const bool bInUse = (GetChunkAtOffset(pChunk, GetChunkSize(pChunk))->mnSize & 1) != 0;
-                        const bool bMatches = (nFlags & (bInUse ? 2 : 4)) && ((nFlags & 16) || !(pChunk->mnSize & 4));
-                        if (bMatches)
+                        const int bInUse = GetChunkIsInUse(pChunk);
+
+                        if (bInUse ? ((nFlags & 2) && ((nFlags & 16) || !GetChunkIsInternal(pChunk))) : ((nFlags & 4) && ((nFlags & 16) || !GetChunkIsInternal(pChunk))))
                         {
-                            if (nPass && nCount < nCapacity) GetBlockInfoForChunk(pChunk, &pSnapshot->mBlockInfo[nCount], pCore->mpCore);
+                            if (nPass && nCount < nBlockInfoCount)
+                                GetBlockInfoForChunk(pChunk, &pSnapshot->mBlockInfo[nCount], pCoreBlock->mpCore);
                             ++nCount;
                         }
-                        if (!bInUse && pChunk == pChunk->mpNextChunk) break;
-                        pChunk = GetChunkAtOffset(pChunk, GetChunkSize(pChunk));
+
+                        if (!bInUse && pChunk == pChunk->mpNextChunk)
+                            break;
+                        pChunk = GetNextChunk(pChunk);
                     }
                 }
             }
+
             if (nFlags & 2)
+            {
                 for (const Chunk* pList = mHeadMMapChunk.mpNextChunk; pList != &mHeadMMapChunk; pList = pList->mpNextChunk)
-                    if ((nFlags & 16) || !(pList->mnSize & 4))
+                {
+                    const Chunk* const pChunk = GetMMapChunk(pList);
+
+                    if ((nFlags & 16) || !GetChunkIsInternal(pList))
                     {
-                        if (nPass && nCount < nCapacity)
-                        {
-                            const Chunk* pChunk = GetMMapChunk(pList);
-                            // ARTIST 82B51470 subtracts the list prior-size a second
-                            // time for this report's core field; retain that value.
-                            const void* pCore = GetChunkAtOffset(pChunk, -static_cast<int>(pList->mnPriorSize));
-                            GetBlockInfoForChunk(pChunk, &pSnapshot->mBlockInfo[nCount], pCore);
-                        }
+                        // The list's prior size is taken off a second time for the core field (0x82B51470).
+                        if (nPass && nCount < nBlockInfoCount)
+                            GetBlockInfoForChunk(pChunk, &pSnapshot->mBlockInfo[nCount],
+                                                 GetChunkAtOffset(pChunk, -static_cast<int>(pList->mnPriorSize)));
                         ++nCount;
                     }
-            nCapacity = nCount;
-            if (nPass) pSnapshot->mnBlockInfoCount = nCount;
+                }
+            }
+
+            nBlockInfoCount = nCount;
+            if (nPass)
+                pSnapshot->mnBlockInfoCount = nBlockInfoCount;
         }
     }
     else
     {
-        if (pStorage && nStorageSize < 60) pStorage = 0;
-        pSnapshot = static_cast<Snapshot*>(pStorage ? pStorage : MallocInternal(60, 0x80000000));
-        if (pSnapshot)
+        void* pMemory;
+
+        if (pStorage && nStorageSize < sizeof(Snapshot))
+            pStorage = 0;
+        if (pStorage)
+            pMemory = pStorage;
+        else
+            pMemory = MallocInternal(sizeof(Snapshot), 0x80000000);
+
+        if (pMemory)
         {
-            if (!pStorage) GetChunkPtrFromDataPtr(pSnapshot)->mnSize |= 4;
-            memset(pSnapshot, 0, 60);
-            pSnapshot->mnMagicNumber = 0x534e4150;
-            pSnapshot->mnSizeOfThis = 60;
-            pSnapshot->mnBlockTypeFlags = nFlags;
-            pSnapshot->mbUserAllocated = pStorage != 0;
-            pSnapshot->mbDynamic = true;
+            if (!pStorage)
+                SetChunkIsInternal(GetChunkPtrFromDataPtr(pMemory));
+            memset(pMemory, 0, sizeof(Snapshot));
+            pSnapshot = new(pMemory) Snapshot(sizeof(Snapshot), nFlags);
+            pSnapshot->mnSizeOfThis       = sizeof(Snapshot);
+            pSnapshot->mbUserAllocated    = (pStorage != 0);
+            pSnapshot->mbDynamic          = true;
             pSnapshot->mpCurrentCoreBlock = mHeadCoreBlock.mpNextCoreBlock;
-            pSnapshot->mpCurrentMChunk = mHeadMMapChunk.mpNextChunk;
+            pSnapshot->mpCurrentChunk     = 0;
+            pSnapshot->mpCurrentMChunk    = mHeadMMapChunk.mpNextChunk;
         }
     }
     return pSnapshot;
 }
 const GeneralAllocator::BlockInfo* GeneralAllocator::ReportNext(const void* pContext, int nFlags) // 82B4F3A8
 {
-    Snapshot* pSnapshot = static_cast<Snapshot*>(const_cast<void*>(pContext));
-    if (!pSnapshot || pSnapshot->mnMagicNumber != 0x534e4150) return 0;
-    if (pSnapshot->mbDynamic)
+    Snapshot* const pSnapshot = static_cast<Snapshot*>(const_cast<void*>(pContext));
+
+    if (pSnapshot && pSnapshot->mnMagicNumber == 0x534e4150)
     {
-        nFlags &= pSnapshot->mnBlockTypeFlags;
-        CoreBlock* pCore = pSnapshot->mpCurrentCoreBlock;
-        while (pCore != &mHeadCoreBlock)
+        if (pSnapshot->mbDynamic)
         {
-            Chunk* pFence = 0;
-            if (pCore->mnSize)
+            nFlags &= pSnapshot->mnBlockTypeFlags;
+
+            while (pSnapshot->mpCurrentCoreBlock != &mHeadCoreBlock)
             {
-                pFence = reinterpret_cast<Chunk*>(reinterpret_cast<char*>(pCore) + pCore->mnSize - 16);
-                Chunk* pChunk = pSnapshot->mpCurrentChunk ?
-                    GetChunkAtOffset(pSnapshot->mpCurrentChunk, GetChunkSize(pSnapshot->mpCurrentChunk)) :
-                    reinterpret_cast<Chunk*>(pCore->mpCore);
-                for (;;)
+                const Chunk* pFence = 0;
+
+                if (pSnapshot->mpCurrentCoreBlock->mnSize)
                 {
-                    pSnapshot->mpCurrentChunk = pChunk;
-                    if (pChunk == pFence || ChunkMatchesBlockType(pChunk, nFlags)) break;
-                    pChunk = GetChunkAtOffset(pChunk, GetChunkSize(pChunk));
+                    pFence = GetFenceChunk(pSnapshot->mpCurrentCoreBlock);
+
+                    if (pSnapshot->mpCurrentChunk)
+                        pSnapshot->mpCurrentChunk = GetNextChunk(pSnapshot->mpCurrentChunk);
+                    else
+                        pSnapshot->mpCurrentChunk = reinterpret_cast<Chunk*>(pSnapshot->mpCurrentCoreBlock->mpCore);
+
+                    while (pSnapshot->mpCurrentChunk != pFence)
+                    {
+                        if (ChunkMatchesBlockType(pSnapshot->mpCurrentChunk, nFlags))
+                            break;
+                        pSnapshot->mpCurrentChunk = GetNextChunk(pSnapshot->mpCurrentChunk);
+                    }
+
+                    if (pSnapshot->mpCurrentChunk != pFence)
+                        break;
                 }
-                if (pSnapshot->mpCurrentChunk != pFence) break;
-            }
-            if (!pCore->mnSize || pSnapshot->mpCurrentChunk == pFence)
-            {
-                do
+
+                if (!pSnapshot->mpCurrentCoreBlock->mnSize || pSnapshot->mpCurrentChunk == pFence)
                 {
-                    pCore = pCore->mpNextCoreBlock;
-                    pSnapshot->mpCurrentCoreBlock = pCore;
-                } while (pCore != &mHeadCoreBlock && !pCore->mnSize);
-                pSnapshot->mpCurrentChunk = 0;
+                    do
+                    {
+                        pSnapshot->mpCurrentCoreBlock = pSnapshot->mpCurrentCoreBlock->mpNextCoreBlock;
+                    } while (pSnapshot->mpCurrentCoreBlock != &mHeadCoreBlock && !pSnapshot->mpCurrentCoreBlock->mnSize);
+                    pSnapshot->mpCurrentChunk = 0;
+                }
             }
-        }
-        pCore = pSnapshot->mpCurrentCoreBlock;
-        if (pCore != &mHeadCoreBlock)
-        {
-            GetBlockInfoForChunk(pSnapshot->mpCurrentChunk, pSnapshot->mBlockInfo, pCore->mpCore);
-            return pSnapshot->mBlockInfo;
-        }
-        if ((nFlags & 2) && pSnapshot->mpCurrentMChunk != &mHeadMMapChunk)
-        {
-            Chunk* pChunk;
-            for (;;)
+
+            if (pSnapshot->mpCurrentCoreBlock != &mHeadCoreBlock)
             {
-                Chunk* pList = pSnapshot->mpCurrentMChunk;
-                Chunk* pNext = pList->mpNextChunk;
-                pChunk = GetMMapChunk(pList);
-                pSnapshot->mpCurrentMChunk = pNext;
-                if ((nFlags & 16) || !(pChunk->mnSize & 4)) break;
-                if (pNext == &mHeadMMapChunk) return 0;
+                GetBlockInfoForChunk(pSnapshot->mpCurrentChunk, pSnapshot->mBlockInfo, pSnapshot->mpCurrentCoreBlock->mpCore);
+                return pSnapshot->mBlockInfo;
             }
-            GetBlockInfoForChunk(pChunk, pSnapshot->mBlockInfo, GetChunkAtOffset(pChunk, -static_cast<int>(pChunk->mnPriorSize)));
-            return pSnapshot->mBlockInfo;
+
+            if (nFlags & 2)
+            {
+                while (pSnapshot->mpCurrentMChunk != &mHeadMMapChunk)
+                {
+                    const Chunk* const pChunk = GetMMapChunk(pSnapshot->mpCurrentMChunk);
+
+                    pSnapshot->mpCurrentMChunk = pSnapshot->mpCurrentMChunk->mpNextChunk;
+                    if ((nFlags & 16) || !GetChunkIsInternal(pChunk))
+                    {
+                        GetBlockInfoForChunk(pChunk, pSnapshot->mBlockInfo, GetPrevChunk(pChunk));
+                        return pSnapshot->mBlockInfo;
+                    }
+                }
+            }
         }
-        return 0;
-    }
-    const unsigned int nCount = pSnapshot->mnBlockInfoCount;
-    if (pSnapshot->mnBlockInfoIndex < nCount)
-        do
+        else
         {
-            const unsigned int nIndex = pSnapshot->mnBlockInfoIndex;
-            if (pSnapshot->mBlockInfo[nIndex].mBlockType & nFlags) break;
-            pSnapshot->mnBlockInfoIndex = nIndex + 1;
-        } while (pSnapshot->mnBlockInfoIndex < pSnapshot->mnBlockInfoCount);
-    const unsigned int nIndex = pSnapshot->mnBlockInfoIndex;
-    if (nIndex >= nCount) return 0;
-    pSnapshot->mnBlockInfoIndex = nIndex + 1;
-    return &pSnapshot->mBlockInfo[nIndex];
+            while (pSnapshot->mnBlockInfoIndex < pSnapshot->mnBlockInfoCount)
+            {
+                if (pSnapshot->mBlockInfo[pSnapshot->mnBlockInfoIndex].mBlockType & nFlags)
+                    break;
+                ++pSnapshot->mnBlockInfoIndex;
+            }
+            if (pSnapshot->mnBlockInfoIndex < pSnapshot->mnBlockInfoCount)
+                return &pSnapshot->mBlockInfo[pSnapshot->mnBlockInfoIndex++];
+        }
+    }
+    return 0;
 }
 void GeneralAllocator::ReportEnd(const void* pContext) // inlined at 82B518D4 and 82B517DC
 {

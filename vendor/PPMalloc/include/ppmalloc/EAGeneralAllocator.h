@@ -180,6 +180,15 @@ namespace Allocator
             size_t       mnBlockInfoCount;
             size_t       mnBlockInfoIndex;
             BlockInfo    mBlockInfo[1];
+
+            // Built in place by TakeSnapshot: ARTIST clears every field and sets the three arguments (0x82B51288..0x82B512C4),
+            // then assigns mnSizeOfThis again (0x82B512C8).
+            Snapshot(size_t nSizeOfThis, int nBlockTypeFlags)
+                : mnMagicNumber(0x534e4150), mnSizeOfThis(nSizeOfThis), mnBlockTypeFlags(nBlockTypeFlags),
+                  mbUserAllocated(false), mbReport(false), mbDynamic(false), mpCurrentCoreBlock(0), mpCurrentChunk(0),
+                  mpCurrentMChunk(0), mnBlockInfoCount(0), mnBlockInfoIndex(0)
+            {
+            }
         };
 
         // ================================================================================
@@ -304,7 +313,7 @@ namespace Allocator
         static void TraceFunctionDefault(const char* pMessage, void* pContext);
 
         // --- alignment / page helpers (DWARF EAGeneralAllocator.h:1146..1153) ------------
-        bool         GetIsPowerOf2(size_t value);
+        static bool         GetIsPowerOf2(size_t value);
         bool         GetIsMinAligned(void* pData);
         bool         GetIsAligned(void* pData, size_t nAlignment);
         static size_t       AlignUp(size_t nValue, size_t nAlignment);
@@ -334,11 +343,11 @@ namespace Allocator
         unsigned int GetMMapChunkSizeFromDataSize(unsigned int nDataSize);
         static Chunk* GetMMapChunk(const Chunk* pMMapListChunk);
         static int    GetChunkIsInternal(const Chunk* pChunk);
-        void   SetChunkIsInternal(Chunk* pChunk);
-        void   ClearChunkIsInternal(Chunk* pChunk);
+        static void   SetChunkIsInternal(Chunk* pChunk);
+        static void   ClearChunkIsInternal(Chunk* pChunk);
         static int    GetChunkIsFastBin(const Chunk* pChunk);
-        void   SetChunkIsFastBin(Chunk* pChunk);
-        void   ClearChunkIsFastBin(Chunk* pChunk);
+        static void   SetChunkIsFastBin(Chunk* pChunk);
+        static void   ClearChunkIsFastBin(Chunk* pChunk);
         static int    GetChunkIsMMapped(const Chunk* pChunk);
         static int    GetPrevChunkIsInUse(const Chunk* pChunk);
         static unsigned int GetChunkSize(const Chunk* pChunk);
@@ -347,15 +356,15 @@ namespace Allocator
         static Chunk* GetPrevChunk(const Chunk* pChunk);
         static Chunk* GetChunkAtOffset(const Chunk* pChunk, int nOffset);
         static int    GetChunkIsInUse(const Chunk* pChunk);
-        void   SetChunkIsInUse(Chunk* pChunk);
-        void   ClearChunkInUse(Chunk* pChunk);
-        int    GetChunkInUseOffset(const Chunk* pChunk, int nOffset);
-        void   SetChunkInUseOffset(Chunk* pChunk, int nOffset);
-        void   ClearChunkInUseOffset(Chunk* pChunk, int nOffset);
-        void   SetChunkSize(Chunk* pChunk, unsigned int nChunkSize);
-        void   SetChunkSizePreserveFlags(Chunk* pChunk, unsigned int nChunkSize);
-        unsigned int GetNextChunkPrevSize(const Chunk* pChunk, unsigned int nChunkSize);
-        void   SetNextChunkPrevSize(Chunk* pChunk, unsigned int nPrevSize);
+        static void   SetChunkIsInUse(Chunk* pChunk);
+        static void   ClearChunkInUse(Chunk* pChunk);
+        static int    GetChunkInUseOffset(const Chunk* pChunk, int nOffset);
+        static void   SetChunkInUseOffset(Chunk* pChunk, int nOffset);
+        static void   ClearChunkInUseOffset(Chunk* pChunk, int nOffset);
+        static void   SetChunkSize(Chunk* pChunk, unsigned int nChunkSize);
+        static void   SetChunkSizePreserveFlags(Chunk* pChunk, unsigned int nChunkSize);
+        static unsigned int GetNextChunkPrevSize(const Chunk* pChunk, unsigned int nChunkSize);
+        static void   SetNextChunkPrevSize(Chunk* pChunk, unsigned int nPrevSize);
         static void   LinkChunk(Chunk* pChunk, Chunk* pChunkPrev, Chunk* pChunkNext);
         static void   UnlinkChunk(const Chunk* pChunk);
         Chunk* FindPriorChunk(const Chunk* pChunk) const;
@@ -363,28 +372,28 @@ namespace Allocator
         Chunk* FindAndSetNewTopChunk();
         bool   GetChunkIsListHead(const Chunk* pChunk) const;
         bool   GetChunkIsFenceChunk(const Chunk* pChunk) const;
-        Chunk* GetFenceChunk(const CoreBlock* pCoreBlock);
+        static Chunk* GetFenceChunk(const CoreBlock* pCoreBlock);
         BinType FindChunkBin(const Chunk* pChunk) const;
 
         // --- bin access (DWARF EAGeneralAllocator.h:1208..1228) --------------------------
         // Native bin i aliases mpBinArray[2*i] / mpBinArray[2*i+1]. Its Chunk
         // sentinel starts eight bytes before that pair: allocator + 0x28 + 8*i.
         // Bin 1 is the unsorted sentinel at allocator + 0x30 (Init 82B4FA30).
-        Chunk* GetBin(int i);
+        Chunk* GetBin(int i) const;
         Chunk* GetUnsortedBin() const;
-        Chunk* GetFirstChunkInBin(const Chunk* pBin);
-        Chunk* GetLastChunkInBin(const Chunk* pBin);
-        Chunk* GetNextBin(Chunk* pBin);
-        bool   SizeIsWithinSmallBinRange(unsigned int nChunkSize);
-        int    GetSmallBinIndexFromChunkSize(unsigned int nChunkSize);
+        static Chunk* GetFirstChunkInBin(const Chunk* pBin);
+        static Chunk* GetLastChunkInBin(const Chunk* pBin);
+        static Chunk* GetNextBin(Chunk* pBin);
+        static bool   SizeIsWithinSmallBinRange(unsigned int nChunkSize);
+        static int    GetSmallBinIndexFromChunkSize(unsigned int nChunkSize);
         static int GetLargeBinIndexFromChunkSize(unsigned int nChunkSize);
-        int    GetBinIndexFromChunkSize(unsigned int nChunkSize);
-        int    GetBinBitmapWordFromBinIndex(int nIndex);
-        int    GetBinBitmapBitFromBinIndex(int nIndex);
+        static int    GetBinIndexFromChunkSize(unsigned int nChunkSize);
+        static int    GetBinBitmapWordFromBinIndex(int nIndex);
+        static int    GetBinBitmapBitFromBinIndex(int nIndex);
         void   MarkBinBitmapBit(int nIndex);
         void   UnmarkBinBitmapBit(int nIndex);
         int    GetBinBitmapBit(int nIndex) const;
-        unsigned int GetFastBinIndexFromChunkSize(unsigned int nChunkSize);
+        static unsigned int GetFastBinIndexFromChunkSize(unsigned int nChunkSize);
         int    GetFastBinChunksExist() const;
         void   SetFastBinChunksExist(bool bExist);
         unsigned int GetMaxFastBinChunkSize() const;

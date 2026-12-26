@@ -90,10 +90,11 @@ namespace CgsResource
         {
             if (liRefCountValue >= KAI_HISTOGRAMCOUNTS[liIndex])
             {
-                break;
+                ++mauValues[liIndex];
+                return;
             }
         }
-        ++mauValues[liIndex];
+        ++mauValues[liIndex];   // no threshold fits: the 16th bucket
     }
 
     // ARTIST 0x828D9F28. DWARF CgsDebugPoolHistogram.cpp:133 lfOffset, :139 lfWidth, :140 lacValue. ARTIST reads
