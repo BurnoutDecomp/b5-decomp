@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"      // CgsCore::KF_METRES_TO_YARDS
 #include "BrnCommonTypes.h"                                   // EntityId, CgsID (typedef u64)
 #include "GameSource/BurnoutConstants.h"                      // EActiveRaceCarIndex
 #include "SharedClasses/Traffic/BrnTrafficVehicleType.h"      // BrnTraffic::VehicleClass
@@ -109,7 +110,14 @@ struct CrashModeScoring
     void DealWithDetachedWheel();           // BrnCrashModeScoring.h:141
     bool HasCrashModeEnded(f32 lfTime) const; // BrnCrashModeScoring.h:161
     s32  GetRawScore() const { return miBaseScore; }   // BrnCrashModeScoring.h:165 (inlined on the console: one load of +0x2DC)
-    s32  GetOverallScore() const;           // BrnCrashModeScoring.h:168
+    // BrnCrashModeScoring.h:168, header-inline (ARTIST has no copy and expands it in SendModeStopMessages, the results record and
+    // UpdateRoadRulesManager 0x823813B0..0x823813E8): a hundred points a yard and the raw score, times the multiplier.
+    s32  GetOverallScore() const
+    {
+        s32 liOverallScore = static_cast<s32>(mfDistanceTravelled * CgsCore::KF_METRES_TO_YARDS) * 100;
+        liOverallScore += miBaseScore;
+        return liOverallScore * miScoreMultiplier;
+    }
     // BrnCrashModeScoring.h:177, header-inline (body h:327..329, a counted loop; ARTIST unrolls it at 0x82381008..0x8238102C).
     s32  GetNumCarsCrashed() const
     {

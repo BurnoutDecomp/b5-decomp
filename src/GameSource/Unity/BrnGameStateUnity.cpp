@@ -17,7 +17,6 @@ namespace BrnAI { struct AISectionsData; }
      ResourcePtrAssertTypeMatches<Type, BrnAI::AISectionsData>::value)
 #include "../GameState/BrnGameStateModule.cpp"
 #include "../GameState/GameStateModule_GetActiveRaceCarIndexFromNetworkPlayer.cpp"  // holds functions of BrnGameStateModule.cpp (x360 tree split)
-#include "../GameState/GameStateModule_RoadRules.cpp"  // holds functions of BrnGameStateModule.cpp (x360 tree split)
 #include "../GameState/GameStateModule_SendSetUpAllDriveThrus.cpp"  // holds functions of BrnGameStateModule.cpp (x360 tree split)
 #include "../GameState/GameStateModule_ProcessGameEvents.cpp"  // holds functions of BrnGameStateModule.cpp (x360 tree split)
 #include "../GameState/BrnGameStateModuleIO.cpp"

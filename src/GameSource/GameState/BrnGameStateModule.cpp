@@ -56,9 +56,9 @@ namespace BrnGameState
 // (BrnProfile.h:1903) at both of its console sites here: GetSpawnCar @0x82376414 and OnProfileLoaded
 // @0x8239743C (`lis r11, aGamesourceGame_13@ha` -- the literal as the ARTIST export prints it).
 #define KAC_PROFILE_H_FILE "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h"
-// OnProfileLoaded @0x823974C4..0x823974DC: `lfs f0, flt_82005450` -- the image word is 0x3F666666
-// (tools/re/x360rd.py 82005450), i.e. 0.9f: the traffic scale posted (action 28) for a rank-0 player.
-static const f32 KF_ONPROFILELOADED_RANK_ZERO_TRAFFIC_SCALE = 0.9f;   // flt_82005450 == 0x3F666666
+// DWARF's first tunable of this file (ARTIST's word 0x82029EF4). UpdateRoadRulesManager reads the pooled 1.0 at 0x82001C98 and loads
+// it again after the call at 0x823814D4, as the XDK does for a named constant.
+static const f32 KF_SHOWTIME_TIME_TIMESTEP_MULTIPLIER = 1.0f;
 // DWARF BrnGameStateModule.cpp:144 / :148 file-scope tunables (printed without `extern`: internal linkage). ShouldStartSnapRaceMode
 // reaches both from one anchor register, 0x82029F30 and 0x82029F20 (x360rd: 30.0 / 0.35), which is how ARTIST addresses a
 // TU's own data.
@@ -1867,7 +1867,7 @@ void GameStateModule::OnProfileLoaded(GameStateModuleIO::OutputBuffer* lpOutput,
     // `extsb r11, r3 ; cmpwi cr6, r11, 1 ; bge` -- the SIGNED byte of the rank.
     if (static_cast<s8>(mProgressionManager.GetProgressionRank()) < 1)
     {
-        f32 lfTrafficScale = KF_ONPROFILELOADED_RANK_ZERO_TRAFFIC_SCALE;
+        f32 lfTrafficScale = 0.9f;   // the pooled word 0x82005450 (OnProfileLoaded 0x823974C4); no build names it
         lpOutputActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lfTrafficScale),
                                       GameStateModuleIO::E_ACTION_SET_TRAFFIC_SCALE_BASED_ON_RANK, 4);
     }
@@ -1933,6 +1933,93 @@ CgsID GameStateModule::GetSpawnCar(const BrnProgression::Profile* lpProfile)
     return CgsIDCompress("PUSMC01");
 }
 
+// ============================================================================================
+// GameStateModule::UpdateRoadRulesManager -- the whole function (283 instructions).
+//
+// Caller: EmmPreWorldUpdate, on its not-sim-paused arm, straight after the ModeManager tick
+// (GameStateModule_gUI_00.cpp leg 1c). Arguments: the output buffer, and the pre-world input
+// buffer's ControllerInput (read under the buffer's read lock).
+//
+// Everything runs under one guard, the inlined IsPlayerCarActive() of the module's cached
+// active-race-car snapshot. Inside it, in the console's order:
+//   (a) the StreetData range assert on the player's current road index;
+//   (b) every frame of a showtime mode: the showtime score into the road-rules manager and
+//       action 142 (the showtime score update);
+//   (c) on the frame showtime starts: action 42 (impact time);
+//   (d) meFreeburnChallengeStyle from the ChallengeManager;
+//   (e) RoadRulesManager::Update with its twelve arguments.
+//
+// Module members the arms read, by console offset:
+//   +0x1DB4          the current game mode type (GetCurrentGameModeType)
+//   +0x20CC/+0x20D4/+0x20F8  the offline CrashModeScoring's miBaseScore / miScoreMultiplier /
+//                    mfDistanceTravelled (ModeManager +0xDB0 -> ScoringSystem +0x20)
+//   +0x7AC4          ScoringSystem::mfPlayerTimeWithoutInput
+//   +0x2CDC0         mCarSelectManager.mJunkyardId (IsInJunkyard)
+//   +0x2CE34         mOnlineCarSelectManager.mbIsInOnlineCarSelect
+//   +0x32DB8         meFreeburnChallengeStyle
+//   +0x32DC5         mbFreeburnChallengeSelectorVisible
+//   +0x38B64         meControllerState (IsControllerActive)
+//   +0x38B68         mLocalPlayerNetworkID
+//   +0x45761         mbWasInShowtimeGameMode
+//   +0x47430/+0x47484  mStreetManager's StreetData and current player road index
+//   +0x475BC         mfSimTimeStep
+// ============================================================================================
+void GameStateModule::UpdateRoadRulesManager(GameStateModuleIO::OutputBuffer*          lpOutputBuffer,
+                                             const GameStateModuleIO::ControllerInput* lpControllerInput)
+{
+    if (mLastActiveRaceCarInterface.IsPlayerCarActive())
+    {
+        BrnStreetData::RoadIndex liRoadIndex = mStreetManager.GetCurrentPlayerRoadIndex();
+
+        CGS_ASSERT_STREAM_AT(liRoadIndex < mStreetManager.GetRoadCount(), liRoadIndex << " < " << mStreetManager.GetRoadCount(),
+                             CGS_ARTIST_FILE, 4755);
+
+        if (mModeManager.IsShowtimeGameMode())
+        {
+            GameStateModuleIO::ShowtimeUpdateAction lShowtimeUpdateAction;
+
+            mRoadRulesManager.SetShowtimeScore(mModeManager.GetScoringSystem()->GetCrashScorer()->GetOverallScore());
+
+            lShowtimeUpdateAction.meActiveRaceCarIndex = mLastActiveRaceCarInterface.GetPlayerActiveRaceCarIndex();
+            lShowtimeUpdateAction.mNetworkPlayerID     = mLocalPlayerNetworkID;
+            lShowtimeUpdateAction.miShowtimeScore      = mModeManager.GetScoringSystem()->GetCrashScorer()->GetOverallScore();
+            lpOutputBuffer->GetGameActionQueue()->AddGameAction(lShowtimeUpdateAction);
+        }
+
+        bool lbCrashModeStartedLastFrame = mModeManager.IsShowtimeGameMode() && !mbWasInShowtimeGameMode;
+        mbWasInShowtimeGameMode = mModeManager.IsShowtimeGameMode();
+
+        if (lbCrashModeStartedLastFrame)
+        {
+            GameStateModuleIO::ImpactTimeStartAction lImpactTimeAction;
+
+            lImpactTimeAction.mfTimestepMultiplier = KF_SHOWTIME_TIME_TIMESTEP_MULTIPLIER;
+            if (IsOnlineGameMode())
+            {
+                lImpactTimeAction.mfTimestepMultiplier = KF_SHOWTIME_TIME_TIMESTEP_MULTIPLIER;
+            }
+            lImpactTimeAction.mbDoForceAdditiveAftertouch = true;
+            lImpactTimeAction.mbEnteringShowtime          = true;
+            lpOutputBuffer->GetGameActionQueue()->AddGameAction(lImpactTimeAction);
+        }
+
+        meFreeburnChallengeStyle = mModeManager.GetChallengeStyle();
+
+        mRoadRulesManager.Update(lpControllerInput,
+                                 liRoadIndex,
+                                 mfSimTimeStep,
+                                 mLastActiveRaceCarInterface.GetRaceCarState(GetPlayerActiveRaceCarIndex())->mfTimeInAir > 0.0f,
+                                 mLastActiveRaceCarInterface.GetRaceCarState(GetPlayerActiveRaceCarIndex())->mbCrashing,
+                                 lpOutputBuffer,
+                                 mModeManager.IsShowtimeGameMode() && !mModeManager.IsInPostEvent(),
+                                 mModeManager.GetCurrentGameModeType(),
+                                 mModeManager.GetScoringSystem()->GetPlayerNoInputTime(),
+                                 mCarSelectManager.IsInJunkyard() || mOnlineCarSelectManager.IsInOnlineCarSelect(),
+                                 mbFreeburnChallengeSelectorVisible || !IsControllerActive(),
+                                 meFreeburnChallengeStyle);
+    }
+}
+
 // ============================================================================
 // IsControllerActive -- DWARF BrnGameStateModule.h:1173, inlined by the console into
 // PreWorldUpdate @0x823A5328. The two-value test is transcribed from that inline:
@@ -1966,125 +2053,60 @@ CgsID GameStateModule::GetSpawnCar(const BrnProgression::Profile* lpProfile)
 void GameStateModule::CopyScoringDataToOutput(
         GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    GameStateModuleIO::ScoringOutputInterface* const lpScoringOut =
-        lpOutput->GetScoringOutputInterface();
-    GameStateModuleIO::OnlineScoringOutputInterface* const lpOnlineScoringOut =
-        lpOutput->GetOnlineScoringOutputInterface();
+    GameStateModuleIO::ScoringOutputInterface* lpScoringOutputInterface = lpOutput->GetScoringOutputInterface();
+    GameStateModuleIO::OnlineScoringOutputInterface* lpOnlineScoringOutputInterface = lpOutput->GetOnlineScoringOutputInterface();
+    ScoringSystem* lpScoringSystem = mModeManager.GetScoringSystem();
 
-    // ---- the player's active slot, as the console derives it ----------------------------------
-    // @0x8236CDF4..0x8236CE6C. IDA renders this as raw loads at interface+0x2858 / +0x2860 with
-    // two baked asserts; both asserts belong to the interface accessors the build inlined, so the
-    // calls are restored. IsPlayerCarActive() carries ":967 mePlayerActiveRaceCarIndex <
-    // E_ACTIVE_RACE_CAR_INDEX_COUNT"; GetPlayerActiveRaceCarIndex() carries ":980 Player car index
-    // hasn't been set".
+    // The player's slot is an addition of the console build (ARTIST 0x8236CDF0..0x8236CE6C), later than DWARF.
     ::EActiveRaceCarIndex lePlayerRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
     if (mLastActiveRaceCarInterface.IsPlayerCarActive())
     {
         lePlayerRaceCarIndex = mLastActiveRaceCarInterface.GetPlayerActiveRaceCarIndex();
     }
 
-    // ---- the delegation the whole scoring chain hangs off --------------------------------------
-    // @0x8236CE78/0x8236CE90. THE ONLY CALLER of ModeManager::WriteDataToOutput anywhere in the
-    // image -- and therefore the only caller of ScoringSystem::WriteDataToOutput behind it.
-    const bool lbOnlineGameMode = IsOnlineGameMode();
-    mModeManager.WriteDataToOutput(lpScoringOut, lpOnlineScoringOut,
-                                   lbOnlineGameMode, lePlayerRaceCarIndex);
+    mModeManager.WriteDataToOutput(lpScoringOutputInterface, lpOnlineScoringOutputInterface, IsOnlineGameMode(), lePlayerRaceCarIndex);
 
-    // ---- mabValid[8]: "is there a live race car in this active slot?" --------------------------
-    // @0x8236CEBC..0x8236CF74. For each active slot, linear-search the interface's live race list
-    // for an entry whose meActiveRaceCarIndex matches; the slot is valid iff the search found one.
-    // ⓘ The console fires CgsArray.h:336 ("Array used before Construct/Clear was called") on each
-    // GetCount(); that assert is Array<T,N>::GetCount()'s own and the committed CgsArray.h
-    // GetCount() does not carry it. Not re-added here -- it belongs to the container.
-    // The `leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT` assert (BurnoutConstants.h:39) IS carried,
-    // by the range-guarded post-increment on EActiveRaceCarIndex this loop uses, in the console's
-    // own position (after the store, before the loop test).
-    for (::EActiveRaceCarIndex leActive = ::E_ACTIVE_RACE_CAR_INDEX_0;
-         leActive < ::E_ACTIVE_RACE_CAR_INDEX_COUNT;
-         leActive++)
+    // A slot is valid while one of the cars in the race has it.
+    ::EActiveRaceCarIndex leActiveRaceCarIndex;
+    for (leActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
     {
-        const s32 liCarsInRace = mLastActiveRaceCarInterface.maCarsInTheRace.GetCount();
-        s32 liEntry = 0;
-        while (liEntry < liCarsInRace &&
-               mLastActiveRaceCarInterface.maCarsInTheRace[static_cast<u32>(liEntry)]
-                   .meActiveRaceCarIndex != leActive)
+        s32 liCarInRaceIndex;
+        for (liCarInRaceIndex = 0;
+             liCarInRaceIndex < static_cast<s32>(mLastActiveRaceCarInterface.maCarsInTheRace.GetLength());
+             ++liCarInRaceIndex)
         {
-            ++liEntry;
+            if (mLastActiveRaceCarInterface.maCarsInTheRace[liCarInRaceIndex].meActiveRaceCarIndex == leActiveRaceCarIndex)
+            {
+                break;
+            }
         }
-        lpScoringOut->mabValid[leActive] = (liEntry < liCarsInRace);   // stbx out+0xA08 + slot
+
+        lpScoringOutputInterface->mabValid[leActiveRaceCarIndex] =
+            liCarInRaceIndex < static_cast<s32>(mLastActiveRaceCarInterface.maCarsInTheRace.GetLength());
     }
 
-    // ---- the three identity scalars ------------------------------------------------------------
-    lpScoringOut->mePlayerRaceCarIndex = GetPlayerActiveRaceCarIndex();         // stw out+0xA34
-    // @0x8236CF84 `lwz r11, 0x1DB4(r21)` == gsm+7604 == mModeManager.meCurrentGameModeType.
-    // ⭐ THIS is the word BrnGameModule::BridgeGameStateToGui gates its id-428 GuiAttackScoreUpdate
-    // build on, and the one its id-424 GuiEventScoreUpdate record is built alongside.
-    lpScoringOut->meGameModeType = mModeManager.GetCurrentGameModeType();       // stw out+0xA3C
-    // @0x8236CF8C..0x8236CFA4: the console does NOT re-call IsOnlineGameMode here -- it inlines the
-    // identical `mpCurrentGameMode ? mode->IsOnline() : false` pair a second time. De-inlined to
-    // the same two named accessors (the mbIsUpdating assert already fired on the call above).
-    {
-        const GameMode* const lpCurrentGameMode = mModeManager.GetCurrentGameMode();
-        lpScoringOut->mbIsOnlineGameMode =
-            (lpCurrentGameMode != 0) ? lpCurrentGameMode->IsOnline() : false;   // stb out+0xA40
-    }
-
-    // ---- THE HUD CLOCK -------------------------------------------------------------------------
-    // @0x8236CFA8..0x8236D0CC. The gate is `scoring->mStartTime.miSeconds >= 0 &&
-    // scoring->mEndTime.miSeconds >= 0` (asm `lwz 0(r20)` / `lwz 8(r20)`, both `cmpwi 0 ; blt`),
-    // which is EXACTLY ScoringSystem::IsTimeLimitActive() -- de-inlined to it.
-    ScoringSystem* const lpScoringSystem = mModeManager.GetScoringSystem();
-    // The frame's "now". Console: gsm+208368 == the module's copy of the PreWorldInputBuffer timer
-    // block (gsm+208328) at +40, i.e. TimerStatusInterface::mSimTimerStatus.mTime. See the FLAG at
-    // the declaration for why it arrives as an argument on PC.
-    const CgsSystem::Time lTimeNow = mTimerStatusInterface.GetSimTimerStatus()->GetTime();
+    lpScoringOutputInterface->mePlayerRaceCarIndex = GetPlayerActiveRaceCarIndex();
+    lpScoringOutputInterface->meGameModeType       = mModeManager.GetCurrentGameModeType();
+    lpScoringOutputInterface->mbIsOnlineGameMode   = mModeManager.IsOnlineGameMode();
 
     if (lpScoringSystem->IsTimeLimitActive())
     {
-        // `Time::operator-(&tmp, &now, scoring+0)` then float(seconds)+fraction -> out+0xA90.
-        // (The X360 also carries a dead alternative arm reading scoring+0x10 (mTotalTime) for the
-        //  mStartTime.miSeconds < 0 case -- unreachable behind the gate above, so it is not
-        //  reproduced; it is named here so the omission is on record.)
-        lpScoringOut->mfModeTimeElapsed =
-            lpScoringSystem->GetElapsedTime(lTimeNow).GetFloatVal();            // stfs out+0xA90
-        // @0x8236D048 `ScoringSystem::GetModeTimeRemaining(&ret, scoring, &now)` -- an sret call,
-        // and THE number the stunt-run HUD clock counts down.
-        lpScoringOut->mfModeTimeRemaining =
-            lpScoringSystem->GetModeTimeRemaining(lTimeNow).GetFloatVal();      // stfs out+0xA94
-        // @0x8236D080 `Time::operator-(&tmp, scoring+8, scoring+0)` == mEndTime - mStartTime, the
-        // mode's total authored duration. Spelled through the two public accessors that name those
-        // same members: GetElapsedTime(x) IS `x - mStartTime` and GetTimeLimit() IS mEndTime, so
-        // GetElapsedTime(GetTimeLimit()) is that difference with no offset poke (hazards H9).
-        lpScoringOut->mfCurrentTargetModeTime =
-            lpScoringSystem->GetElapsedTime(lpScoringSystem->GetTimeLimit()).GetFloatVal(); // stfs out+0xA98
-        lpScoringOut->meCurrentMedalTarget   = lpScoringSystem->GetCurrentMedalTarget();    // stw  out+0xA9C
-        lpScoringOut->meCurrentMedalAchieved = lpScoringSystem->GetCurrentMedalAchieved();  // stw  out+0xAA0
-        lpScoringOut->mbTimerActive          = true;                                        // stb  out+0xAA8 (li r10,1)
+        CgsSystem::Time lCurrentTime = mTimerStatusInterface.GetSimTimerStatus()->GetTime();
+
+        lpScoringOutputInterface->mfModeTimeElapsed       = lpScoringSystem->GetElapsedTime(lCurrentTime).GetFloatVal();
+        lpScoringOutputInterface->mfModeTimeRemaining     = lpScoringSystem->GetModeTimeRemaining(lCurrentTime).GetFloatVal();
+        lpScoringOutputInterface->mfCurrentTargetModeTime = lpScoringSystem->GetCurrentModeTimeTarget().GetFloatVal();
+        lpScoringOutputInterface->meCurrentMedalTarget    = lpScoringSystem->GetCurrentMedalTarget();
+        lpScoringOutputInterface->meCurrentMedalAchieved  = lpScoringSystem->GetCurrentMedalAchieved();
+        lpScoringOutputInterface->mbTimerActive           = true;
     }
     else
     {
-        // @0x8236D0C4..0x8236D0CC. flt_82001CC0, read from the image rodata at VA 0x82001CC0:
-        // 00 00 00 00 == 0.0f. ⚠️ ONLY these two are written on this arm -- mfModeTimeElapsed and
-        // mfCurrentTargetModeTime keep their previous values, which is what makes a stopped mode
-        // clock FREEZE on the HUD rather than snap to zero (the same shape as the mbTimerActive
-        // gate in GuiCache::RecEvent's case-424 arm, one hop later).
-        lpScoringOut->mfModeTimeRemaining = 0.0f;                               // stfs out+0xA94
-        lpScoringOut->mbTimerActive       = false;                              // stb  out+0xAA8
+        lpScoringOutputInterface->mfModeTimeRemaining = 0.0f;
+        lpScoringOutputInterface->mbTimerActive       = false;
     }
 
-    // ---- distance driven in the current car ----------------------------------------------------
-    // @0x8236D0D0..0x8236D100: `lis r11,2 ; ori r10,r11,0x8D4 ; addis r11,r21,1 ; addi r11,r11,
-    // -0x44D0 ; lwzx r11, r11, r10` == *(gsm + 47920 + 133332) -- mProgressionManager (gsm+47920,
-    // pinned by GameStateModule::Construct's AchievementManagerBase::Construct call) at +0x208D4,
-    // which BrnProgressionManager.h names mpCurrentLiveryData. When non-null publish its +0x10
-    // float (LiveryData::mfDistanceDriven -- the very field ProgressionManager::AddDistanceDriven
-    // @0x823668F0 accumulates into), else 0.0f (flt_82001CC0 again).
-    {
-        const BrnProgression::LiveryData* const lpLiveryData =
-            mProgressionManager.GetCurrentLiveryData();
-        lpScoringOut->mfDistanceDrivenInCurrentCar =
-            (lpLiveryData != 0) ? lpLiveryData->mfDistanceDriven : 0.0f;        // stfs out+0xAA4
-    }
+    lpScoringOutputInterface->mfDistanceDrivenInCurrentCar = mProgressionManager.GetDistanceDrivenInCurrentCar();
 }
 
 // ==============================================================================================

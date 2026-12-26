@@ -31,6 +31,8 @@ namespace GameStateModuleIO
 {
     struct KillzoneAction : public CgsModule::Event
     {
+        static const s32 mseType = 110;   // ARTIST 0x8239C0C0 (li r5, 0x6E), what AddGameAction posts
+
         // The killzone's region-id list (DWARF BrnTriggerQueryManager.cpp:976 -- Array<CgsID,32>).
         CgsContainers::Array<CgsID, 32> maRegionIds;
     };

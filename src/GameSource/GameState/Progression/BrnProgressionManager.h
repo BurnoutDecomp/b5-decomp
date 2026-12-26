@@ -419,6 +419,16 @@ public:
     // +133332 seat -- and this accessor -- the right one rather than mpCurrentCarData@+133328.
     LiveryData* GetCurrentLiveryData();
 
+    // DWARF h:652, header-inline: GameStateModule::CopyScoringDataToOutput expands it (0x8236D0D0..0x8236D100).
+    f32 GetDistanceDrivenInCurrentCar()
+    {
+        if (mpCurrentLiveryData != 0)
+        {
+            return mpCurrentLiveryData->mfDistanceDriven;
+        }
+        return 0.0f;
+    }
+
     // DWARF h:536 (body h:1358), header-inline: forwards to the profile (ChallengeManager::OnProfileLoaded 0x82334BCC).
     bool HasPlayerCompletedFreeburnChallenge(CgsID lFreeburnChallengeID) { return mProfile.HasPlayerCompletedFreeburnChallenge(lFreeburnChallengeID); }
 
@@ -979,15 +989,6 @@ public:
     // the DWARF name at :420 is the same one, so that declaration IS this function).
     void RequestMedalUpdate()  { mbPlayerMedalsUpdateRequired = true; }
 
-    // ⓘ NOT CONSOLE FUNCTIONS. UnlockToProgressionRank @0x8239DDE8 carries its RANK-N arm
-    // (@0x8239E034, park Q3) and its shared rank tail (@0x8239E094, park Q4) inline. Both are
-    // landed as named helpers in the medals partfile rather than pasted into
-    // BrnProgressionManager.cpp, so the un-park at each call site is a single line and the
-    // ClearMedalsOnRankUp / Profile-accessor cluster they need stays in one TU. Their banners
-    // carry the instruction ranges.
-    void UnlockToProgressionRankTail(s8 li8Rank);
-    void UnlockToProgressionRankLicenceUpgrade(
-            s8 li8Rank, BrnGameState::GameStateModuleIO::GameActionQueue* lpGameActionQueue);
 
 private:
     // ========================================================================

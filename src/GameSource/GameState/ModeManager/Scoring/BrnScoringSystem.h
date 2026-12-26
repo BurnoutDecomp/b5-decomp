@@ -419,8 +419,15 @@ namespace BrnGameState
         // :462. Inlined the same way (ClearData 0x8232A4C4, stw r27,8(ss)); no ARTIST symbol.
         void ClearTimeLimit() { mEndTime.SetSeconds(-1); }
         // :468, header-inline (ARTIST holds no ScoringSystem::GetElapsedTime; SaveNetworkRoundData 0x8232BD8C calls
-        // Time::operator-(lTime, mStartTime) itself).
-        const CgsSystem::Time GetElapsedTime(const CgsSystem::Time& lTime) const { return lTime - mStartTime; }
+        // Time::operator-(lTime, mStartTime) itself). A stopped timer answers with the total time (0x8236CFE0..0x8236D020).
+        const CgsSystem::Time GetElapsedTime(const CgsSystem::Time& lTime) const
+        {
+            if (!IsTimerActive())
+            {
+                return mTotalTime;
+            }
+            return lTime - mStartTime;
+        }
         const CgsSystem::Time GetModeTimeRemaining(const CgsSystem::Time& lTime);   // :474 / 0x82310A80
         bool HasModeTimeExpired(const CgsSystem::Time& lTime);                      // :480 / 0x82310B20
         void UpdateTimerForEliminator(const CgsSystem::Time& lTime);                // :485
@@ -882,7 +889,7 @@ namespace BrnGameState
         void SetNextEliminatorTargetTime();                                                   // :1114
         void SetNextTargetTime();                                                             // :1117
         f32  GetCurrentLandmarkDistance();                                                    // :1120
-        const CgsSystem::Time GetCurrentModeTimeTarget() const;                               // :1123
+        const CgsSystem::Time GetCurrentModeTimeTarget() const { return mEndTime - mStartTime; }   /* ARTIST 0x8236D050..0x8236D080 */                            // :1123
         const ECurrentMedalTargetTime GetCurrentMedalTarget()   { return meCurrentMedalTarget; }   // :1126 (inline)
         const ECurrentMedalTargetTime GetCurrentMedalAchieved() { return meCurrentMedalAchieved; } // :1129 (inline)
 

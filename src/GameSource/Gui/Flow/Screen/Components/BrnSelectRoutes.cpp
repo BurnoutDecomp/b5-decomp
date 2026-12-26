@@ -751,60 +751,54 @@ namespace BrnGui
     // GetNumberCheckpoints / GetStartLightTriggerID / SetCurrentRound / GetCurrentRound /
     // GetCurrentMenuItemType are header-inline (BrnSelectRoutes.h).
 
-    // ARTIST 8243B040. State queues carry the controller payload without GuiEvent's
-    // explicit PC queue header. Keep this boundary separate from the event producer.
-    SelectRoutes::EChangedItem SelectRoutes::HandleControllerInput(const CgsModule::Event* lpControllerEvent)
+    // ARTIST 0x8243B040; the parameter's type is DWARF's. The accept arm indexes with GetCurrentRound() (DWARF h:224): the operand order of
+    // the adds at 0x8243B154..0x8243B1E4 needs the accessor's temporaries, and the other arms do not have them.
+    SelectRoutes::EChangedItem SelectRoutes::HandleControllerInput(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent)
     {
-        // The state queue hands over the bare payload: the pad, then the button (ARTIST 0x8243B04C lwz r11, 4(r4)).
-        struct ControllerButtonPayload
-        {
-            s32 miPadId;
-            s32 miButtonId;
-        };
-
         EChangedItem leItemChanged = E_CHANGED_ITEM_COUNT;
 
-        switch (reinterpret_cast<const ControllerButtonPayload*>(lpControllerEvent)->miButtonId)
+        switch (lpControllerEvent->miButtonId)
         {
         case 49: // accept
         {
-            const EMenuItemType leMenuItemType = GetCurrentMenuItemType();
+            EMenuItemType leMenuItemType = GetCurrentMenuItemType();
             if (leMenuItemType == E_MENU_ITEM_TYPE_ADD_CHECKPOINT)
             {
-                if (maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS)
+                if (maiNumCheckpoints[GetCurrentRound()] < KI_MAX_CHECKPOINTS)
                 {
-                    for (s32 liCheckpointIndex = maiNumCheckpoints[miCurrentRound] - 1;
+                    s32 liCheckpointIndex;
+                    for (liCheckpointIndex = maiNumCheckpoints[GetCurrentRound()] - 1;
                          liCheckpointIndex >= GetCurrentlySelectedCheckpointIndex(); --liCheckpointIndex)
                     {
-                        maCheckpointData[liCheckpointIndex + 1].maeSelectedCounty[miCurrentRound] =
-                            maCheckpointData[liCheckpointIndex].maeSelectedCounty[miCurrentRound];
-                        maCheckpointData[liCheckpointIndex + 1].maStartLightTriggerID[miCurrentRound] =
-                            maCheckpointData[liCheckpointIndex].maStartLightTriggerID[miCurrentRound];
-                        maCheckpointData[liCheckpointIndex + 1].maLandmarkIndex[miCurrentRound] =
-                            maCheckpointData[liCheckpointIndex].maLandmarkIndex[miCurrentRound];
+                        maCheckpointData[liCheckpointIndex + 1].maeSelectedCounty[GetCurrentRound()] =
+                            maCheckpointData[liCheckpointIndex].maeSelectedCounty[GetCurrentRound()];
+                        maCheckpointData[liCheckpointIndex + 1].maStartLightTriggerID[GetCurrentRound()] =
+                            maCheckpointData[liCheckpointIndex].maStartLightTriggerID[GetCurrentRound()];
+                        maCheckpointData[liCheckpointIndex + 1].maLandmarkIndex[GetCurrentRound()] =
+                            maCheckpointData[liCheckpointIndex].maLandmarkIndex[GetCurrentRound()];
 
                         if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
                         {
-                            maCheckpointData[liCheckpointIndex + 1].maeSelectedCounty[miCurrentRound + 1] =
-                                maCheckpointData[liCheckpointIndex].maeSelectedCounty[miCurrentRound + 1];
-                            maCheckpointData[liCheckpointIndex + 1].maStartLightTriggerID[miCurrentRound + 1] =
-                                maCheckpointData[liCheckpointIndex].maStartLightTriggerID[miCurrentRound + 1];
-                            maCheckpointData[liCheckpointIndex + 1].maLandmarkIndex[miCurrentRound + 1] =
-                                maCheckpointData[liCheckpointIndex].maLandmarkIndex[miCurrentRound + 1];
+                            maCheckpointData[liCheckpointIndex + 1].maeSelectedCounty[GetCurrentRound() + 1] =
+                                maCheckpointData[liCheckpointIndex].maeSelectedCounty[GetCurrentRound() + 1];
+                            maCheckpointData[liCheckpointIndex + 1].maStartLightTriggerID[GetCurrentRound() + 1] =
+                                maCheckpointData[liCheckpointIndex].maStartLightTriggerID[GetCurrentRound() + 1];
+                            maCheckpointData[liCheckpointIndex + 1].maLandmarkIndex[GetCurrentRound() + 1] =
+                                maCheckpointData[liCheckpointIndex].maLandmarkIndex[GetCurrentRound() + 1];
                         }
                     }
 
-                    ++maiNumCheckpoints[miCurrentRound];
+                    ++maiNumCheckpoints[GetCurrentRound()];
                     if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
                     {
-                        ++maiNumCheckpoints[miCurrentRound + 1];
+                        ++maiNumCheckpoints[GetCurrentRound() + 1];
                     }
 
                     SelectRandomLandmark(GetCurrentlySelectedCheckpointIndex(), BrnWorld::E_COUNTY_COUNT);
                     SetupMenuText();
                     leItemChanged = E_CHANGED_ITEM_EDIT_NEW_CHECKPOINT;
 
-                    if (maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS)
+                    if (maiNumCheckpoints[GetCurrentRound()] < KI_MAX_CHECKPOINTS)
                     {
                         mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[1]);
                     }
@@ -874,8 +868,8 @@ namespace BrnGui
             {
                 ++miStartItem;
                 SetupMenuText();
-                lbChanged = true;
                 leItemChanged = E_CHANGED_ITEM_CHECKPOINT;
+                lbChanged = true;
                 mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[2]);
             }
 
@@ -899,12 +893,13 @@ namespace BrnGui
 
         case 57: // insert after the current row, or at the add-checkpoint row
         {
-            const EMenuItemType leMenuItemType = GetCurrentMenuItemType();
+            EMenuItemType leMenuItemType = GetCurrentMenuItemType();
             if (maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS &&
                 (leMenuItemType == E_MENU_ITEM_TYPE_CHECKPOINT || leMenuItemType == E_MENU_ITEM_TYPE_ADD_CHECKPOINT ||
                  leMenuItemType == E_MENU_ITEM_TYPE_START_POINT))
             {
-                for (s32 liCheckpointIndex = maiNumCheckpoints[miCurrentRound] - 1;
+                s32 liCheckpointIndex;
+                for (liCheckpointIndex = maiNumCheckpoints[miCurrentRound] - 1;
                      liCheckpointIndex >= GetCurrentlySelectedCheckpointIndex(); --liCheckpointIndex)
                 {
                     maCheckpointData[liCheckpointIndex + 1].maeSelectedCounty[miCurrentRound] =
@@ -962,10 +957,11 @@ namespace BrnGui
 
         case 52: // remove a selected checkpoint when at least one other route point remains
         {
-            const EMenuItemType leMenuItemType = GetCurrentMenuItemType();
+            EMenuItemType leMenuItemType = GetCurrentMenuItemType();
             if (maiNumCheckpoints[miCurrentRound] > 2 && leMenuItemType == E_MENU_ITEM_TYPE_CHECKPOINT)
             {
-                for (s32 liCheckpointIndex = GetCurrentlySelectedCheckpointIndex();
+                s32 liCheckpointIndex;
+                for (liCheckpointIndex = GetCurrentlySelectedCheckpointIndex();
                      liCheckpointIndex < maiNumCheckpoints[miCurrentRound] - 1; ++liCheckpointIndex)
                 {
                     maCheckpointData[liCheckpointIndex].maeSelectedCounty[miCurrentRound] =
@@ -1008,7 +1004,7 @@ namespace BrnGui
 
         case 51: // randomise the current start / checkpoint / finish
         {
-            const EMenuItemType leMenuItemType = GetCurrentMenuItemType();
+            EMenuItemType leMenuItemType = GetCurrentMenuItemType();
             if (leMenuItemType == E_MENU_ITEM_TYPE_CHECKPOINT || leMenuItemType == E_MENU_ITEM_TYPE_FINISH_POINT ||
                 leMenuItemType == E_MENU_ITEM_TYPE_START_POINT)
             {

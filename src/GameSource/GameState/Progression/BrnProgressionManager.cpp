@@ -232,167 +232,72 @@ bool ProgressionManager::Prepare2(BrnGameState::GameStateModuleIO::OutputBuffer*
 }
 
 // ------------------------------------------------------------------------------------
-// ProgressionManager::UnlockToProgressionRank  @ 0x8239DDE8
-// DWARF BrnProgressionManager.h:674 -- `void UnlockToProgressionRank(int8_t,
-// InputBuffer::GameActionQueue*);`
-//
-// ⭐ THE PROFILE EVENT-LIST PRODUCER. Profile::AddEvent @0x82359EB8 has EXACTLY ONE xref in
-// BURNOUT_X360_ARTIST.XEX and it is the loop below: this function IS how a Burnout Paradise
-// profile comes to hold one ProfileEvent per authored event junction.
-//
-// THE ASM, ARM BY ARM (0x8239DDE8..0x8239E0F8+):
-//   0x8239DE14  the `!PlayerHasFinishedLastRank()` assert (:965) -- fires BEFORE either arm.
-//   0x8239DE4C  `extsb r21, r4 / cmpwi 0 / bne` -- the rank argument selects the two bodies.
-//   0x8239DE60  RANK-0 ARM: walk the ProgressionData event-junction table (count +0x1C, base
-//               +0x18, 16-byte stride). Per junction: skip it when its OFFLINE event slot
-//               (+0x04) is null; otherwise open-code the profile's id->record scan and, on a
-//               MISS, `Profile::AddEvent(junction id)` + `AddEventTypeToEventTotals(junction)`.
-//               Then UnlockDefaultPlayerCars and the starting-drive-thru/trophy tail.
-//   0x8239E034  RANK-N ARM: AchievementManagerBase::OnLicenseUpgrade + the licence-upgrade
-//               telemetry event (id 228, size 20).
-//   0x8239E094  the shared rank tail: clamp the cached rank byte, pick the lowest car-type
-//               affinity, walk the cached rank up to the requested one, mirror it onto the
-//               profile, zero the three car-type affinities, ClearMedalsOnRankUp, and clear
-//               the 18 per-rank completed counts.
-//
-// ⭐⭐ [progression wave: medals, 2026-09-06] Q1, Q3 AND Q4 ARE PAID. Only Q2 is still parked,
-// and its blocker is a MEASUREMENT, not a missing body -- read its note before touching it.
-// The caller set changed with them: UpdatePlayerMedals @0x8239FE50 is bodied
-// (BrnProgressionManager_Medals.cpp), so this function is once again reached from its console
-// seat and CAN now be called with a NON-ZERO rank, which is what makes the Q3/Q4 arms live code
-// rather than dead code.
-//
-// ⛔ HONEST PARTIAL -- WHAT IS LANDED AND WHAT IS PARKED.
-// LANDED: the :965 assert; the whole rank-0 EVENT-LIST arm (the junction walk, the duplicate
-//   test, AddEvent and AddEventTypeToEventTotals); UnlockDefaultPlayerCars (Q1); the RANK-N
-//   licence-upgrade arm (Q3); and the shared rank tail (Q4).
-// PARKED, with the console body written out for whoever lands it:
-//   Q2  the starting-drive-thru tail: `if (!mBodyShopsDriveThruSet.Contains(0x6C72D)) {
-//         mBodyShopsDriveThruSet.Insert(0x6C72D);
-//         if (GetLength() == 11) { OnTrophyUnlock(20);
-//                                  if (mProfile.AreAllDriveThrusCompleted()) OnTrophyUnlock(21); }
-//         if (mProfile.AreAllDriveThrusCompleted() && !mpAchievementManager->IsAwarded(32))
-//             mpAchievementManager->Award(32);
-//         mbDriveThrusDirty = true; }`
-//       -- OnTrophyUnlock @0x82389740 is declared and parked tree-wide (the same P2 park
-//       OnEventFinishUpdateProfile carries), and the two AchievementManagerBase vtable slots
-//       route into a TU that is deliberately NOT MOUNTED.
-// ✅ Q3 PAID (progression wave: medals). The old text here said OnLicenseUpgrade @0x8235ADC8
-//   "lives in a TU that is not mounted" and that the arm was "UNREACHABLE from this build's only
-//   caller, which passes rank 0". BOTH HALVES WERE STALE: BrnGameStateAchievementManagerBase.cpp
-//   is mounted (build_game_exe.bat, right after the X360 leaf -- the rem block above that echo
-//   still argues for the old state), OnLicenseUpgrade is bodied there, and the caller is now
-//   UpdatePlayerMedals, which passes whatever rank the medal total bought. Body:
-//   UnlockToProgressionRankLicenceUpgrade in BrnProgressionManager_Medals.cpp.
-// ✅ Q4 PAID (progression wave: medals). ClearMedalsOnRankUp @0x823705D8 is bodied, and the two
-//   "un-homed words" are homed: the chosen-car-type slot is meLeastUsedCarType (+133480, DWARF
-//   :167) and the `rank >= 5` store targets Profile::mbHasUnlockedCredits at profile+0x1CD14 ==
-//   +118036 (the old note's "+118404" was a mis-read of `lis 1 / ori 0xCD14`). Body:
-//   UnlockToProgressionRankTail in BrnProgressionManager_Medals.cpp. One store of the tail stays
-//   parked -- the debug component's own display-ready flag; see that body's banner.
-// The lpGameActionQueue parameter is consumed only by Q3.
+// ProgressionManager::UnlockToProgressionRank, ARTIST 0x8239DDE8. Rank 0 is the start of a profile: every offline event goes in, with the
+// default cars and the body shop the player starts beside. A later rank is a licence upgrade. Both then move the live rank up.
 // ------------------------------------------------------------------------------------
-void ProgressionManager::UnlockToProgressionRank(s8 li8Rank,
+void ProgressionManager::UnlockToProgressionRank(s8 li8NewProgressionRank,
                                                  BrnGameState::GameStateModuleIO::GameActionQueue* lpGameActionQueue)
 {
-    // @0x8239DE14 -- `lwz r11, 0x14(r3)` vs the cached rank byte, i.e. PlayerHasFinishedLastRank().
-    if (PlayerHasFinishedLastRank())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("!PlayerHasFinishedLastRank()", CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 965));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(!PlayerHasFinishedLastRank(), "!PlayerHasFinishedLastRank()", KAC_PROGMGR_FILE, 965);
 
-    if (li8Rank == 0)
+    if (li8NewProgressionRank == 0)
     {
-        // ---- @0x8239DE60..0x8239DF3C -- THE EVENT-LIST POPULATION -------------------------
-        const ProgressionData* lpcProgressionData = mpProgressionData.operator->();
-        const u32 luJunctionCount = lpcProgressionData->GetEventJunctionCount();
+        u32 luEventJunctionIndex;
+        u32 luEventJunctionCount = mpProgressionData->GetEventJunctionCount();
 
-        for (u32 luEventJunctionIndex = 0; luEventJunctionIndex < luJunctionCount; ++luEventJunctionIndex)
+        for (luEventJunctionIndex = 0; luEventJunctionIndex < luEventJunctionCount; ++luEventJunctionIndex)
         {
-            // The console re-reads the resource pointer and re-checks the index against the
-            // count every iteration (the bounds assert baked at BrnProgressionData.h:386 lives
-            // inside GetEventJunction, which is where this routes it).
-            const EventJunction* lpcJunction = lpcProgressionData->GetEventJunction(luEventJunctionIndex);
+            const EventJunction* lpEventJunction = mpProgressionData->GetEventJunction(luEventJunctionIndex);
 
-            // `lwz r11, 4(r31) / cmpwi 0 / beq` -- a junction with no OFFLINE event gets no
-            // profile record. This is what makes the record set exactly "the offline events".
-            if (lpcJunction->GetOfflineEvent() == 0)
+            if (lpEventJunction->GetOfflineEvent() != 0 && mProfile.FindEvent(lpEventJunction->GetID()) == 0)
             {
-                continue;
+                mProfile.AddEvent(lpEventJunction->GetID());
+                AddEventTypeToEventTotals(lpEventJunction);
             }
-
-            // The open-coded id scan at 0x8239DEDC, routed through the named finder.
-            if (mProfile.FindEvent(lpcJunction->GetID()) != 0)
-            {
-                continue;
-            }
-
-            mProfile.AddEvent(lpcJunction->GetID());
-            AddEventTypeToEventTotals(lpcJunction);
         }
 
-        // ✅ [progression wave: medals, 2026-09-06] PARK Q1 IS PAID. UnlockDefaultPlayerCars
-        // @0x8237BF98 (`bl` @0x8239DF44) is bodied in BrnProgressionManager_Medals.cpp: it walks
-        // PROGRESSION.DAT's player-car id table, AddCar()s any the profile does not already own
-        // (type 0 == E_UNLOCK_TYPE_UNLOCK) and marks each one's unlock sequence already-seen.
-        // That is the rank-0 STARTING GARAGE -- until now the profile started with no cars at all
-        // from this path.
         UnlockDefaultPlayerCars();
 
-        // ⭐⭐ PARK Q2 IS NO LONGER BLOCKED ON WHAT THIS SITE SAID IT WAS (2026-08-27,
-        // drive-thru link-closure wave). The old text named "OnTrophyUnlock @0x82389740 + the
-        // unmounted AchievementManagerBase" as the blockers; OnTrophyUnlock is bodied now
-        // (BrnProgressionManager_Unlocks.cpp) and the AchievementManagerBase drive-thru split IS
-        // mounted. Leaving that text in place would send the next reader chasing two things that
-        // are already there -- a diagnostic naming the wrong blocker costs exactly as much as one
-        // naming the wrong object.
-        //
-        // WHAT Q2 ACTUALLY IS, from the asm @0x8239DF48..0x8239DFC4: THE STARTING BODY SHOP
-        // REGISTERS ITSELF. `lis r11,6 / ori r31, r11, 0xC72D` builds the CgsID 0x6C72D, tests it
-        // against mProfile.mBodyShopsDriveThruSet (manager+0xA7B8 == Profile+42568) with
-        // Set<s64,11>::Contains, and on a MISS Inserts it -- then, if the set is now full
-        // (GetLength() == 11), fires OnTrophyUnlock(20 == E_UNLOCKTYPE_FIND_ALL_BODYSHOPS) and,
-        // when every drive-thru category is complete, OnTrophyUnlock(21) on top. It is
-        // OnDriveThru's body-shop leg, inlined at boot for the one drive-thru the player starts
-        // standing in.
-        // ⚠️ DELIBERATELY NOT LANDED. It WRITES INTO THE SAVED PROFILE on the boot path, and it
-        // should not land until a run has driven through the starting body shop behind it: landing
-        // a profile-mutating boot arm that has never once run is how a save ends up with a wrong
-        // set in it.
-        //
-        // ⚠️⚠️ THE REASON THIS NOTE GAVE FOR "could not exercise it" WAS WRONG, and re-measuring it
-        // is what found the real bug (2026-08-28, gas-station wave). The text said "flow_run.ps1's
-        // phase machine does not reach DRIVING on the returning-player path ... so -Drive silently
-        // holds no throttle". Both halves fail on measurement:
-        //   * the phase machine DOES reach DRIVING on that path now (flow_run.ps1's newprof+ingame
-        //     promotion, run gas_r1_probe: phase=DRIVING at 32 s), and the throttle IS held --
-        //   * but the car still did not move, because on the returning-player path the player's
-        //     ENGINE IS NEVER STARTED (no GuiPlayerEngineEvent engineOn=1 in the whole run; the
-        //     drive-thru gate reports gear=0 and never re-opens). The harness was innocent; the
-        //     boot path is missing the engine start. THAT is the remaining blocker for this park
-        //     on the returning path, and it is not a harness bug.
-        // On the FRESH-profile path the car now does drive (the authored-extent fix in
-        // BrnTriggerQueryManager.cpp), so the drive this park is waiting for is available there --
-        // the starting body shop is drive-thru region id 444205 == 0x6C72D at (3345.78, 2.19,
-        // -1712.68), which is the same CgsID the asm builds, confirmed against the live region
-        // dump. Land it with that drive behind it. [[gates-are-stale-not-dead]]
+        // The body shop at the start (region id 0x6C72D, 0x8239DF48), expanded from OnDriveThru without a queue.
+        OnDriveThru(0x6C72D, BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP, 0);
     }
     else
     {
-        // ✅ [progression wave: medals, 2026-09-06] PARK Q3 IS PAID -- see the banner for why the
-        // "unmounted TU" blocker was stale. @0x8239E034..0x8239E090.
-        UnlockToProgressionRankLicenceUpgrade(li8Rank, lpGameActionQueue);
+        mpAchievementManager->OnLicenseUpgrade(li8NewProgressionRank);
+
+        if (lpGameActionQueue != 0)
+        {
+            BrnGameState::GameStateModuleIO::TelemetryAction lTeleEvent;
+
+            lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_EVENT_EARNED_LICENCE);
+            lTeleEvent.mEventData.AddParameter(static_cast<s32>(li8NewProgressionRank));
+            lpGameActionQueue->AddGameAction(lTeleEvent);
+        }
     }
 
-    // ✅ [progression wave: medals, 2026-09-06] PARK Q4 IS PAID. The shared rank tail
-    // (@0x8239E094 onward) runs for BOTH arms, exactly as the console falls into it: clamp and
-    // write back the cached rank, pick the least-used car type, walk the rank up to li8Rank,
-    // mirror it onto the profile (which is what finally moves mi8CurrentProgressionRank off the
-    // -2 "rank not set" seed), unlock the credits at rank 5, reset the car-type distances, clear
-    // the medals, and clear the 18 per-rank completed counts.
-    UnlockToProgressionRankTail(li8Rank);
+    mi8ProgressionRank = GetProgressionRank();
+    meLeastUsedCarType = mProfile.GetCurrentCarTypeWithMinDistance();
+
+    while (mi8ProgressionRank < li8NewProgressionRank)
+    {
+        ++mi8ProgressionRank;
+        if (mi8ProgressionRank == static_cast<s32>(mpProgressionData->GetProgressionRankCount()))
+        {
+            break;
+        }
+    }
+
+    mProfile.SetCurrentProgressionRank(mi8ProgressionRank);
+    mProfile.ResetCarTypeDistances();
+    ClearMedalsOnRankUp();
+    mProfile.ClearCurrentEventCompleteCounts();
+
+    if (li8NewProgressionRank != 0)
+    {
+        mbHasJustRankedUp = true;
+    }
+
+    mDebugComponent.SetProfileReadyForDisplay();
 }
 
 // ------------------------------------------------------------------------------------
@@ -3707,9 +3612,6 @@ namespace
     // It is cited here rather than used here: the min-finder now lives in BrnProfile.h beside the
     // array it scans, and the constant is quoted on that body.
 
-    // The licence rank at which the credits become selectable (`cmpwi cr6, r10, 5` @0x8239E170,
-    // then `stbx 1 -> profile+0x1CD14` == Profile::mbHasUnlockedCredits @+118036).
-    const s32 KI_RANK_THAT_UNLOCKS_CREDITS = 5;
 
     // The trophy type UpdatePlayerMedals evaluates on every call (`li r4, 0x16` @0x8239FF80).
     // 22 == BrnProgression::E_UNLOCKTYPE_* (the trophy table is data; OnTrophyUnlock @0x82389740
@@ -4104,127 +4006,6 @@ void ProgressionManager::DEBUG_ClearMedals()
 
     RequestMedalUpdate();
     RequestUpdateRivals();
-}
-
-// ============================================================================================
-// ProgressionManager::UnlockToProgressionRankTail -- THE SHARED RANK TAIL (X360 0x8239E094..0x8239E1DC)
-//
-// [progression wave, lane `medals`] This is UnlockToProgressionRank's PARK Q4, landed. It lives
-// here rather than in BrnProgressionManager.cpp because everything it needs
-// (ClearMedalsOnRankUp) is in this partfile, and because the un-park at the call site is then a
-// single line. It is NOT a console function -- the console falls into this code inline at the end
-// of UnlockToProgressionRank -- so it is private and named for what it is.
-//
-//   0x8239E094..0x8239E0DC  write the CLAMPED rank back: the exact GetProgressionRank() ladder
-//                           (raw byte >= 0x80 -> 0; else min(rank, rankCount - 1)), stored into
-//                           mi8ProgressionRank.
-//   0x8239E0E0..0x8239E12C  meLeastUsedCarType (+0x20968) = the index of the SMALLEST of the three
-//                           Profile::mafCarTypes distances, seeded from FLT_MAX
-//                           (flt_82029B70 == 0x7F7FFFFF) -- i.e. the car type the player has
-//                           driven least. That is Profile::GetCurrentCarTypeWithMinDistance.
-//   0x8239E130..0x8239E164  walk the cached rank up ONE AT A TIME to li8Rank, stopping early if it
-//                           reaches the rank count. (Written as the console's loop, not as a
-//                           min(): the loop re-reads the stored byte every pass.)
-//   0x8239E168..0x8239E184  mirror it onto Profile::mi8CurrentProgressionRank, and at rank >= 5
-//                           set Profile::mbHasUnlockedCredits (+0x1CD14).
-//   0x8239E188..0x8239E19C  Profile::ResetCarTypeDistances()  (three `stw 0` over mafCarTypes)
-//   0x8239E1A0              ClearMedalsOnRankUp()
-//   0x8239E1A4..0x8239E1BC  Profile::ClearCurrentEventCompleteCounts() (18 words at Profile+0x108
-//                           == maGameModeTypeAmountCompleted, `mtctr 0x12`)
-//   0x8239E1C0..0x8239E1D0  mbHasJustRankedUp = true, but ONLY for a non-zero rank
-//   0x8239E1D4..0x8239E1DC  a byte at this+0x207FF -- see the PARK below.
-// ============================================================================================
-void ProgressionManager::UnlockToProgressionRankTail(s8 li8Rank)
-{
-    // @0x8239E094..0x8239E0DC -- GetProgressionRank()'s ladder, open-coded by the console and
-    // written back. Routed through the accessor: same value, same clamp, one owner.
-    mi8ProgressionRank = static_cast<s8>(GetProgressionRank());
-
-    // @0x8239E0E0..0x8239E12C
-    meLeastUsedCarType = mProfile.GetCurrentCarTypeWithMinDistance();
-
-    // @0x8239E130..0x8239E164
-    while (static_cast<s32>(mi8ProgressionRank) < static_cast<s32>(li8Rank))
-    {
-        mi8ProgressionRank = static_cast<s8>(mi8ProgressionRank + 1);
-        if (static_cast<s32>(mi8ProgressionRank) ==
-            static_cast<s32>(GetProgressionData()->GetProgressionRankCount()))
-        {
-            break;
-        }
-    }
-
-    // @0x8239E168..0x8239E184
-    mProfile.SetCurrentProgressionRank(mi8ProgressionRank);
-    if (static_cast<s32>(mi8ProgressionRank) >= KI_RANK_THAT_UNLOCKS_CREDITS)
-    {
-        mProfile.SetCreditsUnlocked(true);
-    }
-
-    // @0x8239E188..0x8239E1BC
-    mProfile.ResetCarTypeDistances();
-    ClearMedalsOnRankUp();
-    mProfile.ClearCurrentEventCompleteCounts();
-
-    // @0x8239E1C0..0x8239E1D0 -- `cmpwi r21, 0 / beq` on the RANK ARGUMENT, so the rank-0
-    // starting unlock is not a "you just ranked up".
-    if (li8Rank != 0)
-    {
-        mbHasJustRankedUp = true;
-    }
-
-    // X360 0x8239E1DC writes one to mDebugComponent.mbProfileReadyForDisplay (+0x77).
-    mDebugComponent.SetProfileReadyForDisplay();
-}
-
-// ============================================================================================
-// ProgressionManager::UnlockToProgressionRankLicenceUpgrade -- PARK Q3, landed
-// (X360 0x8239E034..0x8239E090, the RANK-N arm of UnlockToProgressionRank).
-//
-// [progression wave, lane `medals`] Q3's stated blocker was "AchievementManagerBase::
-// OnLicenseUpgrade @0x8235ADC8 lives in a TU that is not mounted". THAT IS NO LONGER TRUE:
-// BrnGameStateAchievementManagerBase.cpp is mounted (tools/build/build_game_exe.bat, next to the
-// X360 leaf; the rem block above it still argues for the old state and is stale), OnLicenseUpgrade
-// is bodied there, and BrnNetworkSharedIO_Telemetry.cpp -- which owns TelemetryData::Construct and
-// AddParameter(const char*) -- is mounted too. So the arm is landed.
-//
-//   0x8239E034..0x8239E044  mpAchievementManager (+0x20938)->OnLicenseUpgrade(li8Rank)  -- the RAW
-//                           byte argument (`mr r4, r31`), which the callee takes as a uint8_t.
-//   0x8239E048..0x8239E04C  `cmplwi r30, 0 / beq` -- the whole telemetry post is skipped when the
-//                           GameActionQueue argument is null. THIS build's other caller
-//                           (UpdatePlayerMedals) always passes a real one.
-//   0x8239E050..0x8239E070  TelemetryData::Construct(22 == E_TELEMETRY_EVENT_EARNED_LICENCE)
-//                           inlined (`stw 0x16, var_80` + `stb 0, var_7C`), and
-//                           CgsCore::SPrintf(buf, 16, "%i", (s32)li8Rank)
-//   0x8239E07C              TelemetryData::AddParameter(buf)
-//   0x8239E080..0x8239E090  AddEvent(queue, &record, 228, 20)
-// ============================================================================================
-void ProgressionManager::UnlockToProgressionRankLicenceUpgrade(
-        s8 li8Rank, GsmIO::GameActionQueue* lpGameActionQueue)
-{
-    if (mpAchievementManager != 0)
-    {
-        mpAchievementManager->OnLicenseUpgrade(static_cast<u8>(li8Rank));
-    }
-    else
-    {
-    }
-
-    if (lpGameActionQueue == 0)
-    {
-        return;                                                         // `cmplwi r30, 0 / beq`
-    }
-
-    char lacRankText[16];                                               // li r4, 0x10
-    CgsCore::SPrintf(lacRankText, sizeof(lacRankText), "%i", static_cast<s32>(li8Rank));
-
-    BrnNetwork::BrnNetworkModuleIO::TelemetryData lTelemetry;
-    lTelemetry.Construct(BrnNetwork::E_TELEMETRY_EVENT_EARNED_LICENCE);  // li r11, 0x16
-    lTelemetry.AddParameter(lacRankText);
-
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTelemetry),
-                                GsmIO::E_ACTION_SEND_TELEMETRY,
-                                static_cast<s32>(sizeof(lTelemetry)));   // li r5,0xE4 ; li r6,0x14
 }
 
 }   // namespace BrnProgression

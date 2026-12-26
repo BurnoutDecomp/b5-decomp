@@ -42,10 +42,6 @@ s32 TriggerQueryManager::miUpdateTriggersPM  = -1;
 s32 TriggerQueryManager::miSpikeTrigger1     = -1;
 s32 TriggerQueryManager::miSpikeTrigger2     = -1;
 
-// One-shot guard: the road-limit-region validation sweep runs only once for the loaded
-// TriggerData (X360 byte_82FAE278). File-scope to match the binary.
-static bool gsbRoadLimitRegionsValidated = false;
-
 // ----------------------------------------------------------------------------
 // The tunables. The class-scope statics (DWARF BrnTriggerQueryManager.h:199..:202, external linkage) come first
 // in ARTIST's unity .rdata, then the file-scope pair of this file (DWARF BrnTriggerQueryManager.cpp:39 / :42, no
@@ -69,9 +65,6 @@ static const u32 KU_REGION_TRIGGER_ID_TYPE_BITS = 0x38000000u;
 // `li r4,0x38`). It is arg1 of AddTriggerRegion; the RESOLVED region pointer is arg2.
 static const s32 KI_TRIGGER_REGION_QUERY_FLAGS = 56;
 
-// KillzoneAction game-action: event type 110 (0x6E), record size 264 (0x108).
-static const s32 KI_GAME_ACTION_KILLZONE       = 110;
-static const s32 KI_KILLZONE_ACTION_EVENT_SIZE = 264;
 
 // ----------------------------------------------------------------------------------------
 // [bugwave 2026-08-23] The PLAYER-TRIGGER game action PreWorldUpdate's fan-out posts:
@@ -153,152 +146,97 @@ void TriggerQueryManager::UpdateTriggers(
         GameStateModuleIO::OutputBuffer*           lpOutput,
         const RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface)
 {
-    const BrnTrigger::TriggerData* lpTriggerData = mpTriggerData.operator->();
-
-    // ---- 1) one-shot road-limit-region validation ----
-    if (!gsbRoadLimitRegionsValidated)
+    // DWARF cpp:680, a function static (ARTIST 0x82FAE278): the road-limit regions are checked once.
+    static bool lbCheckedTriggers = false;
+    if (!lbCheckedTriggers)
     {
-        const int liGenericRegionCount = lpTriggerData->GetGenericRegionCount();
-        for (int liGenericRegionIndex = 0; liGenericRegionIndex < liGenericRegionCount; ++liGenericRegionIndex)
+        for (s32 lnTriggerIndex = 0; lnTriggerIndex < mpTriggerData->GetGenericRegionCount(); ++lnTriggerIndex)
         {
-            CGS_ASSERT(liGenericRegionIndex < mpTriggerData->GetGenericRegionCount(),
-                       "liGenericRegionIndex < miGenericRegionCount");
-            const BrnTrigger::GenericRegion* lpRegion = lpTriggerData->GetGenericRegion(liGenericRegionIndex);
-            if (lpRegion->GetType() == BrnTrigger::GenericRegion::E_TYPE_ROAD_LIMIT)
+            const BrnTrigger::GenericRegion* lpTrigger = mpTriggerData->GetGenericRegion(lnTriggerIndex);
+
+            if (lpTrigger->GetType() == BrnTrigger::GenericRegion::E_TYPE_ROAD_LIMIT)
             {
-                // Road-limit region id == group id when set, else the trigger id.
-                const CgsID lGroupId  = lpRegion->GetGroupId();
-                const CgsID lRegionId = lpRegion->GetId();
-                const CgsID lLimitId  = (lGroupId != 0) ? lGroupId : lRegionId;
-                // X360 0x82392100-0x823921B4: the message is built dynamically via the assert
-                // StrStream operator<< as "Road limit region <regionId>(<limitId>) is broken\n
-                // Did you build triggers and forget to build RoadRules?" (file BrnTriggerQuery-
-                // Manager.cpp, line 695). Reproduced here as the exact concatenated string.
-                CGS_ASSERT(
-                    mpRoadRulesManager->IsRoadLimitRegionValid(lRegionId, lLimitId),
-                    "Road limit region (id)(limit) is broken\nDid you build triggers and forget to build RoadRules?");
+                CGS_ASSERT_STREAM_AT(mpRoadRulesManager->IsRoadLimitRegionValid(lpTrigger->GetId(), lpTrigger->GetGroupId()),
+                                     "Road limit region " << lpTrigger->GetId() << "(" << lpTrigger->GetGroupId()
+                                     << ") is broken\nDid you build triggers and forget to build RoadRules?",
+                                     CGS_ARTIST_FILE, 695);
             }
         }
-        gsbRoadLimitRegionsValidated = true;
+
+        lbCheckedTriggers = true;
     }
 
     CgsDev::PerfMonCpu::StartMonitor(miUpdateTriggersPM);
 
-    // The world trigger-management input interface (write-locked; X360 GetTriggerManagementInput-
-    // Interface returns OutputBuffer+0x9050). AddTriggerRegion is a member of the world-side
-    // BrnWorld::TriggerEntityModuleIO::TriggerManagementInputInterface; the remove path posts an
-    // InRemoveTriggerEvent onto its embedded remove queue (interface+131088).
     GameStateModuleIO::TriggerManagementInputInterface* lpTriggerInterface =
         lpOutput->GetTriggerManagementInputInterface();
 
-    // ---- 2) re-submit the armed landmark regions (first un-updated frame only) ----
-    // This loop runs whenever mbTriggersUpdated is clear, independent of the player being active
-    // (X360 branch at 0x82392218 -- BEFORE the player-active gate).
     if (!mbTriggersUpdated)
     {
+        // The landmarks of the current mode never leave the scene: they go in once.
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint << "Updating triggers\n";
         }
 
-        const u32 luLandmarkCount = mLandmarkIndexArray.GetLength();
-        for (u32 luIndex = 0; luIndex < luLandmarkCount; ++luIndex)
+        for (u8 luiCurrentLandmark = 0; luiCurrentLandmark < mLandmarkIndexArray.GetLength(); ++luiCurrentLandmark)
         {
-            const s32 liRegionIndex = static_cast<s32>(mLandmarkIndexArray.GetItem(static_cast<u8>(luIndex)));
-            CGS_ASSERT(liRegionIndex < lpTriggerData->GetRegionCount(), "liRegionIndex < miRegionCount");
+            const BrnTrigger::TriggerRegion* lpTriggerRegion =
+                mpTriggerData->GetRegion(mLandmarkIndexArray[luiCurrentLandmark]);
 
-            // X360 0x823922D4-E8: resolve the landmark's region index to its region pointer
-            // (mppRegions[idx] @ +0x74 == GetRegion(idx)) and submit (flags=56, region pointer).
-            const BrnTrigger::TriggerRegion* lpRegion = lpTriggerData->GetRegion(liRegionIndex);
-                lpTriggerInterface->AddTriggerRegion(KI_TRIGGER_REGION_QUERY_FLAGS, lpRegion);
+            lpTriggerInterface->AddTriggerRegion(KI_TRIGGER_REGION_QUERY_FLAGS, lpTriggerRegion);
         }
     }
 
-    // ---- 3) active-set rebuild: ENTIRELY gated on the player car being active ----
-    // X360 0x823922F8-0x82392340: the player-active-index assert fires unconditionally, then the
-    // whole rebuild block (LABEL_32 @0x823923C4) is entered only when mbIsPlayerCarActive == 1
-    // (0x8239233C `cmplwi cr6, r11, 1` / 0x82392340 `bne cr6, loc_8239265C` skips it otherwise --
-    // ⭐ ROUND 8: the citation used to name 0x8239233C as the branch; it is the COMPARE, and the
-    // branch is the next instruction. Re-read off the export this pass). When the player is inactive UpdateTriggers does
-    // nothing further but set mbTriggersUpdated=true -- it does NOT rebuild even on the first
-    // un-updated frame.
-    CGS_ASSERT_AT(lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h", 967);
-
-    const bool lbPlayerCarActive = lpActiveRaceCarInterface->IsPlayerCarActive();
-    if (lbPlayerCarActive)
+    if (lpActiveRaceCarInterface->IsPlayerCarActive() == true)
     {
-        const Vector3 lPlayerPosition = lpActiveRaceCarInterface->GetPlayerPosition();
+        Vector3 lPlayerPosition = lpActiveRaceCarInterface->GetPlayerPosition();
+        Vector2 lPlayerPosition2D(lPlayerPosition.GetX(), lPlayerPosition.GetZ());
 
-        // Rebuild on the first un-updated frame; otherwise only when the player has moved farther
-        // than KF_TRIGGER_REFRESH_DISTANCE (squared distance > 900.0, full 3-lane MagnitudeSquared).
-        bool lbRebuild = !mbTriggersUpdated;
-        if (!lbRebuild)
+        // The generic regions follow the player: a new set after 30 m (ARTIST 0x8200D5F8, the square).
+        if (!mbTriggersUpdated ||
+            rw::math::vpu::MagnitudeSquared(lPlayerPosition - mLastPlayerPosition) >
+                KF_TRIGGER_REFRESH_DISTANCE * KF_TRIGGER_REFRESH_DISTANCE)
         {
-            const Vector3 lDelta  = rw::math::vpu::operator-(lPlayerPosition, mLastPlayerPosition);
-            const f32     lfDistSq = rw::math::vpu::MagnitudeSquared(lDelta);
-            if (lfDistSq > KF_TRIGGER_REFRESH_DISTANCE * KF_TRIGGER_REFRESH_DISTANCE)
-            {
-                lbRebuild = true;
-            }
-        }
+            s32 liTriggerIndex;
 
-        if (lbRebuild)
-        {
-            // Drop every currently-active region (remove-trigger events onto the interface remove queue).
-            const u32 luActiveCount = maActiveTriggers.GetLength();
-            for (u32 luActive = 0; luActive < luActiveCount; ++luActive)
+            for (liTriggerIndex = 0; liTriggerIndex < static_cast<s32>(maActiveTriggers.GetLength()); ++liTriggerIndex)
             {
                 BrnWorld::TriggerId lTriggerId;
-                lTriggerId.SetID(static_cast<u32>(maActiveTriggers[luActive]) | KU_REGION_TRIGGER_ID_TYPE_BITS);
+
+                lTriggerId.Set(KI_TRIGGER_REGION_QUERY_FLAGS, maActiveTriggers[liTriggerIndex]);
                 lpTriggerInterface->RemoveTrigger(lTriggerId);
             }
 
             CgsDev::PerfMonCpu::StartMonitor(miSpikeTrigger2);
 
-            // Empty the active set and rebuild it from the regions near the player.
-            maActiveTriggers.Clear();
+            maActiveTriggers.Construct();
 
-            const int liRegionCount = lpTriggerData->GetRegionCount();
-            for (int liRegionIndex = 0; liRegionIndex < liRegionCount; ++liRegionIndex)
+            for (liTriggerIndex = 0; liTriggerIndex < mpTriggerData->GetRegionCount(); ++liTriggerIndex)
             {
-                const BrnTrigger::TriggerRegion* lpTriggerRegion = lpTriggerData->GetRegion(liRegionIndex);
-                // Only box-shaped (generic) regions take part in the per-frame clip test (base type == 2).
+                const BrnTrigger::TriggerRegion* lpTriggerRegion = mpTriggerData->GetRegion(liTriggerIndex);
+
                 if (lpTriggerRegion->GetType() == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
                 {
                     const BrnTrigger::BoxRegion* lpBoxRegion = lpTriggerRegion->GetBoxRegion();
+                    Vector2 lTriggerPosition2D = lpBoxRegion->GetPosition2D();
+                    f32 lfHalfX = lpBoxRegion->GetDimensionX() * 0.5f;
+                    f32 lfHalfZ = lpBoxRegion->GetDimensionZ() * 0.5f;
+                    f32 lfMaxHalfDimension = (lfHalfX > lfHalfZ) ? lfHalfX : lfHalfZ;
+                    f32 lfClipDistance = lfMaxHalfDimension + KF_TRIGGER_CLIP_DISTANCE;
 
-                    // Clip radius = max(halfX, halfZ) + KF_TRIGGER_CLIP_DISTANCE, squared.
-                    const f32 lfHalfX = lpBoxRegion->GetDimensionX() * 0.5f;
-                    const f32 lfHalfZ = lpBoxRegion->GetDimensionZ() * 0.5f;
-                    const f32 lfMaxHalfDimension = (lfHalfX <= lfHalfZ) ? lfHalfZ : lfHalfX;
-                    const f32 lfClipDistance   = lfMaxHalfDimension + KF_TRIGGER_CLIP_DISTANCE;
-                    const f32 lfClipDistanceSq = lfClipDistance * lfClipDistance;
-
-                    // Horizontal (XZ) distance from the player to the box centre, squared. The X360
-                    // does this as a masked-SIMD MagnitudeSquared over a vector with the vertical
-                    // lane zeroed (Vector2{x,z}); reproduced here as plain scalar math on the X/Z
-                    // lanes (no Vector2 operator- exists in the vpu SDK -- only Vector3).
-                    const Vector2 lTriggerPosition2D = lpBoxRegion->GetPosition2D();   // {x = posX, y = posZ}
-                    const f32 lfOffsetX = lTriggerPosition2D.mV.x -
-                                          lPlayerPosition.GetX().GetFloat();
-                    const f32 lfOffsetZ = lTriggerPosition2D.mV.y -
-                                          lPlayerPosition.GetZ().GetFloat();
-                    const f32 lfDistSq  = (lfOffsetX * lfOffsetX) + (lfOffsetZ * lfOffsetZ);
-
-                    if (lfDistSq < lfClipDistanceSq)
+                    if (rw::math::vpu::MagnitudeSquared(lTriggerPosition2D - lPlayerPosition2D) <
+                        lfClipDistance * lfClipDistance)
                     {
-                            lpTriggerInterface->AddTriggerRegion(KI_TRIGGER_REGION_QUERY_FLAGS, lpTriggerRegion);
-                        maActiveTriggers.Append(static_cast<u16>(liRegionIndex));
+                        lpTriggerInterface->AddTriggerRegion(KI_TRIGGER_REGION_QUERY_FLAGS, lpTriggerRegion);
+                        maActiveTriggers.Append(static_cast<u16>(liTriggerIndex));
                     }
                 }
             }
 
             CgsDev::PerfMonCpu::StopMonitor(miSpikeTrigger2);
 
-            // Cache the player position used for this rebuild.
             mLastPlayerPosition = lPlayerPosition;
-
         }
     }
 
@@ -318,120 +256,68 @@ void TriggerQueryManager::ProcessPlayerTriggers(
         DriveThruManager*                           lpDriveThruManager,
         const BrnResource::VehicleList*             lpVehicleList)
 {
-    // Gate: only newly-entered (lbFirstFrame) generic-region hits route anywhere.
-    if (!lbFirstFrame || lpTriggerRegion->GetType() != BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
+    // Only a generic region the player has just entered does anything.
+    if (lbFirstFrame && lpTriggerRegion->GetType() == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
     {
-        return;
-    }
+        const BrnTrigger::GenericRegion* lpGenericRegion = static_cast<const BrnTrigger::GenericRegion*>(lpTriggerRegion);
 
-    const BrnTrigger::GenericRegion* lpGenericRegion =
-        static_cast<const BrnTrigger::GenericRegion*>(lpTriggerRegion);
-
-    switch (lpGenericRegion->GetType())
-    {
-        case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:
-        case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION:
-        case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:
-        case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:
-        case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:
+        // The arms in ARTIST's order (0x8239C010, 0x8239C108, 0x8239C1D0, 0x8239C1F8).
+        switch (lpGenericRegion->GetType())
         {
-            // ⭐⭐⭐ [drive-thru wave 2026-08-27] UNPARKED. The console arm, transcribed from the asm:
-            //
-            //     // 0x8239BF80 BrnGameState::TriggerQueryManager::ProcessPlayerTriggers,
-            //     // switch (*(a4 + 54)) == lpGenericRegion->GetType(), cases 0..4:
-            //     BrnGameState::DriveThruManager::HandleDriveThru(a7, a4, a3, a8, a5);
-            //     //   a7 = lpDriveThruManager (this)   a4 = lpGenericRegion
-            //     //   a3 = lpActiveRaceCarInterface    a8 = lpVehicleList   a5 = lpOutput
-            lpDriveThruManager->HandleDriveThru(lpGenericRegion, lpActiveRaceCarInterface,
-                                                lpVehicleList, lpOutput);
-
-            break;
-        }
-
         case BrnTrigger::GenericRegion::E_TYPE_KILLZONE:
         {
-            // For each killzone whose trigger list contains this region, emit a KillzoneAction
-            // carrying that killzone's region-id list onto the game-action queue. The X360 has NO
-            // break after the AddEvent post (0x8239C0C8 falls through to 0x8239C0CC, ++v17/v18+=4),
-            // so scanning of the killzone's remaining triggers continues and can post again if a
-            // second trigger in the same killzone also matches the hit region index.
-            const BrnTrigger::TriggerData* lpTriggerData = mpTriggerData.operator->();
-            const int liKillzoneCount = lpTriggerData->GetKillzoneCount();
-            for (int liKillzoneIndex = 0; liKillzoneIndex < liKillzoneCount; ++liKillzoneIndex)
-            {
-                const BrnTrigger::Killzone* lpKillzone = lpTriggerData->GetKillzone(liKillzoneIndex);
+            s32 liKillzoneIndex;
 
-                // Does this killzone's trigger list include the hit region (matched by region index)?
-                const int liTriggerCount = lpKillzone->GetTriggerCount();
-                for (int liTriggerIndex = 0; liTriggerIndex < liTriggerCount; ++liTriggerIndex)
+            for (liKillzoneIndex = 0; liKillzoneIndex < mpTriggerData->GetKillzoneCount(); ++liKillzoneIndex)
+            {
+                s32 liTriggerIndex;
+                const BrnTrigger::Killzone* lpKillzone = mpTriggerData->GetKillzone(liKillzoneIndex);
+
+                for (liTriggerIndex = 0; liTriggerIndex < lpKillzone->GetTriggerCount(); ++liTriggerIndex)
                 {
-                    const BrnTrigger::GenericRegion* lpKillzoneTrigger =
-                        static_cast<const BrnTrigger::GenericRegion*>(lpKillzone->GetTrigger(liTriggerIndex));
-                    if (lpKillzoneTrigger->GetRegionIndex() == lpGenericRegion->GetRegionIndex())
+                    if (lpKillzone->GetTrigger(liTriggerIndex)->GetRegionIndex() == lpGenericRegion->GetRegionIndex())
                     {
-                        // Build the KillzoneAction's region-id list, then queue it.
                         GameStateModuleIO::KillzoneAction lAction;
+                        s32 liRegionIndex;
+
                         lAction.maRegionIds.Construct();
-                        const int liRegionIdCount = lpKillzone->GetRegionIdCount();
-                        for (int liRegionId = 0; liRegionId < liRegionIdCount; ++liRegionId)
+                        for (liRegionIndex = 0; liRegionIndex < lpKillzone->GetRegionIdCount(); ++liRegionIndex)
                         {
-                            lAction.maRegionIds.Append(lpKillzone->GetRegionId(liRegionId));
+                            lAction.maRegionIds.Append(lpKillzone->GetRegionId(liRegionIndex));
                         }
 
-                        // The game-action queue is OutputBuffer's VariableEventQueue<13312,16>
-                        // (X360 GetGameActionQueue returns this+4; the AddEvent at 0x8233FAE8 is the
-                        // <13312,16> instantiation). The committed accessor returns the opaque
-                        // forward-declared GameActionQueue*, so reinterpret to the real queue type.
-                        CgsModule::VariableEventQueue<13312, 16>* lpGameActionQueue =
-                            reinterpret_cast<CgsModule::VariableEventQueue<13312, 16>*>(
-                                lpOutput->GetGameActionQueue());
-                        lpGameActionQueue->AddEvent(
-                            reinterpret_cast<const CgsModule::Event*>(&lAction),
-                            KI_GAME_ACTION_KILLZONE,
-                            KI_KILLZONE_ACTION_EVENT_SIZE);
-                        // NO break -- the X360 keeps scanning this killzone's remaining triggers.
+                        lpOutput->GetGameActionQueue()->AddGameAction(lAction);
                     }
                 }
             }
             break;
         }
 
+        case BrnTrigger::GenericRegion::E_TYPE_ROAD_LIMIT:
+            if (lpActiveRaceCarInterface->IsPlayerCarActive())
+            {
+                // The way the car crosses the limit: with the region's direction or against it.
+                Vector3 lVelocity = lpActiveRaceCarInterface->GetPlayerRaceCarState()->mLinearVelocity;
+                bool lbEntryDirection =
+                    rw::math::vpu::Dot(lVelocity, lpGenericRegion->GetBoxRegion()->ComputeDirection()) > 0.0f;
+
+                mpRoadRulesManager->OnRoadLimit(lpGenericRegion->GetGroupId(), lbEntryDirection, lpOutput,
+                                                lpActiveRaceCarInterface->IsPlayerCarCrashing());
+            }
+            break;
+
+        case BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD:
+        case BrnTrigger::GenericRegion::E_TYPE_GAS_STATION:
+        case BrnTrigger::GenericRegion::E_TYPE_BODY_SHOP:
+        case BrnTrigger::GenericRegion::E_TYPE_PAINT_SHOP:
+        case BrnTrigger::GenericRegion::E_TYPE_CAR_PARK:
+            lpDriveThruManager->HandleDriveThru(lpGenericRegion, lpActiveRaceCarInterface, lpVehicleList, lpOutput);
+            break;
+
         case BrnTrigger::GenericRegion::E_TYPE_JUMP:
-        {
-            // Latch this region as the StuntManager's pending jump element if one is not already set
-            // (X360 case 7: if (!stunt->mbJumpActive @+1556) stunt->mpLastJumpElement @+1544 = region).
             lpStuntManager->LatchJumpElement(lpGenericRegion);
             break;
         }
-
-        case BrnTrigger::GenericRegion::E_TYPE_ROAD_LIMIT:
-        {
-            // The player crossed a road-limit region: RoadRulesManager::OnRoadLimit starts, ends or
-            // hands over the time rule on that road. Only with an active player car.
-            if (!lpActiveRaceCarInterface->IsPlayerCarActive())
-            {
-                break;
-            }
-
-            // Entry direction: the player car's linear velocity (read off GetPlayerRaceCarState)
-            // against the region box's direction, strictly positive (a NaN dot is not an entry).
-            const Vector3 lVelocity        = lpActiveRaceCarInterface->GetPlayerRaceCarState()->mLinearVelocity;
-            const Vector3 lRegionDirection = lpGenericRegion->GetBoxRegion()->ComputeDirection();
-            const bool    lbEntryDirection = rw::math::vpu::Dot(lVelocity, lRegionDirection) > 0.0f;
-
-            // The limit id is the region's group id, else its own id, each a sign-extended 32-bit
-            // word; the last argument is the player car's crashing flag.
-            const CgsID lRoadLimitId =
-                (lpGenericRegion->GetGroupId() != 0) ? lpGenericRegion->GetGroupId() : lpGenericRegion->GetId();
-
-            mpRoadRulesManager->OnRoadLimit(lRoadLimitId, lbEntryDirection, lpOutput,
-                                            lpActiveRaceCarInterface->IsPlayerCarCrashing());
-            break;
-        }
-
-        default:
-            // Other generic-region categories are not routed by this dispatcher.
-            break;
     }
 }
 
@@ -709,117 +595,201 @@ void TriggerQueryManager::CheckSoundActions(const RCEntityActiveRaceCarOutputInt
 // A player hit is selected by active slot, not by the query-owner byte.
 void TriggerQueryManager::PostWorldUpdate(
     const GameStateModuleIO::PostWorldInputBuffer* lpInput,
-    ModeManager* lpModeManager, EActiveRaceCarIndex lePlayerCar)
+    ModeManager* lpModeManager, EActiveRaceCarIndex lePlayerCarIndex)
 {
     using GameStateModuleIO::SoundTriggerAction;
     using BrnWorld::TriggerEntityModuleIO::OutLineTestResultEvent;
+
     CgsDev::PerfMonCpu::StartMonitor(miPostWorldUpdatePM);
+
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
+    s32 liEventId;
+    const BrnWorld::TriggerEntityModuleIO::TriggerEntityModuleOutputInterface* lpTriggerResults;
+    const RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface;
+    const BrnWorld::TriggerEntityModuleIO::TriggerEntityModuleOutputInterface* lpTriggerResultQueue;   // the queue is the interface's only member
+
     CGS_ASSERT_AT(lpInput != NULL, "lpInput != NULL", CGS_ARTIST_FILE, 408);
-    const BrnWorld::TriggerEntityModuleIO::TriggerEntityModuleOutputInterface* lpTriggerResults = lpInput->GetTriggerEntityOutputInterface();
+
+    lpTriggerResults = lpInput->GetTriggerEntityOutputInterface();
     CGS_ASSERT_AT(lpTriggerResults != NULL, "lpTriggerResults != NULL", CGS_ARTIST_FILE, 412);
-    const BrnWorld::TriggerEntityModuleIO::TriggerEntityModuleOutputInterface* lpTriggerResultQueue = lpTriggerResults;
+
+    lpTriggerResultQueue = lpTriggerResults;
     CGS_ASSERT_AT(lpTriggerResultQueue != NULL, "lpTriggerResultQueue != NULL", CGS_ARTIST_FILE, 416);
-    const RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface = lpInput->GetActiveRaceCarOutputInterface();
+
+    lpActiveRaceCarInterface = lpInput->GetActiveRaceCarOutputInterface();
     CGS_ASSERT_AT(lpActiveRaceCarInterface != NULL, "lpActiveRaceCarInterface != NULL", CGS_ARTIST_FILE, 419);
-    // 82386CD8..CEC: these are results for this frame, including an empty one.
+
     lpModeManager->SetPlayerIsInStartRegion(false);
     mbPlayerInTrafficLightRegion = false;
     mPlayerCurrentTrafficLightId.SetInvalid();
     mPlayerSigTakedownGroupID = 0;
-    mPlayerSuperJumpGroupID = 0;
-    mPlayerRoadLimitGroupID = 0;
-    const CgsModule::Event* lpEvent = NULL;
-    s32 liSize = 0;
-    s32 liType = lpTriggerResultQueue->GetFirstEvent(&lpEvent, &liSize);
-    while (lpEvent)
+    mPlayerSuperJumpGroupID   = 0;
+    mPlayerRoadLimitGroupID   = 0;
+
+    liEventId = lpTriggerResultQueue->GetFirstEvent(&lpEvent, &liEventSize);
+
+    while (lpEvent != NULL)
     {
-        CGS_ASSERT_AT(liType == 1, "Unexpected trigger result", CGS_ARTIST_FILE, 637);
-        if (liType == 1)
+        switch (liEventId)
         {
+        case 1:
+        {
+            SoundTriggerAction lSoundAction;
             const OutLineTestResultEvent* lpResult = static_cast<const OutLineTestResultEvent*>(lpEvent);
-            if (lpResult->mQueryID.GetOwner() == 56)
+            const BrnWorld::TriggerId* lpTriggerIDs = lpResult->GetTriggerIds();
+            BrnWorld::TriggerQueryId lQueryID = lpResult->mQueryID;
+            s32 liTriggerCount = lpResult->miNumTriggers;
+            PackedIndex lPackedCarIndexes;
+            s32 liPackedData = lQueryID.GetIndex();
+
+            lPackedCarIndexes.SetPackedData(liPackedData);
+
+            EGlobalRaceCarIndex leGlobalRaceCarIndex = lPackedCarIndexes.GetGlobalRaceCarIndex();
+            EActiveRaceCarIndex leActiveRaceCarIndex = lPackedCarIndexes.GetActiveRaceCarIndex();
+            s32 liIndex;
+            bool lbIsPlayer = (leActiveRaceCarIndex == lePlayerCarIndex);
+            bool lbAddSoundAction = false;
+
+            if (lQueryID.GetOwner() == 56)
             {
-                const u32 luQueryIndex = lpResult->mQueryID.GetIndex();
-                const bool lbLookAhead = luQueryIndex == 999;
-                const EActiveRaceCarIndex leCar = lbLookAhead ? lePlayerCar
-                    : static_cast<EActiveRaceCarIndex>((luQueryIndex >> 8) & 0xff);
-                const bool lbPlayer = leCar == lePlayerCar;
-                const bool lbActive = lpActiveRaceCarInterface->IsRaceCarActive(leCar);
-                // Only the sound record needs a live entity. The assembly still
-                // handles ordinary gameplay results if that entity became inactive.
-                if (!lbLookAhead || lbActive)
+                // 999 marks the player's look-ahead query of SubmitTriggerQueries.
+                if (liPackedData != 999)
                 {
-                    SoundTriggerAction lAction;
-                    if (lbActive)
+                    if (lpActiveRaceCarInterface->IsRaceCarActive(leActiveRaceCarIndex))
                     {
-                        lAction.mQueryPos = lbLookAhead ? mPlayerLookAheadPos : maActiveRaceCarPosLastFrame[leCar];
-                        lAction.mEntityId = lpActiveRaceCarInterface->GetRaceCarState(leCar)->mEntityId;
-                        lAction.meResultType = lbLookAhead ? SoundTriggerAction::E_TYPE_AHEAD_OF_ENTITY : SoundTriggerAction::E_TYPE_AT_ENTITY;
+                        lSoundAction.Construct(maActiveRaceCarPosLastFrame[leActiveRaceCarIndex],
+                                               lpActiveRaceCarInterface->GetRaceCarState(leActiveRaceCarIndex)->mEntityId,
+                                               SoundTriggerAction::E_TYPE_AT_ENTITY);
+                        lbAddSoundAction = true;
                     }
-                    lAction.muActiveTriggers = 0;
-                    const BrnWorld::TriggerId* lpTriggers = lpResult->GetTriggerIds();
-                    for (s32 liTrigger = 0; liTrigger < lpResult->miNumTriggers; ++liTrigger)
+
+                    for (liIndex = 0; liIndex < liTriggerCount; ++liIndex)
                     {
-                        const u32 luTrigger = lpTriggers[liTrigger];
-                        if ((luTrigger >> 24) == 56)
+                        BrnWorld::TriggerId lTriggerID = lpTriggerIDs[liIndex];
+
+                        if (lTriggerID.GetOwner() == 56)
                         {
-                            const u32 luRegionIndex = luTrigger & 0x00ffffff;
-                            const BrnTrigger::TriggerRegion* lpRegion = mpTriggerData->GetRegion(luRegionIndex);
-                            if (!lbLookAhead && lbPlayer)
-                                maLastPlayerTriggers.Append(static_cast<u16>(luRegionIndex));
-                            if (lpRegion->GetType() == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
+                            u32 luTriggerIndex = lTriggerID.GetIndex();
+                            const BrnTrigger::TriggerRegion* lpTriggerRegion = mpTriggerData->GetRegion(luTriggerIndex);
+
+                            if (lbIsPlayer)
                             {
-                                const BrnTrigger::GenericRegion* lpGeneric = static_cast<const BrnTrigger::GenericRegion*>(lpRegion);
-                                const u32 luBit = static_cast<u32>(lpGeneric->GetType()) - 19;
-                                if (luBit <= 12) lAction.muActiveTriggers |= 1u << luBit;
-                                if (!lbLookAhead && lbPlayer)
-                                {
-                                    const CgsID lGroup = lpGeneric->GetGroupId() != 0
-                                        ? lpGeneric->GetGroupId() : lpGeneric->GetId();
-                                    if (lpGeneric->GetType() == BrnTrigger::GenericRegion::E_TYPE_JUMP)
-                                        mPlayerSuperJumpGroupID = lGroup;
-                                    else if (lpGeneric->GetType() == BrnTrigger::GenericRegion::E_TYPE_ROAD_LIMIT)
-                                        mPlayerRoadLimitGroupID = lGroup;
-                                }
+                                maLastPlayerTriggers.Append(static_cast<u16>(luTriggerIndex));
                             }
-                            else if (!lbLookAhead && lpRegion->GetType() == BrnTrigger::TriggerRegion::E_TYPE_LANDMARK
-                                     && (!lpModeManager->IsOnlineGameMode() || lbPlayer))
+
+                            switch (lpTriggerRegion->GetType())
                             {
-                                lpModeManager->RaceCarTriggersLandmark(lpActiveRaceCarInterface,
-                                    static_cast<EGlobalRaceCarIndex>(luQueryIndex & 0xff), leCar,
-                                    static_cast<LandmarkIndex>(luRegionIndex), lbPlayer);
+                            case BrnTrigger::TriggerRegion::E_TYPE_LANDMARK:
+                                // Offline every car reports its landmarks, online each machine reports its own.
+                                if (!lpModeManager->IsOnlineGameMode() || lbIsPlayer)
+                                {
+                                    lpModeManager->RaceCarTriggersLandmark(lpActiveRaceCarInterface, leGlobalRaceCarIndex,
+                                                                           leActiveRaceCarIndex, LandmarkIndex(luTriggerIndex),
+                                                                           lbIsPlayer);
+                                }
+                                break;
+
+                            case BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION:
+                            {
+                                const BrnTrigger::GenericRegion* lpGenericRegion =
+                                    static_cast<const BrnTrigger::GenericRegion*>(lpTriggerRegion);
+                                BrnTrigger::GenericRegion::Type leTriggerType = lpGenericRegion->GetType();
+
+                                lSoundAction.SetTriggerActive(leTriggerType);
+
+                                if (lbIsPlayer || leTriggerType == BrnTrigger::GenericRegion::E_TYPE_SIGNATURE_TAKEDOWN)
+                                {
+                                    switch (leTriggerType)
+                                    {
+                                    case BrnTrigger::GenericRegion::E_TYPE_JUMP:
+                                        mPlayerSuperJumpGroupID = lpGenericRegion->GetGroupId();
+                                        break;
+
+                                    case BrnTrigger::GenericRegion::E_TYPE_ROAD_LIMIT:
+                                        mPlayerRoadLimitGroupID = lpGenericRegion->GetGroupId();
+                                        break;
+                                    }
+                                }
+                                break;
+                            }
                             }
                         }
-                        else if (!lbLookAhead)
+                        else if (lTriggerID.GetOwner() == 57)
                         {
-                            CGS_ASSERT((luTrigger >> 24) == 57, "Unknown trigger owner in line test result");
-                            if ((luTrigger >> 24) == 57 && lbPlayer)
+                            if (lbIsPlayer)
                             {
                                 mbPlayerInTrafficLightRegion = true;
-                                mPlayerCurrentTrafficLightId.SetID(luTrigger);
+                                mPlayerCurrentTrafficLightId.SetOwner(lTriggerID.GetOwner());
+                                mPlayerCurrentTrafficLightId.SetIndex(lTriggerID.GetIndex());
                             }
                         }
+                        else
+                        {
+                            CGS_FAIL_STREAM_AT("Unknown trigger owner in line test result: " << lTriggerID.GetOwner()
+                                               << ", with id " << CgsDev::E_PRINTMODE_HEX << static_cast<u32>(lTriggerID),
+                                               CGS_ARTIST_FILE, 586);
+                        }
                     }
-                    if (lbLookAhead) mCachedLookAheadSoundAction = lAction;
-                    if (lbActive) maSoundActions.Append(lAction);
+
+                    if (lbAddSoundAction)
+                    {
+                        maSoundActions.Append(lSoundAction);
+                    }
+                }
+                else
+                {
+                    if (lpActiveRaceCarInterface->IsRaceCarActive(lePlayerCarIndex))
+                    {
+                        lSoundAction.Construct(mPlayerLookAheadPos,
+                                               lpActiveRaceCarInterface->GetRaceCarState(lePlayerCarIndex)->mEntityId,
+                                               SoundTriggerAction::E_TYPE_AHEAD_OF_ENTITY);
+
+                        for (liIndex = 0; liIndex < liTriggerCount; ++liIndex)
+                        {
+                            BrnWorld::TriggerId lTriggerID = lpTriggerIDs[liIndex];
+
+                            if (lTriggerID.GetOwner() == 56)
+                            {
+                                u32 luTriggerIndex = lTriggerID.GetIndex();
+                                const BrnTrigger::TriggerRegion* lpTriggerRegion = mpTriggerData->GetRegion(luTriggerIndex);
+
+                                if (lpTriggerRegion->GetType() == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
+                                {
+                                    const BrnTrigger::GenericRegion* lpGenericRegion =
+                                        static_cast<const BrnTrigger::GenericRegion*>(lpTriggerRegion);
+
+                                    lSoundAction.SetTriggerActive(lpGenericRegion->GetType());
+                                }
+                            }
+                        }
+
+                        mCachedLookAheadSoundAction = lSoundAction;
+                        maSoundActions.Append(lSoundAction);
+                    }
                 }
             }
+            break;
         }
-        liType = lpTriggerResultQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+
+        default:
+            CGS_FAIL_AT("Unexpected trigger result", CGS_ARTIST_FILE, 637);
+            break;
+        }
+
+        liEventId = lpTriggerResultQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
+
+    // Between two look-ahead queries the last answer counts, at the new position.
     if (!mbCarHasTeleported && mbDoSoundLookAheadThisFrame && !mCachedLookAheadSoundAction.IsEmpty())
     {
         mCachedLookAheadSoundAction.mQueryPos = mPlayerLookAheadPos;
         maSoundActions.Append(mCachedLookAheadSoundAction);
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mCachedLookAheadSoundAction.mQueryPos = lAggregateValue;
-        }
-        mCachedLookAheadSoundAction.mEntityId = 0;
-        mCachedLookAheadSoundAction.meResultType = SoundTriggerAction::E_TYPE_INVALID;
-        mCachedLookAheadSoundAction.muActiveTriggers = 0;
+        mCachedLookAheadSoundAction.ClearAction();
     }
+
     CheckSoundActions(lpActiveRaceCarInterface);
+
     CgsDev::PerfMonCpu::StopMonitor(miPostWorldUpdatePM);
 }
 

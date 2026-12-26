@@ -542,9 +542,6 @@ BrnStreetData::RoadIndex StreetManager::GetRoadIndexFromAISectionIndex(u16 secti
 }
 }
 
-namespace BrnGameState {
-BrnStreetData::RoadIndex StreetManager::GetCurrentPlayerRoadIndex() { return miCurrentPlayerRoadIndex; }
-}
 
 // ============================================================================
 // FOLDED FROM BrnGameStateStreetManager_wC_04.cpp (wave C) on 2026-09-15 by tools/work/fold_partfiles.py.

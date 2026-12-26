@@ -326,13 +326,18 @@ public:
     void SetActiveRaceCarIndex(EActiveRaceCarIndex leActiveRaceCarIndex);
 
     // ---- declare-only (DWARF BrnTriggerQueryManager.h:399/408/411/414; bodies land later) ----
-    void                SetPackedData(s32 liPackedData);
+    // DWARF h:399 / :411 / :414 (bodies h:426, :427 on PS3), expanded in TriggerQueryManager::PostWorldUpdate 0x82386D90..0x82386DA4.
+    void                SetPackedData(s32 liPackedData)
+    {
+        meActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>((liPackedData >> 8) & 0xff);
+        meGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(liPackedData & 0xff);
+    }
     s32                 GetPackedRaceCarIndex() const
     { // Inlined at82392820..8239282C, global byte then active byte.
         return (static_cast<s32>(meActiveRaceCarIndex) << 8) + static_cast<s32>(meGlobalRaceCarIndex);
     }
-    EGlobalRaceCarIndex GetGlobalRaceCarIndex() const;
-    EActiveRaceCarIndex GetActiveRaceCarIndex() const;
+    EGlobalRaceCarIndex GetGlobalRaceCarIndex() const { return meGlobalRaceCarIndex; }
+    EActiveRaceCarIndex GetActiveRaceCarIndex() const { return meActiveRaceCarIndex; }
 
 private:
     // this+0 (DWARF h:418). Global race-car slot (0..34 / INVALID); SetGlobalRaceCarIndex stores here.

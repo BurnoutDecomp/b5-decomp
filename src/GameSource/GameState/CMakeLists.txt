@@ -38,7 +38,6 @@ target_sources(${PROJECT_NAME}
         GameStateModule_ProcessGameEvents_wBT_03.cpp
         GameStateModule_ProcessGameEvents_wBT_04.cpp
         GameStateModule_ProcessGameEvents_wBT_05.cpp
-        GameStateModule_RoadRules.cpp
         GameStateModule_SendSetUpAllDriveThrus.cpp
         GameStateModule_SendSetUpAllEventStarts.cpp
         GameStateModule_SendSpecificPreSetRacesModes.cpp

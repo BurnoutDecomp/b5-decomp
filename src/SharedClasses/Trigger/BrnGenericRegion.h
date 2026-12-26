@@ -134,11 +134,11 @@ public:
     // Header body h:294. ARTIST expands it at 0x8236E4C4..0x8236E4F4, testing the set in this order.
     bool            IsDriveThru() const
     {
-        return meType == E_TYPE_PAINT_SHOP
-            || meType == E_TYPE_BODY_SHOP
-            || meType == E_TYPE_JUNK_YARD
-            || meType == E_TYPE_GAS_STATION
-            || meType == E_TYPE_CAR_PARK;
+        return GetType() == E_TYPE_PAINT_SHOP
+            || GetType() == E_TYPE_BODY_SHOP
+            || GetType() == E_TYPE_JUNK_YARD
+            || GetType() == E_TYPE_GAS_STATION
+            || GetType() == E_TYPE_CAR_PARK;
     }
 
     // The stunt-element KEY. X360 ProcessStuntElement @0x8239CDB0 does

@@ -416,7 +416,8 @@ namespace BrnGameState
         ::CgsID GetParRivalId( s32 liChallengeIndex, BrnStreetData::ScoreType leScoreType );
 
         void UnlockUpcomingRoadSigns() { mbLockRightSign = false; mbLockLeftSign = false; }
-        BrnStreetData::RoadIndex GetCurrentPlayerRoadIndex();            // :456
+        // :456, header-inline (GameStateModule::UpdateRoadRulesManager 0x823812C8..0x823812DC; ARTIST has no copy).
+        BrnStreetData::RoadIndex GetCurrentPlayerRoadIndex() { return miCurrentPlayerRoadIndex; }
         ::CgsID GetForwardPlayerRoadId();                                // :459
         // :462 / :465. Header-inline (DWARF: no locals; GameStateDebugComponent::DrawUpcomingRoads inlines both, ARTIST has no
         // out-of-line copy): an invalid-index test against KI_INVALID_ROAD_INDEX (0x820A766C at 0x8236C9D0 / 0x8236CA50),

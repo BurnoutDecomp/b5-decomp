@@ -128,7 +128,15 @@ namespace BrnGameState
         // De-inlined ProcessPlayerTriggers case 7 (added by the TriggerQueryManager TU): latch this
         // region as the pending jump element when no jump is already active. THIS TU bodies it.
         // PUBLIC: called cross-class by TriggerQueryManager::ProcessPlayerTriggers.
-        void    LatchJumpElement(const BrnTrigger::GenericRegion* lpRegion);
+        // Header-inline: ARTIST expands it in TriggerQueryManager::ProcessPlayerTriggers (0x8239C1F8) and has no copy. A jump
+        // region entered during a jump does not replace the one in progress.
+        void    LatchJumpElement(const BrnTrigger::GenericRegion* lpRegion)
+        {
+            if (!mbJumpActive)
+            {
+                mpLastJumpElement = lpRegion;
+            }
+        }
 
         // Additive accessor (FLAG: not its own X360 function -- inlined at the call site).
         // StuntManagerDebugComponent::GetTriggerWorldRegion @ 0x8236F070 samples this manager's

@@ -1055,7 +1055,15 @@ public:
     // DWARF :892 `void SetCurrentProgressionRank(int8_t);` -- the setter half of
     // GetCurrentProgressionRank above (+112). UnlockToProgressionRank's shared rank tail mirrors
     // the manager's cached rank onto the profile with it (`stb r11, 0x70(profile)` @0x8239E174).
-    void SetCurrentProgressionRank(s8 li8Rank) { mi8CurrentProgressionRank = li8Rank; }
+    // PS3 body h:2213..:2216: rank 5 and up opens the credits (UnlockToProgressionRank 0x8239E168..0x8239E184).
+    void SetCurrentProgressionRank(s8 li8Rank)
+    {
+        mi8CurrentProgressionRank = li8Rank;
+        if (mi8CurrentProgressionRank >= 5)
+        {
+            mbHasUnlockedCredits = true;
+        }
+    }
 
     // DWARF :817 `void SetNumRankWinsForGameMode(int32_t, EGameModeType);` -- ARG ORDER IS THE
     // DWARF's (value first). The setter half of GetNumRankWinsForGameMode (+508 + 4*mode);
@@ -1105,11 +1113,13 @@ public:
 
     // DWARF `void ResetCarTypeDistances();` -- the three `stw 0` the rank tail runs over
     // mafCarTypes right after picking the least-used type (@0x8239E194..0x8239E19C).
+    // A counted loop (PS3 body h:2547..:2549).
     void ResetCarTypeDistances()
     {
-        mafCarTypes[0] = 0.0f;
-        mafCarTypes[1] = 0.0f;
-        mafCarTypes[2] = 0.0f;
+        for (s32 liIndex = 0; liIndex < 3; ++liIndex)
+        {
+            mafCarTypes[liIndex] = 0.0f;
+        }
     }
 
     // DWARF :1072 `void ResetEventMedals(uint32_t, bool);` -- the per-event half of

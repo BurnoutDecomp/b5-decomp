@@ -1958,7 +1958,33 @@ struct SoundTriggerAction : public GameAction<E_ACTION_SOUND_TRIGGER>
     eType    meResultType;
     u32      muActiveTriggers;
 
+    // DWARF h:3676 / :3681 / :3694, header-inline: ARTIST expands all three in TriggerQueryManager::PostWorldUpdate
+    // (0x82386DE4, 0x82386EA0, 0x823871DC) and has no copy.
+    void Construct(Vector3 lQueryPos, CgsSceneManager::EntityId lEntityId, eType leResultType)
+    {
+        mQueryPos        = lQueryPos;
+        mEntityId        = lEntityId;
+        meResultType     = leResultType;
+        muActiveTriggers = 0;
+    }
+
+    void SetTriggerActive(BrnTrigger::GenericRegion::Type leType)
+    {
+        if (leType >= BrnTrigger::KI_FIRST_SOUND_ENCLOSURE && leType <= BrnTrigger::KI_LAST_SOUND_ENCLOSURE)
+        {
+            muActiveTriggers |= 1u << (leType - BrnTrigger::KI_FIRST_SOUND_ENCLOSURE);
+        }
+    }
+
     bool IsEmpty();
+
+    void ClearAction()
+    {
+        mQueryPos.SetZero();
+        mEntityId        = 0;
+        meResultType     = E_TYPE_INVALID;
+        muActiveTriggers = 0;
+    }
 };
 
 // X360 0x8230FE98 / 0x8230FF00.

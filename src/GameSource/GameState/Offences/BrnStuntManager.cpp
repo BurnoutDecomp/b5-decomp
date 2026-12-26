@@ -858,21 +858,6 @@ bool StuntManager::LoadDistrictMap(GameStateModuleIO::OutputBuffer* lpOutput)
 }
 
 // ----------------------------------------------------------------------------
-// LatchJumpElement  (de-inlined TriggerQueryManager::ProcessPlayerTriggers case 7 @ 0x8239C1F8)
-//
-// The player entered a jump trigger region. Latch it as the pending jump element -- but only if no jump
-// is already active (so a second jump region entered mid-jump does not clobber the in-progress one).
-// ----------------------------------------------------------------------------
-void StuntManager::LatchJumpElement(const BrnTrigger::GenericRegion* lpRegion)
-{
-    if (!mbJumpActive)
-    {
-        mpLastJumpElement = lpRegion;
-
-    }
-}
-
-// ----------------------------------------------------------------------------
 // FindTriggersCounty @ 0x8236B310  (kept; previously bodied)
 //
 // Map a trigger's box centre to its owning county via the 2D district map: sample mWorldMap2D at the

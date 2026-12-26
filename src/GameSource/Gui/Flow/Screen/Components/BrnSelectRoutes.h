@@ -89,7 +89,7 @@ namespace BrnGui
         // PC state-queue boundary: ARTIST reads the header-stripped 8-byte
         // {padId, buttonId} record. DWARF spells GuiEventControllerInputPressed*;
         // the canonical PC event also contains its explicit 12-byte queue header.
-        EChangedItem HandleControllerInput(const CgsModule::Event* lpControllerEvent);
+        EChangedItem HandleControllerInput(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent);
 
         s32 GetNumberCheckpoints(s32 liRoundNumber) const;
         BrnTraffic::LightTriggerId GetStartLightTriggerID(s32 liRoundNumber) const;
