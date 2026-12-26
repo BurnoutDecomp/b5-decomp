@@ -2718,9 +2718,7 @@ void GameStateModule::RequestStreamingForVehicleSelection(GameStateModuleIO::Gam
     lRequestAction.miCount = liCount;
     CGS_ASSERT_AT(liCount <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "liCount <= BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 7565);
 
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequestAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECTION_REQUEST_STREAMING,
-                            sizeof(lRequestAction));
+    lpActionQueue->AddGameAction(lRequestAction);
 }
 }
 
@@ -5024,8 +5022,7 @@ void GameStateModule::SendSetLandmarkRacesAction(GameStateModuleIO::GameActionQu
     lSlamAction.muNumRaces = mProgressionManager.GetRacesAtLandmark(
         lSlamAction.maRaces, 6, lCurrentLandmarkIndex, true);
     CGS_ASSERT_AT(lSlamAction.muNumRaces > 0, "lSlamAction.muNumRaces > 0", CGS_ARTIST_FILE, 5869);
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSlamAction),
-                           GameStateModuleIO::E_ACTION_SET_LANDMARK_RACES, sizeof(lSlamAction));
+    lpActionQueue->AddGameAction(lSlamAction);
 }
 
 } // namespace BrnGameState

@@ -413,24 +413,28 @@ namespace BrnGameState
                 }
                 else
                 {
-                    Attrib::Gen::surface       lSurface(mSurfaceList.Surfaces(static_cast<u32>(manRumbleID[leRumbleListIndex])), 0);
+                    Attrib::Gen::surface       lSurface(mSurfaceList.Surfaces(manRumbleID[leRumbleListIndex]), 0);
                     Attrib::Gen::rumblesurface lRumbleSurface(lSurface.RumbleSurface(), 0);
 
-                    const f32 lfSpeed           = rw::math::fpu::Abs(lpRaceCarState->mfSpeedMPH);
-                    const f32 lfSpeedDifference = rw::math::fpu::Max(lRumbleSurface.MaxSpeedForRumble()
-                                                                     - lRumbleSurface.MinSpeedForRumble(), 1.0f);
-                    const f32 lfVolume = (rw::math::fpu::Clamp(lfSpeed, lRumbleSurface.MinSpeedForRumble(),
-                                                               lRumbleSurface.MaxSpeedForRumble())
-                                          - lRumbleSurface.MinSpeedForRumble()) / lfSpeedDifference;
-                    const CgsInput::InputIO::JoltEffect lJoltEffect =
-                    {
-                        { lRumbleSurface.LeftMotorAttackTime(),   lRumbleSurface.LeftMotorDecayTime(),
-                          lRumbleSurface.LeftMotorSustainTime(),  lRumbleSurface.LeftMotorReleaseTime(),
-                          lRumbleSurface.LeftMotorPeakSpeed(),    lRumbleSurface.LeftMotorSustainSpeed() },
-                        { lRumbleSurface.RightMotorAttackTime(),  lRumbleSurface.RightMotorDecayTime(),
-                          lRumbleSurface.RightMotorSustainTime(), lRumbleSurface.RightMotorReleaseTime(),
-                          lRumbleSurface.RightMotorPeakSpeed(),   lRumbleSurface.RightMotorSustainSpeed() },
-                    };
+                    const f32 lfSpeed = rw::math::fpu::Clamp(rw::math::fpu::Abs(lpRaceCarState->mfSpeedMPH),
+                                                                     lRumbleSurface.MinSpeedForRumble(), lRumbleSurface.MaxSpeedForRumble());
+                    const f32 lfSpeedDifference = rw::math::fpu::Max(lRumbleSurface.MaxSpeedForRumble() - lRumbleSurface.MinSpeedForRumble(), 1.0f);
+                    const f32 lfVolume = (lfSpeed - lRumbleSurface.MinSpeedForRumble()) / lfSpeedDifference;
+                    CgsInput::InputIO::JoltEffect lJoltEffect;
+
+                    lJoltEffect.mLowFreqJoltData.mfAttackTime = lRumbleSurface.LeftMotorAttackTime();
+                    lJoltEffect.mLowFreqJoltData.mfDecayTime = lRumbleSurface.LeftMotorDecayTime();
+                    lJoltEffect.mLowFreqJoltData.mfSustainTime = lRumbleSurface.LeftMotorSustainTime();
+                    lJoltEffect.mLowFreqJoltData.mfReleaseTime = lRumbleSurface.LeftMotorReleaseTime();
+                    lJoltEffect.mLowFreqJoltData.mfPeakSpeedValue = lRumbleSurface.LeftMotorPeakSpeed();
+                    lJoltEffect.mLowFreqJoltData.mfSustainSpeedValue = lRumbleSurface.LeftMotorSustainSpeed();
+
+                    lJoltEffect.mHighFreqJoltData.mfAttackTime = lRumbleSurface.RightMotorAttackTime();
+                    lJoltEffect.mHighFreqJoltData.mfDecayTime = lRumbleSurface.RightMotorDecayTime();
+                    lJoltEffect.mHighFreqJoltData.mfSustainTime = lRumbleSurface.RightMotorSustainTime();
+                    lJoltEffect.mHighFreqJoltData.mfReleaseTime = lRumbleSurface.RightMotorReleaseTime();
+                    lJoltEffect.mHighFreqJoltData.mfPeakSpeedValue = lRumbleSurface.RightMotorPeakSpeed();
+                    lJoltEffect.mHighFreqJoltData.mfSustainSpeedValue = lRumbleSurface.RightMotorSustainSpeed();
                     ChangeRumbleVolume(manRumbleID[leRumbleListIndex], lfVolume, lJoltEffect);
                 }
             }
@@ -469,24 +473,28 @@ namespace BrnGameState
 
                         manRumbleID[leRumbleListIndex] = mau8SurfaceID[leSurfaceListIndex];
 
-                        Attrib::Gen::surface       lSurface(mSurfaceList.Surfaces(mau8SurfaceID[leSurfaceListIndex]), 0);
+                        Attrib::Gen::surface       lSurface(mSurfaceList.Surfaces(manRumbleID[leRumbleListIndex]), 0);
                         Attrib::Gen::rumblesurface lRumbleSurface(lSurface.RumbleSurface(), 0);
 
-                        const f32 lfSpeed           = rw::math::fpu::Abs(lpRaceCarState->mfSpeedMPH);
-                        const f32 lfSpeedDifference = rw::math::fpu::Max(lRumbleSurface.MaxSpeedForRumble()
-                                                                         - lRumbleSurface.MinSpeedForRumble(), 1.0f);
-                        const f32 lfVolume = (rw::math::fpu::Clamp(lfSpeed, lRumbleSurface.MinSpeedForRumble(),
-                                                                   lRumbleSurface.MaxSpeedForRumble())
-                                              - lRumbleSurface.MinSpeedForRumble()) / lfSpeedDifference;
-                        const CgsInput::InputIO::JoltEffect lJoltEffect =
-                        {
-                            { lRumbleSurface.LeftMotorAttackTime(),   lRumbleSurface.LeftMotorDecayTime(),
-                              lRumbleSurface.LeftMotorSustainTime(),  lRumbleSurface.LeftMotorReleaseTime(),
-                              lRumbleSurface.LeftMotorPeakSpeed(),    lRumbleSurface.LeftMotorSustainSpeed() },
-                            { lRumbleSurface.RightMotorAttackTime(),  lRumbleSurface.RightMotorDecayTime(),
-                              lRumbleSurface.RightMotorSustainTime(), lRumbleSurface.RightMotorReleaseTime(),
-                              lRumbleSurface.RightMotorPeakSpeed(),   lRumbleSurface.RightMotorSustainSpeed() },
-                        };
+                        const f32 lfSpeed = rw::math::fpu::Clamp(rw::math::fpu::Abs(lpRaceCarState->mfSpeedMPH),
+                                                                         lRumbleSurface.MinSpeedForRumble(), lRumbleSurface.MaxSpeedForRumble());
+                        const f32 lfSpeedDifference = rw::math::fpu::Max(lRumbleSurface.MaxSpeedForRumble() - lRumbleSurface.MinSpeedForRumble(), 1.0f);
+                        const f32 lfVolume = (lfSpeed - lRumbleSurface.MinSpeedForRumble()) / lfSpeedDifference;
+                        CgsInput::InputIO::JoltEffect lJoltEffect;
+
+                        lJoltEffect.mLowFreqJoltData.mfAttackTime = lRumbleSurface.LeftMotorAttackTime();
+                        lJoltEffect.mLowFreqJoltData.mfDecayTime = lRumbleSurface.LeftMotorDecayTime();
+                        lJoltEffect.mLowFreqJoltData.mfSustainTime = lRumbleSurface.LeftMotorSustainTime();
+                        lJoltEffect.mLowFreqJoltData.mfReleaseTime = lRumbleSurface.LeftMotorReleaseTime();
+                        lJoltEffect.mLowFreqJoltData.mfPeakSpeedValue = lRumbleSurface.LeftMotorPeakSpeed();
+                        lJoltEffect.mLowFreqJoltData.mfSustainSpeedValue = lRumbleSurface.LeftMotorSustainSpeed();
+
+                        lJoltEffect.mHighFreqJoltData.mfAttackTime = lRumbleSurface.RightMotorAttackTime();
+                        lJoltEffect.mHighFreqJoltData.mfDecayTime = lRumbleSurface.RightMotorDecayTime();
+                        lJoltEffect.mHighFreqJoltData.mfSustainTime = lRumbleSurface.RightMotorSustainTime();
+                        lJoltEffect.mHighFreqJoltData.mfReleaseTime = lRumbleSurface.RightMotorReleaseTime();
+                        lJoltEffect.mHighFreqJoltData.mfPeakSpeedValue = lRumbleSurface.RightMotorPeakSpeed();
+                        lJoltEffect.mHighFreqJoltData.mfSustainSpeedValue = lRumbleSurface.RightMotorSustainSpeed();
                         PlayRumble(manRumbleID[leRumbleListIndex], lfVolume, lRumbleSurface.RumblePriority(), lJoltEffect);
                     }
                 }
@@ -767,32 +775,21 @@ namespace BrnGameState
                                    const CgsInput::InputIO::JoltEffect& lJoltEffect)
     {
         CgsInput::InputIO::PlayRumbleEffectEvent lEvent;
-        lEvent.miPlayer         = 0;
-        lEvent.miPort           = -1;
-        lEvent.miRumblePriority = liRumblePriority;
-        lEvent.mJoltEffect      = lJoltEffect;
-        lEvent.miRumbleId       = liRumbleId;
-        lEvent.mfRumbleVolume   = lfVolume;
+        lEvent.Construct(0, -1, liRumblePriority, lJoltEffect, liRumbleId, lfVolume);
         mPlayRumbleEffectEventQueue.AddEvent(lEvent);
     }
 
     void RumbleManager::ChangeRumbleVolume(s32 liRumbleId, f32 lfVolume, const CgsInput::InputIO::JoltEffect& lJoltEffect)
     {
         CgsInput::InputIO::ChangeVolumeRumbleEffectEvent lEvent;
-        lEvent.miPlayer       = 0;
-        lEvent.miPort         = -1;
-        lEvent.mJoltEffect    = lJoltEffect;
-        lEvent.miRumbleId     = liRumbleId;
-        lEvent.mfRumbleVolume = lfVolume;
+        lEvent.Construct(0, -1, lJoltEffect, liRumbleId, lfVolume);
         mChangeVolumeRumbleEffectEventQueue.AddEvent(lEvent);
     }
 
     void RumbleManager::StopRumble(s32 liRumbleId)
     {
         CgsInput::InputIO::StopRumbleEffectEvent lEvent;
-        lEvent.miPlayer   = 0;
-        lEvent.miPort     = -1;
-        lEvent.miRumbleId = liRumbleId;
+        lEvent.Construct(0, -1, liRumbleId);
         mStopRumbleEffectEventQueue.AddEvent(lEvent);
     }
 
@@ -810,11 +807,7 @@ namespace BrnGameState
     void RumbleManager::PlayJolt(s32 liRumblePriority, const CgsInput::InputIO::JoltEffect& lJoltEffect)
     {
         CgsInput::InputIO::PlayJoltEffectEvent lEvent;
-        lEvent.miPlayer         = 0;
-        lEvent.miPort           = -1;
-        lEvent.miRumblePriority = liRumblePriority;
-        lEvent.mJoltEffect      = lJoltEffect;
-
+        lEvent.Construct(0, -1, liRumblePriority, lJoltEffect);
         mPlayJoltEffectEventQueue.AddEventSafe(lEvent);
     }
 }

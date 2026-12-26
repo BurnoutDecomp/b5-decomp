@@ -10,7 +10,9 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/GameModes/BrnSurvivor.cpp"
 namespace BrnGameState
 {
-const f32 SurvivorMode::KF_OUTRO_TIME_SECONDS = 0.0f;
+const f32 SurvivorMode::KF_OUTRO_TIME_SECONDS            = 0.0f;
+const f32 SurvivorMode::KF_RAMP_CHANGED                  = 0.1f;
+const f32 SurvivorMode::KF_CLOSE_TO_FINISH_RAMP_DISTANCE = 2000.0f;
 
 // ARTIST 0x823322B8. The live tuning globals at 0x82CDB7BC..C8 have image defaults
 // 2, 4, 5.0f, 5.0f and are also registered by ModeManagerDebugComponent::OnActivate.
@@ -107,11 +109,11 @@ void SurvivorMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
         const f32 lfPlayerDistanceToFinish = lpScoringSystem->GetRaceCarDistanceToFinish(lpActiveCarInterface->GetPlayerActiveRaceCarIndex());
         liAllowedOpponentCount = static_cast<s32>(static_cast<f32>(miMaxOpponentCount) * lfTimeOpponentRatio);
         // `bge` past the near-finish term: an unordered distance adds nothing, as `<` does.
-        if (lfPlayerDistanceToFinish < 2000.0f)   // 0x82004D08
+        if (lfPlayerDistanceToFinish < KF_CLOSE_TO_FINISH_RAMP_DISTANCE)   // the pool's 0x82004D08
         {
             // The two fctiwz conversions happen BEFORE their integer sum.
             // (count * ratio, the order of the line above: it decides the operand order of the fadds at 0x8234D3D8.)
-            const f32 lfDistanceToFinishOpponentRatio = -(lfPlayerDistanceToFinish / 2000.0f) + 1.0f;   // a sum in PS3 :198; * 0.0005, 0x82029250
+            const f32 lfDistanceToFinishOpponentRatio = -(lfPlayerDistanceToFinish / KF_CLOSE_TO_FINISH_RAMP_DISTANCE) + 1.0f;   // a sum in PS3 :198; * 0.0005, 0x82029250
             liAllowedOpponentCount += static_cast<s32>(static_cast<f32>(miMaxOpponentCount + 1)
                                                          * lfDistanceToFinishOpponentRatio);
         }

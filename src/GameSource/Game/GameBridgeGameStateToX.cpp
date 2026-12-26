@@ -3036,7 +3036,7 @@ namespace BrnGame
             case BrnGameState::HUDMessageLogic::E_HUD_MESSAGE_STUNT_RUN_VICTORY:
             {
                 GuiNetworkStuntRunVictoryEvent lEvent;
-                const BrnGameState::HUDMessageLogic::StuntRunTeamMessage* lpVictoryAction = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunTeamMessage*>(lpAction);
+                const BrnGameState::HUDMessageLogic::StuntRunVictoryMessage* lpVictoryAction = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunVictoryMessage*>(lpAction);
                 CGS_ASSERT_AT(lpVictoryAction != 0, "lpVictoryAction", CGS_ARTIST_FILE, 3810);
                 lEvent.mbIsLocalPlayer = lpVictoryAction->miTeam;
                 lEvent.mPlayerId = lpVictoryAction->mNetworkPlayerID;
@@ -3049,7 +3049,7 @@ namespace BrnGame
             case BrnGameState::HUDMessageLogic::E_HUD_MESSAGE_STUNT_RUN_ELIMINATION:
             {
                 GuiNetworkStuntRunEliminationEvent lEvent;
-                const BrnGameState::HUDMessageLogic::StuntRunTeamMessage* lpEliminationAction = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunTeamMessage*>(lpAction);
+                const BrnGameState::HUDMessageLogic::StuntRunEliminationMessage* lpEliminationAction = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunEliminationMessage*>(lpAction);
                 CGS_ASSERT_AT(lpEliminationAction != 0, "lpEliminationAction", CGS_ARTIST_FILE, 3829);
                 lEvent.mbIsLocalPlayer = lpEliminationAction->miTeam;
                 lEvent.mPlayerId = lpEliminationAction->mNetworkPlayerID;
@@ -3062,7 +3062,7 @@ namespace BrnGame
             case BrnGameState::HUDMessageLogic::E_HUD_MESSAGE_STUNT_RUN_LEADING:
             {
                 GuiNetworkStuntRunLeadingEvent lEvent;
-                const BrnGameState::HUDMessageLogic::StuntRunTeamMessage* lpLeadingAction = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunTeamMessage*>(lpAction);
+                const BrnGameState::HUDMessageLogic::StuntRunLeadingMessage* lpLeadingAction = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunLeadingMessage*>(lpAction);
                 CGS_ASSERT_AT(lpLeadingAction != 0, "lpLeadingAction", CGS_ARTIST_FILE, 3848);
                 lEvent.mbIsLocalPlayer = lpLeadingAction->miTeam;
                 lEvent.mPlayerId = lpLeadingAction->mNetworkPlayerID;

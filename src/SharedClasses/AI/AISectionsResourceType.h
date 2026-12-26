@@ -135,6 +135,9 @@ struct AISection
     // DWARF AISectionsData.h:308 (body :1094), header-inline without an assert: ResetOnTrackManager::ComputeAISectionWidth 0x82778250 expands it.
     ::Vector2 GetCorner(s32 liCornerIndex) const
     {
+        CGS_ASSERT_AT(liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES, "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES",
+                      CGS_ARTIST_AISECTIONSDATA_H_FILE, 1093);
+
         return ::Vector2(mpaCorners[liCornerIndex].x, mpaCorners[liCornerIndex].y);
     }
 

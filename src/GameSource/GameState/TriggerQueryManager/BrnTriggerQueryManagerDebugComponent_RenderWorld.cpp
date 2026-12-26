@@ -1,5 +1,4 @@
 #include "GameSource/GameState/TriggerQueryManager/BrnTriggerQueryManagerDebugComponent.h"
-#define CGS_ARTIST_FILE "..\\..\\..\\SharedClasses\\Trigger/BrnTriggerData.h"
 #include "GameSource/GameState/TriggerQueryManager/BrnTriggerQueryManager.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
@@ -11,211 +10,143 @@
 #include "SharedClasses/Trigger/BrnSpawnLocation.h"
 #include "SharedClasses/Trigger/BrnTriggerBase.h"
 #include "SharedClasses/Trigger/BrnTriggerData.h"
-#include <xtl.h>
-
-namespace
-{
-    f32 DistanceSquared(const rw::math::vpu::Vector3& lrPoint,
-                        const rw::math::vpu::Vector3& lrOrigin)
-    {
-        const f32 lfX = lrPoint.GetX().GetFloat() - lrOrigin.GetX().GetFloat();
-        const f32 lfY = lrPoint.GetY().GetFloat() - lrOrigin.GetY().GetFloat();
-        const f32 lfZ = lrPoint.GetZ().GetFloat() - lrOrigin.GetZ().GetFloat();
-        // ARTIST RenderWorld uses vmsum3fp128 for each squared-distance test: the three
-        // products are accumulated in one rounded result rather than three scalar additions.
-        return static_cast<f32>(static_cast<f64>(lfX) * lfX +
-                                static_cast<f64>(lfY) * lfY +
-                                static_cast<f64>(lfZ) * lfZ);
-    }
-
-    rw::math::vpu::Vector3 AddScaledDirection(const rw::math::vpu::Vector3& lrPosition,
-                                             const rw::math::vpu::Vector3& lrDirection,
-                                             f32 lfScale)
-    {
-        return rw::math::vpu::Vector3(__vmaddfp(
-            lrDirection.GetVector(), XMVectorReplicate(lfScale), lrPosition.GetVector()));
-    }
-}
 
 namespace BrnGameState
 {
-    // X360 0x82364E10. Draw the selected track trigger regions and the optional roaming,
-    // spawn, and landmark start-position markers. The registered fields are read in the same
-    // groups and order as the console body; all data access is through the named trigger and
-    // manager members.
-    void TriggerQueryManagerDebugComponent::RenderWorld(
-        CgsDev::Debug3DImmediateRender* lpRender)
-    {
-        const f32 lfClipDistanceSquared = mfClipDistance * mfClipDistance;
-        const f32 lfTextClipDistanceSquared = mfTextClipDistance * mfTextClipDistance;
+    // DWARF BrnTriggerQueryManagerDebugComponent.cpp:4..25; ARTIST holds the eight words at 0x82CDBD98..0x82CDBDB4.
+    const rw::RGBA K_LANDMARK_COLOUR(255, 255, 0, 255);          // 0x82CDBD98
+    const rw::RGBA K_FINISH_LINE_COLOUR(255, 127, 0, 255);       // 0x82CDBD9C
+    const rw::RGBA K_STUNT_WAYPOINT_COLOUR(255, 0, 255, 255);    // 0x82CDBDA0
+    const rw::RGBA K_GENERIC_REGION_COLOUR(0, 0, 255, 255);      // 0x82CDBDA4
+    const rw::RGBA K_VFXBOX_REGION_COLOUR(0, 255, 0, 255);       // 0x82CDBDA8
+    const rw::RGBA K_BLACKSPOT_COLOUR(64, 64, 64, 255);          // 0x82CDBDAC
+    const rw::RGBA K_INACTIVE_COLOUR(64, 64, 64, 255);           // 0x82CDBDB0
+    const rw::RGBA K_HIT_COLOUR(255, 0, 0, 255);                 // 0x82CDBDB4
 
+    // ARTIST 0x82364E10, DWARF cpp:188. Draws the selected trigger regions, then the optional roaming locations, spawn
+    // locations and landmark starting grids.
+    void TriggerQueryManagerDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay)
+    {
         if (mbRenderTriggerRegions)
         {
-            const s32 liRegionCount = mpTriggerData->GetRegionCount();
-            CgsDev::SimpleStrStream lTextStream;
+            s32 liTriggerRegionIndex;
 
-            for (s32 liRegionIndex = 0; liRegionIndex < liRegionCount; ++liRegionIndex)
+            for (liTriggerRegionIndex = 0; liTriggerRegionIndex < mpTriggerData->GetRegionCount(); ++liTriggerRegionIndex)
             {
-                const BrnTrigger::TriggerRegion* lpRegion =
-                    mpTriggerData->GetRegion(liRegionIndex);
-                const BrnTrigger::BoxRegion* lpBox = lpRegion->GetBoxRegion();
-                const BrnTrigger::TriggerRegion::Type leRegionType = lpRegion->GetType();
-                const rw::math::vpu::Vector3 lPosition = lpBox->GetPosition();
-                const rw::math::vpu::Vector3 lDimensions = lpBox->GetDimensions();
-                if (DistanceSquared(lPosition, lpRender->GetCameraPosition()) < lfClipDistanceSquared)
+                rw::RGBA                         lColour;
+                const BrnTrigger::TriggerRegion* lpTriggerRegion     = mpTriggerData->GetRegion(liTriggerRegionIndex);
+                const BrnTrigger::BoxRegion*     lpBoxRegion         = lpTriggerRegion->GetBoxRegion();
+                Vector3                          lBoxCenter          = lpBoxRegion->GetPosition();
+                Vector3                          lBoxHalfSize        = lpBoxRegion->GetDimensions() * 0.5f;
+                char                             lacTriggerBuffer[512];
+                CgsDev::StrStream                lStrStream(lacTriggerBuffer, sizeof(lacTriggerBuffer));
+                BrnTrigger::TriggerRegion::Type  leTriggerType       = lpTriggerRegion->GetType();
+                BrnTrigger::GenericRegion::Type  leGenericRegionType = BrnTrigger::GenericRegion::E_TYPE_COUNT;
+
+                if (leTriggerType == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
                 {
-                    const s32 liRegionType = static_cast<s32>(leRegionType);
-                    if (miTriggerType == BrnTrigger::TriggerRegion::E_TYPE_COUNT ||
-                        miTriggerType == liRegionType)
+                    leGenericRegionType = static_cast<const BrnTrigger::GenericRegion*>(lpTriggerRegion)->GetType();
+                }
+
+                if (rw::math::vpu::MagnitudeSquared(lBoxCenter - lpDisplay->GetCameraPosition()) < mfClipDistance * mfClipDistance)
+                {
+                    bool lbTriggerMatchesFilter = miTriggerType == BrnTrigger::TriggerRegion::E_TYPE_COUNT ||
+                                                  miTriggerType == leTriggerType;
+                    bool lbGenericRegionMatchesFilter = miGenericRegionType == BrnTrigger::GenericRegion::E_TYPE_COUNT ||
+                                                        miGenericRegionType == leGenericRegionType;
+
+                    if (lbTriggerMatchesFilter &&
+                        (leTriggerType != BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION || lbGenericRegionMatchesFilter))
                     {
-                        const BrnTrigger::GenericRegion* lpGenericRegion = 0;
-                        s32 liGenericRegionType = BrnTrigger::GenericRegion::E_TYPE_COUNT;
-                        if (leRegionType == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
+                        bool lbOverrideHit = false;
+
+                        switch (leTriggerType)
                         {
-                            lpGenericRegion =
-                                static_cast<const BrnTrigger::GenericRegion*>(lpRegion);
-                            liGenericRegionType = static_cast<s32>(lpGenericRegion->GetType());
+                        case BrnTrigger::TriggerRegion::E_TYPE_LANDMARK:
+                        {
+                            const BrnTrigger::Landmark* lpLandmark = static_cast<const BrnTrigger::Landmark*>(lpTriggerRegion);
+                            lColour = K_LANDMARK_COLOUR;
+                            lStrStream << "Landmark (" << static_cast<s32>(lpLandmark->GetDesignIndex()) << ")";
+                            break;
                         }
 
-                        if (leRegionType != BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION ||
-                            miGenericRegionType == BrnTrigger::GenericRegion::E_TYPE_COUNT ||
-                            miGenericRegionType == liGenericRegionType)
+                        case BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION:
                         {
-                            // Raw ARTIST words (big-endian): 82CDBD98=FF00FFFF (landmark),
-                            // 82CDBDAC=FF404040 (blackspot), 82CDBDA4=FFFF0000 (generic),
-                            // 82CDBDA8=FF00FF00 (VFX), 82CDBDB4=FF0000FF (highlight), and
-                            // 82CDBDB0=FF404040 (inactive generic). rw::RGBA stores
-                            // AABBGGRR, so these are the same packed values on the PC target.
-                            rw::RGBA lColour(0, 0, 255, 255);
-                            bool lbHighlightedGroup = false;
-                            lTextStream.Reset();
+                            const BrnTrigger::GenericRegion* lpGenericRegion =
+                                static_cast<const BrnTrigger::GenericRegion*>(lpTriggerRegion);
+                            lColour = K_GENERIC_REGION_COLOUR;
+                            lStrStream << lpGenericRegion->GetTypeName();
 
-                            switch (leRegionType)
+                            if (lpGenericRegion->GetType() == BrnTrigger::GenericRegion::E_TYPE_SIGNATURE_TAKEDOWN ||
+                                lpGenericRegion->GetType() == BrnTrigger::GenericRegion::E_TYPE_JUMP ||
+                                lpGenericRegion->GetType() == BrnTrigger::GenericRegion::E_TYPE_ROAD_LIMIT)
                             {
-                            case BrnTrigger::TriggerRegion::E_TYPE_LANDMARK:
-                            {
-                                const BrnTrigger::Landmark* lpLandmark =
-                                    static_cast<const BrnTrigger::Landmark*>(lpRegion);
-                                lColour = rw::RGBA(255, 255, 0, 255);
-                                lTextStream << "Landmark (";
-                                lTextStream << static_cast<s32>(lpLandmark->GetDesignIndex());
-                                lTextStream << ")";
-                                break;
-                            }
-                            case BrnTrigger::TriggerRegion::E_TYPE_BLACKSPOT:
-                                lColour = rw::RGBA(64, 64, 64, 255);
-                                lTextStream << "Blackspot";
-                                break;
-                            case BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION:
-                            {
-                                lColour = rw::RGBA(0, 0, 255, 255);
-                                const char* lpcTypeName = lpGenericRegion->GetTypeName();
-                                if (lpcTypeName == 0)
-                                    lpcTypeName = "<NULLSTRING>";
-                                lTextStream << lpcTypeName;
+                                CgsID lGroupID = lpGenericRegion->GetGroupId();
 
-                                const BrnTrigger::GenericRegion::Type leGenericType =
-                                    lpGenericRegion->GetType();
-                                if (leGenericType == BrnTrigger::GenericRegion::E_TYPE_SIGNATURE_TAKEDOWN ||
-                                    leGenericType == BrnTrigger::GenericRegion::E_TYPE_JUMP ||
-                                    leGenericType == BrnTrigger::GenericRegion::E_TYPE_ROAD_LIMIT)
+                                if (lGroupID != lpGenericRegion->GetId() &&
+                                    (mpTriggerQueryManager->mPlayerSigTakedownGroupID == lGroupID ||
+                                     mpTriggerQueryManager->mPlayerSuperJumpGroupID == lGroupID ||
+                                     mpTriggerQueryManager->mPlayerRoadLimitGroupID == lGroupID))
                                 {
-                                    CgsID lGroupId = lpGenericRegion->GetGroupId();
-                                    if (lGroupId == 0)
-                                        lGroupId = lpRegion->GetId();
-
-                                    if (lpGenericRegion->GetGroupId() != 0 &&
-                                        lGroupId != lpRegion->GetId())
-                                    {
-                                        lbHighlightedGroup =
-                                            lGroupId == mpTriggerQueryManager->mPlayerSigTakedownGroupID ||
-                                            lGroupId == mpTriggerQueryManager->mPlayerSuperJumpGroupID ||
-                                            lGroupId == mpTriggerQueryManager->mPlayerRoadLimitGroupID;
-                                    }
-
-                                    if (lGroupId == 0)
-                                    {
-                                        CgsDev::Assert::BeginAssert();
-                                        CgsDev::Assert::FireAssert(
-                                            "lGroupID != 0",
-                                            CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/TriggerQueryManager/BrnTriggerQueryManagerDebugComponent.cpp",
-                                            260));
-                                        CgsDev::Assert::EndAssert();
-                                    }
-
-                                    lTextStream << " (";
-                                    lTextStream << static_cast<s32>(lGroupId);
-                                    lTextStream << ")";
+                                    lbOverrideHit = true;
                                 }
-                                break;
-                            }
-                            case BrnTrigger::TriggerRegion::E_TYPE_VFXBOX_REGION:
-                                lColour = rw::RGBA(0, 255, 0, 255);
-                                lTextStream << "VFXBoxRegion";
-                                break;
-                            default:
-                                lTextStream << "Unknown";
-                                break;
-                            }
 
-                            const u16 luRegionIndex = static_cast<u16>(liRegionIndex);
-                            bool lbHighlighted = lbHighlightedGroup;
-                            if (!lbHighlighted)
+                                CGS_ASSERT_AT(lGroupID != 0, "lGroupID != 0",
+                                              "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/TriggerQueryManager/BrnTriggerQueryManagerDebugComponent.cpp",
+                                              260);
+                                lStrStream << " (" << lGroupID << ")";
+                            }
+                            break;
+                        }
+
+                        case BrnTrigger::TriggerRegion::E_TYPE_BLACKSPOT:
+                            lColour = K_BLACKSPOT_COLOUR;
+                            lStrStream << "Blackspot";
+                            break;
+
+                        case BrnTrigger::TriggerRegion::E_TYPE_VFXBOX_REGION:
+                            lColour = K_VFXBOX_REGION_COLOUR;
+                            lStrStream << "VFXBoxRegion";
+                            break;
+
+                        default:
+                            lColour = K_GENERIC_REGION_COLOUR;
+                            lStrStream << "Unknown";
+                            break;
+                        }
+
+                        if (lbOverrideHit ||
+                            mpTriggerQueryManager->maLastFrameTriggers.FindFirstInstanceOf(static_cast<u16>(liTriggerRegionIndex)) <
+                                mpTriggerQueryManager->maLastFrameTriggers.GetLength())
+                        {
+                            lColour = K_HIT_COLOUR;
+                        }
+                        else if (lpTriggerRegion->GetType() == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION &&
+                                 mpTriggerQueryManager->maActiveTriggers.FindFirstInstanceOf(static_cast<u16>(liTriggerRegionIndex)) >=
+                                     mpTriggerQueryManager->maActiveTriggers.GetLength())
+                        {
+                            lColour = K_INACTIVE_COLOUR;
+                        }
+
+                        lColour.SetAlpha(255);
+                        lpDisplay->DrawBox(lBoxHalfSize, -lBoxHalfSize, lpBoxRegion->ComputeTransform(), lColour);
+                        lColour.SetAlpha(64);
+                        lpDisplay->DrawSolidBox(lBoxHalfSize, -lBoxHalfSize, lpBoxRegion->ComputeTransform(), lColour);
+
+                        if (mbRenderAxis)
+                        {
+                            lpDisplay->DrawAxis(lpBoxRegion->ComputeTransform());
+                        }
+
+                        if (mbRenderInfoText &&
+                            rw::math::vpu::MagnitudeSquared(lBoxCenter - lpDisplay->GetCameraPosition()) <
+                                mfTextClipDistance * mfTextClipDistance)
+                        {
+                            if (mbRenderTriggerIds)
                             {
-                                const u32 luPreviousFrameIndex =
-                                    mpTriggerQueryManager->maLastFrameTriggers.FindFirstInstanceOf(
-                                        luRegionIndex);
-                                lbHighlighted = luPreviousFrameIndex <
-                                    mpTriggerQueryManager->maLastFrameTriggers.GetLength();
+                                lStrStream << " (" << liTriggerRegionIndex << ",  " << lpTriggerRegion->GetId() << ")";
                             }
-                            if (lbHighlighted)
-                            {
-                                lColour = rw::RGBA(255, 0, 0, 255);
-                            }
-                            else if (leRegionType == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
-                            {
-                                const u32 luActiveIndex =
-                                    mpTriggerQueryManager->maActiveTriggers.FindFirstInstanceOf(
-                                        luRegionIndex);
-                                // ARTIST82365250 skips dark gray on an active-list hit.
-                                if (luActiveIndex >=
-                                    mpTriggerQueryManager->maActiveTriggers.GetLength())
-                                {
-                                    lColour = rw::RGBA(64, 64, 64, 255);
-                                }
-                            }
-
-                            const f32 lfHalfX = lDimensions.GetX().GetFloat() * 0.5f;
-                            const f32 lfHalfY = lDimensions.GetY().GetFloat() * 0.5f;
-                            const f32 lfHalfZ = lDimensions.GetZ().GetFloat() * 0.5f;
-                            const rw::math::vpu::Vector3 lHalfDimensions(
-                                lfHalfX, lfHalfY, lfHalfZ);
-                            const rw::math::vpu::Vector3 lMin(
-                                -lfHalfX, -lfHalfY, -lfHalfZ);
-                            const rw::math::vpu::Vector3 lMax = lHalfDimensions;
-
-                            lpRender->DrawBox(lMin, lMax, lpBox->ComputeTransform(), lColour);
-
-                            rw::RGBA lSolidColour;
-                            lSolidColour.m_rgba = (lColour.m_rgba & 0x00FFFFFFu) | 0x40000000u;
-                            lpRender->DrawSolidBox(lMin, lMax, lpBox->ComputeTransform(), lSolidColour);
-
-                            if (mbRenderAxis)
-                                lpRender->DrawAxis(lpBox->ComputeTransform());
-
-                            if (mbRenderInfoText &&
-                                DistanceSquared(lPosition, lpRender->GetCameraPosition()) < lfTextClipDistanceSquared)
-                            {
-                                if (mbRenderTriggerIds)
-                                {
-                                    lTextStream << " (";
-                                    lTextStream << liRegionIndex;
-                                    lTextStream << ",  ";
-                                    lTextStream << static_cast<s32>(lpRegion->GetId());
-                                    lTextStream << ")";
-                                }
-                                lpRender->DrawText(lPosition, lTextStream.GetBuffer(), 12.0f);
-                            }
+                            lpDisplay->DrawText(lBoxCenter, lStrStream.GetBuffer(), 12.0f);          // 0x8202AF1C
                         }
                     }
                 }
@@ -224,104 +155,69 @@ namespace BrnGameState
 
         if (mbRenderRoamingLocations)
         {
-            const s32 liRoamingLocationCount = mpTriggerData->GetRoamingLocationCount();
-            for (s32 liRoamingLocationIndex = 0;
-                 liRoamingLocationIndex < liRoamingLocationCount;
-                 ++liRoamingLocationIndex)
-            {
-                if (liRoamingLocationIndex >= mpTriggerData->GetRoamingLocationCount())
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "liRoamingLocationIndex < miRoamingLocationCount",
-                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                        569));
-                    CgsDev::Assert::EndAssert();
-                }
+            s32 liRoamingLocationIndex;
 
-                const BrnTrigger::RoamingLocation* lpLocation =
-                    mpTriggerData->GetRoamingLocationUnchecked(liRoamingLocationIndex);
-                const rw::math::vpu::Vector3 lPosition = lpLocation->GetPosition();
-                if (DistanceSquared(lPosition, lpRender->GetCameraPosition()) < lfClipDistanceSquared)
+            for (liRoamingLocationIndex = 0; liRoamingLocationIndex < mpTriggerData->GetRoamingLocationCount(); ++liRoamingLocationIndex)
+            {
+                Vector3 lPosition = mpTriggerData->GetRoamingLocation(liRoamingLocationIndex)->GetPosition();
+
+                if (rw::math::vpu::MagnitudeSquared(lPosition - lpDisplay->GetCameraPosition()) < mfClipDistance * mfClipDistance)
                 {
-                    // ARTIST holds 0xFF0000FF in r23 for roaming spheres.
-                    lpRender->DrawSphere(lPosition, 5.0f, rw::RGBA(255, 0, 0, 255));
+                    lpDisplay->DrawSphere(lPosition, 5.0f, rw::RGBA(255, 0, 0, 255));     // 0x8200426C
                 }
             }
         }
 
         if (mbRenderSpawnLocations)
         {
-            const s32 liSpawnLocationCount = mpTriggerData->GetSpawnLocationCount();
-            for (s32 liSpawnLocationIndex = 0;
-                 liSpawnLocationIndex < liSpawnLocationCount;
-                 ++liSpawnLocationIndex)
-            {
-                if (liSpawnLocationIndex >= mpTriggerData->GetSpawnLocationCount())
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "liSpawnLocationIndex < miSpawnLocationCount",
-                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                        585));
-                    CgsDev::Assert::EndAssert();
-                }
+            s32 liSpawnLocationIndex;
 
-                const BrnTrigger::SpawnLocation* lpLocation =
-                    mpTriggerData->GetSpawnLocationUnchecked(liSpawnLocationIndex);
-                const rw::math::vpu::Vector3 lPosition = lpLocation->mPosition;
-                if (DistanceSquared(lPosition, lpRender->GetCameraPosition()) < lfClipDistanceSquared)
+            for (liSpawnLocationIndex = 0; liSpawnLocationIndex < mpTriggerData->GetSpawnLocationCount(); ++liSpawnLocationIndex)
+            {
+                const BrnTrigger::SpawnLocation* lpSpawnLocation = mpTriggerData->GetSpawnLocation(liSpawnLocationIndex);
+                Vector3                          lPosition       = lpSpawnLocation->GetPosition();
+                Vector3                          lDirection      = lpSpawnLocation->GetDirection();
+
+                if (rw::math::vpu::MagnitudeSquared(lPosition - lpDisplay->GetCameraPosition()) < mfClipDistance * mfClipDistance)
                 {
-                    // ARTIST uses 0xFF00FF00 for the spawn sphere, then -16776961
-                    // (0xFF0000FF) for its direction arrow.
-                    const rw::RGBA lColour(0, 255, 0, 255);
-                    lpRender->DrawSphere(lPosition, 5.0f, lColour);
-                    lpRender->DrawArrow(
-                        lPosition,
-                        AddScaledDirection(lPosition, lpLocation->mDirection, 5.0f),
-                        rw::RGBA(255, 0, 0, 255));
+                    lpDisplay->DrawSphere(lPosition, 5.0f, rw::RGBA(0, 255, 0, 255));     // 0x8200426C
+                    lpDisplay->DrawArrow(lPosition, lPosition + lDirection * 5.0f, rw::RGBA(255, 0, 0, 255));   // 0x8200426C
                 }
             }
         }
 
         if (mbRenderStartPositions)
         {
-            const s32 liRegionCount = mpTriggerData->GetRegionCount();
-            for (s32 liRegionIndex = 0; liRegionIndex < liRegionCount; ++liRegionIndex)
-            {
-                const BrnTrigger::TriggerRegion* lpRegion =
-                    mpTriggerData->GetRegion(liRegionIndex);
-                const BrnTrigger::BoxRegion* lpBox = lpRegion->GetBoxRegion();
-                if (!(DistanceSquared(lpBox->GetPosition(), lpRender->GetCameraPosition()) < lfClipDistanceSquared))
-                    continue;
-                if (lpRegion->GetType() != BrnTrigger::TriggerRegion::E_TYPE_LANDMARK)
-                    continue;
+            s32 liTriggerRegionIndex;
 
-                const BrnTrigger::Landmark* lpLandmark =
-                    static_cast<const BrnTrigger::Landmark*>(lpRegion);
-                for (s32 liStartingGrid = 0;
-                     liStartingGrid < lpLandmark->GetStartingGridCount();
-                     ++liStartingGrid)
+            for (liTriggerRegionIndex = 0; liTriggerRegionIndex < mpTriggerData->GetRegionCount(); ++liTriggerRegionIndex)
+            {
+                const BrnTrigger::TriggerRegion* lpTriggerRegion = mpTriggerData->GetRegion(liTriggerRegionIndex);
+                const BrnTrigger::BoxRegion*     lpBoxRegion     = lpTriggerRegion->GetBoxRegion();
+
+                if (rw::math::vpu::MagnitudeSquared(lpBoxRegion->GetPosition() - lpDisplay->GetCameraPosition()) <
+                        mfClipDistance * mfClipDistance &&
+                    lpTriggerRegion->GetType() == BrnTrigger::TriggerRegion::E_TYPE_LANDMARK)
                 {
-                    const BrnTrigger::StartingGrid* lpStartingGrid =
-                        lpLandmark->GetStartingGrid(liStartingGrid);
-                    for (s32 liStartPosition = 0;
-                         liStartPosition < BrnTrigger::StartingGrid::KI_STARTING_POINT_COUNT;
-                         ++liStartPosition)
+                    const BrnTrigger::Landmark* lpLandmark = static_cast<const BrnTrigger::Landmark*>(lpTriggerRegion);
+                    s32                         liStartingGridIndex;
+
+                    for (liStartingGridIndex = 0; liStartingGridIndex < lpLandmark->GetStartingGridCount(); ++liStartingGridIndex)
                     {
-                        const rw::math::vpu::Vector3 lPosition =
-                            lpStartingGrid->GetPosition(liStartPosition);
-                        const rw::math::vpu::Vector3 lDirection =
-                            lpStartingGrid->GetDirection(liStartPosition);
-                        lpRender->DrawArrow(
-                            lPosition,
-                            AddScaledDirection(lPosition, lDirection, 5.0f),
-                            rw::RGBA(255, 255, 255, 255));
+                        const BrnTrigger::StartingGrid* lpStartingGrid = lpLandmark->GetStartingGrid(liStartingGridIndex);
+                        s32                             liStartingPointIndex;
+
+                        for (liStartingPointIndex = 0; liStartingPointIndex < BrnTrigger::StartingGrid::KI_STARTING_POINT_COUNT;
+                             ++liStartingPointIndex)
+                        {
+                            Vector3 lPosition = lpStartingGrid->GetPosition(liStartingPointIndex);
+                            Vector3 lRotation = lpStartingGrid->GetDirection(liStartingPointIndex);
+
+                            lpDisplay->DrawArrow(lPosition, lPosition + lRotation * 5.0f, rw::RGBA(255, 255, 255, 255));   // 0x8200426C
+                        }
                     }
                 }
             }
         }
     }
 }
-
-#undef CGS_ARTIST_FILE

@@ -258,7 +258,7 @@ public:
     // nothing in the tree installs, plus three unmodelled Profile fields in the +118000
     // region. Posting the action with a fabricated percentage would put a wrong
     // "game complete" onto the game-action queue. See report_r2_deps.md.
-    void SendGameCompletionResults( CgsModule::VariableEventQueue<13312, 16>* lpGameActionQueue );
+    void SendGameCompletionResults( BrnGameState::GameStateModuleIO::GameActionQueue* lpGameActionQueue );
 
     // ------------------------------------------------------------------------
     // ADDITIVE GROW (declare-only) for the BrnStuntManager TU.

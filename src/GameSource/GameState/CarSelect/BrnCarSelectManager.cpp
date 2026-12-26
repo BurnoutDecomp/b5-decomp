@@ -1039,9 +1039,7 @@ void CarSelectManager::UpdateCarColour(CgsID lCarId, GameStateModuleIO::GameActi
                                                  lChangeCarColourAction.muPaletteIndex);
     // The typed AddGameAction spelling here loses two standalone exact functions that inline this one
     // (UpdateUnlockState 0x82398920, TeleportCurrentVehicle 0x82392EF0), so the post stays AddEvent.
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lChangeCarColourAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECT_CHANGE_COLOUR,
-                            static_cast<s32>(sizeof(lChangeCarColourAction)));
+    lpActionQueue->AddGameAction(lChangeCarColourAction);
 }
 
 // ============================================================================

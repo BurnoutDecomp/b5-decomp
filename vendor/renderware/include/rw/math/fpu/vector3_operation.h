@@ -51,6 +51,13 @@ namespace fpu
 
     // vector3_operation.h:99 -- the scaled lanes (ARTIST TriangleCollisionDebugComponent::TestPolySoupBoxCollision 0x828C0400..0x828C0408).
     template <class T>
+    inline Vector3Template<T>& operator*=(Vector3Template<T>& vec, const T& scalar)
+    {
+        vec.Set(vec.X() * scalar, vec.Y() * scalar, vec.Z() * scalar);
+        return vec;
+    }
+
+    template <class T>
     inline Vector3Template<T> operator*(const Vector3Template<T>& vec, const T& scalar)
     {
         Vector3Template<T> r(vec.X() * scalar, vec.Y() * scalar, vec.Z() * scalar);

@@ -14,6 +14,7 @@
 #include "GameSource/GameState/BrnGameStateModule.h"
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"
 #include "rw/math/fpu/vector3_operation.h"                           // operator- / Magnitude / Normalize / Cross
+#include "rw/math/fpu/vector2_operation.h"
 #include "rw/math/fpu/trig.h"                                        // ASin
 #include "GameSource/GameState/BrnGameStateModuleIO.h"                       // OutputBuffer::GetResourceRequestInterface
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"          // RequestInterface<N>::AcquireResource (header-inline; ARTIST inlines it into LoadDistrictMap)
@@ -1551,212 +1552,172 @@ namespace BrnGameState
         GameStateModuleIO::OutputBuffer* lpOutput,
         BrnAI::AIModuleIO::AICarOutputInterface* lpLastAICarOutputInterface,
         f32 lfSimTimeStep,
-        u16 luSectionIndex,
-        bool lbInRace )
+        u16 luStartAISectionIndex,
+        bool lbSendResults )
     {
-        const BrnAI::AISection* lpSection = mpAISectionData.operator->()->GetAISection( luSectionIndex );
+        typedef rw::math::fpu::Vector3Template<f32> RoadVector3;
+        typedef rw::math::fpu::Vector2Template<f32> SectionVector2;
 
-        const Vector3 lPlayerAt = lpActiveRaceCarInterface->GetPlayerDirection();
-        const f32 lfPlayerDirX = lPlayerAt.mV.x;
-        const f32 lfPlayerDirY = lPlayerAt.mV.y;
-        const f32 lfPlayerDirZ = lPlayerAt.mV.z;
+        // DWARF BrnGameStateStreetManager.cpp:654..676.
+        const BrnAI::AISection* lpCurrentSection;
+        const BrnAI::AISection* lpStartSection = mpAISectionData->GetAISection( luStartAISectionIndex );
+        RoadVector3 lPlayerAt( lpActiveRaceCarInterface->GetPlayerDirection() );
+        RoadVector3 lPlayerPos( lpActiveRaceCarInterface->GetPlayerPosition() );
+        RoadVector3 lPlayerRight;
+        RoadVector3 lSectionEntryPos;
+        RoadVector3 lSectionEntryDir;
 
-        const Vector3 lPlayerPos = lpActiveRaceCarInterface->GetPlayerPosition();
-        const f32 lfPlayerPosX = lPlayerPos.mV.x;
-        const f32 lfPlayerPosY = lPlayerPos.mV.y;
-        const f32 lfPlayerPosZ = lPlayerPos.mV.z;
+        SectionVector2 lCornerPos1;
+        SectionVector2 lCornerPos2;
+        SectionVector2 lExitEdgeStart;
+        SectionVector2 lExitEdgeEnd;
+        SectionVector2 lSectionEntryPos2D;
+        SectionVector2 lPerp2D;
 
-        u16 luBestPortalSectionIndex = 0x7FFF;
-        f32 lfBestPortalDot = 0.0f;
-        f32 lfBestPortalX = 0.0f;
-        f32 lfBestPortalY = 0.0f;
-        f32 lfBestPortalZ = 0.0f;
+        f32 lfMaxForwardness = 0.0f;
+        s32 liPortalIndex;
+        s32 liCornerIndex;
+
+        f32 lfStickyTime;
+        f32 lfMaxDot;
+
+        u16 luFirstSectionIndex = 0x7FFF;
 
         ClearSectionWalkingData();
+        lSectionEntryPos.SetZero();
+        lSectionEntryDir.SetZero();
+        PushSectionIndex( luStartAISectionIndex );
 
-        PushSectionIndex( luSectionIndex );
-
-        if ( lpSection->mu8NumPortals != 0 )
+        // The portal most in front of the player leads to the first section of the walk.
+        for ( liPortalIndex = 0; liPortalIndex < lpStartSection->GetPortalCount(); ++liPortalIndex )
         {
-            for ( s32 liPortalIndex = 0; liPortalIndex < lpSection->mu8NumPortals; ++liPortalIndex )
+            // DWARF :693..:697.
+            const BrnAI::Portal* lpPortal = lpStartSection->GetPortal( static_cast<u8>( liPortalIndex ) );
+            const BrnAI::AISection* lpLinkSection = mpAISectionData->GetAISection( lpPortal->GetLinkSectionIndex() );
+
+            if ( !lpLinkSection->IsUnsuitableForRoadSigns() )
             {
-                const BrnAI::Portal* lpPortal = lpSection->GetPortal( static_cast<u8>( liPortalIndex ) );
-                const u16 luLinkSectionIndex = lpPortal->GetLinkSectionIndex();
+                RoadVector3 lPortalPos( lpPortal->GetPosition() );
+                RoadVector3 lPlayerToPortalVec;
+                f32 lfForwardNess;
 
-                const BrnAI::AISectionsData* lpSectionsData = mpAISectionData.operator->();
-                CGS_ASSERT_AT( luLinkSectionIndex < lpSectionsData->muNumSections, "luSectionIndex < muNumSections",
-                               "..\\..\\..\\SharedClasses\\AI/AISectionsData.h", 1201 /* ARTIST 0x8234EA0C */ );
+                lPlayerToPortalVec = rw::math::fpu::Normalize( lPortalPos - lPlayerPos );
+                lfForwardNess = rw::math::fpu::Dot( lPlayerToPortalVec, lPlayerAt );
 
-                const u8 lu8LinkFlags = lpSectionsData->mpaSections[luLinkSectionIndex].mx8Flags;
-                bool lbSkipPortal = false;
-                if ( ( lu8LinkFlags & 1 ) || ( lu8LinkFlags & 0x40 ) || ( lu8LinkFlags & 4 ) || ( lu8LinkFlags & 0x20 ) )
-                    lbSkipPortal = true;
-
-                if ( !lbSkipPortal )
+                if ( lfForwardNess > lfMaxForwardness )
                 {
-                    const f32 lfPortalX = lpPortal->GetPositionX();
-                    const f32 lfPortalY = lpPortal->GetPositionY();
-                    const f32 lfPortalZ = lpPortal->GetPositionZ();
-
-                    const f32 lfDeltaX = lfPortalX - lfPlayerPosX;
-                    const f32 lfDeltaY = lfPortalY - lfPlayerPosY;
-                    const f32 lfDeltaZ = lfPortalZ - lfPlayerPosZ;
-                    const f32 lfInvLen = 1.0f / sqrtf( lfDeltaY * lfDeltaY
-                                                     + lfDeltaX * lfDeltaX
-                                                     + lfDeltaZ * lfDeltaZ );
-                    const f32 lfDot = lfDeltaX * lfInvLen * lfPlayerDirX
-                                    + lfDeltaY * lfInvLen * lfPlayerDirY
-                                    + lfDeltaZ * lfInvLen * lfPlayerDirZ;
-
-                    if ( lfDot > lfBestPortalDot )
-                    {
-                        luBestPortalSectionIndex = lpPortal->GetLinkSectionIndex();
-                        lfBestPortalDot = lfDot;
-                        lfBestPortalX = lfPortalX;
-                        lfBestPortalY = lfPortalY;
-                        lfBestPortalZ = lfPortalZ;
-                    }
+                    lfMaxForwardness = lfForwardNess;
+                    luFirstSectionIndex = lpPortal->GetLinkSectionIndex();
+                    lSectionEntryPos = lPortalPos;
                 }
             }
         }
 
-        if ( luBestPortalSectionIndex != 0x7FFF )
+        if ( luFirstSectionIndex != 0x7FFF )
         {
-            const BrnAI::AISectionsData* lpSectionsData = mpAISectionData.operator->();
-            CGS_ASSERT_AT( luBestPortalSectionIndex < lpSectionsData->muNumSections, "luSectionIndex < muNumSections",
-                           "..\\..\\..\\SharedClasses\\AI/AISectionsData.h", 1201 /* ARTIST 0x8234EB4C */ );
-            const BrnAI::AISection* lpBestSection = &lpSectionsData->mpaSections[luBestPortalSectionIndex];
+            RoadVector3 lPlayerToPortalVec;                                 // DWARF :768
 
-            // Find the section edge best aligned toward the chosen portal.
-            f32 lfBestEdgeDot = 0.0f;
-            f32 lfEdgeStartX = 0.0f;
-            f32 lfEdgeStartY = 0.0f;
-            f32 lfEdgeEndX = 0.0f;
-            f32 lfEdgeEndY = 0.0f;
+            lpCurrentSection = mpAISectionData->GetAISection( luFirstSectionIndex );
 
-            for ( s32 liCornerIndex = 0; liCornerIndex < BrnAI::KI_AI_SECTION_EDGES; ++liCornerIndex )
+            // The section edge the entry portal lies on.
+            lfMaxDot = 0.0f;
+            lExitEdgeStart.SetZero();
+            lExitEdgeEnd.SetZero();
+            lSectionEntryPos2D.Set( lSectionEntryPos.X(), lSectionEntryPos.Z() );
+
+            for ( liCornerIndex = 0; liCornerIndex < BrnAI::KI_AI_SECTION_EDGES; ++liCornerIndex )
             {
-                CGS_ASSERT_AT( liCornerIndex >= 0 && liCornerIndex < BrnAI::KI_AI_SECTION_EDGES,
-                               "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES",
-                               "..\\..\\..\\SharedClasses\\AI/AISectionsData.h", 1093 /* ARTIST 0x8234EBAC */ );
-                const s32 liNextCorner = ( liCornerIndex + 1 ) % BrnAI::KI_AI_SECTION_EDGES;
-                CGS_ASSERT_AT( liNextCorner >= 0 && liNextCorner < BrnAI::KI_AI_SECTION_EDGES,
-                               "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES",
-                               "..\\..\\..\\SharedClasses\\AI/AISectionsData.h", 1093 /* ARTIST 0x8234EC08 */ );
+                f32 lfDot;                                                  // DWARF :741
 
-                const f32 lfCornerX = lpBestSection->mpaCorners[liCornerIndex].x;
-                const f32 lfCornerY = lpBestSection->mpaCorners[liCornerIndex].y;
-                const f32 lfNextCornerX = lpBestSection->mpaCorners[liNextCorner].x;
-                const f32 lfNextCornerY = lpBestSection->mpaCorners[liNextCorner].y;
+                lCornerPos1 = SectionVector2( lpCurrentSection->GetCorner( liCornerIndex ) );
+                lCornerPos2 = SectionVector2( lpCurrentSection->GetCorner( ( liCornerIndex + 1 ) % BrnAI::KI_AI_SECTION_EDGES ) );
 
-                const f32 lfInvToPortal = 1.0f / sqrtf( ( lfBestPortalZ - lfCornerY ) * ( lfBestPortalZ - lfCornerY )
-                                                      + ( lfBestPortalX - lfCornerX ) * ( lfBestPortalX - lfCornerX ) );
-                const f32 lfInvEdgeLen  = 1.0f / sqrtf( ( lfNextCornerX - lfCornerX ) * ( lfNextCornerX - lfCornerX )
-                                                      + ( lfNextCornerY - lfCornerY ) * ( lfNextCornerY - lfCornerY ) );
-                const f32 lfEdgeDot = ( lfBestPortalZ - lfCornerY ) * lfInvToPortal * ( ( lfNextCornerY - lfCornerY ) * lfInvEdgeLen )
-                                    + ( lfBestPortalX - lfCornerX ) * lfInvToPortal * ( ( lfNextCornerX - lfCornerX ) * lfInvEdgeLen );
+                lfDot = rw::math::fpu::Dot( rw::math::fpu::Normalize( lSectionEntryPos2D - lCornerPos1 ),
+                                            rw::math::fpu::Normalize( lCornerPos2 - lCornerPos1 ) );
 
-                if ( lfEdgeDot > lfBestEdgeDot )
+                if ( lfDot > lfMaxDot )
                 {
-                    lfBestEdgeDot = lfEdgeDot;
-                    lfEdgeStartX = lfCornerX;
-                    lfEdgeStartY = lfCornerY;
-                    lfEdgeEndX = lfNextCornerX;
-                    lfEdgeEndY = lfNextCornerY;
+                    lfMaxDot = lfDot;
+                    lExitEdgeStart = lCornerPos1;
+                    lExitEdgeEnd = lCornerPos2;
                 }
             }
 
-            // The normalised edge direction, and its horizontal perpendicular.
-            const f32 lfEdgeInvLen = 1.0f / sqrtf( ( lfEdgeStartY - lfEdgeEndY ) * ( lfEdgeStartY - lfEdgeEndY )
-                                                 + ( lfEdgeStartX - lfEdgeEndX ) * ( lfEdgeStartX - lfEdgeEndX ) );
-            const f32 lfEdgeDirZ = ( lfEdgeStartY - lfEdgeEndY ) * lfEdgeInvLen;
-            const f32 lfEdgeDirX = ( lfEdgeStartX - lfEdgeEndX ) * lfEdgeInvLen;
+            lPerp2D = rw::math::fpu::Normalize( lExitEdgeStart - lExitEdgeEnd );
 
-            const f32 lfPerpInvLen = 1.0f / sqrtf( ( -lfEdgeDirZ ) * ( -lfEdgeDirZ ) + ( lfEdgeDirX * lfEdgeDirX ) );
-            f32 lfEntryDirX = lfPerpInvLen * -lfEdgeDirZ;
-            f32 lfEntryDirY = lfPerpInvLen * 0.0f;
-            f32 lfEntryDirZ = lfPerpInvLen * lfEdgeDirX;
+            lSectionEntryDir.SetZero();
+            lSectionEntryDir.SetX( -lPerp2D.Y() );
+            lSectionEntryDir.SetZ( lPerp2D.X() );
+            lSectionEntryDir = rw::math::fpu::Normalize( lSectionEntryDir );
 
-            if ( ( ( lfBestPortalX - lfPlayerPosX ) * lfEntryDirX )
-               + ( ( lfBestPortalZ - lfPlayerPosZ ) * lfEntryDirZ )
-               + ( ( lfBestPortalY - lfPlayerPosY ) * lfEntryDirY ) < 0.0f )
+            lPlayerToPortalVec = lSectionEntryPos - lPlayerPos;
+            if ( rw::math::fpu::Dot( lPlayerToPortalVec, lSectionEntryDir ) < 0.0f )
             {
-                lfEntryDirX = ( lfPerpInvLen * -lfEdgeDirZ ) * -1.0f;
-                lfEntryDirY = ( lfPerpInvLen * 0.0f ) * -1.0f;
-                lfEntryDirZ = ( lfPerpInvLen * lfEdgeDirX ) * -1.0f;
+                lSectionEntryDir *= -1.0f;
             }
 
-            // The section exit-right member = the normalised edge direction, sign
-            // aligned against the player car's right axis (transform x-axis).
-            mCurrentPlayerSectionExitRight.Set( lfEdgeDirX, 0.0f, lfEdgeDirZ );
-            const f32 lfExitRightInvLen = 1.0f / sqrtf( lfEdgeDirZ * lfEdgeDirZ + lfEdgeDirX * lfEdgeDirX + 0.0f * 0.0f );
-            mCurrentPlayerSectionExitRight.Set( lfExitRightInvLen * lfEdgeDirX,
-                                                lfExitRightInvLen * 0.0f,
-                                                lfExitRightInvLen * lfEdgeDirZ );
+            mCurrentPlayerSectionExitRight.Set( lPerp2D.X(), 0.0f, lPerp2D.Y() );
+            mCurrentPlayerSectionExitRight = rw::math::fpu::Normalize( mCurrentPlayerSectionExitRight );
 
-            const BrnPhysics::Vehicle::RaceCarState* lpPlayerRaceCarState = lpActiveRaceCarInterface->GetPlayerRaceCarState();
-            if ( ( lpPlayerRaceCarState->mTransform.xAxis.mV.x * mCurrentPlayerSectionExitRight.X() )
-               + ( mCurrentPlayerSectionExitRight.Z() * lpPlayerRaceCarState->mTransform.xAxis.mV.z )
-               + ( mCurrentPlayerSectionExitRight.Y() * lpPlayerRaceCarState->mTransform.xAxis.mV.y ) < 0.0f )
+            lPlayerRight = RoadVector3( lpActiveRaceCarInterface->GetPlayerRaceCarState()->mTransform.GetX() );
+            if ( rw::math::fpu::Dot( lPlayerRight, mCurrentPlayerSectionExitRight ) < 0.0f )
             {
-                mCurrentPlayerSectionExitRight.Set( mCurrentPlayerSectionExitRight.X() * -1.0f,
-                                                    mCurrentPlayerSectionExitRight.Y() * -1.0f,
-                                                    mCurrentPlayerSectionExitRight.Z() * -1.0f );
+                mCurrentPlayerSectionExitRight *= -1.0f;
             }
 
             mbJunctionPosSet = false;
-            mFirstJunctionPosition.Set( lfPlayerPosX, lfPlayerPosY, lfPlayerPosZ );
+            mFirstJunctionPosition = lPlayerPos;
 
-            rw::math::fpu::Vector3Template<f32> lSectionEntryDir;
-            lSectionEntryDir.Set( lfEntryDirX, lfEntryDirY, lfEntryDirZ );
-            rw::math::fpu::Vector3Template<f32> lPlayerPositionVec;
-            lPlayerPositionVec.Set( lfPlayerPosX, lfPlayerPosY, lfPlayerPosZ );
-            rw::math::fpu::Vector3Template<f32> lBestPortalPositionVec;
-            lBestPortalPositionVec.Set( lfBestPortalX, lfBestPortalY, lfBestPortalZ );
-
-            WalkAISection( lSectionEntryDir, lPlayerPositionVec,
-                           lpBestSection, luBestPortalSectionIndex,
-                           lBestPortalPositionVec, lSectionEntryDir,
+            WalkAISection( lSectionEntryDir, lPlayerPos, lpCurrentSection, luFirstSectionIndex, lSectionEntryPos, lSectionEntryDir,
                            E_SECTION_ENTRY_DIRECTION_FORWARDS, 0, 0, false );
 
-            // Hopeful-road stickiness: only accept the new candidates once they
-            // hold steady past the sticky-time threshold.
-            const BrnStreetData::RoadIndex liNewestForward = miNewestForwardPlayerRoadIndex;
-            if ( liNewestForward == miHopefulForwardPlayerRoadIndex
-              && miNewestLeftPlayerRoadIndex == miHopefulLeftPlayerRoadIndex
-              && miNewestRightPlayerRoadIndex == miHopefulRightPlayerRoadIndex )
+            if ( miNewestForwardPlayerRoadIndex != miHopefulForwardPlayerRoadIndex ||
+                 miNewestLeftPlayerRoadIndex != miHopefulLeftPlayerRoadIndex ||
+                 miNewestRightPlayerRoadIndex != miHopefulRightPlayerRoadIndex )
             {
-                mfHopefulRoadTimer += lfSimTimeStep;
+                miHopefulForwardPlayerRoadIndex = miNewestForwardPlayerRoadIndex;
+                miHopefulLeftPlayerRoadIndex    = miNewestLeftPlayerRoadIndex;
+                miHopefulRightPlayerRoadIndex   = miNewestRightPlayerRoadIndex;
+                ClearUpcomingRoadIds();
             }
             else
             {
-                miHopefulForwardPlayerRoadIndex = liNewestForward;
-                miHopefulLeftPlayerRoadIndex = miNewestLeftPlayerRoadIndex;
-                miHopefulRightPlayerRoadIndex = miNewestRightPlayerRoadIndex;
-                ClearUpcomingRoadIds();
+                mfHopefulRoadTimer += lfSimTimeStep;
             }
 
-            const f32 lfStickyThreshold = lbInRace ? KF_UPCOMING_ROADS_STICKY_TIME
-                                                   : KF_UPCOMING_ROADS_STICKY_TIME_RACE;
-            if ( mfHopefulRoadTimer > lfStickyThreshold )
+            if ( lbSendResults )
+            {
+                lfStickyTime = KF_UPCOMING_ROADS_STICKY_TIME;
+            }
+            else
+            {
+                lfStickyTime = KF_UPCOMING_ROADS_STICKY_TIME_RACE;
+            }
+
+            if ( mfHopefulRoadTimer > lfStickyTime )
             {
                 if ( mbNeedToUpdateUpcomingRoads )
                 {
                     ClearUpcomingRoadStickiness();
+
                     if ( miHopefulLeftPlayerRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX )
+                    {
                         mLeftRoadIndex = miHopefulLeftPlayerRoadIndex;
+                    }
                     if ( miHopefulRightPlayerRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX )
+                    {
                         mRightRoadIndex = miHopefulRightPlayerRoadIndex;
+                    }
 
-                    if ( lbInRace )
+                    if ( lbSendResults )
+                    {
                         SendUpcomingRoadMessage( lpOutput, lpLastAICarOutputInterface, false, lpActiveRaceCarInterface );
-
+                    }
                     mbNeedToUpdateUpcomingRoads = false;
                 }
-                else
+                else if ( lbSendResults )
                 {
-                    if ( lbInRace )
-                        SendUpcomingRoadMessage( lpOutput, lpLastAICarOutputInterface, false, lpActiveRaceCarInterface );
+                    SendUpcomingRoadMessage( lpOutput, lpLastAICarOutputInterface, false, lpActiveRaceCarInterface );
                 }
             }
         }
@@ -3125,8 +3086,7 @@ void StreetManager::ProcessNetworkHighScoreEvent(
                     CGS_ASSERT_AT( lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 3017 );
 
                     GameStateModuleIO::GameActionQueue* lpQueue = lpOutput->GetGameActionQueue();
-                    lpQueue->AddEvent( &lRecord,
-                       GameStateModuleIO::E_ACTION_ROAD_RULES_UPDATE_TARGET_ROAD_SCORE, sizeof( lRecord ) );
+                    lpQueue->AddGameAction( lRecord );
                 }
             }
         }
@@ -3160,14 +3120,13 @@ void StreetManager::ProcessBuddyRemoved(
         lRecord.mRoadId = mpRoadRulesManager->GetCurrentRoadID();
 
         GameStateModuleIO::GameActionQueue* lpQueue = lpOutput->GetGameActionQueue();
-        lpQueue->AddEvent( &lRecord,
-                       GameStateModuleIO::E_ACTION_ROAD_RULES_UPDATE_TARGET_ROAD_SCORE, sizeof( lRecord ) );
+        lpQueue->AddGameAction( lRecord );
     }
 
     GameStateModuleIO::RequestAutoSaveAction lRequestAutoSave;
     lRequestAutoSave.mbForceAutosave = false;
     GameStateModuleIO::GameActionQueue* lpQueue = lpOutput->GetGameActionQueue();
-    lpQueue->AddEvent( &lRequestAutoSave, GameStateModuleIO::E_ACTION_REQUEST_AUTOSAVE, sizeof( lRequestAutoSave ) );
+    lpQueue->AddGameAction( lRequestAutoSave );
 }
 
 } // namespace BrnGameState
@@ -3919,8 +3878,7 @@ namespace BrnGameState
             this );
 
         GameStateModuleIO::GameActionQueue* lpQueue = lpOutput->GetGameActionQueue();
-        lpQueue->AddEvent( &lUserChallengeScoresAction,
-            GameStateModuleIO::E_ACTION_ROAD_RULES_CHALLENGE_SCORES, sizeof( lUserChallengeScoresAction ) );
+        lpQueue->AddGameAction( lUserChallengeScoresAction );
     }
 
     // -----------------------------------------------------------------------
@@ -3946,8 +3904,7 @@ namespace BrnGameState
                 mpProgressionManager->GetProfile()->GetNetworkChallengeDownloadTimestamp(), this );
 
             GameStateModuleIO::GameActionQueue* lpQueue = lpOutput->GetGameActionQueue();
-            lpQueue->AddEvent( &lUserChallengeScoresAction,
-                GameStateModuleIO::E_ACTION_ROAD_RULES_CHALLENGE_SCORES, sizeof( lUserChallengeScoresAction ) );
+            lpQueue->AddGameAction( lUserChallengeScoresAction );
 
             mpProgressionManager->GetProfile()->SetLastRoadRulesResetTime(
                 lpConnectInfoEvent->muLastRoadRulesResetTime );

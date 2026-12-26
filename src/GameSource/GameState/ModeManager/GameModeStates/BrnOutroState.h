@@ -27,7 +27,5 @@ private:
     f32 mfOutroSeconds;
 };
 
-// Default outro length, in seconds, used when a mode does not override GetOutroTimeout().
-// DWARF BrnOutroState.h:59 (extern const, file-scope). Defined in BrnOutroState.cpp.
-extern const f32 KF_OUTRO_TIME_SECONDS;
+// DWARF BrnOutroState.h:59 also declares KF_OUTRO_TIME_SECONDS; ARTIST's constant block has no word for it (0x8202125C..0x8202126C).
 }

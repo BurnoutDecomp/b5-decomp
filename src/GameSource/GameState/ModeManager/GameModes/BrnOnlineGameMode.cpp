@@ -4,6 +4,8 @@
 
 namespace BrnGameState
 {
+const f32 OnlineGameMode::KF_ONLINE_TRAFFIC_DENSITY = 0.5f;   // 0x820211E8
+
 // X360: BrnGameState::OnlineGameMode::Construct (0x8232FE98). Forwards to the GameMode
 // base (which stores the ModeManager* and zero-inits the mode flags) and then marks this
 // mode constructed. The base Construct takes the ModeManager* (DWARF-attested shape

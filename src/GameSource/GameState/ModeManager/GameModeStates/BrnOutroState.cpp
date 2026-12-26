@@ -4,11 +4,6 @@
 
 namespace BrnGameState
 {
-// Default outro length (seconds). Matches the literal returned by the base
-// GameMode::GetOutroTimeout() (0.1). DWARF declares this extern const at BrnOutroState.h
-// file scope; it is defined here.
-const f32 KF_OUTRO_TIME_SECONDS = 0.1f;
-
 // Entering the outro: latch the countdown duration from the owning mode. Each concrete
 // mode reports its own outro length via the GetOutroTimeout() virtual (the base returns
 // KF_OUTRO_TIME_SECONDS). X360: OnEnter @0x82316610 --

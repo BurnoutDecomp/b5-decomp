@@ -36,7 +36,12 @@ static const f32 KF_ONLINE_RACE_TIME_LIMIT_SECONDS = 7200.0f;
 namespace
 {
     // flt_82021210 == 0.40000001f, the exact single-precision value Start stores.
-    const f32 KF_ONLINE_RACE_TRAFFIC_DENSITY = 0.40000001f;
+    const f32 KF_ONLINE_RACE_TRAFFIC_DENSITY = 0.40000001f;   // DWARF :28, 0x8202121C
+
+    // PROVISIONAL NAMES (GetOutroTimeout and this end-of-race rule are X360-only): the two words after it, 0x82021220 and
+    // 0x82021224. GetOutroTimeout adds them (25.0f, 0x82004FD8).
+    const f32 KF_ONLINE_RACE_TIME_AFTER_WINNER   = 20.0f;
+    const f32 KF_ONLINE_RACE_NOT_FINISHED_OUTRO  = 5.0f;
 
     // `li r27,1` / `stw r27,0x840` and `stw r27,0x844` @0x82338F18. The console value only; the
     // member is still the ERouteFindingStyle_Stub placeholder, so the enumerator has no name here.
@@ -110,7 +115,7 @@ void OnlineRaceMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
         // (ARTIST 0x82022E34; the non-const SetTimeLimitSeconds goes through the ModeManager's own object).
         if (lfWinnersTime < KF_ONLINE_RACE_TIME_LIMIT_SECONDS)
         {
-            mpModeManager->GetScoringSystem()->SetTimeLimitSeconds(lfWinnersTime + 20.0f);
+            mpModeManager->GetScoringSystem()->SetTimeLimitSeconds(lfWinnersTime + KF_ONLINE_RACE_TIME_AFTER_WINNER);
         }
     }
 }
@@ -169,7 +174,7 @@ f32 OnlineRaceMode::GetOutroTimeout() const
     // not-finished outro (0x82020F98).
     if (lfLocalPlayersTime == 0.0f)
     {
-        return 5.0f;
+        return KF_ONLINE_RACE_NOT_FINISHED_OUTRO;
     }
 
     CGS_ASSERT_AT(lfLocalPlayersTime >= lfWinnersTime, "lfLocalPlayersTime >= lfWinnersTime", CGS_ARTIST_BRNONLINERACEMODE_FILE, 298);
@@ -177,12 +182,12 @@ f32 OnlineRaceMode::GetOutroTimeout() const
     const f32 lfDifference = lfLocalPlayersTime - lfWinnersTime;
     // The gap is checked against the 20.0 s grace window (0x82022E34); the streamed message carries the three
     // times (ARTIST 0x82331308: the three f32 operator<< at 0x821F0F40, the assert text on line 304).
-    CGS_ASSERT_STREAM_AT(lfDifference <= 20.0f,
+    CGS_ASSERT_STREAM_AT(lfDifference <= KF_ONLINE_RACE_TIME_AFTER_WINNER,
                          "local players time: " << lfLocalPlayersTime << ", winners time: " << lfWinnersTime
                              << ", difference " << lfDifference << "\n",
                          CGS_ARTIST_BRNONLINERACEMODE_FILE, 304);
 
-    return 25.0f - lfDifference;
+    return (KF_ONLINE_RACE_TIME_AFTER_WINNER + KF_ONLINE_RACE_NOT_FINISHED_OUTRO) - lfDifference;
 }
 
 // X360 vtable slot 24 (vtbl+96): 0x82C296C8 == `li r3,1; blr` at slot 24 of vtable 0x820D07F0,

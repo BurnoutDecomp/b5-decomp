@@ -34,7 +34,6 @@ public:
 private:
     // X360 GetIntroDurationSeconds returns 0.0002 (a near-zero timed intro); 0.0002f is the
     // float32 the X360 build returns. Named per the project rule to reverse inlined constants.
-    static const f32 KF_INTRO_DURATION_SECONDS;
 };
 
 // ---- VTABLE-BINDING TRIPWIRE (see the explanation in BrnOfflineGameMode.h) ----------------------

@@ -89,6 +89,33 @@ namespace fpu
     }
 
     // DecFIGS constants_operation.h: the float pair of zeros and of ones (RenderTrafficCar's glass UV scales, 0x82729768 and 0x8272A6A8).
+    // DWARF vector2_operation.h:270 and :317, written like the Vector3 forms.
+    template <class T>
+    inline T MagnitudeRecip(const Vector2Template<T>& vec)
+    {
+        return static_cast<T>(1) / Sqrt(vec.X() * vec.X() + vec.Y() * vec.Y());
+    }
+
+    template <class T>
+    inline Vector2Template<T> Mult(const Vector2Template<T>& vec, T scalar)
+    {
+        const Vector2Template<T> r(vec.X() * scalar, vec.Y() * scalar);
+        return r;
+    }
+
+    template <class T>
+    inline Vector2Template<T> Normalize(const Vector2Template<T>& vec)
+    {
+        const Vector2Template<T> r(Mult(vec, MagnitudeRecip(vec)));
+        return r;
+    }
+
+    template <class T>
+    inline T Dot(const Vector2Template<T>& a, const Vector2Template<T>& b)
+    {
+        return a.X() * b.X() + a.Y() * b.Y();
+    }
+
     inline Vector2Template<float> GetVector2_Zero() { return Vector2Template<float>(0.0f, 0.0f); }
     inline Vector2Template<float> GetVector2_One() { return Vector2Template<float>(1.0f, 1.0f); }
 }

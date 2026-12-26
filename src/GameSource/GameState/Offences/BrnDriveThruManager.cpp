@@ -644,9 +644,8 @@ void DriveThruManager::Update(GameStateModuleIO::GameActionQueue*  lpActionQueue
 
     CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 338);
 
-    mbPlayerCanUseDriveThrus = !lpRcOutputInterface->IsPlayerCarCrashing() &&
-                               !lpRcOutputInterface->IsPlayerInReverseGear() &&
-                               !lbIsShowtiming;
+    mbPlayerCanUseDriveThrus = !lpRcOutputInterface->IsPlayerCarCrashing() && !lpRcOutputInterface->IsPlayerInReverseGear();
+    mbPlayerCanUseDriveThrus &= !lbIsShowtiming;
     mbPlayerCanUseJunkyards =
         mbPlayerCanUseDriveThrus && lbIsFreeburn && (!lbIsShowtiming) && (!lbInviteInProgress) &&
         ((!lbIsAnythingPaused) || (!lbIsOnline));
@@ -661,13 +660,16 @@ void DriveThruManager::Update(GameStateModuleIO::GameActionQueue*  lpActionQueue
     for (luDriveThruIndex = 0; luDriveThruIndex < KI_MAX_DRIVE_THRUS_IN_THE_WORLD; ++luDriveThruIndex)
     {
         // DWARF :364 / :365.
-        DriveThruTriggerData* lpDriveThruTriggerData = &maDriveThruTriggerData[luDriveThruIndex];
-        const BrnTrigger::GenericRegion::Type leTriggerType = lpDriveThruTriggerData->mpGenericRegion->GetType();
+        DriveThruTriggerData* lpDriveThruTriggerData;
+        BrnTrigger::GenericRegion::Type leTriggerType;
 
-        if (lpDriveThruTriggerData->mfTimeToActiveation >= 0.0f
+        lpDriveThruTriggerData = &maDriveThruTriggerData[luDriveThruIndex];
+        leTriggerType = maDriveThruTriggerData[luDriveThruIndex].mpGenericRegion->GetType();
+
+        if (maDriveThruTriggerData[luDriveThruIndex].mfTimeToActiveation >= 0.0f
             && leTriggerType != BrnTrigger::GenericRegion::E_TYPE_CAR_PARK)
         {
-            const f32 lfTimeBefore = lpDriveThruTriggerData->mfTimeToActiveation;   // DWARF :373
+            const f32 lfTimeBefore = maDriveThruTriggerData[luDriveThruIndex].mfTimeToActiveation;   // DWARF :373
             lpDriveThruTriggerData->mfTimeToActiveation -= lfTimeStep;
 
             if (lfTimeBefore > KF_DRIVE_THRU_CLOSED_MESSAGE_TIME
@@ -702,8 +704,9 @@ void DriveThruManager::Update(GameStateModuleIO::GameActionQueue*  lpActionQueue
             CgsID lDriveThruID;
             f32 lfSeparationFromPlayerSq;
             f32 lfSeparationFromPlayerY;
-            const Vector3 lPlayerPos = lpRcOutputInterface->GetPlayerPosition();
+            Vector3 lPlayerPos;
 
+            lPlayerPos = lpRcOutputInterface->GetPlayerPosition();
             lfSeparationFromPlayerSq = rw::math::vpu::MagnitudeSquared(lPlayerPos - lpDriveThruTriggerData->mPosition);
             lfSeparationFromPlayerY  = rw::math::vpu::Abs(lPlayerPos.GetY() - lpDriveThruTriggerData->mPosition.GetY());
 

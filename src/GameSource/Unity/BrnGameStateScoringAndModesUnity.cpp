@@ -26,6 +26,7 @@
 #include "../GameState/ModeManager/Scoring/BrnScoringSystem_Queries.cpp"  // holds functions of brnscoringsystem.cpp (x360 tree split)
 #include "../GameState/ModeManager/Scoring/BrnScoringSystem_RoadRage.cpp"  // holds functions of brnscoringsystem.cpp (x360 tree split)
 #include "../GameState/ModeManager/Scoring/BrnCrashModeScoring.cpp"
+#include "../GameState/ModeManager/Scoring/BrnPursuitModeScoring.cpp"  // no function of it is linked; its two constants are 0x82020FA4 / 0x82021128
 #include "../GameState/ModeManager/Scoring/BrnStuntModeScoring_Queries.cpp"  // holds functions of brnstuntmodescoring.cpp (x360 tree split)
 #include "../GameState/ModeManager/Scoring/BrnStuntModeScoring_Register.cpp"  // holds functions of brnstuntmodescoring.cpp (x360 tree split)
 #include "../GameState/ModeManager/Scoring/BrnStuntModeScoring_StuntTypes.cpp"  // holds functions of brnstuntmodescoring.cpp (x360 tree split)
@@ -42,20 +43,20 @@
 #include "../GameState/ModeManager/GameModes/BrnGameMode.cpp"
 #include "../GameState/ModeManager/GameModes/BrnGameModeParams.cpp"  // X360-only member (position not pinned by ARTIST's layout)
 #include "../GameState/ModeManager/GameModes/BrnOfflineGameMode.cpp"
+#include "../GameState/ModeManager/GameModes/BrnOnlineGameMode.cpp"
+#include "../GameState/ModeManager/GameModes/BrnRaceMode.cpp"
+#include "../GameState/ModeManager/GameModes/BrnFaceOffMode.cpp"
+#include "../GameState/ModeManager/GameModes/BrnRoadRageMode.cpp"
 #include "../GameState/ModeManager/GameModes/BrnPursuitMode.cpp"
 #include "../GameState/ModeManager/GameModes/BrnCrashMode.cpp"
 #include "../GameState/ModeManager/GameModes/BrnOnlineRaceMode.cpp"
 #include "../GameState/ModeManager/GameModes/BrnOnlineShowtimeMode.cpp"
-#include "../GameState/ModeManager/GameModes/BrnOnlineFreeBurnLobbyMode.cpp"
-#include "../GameState/ModeManager/GameModes/BrnOnlineGameMode.cpp"
-#include "../GameState/ModeManager/GameModes/BrnRaceMode.cpp"
-#include "../GameState/ModeManager/GameModes/BrnBurningRoute.cpp"
-#include "../GameState/ModeManager/GameModes/BrnOnlineRoadRageMode.cpp"
-#include "../GameState/ModeManager/GameModes/BrnFaceOffMode.cpp"
-#include "../GameState/ModeManager/GameModes/BrnRoadRageMode.cpp"
 #include "../GameState/ModeManager/GameModes/BrnOnlineFreeBurnMode.cpp"
+#include "../GameState/ModeManager/GameModes/BrnOnlineFreeBurnLobbyMode.cpp"
+#include "../GameState/ModeManager/GameModes/BrnOnlineRoadRageMode.cpp"
 #include "../GameState/ModeManager/GameModes/BrnOnlineBurningHomeRunMode.cpp"
 #include "../GameState/ModeManager/GameModes/BrnOnlineStuntRunMode.cpp"  // X360-only member: ARTIST 0x823162A8 after OnlineFreeBurnMode, before StuntAttackMode
+#include "../GameState/ModeManager/GameModes/BrnBurningRoute.cpp"
 #include "../GameState/ModeManager/GameModes/BrnStuntAttackMode.cpp"
 #include "../GameState/ModeManager/GameModes/BrnSurvivor.cpp"
 #include "../GameState/ModeManager/GameModes/BrnBurnoutSkillzManager.cpp"

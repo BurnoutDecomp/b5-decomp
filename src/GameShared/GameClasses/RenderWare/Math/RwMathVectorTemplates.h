@@ -28,6 +28,9 @@ public:
     Vector2Template() {}
     // vector2.h:38/:44 -- the same-type copy constructor; vector2.h:59 -- the two-lane constructor (the two stfs).
     Vector2Template(const Vector2Template& lrOther) : x(lrOther.x), y(lrOther.y) {}
+    // PS3 keeps it out of line (the Vector2Template<float> constructor from vpu::Vector2, called at
+    // BrnGameStateStreetManager.cpp:743); ARTIST reads both lanes back from the vector's slot (0x8234EBEC).
+    explicit Vector2Template(const rw::math::vpu::Vector2& lrVector) : x(lrVector.GetX().GetFloat()), y(lrVector.GetY().GetFloat()) {}
     Vector2Template(Type lX, Type lY) : x(lX), y(lY) {}
 
     // vector2.h:75 declares the copy assignment: a lane-by-lane copy, which ARTIST does through the FPU

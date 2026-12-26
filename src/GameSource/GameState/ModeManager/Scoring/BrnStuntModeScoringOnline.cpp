@@ -23,15 +23,16 @@ typedef BrnPhysics::Vehicle::RaceCarState RaceCarState;
 
 namespace
 {
-    // ARTIST's .rdata run 0x8202112C..0x8202113C holds this file's five constants in this order: 3000.0f, 3000.0f, 100.0f,
-    // 0.25f, 102400.0f. Their names are not recovered (the class is X360-only: no DWARF, no PS3 symbol), so each is written
-    // as a literal at its use. The compiler keeps one address per value: both awards read 0x8202112C, 100.0f the pool's
-    // 0x820049E0, 0.25f 0x82021138 and 102400.0f 0x82020F50 (BrnScoringSystemDebugComponent.cpp's word).
-    //   0x8202112C 3000.0f  the takedown award (DealWithTakedown)
-    //   0x82021130 3000.0f  the car-leap award (UpdateCarLeapStunts)
-    //   0x82021134 100.0f / 0x82021138 0.25f  the leap's planar-distance and clearance limits (UpdateCarLeapStunts)
-    // 0x8202113C holds 102400.0f (320 m squared); UpdateCarsAroundPlayerAtTakeoff writes it as a literal (a named
-    // constant there loses that function's exact match in this standalone object).
+    // ARTIST's .rdata run 0x8202112C..0x82021140 holds this file's six constants in this order. PROVISIONAL NAMES: the
+    // class is X360-only (no DWARF, no PS3 symbol), so only the values, their order and their readers are proven. The
+    // compiler keeps one address per value: both awards read 0x8202112C, 100.0f the pool's 0x820049E0 and 102400.0f
+    // 0x82020F50 (BrnScoringSystemDebugComponent.cpp's word).
+    const f32 KF_TAKEDOWN_STUNT_SCORE           = 3000.0f;     // 0x8202112C (DealWithTakedown)
+    const f32 KF_CAR_LEAP_STUNT_SCORE           = 3000.0f;     // 0x82021130 (UpdateCarLeapStunts)
+    const f32 KF_CAR_LEAP_MAX_PLANAR_DISTANCE_SQUARED = 100.0f;  // 0x82021134 (UpdateCarLeapStunts)
+    const f32 KF_CAR_LEAP_MIN_CLEARANCE         = 0.25f;       // 0x82021138 (UpdateCarLeapStunts)
+    const f32 KF_CARS_AROUND_PLAYER_RADIUS_SQUARED = 102400.0f;  // 0x8202113C (UpdateCarsAroundPlayerAtTakeoff)
+    const f32 KF_BANKED_MULTIPLIER_WEIGHT       = 1.0f;        // 0x82021140 (BankMultiplier; the load reads the pool's 0x82001C98)
     // KF_ZERO: the pooled literal 0.0f at its uses (ARTIST __real 0x82001CC0)
 
     // Stunt-type ids the online scorer awards directly (indices into the base's per-type machinery).
@@ -46,7 +47,7 @@ namespace
     // the value is XMVectorCos(0.785f), read from the image, not a tuned number. It is the smallest cosine of the
     // angle between the local player's velocity and the direction to another car for that car to count as ahead of
     // the jump. The other constants of the function are literals read from the image: 0.0f at 0x82001CC0 (the
-    // airborne test, KF_ZERO) and 102400.0f at 0x82020F50 (the 320 m radius squared, written at its use).
+    // airborne test, KF_ZERO) and 102400.0f at 0x82020F50 (the 320 m radius squared).
     const f32 KF_CARS_AROUND_PLAYER_MIN_COS_ANGLE = XboxMath::XMVectorCos(0.785f);
 }
 
@@ -194,7 +195,7 @@ void StuntModeScoringOnline::DealWithTakedown()
     {
         if (RegisterStunt())
         {
-            UpdateScore(3000.0f, static_cast<EStuntType>(15), false);   // 0x8202112C
+            UpdateScore(KF_TAKEDOWN_STUNT_SCORE, static_cast<EStuntType>(15), false);
             UpdateStuntRating(static_cast<EStuntType>(15), 0.0f, 0.0f, 0.0f);
         }
     }
@@ -238,7 +239,7 @@ void StuntModeScoringOnline::BankMultiplier(StuntInfo* lpRecentStunt)
     MultiplierData* lpSlot = maMultiplierData.AddNew();
     CGS_ASSERT_AT(lpSlot != NULL, "lpMultiplierData", CGS_ARTIST_FILE, 633);
 
-    lpSlot->mfWeight = 1.0f;                                // *v6 = 1.0  (flt_82001C98)
+    lpSlot->mfWeight = KF_BANKED_MULTIPLIER_WEIGHT;                                // *v6 = 1.0  (flt_82001C98)
     lpSlot->mStuntInfo = *lpRecentStunt;                    // 6-word copy into +0x04 (0x8232DE98..AC)
     lpSlot->mCarsAroundPlayerAtTakeoff = mCarsAroundPlayerAtTakeoff;  // std 0x22D0 -> slot +0x20
     mCarsAroundPlayerAtTakeoff.UnSetAll();                 // std 0 -> 0x22D0 (consume the snapshot)
@@ -395,14 +396,14 @@ s32 StuntModeScoringOnline::UpdateCarLeapStunts(const ActiveRaceCarOutputInterfa
 
             if (!lpRaceCarState->mbCrashing)
             {
-                if ((lpLocalPlayersCarState->mTransform.Pos().GetY() - lpRaceCarState->mTransform.Pos().GetY() -
-                     lpLocalPlayersCarState->mHalfExtent.GetY() - lpRaceCarState->mHalfExtent.GetY()).GetFloat() >=
-                    0.25f)   // 0x82021138
+                const f32 lfHeightAboveOtherCar = lpLocalPlayersCarState->mTransform.Pos().Y() - lpRaceCarState->mTransform.Pos().Y()
+                                                - lpLocalPlayersCarState->mHalfExtent.Y() - lpRaceCarState->mHalfExtent.Y();
+                if (lfHeightAboveOtherCar >= KF_CAR_LEAP_MIN_CLEARANCE)
                 {
                     const Vector3 lRelativePosition =
                         lpRaceCarState->mTransform.Pos() - lpLocalPlayersCarState->mTransform.Pos();
                     if ((lRelativePosition.GetX() * lRelativePosition.GetX() +
-                         lRelativePosition.GetZ() * lRelativePosition.GetZ()).GetFloat() <= 100.0f)   // 0x820049E0
+                         lRelativePosition.GetZ() * lRelativePosition.GetZ()).GetFloat() <= KF_CAR_LEAP_MAX_PLANAR_DISTANCE_SQUARED)
                     {
                         const s32 liAllocatedIndex = laCarLeapingData.AllocateObject();
                         CGS_ASSERT_AT(liAllocatedIndex >= 0, "liAllocatedIndex >= 0", CGS_ARTIST_FILE, 416);
@@ -441,7 +442,7 @@ s32 StuntModeScoringOnline::UpdateCarLeapStunts(const ActiveRaceCarOutputInterfa
                         {
                             if (RegisterStunt())
                             {
-                                UpdateScore(3000.0f, static_cast<EStuntType>(16), false);   // 0x8202112C
+                                UpdateScore(KF_CAR_LEAP_STUNT_SCORE, static_cast<EStuntType>(16), false);
                                 UpdateStuntRating(static_cast<EStuntType>(16), 0.0f, 0.0f, 0.0f);
                                 ++mRecentStunt.mu16X360Tail16;
                             }
@@ -513,7 +514,7 @@ void StuntModeScoringOnline::UpdateCarsAroundPlayerAtTakeoff(const ActiveRaceCar
                 {
                     const Vector3 lToRaceCar =
                         lpRaceCarState->mTransform.Pos() - lpLocalPlayersCarState->mTransform.Pos();
-                    if (rw::math::vpu::MagnitudeSquared(lToRaceCar) < 102400.0f)   // 0x8202113C
+                    if (rw::math::vpu::MagnitudeSquared(lToRaceCar) < KF_CARS_AROUND_PLAYER_RADIUS_SQUARED)
                     {
                         if (rw::math::vpu::Dot(
                                 rw::math::vpu::Normalize(lpLocalPlayersCarState->mLinearVelocity),

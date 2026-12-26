@@ -54,8 +54,13 @@ static const s32 KI_NUM_STRONG_CAR_CRASHES       = 5;
 // scan's distance test: flt_82006530 == 150.0f on the AHEAD arm (0x8232FCD0) and
 // flt_82004A20 == 10.0f on the BEHIND arm (0x8232FCE4). A rival in front of the player counts
 // as "on screen" from much further away than one the player has already passed.
-static const f32 KF_VISIBLE_DISTANCE_AHEAD  = 150.0f;
-static const f32 KF_VISIBLE_DISTANCE_BEHIND = 10.0f;
+const f32 GameMode::KF_INTRO_TIME_SECONDS                   = 6.0f;
+const f32 GameMode::KF_ONLINE_FREEBURN_INTRO_TIME_SECONDS   = 2.0f;
+const f32 GameMode::KF_ONLINE_INTRO_TIME_SECONDS_FOR_PLAYER = 4.0f;
+const f32 GameMode::KF_ONLINE_INTRO_TIME_SECONDS_PER_CAR    = 4.0f;
+const f32 GameMode::KF_OUTRO_TIME_SECONDS                   = 0.1f;
+const f32 GameMode::KF_VISIBLE_DISTANCE_AHEAD               = 150.0f;
+const f32 GameMode::KF_VISIBLE_DISTANCE_BEHIND              = 10.0f;
 
 // Source path baked into the X360 asserts of this TU; reused verbatim for parity.
 #define KPC_SOURCE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\gamemodes\\BrnGameMode.cpp"
@@ -357,10 +362,6 @@ void GameMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
 // ===========================================================================
 f32 GameMode::GetIntroDurationSeconds() const
 {
-    const f32 KF_INTRO_TIME_SECONDS                 = 6.0f;   // flt_820211C8
-    const f32 KF_ONLINE_FREEBURN_INTRO_TIME_SECONDS = 2.0f;   // flt_820211CC
-    const f32 KF_ONLINE_INTRO_TIME_SECONDS_PER_CAR  = 4.0f;   // flt_820211D4
-
     // ModeManager::IsOnlineGameMode / IsOnlineFreeBurnLobby are header-inline (DWARF h:432/:435):
     // ARTIST materialises both bools and evaluates the lobby test again on the fall-through
     // (0x82315B24), as PS3 0x1D9F0C does.
@@ -441,10 +442,10 @@ void GameMode::SendEvent(EGameModeEvent leEvent)
 // Whether the mode should exit itself because the player has gone idle. The X360
 // body reads two timers off the ScoringSystem: a no-input timer (*(scoring+23796))
 // and a stationary timer (*(scoring+23792)). It returns true when the no-input timer
-// exceeds KF_MAX_STATIONARY_TIME_FOR_MODE_EXIT (4 s) AND the stationary timer exceeds
+// exceeds KF_NO_INPUT_TIME_FOR_MODE_EXIT (4 s) AND the stationary timer exceeds
 // KF_STATIONARY_TIME_FOR_MODE_EXIT (3 s) -- but if rival cars are currently visible
 // (mbVisibleCars), the stationary timer must instead exceed
-// KF_NO_INPUT_TIME_FOR_MODE_EXIT (10 s) before exit is allowed. Defaults to false.
+// KF_MAX_STATIONARY_TIME_FOR_MODE_EXIT (10 s) before exit is allowed. Defaults to false.
 //
 // SIGNATURE (corrected 2026-08-26, wave-B fix round): this is vtable slot 13 and it takes the
 // live const ScoringSystem*. ModeManager::PreWorldUpdate @0x823537B8 dispatches
@@ -472,16 +473,12 @@ void GameMode::SendEvent(EGameModeEvent leEvent)
 // ===========================================================================
 bool GameMode::ShouldExit(const ScoringSystem* lpScoringSystem) const
 {
-    const f32 KF_STATIONARY_TIME_FOR_MODE_EXIT     = 3.0f;
-    const f32 KF_NO_INPUT_TIME_FOR_MODE_EXIT       = 10.0f;
-    const f32 KF_MAX_STATIONARY_TIME_FOR_MODE_EXIT = 4.0f;
-
     // ARTIST 0x82315B80 reads the stationary time only after the no-input test (0x82315B98).
-    if (lpScoringSystem->GetPlayerNoInputTime() > KF_MAX_STATIONARY_TIME_FOR_MODE_EXIT)
+    if (lpScoringSystem->GetPlayerNoInputTime() > KF_NO_INPUT_TIME_FOR_MODE_EXIT)
     {
         const f32 lfStationaryTime = lpScoringSystem->GetPlayerStationaryTime();
         if (lfStationaryTime > KF_STATIONARY_TIME_FOR_MODE_EXIT &&
-            (!mbVisibleCars || lfStationaryTime > KF_NO_INPUT_TIME_FOR_MODE_EXIT))
+            (!mbVisibleCars || lfStationaryTime > KF_MAX_STATIONARY_TIME_FOR_MODE_EXIT))
         {
             return true;
         }

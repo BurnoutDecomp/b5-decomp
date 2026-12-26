@@ -372,7 +372,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
             mfPlayerTimeWithoutInput = 0.0f;
         }
 
-        if (lpState->mfSpeedMPH > 2.0f)   // KF_MAX_SPEED_FOR_INACTIVITY_MPH; ARTIST reads the 2.0f of another unit constant (0x820211CC, 0x8232015C), a load of its own
+        if (lpState->mfSpeedMPH > KF_MAX_SPEED_FOR_INACTIVITY_MPH)   // ARTIST reads the 2.0f of another unit constant (0x820211CC, 0x8232015C), a load of its own
         {
             mfPlayerTimeStationary = 0.0f;
         }

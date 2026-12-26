@@ -167,9 +167,7 @@ namespace BrnGameState
             // DWARF .cpp:188 `PlayerReachedRoadRageTarget lPlayerReachedRoadRageTarget;` -- an
             // empty record, posted with size 1 (`li r6,1 / li r5,0x67`).
             GameStateModuleIO::PlayerReachedRoadRageTarget lPlayerReachedRoadRageTarget;
-            lpOutputActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lPlayerReachedRoadRageTarget),
-                                          GameStateModuleIO::E_ACTION_PLAYER_REACHED_ROAD_RAGE_TARGET,
-                                          sizeof(lPlayerReachedRoadRageTarget));
+            lpOutputActionQueue->AddGameAction(lPlayerReachedRoadRageTarget);
         }
 
         // The medal ladder runs only until gold is banked (ss+0x5D0C == meCurrentMedalAchieved,
@@ -196,12 +194,8 @@ namespace BrnGameState
             // u32 extension time WITHOUT the cover seconds (`lhz r11, 0xA(r31)` @0x823446B4).
             GameStateModuleIO::HUDMessageRoadRageTimeExtensionAction lHUDMessageAction;
             lHUDMessageAction.muExtensionTime = muRoadRageExtensionTime;
-            lpOutputActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lHUDMessageAction),
-                                          GameStateModuleIO::E_ACTION_HUD_MESSAGE_ROAD_RAGE_TIME_EXTENSION,
-                                          sizeof(lHUDMessageAction));
-            lpOutputActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lHUDMessageAction),
-                                          GameStateModuleIO::E_ACTION_HUD_MESSAGE_ROAD_RAGE_TIME_EXTENSION,
-                                          sizeof(lHUDMessageAction));
+            lpOutputActionQueue->AddGameAction(lHUDMessageAction);
+            lpOutputActionQueue->AddGameAction(lHUDMessageAction);
 
             miNumTakedownsAchievedForNextExtention = 0;
         }

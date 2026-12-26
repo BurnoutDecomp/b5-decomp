@@ -32,11 +32,9 @@ namespace BrnGameState
 // because no body exists" now all have bodies in BrnRoadRageMode.cpp, so the vtable emitted from
 // this header has no unresolved slot.
 //
-// KF_ROADRAGE_TRAFFIC_DENSITY (DWARF BrnRoadRageMode.h:109 / .cpp:26) is deliberately NOT declared:
-// the X360 Start @0x82330678 never loads it -- the traffic density it publishes is
-// `lfs 0x318(startParams) * lfs 0xC(rankData)` (start density x rank GetTrafficDensityRoadRage),
-// so the constant is dead in ARTIST and its value has no load to dump from. A declaration with no
-// attested definition would be a latent link hole, so it stays out until a use is found.
+// KF_ROADRAGE_TRAFFIC_DENSITY (DWARF BrnRoadRageMode.h:109 / .cpp:26) has no load in ARTIST (Start 0x82330678 publishes
+// start density x rank GetTrafficDensityRoadRage), but its word is there: 0.4 at 0x820211F4, between FaceOffMode's outro time
+// (0x820211F0) and this file's first constant (0x820211F8).
 // ===================================================================================================
 class RoadRageMode : public OfflineGameMode
 {
@@ -111,6 +109,8 @@ private:
     // X360 0x82315DC0. Ticks every armed hidden timer down by lfDeltaTime (capped to the madness-
     // scaled maximum) and requests a rival broadcast when one expires.
     void UpdateHiddenRivals(f32 lfDeltaTime);
+
+    static const f32 KF_ROADRAGE_TRAFFIC_DENSITY;   // DWARF :109, 0x820211F4
 
     // ---- DWARF member layout (BrnRoadRageMode.h:111-124), in DWARF order --------------------------
     // CONSOLE OFFSETS, every one re-derived from the asm this pass (this == r3/r30/r31 as noted):

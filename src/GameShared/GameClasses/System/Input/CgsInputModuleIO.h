@@ -47,6 +47,13 @@ namespace InputIO
 
     struct BaseRumbleEvent : public BaseInputEvent
     {
+        // DWARF CgsInputModuleIO.h:465, header-inline.
+        void Construct(s32 liPlayer, s32 liPort, s32 liRumblePriority)
+        {
+            BaseInputEvent::Construct(liPlayer, liPort);
+            miRumblePriority = liRumblePriority;
+        }
+
         s32 miRumblePriority;
     };
 
@@ -81,6 +88,16 @@ namespace InputIO
     class ChangeVolumeRumbleEffectEvent : public BaseInputEvent
     {
     public:
+        // DWARF CgsInputModuleIO.h:575, header-inline. ARTIST 0x82378F0C..0x82378FAC stores the id and the volume
+        // before it copies the effect.
+        void Construct(s32 liPlayer, s32 liPort, const JoltEffect& lJoltEffect, s32 liRumbleId, f32 lfRumbleVolume)
+        {
+            BaseInputEvent::Construct(liPlayer, liPort);
+            miRumbleId     = liRumbleId;
+            mfRumbleVolume = lfRumbleVolume;
+            mJoltEffect    = lJoltEffect;
+        }
+
         JoltEffect mJoltEffect;
         s32        miRumbleId;
         f32        mfRumbleVolume;
@@ -89,12 +106,28 @@ namespace InputIO
     class PlayJoltEffectEvent : public BaseRumbleEvent
     {
     public:
+        // DWARF CgsInputModuleIO.h:523, header-inline.
+        void Construct(s32 liPlayer, s32 liPort, s32 liRumblePriority, const JoltEffect& lJoltEffect)
+        {
+            BaseRumbleEvent::Construct(liPlayer, liPort, liRumblePriority);
+            mJoltEffect = lJoltEffect;
+        }
+
         JoltEffect mJoltEffect;
     };
 
     class PlayRumbleEffectEvent : public PlayJoltEffectEvent
     {
     public:
+        // DWARF CgsInputModuleIO.h:549, header-inline.
+        void Construct(s32 liPlayer, s32 liPort, s32 liRumblePriority, const JoltEffect& lJoltEffect, s32 liRumbleId,
+                       f32 lfRumbleVolume)
+        {
+            PlayJoltEffectEvent::Construct(liPlayer, liPort, liRumblePriority, lJoltEffect);
+            miRumbleId     = liRumbleId;
+            mfRumbleVolume = lfRumbleVolume;
+        }
+
         s32 miRumbleId;
         f32 mfRumbleVolume;
     };
@@ -102,6 +135,13 @@ namespace InputIO
     class StopRumbleEffectEvent : public BaseInputEvent
     {
     public:
+        // DWARF CgsInputModuleIO.h:606, header-inline.
+        void Construct(s32 liPlayer, s32 liPort, s32 liRumbleId)
+        {
+            BaseInputEvent::Construct(liPlayer, liPort);
+            miRumbleId = liRumbleId;
+        }
+
         s32 miRumbleId;
     };
 

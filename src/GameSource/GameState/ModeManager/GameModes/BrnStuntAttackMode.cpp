@@ -25,11 +25,15 @@ namespace BrnGameState
 // (scratch/postfx_step9_final/envfix/work/image.bin, offset = VA - 0x82000000, big-endian);
 // nothing here is invented.
 // ============================================================================================
+// DWARF BrnStuntAttackMode.h:94/:95.
+const f32 StuntAttackMode::KF_INTRO_TIME_SECONDS = 6.0f;   // 0x82021240 (40 C0 00 00)
+const f32 StuntAttackMode::KF_OUTRO_TIME_SECONDS = 0.0f;   // 0x82021244
+
 namespace
 {
     // ---- Start @0x82331E98 ------------------------------------------------------------------
     // 0x82331F68 `lfs f0, flt_82021138` -> params+0x30. image.bin @0x21138 == 3E 80 00 00 == 0.25f.
-    const f32 KF_STUNT_TRAFFIC_DENSITY_SCALE = 0.25f;
+    // The literal at its use: the unit's constant block has no word of its own for it.
 
     // 0x82332040/0x82332044 `oris r11,r11,0x8D1 / ori r11,r11,0x803` on the 64-bit muFlags word
     // read+written at params+0x860. The value is therefore exactly 0x08D10803. Spelled out against
@@ -41,6 +45,10 @@ namespace
     // (their sum is 1+2+0x800+0x10000+0x100000+0x400000+0x800000+0x8000000 == 0x08D10803.)
     // KU_STUNT_MODE_FLAGS: the flag expression written out at its use (no DWARF name)
 
+    // 0x823451A0 `lfs f0, flt_82022E34`. image.bin @0x22E34 == 41 A0 00 00 == 20.0f. Compared
+    // against |RaceCarState::mfSpeedMPH|, so the unit is mph.
+    const f32 KF_MAX_DONUT_START_SPEED_MPH = 20.0f;   // DWARF BrnStuntAttackMode.cpp:27, data 41 A0 00 00
+
     // 0x8233229C `lfs f0, flt_82004A28` -> params+0x6C when the event has no authored rank time.
     // image.bin @0x4A28 == 42 F0 00 00 == 120.0f.
     const f32 KF_STUNT_RACE_DEFAULT_TIME_LIMIT_SECONDS = 120.0f;   // DWARF BrnStuntAttackMode.cpp:30, data 42 F0 00 00
@@ -51,17 +59,11 @@ namespace
     // data segment, not computed.
     const f32 KF_DEFAULT_EXIT_ANGLE = 5.0f * rw::math::fpu::DEGREES_TO_RADIANS;   // DWARF BrnStuntAttackMode.cpp:32, data 3D B2 B8 C2
 
-    // 0x823451A0 `lfs f0, flt_82022E34`. image.bin @0x22E34 == 41 A0 00 00 == 20.0f. Compared
-    // against |RaceCarState::mfSpeedMPH|, so the unit is mph.
-    const f32 KF_MAX_DONUT_START_SPEED_MPH = 20.0f;   // DWARF BrnStuntAttackMode.cpp:27, data 41 A0 00 00
-
     // 0x823451B4 `lfs f0, flt_820211C8`. image.bin @0x211C8 == 40 C0 00 00 == 6.0f. The countdown
     // hold gives up after this many seconds no matter which way the player is pointing. (Same
     // VALUE as KF_INTRO_TIME_SECONDS but a DIFFERENT constant -- flt_82021240 vs flt_820211C8.)
     const f32 KF_MAX_DONUT_START_TIME = 6.0f;   // DWARF BrnStuntAttackMode.cpp:33, data 40 C0 00 00
 }
-
-const f32 StuntAttackMode::KF_INTRO_TIME_SECONDS = 6.0f;   // 0x82021240 (40 C0 00 00)
 
 // X360: 0x827E2528.
 const char* StuntAttackMode::GetName() const
@@ -78,7 +80,7 @@ f32 StuntAttackMode::GetIntroDurationSeconds() const
 // X360: 0x827E2548. Stunt Attack has no outro hold, so the timeout is zero.
 f32 StuntAttackMode::GetOutroTimeout() const
 {
-    return 0.0f;
+    return KF_OUTRO_TIME_SECONDS;
 }
 
 // X360: 0x827E2558. The countdown-end hook CountdownState polls: hold the player on the line
@@ -186,7 +188,7 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->muJunctionID      = lpStartGameModeParams->GetJunctionID();
     lpGameModeParams->miNumNetworkPlayers = 0;                 // `stb r23, 1(r31)`
     lpGameModeParams->SetNumRivals(0);                         // `stb r23, 0(r31)`
-    lpGameModeParams->SetTrafficDensityScale(KF_STUNT_TRAFFIC_DENSITY_SCALE);
+    lpGameModeParams->SetTrafficDensityScale(0.25f);
 
     // 0x82331F78..0x82331FD4 -- the filtered debug print (PS3 line :77; DWARF's call list names
     // StrStreamBase::operator<<), as RoadRageMode / SurvivorMode print their densities.

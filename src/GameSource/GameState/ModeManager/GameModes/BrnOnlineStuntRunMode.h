@@ -78,6 +78,9 @@ public:
     void SetHasCheckedFinish(bool lbHasChecked) { mbHasCheckedFinish = lbHasChecked; }
 
 private:
+    static const f32 KF_OUTRO_TIME_SECONDS;                      // 0x82021230
+    static const s32 KI_MAX_LIGHTS_IN_ONE_JUNCTION;              // 0x82021234
+
     // X360: BrnGameState::OnlineStuntRunMode::GetBestStartGridID (0x82331708). Walks the current
     // track's TrafficData hull light-trigger start blocks for the junction encoded in luTriggerId
     // and returns the packed light-trigger id whose start direction best aligns (minimum angle)

@@ -33,19 +33,6 @@ BrnTrigger::TriggerData::GetKillzone( int liKillzoneIndex ) const
     return &mpKillzones[liKillzoneIndex];
 }
 
-// GetSpawnLocation. No standalone symbol exists in the X360 image -- like every other
-// &mp<Table>[i] accessor on this struct it is inlined at the call site (CarSelectManager::
-// SetupSpawnLocations walks [0, GetSpawnLocationCount()) through it to file each junkyard's
-// spawn points). Reconstructed as the exact sibling of GetKillzone @0x82354820, whose
-// range-guard idiom (`index < count`) is X360-attested, over the mpSpawnLocations table @0x6C
-// with its count at 0x70. The elements are records, not pointers (contrast mppRegions).
-const BrnTrigger::SpawnLocation*
-BrnTrigger::TriggerData::GetSpawnLocation( int liIndex ) const
-{
-    CGS_ASSERT( liIndex < miSpawnLocationCount, "liIndex < miSpawnLocationCount" );
-    return &mpSpawnLocations[liIndex];
-}
-
 // GetRoamingLocation is a header-inline member now (BrnTriggerData.h, the bound assert on its line 569): ARTIST has no
 // standalone symbol for it and SetupRoamingSections @0x8236FF1C..0x8236FF3C carries the assert inline.
 

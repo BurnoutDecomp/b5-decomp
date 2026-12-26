@@ -93,15 +93,11 @@ void OnlineCarSelectManager::EnterOnlineCarSelect(GameStateModuleIO::GameActionQ
     mfTimeLeftInCarSelect = KF_MAX_CAR_SELECT_DURATION;
     mbIsInOnlineCarSelect = true;
 
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSetPlayerCarDriverAction),
-                            GameStateModuleIO::E_ACTION_SET_PLAYER_CAR_DRIVER,
-                            sizeof(lSetPlayerCarDriverAction));
+    lpActionQueue->AddGameAction(lSetPlayerCarDriverAction);
 
     GameStateModuleIO::AllowBoostEarningAction lAllowBoostEarningAction;
     lAllowBoostEarningAction.mbAllowBoostEarning = false;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAllowBoostEarningAction),
-                            GameStateModuleIO::E_ACTION_ALLOW_BOOST_EARNING,
-                            sizeof(lAllowBoostEarningAction));
+    lpActionQueue->AddGameAction(lAllowBoostEarningAction);
 
     // The stop-boosting and reset-on-track records carry no payload; the console posts the same
     // zero byte it just posted for boost earning.
@@ -183,9 +179,7 @@ void OnlineCarSelectManager::StartCarModificationState(GameStateModuleIO::GameAc
     GameStateModuleIO::CarSelectModificationScreen lModScreenAction;
     lModScreenAction.meCarSelectType = GameStateModuleIO::E_CAR_SELECT_TYPE_ONLINE_EVENT_START;
     lModScreenAction.mbEntering      = true;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lModScreenAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECT_MODIFICATION_SCREEN,
-                            sizeof(lModScreenAction));
+    lpActionQueue->AddGameAction(lModScreenAction);
 
     BrnProgression::DerivedCarArray lDerivedCarArray;
     lDerivedCarArray.ConstructColourLiveryList(mpVehicleList, mDesiredCarId);
@@ -211,9 +205,7 @@ void OnlineCarSelectManager::StartCarModificationState(GameStateModuleIO::GameAc
         }
         lRequestStreaming.mauExtraInfoFlags[0] = 5;
 
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequestStreaming),
-                                GameStateModuleIO::E_ACTION_CAR_SELECTION_REQUEST_STREAMING,
-                                sizeof(lRequestStreaming));
+        lpActionQueue->AddGameAction(lRequestStreaming);
     }
 }
 
@@ -664,9 +656,7 @@ void OnlineCarSelectManager::ExitOnlineCarSelect(GameStateModuleIO::GameActionQu
     GameStateModuleIO::CarSelectModificationScreen lModificationScreen;
     lModificationScreen.meCarSelectType = GameStateModuleIO::E_CAR_SELECT_TYPE_ONLINE_EVENT_START;
     lModificationScreen.mbEntering      = false;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lModificationScreen),
-                            GameStateModuleIO::E_ACTION_CAR_SELECT_MODIFICATION_SCREEN,
-                            sizeof(lModificationScreen));
+    lpActionQueue->AddGameAction(lModificationScreen);
 
     GameStateModuleIO::CarSelectExitAction lExitAction;
     lExitAction.mbOnlineCarSelect = true;
@@ -677,9 +667,7 @@ void OnlineCarSelectManager::ExitOnlineCarSelect(GameStateModuleIO::GameActionQu
     GameStateModuleIO::SetPlayerCarDriverAction lDriverAction;
     lDriverAction.mbIsDriveThru = false;                                   // stb +0x2C first (0x8238855C)
     lDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lDriverAction),
-                            GameStateModuleIO::E_ACTION_SET_PLAYER_CAR_DRIVER,
-                            sizeof(lDriverAction));
+    lpActionQueue->AddGameAction(lDriverAction);
 
     mpGameStateModule->RequestUnpause(BrnGameState::GameStateModule::E_PAUSE_STREAMING, lpActionQueue);
 }

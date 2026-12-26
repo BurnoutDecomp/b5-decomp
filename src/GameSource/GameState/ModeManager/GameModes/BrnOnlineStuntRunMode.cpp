@@ -34,11 +34,20 @@ namespace
     // flt_82020F98 == 5.0: the hard cap ShouldFinish clamps the remaining time down to once the only
     // still-playing team is the winning team (so the run wraps up promptly). Low-region .rodata,
     // recoverable from the asm-resolved literal.
-    // KF_END_RUSH_CLAMP_SECONDS: the literal 5.0f at its uses (no DWARF name)
+    static const f32 KF_END_RUSH_CLAMP_SECONDS = 5.0f;   // 0x8202122C, PROVISIONAL NAME
+}
+
+// The mode's outro time, a class static as in the other modes (StuntAttackMode, SurvivorMode, RaceMode): RoadRulesManager::Update
+// (0x82353618) loads it apart from the constants around it, as the compiler does for a constant with external linkage.
+const f32 OnlineStuntRunMode::KF_OUTRO_TIME_SECONDS         = 15.0f;   // 0x82021230
+const s32 OnlineStuntRunMode::KI_MAX_LIGHTS_IN_ONE_JUNCTION = 8;       // 0x82021234, the name of the assert at 0x82331740
+
+namespace
+{
 
     // flt_82021210 == 0.40000001f: the stunt-run traffic-density scale Start writes (the exact
     // single-precision store the X360 emits). Low-region .rodata, asm-resolved.
-    // KF_STUNT_RUN_TRAFFIC_DENSITY: the literal 0.40000001f at its uses (no DWARF name)
+    static const f32 KF_STUNT_RUN_TRAFFIC_DENSITY = 0.40000001f;   // 0x82021238, PROVISIONAL NAME
 
     // The online start flag the X360 build ORs into GameModeParams::muFlags (asm: `li r12,1;
     // extldi r12,r12,64,36` -> bit 36). Bit 36 is one past the committed KU_FLAG_* table (which
@@ -62,7 +71,7 @@ const char* OnlineStuntRunMode::GetName() const
 // timeout (flt_82021230 == 15.0). DWARF base shape is f32; Hex-Rays widens the FP return.
 f32 OnlineStuntRunMode::GetOutroTimeout() const
 {
-    return 15.0f;
+    return KF_OUTRO_TIME_SECONDS;
 }
 
 // X360: BrnGameState::OnlineStuntRunMode::PreWorldUpdate (0x82331A30). Runs the GameMode base
@@ -155,9 +164,9 @@ bool OnlineStuntRunMode::ShouldFinish(ScoringSystem* lpScoringSystem)
         }
 
         // No non-winning team still has a live player -> hurry the run to a close.
-        if (mfTimeRemaining > 5.0f)   // 0x82020F98 == 5.0
+        if (mfTimeRemaining > KF_END_RUSH_CLAMP_SECONDS)   // 0x82020F98 == 5.0
         {
-            mfTimeRemaining = 5.0f;   // 0x82020F98
+            mfTimeRemaining = KF_END_RUSH_CLAMP_SECONDS;   // 0x82020F98
         }
     }
 
@@ -220,7 +229,7 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // muFlags |= KU_FLAG_CLEAR_NEARBY_TRAFFIC (0x800).
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);
 
-    lpGameModeParams->SetTrafficDensityScale(0.40000001f);  // *(a3+48) = 0.40000001 (0x82021210)
+    lpGameModeParams->SetTrafficDensityScale(KF_STUNT_RUN_TRAFFIC_DENSITY);  // *(a3+48) = 0.40000001 (0x82021210)
     // `stw r30(0),0x840` / `stw r30(0),0x844` @0x82339EE4 / 0x82339EE8: the default player / AI route-finding style,
     // stored explicitly although Construct already zeroes both (the member is still the ERouteFindingStyle_Stub
     // placeholder, so the enumerator has no name here).

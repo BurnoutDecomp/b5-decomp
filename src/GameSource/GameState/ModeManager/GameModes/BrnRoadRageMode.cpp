@@ -17,6 +17,8 @@
 
 namespace BrnGameState
 {
+const f32 RoadRageMode::KF_ROADRAGE_TRAFFIC_DENSITY = 0.4f;   // DWARF BrnRoadRageMode.cpp:26, 0x820211F4
+
 // ============================================================================================
 // TU-LOCAL CONSTANTS AND RECORDS. Every recovered value is image-cited
 // (scratch/postfx_step9_final/envfix/work/image.bin, offset = VA - 0x82000000, big-endian);
@@ -69,6 +71,10 @@ namespace
     // KI_ROAD_RAGE_AI_SPEED_SELECTION_METHOD: the literal 2 at its uses (no DWARF name)
     // KI_ROAD_RAGE_AI_AGGRESSIVE_CAR_COUNT: the literal 2 at its uses (no DWARF name)
 
+    // ---- OnPlayerInShortCut @0x823160A0 ------------------------------------------------------
+    // DWARF :28. 0x823160A4 `lis r9, 0x40A0` -> 0x40A00000 == 5.0f stored into all eight timers.
+    const f32 KF_HIDE_TIME_IF_PLAYER_IN_SHORTCUT = 5.0f;
+
     // ---- UpdateMaxActiveCars @0x82315E58 / UpdateHiddenRivals @0x82315DC0 ----------------------
     // In DWARF declaration order (cpp:31..41), the order ARTIST's .rdata holds them from the anchor
     // 0x820211FC (UpdateMaxActiveCars addresses +0x1C/+0x18/+0x14/+0x10/+0x0C off it).
@@ -89,10 +95,6 @@ namespace
     // Seconds for the madness ratio to reach 1.0, lerped EARLY -> LATE on the rank ratio.
     const f32 KF_EARLY_TIME_TO_REACH_MAX_MADNESS = 30.0f;
     const f32 KF_LATE_TIME_TO_REACH_MAX_MADNESS  = 10.0f;
-
-    // ---- OnPlayerInShortCut @0x823160A0 ------------------------------------------------------
-    // DWARF :28. 0x823160A4 `lis r9, 0x40A0` -> 0x40A00000 == 5.0f stored into all eight timers.
-    const f32 KF_HIDE_TIME_IF_PLAYER_IN_SHORTCUT = 5.0f;
 
     // ---- the one inbound game event (HandleGameEvents @0x82315FF8) --------------------------
     // [!] HEADER REQUEST (interim TU-local mirror). X360 0x8231600C `cmpwi cr6, r5, 0x28` (40).

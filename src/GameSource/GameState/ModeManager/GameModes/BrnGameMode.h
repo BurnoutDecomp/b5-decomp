@@ -59,6 +59,11 @@ class StartGameModeParams;
 class GameModeParams;
 class ScoringSystem;
 
+// DWARF BrnGameMode.h:57..:59 (values 4, 3 and 10 in the PS3 data; ARTIST's .rdata run 0x82020E78..0x82020E80 of the scoring unit).
+const f32 KF_NO_INPUT_TIME_FOR_MODE_EXIT       = 4.0f;
+const f32 KF_STATIONARY_TIME_FOR_MODE_EXIT     = 3.0f;
+const f32 KF_MAX_STATIONARY_TIME_FOR_MODE_EXIT = 10.0f;
+
 namespace GameStateModuleIO
 {
     // Spine-parameter buffers -- BY POINTER ONLY in this header, so BrnGameStateModuleIO.h stays
@@ -323,7 +328,7 @@ public:
     virtual void        FillInGameModeSpecificResults(const ScoringSystem* lpScoringSystem,
                                                       GameStateModuleIO::FinishedModeAction* lpAction); // slot 15 vtbl+60
     // slot 16 vtbl+64. Header-inline: ARTIST's copy 0x827DFBC8 lies outside this unit. The base outro hold time.
-    virtual f32         GetOutroTimeout() const { return 0.1f; }
+    virtual f32         GetOutroTimeout() const { return KF_OUTRO_TIME_SECONDS; }
     virtual ::EGlobalRaceCarIndex GetGlobalRivalToShow() const;                       // slot 17 vtbl+68  base -1
     virtual ::EActiveRaceCarIndex GetActiveRivalToShow() const;                       // slot 18 vtbl+72  base -1
     virtual void        PlayerHasSpawned(::EActiveRaceCarIndex leActiveRaceCarIndex); // slot 19 vtbl+76  base empty
@@ -449,6 +454,16 @@ protected:
     bool      mbCountdownJustFinished;  // +177
     bool      mbCountdownDisplayChanged;// +178  set when miCountdownDisplay changes; one-shot
     bool      mbVisibleCars;            // +179  a rival is currently within visible range
+
+    // DWARF BrnGameMode.h:291..:299. ARTIST's run 0x820211C8..0x820211E0 holds seven words, 6, 2, 4, 4, 0.1, 150 and 10:
+    // the PS3 list without KF_STUNT_INTRO_TIME_SECONDS (:292; StuntAttackMode has its own here).
+    static const f32 KF_INTRO_TIME_SECONDS;                    // 0x820211C8
+    static const f32 KF_ONLINE_FREEBURN_INTRO_TIME_SECONDS;    // 0x820211CC
+    static const f32 KF_ONLINE_INTRO_TIME_SECONDS_FOR_PLAYER;  // 0x820211D0
+    static const f32 KF_ONLINE_INTRO_TIME_SECONDS_PER_CAR;     // 0x820211D4
+    static const f32 KF_OUTRO_TIME_SECONDS;                    // 0x820211D8
+    static const f32 KF_VISIBLE_DISTANCE_AHEAD;                // 0x820211DC
+    static const f32 KF_VISIBLE_DISTANCE_BEHIND;               // 0x820211E0
 };
 }
 

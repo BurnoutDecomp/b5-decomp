@@ -137,8 +137,8 @@ namespace CgsResource
         // copy). The const one returns the lane by value: every ARTIST const ResourcePtr
         // accessor (e.g. operator-> const @0x8246E2F8, line 563) tests that value with a
         // signed cmpwi where the non-const ones (by reference) use cmplwi.
-        SmallMemoryResource GetMemoryResource() const { return m_baseResources[E_MEMTYPE_MAINMEMORY]; }
-        SmallMemoryResource& GetMemoryResource() { return m_baseResources[E_MEMTYPE_MAINMEMORY]; }
+        SmallMemoryResource GetMemoryResource() const { return GetBaseResource(E_MEMTYPE_MAINMEMORY); }
+        SmallMemoryResource& GetMemoryResource() { return GetBaseResource(E_MEMTYPE_MAINMEMORY); }
         SmallGraphicsSystemResource GetGraphicsSystemResource() const;     // :270
         SmallGraphicsSystemResource& GetGraphicsSystemResource();          // :276
         SmallGraphicsLocalResource  GetGraphicsLocalResource() const;      // :282

@@ -377,27 +377,22 @@ void AchievementManagerX360::WriteAchievements(GameStateModuleIO::OutputBuffer* 
         {
             break;
         }
-        const u32 luIndex = static_cast<u32>(liIndex);
-
         // BitArray<50>::IsBitSet's inlined bounds guard (CgsBitArray.h), twice.
-        CGS_ASSERT(!mAchievementsEarnt.IsBitSet(luIndex), "Trying to earn an achievement twice");
-        CGS_ASSERT(mAchievementsToWrite.IsBitSet(luIndex), "Trying to write an unachieved event");
+        CGS_ASSERT_STREAM_AT(!mAchievementsEarnt.IsBitSet(liIndex), "Trying to earn an achievement twice", CGS_ARTIST_FILE, 465);
+        CGS_ASSERT_STREAM_AT(mAchievementsToWrite.IsBitSet(liIndex), "Trying to write an unachieved event", CGS_ARTIST_FILE, 466);
 
-        XUSER_ACHIEVEMENT& lrAchievement = maAchievementsToWrite[liNumAchievements];
-        lrAchievement.dwUserIndex     = static_cast<u32>(miUserIndex);
-        lrAchievement.dwAchievementId = KAU_ACHIEVEMENT_IDS[luIndex];
+        maAchievementsToWrite[liNumAchievements].dwUserIndex     = miUserIndex;
+        maAchievementsToWrite[liNumAchievements].dwAchievementId = KAU_ACHIEVEMENT_IDS[liIndex];
 
         // BitArray<50>::SetBit (CgsBitArray.h) and UnSetBit (CgsBitArray.h) guards.
-        mAchievementsEarnt.SetBit(luIndex);
-        mAchievementsToWrite.UnSetBit(luIndex);
+        mAchievementsEarnt.SetBit(liIndex);
+        mAchievementsToWrite.UnSetBit(liIndex);
 
-        BrnNetwork::BrnNetworkModuleIO::TelemetryData lTelemetry;
-        lTelemetry.Construct(BrnNetwork::E_TELEMETRY_ACHIEVEMENT_EARNT);
-        lTelemetry.AddParameter(liIndex);
-        lTelemetry.AddParameter(static_cast<u32>(mAchievementsEarnt.CountSetBits()));
-        lpOutputBuffer->GetGameActionQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lTelemetry),
-            GameStateModuleIO::E_ACTION_SEND_TELEMETRY, static_cast<s32>(sizeof(lTelemetry)));
+        GameStateModuleIO::TelemetryAction lTeleEvent;
+        lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_ACHIEVEMENT_EARNT);
+        lTeleEvent.mEventData.AddParameter(liIndex);
+        lTeleEvent.mEventData.AddParameter(static_cast<u32>(mAchievementsEarnt.CountSetBits()));
+        lpOutputBuffer->GetGameActionQueue()->AddGameAction(lTeleEvent);
 
         ++liNumAchievements;
     }

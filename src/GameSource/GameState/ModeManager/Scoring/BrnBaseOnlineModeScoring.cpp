@@ -348,77 +348,75 @@ const EOnlineAwardID BaseOnlineModeScoring::maAwardPriorities[E_ONLINE_AWARD_COU
 // that win something. Nothing is awarded unless at least two cars are active. All eight rows are
 // gathered, but only the first liNumActiveRaceCars take part in the sorts.
 void BaseOnlineModeScoring::AwardNetworkRatings(const ScoringSystem* lpScoringSystem,
-                                                u32 /*luNumActiveRaceCars*/)
+                                                u32 /*luSeed*/)
 {
+    // DWARF BrnBaseOnlineModeScoring.cpp:246..252.
     NetworkAwardData laNetworkAwardData[KI_MAX_ACTIVE_RACE_CARS];
-    CgsContainers::BitArray<KI_MAX_ACTIVE_RACE_CARS> lAwardedPlayers;
-    lAwardedPlayers.UnSetAll();
+    CgsContainers::BitArray<KI_MAX_ACTIVE_RACE_CARS> lPlayersWithAnAward;
+    s32 liAwardPriorityIndex;
+    s32 liNumActiveRaceCars;
+    EActiveRaceCarIndex leIndex;
+    EActiveRaceCarIndex leRaceCarIndex;
+    s32 liAwardsGiven;
+
+    lPlayersWithAnAward.Construct();
+    lPlayersWithAnAward.UnSetAll();
 
     memset(laNetworkAwardData, -1, sizeof(laNetworkAwardData));
-
-    for (s32 liSlot = 0; liSlot < KI_MAX_ACTIVE_RACE_CARS; ++liSlot)
-    {
-        maOnlineAwards[liSlot] = E_ONLINE_AWARD_INVALID;
-    }
+    memset(maOnlineAwards, -1, sizeof(maOnlineAwards));
 
     CGS_ASSERT_AT(lpScoringSystem != NULL, "lpScoringSystem", CGS_ARTIST_FILE, 263);
 
-    const s32 liNumActiveRaceCars = static_cast<s32>(lpScoringSystem->GetNumberOfActiveCars());
+    liNumActiveRaceCars = lpScoringSystem->GetNumberOfActiveCars();
     CGS_ASSERT_AT(liNumActiveRaceCars > 0, "liNumActiveRaceCars > 0", CGS_ARTIST_FILE, 268);
 
     if (liNumActiveRaceCars > 1)
     {
-        for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-             leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-             leRaceCarIndex++)
+        for (leIndex = E_ACTIVE_RACE_CAR_INDEX_0; leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leIndex++)
         {
-            NetworkAwardData& lrAwardData = laNetworkAwardData[leRaceCarIndex];
-
-            lrAwardData.meRaceCarIndex             = leRaceCarIndex;
-            lrAwardData.miRaceCarPosition          = maiPlayerPositions[leRaceCarIndex];
-            lrAwardData.miTakedownsFor             = lpScoringSystem->GetNumberOfTakedowns(leRaceCarIndex);
-            lrAwardData.miTakedownsAgainst         = lpScoringSystem->GetNumberOfTakedownsAgainst(leRaceCarIndex);
-            lrAwardData.miNumberOfCrashes          = lpScoringSystem->GetNumberOfCrashes(leRaceCarIndex);
-            lrAwardData.mFastestLap                = lpScoringSystem->GetRaceCarFastestLapTime(leRaceCarIndex);
-            lrAwardData.mfDistanceDriven           = lpScoringSystem->GetTotalDistanceDriven(leRaceCarIndex);
-            lrAwardData.mbFinishedRace             = lpScoringSystem->IsNetworkCarsDistanceDrivenValid(leRaceCarIndex);
-            lrAwardData.mTimeInFirstPlace          = lpScoringSystem->GetTimeSpentInFirstPlace(leRaceCarIndex);
-            lrAwardData.mTimeInLastPlace           = lpScoringSystem->GetTimeSpentInLastPlace(leRaceCarIndex);
-            lrAwardData.mTimeBoosting              = lpScoringSystem->GetTimeSpentBoosting(leRaceCarIndex);
-            lrAwardData.mfLongestDrift             = lpScoringSystem->GetLongestDrift(leRaceCarIndex);
-            lrAwardData.miOverallStandingsPosition = lpScoringSystem->GetRaceCarStandingsPosition(leRaceCarIndex);
+            laNetworkAwardData[leIndex].meRaceCarIndex             = leIndex;
+            laNetworkAwardData[leIndex].miRaceCarPosition          = maiPlayerPositions[leIndex];
+            laNetworkAwardData[leIndex].miTakedownsFor             = lpScoringSystem->GetNumberOfTakedowns(leIndex);
+            laNetworkAwardData[leIndex].miTakedownsAgainst         = lpScoringSystem->GetNumberOfTakedownsAgainst(leIndex);
+            laNetworkAwardData[leIndex].miNumberOfCrashes          = lpScoringSystem->GetNumberOfCrashes(leIndex);
+            laNetworkAwardData[leIndex].mFastestLap                = lpScoringSystem->GetRaceCarFastestLapTime(leIndex);
+            laNetworkAwardData[leIndex].mfDistanceDriven           = lpScoringSystem->GetTotalDistanceDriven(leIndex);
+            laNetworkAwardData[leIndex].mbFinishedRace             = lpScoringSystem->IsNetworkCarsDistanceDrivenValid(leIndex);
+            laNetworkAwardData[leIndex].mTimeInFirstPlace          = lpScoringSystem->GetTimeSpentInFirstPlace(leIndex);
+            laNetworkAwardData[leIndex].mTimeInLastPlace           = lpScoringSystem->GetTimeSpentInLastPlace(leIndex);
+            laNetworkAwardData[leIndex].mTimeBoosting              = lpScoringSystem->GetTimeSpentBoosting(leIndex);
+            laNetworkAwardData[leIndex].mfLongestDrift             = lpScoringSystem->GetLongestDrift(leIndex);
+            laNetworkAwardData[leIndex].miOverallStandingsPosition = lpScoringSystem->GetRaceCarStandingsPosition(leIndex);
         }
 
-        s32 liAwardPriorityIndex  = 0;
-        s32 liNumberOfAwardsGiven = 0;
-        while ((liNumberOfAwardsGiven < KI_ONLINE_AWARD_MAX_AWARDS) &&
-               (lAwardedPlayers.GetFirstZeroBit() != lAwardedPlayers.KI_INVALID_BITINDEX) &&
+        liAwardPriorityIndex = 0;
+        liAwardsGiven        = 0;
+        while ((liAwardsGiven < KI_ONLINE_AWARD_MAX_AWARDS) &&
+               (lPlayersWithAnAward.FindFirstZero() != lPlayersWithAnAward.KI_INVALID_BITINDEX) &&
                (liAwardPriorityIndex < E_ONLINE_AWARD_COUNT))
         {
+            EOnlineAwardID leAwardID;                                   // DWARF cpp:300
+
             CGS_ASSERT_AT(liAwardPriorityIndex >= 0, "liAwardPriorityIndex >= 0", CGS_ARTIST_FILE, 301);
 
-            const EOnlineAwardID leAwardID = maAwardPriorities[liAwardPriorityIndex];
+            leAwardID = maAwardPriorities[liAwardPriorityIndex];
             CGS_ASSERT_AT((leAwardID < E_ONLINE_AWARD_COUNT) && (leAwardID != E_ONLINE_AWARD_INVALID),
                        "( leAwardID < E_ONLINE_AWARD_COUNT ) && ( leAwardID != E_ONLINE_AWARD_INVALID )", CGS_ARTIST_FILE, 305);
 
             qsort(laNetworkAwardData, liNumActiveRaceCars, sizeof(NetworkAwardData),
                   maAwardRatingFunctions[leAwardID]);
 
-            const EActiveRaceCarIndex leRaceCarIndex = laNetworkAwardData[0].meRaceCarIndex;
+            leRaceCarIndex = laNetworkAwardData[0].meRaceCarIndex;
             CGS_ASSERT_AT(E_ACTIVE_RACE_CAR_INDEX_INVALID != leRaceCarIndex,
                        "E_ACTIVE_RACE_CAR_INDEX_INVALID != leRaceCarIndex", CGS_ARTIST_FILE, 311);
 
-            // The bit array's own index check (message streamed with the index on the console).
-            if (!lAwardedPlayers.IsBitSet(static_cast<u32>(leRaceCarIndex)))
+            if (!lPlayersWithAnAward.IsBitSet(leRaceCarIndex) &&
+                maGiveAwardFunctions[leAwardID](laNetworkAwardData, liNumActiveRaceCars))
             {
-                if (maGiveAwardFunctions[leAwardID](laNetworkAwardData, liNumActiveRaceCars))
-                {
-                    lAwardedPlayers.SetBit(static_cast<u32>(leRaceCarIndex));
-
-                    maOnlineAwards[leRaceCarIndex]          = leAwardID;
-                    maiOnlineAwardVariables[leRaceCarIndex] = GetAwardParameter(laNetworkAwardData, leAwardID);
-                    ++liNumberOfAwardsGiven;
-                }
+                lPlayersWithAnAward.SetBit(leRaceCarIndex);
+                maOnlineAwards[leRaceCarIndex]          = leAwardID;
+                maiOnlineAwardVariables[leRaceCarIndex] = GetAwardParameter(laNetworkAwardData, leAwardID);
+                ++liAwardsGiven;
             }
 
             ++liAwardPriorityIndex;

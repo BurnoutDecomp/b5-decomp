@@ -184,32 +184,4 @@ namespace BrnStreetData
     {
         return mapComparisonFunctions[ leScoreType ]( liScore0, liScore1 );
     }
-
-    // ------------------------------------------------------------------------
-    // ChallengeData::GetScore  (X360 0x8231B760)
-    // ------------------------------------------------------------------------
-    // Read one score type out of the embedded ScoreList. Two guards, in the console's own
-    // order, then the indexed read:
-    //     * mValidScores.IsBitSet( leScoreType ) -- asserted, NOT gating; the read happens
-    //       either way. (The inlined IsBitSet brings its own CgsBitArray.h:203 index assert
-    //       with it, which is where the "invalid index : N < 2" message in the asm comes
-    //       from -- it belongs to BitArray, not to this method, so it is not restated here:
-    //       the named IsBitSet call below re-emits it.)
-    //     * leScoreType in [0, E_SCORE_TYPE_COUNT) -- the method's own assert
-    //       (baked file/line BrnChallengeData.h:592; message VERBATIM from rodata).
-    //     result = *(4 * (leScoreType + 4) + this) == this + 16 + 4 * leScoreType, and +16 is
-    //     mScoreList (mDirty @+0, mValidScores @+8 -- the committed layout), so the read is
-    //     mScoreList.maScores[ leScoreType ].
-    // ------------------------------------------------------------------------
-    int32_t ChallengeData::GetScore( ScoreType leScoreType ) const
-    {
-        CGS_ASSERT_AT( mValidScores.IsBitSet( static_cast<u32>( leScoreType ) ),
-                       "mValidScores.IsBitSet( leScoreType )",
-                       CGS_ARTIST_BRNCHALLENGEDATA_H_FILE, 390 );
-        CGS_ASSERT_AT( leScoreType >= 0 && leScoreType < E_SCORE_TYPE_COUNT,
-                       "leScoreType >=0 && leScoreType < E_SCORE_TYPE_COUNT",
-                       CGS_ARTIST_BRNCHALLENGEDATA_H_FILE, 592 );
-
-        return mScoreList.maScores[ leScoreType ];   // this + 16 + 4 * leScoreType
-    }
 }

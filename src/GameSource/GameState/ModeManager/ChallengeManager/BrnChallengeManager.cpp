@@ -5835,33 +5835,40 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
                                        const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarOutputInterface,
                                        TGameActionQueue* lpActionQueue, bool lbIsOnline)
 {
+    // DWARF BrnChallengeManager.cpp:3653..3656.
+    GameStateModuleIO::FburnChallengeSuccessAction lSuccessAction;
+    ::EActiveRaceCarIndex                          lePlayerActiveRaceCarIndex;
+    s32                                            liActionIndex;
+    bool                                           lbOutputSuccess;
+
     CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 4255);                       // :4255
     CGS_ASSERT_AT(miCurrentArbitrationIndex <= miCurrentChallengeAction,
                "miCurrentArbitrationIndex <= miCurrentChallengeAction", CGS_ARTIST_FILE, 4256);        // :4256
 
     // The per-frame success broadcast is built up across the action loop and posted at the
     // tail; only the flags are cleared here (the scores are memcpy'd in just before the post).
-    GameStateModuleIO::FburnChallengeSuccessAction lSuccessAction;
     memset(lSuccessAction.mabSuccessfulActions, 0, sizeof(lSuccessAction.mabSuccessfulActions));   // sth @0x82347234
 
     // The accessor carries its own "Player car index hasn't been set" assert
     // (BrnRaceCarEntityModuleOutputInterface.h:980) -- do not duplicate it here.
-    const ::EActiveRaceCarIndex lePlayerActiveRaceCarIndex =
-        lpActiveRaceCarOutputInterface->GetPlayerActiveRaceCarIndex();
+    lePlayerActiveRaceCarIndex = lpActiveRaceCarOutputInterface->GetPlayerActiveRaceCarIndex();
 
-    bool lbOutputSuccess = false;
+    lbOutputSuccess = false;
 
-    for (s32 liActionIndex = miCurrentChallengeAction;
+    for (liActionIndex = miCurrentChallengeAction;
          liActionIndex < mpCurrentChallenge->GetNumActions();
          ++liActionIndex)
     {
         // GetAction inlines its own "liActionIndex >= 0" / "liActionIndex <
         // KI_MAX_ACTIONS_PER_CHALLENGE" range asserts (ChallengeListEntry.h:941/942).
-        const BrnResource::ChallengeListEntryAction* lpAction = mpCurrentChallenge->GetAction(liActionIndex);
+        EChallengeStatus leActionStatus;                                // DWARF cpp:3670
+        const BrnResource::ChallengeListEntryAction* lpAction;          // DWARF cpp:3671
+
+        lpAction = mpCurrentChallenge->GetAction(liActionIndex);
         CGS_ASSERT_AT(lpAction, "lpAction", CGS_ARTIST_FILE, 4271);   // :4271
         // NOTE: the X360 passes a literal false for UpdateAction's lbIsOnline (`li r8, 0`),
         // NOT this function's lbIsOnline parameter.
-        const EChallengeStatus leActionStatus =
+        leActionStatus =
             UpdateAction(liActionIndex, lpAction, lfTimeStep, lpActiveRaceCarOutputInterface, false);
 
         lSuccessAction.mabSuccessfulActions[liActionIndex] =
@@ -5886,7 +5893,7 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
             else if (lpAction->GetCoopType() ==
                      BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION)
             {
-                const s32 leSkillForAction = KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()];
+                const EFreeburnSkill leSkillForAction = static_cast<EFreeburnSkill>(KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()]);
                 if (leSkillForAction != KI_FREEBURN_SKILL_COUNT_X360 && mabBankedSkillThisFrame[leSkillForAction])
                 {
                     CGS_ASSERT_STREAM_AT(maafCurrentActionsScores[lePlayerActiveRaceCarIndex][liActionIndex] >= 0.0f,
@@ -5903,7 +5910,7 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
         }
         else if (lSuccessAction.mabSuccessfulActions[liActionIndex])
         {
-            const s32 leSkillForAction = KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()];
+            const EFreeburnSkill leSkillForAction = static_cast<EFreeburnSkill>(KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()]);
             if (leSkillForAction != KI_FREEBURN_SKILL_COUNT_X360 && mabBankedSkillThisFrame[leSkillForAction])
             {
                 if (lpAction->GetCoopType() ==
@@ -6064,9 +6071,9 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
                 BrnResource::ChallengeListEntryAction::E_COMBINE_ACTION_INDEPENDENT)
             {
                 lbOutputSuccess = false;
-                for (s32 liPreviousIndex = 0; liPreviousIndex < liActionIndex; ++liPreviousIndex)
+                for (s32 liResetActionIndex = 0; liResetActionIndex < liActionIndex; ++liResetActionIndex)
                 {
-                    maaePlayersSuccessStatus[lePlayerActiveRaceCarIndex][liPreviousIndex] =
+                    maaePlayersSuccessStatus[lePlayerActiveRaceCarIndex][liResetActionIndex] =
                         GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_NONE;
                 }
             }
@@ -6083,13 +6090,13 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
         CgsCore::MemCpy(lSuccessAction.mafActionScores, maafCurrentActionsScores[lePlayerActiveRaceCarIndex],
                         sizeof(lSuccessAction.mafActionScores));
 
-        for (s32 liScoreIndex = 0; liScoreIndex < KI_MAX_CHALLENGE_ACTIONS; ++liScoreIndex)
+        for (s32 liSuccessActionIndex = 0; liSuccessActionIndex < KI_MAX_CHALLENGE_ACTIONS; ++liSuccessActionIndex)
         {
-            CGS_ASSERT_STREAM_AT(lSuccessAction.mafActionScores[liScoreIndex] >= 0.0f,
+            CGS_ASSERT_STREAM_AT(lSuccessAction.mafActionScores[liSuccessActionIndex] >= 0.0f,
                                  "Negative successful action score reported: "
-                                 << lSuccessAction.mafActionScores[liScoreIndex]
+                                 << lSuccessAction.mafActionScores[liSuccessActionIndex]
                                  << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
-                                 << " Action Index: " << liScoreIndex
+                                 << " Action Index: " << liSuccessActionIndex
                                  << "/" << mpCurrentChallenge->GetNumActions() << "\n",
                                  CGS_ARTIST_FILE, 4519);
         }

@@ -7,7 +7,6 @@
 
 namespace BrnGameState
 {
-const f32 OnlineShowtimeMode::KF_INTRO_DURATION_SECONDS = 0.0002f;
 
 // EGameModeState (GameStateModuleIO) state-machine ids, X360-attested by the raw 0..7 the
 // SetCurrentState pseudocode passes (named file-local, mirroring the committed BrnGameMode.cpp).
@@ -30,7 +29,7 @@ const char* OnlineShowtimeMode::GetName() const
 // near-zero timed-intro constant. DWARF shape is f32 (Hex-Rays widens the FP return to double).
 f32 OnlineShowtimeMode::GetIntroDurationSeconds() const
 {
-    return KF_INTRO_DURATION_SECONDS;
+    return 0.0002f;   // the pool's 0x82008718: the unit's constant block has no word for it
 }
 
 // X360: BrnGameState::OnlineShowtimeMode::SendEvent (0x82331330). Drives the Showtime online

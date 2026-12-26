@@ -126,13 +126,9 @@ struct TriggerData
     const RoamingLocation* GetRoamingLocation(int liIndex) const;
           RoamingLocation* GetRoamingLocation(int liIndex);
     int  GetRoamingLocationCount() const { return miRoamingLocationCount; }
-    // RenderWorld @0x82364E10 carries the inlined bound assertion from BrnTriggerData.h:569.
-    const RoamingLocation* GetRoamingLocationUnchecked(int liIndex) const { return &mpRoamingLocations[liIndex]; }
     const SpawnLocation*   GetSpawnLocation(int liIndex) const;
           SpawnLocation*   GetSpawnLocation(int liIndex);
     int  GetSpawnLocationCount() const { return miSpawnLocationCount; }
-    // RenderWorld @0x82364E10 carries the inlined bound assertion from BrnTriggerData.h:585.
-    const SpawnLocation* GetSpawnLocationUnchecked(int liIndex) const { return &mpSpawnLocations[liIndex]; }
 
     // X360 0x82675738. Linear scan of the landmark table for one whose GetId() == lId. Returns the
     // matching Landmark, or the base pointer mpLandmarks (NOT null) on miss/empty. Body in the TU.
@@ -245,6 +241,14 @@ inline const RoamingLocation* TriggerData::GetRoamingLocation(int liIndex) const
     CGS_ASSERT_AT(liIndex < miRoamingLocationCount, "liRoamingLocationIndex < miRoamingLocationCount",
                   CGS_TRIGGER_DATA_ARTIST_FILE, 569);
     return &mpRoamingLocations[liIndex];
+}
+
+// BrnTriggerData.h:585, header-inline: ARTIST has no copy and expands the assert in RenderWorld (0x823654DC..0x823654F8).
+inline const SpawnLocation* TriggerData::GetSpawnLocation(int liIndex) const
+{
+    CGS_ASSERT_AT(liIndex < miSpawnLocationCount, "liSpawnLocationIndex < miSpawnLocationCount",
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 585);
+    return &mpSpawnLocations[liIndex];
 }
 
 // BrnTriggerData.h:390, as inlined at ARTIST 0x823700BC..0x823700D0 (ProgressionManager::

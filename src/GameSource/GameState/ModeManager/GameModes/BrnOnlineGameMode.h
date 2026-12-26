@@ -28,9 +28,8 @@ const s32 KI_MAX_LIGHTS_IN_ONE_JUNCTION = 8;
 // two-instruction leaf no unique address to attest. ModeManager::StartGameMode @0x8234FCE8 calls
 // it directly: `v17 = (*(**(a1+3480)+28))(*(a1+3480))`.
 //
-// Deliberately omitted:
-//   - KF_ONLINE_TRAFFIC_DENSITY: a file-scope const in the original, not a member, and not
-//     used by the reconstructed functions; left out of this minimal header.
+// KF_ONLINE_TRAFFIC_DENSITY (DWARF BrnOnlineGameMode.h:49) has no load of its own in ARTIST: the modes that use 0.5 read the pool's
+// 0x82001DA0. Its word is 0x820211E8, between OfflineGameMode's constant and RaceMode's outro time.
 //
 // OnlineGameMode adds no data members of its own that the X360 build attests: the state it
 // touches (meCurrentState, mpModeManager, mbIsOnline @+172, mbShowResultsRequested @+175) is all
@@ -55,6 +54,9 @@ public:
     //   0x820D0960 OnlineBurningHomeRunMode 0x82C296C8 `li r3,1`
     // The one call site found is OnlineStuntRunMode::Start (0x82339F1C `lwz r11, 0x68(r11)`).
     virtual bool VirtualSlot26() const;
+
+protected:
+    static const f32 KF_ONLINE_TRAFFIC_DENSITY;   // DWARF :49, 0x820211E8
 };
 
 // ---- VTABLE-BINDING TRIPWIRE (see the explanation in BrnOfflineGameMode.h) ----------------------

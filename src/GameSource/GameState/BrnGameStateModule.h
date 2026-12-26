@@ -484,12 +484,7 @@ public:
 
     // DWARF h:1034, header-inline: PS3 inlines h:1036..1038 and ARTIST holds no standalone copy
     // (ModeManager::StartModeIntro 0x82343220..0x82343248, GetNumberOfCarsInFlyby 0x82311E48).
-    FlybyManager*             GetFlybyManager()
-    {
-        if (IsOnlineGameMode())
-            return (&mOnlineFlybyManager);
-        return &mOfflineFlybyManager;
-    }
+    FlybyManager*             GetFlybyManager();
     OnlineFlybyManager*        GetOnlineFlybyManager()     { return (&mOnlineFlybyManager); }
     RichPresenceManagerX360*   GetRichPresenceManager()    { return (&mRichPresenceManager); }
 private:
@@ -668,6 +663,15 @@ inline bool GameStateModule::IsOnlineGameMode()
     CGS_ASSERT_STREAM_AT(mbIsUpdating, "Can not use this function unless module is updating\n",
                          CGS_ARTIST_BRNGAMESTATEMODULE_H_FILE, 1004);
     return mModeManager.IsOnlineGameMode();
+}
+
+// Behind IsOnlineGameMode, its callee: ARTIST emits GetNumberOfCarsInFlyby (0x82311E38) and GameMode::GetIntroDurationSeconds
+// (0x82315A88) in the compiler's first pass, which a callee defined later would delay.
+inline FlybyManager* GameStateModule::GetFlybyManager()
+{
+    if (IsOnlineGameMode())
+        return (&mOnlineFlybyManager);
+    return &mOfflineFlybyManager;
 }
 
 // ARTIST 0x82356844..0x82356860: the current game-mode type (mModeManager +0x1DB4) compared with E_MODE_OFFLINE_SHOWTIME (2)

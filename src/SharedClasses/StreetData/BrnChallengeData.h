@@ -52,6 +52,7 @@ namespace BrnStreetData
         static const int32_t KAI_MAX_SCORES[E_SCORE_TYPE_COUNT];
 
         void Construct();
+        int32_t GetScore( ScoreType leScoreType ) const;
         void SetScore( ScoreType leScoreType, int32_t liScore );
 
         // Header-inline (below): the per-score swaps are empty on the console.
@@ -195,6 +196,27 @@ namespace BrnStreetData
                        CGS_ARTIST_BRNCHALLENGEDATA_H_FILE, 601 );
 
         maScores[ leScoreType ] = liValue;
+    }
+
+    // Header line 592, SetScore's twin.
+    inline int32_t ScoreList::GetScore( ScoreType leScoreType ) const
+    {
+        CGS_ASSERT_AT( leScoreType >= 0 && leScoreType < E_SCORE_TYPE_COUNT,
+                       "leScoreType >=0 && leScoreType < E_SCORE_TYPE_COUNT",
+                       CGS_ARTIST_BRNCHALLENGEDATA_H_FILE, 592 );
+
+        return maScores[ leScoreType ];
+    }
+
+    // ARTIST 0x8231B760, a header inline (its assert names this header, line 390): RoadRulesDebugComponent::RenderHUD expands it at a
+    // constant score type (0x8233572C..0x82335764). The assert does not gate the read.
+    inline int32_t ChallengeData::GetScore( ScoreType leScoreType ) const
+    {
+        CGS_ASSERT_AT( mValidScores.IsBitSet( static_cast<u32>( leScoreType ) ),
+                       "mValidScores.IsBitSet( leScoreType )",
+                       CGS_ARTIST_BRNCHALLENGEDATA_H_FILE, 390 );
+
+        return mScoreList.GetScore( leScoreType );
     }
 
     inline void ChallengeData::SetScore( ScoreType leScoreType, int32_t liScore )

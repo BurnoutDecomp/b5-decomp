@@ -1637,7 +1637,7 @@ void ProgressionManager::CheckForSpecialCarUnlocks()
 // ⚠️ Hex-Rays shows `v14`/`v15` as var_2C/var_2B, i.e. record+0x04 and +0x05, and it has
 // them the right way round; the asm confirms (`stb` of 1 into var_2C on the complete arm).
 // ===================================================================================
-void ProgressionManager::SendGameCompletionResults(CgsModule::VariableEventQueue<13312, 16>* lpGameActionQueue)
+void ProgressionManager::SendGameCompletionResults(GsmIO::GameActionQueue* lpGameActionQueue)
 {
     GsmIO::GameCompletionResultsAction lRecord;
 
@@ -1666,9 +1666,7 @@ void ProgressionManager::SendGameCompletionResults(CgsModule::VariableEventQueue
         lRecord.mbCompletionAlreadyRecorded = false;
     }
 
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRecord),
-                                GsmIO::E_ACTION_GAME_COMPLETION_RESULTS,
-                                static_cast<s32>(sizeof(lRecord)));
+    lpGameActionQueue->AddGameAction(lRecord);
 }
 
 // ############################################################################################
@@ -1946,9 +1944,7 @@ void ProgressionManager::SendTrophyUnlockUpdate(GsmIO::GameActionQueue* lpGameAc
     }
 
     const GsmIO::TrophyUnlockAction& lrUnlock = mQueueOfTrophyCarUnLocks[luTrophyUnlockToSend];
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lrUnlock),
-                                GsmIO::E_ACTION_TROPHY_UNLOCK,                  // li r5, 0xCC
-                                static_cast<s32>(sizeof(GsmIO::TrophyUnlockAction)));   // li r6, 0x10
+    lpGameActionQueue->AddGameAction(lrUnlock);   // li r6, 0x10
 
     const CgsID lPostedCarId = lrUnlock.mCarToUnlock;
     const s32   liPostedType = static_cast<s32>(lrUnlock.meUnlockType);
@@ -4351,9 +4347,7 @@ void ProgressionManager::OnPursuitWon(CgsID lRivalId, BrnGameState::GameStateMod
     lStateChangeAction.mePreviousState = RivalData::E_STATE_FLEEING;    // the literal 2
     lStateChangeAction.miRivalIndex    = static_cast<s8>(liRival);
     // ARTIST 0x8238A158..0x8238A16C: AddEvent(&record @ 0x70(r1), 0xC5, 0x78).
-    lpOutputGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lStateChangeAction),
-                                BrnGameState::GameStateModuleIO::E_ACTION_RIVAL_STATE_CHANGED,
-                                static_cast<s32>(sizeof(lStateChangeAction)));
+    lpOutputGameActionQueue->AddGameAction(lStateChangeAction);
 
     // DWARF cpp:2343 lRequestAutosaveAction; ARTIST 0x8238A170..0x8238A188: AddEvent(&byte 1 @ 0x50(r1), 0x37, 1).
     BrnGameState::GameStateModuleIO::RequestAutoSaveAction lRequestAutosaveAction;
@@ -4659,9 +4653,7 @@ void ProgressionManager::AddRivalToWorld(const Rival* lpRival, s32 liRivalIndex,
     lAddRivalAction.mSpawnHeading = rw::math::vpu::GetVector3_ZAxis();      // lvx128/stvx -> record +0x10
 
     // ARTIST 0x8238B324: AddEvent(queue, &record @ 0x60(r1), 0xC4, 0xB0).
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAddRivalAction),
-                                BrnGameState::GameStateModuleIO::E_ACTION_ADD_RIVAL,
-                                static_cast<s32>(sizeof(lAddRivalAction)));  // li r5, 0xC4 ; li r6, 0xB0
+    lpGameActionQueue->AddGameAction(lAddRivalAction);  // li r5, 0xC4 ; li r6, 0xB0
 }
 
 // ----------------------------------------------------------------------------------------------

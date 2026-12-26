@@ -33,7 +33,9 @@ private:
 
     // DWARF: BrnSurvivor.cpp:27. The mode's fixed outro timeout; the X360 GetOutroTimeout body
     // returns 0.0, so this constant is 0.0f for this build (same shape as RaceMode).
-    static const f32 KF_OUTRO_TIME_SECONDS;
+    static const f32 KF_OUTRO_TIME_SECONDS;              // DWARF :105, 0x82021254
+    static const f32 KF_RAMP_CHANGED;                    // :106, 0x82021258
+    static const f32 KF_CLOSE_TO_FINISH_RAMP_DISTANCE;   // :107, 0x8202125C
 
     // DecFIGS source names/order, with the three HUD fields independently pinned by
     // ARTIST at ModeManager +0x6D0/+0x6D4/+0x6D8.

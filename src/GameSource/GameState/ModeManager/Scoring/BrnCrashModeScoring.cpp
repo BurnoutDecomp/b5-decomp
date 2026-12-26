@@ -363,7 +363,7 @@ namespace BrnGameState
         mfTimeSinceLastEvent           = 0.0f;   // +0x44   :398
         mfTimeSincePlayerCarMoved      = 0.0f;   // +0x40   :399
         mfDistanceUntilStorePosition   = 0.0f;   // +0x4C   :400
-        mfTimeSinceLastHitOverheadSign = 1.0f;   // +0x30C  :401 (0x82001C98)
+        mfTimeSinceLastHitOverheadSign = KF_MIN_TIME_BETWEEN_HITTING_OVERHEAD_SIGNS;   // +0x30C  :401 (0x82001C98)
 
         // The sets are reset to empty: 0x82320D90..0x82320D98 stw 0 -> +0x288/+0x28C/+0x290 (mRecentStuntSet +0x280),
         // 0x82320D9C..0x82320DA4 -> +0x60/+0x64/+0x68 (mRecentlyHitPropSet +0x58), 0x82320DAC -> +0x27C (maRecentCrashes
@@ -390,7 +390,7 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     void CrashModeScoring::DealWithHitOverheadSign()
     {
-        if (mfTimeSinceLastHitOverheadSign >= 1.0f)
+        if (mfTimeSinceLastHitOverheadSign >= KF_MIN_TIME_BETWEEN_HITTING_OVERHEAD_SIGNS)
         {
             miBaseScore += KI_SCORE_BONUS_PER_OVERHEAD_SIGN;
             mfTimeSinceLastHitOverheadSign = 0.0f;

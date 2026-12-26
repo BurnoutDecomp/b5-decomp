@@ -43,7 +43,7 @@ namespace BrnGameState
 
     public:
         // Returned by GetCurrentRoadID when there is no current road (the console returns 0).
-        static const CgsID K_INVALID_ID;
+        static const CgsID K_INVALID_ID = 0;   // in the class: ARTIST's constant block (0x8202137C) has no words for it
 
         // Called by GameStateModule::Construct with (&mStreetManager, &mModeManager,
         // &mTrainingManager). Constructs the embedded debug component (inlined into this body)

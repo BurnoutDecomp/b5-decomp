@@ -20,6 +20,7 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/GameModes/BrnBurnoutSkillzManager.cpp"
 #include "GameSource/GameState/ModeManager/GameModes/BrnBurnoutSkillzManager.h"
 #include "GameSource/GameState/BrnGameStateModule.h"
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"   // its words 0x82021260..0x82021268 follow SurvivorMode's
 #define CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                // CGS_ASSERT
 #include "GameSource/GameState/ModeManager/Scoring/BrnScoringSystem.h"            // ScoringSystem + CarData

@@ -373,7 +373,7 @@ void HUDMessageLogic::GeneratePlayerCheckpointMessage()
         lCheckpointAction.mbIsPenultimatedLandmark = mbIsLastCheckpoint;
 
         // The typed overload: liSize == sizeof(HUDMessagePlayerReachesCheckpointAction) == 24 == `li r6, 0x18`.
-        mActionQueue.AddEvent(&lCheckpointAction, GameStateModuleIO::E_ACTION_HUD_MESSAGE_PLAYER_REACHES_CHECKPOINT, sizeof(lCheckpointAction));
+        mActionQueue.AddGameAction(lCheckpointAction);
     }
 }
 
@@ -466,7 +466,7 @@ void HUDMessageLogic::GenerateLeaderMessages(
     lLeadingMessageAction.meLeadingCarIndex      = leLeaderCarIndex;
 
     // The typed overload: liSize == sizeof(HUDMessageLeadingAction) == 24 == `li r6, 0x18`.
-    mActionQueue.AddEvent(&lLeadingMessageAction, GameStateModuleIO::E_ACTION_HUD_MESSAGE_LEADING, sizeof(lLeadingMessageAction));
+    mActionQueue.AddGameAction(lLeadingMessageAction);
 }
 
 // X360 0x82394258 (DWARF BrnHUDMessageLogic.h:147 / .cpp:578). A rival that ModeManager::RaceCarFinishes
@@ -497,7 +497,7 @@ void HUDMessageLogic::GenerateFinisherMessage(
         lWinnerAction.miFinishPosition    = miFinishPosition;
 
         // The typed overload: liSize == sizeof(HUDMessageXFinishesAction) == 8 == `li r6, 8`.
-        mActionQueue.AddEvent(&lWinnerAction, GameStateModuleIO::E_ACTION_HUD_MESSAGE_X_FINISHES, sizeof(lWinnerAction));
+        mActionQueue.AddGameAction(lWinnerAction);
 
         meFinishedRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
     }
@@ -545,7 +545,7 @@ void HUDMessageLogic::GenerateRivalCheckpointMessage(
     lCheckpointAction.meRivalRaceCarIndex  = leRaceCarIndex;
 
     // The typed overload: liSize == sizeof(HUDMessageXReachesCheckpointAction) == 24 == `li r6, 0x18`.
-    mActionQueue.AddEvent(&lCheckpointAction, GameStateModuleIO::E_ACTION_HUD_MESSAGE_X_REACHES_CHECKPOINT, sizeof(lCheckpointAction));
+    mActionQueue.AddGameAction(lCheckpointAction);
 }
 
 // X360 0x82395760 (DWARF BrnHUDMessageLogic.h:219 / .cpp:1317). Two debounced announcements, each on
@@ -583,7 +583,7 @@ void HUDMessageLogic::GenerateFirstOrLastMessage(
                     lTookLeadAction.meActiveRaceCarIndex = leLeadCarIndex;
 
                     // The typed overload: liSize == sizeof(HUDMessageTookLeadAction) == 16 == `li r6, 0x10`.
-                    mActionQueue.AddEvent(&lTookLeadAction, GameStateModuleIO::E_ACTION_HUD_MESSAGE_TOOK_LEAD, sizeof(lTookLeadAction));
+                    mActionQueue.AddGameAction(lTookLeadAction);
                 }
             }
         }
@@ -606,7 +606,7 @@ void HUDMessageLogic::GenerateFirstOrLastMessage(
                 lTookLastAction.meActiveRaceCarIndex = leLastCarIndex;
 
                 // The typed overload: liSize == sizeof(HUDMessageTookLastAction) == 16 == `li r6, 0x10`.
-                mActionQueue.AddEvent(&lTookLastAction, GameStateModuleIO::E_ACTION_HUD_MESSAGE_TOOK_LAST, sizeof(lTookLastAction));
+                mActionQueue.AddGameAction(lTookLastAction);
             }
         }
     }
@@ -654,7 +654,7 @@ void HUDMessageLogic::GenerateDistanceToFinishMessage(ScoringSystem* lpScoringSy
             static_cast<s32>(lpScoringSystem->GetCarRacePosition(lePlayerRaceCarIndex));
 
         // The typed overload: liSize == sizeof(HUDMessageDistanceToFinishAction) == 8 == `li r6, 8`.
-        mActionQueue.AddEvent(&lDistToFinishAction, GameStateModuleIO::E_ACTION_HUD_MESSAGE_DIST_TO_FINISH, sizeof(lDistToFinishAction));
+        mActionQueue.AddGameAction(lDistToFinishAction);
 
         mfNextDistanceToFinishMessage -= KF_DISTANCE_TO_FINISH_MESSAGE_SEPARATION;
     }
@@ -691,7 +691,7 @@ void HUDMessageLogic::DetectCrashes(
             lCrashingEvent.meRivalRaceCarIndex = leCrashedCarIndex;
 
             // The typed overload: liSize == sizeof(HUDMessageXCrashesAction) == 16 == `li r6, 0x10`.
-            mActionQueue.AddEvent(&lCrashingEvent, GameStateModuleIO::E_ACTION_HUD_MESSAGE_X_CRASHES, sizeof(lCrashingEvent));
+            mActionQueue.AddGameAction(lCrashingEvent);
 
             // [DIAG] NOT IN THE X360 BINARY -- the `[hud-xcrash]` witness (BRN_MODEMGR_DIAG, first 20
             // lines): proves the offline race arm dispatched this body and what it posted.
@@ -765,7 +765,7 @@ void HUDMessageLogic::DetectOnlineCrashes(
                 GameStateModuleIO::HUDMessageXCrashesAction lCrashingEvent;
                 lCrashingEvent.mRivalID            = mBufferedCrashingCars[liIndex].mRivalID;
                 lCrashingEvent.meRivalRaceCarIndex = mBufferedCrashingCars[liIndex].meActiveRaceCarIndex;
-                mActionQueue.AddEvent(&lCrashingEvent, GameStateModuleIO::E_ACTION_HUD_MESSAGE_X_CRASHES, sizeof(lCrashingEvent));
+                mActionQueue.AddGameAction(lCrashingEvent);
             }
             mBufferedCrashingCars.FreeObject(liIndex);
         }
@@ -853,10 +853,8 @@ void HUDMessageLogic::GenerateStuntMessage(ScoringSystem* lpScoringSystem)
         ScoreUpdateMessage lScoreMessage;
         lScoreMessage.miScore = lpStuntModeScoring->GetCurrentScore();   // lwz 0x10
 
-        mActionQueue.AddEvent(&lComboMessage, E_HUD_MESSAGE_COMBO_PERFORMED,
-                              sizeof(ComboPerformedMessage));
-        mActionQueue.AddEvent(&lScoreMessage, E_HUD_MESSAGE_SCORE_UPDATE,
-                              sizeof(ScoreUpdateMessage));
+        mActionQueue.AddGameAction(lComboMessage);
+        mActionQueue.AddGameAction(lScoreMessage);
         return;
     }
 
@@ -868,18 +866,15 @@ void HUDMessageLogic::GenerateStuntMessage(ScoringSystem* lpScoringSystem)
                                   * lpStuntModeScoring->GetComboMultiplier() // miComboMultiplier
                               + lpStuntModeScoring->GetCurrentScore();       // miCurrentScore
 
-        mActionQueue.AddEvent(&lStuntMessage, E_HUD_MESSAGE_STUNT_PERFORMED,
-                              sizeof(StuntPerformedMessage));
-        mActionQueue.AddEvent(&lScoreMessage, E_HUD_MESSAGE_SCORE_UPDATE,
-                              sizeof(ScoreUpdateMessage));
+        mActionQueue.AddGameAction(lStuntMessage);
+        mActionQueue.AddGameAction(lScoreMessage);
         return;
     }
 
     if (lpStuntModeScoring->WasTimeRecentlyUp())
     {
         StuntTimeUpMessage lTimeUpMessage;
-        mActionQueue.AddEvent(&lTimeUpMessage, E_HUD_MESSAGE_STUNT_TIME_UP,
-                              sizeof(StuntTimeUpMessage));
+        mActionQueue.AddGameAction(lTimeUpMessage);
     }
 }
 
@@ -913,7 +908,7 @@ void HUDMessageLogic::GenerateCriticalDamageMessage(
         lDamageAction.mbPlayerCarIsDamageCritical = true;
 
         // The typed overload: liSize == sizeof(DamageCriticalMessageAction) == 1 == `li r6, 1`.
-        mActionQueue.AddEvent(&lDamageAction, GameStateModuleIO::E_ACTION_DAMAGE_CRITICAL, sizeof(lDamageAction));
+        mActionQueue.AddGameAction(lDamageAction);
 
         lpScoringSystem->GetRoadRageScoring()->ResetDamageCriticalMessageFlag();
     }
@@ -941,7 +936,7 @@ void HUDMessageLogic::GenerateOnlineStuntRunEliminationMessages(
     const GameStateModuleIO::EPlayerTeam leEliminatedTeam =
         lpScoringSystem->GetPlayerTeam(leEliminatedCar);
 
-    StuntRunTeamMessage lMessage;
+    StuntRunEliminationMessage lMessage;
     if (lpScoringSystem->IsTeamEliminated(static_cast<s32>(leEliminatedTeam))
         && lpScoringSystem->GetTeamPlayerCount(static_cast<s32>(leEliminatedTeam)) > 1)
     {
@@ -967,7 +962,7 @@ void HUDMessageLogic::GenerateOnlineStuntRunEliminationMessages(
         (leEliminatedTeam == lpScoringSystem->GetPlayerTeam(leLocalPlayerIndex));
     meEliminationRaceCarIndex = static_cast<EActiveRaceCarIndex>(-1);
 
-    mActionQueue.AddEvent(&lMessage, E_HUD_MESSAGE_STUNT_RUN_ELIMINATION, sizeof(StuntRunTeamMessage));
+    mActionQueue.AddGameAction(lMessage);
 }
 
 // X360 0x82394838. Once every other team is eliminated, declare the leading stunt team the
@@ -987,7 +982,7 @@ void HUDMessageLogic::GenerateOnlineStuntRunVictoryMessages(
         return;
     }
 
-    StuntRunTeamMessage lMessage;
+    StuntRunVictoryMessage lMessage;
     if (lpScoringSystem->GetTeamPlayerCount(liLeadingTeam) == 1)
     {
         lMessage.miTeam = 0;
@@ -1006,7 +1001,7 @@ void HUDMessageLogic::GenerateOnlineStuntRunVictoryMessages(
     }
 
     miLastVictoryTeam = liLeadingTeam;
-    mActionQueue.AddEvent(&lMessage, E_HUD_MESSAGE_STUNT_RUN_VICTORY, sizeof(StuntRunTeamMessage));
+    mActionQueue.AddGameAction(lMessage);
 }
 
 // X360 0x82394920. While the timer is active and at least ten seconds into the event,
@@ -1035,7 +1030,7 @@ void HUDMessageLogic::GenerateOnlineStuntRunLeadingMessages(
         return;
     }
 
-    StuntRunTeamMessage lMessage;
+    StuntRunLeadingMessage lMessage;
     if (lpScoringSystem->GetTeamPlayerCount(liLeadingTeam) == 1)
     {
         lMessage.miTeam = 0;
@@ -1054,7 +1049,7 @@ void HUDMessageLogic::GenerateOnlineStuntRunLeadingMessages(
     }
 
     miLastLeadingTeam = liLeadingTeam;
-    mActionQueue.AddEvent(&lMessage, E_HUD_MESSAGE_STUNT_RUN_LEADING, sizeof(StuntRunTeamMessage));
+    mActionQueue.AddGameAction(lMessage);
 }
 
 // X360 0x82394B88. Two time-based notifications while the timer is active: (1) when the
@@ -1079,7 +1074,7 @@ void HUDMessageLogic::GenerateOnlineStuntRunTimeMessages(
         if (lpScoringSystem->GetOnlineStuntScorer()->IsComboInProgress())
         {
             StuntRunComboEndMessage lMessage;
-            mActionQueue.AddEvent(&lMessage, E_HUD_MESSAGE_STUNT_RUN_COMBO_END, sizeof(StuntRunComboEndMessage));
+            mActionQueue.AddGameAction(lMessage);
             mfLastTimeWarningAnnounced = 0.0f;
         }
     }
@@ -1091,7 +1086,7 @@ void HUDMessageLogic::GenerateOnlineStuntRunTimeMessages(
         StuntRunTimeMessage lMessage;
         // 30.0f: 0x82029F30.
         lMessage.mfWarningTimeSeconds = 30.0f;
-        mActionQueue.AddEvent(&lMessage, E_HUD_MESSAGE_STUNT_RUN_TIME, sizeof(StuntRunTimeMessage));
+        mActionQueue.AddGameAction(lMessage);
         // 30.0f: 0x82029F30.
         mfLastTimeWarningAnnounced = 30.0f;
     }
@@ -1118,7 +1113,7 @@ void HUDMessageLogic::GenerateOnlineStuntRunScoreMessages(ScoringSystem* lpScori
         StuntRunScoreMessage lMessage;
         lMessage.mNetworkPlayerID = lpCarData->GetNetworkPlayerID();
         lMessage.miScore = KI_SCORE_MILESTONE;
-        mActionQueue.AddEvent(&lMessage, E_HUD_MESSAGE_STUNT_RUN_SCORE, sizeof(StuntRunScoreMessage));
+        mActionQueue.AddGameAction(lMessage);
     }
 
     miScoreMessageRaceCarIndex = static_cast<EActiveRaceCarIndex>(-1);
@@ -1182,7 +1177,7 @@ void HUDMessageLogic::GenerateOnlineBlueTeamEscapingMessage(
             if (!(mfBlueTeamIsAheadTime <= KF_BLUE_TEAM_ESCAPE_SECONDS))
             {
                 GameStateModuleIO::BlueTeamIsEscapingAction lAction;
-                mActionQueue.AddEvent(&lAction, GameStateModuleIO::E_ACTION_BLUE_TEAM_IS_ESCAPING, sizeof(lAction));
+                mActionQueue.AddGameAction(lAction);
                 mfBlueTeamIsAheadTime = 0.0f;
             }
         }
@@ -1243,7 +1238,7 @@ void HUDMessageLogic::GenerateOnlineBlueTeamAreBehindYouMessage(
             if (!(mfBlueTeamIsBehindTime <= KF_BLUE_TEAM_BEHIND_SECONDS))
             {
                 GameStateModuleIO::BlueTeamIsBehindYouAction lAction;
-                mActionQueue.AddEvent(&lAction, GameStateModuleIO::E_ACTION_BLUE_TEAM_IS_BEHIND_YOU, sizeof(lAction));
+                mActionQueue.AddGameAction(lAction);
                 mfBlueTeamIsBehindTime = 0.0f;
             }
         }
@@ -1306,7 +1301,7 @@ void HUDMessageLogic::GenerateOnlineLeaderMilestoneMessage(
                     lBoundary.mfDistanceInMetres = mfNextMileBoundaryForMessage * CgsCore::KF_MILES_TO_METRES;
                     lBoundary.meRaceCarIndex = leBlueLeaderRaceCarIndex;
                     lBoundary.mbIsBoundaryInMiles = true;
-                    mActionQueue.AddEvent(&lBoundary, GameStateModuleIO::E_ACTION_LEADER_REACHED_BOUNDARY, sizeof(lBoundary));
+                    mActionQueue.AddGameAction(lBoundary);
                 }
                 mfNextMileBoundaryForMessage -= 1.0f;
             }
@@ -1321,7 +1316,7 @@ void HUDMessageLogic::GenerateOnlineLeaderMilestoneMessage(
                     lBoundary.mfDistanceInMetres = mfNextKMBoundaryForMessage * 1000.0f;
                     lBoundary.meRaceCarIndex = leBlueLeaderRaceCarIndex;
                     lBoundary.mbIsBoundaryInMiles = false;
-                    mActionQueue.AddEvent(&lBoundary, GameStateModuleIO::E_ACTION_LEADER_REACHED_BOUNDARY, sizeof(lBoundary));
+                    mActionQueue.AddGameAction(lBoundary);
                 }
                 mfNextKMBoundaryForMessage -= 1.0f;
             }
@@ -1344,9 +1339,7 @@ void HUDMessageLogic::GenerateBurningHomeRunCheckpointMessage(ModeManager* lpMod
         lBHRCheckpointAction.miNumCheckpointsToGo =
             lpModeManager->CountCheckpointsRemaining(meCheckpointTriggeringRaceCarIndex);
         meCheckpointTriggeringRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-        mActionQueue.AddEvent(&lBHRCheckpointAction,
-                              E_HUD_MESSAGE_BHR_CHECKPOINT,
-                              static_cast<s32>(sizeof(lBHRCheckpointAction)));
+        mActionQueue.AddGameAction(lBHRCheckpointAction);
     }
 }
 
@@ -1363,9 +1356,7 @@ void HUDMessageLogic::GenerateBurningHomeRunMessages(ModeManager* lpModeManager,
         lMessage.meActiveRaceCarIndex = meBurningHomeRunRunnerCrashRaceCarIndex;
         lMessage.miNumCrashesToGo = miBurningHomeRunCrashesToGo;
         meBurningHomeRunRunnerCrashRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-        mActionQueue.AddEvent(&lMessage,
-                              E_HUD_MESSAGE_BHR_RUNNER_CRASHED,
-                              static_cast<s32>(sizeof(lMessage)));
+        mActionQueue.AddGameAction(lMessage);
     }
 }
 
@@ -1381,20 +1372,20 @@ void HUDMessageLogic::GenerateOnlineTeamChangeMessages(
                (lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                "( lePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE, 1298);
 
-    BrnPhysics::Vehicle::CrashingRaceCarInterface lCrashingRaceCars;
-    lCrashingRaceCars.SetFromVehicleOutputInterface(lpVehicleOutputInterface);
+    BrnPhysics::Vehicle::CrashingRaceCarInterface lCrashingVehicleInterface;
+    lCrashingVehicleInterface.SetFromVehicleOutputInterface(lpVehicleOutputInterface);
 
-    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
+    for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leRaceCarIndex++)
     {
-        if (mTeamChangedBits.IsBitSet(static_cast<u32>(leActiveRaceCarIndex)) &&
-            !lCrashingRaceCars.IsCrashing(lePlayerActiveRaceCarIndex))
+        if (mTeamChangedBits.IsBitSet(static_cast<u32>(leRaceCarIndex)) &&
+            !lCrashingVehicleInterface.IsCrashing(lePlayerActiveRaceCarIndex))
         {
-            mTeamChangedBits.UnSetBit(static_cast<u32>(leActiveRaceCarIndex));
+            mTeamChangedBits.UnSetBit(static_cast<u32>(leRaceCarIndex));
 
-            const s32 liTeamChangeRaceCarIndex = leActiveRaceCarIndex;
-            mActionQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&liTeamChangeRaceCarIndex),
-                                  E_HUD_MESSAGE_ONLINE_TEAM_CHANGE, sizeof(liTeamChangeRaceCarIndex));
+            GameStateModuleIO::HUDMessageOnlineTeamChangeAction lOnlineTeamChangeAction;
+            lOnlineTeamChangeAction.meActiveRaceCarIndex = leRaceCarIndex;
+            mActionQueue.AddGameAction(lOnlineTeamChangeAction);
         }
     }
 }

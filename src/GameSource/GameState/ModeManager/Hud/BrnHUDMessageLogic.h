@@ -89,14 +89,14 @@ public:
     // ------------------------------------------------------------------------
 
     // Burning Home Run records emitted by the mode-13 PostWorldUpdate branch (ARTIST actions 252/253).
-    struct BurningHomeRunCheckpointMessage : public CgsModule::Event
+    struct BurningHomeRunCheckpointMessage : public GameStateModuleIO::GameAction<GameStateModuleIO::E_ACTION_HUD_MESSAGE_BHR_CHECKPOINT>
     {
         EActiveRaceCarIndex meActiveRaceCarIndex; // +0
         s32                 miNumCheckpointsToGo; // +4
     };
     CGS_STATIC_ASSERT((sizeof(BurningHomeRunCheckpointMessage) == 8), "ARTIST action 252 size 8");
 
-    struct BurningHomeRunRunnerCrashedMessage : public CgsModule::Event
+    struct BurningHomeRunRunnerCrashedMessage : public GameStateModuleIO::GameAction<GameStateModuleIO::E_ACTION_HUD_MESSAGE_BHR_RUNNER_CRASHED>
     {
         EActiveRaceCarIndex meActiveRaceCarIndex; // +0
         s32                 miNumCrashesToGo;     // +4
@@ -104,29 +104,34 @@ public:
     CGS_STATIC_ASSERT((sizeof(BurningHomeRunRunnerCrashedMessage) == 8), "ARTIST action 253 size 8");
 
     // 12-byte record for the team-eliminated / new-leader / victory notifications.
-    struct StuntRunTeamMessage : public CgsModule::Event
+    // AddGameAction posts the type tag of the record itself, so each notification is its own type.
+    template <EHUDMessageType leMessageType>
+    struct StuntRunTeamMessage : public GameStateModuleIO::GameAction<static_cast<GameStateModuleIO::EGameActionType>(leMessageType)>
     {
         s32                         miTeam;               // +0 the team this message is about (0 when reporting an individual)
         BrnNetwork::NetworkPlayerID mNetworkPlayerID;     // +4 the reported player (-1 when reporting a team)
         bool                        mbLocalPlayerOnTeam;  // +8 the local player belongs to miTeam
         bool                        mbLocalPlayerIsSubject;// +9 the message subject is the local player
     };
+    typedef StuntRunTeamMessage<E_HUD_MESSAGE_STUNT_RUN_ELIMINATION> StuntRunEliminationMessage;
+    typedef StuntRunTeamMessage<E_HUD_MESSAGE_STUNT_RUN_VICTORY>     StuntRunVictoryMessage;
+    typedef StuntRunTeamMessage<E_HUD_MESSAGE_STUNT_RUN_LEADING>     StuntRunLeadingMessage;
 
     // 8-byte record for the score-milestone notification.
-    struct StuntRunScoreMessage : public CgsModule::Event
+    struct StuntRunScoreMessage : public GameStateModuleIO::GameAction<static_cast<GameStateModuleIO::EGameActionType>(E_HUD_MESSAGE_STUNT_RUN_SCORE)>
     {
         BrnNetwork::NetworkPlayerID mNetworkPlayerID;     // +0 the player who crossed the milestone
         s32                         miScore;              // +4 the milestone score (1,000,000)
     };
 
     // 1-byte combo-ending notification (no payload fields; the type ID carries the meaning).
-    struct StuntRunComboEndMessage : public CgsModule::Event
+    struct StuntRunComboEndMessage : public GameStateModuleIO::GameAction<static_cast<GameStateModuleIO::EGameActionType>(E_HUD_MESSAGE_STUNT_RUN_COMBO_END)>
     {
         u8 muUnused;
     };
 
     // 4-byte time-warning notification carrying the warning threshold (seconds).
-    struct StuntRunTimeMessage : public CgsModule::Event
+    struct StuntRunTimeMessage : public GameStateModuleIO::GameAction<static_cast<GameStateModuleIO::EGameActionType>(E_HUD_MESSAGE_STUNT_RUN_TIME)>
     {
         f32 mfWarningTimeSeconds;
     };
@@ -136,7 +141,7 @@ public:
     // query's out-param and the AddEvent payload), with liSize 24 -- six dwords, matching the
     // query's own `v5 = 6` copy loop. StuntInfo now includes the four-byte opaque X360 tail so
     // sizeof(StuntPerformedMessage) and the typed query output remain the attested 24 bytes.
-    struct StuntPerformedMessage : public CgsModule::Event
+    struct StuntPerformedMessage : public GameStateModuleIO::GameAction<GameStateModuleIO::E_ACTION_HUD_MESSAGE_STUNT_PERFORMED>
     {
         StuntInfo mStuntInfo;
     };
@@ -147,7 +152,7 @@ public:
     // of them (`addi r6, r1, var_48` = the f32*, `addi r4, r1, var_44` = the s32*, `addi r5, r1,
     // var_40` = the bool*; AddEvent takes var_48 with liSize 12) -- so the record IS
     // { f32; s32; bool } in that order, and the query fills it in place.
-    struct ComboPerformedMessage : public CgsModule::Event
+    struct ComboPerformedMessage : public GameStateModuleIO::GameAction<GameStateModuleIO::E_ACTION_HUD_MESSAGE_COMBO_PERFORMED>
     {
         f32  mfComboTime;   // +0  mfRecentComboTime      (+0x88)
         s32  miComboScore;  // +4  miRecentComboScore     (+0x84)
@@ -155,14 +160,14 @@ public:
     };
 
     // 4-byte running-score notification, pushed straight after a stunt or combo record.
-    struct ScoreUpdateMessage : public CgsModule::Event
+    struct ScoreUpdateMessage : public GameStateModuleIO::GameAction<GameStateModuleIO::E_ACTION_STUNT_SCORE_UPDATED>
     {
         s32 miScore;
     };
 
     // 1-byte "stunt time is up" notification. The X360 posts an UNINITIALISED one-byte stack local
     // (`addi r4, r1, var_50`, no preceding store): the type ID carries the whole meaning.
-    struct StuntTimeUpMessage : public CgsModule::Event
+    struct StuntTimeUpMessage : public GameStateModuleIO::GameAction<GameStateModuleIO::E_ACTION_HUD_MESSAGE_STUNT_TIME_UP>
     {
         u8 muUnused;
     };
@@ -341,7 +346,8 @@ private:
     // ===== data members (semantic-parity order; see LAYOUT NOTE above) =====
     // The action queue is the first member (object offset 0): the X360 passes `this`
     // directly as the queue pointer to AddEvent.
-    CgsModule::VariableEventQueue<256, 16> mActionQueue;
+    typedef GameStateModuleIO::BaseGameActionQueue<256> SmallGameActionQueue;   // DWARF BrnGameActions.h:513
+    SmallGameActionQueue mActionQueue;
 
     // X360 +0x110 (DWARF BrnHUDMessageLogic.h:265): the online crash messages waiting out their
     // 1.5 s buffer. Objects +0x110..+0x18F (8 x 16), free queue +0x190, free count +0x1B0,

@@ -572,11 +572,11 @@ namespace BrnGameState
                        "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2361);
 
             const CarData* lpCarData = GetCarData(leRaceCarIndex);
-            if (lpCarData != NULL)
+            if (lpCarData == NULL)
             {
-                return lpCarData->GetScoreData()->GetMarkedManTakedownsFor();
+                return 0;
             }
-            return 0;
+            return lpCarData->GetScoreData()->GetMarkedManTakedownsFor();
         }
         const s32 GetNumberOfTakedownsAgainst(EActiveRaceCarIndex leRaceCarIndex) const;     // :736 / 0x82326DD0
 
@@ -769,11 +769,11 @@ namespace BrnGameState
                        "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2562);
 
             const CarData* lpCarData = GetCarData(leRaceCarIndex);
-            if (lpCarData != NULL)
+            if (lpCarData == NULL)
             {
-                return lpCarData->GetScoreData()->GetDistanceAccumulator();
+                return 0.0f;
             }
-            return 0.0f;
+            return lpCarData->GetScoreData()->GetDistanceAccumulator();
         }
 
         // Header-inline (inlined into AwardNetworkRatings): the has-finished byte at CarScoreData
@@ -787,11 +787,11 @@ namespace BrnGameState
                        "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2584);
 
             const CarData* lpCarData = GetCarData(leRaceCarIndex);
-            if (lpCarData != NULL)
+            if (lpCarData == NULL)
             {
-                return lpCarData->GetScoreData()->GetHasFinished();
+                return false;
             }
-            return false;
+            return lpCarData->GetScoreData()->GetHasFinished();
         }
         CgsSystem::Time GetTimeSpentInFirstPlace(EActiveRaceCarIndex leRaceCarIndex) const;   // :994 / 0x82326F28
         CgsSystem::Time GetTimeSpentInLastPlace(EActiveRaceCarIndex leRaceCarIndex) const;    // :999 / 0x82326FC0
@@ -811,11 +811,11 @@ namespace BrnGameState
                        "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2684);
 
             const CarData* lpCarData = GetCarData(leRaceCarIndex);
-            if (lpCarData != NULL)
+            if (lpCarData == NULL)
             {
-                return lpCarData->GetScoreData()->GetLongestDrift();
+                return 0.0f;
             }
-            return 0.0f;
+            return lpCarData->GetScoreData()->GetLongestDrift();
         }
         s32  GetMarkedManTakedowns(EActiveRaceCarIndex leRaceCarIndex) const;                 // :1018
 

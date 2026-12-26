@@ -2665,49 +2665,6 @@ namespace BrnGameState
 // ----------------------------------------------------------------------------
 
 // ============================================================================
-// ModeManager::GetStartDataForTrafficLight -- X360 0x82327310
-// ============================================================================
-// A three-instruction wrapper: resolve the mode manager's TrafficData resource, assert it, and
-// forward to TrafficData::GetStartDataForTrafficLight with the "alternate start data" flag FALSE.
-//
-// [!] THE HOLDER IS THE TriggerQueryManager, AND IT IS +0x640, NOT +0x620. The asm reads
-// `lwz r11, 0x6D60(r3)` (== mpTriggerQueryManager) and then calls
-// ResourcePtr<TrafficData>::GetMemory() on `r11 + 0x640` (1600). header_grow_spec section 6.5
-// documents TQM+0x620 (1568) -- that is the TRIGGER-data ResourcePtr, a DIFFERENT resource.
-// The TrafficData one is +0x640. Both live on the TQM; agent 9's GetTrafficData() must read the
-// +0x640 slot, and GetTriggerData() the +0x620 slot. Reported.
-//
-// The assert's file/line is BrnModeManager.h:1631 -- i.e. it belongs to the INLINED accessor
-// GetTrafficData(), not to this function's own source.
-// [!] FIX ROUND 2026-08-26 -- CROSS-AGENT DUPLICATE RESOLVED, this end dropped. The console fires
-// "lpTrafficData" EXACTLY ONCE for this call: BeginAssert @0x82327340, line 0x65F == 1631, inside
-// the inlined GetTrafficData() (the whole export is 0x82327310..0x82327384 and contains that one
-// Begin/Fire/End triple). ModeManager::GetTrafficData is now bodied with that same assert at
-// BrnModeManager_Accessors.cpp:278-284, so firing it again at this call site would double it and
-// poison the H10 assert storm, whose whole value is that each line names ONE missing wire.
-// ============================================================================
-const BrnTraffic::LightTriggerStartData* ModeManager::GetStartDataForTrafficLight(LightTriggerId lTriggerId) const
-{
-    // X360: ResourcePtr<TrafficData>::GetMemoryResource(mpTriggerQueryManager + 0x640), then the one
-    // "lpTrafficData" assert (BrnModeManager.h:1631, `li r5,0x65F`) on a null answer.
-    const BrnTraffic::TrafficData* lpTrafficData = GetTrafficData();
-    CGS_ASSERT_AT(lpTrafficData != 0, "lpTrafficData", CGS_ARTIST_FILE_BRNMODEMANAGER, 1631);
-
-    // X360 @0x82327360: `li r5, 0` -- the second argument is FALSE.
-    // [x] header_request R6 -- DECLARED *AND* BODIED as of the 2026-08-26 CLOSURE round; the
-    // frontier this banner used to record is closed. TrafficData::GetStartDataForTrafficLight is
-    // a real standalone X360 export (0x8231CC48, also called by
-    // GameStateModule::SendSetUpAllEventStartsMessage) that walks
-    // Hull::GetJunctionForLightTrigger @0x82752870 -> Hull::GetLightTriggerStartDataForJunction
-    // @0x82752900. Both of those need BrnTraffic::JunctionLogicBox (288-byte stride, the two
-    // start-data indices at +0x3C/+0x40), which was the un-homed type that blocked the whole
-    // chain; it now lives in SharedClasses/Traffic/Junctions/BrnJunctionLogicBox.h and all three
-    // functions are bodied in their owning traffic TUs. Still emphatically not ModeManager work --
-    // this call site is a pass-through and always was.
-    return lpTrafficData->GetStartDataForTrafficLight(lTriggerId, false);
-}
-
-// ============================================================================
 // ModeManager::SetStartingGrid -- X360 0x82328608
 // ============================================================================
 // Seats liCarCount cars on the start grid of the event's traffic-light junction. This is THE
@@ -2831,10 +2788,7 @@ void ModeManager::StartModeIntro(GameStateModuleIO::GameActionQueue* lpGameActio
                         lPlayerDisconnectedAction.SetNetworkPlayerID(
                             mScoringSystem.GetCarData(leRaceCarIndex)->GetNetworkPlayerID());
                         lPlayerDisconnectedAction.SetActiveRaceCarIndex(leRaceCarIndex);
-                        lpGameActionQueue->AddEvent(
-                            reinterpret_cast<const CgsModule::Event*>(&lPlayerDisconnectedAction),
-                            GameStateModuleIO::E_ACTION_REMOTE_PLAYER_DISCONNECTED,
-                            sizeof(lPlayerDisconnectedAction));   // X360 li r5,0xB; li r6,8
+                        lpGameActionQueue->AddGameAction(lPlayerDisconnectedAction);   // X360 li r5,0xB; li r6,8
                     }
                 }
             }
@@ -5868,9 +5822,7 @@ void ModeManager::CheckCountdownDisplay(GameStateModuleIO::GameActionQueue* lpGa
         // names this function as its producer and @0x823EAD50 as its consumer).
         GameStateModuleIO::SetCountdownAction lAction;
         lAction.miCountdownDisplay = liNewCountdownDisplay;
-        lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                                    GameStateModuleIO::E_ACTION_SET_COUNTDOWN,
-                                    static_cast<s32>(sizeof(GameStateModuleIO::SetCountdownAction)));
+        lpGameActionQueue->AddGameAction(lAction);
     }
 }
 
@@ -6853,9 +6805,7 @@ void ModeManager::MarkedManLoaded(GameStateModuleIO::GameActionQueue* lpGameActi
     GameStateModuleIO::MarkedManLoadedAction lMarkedManLoadedAction;
     lMarkedManLoadedAction.meGameMode                = meCurrentGameModeType;
     lMarkedManLoadedAction.mbMovingBetweenLobbyModes = GameStateModuleIO::IsOnlineFreeBurnLobby(lMarkedManLoadedAction.meGameMode) && mbFinishedOnlineLobbyMode;
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lMarkedManLoadedAction),
-                                GameStateModuleIO::E_ACTION_MARKED_MAN_LOADED,
-                                static_cast<s32>(sizeof(lMarkedManLoadedAction)));
+    lpGameActionQueue->AddGameAction(lMarkedManLoadedAction);
 }
 
 // In an online mode other than the two lobby modes, run the landmark trigger for the remote car

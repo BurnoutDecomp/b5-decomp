@@ -74,6 +74,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
 // -- embedded sub-objects, by value (console offsets in the member run below) -----------------------
+#include "GameSource/GameState/ModeManager/ChallengeManager/BrnChallengeManager.h" // ChallengeManager @+28160
 #include "GameSource/GameState/ModeManager/Scoring/BrnScoringSystem.h"   // ScoringSystem                @+3504
 #include "GameSource/GameState/ModeManager/Hud/BrnHUDMessageLogic.h"     // HUDMessageLogic              @+27392
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"                    // CgsNumeric::Random           @+28016
@@ -110,11 +111,11 @@
 // -- reader-side types the bodied methods walk ------------------------------------------------------
 #include "SharedClasses/Trigger/BrnTriggerData.h"       // BrnTrigger::TriggerData (checkpoint landmark lookup)
 #include "SharedClasses/Trigger/BrnLandmark.h"          // BrnTrigger::Landmark / BoxRegion::GetPosition
+#include "SharedClasses/Traffic/BrnTrafficDataResourceType.h"   // BrnTraffic::TrafficData (GetStartDataForTrafficLight, inline below)
 
 // -- the embedded freeburn-challenge manager (console +28160, 4128 B) -------------------------------
 // No include cycle: BrnChallengeManager.h does not reach back to this header (it forward-declares
 // BrnGameState::ModeManager).
-#include "GameSource/GameState/ModeManager/ChallengeManager/BrnChallengeManager.h" // ChallengeManager @+28160
 
 namespace BrnProgression
 {
@@ -1126,6 +1127,15 @@ inline void ModeManager::SetNetworkStuntScore(BrnNetwork::NetworkPlayerID lNetwo
     mHUDMessageLogic.miScoreMessageRaceCarIndex = static_cast<EActiveRaceCarIndex>(liActiveCarIndex);   // X360 +0x6CD0
 
     mScoringSystem.SetNetworkStuntScore(lNetworkPlayerID, liScore);
+}
+
+// X360 0x82327310, PS3 BrnModeManager.h:1518: a header inline (ARTIST emits it with the header group, before GetCheckpointPosition). The
+// TriggerQueryManager's traffic resource (+0x640), one assert (`li r5,0x65F`), then the lookup with the online flag false (`li r5,0`).
+inline const BrnTraffic::LightTriggerStartData* ModeManager::GetStartDataForTrafficLight(LightTriggerId lTriggerId) const
+{
+    const BrnTraffic::TrafficData* lpTrafficData = GetTrafficData();
+    CGS_ASSERT_AT(lpTrafficData != 0, "lpTrafficData", CGS_ARTIST_BRNMODEMANAGER_H_FILE, 1631);
+    return lpTrafficData->GetStartDataForTrafficLight(lTriggerId, false);
 }
 
 // X360 0x82327388. Returns the checkpoint's world position via the mode's checkpoint TriggerData.

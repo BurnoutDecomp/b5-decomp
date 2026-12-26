@@ -57,11 +57,6 @@ namespace BrnGameState
         "PSP", "XUS", "XEU", "XAS",
     };
 
-    // ARTIST uses 100 car slots; the older DWARF declares 96.
-    static const s32 KI_CAR_MENU_LOOP_LIMIT   = 100;   // OnChangeCarFilter break (cmpwi 0x64)
-    static const s32 KI_CAR_MENU_MAX_INDEX    = 99;    // car-index SetRange clamp (cmpwi 0x63)
-    static const s32 KI_VERSION_MENU_MAX_INDEX = 15;   // car-version SetRange clamp (cmpwi 0xF)
-    static const s32 KI_WHEEL_MENU_MAX_INDEX  = 127;   // wheel SetRange clamp (cmpwi 0x7F)
     static const s32 KI_LOCATION_MENU_LIMIT   = 128;   // region-loop location cap (cmpwi 0x80)
 
     // ------------------------------------------------------------------------------------------------
@@ -254,7 +249,7 @@ namespace BrnGameState
 
         for (liCarIndex = 0; liCarIndex < mpGameStateModule->GetVehicleList()->GetVehicleCount(); ++liCarIndex)
         {
-            if (liCarCount >= KI_CAR_MENU_LOOP_LIMIT)
+            if (liCarCount >= KI_MAX_CAR_NAME_COUNT)
             {
                 break;
             }
@@ -300,7 +295,7 @@ namespace BrnGameState
         }
 
         // X360 clamps the upper bound to 99 (0x82382DE0..0x82382DEC).
-        SetRange(&miCurrentCarIndex, 0, (liCarCount - 1 >= KI_CAR_MENU_MAX_INDEX) ? KI_CAR_MENU_MAX_INDEX : liCarCount - 1);
+        SetRange(&miCurrentCarIndex, 0, (liCarCount - 1 >= KI_MAX_CAR_NAME_COUNT - 1) ? KI_MAX_CAR_NAME_COUNT - 1 : liCarCount - 1);
 
         OnChangeCarSelection();
     }
@@ -461,17 +456,17 @@ namespace BrnGameState
         RegisterVariable(&miCurrentCarIndex, "Car");
         SetOptions(&miCurrentCarIndex, maCarNames);
         SetChangeCallback(&miCurrentCarIndex, &ResetPlayerDebugComponent::OnChangeCarSelectionCallback, this);
-        SetRange(&miCurrentCarIndex, 0, rw::math::fpu::Min<s32>(mpGameStateModule->GetVehicleList()->GetVehicleCount() - 1, KI_CAR_MENU_MAX_INDEX));
+        SetRange(&miCurrentCarIndex, 0, rw::math::fpu::Min<s32>(mpGameStateModule->GetVehicleList()->GetVehicleCount() - 1, KI_MAX_CAR_NAME_COUNT - 1));
 
         RegisterVariable(&miCurrentCarVersionIndex, "Car version");
         SetOptions(&miCurrentCarVersionIndex, maCarVersionNames);
         // X360 re-arms the selection hook on the car-index slot here (same callback as above).
         SetChangeCallback(&miCurrentCarIndex, &ResetPlayerDebugComponent::OnChangeCarSelectionCallback, this);
-        SetRange(&miCurrentCarVersionIndex, 0, rw::math::fpu::Min<s32>(mpGameStateModule->GetVehicleList()->GetVehicleCount() - 1, KI_VERSION_MENU_MAX_INDEX));
+        SetRange(&miCurrentCarVersionIndex, 0, rw::math::fpu::Min<s32>(mpGameStateModule->GetVehicleList()->GetVehicleCount() - 1, KI_MAX_CAR_VERSION_NAME_COUNT - 1));
 
         RegisterVariable(&miCurrentWheelIndex, "Wheel");
         SetOptions(&miCurrentWheelIndex, maWheelNames);
-        SetRange(&miCurrentWheelIndex, 0, rw::math::fpu::Min<s32>(mpGameStateModule->GetWheelList()->GetWheelCount() - 1, KI_WHEEL_MENU_MAX_INDEX));
+        SetRange(&miCurrentWheelIndex, 0, rw::math::fpu::Min<s32>(mpGameStateModule->GetWheelList()->GetWheelCount() - 1, KI_MAX_WHEEL_NAME_COUNT - 1));
 
         RegisterVariable(&mbShowCarInfo, "Show car info");
 

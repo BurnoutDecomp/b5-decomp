@@ -107,6 +107,7 @@ private:
     // BrnStuntAttackMode.cpp:25 (DWARF). GetIntroDurationSeconds returns 6.0 for this build
     // (0x827E2538 loads flt_82021240, re-dumped from image.bin == 6.0f).
     static const f32 KF_INTRO_TIME_SECONDS;
+    static const f32 KF_OUTRO_TIME_SECONDS;   // DWARF :95
 };
 
 // ---- VTABLE-BINDING TRIPWIRE (see the explanation in BrnOfflineGameMode.h) ----------------------

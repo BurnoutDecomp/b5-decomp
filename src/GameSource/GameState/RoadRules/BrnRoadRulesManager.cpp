@@ -14,8 +14,6 @@
 // The former file-local `struct StreetManager` shim was removed from this TU: it ODR-collided
 // with the new header once a second TU (the road-rules debug component) needed the type.
 
-// extern const CgsID K_INVALID_ID == 0 (X360 'return 0' on no-current-road).
-const CgsID BrnGameState::RoadRulesManager::K_INVALID_ID = 0;
 
 // 0x82327438
 // DWARF: CgsID GetCurrentRoadID() const;  (the Hex-Rays 'int' return + 4-byte
@@ -141,8 +139,7 @@ void RoadRulesManager::OnLeaveRoad(GameStateModuleIO::GameActionQueue* queue, Br
     if (road == BrnStreetData::KI_INVALID_ROAD_INDEX) return;
     GameStateModuleIO::RoadRulesLeaveRoadAction lAction;
     lAction.mRoadId = mpStreetManager->GetStreetData()->GetRoad(road)->GetId();
-    queue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                    GameStateModuleIO::E_ACTION_ROAD_RULES_LEAVE_ROAD, sizeof(lAction));   // console size 8
+    queue->AddGameAction(lAction);   // console size 8
 }
 
 }
@@ -176,10 +173,12 @@ namespace BrnGameState
 {
     // File-scope tuning constants of BrnRoadRulesManager.cpp (names from the debug information,
     // values read from the constants the console code loads).
-    const f32     KF_SECONDS_TO_MILLISECONDS      = 1000.0f;
+    const f32     KF_IN_ROAD_TIMEOUT              = 15.0f;     // DWARF :47, 0x82021284: seconds off every road before the current road is dropped
+    const f32     KF_SECONDS_TO_MILLISECONDS      = 1000.0f;   // :49, 0x8202137C
     const f32     KF_TIME_RULE_TIMEOUT_PROPORTION = 2.0f;
     const f32     KF_WARNING_TIME_BEFORE_END      = 5.0f;
     const f32     KF_WARNING_SPACING              = 1.0f;
+    const f32     KF_ROAD_RULE_NO_INPUT_QUIT_TIME = 5.0f;      // :56, 0x8202138C: seconds without input after which a time rule is abandoned
     const int32_t KI_DEFAULT_ONLINE_TIME          = 600;
 
     // Not const in this build: ARTIST keeps it as a writable .data word (0x82CDB888 = 6, among the
@@ -204,9 +203,7 @@ namespace BrnGameState
         GameStateModuleIO::RoadRulesModeSwitchAction lRoadRulesSwitchAction;
         lRoadRulesSwitchAction.mbIsOnline = lbIsOnline;
 
-        lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRoadRulesSwitchAction),
-                                    GameStateModuleIO::E_ACTION_ROAD_RULES_MODE_SWITCH,
-                                    sizeof(lRoadRulesSwitchAction));   // console size 1
+        lpGameActionQueue->AddGameAction(lRoadRulesSwitchAction);   // console size 1
     }
 
     // -----------------------------------------------------------------------------------------
@@ -220,9 +217,7 @@ namespace BrnGameState
         GameStateModuleIO::RoadRulesActiveRuleChangeAction lRuleChangeAction;
         lRuleChangeAction.meActiveRoadRule = meActiveRoadRule;
 
-        lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRuleChangeAction),
-                                    GameStateModuleIO::E_ACTION_ROAD_RULES_ACTIVE_RULE_CHANGE,
-                                    sizeof(lRuleChangeAction));   // console size 4
+        lpGameActionQueue->AddGameAction(lRuleChangeAction);   // console size 4
 
         mpStreetManager->ProcessActiveRoadRuleChange(meActiveRoadRule);
 
@@ -279,8 +274,7 @@ namespace BrnGameState
 
                 lParScoreData.GetScore(BrnStreetData::E_SCORE_TYPE_TIME, &liParScore, &lRivalID);
 
-                mfTimeScoreTimeout = static_cast<f32>(liParScore) * (1.0f / KF_SECONDS_TO_MILLISECONDS)
-                                   * KF_TIME_RULE_TIMEOUT_PROPORTION;
+                mfTimeScoreTimeout = KF_TIME_RULE_TIMEOUT_PROPORTION * (static_cast<f32>(liParScore) / KF_SECONDS_TO_MILLISECONDS);
                 CGS_ASSERT_AT(mfTimeScoreTimeout > 0.0f, "mfTimeScoreTimeout > 0.0f", CGS_ARTIST_FILE, 1072);
 
                 liBestScore = KI_DEFAULT_ONLINE_TIME;
@@ -309,7 +303,7 @@ namespace BrnGameState
                 }
 
                 miNumWarningsDone = 0;
-                mfTimeTarget      = static_cast<f32>(liBestScore) * (1.0f / KF_SECONDS_TO_MILLISECONDS);
+                mfTimeTarget      = static_cast<f32>(liBestScore) / KF_SECONDS_TO_MILLISECONDS;
                 mfNextWarningTime = mfTimeTarget - KF_WARNING_TIME_BEFORE_END;
                 break;
             }
@@ -372,9 +366,7 @@ namespace BrnGameState
             lAction.SetScore(BrnStreetData::E_SCORE_TYPE_CRASH, static_cast<f32>(miCrashScore));
         }
 
-        lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                                    GameStateModuleIO::E_ACTION_ROAD_RULES_UPDATE,
-                                    sizeof(lAction));   // console size 0xC
+        lpGameActionQueue->AddGameAction(lAction);   // console size 0xC
     }
 
     // -----------------------------------------------------------------------------------------
@@ -456,9 +448,7 @@ namespace BrnGameState
             lEndRuleAction.mRoadId        = mpStreetManager->GetStreetData()->GetRoad(liRoadIndex)->GetId();
             lEndRuleAction.mbValidAttempt = lbAllowScoring;
 
-            lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEndRuleAction),
-                                        GameStateModuleIO::E_ACTION_ROAD_RULES_END_RULE,
-                                        sizeof(lEndRuleAction));   // console size 0x18
+            lpGameActionQueue->AddGameAction(lEndRuleAction);   // console size 0x18
 
             maiChallengeRoadIndex[leScoreType] = BrnStreetData::KI_INVALID_ROAD_INDEX;
         }
@@ -535,14 +525,6 @@ namespace BrnGameState
 
 namespace BrnGameState
 {
-
-// Seconds the player may be off every road before the current road is dropped (read-only data,
-// 15.0f in the image).
-const f32 KF_IN_ROAD_TIMEOUT = 15.0f;
-
-// Seconds without player input after which a running time rule is abandoned (read-only data,
-// 5.0f in the image).
-const f32 KF_ROAD_RULE_NO_INPUT_QUIT_TIME = 5.0f;
 
 // Every member is set here except mfStuntRuleComboTimeout and miCrashScore. The debug component's
 // own Construct is inlined at the head of the body.

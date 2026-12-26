@@ -27,8 +27,8 @@ namespace BrnGameState
     const f32 RoadRulesDebugComponent::KF_PAR_SCORES_X    = 250.0f;
     const f32 RoadRulesDebugComponent::KF_PLAYER_SCORES_X = 300.0f;
     const f32 RoadRulesDebugComponent::KF_NET_SCORES_X    = 350.0f;
-    const f32 RoadRulesDebugComponent::KF_ROAD_NAME_X     = 100.0f;
-    const f32 RoadRulesDebugComponent::KF_SCORES_Y        =  50.0f;
+    const f32 RoadRulesDebugComponent::KF_SCORES_Y        =  50.0f;   // 0x8202139C, before the road name column
+    const f32 RoadRulesDebugComponent::KF_ROAD_NAME_X     = 100.0f;   // 0x820213A0
 
     // Inlined into RoadRulesManager::Construct: the back-pointer store to +0x0C, both toggle
     // bytes cleared, then the base Register(). The base Construct() is not called.
