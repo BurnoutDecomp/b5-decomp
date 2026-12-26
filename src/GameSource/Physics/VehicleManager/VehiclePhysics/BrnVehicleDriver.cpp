@@ -367,7 +367,7 @@ namespace Vehicle
 
         CGS_ASSERT_STREAM_AT(vpu::IsNormal3x3(mSlerpTransform, 0.01f /* 0x82002138 */),
             "Slerp transform is not normalised", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 328);                                            // :328
-        CGS_ASSERT_STREAM_AT(vpu::IsOrthogonal3x3(mSlerpTransform, rw::math::fpu::EPSILON),
+        CGS_ASSERT_STREAM_AT(vpu::IsOrthogonal3x3(mSlerpTransform),
             "Slerp transform is not orthogonal", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 329);                                            // :329
     }
 }

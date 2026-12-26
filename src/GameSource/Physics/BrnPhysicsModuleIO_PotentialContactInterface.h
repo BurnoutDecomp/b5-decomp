@@ -197,6 +197,7 @@ namespace PhysicsModuleIO
         // independent confirmations of the index<->meaning binding.
         const CustomPotentialContactQueue& GetTrafficWithWorldQueue() const { return maCustomEventQueues[9]; }
         const CustomPotentialContactQueue& GetTrafficWithTrafficQueue() const { return maCustomEventQueues[13]; }
+        CustomPotentialContactQueue&       GetTrafficWithTrafficQueue()       { return maCustomEventQueues[13]; }   // DWARF BrnPhysicsModuleIO.h:122
 
         // VehicleManager::DoTrafficWorldContactOrdering @0x825C8F18
         // REWRITES the records of two queues in place, so it needs the DWARF's non-const overloads

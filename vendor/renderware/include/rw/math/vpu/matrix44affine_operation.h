@@ -100,12 +100,11 @@ namespace vpu
     // GetOrthogonalError3x3 :916, IsOrthogonal3x3 :931. Each is always_inline in the SDK (`inline __attribute__
     // ((always_inline))`), so ARTIST keeps no out-of-line copy and expands them at every caller (UpdateWheels
     // 0x82625E40.., DetachWheel 0x8260E430..): the 3x3 error is the Matrix33 error over the affine's first three
-    // rows, tested with IsZero(VecFloat, tolerance). The Matrix33 reads of a Matrix44Affine are the SDK's own
-    // reinterpret of the affine (its first three rows are a Matrix33 in memory: xAxis / yAxis / zAxis at +0 /
-    // +0x10 / +0x20).
+    // rows, tested with IsZero(VecFloat, tolerance). The Matrix33 is built from the affine's rows (the PS3 line table gives
+    // matrix44affine_type_inline.h:392..394 and matrix33_type_inline.h:75..77 for it; ARTIST Box::IsValid 0x825BEB80).
     __forceinline VecFloat GetNormalError3x3(Matrix44Affine::InParam matrix)
     {
-        return GetNormalError(*reinterpret_cast<const Matrix33*>(&matrix));
+        return GetNormalError(Matrix33(matrix.XAxis(), matrix.YAxis(), matrix.ZAxis()));
     }
 
     // DecFIGS matrix44affine_operation_inline.h:911; always_inline in the SDK, ARTIST keeps no out-of-line copy
@@ -116,15 +115,15 @@ namespace vpu
     }
 
     // DecFIGS matrix44affine_operation_inline.h:916; always_inline in the SDK, ARTIST keeps no out-of-line copy.
-    // The cast is the SDK's own reinterpret of the affine as its leading Matrix33, the same as GetNormalError3x3
-    // above.
     __forceinline VecFloat GetOrthogonalError3x3(Matrix44Affine::InParam matrix)
     {
-        return GetOrthogonalError(*reinterpret_cast<const Matrix33*>(&matrix));
+        return GetOrthogonalError(Matrix33(matrix.XAxis(), matrix.YAxis(), matrix.ZAxis()));
     }
 
     // DecFIGS matrix44affine_operation_inline.h:931; always_inline in the SDK, ARTIST keeps no out-of-line copy.
-    __forceinline bool IsOrthogonal3x3(Matrix44Affine::InParam matrix, VecFloat::InParam tolerance)
+    // The tolerance defaults as IsZero's own does: ARTIST StartCatchupInterpolation 0x825FFA04 reads the library's EPSILON after the
+    // error is worked out, where a written argument is converted before it (DetachWheel 0x8260E4C0).
+    __forceinline bool IsOrthogonal3x3(Matrix44Affine::InParam matrix, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::EPSILON))
     {
         return IsZero(GetOrthogonalError3x3(matrix), tolerance);
     }

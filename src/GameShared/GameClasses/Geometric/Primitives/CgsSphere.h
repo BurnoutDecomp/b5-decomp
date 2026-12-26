@@ -52,6 +52,9 @@ namespace CgsGeometric
         // runs two `vrlimi128` over the stack copy).
         void SetPosition(Vector3 lPosition) { mData.SetVector3(lPosition); }
         void SetRadius(VecFloat lfRadius) { mData.SetPlus(lfRadius); }
+
+        // DWARF CgsSphere.h:58. ARTIST VehicleManager::Construct 0x8263C664 stores one zero vector.
+        void Clear() { mData.SetZero(); }
     };
 }
 

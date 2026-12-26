@@ -5,6 +5,7 @@
 #endif
 // Order from ARTIST's second physics unity (0x82CD1528..0x82CD1600): the shared run ends with the joint limit and the traffic vehicle's
 // constant, then BrnWorldSurfaceConstants.h's, then CgsLineTests.h's, and only then the car classes of BrnVehicleManager.h.
+#include "rw/physics/inertia.h"   // rw::physics::Inertia (UpdateVehiclePhysics)
 #include "GameSource/World/BrnWorldSharedConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
@@ -1940,117 +1941,97 @@ namespace Vehicle
 
         // +44704..+44736. Four `std r30` at 0x8263C0A8..0x8263C0C4 (the asm emits two of them twice;
         // there are four distinct addresses).
+        mRaceCarsAddedForCollision.Construct();
+        mNetworkCarsAddedForCollisionThisFrame.Construct();
+        mHiddenRaceCars.Construct();
         mHiddenRaceCars.UnSetAll();
-        mRaceCarsAddedForCollision.UnSetAll();
-        mNetworkCarsAddedForCollisionThisFrame.UnSetAll();
+        mNetworkCarsRecievedFirstUpdate.Construct();
         mNetworkCarsRecievedFirstUpdate.UnSetAll();
 
-        // ==========================================================================================
-        // THE TUNING BANK -- 91 seats, +171464..+172616. 85 emitted by machine join; the six below
-        // that the join could not settle are hand-written and each says why.
-        // ==========================================================================================
-        mbSlamsAndShuntsOn                    = true;    // +171464
-        mbAllowSlamsAndShuntsEffectsForRivals = true;    // +171465
-        mfFrontRaySensorLength                = 4.0f;    // +171468
-        mfFrontRayLength                      = 1.5f;    // +171472
-        mfRearRayLength                       = 1.5f;    // +171476
-        mfPlayerShuntScale                    = 0.325f;  // +171480
-        mfAIShuntScale                        = 0.2f;    // +171484
-        mfShuntDecay                          = 0.15f;   // +171488
-        mfVulnerabilityFactorMax              = 4.0f;    // +171492
-        mfPlayerVulnerabilityDurationSeconds  = 2.0f;    // +171496
-        mfAIVulnerabilityDurationSeconds      = 4.0f;    // +171500
-        mfMinSteeringOverrideTimeSlam         = 0.2f;    // +171504
-        mfMinSteeringOverrideTimeShunt        = 0.2f;    // +171508
-        mfPlayerMaxSteeringOverrideTimeSlam   = 0.7f;    // +171512
-        mfAIMaxSteeringOverrideTimeSlam       = 0.9f;    // +171516
-        mfPlayerMaxSteeringOverrideTimeShunt  = 0.4f;    // +171520
-        mfAIMaxSteeringOverrideTimeShunt      = 0.7f;    // +171524
-        mfPlayerSlamForceScale                = 0.25f;   // +171528
-        mfAISlamForceScale                    = 0.25f;   // +171532
-        mfMaxSlamClosingXSpeed                = KF_MAX_SLAM_CLOSING_SPEED;   // +171536
-        mfMinSecondsBetweenImpacts            = 0.3f;    // +171540
-        mfMinAmountOfSlamForce                = 0.2f;    // +171544
-        mfMinAmountOfShuntForce               = 0.25f;   // +171548
-
-        // The one value X360 Hex-Rays carried in a register (it renders as `v62`). The PS3 build
-        // gives it literally at its +170880, and the symbol the X360 loads it from is flt_82001C98 --
-        // the SAME slot this function uses for the mCameraMatrix identity diagonal, so this function
-        // alone proves the value is 1.0f without leaving the X360 image.
-        mfTailgatingVunerabilityTime = 1.0f;;  // +171552
-
-        mfBaseSlamMagnitude                    = 3.0f;    // +171556
-        mfBaseShuntMagnitude                   = 22.5f;   // +171560
-        mfTBoneTakedownMaxAngle                = KF_TBONE_TAKEDOWN_MAX_ANGLE;   // +171564
-        mfTBoneTakedownSpeed                   = KF_TBONE_TAKEDOWN_SPEED;   // +171568
-        mfMaxShuntAngle                        = KF_MAX_SHUNT_ANGLE;   // +171572
-        mfMinNudgeSpeed                        = KF_MIN_NUDGE_SPEED;    // +171576
-        mfMinShuntSpeed                        = KF_MIN_SHUNT_SPEED;   // +171580
-        mfFatalShuntSpeed                      = KF_FATAL_SHUNT_SPEED;  // +171584
-        mfSlamDecayRate                        = KF_SLAM_DECAY_RATE;   // +171588
-        mfSlamEffectMinMagnitude               = KF_SLAM_EFFECT_MIN_MAGNITUDE;    // +171592
-        mfSlamEffectMaxMagnitude               = KF_SLAM_EFFECT_MAX_MAGNITUDE;    // +171596
-        mfMinShuntMagnitude                    = KF_MIN_SHUNT_MAGNITUDE;    // +171600
-        mfMaxShuntMagnitude                    = KF_MAX_SHUNT_MAGNITUDE;    // +171604
-        mfMinShuntBackwardsMagnitude           = KF_MIN_SHUNT_BACKWARDS_MAGNITUDE;    // +171608
-        mfMaxShuntBackwardsMagnitude           = KF_MAX_SHUNT_BACKWARDS_MAGNITUDE;   // +171612
-        mfMinTradingPaintSpeed                 = KF_MIN_TRADING_PAINT_SPEED;    // +171616
-        mfFatalSlamSpeed                       = KF_FATAL_SLAM_SPEED;  // +171620
-        mfFatalHitCrashingCarSpeed             = KF_FATAL_HIT_CRASHING_CAR_SPEED;   // +171624
-        mfMaxHeadToHeadAngle                   = KF_MAX_HEAD_TO_HEAD_ANGLE;   // +171628
-        mfMinHeadToHeadSpeed                   = KF_MIN_HEAD_TO_HEAD_SPEED;   // +171632
-        mfMinHeadToHeadIndividualSpeed         = KF_MIN_HEAD_TO_HEAD_INDIVIDUAL_SPEED;   // +171636
-        mfAngleForVerticleTakedown             = 60.0f;   // +171640
-        mfCrashingAICollisionCrashThresholdMPH = 50.0f;   // +172208
-        mfHeadOnWorldCrashThreshold            = 40.5f;   // +172212
-        mfSideOnWorldCrashThreshold            = 50.0f;   // +172216
-        mfTrafficCollisionCheckThresholdMPH    = 30.0f;   // +172220
-        mfMinRCTrafficTranslateSpeedMPH        = 40.0f;   // +172224
-        mfVerticalTakedownAngleDeg             = 65.0f;   // +172228
-        mbImpactTime                           = false;   // +172304
-        mbStopPlayerCrashing                   = false;   // +172306
-        mbStopAICrashing                       = false;   // +172307
-        mbCrashOnHandbrakeTurn                 = false;   // +172308
-        mbCrashPlayerNextUpdate                = false;   // +172309
-        mbTrafficCheckingAllowed               = true;    // +172313
-        mbAftertouchIsForceAdditive            = false;   // +172314
-        mbIsOnlineGameMode                     = false;   // +172315
-        mfPlayerStatStrength                   = 0.0f;    // +172320
-        mfPlayerStatDamageLimit                = 0.0f;    // +172324
-        miCarSpeed                             = 0;       // +172328
-        miCarStrength                          = 0;       // +172332
-        miCarControl                           = 0;       // +172336
-        miCarBoost                             = 0;       // +172340
-        meCarType                              = 3;       // +172344
-        meCurrentGameModeType                  = -1;      // +172380
-        mfCarStatStrengthSlamMax               = KF_CARSTAT_STRENGTH_SLAMMAX;    // +172384
-        mfCarrStatStrengthSlamMin              = KF_CARRSTAT_STRENGTH_SLAMMIN;    // +172388
-        mfCarStatStrengthShuntMax              = KF_CARSTAT_STRENGTH_SHUNTMAX;    // +172392
-        mfCarrStatStrengthShuntMin             = KF_CARRSTAT_STRENGTH_SHUNTMIN;   // +172396
-        mfCarStatStrengthBeingSlammedMax       = KF_CARSTAT_STRENGTH_BEINGSLAMMEDMAX;    // +172400
-        mfCarStatStrengthBeingSlammedMin       = KF_CARSTAT_STRENGTHB_EINGSLAMMEDMIN;    // +172404
-        mfCarStatStrengthBeingShuntedMax       = KF_CARSTAT_STRENGTHB_EINGSHUNTEDMAX;    // +172408
-        mfCarrStatStrengthBeingShuntedMin      = KF_CARRSTAT_STRENGTH_BEINGSHUNTEDMIN;   // +172412
-
-        // +172416 / +172420. The DWARF types these `const SimpleVehiclePhysics*`; they are modelled
-        // as u32 slots so the 16-aligned normal below keeps its asm-proven +172432 seat. Construct
-        // only NULLs them (`stwx r30`).
+        // The order is the original's (PS3 lines :663 to :772).
+        mbImpactTime = false;
+        mbAftertouchIsForceAdditive = false;
+        mbSlamsAndShuntsOn = true;
+        TurnOnSlamsAndShuntsEffectsForRivals();
+        mfFrontRaySensorLength = 4.0f;
+        mfFrontRayLength = 1.5f;
+        mfRearRayLength = 1.5f;
+        mfPlayerShuntScale = 0.325f;
+        mfAIShuntScale = 0.2f;
+        mfShuntDecay = 0.15f;
+        mfVulnerabilityFactorMax = 4.0f;
+        mfPlayerVulnerabilityDurationSeconds = 2.0f;
+        mfAIVulnerabilityDurationSeconds = 4.0f;
+        mfMinSteeringOverrideTimeSlam = 0.2f;
+        mfMinSteeringOverrideTimeShunt = 0.2f;
+        mfPlayerMaxSteeringOverrideTimeSlam = 0.7f;
+        mfAIMaxSteeringOverrideTimeSlam = 0.9f;
+        mfPlayerMaxSteeringOverrideTimeShunt = 0.4f;
+        mfAIMaxSteeringOverrideTimeShunt = 0.7f;
+        mfPlayerSlamForceScale = 0.25f;
+        mfAISlamForceScale = 0.25f;
+        mfHeadOnWorldCrashThreshold = 40.5f;
+        mfSideOnWorldCrashThreshold = 50.0f;
+        mfMinSecondsBetweenImpacts = 0.3f;
+        mfVerticalTakedownAngleDeg = 65.0f;
+        mfCrashingAICollisionCrashThresholdMPH = 50.0f;
+        mfTrafficCollisionCheckThresholdMPH = 30.0f;
+        mfMinRCTrafficTranslateSpeedMPH = 40.0f;
+        mfMinAmountOfSlamForce = 0.2f;
+        mfMinAmountOfShuntForce = 0.25f;
+        mfTailgatingVunerabilityTime = 1.0f;
+        mfBaseSlamMagnitude = 3.0f;
+        mfBaseShuntMagnitude = 22.5f;
+        mfAngleForVerticleTakedown = 60.0f;
+        mfTBoneTakedownMaxAngle = KF_TBONE_TAKEDOWN_MAX_ANGLE;
+        mfTBoneTakedownSpeed = KF_TBONE_TAKEDOWN_SPEED;
+        mfMinNudgeSpeed = KF_MIN_NUDGE_SPEED;
+        mfMinShuntSpeed = KF_MIN_SHUNT_SPEED;
+        mfFatalShuntSpeed = KF_FATAL_SHUNT_SPEED;
+        mfMinShuntMagnitude = KF_MIN_SHUNT_MAGNITUDE;
+        mfMaxShuntMagnitude = KF_MAX_SHUNT_MAGNITUDE;
+        mfMinShuntBackwardsMagnitude = KF_MIN_SHUNT_BACKWARDS_MAGNITUDE;
+        mfMaxShuntBackwardsMagnitude = KF_MAX_SHUNT_BACKWARDS_MAGNITUDE;
+        mfMaxShuntAngle = KF_MAX_SHUNT_ANGLE;
+        mfFatalSlamSpeed = KF_FATAL_SLAM_SPEED;
+        mfMinTradingPaintSpeed = KF_MIN_TRADING_PAINT_SPEED;
+        mfSlamEffectMinMagnitude = KF_SLAM_EFFECT_MIN_MAGNITUDE;
+        mfSlamEffectMaxMagnitude = KF_SLAM_EFFECT_MAX_MAGNITUDE;
+        mfMaxSlamClosingXSpeed = KF_MAX_SLAM_CLOSING_SPEED;
+        mfSlamDecayRate = KF_SLAM_DECAY_RATE;
+        mfFatalHitCrashingCarSpeed = KF_FATAL_HIT_CRASHING_CAR_SPEED;
+        mfMaxHeadToHeadAngle = KF_MAX_HEAD_TO_HEAD_ANGLE;
+        mfMinHeadToHeadSpeed = KF_MIN_HEAD_TO_HEAD_SPEED;
+        mfMinHeadToHeadIndividualSpeed = KF_MIN_HEAD_TO_HEAD_INDIVIDUAL_SPEED;
         mpCachedCarA = NULL;
         mpCachedCarB = NULL;
-
-        mbCachedCarCarPredictionResult = false;   // +172424
-
-        // +172432. `stvx128 v0, r31, r9` of the 16 bytes at unk_82181520 -- the identity basis row
-        // {0,0,1,0}, settled in-repo twice (ICECameraSpaceHandler.cpp:124, BrnShadowMap.cpp:955/998).
-        // i.e. the cached car-vs-car prediction normal starts as the world +Z axis.
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 1.0f);
-            mCachedCarCarPredictionNormal = lAggregateValue;
-        }
-
-        meStationaryPlayerWheelAngle = 2;       // +172448
-        mbCrashRaceCarWhenFatal      = true;    // +172452
-        meShowtimeBehaviour          = BrnGameState::E_SHOWTIME_MODE_ON_SIXAXIS;   // +172456 = 2
+        mCachedCarCarPredictionNormal = rw::math::vpu::GetVector3_ZAxis();
+        mbCachedCarCarPredictionResult = false;
+        mbTrafficCheckingAllowed = true;
+        mbStopPlayerCrashing = false;
+        mbStopAICrashing = false;
+        mbCrashOnHandbrakeTurn = false;
+        mbCrashPlayerNextUpdate = false;
+        mbIsOnlineGameMode = false;
+        meShowtimeBehaviour = BrnGameState::E_SHOWTIME_MODE_ON_SIXAXIS;
+        miCarSpeed = 0;
+        miCarStrength = 0;
+        miCarControl = 0;
+        miCarBoost = 0;
+        meCarType = 3;
+        mfPlayerStatStrength = 0.0f;
+        mfPlayerStatDamageLimit = 0.0f;
+        meCurrentGameModeType = -1;
+        mfCarStatStrengthSlamMax = KF_CARSTAT_STRENGTH_SLAMMAX;
+        mfCarrStatStrengthSlamMin = KF_CARRSTAT_STRENGTH_SLAMMIN;
+        mfCarStatStrengthShuntMax = KF_CARSTAT_STRENGTH_SHUNTMAX;
+        mfCarrStatStrengthShuntMin = KF_CARRSTAT_STRENGTH_SHUNTMIN;
+        mfCarStatStrengthBeingSlammedMax = KF_CARSTAT_STRENGTH_BEINGSLAMMEDMAX;
+        mfCarStatStrengthBeingSlammedMin = KF_CARSTAT_STRENGTHB_EINGSLAMMEDMIN;
+        mfCarStatStrengthBeingShuntedMax = KF_CARSTAT_STRENGTHB_EINGSHUNTEDMAX;
+        mfCarrStatStrengthBeingShuntedMin = KF_CARRSTAT_STRENGTH_BEINGSHUNTEDMIN;
+        meStationaryPlayerWheelAngle = 2;
+        mbCrashRaceCarWhenFatal = true;
 
         // THE THIRTIETH MONITOR -- page 6, not 12, and the only one stored INTO the object. The
         // console asserts its handle immediately (BrnVehicleManager.cpp:778, `li r5, 0x30A`), which
@@ -2072,9 +2053,7 @@ namespace Vehicle
         mbInOnlineGameModeStartLine = false;;  // +172318
         mbPlayerCarInJunkYard       = false;;  // +172319
 
-        // +172592 / +172608. One `stvx128 v127` (16 zero bytes) then one zero byte -- the DWARF's
-        // adjacent `Sphere mStuckInCollisionTestCacheSphere` + `bool mbPlayerCarStuckInCollision`.
-        mStuckInCollisionTestCacheSphere.Set(rw::math::vpu::GetVector3_Zero(), rw::math::vpu::GetVecFloat_Zero());
+        mStuckInCollisionTestCacheSphere.Clear();
         mbPlayerCarStuckInCollision = false;
     }
 }
@@ -4966,7 +4945,7 @@ namespace Vehicle
         // the per-car stores are SimpleVehiclePhysics::ResetAboveGroundTestResult, bodied
         // in its own TU off this exact inline).
         for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liCar != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
+             liCar >= 0;
              liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
         {
             maRaceCarVehicles[liCar].ClearCollisions();
@@ -5000,24 +4979,14 @@ namespace Vehicle
         // != -1 guard on this path (the gate bool is only ever set with a live player).
         if (mbCrashOnHandbrakeTurn)
         {
-            const s32 liPlayer = mePlayerActiveRaceCarIndex;
-            RaceCarPhysics& lrPlayer = maRaceCarVehicles[liPlayer];
-
-            const Vector3 lCarVel = lrPlayer.GetLinearVelocity();                 // RCP+0x50
-            const Vector3 lCarDir = lrPlayer.GetTransform().zAxis;                // RCP+0x30
-
-            // vpu::Magnitude carries the console's zero-length guard (vsel on |v|^2 == 0);
-            // the vendor rwmath de-models the VecFloat broadcast returns to scalar f32.
+            Vector3 lCarDir = maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetTransform().ZAxis();
+            Vector3 lCarVel = maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetLinearVelocity();
             if (vpu::Magnitude(lCarVel) > 20.0f)
             {
-                if (vpu::Dot(vpu::Normalize(lCarDir),
-                             vpu::Normalize(lCarVel))
-                        < 0.5f)
+                if (vpu::Dot(vpu::Normalize(lCarDir), vpu::Normalize(lCarVel)) < 0.5f)
                 {
-                    ForceRaceCarCrash(lpRequestOutputInterface,
-                                      lpVehicleManagerOutputInterface,
-                                      lpVehicleOutputInterface, lpDeformationInterface,
-                                      static_cast<EActiveRaceCarIndex>(liPlayer));
+                    ForceRaceCarCrash(lpRequestOutputInterface, lpVehicleManagerOutputInterface, lpVehicleOutputInterface,
+                                      lpDeformationInterface, mePlayerActiveRaceCarIndex);
                 }
             }
         }
@@ -5040,16 +5009,7 @@ namespace Vehicle
         // zeroed, Life = -1.0f, SpeedIncreaseToQuit = 0).
         if (maRaceCarDrivers[mePlayerActiveRaceCarIndex].meDriverType == E_DRIVER_TYPE_AI)
         {
-            RaceCarPhysics& lrPlayer = maRaceCarVehicles[mePlayerActiveRaceCarIndex];
-            lrPlayer.mSlamEffect.mfSteering         = 0.0f;    // +0x1114
-            lrPlayer.mSlamEffect.mfOriginalSteering = 0.0f;    // +0x1118
-            lrPlayer.mSlamEffect.mfSlamLife         = 0.0f;    // +0x111C
-            lrPlayer.mSlamEffect.mfTotalSlamTime    = 0.0f;    // +0x1120
-            lrPlayer.mSlamEffect.mi8SlamNumber      = -1;      // stb @+0x1128
-            const Vector3Plus lvZeroShunt(0.0f, 0.0f, 0.0f, 0.0f);
-            lrPlayer.mShuntEffect.mDirectionPlusDesiredSpeed = lvZeroShunt; // stvx 0 @+0x1130
-            lrPlayer.mShuntEffect.mv4_Life_SpeedIncreaseToQuit.SetX(-1.0f);  // vrlimi 8 @+0x1140
-            lrPlayer.mShuntEffect.mv4_Life_SpeedIncreaseToQuit.SetY(0.0f);   // vrlimi 4 @+0x1140
+            maRaceCarVehicles[mePlayerActiveRaceCarIndex].RemoveSlam(0);
         }
 
         // Freeze the player car while the update set says "menus own the frame" (bits
@@ -5062,12 +5022,11 @@ namespace Vehicle
         }
 
         for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liCar != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
+             liCar >= 0;
              liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
         {
             // r25: player-and-additive flag, computed once per car (asm 0x826459A8..D4).
-            const bool lbIsPlayerAftertouchAdditive =
-                mbAftertouchIsForceAdditive && (liCar == mePlayerActiveRaceCarIndex);
+            bool lbAftertouchIsForceAdditive = mbAftertouchIsForceAdditive && (liCar == mePlayerActiveRaceCarIndex);
 
             // -- driver tick (dword_82F2A180) --
             CgsDev::PerfMonCpu::StartMonitor(gs_iUpdateDriversPM);
@@ -5094,7 +5053,7 @@ namespace Vehicle
                 &mCameraMatrix,
                 maRaceCarDrivers[liCar].GetControls(),
                 mbImpactTime,
-                lbIsPlayerAftertouchAdditive,
+                lbAftertouchIsForceAdditive,
                 meShowtimeBehaviour == BrnGameState::E_SHOWTIME_MODE_ON_SIXAXIS,
                 mRandom);
             CgsDev::PerfMonCpu::StopMonitor(gs_iUpdateVehiclesPM);
@@ -5106,35 +5065,24 @@ namespace Vehicle
             CgsDev::PerfMonCpu::StartMonitor(gs_iRBChangePM);
             if (maRaceCarDrivers[liCar].mControls.mbReset)         // lbz +0x79(record)
             {
-                // SHIPPED-DEAD COMPUTATION, reconstructed as shipped and FLAGGED, not
-                // "fixed": the console recomputes the car's inverse box inertia here (asm
-                // 0x82645A90..0x82645BD4 -- extent = (mHalfExtent + |COM offset|) * 2, the
-                // m/12 box formula, three reciprocal-refined lanes assembled into v127) --
-                // and then NEITHER STORES NOR PASSES the result. v127 is callee-saved and
-                // is restored in the epilogue; no memory write exists. The DWARF hint block
-                // (BrnVehicleManager.cpp:2618-2622 lInertia/lInertialTensor/lBoxExtent/
-                // lfMass/lfOne + operator/) confirms these were LOCALS. The consuming call
-                // was evidently compiled out of the retail build. Locals only, same as the
-                // console; the PC compiler is free to fold them away -- byte-effect nil
-                // either way.
-                RaceCarPhysics& lrCar = maRaceCarVehicles[liCar];
-                const Vector3 lBoxExtent = vpu::Mult(
-                    vpu::Add(lrCar.GetHalfExtent(),
-                             vpu::Abs(lrCar.mpAttribs->mBaseAttribs.mCOMOffset)),  // attribs+0x20
-                    2.0f);                                                          // flt_82001D9C
-                const f32 lfMassOverTwelve =
-                    lrCar.GetMass()   /* VecFloat == Vector4 splat; lane 0 */ * (1.0f / 12.0f);                // flt_82094724
-                const Vector3 lInertialTensor(                            // lfOne / (m/12 * (b^2+c^2), ...)
-                    1.0f / (lfMassOverTwelve * (lBoxExtent.GetY() * lBoxExtent.GetY() + lBoxExtent.GetZ() * lBoxExtent.GetZ())),
-                    1.0f / (lfMassOverTwelve * (lBoxExtent.GetX() * lBoxExtent.GetX() + lBoxExtent.GetZ() * lBoxExtent.GetZ())),
-                    1.0f / (lfMassOverTwelve * (lBoxExtent.GetX() * lBoxExtent.GetX() + lBoxExtent.GetY() * lBoxExtent.GetY())));
-                (void)lInertialTensor;   // v127 -- never stored, never passed (see FLAG above)
+                // The new body's inertia. ARTIST works it out (0x82645A90..0x82645BD4) and never uses it; neither does the PS3.
+                rw::physics::Inertia lInertia;
+                Vector3 lInertialTensor;
+                Vector3 lBoxExtent;
+                VecFloat lfMass;
+                VecFloat lfOne;
+                lBoxExtent = (maRaceCarVehicles[liCar].GetHalfExtent() + vpu::Abs(maRaceCarVehicles[liCar].mpAttribs->mBaseAttribs.mCOMOffset)) * 2.0f;
+                lfOne = 1.0f;
+                lfMass = maRaceCarVehicles[liCar].GetMass() * (1.0f / 12.0f);
+                lInertialTensor.X() = lfOne / (lfMass * (lBoxExtent.Y() * lBoxExtent.Y() + lBoxExtent.Z() * lBoxExtent.Z()));
+                lInertialTensor.Y() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Z() * lBoxExtent.Z()));
+                lInertialTensor.Z() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Y() * lBoxExtent.Y()));
             }
             CgsDev::PerfMonCpu::StopMonitor(gs_iRBChangePM);
 
             // -- aftertouch events (dword_82F2A18C) --
             CgsDev::PerfMonCpu::StartMonitor(gs_iAfterTouchPM);
-            if (lbIsPlayerAftertouchAdditive)
+            if (lbAftertouchIsForceAdditive)
             {
                 ProcessAftertouchEvents(liCar,
                                         lpVehicleOutputInterface->GetGameEventQueue());  // veh+0x65F0
@@ -5183,21 +5131,13 @@ namespace Vehicle
         // OverrideWheelAngle + GetMaxSteeringAngle + SetPackedSteeringAngle + SetX).
         if (meStationaryPlayerWheelAngle == 0)
         {
-            RaceCarPhysics& lrPlayer = maRaceCarVehicles[mePlayerActiveRaceCarIndex];
-            const f32 lfAngle =
-                -lrPlayer.GetMaxSteeringAngle() * (-KF_WHEEL_ANGLE_IN_CAR_SELECT_SCALE) // flt_8209D0D4 == -1.3
-                * rw::math::fpu::DEGREES_TO_RADIANS;
-            const VecFloat lvAngle(lfAngle);
-            lrPlayer.OverrideWheelAngle(lvAngle);
+            maRaceCarVehicles[mePlayerActiveRaceCarIndex].OverrideWheelAngle(vpu::DegToRad(
+                -maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetMaxSteeringAngle() * VecFloat(-KF_WHEEL_ANGLE_IN_CAR_SELECT_SCALE)));
         }
         else if (meStationaryPlayerWheelAngle == 1)
         {
-            RaceCarPhysics& lrPlayer = maRaceCarVehicles[mePlayerActiveRaceCarIndex];
-            const f32 lfAngle =
-                -lrPlayer.GetMaxSteeringAngle() * KF_WHEEL_ANGLE_IN_CAR_SELECT_SCALE   // flt_8208FA8C == 1.3
-                * rw::math::fpu::DEGREES_TO_RADIANS;
-            const VecFloat lvAngle(lfAngle);
-            lrPlayer.OverrideWheelAngle(lvAngle);
+            maRaceCarVehicles[mePlayerActiveRaceCarIndex].OverrideWheelAngle(vpu::DegToRad(
+                -maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetMaxSteeringAngle() * VecFloat(KF_WHEEL_ANGLE_IN_CAR_SELECT_SCALE)));
         }
 
         // ---- publish the player's wheel force-feedback spring (asm 0x82645FA4..C4) -----

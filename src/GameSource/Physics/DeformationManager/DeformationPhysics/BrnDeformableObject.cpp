@@ -2738,8 +2738,8 @@ namespace Deformation
                     }
 
                     lEvent.mPointOnA = rw::math::vpu::TransformPoint(lPartLocalTransform.Pos(), lVehicleTransform);
-                    lEvent.mVehicleId = mHandlingBodyID.GetEntityId();
                     lEvent.meType = maIKParts[liPartIndex].GetPartType();
+                    lEvent.mVehicleId = mHandlingBodyID.GetEntityId();
                     lpPhysicsModuleOutputBuffer->GetDeformationOutputInterface()->AddDetachedPartNotification(lEvent);
 
                     switch (static_cast<s32>(lpPart->GetPartType()))
@@ -3151,7 +3151,7 @@ namespace Deformation
                                 Matrix44Affine lPartRenderTransform;
 
                                 lpWheel->Detach();
-                                lVehicleTransform = mVehicleBody.GetVehiclePhysics()->GetTransform();
+                                GetTransform(lVehicleTransform);
                                 CGS_ASSERT_STREAM_AT(rw::math::vpu::IsOrthogonal3x3(lVehicleTransform, 0.01f), lVehicleTransform,
                                                      CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2832);
                                 CGS_ASSERT_STREAM_AT(rw::math::vpu::IsNormal3x3(lVehicleTransform, 0.01f), lVehicleTransform,

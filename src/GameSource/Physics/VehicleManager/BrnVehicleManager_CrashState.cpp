@@ -677,8 +677,8 @@ namespace Vehicle
             Vector3 lAggressorPoint;                                                               // :4580
             TrafficPhysics* lpTrafficPhysics = lpVehicle->GetFullTrafficPhysics();                 // :4581
 
-            lAggressorPoint = lpAggressor->GetGraphicsVehicleTransform().wAxis;                    // :4585
-            lTrafficCentre = lpTrafficPhysics->GetGraphicsVehicleTransform().wAxis;                // :4586
+            lAggressorPoint = lpAggressor->GetGraphicsVehicleTransform().Pos();                    // :4585
+            lTrafficCentre = lpTrafficPhysics->GetGraphicsVehicleTransform().Pos();                // :4586
             lDirection = lTrafficCentre - lAggressorPoint;
             lDirection.Y() = 0.0f;
 
@@ -697,7 +697,8 @@ namespace Vehicle
                                                 vpu::GetVecFloat_One() + vpu::GetVecFloat_Half());
                 }
 
-                lpTrafficPhysics->AddShunt(lvfSpeedFactor * lvfSlamPower, vpu::Normalize(lDirection),   // :4615
+                lDirection = vpu::Normalize(lDirection);
+                lpTrafficPhysics->AddShunt(lvfSpeedFactor * lvfSlamPower, lDirection,   // :4615
                                            KVF_MAX_SHOW_TIME_SHUNT_SPEED_INCREASE,
                                            static_cast<s8>(mePlayerActiveRaceCarIndex));
             }

@@ -225,24 +225,24 @@ namespace Deformation
         CGS_ASSERT_STREAM_AT(rw::math::vpu::IsOrthogonal3x3(lVehicleTransform, 0.01f), lVehicleTransform, CGS_ARTIST_FILE, 95);
         CGS_ASSERT_STREAM_AT(rw::math::vpu::IsNormal3x3(lVehicleTransform, 0.01f), lVehicleTransform, CGS_ARTIST_FILE, 96);
 
-        const s32 liSlot = mUsedWheels.GetFirstZeroBit();   // :99
-        if (liSlot < 0 || liSlot >= KI_MAX_DETACHED_WHEELS)
+        s32 liSlot = mUsedWheels.GetFirstZeroBit();
+        if (liSlot >= 0)
         {
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-                *CgsDev::Log::gpDebugPrint << "Run out of space for detached wheels\n";
-            return;
+            CGS_ASSERT_AT(!mUsedWheels.IsBitSet(static_cast<u32>(liSlot)), "!mUsedWheels.IsBitSet(liSlot)", KAC_DETACHED_WHEEL_MANAGER_FILE, 103);
+
+            BurnoutWheelBodyID lBodyId;
+            CgsSceneManager::EntityId lEntId = lHandlingBodyId.GetEntityId();
+            lBodyId.Set(lEntId, static_cast<u16>(liWheelIndex), lu16DeformableIndex, static_cast<u16>(liSlot));
+
+            maWheels[liSlot].Prepare(lBodyId, lfRadius, lfHalfHeight, lRenderTransform);
+            maWheelOwnerType[liSlot] = static_cast<BrnWorld::EEntityTypeID>(lEntId.GetOwner());
+            mUsedWheels.SetBit(liSlot);
+            maWheels[liSlot].AddToSim(lpSimInput, lVehicleTransform, lInitialLinearVelocity, lInitialAngularVelocity);
         }
-        CGS_ASSERT_AT(!mUsedWheels.IsBitSet(static_cast<u32>(liSlot)), "!mUsedWheels.IsBitSet(liSlot)", KAC_DETACHED_WHEEL_MANAGER_FILE, 103);   // :103
-
-        // DWARF :106 / :107: the wheel's packed id, and the owning vehicle's entity word.
-        BurnoutWheelBodyID lBodyId;
-        CgsSceneManager::EntityId lEntId = lHandlingBodyId.GetEntityId();
-        lBodyId.Set(lEntId, static_cast<u16>(liWheelIndex), lu16DeformableIndex, static_cast<u16>(liSlot));
-
-        maWheels[liSlot].Prepare(lBodyId, lfRadius, lfHalfHeight, lRenderTransform);
-        maWheelOwnerType[liSlot] = static_cast<BrnWorld::EEntityTypeID>(lEntId.GetOwner());
-        mUsedWheels.SetBit(liSlot);
-        maWheels[liSlot].AddToSim(lpSimInput, lVehicleTransform, lInitialLinearVelocity, lInitialAngularVelocity);
+        else if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Run out of space for detached wheels\n";
+        }
     }
 
     // ============================================================================================

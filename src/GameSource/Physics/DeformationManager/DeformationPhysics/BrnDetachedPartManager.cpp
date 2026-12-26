@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                 // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"          // CgsDev::Assert::MessageAt (ARTIST file/line)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h"   // InSceneUpdateInterface::UpdateCachedObjectPosition (the real tri-cache producer)
+#include "rw/math/vpu/matrix44affine_operation.h"                  // IsOrthogonal3x3 / IsNormal3x3 (MakePartPhysical)
 #include "rw/math/vpu/vector3_operation.h"                         // rw::math::vpu::MagnitudeSquared (transform validation tripwires)
 #define CGS_ARTIST_BRNDETACHEDPARTMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDetachedPartManager.cpp"
 
@@ -148,39 +149,15 @@ namespace Deformation
         Vector3 lInitialLinearVelocity,
         Vector3 lInitialAngularVelocity)
     {
-        // ---- (1a) ORTHOGONALITY tripwire (BrnDetachedPartManager.cpp:84) -- non-gating ----
-        // The three basis rows must be mutually perpendicular: each pair's dot product is ~0.
-        // (The asm builds the row*row products, subtracts the identity, sums the squared
-        // deviation per row and compares > epsilon; modelled lane-by-lane below.)
-        const Vector3 lvRight = lLocalRenderTransform.Right();
-        const Vector3 lvUp    = lLocalRenderTransform.Up();
-        const Vector3 lvAt    = lLocalRenderTransform.At();
+        // ARTIST 0x82626E30: both tolerances are the literal 0.01f at 0x82002138, both messages are the matrix.
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsOrthogonal3x3(lVehicleTransform, 0.01f), lVehicleTransform, CGS_ARTIST_BRNDETACHEDPARTMANAGER_FILE, 84);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsNormal3x3(lVehicleTransform, 0.01f), lVehicleTransform, CGS_ARTIST_BRNDETACHEDPARTMANAGER_FILE, 85);
 
-        const f32 lfDotRightUp = __vmsum3fp(lvRight.mV, lvUp.mV).v[0];
-        const f32 lfDotUpAt = __vmsum3fp(lvUp.mV, lvAt.mV).v[0];
-        const f32 lfDotAtRight = __vmsum3fp(lvAt.mV, lvRight.mV).v[0];
-
-        CGS_ASSERT(lfDotRightUp * lfDotRightUp <= 0.01f /* 0x82002138 */
-                   && lfDotUpAt * lfDotUpAt <= 0.01f /* 0x82002138 */
-                   && lfDotAtRight * lfDotAtRight <= 0.01f /* 0x82002138 */,
-                   "IsOrthogonal3x3( lLocalRenderTransform )");
-
-        // ---- (1b) NORMALITY tripwire (BrnDetachedPartManager.cpp:85) -- non-gating ----
-        // Each basis row must have unit length: |row|^2 - 1 is within epsilon.
-        const f32 lfMagSqRight = rw::math::vpu::MagnitudeSquared(lvRight);
-        const f32 lfMagSqUp    = rw::math::vpu::MagnitudeSquared(lvUp);
-        const f32 lfMagSqAt    = rw::math::vpu::MagnitudeSquared(lvAt);
-
-        CGS_ASSERT((lfMagSqRight - 1.0f) <= 0.01f /* 0x82002138 */
-                   && (lfMagSqUp - 1.0f) <= 0.01f /* 0x82002138 */
-                   && (lfMagSqAt - 1.0f) <= 0.01f /* 0x82002138 */,
-                   "IsNormal3x3( lLocalRenderTransform )");
-
-        // ---- (2) create the pool slot for the part + return it (null when the pool is full) ----
-        return mPartPool.CreatePart(lpSimInput, lu16DeformableObjectIndex, lpDeformableObject,
-                                    lHandlingBodyId, lGlobalCarId, liPartIndex, lpPart,
-                                    lLocalRenderTransform, lVehicleTransform,
-                                    lInitialLinearVelocity, lInitialAngularVelocity);
+        PhysicalBodyPart* lpPhysicalPart = mPartPool.CreatePart(lpSimInput, lu16DeformableObjectIndex, lpDeformableObject,
+                                                                lHandlingBodyId, lGlobalCarId, liPartIndex, lpPart,
+                                                                lLocalRenderTransform, lVehicleTransform,
+                                                                lInitialLinearVelocity, lInitialAngularVelocity);
+        return lpPhysicalPart;
     }
 
     // ------------------------------------------------------------------------------------------

@@ -820,6 +820,7 @@ namespace Vehicle
         // inhibit latch (Update's crashed-car slow-mo block reads it, then resets it).
         bool GetForceNoSlowMo()   { return mbForceNoSlowMo; }
         void ResetForceNoSlowMo() { mbForceNoSlowMo = false; }
+        void ClearCachedCarCarPrediction() { mpCachedCarA = 0; mpCachedCarB = 0; }   // PS3 line table BrnVehicleManager.h:1104 / :1105
 
         // DWARF :989. The per-slot handling-body handle. X360-attested by Update's
         // slow-motion block, which inlines slot 0's read (`ldx` this+43744).

@@ -1598,7 +1598,7 @@ namespace Vehicle
         }
         void OverrideWheelAngle(VecFloat lvfAngleRadians)
         {
-            mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.x = lvfAngleRadians.mV.x;
+            SetPackedSteeringAngle(lvfAngleRadians);
         }
 
         // @+0x1050 (4176): lane .x = PropSpeedMaintainAlongZ, .y = PropSpeedMaintainAlongVel
