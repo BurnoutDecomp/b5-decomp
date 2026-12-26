@@ -363,6 +363,7 @@ void AptActionInterpreter::_FunctionAptActionEquals2(AptActionInterpreter* pInte
     }
     else if (pTop->isInteger() && pUnder->isInteger())
     {
+        // Not exact yet: ARTIST keeps the booleans' copy of this comparison (0x82AFA654 branches to 0x82AFA938), ours this one.
         nResult = pTop->toInteger() == pUnder->toInteger();
     }
     else if (pTop->isFloat() && pUnder->isFloat())

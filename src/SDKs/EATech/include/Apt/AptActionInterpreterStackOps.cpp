@@ -676,18 +676,26 @@ extern const EAStringC& gAptEmptyMethodName;  // unk_8324E6B8 ("super"; AptGloba
 
 
 
+// The prototype of a value, null when it has none. ARTIST expands it three times (0x82B04D78..0x82B04DC0) and tests the
+// merged result; no build names it.
+static inline AptValue* AptGetPrototypeOf(AptValue* pValue)
+{
+    AptNativeHash* pHash = pValue->GetNativeHashVirtual();
+    if (pHash)
+        return pHash->Get__Proto__();
+    return 0;
+}
+
 // The first prototype above an object that has the member. ARTIST expands it once, with its return value in r3
 // (0x82B04D78..0x82B04DCC); no build names it.
 static inline AptValue* AptFindPrototypeWithMember(AptValue* pObject, const EAStringC* pName)
 {
-    AptNativeHash* pHash = pObject->GetNativeHashVirtual();
-    AptValue* pPrototype = pHash ? pHash->Get__Proto__() : 0;
+    AptValue* pPrototype = AptGetPrototypeOf(pObject);
     while (pPrototype)
     {
         if (AptActionInterpreter::HasMember(pPrototype, pName))
             return pPrototype;
-        pHash = pPrototype->GetNativeHashVirtual();
-        pPrototype = pHash ? pHash->Get__Proto__() : 0;
+        pPrototype = AptGetPrototypeOf(pPrototype);
     }
     return 0;
 }

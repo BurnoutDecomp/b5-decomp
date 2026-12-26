@@ -73,8 +73,8 @@ public:
     void EraseAfter(Iterator& previous)
     {
         Node* erased = previous.mNode->mNext;
-        if (erased)
-            previous.mNode->mNext = erased->mNext;
+        if (previous.mNode->mNext)   // the member, not the local: 0x82AF83D4 and 0x82AF83E4 test it separately
+            previous.mNode->mNext = previous.mNode->mNext->mNext;
         delete erased;
     }
 

@@ -769,7 +769,8 @@ void AptAnimationTarget::RemoveCIHReferences()
 
     for (int i = 0; i < mnNumIntervalTimers; ++i)
     {
-        if (mpIntervalTimers[i].mpActiveValue)
+        AptIntervalTimer* pTimer = &mpIntervalTimers[i];
+        if (pTimer->mpActiveValue)
         {
             mpIntervalTimers[i].mpCBFunction->RegisterReferences();
             mpIntervalTimers[i].mpContext->RegisterReferences();
@@ -1060,14 +1061,15 @@ void AptAnimationTarget::TickIntervalTimers(int nDeltaMs)
             if (mpIntervalTimers[i].mfElapsed < 0.0f)
             {
                 AptValue* pFunction = mpIntervalTimers[i].mpCBFunction;
-                AptValue* pContext  = pFunction->isScriptFunction()
-                    ? static_cast<AptScriptFunctionBase*>(pFunction)->GetCIH() : 0;
+                AptCIH* pCIH = pFunction->isScriptFunction()
+                    ? static_cast<AptCIH*>(static_cast<AptScriptFunctionBase*>(pFunction)->GetCIH()) : 0;
 
-                if (pFunction->isNativeFunction()
-                    || (pContext && pContext->getIsDefined() && !static_cast<AptCIH*>(pContext)->IsLevelInst()))
+                if (pFunction   // PS3 0xF582F4 tests it; ARTIST has read through it already (0x82AEADA0)
+                    && (pFunction->isNativeFunction()
+                        || (pCIH && pCIH->getIsDefined() && !pCIH->IsLevelInst())))
                 {
-                    if (mpIntervalTimers[i].mpContext != gpUndefinedValue)
-                        pContext = mpIntervalTimers[i].mpContext;
+                    AptValue* pContext = mpIntervalTimers[i].mpContext != gpUndefinedValue
+                        ? mpIntervalTimers[i].mpContext : pCIH;
                     const int nParams = mpIntervalTimers[i].mParams.size();
                     pContext->AddRef();
 

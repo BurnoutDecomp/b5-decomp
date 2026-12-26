@@ -116,14 +116,16 @@ AptArray* AptObject::GetImplementedObjects(int* pnCountOut) const
 // array for pTarget.
 bool AptObject::DoesImplementObject(AptValue* pTarget) const
 {
-    AptValue* pProto = mHash.mp__Proto__;
+    const AptNativeHash* pHash = &mHash;
+    AptValue* pProto = pHash->mp__Proto__;
     while (pProto)
     {
         if (pProto == pTarget)
             return true;
         if (!pProto->ContainsNativeHashVirtual())
             break;
-        pProto = pProto->GetNativeHashVirtual()->mp__Proto__;
+        pHash = pProto->GetNativeHashVirtual();
+        pProto = pHash->mp__Proto__;
     }
 
     if (mClassFlags.mnImplementedCount > 0)

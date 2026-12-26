@@ -470,9 +470,14 @@ void AptCharacterAnimation::ResetInitIndicators()
     for (int32_t i = 0; i < nCharacterCount; ++i)
     {
         AptCharacter* const pCharacter = mpCharacterTable[i];
-        if (pCharacter && (pCharacter->mnType == 5 || pCharacter->mnType == 9))
+        if (pCharacter)
         {
-            AptMovie* const pMovie = reinterpret_cast<AptMovie*>(AptGetMovieCharacterAnimation(pCharacter));
+            // A sprite and an animation keep their movie at the same offset; PS3 0xF19B00 computes it once per type.
+            AptMovie* pMovie = 0;
+            if (pCharacter->mnType == 5)
+                pMovie = &static_cast<AptCharacterSprite*>(pCharacter)->mMovie;
+            else if (pCharacter->mnType == 9)
+                pMovie = reinterpret_cast<AptMovie*>(AptGetMovieCharacterAnimation(pCharacter));
             if (pMovie != 0 && pMovie->mpFrames != 0 && pMovie->mpFrames[0].mpCommands != 0)
             {
                 for (int32_t j = 0; j < pMovie->mpFrames[0].mnCommandCount; ++j)

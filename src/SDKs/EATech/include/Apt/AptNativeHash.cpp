@@ -41,7 +41,7 @@
 // classes -- declared opaque here and populated from a binary dump before link.
 // The per-TU gate is `cl /c`, which this declaration satisfies.
 // ---------------------------------------------------------------------------
-extern const int32_t gAptMemberIndexToEventBit[];   // X360 dword_82143BA8
+#include "SDKs/EATech/include/Apt/AptCIHEventBits.h"
 
 // ---------------------------------------------------------------------------
 // ctor @0x82AD9EA0 -- store the capacity (rounded up to a power of two), null the

@@ -43,6 +43,7 @@
 // exception).
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptCIHEventBits.h"
 #include "SDKs/EATech/include/Apt/AptCIH.h"
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"
 #include "SDKs/EATech/include/Apt/AptCharacterSpriteInstBase.h"   // mnGotoFrame / mnClipActionFlags
@@ -81,28 +82,6 @@ extern AptActionInterpreter gAptActionInterpreter;    // &dword_8324E760
 extern int32_t gAptMouseX;                            // dword_8324E534
 extern int32_t gAptMouseY;                            // dword_8324E538
 extern AptMatrix gAptIdentityMatrix;            // flt_8324E2B0
-// AS member index (200 and up, SpriteMembersIndex) -> clip event bit; -1 has none. ARTIST 0x82143BA8, 19 entries.
-extern const int32_t gAptMemberIndexToEventBit[] = {
-    /* 200 onData           */ 0x00000100,
-    /* 201 onDragOut        */ 0x00010000,
-    /* 202 onDragOver       */ 0x00008000,
-    /* 203 onEnterFrame     */ 0x00000002,
-    /* 204 onKeyDown        */ 0x00000040,
-    /* 205 onKeyUp          */ 0x00000080,
-    /* 206 onKillFocus      */ -1,
-    /* 207 onLoad           */ 0x00000001,
-    /* 208 onMouseDown      */ 0x00000010,
-    /* 209 onMouseMove      */ 0x00000008,
-    /* 210 onMouseUp        */ 0x00000020,
-    /* 211 onPress          */ 0x00000400,
-    /* 212 onRelease        */ 0x00000800,
-    /* 213 onReleaseOutside */ 0x00001000,
-    /* 214 onRollOut        */ 0x00004000,
-    /* 215 onRollOver       */ 0x00002000,
-    /* 216 onSetFocus       */ -1,
-    /* 217 onUnload         */ 0x00000004,
-    /* 218 onMouseWheel     */ 0x00080000,
-};
 
 
 // The AS global-function singletons (storage HOMED in AptGlobals.cpp; created by
@@ -726,7 +705,8 @@ bool AptCIH::objectMemberSet(AptValue* const pThis,
                 if (!pInst->IsDynamicTextInst())
                 {
                     const int32_t nEventBit = gAptMemberIndexToEventBit[pEntry->muMemberIndex - 200];
-                    pNode->GetNativeHashVirtual()->Set(*pName, pValue);
+                    AptNativeHash* pHash = pNode->GetNativeHashVirtual();
+                    pHash->Set(*pName, pValue);
                     if (pValue && pValue->getIsDefined())
                     {
                         pNode->SetEventHandler(nEventBit);
@@ -756,7 +736,8 @@ bool AptCIH::objectMemberSet(AptValue* const pThis,
                 if (!pInst->IsDynamicTextInst())
                 {
                     const int32_t nEventBit = gAptMemberIndexToEventBit[pEntry->muMemberIndex - 200];
-                    pNode->GetNativeHashVirtual()->Set(*pName, pValue);
+                    AptNativeHash* pHash = pNode->GetNativeHashVirtual();
+                    pHash->Set(*pName, pValue);
                     if (pValue && pValue->getIsDefined())
                     {
                         pNode->SetEventHandler(nEventBit);

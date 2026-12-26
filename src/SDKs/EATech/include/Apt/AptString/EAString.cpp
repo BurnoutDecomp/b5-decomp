@@ -957,17 +957,18 @@ int32_t EAStringC::UTF8_CharAt(const int32_t iIndex) const
 // from Find is converted back to a character count by re-walking the prefix.
 int32_t EAStringC::UTF8_Find(const char* const pStrText, const int32_t iStart) const
 {
-    const char* pBuffer = GetInternalBuffer();
-    const char* const pStart = UTF8_GetBuffer(pBuffer, iStart);
+    const char* const pString = GetInternalBuffer();
+    const char* const pStart = UTF8_GetBuffer(pString, iStart);
     if (!pStart)
         return -1;
 
-    const int32_t iOffset = static_cast<int32_t>(pStart - pBuffer);
+    const int32_t iOffset = static_cast<int32_t>(pStart - pString);
     const int32_t iByte   = Find(pStrText, iOffset);
     if (iByte < 0)
         return -1;
 
     // The character sizes are read from the start of the string, not from iStart (r30 at 0x82ADD0F0).
+    const char* pBuffer = pString;
     int32_t iIndex = iStart;
     for (int32_t iCurrent = iOffset; iCurrent < iByte; ++iIndex)
     {

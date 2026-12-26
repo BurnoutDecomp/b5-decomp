@@ -483,7 +483,7 @@ static void ReferenceReplaceCb(const AptValue* pOwner, AptValue*& slot,
                     if (pOwner->isScriptFunction())
                     {
                         if (static_cast<const AptScriptFunctionBase*>(pOwner)->GetParentAnim() == pOld)
-                            static_cast<AptCIH*>(pOld)->DecZombieCount();
+                            static_cast<AptCIH*>(slot)->DecZombieCount();
                         slot = gpAptEmptyCIH;
                     }
                 }
@@ -503,9 +503,9 @@ static void ReferenceReplaceCb(const AptValue* pOwner, AptValue*& slot,
                     if (pOwner->isScriptFunction())
                     {
                         if (static_cast<const AptScriptFunctionBase*>(pOwner)->GetParentAnim() == pOld
-                            && static_cast<AptCIH*>(pOld)->GetCIHState() != 1)
+                            && static_cast<AptCIH*>(slot)->GetCIHState() != 1)
                         {
-                            static_cast<AptCIH*>(pOld)->DecZombieCount();
+                            static_cast<AptCIH*>(slot)->DecZombieCount();
                             slot = !gpRefernceValueReplace->isCIH() ? gpAptEmptyCIH : gpRefernceValueReplace;
                             if (slot == gpRefernceValueReplace)
                                 gpRefernceValueReplace->AddRef();

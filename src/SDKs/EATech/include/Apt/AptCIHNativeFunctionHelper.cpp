@@ -22,6 +22,7 @@
 
 #include <new>   // placement new (the TextFormat copy-ctor into a pool block)
 #include "SDKs/EATech/include/Apt/AptCIHNativeFunctionHelper.h"
+#include "SDKs/EATech/include/Apt/AptCIHEventBits.h"      // first use of the unit: ARTIST keeps it before localToGlobal's "x" (0x82143BF4)
 
 #include "SDKs/EATech/include/Apt/AptCIH.h"                       // AptCIH (the scene node)
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"             // GetTypeTag / GetRenderItem*

@@ -137,15 +137,11 @@ namespace CgsResource
 
     // DWARF CgsResourcePtr.h:69; header-inline. ARTIST inlines it at its call sites (e.g.
     // FactoryNew<GenericRwacWaveContent> 0x826DD768..0x826DD784) and keeps one out-of-line copy
-    // (0x82204E20, called by the dynamic initializer 0x82C71080). SmallResource initializes every
-    // lane; ARTIST clears main memory again. mpThis (+1C) is not initialized.
+    // (0x82204E20, called by the dynamic initializer 0x82C71080). SmallResource's constructor clears every
+    // lane, then main memory again (CgsSmallResourcePS3.h:220..222). mpThis (+1C) is not initialized.
     inline BaseResourcePtr::BaseResourcePtr()
     {
-        mResourceMemory.m_baseResources[0] = 0;
-        mpNext = this;
-        mpPrev = this;
-        mHandle.mpResourceMemory = &mResourceMemory;
-        mHandle.mpSourceEntry = 0;
+        Reset();    // PS3: every constructor's row runs h:255, 256, 262 and CgsResourceHandle.h:220, 221, Reset's own lines
     }
 
     // DWARF CgsResourcePtr.h:92 (IsEqual(const ResourceHandle::Resource*) const); header-inline.

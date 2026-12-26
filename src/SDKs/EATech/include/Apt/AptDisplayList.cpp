@@ -1122,7 +1122,7 @@ void AptCIH::AssociateInstToClass()
 {
     AptCharacterInst* const pInst = mpCharacterInst;
     if (pInst && (IsSpriteInst() || IsAnimationInst())
-        && !pInst->GetRenderItem()->GetCreatedDynamic())
+        && !mpCharacterInst->GetRenderItem()->GetCreatedDynamic())
     {
         const AptCharacter* const pCharacter = pInst->GetCharacterConst();
         AptCharacterAnimation* const pAnim = AptGetMovieCharacterAnimation(pCharacter->mpFixupLink);

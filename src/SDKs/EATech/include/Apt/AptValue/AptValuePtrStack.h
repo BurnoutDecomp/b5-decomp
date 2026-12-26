@@ -22,7 +22,7 @@ public:
     // The element count, the newest element, and the element nDepth below it (read inline in
     // AptActionInterpreter::_FunctionAptActionCallMethod, ARTIST 0x82B04758).
     int32_t size() const { return mnTop; }
-    T* top() const { return mppItems[mnTop - 1]; }
+    T* top() const { return at(0); }
     T* at(int32_t nDepth) const { return mppItems[mnTop - nDepth - 1]; }
     // Replace the element nDepth below the newest one, without a reference (ARTIST 0x82ADF0C8..0x82ADF0F0).
     void set(int32_t nDepth, T* pElement)
