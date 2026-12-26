@@ -143,10 +143,10 @@ public:
     // defines none of them. The X360 inlines each into BehaviourIceAnim::Update as a four-row lvx128 / stvx128 copy
     // into its stack handler: CarToWorld +0x00 (0x822473A4..0x822473CC), Car2ToWorld +0x40 (0x822473F0..0x82247418),
     // Heading2ToWorld +0x1C0 (0x82247428..0x8224744C), HeadingToWorld +0x140 (0x82247454..0x82247488).
-    void SetCarToWorld(const Matrix44Affine& lMatrix)      { mCarToWorld = lMatrix; }
-    void SetCar2ToWorld(const Matrix44Affine& lMatrix)     { mCar2ToWorld = lMatrix; }
-    void SetHeadingToWorld(Matrix44Affine lMatrix)  { mHeadingToWorld = lMatrix; }
-    void SetHeading2ToWorld(Matrix44Affine lMatrix) { mHeading2ToWorld = lMatrix; }
+    void SetCarToWorld(Matrix44Affine::InParam lMatrix)      { mCarToWorld = lMatrix; }
+    void SetCar2ToWorld(Matrix44Affine::InParam lMatrix)     { mCar2ToWorld = lMatrix; }
+    void SetHeadingToWorld(Matrix44Affine::InParam lMatrix)  { mHeadingToWorld = lMatrix; }
+    void SetHeading2ToWorld(Matrix44Affine::InParam lMatrix) { mHeading2ToWorld = lMatrix; }
 
     const Matrix44Affine GetTransformToWorld(eICESpace leSpace) const;
 

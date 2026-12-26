@@ -212,7 +212,7 @@ bool BehaviourRotateAboutVehicle::Update(Camera& lCamera, const BehaviourSharedI
         lCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
     }
 
-    mRotationController.Update(lrSharedInfo.GetTimestep().Get(BrnDirector::Timestep::E_GAME), lrSharedInfo.mSphericalRotationController.GetRawStickVector(),
+    mRotationController.Update(lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_GAME), lrSharedInfo.mSphericalRotationController.GetRawStickVector(),
                                false, true, KF_MIN_PITCH, KF_MAX_PITCH);
 
     static const VecFloat kRootThree = rw::math::vpu::Sqrt(rw::math::vpu::GetVecFloat_Two() + rw::math::vpu::GetVecFloat_One());   // 0x82FAAD60
@@ -264,7 +264,7 @@ bool BehaviourRotateAboutVehicle::Update(Camera& lCamera, const BehaviourSharedI
     lCamera.GetEffects().mMotionBlurData.Set(true, true, 1.0f, 1.0f);
 
     Matrix44Affine lNewShakeTransform = rw::math::vpu::GetMatrix44Affine_Identity();
-    f32            lfTimestep         = lrSharedInfo.GetTimestep().Get(GetTimestepType());
+    f32            lfTimestep         = lrSharedInfo.mTimestep.Get(GetTimestepType());
     mShake.Update(lNewShakeTransform, mpParameters->mShakeParams, *lrSharedInfo.mpRandom, lfTimestep, 1.0f);
     VecFloat lUnused;
     mLastShakeTransform = rw::math::vpu::SLerp(mLastShakeTransform, lNewShakeTransform, mpParameters->mfShakeBlending0to1, lUnused);

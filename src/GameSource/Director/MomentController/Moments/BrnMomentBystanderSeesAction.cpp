@@ -68,8 +68,7 @@ bool MomentBystanderSeesAction::Release()
 {
     mBystander.Release();
     SetConditionsNotMet();
-    SetCanSwitchToMeNow(false);
-    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+    SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
     SetState(E_STATE_INVALID_SEARCHING);
     return true;
 }
@@ -131,14 +130,12 @@ void MomentBystanderSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
                 mBystander.Get()->SetParameters(lpBystanderParams);
                 mBystander.Get()->SetTarget(
                     static_cast<EActiveRaceCarIndex>(lSharedInfo.mePlayerActiveRaceCarIndex));
-                SetCanSwitchToMeNow(false);
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
             }
             else
             {
-                SetCanSwitchToMeNow(false);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
             }
         }
         else if (lbTakedownConditionsMet)
@@ -150,21 +147,18 @@ void MomentBystanderSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
                 mBystander.Get()->SetParameters(lpBystanderParams);
                 mBystander.Get()->SetTarget(
                     static_cast<EActiveRaceCarIndex>(lSharedInfo.mpGameState->meTakedownVictimID));
-                SetCanSwitchToMeNow(false);
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
             }
             else
             {
-                SetCanSwitchToMeNow(false);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
             }
         }
         else
         {
             SetConditionsNotMet();
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
         return;
     }
@@ -180,8 +174,7 @@ void MomentBystanderSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
             SetState(E_STATE_VALID);
             break;   // fall into the shared valid tail
         }
-        SetCanSwitchToMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+        SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
         return;
 
     case E_STATE_VALID:
@@ -201,8 +194,7 @@ void MomentBystanderSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
     GetNonConstCamera().GetEffects().mMotionBlurData.mbIsExpensiveMotionBlur = true;
     if (!mBystander.Get()->CanSwitchToMeNow())
     {
-        SetCanSwitchToMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_BEHAVIOUR_NOCUTTO);
+        SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_BEHAVIOUR_NOCUTTO);
     }
 
     if ((!lSharedInfo.mpGameState->mbCrashActive

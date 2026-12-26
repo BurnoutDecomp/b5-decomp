@@ -278,7 +278,7 @@ bool BehaviourDebugFlyWorld::Update(Camera& lrCamera, const BehaviourSharedInfo&
         mPosition += lTransformPrePitchRoll.yAxis * mfY;
         mPosition += lTransformPrePitchRoll.zAxis * mfZ;
     }
-    mCurrentPosition = rw::math::vpu::Lerp(mCurrentPosition, mPosition, VecFloat(0.2f));   // 0x82004744
+    mCurrentPosition = rw::math::vpu::Lerp(mCurrentPosition, mPosition, 0.2f);   // 0x82004744
 
     mfX = 0.0f;
     mfY = 0.0f;
@@ -297,8 +297,8 @@ bool BehaviourDebugFlyWorld::Update(Camera& lrCamera, const BehaviourSharedInfo&
 
     if (mbAttachedToCar)
     {
-        mPosition        += lrInfo.mpPlayerTracker->GetImplicitVelocity() * lrInfo.GetTimestep(BrnDirector::Timestep::E_WORLD);
-        mCurrentPosition += lrInfo.mpPlayerTracker->GetImplicitVelocity() * lrInfo.GetTimestep(BrnDirector::Timestep::E_WORLD);
+        mPosition        += lrInfo.mpPlayerTracker->GetImplicitVelocity() * lrInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD);
+        mCurrentPosition += lrInfo.mpPlayerTracker->GetImplicitVelocity() * lrInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD);
     }
 
     if (mbLookAtCar)

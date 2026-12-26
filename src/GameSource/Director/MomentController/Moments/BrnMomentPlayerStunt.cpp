@@ -41,8 +41,7 @@ bool MomentPlayerStunt::Release()
 {
     mIceCam.Release();
     SetConditionsNotMet();
-    SetCanSwitchToMeNow(false);
-    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+    SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
     SetState(E_STATE_INVALID_SEARCHING);
     return true;
 }
@@ -133,16 +132,14 @@ void MomentPlayerStunt::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehavi
                 }
                 else
                 {
-                    SetCanSwitchToMeNow(false);
-                    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                    SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
                 }
             }
         }
         else
         {
             SetConditionsNotMet();
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
         break;
     }
@@ -160,8 +157,7 @@ void MomentPlayerStunt::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehavi
         }
         else
         {
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
             break;
         }
         // fall through: the VALID body runs the same frame
@@ -223,8 +219,7 @@ void MomentPlayerStunt::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehavi
         }
         else
         {
-            SetCanSwitchFromMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTFROM_ICE_MOVIE_NOT_FINISHED);
+            SetCantSwitchFromMeNow(Camera::ValidityAccount::E_NOCUTFROM_ICE_MOVIE_NOT_FINISHED);
         }
 
         // The mid-flight take swap: a stunt that starts, repeats or crashes this frame.

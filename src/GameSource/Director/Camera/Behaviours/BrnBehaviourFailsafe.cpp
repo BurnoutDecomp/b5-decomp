@@ -106,13 +106,13 @@ bool BehaviourFailsafe::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSh
     lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 
     ShotContext lShotContext;
-    lShotContext.mpAllVehicleData = lrSharedInfo.GetWorld();
+    lShotContext.mpAllVehicleData = lrSharedInfo.mpAllVehicleData;
 
-    ICE::CameraSpaceHandler lSpaceHandler(*lrSharedInfo.GetCameraSpaceHandler());
+    ICE::CameraSpaceHandler lSpaceHandler(*lrSharedInfo.mpCameraSpaceHandler);
     lSpaceHandler.SetCarToWorld(lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform);
     lSpaceHandler.SetCar2ToWorld(lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform);
     lShotContext.mpCameraSpaceHandler = &lSpaceHandler;
-    lShotContext.mpTimestep           = &lrSharedInfo.GetTimestep();
+    lShotContext.mpTimestep           = &lrSharedInfo.mTimestep;
     mKeyAnimController.Update(lShotContext, &lrCamera);
 
     Matrix44Affine lTransform  = lrCamera.GetTransform();
@@ -129,11 +129,11 @@ bool BehaviourFailsafe::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSh
     }
 
     Matrix44Affine lUprightCarToWorld = Utils::CreateLookAt(lCarToWorld.Pos(), lCarToWorld.Pos() + lCarToWorld.zAxis);
-    mOrientationLag.Update(lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD_NO_SLOMO), lUprightCarToWorld);
+    mOrientationLag.Update(lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD_NO_SLOMO), lUprightCarToWorld);
     lUprightCarToWorld = mOrientationLag.GetTransform();
 
     static f32 sfRotationRate = 10.0f;   // 0x82CDAD40
-    mfRotationOffset += lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD_NO_SLOMO) * sfRotationRate;
+    mfRotationOffset += lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD_NO_SLOMO) * sfRotationRate;
 
     lTransform = lTransform * lWorldToCar;
     lTransform = lTransform * rw::math::vpu::Matrix44AffineFromYRotationAngle(mfRotationOffset * rw::math::fpu::DEGREES_TO_RADIANS);

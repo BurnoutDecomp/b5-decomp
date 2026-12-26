@@ -142,8 +142,7 @@ bool MomentNewCarJoined::Release()
     mInterpolaterB.Release();
     mLooseAttachment.Release();
     SetConditionsNotMet();                                          // 0 -> +0x17A
-    SetCanSwitchToMeNow(false);                                     // 0 -> +0x178
-    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET); // sets a bit in +0x148
+    SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
     SetState(E_STATE_INVALID_SEARCHING);                            // 1 -> +0x174
     return true;
 }
@@ -203,21 +202,18 @@ void MomentNewCarJoined::Update(f32 lfTimeStep /* dead arg, see the banner */,
                     Camera::BehaviourHelperIndex(KI_GAMEPLAY_HELPER_SLOT),
                     mLooseAttachment.GetBehaviourHelperIndex(), &lBehaviourManager);
 
-                SetCanSwitchToMeNow(false);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
             }
             else
             {
-                SetCanSwitchToMeNow(false);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
             }
         }
         else
         {
             SetConditionsNotMet();
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
         return;
 
@@ -235,8 +231,7 @@ void MomentNewCarJoined::Update(f32 lfTimeStep /* dead arg, see the banner */,
         }
         else
         {
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
             return;
         }
         // fall through -- the console build runs the VALID body the same frame

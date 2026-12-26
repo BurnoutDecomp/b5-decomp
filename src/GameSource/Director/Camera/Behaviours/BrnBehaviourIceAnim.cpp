@@ -110,73 +110,6 @@ namespace Camera
                            const AABBox& lrTargetBounds);
 
     // ------------------------------------------------------------------------
-    // The HEADING-SPACE frame of an anchor vehicle: a look-at built at the vehicle's world
-    // position, aimed along its forward axis FLATTENED to horizontal. Attested inside
-    // BehaviourIceAnim::Update: it takes the vehicle's world
-    // transform (vehicle +0x1F0), splats its at-row's x and z lanes into {at.x, 0, at.z, 0},
-    // adds that to the position row, and calls Utils::CreateLookAt(position, position + that).
-    //
-    // The untyped parameter is what BrnDirector::VehicleRef::Get hands back. Its real pointee
-    // IS reconstructed -- BrnDirector::Camera::VehicleInfo (SharedIO/BrnPlayerInfo.h), whose
-    // mRaceCarState.mTransform sits at the attested +0x1F0 -- so the bodies below
-    // cast to it by NAME instead of forming displacements. The DECLARATIONS keep `const void*`
-    // because VehicleRef::Get's own return type is still untyped.
-    rw::math::vpu::Matrix44Affine CreateHeadingSpaceLookAt(const void* lpVehicle);
-    rw::math::vpu::Vector3        GetVehicleWorldPosition(const void* lpVehicle);
-
-    // ------------------------------------------------------------------------
-    // CreateHeadingSpaceLookAt -- BODIED 2026-08-01.
-    //
-    // There is no standalone symbol for it: the original build inlines it TWICE inside
-    // BehaviourIceAnim::Update, which is why a name search finds nothing. Both inlined copies
-    // are identical and both store the result into mHeadingSpaceTransform, which is what pins
-    // the identity. The attested sequence is:
-    //
-    //   take &mRaceCarState.mTransform (vehicle +0x1F0)
-    //   eye    = transform.wAxis                        (the +0x30 row, whole 16-byte lane)
-    //   flat   = Vector3(zAxis.x, 0, zAxis.z)           (built with the standard
-    //                                                    three-float Vector3 construction)
-    //   target = eye + flat
-    //   CreateLookAt(eye, target)
-    //
-    // The construction idiom is Vector3's three-float constructor (verified against
-    // BrnGui::MapTransform::MakeCoordSpaceFromRect, which uses the same pair three
-    // times with distinct sources). So the added vector is Vector3(zAxis.x, 0, zAxis.z) -- the
-    // forward axis flattened to horizontal, NOT normalised (CreateLookAt normalises).
-    // Argument order is attested inside CreateLookAt, which asserts
-    // "IsValid(lEyePosition)" on its first vector and "IsValid(lTargetPosition)" on its second.
-    // ------------------------------------------------------------------------
-    inline rw::math::vpu::Matrix44Affine CreateHeadingSpaceLookAt(const void* lpVehicle)
-    {
-        const rw::math::vpu::Matrix44Affine& lrTransform =
-            static_cast<const VehicleInfo*>(lpVehicle)->mRaceCarState.mTransform;
-
-        // Vector3(zAxis.x, 0, zAxis.z) -- the forward axis flattened to horizontal.
-        const rw::math::vpu::Vector3 lFlatHeading(
-            lrTransform.zAxis.GetX().GetFloat(), 0.0f, lrTransform.zAxis.GetZ().GetFloat());
-        const rw::math::vpu::Vector3 lEye = lrTransform.wAxis;
-        const rw::math::vpu::Vector3 lTarget = lEye + lFlatHeading;
-
-        return Utils::CreateLookAt(lEye, lTarget);
-    }
-
-    // ------------------------------------------------------------------------
-    // GetVehicleWorldPosition -- BODIED 2026-08-01.
-    //
-    // Also inlined, immediately before the second CreateHeadingSpaceLookAt: one 16-byte lane
-    // read, no branches, no asserts. It reads &mRaceCarState.mTransform (vehicle +0x1F0),
-    // steps to its .wAxis row (+0x30) and copies that whole lane into the behaviour's
-    // mHeadingSpaceTransform.wAxis (behaviour +0x640).
-    // ------------------------------------------------------------------------
-    inline rw::math::vpu::Vector3 GetVehicleWorldPosition(const void* lpVehicle)
-    {
-        const rw::math::vpu::Matrix44Affine& lrTransform =
-            static_cast<const VehicleInfo*>(lpVehicle)->mRaceCarState.mTransform;
-
-        return lrTransform.wAxis;   // the whole 16-byte lane, as the single load/store pair does
-    }
-
-    // ------------------------------------------------------------------------
     // IsLookingAtTarget -- BODIED 2026-08-01. The attested sequence is:
     //   CopyToCgsCamera(camera, &lCgsCamera)
     //   CgsGraphics::Camera::GetFrustumPerspective(&lCgsCamera, &lFrustum, false)
@@ -272,31 +205,10 @@ const ::VecFloat BehaviourIceAnim::KF_HEADING_SPACE_2_SLERP_AMOUNT(0.2f);
 // tolerance and the screen-offset scale (f31 = flt_82004014 == 0x3DCCCCCD), the FOV velocity band
 // (flt_820054CC == 20.0, flt_8200544C == 130.0), the distance-from-ideal tolerance (flt_8200426C == 5.0) and the
 // subject size (flt_82001DA0 == 0.5).
-static const f32 KF_BYSTANDER_LOOKER_TOLERANCE           = 0.1f;
-static const f32 KF_BYSTANDER_LOOKER_MIN_FOV_VELOCITY    = 20.0f;
-static const f32 KF_BYSTANDER_LOOKER_MAX_FOV_VELOCITY    = 130.0f;
-static const f32 KF_BYSTANDER_LOOKER_DISTANCE_FROM_IDEAL = 5.0f;
-static const f32 KF_BYSTANDER_LOOKER_SUBJECT_SIZE        = 0.5f;
 
 // The source path string the asserts report.
 static const char* const KPC_SOURCE_FILE =
     "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourIceAnim.cpp";
-
-// The eye/look space selectors that mean "use a loose/world heading space" (the switch
-// matches the controller's GetEyeSpace / GetLookSpace result against these).
-static bool IsLooseHeadingSpace(ICE::eICESpace leSpace)
-{
-    return leSpace == ICE::eICE_CAR_SPACE || leSpace == ICE::eICE_HEADING_SPACE
-        || leSpace == ICE::eICE_LOOSE_HEADING_SPACE || leSpace == ICE::eICE_HYBRID_SPACE
-        || leSpace == ICE::eICE_TAKEDOWN_SPACE || leSpace == ICE::eICE_GAMEPLAY_SPACE;
-}
-
-// The selectors that mean "use the secondary (look-at) vehicle's space".
-static bool IsLookAtVehicleSpace(ICE::eICESpace leSpace)
-{
-    return leSpace == ICE::eICE_CAR2_SPACE || leSpace == ICE::eICE_REVERSE_TAKEDOWN_SPACE
-        || leSpace == ICE::eICE_HEADING2_SPACE;
-}
 
 // ============================================================================
 // Construct
@@ -560,257 +472,171 @@ bool BehaviourIceAnim::Prepare(const BehaviourSharedPrepareReleaseInfo& lrInfo)
 // ============================================================================
 bool BehaviourIceAnim::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSharedInfo)
 {
-    BehaviourSharedInfo& lrInfo = const_cast<BehaviourSharedInfo&>(lrSharedInfo);
-    const AllVehicleData* lpWorld = lrSharedInfo.GetWorld();
-
-    if (!mPrimaryVehicleRef.IsValid(*lpWorld) || !mSecondaryVehicleRef.IsValid(*lpWorld))
+    // ARTIST 0x82247108. Statement order and scopes: DWARF BrnBehaviourIceAnim.cpp:122..:210 and the PS3 lines :106..:313.
+    if (!mPrimaryVehicleRef.IsValid(*lrSharedInfo.mpAllVehicleData) || !mSecondaryVehicleRef.IsValid(*lrSharedInfo.mpAllVehicleData))
     {
-        // Neither anchor resolves -> give up following. The block here (account
-        // SetFlag(11) on camera +0x138, clearing bit 1 of camera +0x140, then the three base
-        // flag stores) is the INLINED Behaviour::Fail -- expressed as the named base call now
-        // that the base has a home. Reason 11 is the fork's own bit 11 of +0x138 written as
-        // the flag index.
         Fail(lrCamera, ValidityAccount::E_FAILED_INVALID_VEHICLE_REF);
         return true;
     }
 
-    if (lrSharedInfo.ShouldRePrepareController()
-        && !mKeyAnimController.Prepare(*lrSharedInfo.GetDirectorResourceManager(), miAnimGuid))
+    if (lrSharedInfo.mbIceDataBeingEdited)
     {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "mKeyAnimController.Prepare(*lrSharedInfo.mpDirectorResourceManager, miAnimGuid)",
-            CGS_ASSERT_LOCATION(KPC_SOURCE_FILE, 116));
-        CgsDev::Assert::EndAssert();
+        CGS_ASSERT_AT(mKeyAnimController.Prepare(*lrSharedInfo.mpDirectorResourceManager, miAnimGuid),
+                      "mKeyAnimController.Prepare(*lrSharedInfo.mpDirectorResourceManager, miAnimGuid)", KPC_SOURCE_FILE, 116);
     }
 
-    // The fork's `RequestFollow()` is the camera-state write `camera+0x140 |= 2` -- the
-    // exact bit Behaviour::Fail clears. Expressed through CameraState's named ClearFlag/
-    // SetFlag pair so no offset is poked (see the FLAG on the flag id in Behaviour.cpp).
     lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 
-    // ⭐ CORRECTED 2026-09-25 (FX-DIRECTOR2) -- THE POLICY IS RE-TARGETED AT THE PLAYER EVERY FRAME.
-    // The byte at behaviour +0x2A (the free visibility policy's +0x0A) is mbTargetSet, and it is
-    // only the first store of an inlined VisibilityCollisionPolicy::SetTarget (0x82247204..
-    // 0x82247258): the player's transform (shared info +0x250) into policy +0x10, the player's
-    // bounds (+0x500) into policy +0x50, and the player's entity id (+0x428) into policy +0x230.
-    // The old spelling, SetSeeThroughEnabled(true), wrote the visibility test's mbTestLookingAt
-    // instead and left the policy without a target -- its GenerateSceneQueries / ProcessScene-
-    // QueryResults open with the "mbTargetSet" tripwire (BrnCollisionPolicy.cpp:807 / :867).
-    mCollisionPolicy.SetTarget(lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform,
-                               lrSharedInfo.mPlayerInfo.mAABB,
+    ShotContext lShotContext;
+    lShotContext.mpAllVehicleData = lrSharedInfo.mpAllVehicleData;
+
+    // The free policy watches the player: transform 0x82247208, bounds 0x82247200, entity id 0x822471F8.
+    mCollisionPolicy.SetTarget(lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform, lrSharedInfo.mPlayerInfo.mAABB,
                                lrSharedInfo.mPlayerInfo.mRaceCarState.mEntityId);
 
-    // Heading-space look-at: build it for the secondary (look-at) vehicle, then SLerp the
-    // behaviour's own heading-space frame towards it. (⚠️ CORRECTED 2026-07-31: the console
-    // writes behaviour +0x610, which is mHeadingSpaceTransform -- mLastCamera ENDS at +0x610.
-    // The previous reconstruction aimed these stores 0x160 bytes low, into the produced
-    // camera's transform, which would have overwritten the camera every frame. It also called
-    // a one-argument `Utils::CreateLookAt(spaceArgs)` that does not exist: the console builds
-    // the look-at from the anchor vehicle's position + flattened heading, see the helper.)
-    if (!mbIsPrepared)
-        mHeadingSpaceTransform = CreateHeadingSpaceLookAt(mSecondaryVehicleRef.Get(lpWorld));
+    if (!IsPrepared())
+    {
+        const rw::math::vpu::Matrix44Affine& lCar2ToWorld = mSecondaryVehicleRef.GetTransform(lrSharedInfo);
+        rw::math::vpu::Vector3 lFlatZ(lCar2ToWorld.GetZ().GetX(), rw::math::vpu::GetVecFloat_Zero(), VecFloat(lCar2ToWorld.GetZ().GetZ()));
+        mHeadingSpaceTransform = Utils::CreateLookAt(lCar2ToWorld.GetW(), lCar2ToWorld.GetW() + lFlatZ);
+    }
 
-    const VehicleInfo* lpLookAtVehicle = mSecondaryVehicleRef.Get(lpWorld);
-    mHeadingSpaceTransform.wAxis = GetVehicleWorldPosition(lpLookAtVehicle);
-
-    rw::math::vpu::Matrix44Affine lLookAt = CreateHeadingSpaceLookAt(lpLookAtVehicle);
-
-    // ⭐ (2026-09-26, crash parity FX-LASTFIX) SLerp @0x82216858, `bl` at 0x82247354: r3 the sret (var_360), r4 = r29 =
-    // &mHeadingSpaceTransform (this+0x610) -- FROM, r5 = CreateLookAt's sret -- TO, v1 = v127 = the 0.2 splat, r6 = r22 =
-    // var_390 -- an angle-out slot Update never reads (the looker block re-uses var_390 as scratch). The four result rows
-    // go back into mHeadingSpaceTransform.
+    // The secondary car's heading space eases after it: its position at once, its turn by the slerp (0x82247354).
+    const rw::math::vpu::Matrix44Affine& lCar2ToWorld = mSecondaryVehicleRef.GetTransform(lrSharedInfo);
+    mHeadingSpaceTransform.GetW() = lCar2ToWorld.GetW();
     VecFloat lUnused;
-    mHeadingSpaceTransform =
-        rw::math::vpu::SLerp(mHeadingSpaceTransform, lLookAt, KF_HEADING_SPACE_2_SLERP_AMOUNT, lUnused);
+    rw::math::vpu::Vector3 lFlatZ(lCar2ToWorld.GetZ().GetX(), rw::math::vpu::GetVecFloat_Zero(), VecFloat(lCar2ToWorld.GetZ().GetZ()));
+    mHeadingSpaceTransform = rw::math::vpu::SLerp(mHeadingSpaceTransform,
+                                                  Utils::CreateLookAt(lCar2ToWorld.GetW(), lCar2ToWorld.GetW() + lFlatZ),
+                                                  KF_HEADING_SPACE_2_SLERP_AMOUNT, lUnused);
 
-    // The take evaluator resolves its reference spaces through its own copy of the shared
-    // per-frame handler (through its copy constructor, 0x82247384 into var_2B0).
-    //
-    // ⭐ (2026-09-26, crash parity FX-LASTFIX item 1b) THE TAKE'S OWN SPACES. The console overrides four of the COPY's
-    // spaces before the take evaluator reads it -- the MainDirector's shared handler is untouched, and nothing reads
-    // the copy before the controller's Update (0x822474A8):
-    //   0x82247388..0x822473CC  mCarToWorld (+0x00)      <- mPrimaryVehicleRef.Get (r20, this+0xDF0) +0x1F0, the
-    //                                                       vehicle's mRaceCarState.mTransform
-    //   0x822473D0..0x82247418  mCar2ToWorld (+0x40)     <- mSecondaryVehicleRef.Get (r23, this+0xE00) +0x1F0
-    //   0x822473DC..0x8224744C  mHeading2ToWorld (+0x1C0) <- mHeadingSpaceTransform (r29, this+0x610), the space the
-    //                                                       SLerp above just eased
-    //   0x822473D4 lbz +0xE2A (mbForceHeadingSpaceToBeLooseHeadingSpace), 0x822473E4 cmplwi 0, 0x82247450 beq:
-    //     clear -> T = 0x8224748C, no write;
-    //     set   -> F = 0x82247454..0x82247488, mHeadingToWorld (+0x140) <- world +0x80, the player's loose heading
-    //              space (AllVehicleData::mPlayerLooseHeadingSpace).
-    // Neither Get result is tested: VehicleRef::Get @0x822335A0 returns a record on every arm, and the only guard is
-    // the IsValid pair at the top of Update (0x82247148 / 0x82247164 -> the Fail exit 0x822479BC). The PC used to
-    // discard both Get results and write nothing, so every take read the shared handler's spaces: CAR = the player,
-    // CAR2 = the race car nearest the player, HEADING2 = that car's raw transform (MainDirector's Construct), and the
-    // TAKEDOWN / REVERSE_TAKEDOWN / BYSTANDER spaces derived from them.
-    ICE::CameraSpaceHandler lSpaces(*lrSharedInfo.GetCameraSpaceHandler());
-    const VehicleInfo* lpPrimaryVehicle = mPrimaryVehicleRef.Get(lpWorld);
-    lSpaces.SetCarToWorld(lpPrimaryVehicle->mRaceCarState.mTransform);
-    const VehicleInfo* lpSecondaryVehicle = mSecondaryVehicleRef.Get(lpWorld);
-    lSpaces.SetCar2ToWorld(lpSecondaryVehicle->mRaceCarState.mTransform);
-    lSpaces.SetHeading2ToWorld(mHeadingSpaceTransform);
+    // The take reads its spaces from a copy of the shared handler with this behaviour's cars put in (0x82247384..0x82247488).
+    ICE::CameraSpaceHandler lSpaceHandler(*lrSharedInfo.mpCameraSpaceHandler);
+    lSpaceHandler.SetCarToWorld(mPrimaryVehicleRef.GetTransform(lrSharedInfo));
+    lSpaceHandler.SetCar2ToWorld(mSecondaryVehicleRef.GetTransform(lrSharedInfo));
+    lSpaceHandler.SetHeading2ToWorld(mHeadingSpaceTransform);
+    lShotContext.mpCameraSpaceHandler = &lSpaceHandler;
+    lShotContext.mpTimestep           = &lrSharedInfo.mTimestep;
     if (mbForceHeadingSpaceToBeLooseHeadingSpace)
-        lSpaces.SetHeadingToWorld(lpWorld->GetPlayerLooseHeadingSpace());
+    {
+        lSpaceHandler.SetHeadingToWorld(lrSharedInfo.mpAllVehicleData->GetPlayerLooseHeadingSpace());
+    }
 
-    // Run the take evaluator: it advances the ICE take and writes the whole camera out of it
-    // (transform, FOV, depth of field, the effects block). Dispatched through the
-    // ShotController vtable.
-    ShotContext lShotContext;
-    lShotContext.mpAllVehicleData     = lpWorld;
-    lShotContext.mpCameraSpaceHandler = &lSpaces;
-    lShotContext.mpTimestep           = &lrSharedInfo.GetTimestep();
-    mKeyAnimController.Update(lShotContext, &lrCamera);
+    static_cast<ShotController&>(mKeyAnimController).Update(lShotContext, &lrCamera);
 
-    // Seed the behaviour's stored camera from the shared camera the first time only. This is
-    // Camera::operator= -- a WHOLE-camera memberwise copy.
-    if (!mbIsPrepared)
+    if (!IsPrepared())
     {
         mLastCamera = lrCamera;
-        mbIsPrepared = true;
+        SetPrepared();
     }
 
-    // --- Pick the eye space ---
-    const ICE::eICESpace leEyeSpace = mKeyAnimController.GetEyeSpace();
-    bool lbHasEyeSpace;
-    if (IsLooseHeadingSpace(leEyeSpace))
+    bool lbAttachedToCar;
+    if (mKeyAnimController.GetEyeSpace() == ICE::eICE_CAR_SPACE
+        || mKeyAnimController.GetEyeSpace() == ICE::eICE_HEADING_SPACE
+        || mKeyAnimController.GetEyeSpace() == ICE::eICE_LOOSE_HEADING_SPACE
+        || mKeyAnimController.GetEyeSpace() == ICE::eICE_HYBRID_SPACE
+        || mKeyAnimController.GetEyeSpace() == ICE::eICE_TAKEDOWN_SPACE
+        || mKeyAnimController.GetEyeSpace() == ICE::eICE_GAMEPLAY_SPACE)
     {
+        lbAttachedToCar = true;
         mAttachedToCarCollisionPolicy.SetVehicleRef(mPrimaryVehicleRef);
-        lbHasEyeSpace = true;
         mbUseAttachedToCarCollisionPolicy = true;
     }
-    else if (IsLookAtVehicleSpace(leEyeSpace))
+    else if (mKeyAnimController.GetEyeSpace() == ICE::eICE_CAR2_SPACE
+             || mKeyAnimController.GetEyeSpace() == ICE::eICE_REVERSE_TAKEDOWN_SPACE
+             || mKeyAnimController.GetEyeSpace() == ICE::eICE_HEADING2_SPACE)
     {
+        lbAttachedToCar = true;
         mAttachedToCarCollisionPolicy.SetVehicleRef(mSecondaryVehicleRef);
-        lbHasEyeSpace = true;
         mbUseAttachedToCarCollisionPolicy = true;
     }
     else
     {
-        lbHasEyeSpace = false;
+        lbAttachedToCar = false;
         mbUseAttachedToCarCollisionPolicy = false;
     }
 
-    // --- Pick the look space + motion-blur amount ---
-    const ICE::eICESpace leLookSpace = mKeyAnimController.GetLookSpace();
-    const bool lbHasLookSpace = IsLooseHeadingSpace(leLookSpace) || IsLookAtVehicleSpace(leLookSpace);
+    bool lbLookingAtCar = mKeyAnimController.GetLookSpace() == ICE::eICE_CAR_SPACE
+        || mKeyAnimController.GetLookSpace() == ICE::eICE_HEADING_SPACE
+        || mKeyAnimController.GetLookSpace() == ICE::eICE_LOOSE_HEADING_SPACE
+        || mKeyAnimController.GetLookSpace() == ICE::eICE_HYBRID_SPACE
+        || mKeyAnimController.GetLookSpace() == ICE::eICE_TAKEDOWN_SPACE
+        || mKeyAnimController.GetLookSpace() == ICE::eICE_GAMEPLAY_SPACE
+        || mKeyAnimController.GetLookSpace() == ICE::eICE_CAR2_SPACE
+        || mKeyAnimController.GetLookSpace() == ICE::eICE_REVERSE_TAKEDOWN_SPACE
+        || mKeyAnimController.GetLookSpace() == ICE::eICE_HEADING2_SPACE;
 
-    // A take anchored to a car gets NO extra motion blur; a free/world take gets it all. The
-    // two amounts and both enable flags are one operation on the camera's effects block.
-    if ((lbHasEyeSpace || lbHasLookSpace) && !mbForceMotionBlurEverything)
-        lrCamera.RequestMotionBlur(0.0f, 1.0f);
-    else
-        lrCamera.RequestMotionBlur(1.0f, 1.0f);
-
-    // --- The BYSTANDER look space drives depth-of-field, FOV, the looker + the shake ---
-    if (leLookSpace == ICE::eICE_BYSTANDER_SPACE)
+    if ((lbAttachedToCar || lbLookingAtCar) && !mbForceMotionBlurEverything)
     {
-        // Hand the shared camera the behaviour's produced ORIENTATION (rows 0..2 only -- the
-        // console does not copy the position row here) before re-focusing it.
+        lrCamera.GetEffects().mMotionBlurData.Set(true, true, 0.0f, MotionBlurData::KF_DEFAULT_WORLD_BLEND_AMOUNT);
+    }
+    else
+    {
+        lrCamera.GetEffects().mMotionBlurData.Set(true, true, MotionBlurData::KF_DEFAULT_CAR_BLEND_AMOUNT, MotionBlurData::KF_DEFAULT_WORLD_BLEND_AMOUNT);
+    }
+
+    if (mKeyAnimController.GetLookSpace() == ICE::eICE_BYSTANDER_SPACE)
+    {
+        // The bystander look keeps last frame's orientation, focus and field of view and lets the looker aim (0x822476AC..0x82247888).
         lrCamera.mTransform.xAxis = mLastCamera.mTransform.xAxis;
         lrCamera.mTransform.yAxis = mLastCamera.mTransform.yAxis;
         lrCamera.mTransform.zAxis = mLastCamera.mTransform.zAxis;
-
-        // The default focus band (0.1 / 0.2 / 0.3 / 0.4 metres -- all four are constants in
-        // the original build), keeping the blurriness the take already produced.
-        lrCamera.GetDepthOfField().SetParams(0.1f, 0.2f, 0.3f, 0.4f,
-                                             mLastCamera.GetDepthOfField().GetBlurriness());
+        lrCamera.GetDepthOfField().SetParams(0.1f, 0.2f, 0.3f, 0.4f, mLastCamera.GetDepthOfField().GetBlurriness());
         lrCamera.SetFOV(mLastCamera.GetFOV());
 
-        // ⭐ (2026-09-25, FX-DIRECTOR2 CHAINCHECK2 CC-13) THE LOOKER TRACKS THE BYSTANDER (0x82247710..0x82247888).
-        // It was a FLAG and did not run: the camera kept the take's orientation and never aimed, framed or zoomed
-        // onto the bystander vehicle. 36 retail takes look in space 11: Takedown_ICE_1 (the shutdown takedown,
-        // whose Prepare binds mBystanderRef to the victim), the 21 World_Win_* and 13 World_Signature_*.
-        //   Looker::Parameters::Construct over a stack block, then eleven overrides (block +offset):
-        //     +0x20 mfTrackingTolerance 0.1 and +0x40 mfToleranceForDistanceFromTarget 0.1 (f31, flt_82004014);
-        //     +0x5F mbUseZoom 1 (r21); +0x2C / +0x30 the FOV velocity band 20 / 130 (flt_820054CC / flt_8200544C);
-        //     +0x60 meZoomType 2 E_ZOOM_SCREEN_REGION; +0x3C mfToleranceForDistanceFromIdeal 5 (flt_8200426C);
-        //     +0x10 / +0x14 the subject X / Y size 0.5 (flt_82001DA0);
-        //     +0x18 / +0x1C the subject X / Y screen offset = GetLookPos().x / .y * 0.1 (one vmulfp128 each,
-        //     0x8224779C / 0x822477E4: one f32 rounding, ROUNDING_RULE rule 4).
-        //   The timestep is the behaviour's own (Timestep::Get(shared +0x550, meTimestepType at +0x04)), splatted.
-        //   The bystander is resolved three times (VehicleRef::Get 0x82247808 / 0x82247818 / 0x82247828): its AABB
-        //   (+0x4A0, the 0x20-byte memcpy), its linear velocity (+0x330) and its transform (+0x1F0).
-        //   Looker::Update(this + 0x660, the timestep, the shared Random BY VALUE (six qwords from shared +0x5D4),
-        //   the block, the camera, the transform, the velocity, the AABB).
         Utils::Looker::Parameters lLookerParams;
         lLookerParams.Construct();
-        lLookerParams.mfTrackingTolerance              = KF_BYSTANDER_LOOKER_TOLERANCE;
-        lLookerParams.mfToleranceForDistanceFromTarget = KF_BYSTANDER_LOOKER_TOLERANCE;
+        lLookerParams.mfTrackingTolerance              = 0.1f;
+        lLookerParams.mfToleranceForDistanceFromTarget = 0.1f;
         lLookerParams.mbUseZoom                        = true;
-        lLookerParams.mfMinFOVVelocity                 = KF_BYSTANDER_LOOKER_MIN_FOV_VELOCITY;
-        lLookerParams.mfMaxFOVVelocity                 = KF_BYSTANDER_LOOKER_MAX_FOV_VELOCITY;
+        lLookerParams.mfMinFOVVelocity                 = 20.0f;
+        lLookerParams.mfMaxFOVVelocity                 = 130.0f;
         lLookerParams.meZoomType                       = Utils::Looker::Parameters::E_ZOOM_SCREEN_REGION;
-        lLookerParams.mfToleranceForDistanceFromIdeal  = KF_BYSTANDER_LOOKER_DISTANCE_FROM_IDEAL;
-        lLookerParams.mfTargetSubjectXSize             = KF_BYSTANDER_LOOKER_SUBJECT_SIZE;
-        lLookerParams.mfTargetSubjectYSize             = KF_BYSTANDER_LOOKER_SUBJECT_SIZE;
-        lLookerParams.mfTargetSubjectXScreenOffset     = mKeyAnimController.GetLookPos().GetX().GetFloat() * KF_BYSTANDER_LOOKER_TOLERANCE;
-        lLookerParams.mfTargetSubjectYScreenOffset     = mKeyAnimController.GetLookPos().GetY().GetFloat() * KF_BYSTANDER_LOOKER_TOLERANCE;
+        lLookerParams.mfToleranceForDistanceFromIdeal  = 5.0f;
+        lLookerParams.mfTargetSubjectXSize             = 0.5f;
+        lLookerParams.mfTargetSubjectYSize             = 0.5f;
+        lLookerParams.mfTargetSubjectXScreenOffset     = mKeyAnimController.GetLookPos().GetX() * 0.1f;
+        lLookerParams.mfTargetSubjectYScreenOffset     = mKeyAnimController.GetLookPos().GetY() * 0.1f;
 
-        const f32 lfLookerTimeStep = lrSharedInfo.GetTimestep().Get(GetTimestepType());
-        const VehicleInfo& lrBystanderBox      = mBystanderRef.GetVehicle(lrSharedInfo);
-        const VehicleInfo& lrBystanderVelocity = mBystanderRef.GetVehicle(lrSharedInfo);
-        const VehicleInfo& lrBystanderPlace    = mBystanderRef.GetVehicle(lrSharedInfo);
-        mLooker.Update(lfLookerTimeStep, *lrSharedInfo.GetRandom(), lLookerParams, lrCamera,
-                       lrBystanderPlace.mRaceCarState.mTransform, lrBystanderVelocity.mRaceCarState.mLinearVelocity,
-                       lrBystanderBox.mAABB);
-        (void)lpWorld;
+        mLooker.Update(lrSharedInfo.mTimestep.Get(GetTimestepType()), *lrSharedInfo.mpRandom, lLookerParams, lrCamera,
+                       mBystanderRef.GetVehicle(lrSharedInfo).mRaceCarState.mTransform,
+                       mBystanderRef.GetVehicle(lrSharedInfo).mRaceCarState.mLinearVelocity,
+                       mBystanderRef.GetVehicle(lrSharedInfo).mAABB);
     }
 
-    // Copy the shared camera back into the behaviour's stored camera (Camera::operator=).
     mLastCamera = lrCamera;
 
-    if (leLookSpace == ICE::eICE_BYSTANDER_SPACE)
+    if (mKeyAnimController.GetLookSpace() == ICE::eICE_BYSTANDER_SPACE)
     {
-        // The wobble/shake post-process, over the camera's own transform. The console builds
-        // a CameraShake::Parameters on the stack -- {XY shake 0, Z shake 0, XY wobble 1.0,
-        // wobble centering 0.25} -- and passes the shared info's Random plus a 1.0 speed ratio.
         Utils::CameraShake::Parameters lShakeParams;
         lShakeParams.mfXYShakeMagnitudeDegs  = 0.0f;
         lShakeParams.mfZShakeMagnitudeDegs   = 0.0f;
+        lShakeParams.mfWobbleCenteringFactor = 0.25f;   // 0x82003F40
         lShakeParams.mfXYWobbleMagnitudeDegs = 1.0f;
-        lShakeParams.mfWobbleCenteringFactor = 0.25f;
-
-        // [CORRECTED 2026-09-25, FX-DIRECTOR2] The behaviour's own timestep (`lwz r4, 4(r31)`, meTimestepType
-        // at 0x822478AC), as for the looker above -- not a fixed E_WORLD.
-        const f32 lfShakeTimeStep = lrSharedInfo.GetTimestep().Get(GetTimestepType());
-
-        mShake.Update(lrCamera.mTransform, lShakeParams, *lrSharedInfo.GetRandom(),
-                      lfShakeTimeStep, 1.0f);
+        mShake.Update(lrCamera.mTransform, lShakeParams, *lrSharedInfo.mpRandom, lrSharedInfo.mTimestep.Get(GetTimestepType()), 1.0f);
     }
 
-    // --- "Can't cut TO me" gate ---
     if (mbUseCollisionPolicy)
     {
-        // Inner guard: only raise it when the free visibility policy's visibility test says the
-        // target is not visible: mbOccluded || (mbTestLookingAt && !mbIsOnScreen) -- the DWARF's
-        // VisibilityCollisionPolicy::IsVisibilityInterrupted (BrnCollisionPolicy.h:404).
         if (mCollisionPolicy.IsVisibilityInterrupted())
         {
-            // The console's two stores here -- validity-account bit 16 at camera +0x138, then
-            // `mbCanSwitchToMeNow = false` -- ARE Behaviour::SetCantSwitchToMeNow's body. This
-            // is that method's first attested call site, and it pins flag 16 into the
-            // no-cut-TO band that BrnCameraValidityAccount.h flags as unattested.
             SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_SUBJECT_LEFT_FRAME);
         }
     }
 
-    // SetCantSwitchFromMeNow's first argument is the CAMERA (the account it stamps lives at
-    // camera +0x138) -- the retired fork threaded the shared info there by mistake. Reason 29
-    // sits inside the account's attested no-cut-from band [27,31).
     if (!HasFinishedOrFailed() && !HasFailed())
+    {
         SetCantSwitchFromMeNow(lrCamera, ValidityAccount::E_NOCUTFROM_ICE_MOVIE_NOT_FINISHED);
+    }
 
-    // --- Debug visibility readout ---
-    // The console's `r3` here is the shared info's own DebugPrinter (info +1488), which the
-    // committed BehaviourSharedInfo already exposes by its real type -- GetDebugPrinter(), not
-    // the untyped GetDebugSink() the retired fork used to pair with its fabricated static
-    // ActualPrint. See the RETIRED note at the top of this file.
-    BrnDirector::DebugPrinter* lpDebugPrinter = lrSharedInfo.GetDebugPrinter();
-    if (!IsLookingAtTarget(lrCamera, lrSharedInfo.GetEyeTarget(), lrSharedInfo.GetLookTarget()))
-        lpDebugPrinter->Print("Can't see player", static_cast<CgsDev::RGBA>(rw::RGBA(255, 240, 240, 255)));
+    if (IsLookingAtTarget(lrCamera, lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform, lrSharedInfo.mPlayerInfo.mAABB))
+    {
+        lrSharedInfo.mpDebugPrinter->Print("Can see player", static_cast<CgsDev::RGBA>(rw::RGBA(240, 255, 240, 255)));
+    }
     else
-        lpDebugPrinter->Print("Can see player", static_cast<CgsDev::RGBA>(rw::RGBA(240, 255, 240, 255)));
+    {
+        lrSharedInfo.mpDebugPrinter->Print("Can't see player", static_cast<CgsDev::RGBA>(rw::RGBA(255, 240, 240, 255)));
+    }
 
     return true;
 }

@@ -55,7 +55,7 @@ void PositionFinder::Update(const BehaviourSharedInfo& lrSharedInfo)
         // The world map lives in the per-frame shared info (X360 sharedInfo+0x5DC);
         // the safe-position query writes straight into mPosition (the X360 passes
         // &mPosition == this+0 in r4).
-        mbFoundPosition = lrSharedInfo.GetWorldMap()->GetSafePositionNearestPointWithDisplacement(
+        mbFoundPosition = lrSharedInfo.mpWorldMap->GetSafePositionNearestPointWithDisplacement(
             mTarget, mDisplacement, mPosition);
     }
 }

@@ -61,8 +61,7 @@ bool MomentPassengerSeesAction::Release()
 {
     mPassengerCam.Release();
     SetConditionsNotMet();
-    SetCanSwitchToMeNow(false);
-    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+    SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
     SetState(E_STATE_INVALID_INACTIVE);
     return true;
 }
@@ -135,30 +134,26 @@ void MomentPassengerSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
                         mPassengerCam, 0, this, 1);
                     mPassengerCam.Get()->SetParameters(
                         &lBehaviourManager.GetBehaviourParameterBank().GetPassengerCamMomentParams());
-                    SetCanSwitchToMeNow(false);
                     SetState(E_STATE_INVALID_FOUND_PREPARING);
-                    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+                    SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
                     return;
                 }
                 else
                 {
-                    SetCanSwitchToMeNow(false);
-                    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                    SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
                     return;
                 }
             }
             else
             {
                 SetConditionsNotMet();
-                SetCanSwitchToMeNow(false);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
             }
         }
         else
         {
             SetConditionsNotMet();
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
         return;
     }
@@ -175,8 +170,7 @@ void MomentPassengerSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
         }
         else
         {
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
             return;
         }
         break;   // fall into the valid body this frame
@@ -193,8 +187,7 @@ void MomentPassengerSeesAction::Update(f32 lfTimeStep, Camera::BehaviourManager&
     SetCamera(mPassengerCam.GetCamera());
     if (mfTimeCrashing > KF_PASSENGER_CRASH_WINDOW)
     {
-        SetCanSwitchToMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+        SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
         return;
     }
     if (!lSharedInfo.mpGameState->mbCrashActive)

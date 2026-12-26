@@ -98,8 +98,7 @@ bool MomentTumbling::Release()
 {
     mGyroCam.Release();
     SetConditionsNotMet();
-    SetCanSwitchToMeNow(false);
-    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+    SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
     SetState(E_STATE_INVALID_INACTIVE);
     return true;
 }
@@ -283,22 +282,19 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
                     mGyroCam.Get()->AttachToRaceCar(
                         lSharedInfo.mpGameState->meTakedownVictimID);
                 }
-                SetCanSwitchToMeNow(false);
                 mfRunningTime = 0.0f;
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
             }
             else
             {
-                SetCanSwitchToMeNow(false);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
             }
         }
         else
         {
             SetConditionsNotMet();
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
         return;
     }
@@ -322,8 +318,7 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
             SetState(E_STATE_INVALID_SEARCHING);
             return;
         }
-        SetCanSwitchToMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+        SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
         return;
 
     case E_STATE_VALID:
@@ -355,22 +350,19 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
     // Publish the rig's own switch gates.
     if (!mGyroCam.Get()->CanSwitchFromMeNow())
     {
-        SetCanSwitchFromMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTFROM_BEHAVIOUR_NOCUTFROM);
+        SetCantSwitchFromMeNow(Camera::ValidityAccount::E_NOCUTFROM_BEHAVIOUR_NOCUTFROM);
     }
     if (!mGyroCam.Get()->CanSwitchToMeNow())
     {
-        SetCanSwitchToMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_BEHAVIOUR_NOCUTTO);
+        SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_BEHAVIOUR_NOCUTTO);
     }
 
     // While the keep condition has lapsed, integrate the running time.
     if ((mbLookingAtTakedown && !lbInterestingTakedown)
         || (!mbLookingAtTakedown && !lbInterestingCrash))
     {
-        SetCanSwitchToMeNow(false);
         mfRunningTime += lfTimeStep;
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_OPPORTUNITY_WINDOW_PASSED);
+        SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_OPPORTUNITY_WINDOW_PASSED);
     }
 
     // The trucking subtypes (everything but FOLLOW/LEAD: 0x822722C4..0x822722D8) time out 0.5s past
@@ -381,8 +373,7 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
         && mpParameters->meSubType != Parameters::E_SUBTYPE_LEAD;
     if (mfRunningTime > 0.5f /* 0x82001DA0 */ && lbIsTruckingCamera)
     {
-        SetCanSwitchToMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_TIME_LIMIT_NEARLY_ELAPSED);
+        SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_TIME_LIMIT_NEARLY_ELAPSED);
     }
     // PS3 :226..:236: one RequestMotionBlur per arm.
     if (lbIsTruckingCamera)

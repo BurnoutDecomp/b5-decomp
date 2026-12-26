@@ -98,9 +98,10 @@ void Behaviour::Fail(Camera& lrCamera, ValidityAccount::EFailedFlag leFailedFlag
 {
     lrCamera.GetState().GetValidityAccount().SetFlag(leFailedFlag);
 
-    mbCanSwitchFromMeNow = true;    // stb 1, 0xC(this)
-    mbHasFailed          = true;    // stb 1, 9(this)
-    mbCanSwitchToMeNow   = false;   // stb 0, 0xB(this)
+    // PS3 Behaviour.h:492 / :493 / :495.
+    mbCanSwitchFromMeNow = true;
+    mbCanSwitchToMeNow   = false;
+    mbHasFailed          = true;
 
     lrCamera.GetState().ClearFlag(CameraState::E_FLAG_VALID);   // ld/and ~2/std on camera +0x140
 }

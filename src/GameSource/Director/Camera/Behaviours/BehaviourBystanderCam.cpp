@@ -59,7 +59,6 @@ namespace
     const f32 KF_DEFAULT_PERCEIVED_DISTANCE_FACTOR    = 1.0f;    // +0x358 flt_82001C98
 
     // ---- Update's constants ----
-    const f32 KF_KM_TO_M                              = 1000.0f; // f30    flt_82009E10 (0x447A0000)
     // KF_SHAKE_SCALE: the literal at its uses: no DWARF name, ARTIST loads the value from the shared literal pool, and one name could not be defined in several unity members (0x82001C98)
     const f32 KF_LEAVE_FRAME_LOOKAHEAD_SECS           = 0.5f;    // lfSecs flt_82001DA0
 
@@ -187,15 +186,14 @@ bool BehaviourBystanderCam::Update(Camera& lrCamera, const BehaviourSharedInfo& 
 
     CGS_ASSERT_AT(mpParameters != 0, "mpParameters != NULL", CGS_ARTIST_FILE, 272);   // cpp:272
 
-    if (!mTarget.IsValid(*lrInfo.GetWorld()))
+    if (!mTarget.IsValid(*lrInfo.mpAllVehicleData))
     {
         Fail(lrCamera, ValidityAccount::E_FAILED_INVALID_VEHICLE_REF);
         return true;
     }
 
     mCollisionPolicy.SetTarget(mTarget.GetTransform(lrInfo), mTarget.GetVehicle(lrInfo).mAABB,
-                               CgsSceneManager::EntityId(
-                                   static_cast<u32>(mTarget.GetVehicle(lrInfo).mRaceCarState.mEntityId)));
+                               mTarget.GetVehicle(lrInfo).mRaceCarState.mEntityId);
 
     if (!mbGotPosition || IsTweakerAttached())
     {
@@ -204,17 +202,17 @@ bool BehaviourBystanderCam::Update(Camera& lrCamera, const BehaviourSharedInfo& 
         if (mpParameters->mbUseTargetSpaceInsteadOfPositionFinder)
         {
             mbGotPosition = true;
-            const rw::math::vpu::Vector3 lTargetSpacePosition(mpParameters->mfTargetSpaceX, mpParameters->mfTargetSpaceY,
-                                                               mpParameters->mfTargetSpaceZ);
-            mTransform.wAxis = TransformPoint(mTarget.GetTransform(lrInfo), lTargetSpacePosition);
+            mTransform.Pos() = TransformPoint(rw::math::vpu::Vector3(mpParameters->mfTargetSpaceX, mpParameters->mfTargetSpaceY,
+                                                                     mpParameters->mfTargetSpaceZ),
+                                              mTarget.GetTransform(lrInfo));
         }
         else
         {
             if (!mPositionFinder.IsInitialised())
             {
-                const rw::math::vpu::Vector3 lTargetVelocity = mTarget.GetVehicle(lrInfo).mRaceCarState.mLinearVelocity;
-                mPositionFinder.FindPosition(mTarget.GetTransform(lrInfo).wAxis,
-                                             lTargetVelocity * mpParameters->mfVelocityInfluenceOnPosition);
+                mPositionFinder.FindPosition(mTarget.GetVehicle(lrInfo).mRaceCarState.mTransform.Pos(),
+                                             mTarget.GetVehicle(lrInfo).mRaceCarState.mLinearVelocity
+                                                 * mpParameters->mfVelocityInfluenceOnPosition);
             }
 
             mPositionFinder.Update(lrInfo);
@@ -225,16 +223,18 @@ bool BehaviourBystanderCam::Update(Camera& lrCamera, const BehaviourSharedInfo& 
                 return true;
             }
 
-            if (Utils::TargetOutsideRange(mPositionFinder.GetPosition(), mTarget.GetTransform(lrInfo).wAxis,
-                                          mpParameters->mfMaxInitialDistanceKM * KF_KM_TO_M))
+            if (!Utils::TargetOutsideRange(mPositionFinder.GetPosition(), mTarget.GetTransform(lrInfo).wAxis,
+                                           mpParameters->mfMaxInitialDistanceKM * 1000.0f))
+            {
+                mTransform.Pos() = mPositionFinder.GetPosition();
+                mbGotPosition    = true;
+                mTransform.Pos() += GetVector3_YAxis() * VecFloat(mpParameters->mfHeight);
+            }
+            else
             {
                 Fail(lrCamera, ValidityAccount::E_FAILED_POSITION_TOO_FAR_FROM_SUBJECT);
                 return true;
             }
-
-            mTransform.wAxis = mPositionFinder.GetPosition();
-            mbGotPosition    = true;
-            mTransform.wAxis = mTransform.wAxis + GetVector3_YAxis() * mpParameters->mfHeight;
         }
     }
 
@@ -245,43 +245,39 @@ bool BehaviourBystanderCam::Update(Camera& lrCamera, const BehaviourSharedInfo& 
 
     Utils::Looker::Parameters lLookerParams = mpParameters->mLookerParams;          // memcpy 0x64
     lLookerParams.mfDesiredPerceivedDistance *= mfPerceivedDistanceModificationFactor;
-    const f32 lfTimestep = lrInfo.GetTimestep(GetTimestepType());
+    f32 lfTimestep = lrInfo.mTimestep.Get(GetTimestepType());
 
     lrCamera.SetTransform(mTransform);
     lrCamera.ValidateTransformWithDebugInfo();
 
-    mLooker.Update(lfTimestep, mRandom, lLookerParams, lrCamera, mTarget.GetTransform(lrInfo),
+    mLooker.Update(lfTimestep, mRandom, lLookerParams, lrCamera, mTarget.GetVehicle(lrInfo).mRaceCarState.mTransform,
                    mTarget.GetVehicle(lrInfo).mRaceCarState.mLinearVelocity, mTarget.GetVehicle(lrInfo).mAABB);
     mTransform = lrCamera.mTransform;
 
     mShake.Update(lrCamera.mTransform, mpParameters->mShakeParams, mRandom, lfTimestep, 1.0f);
 
-    mfSquaredDistanceToTarget = MagnitudeSquared(mTarget.GetTransform(lrInfo).wAxis - mTransform.wAxis);
+    mfSquaredDistanceToTarget = MagnitudeSquared(mTarget.GetVehicle(lrInfo).mRaceCarState.mTransform.GetW() - mTransform.GetW());
 
-    if (HasFailed())
+    if (!HasFailed())
     {
-        return true;
-    }
-
-    if (mpParameters->mbUseRangeTesting &&
-        Utils::TargetOutsideRange(mTransform.wAxis, mTarget.GetTransform(lrInfo).wAxis,
-                                  mpParameters->mfDistanceForFailKM * KF_KM_TO_M))
-    {
-        Fail(lrCamera, ValidityAccount::E_FAILED_POSITION_TOO_FAR_FROM_SUBJECT);
-        return true;
-    }
-
-    if (mCollisionPolicy.IsVisibilityInterrupted())
-    {
-        SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_SUBJECT_OCCLUDED);
-    }
-    else if (mpParameters->mbUseRangeTesting &&
-             Utils::TargetWillExceedRangeInXSecs(mTransform.wAxis, mTarget.GetTransform(lrInfo).wAxis,
-                                                 mTarget.GetVehicle(lrInfo).mRaceCarState.mLinearVelocity,
-                                                 mpParameters->mfDistanceForFailKM * KF_KM_TO_M,
-                                                 KF_LEAVE_FRAME_LOOKAHEAD_SECS))
-    {
-        SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_SUBJECT_ABOUT_TO_LEAVE_FRAME);
+        if (mpParameters->mbUseRangeTesting &&
+            Utils::TargetOutsideRange(mTransform.wAxis, mTarget.GetTransform(lrInfo).wAxis,
+                                      mpParameters->mfDistanceForFailKM * 1000.0f))
+        {
+            Fail(lrCamera, ValidityAccount::E_FAILED_POSITION_TOO_FAR_FROM_SUBJECT);
+        }
+        else if (mCollisionPolicy.IsVisibilityInterrupted())
+        {
+            SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_SUBJECT_OCCLUDED);
+        }
+        else if (mpParameters->mbUseRangeTesting &&
+                 Utils::TargetWillExceedRangeInXSecs(mTransform.wAxis, mTarget.GetTransform(lrInfo).wAxis,
+                                                     mTarget.GetVehicle(lrInfo).mRaceCarState.mLinearVelocity,
+                                                     mpParameters->mfDistanceForFailKM * 1000.0f,
+                                                     KF_LEAVE_FRAME_LOOKAHEAD_SECS))
+        {
+            SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_SUBJECT_ABOUT_TO_LEAVE_FRAME);
+        }
     }
 
     return true;

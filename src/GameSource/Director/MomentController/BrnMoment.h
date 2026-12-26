@@ -147,6 +147,19 @@ namespace BrnDirector
         // searching): protected setter for the switch-to gate.
         void SetCanSwitchToMeNow(bool lbCanSwitch) { mbCanSwitchToMeNow = lbCanSwitch; }
 
+        // DWARF BrnMoment.h:375 / :385, inlined at every site (PS3 h:377 / :387): drop the switch gate and say why. One helper, not two
+        // statements: the levels of inlining count in the compiler's numbering (MomentHardStop::Update 0x82271438).
+        void SetCantSwitchToMeNow(Camera::ValidityAccount::ENoCutToFlag leNoCutToFlag)
+        {
+            mbCanSwitchToMeNow = false;
+            mCamera.GetState().GetValidityAccount().SetFlag(leNoCutToFlag);
+        }
+        void SetCantSwitchFromMeNow(Camera::ValidityAccount::ENoCutFromFlag leNoCutFromFlag)
+        {
+            mbCanSwitchFromMeNow = false;
+            mCamera.GetState().GetValidityAccount().SetFlag(leNoCutFromFlag);
+        }
+
         // ADDITIVE GROW (MomentHitTraffic::Update; both declared
         // Moment methods the console build inlines): copy a produced camera into the moment's
         // embedded camera / drop the conditions-met flag.

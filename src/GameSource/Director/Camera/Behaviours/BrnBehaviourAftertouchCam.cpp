@@ -302,7 +302,7 @@ bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo&
     Vector3        lNormalisedPlayerVel;
     f32            lfPlayerSpeed = rw::math::vpu::NormalizeReturnMagnitude(lrSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity, lNormalisedPlayerVel);
 
-    mPositionLag.Update(mpParameters->mLagParams, lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD), lPlayerTransform);
+    mPositionLag.Update(mpParameters->mLagParams, lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD), lPlayerTransform);
 
     if (!IsPrepared())
     {
@@ -320,7 +320,7 @@ bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo&
     {
         mCurrentTargetPos = CalculateDesiredTargetPos(lrSharedInfo, mCurrentTargetPos);
     }
-    mfTimeSinceLastDecision += lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD_NO_SLOMO);
+    mfTimeSinceLastDecision += lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD_NO_SLOMO);
 
     Vector3 lDesiredVector = mCurrentTargetPos - lPlayerTransform.Pos();
     lDesiredVector.Y()     = rw::math::vpu::Abs(lDesiredVector.Y());
@@ -403,7 +403,7 @@ bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo&
     lTransform.Pos().Y() += mfHeight;
     lTransform = rw::math::vpu::Matrix44AffineFromXRotationAngle(mParameters.Pitch() * rw::math::fpu::DEGREES_TO_RADIANS) * lTransform;
 
-    mShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD), 1.0f);
+    mShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD), 1.0f);
 
     lrCamera.SetTransform(lTransform);
     lrCamera.ValidateTransformWithDebugInfo();

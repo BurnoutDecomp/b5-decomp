@@ -1005,18 +1005,18 @@ void BehaviourGameplayExternal::ApplySlideyEffects(const Parameters& rCameraAttr
 
     // The displacement is the car's velocity in its own space, with the world's vertical speed.
     Matrix44Affine lToCarSpace   = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lrCarMatrix);
-    Vector3        lDisplacement = rw::math::vpu::TransformVector(lrSharedInfo.GetPlayerTracker()->GetImplicitVelocity(), lToCarSpace);
+    Vector3        lDisplacement = rw::math::vpu::TransformVector(lrSharedInfo.mpPlayerTracker->GetImplicitVelocity(), lToCarSpace);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lDisplacement), "IsValid(lDisplacement)", CGS_ARTIST_FILE, 931);
     mLastDisplacement = lDisplacement;
 
-    lDisplacement.Y() = lrSharedInfo.GetPlayerTracker()->GetImplicitVelocity().Y();
+    lDisplacement.Y() = lrSharedInfo.mpPlayerTracker->GetImplicitVelocity().Y();
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lDisplacement), "IsValid(lDisplacement)", CGS_ARTIST_FILE, 937);
 
     lDisplacement.Y() = Utils::TendToLimits(lDisplacement.Y(), 30.0f, mfSlideYScale, 15.0f, 0.0f);
 
     // Along the car it is the acceleration instead.
     static f32 STATIC_last_mph = 0.0f;                         // 0x82FAAD24
-    f32 lrAccel = lrSharedInfo.GetTimestep(GetTimestepType()) * (lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH - STATIC_last_mph);
+    f32 lrAccel = lrSharedInfo.mTimestep.Get(GetTimestepType()) * (lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH - STATIC_last_mph);
     lDisplacement.Z() = lrAccel;
 
     lDisplacement = rw::math::vpu::Mult(lDisplacement, lSlideyPreScale);
@@ -1124,7 +1124,7 @@ void BehaviourGameplayExternal::ApplyJumpEffects(Camera& lCameraInOut,
     lCameraInOut.mTransform = rw::math::vpu::Matrix44AffineFromZRotationAngle(mfDutchDrift) * lCameraInOut.mTransform;
 
     mAirShake.Update(lCameraInOut.mTransform, mpParameters->mAirShakeParams, *lrSharedInfo.mpRandom,
-                     lrSharedInfo.GetTimestep(GetTimestepType()), mfWobbleScale);
+                     lrSharedInfo.mTimestep.Get(GetTimestepType()), mfWobbleScale);
 }
 
 // ============================================================================
@@ -1469,7 +1469,7 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
 
     if (mpParameters->mbIsValid)
     {
-        f32 lfTimestep = lrSharedInfo.GetTimestep().Get(GetTimestepType());
+        f32 lfTimestep = lrSharedInfo.mTimestep.Get(GetTimestepType());
         lCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
         f32 lfTimeStepMod = lfTimestep * 60.0f;
 
@@ -1489,12 +1489,12 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
         // X360 only: a replay camera always takes the stick (0x82240B10 tests mbReplayCamera, +0xB61).
         if (mbReplayCamera)
         {
-            mRotationController.Update(lrSharedInfo.GetTimestep(Timestep::E_GAME), lrSharedInfo.mCameraModifier,
+            mRotationController.Update(lrSharedInfo.mTimestep.Get(Timestep::E_GAME), lrSharedInfo.mCameraModifier,
                                        lrSharedInfo.mbLookback, true, -10.0f, 20.0f);
         }
         else
         {
-            mRotationController.Update(lrSharedInfo.GetTimestep(Timestep::E_GAME), lrSharedInfo.mCameraModifier,
+            mRotationController.Update(lrSharedInfo.mTimestep.Get(Timestep::E_GAME), lrSharedInfo.mCameraModifier,
                                        lrSharedInfo.mbLookback, lrSharedInfo.mbUseControlPauseBehaviour, -10.0f, 10.0f - lfPitchLimitReduction);
         }
 
@@ -1668,7 +1668,7 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
 
         mfImpactShakeFactor += (0.0f - mfImpactShakeFactor) * kfShakeDropoffFactor;
         mImpactShake.Update(lCamera.mTransform, mpParameters->mImpactShakeParams, *lrSharedInfo.mpRandom,
-                            lrSharedInfo.GetTimestep().Get(GetTimestepType()) * kfJumpParamsImpactShakeMaxFreqMul,
+                            lrSharedInfo.mTimestep.Get(GetTimestepType()) * kfJumpParamsImpactShakeMaxFreqMul,
                             mfImpactShakeFactor * kfJumpParamsImpactShakeMaxAmplitude);
 
         if (mbEnableBoostEffects)

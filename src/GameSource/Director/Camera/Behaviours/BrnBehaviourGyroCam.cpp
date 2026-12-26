@@ -153,7 +153,7 @@ bool BehaviourGyroCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
 {
     CGS_ASSERT_AT(mpParameters != 0, "mpParameters != NULL", CGS_ARTIST_FILE, 226);
 
-    if (!mAttachedTo.IsValid(*lrInfo.GetWorld()))
+    if (!mAttachedTo.IsValid(*lrInfo.mpAllVehicleData))
     {
         Fail(lrCamera, ValidityAccount::E_FAILED_INVALID_VEHICLE_REF);
         return true;
@@ -180,7 +180,7 @@ bool BehaviourGyroCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
 
     if (mAttachedTo.GetType() == VehicleRef::E_PLAYER_CAR)
     {
-        lAttachedToVel = lrInfo.GetPlayerTracker()->GetImplicitVelocity();
+        lAttachedToVel = lrInfo.mpPlayerTracker->GetImplicitVelocity();
     }
     else
     {
@@ -191,12 +191,12 @@ bool BehaviourGyroCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
     // Trucking shares the subject's slow-motion world clock (0x82245084 reads timestep +0x580, E_WORLD).
     if (mpParameters->mbUseTruck || mbIsPlanted)
     {
-        mAttachmentTruck.Update(lAttachedToTransform.Pos(), lAttachedToVel, lrInfo.GetTimestep(Timestep::E_WORLD),
+        mAttachmentTruck.Update(lAttachedToTransform.Pos(), lAttachedToVel, lrInfo.mTimestep.Get(Timestep::E_WORLD),
                                 mpParameters->mAttachmentTruckParams);
         lAttachedToTransform.Pos() = mAttachmentTruck.GetPosition();
     }
 
-    f32 lfTimestep = lrInfo.GetTimestep().Get(GetTimestepType());
+    f32 lfTimestep = lrInfo.mTimestep.Get(GetTimestepType());
     mPositionLag.Update(mpParameters->mLagParams, lfTimestep, lAttachedToTransform);
 
     mVisibilityCollisionPolicy.SetTarget(mAttachedTo.GetTransform(lrInfo), mAttachedTo.GetVehicle(lrInfo).mAABB,

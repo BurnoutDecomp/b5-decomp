@@ -1175,14 +1175,14 @@ namespace BrnDirector
                 // UNIT impact on the embedded impact effect, and finally pin the rig to world
                 // rate so the beat keeps running through the takedown's slow-motion.
                 mZoom1.Get()->SetParameters(
-                    &lSharedInfo.mpNamedParameters->GetLooseAttachmentTakedown1Parameters());
+                    &lSharedInfo.mpNamedParameters->mLooseAttachmentTakedown1);
 
                 mZoom1.Get()->AttachTo(
                     static_cast<s32>(lSharedInfo.mpGameState->meTakedownVictimID));
                 mZoom1.Get()->SetTarget(
                     static_cast<s32>(lSharedInfo.mePlayerActiveRaceCarIndex));
 
-                mZoom1.Get()->GetImpactEffect().RegisterImpact(1.0f);
+                mZoom1.Get()->RegisterImpact(1.0f);
                 mZoom1.Get()->SetTimestepType(Timestep::E_WORLD_NO_SLOMO);
 
                 mInterpolaterA.Release();
@@ -1210,14 +1210,14 @@ namespace BrnDirector
                     0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
                 mZoom2.Get()->SetParameters(
-                    &lSharedInfo.mpNamedParameters->GetLooseAttachmentTakedown2Parameters());
+                    &lSharedInfo.mpNamedParameters->mLooseAttachmentTakedown2);
 
                 mZoom2.Get()->AttachTo(
                     static_cast<s32>(lSharedInfo.mpGameState->meTakedownVictimID));
                 mZoom2.Get()->SetTarget(
                     static_cast<s32>(lSharedInfo.mePlayerActiveRaceCarIndex));
 
-                mZoom2.Get()->GetImpactEffect().RegisterImpact(1.0f);
+                mZoom2.Get()->RegisterImpact(1.0f);
                 mZoom2.Get()->SetTimestepType(Timestep::E_WORLD_NO_SLOMO);
 
                 mZoom1.Release();
@@ -1242,14 +1242,14 @@ namespace BrnDirector
                     0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
                 mZoom3.Get()->SetParameters(
-                    &lSharedInfo.mpNamedParameters->GetLooseAttachmentTakedown3Parameters());
+                    &lSharedInfo.mpNamedParameters->mLooseAttachmentTakedown3);
 
                 mZoom3.Get()->AttachTo(
                     static_cast<s32>(lSharedInfo.mpGameState->meTakedownVictimID));
                 mZoom3.Get()->SetTarget(
                     static_cast<s32>(lSharedInfo.mePlayerActiveRaceCarIndex));
 
-                mZoom3.Get()->GetImpactEffect().RegisterImpact(1.0f);
+                mZoom3.Get()->RegisterImpact(1.0f);
                 mZoom3.Get()->SetTimestepType(Timestep::E_WORLD_NO_SLOMO);
 
                 mZoom2.Release();

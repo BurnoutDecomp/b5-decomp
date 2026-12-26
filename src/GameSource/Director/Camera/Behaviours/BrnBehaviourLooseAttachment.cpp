@@ -59,11 +59,11 @@ BehaviourLooseAttachment::Parameters::Construct()
 // detachment then carries the previous eye with a decaying attachment velocity.
 bool BehaviourLooseAttachment::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
 {
-    if (mTarget.mbSet && !mTarget.IsValid(*lrInfo.GetWorld()))
+    if (mTarget.mbSet && !mTarget.IsValid(*lrInfo.mpAllVehicleData))
     {
         Fail(lrCamera, ValidityAccount::E_FAILED_INVALID_VEHICLE_REF);
     }
-    if (!mAttachment.IsValid(*lrInfo.GetWorld()))
+    if (!mAttachment.IsValid(*lrInfo.mpAllVehicleData))
     {
         Fail(lrCamera, ValidityAccount::E_FAILED_INVALID_VEHICLE_REF);
     }
@@ -113,7 +113,7 @@ bool BehaviourLooseAttachment::Update(Camera& lrCamera, const BehaviourSharedInf
 
         lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 
-        f32 lfTimestep = lrInfo.GetTimestep().Get(GetTimestepType());
+        f32 lfTimestep = lrInfo.mTimestep.Get(GetTimestepType());
 
         if (!mbDetached || mbFirstFrame)
         {
@@ -135,7 +135,7 @@ bool BehaviourLooseAttachment::Update(Camera& lrCamera, const BehaviourSharedInf
         else
         {
             // Detached: coast along the car's velocity, on the world's clock (0x82246A7C reads timestep +0x580, E_WORLD).
-            f32 lfLinearVelocityScale = (1.0f - mfDetachedAmount) * lrInfo.GetTimestep(Timestep::E_WORLD);
+            f32 lfLinearVelocityScale = (1.0f - mfDetachedAmount) * lrInfo.mTimestep.Get(Timestep::E_WORLD);
             lrCamera.mTransform.Pos() += mAttachment.GetVehicle(lrInfo).mRaceCarState.mLinearVelocity * lfLinearVelocityScale;
             mfDetachedAmount += (1.0f - mfDetachedAmount) * mpParameters->mfDetachLerpAmount;
         }

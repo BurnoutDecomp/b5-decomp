@@ -251,8 +251,7 @@ bool MomentPlayerJumping::Release()
     mIceCollection.Release();
     mInterpolater.Release();
     SetConditionsNotMet();
-    SetCanSwitchToMeNow(false);
-    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+    SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
     SetState(E_STATE_INVALID_SEARCHING);
     return true;
 }
@@ -449,20 +448,17 @@ void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lBeha
                 CGS_ASSERT_AT(PrepareCameras(lBehaviourManager), "PrepareCameras(lBehaviourManager)", CGS_ARTIST_FILE, 285);   // :285
                 mfJumpTimer = 0.0f;
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
-                SetCanSwitchToMeNow(false);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
                 return;
             }
             else
             {
-                SetCanSwitchToMeNow(false);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
                 return;
             }
         }
         SetConditionsNotMet();
-        SetCanSwitchToMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+        SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         return;
     }
 
@@ -472,8 +468,7 @@ void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lBeha
         switch (lStatus)
         {
         case E_STATUS_WAITING:
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
             break;
 
         case E_STATUS_READY:

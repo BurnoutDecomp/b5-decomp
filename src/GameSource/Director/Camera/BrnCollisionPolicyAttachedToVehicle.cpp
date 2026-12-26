@@ -87,23 +87,6 @@ namespace
     // KF_HALF_PI: rwmath's HALF_PI (fpu/constants.h:71; the unity's copy 0x82001754)
 
 
-    // rw::math::vpu::Matrix44AffineFromXRotationAngle as ResolveVehicleCollisions inlines it (0x82223ECC..
-    // 0x822240AC): the XMVectorSinCos inline (SDKs/XboxMath/XMVectorSinCos.h -- the same tables, the same powers
-    // and terms), then the rows packed by the vperm control 0x82CDA350 (lanes a.x, b.y, a.x, a.x) and vrlimi128 into
-    // z:  xAxis {1, 0, 0, 1}  yAxis {0, cos, sin, 0}  zAxis {0, -sin, cos, 0}  wAxis 0   (-sin: a vxor of the sign).
-    // xAxis.w is the 1 the vperm leaves there; the product below never reads a rotation row's w.
-    rw::math::vpu::Matrix44Affine XRotation(f32 lfAngle)
-    {
-        f32 lfSin = 0.0f;
-        f32 lfCos = 0.0f;
-        XboxMath::XMVectorSinCos(&lfSin, &lfCos, lfAngle);
-        rw::math::vpu::Matrix44Affine lRotation;
-        lRotation.xAxis.mV.x = 1.0f;  lRotation.xAxis.mV.y = 0.0f;    lRotation.xAxis.mV.z = 0.0f;   lRotation.xAxis.mV.w = 1.0f;
-        lRotation.yAxis.mV.x = 0.0f;  lRotation.yAxis.mV.y = lfCos;   lRotation.yAxis.mV.z = lfSin;  lRotation.yAxis.mV.w = 0.0f;
-        lRotation.zAxis.mV.x = 0.0f;  lRotation.zAxis.mV.y = -lfSin;  lRotation.zAxis.mV.z = lfCos;  lRotation.zAxis.mV.w = 0.0f;
-        lRotation.wAxis.mV.x = 0.0f;  lRotation.wAxis.mV.y = 0.0f;    lRotation.wAxis.mV.z = 0.0f;   lRotation.wAxis.mV.w = 0.0f;
-        return lRotation;
-    }
 }
 
 // ----------------------------------------------------------------------------
@@ -702,7 +685,7 @@ bool FrustrumCollisionResolver::Resolve(const CollisionPolicySharedInfo& lShared
 //               and two Newton-Raphson steps, ConsoleVpu::Divide)
 //   0x82223CC4 / 0x82223D80 / 0x82223E28  three tripwires on the angle (BrnCollisionPolicy.cpp:207 / :208 / :209,
 //               a formatted float message), each `vcmpeqfp128. angle, angle`: all three fire on a NaN
-//   0x82223ECC..0x822240AC  Matrix44AffineFromXRotationAngle(lvfAngle) (XRotation above)
+//   0x82223ECC..0x822240AC  Matrix44AffineFromXRotationAngle(lvfAngle)
 //   0x822240A4..0x8222411C  the camera's transform = that rotation * the transform (ConsoleVpu::Mult): the eye pitched
 //               about its own x axis by the angle the lift subtends at the target, and its position carried with it
 //   0x82224104..0x822242E0  the IsValid assert on the new transform (BrnCollisionPolicy.cpp:214)
@@ -745,7 +728,7 @@ void FrustrumCollisionResolver::ResolveVehicleCollisions(const AllVehicleData* l
     CGS_ASSERT_STREAM_AT(lvfAngle == lvfAngle, static_cast<f32>(lvfAngle),
                          "..\\..\\..\\GameSource\\Director/Camera/BrnCollisionPolicy.cpp", 209);
 
-    lCamera.SetTransform(XRotation(static_cast<f32>(lvfAngle)) * lCamera.GetTransform());
+    lCamera.mTransform = rw::math::vpu::Matrix44AffineFromXRotationAngle(lvfAngle) * lCamera.mTransform;
     CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCamera.GetTransform()), lCamera.GetTransform(),
                          "..\\..\\..\\GameSource\\Director/Camera/BrnCollisionPolicy.cpp", 214);
 }

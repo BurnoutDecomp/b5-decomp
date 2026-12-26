@@ -141,17 +141,6 @@ namespace vpu
 
     // -- interpolation -------------------------------------------------------------------
 
-    // SDK Lerp(v0,v1,t) = vmaddfp((v1 - v0), t, v0). The VecFloat t is de-modelled to a
-    // plain float; xyz lanes interpolated (w follows the same lane arithmetic).
-    inline Vector3 Lerp(Vector3 lV0, Vector3 lV1, float lfT)
-    {
-        { const VectorIntrinsic lResult = {
-            lV0.mV.x + (lV1.mV.x - lV0.mV.x) * lfT,
-            lV0.mV.y + (lV1.mV.y - lV0.mV.y) * lfT,
-            lV0.mV.z + (lV1.mV.z - lV0.mV.z) * lfT,
-            lV0.mV.w + (lV1.mV.w - lV0.mV.w) * lfT }; return Vector3(lResult); }
-    }
-
     // -- predicates ----------------------------------------------------------------------
 
     // SDK operator==/!= = _asmIsEqualV3 (per-lane exact compare over xyz). Reconstructed as

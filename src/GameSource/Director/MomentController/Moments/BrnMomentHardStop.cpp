@@ -104,8 +104,7 @@ bool MomentHardStop::Release()
     mRigCameraHandleA.Release();
     mRigCameraHandleB.Release();
     SetConditionsNotMet();
-    SetCanSwitchToMeNow(false);
-    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+    SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
     SetState(E_STATE_INVALID_INACTIVE);
     return true;
 }
@@ -215,10 +214,9 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
                 SetupShot(&mRigCameraHandleB, lpShotRefB);
 
                 mbUsingA = false;
-                SetCanSwitchToMeNow(false);
                 mfRunningTime = 0.0f;
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
 
                 // Every KU_CRASHES_BEFORE_FORCE_ULTRA_SLOMOth high-energy world crash
                 // (type 3, mode -1, analysis bit 3) rolls a random ultra-slo-mo scale.
@@ -251,15 +249,13 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
             }
             else
             {
-                SetCanSwitchToMeNow(false);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
             }
         }
         else
         {
             SetConditionsNotMet();
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
         break;
     }
@@ -291,9 +287,9 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
 
         if (mRigCameraHandleA.Get()->CanSwitchToMeNow())
         {
-            char lacMessage[64];   // DWARF cpp:298
             mbUsingA = true;
             SetState(E_STATE_VALID);
+            char lacMessage[64];   // DWARF cpp:298
             CgsCore::SPrintf(lacMessage, 64, "HardstopA: %s", mRigCameraHandleA.Get()->GetDebugParametersName());
             lSharedInfo.mpDebugLog->Append(lacMessage, rw::RGBA(0, 255, 128, 255));
             CgsCore::SPrintf(lacMessage, 64, "HardstopB: %s", mRigCameraHandleB.Get()->GetDebugParametersName());
@@ -302,9 +298,9 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
         }
         else if (mRigCameraHandleB.Get()->CanSwitchToMeNow())
         {
-            char lacMessage[64];   // DWARF cpp:313
             mbUsingA = false;
             SetState(E_STATE_VALID);
+            char lacMessage[64];   // DWARF cpp:313
             CgsCore::SPrintf(lacMessage, 64, "HardstopA: %s", mRigCameraHandleA.Get()->GetDebugParametersName());
             lSharedInfo.mpDebugLog->Append(lacMessage, rw::RGBA(0, 255, 128, 255));
             CgsCore::SPrintf(lacMessage, 64, "HardstopB: %s", mRigCameraHandleB.Get()->GetDebugParametersName());
@@ -313,8 +309,7 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
         }
         else
         {
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
             break;
         }
     }
@@ -322,8 +317,7 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
 
     case E_STATE_VALID:
     {
-        SetCanSwitchFromMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
+        SetCantSwitchFromMeNow(Camera::ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
 
         // Mirror the winner (camera + its shot-selection info), attach the crash
         // analysis, raise the per-frame hard-stop state flag, and (when rolled)

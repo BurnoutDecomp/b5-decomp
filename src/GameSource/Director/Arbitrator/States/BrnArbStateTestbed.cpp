@@ -194,7 +194,7 @@ namespace BrnDirector
                     mLooseAttachment.Get()->SetParameters(
                         static_cast<const Camera::BehaviourLooseAttachment::Parameters*>(mpParameters));
                     mLooseAttachment.Get()->AttachTo(lSharedInfo.mePlayerActiveRaceCarIndex);
-                    mLooseAttachment.Get()->GetImpactEffect().RegisterImpact(1.0f);
+                    mLooseAttachment.Get()->RegisterImpact(1.0f);
                     mpCamera = &mLooseAttachment.GetCamera();
                     break;
 

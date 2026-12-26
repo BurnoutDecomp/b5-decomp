@@ -850,11 +850,11 @@ namespace Camera
                 || mBehaviourHelperPool[luCurrentHelperIndex].GetBehaviour()->HasFailed()
                 || !mBehaviourHelperPool[luCurrentHelperIndex].GetCamera().GetState().IsFlagSet(CameraState::E_FLAG_VALID))
             {
-                lSharedInfo.GetDebugPrinter()->PrintInactive(lacMessage);
+                lSharedInfo.mpDebugPrinter->PrintInactive(lacMessage);
             }
             else
             {
-                lSharedInfo.GetDebugPrinter()->PrintActive(lacMessage);
+                lSharedInfo.mpDebugPrinter->PrintActive(lacMessage);
             }
             mBehaviourHelperPool[luCurrentHelperIndex].GetCamera().GetState().GetValidityAccount().Print(*lSharedInfo.mpDebugPrinter);
 

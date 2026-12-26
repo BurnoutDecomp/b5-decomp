@@ -69,9 +69,9 @@ bool BehaviourHeliCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
         mbCalculatePosition = false;
     }
 
-    f32 lfTimestep = lrInfo.GetTimestep(GetTimestepType());
+    f32 lfTimestep = lrInfo.mTimestep.Get(GetTimestepType());
 
-    mPosition       += mVelocity * lrInfo.GetTimestep(GetTimestepType());
+    mPosition       += mVelocity * lrInfo.mTimestep.Get(GetTimestepType());
     mTransform.Pos() = mPosition;
     lrCamera.SetTransform(mTransform);
     lrCamera.ValidateTransformWithDebugInfo();

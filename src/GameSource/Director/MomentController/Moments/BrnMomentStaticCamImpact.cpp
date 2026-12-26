@@ -54,8 +54,7 @@ void MomentStaticCamImpact::Update(f32 lfTimeStep, Camera::BehaviourManager& lBe
         }
         else
         {
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
         }
         break;
 
@@ -73,15 +72,13 @@ void MomentStaticCamImpact::Update(f32 lfTimeStep, Camera::BehaviourManager& lBe
         }
         else
         {
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
             break;
         }
         // deliberate fall-through into the valid-frame body (the console build falls into it)
 
     case E_STATE_VALID:
-        SetCanSwitchFromMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
+        SetCantSwitchFromMeNow(Camera::ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
         if (mFixedCam.Get()->HasFailed())
         {
             Release();   // virtual dispatch (vtable slot 4)
@@ -106,8 +103,7 @@ bool MomentStaticCamImpact::Release()
 {
     mFixedCam.Release();   // inlined in the console build (guarded UnSetBehaviourUsedByHandle + field clear)
     SetConditionsNotMet();
-    SetCanSwitchToMeNow(false);
-    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+    SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
     SetState(E_STATE_INVALID_SEARCHING);
     return true;
 }

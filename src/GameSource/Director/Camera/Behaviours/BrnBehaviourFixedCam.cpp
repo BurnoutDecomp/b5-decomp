@@ -148,7 +148,7 @@ bool BehaviourFixedCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrIn
 
         mBaseTranform = Utils::CreateLookAt(lrInfo.mPlayerInfo.mRaceCarState.mTransform.wAxis + lOffset, lrInfo.mPlayerInfo.mRaceCarState.mTransform.wAxis);
 
-        mfDutch = lrInfo.GetRandom()->RandomFloat(-mpParameters->mfMaxDutch, mpParameters->mfMaxDutch);
+        mfDutch = lrInfo.mpRandom->RandomFloat(-mpParameters->mfMaxDutch, mpParameters->mfMaxDutch);
         if (!IsTweakerAttached())
         {
             mBaseTranform = Mult(Matrix44AffineFromZRotationAngle(mfDutch * rw::math::fpu::DEGREES_TO_RADIANS), mBaseTranform);

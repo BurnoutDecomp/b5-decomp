@@ -238,7 +238,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
     Vector3        lNormalisedPlayerVel;
     f32            lfPlayerSpeed    = rw::math::vpu::NormalizeReturnMagnitude(lPlayerVel, lNormalisedPlayerVel);
 
-    mPositionLag.Update(mpParameters->mLagParams, lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD), lPlayerTransform);
+    mPositionLag.Update(mpParameters->mLagParams, lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD), lPlayerTransform);
 
     if (!IsPrepared())
     {
@@ -282,7 +282,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
     }
     else
     {
-        mfTimeSinceLastManualControl += lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD_NO_SLOMO);
+        mfTimeSinceLastManualControl += lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD_NO_SLOMO);
     }
 
     if (mbManualCameraControl)
@@ -349,7 +349,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
             lfStickAdjustmentAmount = 0.0f;
         }
 
-        mfDebugCrashCameraParam0to1 -= lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_GAME) * lfStickAdjustmentAmount * sfAdjustmentRate;
+        mfDebugCrashCameraParam0to1 -= lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_GAME) * lfStickAdjustmentAmount * sfAdjustmentRate;
         mfDebugCrashCameraParam0to1 = rw::math::fpu::Clamp(mfDebugCrashCameraParam0to1, 0.0f, 1.0f);
 
         mfHeight   += (((mpParameters->mfFastHeight - mpParameters->mfSlowHeight) * mfDebugCrashCameraParam0to1
@@ -418,7 +418,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
     }
     mCameraPositionLastFrame = lTransform.Pos();
 
-    mShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD), 1.0f);
+    mShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD), 1.0f);
 
     lrCamera.SetTransform(lTransform);
     lrCamera.ValidateTransformWithDebugInfo();
@@ -437,7 +437,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
     lImpactParams.mfShakeDecayFactor    = 0.06f;   // 0x820047B8
     lImpactParams.mfShakeMagnitude      = 60.0f;   // 0x82004C6C
     lImpactParams.mfShakeFrequencyScale = 1.0f;
-    mImpactEffect.Update(lrCamera, lImpactParams, *lrSharedInfo.mpRandom, lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD));
+    mImpactEffect.Update(lrCamera, lImpactParams, *lrSharedInfo.mpRandom, lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD));
 
     lrCamera.SetFOV(mpParameters->mfFOV);
     lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
@@ -450,7 +450,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
         Vector3 lPosition;
         Vector3 lLookat = lPlayerTransform.Pos() - rw::math::vpu::GetVector3_YAxis() * rw::math::vpu::GetVecFloat_Half();
         Vector3 lOffset = GetWorldSpaceVectorFromCar();
-        lOffset.SetY(rw::math::vpu::GetVecFloat_Zero());
+        lOffset.Y() = rw::math::vpu::GetVecFloat_Zero();
         lPosition = lLookat + lOffset * rw::math::vpu::GetVecFloat_Two() * rw::math::vpu::GetVecFloat_Two();
 
         VecFloat       lUnused;

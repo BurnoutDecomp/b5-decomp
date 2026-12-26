@@ -360,7 +360,7 @@ bool BehaviourGameplayBumper::Update(Camera& lCamera, const BehaviourSharedInfo&
     mfImpactShakeFactor = rw::math::fpu::Lerp(mfImpactShakeFactor, 0.0f, 0.06f);   // 0x820047B8
 
     mImpactShake.Update(lCamera.mTransform, mpParameters->mImpactShakeParams, *lrSharedInfo.mpRandom,
-                        lrSharedInfo.GetTimestep().Get(GetTimestepType()) * 8.0f, mfImpactShakeFactor * 3.0f);   // 0x82004C88, 0x82004270
+                        lrSharedInfo.mTimestep.Get(GetTimestepType()) * 8.0f, mfImpactShakeFactor * 3.0f);   // 0x82004C88, 0x82004270
 
     bool lbJustStartedOrEndedLookback = lrSharedInfo.mRotationController.IsStartingLookbackThisFrame()
                                      || lrSharedInfo.mRotationController.IsEndingLookbackThisFrame();

@@ -312,13 +312,15 @@ namespace Camera
             // BehaviourBystanderCam::Update @0x82243D24 (`lwz r4, 0x5BC(r30)` ; bl 0x822335A0).
             const VehicleInfo& GetVehicle(const BehaviourSharedInfo& lrInfo) const    // :358
             {
-                return *Get(lrInfo.GetWorld());
+                // PS3 Behaviour.h:540 charges the load and the call to this one line: the member itself. An accessor in
+                // between makes the compiler number one temporary more in every caller.
+                return *Get(lrInfo.mpAllVehicleData);
             }
             // That vehicle's world transform: the same Get, then `addi rN, r3, 0x1F0` -- the
             // published RaceCarState::mTransform (BehaviourBystanderCam::Update @0x82243E48).
             const rw::math::vpu::Matrix44Affine& GetTransform(const BehaviourSharedInfo& lrInfo) const   // :362
             {
-                return GetVehicle(lrInfo).mRaceCarState.mTransform;
+                return Get(lrInfo.mpAllVehicleData)->mRaceCarState.mTransform;
             }
 
             // Does this reference currently resolve. (The retired forked slices exposed this

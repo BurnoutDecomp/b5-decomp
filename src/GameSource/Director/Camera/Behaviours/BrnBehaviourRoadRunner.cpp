@@ -828,7 +828,7 @@ bool BehaviourRoadRunner::Update(Camera& lCamera, const BehaviourSharedInfo& lrS
 
     lCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 
-    const f32 lfTimestep = lrSharedInfo.GetTimestep().Get(GetTimestepType());
+    const f32 lfTimestep = lrSharedInfo.mTimestep.Get(GetTimestepType());
 
     // The two line tests asked for last frame. A static traffic vehicle does not count.
     bool lbCollided = false;
@@ -880,7 +880,7 @@ bool BehaviourRoadRunner::Update(Camera& lCamera, const BehaviourSharedInfo& lrS
     }
 
     mfBankingScale += (mfDesiredBankingScale - mfBankingScale) * mfBankingScaleBlendAmount;
-    mHeight.Update(lrSharedInfo.GetTimestep().Get(GetTimestepType()));
+    mHeight.Update(lrSharedInfo.mTimestep.Get(GetTimestepType()));
     if (mbIsColliding && mfTimeSinceLastCollisionStarted > KF_FADE_OUT_TIME)
     {
         mTrafficLaneTruck.SetSpeed(mfDirection * KF_AVOID_SPEED);
@@ -890,7 +890,7 @@ bool BehaviourRoadRunner::Update(Camera& lCamera, const BehaviourSharedInfo& lrS
         mTrafficLaneTruck.SetSpeed(mfDesiredSpeed);
     }
 
-    mTrafficLaneTruck.Update(*lrSharedInfo.mpWorldMap, lrSharedInfo.GetTimestep().Get(GetTimestepType()), lrSharedInfo.mpRandom);
+    mTrafficLaneTruck.Update(*lrSharedInfo.mpWorldMap, lrSharedInfo.mTimestep.Get(GetTimestepType()), lrSharedInfo.mpRandom);
 
     lCamera.SetTransform(mTrafficLaneTruck.GetTransform());
     lCamera.ValidateTransformWithDebugInfo();
@@ -913,7 +913,7 @@ bool BehaviourRoadRunner::Update(Camera& lCamera, const BehaviourSharedInfo& lrS
 
     if (mbHasFixation && mbFixationIsValid)
     {
-        mfFixationAmount += mfFixationBlendTimeReciprocal * lrSharedInfo.GetTimestep().Get(BrnDirector::Timestep::E_WORLD);
+        mfFixationAmount += mfFixationBlendTimeReciprocal * lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD);
         if (mfFixationAmount > 1.0f)
         {
             mfFixationAmount = 1.0f;
@@ -921,7 +921,7 @@ bool BehaviourRoadRunner::Update(Camera& lCamera, const BehaviourSharedInfo& lrS
     }
     else
     {
-        mfFixationAmount -= mfFixationBlendTimeReciprocal * lrSharedInfo.GetTimestep().Get(BrnDirector::Timestep::E_WORLD);
+        mfFixationAmount -= mfFixationBlendTimeReciprocal * lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD);
         if (mfFixationAmount < 0.0f)
         {
             mfFixationAmount = 0.0f;
@@ -936,7 +936,7 @@ bool BehaviourRoadRunner::Update(Camera& lCamera, const BehaviourSharedInfo& lrS
         }
     }
 
-    mfCurrentModeTime += lrSharedInfo.GetTimestep().Get(BrnDirector::Timestep::E_WORLD);
+    mfCurrentModeTime += lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD);
     if (mfCurrentModeTime > mfCurrentModeDuration)
     {
         PickNewMode();
@@ -1079,7 +1079,7 @@ bool BehaviourRoadRunner::PostCollisionUpdate(Camera& /*lrCamera*/, const Behavi
             mbFixationIsValid = false;
         }
 
-        mfFixationOccludedTime += lrSharedInfo.GetTimestep().Get(GetTimestepType());
+        mfFixationOccludedTime += lrSharedInfo.mTimestep.Get(GetTimestepType());
         if (mfFixationOccludedTime > KF_MAX_OCCLUSION_TIME && lbOccludedThisFrame)
         {
             mbFixationIsValid = false;

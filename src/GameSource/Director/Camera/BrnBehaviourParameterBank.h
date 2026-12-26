@@ -92,29 +92,6 @@ namespace BrnDirector
             return mGyroCamDriveByLParams;
         }
 
-        // ---- the three loose-attachment blocks the shutdown-takedown beats adopt ----------
-        // ShutdownTakedownPlayer::Update runs three zoom beats; each allocates a loose-attachment
-        // behaviour and adopts the NEXT of these three blocks, reading it straight off the shared
-        // context's named-parameter record at +8696 / +8796 / +8896. Each returns by const
-        // reference; the caller passes &block to BehaviourLooseAttachment::SetParameters, whose
-        // type-tag tripwire the class-default seed below satisfies -- the per-record tunings are
-        // not recovered, see the FLAG beside that seed.
-
-        const Camera::BehaviourLooseAttachment::Parameters& GetLooseAttachmentTakedown1Parameters() const
-        {
-            return mLooseAttachmentTakedown1;
-        }
-
-        const Camera::BehaviourLooseAttachment::Parameters& GetLooseAttachmentTakedown2Parameters() const
-        {
-            return mLooseAttachmentTakedown2;
-        }
-
-        const Camera::BehaviourLooseAttachment::Parameters& GetLooseAttachmentTakedown3Parameters() const
-        {
-            return mLooseAttachmentTakedown3;
-        }
-
         // Accessor returning the address of the look-around-car parameter block (mpNamedParameters
         // + 0x2334). Returns by const reference; the caller passes &block to SetParameters.
         const LookAroundCarCamParameters& GetLookAroundCarCamParameters() const

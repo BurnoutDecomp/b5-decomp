@@ -135,29 +135,25 @@ void MomentStationaryCrash::Update(f32 lfTimeStep, Camera::BehaviourManager& lBe
                         mIceCameraHandle, 0, this, 1);
                     mIceCameraHandle.Get()->SetParameters(lpShot);
                     mIceCameraHandle.Get()->SetUseCollisionPolicy(true);   // +0xE28
-                    SetCanSwitchToMeNow(false);
                     SetState(E_STATE_INVALID_FOUND_PREPARING);
-                    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+                    SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
                 }
                 else
                 {
-                    SetCanSwitchToMeNow(false);
-                    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                    SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
                 }
             }
             else
             {
                 // Too far into the crash for the take to fit.
                 SetConditionsNotMet();
-                SetCanSwitchToMeNow(false);
-                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+                SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
             }
         }
         else
         {
             SetConditionsNotMet();
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
         break;
     }
@@ -175,16 +171,14 @@ void MomentStationaryCrash::Update(f32 lfTimeStep, Camera::BehaviourManager& lBe
         }
         else
         {
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+            SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
             break;
         }
         // fall through -- the console build runs the VALID body the same frame
 
     case E_STATE_VALID:
         SetCamera(mIceCameraHandle.GetCamera());
-        SetCanSwitchFromMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
+        SetCantSwitchFromMeNow(Camera::ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
 
         if (!GetNonConstCamera().mState.IsFlagSet(Camera::CameraState::E_FLAG_VALID)
             || mIceCameraHandle.Get()->HasFinishedOrFailed())

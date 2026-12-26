@@ -157,7 +157,7 @@ void BehaviourRenderMetrics::SendReadyMessage(const BehaviourSharedInfo& lrShare
 // ----------------------------------------------------------------------------
 bool BehaviourRenderMetrics::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSharedInfo)
 {
-    const f32 lfTimeStep = lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD_NO_SLOMO);
+    const f32 lfTimeStep = lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD_NO_SLOMO);
 
     if (!HasFailed())
     {

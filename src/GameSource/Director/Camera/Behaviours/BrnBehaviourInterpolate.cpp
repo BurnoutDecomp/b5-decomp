@@ -329,7 +329,7 @@ BehaviourInterpolate::PostCollisionUpdate(Camera& lrCamera, const BehaviourShare
         SetCantSwitchFromMeNow(lrCamera, ValidityAccount::E_NOCUTFROM_INTERPOLATING);    // 0x1B
     }
 
-    mfRunningTime += lrInfo.GetTimestep(meTimestepType);
+    mfRunningTime += lrInfo.mTimestep.Get(meTimestepType);
 
     lrCamera = lFromCamera;
     lrCamera.GetEffects().mfGameCameraBlend  = lfT;

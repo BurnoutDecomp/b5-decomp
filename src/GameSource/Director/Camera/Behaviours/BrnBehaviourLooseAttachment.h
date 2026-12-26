@@ -211,11 +211,8 @@ public:
     // binder, on the other reference.
     void SetTarget(s32 leRaceCarIndex);
 
-    // The embedded impact-effect sub-object. Exposed by name so an arbitrator state never forms
-    // that displacement itself (the committed shutdown-takedown beats reach the effect through
-    // this accessor and then call RegisterImpact on it).
-    Utils::CameraImpactEffect&       GetImpactEffect()       { return mImpact; }
-    const Utils::CameraImpactEffect& GetImpactEffect() const { return mImpact; }
+    // The arbitrator states shake the rig through this (ARTIST expands it at 0x8226D0B0's three zoom beats).
+    void RegisterImpact(f32 lfImpact) { mImpact.RegisterImpact(lfImpact); }   // DWARF h:126
 
     // Pin the rig's target vector. MomentNewCarJoined::Update raises this byte when the return
     // blend (loose -> gameplay) starts; the console inlines the setter to its single store.

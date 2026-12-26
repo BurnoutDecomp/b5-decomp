@@ -292,7 +292,7 @@ BehaviourRig::Update(Camera& lCamera, const BehaviourSharedInfo& lrSharedInfo)
         }
     }
 
-    f32 lfTimestep = lrSharedInfo.GetTimestep().Get(GetTimestepType());
+    f32 lfTimestep = lrSharedInfo.mTimestep.Get(GetTimestepType());
     if (mpParameters->mbUseAccelSpring)
     {
         f32 lfAccel = rw::math::fpu::IsZero(lfTimestep) ? 0.0f : (lVehicleInfo.mRaceCarState.mfSpeedMPH - mfLastMPH) / lfTimestep;

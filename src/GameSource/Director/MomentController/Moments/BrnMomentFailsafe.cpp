@@ -46,8 +46,7 @@ void MomentFailSafe::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviou
     switch (GetState())
     {
     case E_STATE_INVALID_SEARCHING:
-        SetCanSwitchToMeNow(false);
-        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+        SetCantSwitchToMeNow(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         break;
 
     case E_STATE_VALID:
