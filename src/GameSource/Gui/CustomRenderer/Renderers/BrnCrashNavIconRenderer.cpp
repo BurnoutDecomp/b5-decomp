@@ -2221,7 +2221,7 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
     static const Vector4 KV_PLAYER_COLOUR_GREEN( 0.3137255f, 0.72156864f, 0.24313726f, 1.0f );   // 0x82FB3A50
     static const Vector4 KV_PLAYER_COLOUR_ORANGE( 0.82745099f, 0.3764706f, 0.14901961f, 1.0f );   // 0x82FB3A40
     static const Vector4 KV_PLAYER_COLOUR_PURPLE( 0.43137255f, 0.18039216f, 0.78823531f, 1.0f );   // 0x82FB3A30
-    static const Vector4 KV_PLAYER_COLOUR_CYAN( 0.10588235f, 0.97647059f, 0.88627452f, 1.0f );   // 0x82FB3A20
+    static const Vector4 KV_PLAYER_COLOUR_CYAN( 0.105882354f, 0.97647059f, 0.88627452f, 1.0f );   // 0x82FB3A20
     static const Vector4 KV_PLAYER_COLOUR_WHITE( 1.0f, 1.0f, 1.0f, 1.0f );   // 0x82FB3A10
     static const Vector4 KV_PLAYER_COLOUR_GRAY( 0.58823532f, 0.58823532f, 0.58823532f, 1.0f );   // 0x82FB3A00
     static const Vector4 KV_PLAYER_COLOUR_BLACK( 0.0f, 0.0f, 0.0f, 1.0f );   // 0x82FB39F0
@@ -2234,6 +2234,16 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
         bool lbIsPlayer = false;    // DWARF :2440
         switch (mRivalIcons[liIndex].GetState())
         {
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_OFFLINE:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_ONLINE:
+            lbIsPlayer = true;
+            lv4TintColour = KV_PLAYER_COLOUR_YELLOW;
+            break;
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_YELLOW:
+            lbIsPlayer = true;
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_YELLOW:
+            lv4TintColour = KV_PLAYER_COLOUR_YELLOW;
+            break;
         case MapIconBrnBase::E_ICONSTATE_PLAYER_RED:
             lbIsPlayer = true;
         case MapIconBrnBase::E_ICONSTATE_RIVAL:
@@ -2285,11 +2295,6 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
         case MapIconBrnBase::E_ICONSTATE_RIVAL_BLACK:
             lv4TintColour = KV_PLAYER_COLOUR_BLACK;
             break;
-        case MapIconBrnBase::E_ICONSTATE_PLAYER_OFFLINE:
-        case MapIconBrnBase::E_ICONSTATE_PLAYER_ONLINE:
-        case MapIconBrnBase::E_ICONSTATE_PLAYER_YELLOW:
-            lbIsPlayer = true;
-        case MapIconBrnBase::E_ICONSTATE_RIVAL_YELLOW:
         default:
             lv4TintColour = KV_PLAYER_COLOUR_YELLOW;
             break;

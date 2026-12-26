@@ -36,9 +36,10 @@ namespace fpu
     template <class T>
     inline Vector4Template<T> Mult(const Vector4Template<T>& v, const Matrix44AffineTemplate<T>& m)
     {
-        return Vector4Template<T>(v.X() * m.XAxis().X() + v.Y() * m.YAxis().X() + v.Z() * m.ZAxis().X() + v.W() * m.WAxis().X(),
-                                  v.X() * m.XAxis().Y() + v.Y() * m.YAxis().Y() + v.Z() * m.ZAxis().Y() + v.W() * m.WAxis().Y(),
-                                  v.X() * m.XAxis().Z() + v.Y() * m.YAxis().Z() + v.Z() * m.ZAxis().Z() + v.W() * m.WAxis().Z(),
+        // ARTIST sums the four products from the left (fmuls, fmadds, fadds, fadds at 0x82460988..0x824609A0).
+        return Vector4Template<T>(((v.X() * m.XAxis().X() + v.Y() * m.YAxis().X()) + v.Z() * m.ZAxis().X()) + v.W() * m.WAxis().X(),
+                                  ((v.X() * m.XAxis().Y() + v.Y() * m.YAxis().Y()) + v.Z() * m.ZAxis().Y()) + v.W() * m.WAxis().Y(),
+                                  ((v.X() * m.XAxis().Z() + v.Y() * m.YAxis().Z()) + v.Z() * m.ZAxis().Z()) + v.W() * m.WAxis().Z(),
                                   v.W());
     }
 

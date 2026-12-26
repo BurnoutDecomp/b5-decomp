@@ -2686,7 +2686,7 @@ namespace BrnGame
             {
                 const ResetPlayerCarAction* lpResetAction = reinterpret_cast<const ResetPlayerCarAction*>(lpAction);
                 GuiChangeCarEvent lChangeCarEvent;
-                lChangeCarEvent.mCarId = lpResetAction->mCarModelId;
+                lChangeCarEvent.mCarId = lpResetAction->GetCarModelId();
                 CGS_ASSERT_STREAM_AT(lChangeCarEvent.mCarId != 0, "Trying to select a car will null id", CGS_ARTIST_FILE, 3307);
                 mGuiModule.AddGuiEvent(lChangeCarEvent, lpGuiInput);
                 break;

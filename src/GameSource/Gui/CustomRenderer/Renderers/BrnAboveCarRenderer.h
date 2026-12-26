@@ -97,6 +97,8 @@ private:
     // DWARF BrnAboveCarRenderer.h:/BrnAboveCarRenderer.cpp:32..:61 and :87: the marker colours, the pointers to them and the
     // online-colour lookup, private statics defined in the .cpp (ARTIST .data 0x82F25B58..0x82F25BA0, 0x82F2578C..0x82F257AC
     // and 0x82F25BE4).
+    static const f32 KF_MARKER_ABOVE_CAR_DIST;
+    static const f32 KF_MARKER_SIZE;
     static CgsGraphics::RGBA K_MARKER_COLOURS_DULL_RED;
     static CgsGraphics::RGBA K_MARKER_COLOURS_PURE_RED;
     static CgsGraphics::RGBA K_MARKER_COLOURS_BLUE;

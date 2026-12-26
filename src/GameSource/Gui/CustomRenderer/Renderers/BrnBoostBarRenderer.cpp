@@ -1504,7 +1504,7 @@ void BoostBarRenderer::RenderShatteredBar(const rw::math::fpu::Vector4Template<f
         liCurrentCol = (liCurrentSquare - liCurrentRow) / KI_CHUNK_LOSS_NUM_OF_SHARD_ROWS;
 
         lfShardLifetime = CalculateBoostShardLifetime(liCurrentShard, lfTimeNow);
-        if (lfShardLifetime >= 0.0f && lfShardLifetime <= 1.0f)
+        if (lfShardLifetime >= 0.0f && lfShardLifetime <= KF_CHUNK_LOSS_TRANSITION_TIME)
         {
             lfOffsetX = mav2ChunkLossShardVelocities[liCurrentShard].GetX() * lfShardLifetime;
             lfOffsetY = (mav2ChunkLossShardVelocities[liCurrentShard].GetY() - lfShardLifetime * KF_CHUNK_LOSS_GRAVITY) * lfShardLifetime;
@@ -1558,7 +1558,7 @@ void BoostBarRenderer::RenderShatteredBar(const rw::math::fpu::Vector4Template<f
         ++liCurrentShard;
 
         lfShardLifetime = CalculateBoostShardLifetime(liCurrentShard, lfTimeNow);
-        if (lfShardLifetime >= 0.0f && lfShardLifetime <= 1.0f)
+        if (lfShardLifetime >= 0.0f && lfShardLifetime <= KF_CHUNK_LOSS_TRANSITION_TIME)
         {
             lfOffsetX = mav2ChunkLossShardVelocities[liCurrentShard].GetX() * lfShardLifetime;
             lfOffsetY = (mav2ChunkLossShardVelocities[liCurrentShard].GetY() - lfShardLifetime * KF_CHUNK_LOSS_GRAVITY) * lfShardLifetime;

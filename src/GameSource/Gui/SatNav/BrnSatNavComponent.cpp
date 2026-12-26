@@ -32,6 +32,7 @@
 #include <cmath>     // sinf/cosf (the XMMatrixRotationY fold)
 
 #include <cstring>   // strncmp / memset
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                  // GuiEventShowHideSatNav
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // ARTIST's __FILE__ for BrnSatNav.cpp's asserts (the header-inline accessors keep their own files).
@@ -356,25 +357,13 @@ void SatNavComponent::UpdateFreeRoaming()
 // @ 0x82457D00 -- the sat-nav event pump.
 void SatNavComponent::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventId)
 {
-    CGS_ASSERT(lpEvent != 0, "Invalid event passed to SatNavComponent::RecvEvent");   // :481 (non-gating)
+    CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event passed to SatNavComponent::RecvEvent", CGS_ARTIST_FILE, 481);   // non-gating
 
     switch (liEventId)
     {
-    case KI_EVENT_APT_TRIGGER:   // 21
-    {
-        // A type-4 apt trigger naming the static overlay's component makes the icon
-        // set visible (the "static burst finished" handshake).
-        const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
-            reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
-        if (lpTrigger->meEventType == 4
-            && std::strncmp(lpTrigger->mpacComponentName, mStatic.GetName(), 128) == 0)
-        {
-            mpIconManager->SetIconsVisible(true);
-        }
-        break;
-    }
     case KI_EVENT_SATNAV_DATA:   // 199
     {
+        const GuiEventUpdateSatNav* lpSatNavInfo = reinterpret_cast<const GuiEventUpdateSatNav*>(lpEvent);   // DWARF :464
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 489);   // :489 (non-gating)
         // Bind the cache's player-info block (the X360 takes cache+0x4AE0 -- the
         // world-camera lane heads it; see the header's GuiPlayerInfo note).
@@ -382,8 +371,9 @@ void SatNavComponent::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventId)
         CGS_ASSERT_AT(mpPlayerInfo != 0, "mpPlayerInfo", CGS_ARTIST_FILE, 494);   // :494 (non-gating)
         SetViewParamsFromPlayerCar(mpPlayerInfo);
         if (mpIconManager != 0)
-            mpIconManager->UpdateSatNavInfo(
-                reinterpret_cast<const GuiEventUpdateSatNav*>(lpEvent));
+        {
+            mpIconManager->UpdateSatNavInfo(lpSatNavInfo);
+        }
         break;
     }
     case KI_EVENT_SATNAV_PARAMS:   // 200
@@ -397,10 +387,27 @@ void SatNavComponent::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventId)
     }
     case KI_EVENT_SHOW_HIDE:   // 213
     {
-        const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
-        if (mpIconManager != 0 && lpiPayload[0] == 1)
-            mpIconManager->SetIconsVisible(
-                reinterpret_cast<const u8*>(lpEvent)[8] != 0);
+        const GuiEventShowHideSatNav* lpShowHideEvent = reinterpret_cast<const GuiEventShowHideSatNav*>(lpEvent);   // DWARF :499
+        if (mpIconManager != 0)
+        {
+            if (lpShowHideEvent->GetMapType() == GuiEventShowHideSatNav::E_MAPTYPE_GPS)
+            {
+                mpIconManager->SetIconsVisible(lpShowHideEvent->GetShow());
+            }
+        }
+        break;
+    }
+    case KI_EVENT_APT_TRIGGER:   // 21
+    {
+        // A type-4 apt trigger naming the static overlay's component makes the icon
+        // set visible (the "static burst finished" handshake).
+        const CgsGui::GuiEventAptTriggerPayload* lpAptTrigger =
+            reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);   // DWARF :510
+        if (lpAptTrigger->meEventType == 4
+            && std::strncmp(lpAptTrigger->mpacComponentName, mStatic.GetName(), 128) == 0)
+        {
+            mpIconManager->SetIconsVisible(true);
+        }
         break;
     }
     default:
