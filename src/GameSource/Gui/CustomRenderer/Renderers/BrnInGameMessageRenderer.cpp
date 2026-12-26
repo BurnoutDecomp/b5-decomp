@@ -66,16 +66,8 @@ namespace
     // the lEmitVertex convention: r in the low byte). White, and the wide-glyph orange.
 
 
-    // flt_82054F40 -- per-ticker-mode scroll speed (px/s; negative = leftward).
-    const f32 KAF_MESSAGE_SCROLL_SPEED[8] =
-    { -200.0f, -200.0f, -200.0f, -200.0f, -200.0f, -300.0f, -400.0f, -200.0f };
-
     // The wide-glyph language id + its layout override (SetLanguageManager @0x82443FB0).
     const s32 KI_WIDE_GLYPH_LANGUAGE      = 16;
-
-    // RenderComponent's state constants (the X360 immediates).
-    const u8  KU_BACKGROUND_MAX_ALPHA = 0x80;         // 128
-    const u8  KU_MESSAGE_MAX_ALPHA    = 0xFF;
 
     // The ticker's component id: GetID @0x82446F58 builds the full 64-bit CgsID
     // (lis/ori 0x7E1706CF into the high word, oris/ori 0xB9FCCCC0 into the low word).
@@ -101,6 +93,11 @@ rw::RGBA InGameMessageRenderer::K_BACKGROUND_COLOURS_BLACK(0, 0, 0, 255);
 
 // DWARF BrnInGameMessageRenderer.cpp:41: the fade-out time; ARTIST reads 0.3f from 0x82054F24 where it is used.
 const f32 InGameMessageRenderer::K_MESSAGE_FADEOUT_TIME = 0.3f;
+// ARTIST 0x82054F28 and 0x82054F2C, 0x82054F40; the delay is the pooled 0.8f 0x820573F0 where it is used.
+const f32 InGameMessageRenderer::K_MESSAGE_DELAY_TIME = 0.8f;
+const f32 InGameMessageRenderer::K_BACKGROUND_MAX_ALPHA = 128.0f;
+const f32 InGameMessageRenderer::K_MESSAGE_MAX_ALPHA = 255.0f;
+const f32 InGameMessageRenderer::K_MESSAGE_SCROLL_SPEED[8] = { -200.0f, -200.0f, -200.0f, -200.0f, -200.0f, -300.0f, -400.0f, -200.0f };
 
 // DWARF BrnInGameMessageRenderer.cpp:52 / :54 `extern const float32_t K_MESSAGE_HEIGHT / K_MESSAGE_START_POS_X`: ARTIST
 // reads both from memory (DrawMessages 0x82455BC0 / 0x82455BE0 `lfs` off a hoisted `lis`), 44.0f at 0x82054F38 and 1280.0f at 0x82054F3C.
@@ -113,9 +110,15 @@ const f32 InGameMessageRenderer::K_MESSAGE_HEIGHT = 44.0f;
 const char InGameMessageRenderer::KAC_LATESTRULEBREAKERS_STRINGID[24] = "RRULES_TKR_LATEST_BRKRS";
 const char InGameMessageRenderer::KAC_AUTOSAVE_STRING[7] = "Saving";
 const char InGameMessageRenderer::KAC_RECONNECT_CONTROLLER_STRING[24] = "CONTROLLER_DISCONNECTED";
+const char InGameMessageRenderer::KAC_AUDIO_TRIGGER_LABEL[11] = "CodeTicker";   // ARTIST 0x82055008
 const char* InGameMessageRenderer::KPAC_BREAKINGNEWS_MESSAGES_IDS[4] =
 {
     "RRULES_TKR_NFLASH", "RRULES_TKR_FMFEED", "RRULES_TKR_FMNEWS", "RRULES_TKR_FMSERV"
+};
+// ARTIST 0x82F2585C: one of these every ten road rule scores.
+const char* InGameMessageRenderer::KPAC_ROADRULES_INTERVAL_MESSAGES_IDS[3] =
+{
+    "RRULES_TKR_HTIMES", "RRULES_TKR_TSTORS", "RRULES_TKR_LSTBTK"
 };
 
 // ---------------------------------------------------------------------------
@@ -276,7 +279,7 @@ bool InGameMessageRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
             mu8TextAlpha           = 0;
             mu8BackgroundAlpha     = 0;
             mu8BackgroundAlphaPeak = 0;
-            mfTextStartPosX        = 1280.0f;  // 1280.0
+            mfTextStartPosX        = K_MESSAGE_START_POS_X;  // 1280.0
             mfTextPosY             = gfTickerTextPosY;        // flt_82F2581C
             miLastRoadRuleScoreReceived = -1;                 // +4836
             mRoadRulesToShow.Prepare();
@@ -836,7 +839,7 @@ void InGameMessageRenderer::DrawBackground(CgsGraphics::Im2dRenderBuffer* lpIm2d
         f32 lfTop = mfTextPosY - 2.0f;
         f32 lfBottom = mfTextPosY + gfTickerFontHeight + 2.0f;
         f32 lfLeft = 0.0f;
-        f32 lfRight = 1280.0f;   // 0x82054F3C
+        f32 lfRight = K_MESSAGE_START_POS_X;   // 0x82054F3C
 
         lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
         lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
@@ -1262,207 +1265,155 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEven
 // ---------------------------------------------------------------------------
 // RenderComponent @0x82469C68 -- the per-frame state machine + draw.
 // ---------------------------------------------------------------------------
-void InGameMessageRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
+void InGameMessageRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
 {
-    if (mpGuiCache == 0)
+    if (mpGuiCache == 0 || mTextObject.mpFont == CgsResource::NULLResourceHandle)   // cpp:773
     {
         return;
     }
 
-    // `if (TO.font == the null handle) skip` -- no ticker font adopted yet.
-    if (mTextObject.mpFont.mpResourceMemory == 0)
+    BrnGameState::GameStateModuleIO::EGameModeType leGameMode = mpGuiCache->GetGameMode();   // cpp:790
+    bool lbInFreeburn = leGameMode == -1 || leGameMode == 15;                                 // cpp:791
+    bool lbNeedtoDisplayAutoSaveMessage = mbShowAutoSaveMessage;                              // cpp:795
+    bool lbValidMode = lbInFreeburn || meUpdateStage == E_UPDATESTAGE_FADINGOUT || lbNeedtoDisplayAutoSaveMessage || mbGamePausedForDisconnect;   // cpp:803
+
+    if ((mbEnabled && lbValidMode) || GetNumCustomMessages() > 0)   // cpp:807
     {
-        return;
-    }
+        UpdateTickerMode();
 
-    // The run gate: (game mode NONE/-1 or 15 || fading out || autosave || disconnect)
-    // AND enabled -- OR any queued custom message (which runs regardless of 145).
-    const s32 liGameModeType = mpGuiCache->GetGameMode();   // cache+40536
-    const bool lbAmbientWindow =
-        (liGameModeType == -1 || liGameModeType == 15) ||
-        meUpdateStage == E_UPDATESTAGE_FADINGOUT ||
-        mbShowAutoSaveMessage || mbGamePausedForDisconnect;
+        f32 lfTimeStep = mpGuiCache->GetTimeStep();   // cpp:812
+        mfTimeRemainingInState -= lfTimeStep;
 
-    if (!(mbEnabled && lbAmbientWindow))
-    {
-        s32 liCustomCount = 0;
-        for (InGameMessage* lp = mpCurrentMessage; lp != 0; lp = lp->mpNextMessage)
-        {
-            if (lp->mbIsCustomMessage)
-            {
-                ++liCustomCount;
-            }
-        }
-        if (liCustomCount <= 0)
-        {
-            return;
-        }
-    }
+        CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = lpImRenderers->mpIm2dRenderBuffer;   // cpp:822
+        lpIm2dRenderBuffer->BeginRendering();
+        lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+        lpIm2dRenderBuffer->SetTexture(CgsGraphics::ImRendererBase::GetStateLibrary().mpTexture_White);
 
-    UpdateTickerMode();
-
-    // The frame's timestep comes off the cache head (GuiEventTimeInfo's delta -- the
-    // console reads *(cache + 0) here and decrements the state clock by it).
-    f32 lfTimeStep = mpGuiCache->GetTimeStep();
-
-    mfTimeRemainingInState -= lfTimeStep;
-
-    // The 2D command buffer (set slot 0 -- the console v15 = *a2).
-    CgsGui::AptIm2dRenderBuffer* lpAptBuffer =
-        *reinterpret_cast<CgsGui::AptIm2dRenderBuffer* const*>(lpRendererSet);
-    if (lpAptBuffer == 0)
-    {
-        return;
-    }
-    CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>& lrCmd =
-        *lpAptBuffer;
-    CgsGraphics::Im2dRenderBuffer* lpBuffer =
-        lpAptBuffer;
-
-    // ARTIST82469DA8..DC8 owns one bracket around the complete ticker batch.
-    lrCmd.BeginRendering();
-    lrCmd.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
-    lrCmd.SetTexture(CgsGraphics::ImRendererBase::GetStateLibrary().mpTexture_White);
-
-    // ARTIST82469DD0: screen pixels to clip space, then apply display aspect.
-    {
-        CgsGraphics::Im2dTransform lTransform;
-        lTransform.mOriginXYZ.Set(-1.0f, 1.0f, 0.0f, 0.0f);
-        lTransform.mRightUp.Set(0.0015625f, 0.0f, 0.0f, -0.0027777778f);
-        lTransform.mColourShift.Set(0.0f, 0.0f, 0.0f, 0.0f);
-        lTransform.mColourScale.Set(1.0f, 1.0f, 1.0f, 1.0f);
+        CgsGraphics::Im2dTransform lTransform;   // cpp:831
+        lTransform.Construct(rw::math::vpu::Vector2(-1.0f, 1.0f), rw::math::vpu::Vector2(2.0f / 1280.0f, 0.0f), rw::math::vpu::Vector2(0.0f, -2.0f / 720.0f), 0.0f,
+                             Vector4(0.0f, 0.0f, 0.0f, 0.0f), Vector4(1.0f, 1.0f, 1.0f, 1.0f));
         lTransform.TransformByAspectRatio();
-        lrCmd.SetTransform(lTransform);
-    }
+        lpIm2dRenderBuffer->SetTransform(lTransform);
 
-    switch (meUpdateStage)
-    {
-        case E_UPDATESTAGE_NOTDISPLAYED:   // 0 -- wait, then buffer + open
+        switch (meUpdateStage)   // cpp:843
         {
-            mu8TextAlpha           = 0;
-            mu8BackgroundAlpha     = 0;
+        case E_UPDATESTAGE_NOTDISPLAYED:
+            mu8TextAlpha = 0;
+            mu8BackgroundAlpha = 0;
             mu8BackgroundAlphaPeak = 0;
             if (mfTimeRemainingInState <= 0.0f)
             {
                 mu8NumRoadRuleScoresShown = 0;
                 BufferMessagesForGameMode();
-
-                s32 liQueued = 0;
-                for (InGameMessage* lp = mpCurrentMessage; lp != 0; lp = lp->mpNextMessage)
+                if (meTickerMode == E_TICKERMODE_ROADRULES || GetNumMessages() > 0)   // cpp:869
                 {
-                    ++liQueued;
-                }
-
-                if (meTickerMode == E_TICKERMODE_ROADRULES || liQueued > 0)
-                {
-                    meUpdateStage          = E_UPDATESTAGE_FADINGIN;
-                    mfTimeRemainingInState = 0.30000001f;
+                    meUpdateStage = E_UPDATESTAGE_FADINGIN;
+                    mfTimeRemainingInState = K_MESSAGE_FADEOUT_TIME;   // ARTIST 0x82469F8C reads 0x82054F24
                     ResetYPos();
 
-                    if (mpOutputEventQueue != 0)
-                    {
-                        const u8 lu8Visible = 1;
-                        mpOutputEventQueue->AddEvent(
-                            reinterpret_cast<const CgsModule::Event*>(&lu8Visible), 538, 1);
+                    GuiEventTickerStatus lStatusMessage;   // cpp:879
+                    lStatusMessage.mbActive = true;
+                    mpOutputEventQueue->AddGuiEvent(lStatusMessage);
 
-                        // The console's "CodeTicker" fade-in audio ping (event 457).
-                        GuiAudioTriggerEvent lAudio;
-                        lAudio.Construct(0, "", "CodeTicker");
-                        mpOutputEventQueue->AddEvent(
-                            reinterpret_cast<const CgsModule::Event*>(&lAudio), 457, 100);
-                    }
+                    GuiAudioTriggerEvent lAudioTrigger;    // cpp:883
+                    lAudioTrigger.Construct(0, "", KAC_AUDIO_TRIGGER_LABEL, "");
+                    mpOutputEventQueue->AddGuiEvent(lAudioTrigger);
                 }
                 else
                 {
-                    mfTimeRemainingInState = 0.80000001f;   // idle: re-poll in 0.8s
+                    mfTimeRemainingInState = K_MESSAGE_DELAY_TIME;
                 }
             }
             break;
-        }
 
-        case E_UPDATESTAGE_FADINGIN:   // 1 -- background alpha 0 -> 128 over 0.3s
+        case E_UPDATESTAGE_FADINGIN:
         {
+            f32 lfRevProgression = rw::math::fpu::Clamp<float>(1.0f - mfTimeRemainingInState / K_MESSAGE_FADEOUT_TIME, 0.0f, 1.0f);   // cpp:899
             mu8TextAlpha = 0;
-            f32 lfT = 1.0f - (mfTimeRemainingInState * 3.3333333f);   // 0..1
-            if (lfT < 0.0f) lfT = 0.0f;
-            if (lfT > 1.0f) lfT = 1.0f;
-            const u8 lu8Alpha = static_cast<u8>(lfT * 128.0f);
-            mu8BackgroundAlpha     = lu8Alpha;
-            mu8BackgroundAlphaPeak = lu8Alpha;
-            DrawBackground(lpBuffer);
-
+            mu8BackgroundAlpha = static_cast<u8>(lfRevProgression * K_BACKGROUND_MAX_ALPHA);
+            mu8BackgroundAlphaPeak = mu8BackgroundAlpha;
+            DrawBackground(lpIm2dRenderBuffer);
             if (mfTimeRemainingInState <= 0.0f)
             {
-                mfTimeRemainingInState = 0.0f;
-                mfTextStartPosX        = 1280.0f;
-                // Console tail: mode 6 -> stage 4, else stage = (mode==4)+2. (The reconnect
-                // mode's stage-5 arm is folded by Hex-Rays; modes map 6->4, 7->5, 4->3,
-                // rest->2, matching the displaying stages one-to-one.)
+                // The second test overwrites the stage the first one stores (ARTIST 0x8246A048..0x8246A078).
                 if (meTickerMode == E_TICKERMODE_AUTOSAVE_MESSAGE)
                 {
                     meUpdateStage = E_UPDATESTAGE_DISPLAYING_AUTOSAVE_MESSAGE;
                 }
-                else if (meTickerMode == E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE)
+                if (meTickerMode == E_TICKERMODE_ROADRULES)
                 {
-                    meUpdateStage = E_UPDATESTAGE_RECONNECT_CONTROLLER_MESSAGE;
+                    meUpdateStage = E_UPDATESTAGE_DISPLAYING_ROADRULES;
                 }
                 else
                 {
-                    meUpdateStage = (meTickerMode == E_TICKERMODE_ROADRULES)
-                                        ? E_UPDATESTAGE_DISPLAYING_ROADRULES
-                                        : E_UPDATESTAGE_DISPLAYING_MESSAGES;
+                    meUpdateStage = E_UPDATESTAGE_DISPLAYING_MESSAGES;
                 }
+                mfTimeRemainingInState = 0.0f;
+                mfTextStartPosX = K_MESSAGE_START_POS_X;
             }
             break;
         }
 
-        case E_UPDATESTAGE_DISPLAYING_MESSAGES:   // 2 -- scroll + draw
-        {
-            mu8TextAlpha           = KU_MESSAGE_MAX_ALPHA;
-            mu8BackgroundAlpha     = KU_BACKGROUND_MAX_ALPHA;
-            mu8BackgroundAlphaPeak = KU_BACKGROUND_MAX_ALPHA;
-            mfTextStartPosX +=
-                KAF_MESSAGE_SCROLL_SPEED[meTickerMode] * lfTimeStep;
-            DrawBackground(lpBuffer);
-            DrawMessages(lpBuffer);
-
+        case E_UPDATESTAGE_DISPLAYING_MESSAGES:
+            mu8TextAlpha = static_cast<u8>(K_MESSAGE_MAX_ALPHA);
+            mu8BackgroundAlpha = static_cast<u8>(K_BACKGROUND_MAX_ALPHA);
+            mu8BackgroundAlphaPeak = static_cast<u8>(K_BACKGROUND_MAX_ALPHA);
+            mfTextStartPosX += K_MESSAGE_SCROLL_SPEED[meTickerMode] * lfTimeStep;
+            DrawBackground(lpIm2dRenderBuffer);
+            DrawMessages(lpIm2dRenderBuffer);
             if (mpCurrentMessage == 0)
             {
-                meUpdateStage          = E_UPDATESTAGE_FADINGOUT;
-                mfTimeRemainingInState = 0.30000001f;
-                if (mpOutputEventQueue != 0)
-                {
-                    GuiAudioTriggerEvent lAudio;
-                    lAudio.Construct(1, "", "CodeTicker");
-                    mpOutputEventQueue->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lAudio), 457, 100);
-                }
+                meUpdateStage = E_UPDATESTAGE_FADINGOUT;
+                mfTimeRemainingInState = K_MESSAGE_FADEOUT_TIME;
+
+                GuiAudioTriggerEvent lAudioTrigger;   // cpp:953
+                lAudioTrigger.Construct(1, "", KAC_AUDIO_TRIGGER_LABEL, "");
+                mpOutputEventQueue->AddGuiEvent(lAudioTrigger);
             }
             break;
-        }
 
-        case E_UPDATESTAGE_DISPLAYING_ROADRULES:   // 3 -- the road-rules feed
+        case E_UPDATESTAGE_DISPLAYING_AUTOSAVE_MESSAGE:
+        case E_UPDATESTAGE_RECONNECT_CONTROLLER_MESSAGE:
+            mu8TextAlpha = static_cast<u8>(K_MESSAGE_MAX_ALPHA);
+            mu8BackgroundAlpha = static_cast<u8>(K_BACKGROUND_MAX_ALPHA);
+            mu8BackgroundAlphaPeak = static_cast<u8>(K_BACKGROUND_MAX_ALPHA);
+            mfTextStartPosX += K_MESSAGE_SCROLL_SPEED[meTickerMode] * lfTimeStep;
+            DrawBackground(lpIm2dRenderBuffer);
+            DrawMessages(lpIm2dRenderBuffer);
+            break;
+
+        case E_UPDATESTAGE_DISPLAYING_ROADRULES:
         {
-            // [FLAG PARTIAL, named]: the interval-message refill (off_82F2585C ids at
-            // every 10th score) is parked with the road-rules feed. The scroll/draw
-            // spine and the drain-to-fadeout tail are the console's.
-            mu8TextAlpha           = KU_MESSAGE_MAX_ALPHA;
-            mu8BackgroundAlpha     = KU_BACKGROUND_MAX_ALPHA;
-            mu8BackgroundAlphaPeak = KU_BACKGROUND_MAX_ALPHA;
-            mfTextStartPosX +=
-                KAF_MESSAGE_SCROLL_SPEED[meTickerMode] * lfTimeStep;
-            DrawBackground(lpBuffer);
-            DrawMessages(lpBuffer);
-
-            const bool lbOutstanding = RequestNewRoadRulesScore();
-            if (mpCurrentMessage == 0 && !lbOutstanding)
+            mu8TextAlpha = static_cast<u8>(K_MESSAGE_MAX_ALPHA);
+            mu8BackgroundAlpha = static_cast<u8>(K_BACKGROUND_MAX_ALPHA);
+            mu8BackgroundAlphaPeak = static_cast<u8>(K_BACKGROUND_MAX_ALPHA);
+            mfTextStartPosX += K_MESSAGE_SCROLL_SPEED[meTickerMode] * lfTimeStep;
+            DrawBackground(lpIm2dRenderBuffer);
+            DrawMessages(lpIm2dRenderBuffer);
+            if (mu8NumRoadRuleScoresShown >= KI_NUM_ROADRULES_BETWEEN_INTERVAL_MESSAGES)   // cpp:995
             {
-                mfTimeRemainingInState = 0.30000001f;
-                meUpdateStage          = E_UPDATESTAGE_FADINGOUT;
+                const CgsUnicode::CgsUtf8* lpNextIntervalMessage =
+                    mpLanguageManager->FindString(KPAC_ROADRULES_INTERVAL_MESSAGES_IDS[mu8NextIntervalMessage]);   // cpp:997
+                CGS_ASSERT_STREAM_AT(lpNextIntervalMessage != 0,
+                                     "Couldn't find a string for interval message ID " << KPAC_ROADRULES_INTERVAL_MESSAGES_IDS[mu8NextIntervalMessage] << ".\n",
+                                     CGS_ARTIST_FILE, 997);
+                if (AddNewMessage(false, true, false, false, false, true, false, lpNextIntervalMessage, 0, 0, 0, 0))
+                {
+                    mu8NumRoadRuleScoresShown = 0;
+                    ++mu8NextIntervalMessage;
+                    mu8NextIntervalMessage %= KI_NUM_ROADRULES_INTERVAL_MESSAGES;
+                }
+            }
+
+            bool lbNewMessages = RequestNewRoadRulesScore();   // cpp:1012
+            if (mpCurrentMessage == 0 && !lbNewMessages)
+            {
+                meUpdateStage = E_UPDATESTAGE_FADINGOUT;
+                mfTimeRemainingInState = K_MESSAGE_FADEOUT_TIME;
                 if (mbShowingBreakingNews)
                 {
                     mbShowingBreakingNews = false;
-                    mRoadRulesToShow      = CgsContainers::BitArray<64u>();
+                    mRoadRulesToShow.SetAll();
                 }
                 else
                 {
@@ -1472,49 +1423,32 @@ void InGameMessageRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet
             break;
         }
 
-        case E_UPDATESTAGE_DISPLAYING_AUTOSAVE_MESSAGE:   // 4
-        case E_UPDATESTAGE_RECONNECT_CONTROLLER_MESSAGE:  // 5
+        case E_UPDATESTAGE_FADINGOUT:
         {
-            mu8TextAlpha           = KU_MESSAGE_MAX_ALPHA;
-            mu8BackgroundAlpha     = KU_BACKGROUND_MAX_ALPHA;
-            mu8BackgroundAlphaPeak = KU_BACKGROUND_MAX_ALPHA;
-            mfTextStartPosX +=
-                KAF_MESSAGE_SCROLL_SPEED[meTickerMode] * lfTimeStep;
-            DrawBackground(lpBuffer);
-            DrawMessages(lpBuffer);
-            break;
-        }
-
-        case E_UPDATESTAGE_FADINGOUT:   // 6 -- background alpha peak -> 0 over 0.3s
-        {
+            f32 lfProgression = rw::math::fpu::Clamp<float>(mfTimeRemainingInState / K_MESSAGE_FADEOUT_TIME, 0.0f, 1.0f);   // cpp:1043
             mu8TextAlpha = 0;
-            f32 lfT = mfTimeRemainingInState * 3.3333333f;   // 1..0
-            if (lfT < 0.0f) lfT = 0.0f;
-            if (lfT > 1.0f) lfT = 1.0f;
-            mu8BackgroundAlpha =
-                static_cast<u8>(lfT * static_cast<f32>(mu8BackgroundAlphaPeak));
-            DrawBackground(lpBuffer);
-
+            mu8BackgroundAlpha = static_cast<u8>(lfProgression * mu8BackgroundAlphaPeak);
+            DrawBackground(lpIm2dRenderBuffer);
             if (mfTimeRemainingInState <= 0.0f)
             {
-                meUpdateStage          = E_UPDATESTAGE_NOTDISPLAYED;
-                mfTimeRemainingInState = 0.80000001f;
-                if (mpOutputEventQueue != 0)
-                {
-                    const u8 lu8Visible = 0;
-                    mpOutputEventQueue->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lu8Visible), 538, 1);
-                }
+                meUpdateStage = E_UPDATESTAGE_NOTDISPLAYED;
+                mfTimeRemainingInState = K_MESSAGE_DELAY_TIME;
+
+                GuiEventTickerStatus lStatusMessage;   // cpp:1059
+                lStatusMessage.mbActive = false;
+                mpOutputEventQueue->AddGuiEvent(lStatusMessage);
             }
             break;
         }
 
         default:
-            CGS_FAIL_AT("Unhandled state in InGameMessageRenderer::Update\n", CGS_ARTIST_FILE, 1067);   // :1067
+            CGS_FAIL_AT("Unhandled state in InGameMessageRenderer::Update\n", CGS_ARTIST_FILE, 1067);
             break;
+        }
+
+        lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+        lpIm2dRenderBuffer->EndRendering();
     }
-    lrCmd.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard); // ARTIST8246A3EC
-    lrCmd.EndRendering();                          // ARTIST8246A3F4
 }
 }   // namespace BrnGui
 

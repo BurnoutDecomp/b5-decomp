@@ -130,7 +130,7 @@ __forceinline Matrix33 Inverse(Matrix33::InParam m, VecFloat& determinant)
         }
     }
     determinant = VecFloat(d);
-    return Matrix33(x, y, z);
+    return Matrix33(Vector3(x), Vector3(y), Vector3(z));
 }
 
 // Inverse(Matrix33): DecFIGS detail/matrix33_operation_inline.h:200 (local determinant :202), the form above with the

@@ -59,7 +59,7 @@ namespace BrnReplays
         void EndMessage();                              // X360 0x8264CF80
 
         // AboveCarRenderer 0x82057C58 names this one. The current frame's half is the flag itself (0x8264CF10).
-        s32 GetGamertagBufferIndexLastFrame() const { return 1 - mbFrameParity; }
+        u8 GetGamertagBufferIndexLastFrame() const { return 1 - mbFrameParity; }
 
         static void _AssertLayout();
 

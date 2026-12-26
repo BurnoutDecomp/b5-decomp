@@ -455,35 +455,13 @@ namespace CgsGraphics
         // ----- state setters (append a command) -----
         // ARTIST82458FB8: opcode 13, 32-byte command with the aligned
         // four-float colour copied into the stream (the caller may be temporary).
-        void SetClear(renderengine::ClearColorParameters lClear)
+        // DWARF h:1082 (local lpCommand); ARTIST 0x82458FB8.
+        void SetClear(renderengine::ClearColorParameters lClearParams)
         {
-            const char* lpFile = "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBuffer.h";
-            if (!mbInRenderBlock)
+            ImCommandSetClear* lpCommand = static_cast<ImCommandSetClear*>(AllocateCommand(IM_CMD_SET_CLEAR, sizeof(ImCommandSetClear)));
+            if (lpCommand)
             {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("Command called outside of a BeginRendering/EndRendering block", CGS_ASSERT_LOCATION(lpFile, 1216));
-                CgsDev::Assert::EndAssert();
-            }
-            __dcbz128(static_cast<int>(mpWriteBuffer->muCommandBufferWritePos + 128u), mpWriteBuffer->mpu8CommandBuffer);
-            const u32 luPos = mpWriteBuffer->muCommandBufferWritePos;
-            const u32 luNext = luPos + 32u;
-            if (luNext <= muCommandBufferSize)
-            {
-                ImCommandSetClear* lpCommand = reinterpret_cast<ImCommandSetClear*>(mpWriteBuffer->mpu8CommandBuffer + luPos);
-                lpCommand->muSize = 32;
-                lpCommand->muType = IM_CMD_SET_CLEAR;
-                mpWriteBuffer->muCommandBufferWritePos = luNext;
-                lpCommand->mClearParams = lClear;
-            }
-            else
-            {
-                SetBufferFullRewindToLastEndRender();
-                if (!mbFailGracefully)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("ImRenderBuffer command buffer is full", CGS_ASSERT_LOCATION(lpFile, 1254));
-                    CgsDev::Assert::EndAssert();
-                }
+                lpCommand->mClearParams = lClearParams;
             }
         }
         void SetTexture(renderengine::Texture* lpTexture);                                   // @0x24ED54

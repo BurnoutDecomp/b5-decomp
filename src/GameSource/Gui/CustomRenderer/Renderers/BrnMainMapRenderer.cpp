@@ -74,72 +74,6 @@ const Vector3 MainMapRenderer::KV_PULSE_COLOUR(1.0f, 0.5f, 0.5f);
 
 namespace
 {
-    typedef CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex> Im2dCommandBuffer;
-
-    // ---- the .rdata floats the bodies read, from the raw image ----------------------
-    // (file offset = VA - 0x82000000, big-endian)
-    //   flt_82001C98 = 1.0f      flt_82001CC0 = 0.0f
-    //   flt_82010C20 = 255.0f    flt_82035570 = -FLT_MAX  (the mfTimeNow sentinel)
-
-    CgsGraphics::Basic2dColouredVertex::Vector2 MakeV2(f32 lfX, f32 lfY)
-    {
-        CgsGraphics::Basic2dColouredVertex::Vector2 lv2;
-        lv2.x = lfX;
-        lv2.y = lfY;
-        return lv2;
-    }
-
-    Vector4 MakeV4(f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
-    {
-        return Vector4(lfX, lfY, lfZ, lfW);
-    }
-
-    // The map-space point MapTransform::Transform consumes: the console feeds it a
-    // {x, y, 1, ?} vector (the `vrlimi128 v13, v127, 2, 0` that writes 1.0 into lane 2).
-    Vector2 MakeMapPoint(f32 lfX, f32 lfY)
-    {
-        Vector2 lv2;
-        lv2.mV.x = lfX;
-        lv2.mV.y = lfY;
-        lv2.mV.z = 1.0f;
-        lv2.mV.w = 0.0f;
-        return lv2;
-    }
-
-    // RenderComponent's quad colour word, built as
-    //   `(((((a << 24) | 0xFFFFFF) >> 16) | 0xFFFF00) << 8) | ((a << 24) >> 24)`
-    // == 0xFFFFFF00 | alpha, i.e. big-endian memory order [FF][FF][FF][alpha]. On the host
-    // that memory order IS struct RGBA8 (the BrnCrashNavIconRenderer_wK_01.cpp
-    // UnpackConsoleColour convention), so it assigns by lane.
-    CgsGraphics::RGBA8 MakeWhiteWithAlpha(u8 lu8Alpha)
-    {
-        return CgsGraphics::RGBA8(0xFFu, 0xFFu, 0xFFu, lu8Alpha);
-    }
-
-    // ClearBackgroundFadeToMapEdges' colour word: `ROR4(mu8Alpha, 8)` == alpha << 24, then
-    // re-shuffled to a memory order of [00][00][00][alpha] -- BLACK at the fade alpha.
-    // (The inactive arm rewrites the top byte to 0x80 == KU8_INACTIVE_ALPHA.)
-    CgsGraphics::RGBA8 MakeBlackWithAlpha(u8 lu8Alpha)
-    {
-        return CgsGraphics::RGBA8(0u, 0u, 0u, lu8Alpha);
-    }
-
-    CgsGraphics::RGBA8 MakeTransparent()
-    {
-        return CgsGraphics::RGBA8(0u, 0u, 0u, 0u);
-    }
-
-    // Resolve the 2D command buffer out of the renderer set. Identical to
-    // BrnCrashNavIconRenderer_wK_01.cpp's ResolveCrashNavBuffer; see the DRAW TARGET note.
-    Im2dCommandBuffer* ResolveMainMapBuffer(CgsGui::ImRendererSet* lpRendererSet)
-    {
-        if (lpRendererSet == 0)
-            return 0;
-        CgsGui::AptIm2dRenderBuffer* lpAptBuffer =
-            *reinterpret_cast<CgsGui::AptIm2dRenderBuffer* const*>(lpRendererSet);
-        return lpAptBuffer;
-    }
-
     // Event-type ids RecvEvent @0x82449E98 drains (its three switch arms): KI_EVENT_LOAD_NOTIFICATION (14),
     // KI_EVENT_GUI_CACHE (64, latch the GuiCache pointer) and KI_EVENT_RENDER_MAIN_MAP (223), from BrnGuiProvisionalConstants.h.
 
@@ -545,330 +479,199 @@ void MainMapRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType
 }
 
 // ---------------------------------------------------------------------------
-// @0x8245A5F0 -- ClearBackgroundFadeToMapEdges. The map's background, drawn UNDER the
-// tiles: three full-height quads across the published view rect.
-//
-//   * first it walks the active-texture set and folds the DRAWN horizontal extent:
-//         lfMapLeft  = max(0, all transformed mBBWorld left edges)
-//         lfMapRight = min(1, all transformed mBBWorld right edges)
-//     (`fsel f31, f31-LTx, f31, LTx` == max; `fsel f30, f30-RBx, RBx, f30` == min; the
-//      seeds are 0.0 and 1.0, so the band is clamped into the unit view.)
-//   * then three quads at the SAME per-frame colour:
-//         [viewRect.x .. lfMapLeft ]  transparent -> black    (the left fade bar)
-//         [lfMapLeft  .. lfMapRight]  solid black             (the map's own backdrop)
-//         [lfMapRight .. viewRect.z]  black -> transparent    (the right fade bar)
-//     all spanning viewRect.y..viewRect.w, UVs (0,0)(0,1)(1,0)(1,1).
-//
-// The colour is `ROR4(mu8Alpha, 8)` re-shuffled to memory order [00][00][00][alpha] --
-// BLACK at the fade alpha -- with the inactive arm overwriting the alpha byte with 0x80.
-//
-// ⚠️ THE TWO Matrix44 PARAMETERS THE DWARF DECLARES ARE DEAD. @0x8245A5F0 never touches r7
-// or r8, and RenderComponent passes the SAME stack slot (sp+0xC0) for both -- a slot that
-// by then holds MakeCoordSpaceFromRect(mv4MapRect), because the compiler reused it for the
-// GetNormalisedToRendererTransform result AND the GetGuiCamera block AND that Matrix33 in
-// turn. Both of those two calls are therefore DEAD CODE in this build (their results are
-// overwritten before any read). Carrying two ignored Matrix44 arguments would only make
-// that fiction look load-bearing, so the parameters are dropped and the fact recorded here.
+// ARTIST 0x8245A5F0, DWARF cpp:626. The map's background under the tiles: the left and right edges of the drawn tiles in view space, then
+// three quads over the height of the view: transparent to black, black, black to transparent. Neither matrix parameter is read.
 // ---------------------------------------------------------------------------
-void MainMapRenderer::ClearBackgroundFadeToMapEdges(Im2dCommandBuffer* lpRenderBuffer,
-                                                    const Vector4& lrv4ViewRect,
-                                                    u32 luTextureCount,
-                                                    const Matrix33& lrm33MapToView)
+void MainMapRenderer::ClearBackgroundFadeToMapEdges(CgsGraphics::Im2dRenderBuffer* lpImRenderBuffer, Vector4 lv4ViewRect, u32 luTextureCount,
+                                                    const Matrix33& lm33MapToView, const Matrix44& lm44WorldTransform,
+                                                    const Matrix44& lm44ViewProjectionMatrix)
 {
-    if (lpRenderBuffer == 0)
-        return;
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];   // cpp:628
+    rw::RGBA lTransparentBlack(0, 0, 0, 0);                      // cpp:629
+    rw::RGBA lOpaqueBlack(0, 0, 0, mu8Alpha);                    // cpp:630
 
-    // The per-frame background alpha: the fade alpha while the map is live or fading,
-    // otherwise the flat inactive value.
-    u8 lu8Alpha = mu8Alpha;
     if (!mRenderMainMapEvent.mbIsActive && meFadeState == E_FADESTATE_NONE)
-        lu8Alpha = KU8_INACTIVE_ALPHA;
-
-    // ---- fold the drawn horizontal extent -------------------------------------------
-    f32 lfMapLeft  = 0.0f;   // _FP31, seeded 0.0
-    f32 lfMapRight = 1.0f;   // _FP30, seeded 1.0
-
-    const MapManager::sActiveTextures* lpcActive = mRenderMainMapEvent.mpActiveTextures;
-    if (luTextureCount != 0 && lpcActive != 0)
     {
-        for (u32 luIndex = 0; luIndex < luTextureCount; ++luIndex)
+        lOpaqueBlack.SetAlpha(KU8_INACTIVE_ALPHA);
+    }
+
+    u32 luTile;                    // cpp:639
+    f32 lfLeftMapEdge = 0.0f;      // cpp:640
+    f32 lfRightMapEdge = 1.0f;     // cpp:641
+    for (luTile = 0; luTile < luTextureCount; ++luTile)
+    {
+        const SatNavTile::sTexture& lTexture = mRenderMainMapEvent.mpActiveTextures->maTextures[luTile];   // cpp:644
+        renderengine::TextureState* lpTileTextureState = lTexture.mpTextureState;                          // cpp:645
+        if (lpTileTextureState != 0)
         {
-            const SatNavTile::sTexture& lrTexture = lpcActive->maTextures[luIndex];
-            if (lrTexture.mpTextureState == 0)
-                continue;
+            const SatNavTile::sRect& lv4BBox = lTexture.mBBWorld;   // cpp:649
 
-            const Vector2 lv2TopLeft = MapTransform::Transform(
-                MakeMapPoint(lrTexture.mBBWorld.mfLeft, lrTexture.mBBWorld.mfTop),
-                lrm33MapToView);
-            const Vector2 lv2BottomRight = MapTransform::Transform(
-                MakeMapPoint(lrTexture.mBBWorld.mfRight, lrTexture.mBBWorld.mfBottom),
-                lrm33MapToView);
+            Vector2 lv2MapTopLeft(lv4BBox.mfLeft, lv4BBox.mfTop);              // cpp:651
+            Vector2 lv2MapBottomRight(lv4BBox.mfRight, lv4BBox.mfBottom);      // cpp:652
 
-            if (lv2TopLeft.mV.x     > lfMapLeft)  lfMapLeft  = lv2TopLeft.mV.x;
-            if (lv2BottomRight.mV.x < lfMapRight) lfMapRight = lv2BottomRight.mV.x;
+            Vector2 lv2ViewTopLeft = MapTransform::Transform(lv2MapTopLeft, lm33MapToView);           // cpp:654
+            Vector2 lv2ViewBottomRight = MapTransform::Transform(lv2MapBottomRight, lm33MapToView);   // cpp:655
+
+            lfLeftMapEdge = rw::math::fpu::Max<float>(lfLeftMapEdge, lv2ViewTopLeft.X().GetFloat());
+            lfRightMapEdge = rw::math::fpu::Min<float>(lfRightMapEdge, lv2ViewBottomRight.X().GetFloat());
         }
     }
 
-    // ---- the three quads --------------------------------------------------------------
-    // ARTIST binds the shared white texture and the native default transform.
-    lpRenderBuffer->SetTexture(CgsGraphics::ImRendererBase::GetStateLibrary().mpTexture_White);
-    lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
-    lpRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetDefault());
+    lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+    lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+    lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
+    lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
 
-    const CgsGraphics::RGBA8 lBlack       = MakeBlackWithAlpha(lu8Alpha);
-    const CgsGraphics::RGBA8 lTransparent = MakeTransparent();
+    lpImRenderBuffer->SetTexture(CgsGraphics::ImRendererBase::GetStateLibrary().mpTexture_White);
+    lpImRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+    lpImRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetDefault());
 
-    const f32 lfTop    = lrv4ViewRect.GetY().GetFloat();
-    const f32 lfBottom = lrv4ViewRect.GetW().GetFloat();
+    // From the edge of the view to the edge of the map.
+    lVertexList[0].mv2Pos.Set(lv4ViewRect[0], lv4ViewRect[1]);
+    lVertexList[1].mv2Pos.Set(lv4ViewRect[0], lv4ViewRect[3]);
+    lVertexList[2].mv2Pos.Set(lfLeftMapEdge, lv4ViewRect[1]);
+    lVertexList[3].mv2Pos.Set(lfLeftMapEdge, lv4ViewRect[3]);
+    lVertexList[0].mv4Colour = lTransparentBlack;   // cpp:687
+    lVertexList[1].mv4Colour = lTransparentBlack;
+    lVertexList[2].mv4Colour = lOpaqueBlack;
+    lVertexList[3].mv4Colour = lOpaqueBlack;
+    lpImRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);   // cpp:696
 
-    CgsGraphics::Basic2dColouredTexturedVertex laVertices[4];
-    laVertices[0].mv2Tex0UV = MakeV2(0.0f, 0.0f);
-    laVertices[1].mv2Tex0UV = MakeV2(0.0f, 1.0f);
-    laVertices[2].mv2Tex0UV = MakeV2(1.0f, 0.0f);
-    laVertices[3].mv2Tex0UV = MakeV2(1.0f, 1.0f);
+    // Behind the map.
+    lVertexList[0].mv2Pos.Set(lfLeftMapEdge, lv4ViewRect[1]);
+    lVertexList[1].mv2Pos.Set(lfLeftMapEdge, lv4ViewRect[3]);
+    lVertexList[2].mv2Pos.Set(lfRightMapEdge, lv4ViewRect[1]);
+    lVertexList[3].mv2Pos.Set(lfRightMapEdge, lv4ViewRect[3]);
+    lVertexList[0].mv4Colour = lOpaqueBlack;        // cpp:706
+    lVertexList[1].mv4Colour = lOpaqueBlack;
+    lVertexList[2].mv4Colour = lOpaqueBlack;
+    lVertexList[3].mv4Colour = lOpaqueBlack;
+    lpImRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);   // cpp:715
 
-    // quad 1 -- the left bar: transparent at the view edge, black at the map's left edge.
-    laVertices[0].mv2Pos = MakeV2(lrv4ViewRect.GetX().GetFloat(), lfTop);    laVertices[0].mv4Colour = lTransparent;
-    laVertices[1].mv2Pos = MakeV2(lrv4ViewRect.GetX().GetFloat(), lfBottom); laVertices[1].mv4Colour = lTransparent;
-    laVertices[2].mv2Pos = MakeV2(lfMapLeft,      lfTop);    laVertices[2].mv4Colour = lBlack;
-    laVertices[3].mv2Pos = MakeV2(lfMapLeft,      lfBottom); laVertices[3].mv4Colour = lBlack;
-    lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);
-
-    // quad 2 -- the map's own backdrop, solid.
-    laVertices[0].mv2Pos = MakeV2(lfMapLeft,  lfTop);    laVertices[0].mv4Colour = lBlack;
-    laVertices[1].mv2Pos = MakeV2(lfMapLeft,  lfBottom); laVertices[1].mv4Colour = lBlack;
-    laVertices[2].mv2Pos = MakeV2(lfMapRight, lfTop);    laVertices[2].mv4Colour = lBlack;
-    laVertices[3].mv2Pos = MakeV2(lfMapRight, lfBottom); laVertices[3].mv4Colour = lBlack;
-    lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);
-
-    // quad 3 -- the right bar: black at the map's right edge, transparent at the view edge.
-    laVertices[0].mv2Pos = MakeV2(lfMapRight,     lfTop);    laVertices[0].mv4Colour = lBlack;
-    laVertices[1].mv2Pos = MakeV2(lfMapRight,     lfBottom); laVertices[1].mv4Colour = lBlack;
-    laVertices[2].mv2Pos = MakeV2(lrv4ViewRect.GetZ().GetFloat(), lfTop);    laVertices[2].mv4Colour = lTransparent;
-    laVertices[3].mv2Pos = MakeV2(lrv4ViewRect.GetZ().GetFloat(), lfBottom); laVertices[3].mv4Colour = lTransparent;
-    lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);
+    // From the edge of the map to the edge of the view.
+    lVertexList[0].mv2Pos.Set(lfRightMapEdge, lv4ViewRect[1]);
+    lVertexList[1].mv2Pos.Set(lfRightMapEdge, lv4ViewRect[3]);
+    lVertexList[2].mv2Pos.Set(lv4ViewRect[2], lv4ViewRect[1]);
+    lVertexList[3].mv2Pos.Set(lv4ViewRect[2], lv4ViewRect[3]);
+    lVertexList[0].mv4Colour = lOpaqueBlack;        // cpp:725
+    lVertexList[1].mv4Colour = lOpaqueBlack;
+    lVertexList[2].mv4Colour = lTransparentBlack;
+    lVertexList[3].mv4Colour = lTransparentBlack;
+    lpImRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);   // cpp:734
 }
 
 // ---------------------------------------------------------------------------
-// @0x82460130 -- RenderComponent. THE DRAWER.
-//
-// The console's shape, in order:
-//   1. four-way guard: mpActiveTextures, mpGuiCache, mpBackgroundMaskTextureState and
-//      mpPreRaceMaskTextureState must ALL be bound, or the whole body is skipped;
-//   2. UpdateAlphaForFadeState(), then pick the quad alpha (the fade alpha while the map is
-//      active or fading, otherwise KU8_INACTIVE_ALPHA);
-//   3. CgsGui::GetNormalisedToRendererTransform() and CgsGui::GetGuiCamera() -- BOTH DEAD
-//      (see the ClearBackgroundFadeToMapEdges note: their results are written into the same
-//      stack slot MakeCoordSpaceFromRect then overwrites, and nothing reads them in
-//      between). They are not called here; the fact is recorded rather than the call faked;
-//   4. the map->view transform:
-//         MakeTransform(MakeCoordSpaceFromRect(mv4MapRect), MakeCoordSpaceFromRect(mv4ViewRect))
-//      -- the same pair BrnCrashNavIconRenderer_wK_01.cpp's RenderEventIcon feeds to
-//      MapTransform::Transform, which is why the icons land on the world this draws;
-//   5. open the block, pick the mask texture by map type (and, for LOADING_MAP, push a
-//      black SetClear first), push the map's clip mask over the view rect at UV {0,0,1,1};
-//   6. ClearBackgroundFadeToMapEdges;
-//   7. bind the ADDITIVE blend (dword_83010F24) and the shared billboard screen transform;
-//   8. one 4-vertex quad per active texture with a non-null mpTextureState: transform the
-//      tile's world (left,top) and (right,bottom) through the map->view transform and emit
-//      TL/BL/TR/BR at UV (0,0)/(0,1)/(1,0)/(1,1), coloured white at the frame alpha;
-//   9. pop the mask, close the block.
-//
-// THE STRIDE-36 LOOP: `v25 = *(mpActiveTextures + 684)` is
-// MapManager::sActiveTextures::muTextureCount, and the 0x24 step is SatNavTile::sTexture
-// (mpTextureState +0x00, mBB +0x04, mBBWorld +0x14). The reads at +0x14/+0x18/+0x1C/+0x20
-// are mBBWorld's left/top/right/bottom. All by name here.
+// ARTIST 0x82460130, DWARF cpp:397. Draws the map: a mask over the view chosen by the map's type, the background, then one quad for each active
+// texture. The two matrices are built and handed to ClearBackgroundFadeToMapEdges, which does not read them.
 // ---------------------------------------------------------------------------
-void MainMapRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
+void MainMapRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
 {
-    // (1) the console's four-way guard, verbatim (+0x30 / +0x40 / +0x5C / +0x74).
-    if (mRenderMainMapEvent.mpActiveTextures == 0 ||
-        mpGuiCache                           == 0 ||
-        mpBackgroundMaskTextureState         == 0 ||
-        mpPreRaceMaskTextureState            == 0)
+    u8 lu8Alpha;                                                                              // cpp:400
+    CgsGraphics::Im2dRenderBuffer* lpImRenderBuffer = lpImRenderers->mpIm2dRenderBuffer;      // cpp:405
+
+    if (mRenderMainMapEvent.mpActiveTextures == 0 || mpGuiCache == 0 || mpBackgroundMaskTextureState == 0 || mpPreRaceMaskTextureState == 0)
     {
         return;
     }
 
-    Im2dCommandBuffer* lpRenderBuffer = ResolveMainMapBuffer(lpRendererSet);
+    UpdateAlphaForFadeState();   // cpp:417
 
-    // (2) roll the fade, then pick this frame's alpha.
-    UpdateAlphaForFadeState();
-
-    u8 lu8Alpha = KU8_INACTIVE_ALPHA;                       // li r28, 0x80
-    if (mRenderMainMapEvent.mbIsActive || meFadeState != E_FADESTATE_NONE)
-        lu8Alpha = mu8Alpha;                                // lbz r28, 0xE4
-
-    // (4) the map->view transform.
-    const Matrix33 lm33MapToView = MapTransform::MakeTransform(
-        MapTransform::MakeCoordSpaceFromRect(mRenderMainMapEvent.mv4MapRect),
-        MapTransform::MakeCoordSpaceFromRect(mRenderMainMapEvent.mv4ViewRect));
-
-    const u32 luTextureCount = mRenderMainMapEvent.mpActiveTextures->muTextureCount;
-
-    // (5) open the block and pick the mask.
-    lpRenderBuffer->BeginRendering();                        // sub_824587B0(v3 + 4)
-
-    const renderengine::TextureState* lpMaskTextureState = mpBackgroundMaskTextureState;
-    if (mRenderMainMapEvent.meMapType == GuiEventRenderMainMap::E_MAPTYPE_PRERACE)
+    if (!mRenderMainMapEvent.mbIsActive && meFadeState == E_FADESTATE_NONE)   // cpp:419
     {
-        lpMaskTextureState = mpPreRaceMaskTextureState;      // lwz r4, 0x74
+        lu8Alpha = KU8_INACTIVE_ALPHA;
     }
-    else if (mRenderMainMapEvent.meMapType == GuiEventRenderMainMap::E_MAPTYPE_LOADING_MAP)
+    else
     {
-        // ARTIST's function-local clear colour is opaque black.
-        static renderengine::ClearColorParameters sClear;
-        static bool sbClearInitialised = false;
-        if (!sbClearInitialised)
-        {
-            sbClearInitialised = true;
-            __vector4 lColour = __vspltisw(0);
-            lColour.w = 1.0f;
-            sClear.m_color.SetVector(lColour);
-        }
-        lpRenderBuffer->SetClear(sClear);
+        lu8Alpha = mu8Alpha;
     }
-    else if (mRenderMainMapEvent.meMapType != GuiEventRenderMainMap::E_MAPTYPE_MAINMAP)
+
+    Matrix44 lm44WorldTransform = CgsGui::GetNormalisedToRendererTransform();      // cpp:429
+    CgsGraphics::Camera lCamera = CgsGui::GetGuiCamera();                          // cpp:431
+    Matrix44 lm44ViewProjectionMatrix = lCamera.GetViewProjectionMatrix();         // cpp:433
+
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                     // cpp:435
+
+    const Vector4& lv4ViewRect = mRenderMainMapEvent.mv4ViewRect;                                         // cpp:437
+    Matrix33 lm33ViewSpace = MapTransform::MakeCoordSpaceFromRect(lv4ViewRect);                           // cpp:438
+    Matrix33 lm33MapSpace = MapTransform::MakeCoordSpaceFromRect(mRenderMainMapEvent.mv4MapRect);         // cpp:440
+    Matrix33 lm33MapToView = MapTransform::MakeTransform(lm33MapSpace, lm33ViewSpace);                    // cpp:441
+
+    u32 luTextureCount = mRenderMainMapEvent.mpActiveTextures->muTextureCount;     // cpp:447
+
+    lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+    lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+    lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
+    lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
+    lVertexList[3].mv4Colour =   // cpp:455
+    lVertexList[2].mv4Colour =
+    lVertexList[1].mv4Colour =
+    lVertexList[0].mv4Colour = rw::RGBA(255, 255, 255, lu8Alpha);
+
+    lpImRenderBuffer->BeginRendering();   // cpp:460
+
+    switch (mRenderMainMapEvent.meMapType)
     {
-        // Console line 492, streamed as "Unhandled map type <n> in
-        // MainMapRenderer::RenderComponent()"; the arm still falls onto the background mask.
+    case GuiEventRenderMainMap::E_MAPTYPE_MAINMAP:
+        SetMaskRect(lpImRenderBuffer, mpBackgroundMaskTextureState, lv4ViewRect,
+                    Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_One()));
+        break;
+
+    case GuiEventRenderMainMap::E_MAPTYPE_PRERACE:
+        SetMaskRect(lpImRenderBuffer, mpPreRaceMaskTextureState, lv4ViewRect,
+                    Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_One()));
+        break;
+
+    case GuiEventRenderMainMap::E_MAPTYPE_LOADING_MAP:
+    {
+        static const renderengine::RGBA32 KC_BACKGROUNDCOLOUR(0.0f, 0.0f, 0.0f, 1.0f);   // cpp:481; ARTIST guard 0x82FB37A0, value 0x82FB3790
+        renderengine::ClearColorParameters lClearColor;                                  // cpp:482
+        lClearColor.SetColor(KC_BACKGROUNDCOLOUR);
+        lpImRenderBuffer->SetClear(lClearColor);
+        SetMaskRect(lpImRenderBuffer, mpBackgroundMaskTextureState, lv4ViewRect,
+                    Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_One()));
+        break;
+    }
+
+    default:
         CGS_FAIL_STREAM_AT("Unhandled map type " << mRenderMainMapEvent.meMapType << " in MainMapRenderer::RenderComponent()\n", CGS_ARTIST_FILE, 492);
+        SetMaskRect(lpImRenderBuffer, mpBackgroundMaskTextureState, lv4ViewRect,
+                    Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_One()));
+        break;
     }
 
-    // The mask covers the whole published view rect at the mask texture's full UV range
-    // (the `vspltisw 1 / vcsxwfp128 / vperm / vsldoi` block builds exactly {0,0,1,1}).
-    //
-    // ✅ CLOSED 2026-08-29 -- THE CROP WAS A TEXTURE-CONVERTER DEFECT, NOT A RENDER-PATH ONE.
-    // Nothing in this TU had to change. The two sampler/address-mode fixes recorded below
-    // STAND (they were real divergences); the third candidate -- "PushMask is really a
-    // SCISSOR and the texture fold is a PC embellishment" -- is REFUTED: the console does
-    // fold the mask texture, and the shipped mask is a full-pass one.
-    //
-    // ROOT CAUSE (parent repo, tools/assets/bundles/x360_tex.py): the Xenos packed-mip-tail
-    // slot table was being applied to level 0 of a chain whose packed_mip_base is 0. A
-    // base == 0 level 0 is the BASE image and sits at the tile ORIGIN; the table's first slot
-    // is (0,4) blocks for a wide texture / (4,0) for a square-or-tall one, so the converter
-    // read a region of the 32x32-block tile that is entirely zero. GUI texture 203
-    // (0xB3E5FAA5 MainMapBackgroundMask, 32x8) and 202 (0xBFF04731 PreRace mask, 256x8) are
-    // the only base == 0 entries in GUITEXTURES.BIN, which is why only the map masks broke.
-    // Untiling the retail X360 payload proves the real asset: 16/16 (203) and 128/128 (202)
-    // DXT5 blocks non-zero, colour PURE WHITE over the full extent, with an alpha ramp along
-    // the short edge -- i.e. exactly the full-pass mask the colour-modulate convention wants.
-    // The "2 surviving blocks = 25% x 50%" measurement below was of the SHIPPED build/game
-    // bundle, which an older converter path had broken the same way; build/game/GUITEXTURES.BIN
-    // has been reconverted (old copy kept as GUITEXTURES.BIN.pre-maskfix) and the map world now
-    // fills the view rect (boot-verified, scratch/mainmenu_wave/rc_run1..2).
-    // Do NOT re-litigate the sampler: it is measured correct.
-    //
-    // (the record of how the seam was located, kept because the reasoning is still useful)
-    //
-    // ⭐ MEASURED 2026-08-29 (runs scratch/mainmenu_wave/maskprobe1..3, probes since removed;
-    // the extracted asset is scratch/mainmenu_wave/mask203/tex203.dxt5):
-    //   1. The hardcoded stage-1 D3DTADDRESS_BORDER WAS a divergence and IS FIXED: the Im2d
-    //      dispatch now honours the address modes the bound TextureState carries
-    //      (CgsImRenderBufferTemplate.cpp, IM_CMD_PUSH_MASK, the ⭐ [map-world 2026-08-29]
-    //      block). Verified LIVE -- the map mask push now reports addr=3/3 (D3DTADDRESS_CLAMP,
-    //      renderengine mode 2) where it used to report 4/4. It also un-erases
-    //      BoostBarRenderer::SetChainedInactiveMask, whose 0..20*width U window was being
-    //      cut to the first repeat by the zero border.
-    //   2. THE CROP SURVIVED THAT FIX, because the premise under it is false for THIS asset:
-    //      clamping does not "stretch edge pixels across the rect" when the edge texels are
-    //      black. The mask push is measured as rect=(0,122.2)-(1280,604) uv=(0,0)-(1,1),
-    //      raster 32x8, D3D texture 32x8, 1 mip -- no extent mismatch, no UV mismatch.
-    //   3. THE MASK ASSET ITSELF IS ~EMPTY. GUITEXTURES.BIN entry [12], resource id
-    //      0xB3E5FAA5 (GUI texture 203, MainMapBackgroundMask): header 32x8 DXT5, mips=1,
-    //      gfx payload 16384 bytes -- of whose 1024 DXT5 blocks exactly TWO are non-zero
-    //      (blocks 0 and 1 = texels x0..7, y0..3: colour white, alpha 5 and a 25..105 ramp).
-    //      Every other block is all-zero = black, alpha 0. The X360 source bundle carries the
-    //      same thing (that entry's compressed payload is 128 bytes for a 16384-byte
-    //      resource), so this is NOT the PC converter dropping data on the floor.
-    //      ^^ THAT LAST SENTENCE WAS WRONG, and it is the reason this took two waves: a
-    //      128-byte deflate of a 16 KB X360 GPU tile is what a MOSTLY-ZERO TILE looks like,
-    //      and a base == 0 tile IS mostly zero -- an 8x2-block image inside a 32x32-block
-    //      tile is 1.5% occupancy. "The source is sparse too" is not evidence that the
-    //      converter read the right 1.5%. Untiling the tile and printing its non-zero block
-    //      map settled it in one command; inferring from compressed sizes did not.
-    //      8/32 = 25% and 4/8 = 50% -- and the crop measures 25.4% x 53.5% of the view rect
-    //      (map content ends at x~335 of 1280, y~380 of the 122..604 band). The crop IS the
-    //      mask's colour content, folded in by the opcode-17 COLOUR-modulate convention.
-    //   ADJUDICATED: the question "what does the console do with an all-but-empty mask raster"
-    //   was the wrong question -- the console's raster is NOT empty. Of the three candidates,
-    //   (a) SCISSOR is REFUTED, (b) runtime-filled surface is REFUTED, and (c) "the shipped
-    //   32x8 header is the wrong level of a larger chain" was the near miss: the header is
-    //   right, the converter was reading the wrong PLACE inside the right tile.
-    //
-    // (was, and still the record of how the seam was located)
-    // ✅ (CLOSED -- see the banner above) the wave-1 measurement, verbatim (2026-08-29, runs
-    // scratch/mainmenu_wave/mapworld_geo, _nomask, _mask, _red): the map world DRAWS and its
-    // geometry is right, but this mask crops it to roughly the top-left 28% x 53% of the view
-    // rect. Three probes pin it:
-    //   * quad UNTEXTURED, mask on   -> a hard-edged solid box at that same 28% x 53%;
-    //   * mask push REMOVED          -> the quad covers the whole screen (so the transform
-    //                                   chain, the corner pack and the vertex order are all
-    //                                   correct -- the geometry is not the bug);
-    //   * mask texture measured      -> GUI texture 203 (MainMapBackgroundMask) arrives 32x8,
-    //                                   while every other type-11 texture in the same boot is
-    //                                   sane (206/204/235 = 256x256, 5/10 = 512x256, ...).
-    // So the crop is the mask ASSET/sampling path, shared substrate: the console's mask
-    // texture state (built in RecvEvent above) asks for address mode 2 on both axes, while
-    // the PC Im2d dispatch hardcodes stage-1 D3DTADDRESS_BORDER with a zero border
-    // (CgsImRenderBufferTemplate.cpp, IM_CMD_PUSH_MASK). BrnCrashNavIconRenderer's
-    // RenderComponent pushes the SAME mask over the SAME rect, so whatever fixes it fixes
-    // both. NEXT STEP: dump texture 203 out of GUITEXTURES.BIN and compare its converted
-    // extent/mip against the console's, before touching the dispatcher's sampler states --
-    // those were calibrated against the boost-bar and sat-nav masks (see the hud-H3b note on
-    // the two mask-asset conventions at that opcode) and must not be changed blind.
-    // (That NEXT STEP is what finally closed it -- the dump, not the reasoning.)
-    SetMaskRect(lpRendererSet->mpIm2dRenderBuffer, lpMaskTextureState,
-                mRenderMainMapEvent.mv4ViewRect, MakeV4(0.0f, 0.0f, 1.0f, 1.0f));
+    ClearBackgroundFadeToMapEdges(lpImRenderBuffer, lv4ViewRect, luTextureCount, lm33MapToView, lm44WorldTransform, lm44ViewProjectionMatrix);   // cpp:499
 
-    // (6) the background, under everything.
-    ClearBackgroundFadeToMapEdges(lpRenderBuffer, mRenderMainMapEvent.mv4ViewRect,
-                                  luTextureCount, lm33MapToView);
+    lpImRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive);
+    lpImRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected());
 
-    // (7) the tile pass state.
-    lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive);      // sub_82458EC0(v3+4, dword_83010F24)
-    lpRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected()); // SetTransform(v3, unk_83011090)
-
-    // (8) one quad per active texture.
-    const CgsGraphics::RGBA8 lColour = MakeWhiteWithAlpha(lu8Alpha);
-    const MapManager::sActiveTextures* lpcActive = mRenderMainMapEvent.mpActiveTextures;
-
-    for (u32 luIndex = 0; luIndex < luTextureCount; ++luIndex)
+    for (u32 luTile = 0; luTile < luTextureCount; ++luTile)   // cpp:511
     {
-        const SatNavTile::sTexture& lrTexture = lpcActive->maTextures[luIndex];
-        if (lrTexture.mpTextureState == 0)
-            continue;   // `lwz r4, 0(r11); beq LABEL` -- skip, do not stop
+        const SatNavTile::sTexture& lTexture = mRenderMainMapEvent.mpActiveTextures->maTextures[luTile];   // cpp:513
+        renderengine::TextureState* lpTileTextureState = lTexture.mpTextureState;                          // cpp:514
+        if (lpTileTextureState != 0)
+        {
+            const SatNavTile::sRect& lv4BBox = lTexture.mBBWorld;   // cpp:518
 
-        // The console transforms BOTH corners in one vectorised pass and packs the result
-        // as {x0,y0,x1,y1}; lanes 0/1 are the (left,top) corner and 2/3 the
-        // (right,bottom) one (the vsldoi takes the LT half first). See the SIMD note.
-        const Vector2 lv2TopLeft = MapTransform::Transform(
-            MakeMapPoint(lrTexture.mBBWorld.mfLeft, lrTexture.mBBWorld.mfTop),
-            lm33MapToView);
-        const Vector2 lv2BottomRight = MapTransform::Transform(
-            MakeMapPoint(lrTexture.mBBWorld.mfRight, lrTexture.mBBWorld.mfBottom),
-            lm33MapToView);
+            Vector2 lv2MapTopLeft(lv4BBox.mfLeft, lv4BBox.mfTop);              // cpp:520
+            Vector2 lv2MapBottomRight(lv4BBox.mfRight, lv4BBox.mfBottom);      // cpp:521
 
-        CgsGraphics::Basic2dColouredTexturedVertex laVertices[4];
-        laVertices[0].mv2Pos = MakeV2(lv2TopLeft.mV.x,     lv2TopLeft.mV.y);
-        laVertices[1].mv2Pos = MakeV2(lv2TopLeft.mV.x,     lv2BottomRight.mV.y);
-        laVertices[2].mv2Pos = MakeV2(lv2BottomRight.mV.x, lv2TopLeft.mV.y);
-        laVertices[3].mv2Pos = MakeV2(lv2BottomRight.mV.x, lv2BottomRight.mV.y);
-        laVertices[0].mv2Tex0UV = MakeV2(0.0f, 0.0f);
-        laVertices[1].mv2Tex0UV = MakeV2(0.0f, 1.0f);
-        laVertices[2].mv2Tex0UV = MakeV2(1.0f, 0.0f);
-        laVertices[3].mv2Tex0UV = MakeV2(1.0f, 1.0f);
-        for (s32 li = 0; li < 4; ++li)
-            laVertices[li].mv4Colour = lColour;
+            Vector2 lv2ViewTopLeft = MapTransform::Transform(lv2MapTopLeft, lm33MapToView);           // cpp:523
+            Vector2 lv2ViewBottomRight = MapTransform::Transform(lv2MapBottomRight, lm33MapToView);   // cpp:524
 
-        lpRenderBuffer->SetState(lrTexture.mpTextureState);
-        lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);
+            Vector4 lv4TileRect(lv2ViewTopLeft.X(), lv2ViewTopLeft.Y(), lv2ViewBottomRight.X(), lv2ViewBottomRight.Y());   // cpp:526
+
+            lVertexList[0].mv2Pos.Set(lv4TileRect[0], lv4TileRect[1]);
+            lVertexList[1].mv2Pos.Set(lv4TileRect[0], lv4TileRect[3]);
+            lVertexList[2].mv2Pos.Set(lv4TileRect[2], lv4TileRect[1]);
+            lVertexList[3].mv2Pos.Set(lv4TileRect[2], lv4TileRect[3]);
+
+            lpImRenderBuffer->SetState(lpTileTextureState);
+            lpImRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);   // cpp:540
+        }
     }
 
-    // (9)
-    lpRenderBuffer->PopMask();        // Im2dRenderBuffer::PopMask(v3)
-    lpRenderBuffer->EndRendering();   // sub_82458898(v3 + 4)
+    lpImRenderBuffer->PopMask();        // cpp:546
+    lpImRenderBuffer->EndRendering();   // cpp:548
 }
 
 }

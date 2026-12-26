@@ -123,26 +123,16 @@ namespace BrnGui
 
     protected:
         // The per-frame draw the non-virtual base Render() dispatches to. @0x82460130.
-        virtual void   RenderComponent(CgsGui::ImRendererSet* lpRendererSet);
+        virtual void   RenderComponent(CgsGui::ImRendererSet* lpImRenderers);
 
     private:
         // @0x824465E8 -- roll mu8Alpha from meFadeState + the cache's clock.
         void UpdateAlphaForFadeState();
 
-        // @0x8245A5F0 -- the map's background: a solid band behind the drawn map columns
-        // and two horizontal gradient bars that fade out to the view rect's edges.
-        // The console signature (DWARF cpp:626) is
-        //   (Im2dRenderBuffer*, Vector4, uint32_t, Matrix33, Matrix44, Matrix44)
-        // and the two trailing Matrix44s are DEAD in this build -- @0x8245A5F0 never reads
-        // r7/r8, and the caller passes the SAME stack slot for both (the slot the
-        // now-dead GetNormalisedToRendererTransform / GetGuiCamera results were written
-        // into before MakeCoordSpaceFromRect overwrote them). They are dropped here rather
-        // than carried as two ignored arguments; see the note on the body.
-        void ClearBackgroundFadeToMapEdges(
-                 CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>* lpRenderBuffer,
-                 const Vector4& lrv4ViewRect,
-                 u32 luTextureCount,
-                 const Matrix33& lrm33MapToView);
+        // ARTIST 0x8245A5F0, DWARF cpp:626: the map's background; neither Matrix44 is read.
+        void ClearBackgroundFadeToMapEdges(CgsGraphics::Im2dRenderBuffer* lpImRenderBuffer, Vector4 lv4ViewRect, u32 luTextureCount,
+                                           const Matrix33& lm33MapToView, const Matrix44& lm44WorldTransform,
+                                           const Matrix44& lm44ViewProjectionMatrix);
 
         // ---- member state (DWARF h:133-213, declared in DWARF order) --------------------
         // NOTE: mbRenderEnabled lives in the base (CgsGui::CustomRenderComponentInterface),

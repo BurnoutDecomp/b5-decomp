@@ -961,15 +961,18 @@ void SatNavRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
     lv2TexturePos[3] = MapTransform::Transform(Vector2(rw::math::vpu::GetVecFloat_One().mV), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
 
     CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];   // cpp:540
-    lVertexList[3].mv4Colour = lVertexList[2].mv4Colour = lVertexList[1].mv4Colour = lVertexList[0].mv4Colour = mMapQuadColour;
-    lVertexList[0].mv2Tex0UV.Set(lv2TexturePos[0].X(), lv2TexturePos[0].Y());
-    lVertexList[1].mv2Tex0UV.Set(lv2TexturePos[1].X(), lv2TexturePos[1].Y());
-    lVertexList[2].mv2Tex0UV.Set(lv2TexturePos[2].X(), lv2TexturePos[2].Y());
-    lVertexList[3].mv2Tex0UV.Set(lv2TexturePos[3].X(), lv2TexturePos[3].Y());
+    for (int i = 0; i < 4; i++)   // cpp:543
+    {
+        lVertexList[i].mv2Tex0UV.Set(lv2TexturePos[i].X(), lv2TexturePos[i].Y());
+    }
     lVertexList[0].mv2Pos.Set(0.0f, 0.0f);
     lVertexList[1].mv2Pos.Set(0.0f, 1.0f);
     lVertexList[2].mv2Pos.Set(1.0f, 0.0f);
     lVertexList[3].mv2Pos.Set(1.0f, 1.0f);
+    lVertexList[3].mv4Colour =   // cpp:556
+    lVertexList[2].mv4Colour =
+    lVertexList[1].mv4Colour =
+    lVertexList[0].mv4Colour = mMapQuadColour;
 
     lpIm2dRenderBuffer->BeginRendering();
     lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);

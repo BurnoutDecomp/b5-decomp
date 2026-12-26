@@ -108,53 +108,14 @@ const char* KPC_TIME_EXTENSION_SECONDS = "TIME_EXTENSION_SECONDS";
 
 namespace
 {
-const char* const KAP_POSITION_STRINGS[8] = {
+const char* KAP_POSITION_STRINGS[8] = {
     "POSITION_FIRST_LOWERCASE", "POSITION_SECOND_LOWERCASE", "POSITION_THIRD_LOWERCASE",
     "POSITION_FOURTH_LOWERCASE", "POSITION_FIFTH_LOWERCASE", "POSITION_SIXTH_LOWERCASE",
     "POSITION_SEVENTH_LOWERCASE", "POSITION_EIGHTH_LOWERCASE"}; //82F27800
-const char* const KAP_POSITION_FALLBACK[8] = {"$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8"}; //82F257F8
+const char* KAPC_DEFAULT_POSITIONS[8] = {"$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8"}; //82F257F8
 
 // (FindOnlinePlayer was a local re-build of GuiCache::GetOnlinePlayerInfo(EActiveRaceCarIndex),
 // the DWARF h:775 header-inline scan; the callers use it directly.)
-
-
-
-
-
-
-
-
-
-
-f32 ClampAboveCarUnit(f32 lfValue)
-{
-    return lfValue < 0.0f ? 0.0f : (lfValue > 1.0f ? 1.0f : lfValue);
-}
-
-f32 AboveCarFontHeight(f32 lfFov, f32 lfDistanceFraction)
-{
-    const f32 lfHalfAngle = lfFov * 0.5f;
-    const f32 lfSin = static_cast<f32>(std::sin(static_cast<f64>(lfHalfAngle)));
-    const f32 lfCos = static_cast<f32>(std::cos(static_cast<f64>(lfHalfAngle)));
-    const Vector4 a(9.5f, 9.5f, 9.5f, 9.5f);
-    const f32 f = ClampAboveCarUnit((lfSin / lfCos) * lfDistanceFraction);
-    const Vector4 b(f, f, f, f), c(0.5f, 0.5f, 0.5f, 0.5f);
-    return Vector4(__vmaddfp(a.mV, b.mV, c.mV)).GetX().GetFloat();
-}
-
-void SetAboveCarText(CgsGraphics::TextObject& lrText, const CgsResource::CgsUtf8* lpString,
-                    f32 lfHeight, f32 lfBottom, CgsGraphics::RGBA luColour, f32 lfWidth)
-{
-    lrText.mpUtf8String = lpString;
-    if (lrText.mbAutosize) lrText.CalculateAutosizing();
-    lrText.mfFontHeight = lfHeight;
-    lrText.mTextColour = luColour;
-    lrText.mv2TopLeft.x = 0.0f; lrText.mv2TopLeft.y = lfBottom - lfHeight;
-    lrText.mv2BottomRight.x = 0.0f; lrText.mv2BottomRight.y = lfBottom;
-    lrText.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
-    lrText.mfStringWidth = lfWidth;
-    if (lrText.mbAutosize) lrText.CalculateAutosizing();
-}
 }
 
 // ARTIST82454B50.
@@ -224,7 +185,7 @@ void AboveCarRenderer::UpdateCachedInfoForRival(EActiveRaceCarIndex leActiveRace
             const CgsResource::CgsUtf8* lpPositionString = mpLanguageManager->FindString(KAP_POSITION_STRINGS[luRivalPosition - 1]);   // :808
             if (lpPositionString == 0)
             {
-                lpPositionString = reinterpret_cast<const CgsResource::CgsUtf8*>(KAP_POSITION_FALLBACK[luRivalPosition - 1]);
+                lpPositionString = reinterpret_cast<const CgsResource::CgsUtf8*>(KAPC_DEFAULT_POSITIONS[luRivalPosition - 1]);
             }
             CGS_ASSERT_STREAM_AT(static_cast<s32>(std::strlen(reinterpret_cast<const char*>(lpPositionString))) < KI_POSITION_LENGTH,
                                  reinterpret_cast<const char*>(lpPositionString) << " is too long for the " << KI_POSITION_LENGTH << " byte buffer.",
@@ -601,38 +562,71 @@ void AboveCarRenderer::RenderTrafficCarScores(CgsGui::ImRendererSet* lpImRendere
 }
 
 // ARTIST8245B3A0: playback uses the previous frame's double-buffered gamertags.
-void AboveCarRenderer::RenderReplayAboveCar(CgsGui::ImRendererSet* lpRendererSet)
+void AboveCarRenderer::RenderReplayAboveCar(CgsGui::ImRendererSet* lpImRenderers)
 {
     if (!mpGuiCache->GetRenderReplayPlayerNames())
-        return;
-    const BrnReplays::GuiModuleStaticLayout* lpLayout = mpGuiModuleSerialiser->GetStaticLayout();
-    for (s32 liIndex = 0; liIndex < 8; ++liIndex)
     {
-        const BrnReplays::GuiModuleAboveCarObjectLayout& lrRecord = maAboveCarObjectLayouts[liIndex];
-        if (!lrRecord.mbVisible) continue;
-        Vector3 lvPosition = lrRecord.mWorldPosition;
-        lvPosition.mV.y += 1.0f;
-        const f32 lfDistance = SetTransformMatrixForCar(lpRendererSet, lvPosition);
-        const f32 lfFraction = ClampAboveCarUnit(lfDistance * 0.004f);
-        if (lfFraction >= 1.0f) continue;
-        const f32 lfHeight = AboveCarFontHeight(lpRendererSet->mCamera.m_fovVertical, lfFraction);
-        f32 lfBottom = -0.4f;
-        CgsGraphics::Im3dRenderBuffer* lpBuffer = lpRendererSet->mpIm3dRenderBufferRacePosition;
-        if (lrRecord.muRacePosition)
+        return;
+    }
+
+    const BrnReplays::GuiModuleStaticLayout* lpStaticLayout = mpGuiModuleSerialiser->GetStaticLayout();
+    CgsGraphics::Im3dRenderBuffer* lpIm3dRenderBuffer = lpImRenderers->mpIm3dRenderBufferRacePosition;
+    CgsGraphics::Camera* lpCamera = &lpImRenderers->mCamera;
+
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         ++leActiveRaceCarIndex)
+    {
+        if (maAboveCarObjectLayouts[leActiveRaceCarIndex].mbVisible)
         {
-            const CgsResource::CgsUtf8* lpText = mpLanguageManager->FindString(KAP_POSITION_STRINGS[lrRecord.muRacePosition-1]);
-            CGS_ASSERT_AT(lpText, "lpPositionString", CGS_ARTIST_FILE, 788);
-            SetAboveCarText(mTextObject, lpText, lfHeight, lfBottom, lrRecord.mColour,
-                mTextObject.mpFont->GetStringWidth(lpText));
-            mpTextRenderer->RenderString(lpBuffer, mTextObject);
-            lfBottom -= lfHeight;
+            f32 lfObjectDist = SetTransformMatrixForCar(lpImRenderers,
+                                                        maAboveCarObjectLayouts[leActiveRaceCarIndex].mWorldPosition + Vector3(0.0f, 1.0f, 0.0f));
+
+            const f32 KF_LOD_DIST = 250.0f;
+            static const f32 KF_ONE_DIV_LOD_DIST = 1.0f / KF_LOD_DIST;   // guard 0x82FB3768 (bit 0), value 0x82FB376C
+            f32 lfLodProp = rw::math::vpu::Clamp(lfObjectDist * KF_ONE_DIV_LOD_DIST, 0.0f, 1.0f);
+            f32 lfFov = lpCamera->GetFovVertical();
+            f32 lfFovFactor = rw::math::fpu::Sin(lfFov * 0.5f) / rw::math::fpu::Cos(lfFov * 0.5f);
+
+            if (lfLodProp < 1.0f)
+            {
+                static const f32 KF_MIN_FONT_SIZE = 0.5f;                       // 0x82057C3C
+                static const f32 KF_MAX_FONT_SIZE = KF_MIN_FONT_SIZE * 20.0f;   // guard bit 1, value 0x82FB3764
+                f32 lfFontHeight = rw::math::vpu::Lerp(
+                    rw::math::vpu::VecFloat(KF_MIN_FONT_SIZE), rw::math::vpu::VecFloat(KF_MAX_FONT_SIZE),
+                    rw::math::vpu::VecFloat(rw::math::vpu::Clamp(lfFovFactor * lfLodProp, 0.0f, 1.0f)));
+                Vector4 lv4RenderingRect(0.0f, -0.4f - lfFontHeight, 0.0f, -0.4f);
+
+                if (maAboveCarObjectLayouts[leActiveRaceCarIndex].muRacePosition != 0)
+                {
+                    const CgsResource::CgsUtf8* lpPositionString =
+                        mpLanguageManager->FindString(KAP_POSITION_STRINGS[maAboveCarObjectLayouts[leActiveRaceCarIndex].muRacePosition - 1]);
+                    CGS_ASSERT_AT(lpPositionString, "lpPositionString", CGS_ARTIST_FILE, 788);
+                    mTextObject.SetText(lpPositionString);
+                    mTextObject.mfFontHeight = lfFontHeight;
+                    mTextObject.mTextColour = maAboveCarObjectLayouts[leActiveRaceCarIndex].mColour;
+                    mTextObject.mv2TopLeft.Set(lv4RenderingRect[0], lv4RenderingRect[1]);
+                    mTextObject.mv2BottomRight.Set(lv4RenderingRect[2], lv4RenderingRect[3]);
+                    mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
+                    mTextObject.SetStringWidth(mTextObject.mpFont->GetStringWidth(mTextObject.GetText()));
+                    mpTextRenderer->RenderString(lpIm3dRenderBuffer, mTextObject);
+                    lv4RenderingRect[1] -= lfFontHeight;
+                    lv4RenderingRect[3] -= lfFontHeight;
+                }
+
+                CGS_ASSERT_AT(lpStaticLayout->maaGamertags[lpStaticLayout->GetGamertagBufferIndexLastFrame()][leActiveRaceCarIndex].GetPlayerName(),
+                              "lpStaticLayout->maaGamertags[lpStaticLayout->GetGamertagBufferIndexLastFrame()][leActiveRaceCarIndex].GetPlayerName()",
+                              CGS_ARTIST_FILE, 809);
+                mTextObject.SetText(reinterpret_cast<const CgsResource::CgsUtf8*>(
+                    lpStaticLayout->maaGamertags[lpStaticLayout->GetGamertagBufferIndexLastFrame()][leActiveRaceCarIndex].GetPlayerName()));
+                mTextObject.mfFontHeight = lfFontHeight;
+                mTextObject.mTextColour = maAboveCarObjectLayouts[leActiveRaceCarIndex].mColour;
+                mTextObject.mv2TopLeft.Set(lv4RenderingRect[0], lv4RenderingRect[1]);
+                mTextObject.mv2BottomRight.Set(lv4RenderingRect[2], lv4RenderingRect[3]);
+                mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
+                mTextObject.SetStringWidth(mTextObject.mpFont->GetStringWidth(mTextObject.GetText()));
+                mpTextRenderer->RenderString(lpIm3dRenderBuffer, mTextObject);
+            }
         }
-        const CgsResource::CgsUtf8* lpName = reinterpret_cast<const CgsResource::CgsUtf8*>(
-            lpLayout->maaGamertags[lpLayout->GetGamertagBufferIndexLastFrame()][liIndex].GetPlayerName());
-        CGS_ASSERT_AT(lpName, "lpStaticLayout->maaGamertags[lpStaticLayout->GetGamertagBufferIndexLastFrame()][leActiveRaceCarIndex].GetPlayerName()", CGS_ARTIST_FILE, 809);
-        SetAboveCarText(mTextObject, lpName, lfHeight, lfBottom, lrRecord.mColour,
-            mTextObject.mpFont->GetStringWidth(lpName));
-        mpTextRenderer->RenderString(lpBuffer, mTextObject);
     }
 }
 

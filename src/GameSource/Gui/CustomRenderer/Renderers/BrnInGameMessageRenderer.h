@@ -142,7 +142,7 @@ namespace BrnGui
         virtual void RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType);   // 0x82468170
         virtual void Update();                                                      // 0x82446F30
         virtual CgsID GetID() const;                                                // 0x82446F58
-        virtual void RenderComponent(CgsGui::ImRendererSet* lpRendererSet);         // 0x82469C68
+        virtual void RenderComponent(CgsGui::ImRendererSet* lpImRenderers);         // 0x82469C68
 
         // The component vtable @0x820CF950 (read from the image): slot 8 (GetRenderLayer)
         // is the ICF'd `return 2` body -- the ticker draws in LAYER 2, over the movie --
@@ -195,6 +195,14 @@ namespace BrnGui
         static const char KAC_RECONNECT_CONTROLLER_STRING[24];   // ARTIST 0x82054FE0
         static const char* KPAC_BREAKINGNEWS_MESSAGES_IDS[4];    // ARTIST 0x82F2584C (.data: reloaded at each use)
         static const s32 KI_NUM_BREAKINGNEWS_MESSAGES = 4;       // DWARF :143
+        static const char* KPAC_ROADRULES_INTERVAL_MESSAGES_IDS[3];             // ARTIST 0x82F2585C
+        static const s32 KI_NUM_ROADRULES_INTERVAL_MESSAGES = 3;                // DWARF
+        static const s32 KI_NUM_ROADRULES_BETWEEN_INTERVAL_MESSAGES = 10;       // DWARF
+        static const char KAC_AUDIO_TRIGGER_LABEL[11];           // ARTIST 0x82055008
+        static const f32 K_MESSAGE_DELAY_TIME;                   // DWARF
+        static const f32 K_BACKGROUND_MAX_ALPHA;                 // DWARF, ARTIST 0x82054F28 (128.0f)
+        static const f32 K_MESSAGE_MAX_ALPHA;                    // DWARF, ARTIST 0x82054F2C (255.0f)
+        static const f32 K_MESSAGE_SCROLL_SPEED[8];              // DWARF, ARTIST 0x82054F40
         static const f32 K_MESSAGE_HEIGHT;                       // DWARF BrnInGameMessageRenderer.cpp:52, ARTIST 0x82054F38 (44.0f)
         static const f32 K_MESSAGE_START_POS_X;                  // DWARF BrnInGameMessageRenderer.cpp:54, ARTIST 0x82054F3C (1280.0f)
 
