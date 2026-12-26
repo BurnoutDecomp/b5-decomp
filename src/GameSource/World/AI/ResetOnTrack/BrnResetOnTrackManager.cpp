@@ -597,7 +597,7 @@ namespace
             return false;
         }
 
-        lpAISection = mpAISectionData->GetAISection(luResetSectionIndex);
+        lpAISection = mpAISectionData->GetAISection(lpAICar->GetResetOnTrackSectionIndex());
         lStartPortalPosition = lpAISection->GetPortal(lpAICar->GetResetOnTrackStartPortal())->GetPosition();
         lEndPortalPosition = lpAISection->GetPortal(lpAICar->GetResetOnTrackEndPortal())->GetPosition();
 

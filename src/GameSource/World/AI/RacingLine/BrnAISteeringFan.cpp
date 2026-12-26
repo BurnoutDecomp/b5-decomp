@@ -659,7 +659,10 @@ void SteeringFan::RenderContributor(f32* lfWeighting, rw::RGBA lColour, f32 lfSc
         }
         else
         {
-            lfWeight = (lfScale * lfWeighting[liFanIndex] - lfWorstWeighting) / (lfBestWeighting - lfWorstWeighting);
+            // The load stands alone: ARTIST multiplies with lfScale first (fmsubs f0, f30, f0, f31 at 0x827798F8), the order a value
+            // already in the local gives.
+            lfWeight = lfWeighting[liFanIndex];
+            lfWeight = (lfWeight * lfScale - lfWorstWeighting) / (lfBestWeighting - lfWorstWeighting);
         }
 
         lfWeight = lfWeight * 0.75f + 0.25f;   // 0x820C41FC, 0x82003F40
@@ -1701,13 +1704,13 @@ void SteeringFan::IncludeRouteEdgeIntersection(RacingLineGenerator* lpRacingLine
     {
         mfWeighting[eFan_AvoidEdges][liIndex] = 0.0f;
 
-        const Vector2 lEnd = mTarget[liIndex];
+        Vector2 lEnd;   // :1852, never read: the PS3 line table loads mTarget[liIndex] in the two calls themselves (:1864, :1865)
         s32 liCacheIndex;
 
         for (liCacheIndex = 0; liCacheIndex < liEdgeCount - 1; ++liCacheIndex)
         {
-            const f32 lfZDistanceLeft = FanIntersectsEdge(laLeftEdgeCache, liCacheIndex, mFanOrigin2D, lEnd);
-            const f32 lfZDistanceRight = FanIntersectsEdge(laRightEdgeCache, liCacheIndex, mFanOrigin2D, lEnd);
+            const f32 lfZDistanceLeft = FanIntersectsEdge(laLeftEdgeCache, liCacheIndex, mFanOrigin2D, mTarget[liIndex]);
+            const f32 lfZDistanceRight = FanIntersectsEdge(laRightEdgeCache, liCacheIndex, mFanOrigin2D, mTarget[liIndex]);
 
             f32 lfBestZ;
 
@@ -2105,7 +2108,8 @@ void SteeringFan::IncludeDriveCloseToPlayer(RacingLine* lpRacingLine, AICar* lpC
 
     for (liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
     {
-        const Vector2 lOurCarMotion = mUnitDirection[liFanIndex] * lfOurCarSpeed;
+        Vector2 lOurCarMotion;
+        lOurCarMotion = mUnitDirection[liFanIndex] * lfOurCarSpeed;
 
         lRelativePosition = lOurCarPosition - lpPlayer->mCentre;
 

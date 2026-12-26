@@ -177,20 +177,20 @@ public:
     // ---- inline state predicates (X360 inlines these flag/species reads at every
     // call site; the bodies below assert against them by NAME). ----
     bool IsAlive() const;
-    bool IsPhysical() const { return (mxFlags & E_FLAG_PHYSICAL) != 0; }
+    bool IsPhysical() const;
     // ADDITIVE. The console inlines this read everywhere rather than calling it, but it names
     // the predicate itself: RemoveVehicle @0x8272E370 bakes the assert string
     // "!lpVehicle->IsOrphan()" (BrnTrafficEntityModule.cpp:4270) two instructions after
     // `lbz r11,5(r30) ; rlwinm r11,r11,0,26,26` -- bit 26 counted from the MSB is 1<<5 ==
     // E_FLAG_ORPHAN. Same read gates that function's whole first arm (0x8272E3DC).
     bool IsOrphan() const { return (mxFlags & E_FLAG_ORPHAN) != 0; }
-    bool IsOfTrailerSpecies() const { return (muSpecies & 0xF) == E_SPECIES_TRAILER; }
+    bool IsOfTrailerSpecies() const;
     // DriveTowardsTarget @0x8273E080 / @0x8273E0C4 (`lbz r11,4(this) ; clrlwi r11,r11,28`).
-    bool IsOfStandardSpecies() const { return (muSpecies & 0xF) == E_SPECIES_STANDARD; }
+    bool IsOfStandardSpecies() const;
     // The third member of the same inlined family, same byte read and same nibble mask.
     // Attested by TrafficEntityModule::ProcessNearbyTrafficSceneQueryResults, whose sound leg
     // switches a parked car off the engine/horn path and onto the alarm path on this test.
-    bool IsOfStaticSpecies() const { return (muSpecies & 0xF) == E_SPECIES_STATIC; }
+    bool IsOfStaticSpecies() const;
     // DWARF h:359, header-inline (ReturnPhysicalVehicleToTraffic 0x8273DF18..0x8273DF44).
     bool IsCab() const { return muOtherHalfIndex != KU_INVALID_VEHICLE && !IsOfTrailerSpecies(); }
     // Named by SetHasEntity's baked assert strings (BrnTrafficVehicle.h:979/:980). The console
@@ -851,11 +851,33 @@ inline void Vehicle::DetachArticulation(u32 luVehicle, VehicleSoaData& lSoaData)
     lSoaData.mArticulatedVehicles.UnSetBit(luVehicle);
 }
 
+inline bool Vehicle::IsOfStandardSpecies() const
+{
+    return (muSpecies & 0xF) == E_SPECIES_STANDARD;
+}
+
+inline bool Vehicle::IsOfStaticSpecies() const
+{
+    return (muSpecies & 0xF) == E_SPECIES_STATIC;
+}
+
+inline bool Vehicle::IsOfTrailerSpecies() const
+{
+    return (muSpecies & 0xF) == E_SPECIES_TRAILER;
+}
+
 // h:1122 (the PS3 line table). It stands behind the accessors above: ARTIST emits those only in a later pass (0x8270DC78 on),
 // and the ones below at once (0x82704A70 on).
 inline bool Vehicle::IsAlive() const
 {
     return (mxFlags & E_FLAG_ALIVE) != 0;
+}
+
+// The other predicates stand here too: GetTrailerIndex, GetCabIndex (h:768, h:776) and GetPhysicalPartsIndex (h:1089) come out in the later
+// pass (0x8270E468, 0x8270E4C8, 0x8270F928), IsCrashing and its neighbours (h:1183 on) in the first.
+inline bool Vehicle::IsPhysical() const
+{
+    return (mxFlags & E_FLAG_PHYSICAL) != 0;
 }
 
 inline bool Vehicle::IsCrashing() const

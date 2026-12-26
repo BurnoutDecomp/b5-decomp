@@ -70,20 +70,12 @@ public:
     static void _AssertLayout();   // never called; body in the .cpp
 
     // Predicates the asm inlines into the assert preconditions above.
-    bool IsAlive() const { return (mxFlags & E_FLAG_ALIVE) != 0; }
-    bool IsDying() const { return (mxFlags & E_FLAG_DYING) != 0; }
-    bool IsZombie() const { return (mxFlags & E_FLAG_ZOMBIE) != 0; }
-    bool IsDivorced() const { return (mxFlags & E_FLAG_DIVORCED) != 0; }   // DWARF h:42
-    bool ShouldBeRemoved() const { return (mxFlags & E_FLAG_SHOULD_BE_REMOVED) != 0; }
+    bool IsAlive() const;
+    bool IsDying() const;
+    bool IsZombie() const;
+    bool IsDivorced() const;   // DWARF h:42
+    bool ShouldBeRemoved() const;
 };
-
-// ARTIST 0x82721D90..0x82721DCC: the assert names this header's line 170, then the flags keep 0x8C and gain E_FLAG_DYING.
-inline void StaticTrafficParam::SetDyingState()
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 170);
-    mxFlags &= ~(E_FLAG_ALIVE | E_FLAG_DYING | E_FLAG_SHOULD_BE_REMOVED | E_FLAG_ZOMBIE | E_FLAG_DIVORCED);
-    mxFlags |= E_FLAG_DYING;
-}
 
 // Header-inline accessors (DWARF BrnTrafficStaticParam.h:107 GetHull, :114 GetIndexInHull,
 // :121 GetVehicleType; ARTIST's asserts name those lines and this header's path).
@@ -110,6 +102,33 @@ inline u8 StaticTrafficParam::GetVehicleType() const
 namespace BrnTraffic
 {
 
+// Lines 129..160 of the header (the PS3 line table has IsAlive on 129 and IsZombie on 141): behind the three accessors above, which ARTIST
+// therefore emits a pass later (0x82713D78, 0x82713DD8), and before the setters below, which it emits at once (0x82706BA8..0x82706D88).
+inline bool StaticTrafficParam::IsAlive() const
+{
+    return (mxFlags & E_FLAG_ALIVE) != 0;
+}
+
+inline bool StaticTrafficParam::IsDying() const
+{
+    return (mxFlags & E_FLAG_DYING) != 0;
+}
+
+inline bool StaticTrafficParam::ShouldBeRemoved() const
+{
+    return (mxFlags & E_FLAG_SHOULD_BE_REMOVED) != 0;
+}
+
+inline bool StaticTrafficParam::IsZombie() const
+{
+    return (mxFlags & E_FLAG_ZOMBIE) != 0;
+}
+
+inline bool StaticTrafficParam::IsDivorced() const
+{
+    return (mxFlags & E_FLAG_DIVORCED) != 0;
+}
+
 // @ 0x82706BA8 - clear the dying bit. Asserts IsDying() then !IsAlive() (asm order), then
 // mxFlags &= ~0x02 (andi. r11,r11,0xFD).
 inline void StaticTrafficParam::ClearDying()
@@ -119,6 +138,14 @@ inline void StaticTrafficParam::ClearDying()
     CGS_ASSERT_AT(!IsAlive(),
         "!IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 162 /* ARTIST 0x82706C0C */);
     mxFlags &= static_cast<u8>(~E_FLAG_DYING);
+}
+
+// ARTIST 0x82721D90..0x82721DCC: the assert names this header's line 170, then the flags keep 0x8C and gain E_FLAG_DYING.
+inline void StaticTrafficParam::SetDyingState()
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 170);
+    mxFlags &= ~(E_FLAG_ALIVE | E_FLAG_DYING | E_FLAG_SHOULD_BE_REMOVED | E_FLAG_ZOMBIE | E_FLAG_DIVORCED);
+    mxFlags |= E_FLAG_DYING;
 }
 
 // @ 0x82706C48 - set the zombie bit. Asserts IsAlive() then !ShouldBeRemoved() (asm

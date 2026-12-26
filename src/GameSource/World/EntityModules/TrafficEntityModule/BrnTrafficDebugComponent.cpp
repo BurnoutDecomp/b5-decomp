@@ -1003,8 +1003,10 @@ void DebugComponent::DrawSplitters(CgsDev::Debug3DImmediateRender* lpDisplay) co
             {
                 lpNextHull = mpModule->GetHull(lpSection->mauForwardHulls[1]);
                 lpNextSection = lpNextHull->GetSection(lpSection->mauForwardSections[1]);
-                lNextSegmentPos = (lpNextHull->mpaRungs[lpNextSection->muRungOffset].GetCentrePos()
-                                   + lpNextHull->mpaRungs[lpNextSection->muRungOffset + 1].GetCentrePos()) * 0.5f;
+                // The two rung pointers serve again (PS3 :1565, :1566).
+                lpEndRung = &lpNextHull->mpaRungs[lpNextSection->muRungOffset];
+                lpPreEndRung = &lpNextHull->mpaRungs[lpNextSection->muRungOffset + 1];
+                lNextSegmentPos = (lpEndRung->GetCentrePos() + lpPreEndRung->GetCentrePos()) * 0.5f;
                 lpDisplay->DrawArrow(lLastSegmentPos + lBias, lNextSegmentPos + lBias, rw::RGBA(255, 0, 0, 255));
             }
 
@@ -1012,8 +1014,10 @@ void DebugComponent::DrawSplitters(CgsDev::Debug3DImmediateRender* lpDisplay) co
             {
                 lpNextHull = mpModule->GetHull(lpSection->mauForwardHulls[0]);
                 lpNextSection = lpNextHull->GetSection(lpSection->mauForwardSections[0]);
-                lNextSegmentPos = (lpNextHull->mpaRungs[lpNextSection->muRungOffset].GetCentrePos()
-                                   + lpNextHull->mpaRungs[lpNextSection->muRungOffset + 1].GetCentrePos()) * 0.5f;
+                // The two rung pointers serve again (PS3 :1565, :1566).
+                lpEndRung = &lpNextHull->mpaRungs[lpNextSection->muRungOffset];
+                lpPreEndRung = &lpNextHull->mpaRungs[lpNextSection->muRungOffset + 1];
+                lNextSegmentPos = (lpEndRung->GetCentrePos() + lpPreEndRung->GetCentrePos()) * 0.5f;
                 lpDisplay->DrawArrow(lLastSegmentPos + lBias, lNextSegmentPos + lBias, rw::RGBA(255, 255, 255, 255));
             }
 
@@ -1021,8 +1025,10 @@ void DebugComponent::DrawSplitters(CgsDev::Debug3DImmediateRender* lpDisplay) co
             {
                 lpNextHull = mpModule->GetHull(lpSection->mauForwardHulls[2]);
                 lpNextSection = lpNextHull->GetSection(lpSection->mauForwardSections[2]);
-                lNextSegmentPos = (lpNextHull->mpaRungs[lpNextSection->muRungOffset].GetCentrePos()
-                                   + lpNextHull->mpaRungs[lpNextSection->muRungOffset + 1].GetCentrePos()) * 0.5f;
+                // The two rung pointers serve again (PS3 :1565, :1566).
+                lpEndRung = &lpNextHull->mpaRungs[lpNextSection->muRungOffset];
+                lpPreEndRung = &lpNextHull->mpaRungs[lpNextSection->muRungOffset + 1];
+                lNextSegmentPos = (lpEndRung->GetCentrePos() + lpPreEndRung->GetCentrePos()) * 0.5f;
                 lpDisplay->DrawArrow(lLastSegmentPos + lBias, lNextSegmentPos + lBias, rw::RGBA(0, 255, 0, 255));
             }
         }

@@ -5350,9 +5350,7 @@ void TrafficEntityModule::CreateNewVehicleEntities(BrnTrafficIO::OutputBuffer_Pr
             f32 lfRadius = rw::math::vpu::Magnitude(lpVehicleTypeRuntime->GetBBoxHalfSize());
 
             Matrix44Affine lTransform = GetVehicleTransform(luVehicle);
-            Matrix44Affine lTranslate;
-            lTranslate.SetIdentity();
-            lTranslate.SetW(lpVehicleTypeRuntime->GetBBoxOffset());
+            Matrix44Affine lTranslate = rw::math::vpu::Matrix44AffineFromTranslation(lpVehicleTypeRuntime->GetBBoxOffset());
 
             lpOutput->GetSceneInputInterface()->AddEntity(MakeTrafficEntityId(luVehicle),
                                                           KU_TRAFFIC_SCENE_ENTITY_TYPE_FLAG,
@@ -5774,6 +5772,7 @@ void TrafficEntityModule::GenerateCrashedVehicleEvents(
     {
         const TrafficCrashInfo*   lpCrashInfo = &maNewCrashedVehicles[luCrashedVehicle];
         CgsSceneManager::EntityId lVictimId   = lpCrashInfo->mVictimId;
+        CgsSceneManager::EntityId lCauserId   = lpCrashInfo->mCauserId;
 
         // PostPhysics' GenerateVehicleCrashedEvents has told the crash module by the time PreScene runs.
         CGS_ASSERT_STREAM_AT(!lpCrashInfo->mbNeedsToBeSentToCrashModule,
@@ -9240,7 +9239,23 @@ void TrafficEntityModule::SpawnShowtimeTraffic()
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::FillNewHull(u32 luHullIndex)
 {
-    const Hull* lpHull = GetHull(luHullIndex);
+    u32                luSection;
+    f32                lfTimeToDrive;
+    f32                lfSecondsPerVehicle;
+    f32                lfVehiclesToSpawn;
+    f32                lfVehiclesLeftToSpawn;
+    u32                luVehiclesToSpawn;
+    f32                lfNumSegments;
+    f32                lfDistancePerParam;
+    f32                lfParamAlong;
+    f32                lfMaxParamJitter;
+    f32                lfJitteredParam;
+    f32                lfVehiclesPerMinute;
+    const Section*     lpSection;
+    const SectionFlow* lpFlowData;
+    const Hull*        lpHull;
+
+    lpHull = GetHull(luHullIndex);
 
     if (mfTrafficAmountScale == 0.0f)
     {
@@ -9248,37 +9263,37 @@ void TrafficEntityModule::FillNewHull(u32 luHullIndex)
     }
 
     // A random fraction of a car to start with, so a hull does not emit its whole row in lockstep.
-    f32 lfVehiclesToSpawn = mRand.RandomFloat() * 0.99f;   // 0x820224B0
-    for (u32 luSection = 0; luSection < lpHull->muNumSections; ++luSection)
+    lfVehiclesToSpawn = mRand.RandomFloat() * 0.99f;   // 0x820224B0
+    for (luSection = 0; luSection < lpHull->muNumSections; ++luSection)
     {
-        const Section*     lpSection  = lpHull->GetSection(luSection);
-        const SectionFlow* lpFlowData = lpHull->GetFlowData(luSection);
+        lpSection  = lpHull->GetSection(luSection);
+        lpFlowData = lpHull->GetFlowData(luSection);
         if (lpFlowData->muVehiclesPerMinute == 0)
         {
             continue;
         }
 
-        const f32 lfNumSegments = static_cast<f32>(lpSection->GetNumSegments());
-        const f32 lfTimeToDrive = lpSection->mfLength / lpSection->mfSpeed;
-        const f32 lfVehiclesPerMinute = CalcModifiedDensity(lpFlowData->muVehiclesPerMinute);
+        lfNumSegments = static_cast<f32>(lpSection->GetNumSegments());
+        lfTimeToDrive = lpSection->mfLength / lpSection->mfSpeed;
+        lfVehiclesPerMinute = CalcModifiedDensity(lpFlowData->muVehiclesPerMinute);
         CGS_ASSERT_AT(lfVehiclesPerMinute > 0.0f, "lfVehiclesPerMinute > 0.0f", CGS_ARTIST_FILE, 8644);
-        const f32 lfSecondsPerVehicle = KF_SECONDS_PER_MINUTE / lfVehiclesPerMinute;
+        lfSecondsPerVehicle = KF_SECONDS_PER_MINUTE / lfVehiclesPerMinute;
 
         // The fraction left over from one section goes into the next.
         lfVehiclesToSpawn += lfTimeToDrive / lfSecondsPerVehicle;
-        const f32 lfVehiclesLeftToSpawn = lfVehiclesToSpawn - rw::math::fpu::Floor(lfVehiclesToSpawn);
+        lfVehiclesLeftToSpawn = lfVehiclesToSpawn - rw::math::fpu::Floor(lfVehiclesToSpawn);
         lfVehiclesToSpawn = rw::math::fpu::Floor(lfVehiclesToSpawn);
 
-        const f32 lfDistancePerParam = lpSection->mfLength / lfVehiclesToSpawn;
-        const f32 lfMaxParamJitter   = lfDistancePerParam * KF_FILL_RANDOM_JITTER_AMOUNT;
-        f32 lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
+        lfDistancePerParam = lpSection->mfLength / lfVehiclesToSpawn;
+        lfMaxParamJitter   = lfDistancePerParam * KF_FILL_RANDOM_JITTER_AMOUNT;
+        lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
                                0.0f, lfDistancePerParam * lfVehiclesLeftToSpawn, lpHull->GetRungLengthsForSection(luSection));
 
-        u32 luVehiclesToSpawn = static_cast<u32>(lfVehiclesToSpawn);
+        luVehiclesToSpawn = static_cast<u32>(lfVehiclesToSpawn);
         while (luVehiclesToSpawn > 0)
         {
             const f32 lfParamJitter   = mRand.RandomFloat() * lfMaxParamJitter;
-            const f32 lfJitteredParam = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
+            lfJitteredParam = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
                                             lfParamAlong, lfParamJitter, lpHull->GetRungLengthsForSection(luSection));
 
             const u16 luVehicleType = PickVehicleToSpawn(lpFlowData->muFlowTypeId);
@@ -10521,6 +10536,9 @@ void TrafficEntityModule::UpdateParams_DoTimeSlicedLogic(
                     lpActiveRaceCarInterface->GetRaceCarState(leActiveRaceCarIndex);
 
                 PhysicalVehicleInfo lInfo;
+                // ARTIST builds the position on a zero vector (vspltisw v0, 0 at 0x82744190, spliced into w at 0x827441A4) before the
+                // importance goes in; the PS3 lines leave room for the statement between lInfo (:9802) and SetVector3 (:9805).
+                lInfo.mPositionAndImportance.SetZero();
                 lInfo.mPositionAndImportance.SetVector3(lpRaceCarState->mTransform.Pos());
                 if (!lpActiveRaceCarInterface->IsRaceCarPlayer(leActiveRaceCarIndex))
                 {
@@ -10548,6 +10566,7 @@ void TrafficEntityModule::UpdateParams_DoTimeSlicedLogic(
             const Matrix44Affine lVehicleTransform = GetVehicleTransform(luVehicle);
 
             PhysicalVehicleInfo lInfo;
+            lInfo.mPositionAndImportance.SetZero();   // as above: vspltisw128 v126, 0 at 0x827443A8, spliced at 0x8274450C
             lInfo.mPositionAndImportance.SetVector3(lVehicleTransform.Pos());
             lInfo.mPositionAndImportance.SetPlus(rw::math::vpu::GetVecFloat_One());
             lInfo.mLinearVelocity = lpVehicle->GetLinearVelocity();
@@ -11450,9 +11469,11 @@ f32 TrafficEntityModule::UpdateParams_CalcAcceleration(
         const CgsContainers::FastBitArray<KU_PARAM_MAX_PARAMS>& lVehicles_Alive_And_Physical) const
 {
     f32 lfAcceleration;
-    f32 lfSectionSpeed     = mfSpeedMultiplier * lpSection->mfSpeed;   // +0x72880 * section+0x24
+    f32 lfSectionSpeed;
     f32 lfTargetSpeedScale = 1.0f;
     f32 lfMaxSpeed         = 500.0f;   // 0x8200A034
+
+    lfSectionSpeed = mfSpeedMultiplier * lpSection->mfSpeed;   // +0x72880 * section+0x24
 
     if (AllowDivergentBehaviour())
     {
@@ -11465,14 +11486,12 @@ f32 TrafficEntityModule::UpdateParams_CalcAcceleration(
             const VecFloat lfDot  = rw::math::vpu::Dot(lDir, lpParamTransform->GetDirection());
 
             // The traffic towards the player is the faster, and the traffic near the player the slower.
-            const VecFloat lfDirSpeed = KF_CALCACCEL_SHOWTIME_MIN_SPEED_SCALE
-                + (KF_CALCACCEL_SHOWTIME_MAX_SPEED_SCALE - KF_CALCACCEL_SHOWTIME_MIN_SPEED_SCALE)
-                  * ((lfDot + rw::math::vpu::GetVecFloat_One()) * rw::math::vpu::GetVecFloat_Half());
+            const VecFloat lfDirSpeed = rw::math::vpu::Lerp(KF_CALCACCEL_SHOWTIME_MIN_SPEED_SCALE, KF_CALCACCEL_SHOWTIME_MAX_SPEED_SCALE,
+                                                            (lfDot + rw::math::vpu::GetVecFloat_One()) * rw::math::vpu::GetVecFloat_Half());
 
             const VecFloat lfDistScale = rw::math::vpu::Clamp(lfDist * KF_CALCACCEL_SHOWTIME_DIST_TO_SLOW_RECIP,
                                                               rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
-            const VecFloat lfDistSpeed = KF_CALCACCEL_SHOWTIME_MIN_NEAR_SPEED_SCALE
-                + (rw::math::vpu::GetVecFloat_One() - KF_CALCACCEL_SHOWTIME_MIN_NEAR_SPEED_SCALE) * lfDistScale;
+            const VecFloat lfDistSpeed = rw::math::vpu::Lerp(KF_CALCACCEL_SHOWTIME_MIN_NEAR_SPEED_SCALE, rw::math::vpu::GetVecFloat_One(), lfDistScale);
 
             lfMaxSpeed = rw::math::vpu::Min(lfDirSpeed, lfDistSpeed) * lfSectionSpeed;
         }
@@ -11484,13 +11503,13 @@ f32 TrafficEntityModule::UpdateParams_CalcAcceleration(
                 const ParamTransform* lpParamTransform = GetParamTransform(luParam);
                 const Vector3 lDiff = GetVehicleTransform(luParam).Pos() - lpParamTransform->GetLerpedPos();
                 // PS3 has no such ramp, so no build names these two. ARTIST divides before it tests the distance (0x82717634..0x82717650).
-                const f32 lfDist  = rw::math::vpu::Dot(lDiff, lpParamTransform->GetDirection());
-                const f32 lfScale = (lfDist - KF_CALCACCEL_MIN_MULT_SPEED_DIST)
+                const f32 lfSignedDist = rw::math::vpu::Dot(lDiff, lpParamTransform->GetDirection());
+                const f32 lfScaledDist = (lfSignedDist - KF_CALCACCEL_MIN_MULT_SPEED_DIST)
                                   / (KF_CALCACCEL_MAX_MULT_SPEED_DIST - KF_CALCACCEL_MIN_MULT_SPEED_DIST);
 
-                if (lfDist <= KF_CALCACCEL_MIN_DIST_FOR_NO_SCALE || lfDist >= 0.0f)
+                if (lfSignedDist <= KF_CALCACCEL_MIN_DIST_FOR_NO_SCALE || lfSignedDist >= 0.0f)
                 {
-                    lfTargetSpeedScale = rw::math::fpu::Clamp(lfScale, KF_CALCACCEL_MIN_MULT, KF_CALCACCEL_MAX_MULT);
+                    lfTargetSpeedScale = rw::math::fpu::Clamp(lfScaledDist, KF_CALCACCEL_MIN_MULT, KF_CALCACCEL_MAX_MULT);
                 }
 
                 lfMaxSpeed = KF_CALCACCEL_MAX_SCALED_SPEED;
@@ -11502,9 +11521,9 @@ f32 TrafficEntityModule::UpdateParams_CalcAcceleration(
     {
         case Param::KI_BEHAVIOUR_NORMAL:
         {
-            lfSectionSpeed *= lfTargetSpeedScale;
-            lfSectionSpeed = rw::math::fpu::Clamp(lfSectionSpeed, 0.0f, lfMaxSpeed);
-            lfAcceleration = rw::math::fpu::Clamp(lfSectionSpeed - lpParam->mfSpeed,
+            lfSectionSpeed = rw::math::fpu::Clamp(lfSectionSpeed * lfTargetSpeedScale, 0.0f, lfMaxSpeed);
+            lfAcceleration = lfSectionSpeed - lpParam->mfSpeed;
+            lfAcceleration = rw::math::fpu::Clamp(lfAcceleration,
                                                   mTweakValues.GetMinNormalAcceleration(), mTweakValues.GetMaxNormalAcceleration());
             break;
         }
@@ -11529,8 +11548,9 @@ f32 TrafficEntityModule::UpdateParams_CalcAcceleration(
 
             if (lpParam->mfStopDist >= mTweakValues.GetMinStopDist())
             {
-                lfSectionSpeed = rw::math::fpu::Clamp(lpParam->mfTargetSpeed * lfTargetSpeedScale, 0.0f, lfMaxSpeed);
-                lfAcceleration = rw::math::fpu::Clamp((lfSectionSpeed * lfSectionSpeed - lpParam->mfSpeed * lpParam->mfSpeed)
+                const f32 lfTarget  = rw::math::fpu::Clamp(lpParam->mfTargetSpeed * lfTargetSpeedScale, 0.0f, lfMaxSpeed);
+                const f32 lfCurrent = lpParam->mfSpeed;
+                lfAcceleration = rw::math::fpu::Clamp((lfTarget * lfTarget - lfCurrent * lfCurrent)
                                                           / (2.0f * lpParam->mfStopDist),
                                                       mTweakValues.GetMinAcceleration(), mTweakValues.GetMaxAcceleration());
             }
@@ -15935,7 +15955,8 @@ void TrafficEntityModule::DriveTowardsTarget(u32 luVehicle, bool lbAllowRecovery
 
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lpVehicle->GetTargetPos()), "IsValid( lpVehicle->GetTargetPos() )", CGS_ARTIST_FILE, 16618);
 
-    Vector3 lTargetPos = lpVehicle->GetTargetPos();
+    Vector3 lTargetPos;
+    lTargetPos = lpVehicle->GetTargetPos();
     Vector3 lVehiclePos = GetVehicleTransform(luVehicle).Pos();
     Vector3 lMoveVector = lTargetPos - lVehiclePos;
     Vector3 lMoveDir;
@@ -16485,9 +16506,9 @@ void TrafficEntityModule::CrashVehicleForSympatheticCrashState(
 
         // Vehicle::GetVehicleType (BrnTrafficVehicle.h:786) carries the IsAlive tripwire itself:
         // ARTIST has ONE such assert (0x8273F07C li r5,0x312), not a copy of it before the call.
-        const Vehicle* lpVehicle = GetVehicle(luVehicle);
+        const u8 lu8VehicleType = GetVehicle(luVehicle)->GetVehicleType();
 
-        return GetVehicleTypeRuntime(lpVehicle->GetVehicleType())->GetAttribKey();
+        return GetVehicleTypeRuntime(lu8VehicleType)->GetAttribKey();
     }
 
 // ============================================================================
@@ -16830,7 +16851,8 @@ void TrafficEntityModule::UpdateJunctionFUP()
         TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
         CGS_ASSERT_AT(lpPhysInfo, "lpPhysInfo", CGS_ARTIST_FILE, 17457);
 
-        const Matrix44Affine lVehicleTransform = GetVehicleTransform(luVehicle);
+        Matrix44Affine lVehicleTransform;
+        lVehicleTransform = GetVehicleTransform(luVehicle);
         const Vector3  lVehiclePosition = lVehicleTransform.Pos();
         const Vector3  lVehicleToCentre = mAveragePhysicalCentre - lVehiclePosition;
         const VecFloat lfDistanceFromCentreSq = rw::math::vpu::Dot(lVehicleToCentre, lVehicleToCentre);

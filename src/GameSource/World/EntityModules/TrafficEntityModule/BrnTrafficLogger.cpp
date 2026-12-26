@@ -154,7 +154,7 @@ namespace BrnTraffic
                 // The deterministic position goes in as (x, y, z, 0); the direction/acceleration
                 // quad is copied whole.
                 const ParamTransform* lpTransform = &lpModule->maParamTransforms[luParam];
-                lpData->mPos = Vector4(lpTransform->mPos[0], lpTransform->mPos[1], lpTransform->mPos[2], rw::math::vpu::GetVecFloat_Zero());
+                lpData->mPos.Set(lpTransform->mPos[0], lpTransform->mPos[1], lpTransform->mPos[2], rw::math::vpu::GetVecFloat_Zero());
                 lpData->mDirAndAccel = lpTransform->mDirAndAccel;
             }
             else

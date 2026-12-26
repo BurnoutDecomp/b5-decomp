@@ -103,6 +103,14 @@ namespace vpu
         return IsZero(a - b, tolerance);
     }
 
+    // DWARF _compile/BrnTrafficUnity2.cpp:2078 `IsSimilar<VectorAxisW>(VecFloatRef<VectorAxisW>, VecFloat, VecFloat)`: the lane is read
+    // after the tolerance and the second value were built (ARTIST DebugComponent::DrawAxle 0x8275BD00..0x8275BD1C).
+    template<VectorAxis INDEX>
+    inline bool IsSimilar(VecFloatRef<INDEX> a, VecFloat::InParam b, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::SMALL_FLOAT))
+    {
+        return IsZero(VecFloat(a) - b, tolerance);
+    }
+
     // DWARF _compile/CgsGraphicsUnity.cpp:703 `IsSimilar(VecFloatRefIndex, const float &, VecFloat)`: the element minus the float,
     // then IsZero. ARTIST Camera::GetViewProjectionMatrixModified 0x827EC8A8..0x827EC910, once per assert.
     inline bool IsSimilar(VecFloatRefIndex::InParam a, const float& b, VecFloat::InParam epsilon = VecFloat(::rw::math::fpu::SMALL_FLOAT))

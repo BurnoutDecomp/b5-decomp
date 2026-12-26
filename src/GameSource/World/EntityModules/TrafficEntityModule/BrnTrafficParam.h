@@ -280,13 +280,13 @@ public:
     bool ShouldBeIndicatingRight() const;
 
     // Helpers the asm inlines into the above (state predicates).
-    bool IsAlive() const { return (mxFlags & E_FLAG_ALIVE) != 0; }
+    bool IsAlive() const;
     void SetNeedsNewPlan();   // DWARF h:389, header-inline (body below)
     void ClearNeedsNewPlan();   // DWARF, header-inline (body below)
     bool NeedsNewPlan() const;   // DWARF, header-inline (body below)
     // DWARF BrnTrafficParam.h UpdatePreUpdateLocation (body h:722/:723): where this param started the frame.
     void UpdatePreUpdateLocation() { muStartSectionIndex = muSectionIndex; muStartHullIndex = muHullIndex; }
-    bool IsDying() const { return (mxFlags & E_FLAG_DYING) != 0; }
+    bool IsDying() const;
     // DWARF spells the three reads of the history bits WasBornThisFrame, HasDied and HasChangedSection.
     bool WasBornThisFrame() const { return (mxEffectAndHistoryState & E_HISTORY_BORN) != 0; }
     bool HasChangedSection() const { return (mxEffectAndHistoryState & E_HISTORY_CHANGED_SECTION) != 0; }
@@ -294,12 +294,12 @@ public:
     // DWARF BrnTrafficParam.h ClearHistoryState (body h:910): drops the born / died / changed-section bits
     // (UpdateParams_UpdateLinkedList 0x82739914 `andi. r11,r11,0xF1`).
     void ClearHistoryState() { mxEffectAndHistoryState &= ~(E_HISTORY_BORN | E_HISTORY_DIED | E_HISTORY_CHANGED_SECTION); }
-    bool IsInPurgatory() const { return (mxFlags & E_FLAG_IN_PURGATORY) != 0; }
+    bool IsInPurgatory() const;
     // Attested by TrafficEntityModule::IsVehiclesParamAZombie @0x82715D70, whose
     // STANDARD-species arm is `(*(GetParam(luVehicle) + 64) >> 5) & 1`: offset 0x40 is
     // mxFlags and bit 5 is E_FLAG_ZOMBIE.
-    bool IsZombie() const { return (mxFlags & E_FLAG_ZOMBIE) != 0; }
-    bool IsDivorced() const { return (mxFlags & E_FLAG_DIVORCED) != 0; }
+    bool IsZombie() const;
+    bool IsDivorced() const;
     // DWARF h:306 / h:309, read by KillParam's assert (0x82722108, 0x82722130).
     u32 DEBUG_GetFlags() const { return mxFlags; }
     u32 DEBUG_GetEffectHistory() const { return mxEffectAndHistoryState; }
@@ -308,7 +308,7 @@ public:
     // GenerateCrashedVehicleEvents @0x82720318 tests this bit inline
     // (`rlwinm r10, r11, 0, 27, 27` on the +0x40 flag byte == 0x10) alongside IsAlive /
     // IsDying / IsZombie, and nothing in the tree could read it.
-    bool ShouldBeRemoved() const { return (mxFlags & E_FLAG_SHOULD_BE_REMOVED) != 0; }
+    bool ShouldBeRemoved() const;
 };
 
 // BrnTraffic::ParamTransform -- the per-vehicle orientation/position transform block.
@@ -393,52 +393,11 @@ struct ParamNeedToSlowData
         mfStopDist      = rw::math::fpu::MAX_FLOAT;
         mfTargetSpeed   = rw::math::fpu::MAX_FLOAT;
     }
-    void Clear()         // :456, inlined in UpdateParams_DoTimeSlicedLogic (0x82744950..0x82744964)
-    {
-        muParamInFront  = static_cast<u16>(KU_INVALID_PARAM);
-        miBehaviour     = -1;
-        mfNextParamDist = FLT_MAX;
-        mfTargetSpeed   = FLT_MAX;
-        mfStopDist      = FLT_MAX;
-    }
+    // :456. The PS3 line table gives it Construct's lines (h:1256..:1261), and ARTIST the same stores in the same order, each iteration
+    // loading MAX_FLOAT again (0x82744950..0x82744964).
+    void Clear() { Construct(); }
 };
 
-// @0x827134C0, header-inline (assert line 813): ARTIST expands it in NukeTrafficJams (0x827361BC..0x827361F8) and calls
-// the copy in RemoveVehicle (0x8272E5D8).
-inline void Param::SetShouldBeRemoved()
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 813);
-    mxFlags |= E_FLAG_SHOULD_BE_REMOVED;
-}
-
-// ARTIST UpdateParams inlines it with its IsAlive assert on line 1062 (0x82744DA8..0x82744DC4).
-inline bool Param::NeedsNewPlan() const
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 1062);
-    return (mxEffectAndHistoryState & E_HISTORY_NEEDS_NEW_PLAN) != 0;
-}
-
-// DWARF h:389; ARTIST inlines it with its IsAlive assert on the header's line 1092 (li r5, 0x444 at
-// TrafficEntityModule::EatParamsNextPlan 0x82708878, path string 0x820BB000).
-inline void Param::SetNeedsNewPlan()
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 1092);
-    mxEffectAndHistoryState |= E_HISTORY_NEEDS_NEW_PLAN;
-}
-
-// @0x82713C68. Header-inline: UpdateParams_IncrementParam carries its IsAlive assert, line 893 (0x8273937C..0x827393CC).
-inline void Param::SetChangedSection()
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 893);
-    mxEffectAndHistoryState |= E_HISTORY_CHANGED_SECTION;
-}
-
-// ARTIST inlines it in UpdateParams_UpdatePlan with its IsAlive assert on line 1077 (0x827383A4..0x827383D4).
-inline void Param::ClearNeedsNewPlan()
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 1077);
-    mxEffectAndHistoryState &= ~E_HISTORY_NEEDS_NEW_PLAN;
-}
 }
 
 
@@ -481,106 +440,6 @@ inline bool Param::IsQueueing() const
         return false;
     }
     return true;
-}
-
-// 0x82706AC8 — append (segment, hull) to the history ring unless it duplicates the last.
-inline void Param::PushHistory(u32 luSegmentIndex, u32 luHullIndex)
-{
-    CGS_ASSERT_AT(muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER,
-        "muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER",
-            CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 740 /* ARTIST 0x82706AF4 */);
-
-
-    const u32 luLastEntry =
-        (muNextHistoryToWrite + KU_PARAM_NUM_SEGMENTS_TO_REMEMBER - 1) % KU_PARAM_NUM_SEGMENTS_TO_REMEMBER;
-
-    if (luSegmentIndex != mauHistorySegments[luLastEntry] ||
-        luHullIndex != mauHistoryHulls[luLastEntry])
-    {
-        mauHistorySegments[muNextHistoryToWrite] = static_cast<u16>(luSegmentIndex);
-        mauHistoryHulls[muNextHistoryToWrite] = static_cast<u16>(luHullIndex);
-        muNextHistoryToWrite =
-            static_cast<u8>((muNextHistoryToWrite + 1) % KU_PARAM_NUM_SEGMENTS_TO_REMEMBER);
-    }
-}
-
-// 0x82736918 (EXPORT HOLE) — divorce a param from its still-alive vehicle.
-// FLAG: reconstructed from the sibling StaticTrafficParam::SetDivorced @0x82706CE8
-// (assert IsAlive, assert !ShouldBeRemoved, then `mxFlags |= 0x40`). DELETE-WHEN the
-// export hole is filled.
-inline void Param::SetDivorced()
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 847);
-    CGS_ASSERT_AT((mxFlags & E_FLAG_SHOULD_BE_REMOVED) == 0, "!ShouldBeRemoved()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 848);
-
-    mxFlags |= E_FLAG_DIVORCED;
-}
-
-// 0x82713CD0 — enter / leave the purgatory list (toggles the 0x80 flag bit).
-inline void Param::SetInPurgatory(bool lbInPurgatory)
-{
-    if (lbInPurgatory)
-    {
-        CGS_ASSERT_AT(!IsInPurgatory(),
-            "!IsInPurgatory()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 925 /* ARTIST 0x82713D08 */);
-        mxFlags = static_cast<u8>(mxFlags | E_FLAG_IN_PURGATORY);
-    }
-    else
-    {
-        CGS_ASSERT_AT(IsInPurgatory(),
-            "IsInPurgatory()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 930 /* ARTIST 0x82713D3C */);
-        mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_IN_PURGATORY);
-    }
-}
-
-// 0x82713130 — leave the dying state: clear this param's bit in the dying SoA set and
-// clear the E_FLAG_DYING flag.
-inline void Param::ClearDying(u32 luParam, ParamSoaData& lSoaData)
-{
-    CGS_ASSERT_AT(!IsAlive(), "!IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 794);
-    CGS_ASSERT_AT(IsDying(), "IsDying()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 795);
-    CGS_ASSERT_AT(!lSoaData.mAliveParams.IsBitSet(luParam), "!lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 796);
-    CGS_ASSERT_AT(lSoaData.mDyingParams.IsBitSet(luParam), "lSoaData.mDyingParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 797);
-
-    // ARTIST 0x827133E8..0x827133F4: the flag clear follows both SoA-set asserts (0x827131EC..0x827133E4), UnSetBit's own
-    // assert and mask come after it (0x827133FC..0x827134A8).
-    mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_DYING);
-
-    lSoaData.mDyingParams.UnSetBit(luParam);
-}
-
-// 0x82713528 — mark a still-alive param as a zombie: set its bit in the zombie SoA set
-// and set the E_FLAG_ZOMBIE flag.
-inline void Param::SetZombie(u32 luParam, ParamSoaData& lSoaData)
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 830);
-    CGS_ASSERT_AT(lSoaData.mAliveParams.IsBitSet(luParam), "lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 831);
-
-    mxFlags |= E_FLAG_ZOMBIE;
-
-    lSoaData.mZombieParams.SetBit(luParam);
-}
-
-// 0x82713830 — transition a live param into the dying state. Asm store order:
-//   clear alive SoA bit, clear E_FLAG_ALIVE; mask mxFlags with 0x8F, clear zombie SoA bit;
-//   set E_FLAG_DYING, set dying SoA bit; set E_HISTORY_DIED.
-inline void Param::SetDyingState(u32 luParam, ParamSoaData& lSoaData)
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 865);
-    CGS_ASSERT_AT(!HasDied(), "!HasDied()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 866);
-    CGS_ASSERT_AT(lSoaData.mAliveParams.IsBitSet(luParam), "lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 867);
-
-    mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_ALIVE);
-    lSoaData.mAliveParams.UnSetBit(luParam);
-
-    // asm: andi. r11, r11, 0x8F  (clear bits 0x40 and 0x30 -> drops should-be-removed/zombie)
-    mxFlags = static_cast<u8>(mxFlags & 0x8F);
-    lSoaData.mZombieParams.UnSetBit(luParam);
-
-    mxFlags |= E_FLAG_DYING;
-    lSoaData.mDyingParams.SetBit(luParam);
-
-    mxEffectAndHistoryState |= E_HISTORY_DIED;
 }
 
 // 0x82712430 -- EXPORT HOLE (no per-function JSON at that address; UpdateParam_CheckIfNeedToSlow,
@@ -725,7 +584,31 @@ inline void ParamTransform::Update(Vector3 lPos, Vector3 lDir, Vector3 lRight,
 
 } // namespace BrnTraffic
 
-namespace BrnTraffic {
+namespace BrnTraffic
+{
+// The bodies below stand in the order of their header lines.
+
+// 0x82706AC8 — append (segment, hull) to the history ring unless it duplicates the last.
+inline void Param::PushHistory(u32 luSegmentIndex, u32 luHullIndex)
+{
+    CGS_ASSERT_AT(muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER,
+        "muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER",
+            CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 740 /* ARTIST 0x82706AF4 */);
+
+
+    const u32 luLastEntry =
+        (muNextHistoryToWrite + KU_PARAM_NUM_SEGMENTS_TO_REMEMBER - 1) % KU_PARAM_NUM_SEGMENTS_TO_REMEMBER;
+
+    if (luSegmentIndex != mauHistorySegments[luLastEntry] ||
+        luHullIndex != mauHistoryHulls[luLastEntry])
+    {
+        mauHistorySegments[muNextHistoryToWrite] = static_cast<u16>(luSegmentIndex);
+        mauHistoryHulls[muNextHistoryToWrite] = static_cast<u16>(luHullIndex);
+        muNextHistoryToWrite =
+            static_cast<u8>((muNextHistoryToWrite + 1) % KU_PARAM_NUM_SEGMENTS_TO_REMEMBER);
+    }
+}
+
 // 0x8274FA08 — read the history entry luHistoryIndex steps back from the write cursor.
 inline void Param::GetHistoryEntry(u32 luHistoryIndex, u32* lpOutSegmentIndex, u32* lpOutHullIndex) const
 {
@@ -748,6 +631,154 @@ inline void Param::GetHistoryEntry(u32 luHistoryIndex, u32* lpOutSegmentIndex, u
 
     *lpOutSegmentIndex = mauHistorySegments[luIndexToRead];
     *lpOutHullIndex = mauHistoryHulls[luIndexToRead];
+}
+
+// 0x82713130 — leave the dying state: clear this param's bit in the dying SoA set and
+// clear the E_FLAG_DYING flag.
+inline void Param::ClearDying(u32 luParam, ParamSoaData& lSoaData)
+{
+    CGS_ASSERT_AT(!IsAlive(), "!IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 794);
+    CGS_ASSERT_AT(IsDying(), "IsDying()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 795);
+    CGS_ASSERT_AT(!lSoaData.mAliveParams.IsBitSet(luParam), "!lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 796);
+    CGS_ASSERT_AT(lSoaData.mDyingParams.IsBitSet(luParam), "lSoaData.mDyingParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 797);
+
+    // ARTIST 0x827133E8..0x827133F4: the flag clear follows both SoA-set asserts (0x827131EC..0x827133E4), UnSetBit's own
+    // assert and mask come after it (0x827133FC..0x827134A8).
+    mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_DYING);
+
+    lSoaData.mDyingParams.UnSetBit(luParam);
+}
+
+// @0x827134C0, header-inline (assert line 813): ARTIST expands it in NukeTrafficJams (0x827361BC..0x827361F8) and calls
+// the copy in RemoveVehicle (0x8272E5D8).
+inline void Param::SetShouldBeRemoved()
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 813);
+    mxFlags |= E_FLAG_SHOULD_BE_REMOVED;
+}
+
+// 0x82713528 — mark a still-alive param as a zombie: set its bit in the zombie SoA set
+// and set the E_FLAG_ZOMBIE flag.
+inline void Param::SetZombie(u32 luParam, ParamSoaData& lSoaData)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 830);
+    CGS_ASSERT_AT(lSoaData.mAliveParams.IsBitSet(luParam), "lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 831);
+
+    mxFlags |= E_FLAG_ZOMBIE;
+
+    lSoaData.mZombieParams.SetBit(luParam);
+}
+
+// 0x82736918 (EXPORT HOLE) — divorce a param from its still-alive vehicle.
+// FLAG: reconstructed from the sibling StaticTrafficParam::SetDivorced @0x82706CE8
+// (assert IsAlive, assert !ShouldBeRemoved, then `mxFlags |= 0x40`). DELETE-WHEN the
+// export hole is filled.
+inline void Param::SetDivorced()
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 847);
+    CGS_ASSERT_AT((mxFlags & E_FLAG_SHOULD_BE_REMOVED) == 0, "!ShouldBeRemoved()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 848);
+
+    mxFlags |= E_FLAG_DIVORCED;
+}
+
+// 0x82713830 — transition a live param into the dying state. Asm store order:
+//   clear alive SoA bit, clear E_FLAG_ALIVE; mask mxFlags with 0x8F, clear zombie SoA bit;
+//   set E_FLAG_DYING, set dying SoA bit; set E_HISTORY_DIED.
+inline void Param::SetDyingState(u32 luParam, ParamSoaData& lSoaData)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 865);
+    CGS_ASSERT_AT(!HasDied(), "!HasDied()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 866);
+    CGS_ASSERT_AT(lSoaData.mAliveParams.IsBitSet(luParam), "lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 867);
+
+    mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_ALIVE);
+    lSoaData.mAliveParams.UnSetBit(luParam);
+
+    // asm: andi. r11, r11, 0x8F  (clear bits 0x40 and 0x30 -> drops should-be-removed/zombie)
+    mxFlags = static_cast<u8>(mxFlags & 0x8F);
+    lSoaData.mZombieParams.UnSetBit(luParam);
+
+    mxFlags |= E_FLAG_DYING;
+    lSoaData.mDyingParams.SetBit(luParam);
+
+    mxEffectAndHistoryState |= E_HISTORY_DIED;
+}
+
+// @0x82713C68. Header-inline: UpdateParams_IncrementParam carries its IsAlive assert, line 893 (0x8273937C..0x827393CC).
+inline void Param::SetChangedSection()
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 893);
+    mxEffectAndHistoryState |= E_HISTORY_CHANGED_SECTION;
+}
+
+// 0x82713CD0 — enter / leave the purgatory list (toggles the 0x80 flag bit).
+inline void Param::SetInPurgatory(bool lbInPurgatory)
+{
+    if (lbInPurgatory)
+    {
+        CGS_ASSERT_AT(!IsInPurgatory(),
+            "!IsInPurgatory()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 925 /* ARTIST 0x82713D08 */);
+        mxFlags = static_cast<u8>(mxFlags | E_FLAG_IN_PURGATORY);
+    }
+    else
+    {
+        CGS_ASSERT_AT(IsInPurgatory(),
+            "IsInPurgatory()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 930 /* ARTIST 0x82713D3C */);
+        mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_IN_PURGATORY);
+    }
+}
+
+// Line 958 on (the PS3 line table): behind the setters above, whose bodies ARTIST therefore emits a pass later than the ones that use no
+// predicate (SetShouldBeRemoved 0x827134C0, SetChangedSection 0x82713C68 against SetParamAlong 0x827069D0).
+inline bool Param::IsAlive() const
+{
+    return (mxFlags & E_FLAG_ALIVE) != 0;
+}
+
+inline bool Param::IsDying() const
+{
+    return (mxFlags & E_FLAG_DYING) != 0;
+}
+
+inline bool Param::ShouldBeRemoved() const
+{
+    return (mxFlags & E_FLAG_SHOULD_BE_REMOVED) != 0;
+}
+
+inline bool Param::IsZombie() const
+{
+    return (mxFlags & E_FLAG_ZOMBIE) != 0;
+}
+
+inline bool Param::IsInPurgatory() const
+{
+    return (mxFlags & E_FLAG_IN_PURGATORY) != 0;
+}
+
+inline bool Param::IsDivorced() const
+{
+    return (mxFlags & E_FLAG_DIVORCED) != 0;
+}
+
+// ARTIST UpdateParams inlines it with its IsAlive assert on line 1062 (0x82744DA8..0x82744DC4).
+inline bool Param::NeedsNewPlan() const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 1062);
+    return (mxEffectAndHistoryState & E_HISTORY_NEEDS_NEW_PLAN) != 0;
+}
+
+// ARTIST inlines it in UpdateParams_UpdatePlan with its IsAlive assert on line 1077 (0x827383A4..0x827383D4).
+inline void Param::ClearNeedsNewPlan()
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 1077);
+    mxEffectAndHistoryState &= ~E_HISTORY_NEEDS_NEW_PLAN;
+}
+
+// DWARF h:389; ARTIST inlines it with its IsAlive assert on the header's line 1092 (li r5, 0x444 at
+// TrafficEntityModule::EatParamsNextPlan 0x82708878, path string 0x820BB000).
+inline void Param::SetNeedsNewPlan()
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 1092);
+    mxEffectAndHistoryState |= E_HISTORY_NEEDS_NEW_PLAN;
 }
 }
 
