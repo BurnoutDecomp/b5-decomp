@@ -58,18 +58,6 @@ void DirectorBridgeSerialiser::Read()
     BaseSerialiser::Unlock();
 }
 
-// . The static buffer must hold the whole 24320-byte snapshot (non-gating
-// tripwire); hands back the buffer as the layout.
-DirectorBridgeStaticLayout* DirectorBridgeSerialiser::GetStaticLayout()
-{
-    // ARTIST 0x823A8608: one streamed assert (BeginAssert, the StrStream over the assert buffer, one operator<<)
-    // on the header's line 161 (`li r5,0xa1`, file string 0x82036038, the header's relative path), no pointer test.
-    CGS_ASSERT_STREAM_AT(miStaticBufferSize >= static_cast<s32>(sizeof(DirectorBridgeStaticLayout)),
-               "Static buffer size is too small\n",
-               "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayDirectorBridgeSerialiser.h", 161);
-    return reinterpret_cast<DirectorBridgeStaticLayout*>(mpStaticBuffer);
-}
-
 // . The game-action queue rides the stream as a packed variable queue:
 // any recording mode writes it; a playing mode that is not stalled rebuilds it
 // (Construct, then pop every event back in). Stalled-playing and the other

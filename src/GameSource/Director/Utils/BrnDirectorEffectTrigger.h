@@ -199,6 +199,20 @@ namespace BrnDirector
 
         // The first tripwire's asserted condition -- a start request that is not a stop.
         bool HasBackgroundStartRequest() const { return mbStartRequested && !mbStopRequest; }
+        // DWARF h:247: a request that is a stop.
+        bool HasBackgroundStopRequest() const { return mbStartRequested && mbStopRequest; }
+
+        // DWARF h:241 / :250, `char (&)[33]`: ARTIST 0x823A7950 (assert line 246) and 0x823A7A40 (line 255).
+        const char (&GetBackgroundStartRequestHookName() const)[33]
+        {
+            CGS_ASSERT_AT(HasBackgroundStartRequest(), "HasBackgroundStartRequest()", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 246);
+            return mHookName.mHookNameString;
+        }
+        const char (&GetBackgroundStopRequestHookName() const)[33]
+        {
+            CGS_ASSERT_AT(HasBackgroundStopRequest(), "HasBackgroundStopRequest()", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 255);
+            return mHookName.mHookNameString;
+        }
 
         // Body in BrnDirectorEffectTrigger.cpp -- the staged blend, guarded by that
         // same tripwire.

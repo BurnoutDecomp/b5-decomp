@@ -58,11 +58,6 @@ namespace
         u8  muReserved;      // +0x13 (never written by the console)
     };
 
-    // The director's camera-type request (console id 591): { 4, 591, 12 } + the camera, 16 bytes.
-    struct GuiEventSetCameraTypeWire : public CgsGui::GuiEvent<591>
-    {
-        s32 miCameraType;   // payload +0x00 (0 chase, 1 bumper)
-    };
 
 
     // The clear-screen record {8, 25, 12} on channel 40 (OutputGuiEvent) or 41 (OutputViewState).

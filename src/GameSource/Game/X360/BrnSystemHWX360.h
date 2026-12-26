@@ -2,6 +2,7 @@
 
 #include "types.hpp"
 #include <cstddef>
+#include <xtl.h>   // XGetLaunchData, XSetLaunchData, XLaunchNewImage
 
 namespace BrnResource { namespace GameDataIO { class AllocatorList; } }
 namespace CgsMemory { class HeapMalloc; }
@@ -149,8 +150,28 @@ namespace BrnHW
         bool mbEngineModulesLoaded;     // +0xAC
         char macCommandLine[64];        // +0xAD
 
+        // Header-inline: BrnGameModule::Construct 0x823C9EFC..0x823C9F3C stores the three members off this object's own
+        // address (the PS3 build keeps SystemPS3HW::Construct out of line).
+        void Construct()
+        {
+            mePrepareStage        = E_PREPARESTAGE_START;
+            meReleaseStage        = E_RELEASESTAGE_DONE;
+            mbEngineModulesLoaded = false;
+        }
+
         bool Prepare();
         bool Release();
+
+        // Restarts the title with the local-user-change flag up. ARTIST expands it in BridgeGuiToGame 0x823CBB74..0x823CBBA0
+        // on this object's address; the name is not attested, no build keeps it.
+        void RebootForLocalUserChange()
+        {
+            XGetLaunchData(&mLaunchData, sizeof(mLaunchData));
+            mLaunchData.mbIsLocalUserChange = true;
+            XSetLaunchData(&mLaunchData, sizeof(mLaunchData));
+            XLaunchNewImage(macCommandLine, 0);
+        }
+
         // ARTIST823C1290 receives the genuine hardware receiver in r3 and the
         // allocator list in r4. The receiver is unused by this member body.
         int PrepareMassiveMemory(const BrnResource::GameDataIO::AllocatorList* lpAllocatorList);

@@ -131,7 +131,9 @@ namespace DirectorIO
             mbNewProfileData = true;
             mNewProfileData  = lrProfileData;
         }
-        bool GetRequestHookEnumeration() const;
+        // No lock test either: BridgeDirectorToGui 0x823DD8B0 and 0x823DDB30 load the two bytes bare.
+        bool GetRequestHookEnumeration() const { return mbRequestHookEnumeration; }
+        bool HasNewProfileData() const { return mbNewProfileData; }   // DWARF h:431 group
 
     private:
         // @0x0001 .. 0x0010: the IOBuffer base is 1 byte (FlagSet8); pad up to the 16-byte-aligned

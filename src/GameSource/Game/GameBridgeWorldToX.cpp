@@ -23,10 +23,7 @@
 //    1. mDirectorBridgeSerialiser.Lock()
 //    2. mbPlayerCarCrashing = active->IsPlayerCarActive() && active->IsPlayerCarCrashing()
 //    3. if (!active->IsPlayerCarActive())  { input->SetPlayerCarIndex(INVALID); }
-//       else switch on the replay state word:
-//         0..3 -> publish live input and fill any available static snapshot (4..13 below)
-//         5..6 -> restore the snapshot and publish replay readiness
-//         4, 7 -> publish replay readiness only
+//       else act on the replay state (see the body)
 //    4. publish the traffic-director interface (one u16 + a 3588-byte block)
 //    5. publish the world-entity status interface (5 bytes)
 //    6. NewVehicleEvent<50>::Append(input->GetVehicleInputInterface(),
@@ -49,10 +46,8 @@
 //     sets it TRUE for all eight slots (SetCrashingCentreOfMass @0x823B2CA8 stores 1 at
 //     element+0x4E5). So the flag is always true and the matrix is always identity unless
 //     something else republishes it. That is what the console does.
-//   * the console never writes mbHardestImpactIsAgainstWorld (VehicleInfo +0x4E4): the stack
-//     VehicleInfo's byte at that offset is left at whatever the frame before put there. An
-//     uninitialised read is not reproducible on a different ABI, so it is published as false
-//     and flagged here rather than left indeterminate.
+//   * the console never writes mbHardestImpactIsAgainstWorld (VehicleInfo +0x4E4): the stack VehicleInfo's byte at that
+//     offset is whatever was there before. Neither does this body.
 //   * the console seeds mHardestNormalStressNormal from the .rdata vector at 0x82181510, which
 //     x360rd reads as (0.0, 1.0, 0.0, 0.0) -- world up. (The old note here said the 16 bytes
 //     "cannot be read"; they can, from the image, and the seed is now the console's.)
@@ -107,6 +102,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"      // RaceCarState
 
 #include <cstring>   // std::memcpy
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"         // VecFloat, MaskScalar, IsValid(VecFloat), Select
 #include "GameSource/Physics/ContactSpies/BrnContactSpyInterface.h"          // ContactSpyInterface / RaceCarContactQueue / BaseContact (the hardest-impact leg)
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h" // VehicleManagerOutputInterface::RaceCarCrashEventQueue (step 13)
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"          // VolumeInstanceId entity-word geometry (step 13)
@@ -120,398 +116,246 @@
 #include "GameSource/GameState/BrnGameStateModuleIO.h"                          // GameStateModuleIO::PostWorldInputBuffer
 #include "GameSource/World/AI/SharedIO/BrnAICarOutputInterface.h"               // BrnAI::AIModuleIO::AICarOutputInterface
 
+#define CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeWorldToX.cpp"
+
 namespace BrnGame
 {
 
-    // ------------------------------------------------------------------------------------
-    // The console builds this on the stack once and hands the SAME identity matrix to all
-    // eight SetCrashingCentreOfMass calls (its loop writes eight copies of it into a 512-byte
-    // stack array first). Rows: X=(1,0,0,0) Y=(0,1,0,0) Z=(0,0,1,0) W=(0,0,0,0).
-    // ------------------------------------------------------------------------------------
-    static Matrix44Affine MakeIdentityAffine()
-    {
-        // The console builds the rows literally: X=(1,0,0,0) Y=(0,1,0,0) Z=(0,0,1,0)
-        // W=(0,0,0,0) -- which is exactly Matrix44Affine::SetIdentity() (note the affine
-        // form's W row is all-zero, not (0,0,0,1)).
-        Matrix44Affine lIdentity;
-        lIdentity.SetIdentity();
-        return lIdentity;
-    }
-
-    typedef BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface ActiveRaceCarInterface;
-
-    static void BridgeLiveWorldToDirector(
-            BrnDirector::DirectorIO::InputBuffer* lpDirectorInput,
-            const BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
-            const ActiveRaceCarInterface* lpActiveRaceCars,
-            BrnReplays::DirectorBridgeSerialiser& lrSerialiser)
-    {
-        const EActiveRaceCarIndex lePlayerIndex = lpWorldOutput->GetPlayerActiveRaceCarIndex();
-        CGS_ASSERT(lpActiveRaceCars->IsPlayerCarActive(), "Player race car index not active"); // :66
-
-        // ---- step 4: the traffic module's director records ----------------------------------
-        // ⭐ RESTORED 2026-09-25 (crash parity FX-DIRECTOR2). 0x823E3F5C..0x823E3F78, straight after
-        // the assert above:
-        //     r3 = world->GetTrafficDirectorOutputInterface() const        (0x823B6158, read-locked)
-        //     lhz r10, 0(r3) ; sth r10, 0x6AC0(input)                     (mu16EntityCount)
-        //     sub_823B2368(input + 0x6AD0, r3 + 0x10)                      (the 32-slot entity array:
-        //                                                                   32 x 0x70 records, then its
-        //                                                                   count word +0xE00)
-        // -- the inlined DWARF InputBuffer::SetTrafficOutputInterface (:291), i.e. the interface's
-        // member-wise copy. Its one reader is MainDirector::PreSceneQueryUpdate, which hands the
-        // array to AllVehicleData::Update as lpTrafficVehicleArray (0x8225BC30..0x8225BC70); the
-        // producer is TrafficEntityModule::ProcessNearbyTrafficSceneQueryResults via the world
-        // bridge's SetTrafficDirectorOutputInterface (186e27bb). The "dropped" note in the banner
-        // above had one reason, an opaque destination, and it expired with the typed member.
-        lpDirectorInput->SetTrafficOutputInterface(lpWorldOutput->GetTrafficDirectorOutputInterface());
-        lpDirectorInput->SetWorldStatusInterface(*lpWorldOutput->GetWorldEntityStatusInterface());
-
-        // ---- step 6: the NEW-VEHICLE queue merge ------------------------------------------
-        // ARTIST 0x823E3FAC..0x823E3FC0 appends to the existing Director queue.
-        lpDirectorInput->GetVehicleInputInterface()->GetNewVehicleEventQueue()->Append(
-            *lpWorldOutput->GetDirectorVehicleInputInterface()->GetNewVehicleEventQueue());
-
-        // ---- step 7: the contact-spy publish ---------------------------------------------
-        lpDirectorInput->AppendContacts(lpWorldOutput->GetContactSpyInterface());
-
-        // ---- step 8: the global race-car table ---------------------------------------------
-        // ⭐ RESTORED 2026-09-24 (crash parity FX-DIRECTOR). 0x823E3FD8..0x823E3FEC:
-        // `XMemCpy(input + 0x10, world->GetRaceCarGlobalOutputInterface() (0x823B5AC8), 0x970)` --
-        // the inlined DWARF InputBuffer::SetGlobalRaceCarInterface. MainDirector::ProcessInputQueue
-        // converts the global race-car indices in actions 113 (a car reached a checkpoint) and 223
-        // (a car joined) to active indices through it; unpublished, both conversions read nothing.
-        lpDirectorInput->SetGlobalRaceCarInterface(lpWorldOutput->GetRaceCarGlobalOutputInterface());
-
-        lpDirectorInput->SetPlayerCarIndex(lePlayerIndex);
-        if (BrnReplays::DirectorBridgeStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
-            lpStatic->miActivePlayerCarIndex = static_cast<s8>(lePlayerIndex);
-
-        // ---- the frame's race-car contacts (DWARF GameBridgeWorldToX.cpp:87 lpCarContacts) --
-        // X360 0x823E4010..0x823E4034: the local starts NULL and is filled only when the world's
-        // contact spy is bound (`lwz r11, 0(GetContactSpy()) ; beq`), through
-        // ContactSpyInterface::GetRaceCarContacts @0x82277900 (asserts mpData, returns mpData+0 ==
-        // ContactSpyData::mRaceCarContactQueue). The per-car hardest-impact leg below reads it.
-        // lpContactSpy only names the accessor result the console re-fetches at each use.
-        const BrnPhysics::ContactSpy::ContactSpyInterface* lpContactSpy =
-            lpWorldOutput->GetContactSpyInterface();
-        const BrnPhysics::ContactSpy::ContactSpyData::RaceCarContactQueue* lpCarContacts = 0;
-        if (lpContactSpy->IsValid())
-        {
-            lpCarContacts = lpContactSpy->GetRaceCarContacts();
-        }
-
-        // ---- the deformation output (DWARF GameBridgeWorldToX.cpp:94 lpDeformationOutputInterface)
-        // X360 0x823E403C..0x823E4050: GetDeformationOutputInterface() @0x823B6350, kept in var_828
-        // for the per-car deformed-AABB arm below.
-        const BrnWorldIO::UpdateOutputBuffer::DeformationOutputInterface* lpDeformationOutputInterface =
-            lpWorldOutput->GetDeformationOutputInterface();
-
-        // ---- step 10: the per-car VehicleInfo publish ------------------------------------
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
-        {
-            const EActiveRaceCarIndex leSlot = static_cast<EActiveRaceCarIndex>(liSlot);
-
-            // ARTIST publishes an activity byte for every slot before testing it.
-            const bool lbActive = lpActiveRaceCars->IsRaceCarActive(leSlot);
-            if (BrnReplays::DirectorBridgeStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
-                lpStatic->mabActive[liSlot] = lbActive;
-
-            if (!lbActive)
-            {
-                CGS_ASSERT(liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                           "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
-                continue;
-            }
-
-            // The console uses the MUTABLE element getter @0x8227D690 on a read-locked
-            // buffer (an oddity of its own); the const one is the same address and the same
-            // IsRaceCarActive gate.
-            const BrnPhysics::Vehicle::RaceCarState* lpState =
-                lpActiveRaceCars->GetRaceCarState(leSlot);
-            CGS_ASSERT(lpState != 0, "lpState != NULL");                                 // :110
-
-            // The console's sixteen validity tripwires (:112..:128), BY NAME. Their X360
-            // offsets are what pinned the RaceCarState +4 drift documented in this file's
-            // header; the committed member NAMES are what is asserted here.
-            CGS_ASSERT(rw::math::vpu::IsValid(lpState->mTransform),
-                       "rw::math::IsValid(lpState->mTransform)");                        // :112
-            CGS_ASSERT(rw::math::vpu::IsValid(lpState->mLinearVelocity),
-                       "rw::math::IsValid(lpState->mLinearVelocity)");                   // :113
-            CGS_ASSERT(rw::math::vpu::IsValid(lpState->mAngularVelocity),
-                       "rw::math::IsValid(lpState->mAngularVelocity)");                  // :114
-            CGS_ASSERT(rw::math::fpu::IsValid(lpState->mfSpeedMPH),
-                       "rw::math::IsValid(lpState->mfSpeedMPH)");                        // :115
-            CGS_ASSERT(rw::math::fpu::IsValid(lpState->mfMaxBoostSpeedMPH),
-                       "rw::math::IsValid(lpState->mfMaxBoostSpeedMPH)");                // :116
-            CGS_ASSERT(rw::math::fpu::IsValid(lpState->mfAbsDriftScale),
-                       "rw::math::IsValid(lpState->mfAbsDriftScale)");                   // :117
-            CGS_ASSERT(rw::math::vpu::IsValid(lpState->mAboveGroundTestResult.mIntersectionNormal),
-                       "rw::math::IsValid(lpState->mAboveGroundTestResult.mIntersectionNormal)");   // :118
-            CGS_ASSERT(rw::math::vpu::IsValid(lpState->mAboveGroundTestResult.mIntersectionPosition),
-                       "rw::math::IsValid(lpState->mAboveGroundTestResult.mIntersectionPosition)"); // :119
-            CGS_ASSERT(rw::math::fpu::IsValid(lpState->mAboveGroundTestResult.mfVerticalDistance),
-                       "rw::math::IsValid(lpState->mAboveGroundTestResult.mfVerticalDistance)");    // :120
-            CGS_ASSERT(rw::math::fpu::IsValid(lpState->mfGas),
-                       "rw::math::IsValid(lpState->mfGas)");                             // :122
-            CGS_ASSERT(rw::math::fpu::IsValid(lpState->mfBrake),
-                       "rw::math::IsValid(lpState->mfBrake)");                           // :123
-            CGS_ASSERT(rw::math::fpu::IsValid(lpState->mfSteering),
-                       "rw::math::IsValid(lpState->mfSteering)");                        // :124
-            CGS_ASSERT(rw::math::fpu::IsValid(lpState->mfTimeInAir),
-                       "rw::math::IsValid(lpState->mfTimeInAir)");                       // :125
-            CGS_ASSERT(rw::math::fpu::IsValid(lpState->mfTimeDrifting),
-                       "rw::math::IsValid(lpState->mfTimeDrifting)");                    // :126
-            CGS_ASSERT(rw::math::fpu::IsValid(lpState->mfDownShiftRPM),
-                       "rw::math::IsValid(lpState->mfDownShiftRPM)");                    // :127
-            CGS_ASSERT(rw::math::fpu::IsValid(lpState->mfUpShiftRPM),
-                       "rw::math::IsValid(lpState->mfUpShiftRPM)");                      // :128
-
-            BrnDirector::Camera::VehicleInfo lVehicleInfo;
-
-            // The RaceCarState payload: the console XMemCpy's all 1120 bytes.
-            lVehicleInfo.mRaceCarState = *lpState;
-
-            // The world AABB (X360 0x823E4924..0x823E49B4; DWARF :137 `AxisAlignedBox lBox`). The
-            // console prefers the deformation state's own per-car box: when the output interface's
-            // mpDeformationState (`lwz r3, 0x70(r31)`) is live AND DeformationState::GetCarStateFromEntityId
-            // @0x822CC340 (the DWARF's GetCarStateFromEntityId) resolves this car's mEntityId
-            // (`lwz r4, 0x3C8`), it calls the lookup a SECOND time and copies the 32 bytes at
-            // CarState +0x640 -- mDeformedBBoxMin / mDeformedBBoxMax (0x823E4954..0x823E4978). Only
-            // otherwise does it fall back to the pristine box: max = mHalfExtent (+0x350), min = max
-            // with the sign bit flipped in ALL FOUR lanes (`vspltisw v0,-1 ; vslw v0,v0,v0` builds
-            // the 0x80000000 mask, `vxor` applies it -- w included).
-            if (lpDeformationOutputInterface->mpDeformationState != 0
-                && lpDeformationOutputInterface->mpDeformationState->GetCarStateFromEntityId(lpState->mEntityId) != 0)
-            {
-                const BrnPhysics::Deformation::CarState* lpCarState =
-                    lpDeformationOutputInterface->mpDeformationState->GetCarStateFromEntityId(lpState->mEntityId);
-                lVehicleInfo.mAABB.mMin = lpCarState->mDeformedBBox.mMin;
-                lVehicleInfo.mAABB.mMax = lpCarState->mDeformedBBox.mMax;
-            }
-            else
-            {
-                const Vector3& lHalfExtent = lpState->mHalfExtent;
-                {
-                    const Vector3 lAggregateValue = rw::math::vpu::Negate(lHalfExtent);
-                    lVehicleInfo.mAABB.mMin = lAggregateValue;
-                }
-                lVehicleInfo.mAABB.mMax = lHalfExtent;
-            }
-            CGS_ASSERT(!rw::math::vpu::IsZero(lVehicleInfo.mAABB.mMax - lVehicleInfo.mAABB.mMin),
-                       "!rw::math::IsZero(lVehicleInfo.mAABB.Max() - lVehicleInfo.mAABB.Min())"); // :148
-
-            // ---- the hardest-impact leg (X360 0x823E4884..0x823E489C seed, 0x823E4A18..0x823E4B24
-            //      walk) -- the only producer of VehicleInfo::mfHardestImpact, which is what the
-            //      gameplay / bumper / bystander cameras scale their impact shake by.
-            // Seed: the normal is the .rdata vector at 0x82181510 = (0, 1, 0, 0) (x360rd; `lvx128`
-            // through r25 = unk_82181510), the stress is `vspltisw128 v127, 0`, the impact is f31 =
-            // flt_82001CC0 = 0.0f.
-            {
-                const Vector3 lAggregateValue(0.0f, 1.0f, 0.0f);
-                lVehicleInfo.mHardestNormalStressNormal = lAggregateValue;
-            }
-            lVehicleInfo.mHardestNormalStress.SetZero();
-            lVehicleInfo.mfHardestImpact            = 0.0f;
-            // [FLAG] the console never stores +0x4E4 (the stack byte keeps whatever the previous
-            // car left); an uninitialised read is not reproducible, so it is published false.
-            lVehicleInfo.mbHardestImpactIsAgainstWorld = false;
-
-            // Walk: only while the spy is bound (`lwz r11, 0(GetContactSpy()) ; beq 0x823E4B28`),
-            // this car's run in the race-car run list (GetRaceCarContactRunList @0x82355BF0 ->
-            // ContactSpyRunList<8>::GetRunDataWithEntityID @0x82373C38 keyed on mEntityId, `lwz
-            // 0x3C8`). The magnitude is the SQUARED length of mNormalStress (`vmsum3fp128 v0,v0,v0`
-            // @0x823E4ADC, no square root: the camera takes the root itself), and only a STRICTLY
-            // greater one replaces the running best (`vcmpgtfp128` @0x823E4AE4 + three vsel), so the
-            // normal / stress pair is the first contact to reach the maximum. An empty run publishes
-            // the zero accumulator (`stvx128 v127` @0x823E4A60 -> `lfs` @0x823E4B1C).
-            if (lpContactSpy->IsValid())
-            {
-                const BrnPhysics::ContactSpy::ContactSpyRunData* lpRunData =
-                    lpContactSpy->GetRaceCarContactRunList()->GetRunDataWithEntityID(lpState->mEntityId);
-                if (lpRunData != 0)
-                {
-                    f32 lfHardestImpact = 0.0f;   // DWARF VecFloat, a splat accumulator (v127)
-                    for (s32 liIndex = 0; liIndex < lpRunData->GetRunLength(); ++liIndex)
-                    {
-                        const BrnPhysics::ContactSpy::BaseContact* lpContact =
-                            lpCarContacts->GetBaseContact(lpRunData->GetStartIndex() + liIndex);
-                        const f32 lfImpact = rw::math::vpu::MagnitudeSquared(lpContact->mNormalStress);
-                        if (lfImpact > lfHardestImpact)
-                        {
-                            lVehicleInfo.mHardestNormalStressNormal = lpContact->mNormal;
-                            lfHardestImpact                         = lfImpact;
-                            lVehicleInfo.mHardestNormalStress       = lpContact->mNormalStress;
-                        }
-                    }
-                    lVehicleInfo.mfHardestImpact = lfHardestImpact;
-                }
-            }
-
-            // The console clears this here and SetCrashingCentreOfMass (below) then sets it.
-            lVehicleInfo.mbHasCrashingCenterOfMass = false;
-
-            // The engine flag: the console inlines BOTH engine predicates and ORs them
-            // (a non-player slot is always "on"; the player's slot follows its engine state).
-            lVehicleInfo.mbEngineOn = lpActiveRaceCars->IsRaceCarEngineOn(leSlot)
-                                   || lpActiveRaceCars->IsRaceCarEngineStarting(leSlot);
-
-            lpDirectorInput->SetRaceCarInfo(static_cast<u32>(liSlot), lVehicleInfo);
-            if (BrnReplays::DirectorBridgeStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
-                lpStatic->mVehicleInfo[liSlot] = lVehicleInfo;
-
-            CGS_ASSERT(liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
-        }
-
-        // ---- step 11: the crashing centre-of-mass defaults --------------------------------
-        {
-            const Matrix44Affine lIdentity = MakeIdentityAffine();
-            for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
-            {
-                lpDirectorInput->SetCrashingCentreOfMass(static_cast<u32>(liSlot), lIdentity);
-                if (BrnReplays::DirectorBridgeStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
-                    lpStatic->maCentreOfMassTransforms[liSlot] = lIdentity;
-                CGS_ASSERT(liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                           "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
-            }
-        }
-
-        // ---- step 12: the player's boost percentage --------------------------------------
-        // X360: `v311 = boost.mfMaxBoost; v309 = 0; if (v311 > eps || v311 < -eps)
-        //        v309 = boost.mfBoostAmount / v311; *(input + 0x325C) = v309;`
-        // ARTIST constants 0x82034E50 and 0x82002514 hold +/−2^-23.
-        {
-            const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoost =
-                lpActiveRaceCars->GetBoostOutputInfoN(lePlayerIndex);
-            const f32 lfMaxBoost = lpBoost->mfMaxBoost;
-            f32 lfBoostPercentage = 0.0f;
-            if (lfMaxBoost > 1.1920929e-7f || lfMaxBoost < -1.1920929e-7f)
-                lfBoostPercentage = lpBoost->mfBoostAmount / lfMaxBoost;
-            lpDirectorInput->SetPlayerBoostPercentage(lfBoostPercentage);
-            if (BrnReplays::DirectorBridgeStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
-                lpStatic->mfPlayerBoostPercentage = lfBoostPercentage;
-        }
-
-        // ---- step 13: the player's crash record (X360 0x823E4DF0..0x823E4FE4) ----------------
-        // DWARF GameBridgeWorldToX.cpp:216..:231 (lPlayerCrashInfo / luLoop / lpCrashEventQueue /
-        // luNumCrashEvents / lCrashEvent). The director reads it through ArbStateSharedInfo::
-        // mpPlayerCrashInfo: mbWrecked picks the "Wrecked" crash treatment and the wrecked exit
-        // (ArbStateCrashing), mbHitWater the drowning fade (Arbitrator), the two hard-stop flags
-        // the crash moment selector.
-        //   Construct             0x823E4DF4..0x823E4E20  zero vectors, mfSpeedMPH = f31 (0.0), bools
-        //   mbWrecked             0x823E4E08 / 0x823E4E14 `lbz 0x28E0` = IsPlayerWrecked()
-        //   mbHitWater            0x823E4E44..0x823E4E94  HasCrashedIntoWater(GetPlayerActiveRaceCarIndex())
-        //                         (the inlined getter's line-980 assert, then `lbz 0x2810(iface + idx)`)
-        //   crash queue           GetVehicleManagerOutputInterface() + 0x3A0, length `lwz 8`, stride 0x40
-        //   match                 `ld 0 ; srdi 32` -- the entity word of mRaceCarVolumeInstanceID --
-        //                         against GetRaceCarState(player)->mEntityId (`lwz 0x3C8`), UNSIGNED loop
-        //   copy                  mfSpeedMPH +0x34, mCollisionNormal +0x10, mContactPoint +0x20: the LAST
-        //                         matching event wins; the two flags only ever set, so they ACCUMULATE
-        //   owner                 `lbz 8` = the high byte of mCrasherEntityID: 0 (WORLD) -> hard stop vs
-        //                         wall; 1 (RACECAR) or 2 (TRAFFIC_VEHICLE) -> hard stop vs AI; else none
-        //   publish               0x823E4FC4..0x823E4FE4, 6 x ld/std into input + 0x78E0
-        {
-            BrnDirector::Camera::PlayerCrashInfo lPlayerCrashInfo;
-            lPlayerCrashInfo.Construct();
-            lPlayerCrashInfo.mbWrecked  = lpActiveRaceCars->IsPlayerWrecked();
-            lPlayerCrashInfo.mbHitWater =
-                lpActiveRaceCars->HasCrashedIntoWater(lpActiveRaceCars->GetPlayerActiveRaceCarIndex());
-
-            const BrnPhysics::Vehicle::VehicleManagerOutputInterface::RaceCarCrashEventQueue* lpCrashEventQueue =
-                lpWorldOutput->GetVehicleManagerOutputInterface()->GetRaceCarCrashEventQueue();
-            const u32 luNumCrashEvents = static_cast<u32>(lpCrashEventQueue->GetLength());
-            for (u32 luLoop = 0; luLoop < luNumCrashEvents; ++luLoop)
-            {
-                const BrnPhysics::Vehicle::RaceCarCrashEvent& lCrashEvent =
-                    lpCrashEventQueue->GetEvent(static_cast<s32>(luLoop));
-
-                // VolumeInstanceId::GetEntityId (DWARF call list): the HIGH dword of the 64-bit id.
-                const u32 luCrashedEntityId = static_cast<u32>(
-                    lCrashEvent.mRaceCarVolumeInstanceID.muId
-                    >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX);
-                if (luCrashedEntityId == static_cast<u32>(lpActiveRaceCars->GetRaceCarState(lePlayerIndex)->mEntityId))
-                {
-                    lPlayerCrashInfo.mfSpeedMPH        = lCrashEvent.mfSpeedMPH;
-                    lPlayerCrashInfo.mvCollisionNormal = lCrashEvent.mCollisionNormal;
-                    lPlayerCrashInfo.mvContactPoint    = lCrashEvent.mContactPoint;
-
-                    // The owner byte of the crasher's entity word (bits 24..31).
-                    switch (static_cast<u32>(lCrashEvent.mCrasherEntityID) >> CgsSceneManager::VolumeInstanceId::KU_OWNER_BASE)
-                    {
-                    case BrnWorld::E_ENTITYTYPE_WORLD:
-                        lPlayerCrashInfo.mbHardstopVsWall = true;
-                        break;
-                    case BrnWorld::E_ENTITYTYPE_RACECAR:
-                    case BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE:
-                        lPlayerCrashInfo.mbHardStopVsAI = true;
-                        break;
-                    default:
-                        break;
-                    }
-                }
-            }
-
-            lpDirectorInput->SetPlayerCrashInfo(&lPlayerCrashInfo);
-            if (BrnReplays::DirectorBridgeStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
-                std::memcpy(&lpStatic->mPlayerCrashInfo, &lPlayerCrashInfo, sizeof(lPlayerCrashInfo));
-        }
-    }
-
     void BrnGameModule::BridgeWorldToDirector(
-            BrnDirector::DirectorIO::InputBuffer* lpDirectorInput,
+            BrnDirector::DirectorIO::InputBuffer* lpDirectorInputBuffer,
             const BrnWorldIO::UpdateOutputBuffer* lpWorldOutput)
     {
+        using namespace BrnWorld::RaceCarEntityModuleIO;
+        using namespace BrnPhysics::ContactSpy;
+
         mDirectorBridgeSerialiser.Lock();
 
-        const ActiveRaceCarInterface* lpActiveRaceCars = lpWorldOutput->GetActiveRaceCarOutputInterface();
-        mbPlayerCarCrashing = lpActiveRaceCars->IsPlayerCarActive() && lpActiveRaceCars->IsPlayerCarCrashing();
-
-        if (!lpActiveRaceCars->IsPlayerCarActive())
+        if (lpWorldOutput->GetActiveRaceCarOutputInterface()->IsPlayerCarActive()
+            && lpWorldOutput->GetActiveRaceCarOutputInterface()->IsPlayerCarCrashing())
         {
-            lpDirectorInput->SetPlayerCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID);
+            mbPlayerCarCrashing = true;
         }
         else
         {
-            typedef BrnReplays::BaseSerialiser Serialiser;
-            switch (mDirectorBridgeSerialiser.GetMode())
-            {
-            case Serialiser::E_MODE_IDLE:
-            case Serialiser::E_MODE_RECORDING_PREPARING:
-            case Serialiser::E_MODE_RECORDING:
-            case Serialiser::E_MODE_RECORDING_STALLED:
-                BridgeLiveWorldToDirector(lpDirectorInput, lpWorldOutput, lpActiveRaceCars,
-                                          mDirectorBridgeSerialiser);
-                break;
-
-            case Serialiser::E_MODE_PLAYING:
-            case Serialiser::E_MODE_PLAYING_STALLED:
-                lpDirectorInput->SetPlayerCarIndex(static_cast<EActiveRaceCarIndex>(
-                    mDirectorBridgeSerialiser.GetActivePlayerIndex()));
-                for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
-                {
-                    if (mDirectorBridgeSerialiser.GetVehicleActive(liSlot))
-                        lpDirectorInput->SetRaceCarInfo(liSlot, *mDirectorBridgeSerialiser.GetVehicleInfo(liSlot));
-                }
-                for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
-                {
-                    lpDirectorInput->SetCrashingCentreOfMass(liSlot,
-                        *mDirectorBridgeSerialiser.GetCentreOfMassTransform(liSlot));
-                }
-                lpDirectorInput->SetPlayerBoostPercentage(mDirectorBridgeSerialiser.ReadPlayerBoostPercentage());
-                lpDirectorInput->SetPlayerCrashInfo(mDirectorBridgeSerialiser.ReadCrashInfo());
-                // Fall through to the playback/restoring readiness stores.
-            case Serialiser::E_MODE_PLAYING_PREPARING:
-            case Serialiser::E_MODE_RESTORING:
-                mDirectorBridgeSerialiser.SetDataReady(lpWorldOutput->GetWorldEntityStatusInterface()->GetAllStreamed());
-                mDirectorBridgeSerialiser.SetDataRestored(lpWorldOutput->GetWorldEntityStatusInterface()->GetAllStreamed());
-                break;
-
-            default:
-                break;
-            }
+            mbPlayerCarCrashing = false;
         }
 
-        lpDirectorInput->SetWorldWantsDebugControllerFocus(lpWorldOutput->GetWorldWantsDebugControllerFocus());
+        if (!lpWorldOutput->GetActiveRaceCarOutputInterface()->IsPlayerCarActive())
+        {
+            lpDirectorInputBuffer->SetPlayerCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID);
+        }
+        else if (mDirectorBridgeSerialiser.GetMode() == BrnReplays::BaseSerialiser::E_MODE_IDLE
+                 || mDirectorBridgeSerialiser.IsRecording())
+        {
+            const RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface =
+                lpWorldOutput->GetActiveRaceCarOutputInterface();
+            EActiveRaceCarIndex lePlayerCarIndex = lpWorldOutput->GetPlayerActiveRaceCarIndex();
+            CGS_ASSERT_AT(lpActiveRaceCarInterface->IsPlayerCarActive(), "Player race car index not active",
+                          CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 66);
+
+            lpDirectorInputBuffer->SetTrafficOutputInterface(lpWorldOutput->GetTrafficDirectorOutputInterface());
+            lpDirectorInputBuffer->SetWorldStatusInterface(*lpWorldOutput->GetWorldEntityStatusInterface());
+            lpDirectorInputBuffer->GetVehicleInputInterface()->Append(lpWorldOutput->GetDirectorVehicleInputInterface());
+            lpDirectorInputBuffer->AppendContacts(lpWorldOutput->GetContactSpyInterface());
+
+            const RCEntityGlobalRaceCarOutputInterface* lpGlobalRaceCarInterface =
+                lpWorldOutput->GetRaceCarGlobalOutputInterface();
+            lpDirectorInputBuffer->SetGlobalRaceCarInterface(lpGlobalRaceCarInterface);
+
+            lpDirectorInputBuffer->SetPlayerCarIndex(lePlayerCarIndex);
+            mDirectorBridgeSerialiser.WriteActivePlayerIndex(lePlayerCarIndex);
+
+            const ContactSpyData::RaceCarContactQueue* lpCarContacts = NULL;
+            if (lpWorldOutput->GetContactSpyInterface()->IsValid())
+            {
+                lpCarContacts = lpWorldOutput->GetContactSpyInterface()->GetRaceCarContacts();
+            }
+
+            const BrnWorldIO::UpdateOutputBuffer::DeformationOutputInterface* lpDeformationOutputInterface =
+                lpWorldOutput->GetDeformationOutputInterface();
+
+            EActiveRaceCarIndex leActiveRaceCarIndex;
+            for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 leActiveRaceCarIndex++)
+            {
+                bool lbIsActive = lpActiveRaceCarInterface->IsRaceCarActive(leActiveRaceCarIndex);
+                mDirectorBridgeSerialiser.WriteVehicleActive(leActiveRaceCarIndex, lbIsActive);
+
+                if (lbIsActive)
+                {
+                    BrnDirector::Camera::VehicleInfo lVehicleInfo;
+
+                    const BrnPhysics::Vehicle::RaceCarState* lpState =
+                        lpActiveRaceCarInterface->GetRaceCarState(leActiveRaceCarIndex);
+                    CGS_ASSERT_AT(lpState != NULL, "lpState != NULL", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 110);
+
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mTransform), "rw::math::IsValid(lpState->mTransform)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 112);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mLinearVelocity), "rw::math::IsValid(lpState->mLinearVelocity)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 113);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mAngularVelocity), "rw::math::IsValid(lpState->mAngularVelocity)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 114);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfSpeedMPH)), "rw::math::IsValid(lpState->mfSpeedMPH)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 115);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfMaxBoostSpeedMPH)), "rw::math::IsValid(lpState->mfMaxBoostSpeedMPH)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 116);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfAbsDriftScale)), "rw::math::IsValid(lpState->mfAbsDriftScale)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 117);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mAboveGroundTestResult.mIntersectionNormal), "rw::math::IsValid(lpState->mAboveGroundTestResult.mIntersectionNormal)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 118);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mAboveGroundTestResult.mIntersectionPosition), "rw::math::IsValid(lpState->mAboveGroundTestResult.mIntersectionPosition)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 119);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mAboveGroundTestResult.mfVerticalDistance)), "rw::math::IsValid(lpState->mAboveGroundTestResult.mfVerticalDistance)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 120);
+
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfGas)), "rw::math::IsValid(lpState->mfGas)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 122);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfBrake)), "rw::math::IsValid(lpState->mfBrake)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 123);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfSteering)), "rw::math::IsValid(lpState->mfSteering)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 124);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfTimeInAir)), "rw::math::IsValid(lpState->mfTimeInAir)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 125);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfTimeDrifting)), "rw::math::IsValid(lpState->mfTimeDrifting)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 126);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfDownShiftRPM)), "rw::math::IsValid(lpState->mfDownShiftRPM)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 127);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfUpShiftRPM)), "rw::math::IsValid(lpState->mfUpShiftRPM)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 128);
+
+                    lVehicleInfo.mfHardestImpact = 0.0f;
+                    lVehicleInfo.mHardestNormalStressNormal = rw::math::vpu::GetVector3_YAxis();
+                    lVehicleInfo.mHardestNormalStress.SetZero();
+                    lVehicleInfo.mbEngineOn = lpActiveRaceCarInterface->IsRaceCarEngineOn(leActiveRaceCarIndex)
+                                           || lpActiveRaceCarInterface->IsRaceCarEngineStarting(leActiveRaceCarIndex);
+
+                    // The deformed box while the deformation module knows the car, its undamaged extents otherwise.
+                    CgsGeometric::AxisAlignedBox lBox;
+                    if (lpDeformationOutputInterface->GetDeformationState()
+                        && lpDeformationOutputInterface->GetDeformationState()->GetCarStateFromEntityId(lpState->mEntityId))
+                    {
+                        lBox = *lpDeformationOutputInterface->GetDeformationState()->GetCarStateFromEntityId(lpState->mEntityId)->GetDeformedBBox();
+                    }
+                    else
+                    {
+                        lBox.Set(-lpState->mHalfExtent, lpState->mHalfExtent);
+                    }
+                    lVehicleInfo.mAABB.Set(lBox.GetMin(), lBox.GetMax());
+                    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lVehicleInfo.mAABB.Max() - lVehicleInfo.mAABB.Min()),
+                                  "!rw::math::IsZero(lVehicleInfo.mAABB.Max() - lVehicleInfo.mAABB.Min())", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 148);
+
+                    // The car's hardest contact of the frame, by the squared length of its normal stress.
+                    const ContactSpyRunData* lpRunData;
+                    if (lpWorldOutput->GetContactSpyInterface()->IsValid())
+                    {
+                        lpRunData = lpWorldOutput->GetContactSpyInterface()->GetRaceCarContactRunList()->GetRunDataWithEntityID(lpState->mEntityId);
+                        if (lpRunData)
+                        {
+                            s32 liIndex;
+                            VecFloat lvHardestImpactSq = rw::math::vpu::GetVecFloat_Zero();
+                            for (liIndex = 0; liIndex < lpRunData->GetRunLength(); liIndex++)
+                            {
+                                const BaseContact* lpContact = lpCarContacts->GetBaseContact(lpRunData->GetStartIndex() + liIndex);
+                                VecFloat lvImpactMagnitudeSq = rw::math::vpu::MagnitudeSquared(lpContact->mNormalStress);
+                                rw::math::vpu::MaskScalar lMask = rw::math::vpu::CompGreaterThan(lvImpactMagnitudeSq, lvHardestImpactSq);
+
+                                lVehicleInfo.mHardestNormalStressNormal = rw::math::vpu::Select(lMask, lpContact->mNormal, lVehicleInfo.mHardestNormalStressNormal);
+                                lVehicleInfo.mHardestNormalStress = rw::math::vpu::Select(lMask, lpContact->mNormalStress, lVehicleInfo.mHardestNormalStress);
+                                lvHardestImpactSq = rw::math::vpu::Select(lMask, lvImpactMagnitudeSq, lvHardestImpactSq);
+                            }
+                            lVehicleInfo.mfHardestImpact = lvHardestImpactSq;
+                        }
+                    }
+
+                    lVehicleInfo.mRaceCarState = *lpState;
+                    lVehicleInfo.mbHasCrashingCenterOfMass = false;
+                    lpDirectorInputBuffer->SetRaceCarInfo(leActiveRaceCarIndex, lVehicleInfo);
+                    mDirectorBridgeSerialiser.WriteVehicleInfo(leActiveRaceCarIndex, &lVehicleInfo);
+                }
+            }
+
+            Matrix44Affine laCentreOfMassTransforms[E_ACTIVE_RACE_CAR_INDEX_COUNT];
+            for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 leActiveRaceCarIndex++)
+            {
+                laCentreOfMassTransforms[leActiveRaceCarIndex].SetIdentity();
+            }
+            for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 leActiveRaceCarIndex++)
+            {
+                lpDirectorInputBuffer->SetCrashingCentreOfMass(leActiveRaceCarIndex, laCentreOfMassTransforms[leActiveRaceCarIndex]);
+                mDirectorBridgeSerialiser.WriteCentreOfMassTransform(leActiveRaceCarIndex, laCentreOfMassTransforms[leActiveRaceCarIndex]);
+            }
+
+            const BoostOutputInfo& lBoostInfo = lpWorldOutput->GetActiveRaceCarOutputInterface()->GetBoostOutputInfo();
+            f32 lfBoostPercentage = 0.0f;
+            if (!rw::math::fpu::IsZero(lBoostInfo.mfMaxBoost))
+            {
+                lfBoostPercentage = lBoostInfo.mfBoostAmount / lBoostInfo.mfMaxBoost;
+            }
+            lpDirectorInputBuffer->SetPlayerBoostPercentage(lfBoostPercentage);
+            mDirectorBridgeSerialiser.WritePlayerBoostPercentage(lfBoostPercentage);
+
+            BrnDirector::Camera::PlayerCrashInfo lPlayerCrashInfo;
+            lPlayerCrashInfo.Construct();
+            lPlayerCrashInfo.mbWrecked = lpActiveRaceCarInterface->IsPlayerWrecked();
+            lPlayerCrashInfo.mbHitWater =
+                lpActiveRaceCarInterface->HasCrashedIntoWater(lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex());
+
+            // The last crash event of the player's car gives the speed and the contact; the two hard-stop flags add up.
+            u32 luLoop;
+            const BrnPhysics::Vehicle::VehicleManagerOutputInterface::RaceCarCrashEventQueue* lpCrashEventQueue =
+                lpWorldOutput->GetVehicleManagerOutputInterface()->GetRaceCarCrashEventQueue();
+            u32 luNumCrashEvents = lpCrashEventQueue->GetLength();
+            for (luLoop = 0; luLoop < luNumCrashEvents; luLoop++)
+            {
+                const BrnPhysics::Vehicle::RaceCarCrashEvent& lCrashEvent = lpCrashEventQueue->GetEvent(luLoop);
+
+                if (lCrashEvent.mRaceCarVolumeInstanceID.GetEntityId() == lpActiveRaceCarInterface->GetRaceCarState(lePlayerCarIndex)->mEntityId)
+                {
+                    lPlayerCrashInfo.mvCollisionNormal = lCrashEvent.mCollisionNormal;
+                    lPlayerCrashInfo.mvContactPoint = lCrashEvent.mContactPoint;
+                    lPlayerCrashInfo.mfSpeedMPH = lCrashEvent.mfSpeedMPH;
+
+                    if (lCrashEvent.mCrasherEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD)
+                    {
+                        lPlayerCrashInfo.mbHardstopVsWall = true;
+                    }
+                    else if (lCrashEvent.mCrasherEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
+                    {
+                        lPlayerCrashInfo.mbHardStopVsAI = true;
+                    }
+                    else if (lCrashEvent.mCrasherEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
+                    {
+                        lPlayerCrashInfo.mbHardStopVsAI = true;
+                    }
+                }
+            }
+            lpDirectorInputBuffer->SetPlayerCrashInfo(&lPlayerCrashInfo);
+            mDirectorBridgeSerialiser.WriteCrashInfo(&lPlayerCrashInfo);
+        }
+        else if (mDirectorBridgeSerialiser.IsPreparing()
+                 || mDirectorBridgeSerialiser.GetMode() == BrnReplays::BaseSerialiser::E_MODE_RESTORING)
+        {
+            mDirectorBridgeSerialiser.SetDataReady(lpWorldOutput->GetWorldEntityStatusInterface()->GetAllStreamed());
+            mDirectorBridgeSerialiser.SetDataRestored(lpWorldOutput->GetWorldEntityStatusInterface()->GetAllStreamed());
+        }
+        else if (mDirectorBridgeSerialiser.IsPlaying())
+        {
+            lpDirectorInputBuffer->SetPlayerCarIndex(
+                static_cast<EActiveRaceCarIndex>(mDirectorBridgeSerialiser.GetActivePlayerIndex()));
+
+            EActiveRaceCarIndex leActiveRaceCarIndex;
+            for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 leActiveRaceCarIndex++)
+            {
+                if (mDirectorBridgeSerialiser.GetVehicleActive(leActiveRaceCarIndex))
+                {
+                    lpDirectorInputBuffer->SetRaceCarInfo(leActiveRaceCarIndex, *mDirectorBridgeSerialiser.GetVehicleInfo(leActiveRaceCarIndex));
+                }
+            }
+            for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 leActiveRaceCarIndex++)
+            {
+                lpDirectorInputBuffer->SetCrashingCentreOfMass(leActiveRaceCarIndex, *mDirectorBridgeSerialiser.GetCentreOfMassTransform(leActiveRaceCarIndex));
+            }
+            lpDirectorInputBuffer->SetPlayerBoostPercentage(mDirectorBridgeSerialiser.ReadPlayerBoostPercentage());
+            lpDirectorInputBuffer->SetPlayerCrashInfo(mDirectorBridgeSerialiser.ReadCrashInfo());
+
+            mDirectorBridgeSerialiser.SetDataReady(lpWorldOutput->GetWorldEntityStatusInterface()->GetAllStreamed());
+            mDirectorBridgeSerialiser.SetDataRestored(lpWorldOutput->GetWorldEntityStatusInterface()->GetAllStreamed());
+        }
+
+        lpDirectorInputBuffer->SetWorldWantsDebugControllerFocus(lpWorldOutput->GetWorldWantsDebugControllerFocus());
         mDirectorBridgeSerialiser.Unlock();
     }
 

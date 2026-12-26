@@ -62,7 +62,7 @@ namespace DirectorIO
                       "TrafficDirectorEntity is the console's 0x70-byte record (sub_823B2368's stride)");
         CGS_STATIC_ASSERT((offsetof(InputBuffer, mPlayerCrashInfo)     == 0x78E0), "mPlayerCrashInfo @0x78E0 (lpInputBuffer + 30944)");
         CGS_STATIC_ASSERT((offsetof(InputBuffer, mHookEnumeration)     == 0x7910), "mHookEnumeration @0x7910");
-        CGS_STATIC_ASSERT((offsetof(InputBuffer, miDirectorProfileData) == 0x7AA4 + InputBuffer::KU_HOOK_ENUMERATION_WIDENING), "miDirectorProfileData @0x7AA4");
+        CGS_STATIC_ASSERT((offsetof(InputBuffer, mDirectorProfileData) == 0x7AA4 + InputBuffer::KU_HOOK_ENUMERATION_WIDENING), "mDirectorProfileData @0x7AA4");
         CGS_STATIC_ASSERT((offsetof(InputBuffer, mePlayerCarIndex)     == 0x7AA8 + InputBuffer::KU_HOOK_ENUMERATION_WIDENING), "mePlayerCarIndex @0x7AA8");
         CGS_STATIC_ASSERT((offsetof(InputBuffer, mePlayerKillerCarIndex) == 0x7AAC + InputBuffer::KU_HOOK_ENUMERATION_WIDENING), "mePlayerKillerCarIndex @0x7AAC (stw @0x823CD3BC)");
         CGS_STATIC_ASSERT((offsetof(InputBuffer, miRankUpNewRank)      == 0x7AB4 + InputBuffer::KU_HOOK_ENUMERATION_WIDENING), "miRankUpNewRank @0x7AB4");

@@ -31,6 +31,10 @@ namespace CgsGraphics
         Im2dTransform mCurrentTransform;
     };
 
+    // Both bodies are template bodies of this header (DWARF CgsIm2d.h:289): the loading screen's locals share their stack
+    // slots only when its unit sees them, and ARTIST keeps that unit's copy at 0x823AC048.
+#include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dSetTransform.inl"
+
     struct Im2dUntex : public Im2dBase<Basic2dColouredVertex>
     {
         void Construct(rw::IResourceAllocator* lpAllocator);

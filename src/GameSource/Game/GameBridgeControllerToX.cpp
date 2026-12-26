@@ -332,9 +332,11 @@ namespace BrnGame
             }
             else
             {
-                // The steering curve is vpu::Pow(|x|, 1.0f /* 0x82035228 */) with the sign put back (0x823CD960..0x823CDB30). The SDK's Pow
-                // has no body in the tree; its value at this exponent is |x|.
-                lWorldInput.mfSteering = rw::math::fpu::Abs(lpAxisInfo->GetValue(CgsInput::E_PADAXIS_0_X));
+                // The stick's steering curve: a power of its deflection with the sign put back. ARTIST reads the exponent, 1.0f, from its own
+                // constant (0x82035228, no other reader); no build names it.
+                static const f32 KF_STEERING_EXPONENT = 1.0f;
+                lWorldInput.mfSteering = rw::math::vpu::Pow(rw::math::vpu::VecFloat(rw::math::fpu::Abs(lpAxisInfo->GetValue(CgsInput::E_PADAXIS_0_X))),
+                                                            KF_STEERING_EXPONENT);
                 if (lpAxisInfo->GetValue(CgsInput::E_PADAXIS_0_X) < 0.0f)
                 {
                     lWorldInput.mfSteering *= -1.0f;

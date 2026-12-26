@@ -1237,7 +1237,7 @@ inline const UpdateOutputBuffer::DirectorVehicleInputInterface* UpdateOutputBuff
 inline void UpdateOutputBuffer::SetDirectorVehicleInputInterface(const DirectorVehicleInputInterface* lpInterface)
 {
     CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 536);
-    mDirectorVehicleInputInterface.Append(lpInterface);
+    mDirectorVehicleInputInterface = *lpInterface;
 }
 
 // X360 0x827A4638 (:539 W) -- copy the source global race-car interface (+52672).

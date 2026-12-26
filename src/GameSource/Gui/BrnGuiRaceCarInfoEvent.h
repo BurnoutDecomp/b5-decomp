@@ -47,7 +47,7 @@ namespace BrnGui
         //       stb     0   @ mabCarsUsed[i], mabConnecting[i], mabDisconnected[i]
         //   }
         //   stw 0 @ miCarUsedCount
-        GuiRaceCarInfoEvent* Construct()
+        void Construct()
         {
             for ( s32 liIndex = 0; liIndex < KI_NUM_ENTRIES; ++liIndex )
             {
@@ -59,7 +59,6 @@ namespace BrnGui
             }
 
             miCarUsedCount = 0;
-            return this;
         }
 
         // @ 0x823A6BB8 (DWARF BrnGuiEventTypeDefs.h:1940; the body is a header member, local

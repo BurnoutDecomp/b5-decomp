@@ -6,15 +6,15 @@ template <typename V>
 void Im2dBase<V>::SetTransform(const Im2dTransform& lTransform)
 {
     mCurrentTransform = lTransform;
-    renderengine::FloatShaderStateIterator lIterator;
-    renderengine::Device::BeginShaderStates(maHandleOffsetXYZ[this->mi8CurrentProgram], lIterator);
-    *lIterator.m_dest++ = lTransform.mOriginXYZ;
-    renderengine::Device::BeginShaderStates(maHandleRightUp[this->mi8CurrentProgram], lIterator);
-    *lIterator.m_dest++ = lTransform.mRightUp;
-    renderengine::Device::BeginShaderStates(maHandleColourShift[this->mi8CurrentProgram], lIterator);
-    *lIterator.m_dest++ = lTransform.mColourShift;
-    renderengine::Device::BeginShaderStates(maHandleColourScale[this->mi8CurrentProgram], lIterator);
-    *lIterator.m_dest = lTransform.mColourScale;
+    renderengine::FloatShaderStateIterator lShaderStateIterator;
+    renderengine::Device::BeginShaderStates(maHandleOffsetXYZ[this->mi8CurrentProgram], lShaderStateIterator);
+    *lShaderStateIterator.m_dest++ = lTransform.mOriginXYZ;
+    renderengine::Device::BeginShaderStates(maHandleRightUp[this->mi8CurrentProgram], lShaderStateIterator);
+    *lShaderStateIterator.m_dest++ = lTransform.mRightUp;
+    renderengine::Device::BeginShaderStates(maHandleColourShift[this->mi8CurrentProgram], lShaderStateIterator);
+    *lShaderStateIterator.m_dest++ = lTransform.mColourShift;
+    renderengine::Device::BeginShaderStates(maHandleColourScale[this->mi8CurrentProgram], lShaderStateIterator);
+    *lShaderStateIterator.m_dest = lTransform.mColourScale;
 }
 
 // ARTIST 0x827EF668: the transform built from the origin, the right / up pair and the depth, with no colour change.

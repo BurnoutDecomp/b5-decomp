@@ -3564,6 +3564,13 @@ struct GuiEventPostEventFreeCarSequenceStart : public CgsGui::GuiEvent<302>
 };
 CGS_STATIC_ASSERT((sizeof(GuiEventPostEventFreeCarSequenceStart) == 8), "free car sequence payload size");
 
+// The replay screen's camera choice for the director, ARTIST id 591 with a 4-byte payload (no build names the type):
+// BridgeGuiToDirector 0x823CC970 takes 0 and 1 and asserts "Unhandled camera type" on anything else.
+struct GuiEventSetCameraTypeWire : public CgsGui::GuiEvent<591>
+{
+    s32 miCameraType;   // 0 chase, 1 bumper
+};
+
 // DWARF BrnGuiEventTypeDefs.h:2445 `GuiEventPostEventRankUpSequenceStart : GuiEvent<301>` with
 // `int32_t miPlayerNewRank` (h:2447) and `bool mbIsOneHundredPercentComplete` (h:2448); ARTIST posts it
 // as id 303 with an 8-byte payload (OutputGuiEvent<> 0x824C2E48: {8, 303, 12} + 8 on channel 40).

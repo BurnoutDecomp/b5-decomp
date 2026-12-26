@@ -34,23 +34,16 @@
 #include "GameSource/Gui/Events/BrnGuiEventSetBlackBars.h"
 
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                       // [diag] CgsDev::Log::gpDebugPrint
-#include <cstring>
-#include <cstdlib>
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                             // the prerace / picture paradise / settings events
+#include "GameSource/Director/Camera/BrnCameraState.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"                           // CgsCore::SPrintf
+#include "GameShared/GameClasses/Sound/CgsSoundUtils.h"                           // DataPoint<bool> (the state's flags over time)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                      // CGS_ASSERT_STREAM_AT
+#define CGS_ARTIST_GAMEBRIDGEDIRECTORTOX_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeDirectorToX.cpp"
 
-// [diag] BRN_PFX_DIAG -- the director-side witness of the post-FX hook hand-over.
 
 namespace BrnGame
 {
-    namespace
-    {
-        // The console's `CgsCore::SPrintf(dst, 33, "%s", src)` into a HookNameString.
-        void CopyHookName(BrnGui::HookNameString& lrDst, const char* lpcSrc)
-        {
-            std::strncpy(lrDst, lpcSrc, BrnGui::KI_MAX_PFX_ID_LENGTH);
-            lrDst[BrnGui::KI_MAX_PFX_ID_LENGTH] = 0;
-        }
-    }
-
     // DWARF GameBridgeDirectorToX.cpp:45. ARTIST holds no standalone copy: DoDispatch @0x823DC458 expands it
     // (0x823DC590..0x823DC5A8) with the renderer input write-locked and the director output read-locked.
     void BrnGameModule::BridgeDirectorToRender(RendererIO::InputBuffer* lpRendererInput,
@@ -69,116 +62,141 @@ namespace BrnGame
         lpGDMInput->AppendRequestInterface(lpDirectorOutputBuffer->GetResourceRequestInterface());
     }
 
-    void BrnGameModule::BridgeDirectorToGui(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInputBuffer,
+    // ARTIST 0x823DD5C0 (DWARF GameBridgeDirectorToX.cpp:98): what the front end has to know of the director's frame.
+    void BrnGameModule::BridgeDirectorToGui(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput,
                                             const BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutputBuffer)
     {
-        CGS_ASSERT(lpGuiInputBuffer != 0,
-                   "Invalid Gui Input buffer passed to BrnGameModule::BridgeDirectorToGui");        // :100
-        CGS_ASSERT(lpDirectorOutputBuffer != 0,
-                   "Invalid director output buffer passed to BrnGameModule::BridgeDirectorToGui");  // :101
-        if (lpGuiInputBuffer == 0 || lpDirectorOutputBuffer == 0)
-            return;
+        using BrnDirector::Camera::CameraState;
 
-        const BrnDirector::Camera::Camera* lpCamera = lpDirectorOutputBuffer->GetCameraOutput();
-        if (lpCamera == 0)
-            return;   // [PC] before the director is prepared this build has no camera output.
-        const BrnDirector::Camera::CameraEffects& lrEffects = lpCamera->GetEffects();
+        CGS_ASSERT_STREAM_AT(lpGuiInput, "Invalid Gui Input buffer passed to BrnGameModule::BridgeDirectorToGui",
+                             CGS_ARTIST_GAMEBRIDGEDIRECTORTOX_FILE, 100);
+        CGS_ASSERT_STREAM_AT(lpDirectorOutputBuffer, "Invalid director output buffer passed to BrnGameModule::BridgeDirectorToGui",
+                             CGS_ARTIST_GAMEBRIDGEDIRECTORTOX_FILE, 101);
 
-        // ARTIST @0x823DD6F4 and the SetCamera tail @0x823DDCA8: the GUI
-        // receives the director's complete graphics camera for 3D HUD projection.
-        CgsGraphics::Camera lGuiCamera;
-        lpCamera->CopyToCgsCamera(&lGuiCamera);
+        CgsGraphics::Camera lCamera;
+        lpDirectorOutputBuffer->GetCameraOutput()->CopyToCgsCamera(&lCamera);
 
-        // [FLAG] pseudocode 107..150: CopyToCgsCamera, the picture-paradise flag-14 edges
-        // (GuiEventTogglePictureParadise + TrainingManager::OnTogglePictureParadise), the intro
-        // rival-look trigger (GuiEventPreraceTrigger), output-interface bytes 12 / 13 (events
-        // 296 / 297) -- not transcribed (no PC home for the types).
+        const CameraState lCameraState = lpDirectorOutputBuffer->GetCameraOutput()->GetState();
+        bool lbEnteringPP = lCameraState.GetFlagAsDataPoint(CameraState::E_FLAG_IS_PICTURE_PARADISE).HasChangedTo(true);
+        bool lbLeavingPP = lCameraState.GetFlagAsDataPoint(CameraState::E_FLAG_IS_PICTURE_PARADISE).HasChangedTo(false);
+        if (lbEnteringPP)
+        {
+            BrnGui::GuiEventTogglePictureParadise lToggleParadise;
+            lToggleParadise.mbShow = true;
+            mGuiModule.AddGuiEvent(lToggleParadise, lpGuiInput);
+            mGameStateModule.GetTrainingManager()->OnTogglePictureParadise(true);
+        }
+        else if (lbLeavingPP)
+        {
+            BrnGui::GuiEventTogglePictureParadise lToggleParadise;
+            lToggleParadise.mbShow = false;
+            mGuiModule.AddGuiEvent(lToggleParadise, lpGuiInput);
+            mGameStateModule.GetTrainingManager()->OnTogglePictureParadise(false);
+        }
 
-        // ARTIST @0x823DD854..0x823DD8AC: a valid camera supplies its black-bar
-        // amount (camera +0x110 == effects +0xA8); an invalid camera covers the
-        // entire screen. Event 221 is published every frame, including zero.
-        BrnGui::GuiEventSetBlackBars lBlackBars;
-        lBlackBars.lfSingleBarSize = lpCamera->mState.IsFlagSet(
-            BrnDirector::Camera::CameraState::E_FLAG_VALID)
-                ? lrEffects.mfBlackBarAmount : 1.0f;
-        mGuiModule.AddGuiEvent(lBlackBars, lpGuiInputBuffer);
+        u32 luTempRivalID;
+        f32 lfRivalDuration;
+        if (lpDirectorOutputBuffer->GetDirectorOutputInterface()->IsIntroCameraStartingToLookAtRival(&luTempRivalID, &lfRivalDuration))
+        {
+            BrnGui::GuiEventPreraceTrigger lRivalTrigger;
+            lRivalTrigger.mfMessageDuration = lfRivalDuration;
+            mGuiModule.AddGuiEvent(lRivalTrigger, lpGuiInput);
+        }
 
-        // pseudocode 151..152: the enumeration request -> 500.
+        if (lpDirectorOutputBuffer->GetDirectorOutputInterface()->GetStartRivalPresentation())
+        {
+            CgsGui::GuiEvent<296> lRivalStart;
+            mGuiModule.AddGuiEvent(lRivalStart, lpGuiInput);
+        }
+
+        if (lpDirectorOutputBuffer->GetDirectorOutputInterface()->GetFinishedPostRacePresentation())
+        {
+            CgsGui::GuiEvent<297> lRivalStop;
+            mGuiModule.AddGuiEvent(lRivalStop, lpGuiInput);
+        }
+
+        // Without a valid camera the bars cover the whole screen.
+        if (!lpDirectorOutputBuffer->GetCameraOutput()->GetState().IsFlagSet(CameraState::E_FLAG_VALID))
+        {
+            BrnGui::GuiEventSetBlackBars lBarsChangeRequest;
+            lBarsChangeRequest.lfSingleBarSize = 1.0f;
+            mGuiModule.AddGuiEvent(lBarsChangeRequest, lpGuiInput);
+        }
+        else
+        {
+            BrnGui::GuiEventSetBlackBars lBarsChangeRequest;
+            lBarsChangeRequest.lfSingleBarSize = lpDirectorOutputBuffer->GetCameraOutput()->GetEffects().mfBlackBarAmount;
+            mGuiModule.AddGuiEvent(lBarsChangeRequest, lpGuiInput);
+        }
+
         if (lpDirectorOutputBuffer->GetRequestHookEnumeration())
         {
-            CgsGui::GuiEvent<500> lRequest;
-            mGuiModule.AddGuiEvent(lRequest, lpGuiInputBuffer);
-            static bool sbSaid500 = false;
+            CgsGui::GuiEvent<500> lEnumEvent;
+            mGuiModule.AddGuiEvent(lEnumEvent, lpGuiInput);
         }
 
-        // pseudocode 153..170: a stop request -> 496 (the console leaves the GUID unwritten;
-        // EffectsArbitrator::EventUpdate resolves the name).
-        if (lrEffects.mbHasStopHookNameString)
+        // The two named hooks leave the GUID unwritten: EffectsArbitrator::EventUpdate goes by the name.
+        if (lpDirectorOutputBuffer->GetCameraOutput()->GetEffects().HasStopHookNameString())
         {
-            BrnGui::GuiPFXHookStopEvent lStop;
-            std::memset(&lStop, 0, sizeof(lStop));
-            lStop.muGuid = 0;
-            CopyHookName(lStop.macName, lrEffects.GetStopHookNameString().mHookNameString);
-            mGuiModule.AddGuiEvent(lStop, lpGuiInputBuffer);
+            BrnGui::GuiPFXHookStopEvent lHookEvent;
+            CgsCore::SPrintf(lHookEvent.macName, sizeof(lHookEvent.macName), "%s",
+                             lpDirectorOutputBuffer->GetCameraOutput()->GetEffects().GetStopHookNameString());
+            mGuiModule.AddGuiEvent(lHookEvent, lpGuiInput);
         }
 
-        // pseudocode 171..209: a start request -> 495, every per-type maximum = the blend.
-        if (lrEffects.mbHasStartHookNameString)
+        if (lpDirectorOutputBuffer->GetCameraOutput()->GetEffects().HasStartHookNameString())
         {
-            const f32 lfBlend = lrEffects.GetStartHookNameBlendAmount();
-            BrnGui::GuiPFXHookEvent lStart;
-            std::memset(&lStart, 0, sizeof(lStart));
-            lStart.muGuid                      = 0;
-            lStart.mfMaximumBloomWeight        = lfBlend;
-            lStart.mfMaximumVignetteWeight     = lfBlend;
-            lStart.mfMaximumBlurWeight         = lfBlend;
-            lStart.mfMaximumDepthOfFieldWeight = lfBlend;
-            lStart.mfMaximum2DTintWeight       = lfBlend;
-            lStart.mfMaximum3DTintWeight       = lfBlend;
-            CopyHookName(lStart.macName, lrEffects.GetStartHookNameString().mHookNameString);
-            mGuiModule.AddGuiEvent(lStart, lpGuiInputBuffer);
+            BrnGui::GuiPFXHookEvent lHookEvent;
+            lHookEvent.Construct();
+            const f32 kfBlendAmount = lpDirectorOutputBuffer->GetCameraOutput()->GetEffects().GetStartHookNameBlendAmount();
+            lHookEvent.mfMaximumDepthOfFieldWeight = kfBlendAmount;
+            lHookEvent.mfMaximumVignetteWeight     = kfBlendAmount;
+            lHookEvent.mfMaximum2DTintWeight       = kfBlendAmount;
+            lHookEvent.mfMaximum3DTintWeight       = kfBlendAmount;
+            lHookEvent.mfMaximumBloomWeight        = kfBlendAmount;
+            lHookEvent.mfMaximumBlurWeight         = kfBlendAmount;
+            CgsCore::SPrintf(lHookEvent.macName, sizeof(lHookEvent.macName), "%s",
+                             lpDirectorOutputBuffer->GetCameraOutput()->GetEffects().GetStartHookNameString());
+            mGuiModule.AddGuiEvent(lHookEvent, lpGuiInput);
         }
 
-        // pseudocode 210..230: the background request -> 498 (start pending, no stop) /
-        // 499 (start pending AND stop).
-        const BrnDirector::BackgroundEffectRequest& lrBackground = lrEffects.GetBackgroundEffectRequest();
-        if (lrBackground.mbStartRequested && !lrBackground.mbStopRequest)
+        const BrnDirector::BackgroundEffectRequest& lBackgroundEffectRequest =
+            lpDirectorOutputBuffer->GetCameraOutput()->GetEffects().GetBackgroundEffectRequest();
+        if (lBackgroundEffectRequest.HasBackgroundStartRequest())
         {
-            BrnGui::GuiPFXStartBackgroundHookEvent lStartBackground;
-            std::memset(&lStartBackground, 0, sizeof(lStartBackground));
-            lStartBackground.muGuid          = 0;
-            lStartBackground.mfMaximumWeight = lrBackground.GetBackgroundStartRequestBlendAmount();
-            CopyHookName(lStartBackground.macName, lrBackground.mHookName.mHookNameString);
-            mGuiModule.AddGuiEvent(lStartBackground, lpGuiInputBuffer);
+            BrnGui::GuiPFXStartBackgroundHookEvent lHookEvent;
+            lHookEvent.muGuid = 0;
+            lHookEvent.mfMaximumWeight = lBackgroundEffectRequest.GetBackgroundStartRequestBlendAmount();
+            CgsCore::SPrintf(lHookEvent.macName, sizeof(lHookEvent.macName), "%s",
+                             lBackgroundEffectRequest.GetBackgroundStartRequestHookName());
+            mGuiModule.AddGuiEvent(lHookEvent, lpGuiInput);
         }
-        if (lrBackground.mbStartRequested && lrBackground.mbStopRequest)
+        if (lBackgroundEffectRequest.HasBackgroundStopRequest())
         {
-            BrnGui::GuiPFXStopBackgroundHookEvent lStopBackground;
-            std::memset(&lStopBackground, 0, sizeof(lStopBackground));
-            lStopBackground.muGuid = 0;
-            CopyHookName(lStopBackground.macName, lrBackground.mHookName.mHookNameString);
-            mGuiModule.AddGuiEvent(lStopBackground, lpGuiInputBuffer);
-        }
-
-        // pseudocode 231..243: a post-FX id request -> 495 by GUID, maxima 1.0, empty name.
-        if (lrEffects.muRequestedPostFxId != 0)
-        {
-            BrnGui::GuiPFXHookEvent lById;
-            std::memset(&lById, 0, sizeof(lById));
-            lById.muGuid                      = lrEffects.muRequestedPostFxId;
-            lById.mfMaximumBloomWeight        = 1.0f;
-            lById.mfMaximumVignetteWeight     = 1.0f;
-            lById.mfMaximumBlurWeight         = 1.0f;
-            lById.mfMaximumDepthOfFieldWeight = 1.0f;
-            lById.mfMaximum2DTintWeight       = 1.0f;
-            lById.mfMaximum3DTintWeight       = 1.0f;
-            lById.macName[0]                  = 0;
-            mGuiModule.AddGuiEvent(lById, lpGuiInputBuffer);
+            BrnGui::GuiPFXStopBackgroundHookEvent lHookEvent;
+            lHookEvent.muGuid = 0;
+            CgsCore::SPrintf(lHookEvent.macName, sizeof(lHookEvent.macName), "%s",
+                             lBackgroundEffectRequest.GetBackgroundStopRequestHookName());
+            mGuiModule.AddGuiEvent(lHookEvent, lpGuiInput);
         }
 
-        // [FLAG] pseudocode 244..249: out+0x751 -> GuiEventDirectorSettings (GetDirectorProfileData()), then
-        // GuiEventDirectorSettings remains deferred; the graphics-camera handoff
-        // is the original final step.
-        lpGuiInputBuffer->SetCamera(lGuiCamera);
+        u32 liRequestedPostFX = lpDirectorOutputBuffer->GetCameraOutput()->GetEffects().GetRequestedPostFX();
+        if (liRequestedPostFX != 0)
+        {
+            BrnGui::GuiPFXHookEvent lHookEvent;
+            lHookEvent.Construct();
+            lHookEvent.muGuid = liRequestedPostFX;
+            lHookEvent.macName[0] = 0;
+            mGuiModule.AddGuiEvent(lHookEvent, lpGuiInput);
+        }
+
+        if (lpDirectorOutputBuffer->HasNewProfileData())
+        {
+            BrnGui::GuiEventDirectorSettings lDirectorSettingsEvent;
+            lDirectorSettingsEvent.mDirectorProfileData = *lpDirectorOutputBuffer->GetDirectorProfileData();
+            mGuiModule.AddGuiEvent(lDirectorSettingsEvent, lpGuiInput);
+        }
+
+        lpGuiInput->SetCamera(lCamera);
     }
 }

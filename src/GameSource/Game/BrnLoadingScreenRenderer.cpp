@@ -369,21 +369,20 @@ namespace BrnGame
                 lXMinYMax = RotatePointAroundAngle(lXMinYMax, lfSin, lfCos) * KF_ROTATION_SCALE;
                 lXMaxYMax = RotatePointAroundAngle(lXMaxYMax, lfSin, lfCos) * KF_ROTATION_SCALE;
 
-                lWVertexList[0].mv2Pos.Set(lXMinYMin.X() + lOffset.X(), lXMinYMin.Y() + lOffset.Y());
-                lWVertexList[1].mv2Pos.Set(lXMinYMax.X() + lOffset.X(), lXMinYMax.Y() + lOffset.Y());
-                lWVertexList[2].mv2Pos.Set(lXMaxYMin.X() + lOffset.X(), lXMaxYMin.Y() + lOffset.Y());
-                lWVertexList[3].mv2Pos.Set(lXMaxYMax.X() + lOffset.X(), lXMaxYMax.Y() + lOffset.Y());
+                lWVertexList[0].mv2Pos = lXMinYMin + lOffset;
+                lWVertexList[1].mv2Pos = lXMinYMax + lOffset;
+                lWVertexList[2].mv2Pos = lXMaxYMin + lOffset;
+                lWVertexList[3].mv2Pos = lXMaxYMax + lOffset;
 
                 lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
                 lWVertexList[1].mv2Tex0UV.Set(0.0f, KF_ARROW_MAX_V);
                 lWVertexList[2].mv2Tex0UV.Set(KF_ARROW_MAX_U, 0.0f);
                 lWVertexList[3].mv2Tex0UV.Set(KF_ARROW_MAX_U, KF_ARROW_MAX_V);
 
-                const s32 liRotationRed = static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_RED + 0.5f);
-                const s32 liRotationGreen = static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_GREEN + 0.5f);
-                const s32 liRotationBlue = static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_BLUE + 0.5f);
-
-                lWVertexList[0].mv4Colour = rw::RGBA(static_cast<u8>(liRotationRed), static_cast<u8>(liRotationGreen), static_cast<u8>(liRotationBlue), static_cast<u8>(liAlpha));
+                lWVertexList[0].mv4Colour = rw::RGBA(static_cast<u8>(static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_RED + 0.5f)),
+                                                     static_cast<u8>(static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_GREEN + 0.5f)),
+                                                     static_cast<u8>(static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_BLUE + 0.5f)),
+                                                     static_cast<u8>(liAlpha));
                 lWVertexList[1].mv4Colour = lWVertexList[0].mv4Colour;
                 lWVertexList[2].mv4Colour = lWVertexList[0].mv4Colour;
                 lWVertexList[3].mv4Colour = lWVertexList[0].mv4Colour;
@@ -409,10 +408,10 @@ namespace BrnGame
                 lXMinYMax = RotatePointAroundAngle(lXMinYMax, lfSin, lfCos) * KF_BOX_SCALE;
                 lXMaxYMax = RotatePointAroundAngle(lXMaxYMax, lfSin, lfCos) * KF_BOX_SCALE;
 
-                lWVertexList[0].mv2Pos.Set(lXMinYMin.X() + lOffset.X(), lXMinYMin.Y() + lOffset.Y());
-                lWVertexList[1].mv2Pos.Set(lXMinYMax.X() + lOffset.X(), lXMinYMax.Y() + lOffset.Y());
-                lWVertexList[2].mv2Pos.Set(lXMaxYMin.X() + lOffset.X(), lXMaxYMin.Y() + lOffset.Y());
-                lWVertexList[3].mv2Pos.Set(lXMaxYMax.X() + lOffset.X(), lXMaxYMax.Y() + lOffset.Y());
+                lWVertexList[0].mv2Pos = lXMinYMin + lOffset;
+                lWVertexList[1].mv2Pos = lXMinYMax + lOffset;
+                lWVertexList[2].mv2Pos = lXMaxYMin + lOffset;
+                lWVertexList[3].mv2Pos = lXMaxYMax + lOffset;
 
                 lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
                 lWVertexList[1].mv2Tex0UV.Set(0.0f, KF_BOX_MAX_V);
@@ -458,10 +457,10 @@ namespace BrnGame
                 lXMinYMax = RotatePointAroundAngle(lXMinYMax + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE;
                 lXMaxYMax = RotatePointAroundAngle(lXMaxYMax + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE;
 
-                lWVertexList[0].mv2Pos.Set(lXMinYMin.X() + lOffset.X(), lXMinYMin.Y() + lOffset.Y());
-                lWVertexList[1].mv2Pos.Set(lXMinYMax.X() + lOffset.X(), lXMinYMax.Y() + lOffset.Y());
-                lWVertexList[2].mv2Pos.Set(lXMaxYMin.X() + lOffset.X(), lXMaxYMin.Y() + lOffset.Y());
-                lWVertexList[3].mv2Pos.Set(lXMaxYMax.X() + lOffset.X(), lXMaxYMax.Y() + lOffset.Y());
+                lWVertexList[0].mv2Pos = lXMinYMin + lOffset;
+                lWVertexList[1].mv2Pos = lXMinYMax + lOffset;
+                lWVertexList[2].mv2Pos = lXMaxYMin + lOffset;
+                lWVertexList[3].mv2Pos = lXMaxYMax + lOffset;
 
                 // ARTIST 0x823E84D8 / 0x823E84E4 reads the box's share here, not the arrow's.
                 lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
@@ -495,10 +494,10 @@ namespace BrnGame
                 lXMinYMax = RotatePointAroundAngle(lXMinYMax, lfSin, lfCos) * KF_TEXT_SCALE;
                 lXMaxYMax = RotatePointAroundAngle(lXMaxYMax, lfSin, lfCos) * KF_TEXT_SCALE;
 
-                lWVertexList[0].mv2Pos.Set(lXMinYMin.X() + lOffset.X(), lXMinYMin.Y() + lOffset.Y());
-                lWVertexList[1].mv2Pos.Set(lXMinYMax.X() + lOffset.X(), lXMinYMax.Y() + lOffset.Y());
-                lWVertexList[2].mv2Pos.Set(lXMaxYMin.X() + lOffset.X(), lXMaxYMin.Y() + lOffset.Y());
-                lWVertexList[3].mv2Pos.Set(lXMaxYMax.X() + lOffset.X(), lXMaxYMax.Y() + lOffset.Y());
+                lWVertexList[0].mv2Pos = lXMinYMin + lOffset;
+                lWVertexList[1].mv2Pos = lXMinYMax + lOffset;
+                lWVertexList[2].mv2Pos = lXMaxYMin + lOffset;
+                lWVertexList[3].mv2Pos = lXMaxYMax + lOffset;
 
                 lWVertexList[0].mv2Tex0UV.Set(0.0f, KAF_TEXT_MIN_V[meLanguage]);
                 lWVertexList[1].mv2Tex0UV.Set(0.0f, KAF_TEXT_MIN_V[meLanguage] + KF_TEXT_MAX_V);

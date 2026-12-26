@@ -191,15 +191,31 @@ namespace CgsGraphics
                       CGS_ARTIST_CGSIMRENDERER_H_FILE, 645);
         mgpActiveRenderer = 0;
     }
-    // DecFIGS CgsGraphicsUnity.cpp records these typed Render instantiations.
-    // The per-vertex bodies retain the current native upload paths while the
-    // shared DirectDraw and VertexIterator implementation is recovered.
-    struct Basic2dColouredTexturedVertex;
+
+    // DWARF CgsImRenderer.h:660..:678, a template body like EndRendering: ARTIST emits the Basic2dColouredTexturedVertex
+    // copy, 0x823C7030, with the game unit, whose loading screen calls it.
+    template <typename V>
+    void ImRenderer<V>::Render(renderengine::PrimitiveType lePrimitiveType, const V* lpVertices, u32 lnNumVertices)
+    {
+        CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_CGSIMRENDERER_H_FILE, 667);
+        renderengine::Device::DirectDraw::BatchIterator lDirectDrawBatchIterator;
+        typename V::VertexIterator lVertexIterator;
+        mDirectDrawParameters.SetPrimitiveType(lePrimitiveType);
+        shadow::Device::FlushVertexProgramState();
+        renderengine::Device::BeginDirectDraw(mDirectDrawParameters, lDirectDrawBatchIterator);
+        CGS_ASSERT_AT(lpVertices, "lpVertices", CGS_ARTIST_CGSIMRENDERER_H_FILE, 676);
+        if (lDirectDrawBatchIterator.BeginBatch(lnNumVertices, lVertexIterator))
+        {
+            for (u32 i = 0; i < lnNumVertices; ++i)
+                lVertexIterator.Write(lpVertices[i]);
+            lDirectDrawBatchIterator.EndBatch(lVertexIterator);
+        }
+    }
+
+    // These three keep their own native upload paths until their vertex iterators are recovered.
     struct Basic2dColouredVertex;
     struct BasicColouredTexturedVertex;
     struct BasicColouredVertex;
-    template <> void ImRenderer<Basic2dColouredTexturedVertex>::Render(
-        renderengine::PrimitiveType lePrimitiveType, const Basic2dColouredTexturedVertex* lpVertices, u32 luCount);
     template <> void ImRenderer<Basic2dColouredVertex>::Render(
         renderengine::PrimitiveType lePrimitiveType, const Basic2dColouredVertex* lpVertices, u32 luCount);
     template <> void ImRenderer<BasicColouredTexturedVertex>::Render(

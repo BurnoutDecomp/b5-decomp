@@ -242,8 +242,7 @@ struct CameraEffects
 
     // ---- the hook-name accessor set (class:CameraEffects TU; all header-inline in
     // the original -- the h:175/:178/:194 class-body copies and the h:497/:524
-    // out-of-class copies compile as SEPARATE X360 functions distinguished only by
-    // their assert line, modelled here as the const/non-const pairs). All tripwires
+    // out-of-class copies are separate functions). All tripwires
     // non-gating (the X360 returns the member regardless). ----
 
     // @0x821F1910 (h:175) -- the start-hook blend amount.
@@ -253,27 +252,29 @@ struct CameraEffects
         return mfStartHookNameBlendAmount;
     }
 
-    // @0x821F1968 (h:178, const) / @0x821F1A18 (h:497, non-const).
-    const HookNameStringWrapper& GetStartHookNameString() const
+    // DWARF h:171 / :178 and :188 / :194: the name itself (ARTIST 0x821F1A18 h:497, 0x821F1A70 h:524) and the wrapper that
+    // holds it (0x821F1968 h:178, 0x821F19C0 h:194).
+    bool HasStartHookNameString() const { return mbHasStartHookNameString; }
+    const char* GetStartHookNameString() const
+    {
+        CGS_ASSERT_AT(mbHasStartHookNameString, "mbHasStartHookNameString", CGS_ARTIST_BRNCAMERAEFFECTS_FILE, 497);   // :497 (non-gating)
+        return mStartHookNameString.mHookNameString;
+    }
+    const HookNameStringWrapper& GetStartHookNameStringWrapper() const
     {
         CGS_ASSERT_AT(mbHasStartHookNameString, "mbHasStartHookNameString", CGS_ARTIST_BRNCAMERAEFFECTS_FILE, 178);   // :178 (non-gating)
         return mStartHookNameString;
     }
-    HookNameStringWrapper& GetStartHookNameString()
-    {
-        CGS_ASSERT_AT(mbHasStartHookNameString, "mbHasStartHookNameString", CGS_ARTIST_BRNCAMERAEFFECTS_FILE, 497);   // :497 (non-gating)
-        return mStartHookNameString;
-    }
 
-    // @0x821F19C0 (h:194, const) / @0x821F1A70 (h:524, non-const).
-    const HookNameStringWrapper& GetStopHookNameString() const
-    {
-        CGS_ASSERT_AT(mbHasStopHookNameString, "mbHasStopHookNameString", CGS_ARTIST_BRNCAMERAEFFECTS_FILE, 194);     // :194 (non-gating)
-        return mStopHookNameString;
-    }
-    HookNameStringWrapper& GetStopHookNameString()
+    bool HasStopHookNameString() const { return mbHasStopHookNameString; }
+    const char* GetStopHookNameString() const
     {
         CGS_ASSERT_AT(mbHasStopHookNameString, "mbHasStopHookNameString", CGS_ARTIST_BRNCAMERAEFFECTS_FILE, 524);     // :524 (non-gating)
+        return mStopHookNameString.mHookNameString;
+    }
+    const HookNameStringWrapper& GetStopHookNameStringWrapper() const
+    {
+        CGS_ASSERT_AT(mbHasStopHookNameString, "mbHasStopHookNameString", CGS_ARTIST_BRNCAMERAEFFECTS_FILE, 194);     // :194 (non-gating)
         return mStopHookNameString;
     }
     // The background request (DWARF: the request sub-object MainDirector::Update hands to
@@ -343,6 +344,7 @@ struct CameraEffects
         mStopHookNameString.Set(lpcName);
         mbHasStopHookNameString = true;
     }
+    u32  GetRequestedPostFX() const { return muRequestedPostFxId; }   // DWARF h:261
     void SetRequestedPostFX(u32 luPostFX) { muRequestedPostFxId = luPostFX; }
 
     // DWARF BrnCameraEffects.h:134, header-inline (ArbStateRoaming::ProcessPossibleFX 0x82234EC4).

@@ -394,7 +394,7 @@ void AchievementManagerX360::WriteAchievements(GameStateModuleIO::OutputBuffer* 
         BrnNetwork::BrnNetworkModuleIO::TelemetryData lTelemetry;
         lTelemetry.Construct(BrnNetwork::E_TELEMETRY_ACHIEVEMENT_EARNT);
         lTelemetry.AddParameter(liIndex);
-        lTelemetry.AddParameter(static_cast<CgsID>(mAchievementsEarnt.CountSetBits()));
+        lTelemetry.AddParameter(static_cast<u32>(mAchievementsEarnt.CountSetBits()));
         lpOutputBuffer->GetGameActionQueue()->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lTelemetry),
             GameStateModuleIO::E_ACTION_SEND_TELEMETRY, static_cast<s32>(sizeof(lTelemetry)));

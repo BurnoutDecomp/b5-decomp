@@ -1908,16 +1908,16 @@ namespace BrnDirector
             {
                 const bool lbStartIsSameAsStop =
                     lCamera.GetEffects().mbHasStopHookNameString &&
-                    static_cast<const Camera::Camera&>(lCamera).GetEffects().GetStartHookNameString() !=
-                        static_cast<const Camera::Camera&>(lCamera).GetEffects().GetStopHookNameString();
-                if (!mEffectInterface.HookExists(lCamera.GetEffects().GetStartHookNameString().mHookNameString))
+                    static_cast<const Camera::Camera&>(lCamera).GetEffects().GetStartHookNameStringWrapper() !=
+                        static_cast<const Camera::Camera&>(lCamera).GetEffects().GetStopHookNameStringWrapper();
+                if (!mEffectInterface.HookExists(lCamera.GetEffects().GetStartHookNameString()))
                 {
                     lCamera.GetEffects().ClearStartHookNameString();
                 }
                 else if (!lbStartIsSameAsStop)
                 {
                     mEffectInterface.RegisterStartingEffectWithName(
-                        static_cast<const Camera::Camera&>(lCamera).GetEffects().GetStartHookNameString(),
+                        static_cast<const Camera::Camera&>(lCamera).GetEffects().GetStartHookNameStringWrapper(),
                         lCamera.GetEffects().GetStartHookNameBlendAmount());
                 }
             }
@@ -1926,14 +1926,14 @@ namespace BrnDirector
 
             if (lCamera.GetEffects().mbHasStopHookNameString)
             {
-                if (!mEffectInterface.HookExists(lCamera.GetEffects().GetStopHookNameString().mHookNameString))
+                if (!mEffectInterface.HookExists(lCamera.GetEffects().GetStopHookNameString()))
                 {
                     lCamera.GetEffects().ClearStopHookNameString();
                 }
                 else if (!lCamera.GetEffects().mbHasStartHookNameString)
                 {
                     mEffectInterface.RegisterStoppingEffectWithName(
-                        static_cast<const Camera::Camera&>(lCamera).GetEffects().GetStopHookNameString());
+                        static_cast<const Camera::Camera&>(lCamera).GetEffects().GetStopHookNameStringWrapper());
                 }
             }
 
@@ -2155,7 +2155,7 @@ namespace BrnDirector
         if (lpInput->HasNewDirectorProfileData())
         {
             maGameState.mDirectorProfileData.meCameraMode =
-                static_cast<GameState::ECameraMode>(lpInput->GetDirectorProfileData());
+                lpInput->GetDirectorProfileData()->meCameraMode;
             const bool lbProfileUsingExternalCamera =
                 maGameState.mDirectorProfileData.meCameraMode == GameState::E_CAMERA_MODE_THIRD_PERSON;
             mArbitrator.GetSharedCameras().mbUseGameplayExternal = lbProfileUsingExternalCamera;

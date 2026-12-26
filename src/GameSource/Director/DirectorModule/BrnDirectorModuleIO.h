@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include <cstring>
 #include "GameSource/Director/SharedIO/BrnDirectorControllerInfo.h"
+#include "GameSource/Director/DirectorModule/BrnDirectorGameState.h"   // GameState::DirectorProfileData (mDirectorProfileData)
 #pragma once
 
 #include "types.hpp"
@@ -60,7 +61,7 @@
 // the literal 1 at each flag as it walks the GUI out-queue) and MainDirector::PostGuiUpdate
 // @0x82236F88 (which reads every one of them back). Anchors:
 //
-//     miDirectorProfileData      @0x7AA4 (31396)   bridge 475 stores the payload word
+//     mDirectorProfileData       @0x7AA4 (31396)   bridge 475 stores the payload word
 //     miRankUpNewRank            @0x7AB4 (31412)   bridge 303 `stw r11, 0x7AB4(r31)`
 //     miCameraType               @0x7AB8 (31416)   bridge 591; DirectorModule::PostGuiUpdate reads it
 //     mbRankUpThisFrame          @0x7ABC (31420)   bridge 303
@@ -326,7 +327,7 @@ bool                                               IsSimPaused() const { return 
         s32  GetCameraType() const { return miCameraType; }   // @0x7AB8  (GUI command 591; -1 == none)
         bool GetEndOfCarSelect() const { return mbEndOfCarSelect; }   // @0x7AC2  (GUI command 192)
         bool HasNewDirectorProfileData() const { return mbHasNewDirectorProfileData; }   // @0x7AC9  (GUI command 475)
-        s32  GetDirectorProfileData() const { return miDirectorProfileData; }   // @0x7AA4  (GUI command 475 payload)
+        const BrnDirector::GameState::DirectorProfileData* GetDirectorProfileData() const { return &mDirectorProfileData; }   // @0x7AA4  (GUI command 475 payload)
         bool GetCarSelectionChangedThisFrame() const { return mbCarSelectionChangedThisFrame; }   // @0x7ACB  (GUI command 415)
         bool GetCarSelectTickerClosedThisFrame() const { return mbCarSelectTickerClosedThisFrame; }   // @0x7ACC  (GUI command 77)
         bool GetLeftOnlinePostEvent() const { return mbLeftOnlinePostEvent; }   // @0x7ACF  (GUI command 294)
@@ -376,10 +377,11 @@ bool                                               IsSimPaused() const { return 
         void SetStartNewProfileIntro();          // 476
         void SetStartGameIntroFlyby();           // 477
         void SetStopGameIntroFlyby();            // 478
-        void SetRankUp(s32 liNewRank);           // 303
+        void SetRankUpThisFrame(bool lbRankUpThisFrame);   // 303
+        void SetRankUpNewRank(s32 liNewRank);              // 303
         void SetCameraType(s32 liCameraType);    // 591
         void SetEndOfCarSelect();                // 192
-        void SetDirectorProfileData(s32 liData); // 475
+        void SetDirectorProfileData(const BrnDirector::GameState::DirectorProfileData* lpDirectorProfileData); // 475
         void SetCarSelectionChangedThisFrame();  // 415
         void SetCarSelectTickerClosedThisFrame();// 77
         void SetLeftOnlinePostEvent();           // 294
@@ -496,7 +498,7 @@ bool                                               IsSimPaused() const { return 
         // command-475 arm stores the event's payload word here, and MainDirector::PostGuiUpdate
         // reads the same word back as a 32-bit value (and compares it against 1). Modelled as
         // the single s32 both sides address; the aggregate's interior is not otherwise known.
-        s32 miDirectorProfileData;                       // @0x7AA4
+        BrnDirector::GameState::DirectorProfileData mDirectorProfileData;                       // @0x7AA4
 
         // @0x7AA8 (31400): the active player car index (GetPlayerCarIndex, read as a 32-bit word).
         EActiveRaceCarIndex mePlayerCarIndex;            // @0x7AA8
@@ -577,109 +579,96 @@ namespace BrnDirector { namespace DirectorIO {
     inline void InputBuffer::SetPlayerCrashInfo(const BrnDirector::Camera::PlayerCrashInfo* lpObject)
     {
         // ARTIST 0x823E3E68 and 0x823E4FC4 copy the full six-word record.
-        std::memcpy(&mPlayerCrashInfo, lpObject, sizeof(mPlayerCrashInfo));
+        mPlayerCrashInfo = *lpObject;
     }
 
-    // @0x325C -- the player's boost fill fraction. BridgeWorldToDirector @0x823E3AB0 stores
-    // it inline (`stfsx` at input+0x325C) under the same write lock as its neighbours; the
-    // named entry point is ours, the field and the value are the console's.
+    // DWARF :288, no lock test: BridgeWorldToDirector stores it bare at 0x823E3E3C and 0x823E4DDC.
     inline void InputBuffer::SetPlayerBoostPercentage(f32 lfPercentage)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mfPlayerBoostPercentage = lfPercentage;
     }
 
+    // These setters carry no lock test: BridgeGuiToDirector 0x823CBF70 stores each flag bare.
     inline void InputBuffer::SetStartNewProfileIntro()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbStartNewProfileIntro = true;
     }
 
     inline void InputBuffer::SetStartGameIntroFlyby()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbStartGameIntroFlyby = true;
     }
 
     inline void InputBuffer::SetStopGameIntroFlyby()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbStopGameIntroFlyby = true;
     }
 
-    // X360 case 303 sets the flag, reads the payload word, sets the flag AGAIN and then stores
-    // the rank -- the duplicated store is the compiler's, not a second observable.
-    inline void InputBuffer::SetRankUp(s32 liNewRank)
+    // DWARF SetRankUpThisFrame / SetRankUpNewRank; the second raises the flag again (ARTIST 0x823CC6EC, 0x823CC6F4).
+    inline void InputBuffer::SetRankUpThisFrame(bool lbRankUpThisFrame)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        mbRankUpThisFrame = lbRankUpThisFrame;
+    }
+
+    inline void InputBuffer::SetRankUpNewRank(s32 liNewRank)
+    {
         mbRankUpThisFrame = true;
         miRankUpNewRank   = liNewRank;
     }
 
     inline void InputBuffer::SetCameraType(s32 liCameraType)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         miCameraType = liCameraType;
     }
 
     inline void InputBuffer::SetEndOfCarSelect()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbEndOfCarSelect = true;
     }
 
-    inline void InputBuffer::SetDirectorProfileData(s32 liData)
+    inline void InputBuffer::SetDirectorProfileData(const BrnDirector::GameState::DirectorProfileData* lpDirectorProfileData)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbHasNewDirectorProfileData = true;
-        miDirectorProfileData       = liData;
+        mDirectorProfileData        = *lpDirectorProfileData;
     }
 
     inline void InputBuffer::SetCarSelectionChangedThisFrame()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbCarSelectionChangedThisFrame = true;
     }
 
     inline void InputBuffer::SetCarSelectTickerClosedThisFrame()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbCarSelectTickerClosedThisFrame = true;
     }
 
     inline void InputBuffer::SetLeftOnlinePostEvent()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbLeftOnlinePostEvent = true;
     }
 
     inline void InputBuffer::SetEnteredOnlinePostEvent()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbEnteredOnlinePostEvent = true;
     }
 
     inline void InputBuffer::SetFinishedOnlineEventLoading()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbFinishedOnlineEventLoading = true;
     }
 
     inline void InputBuffer::SetStartedOnlineEventLoading()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbStartedOnlineEventLoading = true;
     }
 
     inline void InputBuffer::SetStarting100PercentSequence()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbStarting100PercentSequence = true;
     }
 
     inline void InputBuffer::SetFinished100PercentSequence()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
         mbFinished100PercentSequence = true;
     }
 }}

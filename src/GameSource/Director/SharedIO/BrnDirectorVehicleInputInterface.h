@@ -29,18 +29,12 @@ namespace BrnDirector
         // BrnDirectorQueues.h:33
         typedef CgsModule::EventQueue<NewVehicleEvent, 50> NewVehicleEventQueue;
 
-        // DWARF :51. Replace-merge the source interface's pending new-vehicle events
-        // into this one. The X360 build inlines this whole body into the world buffer's
-        // SetDirectorVehicleInputInterface @ 0x827AD1A0: it resets the queue length
-        // (`stw 0, +8` == BaseEventQueue::Clear) then calls the out-of-line
-        // EventQueue<NewVehicleEvent,50>::Append on the source queue. The clear MUST
-        // live here (not in the caller): the queue member is private and the DWARF
-        // declares no Clear() on this interface, so Append is the only public mutator
-        // that can produce the observed store.
+        // DWARF :51, header-inline: the source's pending events go behind this interface's own. BridgeWorldToDirector
+        // 0x823E3FBC..0x823E3FC0 expands it as the queue's Append alone. (UpdateOutputBuffer::
+        // SetDirectorVehicleInputInterface 0x827AD1A0, which empties the queue first, is the assignment.)
         void Append(const BrnDirectorVehicleInputInterface* lpSource)
         {
-            mNewVehicleQueue.Clear();
-            mNewVehicleQueue.Append(lpSource->mNewVehicleQueue);
+            mNewVehicleQueue.Append(*lpSource->GetNewVehicleEventQueue());
         }
 
         // DWARF :54, header-inline: no per-file dump defines it and the four Director / Entity /

@@ -5,6 +5,8 @@
 #include "BrnCommonTypes.h"                             // Matrix44Affine (the CoM transforms)
 #include "GameShared/GameClasses/Core/CgsAssert.h"      // CGS_ASSERT (the lpStatic tripwires)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT
+#include "GameSource/BurnoutConstants.h"                // EActiveRaceCarIndex
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"
 #include "GameSource/GameState/BrnGameStateSharedIO.h"   // CarScoreData
 #include "GameSource/Replays/BrnReplayBaseSerialiser.h" // BrnReplays::BaseSerialiser
@@ -23,9 +25,7 @@
 // Read/Write live in BrnReplayDirectorBridgeSerialiser.cpp:149..).
 //
 // Bodied by this TU (8 ledger functions): the six inline getters below +
-// Read @0x82657478 / Write @0x82657210 (the .cpp). GetStaticLayout is its own
-// ledger function (declaration-only here, the batch-11 DirectorSerialiser
-// pattern).
+// Read @0x82657478 / Write @0x82657210 (the .cpp).
 // ============================================================================
 
 namespace BrnReplays
@@ -68,11 +68,73 @@ namespace BrnReplays
         // (3), the 0x8000 buffer pair and the channel name.
         void Construct();
 
-        // The static-buffer view with its size tripwire, and the game-action-queue
-        // stream step both Read and Write chain after the ten spans (both bodied in
-        // the .cpp).
-        DirectorBridgeStaticLayout* GetStaticLayout();
+        // Header-inline: its assert names this header (line 161), ARTIST keeps the copy 0x823A8608 and expands the
+        // one in BridgeWorldToDirector 0x823E4FE8. The static buffer has to hold the whole snapshot.
+        DirectorBridgeStaticLayout* GetStaticLayout()
+        {
+            CGS_ASSERT_STREAM_AT(miStaticBufferSize >= static_cast<s32>(sizeof(DirectorBridgeStaticLayout)),
+                       "Static buffer size is too small\n", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 161);
+            return static_cast<DirectorBridgeStaticLayout*>(mpStaticBuffer);
+        }
+
+        // The game-action-queue stream step both Read and Write chain after the ten spans (the .cpp).
         void SerialiseGameActionQueue();
+
+        // ---- the header-inline writers (DWARF :85, :91, :97, :103, :109, :127): each fills its member while the
+        // static buffer exists. ARTIST expands all of them in BridgeWorldToDirector 0x823E3AB0.
+        void WriteActivePlayerIndex(EActiveRaceCarIndex leActivePlayerCarIndex)
+        {
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
+            if (lpStatic)
+            {
+                lpStatic->miActivePlayerCarIndex = static_cast<s8>(leActivePlayerCarIndex);
+            }
+        }
+
+        void WriteVehicleActive(s32 liVehicleIndex, bool lbActive)
+        {
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
+            if (lpStatic)
+            {
+                lpStatic->mabActive[liVehicleIndex] = lbActive;
+            }
+        }
+
+        void WriteVehicleInfo(s32 liVehicleIndex, const BrnDirector::Camera::VehicleInfo* lpVehicleInfo)
+        {
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
+            if (lpStatic)
+            {
+                lpStatic->mVehicleInfo[liVehicleIndex] = *lpVehicleInfo;
+            }
+        }
+
+        void WriteCrashInfo(const BrnDirector::Camera::PlayerCrashInfo* lpCrashInfo)
+        {
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
+            if (lpStatic)
+            {
+                lpStatic->mPlayerCrashInfo = *lpCrashInfo;
+            }
+        }
+
+        void WriteCentreOfMassTransform(s32 liVehicleIndex, Matrix44Affine::InParam lTransform)
+        {
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
+            if (lpStatic)
+            {
+                lpStatic->maCentreOfMassTransforms[liVehicleIndex] = lTransform;
+            }
+        }
+
+        void WritePlayerBoostPercentage(f32 lfBoostPercentage)
+        {
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
+            if (lpStatic)
+            {
+                lpStatic->mfPlayerBoostPercentage = lfBoostPercentage;
+            }
+        }
 
         // ---- the header-inline getters (this TU; every one carries the
         // lpStatic tripwire at its own header line, all non-gating) ----

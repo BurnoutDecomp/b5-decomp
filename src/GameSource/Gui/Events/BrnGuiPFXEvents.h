@@ -43,6 +43,18 @@ namespace BrnGui
         f32            mfMaximum2DTintWeight;         // :5972  +0x14
         f32            mfMaximum3DTintWeight;         // :5973  +0x18
         HookNameString macName;                       // :5967  +0x1C
+
+        // DWARF BrnGuiEventTypeDefs.h:5977..:5982; ARTIST 0x823DD960..0x823DD974.
+        void Construct()
+        {
+            mfMaximumBloomWeight        = 1.0f;
+            mfMaximumVignetteWeight     = 1.0f;
+            mfMaximumBlurWeight         = 1.0f;
+            mfMaximumDepthOfFieldWeight = 1.0f;
+            mfMaximum2DTintWeight       = 1.0f;
+            mfMaximum3DTintWeight       = 1.0f;
+        }
+
         u8             maPad3D[3];
     };
 

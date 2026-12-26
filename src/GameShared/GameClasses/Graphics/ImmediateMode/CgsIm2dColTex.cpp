@@ -545,24 +545,8 @@ template bool ImRenderer<Basic2dColouredTexturedVertex>::SetProgram(s8);
 
 
 
-template <>
-void ImRenderer<Basic2dColouredTexturedVertex>::Render(renderengine::PrimitiveType lePrimitiveType, const Basic2dColouredTexturedVertex* lpVertices, u32 lnNumVertices)
-{
-    // DecFIGS CgsImRenderer.h:667-678. ARTIST 0x823C7074 / 0x823C70AC supplies both assert sites.
-    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_CGSIMRENDERER_H_FILE, 667);
-    renderengine::Device::DirectDraw::BatchIterator lDirectDrawBatchIterator;
-    Basic2dColouredTexturedVertex::VertexIterator lVertexIterator;
-    mDirectDrawParameters.SetPrimitiveType(lePrimitiveType);
-    shadow::Device::FlushVertexProgramState();
-    renderengine::Device::BeginDirectDraw(mDirectDrawParameters, lDirectDrawBatchIterator);
-    CGS_ASSERT_AT(lpVertices, "lpVertices", CGS_ARTIST_CGSIMRENDERER_H_FILE, 676);
-    if (lDirectDrawBatchIterator.BeginBatch(lnNumVertices, lVertexIterator))
-    {
-        for (u32 i = 0; i < lnNumVertices; ++i)
-            lVertexIterator.Write(lpVertices[i]);
-        lDirectDrawBatchIterator.EndBatch(lVertexIterator);
-    }
-}
+// ImRenderer<V>::Render is header-inline (CgsImRenderer.h, DWARF :667 / :676 asserts).
+template void ImRenderer<Basic2dColouredTexturedVertex>::Render(renderengine::PrimitiveType, const Basic2dColouredTexturedVertex*, u32);
 
 template void ImRenderer<Basic2dColouredTexturedVertex>::BeginRendering();
 template void ImRenderer<Basic2dColouredTexturedVertex>::EndRendering();

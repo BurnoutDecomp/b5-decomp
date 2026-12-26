@@ -302,7 +302,13 @@ namespace RaceCarEntityModuleIO
             return maRaceCarStates[mePlayerActiveRaceCarIndex].mi8Gear;
         }
         bool IsPlayerCarDeforming() const;                                                   // :299 (own TU)
-        bool IsThePlayerDrivableFromCrash() const;                                           // :302 (own TU)
+        // DWARF :302 (body h:984..), inlined in ARTIST: BridgeWorldVehicleDataToGui 0x823E58CC..0x823E58E8.
+        bool IsThePlayerDrivableFromCrash() const
+        {
+            if (mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                return false;
+            return maRaceCarStates[mePlayerActiveRaceCarIndex].mbFullyDrivableFromCrash;
+        }
         // :305 -- HEADER INLINE. UpdateFrameInformation @0x826B0040 expands this
         // as the same sentinel-guarded element read as IsPlayerCarCrashing above,
         // but from RaceCarState::mbIsFatalyCrashing (element +1099).
@@ -366,7 +372,13 @@ namespace RaceCarEntityModuleIO
                 return false;
             return mePlayerEngineState == E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
         }
-        bool IsPlayerEngineStarting() const;                                                 // :320 (own TU)
+        // :320 -- header-inline like IsPlayerEngineOn (ARTIST 0x823E48E8..0x823E4908, inside IsRaceCarEngineStarting).
+        bool IsPlayerEngineStarting() const
+        {
+            if (mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                return false;
+            return mePlayerEngineState == E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING;
+        }
         // :323 -- HEADER INLINE (no out-of-line symbol in the image). The PS3 line table puts the guard in the
         // accessor's own body (BrnRaceCarEntityModuleOutputInterface.h:1106 `li 4 ; lwz +0x2858 ; cmpwi -1`, :1112
         // `lwz +0x285C`), and SweetenersEffect::UpdateParams 0x826FD174..0x826FD18C expands exactly that: no assert, the
@@ -396,10 +408,9 @@ namespace RaceCarEntityModuleIO
         }
         bool IsRaceCarEngineStarting(EActiveRaceCarIndex leActiveRaceCarIndex) const
         {
-            if (leActiveRaceCarIndex != mePlayerActiveRaceCarIndex)
-                return true;
-            return mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
-                   mePlayerEngineState == E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING;
+            if (leActiveRaceCarIndex == mePlayerActiveRaceCarIndex)
+                return IsPlayerEngineStarting();
+            return true;
         }
         // :337 -- HEADER INLINE (DWARF's BrnGameStateScoringAndModesUnity compile unit lists it among the inlined bodies;
         // the PS3 line table puts its body at this header's :1129..:1137). CrashModeScoring::Update 0x823209A0..0x823209BC
@@ -1242,15 +1253,15 @@ inline bool RCEntityActiveRaceCarOutputInterface::HasCrashedIntoWater(EActiveRac
 // ============================================================================
 inline bool RCEntityActiveRaceCarOutputInterface::IsCarConnecting(EActiveRaceCarIndex leActiveRaceCarIndex) const
 {
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 908);
+    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 909);
     return (maxRaceCarFlags[leActiveRaceCarIndex] & E_RACE_CAR_OUTPUT_FLAG_CONNECTING) != 0;
 }
 
 inline bool RCEntityActiveRaceCarOutputInterface::IsCarDisconnected(EActiveRaceCarIndex leActiveRaceCarIndex) const
 {
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 928);
+    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 929);
     return (maxRaceCarFlags[leActiveRaceCarIndex] & E_RACE_CAR_OUTPUT_FLAG_DISCONNECTED) != 0;
 }
 
@@ -1349,27 +1360,28 @@ inline void RCEntityGlobalRaceCarOutputInterface::SetRaceCarData(
 // siblings above (:516/:520/:524/:532/:536); each is the interface's bounds-checked array
 // read, the inlined asm shape the bridge's X360 caller carries at its call sites
 // (lvx128 16*idx / stdx 8*idx / lfsx 4*idx with the paired range asserts).
-inline Vector3 RCEntityGlobalRaceCarOutputInterface::GetRaceCarPosition(
+// GetRaceCarPosition, GetRaceCarAt and GetWorldRegion: ARTIST expands every call (all in BridgeWorldVehicleDataToGui 0x823E5768) and has no copy.
+__forceinline Vector3 RCEntityGlobalRaceCarOutputInterface::GetRaceCarPosition(
         EGlobalRaceCarIndex leGlobalRaceCarIndex) const
 {
-    CGS_ASSERT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0, "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 1452);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 1453);
     return maRaceCarPositions[leGlobalRaceCarIndex];        // 16*idx @+0
 }
 
 inline f32 RCEntityGlobalRaceCarOutputInterface::GetRaceCarSpeed(
         EGlobalRaceCarIndex leGlobalRaceCarIndex) const
 {
-    CGS_ASSERT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0, "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 1502);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 1503);
     return mafRaceCarSpeeds[leGlobalRaceCarIndex];          // 4*(idx+490) @+0x7A8
 }
 
 inline CgsID RCEntityGlobalRaceCarOutputInterface::GetRivalId(
         EGlobalRaceCarIndex leGlobalRaceCarIndex) const
 {
-    CGS_ASSERT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0, "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 1472);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 1473);
     return maRivalIds[leGlobalRaceCarIndex];                // 8*(idx+175) @+0x578
 }
 
@@ -1430,19 +1442,19 @@ inline EGlobalRaceCarIndex RCEntityGlobalRaceCarOutputInterface::GetGlobalRaceCa
     return E_GLOBAL_RACE_CAR_INDEX_INVALID;
 }
 
-inline Vector3 RCEntityGlobalRaceCarOutputInterface::GetRaceCarAt(
+__forceinline Vector3 RCEntityGlobalRaceCarOutputInterface::GetRaceCarAt(
         EGlobalRaceCarIndex leGlobalRaceCarIndex) const
 {
-    CGS_ASSERT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0, "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 1462);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 1463);
     return maRaceCarAts[leGlobalRaceCarIndex];              // 16*(idx+35) @+0x230
 }
 
-inline BrnWorld::WorldRegion RCEntityGlobalRaceCarOutputInterface::GetWorldRegion(
+__forceinline BrnWorld::WorldRegion RCEntityGlobalRaceCarOutputInterface::GetWorldRegion(
         EGlobalRaceCarIndex leGlobalRaceCarIndex) const
 {
-    CGS_ASSERT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0, "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 1492);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 1493);
     return maRaceCarWorldRegions[leGlobalRaceCarIndex];     // 8*(idx+140) @+0x460
 }
 

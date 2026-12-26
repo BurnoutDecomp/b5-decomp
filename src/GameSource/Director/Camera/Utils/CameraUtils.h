@@ -42,6 +42,15 @@ namespace Camera
         AABBox() {}
         AABBox(const Vector3& lMin, const Vector3& lMax) : mMin(lMin), mMax(lMax) {}
 
+        // DWARF aabbox.h:173 (PS3 body :176 / :177), :213, :226.
+        void Set(const Vector3& lMin, const Vector3& lMax)
+        {
+            mMin = lMin;
+            mMax = lMax;
+        }
+        const Vector3& Min() const { return mMin; }
+        const Vector3& Max() const { return mMax; }
+
         Vector3 mMin;   // aabbox.h: m_min
         Vector3 mMax;   // aabbox.h: m_max
     };

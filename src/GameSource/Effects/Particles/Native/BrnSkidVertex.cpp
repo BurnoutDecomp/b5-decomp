@@ -125,8 +125,8 @@ namespace CgsGraphics
 // stores -- reading source words {0,1,2, 4,5,6,7} (skipping the Vector3 pad), writing seven contiguous
 // dwords per 28-byte GPU vertex.
 // ---------------------------------------------------------------------------------------------------
-template <typename V>
-void ImRenderer<V>::Render(renderengine::PrimitiveType lePrimitiveType, const V* lpVertices, u32 luCount)
+template <>
+void ImRenderer<BrnGraphics::SkidVertex>::Render(renderengine::PrimitiveType lePrimitiveType, const BrnGraphics::SkidVertex* lpVertices, u32 luCount)
 {
     CGS_ASSERT(mgpActiveRenderer == static_cast<ImRendererBase*>(this), "mgpActiveRenderer == this");
 
@@ -151,7 +151,7 @@ void ImRenderer<V>::Render(renderengine::PrimitiveType lePrimitiveType, const V*
         const u8* lpSrc = reinterpret_cast<const u8*>(lpVertices);
         for (u32 luVertex = 0; luVertex < luCount; ++luVertex)
         {
-            const u32* lpVertexWords = reinterpret_cast<const u32*>(lpSrc + luVertex * sizeof(V));
+            const u32* lpVertexWords = reinterpret_cast<const u32*>(lpSrc + luVertex * sizeof(BrnGraphics::SkidVertex));
             lpDst[0] = lpVertexWords[0];   // mv3Pos.x          (float bits, source word 0)
             lpDst[1] = lpVertexWords[1];   // mv3Pos.y          (float bits, source word 1)
             lpDst[2] = lpVertexWords[2];   // mv3Pos.z          (float bits, source word 2)
@@ -176,8 +176,6 @@ template s8 ImRenderer<BrnGraphics::SkidVertex>::AddProgram(
     rw::IResourceAllocator*, const void*, u32, const void*, u32);
 template void ImRenderer<BrnGraphics::SkidVertex>::BeginRendering();
 template bool ImRenderer<BrnGraphics::SkidVertex>::SetProgram(s8);
-template void ImRenderer<BrnGraphics::SkidVertex>::Render(
-    renderengine::PrimitiveType, const BrnGraphics::SkidVertex*, u32);
 
 } // namespace CgsGraphics
 

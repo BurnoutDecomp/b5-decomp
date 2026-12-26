@@ -1,6 +1,8 @@
 #include "GameSource/Game/BrnGameModule.hpp"
 #include "GameSource/Game/GameBridgeGUIToX.h"
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"
+#include "GameSource/Director/DirectorModule/BrnDirectorModuleIO.h"   // DirectorIO::InputBuffer (BridgeGuiToDirector)
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Replays/BrnReplayModuleIO.h"
@@ -23,6 +25,194 @@
 
 namespace BrnGame
 {
+    // ARTIST 0x823CBF70 (DWARF GameBridgeGUIToX.cpp:1384): the front end's requests to the director. Each arm raises one
+    // published flag or stores one payload word; MainDirector::PostGuiUpdate 0x82236F88 reads them back.
+    void BrnGameModule::BridgeGuiToDirector(BrnDirector::DirectorIO::InputBuffer* lpDirectorInputBuffer,
+                                            const CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutputBuffer)
+    {
+        const CgsModule::VariableEventQueue<18432, 16>* lpGuiEventQueue = lpGuiOutputBuffer->GetOutEventQueue();
+
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventType = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
+        {
+            switch (liEventType)
+            {
+                case 191:
+                {
+                    const BrnGui::GuiEventActivateCrashNav* lpActivateCrashNavEvent =
+                        reinterpret_cast<const BrnGui::GuiEventActivateCrashNav*>(lpEvent);
+                    if (static_cast<s32>(lpActivateCrashNavEvent->muParam) != 2)
+                    {
+                        if (lpActivateCrashNavEvent->muActivate == 0)
+                        {
+                            lpDirectorInputBuffer->SetGotCrashNavShownEvent();
+                        }
+                        else if (lpActivateCrashNavEvent->muActivate == 1)
+                        {
+                            lpDirectorInputBuffer->SetGotCrashNavHiddenEvent();
+                        }
+                    }
+                    break;
+                }
+
+                case 501:
+                {
+                    const BrnGui::GuiPFXHookEnumeration* lpEnumeration =
+                        reinterpret_cast<const BrnGui::GuiPFXHookEnumeration*>(lpEvent);
+                    lpDirectorInputBuffer->SetHookEnumeration(lpEnumeration);
+                    break;
+                }
+
+                case 192:
+                {
+                    const BrnGui::GuiEventActivateCarSelect* lpActivateCarSelect =
+                        reinterpret_cast<const BrnGui::GuiEventActivateCarSelect*>(lpEvent);
+                    if (static_cast<s32>(lpActivateCarSelect->meState) == 4
+                        && static_cast<s32>(lpActivateCarSelect->meCarSelectType) == 1)
+                    {
+                        lpDirectorInputBuffer->SetEndOfCarSelect();
+                    }
+                    break;
+                }
+
+                case 298:
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
+                    {
+                        *CgsDev::Log::gpDebugPrint
+                            << "Handle new rival camera presentation stuff here - over to you, Big E...\n";
+                    }
+                    break;
+
+                case 475:
+                {
+                    const BrnGui::GuiEventDirectorSettings* lpSettingsEvent =
+                        reinterpret_cast<const BrnGui::GuiEventDirectorSettings*>(lpEvent);
+                    lpDirectorInputBuffer->SetDirectorProfileData(&lpSettingsEvent->mDirectorProfileData);
+                    break;
+                }
+
+                case 476:
+                    lpDirectorInputBuffer->SetStartNewProfileIntro();
+                    break;
+
+                case 477:
+                    lpDirectorInputBuffer->SetStartGameIntroFlyby();
+                    break;
+
+                case 478:
+                    lpDirectorInputBuffer->SetStopGameIntroFlyby();
+                    break;
+
+                case 415:
+                    lpDirectorInputBuffer->SetCarSelectionChangedThisFrame();
+                    break;
+
+                // ARTIST 0x823CC6EC runs on into the calibration arm (so does the PS3 build); there is no break.
+                case 303:
+                {
+                    const BrnGui::GuiEventPostEventRankUpSequenceStart* lpRankUpSequence =
+                        reinterpret_cast<const BrnGui::GuiEventPostEventRankUpSequenceStart*>(lpEvent);
+                    lpDirectorInputBuffer->SetRankUpThisFrame(true);
+                    lpDirectorInputBuffer->SetRankUpNewRank(lpRankUpSequence->miPlayerNewRank);
+                }
+
+                case 514:
+                    lpDirectorInputBuffer->SetGotColourCalibrationShownEvent();
+                    break;
+
+                case 515:
+                    lpDirectorInputBuffer->SetGotColourCalibrationHiddenEvent();
+                    break;
+
+                case 94:
+                {
+                    const BrnGui::GuiEventFriendListShowing* lpFriendsListShowingEvent =
+                        reinterpret_cast<const BrnGui::GuiEventFriendListShowing*>(lpEvent);
+                    lpDirectorInputBuffer->SetShortcutMenuEvent(lpFriendsListShowingEvent->mbNowShowing);
+                    break;
+                }
+
+                case 290:
+                    lpDirectorInputBuffer->SetEnteredOnlinePostEvent();
+                    break;
+
+                case 77:
+                    lpDirectorInputBuffer->SetCarSelectTickerClosedThisFrame();
+                    break;
+
+                case 294:
+                    lpDirectorInputBuffer->SetLeftOnlinePostEvent();
+                    break;
+
+                case 480:
+                    lpDirectorInputBuffer->SetFinishedOnlineEventLoading();
+                    break;
+
+                case 479:
+                    lpDirectorInputBuffer->SetStartedOnlineEventLoading();
+                    break;
+
+                case 469:
+                {
+                    const BrnGui::GuiEvent100PerCentComplete* lpGuiEvent100Percent =
+                        reinterpret_cast<const BrnGui::GuiEvent100PerCentComplete*>(lpEvent);
+                    if (lpGuiEvent100Percent->mbEntered)
+                    {
+                        lpDirectorInputBuffer->SetStarting100PercentSequence();
+                    }
+                    else
+                    {
+                        lpDirectorInputBuffer->SetFinished100PercentSequence();
+                    }
+                    break;
+                }
+
+                // The carbon car sequence plays as the 100% one. Its arm is a copy: ARTIST splits the switch at 470 with 469
+                // still in the lower table (0x823CBFDC, 0x823CC3F4), so the two ids were not one label list.
+                case 470:
+                {
+                    const BrnGui::GuiEventCarbonCarSequence* lpCarbonCarSequence =
+                        reinterpret_cast<const BrnGui::GuiEventCarbonCarSequence*>(lpEvent);
+                    if (lpCarbonCarSequence->mbEntered)
+                    {
+                        lpDirectorInputBuffer->SetStarting100PercentSequence();
+                    }
+                    else
+                    {
+                        lpDirectorInputBuffer->SetFinished100PercentSequence();
+                    }
+                    break;
+                }
+
+                case 591:
+                {
+                    const BrnGui::GuiEventSetCameraTypeWire* lpSetCameraTypeEvent =
+                        reinterpret_cast<const BrnGui::GuiEventSetCameraTypeWire*>(lpEvent);
+                    switch (lpSetCameraTypeEvent->miCameraType)
+                    {
+                        case 0:
+                            lpDirectorInputBuffer->SetCameraType(0);
+                            break;
+                        case 1:
+                            lpDirectorInputBuffer->SetCameraType(1);
+                            break;
+                        default:
+                            CGS_FAIL_STREAM_AT("Unhandled camera type : " << lpSetCameraTypeEvent->miCameraType << "\n", CGS_ARTIST_FILE, 1657);
+                            break;
+                    }
+                    break;
+                }
+
+                default:
+                    break;
+            }
+
+            liEventType = lpGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+        }
+    }
+
     // @ 0x823CCA00 -- forward replay-bound GUI events to the replay module's post-sim GUI
     // event queue (ids 349 / 525..533 / 594), and register the case-595 serialiser with the
     // replay request interface.

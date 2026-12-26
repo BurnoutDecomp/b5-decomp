@@ -1,4 +1,5 @@
 #pragma once
+#include "GameSource/Director/DirectorModule/BrnDirectorGameState.h"   // GameState::DirectorProfileData
 #include "SDKs/RenderEngineClub/MAIN/components/src/pixelformat.h"
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"
 #include "GameSource/Gui/Events/BrnGuiEventSetAvailablePresetRaces.h"
@@ -292,7 +293,7 @@ namespace BrnGui
     // now lives in BrnGuiEventTypeDefs.h with its real flat wire shape. Same reason for the
     // move as GuiAttackScoreUpdate above (the GuiEventAudioTraxUpdate C2011 pair keeps
     // BrnGuiCache.cpp from including this header). Deleted rather than left to shadow it.
-    class GuiEventDirectorSettings { public: u8 maData[4]; s32 GetEventType() const { return 475; } };  // id 475 size 4 (raw; size not GuiEvent-shaped)
+    class GuiEventDirectorSettings { public: BrnDirector::GameState::DirectorProfileData mDirectorProfileData;   /* DWARF h:4251 */ s32 GetEventType() const { return 475; } };  // id 475 size 4 (raw; size not GuiEvent-shaped)
     // id 314 size 12. X360 BrnGui::OdometerComponent::HandleDriveThruDiscovered (@0x8242C000)
     // proves the 12-byte record is three s32 words: the drive-thru type (switch selector, 5
     // cases 0..4), the total-of-type count, and the discovered-of-type count (read at +0/+4/+8).
@@ -512,7 +513,7 @@ namespace BrnGui
     // Same reason for the move as GuiAttackScoreUpdate / GuiEventCurrentStatus above:
     // GuiCache::RecEvent, its consumer, cannot include THIS header (the
     // GuiEventAudioTraxUpdate C2011 pair). Deleted rather than left to shadow the real home.
-    class GuiEventPreraceTrigger { public: u8 maData[4]; s32 GetEventType() const { return 160; } };  // id 160 size 4 (raw; size not GuiEvent-shaped)
+    class GuiEventPreraceTrigger { public: f32 mfMessageDuration;   /* DWARF h:1643 */ s32 GetEventType() const { return 160; } };  // id 160 size 4 (raw; size not GuiEvent-shaped)
     // GuiEventProgressionProfileData (id 350, size 12) MOVED to
     // GameSource/Gui/BrnGuiEventTypeDefs.h with its real field shape
     // { BrnProgression::Profile*, const BrnProgression::ProgressionData*, bool } --

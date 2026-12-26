@@ -261,7 +261,7 @@ void EnsureEffectIsStopped(Camera& lrCamera, const EffectInterface& lrSource,
                            const char* lpcHook)
 {
     if (lrCamera.GetEffects().mbHasStartHookNameString
-        && strcmp(static_cast<const Camera&>(lrCamera).GetEffects().GetStartHookNameString().mHookNameString, lpcHook) == 0)
+        && strcmp(static_cast<const Camera&>(lrCamera).GetEffects().GetStartHookNameStringWrapper().mHookNameString, lpcHook) == 0)
     {
         lrCamera.GetEffects().ClearStartHookNameString();
     }

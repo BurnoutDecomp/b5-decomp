@@ -304,8 +304,7 @@ namespace BrnNetwork
         // StrCat's "." then the parameter; CgsNetwork::KI_MAX_TELEMETRY_DATA_SIZE == 16 is the
         // cap it asserts). Bodies: BrnNetworkSharedIO_Telemetry.cpp.
         // Only the members with a reconstructed body are declared: the DWARF's remaining
-        // overloads (:562 uint32 / :570 ClearParameter) have no body in the tree yet; add each
-        // with its body, not before.
+        // overload (:570 ClearParameter) has no body in the tree yet; add it with its body, not before.
         // [takedown P1 wave 2026-09-03, additive.]
         // ------------------------------------------------------------------------------------
         struct TelemetryData
@@ -343,11 +342,19 @@ namespace BrnNetwork
                 CgsCore::SPrintf(lacParam, sizeof(lacParam), "%i", static_cast<s32>(lfParam * 100.0f));
                 AddParameter(lacParam);
             }
-            void AddParameter(CgsID lID)
+            // DWARF :562 (PS3 body h:664..666). ARTIST 0x82354250.
+            void AddParameter(u32 luParam)
             {
-                char lacParam[16];
-                CgsCore::SPrintf(lacParam, sizeof(lacParam), "%x", lID);
-                AddParameter(lacParam);
+                char lacBuffer[16];
+                CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%x", luParam);
+                AddParameter(lacBuffer);
+            }
+            // DWARF :580 (PS3 body h:698..700); ARTIST expands its one call at 0x823E2CC4.
+            void AddParameter(CgsID lCgsID)
+            {
+                char lacBuffer[16];
+                CgsIDConvertToString(lCgsID, lacBuffer);
+                AddParameter(lacBuffer);
             }
             void AddParameter(CgsSystem::Time lTime)     // hundredths of a second
             {

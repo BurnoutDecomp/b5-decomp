@@ -559,9 +559,7 @@ namespace BrnGame
         meGamePrepareStage = E_GAMEPREPARESTAGE_START;
         meGameReleaseStage = E_GAMERELEASESTAGE_DONE;
         meGameUpdateStage = E_GAMEUPDATESTAGE_PREPARE;
-        mHardware.mePrepareStage = BrnHW::System360HW::E_PREPARESTAGE_START;
-        mHardware.meReleaseStage = BrnHW::System360HW::E_RELEASESTAGE_DONE;
-        mHardware.mbEngineModulesLoaded = false;
+        mHardware.Construct();
         CgsDev::DebugManagerConstructParameters lParams = CgsDev::DebugManagerConstructParameters::DEFAULT;
         lParams.miPerfMonCpuCount = 768;
         lParams.miPerfMonLogBufferSize = 0;
@@ -844,12 +842,13 @@ namespace BrnGame
     // ARTIST823CB758: original GUI event consumer and soft-reboot request.
     void BrnGameModule::BridgeGuiToGame(const CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutput)
     {
-        CgsResource::ResourceHandle lCalibrationTexture = CgsResource::NULLResourceHandle;
-        DispatchThreadInputBuffer* const lpDispatch = mDispatchThreadInputBufferManager.GetWriteBuffer();
-        const CgsModule::VariableEventQueue<18432,16>* const lpQueue = lpGuiOutput->GetOutEventQueue();
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liType = lpQueue->GetFirstEvent(&lpEvent, &liSize);
+        CgsResource::ResourceHandle lTextureHandle = CgsResource::NULLResourceHandle;
+        const CgsModule::VariableEventQueue<18432,16>* lpQueue = lpGuiOutput->GetOutEventQueue();
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventId;
+        DispatchThreadInputBuffer* lpDispatchInputBuffer = mDispatchThreadInputBufferManager.GetWriteBuffer();
+        liEventId = lpQueue->GetFirstEvent(&lpEvent, &liEventSize);
         if (_gbForceQuitToStartMenu)
         {
             _gbForceQuitToStartMenu = false;
@@ -857,16 +856,8 @@ namespace BrnGame
         }
         while (lpEvent)
         {
-            switch (liType)
+            switch (liEventId)
             {
-            case 19:
-                lpDispatch->ShowLoadingScreen();
-                mbIsLoadingScreenVisible = true;
-                break;
-            case 20:
-                lpDispatch->HideLoadingScreen();
-                mbIsLoadingScreenVisible = false;
-                break;
             case 70:
                 mbGuiPhaseComplete = true;
                 break;
@@ -875,6 +866,8 @@ namespace BrnGame
                 break;
             case 86:
             case 87:
+                mbGameOver = true;
+                break;
             case 89:
                 mbGameOver = true;
                 break;
@@ -882,32 +875,26 @@ namespace BrnGame
                 if (miInputModuleState == E_INPUTBINDSTATE_UNBOUND)
                     miInputModuleState = E_INPUTBINDSTATE_PRESS_START;
                 break;
-            case 138:
-                mDispatchThreadInputBufferManager.GetWriteBuffer()->ShowLoadingScreenSaveLoadBG();
-                break;
             case 189:
                 {
-                    const BrnGui::GuiOverlayCompletePayload* const lpOverlay =
+                    const BrnGui::GuiOverlayCompletePayload* const lpCompleteEvent =
                         static_cast<const BrnGui::GuiOverlayCompletePayload*>(lpEvent);
-                    if (CgsIDCompress("SignOut") == lpOverlay->mOverlayId &&
-                        lpOverlay->meLeaveMethod == BrnGui::GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK &&
+                    if (CgsIDCompress("SignOut") == lpCompleteEvent->mOverlayId &&
+                        lpCompleteEvent->meLeaveMethod == BrnGui::GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK &&
                         miInputModuleState == E_INPUTBINDSTATE_BOUND)
                         miInputModuleState = E_INPUTBINDSTATE_GAME_OVER;
                 }
                 break;
-            case 362:
-                {
-                    lpDispatch->LockForWrite();
-                    SnapShotRequest* const lpRequest = lpDispatch->GetSnapShotRequest();
-                    const BrnGui::GuiSnapShotRequested* const lpSnapshot =
-                        static_cast<const BrnGui::GuiSnapShotRequested*>(lpEvent);
-                    lpRequest->mfStartX = lpSnapshot->mfStartX;
-                    lpRequest->mfStartY = lpSnapshot->mfStartY;
-                    lpRequest->mfWidth = lpSnapshot->mfWidth;
-                    lpRequest->mbTakeSnapShot = true;
-                    lpRequest->mfHeight = lpSnapshot->mfHeight;
-                    lpDispatch->UnlockForWrite();
-                }
+            case 19:
+                lpDispatchInputBuffer->ShowLoadingScreen();
+                mbIsLoadingScreenVisible = true;
+                break;
+            case 20:
+                lpDispatchInputBuffer->HideLoadingScreen();
+                mbIsLoadingScreenVisible = false;
+                break;
+            case 138:
+                mDispatchThreadInputBufferManager.GetWriteBuffer()->ShowLoadingScreenSaveLoadBG();
                 break;
             case 545:
                 {
@@ -936,7 +923,7 @@ namespace BrnGame
                         CgsDev::Assert::EndAssert();
                     }
                     mbEnableCalibrationUnfriendlyPostFx = lpControl->mbEnablePostFx;
-                    lCalibrationTexture = lpControl->mColourCalibrationTextureHandle;
+                    lTextureHandle = lpControl->mColourCalibrationTextureHandle;
                 }
                 break;
             case 589:
@@ -945,183 +932,32 @@ namespace BrnGame
             case 590:
                 mDispatchThreadInputBufferManager.GetWriteBuffer()->BlackOverlayFadeOut();
                 break;
+            case 362:
+                {
+                    lpDispatchInputBuffer->LockForWrite();
+                    SnapShotRequest* const lpSnapShotRequest = lpDispatchInputBuffer->GetSnapShotRequest();
+                    const BrnGui::GuiSnapShotRequested* const lpRequest =
+                        static_cast<const BrnGui::GuiSnapShotRequested*>(lpEvent);
+                    lpSnapShotRequest->mfStartX = lpRequest->mfStartX;
+                    lpSnapShotRequest->mfStartY = lpRequest->mfStartY;
+                    lpSnapShotRequest->mfWidth = lpRequest->mfWidth;
+                    lpSnapShotRequest->mfHeight = lpRequest->mfHeight;
+                    lpSnapShotRequest->mbTakeSnapShot = true;
+                    lpDispatchInputBuffer->UnlockForWrite();
+                }
+                break;
             }
-            liType = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liEventId = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
-        lpDispatch->LockForWrite();
-        lpDispatch->SetBrightness(miBrightness);
-        lpDispatch->SetContrast(miContrast);
-        lpDispatch->SetCalibrationUnfriendlyEnablePostFx(mbEnableCalibrationUnfriendlyPostFx);
-        lpDispatch->SetCalibrationTextureHandle(lCalibrationTexture);
-        lpDispatch->UnlockForWrite();
+        lpDispatchInputBuffer->LockForWrite();
+        lpDispatchInputBuffer->SetBrightness(miBrightness);
+        lpDispatchInputBuffer->SetContrast(miContrast);
+        lpDispatchInputBuffer->SetCalibrationUnfriendlyEnablePostFx(mbEnableCalibrationUnfriendlyPostFx);
+        lpDispatchInputBuffer->SetCalibrationTextureHandle(lTextureHandle);
+        lpDispatchInputBuffer->UnlockForWrite();
         if (mbGameOver)
         {
-            XGetLaunchData(&mHardware.mLaunchData, sizeof(mHardware.mLaunchData));
-            mHardware.mLaunchData.mbIsLocalUserChange = true;
-            XSetLaunchData(&mHardware.mLaunchData, sizeof(mHardware.mLaunchData));
-            XLaunchNewImage(mHardware.macCommandLine, 0);
-        }
-    }
-
-    // ------------------------------------------------------------------------------------
-    // BridgeGuiToDirector  @ 0x823CBF70   -- ⭐ THE GUI -> DIRECTOR SEAM
-    //
-    // The console walks the GUI module's out-event queue and, for each recognised command,
-    // raises the matching published flag on the DIRECTOR's input buffer. Every store is a
-    // literal 1 (or a payload word) into the buffer's flag tail; MainDirector::PostGuiUpdate
-    // @0x82236F88 reads them all back one pass later and folds them into the director's
-    // GameState. Reconstructed arm-for-arm from the X360 switch; each `case` below carries the
-    // console's own offset so the mapping is checkable.
-    //
-    // ⭐ 476 / 477 / 478 are the whole point of this function for the intro: BrnGui::Intro
-    // posts 477 at START_FLYBY and 478 when its 7.67 s dwell expires, and until this bridge
-    // existed NOTHING carried them anywhere -- the director never learned the front-end had
-    // asked for a fly-by. Their meanings are NOT assumed: 477 -> +0x7ABE ->
-    // GameState::mbGameIntroFlybyActive is pinned by ArbStateCarSelect::Update's own assert
-    // string, and 476/478 fall either side of it in both the DWARF member order and the asm.
-    //
-    void BrnGameModule::BridgeGuiToDirector(BrnDirector::DirectorIO::InputBuffer* lpDirectorInput,
-                                            const CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutput)
-    {
-        const CgsModule::VariableEventQueue<18432, 16>* const lpGuiOutQueue =
-            lpGuiOutput->GetOutEventQueue();
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liId = lpGuiOutQueue->GetFirstEvent(&lpEvent, &liSize);
-        while (liId >= 0 && lpEvent != 0)
-        {
-            const s32 liCommand = liId;
-            const u32* const lpuPayload = reinterpret_cast<const u32*>(lpEvent);
-            const u8* const lpuPayloadBytes = reinterpret_cast<const u8*>(lpEvent);
-
-            switch (liCommand)
-            {
-                case 77:    // +0x7ACC  the car-select ticker closed
-                    lpDirectorInput->SetCarSelectTickerClosedThisFrame();
-                    break;
-
-                case 94:    // the shortcut menu opened/closed (payload byte = the new state)
-                    lpDirectorInput->SetShortcutMenuEvent(lpuPayloadBytes[0] != 0);
-                    break;
-
-                case 191:   // crash-nav shown/hidden -- ignored entirely when payload[1] == 2
-                    if (static_cast<s32>(lpuPayload[1]) != 2)
-                    {
-                        const s32 liPayload0 = static_cast<s32>(lpuPayload[0]);
-                        if (liPayload0 == 0)
-                            lpDirectorInput->SetGotCrashNavShownEvent();
-                        else if (liPayload0 == 1)
-                            lpDirectorInput->SetGotCrashNavHiddenEvent();
-                    }
-                    break;
-
-                case 192:   // +0x7AC2  end of car select (only for payload {4, 1})
-                    if (static_cast<s32>(lpuPayload[0]) == 4 && static_cast<s32>(lpuPayload[1]) == 1)
-                        lpDirectorInput->SetEndOfCarSelect();
-                    break;
-
-                case 290:   // +0x7AD0  entered the online post-event flow
-                    lpDirectorInput->SetEnteredOnlinePostEvent();
-                    break;
-
-                case 294:   // +0x7ACF  left the online post-event flow
-                    lpDirectorInput->SetLeftOnlinePostEvent();
-                    break;
-
-                case 298:   // the console's own "over to you, Big E..." placeholder -- a debug
-                            // print and nothing else. Kept because it is real console output.
-                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0
-                        && CgsDev::Log::gpDebugPrint != 0)
-                    {
-                        *CgsDev::Log::gpDebugPrint
-                            << "Handle new rival camera presentation stuff here - over to you, Big E...\n";
-                    }
-                    break;
-
-                case 303:   // +0x7ABC / +0x7AB4  rank up this frame + the new rank. The X360
-                            // also runs the colour-calibration-shown store on this arm (the
-                            // compiler merged the two tails); reproduced.
-                    lpDirectorInput->SetRankUp(static_cast<s32>(lpuPayload[0]));
-                    lpDirectorInput->SetGotColourCalibrationShownEvent();
-                    break;
-
-                case 415:   // +0x7ACB  the car selection changed
-                    lpDirectorInput->SetCarSelectionChangedThisFrame();
-                    break;
-
-                case 469:   // +0x7AD3 / +0x7AD4  the 100%-completion sequence start/finish
-                case 470:   // (the two ids share one byte-load body on the console)
-                    if (lpuPayloadBytes[0] != 0)
-                        lpDirectorInput->SetStarting100PercentSequence();
-                    else
-                        lpDirectorInput->SetFinished100PercentSequence();
-                    break;
-
-                case 475:   // +0x7AC9 / +0x7AA4  new director profile data + its payload word
-                    lpDirectorInput->SetDirectorProfileData(static_cast<s32>(lpuPayload[0]));
-                    break;
-
-                case 476:   // +0x7ABD  ⭐ start the NEW-PROFILE intro
-                    lpDirectorInput->SetStartNewProfileIntro();
-                    break;
-
-                case 477:   // +0x7ABE  ⭐ START the GAME-INTRO FLY-BY
-                    lpDirectorInput->SetStartGameIntroFlyby();
-                    break;
-
-                case 478:   // +0x7ABF  ⭐ STOP the game-intro fly-by (clears both latches)
-                    lpDirectorInput->SetStopGameIntroFlyby();
-                    break;
-
-                case 479:   // +0x7AD2  online event loading started
-                    lpDirectorInput->SetStartedOnlineEventLoading();
-                    break;
-
-                case 480:   // +0x7AD1  online event loading finished
-                    lpDirectorInput->SetFinishedOnlineEventLoading();
-                    break;
-
-                case 501:   // Original count plus100 pointers, at native host width.
-                            // Retain the existing host record-bound/legacy-wrapper guard.
-                    CGS_STATIC_ASSERT((sizeof(BrnGui::GuiPFXHookEnumeration) ==
-                                  BrnDirector::DirectorIO::InputBuffer::KU_HOOK_ENUMERATION_BYTES),
-                                  "the director copies the canonical501 payload");
-                    if (liSize >= static_cast<s32>(BrnDirector::DirectorIO::InputBuffer::KU_HOOK_ENUMERATION_BYTES
-                                                   + (reinterpret_cast<const u8*>(lpuPayload)
-                                                          - reinterpret_cast<const u8*>(lpEvent))))
-                    {
-                        lpDirectorInput->SetHookEnumeration(
-                            reinterpret_cast<const BrnGui::GuiPFXHookEnumeration*>(lpuPayload));
-                    }
-                    break;
-
-                case 514:
-                    lpDirectorInput->SetGotColourCalibrationShownEvent();
-                    break;
-
-                case 515:
-                    lpDirectorInput->SetGotColourCalibrationHiddenEvent();
-                    break;
-
-                case 591:   // +0x7AB8  the requested camera type. The console stores 0 or 1 and
-                            // fires "Unhandled camera type : <n>" for anything else WITHOUT
-                            // storing (GameBridgeGUIToX.cpp:1657).
-                {
-                    const s32 liCameraType = static_cast<s32>(lpuPayload[0]);
-                    CGS_ASSERT(liCameraType == 0 || liCameraType == 1, "Unhandled camera type");
-                    if (liCameraType == 0 || liCameraType == 1)
-                        lpDirectorInput->SetCameraType(liCameraType);
-                    break;
-                }
-
-                default:
-                    break;
-            }
-
-            const CgsModule::Event* lpNext = 0;
-            liId = lpGuiOutQueue->GetNextEvent(lpEvent, &lpNext, &liSize);
-            lpEvent = lpNext;
+            mHardware.RebootForLocalUserChange();
         }
     }
 

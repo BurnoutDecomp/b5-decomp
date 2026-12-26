@@ -44,6 +44,13 @@
 
 namespace rw { class IResourceAllocator; }
 
+namespace CgsGraphics
+{
+    // SkidVertex has its own Render (ARTIST 0x8228E068), bodied in BrnSkidVertex.cpp.
+    template <> void ImRenderer<BrnGraphics::SkidVertex>::Render(renderengine::PrimitiveType lePrimitiveType,
+                                                                  const BrnGraphics::SkidVertex* lpVertices, u32 lnNumVertices);
+}
+
 namespace BrnGraphics
 {
     struct Im3dSkidsRenderer : public CgsGraphics::ImRenderer<SkidVertex>

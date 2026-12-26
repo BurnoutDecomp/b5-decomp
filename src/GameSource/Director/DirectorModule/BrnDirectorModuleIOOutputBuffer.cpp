@@ -90,12 +90,6 @@ namespace DirectorIO
     // ---- write-lock-asserted getters --------------------------------------------------------
 
     // The @0x0750 request byte (MainDirector::Update writes it, BridgeDirectorToGui reads it).
-    bool OutputBuffer::GetRequestHookEnumeration() const
-    {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
-        return mbRequestHookEnumeration;
-    }
-
     // X360 0x82206A58: return &mReplayRequestInterface (this+0x724). Tests the WRITE lock (bit 3).
     BrnReplays::ReplayIO::RequestInterface* OutputBuffer::GetReplayRequestInterface()
     {
