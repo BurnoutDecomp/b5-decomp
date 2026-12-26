@@ -487,9 +487,10 @@ inline Matrix44Template<Type> operator*(const Matrix44Template<Type>& lLhs,
 template <typename Type>
 inline Matrix44Template<Type> Mult(const Matrix44Template<Type>& lrMatrix, Type lfScalar)
 {
-    // ARTIST 0x824058A0 computes the sixteen products before the first store: the four rows are temporaries.
-    return Matrix44Template<Type>(lfScalar * lrMatrix.xAxis, lfScalar * lrMatrix.yAxis,
-                                  lfScalar * lrMatrix.zAxis, lfScalar * lrMatrix.wAxis);
+    // DWARF matrix44_operation.h:238, local rm. ARTIST 0x824058A0 computes the sixteen products before the first store: the four
+    // rows are temporaries, each lane times the scalar.
+    Matrix44Template<Type> rm(Vector4Template<Type>(lrMatrix.xAxis.X() * lfScalar, lrMatrix.xAxis.Y() * lfScalar, lrMatrix.xAxis.Z() * lfScalar, lrMatrix.xAxis.W() * lfScalar), Vector4Template<Type>(lrMatrix.yAxis.X() * lfScalar, lrMatrix.yAxis.Y() * lfScalar, lrMatrix.yAxis.Z() * lfScalar, lrMatrix.yAxis.W() * lfScalar), Vector4Template<Type>(lrMatrix.zAxis.X() * lfScalar, lrMatrix.zAxis.Y() * lfScalar, lrMatrix.zAxis.Z() * lfScalar, lrMatrix.zAxis.W() * lfScalar), Vector4Template<Type>(lrMatrix.wAxis.X() * lfScalar, lrMatrix.wAxis.Y() * lfScalar, lrMatrix.wAxis.Z() * lfScalar, lrMatrix.wAxis.W() * lfScalar));
+    return rm;
 }
 template <typename Type>
 inline Matrix44Template<Type> operator*(const Matrix44Template<Type>& lrMatrix, Type lfScalar)

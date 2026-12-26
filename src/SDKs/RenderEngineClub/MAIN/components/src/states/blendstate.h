@@ -127,6 +127,13 @@ namespace renderengine
             bool GetAlphaTestEnable() const { return mbState16 != 0; }
             void SetAlphaTestFunction(Function func) { muState15 = static_cast<u32>(func); }
             void SetAlphaTestReference(u32 ref) { muState17 = ref; }
+            // DWARF stateparams.h: SetColorWriteEnable(TargetID, bool, bool, bool, bool). The Xenon mask has red in bit 0 and
+            // alpha in bit 3; CgsBlendStateFactory::Construct stores 15 and 0 through it (ARTIST 0x827EB3AC, 0x827EB8EC).
+            void SetColorWriteEnable(RenderTargetState::TargetID id, bool red, bool green, bool blue, bool alpha)
+            {
+                (&muState4)[id] = (red ? D3DCOLORWRITEENABLE_RED : 0) | (green ? D3DCOLORWRITEENABLE_GREEN : 0)
+                                | (blue ? D3DCOLORWRITEENABLE_BLUE : 0) | (alpha ? D3DCOLORWRITEENABLE_ALPHA : 0);
+            }
 
             u32 maBlendFactor[4];
             u32 muState15;

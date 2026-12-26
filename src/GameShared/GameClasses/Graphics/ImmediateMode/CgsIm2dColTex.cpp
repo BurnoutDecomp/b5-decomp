@@ -374,10 +374,7 @@ static const u32 kaIm2dVertex7[259] = {
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererConstruct.inl"
 
-namespace
-{
-const char* const kIm2dFile = "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\ImmediateMode/CgsIm2d.cpp";
-}
+#define CGS_ARTIST_CGSIM2D_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\ImmediateMode/CgsIm2d.cpp"
 
 // ARTIST827FBDB8: eight native shader pairs and their transform/mask handles.
 // DecFIGS CgsIm2d.cpp:112 (locals :114..:122, PS3 lines :124..:250), ARTIST 0x827FBDB8.
@@ -458,7 +455,7 @@ void Im2d::Construct(rw::IResourceAllocator* lpAllocator)
                 reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(static_cast<s8>(leMaskShader))),
                 reinterpret_cast<const u8*>("gvMaskUseFlags"), &maMask[liShader].mPixelMaskUseHandle),
                 "GetPixelProgram(leMaskShader)->GetVariableHandleByName(\"gvMaskUseFlags\", maMask[ liShader ].mPixelMaskUseHandle)",
-                kIm2dFile, 201);
+                CGS_ARTIST_CGSIM2D_FILE, 201);
         }
         maMask[liShader].mvPixelMask.SetZero();
         for (i = 0; i < KU_IM2D_MAX_MASK_COUNT; ++i)
@@ -475,7 +472,7 @@ void Im2d::Construct(rw::IResourceAllocator* lpAllocator)
                     reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(static_cast<s8>(leMaskShader))),
                     reinterpret_cast<const u8*>(lacVarName), &maMask[liShader].maPixelMaskHandles[i].mPixelMaskPositionMinMax),
                     "GetPixelProgram(leMaskShader)->GetVariableHandleByName(lacVarName, maMask[ liShader ].maPixelMaskHandles[ i ].mPixelMaskPositionMinMax)",
-                    kIm2dFile, 219);
+                    CGS_ARTIST_CGSIM2D_FILE, 219);
             }
             CgsCore::SPrintf(lacVarName, 256, "gvMask%cUVStartEnd", lcMaskChar);
             if (!renderengine::ProgramBuffer::GetVariableHandleByName(
@@ -486,7 +483,7 @@ void Im2d::Construct(rw::IResourceAllocator* lpAllocator)
                     reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(static_cast<s8>(leMaskShader))),
                     reinterpret_cast<const u8*>(lacVarName), &maMask[liShader].maPixelMaskHandles[i].mPixelMaskUVStartEnd),
                     "GetPixelProgram(leMaskShader)->GetVariableHandleByName(lacVarName, maMask[ liShader ].maPixelMaskHandles[ i ].mPixelMaskUVStartEnd)",
-                    kIm2dFile, 225);
+                    CGS_ARTIST_CGSIM2D_FILE, 225);
             }
             CgsCore::SPrintf(lacVarName, 256, "gvMask%cUVDifference", lcMaskChar);
             if (!renderengine::ProgramBuffer::GetVariableHandleByName(
@@ -497,7 +494,7 @@ void Im2d::Construct(rw::IResourceAllocator* lpAllocator)
                     reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(static_cast<s8>(leMaskShader))),
                     reinterpret_cast<const u8*>(lacVarName), &maMask[liShader].maPixelMaskHandles[i].mPixelMaskUVDifference),
                     "GetPixelProgram(leMaskShader)->GetVariableHandleByName(lacVarName, maMask[ liShader ].maPixelMaskHandles[ i ].mPixelMaskUVDifference)",
-                    kIm2dFile, 232);
+                    CGS_ARTIST_CGSIM2D_FILE, 232);
             }
             maMask[liShader].maPixelMaskHandles[i].mvPixelMaskPositionMinMax.SetZero();
             maMask[liShader].maPixelMaskHandles[i].mvPixelMaskUVStartEnd.SetZero();
@@ -513,12 +510,12 @@ void Im2d::Construct(rw::IResourceAllocator* lpAllocator)
             reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(static_cast<s8>(liShader + E_SHADERS_BOOSTBAR))),
             reinterpret_cast<const u8*>("gv3OuterColour"), &maBoostBarOuterColours[liShader]),
             "GetPixelProgram(liShader + E_SHADERS_BOOSTBAR)->GetVariableHandleByName( \"gv3OuterColour\", maBoostBarOuterColours[ liShader ] )",
-            kIm2dFile, 245);
+            CGS_ARTIST_CGSIM2D_FILE, 245);
         CGS_ASSERT_AT(renderengine::ProgramBuffer::GetVariableHandleByName(
             reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(static_cast<s8>(liShader + E_SHADERS_BOOSTBAR))),
             reinterpret_cast<const u8*>("gv3InnerColour"), &maBoostBarInnerColours[liShader]),
             "GetPixelProgram(liShader + E_SHADERS_BOOSTBAR)->GetVariableHandleByName( \"gv3InnerColour\", maBoostBarInnerColours[ liShader ] )",
-            kIm2dFile, 246);
+            CGS_ARTIST_CGSIM2D_FILE, 246);
     }
     mu32NumMasks = 0;
 }

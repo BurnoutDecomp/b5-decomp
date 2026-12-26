@@ -31,12 +31,11 @@ namespace CgsNumeric
 // branchy reference, firing at line 50).
 __forceinline s32 Max(s32 li0, s32 li1)
 {
-    const s64 liWide0 = li0;
-    const s64 liWide1 = li1;
-    const s64 liDiff = liWide0 - liWide1;
-    const s64 liMask = static_cast<s32>(liDiff >> 31);
-    const s64 liLowDiff = static_cast<s32>(liDiff);
-    const s32 liResult = static_cast<s32>(liWide0 - (liMask & liLowDiff));
+    const s64 li64_0 = li0;
+    const s64 li64_1 = li1;
+    const s64 li64Diff = li64_0 - li64_1;
+    const s64 li64Sign = li64Diff >> 31;
+    const s32 liResult = static_cast<s32>(li64_0) - (static_cast<s32>(li64Sign) & static_cast<s32>(li64Diff));
 
     CGS_ASSERT_AT(liResult == ((li0 > li1) ? li0 : li1),
                "liResult == rw::core::stdc::Max( li0, li1 )",
@@ -49,12 +48,11 @@ __forceinline s32 Max(s32 li0, s32 li1)
 // branchy reference, firing at line 62).
 __forceinline s32 Min(s32 li0, s32 li1)
 {
-    const s64 liWide0 = li0;
-    const s64 liWide1 = li1;
-    const s64 liDiff = liWide0 - liWide1;
-    const s64 liMask = static_cast<s32>(liDiff >> 31);
-    const s64 liLowDiff = static_cast<s32>(liDiff);
-    const s32 liResult = static_cast<s32>(liWide1 + (liMask & liLowDiff));
+    const s64 li64_0 = li0;
+    const s64 li64_1 = li1;
+    const s64 li64Diff = li64_0 - li64_1;
+    const s64 li64Sign = li64Diff >> 31;
+    const s32 liResult = static_cast<s32>(li64_1) + (static_cast<s32>(li64Sign) & static_cast<s32>(li64Diff));
 
     CGS_ASSERT_AT(liResult == ((li0 < li1) ? li0 : li1),
                "liResult == rw::core::stdc::Min( li0, li1 )",

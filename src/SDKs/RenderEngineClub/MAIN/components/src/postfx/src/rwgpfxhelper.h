@@ -264,8 +264,7 @@ namespace postfx
         {
             ReleaseObject(lprObject);
 
-            rw::Resource lResource(lprObject);
-            m_allocator->DoFree(lResource);
+            m_allocator->Free(static_cast<void*>(lprObject));
 
             lprObject = 0;
         }

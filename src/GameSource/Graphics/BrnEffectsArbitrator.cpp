@@ -490,12 +490,24 @@ bool EffectsArbitrator::EvalTint(rw::graphics::postfx::ColourCube** lppColourCub
 {
     if (EvalUseEffect<BrnEffects::TintData>(mapaEffectsFrames, mu8EffectsFrameInternal))
     {
-        u8 luColourCube = 0;                                                    // DWARF :279
-        for (u8 lu8Layer = E_EFLAYER_WORLD; lu8Layer < E_EFLAYER_CNT; ++lu8Layer)   // DWARF :280
+        u8 luColourCube = 0;
+        u8 lu8Layer;
+        u8 lu8Slot;
+        // DWARF :285, PS3 lines :283..:289: the base layer's cubes at full weight. The layer has none (0x8203E114 = {0, 4, 1}), so ARTIST
+        // folds the loop away.
+        for (lu8Slot = 0; lu8Slot < kau8ColourCubesPerEffectsLayer[E_EFLAYER_BASE]; ++lu8Slot)
+        {
+            const BrnEffectsFrame& lSlot = mapaEffectsFrames[E_EFLAYER_BASE][lu8Slot][mu8EffectsFrameInternal];
+            lppColourCubes[luColourCube] = EffectData<BrnEffects::TintData>(lSlot).mpColourCube;
+            lpfWeights[luColourCube] = 1.0f;
+            ++luColourCube;
+        }
+
+        for (lu8Layer = E_EFLAYER_WORLD; lu8Layer < E_EFLAYER_CNT; ++lu8Layer)
         {
             f32 lfLayerWeight = 0.0f;                           // DWARF :296
             s8 li8LayerBase = static_cast<s8>(luColourCube);                    // DWARF :297
-            for (u8 lu8Slot = 0; lu8Slot < kau8ColourCubesPerEffectsLayer[lu8Layer]; ++lu8Slot)   // DWARF :281
+            for (lu8Slot = 0; lu8Slot < kau8ColourCubesPerEffectsLayer[lu8Layer]; ++lu8Slot)   // DWARF :281
             {
                 const BrnEffectsFrame& lSlot = mapaEffectsFrames[lu8Layer][lu8Slot][mu8EffectsFrameInternal];   // DWARF :301
                 lppColourCubes[luColourCube] = EffectData<BrnEffects::TintData>(lSlot).mpColourCube;

@@ -20,10 +20,22 @@
 namespace CgsGraphics
 {
 
-    // DWARF CgsFontRenderer.cpp:35 `const float32_t KF_ITALIC_EXTENT`, the first constant of the unit: ARTIST 0x820D408C = 0.16, the base
+    // DWARF CgsFontRenderer.cpp:31..:34 (printed `extern const`), then :35..:39. ARTIST lays them down in this order: 8 at
+    // 0x820D213C, 1.0 at 0x820D2354, 4 at 0x820D2B3C, 3.0 at 0x820D3824, 0.16 at 0x820D408C, 2.0 at 0x820D42D4, 3.0 at
+    // 0x820D4414, 0 and 1.0 at 0x820D4C44: each takes the next free word between the shader programs.
+    extern const u32 KU_OUTLINE_COUNT = 8;
+    extern const f32 KF_OUTLINE_WIDTH = 1.0f; // DWARF, ARTIST 0x820D2354
+    extern const u32 KU_BORDER_COUNT = 4;
+    extern const f32 KF_BORDER_WIDTH = 3.0f; // DWARF, ARTIST 0x820D3824
+
+    // DWARF CgsFontRenderer.cpp:35 `const float32_t KF_ITALIC_EXTENT`: ARTIST 0x820D408C = 0.16, the base
     // register of the constants RenderStringInternal reads (the italic shear at +0, KAF_ALIGNMENT_MULTIPLIERS +0xBC0, KF_GRADIENT_SCALE
     // +0xBD4, KF_EMBOSSED_CUTOFF_HEIGHT +0xBD8).
     static const f32 KF_ITALIC_EXTENT = 0.16f;
+    static const f32 KF_DROPSHADOW_X = 2.0f; // DWARF, ARTIST 0x820D42D4
+    static const f32 KF_DROPSHADOW_Y = 3.0f; // DWARF, ARTIST 0x820D4414
+    static const f32 KF_EMBOSS_X = 0.0f; // DWARF, ARTIST 0x820D4C44
+    static const f32 KF_EMBOSS_Y = 1.0f; // DWARF, ARTIST 0x820D4C48
 
     // DWARF CgsFontRenderer.cpp:41 K_COLOUR_BLACK: the colour the TextObject ctor fills in, read from
     // .data 0x82F30FDC = 0xFF000000 (opaque black) at every store of TextObject::Construct 0x827EEEC4..
@@ -102,10 +114,6 @@ namespace CgsGraphics
         // vertex), KAV2_EMBOSS_OFFSETS = (-0, 1) at 0x82F3100C (RenderEmboss 0x827FE050 adds it to the second pass). The
         // emboss X lane reads 0x80000000 (negative zero): `-KF_EMBOSS_X` with a zero KF_EMBOSS_X (the constant's value is
         // inferred; the sign is the evidence).
-        const f32 KF_DROPSHADOW_X = 2.0f;
-        const f32 KF_DROPSHADOW_Y = 3.0f;
-        const f32 KF_EMBOSS_X = 0.0f;
-        const f32 KF_EMBOSS_Y = 1.0f;
         const Basic2dColouredVertex::Vector2 KAV2_DROPSHADOW_OFFSETS(KF_DROPSHADOW_X, KF_DROPSHADOW_Y);
         const Basic2dColouredVertex::Vector2 KAV2_EMBOSS_OFFSETS(-KF_EMBOSS_X, KF_EMBOSS_Y);
         // DWARF :64 `const Vector3U_32 KAV3_DROPSHADOW_OFFSETS`, .data 0x82F31014 = (0.03, 0.03, 0.001): the 3D branch's shift.
@@ -118,7 +126,6 @@ namespace CgsGraphics
         const u32 KU_BORDER_TOPRIGHT = 1;
         const u32 KU_BORDER_BOTTOMLEFT = 2;
         const u32 KU_BORDER_BOTTOMRIGHT = 3;
-        const f32 KF_BORDER_WIDTH = 3.0f;
         Basic2dColouredVertex::Vector2 KAV2_BORDER_OFFSETS[4] =
         {
             Basic2dColouredVertex::Vector2(-KF_BORDER_WIDTH, -KF_BORDER_WIDTH),

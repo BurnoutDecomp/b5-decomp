@@ -48,7 +48,7 @@ namespace ShaderConstantShadowing
 
     const bool gbShadowingByValueIntoDispatchBin = false;
     const bool gbShadowingVertexConstantByValueIntoPushBuffer = false;
-    const bool gbShadowingPixelConstantByValueIntoPushBuffer = false;
+    const bool gbShadowingPixelConstantByValueIntoPushBuffer = true;
 }
 
 
@@ -178,7 +178,8 @@ __forceinline void ApplySingleConstantIfNecessary(u32 luShaderConstantIndex,
         if (lpShaderConstantsToApply == lConstantShaderState->mpLatestCopyInPushBuffer)
             return;
 
-        if (lbIsPixelShader && lConstantShaderState->mpLatestCopyInPushBuffer != 0)
+        if (lbIsPixelShader && ShaderConstantShadowing::gbShadowingPixelConstantByValueIntoPushBuffer
+            && lConstantShaderState->mpLatestCopyInPushBuffer != 0)
         {
             u64 lComparisonResult = 0;
             switch (luConstantCount)
