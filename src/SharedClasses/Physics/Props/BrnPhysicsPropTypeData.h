@@ -94,7 +94,7 @@ namespace Props
 
         static void _AssertLayout();
 
-    private:
+    public:
         Vector3                  mOffset;              // console +0x00
         Vector3                  mInertia;             // console +0x10
         f32                      mfMass;               // console +0x20

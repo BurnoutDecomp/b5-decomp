@@ -1,5 +1,6 @@
 #include "PPMalloc/EAGeneralAllocator.h"
 #include <xtl.h>
+#include <new>   // its "bad allocation" stands first in the unit's strings (ARTIST 0x821483F8)
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -239,10 +240,8 @@ void GeneralAllocator::SetOption(int option, int nValue) // 82B4DF60, table 8214
         if (!nValue) mnCoreIncrementSize = 0x400000;
         else
         {
-            // ARTIST clamps the argument itself (`mr r30,r11`, 0x82B4E0F4), stores the clamped value (0x82B4E104) and then
-            // stores the aligned size over it (0x82B4E114); the new-core-size arm above has no such first store.
-            if (static_cast<unsigned int>(nValue) <= mnPageSize) nValue = mnPageSize;
-            mnCoreIncrementSize = nValue;
+            // The clamped value is stored (0x82B4E104) before the aligned one (0x82B4E114).
+            mnCoreIncrementSize = static_cast<unsigned int>(nValue) > mnPageSize ? nValue : mnPageSize;
             mnCoreIncrementSize = AlignUp(mnCoreIncrementSize, mnPageSize);
             if (mnCoreIncrementSize > mnNewCoreSize) mnCoreIncrementSize = mnNewCoreSize;
         }
@@ -280,6 +279,10 @@ GeneralAllocator::Chunk* GeneralAllocator::GetMMapChunk(const Chunk* pMMapListCh
     return reinterpret_cast<Chunk*>(reinterpret_cast<size_t>(pMMapListChunk) - pMMapListChunk->mnPriorSize);
 }
 
+int GeneralAllocator::GetChunkIsInternal(const Chunk* pChunk)
+{
+    return pChunk->mnSize & 4;
+}
 int GeneralAllocator::GetChunkIsMMapped(const Chunk* pChunk)
 {
     return pChunk->mnSize & 2;
@@ -529,29 +532,47 @@ bool GeneralAllocator::FreeCore(CoreBlock* pCoreBlock, bool bShouldFreeCoreBlock
 }
 void* GeneralAllocator::MMapMalloc(size_t nSize) // 82B4F1E8
 {
-    const size_t nRequest = AlignUp(nSize + 31, mnPageSize);
-    size_t nCoreSize = nRequest;
-    if (nRequest < nSize) return 0;
-    Chunk* pChunk = static_cast<Chunk*>(MMapAllocInternal(nRequest, &nCoreSize));
-    if (!pChunk) return 0;
-    ++mnMMapCount;
-    mnMMapMallocTotal += nCoreSize;
-    unsigned int nChunkSize = nCoreSize - 16;
-    unsigned int nOffset = 0;
-    if (reinterpret_cast<size_t>(pChunk) & 7)
+    const size_t nPageSizeMask = mnPageSize - 1;
+    size_t       nMMapSize     = (nPageSizeMask + nSize + 31) & ~nPageSizeMask;
+
+    if (nMMapSize >= nSize)
     {
-        nOffset = 8 - (reinterpret_cast<size_t>(pChunk) & 7);
-        nChunkSize -= nOffset;
-        pChunk = GetChunkAtOffset(pChunk, nOffset);
-        pChunk->mnSize = (nChunkSize - nOffset) | 2;
+        void* pMMap = MMapAllocInternal(nMMapSize, &nMMapSize);
+
+        if (pMMap)
+        {
+            ++mnMMapCount;
+            mnMMapMallocTotal += nMMapSize;
+
+            unsigned int nChunkSize = nMMapSize - 16;
+            Chunk*       pChunk;
+            unsigned int nField;
+            unsigned int nOffset = reinterpret_cast<size_t>(pMMap) & 7;
+            if (nOffset)
+            {
+                nOffset = 8 - nOffset;
+                nChunkSize -= nOffset;
+                pChunk = reinterpret_cast<Chunk*>(static_cast<char*>(pMMap) + nOffset);
+                nField = (nChunkSize - nOffset) | 2;
+            }
+            else
+            {
+                nOffset = 0;
+                pChunk = static_cast<Chunk*>(pMMap);
+                nField = nChunkSize | 2;
+            }
+            pChunk->mnSize = nField;
+            pChunk->mnPriorSize = nOffset;
+
+            Chunk* pList = GetChunkAtOffset(pChunk, nChunkSize);
+            pList->mnPriorSize = nChunkSize;
+            pList->mnSize = 19;
+            LinkChunk(pList, &mHeadMMapChunk, mHeadMMapChunk.mpNextChunk);
+            return GetDataPtrFromChunkPtr(pChunk);
+        }
     }
-    else pChunk->mnSize = nChunkSize | 2;
-    pChunk->mnPriorSize = nOffset;
-    Chunk* pList = GetChunkAtOffset(pChunk, nChunkSize);
-    pList->mnPriorSize = nChunkSize;
-    pList->mnSize = 19;
-    LinkChunk(pList, &mHeadMMapChunk, mHeadMMapChunk.mpNextChunk);
-    return GetDataPtrFromChunkPtr(pChunk);
+
+    return 0;
 }
 
 GeneralAllocator::CoreBlock* GeneralAllocator::FindCoreBlockForAddress(const void* pAddress) const
@@ -1433,8 +1454,8 @@ int GeneralAllocator::CheckUsedChunk(const Chunk* pChunk) // 82B4E630
     int nErrors = CheckChunk(pChunk);
     if (!GetChunkIsMMapped(pChunk))
     {
-        const Chunk* pNext = GetNextChunk(pChunk);
         nErrors += !GetChunkIsInUse(pChunk);
+        const Chunk* pNext = GetNextChunk(pChunk);
         if (!GetPrevChunkIsInUse(pChunk))
             nErrors += GetNextChunk(GetPrevChunk(pChunk)) != pChunk;
         if (pNext == mpTopChunk)
@@ -1599,20 +1620,35 @@ int GeneralAllocator::ChunkMatchesBlockType(const Chunk* pChunk, int nFlags) // 
 }
 void GeneralAllocator::GetBlockInfoForChunk(const Chunk* pChunk, BlockInfo* pInfo, const void* pCore) const // 82B4F2C8
 {
-    GeneralAllocator* pThis = const_cast<GeneralAllocator*>(this);
-    const unsigned int nSize = pThis->GetChunkSize(pChunk);
-    const bool bMMapped = (pChunk->mnSize & 2) != 0;
+    const unsigned int nSize = GetChunkSize(pChunk);
+    const int bMMapped = GetChunkIsMMapped(pChunk);
+
+    const int bInUse = GetChunkIsInUse(pChunk);
+
     pInfo->mpCore = pCore;
-    if (pThis->GetChunkAtOffset(pChunk, nSize)->mnSize & 1)
+
+    if (bInUse)
     {
-        const void* pData = pThis->GetDataPtrFromChunkPtr(pChunk);
+        const void* pData = GetDataPtrFromChunkPtr(pChunk);
+        const int bInternal = GetChunkIsInternal(pChunk);
         const size_t nUsable = GetUsableSize(pData);
+
         pInfo->mpBlock = pChunk;
-        pInfo->mBlockType = pChunk->mnSize & 4 ? 16 : 2;
-        pInfo->mnBlockSize = bMMapped ? pChunk->mnPriorSize + nSize + 16 : nSize;
-        pInfo->mpData = const_cast<void*>(pData);
-        pInfo->mnDataSize = nUsable;
-        pInfo->mbMemoryMapped = bMMapped;
+        pInfo->mBlockType = bInternal ? 16 : 2;
+        if (bMMapped)
+        {
+            pInfo->mnBlockSize = pChunk->mnPriorSize + nSize + 16;
+            pInfo->mpData = const_cast<void*>(pData);
+            pInfo->mnDataSize = nUsable;
+            pInfo->mbMemoryMapped = true;
+        }
+        else
+        {
+            pInfo->mnBlockSize = nSize;
+            pInfo->mpData = const_cast<void*>(pData);
+            pInfo->mnDataSize = nUsable;
+            pInfo->mbMemoryMapped = false;
+        }
     }
     else
     {
@@ -1620,8 +1656,8 @@ void GeneralAllocator::GetBlockInfoForChunk(const Chunk* pChunk, BlockInfo* pInf
         pInfo->mnBlockSize = nSize;
         pInfo->mBlockType = 4;
         pInfo->mpData = const_cast<char*>(reinterpret_cast<const char*>(pChunk)) + 16;
+        pInfo->mnDataSize = GetChunkSize(pChunk) - 16;
         pInfo->mbMemoryMapped = false;
-        pInfo->mnDataSize = pThis->GetChunkSize(pChunk) - 16;
     }
 }
 void* GeneralAllocator::TakeSnapshot(int nFlags, bool bMakeCopy, void* pStorage, size_t nStorageSize) // 82B511B0
@@ -1895,41 +1931,43 @@ GeneralAllocator::DataType GeneralAllocator::GetDataPreview(const void* pData, s
 size_t GeneralAllocator::DescribeChunk(const Chunk* pChunk, char* pBuffer,
     size_t nBufferLength, bool bAppendLineEnd) const // 82B4DCA0
 {
-    char* pWrite = pBuffer;
+    char* const pBegin = pBuffer;
     unsigned int nRemaining = nBufferLength;
     const void* pData = reinterpret_cast<const char*>(pChunk) + 8;
     const unsigned int nSize = (pChunk->mnSize & 0x7ffffff8) - 8;
     if (nRemaining >= 20)
     {
-        const int nWritten = _snprintf(pWrite, nRemaining, "addr: 0x%08x%c", pData, mcTraceFieldDelimiter);
-        pWrite += nWritten;
+        const unsigned int nWritten = _snprintf(pBuffer, nRemaining, "addr: 0x%08x%c", pData, mcTraceFieldDelimiter);
+        pBuffer += nWritten;
         nRemaining -= nWritten;
     }
     if (nRemaining >= 31)
     {
-        const int nWritten = _snprintf(pWrite, nRemaining, "size: %10u (%8x)%c", nSize, nSize, mcTraceFieldDelimiter);
-        pWrite += nWritten;
+        const unsigned int nWritten = _snprintf(pBuffer, nRemaining, "size: %10u (%8x)%c", nSize, nSize, mcTraceFieldDelimiter);
+        pBuffer += nWritten;
         nRemaining -= nWritten;
     }
     if (nRemaining >= 266)
     {
-        char pPreview[256];
-        memset(pPreview, 0, sizeof(pPreview));
+        char pPreview[256] = { 0 };
         GetDataPreview(pData, nSize, pPreview, 0, 256);
-        const int nWritten = _snprintf(pWrite, nRemaining, "data: %s%c", pPreview, mcTraceFieldDelimiter);
-        pWrite += nWritten;
+        const unsigned int nWritten = _snprintf(pBuffer, nRemaining, "data: %s%c", pPreview, mcTraceFieldDelimiter);
+        pBuffer += nWritten;
         nRemaining -= nWritten;
     }
-    const unsigned int nFlags = pChunk->mnSize;
-    if ((nFlags & 6) && nRemaining >= 25)
-        pWrite += _snprintf(pWrite, nRemaining, "attr: %s %s%c", nFlags & 4 ? "internal" : "",
-            nFlags & 2 ? "mapped" : "", mcTraceFieldDelimiter);
+    if ((GetChunkIsInternal(pChunk) || GetChunkIsMMapped(pChunk)) && nRemaining >= 25)
+    {
+        const unsigned int nWritten = _snprintf(pBuffer, nRemaining, "attr: %s %s%c", GetChunkIsInternal(pChunk) ? "internal" : "",
+            GetChunkIsMMapped(pChunk) ? "mapped" : "", mcTraceFieldDelimiter);
+        pBuffer += nWritten;
+        nRemaining -= nWritten;
+    }
     if (bAppendLineEnd)
     {
-        *pWrite++ = mcTraceRecordDelimiter;
-        *pWrite = 0;
+        *pBuffer++ = mcTraceRecordDelimiter;
+        *pBuffer = 0;
     }
-    return pWrite - pBuffer;
+    return pBuffer - pBegin;
 }
 void GeneralAllocator::TraceAllocatedMemory(void (*pTraceCallback)(const char*, void*),
     void* pContext, void* pStorage, size_t nStorageSize) // 82B516F0

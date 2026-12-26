@@ -1809,24 +1809,20 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::ProcessSetRigidBodySpyQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        const PhysicsSimulationIO::InputBuffer::InSetRigidBodySpyQueue* const lpQueue =
-            lpInput->GetSetRigidBodySpyQueue();                             // `bl sub_8289E600`
+        const PhysicsSimulationIO::InputBuffer::InSetRigidBodySpyQueue* lpSetRigidBodySpyQueue = lpInput->GetSetRigidBodySpyQueue();
 
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+        for (s32 liIndex = 0; liIndex < lpSetRigidBodySpyQueue->GetLength(); ++liIndex)
         {
-            const PhysicsSimulationIO::InSetRigidBodySpy& lrEvent = lpQueue->GetEvent(li);
+            s32 liRigidBodyIndex;
+            const PhysicsSimulationIO::InSetRigidBodySpy& lEvent = lpSetRigidBodySpyQueue->GetEvent(liIndex);
 
-            const s32 liBodyIndex = mBodyData.GetIndexFromGameID(RigidBodyId(lrEvent.mID));
-            if (liBodyIndex == -1)
+            liRigidBodyIndex = mBodyData.GetIndexFromGameID(RigidBodyId(lEvent.mID));
+            if (liRigidBodyIndex != -1)
             {
-                continue;   // SILENT -- 0x828A4A0C
+                rw_physics::RigidBody* lpBody = mBodyData.GetRigidBody(liRigidBodyIndex);
+                CGS_ASSERT_AT(lpBody != NULL, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1683 /* ARTIST 0x828A4A28 */);
+                lpBody->SetSpy(lEvent.mSpy);
             }
-
-            rw_physics::RigidBody* const lpBody = mBodyData.GetRigidBody(liBodyIndex);   // called @0x8289D020
-            CGS_ASSERT_AT(lpBody != NULL,
-                "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1683 /* ARTIST 0x828A4A28 */);   // .cpp:1683
-
-            lpBody->SetSpy(lrEvent.mSpy);           // `lbz 8(event)`; ori 8 / clrlwi 29
         }
     }
 

@@ -291,6 +291,19 @@ namespace vpu
         return a;
     }
 
+    // DecFIGS matrix44affine_operation_inline.h:337, every row scaled, and its compound form. ARTIST expands both in
+    // PropManager::UpdateJointedProps (0x82631A28..0x82631A34) and keeps no copy.
+    __forceinline Matrix44Affine Mult(Matrix44Affine::InParam a, VecFloat::InParam b)
+    {
+        return Matrix44Affine(a.xAxis * b, a.yAxis * b, a.zAxis * b, a.wAxis * b);
+    }
+    // DecFIGS matrix44affine_operation_inline.h:25; ARTIST 0x82631A28 expands it.
+    __forceinline Matrix44Affine& operator*=(Matrix44Affine::InOutParam a, VecFloat::InParam b)
+    {
+        a = Mult(a, b);
+        return a;
+    }
+
     // -- elementary rotation builders ----------------------------------------------------
 
     // MakeRotationX/Y/Z(rads): the affine of a right-handed rotation of `lfAngleRads` about

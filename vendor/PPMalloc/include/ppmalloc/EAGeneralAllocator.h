@@ -307,7 +307,7 @@ namespace Allocator
         bool         GetIsPowerOf2(size_t value);
         bool         GetIsMinAligned(void* pData);
         bool         GetIsAligned(void* pData, size_t nAlignment);
-        size_t       AlignUp(size_t nValue, size_t nAlignment);
+        static size_t       AlignUp(size_t nValue, size_t nAlignment);
         char*        AlignUp(void* pValue, size_t nAlignment);
         unsigned int GetPageSize();
         bool         RequestIsWithinRange(size_t nSize);
@@ -325,28 +325,28 @@ namespace Allocator
         void   GetBlockInfoForCoreBlock(const CoreBlock* pCoreBlock, BlockInfo* pBlockInfo) const;
         void   GetBlockInfoForChunk(const Chunk* pChunk, BlockInfo* pBlockInfo, const void* pCore) const;
 
-        // --- chunk address / header bit helpers (DWARF EAGeneralAllocator.h:1167..1205) ---
-        void*  GetPostHeaderPtrFromChunkPtr(const Chunk* pChunk);
-        void*  GetDataPtrFromChunkPtr(const Chunk* pChunk);
-        Chunk* GetChunkPtrFromDataPtr(const void* pData);
-        unsigned int GetChunkSizeFromDataSize(unsigned int nDataSize);
+        // --- chunk address / header bit helpers (DWARF EAGeneralAllocator.h:1167..1205). Static: const members call them, DescribeChunk among them ---
+        static void*  GetPostHeaderPtrFromChunkPtr(const Chunk* pChunk);
+        static void*  GetDataPtrFromChunkPtr(const Chunk* pChunk);
+        static Chunk* GetChunkPtrFromDataPtr(const void* pData);
+        static unsigned int GetChunkSizeFromDataSize(unsigned int nDataSize);
         unsigned int GetChunkSizeFromDataSizeChecked(unsigned int nDataSize);
         unsigned int GetMMapChunkSizeFromDataSize(unsigned int nDataSize);
         static Chunk* GetMMapChunk(const Chunk* pMMapListChunk);
-        int    GetChunkIsInternal(const Chunk* pChunk);
+        static int    GetChunkIsInternal(const Chunk* pChunk);
         void   SetChunkIsInternal(Chunk* pChunk);
         void   ClearChunkIsInternal(Chunk* pChunk);
-        int    GetChunkIsFastBin(const Chunk* pChunk);
+        static int    GetChunkIsFastBin(const Chunk* pChunk);
         void   SetChunkIsFastBin(Chunk* pChunk);
         void   ClearChunkIsFastBin(Chunk* pChunk);
-        int    GetChunkIsMMapped(const Chunk* pChunk);
-        int    GetPrevChunkIsInUse(const Chunk* pChunk);
-        unsigned int GetChunkSize(const Chunk* pChunk);
-        unsigned int GetUsableChunkSize(const Chunk* pChunk);
-        Chunk* GetNextChunk(const Chunk* pChunk);
-        Chunk* GetPrevChunk(const Chunk* pChunk);
-        Chunk* GetChunkAtOffset(const Chunk* pChunk, int nOffset);
-        int    GetChunkIsInUse(const Chunk* pChunk);
+        static int    GetChunkIsMMapped(const Chunk* pChunk);
+        static int    GetPrevChunkIsInUse(const Chunk* pChunk);
+        static unsigned int GetChunkSize(const Chunk* pChunk);
+        static unsigned int GetUsableChunkSize(const Chunk* pChunk);
+        static Chunk* GetNextChunk(const Chunk* pChunk);
+        static Chunk* GetPrevChunk(const Chunk* pChunk);
+        static Chunk* GetChunkAtOffset(const Chunk* pChunk, int nOffset);
+        static int    GetChunkIsInUse(const Chunk* pChunk);
         void   SetChunkIsInUse(Chunk* pChunk);
         void   ClearChunkInUse(Chunk* pChunk);
         int    GetChunkInUseOffset(const Chunk* pChunk, int nOffset);
@@ -356,8 +356,8 @@ namespace Allocator
         void   SetChunkSizePreserveFlags(Chunk* pChunk, unsigned int nChunkSize);
         unsigned int GetNextChunkPrevSize(const Chunk* pChunk, unsigned int nChunkSize);
         void   SetNextChunkPrevSize(Chunk* pChunk, unsigned int nPrevSize);
-        void   LinkChunk(Chunk* pChunk, Chunk* pChunkPrev, Chunk* pChunkNext);
-        void   UnlinkChunk(const Chunk* pChunk);
+        static void   LinkChunk(Chunk* pChunk, Chunk* pChunkPrev, Chunk* pChunkNext);
+        static void   UnlinkChunk(const Chunk* pChunk);
         Chunk* FindPriorChunk(const Chunk* pChunk) const;
         Chunk* GetInitialTopChunk() const;
         Chunk* FindAndSetNewTopChunk();

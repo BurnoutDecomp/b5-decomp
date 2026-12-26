@@ -2,6 +2,7 @@
 #define CGS_ARTIST_CGSMODULEUTILS_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleUtils.h"   // ARTIST 0x82072B10
 #endif
 #include "GameSource/Physics/BrnPhysicsModule.h"
+#include "GameSource/PhysicsConstants.h"                                      // KF_GRAVITY
 #include "GameSource/Physics/BrnPhysicsModuleIO.h"                             // PhysicsModuleIO::InputBuffer (PropPrepareTypes)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
@@ -402,7 +403,7 @@ namespace BrnPhysics
             // are not the same number.
             CgsPhysics::PhysicsSimulationModule::SimulationParams lSimulationParams;
             lSimulationParams.muMaxIterations = 2u;
-            lSimulationParams.mGravity = rw::math::vpu::Vector3(0.0f, -9.8100004f, 0.0f);
+            lSimulationParams.mGravity = rw::math::vpu::Vector3(0.0f, -KF_GRAVITY, 0.0f);   // 0x825ADCD4
             lSimulationParams.mfFreezingEnergy = 0.1f;
             lSimulationParams.mfTimeStep       = 0.016666668f;          // 1/60
 

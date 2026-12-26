@@ -209,10 +209,13 @@ namespace physics
         // DWARF rigidbody.h:274 (the :278 QuatPos overload has no witness in this build).
         void SetTransform(const rw::math::vpu::Matrix44Affine& m);
 
+        // The PS3 stores in each branch (rigidbodymethods.h:988 / :989).
         void SetSpy(bool lbSpy)
         {
-            mState = lbSpy ? static_cast<BodyState>(mState | SPY_BODY)        // `ori r11,r11,8`
-                           : static_cast<BodyState>(mState & STATE_FILTER);   // `clrlwi r11,r11,29`
+            if (lbSpy)
+                mState = static_cast<BodyState>(mState | SPY_BODY);
+            else
+                mState = static_cast<BodyState>(mState & STATE_FILTER);
         }
 
         // The body's LOCAL inverse-inertia diagonal -- the console reaches it through the

@@ -179,7 +179,9 @@ PATH_FLAGS = {
     "src/SDKs/EATech/include/EASTL/": ["/Os"],
     "src/SDKs/Csis/": ["/Os"],
     "src/SDKs/EATech/include/Common/vp6/": ["/Os", "/GF-"],
-    "vendor/PPMalloc/": ["/Os"],
+    # /GF-: DescribeChunk 0x82B4DCA0 addresses its strings from one anchor (0x8214844C), and the unit holds two separate "" (0x82148407,
+    # 0x82148417), which pooled literals would share.
+    "vendor/PPMalloc/": ["/Os", "/GF-"],
     "src/vendor/renderware/physics/": ["/Os"],
     "vendor/renderware/src/rw/physics/": ["/Os"],
     "src/SDKs/EATech/rwcore/filesys/": ["/Os"],

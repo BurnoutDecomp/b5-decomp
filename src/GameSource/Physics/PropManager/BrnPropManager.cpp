@@ -833,7 +833,7 @@ PropManager::SetupAndValidatePropContact(
     lpOutContact->mDynamicFriction = mfDynamicFriction;
     lpOutContact->mRestitution     = KF_PROP_RESTITUTION;
 
-    const bool lbPropIsEntityA = lpOutContact->mIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_PROP;
+    bool lbPropIsEntityA = lpOutContact->mIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_PROP;
 
     if ( lbPropIsEntityA )
     {
@@ -990,14 +990,14 @@ PropManager::SetupAndValidatePropContact(
             if ( !lpPropType->IsLamppost() )
             {
                 ApplyAntiHerdingForce( lpSimInputBuffer, lpRaceCar, lPropRigidBodyId, lpProp->GetTransform().Pos(),
-                                       VecFloat( lpPropType->GetMass() ), lpProp->GetLinearVelocity(),
+                                       VecFloat( lpPropType->mfMass ), lpProp->GetLinearVelocity(),
                                        lpInPotentialContact->mNormal );
             }
 
             if ( lpPropInstance->IsJointed() )
             {
                 const PropTypeData* lpType = mpPhysicsData->GetType( lpPropInstance->GetTypeId() );
-                if ( lpType->GetJointType() == KU8_JOINT_TYPE_LEAN )
+                if ( lpType->mu8JointType == KU8_JOINT_TYPE_LEAN )
                 {
                     HandleContactWithLeanProp( lpPropInstance, liPhysicsIndex, lpType, lpRaceCar,
                                                lNormal, lPointOnProp, lPointOnOtherRigidBody,
@@ -1005,7 +1005,7 @@ PropManager::SetupAndValidatePropContact(
                 }
                 else
                 {
-                    CGS_ASSERT_AT( lpType->GetJointType() == KU8_JOINT_TYPE_TILT,
+                    CGS_ASSERT_AT( lpType->mu8JointType == KU8_JOINT_TYPE_TILT,
                                 "lpType->mu8JointType == BrnPhysics::Props::PropTypeData::E_TILT", CGS_ARTIST_BRNPROPMANAGER_FILE, 1592);
                     HandleContactWithTiltProp( lpPropInstance, liPhysicsIndex, lpType, lpRaceCar,
                                                lNormal, lPointOnProp, lPointOnOtherRigidBody,
@@ -1023,7 +1023,7 @@ PropManager::SetupAndValidatePropContact(
             s32                     liPartIndex      = FindPartIndex( PropEntityID( lPropRigidBodyId.GetEntityId() ) );
             lPartRigidBodyId.SetUserIDB( static_cast<u16>( liPartIndex ) );
             PropPartInstance*       lpPart           = &mpaPartInstances[ liPartIndex ];
-            f32 lfMass = mpPhysicsData->GetType( lpPart->GetType() )->maParts[ lpPart->GetPartId() ].GetMass();
+            f32 lfMass = mpPhysicsData->GetType( lpPart->GetType() )->maParts[ lpPart->GetPartId() ].mfMass;
 
             ApplyAntiHerdingForce( lpSimInputBuffer, lpRaceCar, lPartRigidBodyId, lpPart->GetPosition(),
                                    VecFloat( lfMass ), lpPart->GetLinearVelocity(), lpInPotentialContact->mNormal );
@@ -1223,7 +1223,7 @@ Vector3 PropManager::GetPropInertia( const PropTypeData* lpType )
     lAccumulatedAABBox.mMin = rw::math::vpu::GetVector3_Zero();
     lAccumulatedAABBox.mMax = rw::math::vpu::GetVector3_Zero();
 
-    for ( u8 lu8Vol = 0; lu8Vol < lpType->GetNumberOfVolumes(); ++lu8Vol )          // DWARF :2687
+    for ( u8 lu8Vol = 0; lu8Vol < lpType->muNumberOfVolumes; ++lu8Vol )          // DWARF :2687
     {
         rw::collision::AABBox lVolumeAABBox;                                        // DWARF :2690
         rw::collision::Volume* lpVolume = lpType->GetCollisionVolume( lu8Vol );     // DWARF :2692
@@ -1258,7 +1258,7 @@ Vector3 PropManager::GetPropInertia( const PropTypeData* lpType )
     lInertia.SetX( ( lDims.GetY() * lDims.GetY() + lDims.GetZ() * lDims.GetZ() ) / 3.0f );
     lInertia.SetY( ( lDims.GetX() * lDims.GetX() + lDims.GetZ() * lDims.GetZ() ) / 3.0f );
     lInertia.SetZ( ( lDims.GetY() * lDims.GetY() + lDims.GetX() * lDims.GetX() ) / 3.0f );
-    lInertia *= lpType->GetMass();
+    lInertia *= lpType->mfMass;
     return lInertia;
 }
 
@@ -1268,7 +1268,7 @@ Vector3 PropManager::GetPartInertia( const PropPartTypeData* lpType )
     lAccumulatedAABBox.mMin = rw::math::vpu::GetVector3_Zero();
     lAccumulatedAABBox.mMax = rw::math::vpu::GetVector3_Zero();
 
-    for ( u8 lu8Vol = 0; lu8Vol < lpType->GetNumberOfVolumes(); ++lu8Vol )          // DWARF :2750
+    for ( u8 lu8Vol = 0; lu8Vol < lpType->muNumberOfVolumes; ++lu8Vol )          // DWARF :2750
     {
         rw::collision::AABBox lVolumeAABBox;                                        // DWARF :2753
         rw::collision::Volume* lpVolume = lpType->GetCollisionVolume( lu8Vol );     // DWARF :2755
@@ -1299,7 +1299,7 @@ Vector3 PropManager::GetPartInertia( const PropPartTypeData* lpType )
     lInertia.SetX( ( lDims.GetY() * lDims.GetY() + lDims.GetZ() * lDims.GetZ() ) / 3.0f );
     lInertia.SetY( ( lDims.GetX() * lDims.GetX() + lDims.GetZ() * lDims.GetZ() ) / 3.0f );
     lInertia.SetZ( ( lDims.GetY() * lDims.GetY() + lDims.GetX() * lDims.GetX() ) / 3.0f );
-    lInertia *= lpType->GetMass();
+    lInertia *= lpType->mfMass;
     return lInertia;
 }
 
@@ -1535,7 +1535,7 @@ namespace Props
         Vector3  lRelativeVelocity         = lpProp->GetLinearVelocity() - lpRaceCar->GetLocalVelocity( lPointOnCar, rw::physics::WORLD_SPACE );
         VecFloat lRelativeSpeedAlongNormal = rw::math::vpu::Max( rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::Dot( lRelativeVelocity, lNormal ) );
 
-        f32 lfPropMass = lpType->GetMass();
+        f32 lfPropMass = lpType->mfMass;
         if ( mbUseOverides )
         {
             lfPropMass = mfMassOverride;
@@ -2011,24 +2011,25 @@ const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0
 
         lpOutContact->mRestitution = 0.0f;
         lTransform = lpPropInstance->GetTransform();
-        lPos = lTransform.Pos();
         lCarTransform = lpRaceCar->GetTransform();
 
-        VecFloat lMaxAngleCos = lpType->GetLeanCosAngle();
+        VecFloat lMaxAngleCos = lpType->mfMaxJointAngleCos;
         if ( mbUseOverides )
         {
             lMaxAngleCos = rw::math::fpu::Cos( mfMaxLeanAngleOverride * rw::math::fpu::DEGREES_TO_RADIANS );
         }
+        lPos = lTransform.Pos();
         vpu::MaskScalar lbRotatedTooFar = vpu::CompLessThan( vpu::Dot( lTransform.Up(), vpu::GetVector3_YAxis() ), lMaxAngleCos );
 
         Vector3 lPointVelocity = lpRaceCar->GetLocalVelocity( lPointOnCar, rw::physics::WORLD_SPACE );
-        VecFloat lVelocityAlongNormal = vpu::Max( vpu::Dot( lPointVelocity, -lNormal ), vpu::GetVecFloat_Zero() );
+        VecFloat lVelocityAlongNormal = vpu::Dot( lPointVelocity, -lNormal );
         VecFloat lMomentumTowardsProp = vpu::Max( vpu::Dot( lpRaceCar->GetLinearMomentum( lfTimeStep ), -lNormal ), vpu::GetVecFloat_Zero() );
         lpRaceCar->AddWorldSpaceImpulse( lNormal * lMomentumTowardsProp * KVF_MOMENTUM_RESOLUTION_FACTOR );
 
         lResolveDistance = vpu::Max( vpu::Dot( lNormal, lPointOnCar - lPointOnProp ) * KVF_PENETRATION_RESOLUTION_FACTOR, vpu::GetVecFloat_Zero() );
         lResolveVector = lNormal * lResolveDistance;
         lpRaceCar->Translate( lResolveVector );
+        lVelocityAlongNormal = vpu::Max( lVelocityAlongNormal, vpu::GetVecFloat_Zero() );   // 0x8260FD40; the PS3 clamps it beside the translation too
 
         lWorldSpaceJointPos = maPropJointPositions[ lpPropInstance->GetJointIndex() ];
         lJointToPointOnProp = lPointOnProp - lWorldSpaceJointPos;
@@ -2042,7 +2043,7 @@ const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0
         f32 lfInvTimeStep = 1.0f / lfTimeStep;
         maLastJointRotation[ lpPropInstance->GetJointIndex() ] = lRotationAxis * lfAngleToRotate * lfInvTimeStep;
 
-        static const VecFloat K_EPSILON( static_cast<f32>( rw::math::fpu::TOLERANCE ) );   // 0x82013F90; naming the SDK constant also puts it in the unit's block, 0x8208F624
+        static const VecFloat K_EPSILON( static_cast<f32>( rw::math::fpu::TOLERANCE ) );   // ARTIST reads the literal at 0x82013F90; the unit's block holds the SDK constant at 0x8208F624 with no reader left
         static const Vector3 K_EPSILON3( K_EPSILON, K_EPSILON, K_EPSILON );
         vpu::Mask3 lLessThan = vpu::CompLessThan( lRotationAxis, K_EPSILON3 );
         vpu::Mask3 lGreaterThan = vpu::CompGreaterThan( lRotationAxis, -K_EPSILON3 );
@@ -2055,11 +2056,11 @@ const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0
         lRotationMatrix = vpu::Matrix44AffineFromAxisRotationAngle( lRotationAxis, lfAngleToRotate );
         CGS_ASSERT_STREAM_AT( vpu::IsValid( lRotationMatrix ), " Rotation matrix: " << lRotationMatrix << "\n", CGS_ARTIST_BRNPROPMANAGER_FILE, 1855 );
 
-        lTransform.Pos() = -lpType->GetJointLocator();
+        lTransform.Pos() = -lpType->mJointLocator;
         lTransform = lTransform * lRotationMatrix;
-        lTransform.Pos() += lpType->GetJointLocator();
+        lTransform.Pos() += lpType->mJointLocator;
         lTransform.Pos() += lPos;
-        lCurrentWorldSpaceJointPos = vpu::TransformPoint( lpType->GetJointLocator(), lTransform );
+        lCurrentWorldSpaceJointPos = vpu::TransformPoint( lpType->mJointLocator, lTransform );
         lSeparation = lCurrentWorldSpaceJointPos - lWorldSpaceJointPos;
         lTransform.Pos() -= lSeparation;
         lpPropInstance->SetTransform( lTransform );
@@ -2104,14 +2105,14 @@ const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0
 
         lpOutContact->mRestitution = 0.0f;
         lTransform = lpPropInstance->GetTransform();
-        lPos = lTransform.Pos();
         lCarTransform = lpRaceCar->GetTransform();
 
-        VecFloat lMaxAngleCos = lpType->GetLeanCosAngle();
+        VecFloat lMaxAngleCos = lpType->mfMaxJointAngleCos;
         if ( mbUseOverides )
         {
             lMaxAngleCos = rw::math::fpu::Cos( mfMaxLeanAngleOverride * rw::math::fpu::DEGREES_TO_RADIANS );
         }
+        lPos = lTransform.Pos();
         vpu::MaskScalar lbRotatedTooFar = vpu::CompLessThan( vpu::Dot( lTransform.Up(), vpu::GetVector3_YAxis() ), lMaxAngleCos );
 
         Vector3 lPointVelocity = lpRaceCar->GetLocalVelocity( lPointOnCar, rw::physics::WORLD_SPACE );
@@ -2133,11 +2134,11 @@ const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0
         lRotationMatrix = vpu::Matrix44AffineFromAxisRotationAngle( lRotationAxis, lfAngleToRotate );
         CGS_ASSERT_STREAM_AT( vpu::IsValid( lRotationMatrix ), " Rotation matrix: " << lRotationMatrix << "\n", CGS_ARTIST_BRNPROPMANAGER_FILE, 1971 );
 
-        lTransform.Pos() = -lpType->GetJointLocator();
+        lTransform.Pos() = -lpType->mJointLocator;
         lTransform = lTransform * lRotationMatrix;
-        lTransform.Pos() += lpType->GetJointLocator();
+        lTransform.Pos() += lpType->mJointLocator;
         lTransform.Pos() += lPos;
-        lCurrentWorldSpaceJointPos = vpu::TransformPoint( lpType->GetJointLocator(), lTransform );
+        lCurrentWorldSpaceJointPos = vpu::TransformPoint( lpType->mJointLocator, lTransform );
         lWorldSpaceJointPos = maPropJointPositions[ lpPropInstance->GetJointIndex() ];
         lSeparation = lCurrentWorldSpaceJointPos - lWorldSpaceJointPos;
         lTransform.Pos() -= lSeparation;
@@ -2151,30 +2152,30 @@ const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0
             mBreakPropJoints.SetBit( lpPropInstance->GetJointIndex() );
         }
 
-        if ( lbPropIsEntityA )
+        if ( !lbPropIsEntityA )
         {
             UpdatePropEvent lUpdateEvent;
 
-            lUpdateEvent.mTransform = lTransform;
-            lUpdateEvent.mLinearVelocity.SetZero();
             lUpdateEvent.mAngularVelocity.SetZero();
-            lUpdateEvent.mEntityId = BrnWorld::PropEntityID( lpOutContact->mIDA.GetEntityId() );
-            lUpdateEvent.miPhysicsSlot = static_cast<s16>( liPropIndex );
-            lUpdateEvent.miTypeId = 0;
             lUpdateEvent.mbFrozen = false;
+            lUpdateEvent.mEntityId = BrnWorld::PropEntityID( lpOutContact->mIDB.GetEntityId() );
+            lUpdateEvent.mLinearVelocity.SetZero();
+            lUpdateEvent.mTransform = lTransform;
+            lUpdateEvent.miTypeId = 0;
+            lUpdateEvent.miPhysicsSlot = static_cast<s16>( liPropIndex );
             mUpdatedJointedProps.AddEvent( lUpdateEvent );
         }
         else
         {
             UpdatePropEvent lUpdateEvent;
 
-            lUpdateEvent.mTransform = lTransform;
-            lUpdateEvent.mLinearVelocity.SetZero();
             lUpdateEvent.mAngularVelocity.SetZero();
-            lUpdateEvent.mEntityId = BrnWorld::PropEntityID( lpOutContact->mIDB.GetEntityId() );
-            lUpdateEvent.miPhysicsSlot = static_cast<s16>( liPropIndex );
-            lUpdateEvent.miTypeId = 0;
             lUpdateEvent.mbFrozen = false;
+            lUpdateEvent.mEntityId = BrnWorld::PropEntityID( lpOutContact->mIDA.GetEntityId() );
+            lUpdateEvent.mLinearVelocity.SetZero();
+            lUpdateEvent.mTransform = lTransform;
+            lUpdateEvent.miTypeId = 0;
+            lUpdateEvent.miPhysicsSlot = static_cast<s16>( liPropIndex );
             mUpdatedJointedProps.AddEvent( lUpdateEvent );
         }
     }
@@ -4006,22 +4007,22 @@ void PropManager::DoPartWorldContactGeneration(
     const u32 luPartId = lpPart->GetPartId();                           // +0x38
 
     const PropTypeData*     lpPropType = mpPhysicsData->GetType( luTypeId );
-    const PropPartTypeData* lpPartType = &lpPropType->GetParts()[luPartId];   // console stride 48
+    const PropPartTypeData* lpPartType = &lpPropType->maParts[luPartId];   // console stride 48
 
     PrimitivePairListBuilder lPrimPairList;
-    lPrimPairList.Prepare( lpMalloc, lpPartType->GetNumberOfVolumes() );      // lbz 0x2C
+    lPrimPairList.Prepare( lpMalloc, lpPartType->muNumberOfVolumes );      // lbz 0x2C
 
     // |linear| + |angular| * boundingRadius, scaled by the timestep and capped. See the banner for
     // the vmaddfp/vnmsubfp operand-order rule that makes this the right reading of the console's
     // rsqrt+2NR+vsel block.
     VecFloat lvfPadding = vpu::Magnitude( lpPart->GetLinearVelocity() );
-    lvfPadding += vpu::Magnitude( lpPart->GetAngularVelocity() ) * lpPartType->GetBoundingRadius();
+    lvfPadding += vpu::Magnitude( lpPart->GetAngularVelocity() ) * lpPartType->mfSphereRadius;
     lvfPadding *= lvfTimeStep;
     lvfPadding = vpu::Min( lvfPadding, KVF_MAX_PROP_PADDING );
 
     // The bound is RE-READ every iteration (lbz 0x2C at both 0x82611DA0 and 0x82611F4C) and the
     // counter is an 8-bit value compared UNSIGNED -- the DWARF's `uint8_t lu8Vol`.
-    for ( u8 lu8Vol = 0; lu8Vol < lpPartType->GetNumberOfVolumes(); ++lu8Vol )
+    for ( u8 lu8Vol = 0; lu8Vol < lpPartType->muNumberOfVolumes; ++lu8Vol )
     {
         ::rw::collision::Volume* lpPartVolume = lpPartType->GetCollisionVolume( lu8Vol );
 
@@ -4167,15 +4168,15 @@ void PropManager::DoPropInstanceWorldContactGeneration(
     const PropTypeData* lpPropType = mpPhysicsData->GetType( lpProp->GetTypeId() );
 
     PrimitivePairListBuilder lPrimPairList;                                       // DWARF :2613
-    lPrimPairList.Prepare( lpMalloc, lpPropType->GetNumberOfVolumes() );          // lbz 0x5E
+    lPrimPairList.Prepare( lpMalloc, lpPropType->muNumberOfVolumes );          // lbz 0x5E
 
     VecFloat lvfPadding = vpu::Magnitude( lpProp->GetLinearVelocity() );
-    lvfPadding += vpu::Magnitude( lpProp->GetAngularVelocity() ) * lpPropType->GetBoundingRadius();
+    lvfPadding += vpu::Magnitude( lpProp->GetAngularVelocity() ) * lpPropType->mfSphereRadius;
     lvfPadding *= lvfTimeStep;
     lvfPadding = vpu::Min( lvfPadding, KVF_MAX_PROP_PADDING );
 
     // The bound is RE-READ every iteration (lbz 0x5E at both 0x82612328 and 0x826124A8).
-    for ( u8 lu8Vol = 0; lu8Vol < lpPropType->GetNumberOfVolumes(); ++lu8Vol )
+    for ( u8 lu8Vol = 0; lu8Vol < lpPropType->muNumberOfVolumes; ++lu8Vol )
     {
         // console `lwz 0x3C(propType)` + `vol*96`; 96 == sizeof(rw::collision::Volume), already
         // static_assert'd in BrnPhysicsPropTypeData.h, so the typed index is exact.
@@ -4445,9 +4446,9 @@ bool PropManager::GetTriangleCacheSlotAndRadius( PropEntityID lPropEntityId,
         // names NO PropTypeData local in this arm, only lpPartType, which is what pins the
         // fold as a single statement rather than two.
         const PropPartTypeData* lpPartType =
-            &mpPhysicsData->GetType( luTypeId )->GetParts()[luPartId];
+            &mpPhysicsData->GetType( luTypeId )->maParts[luPartId];
 
-        lfOutCacheSphereRadius = lpPartType->GetBoundingRadius();               // stfs 0(r25)
+        lfOutCacheSphereRadius = lpPartType->mfSphereRadius;               // stfs 0(r25)
         liOutCacheSlotIndex    = KI_PROP_PART_CACHE_START_INDEX + liPartIndex;  // addi r30, 0x2B
     }
     else
@@ -4473,7 +4474,7 @@ bool PropManager::GetTriangleCacheSlotAndRadius( PropEntityID lPropEntityId,
         // operator-> call clobbers r3, which is emission order, not a second statement.
         const PropTypeData* lpPropType = mpPhysicsData->GetType( lpProp->GetTypeId() );
 
-        lfOutCacheSphereRadius = lpPropType->GetBoundingRadius();               // lfs 0x44 -> stfs
+        lfOutCacheSphereRadius = lpPropType->mfSphereRadius;               // lfs 0x44 -> stfs
         liOutCacheSlotIndex    = KI_PROP_CACHE_START_INDEX + liPropIndex;       // addi r30, 0x1C
     }
 
@@ -5126,9 +5127,9 @@ void PropManager::CreatePart( PropEntityID                                      
     CGS_ASSERT_AT( luPropTypeIndex < KU_MAX_PROP_TYPES, "luPropTypeIndex < KU_MAX_PROP_TYPES", CGS_ARTIST_BRNPROPMANAGER_FILE, 880);
     CGS_ASSERT_AT( li16PartIndex < lpType->muNumberOfParts,
                 "li16PartIndex < lpType->muNumberOfParts", CGS_ARTIST_BRNPROPMANAGER_FILE, 881);
-    lpPartType = &lpType->GetParts()[ li16PartIndex ];
+    lpPartType = &lpType->maParts[ li16PartIndex ];
 
-    lpSceneInput->AddCachedObject( KI_PROP_PART_CACHE_START_INDEX + liPropPartIndex, lpPartType->GetBoundingRadius() );
+    lpSceneInput->AddCachedObject( KI_PROP_PART_CACHE_START_INDEX + liPropPartIndex, lpPartType->mfSphereRadius );
 
     lSimulationAddBodyEvent.meState = rw::physics::ACTIVE_BODY;
     CgsPhysics::NewRigidBody* lpNewRigidBody = lSimulationAddBodyEvent.mRigidBody.GetObjectPointer();
@@ -5142,7 +5143,7 @@ void PropManager::CreatePart( PropEntityID                                      
 
     lRigidBodyId.Set( lEntityId, 0, static_cast<u16>( liPropPartIndex ) );
     lSimulationAddBodyEvent.mID = lRigidBodyId;
-    lpNewRigidBody->mInertia.SetInverseMass( 1.0f / lpPartType->GetMass() );
+    lpNewRigidBody->mInertia.SetInverseMass( 1.0f / lpPartType->mfMass );
 
     Vector3 lInertia = GetPartInertia( lpPartType );
     lInverseInertia.Set( 1.0f / ( lInertia.GetX() * KVF_INERTIA_SCALE ),
@@ -5601,7 +5602,7 @@ void PropManager::AddPropToSim( PropEntityID                                  lE
     lpNewRigidBody->mInertia.SetLinearDrag( KF_PROP_LINEAR_DRAG );
     lpNewRigidBody->mInertia.SetMaxLinearVelocity( KF_PROP_MAX_ANGULAR_VEL );   // ARTIST 0x82627598: the two limits are crossed
     lpNewRigidBody->mInertia.SetMaxAngularVelocity( KF_PROP_MAX_LINEAR_VEL );   // ARTIST 0x826275A0
-    lpNewRigidBody->mInertia.SetInverseMass( 1.0f / lpType->GetMass() );
+    lpNewRigidBody->mInertia.SetInverseMass( 1.0f / lpType->mfMass );
 
     if ( mbUseOverides )
     {
@@ -5729,10 +5730,7 @@ void PropManager::UpdateJointedProps( CgsPhysics::PhysicsSimulationIO::InputBuff
                                    KVF_LEAN_PROP_MIN_LERP );
         if ( lbNeedsRotating )
         {
-            lLerpMatrix.xAxis *= KVF_LEAN_PROP_LERP_SPEED;
-            lLerpMatrix.yAxis *= KVF_LEAN_PROP_LERP_SPEED;
-            lLerpMatrix.zAxis *= KVF_LEAN_PROP_LERP_SPEED;
-            lLerpMatrix.wAxis *= KVF_LEAN_PROP_LERP_SPEED;
+            lLerpMatrix *= KVF_LEAN_PROP_LERP_SPEED;
 
             lLerpMatrix.xAxis = NormalizeFast( lTransform.xAxis + lLerpMatrix.xAxis );
             lLerpMatrix.yAxis = NormalizeFast( lTransform.yAxis + lLerpMatrix.yAxis );
@@ -6254,7 +6252,7 @@ void PropManager::ProcessAddPropInstanceEvents(
         // it. The event's own bounds tripwire lives inside BaseEventQueue::AddEvent, exactly as on
         // the console.
         // ---------------------------------------------------------------------------------------
-        lpSceneInput->AddCachedObject( KI_PROP_CACHE_START_INDEX + liPropInstanceIndex, lpType->GetBoundingRadius() );
+        lpSceneInput->AddCachedObject( KI_PROP_CACHE_START_INDEX + liPropInstanceIndex, lpType->mfSphereRadius );
 
         // 0x82632608..0x8263261C. ONE load of meState feeds both flags: `cmpwi r11,2` selects the
         // jointed arm, and `addi r10,r11,-1 ; cntlzw ; extrwi r8,r11,1,26` is the branchless
@@ -6299,7 +6297,7 @@ void PropManager::ProcessAddPropInstanceEvents(
             //    precedent, so it is used -- but do not "restore" the w lane by hand-spelling the
             //    FMA without checking those consumers.
             maPropJointPositions[liLampostJointIndex] =
-                rw::math::vpu::TransformPoint( lpType->GetJointLocator(), lpProp->GetTransform() );
+                rw::math::vpu::TransformPoint( lpType->mJointLocator, lpProp->GetTransform() );
 
             maLastJointRotation[liLampostJointIndex].SetZero();                // 0x8263273C stvx +0x1B0
             maCurrentJointTransforms[liLampostJointIndex] =

@@ -338,13 +338,13 @@ namespace BrnWorld
                 {
                     for (s32 liPartIndex = 0; liPartIndex < lpPropTypeData->muNumberOfParts; ++liPartIndex)
                     {
-                        lpPartTypeData = &lpPropTypeData->GetParts()[liPartIndex];
+                        lpPartTypeData = &lpPropTypeData->maParts[liPartIndex];
                         lpPartInstance = &mpPropEntityModule->mZoneManager.maParts[lpPropInstance->GetFirstPartIndex() + liPartIndex];
 
                         CGS_ASSERT_AT(rw::math::vpu::IsValid(lpPartInstance->mWorldTransform),
                                    "RwMath::IsValid(lpPartInstance->mWorldTransform)", CGS_ARTIST_FILE, 381);
                         lMatrix = lpPartInstance->mWorldTransform;
-                        RenderInertiaBox(lpDisplay, lMatrix, lpPartTypeData->GetInertia(), lpPartTypeData->GetMass());
+                        RenderInertiaBox(lpDisplay, lMatrix, lpPartTypeData->mInertia, lpPartTypeData->mfMass);
                     }
                 }
                 else
@@ -410,7 +410,7 @@ namespace BrnWorld
                 {
                     for (s32 liPartIndex = 0; liPartIndex < lpPropTypeData->muNumberOfParts; ++liPartIndex)
                     {
-                        lpPartTypeData = &lpPropTypeData->GetParts()[liPartIndex];
+                        lpPartTypeData = &lpPropTypeData->maParts[liPartIndex];
                         lpPartInstance = &mpPropEntityModule->mZoneManager.maParts[lpPropInstance->GetFirstPartIndex() + liPartIndex];
 
                         CGS_ASSERT_AT(rw::math::vpu::IsValid(lpPartInstance->mWorldTransform),
@@ -419,10 +419,10 @@ namespace BrnWorld
 
                         CgsDev::DebugInterface lInt;
                         CgsDev::SimpleStrStream lStr;
-                        lStr << "Mass: " << lpPartTypeData->GetMass();
+                        lStr << "Mass: " << lpPartTypeData->mfMass;
                         lInt.GetRender().DrawText(lMatrix.Pos(), lStr.GetBuffer(), 10.0f, rw::RGBA(255, 255, 255, 255));
 
-                        for (luCollisionVolumeId = 0; luCollisionVolumeId < lpPartTypeData->GetNumberOfVolumes(); ++luCollisionVolumeId)
+                        for (luCollisionVolumeId = 0; luCollisionVolumeId < lpPartTypeData->muNumberOfVolumes; ++luCollisionVolumeId)
                         {
                             rw::collision::Volume* lpVolume = lpPartTypeData->GetCollisionVolume(luCollisionVolumeId);
                             Matrix44Affine* lpRelativeTransform = lpVolume->GetRelativeTransform();
@@ -432,7 +432,7 @@ namespace BrnWorld
                             Draw(lpPartTypeData->GetCollisionVolume(luCollisionVolumeId), lpDisplay, lVolumeMatrix);
                         }
 
-                        lpDisplay->DrawHollowSphere(lMatrix.Pos(), lpPartTypeData->GetBoundingRadius(), rw::RGBA(255, 255, 255, 255));
+                        lpDisplay->DrawHollowSphere(lMatrix.Pos(), lpPartTypeData->mfSphereRadius, rw::RGBA(255, 255, 255, 255));
                     }
                 }
                 else
@@ -454,7 +454,7 @@ namespace BrnWorld
 
                     lpDisplay->DrawText(lMatrix.Pos(), lStr.GetBuffer(), 10.0f);
 
-                    for (luCollisionVolumeId = 0; luCollisionVolumeId < lpPropTypeData->GetNumberOfVolumes(); ++luCollisionVolumeId)
+                    for (luCollisionVolumeId = 0; luCollisionVolumeId < lpPropTypeData->muNumberOfVolumes; ++luCollisionVolumeId)
                     {
                         rw::collision::Volume* lpVolume = lpPropTypeData->GetCollisionVolume(luCollisionVolumeId);
                         Matrix44Affine* lpRelativeTransform = lpVolume->GetRelativeTransform();
