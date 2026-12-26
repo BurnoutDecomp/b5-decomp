@@ -753,7 +753,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // ("found a live target position"). The FLAG that stood here said it was an ARTIST
         // export hole with no body -- STALE, the per-function export exists (77 asm lines) and
         // the body is in _wT2_06.cpp.
-        bool  GetSympCrashingTargetPos(CgsSceneManager::EntityId lTargetEntityId, Vector3* lpOutPos) const;
+        bool  GetSympCrashingTargetPos(CgsSceneManager::EntityId lTargetId, Vector3& lOutTargetPos) const;
         // @0x82714500 (153). BODIED in _wT3_00.cpp. DWARF :1242/:1245
         // (`GetTrafficPhysicsInfoForVehicle`; the X360/ledger symbol truncates the name).
         // Returns &maTrafficPhysicsInfoList[ GetVehicle(luVehicle)->GetPhysicalPartsIndex() ].
@@ -1026,6 +1026,8 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // 0x8274B518..0x8274B528 `lis r11,7 / ori r11,r11,0x17DC / lbzx r11,r29,r11`) and names it
         // in its assert text ("IsPlayingOnlineGameMode() || ...", .cpp 5796).
         bool IsPlayingOnlineGameMode() const { return mbIsOnlineGameMode; }
+        const RaceCarStateData& GetRaceCarState() const { return mRaceCarState; }          // DWARF :2648
+        bool DEBUGGetStopTrafficMoving() const { return mbDEBUGStopTrafficMoving; }        // DWARF :2803
 
         // ---- the streamer pump. Bodies in BrnTrafficEntityModule_wT1_04.cpp. ----
         //

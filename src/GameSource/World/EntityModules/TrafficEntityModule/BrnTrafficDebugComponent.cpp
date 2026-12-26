@@ -1743,19 +1743,19 @@ void DebugComponent::DrawKillZone(const KillZone* lpKillZone, u64 lId,
     lfCentroidDivisor = 0.0f;
     lbAnySectionsOnScreen = false;
 
-    for (luKillZoneRegion = lpKillZone->muOffset;
-         luKillZoneRegion < static_cast<u32>(lpKillZone->muOffset + lpKillZone->muCount);
+    for (luKillZoneRegion = lpKillZone->GetOffset();
+         luKillZoneRegion < lpKillZone->GetOffset() + lpKillZone->GetCount();
          ++luKillZoneRegion)
     {
         lpRegion = &mpModule->mpData->mpaKillZoneRegions[luKillZoneRegion];
-        lpHull = mpModule->GetHull(lpRegion->muHull);
-        lpSection = lpHull->GetSection(lpRegion->muSection);
+        lpHull = mpModule->GetHull(lpRegion->GetHull());
+        lpSection = lpHull->GetSection(lpRegion->GetSection());
 
         if (!ShouldSectionBeCulled(lpSection, lpHull, lpDisplay))
         {
             lbAnySectionsOnScreen = true;
 
-            for (luRung = lpRegion->muStartRung; luRung < lpRegion->muEndRung; ++luRung)
+            for (luRung = lpRegion->GetStartRung(); luRung < lpRegion->GetEndRung(); ++luRung)
             {
                 lpRung0 = &lpHull->mpaRungs[lpSection->muRungOffset + luRung];
                 lpRung1 = &lpHull->mpaRungs[lpSection->muRungOffset + luRung + 1];
@@ -1773,8 +1773,8 @@ void DebugComponent::DrawKillZone(const KillZone* lpKillZone, u64 lId,
                 lpDisplay->DrawSolidQuad(lBase0, lTop0, lTop1, lBase1, K_KILLZONE_COLOUR);
             }
 
-            lpRung0 = &lpHull->mpaRungs[lpSection->muRungOffset + lpRegion->muStartRung];
-            lpRung1 = &lpHull->mpaRungs[lpSection->muRungOffset + lpRegion->muStartRung + 1];
+            lpRung0 = &lpHull->mpaRungs[lpSection->muRungOffset + lpRegion->GetStartRung()];
+            lpRung1 = &lpHull->mpaRungs[lpSection->muRungOffset + lpRegion->GetStartRung() + 1];
 
             const Vector3 lEdge0 = rw::math::vpu::Normalize(lpRung1->maPoints[0] - lpRung0->maPoints[0]);
             const Vector3 lEdge1 = rw::math::vpu::Normalize(lpRung1->maPoints[1] - lpRung0->maPoints[1]);
@@ -1782,22 +1782,38 @@ void DebugComponent::DrawKillZone(const KillZone* lpKillZone, u64 lId,
             const Vector3 lExt0 = lpRung0->maPoints[0] - lEdge0 * KF_EXTENSION_DISTANCE;
             const Vector3 lExt1 = lpRung0->maPoints[1] - lEdge1 * KF_EXTENSION_DISTANCE;
 
-            lpDisplay->DrawSolidQuad(lpRung0->maPoints[0], lpRung0->maPoints[0] + lYOffset,
-                                     lExt0 + lYOffset, lExt0, K_KILLZONE_EXTENSION_COLOUR);
-            lpDisplay->DrawSolidQuad(lpRung0->maPoints[1], lpRung0->maPoints[1] + lYOffset,
-                                     lExt1 + lYOffset, lExt1, K_KILLZONE_EXTENSION_COLOUR);
-            lpDisplay->DrawSolidQuad(lExt0, lExt0 + lYOffset, lExt1 + lYOffset, lExt1, K_KILLZONE_EXTENSION_COLOUR);
+            lBase0 = lpRung0->maPoints[0];
+            lBase1 = lExt0;
+            lTop0 = lBase0 + lYOffset;
+            lTop1 = lBase1 + lYOffset;
+            lpDisplay->DrawSolidQuad(lBase0, lTop0, lTop1, lBase1, K_KILLZONE_EXTENSION_COLOUR);
 
-            lpRung0 = &lpHull->mpaRungs[lpSection->muRungOffset + lpRegion->muEndRung];
-            lpDisplay->DrawSolidQuad(lpRung0->maPoints[1], lpRung0->maPoints[1] + lYOffset,
-                                     lpRung0->maPoints[0] + lYOffset, lpRung0->maPoints[0], K_KILLZONE_COLOUR);
+            lBase0 = lpRung0->maPoints[1];
+            lBase1 = lExt1;
+            lTop0 = lBase0 + lYOffset;
+            lTop1 = lBase1 + lYOffset;
+            lpDisplay->DrawSolidQuad(lBase0, lTop0, lTop1, lBase1, K_KILLZONE_EXTENSION_COLOUR);
 
-            lCentroid += lExt0;
-            lCentroid += lExt0 + lYOffset;
+            lBase0 = lExt0;
+            lBase1 = lExt1;
+            lTop0 = lBase0 + lYOffset;
+            lTop1 = lBase1 + lYOffset;
+            lpDisplay->DrawSolidQuad(lBase0, lTop0, lTop1, lBase1, K_KILLZONE_EXTENSION_COLOUR);
+
+            lCentroid += lBase0;
+            lCentroid += lTop0;
+            // ARTIST reads 2.0f (0x820C0F6C) after the last call (0x8275BA94), as it does for a named constant; no build names one here.
             lfCentroidDivisor += 2.0f;
 
-            lCentroid += lpRung0->maPoints[1];
-            lCentroid += lpRung0->maPoints[1] + lYOffset;
+            lpRung0 = &lpHull->mpaRungs[lpSection->muRungOffset + lpRegion->GetEndRung()];
+            lBase0 = lpRung0->maPoints[1];
+            lBase1 = lpRung0->maPoints[0];
+            lTop0 = lBase0 + lYOffset;
+            lTop1 = lBase1 + lYOffset;
+            lpDisplay->DrawSolidQuad(lBase0, lTop0, lTop1, lBase1, K_KILLZONE_COLOUR);
+
+            lCentroid += lBase0;
+            lCentroid += lTop0;
             lfCentroidDivisor += 2.0f;
         }
     }

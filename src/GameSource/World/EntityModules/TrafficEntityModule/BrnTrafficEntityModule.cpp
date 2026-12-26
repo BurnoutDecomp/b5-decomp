@@ -5499,8 +5499,8 @@ void TrafficEntityModule::UpdateCollidableVehicles(
     mAveragePhysicalCentre = rw::math::vpu::GetVector3_Zero();
 
     // Owner 2 in the entity word's high byte (0x8273036C / 0x82730374 `li 1 ; rldicr 57`).
-    CgsSceneManager::VolumeInstanceId lVolumeInstanceID =
-        static_cast<u64>(BrnPhysics::Vehicle::KU_ENTITYTYPE_TRAFFIC_VEHICLE) << 56;
+    CgsSceneManager::VolumeInstanceId lVolumeInstanceID(0);
+    lVolumeInstanceID.SetEntityIDOwner(BrnPhysics::Vehicle::KU_ENTITYTYPE_TRAFFIC_VEHICLE);
 
     CgsContainers::Array<Vector3, KU_MAX_PHYSICAL_TRAFFIC_VEHICLES + E_ACTIVE_RACE_CAR_INDEX_COUNT> lPhysicalCentres;
     lPhysicalCentres.Construct();
@@ -6468,8 +6468,8 @@ void TrafficEntityModule::CleanUpCrashedVehiclePhysics(
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5758);   // .cpp baked 0x167E
 
     // Owner 2 in the entity word's high byte (0x827209A0 / 0x827209B8 `li 1 ; rldicr 57`); each pass replaces the index only.
-    CgsSceneManager::VolumeInstanceId lVolumeInstanceID =
-        static_cast<u64>(BrnPhysics::Vehicle::KU_ENTITYTYPE_TRAFFIC_VEHICLE) << 56;
+    CgsSceneManager::VolumeInstanceId lVolumeInstanceID(0);
+    lVolumeInstanceID.SetEntityIDOwner(BrnPhysics::Vehicle::KU_ENTITYTYPE_TRAFFIC_VEHICLE);
 
     for (u32 luRemovedVehicle = 0; luRemovedVehicle < maNewRemovedVehicles.GetLength(); ++luRemovedVehicle)
     {
@@ -7714,21 +7714,21 @@ void TrafficEntityModule::FireKillZone(u64 luId)
     lpKillZone = mpData->FindKillZone(luId);
     CGS_ASSERT_AT(lpKillZone, "lpKillZone", KAC_ARTIST_ASSERT_SOURCE, 7065);                          // baked .cpp 7065
 
-    lpRegion = mpData->GetKillZoneRegions(lpKillZone->muOffset);
-    for (luRegion = 0; luRegion < lpKillZone->muCount; ++luRegion, ++lpRegion)
+    lpRegion = mpData->GetKillZoneRegions(lpKillZone->GetOffset());
+    for (luRegion = 0; luRegion < lpKillZone->GetCount(); ++luRegion, ++lpRegion)
     {
-        if (IsHullActive(lpRegion->muHull))
+        if (IsHullActive(lpRegion->GetHull()))
         {
-            luParam = FindFirstParamOnSection(lpRegion->muHull, lpRegion->muSection);
+            luParam = FindFirstParamOnSection(lpRegion->GetHull(), lpRegion->GetSection());
             if (luParam == KU_INVALID_PARAM)
             {
                 continue;
             }
 
-            lfStartParam = static_cast<f32>(lpRegion->muStartRung);
-            lfEndParam   = static_cast<f32>(lpRegion->muEndRung);
+            lfStartParam = static_cast<f32>(lpRegion->GetStartRung());
+            lfEndParam   = static_cast<f32>(lpRegion->GetEndRung());
 
-            lpHull = GetHull(lpRegion->muHull);   // DWARF :6954; ARTIST 0x82734530 drops the result
+            lpHull = GetHull(lpRegion->GetHull());   // DWARF :6954; ARTIST 0x82734530 drops the result
             (void)lpHull;
             lpParamNode = &maParamListNodes[luParam];
 
@@ -11881,7 +11881,7 @@ void TrafficEntityModule::UpdateParams_PrecalcBehaviourParams(u32 luParam,
     if (lpParam->miBehaviour == Param::KI_BEHAVIOUR_SLOWING_FOR_CRASH)
     {
         Vector3 lUnusedPos;
-        if (GetSympCrashingTargetPos(lpParam->mSympCrashTarget, &lUnusedPos))
+        if (GetSympCrashingTargetPos(lpParam->mSympCrashTarget, lUnusedPos))
         {
             CGS_ASSERT_AT(AllowDivergentBehaviour(), "AllowDivergentBehaviour()", CGS_ARTIST_FILE, 11415);
 
@@ -12712,10 +12712,15 @@ void TrafficEntityModule::UpdateParams_HandleLaneChanges(u32 luParam,
                     lpPrevParamOnNewLane->GetParamAlong(), lpPrevParamOnNewLane->muCurrentSegment,
                     lpHull->GetRungLengthsForSection(luNewSection));
                 lfDistToPrevParam = lfPrevParamDistAlong - lfDistAlongNewSection;
-                if (lfDistToPrevParam < KF_PARAM_MIN_DIST_BEHIND_FOR_LANE_CHANGE)   // 0x82725C38 20.0f (0x820BA7E4)
-                {
-                    return;
-                }
+            }
+            else
+            {
+                lfDistToPrevParam = rw::math::fpu::MAX_FLOAT;   // folded: nothing is left of this arm in ARTIST or on the PS3
+            }
+
+            if (lfDistToPrevParam < KF_PARAM_MIN_DIST_BEHIND_FOR_LANE_CHANGE)   // 0x82725C38 20.0f (0x820BA7E4)
+            {
+                return;
             }
         }
     }
@@ -13154,10 +13159,15 @@ bool TrafficEntityModule::IsParamTooClose(u32 luHullIndex, u32 luSectionIndex, f
                     lpNextParamOnNewLane->GetParamAlong(), lpNextParamOnNewLane->muCurrentSegment,
                     lpHull->GetRungLengthsForSection(luSectionIndex));
                 lfDistToPrevParam = lfPrevParamDistAlong - lfDistAlongNewSection;
-                if (lfDistToPrevParam < KF_PARAM_MIN_DIST_BEHIND_FOR_LANE_CHANGE)   // 0x820BA7E4 20.0f
-                {
-                    return true;
-                }
+            }
+            else
+            {
+                lfDistToPrevParam = rw::math::fpu::MAX_FLOAT;   // folded: nothing is left of this arm in ARTIST or on the PS3
+            }
+
+            if (lfDistToPrevParam < KF_PARAM_MIN_DIST_BEHIND_FOR_LANE_CHANGE)   // 0x820BA7E4 20.0f
+            {
+                return true;
             }
         }
     }
@@ -13239,14 +13249,14 @@ void TrafficEntityModule::UpdateVehicles(
             maVehicleTransforms,
             maVehicleAxles,
             maVehicleTypeRuntime,
-            &mRaceCarState,
+            &GetRaceCarState(),
             mfSimTimeStep,
             mfSimTimeSinceLastDecision,
             &mEffectRand,
             meLocalPlayerIndex,
             mbHardcoreSwerveForMode,
             mbGameModeAllowsSwerving,
-            mbDEBUGStopTrafficMoving,
+            DEBUGGetStopTrafficMoving(),
             GetBehaviourCentre(),
             mfCrashSliderFinalValue,
             lpDebugStream);
@@ -15669,7 +15679,7 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
 
     // A target that has been recycled leaves the car driving at the position it already had.
     Vector3 lTargetPos = lpVehicle->GetTargetPos();
-    GetSympCrashingTargetPos(lTarget, &lTargetPos);
+    GetSympCrashingTargetPos(lTarget, lTargetPos);
     lpVehicle->SetTargetPos(lTargetPos);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lpVehicle->GetTargetPos()),
                   "RwMath::IsValid( lpVehicle->GetTargetPos() )", CGS_ARTIST_FILE, 16298);
@@ -15844,7 +15854,7 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
 // already homed. The header's `void f(u32, void*)` declaration was wrong too -- see there.
 // ----------------------------------------------------------------------------
 bool TrafficEntityModule::GetSympCrashingTargetPos(CgsSceneManager::EntityId lTargetId,
-                                                   Vector3* lOutTargetPos) const
+                                                   Vector3& lOutTargetPos) const
 {
     if (lTargetId.GetOwner() == KU_ENTITY_OWNER_TRAFFIC)
     {
@@ -15853,7 +15863,7 @@ bool TrafficEntityModule::GetSympCrashingTargetPos(CgsSceneManager::EntityId lTa
         {
             return false;
         }
-        *lOutTargetPos = GetVehicleTransform(lTargetId.GetEntityIndex()).Pos();
+        lOutTargetPos = GetVehicleTransform(lTargetId.GetEntityIndex()).Pos();
         return true;
     }
 
@@ -15865,13 +15875,13 @@ bool TrafficEntityModule::GetSympCrashingTargetPos(CgsSceneManager::EntityId lTa
         {
             return false;
         }
-        *lOutTargetPos = mRaceCarState.maActiveRaceCarPositions[leActiveRaceCarIndex];
+        lOutTargetPos = mRaceCarState.maActiveRaceCarPositions[leActiveRaceCarIndex];
         return true;
     }
 
     CGS_FAIL_STREAM_AT("Unknown type of symp. crash target. Entity id=" << CgsDev::E_PRINTMODE_HEXONCE
                        << static_cast<u32>(lTargetId), CGS_ARTIST_FILE, 16518);
-    lOutTargetPos->SetZero();
+    lOutTargetPos.SetZero();
     return false;
 }
 

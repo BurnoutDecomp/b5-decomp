@@ -21,6 +21,12 @@ namespace BrnTraffic
         u8  muStartRung; // :86  +0x03
         u8  muEndRung;   // :87  +0x04  (+1 trailing pad -> 6)
 
+        // DWARF lists the four as inlines of FireKillZone and DrawKillZone.
+        u32 GetHull() const { return muHull; }
+        u32 GetSection() const { return muSection; }
+        u32 GetStartRung() const { return muStartRung; }
+        u32 GetEndRung() const { return muEndRung; }
+
         void EndianSwap();   // :77, defined empty in BrnTrafficKillZone.cpp (DWARF cpp:82)
     };
 
@@ -31,6 +37,9 @@ namespace BrnTraffic
     {
         u16 muOffset; // :129  +0x00
         u8  muCount;  // :130  +0x02  (-> 4, u16-aligned)
+
+        u32 GetOffset() const { return muOffset; }   // :106
+        u32 GetCount() const { return muCount; }     // :107
 
         void EndianSwap();   // :125, defined empty in BrnTrafficKillZone.cpp (DWARF cpp:132)
     };

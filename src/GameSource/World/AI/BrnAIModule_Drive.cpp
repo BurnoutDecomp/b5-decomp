@@ -996,7 +996,7 @@ void AIModule::SortTrafficIntoAICars(const AIModuleIO::InputBuffer* lpInputBuffe
         CGS_ASSERT_AT(lpTraffic != 0, "lpTraffic", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2337);   // BrnAIModule.cpp:2337
         const EActiveRaceCarIndex leActiveRaceCarIndex = lpTraffic->meNearbyRaceCarIndex;
         AIDriver* lpOwnerDriver = GetAIDriver(leActiveRaceCarIndex);
-        if (lpOwnerDriver->mbIsActive)
+        if (lpOwnerDriver->IsActive())
         {
             lpOwnerDriver->AddNearbyTrafficToAvoidance(lpTraffic);
         }
@@ -1008,7 +1008,7 @@ void AIModule::SortTrafficIntoAICars(const AIModuleIO::InputBuffer* lpInputBuffe
          leDriverActiveRaceCarIndex++)
     {
         AIDriver* lpOwnerDriver = GetAIDriver(leDriverActiveRaceCarIndex);
-        if (!lpOwnerDriver->mbIsActive)
+        if (!lpOwnerDriver->IsActive())
         {
             continue;
         }
@@ -1020,7 +1020,7 @@ void AIModule::SortTrafficIntoAICars(const AIModuleIO::InputBuffer* lpInputBuffe
             {
                 continue;
             }
-            if (GetAIDriver(leNearbyRaceCarIndex)->mbIsActive)
+            if (GetAIDriver(leNearbyRaceCarIndex)->IsActive())
             {
                 AICar* lpNearbyCar = GetAIDriver(leNearbyRaceCarIndex)->GetCar();
                 if (lpNearbyCar != 0)
