@@ -1087,7 +1087,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_getBytesLoaded(AptValue* pContext,
 
     float fBytesLoaded = 0.0f;
     if (pNode->IsAnimationInst())
-        fBytesLoaded = static_cast<float>(gAptFuncs.pfnGetBytesTotal(lFilePath.GetBuffer(), static_cast<AptGetBytesEnum>(0)));
+        fBytesLoaded = static_cast<float>(gAptFuncs.pfnGetBytesLoaded(lFilePath.GetBuffer(), static_cast<AptGetBytesEnum>(0)));
     return AptFloat::Create(fBytesLoaded);
 }
 
@@ -1096,9 +1096,6 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_unloadMovie(AptValue* pContext, in
 {
     EAStringC lTargetName;
     AptActionInterpreter::getName(pContext, &lTargetName);
-    {
-        EAStringC lFileName("");
-        GetTargetSim()->mpLinker->Load(&lFileName, lTargetName);
-    }
+    GetTargetSim()->mpLinker->Load(&EAStringC(""), lTargetName);   // the name's copy is made first (0x82B06E80), then the temporary
     return gpUndefinedValue;
 }

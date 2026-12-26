@@ -132,27 +132,45 @@ namespace BrnReplays
         // Write 0x826525A0 and Read 0x82652640, the position's three floats then the quaternion's four.
         s32 Write(const rw::math::fpu::Vector3Template<float>& lVector)
         {
-            return Write(lVector.X()) + Write(lVector.Y()) + Write(lVector.Z());
+            s32 liBytes = Write(lVector.X());
+            liBytes += Write(lVector.Y());
+            liBytes += Write(lVector.Z());
+            return liBytes;
         }
         s32 Read(rw::math::fpu::Vector3Template<float>& lVector)
         {
-            return Read(lVector.X()) + Read(lVector.Y()) + Read(lVector.Z());
+            s32 liBytes = Read(lVector.X());
+            liBytes += Read(lVector.Y());
+            liBytes += Read(lVector.Z());
+            return liBytes;
         }
         s32 Write(const rw::math::fpu::Quaternion& lQuaternion)
         {
-            return Write(lQuaternion.x) + Write(lQuaternion.y) + Write(lQuaternion.z) + Write(lQuaternion.w);
+            s32 liBytes = Write(lQuaternion.x);
+            liBytes += Write(lQuaternion.y);
+            liBytes += Write(lQuaternion.z);
+            liBytes += Write(lQuaternion.w);
+            return liBytes;
         }
         s32 Read(rw::math::fpu::Quaternion& lQuaternion)
         {
-            return Read(lQuaternion.x) + Read(lQuaternion.y) + Read(lQuaternion.z) + Read(lQuaternion.w);
+            s32 liBytes = Read(lQuaternion.x);
+            liBytes += Read(lQuaternion.y);
+            liBytes += Read(lQuaternion.z);
+            liBytes += Read(lQuaternion.w);
+            return liBytes;
         }
         s32 Write(const rw::math::fpu::QuatPos& lQuatPos)
         {
-            return Write(lQuatPos.pos) + Write(lQuatPos.quat);
+            s32 liBytes = Write(lQuatPos.pos);
+            liBytes += Write(lQuatPos.quat);
+            return liBytes;
         }
         s32 Read(rw::math::fpu::QuatPos& lQuatPos)
         {
-            return Read(lQuatPos.pos) + Read(lQuatPos.quat);
+            s32 liBytes = Read(lQuatPos.pos);
+            liBytes += Read(lQuatPos.quat);
+            return liBytes;
         }
 
         // Read/WriteVariableQueue -- pop / push a packed VariableEventQueue<BUFSIZE,ALIGN> off /

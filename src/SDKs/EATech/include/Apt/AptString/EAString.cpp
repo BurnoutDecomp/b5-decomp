@@ -661,13 +661,14 @@ EAStringC EAStringC::Mid(const int32_t iFirst, const int32_t iCount) const
     if (iLen <= 0)
         return EAStringC(EMPTY_STRING);
 
-    const int32_t iAvail = static_cast<int32_t>(m_pData->m_uSize) - iStart;
+    int32_t iAvail = static_cast<int32_t>(m_pData->m_uSize) - iStart;
     if (iAvail <= 0)
         return EAStringC(EMPTY_STRING);
-    iLen = iLen < iAvail ? iLen : iAvail;
+    if (iLen < iAvail)
+        iAvail = iLen;
 
     EAStringC temp(*this);
-    temp.ChangeBuffer(iLen, static_cast<uint32_t>(iFirst), iLen, CB_PUSH_ZERO, iLen);
+    temp.ChangeBuffer(iAvail, static_cast<uint32_t>(iFirst), iAvail, CB_PUSH_ZERO, iAvail);
     return temp;
 }
 

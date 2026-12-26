@@ -31,6 +31,9 @@
 // (AddForCollision's :1070 at 0x8260AB2C in PhysicalBodyPart::AddToScene and at 0x8260C738), the entity unit's the `..` one.
 #define KAC_SCENE_UPDATE_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerIO_SceneUpdate.h"
 
+// This unit loads CgsResourcePtr.h by the relative include-directory spelling: ARTIST 0x825E5210
+// (ResourcePtr<StreamedDeformationSpec>::GetMemoryResource, line 581) references 0x82007258.
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "../Physics/VehicleManager/BrnVehicleConstants.cpp"
 #include "../Physics/VehicleManager/BrnVehicleManager.cpp"
 #include "../Physics/VehicleManager/BrnVehicleManagerPlayerStats.cpp"  // holds functions of BrnVehicleManager.cpp (x360 tree split)

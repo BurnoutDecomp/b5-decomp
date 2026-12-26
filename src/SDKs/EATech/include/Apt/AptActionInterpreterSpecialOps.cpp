@@ -425,9 +425,8 @@ void AptActionInterpreter::_FunctionAptActionStartDragMovie(AptActionInterpreter
 void AptActionInterpreter::_FunctionAptActionStopDragMovie(AptActionInterpreter* /*pInterp*/,
                                                            LocalContextT* /*pContext*/)
 {
-    AptValue* pDrag = GetTargetSim()->GetAnimationTarget()->GetDragMC();
-    if (pDrag)
-        pDrag->Release();   // APT_DECSAFE (reference AptActionInterpreter.cpp:5190)
+    if (GetTargetSim()->GetAnimationTarget()->GetDragMC())
+        GetTargetSim()->GetAnimationTarget()->GetDragMC()->Release();   // APT_DECSAFE (reference AptActionInterpreter.cpp:5190)
 
     GetTargetSim()->GetAnimationTarget()->SetDragMC(gpUndefinedValue);
 }

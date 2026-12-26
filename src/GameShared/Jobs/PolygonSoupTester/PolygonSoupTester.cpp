@@ -1,3 +1,4 @@
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON: ARTIST runs it first (0x82CD3168)
 #include "GameShared/Jobs/PolygonSoupTester/PolygonSoupTesterJob.h"
 #include "GameShared/Jobs/CgsJobAssertBuffer.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"

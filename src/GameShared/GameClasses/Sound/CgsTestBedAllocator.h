@@ -98,7 +98,7 @@ namespace TestBed
         // CgsTestBedAllocator.h:72 - construct over a backing allocator with a debug name.
         Allocator(const char* lpcName, rw::IResourceAllocator* lpAllocator);
         // CgsTestBedAllocator.h:223
-        virtual ~Allocator();
+        virtual ~Allocator() {}   // in the header: the atexit destructors 0x82C75060..0x82C75150 expand it
 
         // CgsTestBedAllocator.h:161 / :183 - is this pointer a live tracked allocation?
         // Header::SanityCheck calls both without an Allocator, so they are static. ARTIST expands them there:

@@ -140,7 +140,7 @@ namespace stdc
     // 0x82BC7EA8 and 0x82BC80E8; ConverteToA, ConvertEToA and ConvertUI64ToA are local to stdc.cpp.
     void GetExpValue(double ldValue, double& ldMantissa, s32& liExponent);
     char* ConvertfToA(char* lpcDst, double ldValue, s32 liPrecision);
-    char* ConvertgToA(char* lpcDst, double ldValue, s32 liPrecision, bool lbCapital);
+    void ConvertgToA(char* lpcDst, double ldValue, s32 liPrecision, bool lbCapital);
     char* ConvertX64ToA(u64 luValue, char* lpcDst, HexFormat leFormat);
 }
 }

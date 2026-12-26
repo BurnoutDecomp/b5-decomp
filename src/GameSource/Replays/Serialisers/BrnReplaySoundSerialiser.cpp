@@ -36,7 +36,7 @@ namespace BrnReplays
     // @ 0x826823E0.
     const BrnTraffic::BrnTrafficIO::TrafficSoundEntity* SoundSerialiser::GetTrafficEntityByTrafficIndex(u16 lu16TrafficIndex)
     {
-        for (u16 lu16Index = 0; lu16Index < GetNumTrafficEntities(); ++lu16Index)
+        for (u16 lu16Index = 0; lu16Index < GetStaticLayout()->mCurrentFrame.miNumTrafficEntities; ++lu16Index)
         {
             if (GetStaticLayout()->mCurrentFrame.maTrafficEntities[lu16Index].mu16EntityIndex == lu16TrafficIndex)
                 return &GetStaticLayout()->mCurrentFrame.maTrafficEntities[lu16Index];

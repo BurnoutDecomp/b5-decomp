@@ -284,12 +284,11 @@ bool ConsumeFieldValue( Vector2& lValue, FILE* lpFile )
 {
     float lfX, lfY;
 
-    if ( ConsumeFieldValue( lfX, lfY, lpFile ) )
-    {
-        lValue.Set( lfX, lfY );
-        return true;
-    }
-    return false;
+    if ( !ConsumeFieldValue( lfX, lfY, lpFile ) )
+        return false;
+
+    lValue.Set( lfX, lfY );
+    return true;
 }
 
 // @ 0x82675E50 -- Vector3 (DWARF :597, locals lfX / lfY / lfZ), the colour reader. The fourth lane is cleared
@@ -298,12 +297,11 @@ bool ConsumeFieldValue( Vector3& lValue, FILE* lpFile )
 {
     float lfX, lfY, lfZ;
 
-    if ( ConsumeFieldValue( lfX, lfY, lfZ, lpFile ) )
-    {
-        lValue.Set( lfX, lfY, lfZ );
-        return true;
-    }
-    return false;
+    if ( !ConsumeFieldValue( lfX, lfY, lfZ, lpFile ) )
+        return false;
+
+    lValue.Set( lfX, lfY, lfZ );
+    return true;
 }
 
 // @ 0x82675EE8 -- one whitespace-delimited string token, "%s" (DWARF :611).

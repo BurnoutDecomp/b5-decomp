@@ -259,7 +259,8 @@ struct InputBuffer : public CgsModule::DataStructure
     // X360 0x822D8C20 -- real body (clears the zone-request queue length, returns true).
     // De-inlined; body in BrnPVSModuleIO.cpp.
     bool Prepare();
-    bool Release()   { return true; }
+    // DWARF BrnPVSModuleIO.cpp holds this body too; ARTIST folds it into Prepare (called at 0x827E4258).
+    bool Release();
     // X360 0x822D8C38 -- real body (clears the zone-request queue length). De-inlined;
     // body in BrnPVSModuleIO.cpp.
     void Destruct();
@@ -294,12 +295,7 @@ struct OutputInterface
 // remains 16-aligned; its 0x1930-byte extent anchors the following PVS stages.
 struct CGS_ALIGN(16) OutputBuffer : public CgsModule::DataStructure
 {
-    void Construct()
-    {
-        mOutputInterface.Construct();
-        mGameDataRequestInterface.Construct();
-        Clear();
-    }
+    void Construct();   // body in BrnPVSModuleIO.cpp (ARTIST 0x822EE658, called at 0x827E4160)
     bool Prepare();
     bool Release();
     void Destruct();

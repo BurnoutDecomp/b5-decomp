@@ -1,6 +1,7 @@
 // ParticleRenderJob.cpp: the worker's own unit. ARTIST's entry 0x8291DD58 calls Execute 0x8291DF38 out of line (0x8291DE7C).
 #include "GameShared/Jobs/CgsJobAssert.h"   // first: the headers below assert in the job form
 #include "GameSource/Jobs/ParticleRender/ParticleRender.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON: ARTIST runs it first (CRT slot 0x82CD3B74)
 #include "GameShared/Jobs/CgsJobAssertBuffer.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"

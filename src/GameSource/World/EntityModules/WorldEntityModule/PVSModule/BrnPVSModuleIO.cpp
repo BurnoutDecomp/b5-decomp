@@ -42,12 +42,28 @@ namespace PVSIO
         return true;
     }
 
+    // DWARF BrnPVSModuleIO.cpp. ARTIST folds it into Prepare 0x822D8C20: PVSModule's ReleaseDataStructures calls that
+    // address at 0x827E4258 and tests the result.
+    bool InputBuffer::Release()
+    {
+        mInputInterface.Clear();
+        return true;
+    }
+
     // X360 0x822D8C38. Tears down the input buffer. Store-for-store: reset the
     // zone-request queue length (this+8 -> miLength=0). No return value in the asm
     // (li r11,0; stw r11,8(r3); blr).
     void InputBuffer::Destruct()
     {
         mInputInterface.Clear();   // miLength = 0  -> stw 0,8(this)
+    }
+
+    // X360 0x822EE658.
+    void OutputBuffer::Construct()
+    {
+        mOutputInterface.Construct();
+        mGameDataRequestInterface.Construct();
+        Clear();
     }
 
     // X360 0x822EE6A0. Readies the output buffer for a new frame and reports success.

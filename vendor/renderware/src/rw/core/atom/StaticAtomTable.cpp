@@ -156,19 +156,17 @@ void StaticAtomTable::Register(const char* lpcKey, Members::AtomID luAtomId)
 StaticAtomTable::Members::AtomID StaticAtomTable::Register(const char* lpcKey)
 {
     Members::AtomID luId;
-    if (FindID(lpcKey, luId))
+    if (!FindID(lpcKey, luId))
     {
-        return luId;
-    }
+        luId = table->nextAvailableID;
+        while (table->stringIndex[luId] != 0xFFFFFFFFu)
+        {
+            luId = static_cast<Members::AtomID>(luId + 1);
+        }
 
-    luId = table->nextAvailableID;
-    while (table->stringIndex[luId] != 0xFFFFFFFFu)
-    {
-        luId = static_cast<Members::AtomID>(luId + 1);
+        Register(lpcKey, luId);
+        table->nextAvailableID = static_cast<Members::AtomID>(luId + 1);
     }
-
-    Register(lpcKey, luId);
-    table->nextAvailableID = static_cast<Members::AtomID>(luId + 1);
     return luId;
 }
 

@@ -185,22 +185,22 @@ void AptActionInterpreter::_FunctionAptActionWith(AptActionInterpreter* pInterp,
     const unsigned char* pAligned =
         reinterpret_cast<const unsigned char*>(
             (reinterpret_cast<uintptr_t>(pContext->mpProgramCounter) + 3) & ~static_cast<uintptr_t>(3));   // four-byte ARTIST operand
-    const unsigned char* pBlockEnd = *reinterpret_cast<const unsigned char* const*>(pAligned);
+    const unsigned char* const* ppBlockEnd = reinterpret_cast<const unsigned char* const*>(pAligned);
     pContext->mpProgramCounter = pAligned + 4;
 
     AptValue* pTarget = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];
-    if (pTarget->getIsDefined())
+    if (!pTarget->getIsDefined())
     {
-        AptValue* pObject;
-        pInterp->valueToObject(pContext->mpCIH, 0, pTarget, &pObject);
-        pContext->mpPendingReleaseEnd = pBlockEnd;
-        pContext->mpPendingReleaseValue = pObject;
-        pObject->AddRef();
+        pContext->mpPendingReleaseValue = 0;        // ctx[2] = 0
+        pContext->mpProgramCounter      = *ppBlockEnd;      // skip the whole with-block
     }
     else
     {
-        pContext->mpPendingReleaseValue = 0;        // ctx[2] = 0
-        pContext->mpProgramCounter      = pBlockEnd;      // skip the whole with-block
+        AptValue* pObject;
+        pInterp->valueToObject(pContext->mpCIH, 0, pTarget, &pObject);
+        pContext->mpPendingReleaseEnd = *ppBlockEnd;
+        pContext->mpPendingReleaseValue = pObject;
+        pObject->AddRef();
     }
 
     pInterp->stackPop();                                  // pop the with-target (Release)

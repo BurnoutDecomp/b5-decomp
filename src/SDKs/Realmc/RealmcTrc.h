@@ -99,7 +99,7 @@ public:
 
     // The number of active options (read by RealmcIface::XenonMessageFilter's
     // MessageTrc handler).
-    int GetNumOptions() const { return miNumOptions; }
+    unsigned int GetNumOptions() const { return miNumOptions; }
     const char16_t* GetMessageText() const { return mMessage.Begin(); }
     const char16_t* GetOptionText(int iIndex) const { return maOptions[iIndex].mText.Begin(); }
 

@@ -77,9 +77,7 @@ namespace TestBed
     // optionally operator-deletes). The member mMutex destructs automatically; the deleting thunk
     // and the operator delete are compiler-generated on PC.
     // -------------------------------------------------------------------------------------------
-    Allocator::~Allocator()
-    {
-    }
+    // The body stands in the header (DWARF CgsTestBedAllocator.h:223).
 
     // -------------------------------------------------------------------------------------------
     // SetAllocator @ 0x826825F0 - install the backing allocator. Asserts (non-fatally) if one is

@@ -1,4 +1,5 @@
 #include "vendor/renderware/collision/KdTreeBBoxQuery.hpp"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37)
 #include "rw/core/arena/arena.h"
 #include "rw/core/base/rwptr/ptrnative.h"
 

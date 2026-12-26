@@ -198,7 +198,7 @@ void GameCallbackProcessor::ProcessMessage(MessageSaveCheckDonePayload* pMessage
     // ARTIST 0x82B54AE0..0x82B54B00: a null pointer for an empty range, the count computed either way.
     mpGameInterface->SaveCheckDone(
         pMessage->muField08, pMessage->muField0C, pMessage->muField20, pMessage->muField24,
-        pMessage->mpValuesBegin != pMessage->mpValuesEnd ? pMessage->mpValuesBegin : 0,
+        pMessage->mpValuesBegin == pMessage->mpValuesEnd ? 0 : pMessage->mpValuesBegin,
         static_cast<s32>(pMessage->mpValuesEnd - pMessage->mpValuesBegin));
     RealmcCore::MessagePtr lMessage(&pMessage->mHeader);
     mpQueue->PostResponse(lMessage, const_cast<RealmcCore::ResponsePtr&>(RealmcCore::ResponsePtr::EMPTY_RESPONSE()));

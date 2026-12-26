@@ -578,7 +578,8 @@ void GetExpValue(double ldValue, double& ldMantissa, s32& liExponent)
 
     // A NaN or an infinity has the top eleven bits, with or without the sign, set (0x82BC7A3C..0x82BC7A70).
     // reinterpret_cast: the bits of the double (stfd / ld, 0x82BC7A3C / 0x82BC7A48).
-    const u64 luBits = *reinterpret_cast<const u64*>(&ldValue);
+    const f64 ldBits = ldValue;
+    const u64 luBits = *reinterpret_cast<const u64*>(&ldBits);
     if ((luBits & 0xFFE0000000000000ull) == 0xFFE0000000000000ull || (luBits & 0x7FE0000000000000ull) == 0x7FE0000000000000ull)
     {
         ldMantissa = 0.0;
@@ -686,7 +687,8 @@ char* ConvertfToA(char* lpcDst, double ldValue, s32 liPrecision)
     char* lpcStart = lpcDst;
     // reinterpret_cast: the bits of the double (stfd / ld, 0x82BC7CE8 / 0x82BC7CEC). Everything the test of GetExpValue
     // finds except the two infinities.
-    const u64 luBits = *reinterpret_cast<const u64*>(&ldValue);
+    const f64 ldBits = ldValue;
+    const u64 luBits = *reinterpret_cast<const u64*>(&ldBits);
     if (((luBits & 0xFFE0000000000000ull) == 0xFFE0000000000000ull || (luBits & 0x7FE0000000000000ull) == 0x7FE0000000000000ull)
         && luBits != 0xFFF0000000000000ull && luBits != 0x7FF0000000000000ull)
     {
@@ -795,28 +797,28 @@ inline char* RemoveLeadingZeros(char* lpcEnd)
 }
 
 // ARTIST 0x82BC7EA8.
-char* ConvertgToA(char* lpcDst, double ldValue, s32 liPrecision, bool lbCapital)
+void ConvertgToA(char* lpcDst, double ldValue, s32 liPrecision, bool lbCapital)
 {
     double ldMantissa;
     s32 liExponent;
     GetExpValue(ldValue, ldMantissa, liExponent);
     if (liExponent >= -4 && liExponent < liPrecision)
-        return RemoveLeadingZeros(ConvertfToA(lpcDst, ldValue, liPrecision));
+    {
+        RemoveLeadingZeros(ConvertfToA(lpcDst, ldValue, liPrecision));
+        return;
+    }
 
     lpcDst = RemoveLeadingZeros(ConvertfToA(lpcDst, ldMantissa, liPrecision));
     char* lpcExponent = lpcDst + 1;
-    if (lbCapital)
-        *lpcDst = 'E';
-    else
-        *lpcDst = 'e';
+    *lpcDst = lbCapital ? 'E' : 'e';
     if (liExponent == 999)
     {
         lpcExponent[0] = '?';
         lpcExponent[1] = '?';
         lpcExponent[2] = 0;
-        return lpcExponent;
+        return;
     }
-    return ConvertIToA(liExponent, lpcExponent, 10);
+    ConvertIToA(liExponent, lpcExponent, 10);
 }
 
 // ARTIST 0x82BC7FC8: unsigned 64-bit, base 10.
@@ -905,8 +907,9 @@ inline wchar_t* ConvertAToW(wchar_t* lpwDst, const char* lpcSrc)
     wchar_t* lpwOut = lpwDst;
     while (*lpcSrc)
     {
-        *lpwOut = static_cast<unsigned char>(*lpcSrc);
+        const char lcChar = *lpcSrc;
         ++lpcSrc;
+        *lpwOut = static_cast<unsigned char>(lcChar);
         ++lpwOut;
     }
     *lpwOut = 0;
@@ -936,9 +939,9 @@ char* WriteString(char* lpcDst, const char* lpcSrc, u32& luSize, s32& liCount, b
         char lacNull[] = "(null)";
         wchar_t lawNull[7];
         ConvertAToW(lawNull, lacNull);
+        if (!lpcSrc)
+            lpcSrc = reinterpret_cast<const char*>(lawNull);
         const wchar_t* lpwSrc = reinterpret_cast<const wchar_t*>(lpcSrc);
-        if (!lpwSrc)
-            lpwSrc = lawNull;
         while (*lpwSrc)
         {
             if (luSize > 0)
@@ -979,10 +982,10 @@ char* WriteStringLeft(char* lpcDst, const char* lpcSrc, u32& luSize, s32& liCoun
         char lacNull[] = "(null)";
         wchar_t lawNull[7];
         ConvertAToW(lawNull, lacNull);
+        if (!lpcSrc)
+            lpcSrc = reinterpret_cast<const char*>(lawNull);
+        liLength = WStringLength(lpcSrc);
         const wchar_t* lpwSrc = reinterpret_cast<const wchar_t*>(lpcSrc);
-        if (!lpwSrc)
-            lpwSrc = lawNull;
-        liLength = WStringLength(reinterpret_cast<const char*>(lpwSrc));
         while (*lpwSrc)
         {
             if (luSize > 0)
@@ -1054,10 +1057,10 @@ char* WriteStringRight(char* lpcDst, const char* lpcSrc, u32& luSize, s32& liCou
         if (luSize != 0)
         {
             --luSize;
-            if (lbZeroPad)
-                *lpcDst = '0';
-            else
-                *lpcDst = ' ';
+            char lcPad = '0';
+            if (!lbZeroPad)
+                lcPad = ' ';
+            *lpcDst = lcPad;
             ++lpcDst;
         }
         ++liCount;
@@ -1102,9 +1105,9 @@ char* WriteString(char* lpcDst, const char* lpcSrc, s32& liCount, bool lbWide)
         char lacNull[] = "(null)";
         wchar_t lawNull[7];
         ConvertAToW(lawNull, lacNull);
+        if (!lpcSrc)
+            lpcSrc = reinterpret_cast<const char*>(lawNull);
         const wchar_t* lpwSrc = reinterpret_cast<const wchar_t*>(lpcSrc);
-        if (!lpwSrc)
-            lpwSrc = lawNull;
         while (*lpwSrc)
         {
             *lpcDst = static_cast<char>(*lpwSrc);
@@ -1137,10 +1140,10 @@ char* WriteStringLeft(char* lpcDst, const char* lpcSrc, s32& liCount, s32 liWidt
         char lacNull[] = "(null)";
         wchar_t lawNull[7];
         ConvertAToW(lawNull, lacNull);
+        if (!lpcSrc)
+            lpcSrc = reinterpret_cast<const char*>(lawNull);
+        liLength = WStringLength(lpcSrc);
         const wchar_t* lpwSrc = reinterpret_cast<const wchar_t*>(lpcSrc);
-        if (!lpwSrc)
-            lpwSrc = lawNull;
-        liLength = WStringLength(reinterpret_cast<const char*>(lpwSrc));
         while (*lpwSrc)
         {
             *lpcDst = static_cast<char>(*lpwSrc);
@@ -1197,10 +1200,10 @@ char* WriteStringRight(char* lpcDst, const char* lpcSrc, s32& liCount, s32 liWid
     const s32 liPadding = liWidth - liLength;
     for (s32 liIndex = 0; liIndex < liPadding; ++liIndex)
     {
-        if (lbZeroPad)
-            *lpcDst = '0';
-        else
-            *lpcDst = ' ';
+        char lcPad = '0';
+        if (!lbZeroPad)
+            lcPad = ' ';
+        *lpcDst = lcPad;
         ++lpcDst;
         ++liCount;
     }

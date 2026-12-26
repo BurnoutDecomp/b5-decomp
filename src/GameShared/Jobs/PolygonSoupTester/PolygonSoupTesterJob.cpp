@@ -16,8 +16,11 @@
 //   LineTestSS / LineTestDS / LineTestNearestDS / RunLineQuery
 // ============================================================================
 
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"                               // rw::collision::VEC_EPSILON: ARTIST runs it first (0x82CD31F8)
 #include "GameShared/Jobs/PolygonSoupTester/PolygonSoupTesterJob.h"
 
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"        // the default values (0x82CD3200 .. 0x82CD3240)
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"                     // NULLResourcePtr (0x82CD3248)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                    // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                            // gpDebugPrint (the two named gates)
 #include "GameShared/GameClasses/Containers/CgsReadOnlyObjectCache.h"                 // ReadOnlyObjectCache<>

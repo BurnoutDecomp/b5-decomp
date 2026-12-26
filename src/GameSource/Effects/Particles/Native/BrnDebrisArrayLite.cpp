@@ -1,3 +1,6 @@
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON: ARTIST runs it first (CRT slot 0x82CD3D08)
+#include "GameSource/SceneManagerConstants.h"                // CgsSceneManager::K_DEFAULT_PADDING (0x82CD3D0C)
+#include "GameSource/Effects/Particles/Native/BrnDebrisConstants.h"
 #include "GameSource/Effects/Particles/Native/BrnParticleMath.h"
 // ============================================================================
 // GameSource/Effects/Particles/Native/BrnDebrisArrayLite.cpp

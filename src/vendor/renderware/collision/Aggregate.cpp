@@ -1,4 +1,5 @@
 #include "vendor/renderware/collision/Aggregate.hpp"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37)
 
 // ===========================================================================
 // rw::collision::Aggregate -- reconstructed from BURNOUT_X360_ARTIST.XEX.

@@ -2218,7 +2218,7 @@ bool TrafficEntityModule::LoadData( BrnTrafficIO::OutputBuffer_Prepare* lpOutput
 
             maTrafficVehiclePhysicsSpecs[liEventId] = lpResponse->GetVehiclePhysicsObjectHandle();
             const BrnPhysics::Deformation::StreamedDeformationSpec* lpModel =
-                maTrafficVehiclePhysicsSpecs[liEventId].operator->();
+                maTrafficVehiclePhysicsSpecs[liEventId].GetMemoryResource();
             VehicleTypeRuntime* lpRuntimeData = &maVehicleTypeRuntime[liEventId];
             lpRuntimeData->Prepare( lpModel, FindVehicleTypeAttribKey_EXPENSIVE( liEventId ) );
 
