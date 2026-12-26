@@ -428,7 +428,7 @@ void BehaviourParameterBank::Construct()
     mNamedParameters.mGyroCamDriveByLParams.mbUseTruck = true;
     mNamedParameters.mGyroCamDriveByLParams.mbUseSideVector = true;
     mNamedParameters.mGyroCamDriveByLParams.mAttachmentTruckParams.mfConvergenceTimeSecs = 0.125f;
-    mNamedParameters.mGyroCamDriveByLParams.mAttachmentTruckParams.mfInitialOffsetDist = -4.0f;
+    mNamedParameters.mGyroCamDriveByLParams.mAttachmentTruckParams.mfInitialOffsetDistance = -4.0f;
 
     mNamedParameters.mGyroCamDriveByRParams = mNamedParameters.mGyroCamDriveByLParams;
     mNamedParameters.mGyroCamDriveByRParams.mbInvertVector = true;
@@ -580,7 +580,7 @@ void BehaviourParameterBank::Construct()
     mNamedParameters.mLooseAttachmentTakedown3.mbLookFromTarget = true;
 
     mNamedParameters.mGyroCamTruckFront = mNamedParameters.mGyroCamDefaultParams;
-    mNamedParameters.mGyroCamTruckFront.mAttachmentTruckParams.mfInitialOffsetDist = 7.5f;
+    mNamedParameters.mGyroCamTruckFront.mAttachmentTruckParams.mfInitialOffsetDistance = 7.5f;
     mNamedParameters.mGyroCamTruckFront.mAttachmentTruckParams.mfConvergenceTimeSecs = 2.0f;
     mNamedParameters.mGyroCamTruckFront.mbUseTruck = true;
 

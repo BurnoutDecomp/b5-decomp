@@ -53,12 +53,7 @@ BehaviourAftertouchCrash::Parameters::Construct()
     // The shake sub-block's four words are exactly its own Construct's seed.
     mShakeParams.Construct();                   // +0x08 .. +0x17
 
-    // The lag sub-block: the console writes only its four response/smoothing words and leaves
-    // muVersion (+0x18) alone -- it does NOT call PositionLag::Parameters::Construct here.
-    mLagParams.mfXResponse = 1.0f;              // +0x1C
-    mLagParams.mfYResponse = 1.0f;              // +0x20
-    mLagParams.mfZResponse = 1.0f;              // +0x24
-    mLagParams.mfSmoothing = 0.5f;              // +0x28
+    mLagParams.Construct();
 
     mfSlowDistance              = 4.0f;         // +0x2C
     mfSlowHeight                = 1.75f;        // +0x30

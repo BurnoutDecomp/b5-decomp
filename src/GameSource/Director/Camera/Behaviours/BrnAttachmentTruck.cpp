@@ -19,7 +19,7 @@ template<class TSerialiser>
 void AttachmentTruck::Parameters::Serialise(TSerialiser& lrSerialiser)
 {
     lrSerialiser.Serialise("Convergence Time Secs", mfConvergenceTimeSecs);
-    lrSerialiser.Serialise("Initial offset dist.", mfInitialOffsetDist);
+    lrSerialiser.Serialise("Initial offset dist.", mfInitialOffsetDistance);
 }
 
 template void AttachmentTruck::Parameters::Serialise<TextFileReadSerialiser>(TextFileReadSerialiser&);

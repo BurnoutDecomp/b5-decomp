@@ -97,10 +97,10 @@ void ReplayDirector::FillInSharedInfo(Camera::BehaviourSharedInfo& lrSharedInfo,
 
     const DirectorIO::ControllerInfo* lpController = lpIO->mpInputBuffer->GetControllerInfo();
 
+    lrSharedInfo.mpDirectorResourceManager = lpIO->mpResourceManager;
     lrSharedInfo.mpEffectInterface         = 0;
     lrSharedInfo.mpDebugLog                = &mDebugLog;
     lrSharedInfo.mfCrashTimeRemaining      = 3.0f;
-    lrSharedInfo.mpDirectorResourceManager = lpIO->mpResourceManager;
     lrSharedInfo.mpDebugPrinter            = &mDebugPrinter;
     lrSharedInfo.mUsedRaceCars             = *lpIO->mpInputBuffer->GetUsedRaceCars();
     const Camera::VehicleInfo* lpRaceCars  = lpIO->mpInputBuffer->GetRaceCarInfo();
@@ -110,25 +110,25 @@ void ReplayDirector::FillInSharedInfo(Camera::BehaviourSharedInfo& lrSharedInfo,
     lrSharedInfo.mPlayerInfo               = lpRaceCars[lePlayerCarIndex];
     lrSharedInfo.mTimestep                 = lTimestep;
     lrSharedInfo.mpWorldMap                = lpIO->mpWorldMap;
-    lrSharedInfo.mpPlayerTracker           = &mVehicleTracker;
     lrSharedInfo.mpSceneQueryInterface     = lpIO->mpSceneQueryInterface;
-    lrSharedInfo.mpCameraSpaceHandler      = &mCameraSpaceHandler;
     lrSharedInfo.mpRandom                  = &mRandom;
+    lrSharedInfo.mpPlayerTracker           = &mVehicleTracker;
+    lrSharedInfo.mpCameraSpaceHandler      = &mCameraSpaceHandler;
     lrSharedInfo.mRotationController       = mRotationController;
     lrSharedInfo.mSphericalRotationController = mSphericalRotationController;
     lrSharedInfo.mbAllStreamed             = lpIO->mpInputBuffer->GetWorldStatusInterface()->GetAllStreamed();
     lrSharedInfo.mbIceDataBeingEdited      = false;
     lrSharedInfo.mCameraModifier           = lpController->mCameraModifier;
+    lrSharedInfo.mbLookback                = lpController->mbLookback;
     lrSharedInfo.mbUseControlPauseBehaviour = true;
     lrSharedInfo.mpBehaviourManager        = 0;
-    lrSharedInfo.mbLookback                = lpController->mbLookback;
     lrSharedInfo.mCarModifier              = Vector2(-lpController->mCarModifier.GetX(), lpController->mCarModifier.GetY());
     lrSharedInfo.mRotationController       = mRotationController;
     lrSharedInfo.mSphericalRotationController = mSphericalRotationController;
     lrSharedInfo.mfTempFOVBoostAmount      = lpDirectorSerialiserFrame->mTempCameraBoostResponder.GetFOVBoostAmount();
     lrSharedInfo.mfSpeedRatio              = lpDirectorSerialiserFrame->mSpeedResponder.GetSpeedRatio();
-    lrSharedInfo.muRenderMetricsActivationID = 0;
     lrSharedInfo.mfLastHandbrakeTime       = lpDirectorSerialiserFrame->mfLastHandbrakeTime;
+    lrSharedInfo.muRenderMetricsActivationID = 0;
 
     lrPolicyInfo.mpRequestInterface   = lpIO->mpSceneQueryInterface;
     lrPolicyInfo.mUsedRaceCars        = *lpIO->mpInputBuffer->GetUsedRaceCars();
@@ -138,9 +138,9 @@ void ReplayDirector::FillInSharedInfo(Camera::BehaviourSharedInfo& lrSharedInfo,
     lrPolicyInfo.mpRaceCars           = lpRaceCars2;
     lrPolicyInfo.mpPlayerCar          = &lpRaceCars2[lePlayerCarIndex];
     lrPolicyInfo.mpPlayerCarTransform = &lrPolicyInfo.mpPlayerCar->mRaceCarState.mTransform;
+    lrPolicyInfo.mpRandom             = &mRandom;
     lrPolicyInfo.mTimestep            = lTimestep;
     lrPolicyInfo.mpDebugPrinter       = &mDebugPrinter;
-    lrPolicyInfo.mpRandom             = &mRandom;
 }
 
 // ----------------------------------------------------------------------------

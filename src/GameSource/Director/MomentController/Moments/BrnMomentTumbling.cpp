@@ -233,11 +233,11 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
     static f32 kfSquaredIdealVelocity = 200.0f;
 
     // ---- the per-frame angular-velocity smoother (before the state machine) ----
-    // The VecFloat splat is lvewx-loaded straight from the constant at 0x82001AEC (kfTumbleSensitivity).
+    // kfTumbleSensitivity (0x82001AEC) is passed as is: ARTIST builds its VecFloat (0x82271F98) before it loads the other two.
     mSmoothedAngularVelocity = rw::math::vpu::Lerp(
         mSmoothedAngularVelocity,
         lSharedInfo.mPlayerInfo.mRaceCarState.mAngularVelocity,
-        rw::math::vpu::VecFloat(kfTumbleSensitivity));
+        kfTumbleSensitivity);
 
     switch (GetState())
     {

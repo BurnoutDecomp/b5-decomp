@@ -189,11 +189,8 @@ void ICEMoviePlaylist::Serialise(TSerialiser& lrSerialiser)
         if (GetMovieCount() <= liMovie)
         {
             IceMovie lNewMovie;
-            lNewMovie.meRefType         = IceMovie::E_REF_TYPE_INVALID;
-            lNewMovie.mfStartPosition01 = 0.0f;
-            lNewMovie.meVehicleType     = VehicleRef::E_PLAYER_CAR;
-            lNewMovie.mbPlayFlash       = true;
-            InsertMovieBefore(GetMovieCount(), lNewMovie);
+            lNewMovie.Construct();
+            AddMovie(lNewMovie);
         }
 
         IceMovie& lrMovie = mMoviePool[mMoviePoolIndicies.GetItem(liMovie)];

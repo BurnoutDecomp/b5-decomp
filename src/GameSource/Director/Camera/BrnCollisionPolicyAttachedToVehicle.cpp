@@ -264,13 +264,13 @@ void CollisionPolicyAttachedToVehicle::GenerateSceneQueries(const CollisionPolic
         }
 
         mFrustrumCollisionResolver.GenerateSceneQueries(lrSharedInfo, lrCamera, lStart,
-                                                        mfTrafficCollisionResolution, mfDesiredNearClip, mbDoVehicleCollision);
+                                                        mfTrafficCollisionResolution, VecFloat(mfDesiredNearClip), mbDoVehicleCollision);
         return;
     }
 
     lrSharedInfo.mpRequestInterface->LineTestNearest(
         mCarToCamera, lTestAgainst, 0xFFu, lStart, lEnd,
-        CgsSceneManager::EntityId(static_cast<u32>(mAttachedTo.Get(lrSharedInfo.mpAllVehicleData)->mRaceCarState.mEntityId)),
+        mAttachedTo.Get(lrSharedInfo.mpAllVehicleData)->mRaceCarState.mEntityId,
         CgsSceneManager::SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
 }
 
@@ -657,7 +657,7 @@ bool FrustrumCollisionResolver::Resolve(const CollisionPolicySharedInfo& lShared
                                         Camera& lCamera)
 {
     return Utils::ResolveLineTestNearestUsingDisplacementAndVector(lPostBox, lFrustrumPoint, lCamera.mTransform.wAxis,
-                                                                   lPosToTarget, VecFloat(mfMinDistance));
+                                                                   lPosToTarget, mfMinDistance);   // as is: ARTIST builds the VecFloat first (0x82224438)
 }
 
 // ----------------------------------------------------------------------------
@@ -766,15 +766,14 @@ void FrustrumCollisionResolver::ResolveVehicleCollision(const Matrix44Affine& lT
     Vector3  lTrafficAxisUp;       // :228
     Vector3  lTrafficExtents;      // :229
 
-    if (lTrafficTransform.Pos().Y() - lTrafficExtentsIn.Y() - kvfDistBelowCarToIgnoreCollision > lCurrentCameraPos.Y())
+    lTrafficExtents = lTrafficExtentsIn;
+    if (lTrafficTransform.Pos().Y() - lTrafficExtents.Y() - kvfDistBelowCarToIgnoreCollision > lCurrentCameraPos.Y())
     {
         return;
     }
 
     lvfDistanceSq   = rw::math::vpu::MagnitudeSquared(lTrafficTransform.Pos() - lCurrentCameraPos);
-    // The console reads this through Matrix44Affine::GetYColumn (0x8220DC6C..0x8220DC84), which the vendor header does not hold.
-    lTrafficAxisUp  = Vector3(lTrafficTransform.Right().Y(), lTrafficTransform.Up().Y(), lTrafficTransform.At().Y());
-    lTrafficExtents = lTrafficExtentsIn;
+    lTrafficAxisUp  = Vector3(lTrafficTransform.GetYColumn().mV);
     lTrafficExtents *= (rw::math::vpu::GetVector3_One() - lTrafficAxisUp) * kvfHorizontalExtentsScale + rw::math::vpu::GetVector3_One();
     lvfTrafficRadiusSq = rw::math::vpu::MagnitudeSquared(lTrafficExtents * rw::math::vpu::GetVecFloat_Two());
 
@@ -796,15 +795,14 @@ void FrustrumCollisionResolver::ResolveVehicleCollision(const Matrix44Affine& lT
         lCameraPosFlattened       = lPos;
         lCameraPosFlattened.Y()   = lTrafficTransform.Pos().Y();
         lInverseTrafficTransform  = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lTrafficTransform);
+        lWorldYInTrafficSpace     = lInverseTrafficTransform.GetY();
+        lTrafficExtentAlongY      = rw::math::vpu::Dot(rw::math::vpu::Abs(lWorldYInTrafficSpace), lTrafficExtents);
         lLocalCameraPosFlattened  = rw::math::vpu::TransformPoint(lCameraPosFlattened, lInverseTrafficTransform);
         lLocalCameraPosFlattened /= lTrafficExtents;
         lvfDist                   = rw::math::vpu::Magnitude(lLocalCameraPosFlattened);
-        lWorldYInTrafficSpace     = lInverseTrafficTransform.GetY();
-        lTrafficExtentAlongY      = rw::math::vpu::Dot(rw::math::vpu::Abs(lWorldYInTrafficSpace), lTrafficExtents);
-        lvfHeight = GetHeightAboveTraffic(lTrafficExtentAlongY * kvfVehicleCollisionCurveTopScale,
+        lvfHeight = lTrafficTransform.Pos().Y() + GetHeightAboveTraffic(lTrafficExtentAlongY * kvfVehicleCollisionCurveTopScale,
                                           lTrafficExtentAlongY * kvfVehicleCollisionCurveBottomScale, lvfDist);
-        lPos.Y() = rw::math::vpu::Max(VecFloat(lPos.Y()), lTrafficTransform.Pos().Y() + lvfHeight);
-        lCurrentCameraPos = lPos;
+        lCurrentCameraPos.Y() = rw::math::vpu::Max(VecFloat(lCurrentCameraPos.Y()), lvfHeight);
     }
 }
 

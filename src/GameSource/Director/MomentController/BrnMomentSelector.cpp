@@ -735,7 +735,8 @@ void MomentSelector::ActualDebugRender(DebugPrinter& lrDebugPrinter) const
 {
     u32 luMomentCount = mMomentDescriptionArray.GetLength();   // DWARF :598
 
-    for (u32 luLoop = 0; luLoop < luMomentCount; ++luLoop)
+    u32 luLoop;                                               // :599
+    for (luLoop = 0; luLoop < luMomentCount; ++luLoop)
     {
         u8 lu8Recency = 255 - static_cast<u8>(mRecencyArray[luLoop] * 128.0f);   // DWARF :604
 
@@ -743,15 +744,15 @@ void MomentSelector::ActualDebugRender(DebugPrinter& lrDebugPrinter) const
         {
             if (mMomentHandleArray[luLoop].GetMoment().GetState() == Moment::E_STATE_VALID && mMomentHandleArray[luLoop].GetMoment().CanSwitchToMeNow())
             {
-                lrDebugPrinter.Print(mMomentHandleArray[luLoop].GetMoment().GetName(), rw::RGBA(0, 255, 0, lu8Recency));
+                lrDebugPrinter.PrintName(mMomentHandleArray[luLoop].GetMoment(), rw::RGBA(0, 255, 0, lu8Recency));
             }
             else if (mMomentHandleArray[luLoop].GetMoment().GetState() == Moment::E_STATE_VALID && !mMomentHandleArray[luLoop].GetMoment().CanSwitchToMeNow())
             {
-                lrDebugPrinter.Print(mMomentHandleArray[luLoop].GetMoment().GetName(), rw::RGBA(0, 128, 0, lu8Recency));
+                lrDebugPrinter.PrintName(mMomentHandleArray[luLoop].GetMoment(), rw::RGBA(0, 128, 0, lu8Recency));
             }
             else if (mMomentHandleArray[luLoop].GetMoment().ConditionsAreMet() && !mMomentHandleArray[luLoop].GetMoment().IsInhibited())
             {
-                lrDebugPrinter.Print(mMomentHandleArray[luLoop].GetMoment().GetName(), rw::RGBA(255, 128, 0, lu8Recency));
+                lrDebugPrinter.PrintName(mMomentHandleArray[luLoop].GetMoment(), rw::RGBA(255, 128, 0, lu8Recency));
             }
             else if (!mMomentHandleArray[luLoop].GetMoment().ConditionsAreMet() && !mMomentHandleArray[luLoop].GetMoment().IsInhibited()
                      && mMomentDescriptionArray[luLoop].mbCanBeInhibited)
@@ -772,7 +773,7 @@ void MomentSelector::ActualDebugRender(DebugPrinter& lrDebugPrinter) const
             }
             else
             {
-                lrDebugPrinter.Print(mMomentHandleArray[luLoop].GetMoment().GetName(), rw::RGBA(0, 255, 255, lu8Recency));
+                lrDebugPrinter.PrintName(mMomentHandleArray[luLoop].GetMoment(), rw::RGBA(0, 255, 255, lu8Recency));
             }
         }
     }

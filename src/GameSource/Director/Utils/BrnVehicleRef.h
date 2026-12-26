@@ -44,7 +44,7 @@ namespace BrnDirector
         u32   muRef;            // +0x08  the nearest-player ref slot (E_RACE_CAR_NEAREST_PLAYER)
         bool  mbSet;            // +0x0C  reference-populated flag
 
-        VehicleRef* Construct();   // body in BrnVehicleRef.cpp
+        void Construct();   // DWARF h:60; body in BrnVehicleRef.cpp
 
         // DWARF h:63, header-inline (ARTIST BehaviourGyroCam::Update 0x82244F9C..0x82244FC8 expands it with its assert).
         const EType GetType() const

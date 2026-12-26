@@ -377,9 +377,9 @@ private:
                              const VecFloat lAspectRatioReciprocal, Vector3* lpNearTopLeft, Vector3* lpNearTopRight,
                              Vector3* lpNearBottomLeft, Vector3* lpNearBottomRight)
     {
-        const VecFloat lHorizontalHalfFOV  = rw::math::vpu::Tan(lHorizontalFovDegs * rw::math::fpu::DEGREES_TO_RADIANS * rw::math::vpu::GetVecFloat_Half());
-        const VecFloat lViewportHalfWidth  = lHorizontalHalfFOV * lNearClipDistance;
-        const VecFloat lViewportHalfHeight = lHorizontalHalfFOV * lAspectRatioReciprocal * lNearClipDistance;
+        const VecFloat lHorizontalHalfFOV  = lHorizontalFovDegs * rw::math::fpu::DEGREES_TO_RADIANS * rw::math::vpu::GetVecFloat_Half();
+        const VecFloat lViewportHalfWidth  = rw::math::vpu::Tan(lHorizontalHalfFOV) * lNearClipDistance;
+        const VecFloat lViewportHalfHeight = rw::math::vpu::Tan(lHorizontalHalfFOV) * lAspectRatioReciprocal * lNearClipDistance;
 
         const Vector3 lForward = lTransform.zAxis * lNearClipDistance;
         const Vector3 lUp      = lTransform.yAxis * lViewportHalfHeight;

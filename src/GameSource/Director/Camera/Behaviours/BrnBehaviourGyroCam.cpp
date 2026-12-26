@@ -25,6 +25,13 @@ namespace BrnDirector
 {
 namespace Camera
 {
+// DWARF BrnBehaviourGyroCam.h:54. No copy of its own in ARTIST: the stores at 0x821FA094 and 0x821FA0A0 are its body.
+void AttachmentTruck::Parameters::Construct()
+{
+    mfInitialOffsetDistance = 4.0f;
+    mfConvergenceTimeSecs = 0.5f;
+}
+
 // DWARF defines BehaviourGyroCam::Parameters::Construct in the .cpp (not the header) and ARTIST keeps a standalone copy.
 void BehaviourGyroCam::Parameters::Construct()
 {
@@ -33,11 +40,10 @@ void BehaviourGyroCam::Parameters::Construct()
     mLookerParams.Construct();
     mShakeParams.Construct();
     mLagParams.Construct();
-    mAttachmentTruckParams.mfInitialOffsetDist = 4.0f;
-    mAttachmentTruckParams.mfConvergenceTimeSecs = 0.5f;
+    mAttachmentTruckParams.Construct();
     mfSlowDistance = 3.0f; mfSlowHeight = 0.2f; mfSlowPitch = 0.0f;
     mfFastDistance = 9.0f; mfFastHeight = 1.0f; mfFastPitch = 0.0f;
-    mfField_B0 = 60.0f;
+    mfFOV = 60.0f;
     mfBlendFactorBlendFactor = 0.01f;
     mfMinimumBlendFactor = 0.001f;
     mfMaximumBlendFactor = 0.01f;
@@ -88,7 +94,7 @@ void AttachmentTruck::Update(const rw::math::vpu::Vector3 lPosition, const rw::m
         {
             // DWARF :82 / :83 / :95.
             VecFloat lSpeed         = rw::math::vpu::NormalizeReturnMagnitude(lLinearVelocity, mDirection);
-            VecFloat lOriginalSpeed = lSpeed - VecFloat(lParams.mfInitialOffsetDist / lParams.mfConvergenceTimeSecs);
+            VecFloat lOriginalSpeed = lSpeed - VecFloat(lParams.mfInitialOffsetDistance / lParams.mfConvergenceTimeSecs);
 
             mSpeed = lOriginalSpeed;
             if (!rw::math::vpu::IsZero(lSpeed))
@@ -105,7 +111,7 @@ void AttachmentTruck::Update(const rw::math::vpu::Vector3 lPosition, const rw::m
                                      + rw::math::vpu::GetVecFloat_Half() * rw::math::vpu::GetVecFloat_Half();
             mDesiredSpeedRatio = rw::math::vpu::Clamp(mDesiredSpeedRatio, rw::math::vpu::GetVecFloat_Zero(), kMaxRatio);
 
-            mPosition = lPosition + mDirection * lParams.mfInitialOffsetDist;
+            mPosition = lPosition + mDirection * lParams.mfInitialOffsetDistance;
         }
         else
         {
@@ -321,7 +327,7 @@ bool BehaviourGyroCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
     mTransform = lrCamera.mTransform;
 
     mShake.Update(lrCamera.mTransform, mpParameters->mShakeParams, mRandom, lfTimestep, 1.0f);
-    lrCamera.SetFOV(mpParameters->mfField_B0);
+    lrCamera.SetFOV(mpParameters->mfFOV);
     lrCamera.mTransform = rw::math::vpu::Matrix44AffineFromXRotationAngle(mfPitch * rw::math::fpu::DEGREES_TO_RADIANS) * lrCamera.mTransform;
 
     if (mpParameters->mbUseTruck)

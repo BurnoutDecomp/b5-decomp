@@ -1,23 +1,15 @@
 #include "GameSource/Director/Utils/BrnVehicleRef.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/Utils/BrnVehicleRef.h"
-// Reconstructed BrnDirector::VehicleRef::Construct.
-//
-// Behaviour-faithful:
-//     *(result + 12) = 0;
-//     return result;
-//
-// Zeroes the single owned reference at +0x0C and returns `this`.
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT (Set's unimplemented/unknown tripwires)
 
 namespace BrnDirector
 {
-    VehicleRef* VehicleRef::Construct()
+        // DWARF BrnVehicleRef.h:60 returns nothing. ARTIST BehaviourRotateAboutVehicle::Construct 0x8222BF1C stores the
+    // cleared flag before the policy's own flags, which a returned `this` holds back.
+    void VehicleRef::Construct()
     {
-        // (member retype note: the +0x0C slot is the one-byte set-flag -- see the
-        //  header's layout note; the old model called it mpRef.)
         mbSet = false;
-        return this;
     }
 
     // @ 0x8252D7F8 (class:BrnDirector::VehicleRef TU) -- bind the reference by kind.

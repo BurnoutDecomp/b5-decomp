@@ -497,7 +497,7 @@ bool BehaviourIceAnim::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSha
     if (!IsPrepared())
     {
         const rw::math::vpu::Matrix44Affine& lCar2ToWorld = mSecondaryVehicleRef.GetTransform(lrSharedInfo);
-        rw::math::vpu::Vector3 lFlatZ(lCar2ToWorld.GetZ().GetX(), rw::math::vpu::GetVecFloat_Zero(), VecFloat(lCar2ToWorld.GetZ().GetZ()));
+        rw::math::vpu::Vector3 lFlatZ(lCar2ToWorld.GetZ().GetX(), rw::math::vpu::GetVecFloat_Zero(), lCar2ToWorld.GetZ().GetZ());
         mHeadingSpaceTransform = Utils::CreateLookAt(lCar2ToWorld.GetW(), lCar2ToWorld.GetW() + lFlatZ);
     }
 

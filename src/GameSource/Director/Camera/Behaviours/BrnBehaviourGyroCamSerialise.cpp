@@ -27,7 +27,7 @@ CGS_STATIC_ASSERT((offsetof(GyroCamParameters, mLagParams)                    - 
 CGS_STATIC_ASSERT((offsetof(GyroCamParameters, mLookerParams)                 - offsetof(GyroCamParameters, mShakeParams) == 0x2C - 0x08), "mLookerParams @ console +0x2C");
 CGS_STATIC_ASSERT((offsetof(GyroCamParameters, mAttachmentTruckParams)        - offsetof(GyroCamParameters, mShakeParams) == 0x90 - 0x08), "mAttachmentTruckParams @ console +0x90");
 CGS_STATIC_ASSERT((offsetof(GyroCamParameters, mfSlowDistance)                - offsetof(GyroCamParameters, mShakeParams) == 0x98 - 0x08), "mfSlowDistance @ console +0x98");
-CGS_STATIC_ASSERT((offsetof(GyroCamParameters, mfField_B0)                    - offsetof(GyroCamParameters, mShakeParams) == 0xB0 - 0x08), "mfField_B0 @ console +0xB0");
+CGS_STATIC_ASSERT((offsetof(GyroCamParameters, mfFOV)                    - offsetof(GyroCamParameters, mShakeParams) == 0xB0 - 0x08), "mfFOV @ console +0xB0");
 CGS_STATIC_ASSERT((offsetof(GyroCamParameters, mfHeightDistanceVelocityRange) - offsetof(GyroCamParameters, mShakeParams) == 0xC4 - 0x08), "mfHeightDistanceVelocityRange @ console +0xC4");
 CGS_STATIC_ASSERT((offsetof(GyroCamParameters, mbUseTruck)                    - offsetof(GyroCamParameters, mShakeParams) == 0xC8 - 0x08), "mbUseTruck @ console +0xC8");
 CGS_STATIC_ASSERT((offsetof(GyroCamParameters, mbStickToGround)               - offsetof(GyroCamParameters, mShakeParams) == 0xCB - 0x08), "mbStickToGround @ console +0xCB");
@@ -45,7 +45,7 @@ void BehaviourGyroCam::Parameters::Serialise(TSerialiser& lrSerialiser)
     lrSerialiser.Serialise("Fast Distance", mfFastDistance);
     lrSerialiser.Serialise("Fast Height", mfFastHeight);
     lrSerialiser.Serialise("Fast Pitch", mfFastPitch);
-    lrSerialiser.Serialise("FOV", mfField_B0);
+    lrSerialiser.Serialise("FOV", mfFOV);
     lrSerialiser.Serialise("Blend Factor Blend Factor", mfBlendFactorBlendFactor);
     lrSerialiser.Serialise("Minimum Blend Factor", mfMinimumBlendFactor);
     lrSerialiser.Serialise("Maximum Blend Factor", mfMaximumBlendFactor);

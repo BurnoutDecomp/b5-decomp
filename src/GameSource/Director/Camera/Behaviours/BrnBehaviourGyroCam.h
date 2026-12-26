@@ -155,8 +155,7 @@ public:
         f32  mfFastDistance;                 // +0xA4  "Fast Distance"
         f32  mfFastHeight;                   // +0xA8  "Fast Height"
         f32  mfFastPitch;                    // +0xAC  "Fast Pitch"
-        f32  mfField_B0;                     // +0xB0  "FOV" (the declaration reference names
-                                             //        this slot mfFOV)
+        f32  mfFOV;                     // +0xB0  "FOV"
         f32  mfBlendFactorBlendFactor;       // +0xB4  "Blend Factor Blend Factor"
         f32  mfMinimumBlendFactor;           // +0xB8  "Minimum Blend Factor"
         f32  mfMaximumBlendFactor;           // +0xBC  "Maximum Blend Factor"

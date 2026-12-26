@@ -428,6 +428,12 @@ namespace vpu
         const VecFloatRefIndex GetElem(int row, int column) const { return GetRow(row).GetComponent(column); }
         VecFloatRefIndex operator()(int row, int column) { return GetElem(row, column); }
         const VecFloatRefIndex operator()(int row, int column) const { return GetElem(row, column); }
+        // DWARF matrix44affine.h:143, a column as a vector: Matrix44's word merges. ARTIST expands it in
+        // FrustrumCollisionResolver::ResolveVehicleCollision, 0x8220DC6C..0x8220DC84.
+        __forceinline Vector4 GetYColumn() const
+        {
+            return Vector4(__vmrglw(__vmrghw(xAxis.mV, zAxis.mV), __vmrghw(yAxis.mV, wAxis.mV)));
+        }
         void SetRow(int i, Vector3 lV) { GetRow(i) = lV; }
         void SetX(Vector3 lV) { SetRow(0, lV); }
         void SetY(Vector3 lV) { SetRow(1, lV); }

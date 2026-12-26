@@ -115,7 +115,7 @@ struct IceMovie
 
     // The movie's default state. DWARF declares it at BrnICEMoviePlayer.h:56 and no .cpp dump holds
     // a body, so it is header-inline; the PS3 body (0x15D3C, IceMovie::Construct) stores
-    // meRefType = -1, mfStartPosition01 = 0.0f, mbPlayFlash = true and meVehicleType = 0, and
+    // meRefType = -1, mfStartPosition01 = 0.0f, meVehicleType = 0 and mbPlayFlash = true (:104..:107), and
     // ARTIST's ICEMoviePlaylist::DebugMenuNewMovie (0x8221D6B8) inlines those stores (the flash
     // byte at +0x24 and the 0.0f start at 0x8221D71C come from here: its own statements are only
     // SetMovie and SetVehicle, as the PS3 body calls).
@@ -123,8 +123,8 @@ struct IceMovie
     {
         meRefType         = E_REF_TYPE_INVALID;
         mfStartPosition01 = 0.0f;
-        mbPlayFlash       = true;
         meVehicleType     = VehicleRef::E_PLAYER_CAR;
+        mbPlayFlash       = true;
     }
     // X360 visitor: `void Serialise<S>(S&)` -- writes/reads this movie entry through the
     // camera-tunings serialiser S; TextFileWriteSerialiser drives it (recursed into from

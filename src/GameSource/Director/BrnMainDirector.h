@@ -279,8 +279,6 @@ namespace BrnDirector
             f32     mfNearClip;      // +0x14
             Vector3 mAt;             // +0x20
         };
-        CameraDebugInfo&       GetCameraDebugInfo()       { return mCameraDebugInfo; }
-        const CameraDebugInfo& GetCameraDebugInfo() const { return mCameraDebugInfo; }
 
     private:
         // The director debug page registers the moment, debug-output and misc tweakables below.

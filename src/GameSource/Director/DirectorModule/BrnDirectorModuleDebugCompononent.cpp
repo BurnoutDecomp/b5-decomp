@@ -98,11 +98,6 @@ namespace
     // down by 22.5 degrees; each yaw step turns by -36 degrees. Every shot is taken at 55 degrees FOV.
     const s32 KI_PANORAMA_PITCH_STEPS = 5;
     const s32 KI_PANORAMA_YAW_STEPS   = 10;
-    const f32 KF_PANORAMA_PITCH_START = 0.78539819f;    // pi / 4
-    const f32 KF_PANORAMA_PITCH_STEP  = 0.39269909f;    // pi / 8
-    const f32 KF_PANORAMA_YAW_STEP    = -0.62831855f;   // -pi / 5
-    const f32 KF_PANORAMA_ROLL        = 0.0f;
-    const f32 KF_PANORAMA_FOV         = 55.0f;
 }
 
 // ----------------------------------------------------------------------------
@@ -119,46 +114,47 @@ void DebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
     f32 lfLineSize      = lfTextSize * 1.1f;    // :95, 17.6 (0x82004174)
 
     // ARTIST builds the screen size vector three times (0x82209AE0..0x82209B70), once per read.
-    f32 lfX = lpDisplay->GetVirtualScreenSize().X() - lpDisplay->GetVirtualScreenSize().X() * 0.1f;   // :97
-    f32 lfY = lpDisplay->GetVirtualScreenSize().Y() * 0.125f;                                         // :98
+    f32 lfX = lpDisplay->GetVirtualScreenSize().X() - lpDisplay->GetVirtualScreenSize().X() / 10.0f;   // :97
+    f32 lfY = lpDisplay->GetVirtualScreenSize().Y() / 8.0f;                                         // :98
 
     rw::RGBA lColour(0, 255, 0, 255);   // :100
     rw::RGBA lDetailColour;             // :101; never read, neither build keeps a store that tells its value
 
+    // The figures are read as members: ARTIST addresses each from the module itself (0x82209CD0..0x82209D20).
     if (mbShowCameraPos)
     {
         const s32 kiMessageLength = 64;   // :103
         char lacMessage[kiMessageLength];
 
-        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : Camera X", mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfX);
+        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : Camera X", mpDirectorModule->mMainDirector.mCameraDebugInfo.mfX);
         lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
         lfY += lfLineSize;
 
-        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : Camera Y", mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfY);
+        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : Camera Y", mpDirectorModule->mMainDirector.mCameraDebugInfo.mfY);
         lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
         lfY += lfLineSize;
 
-        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : Camera Z", mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfZ);
+        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : Camera Z", mpDirectorModule->mMainDirector.mCameraDebugInfo.mfZ);
         lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
         lfY += lfLineSize;
 
-        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : FOV     ", mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfFOV);
+        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : FOV     ", mpDirectorModule->mMainDirector.mCameraDebugInfo.mfFOV);
         lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
         lfY += lfLineSize;
 
         CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : Lens    ", 
-                         Camera::Utils::ConvertFOVDegsToLensLength(mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfFOV, mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfAspectRatio));
+                         Camera::Utils::ConvertFOVDegsToLensLength(mpDirectorModule->mMainDirector.mCameraDebugInfo.mfFOV, mpDirectorModule->mMainDirector.mCameraDebugInfo.mfAspectRatio));
         lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
         lfY += lfLineSize;
 
         CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f %.2f %.2f : LookAt ", 
-                         mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mAt.mV.x,
-                         mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mAt.mV.y,
-                         mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mAt.mV.z);
+                         mpDirectorModule->mMainDirector.mCameraDebugInfo.mAt.mV.x,
+                         mpDirectorModule->mMainDirector.mCameraDebugInfo.mAt.mV.y,
+                         mpDirectorModule->mMainDirector.mCameraDebugInfo.mAt.mV.z);
         lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
         lfY += lfLineSize;
 
-        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : N Clip  ", mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfNearClip);
+        CgsCore::SPrintf(lacMessage, kiMessageLength, "%.2f : N Clip  ", mpDirectorModule->mMainDirector.mCameraDebugInfo.mfNearClip);
         lpDisplay->DrawAlignedText(lacMessage, lfX, lfY, lfTextSize, lColour, lfJustification);
     }
 }
@@ -177,18 +173,16 @@ void DebugComponent::UpdatePanoramaScreenshots(Camera::Camera* lpCamera)
         return;
     }
 
-    const f32 lfPitch = KF_PANORAMA_PITCH_START -
-                        static_cast<f32>(miPanoramaStepPitch) * KF_PANORAMA_PITCH_STEP;
-    const f32 lfYaw   = static_cast<f32>(miPanoramaStepYaw) * KF_PANORAMA_YAW_STEP;
-
-    const Vector3 lAngles(lfPitch, lfYaw, KF_PANORAMA_ROLL);
-
-    Matrix44Affine lCameraMatrix = rw::math::vpu::Matrix44AffineFromEulerXYZ(lAngles);
+    // The step figures are literals: ARTIST loads each through its own pool word (0x82008060..0x82008068).
+    f32 lfYaw   = static_cast<f32>(miPanoramaStepYaw) * -0.62831855f /* 0x82008060, -pi / 5 */;
+    f32 lfPitch = 0.78539819f /* 0x82008064, pi / 4 */ -
+                    static_cast<f32>(miPanoramaStepPitch) * 0.39269909f /* 0x82008068, pi / 8 */;
+    Matrix44Affine lCameraMatrix = rw::math::vpu::Matrix44AffineFromEulerXYZ(Vector3(lfPitch, lfYaw, 0.0f));
     lCameraMatrix.wAxis = lpCamera->GetTransform().wAxis;
     lpCamera->SetTransform(lCameraMatrix);
 
     lpCamera->ValidateTransformWithDebugInfo();
-    lpCamera->SetFOV(KF_PANORAMA_FOV);
+    lpCamera->SetFOV(55.0f /* 0x8200805C */);
     lpCamera->GetEffects().mbRequestingScreenshot = true;
 
     ++miPanoramaStepYaw;
@@ -338,10 +332,10 @@ void DebugComponent::OnActivate()
     // ---- current camera -----------------------------------------------------------------------
     RegisterVariable(&mpDirectorModule->GetMainDirector().miForcedCameraCarIndex, "Current Camera", "Override Player");
     SetRange(&mpDirectorModule->GetMainDirector().miForcedCameraCarIndex, -1, 7);
-    RegisterVariable(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfFOV, "Current Camera", "FOV");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfX, "Current Camera", "X");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfY, "Current Camera", "Y");
-    RegisterVariable(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfZ, "Current Camera", "Z");
+    RegisterVariable(&mpDirectorModule->mMainDirector.mCameraDebugInfo.mfFOV, "Current Camera", "FOV");
+    RegisterVariable(&mpDirectorModule->mMainDirector.mCameraDebugInfo.mfX, "Current Camera", "X");
+    RegisterVariable(&mpDirectorModule->mMainDirector.mCameraDebugInfo.mfY, "Current Camera", "Y");
+    RegisterVariable(&mpDirectorModule->mMainDirector.mCameraDebugInfo.mfZ, "Current Camera", "Z");
 
     // ---- moments ------------------------------------------------------------------------------
     RegisterVariable(&mpDirectorModule->GetMainDirector().mbAllowJumpMoment, "Moment Options", "Allow Jump Moment");
@@ -417,10 +411,10 @@ void DebugComponent::OnActivate()
 
     RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetSharedCameras().mGameplayExternal.Get()->mbEnableBoostEffects, "", "Enable Boost Effects");
 
-    SetReadOnly(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfFOV, true);
-    SetReadOnly(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfX, true);
-    SetReadOnly(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfY, true);
-    SetReadOnly(&mpDirectorModule->GetMainDirector().GetCameraDebugInfo().mfZ, true);
+    SetReadOnly(&mpDirectorModule->mMainDirector.mCameraDebugInfo.mfFOV, true);
+    SetReadOnly(&mpDirectorModule->mMainDirector.mCameraDebugInfo.mfX, true);
+    SetReadOnly(&mpDirectorModule->mMainDirector.mCameraDebugInfo.mfY, true);
+    SetReadOnly(&mpDirectorModule->mMainDirector.mCameraDebugInfo.mfZ, true);
 }
 
 // NEVER CALLED. Pins the byte adjacency the page's registrations rely on.

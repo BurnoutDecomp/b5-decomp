@@ -52,7 +52,7 @@ public:
     // The attachment-truck tuning block: two f32 tunables the camera-tunings bank saves/loads
     // to text and the in-game debug menu edits. Field offsets pinned from the Serialise<S>
     // visitors' asm (the Process<float> / lfs displacements off the block pointer):
-    //   +0x00 mfInitialOffsetDist    "Initial offset dist."   (lfs 0(r30) / Process<float>(...,a1))
+    //   +0x00 mfInitialOffsetDistance    "Initial offset dist."   (lfs 0(r30) / Process<float>(...,a1))
     //   +0x04 mfConvergenceTimeSecs  "Convergence Time Secs"  (lfs 4(r30) / Process<float>(...,a1+4))
     // Only these two slots are attested by this TU's two Serialise instances; any further truck
     // tunables land with the gyro-cam rig TU. HOME is this class (the ledger nests Parameters
@@ -64,8 +64,9 @@ public:
         // Walk this block's two f32 fields into a camera serialiser (DebugMenu /
         // TextFile{Read,Write}). Body + instantiations: BrnAttachmentTruck.cpp.
         template<class TSerialiser> void Serialise(TSerialiser& lrSerialiser);
+        void Construct();
 
-        f32 mfInitialOffsetDist;    // +0x00  "Initial offset dist."
+        f32 mfInitialOffsetDistance;    // +0x00  "Initial offset dist."
         f32 mfConvergenceTimeSecs;  // +0x04  "Convergence Time Secs"
     };
 
