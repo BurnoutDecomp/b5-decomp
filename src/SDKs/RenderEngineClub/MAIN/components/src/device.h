@@ -114,23 +114,21 @@ namespace renderengine
     // ARTIST 822768D0 writes the destination followed by the complete handle.
     struct FloatShaderStateIterator
     {
-        // DWARF device.h:832 / :843 (the PS3 header's FloatShaderStateIterator declares Write for a
-        // Vector4 and a Matrix44; ARTIST's Im3dBase::SetTransform 0x8227B908..0x8227B928 and
-        // Im3d::SetMaskPixelShaderState 0x827ECFC0..0x827ED08C show both inlined). The Matrix44 form
-        // loads m_dest once and stores the four rows at fixed offsets (a per-row `*m_dest++` reloads
-        // m_dest after every vector store). The Vector4 form stores through m_dest and leaves it where it
-        // was: Im3d::PopMask's single write (ARTIST 0x827DD104..0x827DD110) never advances it, and the four-write
-        // site (SetMaskPixelShaderState) steps m_dest itself between writes, as the 2D renderers do.
-        void Write(const rw::math::vpu::Vector4& lValue) { *m_dest = lValue; }
+        // DWARF device.h:832 / :843. Every form leaves m_dest behind what it wrote: CoronaRenderer::Begin stores the cursor
+        // back after the matrix (+0x40, ARTIST 0x823FF3A8..0x823FF3B0) and after the vector (+0x10, 0x823FF3D0 / 0x823FF3D4).
+        // Where the iterator is not used again the last store is dead (Im3d::PopMask 0x827DD104..0x827DD110). The Matrix44
+        // form loads m_dest once and stores the four rows at fixed offsets.
+        void Write(const rw::math::vpu::Vector4& lValue)
+        {
+            *m_dest = lValue;
+            ++m_dest;
+        }
         // DWARF device.h:857. ARTIST BrnPostFxShader::Shader::SetProgram 0x823FDC1C..0x823FDC40: each row goes through the
         // FPU registers and m_dest ends one row further.
         void Write(const rw::math::vpu::Vector4* lpValues, u32 luNumValues)
         {
             for (u32 i = 0; i < luNumValues; ++i)
-            {
                 Write(*reinterpret_cast<const rw::math::fpu::Vector4Template<f32>*>(&lpValues[i]));
-                ++m_dest;
-            }
         }
         void Write(const rw::math::vpu::Matrix44& lValue)
         {
@@ -139,25 +137,23 @@ namespace renderengine
             lpDest[1] = lValue.yAxis;
             lpDest[2] = lValue.zAxis;
             lpDest[3] = lValue.wAxis;
+            m_dest = lpDest + 4;
         }
 
         // DWARF device.h:902 / :904, the scalar forms of Write: a Vector4Template<float> row and an array of them. ARTIST
         // stores these lane by lane with plain float stores into the destination row (PfxHelper::RenderQuad's zero
         // arm 0x823FE608..0x823FE620 stores four `stfs`; Blur9 0x82403138..0x82403168 copies each row as four
-        // lfs / stfs), where the vpu form above is one stvx. The array form advances m_dest past what it wrote
-        // (Blur9 stores the advanced cursor back into the iterator, 0x82403170), the single form leaves it.
+        // lfs / stfs and stores the advanced cursor back into the iterator, 0x82403170).
         void Write(const rw::math::fpu::Vector4Template<f32>& lValue)
         {
             *reinterpret_cast<rw::math::fpu::Vector4Template<f32>*>(m_dest) = lValue;
+            ++m_dest;
         }
         void Write(const rw::math::fpu::Vector4Template<f32>* lpValues, u32 luNumValues)
         {
             const rw::math::fpu::Vector4Template<f32>* const lpEnd = lpValues + luNumValues;
             for (; lpValues != lpEnd; ++lpValues)
-            {
                 Write(*lpValues);
-                ++m_dest;
-            }
         }
         rw::math::vpu::Vector4* m_dest;
         ProgramVariableHandle m_handle;

@@ -51,6 +51,7 @@ namespace BrnWorld
                     f32 lfSimTimerTimeStep,
                     GameEventQueue* lpEventQueue);
 
+        bool Prepare();    // DWARF h:79, inlined into RaceCarEntityModule::Prepare
         bool Release();    // inlined into RaceCarEntityModule::Release (BrnAirTimeManager_wS34_00.cpp)
         void Destruct();   // inlined into RaceCarEntityModule::Destruct (BrnAirTimeManager_wS34_00.cpp)
 

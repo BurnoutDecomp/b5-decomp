@@ -563,9 +563,10 @@ void GetRandomVector( CgsNumeric::Random& lRandom, Vector3& lResult,
     // DecFIGS BrnPlaceOnTrackManager.cpp:418..: lRandomVec (:420) built through Vector3::Set from the three
     // RandomFloat(-bias, +bias) draws (VecFloatRef operator- on each axis), then lResult = lSource + lRandomVec.
     Vector3 lRandomVec;
-    lRandomVec.Set( lRandom.RandomFloat( (-lBias.X()).GetFloat(), lBias.X() ),
-                    lRandom.RandomFloat( (-lBias.Y()).GetFloat(), lBias.Y() ),
-                    lRandom.RandomFloat( (-lBias.Z()).GetFloat(), lBias.Z() ) );
+    // ARTIST reads each negated bound from its own stack slot (lfs 0x822BE408, 0x822BE488, 0x822BE490).
+    lRandomVec.Set( lRandom.RandomFloat( ( -lBias.X() ).GetFloat(), lBias.X() ),
+                    lRandom.RandomFloat( ( -lBias.Y() ).GetFloat(), lBias.Y() ),
+                    lRandom.RandomFloat( ( -lBias.Z() ).GetFloat(), lBias.Z() ) );
     lResult = lSource + lRandomVec;
 }
 

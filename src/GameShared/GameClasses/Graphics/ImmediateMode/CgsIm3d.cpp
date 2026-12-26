@@ -483,15 +483,12 @@ void Im3d::SetMaskPixelShaderState()
     renderengine::Device::BeginShaderStates(
         maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mPixelMaskPositionMinMax, lShaderStateIterator);
     lShaderStateIterator.Write(maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mvPixelMaskPositionMinMax);
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(
         maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mPixelMaskUVStartEnd, lShaderStateIterator);
     lShaderStateIterator.Write(maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mvPixelMaskUVStartEnd);
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(
         maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mPixelMaskUVDifference, lShaderStateIterator);
     lShaderStateIterator.Write(maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mvPixelMaskUVDifference);
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(maMask[li8Shader].mPixelMaskUseHandle, lShaderStateIterator);
     lShaderStateIterator.Write(maMask[li8Shader].mvPixelMask);
     if (maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mpMaskTextureState)

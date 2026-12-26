@@ -139,32 +139,40 @@ void RaceCarEntityModuleDebugComponent::OnActivate()
     RegisterVariable(&mbRenderCurrentDistrict,              "Render current district");
 
     // ---- tailgating ----
-    RegisterVariable(&mpRaceCarEntityModule->mfCurrentTailgateDuration, "Tailgate...", "Duration");
-    RegisterVariable(&mbRenderTailgateCones,               "Tailgate...", "Render Cones");
-    RegisterVariable(&KF_TAILGATING_CONE_HALF_ANGLE_RADS,  "Tailgate...", "Cone HalfAngle (Rads)");
+    const char* const KPAC_TAILGATE = "Tailgate...";
+    RegisterVariable(&mpRaceCarEntityModule->mfCurrentTailgateDuration, KPAC_TAILGATE, "Duration");
+    RegisterVariable(&mbRenderTailgateCones,               KPAC_TAILGATE, "Render Cones");
+    RegisterVariable(&KF_TAILGATING_CONE_HALF_ANGLE_RADS,  KPAC_TAILGATE, "Cone HalfAngle (Rads)");
     SetStep(&KF_TAILGATING_CONE_HALF_ANGLE_RADS, 0.0314159282f);
-    RegisterVariable(&KF_TAILGATING_CONE_DEPTH,            "Tailgate...", "Cone Depth");
+    RegisterVariable(&KF_TAILGATING_CONE_DEPTH,            KPAC_TAILGATE, "Cone Depth");
     SetStep(&KF_TAILGATING_CONE_DEPTH, 2.0f);
-    RegisterVariable(&KF_MIN_TAILGATE_DURATION,            "Tailgate...", "Min Duration");
+    RegisterVariable(&KF_MIN_TAILGATE_DURATION,            KPAC_TAILGATE, "Min Duration");
     SetStep(&KF_MIN_TAILGATE_DURATION, 0.1f);
-    RegisterVariable(&KF_TAILGATING_MAX_RELATIVE_VELOCITY_MAGNITUDE, "Tailgate...", "Max Relative Speed");
-    RegisterVariable(&KF_MIN_TAILGATEE_SPEED,              "Tailgate...", "Min Tailgate Speed");
+    RegisterVariable(&KF_TAILGATING_MAX_RELATIVE_VELOCITY_MAGNITUDE, KPAC_TAILGATE, "Max Relative Speed");
+    RegisterVariable(&KF_MIN_TAILGATEE_SPEED,              KPAC_TAILGATE, "Min Tailgate Speed");
+
+    // The menu paths, DWARF :170..:174.
+    const char* const KPC_PHYSICS_DEFORMATION = "Physics.../Deformation...";
+    const char* const KPC_VEHICLE_DAMAGE = "Graphics/Vehicles.../Damage...";
+    const char* const KPC_VEHICLE_LODS = "Graphics/Vehicles.../LODs...";
+    const char* const KPC_VEHICLE_ILLUMINATION = "Graphics/Vehicles.../Illumination...";
+    const char* const KPC_VEHICLE_COLOUR = "Graphics/Vehicles.../Colour...";
 
     // ---- race-car rendering ----
-    RegisterVariable(&mpRaceCarEntityModule->mbRenderCarsDuringCrash, "Physics.../Deformation...", "Render Race Cars");
-    RegisterVariable(&mpRaceCarEntityModule->mbRenderWheels,          "Physics.../Deformation...", "Render Wheels   ");
+    RegisterVariable(&mpRaceCarEntityModule->mbRenderCarsDuringCrash, KPC_PHYSICS_DEFORMATION, "Render Race Cars");
+    RegisterVariable(&mpRaceCarEntityModule->mbRenderWheels,          KPC_PHYSICS_DEFORMATION, "Render Wheels   ");
 
     // ---- colour overrides ----
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mbOverrideCarColor,    "Graphics/Vehicles.../Colour...", "Override Colour");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorR, "Graphics/Vehicles.../Colour...", "Paint R");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorG, "Graphics/Vehicles.../Colour...", "Paint G");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorB, "Graphics/Vehicles.../Colour...", "Paint B");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorR, "Graphics/Vehicles.../Colour...", "Pearl R");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorG, "Graphics/Vehicles.../Colour...", "Pearl G");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorB, "Graphics/Vehicles.../Colour...", "Pearl B");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mbOverrideCarPalette,  "Graphics/Vehicles.../Colour...", "Override Palette");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_miPaletteIndex,        "Graphics/Vehicles.../Colour...", "Palette Index");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_miColourIndex,         "Graphics/Vehicles.../Colour...", "Colour Index");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mbOverrideCarColor,    KPC_VEHICLE_COLOUR, "Override Colour");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorR, KPC_VEHICLE_COLOUR, "Paint R");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorG, KPC_VEHICLE_COLOUR, "Paint G");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorB, KPC_VEHICLE_COLOUR, "Paint B");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorR, KPC_VEHICLE_COLOUR, "Pearl R");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorG, KPC_VEHICLE_COLOUR, "Pearl G");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfOverridePearlColorB, KPC_VEHICLE_COLOUR, "Pearl B");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mbOverrideCarPalette,  KPC_VEHICLE_COLOUR, "Override Palette");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_miPaletteIndex,        KPC_VEHICLE_COLOUR, "Palette Index");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_miColourIndex,         KPC_VEHICLE_COLOUR, "Colour Index");
     SetRange(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorR, 0.0f, 1.0f);
     SetRange(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorG, 0.0f, 1.0f);
     SetRange(&mpRaceCarEntityModule->DEBUG_mfOverridePaintColorB, 0.0f, 1.0f);
@@ -181,10 +189,10 @@ void RaceCarEntityModuleDebugComponent::OnActivate()
     SetRange(&mpRaceCarEntityModule->DEBUG_miColourIndex,  0, 50);
 
     // ---- damage overrides ----
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mbOverrideDamage,       "Graphics/Vehicles.../Damage...", "Override Damage");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfVehicleScratchAmount, "Graphics/Vehicles.../Damage...", "Scratch Amount");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfVehicleDustAmount,    "Graphics/Vehicles.../Damage...", "Dust Amount");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfVehicleCrumpleAmount, "Graphics/Vehicles.../Damage...", "Crumple Amount");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mbOverrideDamage,       KPC_VEHICLE_DAMAGE, "Override Damage");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfVehicleScratchAmount, KPC_VEHICLE_DAMAGE, "Scratch Amount");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfVehicleDustAmount,    KPC_VEHICLE_DAMAGE, "Dust Amount");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfVehicleCrumpleAmount, KPC_VEHICLE_DAMAGE, "Crumple Amount");
     SetRange(&mpRaceCarEntityModule->DEBUG_mfVehicleScratchAmount, 0.0f, 1.0f);
     SetRange(&mpRaceCarEntityModule->DEBUG_mfVehicleDustAmount,    0.0f, 1.0f);
     SetRange(&mpRaceCarEntityModule->DEBUG_mfVehicleCrumpleAmount, 0.0f, 1.0f);
@@ -193,9 +201,9 @@ void RaceCarEntityModuleDebugComponent::OnActivate()
     SetStep(&mpRaceCarEntityModule->DEBUG_mfVehicleCrumpleAmount, 0.05f);
 
     // ---- self-illumination overrides ----
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationR, "Graphics/Vehicles.../Illumination...", "Brake / High Beam");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationG, "Graphics/Vehicles.../Illumination...", "Driving");
-    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationB, "Graphics/Vehicles.../Illumination...", "Reversing");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationR, KPC_VEHICLE_ILLUMINATION, "Brake / High Beam");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationG, KPC_VEHICLE_ILLUMINATION, "Driving");
+    RegisterVariable(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationB, KPC_VEHICLE_ILLUMINATION, "Reversing");
     SetRange(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationR, 0.0f, 1.0f);
     SetRange(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationG, 0.0f, 1.0f);
     SetRange(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationB, 0.0f, 1.0f);
@@ -204,25 +212,24 @@ void RaceCarEntityModuleDebugComponent::OnActivate()
     SetStep(&mpRaceCarEntityModule->DEBUG_mfSelfIlluminationB, 0.1f);
 
     // ---- wheel count: registered under its absolute path, straight into the variable manager ----
-    u32* lpuWheelsToRender = &giWheelsToRender;
-    GetUI().GetVariableManager().RegisterVariable(lpuWheelsToRender, "Graphics/Vehicles...", "Wheels to Render");
-    SetRange(lpuWheelsToRender, 0u, 4);
+    GetUI().GetVariableManager().RegisterVariable(&giWheelsToRender, "Graphics/Vehicles...", "Wheels to Render");
+    SetRange(&giWheelsToRender, 0u, 4);
 
     // ---- vehicle LODs ----
-    RegisterVariable(&sbUseDynamicLods,    "Graphics/Vehicles.../LODs...", "Use Dynamic LODs");
-    RegisterVariable(&sbUseFixedLods,      "Graphics/Vehicles.../LODs...", "Use Fixed LODs");
-    RegisterVariable(&sbUseAggressiveLods, "Graphics/Vehicles.../LODs...", "Use Aggressive LODs");
-    RegisterVariable(&siFixedVehicleLod,   "Graphics/Vehicles.../LODs...", "Vehicle LOD");
-    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[0],    "Graphics/Vehicles.../LODs...", "Quality LOD 0");
-    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[1],    "Graphics/Vehicles.../LODs...", "Quality LOD 1");
-    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[2],    "Graphics/Vehicles.../LODs...", "Quality LOD 2");
-    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[3],    "Graphics/Vehicles.../LODs...", "Quality LOD 3");
-    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[4],    "Graphics/Vehicles.../LODs...", "Quality LOD 4");
-    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[0], "Graphics/Vehicles.../LODs...", "Aggressive LOD 0");
-    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[1], "Graphics/Vehicles.../LODs...", "Aggressive LOD 1");
-    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[2], "Graphics/Vehicles.../LODs...", "Aggressive LOD 2");
-    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[3], "Graphics/Vehicles.../LODs...", "Aggressive LOD 3");
-    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[4], "Graphics/Vehicles.../LODs...", "Aggressive LOD 4");
+    RegisterVariable(&sbUseDynamicLods,    KPC_VEHICLE_LODS, "Use Dynamic LODs");
+    RegisterVariable(&sbUseFixedLods,      KPC_VEHICLE_LODS, "Use Fixed LODs");
+    RegisterVariable(&sbUseAggressiveLods, KPC_VEHICLE_LODS, "Use Aggressive LODs");
+    RegisterVariable(&siFixedVehicleLod,   KPC_VEHICLE_LODS, "Vehicle LOD");
+    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[0],    KPC_VEHICLE_LODS, "Quality LOD 0");
+    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[1],    KPC_VEHICLE_LODS, "Quality LOD 1");
+    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[2],    KPC_VEHICLE_LODS, "Quality LOD 2");
+    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[3],    KPC_VEHICLE_LODS, "Quality LOD 3");
+    RegisterVariable(&KA_VEHICLE_QUALITY_LOD_DISTANCE[4],    KPC_VEHICLE_LODS, "Quality LOD 4");
+    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[0], KPC_VEHICLE_LODS, "Aggressive LOD 0");
+    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[1], KPC_VEHICLE_LODS, "Aggressive LOD 1");
+    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[2], KPC_VEHICLE_LODS, "Aggressive LOD 2");
+    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[3], KPC_VEHICLE_LODS, "Aggressive LOD 3");
+    RegisterVariable(&KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[4], KPC_VEHICLE_LODS, "Aggressive LOD 4");
     SetRange(&siFixedVehicleLod, 0, 4);
     SetRange(&KA_VEHICLE_QUALITY_LOD_DISTANCE[0], 0.0f, 300.0f);
     SetRange(&KA_VEHICLE_QUALITY_LOD_DISTANCE[1], 0.0f, 300.0f);
@@ -266,43 +273,40 @@ void RaceCarEntityModuleDebugComponent::AirRamAddNew(void* lpData)
 // Debug menu
 // ================================================================================================
 
-void RaceCarEntityModuleDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpRender)
+void RaceCarEntityModuleDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay)
 {
-    const rw::RGBA lWhite(0xFF, 0xFF, 0xFF, 0xFF);
-
     if (mbRenderTailgateCones)
     {
-        RenderTailgateCones(lpRender);
+        RenderTailgateCones(lpDisplay);
     }
 
     // The last place-on-track: its transform, its line test and every intersection it found.
     if (mbRenderLastResetInfo)
     {
-        lpRender->DrawAxis(mLastResetTransform);
-        lpRender->DrawLine(mLastResetLineTestStart, mLastResetLineTestEnd, lWhite);
+        lpDisplay->DrawAxis(mLastResetTransform);
+        lpDisplay->DrawLine(mLastResetLineTestStart, mLastResetLineTestEnd, rw::RGBA(255, 255, 255, 255));
 
-        for (u32 luIntersection = 0; luIntersection < mLastResetLineTestIntersections.GetLength(); ++luIntersection)
+        for (u32 luIndex = 0; luIndex < mLastResetLineTestIntersections.GetLength(); ++luIndex)
         {
-            lpRender->DrawSphere(mLastResetLineTestIntersections.GetItem(luIntersection), 2.0f, lWhite);
+            lpDisplay->DrawSphere(mLastResetLineTestIntersections.GetItem(luIndex), 2.0f, rw::RGBA(255, 255, 255, 255));   // 0x82014984
         }
     }
 
     // The player's reset ring: one sphere at the position row of every recorded transform.
     if (mbRenderPlayerResetPositions)
     {
-        ActiveRaceCar* lpPlayerCar =
-            mpRaceCarEntityModule->GetActiveRaceCar(mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex());
+        const ActiveRaceCar* lpPlayerActiveRaceCar = mpRaceCarEntityModule->GetPlayerActiveRaceCar();
 
-        for (s32 liTransform = 0; liTransform < lpPlayerCar->mPrevTransforms.GetLength(); ++liTransform)
+        for (s32 liPositionIndex = 0; liPositionIndex < lpPlayerActiveRaceCar->mPrevTransforms.GetLength(); ++liPositionIndex)
         {
-            lpRender->DrawSphere(lpPlayerCar->mPrevTransforms[static_cast<u32>(liTransform)].wAxis,
-                                 2.0f, lWhite);
+            Matrix44Affine lTransform = lpPlayerActiveRaceCar->mPrevTransforms[liPositionIndex];
+            lpDisplay->DrawSphere(lTransform.Pos(), 2.0f, rw::RGBA(255, 255, 255, 255));   // 0x82014984
         }
     }
 
     if (mbDrawResetOnWaterHeight)
     {
-        DrawResetOnWaterHeight(lpRender);
+        DrawResetOnWaterHeight(lpDisplay);
     }
 }
 
@@ -340,7 +344,7 @@ void RaceCarEntityModuleDebugComponent::RenderSingleDebugCone(CgsDev::Debug3DImm
 
     for (s32 i = 0; i < liNumSegments; i++)
     {
-        VecFloat lCurrentAngle = lfSegmentAngle * VecFloat(static_cast<f32>(i));
+        VecFloat lCurrentAngle = lfSegmentAngle * static_cast<f32>(i);
         VecFloat lNextAngle    = lCurrentAngle + lfSegmentAngle;
 
         VecFloat lSinAngle  = rw::math::vpu::Sin(lCurrentAngle);
@@ -402,29 +406,28 @@ void RaceCarEntityModuleDebugComponent::Update()
     }
 }
 
-void RaceCarEntityModuleDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
+void RaceCarEntityModuleDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRenderer)
 {
     // One line per active-race-car slot: "<slot>:" then, for an active car,
     // "Damaged: <bool>, <persistent damage>".
     if (mbRenderCarDamageState)
     {
-        for (EActiveRaceCarIndex leIndex = E_ACTIVE_RACE_CAR_INDEX_0; leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leIndex++)
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
         {
-            CgsDev::SimpleStrStream lLine;
-            ActiveRaceCar* lpCar = mpRaceCarEntityModule->GetActiveRaceCar(leIndex);
+            CgsDev::SimpleStrStream lStrStream;
+            const ActiveRaceCar* lpActiveRaceCar = mpRaceCarEntityModule->GetActiveRaceCar(leActiveRaceCarIndex);
 
-            lLine << static_cast<s32>(leIndex) << ":";
+            lStrStream << static_cast<s32>(leActiveRaceCarIndex) << ":";
 
-            if (lpCar->IsActive())
+            if (lpActiveRaceCar->IsActive())
             {
-                const bool lbDamaged = lpCar->GetRenderParams()->IsDamaged();
-                lLine << "Damaged: " << (lbDamaged ? "true" : "false") << ", ";
-                lLine << lpCar->GetGlobalRaceCar()->GetPersistentDamage();
+                lStrStream << "Damaged: " << lpActiveRaceCar->GetRenderParams()->IsDamaged() << ", ";
+                lStrStream << lpActiveRaceCar->GetGlobalRaceCar()->GetPersistentDamage();
             }
 
-            lpRender->DrawText(lLine.GetBuffer(), 100.0f,
-                               static_cast<f32>(leIndex) * 20.0f + 100.0f,
-                               16.0f, rw::RGBA(255, 255, 255, 255));
+            lpRenderer->DrawText(lStrStream.GetBuffer(), 100.0f,
+                                 static_cast<f32>(leActiveRaceCarIndex) * 20.0f + 100.0f,
+                                 16.0f, rw::RGBA(255, 255, 255, 255));
         }
     }
 
@@ -432,70 +435,67 @@ void RaceCarEntityModuleDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender
     // model with its priority, or "Inactive".
     if (mbRenderCarSreamingState)
     {
-        RaceCarStreamer& lrStreamer = mpRaceCarEntityModule->mRaceCarStreamer;
-
-        for (s32 liActiveRaceCar = 0; liActiveRaceCar < RaceCarStreamer::KI_MAX_ACTIVE_RACE_CARS; ++liActiveRaceCar)
+        for (s32 liActiveRaceCarIndex = 0; liActiveRaceCarIndex < RaceCarStreamer::KI_MAX_ACTIVE_RACE_CARS; ++liActiveRaceCarIndex)
         {
-            char lacLine[256];
-            CgsDev::StrStream lLine(lacLine, 256);
+            char lacBuffer[256];
+            CgsDev::StrStream lStrStream(lacBuffer, 256);
 
-            lLine << liActiveRaceCar << ": ";
+            lStrStream << liActiveRaceCarIndex << ": ";
 
-            if (lrStreamer.IsRaceCarActive(liActiveRaceCar))
+            if (mpRaceCarEntityModule->mRaceCarStreamer.IsRaceCarActive(liActiveRaceCarIndex))
             {
-                char lacId[KI_CGSID_STRING_LEN];
-                CgsIDUnCompress(lrStreamer.GetCarModelId(liActiveRaceCar), lacId);
-                lLine << lacId;
+                char lacCarName[KI_CGSID_STRING_LEN];
+                CgsIDUnCompress(mpRaceCarEntityModule->mRaceCarStreamer.GetCarModelId(liActiveRaceCarIndex), lacCarName);
+                lStrStream << lacCarName;
 
-                if (lrStreamer.maxLoadFlags[liActiveRaceCar] & RaceCarStreamer::E_LOADFLAG_UNUSED)
+                if (mpRaceCarEntityModule->mRaceCarStreamer.maxLoadFlags[liActiveRaceCarIndex] & RaceCarStreamer::E_LOADFLAG_UNUSED)
                 {
-                    lLine << ", Unused";
+                    lStrStream << ", Unused";
                 }
 
-                if (lrStreamer.IsRaceCarLoaded(liActiveRaceCar))
+                if (mpRaceCarEntityModule->mRaceCarStreamer.IsRaceCarLoaded(liActiveRaceCarIndex))
                 {
-                    lLine << ", Loaded";
+                    lStrStream << ", Loaded";
                 }
 
-                if (lrStreamer.maDesiredCarIds[liActiveRaceCar] != 0)
+                if (mpRaceCarEntityModule->mRaceCarStreamer.maDesiredCarIds[liActiveRaceCarIndex] != 0)
                 {
-                    CgsIDUnCompress(lrStreamer.maDesiredCarIds[liActiveRaceCar], lacId);
-                    lLine << ", (Desired: " << lacId << ", Priority: ";
-                    lLine << lrStreamer.maDesiredPriorities[liActiveRaceCar] << ")";
+                    CgsIDUnCompress(mpRaceCarEntityModule->mRaceCarStreamer.maDesiredCarIds[liActiveRaceCarIndex], lacCarName);
+                    lStrStream << ", (Desired: " << lacCarName << ", Priority: "
+                               << mpRaceCarEntityModule->mRaceCarStreamer.maDesiredPriorities[liActiveRaceCarIndex] << ")";
                 }
             }
             else
             {
-                lLine << "Inactive";
+                lStrStream << "Inactive";
             }
 
-            lpRender->DrawText(lLine.GetBuffer(), 100.0f,
-                               static_cast<f32>(liActiveRaceCar) * 20.0f + 100.0f,
-                               16.0f, rw::RGBA(255, 255, 255, 255));
+            lpRenderer->DrawText(lStrStream.GetBuffer(), 100.0f,
+                                 static_cast<f32>(liActiveRaceCarIndex) * 20.0f + 100.0f,
+                                 16.0f, rw::RGBA(255, 255, 255, 255));
         }
     }
 
     if (mbShowAverageSpeed)
     {
-        char lacLine[256];
-        CgsDev::StrStream lLine(lacLine, 256);
+        char lacBuffer[256];
+        CgsDev::StrStream lStrStream(lacBuffer, 256);
 
-        lLine << "Average speed: " << static_cast<s32>(mfAverageSpeed * CgsCore::KF_MPS_TO_MPH)   /* 0x822EDAE4: CgsCore's word 0x830180B0 */ << " mph";
+        lStrStream << "Average speed: " << static_cast<s32>(mfAverageSpeed * CgsCore::KF_MPS_TO_MPH)   /* 0x822EDAE4: CgsCore's word 0x830180B0 */ << " mph";
 
-        lpRender->DrawText(lLine.GetBuffer(), 32.0f, 32.0f,
-                           20.0f, rw::RGBA(255, 255, 255, 255));
+        lpRenderer->DrawText(lStrStream.GetBuffer(), 32.0f, 32.0f,
+                             20.0f, rw::RGBA(255, 255, 255, 255));
     }
 
     if (mbShowEngineState)
     {
-        RenderEngineState(lpRender);
+        RenderEngineState(lpRenderer);
     }
 
     if (mbTrafficRelatedData)
     {
-        RenderTrafficRelated(lpRender);
+        RenderTrafficRelated(lpRenderer);
     }
-
 }
 
 // ================================================================================================

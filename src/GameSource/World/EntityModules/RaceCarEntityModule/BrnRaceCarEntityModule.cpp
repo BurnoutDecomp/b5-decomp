@@ -526,12 +526,8 @@ namespace BrnWorld
 // Every draw is the same three instructions -- `ld seed ; srdi hi,32 ; mulld K ; addi 1 ; std`
 // -- which is CgsNumeric::Random::RandomUInt() verbatim (CgsRandom.cpp:52).
 //
-extern CgsNumeric::Random mRandom;
-
-// ARTIST 0x82FAD2B0, seeded by Prepare before the range and colour draws.
-CgsNumeric::Random mRandom;
-
-static const u64 KU_PREPARE_RANDOM_SEED = 0x8FE06DC2ull;
+// DWARF BrnRaceCarEntityModule.cpp:215: a static member of the module.
+CgsNumeric::Random RaceCarEntityModule::mRandom;
 
 // The null CgsID sentinel, spelled exactly as BrnRaceCar.cpp does (a "spawn/reset" record
 // carries 0 for "no car" / "derive the wheel set" / "no rival").
@@ -1746,10 +1742,10 @@ bool RaceCarEntityModule::Prepare( RaceCarEntityModuleIO::OutputBuffer_Prepare* 
 
         mBoostManager.Prepare();
         mNearMissManager.Prepare();
-        mAirTimeManager.Construct();
-        mTrafficCheckManager.Construct();
+        mAirTimeManager.Prepare();
+        mTrafficCheckManager.Prepare();
         mPowerParkingManager.Prepare();
-        mCrashPlayManager.mCrashPlayDebugComponent.Register();
+        mCrashPlayManager.Prepare();
         mRandom.Construct();
         mBoostDebugComponent.Register();
         mRCEntityModuleDebugComponent.Register();
@@ -1795,13 +1791,13 @@ bool RaceCarEntityModule::Prepare( RaceCarEntityModuleIO::OutputBuffer_Prepare* 
         mDeterministicRandom.Construct();
         mNonDeterministicRandom.Construct();
 
-        mfCurrentTailgateDuration = 0.0f;
         mfRandomBoostTime = -1.0f;
         mbRandomBoostOn = false;
+        mfCurrentTailgateDuration = 0.0f;
         mbSendStreamingComplete = false;
-        miPendingRequestCount = 0;
         mbWaitingForStreaming = false;
         mbOnlineModeJustFinished = false;
+        miPendingRequestCount = 0;
         mCameraTransform.SetIdentity();
         meActivePaybackType = BrnNetwork::E_PAYBACK_TYPE_COUNT;
         meActivePaybackAggressor = E_ACTIVE_RACE_CAR_INDEX_INVALID;

@@ -44,6 +44,16 @@ struct InAirEvent : public CgsModule::Event
 // ARTIST's baked __FILE__ for the three asserts below (0x822F8CB0 .. 0x822F8F0C, lines 139 / 140 / 220).
 #define CGS_ARTIST_UNITY_BRNAIRTIMEMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/RaceCarEntityModule/AirTime/BrnAirTimeManager.cpp"
 
+    // DWARF BrnAirTimeManager.cpp:62. RaceCarEntityModule::Prepare expands it (ARTIST 0x82304030..0x8230403C).
+    bool AirTimeManager::Prepare()
+    {
+        mfTotalAirTime     = 0.0f;
+        mfPreviousAirTime  = 0.0f;
+        meState            = E_AIR_STATE_NONE;
+        mfTimeSinceLastAir = 0.0f;
+        return true;
+    }
+
     // The four stores RaceCarEntityModule::Release makes on the manager's seat (module +0x180D8):
     // meState = NONE (3), then the three timers to 0.0f. ARTIST 0x822BD450..0x822BD464 stores +0xC,
     // +8, meState (+0), +4: the source order that makes the XDK schedule the stores that way.

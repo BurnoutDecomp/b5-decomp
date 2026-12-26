@@ -63,15 +63,6 @@ const u32 gaCoronaVertexProgram[] =
 rw::Resource gsVertexDescriptorResource;
 rw::Resource gsPixelProgramResource;
 rw::Resource gsVertexProgramResource;
-
-struct CoronaVertex
-{
-    f32 position[4];
-    f32 direction[3];
-    f32 corner[4];
-    renderengine::RGBA8 colour;
-};
-CGS_STATIC_ASSERT((sizeof(CoronaVertex) == 48), "ARTIST corona vertex stride");
 }
 
 namespace renderengine
@@ -145,50 +136,4 @@ void CoronaRenderer::Release(rw::IResourceAllocator& lrAllocator)
     lrAllocator.DoFree(gsPixelProgramResource);
 }
 
-template <class Device>
-void CoronaRenderer::Dispatch(const BatchParameters& parameters, CoronaBuffer* buffer)
-{
-    Device::SetState((parameters.muFlags & BatchParameters::FLAG_OCCLUSION_ZTEST)
-                            ? s_enabledZTestState : s_disabledZTestState);
-    u32 luMaxVertices = (renderengine::Device::GetSecondaryRingBufferSizeForReconstruction() >> 2) / 48;
-    if (luMaxVertices > 0xffff) luMaxVertices = 0xffff;
-    const u32 luMaxCoronas = luMaxVertices >> 2;
-    u32 luLeft = parameters.muNumCoronas;
-    const Corona* lpCorona = buffer->GetCoronas();
-    Device::SetVertexDescriptor(s_vertexDescriptor);
-    Device::FlushVertexProgramState();
-    D3DDevice* const lpDevice = gpD3DDevice;
-    while (luLeft)
-    {
-        const u32 luCount = luLeft <= luMaxCoronas ? luLeft : luMaxCoronas;
-        if (192 * luCount > 0x80000) D3DDevice_InsertFence(lpDevice);
-        CoronaVertex* lpVertex = static_cast<CoronaVertex*>(D3DDevice_BeginVertices(lpDevice, D3DPT_QUADLIST, 4 * luCount, 48));
-        for (u32 i = 0; i < luCount; ++i, ++lpCorona)
-        {
-            const f32 x = lpCorona->mvSize.mV.x;
-            const f32 y = lpCorona->mvSize.mV.y;
-            const Vector2* const lpUV = s_atlasUVs + (lpCorona->miTextureID << 2);
-            const f32 afX[4] = {-x, x, x, -x};
-            const f32 afY[4] = {y, y, -y, -y};
-            for (u32 j = 0; j < 4; ++j, ++lpVertex)
-            {
-                lpVertex->position[0] = lpCorona->mvPosition.GetX().GetFloat();
-                lpVertex->position[1] = lpCorona->mvPosition.GetY().GetFloat();
-                lpVertex->position[2] = lpCorona->mvPosition.GetZ().GetFloat();
-                lpVertex->position[3] = lpCorona->mfDistance;
-                lpVertex->direction[0] = lpCorona->mvDirection.GetX().GetFloat();
-                lpVertex->direction[1] = lpCorona->mvDirection.GetY().GetFloat();
-                lpVertex->direction[2] = lpCorona->mvDirection.GetZ().GetFloat();
-                lpVertex->corner[0] = lpUV[j].mV.x;
-                lpVertex->corner[1] = lpUV[j].mV.y;
-                lpVertex->corner[2] = afX[j];
-                lpVertex->corner[3] = afY[j];
-                lpVertex->colour = lpCorona->muColour;
-            }
-        }
-        D3DDevice_EndVertices(lpDevice);
-        luLeft -= luCount;
-    }
-}
-template void CoronaRenderer::Dispatch<shadow::Device>(const BatchParameters& parameters, CoronaBuffer* buffer);
 }

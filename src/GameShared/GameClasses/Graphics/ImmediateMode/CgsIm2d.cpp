@@ -99,10 +99,8 @@ void Im2d::PushBoostBarColours(Vector3 lOuterColour, Vector3 lInnerColour)
     {
         renderengine::Device::BeginShaderStates(maBoostBarOuterColours[luShaderIndex], lShaderStateIterator);
         lShaderStateIterator.Write(Vector4(lOuterColour));
-        ++lShaderStateIterator.m_dest;
         renderengine::Device::BeginShaderStates(maBoostBarInnerColours[luShaderIndex], lShaderStateIterator);
         lShaderStateIterator.Write(Vector4(lInnerColour));
-        ++lShaderStateIterator.m_dest;
     }
 }
 

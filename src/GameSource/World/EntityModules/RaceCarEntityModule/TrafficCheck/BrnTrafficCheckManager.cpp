@@ -42,6 +42,14 @@ namespace BrnWorld
         mfTimeSinceLastCheck = KF_TIME_MAX_TIME_BETWEEN_CHECKS;
     }
 
+    // DWARF cpp:55. RaceCarEntityModule::Prepare expands it (ARTIST 0x82304040 / 0x82304044).
+    bool TrafficCheckManager::Prepare()
+    {
+        miCurrentCheckChain  = 0;
+        mfTimeSinceLastCheck = KF_TIME_MAX_TIME_BETWEEN_CHECKS;
+        return true;
+    }
+
     // The two stores RaceCarEntityModule::Release makes on the manager's seat (module +0x180E8):
     // the chain to 0 and the dry-spell timer to the 6.0f cap (the value BrnTrafficCheckManager.cpp
     // names KF_TIME_MAX_TIME_BETWEEN_CHECKS), so a fresh session starts with no chain running.

@@ -1288,6 +1288,7 @@ private:
     bool DEBUG_mbOverrideCarPalette;
     s32 DEBUG_miPaletteIndex;
     s32 DEBUG_miColourIndex;
+    static CgsNumeric::Random mRandom;              // ARTIST 0x82FAD2B0 (.bss)
     EActiveRaceCarIndex maActiveRaceCarForPlayerScoringIndex[BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT];
     bool mbSetRaceCarEliminated;
     EActiveRaceCarIndex mCarToCrashActiveIndex;

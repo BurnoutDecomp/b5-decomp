@@ -17,19 +17,20 @@ void ParticleRenderJob::RenderSimpleParticles(ParticleRenderJobData* lpData)
 {
     // ARTIST reads the crash flag, the particle arrays, the time and the white level once, before the first build
     // (0x8291DEB0..0x8291DEC0), and keeps them for both.
+    BrnParticle::Native::SimpleParticleBatchArray& lrSimpleParticleBatchArray = lpData->mSimpleParticleBatchArray;
     const bool lbIsCrash = lpData->mbIsCrash;
     BrnParticle::Native::BrnSimpleParticleArray* const lpaSimpleParticleArrays =
         const_cast<BrnParticle::Native::BrnSimpleParticleArray*>(lpData->mpaSimpleParticleArrays);
     const f32 lfCurrentTime = lpData->mfCurrentTime;
     const f32 lfWhiteLevel  = lpData->mfWhiteLevel;
 
-    lpData->mSimpleParticleBatchArray.Clear();
+    lrSimpleParticleBatchArray.Clear();
     BrnParticle::Native::SimpleParticleVertexBufferBuilder::BuildDispatchData(
-        &lpData->mDestinationVertexBuffer, lpData->mSimpleParticleBatchArray, lpaSimpleParticleArrays, kPreLionTypes, 10,
+        &lpData->mDestinationVertexBuffer, lrSimpleParticleBatchArray, lpaSimpleParticleArrays, kPreLionTypes, 10,
         lfCurrentTime, lpData->mCamera, lfWhiteLevel, lbIsCrash);
-    lpData->mSimpleParticleBatchArray.SetPreLionCount();
+    lrSimpleParticleBatchArray.SetPreLionCount();
     BrnParticle::Native::SimpleParticleVertexBufferBuilder::BuildDispatchData(
-        &lpData->mDestinationVertexBuffer, lpData->mSimpleParticleBatchArray, lpaSimpleParticleArrays, kPostLionTypes, 2,
+        &lpData->mDestinationVertexBuffer, lrSimpleParticleBatchArray, lpaSimpleParticleArrays, kPostLionTypes, 2,
         lfCurrentTime, lpData->mCamera, lfWhiteLevel, lbIsCrash);
 }
 

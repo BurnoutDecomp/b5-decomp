@@ -214,6 +214,13 @@ void CrashPlayManager::Construct()
     mbIsInShowtime = false;
 }
 
+// DWARF BrnCrashPlayManager.cpp:149. RaceCarEntityModule::Prepare expands it (ARTIST 0x8230404C..0x82304054).
+bool CrashPlayManager::Prepare()
+{
+    mCrashPlayDebugComponent.Register();
+    return true;
+}
+
 // =================================================================================================
 // Activate  @ 0x822C31A8
 //

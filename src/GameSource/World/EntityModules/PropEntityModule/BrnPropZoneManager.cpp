@@ -1011,12 +1011,11 @@ namespace BrnWorld
             break;
         }
 
-        lpProp->SetIndexOfParts(liPartPoolIndex);
-
         PropPartEntityInstance* lpPart;                                                                  // :874
         s32 liNumParts       = lpTypeData->GetNumberOfParts();                                           // :875
         s32 liFirstPartIndex = liPartPoolIndex;                                                          // :876
         s32 liEndOfParts     = liNumParts + liFirstPartIndex;                                            // :877
+        lpProp->SetIndexOfParts(liPartPoolIndex);
         CGS_ASSERT_AT(liFirstPartIndex != -1, "liFirstPartIndex != -1", CGS_ARTIST_FILE, 956);
 
         for (; liPartPoolIndex < liEndOfParts; ++liPartPoolIndex)                                        // :880

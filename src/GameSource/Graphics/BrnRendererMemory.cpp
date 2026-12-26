@@ -567,10 +567,8 @@ void BrnRendererMemory::BlitComposite(CgsGraphics::Im2d& lIm2d,
     renderengine::FloatShaderStateIterator lShaderStateIterator;                                // DWARF :1398
     renderengine::Device::BeginShaderStates(lUVOffsetsHandle, lShaderStateIterator);
     lShaderStateIterator.Write(lUVOffsets);
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(lUVScaleHandle, lShaderStateIterator);
     lShaderStateIterator.Write(lUVScales);
-    ++lShaderStateIterator.m_dest;
 
     rw::math::vpu::Vector4 lQuincunxOffsets(0.166f, -0.166f, 0.0f, 0.0f);                       // DWARF :1431; 0x820479C8 / 0x820479C4
     rw::math::vpu::Vector4 lTexelSize(1.0f / static_cast<f32>(lpSourceRenderTargetBase->muWidth),

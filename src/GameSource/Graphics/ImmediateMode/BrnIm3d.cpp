@@ -258,35 +258,26 @@ void Im3dSkyDome::SetConstants(Vector3Plus lCameraPositionAndSkyScale,
     renderengine::FloatShaderStateIterator lShaderStateIterator;                            // DWARF BrnIm3d.cpp:153
     renderengine::Device::BeginShaderStates(maStateHandles[0], lShaderStateIterator);
     lShaderStateIterator.Write(Vector4(lCameraPositionAndSkyScale.mV));
-    ++lShaderStateIterator.m_dest;
 
     renderengine::Device::BeginShaderStates(maStateHandles[1], lShaderStateIterator);
     const Vector2 lXZSunDir(lKeyLightDirection.GetX(), lKeyLightDirection.GetZ());          // DWARF :161
     const f32 lfXZLength = rw::math::fpu::Sqrt(static_cast<f32>(rw::math::vpu::Dot(lXZSunDir, lXZSunDir)));  // DWARF :162
     lShaderStateIterator.Write(Vector4(-lKeyLightDirection, lfXZLength));
-    ++lShaderStateIterator.m_dest;
 
     renderengine::Device::BeginShaderStates(maStateHandles[2], lShaderStateIterator);
     lShaderStateIterator.Write(lSky_TopColourDrk);
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(maStateHandles[3], lShaderStateIterator);
     lShaderStateIterator.Write(lSky_HorColourPow);
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(maStateHandles[4], lShaderStateIterator);
     lShaderStateIterator.Write(lSky_SunColourPow);
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(maStateHandles[5], lShaderStateIterator);
     lShaderStateIterator.Write(Vector4(lSky_HorBleedSclPow, 0.0f));
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(maStateHandles[7], lShaderStateIterator);
     lShaderStateIterator.Write(lCloudTextureScaleAndOffsets0);
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(maStateHandles[8], lShaderStateIterator);
     lShaderStateIterator.Write(lFogScattering);
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(maStateHandles[6], lShaderStateIterator);
     lShaderStateIterator.Write(lCloudDomeRanges);
-    ++lShaderStateIterator.m_dest;
 
     {
         const u32 luCloudLayerDensitySampler = maStateHandles[9].mu8RegisterIndex;          // DWARF :196
@@ -300,16 +291,12 @@ void Im3dSkyDome::SetConstants(Vector3Plus lCameraPositionAndSkyScale,
 
     renderengine::Device::BeginShaderStates(maStateHandles[11], lShaderStateIterator);
     lShaderStateIterator.Write(lCloudDarkColour0);
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(maStateHandles[12], lShaderStateIterator);
     lShaderStateIterator.Write(lCloudLiteColour0);
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(maStateHandles[13], lShaderStateIterator);
     lShaderStateIterator.Write(lCloudLayerDensity);
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(maStateHandles[14], lShaderStateIterator);
     lShaderStateIterator.Write(lCloudLayerInvFeather);
-    ++lShaderStateIterator.m_dest;
     renderengine::Device::BeginShaderStates(maStateHandles[15], lShaderStateIterator);
     lShaderStateIterator.Write(lCloudLayerAlpha);
 }

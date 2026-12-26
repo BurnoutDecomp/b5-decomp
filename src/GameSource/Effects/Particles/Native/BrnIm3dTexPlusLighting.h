@@ -67,7 +67,6 @@ namespace BrnGraphics
             for (; lpRow != lpEnd; ++lpRow)
             {
                 lShaderStateIterator.Write(*lpRow);
-                ++lShaderStateIterator.m_dest;
             }
         }
 

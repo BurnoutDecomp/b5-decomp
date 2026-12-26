@@ -47,8 +47,9 @@ const f32 BrnWorld::NearMissManager::KF_NEAR_MISS_CHAIN_TIME = 5.0f;
 // cleared. The call site does not test the result.
 bool BrnWorld::NearMissManager::Prepare()
 {
-    mTrafficNearMissData.Prepare();
-    mRaceCarNearMissData.Prepare();
+    // Text and lines from the PS3 build (BrnNearMissManager.cpp:54 / :55); ARTIST folds both tests away, Prepare being true.
+    CGS_ASSERT_AT(mTrafficNearMissData.Prepare(), "mTrafficNearMissData.Prepare()", CGS_ARTIST_FILE, 54);
+    CGS_ASSERT_AT(mRaceCarNearMissData.Prepare(), "mRaceCarNearMissData.Prepare()", CGS_ARTIST_FILE, 55);
     mfSpeed               = 0.0f;
     mfNearMissTimeout     = 0.0f;
     miNearMissCount       = 0;

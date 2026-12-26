@@ -239,8 +239,8 @@ void BrnCoronaManager::Render(f32 lfWhiteLevel)
         if (lpSubInt->mBufferIterator.GetNumCoronasWritten())
         {
             renderengine::CoronaRenderer::BatchParameters batchParameters;
-            batchParameters.SetNumCoronas(lpSubInt->mBufferIterator.GetNumCoronasWritten());
             batchParameters.SetFlags(renderengine::CoronaRenderer::BatchParameters::FLAG_OCCLUSION_ZTEST);
+            batchParameters.SetNumCoronas(lpSubInt->mBufferIterator.GetNumCoronasWritten());
             renderengine::CoronaRenderer::Dispatch<shadow::Device>(batchParameters, lpSubInt->mpBuffer);
         }
         renderengine::CoronaRenderer::End<shadow::Device>();

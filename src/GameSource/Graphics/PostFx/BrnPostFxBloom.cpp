@@ -353,14 +353,11 @@ void BrnPostFxBloom::PrepareDownSampleBuffer(rw::graphics::postfx::RenderTarget*
         lOffset_02_03.Set(-lFullInvWidth, lFullInvHeight, lFullInvWidth, lFullInvHeight);
         renderengine::Device::BeginShaderStates(mBloomDSVertexVariableHandleUvOffset_00_01, lIterator);
         lIterator.Write(lOffset_00_01);
-        ++lIterator.m_dest;
         renderengine::Device::BeginShaderStates(mBloomDSVertexVariableHandleUvOffset_02_03, lIterator);
         lIterator.Write(lOffset_02_03);
-        ++lIterator.m_dest;
         lVector.Set(0.333333f / mfWhiteLevel, 0.333333f / mfWhiteLevel, 0.333333f / mfWhiteLevel, 0.0f);
         renderengine::Device::BeginShaderStates(mBloomDSPixelVariableHandleDot, lIterator);
         lIterator.Write(lVector);
-        ++lIterator.m_dest;
         lVector.Set(mfThreshold, (1.0f / lfNumTaps) / (1.0f - mfThreshold), 0.0f, 0.0f);
         renderengine::Device::BeginShaderStates(mBloomDSPixelVariableHandleThresholdScale, lIterator);
         lIterator.Write(lVector);
@@ -408,7 +405,6 @@ void BrnPostFxBloom::Generate1PassBlurredBloomBuffer(rw::graphics::postfx::Rende
         lOffset_02_03.Set(-lFullInvWidth, lFullInvHeight, lFullInvWidth, lFullInvHeight);
         renderengine::Device::BeginShaderStates(mBloomDSVertexVariableHandleUvOffset_00_01, lIterator);
         lIterator.Write(lOffset_00_01);
-        ++lIterator.m_dest;
         renderengine::Device::BeginShaderStates(mBloomDSVertexVariableHandleUvOffset_02_03, lIterator);
         lIterator.Write(lOffset_02_03);
     }
@@ -483,7 +479,6 @@ void BrnPostFxBloom::Generate2PassBlurredBloomBuffer(rw::graphics::postfx::Rende
             lafFiveWeightsFromNine[3]);
         renderengine::Device::BeginShaderStates(mBloomBlurOldPixelVariableHandleTapWeights_0_to_3, lIterator);
         lIterator.Write(lVector);
-        ++lIterator.m_dest;
         lVector.Set(lafFiveWeightsFromNine[4], 0.0f, 0.0f, 0.0f);
         renderengine::Device::BeginShaderStates(mBloomBlurOldPixelVariableHandleTapWeights_4, lIterator);
         lIterator.Write(lVector);
@@ -501,10 +496,8 @@ void BrnPostFxBloom::Generate2PassBlurredBloomBuffer(rw::graphics::postfx::Rende
         lOffset_04_05.Set(lfFullInvWidth * lafFiveOffsetsFromNine[4], 0.0f, 0.0f, 0.0f);
         renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_00_01, lIterator);
         lIterator.Write(lOffset_00_01);
-        ++lIterator.m_dest;
         renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_02_03, lIterator);
         lIterator.Write(lOffset_02_03);
-        ++lIterator.m_dest;
         renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_04_05, lIterator);
         lIterator.Write(lOffset_04_05);
 
@@ -542,10 +535,8 @@ void BrnPostFxBloom::Generate2PassBlurredBloomBuffer(rw::graphics::postfx::Rende
         lOffset_04_05.Set(0.0f, lfFullInvHeight * lafFiveOffsetsFromNine[4], 0.0f, 0.0f);
         renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_00_01, lIterator);
         lIterator.Write(lOffset_00_01);
-        ++lIterator.m_dest;
         renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_02_03, lIterator);
         lIterator.Write(lOffset_02_03);
-        ++lIterator.m_dest;
         renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_04_05, lIterator);
         lIterator.Write(lOffset_04_05);
 

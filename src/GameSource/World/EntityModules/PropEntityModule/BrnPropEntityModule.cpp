@@ -2958,7 +2958,8 @@ static void _AssertRenderLayout()
             // Only a race car can smash a prop.
             if ( lContact.mEntityIdB.GetOwner() == E_ENTITYTYPE_RACECAR )                                // :1769
             {
-                PropEntityID lPropEntityId( lContact.mEntityIdA );                                       // :1771
+                PropEntityID lPropEntityId;                                                             // :1771
+                lPropEntityId = lContact.mEntityIdA;
                 if ( !lPropEntityId.IsPart() )                                                           // :1777
                 {
                     PropEntityInstance* lpInstance = mZoneManager.GetProp( lPropEntityId );              // :1784

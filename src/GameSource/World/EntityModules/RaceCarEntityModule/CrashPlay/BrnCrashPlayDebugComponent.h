@@ -174,6 +174,7 @@ namespace BrnWorld
         // IsPlayerInShowtimeOnGround/OnShowtimeStart/OnShowtimeEnd) are deliberately NOT declared
         // here -- declaring them would mint call sites to bodies no TU can define.
         void Construct();   // DWARF BrnCrashPlayManager.h:58 -- inlined by ARTIST, see the .cpp
+        bool Prepare();     // DWARF BrnCrashPlayManager.h:62 -- inlined by RaceCarEntityModule::Prepare
         void Activate(ActiveRaceCar* lpPlayerActiveRaceCar, f32 lfInitialBoostPercentage);
         void Update(const Matrix44Affine& lCameraTransform,
                     f32 lfSimTimerTimeStep,

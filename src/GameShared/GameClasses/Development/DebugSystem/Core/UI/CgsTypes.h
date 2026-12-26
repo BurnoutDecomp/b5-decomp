@@ -91,18 +91,28 @@ namespace CgsDev
             Type   meType;
             UValue mValue;
 
-            Variant();
-            Variant(const Variant& lrOther);
-            Variant(f32 lfValue);
-            Variant(s32 liValue);
-            Variant(u32 luValue);
-            Variant(bool lbValue);
-            Variant(f32* lpfValue);
-            Variant(s32* lpiValue);
-            Variant(u32* lpuValue);
-            Variant(bool* lpbValue);
-            Variant(const StringList* lpStringList);
-            Variant(UValue::VariableCallbackFunction lpfCallback);
+            // Header-inline: ARTIST keeps no copy of any of these constructors, and RaceCarEntityModuleDebugComponent::OnActivate
+            // expands the pointer form (type 7 and the address, 0x822C2CD0..0x822C2CD8).
+            Variant() : meType(E_TYPE_NONE) {}   // 0x8281B21C sets the tag in each pool element
+            Variant(const Variant& lrOther) { Copy(lrOther); }
+            Variant(f32 lfValue)    { meType = E_TYPE_FLOAT;      mValue.mfFloat   = lfValue; }
+            Variant(s32 liValue)    { meType = E_TYPE_INT32;      mValue.miInt32   = liValue; }
+            Variant(u32 luValue)    { meType = E_TYPE_UINT32;     mValue.muUInt32  = luValue; }
+            Variant(bool lbValue)   { meType = E_TYPE_BOOL;       mValue.mbBool    = lbValue; }
+            Variant(f32* lpfValue)  { meType = E_TYPE_PTR_FLOAT;  mValue.mpfFloat  = lpfValue; }
+            Variant(s32* lpiValue)  { meType = E_TYPE_PTR_INT32;  mValue.mpiInt32  = lpiValue; }
+            Variant(u32* lpuValue)  { meType = E_TYPE_PTR_UINT32; mValue.mpuUInt32 = lpuValue; }
+            Variant(bool* lpbValue) { meType = E_TYPE_PTR_BOOL;   mValue.mpbBool   = lpbValue; }
+            Variant(const StringList* lpStringList)
+            {
+                meType = E_TYPE_UI_STRINGLISTINT32;
+                mValue.mpInt32StringList = lpStringList;
+            }
+            Variant(UValue::VariableCallbackFunction lpfCallback)
+            {
+                meType = E_TYPE_UI_VARIABLECALLBACK;
+                mValue.mpVariableCallbackFunction = lpfCallback;
+            }
 
             void Copy(const Variant& lrOther);
             void Clear();

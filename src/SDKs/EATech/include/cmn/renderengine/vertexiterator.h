@@ -42,6 +42,24 @@ namespace renderengine
         static u32 GetStride() { return sizeof(DT1) + sizeof(DT2) + sizeof(DT3); }
     };
 
+    // The four-element form of the same header (DWARF VertexIterator4). ARTIST 0x823FAA00 is the corona renderer's
+    // Write<Vector4, Vector3, Vector4, RGBA8>.
+    template<class DT1, class DT2, class DT3, class DT4>
+    class VertexIterator4 : public VertexIteratorBaseClass
+    {
+    public:
+        template<class ST1, class ST2, class ST3, class ST4>
+        void Write(const ST1& val1, const ST2& val2, const ST3& val3, const ST4& val4)
+        {
+            reinterpret_cast<VertexIterator<DT1>*>(this)->Write<ST1>(val1);
+            reinterpret_cast<VertexIterator<DT2>*>(this)->Write<ST2>(val2);
+            reinterpret_cast<VertexIterator<DT3>*>(this)->Write<ST3>(val3);
+            reinterpret_cast<VertexIterator<DT4>*>(this)->Write<ST4>(val4);
+        }
+
+        static u32 GetStride() { return sizeof(DT1) + sizeof(DT2) + sizeof(DT3) + sizeof(DT4); }
+    };
+
     // DWARF cmn/renderengine/vertexiterator.h:687: walks one element of a locked vertex buffer by the stream stride its
     // descriptor stores. ARTIST has no copy of its own: CgsGraphics::OcclusionCullManager::Construct expands it at
     // 0x827F2274..0x827F22B0, the only use.

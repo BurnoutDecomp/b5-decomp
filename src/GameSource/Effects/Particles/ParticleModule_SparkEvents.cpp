@@ -653,10 +653,10 @@ namespace BrnParticle
                 Vector4 lvSpawnAngles;
 
                 lvSpawnOffset.Set(
-                    mRandom.RandomFloat(-lpEvent->mvEmitterHalfExtents.GetX(), lpEvent->mvEmitterHalfExtents.GetX()),
-                    mRandom.RandomFloat(-lpEvent->mvEmitterHalfExtents.GetY(), lpEvent->mvEmitterHalfExtents.GetY()),
-                    mRandom.RandomFloat(-lpEvent->mvEmitterHalfExtents.GetZ(), lpEvent->mvEmitterHalfExtents.GetZ()));
-                lvSpawnPosition = lvSpawnOffset + lpEvent->mSpawnPosition;
+                    mRandom.RandomFloat((-lpEvent->mvEmitterHalfExtents.GetX()).GetFloat(), lpEvent->mvEmitterHalfExtents.GetX()),
+                    mRandom.RandomFloat((-lpEvent->mvEmitterHalfExtents.GetY()).GetFloat(), lpEvent->mvEmitterHalfExtents.GetY()),
+                    mRandom.RandomFloat((-lpEvent->mvEmitterHalfExtents.GetZ()).GetFloat(), lpEvent->mvEmitterHalfExtents.GetZ()));
+                lvSpawnPosition = lpEvent->mSpawnPosition + lvSpawnOffset;
 
                 if (mRandom.RandomFloat() < lpEvent->mDebrisParams.Burst_CameraDirectedBurstProbability())
                 {
