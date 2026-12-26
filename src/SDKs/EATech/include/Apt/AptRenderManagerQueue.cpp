@@ -25,7 +25,7 @@
 // The render-manager-queue spin lock (X360 global unk_8324E6E4). One lock guards
 // every Add/Clean mutation of the head/tail list; defined here as the single
 // shared instance (mirrors DogmaAllocator.cpp's per-free-list locks).
-EA::Thread::AtomicInt32 gAptTargetShutdownGuard;   // unk_8324E6E4, PS3's name
+EA::Thread::AtomicInt32 gAptTargetShutdownGuard(0);   // unk_8324E6E4, PS3's name
 
 __forceinline static void LockAptTargetShutdownGuard()
 {

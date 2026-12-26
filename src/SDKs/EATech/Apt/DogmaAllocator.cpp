@@ -140,9 +140,9 @@ static inline size_t DogmaBucketCount(size_t nMaxSizeAllocation)
 }
 
 // The reservation locks of the free lists by size, the pool list and the outside allocations.
-static EA::Thread::AtomicUint32 gDogmaPoolFreeListLock;     // unk_8324E758
-static EA::Thread::AtomicUint32 gDogmaPoolCarveLock;        // unk_8324E8EC
-static EA::Thread::AtomicUint32 gDogmaOutsideAllocLock;     // unk_8324E720
+static EA::Thread::AtomicInt32 gDogmaLockFreeList(0);     // unk_8324E758
+static EA::Thread::AtomicInt32 gDogmaLockPoolList(0);        // unk_8324E8EC
+static EA::Thread::AtomicInt32 gDogmaLockOutsideList(0);     // unk_8324E720
 
 // ---------------------------------------------------------------------------
 // operator new / delete @ scalar deleting destructor (0x82ADD1D8) backing.
@@ -266,7 +266,7 @@ __forceinline void* DOGMA_PoolManager::ConsumeFreeBlockBySize(size_t nSize)
 {
     void* pFree;
 
-    while (!gDogmaPoolFreeListLock.SetValueConditional(1, 0)) {}
+    while (!gDogmaLockFreeList.SetValueConditional(1, 0)) {}
     uintptr_t* pItem = mpaFirstFreeBySize[nSize / sizeof(uintptr_t)];
     if (pItem == 0)
     {
@@ -278,20 +278,20 @@ __forceinline void* DOGMA_PoolManager::ConsumeFreeBlockBySize(size_t nSize)
         mpaFirstFreeBySize[nSize / sizeof(uintptr_t)] = reinterpret_cast<uintptr_t*>(pItem[mnOffsetToStoreNext]);
         --mnItemsFreed;
     }
-    gDogmaPoolFreeListLock.SetValue(0);
+    gDogmaLockFreeList.SetValue(0);
     return pFree;
 }
 
 // Expanded at every use (0x82AE1430); no copy exists.
 __forceinline void DOGMA_PoolManager::AddFreeBlockBySize(void* pNowFree, size_t nSize)
 {
-    while (!gDogmaPoolFreeListLock.SetValueConditional(1, 0)) {}
+    while (!gDogmaLockFreeList.SetValueConditional(1, 0)) {}
     ++mnItemsFreed;
     static_cast<uintptr_t**>(pNowFree)[mnOffsetToStoreNext] = mpaFirstFreeBySize[nSize / sizeof(uintptr_t)];
     if (mbStoreFreeBlockSize)
         static_cast<uintptr_t*>(pNowFree)[mnOffsetToStoreSize] = nSize;
     mpaFirstFreeBySize[nSize / sizeof(uintptr_t)] = static_cast<uintptr_t*>(pNowFree);
-    gDogmaPoolFreeListLock.SetValue(0);
+    gDogmaLockFreeList.SetValue(0);
 }
 
 // ---------------------------------------------------------------------------
@@ -312,12 +312,12 @@ void* DOGMA_PoolManager::Allocate(size_t nAllocatedSize)
             gAptFuncs.pfnMemAlloc(nAllocatedSize + OutsideAllocationT::GetStructOverHead()));
         pNode->pPrev = 0;
 
-        while (!gDogmaOutsideAllocLock.SetValueConditional(1, 0)) {}
+        while (!gDogmaLockOutsideList.SetValueConditional(1, 0)) {}
         pNode->pNext = mpFirstOutSideAllocation;
         if (pNode->pNext)
             pNode->pNext->pPrev = pNode;
         mpFirstOutSideAllocation = pNode;
-        gDogmaOutsideAllocLock.SetValue(0);
+        gDogmaLockOutsideList.SetValue(0);
 
         return pNode->GetReturnedPointer();
     }
@@ -327,14 +327,14 @@ void* DOGMA_PoolManager::Allocate(size_t nAllocatedSize)
         return pResult;
 
     // Carve the block from the first pool with room for it.
-    while (!gDogmaPoolCarveLock.SetValueConditional(1, 0)) {}
+    while (!gDogmaLockPoolList.SetValueConditional(1, 0)) {}
     DOGMA_MemPool* pPool = mpFirstPool;
     do
     {
         if (pPool->CanFitBytes(nSize))
         {
             pResult = pPool->ConsumeBytes(nSize);
-            gDogmaPoolCarveLock.SetValue(0);
+            gDogmaLockPoolList.SetValue(0);
             return pResult;
         }
         pPool = pPool->GetNextPool();
@@ -346,7 +346,7 @@ void* DOGMA_PoolManager::Allocate(size_t nAllocatedSize)
     pNewPool->SetupPool(mpFirstPool, mnOverflowPoolSize);
     pResult = pNewPool->ConsumeBytes(nSize);
     mpFirstPool = pNewPool;
-    gDogmaPoolCarveLock.SetValue(0);
+    gDogmaLockPoolList.SetValue(0);
     return pResult;
 }
 
@@ -369,7 +369,7 @@ bool DOGMA_PoolManager::Deallocate(void* pNowFree, size_t nAllocatedSize)
         {
             nFreeSize = nAllocatedSize + OutsideAllocationT::GetStructOverHead();
 
-            while (!gDogmaOutsideAllocLock.SetValueConditional(1, 0)) {}
+            while (!gDogmaLockOutsideList.SetValueConditional(1, 0)) {}
             pNowFree = OutsideAllocationT::GetStructPointerFromReturnedPointer(pNowFree);
             OutsideAllocationT* pNode = static_cast<OutsideAllocationT*>(pNowFree);
             if (pNode->pNext)
@@ -378,7 +378,7 @@ bool DOGMA_PoolManager::Deallocate(void* pNowFree, size_t nAllocatedSize)
                 pNode->pPrev->pNext = pNode->pNext;
             if (mpFirstOutSideAllocation == pNode)
                 mpFirstOutSideAllocation = pNode->pNext;
-            gDogmaOutsideAllocLock.SetValue(0);
+            gDogmaLockOutsideList.SetValue(0);
 
         }
         gAptFuncs.pfnMemFreeSize(pNowFree, nFreeSize);
@@ -395,7 +395,7 @@ bool DOGMA_PoolManager::Deallocate(void* pNowFree, size_t nAllocatedSize)
 // ---------------------------------------------------------------------------
 size_t DOGMA_PoolManager::GetTotalBytesUsed()
 {
-    while (!gDogmaPoolCarveLock.SetValueConditional(1, 0)) {}
+    while (!gDogmaLockPoolList.SetValueConditional(1, 0)) {}
     size_t nTotal = 0;
     DOGMA_MemPool* pPool = mpFirstPool;
     do
@@ -404,7 +404,7 @@ size_t DOGMA_PoolManager::GetTotalBytesUsed()
         pPool = pPool->GetNextPool();
     }
     while (pPool);
-    gDogmaPoolCarveLock.SetValue(0);
+    gDogmaLockPoolList.SetValue(0);
     return nTotal;
 }
 

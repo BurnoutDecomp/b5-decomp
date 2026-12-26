@@ -6,10 +6,7 @@
 // pair with the index error of a full encode and caching the pairs it has already tried. The
 // search effort is set by liQuality (5, 10, 20, 25, 30, 50, 60, 70 and 100 are the steps).
 //
-// [PC platform layer] byte order. The codec reads and writes pixels and blocks as big-endian
-// words and half-words. Every such access goes through LoadU32/StoreU32/LoadU16 below, so the
-// bytes it produces are the bytes the console produces from the same input bytes. The
-// arithmetic between the accesses is the console's, in 32-bit unsigned registers.
+// Pixels and blocks are read and written as native big-endian words (ARTIST: `lwz` at 0x82AD0BE4, 0x82AD128C).
 
 #include "GameShared/Jobs/DXTCompress/DXTCompressAlgorithmFast.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/pixelformat.h"
@@ -18,21 +15,6 @@
 
 namespace
 {
-    // ---- [PC platform layer] big-endian memory access ----
-    inline u32 LoadU32(const u8* lpBytes)
-    {
-        return (static_cast<u32>(lpBytes[0]) << 24) | (static_cast<u32>(lpBytes[1]) << 16) |
-               (static_cast<u32>(lpBytes[2]) << 8) | static_cast<u32>(lpBytes[3]);
-    }
-
-    inline void StoreU32(u8* lpBytes, u32 luValue)
-    {
-        lpBytes[0] = static_cast<u8>(luValue >> 24);
-        lpBytes[1] = static_cast<u8>(luValue >> 16);
-        lpBytes[2] = static_cast<u8>(luValue >> 8);
-        lpBytes[3] = static_cast<u8>(luValue);
-    }
-
     // Source formats fdxt accepts.
     const s32 KI_FORMAT_A1R5G5B5 = static_cast<s32>(renderengine::PIXELFORMAT_A1R5G5B5);
     const s32 KI_FORMAT_YUY2     = static_cast<s32>(renderengine::PIXELFORMAT_G8B8);   // the camera's packed 4:2:2 plane
@@ -79,9 +61,13 @@ namespace
         }
         else
         {
-            const u32 luRG = (((((luEntry0 >> 16) & 0xFF) + ((luEntry1 >> 16) & 0xFF)) << 15) & 0xFFFF0000u)
-                           | ((((luEntry0 >> 8) & 0xFF) + ((luEntry1 >> 8) & 0xFF)) << 7);
-            lpuPalette[2] = (luRG & 0xFFFFFF00u) | (((luEntry0 & 0xFF) + (luEntry1 & 0xFF)) >> 1) | 0xFF000000u;
+            const u32 luR0E = (luEntry0 >> 16) & 0xFF;
+            const u32 luG0E = (luEntry0 >> 8) & 0xFF;
+            const u32 luB0E = luEntry0 & 0xFF;
+            const u32 luR1E = (luEntry1 >> 16) & 0xFF;
+            const u32 luG1E = (luEntry1 >> 8) & 0xFF;
+            const u32 luB1E = luEntry1 & 0xFF;
+            lpuPalette[2] = ((0xFFFF0000u | ((((luR0E + luR1E) / 2) & 0xFF) << 8) | ((luG0E + luG1E) / 2)) << 8) | ((luB0E + luB1E) / 2);
             lpuPalette[3] = 0;
         }
     }
@@ -151,6 +137,15 @@ namespace
         return luBest;
     }
 
+    // Squared RGB distance between a colour and a palette entry. ARTIST expands the four uses below and keeps no copy; the name is ours.
+    inline u32 ColourDistanceRGB(s32 liR, s32 liG, s32 liB, u32 luEntry)
+    {
+        const s32 liDR = liR - static_cast<s32>((luEntry >> 16) & 0xFF);
+        const s32 liDG = liG - static_cast<s32>((luEntry >> 8) & 0xFF);
+        const s32 liDB = liB - static_cast<s32>(luEntry & 0xFF);
+        return static_cast<u32>(liDG * liDG) + static_cast<u32>(liDB * liDB) + static_cast<u32>(liDR * liDR);
+    }
+
     // The squared RGB distance to the nearest palette entry.
     u32 GetClosestColourErrorRGB(u32 luColour, const u32* lpuPalette)
     {
@@ -158,21 +153,19 @@ namespace
         const s32 liG = static_cast<s32>((luColour >> 8) & 0xFF);
         const s32 liB = static_cast<s32>(luColour & 0xFF);
 
-        u32 luBest = 0;
-        for (s32 liEntry = 0; liEntry < 4; ++liEntry)
+        u32 luBest = ColourDistanceRGB(liR, liG, liB, lpuPalette[0]);
+        const u32 luDistance1 = ColourDistanceRGB(liR, liG, liB, lpuPalette[1]);
+        if (luDistance1 < luBest)
         {
-            const u32 luEntry = lpuPalette[liEntry];
-            const s32 liDR = liR - static_cast<s32>((luEntry >> 16) & 0xFF);
-            const s32 liDG = liG - static_cast<s32>((luEntry >> 8) & 0xFF);
-            const s32 liDB = liB - static_cast<s32>(luEntry & 0xFF);
-            const u32 luDistance = static_cast<u32>(liDG * liDG) + static_cast<u32>(liDB * liDB) +
-                                   static_cast<u32>(liDR * liDR);
-            if (liEntry == 0 || luDistance < luBest)
-            {
-                luBest = luDistance;
-            }
+            luBest = luDistance1;
         }
-        return luBest;
+        const u32 luDistance2 = ColourDistanceRGB(liR, liG, liB, lpuPalette[2]);
+        if (luDistance2 < luBest)
+        {
+            luBest = luDistance2;
+        }
+        const u32 luDistance3 = ColourDistanceRGB(liR, liG, liB, lpuPalette[3]);
+        return (luDistance3 < luBest) ? luDistance3 : luBest;
     }
 
     // The helpers of this file are unnamed in ARTIST and no build with symbols has the file: their names are ours.
@@ -403,7 +396,7 @@ namespace
     // ARTIST 0x82AD09A0. Score an endpoint pair against the sixteen packed pixels: the summed squared RGB error of
     // every pixel's nearest palette entry, abandoned once it passes luLimit. A pair already in
     // the cache scores KU_WORST_ERROR; a new pair is added while the cache has room.
-    u32 EvaluateEndpoints(u32* lpuCache, const u8* lpPixels, u32 luColour0, u32 luColour1, u32 luLimit)
+    u32 EvaluateEndpoints(u32* lpuCache, const u32* lpuPixels, u32 luColour0, u32 luColour1, u32 luLimit)
     {
         const u32 luKey = (luColour0 << 16) | luColour1;
         if (IsPairCached(lpuCache, luKey))
@@ -421,17 +414,17 @@ namespace
         BuildColourPalette(luColour0, luColour1, lauPalette);
 
         u32 luError = 0;
-        const u8* lpPixel = lpPixels;
+        const u32* lpuPixel = lpuPixels;
         for (s32 liRow = 0; liRow < 4; ++liRow)
         {
             for (s32 liColumn = 0; liColumn < 4; ++liColumn)
             {
-                luError += GetClosestColourErrorRGB(LoadU32(lpPixel), lauPalette);
+                luError += GetClosestColourErrorRGB(*lpuPixel, lauPalette);
                 if (luError > luLimit)
                 {
                     return luError;
                 }
-                lpPixel += 4;
+                ++lpuPixel;
             }
         }
         return luError;
@@ -440,22 +433,19 @@ namespace
     // The red-only score of a pair of 5-bit red levels: each level is passed in the blue field
     // of a 5:6:5 colour, so the palette's blue channel carries the expanded red, and it is
     // measured against the pixels' red byte.
-    u32 EvaluateRedEndpoints(const u8* lpPixels, u32 luColour0, u32 luColour1)
+    u32 EvaluateRedEndpoints(const u32* lpuPixels, u32 luColour0, u32 luColour1)
     {
         u32 lauPalette[4];
         BuildColourPalette(luColour0, luColour1, lauPalette);
 
-        const s32 laiLevel[4] = { static_cast<s32>(lauPalette[0] & 0xFF), static_cast<s32>(lauPalette[1] & 0xFF),
-                                  static_cast<s32>(lauPalette[2] & 0xFF), static_cast<s32>(lauPalette[3] & 0xFF) };
-
         u32 luError = 0;
         for (s32 liPixel = 0; liPixel < 16; ++liPixel)
         {
-            const s32 liRed = lpPixels[liPixel * 4 + 1];
+            const s32 liRed = static_cast<s32>((lpuPixels[liPixel] >> 16) & 0xFF);
             u32 luBest = KU_WORST_ERROR;
             for (s32 liEntry = 0; liEntry < 4; ++liEntry)
             {
-                const s32 liDelta = liRed - laiLevel[liEntry];
+                const s32 liDelta = liRed - static_cast<s32>(lauPalette[liEntry] & 0xFF);
                 const u32 luDistance = static_cast<u32>(liDelta * liDelta);
                 if (luDistance < luBest)
                 {
@@ -468,30 +458,22 @@ namespace
     }
 
     // The red+blue score of a pair of (red << 11 | blue) colours.
-    u32 EvaluateRedBlueEndpoints(const u8* lpPixels, u32 luColour0, u32 luColour1)
+    u32 EvaluateRedBlueEndpoints(const u32* lpuPixels, u32 luColour0, u32 luColour1)
     {
         u32 lauPalette[4];
         BuildColourPalette(luColour0, luColour1, lauPalette);
 
-        s32 laiRed[4];
-        s32 laiBlue[4];
-        for (s32 liEntry = 0; liEntry < 4; ++liEntry)
-        {
-            laiRed[liEntry]  = static_cast<s32>((lauPalette[liEntry] >> 16) & 0xFF);
-            laiBlue[liEntry] = static_cast<s32>(lauPalette[liEntry] & 0xFF);
-        }
-
         u32 luError = 0;
         for (s32 liPixel = 0; liPixel < 16; ++liPixel)
         {
-            const u32 luPixel = LoadU32(lpPixels + liPixel * 4);
+            const u32 luPixel = lpuPixels[liPixel];
             const s32 liBlue = static_cast<s32>(luPixel & 0xFF);
             const s32 liRed  = static_cast<s32>((luPixel >> 16) & 0xFF);
             u32 luBest = KU_WORST_ERROR;
             for (s32 liEntry = 0; liEntry < 4; ++liEntry)
             {
-                const s32 liDB = liBlue - laiBlue[liEntry];
-                const s32 liDR = liRed - laiRed[liEntry];
+                const s32 liDB = liBlue - static_cast<s32>(lauPalette[liEntry] & 0xFF);
+                const s32 liDR = liRed - static_cast<s32>((lauPalette[liEntry] >> 16) & 0xFF);
                 const u32 luDistance = static_cast<u32>(liDR * liDR) + static_cast<u32>(liDB * liDB);
                 if (luDistance < luBest)
                 {
@@ -504,41 +486,51 @@ namespace
     }
 
     // Write the colour block: both endpoints as little-endian half-words, then a byte of 2-bit
-    // palette indices per row. Returns the summed error. With no alpha block (luAlphaMode 0)
+    // palette indices per row. Returns the summed error. With no alpha block (liAlphaMode 0)
     // the alpha channel takes part in the index choice, so transparent pixels pick the
     // transparent-black entry of a three-colour block.
     u32 EncodeColourBlock(const u8* lpBlock, s32 liPitch, u8* lpDst, u32 luColour0, u32 luColour1,
-                          u32 luAlphaMode)
+                          s32 liAlphaMode)
     {
         u32 lauPalette[4];
         BuildColourPalette(luColour0, luColour1, lauPalette);
 
-        lpDst[0] = static_cast<u8>(luColour0);
-        lpDst[1] = static_cast<u8>(luColour0 >> 8);
-        lpDst[2] = static_cast<u8>(luColour1);
-        lpDst[3] = static_cast<u8>(luColour1 >> 8);
+        StoreU16(lpDst, luColour0);
+        StoreU16(lpDst + 2, luColour1);
 
         u32 luError = 0;
         const u8* lpPixel = lpBlock;
-        for (s32 liRow = 0; liRow < 4; ++liRow)
+        if (liAlphaMode == 0)
         {
-            u32 luIndices = 0;
-            for (s32 liShift = 0; liShift < 8; liShift += 2)
+            for (s32 liRow = 0; liRow < 4; ++liRow)
             {
-                s32 liIndex = 0;
-                if (luAlphaMode == 0)
+                u32 luIndices = 0;
+                for (s32 liShift = 0; liShift < 8; liShift += 2)
                 {
-                    luError += FindClosestColourARGB(LoadU32(lpPixel), &liIndex, lauPalette);
+                    s32 liIndex = 0;
+                    luError += FindClosestColourARGB(*reinterpret_cast<const u32*>(lpPixel), &liIndex, lauPalette);
+                    luIndices |= static_cast<u32>(liIndex) << liShift;
+                    lpPixel += 4;
                 }
-                else
-                {
-                    luError += FindClosestColourRGB(LoadU32(lpPixel), &liIndex, lauPalette);
-                }
-                luIndices |= static_cast<u32>(liIndex) << liShift;
-                lpPixel += 4;
+                lpDst[4 + liRow] = static_cast<u8>(luIndices);
+                lpPixel += liPitch - 16;
             }
-            lpDst[4 + liRow] = static_cast<u8>(luIndices);
-            lpPixel += liPitch - 16;
+        }
+        else
+        {
+            for (s32 liRow = 0; liRow < 4; ++liRow)
+            {
+                u32 luIndices = 0;
+                for (s32 liShift = 0; liShift < 8; liShift += 2)
+                {
+                    s32 liIndex = 0;
+                    luError += FindClosestColourRGB(*reinterpret_cast<const u32*>(lpPixel), &liIndex, lauPalette);
+                    luIndices |= static_cast<u32>(liIndex) << liShift;
+                    lpPixel += 4;
+                }
+                lpDst[4 + liRow] = static_cast<u8>(luIndices);
+                lpPixel += liPitch - 16;
+            }
         }
         return luError;
     }
@@ -553,13 +545,13 @@ namespace
         u8 lauMax[4] = { 0, 0, 0, 0 };
 
         // The block repacked as sixteen consecutive pixels.
-        u8 lauPixels[16 * 4];
+        u32 lauPixels[16];
 
         // Endpoint pairs already scored: [0] = count, then up to 256 keys.
         u32 lauCache[1 + 256];
 
         const u8* lpRow = lpBlock;
-        u8* lpPacked = lauPixels;
+        u8* lpPacked = reinterpret_cast<u8*>(lauPixels);
         for (s32 liRow = 0; liRow < 4; ++liRow)
         {
             for (s32 liPixel = 0; liPixel < 4; ++liPixel)
@@ -599,8 +591,8 @@ namespace
             luGoodEnough = 0;
         }
 
-        const u32 luMaxColour = ToColour565(LoadU32(lauMax));
-        const u32 luMinColour = ToColour565(LoadU32(lauMin));
+        const u32 luMaxColour = ToColour565(*reinterpret_cast<const u32*>(lauMax));
+        const u32 luMinColour = ToColour565(*reinterpret_cast<const u32*>(lauMin));
 
         u32 luBest    = KU_WORST_ERROR;
         u32 luColour0 = luMaxColour;
@@ -631,10 +623,10 @@ namespace
                 {
                     for (s32 liFirst = 0; liFirst < 16; ++liFirst)
                     {
-                        const u32 luFirst = ToColour565(LoadU32(lauPixels + liFirst * 4));
+                        const u32 luFirst = ToColour565(lauPixels[liFirst]);
                         for (s32 liSecond = 0; liSecond < 16; ++liSecond)
                         {
-                            const u32 luSecond = ToColour565(LoadU32(lauPixels + liSecond * 4));
+                            const u32 luSecond = ToColour565(lauPixels[liSecond]);
                             if (luFirst > luSecond)
                             {
                                 const u32 luError = EvaluateEndpoints(lauCache, lauPixels, luFirst, luSecond, luBest);
@@ -907,8 +899,8 @@ namespace
     {
         for (s32 liWord = 0; liWord < 2; ++liWord)
         {
-            const u32 luWord = LoadU32(lpBlock + liWord * 4);
-            StoreU32(lpBlock + liWord * 4, ((luWord >> 8) & 0xFFFF00FFu) | ((luWord << 8) & 0xFF00FFFFu));
+            u32& lruWord = reinterpret_cast<u32*>(lpBlock)[liWord];
+            lruWord = ((lruWord >> 8) & 0xFFFF00FFu) | ((lruWord << 8) & 0xFF00FFFFu);
         }
     }
 }

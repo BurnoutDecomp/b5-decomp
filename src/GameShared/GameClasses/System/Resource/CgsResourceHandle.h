@@ -19,6 +19,10 @@ namespace CgsResource
         void* mpResourceMemory;
         Entry* mpSourceEntry;
 
+        // DWARF h:55 / h:58.
+        ResourceHandle() {}
+        ResourceHandle(SmallResource* lpResource, Entry* lpSourceEntry) { Construct(lpResource, lpSourceEntry); }
+
         // CgsResourceHandle.h:93 (DWARF). The resource's identity hash, read from the
         // source pool entry. Out-of-line in the X360 ARTIST build (@0x828D8438); declared
         // here, defined in CgsResourceHandle.cpp.
@@ -72,9 +76,9 @@ namespace CgsResource
         }
     };
 
-    // The null handle sentinel (X360 .data qword @0x82FB3688, initial value {NULL, NULL} --
-    // read from the decrypted XEX). Defined in CgsResourceHandle.cpp.
-    extern const ResourceHandle NULLResourceHandle;
+    // The null handle. DWARF defines it here, so every unit has its own copy (0x83011A50, 0x830393E0); the unoptimised soup tester
+    // job keeps its initialiser, 0x82C71050 (CRT slot 0x82CD3244).
+    const ResourceHandle NULLResourceHandle(0, 0);
 
     // ========================================================================
     // CgsResource::SafeResourceHandle<ResourceType> — a typed wrapper over a

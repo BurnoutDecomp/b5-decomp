@@ -66,6 +66,7 @@
 // triangles of a Triangle4: single-sided, the line parameter limited to the segment.
 // =================================================================================================
 
+#define CGS_RESOURCE_PTR_SETS_THIS   // ARTIST 0x82C71CE8, see CgsResourcePtr.h
 #include "GameShared/Jobs/ContactGenerator/ContactGeneratorJob.h"
 
 #include "GameShared/Jobs/CgsJobAssertBuffer.h"

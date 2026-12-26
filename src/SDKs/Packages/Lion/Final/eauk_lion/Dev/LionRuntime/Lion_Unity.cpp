@@ -21,6 +21,7 @@
 #include "include/LionBlockAlloc.cpp"
 #include "include/LionChunkManager.cpp"
 #include "include/LionConvert.cpp"
+#include "include/LionFog.cpp"
 #include "include/LionFX.cpp"
 #include "include/LionParticleEffect.cpp"
 #include "include/LionParticleEffectManager.cpp"

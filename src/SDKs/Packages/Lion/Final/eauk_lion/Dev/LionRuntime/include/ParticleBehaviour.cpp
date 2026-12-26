@@ -19,6 +19,7 @@
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleBehaviour.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionCommon.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"   // its four constants run just before kvEpsilon (CRT slots 0x82CD3104..0x82CD3110)
 #include "GameSource/Effects/BrnEffectsUtils.h"   // BrnEffects::Utils::ConvertLionColourToVector / ConvertVectorToLionColour
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT at ARTIST locations
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleWaveForm.h"

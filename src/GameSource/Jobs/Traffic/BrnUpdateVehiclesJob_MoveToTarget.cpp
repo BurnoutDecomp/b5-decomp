@@ -7,7 +7,13 @@
 // KF_ constant a lane of the vectors Initialise @0x82919AD0 fills.
 
 #include "GameShared/Jobs/CgsJobAssert.h"   // first: the headers below assert in the job form
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficParam.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficRaceCarCache.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.h"
 #include "GameSource/Jobs/Traffic/BrnUpdateVehiclesJob.h"
+#include "SharedClasses/Traffic/BrnTrafficHull.h"
+#include "SharedClasses/Traffic/BrnTrafficSection.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "rw/math/vpu/matrix44affine_operation.h"

@@ -37,6 +37,7 @@
 // ============================================================================
 
 #include "GameShared/Jobs/CgsJobAssert.h"   // first: the headers below assert in the job form
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON, the only start-up constant of ARTIST's object (CRT slot 0x82CD3B78)
 #include "GameSource/Effects/Particles/Native/BrnSimpleParticleArray.h"
 #include "GameSource/Effects/Particles/Native/ShadedRotatingRenderMethod.h"
 #include "GameSource/Effects/Particles/Native/BrnNativeParticleVertex.h"

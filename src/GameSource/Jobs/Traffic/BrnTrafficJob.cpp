@@ -6,9 +6,6 @@
 #include "SDKs/EATech/eajobs/job_scheduler.h"                 // EA::Jobs::JobScheduler::AddJobs
 #include "SDKs/EATech/eajobs/job_types.h"                     // EA::Jobs::JOB_ENVIRONMENT_LOCAL
 #include "GameShared/GameClasses/System/CgsHardwareInit.h"
-#include "GameShared/GameClasses/Development/CgsStrStream.h"
-#include "GameShared/Jobs/CgsJobAssertBuffer.h"
-#include "SDKs/EATech/eathread/BrnEAThreadX360.h"
 
 #include <cstring>   // std::memcpy (models the X360 memcpy intrinsic)
 #include <cstdlib>
@@ -39,36 +36,7 @@ namespace
                   "TrafficJobData must own the entire submitted 256-byte slot");
 }
 
-// X360 unk_831B9C80.
-TrafficJob gaTrafficJobs[KU_MAX_TRAFFIC_JOB_WORKERS];
-
-CGS_STATIC_ASSERT((sizeof(TrafficJob) == 0x500), "ARTIST traffic worker stride");
-CGS_STATIC_ASSERT((offsetof(TrafficJob, mUpdateVehiclesJob) == 0x80), "ARTIST update worker offset");
-CGS_STATIC_ASSERT((offsetof(TrafficJob, mau8Workspace) == 0x300), "ARTIST worker workspace offset");
-
 } // namespace BrnTraffic
-
-// ARTIST 0x829172E0. Global scope: the export name carries no namespace (see BrnTrafficJob.h).
-void TrafficJobEntry(EA::Jobs::Param, EA::Jobs::Param lJobData,
-                     EA::Jobs::Param, EA::Jobs::Param)
-{
-    const u64 luThreadId = static_cast<u64>(reinterpret_cast<uintptr_t>(EA::Thread::GetThreadId()));
-    const u64 luWorkerIndex = (luThreadId - 0xF8000088ull) >> 2;
-    if (luWorkerIndex >= BrnTraffic::KU_MAX_TRAFFIC_JOB_WORKERS)
-    {
-        CgsDev::StrStream lMessage(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
-        const EA::Thread::ThreadId lReportedThreadId = EA::Thread::GetThreadId();
-        lMessage << "SPU Id out of range: " << static_cast<u64>(reinterpret_cast<uintptr_t>(lReportedThreadId)) << "\n";
-        const char* lpcSource =
-            "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameSource\\Jobs\\Traffic\\Traffic.cpp";
-        CgsDev::Assert::PrintStringed(lpcSource, 0, 57, lMessage.GetBuffer());
-        CGS_JOB_ASSERT_BREAK();
-        CgsDev::Assert::PrintStringed(lpcSource, 0, 57, lMessage.GetBuffer());
-        CGS_JOB_ASSERT_BREAK();
-    }
-    BrnTraffic::gaTrafficJobs[static_cast<u32>(luWorkerIndex)].Execute(
-        static_cast<BrnTraffic::JobParams*>(lJobData.mpValue));
-}
 
 namespace BrnTraffic
 {
@@ -123,49 +91,6 @@ void TrafficJobStub::Execute(JobParams* lpParams)
     mbRunningJob = true;
 
     CgsSystem::JobManager()->AddJobs(&mJob, 1);
-}
-
-
-// The worker's own source file, whose assertions take the job form (0x829174D4..0x82917528).
-#define CGS_ARTIST_TRAFFICJOB_CPP_FILE "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameSource\\Jobs\\Traffic\\TrafficJob.cpp"
-
-// X360 @0x829174B0 (TrafficJob.cpp:51 / :69).
-void TrafficJob::Execute(JobParams* lpData)
-{
-    if (!lpData)
-    {
-        CGS_JOB_ASSERT_LOG(CGS_ARTIST_TRAFFICJOB_CPP_FILE, 51, "lpData");
-        CGS_JOB_ASSERT_BREAK();
-        CGS_JOB_ASSERT_LOG(CGS_ARTIST_TRAFFICJOB_CPP_FILE, 51, "lpData");
-        CGS_JOB_ASSERT_BREAK();
-    }
-
-    mpData = lpData;
-
-    if (lpData->meProcess != E_JOBPROCESS_UPDATE_VEHICLES)
-    {
-        CGS_JOB_ASSERT_LOG(CGS_ARTIST_TRAFFICJOB_CPP_FILE, 69, "Invalid job process\n");
-        CGS_JOB_ASSERT_BREAK();
-        CGS_JOB_ASSERT_LOG(CGS_ARTIST_TRAFFICJOB_CPP_FILE, 69, "Invalid job process\n");
-        CGS_JOB_ASSERT_BREAK();
-        return;
-    }
-
-    ExecuteUpdateVehicles(lpData);
-}
-
-// ARTIST 0x82917420, with the workspace passed at 0x82917498.
-void TrafficJob::ExecuteUpdateVehicles(JobParams* lpParams)
-{
-    if (!lpParams)
-    {
-        CGS_JOB_ASSERT_LOG(CGS_ARTIST_TRAFFICJOB_CPP_FILE, 89, "lpParams");
-        CGS_JOB_ASSERT_BREAK();
-        CGS_JOB_ASSERT_LOG(CGS_ARTIST_TRAFFICJOB_CPP_FILE, 89, "lpParams");
-        CGS_JOB_ASSERT_BREAK();
-    }
-
-    mUpdateVehiclesJob.Execute(&lpParams->mUpdateVehicles, mau8Workspace);
 }
 
 }

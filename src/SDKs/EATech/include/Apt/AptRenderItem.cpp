@@ -33,7 +33,7 @@ int AptRenderItem::sItemsAllocated = 0;
 // shutdown latch (X360 byte_8324E56C). The base render-item TU is their home;
 // the subtype TUs (e.g. AptRenderItemCustomControl) declare them extern.
 //
-volatile long gAptRenderTreeRevisionLock = 0;   // X360 unk_8324E7CC
+EA::Thread::AtomicInt32 gRenderItemGuardSpinLock(0);   // X360 unk_8324E7CC
 bool          gbRenderItemShuttingDown   = false; // X360 byte_8324E56C
 
 // Base render hooks -- empty (@0x7E49A8/0x7E499C/0x7E49A4/0x7E49A0). The base

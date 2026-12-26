@@ -31,6 +31,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "eathread/eathread_atomic.h"   // the render tree's spin lock
 #include "SDKs/EATech/include/Apt/AptExport.h"
 #include <cstddef>   // offsetof (_AssertLayout)
 #include <xtl.h>
@@ -265,16 +266,16 @@ void _drawCharacterInstOpti(const AptMatrix* pMatrix, const AptCXForm* pCXForm);
 void _drawCharacterInstAbsoluteOpti(const AptRenderItem* pItem);
 
 // The spin lock around the revision links of the render tree (unk_8324E7CC).
-extern volatile long gAptRenderTreeRevisionLock;
+extern EA::Thread::AtomicInt32 gRenderItemGuardSpinLock;
 
 __forceinline void LockAptRenderTreeRevision()
 {
-    while (static_cast<unsigned long>(_InterlockedCompareExchange(&gAptRenderTreeRevisionLock, 1, 0)) != 0u)
+    while (!gRenderItemGuardSpinLock.SetValueConditional(1, 0))
     {
     }
 }
 
 inline void UnlockAptRenderTreeRevision()
 {
-    _InterlockedExchange(&gAptRenderTreeRevisionLock, 0);
+    gRenderItemGuardSpinLock.SetValue(0);
 }

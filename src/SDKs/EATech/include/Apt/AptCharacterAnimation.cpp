@@ -404,9 +404,9 @@ void AptCharacterAnimation::Unresolve(intptr_t nBase)
                     const EA::Thread::ThreadId lSimThreadId = gAptSimThreadId;
                     if (lSimThreadId == EA::Thread::GetThreadId())
                     {
-                        gAptUnresolveMutex.Lock();
+                        gAptFreeTextureMutex.Lock();
                         gAptDeferredReleaseQueue[gAptDeferredReleaseCount++] = static_cast<AptCharacterImage*>(mpCharacterTable[i])->mTexture;
-                        gAptUnresolveMutex.Unlock();
+                        gAptFreeTextureMutex.Unlock();
                     }
                     else
                     {

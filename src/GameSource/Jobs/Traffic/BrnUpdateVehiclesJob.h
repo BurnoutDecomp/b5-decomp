@@ -40,16 +40,14 @@
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"
 #include "GameSource/Jobs/Traffic/TrafficCommon.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficMiscRuntimeClasses.h"
-#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficParam.h"
-#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
-#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.h"
 #include "SharedClasses/Traffic/BrnTrafficFuzzyEnvelopeSet.h"
-#include "SharedClasses/Traffic/BrnTrafficHull.h"
-#include "SharedClasses/Traffic/BrnTrafficSection.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnTraffic
 {
+
+struct Section;
+struct ParamPlan;
 
 class UpdateVehiclesJob
 {

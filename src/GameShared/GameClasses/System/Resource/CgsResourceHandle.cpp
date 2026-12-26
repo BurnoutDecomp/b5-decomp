@@ -25,8 +25,4 @@ namespace CgsResource
 
         return mpSourceEntry->mID;
     }
-
-    // The null handle sentinel (X360 .data qword @0x82FB3688 == {NULL, NULL}, read from the
-    // decrypted XEX). Compared against by e.g. ColourCalibrationScreen::Update.
-    const ResourceHandle NULLResourceHandle = { 0, 0 };
 }

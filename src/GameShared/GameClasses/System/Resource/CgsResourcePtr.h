@@ -93,6 +93,11 @@ namespace CgsResource
         {
             mpNext = this;
             mpPrev = this;
+#ifdef CGS_RESOURCE_PTR_SETS_THIS
+            // ARTIST keeps this store in its two optimised job units only: the vehicle job (0x82C71ACC) and the contact generator
+            // job (0x82C71D14). The switch's name is ours.
+            mpThis = this;
+#endif
             mHandle.Construct(&mResourceMemory, 0);
         }
         void RemoveFromCurrentList();
@@ -118,7 +123,7 @@ namespace CgsResource
 
 
 
-        BaseResourcePtr* mpThis;       // +1C; untouched by the ARTIST constructor
+        BaseResourcePtr* mpThis;       // +1C; set by the constructor in the job units only (see Reset)
 
         // DWARF :107, set to the start-up thread (ARTIST 0x82C6FA98 -> 0x830EA878).
         static EA::Thread::ThreadId _mUThreadId;

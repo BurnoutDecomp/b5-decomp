@@ -22,6 +22,7 @@
 // ============================================================================
 
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnCollidableBody.h"
+#include "GameSource/World/EntityModules/PropEntityModule/BrnPropZoneManager.h"   // KVF_MIN_DIST_FROM_PLAYER runs just before the table (CRT slot 0x82CD1890; PS3 0x6C2CCC has them in the same order)
 
 namespace BrnPhysics
 {

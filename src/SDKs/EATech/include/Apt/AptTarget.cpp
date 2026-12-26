@@ -204,7 +204,7 @@ static inline bool AptIsRenderThread()
 // dword_8324E57C -- the running count of created target instances (the X360 bumps it
 // in AptCreateTargetInstance). Owned here (the create path is homed here).
 int gAptTargetInstanceCount = 0;   // dword_8324E57C
-EA::Thread::AtomicUint32 gAptTargetInstanceLock;   // unk_8324E7D0
+EA::Thread::AtomicInt32 gAptTargetGuard(0);   // unk_8324E7D0
 
 // ---------------------------------------------------------------------
 // AptCreateTargetInstance @0x82B003B0 -- allocate + construct a new AptTarget context
@@ -218,7 +218,7 @@ EA::Thread::AtomicUint32 gAptTargetInstanceLock;   // unk_8324E7D0
 //
 AptTarget* AptCreateTargetInstance(const AptTargetInitParams* pParams)
 {
-    while (!gAptTargetInstanceLock.SetValueConditional(1, 0)) {}
+    while (!gAptTargetGuard.SetValueConditional(1, 0)) {}
     ++gAptTargetInstanceCount;
 
     AptTarget* pResult = new AptTarget(pParams);
@@ -235,7 +235,7 @@ AptTarget* AptCreateTargetInstance(const AptTargetInitParams* pParams)
         gpAptTargetCurrent = pResult;
     }
 
-    gAptTargetInstanceLock.SetValue(0);
+    gAptTargetGuard.SetValue(0);
     return pResult;
 }
 
@@ -243,16 +243,16 @@ AptTarget* AptCreateTargetInstance(const AptTargetInitParams* pParams)
 // The thread's own slot (GetTarget) is not written here.
 void AptChangeTargetInstance(AptTarget* pTarget)
 {
-    while (!gAptTargetInstanceLock.SetValueConditional(1, 0)) {}
+    while (!gAptTargetGuard.SetValueConditional(1, 0)) {}
     gpAptTarget    = pTarget;
     gpAptTargetTLS = pTarget;
-    gAptTargetInstanceLock.SetValue(0);
+    gAptTargetGuard.SetValue(0);
 }
 
 // AptDestroyTargetInstance @0x82B099E8: take pTarget out of the list and of the current pointers, then destroy it.
 void AptDestroyTargetInstance(AptTarget* pTarget)
 {
-    while (!gAptTargetInstanceLock.SetValueConditional(1, 0)) {}
+    while (!gAptTargetGuard.SetValueConditional(1, 0)) {}
     --gAptTargetInstanceCount;
 
     AptTarget* pNext = pTarget->mpNext;
@@ -270,7 +270,7 @@ void AptDestroyTargetInstance(AptTarget* pTarget)
 
     pTarget->Shutdown();
     gpNonGCPoolManager->Deallocate(pTarget, sizeof(AptTarget));
-    gAptTargetInstanceLock.SetValue(0);
+    gAptTargetGuard.SetValue(0);
 }
 
 // ---------------------------------------------------------------------

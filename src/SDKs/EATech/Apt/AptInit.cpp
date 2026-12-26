@@ -106,6 +106,15 @@ AptInitParmsT gAptInitParms;
 // (gAptRenderThreadId) since AptTarget.cpp and the AptValue release path read it there.
 EA::Thread::ThreadId gAptSimThreadId = EA::Thread::ThreadId();
 
+// The start-up objects of this file, in ARTIST's order (CRT slots 0x82CD3BD8..0x82CD3BF0), under the names the PS3 build gives them
+// in its start-up function (0xF35864).
+EA::Thread::MutexParameters mutexParms(true, 0);         // 0x8324E8D4, initialiser 0x82C73768
+EA::Thread::AtomicInt32 gThreadCheckMutex(0);            // 0x8324E724, 0x82C73780: around the two recorded thread ids
+EA::Thread::AtomicInt32 gGlobalExtensionObjectGuard(0);  // 0x8324E71C, 0x82C737A8
+EA::Thread::Mutex gAptInitShutdownCheckMutex(&mutexParms);  // 0x8324E7E0, 0x82C737D0
+EA::Thread::Mutex gAptFreeTextureMutex(&mutexParms);        // 0x8324E728, 0x82C73810
+EA::Thread::AtomicInt32 gbCommonInitialized(0);          // 0x8324E6E0, 0x82C73850
+
 // ARTIST 0x82F733B0. Shared temporary for bytecode string lookups.
 AptNativeString gstrTempString;
 
@@ -115,10 +124,6 @@ static int gbAptRenderInitDone;   // dword_8324E510
 
 namespace
 {
-    // ---- the once-only init guard (dword_8324E6E0) -------------------------
-    volatile LONG gbAptCommonInitDone = 0;   // dword_8324E6E0
-    EA::Thread::AtomicUint32 gAptThreadIdLock;   // unk_8324E724
-
     // (the deferred-release vector: the ONE off_8324E51C global gpValuesToRelease
     //  lives in AptGlobals.cpp -- declared below, OUTSIDE this anonymous namespace.)
 
@@ -128,7 +133,6 @@ namespace
     // ---- config-derived flag byte (byte_8324E393) --------------------------
     unsigned char gbAptUpdateFlag393 = 0;   // byte_8324E393
 
-    EA::Thread::Mutex gAptUpdateRenderMutex;
 } // namespace
 
 // The shared fixed-size pool handle (off_8324D808). Defined in AptGlobals.cpp.
@@ -204,19 +208,19 @@ void AptAllocatorInitialize(int nGcMain, int nGcOvf, int nDogmaMain, int nDogmaO
 void AptSetRenderThreadID()
 {
     // X360 unk_8324E724 reservation lock protects both recorded thread ids.
-    while (!gAptThreadIdLock.SetValueConditional(1, 0)) {}
+    while (!gThreadCheckMutex.SetValueConditional(1, 0)) {}
     EA::Thread::ThreadId id = EA::Thread::GetThreadId();
     gAptRenderThreadId = id;                    // dword_8324E504 = result
-    gAptThreadIdLock.SetValue(0);
+    gThreadCheckMutex.SetValue(0);
 }
 
 void AptSetSimulationThreadID()
 {
     // ARTIST 0x82AD8F90 calls the zero-argument GetThreadId and stores dword_8324E500.
-    while (!gAptThreadIdLock.SetValueConditional(1, 0)) {}
+    while (!gThreadCheckMutex.SetValueConditional(1, 0)) {}
     EA::Thread::ThreadId id = EA::Thread::GetThreadId();
     gAptSimThreadId = id;
-    gAptThreadIdLock.SetValue(0);
+    gThreadCheckMutex.SetValue(0);
 }
 
 // ARTIST 0x82AE91F0. Initialize the shared animation and string data, then
@@ -230,7 +234,7 @@ static void AptDefaultMemFreeSize(void* pBlock, unsigned int /*nBytes*/)
 
 void AptCommonInitialize(const AptInitParmsT* pConfig)
 {
-    _InterlockedExchange(&gbAptCommonInitDone, 1);
+    gbCommonInitialized.SetValue(1);
     AptAnimationTarget::SetupStaticData(*pConfig);
     EAStringC::MemInitialize(&gAptFuncs);
     StringPool::Initialize(pConfig->iStringPoolSize);
@@ -513,21 +517,21 @@ void AptCommonShutdown()
     StringPool::ClearTemporaryPool();
 
     EAStringC::sAptCallbacks = 0;
-    _InterlockedExchange(&gbAptCommonInitDone, 0);
+    gbCommonInitialized.SetValue(0);
 }
 
 // ===========================================================================
 // ARTIST 0x82AEDE90. Start the render side and allocate the shared release queue.
 void AptRenderInitialize()
 {
-    gAptUpdateRenderMutex.Lock();
-    if (!gbAptCommonInitDone)
+    gAptInitShutdownCheckMutex.Lock();
+    if (!gbCommonInitialized)
         AptCommonInitialize(&gAptInitParms);
 
     AptMath::ClipStackInit(128);
     gbAptRenderInitDone = 1;
     AptSetRenderThreadID();
-    gAptUpdateRenderMutex.Unlock();
+    gAptInitShutdownCheckMutex.Unlock();
 
     gAptDeferredReleaseQueue = static_cast<void**>(
         gpNonGCPoolManager->Allocate(sizeof(void*) * gAptDeferredReleaseCapacity));
@@ -543,14 +547,14 @@ void AptRenderShutdown()
 
     if (gAptDeferredReleaseCount != 0)
     {
-        gAptUnresolveMutex.Lock();
+        gAptFreeTextureMutex.Lock();
         for (unsigned int i = 0; i < gAptDeferredReleaseCount; ++i)
         {
             gAptFuncs.pfnFreeTexture(gAptDeferredReleaseQueue[i]);
             gAptDeferredReleaseQueue[i] = 0;
         }
         gAptDeferredReleaseCount = 0;
-        gAptUnresolveMutex.Unlock();
+        gAptFreeTextureMutex.Unlock();
     }
 
     gpNonGCPoolManager->Deallocate(gAptDeferredReleaseQueue,
@@ -609,7 +613,7 @@ extern AptValueVector* gpAptZombieVector;
 
 void AptUpdateInitialize(const AptInitParmsT* lpInitParms, bool lbCreateTarget)
 {
-    gAptUpdateRenderMutex.Lock();
+    gAptInitShutdownCheckMutex.Lock();
 
     AptSetSimulationThreadID();
 
@@ -632,7 +636,7 @@ void AptUpdateInitialize(const AptInitParmsT* lpInitParms, bool lbCreateTarget)
         gAptFuncs.pfnMemFreeSize = &AptDefaultMemFreeSize;
 
     // if (!dword_8324E6E0) AptCommonInitialize(&unk_82F733B8).
-    if (!gbAptCommonInitDone)
+    if (!gbCommonInitialized)
         AptCommonInitialize(&gAptInitParms);
 
     if (lpParams->iZombieVectorSize)
@@ -664,11 +668,8 @@ void AptUpdateInitialize(const AptInitParmsT* lpInitParms, bool lbCreateTarget)
 
     gbAptUpdateInitDone = 1;   // dword_8324E50C = 1
 
-    gAptUpdateRenderMutex.Unlock();
+    gAptInitShutdownCheckMutex.Unlock();
 }
-
-// ARTIST unk_8324E71C: shared native-global extension-object lock.
-EA::Thread::AtomicUint32 gAptGlobalExtensionLock;
 
 // AptValueShutdown @82AF2BE0: destroy GC references before releasing each pinned
 // singleton. The extension object is protected by the original reservation lock.

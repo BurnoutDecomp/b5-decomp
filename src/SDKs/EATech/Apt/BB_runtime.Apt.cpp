@@ -21,7 +21,6 @@
 // This unit builds the library: its inline functions are exported (AptExport.h).
 #define APT_EXPORT __declspec(dllexport)
 
-#include "DogmaAllocator.cpp"
 // AptKey.cpp comes early: sMethod_getAnalogStickInfo (0x82AF55F0) only gets ARTIST's register order that way.
 #include "../include/Apt/AptKey.cpp"
 #include "AptKeyMembersIndex.cpp"
@@ -150,6 +149,7 @@
 #include "../include/Apt/AptMovieClip.cpp"
 #include "../include/Apt/AptRenderManagerItem.cpp"
 #include "../include/Apt/AptRenderManagerQueue.cpp"
+#include "DogmaAllocator.cpp"   // its three locks are the last start-up objects of the unit (CRT slots 0x82CD3C0C..0x82CD3C14)
 #include "AptValueGCPoolManager.cpp"
 #include "../include/Apt/AptActionDispatch.cpp"
 #include "../include/Apt/AptDefine.cpp"

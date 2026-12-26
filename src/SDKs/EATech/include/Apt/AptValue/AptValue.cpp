@@ -27,7 +27,7 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptRegister.h"
 #include "SDKs/EATech/include/Apt/AptCharacterHelper.h"
 
-#include <xtl.h>   // _InterlockedCompareExchange / _InterlockedExchange
+#include "eathread/eathread_atomic.h"   // EA::Thread::AtomicInt32
 
 // The Apt GC reference-registration callback. The GC value types' RegisterReferences
 // call through it, so the mark walk is inert while it is null. The callback BODY is
@@ -42,19 +42,19 @@ bool AptValue::sbSuspendRefcountDeletions = false;
 // ARTIST 0x8324E75C serializes changes to the packed AptValue flags.
 namespace
 {
-    volatile long gAptGCFlagLock = 0;
+    EA::Thread::AtomicInt32 gAptValueGuard(0);   // start-up initialiser 0x82C71EA8; PS3's name
 
     // ARTIST inlines the native lock and unlock at every flag write (0x82AD7E08–0x82AD82A8).
     __forceinline void LockAptGCFlags()
     {
-        while (static_cast<unsigned long>(_InterlockedCompareExchange(&gAptGCFlagLock, 1, 0)) != 0u)
+        while (!gAptValueGuard.SetValueConditional(1, 0))
         {
         }
     }
 
     __forceinline void UnlockAptGCFlags()
     {
-        _InterlockedExchange(&gAptGCFlagLock, 0);
+        gAptValueGuard.SetValue(0);
     }
 }
 

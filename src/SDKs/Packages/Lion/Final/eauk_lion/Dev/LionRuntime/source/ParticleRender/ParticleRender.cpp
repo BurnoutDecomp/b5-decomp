@@ -20,6 +20,7 @@
 // runtime in this build is compiled knowing its one concrete renderer. (The Vector arm calls a
 // second, different helper directly, which is what proves these are not devirtualised
 // vtable calls: one vtable slot cannot resolve to two different targets.)
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // NULLResourcePtr, just before KV_LION_EMITTER_RADIUS (CRT slot 0x82CD311C)
 #include "GameSource/Effects/Particles/LionParticleRender.h"    // BrnParticle::LionParticleRender
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionFog.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleBehaviour.h"

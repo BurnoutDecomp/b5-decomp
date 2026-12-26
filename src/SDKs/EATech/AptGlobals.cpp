@@ -283,7 +283,6 @@ AptTarget* gpCurrentAptTarget     = 0;   // off_8324E574
 //  object above -- the null void* "view" was a placeholder from before the VM was live.)
 void** gAptDeferredReleaseQueue = 0;  // ARTIST 0x8324E2C8
 unsigned int gAptDeferredReleaseCapacity = 1024;  // ARTIST 0x82F73004
-EA::Thread::Mutex gAptUnresolveMutex;  // ARTIST 0x8324E728
 void* gAptRenderThreadId       = 0;   // dword_8324E504 (EA::Thread::ThreadId == void*)
 
 // The current-target TLS mirror the update/render/unresolve passes publish into and

@@ -11,7 +11,7 @@ AptInteger* AptInteger::spFirstFree = 0;
 
 namespace
 {
-    EA::Thread::AtomicUint32 gAptIntegerFreeListLock;
+    EA::Thread::AtomicInt32 MutexIntegerPool(0);   // ARTIST 0x8324E718, start-up initialiser 0x82C71E80; PS3's name
 }
 
 // Reuse a pooled value without reconstructing its GC registration.
@@ -19,7 +19,7 @@ AptInteger* AptInteger::Create(const int nValue)
 {
     if (spFirstFree)
     {
-        while (!gAptIntegerFreeListLock.SetValueConditional(1, 0)) {}
+        while (!MutexIntegerPool.SetValueConditional(1, 0)) {}
         AptInteger* pValue = spFirstFree;
         if (pValue)
         {
@@ -27,10 +27,10 @@ AptInteger* AptInteger::Create(const int nValue)
             gpValuesToRelease->PushValue(pValue);
             spFirstFree = pValue->mpNextFree;
             pValue->mnValue = nValue;
-            gAptIntegerFreeListLock.SetValue(0);
+            MutexIntegerPool.SetValue(0);
             return pValue;
         }
-        gAptIntegerFreeListLock.SetValue(0);
+        MutexIntegerPool.SetValue(0);
     }
 
     return new AptInteger(nValue);
@@ -38,15 +38,15 @@ AptInteger* AptInteger::Create(const int nValue)
 
 void AptInteger::Destroy()
 {
-    while (!gAptIntegerFreeListLock.SetValueConditional(1, 0)) {}
+    while (!MutexIntegerPool.SetValueConditional(1, 0)) {}
     mpNextFree = spFirstFree;
     spFirstFree = this;
-    gAptIntegerFreeListLock.SetValue(0);
+    MutexIntegerPool.SetValue(0);
 }
 
 void AptInteger::ClearPool()
 {
-    while (!gAptIntegerFreeListLock.SetValueConditional(1, 0)) {}
+    while (!MutexIntegerPool.SetValueConditional(1, 0)) {}
     while (spFirstFree)
     {
         AptInteger* const pNext = spFirstFree->mpNextFree;
@@ -54,5 +54,5 @@ void AptInteger::ClearPool()
         delete spFirstFree;
         spFirstFree = pNext;
     }
-    gAptIntegerFreeListLock.SetValue(0);
+    MutexIntegerPool.SetValue(0);
 }

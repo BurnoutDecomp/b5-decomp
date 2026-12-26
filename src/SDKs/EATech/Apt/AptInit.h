@@ -70,7 +70,7 @@ void AptUpdateInitialize(const AptInitParmsT* lpInitParms, bool lbCreateTarget);
 
 // The render and resource threads share this deferred-release queue.
 namespace EA { namespace Thread { class Mutex; } }
-extern EA::Thread::Mutex gAptUnresolveMutex;
+extern EA::Thread::Mutex gAptFreeTextureMutex;
 extern void** gAptDeferredReleaseQueue;
 extern unsigned int gAptDeferredReleaseCount;
 

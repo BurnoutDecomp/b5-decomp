@@ -1141,6 +1141,10 @@ void DragBehaviour::Process(const cParticleEmitter::ParticleBuildData& lPBData,
 }
 
 // ------------------------------------------------------------------------------------------------
+// ParticleEmitter.cpp:879 (DWARF). ARTIST's start-up initialiser 0x82C70790 (CRT slot 0x82CD3118) divides one by
+// BrnEffects::Utils::K_VECFLOAT_255 (0x82FAC220) into 0x83123760; no function reads it.
+const VecFloat kvfOneOver255 = rw::math::vpu::GetVecFloat_One() / BrnEffects::Utils::K_VECFLOAT_255;
+
 
 // ColourStepsBehaviour::Process  @ 0x8290F9F8   (147 instructions)
 //

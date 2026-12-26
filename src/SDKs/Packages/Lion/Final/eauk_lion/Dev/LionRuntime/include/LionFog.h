@@ -17,6 +17,10 @@ private:
     u32 mPlaneRGBAs[256];
 
 public:
+    // DWARF h:24 / h:30. Empty in ARTIST: the start-up initialiser 0x82C704B0 only registers the destructor (0x82C75830, a blr).
+    cLionFog() {}
+    ~cLionFog() {}
+
     void Enable();
     void Disable();
     u32 IsEnabled() const;

@@ -83,17 +83,17 @@ struct AptGlobal : public AptObject
 extern AptValueWithHash* gpAptNativeGlobals;
 extern AptValueWithHash* gpAptGlobalFallback;
 
-extern EA::Thread::AtomicUint32 gAptGlobalExtensionLock;
+extern EA::Thread::AtomicInt32 gGlobalExtensionObjectGuard;
 
 // The ARTIST entry points inline the XDK reservation operations around the hash.
 __forceinline void AptLockNativeGlobals()
 {
-    while (!gAptGlobalExtensionLock.SetValueConditional(1, 0))
+    while (!gGlobalExtensionObjectGuard.SetValueConditional(1, 0))
     {
     }
 }
 
 __forceinline void AptUnlockNativeGlobals()
 {
-    gAptGlobalExtensionLock.SetValue(0);
+    gGlobalExtensionObjectGuard.SetValue(0);
 }

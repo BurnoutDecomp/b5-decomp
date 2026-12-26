@@ -11,6 +11,7 @@
 // :83/:84, the vehicle constants), BrnTrafficConstants.h (3AD4..3ADC), BrnTrafficTweakConstants.h (3AE0..3B24), Wheel.h (3B28..),
 // the scene-manager, engine and vehicle-physics headers (3B38..3B68), then BrnTrafficVehicle.h (3B6C); the includes below
 // reproduce that order (crtcheck 0x82CD3AC8-0x82CD3B6C).
+#define CGS_RESOURCE_PTR_SETS_THIS   // ARTIST 0x82C71ACC, see CgsResourcePtr.h
 #include "GameShared/Jobs/CgsJobAssert.h"   // first: the headers below assert in the job form
 #define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"   // 0x8208C644
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
@@ -18,7 +19,13 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficParam.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficRaceCarCache.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.h"
 #include "GameSource/Jobs/Traffic/BrnUpdateVehiclesJob.h"
+#include "SharedClasses/Traffic/BrnTrafficHull.h"
+#include "SharedClasses/Traffic/BrnTrafficSection.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficMathsUtils.h"   // GetLineLineIntersectionParamXZ
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 

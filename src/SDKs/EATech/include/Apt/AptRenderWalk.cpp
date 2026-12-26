@@ -430,14 +430,14 @@ static void AptRenderInternal(int nElapsedMs, int nLayerMask)
     // single-threaded PC unresolve releases directly, so the queue is normally empty.
     if (gAptDeferredReleaseCount != 0)
     {
-        gAptUnresolveMutex.Lock();
+        gAptFreeTextureMutex.Lock();
         for (unsigned int liIndex = 0; liIndex < gAptDeferredReleaseCount; ++liIndex)
         {
             gAptFuncs.pfnFreeTexture(gAptDeferredReleaseQueue[liIndex]);
             gAptDeferredReleaseQueue[liIndex] = 0;
         }
         gAptDeferredReleaseCount = 0;
-        gAptUnresolveMutex.Unlock();
+        gAptFreeTextureMutex.Unlock();
     }
 
     // Flush the render-manager teardown queue only when it holds deferred cells (the X360
