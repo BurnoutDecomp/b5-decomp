@@ -4,6 +4,7 @@
 #include "GameSource/Network/Managers/BrnNetworkTeamSelectionManager.h"
 #include "GameSource/Network/BrnNetworkManager.h"          // BrnNetwork::BrnNetworkManager (GetPlayerManager/GetServerInterface/GetActiveRaceCarIndex/GetCurrentFrame)
 #include "GameSource/Network/BrnServerInterface.h"         // BrnNetwork::BrnServerInterface::GetGameComponent
+#include "GameSource/Network/BrnNetworkOutEventTypeDefs.h" // NetworkOutTeamSelectionEvent
 #include "GameSource/Network/BrnNetworkModuleIO.h"         // BrnNetworkModuleIO::OutputBuffer / NetworkEventQueue
 #include "GameShared/GameClasses/Network/Players/CgsPlayerManager.h"   // CgsNetwork::PlayerManager
 #include "GameShared/GameClasses/Network/Players/CgsNetworkPlayer.h"   // CgsNetwork::NetworkPlayer (Register/UnRegisterMessageType)
@@ -404,16 +405,14 @@ namespace BrnNetwork
         case 1:
         {
             // Copy each active-race-car slot's team id into the 32-byte event payload (8 s32 teams).
-            s32 laTeams[KI_MAX_ACTIVE_RACE_CARS];
+            BrnNetworkModuleIO::NetworkOutTeamSelectionEvent lEvent;
             for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0; leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
-                laTeams[leCar] = maActiveRaceCarTeam[leCar].miTeam;
+                lEvent.maePlayerTeam[leCar] = static_cast<BrnGameState::GameStateModuleIO::EPlayerTeam>(maActiveRaceCarTeam[leCar].miTeam);
 
             CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 301);
             CGS_ASSERT_AT(lpOutput->GetNetworkEventQueue() != 0, "lpOutput->GetNetworkEventQueue()", CGS_ARTIST_FILE, 302);
 
-            lpOutput->GetNetworkEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(laTeams),
-                KI_OUTEVENT_TEAM_SELECTION, KI_OUTEVENT_TEAM_SELECTION_SIZE);
+            lpOutput->GetNetworkEventQueue()->AddEvent(lEvent);
 
             meSubState = 2;
 

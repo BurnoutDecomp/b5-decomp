@@ -47,7 +47,7 @@ public:
 
     HUDMessageLogic() : mBufferedCrashingCars(
         CgsContainers::ObjectPool<BufferedCrashingCar, 8, s32>::ModeOwnerNoInitTag())
-    { mActionQueue.MarkUnconstructed(); }
+    {}   // the queue marks itself unconstructed (0x827E3C38)
 
     // ------------------------------------------------------------------------
     // HUD notification (action-queue event) types. The X360 queues each record into the

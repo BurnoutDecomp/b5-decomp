@@ -11,6 +11,7 @@
 #include "GameSource/Network/BrnNetworkModule.h"                        // BrnNetwork::BrnNetworkModule
 #include "GameSource/Network/BrnNetworkManager.h"                       // BrnNetwork::BrnNetworkManager
 #include "GameSource/Network/BrnServerInterface.h"                      // BrnNetwork::BrnServerInterface::GetGameComponent
+#include "GameSource/Network/BrnNetworkOutEventTypeDefs.h"              // NetworkOutInviteFailed, NetworkOutInviteSent
 #include "GameSource/Network/BrnNetworkModuleIO.h"                      // BrnNetworkModuleIO::PostSimulationInputBuffer
 #include "GameSource/Network/BrnNetworkGameParams.h"                    // BrnNetwork::GameParams
 #include "GameSource/Game/X360/BrnSystemHWX360.h"                       // BrnHW::LaunchData
@@ -32,29 +33,11 @@ namespace BrnNetwork
         typedef CgsModule::VariableEventQueue<14000, 16> NetworkEventQueueConcrete;
 
 
-        // ---- network IN-event payloads ----------------------------------------
-        // The cross-title invite-status events DoInvite posts: a single s32 status code carried
-        // as event type 8, size 4. The status values are X360-authoritative immediates:
-        //   1 == already in the session (not host)   -- DoInvite var_E0 = 1
-        //   2 == already in the session, as host      -- DoInvite var_E0 = 2
-        //   3 == invited user is not signed in        -- DoInvite var_E0 = 3
-        struct InviteStatusEvent
-        {
-            s32 miStatus;   // +0x00
-        };
-        const s32 KI_INVITE_STATUS_EVENT_TYPE = 8;
-
+        // Why an invite could not be followed (NetworkOutInviteFailed::meFailReason); DoInvite stores these immediates. DWARF's EInviteFailReason:
+        // 0 SAME_CONSOLE, 1 SAME_GAME, 2 USER_CHANGE_WHEN_PLAYER_IS_HOST; the PS3's 3 (UNKNOWN_GAME) is not what ARTIST reports with 3.
         const s32 KI_INVITE_STATUS_IN_SESSION_NOT_HOST = 1;
         const s32 KI_INVITE_STATUS_IN_SESSION_AS_HOST  = 2;
         const s32 KI_INVITE_STATUS_NOT_SIGNED_IN       = 3;
-
-        // The "buddy list updated" poke ProcessNetworkQueue mirrors for the online/offline/join
-        // event types (8/9/11) -- event type 11, size 1.
-        struct BuddyListUpdatedEvent
-        {
-            u8 muUnused;    // +0x00
-        };
-        const s32 KI_BUDDY_LIST_UPDATED_EVENT_TYPE = 11;
 
         // ---- ProcessNetworkQueue inbound event-type tags (X360 switch immediates) -----------
         // The switch is `(eventType - 8)` over a 6-entry jump table (cases 8..13).
@@ -221,19 +204,15 @@ namespace BrnNetwork
             // Already in the named session: report whether we are the host or not.
             if (lInviteOrJoinParams.mbIsLocalUserChangeNeeded && lpPlayerManager->AmIHost())
             {
-                InviteStatusEvent lEvent;
-                lEvent.miStatus = KI_INVITE_STATUS_IN_SESSION_AS_HOST;
-                GetNetworkModule()->GetNetworkEventQueue()
-                    ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
-                               KI_INVITE_STATUS_EVENT_TYPE, 4);
+                BrnNetworkModuleIO::NetworkOutInviteFailed lEvent;
+                lEvent.meFailReason = KI_INVITE_STATUS_IN_SESSION_AS_HOST;
+                GetNetworkModule()->GetNetworkEventQueue()->AddEvent(lEvent);
             }
             else
             {
-                InviteStatusEvent lEvent;
-                lEvent.miStatus = KI_INVITE_STATUS_IN_SESSION_NOT_HOST;
-                GetNetworkModule()->GetNetworkEventQueue()
-                    ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
-                               KI_INVITE_STATUS_EVENT_TYPE, 4);
+                BrnNetworkModuleIO::NetworkOutInviteFailed lEvent;
+                lEvent.meFailReason = KI_INVITE_STATUS_IN_SESSION_NOT_HOST;
+                GetNetworkModule()->GetNetworkEventQueue()->AddEvent(lEvent);
             }
         }
         else
@@ -242,11 +221,9 @@ namespace BrnNetwork
             {
                 if (!XUserGetSigninState(lInviteOrJoinParams.miUserControllerPort))
                 {
-                    InviteStatusEvent lEvent;
-                    lEvent.miStatus = KI_INVITE_STATUS_NOT_SIGNED_IN;
-                    GetNetworkModule()->GetNetworkEventQueue()
-                        ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
-                                   KI_INVITE_STATUS_EVENT_TYPE, 4);
+                    BrnNetworkModuleIO::NetworkOutInviteFailed lEvent;
+                    lEvent.meFailReason = KI_INVITE_STATUS_NOT_SIGNED_IN;
+                    GetNetworkModule()->GetNetworkEventQueue()->AddEvent(lEvent);
                     return;
                 }
 
@@ -307,10 +284,8 @@ namespace BrnNetwork
             case KI_NETWORK_EVENT_BUDDY_OFFLINE:
             case KI_NETWORK_EVENT_BUDDY_JOIN:
             {
-                BuddyListUpdatedEvent lUpdatedEvent;
-                GetNetworkModule()->GetNetworkEventQueue()
-                    ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lUpdatedEvent),
-                               KI_BUDDY_LIST_UPDATED_EVENT_TYPE, 1);
+                BrnNetworkModuleIO::NetworkOutInviteSent lInviteSentEvent;
+                GetNetworkModule()->GetNetworkEventQueue()->AddEvent(lInviteSentEvent);
                 break;
             }
             default:
@@ -386,11 +361,9 @@ namespace BrnNetwork
             {
                 lbSelfInvite = true;
 
-                InviteStatusEvent lEvent;
-                lEvent.miStatus = 0;
-                GetNetworkModule()->GetNetworkEventQueue()
-                    ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
-                               KI_INVITE_STATUS_EVENT_TYPE, 4);
+                BrnNetworkModuleIO::NetworkOutInviteFailed lEvent;
+                lEvent.meFailReason = 0;
+                GetNetworkModule()->GetNetworkEventQueue()->AddEvent(lEvent);
                 break;
             }
         }

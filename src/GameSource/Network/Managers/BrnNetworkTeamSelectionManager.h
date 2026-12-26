@@ -100,8 +100,6 @@ namespace BrnNetwork
 
         // The wire event id + byte size of the final team table published onto the OutputBuffer's
         // network event queue (X360 ProcessBeforeSimulation: li r5,0x15 == 21 ; li r6,0x20 == 32).
-        static const s32 KI_OUTEVENT_TEAM_SELECTION      = 21;
-        static const s32 KI_OUTEVENT_TEAM_SELECTION_SIZE = 32;
 
         // The substate sentinel UpdateWaitIdle / ProcessBeforeSimulation gate on (Construct seeds
         // meSubState = 2; the do-nothing "idle/done" value).
