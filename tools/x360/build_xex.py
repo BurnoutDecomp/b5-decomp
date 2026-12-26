@@ -120,8 +120,12 @@ LINK_ORDER = ("src/GameSource/", "src/SharedClasses/", "src/GameShared/")
 
 
 def link_order(source):
+    # The worker jobs come after the shared library in ARTIST (0x82915868..0x82BE0340), the game's own among them. They
+    # compile some shared inlines in job form, and the linker keeps the first copy it meets.
+    if "/Jobs/" in source:
+        return len(LINK_ORDER), source
     group = next((i for i, prefix in enumerate(LINK_ORDER) if source.startswith(prefix)), len(LINK_ORDER))
-    return group, source
+    return (group if group < len(LINK_ORDER) else group + 1), source
 
 
 def resolve(path):
