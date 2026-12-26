@@ -747,18 +747,16 @@ namespace BrnGui
 
             // Column 4 -- the mode the host played PREVIOUSLY, this one range-checked;
             // anything outside 10..17 renders the "no previous mode" string.
-            const char* lpacPreviousMode;
             if (mSearchResults.maePreviousGameMode[miFirstRow + liButtonIndex] < KI_GAME_MODE_FIRST ||
                 mSearchResults.maePreviousGameMode[miFirstRow + liButtonIndex] >= KI_GAME_MODE_END)
             {
-                lpacPreviousMode = KAC_NO_PREVIOUS_GAME_MODE_STRING_ID;
+                mTable.SetText(liButtonIndex, KI_COLUMN_PREV_MODE, KAC_NO_PREVIOUS_GAME_MODE_STRING_ID);
             }
             else
             {
-                lpacPreviousMode = KAPC_GAME_MODE_STRING_IDS[
-                    mSearchResults.maePreviousGameMode[miFirstRow + liButtonIndex] - KI_GAME_MODE_FIRST];
+                mTable.SetText(liButtonIndex, KI_COLUMN_PREV_MODE,
+                               KAPC_GAME_MODE_STRING_IDS[mSearchResults.maePreviousGameMode[miFirstRow + liButtonIndex] - KI_GAME_MODE_FIRST]);
             }
-            mTable.SetText(liButtonIndex, KI_COLUMN_PREV_MODE, lpacPreviousMode);
 
             // Column 3 -- "<current>/<max> players", both counts handed to the language
             // manager as INTEGER parameters of one localised string.

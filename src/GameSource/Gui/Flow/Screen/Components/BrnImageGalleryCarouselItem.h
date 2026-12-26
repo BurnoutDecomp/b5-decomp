@@ -31,7 +31,14 @@ namespace BrnGui
         void SetLocked(bool lbLocked)
         {
             mbLocked = lbLocked;
-            mLockIcon.SetState(lbLocked ? "locked" : "unlocked");
+            if (lbLocked)
+            {
+                mLockIcon.SetState("locked");
+            }
+            else
+            {
+                mLockIcon.SetState("unlocked");
+            }
         }
 
         void SetGamertag(const char* lpacGamertag) { mGamertag.SetText(lpacGamertag); }

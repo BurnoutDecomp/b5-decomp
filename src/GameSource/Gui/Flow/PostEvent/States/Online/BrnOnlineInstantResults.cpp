@@ -367,12 +367,12 @@ namespace BrnGui
 
             maTableRowDataSets[luIndex].Clear();
             maTableRowDataSets[luIndex].SetText(0, lacText);
-            maTableRowDataSets[luIndex].SetInteger(0, 0);
-            maTableRowDataSets[luIndex].SetInteger(1, 1);
-            maTableRowDataSets[luIndex].SetInteger(2, 2);
-            maTableRowDataSets[luIndex].SetInteger(3, 3);
-            maTableRowDataSets[luIndex].SetInteger(4, 4);
-            maTableRowDataSets[luIndex].SetInteger(5, 5);
+            maTableRowDataSets[luIndex].SetInteger(1, 0);
+            maTableRowDataSets[luIndex].SetInteger(2, 1);
+            maTableRowDataSets[luIndex].SetInteger(3, 2);
+            maTableRowDataSets[luIndex].SetInteger(4, 3);
+            maTableRowDataSets[luIndex].SetInteger(5, 4);
+            maTableRowDataSets[luIndex].SetInteger(6, 5);
             mTableData.AddRowData(&maTableRowDataSets[luIndex]);
         }
 
@@ -380,13 +380,13 @@ namespace BrnGui
                          maTableRowComponentTypes, 8, 6, 0, 0xFFFFFFFFull);
         mTable.SetWrapped(false);
         mTable.SetEnableShowingAnim(true);
-        mfTableHadDataDuration = 0.0f;
-        mfUpdateTimer = 0.0f;
         miItemsLoaded = 0;
-        mbLeaveNextUpdate = false;
+        mfUpdateTimer = 0.0f;
+        mfTableHadDataDuration = 0.0f;
         meCurrentGameMode = BrnGameState::GameStateModuleIO::E_MODE_NONE;
         mbPlayerCanLeave = false;
         mbAbortDueToDisconnects = false;
+        mbLeaveNextUpdate = false;
         mbCachedDisconnectEvent = false;
         for (liIndex = 0; liIndex < 8; ++liIndex)
             mabDirty[liIndex] = false;
@@ -1427,8 +1427,7 @@ namespace BrnGui
         else if (meCurrentState >= E_ONLINE_INSTANT_RESULTS_UPDATING)
         {
             mPointsColumnHeading.SetText("");
-            const GuiEventOnlinePostEvent::Record* lpWinner = GetOnlinePlayerFromTablePosition(0);
-            const s32 liTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(static_cast<EActiveRaceCarIndex>(lpWinner->meActiveRaceCarIndex));
+            const s32 liTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(static_cast<EActiveRaceCarIndex>(mOnlinePostEvent.maRecords[GetOnlinePlayerIndexFromTablePosition(0)].meActiveRaceCarIndex));
             mWinnerGamertag.SetColour(KAU_TEAM_COLOURS[liTeam]);
             mYourTeamScore.SetLocalisedText(liScoreCurrent, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             mYourTeamScoreHeading.SetText("$RESULTS_YOURTEAM_POINTS_HEADING");
@@ -1438,7 +1437,7 @@ namespace BrnGui
         const s32 liLocalTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(
             static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex()));
         mYourTeamScoreHeading.SetColour(KAU_TEAM_COLOURS[liLocalTeam]);
-        mRivalTeamScoreHeading.SetColour(KAU_TEAM_COLOURS[(liLocalTeam == 1) + 1]);
+        mRivalTeamScoreHeading.SetColour(KAU_TEAM_COLOURS[liLocalTeam == 1 ? 2 : 1]);
         if (meCurrentState == E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE ||
             meCurrentState == E_ONLINE_INSTANT_RESULTS_CURRENT_STANDINGSUPDATE)
         {

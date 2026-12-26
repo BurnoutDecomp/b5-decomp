@@ -606,7 +606,7 @@ rw::math::vpu::VecFloat FindBestSeparatingDirVolCyl(rw::math::vpu::Vector3& arBe
                                 const GPInstance& arGPOther, const GPInstance& arGPCylinder);
 
 // ---------------------------------------------------------------------------
-// Cylinder-rim SAT candidate helpers (X360-era additions; names are the ledger's).
+// Cylinder-rim SAT candidate helpers (RimToEdge, RimToRim and AddRimToRimCandidates as the PS3 build declares them).
 // ---------------------------------------------------------------------------
 
 // @ 0x82BB53F8 -- candidate separating direction between a cylinder rim
@@ -621,14 +621,10 @@ rw::math::vpu::Vector3 RimToEdge(rw::math::vpu::Vector3 aRimCentre, rw::math::vp
 // Radius VecFloat is inferred from the broadcast producer and register ABI.
 bool RimToRim(const rw::math::vpu::Vector3& aRimCentre1, const rw::math::vpu::Vector3& aRimAxis1, const rw::math::vpu::VecFloat& aRimRadius1,
                 const rw::math::vpu::Vector3& aRimCentre2, const rw::math::vpu::Vector3& aRimAxis2, const rw::math::vpu::VecFloat& aRimRadius2,
-                const rw::math::vpu::Vector3& aSepDir, rw::math::vpu::Vector3* lpCandidate);
+                const rw::math::vpu::Vector3& aSepDir, rw::math::vpu::Vector3& arCandidate);
 
-void AddRimToEdgeCandidate(const rw::math::vpu::Vector3& arRimCentre, const rw::math::vpu::Vector3& arRimAxis,
-                           const rw::math::vpu::VecFloat& arRimRadius, const rw::math::vpu::Vector3& arEdgePoint,
-                           const rw::math::vpu::Vector3& arEdgeDirection, f32 afEdgeOffset, f32 afEdgeHalfLength,
-                           rw::math::vpu::Vector3* lapCandidateDirs, u32* lpuNumCandidateDirs);
-void AddRimToRimCandidates(const GPInstance* lpGP1, const GPInstance* lpGP2,
-                           rw::math::vpu::Vector3* lapCandidateDirs, u32* lpuNumCandidateDirs);
+void AddRimToRimCandidates(const GPCylinder& arGP1, const GPCylinder& arGP2,
+                           rw::math::vpu::Vector3* lapCandidateDirs, u32& aruNumCandidateDirs);
 
 // ---------------------------------------------------------------------------
 // Feature-pair prism intersection family (canonical rwccore.h:1810-1836).

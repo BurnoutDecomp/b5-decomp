@@ -33,6 +33,20 @@ namespace collision
 
 namespace
 {
+    // The point where a ray meets a plane (PS3 0xDE00DC, which has the name and the signature). ARTIST expands it at 0x82BB7C68..0x82BB7CE8,
+    // 0x82BB7CEC..0x82BB7D28, 0x82BB7D2C..0x82BB7D64 and 0x82BB7D68..0x82BB7DA0.
+    inline rw::math::vpu::Vector3 IntersectRayWithPlane(const rw::math::vpu::Vector3& arBase, const rw::math::vpu::Vector3& arDir,
+                                                        const rw::math::vpu::Vector3& arPlanePoint, const rw::math::vpu::Vector3& arPlaneNormal)
+    {
+        return arBase + arDir * (rw::math::vpu::Dot(arPlanePoint - arBase, arPlaneNormal) / rw::math::vpu::Dot(arDir, arPlaneNormal));
+    }
+
+    // Moves a point onto the line of a ray (PS3 0xDE0154). ARTIST expands it four times at 0x82BB7DA4..0x82BB7E14.
+    inline void ConstrainPointToRay(rw::math::vpu::Vector3& arPoint, const rw::math::vpu::Vector3& arBase, const rw::math::vpu::Vector3& arDir)
+    {
+        arPoint = arBase + arDir * rw::math::vpu::Dot(arPoint - arBase, arDir);
+    }
+
     // The interval between two projections in either order (0x82BB7B64..0x82BB7BAC, twice). Our name: no build has one.
     inline Interval OrderedInterval(rw::math::vpu::VecFloat::InParam a, rw::math::vpu::VecFloat::InParam b)
     {
@@ -77,21 +91,23 @@ u32 FindIntervalOverlap(Interval* lpResult,
 // ===========================================================================
 // rw::collision::FindEdgeEdgePrism, ARTIST 0x82BB78A8. Skew edges meet at their nearest points (0x82BB7910); parallel ones at the two ends
 // of the stretch they share along one axis (0x82BB7BBC), or at the two ends that face each other (0x82BB7E20). Always returns 1.
-// Still different: when the directions are measured against the separating direction, and the order of the overlap arm's first products.
 // ===========================================================================
 RwBool FindEdgeEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2,
                          Feature& arEdgeFeature1, Feature& arEdgeFeature2, const rw::math::vpu::Vector3& arSepDir)
 {
     using namespace rw::math::vpu;
 
-    const Vector3 lCross = Cross(arEdgeFeature1.edges[0].dir, arEdgeFeature2.edges[0].dir);
+    const Vector3 lDir1 = arEdgeFeature1.edges[0].dir;
+    const Vector3 lDir2 = arEdgeFeature2.edges[0].dir;
+    const Vector3 lCross = Cross(lDir1, lDir2);
     const f32 lfCrossSquare = MagnitudeSquared(lCross);
     if (lfCrossSquare > rw::math::fpu::EPSILON)
     {
         // Skew edges: the point of edge 1 nearest to the line of edge 2.
         const Vector3 lPerpendicular = Cross(Normalize(lCross), arEdgeFeature2.edges[0].dir);
-        const f32 lfNumerator = Dot(arEdgeFeature2.edges[0].base - arEdgeFeature1.edges[0].base, lPerpendicular);
-        const f32 lfDenominator = Dot(arEdgeFeature1.edges[0].dir, lPerpendicular);
+        const Vector3 lBase1 = arEdgeFeature1.edges[0].base;
+        const f32 lfNumerator = Dot(arEdgeFeature2.edges[0].base - lBase1, lPerpendicular);
+        const f32 lfDenominator = Dot(lDir1, lPerpendicular);
         f32 lfTime = lfNumerator / lfDenominator;
         if (lfTime < 0.0f)
         {
@@ -103,92 +119,96 @@ RwBool FindEdgeEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
         }
 
         arRes.m_numpts = 1;
-        lapPtsOn2[0] = arEdgeFeature1.edges[0].base + arEdgeFeature1.edges[0].dir * VecFloat(lfTime);
+        lapPtsOn2[0] = lBase1 + lDir1 * VecFloat(lfTime);
         arEdgeFeature2.region = arEdgeFeature2.region - arEdgeFeature2.edges[0].constrain_point(lapPtsOn2[0]) + 2;
         lapPtsOn1[0] = lapPtsOn2[0];
         arEdgeFeature1.region = arEdgeFeature1.region - arEdgeFeature1.edges[0].constrain_point(lapPtsOn1[0]) + 2;
-        return 1;
-    }
-
-    // Parallel edges: both are measured along the direction that lies further from the separating direction.
-    Vector3 lAxis = arEdgeFeature1.edges[0].dir;
-    const f32 lfAlong1 = Dot(arSepDir, arEdgeFeature1.edges[0].dir);
-    const f32 lfAlong2 = Dot(arSepDir, arEdgeFeature2.edges[0].dir);
-    if (fabsf(lfAlong1) >= fabsf(lfAlong2))
-    {
-        lAxis = arEdgeFeature2.edges[0].dir;
-    }
-
-    const f32 lfStart1 = Dot(lAxis, arEdgeFeature1.edges[0].base);
-    const f32 lfStart2 = Dot(lAxis, arEdgeFeature2.edges[0].base);
-    const f32 lfEnd1 = Dot(lAxis, arEdgeFeature1.edges[0].end_point());
-    const f32 lfEnd2 = Dot(lAxis, arEdgeFeature2.edges[0].end_point());
-    const Interval lInterval1 = OrderedInterval(VecFloat(lfStart1), VecFloat(lfEnd1));
-    const Interval lInterval2 = OrderedInterval(VecFloat(lfStart2), VecFloat(lfEnd2));
-    Interval lOverlap;
-    if (FindIntervalOverlap(&lOverlap, &lInterval1, &lInterval2))
-    {
-        // They overlap: the two ends of the common stretch, moved along the separating direction onto each edge.
-        const Vector3 lNormal1 = Normalize(Cross(Cross(arSepDir, arEdgeFeature1.edges[0].dir), arEdgeFeature1.edges[0].dir));
-        const Vector3 lNormal2 = Normalize(Cross(Cross(arSepDir, arEdgeFeature2.edges[0].dir), arEdgeFeature2.edges[0].dir));
-        lapPtsOn1[0] = (lAxis * lOverlap.min) + arSepDir * (Dot(arEdgeFeature1.edges[0].base - (lAxis * lOverlap.min), lNormal1) / Dot(arSepDir, lNormal1));
-        lapPtsOn1[1] = (lAxis * lOverlap.max) + arSepDir * (Dot(arEdgeFeature1.edges[0].base - (lAxis * lOverlap.max), lNormal1) / Dot(arSepDir, lNormal1));
-        lapPtsOn2[0] = (lAxis * lOverlap.min) + arSepDir * (Dot(arEdgeFeature2.edges[0].base - (lAxis * lOverlap.min), lNormal2) / Dot(arSepDir, lNormal2));
-        lapPtsOn2[1] = (lAxis * lOverlap.max) + arSepDir * (Dot(arEdgeFeature2.edges[0].base - (lAxis * lOverlap.max), lNormal2) / Dot(arSepDir, lNormal2));
-        lapPtsOn1[0] = arEdgeFeature1.edges[0].base + arEdgeFeature1.edges[0].dir * Dot(lapPtsOn1[0] - arEdgeFeature1.edges[0].base, arEdgeFeature1.edges[0].dir);
-        lapPtsOn1[1] = arEdgeFeature1.edges[0].base + arEdgeFeature1.edges[0].dir * Dot(lapPtsOn1[1] - arEdgeFeature1.edges[0].base, arEdgeFeature1.edges[0].dir);
-        lapPtsOn2[0] = arEdgeFeature2.edges[0].base + arEdgeFeature2.edges[0].dir * Dot(lapPtsOn2[0] - arEdgeFeature2.edges[0].base, arEdgeFeature2.edges[0].dir);
-        lapPtsOn2[1] = arEdgeFeature2.edges[0].base + arEdgeFeature2.edges[0].dir * Dot(lapPtsOn2[1] - arEdgeFeature2.edges[0].base, arEdgeFeature2.edges[0].dir);
-        arRes.m_numpts = 2;
-        return 1;
-    }
-
-    // One lies before the other: the two ends that face each other.
-    arRes.m_numpts = 1;
-    if (lInterval2.min > lInterval1.min)
-    {
-        if (lfStart1 > lfEnd1)
-        {
-            lapPtsOn1[0] = arEdgeFeature1.edges[0].base;
-            arEdgeFeature1.region -= 1;
-        }
-        else
-        {
-            lapPtsOn1[0] = arEdgeFeature1.edges[0].end_point();
-            arEdgeFeature1.region += 1;
-        }
-        if (lfStart2 < lfEnd2)
-        {
-            lapPtsOn2[0] = arEdgeFeature2.edges[0].base;
-            arEdgeFeature2.region -= 1;
-        }
-        else
-        {
-            lapPtsOn2[0] = arEdgeFeature2.edges[0].end_point();
-            arEdgeFeature2.region += 1;
-        }
     }
     else
     {
-        if (lfStart1 < lfEnd1)
+        // Parallel edges: both are measured along the direction that lies further from the separating direction.
+        Vector3 lAxis = arEdgeFeature1.edges[0].dir;
+        const f32 lfAlong1 = Dot(arSepDir, arEdgeFeature1.edges[0].dir);
+        const f32 lfAlong2 = Dot(arSepDir, arEdgeFeature2.edges[0].dir);
+        if (fabsf(lfAlong1) >= fabsf(lfAlong2))
         {
-            lapPtsOn1[0] = arEdgeFeature1.edges[0].base;
-            arEdgeFeature1.region -= 1;
+            lAxis = arEdgeFeature2.edges[0].dir;
+        }
+
+        const f32 lfStart1 = Dot(lAxis, arEdgeFeature1.edges[0].base);
+        const f32 lfStart2 = Dot(lAxis, arEdgeFeature2.edges[0].base);
+        const f32 lfEnd1 = Dot(lAxis, arEdgeFeature1.edges[0].end_point());
+        const f32 lfEnd2 = Dot(lAxis, arEdgeFeature2.edges[0].end_point());
+        const Interval lInterval1 = OrderedInterval(VecFloat(lfStart1), VecFloat(lfEnd1));
+        const Interval lInterval2 = OrderedInterval(VecFloat(lfStart2), VecFloat(lfEnd2));
+        Interval lOverlap;
+        if (FindIntervalOverlap(&lOverlap, &lInterval1, &lInterval2))
+        {
+            // They overlap: the two ends of the common stretch, moved along the separating direction onto each edge.
+            Vector3 lNormal1 = Cross(arSepDir, arEdgeFeature1.edges[0].dir);
+            lNormal1 = Normalize(Cross(lNormal1, arEdgeFeature1.edges[0].dir));
+            Vector3 lNormal2 = Cross(arSepDir, arEdgeFeature2.edges[0].dir);
+            lNormal2 = Normalize(Cross(lNormal2, arEdgeFeature2.edges[0].dir));
+            lapPtsOn1[0] = IntersectRayWithPlane(lAxis * lOverlap.min, arSepDir, arEdgeFeature1.edges[0].base, lNormal1);
+            lapPtsOn1[1] = IntersectRayWithPlane(lAxis * lOverlap.max, arSepDir, arEdgeFeature1.edges[0].base, lNormal1);
+            lapPtsOn2[0] = IntersectRayWithPlane(lAxis * lOverlap.min, arSepDir, arEdgeFeature2.edges[0].base, lNormal2);
+            lapPtsOn2[1] = IntersectRayWithPlane(lAxis * lOverlap.max, arSepDir, arEdgeFeature2.edges[0].base, lNormal2);
+            ConstrainPointToRay(lapPtsOn1[0], arEdgeFeature1.edges[0].base, arEdgeFeature1.edges[0].dir);
+            ConstrainPointToRay(lapPtsOn1[1], arEdgeFeature1.edges[0].base, arEdgeFeature1.edges[0].dir);
+            ConstrainPointToRay(lapPtsOn2[0], arEdgeFeature2.edges[0].base, arEdgeFeature2.edges[0].dir);
+            ConstrainPointToRay(lapPtsOn2[1], arEdgeFeature2.edges[0].base, arEdgeFeature2.edges[0].dir);
+            arRes.m_numpts = 2;
         }
         else
         {
-            lapPtsOn1[0] = arEdgeFeature1.edges[0].end_point();
-            arEdgeFeature1.region += 1;
-        }
-        if (lfStart2 > lfEnd2)
-        {
-            lapPtsOn2[0] = arEdgeFeature2.edges[0].base;
-            arEdgeFeature2.region -= 1;
-        }
-        else
-        {
-            lapPtsOn2[0] = arEdgeFeature2.edges[0].end_point();
-            arEdgeFeature2.region += 1;
+            // One lies before the other: the two ends that face each other.
+            arRes.m_numpts = 1;
+            if (lInterval2.min > lInterval1.min)
+            {
+                if (lfStart1 > lfEnd1)
+                {
+                    lapPtsOn1[0] = arEdgeFeature1.edges[0].base;
+                    arEdgeFeature1.region -= 1;
+                }
+                else
+                {
+                    lapPtsOn1[0] = arEdgeFeature1.edges[0].end_point();
+                    arEdgeFeature1.region += 1;
+                }
+                if (lfStart2 < lfEnd2)
+                {
+                    lapPtsOn2[0] = arEdgeFeature2.edges[0].base;
+                    arEdgeFeature2.region -= 1;
+                }
+                else
+                {
+                    lapPtsOn2[0] = arEdgeFeature2.edges[0].end_point();
+                    arEdgeFeature2.region += 1;
+                }
+            }
+            else
+            {
+                if (lfStart1 < lfEnd1)
+                {
+                    lapPtsOn1[0] = arEdgeFeature1.edges[0].base;
+                    arEdgeFeature1.region -= 1;
+                }
+                else
+                {
+                    lapPtsOn1[0] = arEdgeFeature1.edges[0].end_point();
+                    arEdgeFeature1.region += 1;
+                }
+                if (lfStart2 > lfEnd2)
+                {
+                    lapPtsOn2[0] = arEdgeFeature2.edges[0].base;
+                    arEdgeFeature2.region -= 1;
+                }
+                else
+                {
+                    lapPtsOn2[0] = arEdgeFeature2.edges[0].end_point();
+                    arEdgeFeature2.region += 1;
+                }
+            }
         }
     }
     return 1;
@@ -464,47 +484,33 @@ RwBool FindFaceEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
     return 1;
 }
 
-// ===========================================================================
-// rw::collision::FindFaceFacePrism @ 0x82BB8798   (canonical rwccore.h:1825)
-//
-// Face/face contact generation between two convex polygonal features. Walks
-// both polygons' edge rings simultaneously, collecting (a) crossings of an
-// ff2 edge through an ff1 edge's prism-wall plane and (b) the vertices that
-// lie between consecutive crossings, capped at 8 points. When no crossing
-// exists it falls back to containment (one face fully inside the other's
-// prism) or reports separation.
-//
-// NOTE: the sepDir argument (r8, forwarded by the dispatcher) is never read
-// by this body -- IDA accordingly recovered a 5-arg signature; the canonical
-// 6-arg declaration is kept and the parameter is unused.
-//
-// rodata: flt_82180968 -- the parallel-edge cutoff on |dot3(dir2, pn1)|; the
-// export carries the value 0.00000011920929 (FLT_EPSILON). flt_82001CC0 is
-// the shared 0.0f every fcmpu sign test compares against.
-// ===========================================================================
-
 namespace
 {
-    // (flt_82180968 -- rw::math::fpu::EPSILON -- and AllLanesGreaterScalar now
-    // live in the shared block at the top of this file: FindEdgeEdgePrism and
-    // FaceConstrainPoint read the same literal and use the same test.)
+    // Whether a point lies on the inner side of an edge's plane (PS3 0xDE0084, which has the name and the signature; the last argument is not
+    // read). ARTIST expands it at 0x82BB8834..0x82BB885C, 0x82BB8860..0x82BB8888, 0x82BB8AE8..0x82BB8B08 and 0x82BB8B9C..0x82BB8BBC.
+    inline RwBool PointIsLeftOfEdge(rw::math::vpu::Vector3 aPoint, const FeatureEdge& arEdge, rw::math::vpu::Vector3)
+    {
+        const f32 lfDistance = rw::math::vpu::Dot(arEdge.pn, aPoint - arEdge.base);
+        return lfDistance < 0.0f;
+    }
+
+    // The outline's next corner, walking backwards (PS3 0xDDFFB4). ARTIST expands it at 0x82BB8A1C..0x82BB8A4C and 0x82BB8A5C..0x82BB8A8C.
+    inline s32 AdvancePoint(s32 aiPoint, s32 aiNumPoints, s32& ariSteps)
+    {
+        ++ariSteps;
+        return (aiPoint + aiNumPoints - 1) % aiNumPoints;
+    }
 
     // Both faces cap the walk at 8 accumulated points (cmpwi r19, 8).
     const s32 KI_MAX_PRISM_POINTS = 8;
-
-    // vmulfp128 (length * splat(scale)), vandc against the vspltisw(-1) +
-    // vslw 0x80000000 sign mask (a lane fabs), then the same CR6 all-lanes
-    // vcmpgtfp. test: true only when lfAbsLhs > |lLength.lane * lfScale| in
-    // all four lanes.
 }
 
 // ===========================================================================
 // rw::collision::FindFaceFacePrism, ARTIST 0x82BB8798: walks both outlines at once, collects the points where edges cross and the corners that lie
 // inside, at most eight. Returns 0 when the faces do not meet. The separating direction is not read.
-// Still different: ARTIST loads the edges' vectors again after each test (0x82BB8860, 0x82BB888C..0x82BB88A0).
 // ===========================================================================
 RwBool FindFaceFacePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2,
-                         Feature& arFaceFeature1, Feature& arFaceFeature2, const rw::math::vpu::Vector3&)
+                         Feature& arFaceFeature1, Feature& arFaceFeature2, const rw::math::vpu::Vector3& arSepDir)
 {
     using namespace rw::math::vpu;
 
@@ -523,20 +529,20 @@ RwBool FindFaceFacePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
     {
         const f32 lfFacing = Dot(arFaceFeature1.edges[liEdge1].dir, arFaceFeature2.edges[liEdge2].pn);
         const RwBool lbFacing = lfFacing < 0.0f;
+        const Vector3 lBase1 = arFaceFeature1.edges[liEdge1].base;
+        const Vector3 lBase2 = arFaceFeature2.edges[liEdge2].base;
+        const RwBool lbInside1 = PointIsLeftOfEdge(lBase1, arFaceFeature2.edges[liEdge2], arSepDir);
+        const RwBool lbInside2 = PointIsLeftOfEdge(lBase2, arFaceFeature1.edges[liEdge1], arSepDir);
         const FeatureEdge& lrEdge1 = arFaceFeature1.edges[liEdge1];
         const FeatureEdge& lrEdge2 = arFaceFeature2.edges[liEdge2];
-        const Vector3 lBase1 = lrEdge1.base;
-        const Vector3 lBase2 = lrEdge2.base;
-        const RwBool lbInside1 = lrEdge2.is_inside(lBase1);
-        const RwBool lbInside2 = lrEdge1.is_inside(lBase2);
 
         // Where the two edges cross.
-        const f32 lfDenominator = Dot(lrEdge2.dir, lrEdge1.pn);
         const f32 lfNumerator = Dot(lrEdge1.base - lrEdge2.base, lrEdge1.pn);
+        const f32 lfDenominator = Dot(lrEdge2.dir, lrEdge1.pn);
         if (!(fabsf(lfDenominator) < rw::math::fpu::EPSILON))
         {
             const f32 lfTime = lfNumerator / lfDenominator;
-            if (!(lfDenominator * lfNumerator < 0.0f) && !(fabsf(lfNumerator) > Abs(lrEdge2.length * lfDenominator)))
+            if (!(lfNumerator * lfDenominator < 0.0f) && !(fabsf(lfNumerator) > Abs(lrEdge2.length * lfDenominator)))
             {
                 const Vector3 lPoint = lrEdge2.base + lrEdge2.dir * VecFloat(lfTime);
                 const f32 lfAlong = Dot(lPoint - lrEdge1.base, lrEdge1.dir);
@@ -570,8 +576,7 @@ RwBool FindFaceFacePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
 
         if (lbFacing ? lbInside2 : !lbInside1)
         {
-            ++liSteps1;
-            liEdge1 = (arFaceFeature1.numedges + liEdge1 - 1) % arFaceFeature1.numedges;
+            liEdge1 = AdvancePoint(liEdge1, arFaceFeature1.numedges, liSteps1);
             if (lbAdd1)
             {
                 laPoints[liPoints++] = lBase1;
@@ -579,8 +584,7 @@ RwBool FindFaceFacePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
         }
         else
         {
-            ++liSteps2;
-            liEdge2 = (arFaceFeature2.numedges + liEdge2 - 1) % arFaceFeature2.numedges;
+            liEdge2 = AdvancePoint(liEdge2, arFaceFeature2.numedges, liSteps2);
             if (lbAdd2)
             {
                 laPoints[liPoints++] = lBase2;
@@ -594,7 +598,7 @@ RwBool FindFaceFacePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
         RwBool lbInside = 1;
         for (s32 liEdge = 0; liEdge < arFaceFeature2.numedges; ++liEdge)
         {
-            if (!arFaceFeature2.edges[liEdge].is_inside(arFaceFeature1.edges[0].base))
+            if (!PointIsLeftOfEdge(arFaceFeature1.edges[0].base, arFaceFeature2.edges[liEdge], arSepDir))
             {
                 lbInside = 0;
                 break;
@@ -609,32 +613,34 @@ RwBool FindFaceFacePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
                     + arFaceFeature2.ownNormal * Dot(arFaceFeature2.ownNormal, arFaceFeature2.edges[0].base - arFaceFeature1.edges[liPoint].base);
             }
             arRes.m_numpts = arFaceFeature1.numedges;
-            return 1;
         }
-
-        for (s32 liEdge = 0; liEdge < arFaceFeature1.numedges; ++liEdge)
+        else
         {
-            if (!arFaceFeature1.edges[liEdge].is_inside(arFaceFeature2.edges[0].base))
+            for (s32 liEdge = 0; liEdge < arFaceFeature1.numedges; ++liEdge)
             {
-                return 0;
+                if (!PointIsLeftOfEdge(arFaceFeature2.edges[0].base, arFaceFeature1.edges[liEdge], arSepDir))
+                {
+                    return 0;
+                }
             }
+            for (s32 liPoint = 0; liPoint < arFaceFeature2.numedges; ++liPoint)
+            {
+                lapPtsOn1[liPoint] = arFaceFeature2.edges[liPoint].base
+                    + arFaceFeature1.ownNormal * Dot(arFaceFeature1.ownNormal, arFaceFeature1.edges[0].base - arFaceFeature2.edges[liPoint].base);
+                lapPtsOn2[liPoint] = arFaceFeature2.edges[liPoint].base;
+            }
+            arRes.m_numpts = arFaceFeature2.numedges;
         }
-        for (s32 liPoint = 0; liPoint < arFaceFeature2.numedges; ++liPoint)
-        {
-            lapPtsOn1[liPoint] = arFaceFeature2.edges[liPoint].base
-                + arFaceFeature1.ownNormal * Dot(arFaceFeature1.ownNormal, arFaceFeature1.edges[0].base - arFaceFeature2.edges[liPoint].base);
-            lapPtsOn2[liPoint] = arFaceFeature2.edges[liPoint].base;
-        }
-        arRes.m_numpts = arFaceFeature2.numedges;
-        return 1;
     }
-
-    for (s32 liPoint = 0; liPoint < liPoints; ++liPoint)
+    else
     {
-        lapPtsOn1[liPoint] = laPoints[liPoint] + arFaceFeature1.ownNormal * Dot(arFaceFeature1.ownNormal, arFaceFeature1.edges[0].base - laPoints[liPoint]);
-        lapPtsOn2[liPoint] = laPoints[liPoint] + arFaceFeature2.ownNormal * Dot(arFaceFeature2.ownNormal, arFaceFeature2.edges[0].base - laPoints[liPoint]);
+        for (s32 liPoint = 0; liPoint < liPoints; ++liPoint)
+        {
+            lapPtsOn1[liPoint] = laPoints[liPoint] + arFaceFeature1.ownNormal * Dot(arFaceFeature1.ownNormal, arFaceFeature1.edges[0].base - laPoints[liPoint]);
+            lapPtsOn2[liPoint] = laPoints[liPoint] + arFaceFeature2.ownNormal * Dot(arFaceFeature2.ownNormal, arFaceFeature2.edges[0].base - laPoints[liPoint]);
+        }
+        arRes.m_numpts = liPoints;
     }
-    arRes.m_numpts = liPoints;
     return 1;
 }
 
