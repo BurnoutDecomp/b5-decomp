@@ -32,8 +32,7 @@
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include "rw/math/vpu/vector3_operation.h"
 #include "rw/math/vpu/vector4_operation.h"
-
-#include <cmath>
+#include "rw/math/fpu/trig.h"   // DegToRad
 
 // The job-side assertion of this unit, as ARTIST expands it (GetHull 0x829177CC..0x82917820): PrintStringed(file, 0, line,
 // message) and the MSR[SE] break of CgsJobAssertBuffer.h, twice, then on with the function.
@@ -242,10 +241,12 @@ void UpdateVehiclesJob::Initialise(UpdateVehiclesJobParams* lpParams)
                                      KF_VEHICLE_OPTIMAL_DISTANCE_FROM_TARGET_lhs, KF_VEHICLE_SPEED_BALANCE_FACTOR_lhs );
     mTuneLane = Vector4( KF_VEHICLE_DIRECTION_DAMPING_FACTOR_lhs, KF_VEHICLE_MIN_DISTANCE_TO_MOVE_lhs, KF_APPROX_LANE_WIDTH_lhs, 0.0f /* 0x82001CC0 */ );
 
-    // 0x8291A088/0x8291A09C: two runtime sin() calls on the 35 deg / 10 deg doubles.
-    mTuneAngles = Vector4( static_cast<f32>(std::sin(0.17453292f /* 0x8200D500 */)),
-                                     static_cast<f32>(std::sin(0.61086523f /* 0x82100D60 */)),
-                                     0.2f /* 0x82004744 */, KF_VEHICLE_MAX_STEERING_DELTA_lhs );
+    // 0x8291A088/0x8291A09C: two runtime sin() calls. The doubles at 0x82100D60 / 0x8200D500 are 35 and 10 times the float
+    // DEGREES_TO_RADIANS, folded without rounding to f32. Lane z scales a half length by a fifth (MoveToTarget 0x8291C7E4..0x8291C920):
+    // the pooled 0.2 at 0x82004744 is a folded quotient, for a plain 0.2f takes the named constant of mTuneFilters below.
+    mTuneAngles = Vector4( rw::math::fpu::Sin(rw::math::fpu::DegToRad(10.0f)),
+                                     rw::math::fpu::Sin(rw::math::fpu::DegToRad(35.0f)),
+                                     1.0f / 5.0f, KF_VEHICLE_MAX_STEERING_DELTA_lhs );
 
     mTuneLaneCentre = Vector4( KF_MAX_DIST_ACROSS_LANE_lhs, KF_VEHICLE_STOPLINE_SIDE_SPACE_lhs,
                                      KF_VEHICLE_STOPLINE_SIDE_VARIATION_lhs,
@@ -255,7 +256,7 @@ void UpdateVehiclesJob::Initialise(UpdateVehiclesJobParams* lpParams)
     mTuneFilters = Vector4( KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs, KF_VEHICLE_ROLL_FACTOR_lhs,
                                      mpParams->mfSimTimeStep * mpParams->mfSimTimeStep
                                      * KF_VEHICLE_ROLL_FILTER_lhs,
-                                     0.2f /* 0x82004744 */ );
+                                     KF_VEHICLE_PITCH_RECIP_MAX_DECEL_lhs /* 0x82100860 */ );
 
     mTuneTime = Vector4( KF_VEHICLE_PITCH_DAMPING_FACTOR_lhs, KF_VEHICLE_PITCH_SCALE_lhs,
                                      mpParams->mfSimTimeStep,
@@ -767,17 +768,13 @@ void UpdateVehiclesJob::ProcessSwervingRules(VecFloat* lpafOutputs,
     Vector4 lLanePosScores      = mLanePosEnvelopes.CalcScores(lfLanePos);
     Vector4 lAngleScores        = mAngleEnvelopes.CalcScores(lfAngleDot);
 
-    // ARTIST keeps both rules in registers up to the subtraction and splats each lane index anew (0x82918908..0x8291897C).
-    const VecFloat lfExtremeSwerve =
-        FuzzyAND(lDistanceScores[1],
-                 FuzzyAND(lLanePosScores[2],
-                          FuzzyAND(lAngleScores[0],
-                                   rw::math::vpu::Select(lbHardcore, lClosingSpeedScores[2], lClosingSpeedScores[3]))))
-        + rw::math::vpu::Select(lbExtreme, mTuneLimits[3], rw::math::vpu::GetVecFloat_Zero());
-    const VecFloat lfNormalSwerve = FuzzyAND(lDistanceScores[0], lLanePosScores[1]);
+    // ARTIST splats each lane index anew (0x82918908..0x8291897C) and stores rule 1 (0x829189A4) before rule 0 (0x829189B0).
+    const VecFloat lfApproaching  = rw::math::vpu::Select(lbHardcore, lClosingSpeedScores[2], lClosingSpeedScores[3]);
+    const VecFloat lfExtremeBonus = rw::math::vpu::Select(lbExtreme, mTuneLimits[3], rw::math::vpu::GetVecFloat_Zero());
 
-    lpafOutputs[0] = lfExtremeSwerve;
-    lpafOutputs[1] = lfNormalSwerve;
+    lpafOutputs[1] = FuzzyAND(lDistanceScores[0], lLanePosScores[1]);
+    lpafOutputs[0] = FuzzyAND(lDistanceScores[1], FuzzyAND(lLanePosScores[2], FuzzyAND(lAngleScores[0], lfApproaching)))
+                     + lfExtremeBonus;
 
     // 0x829189B4..0x82918A0C: both rules are offset by the crash slider.
     lpafOutputs[0] -= mpParams->mfCrashSliderFinalValue;
@@ -831,14 +828,20 @@ f32 UpdateVehiclesJob::CalcSwerveAmount(Vector3 lRaceCarPosition,
     VecFloat lfSwerveDirection = -rw::math::fpu::Sgn(lfRCLanePos);
     UPDATEVEHICLESJOB_ASSERT(rw::math::fpu::IsValid(lfSwerveDirection.GetFloat()), 888, "RwMath::fpu::IsValid( lfSwerveDirection )");
 
+    // 0x8291D334: the magnitude replaces the signed lane position in its register; 0x8291D340 reads the mode's flag
+    // before 0x8291D344 asks for the manoeuvre.
+    lfRCLanePos = rw::math::fpu::Abs(lfRCLanePos);
+    const bool lbAllowsHardcoreSwerving = mpParams->mbGameModeAllowsHardcoreSwerving;
+    const bool lbIsExtremeSwerving = lpVehicle->GetCurrentManoeuvre() == Vehicle::E_MANOEUVRE_EXTREME_SWERVE;
+
     VecFloat lafOutputs[2];
     ProcessSwervingRules(lafOutputs,
                          lfSignedDistance,
                          lfClosingSpeed,
-                         rw::math::fpu::Abs(lfRCLanePos),
+                         lfRCLanePos,
                          lfAngleDot,
-                         lpVehicle->GetCurrentManoeuvre() == Vehicle::E_MANOEUVRE_EXTREME_SWERVE,
-                         mpParams->mbGameModeAllowsHardcoreSwerving);
+                         lbIsExtremeSwerving,
+                         lbAllowsHardcoreSwerving);
 
     bool lbIsExtreme = false;
     f32 lfSwerveAmount;

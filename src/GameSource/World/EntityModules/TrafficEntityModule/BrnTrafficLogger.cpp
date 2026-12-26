@@ -97,9 +97,7 @@ namespace BrnTraffic
         // ---- params ----------------------------------------------------------
         for (u32 luParam = 0; luParam < KU_MAX_PARAMS; ++luParam)
         {
-            CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_H, 2365);
-
-            const Param*           lpParam = &lpModule->maParams[luParam];
+            const Param*           lpParam = lpModule->GetParam(luParam);
             HashBuffer::ParamData* lpData  = &lHashBuffer.maParamData[luParam];
 
             if (lpParam->IsAlive())
@@ -111,7 +109,7 @@ namespace BrnTraffic
                 lpData->muHullIndex    = lpParam->muHullIndex;
                 lpData->muSectionIndex = lpParam->muSectionIndex;
                 lpData->miBehaviour    = lpParam->miBehaviour;
-                lpData->mfParamAlong   = lpParam->mfParamAlong;
+                lpData->mfParamAlong   = lpParam->GetParamAlong();
                 lpData->mfTargetSpeed  = lpParam->mfTargetSpeed;
                 lpData->mfStopDist     = lpParam->mfStopDist;
 
@@ -126,13 +124,15 @@ namespace BrnTraffic
                     case ParamPlan::E_TYPE_NONE:
                         break;
 
-                    case ParamPlan::E_TYPE_CHANGE_LANE:
-                        lpData->maPlans[luPlan].mChangeLaneData.muRungToCarryOut = lpParam->maPlans[luPlan].mChangeLaneData.muRungToCarryOut;
-                        // fall through: the section arm copies the same bytes of the union (0x8275E200..0x8275E214)
-
                     case ParamPlan::E_TYPE_CHANGE_SECTION:
                         lpData->maPlans[luPlan].mChangeSectionData.muNewHull    = lpParam->maPlans[luPlan].mChangeSectionData.muNewHull;
                         lpData->maPlans[luPlan].mChangeSectionData.muNewSection = lpParam->maPlans[luPlan].mChangeSectionData.muNewSection;
+                        break;
+
+                    case ParamPlan::E_TYPE_CHANGE_LANE:
+                        lpData->maPlans[luPlan].mChangeLaneData.muNeighbourData  = lpParam->maPlans[luPlan].mChangeLaneData.muNeighbourData;
+                        lpData->maPlans[luPlan].mChangeLaneData.muNewSection     = lpParam->maPlans[luPlan].mChangeLaneData.muNewSection;
+                        lpData->maPlans[luPlan].mChangeLaneData.muRungToCarryOut = lpParam->maPlans[luPlan].mChangeLaneData.muRungToCarryOut;
                         break;
 
                     default:

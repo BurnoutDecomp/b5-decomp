@@ -12093,6 +12093,7 @@ bool TrafficEntityModule::DoesParamNeedToStopForStopline(u32 luParam,
     u32 luCachedStopline;
     u32 luStopline;
     f32 lfDistFromEndOfSection;
+    f32 lfStoplineSpeed;   // DWARF :11565; ARTIST reads it nowhere
     f32 lfParamAlongSection;
     f32 lfStoplineParam;
     u32 luStoplineSegment;
@@ -12172,10 +12173,8 @@ bool TrafficEntityModule::DoesParamNeedToStopForStopline(u32 luParam,
             return false;
         }
 
-        const StopLine* lpStopline = NULL;
-        f32             lfDistFromStartOfSection;
-
-        lfStopLineAlongSection = lpSection->mfLength;
+        const StopLine* lpStopline;
+        f32             lfDistFromStartOfSection = lpSection->mfLength;
 
         for (u32 luPlan = 0; luPlan < KU_PARAM_NUM_PLANS; ++luPlan)
         {
@@ -12200,9 +12199,9 @@ bool TrafficEntityModule::DoesParamNeedToStopForStopline(u32 luParam,
 
                     lpStopline      = lpNextHull->GetStopLine(luStopline);
                     lfStoplineParam = StopLine::ConvertToFloat(lpStopline->GetParameterAlongSection());
-                    lfDistFromStartOfSection = lpNextSection->CalcDistanceAlongSection(
+                    lfStopLineAlongSection = lpNextSection->CalcDistanceAlongSection(
                         lfStoplineParam, lpStopline->GetSegmentAlongSection(), lpNextHull->GetRungLengthsForSection(luNextSection));
-                    CGS_ASSERT_STREAM_AT(lfDistFromStartOfSection >= -0.1f, "Stopline is at a negative position along is section", CGS_ARTIST_FILE, 11805);
+                    CGS_ASSERT_STREAM_AT(lfStopLineAlongSection >= -0.1f, "Stopline is at a negative position along is section", CGS_ARTIST_FILE, 11805);
 
                     lfStopLineAlongSection += lfDistFromStartOfSection;
                     break;
@@ -12214,7 +12213,7 @@ bool TrafficEntityModule::DoesParamNeedToStopForStopline(u32 luParam,
             }
         }
 
-        if (lpStopline == NULL)
+        if (luStopline == KU_INVALID_STOPLINE)
         {
             return false;
         }

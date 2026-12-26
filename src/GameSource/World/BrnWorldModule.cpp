@@ -3837,19 +3837,14 @@ WorldModule::GenerateShadowMapDispatchLists(
 
         // :4333..:4336. Back-face lists are the map's index + 2; the front-face lists are the index
         // itself for the first two maps and index + 2 for the third (ARTIST 0x827C9C8C..0x827C9CB0).
-        u32 luModelFrontFaceCullList;
         u32 luModelBackFaceCullList = luShadowMapIndex + 2;
-        u32 luMeshFrontFaceCullList;
+        u32 luModelFrontFaceCullList = luShadowMapIndex + 2;
         u32 luMeshBackFaceCullList = luShadowMapIndex + 2;
+        u32 luMeshFrontFaceCullList = luShadowMapIndex + 2;
         if ( luShadowMapIndex < 2 )
         {
             luModelFrontFaceCullList = luShadowMapIndex;
             luMeshFrontFaceCullList = luShadowMapIndex;
-        }
-        else
-        {
-            luModelFrontFaceCullList = luShadowMapIndex + 2;
-            luMeshFrontFaceCullList = luShadowMapIndex + 2;
         }
 
         // :4358, an `s` static: ARTIST reads a .data byte (0x82F30E34, value 1) at 0x827C9CD0.
