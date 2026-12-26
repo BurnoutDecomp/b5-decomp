@@ -102,6 +102,18 @@ public:
     // length). Canonical rwccore.h:912 (uint32_t return).
     u32 constrain_point(rw::math::vpu::Vector3& arPoint) const;
 
+    // Whether a point lies on the inner side of this edge's plane. ARTIST expands it at 0x82BB8834..0x82BB885C, 0x82BB8860..0x82BB8888,
+    // 0x82BB8AE8..0x82BB8B08 and 0x82BB8B9C..0x82BB8BBC. Our name: no build has one.
+    RwBool is_inside(const rw::math::vpu::Vector3& arPoint) const
+    {
+        const f32 lfDistance = rw::math::vpu::Dot(pn, arPoint - base);
+        return lfDistance < 0.0f;
+    }
+
+    // The far end. ARTIST expands it at 0x82BB7AE0..0x82BB7B04, 0x82BB7E6C, 0x82BB7EC0 and 0x82BB7EE8, each time from the edge's own address.
+    // Our name: no build has one.
+    rw::math::vpu::Vector3 end_point() const { return base + dir * length; }
+
     // .rdata constants recovered only by reference (flagged as inferred).
     static const f32 KF_DEGENERATE_EPSILON;   // X360 unk_8327EEA0 (ctor guard)
     static const f32 KF_START_THRESHOLD;      // X360 flt_82001CC0 (constrain)

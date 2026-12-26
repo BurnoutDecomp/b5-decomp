@@ -698,8 +698,8 @@ RwBool CylinderVolume::FatLineSegIntersect(const rw::math::vpu::Vector3& arPt1, 
     const Vector3 lStart = TransformPoint(arPt1, lInverse);
     const Vector3 lEnd = TransformPoint(arPt2, lInverse);
     const Vector3 lSegment = lEnd - lStart;
-    const f32 lfFatness = mfRadius + afFatness;
     const f32 lfHalfHeight = GetHalfHeight();
+    const f32 lfFatness = mfRadius + afFatness;
     const f32 lfRadiusSquare = GetInnerRadius() * GetInnerRadius();
 
     // Both ends beyond the same cap: no hit.

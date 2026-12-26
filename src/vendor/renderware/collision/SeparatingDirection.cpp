@@ -4,7 +4,6 @@
 // RimToRim's seven inputs are references (r3-r9), with output in r10.
 // The radius class spelling is a machine-ABI-compatible reconstruction from
 // native scalar-splat uses; no original DecFIGS rim declaration is available.
-// The shared rim guard row is FLT_MIN after the attested CRT initializer.
 
 #include "vendor/renderware/collision/GPInstance.hpp"
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73D40 (slot 0x82CD3C68)
@@ -379,16 +378,22 @@ VecFloat FindBestSepDirWithCylinder(Vector3& arBestSepDir,
                                                liCandidateResult, arGPCylinder, arGPOther);
 }
 
-static const f32 KF_RIM_FLT_MIN = 1.1754944e-38f;
-
-static const f32 KF_RIM_DEGENERATE_EPSILON = KF_RIM_FLT_MIN;
-
-static const f32 KF_RIM_RADIUS_TOLERANCE_SCALE = 1.0e-7f;
-
 // ARTIST 0x82BB53F8
 // 0x8327EFB0 (.bss, filled by 0x82C73DA8 from 0x82180894 = FLT_MIN): the square of a length that counts as none; the rim tests read it at
 // 0x82BB5424, 0x82BB5864 and 0x82BB5B88. Our name: no build at hand has one.
 static const VecFloat VEC_RIM_MINIMUM(rw::math::fpu::MIN_FLOAT);
+
+// The two-step form. ARTIST copies the square for each step at 0x82BB6248 / 0x82BB6250, 0x82BB5960 / 0x82BB5964 and 0x82BB59C0 / 0x82BB59C4,
+// which the SDK's Normalize does not: the square comes in as a parameter. Our name: no build has one, and ARTIST keeps no copy.
+static __forceinline VecFloat ReciprocalLength(VecFloat::InParam aSquare)
+{
+    using rw::math::vpu::VectorIntrinsic;
+    const VectorIntrinsic lOne = __vcfsx(__vspltisw(1), 0);
+    const VectorIntrinsic lHalf = __vcfsx(__vspltisw(1), 1);
+    VectorIntrinsic lEstimate = __vrsqrtefp(aSquare.mV);
+    lEstimate = __vmaddfp(__vmulfp(lEstimate, lHalf), __vnmsubfp(aSquare.mV, __vmulfp(lEstimate, lEstimate), lOne), lEstimate);
+    return VecFloat(__vmaddfp(__vmulfp(lEstimate, lHalf), __vnmsubfp(aSquare.mV, __vmulfp(lEstimate, lEstimate), lOne), lEstimate));
+}
 
 // The point of the rim nearest to a point: the point's offset in the plane of the rim, scaled to the radius. ARTIST expands it three times in
 // RimToEdge (0x82BB5428..0x82BB5480, 0x82BB542C..0x82BB54DC, 0x82BB5580..0x82BB55D8) and keeps no copy, hence the forced inlining. The offset is
@@ -425,8 +430,8 @@ Vector3 RimToEdge(Vector3 aRimCentre, Vector3 aRimAxis, VecFloat aRimRadius,
     Vector3 lEdgePoint1 = aEdgeP1;
     Vector3 lEdgePoint2 = aEdgeP2;
     Vector3 lRimPoint1 = NearestRimPoint(aRimCentre, aRimAxis, aRimRadius, lOffset1, lHeight1);
-    VecFloat lDistance1 = Dot(lRimPoint1 - aEdgeP1, lEdge);
     Vector3 lRimPoint2 = NearestRimPoint(aRimCentre, aRimAxis, aRimRadius, lOffset2, lHeight2);
+    VecFloat lDistance1 = Dot(lRimPoint1 - aEdgeP1, lEdge);
     VecFloat lDistance2 = Dot(lRimPoint2 - aEdgeP2, lEdge);
 
     // End 1 is the one with the larger distance along the edge.
@@ -448,7 +453,7 @@ Vector3 RimToEdge(Vector3 aRimCentre, Vector3 aRimAxis, VecFloat aRimRadius,
     {
         const VecFloat lTotal = lWeight + GetVecFloat_One();
         const VecFloat lHalf = lWeight * GetVecFloat_Half();
-        const VecFloat lTime = (Reciprocal(lDistance1 - lDistance2) * lDistance1 + lHalf) * Reciprocal(lTotal);
+        const VecFloat lTime = (lDistance1 / (lDistance1 - lDistance2) + lHalf) / lTotal;
         const Vector3 lEdgePoint = lEdgePoint2 * lTime + lEdgePoint1 * (GetVecFloat_One() - lTime);
         const Vector3 lRimPoint = NearestRimPoint(aRimCentre, aRimAxis, aRimRadius, lEdgePoint - aRimCentre, Dot(lEdgePoint - aRimCentre, aRimAxis));
         const VecFloat lDistance = Dot(lRimPoint - lEdgePoint, lEdge);
@@ -479,569 +484,146 @@ Vector3 RimToEdge(Vector3 aRimCentre, Vector3 aRimAxis, VecFloat aRimRadius,
     return Select(CompLessThan(MagnitudeSquared(lDirection), VEC_RIM_MINIMUM), NormalizeFast(Cross(lTangent, lEdge)), NormalizeFast(lDirection));
 }
 
-// ARTIST 0x82BB56C8
+// ARTIST 0x82BB56C8: the separating direction between two rims that face each other across aSepDir. Returns false when they do not touch rim to rim.
+// No build at hand has the locals; their names are ours. Still different: registers, and the order of the two starting pairs (0x82BB5B70).
 bool RimToRim(const Vector3& aRimCentre1, const Vector3& aRimAxis1, const VecFloat& aRimRadius1,
                 const Vector3& aRimCentre2, const Vector3& aRimAxis2, const VecFloat& aRimRadius2,
                 const Vector3& aSepDir, Vector3* lpCandidate)
 {
+    using namespace rw::math::vpu;
 
-    __vector4 v0, v1, v2, v3, v4, v5, v6, v7;
-    __vector4 v8, v9, v10, v11, v12, v13, v19, v20;
-    __vector4 v21, v22, v23, v24, v25, v26, v27, v28;
-    __vector4 v29, v30, v31;
-    unsigned int cr;
-    bool allGreater = false;
-    u32 iteration = 0;
-    f32 scalarFraction = 0.0f;
-    v7 = aRimRadius1.mV;
-    v27 = aRimRadius2.mV;
-    v13 = __vminfp(v7, v27);
-    v0 = Broadcast(KF_RIM_RADIUS_TOLERANCE_SCALE);
-    v0 = __vspltw(v0, 0);
-    v23 = __vmulfp(v13, v0);
-    v12 = Broadcast(KF_RIM_FLT_MIN);
-    v12 = __vspltw(v12, 0);
-    v0 = __vcmpgtfpR(v12, v23, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (!allGreater) goto L82BB5748;
-L82BB5740:
-    return false;
-L82BB5748:
-    v10 = aRimAxis1.mV;
-    v9 = __vmulfp(v27, v27);
-    v6 = __vpermwi(v10, 0x63);
-    v0 = aSepDir.mV;
-    v4 = __vpermwi(v0, 0x63);
-    v11 = aRimAxis2.mV;
-    v31 = __vpermwi(v11, 0x63);
-    v8 = aRimCentre1.mV;
-    v30 = __vpermwi(v0, 0x63);
-    v13 = aRimCentre2.mV;
-    v6 = __vmulfp(v0, v6);
-    v3 = __vpermwi(v11, 0x63);
-    v2 = __vpermwi(v11, 0x63);
-    v31 = __vmulfp(v0, v31);
-    v12 = __vnmsubfp(v4, v10, v6);
-    v6 = __vnmsubfp(v30, v11, v31);
-    v12 = __vpermwi(v12, 0x63);
-    v6 = __vpermwi(v6, 0x63);
-    v12 = __vmulfp(v12, v7);
-    v4 = __vmaddfp(v6, v27, v13);
-    v30 = __vsubfp(v8, v12);
-    v12 = __vsubfp(v30, v13);
-    v6 = __vmulfp(v12, v3);
-    v12 = __vpermwi(v12, 0x63);
-    v12 = __vnmsubfp(v12, v11, v6);
-    v12 = __vpermwi(v12, 0x63);
-    v6 = v12;
-    v12 = __vpermwi(v12, 0x63);
-    v12 = __vmulfp(v11, v12);
-    v12 = __vnmsubfp(v2, v6, v12);
-    v12 = __vpermwi(v12, 0x63);
-    v12 = __vmsum3fp(v12, v12);
-    v12 = __vcmpgtfpR(v9, v12, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (allGreater) goto L82BB5740;
-    v2 = __vsubfp(v4, v8);
-    v6 = __vpermwi(v10, 0x63);
-    v5 = __vpermwi(v10, 0x63);
-    v9 = __vmulfp(v7, v7);
-    v6 = __vmulfp(v2, v6);
-    v3 = __vpermwi(v2, 0x63);
-    v12 = __vnmsubfp(v3, v10, v6);
-    v12 = __vpermwi(v12, 0x63);
-    v6 = v12;
-    v12 = __vpermwi(v12, 0x63);
-    v12 = __vmulfp(v10, v12);
-    v12 = __vnmsubfp(v5, v6, v12);
-    v12 = __vpermwi(v12, 0x63);
-    v12 = __vmsum3fp(v12, v12);
-    v12 = __vcmpgtfpR(v9, v12, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (allGreater) goto L82BB5740;
-    v12 = __vsubfp(v8, v13);
-    v24 = __vspltisw(-1);
-    v9 = __vslw(v24, v24);
-    v0 = __vmsum3fp(v12, v0);
-    v0 = __vandc(v0, v9);
-    v0 = __vcmpgtfpR(v23, v0, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (!allGreater) goto L82BB59F0;
-    v6 = __vmsum3fp(v2, v10);
-    v0 = __vspltisw(1);
-    v12 = __vcfsx(v0, 0);
-    v9 = __vcfsx(v0, 1);
-    v5 = Broadcast(KF_RIM_DEGENERATE_EPSILON);
-    v0 = __vmulfp(v10, v6);
-    v6 = __vsubfp(v2, v0);
-    v10 = __vmsum3fp(v6, v6);
-    v0 = __vrsqrtefp(v10);
-    v4 = v10;
-    v3 = v10;
-    v10 = __vcmpgefp(v10, v5);
-    v2 = __vmulfp(v0, v0);
-    v31 = __vmulfp(v0, v0);
-    v10 = __vnor(v10, v10);
-    v1 = __vmulfp(v0, v9);
-    v30 = __vmulfp(v0, v9);
-    v4 = __vnmsubfp(v4, v2, v12);
-    v3 = __vnmsubfp(v3, v31, v12);
-    v4 = __vmaddfp(v1, v4, v0);
-    v3 = __vmaddfp(v30, v3, v0);
-    v0 = __vmulfp(v6, v4);
-    v6 = v0;
-    v0 = __vmulfp(v0, v3);
-    v0 = __vsel(v0, v6, v10);
-    v8 = __vmaddfp(v0, v7, v8);
-    v0 = __vsubfp(v8, v13);
-    v10 = __vmsum3fp(v0, v11);
-    v11 = __vmulfp(v11, v10);
-    v10 = __vsubfp(v0, v11);
-    v0 = Broadcast(KF_RIM_FLT_MIN);
-    v7 = __vspltw(v0, 0);
-    v11 = __vmsum3fp(v10, v10);
-    v0 = __vrsqrtefp(v11);
-    v6 = v11;
-    v4 = v11;
-    v11 = __vcmpgefp(v11, v5);
-    v5 = __vmulfp(v0, v0);
-    v2 = __vmulfp(v0, v0);
-    v11 = __vnor(v11, v11);
-    v3 = __vmulfp(v0, v9);
-    v1 = __vmulfp(v0, v9);
-    v6 = __vnmsubfp(v6, v5, v12);
-    v5 = __vnmsubfp(v4, v2, v12);
-    v6 = __vmaddfp(v3, v6, v0);
-    v5 = __vmaddfp(v1, v5, v0);
-    v0 = __vmulfp(v10, v6);
-    v10 = v0;
-    v0 = __vmulfp(v0, v5);
-    v0 = __vsel(v0, v10, v11);
-    v0 = __vmaddfp(v0, v27, v13);
-    v0 = __vsubfp(v0, v8);
-    v13 = __vmsum3fp(v0, v0);
-    lpCandidate->mV = v0;
-    v11 = __vcmpgtfpR(v13, v7, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (!allGreater) goto L82BB5990;
-    v11 = __vrsqrtefp(v13);
-    v10 = v13;
-    v8 = v13;
-    v13 = __vmulfp(v11, v11);
-    v7 = __vmulfp(v11, v9);
-    v13 = __vnmsubfp(v10, v13, v12);
-    v13 = __vmaddfp(v7, v13, v11);
-    v11 = __vmulfp(v13, v13);
-    v10 = __vmulfp(v13, v9);
-    v12 = __vnmsubfp(v8, v11, v12);
-    v13 = __vmaddfp(v10, v12, v13);
-    v0 = __vmulfp(v0, v13);
-    goto L82BB610C;
-L82BB5990:
-    v0 = aRimAxis2.mV;
-    v13 = aRimAxis1.mV;
-    v13 = __vaddfp(v13, v0);
-    v0 = aSepDir.mV;
-    v11 = v0;
-    v0 = __vpermwi(v0, 0x63);
-    v0 = __vmulfp(v13, v0);
-    v13 = __vpermwi(v13, 0x63);
-    v0 = __vnmsubfp(v13, v11, v0);
-    v13 = __vpermwi(v0, 0x63);
-    v0 = __vmsum3fp(v13, v13);
-    v11 = v0;
-    v10 = v0;
-    v0 = __vrsqrtefp(v0);
-    v8 = __vmulfp(v0, v0);
-    v7 = __vmulfp(v0, v9);
-    v11 = __vnmsubfp(v11, v8, v12);
-    v0 = __vmaddfp(v7, v11, v0);
-    v11 = __vmulfp(v0, v0);
-    v9 = __vmulfp(v0, v9);
-    v12 = __vnmsubfp(v10, v11, v12);
-    v0 = __vmaddfp(v9, v12, v0);
-    v0 = __vmulfp(v13, v0);
-    goto L82BB610C;
-L82BB59F0:
-    v3 = __vaddfp(v7, v27);
-    v12 = __vmsum3fp(v12, v12);
-    v31 = v8;
-    v0 = __vmulfp(v3, v3);
-    v0 = __vcmpgtfpR(v0, v12, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (!allGreater) goto L82BB5B70;
-    v0 = Broadcast(KF_RIM_FLT_MIN);
-    v0 = __vspltw(v0, 0);
-    v0 = __vcmpgtfpR(v12, v0, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (!allGreater) goto L82BB5B70;
-    v9 = __vrsqrtefp(v12);
-    v5 = __vspltisw(1);
-    v6 = __vspltisw(0);
-    v0 = __vcfsx(v5, 0);
-    v5 = __vcfsx(v5, 1);
-    v22 = __vcmpeqfp(v6, v12);
-    v26 = __vmulfp(v9, v9);
-    v28 = Broadcast(0.5f);
-    v28 = __vspltw(v28, 0);
-    v1 = __vnmsubfp(v12, v26, v0);
-    v26 = __vmulfp(v9, v5);
-    v9 = __vmaddfp(v26, v1, v9);
-    v1 = __vmulfp(v9, v9);
-    v26 = __vmulfp(v9, v5);
-    v1 = __vnmsubfp(v12, v1, v0);
-    v9 = __vmaddfp(v26, v1, v9);
-    v12 = __vmulfp(v12, v9);
-    v12 = __vsel(v12, v6, v22);
-    v9 = __vaddfp(v12, v3);
-    v26 = v12;
-    v20 = v12;
-    v9 = __vmulfp(v9, v28);
-    v3 = __vsubfp(v9, v12);
-    v1 = __vsubfp(v9, v7);
-    v29 = __vsubfp(v9, v27);
-    v9 = __vmulfp(v9, v3);
-    v9 = __vmulfp(v9, v1);
-    v1 = __vrefp(v12);
-    v9 = __vmulfp(v9, v29);
-    v29 = v6;
-    v3 = __vrsqrtefp(v9);
-    v21 = __vcmpeqfp(v6, v9);
-    v6 = __vrefp(v7);
-    v28 = __vmulfp(v3, v3);
-    v25 = __vmulfp(v3, v5);
-    v12 = __vnmsubfp(v9, v28, v0);
-    v28 = __vnmsubfp(v6, v7, v0);
-    v12 = __vmaddfp(v25, v12, v3);
-    v3 = Broadcast(2.0f);
-    v19 = __vspltw(v3, 0);
-    v3 = __vnmsubfp(v1, v26, v0);
-    v5 = __vmulfp(v12, v5);
-    v3 = __vmaddfp(v1, v3, v1);
-    v1 = __vmulfp(v12, v12);
-    v1 = __vnmsubfp(v9, v1, v0);
-    v5 = __vmaddfp(v5, v1, v12);
-    v12 = __vmaddfp(v6, v28, v6);
-    v6 = __vnmsubfp(v3, v20, v0);
-    v9 = __vmulfp(v9, v5);
-    v0 = __vnmsubfp(v12, v7, v0);
-    v6 = __vmaddfp(v3, v6, v3);
-    v9 = __vsel(v9, v29, v21);
-    v0 = __vmaddfp(v12, v0, v12);
-    v9 = __vmulfp(v9, v19);
-    v9 = __vmulfp(v6, v9);
-    v6 = __vsubfp(v30, v8);
-    v0 = __vmulfp(v0, v9);
-    v31 = __vmaddfp(v6, v0, v31);
-L82BB5B70:
-    v9 = __vsubfp(v31, v13);
-    v5 = __vmsum3fp(v2, v10);
-    v12 = __vspltisw(1);
-    v21 = __vpermwi(v11, 0x63);
-    v0 = __vcfsx(v12, 0);
-    v12 = __vcfsx(v12, 1);
-    v6 = Broadcast(KF_RIM_DEGENERATE_EPSILON);
-    v3 = __vmsum3fp(v9, v11);
-    v5 = __vmulfp(v10, v5);
-    v1 = __vmulfp(v11, v3);
-    v3 = __vsubfp(v2, v5);
-    v2 = __vsubfp(v9, v1);
-    v5 = __vmsum3fp(v2, v2);
-    v9 = __vrsqrtefp(v5);
-    v1 = v5;
-    v31 = v5;
-    v5 = __vcmpgefp(v5, v6);
-    v30 = __vmulfp(v9, v9);
-    v28 = __vmulfp(v9, v9);
-    v5 = __vnor(v5, v5);
-    v29 = __vmulfp(v9, v12);
-    v26 = __vmulfp(v9, v12);
-    v1 = __vnmsubfp(v1, v30, v0);
-    v31 = __vnmsubfp(v31, v28, v0);
-    v1 = __vmaddfp(v29, v1, v9);
-    v31 = __vmaddfp(v26, v31, v9);
-    v9 = __vmulfp(v2, v1);
-    v2 = v9;
-    v9 = __vmulfp(v9, v31);
-    v9 = __vsel(v9, v2, v5);
-    v5 = __vmsum3fp(v3, v3);
-    v2 = __vmaddfp(v9, v27, v13);
-    v1 = __vsubfp(v2, v8);
-    v31 = v5;
-    v9 = __vrsqrtefp(v5);
-    v29 = v5;
-    v5 = __vcmpgefp(v5, v6);
-    v20 = __vsubfp(v2, v13);
-    v30 = __vmsum3fp(v1, v10);
-    v28 = __vmulfp(v9, v9);
-    v26 = __vmulfp(v9, v12);
-    v25 = __vmulfp(v9, v9);
-    v22 = __vmulfp(v9, v12);
-    v31 = __vnmsubfp(v31, v28, v0);
-    v29 = __vnmsubfp(v29, v25, v0);
-    v30 = __vmulfp(v10, v30);
-    v25 = __vsubfp(v4, v13);
-    v31 = __vmaddfp(v26, v31, v9);
-    v29 = __vmaddfp(v22, v29, v9);
-    v22 = __vpermwi(v11, 0x63);
-    v1 = __vsubfp(v1, v30);
-    v30 = __vnor(v5, v5);
-    v3 = __vmulfp(v3, v31);
-    v5 = __vmsum3fp(v1, v1);
-    v28 = v3;
-    v3 = __vmulfp(v3, v29);
-    v9 = __vrsqrtefp(v5);
-    v31 = v5;
-    v3 = __vsel(v3, v28, v30);
-    v30 = __vmaddfp(v3, v7, v8);
-    v3 = __vmulfp(v9, v9);
-    v29 = __vmulfp(v9, v12);
-    v28 = __vmulfp(v9, v12);
-    v3 = __vnmsubfp(v5, v3, v0);
-    v5 = __vcmpgefp(v5, v6);
-    v3 = __vmaddfp(v29, v3, v9);
-    v29 = __vmulfp(v9, v9);
-    v5 = __vnor(v5, v5);
-    v3 = __vmulfp(v1, v3);
-    v31 = __vnmsubfp(v31, v29, v0);
-    v1 = __vsubfp(v30, v13);
-    v9 = __vmaddfp(v28, v31, v9);
-    v9 = __vmulfp(v3, v9);
-    v9 = __vsel(v9, v3, v5);
-    v5 = __vpermwi(v1, 0x63);
-    v5 = __vmulfp(v11, v5);
-    v26 = __vmaddfp(v9, v7, v8);
-    v9 = __vnmsubfp(v22, v1, v5);
-    v9 = __vpermwi(v9, 0x63);
-    v1 = __vmsum3fp(v25, v9);
-    v9 = __vsubfp(v26, v13);
-    v5 = v9;
-    v9 = __vpermwi(v9, 0x63);
-    v9 = __vmulfp(v11, v9);
-    v9 = __vnmsubfp(v21, v5, v9);
-    v9 = __vpermwi(v9, 0x63);
-    v5 = __vmsum3fp(v20, v9);
-    v9 = Broadcast(0.0f);
-    v9 = __vspltw(v9, 0);
-    v3 = __vmulfp(v1, v5);
-    v9 = __vcmpgtfpR(v3, v9, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (!allGreater) goto L82BB5DD0;
-    v9 = __vaddfp(v13, v13);
-    v4 = __vsubfp(v9, v4);
-    v9 = __vsubfp(v4, v8);
-    v3 = __vmsum3fp(v9, v10);
-    v3 = __vmulfp(v10, v3);
-    v1 = __vsubfp(v9, v3);
-    v3 = __vmsum3fp(v1, v1);
-    v9 = __vrsqrtefp(v3);
-    v31 = v3;
-    v30 = v3;
-    v3 = __vcmpgefp(v3, v6);
-    v29 = __vmulfp(v9, v9);
-    v25 = __vmulfp(v9, v9);
-    v3 = __vnor(v3, v3);
-    v28 = __vmulfp(v9, v12);
-    v22 = __vmulfp(v9, v12);
-    v31 = __vnmsubfp(v31, v29, v0);
-    v30 = __vnmsubfp(v30, v25, v0);
-    v31 = __vmaddfp(v28, v31, v9);
-    v30 = __vmaddfp(v22, v30, v9);
-    v9 = __vmulfp(v1, v31);
-    v31 = __vsubfp(v4, v13);
-    v1 = v9;
-    v9 = __vmulfp(v9, v30);
-    v9 = __vsel(v9, v1, v3);
-    v1 = __vpermwi(v11, 0x63);
-    v30 = __vmaddfp(v9, v7, v8);
-    v9 = __vsubfp(v30, v13);
-    v3 = __vpermwi(v9, 0x63);
-    v3 = __vmulfp(v11, v3);
-    v9 = __vnmsubfp(v1, v9, v3);
-    v9 = __vpermwi(v9, 0x63);
-    v1 = __vmsum3fp(v31, v9);
-    v9 = Broadcast(0.0f);
-    v9 = __vspltw(v9, 0);
-    v3 = __vmulfp(v1, v5);
-    v9 = __vcmpgtfpR(v3, v9, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (allGreater) goto L82BB5740;
-L82BB5DD0:
-    v9 = __vcmpgtfpR(v1, v5, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (!allGreater) goto L82BB5E08;
-    v9 = v26;
-    v3 = v2;
-    v31 = v5;
-    v26 = v30;
-    v2 = v4;
-    v5 = v1;
-    v30 = v9;
-    v4 = v3;
-    v1 = v31;
-L82BB5E08:
-    iteration = 0;
-    v9 = Broadcast(1.0f);
-    v25 = __vspltw(v9, 0);
-L82BB5E24:
-    v9 = __vslw(v24, v24);
-    v9 = __vxor(v1, v9);
-    v9 = __vcmpgtfpR(v5, v9, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (!allGreater) goto L82BB5E74;
-    v9 = __vslw(v24, v24);
-    v9 = __vxor(v23, v9);
-    v9 = __vcmpgtfpR(v1, v9, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (allGreater) goto L82BB5E64;
-    if (iteration != 10) goto L82BB5E8C;
-L82BB5E64:
-    v13 = __vsubfp(v4, v13);
-    v8 = __vsubfp(v30, v8);
-    v9 = __vsubfp(v4, v30);
-    goto L82BB607C;
-L82BB5E74:
-    v9 = __vcmpgtfpR(v23, v5, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (allGreater) goto L82BB6070;
-    if (iteration == 10) goto L82BB6070;
-L82BB5E8C:
-    v9 = __vsubfp(v5, v1);
-    v3 = Broadcast(1.0f);
-    v28 = v9;
-    v3 = __vspltw(v3, 0);
-    v29 = v9;
-    v9 = __vrefp(v9);
-    v3 = __vaddfp(v25, v3);
-    v31 = Broadcast(0.5f);
-    v31 = __vspltw(v31, 0);
-    v31 = __vmulfp(v25, v31);
-    v29 = __vnmsubfp(v9, v29, v0);
-    v22 = v3;
-    v21 = v3;
-    v3 = __vrefp(v3);
-    v9 = __vmaddfp(v9, v29, v9);
-    v29 = __vnmsubfp(v3, v22, v0);
-    v3 = __vmaddfp(v3, v29, v3);
-    v29 = __vnmsubfp(v9, v28, v0);
-    v9 = __vmaddfp(v9, v29, v9);
-    v9 = __vmaddfp(v9, v5, v31);
-    v31 = __vnmsubfp(v3, v21, v0);
-    v3 = __vmaddfp(v3, v31, v3);
-    v9 = __vmulfp(v3, v9);
-    scalarFraction = v9.x;
-    scalarFraction = 1.0f - scalarFraction;
-    v3 = Broadcast(scalarFraction);
-    v3 = __vspltw(v3, 0);
-    v3 = __vmulfp(v2, v3);
-    v9 = __vmaddfp(v4, v9, v3);
-    v3 = __vsubfp(v9, v13);
-    v9 = __vmsum3fp(v3, v3);
-    v29 = v9;
-    v31 = v9;
-    v9 = __vrsqrtefp(v9);
-    v28 = __vmulfp(v9, v9);
-    v22 = __vmulfp(v9, v12);
-    v31 = __vnmsubfp(v31, v28, v0);
-    v9 = __vmaddfp(v22, v31, v9);
-    v31 = __vmulfp(v9, v9);
-    v28 = __vmulfp(v9, v12);
-    v31 = __vnmsubfp(v29, v31, v0);
-    v9 = __vmaddfp(v28, v31, v9);
-    v9 = __vmulfp(v3, v9);
-    v29 = __vmaddfp(v9, v27, v13);
-    v9 = __vsubfp(v29, v8);
-    v3 = __vmsum3fp(v9, v10);
-    v3 = __vmulfp(v10, v3);
-    v31 = __vsubfp(v9, v3);
-    v3 = __vmsum3fp(v31, v31);
-    v9 = __vrsqrtefp(v3);
-    v22 = __vmulfp(v9, v9);
-    v21 = __vmulfp(v9, v12);
-    v20 = __vmulfp(v9, v12);
-    v28 = __vnmsubfp(v3, v22, v0);
-    v22 = __vmulfp(v9, v9);
-    v28 = __vmaddfp(v21, v28, v9);
-    v31 = __vmulfp(v31, v28);
-    v28 = __vcmpgefp(v3, v6);
-    v3 = __vnmsubfp(v3, v22, v0);
-    v21 = v31;
-    v9 = __vmaddfp(v20, v3, v9);
-    v22 = __vpermwi(v11, 0x63);
-    v20 = __vsubfp(v29, v13);
-    v3 = Broadcast(0.0f);
-    v9 = __vmulfp(v31, v9);
-    v31 = __vspltw(v3, 0);
-    v3 = __vnor(v28, v28);
-    v9 = __vsel(v9, v21, v3);
-    v3 = __vmaddfp(v9, v7, v8);
-    v9 = __vsubfp(v3, v13);
-    v28 = v9;
-    v9 = __vpermwi(v9, 0x63);
-    v9 = __vmulfp(v11, v9);
-    v9 = __vnmsubfp(v22, v28, v9);
-    v9 = __vpermwi(v9, 0x63);
-    v9 = __vmsum3fp(v20, v9);
-    v31 = __vcmpgtfpR(v31, v9, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (!allGreater) goto L82BB6038;
-    v4 = v29;
-    v30 = v3;
-    v1 = v9;
-    goto L82BB6044;
-L82BB6038:
-    v2 = v29;
-    v26 = v3;
-    v5 = v9;
-L82BB6044:
-    ++iteration;
-    v9 = Broadcast(0.5f);
-    v9 = __vspltw(v9, 0);
-    v25 = __vmulfp(v25, v9);
-    goto L82BB5E24;
-L82BB6070:
-    v13 = __vsubfp(v2, v13);
-    v8 = __vsubfp(v26, v8);
-    v9 = __vsubfp(v2, v26);
-L82BB607C:
-    v7 = v11;
-    v11 = __vpermwi(v11, 0x63);
-    v5 = v10;
-    v10 = __vpermwi(v10, 0x63);
-    v11 = __vmulfp(v13, v11);
-    v13 = __vpermwi(v13, 0x63);
-    v4 = __vmulfp(v8, v10);
-    v10 = __vmsum3fp(v9, v9);
-    v8 = __vpermwi(v8, 0x63);
-    v13 = __vnmsubfp(v13, v7, v11);
-    v8 = __vnmsubfp(v8, v5, v4);
-    v7 = __vcmpgefp(v10, v6);
-    v11 = __vpermwi(v13, 0x63);
-    v13 = __vrsqrtefp(v10);
-    v8 = __vpermwi(v8, 0x63);
-    v6 = v11;
-    v11 = __vpermwi(v11, 0x63);
-    v5 = __vpermwi(v8, 0x63);
-    v7 = __vnor(v7, v7);
-    v11 = __vmulfp(v8, v11);
-    v11 = __vnmsubfp(v5, v6, v11);
-    v8 = __vpermwi(v11, 0x63);
-    v11 = __vmsum3fp(v8, v8);
-    v6 = v11;
-    v11 = __vrsqrtefp(v11);
-    v5 = __vmulfp(v11, v11);
-    v4 = __vmulfp(v11, v12);
-    v12 = __vmulfp(v13, v12);
-    v6 = __vnmsubfp(v6, v5, v0);
-    v11 = __vmaddfp(v4, v6, v11);
-    v11 = __vmulfp(v8, v11);
-    v8 = __vmulfp(v13, v13);
-    v0 = __vnmsubfp(v10, v8, v0);
-    v0 = __vmaddfp(v12, v0, v13);
-    v0 = __vmulfp(v9, v0);
-    v0 = __vsel(v0, v11, v7);
-L82BB610C:
-    lpCandidate->mV = v0;
+    // Discs without a radius have no rim.
+    const VecFloat lTolerance = Min(aRimRadius1, aRimRadius2) * 1.0e-7f;   // 0x820F5E68
+    if (lTolerance < rw::math::fpu::MIN_FLOAT)   // 0x82180894
+    {
+        return false;
+    }
+
+    // The points where the separating plane meets the rims. One that lies over the other disc: no rim contact.
+    const Vector3 lStart1 = aRimCentre1 - Cross(aSepDir, aRimAxis1) * aRimRadius1;
+    Vector3 lLow2 = aRimCentre2 + Cross(aSepDir, aRimAxis2) * aRimRadius2;
+    if (MagnitudeSquared(Cross(aRimAxis2, Cross(lStart1 - aRimCentre2, aRimAxis2))) < aRimRadius2 * aRimRadius2)
+    {
+        return false;
+    }
+    const Vector3 lLowOffset = lLow2 - aRimCentre1;
+    if (MagnitudeSquared(Cross(aRimAxis1, Cross(lLowOffset, aRimAxis1))) < aRimRadius1 * aRimRadius1)
+    {
+        return false;
+    }
+
+    const Vector3 lCentres = aRimCentre1 - aRimCentre2;
+    if (Abs(Dot(lCentres, aSepDir)) < lTolerance)
+    {
+        // The centres lie in the separating plane: the nearest points follow at once.
+        const Vector3 lRimPoint1 = NearestRimPoint(aRimCentre1, aRimAxis1, aRimRadius1, lLowOffset, Dot(lLowOffset, aRimAxis1));
+        const Vector3 lOffset = lRimPoint1 - aRimCentre2;
+        const Vector3 lRimPoint2 = NearestRimPoint(aRimCentre2, aRimAxis2, aRimRadius2, lOffset, Dot(lOffset, aRimAxis2));
+        const Vector3 lDirection = lRimPoint2 - lRimPoint1;
+        *lpCandidate = lDirection;
+        const VecFloat lSquare = MagnitudeSquared(lDirection);
+        if (lSquare > rw::math::fpu::MIN_FLOAT)
+        {
+            *lpCandidate = lDirection * ReciprocalLength(lSquare);
+        }
+        else
+        {
+            const Vector3 lNormal = Cross(aRimAxis1 + aRimAxis2, aSepDir);
+            *lpCandidate = lNormal * ReciprocalLength(MagnitudeSquared(lNormal));
+        }
+        return true;
+    }
+
+    // Overlapping circles: start at the height of the triangle between the centres and the crossing.
+    const VecFloat lRadii = aRimRadius1 + aRimRadius2;
+    const VecFloat lCentresSquare = MagnitudeSquared(lCentres);
+    Vector3 lStart = aRimCentre1;
+    if (lCentresSquare < lRadii * lRadii && lCentresSquare > rw::math::fpu::MIN_FLOAT)
+    {
+        const VecFloat lDistance = Sqrt(lCentresSquare);
+        const VecFloat lHalfSum = (lDistance + lRadii) * 0.5f;
+        const VecFloat lArea = Sqrt(lHalfSum * (lHalfSum - lDistance) * (lHalfSum - aRimRadius1) * (lHalfSum - aRimRadius2));
+        lStart += (lStart1 - aRimCentre1) * (lArea * 2.0f / lDistance / aRimRadius1);
+    }
+
+    // Two pairs of points, one on either side of the zero of the distance along the second rim's tangent.
+    Vector3 lHigh2 = NearestRimPoint(aRimCentre2, aRimAxis2, aRimRadius2, lStart - aRimCentre2, Dot(lStart - aRimCentre2, aRimAxis2));
+    Vector3 lHigh1 = NearestRimPoint(aRimCentre1, aRimAxis1, aRimRadius1, lHigh2 - aRimCentre1, Dot(lHigh2 - aRimCentre1, aRimAxis1));
+    Vector3 lLow1 = NearestRimPoint(aRimCentre1, aRimAxis1, aRimRadius1, lLowOffset, Dot(lLowOffset, aRimAxis1));
+    VecFloat lLow = Dot(lLow2 - aRimCentre2, Cross(aRimAxis2, lLow1 - aRimCentre2));
+    VecFloat lHigh = Dot(lHigh2 - aRimCentre2, Cross(aRimAxis2, lHigh1 - aRimCentre2));
+    if (lLow * lHigh > 0.0f)
+    {
+        // Both on one side: take the opposite point of the second rim.
+        lLow2 = aRimCentre2 + aRimCentre2 - lLow2;
+        lLow1 = NearestRimPoint(aRimCentre1, aRimAxis1, aRimRadius1, lLow2 - aRimCentre1, Dot(lLow2 - aRimCentre1, aRimAxis1));
+        lLow = Dot(lLow2 - aRimCentre2, Cross(aRimAxis2, lLow1 - aRimCentre2));
+        if (lLow * lHigh > 0.0f)
+        {
+            return false;
+        }
+    }
+    if (lLow > lHigh)
+    {
+        const Vector3 lPoint1 = lHigh1;
+        const Vector3 lPoint2 = lHigh2;
+        const VecFloat lValue = lHigh;
+        lHigh1 = lLow1;
+        lHigh2 = lLow2;
+        lHigh = lLow;
+        lLow1 = lPoint1;
+        lLow2 = lPoint2;
+        lLow = lValue;
+    }
+
+    // Up to ten steps between bisection and false position; the share of the bisection halves each time.
+    VecFloat lWeight(1.0f);
+    Vector3 lOffset1;
+    Vector3 lOffset2;
+    Vector3 lDirection;
+    for (u32 luStep = 0; ; ++luStep)
+    {
+        if (lHigh > -lLow)
+        {
+            if (lLow > -lTolerance || luStep == 10)
+            {
+                lOffset2 = lLow2 - aRimCentre2;
+                lOffset1 = lLow1 - aRimCentre1;
+                lDirection = lLow2 - lLow1;
+                break;
+            }
+        }
+        else if (lHigh < lTolerance || luStep == 10)
+        {
+            lOffset2 = lHigh2 - aRimCentre2;
+            lOffset1 = lHigh1 - aRimCentre1;
+            lDirection = lHigh2 - lHigh1;
+            break;
+        }
+
+        const VecFloat lTime = (lHigh / (lHigh - lLow) + lWeight * 0.5f) / (lWeight + 1.0f);
+        const Vector3 lPoint = lHigh2 * VecFloat(1.0f - lTime) + lLow2 * lTime;
+        const Vector3 lPoint2 = aRimCentre2 + Normalize(lPoint - aRimCentre2) * aRimRadius2;
+        const Vector3 lPoint1 = NearestRimPoint(aRimCentre1, aRimAxis1, aRimRadius1, lPoint2 - aRimCentre1, Dot(lPoint2 - aRimCentre1, aRimAxis1));
+        const VecFloat lValue = Dot(lPoint2 - aRimCentre2, Cross(aRimAxis2, lPoint1 - aRimCentre2));
+        if (lValue < 0.0f)
+        {
+            lLow2 = lPoint2;
+            lLow1 = lPoint1;
+            lLow = lValue;
+        }
+        else
+        {
+            lHigh2 = lPoint2;
+            lHigh1 = lPoint1;
+            lHigh = lValue;
+        }
+        lWeight *= 0.5f;
+    }
+
+    // The rims touch: the direction square to both.
+    const Vector3 lTangents = Cross(Cross(lOffset1, aRimAxis1), Cross(lOffset2, aRimAxis2));
+    *lpCandidate = Select(CompLessThan(MagnitudeSquared(lDirection), VEC_RIM_MINIMUM), NormalizeFast(lTangents), NormalizeFast(lDirection));
     return true;
 }
 
@@ -1073,15 +655,14 @@ void AddRimToRimCandidates(const GPInstance* lpGP1, const GPInstance* lpGP2,
 
     const Vector3 lvCrossDir = Cross(lpGP1->mEdgeDirections[0], lpGP2->mEdgeDirections[0]);
 
-    if (MagnitudeSquared(lvCrossDir) > rw::math::fpu::MIN_FLOAT)
+    const VecFloat lvSquare = MagnitudeSquared(lvCrossDir);
+    if (lvSquare > rw::math::fpu::MIN_FLOAT)
     {
-        const Vector3 lvSepDir = Normalize(lvCrossDir);
+        const Vector3 lvSepDir = lvCrossDir * ReciprocalLength(lvSquare);
         const Vector3 lvAxis1 = lpGP1->mEdgeDirections[0];
         const Vector3 lvAxis2 = lpGP2->mEdgeDirections[0];
-
         const VecFloat lvRadius1 = lpGP1->mDimensions.GetY();
         const VecFloat lvRadius2 = lpGP2->mDimensions.GetY();
-
         const Vector3 lvAxisOffset1 = lvAxis1 * lpGP1->mDimensions.GetX();
         const Vector3 lvAxisOffset2 = lvAxis2 * lpGP2->mDimensions.GetX();
 

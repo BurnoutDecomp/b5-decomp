@@ -5,21 +5,17 @@
 #include "SDKs/EATech/include/rw/math/vpu/detail/vector4_operation_inline.h"
 #include "SDKs/EATech/include/rw/math/vpu/detail/matrix44_operation_platform_inline.h"   // Transpose(Matrix44)
 
-#include <cmath>   // sqrt, fabs
-#include <cstring>   // memcpy
+#include "rw/math/fpu/constants.h"
+#include <cmath>   // fabsf
 
 // ===========================================================================
-// rw::collision feature-pair prism intersection family -- reconstructed from
-// BURNOUT_X360_ARTIST.XEX (dedicated VMX pass; the hand-vectorised bodies are
-// lowered to portable per-lane scalar maths per the committed Feature /
-// FeatureEdge precedent, preserving branch polarity, early-outs, store order
-// and every caller-visible store).
+// rw::collision: the contact points of two features (vertices, edges, faces), written from ARTIST in the vector types.
 //
 //   rw::collision::FindIntervalOverlap           @ 0x82BB7828
 //   rw::collision::FindEdgeEdgePrism             @ 0x82BB78A8
 //   rw::collision::FindEdgePointPrism            @ 0x82BB77C0
 //   rw::collision::FindFacePointPrism            @ 0x82BB7F18
-//   rw::collision::ConstrainPointToFacePrism     @ 0x82BB8050  (TU-local)
+//   rw::collision::FaceConstrainPoint            @ 0x82BB8050
 //   rw::collision::FindFaceEdgePrismInterval     @ 0x82BB81D0  (TU-local)
 //   rw::collision::FindFaceEdgePrism             @ 0x82BB83A8
 //   rw::collision::FindFaceFacePrism             @ 0x82BB8798
@@ -27,17 +23,7 @@
 //   rw::collision::FindFaceFacePrism4x4          @ 0x82BB9400
 //   rw::collision::FindFeatureIntersectionPrism  @ 0x82BB9BD8
 //
-// The two workers marked TU-local are unnamed statics of this TU in the X360 image (sub_82BB8050 /
-// sub_82BB81D0): rwccore.h does not declare them, so their names here are DESCRIPTIVE and their
-// signatures are attested from the call sites plus the bodies' own register use. They are left at
-// namespace scope with external linkage (the shape the committed forward declarations already had,
-// and what the link triage counted).
-//
-// vmaddfp operand rule used throughout (validated at three sites: the
-// Newton-Raphson idioms of RimToEdge/FindFaceEdgePrism and the committed
-// Matrix44 Mult chain): IDA lists vmaddfp vD,vA,vB,vC with semantics
-// vD = vA*vC + vB (the SECOND displayed operand is the addend); vnmsubfp
-// vD,vA,vB,vC computes vB - vA*vC.
+// FaceConstrainPoint has its name from the PS3 build; FindFaceEdgePrismInterval has none in any build, and is named by us.
 // ===========================================================================
 
 namespace rw
@@ -47,65 +33,20 @@ namespace collision
 
 namespace
 {
-    // Raw native row operations, preserving all four lanes.
-    inline f32 Dot3(const rw::math::vpu::Vector3& a, const rw::math::vpu::Vector3& b)
-    { return __vmsum3fp(a.mV, b.mV).x; }
-    inline rw::math::vpu::Vector3 Sub(const rw::math::vpu::Vector3& a, const rw::math::vpu::Vector3& b)
-    { return rw::math::vpu::Vector3(__vsubfp(a.mV, b.mV)); }
-    inline rw::math::vpu::Vector3 MulAdd(const rw::math::vpu::Vector3& a, f32 scale, const rw::math::vpu::Vector3& b)
-    { const __vector4 s = {scale, scale, scale, scale}; return rw::math::vpu::Vector3(__vmaddfp(a.mV, s, b.mV)); }
-    inline rw::math::vpu::Vector3 Scale(const rw::math::vpu::Vector3& a, f32 scale)
-    { const __vector4 s = {scale, scale, scale, scale}; return rw::math::vpu::Vector3(__vmulfp(a.mV, s)); }
-    inline rw::math::vpu::VecFloat Splat(f32 value)
-    { const __vector4 s = {value, value, value, value}; return rw::math::vpu::VecFloat(s); }
-    inline rw::math::vpu::Vector3 Normalise(const rw::math::vpu::Vector3& row)
+    // The interval between two projections in either order (0x82BB7B64..0x82BB7BAC, twice). Our name: no build has one.
+    inline Interval OrderedInterval(rw::math::vpu::VecFloat::InParam a, rw::math::vpu::VecFloat::InParam b)
     {
-        const __vector4 square = __vmsum3fp(row.mV, row.mV);
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        const __vector4 half = __vcfsx(__vspltisw(1), 1);
-        __vector4 estimate = __vrsqrtefp(square);
-        __vector4 correction = __vnmsubfp(square, __vmulfp(estimate, estimate), one);
-        estimate = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
-        correction = __vnmsubfp(square, __vmulfp(estimate, estimate), one);
-        estimate = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
-        return rw::math::vpu::Vector3(__vmulfp(row.mV, estimate));
+        using namespace rw::math::vpu;
+        Interval lResult;
+        lResult.min = Select(CompLessThan(a, b), a, b);
+        lResult.max = Select(CompLessThan(a, b), b, a);
+        return lResult;
     }
-    inline f32 GuardedLength(const rw::math::vpu::Vector3& row)
-    {
-        const __vector4 square = __vmsum3fp(row.mV, row.mV);
-        const __vector4 zero = __vspltisw(0);
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        const __vector4 half = __vcfsx(__vspltisw(1), 1);
-        __vector4 estimate = __vrsqrtefp(square);
-        __vector4 correction = __vnmsubfp(square, __vmulfp(estimate, estimate), one);
-        estimate = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
-        correction = __vnmsubfp(square, __vmulfp(estimate, estimate), one);
-        estimate = __vmaddfp(__vmulfp(estimate, half), correction, estimate);
-        return __vsel(__vmulfp(square, estimate), zero, __vcmpeqfp(zero, square)).x;
-    }
-    inline rw::math::vpu::Vector3 ProjectOntoEdgeLine(const FeatureEdge& edge, const rw::math::vpu::Vector3& point)
-    { return MulAdd(edge.dir, Dot3(Sub(point, edge.base), edge.dir), edge.base); }
-    inline rw::math::vpu::Vector3 CrossRow(const rw::math::vpu::Vector3& a, const rw::math::vpu::Vector3& b)
-    { return rw::math::vpu::Vector3(__vpermwi(__vnmsubfp(__vpermwi(a.mV, 0x63), b.mV, __vmulfp(a.mV, __vpermwi(b.mV, 0x63))), 0x63)); }
-    inline rw::math::vpu::Vector3 ProjectOntoFacePlane(const rw::math::vpu::Vector3& normal, const rw::math::vpu::Vector3& onPlane, const rw::math::vpu::Vector3& point)
-    { return MulAdd(normal, Dot3(normal, Sub(onPlane, point)), point); }
-    inline bool AllLanesGreater(const rw::math::vpu::VecFloat& a, const rw::math::vpu::VecFloat& b)
-    { unsigned int cr = 0; __vcmpgtfpR(a.mV, b.mV, &cr); return (cr & 0x80u) != 0; }
-    inline bool AllLanesGreaterScalar(f32 lhs, const rw::math::vpu::VecFloat& rhs)
-    { const __vector4 l = {lhs, lhs, lhs, lhs}; unsigned int cr = 0; __vcmpgtfpR(l, rhs.mV, &cr); return (cr & 0x80u) != 0; }
-
-    // -----------------------------------------------------------------------
-    // flt_82180968 -- the family's shared degenerate/parallel cutoff, read by
-    // FindEdgeEdgePrism (|dir1 x dir2|^2), ConstrainPointToFacePrism
-    // (|sepDir x edgeDir|^2) and FindFaceFacePrism (|dot3(dir2, pn1)|). The
-    // export carries the value: 0x34000000 == 1.1920929e-7f (FLT_EPSILON).
-    // -----------------------------------------------------------------------
-    const f32 KF_PARALLEL_EPSILON = 1.1920929e-7f;
 }
 
 // ===========================================================================
 // rw::collision::FindIntervalOverlap @ 0x82BB7828
-// Called by (1): rw::collision::FindEdgeEdgePrism (pending).
+// Called by (1): rw::collision::FindEdgeEdgePrism.
 //
 // The body is three lvx128/vcmpgtfp./mfocrf(CR6) blocks. Every vector select
 // is a WHOLE-REGISTER select driven by the CR6[0] "all four lanes true"
@@ -134,232 +75,122 @@ u32 FindIntervalOverlap(Interval* lpResult,
 }
 
 // ===========================================================================
-// rw::collision::FindEdgeEdgePrism @ 0x82BB78A8  (canonical rwccore.h:1816)
-//
-// Edge/edge contact generation, split on whether the two edge directions are
-// (near) parallel -- |dir1 x dir2|^2 against flt_82180968 (FLT_EPSILON):
-//
-//   (1) SKEW edges -> ONE contact at the two lines' closest approach. The
-//       parameter along edge 1 is clamped into [0, length1]; the resulting
-//       point is written to the EDGE-2 output row and constrained onto edge 2,
-//       and the CONSTRAINED point (not the raw one) is then copied to the
-//       edge-1 row and constrained onto edge 1. Both features' region words
-//       are re-biased as `region - code + 2`, the FindEdgePointPrism idiom.
-//
-//   (2) PARALLEL edges -> both segments are projected onto whichever of the
-//       two directions is LESS aligned with sepDir, and the resulting 1-D
-//       intervals go through FindIntervalOverlap @ 0x82BB7828:
-//         * overlapping -> TWO contacts. The clipped bounds are ABSOLUTE dot3
-//           projections (measured through the world origin), so `axis * bound`
-//           is the point on the axis line at that parameter; each bound point
-//           is ray-cast along sepDir onto each edge's own plane and then
-//           dropped orthogonally onto that edge's line.
-//         * disjoint -> ONE contact at the two FACING endpoints; each
-//           feature's region word is stepped +1 when its far endpoint was
-//           chosen and -1 when its base was.
-// Always returns TRUE (li r3, 1 on every exit path).
-//
-// Register contract: r3=&res r4=ptsOn1 r5=ptsOn2 r6=&ef1 r7=&ef2 r8=&sepDir;
-// ptsOn1 stays with ef1 and ptsOn2 with ef2 on every path.
-//
-// NOTE (why the register reads below are sound): the compiler kept the axis
-// row in v6 and the two feature pointers in r6/r7 ACROSS the
-// FindIntervalOverlap call. Those are ABI-volatile, so this is whole-program
-// register knowledge -- FindIntervalOverlap @ 0x82BB7828 genuinely touches
-// only r3/r4/r5/r8..r11 and v0/v13, which the dump confirms.
+// rw::collision::FindEdgeEdgePrism, ARTIST 0x82BB78A8. Skew edges meet at their nearest points (0x82BB7910); parallel ones at the two ends
+// of the stretch they share along one axis (0x82BB7BBC), or at the two ends that face each other (0x82BB7E20). Always returns 1.
+// Still different: when the directions are measured against the separating direction, and the order of the overlap arm's first products.
 // ===========================================================================
 RwBool FindEdgeEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2,
                          Feature& arEdgeFeature1, Feature& arEdgeFeature2, const rw::math::vpu::Vector3& arSepDir)
 {
-    // r25 = ef1+0x20 / r26 = ef2+0x20 (the direction rows), r27 / r7 = +0x10
-    // and r6 = +0x10 (the base rows): an edge feature carries exactly one
-    // FeatureEdge, and only edges[0] is ever touched.
-    const FeatureEdge& lrEdge1 = arEdgeFeature1.edges[0];
-    const FeatureEdge& lrEdge2 = arEdgeFeature2.edges[0];
+    using namespace rw::math::vpu;
 
-    // vpermwi128 0x63 x2 + vmulfp128 + vnmsubfp + vmsum3fp128.
-    const rw::math::vpu::Vector3 lvCross   = CrossRow(lrEdge1.dir, lrEdge2.dir);
-    const f32  lfCrossSq = Dot3(lvCross, lvCross);
-
-    // fcmpu cr6 / ble -> the parallel arm, so an unordered compare takes the
-    // SKEW arm (the ble is not taken on NaN).
-    if (!(lfCrossSq <= KF_PARALLEL_EPSILON))
+    const Vector3 lCross = Cross(arEdgeFeature1.edges[0].dir, arEdgeFeature2.edges[0].dir);
+    const f32 lfCrossSquare = MagnitudeSquared(lCross);
+    if (lfCrossSquare > rw::math::fpu::EPSILON)
     {
-        // ---- (1) skew edges: the closest approach of the two lines ----
-        // n = normalize(dir1 x dir2); n x dir2 spans the plane that contains
-        // edge 2 and is perpendicular to n, so the parameter along edge 1 is
-        // a plain ray/plane solve against it.
-        const rw::math::vpu::Vector3 lvNormal = Normalise(lvCross);
-        const rw::math::vpu::Vector3 lvPerp   = CrossRow(lvNormal, lrEdge2.dir);
-
-        // fdivs: both dots are vmsum3fp128 folds bounced through stack floats
-        // so the divide runs scalar on lane 0.
-        f32 lfT = Dot3(Sub(lrEdge2.base, lrEdge1.base), lvPerp)
-                / Dot3(lrEdge1.dir, lvPerp);
-
-        // fcmpu/bge against flt_82001CC0 (0.0f) -- an unordered compare
-        // clamps, exactly as the not-taken bge does.
-        if (!(lfT >= 0.0f))
+        // Skew edges: the point of edge 1 nearest to the line of edge 2.
+        const Vector3 lPerpendicular = Cross(Normalize(lCross), arEdgeFeature2.edges[0].dir);
+        const f32 lfNumerator = Dot(arEdgeFeature2.edges[0].base - arEdgeFeature1.edges[0].base, lPerpendicular);
+        const f32 lfDenominator = Dot(arEdgeFeature1.edges[0].dir, lPerpendicular);
+        f32 lfTime = lfNumerator / lfDenominator;
+        if (lfTime < 0.0f)
         {
-            lfT = 0.0f;
+            lfTime = 0.0f;
+        }
+        if (lfTime > arEdgeFeature1.edges[0].length)
+        {
+            lfTime = arEdgeFeature1.edges[0].length.GetFloat();
         }
 
-        // vcmpgtfp. splat(t) > the broadcast length row, CR6 all-lanes bit.
-        if (AllLanesGreaterScalar(lfT, lrEdge1.length))
-        {
-            lfT = lrEdge1.length.mV.x;                        // lfs 0x40(ef1)
-        }
-
-        arRes.m_numpts = 1;                                // stw r10, 0x210(r22)
-
-        // vmaddfp dir1 * splat(t) + base1 -> stvx128 to the EDGE-2 row.
-        lapPtsOn2[0] = MulAdd(lrEdge1.dir, lfT, lrEdge1.base);
-
-        // bl constrain_point (this = ef2+0x10) then lwz/subf/addi 2/stw.
-        const u32 luRegion2 = lrEdge2.constrain_point(lapPtsOn2[0]);
-        arEdgeFeature2.region = arEdgeFeature2.region - luRegion2 + 2;
-
-        // lvx128 from the edge-2 row / stvx128 to the edge-1 row: the copy is
-        // taken AFTER the first constrain, so both rows start from the same
-        // clamped point.
+        arRes.m_numpts = 1;
+        lapPtsOn2[0] = arEdgeFeature1.edges[0].base + arEdgeFeature1.edges[0].dir * VecFloat(lfTime);
+        arEdgeFeature2.region = arEdgeFeature2.region - arEdgeFeature2.edges[0].constrain_point(lapPtsOn2[0]) + 2;
         lapPtsOn1[0] = lapPtsOn2[0];
-        const u32 luRegion1 = lrEdge1.constrain_point(lapPtsOn1[0]);
-        arEdgeFeature1.region = arEdgeFeature1.region - luRegion1 + 2;
-
+        arEdgeFeature1.region = arEdgeFeature1.region - arEdgeFeature1.edges[0].constrain_point(lapPtsOn1[0]) + 2;
         return 1;
     }
 
-    // ---- (2) parallel edges: clip the two 1-D projections ----
-    // fabs/fabs + fcmpu/blt: keep edge 1's direction only when it is LESS
-    // aligned with the sweep direction; a tie (or an unordered compare) takes
-    // edge 2's row, because the vmr sits on the not-taken side of the blt.
-    const rw::math::vpu::Vector3& lrAxis =
-        (std::fabs(Dot3(arSepDir, lrEdge1.dir)) < std::fabs(Dot3(arSepDir, lrEdge2.dir)))
-            ? lrEdge1.dir
-            : lrEdge2.dir;
+    // Parallel edges: both are measured along the direction that lies further from the separating direction.
+    Vector3 lAxis = arEdgeFeature1.edges[0].dir;
+    const f32 lfAlong1 = Dot(arSepDir, arEdgeFeature1.edges[0].dir);
+    const f32 lfAlong2 = Dot(arSepDir, arEdgeFeature2.edges[0].dir);
+    if (fabsf(lfAlong1) >= fabsf(lfAlong2))
+    {
+        lAxis = arEdgeFeature2.edges[0].dir;
+    }
 
-    // The four projections, in the asm's order: each edge's base, then its far
-    // endpoint (vmaddfp dir * length + base), each folded with vmsum3fp128.
-    const f32 lfA0 = Dot3(lrAxis, lrEdge1.base);
-    const f32 lfB0 = Dot3(lrAxis, lrEdge2.base);
-    const f32 lfA1 = Dot3(lrAxis, MulAdd(lrEdge1.dir, lrEdge1.length.mV.x, lrEdge1.base));
-    const f32 lfB1 = Dot3(lrAxis, MulAdd(lrEdge2.dir, lrEdge2.length.mV.x, lrEdge2.base));
-
-    // vcmpgefp (first >= second) + vnot + vsel pairs on the broadcast rows:
-    // whole-register min/max selects, so an exact tie takes the second row on
-    // the min side and the first on the max side. A NaN defeats the vcmpgefp
-    // mask exactly as it defeats the C >= here.
-    Interval lInterval1;
-    Interval lInterval2;
+    const f32 lfStart1 = Dot(lAxis, arEdgeFeature1.edges[0].base);
+    const f32 lfStart2 = Dot(lAxis, arEdgeFeature2.edges[0].base);
+    const f32 lfEnd1 = Dot(lAxis, arEdgeFeature1.edges[0].end_point());
+    const f32 lfEnd2 = Dot(lAxis, arEdgeFeature2.edges[0].end_point());
+    const Interval lInterval1 = OrderedInterval(VecFloat(lfStart1), VecFloat(lfEnd1));
+    const Interval lInterval2 = OrderedInterval(VecFloat(lfStart2), VecFloat(lfEnd2));
     Interval lOverlap;
-
-    lInterval1.min = Splat((lfA0 >= lfA1) ? lfA1 : lfA0);   // sp+var_F0
-    lInterval1.max = Splat((lfA0 >= lfA1) ? lfA0 : lfA1);   // sp+var_E0
-    lInterval2.min = Splat((lfB0 >= lfB1) ? lfB1 : lfB0);   // sp+var_C0
-    lInterval2.max = Splat((lfB0 >= lfB1) ? lfB0 : lfB1);   // sp+var_B0
-
     if (FindIntervalOverlap(&lOverlap, &lInterval1, &lInterval2))
     {
-        // ---- the projections overlap: two contacts at the clipped ends ----
-        // n1 / n2 = normalize((sepDir x dir) x dir) -- the sweep direction's
-        // component perpendicular to each edge (negated; the sign cancels in
-        // the ray/plane quotient below).
-        const rw::math::vpu::Vector3 lvNormal1 = Normalise(CrossRow(CrossRow(arSepDir, lrEdge1.dir), lrEdge1.dir));
-        const rw::math::vpu::Vector3 lvNormal2 = Normalise(CrossRow(CrossRow(arSepDir, lrEdge2.dir), lrEdge2.dir));
-
-        // vmulfp128 of the axis row by the broadcast interval bound.
-        const rw::math::vpu::Vector3 lvAnchor0 = Scale(lrAxis, lOverlap.min.mV.x);
-        const rw::math::vpu::Vector3 lvAnchor1 = Scale(lrAxis, lOverlap.max.mV.x);
-
-        // Ray-cast each anchor along sepDir onto each edge's plane. The asm
-        // builds 1/denominator with vrefp + two Newton-Raphson refines;
-        // rendered as the exact division.
-        lapPtsOn1[0] = MulAdd(arSepDir,
-                              Dot3(Sub(lrEdge1.base, lvAnchor0), lvNormal1)
-                                  / Dot3(arSepDir, lvNormal1),
-                              lvAnchor0);                       // stvx128 -> [r30]
-        lapPtsOn1[1] = MulAdd(arSepDir,
-                              Dot3(Sub(lrEdge1.base, lvAnchor1), lvNormal1)
-                                  / Dot3(arSepDir, lvNormal1),
-                              lvAnchor1);                       // stvx128 -> [r30+0x10]
-        lapPtsOn2[0] = MulAdd(arSepDir,
-                              Dot3(Sub(lrEdge2.base, lvAnchor0), lvNormal2)
-                                  / Dot3(arSepDir, lvNormal2),
-                              lvAnchor0);                       // stvx128 -> [r28]
-        lapPtsOn2[1] = MulAdd(arSepDir,
-                              Dot3(Sub(lrEdge2.base, lvAnchor1), lvNormal2)
-                                  / Dot3(arSepDir, lvNormal2),
-                              lvAnchor1);                       // stvx128 -> [r28+0x10]
-
-        // Then drop each contact orthogonally onto its own edge's line, in the
-        // asm's re-store order (each row is re-loaded from the output array).
-        lapPtsOn1[0] = ProjectOntoEdgeLine(lrEdge1, lapPtsOn1[0]);
-        lapPtsOn1[1] = ProjectOntoEdgeLine(lrEdge1, lapPtsOn1[1]);
-        lapPtsOn2[0] = ProjectOntoEdgeLine(lrEdge2, lapPtsOn2[0]);
-        lapPtsOn2[1] = ProjectOntoEdgeLine(lrEdge2, lapPtsOn2[1]);
-
-        arRes.m_numpts = 2;                                     // stw r11, 0x210(r22)
+        // They overlap: the two ends of the common stretch, moved along the separating direction onto each edge.
+        const Vector3 lNormal1 = Normalize(Cross(Cross(arSepDir, arEdgeFeature1.edges[0].dir), arEdgeFeature1.edges[0].dir));
+        const Vector3 lNormal2 = Normalize(Cross(Cross(arSepDir, arEdgeFeature2.edges[0].dir), arEdgeFeature2.edges[0].dir));
+        lapPtsOn1[0] = (lAxis * lOverlap.min) + arSepDir * (Dot(arEdgeFeature1.edges[0].base - (lAxis * lOverlap.min), lNormal1) / Dot(arSepDir, lNormal1));
+        lapPtsOn1[1] = (lAxis * lOverlap.max) + arSepDir * (Dot(arEdgeFeature1.edges[0].base - (lAxis * lOverlap.max), lNormal1) / Dot(arSepDir, lNormal1));
+        lapPtsOn2[0] = (lAxis * lOverlap.min) + arSepDir * (Dot(arEdgeFeature2.edges[0].base - (lAxis * lOverlap.min), lNormal2) / Dot(arSepDir, lNormal2));
+        lapPtsOn2[1] = (lAxis * lOverlap.max) + arSepDir * (Dot(arEdgeFeature2.edges[0].base - (lAxis * lOverlap.max), lNormal2) / Dot(arSepDir, lNormal2));
+        lapPtsOn1[0] = arEdgeFeature1.edges[0].base + arEdgeFeature1.edges[0].dir * Dot(lapPtsOn1[0] - arEdgeFeature1.edges[0].base, arEdgeFeature1.edges[0].dir);
+        lapPtsOn1[1] = arEdgeFeature1.edges[0].base + arEdgeFeature1.edges[0].dir * Dot(lapPtsOn1[1] - arEdgeFeature1.edges[0].base, arEdgeFeature1.edges[0].dir);
+        lapPtsOn2[0] = arEdgeFeature2.edges[0].base + arEdgeFeature2.edges[0].dir * Dot(lapPtsOn2[0] - arEdgeFeature2.edges[0].base, arEdgeFeature2.edges[0].dir);
+        lapPtsOn2[1] = arEdgeFeature2.edges[0].base + arEdgeFeature2.edges[0].dir * Dot(lapPtsOn2[1] - arEdgeFeature2.edges[0].base, arEdgeFeature2.edges[0].dir);
+        arRes.m_numpts = 2;
         return 1;
     }
 
-    // ---- the projections are disjoint: one contact at the facing ends ----
-    arRes.m_numpts = 1;                                         // stw r11, 0x210(r22)
-
-    // vcmpgtfp. interval2.min > interval1.min in ALL four lanes: edge 2 lies
-    // FURTHER along the axis, so edge 1 contributes its HIGH endpoint and
-    // edge 2 its LOW one. A tie (or a NaN) clears the bit and swaps the roles.
-    // Each endpoint choice is a bare fcmpu on the two raw projections, and the
-    // branch polarities below are the asm's (an unordered compare always falls
-    // through to the base-endpoint arm on the ble/bge sides).
-    if (AllLanesGreater(lInterval2.min, lInterval1.min))
+    // One lies before the other: the two ends that face each other.
+    arRes.m_numpts = 1;
+    if (lInterval2.min > lInterval1.min)
     {
-        if (lfA0 <= lfA1)                                       // ble cr6
+        if (lfStart1 > lfEnd1)
         {
-            lapPtsOn1[0] = MulAdd(lrEdge1.dir, lrEdge1.length.mV.x, lrEdge1.base);
-            arEdgeFeature1.region = arEdgeFeature1.region + 1;
+            lapPtsOn1[0] = arEdgeFeature1.edges[0].base;
+            arEdgeFeature1.region -= 1;
         }
         else
         {
-            lapPtsOn1[0] = lrEdge1.base;
-            arEdgeFeature1.region = arEdgeFeature1.region - 1;
+            lapPtsOn1[0] = arEdgeFeature1.edges[0].end_point();
+            arEdgeFeature1.region += 1;
         }
-
-        if (lfB0 >= lfB1)                                       // bge cr6
+        if (lfStart2 < lfEnd2)
         {
-            lapPtsOn2[0] = MulAdd(lrEdge2.dir, lrEdge2.length.mV.x, lrEdge2.base);
-            arEdgeFeature2.region = arEdgeFeature2.region + 1;
+            lapPtsOn2[0] = arEdgeFeature2.edges[0].base;
+            arEdgeFeature2.region -= 1;
         }
         else
         {
-            lapPtsOn2[0] = lrEdge2.base;
-            arEdgeFeature2.region = arEdgeFeature2.region - 1;
+            lapPtsOn2[0] = arEdgeFeature2.edges[0].end_point();
+            arEdgeFeature2.region += 1;
         }
     }
     else
     {
-        if (lfA0 >= lfA1)                                       // bge cr6
+        if (lfStart1 < lfEnd1)
         {
-            lapPtsOn1[0] = MulAdd(lrEdge1.dir, lrEdge1.length.mV.x, lrEdge1.base);
-            arEdgeFeature1.region = arEdgeFeature1.region + 1;
+            lapPtsOn1[0] = arEdgeFeature1.edges[0].base;
+            arEdgeFeature1.region -= 1;
         }
         else
         {
-            lapPtsOn1[0] = lrEdge1.base;
-            arEdgeFeature1.region = arEdgeFeature1.region - 1;
+            lapPtsOn1[0] = arEdgeFeature1.edges[0].end_point();
+            arEdgeFeature1.region += 1;
         }
-
-        if (lfB0 > lfB1)                                        // bgt cr6
+        if (lfStart2 > lfEnd2)
         {
-            lapPtsOn2[0] = lrEdge2.base;
-            arEdgeFeature2.region = arEdgeFeature2.region - 1;
+            lapPtsOn2[0] = arEdgeFeature2.edges[0].base;
+            arEdgeFeature2.region -= 1;
         }
         else
         {
-            lapPtsOn2[0] = MulAdd(lrEdge2.dir, lrEdge2.length.mV.x, lrEdge2.base);
-            arEdgeFeature2.region = arEdgeFeature2.region + 1;
+            lapPtsOn2[0] = arEdgeFeature2.edges[0].end_point();
+            arEdgeFeature2.region += 1;
         }
     }
-
     return 1;
 }
 
@@ -393,284 +224,149 @@ RwBool FindEdgePointPrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Ve
 }
 
 // ===========================================================================
-// rw::collision::FindFacePointPrism @ 0x82BB7F18
-//
-//   point  = dir * dot3(dir, faceVertex0 - pointPos) + pointPos
-//            (lvx128 x3 / vsubfp / vmsum3fp128 / vmaddfp v0,v0,v13,v12)
-//   for each face edge i in [0, numedges):              (0x40-stride loop)
-//       dist_i = dot3(pn_i, point - base_i)             (vsubfp/vmsum3fp128)
-//       track the LARGEST dist (first iteration always wins: best index
-//       seeded to -1, blt cr6 short-circuits the fcmpu)
-//   if largest dist > 0 (the point sits outside the winning face plane):
-//       point -= pn_best * dist                         (lvlx+vspltw /
-//                                                        vmulfp128 / vsubfp)
-//       region = edges[best].constrain_point(point)     (bl, in-place clamp)
-//       ff.region += region + 2*best                    (lwz/add/stw @ ff+0)
-//   ptsOnF[0] = point                                   (stvx128 -> r28)
-//   ptsOnP[0] = pf.pt                                   (lvx128 r29/stvx128 r27)
-//   return 1
-//
-// The initial best distance is flt_82001CC0 == 0.0f. The fcmpu/ble
-// sequence branches on not-greater, including unordered.
+// rw::collision::FindFacePointPrism, ARTIST 0x82BB7F18: the point moved into the plane of the face, then back inside the edge plane it lies
+// furthest outside of. Always returns 1.
 // ===========================================================================
 RwBool FindFacePointPrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vector3* lapPtsOnF, rw::math::vpu::Vector3* lapPtsOnP,
                           Feature& arFaceFeature, Feature& arPointFeature, const rw::math::vpu::Vector3& arSepDir)
 {
+    using namespace rw::math::vpu;
+
     arRes.m_numpts = 1;
-    const __vector4 direction = arSepDir.mV;
-    const __vector4 other = arPointFeature.pt.mV;
-    const __vector4 delta = __vsubfp(arFaceFeature.edges[0].base.mV, other);
-    const __vector4 distance = __vmsum3fp(direction, delta);
-    rw::math::vpu::Vector3 point(__vmaddfp(direction, distance, other));
-    f32 bestDistance = 0.0f;
-    s32 best = -1;
-    const s32 count = arFaceFeature.numedges;
-    if (count > 0)
+    Vector3 lPoint = arPointFeature.pt + arSepDir * Dot(arSepDir, arFaceFeature.edges[0].base - arPointFeature.pt);
+
+    // The edge plane the point lies furthest outside of.
+    f32 lfBestDistance = 0.0f;
+    s32 liBest = -1;
+    for (s32 liEdge = 0; liEdge < arFaceFeature.numedges; ++liEdge)
     {
-        for (s32 i = 0; i < count; ++i)
+        const f32 lfDistance = Dot(arFaceFeature.edges[liEdge].pn, lPoint - arFaceFeature.edges[liEdge].base);
+        if (liBest < 0 || lfDistance > lfBestDistance)
         {
-            const FeatureEdge& edge = arFaceFeature.edges[i];
-            const f32 d = __vmsum3fp(edge.pn.mV, __vsubfp(point.mV, edge.base.mV)).x;
-            // fcmpu/ble skips an unordered or non-greater comparison.
-            if (best < 0 || d > bestDistance) { bestDistance = d; best = i; }
-        }
-        if (bestDistance > 0.0f)
-        {
-            const FeatureEdge& edge = arFaceFeature.edges[best];
-            const __vector4 d = {bestDistance, bestDistance, bestDistance, bestDistance};
-            point.mV = __vsubfp(point.mV, __vmulfp(edge.pn.mV, d));
-            const u32 region = edge.constrain_point(point);
-            arFaceFeature.region += region + 2 * static_cast<u32>(best);
+            lfBestDistance = lfDistance;
+            liBest = liEdge;
         }
     }
-    lapPtsOnF[0] = point;
+    if (lfBestDistance > 0.0f)
+    {
+        lPoint -= arFaceFeature.edges[liBest].pn * VecFloat(lfBestDistance);
+        arFaceFeature.region += arFaceFeature.edges[liBest].constrain_point(lPoint) + 2 * liBest;
+    }
+    lapPtsOnF[0] = lPoint;
     lapPtsOnP[0] = arPointFeature.pt;
     return 1;
 }
 
 namespace
 {
-    // .rdata literals of the face/edge pair. Every value is attested by the
-    // export (the addresses are @ha/@l pairs in the bodies below).
-    const f32 KF_POINT_CONTACT_TOLERANCE = 0.001f;          // flt_821809D4
-    const f32 KF_MIN_SEPARATION_LENGTH   = 1.1754944e-38f;  // flt_82180934 (FLT_MIN)
-
-    // flt_821809D4 again -- the SAME 0.001f literal, but gating a different
-    // quantity (the rebuilt prism-wall normal's length, not an interval
-    // width), so it carries its own name rather than being borrowed.
-    const f32 KF_DEGENERATE_WALL_LENGTH  = 0.001f;          // flt_821809D4
-
-    // flt_821809D0 == 0x3D4CCCCD == 0.05f. Both operands of the guarded dot
-    // are unit rows, so this is a ~2.9-degree parallelism cone, NOT an
-    // epsilon -- do not "tidy" it toward FLT_EPSILON.
-    const f32 KF_PRISM_PARALLEL_DENOM    = 0.05f;           // flt_821809D0
+    // The face and edge pair's constants, in ARTIST's order. Our names: no build has them.
+    const f32 KF_PRISM_PARALLEL_DENOM = 0.05f;      // 0x821809D0: both rows are unit rows, about 2.9 degrees
+    const f32 KF_POINT_CONTACT_TOLERANCE = 0.001f;  // 0x821809D4: the shortest stretch, and the shortest wall normal
 }
 
 // ===========================================================================
-// rw::collision::ConstrainPointToFacePrism @ 0x82BB8050
-// (X360 sub_82BB8050 -- an unnamed static of this TU. FLAGGED: the name is
-// descriptive; the signature is attested by the three FindFaceEdgePrism call
-// sites plus this body's own register use -- r3=&ff r4=&sepDir r5=point.)
-//
-// Clamps *lpPoint into the face feature's prism cross-section, in place, and
-// returns the region-code contribution the caller folds into Feature::region.
-//
-// The walls are NOT the stored FeatureEdge::pn rows -- each is REBUILT as
-// cross(sepDir, edge.dir) and normalised, which orients it INWARD, the
-// opposite sign convention to the outward pn FindFacePointPrism uses. So this
-// loop tracks the MOST NEGATIVE signed distance (the most violated wall) and
-// acts only when that distance is negative: the exact mirror of
-// FindFacePointPrism's "track the largest, act when positive".
-//
-// A degenerate wall (|n|^2 <= flt_82180968 == FLT_EPSILON, i.e. the face edge
-// runs along the sweep direction) is left UNNORMALISED rather than skipped --
-// the asm's ble simply jumps over the vrsqrtefp block, so the near-zero row
-// still yields a (near-zero) distance and can still win the tracking.
-// Reproduced verbatim rather than "fixed".
-//
-// Returns 0 when the point already sits inside every wall: r3 is loaded with
-// 0 in the prologue and only overwritten on the constrain path.
+// rw::collision::FaceConstrainPoint, ARTIST 0x82BB8050 (unnamed there; the PS3 build has the name and signature at 0xDE4FD4). Moves the point back inside the worst wall of the prism over
+// the face and returns what the face's region gains, 0 when it is inside. The walls' normals point inwards. A wall whose edge runs along the
+// separating direction keeps its short normal (0x82BB80DC).
 // ===========================================================================
-u32 ConstrainPointToFacePrism(Feature& arFaceFeature, const rw::math::vpu::Vector3& arSepDir,
-                              rw::math::vpu::Vector3* lpPoint)
+u32 FaceConstrainPoint(const Feature& arFaceFeature, const rw::math::vpu::Vector3& arSepDir,
+                       rw::math::vpu::Vector3& arPoint)
 {
-    // li r3, 0 / li r31, -1 / the splat of flt_82001CC0 (0.0f). The seeded
-    // 0.0f best is dead: liBest == -1 forces the first edge to take its own
-    // distance unconditionally (blt cr6 straight to the update).
-    u32  luRegion = 0;      // r3
-    s32  liBest   = -1;     // r31
-    f32  lfBest   = 0.0f;   // v8 (lane-broadcast; every candidate is a
-                            //     vmsum3fp128 broadcast, so the lanes agree)
-    rw::math::vpu::Vector3 lvBestNormal;      // sp+var_20 -- only read when liBest >= 0
+    using namespace rw::math::vpu;
 
-    const s32 liCount = arFaceFeature.numedges;   // lwz r9, 0x230(r10)
-    for (s32 liEdge = 0; liEdge < liCount; ++liEdge)
+    u32 luRegion = 0;
+    s32 liBest = -1;
+    VecFloat lBestDistance(0.0f);
+    Vector3 lBestNormal;
+    for (s32 liEdge = 0; liEdge < arFaceFeature.numedges; ++liEdge)
     {
-        const FeatureEdge& lrEdge = arFaceFeature.edges[liEdge];
-
-        // vpermwi128 0x63 x2 + vmulfp128 + vnmsubfp: the inward wall normal.
-        rw::math::vpu::Vector3 lvNormal = CrossRow(arSepDir, lrEdge.dir);
-
-        // vmsum3fp128 + fcmpu/ble around the vrsqrtefp + 2x Newton-Raphson
-        // block: an unordered compare NORMALISES (the ble is not taken).
-        const f32 lfLenSq = Dot3(lvNormal, lvNormal);
-        if (!(lfLenSq <= KF_PARALLEL_EPSILON))
+        Vector3 lNormal = Cross(arSepDir, arFaceFeature.edges[liEdge].dir);
+        const f32 lfSquare = MagnitudeSquared(lNormal);
+        if (lfSquare > rw::math::fpu::EPSILON)
         {
-            lvNormal = Normalise(lvNormal);
+            lNormal = Normalize(lNormal);
         }
-
-        // vsubfp + vmsum3fp128: the signed distance from this rebuilt wall.
-        const f32 lfDist = Dot3(lvNormal, Sub(*lpPoint, lrEdge.base));
-
-        // blt cr6 (liBest < 0) short-circuits to the update; otherwise
-        // vcmpgtfp. best > dist on all four lanes gates it, so the most
-        // negative distance wins and a NaN lane loses.
-        if (liBest < 0 || lfBest > lfDist)
+        const VecFloat lDistance = Dot(lNormal, arPoint - arFaceFeature.edges[liEdge].base);
+        if (liBest < 0 || lDistance < lBestDistance)
         {
-            lfBest       = lfDist;
-            liBest       = liEdge;
-            lvBestNormal = lvNormal;   // stvx128 -> sp+var_20
+            lBestDistance = lDistance;
+            liBest = liEdge;
+            lBestNormal = lNormal;
         }
     }
-
-    // vcmpgtfp. splat(0.0f) > best on all four lanes: act only when the point
-    // is outside the most violated wall.
-    if (0.0f > lfBest)
+    if (lBestDistance < VecFloat(0.0f))
     {
-        const FeatureEdge& lrBestEdge = arFaceFeature.edges[liBest];
-
-        // vmulfp128 + vsubfp: slide the point onto that wall plane, in place
-        // (bestDist is negative here, so this moves the point along +n).
-        *lpPoint = Sub(*lpPoint, Scale(lvBestNormal, lfBest));
-
-        // bl constrain_point with this = ff + (best << 6) + 0x10, then
-        // add r3, r3, best << 1.
-        luRegion = lrBestEdge.constrain_point(*lpPoint)
-                 + 2u * static_cast<u32>(liBest);
+        arPoint -= lBestNormal * lBestDistance;
+        luRegion = arFaceFeature.edges[liBest].constrain_point(arPoint) + 2 * liBest;
     }
-
     return luRegion;
 }
 
 // ===========================================================================
-// rw::collision::FindFaceEdgePrismInterval @ 0x82BB81D0
-// (X360 sub_82BB81D0 -- an unnamed static of this TU. FLAGGED name; register
-// contract r3=&ff r4=&ef r5=&sepDir r6=t0 r7=t1 r8=crossPoint r9=crossDir.)
-//
-// Clips the edge feature's segment against the face feature's prism walls.
-// The interval is parametrised in ABSOLUTE length units along ef.edges[0]
-// (the caller feeds t straight into base + dir*t), seeded to
-// [0, ef.edges[0].length] and then narrowed wall by wall.
-//
-// Each wall normal is rebuilt as cross(sepDir, faceEdge.dir), exactly as
-// ConstrainPointToFacePrism does. A wall whose rebuilt normal is SHORTER than
-// flt_821809D4 (0.001f) contributes no clip. Otherwise, with the unit normal
-// n, denom = dot3(ef.dir, n) and numer = dot3(faceEdge.base - ef.base, n):
-//   * |denom| < flt_821809D0 (0.05f): the segment runs along the wall. Only a
-//     POSITIVE numerator records the caller's crossing pair
-//     (*lpCrossPoint = faceEdge.base, *lpCrossDir = n) and marks the clip
-//     unresolved; the walk CONTINUES either way, so a later parallel wall
-//     overwrites the pair.
-//   * denom > 0: raise *lpfT0 to numer/denom; if that inverts the interval,
-//     collapse it (*lpfT0 = *lpfT1), mark unresolved and stop.
-//   * denom <= 0: lower *lpfT1 to numer/denom; if that inverts the interval,
-//     collapse it (*lpfT1 = *lpfT0), mark unresolved and stop.
-//
-// Return: cntlzw r11, r31 + extrwi r3, r11, 1,26 extracts bit 5 of the
-// leading-zero count, i.e. 1 exactly when the flag register is zero -- TRUE
-// means "clipped cleanly by every wall". That is why the crossing pair only
-// has to be valid on the FALSE side: FindFaceEdgePrism reads it only there.
+// rw::collision::FindFaceEdgePrismInterval, ARTIST 0x82BB81D0 (no name there; ours). Clips the edge against the walls of the prism over the face,
+// in units of length along the edge. Returns 0 when a wall runs along the edge with the edge outside, or when nothing is left; the wall's
+// point and normal are then the caller's to use.
 // ===========================================================================
 RwBool FindFaceEdgePrismInterval(Feature& arFaceFeature, Feature& arEdgeFeature,
                                  const rw::math::vpu::Vector3& arSepDir,
                                  f32* lpfT0, f32* lpfT1,
                                  rw::math::vpu::Vector3* lpCrossPoint, rw::math::vpu::Vector3* lpCrossDir)
 {
-    const FeatureEdge& lrEdge = arEdgeFeature.edges[0];
+    using namespace rw::math::vpu;
 
-    // stfs flt_82001CC0 (0.0f) -> *t0 ; lfs 0x40(r4) -> *t1: the whole edge.
+    RwBool lbUnresolved = 0;
     *lpfT0 = 0.0f;
-    *lpfT1 = lrEdge.length.mV.x;
-
-    bool lbUnresolved = false;   // r31
-
-    // lwz r11, 0x230(r3) guards entry and is RE-READ at the bottom of every
-    // pass, so the count comes from the feature on each iteration.
+    *lpfT1 = arEdgeFeature.edges[0].length.GetFloat();
     for (s32 liEdge = 0; liEdge < arFaceFeature.numedges; ++liEdge)
     {
-        const FeatureEdge& lrFaceEdge = arFaceFeature.edges[liEdge];
-
-        // The rebuilt wall normal and its LENGTH: vrsqrtefp + 2x
-        // Newton-Raphson, times lenSq (== sqrt), with a vcmpeqfp/vsel guard
-        // that forces 0 where lenSq is exactly 0.
-        const rw::math::vpu::Vector3 lvWall  = CrossRow(arSepDir, lrFaceEdge.dir);
-        const f32  lfLenSq = Dot3(lvWall, lvWall);
-        const f32 lfLen = GuardedLength(lvWall);
-
-        if (lfLen < KF_DEGENERATE_WALL_LENGTH)   // fcmpu cr6 / blt -> next wall
+        Vector3 lNormal = Cross(arSepDir, arFaceFeature.edges[liEdge].dir);
+        const f32 lfLength = Magnitude(lNormal);
+        if (lfLength < KF_POINT_CONTACT_TOLERANCE)
         {
             continue;
         }
-
-        // The unit normal: a second vrsqrtefp pair on the same lenSq (no zero
-        // guard needed -- the length test above already passed).
-        const rw::math::vpu::Vector3 lvNormal = Normalise(lvWall);
-
-        const f32 lfDenom = Dot3(lrEdge.dir, lvNormal);                        // vmsum3fp128
-        const f32 lfNumer = Dot3(Sub(lrFaceEdge.base, lrEdge.base), lvNormal); // vsubfp + vmsum3fp128
-
-        // fabs + fcmpu/bge selects the crossing arm, so an unordered compare
-        // falls into the parallel arm below.
-        if (!(std::fabs(lfDenom) >= KF_PRISM_PARALLEL_DENOM))
+        lNormal = Normalize(lNormal);
+        const f32 lfDenominator = Dot(arEdgeFeature.edges[0].dir, lNormal);
+        const f32 lfNumerator = Dot(arFaceFeature.edges[liEdge].base - arEdgeFeature.edges[0].base, lNormal);
+        if (fabsf(lfDenominator) < KF_PRISM_PARALLEL_DENOM)
         {
-            // fcmpu against flt_82001CC0 (0.0f) with ble -> skip, so an
-            // unordered compare RECORDS.
-            if (!(lfNumer <= 0.0f))
+            if (lfNumerator > 0.0f)
             {
-                *lpCrossDir   = lvNormal;          // stvx128 -> [r9]
-                lbUnresolved  = true;              // li r31, 1
-                *lpCrossPoint = lrFaceEdge.base;   // stvx128 -> [r8]
+                *lpCrossDir = lNormal;
+                *lpCrossPoint = arFaceFeature.edges[liEdge].base;
+                lbUnresolved = 1;
             }
             continue;
         }
-
-        // fdivs, issued before the sign test in the asm; kept in that order.
-        const f32 lfT = lfNumer / lfDenom;
-
-        // fcmpu cr6, denom, 0.0 / ble -> the exit-wall arm, so an unordered
-        // compare takes the entry-wall arm.
-        if (!(lfDenom <= 0.0f))
+        const f32 lfTime = lfNumerator / lfDenominator;
+        if (lfDenominator > 0.0f)
         {
-            // Entry wall: raise the interval start (ble -> skip the store).
-            if (!(lfT <= *lpfT0))
+            if (lfTime > *lpfT0)
             {
-                *lpfT0 = lfT;
+                *lpfT0 = lfTime;
             }
-            if (!(*lpfT0 <= *lpfT1))
+            if (*lpfT0 > *lpfT1)
             {
-                *lpfT0       = *lpfT1;   // fmr/stfs: collapse to a point
-                lbUnresolved = true;
+                *lpfT0 = *lpfT1;
+                lbUnresolved = 1;
                 break;
             }
         }
         else
         {
-            // Exit wall: lower the interval end (bge -> skip the store).
-            if (!(lfT >= *lpfT1))
+            if (lfTime < *lpfT1)
             {
-                *lpfT1 = lfT;
+                *lpfT1 = lfTime;
             }
-            // blt cr6 -- a STRICT compare here, unlike the entry arm's ble.
             if (*lpfT1 < *lpfT0)
             {
-                *lpfT1       = *lpfT0;
-                lbUnresolved = true;
+                *lpfT1 = *lpfT0;
+                lbUnresolved = 1;
                 break;
             }
         }
     }
-
-    return lbUnresolved ? 0 : 1;
+    return lbUnresolved == 0;
 }
 
 // ===========================================================================
@@ -698,132 +394,73 @@ RwBool FindFaceEdgePrismInterval(Feature& arFaceFeature, Feature& arEdgeFeature,
 // X360 image, at lower addresses in the same run).
 // ===========================================================================
 
+// ===========================================================================
+// rw::collision::FindFaceEdgePrism, ARTIST 0x82BB83A8. Always returns 1.
+// Still different: which register keeps the second point's address (0x82BB854C).
+// ===========================================================================
 RwBool FindFaceEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vector3* lapPtsOnF, rw::math::vpu::Vector3* lapPtsOnE,
                          Feature& arFaceFeature, Feature& arEdgeFeature, const rw::math::vpu::Vector3& arSepDir)
 {
-    f32  lfT0 = 0.0f;    // sp+0x50 (var_90) -- interval start along ef.edges[0]
-    f32  lfT1 = 0.0f;    // sp+0x58 (var_88) -- interval end
-    rw::math::vpu::Vector3 lvCrossDir;     // sp+0x60 (var_80) -- helper out, r9
-    rw::math::vpu::Vector3 lvCrossPoint;   // sp+0x70 (var_70) -- helper out, r8
+    using namespace rw::math::vpu;
 
-    const FeatureEdge& lrEdge = arEdgeFeature.edges[0];
-
-    if (FindFaceEdgePrismInterval(arFaceFeature, arEdgeFeature, arSepDir,
-                                  &lfT0, &lfT1, &lvCrossPoint, &lvCrossDir))
+    f32 lfT0;
+    f32 lfT1;
+    Vector3 lCrossDir;
+    Vector3 lCrossPoint;
+    if (FindFaceEdgePrismInterval(arFaceFeature, arEdgeFeature, arSepDir, &lfT0, &lfT1, &lCrossPoint, &lCrossDir))
     {
-        // ---- (1) the segment pierces the prism: two contacts ----
-        arRes.m_numpts = 2;                                   // stw 2, 0x210(r24)
-
-        // Edge points at the interval ends (vmaddfp: dir * splat(t) + base).
-        lapPtsOnE[0] = MulAdd(lrEdge.dir, lfT0, lrEdge.base); // stvx128 -> [r29]
-        lapPtsOnE[1] = MulAdd(lrEdge.dir, lfT1, lrEdge.base); // stvx128 -> [r29+0x10]
-
-        // Ray-cast each edge point along sepDir onto the face plane (plane
-        // point ff.edges[0].base, plane normal ff.ownNormal):
-        //   t = dot3(ffBase - pt, ownNormal) / dot3(sepDir, ownNormal)
-        // Both dots are vmsum3fp128 folds bounced through stack rows so the
-        // divide is a SCALAR fdivs on lane 0 (the asm swaps which scratch row
-        // holds numerator/denominator between the two casts -- same math).
-        const rw::math::vpu::Vector3 lvToFace0 = Sub(arFaceFeature.edges[0].base, lapPtsOnE[0]);   // vsubfp
-        const f32  lfRay0    = Dot3(lvToFace0, arFaceFeature.ownNormal)
-                             / Dot3(arSepDir, arFaceFeature.ownNormal);          // fdivs
-        lapPtsOnF[0] = MulAdd(arSepDir, lfRay0, lapPtsOnE[0]);   // stvx128 -> [r30]
-
-        const rw::math::vpu::Vector3 lvToFace1 = Sub(arFaceFeature.edges[0].base, lapPtsOnE[1]);
-        const f32  lfRay1    = Dot3(lvToFace1, arFaceFeature.ownNormal)
-                             / Dot3(arSepDir, arFaceFeature.ownNormal);          // fdivs
-        lapPtsOnF[1] = MulAdd(arSepDir, lfRay1, lapPtsOnE[1]);   // stvx128 -> [r30+0x10]
-
+        // The edge crosses the prism: both ends of the stretch inside, moved along the separating direction onto the face.
+        arRes.m_numpts = 2;
+        lapPtsOnE[0] = arEdgeFeature.edges[0].base + arEdgeFeature.edges[0].dir * VecFloat(lfT0);
+        lapPtsOnE[1] = arEdgeFeature.edges[0].base + arEdgeFeature.edges[0].dir * VecFloat(lfT1);
+        f32 lfNumerator = Dot(arFaceFeature.edges[0].base - lapPtsOnE[0], arFaceFeature.ownNormal);
+        f32 lfDenominator = Dot(arSepDir, arFaceFeature.ownNormal);
+        f32 lfTime = lfNumerator / lfDenominator;
+        lapPtsOnF[0] = lapPtsOnE[0] + arSepDir * VecFloat(lfTime);
+        lfNumerator = Dot(arFaceFeature.edges[0].base - lapPtsOnE[1], arFaceFeature.ownNormal);
+        lfDenominator = Dot(arSepDir, arFaceFeature.ownNormal);
+        lfTime = lfNumerator / lfDenominator;
+        lapPtsOnF[1] = lapPtsOnE[1] + arSepDir * VecFloat(lfTime);
         return 1;
     }
 
-    if (lfT1 - lfT0 <= KF_POINT_CONTACT_TOLERANCE)            // fcmpu cr6 / ble
+    if (lfT1 - lfT0 > KF_POINT_CONTACT_TOLERANCE)
     {
-        // ---- (2) degenerate interval: single point contact ----
-        arRes.m_numpts = 1;                                   // stw 1, 0x210(r24)
-
-        // Edge point at the interval start.
-        lapPtsOnE[0] = MulAdd(lrEdge.dir, lfT0, lrEdge.base); // stvx128 -> [r29]
-
-        // Orthogonal offset along sepDir toward the face plane -- NO divide
-        // on this path (sepDir is unit length):
-        //   ptsOnF[0] = ptsOnE[0] + sepDir * dot3(sepDir, ffBase - ptsOnE[0])
-        const rw::math::vpu::Vector3 lvToFace = Sub(arFaceFeature.edges[0].base, lapPtsOnE[0]);
-        lapPtsOnF[0] = MulAdd(arSepDir, Dot3(arSepDir, lvToFace), lapPtsOnE[0]);
-
-        // Clamp the face point into the face region (in place); the returned
-        // region bits accumulate into the face feature.
-        arFaceFeature.region += ConstrainPointToFacePrism(arFaceFeature, arSepDir,
-                                                          &lapPtsOnF[0]);
-
-        // The edge point mirrors the clamped face point, then is constrained
-        // back onto the edge segment; the edge feature's region code is
-        // re-biased by the result.
-        lapPtsOnE[0] = lapPtsOnF[0];                          // lvx128/stvx128 copy
-        arEdgeFeature.region =
-            arEdgeFeature.region - arEdgeFeature.edges[0].constrain_point(lapPtsOnE[0]) + 2;
-
+        const f32 lfSpan = lfT1 - lfT0;
+        // The edge runs along a wall: that stretch, moved onto the wall and into the prism.
+        arRes.m_numpts = 2;
+        Vector3 lPoint = arEdgeFeature.edges[0].base + arSepDir * Dot(arSepDir, arFaceFeature.edges[0].base - arEdgeFeature.edges[0].base);
+        lPoint += lCrossDir * Dot(lCrossDir, lCrossPoint - lPoint);
+        const Vector3 lStart = lPoint + arEdgeFeature.edges[0].dir * VecFloat(lfT0);
+        const Vector3 lEnd = lStart + arEdgeFeature.edges[0].dir * VecFloat(lfSpan);
+        lapPtsOnF[0] = lStart;
+        lapPtsOnF[1] = lEnd;
+        const u32 luRegion0 = FaceConstrainPoint(arFaceFeature, arSepDir, lapPtsOnF[0]);
+        u32 luRegion1 = FaceConstrainPoint(arFaceFeature, arSepDir, lapPtsOnF[1]);
+        if (luRegion0 > luRegion1)
+        {
+            luRegion1 = luRegion0;
+        }
+        arFaceFeature.region += luRegion1 & ~1u;
+        lapPtsOnE[0] = lapPtsOnF[0];
+        lapPtsOnE[1] = lapPtsOnF[1];
+        arEdgeFeature.edges[0].constrain_point(lapPtsOnE[0]);
+        arEdgeFeature.edges[0].constrain_point(lapPtsOnE[1]);
+        if (Magnitude(lapPtsOnF[0] - lapPtsOnE[0]) > rw::math::fpu::MIN_FLOAT)
+        {
+            arRes.normalOverride = 1;
+            arRes.normal = Normalize(Cross(arEdgeFeature.edges[0].dir, Cross(lapPtsOnF[0] - lapPtsOnE[0], arEdgeFeature.edges[0].dir)));
+        }
         return 1;
     }
 
-    // ---- (3) overlapping interval: two contacts swept along the edge ----
-    const f32 lfSpan = lfT1 - lfT0;                           // stfs back over var_88
-    arRes.m_numpts = 2;                                       // stw 2, 0x210(r24)
-
-    // Drop the edge base into the prism cross-section:
-    //   anchor  = efBase + sepDir   * dot3(sepDir,   ffBase     - efBase)
-    //   anchor += crossDir          * dot3(crossDir, crossPoint - anchor)
-    const rw::math::vpu::Vector3 lvBaseToFace = Sub(arFaceFeature.edges[0].base, lrEdge.base);      // vsubfp
-    rw::math::vpu::Vector3 lvAnchor = MulAdd(arSepDir, Dot3(arSepDir, lvBaseToFace), lrEdge.base);
-    const rw::math::vpu::Vector3 lvToCross = Sub(lvCrossPoint, lvAnchor);                           // vsubfp
-    lvAnchor = MulAdd(lvCrossDir, Dot3(lvCrossDir, lvToCross), lvAnchor);
-
-    // Sweep along the edge direction across the clipped interval.
-    lapPtsOnF[0] = MulAdd(lrEdge.dir, lfT0, lvAnchor);        // stvx128 -> [r30]
-    lapPtsOnF[1] = MulAdd(lrEdge.dir, lfSpan, lapPtsOnF[0]);  // stvx128 -> [r30+0x10]
-
-    // Clamp both face points into the face region; keep the (unsigned) larger
-    // region code with its low bit stripped (cmplw max + clrrwi r11,r3,1).
-    const u32 luRegion0 = ConstrainPointToFacePrism(arFaceFeature, arSepDir, &lapPtsOnF[0]);
-    u32       luRegion  = ConstrainPointToFacePrism(arFaceFeature, arSepDir, &lapPtsOnF[1]);
-    if (luRegion0 > luRegion)
-    {
-        luRegion = luRegion0;
-    }
-    arFaceFeature.region += (luRegion & 0xFFFFFFFEu);
-
-    // Edge points mirror the clamped face points, constrained back onto the
-    // edge segment (region results DISCARDED on this path).
-    lapPtsOnE[0] = lapPtsOnF[0];                              // stvx128 -> [r29]
-    lapPtsOnE[1] = lapPtsOnF[1];                              // stvx128 -> [r29+0x10]
-    arEdgeFeature.edges[0].constrain_point(lapPtsOnE[0]);
-    arEdgeFeature.edges[0].constrain_point(lapPtsOnE[1]);
-
-    // Clamped-separation length |ptsOnF[0] - ptsOnE[0]|, guarded exactly like
-    // the VMX sequence at 0x82BB8648..0x82BB8684:
-    //   lenSq = vmsum3fp128(d, d)
-    //   len   = lenSq * rsqrt(lenSq)      (vrsqrtefp + 2x Newton-Raphson refine)
-    //   len   = (lenSq == 0) ? 0 : len    (vcmpeqfp zero mask + vsel)
-    //   if (len > FLT_MIN)                (vcmpgtfp. vs flt_82180934)
-    const rw::math::vpu::Vector3 lvSep    = Sub(lapPtsOnF[0], lapPtsOnE[0]);
-    const f32  lfLenSq  = Dot3(lvSep, lvSep);
-    const f32 lfLen = GuardedLength(lvSep);
-    if (lfLen > KF_MIN_SEPARATION_LENGTH)
-    {
-        // The clamps separated the point pairs: override the contact normal
-        // with dir x (sep x dir) -- the component of the separation
-        // perpendicular to the edge -- normalised.
-        arRes.normalOverride = 1;                             // stw 1, 0x214(r24)
-
-        const rw::math::vpu::Vector3 lvSepAgain = Sub(lapPtsOnF[0], lapPtsOnE[0]);   // rows reloaded
-        const rw::math::vpu::Vector3 lvCross    = CrossRow(lvSepAgain, lrEdge.dir);  // sep x dir
-        const rw::math::vpu::Vector3 lvNormal   = CrossRow(lrEdge.dir, lvCross);     // dir x (sep x dir)
-
-        // Normalise WITHOUT a zero guard on this path (vrsqrtefp + 2x
-        // Newton-Raphson refine at 0x82BB86E0..0x82BB8700, then vmulfp128).
-        arRes.normal = Normalise(lvNormal);
-    }
-
+    arRes.m_numpts = 1;
+    lapPtsOnE[0] = arEdgeFeature.edges[0].base + arEdgeFeature.edges[0].dir * VecFloat(lfT0);
+    lapPtsOnF[0] = lapPtsOnE[0] + arSepDir * Dot(arSepDir, arFaceFeature.edges[0].base - lapPtsOnE[0]);
+    arFaceFeature.region += FaceConstrainPoint(arFaceFeature, arSepDir, lapPtsOnF[0]);
+    lapPtsOnE[0] = lapPtsOnF[0];
+    arEdgeFeature.region -= arEdgeFeature.edges[0].constrain_point(lapPtsOnE[0]);
+    arEdgeFeature.region += 2;
     return 1;
 }
 
@@ -848,9 +485,9 @@ RwBool FindFaceEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
 
 namespace
 {
-    // (flt_82180968 -- KF_PARALLEL_EPSILON -- and AllLanesGreaterScalar now
+    // (flt_82180968 -- rw::math::fpu::EPSILON -- and AllLanesGreaterScalar now
     // live in the shared block at the top of this file: FindEdgeEdgePrism and
-    // ConstrainPointToFacePrism read the same literal and use the same test.)
+    // FaceConstrainPoint read the same literal and use the same test.)
 
     // Both faces cap the walk at 8 accumulated points (cmpwi r19, 8).
     const s32 KI_MAX_PRISM_POINTS = 8;
@@ -859,235 +496,145 @@ namespace
     // vslw 0x80000000 sign mask (a lane fabs), then the same CR6 all-lanes
     // vcmpgtfp. test: true only when lfAbsLhs > |lLength.lane * lfScale| in
     // all four lanes.
-    inline bool AllLanesAbsGreater(f32 lhs, const rw::math::vpu::VecFloat& length, f32 scale)
-    {
-        const __vector4 scaleV = {scale, scale, scale, scale};
-        const __vector4 lhsV = {lhs, lhs, lhs, lhs};
-        const __vector4 ones = __vspltisw(-1);
-        const __vector4 magnitude = __vandc(__vmulfp(length.mV, scaleV), __vslw(ones, ones));
-        unsigned int cr = 0;
-        __vcmpgtfpR(lhsV, magnitude, &cr);
-        return (cr & 0x80u) != 0;
-    }
 }
 
+// ===========================================================================
+// rw::collision::FindFaceFacePrism, ARTIST 0x82BB8798: walks both outlines at once, collects the points where edges cross and the corners that lie
+// inside, at most eight. Returns 0 when the faces do not meet. The separating direction is not read.
+// Still different: ARTIST loads the edges' vectors again after each test (0x82BB8860, 0x82BB888C..0x82BB88A0).
+// ===========================================================================
 RwBool FindFaceFacePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2,
-                         Feature& arFaceFeature1, Feature& arFaceFeature2, const rw::math::vpu::Vector3& arSepDir)
+                         Feature& arFaceFeature1, Feature& arFaceFeature2, const rw::math::vpu::Vector3&)
 {
-    (void)arSepDir;   // r8 forwarded by the dispatcher, never read here
+    using namespace rw::math::vpu;
 
-    // stw r9, 0x210(r3): the result count is zeroed up front, before any test.
+    s32 liState = 0;      // 0: no crossing yet, 1: face 1 runs inside face 2, 2: face 2 runs inside face 1
+    RwBool lbAdd1 = 0;
+    RwBool lbAdd2 = 0;
+    s32 liSteps1 = 0;
+    s32 liSteps2 = 0;
+    s32 liPoints = 0;
+    s32 liEdge2 = 0;
+    s32 liEdge1 = 0;
+    Vector3 laPoints[KI_MAX_PRISM_POINTS];
+
     arRes.m_numpts = 0;
-
-    s32 liState     = 0;    // r18  0 = no crossing yet; 1/2 = last crossing side
-    s32 liPushVert1 = 0;    // r25  collect ff1 vertices while advancing ring 1
-    s32 liPushVert2 = 0;    // r24  collect ff2 vertices while advancing ring 2
-    s32 liAdvances1 = 0;    // r21  ring-1 advances (reset at the first crossing)
-    s32 liAdvances2 = 0;    // r22  ring-2 advances (reset at the first crossing)
-    s32 liNumPoints = 0;    // r19
-    s32 liIndex2    = 0;    // r27  current edge of ff2
-    s32 liIndex1    = 0;    // r26  current edge of ff1
-
-    rw::math::vpu::Vector3 laPoints[KI_MAX_PRISM_POINTS];   // the stack buffer behind r17
-
-    // Bottom-tested ring walk (the asm's do/while back to loc_82BB87EC).
-    for (;;)
+    do
     {
-        const FeatureEdge& lrEdge1 = arFaceFeature1.edges[liIndex1];
-        const FeatureEdge& lrEdge2 = arFaceFeature2.edges[liIndex2];
+        const f32 lfFacing = Dot(arFaceFeature1.edges[liEdge1].dir, arFaceFeature2.edges[liEdge2].pn);
+        const RwBool lbFacing = lfFacing < 0.0f;
+        const FeatureEdge& lrEdge1 = arFaceFeature1.edges[liEdge1];
+        const FeatureEdge& lrEdge2 = arFaceFeature2.edges[liEdge2];
+        const Vector3 lBase1 = lrEdge1.base;
+        const Vector3 lBase2 = lrEdge2.base;
+        const RwBool lbInside1 = lrEdge2.is_inside(lBase1);
+        const RwBool lbInside2 = lrEdge1.is_inside(lBase2);
 
-        // var_160 -> r23: ff1's edge direction against ff2's prism-wall normal.
-        const bool lbDir1Negative = Dot3(lrEdge1.dir, lrEdge2.pn) < 0.0f;
-
-        // var_130 -> r28: is ff1's edge origin outside ff2's prism wall?
-        const bool lb1Outside2 =
-            Dot3(lrEdge2.pn, Sub(lrEdge1.base, lrEdge2.base)) < 0.0f;
-
-        // var_140 -> r29: is ff2's edge origin outside ff1's prism wall?
-        const bool lb2Outside1 =
-            Dot3(lrEdge1.pn, Sub(lrEdge2.base, lrEdge1.base)) < 0.0f;
-
-        // var_120 / var_150: edge 2's crossing parameter with edge 1's wall
-        // plane is lfNum / lfDenom.
-        const f32 lfDenom = Dot3(lrEdge2.dir, lrEdge1.pn);
-        const f32 lfNum   = Dot3(Sub(lrEdge1.base, lrEdge2.base), lrEdge1.pn);
-
-        // ---- crossing attempt; any rejection falls through to the ring
-        //      advance below (the asm's branches into loc_82BB89FC) ----
-        if (!(std::fabs(lfDenom) < KF_PARALLEL_EPSILON))    // fabs + fcmpu/blt
+        // Where the two edges cross.
+        const f32 lfDenominator = Dot(lrEdge2.dir, lrEdge1.pn);
+        const f32 lfNumerator = Dot(lrEdge1.base - lrEdge2.base, lrEdge1.pn);
+        if (!(fabsf(lfDenominator) < rw::math::fpu::EPSILON))
         {
-            // fdivs runs before the sign test in the asm; kept in that order.
-            const f32 lfT = lfNum / lfDenom;
-
-            // fmuls + fcmpu/blt rejects t < 0; the all-lanes test rejects
-            // |t| beyond edge 2's length without dividing.
-            if (!(lfDenom * lfNum < 0.0f) &&
-                !AllLanesAbsGreater(std::fabs(lfNum), lrEdge2.length, lfDenom))
+            const f32 lfTime = lfNumerator / lfDenominator;
+            if (!(lfDenominator * lfNumerator < 0.0f) && !(fabsf(lfNumerator) > Abs(lrEdge2.length * lfDenominator)))
             {
-                // P = dir2 * t + base2  (lvlx/vspltw t; vmaddfp).
-                const rw::math::vpu::Vector3 lvPoint = MulAdd(lrEdge2.dir, lfT, lrEdge2.base);
-
-                // var_1A0: P's parameter along edge 1.
-                const f32 lfS = Dot3(Sub(lvPoint, lrEdge1.base), lrEdge1.dir);
-                if (!(lfS < 0.0f) && !AllLanesGreaterScalar(lfS, lrEdge1.length))
+                const Vector3 lPoint = lrEdge2.base + lrEdge2.dir * VecFloat(lfTime);
+                const f32 lfAlong = Dot(lPoint - lrEdge1.base, lrEdge1.dir);
+                if (!(lfAlong < 0.0f) && !(lfAlong > lrEdge1.length))
                 {
-                    // First crossing restarts the advance budget (r21/r22).
                     if (liState == 0)
                     {
-                        liAdvances2 = 0;
-                        liAdvances1 = 0;
+                        liSteps2 = 0;
+                        liSteps1 = 0;
                     }
-                    laPoints[liNumPoints] = lvPoint;    // stvx128 to r17
-                    ++liNumPoints;
-                    if (liNumPoints >= KI_MAX_PRISM_POINTS)
+                    laPoints[liPoints++] = lPoint;
+                    if (liPoints >= KI_MAX_PRISM_POINTS)
                     {
-                        break;                          // -> loc_82BB8AC0
+                        break;
                     }
-                    if (!lb1Outside2)
+                    if (lbInside1)
                     {
-                        liState     = 2;   // crossing exits ff2's prism: collect ff2 verts
-                        liPushVert1 = 0;
-                        liPushVert2 = 1;
+                        liState = 1;
+                        lbAdd1 = 1;
+                        lbAdd2 = 0;
                     }
                     else
                     {
-                        liState     = 1;   // crossing enters ff2's prism: collect ff1 verts
-                        liPushVert1 = 1;
-                        liPushVert2 = 0;
+                        liState = 2;
+                        lbAdd1 = 0;
+                        lbAdd2 = 1;
                     }
                 }
             }
         }
 
-        // ---- ring advance (loc_82BB89FC): pick which face's edge retreats ----
-        const bool lbAdvance1 = lbDir1Negative ? lb2Outside1 : !lb1Outside2;
-        if (lbAdvance1)
+        if (lbFacing ? lbInside2 : !lbInside1)
         {
-            // (idx + n - 1) % n: step backwards around ff1. The divw sits
-            // behind twllei/twlgei divide-guard traps in the asm.
-            const s32 liCount1 = arFaceFeature1.numedges;
-            ++liAdvances1;
-            liIndex1 = (liIndex1 + liCount1 - 1) % liCount1;
-            if (liPushVert1)
+            ++liSteps1;
+            liEdge1 = (arFaceFeature1.numedges + liEdge1 - 1) % arFaceFeature1.numedges;
+            if (lbAdd1)
             {
-                // stvx128 v10: the origin of the ff1 edge we just left.
-                laPoints[liNumPoints] = lrEdge1.base;
-                ++liNumPoints;
+                laPoints[liPoints++] = lBase1;
             }
         }
         else
         {
-            const s32 liCount2 = arFaceFeature2.numedges;
-            ++liAdvances2;
-            liIndex2 = (liIndex2 + liCount2 - 1) % liCount2;
-            if (liPushVert2)
+            ++liSteps2;
+            liEdge2 = (arFaceFeature2.numedges + liEdge2 - 1) % arFaceFeature2.numedges;
+            if (lbAdd2)
             {
-                // stvx128 v9: the origin of the ff2 edge we just left.
-                laPoints[liNumPoints] = lrEdge2.base;
-                ++liNumPoints;
+                laPoints[liPoints++] = lBase2;
             }
         }
+    } while (liPoints < KI_MAX_PRISM_POINTS && liSteps2 + liSteps1 < arFaceFeature1.numedges + arFaceFeature2.numedges);
 
-        if (liNumPoints >= KI_MAX_PRISM_POINTS)
-        {
-            break;
-        }
-        // Both rings fully traversed since the first crossing? (counts are
-        // re-read from the features each pass, as the asm does.)
-        if (!(liAdvances2 + liAdvances1 <
-              arFaceFeature1.numedges + arFaceFeature2.numedges))
-        {
-            break;
-        }
-    }
-
-    if (liNumPoints > 0)
+    if (liPoints == 0)
     {
-        // loc_82BB8C54: project every accumulated point onto both face
-        // planes -- out = ownNormal * dot3(ownNormal, vert0 - P) + P.
-        for (s32 liPoint = 0; liPoint < liNumPoints; ++liPoint)
+        // No crossing: one face lies inside the other, or they do not meet.
+        RwBool lbInside = 1;
+        for (s32 liEdge = 0; liEdge < arFaceFeature2.numedges; ++liEdge)
         {
-            const rw::math::vpu::Vector3& lrPoint = laPoints[liPoint];
-
-            lapPtsOn1[liPoint] = ProjectOntoFacePlane(arFaceFeature1.ownNormal,
-                                                      arFaceFeature1.edges[0].base,
-                                                      lrPoint);
-            lapPtsOn2[liPoint] = ProjectOntoFacePlane(arFaceFeature2.ownNormal,
-                                                      arFaceFeature2.edges[0].base,
-                                                      lrPoint);
-        }
-        arRes.m_numpts = liNumPoints;   // stw r19, 0x210(r3)
-        return 1;
-    }
-
-    // No crossings at all: containment. Is ff1's vertex 0 strictly inside
-    // every prism wall of ff2? (loc_82BB8AC8; an empty ff2 counts as inside,
-    // matching the ble straight to the emit path.)
-    bool lb1Inside2 = true;
-    const s32 liCount2 = arFaceFeature2.numedges;
-    if (liCount2 > 0)
-    {
-        const rw::math::vpu::Vector3 lvVert10 = arFaceFeature1.edges[0].base;   // lvx128 [r29]
-        for (s32 liEdge = 0; liEdge < liCount2; ++liEdge)
-        {
-            const FeatureEdge& lrEdge = arFaceFeature2.edges[liEdge];
-            if (!(Dot3(lrEdge.pn, Sub(lvVert10, lrEdge.base)) < 0.0f))
+            if (!arFaceFeature2.edges[liEdge].is_inside(arFaceFeature1.edges[0].base))
             {
-                lb1Inside2 = false;   // bge -> loc_82BB8B84
+                lbInside = 0;
                 break;
             }
         }
-    }
-
-    if (lb1Inside2)
-    {
-        // LABEL_29 (loc_82BB8B1C): ff1 sits inside ff2's prism -- emit every
-        // ff1 vertex raw, paired with its projection onto ff2's plane.
-        s32 liEmitted = 0;   // r31; the count is re-read every pass (8B6C)
-        while (liEmitted < arFaceFeature1.numedges)
+        if (lbInside)
         {
-            const rw::math::vpu::Vector3& lrVert1 = arFaceFeature1.edges[liEmitted].base;
-            lapPtsOn1[liEmitted] = lrVert1;
-            lapPtsOn2[liEmitted] = ProjectOntoFacePlane(arFaceFeature2.ownNormal,
-                                                        arFaceFeature2.edges[0].base,
-                                                        lrVert1);
-            ++liEmitted;
+            for (s32 liPoint = 0; liPoint < arFaceFeature1.numedges; ++liPoint)
+            {
+                lapPtsOn1[liPoint] = arFaceFeature1.edges[liPoint].base;
+                lapPtsOn2[liPoint] = arFaceFeature1.edges[liPoint].base
+                    + arFaceFeature2.ownNormal * Dot(arFaceFeature2.ownNormal, arFaceFeature2.edges[0].base - arFaceFeature1.edges[liPoint].base);
+            }
+            arRes.m_numpts = arFaceFeature1.numedges;
+            return 1;
         }
-        arRes.m_numpts = arFaceFeature1.numedges;
+
+        for (s32 liEdge = 0; liEdge < arFaceFeature1.numedges; ++liEdge)
+        {
+            if (!arFaceFeature1.edges[liEdge].is_inside(arFaceFeature2.edges[0].base))
+            {
+                return 0;
+            }
+        }
+        for (s32 liPoint = 0; liPoint < arFaceFeature2.numedges; ++liPoint)
+        {
+            lapPtsOn1[liPoint] = arFaceFeature2.edges[liPoint].base
+                + arFaceFeature1.ownNormal * Dot(arFaceFeature1.ownNormal, arFaceFeature1.edges[0].base - arFaceFeature2.edges[liPoint].base);
+            lapPtsOn2[liPoint] = arFaceFeature2.edges[liPoint].base;
+        }
+        arRes.m_numpts = arFaceFeature2.numedges;
         return 1;
     }
 
-    // loc_82BB8B84: ff1's vertex is outside ff2 -- is ff2's vertex 0 inside
-    // every prism wall of ff1? (an empty ff1 counts as inside.)
-    const s32 liCount1 = arFaceFeature1.numedges;
-    if (liCount1 > 0)
+    for (s32 liPoint = 0; liPoint < liPoints; ++liPoint)
     {
-        const rw::math::vpu::Vector3 lvVert20 = arFaceFeature2.edges[0].base;
-        for (s32 liEdge = 0; liEdge < liCount1; ++liEdge)
-        {
-            const FeatureEdge& lrEdge = arFaceFeature1.edges[liEdge];
-            if (!(Dot3(lrEdge.pn, Sub(lvVert20, lrEdge.base)) < 0.0f))
-            {
-                return 0;   // bge -> loc_82BB8C20: fully separated
-            }
-        }
+        lapPtsOn1[liPoint] = laPoints[liPoint] + arFaceFeature1.ownNormal * Dot(arFaceFeature1.ownNormal, arFaceFeature1.edges[0].base - laPoints[liPoint]);
+        lapPtsOn2[liPoint] = laPoints[liPoint] + arFaceFeature2.ownNormal * Dot(arFaceFeature2.ownNormal, arFaceFeature2.edges[0].base - laPoints[liPoint]);
     }
-
-    // LABEL_37 (loc_82BB8BD0, a do/while): ff2 sits inside ff1's prism --
-    // emit every ff2 vertex projected onto ff1's plane, paired with the raw
-    // vertex. Only reachable with a non-empty ff2 (the containment scan above
-    // rejected on a real ff2 edge).
-    s32 liEmitted = 0;   // r9 (v6)
-    do
-    {
-        const rw::math::vpu::Vector3& lrVert2 = arFaceFeature2.edges[liEmitted].base;
-        lapPtsOn1[liEmitted] = ProjectOntoFacePlane(arFaceFeature1.ownNormal,
-                                                    arFaceFeature1.edges[0].base,
-                                                    lrVert2);
-        lapPtsOn2[liEmitted] = lrVert2;
-        ++liEmitted;
-    } while (liEmitted < arFaceFeature2.numedges);
-    arRes.m_numpts = arFaceFeature2.numedges;   // clrlwi+stw
+    arRes.m_numpts = liPoints;
     return 1;
 }
 
@@ -1116,8 +663,8 @@ namespace
         };
         Masks lValid;
         Vector3 laPoints[NUMEDGES1 * NUMEDGES2];
+        Masks lInside;
         {
-            Masks lInside;
             s32 liPoint = 0;
             for (s32 liEdge1 = 0; liEdge1 < NUMEDGES1; ++liEdge1)
             {
@@ -1146,10 +693,6 @@ namespace
                     ++liPoint;
                 }
             }
-            for (s32 liWord = 0; liWord < static_cast<s32>(sizeof(Masks) / sizeof(u64)); ++liWord)
-            {
-                reinterpret_cast<u64*>(&lValid)[liWord] = reinterpret_cast<const u64*>(&lInside)[liWord];
-            }
         }
 
         Vector3 laPoints1[NUMEDGES1 * NUMEDGES2];
@@ -1158,18 +701,20 @@ namespace
         const Vector3 lPlaneNormal1 = arFace1.ownNormal;
         const Vector3 lPlanePoint2 = arFace2.edges[0].base;
         const Vector3 lPlaneNormal2 = arFace2.ownNormal;
-        s32 liPoint = 0;
+        s32 liNumPoints = 0;
+        for (s32 liWord = 0; liWord < static_cast<s32>(sizeof(Masks) / sizeof(u64)); ++liWord)
+        {
+            reinterpret_cast<u64*>(&lValid)[liWord] = reinterpret_cast<const u64*>(&lInside)[liWord];
+        }
         for (s32 liEdge1 = 0; liEdge1 < NUMEDGES1; ++liEdge1)
         {
             for (s32 liEdge2 = 0; liEdge2 < NUMEDGES2; ++liEdge2)
             {
-                laPoints1[liPoint] = ProjectToPlane(laPoints[liPoint], lPlanePoint1, lPlaneNormal1);
-                laPoints2[liPoint] = ProjectToPlane(laPoints[liPoint], lPlanePoint2, lPlaneNormal2);
-                ++liPoint;
+                laPoints1[liEdge1 * NUMEDGES2 + liEdge2] = ProjectToPlane(laPoints[liEdge1 * NUMEDGES2 + liEdge2], lPlanePoint1, lPlaneNormal1);
+                laPoints2[liEdge1 * NUMEDGES2 + liEdge2] = ProjectToPlane(laPoints[liEdge1 * NUMEDGES2 + liEdge2], lPlanePoint2, lPlaneNormal2);
             }
         }
 
-        s32 liNumPoints = 0;
         for (s32 liEdge1 = 0; liEdge1 < NUMEDGES1; ++liEdge1)
         {
             for (s32 liEdge2 = 0; liEdge2 < NUMEDGES2; ++liEdge2)
@@ -1207,11 +752,11 @@ namespace
         using namespace rw::math::vpu;
 
         const Matrix44 lCorners = Transpose(Matrix44(Vector4(arCorners.edges[0].base.mV), Vector4(arCorners.edges[1].base.mV),
-                                                     Vector4(arCorners.edges[2].base.mV), Vector4(arCorners.edges[NUMCORNERS - 1].base.mV)));
+                                                     Vector4(arCorners.edges[2].base.mV), NUMCORNERS == 4 ? Vector4(arCorners.edges[3].base.mV) : GetVector4_Zero()));
         const Matrix44 lBases = Transpose(Matrix44(Vector4(arPlanes.edges[0].base.mV), Vector4(arPlanes.edges[1].base.mV),
-                                                   Vector4(arPlanes.edges[2].base.mV), Vector4(arPlanes.edges[NUMPLANES - 1].base.mV)));
+                                                   Vector4(arPlanes.edges[2].base.mV), NUMPLANES == 4 ? Vector4(arPlanes.edges[3].base.mV) : GetVector4_Zero()));
         const Matrix44 lNormals = Transpose(Matrix44(Vector4(arPlanes.edges[0].pn.mV), Vector4(arPlanes.edges[1].pn.mV),
-                                                     Vector4(arPlanes.edges[2].pn.mV), Vector4(arPlanes.edges[NUMPLANES - 1].pn.mV)));
+                                                     Vector4(arPlanes.edges[2].pn.mV), NUMPLANES == 4 ? Vector4(arPlanes.edges[3].pn.mV) : GetVector4_Zero()));
 
         const Vector4 lDirectionX(__vspltw(arSepDir.mV, 0));
         const Vector4 lDirectionY(__vspltw(arSepDir.mV, 1));

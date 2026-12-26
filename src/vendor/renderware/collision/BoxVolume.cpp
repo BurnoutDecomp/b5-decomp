@@ -598,7 +598,7 @@ s32 rwcPlaneLineSegIntersect(Fraction* lpDist, f32 afOrig, f32 afSeg, f32 afSign
 //               position -= normal * fatness; return 1.
 // lineParam SUMS the step fractions, each taken over the remaining segment -- the console's accumulation
 // (the fat triangle walk accumulates the same way).
-// Still different from ARTIST: two registers in the first loop and the operand order of four commutative instructions.
+// Still different from ARTIST: f0 and f13 change places in the first loop, and the operands of three additions to the line parameter.
 // ===========================================================================
 // 0x8218017C (.rdata, 0x00800000 = FLT_MIN): the edge test divides by one below it (read at 0x82BA99CC). Our name: no build has one.
 static const f32 KF_MINIMUM_DENOMINATOR = FLT_MIN;
@@ -724,7 +724,7 @@ RwBool BoxVolume::LineSegIntersect(const rw::math::vpu::Vector3& arPt1, const rw
                     {
                         Fraction lPlane;
                         const s32 liPlane = rwcPlaneLineSegIntersect(&lPlane, lPosition[luI], lSegment[luI], lafRegion[luI], lafHalf[luI]);
-                        if (liPlane > 0 && (liHit <= 0 || lPlane.den * lDistance.num >= lPlane.num * lDistance.den))
+                        if (liPlane > 0 && (liHit <= 0 || lDistance.num * lPlane.den >= lDistance.den * lPlane.num))
                         {
                             lDistance = lPlane;
                             liAxis = luI;
@@ -847,7 +847,7 @@ RwBool BoxVolume::LineSegIntersect(const rw::math::vpu::Vector3& arPt1, const rw
                 {
                     Fraction lPlane;
                     const s32 liPlane = rwcPlaneLineSegIntersect(&lPlane, lPosition[liI], lSegment[liI], -lafDirection[liI], -lafHalf[liI]);
-                    if (liPlane > 0 && (liHit <= 0 || lPlane.den * lDistance.num >= lPlane.num * lDistance.den))
+                    if (liPlane > 0 && (liHit <= 0 || lDistance.num * lPlane.den >= lDistance.den * lPlane.num))
                     {
                         lDistance = lPlane;
                         liExit = liI;
