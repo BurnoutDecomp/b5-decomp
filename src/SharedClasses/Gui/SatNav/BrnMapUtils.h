@@ -260,8 +260,8 @@ inline Vector2 MapTransform::WorldToDevice(Vector3 lv3WorldPos, bool lbClamp)
 // ARTIST 0x824BAB78: the way back, through the inverse of each zoomed transform.
 inline Vector3 MapTransform::DeviceToWorld(Vector2 lv2Device)
 {
-    return Unflatten(Transform(Transform(lv2Device, rw::math::vpu::Inverse(smm33ZoomedViewportScreenTransform)),
-                               rw::math::vpu::Inverse(smm33ZoomedWorldTransform)));
+    Vector2 lvNomalizedPos = Transform(lv2Device, rw::math::vpu::Inverse(smm33ZoomedViewportScreenTransform));    // :662, DWARF spelling
+    return Unflatten(Transform(lvNomalizedPos, rw::math::vpu::Inverse(smm33ZoomedWorldTransform)));
 }
 
 } // namespace BrnGui
