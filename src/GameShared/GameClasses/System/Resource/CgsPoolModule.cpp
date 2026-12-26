@@ -46,21 +46,21 @@ namespace CgsResource
     void PoolModule::ConvertPoolRequestOptions(const Events::CreatePoolRequest* lpRequest,
                                                Pool::InitOptions* lpOutOptions)
     {
-        const Events::CreatePoolRequest& lrRequest = *lpRequest;
-        Pool::InitOptions& lrOptions = *lpOutOptions;
-        lrOptions.miId = lrRequest.miPoolId;
-        lrOptions.mpcName = lrRequest.mpcName;
-        lrOptions.miRefCountThreshold = lrRequest.miDeletionDelayFrames;
-        lrOptions.muMaxResources = lrRequest.muMaxResources;
-        lrOptions.muMaxImports = lrRequest.muMaxImports;
-        lrOptions.miNumDependencies = lrRequest.miNumDependencies;
-        lrOptions.mbAllowDefragmentation = lrRequest.mbAllowDefragmentation;
+        // Read through the pointers, as DWARF lists no local: DoCreatePoolRequest 0x82905024..0x8290504C drops the default lanes of
+        // its options only when this body does not take their address.
+        lpOutOptions->miId = lpRequest->miPoolId;
+        lpOutOptions->mpcName = lpRequest->mpcName;
+        lpOutOptions->miRefCountThreshold = lpRequest->miDeletionDelayFrames;
+        lpOutOptions->muMaxResources = lpRequest->muMaxResources;
+        lpOutOptions->muMaxImports = lpRequest->muMaxImports;
+        lpOutOptions->miNumDependencies = lpRequest->miNumDependencies;
+        lpOutOptions->mbAllowDefragmentation = lpRequest->mbAllowDefragmentation;
         for (s32 li = 0; li < 3; ++li)
         {
-            const rw::BaseResourceDescriptor lDescriptor = lrRequest.mDescriptor.m_baseResourceDescriptors[li];
-            lrOptions.maHeapInfo[li].muMaxNodes = 2u * lrRequest.mauMaxResources[li] + 1u;
-            lrOptions.maHeapInfo[li].muHeapAlignment = lDescriptor.m_alignment;
-            lrOptions.maHeapInfo[li].muHeapMemorySize = lDescriptor.m_size;
+            const rw::BaseResourceDescriptor lDescriptor = lpRequest->mDescriptor.m_baseResourceDescriptors[li];
+            lpOutOptions->maHeapInfo[li].muMaxNodes = 2u * lpRequest->mauMaxResources[li] + 1u;
+            lpOutOptions->maHeapInfo[li].muHeapAlignment = lDescriptor.m_alignment;
+            lpOutOptions->maHeapInfo[li].muHeapMemorySize = lDescriptor.m_size;
         }
     }
 

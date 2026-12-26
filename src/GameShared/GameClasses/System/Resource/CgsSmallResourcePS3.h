@@ -1,6 +1,8 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"               // CGS_ASSERT_STREAM_AT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"       // CgsDev::StrStream
 #include "rw/rwcore_structs.h"                                        // rw::BaseResourceDescriptor(s)<N> (complete templates)
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h"  // CgsResource::ResourceDescriptor (= rw::BaseResourceDescriptors<5>)
 #include "GameShared/GameClasses/System/Resource/CgsSmallResource.h" // EMemCategory + forward decls (umbrella)
@@ -120,9 +122,8 @@ namespace CgsResource
         {
             CreateFromRWResource(lrResource);
         }
-        // Takes the X360 SERIALISED 5-slot resource form (PC rwcore narrowed rw::Resource to
-        // <4>; the X360 build reads slot 4 -- same documented delta as ResourceDescriptor=<5>).
-        void CreateFromRWResource(const rw::BaseResources<5>& lrResource);    // :233
+        // DWARF CgsSmallResourcePS3.h:233 takes the rw::Resource; its const lane accessors return by value (cmpwi at 0x828EB70C).
+        void CreateFromRWResource(const rw::Resource& lrResource);    // :233
         // CgsSmallResourcePS3.h:246. ARTIST writes every RenderWare lane.
         void ConvertToRWResource(rw::Resource& lrResource)
         {
@@ -146,4 +147,39 @@ namespace CgsResource
         // :294. Header-inline: 52 ARTIST units hold their own copy of the name table this reads, and none emits a body.
         const char* GetResourceTypeName(u32 luType) { return SMALL_RESOURCE_TYPE_NAMES[luType]; }
     };
+
+    // The two conversions from the RenderWare form. Their asserts name this header (CgsSmallResourceX360.h in ARTIST, lines 200..202 and
+    // 101..103), so their bodies stand here: a caller that sees them lets the source and the result share a stack slot
+    // (DoCreatePoolRequest 0x829050C8 / 0x82905124, both at 0x90(r1)).
+    // ARTIST 0x828EB6E8: lanes 0 and 2 carry the two populated resources; the other three must be empty.
+    inline void SmallResource::CreateFromRWResource(const rw::Resource& lrResource)
+    {
+        CGS_ASSERT_STREAM_AT(lrResource.GetUninitializedResource() == 0,
+            "Can not convert from rw resource with unitialized memory\n",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsSmallResourceX360.h", 200);
+        CGS_ASSERT_STREAM_AT(lrResource.GetDisposableUninitializedResource() == 0,
+            "Can not convert from rw resource with unitialized memory\n",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsSmallResourceX360.h", 201);
+        CGS_ASSERT_STREAM_AT(lrResource.GetDisposableResource() == 0,
+            "Can not convert from rw resource with unitialized memory\n",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsSmallResourceX360.h", 202);
+        m_baseResources[0] = lrResource.GetMemoryResource();   // main      <- rw[0]
+        m_baseResources[1] = lrResource.GetPhysicalMemoryResource();   // graphics  <- rw[2]
+    }
+
+    // ARTIST 0x826661F8: lanes 0 and 2 again; an unused lane must have no size and an alignment of at most 1.
+    inline void SmallResourceDescriptor::CreateFromRWDescriptor(const ResourceDescriptor& lrDescriptor)
+    {
+        CGS_ASSERT_STREAM_AT(lrDescriptor.m_baseResourceDescriptors[3].m_size == 0 && lrDescriptor.m_baseResourceDescriptors[3].m_alignment <= 1u,
+            "Can not convert from rw descriptor with unitialized memory\n",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsSmallResourceX360.h", 101);
+        CGS_ASSERT_STREAM_AT(lrDescriptor.m_baseResourceDescriptors[4].m_size == 0 && lrDescriptor.m_baseResourceDescriptors[4].m_alignment <= 1u,
+            "Can not convert from rw descriptor with unitialized memory\n",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsSmallResourceX360.h", 102);
+        CGS_ASSERT_STREAM_AT(lrDescriptor.m_baseResourceDescriptors[1].m_size == 0 && lrDescriptor.m_baseResourceDescriptors[1].m_alignment <= 1u,
+            "Can not convert from rw descriptor with unitialized memory\n",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsSmallResourceX360.h", 103);
+        m_baseResourceDescriptors[0] = lrDescriptor.m_baseResourceDescriptors[0];   // main     <- serialised[0]
+        m_baseResourceDescriptors[1] = lrDescriptor.m_baseResourceDescriptors[2];   // graphics <- serialised[2]
+    }
 }

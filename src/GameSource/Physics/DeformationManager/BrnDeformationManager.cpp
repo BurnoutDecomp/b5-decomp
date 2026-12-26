@@ -1429,9 +1429,9 @@ namespace Deformation
             CgsPhysics::PhysicsSimulationIO::InAddPotentialContact lAddContactEvent;
 
             lContact = lpDetachedWheelCarContactQueue->GetEvent(liI);
-            lAddContactEvent.mRestitution     = 0.80000001f;   // 0x8208F9C8
             lAddContactEvent.mDynamicFriction = 0.5f;          // 0x82001DA0
             lAddContactEvent.mStaticFriction  = 0.89999998f;   // 0x82005450
+            lAddContactEvent.mRestitution     = 0.80000001f;   // 0x8208F9C8
 
             CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL ||
                           lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL,

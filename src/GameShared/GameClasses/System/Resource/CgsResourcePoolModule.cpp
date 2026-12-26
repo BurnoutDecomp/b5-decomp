@@ -544,18 +544,15 @@ namespace CgsResource
         s32 liPoolIndex;
         rw::Resource lRwResource;
         rw::ResourceDescriptor lRwResourceDescriptor;
+        SmallResource lResource;
+        SmallResourceDescriptor lResourceDescriptor;
         Events::CreatePoolRequest lCreatePoolRequest;
         bool lbReturnFromPop;
 
         lpCreateResourceResponse->GetResource(&lRwResource, &lRwResourceDescriptor);
-        // DWARF's call list (_compile/CgsSystemUnity.cpp:9588..:9594) names the converting constructors
-        // SmallResource(const rw::Resource&) and SmallResourceDescriptor(const rw::ResourceDescriptor&)
-        // (CgsSmallResourcePS3.h:226 / :96); ARTIST zeroes lResource at 0x50 and builds lResourceDescriptor at
-        // 0x90 right before the out-of-line CreateFromRWResource 0x828EB6E8 / CreateFromRWDescriptor 0x826661F8
-        // calls (0x82905114..0x8290514C), reusing lRwResource's slot, so each is constructed from its rw source
-        // here and not built by default first (the default-then-convert form scored 61.0; this one 75.5).
-        SmallResource lResource(lRwResource);
-        SmallResourceDescriptor lResourceDescriptor(lRwResourceDescriptor);
+        // DWARF's call list: both small forms are built by default, then assigned from a converted temporary (0x82905108..0x8290514C).
+        lResource = SmallResource(lRwResource);
+        lResourceDescriptor = SmallResourceDescriptor(lRwResourceDescriptor);
 
         lbReturnFromPop = mPendingCreateRequests.Pop(&lCreatePoolRequest);
         CGS_ASSERT_STREAM_AT(lbReturnFromPop, "Failed to pop from pending create request queue\n",

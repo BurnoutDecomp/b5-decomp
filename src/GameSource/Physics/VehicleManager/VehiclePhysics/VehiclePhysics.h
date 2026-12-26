@@ -927,8 +927,7 @@ namespace Vehicle
         // (a stack round trip), so the insert is spelled with the intrinsic here.
         void ResetCoolDown()
         {
-            mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.mV =
-                __vrlimi(mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.mV, __vspltisw(0), 4, 0);
+            mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.SetY(rw::math::vpu::GetVecFloat_Zero());
         }
 
         // @0x8262E848 (77): fold the debug gas-boost (flt_82FB7E24, ships 0.0 -- written only by

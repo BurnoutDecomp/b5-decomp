@@ -265,7 +265,15 @@ namespace Events
 
         // X360 0x82680278. Copy a NUL-terminated path into macFileName (bounded by the 128-byte
         // buffer); a null source clears the buffer.
-        void SetFileName(const char* lpcFileName);   // :993
+        void SetFileName(const char* lpcFileName)   // :993. In the header (DWARF): CheckForLoads 0x828FBB20..0x828FBB4C knows what it touches
+        {
+            if (lpcFileName == 0)
+            {
+                macFileName[0] = '\0';
+                return;
+            }
+            CgsCore::StrCpy(macFileName, sizeof(macFileName), lpcFileName);
+        }
 
         // The DWARF accessor surface (:975-:1008); trivial field access, inline.
         const char* GetFileName() const        { return macFileName; }            // :975

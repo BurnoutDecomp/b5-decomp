@@ -145,15 +145,15 @@ namespace BrnPhysics
             // BaseEventQueue<DetachedPartCurrentPositionEvent>::AddEventSafe (X360 0x8260DDAC bl
             // 0x825E5B00; PS3 0x6FE148 `if (len < max) {...}` after the :331 tripwire) -- the
             // BOUNDS-GATED append that drops the event silently when the queue is full. (DWARF passes
-            // the event by value; by const reference here, as it is 16-aligned. Crash parity G30-D1.)
+            // the event by value: OutputEvents 0x8260DD6C..0x8260DDA8 builds the copy at 0xC0(r1).)
             // DWARF h:175, by value: 0x82609C58..0x82609C78 pushes a copy.
             void AddJointedPartStateEvent(JointedPartStateEvent lEvent)
             {
                 mJointedPartStateQueue.AddEventSafe(lEvent);
             }
-            void AddDetachedPartPosition(const DetachedPartCurrentPositionEvent& lrEvent)
+            void AddDetachedPartPosition(DetachedPartCurrentPositionEvent lEvent)
             {
-                mDetachedPartCurrentPositionQueue.AddEventSafe(lrEvent);
+                mDetachedPartCurrentPositionQueue.AddEventSafe(lEvent);
             }
 
             // Console-INLINE locator push (no standalone X360 symbol -- the producer,

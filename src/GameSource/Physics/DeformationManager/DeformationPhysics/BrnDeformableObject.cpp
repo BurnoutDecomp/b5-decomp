@@ -1670,11 +1670,11 @@ namespace Deformation
         ImpulseParams lParams;                                     // :1258
         lParams.mePositionSpace        = rw::physics::WORLD_SPACE;
         lParams.mImpulsePosition       = lContact.mPointOnA;
+        lParams.mpImpulsePasser        = &mImpulsePasser;
         lParams.mvfInverseInertia      = lvfInvInertiaA;
         lParams.mvfVelocityAlongNormal = lvfClosingSpeed;
         lParams.mvfTimeStep            = lvfTimeStep;
         lParams.mbWorldContact         = false;
-        lParams.mpImpulsePasser        = &mImpulsePasser;
 
         ApplySensorImpulse(lvfTimeStep, lContact, lParams, lRelativeMotion, lImpulse, lvfImpulseMagnitude,
                            GetDeformationSensor(liSensorIndex), true, true);
@@ -1684,9 +1684,9 @@ namespace Deformation
         lReverseContact.mpOtherVehicle = this;
         lReverseContact.mpOtherSensor  = GetDeformationSensor(liSensorIndex);
 
-        lParams.mImpulsePosition  = lContact.mPointOnB;
-        lParams.mvfInverseInertia = lvfInvInertiaB;
+        lParams.mImpulsePosition  = lReverseContact.mPointOnA;
         lParams.mpImpulsePasser   = &lContact.mpOtherVehicle->mImpulsePasser;
+        lParams.mvfInverseInertia = lvfInvInertiaB;
 
         lContact.mpOtherVehicle->ApplySensorImpulse(lvfTimeStep, lReverseContact, lParams, -lRelativeMotion, -lImpulse, lvfImpulseMagnitude,
                                                     lContact.mpOtherSensor, false, true);
