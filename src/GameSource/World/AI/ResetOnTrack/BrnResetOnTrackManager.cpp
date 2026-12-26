@@ -1333,7 +1333,7 @@ Vector3 ResetOnTrackManager::InterpolatePositionFromAngle(Vector2 lPlayerPositio
         return lExitNodePosition;
     }
 
-    return rw::math::vpu::Lerp(lEntranceNodePosition, lExitNodePosition, rw::math::vpu::VecFloat(lfInterp));
+    return rw::math::vpu::Lerp(lEntranceNodePosition, lExitNodePosition, lfInterp);
 }
 
 bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
@@ -1580,7 +1580,7 @@ Vector3 ResetOnTrackManager::DeterminePositionBetweenNodes(Vector3 lPrevPortalPo
         return lNextPortalPosition;
     }
 
-    return rw::math::vpu::Lerp(lPrevPortalPosition, lNextPortalPosition, rw::math::vpu::VecFloat(lfStep));
+    return rw::math::vpu::Lerp(lPrevPortalPosition, lNextPortalPosition, lfStep);
 }
 
 }   // namespace BrnAI

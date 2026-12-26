@@ -172,9 +172,9 @@ public:
     {
         muSeed = lu64Seed;
         muOldestBufferIndex = 0;
-        for (u32 luIndex = 0; luIndex < KU_FLOAT_BUFFER_SIZE; ++luIndex)
+        for (u32 luPreflight = 0; luPreflight < KU_FLOAT_BUFFER_SIZE; ++luPreflight)
         {
-            AddRandomFloatToBuffer();
+            RandomFloat();   // DWARF's call lists: each draw refills the oldest slot
         }
     }
     // ARTIST 0x827537D0 draws the old seed's high word before stepping the LCG.

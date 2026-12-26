@@ -961,8 +961,8 @@ namespace BrnAI
 
             // The console copies the whole registers: X and Y (up) into the two lanes (0x82796570 / 0x82796580).
             // DWARF: Vector2::operator=(VectorIntrinsicInParam), twice.
-            mBrakingAnticipationPos.mV = (GetCar()->GetPosition() + GetCar()->GetUsefulDirection()).mV;   // :1060
-            mBrakingRoadDir.mV = GetCar()->GetUsefulDirection().mV;        // :1061
+            mBrakingAnticipationPos = (GetCar()->GetPosition() + GetCar()->GetUsefulDirection()).mV;   // :1060
+            mBrakingRoadDir = GetCar()->GetUsefulDirection().mV;        // :1061
         }
 
         mBrakingRoadDir = rw::math::vpu::Normalize(mBrakingRoadDir);       // :1064

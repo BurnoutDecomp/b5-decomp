@@ -937,10 +937,8 @@ RGBA RouteMapDebugComponent::GetSectionTypeColour(const AISection* lpAISection) 
 // ====================================================================================================
 RGBA RouteMapDebugComponent::GetSectionSpeedColour(const AISection* lpSection) const
 {
-    CGS_ASSERT_AT(lpSection->muSpeed < E_SECTION_SPEED_COUNT, "muSpeed < E_SECTION_SPEED_COUNT", CGS_ARTIST_AISECTIONSDATA_H_FILE, 907);
-
     // ARTIST jump table at 0x82768234 and RGBA immediates at 0x82768248..0x82768284.
-    switch (lpSection->muSpeed)
+    switch (lpSection->GetSectionSpeed())
     {
     case 0: return rw::RGBA(255, 0, 0, 255);
     case 1: return rw::RGBA(255, 128, 0, 255);

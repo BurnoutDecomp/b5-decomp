@@ -967,6 +967,7 @@ void AIDebugComponent::DrawAIStatesOnCar(CgsDev::Debug3DImmediateRender* lpDispl
 // (DWARF :1130..:1148 locals; the lifts through VecFloatRef<Y> + float and SetY).
 void AIDebugComponent::DrawAICarRoute(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
+    Vector3 lRouteOffset(0.0f, KF_ROUTE_YOFFSET, 0.0f);                                // DWARF :1130
     const AICar* lpAICar = &mpAIModule->maAICars[miCurrentAICar];                      // DWARF :1131
     const Route* lpRoute = lpAICar->GetRoute();                                        // DWARF :1132
     Vector3 lPreviousPosition(0.0f, 0.0f, 0.0f);                                       // DWARF :1133
@@ -974,25 +975,27 @@ void AIDebugComponent::DrawAICarRoute(CgsDev::Debug3DImmediateRender* lpDisplay)
     lPosition.SetY(lPosition.GetY() + KF_CAR_YOFFSET);
     lpDisplay->DrawSolidBox(lPosition + K_CURRENT_CAR_SIZE, lPosition - K_CURRENT_CAR_SIZE, KU_CURRENT_CAR_COLOUR);   // PS3 :1139
 
-    for (s32 liNodeIndex = 0; liNodeIndex < lpRoute->GetNodeCount(); ++liNodeIndex)    // :1144
+    s32 liNodeIndex;                                                                   // DWARF :1142
+
+    for (liNodeIndex = 0; liNodeIndex < lpRoute->GetNodeCount(); ++liNodeIndex)    // :1144
     {
         const RouteNode* lpNode = lpRoute->GetNode(liNodeIndex);
-        Vector3 lNodePosition = lpNode->GetPositionWithZeroY();                        // :1148
-        lNodePosition.SetY(lNodePosition.GetY() + KF_ROUTE_YOFFSET);
+        Vector3 lPosition = lpNode->GetPositionWithZeroY();                        // :1148
+        lPosition.SetY(lPosition.GetY() + KF_ROUTE_YOFFSET);
 
         if (liNodeIndex != 0)                                                          // :1152
         {
             if (liNodeIndex == lpAICar->miNextRouteNodeIndex)                          // :1154
             {
-                lpDisplay->DrawLine(lPreviousPosition, lNodePosition, KU_RACING_LINE_COLOUR1);   // :1156
+                lpDisplay->DrawLine(lPreviousPosition, lPosition, KU_RACING_LINE_COLOUR1);   // :1156
             }
             else
             {
-                lpDisplay->DrawLine(lPreviousPosition, lNodePosition, KU_ROUTE_LINE_COLOUR);     // :1160
+                lpDisplay->DrawLine(lPreviousPosition, lPosition, KU_ROUTE_LINE_COLOUR);     // :1160
             }
         }
 
-        lPreviousPosition = lNodePosition;
+        lPreviousPosition = lPosition;
     }
 }
 
@@ -1146,7 +1149,9 @@ void AIDebugComponent::DrawAggressiveWarning(CgsDev::Debug3DImmediateRender* lpD
 // ARTIST82773D28 (export hole): four nearby-vehicle boundary lines at car height + 0.3.
 void AIDebugComponent::DrawNearbyVehicles(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    for (s32 liDriverIndex = 0; liDriverIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; liDriverIndex++)   // DWARF :1527
+    s32 liDriverIndex;                                                                 // DWARF :1527
+
+    for (liDriverIndex = 0; liDriverIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; liDriverIndex++)
     {
         AIDriver* lpDriver = &mpAIModule->maAIDrivers[liDriverIndex];                  // DWARF :1531
 
@@ -1163,26 +1168,26 @@ void AIDebugComponent::DrawNearbyVehicles(CgsDev::Debug3DImmediateRender* lpDisp
 
                 lpTraffic->maHNGLines[0].GetVert(0, laLineEnds2D[0]);                   // :1550
                 lpTraffic->maHNGLines[0].GetVert(1, laLineEnds2D[1]);
-                Convert2DVectorTo3D(laLineEnds2D[0], lpDriver->mpCar->GetPosition().Y() + 0.3f /* 0x82004740 */, laLineEnds[0]);   // :1552
-                Convert2DVectorTo3D(laLineEnds2D[1], lpDriver->mpCar->GetPosition().Y() + 0.3f, laLineEnds[1]);
+                Convert2DVectorTo3D(laLineEnds2D[0], lpDriver->GetCar()->GetPosition().Y() + 0.3f /* 0x82004740 */, laLineEnds[0]);   // :1552
+                Convert2DVectorTo3D(laLineEnds2D[1], lpDriver->GetCar()->GetPosition().Y() + 0.3f, laLineEnds[1]);
                 lpDisplay->DrawLine(laLineEnds[0], laLineEnds[1], KU_TRAFFIC_LINE_COLOUR);   // :1555
 
                 lpTraffic->maHNGLines[1].GetVert(0, laLineEnds2D[0]);                   // :1557
                 lpTraffic->maHNGLines[1].GetVert(1, laLineEnds2D[1]);
-                Convert2DVectorTo3D(laLineEnds2D[0], lpDriver->mpCar->GetPosition().Y() + 0.3f /* 0x82004740 */, laLineEnds[0]);   // :1559
-                Convert2DVectorTo3D(laLineEnds2D[1], lpDriver->mpCar->GetPosition().Y() + 0.3f, laLineEnds[1]);
+                Convert2DVectorTo3D(laLineEnds2D[0], lpDriver->GetCar()->GetPosition().Y() + 0.3f /* 0x82004740 */, laLineEnds[0]);   // :1559
+                Convert2DVectorTo3D(laLineEnds2D[1], lpDriver->GetCar()->GetPosition().Y() + 0.3f, laLineEnds[1]);
                 lpDisplay->DrawLine(laLineEnds[0], laLineEnds[1], KU_TRAFFIC_LINE_COLOUR);   // :1562
 
                 lpTraffic->maHNGLines[2].GetVert(0, laLineEnds2D[0]);                   // :1564
                 lpTraffic->maHNGLines[2].GetVert(1, laLineEnds2D[1]);
-                Convert2DVectorTo3D(laLineEnds2D[0], lpDriver->mpCar->GetPosition().Y() + 0.3f /* 0x82004740 */, laLineEnds[0]);   // :1566
-                Convert2DVectorTo3D(laLineEnds2D[1], lpDriver->mpCar->GetPosition().Y() + 0.3f, laLineEnds[1]);
+                Convert2DVectorTo3D(laLineEnds2D[0], lpDriver->GetCar()->GetPosition().Y() + 0.3f /* 0x82004740 */, laLineEnds[0]);   // :1566
+                Convert2DVectorTo3D(laLineEnds2D[1], lpDriver->GetCar()->GetPosition().Y() + 0.3f, laLineEnds[1]);
                 lpDisplay->DrawLine(laLineEnds[0], laLineEnds[1], KU_TRAFFIC_LINE_COLOUR);   // :1569
 
                 lpTraffic->maHNGLines[3].GetVert(0, laLineEnds2D[0]);                   // :1571
                 lpTraffic->maHNGLines[3].GetVert(1, laLineEnds2D[1]);
-                Convert2DVectorTo3D(laLineEnds2D[0], lpDriver->mpCar->GetPosition().Y() + 0.3f /* 0x82004740 */, laLineEnds[0]);   // :1573
-                Convert2DVectorTo3D(laLineEnds2D[1], lpDriver->mpCar->GetPosition().Y() + 0.3f, laLineEnds[1]);
+                Convert2DVectorTo3D(laLineEnds2D[0], lpDriver->GetCar()->GetPosition().Y() + 0.3f /* 0x82004740 */, laLineEnds[0]);   // :1573
+                Convert2DVectorTo3D(laLineEnds2D[1], lpDriver->GetCar()->GetPosition().Y() + 0.3f, laLineEnds[1]);
                 lpDisplay->DrawLine(laLineEnds[0], laLineEnds[1], KU_TRAFFIC_LINE_COLOUR);   // :1576
             }
         }

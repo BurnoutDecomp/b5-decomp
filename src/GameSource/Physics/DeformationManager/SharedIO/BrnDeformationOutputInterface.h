@@ -268,6 +268,15 @@ namespace BrnPhysics
 
             // Consumer side (readback legs L3/L4/L5/L6).
             u64 GetBaseId(u32 luEntry) const { return maBaseIDs[luEntry]; }
+            // DWARF GetBaseIDs / GetWheelPhysicsStates: the two tables themselves (TrafficEntityModule::ProcessDeformationData 0x8271E344, 0x8271E418).
+            const CgsSceneManager::VolumeInstanceId* GetBaseIDs() const
+            {
+                return reinterpret_cast<const CgsSceneManager::VolumeInstanceId*>(maBaseIDs);
+            }
+            const WheelPhysicalStates* GetWheelPhysicsStates() const
+            {
+                return reinterpret_cast<const WheelPhysicalStates*>(maWheelStates);
+            }
             const void* GetWheelStateSlot(u32 luEntry) const { return &maWheelStates[luEntry]; }
             s32 GetNumSkinnedModels() const { return miNumSkinnedModels; }
             const SkinData& GetSkinData(s32 liIndex) const

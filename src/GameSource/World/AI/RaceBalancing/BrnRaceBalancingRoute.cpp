@@ -78,14 +78,11 @@ f32 RaceBalancingRoute::GetAISectionSpeed(const AISection* lpAISection,
                                           const AISectionsData* lpAISectionsData,
                                           f32 lfSpeedRatio)
 {
-    CGS_ASSERT_AT(lpAISection->muSpeed < E_SECTION_SPEED_COUNT, "muSpeed < E_SECTION_SPEED_COUNT", CGS_ARTIST_AISECTIONSDATA_H_FILE, 907);
+    const SectionSpeed leSectionSpeed = lpAISection->GetSectionSpeed();               // DWARF :192
+    const f32 lfMinSpeed = lpAISectionsData->GetMinSectionSpeed(leSectionSpeed);      // :194
+    const f32 lfMaxSpeed = lpAISectionsData->GetMaxSectionSpeed(leSectionSpeed);      // :195
 
-    // ROUNDING_RULE rule 3 (L6 AIDRIVE, owner list 2026-09-27): `fsubs f13, max, min ; fmadds f1, f13,
-    // f31 (ratio), f0 (min)` @0x8276980C/0x82769810 -- the rubber band's par-speed lerp is ONE rounding
-    // of (max - min) * ratio + min. The PC spelling rounded the product first.
-    // ARTIST reloads muSpeed after the diagnostic at 0x827697F0, then loads minimum before maximum.
-    const f32 lfMinSpeed = lpAISectionsData->mafSectionMinSpeeds[lpAISection->muSpeed];
-    const f32 lfMaxSpeed = lpAISectionsData->mafSectionMaxSpeeds[lpAISection->muSpeed];
+    // One rounding of (max - min) * ratio + min: `fsubs f13, max, min ; fmadds f1, f13, f31, f0` (0x8276980C / 0x82769810).
     return (lfMaxSpeed - lfMinSpeed) * lfSpeedRatio + lfMinSpeed;
 }
 

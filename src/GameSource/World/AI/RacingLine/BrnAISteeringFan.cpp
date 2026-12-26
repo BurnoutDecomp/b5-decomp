@@ -666,7 +666,7 @@ void SteeringFan::RenderContributor(f32* lfWeighting, rw::RGBA lColour, f32 lfSc
 
         Convert2DVectorTo3D(mTarget[liFanIndex], mFanOrigin.Y(), lA);
 
-        const Vector3 lCurrent = rw::math::vpu::Lerp(mFanOrigin, lA, VecFloat(lfWeight));
+        const Vector3 lCurrent = rw::math::vpu::Lerp(mFanOrigin, lA, lfWeight);
 
         if (liFanIndex != 0)
         {

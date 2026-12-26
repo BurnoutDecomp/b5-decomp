@@ -31,13 +31,19 @@ struct SectionResetPair;
 // pointer/return references appear here, so a forward decl suffices.
 struct AISectionPointMap;
 
-// Number of AI-section speed classes. AISection::muSpeed (+0x15) indexes the
+// BrnAI::SectionSpeed (DWARF AISectionsData.h:87). AISection::muSpeed (+0x15) indexes the
 // parallel mafSectionMinSpeeds[5] / mafSectionMaxSpeeds[5] bands below. The X360
 // bounds it with "muSpeed < E_SECTION_SPEED_COUNT" (cmplwi ..,5) at
 // AISectionsData.h:907 (e.g. RaceBalancingRoute::GetAISectionSpeed @0x827697A0).
-// Additive grow flagged by the RaceBalancingRoute group; value attested by the
-// asm literal and by the [5]-sized speed arrays.
-const u32 E_SECTION_SPEED_COUNT = 5;
+enum SectionSpeed
+{
+    E_SECTION_SPEED_VERY_SLOW = 0,
+    E_SECTION_SPEED_SLOW      = 1,
+    E_SECTION_SPEED_NORMAL    = 2,
+    E_SECTION_SPEED_FAST      = 3,
+    E_SECTION_SPEED_VERY_FAST = 4,
+    E_SECTION_SPEED_COUNT     = 5
+};
 
 // Number of corners / edges of an AISection's convex footprint polygon. The X360
 // IsInside @0x82677058 / PassesThrough @0x826772A8 walk mpaCorners with an 8-byte
@@ -118,6 +124,12 @@ struct AISection
         return &mpaNoGoLines[luHNGLineIndex];
     }
     s32 GetHNGLineCount() const { return muNumNoGoLines; }
+    // DWARF AISectionsData.h:368 (assert :907): ARTIST 0x827697C4..0x827697F0 tests the byte and loads it again for the value.
+    SectionSpeed GetSectionSpeed() const
+    {
+        CGS_ASSERT_AT(muSpeed < E_SECTION_SPEED_COUNT, "muSpeed < E_SECTION_SPEED_COUNT", CGS_ARTIST_AISECTIONSDATA_H_FILE, 907);
+        return static_cast<SectionSpeed>(muSpeed);
+    }
     u8  GetPortalCount() const { return mu8NumPortals; }     // DWARF AISectionsData.h dump line 251
 
     // DWARF AISectionsData.h:308 (body :1094), header-inline without an assert: ResetOnTrackManager::ComputeAISectionWidth 0x82778250 expands it.
@@ -221,6 +233,8 @@ public:
     const Portal*    GetPortal(u32 luSectionIndex, u8 luPortalIndex) const;      // header-inline, body below
     u16              GetSectionResetPairCount() const { return static_cast<u16>(muNumSectionResetPairs); }   // :604
     Vector3          GetMiddle(u16 luSectionIndex) const;              // :613
+    f32              GetMinSectionSpeed(SectionSpeed leSectionSpeed) const { return mafSectionMinSpeeds[leSectionSpeed]; }   // :631
+    f32              GetMaxSectionSpeed(SectionSpeed leSectionSpeed) const { return mafSectionMaxSpeeds[leSectionSpeed]; }   // :635
 
     // Spatial-lookup pair (bodied in AISectionsData.cpp). BuildAISectionPointMap @0x8267A688
     // allocates the grid index out of the supplied LinearMalloc; FindNearestAISection

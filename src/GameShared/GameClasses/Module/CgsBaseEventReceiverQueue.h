@@ -173,9 +173,9 @@ namespace CgsModule
     // EventReceiverQueue<BUFSIZE,ALIGN> -- the base plus its embedded backing buffer (DWARF
     // CgsEventReceiverQueue.h:110, macData h:139). The X360 emits each instantiation; the generic body is inline
     // here (matches the GuiShared.h forward decl `template <s32,s32> class EventReceiverQueue;`). DWARF also
-    // declares a default constructor (:157), a copy constructor (:176), Prepare (:238), Release (:255) and
-    // Destruct (:272): the first two are trivial in ARTIST (ResourceRegistrar's constructor 0x827E2918 builds its
-    // 36 QueuedResource pool nodes with no per-node code) and nothing in the image calls Prepare or Destruct, so only
+    // declares a default constructor (:157), a copy constructor (:176) and Prepare
+    // (:238): the first two are trivial in ARTIST (ResourceRegistrar's constructor 0x827E2918 builds its
+    // 36 QueuedResource pool nodes with no per-node code) and nothing in the image calls Prepare, so only
     // the members with a body to cite are written.
     template <s32 BUFSIZE, s32 ALIGN>
     class EventReceiverQueue : public BaseEventReceiverQueue
@@ -201,6 +201,10 @@ namespace CgsModule
             Clear();
             return true;
         }
+
+        // DWARF h:272. TrafficEntityModule::Destruct (ARTIST 0x827149F8) expands it: DWARF lists the call, and ARTIST emits
+        // that function on the call-graph level this extra step gives it.
+        void Destruct() { Clear(); }
 
         // DWARF h:197. The compiler-generated QueuedResource::operator= (ARTIST 0x826AA860) inlines it as: the
         // base's six words copied as one struct (a ctr loop, 0x826AA87C..0x826AA894), the buffer copied with a

@@ -959,8 +959,8 @@ void DebugComponent::GetStopLinePosition(u16 luHullId, u8 luSectionId, u8 luStop
     const f32 lfSegmentParameter = VecFloat(lfParameter - static_cast<f32>(VecFloat(__vrfim(VecFloat(lfParameter).mV))));
     const LaneRung* lpStartRung = &lpHull->mpaRungs[lpSection->muRungOffset + luSegment];
     const LaneRung* lpEndRung = &lpHull->mpaRungs[lpSection->muRungOffset + luSegment + 1];
-    lSide1 = rw::math::vpu::Lerp(lpStartRung->maPoints[0], lpEndRung->maPoints[0], VecFloat(lfSegmentParameter));
-    lSide2 = rw::math::vpu::Lerp(lpStartRung->maPoints[1], lpEndRung->maPoints[1], VecFloat(lfSegmentParameter));
+    lSide1 = rw::math::vpu::Lerp(lpStartRung->maPoints[0], lpEndRung->maPoints[0], lfSegmentParameter);
+    lSide2 = rw::math::vpu::Lerp(lpStartRung->maPoints[1], lpEndRung->maPoints[1], lfSegmentParameter);
 }
 
 // ARTIST 0x82759738. The side-exit gate and x/y/z lift are original.

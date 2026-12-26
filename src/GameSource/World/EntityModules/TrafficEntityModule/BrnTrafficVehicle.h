@@ -650,6 +650,16 @@ inline Vehicle::Manoeuvre Vehicle::GetCurrentManoeuvre() const
     return static_cast<Manoeuvre>(miManoeuvre);
 }
 
+// DWARF BrnTrafficVehicle.h:348 (ARTIST 0x8271BA80, in BrnTrafficUnity).
+inline void Vehicle::StartGiveUpManoeuvre()
+{
+    SetCurrentManoeuvre(E_MANOEUVRE_GIVE_UP);   // expanded at 0x8271BA94..0x8271BAF4, with its own assert (line 860)
+    mfIndicatorTimeToFlash = 0.4f;   // 0x8200473C: units with this header hold no word for the named constant
+    SetHeadlightsFlashed(false);
+    SetLeftIndicatorOn(false);
+    SetRightIndicatorOn(false);
+}
+
 // BrnTrafficVehicle.h:860..:873. Inlined in Update3PointTurnManoeuvre (ARTIST 0x8271928C) and UpdateStuckReverseManoeuvre
 // (0x82719720); the out-of-line copy is 0x8270E648.
 inline void Vehicle::SetCurrentManoeuvre(Manoeuvre leManoeuvre)
@@ -667,23 +677,6 @@ inline void Vehicle::SetCurrentManoeuvre(Manoeuvre leManoeuvre)
     }
     miManoeuvre = static_cast<s8>(leManoeuvre);
     mfManoeuvreTime = 0.0f;
-}
-
-// DWARF BrnTrafficVehicle.h:348 (ARTIST 0x8271BA80, in BrnTrafficUnity).
-inline void Vehicle::StartGiveUpManoeuvre()
-{
-    CGS_ASSERT_AT(IsAlive(),
-        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 860 /* ARTIST 0x8271BAAC */);
-    if (miManoeuvre != E_MANOEUVRE_GIVE_UP)
-    {
-        miManoeuvrePhase = 0;
-    }
-    mfManoeuvreTime = 0.0f;
-    miManoeuvre = E_MANOEUVRE_GIVE_UP;
-    mfIndicatorTimeToFlash = 0.4f;   // 0x8200473C: units with this header hold no word for the named constant
-    SetHeadlightsFlashed(false);
-    SetLeftIndicatorOn(false);
-    SetRightIndicatorOn(false);
 }
 
 inline s8 Vehicle::GetCurrentManoeuvrePhase() const

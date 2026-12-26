@@ -498,8 +498,8 @@ bool HardNoGoMap::MapSquareOccupied(s32 liWidth, s32 liHeight)
 // DWARF BrnHardNoGoMap.cpp:958; inlined in the three square getters below in ARTIST (0x827831C0..0x82783218).
 Vector3 HardNoGoMap::ConvertInterpToPosition(f32 lfWidth, f32 lfHeight, f32 lfCarHeight)
 {
-    Vector2 lLeftEdge = rw::math::vpu::Lerp(GetPreviousLeft(), GetCurrentLeft(), VecFloat(lfHeight));
-    Vector2 lRightEdge = rw::math::vpu::Lerp(GetPreviousRight(), GetCurrentRight(), VecFloat(lfHeight));
+    Vector2 lLeftEdge = rw::math::vpu::Lerp(GetPreviousLeft(), GetCurrentLeft(), lfHeight);
+    Vector2 lRightEdge = rw::math::vpu::Lerp(GetPreviousRight(), GetCurrentRight(), lfHeight);
 
     Vector3 lLeft3D;
     Vector3 lRight3D;
@@ -509,7 +509,7 @@ Vector3 HardNoGoMap::ConvertInterpToPosition(f32 lfWidth, f32 lfHeight, f32 lfCa
 
     Vector3 lResult;
 
-    lResult = rw::math::vpu::Lerp(lLeft3D, lRight3D, VecFloat(lfWidth));
+    lResult = rw::math::vpu::Lerp(lLeft3D, lRight3D, lfWidth);
 
     return lResult;
 }

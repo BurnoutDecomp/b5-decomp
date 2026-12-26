@@ -2288,7 +2288,7 @@ bool TrafficEntityModule::LoadData( BrnTrafficIO::OutputBuffer_Prepare* lpOutput
     // ========================================================================
     void TrafficEntityModule::Destruct()
     {
-        mReceiverQueue.Clear();
+        mReceiverQueue.Destruct();
 
         if ( mpDebugComponent != 0 )
         {
@@ -2498,7 +2498,7 @@ void TrafficEntityModule::Reset()
     mCachedCollidableList.Construct(16);
     for (u32 luCachedColIndex = 0; luCachedColIndex < 16; ++luCachedColIndex)
     {
-        CollidableVehicleInfo4* lpInfo = &mCachedCollidableList.GetItem(luCachedColIndex);
+        CollidableVehicleInfo4* lpInfo = &mCachedCollidableList[luCachedColIndex];
         lpInfo->mPosition_X.SetComponent(luCachedColIndex, KF_MAX_FLOAT);
         lpInfo->mPosition_Y.SetComponent(luCachedColIndex, KF_MAX_FLOAT);
         lpInfo->mPosition_Z.SetComponent(luCachedColIndex, KF_MAX_FLOAT);
@@ -2523,19 +2523,90 @@ void TrafficEntityModule::Reset()
     mfPlayerIdleTime = 0.0f;
 
     // The first 300 bits only (0x8272D9F8 `cmplwi 0x12C`), not all 600.
-    mVehiclesToUpdateCollidables.UnSetAll();
+    mVehiclesToUpdateCollidables.Construct();
     for (u32 luBitArrayIndex = 0; luBitArrayIndex < 300; ++luBitArrayIndex)
     {
         mVehiclesToUpdateCollidables.SetBit(luBitArrayIndex);
     }
 
-    mVehiclesAvoidableLastFrame.UnSetAll();
+    mVehiclesAvoidableLastFrame.Construct();
 
     mAveragePhysicalCentre                 = rw::math::vpu::GetVector3_Zero();
     mfJunctionFUP                          = 0.0f;
     mfJunctionFUP_TimeTillNextPhysicalKill = 1.0f;
     mbInPictureParadise                    = false;
 }
+
+    // ARTIST 0x8272DA80. Collect a record frame or publish playback readiness.
+    void TrafficEntityModule::UpdateSerialiser()
+    {
+        mTrafficEntitySerialiser.Lock();
+
+        if (mTrafficEntitySerialiser.IsRecording())
+        {
+            mTrafficEntitySerialiser.GetStaticLayout()->Clear();
+
+            if (meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID && maaRaceCarHulls[meLocalPlayerIndex].GetLength() != 0)
+            {
+                // 0x8272DB4C loads the hull before the GetStaticLayout call at 0x8272DB50.
+                const u16 lu16LocalPlayerHull = maaRaceCarHulls[meLocalPlayerIndex][0];
+                mTrafficEntitySerialiser.GetStaticLayout()->muLocalPlayerHull = lu16LocalPlayerHull;
+                mTrafficEntitySerialiser.SetActiveHullsForLocalPlayer(&mActiveHullsForLocalPlayer);
+            }
+
+            CgsContainers::FastBitArray<KU_MAX_TOTAL_TRAFFIC> lVehicleBits;
+            lVehicleBits.SetAnd(mVehicleSoaData.mAliveVehicles, mVehicleSoaData.mVehiclesWithEntities);
+            mTrafficEntitySerialiser.GetStaticLayout()->mVehicleUpdateBits = lVehicleBits;
+
+            CGS_STATIC_ASSERT((sizeof(maVehicleTransforms) == 3 * 0x3200),
+                              "ARTIST traffic replay transform extent");
+            mTrafficEntitySerialiser.SetVehicleTransforms(maVehicleTransforms);
+
+            CgsContainers::FastBitArray<KU_MAX_TOTAL_TRAFFIC>::Iterator lItVehicle;
+            for (lItVehicle = lVehicleBits.Begin(); lItVehicle != lVehicleBits.End(); ++lItVehicle)
+            {
+                u32      luVehicle = lItVehicle.GetIndex();
+                Vehicle* lpVehicle = GetVehicle(luVehicle);
+                if (lpVehicle->IsPhysical())
+                {
+                    GetTrafficPhysicsInfoForVehicl(luVehicle);   // 0x8272DE04, the result is not used
+                }
+                mTrafficEntitySerialiser.SetVehicleData(luVehicle, lpVehicle);
+            }
+
+            CGS_STATIC_ASSERT((sizeof(maTrafficPhysicsInfoList) == BrnReplays::KU_PHYSICS_INFO_TOTAL),
+                              "ARTIST traffic replay physics records extent");
+            mTrafficEntitySerialiser.SetPhysicsData(&maTrafficPhysicsInfoListBits, maTrafficPhysicsInfoList);
+
+            // A block of its own: ARTIST gives both locals the slots the loop above spills to (r1+0x50, r1+0x54).
+            {
+                u8  lauBonusAssets[BrnReplays::KU_MAX_BONUS_STREAMED_ASSETS];
+                u32 luNumBonusAssets = 0;
+                mStreamer.GetBonusAssets(lauBonusAssets, &luNumBonusAssets);
+                mTrafficEntitySerialiser.SetBonusAssets(lauBonusAssets, luNumBonusAssets);
+            }
+
+            mTrafficEntitySerialiser.SetTrafficLightManager(&mTrafficLightManager);
+        }
+        else if (mTrafficEntitySerialiser.IsPreparing())
+        {
+            mTrafficEntitySerialiser.SetDataReady(mbReplayAssetsReady);
+        }
+        else if (mTrafficEntitySerialiser.IsRestoring())
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "TRAF: Restoring replay; dataready=" << mbReplayAssetsReady << "\n";
+            }
+            mTrafficEntitySerialiser.SetDataRestored(mbReplayAssetsReady);
+        }
+        else if (mTrafficEntitySerialiser.IsPlaying())
+        {
+            mTrafficEntitySerialiser.SetDataReady(true);
+        }
+
+        mTrafficEntitySerialiser.Unlock();
+    }
 
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::EnterStartingUpState  @ 0x82708038
@@ -3841,7 +3912,7 @@ void TrafficEntityModule::ProcessDeformationData(
         }
 
         // The owner test is on the wheel states' base id, the index on the skin record's id (0x8271E344..0x8271E35C).
-        if ( ( static_cast<u32>( lpDefInterface->GetBaseId( liIndex ) >> 32 ) >> 24 ) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
+        if ( lpDefInterface->GetBaseIDs()[ liIndex ].GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
         {
             u32 luTrafficIndex = lpSkinData->mEntityId.GetEntityIndex();
             if ( GetVehicle( luTrafficIndex )->IsPhysical() )
@@ -3852,18 +3923,15 @@ void TrafficEntityModule::ProcessDeformationData(
                     TrafficPhysicsInfo* lpPhysInfo = &maTrafficPhysicsInfoList[ liPhysicalIndex ];
                     CGS_ASSERT_AT( lpPhysInfo != 0, "lpPhysInfo", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3195 );
 
-                    const BrnPhysics::Deformation::WheelPhysicalStates* lpWheelStates =
-                        static_cast<const BrnPhysics::Deformation::WheelPhysicalStates*>( lpDefInterface->GetWheelStateSlot( liIndex ) );
-
                     for ( s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex )
                     {
                         CGS_ASSERT_AT( maTrafficPhysicsInfoListBits.IsBitSet( liPhysicalIndex ),
                                        "maTrafficPhysicsInfoListBits.IsBitSet(liPhysicalIndex)", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3199 );
 
-                        lpPhysInfo->maWheelTransforms[ liWheelIndex ] = lpWheelStates->maStates[ liWheelIndex ].mWorldSpaceTransform;
-                        lpPhysInfo->mabWheelExists[ liWheelIndex ]    = lpWheelStates->mabWheelExists[ liWheelIndex ];
+                        lpPhysInfo->maWheelTransforms[ liWheelIndex ] = lpDefInterface->GetWheelPhysicsStates()[ liIndex ].maStates[ liWheelIndex ].mWorldSpaceTransform;
+                        lpPhysInfo->mabWheelExists[ liWheelIndex ]    = lpDefInterface->GetWheelPhysicsStates()[ liIndex ].mabWheelExists[ liWheelIndex ];
 
-                        if ( lpWheelStates->mabWheelExists[ liWheelIndex ] && !lpWheelStates->mabWheelAttached[ liWheelIndex ] )
+                        if ( lpPhysInfo->mabWheelExists[ liWheelIndex ] && !lpDefInterface->GetWheelPhysicsStates()[ liIndex ].mabWheelAttached[ liWheelIndex ] )
                         {
                             lpPhysInfo->mbIsFatallyCrashing = true;
                         }
@@ -5818,7 +5886,8 @@ void TrafficEntityModule::GenerateRemovedVehicleEvents(
 
     for (u32 luIndex = 0; luIndex < maRecentlyRemovedVehicles.GetLength(); ++luIndex)
     {
-        lpCrashInputInterface->RemoveCrashedTraffic(maRecentlyRemovedVehicles.GetItem(luIndex));
+        const u32 luVehicle = maRecentlyRemovedVehicles[luIndex];
+        lpCrashInputInterface->RemoveCrashedTraffic(luVehicle);
     }
     maRecentlyRemovedVehicles.Clear();
 }
@@ -5843,7 +5912,7 @@ void TrafficEntityModule::GenerateSlamRecoveryEvents(
 
     for (u32 luIndex = 0; luIndex < maRecentlyRecoveredSlammedTraffic.GetLength(); ++luIndex)
     {
-        const u32      luVehicle = maRecentlyRecoveredSlammedTraffic.GetItem(luIndex);
+        const u32      luVehicle = maRecentlyRecoveredSlammedTraffic[luIndex];
         const Vehicle* lpVehicle = GetVehicle(luVehicle);                  // carries the :2459 bound
 
         if (meState == E_STATE_RUNNING && lpVehicle->IsAlive()
@@ -6034,7 +6103,7 @@ void TrafficEntityModule::SendEmergencyCrashEvents(BrnTrafficIO::OutputBuffer_Pr
 
     for (u32 luIndex = 0; luIndex < maEmergencyCrashingVehicles.GetLength(); ++luIndex)
     {
-        const TrafficCrashInfo* lpInfo = &maEmergencyCrashingVehicles.GetItem(luIndex);
+        const TrafficCrashInfo* lpInfo = &maEmergencyCrashingVehicles[luIndex];
         const u32 luVehicle = EntityIndexOf(lpInfo->mVictimId);
         CGS_ASSERT_AT(static_cast<u32>(lpInfo->mVictimId) != static_cast<u32>(lpInfo->mCauserId),
                    "lpInfo->mVictimId != lpInfo->mCauserId", CGS_ARTIST_FILE, 5485);   // .cpp:5485
@@ -6405,7 +6474,7 @@ void TrafficEntityModule::CleanUpCrashedVehiclePhysics(
 
     for (u32 luRemovedVehicle = 0; luRemovedVehicle < maNewRemovedVehicles.GetLength(); ++luRemovedVehicle)
     {
-        const u32 luVehicle = maNewRemovedVehicles.GetItem(luRemovedVehicle);
+        const u32 luVehicle = maNewRemovedVehicles[luRemovedVehicle];
 
         lVolumeInstanceID.SetEntityIDEntityIndex(luVehicle);
         lpOutput->GetVehicleInputInterface()->RemovePhysicalTraffic(lVolumeInstanceID);
@@ -6458,7 +6527,7 @@ void TrafficEntityModule::CreateBodiesForCrashingNetworkTraffic(BrnTrafficIO::Ou
 
     for (u32 luCrashedVehicle = 0; luCrashedVehicle < maNewCrashedNetworkVehicles.GetLength(); ++luCrashedVehicle)
     {
-        const u32 luVehicle = maNewCrashedNetworkVehicles.GetItem(luCrashedVehicle);
+        const u32 luVehicle = maNewCrashedNetworkVehicles[luCrashedVehicle];
         SafeRequestMakeVehiclePhysical(luVehicle,
                                        E_PHYSICALREASON_CRASHED,
                                        lPlayerId,
@@ -7927,7 +7996,7 @@ void TrafficEntityModule::RecalculateActiveHulls(
         {
             for (u32 luHullIndex = 0; luHullIndex < maaRaceCarHulls[liRaceCar].GetLength(); ++luHullIndex)
             {
-                const u32 luRaceCarHull = maaRaceCarHulls[liRaceCar].GetItem(luHullIndex);
+                const u32 luRaceCarHull = maaRaceCarHulls[liRaceCar][luHullIndex];
                 CGS_ASSERT_AT(luRaceCarHull < KU_MAX_HULLS, "luRaceCarHull < KU_MAX_HULLS", CGS_ARTIST_FILE, 7303);
                 mActiveHulls.Insert(static_cast<u16>(luRaceCarHull));
             }
@@ -7964,7 +8033,7 @@ void TrafficEntityModule::RecalculateActiveHulls(
     {
         for (u32 luHullIndex = 0; luHullIndex < maaRaceCarHulls[meLocalPlayerIndex].GetLength(); ++luHullIndex)
         {
-            const u32 luRaceCarHull = maaRaceCarHulls[meLocalPlayerIndex].GetItem(luHullIndex);
+            const u32 luRaceCarHull = maaRaceCarHulls[meLocalPlayerIndex][luHullIndex];
             CGS_ASSERT_AT(luRaceCarHull < KU_MAX_HULLS, "luRaceCarHull < KU_MAX_HULLS", CGS_ARTIST_FILE, 7350);
             mActiveHullsForLocalPlayer.Insert(static_cast<u16>(luRaceCarHull));
         }
@@ -7980,7 +8049,7 @@ void TrafficEntityModule::RecalculateActiveHulls(
     // Free the runtime record of every hull that went out of range.
     for (u32 luChangedHull = 0; luChangedHull < lpOutOldHulls->GetLength(); ++luChangedHull)
     {
-        const u32 luHull        = lpOutOldHulls->GetItem(luChangedHull);
+        const u32 luHull        = (*lpOutOldHulls)[luChangedHull];
         const u32 luHullRuntime = mauHullRuntimeDataIndices[luHull];
         CGS_ASSERT_AT(luHullRuntime != KU_INVALID_HULL_RUNTIME, "luHullRuntime != KU_INVALID_HULL_RUNTIME", CGS_ARTIST_FILE, 7366);
         CGS_ASSERT_AT(mUsedHullRuntimeData.IsBitSet(luHullRuntime),
@@ -7994,7 +8063,7 @@ void TrafficEntityModule::RecalculateActiveHulls(
     // Give every hull that came into range a free one.
     for (u32 luChangedHull = 0; luChangedHull < lpOutNewHulls->GetLength(); ++luChangedHull)
     {
-        const u32 luHull = lpOutNewHulls->GetItem(luChangedHull);
+        const u32 luHull = (*lpOutNewHulls)[luChangedHull];
         CGS_ASSERT_AT(mauHullRuntimeDataIndices[luHull] == KU_INVALID_HULL_RUNTIME,
                       "mauHullRuntimeDataIndices[luHull] == KU_INVALID_HULL_RUNTIME", CGS_ARTIST_FILE, 7378);
 
@@ -8011,7 +8080,7 @@ void TrafficEntityModule::RecalculateActiveHulls(
     // The lights of an old hull no longer run, so its stop lines in the hulls that stay active go green.
     for (u32 luChangedHull = 0; luChangedHull < lpOutOldHulls->GetLength(); ++luChangedHull)
     {
-        const u32   luHull = lpOutOldHulls->GetItem(luChangedHull);
+        const u32   luHull = (*lpOutOldHulls)[luChangedHull];
         const Hull* lpHull = GetHull(luHull);
         for (u32 luJunction = 0; luJunction < lpHull->muNumJunctions; ++luJunction)
         {
@@ -8385,76 +8454,6 @@ void TrafficEntityModule::RebuildGeneratorList()
     }
 }
 
-    // ARTIST 0x8272DA80. Collect a record frame or publish playback readiness.
-    void TrafficEntityModule::UpdateSerialiser()
-    {
-        mTrafficEntitySerialiser.Lock();
-
-        if (mTrafficEntitySerialiser.IsRecording())
-        {
-            mTrafficEntitySerialiser.GetStaticLayout()->Clear();
-
-            if (meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID && maaRaceCarHulls[meLocalPlayerIndex].GetLength() != 0)
-            {
-                // 0x8272DB4C loads the hull before the GetStaticLayout call at 0x8272DB50.
-                const u16 lu16LocalPlayerHull = maaRaceCarHulls[meLocalPlayerIndex].GetItem(0);
-                mTrafficEntitySerialiser.GetStaticLayout()->muLocalPlayerHull = lu16LocalPlayerHull;
-                mTrafficEntitySerialiser.SetActiveHullsForLocalPlayer(&mActiveHullsForLocalPlayer);
-            }
-
-            CgsContainers::FastBitArray<KU_MAX_TOTAL_TRAFFIC> lVehicleBits;
-            lVehicleBits.SetAnd(mVehicleSoaData.mAliveVehicles, mVehicleSoaData.mVehiclesWithEntities);
-            mTrafficEntitySerialiser.GetStaticLayout()->mVehicleUpdateBits = lVehicleBits;
-
-            CGS_STATIC_ASSERT((sizeof(maVehicleTransforms) == 3 * 0x3200),
-                              "ARTIST traffic replay transform extent");
-            mTrafficEntitySerialiser.SetVehicleTransforms(maVehicleTransforms);
-
-            CgsContainers::FastBitArray<KU_MAX_TOTAL_TRAFFIC>::Iterator lItVehicle;
-            for (lItVehicle = lVehicleBits.Begin(); lItVehicle != lVehicleBits.End(); ++lItVehicle)
-            {
-                u32      luVehicle = lItVehicle.GetIndex();
-                Vehicle* lpVehicle = GetVehicle(luVehicle);
-                if (lpVehicle->IsPhysical())
-                {
-                    GetTrafficPhysicsInfoForVehicl(luVehicle);   // 0x8272DE04, the result is not used
-                }
-                mTrafficEntitySerialiser.SetVehicleData(luVehicle, lpVehicle);
-            }
-
-            CGS_STATIC_ASSERT((sizeof(maTrafficPhysicsInfoList) == BrnReplays::KU_PHYSICS_INFO_TOTAL),
-                              "ARTIST traffic replay physics records extent");
-            mTrafficEntitySerialiser.SetPhysicsData(&maTrafficPhysicsInfoListBits, maTrafficPhysicsInfoList);
-
-            // A block of its own: ARTIST gives both locals the slots the loop above spills to (r1+0x50, r1+0x54).
-            {
-                u8  lauBonusAssets[BrnReplays::KU_MAX_BONUS_STREAMED_ASSETS];
-                u32 luNumBonusAssets = 0;
-                mStreamer.GetBonusAssets(lauBonusAssets, &luNumBonusAssets);
-                mTrafficEntitySerialiser.SetBonusAssets(lauBonusAssets, luNumBonusAssets);
-            }
-
-            mTrafficEntitySerialiser.SetTrafficLightManager(&mTrafficLightManager);
-        }
-        else if (mTrafficEntitySerialiser.IsPreparing())
-        {
-            mTrafficEntitySerialiser.SetDataReady(mbReplayAssetsReady);
-        }
-        else if (mTrafficEntitySerialiser.IsRestoring())
-        {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "TRAF: Restoring replay; dataready=" << mbReplayAssetsReady << "\n";
-            }
-            mTrafficEntitySerialiser.SetDataRestored(mbReplayAssetsReady);
-        }
-        else if (mTrafficEntitySerialiser.IsPlaying())
-        {
-            mTrafficEntitySerialiser.SetDataReady(true);
-        }
-
-        mTrafficEntitySerialiser.Unlock();
-    }
 
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::AddGenerator  @ 0x82734B00
@@ -9386,7 +9385,7 @@ void TrafficEntityModule::StaticVehicles_UpdatePurgatory()
     // (`addi -1` then the loop's `addi +1` at 0x827229DC/0x827229E0).
     for (u32 luIndex = 0; luIndex < mStaticParamPurgatoryList.GetLength(); ++luIndex)
     {
-        PurgatoryInfo& lrInfo = mStaticParamPurgatoryList.GetItem(luIndex);
+        PurgatoryInfo& lrInfo = mStaticParamPurgatoryList[luIndex];
 
         --lrInfo.muDecisionFramesLeft;
         if (lrInfo.muDecisionFramesLeft == 0)
@@ -13587,7 +13586,7 @@ void TrafficEntityModule::UpdateTrailers_UpdatePurgatory()
 {
     for (u32 luIndex = 0; luIndex < mTrailerPurgatoryList.GetLength(); ++luIndex)
     {
-        PurgatoryInfo& lInfo = mTrailerPurgatoryList.GetItem(luIndex);
+        PurgatoryInfo& lInfo = mTrailerPurgatoryList[luIndex];
         --lInfo.muDecisionFramesLeft;
         if (lInfo.muDecisionFramesLeft == 0)
         {
@@ -14322,9 +14321,10 @@ TrafficEntityModule::SubmitCoronasForVehicle( BrnCoronaManager::BrnSubmissionInt
     else
     {
         const BrnReplays::TrafficVehicleDataRecord* lpVehicleData = mTrafficEntitySerialiser.GetVehicleData( luVehicle );
-        if ( lpVehicleData->miPhysicsIndex >= 0 )
+        s8 liPhysicsIndex = lpVehicleData->miPhysicsIndex;
+        if ( liPhysicsIndex >= 0 )
         {
-            lpPhysicsInfo = mTrafficEntitySerialiser.GetPhysicsInfo( lpVehicleData->miPhysicsIndex );
+            lpPhysicsInfo = mTrafficEntitySerialiser.GetPhysicsInfo( liPhysicsIndex );
         }
 
         lTransform = mTrafficEntitySerialiser.GetVehicleTransform( luVehicle )->mTransform;
@@ -14383,7 +14383,7 @@ TrafficEntityModule::SubmitCoronasForVehicle( BrnCoronaManager::BrnSubmissionInt
     }
 
     CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec> lpPhysicsSpec(
-        maTrafficVehiclePhysicsSpecs[ liModelId ].GetResourceHandle() );
+        maTrafficVehiclePhysicsSpecs[ liModelId ] );
 
     Matrix44Affine lHandlingToModelTransform = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(
         lpPhysicsSpec->mCarModelSpaceToHandlingBodySpaceTransform );
@@ -16593,7 +16593,7 @@ void TrafficEntityModule::UpdatePressure_Reset()
 {
     for (u32 luIndex = 0; luIndex < mActiveHulls.GetLength(); ++luIndex)
     {
-        HullRuntime* lpHullRuntime = GetHullRuntime(mActiveHulls.GetItem(luIndex));
+        HullRuntime* lpHullRuntime = GetHullRuntime(mActiveHulls[luIndex]);
         lpHullRuntime->ResetSectionSpanVehicleCounts();
     }
 }
@@ -17150,7 +17150,7 @@ void TrafficEntityModule::Avoidance_GetBestVehicleDirection(u32 luVehicle, Vecto
 
     for (luCachedIndex = 0; luCachedIndex < mCachedCollidableList.GetLength(); ++luCachedIndex)
     {
-        CollidableVehicleInfo4* lpCachedCollidableInfo = &mCachedCollidableList.GetItem(luCachedIndex);
+        CollidableVehicleInfo4* lpCachedCollidableInfo = &mCachedCollidableList[luCachedIndex];
 
         for (luCachedStructIndex = 0; luCachedStructIndex < 4; ++luCachedStructIndex)
         {

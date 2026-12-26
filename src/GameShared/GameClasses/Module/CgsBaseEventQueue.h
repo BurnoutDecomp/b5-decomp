@@ -28,6 +28,8 @@ namespace CgsModule
     class BaseEventQueue
     {
     public:
+        // The members stand in DWARF's line order (Construct :158 .. GetQueueStartPointer :484): the compiler emits the ones a
+        // unit uses in this order, one call level at a time.
         void Construct(T* lpEventBuffer, s32 liMaxLength)
         {
             CGS_ASSERT_AT(lpEventBuffer != 0,
@@ -35,6 +37,53 @@ namespace CgsModule
             mpEvents = lpEventBuffer;
             miMaxLength = liMaxLength;
             miLength = 0;
+        }
+
+        // Inlined at its call sites as the single length store:
+        // PostWorldInputBuffer::Destruct empties its crash-event and traffic-type response
+        // queues with exactly that store and nothing else.
+        void Destruct() { miLength = 0; }
+
+        // Drop all live events without touching the backing buffer (X360 sets miLength = 0
+        // directly; e.g. inlined into NetworkInputInterface::operator= before each per-car
+        // Append). ADDITIVE GROW (flagged): pure miLength reset, no layout/behaviour change to
+        // existing users.
+        void Clear() { miLength = 0; }
+
+        s32 GetMaxLength() const { return miMaxLength; }
+
+        s32 GetLength() const { return miLength; }
+
+        // Checked element accessor, const overload (X360 BaseEventQueue<T>::GetEvent(int) const,
+        // CgsBaseEventQueue.h:270). The X360 build emits a per-instantiation out-of-line body
+        // (e.g. 0x823ABCD0 for BaseInputEvent stride 8, 0x823ABD78 for BindResult stride 12);
+        // modelled here as the generic inline template body. Hex-Rays renders the asserts at
+        // source lines 272/274/275 and the return as `8*a2 + *a1` (mpEvents + liIndex*sizeof(T)),
+        // i.e. &mpEvents[liIndex]. The DWARF gives the real `const T&` return.
+        const T& GetEvent(s32 liIndex) const
+        {
+            CGS_ASSERT_AT(mpEvents != 0,
+                "mpEvents != NULL", KAC_BASE_EVENT_QUEUE_FILE, 272);
+            CGS_ASSERT_AT(liIndex < GetLength(),
+                "liIndex < GetLength()", KAC_BASE_EVENT_QUEUE_FILE, 274);
+            CGS_ASSERT_AT(liIndex >= 0,
+                "liIndex >= 0", KAC_BASE_EVENT_QUEUE_FILE, 275);
+            return mpEvents[liIndex];
+        }
+
+        // Checked element accessor (X360 BaseEventQueue<T>::GetEvent(int), non-const overload,
+        // CgsBaseEventQueue.h:290). The X360 build emits a per-instantiation out-of-line body;
+        // modelled here as the generic inline template body. Hex-Rays renders the return as int
+        // because a T& is ABI-returned as a 32-bit pointer; the DWARF gives the real T&.
+        T& GetEvent(s32 liIndex)
+        {
+            CGS_ASSERT_AT(mpEvents != 0,
+                "mpEvents != NULL", KAC_BASE_EVENT_QUEUE_FILE, 292);
+            CGS_ASSERT_AT(liIndex < GetLength(),
+                "liIndex < GetLength()", KAC_BASE_EVENT_QUEUE_FILE, 294);
+            CGS_ASSERT_AT(liIndex >= 0,
+                "liIndex >= 0", KAC_BASE_EVENT_QUEUE_FILE, 295);
+            return mpEvents[liIndex];
         }
 
         // Appends a copy of lEvent (asserting on overflow) and bumps miLength. The X360 build
@@ -52,29 +101,14 @@ namespace CgsModule
             {
                 CgsDev::Assert::BeginAssert();
                 CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-                // ARTIST loads the capacity before the first stream insertion (0x82368280).
-                const s32 liMaxLength = miMaxLength;
-                lStrStream << __FUNCTION__ << "\nReached Max length " << liMaxLength << "\n";
+                // DWARF lists GetMaxLength in this scope; ARTIST loads the capacity before the first stream insertion (0x82368280).
+                lStrStream << __FUNCTION__ << "\nReached Max length " << GetMaxLength() << "\n";
                 CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
                     CGS_ASSERT_LOCATION(KAC_BASE_EVENT_QUEUE_FILE, 313));
                 CgsDev::Assert::EndAssert();
             }
             mpEvents[miLength++] = lEvent;
             return true;
-        }
-
-        // Reserve a tail slot for the producer (DecFIGS CgsBaseEventQueue.h:356).
-        // ARTIST 0x825E5010 asserts the buffer and capacity before incrementing the length
-        // and returning the previous tail pointer.
-        T* AllocateEvent()
-        {
-            CGS_ASSERT_AT(mpEvents != 0,
-                "mpEvents != NULL", KAC_BASE_EVENT_QUEUE_FILE, 360);
-            CGS_ASSERT_AT(GetLength() < GetMaxLength(),
-                "GetLength() < GetMaxLength()", KAC_BASE_EVENT_QUEUE_FILE, 361);
-            T* const lpEvent = &mpEvents[miLength];
-            ++miLength;
-            return lpEvent;
         }
 
         // Bounds-gated append (X360 BaseEventQueue<T>::AddEventSafe, DWARF CgsBaseEventQueue.h:329):
@@ -93,6 +127,20 @@ namespace CgsModule
                 return true;
             }
             return false;
+        }
+
+        // Reserve a tail slot for the producer (DecFIGS CgsBaseEventQueue.h:356).
+        // ARTIST 0x825E5010 asserts the buffer and capacity before incrementing the length
+        // and returning the previous tail pointer.
+        T* AllocateEvent()
+        {
+            CGS_ASSERT_AT(mpEvents != 0,
+                "mpEvents != NULL", KAC_BASE_EVENT_QUEUE_FILE, 360);
+            CGS_ASSERT_AT(GetLength() < GetMaxLength(),
+                "GetLength() < GetMaxLength()", KAC_BASE_EVENT_QUEUE_FILE, 361);
+            T* const lpEvent = &mpEvents[miLength];
+            ++miLength;
+            return lpEvent;
         }
 
         // ⭐ ADDED 2026-08-18 (wave Q round 2, shared-header owner). ADDITIVE GROW: a new
@@ -149,46 +197,6 @@ namespace CgsModule
             return 0;
         }
 
-        // Checked element accessor, const overload (X360 BaseEventQueue<T>::GetEvent(int) const,
-        // CgsBaseEventQueue.h:270). The X360 build emits a per-instantiation out-of-line body
-        // (e.g. 0x823ABCD0 for BaseInputEvent stride 8, 0x823ABD78 for BindResult stride 12);
-        // modelled here as the generic inline template body. Hex-Rays renders the asserts at
-        // source lines 272/274/275 and the return as `8*a2 + *a1` (mpEvents + liIndex*sizeof(T)),
-        // i.e. &mpEvents[liIndex]. The DWARF gives the real `const T&` return.
-        const T& GetEvent(s32 liIndex) const
-        {
-            CGS_ASSERT_AT(mpEvents != 0,
-                "mpEvents != NULL", KAC_BASE_EVENT_QUEUE_FILE, 272);
-            CGS_ASSERT_AT(liIndex < GetLength(),
-                "liIndex < GetLength()", KAC_BASE_EVENT_QUEUE_FILE, 274);
-            CGS_ASSERT_AT(liIndex >= 0,
-                "liIndex >= 0", KAC_BASE_EVENT_QUEUE_FILE, 275);
-            return mpEvents[liIndex];
-        }
-
-        // Checked element accessor (X360 BaseEventQueue<T>::GetEvent(int), non-const overload,
-        // CgsBaseEventQueue.h:290). The X360 build emits a per-instantiation out-of-line body;
-        // modelled here as the generic inline template body. Hex-Rays renders the return as int
-        // because a T& is ABI-returned as a 32-bit pointer; the DWARF gives the real T&.
-        T& GetEvent(s32 liIndex)
-        {
-            CGS_ASSERT_AT(mpEvents != 0,
-                "mpEvents != NULL", KAC_BASE_EVENT_QUEUE_FILE, 292);
-            CGS_ASSERT_AT(liIndex < GetLength(),
-                "liIndex < GetLength()", KAC_BASE_EVENT_QUEUE_FILE, 294);
-            CGS_ASSERT_AT(liIndex >= 0,
-                "liIndex >= 0", KAC_BASE_EVENT_QUEUE_FILE, 295);
-            return mpEvents[liIndex];
-        }
-
-        // Asserted read of the queue's backing buffer (X360 CgsBaseEventQueue.h:486; called by Append).
-        const T* GetQueueStartPointer() const
-        {
-            CGS_ASSERT_AT(mpEvents != 0,
-                "mpEvents != NULL", KAC_BASE_EVENT_QUEUE_FILE, 486);
-            return mpEvents;
-        }
-
         // Merges all live events from lSource onto the tail of this queue (X360
         // BaseEventQueue<T>::Append @ 0x82369DD0). Asserts (non-gating tripwires) that this
         // queue owns a buffer and the combined length will not overflow, then block-copies
@@ -207,6 +215,14 @@ namespace CgsModule
             return true;
         }
 
+        // Asserted read of the queue's backing buffer (X360 CgsBaseEventQueue.h:486; called by Append).
+        const T* GetQueueStartPointer() const
+        {
+            CGS_ASSERT_AT(mpEvents != 0,
+                "mpEvents != NULL", KAC_BASE_EVENT_QUEUE_FILE, 486);
+            return mpEvents;
+        }
+
         // Drop the HEAD event, shifting the remaining ones down. ADDITIVE GROW (flagged):
         // no layout change, no effect on existing users. Added for the PC bundle loader's
         // one-request-per-Update pacing (CgsResourceBundleLoaderModule.cpp), which has to
@@ -221,20 +237,6 @@ namespace CgsModule
             }
             --miLength;
         }
-
-        // Drop all live events without touching the backing buffer (X360 sets miLength = 0
-        // directly; e.g. inlined into NetworkInputInterface::operator= before each per-car
-        // Append). ADDITIVE GROW (flagged): pure miLength reset, no layout/behaviour change to
-        // existing users.
-        void Clear() { miLength = 0; }
-
-        // Inlined at its call sites as the single length store:
-        // PostWorldInputBuffer::Destruct empties its crash-event and traffic-type response
-        // queues with exactly that store and nothing else.
-        void Destruct() { miLength = 0; }
-
-        s32 GetMaxLength() const { return miMaxLength; }
-        s32 GetLength() const { return miLength; }
 
     protected:
         T*  mpEvents;
