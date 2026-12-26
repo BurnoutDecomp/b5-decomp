@@ -1,6 +1,7 @@
+#include "rw/math/vpu/types.h"        // rwmath, the resource names, then the library: the order of the unit's constants (0x821815B0..0x82181650)
+#include "rw/physics/simulation.h"   // the owning Simulation's parameters
 #include "rw/physics/rigidbody.h"
 #include "rw/math/vpu/vector4_operation.h"   // Normalize of a Quaternion
-#include "rw/physics/simulation.h"   // the owning Simulation's parameters
 #include "JointFrames.hpp"           // rw::math::vpu::QuaternionFromMatrix33 (its current home) -- SetTransform
 
 

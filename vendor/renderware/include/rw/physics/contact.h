@@ -32,8 +32,8 @@
 // DWARF methods NOT reconstructed here (recorded so nobody re-derives the list): ctor/dtor,
 // GetResourceDescriptor (:93), GetBodyA/GetBodyB(Simulation*) (:105/:109 -- the accessor pair
 // that proves mBodyA/mBodyB are pool-relative indices), Get/Set accessor family (:113..:189),
-// and the 5-arg GenerateFromCollision (:196). Only the 9-arg GenerateFromCollision (:207),
-// the form the drain inlines, has a witnessed body. Declaring the rest without bodies would
+// and the 9-arg GenerateFromCollision (:207). ARTIST's drain expands the 5-arg form (:196) and
+// then calls SetFriction, SetTag and SetRestitution through its own record pointer. Declaring the rest without bodies would
 // be decls no TU defines; they land with witnesses or not at all.
 // =====================================================================================
 
@@ -98,92 +98,114 @@ struct CGS_ALIGN(16) Contact
     Vector3U_32 mTorqueB;   // +0xF0  bodyB mTorque.xyz
     u32         mCoolB;     // +0xFC  bodyB mCool
 
-    // -------------------------------------------------------------------------------------
-    // GenerateFromCollision, the 9-argument form (DWARF contact.h:207) -- inlined by the
-    // console into ProcessAddContactQueue @0x828A3458 (0x828A3708..0x828A39B4), transcribed
-    // from that inline instruction-for-instruction. Fills the whole record from the two
-    // bodies and the event payload.
-    //
-    // ⚠️ THE CONSOLE PRELUDE IS A DEAD ARTIFACT, stated so nobody "restores" it: the inline
-    // saves the four live w lanes (+0x2C/+0x3C/+0x4C/+0x5C), zeroes all 256 bytes with two
-    // dcbz128, restores the four -- and then overwrites all four with the event's friction/
-    // restitution and the caller's tag. Net effect: zero + full fill. Spelled here as the
-    // named-member assignments; the final pointer writes fill the position w lanes.
-    //
-    // ⚠️ THE NORMALISATION IS A SINGLE `vrsqrtefp` ESTIMATE -- unlike the jacobian builders
-    // (vrsqrtefp + two Newton-Raphson refines, JacobianMath.hpp Sqrt note), the console does
-    // NOT refine here; this path uses the native estimate directly.
-    // -------------------------------------------------------------------------------------
-    void GenerateFromCollision(RigidBody* lpBodyA, RigidBody* lpBodyB,
-                               const rw::math::vpu::Vector3& lrPointOnA,
-                               const rw::math::vpu::Vector3& lrPointOnB,
-                               const rw::math::vpu::Vector3& lrNormal,
-                               f32 lfStaticFriction, f32 lfDynamicFriction,
-                               f32 lfRestitution, u32 luTag)
+    // DWARF contactmethods.h:900, the 5-argument form: it keeps the record's friction, restitution and tag over the clear. ARTIST
+    // 0x828A3708..0x828A3990. Locals, names and order are the DWARF's (contactmethods.h:670..738, the 9-argument form); c1 is the
+    // Y Z X rotation, c2 the Z X Y one. __forceinline: ARTIST expands it in ProcessAddContactQueue and holds no copy.
+    __forceinline void GenerateFromCollision(RigidBody* ba, RigidBody* bb, const rw::math::vpu::Vector3& posa,
+                                             const rw::math::vpu::Vector3& posb, const rw::math::vpu::Vector3& normal)
     {
-        const __vector4 zero = __vspltisw(0);
-        const __vector4 pA = lrPointOnA.mV, pB = lrPointOnB.mV, normal = lrNormal.mV;
-        const __vector4 rA = __vsubfp(pA, __lvx(&lpBodyA->mCom, 0));
-        const __vector4 rB = __vsubfp(pB, __lvx(&lpBodyB->mCom, 0));
-        const __vector4 yz = __lvx(Swizzle_YZXW, 0), zx = __lvx(Swizzle_ZXYW, 0);
-        const __vector4 normalYZ = __vperm(normal, normal, yz);
-        const __vector4 normalZX = __vperm(normal, normal, zx);
-        const __vector4 aYZ = __vperm(rA, rA, yz), aZX = __vperm(rA, rA, zx);
-        const __vector4 bYZ = __vperm(rB, rB, yz), bZX = __vperm(rB, rB, zx);
-        // IDA displays VMX VA, VB (addend), VC (multiplier); intrinsics
-        // take VA, VC, VB. ARTIST 0x828A37F0..3810 forms normal x r.
-        const __vector4 tangentA = __vmaddfp(aZX, normalYZ, __vnmsubfp(aYZ, normalZX, zero));
-        const __vector4 tangentB = __vmaddfp(bZX, normalYZ, __vnmsubfp(bYZ, normalZX, zero));
-        const __vector4 state = __vspltw(__lvx(&lpBodyA->mIsplt, 0), 3);
-        const __vector4 four = __vspltisw(4);
-        const __vector4 active = __vcmpequw(__vand(state, four), four);
-        const __vector4 candidate = __vsel(tangentB, tangentA, active);
-        const __vector4 tx = __vspltw(candidate, 0), ty = __vspltw(candidate, 1), tz = __vspltw(candidate, 2);
-        __vector4 lengthSq = __vmaddfp(tx, tx, zero);
-        lengthSq = __vmaddfp(ty, ty, lengthSq);
-        lengthSq = __vmaddfp(tz, tz, lengthSq);
-        const __vector4 nx = __vspltw(normal, 0), nz = __vspltw(normal, 2);
-        const __vector4 axisX = __vnmsubfp(normal, nx, __lvx(Identity_R0, 0));
-        const __vector4 axisZ = __vnmsubfp(normal, nz, __lvx(Identity_R2, 0));
-        const __vector4 half = __lvx(OneHalf, 0);
-        const __vector4 chooseX = __vcmpgefp(__vnmsubfp(nx, nx, half), __lvx(NegativeZero, 0));
-        const __vector4 alternative = __vsel(__vxor(axisZ, __lvx(NegativeZero, 0)), axisX, chooseX);
-        const __vector4 alternativeSq = __vsel(__vspltw(axisZ, 2), __vspltw(axisX, 0), chooseX);
-        const __vector4 chooseCandidate = __vcmpgefp(lengthSq, __lvx(Tolerance_Normal, 0));
-        const __vector4 tangent = __vsel(alternative, candidate, chooseCandidate);
-        const __vector4 inverseLength = __vrsqrtefp(__vsel(alternativeSq, lengthSq, chooseCandidate));
-        const __vector4 tangentYZ = __vperm(tangent, tangent, yz);
-        const __vector4 tangentZX = __vperm(tangent, tangent, zx);
-        // ARTIST 0x828A38C8..38EC forms tangent x normal.
-        const __vector4 upProduct = __vmaddfp(tangentYZ, normalZX, zero);
-        const __vector4 up = __vmulfp(__vnmsubfp(tangentZX, normalYZ, upProduct), inverseLength);
-        const __vector4 at = __vmulfp(tangent, inverseLength);
+        // reinterpret_cast: DWARF contactmethods.h:670 `vector_union * contact`, the record as its rows (ARTIST 0x828A37B8 stvx)
+        __vector4* contact = reinterpret_cast<__vector4*>(this);
 
-        const __vector4 omegaA = __lvx(&lpBodyA->mOmega, 0), omegaB = __lvx(&lpBodyB->mOmega, 0);
-        // ARTIST 0x828A3800..3820 forms velocity + omega x r.
-        const __vector4 velA = __vmaddfp(aZX, __vperm(omegaA, omegaA, yz),
-                                __vnmsubfp(aYZ, __vperm(omegaA, omegaA, zx), __lvx(&lpBodyA->mVel, 0)));
-        const __vector4 velB = __vmaddfp(bZX, __vperm(omegaB, omegaB, yz),
-                                __vnmsubfp(bYZ, __vperm(omegaB, omegaB, zx), __lvx(&lpBodyB->mVel, 0)));
-        const __vector4 velocity = __vsubfp(velB, velA);
-        const __vector4 xyz = __lvx(Select_1110, 0);
-        __stvx(pA, &mPosA, 0); mpBodyA = lpBodyA;
-        __stvx(pB, &mPosB, 0); mpBodyB = lpBodyB;
-        __stvx(__vand(normal, xyz), &mRi, 0); mRes = lfRestitution;
-        __stvx(__vand(up, xyz), &mUp, 0); mMus = lfStaticFriction;
-        __stvx(__vand(at, xyz), &mAt, 0); mMud = lfDynamicFriction;
-        __stvx(__vand(velocity, xyz), &mVel, 0); mTag = luTag;
-        __stvx(__lvx(&lpBodyA->mCom, 0), &mComA, 0);
-        __stvx(__lvx(&lpBodyB->mCom, 0), &mComB, 0);
-        __stvx(__lvx(&lpBodyA->mIfull, 0), &mIfullA, 0);
-        __stvx(__lvx(&lpBodyB->mIfull, 0), &mIfullB, 0);
-        __stvx(__lvx(&lpBodyA->mIsplt, 0), &mIspltA, 0);
-        __stvx(__lvx(&lpBodyB->mIsplt, 0), &mIspltB, 0);
-        __stvx(__lvx(&lpBodyA->mForce, 0), &mForceA, 0);
-        __stvx(__lvx(&lpBodyB->mForce, 0), &mForceB, 0);
-        __stvx(__lvx(&lpBodyA->mTorque, 0), &mTorqueA, 0);
-        __stvx(__lvx(&lpBodyB->mTorque, 0), &mTorqueB, 0);
+        const u32 tag         = contact[5].u[3];
+        const f32 restitution = contact[2].v[3];
+        const f32 dynamicFric = contact[4].v[3];
+        const f32 staticFric  = contact[3].v[3];
+
+        __dcbz128(0, contact);
+        __dcbz128(128, contact);
+
+        const __vector4* rbody_a = reinterpret_cast<const __vector4*>(ba);
+        const __vector4* rbody_b = reinterpret_cast<const __vector4*>(bb);
+        __vector4 dst_posa = __lvx(&posa, 0);
+        __vector4 dst_posb = __lvx(&posb, 0);
+        __vector4 dst_c_ri = __lvx(&normal, 0);
+        __vector4 rba_cpos = __vsubfp(dst_posa, rbody_a[1]);
+        __vector4 rbb_cpos = __vsubfp(dst_posb, rbody_b[1]);
+        __vector4 src_omga = rbody_a[3];
+        __vector4 src_omgb = rbody_b[3];
+        __vector4 vec_zero = __vspltisb(0);
+        __vector4 bd_filtr = __vspltisw(4);
+        __vector4 flag_rba = __vcmpequw(__vand(__vspltw(rbody_a[8], 3), bd_filtr), bd_filtr);
+
+        // The points carry the body pointers in their last words (0x828A3764, 0x828A3784).
+        dst_posa.u[3] = reinterpret_cast<u32>(ba);
+        dst_posb.u[3] = reinterpret_cast<u32>(bb);
+        contact[0] = dst_posa;
+        contact[1] = dst_posb;
+
+        __vector4 cposa_c1 = __vperm(rba_cpos, rba_cpos, __lvx(Swizzle_YZXW, 0));
+        __vector4 cposb_c1 = __vperm(rbb_cpos, rbb_cpos, __lvx(Swizzle_YZXW, 0));
+        __vector4 cnorm_c2 = __vperm(dst_c_ri, dst_c_ri, __lvx(Swizzle_ZXYW, 0));
+        __vector4 comga_c2 = __vperm(src_omga, src_omga, __lvx(Swizzle_ZXYW, 0));
+        __vector4 comgb_c2 = __vperm(src_omgb, src_omgb, __lvx(Swizzle_ZXYW, 0));
+        __vector4 dst_at_a = __vnmsubfp(cposa_c1, cnorm_c2, vec_zero);
+        __vector4 dst_at_b = __vnmsubfp(cposb_c1, cnorm_c2, vec_zero);
+        __vector4 ct_dsp_a = __vnmsubfp(cposa_c1, comga_c2, rbody_a[2]);
+        __vector4 ct_dsp_b = __vnmsubfp(cposb_c1, comgb_c2, rbody_b[2]);
+        __vector4 cposa_c2 = __vperm(rba_cpos, rba_cpos, __lvx(Swizzle_ZXYW, 0));
+        __vector4 cposb_c2 = __vperm(rbb_cpos, rbb_cpos, __lvx(Swizzle_ZXYW, 0));
+        __vector4 cnorm_c1 = __vperm(dst_c_ri, dst_c_ri, __lvx(Swizzle_YZXW, 0));
+        __vector4 comga_c1 = __vperm(src_omga, src_omga, __lvx(Swizzle_YZXW, 0));
+        __vector4 comgb_c1 = __vperm(src_omgb, src_omgb, __lvx(Swizzle_YZXW, 0));
+        dst_at_a = __vmaddfp(cposa_c2, cnorm_c1, dst_at_a);
+        dst_at_b = __vmaddfp(cposb_c2, cnorm_c1, dst_at_b);
+        ct_dsp_a = __vmaddfp(cposa_c2, comga_c1, ct_dsp_a);
+        ct_dsp_b = __vmaddfp(cposb_c2, comgb_c1, ct_dsp_b);
+
+        // Three candidates for the second tangent: the arm of an active body crossed with the normal, or an axis made square to it.
+        __vector4 dst_at_3 = __vsel(dst_at_b, dst_at_a, flag_rba);
+        __vector4 ctx_dspl = __vsubfp(ct_dsp_b, ct_dsp_a);
+        __vector4 splat_nx = __vspltw(dst_at_3, 0);
+        __vector4 nrm_at_3 = __vmaddfp(splat_nx, splat_nx, vec_zero);
+        __vector4 splat_ny = __vspltw(dst_at_3, 1);
+        nrm_at_3 = __vmaddfp(splat_ny, splat_ny, nrm_at_3);
+        __vector4 splat_nz = __vspltw(dst_at_3, 2);
+        nrm_at_3 = __vmaddfp(splat_nz, splat_nz, nrm_at_3);
+        splat_nx = __vspltw(dst_c_ri, 0);
+        splat_nz = __vspltw(dst_c_ri, 2);
+        __vector4 dst_ri_x = __vnmsubfp(dst_c_ri, splat_nx, __lvx(Identity_R0, 0));
+        __vector4 dst_ri_z = __vnmsubfp(dst_c_ri, splat_nz, __lvx(Identity_R2, 0));
+        __vector4 dot_c_ri = __vnmsubfp(splat_nx, splat_nx, __lvx(OneHalf, 0));
+        __vector4 tmp_at_1 = __vxor(dst_ri_z, __lvx(NegativeZero, 0));
+        __vector4 nrm_at_1 = __vspltw(dst_ri_x, 0);
+        __vector4 nrm_at_2 = __vspltw(dst_ri_z, 2);
+        __vector4 flag_nrm = __vcmpgefp(dot_c_ri, __lvx(NegativeZero, 0));
+        __vector4 test_nrm = __vcmpgefp(nrm_at_3, __lvx(Tolerance_Normal, 0));
+        __vector4 dst_c_at = __vsel(__vsel(tmp_at_1, dst_ri_x, flag_nrm), dst_at_3, test_nrm);
+        __vector4 nrm_c_at = __vsel(__vsel(nrm_at_2, nrm_at_1, flag_nrm), nrm_at_3, test_nrm);
+
+        __vector4 estimate = __vrsqrtefp(nrm_c_at);
+        __vector4 cross_a1 = __vperm(dst_c_at, dst_c_at, __lvx(Swizzle_YZXW, 0));
+        __vector4 cross_a2 = __vperm(dst_c_at, dst_c_at, __lvx(Swizzle_ZXYW, 0));
+        __vector4 dst_c_up = __vnmsubfp(cross_a2, cnorm_c1, __vmaddfp(cross_a1, cnorm_c2, vec_zero));
+        dst_c_at = __vmaddfp(dst_c_at, estimate, vec_zero);
+        dst_c_up = __vmaddfp(dst_c_up, estimate, vec_zero);
+
+        contact[2] = __vsel(contact[2], dst_c_ri, __lvx(Select_1110, 0));
+        contact[3] = __vsel(contact[3], dst_c_up, __lvx(Select_1110, 0));
+        contact[4] = __vsel(contact[4], dst_c_at, __lvx(Select_1110, 0));
+        contact[5] = __vsel(contact[5], ctx_dspl, __lvx(Select_1110, 0));
+        contact[2].v[3] = restitution;
+        contact[3].v[3] = staticFric;
+        contact[4].v[3] = dynamicFric;
+        contact[5].u[3] = tag;
+
+        contact[6]  = rbody_a[1];    // mCom
+        contact[7]  = rbody_b[1];
+        contact[8]  = rbody_a[7];    // mIfull
+        contact[9]  = rbody_b[7];
+        contact[10] = rbody_a[8];    // mIsplt
+        contact[11] = rbody_b[8];
+        contact[12] = rbody_a[9];    // mForce
+        contact[13] = rbody_b[9];
+        contact[14] = rbody_a[10];   // mTorque
+        contact[15] = rbody_b[10];
     }
+
+    void SetFriction(const f32 s, const f32 d) { mMus = s; mMud = d; }   // contactmethods.h:564
+    void SetRestitution(const f32 r)           { mRes = r; }             // contactmethods.h:594
+    void SetTag(const u32 tag)                 { mTag = tag; }           // contactmethods.h:406
 
 };
 

@@ -4,12 +4,12 @@
 // 32-bit scalar/pointer slots read by ARTIST. DecFIGS rigidbody.h names the
 // members; ARTIST DynamicUpdate and operator= establish the X360 layout.
 
-#include "rw/physics/xenonconstants.h"
 #include "types.hpp"             // u32 / f32
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h" // fpu::Vector3Template
 #include "rw/math/fpu/vector3_operation.h"   // fpu::operator+=(Vector3Template)
 #include "rw/math/vpu/types.h"   // rw::math::vpu::{Vector3, Vector4, Matrix44Affine}
 #include "SDKs/EATech/include/rw/math/vpu/vector3plus.h"   // Vector3Plus::SetVector3 (PS3 vector3plus_type_inline.h:381)
+#include "rw/physics/xenonconstants.h"   // after rwmath: ARTIST holds the float constants first (0x821815B0, 0x82181650)
 #include "rw/physics/inertia.h"  // rw::physics::Inertia
 #include "vendor/renderware/physics/JointFrames.hpp"   // rw::math::vpu::QuaternionFromMatrix44Affine (its current home)
 

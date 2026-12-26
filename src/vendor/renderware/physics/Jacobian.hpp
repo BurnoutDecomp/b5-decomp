@@ -1,6 +1,9 @@
 #pragma once
 
 #include "types.hpp"
+#include "rw/physics/quaternion.h"
+#include "rw/physics/xenonconstants.h"
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // fpu::Vector3Template
 #include "rw/math/vpu/types.h"   // rw::math::vpu::{Quaternion, Vector3, Vector4, Matrix33}
 
 // ===========================================================================
@@ -25,6 +28,30 @@ namespace rw
 namespace physics
 {
 
+// u * M: three fused products over the zero register (0x82BC4CA4..0x82BC4D5C, 0x82BC17A4..0x82BC1860). The name is ours.
+__forceinline __vector4 TransformRows(__vector4 u, __vector4 row0, __vector4 row1, __vector4 row2, __vector4 zero)
+{
+    return __vmaddfp(row2, __vspltw(u, 2), __vmaddfp(row1, __vspltw(u, 1), __vmaddfp(row0, __vspltw(u, 0), zero)));
+}
+
+// A body's float triple read as a whole register, its fourth word included.
+inline rw::math::vpu::Vector3 LoadVector3(const rw::math::fpu::Vector3Template<f32>& v)
+{
+    return rw::math::vpu::Vector3(__lvx(&v, 0));
+}
+
+// ARTIST 0x82BC5788..0x82BC5828, 0x82BC458C..0x82BC4660: linear + Cross(angular, r), fused, with the library's own swizzles. The
+// angular triple is read once per swizzle (0x82BC5778..0x82BC5798 keeps two copies of it). Both builders share it; the name is ours.
+__forceinline rw::math::vpu::Vector3 PointMotion(const rw::math::fpu::Vector3Template<f32>& linear, const rw::math::fpu::Vector3Template<f32>& angular,
+                                                 rw::math::vpu::Vector3::InParam r)
+{
+    const __vector4 yzx = __lvx(Swizzle_YZXW, 0);
+    const __vector4 zxy = __lvx(Swizzle_ZXYW, 0);
+    return rw::math::vpu::Vector3(__vmaddfp(__vperm(r.mV, r.mV, zxy), __vperm(__lvx(&angular, 0), __lvx(&angular, 0), yzx),
+                                            __vnmsubfp(__vperm(r.mV, r.mV, yzx), __vperm(__lvx(&angular, 0), __lvx(&angular, 0), zxy),
+                                                       __lvx(&linear, 0))));
+}
+
 class Jacobian_RQD
 {
 public:
@@ -43,8 +70,16 @@ public:
     // product of a body orientation with a frame orientation. (This declaration used to
     // spell them as a local `Vec4 {lane0..lane3}` struct; it is the vpu Quaternion, and
     // naming it as such is what lets the two Build bodies call this without a cast.)
-    Jacobian_RQD* Create(const rw::math::vpu::Quaternion* lpA,
-                         const rw::math::vpu::Quaternion* lpB);
+    Jacobian_RQD* Create(const Quaternion* lpA, const Quaternion* lpB);
+
+    // Both builders clear the sixteen floats before they compose the quaternions (0x82BC55DC..0x82BC5670, 0x82BC4330..0x82BC43CC).
+    Jacobian_RQD()
+    {
+        mData[0]  = 0.0f; mData[1]  = 0.0f; mData[2]  = 0.0f; mData[3]  = 0.0f;
+        mData[4]  = 0.0f; mData[5]  = 0.0f; mData[6]  = 0.0f; mData[7]  = 0.0f;
+        mData[8]  = 0.0f; mData[9]  = 0.0f; mData[10] = 0.0f; mData[11] = 0.0f;
+        mData[12] = 0.0f; mData[13] = 0.0f; mData[14] = 0.0f; mData[15] = 0.0f;
+    }
 
     // Row i of the 4x4, as the (x,y,z,w) quadruple at mData[4*i .. 4*i+3].
     f32 RowX(u32 luRow) const { return mData[luRow * 4u + 0u]; }
@@ -52,7 +87,7 @@ public:
     f32 RowZ(u32 luRow) const { return mData[luRow * 4u + 2u]; }
     f32 RowW(u32 luRow) const { return mData[luRow * 4u + 3u]; }
 
-    f32 mData[16];   // +0x00..+0x3C  the 4x4 Jacobian block
+    CGS_ALIGN(16) f32 mData[16];   // +0x00..+0x3C  the 4x4 Jacobian block
 };
 
 // ARTIST writes 24 consecutive 16-byte rows at stride 0x180. The W words
@@ -93,6 +128,46 @@ struct DriveJacobian : public Jacobian
     static rw::math::vpu::Matrix33* GetMatIBT(rw::math::vpu::Matrix33* lpDst,
                                               const Jacobian* lpJac);
 };
+
+// ARTIST 0x82BC0FA8: sixteen sums of four products, in the order of its stores. An inline that is not expanded, like
+// UnitQuaternionToMatrix.
+inline Jacobian_RQD* Jacobian_RQD::Create(const Quaternion* lpA, const Quaternion* lpB)
+{
+    const f32 a0 = lpA->x, a1 = lpA->y, a2 = lpA->z, a3 = lpA->w;
+    const f32 b0 = lpB->x, b1 = lpB->y, b2 = lpB->z, b3 = lpB->w;
+
+    mData[2] = b0 * a2 + b2 * a0 - b1 * a3 - b3 * a1;
+    mData[3] = b0 * a3 - b3 * a0 + b1 * a2 - b2 * a1;
+    mData[0] = b0 * a0 + b3 * a3 - b1 * a1 - b2 * a2;
+    mData[4] = b1 * a0 + b0 * a1 - b2 * a3 - b3 * a2;
+    mData[5] = b1 * a1 + b3 * a3 - b2 * a2 - b0 * a0;
+    mData[7] = b1 * a3 - b3 * a1 + b2 * a0 - b0 * a2;
+    mData[8] = b3 * a1 + b1 * a3 + b0 * a2 + b2 * a0;
+    mData[10] = b2 * a2 + b3 * a3 - b0 * a0 - b1 * a1;
+    mData[11] = b2 * a3 - b3 * a2 + b0 * a1 - b1 * a0;
+    mData[12] = b3 * a0 - b0 * a3 + b1 * a2 - b2 * a1;
+    mData[13] = b3 * a1 - b1 * a3 + b2 * a0 - b0 * a2;
+    mData[1] = b3 * a2 + b2 * a3 + b1 * a0 + b0 * a1;
+    mData[6] = b2 * a1 + b1 * a2 + b3 * a0 + b0 * a3;
+    mData[9] = b2 * a1 + b1 * a2 - b0 * a3 - b3 * a0;
+    mData[14] = b3 * a2 - b2 * a3 + b0 * a1 - b1 * a0;
+    mData[15] = b2 * a2 + b1 * a1 + b0 * a0 + b3 * a3;
+
+    return this;
+}
+
+// ARTIST 0x82BC1128: the last lanes of the three groups, row by row (0xDC / 0xEC / 0xFC, 0x11C.., 0x15C..). An inline that is not
+// expanded: SpyJointJacobians saves its registers over the call (0x82BC25C4) although one unit holds both.
+inline rw::math::vpu::Matrix33* DriveJacobian::GetMatIBT(rw::math::vpu::Matrix33* lpDst,
+                                                  const Jacobian* lpJac)
+{
+    // The three rows are constructor arguments, so the last is built first (0x82BC1128 reads +0x15C first).
+    *lpDst = rw::math::vpu::Matrix33(
+        rw::math::vpu::Vector3(lpJac->mRows[13].mV.v[3], lpJac->mRows[14].mV.v[3], lpJac->mRows[15].mV.v[3]),
+        rw::math::vpu::Vector3(lpJac->mRows[17].mV.v[3], lpJac->mRows[18].mV.v[3], lpJac->mRows[19].mV.v[3]),
+        rw::math::vpu::Vector3(lpJac->mRows[21].mV.v[3], lpJac->mRows[22].mV.v[3], lpJac->mRows[23].mV.v[3]));
+    return lpDst;
+}
 
 } // namespace physics
 } // namespace rw

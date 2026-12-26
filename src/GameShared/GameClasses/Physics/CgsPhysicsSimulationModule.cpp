@@ -1973,8 +1973,8 @@ namespace CgsPhysics
     //
     // ⚠️ Contact::mTag gets THE LOOP INDEX, not the event's muTag -- the event field is never
     // read by this drain (verified: no load of 0x4C(event) in the body; the producers do
-    // write it). The double store the asm shows at +0x5C (restore-then-overwrite) is the
-    // dead prelude artifact documented on GenerateFromCollision.
+    // write it). The word at +0x5C is stored twice: GenerateFromCollision keeps the old tag
+    // over its clear, then the drain sets the new one.
     //
     // ⚠️ ACTIVE-BODY GATE ASYMMETRY, real, not harmonised: the assert fires only when
     // NEITHER body is ACTIVE, but the tangent frame's r-vector is chosen by BODY A's ACTIVE
@@ -2016,22 +2016,12 @@ namespace CgsPhysics
             CGS_ASSERT_AT(lpContact != NULL, "lpContact", KAC_ARTIST_ASSERT_SOURCE, 1312);         // .cpp:1312 -- fire-and-continue,
                                                                 // straight into the fill, as shipped
 
-            // The ~200-instruction VMX fill, 0x828A3708..0x828A39B4 -- transcribed as the
-            // 9-argument GenerateFromCollision the console inlined (DWARF contact.h:207).
-            // ⚠️ the tag argument is the LOOP INDEX (`lwz r28, var_104` at 0x828A3938).
-            lpContact->GenerateFromCollision(lpBodyA, lpBodyB,
-                                             lrEvent.mPointOnA, lrEvent.mPointOnB, lrEvent.mNormal,
-                                             lrEvent.mStaticFriction, lrEvent.mDynamicFriction,
-                                             lrEvent.mRestitution, static_cast<u32>(li));
-
-            // [DIAG] NOT IN THE X360 BINARY -- 2026-09-07 props lane (b5-decomp#2). The drain
-            // half of the contact witness pair (see PropContactSolveDiagHook above): the
-            // geometry the solver is fed for any pair with a PROP-owned body -- both points,
-            // the normal, the signed penetration n.(pB - pA), both COMs, inverse masses,
-            // states and velocities -- keyed by the record index. Opt-in, first-N.
-            // DELETE-WHEN b5-decomp#2 is closed.
-            {
-            }
+            // 0x828A3708..0x828A39B4: the fill keeps the record's four parameter words, then the drain writes them through the
+            // record pointer it still holds (0x828A3994..0x828A39B4). The tag is the loop index.
+            lpContact->GenerateFromCollision(lpBodyA, lpBodyB, lrEvent.mPointOnA, lrEvent.mPointOnB, lrEvent.mNormal);
+            lpContact->SetFriction(lrEvent.mStaticFriction, lrEvent.mDynamicFriction);
+            lpContact->SetTag(static_cast<u32>(li));
+            lpContact->SetRestitution(lrEvent.mRestitution);
 
             // Register the pair -- skipped ONLY when both indices match the previous event's
             // (0x828A39B8..0x828A39C4); the memo updates only when LinkParts runs.

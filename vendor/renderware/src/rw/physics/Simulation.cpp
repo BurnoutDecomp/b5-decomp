@@ -858,10 +858,9 @@ void Simulation::SpyDriveJacobians()
 
             rw::math::vpu::Vector3 childPos   = rw::math::vpu::TransformPoint(frames->GetChildPosition(), child->GetTransform());
             rw::math::vpu::Vector3 parentPos  = rw::math::vpu::TransformPoint(frames->GetParentPosition(), parent->GetTransform());
+            rw::math::vpu::Quaternion childQuat     = Multiply(child->mQuat, frames->GetChildOrientation());
+            rw::math::vpu::Quaternion parentQuat    = Multiply(parent->mQuat, frames->GetParentOrientation());
             f32                    separation = Magnitude(parentPos - childPos);
-
-            Quat childQuat     = QuatMul(child->mQuat, frames->GetChildOrientation());
-            Quat parentQuat    = QuatMul(parent->mQuat, frames->GetParentOrientation());
             f32  angSeparation = std::fabs(1.0f - static_cast<f32>(Dot(childQuat, parentQuat)));
 
             rw::math::vpu::Vector3  linear(jac->mRows[2].mV);

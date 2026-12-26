@@ -1,48 +1,65 @@
 #pragma once
 
-// =====================================================================================
-// rw::physics::Quaternion -- the physics module's quaternion helper scope.
-//
-// The X360 binary carries exactly ONE symbol under this scope:
-//     rw::physics::Quaternion::UnitQuaternionToMatrix @ 0x82BC3EC0
-// and that name is not a guess: it is the name IDA resolves for the call target in the
-// `xrefs_from` of both jacobian builders (0x82BC42E8 JointJacobian::Build, which calls it
-// four times, and 0x82BC5590 DriveJacobian::Build, which calls it once).
-//
-// ⚠️ THE FUNCTION IS AN EXPORT HOLE -- 0x82BC3EC0 has no JSON in the export set. Its own 116
-// instructions (.pdata 0x821E8688: start 0x82BC3EC0, info 0x40007402 = 0x74 instructions,
-// ending in the `blr` at 0x82BC408C) are read straight from the image with
-// tools/re/ppcdis.py. See Quaternion.cpp for the per-instruction transcription.
-//
-// SIGNATURE, from the words and the five call sites: r3 is the destination matrix and r4 is
-// the quaternion. r4 is only READ (`lfs` 0/4/8/0xC) and is repurposed as a stack pointer
-// (`addi r4,r1,-0x5C` @0x82BC3F3C) before the body's first store; the only stores that leave
-// the frame are the three matrix rows (`stvx128` r3+0x10 / r3 / r3+0x20). So the quaternion
-// is taken CONST: this function neither normalises it nor writes it back.
-//
-// CALLERS (full-image scan of every I-form branch, 2026-09-24): exactly five `bl` --
-// JointJacobian::Build 0x82BC44B0 / 0x82BC44BC / 0x82BC44C8 / 0x82BC44D4 and
-// DriveJacobian::Build 0x82BC56DC. No address constant builds 0x82BC3EC0 and the only other
-// occurrence of the word is its .pdata entry. rw::physics::RigidBody::DynamicUpdate does NOT
-// call it: the console inlines rwmath's Normalize(Quaternion) + Matrix33FromQuaternion there
-// (RigidBody.cpp), a different routine.
-// =====================================================================================
-
-#include "rw/math/vpu/types.h"   // rw::math::vpu::{Quaternion, Matrix33}
+#include "types.hpp"             // f32
+#include "rw/math/vpu/types.h"   // rw::math::vpu::{Quaternion, Vector3, Matrix33}
 
 namespace rw
 {
 namespace physics
 {
 
-class Quaternion
+// The Hamilton product a * b, ARTIST 0x82BC55E8..0x82BC568C: the fused cross product, b by the real part of a, a by the real part
+// of b, then the real lane. The name is ours.
+__forceinline rw::math::vpu::Quaternion Multiply(const rw::math::vpu::Quaternion& a, const rw::math::vpu::Quaternion& b)
+{
+    using namespace rw::math::vpu;
+    const VectorIntrinsic q0 = a.mV;
+    const VectorIntrinsic q1 = b.mV;
+    const VectorIntrinsic w0 = __vspltw(q0, 3);
+    const VectorIntrinsic w1 = __vspltw(q1, 3);
+    VectorIntrinsic cross = Cross(Vector3(q0), Vector3(q1)).mV;
+    cross = __vmaddfp(q1, w0, cross);
+    cross = __vmaddfp(q0, w1, cross);
+    const VectorIntrinsic real = __vsubfp(__vmulfp(w0, w1), __vmsum3fp(q0, q1));
+    return rw::math::vpu::Quaternion(__vrlimi(cross, real, 1, 1));
+}
+
+// The quaternion the jacobian builders keep on their stack: four floats (0x82BC3ECC..0x82BC3EE4 reads them one by one), sixteen
+// byte aligned, copied as two doublewords (0x82BC56B0..0x82BC56CC). ARTIST names the class through UnitQuaternionToMatrix; the
+// member names are ours.
+class CGS_ALIGN(16) Quaternion
 {
 public:
-    // @ 0x82BC3EC0 -- write the rotation basis of the (assumed unit) quaternion *lpQuat into the
-    // three rows of *lpDst: right / up / at, each row's w lane 0. *lpQuat is only read.
-    static void UnitQuaternionToMatrix(rw::math::vpu::Matrix33* lpDst,
-                                       const rw::math::vpu::Quaternion* lpQuat);
+    Quaternion() {}
+    explicit Quaternion(const rw::math::vpu::Quaternion& q) { *this = reinterpret_cast<const Quaternion&>(q); }
+
+    // @ 0x82BC3EC0: the rotation basis of this (assumed unit) quaternion, right / up / at, each row's w lane 0. The matrix comes
+    // back through the hidden pointer in r3, the quaternion is r4 (0x82BC56D4..0x82BC56DC).
+    rw::math::vpu::Matrix33 UnitQuaternionToMatrix() const;
+
+    f32 x, y, z, w;
 };
+
+// ARTIST 0x82BC3EC0. The nine products are scalar, each triple is doubled in a vector register (one 2.0f per triple, 0x82BC3EF8..
+// 0x82BC3F08), and the sums are scalar again. An inline that is not expanded: JointJacobian::Build keeps its floats in f28..f31
+// over the calls (0x82BC4494..0x82BC44D4).
+inline rw::math::vpu::Matrix33 Quaternion::UnitQuaternionToMatrix() const
+{
+    using rw::math::vpu::VecFloat;
+    using rw::math::vpu::Vector3;
+
+    Vector3 squares = Vector3(x * x, y * y, z * z) * VecFloat(2.0f);
+    Vector3 spins   = Vector3(w * x, w * y, w * z) * VecFloat(2.0f);
+    Vector3 crosses = Vector3(x * y, y * z, z * x) * VecFloat(2.0f);
+
+    f32 xx = squares.GetX(), yy = squares.GetY(), zz = squares.GetZ();
+    f32 xy = crosses.GetX(), yz = crosses.GetY(), zx = crosses.GetZ();
+    f32 wx = spins.GetX(), wy = spins.GetY(), wz = spins.GetZ();
+
+    return rw::math::vpu::Matrix33(Vector3(1.0f - (yy + zz), xy + wz, zx - wy),
+                                   Vector3(xy - wz, 1.0f - (zz + xx), yz + wx),
+                                   Vector3(wy + zx, yz - wx, 1.0f - (yy + xx)));
+}
 
 } // namespace physics
 } // namespace rw

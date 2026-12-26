@@ -1,8 +1,8 @@
 #include "vendor/renderware/physics/Jacobian.hpp"
-#include "vendor/renderware/physics/JacobianMath.hpp"
 #include "vendor/renderware/physics/Drive.hpp"
 #include "rw/physics/quaternion.h"
 #include "rw/physics/simulation.h"
+#include "rw/math/vpu/vector3_operation.h"   // GetVector3_Zero
 
 // ⚠️ AFTER every include, not before: <windows.h> arrives through the platform headers this
 // TU pulls in and defines `GetDriveType` as `GetDriveTypeA`, which silently renames the SDK
@@ -13,429 +13,273 @@
 #undef GetDriveType
 #endif
 
-// =====================================================================================
-// rw::physics::DriveJacobian::Build @0x82BC5590 -- 1320 X360 instructions, the largest
-// function in the rw::physics closure.
+// rw::physics::DriveJacobian::Build, ARTIST 0x82BC5590.
 //
-// A DRIVE is a soft or hard servo that pulls two rigid bodies towards a target relative
-// pose. Build turns one drive into the 384-byte jacobian record the solver pipelines
-// consume: three linear constraint rows along the drive frame's axes, three angular rows
-// about the relative-rotation axes, each with its pre-divided impulse and an impulse clamp.
-//
-// TWO INDEPENDENT WITNESSES were read instruction for instruction and agree throughout:
-//   [X360] BURNOUT_X360_ARTIST.XEX @0x82BC5590 -- AUTHORITY for every offset and for what
-//          exists. Every offset in this file is X360's.
-//   [BPR]  BurnoutPR.exe sub_7E3C50, 1653 insn, x86/SSE -- ALGORITHM ORACLE ONLY. Used
-//          because every SSE swizzle is an IMMEDIATE, which settles the swizzle identities
-//          and the cross-product SIGN that the X360 `vperm` tables hide.
-//          ⛔ ITS RECORD OFFSETS DIFFER (node pointer at +0x12C, inverse masses at
-//          +0xEC/+0x13C, m_spy stored SHIFTED LEFT BY ONE at +0xBC). Import none of them.
-//   [DWARF] references/DecFIGS/.../rw/physics/{drive,driveframes,drivedynamics,rigidbody,
-//          inertia,simulation}.h -- names, types, declaration order.
-//
-// ⭐ NOTHING BELOW IS A PLACEHOLDER. The two items the previous wave left open were closed
-// by READING, in this wave, and both are recorded at their site:
-//   (a) K_ANGLE: `flt_82001D9C` = 0x40000000 = 2.0f, read from the X360 image and confirmed
-//       at its use site (`lis r20,flt_82001D9C@ha` / `lfs f12,...`, and f12 is the multiplier
-//       in exactly the LOCKED-arm `fmuls`).
-//   (b) block 7's transpose lane order and the two gains at +0x2C/+0x3C -- see the notes at
-//       those two sites.
-// =====================================================================================
+// A drive is a soft or hard servo that pulls two bodies towards a relative pose. Build turns one into the 384-byte record the
+// solver pipelines read: three linear rows along the axes of the parent's frame, three angular rows about the axes of the
+// relative rotation, each with its impulse already divided by the effective mass, and an impulse limit.
+//   rows 0 / 1    anchor arm of body A / B, reaction force id
+//   rows 2 / 3    zero, acceleration gain of the linear / angular half
+//   rows 4..9     the six axes transposed (linear and angular in turn), scaled by the inverse effective masses; limits
+//   rows 10 / 11  linear / angular impulse, limit
+//   rows 12..23   three groups: the linear axis, then the inverse inertia times the angular jacobians of A and B; the products
+//                 of B's angular axes fill the last lanes
+// Locals are ours: no build has names for them. The accesses follow ARTIST's code.
 
 namespace rw
 {
 namespace physics
 {
 
-using namespace rw::physics::jacobian_detail;
+using rw::math::vpu::Matrix33;
+using rw::math::vpu::VecFloat;
+using rw::math::vpu::Vector3;
 
 namespace
 {
-    // The three linear/angular "softening" gains a Params block produces, and the switch that
-    // picks them. VERIFIED on X360 (0x82BC5860 linear, 0x82BC5D28 angular) and on BurnoutPR.
-    //   SOFT_DRIVE : D = (c*h + k*h^2) + 1 ; gains = (k*h^2/D, c*h/D, (c*h + k*h^2)/D)
-    //   NO_DRIVE and HARD_DRIVE : gains = (1/(1 + c*h), 1, 1)
-    // `flt_82001C98` (the 1/x numerator) reads 0x3F800000 = 1.0f out of the X360 image.
-    struct DriveGains
-    {
-        f32 mfPos;
-        f32 mfVel;
-        f32 mfAcc;
-    };
+    typedef rw::math::fpu::Vector3Template<f32> Vector3U_32;
 
-    DriveGains ComputeGains(const DriveDynamics::Params& lrParams, f32 lfH)
+    // The first three lanes of a record row: the record is written as unaligned float triples (stvx to the stack, three lfs,
+    // three stfs, e.g. 0x82BC6118..0x82BC618C), each followed by a word of its own.
+    inline Vector3U_32& RowXyz(rw::math::vpu::Vector4& row)
     {
-        const __vector4 h = __vspltw(__lvlx(&lfH, 0), 0);
-        const f32 dampingValue = lrParams.GetDamping();
-        const __vector4 damping = __vspltw(__lvlx(&dampingValue, 0), 0);
-        const f32 ch = __vmulfp(h, damping).v[0];
-        DriveGains result;
-        if (lrParams.GetDriveType() == SOFT_DRIVE)
+        return reinterpret_cast<Vector3U_32&>(row);
+    }
+
+    // a / b with b in a vector register: the quotient goes back into one and is read out of it again (0x82BC5A64..0x82BC5A84).
+    inline VecFloat Quotient(f32 a, VecFloat::InParam b)
+    {
+        return VecFloat(a / b.GetFloat());
+    }
+
+    // The three gains of a servo, ARTIST 0x82BC5880..0x82BC59A8 (linear) and 0x82BC5D94..0x82BC5E9C (angular):
+    //   SOFT_DRIVE : k h^2 / D, c h / D, (c h + k h^2) / D with D = c h + k h^2 + 1
+    //   otherwise  : 1 / (1 + c h), 1, 1
+    __forceinline void GetDriveGains(const DriveDynamics::Params& params, VecFloat::InParam dt, f32& pos, f32& vel, f32& acc)
+    {
+        if (params.GetDriveType() == SOFT_DRIVE)
         {
-            const f32 springValue = lrParams.GetSpring();
-            const __vector4 spring = __vspltw(__lvlx(&springValue, 0), 0);
-            const f32 kh2 = __vmulfp(__vmulfp(h, spring), h).v[0];
-            const f32 sum = ch + kh2;
-            const f32 denominator = sum + 1.0f;
-            result.mfPos = kh2 / denominator;
-            result.mfVel = ch / denominator;
-            result.mfAcc = sum / denominator;
+            f32 kh2 = dt * params.GetSpring() * dt;
+            f32 ch  = dt * params.GetDamping();
+            pos = kh2 / (ch + kh2 + 1.0f);
+            vel = ch / (ch + kh2 + 1.0f);
+            acc = (ch + kh2) / (ch + kh2 + 1.0f);
         }
         else
         {
-            result.mfPos = 1.0f / (ch + 1.0f);
-            result.mfVel = 1.0f;
-            result.mfAcc = 1.0f;
+            f32 ch = dt * params.GetDamping();
+            vel = 1.0f;
+            acc = 1.0f;
+            pos = Quotient(1.0f, VecFloat(ch + 1.0f));
         }
-        return result;
     }
 
-    // ARTIST 0x82BC68C8..6958: the drive tail gathers three columns
-    // with distinct controls; W takes the first source row's X lane.
-    V3 GatherDriveColumn(const V3& a, const V3& b, const V3& c, u32 component)
+    // HARD_DRIVE limits the error to what the maximum velocity covers in a step (0x82BC59B4..0x82BC5AB0, 0x82BC5EA4..0x82BC5F8C).
+    __forceinline void LimitDriveError(const DriveDynamics::Params& params, VecFloat::InParam dt, Vector3& error)
     {
-        static const CGS_ALIGN(16) u32 kX[4] = {0x00010203, 0x10111213, 0x00010203, 0x00010203};
-        static const CGS_ALIGN(16) u32 kY[4] = {0x04050607, 0x14151617, 0x00010203, 0x00010203};
-        static const CGS_ALIGN(16) u32 kZ[4] = {0x08090A0B, 0x18191A1B, 0x00010203, 0x00010203};
-        if (component == 0u)
-            return V3(__vrlimi(__vperm(a.mV, b.mV, __lvx(kX, 0)), c.mV, 2, 2));
-        if (component == 1u)
-            return V3(__vrlimi(__vperm(a.mV, b.mV, __lvx(kY, 0)), c.mV, 2, 3));
-        return V3(__vrlimi(__vperm(a.mV, b.mV, __lvx(kZ, 0)), c.mV, 2, 0));
+        if (params.GetDriveType() == HARD_DRIVE)
+        {
+            f32 lenSqr  = MagnitudeSquared(error);
+            f32 maxStep = dt * params.GetMaxVelocity();
+            f32 scale   = (lenSqr > maxStep * maxStep) ? (f32)Quotient(maxStep, Sqrt(VecFloat(lenSqr))) : 1.0f;
+            error = error * scale;
+        }
     }
-
-    // HARD_DRIVE clamps the positional error to a per-step travel limit.
-    // ⭐ THIS IS WHY THE DWARF EXPOSES BOTH GetSpring() AND GetMaxVelocity() OVER +0x00: in
-    // SOFT the slot is a spring constant, in HARD the same slot is a maximum velocity and the
-    // limit is `GetMaxVelocity() * h`. The code proves the reading.
-    V3 ClampHardError(const V3& lrErr, const DriveDynamics::Params& lrParams, f32 lfH)
-    {
-        if (lrParams.GetDriveType() != HARD_DRIVE)
-            return lrErr;
-
-        const f32 lfMaxStep = lrParams.GetMaxVelocity() * lfH;
-        const f32 lfLen2    = Dot3(lrErr, lrErr);
-        if (lfLen2 > lfMaxStep * lfMaxStep)
-            return Scale(lrErr, lfMaxStep / Sqrt(lfLen2));
-        return lrErr;
-    }
-
-    // `flt_82001D9C` = 0x40000000 = 2.0f, READ from the X360 image (task #130 §4) and
-    // independently forced by the constraint identity (J, b) == (sJ, sb): X360 scales the
-    // RQD-derived ERROR by this constant while BurnoutPR instead scales the RQD-derived AXIS
-    // by 0.5f, and the two agree iff the constant is exactly 2. It is also the natural
-    // half-angle -> angle factor, since RQD[i].w ~ sin(theta_i / 2).
-    const f32 KF_ANGLE = 2.0f;
 }
 
-void DriveJacobian::Build(const Drive& lrDrive, Simulation* lpSim)
+void DriveJacobian::Build(const Drive& drive, Simulation* stasis)
 {
-    const DriveFrames&   lrF = *lrDrive.m_skel;
-    const DriveDynamics& lrD = *lrDrive.m_crtl;
-    RigidBody&           lrA = *lrDrive.m_bodyA;
-    RigidBody&           lrB = *lrDrive.m_bodyB;
-    const f32            lfH = lpSim->GetTimeStep();   // the ONLY field read from Simulation
+    const DriveFrames&   frames   = *drive.m_skel;
+    const RigidBody&     bodyA    = *drive.m_bodyA;
+    const RigidBody&     bodyB    = *drive.m_bodyB;
+    const DriveDynamics& dynamics = *drive.m_crtl;
 
-    // =================================================================================
-    // BLOCK 1 -- 0x82BC5590..0x82BC56DC   PROLOGUE.   [X360 8/8 + BPR]  VERIFIED
-    // =================================================================================
-    const Quat lqA = QuatMul(lrA.mQuat, lrF.GetChildOrientation());    // qA'
-    const Quat lqB = QuatMul(lrB.mQuat, lrF.GetParentOrientation());   // qB'
-
-    // The 64-byte RQD destination is pre-filled with `flt_82001CC0` (= 0x00000000 = 0.0f,
-    // read from the image) by 16 `stfs` before the call. Dead -- Create writes all 16 slots.
-    Jacobian_RQD lRQD;
-    lRQD.Create(&lqA, &lqB);   // = L(conj qA') . R(qB')
-
-    // ** THE BASIS COMES FROM qB', NOT qA'. ** X360 passes r4 = var_200 = qB'; BurnoutPR's
-    // inlined expansion runs on [ebp-2E0h] = qB'. VERIFIED on both.
-    // (X360 then copies the three rows to a second stack local that is never written again
-    // and reads the COPY in block 7. Semantically one value; kept as one variable.)
-    Quat lqBasis = lqB;
-    M33  lBasis;
-    Quaternion::UnitQuaternionToMatrix(&lBasis, &lqBasis);
-
-    // =================================================================================
-    // BLOCK 2 -- 0x82BC56E0..0x82BC587C   ANCHOR POINTS + PREDICTED MOTION.
-    //            [X360 + BPR 0x7E3E24..0x7E4037, instruction for instruction]  VERIFIED
-    // =================================================================================
-    // r = R_body . framePos, built as axis*component -- which is what makes RigidBody's
-    // mRi/mUp/mAt the COLUMNS of the body->world rotation.
-    const V3 lvPosA = Xyz(lrF.GetChildPosition());
-    const V3 lvPosB = Xyz(lrF.GetParentPosition());
-    // ARTIST uses one rounded multiply followed by two fused accumulations.
-    __vector4 lRA = __vmulfp(__lvx(&lrA.mRi, 0), __vspltw(lvPosA.mV, 0));
-    lRA = __vmaddfp(__lvx(&lrA.mUp, 0), __vspltw(lvPosA.mV, 1), lRA);
-    lRA = __vmaddfp(__lvx(&lrA.mAt, 0), __vspltw(lvPosA.mV, 2), lRA);
-    __vector4 lRB = __vmulfp(__lvx(&lrB.mRi, 0), __vspltw(lvPosB.mV, 0));
-    lRB = __vmaddfp(__lvx(&lrB.mUp, 0), __vspltw(lvPosB.mV, 1), lRB);
-    lRB = __vmaddfp(__lvx(&lrB.mAt, 0), __vspltw(lvPosB.mV, 2), lRB);
-    const V3 lvRA(lRA), lvRB(lRB);
-
-    const V3 lvAnchorA = Add(V3(__lvx(&lrA.mCom, 0)), lvRA);
-    const V3 lvAnchorB = Add(V3(__lvx(&lrB.mCom, 0)), lvRB);
-
-    // ** cross(omega, r), NOT cross(r, omega). ** The sign is READ: table 0x82181680 = YZX and
-    // 0x82181670 = ZXY, so the fused pair is omega.yzx*r.zxy - omega.zxy*r.yzx = cross(omega, r).
-    // BurnoutPR's `pshufd 9` / `pshufd 12h` pair says the same thing.
-    // Unlike the joint builder, the drive keeps velocity and acceleration APART -- it has
-    // three separate gains to apply to them.
-    // ARTIST 0x82BC57C8..5828: fused point motion and acceleration;
-    // acceleration is multiplied by the timestep twice, in that order.
-    const __vector4 rAYZ = __vpermwi(lvRA.mV, 0x63), rAZX = __vpermwi(lvRA.mV, 0x87);
-    const __vector4 rBYZ = __vpermwi(lvRB.mV, 0x63), rBZX = __vpermwi(lvRB.mV, 0x87);
-    const __vector4 omegaA = __lvx(&lrA.mOmega, 0), torqueA = __lvx(&lrA.mTorque, 0);
-    const __vector4 omegaB = __lvx(&lrB.mOmega, 0), torqueB = __lvx(&lrB.mTorque, 0);
-    const __vector4 motionA = __vmaddfp(rAZX, __vpermwi(omegaA, 0x63),
-                              __vnmsubfp(rAYZ, __vpermwi(omegaA, 0x87), __lvx(&lrA.mVel, 0)));
-    const __vector4 motionB = __vmaddfp(rBZX, __vpermwi(omegaB, 0x63),
-                              __vnmsubfp(rBYZ, __vpermwi(omegaB, 0x87), __lvx(&lrB.mVel, 0)));
-    const __vector4 accelA = __vmaddfp(rAZX, __vpermwi(torqueA, 0x63),
-                             __vnmsubfp(rAYZ, __vpermwi(torqueA, 0x87), __lvx(&lrA.mForce, 0)));
-    const __vector4 accelB = __vmaddfp(rBZX, __vpermwi(torqueB, 0x63),
-                             __vnmsubfp(rBYZ, __vpermwi(torqueB, 0x87), __lvx(&lrB.mForce, 0)));
-    const __vector4 timestep = __vspltw(__lvlx(&lfH, 0), 0);
-    const V3 lvVelA(__vmulfp(motionA, timestep)), lvVelB(__vmulfp(motionB, timestep));
-    const V3 lvAccA(__vmulfp(__vmulfp(accelA, timestep), timestep));
-    const V3 lvAccB(__vmulfp(__vmulfp(accelB, timestep), timestep));
-
-    // =================================================================================
-    // BLOCK 3 -- 0x82BC5860..0x82BC5D24   LINEAR HALF.
-    //            [X360 + BPR 0x7E3FE5..0x7E4206]  VERIFIED
-    // =================================================================================
-    const DriveGains lLinGains = ComputeGains(lrD.LinearParams(), lfH);
-
-    const V3 lvErrL  = ClampHardError(Sub(lvAnchorB, lvAnchorA), lrD.LinearParams(), lfH);
-    // ARTIST 0x82BC5B14..5B68: velocity product first, followed by
-    // fused position and acceleration contributions, across all four lanes.
-    const V3 lvDeltaVel = Sub(lvVelB, lvVelA);
-    const V3 lvDeltaAcc = Sub(lvAccB, lvAccA);
-    const __vector4 lGainVel = __vspltw(__lvlx(&lLinGains.mfVel, 0), 0);
-    const __vector4 lGainPos = __vspltw(__lvlx(&lLinGains.mfPos, 0), 0);
-    const __vector4 lGainAcc = __vspltw(__lvlx(&lLinGains.mfAcc, 0), 0);
-    __vector4 lBiasL = __vmulfp(lvDeltaVel.mV, lGainVel);
-    lBiasL = __vmaddfp(lvErrL.mV, lGainPos, lBiasL);
-    lBiasL = __vmaddfp(lvDeltaAcc.mV, lGainAcc, lBiasL);
-    const V3 lvBiasL(lBiasL);
-    const V3 lvLocalBiasL = Project(lBasis, lvBiasL);
-
-    // =================================================================================
-    // BLOCK 4 -- 0x82BC5D28..0x82BC5F90   ANGULAR HALF.
-    //            [X360 + BPR 0x7E41E4..0x7E461A]  VERIFIED
-    // =================================================================================
-    // The three angular constraint axes come out of the RQD matrix. RQD = L(conj qA').R(qB'),
-    // so RQD[i].w is component i of conj(qA') (x) qB' -- the relative rotation. For each row:
-    //     s_i    = 1 / sqrt(1 - RQD[i].w^2)
-    //     axis_i = vec3(RQD[i]) * s_i     <- the row of d(angle_i)/d(omega)
-    //     err_i  = RQD[i].w    * s_i      <- the tangent of the half-angle about that axis
-    // ⇒ RQD IS the rotation-error jacobian, which is what the name decodes to.
-    V3 lavAxis[3];
-    f32 lafErr[3];
-    for (u32 luI = 0u; luI < 3u; ++luI)
+    Jacobian_RQD rqd;
+    Matrix33     basis;
     {
-        const f32 lfW = lRQD.RowW(luI);
-        const f32 lfS = 1.0f / Sqrt(1.0f - lfW * lfW);
-        // ARTIST 0x82BC5C94..5D24 scales each complete RQD row, including W.
-        // Assemble from scalar-addressed loads because Jacobian_RQD's declared
-        // float array does not itself promise 16-byte alignment.
-        const f32* const lpRow = &lRQD.mData[4u * luI];
-        __vector4 lRow = __vspltw(__lvlx(lpRow, 0), 0);
-        lRow = __vrlimi(lRow, __vspltw(__lvlx(lpRow + 1, 0), 0), 4, 0);
-        lRow = __vrlimi(lRow, __vspltw(__lvlx(lpRow + 2, 0), 0), 2, 0);
-        lRow = __vrlimi(lRow, __vspltw(__lvlx(lpRow + 3, 0), 0), 1, 0);
-        lavAxis[luI] = Scale(V3(lRow), lfS);
-        lafErr[luI]  = lfW * lfS;
+        rw::math::vpu::Quaternion childFrame  = Multiply(bodyA.mQuat, frames.GetChildOrientation());
+        rw::math::vpu::Quaternion parentFrame = Multiply(bodyB.mQuat, frames.GetParentOrientation());
+        Quaternion qA(childFrame);
+        Quaternion qB(parentFrame);
+
+        rqd.Create(&qA, &qB);
+        Matrix33 rotation = qB.UnitQuaternionToMatrix();
+        basis = rotation;
     }
 
-    const M33 lAngFrame(lavAxis[0], lavAxis[1], lavAxis[2]);
+    VecFloat dt(stasis->GetTimeStep());
 
-    // 0x82BC5D54..5D6C writes the three errors and an explicit zero W.
-    V3 lvErrA = Scale(V3(lafErr[0], lafErr[1], lafErr[2]), KF_ANGLE);
-    lvErrA = ClampHardError(lvErrA, lrD.AngularParams(), lfH);
+    // The anchors, and what each does in one step (0x82BC575C..0x82BC587C).
+    Vector3 rA = Mult(frames.GetChildPosition(), Matrix33(LoadVector3(bodyA.mRi), LoadVector3(bodyA.mUp), LoadVector3(bodyA.mAt)));
+    Vector3 posA = LoadVector3(bodyA.mCom) + rA;
+    Vector3 velA = PointMotion(bodyA.mVel, bodyA.mOmega, rA) * dt;
+    Vector3 accA = PointMotion(bodyA.mForce, bodyA.mTorque, rA) * dt * dt;
+    Vector3 rB = Mult(frames.GetParentPosition(), Matrix33(LoadVector3(bodyB.mRi), LoadVector3(bodyB.mUp), LoadVector3(bodyB.mAt)));
+    Vector3 posB = LoadVector3(bodyB.mCom) + rB;
+    Vector3 velB = PointMotion(bodyB.mVel, bodyB.mOmega, rB) * dt;
+    Vector3 accB = PointMotion(bodyB.mForce, bodyB.mTorque, rB) * dt * dt;
 
-    const V3 lvDOmega  = Scale(Sub(V3(__lvx(&lrB.mOmega, 0)),  V3(__lvx(&lrA.mOmega, 0))),  lfH);
-    const V3 lvDTorque = Scale(Sub(V3(__lvx(&lrB.mTorque, 0)), V3(__lvx(&lrA.mTorque, 0))), lfH * lfH);
+    // The linear half: the error along the three axes of the frame.
+    f32 linPos, linVel, linAcc;
+    GetDriveGains(dynamics.LinearParams(), dt, linPos, linVel, linAcc);
+    Vector3 linError = posB - posA;
+    LimitDriveError(dynamics.LinearParams(), dt, linError);
+    Vector3 omega = (LoadVector3(bodyB.mOmega) - LoadVector3(bodyA.mOmega)) * dt;
+    Vector3 alpha = (LoadVector3(bodyB.mTorque) - LoadVector3(bodyA.mTorque)) * dt * dt;
+    Vector3 linBias = linError * VecFloat(linPos) + (velB - velA) * VecFloat(linVel) + (accB - accA) * VecFloat(linAcc);
+    Vector3 linLocal(Dot(linBias, basis.xAxis), Dot(linBias, basis.yAxis), Dot(linBias, basis.zAxis));
 
-    const DriveGains lAngGains = ComputeGains(lrD.AngularParams(), lfH);
-    const V3 lvLocalBiasA = Add(Add(Scale(lvErrA, lAngGains.mfPos),
-                                    Scale(Project(lAngFrame, lvDOmega), lAngGains.mfVel)),
-                                Scale(Project(lAngFrame, lvDTorque), lAngGains.mfAcc));
+    // The angular half: row i of the matrix is the derivative of the i-th half angle, its last lane that half angle's sine.
+    f32 w0 = rqd.RowW(0u);
+    f32 w1 = rqd.RowW(1u);
+    f32 w2 = rqd.RowW(2u);
+    f32 s0 = Quotient(1.0f, Sqrt(VecFloat(1.0f - w0 * w0)));
+    f32 s1 = Quotient(1.0f, Sqrt(VecFloat(1.0f - w1 * w1)));
+    f32 s2 = Quotient(1.0f, Sqrt(VecFloat(1.0f - w2 * w2)));
+    Vector3 axis0 = Vector3(__lvx(&rqd.mData[0], 0)) * VecFloat(s0);
+    Vector3 axis1 = Vector3(__lvx(&rqd.mData[4], 0)) * VecFloat(s1);
+    Vector3 axis2 = Vector3(__lvx(&rqd.mData[8], 0)) * VecFloat(s2);
 
-    // =================================================================================
-    // BLOCKS 5 & 6 -- 0x82BC5F9C..0x82BC657C   PER-BODY M^-1 J^T TERMS.
-    //   The ACTIVE_BODY gate and every scalar-lane write: [X360] VERIFIED by write-cover.
-    //   The inertia maths: [BPR 0x7E46E8..0x7E48FF] VERIFIED, and the mIfull/mIsplt unpack
-    //   is now READ from the X360 tables 0x821816A0/0x821816B0 (see JacobianMath.hpp).
-    //
-    // ⭐ THE RECORD IS THREE IDENTICAL 0x40-BYTE GROUPS, base 0xC0 + 0x40*i (row index i):
-    //     +0x00 : ( L_i                    , [i=0: &node | i=1: A.mInvm | i=2: B.mInvm] )
-    //     +0x10 : ( I_A^-1 . (rA x L_i)    , (I_B^-1 . angAxis_i).x )
-    //     +0x20 : ( I_A^-1 . angAxis_i     , (I_B^-1 . angAxis_i).y )
-    //     +0x30 : ( I_B^-1 . (rB x L_i)    , (I_B^-1 . angAxis_i).z )
-    // i.e. constraint row i is the PAIR (linear along L_i, angular about angAxis_i) and the
-    // four vectors of the group are that row-pair's four M^-1 J^T pieces. 6 rows x 2 bodies
-    // = 12 products: nine in xyz, three spread across the `w` lanes.
-    // ⚠️ The `w` spread carries I_**B**^-1 . angAxis_i in group i -- NOT I_A^-1. Body
-    // attribution was resolved by following each accumulator chain to its last term: the
-    // chains ending `+ v3*..` carry I_B^-1 row2, the ones ending `+ v5*..` carry I_A^-1 row2.
-    // Self-check that would have caught a swap: every cross-product chain uses the inertia
-    // rows of the SAME body whose anchor r it was built from. All six match.
-    // =================================================================================
-    const bool lbActiveA = (lrA.mState & ACTIVE_BODY) != 0;   // `rlwinm. r10,r10,0,29,29`
-    const bool lbActiveB = (lrB.mState & ACTIVE_BODY) != 0;
+    Vector3 omegaLocal(Dot(axis0, omega), Dot(axis1, omega), Dot(axis2, omega));
+    Vector3 alphaLocal(Dot(axis0, alpha), Dot(axis1, alpha), Dot(axis2, alpha));
+    Vector3 angError = Vector3(w0 * s0, w1 * s1, w2 * s2) * 2.0f;
 
-    // A non-ACTIVE body contributes infinite mass and zero inverse inertia -- on the console
-    // that falls out of one `vsel`, because zeroing mIfull also zeroes its w lane (mInvm).
-    const f32 lfInvMassA = lbActiveA ? lrA.mInvm : 0.0f;
-    const f32 lfInvMassB = lbActiveB ? lrB.mInvm : 0.0f;
-    const M33 lInvIA = lbActiveA ? UnpackInverseInertia(V4(__lvx(&lrA.mIfull, 0)), V4(__lvx(&lrA.mIsplt, 0))) : ZeroMatrix33();
-    const M33 lInvIB = lbActiveB ? UnpackInverseInertia(V4(__lvx(&lrB.mIfull, 0)), V4(__lvx(&lrB.mIsplt, 0))) : ZeroMatrix33();
+    f32 angPos, angVel, angAcc;
+    GetDriveGains(dynamics.AngularParams(), dt, angPos, angVel, angAcc);
+    LimitDriveError(dynamics.AngularParams(), dt, angError);
+    Vector3 angLocal = angError * VecFloat(angPos) + omegaLocal * VecFloat(angVel) + alphaLocal * VecFloat(angAcc);
 
-    V3  lavCrossA[3], lavCrossB[3];      // I_A^-1 . (rA x L_i) and I_B^-1 . (rB x L_i)
-    V3  lavAngA[3],   lavAngB[3];        // I_A^-1 . angAxis_i  and I_B^-1 . angAxis_i
-    f32 lafLinearA[3], lafLinearB[3];
-    __vector4 lavAngularMassA[3], lavAngularMassB[3];
+    // The record's head (0x82BC5F94..0x82BC602C).
+    const BodyState stateA = bodyA.mState;
+    const BodyState stateB = bodyB.mState;
+    mRows[4].mV.u[3]  = drive.m_spy;
+    // reinterpret_cast: the drive's address is the word at 0xCC (ARTIST 0x82BC5FAC stw r26)
+    mRows[12].mV.u[3] = reinterpret_cast<u32>(&drive);
+    RowXyz(mRows[0]) = Vector3U_32(rA);
+    RowXyz(mRows[1]) = Vector3U_32(rB);
+    mRows[0].mV.u[3] = bodyA.mId;
+    mRows[1].mV.u[3] = bodyB.mId;
 
-    for (u32 luI = 0u; luI < 3u; ++luI)
+    // Per body: the inverse inertia times each row's angular jacobian, and its share of the six effective masses.
+    Vector3 linMass(__vspltisw(0));
+    Vector3 angMass(__vspltisw(0));
+
+    if (stateA & ACTIVE_BODY)
     {
-        const V3 lvLinAxis = Row(lBasis, luI);
-
-        // The angular jacobian of a point constraint is r x n.
-        const V3 lvCA = Cross(lvRA, lvLinAxis);
-        const V3 lvCB = Cross(lvRB, lvLinAxis);
-        const V3 lZero(__vspltisw(0));
-        lavCrossA[luI] = lbActiveA ? Transform(lInvIA, lvCA) : lZero;
-        lavCrossB[luI] = lbActiveB ? Transform(lInvIB, lvCB) : lZero;
-        lavAngA[luI] = lbActiveA ? Transform(lInvIA, lavAxis[luI]) : lZero;
-        lavAngB[luI] = lbActiveB ? Transform(lInvIB, lavAxis[luI]) : lZero;
-
-        // ARTIST 0x82BC617C..6270 / 64EC..6570: each active body
-        // forms its three dot products separately. Linear mass adds the
-        // body's inverse mass with scalar fadds before the vector sum.
-        lafLinearA[luI] = lbActiveA ? lfInvMassA + Dot3(lvCA, lavCrossA[luI]) : 0.0f;
-        lafLinearB[luI] = lbActiveB ? lfInvMassB + Dot3(lvCB, lavCrossB[luI]) : 0.0f;
-        lavAngularMassA[luI] = lbActiveA ? __vmsum3fp(lavAxis[luI].mV, lavAngA[luI].mV) : __vspltisw(0);
-        lavAngularMassB[luI] = lbActiveB ? __vmsum3fp(lavAxis[luI].mV, lavAngB[luI].mV) : __vspltisw(0);
+        mRows[16].mV.v[3] = bodyA.mInvm;
+        Matrix33 invI = bodyA.GetWorldSpaceInverseInertia();
+        Vector3 c0 = Cross(rA, basis.xAxis);
+        Vector3 c1 = Cross(rA, basis.yAxis);
+        Vector3 c2 = Cross(rA, basis.zAxis);
+        Vector3 l0 = Mult(c0, invI);
+        Vector3 l1 = Mult(c1, invI);
+        Vector3 l2 = Mult(c2, invI);
+        Vector3 a0 = Mult(axis0, invI);
+        Vector3 a1 = Mult(axis1, invI);
+        Vector3 a2 = Mult(axis2, invI);
+        RowXyz(mRows[13]) = Vector3U_32(l0);
+        RowXyz(mRows[17]) = Vector3U_32(l1);
+        RowXyz(mRows[21]) = Vector3U_32(l2);
+        RowXyz(mRows[14]) = Vector3U_32(a0);
+        RowXyz(mRows[18]) = Vector3U_32(a1);
+        RowXyz(mRows[22]) = Vector3U_32(a2);
+        linMass = Vector3(mRows[16].mV.v[3] + (f32)Dot(l0, c0), mRows[16].mV.v[3] + (f32)Dot(l1, c1), mRows[16].mV.v[3] + (f32)Dot(l2, c2));
+        angMass = Vector3(Dot(a0, axis0), Dot(a1, axis1), Dot(a2, axis2));
+    }
+    else
+    {
+        mRows[16].mV.v[3] = 0.0f;
+        RowXyz(mRows[13]) = Vector3U_32(rw::math::vpu::GetVector3_Zero());
+        RowXyz(mRows[17]) = Vector3U_32(rw::math::vpu::GetVector3_Zero());
+        RowXyz(mRows[21]) = Vector3U_32(rw::math::vpu::GetVector3_Zero());
+        RowXyz(mRows[14]) = Vector3U_32(rw::math::vpu::GetVector3_Zero());
+        RowXyz(mRows[18]) = Vector3U_32(rw::math::vpu::GetVector3_Zero());
+        RowXyz(mRows[22]) = Vector3U_32(rw::math::vpu::GetVector3_Zero());
     }
 
-    // =================================================================================
-    // BLOCK 7 -- 0x82BC6580..0x82BC6A2C   TAIL: normalise and lay the record out.
-    // =================================================================================
-    // The six effective masses are inverted once and FOLDED INTO the stored rows -- the
-    // record never keeps 1/mEff on its own.
-    static const CGS_ALIGN(16) u32 kMassGather[4] = {0x00010203, 0x14151617, 0x00010203, 0x00010203};
-    const __vector4 lGather = __lvx(kMassGather, 0);
-    const __vector4 lAngA = __vrlimi(__vperm(lavAngularMassA[0], lavAngularMassA[1], lGather), lavAngularMassA[2], 2, 0);
-    const __vector4 lAngB = __vrlimi(__vperm(lavAngularMassB[0], lavAngularMassB[1], lGather), lavAngularMassB[2], 2, 0);
-    const V3 lLinA(lafLinearA[0], lafLinearA[1], lafLinearA[2]);
-    const V3 lLinB(lafLinearB[0], lafLinearB[1], lafLinearB[2]);
-    __vector4 lMassL = __vaddfp(lLinA.mV, lLinB.mV);
-    __vector4 lMassA = __vaddfp(lAngA, lAngB);
-
-    // 0x82BC6624..66EC overwrites only XYZ with fdivs; preserve each
-    // accumulated W, including the angular gather's first-dot payload.
-    const f32 lfLinearX = 1.0f / lMassL.v[0], lfLinearY = 1.0f / lMassL.v[1], lfLinearZ = 1.0f / lMassL.v[2];
-    const f32 lfAngularX = 1.0f / lMassA.v[0], lfAngularY = 1.0f / lMassA.v[1], lfAngularZ = 1.0f / lMassA.v[2];
-    lMassL = __vrlimi(lMassL, __vspltw(__lvlx(&lfLinearX, 0), 0), 8, 0);
-    lMassL = __vrlimi(lMassL, __vspltw(__lvlx(&lfLinearY, 0), 0), 4, 0);
-    lMassL = __vrlimi(lMassL, __vspltw(__lvlx(&lfLinearZ, 0), 0), 2, 0);
-    lMassA = __vrlimi(lMassA, __vspltw(__lvlx(&lfAngularX, 0), 0), 8, 0);
-    lMassA = __vrlimi(lMassA, __vspltw(__lvlx(&lfAngularY, 0), 0), 4, 0);
-    lMassA = __vrlimi(lMassA, __vspltw(__lvlx(&lfAngularZ, 0), 0), 2, 0);
-    const V3 lvInvMassL(lMassL), lvInvMassA(lMassA);
-
-    // ---- slots 0 and 1: the two anchor arms, with resolved reaction-force addresses in their w lanes.
-    mRows[0].mV.v[0] = lvRA.mV.v[0]; mRows[0].mV.v[1] = lvRA.mV.v[1]; mRows[0].mV.v[2] = lvRA.mV.v[2];   // +0x00
-    mRows[0].mV.u[3] = lrA.mId;                                                  // +0x0C
-    mRows[1].mV.v[0] = lvRB.mV.v[0]; mRows[1].mV.v[1] = lvRB.mV.v[1]; mRows[1].mV.v[2] = lvRB.mV.v[2];   // +0x10
-    mRows[1].mV.u[3] = lrB.mId;                                                  // +0x1C
-
-    // ---- +0x20 and +0x30: explicit zero triples (X360 0x82BC6A08..0x82BC6A1C, `stfs f31`
-    //      with f31 = flt_82001CC0 = 0.0f).
-    mRows[2].mV.v[0] = mRows[2].mV.v[1] = mRows[2].mV.v[2] = 0.0f;
-    mRows[3].mV.v[0] = mRows[3].mV.v[1] = mRows[3].mV.v[2] = 0.0f;
-
-    // ⭐ +0x2C and +0x3C: the LINEAR and ANGULAR acceleration gains. CLOSED BY READING this
-    // wave: f6 is last defined at X360 line 240 (`fmr f6,f0`, the NO_DRIVE/HARD_DRIVE arm's
-    // 1.0) or line 225 (`fdivs f6,f12,f13`, the SOFT arm) and is NOT redefined anywhere before
-    // the store at line 1057 `stfs f6,0x2C(r31)`; f11 likewise between lines 546/557 and the
-    // store at line 1058 `stfs f11,0x3C(r31)`. A def-use scan over all 1320 lines confirms it.
-    mRows[2].mV.v[3] = lLinGains.mfAcc;   // +0x2C
-    mRows[3].mV.v[3] = lAngGains.mfAcc;   // +0x3C
-
-    // ---- the six TRANSPOSED, mass-normalised constraint rows. The solver's inner loop reads
-    //      one xyz-component of all three rows at once, so the record stores the transpose:
-    //        +0x40/+0x60/+0x80 = (L0, L1, L2) component x/y/z, each scaled by 1/mEffLinear
-    //        +0x50/+0x70/+0x90 = (A0, A1, A2) component x/y/z, each scaled by 1/mEffAngular
-    //      The lane order follows the controls used by GatherDriveColumn above.
-    for (u32 luC = 0u; luC < 3u; ++luC)
+    if (stateB & ACTIVE_BODY)
     {
-        const V3 lvLin = MulLanes(GatherDriveColumn(lBasis.xAxis, lBasis.yAxis, lBasis.zAxis, luC),
-                                  lvInvMassL);
-        const V3 lvAng = MulLanes(GatherDriveColumn(lavAxis[0], lavAxis[1], lavAxis[2], luC),
-                                  lvInvMassA);
-        rw::math::vpu::Vector4& lrLinRow = mRows[4u + luC * 2u];   // +0x40, +0x60, +0x80
-        rw::math::vpu::Vector4& lrAngRow = mRows[5u + luC * 2u];   // +0x50, +0x70, +0x90
-        lrLinRow.mV.v[0] = lvLin.mV.v[0]; lrLinRow.mV.v[1] = lvLin.mV.v[1]; lrLinRow.mV.v[2] = lvLin.mV.v[2];
-        lrAngRow.mV.v[0] = lvAng.mV.v[0]; lrAngRow.mV.v[1] = lvAng.mV.v[1]; lrAngRow.mV.v[2] = lvAng.mV.v[2];
+        mRows[20].mV.v[3] = bodyB.mInvm;
+        Matrix33 invI = bodyB.GetWorldSpaceInverseInertia();
+        Vector3 c0 = Cross(rB, basis.xAxis);
+        Vector3 c1 = Cross(rB, basis.yAxis);
+        Vector3 c2 = Cross(rB, basis.zAxis);
+        Vector3 l0 = Mult(c0, invI);
+        Vector3 l1 = Mult(c1, invI);
+        Vector3 l2 = Mult(c2, invI);
+        Vector3 a0 = Mult(axis0, invI);
+        Vector3 a1 = Mult(axis1, invI);
+        Vector3 a2 = Mult(axis2, invI);
+        RowXyz(mRows[15]) = Vector3U_32(l0);
+        RowXyz(mRows[19]) = Vector3U_32(l1);
+        RowXyz(mRows[23]) = Vector3U_32(l2);
+        // The angular products of body B fill the last lanes of the three groups (0x82BC651C..0x82BC6534).
+        mRows[13].mV.v[3] = a0.GetX().GetFloat();
+        mRows[14].mV.v[3] = a0.GetY().GetFloat();
+        mRows[15].mV.v[3] = a0.GetZ().GetFloat();
+        mRows[17].mV.v[3] = a1.GetX().GetFloat();
+        mRows[18].mV.v[3] = a1.GetY().GetFloat();
+        mRows[19].mV.v[3] = a1.GetZ().GetFloat();
+        mRows[21].mV.v[3] = a2.GetX().GetFloat();
+        mRows[22].mV.v[3] = a2.GetY().GetFloat();
+        mRows[23].mV.v[3] = a2.GetZ().GetFloat();
+        linMass += Vector3(mRows[20].mV.v[3] + (f32)Dot(l0, c0), mRows[20].mV.v[3] + (f32)Dot(l1, c1), mRows[20].mV.v[3] + (f32)Dot(l2, c2));
+        angMass += Vector3(Dot(a0, axis0), Dot(a1, axis1), Dot(a2, axis2));
+    }
+    else
+    {
+        mRows[20].mV.v[3] = 0.0f;
+        RowXyz(mRows[15]) = Vector3U_32(rw::math::vpu::GetVector3_Zero());
+        RowXyz(mRows[19]) = Vector3U_32(rw::math::vpu::GetVector3_Zero());
+        RowXyz(mRows[23]) = Vector3U_32(rw::math::vpu::GetVector3_Zero());
+        mRows[13].mV.v[3] = 0.0f;
+        mRows[14].mV.v[3] = 0.0f;
+        mRows[15].mV.v[3] = 0.0f;
+        mRows[17].mV.v[3] = 0.0f;
+        mRows[18].mV.v[3] = 0.0f;
+        mRows[19].mV.v[3] = 0.0f;
+        mRows[21].mV.v[3] = 0.0f;
+        mRows[22].mV.v[3] = 0.0f;
+        mRows[23].mV.v[3] = 0.0f;
     }
 
-    mRows[4].mV.u[3] = lrDrive.m_spy;   // +0x4C  (X360 stores it RAW; BurnoutPR shifts it left by one)
+    // The effective masses are inverted lane by lane and folded into the rows (0x82BC6608..0x82BC66F8).
+    linMass.SetX(1.0f / linMass.GetX().GetFloat());
+    angMass.SetX(1.0f / angMass.GetX().GetFloat());
+    linMass.SetY(1.0f / linMass.GetY().GetFloat());
+    angMass.SetY(1.0f / angMass.GetY().GetFloat());
+    linMass.SetZ(1.0f / linMass.GetZ().GetFloat());
+    angMass.SetZ(1.0f / angMass.GetZ().GetFloat());
 
-    // ---- the six per-row impulse clamps, mStrength * h^2. Three linear lanes and three
-    //      angular ones -- NOT "the tail scales the rows by mStrength", which is what an
-    //      earlier reading claimed. The joint builder fills these same lanes with a [lo, hi]
-    //      limit pair instead, and JointLimits has no mStrength at all: same record, same
-    //      solver, two ways of filling the clamp lanes.
-    const f32 lfClampL = lrD.LinearParams().GetMaxStrength()  * lfH * lfH;
-    const f32 lfClampA = lrD.AngularParams().GetMaxStrength() * lfH * lfH;
-    mRows[6].mV.v[3]  = lfClampL;   // +0x6C
-    mRows[7].mV.v[3]  = lfClampL;   // +0x7C
-    mRows[8].mV.v[3]  = lfClampA;   // +0x8C
-    mRows[9].mV.v[3]  = lfClampA;   // +0x9C
-    mRows[10].mV.v[3] = lfClampL;   // +0xAC
-    mRows[11].mV.v[3] = lfClampA;   // +0xBC
+    mRows[2].mV.v[3] = linAcc;
+    mRows[3].mV.v[3] = angAcc;
 
-    // ---- +0xA0 / +0xB0: the PRE-DIVIDED impulses (lambda), one per half.
-    const V3 lvImpulseL = MulLanes(lvLocalBiasL, lvInvMassL);
-    const V3 lvImpulseA = MulLanes(lvLocalBiasA, lvInvMassA);
-    mRows[10].mV.v[0] = lvImpulseL.mV.v[0]; mRows[10].mV.v[1] = lvImpulseL.mV.v[1]; mRows[10].mV.v[2] = lvImpulseL.mV.v[2];
-    mRows[11].mV.v[0] = lvImpulseA.mV.v[0]; mRows[11].mV.v[1] = lvImpulseA.mV.v[1]; mRows[11].mV.v[2] = lvImpulseA.mV.v[2];
+    RowXyz(mRows[12]) = Vector3U_32(basis.xAxis);
+    RowXyz(mRows[16]) = Vector3U_32(basis.yAxis);
+    RowXyz(mRows[20]) = Vector3U_32(basis.zAxis);
 
-    // ---- the three 0x40-byte groups.
-    for (u32 luI = 0u; luI < 3u; ++luI)
-    {
-        const u32 luBase = 12u + luI * 4u;                  // rows 12, 16, 20 -> +0xC0/0x100/0x140
-        const V3  lvLinAxis = Row(lBasis, luI);
+    RowXyz(mRows[10]) = Vector3U_32(linLocal * linMass);
+    RowXyz(mRows[11]) = Vector3U_32(angLocal * angMass);
 
-        mRows[luBase + 0u].mV.v[0] = lvLinAxis.mV.v[0];
-        mRows[luBase + 0u].mV.v[1] = lvLinAxis.mV.v[1];
-        mRows[luBase + 0u].mV.v[2] = lvLinAxis.mV.v[2];
+    // The impulse limits, one per solver row (0x82BC677C..0x82BC68D8).
+    mRows[6].mV.v[3]  = dt * dynamics.LinearParams().GetMaxStrength() * dt;
+    mRows[7].mV.v[3]  = dt * dynamics.LinearParams().GetMaxStrength() * dt;
+    mRows[10].mV.v[3] = dt * dynamics.LinearParams().GetMaxStrength() * dt;
+    mRows[8].mV.v[3]  = dt * dynamics.AngularParams().GetMaxStrength() * dt;
+    mRows[9].mV.v[3]  = dt * dynamics.AngularParams().GetMaxStrength() * dt;
+    mRows[11].mV.v[3] = dt * dynamics.AngularParams().GetMaxStrength() * dt;
 
-        mRows[luBase + 1u].mV.v[0] = lavCrossA[luI].mV.v[0];
-        mRows[luBase + 1u].mV.v[1] = lavCrossA[luI].mV.v[1];
-        mRows[luBase + 1u].mV.v[2] = lavCrossA[luI].mV.v[2];
-        mRows[luBase + 1u].mV.v[3] = lavAngB[luI].mV.v[0];
+    // The solver reads one component of the three rows at a time, so the axes go out transposed (0x82BC68DC..0x82BC6A04).
+    RowXyz(mRows[4]) = Vector3U_32(Vector3(basis.xAxis.GetX(), basis.yAxis.GetX(), basis.zAxis.GetX()) * linMass);
+    RowXyz(mRows[6]) = Vector3U_32(Vector3(basis.xAxis.GetY(), basis.yAxis.GetY(), basis.zAxis.GetY()) * linMass);
+    RowXyz(mRows[8]) = Vector3U_32(Vector3(basis.xAxis.GetZ(), basis.yAxis.GetZ(), basis.zAxis.GetZ()) * linMass);
+    RowXyz(mRows[5]) = Vector3U_32(Vector3(axis0.GetX(), axis1.GetX(), axis2.GetX()) * angMass);
+    RowXyz(mRows[7]) = Vector3U_32(Vector3(axis0.GetY(), axis1.GetY(), axis2.GetY()) * angMass);
+    RowXyz(mRows[9]) = Vector3U_32(Vector3(axis0.GetZ(), axis1.GetZ(), axis2.GetZ()) * angMass);
 
-        mRows[luBase + 2u].mV.v[0] = lavAngA[luI].mV.v[0];
-        mRows[luBase + 2u].mV.v[1] = lavAngA[luI].mV.v[1];
-        mRows[luBase + 2u].mV.v[2] = lavAngA[luI].mV.v[2];
-        mRows[luBase + 2u].mV.v[3] = lavAngB[luI].mV.v[1];
-
-        mRows[luBase + 3u].mV.v[0] = lavCrossB[luI].mV.v[0];
-        mRows[luBase + 3u].mV.v[1] = lavCrossB[luI].mV.v[1];
-        mRows[luBase + 3u].mV.v[2] = lavCrossB[luI].mV.v[2];
-        mRows[luBase + 3u].mV.v[3] = lavAngB[luI].mV.v[2];
-    }
-
-    mRows[12].mV.u[3] = reinterpret_cast<u32>(const_cast<Drive*>(&lrDrive));   // +0xCC  drive node pointer
-    mRows[16].mV.v[3] = lfInvMassA;                     // +0x10C (0.0f unless bodyA is ACTIVE)
-    mRows[20].mV.v[3] = lfInvMassB;                     // +0x14C
-
-    // ⚠️ +0x5C IS WRITTEN BY NO PATH IN THIS FUNCTION. Every other lane of the 384 bytes is
-    // covered by the map above; this one the console genuinely leaves alone (the joint builder
-    // `dcbz128`s the whole record first, so it covers +0x5C with a zero it never revisits).
-    // Recorded rather than "tidied": writing a zero here would be an invention.
+    RowXyz(mRows[2]).Set(0.0f, 0.0f, 0.0f);
+    RowXyz(mRows[3]).Set(0.0f, 0.0f, 0.0f);
+    // +0x5C (the last lane of row 5) is written by no path: the joint builder clears the record first, this one does not.
 }
 
 } // namespace physics

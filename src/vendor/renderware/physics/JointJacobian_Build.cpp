@@ -1,465 +1,359 @@
 #include "vendor/renderware/physics/Jacobian.hpp"
-#include "vendor/renderware/physics/JacobianMath.hpp"
 #include "vendor/renderware/physics/Joint.hpp"
 #include "rw/physics/quaternion.h"
 #include "rw/physics/simulation.h"
+#include "rw/physics/xenonconstants.h"
+#include "rw/math/fpu/constants.h"
 
-#include <cfloat>   // FLT_MAX
 
-// =====================================================================================
-// rw::physics::JointJacobian::Build @0x82BC42E8 -- 873 X360 instructions.
+// rw::physics::JointJacobian::Build, ARTIST 0x82BC42E8.
 //
-// A JOINT is an INEQUALITY constraint, not a servo: its linear half is a prismatic box and
-// its angular half is a swing/twist limit cone, and every row carries a [lo, hi] pair rather
-// than a bias and a strength. That is the whole structural difference from the drive builder,
-// and it is why JointLimits has no mStrength field at all -- the same record lanes the drive
-// fills with `mStrength * h^2` clamps, the joint fills with its limit pair.
-//
-// WITNESSES read instruction for instruction:
-//   [X360]  BURNOUT_X360_ARTIST.XEX @0x82BC42E8 -- AUTHORITY for every offset and for what
-//           exists. Every offset in this file is X360's.
-//   [BPR]   BurnoutPR.exe sub_7E5B10, 1777 insn, x86/SSE -- ALGORITHM ORACLE ONLY.
-//           ⛔ ITS RECORD DIVERGES: m_spy at +0xBC stored `<<1` with bit 0 carrying
-//           "bodyB is ACTIVE", inverse masses at +0xEC/+0x13C. Import no offset.
-//   [XB1]   Burnout_External_Xbox_One.exe sub_1409B0D20 -- x64 ALGORITHM oracle. Its record
-//           is 400 bytes, two groups of five at stride 0x50, node an 8-byte field at +0xD0.
-//           Import no offset from it either; it is used only to cross-check the SET of the
-//           twelve M^-1 J^T products, which it reproduces exactly.
-//   [DWARF] references/DecFIGS/.../rw/physics/{joint,jointframes,jointlimits,rigidbody,
-//           inertia,simulation}.h.
-//
-// ⭐ EVERY GAP THE READ-ONLY WAVES LEFT OPEN IS CLOSED, AND NONE OF IT IS GUESSED:
-//   * The six "undefined source registers" (v87/v88/v92/v93/v94/v95) were a single systematic
-//     IDA VMX128 decode bug -- the printed source register is exactly 32 too high. Proven
-//     three ways: all three `vor128` in this function have vA = vB + 32 and become the
-//     canonical save-before-reuse `vmr128`; across the whole 30 084-function export set 416 of
-//     518 `vor128` have delta +32 with no other delta above 10; and 346 of 389 resolvable
-//     phantom reads resolve by -32.
-//   * All seven `vperm` control tables were READ out of the X360 image, not inferred.
-//   * The per-slot (body, row) label for all twelve M^-1 J^T products was resolved by
-//     following every accumulator chain to its last term. Self-check: every cross-product
-//     chain uses the inertia rows of the SAME body whose anchor r it was built from -- all
-//     six match, which is the check that would have caught a swap.
-// =====================================================================================
+// A joint is an inequality constraint: its linear half is a box along the axes of the linear frame, its angular half a swing and
+// twist limit, and every row carries a lower and an upper bound where a drive (DriveJacobian_Build.cpp) has an impulse and a
+// limit. The record is the drive's: anchor arms, two zero rows, the six axes transposed and scaled by the inverse effective
+// masses with the bounds in their last lanes, and the three groups of inverse inertia products.
+// The first half is written with the vector classes, the second (from 0x82BC4B34) with bare vector operations. Locals are ours:
+// no build has names for them.
 
 namespace rw
 {
 namespace physics
 {
 
-using namespace rw::physics::jacobian_detail;
-
 namespace
 {
-    // `flt_82001D9C` = 0x40000000 = 2.0f -- READ from the X360 image, at the right symbol and
-    // the right use site (`lis r20,flt_82001D9C@ha` / `lfs f12,flt_82001D9C@l(r20)`, and f12
-    // is the multiplier in exactly the five LOCKED-arm `fmuls`). It is also independently
-    // forced by the constraint identity (J, b) == (sJ, sb) against BurnoutPR, which instead
-    // scales the RQD-derived AXIS by 0.5f.
-    const f32 KF_ANGLE = 2.0f;
-
-    // `flt_821817E0` = 0x3F7FFF58 = 0.999989986f -- the SWING_CONE degeneracy threshold, read
-    // from the X360 image and byte-identical to BurnoutPR's `dword_D5DE60` in the same
-    // `comiss` against M_Rel(0,0).
+    // ARTIST 0x821817E0: the cosine above which the swing axes count as parallel.
     const f32 KF_CONE_DEGENERATE = 0.999989986f;
-
-    // `flt_82035570` = 0xFF7FFFFF and `flt_821815B0[0]` = 0x7F7FFFFF -- the two "no limit"
-    // sentinels that seed the angular lo/hi pair. Also corroborated by use: a value that is
-    // later `min`'d must be the upper sentinel.
 
 }
 
-void JointJacobian::Build(const Joint& lrJoint, Simulation* lpSim)
+void JointJacobian::Build(const Joint& joint, Simulation* stasis)
 {
-    const JointFrames& lrF   = *lrJoint.m_skel;    // `lwz r26,0(r27)`
-    const JointLimits& lrLim = *lrJoint.m_limit;   // `lwz r28,4(r27)`
-    RigidBody&         lrA   = *lrJoint.m_bodyA;   // `lwz r29,0x10(r27)`
-    RigidBody&         lrB   = *lrJoint.m_bodyB;   // `lwz r30,0x14(r27)`
-    const f32          lfH   = lpSim->GetTimeStep();   // the ONLY field read from Simulation
+    using rw::math::vpu::Matrix33;
+    using rw::math::vpu::VecFloat;
+    using rw::math::vpu::Vector3;
 
-    // =================================================================================
-    // BLOCK 1 -- 0x82BC42E8..0x82BC44D4   PROLOGUE.   [X360 + BPR]  VERIFIED
-    // =================================================================================
-    Quat lqA = QuatMul(lrA.mQuat, lrF.GetChildAngularFrame());     // qA'
-    Quat lqB = QuatMul(lrB.mQuat, lrF.GetParentAngularFrame());    // qB'
-    // ** THE THIRD COMPOSITION USES BODY B, ON BOTH BUILDS. ** X360 `lvx128 v13,r26,r25` with
-    // r25 = 0x40 = JointFrames::mQuatL over a base of [r30] = body B; BurnoutPR `[esi+40h]`
-    // with edx = [ebp-424h] = m_bodyB. This is what mQuatL is FOR: the frame the LINEAR
-    // constraint is expressed in.
-    Quat lqL = QuatMul(lrB.mQuat, lrF.GetParentLinearFrame());     // qL'
+    const JointFrames& frames = *joint.m_skel;
+    const JointLimits& limits = *joint.m_limit;
+    const RigidBody&   bodyA  = *joint.m_bodyA;
+    const RigidBody&   bodyB  = *joint.m_bodyB;
 
-    // The 64-byte RQD destination is pre-filled with `flt_82001CC0` = 0.0f by 16 `stfs`
-    // before the call. Dead -- Create writes all 16 slots.
-    Jacobian_RQD lRQD;
-    lRQD.Create(&lqA, &lqB);   // = L(conj qA') . R(qB')
+    Jacobian_RQD rqd;
 
-    // ⭐ The code then gathers the .w COLUMN of RQD into one 16-byte local and feeds THAT to
-    // UnitQuaternionToMatrix (X360 0x82BC448C..0x82BC44AC). Only a unit quaternion can go
-    // there, and L(conj qA').R(qB') makes that column exactly conj(qA') (x) qB'. That is an
-    // independent, in-code confirmation of Jacobian_RQD::Create's closed form.
-    Quat lqRel;
-    __vector4 lRelative;
-    lRelative.v[0] = lRQD.RowW(0u); lRelative.v[1] = lRQD.RowW(1u);
-    lRelative.v[2] = lRQD.RowW(2u); lRelative.v[3] = lRQD.RowW(3u);
-    __stvx(lRelative, &lqRel, 0);
+    rw::math::vpu::Quaternion childFrame  = Multiply(bodyA.mQuat, frames.GetChildAngularFrame());
+    rw::math::vpu::Quaternion parentFrame = Multiply(bodyB.mQuat, frames.GetParentAngularFrame());
+    rw::math::vpu::Quaternion linearFrame = Multiply(bodyB.mQuat, frames.GetParentLinearFrame());
+    Quaternion qA(childFrame);
+    Quaternion qB(parentFrame);
+    Quaternion qL(linearFrame);
 
-    M33 lM_A, lM_B, lM_L, lM_Rel;
-    Quaternion::UnitQuaternionToMatrix(&lM_A,   &lqA);
-    Quaternion::UnitQuaternionToMatrix(&lM_B,   &lqB);
-    Quaternion::UnitQuaternionToMatrix(&lM_L,   &lqL);
-    Quaternion::UnitQuaternionToMatrix(&lM_Rel, &lqRel);
+    rqd.Create(&qA, &qB);
 
-    // =================================================================================
-    // BLOCK 2 -- 0x82BC44D8..0x82BC46FC   ANCHORS, PREDICTED MOTION, PRISMATIC BOX.
-    //            [X360 + BPR 0x7E5FB9..0x7E624F]  VERIFIED on both.
-    // =================================================================================
-    const V3 lvPosA = Xyz(lrF.GetChildPosition());
-    const V3 lvPosB = Xyz(lrF.GetParentPosition());
-    // ARTIST uses one rounded multiply followed by two fused accumulations.
-    __vector4 lRA = __vmulfp(__lvx(&lrA.mRi, 0), __vspltw(lvPosA.mV, 0));
-    lRA = __vmaddfp(__lvx(&lrA.mUp, 0), __vspltw(lvPosA.mV, 1), lRA);
-    lRA = __vmaddfp(__lvx(&lrA.mAt, 0), __vspltw(lvPosA.mV, 2), lRA);
-    __vector4 lRB = __vmulfp(__lvx(&lrB.mRi, 0), __vspltw(lvPosB.mV, 0));
-    lRB = __vmaddfp(__lvx(&lrB.mUp, 0), __vspltw(lvPosB.mV, 1), lRB);
-    lRB = __vmaddfp(__lvx(&lrB.mAt, 0), __vspltw(lvPosB.mV, 2), lRB);
-    const V3 lvRA(lRA), lvRB(lRB);
+    // The last column of the matrix is the relative rotation itself (0x82BC448C..0x82BC44AC).
+    f32 w0 = rqd.RowW(0u);
+    f32 w1 = rqd.RowW(1u);
+    f32 w2 = rqd.RowW(2u);
+    Quaternion qRel;
+    qRel.x = w0;
+    qRel.y = w1;
+    qRel.z = w2;
+    qRel.w = rqd.RowW(3u);
 
-    // Unlike the drive builder, the joint folds velocity and acceleration into ONE predicted
-    // velocity -- it has no separate gains to apply to them.
-    // (`cross(mOmega, r)`, not the transpose -- the sign is read off tables 0x82181680 = YZX
-    // and 0x82181670 = ZXY, and BurnoutPR's `pshufd 9`/`12h` pair agrees.)
-    // ARTIST 0x82BC458C..4664: the point velocity and acceleration
-    // each carry the body's vector as the addend of a fused cross product.
-    const __vector4 rAYZ = __vpermwi(lvRA.mV, 0x63), rAZX = __vpermwi(lvRA.mV, 0x87);
-    const __vector4 rBYZ = __vpermwi(lvRB.mV, 0x63), rBZX = __vpermwi(lvRB.mV, 0x87);
-    const __vector4 omegaA = __lvx(&lrA.mOmega, 0), torqueA = __lvx(&lrA.mTorque, 0);
-    const __vector4 omegaB = __lvx(&lrB.mOmega, 0), torqueB = __lvx(&lrB.mTorque, 0);
-    const __vector4 forceA = __lvx(&lrA.mForce, 0), forceB = __lvx(&lrB.mForce, 0);
-    const __vector4 motionA = __vmaddfp(rAZX, __vpermwi(omegaA, 0x63),
-                              __vnmsubfp(rAYZ, __vpermwi(omegaA, 0x87), __lvx(&lrA.mVel, 0)));
-    const __vector4 motionB = __vmaddfp(rBZX, __vpermwi(omegaB, 0x63),
-                              __vnmsubfp(rBYZ, __vpermwi(omegaB, 0x87), __lvx(&lrB.mVel, 0)));
-    const __vector4 accelA = __vmaddfp(rAZX, __vpermwi(torqueA, 0x63),
-                             __vnmsubfp(rAYZ, __vpermwi(torqueA, 0x87), forceA));
-    const __vector4 accelB = __vmaddfp(rBZX, __vpermwi(torqueB, 0x63),
-                             __vnmsubfp(rBYZ, __vpermwi(torqueB, 0x87), forceB));
-    const __vector4 timestep = __vspltw(__lvlx(&lfH, 0), 0);
-    const V3 lvVelA(__vmaddfp(accelA, timestep, motionA));
-    const V3 lvVelB(__vmaddfp(accelB, timestep, motionB));
+    Matrix33 mA   = qA.UnitQuaternionToMatrix();
+    Matrix33 mB   = qB.UnitQuaternionToMatrix();
+    Matrix33 mL   = qL.UnitQuaternionToMatrix();
+    Matrix33 mRel = qRel.UnitQuaternionToMatrix();
 
-    const V3 lvRelVel = Sub(lvVelB, lvVelA);
-    const V3 lvErr    = Sub(Add(V3(__lvx(&lrB.mCom, 0)), lvRB), Add(V3(__lvx(&lrA.mCom, 0)), lvRA));
-    const V3 lvDisp(__vmaddfp(lvRelVel.mV, timestep, lvErr.mV)); // 0x82BC467C
+    VecFloat dt(stasis->GetTimeStep());
 
-    // Project both onto the LINEAR frame -- the three rows of M_L.
-    const V3 lvLocalVel  = Project(lM_L, lvRelVel);
-    const V3 lvLocalDisp = Project(lM_L, lvDisp);
+    // The anchors and the velocity each has at the end of the step (0x82BC4500..0x82BC4668).
+    Vector3 rA = Mult(frames.GetChildPosition(), Matrix33(LoadVector3(bodyA.mRi), LoadVector3(bodyA.mUp), LoadVector3(bodyA.mAt)));
+    Vector3 rB = Mult(frames.GetParentPosition(), Matrix33(LoadVector3(bodyB.mRi), LoadVector3(bodyB.mUp), LoadVector3(bodyB.mAt)));
+    Vector3 velA = PointMotion(bodyA.mVel, bodyA.mOmega, rA)
+                 + PointMotion(bodyA.mForce, bodyA.mTorque, rA) * dt;
+    Vector3 velB = PointMotion(bodyB.mVel, bodyB.mOmega, rB)
+                 + PointMotion(bodyB.mForce, bodyB.mTorque, rB) * dt;
+    Vector3 vel  = velB - velA;
+    Vector3 disp = (LoadVector3(bodyB.mCom) + rB) - (LoadVector3(bodyA.mCom) + rA) + vel * dt;
 
-    // The prismatic limit box. X360 0x82BC4690..0x82BC46D8 == BPR 0x7E6222..0x7E624F, the
-    // same five operations in the same order.
-    //     lo = clamp((v - V)*h, disp - P, disp + P)      P = mPprism, V = mVprism
-    //     hi = clamp((v + V)*h, disp - P, disp + P)
-    const V3 lvPrism   = Xyz(lrLim.GetPositionLimit());
-    const V3 lvVPrism  = Xyz(lrLim.GetLinearVelocityLimit());
-    const V3 lvLoBoxL  = Sub(lvLocalDisp, lvPrism);
-    const V3 lvHiBoxL  = Add(lvLocalDisp, lvPrism);
-    const V3 lvLinLo   = Max3(lvLoBoxL, Min3(Scale(Sub(lvLocalVel, lvVPrism), lfH), lvHiBoxL));
-    const V3 lvLinHi   = Min3(lvHiBoxL, Max3(Scale(Add(lvLocalVel, lvVPrism), lfH), lvLoBoxL));
+    // The linear box (0x82BC4670..0x82BC46D8).
+    Vector3 velLocal(Dot(vel, mL.xAxis), Dot(vel, mL.yAxis), Dot(vel, mL.zAxis));
+    Vector3 dispLocal(Dot(disp, mL.xAxis), Dot(disp, mL.yAxis), Dot(disp, mL.zAxis));
+    Vector3 linMin = (velLocal - limits.GetLinearVelocityLimit()) * dt;
+    Vector3 linMax = (velLocal + limits.GetLinearVelocityLimit()) * dt;
+    Vector3 boxMin = dispLocal - limits.GetPositionLimit();
+    Vector3 boxMax = dispLocal + limits.GetPositionLimit();
+    Vector3 linLo  = Max(boxMin, Min(linMin, boxMax));
+    Vector3 linHi  = Min(boxMax, Max(linMax, boxMin));
 
-    // =================================================================================
-    // BLOCK 3 -- 0x82BC4700..0x82BC49DC   switch (mSwingf)  -- 5 arms.
-    // BLOCK 4 -- 0x82BC49E0..0x82BC4AC0   switch (mTwistf)  -- 3 arms.
-    //            [X360 all 15 paths] VERIFIED; 8 of them cross-read on BurnoutPR.
-    //
-    // ⭐ THE THREE ANGULAR LANES ARE NAMED BY THE DATA. Block 5 assembles the angular velocity
-    // limit as (mVtwist, mVswing, mVswing) -- X360 `lfs 0x20/0x24(r28)` into three stack
-    // slots, BurnoutPR an `unpcklps` chain over [ecx+20h]/[ecx+24h].
-    // ⇒ lane x = TWIST, lanes y and z = the two SWING rows.
-    // =================================================================================
-    V3 lvAxisT, lvAxisS1, lvAxisS2;
-    // 0x82BC460C..4614 replaces XYZ of the relative quaternion local only.
-    V3 lvAngLoRaw(lRelative);
-    lvAngLoRaw.mV.v[0] = -FLT_MAX;
-    lvAngLoRaw.mV.v[1] = -FLT_MAX;
-    lvAngLoRaw.mV.v[2] = -FLT_MAX;
-    // 0x82BC46DC..46EC replaces XYZ of the qB local, preserving its W.
-    V3 lvAngHiRaw(__lvx(&lqB, 0));
-    lvAngHiRaw.mV.v[0] = FLT_MAX;
-    lvAngHiRaw.mV.v[1] = FLT_MAX;
-    lvAngHiRaw.mV.v[2] = FLT_MAX;
+    // The angular rows: lane x is the twist, y and z are the two swing axes.
+    Vector3 axisT, axis1, axis2;
+    Vector3 angLo(-rw::math::fpu::MAX_FLOAT, -rw::math::fpu::MAX_FLOAT, -rw::math::fpu::MAX_FLOAT);
+    Vector3 angHi(rw::math::fpu::MAX_FLOAT, rw::math::fpu::MAX_FLOAT, rw::math::fpu::MAX_FLOAT);
 
-    SwingType leSwing = lrLim.GetSwingType();
-
-    // SWING_CONE degenerates to SWING_FREE when the two reference axes are (near) parallel:
-    // X360 compares M_Rel(0,0) against flt_821817E0 and branches straight into the FREE arm.
-    if (leSwing == SWING_CONE && lM_Rel.xAxis.mV.v[0] >= KF_CONE_DEGENERATE)
-        leSwing = SWING_FREE;
-
-    switch (leSwing)
+    switch (limits.GetSwingType())
     {
-    case SWING_LOCKED:                                   // loc_82BC4978
-        lvAngLoRaw.mV.v[1] = lvAngHiRaw.mV.v[1] = KF_ANGLE * lRQD.RowW(1u);
-        lvAngLoRaw.mV.v[2] = lvAngHiRaw.mV.v[2] = KF_ANGLE * lRQD.RowW(2u);
-        lvAxisS1 = V3(__lvx(&lRQD.mData[4], 0));
-        lvAxisS2 = V3(__lvx(&lRQD.mData[8], 0));
+    case SWING_LOCKED:
+        angLo.SetY(2.0f * w1);
+        angHi.SetY(2.0f * w1);
+        axis1 = Vector3(__lvx(&rqd.mData[4], 0));
+        angLo.SetZ(2.0f * w2);
+        angHi.SetZ(2.0f * w2);
+        axis2 = Vector3(__lvx(&rqd.mData[8], 0));
         break;
 
-    case SWING_CONE:                                     // loc_82BC4884
+    case SWING_HINGE:
+        axis1 = mB.yAxis;
+        if (limits.GetTwistType() == TWIST_LOCKED)
         {
-            const f32 lfS2 = lM_Rel.yAxis.mV.v[0] * lM_Rel.yAxis.mV.v[0] + lM_Rel.zAxis.mV.v[0] * lM_Rel.zAxis.mV.v[0];
-            const f32 lfR  = 1.0f / Sqrt(lfS2);
-            lvAxisS1 = Scale(Cross(lM_A.xAxis, lM_B.xAxis), lfR);
-            lvAxisS2 = Cross(lvAxisS1, lM_A.xAxis);
-            // A ONE-SIDED lower bound: the cone only limits how far apart the axes may open.
-            lvAngLoRaw.mV.v[1] = (lrLim.GetSwingLimit() - lM_Rel.xAxis.mV.v[0]) * lfR;
-        }
-        break;
-
-    case SWING_HINGE:                                    // loc_82BC47B4
-    case SWING_AXLE:
-        // ⚠️ BOTH arms load swing axis 1 = M_B row 1 BEFORE their twist sub-switch (X360 lines
-        // 279-280 for AXLE, 310-311 for HINGE) -- easy to miss, and a missing axis would
-        // silently null a constraint row.
-        lvAxisS1 = lM_B.yAxis;
-        if (lrLim.GetTwistType() == TWIST_LOCKED)
-        {
-            lvAngLoRaw.mV.v[2] = lvAngHiRaw.mV.v[2] = KF_ANGLE * lRQD.RowW(2u);
-            lvAxisS2 = V3(__lvx(&lRQD.mData[8], 0));
+            angLo.SetZ(2.0f * w2);
+            angHi.SetZ(2.0f * w2);
+            axis2 = Vector3(__lvx(&rqd.mData[8], 0));
         }
         else
         {
-            // X360 negates with `vspltisw -1` + `vslw` (a 0x80000000 sign mask) + `vxor`;
-            // BurnoutPR with `xorps xmm3,xmm3` + `subps`. Both are a unary minus.
-            lvAngLoRaw.mV.v[2] = lvAngHiRaw.mV.v[2] = -lM_Rel.yAxis.mV.v[0];
-            lvAxisS2 = Cross(lM_A.xAxis, lM_B.yAxis);
+            angLo.SetZ(-mRel.yAxis.GetX());
+            angHi.SetZ(-mRel.yAxis.GetX());
+            axis2 = Cross(mA.xAxis, mB.yAxis);
         }
-        if (lrLim.GetSwingType() == SWING_HINGE)         // loc_82BC483C
+        // The sign of the denominator turns the inequality round (0x82BC483C..0x82BC4880).
+        if (mRel.zAxis.GetX().GetFloat() != 0.0f)
         {
-            const f32 lfD = lM_Rel.zAxis.mV.v[0];
-            if (lfD != 0.0f)                             // the `fcmpu` guard vs 0.0f
+            f32 bound = (limits.GetSwingLimit() - mRel.xAxis.GetX().GetFloat()) / mRel.zAxis.GetX().GetFloat();
+            if (mRel.zAxis.GetX().GetFloat() < 0.0f)
             {
-                const f32 lfV = (lrLim.GetSwingLimit() - lM_Rel.xAxis.mV.v[0]) / lfD;
-                // The SIGN OF THE DENOMINATOR flips the inequality direction.
-                if (lfD >= 0.0f) lvAngLoRaw.mV.v[1] = lfV;
-                else             lvAngHiRaw.mV.v[1] = lfV;
+                angHi.SetY(bound);
+            }
+            else
+            {
+                angLo.SetY(bound);
             }
         }
         break;
 
-    case SWING_FREE:                                     // loc_82BC4894
-    default:
-        lvAxisS1 = lM_B.yAxis;
-        lvAxisS2 = lM_B.zAxis;
-        break;                                           // bounds stay -+FLT_MAX
-    }
-
-    switch (lrLim.GetTwistType())                        // loc_82BC49E0
-    {
-    case TWIST_LOCKED:                                   // loc_82BC4A90
-        lvAngLoRaw.mV.v[0] = lvAngHiRaw.mV.v[0] = KF_ANGLE * lRQD.RowW(0u);
-        lvAxisT = V3(__lvx(&lRQD.mData[0], 0));
+    case SWING_AXLE:
+        axis1 = mB.yAxis;
+        if (limits.GetTwistType() == TWIST_LOCKED)
+        {
+            angLo.SetZ(2.0f * w2);
+            angHi.SetZ(2.0f * w2);
+            axis2 = Vector3(__lvx(&rqd.mData[8], 0));
+        }
+        else
+        {
+            angLo.SetZ(-mRel.yAxis.GetX());
+            angHi.SetZ(-mRel.yAxis.GetX());
+            axis2 = Cross(mA.xAxis, mB.yAxis);
+        }
         break;
 
-    case TWIST_ARC:                                      // loc_82BC49F8
-        lvAxisT = lM_A.xAxis;
+    case SWING_CONE:
+        if (mRel.xAxis.GetX().GetFloat() < KF_CONE_DEGENERATE)
         {
-            const f32 lfD = lM_Rel.yAxis.mV.v[2] - lM_Rel.zAxis.mV.v[1];
-            if (lfD != 0.0f)
+            f32 recipSine = 1.0f / Sqrt(mRel.yAxis.GetX() * mRel.yAxis.GetX() + mRel.zAxis.GetX() * mRel.zAxis.GetX()).GetFloat();
+            axis1 = Cross(mA.xAxis, mB.xAxis) * VecFloat(recipSine);
+            angLo.SetY((limits.GetSwingLimit() - mRel.xAxis.GetX().GetFloat()) * recipSine);
+            axis2 = Cross(axis1, mA.xAxis);
+            break;
+        }
+        // parallel axes: the swing is free
+
+    default:
+        axis1 = mB.yAxis;
+        axis2 = mB.zAxis;
+        break;
+    }
+
+    switch (limits.GetTwistType())
+    {
+    case TWIST_LOCKED:
+        angLo.SetX(2.0f * w0);
+        angHi.SetX(2.0f * w0);
+        axisT = Vector3(__lvx(&rqd.mData[0], 0));
+        break;
+
+    case TWIST_ARC:
+        {
+            axisT = mA.xAxis;
+            f32 sine   = VecFloat(mRel.yAxis.GetZ().GetFloat() - mRel.zAxis.GetY().GetFloat());
+            f32 cosine = VecFloat(mRel.yAxis.GetY().GetFloat() + mRel.zAxis.GetZ().GetFloat());
+            if (sine != 0.0f)
             {
-                const f32 lfV = ((lM_Rel.xAxis.mV.v[0] + 1.0f) * lrLim.GetTwistLimit()
-                                 - (lM_Rel.yAxis.mV.v[1] + lM_Rel.zAxis.mV.v[2])) / lfD;
-                if (lfD >= 0.0f) lvAngLoRaw.mV.v[0] = lfV;
-                else             lvAngHiRaw.mV.v[0] = lfV;
+                f32 bound = ((mRel.xAxis.GetX().GetFloat() + 1.0f) * limits.GetTwistLimit() - cosine) / sine;
+                if (sine < 0.0f)
+                {
+                    angHi.SetX(bound);
+                }
+                else
+                {
+                    angLo.SetX(bound);
+                }
             }
         }
         break;
 
-    case TWIST_FREE:
     default:
-        lvAxisT = lM_B.xAxis;
+        axisT = mB.xAxis;
         break;
     }
 
-    // =================================================================================
-    // BLOCK 5 -- 0x82BC4AC4..0x82BC4B30   ANGULAR PROJECTION + THE SAME CLAMP SHAPE.
-    //            [X360 0x82BC4FB0..0x82BC5014] == [BPR 0x7E6A18..0x7E6A82]  VERIFIED both.
-    //
-    // ⭐ ONE FORMULA, TWO HALVES: this is literally the prismatic box of block 2 again, with
-    // (lo, hi) = (raw + w.h, raw + w.h) instead of (disp - P, disp + P).
-    // =================================================================================
-    const M33 lAngFrame(lvAxisT, lvAxisS1, lvAxisS2);
-    const __vector4 angularVelocity = __vsubfp(__lvx(&lrB.mOmega, 0), __lvx(&lrA.mOmega, 0));
-    const __vector4 angularAccel = __vsubfp(__lvx(&lrB.mTorque, 0), __lvx(&lrA.mTorque, 0));
-    const V3  lvRelOmega(__vmaddfp(angularAccel, timestep, angularVelocity));
-    const V3  lvLocalOmega = Project(lAngFrame, lvRelOmega);
-    const V3  lvVAng = Xyz(lrLim.GetAngularVelocityLimit());   // (mVtwist, mVswing, mVswing)
+    // The angular box, the linear one's shape (0x82BC4AC4..0x82BC4B30, 0x82BC4FB0..0x82BC5008).
+    Vector3 omega = (LoadVector3(bodyB.mOmega) - LoadVector3(bodyA.mOmega)) + (LoadVector3(bodyB.mTorque) - LoadVector3(bodyA.mTorque)) * dt;
+    Vector3 omegaLocal(Dot(axisT, omega), Dot(axis1, omega), Dot(axis2, omega));
+    Vector3 coneMin = angLo + omegaLocal * dt;
+    Vector3 coneMax = angHi + omegaLocal * dt;
+    Vector3 angMin  = (omegaLocal - limits.GetAngularVelocityLimit()) * dt;
+    Vector3 angMax  = (omegaLocal + limits.GetAngularVelocityLimit()) * dt;
+    angLo = Max(coneMin, Min(angMin, coneMax));
+    angHi = Min(coneMax, Max(angMax, coneMin));
 
-    const V3 lvAngLoPred = Add(lvAngLoRaw, Scale(lvLocalOmega, lfH));
-    const V3 lvAngHiPred = Add(lvAngHiRaw, Scale(lvLocalOmega, lfH));
-    const V3 lvAngLo = Max3(lvAngLoPred, Min3(Scale(Sub(lvLocalOmega, lvVAng), lfH), lvAngHiPred));
-    const V3 lvAngHi = Min3(lvAngHiPred, Max3(Scale(Add(lvLocalOmega, lvVAng), lfH), lvAngLoPred));
+    const __vector4 yzx = __lvx(Swizzle_YZXW, 0);
+    const __vector4 zxy = __lvx(Swizzle_ZXYW, 0);
+    const __vector4 armA = rA.mV;
+    const __vector4 armB = rB.mV;
+    __vector4 rAyzx = __vperm(armA, armA, yzx);
+    __vector4 rAzxy = __vperm(armA, armA, zxy);
+    __vector4 rByzx = __vperm(armB, armB, yzx);
+    __vector4 rBzxy = __vperm(armB, armB, zxy);
+    const __vector4 lin0 = mL.xAxis.mV;
+    const __vector4 lin1 = mL.yAxis.mV;
+    const __vector4 lin2 = mL.zAxis.mV;
+    const __vector4 angT = axisT.mV;
+    const __vector4 ang1 = axis1.mV;
+    const __vector4 ang2 = axis2.mV;
+    const __vector4 linMinV = linLo.mV;
+    const __vector4 linMaxV = linHi.mV;
+    const __vector4 angMinV = angLo.mV;
+    const __vector4 angMaxV = angHi.mV;
 
-    // =================================================================================
-    // BLOCK 6 -- 0x82BC4B34..0x82BC4EBC   RECORD HEAD + PER-BODY M^-1 J^T.
-    // =================================================================================
-    // ⭐ The joint builder zeroes the ENTIRE 384-byte record first (three `dcbz128` at +0x00 /
-    // +0x80 / +0x100); the drive builder does not. That is what covers the lanes neither
-    // builder writes before the subsequent packed stores.
-    for (u32 luRow = 0u; luRow < 24u; ++luRow)
-    {
-        mRows[luRow].mV.v[0] = 0.0f; mRows[luRow].mV.v[1] = 0.0f;
-        mRows[luRow].mV.v[2] = 0.0f; mRows[luRow].mV.v[3] = 0.0f;
-    }
-    mRows[0].mV.u[3] = 0u; mRows[1].mV.u[3] = 0u; mRows[4].mV.u[3] = 0u; mRows[12].mV.u[3] = 0;
+    __dcbz128(0x000, this);
+    __dcbz128(0x080, this);
+    __dcbz128(0x100, this);
+    __dcbt(0, &bodyA);
+    __dcbt(0, &bodyB);
 
-    // Branchless ACTIVE test on the console: `vspltw(mIsplt,3) & 4 == 4` -> a `vcmpequw` lane
-    // mask, then `vsel(0, mIfull, mask)` / `vsel(0, mIsplt, mask)`. Zeroing mIfull also zeroes
-    // its w lane (the inverse mass), so one operation gives both "infinite mass" and "zero
-    // inverse inertia".
-    const bool lbActiveA = (lrA.mState & ACTIVE_BODY) != 0;
-    const bool lbActiveB = (lrB.mState & ACTIVE_BODY) != 0;
-    const f32  lfInvMassA = lbActiveA ? lrA.mInvm : 0.0f;
-    const f32  lfInvMassB = lbActiveB ? lrB.mInvm : 0.0f;
-    const M33  lInvIA = lbActiveA ? UnpackInverseInertia(V4(__lvx(&lrA.mIfull, 0)), V4(__lvx(&lrA.mIsplt, 0))) : ZeroMatrix33();
-    const M33  lInvIB = lbActiveB ? UnpackInverseInertia(V4(__lvx(&lrB.mIfull, 0)), V4(__lvx(&lrB.mIsplt, 0))) : ZeroMatrix33();
+    // A body that is not active has no inverse mass and no inverse inertia (0x82BC4B54..0x82BC4BF4).
+    const __vector4 zero = __vspltisb(0);
+    const __vector4 four = __vspltisw(4);
+    const __vector4 xyz  = __lvx(Select_1110, 0);
 
-    // Slots 0 and 1: the anchor arms with the reaction-force ids in their w lanes. The console
-    // builds them with `vsel(mCom, r, tbl@0x82181660)` = (r.xyz, mCom.w) and RigidBody+0x1C
-    // is mId -- so rA pairs with A's id, which is an independent corroboration of rA/rB.
-    mRows[0].mV.v[0] = lvRA.mV.v[0]; mRows[0].mV.v[1] = lvRA.mV.v[1]; mRows[0].mV.v[2] = lvRA.mV.v[2];   // +0x00
-    mRows[0].mV.u[3] = lrA.mId;                                                  // +0x0C
-    mRows[1].mV.v[0] = lvRB.mV.v[0]; mRows[1].mV.v[1] = lvRB.mV.v[1]; mRows[1].mV.v[2] = lvRB.mV.v[2];   // +0x10
-    mRows[1].mV.u[3] = lrB.mId;                                                  // +0x1C
-    // +0x20 and +0x30 are stored as an explicit zero vector (already zeroed above).
+    __vector4 fullA  = __lvx(&bodyA.mIfull, 0);
+    __vector4 spltA  = __lvx(&bodyA.mIsplt, 0);
+    __vector4 fullB  = __lvx(&bodyB.mIfull, 0);
+    __vector4 spltB  = __lvx(&bodyB.mIsplt, 0);
+    __vector4 maskA  = __vcmpequw(__vand(__vspltw(spltA, 3), four), four);
+    __vector4 maskB  = __vcmpequw(__vand(__vspltw(spltB, 3), four), four);
+    fullA = __vsel(zero, fullA, maskA);
+    spltA = __vsel(zero, spltA, maskA);
+    fullB = __vsel(zero, fullB, maskB);
+    spltB = __vsel(zero, spltB, maskB);
 
-    // The three linear constraint axes are the rows of M_L; the angular ones are the triple
-    // the two switches selected.
-    V3  lavCrossA[3], lavCrossB[3], lavAngA[3], lavAngB[3];
-    __vector4 lMassTermsL[3], lMassTermsA[3];
-    for (u32 luI = 0u; luI < 3u; ++luI)
-    {
-        const V3 lvLinAxis = Row(lM_L, luI);
-        const V3 lvAngAxis = Row(lAngFrame, luI);
+    mRows[0].mV = __vsel(__lvx(&bodyA.mCom, 0), armA, xyz);
+    mRows[1].mV = __vsel(__lvx(&bodyB.mCom, 0), armB, xyz);
+    mRows[2].mV = zero;
+    mRows[3].mV = zero;
 
-        const V3 lvCA = Cross(lvRA, lvLinAxis);
-        const V3 lvCB = Cross(lvRB, lvLinAxis);
-        lavCrossA[luI] = Transform(lInvIA, lvCA);
-        lavCrossB[luI] = Transform(lInvIB, lvCB);
-        lavAngA[luI]   = Transform(lInvIA, lvAngAxis);
-        lavAngB[luI]   = Transform(lInvIB, lvAngAxis);
+    __vector4 upA = __vperm(fullA, spltA, __lvx(Swizzle_Y0Y1Z1W0, 0));
+    __vector4 atA = __vperm(fullA, spltA, __lvx(Swizzle_Z0Z1X1W0, 0));
+    __vector4 upB = __vperm(fullB, spltB, __lvx(Swizzle_Y0Y1Z1W0, 0));
+    __vector4 atB = __vperm(fullB, spltB, __lvx(Swizzle_Z0Z1X1W0, 0));
 
-        // 0x82BC4E48..4EC0 keeps each component until the packed transpose.
-        const __vector4 aLinear = __vmaddfp(lvCA.mV, lavCrossA[luI].mV, __vspltisw(0));
-        lMassTermsL[luI] = __vmaddfp(lvCB.mV, lavCrossB[luI].mV, aLinear);
-        const __vector4 angInertia = __vaddfp(lavAngA[luI].mV, lavAngB[luI].mV);
-        lMassTermsA[luI] = __vmaddfp(lvAngAxis.mV, angInertia, __vspltisw(0));
-    }
+    // The arms crossed with the linear axes (0x82BC4BD0..0x82BC4CB4).
+    __vector4 lin0yzx = __vperm(lin0, lin0, yzx);
+    __vector4 lin0zxy = __vperm(lin0, lin0, zxy);
+    __vector4 lin1yzx = __vperm(lin1, lin1, yzx);
+    __vector4 lin1zxy = __vperm(lin1, lin1, zxy);
+    __vector4 lin2yzx = __vperm(lin2, lin2, yzx);
+    __vector4 lin2zxy = __vperm(lin2, lin2, zxy);
+    __vector4 crossA0 = __vnmsubfp(rAzxy, lin0yzx, __vmaddfp(rAyzx, lin0zxy, zero));
+    __vector4 crossA1 = __vnmsubfp(rAzxy, lin1yzx, __vmaddfp(rAyzx, lin1zxy, zero));
+    __vector4 crossA2 = __vnmsubfp(rAzxy, lin2yzx, __vmaddfp(rAyzx, lin2zxy, zero));
+    __vector4 crossB0 = __vnmsubfp(rBzxy, lin0yzx, __vmaddfp(rByzx, lin0zxy, zero));
+    __vector4 crossB1 = __vnmsubfp(rBzxy, lin1yzx, __vmaddfp(rByzx, lin1zxy, zero));
+    __vector4 crossB2 = __vnmsubfp(rBzxy, lin2yzx, __vmaddfp(rByzx, lin2zxy, zero));
 
-    // ⭐ THE RECORD IS THREE IDENTICAL 0x40-BYTE GROUPS, base 0xC0 + 0x40*i:
-    //     +0x00 : ( L_i                 , [i=0: &joint | i=1: A.mInvm | i=2: B.mInvm] )
-    //     +0x10 : ( I_A^-1 . (rA x L_i) , (I_B^-1 . angAxis_i).x )
-    //     +0x20 : ( I_A^-1 . angAxis_i  , (I_B^-1 . angAxis_i).y )
-    //     +0x30 : ( I_B^-1 . (rB x L_i) , (I_B^-1 . angAxis_i).z )
-    // = 3 linear axes + 12 M^-1 J^T products (nine in xyz, three spread over the w lanes),
-    // six per body. ⚠️ The w spread carries I_**B**^-1 . angAxis_i in group i, NOT I_A^-1.
-    // The Xbox One build confirms the SET (its body-A group is exactly
-    // cross(rA,L0..L2) + angAxis0..2 through I_A^-1) but PACKS IT DIFFERENTLY -- two groups of
-    // five at stride 0x50, w-spreading I_A^-1.angAxis0 inside A's own group. Same twelve,
-    // different placement. The placement here is X360's.
-    for (u32 luI = 0u; luI < 3u; ++luI)
-    {
-        const u32 luBase = 12u + luI * 4u;      // rows 12, 16, 20 -> +0xC0 / +0x100 / +0x140
-        const V3  lvLinAxis = Row(lM_L, luI);
+    // Each through the inverse inertia of its body, and the angular axes through both.
+    __vector4 linA0 = TransformRows(crossA0, fullA, upA, atA, zero);
+    __vector4 linA1 = TransformRows(crossA1, fullA, upA, atA, zero);
+    __vector4 linA2 = TransformRows(crossA2, fullA, upA, atA, zero);
+    __vector4 linB0 = TransformRows(crossB0, fullB, upB, atB, zero);
+    __vector4 linB1 = TransformRows(crossB1, fullB, upB, atB, zero);
+    __vector4 linB2 = TransformRows(crossB2, fullB, upB, atB, zero);
+    __vector4 angA0 = TransformRows(angT, fullA, upA, atA, zero);
+    __vector4 angA1 = TransformRows(ang1, fullA, upA, atA, zero);
+    __vector4 angA2 = TransformRows(ang2, fullA, upA, atA, zero);
+    __vector4 angB0 = TransformRows(angT, fullB, upB, atB, zero);
+    __vector4 angB1 = TransformRows(ang1, fullB, upB, atB, zero);
+    __vector4 angB2 = TransformRows(ang2, fullB, upB, atB, zero);
 
-        mRows[luBase + 0u].mV.v[0] = lvLinAxis.mV.v[0];
-        mRows[luBase + 0u].mV.v[1] = lvLinAxis.mV.v[1];
-        mRows[luBase + 0u].mV.v[2] = lvLinAxis.mV.v[2];
+    // The three groups; the products of B's angular axes fill the last lanes (0x82BC4DD0..0x82BC4F30).
+    const __vector4 withX = __lvx(Combine_X0Y0Z0X1, 0);
+    const __vector4 withY = __lvx(Combine_X0Y0Z0Y1, 0);
+    const __vector4 withZ = __lvx(Combine_X0Y0Z0Z1, 0);
+    mRows[12].mV = lin0;
+    mRows[13].mV = __vperm(linA0, angB0, withX);
+    mRows[14].mV = __vperm(angA0, angB0, withY);
+    mRows[15].mV = __vperm(linB0, angB0, withZ);
+    mRows[16].mV = __vsel(fullA, lin1, xyz);
+    mRows[17].mV = __vperm(linA1, angB1, withX);
+    mRows[18].mV = __vperm(angA1, angB1, withY);
+    mRows[19].mV = __vperm(linB1, angB1, withZ);
+    mRows[20].mV = __vsel(fullB, lin2, xyz);
+    mRows[21].mV = __vperm(linA2, angB2, withX);
+    mRows[22].mV = __vperm(angA2, angB2, withY);
+    mRows[23].mV = __vperm(linB2, angB2, withZ);
+    // reinterpret_cast: the joint's address is the word at 0xCC (ARTIST 0x82BC502C stw r27)
+    mRows[12].mV.u[3] = reinterpret_cast<u32>(&joint);
 
-        mRows[luBase + 1u].mV.v[0] = lavCrossA[luI].mV.v[0];
-        mRows[luBase + 1u].mV.v[1] = lavCrossA[luI].mV.v[1];
-        mRows[luBase + 1u].mV.v[2] = lavCrossA[luI].mV.v[2];
-        mRows[luBase + 1u].mV.v[3] = lavAngB[luI].mV.v[0];
+    // The six effective masses, summed over the transposed products (0x82BC4E48..0x82BC4FA8). The estimates are not refined, and
+    // the angular one is halved: its rows are derivatives of half angles.
+    __vector4 mass0 = __vmaddfp(crossB0, linB0, __vmaddfp(crossA0, linA0, zero));
+    __vector4 mass1 = __vmaddfp(crossB1, linB1, __vmaddfp(crossA1, linA1, zero));
+    __vector4 mass2 = __vmaddfp(crossB2, linB2, __vmaddfp(crossA2, linA2, zero));
+    __vector4 inertia0 = __vmaddfp(__vaddfp(angA0, angB0), angT, zero);
+    __vector4 inertia1 = __vmaddfp(__vaddfp(angA1, angB1), ang1, zero);
+    __vector4 inertia2 = __vmaddfp(__vaddfp(angA2, angB2), ang2, zero);
 
-        mRows[luBase + 2u].mV.v[0] = lavAngA[luI].mV.v[0];
-        mRows[luBase + 2u].mV.v[1] = lavAngA[luI].mV.v[1];
-        mRows[luBase + 2u].mV.v[2] = lavAngA[luI].mV.v[2];
-        mRows[luBase + 2u].mV.v[3] = lavAngB[luI].mV.v[1];
+    const __vector4 rowX = __lvx(Permute_0X0Y1X1Y, 0);
+    const __vector4 rowY = __lvx(Swizzle_Z0W0Y1X1, 0);
+    const __vector4 rowZ = __lvx(Swizzle_X0Y0Z1X1, 0);
+    __vector4 massHigh = __vmrghw(mass0, mass1);
+    __vector4 massLow  = __vmrglw(mass0, mass1);
+    __vector4 inertiaHigh = __vmrghw(inertia0, inertia1);
+    __vector4 inertiaLow  = __vmrglw(inertia0, inertia1);
+    __vector4 invMass = __vaddfp(__vspltw(fullA, 3), __vspltw(fullB, 3));
+    __vector4 linSum = __vaddfp(__vaddfp(__vperm(massLow, mass2, rowZ), __vperm(massHigh, mass2, rowY)),
+                                __vaddfp(__vperm(massHigh, mass2, rowX), invMass));
+    __vector4 angSum = __vaddfp(__vperm(inertiaLow, inertia2, rowZ),
+                                __vaddfp(__vperm(inertiaHigh, inertia2, rowX), __vperm(inertiaHigh, inertia2, rowY)));
+    __vector4 linScale = __vrefp(linSum);
+    __vector4 angScale = __vmaddfp(__vrefp(angSum), __lvx(OneHalf, 0), zero);
 
-        mRows[luBase + 3u].mV.v[0] = lavCrossB[luI].mV.v[0];
-        mRows[luBase + 3u].mV.v[1] = lavCrossB[luI].mV.v[1];
-        mRows[luBase + 3u].mV.v[2] = lavCrossB[luI].mV.v[2];
-        mRows[luBase + 3u].mV.v[3] = lavAngB[luI].mV.v[2];
-    }
-    mRows[12].mV.u[3] = reinterpret_cast<u32>(const_cast<Joint*>(&lrJoint));   // +0xCC  `stw r27,0xCC(r31)`
-    mRows[16].mV.v[3] = lfInvMassA;                     // +0x10C
-    mRows[20].mV.v[3] = lfInvMassB;                     // +0x14C
+    // The transposed axes, scaled, with the bounds in the last lanes (0x82BC4FCC..0x82BC5078).
+    __vector4 linHigh = __vmrghw(lin0, lin1);
+    __vector4 linLow  = __vmrglw(lin0, lin1);
+    __vector4 angHigh = __vmrghw(angT, ang1);
+    __vector4 angLow  = __vmrglw(angT, ang1);
+    __vector4 linX = __vmaddfp(__vperm(linHigh, lin2, rowX), linScale, zero);
+    __vector4 linY = __vmaddfp(__vperm(linHigh, lin2, rowY), linScale, zero);
+    __vector4 linZ = __vmaddfp(__vperm(linLow, lin2, rowZ), linScale, zero);
+    __vector4 angX = __vmaddfp(__vperm(angHigh, ang2, rowX), angScale, zero);
+    __vector4 angY = __vmaddfp(__vperm(angHigh, ang2, rowY), angScale, zero);
+    __vector4 angZ = __vmaddfp(__vperm(angLow, ang2, rowZ), angScale, zero);
+    __vector4 linLower = __vmaddfp(linMinV, linScale, zero);
+    __vector4 linUpper = __vmaddfp(linMaxV, linScale, zero);
+    __vector4 angLower = __vmaddfp(angMinV, angScale, zero);
+    __vector4 angUpper = __vmaddfp(angMaxV, angScale, zero);
 
-    // =================================================================================
-    // BLOCK 7 -- 0x82BC4EC0..0x82BC5088   TAIL.
-    // =================================================================================
-    // A `vmrghw`/`vmrglw` 4x4 transpose feeds the two accumulated effective masses, each
-    // inverted once with `vrefp`. ⚠️ THE ANGULAR RECIPROCAL IS THEN HALVED (X360 line 834
-    // multiplies by [flt_821815B0+0x210], which reads 0.5f x4 out of the image). Dropping that
-    // factor would double every angular impulse.
-    // The linear sum ADDS the two inverse masses; the angular sum has no mass term, which is
-    // correct for a pure rotational row.
-    // The controls below are the image bytes at 0x821816C0..0x82181750.
-    // The fourth lane is deliberately carried through the same merges and
-    // permutations: +0x5C is a full-vector store on ARTIST.
-    static const CGS_ALIGN(16) u32 kYZ[4] = {0x08090A0B, 0x0C0D0E0F, 0x14151617, 0x10111213};
-    static const CGS_ALIGN(16) u32 kZX[4] = {0x00010203, 0x04050607, 0x18191A1B, 0x10111213};
-    static const CGS_ALIGN(16) u32 kXY[4] = {0x00010203, 0x04050607, 0x10111213, 0x14151617};
-    static const CGS_ALIGN(16) u32 kInsertX[4] = {0x00010203, 0x04050607, 0x08090A0B, 0x10111213};
-    static const CGS_ALIGN(16) u32 kInsertY[4] = {0x00010203, 0x04050607, 0x08090A0B, 0x14151617};
-    static const CGS_ALIGN(16) u32 kInsertZ[4] = {0x00010203, 0x04050607, 0x08090A0B, 0x18191A1B};
-    const __vector4 yz = __lvx(kYZ, 0), zx = __lvx(kZX, 0), xy = __lvx(kXY, 0);
-    const __vector4 zero = __vspltisw(0);
-    const __vector4 lin01h = __vmrghw(lMassTermsL[0], lMassTermsL[1]);
-    const __vector4 lin01l = __vmrglw(lMassTermsL[0], lMassTermsL[1]);
-    const __vector4 ang01h = __vmrghw(lMassTermsA[0], lMassTermsA[1]);
-    const __vector4 ang01l = __vmrglw(lMassTermsA[0], lMassTermsA[1]);
-    const __vector4 linX = __vperm(lin01h, lMassTermsL[2], xy);
-    const __vector4 linY = __vperm(lin01h, lMassTermsL[2], yz);
-    const __vector4 linZ = __vperm(lin01l, lMassTermsL[2], zx);
-    const __vector4 angX = __vperm(ang01h, lMassTermsA[2], xy);
-    const __vector4 angY = __vperm(ang01h, lMassTermsA[2], yz);
-    const __vector4 angZ = __vperm(ang01l, lMassTermsA[2], zx);
-    const __vector4 massA = __vspltw(__lvx(&lrA.mIfull, 0), 3);
-    const __vector4 massB = __vspltw(__lvx(&lrB.mIfull, 0), 3);
-    const __vector4 activeA = __vcmpequw(__vand(__vspltw(__lvx(&lrA.mIsplt, 0), 3), __vspltisw(4)), __vspltisw(4));
-    const __vector4 activeB = __vcmpequw(__vand(__vspltw(__lvx(&lrB.mIsplt, 0), 3), __vspltisw(4)), __vspltisw(4));
-    const __vector4 invMassSum = __vaddfp(__vsel(zero, massA, activeA), __vsel(zero, massB, activeB));
-    const __vector4 massLin = __vaddfp(__vaddfp(linZ, linY), __vaddfp(linX, invMassSum));
-    const __vector4 massAng = __vaddfp(angZ, __vaddfp(angX, angY));
-    const __vector4 invLin = __vrefp(massLin); // 0x82BC4FA4: no Newton refinement
-    const __vector4 half = __vcfsx(__vspltisw(1), 1);
-    const __vector4 invAng = __vmaddfp(__vrefp(massAng), half, zero); // 4FC8, 4FEC
-
-    const __vector4 l01h = __vmrghw(lM_L.xAxis.mV, lM_L.yAxis.mV);
-    const __vector4 l01l = __vmrglw(lM_L.xAxis.mV, lM_L.yAxis.mV);
-    const __vector4 a01h = __vmrghw(lvAxisT.mV, lvAxisS1.mV);
-    const __vector4 a01l = __vmrglw(lvAxisT.mV, lvAxisS1.mV);
-    const __vector4 linearX = __vmaddfp(__vperm(l01h, lM_L.zAxis.mV, xy), invLin, zero);
-    const __vector4 linearY = __vmaddfp(__vperm(l01h, lM_L.zAxis.mV, yz), invLin, zero);
-    const __vector4 linearZ = __vmaddfp(__vperm(l01l, lM_L.zAxis.mV, zx), invLin, zero);
-    const __vector4 angularX = __vmaddfp(__vperm(a01h, lvAxisS2.mV, xy), invAng, zero);
-    const __vector4 angularY = __vmaddfp(__vperm(a01h, lvAxisS2.mV, yz), invAng, zero);
-    const __vector4 angularZ = __vmaddfp(__vperm(a01l, lvAxisS2.mV, zx), invAng, zero);
-    const __vector4 angularLo = __vmaddfp(lvAngLo.mV, invAng, zero);
-    const __vector4 angularHi = __vmaddfp(lvAngHi.mV, invAng, zero);
-    const __vector4 linearLo = __vmaddfp(lvLinLo.mV, invLin, zero);
-    const __vector4 linearHi = __vmaddfp(lvLinHi.mV, invLin, zero);
-    mRows[4].mV = linearX;
-    mRows[5].mV = angularX;
-    mRows[6].mV = __vperm(linearY, angularLo, __lvx(kInsertX, 0));
-    mRows[7].mV = __vperm(angularY, angularLo, __lvx(kInsertY, 0));
-    mRows[8].mV = __vperm(linearZ, angularHi, __lvx(kInsertX, 0));
-    mRows[9].mV = __vperm(angularZ, angularHi, __lvx(kInsertY, 0));
-    mRows[10].mV = __vperm(linearLo, angularLo, __lvx(kInsertZ, 0));
-    mRows[11].mV = __vperm(linearHi, angularHi, __lvx(kInsertZ, 0));
-
-    mRows[4].mV.u[3] = lrJoint.m_spy;   // +0x4C  `lwz r9,0x1C(r27)` / `stw r9,0x4C(r31)`
-    // +0x5C is the fourth lane of angularX from the packed store above.
+    mRows[4].mV  = linX;
+    mRows[5].mV  = angX;
+    mRows[6].mV  = __vperm(linY, angLower, withX);
+    mRows[7].mV  = __vperm(angY, angLower, withY);
+    mRows[8].mV  = __vperm(linZ, angUpper, withX);
+    mRows[9].mV  = __vperm(angZ, angUpper, withY);
+    mRows[10].mV = __vperm(linLower, angLower, withZ);
+    mRows[11].mV = __vperm(linUpper, angUpper, withZ);
+    mRows[4].mV.u[3] = joint.m_spy;
 }
 
 } // namespace physics
