@@ -585,6 +585,15 @@ void BrnGameModule::BridgeWorldToEffects_Dispatch(
 
 namespace BrnGame
 {
+    // DWARF BrnGameModule.h:709: the scene manager's answers go back to the director. Expanded in DoUpdate_Director
+    // (ARTIST 0x823E90C4..0x823E90D4).
+    void BrnGameModule::BridgeWorldToDirectorPostSceneQueries(
+        const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneOutputBuffer,
+        BrnDirector::DirectorIO::SceneQueryInputBuffer* lpDirectorSceneQueryInputBuffer)
+    {
+        lpDirectorSceneQueryInputBuffer->GetResultsQueue()->Append(*lpSceneOutputBuffer->GetResultsQueue());
+    }
+
     // GameBridgeWorldToX.cpp. Carry the world's per-frame resource requests (the
     // streamer's bundle loads) and its AttribSys vault requests into the GameData input.
     void BrnGameModule::BridgeWorldToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,

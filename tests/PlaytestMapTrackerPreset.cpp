@@ -135,8 +135,8 @@ int main() {
     game.ProcessGameEventsLandmarkRouteRequestBringUp(&requests,&dispatched);
     Check(dispatched.records.size()==2&&game.routeCalls==1,"actual dispatcher15/85 sender and existing84 preserved");
     BrnGui::GuiEventPrepareForModeStart prepare{};
-    prepare.mu8CheckpointCount=2;prepare.mau16CheckpointLandmark[0]=13;prepare.mau16CheckpointLandmark[1]=27;
-    prepare.maiCheckpointDistrict[0]=4;prepare.maiCheckpointDistrict[1]=5;
+    prepare.mu8CheckpointCount=2;prepare.miLandmarkIndices[0]=BrnGameState::LandmarkIndex(13);prepare.miLandmarkIndices[1]=BrnGameState::LandmarkIndex(27);
+    prepare.meDistricts[0]=static_cast<BrnWorld::EDistrict>(4);prepare.meDistricts[1]=static_cast<BrnWorld::EDistrict>(5);
     cache.RecEvent(reinterpret_cast<const CgsModule::Event*>(&prepare),93);
     Check(cache.tracked==std::vector<u16>({13,27}),"93 offline tracker gets original wire landmarks");
     Check(cache.maCheckpointLandmarks[0]==13&&cache.maCheckpointLandmarks[15]==0,"93 checkpoint table copy and original remainder fill");

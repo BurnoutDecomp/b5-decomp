@@ -66,6 +66,14 @@ namespace
     // dword_82F24138: the first (and only permitted) Massive-allocating thread.
     EA::Thread::ThreadId gsMassiveAllocThreadId = MassiveUnsetThreadId();
 
+    // The strings the client is started with: five pointers in .data, 0x82F24124..0x82F24137, in front of the thread id
+    // (their names are not attested).
+    static const char* gpcMassiveSkuName           = "burnout_5_x360_na";
+    static const char* gpcMassiveSkuVersion        = "1.0";
+    static const char* gpcMassiveThirdPartyID      = "Shawn";
+    static const char* gpcMassiveThirdPartyService = "None";
+    static const char* gpcMassiveLogCategory       = "Massive Application";
+
     // XUserGetSigninState == 2 -> the profile is signed in to Xbox LIVE.
     const int KI_XUSER_SIGNIN_LIVE = 2;
 
@@ -157,12 +165,17 @@ namespace BrnMassive
 
             case 3:
             {
-                MassiveAdClient3::SMassiveClientInit lInit = {};
-                lInit.mpcSkuName                = "burnout_5_x360_na";
-                lInit.mpcSkuVersion             = "1.0";
+                MassiveAdClient3::SMassiveClientInit lInit;
+                memset(&lInit, 0, sizeof(lInit));
+                lInit.mpcSkuName                = gpcMassiveSkuName;
+                lInit.mpcSkuVersion             = gpcMassiveSkuVersion;
+                lInit.mpPublicKey               = 0;
+                lInit.mnFlags                   = 0;
+                lInit.mnField10                 = 0;
+                lInit.mnField14                 = 0;
+                lInit.mpcThirdPartyID           = gpcMassiveThirdPartyID;
+                lInit.mpcThirdPartyService      = gpcMassiveThirdPartyService;
                 lInit.mnImpressionFlushInterval = KU_MASSIVE_IMPRESSION_FLUSH_INTERVAL_MS;
-                lInit.mpcThirdPartyID           = "Shawn";
-                lInit.mpcThirdPartyService      = "None";
 
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                     *CgsDev::Log::gpDebugPrint << "[Massive] Initialising\n";
@@ -174,7 +187,7 @@ namespace BrnMassive
 
                 MassiveAdClient3::CMassiveClientCore::Instance();
                 MassiveAdClient3::CMassiveClientCore::Log(
-                    KI_MASSIVE_LOG_LEVEL, "Massive Application", "Successfully Initialized");
+                    KI_MASSIVE_LOG_LEVEL, gpcMassiveLogCategory, "Successfully Initialized");
                 MassiveAdClient3::CMassiveClientCore::Instance();
                 MassiveAdClient3::CMassiveClientCore::EnterZone("TEST1");
 

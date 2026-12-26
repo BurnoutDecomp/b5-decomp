@@ -3411,8 +3411,8 @@ public:
     BrnGameState::GameStateModuleIO::EGameModeType meGameModeType; // +0x0C  GameModeParams::GetGameModeType() (DWARF h:251)
     u32   muEventJunctionID;               // +0x10  GameModeParams::muEventJunctionID
     u32   muJunctionID;                    // +0x14  GameModeParams::muJunctionID
-    u16   mau16CheckpointLandmark[16];     // +0x18  CheckpointData[i]+0x00
-    s32   maiCheckpointDistrict[16];       // +0x38  CheckpointData[i]+0x04
+    BrnGameState::LandmarkIndex miLandmarkIndices[16]; // +0x18  CheckpointData[i]+0x00 (DWARF h:258)
+    BrnWorld::EDistrict meDistricts[16];   // +0x38  CheckpointData[i]+0x04 (DWARF h:259)
     f32   mfNeedForBronze;                 // +0x78  GameModeParams+0x60
     f32   mfNeedForSilver;                 // +0x7C  GameModeParams+0x64
     f32   mfNeedForGold;                   // +0x80  GameModeParams+0x68
@@ -3431,8 +3431,8 @@ public:
 CGS_STATIC_ASSERT((sizeof(GuiEventPrepareForModeStart) == 152),
               "X360 AddGuiEvent size 152 (id 93) @0x823D27D0");
 CGS_STATIC_ASSERT((offsetof(GuiEventPrepareForModeStart, meGameModeType)          == 0x0C &&
-              offsetof(GuiEventPrepareForModeStart, mau16CheckpointLandmark) == 0x18 &&
-              offsetof(GuiEventPrepareForModeStart, maiCheckpointDistrict)   == 0x38 &&
+              offsetof(GuiEventPrepareForModeStart, miLandmarkIndices) == 0x18 &&
+              offsetof(GuiEventPrepareForModeStart, meDistricts)   == 0x38 &&
               offsetof(GuiEventPrepareForModeStart, mfModeTimeLimit)         == 0x84 &&
               offsetof(GuiEventPrepareForModeStart, mu8CheckpointCount)      == 0x8C &&
               offsetof(GuiEventPrepareForModeStart, mbIsOnline)              == 0x90),

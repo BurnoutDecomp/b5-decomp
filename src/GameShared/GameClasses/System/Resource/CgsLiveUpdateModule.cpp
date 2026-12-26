@@ -197,7 +197,7 @@ namespace CgsResource
         }
 
         // Publish whether a live-update is still in flight (miUpdateState != 0).
-        const u8 lbInProgress = (miUpdateState != 0) ? 1u : 0u;
+        const bool lbInProgress = miUpdateState != 0;
         lpBuffer->SetStatus(&lbInProgress);
 
         lpBuffer->UnlockForWrite();

@@ -79,6 +79,8 @@ namespace CgsDev
         // Release leaves the section.
         static DebugManager* ThreadSafeAquire();
         static void          ThreadSafeRelease(DebugManager* lpManager);
+        void LockForRendering();
+        void UnlockForRendering();
 
         // Non-locking singleton read (X360: the raw DebugManager::mpInstance load). The render pass
         // already holds the debug section, so it reads mpInstance directly rather than re-entering
@@ -204,6 +206,17 @@ namespace CgsDev
     // Header-inline (asserts on CgsDebugManager.h:343 / :353; ARTIST out-of-line copies 0x821F1E50 and
     // 0x821F1EB8): assert the singleton, enter the lock, hand the singleton back; Release leaves the
     // lock first, then asserts the released pointer is the live singleton.
+    // CgsDebugManager.h:359 / :365, expanded in BrnGameModule::DebugManagerRender (ARTIST 0x823BCD48..0x823BCD54, 0x823BCF14).
+    inline void DebugManager::LockForRendering()
+    {
+        mMutex.Enter();
+    }
+
+    inline void DebugManager::UnlockForRendering()
+    {
+        mMutex.Leave();
+    }
+
     inline DebugManager* DebugManager::ThreadSafeAquire()
     {
         CGS_ASSERT_AT(mpInstance, "mpInstance", CGS_ARTIST_CGSDEBUGMANAGER_H_FILE, 343);

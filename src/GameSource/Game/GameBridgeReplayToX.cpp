@@ -18,6 +18,7 @@
 // StatusInterface at +0x00, event id 524) -- nothing fabricated.
 // ============================================================================
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeReplayToX.cpp"
+#include "GameSource/Resource/BrnGameDataModuleIO.h"
 #include "GameSource/Game/BrnGameModule.hpp"
 #include "GameSource/Game/GameBridgeReplayToX.h"
 
@@ -62,6 +63,13 @@ namespace BrnGame
         // the GUI input buffer's large (32768) inbound queue
         // (VariableEventQueue<32768,16>::Append<4096,16>).
         lpGuiInput->GetGuiEvents()->AppendGuiQueue(*lpReplayOutput->GetGuiEventQueue());
+    }
+
+    // DWARF BrnGameModule.h:625. ARTIST holds no standalone copy: DoUpdate expands it (0x823F1F3C..0x823F1F48).
+    void BrnGameModule::BridgeReplayToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                               const BrnReplays::ReplayIO::OutputBuffer_PreSim* lpReplayOutput)
+    {
+        lpGDMInput->AppendRequestInterface(lpReplayOutput->GetGameDataRequestInterface());
     }
 }
 

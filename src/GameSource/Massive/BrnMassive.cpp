@@ -135,16 +135,27 @@ void BrnMassive::Update()
 
         for (s32 liIE = 0; liIE < KI_NUM_IMPRESSION_EVENTS; ++liIE)
         {
-            if (liIE < mnNumActiveSubscribers)
+            if (liIE >= mnNumActiveSubscribers)
             {
-                const BrnMassiveSubscriber* lpSubscriber = mapSubscribers[liIE];
-                if (lpSubscriber->miState == 2)
+                if (!lbDownloadBlocked && !IsSafeToDownload())
+                {
+                    lbDownloadBlocked = true;
+                    maiSubscriberDebugState[liIE] = E_DEBUGSTATE_BLOCKED;
+                }
+                else
+                {
+                    maiSubscriberDebugState[liIE] = E_DEBUGSTATE_NOT_CREATED;
+                }
+            }
+            else
+            {
+                if (mapSubscribers[liIE]->miState == 2)
                 {
                     maiSubscriberDebugState[liIE] = E_DEBUGSTATE_SKIPPED;
                 }
-                else if (lpSubscriber->miState == 3 || lpSubscriber->miState == 2)
+                else if (mapSubscribers[liIE]->IsDownloadFinished())
                 {
-                    if (lpSubscriber->mImpression.mbInView)
+                    if (mapSubscribers[liIE]->mImpression.mbInView)
                     {
                         maiSubscriberDebugState[liIE] = E_DEBUGSTATE_IN_VIEW;
                         if (!mbIsPaused)
@@ -162,25 +173,15 @@ void BrnMassive::Update()
                     maiSubscriberDebugState[liIE] = E_DEBUGSTATE_PENDING;
                 }
             }
-            else if (lbDownloadBlocked || IsSafeToDownload())
-            {
-                maiSubscriberDebugState[liIE] = E_DEBUGSTATE_NOT_CREATED;
-            }
-            else
-            {
-                lbDownloadBlocked = true;
-                maiSubscriberDebugState[liIE] = E_DEBUGSTATE_BLOCKED;
-            }
         }
 
-        const u32 luDebugSubscriber = static_cast<u32>(mDebugComponent.miDebugSubscriber);
-        if (luDebugSubscriber > static_cast<u32>(KI_MAX_SUBSCRIBERS - 1))
+        if (static_cast<u32>(mDebugComponent.miDebugSubscriber) <= KI_MAX_SUBSCRIBERS - 1)
         {
-            mDebugComponent.mpDebugSubscriber = 0;
+            mDebugComponent.mpDebugSubscriber = mapSubscribers[mDebugComponent.miDebugSubscriber];
         }
         else
         {
-            mDebugComponent.mpDebugSubscriber = mapSubscribers[luDebugSubscriber];
+            mDebugComponent.mpDebugSubscriber = 0;
         }
         mDebugComponent.mbPaused = mbIsPaused;
     }
@@ -228,18 +229,6 @@ BrnMassiveSubscriber* BrnMassive::CreateSubscriber(s32 liIE, void* lpTextureData
 }
 
 // ---------------------------------------------------------------------------
-// GetSubscriberAtIndex: the active subscriber at liIndex.
-// ---------------------------------------------------------------------------
-BrnMassiveSubscriber* BrnMassive::GetSubscriberAtIndex(s32 liIndex)
-{
-    CGS_ASSERT(mnNumActiveSubscribers <= KI_MAX_SUBSCRIBERS,
-               "mnNumActiveSubsribers <= kMAXSUBSCRIBERS");
-    CGS_ASSERT(liIndex < mnNumActiveSubscribers, "No Valid Subscriber at Index");
-
-    return mapSubscribers[liIndex];
-}
-
-// ---------------------------------------------------------------------------
 // GetSubscriberWithIE: the active subscriber reporting impression event liIE, or null.
 // ---------------------------------------------------------------------------
 BrnMassiveSubscriber* BrnMassive::GetSubscriberWithIE(s32 liIE)
@@ -249,30 +238,6 @@ BrnMassiveSubscriber* BrnMassive::GetSubscriberWithIE(s32 liIE)
         if (mapSubscribers[liSlot]->miIE == liIE)
         {
             return mapSubscribers[liSlot];
-        }
-    }
-    return 0;
-}
-
-// ---------------------------------------------------------------------------
-// GetSubscriberDataAtIndex: the lookup-table item tagged with luRenderableIndex, resolving
-// and caching its subscriber on first use; null when the table has no such item.
-// ---------------------------------------------------------------------------
-MassiveLookupTableItem* BrnMassive::GetSubscriberDataAtIndex(u8 luRenderableIndex)
-{
-    const u32 luNumItems = mpLookupTable->GetNumItems();
-    MassiveLookupTableItem* lpItems = mpLookupTable->GetItems();
-
-    for (u32 luItem = 0; luItem < luNumItems; ++luItem)
-    {
-        MassiveLookupTableItem* lpItem = &lpItems[luItem];
-        if (lpItem->muRenderableIndex == luRenderableIndex)
-        {
-            if (lpItem->mpSubscriber == 0)
-            {
-                lpItem->mpSubscriber = GetSubscriberWithIE(lpItem->miIEIndex);
-            }
-            return lpItem;
         }
     }
     return 0;

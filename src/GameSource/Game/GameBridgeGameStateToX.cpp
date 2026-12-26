@@ -1149,8 +1149,8 @@ namespace BrnGame
                     CGS_ASSERT_STREAM_AT(lpParams->GetCheckpointCount() <= 16, "Exceded landmark count", CGS_ARTIST_FILE, 1313);
                     for (liLandmark = 0; liLandmark < lpParams->GetCheckpointCount(); liLandmark++)
                     {
-                        lPrepareModeStart.mau16CheckpointLandmark[liLandmark] = lpParams->GetCheckpointData(liLandmark)->GetLandmarkIndex();
-                        lPrepareModeStart.maiCheckpointDistrict[liLandmark] = lpParams->GetCheckpointData(liLandmark)->GetDistrict();
+                        lPrepareModeStart.miLandmarkIndices[liLandmark] = lpParams->GetCheckpointData(liLandmark)->GetLandmarkIndex();
+                        lPrepareModeStart.meDistricts[liLandmark] = static_cast<BrnWorld::EDistrict>(lpParams->GetCheckpointData(liLandmark)->GetDistrict());
                     }
 
                     mGuiModule.AddGuiEvent(lPrepareModeStart, lpGuiInput);

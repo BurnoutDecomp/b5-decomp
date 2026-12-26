@@ -63,7 +63,7 @@ namespace GameDataIO
     // the assert. Returns &mbLiveUpdateStatus (this+8; asm `addi r3,r28,8`; IDA return type
     // unsigned __int8*). X360 symbol GetLive[UpdateStatus]; the PS3 DWARF drifts this slot into
     // FileSystemStatusInterface (h:189) -- we follow the X360 asm/symbol.
-    u8* OutputBuffer::GetLiveUpdateStatus()
+    bool* OutputBuffer::GetLiveUpdateStatus()
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
             "Not locked for reading\n",
@@ -71,7 +71,7 @@ namespace GameDataIO
         return &mbLiveUpdateStatus;
     }
 
-    const u8* OutputBuffer::GetLiveUpdateStatus() const
+    const bool* OutputBuffer::GetLiveUpdateStatus() const
     {
         CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
         return &mbLiveUpdateStatus;

@@ -3,6 +3,8 @@
 
 #include "types.hpp"
 #include "GameSource/Massive/BrnMassiveDebugComponent.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "SharedClasses/Massive/MassiveLookupTable.h"
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3Subscriber.h"   // XMassiveAdClientSubscriber (base of BrnMassiveSubscriber)
 
@@ -26,6 +28,8 @@
 //   +0x930  mDebugComponent            BrnMassiveDebugComponent (60 bytes)
 //   +0x96C  maiSubscriberDebugState[9] per-IE debug state codes filled by Update
 // ---------------------------------------------------------------------------
+
+#define CGS_ARTIST_BRNMASSIVE_H_FILE "..\\..\\..\\GameSource\\Massive/BrnMassive.h"
 
 namespace BrnMassive
 {
@@ -54,6 +58,19 @@ namespace BrnMassive
         // (a larger screen size, or the previous one has been reported by Tick).
         void SetImpressionData(bool lbInView, f32 lfAngle, u32 luScreenSize,
                                u16 luScreenWidth, u16 luScreenHeight);
+
+        // Two small accessors ARTIST only shows expanded; no build keeps their names. The first gives the 0/1 value
+        // BrnMassive::Update tests at 0x823C1478..0x823C149C, the second the whole-record copies DrawSubscriber makes before
+        // each field it prints (0x823C16F0, 0x823C1750, 0x823C17B4).
+        bool IsDownloadFinished() const
+        {
+            if (miState == 3 || miState == 2)
+            {
+                return true;
+            }
+            return false;
+        }
+        MassiveAdClient3::MAD_Impression GetImpression() const { return mImpression; }
 
         MassiveAdClient3::MAD_Impression mImpression; // +0x58
 
@@ -90,8 +107,37 @@ namespace BrnMassive
         // Construct a pooled subscriber for impression event liIE.
         BrnMassiveSubscriber* CreateSubscriber(s32 liIE, void* lpTextureData, u32 luExpectedSize);
 
-        BrnMassiveSubscriber*   GetSubscriberAtIndex(s32 liIndex);
-        MassiveLookupTableItem* GetSubscriberDataAtIndex(u8 luRenderableIndex);
+        // Header bodies: the asserts of GetSubscriberAtIndex 0x822A3E08 name this file, and ARTIST emits both in the world
+        // entity unit that calls them.
+        BrnMassiveSubscriber* GetSubscriberAtIndex(s32 liIndex)
+        {
+            CGS_ASSERT_AT(mnNumActiveSubscribers <= KI_MAX_SUBSCRIBERS, "mnNumActiveSubsribers <= kMAXSUBSCRIBERS",
+                          CGS_ARTIST_BRNMASSIVE_H_FILE, 175);
+            CGS_ASSERT_STREAM_AT(liIndex < mnNumActiveSubscribers, "No Valid Subscriber at Index" << liIndex << "\n",
+                                 CGS_ARTIST_BRNMASSIVE_H_FILE, 176);
+            return mapSubscribers[liIndex];
+        }
+
+        // 0x822A3F08: the lookup table's item for this renderable, its subscriber resolved on first use; null when it has none.
+        MassiveLookupTableItem* GetSubscriberDataAtIndex(u8 luRenderableIndex)
+        {
+            const u32 luNumItems = mpLookupTable->GetNumItems();
+            MassiveLookupTableItem* lpItems = mpLookupTable->GetItems();
+            for (u32 luItem = 0; luItem < luNumItems; ++luItem)
+            {
+                if (lpItems[luItem].muRenderableIndex == luRenderableIndex)
+                {
+                    MassiveLookupTableItem* lpItem = &lpItems[luItem];
+                    if (lpItem->mpSubscriber == 0)
+                    {
+                        lpItem->mpSubscriber = GetSubscriberWithIE(lpItem->miIEIndex);
+                    }
+                    return lpItem;
+                }
+            }
+            return 0;
+        }
+
         BrnMassiveSubscriber*   GetSubscriberWithIE(s32 liIE);
         bool                    IsSafeToDownload() { return mbSafeToDownload || mbIsPaused; }   // 0x822A3FA8
         void                    SetIsPaused(bool lbPaused);

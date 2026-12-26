@@ -851,7 +851,8 @@ void MainGameFlowStateInitialLoadingScreen::Update()
         meLoadingScreenStage = E_LOADINGSTAGE_JUICE;
     case E_LOADINGSTAGE_MASSIVE:
         meLoadingScreenStage = E_LOADINGSTAGE_MASSIVE;
-        gpBurnoutGame->GetSoftRebootData()->mbEngineModulesLoaded = true;
+        if (!gpBurnoutGame->GetSoftRebootData()->MarkEngineModulesLoaded())
+            break;
     case E_LOADINGSTAGE_REPLAYS:
         meLoadingScreenStage = E_LOADINGSTAGE_REPLAYS;
         if (!LoadReplayModule(lpGDMInput, lpGDMOutput))

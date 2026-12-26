@@ -760,14 +760,14 @@ namespace BrnGame
         mbStopStepping = false;
         mbTakeScreenShots = false;
         mbForceShutdown = false;
-        mau64DebugFpsFrameStamps[0] = 0;
-        mau64DebugFpsFrameStamps[1] = 0;
-        mau64DebugFpsFrameStamps[2] = 0;
-        mu8DebugFpsFrameStampIndex = 0;
-        mfDebugFpsAccumulator = 0.0f;
-        mfDebugFpsAverage = 0.0f;
-        mfDebugFpsSampleCount = 0.0f;
-        mu64DebugFpsAverageWindowStamp = 0;
+        mau64DebugFramerateLastThreeTimestamps[0] = 0;
+        mau64DebugFramerateLastThreeTimestamps[1] = 0;
+        mau64DebugFramerateLastThreeTimestamps[2] = 0;
+        mu8DebugFramerateCurrentTimestamp = 0;
+        mfDebugFramerateAccumulatedOverLastMinute = 0.0f;
+        mfDebugFramerateAverageOverLastMinute = 0.0f;
+        mfDebugFramerateNumRendersInLastMinute = 0.0f;
+        mu64DebugFramerateTimestampAtLastMinute = 0;
         mpUpdateInputBufferStack = 0;
         mpUpdateOutputBufferStack = 0;
         mpResourceInputBufferStack = 0;
@@ -1536,7 +1536,10 @@ namespace BrnGame
     // every TimerStatus::GetCurrentTimeStep() reads 0, and the whole camera-behaviour middle
     // advances by `speed * 0` per frame.
     //
-    void BrnGameModule::BridgeTimers(BrnDirector::DirectorIO::InputBuffer* lpDirectorInput)
+    void BrnGameModule::BridgeTimers(BrnDirector::DirectorIO::InputBuffer* lpDirectorInput,
+                                     BrnNetwork::BrnNetworkModuleIO::PreSimulationInputBuffer* lpNetworkInput,
+                                     BrnGameState::GameStateModuleIO::PreWorldInputBuffer* lpGameStateInput,
+                                     BrnWorldIO::UpdateInputBuffer* lpWorldInput)
     {
         mTimerRequestInterface.Clear();
 
@@ -1890,9 +1893,14 @@ namespace BrnGame
             BridgeControllerToDirector(lpDirectorInputBuffer, lpInputModuleOutputBuffer);
             BridgeWorldToDirector(lpDirectorInputBuffer, lpWorldOutputBuffer);
             BridgeGameStateToDirector(lpDirectorInputBuffer, lpGameStateOutputBuffer);
-            // ARTIST 0x823E8F00..0x823E8F2C copies the flag byte itself (no `!= 0` normalisation) when neither
-            // test stops it, and stores zero otherwise: a conditional copy, not an `&&` chain.
-            lpDirectorInputBuffer->SetSimPaused(((lUpdateSet & 0x100) == 0 && !mbOnline) ? mbSimPaused : false);
+            if ((lUpdateSet & 0x100) != 0 || mbOnline)
+            {
+                lpDirectorInputBuffer->SetSimPaused(false);
+            }
+            else
+            {
+                lpDirectorInputBuffer->SetSimPaused(mbSimPaused);
+            }
             if (mDirectorBridgeSerialiser.IsRecording())
                 mDirectorBridgeSerialiser.Write();
             CgsModule::UnlockBuffersForIO(lpDirectorInputBuffer, lpInputModuleOutputBuffer, lpGameStateOutputBuffer,
@@ -1904,11 +1912,9 @@ namespace BrnGame
                 mDirectorModule.PreSceneQueryUpdate(lpInputBufferStack, lpOutputBufferStack,
                     lpDirectorInputBuffer, lpDirectorOutputBuffer, lpDirectorSceneQueryOutputBuffer, lUpdateSet);
                 CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_Director_Bridge);
-                CgsSceneManager::SceneManagerIO::InputBuffer_Query* const lpQuery = lpSceneInputBuffer_Query;
-                const BrnDirector::DirectorIO::SceneQueryOutputBuffer* const lpOutput = lpDirectorSceneQueryOutputBuffer;
-                CgsModule::LockBuffersForIO(lpQuery, lpOutput);
-                lpQuery->GetSceneQueryInterface()->Append(*lpOutput->GetSceneQueryInterface());
-                CgsModule::UnlockBuffersForIO(lpQuery, lpOutput);
+                CgsModule::LockBuffersForIO(lpSceneInputBuffer_Query, lpDirectorSceneQueryOutputBuffer);
+                BridgeDirectorToWorldPreSceneQueries(lpDirectorSceneQueryOutputBuffer, lpSceneInputBuffer_Query);
+                CgsModule::UnlockBuffersForIO(lpSceneInputBuffer_Query, lpDirectorSceneQueryOutputBuffer);
                 CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_Director_Bridge);
             }
             {
@@ -1919,11 +1925,9 @@ namespace BrnGame
                     lpSceneInputBuffer_Query, lpExternalSceneQueryOutputBuffer, lUpdateSet);
                 CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_Director_SQ);
                 CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_Director_Bridge);
-                BrnDirector::DirectorIO::SceneQueryInputBuffer* const lpInput = lpDirectorSceneQueryInputBuffer;
-                const CgsSceneManager::SceneManagerIO::OutputBuffer* const lpResults = lpExternalSceneQueryOutputBuffer;
-                CgsModule::LockBuffersForIO(lpInput, lpResults);
-                lpInput->GetResultsQueue()->Append(*lpResults->GetResultsQueue());
-                CgsModule::UnlockBuffersForIO(lpInput, lpResults);
+                CgsModule::LockBuffersForIO(lpDirectorSceneQueryInputBuffer, lpExternalSceneQueryOutputBuffer);
+                BridgeWorldToDirectorPostSceneQueries(lpExternalSceneQueryOutputBuffer, lpDirectorSceneQueryInputBuffer);
+                CgsModule::UnlockBuffersForIO(lpDirectorSceneQueryInputBuffer, lpExternalSceneQueryOutputBuffer);
                 CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_Director_Bridge);
             }
             {
@@ -1977,7 +1981,7 @@ namespace BrnGame
         CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutput,
         CgsGui::ModelIO::OutputBuffer* lpModelOutput,
         BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutput,
-        BrnSound::Module::Io::RootOutputBuffer* /*lpSoundOutput*/,
+        BrnEffects::EffectsIO::OutputBuffer* /*lpEffectsOutputBuffer*/,
         BrnResource::GameDataIO::InputBuffer* lpResourceInput,
         const BrnResource::GameDataIO::OutputBuffer* lpResourceOutput,
         BrnUpdateSet lUpdateSet, u32 luStartPressedPort)
@@ -2064,37 +2068,28 @@ namespace BrnGame
         mFrameRateTypeRequestInterface.Clear();
     }
 
-    // ARTIST 823F0AF8 repeats this exact diagnostic after each module leg.
-    // Keep the original source site numbers even though the expression is shared.
-    static __forceinline void CheckUpdateMemory(u32& lruAvailableMemory, s32 liLine)
-    {
-        const u32 luNow = BrnResource::GetAvailableMemory();
-        if (lruAvailableMemory != luNow)
-        {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
-                *CgsDev::Log::gpDebugPrint << "[" << liLine << ":"
-                    << "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/BrnGameModule.cpp"
-                    << "] Available memory changed from " << lruAvailableMemory
-                    << " to " << luNow << "\n";
-            lruAvailableMemory = luNow;
-            if (BrnResource::Allocators::mbAssertOnMemoryChange)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("Memory check failed",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, liLine));
-                CgsDev::Assert::EndAssert();
-            }
+    // DWARF gives DoUpdate one `uint32_t luNewAvailableMemory` per check, each on the line of its check (BrnGameModule.cpp:2006
+    // to :2302), so the check is a macro. ARTIST 0x823F0E74..0x823F0F40 is the first of them.
+    #define BRN_CHECK_AVAILABLE_MEMORY(liLine)                                                                              \
+        {                                                                                                                   \
+            u32 luNewAvailableMemory = BrnResource::GetAvailableMemory();                                                   \
+            if (luMemory != luNewAvailableMemory)                                                                           \
+            {                                                                                                               \
+                if (CgsDev::Message::gxMessageFilterFlags & 1)                                                              \
+                    *CgsDev::Log::gpDebugPrint << "[" << liLine << ":" << CGS_ARTIST_FILE                                   \
+                        << "] Available memory changed from " << luMemory << " to " << luNewAvailableMemory << "\n";        \
+                luMemory = luNewAvailableMemory;                                                                            \
+                CGS_ASSERT_AT(!BrnResource::Allocators::mbAssertOnMemoryChange, "Memory check failed", CGS_ARTIST_FILE, liLine); \
+            }                                                                                                               \
         }
-    }
 
-    // ARTIST 823F0AF8. These ten local buffers live for exactly one simulation
-    // step. The five static GUI/Director buffers belong to GameMain instead.
+    // ARTIST 823F0AF8. The ten IOHelpers live for one simulation step.
     void BrnGameModule::DoUpdate()
     {
         u32 luMemory = BrnResource::GetAvailableMemory();
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_Director);
-        CgsSystem::GetSystemTimerBaseTime();
-        const BrnUpdateSet lInitialUpdateSet = ConstructUpdateSetFromFsm();
+        u64 luDebugUpdateStartTime = CgsSystem::GetSystemTimerBaseTime();
+        BrnUpdateSet lUpdateSet = ConstructUpdateSetFromFsm();
         CgsModule::IOHelper<CgsInput::InputIO::OutputBuffer> lpInputModuleOutputBuffer(mpUpdateInputBufferStack, "Input");
         CgsModule::IOHelper<BrnNetwork::BrnNetworkModuleIO::OutputBuffer> lpNetworkOutputBuffer(mpUpdateOutputBufferStack, "Network");
         CgsModule::IOHelper<BrnGameState::GameStateModuleIO::OutputBuffer> lpGameStateOutputBuffer(mpUpdateOutputBufferStack, "GameState");
@@ -2104,133 +2099,109 @@ namespace BrnGame
         CgsModule::IOHelper<BrnReplays::ReplayIO::OutputBuffer_PreSim> lpReplayPreSimOutputBuffer(mpUpdateOutputBufferStack, "ReplaysPreSim");
         CgsModule::IOHelper<BrnReplays::ReplayIO::OutputBuffer_PostSim> lpReplayPostSimOutputBuffer(mpUpdateOutputBufferStack, "ReplaysPostSim");
         CgsModule::IOHelper<BrnEffects::EffectsIO::OutputBuffer> lpEffectsOutputBuffer(mpUpdateOutputBufferStack, "Effects");
-        CgsModule::IOHelper<BrnSound::Module::Io::RootPreUpdateOutputBuffer> lpSoundPreUpdateOutputBuffer(mpUpdateOutputBufferStack, "SoundPreUpdate");
-        CgsInput::InputIO::OutputBuffer* const lpInputOutput = lpInputModuleOutputBuffer;
-        BrnNetwork::BrnNetworkModuleIO::OutputBuffer* const lpNetworkOutput = lpNetworkOutputBuffer;
-        BrnGameState::GameStateModuleIO::OutputBuffer* const lpGameStateOutput = lpGameStateOutputBuffer;
-        BrnWorldIO::UpdateOutputBuffer* const lpWorldOutput = lpWorldOutputBuffer;
-        BrnDirector::DirectorIO::InputBuffer* const lpDirectorInput = lpDirectorInputBuffer;
-        BrnSound::Module::Io::RootOutputBuffer* const lpSoundOutput = lpSoundOutputBuffer;
-        BrnReplays::ReplayIO::OutputBuffer_PreSim* const lpReplayPreOutput = lpReplayPreSimOutputBuffer;
-        BrnReplays::ReplayIO::OutputBuffer_PostSim* const lpReplayPostOutput = lpReplayPostSimOutputBuffer;
-        BrnEffects::EffectsIO::OutputBuffer* const lpEffectsOutput = lpEffectsOutputBuffer;
-        BrnSound::Module::Io::RootPreUpdateOutputBuffer* const lpSoundPreOutput = lpSoundPreUpdateOutputBuffer;
-        BrnResource::GameDataIO::InputBuffer* const lpGDMInput = mpGameDataModuleInputBuffer;
-        const BrnResource::GameDataIO::OutputBuffer* const lpGDMOutput = mpGameDataModuleOutputBuffer;
-        BridgeTimers(lpDirectorInput);
+        CgsModule::IOHelper<BrnSound::Module::Io::RootPreUpdateOutputBuffer> lpSoundPreUpdateOutputBuffer(mpUpdateOutputBufferStack, "SoundRootPreUpdateOutput");
+        BrnResource::GameDataIO::InputBuffer* lpGDMInput = mpGameDataModuleInputBuffer;
+        const BrnResource::GameDataIO::OutputBuffer* lpGDMOutput = mpGameDataModuleOutputBuffer;
+        BridgeTimers(lpDirectorInputBuffer, 0, 0, 0);
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_Director);
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_DebugManager);
         lpGDMOutput->LockForRead();
-        const bool lbLiveUpdateInProgress = *lpGDMOutput->GetLiveUpdateStatus();
+        bool lbLiveUpdateInProgress = *lpGDMOutput->GetLiveUpdateStatus();
         lpGDMOutput->UnlockForRead();
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_DebugManager);
-        if (!mpReusableLoadingScreenAllocator)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("mpReusableLoadingScreenAllocator",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 2008));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(mpReusableLoadingScreenAllocator, "mpReusableLoadingScreenAllocator", CGS_ARTIST_FILE, 2008);
         mpReusableLoadingScreenAllocator->FreeAll();
-        CheckUpdateMemory(luMemory, 2013);
-        const u32 liStartPressedPort = DoUpdate_InputPreWorld(mpUpdateInputBufferStack,
-            mpUpdateOutputBufferStack, lpInputOutput);
-        CheckUpdateMemory(luMemory, 2021);
+        BRN_CHECK_AVAILABLE_MEMORY(2013)
+        u32 liStartPressedPort = DoUpdate_InputPreWorld(mpUpdateInputBufferStack,
+            mpUpdateOutputBufferStack, lpInputModuleOutputBuffer);
+        BRN_CHECK_AVAILABLE_MEMORY(2021)
         DoUpdate_NetworkPreSim(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-            lpInputOutput, lpNetworkOutput, lInitialUpdateSet);
-        CheckUpdateMemory(luMemory, 2033);
+            lpInputModuleOutputBuffer, lpNetworkOutputBuffer, lUpdateSet);
+        BRN_CHECK_AVAILABLE_MEMORY(2033)
         DoUpdate_GameStatePreWorld(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-            lpInputOutput, lpNetworkOutput, lpGameStateOutput, lInitialUpdateSet);
-        CheckUpdateMemory(luMemory, 2048);
+            lpInputModuleOutputBuffer, lpNetworkOutputBuffer, lpGameStateOutputBuffer, lUpdateSet);
+        BRN_CHECK_AVAILABLE_MEMORY(2048)
         DoUpdate_ReplaysPreSim(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-            lpGameStateOutput, lpReplayPreOutput, lInitialUpdateSet);
-        CheckUpdateMemory(luMemory, 2059);
+            lpGameStateOutputBuffer, lpReplayPreSimOutputBuffer, lUpdateSet);
+        BRN_CHECK_AVAILABLE_MEMORY(2059)
         DoUpdate_GuiPreWorld(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
             mpGuiOutputBuffer, mpGuiModelOutputBuffer, lpGDMInput);
-        CheckUpdateMemory(luMemory, 2070);
-        DoPreUpdate_Sound(mpUpdateOutputBufferStack, lpSoundPreOutput, mpGuiInputBuffer);
-        CheckUpdateMemory(luMemory, 2079);
-        CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_GameState_Bridge);
-        const BrnUpdateSet lUpdateSet = ConstructUpdateSet(lpGameStateOutput,
-            lpNetworkOutput, lpInputOutput, mpGuiModelOutputBuffer, lpReplayPreOutput);
-        CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_GameState_Bridge);
-        CheckUpdateMemory(luMemory, 2094);
-        DoUpdate_World(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpInputOutput,
-            lpNetworkOutput, lpGameStateOutput, mpGuiOutputBuffer, lpReplayPreOutput,
-            lpSoundPreOutput, lpWorldOutput, lUpdateSet);
-        CheckUpdateMemory(luMemory, 2112);
+        BRN_CHECK_AVAILABLE_MEMORY(2070)
+        DoPreUpdate_Sound(mpUpdateOutputBufferStack, lpSoundPreUpdateOutputBuffer, mpGuiInputBuffer);
+        BRN_CHECK_AVAILABLE_MEMORY(2079)
+        CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_GameState);
+        lUpdateSet = ConstructUpdateSet(lpGameStateOutputBuffer,
+            lpNetworkOutputBuffer, lpInputModuleOutputBuffer, mpGuiModelOutputBuffer, lpReplayPreSimOutputBuffer);
+        CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_GameState);
+        BRN_CHECK_AVAILABLE_MEMORY(2094)
+        DoUpdate_World(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpInputModuleOutputBuffer,
+            lpNetworkOutputBuffer, lpGameStateOutputBuffer, mpGuiOutputBuffer, lpReplayPreSimOutputBuffer,
+            lpSoundPreUpdateOutputBuffer, lpWorldOutputBuffer, lUpdateSet);
+        BRN_CHECK_AVAILABLE_MEMORY(2112)
         DoUpdate_InputPostWorld(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-            lpGameStateOutput, lpWorldOutput, liStartPressedPort);
-        CheckUpdateMemory(luMemory, 2123);
-        DoUpdate_Director(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpDirectorInput,
-            lpInputOutput, lpGameStateOutput, lpWorldOutput, lpReplayPreOutput,
+            lpGameStateOutputBuffer, lpWorldOutputBuffer, liStartPressedPort);
+        BRN_CHECK_AVAILABLE_MEMORY(2123)
+        DoUpdate_Director(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpDirectorInputBuffer,
+            lpInputModuleOutputBuffer, lpGameStateOutputBuffer, lpWorldOutputBuffer, lpReplayPreSimOutputBuffer,
             mpDirectorOutputBuffer, lUpdateSet);
-        CheckUpdateMemory(luMemory, 2138);
+        BRN_CHECK_AVAILABLE_MEMORY(2138)
         if (!mbSteppingFrames)
             DoUpdate_GUI(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-                mpGuiInputBuffer, mpGuiViewInputBuffer, lpInputOutput, lpNetworkOutput,
-                lpGameStateOutput, lpWorldOutput, lpReplayPreOutput, mpGuiOutputBuffer,
-                mpGuiModelOutputBuffer, mpDirectorOutputBuffer, lpSoundOutput,
+                mpGuiInputBuffer, mpGuiViewInputBuffer, lpInputModuleOutputBuffer, lpNetworkOutputBuffer,
+                lpGameStateOutputBuffer, lpWorldOutputBuffer, lpReplayPreSimOutputBuffer, mpGuiOutputBuffer,
+                mpGuiModelOutputBuffer, mpDirectorOutputBuffer, lpEffectsOutputBuffer,
                 lpGDMInput, lpGDMOutput, lUpdateSet, liStartPressedPort);
-        CheckUpdateMemory(luMemory, 2166);
+        BRN_CHECK_AVAILABLE_MEMORY(2166)
         DoUpdate_DirectorPostGUI(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-            lpDirectorInput, mpGuiOutputBuffer, mpDirectorOutputBuffer);
-        CheckUpdateMemory(luMemory, 2177);
-        DoUpdate_Effects(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpInputOutput,
-            lpGameStateOutput, lpWorldOutput, mpDirectorOutputBuffer, lpReplayPreOutput,
-            lpSoundPreOutput, lpEffectsOutput, lbLiveUpdateInProgress, lUpdateSet);
-        CheckUpdateMemory(luMemory, 2194);
-        DoUpdate_Sound(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpGameStateOutput,
-            lpWorldOutput, mpDirectorOutputBuffer, lpReplayPreOutput, lpSoundOutput,
-            mpGuiOutputBuffer, lpEffectsOutput, lUpdateSet);
-        CheckUpdateMemory(luMemory, 2210);
+            lpDirectorInputBuffer, mpGuiOutputBuffer, mpDirectorOutputBuffer);
+        BRN_CHECK_AVAILABLE_MEMORY(2177)
+        DoUpdate_Effects(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpInputModuleOutputBuffer,
+            lpGameStateOutputBuffer, lpWorldOutputBuffer, mpDirectorOutputBuffer, lpReplayPreSimOutputBuffer,
+            lpSoundPreUpdateOutputBuffer, lpEffectsOutputBuffer, lbLiveUpdateInProgress, lUpdateSet);
+        BRN_CHECK_AVAILABLE_MEMORY(2194)
+        DoUpdate_Sound(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpGameStateOutputBuffer,
+            lpWorldOutputBuffer, mpDirectorOutputBuffer, lpReplayPreSimOutputBuffer, lpSoundOutputBuffer,
+            mpGuiOutputBuffer, lpEffectsOutputBuffer, lUpdateSet);
+        BRN_CHECK_AVAILABLE_MEMORY(2210)
         DoUpdate_ReplaysPostSim(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-            lpWorldOutput, lpEffectsOutput, lpSoundOutput, mpDirectorOutputBuffer,
-            mpGuiOutputBuffer, lpReplayPostOutput, lUpdateSet);
-        CheckUpdateMemory(luMemory, 2225);
+            lpWorldOutputBuffer, lpEffectsOutputBuffer, lpSoundOutputBuffer, mpDirectorOutputBuffer,
+            mpGuiOutputBuffer, lpReplayPostSimOutputBuffer, lUpdateSet);
+        BRN_CHECK_AVAILABLE_MEMORY(2225)
         DoUpdate_GameStatePostWorld(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-            lpInputOutput, lpWorldOutput, mpGuiOutputBuffer, lpReplayPostOutput,
+            lpInputModuleOutputBuffer, lpWorldOutputBuffer, mpGuiOutputBuffer, lpReplayPostSimOutputBuffer,
             mpDirectorOutputBuffer, lUpdateSet);
-        CheckUpdateMemory(luMemory, 2239);
+        BRN_CHECK_AVAILABLE_MEMORY(2239)
         DoUpdate_NetworkPostSim(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-            lpGameStateOutput, lpWorldOutput, mpGuiOutputBuffer, lUpdateSet);
-        CheckUpdateMemory(luMemory, 2253);
-        CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_GameState_Bridge);
-        UpdateTimers(lpGameStateOutput, mpDirectorOutputBuffer);
-        CheckUpdateMemory(luMemory, 2260);
-        UpdateFrameRateType(lpGameStateOutput);
-        CheckUpdateMemory(luMemory, 2266);
-        const BrnGameState::GameStateModuleIO::OutputBuffer* const lpGameStateRead = lpGameStateOutput;
-        const BrnWorldIO::UpdateOutputBuffer* const lpWorldRead = lpWorldOutput;
-        const BrnDirector::DirectorIO::OutputBuffer* const lpDirectorRead = mpDirectorOutputBuffer;
-        const CgsGui::ModelIO::OutputBuffer* const lpModelRead = mpGuiModelOutputBuffer;
-        const BrnSound::Module::Io::RootOutputBuffer* const lpSoundRead = lpSoundOutput;
-        const CgsGui::CgsGuiModuleIO::OutputBuffer* const lpGuiRead = mpGuiOutputBuffer;
-        const BrnReplays::ReplayIO::OutputBuffer_PreSim* const lpReplayRead = lpReplayPreOutput;
-        CgsModule::LockBuffersForIO(lpGDMInput, lpGameStateRead, lpWorldRead,
-            lpDirectorRead, lpModelRead, lpSoundRead, lpGuiRead, lpReplayRead);
-        BridgeGuiToResource(lpGDMInput, lpModelRead, lpGuiRead);
-        BridgeWorldToResource(lpGDMInput, lpWorldRead);
-        lpGDMInput->GetAttribSysRequestInterface()->mRequestQueue.Append(
-            lpDirectorRead->GetVaultRequestInterface()->mRequestQueue);
-        lpGDMInput->AppendRequestInterface<512>(lpDirectorRead->GetResourceRequestInterface());
-        lpGDMInput->AppendRequestInterface<3072>(lpGameStateRead->GetResourceRequestInterface());
-        lpGDMInput->GetAttribSysRequestInterface()->mRequestQueue.Append(
-            lpSoundRead->GetAttribSysRequestInterface()->mRequestQueue);
-        lpGDMInput->GetRequestInterface()->mRequestQueue.Append(
-            lpSoundRead->GetResourceRequestInterface()->mRequestQueue);
-        lpGDMInput->AppendRequestInterface<1024>(lpReplayRead->GetGameDataRequestInterface());
-        CgsModule::UnlockBuffersForIO(lpGDMInput, lpGameStateRead, lpWorldRead,
-            lpDirectorRead, lpModelRead, lpSoundRead, lpGuiRead, lpReplayRead);
-        CheckUpdateMemory(luMemory, 2281);
-        lpInputOutput->LockForRead();
-        BridgeInputToGame(lpInputOutput);
-        lpInputOutput->UnlockForRead();
-        CgsSystem::GetSystemTimerBaseTime();
-        CgsSystem::GetSystemTimerFrequency();
-        CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_GameState_Bridge);
-        CheckUpdateMemory(luMemory, 2308);
+            lpGameStateOutputBuffer, lpWorldOutputBuffer, mpGuiOutputBuffer, lUpdateSet);
+        BRN_CHECK_AVAILABLE_MEMORY(2253)
+        CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_GameState);
+        UpdateTimers(lpGameStateOutputBuffer, mpDirectorOutputBuffer);
+        BRN_CHECK_AVAILABLE_MEMORY(2260)
+        UpdateFrameRateType(lpGameStateOutputBuffer);
+        BRN_CHECK_AVAILABLE_MEMORY(2266)
+        CgsModule::LockBuffersForIO(lpGDMInput, lpGameStateOutputBuffer, lpWorldOutputBuffer, mpDirectorOutputBuffer,
+            mpGuiModelOutputBuffer, lpSoundOutputBuffer, mpGuiOutputBuffer, lpReplayPreSimOutputBuffer);
+        BridgeGuiToResource(lpGDMInput, mpGuiModelOutputBuffer, mpGuiOutputBuffer);
+        BridgeWorldToResource(lpGDMInput, lpWorldOutputBuffer);
+        BridgeDirectorToResource(lpGDMInput, mpDirectorOutputBuffer);
+        BridgeGameStateToResource(lpGDMInput, lpGameStateOutputBuffer);
+        BridgeSoundToResource(lpGDMInput, lpSoundOutputBuffer);
+        BridgeReplayToResource(lpGDMInput, lpReplayPreSimOutputBuffer);
+        CgsModule::UnlockBuffersForIO(lpGDMInput, lpGameStateOutputBuffer, lpWorldOutputBuffer, mpDirectorOutputBuffer,
+            mpGuiModelOutputBuffer, lpSoundOutputBuffer, mpGuiOutputBuffer, lpReplayPreSimOutputBuffer);
+        BRN_CHECK_AVAILABLE_MEMORY(2281)
+        {
+            const CgsInput::InputIO::OutputBuffer* lpInputModuleOutput = lpInputModuleOutputBuffer;
+            lpInputModuleOutput->LockForRead();
+            BridgeInputToGame(lpInputModuleOutput);
+            lpInputModuleOutput->UnlockForRead();
+        }
+        u64 luDebugUpdateDiffTime = CgsSystem::GetSystemTimerBaseTime() - luDebugUpdateStartTime;
+        f64 lfDebugUpdateTime = static_cast<f64>(luDebugUpdateDiffTime) / static_cast<f64>(CgsSystem::GetSystemTimerFrequency());
+        CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_GameState);
+        BRN_CHECK_AVAILABLE_MEMORY(2308)
     }
+    #undef BRN_CHECK_AVAILABLE_MEMORY
 
     // ARTIST 823DC458: the original RendererIO -> WorldDispatch handoff. Locals are DWARF
     // BrnGameModule.cpp:2315..2365 (lpDispatchThreadInputBuffer, lUpdateSet, lpGDMInput, the five IOHelpers
@@ -2737,7 +2708,6 @@ namespace BrnGame
     void BrnGameModule::OnEndOfUpdateFrame()
     {
         bool lbStallModules = mbStalled || mbPrevStalled;
-        CgsDev::PerfMonCpuMonitorData lMonitorDataDT;
 
         {
             DispatchThreadInputBuffer* const lpDispatchThreadInputBuffer = mDispatchThreadInputBufferManager.GetWriteBuffer();
@@ -2745,6 +2715,7 @@ namespace BrnGame
             CgsDev::PerfMonCpuMonitorData lMonitorDataUT_Render;
             CgsDev::PerfMonCpuMonitorData lMonitorDataUT_Debug;
             CgsDev::PerfMonCpuMonitorData lMonitorDataUT_Resource;
+            CgsDev::PerfMonCpuMonitorData lMonitorDataDT;
             f32 lfUT_Total;
             f32 lfDT_Total;
             f32 lfGpuTotal;
@@ -2762,8 +2733,8 @@ namespace BrnGame
             CgsDev::PerfMonCpu::GetMonitorData(mCpuMonitors.miDT_DispatchToGpu, &lMonitorDataDT);
             lfGpuTotal = CgsDev::PerfMonGpu::GetLastTotal();
 
-            lfUT_Total = lMonitorDataUT_Resource.mfCurrentValue + lMonitorDataUT_Debug.mfCurrentValue
-                       + lMonitorDataUT_Render.mfCurrentValue + lMonitorDataUT_Sim.mfCurrentValue;
+            lfUT_Total = lMonitorDataUT_Sim.mfCurrentValue + lMonitorDataUT_Render.mfCurrentValue
+                       + lMonitorDataUT_Debug.mfCurrentValue + lMonitorDataUT_Resource.mfCurrentValue;
             lfDT_Total = lMonitorDataDT.mfCurrentValue;
 
             if (lfUT_Total > lfMaxCpuPercentage)
@@ -2780,90 +2751,92 @@ namespace BrnGame
             }
 
             lpDispatchThreadInputBuffer->SetThreadsOverBudget(lbUpdateThreadOver, lbDispatchThreadOver, lbGpuOver);
-        }
 
-        // One screenshot per performance-monitor page: step to the page, let it settle, take it (DWARF :1355..:1388).
-        if (mbTakeScreenShots)
-        {
-            static s32 _liPerfMonCaptureCountdown = 3;   // 0x82F241F4
-            if (_liPerfMonCaptureCountdown == 3)
+            // One screenshot per performance-monitor page: step to the page, let it settle, take it (DWARF :1355..:1388).
+            if (mbTakeScreenShots)
             {
-                CgsDev::DebugInterface lInterface;
-                _liPerfMonCaptureCountdown = 3;
-                if (!lInterface.GetDebugManager().mDebugComponentPerfMonCpu.SetNextPage())
+                static s32 _liPerfMonCaptureCountdown = 3;   // 0x82F241F4
+                if (_liPerfMonCaptureCountdown == 3)
                 {
-                    mbTakeScreenShots = false;
+                    CgsDev::DebugInterface lInterface;
                     _liPerfMonCaptureCountdown = 3;
+                    if (!lInterface.GetDebugManager().mDebugComponentPerfMonCpu.SetNextPage())
+                    {
+                        mbTakeScreenShots = false;
+                        _liPerfMonCaptureCountdown = 3;
+                    }
+                    else
+                    {
+                        --_liPerfMonCaptureCountdown;
+                    }
                 }
-                else
+                else if (_liPerfMonCaptureCountdown > 0)
                 {
                     --_liPerfMonCaptureCountdown;
                 }
+                else
+                {
+                    CgsDev::DebugInterface lInterface;
+                    char lacNameBuffer[128];
+                    s32 liPageIndex;
+                    lInterface.GetDebugManager().mDebugComponentPerfMonCpu.GetCurrentPage(&liPageIndex, lacNameBuffer, sizeof(lacNameBuffer));
+                    mRenderModule.DEBUGTriggerScreenShot(lacNameBuffer);
+                    _liPerfMonCaptureCountdown = 3;
+                }
             }
-            else if (_liPerfMonCaptureCountdown > 0)
+
+            // The render-metrics camera (X360 only): one sample of the camera, the machine, the build and the render monitors, 0x823DBDEC.
+            if (mbTakeMetrics)
             {
-                --_liPerfMonCaptureCountdown;
+                // ARTIST 0x823DBDFC takes the address of the monitor block before the assert and keeps it.
+                const RendererIO::ExternallyVisiblePerformanceMonitors& lPerfMons = mRendererModulePerfmonsForREADONLYAccess;
+                CGS_ASSERT_AT(muRenderMetricsCount < 8, "muRenderMetricsCount < KU_MAX_RENDERMETRICS_SAMPLES", CGS_ARTIST_FILE, 1415);
+
+                maRenderMetricsSamples[muRenderMetricsCount].mCameraPosition = mRecordMetricsCamMatrix.wAxis;
+                maRenderMetricsSamples[muRenderMetricsCount].mLookAt = mRecordMetricsCamMatrix.zAxis;
+                CgsCore::StrCpy(maRenderMetricsSamples[muRenderMetricsCount].macBuildDate, sizeof(maRenderMetricsSamples[muRenderMetricsCount].macBuildDate), "Jan 30 2008");   // __DATE__ / __TIME__ as ARTIST was built (0x823DBE5C, 0x823DBEB4)
+                CgsCore::StrCpy(maRenderMetricsSamples[muRenderMetricsCount].macBuildTime, sizeof(maRenderMetricsSamples[muRenderMetricsCount].macBuildTime), "18:45:32");
+
+                XNADDR lTitleAddress;
+                XNetGetTitleXnAddr(&lTitleAddress);
+                const u8* lauTitleAddress = reinterpret_cast<const u8*>(&lTitleAddress.ina);
+                maRenderMetricsSamples[muRenderMetricsCount].muIP = (static_cast<u32>(lauTitleAddress[0]) << 24) | (static_cast<u32>(lauTitleAddress[1]) << 16) |
+                           (static_cast<u32>(lauTitleAddress[2]) << 8) | static_cast<u32>(lauTitleAddress[3]);
+
+                CgsDev::PerfMonCpuMonitorData lMonitorDataShadowmapNear;
+                CgsDev::PerfMonCpuMonitorData lMonitorDataShadowmapFar;
+                CgsDev::PerfMonCpuMonitorData lMonitorDataEnvmap;
+                CgsDev::PerfMonCpuMonitorData lMonitorDataPreZ;
+                CgsDev::PerfMonCpuMonitorData lMonitorDataWorldOpaque;
+                CgsDev::PerfMonCpuMonitorData lMonitorDataWorldTransparent;
+                CgsDev::PerfMonCpu::GetMonitorData(lPerfMons.miCPU_DT_RenderShadowmapNear, &lMonitorDataShadowmapNear);
+                CgsDev::PerfMonCpu::GetMonitorData(lPerfMons.miCPU_DT_RenderShadowmapFar, &lMonitorDataShadowmapFar);
+                CgsDev::PerfMonCpu::GetMonitorData(lPerfMons.miCPU_DT_RenderEnvmap, &lMonitorDataEnvmap);
+                CgsDev::PerfMonCpu::GetMonitorData(lPerfMons.miCPU_DT_RenderPreZ, &lMonitorDataPreZ);
+                CgsDev::PerfMonCpu::GetMonitorData(lPerfMons.miCPU_DT_RenderWorldOpaque, &lMonitorDataWorldOpaque);
+                CgsDev::PerfMonCpu::GetMonitorData(lPerfMons.miCPU_DT_RenderWorldTransparent, &lMonitorDataWorldTransparent);
+                const f32 lfGpuShadowmap = CgsDev::PerfMonGpu::GetLastMonitorValue(lPerfMons.miGPU_RenderShadowmaps);
+                const f32 lfGpuEnvmap = CgsDev::PerfMonGpu::GetLastMonitorValue(lPerfMons.miGPU_RenderEnvmap);
+                const f32 lfGpuPreZ = CgsDev::PerfMonGpu::GetLastMonitorValue(lPerfMons.miGPU_RenderPreZ);
+                const f32 lfGpuWorldOpaque = CgsDev::PerfMonGpu::GetLastMonitorValue(lPerfMons.miGPU_RenderWorldOpaque);
+                const f32 lfGpuWorldTransparent = CgsDev::PerfMonGpu::GetLastMonitorValue(lPerfMons.miGPU_RenderWorldTransparent);
+
+                maRenderMetricsSamples[muRenderMetricsCount].mfCPUDispatchThread = lMonitorDataDT.mfCurrentValue;
+                maRenderMetricsSamples[muRenderMetricsCount].mfCPUShadowmapNear = lMonitorDataShadowmapNear.mfCurrentValue;
+                maRenderMetricsSamples[muRenderMetricsCount].mfCPUShadowmapFar = lMonitorDataShadowmapFar.mfCurrentValue;
+                maRenderMetricsSamples[muRenderMetricsCount].mfCPUEnvmap = lMonitorDataEnvmap.mfCurrentValue;
+                maRenderMetricsSamples[muRenderMetricsCount].mfCPUPreZ = lMonitorDataPreZ.mfCurrentValue;
+                maRenderMetricsSamples[muRenderMetricsCount].mfCPUWorldOpaque = lMonitorDataWorldOpaque.mfCurrentValue;
+                maRenderMetricsSamples[muRenderMetricsCount].mfCPUWorldTransparent = lMonitorDataWorldTransparent.mfCurrentValue;
+                maRenderMetricsSamples[muRenderMetricsCount].mfGPUShadowmap = lfGpuShadowmap;
+                maRenderMetricsSamples[muRenderMetricsCount].mfGPUEnvmap = lfGpuEnvmap;
+                maRenderMetricsSamples[muRenderMetricsCount].mfGPUPreZ = lfGpuPreZ;
+                maRenderMetricsSamples[muRenderMetricsCount].mfGPUWorldOpaque = lfGpuWorldOpaque;
+                maRenderMetricsSamples[muRenderMetricsCount].mfGPUWorldTransparent = lfGpuWorldTransparent;
+
+                mbTakeMetrics = false;
+                ++muRenderMetricsCount;
             }
-            else
-            {
-                CgsDev::DebugInterface lInterface;
-                char lacNameBuffer[128];
-                s32 liPageIndex;
-                lInterface.GetDebugManager().mDebugComponentPerfMonCpu.GetCurrentPage(&liPageIndex, lacNameBuffer, sizeof(lacNameBuffer));
-                mRenderModule.DEBUGTriggerScreenShot(lacNameBuffer);
-                _liPerfMonCaptureCountdown = 3;
-            }
-        }
-
-        // The render-metrics camera (X360 only): one sample of the camera, the machine, the build and the render monitors, 0x823DBDEC.
-        if (mbTakeMetrics)
-        {
-            CGS_ASSERT_AT(muRenderMetricsCount < 8, "muRenderMetricsCount < KU_MAX_RENDERMETRICS_SAMPLES", CGS_ARTIST_FILE, 1415);
-
-            maRenderMetricsSamples[muRenderMetricsCount].mCameraPosition = mRecordMetricsCamMatrix.wAxis;
-            maRenderMetricsSamples[muRenderMetricsCount].mLookAt = mRecordMetricsCamMatrix.zAxis;
-            CgsCore::StrCpy(maRenderMetricsSamples[muRenderMetricsCount].macBuildDate, sizeof(maRenderMetricsSamples[muRenderMetricsCount].macBuildDate), __DATE__);
-            CgsCore::StrCpy(maRenderMetricsSamples[muRenderMetricsCount].macBuildTime, sizeof(maRenderMetricsSamples[muRenderMetricsCount].macBuildTime), __TIME__);
-
-            XNADDR lTitleAddress;
-            XNetGetTitleXnAddr(&lTitleAddress);
-            const u8* lauTitleAddress = reinterpret_cast<const u8*>(&lTitleAddress.ina);
-            maRenderMetricsSamples[muRenderMetricsCount].muIP = (static_cast<u32>(lauTitleAddress[0]) << 24) | (static_cast<u32>(lauTitleAddress[1]) << 16) |
-                       (static_cast<u32>(lauTitleAddress[2]) << 8) | static_cast<u32>(lauTitleAddress[3]);
-
-            CgsDev::PerfMonCpuMonitorData lMonitorDataShadowmapNear;
-            CgsDev::PerfMonCpuMonitorData lMonitorDataShadowmapFar;
-            CgsDev::PerfMonCpuMonitorData lMonitorDataEnvmap;
-            CgsDev::PerfMonCpuMonitorData lMonitorDataPreZ;
-            CgsDev::PerfMonCpuMonitorData lMonitorDataWorldOpaque;
-            CgsDev::PerfMonCpuMonitorData lMonitorDataWorldTransparent;
-            CgsDev::PerfMonCpu::GetMonitorData(mRendererModulePerfmonsForREADONLYAccess.miCPU_DT_RenderShadowmapNear, &lMonitorDataShadowmapNear);
-            CgsDev::PerfMonCpu::GetMonitorData(mRendererModulePerfmonsForREADONLYAccess.miCPU_DT_RenderShadowmapFar, &lMonitorDataShadowmapFar);
-            CgsDev::PerfMonCpu::GetMonitorData(mRendererModulePerfmonsForREADONLYAccess.miCPU_DT_RenderEnvmap, &lMonitorDataEnvmap);
-            CgsDev::PerfMonCpu::GetMonitorData(mRendererModulePerfmonsForREADONLYAccess.miCPU_DT_RenderPreZ, &lMonitorDataPreZ);
-            CgsDev::PerfMonCpu::GetMonitorData(mRendererModulePerfmonsForREADONLYAccess.miCPU_DT_RenderWorldOpaque, &lMonitorDataWorldOpaque);
-            CgsDev::PerfMonCpu::GetMonitorData(mRendererModulePerfmonsForREADONLYAccess.miCPU_DT_RenderWorldTransparent, &lMonitorDataWorldTransparent);
-            const f32 lfGpuShadowmap = CgsDev::PerfMonGpu::GetLastMonitorValue(mRendererModulePerfmonsForREADONLYAccess.miGPU_RenderShadowmaps);
-            const f32 lfGpuEnvmap = CgsDev::PerfMonGpu::GetLastMonitorValue(mRendererModulePerfmonsForREADONLYAccess.miGPU_RenderEnvmap);
-            const f32 lfGpuPreZ = CgsDev::PerfMonGpu::GetLastMonitorValue(mRendererModulePerfmonsForREADONLYAccess.miGPU_RenderPreZ);
-            const f32 lfGpuWorldOpaque = CgsDev::PerfMonGpu::GetLastMonitorValue(mRendererModulePerfmonsForREADONLYAccess.miGPU_RenderWorldOpaque);
-            const f32 lfGpuWorldTransparent = CgsDev::PerfMonGpu::GetLastMonitorValue(mRendererModulePerfmonsForREADONLYAccess.miGPU_RenderWorldTransparent);
-
-            maRenderMetricsSamples[muRenderMetricsCount].mfCPUDispatchThread = lMonitorDataDT.mfCurrentValue;
-            maRenderMetricsSamples[muRenderMetricsCount].mfCPUShadowmapNear = lMonitorDataShadowmapNear.mfCurrentValue;
-            maRenderMetricsSamples[muRenderMetricsCount].mfCPUShadowmapFar = lMonitorDataShadowmapFar.mfCurrentValue;
-            maRenderMetricsSamples[muRenderMetricsCount].mfCPUEnvmap = lMonitorDataEnvmap.mfCurrentValue;
-            maRenderMetricsSamples[muRenderMetricsCount].mfCPUPreZ = lMonitorDataPreZ.mfCurrentValue;
-            maRenderMetricsSamples[muRenderMetricsCount].mfCPUWorldOpaque = lMonitorDataWorldOpaque.mfCurrentValue;
-            maRenderMetricsSamples[muRenderMetricsCount].mfCPUWorldTransparent = lMonitorDataWorldTransparent.mfCurrentValue;
-            maRenderMetricsSamples[muRenderMetricsCount].mfGPUShadowmap = lfGpuShadowmap;
-            maRenderMetricsSamples[muRenderMetricsCount].mfGPUEnvmap = lfGpuEnvmap;
-            maRenderMetricsSamples[muRenderMetricsCount].mfGPUPreZ = lfGpuPreZ;
-            maRenderMetricsSamples[muRenderMetricsCount].mfGPUWorldOpaque = lfGpuWorldOpaque;
-            maRenderMetricsSamples[muRenderMetricsCount].mfGPUWorldTransparent = lfGpuWorldTransparent;
-
-            mbTakeMetrics = false;
-            ++muRenderMetricsCount;
         }
 
         // Send the samples to the tool's listener, 0x823DC0E8..0x823DC374.
@@ -2903,11 +2876,9 @@ namespace BrnGame
 
         mbPrevStalled = mbStalled;
 
-        // ARTIST 0x823DC41C calls a folded `return false` leaf (0x827E2F38) when no shutdown is forced; its name is not known, so only
-        // the flag is read here.
-        mbHasGameTerminated = mbForceShutdown;
+        mbHasGameTerminated = mbForceShutdown || CgsSystem::HardwareInit::IsHardwareWantingToShutdown();
 
-        // ARTIST 0x823DC444 ends with AutoTestManager::Update (0x823CBD80). It has no body in this tree yet, so the call waits for it.
+        mAutoTestManager.Update();
     }
 
     void BrnGameModule::ResourceUpdateThread(Mutex* /*lpMutex*/)
@@ -2940,70 +2911,70 @@ namespace BrnGame
 
     // ARTIST 823BCB88. The caller holds fresh RendererIO output for read;
     // all debug commands are recorded during the original producer phase.
-    void BrnGameModule::DebugManagerRender(RendererIO::OutputBuffer* lpRendererOutput)
+    void BrnGameModule::DebugManagerRender(RendererIO::OutputBuffer* lpRendererOutputBuffer)
     {
         CgsDev::PerfMonCpu::AddPIXCounters();
-        CgsGraphics::Im3dRenderBuffer* const lpIm3dDebug = lpRendererOutput->GetIm3dDebugRenderBuffer();
-        CgsGraphics::Im2dRenderBuffer* const lpIm2dDebug = lpRendererOutput->GetIm2dDebugRenderBuffer();
 
-        // 3. the gate (@0x823BCBCC-C20): the debug font must have arrived (GamePrepare's id-5
-        // acquire writes the pair; both words NULL = not yet).
-        if (mDebugFont.mpResourceMemory == 0 && mDebugFont.mpSourceEntry == 0)
-            return;
-        if (lpIm3dDebug == 0 || lpIm2dDebug == 0)
-            return;
+        CgsGraphics::Im3dRenderBuffer* lpIm3dDebugRenderBuffer = lpRendererOutputBuffer->GetIm3dDebugRenderBuffer();
+        CgsGraphics::Im2dRenderBuffer* lpIm2dDebugRenderBuffer = lpRendererOutputBuffer->GetIm2dDebugRenderBuffer();
 
-        // 4. the fps state (@0x823BCC24-D44).
-        const u64 luNow  = CgsSystem::GetSystemTimerBaseTime();
-        const f32 lfThreeFrameSeconds =
-            static_cast<f32>(luNow - mau64DebugFpsFrameStamps[mu8DebugFpsFrameStampIndex]) /
-            static_cast<f32>(CgsSystem::GetSystemTimerFrequency());
-        const f32 lfCurrentFps = 1.0f / (lfThreeFrameSeconds * 0.33333334f);   // flt_820065E0
-
-        mfDebugFpsSampleCount = mfDebugFpsSampleCount + 1.0f;
-        mfDebugFpsAccumulator = mfDebugFpsAccumulator + lfCurrentFps;
-        mau64DebugFpsFrameStamps[mu8DebugFpsFrameStampIndex] = luNow;
-        mu8DebugFpsFrameStampIndex = static_cast<u8>((mu8DebugFpsFrameStampIndex + 1) % 3);
-
-        const f32 lfWindowSeconds =
-            static_cast<f32>(luNow - mu64DebugFpsAverageWindowStamp) / static_cast<f32>(CgsSystem::GetSystemTimerFrequency());
-        if (lfWindowSeconds > 60.0f)   // flt_82004C6C
+        // Nothing to draw with before GamePrepare has the debug font.
+        if (mDebugFont != CgsResource::NULLResourceHandle && lpIm3dDebugRenderBuffer && lpIm2dDebugRenderBuffer)
         {
-            mu64DebugFpsAverageWindowStamp = luNow;
-            mfDebugFpsAverage     = mfDebugFpsAccumulator / mfDebugFpsSampleCount;
-            mfDebugFpsAccumulator = 0.0f;
-            mfDebugFpsSampleCount = 0.0f;
+            f32 lfAverageFramerate;
+            f32 lfTimeSinceLastMinuteCheck;
+            {
+                u64 lu64TimeNow;
+                u64 lu64TimeOver3Frames;
+                u64 lu64TimeSinceLastMinuteCheck;
+                f32 lfAverageDurationInSeconds;
+
+                lu64TimeNow = CgsSystem::GetSystemTimerBaseTime();
+
+                lu64TimeOver3Frames = lu64TimeNow - mau64DebugFramerateLastThreeTimestamps[mu8DebugFramerateCurrentTimestamp];
+                lfAverageDurationInSeconds = (static_cast<f32>(lu64TimeOver3Frames) / static_cast<f32>(CgsSystem::GetSystemTimerFrequency())) * 0.33333334f;   // 0x820065E0
+                lfAverageFramerate = 1.0f / lfAverageDurationInSeconds;
+
+                mfDebugFramerateAccumulatedOverLastMinute += lfAverageFramerate;
+                mfDebugFramerateNumRendersInLastMinute += 1.0f;
+
+                mau64DebugFramerateLastThreeTimestamps[mu8DebugFramerateCurrentTimestamp] = lu64TimeNow;
+                mu8DebugFramerateCurrentTimestamp = static_cast<u8>((mu8DebugFramerateCurrentTimestamp + 1) % 3);
+
+                lu64TimeSinceLastMinuteCheck = lu64TimeNow - mu64DebugFramerateTimestampAtLastMinute;
+                lfTimeSinceLastMinuteCheck = static_cast<f32>(lu64TimeSinceLastMinuteCheck) / static_cast<f32>(CgsSystem::GetSystemTimerFrequency());
+                if (lfTimeSinceLastMinuteCheck > 60.0f)   // 0x82004C6C
+                {
+                    mfDebugFramerateAverageOverLastMinute = mfDebugFramerateAccumulatedOverLastMinute / mfDebugFramerateNumRendersInLastMinute;
+
+                    mu64DebugFramerateTimestampAtLastMinute = lu64TimeNow;
+                    mfDebugFramerateAccumulatedOverLastMinute = 0.0f;
+                    mfDebugFramerateNumRendersInLastMinute = 0.0f;
+                }
+            }
+
+            mDebugManager.LockForRendering();
+
+            const CgsGraphics::Camera* lpCamera = &mDirectorModule.GetGraphicsCameraForDebug();
+            Matrix44Affine lInverseViewMatrix = rw::math::vpu::Inverse(lpCamera->mView);
+            Vector3 lCameraPosition(lInverseViewMatrix.GetW().GetX(), lInverseViewMatrix.GetW().GetY(), lInverseViewMatrix.GetW().GetZ());
+
+            mDebugManager.RenderBuildInfo();
+
+            // The average is highlighted when it is new and fades over thirty seconds (0x82037210).
+            f32 lfHighlight = rw::math::fpu::Clamp(1.0f - lfTimeSinceLastMinuteCheck * 0.033333335f, 0.0f, 1.0f);
+            rw::RGBA lLowColour(255, 0, 0, 255);
+            rw::RGBA lMidColour(255, 255, 0, 255);
+            rw::RGBA lHighColour(0, 255, 0, 255);
+            mDebugManager.RenderFrameRateColouredWithAverage(lfAverageFramerate, mfDebugFramerateAverageOverLastMinute,
+                lHighColour, lLowColour, lMidColour, 60.0f, 30.0f, "over last minute", lfHighlight,
+                mFrameRateManager.mbIsSimulationRunningInRealTime);
+            mDebugManager.RenderMemory();
+
+            mDebugManager.Render(lpCamera->GetViewProjectionMatrix(), lCameraPosition, lpIm3dDebugRenderBuffer, lpIm2dDebugRenderBuffer);
+
+            mDebugManager.UnlockForRendering();
         }
-
-        // 5. queue the overlay under the debug lock (@0x823BCD48: Enter(dword_83019264) -- the
-        // same per-manager section ThreadSafeAquire brackets).
-        CgsDev::DebugManager* lpDebugManager = CgsDev::DebugManager::ThreadSafeAquire();
-
-        // ARTIST 823BCD48..CF14 inlines the general affine inverse of the
-        // director module's actual graphics view, then records both debug banks below; the inverse comes before
-        // RenderBuildInfo (0x823BCD58..0x823BCE68).
-        const CgsGraphics::Camera& lrCamera = mDirectorModule.GetGraphicsCameraForDebug();
-        const Matrix44Affine lInverseViewMatrix = rw::math::vpu::Inverse(lrCamera.mView);
-
-        lpDebugManager->RenderBuildInfo();
-
-        // highlight = clamp(1 - secondsSinceAverage/30, 0, 1) (@0x823BCE7C-EE8, flt_82037210).
-        f32 lfAverageHighlight = 1.0f - lfWindowSeconds * 0.033333335f;
-        if (lfAverageHighlight < 0.0f) lfAverageHighlight = 0.0f;
-        if (lfAverageHighlight > 1.0f) lfAverageHighlight = 1.0f;
-
-        lpDebugManager->RenderFrameRateColouredWithAverage(
-            lfCurrentFps, mfDebugFpsAverage,
-            rw::RGBA(0, 255, 0, 255) /*high: green*/, rw::RGBA(255, 0, 0, 255) /*low: red*/, rw::RGBA(255, 255, 0, 255) /*mid: yellow*/,
-            60.0f, 30.0f,   // flt_82004C6C / flt_82004F5C
-            "over last minute", lfAverageHighlight, mFrameRateManager.mbIsSimulationRunningInRealTime);
-
-        lpDebugManager->RenderMemory();
-
-        lpDebugManager->Render(lrCamera.GetViewProjectionMatrix(), lInverseViewMatrix.wAxis,
-                               lpIm3dDebug, lpIm2dDebug);
-
-        CgsDev::DebugManager::ThreadSafeRelease(lpDebugManager);
     }
 
     // @ BrnGameModule.cpp:3916 - clear the whole game-module object, then stamp each owned

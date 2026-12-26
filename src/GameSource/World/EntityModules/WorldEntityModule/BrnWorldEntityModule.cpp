@@ -592,7 +592,7 @@ WorldEntityModule::UpdateMassive( BrnUpdateSet lUpdateSet )
             const BrnMassive::BrnMassiveSubscriber* lpPrevious =
                 mMassive.GetSubscriberAtIndex( miNumMassiveSubscribersCreated - 1 );
             CGS_ASSERT_AT( lpPrevious, "Invalid Subscriber has been created" , CGS_ARTIST_FILE, 821);
-            if ( lpPrevious != 0 && !( lpPrevious->miState == 3 || lpPrevious->miState == 2 ) )
+            if ( lpPrevious != 0 && !lpPrevious->IsDownloadFinished() )
             {
                 lbCreateNext = false;
             }

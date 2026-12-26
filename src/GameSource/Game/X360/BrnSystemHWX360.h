@@ -159,6 +159,15 @@ namespace BrnHW
             mbEngineModulesLoaded = false;
         }
 
+        // The massive stage of the initial loading screen, expanded in its Update 0x823EF8A0..0x823EF8AC: ARTIST forms this
+        // object's address and stores the flag off it, as for a member used twice; like every other stage it returns whether
+        // it is done. The name is not attested, no build keeps it.
+        bool MarkEngineModulesLoaded()
+        {
+            mbEngineModulesLoaded = true;
+            return mbEngineModulesLoaded;
+        }
+
         bool Prepare();
         bool Release();
 

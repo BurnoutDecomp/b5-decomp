@@ -196,6 +196,33 @@ namespace BrnGame
         }
     }
 
+    // BrnAutoTestManager.cpp:265..:273, expanded in Update (ARTIST 0x823CBDA4..0x823CBDDC): the id of the screen flow's
+    // current state, "NOSCREEN" while it has none.
+    void AutoTestManager::GetCurrentGameState()
+    {
+        mnCurrentGuiPage = 0x9B6215DFD1DE2000ull;   // "NOSCREEN"; ARTIST 0x823CBDA4..0x823CBDB4
+        if (gpBurnoutGame->GetGuiModule().GetScreenFlow()->GetStateMachine().GetCurrentState())
+        {
+            mnCurrentGuiPage = gpBurnoutGame->GetGuiModule().GetScreenFlow()->GetStateMachine().GetCurrentState()->GetId();
+        }
+    }
+
+    // BrnAutoTestManager.cpp:334, ARTIST 0x823CBD80.
+    void AutoTestManager::Update()
+    {
+        if (CgsSystem::HardwareInit::HasDetectedAutomatedTestingFile())
+        {
+            GetCurrentGameState();
+            UpdateScriptFSM();
+        }
+    }
+
+    // BrnAutoTestManager.cpp:363, expanded in Update (ARTIST 0x823CBE20): a finished script is loaded again.
+    void AutoTestManager::ScriptStateFinished()
+    {
+        meScriptState = eScriptLoading;
+    }
+
     // BrnAutoTestManager.cpp:443, ARTIST 0x823A9650: lua_load's reader hands over the whole script on the first
     // call and nothing after (mbLoadComplete, set by ScriptStateLoading).
     const char* AutoTestManager::ScriptReader(lua_State* lpLuaHandle, void* lpUserData, size_t* lpSizeOfScript)
@@ -252,6 +279,32 @@ namespace BrnGame
         lua_settop(mpLuaHandle, 0);
 
         meScriptState = eScriptRunning;
+    }
+
+    // BrnAutoTestManager.cpp:534..:561, expanded in Update (ARTIST 0x823CBDE0..0x823CBE78).
+    void AutoTestManager::UpdateScriptFSM()
+    {
+        if (mpLuaHandle)
+        {
+            switch (meScriptState)
+            {
+            case eScriptFinished:
+                ScriptStateFinished();
+                break;
+
+            case eScriptRunning:
+                ScriptStateRunning();
+                break;
+
+            case eScriptLoading:
+                ScriptStateLoading();
+                break;
+
+            case eScriptInitialise:
+                ScriptStateInitialise();
+                break;
+            }
+        }
     }
 
     // ARTIST 0x823C5E70 (DWARF BrnAutoTestManager.cpp lists no locals for it; the :412 / :422 asserts are the two

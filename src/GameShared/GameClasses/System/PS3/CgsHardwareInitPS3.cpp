@@ -45,6 +45,12 @@ char* CgsSystem::HardwareInit::GetAutoScriptToRun()
     return macAutoTestScriptToRun;
 }
 
+// ARTIST 0x827E2F38 (folded): the 360 never asks for a shutdown.
+bool CgsSystem::HardwareInit::IsHardwareWantingToShutdown()
+{
+    return false;
+}
+
 bool CgsSystem::HardwareInit::HasDetectedAutomatedTestingFile()
 {
     return mbHasDetectedAutomaticTestingFile;

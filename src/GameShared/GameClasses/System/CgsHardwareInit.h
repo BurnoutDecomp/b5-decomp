@@ -31,7 +31,8 @@ namespace CgsSystem
 
         static bool IsAlreadyRunning();
 
-        static bool IsHardwareWantingToShutdown() { return mbHardwareRequestsShutdown; }
+        // Out of line: BrnGameModule::OnEndOfUpdateFrame calls it (ARTIST 0x823DC41C, folded onto 0x827E2F38 `li r3,0; blr`).
+        static bool IsHardwareWantingToShutdown();
 
         static bool IsGuideOnScreen() { return mbIsGuideOnScreen; }
 

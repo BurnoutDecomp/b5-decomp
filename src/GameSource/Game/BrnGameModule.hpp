@@ -338,7 +338,7 @@ namespace BrnGame
             CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutput,
             CgsGui::ModelIO::OutputBuffer* lpModelOutput,
             BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutput,
-            BrnSound::Module::Io::RootOutputBuffer* lpSoundOutput,
+            BrnEffects::EffectsIO::OutputBuffer* lpEffectsOutputBuffer,
             BrnResource::GameDataIO::InputBuffer* lpResourceInput,
             const BrnResource::GameDataIO::OutputBuffer* lpResourceOutput,
             BrnUpdateSet lUpdateSet, u32 luStartPressedPort);
@@ -387,7 +387,11 @@ namespace BrnGame
         // @0x823BD150 -- snapshot the two timers into mTimerStatusInterface and copy the
         // whole 48-byte interface into the director's input buffer under its write lock.
         // This is what gives the camera behaviours a NON-ZERO frame timestep.
-        void BridgeTimers(BrnDirector::DirectorIO::InputBuffer* lpDirectorInput);
+        // DWARF BrnGameModule.cpp:2959: DoUpdate passes null for the three module inputs (ARTIST 0x823F0DC4..0x823F0DCC).
+        void BridgeTimers(BrnDirector::DirectorIO::InputBuffer* lpDirectorInput,
+                          BrnNetwork::BrnNetworkModuleIO::PreSimulationInputBuffer* lpNetworkInput,
+                          BrnGameState::GameStateModuleIO::PreWorldInputBuffer* lpGameStateInput,
+                          BrnWorldIO::UpdateInputBuffer* lpWorldInput);
 
         // The per-frame update IO stacks. The scripted module loads (LoadingScriptedState::
         // LoadXxxModule) create their per-frame module IO buffers on these, exactly as the
@@ -787,6 +791,9 @@ namespace BrnGame
                                      const BrnEffects::EffectsIO::OutputBuffer* lpEffectsOutput);
         void BridgeSoundToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
                                    const BrnSound::Module::Io::RootOutputBuffer* lpSoundOutputBuffer);
+        // DWARF BrnGameModule.h:625; ARTIST expands it in DoUpdate, 0x823F1F3C..0x823F1F48.
+        void BridgeReplayToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                    const BrnReplays::ReplayIO::OutputBuffer_PreSim* lpReplayOutput);
         void BridgeNetworkToGameDataModule(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
                                            const BrnNetwork::BrnNetworkModuleIO::OutputBuffer* lpNetworkOutput);
 
@@ -797,6 +804,11 @@ namespace BrnGame
         // home is GameSource/Game/GameBridgeWorldToX.cpp, where the body lives.
         // Called by DoUpdate_Director @0x823E8DE0 with this sub-step's director INPUT buffer
         // and the world UPDATE OUTPUT buffer.
+        // DWARF BrnGameModule.h:814 / :709; ARTIST expands both in DoUpdate_Director (0x823E8FEC..0x823E8FFC, 0x823E90C4..0x823E90D4).
+        void BridgeDirectorToWorldPreSceneQueries(const BrnDirector::DirectorIO::SceneQueryOutputBuffer* lpDirectorSceneQueryOutputBuffer,
+                                                  CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneInputBuffer_Query);
+        void BridgeWorldToDirectorPostSceneQueries(const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneOutputBuffer,
+                                                   BrnDirector::DirectorIO::SceneQueryInputBuffer* lpDirectorSceneQueryInputBuffer);
         void BridgeWorldToDirector(BrnDirector::DirectorIO::InputBuffer* lpDirectorInput,
                                    const BrnWorldIO::UpdateOutputBuffer* lpWorldOutput);
 
@@ -1215,12 +1227,12 @@ namespace BrnGame
         bool mbDoStep;
         bool mbStopStepping;
         bool mbForceShutdown;
-        u8 mu8DebugFpsFrameStampIndex;                                //9A0B9C
-        u64 mau64DebugFpsFrameStamps[3];
-        u64 mu64DebugFpsAverageWindowStamp;
-        f32 mfDebugFpsAccumulator;
-        f32 mfDebugFpsAverage;
-        f32 mfDebugFpsSampleCount;
+        u8 mu8DebugFramerateCurrentTimestamp;                                //9A0B9C
+        u64 mau64DebugFramerateLastThreeTimestamps[3];
+        u64 mu64DebugFramerateTimestampAtLastMinute;
+        f32 mfDebugFramerateAccumulatedOverLastMinute;
+        f32 mfDebugFramerateAverageOverLastMinute;
+        f32 mfDebugFramerateNumRendersInLastMinute;
         CgsGui::CgsGuiModuleIO::InputBuffer* mpGuiInputBuffer;         //9A0BCC
         CgsGui::ViewIO::InputBuffer* mpGuiViewInputBuffer;
         CgsGui::ModelIO::OutputBuffer* mpGuiModelOutputBuffer;

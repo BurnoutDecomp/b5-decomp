@@ -9,6 +9,8 @@
 
 // The shared "draw debug text" helper (its home is CgsDebug2DImmediateRender.cpp).
 
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Massive/BrnMassiveDebugComponent.cpp"   // 0x82036BCC
+
 namespace BrnMassive
 {
 
@@ -19,20 +21,14 @@ namespace BrnMassive
 // KU_COLOUR_BAR_BACK retired (no DWARF name): its 1 use(s) spell rw::RGBA(0, 0, 255, 150), the immediate the u32 constant gave
 // KU_COLOUR_BAR_FRONT retired (no DWARF name): its 1 use(s) spell rw::RGBA(0, 0, 0, 255), the immediate the u32 constant gave
 
-// The highest debug state code (the bar's full-scale value).
-static const f32 KF_MAX_STATE = 5.0f;
-
 void BrnMassiveDebugComponent::Construct(const char* const* lpapcMassiveNames, s32 liNumMassiveNames,
                                          s32* lpaiSubscriberStates, BrnMassiveSubscriber** lpapSubscribers)
 {
     mbDisplay = false;
-    // ARTIST 0x823ABA98 supplies the recorded diagnostics file.
-    static const char KAC_MASSIVE_ASSERT_FILE[] =
-        "..\\..\\..\\GameSource\\Massive/BrnMassiveDebugComponent.cpp";
     CGS_ASSERT_AT(lpapcMassiveNames, "lpMassiveNames",
-                  KAC_MASSIVE_ASSERT_FILE, 100 /* ARTIST 0x823ABAA8 */);
+                  CGS_ARTIST_FILE, 100 /* ARTIST 0x823ABAA8 */);
     CGS_ASSERT_AT(lpaiSubscriberStates, "lpSubscriberStates",
-                  KAC_MASSIVE_ASSERT_FILE, 101 /* ARTIST 0x823ABACC */);
+                  CGS_ARTIST_FILE, 101 /* ARTIST 0x823ABACC */);
 
     mapSubscribers     = lpapSubscribers;
     mpMassiveNames     = lpapcMassiveNames;
@@ -106,13 +102,19 @@ void BrnMassiveDebugComponent::DrawSubscriber(const BrnMassiveSubscriber* lpSubs
     CgsCore::SPrintf(lacValue, 64, "%d", lpSubscriber->miInvElementID);
     DrawText(lpRender, "IE= ", lacValue, lfX, &lfY);
 
-    const MassiveAdClient3::MAD_Impression& lrImpression = lpSubscriber->mImpression;
-    DrawText(lpRender, "View= ", lrImpression.mbInView ? "True" : "False", lfX, &lfY);
+    if (lpSubscriber->GetImpression().mbInView)
+    {
+        DrawText(lpRender, "View= ", "True", lfX, &lfY);
+    }
+    else
+    {
+        DrawText(lpRender, "View= ", "False", lfX, &lfY);
+    }
 
-    CgsCore::SPrintf(lacValue, 64, "%.2f", static_cast<double>(lrImpression.mfAngle));
+    CgsCore::SPrintf(lacValue, 64, "%.2f", static_cast<double>(lpSubscriber->GetImpression().mfAngle));
     DrawText(lpRender, "Angle= ", lacValue, lfX, &lfY);
 
-    CgsCore::SPrintf(lacValue, 64, "%u", lrImpression.muSize);
+    CgsCore::SPrintf(lacValue, 64, "%u", lpSubscriber->GetImpression().muSize);
     DrawText(lpRender, "Size= ", lacValue, lfX, &lfY);
 }
 
@@ -133,8 +135,8 @@ void BrnMassiveDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRende
 
     lpRender->DrawText("Massive Debug", 100.0f, 100.0f, 32.0f, rw::RGBA(255, 0, 0, 255));
 
-    CGS_ASSERT(mpMassiveNames, "mpMassiveNames");
-    CGS_ASSERT(mpSubscriberStates, "mpSubscriberStates");
+    CGS_ASSERT_AT(mpMassiveNames, "mpMassiveNames", CGS_ARTIST_FILE, 171);
+    CGS_ASSERT_AT(mpSubscriberStates, "mpSubscriberStates", CGS_ARTIST_FILE, 172);
 
     if (mbPaused)
     {
@@ -146,26 +148,23 @@ void BrnMassiveDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRende
 
     for (s32 liName = 0; liName < miNumMassiveNames; ++liName)
     {
+        const BrnMassiveSubscriber* lpSubscriber = mapSubscribers[liName];
         s32 liInvElementID = -1;
-        if (mapSubscribers[liName] != 0)
+        if (lpSubscriber)
         {
-            liInvElementID = mapSubscribers[liName]->miInvElementID;
+            liInvElementID = lpSubscriber->miInvElementID;
         }
 
         CgsCore::SPrintf(lacText, 64, "%s (%d)", mpMassiveNames[liName], liInvElementID);
         lpRender->DrawText(lacText, 100.0f, lfY, 12.0f, rw::RGBA(255, 255, 255, 255));
 
-        const f32 lfNextY = lfY + 15.0f;
+        lpRender->DrawHorizontalBar(Vector2(300.0f, lfY), Vector2(450.0f, lfY + 15.0f), static_cast<f32>(mpSubscriberStates[liName]),
+                                    5.0f, rw::RGBA(0, 0, 255, 150), rw::RGBA(0, 0, 0, 255));
 
-        const Vector2 lv2BarMin(300.0f, lfY);
-        const Vector2 lv2BarMax(450.0f, lfNextY);
-        lpRender->DrawHorizontalBar(lv2BarMin, lv2BarMax, static_cast<f32>(mpSubscriberStates[liName]),
-                                    KF_MAX_STATE, rw::RGBA(0, 0, 255, 150), rw::RGBA(0, 0, 0, 255));
-
-        lpRender->DrawTextInBox(GetState(mpSubscriberStates[liName]), 310.0f, lfY + 4.0f, 440.0f, lfNextY,
+        lpRender->DrawTextInBox(GetState(mpSubscriberStates[liName]), 310.0f, lfY + 4.0f, 440.0f, lfY + 15.0f,
                                 10.0f, rw::RGBA(255, 255, 255, 255), 0.0f);
 
-        lfY = lfNextY;
+        lfY += 15.0f;
     }
 
     CgsCore::SPrintf(lacText, 64, "Number of Impressions           : %d", miNumImpressions);
@@ -173,3 +172,5 @@ void BrnMassiveDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRende
 }
 
 } // namespace BrnMassive
+
+#undef CGS_ARTIST_FILE

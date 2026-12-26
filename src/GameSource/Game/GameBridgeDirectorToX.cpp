@@ -62,6 +62,15 @@ namespace BrnGame
         lpGDMInput->AppendRequestInterface(lpDirectorOutputBuffer->GetResourceRequestInterface());
     }
 
+    // DWARF BrnGameModule.h:814: the director's ray requests go to the scene manager. Expanded in DoUpdate_Director
+    // (ARTIST 0x823E8FEC..0x823E8FFC).
+    void BrnGameModule::BridgeDirectorToWorldPreSceneQueries(
+        const BrnDirector::DirectorIO::SceneQueryOutputBuffer* lpDirectorSceneQueryOutputBuffer,
+        CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneInputBuffer_Query)
+    {
+        lpSceneInputBuffer_Query->GetSceneQueryInterface()->Append(*lpDirectorSceneQueryOutputBuffer->GetSceneQueryInterface());
+    }
+
     // ARTIST 0x823DD5C0 (DWARF GameBridgeDirectorToX.cpp:98): what the front end has to know of the director's frame.
     void BrnGameModule::BridgeDirectorToGui(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput,
                                             const BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutputBuffer)

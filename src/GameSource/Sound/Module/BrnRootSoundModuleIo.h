@@ -683,30 +683,16 @@ RootInputBuffer::GetContactSpyQueueInterface() const
     return mContactSpyQueueInterface;
 }
 
-// X360 0x823B87C0 (write-lock; h:466; bodied 2026-08-25, faithful-audio-engine
-// phase C3b). Copy the active-race-car output interface in (the console
-// XMemCpy(this+0x620, src, 10480) == the host by-value assign), re-check the
-// copied player index (the h:967 range tripwire), then publish the buffer's own
-// mePlayerActiveRaceCarIndex: the index when the interface says the player car
-// is set AND active (the h:980 "Player car index hasn't been set" guard is the
-// console's vacuous-but-faithful re-test), else INVALID.
-inline void RootInputBuffer::SetVehicleData(const VehicleInterface& lrVehicleData)
+// ARTIST 0x823B87C0 (DWARF BrnRootSoundModuleIo.h:463): the active race car interface is copied whole (XMemCpy of 0x28F0
+// bytes), then the player car's index, or INVALID while no player car is active.
+inline void RootInputBuffer::SetVehicleData(const VehicleInterface& lVehicleData)
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNROOTSOUNDMODULEIO_H_FILE, 466);
 
-    mVehicleInterface = lrVehicleData;
+    mVehicleInterface = lVehicleData;
 
-    CGS_ASSERT_AT(mVehicleInterface.GetPlayerActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 967);
-
-    bool lbPlayerCarLive = false;
-    if (mVehicleInterface.GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)
-        lbPlayerCarLive = mVehicleInterface.IsPlayerCarActive();
-
-    if (lbPlayerCarLive)
+    if (mVehicleInterface.IsPlayerCarActive())
     {
-        CGS_ASSERT_AT(mVehicleInterface.GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                   "Player car index hasn't been set", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 980);
         mePlayerActiveRaceCarIndex = mVehicleInterface.GetPlayerActiveRaceCarIndex();
     }
     else

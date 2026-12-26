@@ -105,9 +105,8 @@ namespace BrnGame
     // construct, exactly as the inline), then the write/read flags are restamped.
     void DispatchThreadInputBufferManager::Swap()
     {
-        const u32 luWritten = muWriteBufferIndex;
-        muWriteBufferIndex  = 1u - luWritten;
-        mpReadBuffer  = mapBuffers[luWritten];
+        mpReadBuffer  = mapBuffers[muWriteBufferIndex];
+        muWriteBufferIndex  = 1u - muWriteBufferIndex;
         mpWriteBuffer = mapBuffers[muWriteBufferIndex];
         mpWriteBuffer->CgsModule::IOBuffer::Destruct();
         mpWriteBuffer->Construct();

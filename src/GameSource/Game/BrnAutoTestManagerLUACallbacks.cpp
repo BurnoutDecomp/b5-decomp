@@ -65,7 +65,14 @@ namespace BrnGame
     {
         LUACallbackHelper lHelper(lpLua);
         CGS_ASSERT_AT(lHelper.GetNumParams() <= 1, "lHelper.GetNumParams() <= 1", CGS_ARTIST_FILE, 605);
-        gpBurnoutGame->mAutoTestManager.DumpGameState((lHelper.GetNumParams() != 0) ? lHelper.GetStringParam(0) : 0);
+        if (lHelper.GetNumParams() == 0)
+        {
+            gpBurnoutGame->mAutoTestManager.DumpGameState(0);
+        }
+        else
+        {
+            gpBurnoutGame->mAutoTestManager.DumpGameState(lHelper.GetStringParam(0));
+        }
         lua_settop(lpLua, 0);
         return 0;
     }

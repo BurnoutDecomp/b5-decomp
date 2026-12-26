@@ -1925,8 +1925,8 @@ namespace BrnGui
                 s32 liCheckpoint = 0;
                 for (; liCheckpoint < static_cast<s32>(lpPrepare->mu8CheckpointCount); ++liCheckpoint)
                 {
-                    maCheckpointLandmarks[liCheckpoint] = lpPrepare->mau16CheckpointLandmark[liCheckpoint]; // sth +0x9F54
-                    maCheckpointDistricts[liCheckpoint] = lpPrepare->maiCheckpointDistrict[liCheckpoint];   // stw +0x9F74
+                    maCheckpointLandmarks[liCheckpoint] = lpPrepare->miLandmarkIndices[liCheckpoint]; // sth +0x9F54
+                    maCheckpointDistricts[liCheckpoint] = lpPrepare->meDistricts[liCheckpoint];   // stw +0x9F74
                 }
                 for (; liCheckpoint < KI_MAX_LANDMARKS_IN_MODE; ++liCheckpoint)
                 {
@@ -1986,8 +1986,8 @@ namespace BrnGui
                 // and the invalid pair otherwise.
                 if (lpPrepare->mu8CheckpointCount != 0)
                 {
-                    mEventDestinationLandmarkIndex = BrnGameState::LandmarkIndex(lpPrepare->mau16CheckpointLandmark[0]); // sth +0x9F4C
-                    mEventDestinationDistrict      = lpPrepare->maiCheckpointDistrict[0];   // stw +0x9F50
+                    mEventDestinationLandmarkIndex = lpPrepare->miLandmarkIndices[0]; // sth +0x9F4C
+                    mEventDestinationDistrict      = lpPrepare->meDistricts[0];   // stw +0x9F50
                 }
                 else
                 {
@@ -1996,7 +1996,7 @@ namespace BrnGui
                 }
                 // ARTIST 8250ECD8..ECE4 also publishes an empty tracker when count is zero. DWARF cpp:3811 takes
                 // `const LandmarkIndex*`: the u16 array is viewed as it (see the declaration).
-                UpdateTrackerInfo(reinterpret_cast<const BrnGameState::LandmarkIndex*>(lpPrepare->mau16CheckpointLandmark),
+                UpdateTrackerInfo(lpPrepare->miLandmarkIndices,
                                   lpPrepare->mu8CheckpointCount);
             }
 

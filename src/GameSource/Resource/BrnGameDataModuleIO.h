@@ -33,7 +33,7 @@
 //   };
 //   struct OutputBuffer : public IOBuffer {
 //     const AllocatorList*  mpAllocatorList;     // h:184  (POINTER, verified against the X360 asm)
-//     u8                    mbLiveUpdateStatus;  // h:189 storage  (X360 = 1 status byte)
+//     bool                    mbLiveUpdateStatus;  // h:189 storage  (X360 = 1 status byte)
 //     ... Construct/Prepare/Release/Destruct/Clear, GetAllocatorList() const (h:167) /
 //         SetAllocatorList() (h:171), GetLiveUpdateStatus() / SetLiveUpdateStatus() ...
 //   };
@@ -198,19 +198,19 @@ namespace GameDataIO
         // @ 0x823B1638 -- read-locked accessor; returns the address of the 1-byte live-update status
         // (asm `addi r3,r28,8`; IDA return type unsigned __int8*). X360 symbol GetLive[UpdateStatus];
         // PS3 DWARF drift = GetFileSystemStatusInterface (h:178).
-        u8* GetLiveUpdateStatus();
-        const u8* GetLiveUpdateStatus() const;
+        bool* GetLiveUpdateStatus();
+        const bool* GetLiveUpdateStatus() const;
 
         // @ 0x82663E30 -- write-locked mutator; copies one status byte in
         // (asm `lbz r11,0(r27); stb r11,8(r28)`). X360 symbol SetLiveUpdateStatus; PS3 DWARF drift =
         // SetFileSystemStatusInterface (h:179).
-        void SetLiveUpdateStatus(const u8* lpStatus);
+        void SetLiveUpdateStatus(const bool* lpStatus);
         const CgsResource::ResourceIO::FileSystemStatusInterface* GetFileSystemStatusInterface() const;
         void SetFileSystemStatusInterface(const CgsResource::ResourceIO::FileSystemStatusInterface* lpStatus);
 
     private:
         const AllocatorList* mpAllocatorList;    // DWARF h:184 -- this+4 (POINTER, not embedded)
-        u8                   mbLiveUpdateStatus; // DWARF h:189 storage -- this+8 (X360: 1 status byte)
+        bool                   mbLiveUpdateStatus; // DWARF h:189 storage -- this+8 (X360: 1 status byte)
         CgsResource::ResourceIO::FileSystemStatusInterface mFileSystemStatusInterface; // ARTIST +9
 
         static void AssertNativeLayout()
@@ -303,7 +303,7 @@ namespace BrnResource { namespace GameDataIO {
     // @ 0x82663E30 -- write-locked mutator. Tests IOBuffer status bit 3 (write-lock); on failure fires
     // the assert. Copies a single status byte from *lpStatus into mbLiveUpdateStatus (this+8; asm
     // `lbz r11,0(r27); stb r11,8(r28)`). X360 symbol SetLiveUpdateStatus.
-    inline void OutputBuffer::SetLiveUpdateStatus(const u8* lpStatus)
+    inline void OutputBuffer::SetLiveUpdateStatus(const bool* lpStatus)
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNGAMEDATAMODULEIO_H_FILE2, 175);
         mbLiveUpdateStatus = *lpStatus;
