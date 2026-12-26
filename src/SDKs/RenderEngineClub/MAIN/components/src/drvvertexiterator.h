@@ -3,6 +3,7 @@
 #include "types.hpp"
 #include <vectorintrinsics.h>
 #include "rw/math/vpu/types.h"
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // rw::math::fpu::Vector2Template
 #include "SDKs/EATech/include/cmn/renderengine/types.h"  // RGBA8   // rw::math::vpu::Vector3 / Vector2
 
 // The X360 half of renderengine's vertex iterators. DWARF's driver header (ps3 drvvertexiterator.h, the same
@@ -104,5 +105,17 @@ namespace renderengine
         const RGBA8 v = rgba;
         m_dest = static_cast<u8*>(m_dest) + 4;
         *static_cast<RGBA8*>(m_dest) = v;
+    }
+
+    // DWARF drvvertexiterator.h:80, Write<rw::math::fpu::Vector2U_32>. ARTIST 0x8291E5C8..0x8291E5EC.
+    template<> template<>
+    inline void VertexIterator<VertexTypeFloat2>::Write<rw::math::fpu::Vector2Template<f32> >(const rw::math::fpu::Vector2Template<f32>& val)
+    {
+        const f32 lfX = val.x;
+        m_dest = static_cast<u8*>(m_dest) + 4;
+        *static_cast<f32*>(m_dest) = lfX;
+        const f32 lfY = val.y;
+        m_dest = static_cast<u8*>(m_dest) + 4;
+        *static_cast<f32*>(m_dest) = lfY;
     }
 }

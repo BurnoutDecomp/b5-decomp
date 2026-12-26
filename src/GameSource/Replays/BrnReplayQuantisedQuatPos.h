@@ -21,6 +21,13 @@ namespace BrnReplays
 {
     namespace QuantisedQuatPos
     {
+        // PROVISIONAL NAMES: the range of a packed position. ARTIST keeps them as named constants (0x8209DB68..0x8209DB77) and
+        // reads them again after every call (0x82657D48, 0x82657DA0); no build gives their names.
+        const f32 KF_POSITION_MIN_Y  = -1000.0f;    // 0x8209DB68
+        const f32 KF_POSITION_MAX_Y  = 1000.0f;     // 0x8209DB6C
+        const f32 KF_POSITION_MIN_XZ = -10000.0f;   // 0x8209DB70
+        const f32 KF_POSITION_MAX_XZ = 10000.0f;    // 0x8209DB74
+
         // Quantise the pair into the 12-byte record lpDest12.
         void Pack(void* lpDest12, const rw::math::fpu::QuatPos& lQuatPos);
 

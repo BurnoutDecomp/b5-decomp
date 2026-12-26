@@ -627,8 +627,8 @@ void AboveCarRenderer::RenderReplayAboveCar(CgsGui::ImRendererSet* lpRendererSet
             mpTextRenderer->RenderString(lpBuffer, mTextObject);
             lfBottom -= lfHeight;
         }
-        const u8 (*lpNames)[16] = lpLayout->mbFrameParity ? lpLayout->maCarFlagsBuffer0 : lpLayout->maCarFlagsBuffer1;
-        const CgsResource::CgsUtf8* lpName = reinterpret_cast<const CgsResource::CgsUtf8*>(lpNames[liIndex]);
+        const CgsResource::CgsUtf8* lpName = reinterpret_cast<const CgsResource::CgsUtf8*>(
+            lpLayout->maaGamertags[lpLayout->GetGamertagBufferIndexLastFrame()][liIndex].GetPlayerName());
         CGS_ASSERT_AT(lpName, "lpStaticLayout->maaGamertags[lpStaticLayout->GetGamertagBufferIndexLastFrame()][leActiveRaceCarIndex].GetPlayerName()", CGS_ARTIST_FILE, 809);
         SetAboveCarText(mTextObject, lpName, lfHeight, lfBottom, lrRecord.mColour,
             mTextObject.mpFont->GetStringWidth(lpName));

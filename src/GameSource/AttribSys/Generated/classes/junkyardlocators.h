@@ -52,6 +52,9 @@ namespace Gen
         // The X360 ctor's r4 IS the collection key (FindCollection(class, key));
         // EffectsModule::Prepare @0x8229E690 hands it StringToKey("601979"). Additive.
         junkyardlocators(u64 luCollectionKey, void* lpOwner);
+
+        // DWARF junkyardlocators.h:75. The layout is one text pointer (ARTIST 0x82291B90 / 0x82291BA0).
+        const char* const& LocatorData() const { return *static_cast<const char* const*>(GetLayoutPointer()); }
     };
 
     inline junkyardlocators::junkyardlocators(u64 luCollectionKey, void* lpOwner)

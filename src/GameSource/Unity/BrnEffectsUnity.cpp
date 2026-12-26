@@ -48,7 +48,6 @@
 #include "../Effects/Particles/Native/BrnLionBlendRenderer.cpp"
 #include "../Effects/Particles/Native/BrnIm3dSmokeRenderer.cpp"
 #include "../Effects/Particles/Native/BrnSparkRenderer.cpp"
-#include "../Effects/Particles/Native/BrnSparkRenderer_Render.cpp"  // BrnSparkRenderer.cpp (x360 tree split)
 #include "../Effects/Particles/Native/BrnTrailRender.cpp"
 #include "../Effects/Particles/Native/BrnTrailSystem.cpp"
 #include "../Effects/Particles/Native/BrnSimpleParticleRenderer.cpp"

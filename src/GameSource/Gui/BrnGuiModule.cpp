@@ -1570,9 +1570,7 @@ void GuiModule::Destruct()
                     mGuiCache.GetOnlinePlayerInfo(leCar);
                 if (lpPlayer)
                 {
-                    CgsNetwork::PlayerName* lpName = reinterpret_cast<CgsNetwork::PlayerName*>(
-                        lpLayout->mbFrameParity ? lpLayout->maCarFlagsBuffer1[leCar] : lpLayout->maCarFlagsBuffer0[leCar]);
-                    lpName->Construct(lpPlayer->mPlayerName.GetPlayerName());
+                    lpLayout->maaGamertags[lpLayout->mbFrameParity][leCar].Construct(lpPlayer->mPlayerName.GetPlayerName());
                 }
             }
         }
@@ -1582,8 +1580,7 @@ void GuiModule::Destruct()
             for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0; leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
             {
                 if (mGuiCache.IsReplayARCRendered(leCar))
-                    mGuiCache.IncrementReplayPlayerActive(reinterpret_cast<const char*>(
-                        lpLayout->mbFrameParity ? lpLayout->maCarFlagsBuffer1[leCar] : lpLayout->maCarFlagsBuffer0[leCar]),
+                    mGuiCache.IncrementReplayPlayerActive(lpLayout->maaGamertags[lpLayout->mbFrameParity][leCar].GetPlayerName(),
                         lpLayout->mauCarRecordsC[leCar]); // ARTIST 0x82529A48 loads all 64 bits
             }
         }

@@ -78,7 +78,7 @@ namespace BrnEffects
             lpLionEffect->SetTransform(lEffectTransform);
 
             // The slot keeps the shatter in the vehicle's frame, for the updates to put back as the vehicle moves.
-            lpNextEffect->mLocalTransform = lEffectTransform * Inverse(Matrix44Affine(lVehicleTransform));
+            lpNextEffect->mLocalTransform = lEffectTransform * Inverse(lVehicleTransform);
             lpNextEffect->mVehicleID      = lVehicleEntity;
             lpNextEffect->mfEffectEndTime = lfCurrentTime + kfLionGlassFillInEffectTime;
             lpNextEffect->mbEffectActive  = true;

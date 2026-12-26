@@ -59,7 +59,7 @@
 //   +0x00230 liEffectInstanceIndex      +0x00234 mResetAttribs
 //   +0x00238 mePrepareStage             +0x0023C meReleaseStage
 //   +0x00240 meResourceStage            +0x00244 mReceiverQueue (EventReceiverQueue<2048,16>)
-//   +0x00A64 mSchemaResourceHandle      +0x00A6C mVaultResourceHandle
+//   +0x00A5C mSchemaResourceHandle      +0x00A64 mVaultResourceHandle
 //   +0x00A80 mParticleModule            +0x2C280 mCarStateCache
 //   +0x2C330 mDebugComponent            +0x2C3C0 mRandom
 //   +0x2C3F0 maActiveRaceCarData[8] (stride 384)
@@ -482,8 +482,8 @@ namespace BrnEffects
         EReleaseStage                            meReleaseStage;                     // :561  +0x23C   Construct: 2 (DONE)
         EResourceAcquireStage                    meResourceStage;                    // :564  +0x240   Construct: 0
         CgsModule::EventReceiverQueue<2048, 16>  mReceiverQueue;                     // :567  +0x244
-        CgsResource::ResourceHandle              mSchemaResourceHandle;              // :570  +0xA64
-        CgsResource::ResourceHandle              mVaultResourceHandle;               // :571  +0xA6C
+        CgsResource::ResourceHandle              mSchemaResourceHandle;              // :570  +0xA5C
+        CgsResource::ResourceHandle              mVaultResourceHandle;               // :571  +0xA64
         BrnParticle::ParticleModule              mParticleModule;                    // :574  +0xA80
         TempRaceCarStateCache                    mCarStateCache;                     // :577  +0x2C280
         EffectsDebugComponent                    mDebugComponent;                    // :580  +0x2C330

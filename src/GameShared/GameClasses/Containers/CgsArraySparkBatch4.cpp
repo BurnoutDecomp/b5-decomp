@@ -29,6 +29,7 @@
 // CgsArrayVpuVector3_8.cpp). The element type (SparkBatch + EffectsVertexBufferBatch base +
 // ESparkArrayID) is defined in BrnSparkRenderer.h.
 // ============================================================================
+#include "GameShared/Jobs/CgsJobAssert.h"   // first: ARTIST's copy of Append asserts in the job form
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "GameSource/Effects/Particles/Native/BrnSparkRenderer.h"
 

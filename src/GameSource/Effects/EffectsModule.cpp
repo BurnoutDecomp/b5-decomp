@@ -126,13 +126,6 @@ namespace
     // ---- the X360 data cells this TU owns -------------------------------------------
     EffectsModule* gpEffectsModule = 0;          // off_82FAB594 (Construct stores `this`)
     bool           sbRestartEffects = false;     // byte_82FAB694 (RestartEffects raises, HandleQADebugTests consumes)
-    // HandleQADebugTests @0x82291700: the X360 lazily writes 11 16-byte local spawn points
-    // into unk_82FAD1C0 and uses dword_82FAD270 bit 0 as its init latch. Row 8 is copied
-    // from an uninitialised stack vector before that vector's fields are stored, so ARTIST
-    // does not establish its value. Leave that row unwritten here rather than inventing one;
-    // EffectsModule::Construct seeds liEffectInstanceIndex to zero.
-    rw::math::vpu::Vector4 gaQADebugEffectPoints[11] = {};
-    u32                         guQADebugEffectPointInitFlags = 0;
     s32            siEffectsSuspendState = 0;    // dword_82FAD294 (Update's suspend / resume ladder)
     s32            siEffectsSuspendFrames = 0;   // dword_82FAD290 (the 5-frame wait in state 4)
     f32            sfLastUpdateTime = 0.0f;      // flt_82FAD28C (the last non-stalled update time)
@@ -149,7 +142,6 @@ namespace
     // reads them from memory instead of folding the literal. No DWARF symbol (X360-only): the names are ours.
     const char* KAC_SLIPSTREAM_EFFECT =
         "gamedb://burnout5/Burnout/Effects/SlipStream.lef.BurnoutFXLionEffectFile?ID=666262";
-    const char* KAC_QA_EFFECT = "gamedb://burnout5/Burnout/Effects/QA.lef.BurnoutFXLionEffectFile?ID=361081";
 
     // The post-fx vault + colour-cube dictionary PrepareResources loads / acquires.
     // off_82CDB414 -- the default colour cube's gamedb path (the same literal
@@ -904,10 +896,7 @@ void EffectsModule::LoadNativeParticleParams()
 // =============================================================================
 bool EffectsModule::PrepareResources(EffectsIO::OutputBuffer* lpOutputBuffer)
 {
-    typedef CgsResource::Events::AcquireResourceResponse AcquireResponse;
-
     lpOutputBuffer->LockForWrite();
-    bool lbDone = false;
 
     switch (meResourceStage)
     {
@@ -921,20 +910,16 @@ bool EffectsModule::PrepareResources(EffectsIO::OutputBuffer* lpOutputBuffer)
     case E_RESOURCESTAGE_LOADING_VAULT:
         if (mReceiverQueue.GetCount() > 1)
         {
-            // The two acquire records. The X360 builds each one inline; that inline
-            // expansion IS RequestInterface<N>::AcquireResource (mpUser@0, miEventId@4,
-            // miPoolId@8, mResourceId@0x10 = ID::HashString(name), AddEvent type 4) --
-            // reuse the committed builder rather than re-forking the record here.
-            // ⚠️ The id is the PLAIN zero-extended 32-bit CRC. An earlier draft of this TU
-            // wrote `hash | (poolId << 32)`; that is the Hex-Rays fusion artifact already
-            // diagnosed project-wide (the interleaved `li r10,<poolId>` is the SEPARATE
-            // miPoolId store at +0x08, not part of the `std` of the hash). Pool::
-            // FindResource compares the whole 64-bit value, so a tagged id matches NOTHING
-            // and the request parks on the receiver queue for ever.
+            // DWARF :670; ARTIST 0x82CDB410. The default cube is the second one (0x8229D9BC reads 0x82CDB414).
+            static const char* lpcColourCubes[2] =
+            {
+                "gamedb://burnout5/Playground/PostFx/ColourCubeDictionary/rgb_colourcube.tga.ImageFile?ID=217407",
+                "gamedb://burnout5/Playground/PostFx/ColourCubeDictionary/KingMurch.psd.ImageFile?ID=279911",
+            };
             lpOutputBuffer->GetResourceRequestInterface()->AcquireResource(
                 &mReceiverQueue, 1, KI_POSTFX_VAULT_POOL, "postfxvault");
             lpOutputBuffer->GetResourceRequestInterface()->AcquireResource(
-                &mReceiverQueue, 2, KI_COLOUR_CUBE_DICT_POOL, "gamedb://burnout5/Playground/PostFx/ColourCubeDictionary/rgb_colourcube.tga.ImageFile?ID=217407");
+                &mReceiverQueue, 2, KI_COLOUR_CUBE_DICT_POOL, lpcColourCubes[1]);
 
             mReceiverQueue.Clear();
             meResourceStage = E_RESOURCESTAGE_ACQUIRING_VAULT;
@@ -943,25 +928,29 @@ bool EffectsModule::PrepareResources(EffectsIO::OutputBuffer* lpOutputBuffer)
     case E_RESOURCESTAGE_ACQUIRING_VAULT:
         if (mReceiverQueue.GetCount() > 1)
         {
-            const AcquireResponse* lpVaultReply = GetNextAcquireResourceResponse(0);
-            mSchemaResourceHandle = lpVaultReply->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
-
-            CgsResource::ResourceHandle lVaultHandle;
-            lVaultHandle = lpVaultReply->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
+            const CgsResource::Events::AcquireResourceResponse* response = 0;
+            response = GetNextAcquireResourceResponse(response);
+            mVaultResourceHandle = response->GetHandle();   // +0xA64 (0x8229DA3C)
             lpOutputBuffer->GetVaultRequestInterface()->RegisterVault(
-                &mReceiverQueue, lVaultHandle, 1, CgsAttribSys::AttribSysIO::E_VAULT_TYPE_RESIDENT);
+                &mReceiverQueue, response->GetHandle(), 1, CgsAttribSys::AttribSysIO::E_VAULT_TYPE_RESIDENT);
 
-            const AcquireResponse* lpCubeReply = GetNextAcquireResourceResponse(lpVaultReply);
-            rw::graphics::postfx::ColourCube* lpDefaultCube =
-                *reinterpret_cast<rw::graphics::postfx::ColourCube* const*>(lpCubeReply->GetHandle().mpResourceMemory);
-            msPostFx.SetTintBlendNumber(KI_DEFAULT_TINT_BLEND_NUMBER);
-            for (int li = 0; li < KI_DEFAULT_TINT_BLEND_NUMBER; ++li)
-            {
-                msPostFx.SetTintBlendFactor(li, 0.2f);
-                msPostFx.SetColourCube(li, lpDefaultCube);
-            }
+            response = GetNextAcquireResourceResponse(response);
+            CgsResource::ResourceHandle cubeResourceHandle = response->GetHandle();
+            rw::graphics::postfx::ColourCube* cube =
+                *static_cast<rw::graphics::postfx::ColourCube* const*>(cubeResourceHandle.mpResourceMemory);
+
+            BrnPostFx& lPostFx = msPostFx;
+            lPostFx.SetTintBlendNumber(KI_DEFAULT_TINT_BLEND_NUMBER);
+            lPostFx.SetTintBlendFactor(0, 0.2f);
+            lPostFx.SetTintBlendFactor(1, 0.2f);
+            lPostFx.SetTintBlendFactor(2, 0.2f);
+            lPostFx.SetTintBlendFactor(3, 0.2f);
+            lPostFx.SetTintBlendFactor(4, 0.2f);
+            lPostFx.SetColourCube(0, cube);
+            lPostFx.SetColourCube(1, cube);
+            lPostFx.SetColourCube(2, cube);
+            lPostFx.SetColourCube(3, cube);
+            lPostFx.SetColourCube(4, cube);
             mReceiverQueue.Clear();
             meResourceStage = E_RESOURCESTAGE_REGISTERING_VAULT;
         }
@@ -974,14 +963,12 @@ bool EffectsModule::PrepareResources(EffectsIO::OutputBuffer* lpOutputBuffer)
         }
         break;
     case E_RESOURCESTAGE_DONE:
-        lbDone = true;
-        break;
-    default:
-        break;
+        lpOutputBuffer->UnlockForWrite();
+        return true;
     }
 
     lpOutputBuffer->UnlockForWrite();
-    return lbDone;
+    return false;
 }
 
 // =============================================================================
@@ -1982,84 +1969,42 @@ void EffectsModule::RestartEffects()
     sbRestartEffects = true;
 }
 
-// HandleQADebugTests @0x82291700. The restart latch resets the particle simulation rate
-// when Effects debugging is disabled. It also updates the selected local point on the
-// existing test LION effect and starts, positions, or stops the QA test effect from the
-// page's mbQAEnabled gate. ARTIST's reused stack vector for row8 is fully written
-// before lvx/stvx at82291910/24; its later stack stores prepare row10.
-void EffectsModule::HandleQADebugTests(f32 /*lfDt*/, f32 /*lfTime*/, const RaceCarState* lpRaceCarState)
+// HandleQADebugTests, ARTIST 0x82291700 (DWARF :2117): the restart latch puts the particle simulation rate back to 1 while
+// the debug component is off; the chosen effect instance follows one of eleven points around the car; and the QA page
+// starts, moves or stops its test effect.
+void EffectsModule::HandleQADebugTests(f32 /*lfCurrentTimeStep*/, f32 /*lfCurrentTime*/, const RaceCarState* lpRaceCarState)
 {
+    ParticleEffectHelper lEffectHelper(mParticleModule);
+
     if (sbRestartEffects)
     {
         sbRestartEffects = false;
-        if (!mDebugComponent.IsEnabled())                 // +0x2C34D
-            mParticleModule.mfSimulationRate = 1.0f;      // +0x23B70
+        if (!mDebugComponent.IsEnabled())
+            mParticleModule.SetSimulationRate(1.0f);
     }
 
-    // The X360 dword at 0x82FAD270 is a low-bit lazy-init latch for the eleven vectors at
-    // 0x82FAD1C0. Set the bit before writing the rows, matching the original instruction order.
-    if ((guQADebugEffectPointInitFlags & 1u) == 0)
+    // DWARF :2143; ARTIST 0x82FAD1C0, its guard 0x82FAD270.
+    static Vector3 gvEffectLocations[11] =
     {
-        guQADebugEffectPointInitFlags |= 1u;
-        {
-            const rw::math::vpu::Vector4 lAggregateValue(-1.0f, -0.5f,  1.4f, 0.0f );
-            gaQADebugEffectPoints[0] = lAggregateValue;
-        }
-        {
-            const rw::math::vpu::Vector4 lAggregateValue(1.0f, -0.5f,  1.4f, 0.0f );
-            gaQADebugEffectPoints[1] = lAggregateValue;
-        }
-        {
-            const rw::math::vpu::Vector4 lAggregateValue(-1.0f, -0.5f, -1.25f, 0.0f );
-            gaQADebugEffectPoints[2] = lAggregateValue;
-        }
-        {
-            const rw::math::vpu::Vector4 lAggregateValue(1.0f, -0.5f, -1.25f, 0.0f );
-            gaQADebugEffectPoints[3] = lAggregateValue;
-        }
-        {
-            const rw::math::vpu::Vector4 lAggregateValue(0.0f, -0.5f,  2.0f, 0.0f );
-            gaQADebugEffectPoints[4] = lAggregateValue;
-        }
-        {
-            const rw::math::vpu::Vector4 lAggregateValue(0.0f,  0.0f,  0.0f, 0.0f );
-            gaQADebugEffectPoints[5] = lAggregateValue;
-        }
-        {
-            const rw::math::vpu::Vector4 lAggregateValue(0.0f,  0.0f,  0.0f, 0.0f );
-            gaQADebugEffectPoints[6] = lAggregateValue;
-        }
-        {
-            const rw::math::vpu::Vector4 lAggregateValue(0.0f,  0.0f,  0.0f, 0.0f );
-            gaQADebugEffectPoints[7] = lAggregateValue;
-        }
-        {
-            const rw::math::vpu::Vector4 lAggregateValue(0.0f, -0.4f,  1.4f, 0.0f );
-            gaQADebugEffectPoints[8] = lAggregateValue;
-        }
-        {
-            const rw::math::vpu::Vector4 lAggregateValue(0.0f, -0.4f, -1.75f, 0.0f );
-            gaQADebugEffectPoints[9] = lAggregateValue;
-        }
-        {
-            const rw::math::vpu::Vector4 lAggregateValue(0.0f, -0.5f,  0.0f, 0.0f );
-            gaQADebugEffectPoints[10] = lAggregateValue;
-        }
-    }
+        Vector3(-1.0f, -0.5f, 1.4f),
+        Vector3(1.0f, -0.5f, 1.4f),
+        Vector3(-1.0f, -0.5f, -1.25f),
+        Vector3(1.0f, -0.5f, -1.25f),
+        Vector3(0.0f, -0.5f, 2.0f),
+        Vector3(0.0f, 0.0f, 0.0f),
+        Vector3(0.0f, 0.0f, 0.0f),
+        Vector3(0.0f, 0.0f, 0.0f),
+        Vector3(0.0f, -0.4f, 1.4f),
+        Vector3(0.0f, -0.4f, -1.75f),
+        Vector3(0.0f, -0.5f, 0.0f),
+    };
 
-    BrnParticle::LionEffect* const lpInstanceEffect = mParticleModule.GetLionEffect(mEffectInstanceHandle);
-    if (lpInstanceEffect != 0)
+    BrnParticle::LionEffect* const lpEffectInstance = mParticleModule.GetLionEffect(mEffectInstanceHandle);
+    if (lpEffectInstance != 0)
     {
-        const rw::math::vpu::Vector4& lrPoint = gaQADebugEffectPoints[liEffectInstanceIndex];
-        const Matrix44Affine& lrCarTransform = lpRaceCarState->mTransform;
-        Matrix44Affine& lrEffectTransform = lpInstanceEffect->mTransform;
-        lrEffectTransform.xAxis = lrCarTransform.xAxis;
-        lrEffectTransform.yAxis = lrCarTransform.yAxis;
-        lrEffectTransform.zAxis = lrCarTransform.zAxis;
-
-        Vector3 lvPosition = lrCarTransform.wAxis;
-        lrEffectTransform.wAxis = lvPosition;
-        lpInstanceEffect->muFlags |= BrnParticle::LionEffect::EPPE_FLAG_CHANGED;
+        Matrix44Affine lWorldMat = lpRaceCarState->mTransform;
+        lWorldMat.Pos() = TransformPoint(gvEffectLocations[liEffectInstanceIndex], lpRaceCarState->mTransform);
+        lpEffectInstance->SetTransform(lWorldMat);
     }
 
     if (mDebugComponent.QAEnabled())
@@ -2067,22 +2012,18 @@ void EffectsModule::HandleQADebugTests(f32 /*lfDt*/, f32 /*lfTime*/, const RaceC
         BrnParticle::LionEffect* const lpQAEffect = mParticleModule.GetLionEffect(mQAEffectHandle);
         if (lpQAEffect == 0)
         {
-            mQAEffectHandle = mParticleModule.StartLionEffect(
-                BrnParticle::ParticleDescription::HashString(KAC_QA_EFFECT), KAC_QA_EFFECT, 0u);
+            mQAEffectHandle = mParticleModule.StartLionEffect("gamedb://burnout5/Burnout/Effects/QA.lef.BurnoutFXLionEffectFile?ID=361081", 0);
         }
         else
         {
-            lpQAEffect->mTransform.xAxis = lpRaceCarState->mTransform.xAxis;
-            lpQAEffect->mTransform.yAxis = lpRaceCarState->mTransform.yAxis;
-            lpQAEffect->mTransform.zAxis = lpRaceCarState->mTransform.zAxis;
-            lpQAEffect->mTransform.wAxis = lpRaceCarState->mTransform.wAxis;
-            lpQAEffect->muFlags |= BrnParticle::LionEffect::EPPE_FLAG_CHANGED;
+            Matrix44Affine lMat = lpRaceCarState->mTransform;
+            lMat.Pos().Y() += 0.75f;   // 0x82004018
+            lpQAEffect->SetTransform(lMat);
         }
     }
     else
     {
-        ParticleEffectHelper lHelper(mParticleModule);
-        lHelper.StopEffect(mQAEffectHandle);
+        lEffectHelper.StopEffect(mQAEffectHandle);
     }
 }
 
@@ -2329,68 +2270,78 @@ f32 EffectsModule::JunkyardVfxStringToFloat(const char* lpacString)
     return lfValue * lfSign;
 }
 
-void EffectsModule::JunkyardVfxStart(Vector3 cameraPosition)
+void EffectsModule::JunkyardVfxStart(const Vector3 lCameraPos)
 {
-    for (u32 i = 0; i < KU_MAX_JUNKYARD_VFX; ++i)
-        CGS_ASSERT_AT(maJunkyardEffectHandles[i] == BrnParticle::LionEffect::KU_HANDLE_INVALID,
-                   "maJunkyardEffectHandles[luCount] == BrnParticle::LionEffect::KU_HANDLE_INVALID", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2580);
+    for (u32 luCount = 0; luCount < KU_MAX_JUNKYARD_VFX; ++luCount)
+        CGS_ASSERT_AT(maJunkyardEffectHandles[luCount] == BrnParticle::LionEffect::KU_HANDLE_INVALID,
+                      "maJunkyardEffectHandles[luCount] == BrnParticle::LionEffect::KU_HANDLE_INVALID", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2580);
 
-    const void* layout = ((const Attrib::Instance&)mJunkYardLocatorsData).GetLayoutPointer();
-    const char* cursor = *static_cast<const char* const*>(layout);
-    char value[200];
-    u32 count = 0;
-    while (JunkyardVfxReadLine("x", value, sizeof(value), &cursor))
+    const char* lJunkyardData = mJunkYardLocatorsData.LocatorData();   // DWARF :2414
+    const char* const lpacLocatorsString = lJunkyardData;
+
+    const char* lpcCurrentChar = lpacLocatorsString;
+    u32 luVfxCount = 0;
+
+    const u32 KU_WORK_BUFFER_SIZE = 200;
+    char lacWorkBuffer[KU_WORK_BUFFER_SIZE];
+
+    while (JunkyardVfxReadLine("x", lacWorkBuffer, KU_WORK_BUFFER_SIZE, &lpcCurrentChar))
     {
-        const f32 x = JunkyardVfxStringToFloat(value);
-        if (!JunkyardVfxReadLine("y", value, sizeof(value), &cursor))
+        const f32 lfLocatorX = JunkyardVfxStringToFloat(lacWorkBuffer);
+        if (!JunkyardVfxReadLine("y", lacWorkBuffer, KU_WORK_BUFFER_SIZE, &lpcCurrentChar))
         {
             CGS_FAIL_AT("Missing parameter 'y'.", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2607);
             return;
         }
-        const f32 y = JunkyardVfxStringToFloat(value);
-        if (!JunkyardVfxReadLine("z", value, sizeof(value), &cursor))
+        const f32 lfLocatorY = JunkyardVfxStringToFloat(lacWorkBuffer);
+        if (!JunkyardVfxReadLine("z", lacWorkBuffer, KU_WORK_BUFFER_SIZE, &lpcCurrentChar))
         {
             CGS_FAIL_AT("Missing parameter 'z'.", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2613);
             return;
         }
-        const f32 z = JunkyardVfxStringToFloat(value);
-        __vector4 angle;
-        if (JunkyardVfxReadLine("angle", value, sizeof(value), &cursor))
-            angle = VecFloat(JunkyardVfxStringToFloat(value) * 0.017453292f).mV;
+        const f32 lfLocatorZ = JunkyardVfxStringToFloat(lacWorkBuffer);
+
+        VecFloat lRotationAngle;
+        if (JunkyardVfxReadLine("angle", lacWorkBuffer, KU_WORK_BUFFER_SIZE, &lpcCurrentChar))
+        {
+            const f32 lfAngleDegrees = JunkyardVfxStringToFloat(lacWorkBuffer);
+            lRotationAngle = VecFloat(lfAngleDegrees * 0.017453292f);   // 0x8200D964
+        }
         else
-            angle = __vmulfp(mRandom.RandomVecFloat().mV, K_VECFLOAT_TWOPI.mV);
-        if (!JunkyardVfxReadLine("name", value, sizeof(value), &cursor))
+        {
+            lRotationAngle = mRandom.RandomVecFloat() * K_VECFLOAT_TWOPI;
+        }
+        if (!JunkyardVfxReadLine("name", lacWorkBuffer, KU_WORK_BUFFER_SIZE, &lpcCurrentChar))
         {
             CGS_FAIL_AT("Missing parameter 'name'.", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2631);
             return;
         }
-        const Vector3 position(x, y, z);
-        const __vector4 delta = __vsubfp(position.mV, cameraPosition.mV);
-        unsigned int withinCR;
-        __vcmpgtfpR(VecFloat(10000.0f).mV, __vmsum3fp(delta, delta), &withinCR);
-        if ((withinCR & 0x80u) == 0)
-            continue;
-        if (count == KU_MAX_JUNKYARD_VFX)
+
+        const Vector3 lLocatorPos(lfLocatorX, lfLocatorY, lfLocatorZ);
+        const VecFloat lDistanceSq = MagnitudeSquared(lLocatorPos - lCameraPos);
+        if (lDistanceSq < VecFloat(10000.0f))   // 0x82005D9C
         {
-            CGS_FAIL_AT("Too many effects in junkyard. Ask Tom or Tad to increase KU_MAX_JUNKYARD_VFX.", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2643);
-            return;
-        }
-        const u32 handle = mParticleModule.StartLionEffect(BrnParticle::ParticleDescription::HashString(value), value, 0);
-        BrnParticle::LionEffect* effect = mParticleModule.GetLionEffect(handle);
-        if (effect != NULL)
-        {
-            f32 sine, cosine;
-            Utils::SinCosCycles(angle.x, sine, cosine);
-            const Vector3 axisX(1.0f, 0.0f, 0.0f);
-            const Vector3 axisZ(0.0f, 0.0f, 1.0f);
-            Matrix44Affine transform;
-            transform.xAxis.mV = __vmaddfp(axisX.mV, VecFloat(sine).mV, __vmulfp(axisZ.mV, VecFloat(cosine).mV));
-            transform.yAxis = AxisY();
-            transform.zAxis.mV = __vsubfp(__vmulfp(axisZ.mV, VecFloat(sine).mV), __vmulfp(axisX.mV, VecFloat(cosine).mV));
-            transform.wAxis = position;
-            effect->SetTransform(transform);
-            effect->SetStateBlendFactor(mRandom.RandomFloat());
-            maJunkyardEffectHandles[count++] = handle;
+            if (luVfxCount == KU_MAX_JUNKYARD_VFX)
+            {
+                CGS_FAIL_AT("Too many effects in junkyard. Ask Tom or Tad to increase KU_MAX_JUNKYARD_VFX.", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2643);
+                return;
+            }
+
+            const u32 lEffectHandle = mParticleModule.StartLionEffect(lacWorkBuffer, 0);
+            BrnParticle::LionEffect* const lpLionEffect = mParticleModule.GetLionEffect(lEffectHandle);
+            if (lpLionEffect != NULL)
+            {
+                const Vector4 lSinCos = CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5>::SinCos(lRotationAngle);
+                const Matrix44Affine lTransform(
+                    rw::math::vpu::GetVector3_XAxis() * lSinCos.X() + rw::math::vpu::GetVector3_ZAxis() * lSinCos.Y(),
+                    rw::math::vpu::GetVector3_YAxis(),
+                    rw::math::vpu::GetVector3_ZAxis() * lSinCos.X() - rw::math::vpu::GetVector3_XAxis() * lSinCos.Y(),
+                    lLocatorPos);
+                lpLionEffect->SetTransform(lTransform);
+                lpLionEffect->SetStateBlendFactor(mRandom.RandomFloat());
+                maJunkyardEffectHandles[luVfxCount] = lEffectHandle;
+                ++luVfxCount;
+            }
         }
     }
 }

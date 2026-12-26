@@ -94,6 +94,13 @@ namespace BrnParticle
         f32           maParticleBirthTimes[KuMaxNumParticles]; // FXBuckets.h:326 -- @ +0x10
         TParticleType maParticleData[KuMaxNumParticles];       // FXBuckets.h:329 -- @ +0x280
 
+        // ARTIST 0x82920394 (line 116): the birth time of one particle, which the spark job reads.
+        f32 GetParticleBirthTime( u8 luParticle ) const
+        {
+            CGS_ASSERT_AT( luParticle < KuMaxNumParticles, "luParticle < KuMaxNumParticles", CGS_ARTIST_FXBUCKETS_H_FILE, 116 );
+            return maParticleBirthTimes[luParticle];
+        }
+
         // DWARF FXBuckets.h:121. ARTIST 0x8228B39C (line 123).
         const rw::math::vpu::Vector4* GetParticleBirthTimesAsArrayOfVector4() const
         {

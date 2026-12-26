@@ -296,9 +296,9 @@ namespace Native
         static rw::math::vpu::Vector4 CalculateSparkPosition(
             rw::math::vpu::Vector4::InParam lPosition,      // v1  spark->mPosition
             rw::math::vpu::Vector4::InParam lVelocity,      // v2  spark->mVelocity
-            rw::math::vpu::Vector4::InParam lAge,           // v3  splat(age)
+            rw::math::vpu::VecFloat::InParam lAge,          // v3  splat(age)
             rw::math::vpu::Vector4::InParam lHalfGravity,   // v4  (0, g/2, 0, g/2)
-            rw::math::vpu::Vector4::InParam lDragDuration,  // v5  splat(mfDragDuration)
+            rw::math::vpu::VecFloat::InParam lDragDuration, // v5  splat(mfDragDuration)
             rw::math::vpu::Vector4::InParam lDragParams);   // v6  (init, term, slope, dur*term)
 
         // X360 @0x8291FD50 (1,033 instructions). Turn one bank's live sparks into motion-

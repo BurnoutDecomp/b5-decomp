@@ -27,9 +27,9 @@
 // Spelled unqualified (Array<T,N>) to match the committed container convention (CgsArray.h /
 // CgsArrayHullToActivateInfo7.cpp); the DWARF spells the type CgsContainers::Array<...,13u>.
 // ============================================================================
+#include "GameShared/Jobs/CgsJobAssert.h"   // first: ARTIST's copy of Append asserts in the job form
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "GameSource/Effects/Particles/Native/BrnSimpleParticleBatch.h"
 
 template void CgsContainers::Array<BrnParticle::Native::SimpleParticleBatch, 13>::Append(
     const BrnParticle::Native::SimpleParticleBatch&);
-template u32 CgsContainers::Array<BrnParticle::Native::SimpleParticleBatch, 13>::GetLength() const;

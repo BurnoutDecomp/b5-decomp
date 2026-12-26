@@ -114,10 +114,7 @@ public:
     }
     void SetColourCube(int liIndex, rw::graphics::postfx::ColourCube* lpColourCube)
     {
-        if (lpColourCube != 0)
-        {
-            m_colourCubes[liIndex] = lpColourCube;
-        }
+        m_colourCubes[liIndex] = lpColourCube;   // no test here: PrepareResources stores five times (0x8229DACC..0x8229DADC)
     }
 
     bool IsDepthOfField() const;

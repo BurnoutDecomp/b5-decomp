@@ -155,7 +155,7 @@ namespace Native
     struct SimpleParticleRenderState
     {
         CgsGraphics::Camera    mCamera;          // +0x000
-        rw::math::vpu::Vector4 mvScreenSize;     // +0x170
+        rw::math::vpu::Vector2 mvScreenSize;     // +0x170
         f32                    mfCurrentTime;    // +0x180
         f32                    mfWhiteLevel;     // +0x184
     };

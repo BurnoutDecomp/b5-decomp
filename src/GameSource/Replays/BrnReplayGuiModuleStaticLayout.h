@@ -23,9 +23,7 @@
 //   +0x190  GuiModuleAboveCarObjectLayout[8]    32-byte stride; Reset/SetupStartOfFrame zero
 //                                               each (16B vector @+0, word @+0x14, byte @+0x18)
 //   +0x290  u64         mauCarRecordsC[8]        8-byte stride; zeroed by Reset/SetupStartOfFrame
-//   +0x2D0  u8          maCarFlagsBuffer0[8][16] 16-byte stride; double-buffer 0 (zeroed when the
-//                                               frame-parity flag selects it)
-//   +0x350  u8          maCarFlagsBuffer1[8][16] 16-byte stride; double-buffer 1
+//   +0x2D0  PlayerName  maaGamertags[2][8]       16-byte stride; the frame-parity flag selects the half
 //   +0x3D0  u8          mbFrameParity            SetupStartOfFrame toggles (1 - prev); Reset=0;
 //                                               selects which CarFlags buffer is current
 //   +0x3D1  u8          maReserved0x3D1[0x0F]   pad the record to 992 bytes (0x3E0)
@@ -36,6 +34,7 @@
 
 #include "types.hpp"
 #include "GameSource/Replays/BrnGuiModuleAboveCarObjectLayout.h"
+#include "GameSource/GameState/BrnCgsPlayerName.h"   // CgsNetwork::PlayerName
 
 namespace BrnReplays
 {
@@ -59,6 +58,9 @@ namespace BrnReplays
         void StartMessage();                            // X360 0x8264CF70
         void EndMessage();                              // X360 0x8264CF80
 
+        // AboveCarRenderer 0x82057C58 names this one. The current frame's half is the flag itself (0x8264CF10).
+        s32 GetGamertagBufferIndexLastFrame() const { return 1 - mbFrameParity; }
+
         static void _AssertLayout();
 
         // ---- layout (X360 asm authoritative) ----
@@ -68,8 +70,8 @@ namespace BrnReplays
         u8                   maReserved0x182[0x190 - 0x182];         // +0x182 (gap)
         GuiModuleAboveCarObjectLayout maCarRecordsA[KI_MAX_ACTIVE_RACE_CARS]; // +0x190 (8 * 0x20 = 0x100)
         u64                  mauCarRecordsC[KI_MAX_ACTIVE_RACE_CARS];// +0x290 (8 * 0x08 = 0x40)
-        u8                   maCarFlagsBuffer0[KI_MAX_ACTIVE_RACE_CARS][16]; // +0x2D0 (8 * 0x10)
-        u8                   maCarFlagsBuffer1[KI_MAX_ACTIVE_RACE_CARS][16]; // +0x350 (8 * 0x10)
+        // The name and the accessor below are ARTIST's own: AboveCarRenderer's assertion at 0x82057C58 spells them.
+        CgsNetwork::PlayerName maaGamertags[2][KI_MAX_ACTIVE_RACE_CARS];     // +0x2D0 (2 * 8 * 0x10)
         u8                   mbFrameParity;                          // +0x3D0
         u8                   maReserved0x3D1[0x3E0 - 0x3D1];         // +0x3D1 (pad to 992)
     };

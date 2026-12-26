@@ -26,10 +26,8 @@ namespace BrnReplays
                       "maCarRecordsA @0x0190 (Reset/SetupStartOfFrame loop base)");
         CGS_STATIC_ASSERT((offsetof(GuiModuleStaticLayout, mauCarRecordsC) == 0x0290),
                       "mauCarRecordsC @0x0290 (std qword loop base)");
-        CGS_STATIC_ASSERT((offsetof(GuiModuleStaticLayout, maCarFlagsBuffer0) == 0x02D0),
-                      "maCarFlagsBuffer0 @0x02D0 (parity==0 buffer)");
-        CGS_STATIC_ASSERT((offsetof(GuiModuleStaticLayout, maCarFlagsBuffer1) == 0x0350),
-                      "maCarFlagsBuffer1 @0x0350 (parity==1 buffer)");
+        CGS_STATIC_ASSERT((offsetof(GuiModuleStaticLayout, maaGamertags) == 0x02D0),
+                      "maaGamertags @0x02D0");
         CGS_STATIC_ASSERT((offsetof(GuiModuleStaticLayout, mbFrameParity) == 0x03D0),
                       "mbFrameParity @0x03D0 (SetupStartOfFrame toggle)");
         CGS_STATIC_ASSERT((sizeof(GuiModuleStaticLayout) == 0x03E0),
@@ -51,8 +49,8 @@ namespace BrnReplays
              leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leIndex)
         {
             maCarRecordsA[leIndex].Clear();
-            maCarFlagsBuffer0[leIndex][0] = 0;
-            maCarFlagsBuffer1[leIndex][0] = 0;
+            maaGamertags[0][leIndex].Clear();
+            maaGamertags[1][leIndex].Clear();
             mauCarRecordsC[leIndex] = 0;
         }
     }
@@ -70,7 +68,7 @@ namespace BrnReplays
              leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leIndex)
         {
             maCarRecordsA[leIndex].Clear();
-            (mbFrameParity ? maCarFlagsBuffer1 : maCarFlagsBuffer0)[leIndex][0] = 0;
+            maaGamertags[mbFrameParity][leIndex].Clear();
             mauCarRecordsC[leIndex] = 0;
         }
     }

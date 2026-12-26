@@ -604,6 +604,9 @@ namespace BrnParticle
         // debug name. No ARTIST function of this shape exists; ParticleEffectHelper::StartEffect expands it.
         u32 StartLionEffect(const char* lpcEffectName, u32 luWorldIndex);
 
+        // DWARF ParticleModule.h:457, header-inline (the PS3 line table puts its store at h:459).
+        void SetSimulationRate(f32 lfSimulationRate) { mfSimulationRate = lfSimulationRate; }
+
         // X360 0x8228A238. Stop a playing LION effect, given its resolved slot pointer
         // (asserts the slot is non-NULL and in use). Body in ParticleModule.cpp.
         void StopLionEffect(LionEffect* lpEffect);

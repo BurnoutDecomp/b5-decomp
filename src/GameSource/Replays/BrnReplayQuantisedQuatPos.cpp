@@ -61,14 +61,12 @@ namespace QuantisedQuatPos
 
         ValidateQuatPos(lpDest12, lQuatPos);
 
-        // OPEN: ARTIST reloads the position limits (-10000 0x8209DB70, 10000 0x8209DB74) through two address registers around the
-        // calls; they are named constants there (the run 0x8209DB60..0x8209DB77), whose names no build gives.
         u32 luPacked;
-        CgsNetwork::FloatQuantiser::Pack(lQuatPos.pos.X(), -10000.0f, 10000.0f, 23, &luPacked);
+        CgsNetwork::FloatQuantiser::Pack(lQuatPos.pos.X(), KF_POSITION_MIN_XZ, KF_POSITION_MAX_XZ, 23, &luPacked);
         lStream.AddBits(luPacked, 23);
-        CgsNetwork::FloatQuantiser::Pack(lQuatPos.pos.Y(), -1000.0f, 1000.0f, 19, &luPacked);
+        CgsNetwork::FloatQuantiser::Pack(lQuatPos.pos.Y(), KF_POSITION_MIN_Y, KF_POSITION_MAX_Y, 19, &luPacked);
         lStream.AddBits(luPacked, 19);
-        CgsNetwork::FloatQuantiser::Pack(lQuatPos.pos.Z(), -10000.0f, 10000.0f, 24, &luPacked);
+        CgsNetwork::FloatQuantiser::Pack(lQuatPos.pos.Z(), KF_POSITION_MIN_XZ, KF_POSITION_MAX_XZ, 24, &luPacked);
         lStream.AddBits(luPacked, 24);
         CgsNetwork::FloatQuantiser::Pack(lQuat.x, -1.0f, 1.0f, 10, &luPacked);
         lStream.AddBits(luPacked, 10);
@@ -93,9 +91,9 @@ namespace QuantisedQuatPos
         float lfPosY;
         float lfPosZ;
 
-        CgsNetwork::FloatQuantiser::UnPack(&lfPosX, -10000.0f, 10000.0f, 23, static_cast<u32>(lStream.GetBits(23)));
-        CgsNetwork::FloatQuantiser::UnPack(&lfPosY, -1000.0f, 1000.0f, 19, static_cast<u32>(lStream.GetBits(19)));
-        CgsNetwork::FloatQuantiser::UnPack(&lfPosZ, -10000.0f, 10000.0f, 24, static_cast<u32>(lStream.GetBits(24)));
+        CgsNetwork::FloatQuantiser::UnPack(&lfPosX, KF_POSITION_MIN_XZ, KF_POSITION_MAX_XZ, 23, static_cast<u32>(lStream.GetBits(23)));
+        CgsNetwork::FloatQuantiser::UnPack(&lfPosY, KF_POSITION_MIN_Y, KF_POSITION_MAX_Y, 19, static_cast<u32>(lStream.GetBits(19)));
+        CgsNetwork::FloatQuantiser::UnPack(&lfPosZ, KF_POSITION_MIN_XZ, KF_POSITION_MAX_XZ, 24, static_cast<u32>(lStream.GetBits(24)));
         CgsNetwork::FloatQuantiser::UnPack(&lfQx, -1.0f, 1.0f, 10, static_cast<u32>(lStream.GetBits(10)));
         CgsNetwork::FloatQuantiser::UnPack(&lfQy, -1.0f, 1.0f, 10, static_cast<u32>(lStream.GetBits(10)));
         CgsNetwork::FloatQuantiser::UnPack(&lfQz, -1.0f, 1.0f, 10, static_cast<u32>(lStream.GetBits(10)));

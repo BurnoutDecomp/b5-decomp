@@ -27,6 +27,7 @@
 
 #include "types.hpp"
 #include "rw/math/vpu/types.h"
+#include "SDKs/EATech/include/cmn/renderengine/types.h"   // RGBA8
 
 namespace BrnParticle
 {
@@ -43,18 +44,18 @@ namespace Native
         //   r7 the camera's view matrix (never read -- `li r7, 0x10` overwrites it first),
         //   v1 the particle's projected position, v2 (size x, size y, 0, size x),
         //   v3 its colour, v4 splat(age), v5 splat(alpha).
-        // Writes the four corner positions and the four RGBA8 colour words (memory order R,G,B,A).
-        void BuildQuad(rw::math::vpu::Vector4* lpaPositions,
-                       u32* lpauColours,
-                       const CB4Particle* lpParticle,
-                       const rw::math::vpu::Matrix44Affine* lpViewMatrix,
-                       const rw::math::vpu::Vector4& lvPosition,
-                       const rw::math::vpu::Vector4& lvSize,
-                       const rw::math::vpu::Vector4& lvColour,
-                       const rw::math::vpu::Vector4& lvAge,
-                       const rw::math::vpu::Vector4& lvAlpha) const;
+        // Writes the four corner positions and the four RGBA8 colours.
+        void BuildQuad(rw::math::vpu::Vector4*              lpaPositions,
+                       renderengine::RGBA8*                 lpaColours,
+                       const CB4Particle&                   lrParticle,
+                       const rw::math::vpu::Matrix44Affine& lrViewMatrix,
+                       rw::math::vpu::Vector4::InParam      lPosition,
+                       rw::math::vpu::Vector4::InParam      lSize,
+                       rw::math::vpu::Vector4               lColour,
+                       rw::math::vpu::VecFloat::InParam     lAge,
+                       rw::math::vpu::VecFloat::InParam     lAlpha) const;
 
-        rw::math::vpu::Vector4 mvCornerScale;     // +0x00
+        rw::math::vpu::VecFloat mCornerScale;     // +0x00
         rw::math::vpu::Vector4 mvLightingBase;    // +0x10
         rw::math::vpu::Vector4 mvLightingRange;   // +0x20
     };

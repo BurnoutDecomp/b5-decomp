@@ -36,6 +36,7 @@
 //   flt_8201A7A8 = 1280.0 / flt_8201A7A4 = 720.0   BuildDispatchData's screen-size vector
 // ============================================================================
 
+#include "GameShared/Jobs/CgsJobAssert.h"   // first: the headers below assert in the job form
 #include "GameSource/Effects/Particles/Native/BrnSimpleParticleArray.h"
 #include "GameSource/Effects/Particles/Native/ShadedRotatingRenderMethod.h"
 #include "GameSource/Effects/Particles/Native/BrnNativeParticleVertex.h"
@@ -43,6 +44,9 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 
 #include <cmath>   // std::fabs
+
+// ARTIST 0x821013B0.
+#define CGS_ARTIST_BRNSIMPLEPARTICLERENDERER_CPP_FILE "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameSource\\Effects\\Particles\\Native\\BrnSimpleParticleRenderer.cpp"
 
 namespace BrnParticle
 {
@@ -146,7 +150,7 @@ namespace Native
             const f32 lfLightingMax = VMin(KF_ONE, lrParams.mLightingMinMax.mV.v[1]);
             const f32 lfHalfRange   = (lfLightingMax - lfLightingMin) * KF_HALF;
             const f32 lfMiddle      = lfLightingMin + lfHalfRange;
-            lRenderMethod.mvCornerScale   = Splat(KF_SQRT_TWO);
+            lRenderMethod.mCornerScale    = rw::math::vpu::VecFloat(KF_SQRT_TWO);
             lRenderMethod.mvLightingBase  = MakeVector(lfMiddle, lfMiddle, lfMiddle, KF_ONE);
             lRenderMethod.mvLightingRange = MakeVector(lfHalfRange, lfHalfRange, lfHalfRange, KF_ZERO);
         }
@@ -367,10 +371,10 @@ namespace Native
 
                     // ---- the quad (0x8291F308..0x8291F400 for lane 0; lanes 1-3 identical) ----
                     Vector4 laPositions[4];
-                    u32     lauColours[4];
-                    lRenderMethod.BuildQuad(laPositions, lauColours, &lrParticle, &lrCamera.mView,
+                    renderengine::RGBA8 laColours[4];
+                    lRenderMethod.BuildQuad(laPositions, laColours, lrParticle, lrCamera.mView,
                                             lProjected, MakeVector(lfSizeX, lfSizeY, KF_ZERO, lfSizeX),
-                                            lColour, Splat(lfAge), Splat(lfAlpha));
+                                            lColour, rw::math::vpu::VecFloat(lfAge), rw::math::vpu::VecFloat(lfAlpha));
 
                     const u32 luTile = (luParticleIndex + luLane) % luNumberOfTiles;
                     const f32 lfTileU = (luTile < KU_MAX_TILES) ? lafTileU[luTile] : KF_ZERO;
@@ -380,10 +384,10 @@ namespace Native
                     const f32 lafUv1[2] = { lfTileU + lfTileExtent,  lfTileV + lfTileOriginV };
                     const f32 lafUv2[2] = { lfTileU + lfTileExtent,  lfTileV + lfTileExtent  };
                     const f32 lafUv3[2] = { lfTileU + lfTileOriginU, lfTileV + lfTileExtent  };
-                    lrIterator.Write(laPositions[0], reinterpret_cast<const int*>(&lauColours[0]), lafUv0);
-                    lrIterator.Write(laPositions[1], reinterpret_cast<const int*>(&lauColours[1]), lafUv1);
-                    lrIterator.Write(laPositions[2], reinterpret_cast<const int*>(&lauColours[2]), lafUv2);
-                    lrIterator.Write(laPositions[3], reinterpret_cast<const int*>(&lauColours[3]), lafUv3);
+                    lrIterator.Write(laPositions[0], laColours[0], reinterpret_cast<const rw::math::fpu::Vector2Template<f32>&>(lafUv0));
+                    lrIterator.Write(laPositions[1], laColours[1], reinterpret_cast<const rw::math::fpu::Vector2Template<f32>&>(lafUv1));
+                    lrIterator.Write(laPositions[2], laColours[2], reinterpret_cast<const rw::math::fpu::Vector2Template<f32>&>(lafUv2));
+                    lrIterator.Write(laPositions[3], laColours[3], reinterpret_cast<const rw::math::fpu::Vector2Template<f32>&>(lafUv3));
 
                 }
             }
@@ -412,9 +416,12 @@ namespace Native
                                                               f32                        lfWhiteLevel,
                                                               bool                       lbRenderCrashBanks)
     {
-        SimpleParticleRenderState lState;
+        SimpleParticleRenderState            lState;
+        NativeParticleVertex::VertexIterator lIterator;
+        SimpleParticleBatch                  lBatch;
         lState.mCamera        = lrCamera;
-        lState.mvScreenSize   = MakeVector(KF_SCREEN_WIDTH, KF_SCREEN_HEIGHT, KF_ZERO, KF_ZERO);
+        const rw::math::vpu::Vector2 lvScreenSize(1280.0f, 720.0f);   // 0x8201A7A8, 0x8201A7A4
+        lState.mvScreenSize   = lvScreenSize;
         lState.mfCurrentTime  = lfCurrentTime;
         lState.mfWhiteLevel   = lfWhiteLevel;
 
@@ -423,8 +430,6 @@ namespace Native
             const u32 luParticleType = lpauParticleTypes[luEntry];
             BrnSimpleParticleArray& lrArray = lpArrays[luParticleType];
 
-            NativeParticleVertex::VertexIterator lIterator;
-            SimpleParticleBatch                  lBatch;
             lpLockedBuffer->BeginBatch(lIterator, lBatch, NativeParticleVertex::GetStride());
 
             if ((lfCurrentTime - lrArray.mBankRegular.mrLastSpawnTime) < lrArray.mParticleData.mrLifeTime)   // bge skips
@@ -440,8 +445,9 @@ namespace Native
             if (lBatch.muVertexCount != 0)
             {
                 lBatch.meBlendMode = lrArray.mpStandardParams->meBlendMode;
-                CGS_ASSERT(lBatch.meBlendMode < eParticleBlendMax,
-                           "lBatch.meBlendMode < AttribSys::Enums::ParticleBlend::eParticleBlendMax");   // :1300
+                CGS_ASSERT_AT(lBatch.meBlendMode < eParticleBlendMax,
+                              "lBatch.meBlendMode < AttribSys::Enums::ParticleBlend::eParticleBlendMax",
+                              CGS_ARTIST_BRNSIMPLEPARTICLERENDERER_CPP_FILE, 1300);
                 lBatch.meParticleType = luParticleType;
                 lrBatches.Append(lBatch);
             }
