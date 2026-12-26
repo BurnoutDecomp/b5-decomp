@@ -222,7 +222,7 @@ static void AptUpdateReplaySavedInputs(int nFrames, int nDepthLayerMask)
                     }
                     else
                     {
-                        pAnim->AddInput(static_cast<int>(nPacked));
+                        pAnim->AddInput(nPacked);
                     }
                 }
                 else if ((nKind & 3u) == 2u)

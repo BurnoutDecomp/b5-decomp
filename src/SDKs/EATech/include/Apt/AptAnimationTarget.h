@@ -95,7 +95,7 @@ typedef AptValueSet<AptCIH*> AptAnimationInputSet;
 // It reads iMaxIntervalFunctions, iMaxQueuedInputs, iListenerSetSize, iInputSetSize and
 // iActionPoolSize; iButtonSetSize is not consumed here.
 
-// One analog sample (the layout and names of the Apt build in Burnout Revenge; the x64 accessors return it:
+// One analog sample (DWARF Apt.h:322; the x64 accessors return it:
 // ?GetAStickLeft@AptAnimationTarget@@QEAAPEAUAptAnalogStickInfo@@H@Z).
 struct AptAnalogStickInfo
 {
@@ -164,7 +164,7 @@ struct AptAnimationTarget
     // ---- per-frame input pump (bodies in AptAnimationTarget.cpp) ---------------
     // AddInput @0x82AD93B0 -- append one packed input event to the queued-input ring
     // (no-op when the ring is full). Returns 1 on success, 0 if full.
-    bool AddInput(int nPackedInput);
+    bool AddInput(unsigned int nPackedInput);   // PS3 AddInputEj
 
     // ProcessInputs @0x82B01FD0 -- drain the queued-input ring this frame, decoding
     // each packed event and dispatching it, then reset the fill counter.

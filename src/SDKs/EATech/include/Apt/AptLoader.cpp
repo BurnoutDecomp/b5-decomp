@@ -367,31 +367,35 @@ void AptLoader::Update()
 void AptLoader::CancelPreloadedAnimation(const EAStringC& fileName)
 {
     MutexAptLoader.Lock();
+
+    AptFilePtr pFile = findFile(fileName);
+    if (!pFile.pData)
     {
-        AptFilePtr pFile = findFile(fileName);
-        if (pFile.pData)
+        MutexAptLoader.Unlock();
+        return;
+    }
+
+    if (pFile->mnState == AptFile::Queued)
+    {
+        // Nothing has been streamed yet.
+    }
+    else if (pFile->mnState == AptFile::WaitingForData)
+    {
+        if (pFile->GetDataBlock())
+            gAptFuncs.pfnFreeAnimation(pFile->GetDataBlock());
+    }
+    else if (pFile->mnState == AptFile::WaitingForImports || pFile->mnState == AptFile::Resolved || pFile->mnState == AptFile::Zombie)
+    {
+        // Cancel the imports no other linked movie needs.
+        for (int32_t i = 0; i < AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(pFile->mpData))->mnImportCount; ++i)
         {
-            if (pFile->mnState == AptFile::Queued)
-            {
-                // Nothing has been streamed yet.
-            }
-            else if (pFile->mnState == AptFile::WaitingForData)
-            {
-                if (pFile->GetDataBlock())
-                    gAptFuncs.pfnFreeAnimation(pFile->GetDataBlock());
-            }
-            else if (pFile->mnState == AptFile::WaitingForImports || pFile->mnState == AptFile::Resolved || pFile->mnState == AptFile::Zombie)
-            {
-                // Cancel the imports no other linked movie needs.
-                for (int32_t i = 0; i < AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(pFile->mpData))->mnImportCount; ++i)
-                {
-                    AptFilePtr pImport = findFile(EAStringC(AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(pFile->mpData))->mpImportTable[i].mpImportFileName));
-                    if (pImport.pData && !GetTargetSim()->mpLinker->isFileImported(pImport))
-                        CancelPreloadedAnimation(EAStringC(AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(pFile->mpData))->mpImportTable[i].mpImportFileName));
-                }
-            }
+            AptFilePtr pImport = findFile(EAStringC(AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(pFile->mpData))->mpImportTable[i].mpImportFileName));
+            if (pImport.pData && !GetTargetSim()->mpLinker->isFileImported(pImport))
+                CancelPreloadedAnimation(EAStringC(AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(pFile->mpData))->mpImportTable[i].mpImportFileName));
         }
-    }   // the handle is released while the loader lock is held
+    }
+
+    pFile.Reset();   // released while the loader lock is held (0x82AFEBD8..0x82AFEC08)
     MutexAptLoader.Unlock();
 }
 

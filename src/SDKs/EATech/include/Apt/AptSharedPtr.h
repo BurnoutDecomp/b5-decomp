@@ -89,7 +89,10 @@ public:
     // its address and destroys it in the callee (e.g. 0x82AFFD98..0x82AFFDD0).
     ~AptSharedPtr()
     {
-        Reset();
+        // PS3 AptSharedPtr.h:80 and :81: the destructor holds its own release, not a call of Reset (:102).
+        T* tempData = pData;
+        pData = 0;
+        Dispose(tempData);
     }
 
     // X360 @0x82AFD548. Reference-counted copy assignment.
@@ -131,12 +134,10 @@ public:
     {
         AptLoaderMutexLock();
 
-        if (tempData)
+        // PS3 AptSharedPtr.h:121 holds both tests, :129 the deletion.
+        if (tempData && AptSharedPtrDecRef(tempData) == 0)
         {
-            if (AptSharedPtrDecRef(tempData) == 0)
-            {
-                AptSharedPtrDelete(tempData);
-            }
+            AptSharedPtrDelete(tempData);
         }
 
         AptLoaderMutexUnlock();

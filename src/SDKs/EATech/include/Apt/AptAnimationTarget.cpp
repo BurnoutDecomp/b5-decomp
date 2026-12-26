@@ -55,7 +55,7 @@ extern int  gAptInputRecorderEnabled;                    // dword_8324E518
 extern AptUserFunctions gAptFuncs;                        // dword_8324E818 (CgsAptAux.cpp)
 extern u32  gAptInputRecorderTag;                         // dword_8324D820
 
-// The records the sink receives (names and layout of the Apt build in Burnout Revenge).
+// The records the sink receives.
 struct AptSavedInputRecord
 {
     u32 nTick;
@@ -69,6 +69,14 @@ struct AptSavedInputRecordInput : public AptSavedInputRecord
 // The recorded trigger sample: 24 bytes, the sample behind the input word (0x82ADEB6C..0x82ADEB9C).
 struct AptSavedInputRecordAnalog : public AptSavedInputRecordInput
 {
+    // A constructor: ARTIST keeps the two records of AddAnalogInput in stack slots of their own (0x82ADEB04, 0x82ADEB60).
+    AptSavedInputRecordAnalog(const AptAnalogStickInfo& info)
+    {
+        nTick = gAptInputRecorderTag;
+        nInput = 0x0B000000;
+        stickInfo = info;
+    }
+
     AptAnalogStickInfo stickInfo;
 };
 
@@ -190,7 +198,7 @@ void AptAnimationTarget::CleanupStaticData()
 // AddInput @0x82AD93B0 -- append one packed input event to the queued-input ring; false when the ring is full
 // (AddAnalogInput tests the result as a bool, 0x82ADEBDC). While a session is recorded the event also goes to the
 // host's sink as { tick, input }, the input in little-endian order.
-bool AptAnimationTarget::AddInput(int nPackedInput)
+bool AptAnimationTarget::AddInput(unsigned int nPackedInput)
 {
     if (mnQueuedInputsCount >= mnQueuedInputsCap)
         return false;
@@ -203,8 +211,8 @@ bool AptAnimationTarget::AddInput(int nPackedInput)
         AptSavedInputRecordInput record;
         record.nTick = gAptInputRecorderTag;
 
-        // The byte pairs, then the halves (0x82AD9410..0x82AD9488).
-        int   nInput = nPackedInput;
+        // The byte pairs, then the pair of halves (0x82AD9410..0x82AD9488).
+        unsigned int nInput = nPackedInput;
         char* pBytes = reinterpret_cast<char*>(&nInput);
         for (int i = 0; i < 4; i += 2)
         {
@@ -213,9 +221,12 @@ bool AptAnimationTarget::AddInput(int nPackedInput)
             pBytes[i]     ^= pBytes[i + 1];
         }
         s16* pHalves = reinterpret_cast<s16*>(&nInput);
-        pHalves[0] ^= pHalves[1];
-        pHalves[1] ^= pHalves[0];
-        pHalves[0] ^= pHalves[1];
+        for (int i = 0; i < 2; i += 2)
+        {
+            pHalves[i]     ^= pHalves[i + 1];
+            pHalves[i + 1] ^= pHalves[i];
+            pHalves[i]     ^= pHalves[i + 1];
+        }
 
         record.nInput = nInput;
         gAptFuncs.pfnDebugAddSavedInput(&record, sizeof(record));
@@ -843,10 +854,7 @@ void AptAnimationTarget::AddAnalogInput(AptAnalogStickInfo stickInfo)
         saATriggers[stickInfo.nController].fXAxisValue = 0.0f;
         if (stickInfo.fYAxisValue != 0.0f && gAptInputRecorderEnabled)
         {
-            AptSavedInputRecordAnalog record;
-            record.nTick     = gAptInputRecorderTag;
-            record.nInput    = 0x0B000000;
-            record.stickInfo = stickInfo;
+            AptSavedInputRecordAnalog record(stickInfo);
             gAptFuncs.pfnDebugAddSavedInput(&record, sizeof(record));
         }
         break;
@@ -858,10 +866,7 @@ void AptAnimationTarget::AddAnalogInput(AptAnalogStickInfo stickInfo)
             saATriggers[stickInfo.nController].fYAxisValue = 0.0f;
             if (gAptInputRecorderEnabled)
             {
-                AptSavedInputRecordAnalog record;
-                record.nTick     = gAptInputRecorderTag;
-                record.nInput    = 0x0B000000;
-                record.stickInfo = stickInfo;
+                AptSavedInputRecordAnalog record(stickInfo);
                 gAptFuncs.pfnDebugAddSavedInput(&record, sizeof(record));
             }
         }
@@ -870,7 +875,10 @@ void AptAnimationTarget::AddAnalogInput(AptAnalogStickInfo stickInfo)
 
     if (bAddInput)
     {
-        const bool bAdded = AddInput((((stickInfo.nSide << 15) | stickInfo.nController) << 2) | 1);
+        // The word is packed in two steps (0x82ADEBC0..0x82ADEBC8).
+        unsigned int nPackedInput = (stickInfo.nSide << 15) | stickInfo.nController;
+        nPackedInput = (nPackedInput << 2) | 1;
+        const bool bAdded = AddInput(nPackedInput);
         if (gAptInputRecorderEnabled && bAdded)
             gAptFuncs.pfnDebugAddSavedInput(reinterpret_cast<AptSavedInputRecord*>(&stickInfo), sizeof(stickInfo));
     }

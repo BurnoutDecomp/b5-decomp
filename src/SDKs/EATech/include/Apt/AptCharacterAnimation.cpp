@@ -401,7 +401,8 @@ void AptCharacterAnimation::Unresolve(intptr_t nBase)
                 if (mpCharacterTable[i]->mnFlags & 0x8000)
                 {
                     // On the simulation thread the texture waits in the release queue (0x82AF7A80..0x82AF7AC8).
-                    if (gAptSimThreadId == EA::Thread::GetThreadId())
+                    const EA::Thread::ThreadId lSimThreadId = gAptSimThreadId;
+                    if (lSimThreadId == EA::Thread::GetThreadId())
                     {
                         gAptUnresolveMutex.Lock();
                         gAptDeferredReleaseQueue[gAptDeferredReleaseCount++] = static_cast<AptCharacterImage*>(mpCharacterTable[i])->mTexture;

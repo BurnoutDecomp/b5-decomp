@@ -132,9 +132,9 @@ struct CGS_ALIGN(16) cVector
     // (cParticleLocator::Update 0x829099C4 and 0x82909A0C..0x82909A24).
     cVector& operator/=(const f32 aScaler)
     {
-        SetX(x / aScaler);
-        SetY(y / aScaler);
-        SetZ(z / aScaler);
+        SetX(GetX() / aScaler);
+        SetY(GetY() / aScaler);
+        SetZ(GetZ() / aScaler);
         return *this;
     }
 
@@ -204,9 +204,9 @@ struct CGS_ALIGN(16) cVector
     // (PS3) prints values; maintainer's decision 2026-12-25.
     void Sub(const cVector& arA, const cVector& arB)
     {
-        SetX(arA.GetX() - arB.GetX());
-        SetY(arA.GetY() - arB.GetY());
-        SetZ(arA.GetZ() - arB.GetZ());
+        SetX(arA.x - arB.x);
+        SetY(arA.y - arB.y);
+        SetZ(arA.z - arB.z);
     }
 
     void Mul(const cVector& arA, const f32 afScale)

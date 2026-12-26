@@ -108,12 +108,16 @@ struct cTime
     // cTime.h:79. Elapsed ticks between two stamps. Attested by
     // cParticleBucketManager::AllocateBucket @0x829145A0, whose oldest-bucket eviction
     // signed-compares `now - bucket->mLatestBirthTime`.
-    s32 GetTimeDiff(const cTime& arEarlier) const { return mTicks - arEarlier.mTicks; }
+    s32 GetTimeDiff(const cTime& arEarlier) const   // through GetTicks: 0x8290D664..0x8290D698 and 0x82909A0C..0x82909A18 depend on it
+    {
+        return GetTicks() - arEarlier.GetTicks();
+    }
 
     // cTime.h:85. GetTimeDiff in seconds: ARTIST's IsGenerating 0x8290D5C0..0x8290D608 subtracts the two stamps
     // (`subf` / `extsw`), converts with `fcfid` / `frsp` and multiplies by msfOneOverTicksPerSecond (0x82F369A8).
     f32 GetTimeDiffSeconds(const cTime& arEarlier) const
     {
+        // PS3 cTime.h:87 converts the difference, :88 multiplies it.
         return static_cast<f32>(GetTimeDiff(arEarlier)) * msfOneOverTicksPerSecond;
     }
 

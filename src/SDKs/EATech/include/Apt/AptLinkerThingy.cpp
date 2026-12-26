@@ -11,12 +11,16 @@ AptLinkerThingy::AptLinkerThingy(AptFilePtr file, AptCIH* pCIH)
 
 int AptSharedPtrIncRef(AptLinkerThingy* pData)
 {
-    return static_cast<int>(_InterlockedIncrement(reinterpret_cast<volatile long*>(&pData->mnRefCount)));
+    volatile long* const pCount = reinterpret_cast<volatile long*>(&pData->mnRefCount);
+    const long nCount = _InterlockedIncrement(pCount);
+    return static_cast<int>(nCount);
 }
 
 int AptSharedPtrDecRef(AptLinkerThingy* pData)
 {
-    return static_cast<int>(_InterlockedDecrement(reinterpret_cast<volatile long*>(&pData->mnRefCount)));
+    volatile long* const pCount = reinterpret_cast<volatile long*>(&pData->mnRefCount);
+    const long nCount = _InterlockedDecrement(pCount);
+    return static_cast<int>(nCount);
 }
 
 void AptSharedPtrDelete(AptLinkerThingy* pData)

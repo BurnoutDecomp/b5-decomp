@@ -42,12 +42,18 @@
 // ---------------------------------------------------------------------------
 int AptSharedPtrIncRef(AptFile* pData)
 {
-    return static_cast<int>(_InterlockedIncrement(reinterpret_cast<volatile long*>(&pData->mnRefCount)));
+    // The address and the new count are locals: with a single expression the compiler takes the function for a smaller one and
+    // expands Dispose in the callers ARTIST emits before it (0x82ADF410, 0x82AE5078, 0x82AEB270 and others call 0x8284D158).
+    volatile long* const pCount = reinterpret_cast<volatile long*>(&pData->mnRefCount);
+    const long nCount = _InterlockedIncrement(pCount);
+    return static_cast<int>(nCount);
 }
 
 int AptSharedPtrDecRef(AptFile* pData)
 {
-    return static_cast<int>(_InterlockedDecrement(reinterpret_cast<volatile long*>(&pData->mnRefCount)));
+    volatile long* const pCount = reinterpret_cast<volatile long*>(&pData->mnRefCount);
+    const long nCount = _InterlockedDecrement(pCount);
+    return static_cast<int>(nCount);
 }
 
 void AptSharedPtrDelete(AptFile* pData)

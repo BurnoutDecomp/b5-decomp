@@ -77,7 +77,7 @@ int AptFile::isFileImported(AptFilePtr candidate)
 {
     for (int32_t i = 0; i < AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData))->mnImportCount; ++i)
     {
-        if (EAStringC(AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData))->mpImportTable[i].mpImportFileName) == candidate.pData->mFileName)
+        if (EAStringC(AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData))->mpImportTable[i].mpImportFileName) == candidate->mFileName)
             return true;
     }
     return false;

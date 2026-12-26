@@ -935,7 +935,8 @@ void AptCIH::SetProceduralProperty(uint32_t nSelector, float fValue, bool bASCha
 
         AptRect rect;
         GetBoundingRect(&rect);
-        const float fWidth = rect.fRight - rect.fLeft;
+        float fWidth = rect.fRight;   // the difference of 0x82AE746C in two statements: with one, 0x82AE7524 and 0x82AE7634 swap operands
+        fWidth -= rect.fLeft;
         if (fWidth == 0.0f)
             return;
 
@@ -974,7 +975,8 @@ void AptCIH::SetProceduralProperty(uint32_t nSelector, float fValue, bool bASCha
 
         AptRect rect;
         GetBoundingRect(&rect);
-        const float fHeight = rect.fBottom - rect.fTop;
+        float fHeight = rect.fBottom;
+        fHeight -= rect.fTop;
         if (fHeight == 0.0f)
             return;
 
@@ -1043,9 +1045,9 @@ void AptCIH::SetProceduralProperty(uint32_t nSelector, float fValue, bool bASCha
         }
         else
         {
-            const float fInvLength = 1.0f / sqrtf(pPos->a * pPos->a + pPos->b * pPos->b);
-            pPos->a = fInvLength * pPos->a * fValue;
-            pPos->b = fInvLength * pPos->b * fValue;
+            const float fLength = sqrtf(pPos->a * pPos->a + pPos->b * pPos->b);
+            pPos->a = (1.0f / fLength) * pPos->a * fValue;
+            pPos->b = (1.0f / fLength) * pPos->b * fValue;
         }
         break;
     }
@@ -1063,9 +1065,9 @@ void AptCIH::SetProceduralProperty(uint32_t nSelector, float fValue, bool bASCha
         }
         else
         {
-            const float fInvLength = 1.0f / sqrtf(pPos->d * pPos->d + pPos->c * pPos->c);
-            pPos->d = fInvLength * pPos->d * fValue;
-            pPos->c = fInvLength * pPos->c * fValue;
+            const float fLength = sqrtf(pPos->d * pPos->d + pPos->c * pPos->c);
+            pPos->d = (1.0f / fLength) * pPos->d * fValue;
+            pPos->c = (1.0f / fLength) * pPos->c * fValue;
         }
         break;
     }
