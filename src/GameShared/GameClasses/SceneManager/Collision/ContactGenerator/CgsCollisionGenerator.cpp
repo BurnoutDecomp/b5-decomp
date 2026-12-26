@@ -540,6 +540,8 @@ namespace CgsCollision
         const Vector3 lLineStart = lpLine->GetStart();   // :1069
         const Vector3 lLineEnd = lpLine->GetEnd();       // :1070
         s32 liSoup;                                      // :1071
+        s32 liNodesTested = 0;                           // :1072
+        s32 liNodesPassed = 0;                           // :1073
 
         CgsGeometric::IntersectLinePolygonSoupResult* lpResults = static_cast<CgsGeometric::IntersectLinePolygonSoupResult*>(
             mapCollisionResultLists[lu16ResultListIndex]->GetResultsMemory());   // :1077
@@ -551,8 +553,8 @@ namespace CgsCollision
         if (rw::math::vpu::MagnitudeSquared(lLineEnd - lLineStart) < 400.0f)
         {
             CgsGeometric::AxisAlignedBox lLineBoundingBox;   // :1091
-            lLineBoundingBox.SetMin(rw::math::vpu::Min(lLineStart, lLineEnd));
             lLineBoundingBox.SetMax(rw::math::vpu::Max(lLineStart, lLineEnd));
+            lLineBoundingBox.SetMin(rw::math::vpu::Min(lLineStart, lLineEnd));
 
             // const_cast: DWARF passes the map const (lpSpatialData) and declares RunQuery non-const (CgsPolygonSoupListSpatialMap.h:121 / :125).
             const s32 liNumSoups = const_cast<CgsGeometric::PolygonSoupListSpatialMap*>(lpSpatialData)->RunQuery(lLineBoundingBox);   // :1096
@@ -560,10 +562,12 @@ namespace CgsCollision
             for (liSoup = 0; liSoup < liNumSoups; ++liSoup)
             {
                 const CgsGeometric::PolygonSoupLeafNode* lpSpacialNode = lpSpatialData->GetPolygonSoupNodeForResult(liSoup);   // :1102
+                ++liNodesTested;
 
-                if (CgsGeometric::TestAxisAlignedBoxAxisAlignedBox(lLineBoundingBox, lpSpacialNode->mBox).GetBool())
+                if (CgsGeometric::TestAxisAlignedBoxAxisAlignedBox(lpSpacialNode->mBox, lLineBoundingBox).GetBool())
                 {
                     const CgsGeometric::PolygonSoup* lpPolySoup = lpSpacialNode->mpPolygonSoup;   // :1110
+                    ++liNodesPassed;
 
                     if (CgsGeometric::IntersectLinePolygonSoupNearestSingleSided(*lpPolySoup, lLineStart, lLineEnd, &lTempResult).GetBool())
                     {
@@ -583,10 +587,12 @@ namespace CgsCollision
             for (liSoup = 0; liSoup < liNumSoups; ++liSoup)
             {
                 const CgsGeometric::PolygonSoupLeafNode* lpSpacialNode = lpSpatialData->GetPolygonSoupNodeForResult(liSoup);   // :1134
+                ++liNodesTested;
 
                 if (CgsGeometric::TestLineStartEndAxisAlignedBox(lpSpacialNode->mBox, lLineStart, lLineEnd).GetBool())
                 {
                     const CgsGeometric::PolygonSoup* lpPolySoup = lpSpacialNode->mpPolygonSoup;   // :1142
+                    ++liNodesPassed;
 
                     if (CgsGeometric::IntersectLinePolygonSoupNearestSingleSided(*lpPolySoup, lLineStart, lLineEnd, &lTempResult).GetBool())
                     {
@@ -599,7 +605,14 @@ namespace CgsCollision
             }
         }
 
-        mapCollisionResultLists[lu16ResultListIndex]->SetNumResults(lpResults->mParam <= rw::math::vpu::GetVecFloat_One());
+        if (lpResults->mParam <= rw::math::vpu::GetVecFloat_One())
+        {
+            mapCollisionResultLists[lu16ResultListIndex]->SetNumResults(1);
+        }
+        else
+        {
+            mapCollisionResultLists[lu16ResultListIndex]->SetNumResults(0);
+        }
         return lu16ResultListIndex;
     }
 
@@ -634,8 +647,8 @@ namespace CgsCollision
         if (rw::math::vpu::MagnitudeSquared(lLineEnd - lLineStart) < 400.0f)
         {
             CgsGeometric::AxisAlignedBox lLineBoundingBox;   // :1221
-            lLineBoundingBox.SetMin(rw::math::vpu::Min(lLineStart, lLineEnd));
             lLineBoundingBox.SetMax(rw::math::vpu::Max(lLineStart, lLineEnd));
+            lLineBoundingBox.SetMin(rw::math::vpu::Min(lLineStart, lLineEnd));
 
             // const_cast: DWARF passes the map const (lpSpatialData) and declares RunQuery non-const (CgsPolygonSoupListSpatialMap.h:121 / :125).
             const s32 liNumSoups = const_cast<CgsGeometric::PolygonSoupListSpatialMap*>(lpSpatialData)->RunQuery(lLineBoundingBox);   // :1226
@@ -644,7 +657,7 @@ namespace CgsCollision
             {
                 const CgsGeometric::PolygonSoupLeafNode* lpSpatialNode = lpSpatialData->GetPolygonSoupNodeForResult(liSoup);   // :1232
 
-                if (CgsGeometric::TestAxisAlignedBoxAxisAlignedBox(lLineBoundingBox, lpSpatialNode->mBox).GetBool())
+                if (CgsGeometric::TestAxisAlignedBoxAxisAlignedBox(lpSpatialNode->mBox, lLineBoundingBox).GetBool())
                 {
                     const CgsGeometric::PolygonSoup* lpPolySoup = lpSpatialNode->mpPolygonSoup;   // :1238
 
@@ -711,8 +724,8 @@ namespace CgsCollision
         if (rw::math::vpu::MagnitudeSquared(lLineEnd - lLineStart) < 400.0f)
         {
             CgsGeometric::AxisAlignedBox lLineBoundingBox;   // :938
-            lLineBoundingBox.SetMin(rw::math::vpu::Min(lLineStart, lLineEnd));
             lLineBoundingBox.SetMax(rw::math::vpu::Max(lLineStart, lLineEnd));
+            lLineBoundingBox.SetMin(rw::math::vpu::Min(lLineStart, lLineEnd));
 
             CgsGeometric::IntersectLinePolygonSoupResult* lpResults = static_cast<CgsGeometric::IntersectLinePolygonSoupResult*>(
                 mapCollisionResultLists[lu16ResultListIndex]->GetResultsMemory());   // :943
@@ -726,7 +739,7 @@ namespace CgsCollision
             {
                 const CgsGeometric::PolygonSoupLeafNode* lpSpacialNode = lpSpatialData->GetPolygonSoupNodeForResult(liSoup);   // :957
 
-                if (CgsGeometric::TestAxisAlignedBoxAxisAlignedBox(lLineBoundingBox, lpSpacialNode->mBox).GetBool())
+                if (CgsGeometric::TestAxisAlignedBoxAxisAlignedBox(lpSpacialNode->mBox, lLineBoundingBox).GetBool())
                 {
                     const CgsGeometric::PolygonSoup* lpPolySoup = lpSpacialNode->mpPolygonSoup;   // :963
 

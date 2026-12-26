@@ -62,32 +62,8 @@
 // lands on "Unsupported collision job" (:135) -- the console's own tripwire for a corrupt or
 // mis-typed batch.
 //
-// ─── THE ALGORITHM, AND WHERE IT CAME FROM ───────────────────────────────────────────────────
-// ExecuteLineWithTriangleListStream inlines its whole intersection kernel -- `xrefs_from` on
-// 0x82921968 lists only __savegprlr_14, Assert::PrintStringed, SimpleDataStreamConsumer::
-// {Construct,AddResult,Destruct}, ContactGeneratorJob::AllocateMemory, DataStreamCommandReader::
-// ReadCom and _blkmov. **There is no call into CgsGeometric at all.** In particular it does NOT
-// run CgsGeometric::IntersectLinePolygonSoupNearestSingleSided @0x8283BC98: that function is a
-// different algorithm (plane-crossing t + three scalar triple products, ONE Newton-Raphson step)
-// on a different leg (PolygonSoupTesterJob::LineTestNearestSS / CollideLineAgainstPolySoupList-
-// Nearest), and neither calls the other. Do not reuse one kernel for the other.
-//
-// What is inlined here is **Moller-Trumbore**, single-sided, unnormalised, SoA over four
-// triangles per Triangle4 block, with `t` clamped to the segment [0,1].
-//
-// ─── PC LOWERING, STATED ONCE FOR THE WHOLE FILE ─────────────────────────────────────────────
-// The console runs this as VMX128 with the four SIMD lanes holding FOUR DIFFERENT TRIANGLES and
-// the line's components `vspltw`-broadcast. This tree's rw::math::vpu::Vector4 is a plain
-// 16-byte {x,y,z,w} struct with no SIMD operations, and the established precedent for this exact
-// family (CgsTriangle4.cpp, CgsPolygonSoupTests.cpp) is portable scalar float math. Everything
-// below follows it, and that is also the safest possible answer to the standing "which lane?"
-// hazard: once the console's SoA registers are written as `f32 v[4]`, a lane is an ARRAY INDEX
-// and there is no swizzle left to get wrong.
-// ⚠️ TWO PLACES WHERE THE ARITHMETIC IS NOT BIT-IDENTICAL TO THE CONSOLE, both flagged at the
-// site: `vrsqrtefp` + 2 Newton-Raphson steps is lowered to `1/sqrt()`, and `vrefp` + 2
-// Newton-Raphson steps is lowered to a divide. Both are MORE accurate than the console, both are
-// the precedent CgsPolygonSoupTests.cpp already set, and neither changes an accept/reject
-// decision except in the last couple of ulps.
+// ExecuteLineWithTriangleListStream expands rw::collision::TriangleLineSegIntersect (trianglequery.h:838), one segment against the four
+// triangles of a Triangle4: single-sided, the line parameter limited to the segment.
 // =================================================================================================
 
 #include "GameShared/Jobs/ContactGenerator/ContactGeneratorJob.h"
@@ -153,79 +129,9 @@ using CgsSceneManager::CgsCollision::TriangleList;
 
 namespace
 {
-    // ---------------------------------------------------------------------------------------
-    // ⚠️⚠️ THE TWO TOLERANCES ARE IDENTICALLY ZERO, AND THAT IS A MEASUREMENT, NOT A DEFAULT.
-    //
-    // The console loads two 16-byte constants once per triangle block:
-    //   0x82921A08  lvx128 v17, r0, unk_8321D330      -- eps0, the minimum-determinant threshold
-    //   0x82921A14  lvx128 v18, r0, unk_8321D310      -- eps1, the relative barycentric tolerance
-    // Both are ZERO, discriminated three ways rather than asserted (re-run this wave, not
-    // inherited from the decode wave that first found it):
-    //   1. `x360rd.read(0x8321D310,16)` and `(0x8321D330,16)` both return 16 zero bytes.
-    //   2. The whole surrounding 0x8321C000..0x8321F000 block is a zero-filled module-static
-    //      region -- a word scan found 0 non-zero words in 3072.
-    //   3. A full-text scan of ALL 30,084 X360 export JSONs for `8321D3[0-3]x` returns EXACTLY
-    //      ONE file: 0x82921968.json -- this worker -- and it only ever `lvx128`s them.
-    //      No writer exists among the exported functions.
-    // ⇒ at runtime the acceptance test degenerates to the exact, tolerance-free form:
-    //      det > 0 && u >= 0 && u <= det && v >= 0 && u+v <= det && tnum >= 0 && tnum <= det
-    // in particular `det > 0` STRICTLY, with no minimum-determinant guard: an edge-on or
-    // degenerate triangle is rejected by `det > 0` alone.
-    //
-    // ⚠️ RESIDUAL RISK, STATED: the X360 export set has holes, so a writer COULD live in one --
-    // neighbours at 0x8321D340/0x8321D358/0x8321D36C are touched by nearby ContactGenerator
-    // functions, so a module Construct in a hole is a live possibility. What is proved is that
-    // the values are zero at load and that no EXPORTED function writes them. If a future wave
-    // ever sees traction acting too permissive at grazing angles, this is the first place to
-    // look -- which is why they are named constants with the console's addresses on them rather
-    // than folded into the comparisons as literal 0.
-    //
-    // (The console permutes eps0 through two vperm controls and a vsldoi before comparing --
-    // 0x82921A54 `vperm v11, v17, v17, v1`, 0x82921A5C `vperm v12, v17, v17, v7`, 0x82921A60
-    // `vsldoi v20, v11, v12, 8` -- i.e. the comparison operand is a LANE MIX of eps0. Every
-    // permutation of a vector whose four lanes are all zero is that same zero vector, so the
-    // mix is unobservable here and is not reproduced. If eps0 ever turns out to be written with
-    // four DIFFERENT lanes, the mix has to come back.)
-    // ---------------------------------------------------------------------------------------
-    // [aiwave 2026-09-03, lane P2b finding] NOT ZERO. unk_8321D330 / unk_8321D310 are .bss statics with
-    // a dyn-init writer in an export hole (@0x82C71D50 / @0x82C71D78), seeded from flt_8200D5F0 == 1e-8
-    // and flt_82004884 == 1e-5 (both read from image.bin). The VehicleManager player-stuck kernel
-    // (BrnVehicleManager_PlayerStuck.cpp) is seeded @0x82C5B650/@0x82C5B678 from the SAME two floats
-    // into its own twins 0x82FB9F10 (1e-8, the determinant floor) / 0x82FB9EF0 (1e-5, the barycentric
-    // tolerance); the pairing here follows that read (higher address = determinant). With 0.0 every
-    // near-parallel ray passed the determinant test. The lane-mix note above still holds (four equal lanes).
-    // unk_8321D330 (0x82CD3BA4, splat of flt_8200D5F0 == 1e-8) is rw::collision::RTINTSECEPSILON_VecFloat and unk_8321D310
-    // (0x82CD3BA8, flt_82004884 == 1e-5) is rw::collision::RTINTSECEDGEEPS_VecFloat, DWARF trianglequery.h:80 / :81
-    // (the two statics ExecuteLineWithTriangleListStream @0x82921968 takes the addresses of at 0x82921B08 / 0x82921AFC).
-
     // flt_8210168C == 0x7F7FFFFF. Splatted into the per-line "nearest hit so far" array at
     // 0x82921B98..0x82921BCC before every command.
     const f32 KF_NO_HIT_DISTANCE = FLT_MAX; // ARTIST flt_8210168C: 0x7F7FFFFF
-
-    // A Triangle4 lane's enable bit. Triangle4::mValidMasks (+0x90) is a four-lane bit mask,
-    // ANDed into the hit mask at 0x82921F88 (`vand v12, v12, v6`). The producer side writes
-    // 0xFFFFFFFF or 0x00000000 per lane (CgsPolygonSoupTests.cpp builds them exactly that way),
-    // so a non-zero pattern means "this lane holds a real triangle".
-    inline bool IsLaneEnabled(const rw::math::vpu::Mask4& lrMasks, s32 liLane)
-    {
-        u32 luBits = 0;
-        std::memcpy(&luBits, &(&lrMasks.mV.x)[liLane], sizeof(u32));
-        return luBits != 0u;
-    }
-
-    // Read a lane out of a Vector4 as a raw word. The surface tag travels through
-    // Triangle4::mSurfaceTags (+0xA0) as a float register, is `vspltw`-broadcast by the
-    // nearest-select, and is written to the result as the FIRST WORD of that broadcast
-    // (0x829221E0 -- "all four lanes are equal, so take lane 0"). Reading it as a bit pattern
-    // rather than a float is what keeps a tag whose encoding happens to be a NaN or a denormal
-    // intact; the console never touches it with an FP operation either, only vsel and vspltw.
-    template <typename TVector>
-    inline u32 LaneBits(const TVector& lrV, s32 liLane)
-    {
-        u32 luBits = 0;
-        std::memcpy(&luBits, &(&lrV.mV.x)[liLane], sizeof(u32));
-        return luBits;
-    }
 
     // ---------------------------------------------------------------------------------------
     // The pair-list header KIND that ExecutePrimitivePairList @0x82925798 requires of every
@@ -384,6 +290,12 @@ void ContactGeneratorJob::Execute(void* lpvJobData)
 // =============================================================================================
 void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
 {
+    using rw::math::vpu::GetVecFloat_Zero;
+    using rw::math::vpu::GetVector4_One;
+    using rw::math::vpu::GetVector4_Zero;
+    using rw::math::vpu::Mask4;
+    using rw::math::vpu::MaskScalar;
+
     typedef LineWithTriangleListStreamJobDesc Desc;
 
     const Desc* lpDesc = static_cast<const Desc*>(mpJobDescription);
@@ -411,227 +323,120 @@ void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
     Desc::StreamResult* lpResult =
         static_cast<Desc::StreamResult*>(AllocateMemory(256, 256));
 
-    // 0x82921AA8..0x82921AB4: the scope opens AFTER both scratch slices are taken, so the
-    // per-command restore returns to here and not to zero.
     miMemoryRestorePoint = miAllocCursor;
 
     u32 luCommandIndex;
     while (lConsumer.ReadCo(lpCommand, &luCommandIndex) == 0)
     {
-        const s32 liNumBatches  = lpCommand->miNumTriangleBatches;    // command +0xA4 (BLOCKS of 4)
-        const CgsGeometric::Triangle4* lpaTriangles = lpCommand->mpTriangles;
+        const TriangleList lTriangleList = *reinterpret_cast<const TriangleList*>(&lpCommand->mpTriangles);
+        const s32 liNumLines = lpCommand->miNumLines;
+        const Vector4* lpaLineStart = lpCommand->maLineStart;
+        const Vector4* lpaLineEnd = lpCommand->maLineEnd;
 
-        // ⭐ PC SAFETY GATE -- NOT THE CONSOLE'S. The console indexes five-slot STACK arrays with
-        // miNumLines and does not bound it; a corrupt command would smash its own frame. The
-        // three shipped producers write 4 (AddRaceCarTractionLineTests @0x825E9640,
-        // AddPlayerStuckInCollisionLineTests @0x825E9B28) and 5
-        // (AddTrafficTractionLineTests @0x8261D580), so this can only fire on corruption -- but
-        // an unbounded write into a fixed array on a live path is a memory bug whatever the
-        // console does, and this project has retired seven of those.
-        s32 liNumLines = lpCommand->miNumLines;                       // command +0xA8
-        CGS_ASSERT(liNumLines <= Desc::KI_MAX_LINES_PER_COMMAND,
-                   "traction command miNumLines exceeds the record's five slots");
-        if (liNumLines > Desc::KI_MAX_LINES_PER_COMMAND)
-        {
-            liNumLines = Desc::KI_MAX_LINES_PER_COMMAND;
-        }
-
-        // ---- per-line running state (the console's four stack arrays, five slots each) ------
-        // 0x82921B30 v87   : byte-per-line hit flag, cleared to 0
-        // 0x82921B98 v99   : nearest `t` so far, splatted to FLT_MAX
-        // 0x82921B48 v102/3: nearest normal, cleared to 0
-        // 0x82921B70 v100/1: nearest surface tag, cleared to 0 (a whole vector on the console
-        //                    because the cascade selects it with vsel; only lane 0 is ever read)
-        u8      lau8Hit[Desc::KI_MAX_LINES_PER_COMMAND];
-        f32     lafBestT[Desc::KI_MAX_LINES_PER_COMMAND];
-        Vector4 laBestNormal[Desc::KI_MAX_LINES_PER_COMMAND];
-        u32     lauBestTag[Desc::KI_MAX_LINES_PER_COMMAND];
+        // The nearest hit of each line so far (0x82921B28..0x82921BCC).
+        bool     labHit[Desc::KI_MAX_LINES_PER_COMMAND];
+        VecFloat laLineParam[Desc::KI_MAX_LINES_PER_COMMAND];
+        VecFloat laSurfaceTag[Desc::KI_MAX_LINES_PER_COMMAND];
+        Vector4  laNormal[Desc::KI_MAX_LINES_PER_COMMAND];
 
         for (s32 liLine = 0; liLine < liNumLines; ++liLine)
         {
-            lau8Hit[liLine]    = 0;
-            lafBestT[liLine]   = KF_NO_HIT_DISTANCE;
-            lauBestTag[liLine] = 0;
-            laBestNormal[liLine].SetZero();
+            labHit[liLine] = false;
+        }
+        for (s32 liLine = 0; liLine < liNumLines; ++liLine)
+        {
+            laNormal[liLine] = GetVector4_Zero();
+        }
+        for (s32 liLine = 0; liLine < liNumLines; ++liLine)
+        {
+            laSurfaceTag[liLine] = GetVecFloat_Zero();
+        }
+        for (s32 liLine = 0; liLine < liNumLines; ++liLine)
+        {
+            laLineParam[liLine] = KF_NO_HIT_DISTANCE;
         }
 
-        for (s32 liBatch = 0; liBatch < liNumBatches; ++liBatch)
+        for (s32 liBatch = 0; liBatch < lTriangleList.miNumTriangles; ++liBatch)
         {
-            const CgsGeometric::Triangle4& lrBlock = lpaTriangles[liBatch];
+            const CgsGeometric::Triangle4* lpTriangle4 = &lTriangleList.mpTriangles[liBatch];
 
-            // ---- the four unit face normals, once per block (0x82921CC4..0x82921DFC) --------
-            // The console transposes the SoA rows into four AoS vertices first, then for each
-            // triangle:
-            //   a = P0 - P1 ; b = P0 - P2
-            //   c = perm(a*perm(b,yzxw) - perm(a,yzxw)*b, yzxw)   == cross(a, b)
-            //   N = c * rsqrt(dot4(c,c))                          vrsqrtefp + TWO NR steps
-            // `perm ..., 0x63` was decoded from the raw instruction word (0x19834AD0 -> imm7
-            // 0x63 == lanes (1,2,0,3) == yzxw), NOT from IDA's rendering, because IDA prints
-            // VMX128 source registers 32 too high. cross(P0-P1, P0-P2) == cross(P1-P0, P2-P0)
-            // == cross(e1, e2), i.e. the front face is the one with det > 0.
-            //
-            // ⚠️ PC LOWERING, FLAGGED: `vrsqrtefp` + 2 NR is a ~23-bit reciprocal square root;
-            // `1/sqrt()` below is exact to the last ulp. Same precedent, same reason, and same
-            // wording as CgsPolygonSoupTests.cpp:465.
-            // ⚠️ The console's dot is `vmsum4fp128`, a FOUR-component dot. The w lane of `c` is
-            // `a.w*b.y - a.y*b.w` with a.w == b.w == 0 (both are differences of vertices whose
-            // w lane the transpose set to 1.0f), so it contributes nothing; the three-component
-            // dot below is the same number.
-            Vector4 laNormal[4];
-            for (s32 liLane = 0; liLane < 4; ++liLane)
-            {
-                const f32 lfAx = (&lrBlock.mVertex0X.mV.x)[liLane] - (&lrBlock.mVertex1X.mV.x)[liLane];
-                const f32 lfAy = (&lrBlock.mVertex0Y.mV.x)[liLane] - (&lrBlock.mVertex1Y.mV.x)[liLane];
-                const f32 lfAz = (&lrBlock.mVertex0Z.mV.x)[liLane] - (&lrBlock.mVertex1Z.mV.x)[liLane];
-                const f32 lfBx = (&lrBlock.mVertex0X.mV.x)[liLane] - (&lrBlock.mVertex2X.mV.x)[liLane];
-                const f32 lfBy = (&lrBlock.mVertex0Y.mV.x)[liLane] - (&lrBlock.mVertex2Y.mV.x)[liLane];
-                const f32 lfBz = (&lrBlock.mVertex0Z.mV.x)[liLane] - (&lrBlock.mVertex2Z.mV.x)[liLane];
+            // The four unit face normals, (v0 - v1) x (v0 - v2) (0x82921C18..0x82921DFC).
+            const Matrix44 lVertices0Matrix = Transpose(Matrix44(lpTriangle4->mVertex0X, lpTriangle4->mVertex0Y, lpTriangle4->mVertex0Z, GetVector4_One()));
+            const Matrix44 lVertices1Matrix = Transpose(Matrix44(lpTriangle4->mVertex1X, lpTriangle4->mVertex1Y, lpTriangle4->mVertex1Z, GetVector4_One()));
+            const Matrix44 lVertices2Matrix = Transpose(Matrix44(lpTriangle4->mVertex2X, lpTriangle4->mVertex2Y, lpTriangle4->mVertex2Z, GetVector4_One()));
 
-                const f32 lfCx = (lfAy * lfBz) - (lfAz * lfBy);
-                const f32 lfCy = (lfAz * lfBx) - (lfAx * lfBz);
-                const f32 lfCz = (lfAx * lfBy) - (lfAy * lfBx);
-
-                const f32 lfLenSq = (lfCx * lfCx) + (lfCy * lfCy) + (lfCz * lfCz);
-                const f32 lfInvLen = 1.0f / std::sqrt(lfLenSq);   // vrsqrtefp + 2 NR
-
-                laNormal[liLane].mV.x = lfCx * lfInvLen;
-                laNormal[liLane].mV.y = lfCy * lfInvLen;
-                laNormal[liLane].mV.z = lfCz * lfInvLen;
-                laNormal[liLane].mV.w = 0.0f;
-            }
+            const Vector4 lTri1Normal = Normalize(CrossXYZ(lVertices0Matrix.xAxis - lVertices1Matrix.xAxis, lVertices0Matrix.xAxis - lVertices2Matrix.xAxis));
+            const Vector4 lTri2Normal = Normalize(CrossXYZ(lVertices0Matrix.yAxis - lVertices1Matrix.yAxis, lVertices0Matrix.yAxis - lVertices2Matrix.yAxis));
+            const Vector4 lTri3Normal = Normalize(CrossXYZ(lVertices0Matrix.zAxis - lVertices1Matrix.zAxis, lVertices0Matrix.zAxis - lVertices2Matrix.zAxis));
+            const Vector4 lTri4Normal = Normalize(CrossXYZ(lVertices0Matrix.wAxis - lVertices1Matrix.wAxis, lVertices0Matrix.wAxis - lVertices2Matrix.wAxis));
 
             for (s32 liLine = 0; liLine < liNumLines; ++liLine)
             {
-                const Vector4& lrStart = lpCommand->maLineStart[liLine];
-                const Vector4& lrEnd   = lpCommand->maLineEnd[liLine];
+                Vector4 lDeterminant;
+                Vector4 lBarycentricParams1;
+                Vector4 lBarycentricParams2;
+                Vector4 lLineParams;
 
-                const f32 lfDx = lrEnd.mV.x - lrStart.mV.x;   // 0x82921E88  vsubfp v13, v13, v12
-                const f32 lfDy = lrEnd.mV.y - lrStart.mV.y;
-                const f32 lfDz = lrEnd.mV.z - lrStart.mV.z;
+                // One segment against the four triangles (0x82921E38..0x82921F84), masked by the lanes that hold a triangle (0x82921F88).
+                const Mask4 lIntersectMask = And(rw::collision::TriangleLineSegIntersect(
+                    lpTriangle4->mVertex0X, lpTriangle4->mVertex0Y, lpTriangle4->mVertex0Z,
+                    lpTriangle4->mVertex1X - lpTriangle4->mVertex0X, lpTriangle4->mVertex1Y - lpTriangle4->mVertex0Y, lpTriangle4->mVertex1Z - lpTriangle4->mVertex0Z,
+                    lpTriangle4->mVertex2X - lpTriangle4->mVertex0X, lpTriangle4->mVertex2Y - lpTriangle4->mVertex0Y, lpTriangle4->mVertex2Z - lpTriangle4->mVertex0Z,
+                    GetXYZ(lpaLineStart[liLine]), GetXYZ(lpaLineEnd[liLine] - lpaLineStart[liLine]),
+                    lDeterminant, lBarycentricParams1, lBarycentricParams2, lLineParams), lpTriangle4->mValidMasks);
 
-                // The console runs all four lanes then folds; here each lane is one iteration.
-                // ⭐ The console's scalar early-out at 0x82921F8C (four vspltw + vcmpeqfp. +
-                // mfocrf, "is any lane's mask non-zero") is a pure optimisation that changes no
-                // result -- per-lane iteration subsumes it exactly.
-                for (s32 liLane = 0; liLane < 4; ++liLane)
+                const bool lbAnyHit = lIntersectMask.GetX().GetBool() || lIntersectMask.GetY().GetBool() ||
+                                      lIntersectMask.GetZ().GetBool() || lIntersectMask.GetW().GetBool();
+                if (lbAnyHit)
                 {
-                    const f32 lfP0x = (&lrBlock.mVertex0X.mV.x)[liLane];
-                    const f32 lfP0y = (&lrBlock.mVertex0Y.mV.x)[liLane];
-                    const f32 lfP0z = (&lrBlock.mVertex0Z.mV.x)[liLane];
+                    labHit[liLine] = true;
+                    lLineParams /= lDeterminant;
 
-                    // e1 = P1 - P0, e2 = P2 - P0  (0x82921E54..0x82921E90)
-                    const f32 lfE1x = (&lrBlock.mVertex1X.mV.x)[liLane] - lfP0x;
-                    const f32 lfE1y = (&lrBlock.mVertex1Y.mV.x)[liLane] - lfP0y;
-                    const f32 lfE1z = (&lrBlock.mVertex1Z.mV.x)[liLane] - lfP0z;
-                    const f32 lfE2x = (&lrBlock.mVertex2X.mV.x)[liLane] - lfP0x;
-                    const f32 lfE2y = (&lrBlock.mVertex2Y.mV.x)[liLane] - lfP0y;
-                    const f32 lfE2z = (&lrBlock.mVertex2Z.mV.x)[liLane] - lfP0z;
-
-                    // P = cross(dir, e2)   (0x82921EA0..0x82921EC0)
-                    const f32 lfPx = (lfE2z * lfDy) - (lfE2y * lfDz);
-                    const f32 lfPy = (lfE2x * lfDz) - (lfE2z * lfDx);
-                    const f32 lfPz = (lfE2y * lfDx) - (lfE2x * lfDy);
-
-                    // T = lineStart - P0   (0x82921ED0..0x82921ED8)
-                    const f32 lfTx = lrStart.mV.x - lfP0x;
-                    const f32 lfTy = lrStart.mV.y - lfP0y;
-                    const f32 lfTz = lrStart.mV.z - lfP0z;
-
-                    // det = dot(e1, P)     (0x82921EDC / 0x82921EF0 / 0x82921F00)
-                    const f32 lfDet = (lfE1x * lfPx) + (lfE1y * lfPy) + (lfE1z * lfPz);
-                    // u   = dot(T,  P)     -- UNNORMALISED; the real barycentric is u/det
-                    const f32 lfU   = (lfTx * lfPx) + (lfTy * lfPy) + (lfTz * lfPz);
-
-                    // Q = cross(T, e1)     (0x82921EE0..0x82921F18)
-                    const f32 lfQx = (lfTy * lfE1z) - (lfTz * lfE1y);
-                    const f32 lfQy = (lfTz * lfE1x) - (lfTx * lfE1z);
-                    const f32 lfQz = (lfTx * lfE1y) - (lfTy * lfE1x);
-
-                    // v    = dot(Q, dir)   (0x82921F1C / F28 / F38)
-                    const f32 lfV    = (lfQx * lfDx) + (lfQy * lfDy) + (lfQz * lfDz);
-                    // tnum = dot(e2, Q)    (0x82921F20 / F2C / F58)
-                    const f32 lfTNum = (lfE2x * lfQx) + (lfE2y * lfQy) + (lfE2z * lfQz);
-
-                    // The acceptance test, in the console's own shape (0x82921F14..0x82921F88).
-                    // `lo` and `hi` are written out rather than folded to 0/det so that the two
-                    // tolerances above stay visible and substitutable.
-                    //   lo = (-det) * eps1 ; hi = det - lo
-                    // ⚠️ Every upper bound is `!(x > hi)`, NOT `x <= hi`. `vcmpgtfp` is false for
-                    // a NaN and `vnot` turns that into true, so a NaN operand is ACCEPTED by the
-                    // upper bounds and rejected by the lower ones -- writing `<=` would silently
-                    // change NaN handling. Reproduced as shipped.
-                    const f32 lfLo = (-lfDet) * rw::collision::RTINTSECEDGEEPS_VecFloat.GetFloat();
-                    const f32 lfHi = lfDet - lfLo;
-
-                    const bool lbAccept =
-                        (lfDet > rw::collision::RTINTSECEPSILON_VecFloat.GetFloat())
-                        && (lfU >= lfLo)    && !(lfU > lfHi)
-                        && (lfV >= lfLo)    && !((lfU + lfV) > lfHi)
-                        && (lfTNum >= lfLo) && !(lfTNum > lfHi)
-                        && IsLaneEnabled(lrBlock.mValidMasks, liLane);
-
-                    if (!lbAccept)
+                    // The lanes in order, each against the nearest so far: of two equal distances the lower lane wins.
                     {
-                        continue;
+                        const MaskScalar lIsNearest = And(CompLessThan(lLineParams.GetX(), laLineParam[liLine]), lIntersectMask.GetX());
+                        laLineParam[liLine] = Select(lIsNearest, lLineParams.GetX(), laLineParam[liLine]);
+                        laSurfaceTag[liLine] = Select(lIsNearest, lpTriangle4->mSurfaceTags.GetX(), laSurfaceTag[liLine]);
+                        laNormal[liLine] = Select(lIsNearest, lTri1Normal, laNormal[liLine]);
                     }
-
-                    // ⚠️ THE LINE IS FLAGGED AS HIT HERE, BEFORE THE NEAREST-SELECT -- exactly
-                    // where the console sets it (`v87[v41] = 1` at 0x82922038, inside the
-                    // "any lane's mask is non-zero" block and ABOVE the vsel cascade). An
-                    // accepted lane that then loses the distance race still counts as a hit.
-                    lau8Hit[liLine] = 1;
-
-                    // t = tnum / det  (0x8292200C vrefp + TWO NR steps + 0x82922054 vmulfp).
-                    // ⚠️ PC LOWERING, FLAGGED: a divide, for the same reason and with the same
-                    // precedent as the rsqrt above. `det > 0` is already established here, so
-                    // the divisor cannot be zero on this path.
-                    // ⚠️ `tnum <= det` above clamped t to 1: THE TRACTION LINE IS A SEGMENT,
-                    // NOT A RAY. A wheel does not find ground beyond the end of its probe.
-                    const f32 lfT = lfTNum / lfDet;
-
-                    // The nearest-select (0x82922060..0x82922110). The console runs a strictly
-                    // ordered lane 0 -> lane 3 cascade of `vsel`s whose predicate is
-                    // `!(t[k] >= best) && mask[k]`.
-                    // ⚠️ THE COMPARISON IS STRICT AND THE ORDER MATTERS: on an exact tie the
-                    // LOWER LANE INDEX wins, i.e. the earlier triangle in the block. Iterating
-                    // lanes 0..3 with `!(t >= best)` reproduces that exactly; `t < best` would
-                    // too, but `!(>=)` also keeps the console's NaN behaviour.
-                    if (!(lfT >= lafBestT[liLine]))
                     {
-                        lafBestT[liLine]     = lfT;
-                        laBestNormal[liLine] = laNormal[liLane];
-                        lauBestTag[liLine]   = LaneBits(lrBlock.mSurfaceTags, liLane);
+                        const MaskScalar lIsNearest = And(CompLessThan(lLineParams.GetY(), laLineParam[liLine]), lIntersectMask.GetY());
+                        laLineParam[liLine] = Select(lIsNearest, lLineParams.GetY(), laLineParam[liLine]);
+                        laSurfaceTag[liLine] = Select(lIsNearest, lpTriangle4->mSurfaceTags.GetY(), laSurfaceTag[liLine]);
+                        laNormal[liLine] = Select(lIsNearest, lTri2Normal, laNormal[liLine]);
+                    }
+                    {
+                        const MaskScalar lIsNearest = And(CompLessThan(lLineParams.GetZ(), laLineParam[liLine]), lIntersectMask.GetZ());
+                        laLineParam[liLine] = Select(lIsNearest, lLineParams.GetZ(), laLineParam[liLine]);
+                        laSurfaceTag[liLine] = Select(lIsNearest, lpTriangle4->mSurfaceTags.GetZ(), laSurfaceTag[liLine]);
+                        laNormal[liLine] = Select(lIsNearest, lTri3Normal, laNormal[liLine]);
+                    }
+                    {
+                        const MaskScalar lIsNearest = And(CompLessThan(lLineParams.GetW(), laLineParam[liLine]), lIntersectMask.GetW());
+                        laLineParam[liLine] = Select(lIsNearest, lLineParams.GetW(), laLineParam[liLine]);
+                        laSurfaceTag[liLine] = Select(lIsNearest, lpTriangle4->mSurfaceTags.GetW(), laSurfaceTag[liLine]);
+                        laNormal[liLine] = Select(lIsNearest, lTri4Normal, laNormal[liLine]);
                     }
                 }
             }
         }
 
-        // ---- write-out (0x82922144..0x82922204) ---------------------------------------------
+        // Every slot is cleared, a miss included (0x82922144..0x829221F4).
         for (s32 liLine = 0; liLine < liNumLines; ++liLine)
         {
-            lpResult->maHitPosition[liLine].SetZero();
-            lpResult->maHitNormal[liLine].SetZero();
+            lpResult->maHitPosition[liLine] = GetVector4_Zero();
+            lpResult->maHitNormal[liLine] = GetVector4_Zero();
             lpResult->mauSurfaceTag[liLine] = 0;
-            lpResult->mabHit[liLine]        = lau8Hit[liLine];
+            lpResult->mabHit[liLine] = labHit[liLine];
 
-            if (lau8Hit[liLine] != 0)
+            if (labHit[liLine])
             {
-                // ⭐ The hit POSITION is recomputed from start + dir*t rather than carried
-                // through the search, which is why `t` is the only thing the nearest-select has
-                // to keep (0x829221C8 vsubfp + 0x829221D4 vmaddfp). All four lanes, w included:
-                // the console's vmaddfp is a full 16-byte operation and the command's w lane is
-                // whatever the producer wrote.
-                const Vector4& lrStart = lpCommand->maLineStart[liLine];
-                const Vector4& lrEnd   = lpCommand->maLineEnd[liLine];
-                const f32      lfT     = lafBestT[liLine];
+                const VecFloat lSurfaceTag = laSurfaceTag[liLine];
 
-                lpResult->maHitPosition[liLine].mV.x = ((lrEnd.mV.x - lrStart.mV.x) * lfT) + lrStart.mV.x;
-                lpResult->maHitPosition[liLine].mV.y = ((lrEnd.mV.y - lrStart.mV.y) * lfT) + lrStart.mV.y;
-                lpResult->maHitPosition[liLine].mV.z = ((lrEnd.mV.z - lrStart.mV.z) * lfT) + lrStart.mV.z;
-                lpResult->maHitPosition[liLine].mV.w = ((lrEnd.mV.w - lrStart.mV.w) * lfT) + lrStart.mV.w;
-
-                lpResult->maHitNormal[liLine]   = laBestNormal[liLine];
-                lpResult->mauSurfaceTag[liLine] = lauBestTag[liLine];
+                lpResult->maHitPosition[liLine] = lpaLineStart[liLine] +
+                    (lpaLineEnd[liLine] - lpaLineStart[liLine]) * laLineParam[liLine];
+                lpResult->maHitNormal[liLine] = laNormal[liLine];
+                lpResult->mauSurfaceTag[liLine] = *reinterpret_cast<const u32*>(&lSurfaceTag);
             }
         }
 

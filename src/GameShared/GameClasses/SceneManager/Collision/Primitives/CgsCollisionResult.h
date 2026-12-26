@@ -88,8 +88,9 @@ namespace CgsCollision
         s32 GetMaxResultsDataSize() const { return mu16MaxNumResults * KAI_RESULT_TYPE_MEMORY_SIZE[meResultType]; }
         s32 GetUsedResultsDataSize() const { return mu16NumResults * KAI_RESULT_TYPE_MEMORY_SIZE[meResultType]; }
 
-        // SetNumResults @ 0x8280FFE8
-        CollisionResultList* SetNumResults(u16 lu16NumResults);
+        // SetNumResults, DWARF CgsCollisionResultList.h:159, header-inline: the line generators expand it (0x8281319C, 0x82813BAC); the
+        // triangle cache job, built without inlining, calls the copy 0x8280FFE8.
+        void SetNumResults(u16 lu16NumResults) { mu16NumResults = lu16NumResults; }
 
         // GetLineTestResult @ 0x828A9EF8 (DWARF CgsCollisionResultList.h:142; the export is cut at `CollisionResu`) — the lu16Index'th
         // 112-byte line-test result record (asserts in range, :143). Header-inline: the assert names the header and its line 143, ARTIST

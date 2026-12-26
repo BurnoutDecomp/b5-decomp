@@ -1,7 +1,12 @@
 #include "vendor/renderware/collision/GPInstance.hpp"
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73DF0 (slot 0x82CD3C7C)
 
+#include "SDKs/EATech/include/rw/math/vpu/mask4_operation.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/vector4_operation_inline.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/matrix44_operation_platform_inline.h"   // Transpose(Matrix44)
+
 #include <cmath>   // sqrt, fabs
+#include <cstring>   // memcpy
 
 // ===========================================================================
 // rw::collision feature-pair prism intersection family -- reconstructed from
@@ -1087,276 +1092,204 @@ RwBool FindFaceFacePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
 }
 
 // ===========================================================================
-// rw::collision::FindFaceFacePrism4x3 @ 0x82BB8CA0  (canonical rwccore.h:1828)
-// rw::collision::FindFaceFacePrism4x4 @ 0x82BB9400  (canonical rwccore.h:1831)
-//
-// Fully vectorised unrollings of the generic walk for a 4-edge face against a
-// 3-edge (4x3) or 4-edge (4x4) face. Three candidate families, emitted in
-// this order:
-//   1. edge(ff2) x prism-wall-plane(ff1) crossings (4x3 or 4x4 pairs): a
-//      candidate is valid when the edge is not parallel to the plane
-//      (|denom| > epsilon), the hit parameter lies within the ff2 edge's
-//      length, and the hit point lies within the ff1 edge's span. Every
-//      candidate point is projected onto BOTH face planes; the valid ones are
-//      appended to the two output rows.
-//   2. ff1's vertices swept along sepDir onto the plane through ff2's base
-//      vertex and kept when strictly inside all of ff2's prism walls;
-//   3. symmetrically, ff2's vertices against ff1's walls.
-// Epilogue: res.m_numpts = count (the ONLY store to res); return count != 0
-// (the subfic/subfe/clrlwi idiom).
-//
-// The asm processes the candidates SIMD-parallel in SoA form (vmrghw/vmrglw
-// transposes + vspltw broadcasts); only word 0 of each candidate's mask row
-// is consumed by the scatter loops (lwzx), so the per-candidate masks are
-// scalar bools and the vector compares against the length rows read lane x --
-// exactly the lane the hardware mask word 0 came from. The crossing
-// reciprocal is vrefp + two vnmsubfp/vmaddfp Newton-Raphson refines. The
-// vertex points rebuilt from SoA carry a 1.0f w lane (interleave against the
-// vcfsx(1,0) row), reproduced explicitly.
-//
-// unk_8327EFC0 -- the parallel-crossing guard vector. NO LONGER INFERRED
-// (waveQ5 rwc2): it is a .DATA row that reads all-zero in the image because it
-// is DYN-INIT SEEDED, not a .rdata constant (AGENTS gotcha 13). The seeding
-// thunk is 4 instructions at 0x82C73DF0:
-//     lis/addi r11, flt_82180968 ; lvlx v0 ; vspltw v0,v0,0 ;
-//     stvx128 v0 -> unk_8327EFC0
-// so the vector is splat(flt_82180968) == splat(1.1920929e-7f) == FLT_EPSILON.
-// The previously inferred value was therefore correct and is now ATTESTED; the
-// competing 1.0e-12f reading is wrong. (Two siblings are seeded by the same
-// thunk run and are NOT yet corrected in the tree -- see the owner note:
-// unk_8327EFD0 = splat(unk_82180A28) and unk_8327EEA0 = splat(flt_821801B4),
-// both 0x34000000 == FLT_EPSILON, while Feature.cpp:29 and FeatureEdge.cpp:30
-// still define them as the guessed 1.0e-12f.)
+// The parts of FindFaceFacePrism4x3 (ARTIST 0x82BB8CA0) and FindFaceFacePrism4x4 (0x82BB9400). ARTIST expands each of them in both functions and
+// keeps no copy, hence the forced inlining; no build at hand has their names.
 // ===========================================================================
-
 namespace
 {
-    // unk_8327EFC0 = splat(flt_82180968) via the 0x82C73DF0 dyn-init thunk: this unit's rw::collision::VEC_EPSILON (volume.h:37).
-
-    // -----------------------------------------------------------------------
-    // One vertex-sweep block (phases 2/3 of both specialisations; the X360
-    // body contains two structurally identical inline copies per function).
-    // For each vertex V of arVertexFace (aiNumVerts of them):
-    //   d = dot3(sepDir, planeBase - V)        planeBase = arPlaneFace's
-    //                                          edge-0 base (+0x10)
-    //   P = V + d*sepDir                       (w lane forced to 1.0f by the
-    //                                          AoS rebuild against vcfsx(1,0))
-    //   inside iff, for every edge m of arPlaneFace (aiNumPlanes of them),
-    //       !(dot3(pn_m, P - base_m) >= 0)     (vcmpgefp + vnot + vand chain;
-    //                                          a NaN plane test counts as
-    //                                          inside, matching the asm)
-    // Both support-plane projections are computed for ALL candidates first,
-    // then the mask words are walked and accepted pairs are emitted.
-    // -----------------------------------------------------------------------
-    void SweepFaceVerticesPrism(const Feature& arVertexFace, s32 aiNumVerts,
-                                const Feature& arPlaneFace, s32 aiNumPlanes,
-                                const rw::math::vpu::Vector3& arSepDir,
-                                const rw::math::vpu::Vector3& arBase1, const rw::math::vpu::Vector3& arNorm1,
-                                const rw::math::vpu::Vector3& arBase2, const rw::math::vpu::Vector3& arNorm2,
-                                rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2,
-                                s32& riNumPts)
+    __forceinline rw::math::vpu::Vector3 ProjectToPlane(rw::math::vpu::Vector3::InParam aPoint, rw::math::vpu::Vector3::InParam aPlanePoint,
+                                                        rw::math::vpu::Vector3::InParam aNormal)
     {
-        const rw::math::vpu::Vector3& lrPlaneBase = arPlaneFace.edges[0].base;
-
-        bool labAccept[4];   // one mask lane per vertex
-        rw::math::vpu::Vector3 laProj1[4];
-        rw::math::vpu::Vector3 laProj2[4];
-
-        for (s32 lk = 0; lk < aiNumVerts; ++lk)
-        {
-            const rw::math::vpu::Vector3& lrVert = arVertexFace.edges[lk].base;
-
-            // d = dot3(sepDir, planeBase - V), accumulated y -> x -> z as the
-            // vmulfp128 + two-vmaddfp chain does.
-            const __vector4 delta = __vsubfp(lrPlaneBase.mV, lrVert.mV);
-            __vector4 d = __vmulfp(__vspltw(delta, 1), __vspltw(arSepDir.mV, 1));
-            d = __vmaddfp(__vspltw(delta, 0), __vspltw(arSepDir.mV, 0), d);
-            d = __vmaddfp(__vspltw(delta, 2), __vspltw(arSepDir.mV, 2), d);
-            rw::math::vpu::Vector3 lvSwept(__vmaddfp(arSepDir.mV, d, lrVert.mV));
-            lvSwept.mV.w = 1.0f;
-
-            bool lbInside = true;
-            for (s32 lm = 0; lm < aiNumPlanes; ++lm)
-            {
-                const FeatureEdge& lrEdge = arPlaneFace.edges[lm];
-                const __vector4 difference = __vsubfp(lvSwept.mV, lrEdge.base.mV);
-                __vector4 test = __vmulfp(__vspltw(difference, 1), __vspltw(lrEdge.pn.mV, 1));
-                test = __vmaddfp(__vspltw(difference, 0), __vspltw(lrEdge.pn.mV, 0), test);
-                test = __vmaddfp(__vspltw(difference, 2), __vspltw(lrEdge.pn.mV, 2), test);
-                lbInside = lbInside && !(test.x >= 0.0f);
-            }
-            labAccept[lk] = lbInside;
-
-            // Projections onto both faces' support planes (vmsum3fp128 +
-            // vmaddfp), computed for every vertex regardless of the mask.
-            laProj1[lk] = ProjectOntoFacePlane(arNorm1, arBase1, lvSwept);
-            laProj2[lk] = ProjectOntoFacePlane(arNorm2, arBase2, lvSwept);
-        }
-
-        // Emit loop: walk the mask words in vertex order.
-        for (s32 lk = 0; lk < aiNumVerts; ++lk)
-        {
-            if (labAccept[lk])
-            {
-                lapPtsOn1[riNumPts] = laProj1[lk];
-                lapPtsOn2[riNumPts] = laProj2[lk];
-                ++riNumPts;
-            }
-        }
+        return aNormal * Dot(aNormal, aPlanePoint - aPoint) + aPoint;
     }
 
-    // -----------------------------------------------------------------------
-    // Phase-1 crossing pass shared by both specialisations: edge j of ff2
-    // against the prism-wall plane of edge i of ff1 (aiNum1 x aiNum2
-    // candidates, slot aiNum2*i + j), staged then projected then scattered
-    // exactly as the asm banks them.
-    // -----------------------------------------------------------------------
-    void CrossFaceEdgesPrism(const Feature& arFace1, s32 aiNum1,
-                             const Feature& arFace2, s32 aiNum2,
-                             const rw::math::vpu::Vector3& arBase1, const rw::math::vpu::Vector3& arNorm1,
-                             const rw::math::vpu::Vector3& arBase2, const rw::math::vpu::Vector3& arNorm2,
-                             rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2,
-                             s32& riNumPts)
+    // Every edge of the second face against the plane of every edge of the first (0x82BB9444..0x82BB9510). A crossing counts when the two are
+    // not parallel and it lies within both edges; both faces get its projection.
+    template<int NUMEDGES1, int NUMEDGES2>
+    __forceinline s32 CrossEdges(const Feature& arFace1, const Feature& arFace2, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2)
     {
-        rw::math::vpu::Vector3 laCrossPoint[16];
-        bool labValid[16];
+        using namespace rw::math::vpu;
 
-        for (s32 li = 0; li < aiNum1; ++li)
+        struct Masks
         {
-            const FeatureEdge& lrEdge1 = arFace1.edges[li];
-
-            for (s32 lj = 0; lj < aiNum2; ++lj)
+            MaskScalar maMasks[NUMEDGES1 * NUMEDGES2];
+        };
+        Masks lValid;
+        Vector3 laPoints[NUMEDGES1 * NUMEDGES2];
+        {
+            Masks lInside;
+            s32 liPoint = 0;
+            for (s32 liEdge1 = 0; liEdge1 < NUMEDGES1; ++liEdge1)
             {
-                const FeatureEdge& lrEdge2 = arFace2.edges[lj];
-                const s32 liSlot = li * aiNum2 + lj;
+                const Vector3 lBase1 = arFace1.edges[liEdge1].base;
+                const Vector3 lDirection1 = arFace1.edges[liEdge1].dir;
+                const Vector3 lNormal1 = arFace1.edges[liEdge1].pn;
+                const VecFloat lLength1 = arFace1.edges[liEdge1].length;
+                for (s32 liEdge2 = 0; liEdge2 < NUMEDGES2; ++liEdge2)
+                {
+                    const Vector3 lBase2 = arFace2.edges[liEdge2].base;
+                    const Vector3 lDirection2 = arFace2.edges[liEdge2].dir;
+                    const VecFloat lLength2 = arFace2.edges[liEdge2].length;
 
-                // denom = dot3(dir2, pn1)                (vmsum3fp128)
-                // numer = dot3(base1 - base2, pn1)       (vsubfp + vmsum3fp128)
-                const f32 lfDenom = Dot3(lrEdge2.dir, lrEdge1.pn);
-                const f32 lfNumer = Dot3(Sub(lrEdge1.base, lrEdge2.base), lrEdge1.pn);
+                    const VecFloat lDenominator = Dot(lDirection2, lNormal1);
+                    const VecFloat lNumerator = Dot(lBase1 - lBase2, lNormal1);
+                    const MaskScalar lOutside2 = Or(CompLessThan(lNumerator * lDenominator, GetVecFloat_Zero()),
+                                                    CompGreaterThan(Abs(lNumerator), Abs(lLength2 * lDenominator)));
 
-                // ARTIST uses vrefp and two ordered fused refinements.
-                const __vector4 denomV = {lfDenom, lfDenom, lfDenom, lfDenom};
-                const __vector4 numerV = {lfNumer, lfNumer, lfNumer, lfNumer};
-                const __vector4 one = __vcfsx(__vspltisw(1), 0);
-                __vector4 reciprocal = __vrefp(denomV);
-                __vector4 correction = __vnmsubfp(reciprocal, denomV, one);
-                reciprocal = __vmaddfp(reciprocal, correction, reciprocal);
-                correction = __vnmsubfp(reciprocal, denomV, one);
-                reciprocal = __vmaddfp(reciprocal, correction, reciprocal);
-                const f32 lfT = __vmulfp(numerV, reciprocal).x;
+                    const Vector3 lPoint = lDirection2 * (lNumerator / lDenominator) + lBase2;
+                    laPoints[liPoint] = lPoint;
 
-                // Candidate P = base2 + dir2*t (vmaddfp, all four lanes),
-                // stored unconditionally like the asm's staging stvx128.
-                laCrossPoint[liSlot] = MulAdd(lrEdge2.dir, lfT, lrEdge2.base);
+                    const VecFloat lDistance1 = Dot(lPoint - lBase1, lDirection1);
+                    const MaskScalar lOutside1 = Or(CompLessThan(lDistance1, GetVecFloat_Zero()), CompGreaterThan(lDistance1, lLength1));
 
-                // Parameter-range rejection: vnot(vcmpgefp(num*denom, 0)) OR
-                // vcmpgtfp(|num|, |length2 * denom|) marks INVALID, i.e. the
-                // hit parameter must satisfy 0 <= t <= length2 without a
-                // divide (vandc |.| against the sign mask). length rows are
-                // broadcasts; lane x carries the compare.
-                const bool lbInRange2 =
-                    (lfNumer * lfDenom >= 0.0f) &&
-                    !(std::fabs(lfNumer) > std::fabs(lrEdge2.length.mV.x * lfDenom));
-
-                // Foot-of-crossing span test along edge i:
-                // s = dot3(P - base1, dir1); keep 0 <= s <= length1.
-                const f32 lfS = Dot3(Sub(laCrossPoint[liSlot], lrEdge1.base), lrEdge1.dir);
-                const bool lbInRange1 = (lfS >= 0.0f) && !(lfS > lrEdge1.length.mV.x);
-
-                // Accept = |denom| > epsilon AND both range masks.
-                labValid[liSlot] = (std::fabs(lfDenom) > VEC_EPSILON.GetFloat()) &&
-                                   lbInRange2 && lbInRange1;
+                    lInside.maMasks[liPoint] = And(And(CompGreaterThan(Abs(lDenominator), VEC_EPSILON), Not(lOutside2)), Not(lOutside1));
+                    ++liPoint;
+                }
+            }
+            for (s32 liWord = 0; liWord < static_cast<s32>(sizeof(Masks) / sizeof(u64)); ++liWord)
+            {
+                reinterpret_cast<u64*>(&lValid)[liWord] = reinterpret_cast<const u64*>(&lInside)[liWord];
             }
         }
 
-        const s32 liNumSlots = aiNum1 * aiNum2;
-
-        // Projection pass over all candidates: project each staged point onto
-        // both faces' support planes (vsubfp + vmsum3fp128 + vmaddfp per row;
-        // the asm copies the mask rows aside first because it reuses the
-        // staging buffer -- separate locals make the copy unnecessary).
-        rw::math::vpu::Vector3 laProj1[16];
-        rw::math::vpu::Vector3 laProj2[16];
-        for (s32 liSlot = 0; liSlot < liNumSlots; ++liSlot)
+        Vector3 laPoints1[NUMEDGES1 * NUMEDGES2];
+        Vector3 laPoints2[NUMEDGES1 * NUMEDGES2];
+        const Vector3 lPlanePoint1 = arFace1.edges[0].base;
+        const Vector3 lPlaneNormal1 = arFace1.ownNormal;
+        const Vector3 lPlanePoint2 = arFace2.edges[0].base;
+        const Vector3 lPlaneNormal2 = arFace2.ownNormal;
+        s32 liPoint = 0;
+        for (s32 liEdge1 = 0; liEdge1 < NUMEDGES1; ++liEdge1)
         {
-            laProj1[liSlot] = ProjectOntoFacePlane(arNorm1, arBase1, laCrossPoint[liSlot]);
-            laProj2[liSlot] = ProjectOntoFacePlane(arNorm2, arBase2, laCrossPoint[liSlot]);
-        }
-
-        // Scatter: word 0 of each mask row gates the append, in slot order.
-        for (s32 liSlot = 0; liSlot < liNumSlots; ++liSlot)
-        {
-            if (labValid[liSlot])
+            for (s32 liEdge2 = 0; liEdge2 < NUMEDGES2; ++liEdge2)
             {
-                lapPtsOn1[riNumPts] = laProj1[liSlot];
-                lapPtsOn2[riNumPts] = laProj2[liSlot];
-                ++riNumPts;
+                laPoints1[liPoint] = ProjectToPlane(laPoints[liPoint], lPlanePoint1, lPlaneNormal1);
+                laPoints2[liPoint] = ProjectToPlane(laPoints[liPoint], lPlanePoint2, lPlaneNormal2);
+                ++liPoint;
             }
         }
+
+        s32 liNumPoints = 0;
+        for (s32 liEdge1 = 0; liEdge1 < NUMEDGES1; ++liEdge1)
+        {
+            for (s32 liEdge2 = 0; liEdge2 < NUMEDGES2; ++liEdge2)
+            {
+                if (reinterpret_cast<const s32&>(lValid.maMasks[liEdge1 * NUMEDGES2 + liEdge2]))
+                {
+                    lapPtsOn1[liNumPoints] = laPoints1[liEdge1 * NUMEDGES2 + liEdge2];
+                    lapPtsOn2[liNumPoints] = laPoints2[liEdge1 * NUMEDGES2 + liEdge2];
+                    ++liNumPoints;
+                }
+            }
+        }
+        return liNumPoints;
+    }
+
+    // Whether four points lie inside one edge plane (0x82BB9720..0x82BB97D8 tests the four planes at once).
+    template<int EDGE>
+    __forceinline rw::math::vpu::Mask4 InsideEdge(const rw::math::vpu::Matrix44& arPoints, const rw::math::vpu::Matrix44& arBases,
+                                                  const rw::math::vpu::Matrix44& arNormals)
+    {
+        using namespace rw::math::vpu;
+        const Vector4 lDistance = (arPoints.xAxis - Vector4(__vspltw(arBases.xAxis.mV, EDGE))) * Vector4(__vspltw(arNormals.xAxis.mV, EDGE)) +
+                                  (arPoints.yAxis - Vector4(__vspltw(arBases.yAxis.mV, EDGE))) * Vector4(__vspltw(arNormals.yAxis.mV, EDGE)) +
+                                  (arPoints.zAxis - Vector4(__vspltw(arBases.zAxis.mV, EDGE))) * Vector4(__vspltw(arNormals.zAxis.mV, EDGE));
+        return CompLessThan(lDistance, GetVector4_Zero());
+    }
+
+    // The corners of one face, moved along the direction into the plane of the other and kept inside its edges (0x82BB9614..0x82BB98F8). All four
+    // go at once, one component to a register.
+    template<int NUMCORNERS, int NUMPLANES>
+    __forceinline s32 SweepCorners(const Feature& arCorners, const Feature& arPlanes, const Feature& arFace1, const Feature& arFace2,
+                                   const rw::math::vpu::Vector3& arSepDir, s32 aiNumPoints,
+                                   rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2)
+    {
+        using namespace rw::math::vpu;
+
+        const Matrix44 lCorners = Transpose(Matrix44(Vector4(arCorners.edges[0].base.mV), Vector4(arCorners.edges[1].base.mV),
+                                                     Vector4(arCorners.edges[2].base.mV), Vector4(arCorners.edges[NUMCORNERS - 1].base.mV)));
+        const Matrix44 lBases = Transpose(Matrix44(Vector4(arPlanes.edges[0].base.mV), Vector4(arPlanes.edges[1].base.mV),
+                                                   Vector4(arPlanes.edges[2].base.mV), Vector4(arPlanes.edges[NUMPLANES - 1].base.mV)));
+        const Matrix44 lNormals = Transpose(Matrix44(Vector4(arPlanes.edges[0].pn.mV), Vector4(arPlanes.edges[1].pn.mV),
+                                                     Vector4(arPlanes.edges[2].pn.mV), Vector4(arPlanes.edges[NUMPLANES - 1].pn.mV)));
+
+        const Vector4 lDirectionX(__vspltw(arSepDir.mV, 0));
+        const Vector4 lDirectionY(__vspltw(arSepDir.mV, 1));
+        const Vector4 lDirectionZ(__vspltw(arSepDir.mV, 2));
+        const Vector4 lDistance = (Vector4(__vspltw(lBases.xAxis.mV, 0)) - lCorners.xAxis) * lDirectionX +
+                                  (Vector4(__vspltw(lBases.yAxis.mV, 0)) - lCorners.yAxis) * lDirectionY +
+                                  (Vector4(__vspltw(lBases.zAxis.mV, 0)) - lCorners.zAxis) * lDirectionZ;
+        Matrix44 lPoints;
+        lPoints.xAxis = lDistance * lDirectionX + lCorners.xAxis;
+        lPoints.yAxis = lDistance * lDirectionY + lCorners.yAxis;
+        lPoints.zAxis = lDistance * lDirectionZ + lCorners.zAxis;
+
+        Mask4 lInside = And(And(InsideEdge<0>(lPoints, lBases, lNormals), InsideEdge<1>(lPoints, lBases, lNormals)),
+                            InsideEdge<2>(lPoints, lBases, lNormals));
+        if (NUMPLANES == 4)
+        {
+            lInside = And(lInside, InsideEdge<3>(lPoints, lBases, lNormals));
+        }
+
+        lPoints.wAxis = GetVector4_One();
+        lPoints = Transpose(lPoints);
+        const Vector3 lPlanePoint1 = arFace1.edges[0].base;
+        const Vector3 lPlaneNormal1 = arFace1.ownNormal;
+        const Vector3 lPlanePoint2 = arFace2.edges[0].base;
+        const Vector3 lPlaneNormal2 = arFace2.ownNormal;
+        Vector3 laPoints1[NUMCORNERS];
+        Vector3 laPoints2[NUMCORNERS];
+        laPoints1[0] = ProjectToPlane(Vector3(lPoints.xAxis.mV), lPlanePoint1, lPlaneNormal1);
+        laPoints2[0] = ProjectToPlane(Vector3(lPoints.xAxis.mV), lPlanePoint2, lPlaneNormal2);
+        laPoints1[1] = ProjectToPlane(Vector3(lPoints.yAxis.mV), lPlanePoint1, lPlaneNormal1);
+        laPoints2[1] = ProjectToPlane(Vector3(lPoints.yAxis.mV), lPlanePoint2, lPlaneNormal2);
+        laPoints1[2] = ProjectToPlane(Vector3(lPoints.zAxis.mV), lPlanePoint1, lPlaneNormal1);
+        laPoints2[2] = ProjectToPlane(Vector3(lPoints.zAxis.mV), lPlanePoint2, lPlaneNormal2);
+        if (NUMCORNERS == 4)
+        {
+            laPoints1[NUMCORNERS - 1] = ProjectToPlane(Vector3(lPoints.wAxis.mV), lPlanePoint1, lPlaneNormal1);
+            laPoints2[NUMCORNERS - 1] = ProjectToPlane(Vector3(lPoints.wAxis.mV), lPlanePoint2, lPlaneNormal2);
+        }
+
+        for (s32 liCorner = 0; liCorner < NUMCORNERS; ++liCorner)
+        {
+            if (reinterpret_cast<const s32*>(&lInside)[liCorner])
+            {
+                lapPtsOn1[aiNumPoints] = laPoints1[liCorner];
+                lapPtsOn2[aiNumPoints] = laPoints2[liCorner];
+                ++aiNumPoints;
+            }
+        }
+        return aiNumPoints;
     }
 }
 
+// ===========================================================================
+// rw::collision::FindFaceFacePrism4x3, ARTIST 0x82BB8CA0: the points where the edges cross, then the corners of each face inside the other.
+// ===========================================================================
 RwBool FindFaceFacePrism4x3(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2,
                             Feature& arFaceFeature1, Feature& arFaceFeature2, const rw::math::vpu::Vector3& arSepDir)
 {
-    s32 liCount = 0;   // r26, running output row index
+    s32 liNumPoints = CrossEdges<4, 3>(arFaceFeature1, arFaceFeature2, lapPtsOn1, lapPtsOn2);
+    liNumPoints = SweepCorners<4, 3>(arFaceFeature1, arFaceFeature2, arFaceFeature1, arFaceFeature2, arSepDir, liNumPoints, lapPtsOn1, lapPtsOn2);
+    liNumPoints = SweepCorners<3, 4>(arFaceFeature2, arFaceFeature1, arFaceFeature1, arFaceFeature2, arSepDir, liNumPoints, lapPtsOn1, lapPtsOn2);
 
-    const rw::math::vpu::Vector3& lrBase1 = arFaceFeature1.edges[0].base;   // ff1+0x10
-    const rw::math::vpu::Vector3& lrNorm1 = arFaceFeature1.ownNormal;       // ff1+0x210
-    const rw::math::vpu::Vector3& lrBase2 = arFaceFeature2.edges[0].base;   // ff2+0x10
-    const rw::math::vpu::Vector3& lrNorm2 = arFaceFeature2.ownNormal;       // ff2+0x210
-
-    // Phase 1 -- ff2 edge j x ff1 side plane i, 4x3 = 12 candidates.
-    CrossFaceEdgesPrism(arFaceFeature1, 4, arFaceFeature2, 3,
-                        lrBase1, lrNorm1, lrBase2, lrNorm2,
-                        lapPtsOn1, lapPtsOn2, liCount);
-
-    // Phase 2 -- ff1's 4 vertices inside ff2's 3-wall prism.
-    // Phase 3 -- ff2's 3 vertices inside ff1's 4-wall prism.
-    SweepFaceVerticesPrism(arFaceFeature1, 4, arFaceFeature2, 3, arSepDir,
-                           lrBase1, lrNorm1, lrBase2, lrNorm2,
-                           lapPtsOn1, lapPtsOn2, liCount);
-    SweepFaceVerticesPrism(arFaceFeature2, 3, arFaceFeature1, 4, arSepDir,
-                           lrBase1, lrNorm1, lrBase2, lrNorm2,
-                           lapPtsOn1, lapPtsOn2, liCount);
-
-    // stw r26, 0x210(r3): the count is this function's only store to arRes,
-    // written once at the end. Return (count != 0) -- subfic/subfe/clrlwi.
-    arRes.m_numpts = liCount;
-    return liCount != 0;
+    arRes.m_numpts = liNumPoints;
+    return liNumPoints != 0;
 }
 
+// ===========================================================================
+// rw::collision::FindFaceFacePrism4x4, ARTIST 0x82BB9400: the points where the edges cross, then the corners of each face inside the other.
+// ===========================================================================
 RwBool FindFaceFacePrism4x4(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2,
                             Feature& arFaceFeature1, Feature& arFaceFeature2, const rw::math::vpu::Vector3& arSepDir)
 {
-    s32 liCount = 0;   // r11 across all phases
+    s32 liNumPoints = CrossEdges<4, 4>(arFaceFeature1, arFaceFeature2, lapPtsOn1, lapPtsOn2);
+    liNumPoints = SweepCorners<4, 4>(arFaceFeature1, arFaceFeature2, arFaceFeature1, arFaceFeature2, arSepDir, liNumPoints, lapPtsOn1, lapPtsOn2);
+    liNumPoints = SweepCorners<4, 4>(arFaceFeature2, arFaceFeature1, arFaceFeature1, arFaceFeature2, arSepDir, liNumPoints, lapPtsOn1, lapPtsOn2);
 
-    const rw::math::vpu::Vector3& lrBase1 = arFaceFeature1.edges[0].base;   // r23 = ff1+0x10
-    const rw::math::vpu::Vector3& lrNorm1 = arFaceFeature1.ownNormal;       // r22 = ff1+0x210
-    const rw::math::vpu::Vector3& lrBase2 = arFaceFeature2.edges[0].base;   // r21 = ff2+0x10
-    const rw::math::vpu::Vector3& lrNorm2 = arFaceFeature2.ownNormal;       // r20 = ff2+0x210
-
-    // Phase 1 (0x82BB9444) + 2a/2b (0x82BB956C/0x82BB95C4): the 16 edge-edge
-    // crossings, staged, projected, then emitted in pair order.
-    CrossFaceEdgesPrism(arFaceFeature1, 4, arFaceFeature2, 4,
-                        lrBase1, lrNorm1, lrBase2, lrNorm2,
-                        lapPtsOn1, lapPtsOn2, liCount);
-
-    // Phase 3 (0x82BB9614): ff1's vertices swept along sepDir onto the plane
-    // through ff2's base vertex, tested against ff2's edge planes.
-    // Phase 4 (0x82BB98FC): ff2's vertices against ff1's edge planes.
-    SweepFaceVerticesPrism(arFaceFeature1, 4, arFaceFeature2, 4, arSepDir,
-                           lrBase1, lrNorm1, lrBase2, lrNorm2,
-                           lapPtsOn1, lapPtsOn2, liCount);
-    SweepFaceVerticesPrism(arFaceFeature2, 4, arFaceFeature1, 4, arSepDir,
-                           lrBase1, lrNorm1, lrBase2, lrNorm2,
-                           lapPtsOn1, lapPtsOn2, liCount);
-
-    // Epilogue (0x82BB9BBC): res.m_numpts = count (stw r11, 0x210(r3));
-    // return count != 0 (subfic/subfe/clrlwi).
-    arRes.m_numpts = liCount;
-    return liCount != 0;
+    arRes.m_numpts = liNumPoints;
+    return liNumPoints != 0;
 }
 
 // ===========================================================================
