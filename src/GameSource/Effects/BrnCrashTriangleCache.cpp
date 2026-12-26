@@ -83,48 +83,50 @@ namespace BrnEffects
 
         for (u32 lnTriangleLoop = 0; lnTriangleLoop < lnNum4Triangles; ++lnTriangleLoop)
         {
-            laPackedTriangles[0].mVertex0X = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex0X.GetComponent(0)));
-            laPackedTriangles[0].mVertex0Y = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex0Y.GetComponent(0)));
-            laPackedTriangles[0].mVertex0Z = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex0Z.GetComponent(0)));
-            laPackedTriangles[0].mVertex1X = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex1X.GetComponent(0)));
-            laPackedTriangles[0].mVertex1Y = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex1Y.GetComponent(0)));
-            laPackedTriangles[0].mVertex1Z = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex1Z.GetComponent(0)));
-            laPackedTriangles[0].mVertex2X = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex2X.GetComponent(0)));
-            laPackedTriangles[0].mVertex2Y = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex2Y.GetComponent(0)));
-            laPackedTriangles[0].mVertex2Z = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex2Z.GetComponent(0)));
+            laPackedTriangles[0].mVertex0X = Vector4(lpIncomingTriangles->mVertex0X.GetComponent(0));
+            laPackedTriangles[0].mVertex0Y = Vector4(lpIncomingTriangles->mVertex0Y.GetComponent(0));
+            laPackedTriangles[0].mVertex0Z = Vector4(lpIncomingTriangles->mVertex0Z.GetComponent(0));
+            laPackedTriangles[0].mVertex1X = Vector4(lpIncomingTriangles->mVertex1X.GetComponent(0));
+            laPackedTriangles[0].mVertex1Y = Vector4(lpIncomingTriangles->mVertex1Y.GetComponent(0));
+            laPackedTriangles[0].mVertex1Z = Vector4(lpIncomingTriangles->mVertex1Z.GetComponent(0));
+            laPackedTriangles[0].mVertex2X = Vector4(lpIncomingTriangles->mVertex2X.GetComponent(0));
+            laPackedTriangles[0].mVertex2Y = Vector4(lpIncomingTriangles->mVertex2Y.GetComponent(0));
+            laPackedTriangles[0].mVertex2Z = Vector4(lpIncomingTriangles->mVertex2Z.GetComponent(0));
+
+            laPackedTriangles[1].mVertex0X = Vector4(lpIncomingTriangles->mVertex0X.GetComponent(1));
+            laPackedTriangles[1].mVertex0Y = Vector4(lpIncomingTriangles->mVertex0Y.GetComponent(1));
+            laPackedTriangles[1].mVertex0Z = Vector4(lpIncomingTriangles->mVertex0Z.GetComponent(1));
+            laPackedTriangles[1].mVertex1X = Vector4(lpIncomingTriangles->mVertex1X.GetComponent(1));
+            laPackedTriangles[1].mVertex1Y = Vector4(lpIncomingTriangles->mVertex1Y.GetComponent(1));
+            laPackedTriangles[1].mVertex1Z = Vector4(lpIncomingTriangles->mVertex1Z.GetComponent(1));
+            laPackedTriangles[1].mVertex2X = Vector4(lpIncomingTriangles->mVertex2X.GetComponent(1));
+            laPackedTriangles[1].mVertex2Y = Vector4(lpIncomingTriangles->mVertex2Y.GetComponent(1));
+            laPackedTriangles[1].mVertex2Z = Vector4(lpIncomingTriangles->mVertex2Z.GetComponent(1));
+
+            laPackedTriangles[2].mVertex0X = Vector4(lpIncomingTriangles->mVertex0X.GetComponent(2));
+            laPackedTriangles[2].mVertex0Y = Vector4(lpIncomingTriangles->mVertex0Y.GetComponent(2));
+            laPackedTriangles[2].mVertex0Z = Vector4(lpIncomingTriangles->mVertex0Z.GetComponent(2));
+            laPackedTriangles[2].mVertex1X = Vector4(lpIncomingTriangles->mVertex1X.GetComponent(2));
+            laPackedTriangles[2].mVertex1Y = Vector4(lpIncomingTriangles->mVertex1Y.GetComponent(2));
+            laPackedTriangles[2].mVertex1Z = Vector4(lpIncomingTriangles->mVertex1Z.GetComponent(2));
+            laPackedTriangles[2].mVertex2X = Vector4(lpIncomingTriangles->mVertex2X.GetComponent(2));
+            laPackedTriangles[2].mVertex2Y = Vector4(lpIncomingTriangles->mVertex2Y.GetComponent(2));
+            laPackedTriangles[2].mVertex2Z = Vector4(lpIncomingTriangles->mVertex2Z.GetComponent(2));
+
+            laPackedTriangles[3].mVertex0X = Vector4(lpIncomingTriangles->mVertex0X.GetComponent(3));
+            laPackedTriangles[3].mVertex0Y = Vector4(lpIncomingTriangles->mVertex0Y.GetComponent(3));
+            laPackedTriangles[3].mVertex0Z = Vector4(lpIncomingTriangles->mVertex0Z.GetComponent(3));
+            laPackedTriangles[3].mVertex1X = Vector4(lpIncomingTriangles->mVertex1X.GetComponent(3));
+            laPackedTriangles[3].mVertex1Y = Vector4(lpIncomingTriangles->mVertex1Y.GetComponent(3));
+            laPackedTriangles[3].mVertex1Z = Vector4(lpIncomingTriangles->mVertex1Z.GetComponent(3));
+            laPackedTriangles[3].mVertex2X = Vector4(lpIncomingTriangles->mVertex2X.GetComponent(3));
+            laPackedTriangles[3].mVertex2Y = Vector4(lpIncomingTriangles->mVertex2Y.GetComponent(3));
+            laPackedTriangles[3].mVertex2Z = Vector4(lpIncomingTriangles->mVertex2Z.GetComponent(3));
+
+            // The four hashes stand behind the last member (PS3 lines :177 to :226, then the calls; ARTIST 0x8228CF2C on).
             CalculateHashForPackedTriangle(&laPackedTriangles[0]);
-
-            laPackedTriangles[1].mVertex0X = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex0X.GetComponent(1)));
-            laPackedTriangles[1].mVertex0Y = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex0Y.GetComponent(1)));
-            laPackedTriangles[1].mVertex0Z = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex0Z.GetComponent(1)));
-            laPackedTriangles[1].mVertex1X = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex1X.GetComponent(1)));
-            laPackedTriangles[1].mVertex1Y = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex1Y.GetComponent(1)));
-            laPackedTriangles[1].mVertex1Z = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex1Z.GetComponent(1)));
-            laPackedTriangles[1].mVertex2X = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex2X.GetComponent(1)));
-            laPackedTriangles[1].mVertex2Y = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex2Y.GetComponent(1)));
-            laPackedTriangles[1].mVertex2Z = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex2Z.GetComponent(1)));
             CalculateHashForPackedTriangle(&laPackedTriangles[1]);
-
-            laPackedTriangles[2].mVertex0X = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex0X.GetComponent(2)));
-            laPackedTriangles[2].mVertex0Y = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex0Y.GetComponent(2)));
-            laPackedTriangles[2].mVertex0Z = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex0Z.GetComponent(2)));
-            laPackedTriangles[2].mVertex1X = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex1X.GetComponent(2)));
-            laPackedTriangles[2].mVertex1Y = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex1Y.GetComponent(2)));
-            laPackedTriangles[2].mVertex1Z = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex1Z.GetComponent(2)));
-            laPackedTriangles[2].mVertex2X = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex2X.GetComponent(2)));
-            laPackedTriangles[2].mVertex2Y = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex2Y.GetComponent(2)));
-            laPackedTriangles[2].mVertex2Z = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex2Z.GetComponent(2)));
             CalculateHashForPackedTriangle(&laPackedTriangles[2]);
-
-            laPackedTriangles[3].mVertex0X = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex0X.GetComponent(3)));
-            laPackedTriangles[3].mVertex0Y = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex0Y.GetComponent(3)));
-            laPackedTriangles[3].mVertex0Z = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex0Z.GetComponent(3)));
-            laPackedTriangles[3].mVertex1X = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex1X.GetComponent(3)));
-            laPackedTriangles[3].mVertex1Y = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex1Y.GetComponent(3)));
-            laPackedTriangles[3].mVertex1Z = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex1Z.GetComponent(3)));
-            laPackedTriangles[3].mVertex2X = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex2X.GetComponent(3)));
-            laPackedTriangles[3].mVertex2Y = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex2Y.GetComponent(3)));
-            laPackedTriangles[3].mVertex2Z = Vector4(rw::math::vpu::VecFloat(lpIncomingTriangles->mVertex2Z.GetComponent(3)));
             CalculateHashForPackedTriangle(&laPackedTriangles[3]);
 
             {

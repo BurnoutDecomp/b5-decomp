@@ -359,22 +359,22 @@ inline Matrix33 FastMatrix33FromEulerXYZ(Vector3 lAnglesXYZ)
     const VecFloat lCj = lSinCosXY.GetW();
     const VecFloat lSj = lSinCosXY.GetZ();
 
-    const Vector4 lA = lSinCosXY * lCh;
-    const Vector4 lB = lSinCosXY * lSh;
+    const Vector4 lA = lSinCosXY * lSh;
+    const Vector4 lB = lSinCosXY * lCh;
     const Vector4 lC = lSinCosXY * lCj;
     const Vector4 lD = lA * lSj;
     const Vector4 lE = lB * lSj;
 
-    const VecFloat lCiCh   = lA.GetY();
-    const VecFloat lCiSh   = lB.GetY();
-    const VecFloat lSiCh   = lA.GetX();
-    const VecFloat lSiSh   = lB.GetX();
-    const VecFloat lCjCh   = lA.GetW();
-    const VecFloat lCjSh   = lB.GetW();
-    const VecFloat lSiSjCh = lD.GetX();
-    const VecFloat lCiSjCh = lD.GetY();
-    const VecFloat lSiSjSh = lE.GetX();
-    const VecFloat lCiSjSh = lE.GetY();
+    const VecFloat lCiCh   = lB.GetY();
+    const VecFloat lCiSh   = lA.GetY();
+    const VecFloat lSiCh   = lB.GetX();
+    const VecFloat lSiSh   = lA.GetX();
+    const VecFloat lCjCh   = lB.GetW();
+    const VecFloat lCjSh   = lA.GetW();
+    const VecFloat lSiSjCh = lE.GetX();
+    const VecFloat lCiSjCh = lE.GetY();
+    const VecFloat lSiSjSh = lD.GetX();
+    const VecFloat lCiSjSh = lD.GetY();
     const VecFloat lSiCj   = lC.GetX();
     const VecFloat lCiCj   = lC.GetY();
 

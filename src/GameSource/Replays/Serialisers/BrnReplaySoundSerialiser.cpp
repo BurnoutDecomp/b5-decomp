@@ -50,7 +50,7 @@ namespace BrnReplays
     SoundSerialiserTrafficEntityState* SoundSerialiser::GetTrafficEnt(u32 luEntityId)
     {
         s32 liIndex;
-        for (liIndex = 0; liIndex < GetStaticLayout()->GetNumTrafficEntities(); ++liIndex)
+        for (liIndex = 0; liIndex < GetStaticLayout()->mCurrentFrame.miNumTrafficEntities; ++liIndex)
         {
             if (GetStaticLayout()->mCurrentFrame.maTrafficEntities[liIndex].mEntityId == luEntityId)
             {

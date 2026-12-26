@@ -448,16 +448,19 @@ namespace BrnReplays
         ChopEOFBlocks();
 
         // Scan forward (no wrap) over the run of FULL slots starting at the output cursor.
-        s32 liEnd = miOutputBlock;
-        while (liEnd < miNumBlocks && (maBlocks[liEnd].muFlags & KU_RSBFLAG_FULL) != 0)
-            ++liEnd;
+        s32 li;
+        for (li = miOutputBlock; li < miNumBlocks; ++li)
+        {
+            if ((maBlocks[li].muFlags & KU_RSBFLAG_FULL) == 0)
+                break;
+        }
 
-        if (liEnd == miOutputBlock)
+        if (li == miOutputBlock)
             return false;
 
-        s32 liLastBlock = liEnd - 1;
+        const s32 liLastBlock = li - 1;
         s32 liAvailable = 0;
-        for (s32 li = miOutputBlock; li <= liLastBlock; ++li)
+        for (li = miOutputBlock; li <= liLastBlock; ++li)
             liAvailable += maBlocks[li].miDataEnd - maBlocks[li].miDataStart;
 
         if (liAvailable == 0)

@@ -139,7 +139,10 @@ namespace BrnReplays
     void TrafficEntitySerialiser::WritePhysicsInfo(const BrnTraffic::TrafficPhysicsInfo* lpInfo, u8 luIndex, s32)
     {
         const BrnTraffic::TrafficPhysicsInfo* lpPrevious = 0;
-        CGS_ASSERT_AT(lpInfo->mDetachedPartQueue.muNumParts <= 20, "lPhysicsInfo.muNumDetachedParts <= 20", KPC_TRAFFIC_SOURCE, 632);
+        // The name is the assert text's (0x8209EE4C). Its place behind lpPrevious decides which of the two the compare loops count on
+        // (0x8265B05C, 0x8265B1D0).
+        const BrnTraffic::TrafficPhysicsInfo& lPhysicsInfo = *lpInfo;
+        CGS_ASSERT_AT(lPhysicsInfo.mDetachedPartQueue.muNumParts <= 20, "lPhysicsInfo.muNumDetachedParts <= 20", KPC_TRAFFIC_SOURCE, 632);
         if (!IsKeyFrame())
         {
             if (GetStaticLayout()->mInfoValid.IsBitSet(luIndex))
@@ -149,42 +152,42 @@ namespace BrnReplays
         if (lpPrevious)
         {
             CGS_ASSERT_AT(!IsKeyFrame(), "!IsKeyFrame()", KPC_TRAFFIC_SOURCE, 660);
-            if (lpInfo->mDetachedPartQueue.muNumParts == lpPrevious->mDetachedPartQueue.muNumParts)
+            if (lPhysicsInfo.mDetachedPartQueue.muNumParts == lpPrevious->mDetachedPartQueue.muNumParts)
             {
                 u32 i = 0;
-                for (; i < lpInfo->mDetachedPartQueue.muNumParts; ++i)
+                for (; i < lPhysicsInfo.mDetachedPartQueue.muNumParts; ++i)
                 {
-                    if (lpInfo->mDetachedPartQueue.mau8PartIndex[i] != lpPrevious->mDetachedPartQueue.mau8PartIndex[i]) break;
-                    if (!(lpInfo->mDetachedPartQueue.maTransforms[i] == lpPrevious->mDetachedPartQueue.maTransforms[i])) break;
+                    if (lPhysicsInfo.mDetachedPartQueue.mau8PartIndex[i] != lpPrevious->mDetachedPartQueue.mau8PartIndex[i]) break;
+                    if (!(lPhysicsInfo.mDetachedPartQueue.maTransforms[i] == lpPrevious->mDetachedPartQueue.maTransforms[i])) break;
                 }
-                if (i == lpInfo->mDetachedPartQueue.muNumParts) luMask &= ~1u;
+                if (i == lPhysicsInfo.mDetachedPartQueue.muNumParts) luMask &= ~1u;
             }
-            if (std::memcmp(lpInfo->maSkinningOffsets_Scratch, lpPrevious->maSkinningOffsets_Scratch, 2048) == 0)
+            if (std::memcmp(lPhysicsInfo.maSkinningOffsets_Scratch, lpPrevious->maSkinningOffsets_Scratch, 2048) == 0)
                 luMask &= ~2u;
-            if (lpInfo->miNumLightLocators == lpPrevious->miNumLightLocators)
+            if (lPhysicsInfo.miNumLightLocators == lpPrevious->miNumLightLocators)
             {
                 s32 i = 0;
-                for (; i < lpInfo->miNumLightLocators; ++i)
+                for (; i < lPhysicsInfo.miNumLightLocators; ++i)
                 {
-                    if (lpPrevious->maLightTagPointTypes[i] == lpInfo->maLightTagPointTypes[i]) break;
-                    if (IsSimilar(lpInfo->maLightLocatorPositions[i], lpPrevious->maLightLocatorPositions[i], VecFloat(rw::math::fpu::SMALL_FLOAT))) break;
+                    if (lPhysicsInfo.maLightTagPointTypes[i] == lpPrevious->maLightTagPointTypes[i]) break;
+                    if (IsSimilar(lPhysicsInfo.maLightLocatorPositions[i], lpPrevious->maLightLocatorPositions[i], VecFloat(rw::math::fpu::SMALL_FLOAT))) break;
                 }
-                if (i == lpInfo->miNumLightLocators) luMask &= ~4u;
+                if (i == lPhysicsInfo.miNumLightLocators) luMask &= ~4u;
             }
-            if (lpInfo->mabWheelExists[0] == lpPrevious->mabWheelExists[0] && lpInfo->mabWheelExists[1] == lpPrevious->mabWheelExists[1] &&
-                lpInfo->mabWheelExists[2] == lpPrevious->mabWheelExists[2] && lpInfo->mabWheelExists[3] == lpPrevious->mabWheelExists[3] &&
-                IsSimilar(Vector3(lpInfo->mvRoadTestNormal_HeightAboveRoad.mV), Vector3(lpPrevious->mvRoadTestNormal_HeightAboveRoad.mV),
+            if (lPhysicsInfo.mabWheelExists[0] == lpPrevious->mabWheelExists[0] && lPhysicsInfo.mabWheelExists[1] == lpPrevious->mabWheelExists[1] &&
+                lPhysicsInfo.mabWheelExists[2] == lpPrevious->mabWheelExists[2] && lPhysicsInfo.mabWheelExists[3] == lpPrevious->mabWheelExists[3] &&
+                IsSimilar(Vector3(lPhysicsInfo.mvRoadTestNormal_HeightAboveRoad.mV), Vector3(lpPrevious->mvRoadTestNormal_HeightAboveRoad.mV),
                           VecFloat(rw::math::fpu::SMALL_FLOAT)) &&
-                IsSimilar(VecFloat(lpInfo->mvRoadTestNormal_HeightAboveRoad.GetPlus()),
+                IsSimilar(VecFloat(lPhysicsInfo.mvRoadTestNormal_HeightAboveRoad.GetPlus()),
                           VecFloat(lpPrevious->mvRoadTestNormal_HeightAboveRoad.GetPlus())) &&
-                lpInfo->mbIsDeforming == lpPrevious->mbIsDeforming &&
-                lpInfo->mbIsFatallyCrashing == lpPrevious->mbIsFatallyCrashing &&
-                lpInfo->mu8RenderDamageFlags == lpPrevious->mu8RenderDamageFlags)
+                lPhysicsInfo.mbIsDeforming == lpPrevious->mbIsDeforming &&
+                lPhysicsInfo.mbIsFatallyCrashing == lpPrevious->mbIsFatallyCrashing &&
+                lPhysicsInfo.mu8RenderDamageFlags == lpPrevious->mu8RenderDamageFlags)
             {
                 s32 i;
                 for (i = 0; i < 8; ++i)
                 {
-                    if (lpInfo->mafGlassPaneFractureAmounts[i] != lpPrevious->mafGlassPaneFractureAmounts[i]) break;
+                    if (lPhysicsInfo.mafGlassPaneFractureAmounts[i] != lpPrevious->mafGlassPaneFractureAmounts[i]) break;
                 }
                 // ARTIST 0x8265B39C skips the wheel test when every pane matches, and the wheel test compares each transform
                 // with itself (0x8265B3B0..0x8265B3D0: vsubfp vN,vN,vN).
@@ -192,7 +195,7 @@ namespace BrnReplays
                 {
                     for (i = 0; i < 4; ++i)
                     {
-                        if (!IsSimilar(lpInfo->maWheelTransforms[i], lpInfo->maWheelTransforms[i])) break;
+                        if (!IsSimilar(lPhysicsInfo.maWheelTransforms[i], lPhysicsInfo.maWheelTransforms[i])) break;
                     }
                     if (i == 4) luMask &= ~8u;
                 }
@@ -201,11 +204,11 @@ namespace BrnReplays
         BaseSerialiser::Write(luMask);
         if (luMask & 1)
         {
-            BaseSerialiser::Write(&lpInfo->mDetachedPartQueue.muNumParts, 1);
-            for (u32 i = 0; i < lpInfo->mDetachedPartQueue.muNumParts; ++i)
+            BaseSerialiser::Write(&lPhysicsInfo.mDetachedPartQueue.muNumParts, 1);
+            for (u32 i = 0; i < lPhysicsInfo.mDetachedPartQueue.muNumParts; ++i)
             {
-                BaseSerialiser::Write(&lpInfo->mDetachedPartQueue.mau8PartIndex[i], 1);
-                WriteAsQuatPos(&lpInfo->mDetachedPartQueue.maTransforms[i]);
+                BaseSerialiser::Write(&lPhysicsInfo.mDetachedPartQueue.mau8PartIndex[i], 1);
+                WriteAsQuatPos(&lPhysicsInfo.mDetachedPartQueue.maTransforms[i]);
             }
         }
         if (luMask & 2)
@@ -213,36 +216,35 @@ namespace BrnReplays
             for (int i = 0; i < 128; ++i)
             {
                 CGS_ALIGN(16) u8 laPacked[16];
-                QuantisedVector4::Pack(laPacked, &gTrafficPhysicsCompression, Vector4(lpInfo->maSkinningOffsets_Scratch[i].mV));
+                QuantisedVector4::Pack(laPacked, &gTrafficPhysicsCompression, Vector4(lPhysicsInfo.maSkinningOffsets_Scratch[i].mV));
                 BaseSerialiser::Write(laPacked, (gTrafficPhysicsCompression.maBitCounts[0] + (gTrafficPhysicsCompression.maBitCounts[3] + gTrafficPhysicsCompression.maBitCounts[2] +
                                                 gTrafficPhysicsCompression.maBitCounts[1]) + 7) / 8);
             }
         }
         if (luMask & 4)
         {
-            BaseSerialiser::Write(&lpInfo->miNumLightLocators, 1);
-            for (s32 i = 0; i < lpInfo->miNumLightLocators; ++i)
+            BaseSerialiser::Write(&lPhysicsInfo.miNumLightLocators, 1);
+            for (s32 i = 0; i < lPhysicsInfo.miNumLightLocators; ++i)
             {
-                const rw::math::fpu::Vector3Template<float> lPosition(lpInfo->maLightLocatorPositions[i].GetX(), lpInfo->maLightLocatorPositions[i].GetY(),
-                                                                  lpInfo->maLightLocatorPositions[i].GetZ());
+                const rw::math::fpu::Vector3Template<float> lPosition(lPhysicsInfo.maLightLocatorPositions[i]);
                 BaseSerialiser::Write(lPosition);
-                BaseSerialiser::Write(&lpInfo->maLightTagPointTypes[i], 1);
+                BaseSerialiser::Write(&lPhysicsInfo.maLightTagPointTypes[i], 1);
             }
         }
         if (luMask & 8)
         {
-            BaseSerialiser::Write(lpInfo->mabWheelExists, 4);
-            BaseSerialiser::Write(&lpInfo->mvRoadTestNormal_HeightAboveRoad, 16);
+            BaseSerialiser::Write(lPhysicsInfo.mabWheelExists, 4);
+            BaseSerialiser::Write(&lPhysicsInfo.mvRoadTestNormal_HeightAboveRoad, 16);
             for (int i = 0; i < 4; ++i)
             {
                 rw::math::fpu::Matrix44Affine lTransform;
-                lTransform = rw::math::fpu::Matrix44Affine(lpInfo->maWheelTransforms[i]);
+                lTransform = rw::math::fpu::Matrix44Affine(lPhysicsInfo.maWheelTransforms[i]);
                 BaseSerialiser::Write(&lTransform, sizeof(lTransform));
             }
-            BaseSerialiser::Write(&lpInfo->mbIsDeforming, 1);
-            BaseSerialiser::Write(&lpInfo->mbIsFatallyCrashing, 1);
-            BaseSerialiser::Write(&lpInfo->mu8RenderDamageFlags, 1);
-            BaseSerialiser::Write(lpInfo->mafGlassPaneFractureAmounts, 32);
+            BaseSerialiser::Write(&lPhysicsInfo.mbIsDeforming, 1);
+            BaseSerialiser::Write(&lPhysicsInfo.mbIsFatallyCrashing, 1);
+            BaseSerialiser::Write(&lPhysicsInfo.mu8RenderDamageFlags, 1);
+            BaseSerialiser::Write(lPhysicsInfo.mafGlassPaneFractureAmounts, 32);
         }
     }
 }

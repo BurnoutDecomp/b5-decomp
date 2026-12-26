@@ -272,14 +272,14 @@ namespace BrnReplays
 
     void PropSerialiserFrame::KeyFrameRead(BaseSerialiser* lpSerialiser)
     {
-        u8 lu8Length;
+        u8 lu8NumProps;
         u8 lau8Packed[KI_QUANTISED_QUATPOS_BYTES];
 
         // ARTIST 826586CC..82658874 reads one byte count for each position/orientation pair.
-        lpSerialiser->Read(lu8Length);
-        maPropPositions.muLength = lu8Length;
-        maPropOrientations.muLength = lu8Length;
-        for (s32 liIndex = 0; liIndex < lu8Length; ++liIndex)
+        lpSerialiser->Read(lu8NumProps);
+        maPropPositions.muLength = lu8NumProps;
+        maPropOrientations.muLength = lu8NumProps;
+        for (s32 liIndex = 0; liIndex < lu8NumProps; ++liIndex)
         {
             lpSerialiser->Read(lau8Packed, KI_QUANTISED_QUATPOS_BYTES);
             rw::math::fpu::QuatPos lQuatPos;
@@ -290,10 +290,11 @@ namespace BrnReplays
             maPropOrientations[static_cast<u8>(liIndex)] = lOrientation.mV;
         }
 
-        lpSerialiser->Read(lu8Length);
-        maPartPositions.muLength = lu8Length;
-        maPartOrientations.muLength = lu8Length;
-        for (s32 liIndex = 0; liIndex < lu8Length; ++liIndex)
+        u8 lu8NumParts;
+        lpSerialiser->Read(lu8NumParts);
+        maPartPositions.muLength = lu8NumParts;
+        maPartOrientations.muLength = lu8NumParts;
+        for (s32 liIndex = 0; liIndex < lu8NumParts; ++liIndex)
         {
             lpSerialiser->Read(lau8Packed, KI_QUANTISED_QUATPOS_BYTES);
             rw::math::fpu::QuatPos lQuatPos;

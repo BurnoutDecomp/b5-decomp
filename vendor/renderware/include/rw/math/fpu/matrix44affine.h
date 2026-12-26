@@ -28,10 +28,10 @@ namespace fpu
         // :108. ARTIST reads the twelve lanes, then stores them (TrafficEntitySerialiser::WritePhysicsInfo 0x8265B648..0x8265B6AC).
         explicit Matrix44AffineTemplate(const vpu::Matrix44Affine& m)
         {
-            xAxis = Vector3Template<T>(m.xAxis.GetX(), m.xAxis.GetY(), m.xAxis.GetZ());
-            yAxis = Vector3Template<T>(m.yAxis.GetX(), m.yAxis.GetY(), m.yAxis.GetZ());
-            zAxis = Vector3Template<T>(m.zAxis.GetX(), m.zAxis.GetY(), m.zAxis.GetZ());
-            wAxis = Vector3Template<T>(m.wAxis.GetX(), m.wAxis.GetY(), m.wAxis.GetZ());
+            xAxis = Vector3Template<T>(m.xAxis);
+            yAxis = Vector3Template<T>(m.yAxis);
+            zAxis = Vector3Template<T>(m.zAxis);
+            wAxis = Vector3Template<T>(m.wAxis);
         }
         Matrix44AffineTemplate() {}                                                            // :110
         Matrix44AffineTemplate(const Vector3Template<T>& row0, const Vector3Template<T>& row1, const Vector3Template<T>& row2,
