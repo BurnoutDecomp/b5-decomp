@@ -14,6 +14,7 @@
 // impl is present, and (when content is bound) that the handle owns a Content.
 // ============================================================================
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsVoice.h"
+#define CGS_ARTIST_CGSVOICE_CPP_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsVoice.cpp"
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
@@ -82,43 +83,62 @@ Voice::Voice(size_t auClientSize, Factory& arFactory, const VoiceSpec& arVoiceSp
       mu8PlaybackState(E_PLAYBACK_STATE_INVALID),
       mu8RemoveState(E_VOICE_REMOVE_ALIVE),
       mu32SlotCount(arVoiceSpec.GetSlotCount()),
-      mu32SendCount(arVoiceSpec.GetSendCount()),
-      mu32InputParameterCount(arVoiceSpec.GetParameterCount()
-                              - arVoiceSpec.GetOutputParameterCount()),
-      mu32OutputParameterCount(arVoiceSpec.GetOutputParameterCount())
+      mu32SendCount(arVoiceSpec.GetSendCount())
 {
-    size_t luOffset = auClientSize;
-    mOffsets.muSlotOffset = static_cast<u16>(luOffset);
-    luOffset += sizeof(Slot) * mu32SlotCount;
-    mOffsets.muSendOffset = static_cast<u16>(luOffset);
-    luOffset += sizeof(Send) * mu32SendCount;
-    mOffsets.muInputParameterOffset = static_cast<u16>(luOffset);
-    luOffset += sizeof(InputParameter) * mu32InputParameterCount;
-    mOffsets.muOutputParameterOffset = static_cast<u16>(luOffset);
+    // DWARF CgsVoice.cpp:122..:163 locals; ARTIST 0x826C0990.
+    mu32OutputParameterCount = arVoiceSpec.GetOutputParameterCount();
+    mu32InputParameterCount = arVoiceSpec.GetParameterCount() - mu32OutputParameterCount;
 
-    for (u32 luSend = 0; luSend < mu32SendCount; ++luSend)
-        ::new (&GetSend(luSend)) Send(arVoiceSpec.mapSendName[luSend]);
+    uintptr_t luSlotOffset = auClientSize;
+    uintptr_t luSendOffset = luSlotOffset + sizeof(Slot) * mu32SlotCount;
+    uintptr_t luInputParameterOffset = luSendOffset + sizeof(Send) * mu32SendCount;
+    uintptr_t luOutputParameterOffset = luInputParameterOffset + sizeof(InputParameter) * mu32InputParameterCount;
+    mOffsets.muSlotOffset = static_cast<u16>(luSlotOffset);
+    mOffsets.muSendOffset = static_cast<u16>(luSendOffset);
+    mOffsets.muInputParameterOffset = static_cast<u16>(luInputParameterOffset);
+    mOffsets.muOutputParameterOffset = static_cast<u16>(luOutputParameterOffset);
 
-    u32 luSlot = 0;
-    u32 luInput = 0;
-    u32 luOutput = 0;
-    const VoiceSchema& lrVoiceSchema = arVoiceSpec.GetVoiceSchema();
-    for (u32 luFeature = 0; luFeature < lrVoiceSchema.GetFeatureSchemaCount();
-         ++luFeature)
+    uint32_t lu32I;
+    for (lu32I = 0; lu32I < mu32SendCount; ++lu32I)
     {
-        const FeatureSchema& lrFeature = lrVoiceSchema.GetFeatureSchema(luFeature);
-        for (u32 lu = 0; lu < lrFeature.GetSlotSchemaCount(); ++lu)
-            ::new (&GetSlot(luSlot++)) Slot(*lrFeature.GetSlotSchema(lu));
+        new (&GetSend(lu32I)) Send(arVoiceSpec.GetSendName(lu32I));
+    }
 
-        for (u32 lu = 0; lu < lrFeature.GetParameterSchemaCount(); ++lu)
+    uint32_t lu32FeatureCount = arVoiceSpec.GetVoiceSchema().GetFeatureSchemaCount();
+    uint32_t lu32CurrentSlot = 0;
+    uint32_t lu32CurrentInputParameter = 0;
+    uint32_t lu32CurrentOutputParameter = 0;
+    for (lu32I = 0; lu32I < lu32FeatureCount; ++lu32I)
+    {
+        uint32_t lu32J;
+        const FeatureSchema& lFeatureSchema = arVoiceSpec.GetVoiceSchema().GetFeatureSchema(lu32I);
+        for (lu32J = 0; lu32J < lFeatureSchema.GetSlotSchemaCount(); ++lu32J)
         {
-            const ParameterSchema& lrParameter = *lrFeature.GetParameterSchema(lu);
-            if (lrParameter.GetDirection() == E_PARAMETER_OUTPUT)
-                ::new (&GetOutputParameter(luOutput++)) OutputParameter(lrParameter);
+            const SlotSchema& lSlotSchema = *lFeatureSchema.GetSlotSchema(lu32J);
+            new (&GetSlot(lu32CurrentSlot)) Slot(lSlotSchema);
+            ++lu32CurrentSlot;
+        }
+        for (lu32J = 0; lu32J < lFeatureSchema.GetParameterSchemaCount(); ++lu32J)
+        {
+            const ParameterSchema& lParameterSchema = *lFeatureSchema.GetParameterSchema(lu32J);
+            if (lParameterSchema.GetDirection() == E_PARAMETER_INPUT)
+            {
+                new (&GetInputParameter(lu32CurrentInputParameter)) InputParameter(lParameterSchema);
+                ++lu32CurrentInputParameter;
+            }
             else
-                ::new (&GetInputParameter(luInput++)) InputParameter(lrParameter);
+            {
+                new (&GetOutputParameter(lu32CurrentOutputParameter)) OutputParameter(lParameterSchema);
+                ++lu32CurrentOutputParameter;
+            }
         }
     }
+
+    CGS_ASSERT_AT(lu32CurrentSlot == mu32SlotCount, "lu32CurrentSlot == mu32SlotCount", CGS_ARTIST_CGSVOICE_CPP_FILE, 178);
+    CGS_ASSERT_AT(lu32CurrentInputParameter == mu32InputParameterCount,
+                  "lu32CurrentInputParameter == mu32InputParameterCount", CGS_ARTIST_CGSVOICE_CPP_FILE, 179);
+    CGS_ASSERT_AT(lu32CurrentOutputParameter == mu32OutputParameterCount,
+                  "lu32CurrentOutputParameter == mu32OutputParameterCount", CGS_ARTIST_CGSVOICE_CPP_FILE, 180);
 }
 
 Slot::Slot()
@@ -128,7 +148,7 @@ Slot::Slot()
 }
 
 Slot::Slot(const SlotSchema& arSchema)
-    : mName(arSchema.mName), mpContentClass(arSchema.mpContentClass), mhContent(),
+    : mName(arSchema.mName), mpContentClass(&arSchema.GetContentClass()), mhContent(),
       mpImpl(0), mu8Attach(0), mu8Playing(0), mu16PluginOffset(0)
 {
 }

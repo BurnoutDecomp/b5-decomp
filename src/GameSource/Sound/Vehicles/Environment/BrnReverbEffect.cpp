@@ -25,17 +25,6 @@
 //   `vector deleting destructor'   @ 0x826BA4E8  (-> ~ReverbEffect anchor)
 // =============================================================================
 
-// DWARF AttribSys/Enums/eReverbTypes.cpp:9 `extern const char *[12] gaNames`: the preset names, an initialised table in
-// ARTIST's data at 0x82F2CF90 (strings 0x820A95B8..0x820A94D0). Its one reader is ReverbEffect::UpdateParams's debug read-out.
-namespace AttribSys { namespace Enums { namespace eReverbTypes {
-const char* gaNames[KI_NUM_ENUMS] =
-{
-    "ReverbTypeNone", "ReverbTypeTunnel", "ReverbTypeOverpass", "ReverbTypeBridge", "ReverbTypeWarehouse",
-    "ReverbTypeLargeOverheadObject", "ReverbTypeNarrowAlley", "ReverbTypeUrban", "ReverbTypeRural",
-    "ReverbTypeImpactTime", "ReverbTypeSuperSloMo", "ReverbTypeCount"
-};
-} } }
-
 namespace BrnSound
 {
 namespace Vehicles
@@ -185,9 +174,9 @@ AttribSys::Enums::eReverbTypes::eReverbTypes ReverbEffect::GetActiveReverb() con
     return leResult;
 }
 
-// Initial values at 82F2CE20/82F2CE1C and 82FFB8C9; original debug variables.
-f32 KF_REVERB_INTERP_TIME_MAX = 500.0f;
-f32 KF_REVERB_INTERP_TIME_MIN = 100.0f;
+// DWARF BrnReverbEffect.cpp:42 / :43 / :46, in declaration order: ARTIST 0x82F2CE1C / 0x82F2CE20 / 0x82FFB8C9.
+f32 KF_REVERB_INTERP_TIME_MAX = 100.0f;
+f32 KF_REVERB_INTERP_TIME_MIN = 500.0f;
 bool KB_DEBUG_REVERB_ZONE = false;
 
 // DWARF BrnReverbEffect.cpp:36..:38 (K_ParamReverbTime / SpaceSize / Brightness) are defined ahead of K_DefaultSendName in
@@ -204,7 +193,7 @@ void ReverbEffect::UpdateParams(f32 lf32TimeStep)
     {
         meReverbState = E_REVERB_STATE_INTERPOLATING;
         // 60.0f: ARTIST 0x82004C6C (loaded at 0x826D150C); 0.0f: 0x82001CC0.
-        SlopeParams lParams(0.0f, 60.0f, KF_REVERB_INTERP_TIME_MAX, KF_REVERB_INTERP_TIME_MIN);
+        SlopeParams lParams(0.0f, 60.0f, KF_REVERB_INTERP_TIME_MIN, KF_REVERB_INTERP_TIME_MAX);
         Slope lSlope(lParams);
         const f32 lfInterpTime = lSlope.GetValue(mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent())
                                  * mInterpolateReverb.GetValueFloat();

@@ -115,9 +115,6 @@ BrnTrigger::GenericRegion::Type EntityTriggerInfo::GetChangeType() const
     return leFoundType;
 }
 
-// Original debug byte 82FFB8C8 (initially false), shared with StaticPassbyControl.
-bool KB_SHOW_STATIC_ENVIRONMENT = false;
-
 // ARTIST 826F4F40, adjusted EffectBase this. DWARF BrnEnclosureControl.cpp:190.
 void EnclosureControl::UpdateParams(f32 afTimeStep)
 {
@@ -152,7 +149,7 @@ void EnclosureControl::UpdateParams(f32 afTimeStep)
             lMessage.mData = false;
         GetBrnLogicModule()->PostMessage(lMessage);
     }
-    if (KB_SHOW_STATIC_ENVIRONMENT)
+    if (KB_STATIC_PASSBY_DRAW)
         DrawDebug();
 }
 

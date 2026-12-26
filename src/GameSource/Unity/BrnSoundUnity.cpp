@@ -106,6 +106,10 @@
 #include "../Sound/BrnAutoGenDefaultEntitesParameterIndexes.cpp"
 #include "../Sound/BrnAutoGenAemsSendIndexes.cpp"
 #include "../Sound/BrnAutoGenAemsParameterIndexes.cpp"
+#include "../AttribSys/Enums/eReverbTypes.cpp"  // ARTIST .data 0x82F2CF90..0x82F2D020: the enum name tables, after every Sound file's data
+#include "../AttribSys/Enums/PresentationAction.cpp"
+#include "../AttribSys/Enums/PresentationOutput.cpp"
+#include "../../GameShared/GameClasses/Sound/Development/CgsUtils.cpp"  // no ARTIST copy (uncalled); its header's constants are in the block
 #include "../../GameShared/GameClasses/Sound/CgsSoundUtils.cpp"
 #include "../../GameShared/GameClasses/Sound/IO/CgsMessage.cpp"
 #include "../../GameShared/GameClasses/Sound/Playback/CgsCommon.cpp"

@@ -933,7 +933,7 @@ void Module::DoCloseStream(const CgsFileSystem::ReadStream* lpReadStream)
 // ARTIST's three inlined copies in Module::Construct 0x826C0EC0 store in that order.
 void Module::StreamBuffer::Construct()
 {
-    mReadStream      = static_cast<CgsFileSystem::StreamDeviceDiskRead*>(0);
+    mReadStream.Construct(0);
     mBufferStatus    = E_FREE_BUFFER;
     mpBuffer         = 0;
     mfGraceWaitTime  = 0.0f;

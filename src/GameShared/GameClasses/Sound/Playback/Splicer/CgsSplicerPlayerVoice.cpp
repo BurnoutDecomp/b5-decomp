@@ -16,7 +16,7 @@
 
 #include <cstring>
 #include <new>
-#include <vector>
+#include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"   // the constructor's local allocator
 #define CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Splicer/CgsSplicerPlayerVoice.h"
 namespace CgsSound
 {
@@ -66,52 +66,46 @@ SplicerPlayerVoice::SplicerPlayerVoice(Factory& arFactory,
     , mpInternalSubmix(0)
     , mpSplice(0)
 {
-    const VoiceSchema& lrSourceSchema = arVoiceSpec.GetVoiceSchema();
-    CGS_ASSERT_AT(lrSourceSchema.GetFeatureSchema(0).GetOutputParamCount() == 0,
-               "0 == lVoiceSpec.GetVoiceSchema().GetFeatureSchema(0).GetOutputParamCount()", CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE, 238);
+    // DWARF CgsSplicerPlayerVoice.h:236..:270 locals, ARTIST 0x826E10D0: the RWAC half is created from a stack copy of the spec
+    // whose schema drops the splicer feature (feature 0) and whose voice type is E_SUBMIX_VOICE.
+    const SplicerFactory& lSplicerFactory = static_cast<const SplicerFactory&>(arFactory);
+    CGS_ASSERT_AT(0 == arVoiceSpec.GetVoiceSchema().GetFeatureSchema(0).GetOutputParamCount(),
+                  "0 == lVoiceSpec.GetVoiceSchema().GetFeatureSchema(0).GetOutputParamCount()", CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE, 238);
 
-    const u32 luRwacFeatureCount = lrSourceSchema.GetFeatureSchemaCount() - 1u;
-    const size_t luSchemaBytes = sizeof(VoiceSchema) +
-        (luRwacFeatureCount > 0
-            ? sizeof(FeatureSchema*) * (luRwacFeatureCount - 1u) : 0u);
-    std::vector<u8> laSchemaStorage(luSchemaBytes);
-    VoiceSchema* lpRwacSchema = ::new (&laSchemaStorage[0])
-        VoiceSchema(luRwacFeatureCount);
-    lpRwacSchema->mName = lrSourceSchema.mName;
-    lpRwacSchema->mTypeName = lrSourceSchema.mTypeName;
-    for (u32 luFeature = 0; luFeature < luRwacFeatureCount; ++luFeature)
-        lpRwacSchema->SetFeatureSchema(
-            luFeature, lrSourceSchema.GetFeatureSchema(luFeature + 1u));
+    const int32_t KI_LOCAL_ALLOCATOR = 1024;
+    char lLocalBuffer[KI_LOCAL_ALLOCATOR];
+    CgsMemory::LinearMalloc lAllocator;
+    lAllocator.Construct();
+    lAllocator.Create(lLocalBuffer, KI_LOCAL_ALLOCATOR);
+    lAllocator.SetAlignment(4);
 
-    const u32 luSendCount = arVoiceSpec.GetSendCount();
-    const size_t luSpecBytes = sizeof(VoiceSpec) +
-        (luSendCount > 0 ? sizeof(Name) * (luSendCount - 1u) : 0u);
-    std::vector<u8> laSpecStorage(luSpecBytes);
-    VoiceSpec* lpRwacSpec = reinterpret_cast<VoiceSpec*>(&laSpecStorage[0]);
-    std::memcpy(lpRwacSpec, &arVoiceSpec, luSpecBytes);
-    lpRwacSpec->mpVoiceSchema = lpRwacSchema;
-    // ARTIST @ 0x826E1294-0x826E12A4 stores byte 1 at VoiceSpec +0x0F.
-    // +0x0F is mu8VoiceType (the preceding +0x0D byte is processing stage), so
-    // the featureless RWAC half is an internal submix voice.  This creates its
-    // SubMix plug-in at stage zero and makes the first send stage index one.
-    lpRwacSpec->mu8VoiceType = E_SUBMIX_VOICE;
+    void* lpvMem = lAllocator.Malloc(arVoiceSpec.GetAllocatedSize());
+    CGS_ASSERT_AT(lpvMem, "lpvMem", CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE, 249);
+    VoiceSpec* lpVoiceSpec = static_cast<VoiceSpec*>(lpvMem);
+    memcpy(lpVoiceSpec, &arVoiceSpec, arVoiceSpec.GetAllocatedSize());
 
-    SplicerFactory& lrFactory = static_cast<SplicerFactory&>(arFactory);
-    const bool lbCreated = CreateVoiceInstance(*lpRwacSpec, *this,
-        lrFactory.GetRwacFactory(), &mpInternalSubmix);
-    CGS_ASSERT_AT(lbCreated, "NOT CREATE VOICE", CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE, 277);
-
-    if (GetSlotCount() != 0)
+    lpvMem = lAllocator.Malloc(arVoiceSpec.GetVoiceSchema().GetAllocatedSize());
+    CGS_ASSERT_AT(lpvMem, "lpvMem", CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE, 254);
+    uint32_t lu32FeatureCount = arVoiceSpec.GetVoiceSchema().GetFeatureSchemaCount();
+    VoiceSchema* lpVoiceSchema = new (lpvMem) VoiceSchema(lu32FeatureCount - 1);
+    for (uint32_t i = 1; i < lu32FeatureCount; ++i)
     {
-        void* lpSlotMemory = arFactory.GetEnvironment().Allocate(
-            static_cast<u32>(sizeof(SplicerContentSlot)),
-            static_cast<u32>(__alignof(SplicerContentSlot)), "SplicerContentSlot");
-        CGS_ASSERT_AT(lpSlotMemory != 0, "lpSf", CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE, 271);
-        if (lpSlotMemory)
-            GetSlot(0).SetImplementation(
-                ::new (lpSlotMemory) SplicerContentSlot());
+        lpVoiceSchema->SetFeatureSchema(i - 1, arVoiceSpec.GetVoiceSchema().GetFeatureSchema(i));
     }
-    AcknowledgePlaybackStateChange();
+    lpVoiceSpec->SetVoiceSchema(*lpVoiceSchema);
+    lpVoiceSpec->SetVoiceType(E_SUBMIX_VOICE);
+
+    Slot& lSlot = GetSlot(0);
+    CGS_ASSERT_AT(0 == lSlot.GetImplementation(), "0 == lSlot.GetImplementation()",
+                  CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE, 268);
+    const ISlotFactory* lpSf = ISlotFactory::GetFactory(Name("~SplicerContentSlot~"));
+    CGS_ASSERT_AT(lpSf, "lpSf", CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE, 271);
+    lSlot.SetImplementation(lpSf->DoCreateSlot(*this));
+
+    CGS_ASSERT_AT(CreateVoiceInstance(*lpVoiceSpec, *this, *lSplicerFactory.GetRwacFactory(), &mpInternalSubmix),
+                  "NOT CREATE VOICE", CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE, 277);
+
+    lAllocator.Destruct();
 }
 
 // @ 0x826E1838. Null the two own members, then run the base dtor chain implicitly.

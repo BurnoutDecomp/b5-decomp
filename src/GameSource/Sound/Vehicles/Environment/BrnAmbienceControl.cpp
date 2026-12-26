@@ -29,7 +29,7 @@ namespace Environment
 {
 
 static const rw::RGBA K_AMBIENCE_TEXT_DRAW_COLOUR(160, 255, 0, 255);   // DWARF BrnAmbienceEffect.cpp:48, ARTIST 0x82F2F794
-bool KB_AMBIENCE_DRAW_REGION = false; // ARTIST byte_82FFB8BF
+static bool KB_AMBIENCE_DRAW_REGION = false; // ARTIST byte_82FFB8BF
 
 // The unit's tunable data (ARTIST .data 0x82F2CDF8..0x82F2CE08) has internal linkage: ARTIST
 // addresses neighbours through one anchor (SetupLoadData 0x826E6128 `addi r11,-0x3208` then

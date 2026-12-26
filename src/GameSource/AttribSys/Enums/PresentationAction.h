@@ -30,6 +30,7 @@ enum PresentationAction
 
 const int KI_NUM_ENUMS = 14;
 const int KI_MAX_VALUE = 13;
+extern const char* gaNames[KI_NUM_ENUMS];
 
 } // namespace PresentationAction
 } // namespace Enums

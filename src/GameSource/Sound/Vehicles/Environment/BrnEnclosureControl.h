@@ -29,7 +29,7 @@ namespace Environment
 {
 
 // Where a trigger query was made relative to the car.
-extern bool KB_SHOW_STATIC_ENVIRONMENT; // ARTIST 82FFB8C8, shared with static passbys
+extern bool KB_STATIC_PASSBY_DRAW; // ARTIST 82FFB8C8, defined by BrnStaticPassbyControl.cpp
 // KB_SPEW_WHOOSH_INFO / KF_WHOOSH_MIN_VELOCITY_THRESHOLD / KF_MIN_TIME_BETWEEN_TRIGGERS have internal linkage in the
 // original (DWARF BrnEnclosureControl.cpp:41..:43 print no `extern`): they are defined `static` in BrnEnclosureControl.cpp and
 // the sound unity's debug component reaches them in the same translation unit.

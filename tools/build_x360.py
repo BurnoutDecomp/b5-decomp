@@ -194,6 +194,11 @@ PATH_FLAGS = {
     "vendor/renderware/src/rw/core/": ["/GF-"],
     "src/SDKs/Packages/MassiveAd/": ["/Os", "/Oi-"],
     "src/SDKs/Packages/Lion/": ["/DXM_NO_MISALIGNED_VECTOR_ACCESS"],
+    # The mixer is built with exception handling: CreateMainMainMap 0x82B45868 and AllocateDMixIOArrays 0x82B49750 keep a
+    # frame pointer (addi r31,r1,-0x80 at 0x82B45870, addi r31,r1,-0xd0 at 0x82B49758) and their handler data sits in the
+    # two words before each entry.
+    "src/SDKs/EATech/include/NFSMix/": ["/EHsc"],
+    "src/SDKs/EATech/include/Nicotine/": ["/EHsc"],    # CreateInstance 0x82B44AD0: funclets 0x82B44BE4 / 0x82B44C14
     "src/SDKs/EATech/include/snd/": ["/Os", "/GF-"],
     "src/SDKs/EATech/include/snd/aems/": ["/GF"],
     # Apt (the runtime unity and its members): /GF- (no string pooling). ARTIST's Apt .rdata keeps a literal once per

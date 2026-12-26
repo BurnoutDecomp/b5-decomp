@@ -4,6 +4,7 @@
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Sound/Playback/CgsCommandQueue.h"
+#include "SDKs/Csis/CsisClassHandle.h"   // Csis::ClassHandle
 
 #include "types.hpp" // std::uintptr_t
 
@@ -51,16 +52,20 @@ namespace Playback
 // Type tag E_CSIS_COMMAND_SET_CLASS_HANDLE (== 0). Word count posted: 5.
 struct CsisSetClassHandleCommand : public CsisCommand
 {
-    uintptr_t maOperands[4]; // +4  words 1..4 -- carried verbatim through the queue
+    // DWARF CgsAemsFactory.h:142..:145.
+    Csis::ClassHandle* mpHandle;   // +0x04
+    const char* mpName;            // +0x08
+    uintptr_t muSystemCrc;         // +0x0C
+    uintptr_t muInterfaceCrc;      // +0x10
 
-    CsisSetClassHandleCommand(uintptr_t apHandle, const char* apcName,
-                              u32 auSystemId, u32 auClassId)
-        : CsisCommand(E_CSIS_COMMAND_SET_CLASS_HANDLE)
+    CsisSetClassHandleCommand(Csis::ClassHandle* lpHandle, const char* lpName,
+                              uintptr_t luSystemCrc, uintptr_t luInterfaceCrc)   // CgsAemsFactory.h:121
+        : CsisCommand(E_CSIS_COMMAND_SET_CLASS_HANDLE),
+          mpHandle(lpHandle),
+          mpName(lpName),
+          muSystemCrc(luSystemCrc),
+          muInterfaceCrc(luInterfaceCrc)
     {
-        maOperands[0] = apHandle;
-        maOperands[1] = reinterpret_cast<uintptr_t>(apcName);
-        maOperands[2] = auSystemId;
-        maOperands[3] = auClassId;
     }
 
     CsisSetClassHandleCommand(uintptr_t luCommandCount, uintptr_t* lpuCommandBuffer);

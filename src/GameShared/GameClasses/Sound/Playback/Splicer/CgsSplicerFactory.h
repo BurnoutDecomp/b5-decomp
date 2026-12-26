@@ -79,7 +79,8 @@ struct SplicerFactory : public Factory
                       "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Splicer/CgsSplicerFactory.h", 96);
         return *mpManager;
     }
-    GenericRwacFactory& GetRwacFactory() const;
+    // Header-inline: ARTIST expands the copy and the release of the returned handle at each use (0x826E1348..0x826E1404).
+    Handle<GenericRwacFactory> GetRwacFactory() const { return mhRwacFactory; }
 
 protected:
     virtual bool DoCreateVoice(const VoiceSpec& akrSpec,

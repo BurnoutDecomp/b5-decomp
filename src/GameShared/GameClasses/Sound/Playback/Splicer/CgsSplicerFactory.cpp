@@ -100,11 +100,6 @@ SplicerFactory::~SplicerFactory()
     mpManager->~SpliceManager();
 }
 
-GenericRwacFactory& SplicerFactory::GetRwacFactory() const
-{
-    return *mhRwacFactory.GetObject();
-}
-
 // @ 0x826E9C88. A SplicerFactory owns the single SplicerContent class. The
 // console checks the authored ContentType, then uses FactoryNew to allocate and
 // construct this exact object and publishes one owned handle reference.

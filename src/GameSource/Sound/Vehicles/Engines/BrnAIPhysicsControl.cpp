@@ -60,11 +60,9 @@ namespace Engines
 
 // DWARF BrnAIPhysicsControl.cpp:34..43 `extern float32_t` -- ARTIST keeps four of the six in .data (0x82F2CD1C..0x82F2CD28) and
 // loads them from memory at every use. The two 0.15 coefficients have no .data slot there: UpdateParams loads one .rdata
-// literal for both (0x82004E58, at 0x826CEACC and 0x826CEB7C), so they are constants in this build.
+// literal for both (0x82004E58, at 0x826CEACC and 0x826CEB7C) and the unit's constant block has no 0.15, so it is written as a literal.
 f32 KF_MIN_THROTTLE_THRESHOLD          = -1.0f;   // 0x82F2CD1C
 f32 KF_MAX_THROTTLE_THRESHOLD          = -0.5f;   // 0x82F2CD20
-const f32 KF_DECELERATION_COEFFICIENT  = 0.15f;   // 0x82004E58
-const f32 KF_ACCCELERATION_COEFFICIENT = 0.15f;   // 0x82004E58
 f32 KF_TIME_BETWEEN_AI_PASSBYS         = 2.0f;    // 0x82F2CD24
 f32 KF_VOLUME_MODIFIER                 = 2.5f;    // 0x82F2CD28
 bool KB_DEBUG_AI_PASSYS                = false;   // byte_82FFB86E
@@ -194,18 +192,18 @@ void AIPhysicsControl::UpdateParams( f32 lf32TimeStep )
          && mProcessedPhysicsData.mAccelerationMagnitude.GetCurrent() < KF_MIN_THROTTLE_THRESHOLD )   // :196
     {
         mProcessedPhysicsData.mThrottle =                                                   // :199 .. :202
-            ( rw::math::vpu::Abs( 0.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) > KF_DECELERATION_COEFFICIENT )
+            ( rw::math::vpu::Abs( 0.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) > 0.15f )
                 ? mProcessedPhysicsData.mThrottle.GetCurrent()
-                      + rw::math::fpu::Sgn( 0.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) * KF_DECELERATION_COEFFICIENT
+                      + rw::math::fpu::Sgn( 0.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) * 0.15f
                 : 0.0f;
     }
     else if ( !rw::math::fpu::IsSimilar( mProcessedPhysicsData.mThrottle.GetCurrent(), 1.0f )
               && mProcessedPhysicsData.mAccelerationMagnitude.GetCurrent() > KF_MAX_THROTTLE_THRESHOLD )
     {
         mProcessedPhysicsData.mThrottle =                                                   // :204 .. :207
-            ( rw::math::vpu::Abs( 1.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) > KF_ACCCELERATION_COEFFICIENT )
+            ( rw::math::vpu::Abs( 1.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) > 0.15f )
                 ? mProcessedPhysicsData.mThrottle.GetCurrent()
-                      + rw::math::fpu::Sgn( 1.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) * KF_ACCCELERATION_COEFFICIENT
+                      + rw::math::fpu::Sgn( 1.0f - mProcessedPhysicsData.mThrottle.GetCurrent() ) * 0.15f
                 : 1.0f;
     }
 

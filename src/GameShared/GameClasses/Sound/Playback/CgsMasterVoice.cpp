@@ -7,7 +7,7 @@ namespace CgsSound
 namespace Playback
 {
 
-MasterVoice* MasterVoice::spMasterVoice;   // cpp:43 (X360 dword_82FFB9E0)
+MasterVoice* MasterVoice::spMasterVoice = 0;   // cpp:43 (X360 dword_82FFB9E0)
 
 MasterVoice::MasterVoice(size_t auClientSize, Factory& arFactory,
                          const VoiceSpec& arVoiceSpec, u32 au32Ident)

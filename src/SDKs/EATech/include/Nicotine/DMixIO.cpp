@@ -59,8 +59,8 @@ int DMixIO::GetDMixOutput(int iSlot, int ePreset)
         return 0;
 
     // Odd slots live in the high 16 bits of the packed int, even in the low.
-    int iPacked = lpiOutput[iSlot >> 1];
     int iShift  = (iSlot & 1) << 4;
+    int iPacked = lpiOutput[iSlot >> 1];
 
     switch (ePreset)
     {

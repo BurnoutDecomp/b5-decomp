@@ -35,7 +35,7 @@
 
 // DWARF BrnSoundLogicModule.cpp:84 `extern int32_t gDebugAIDriverPlayer` (global namespace). ARTIST .bss 0x82FFB81C: zero
 // unless a debug session hands the player's car to the AI driver; ClutchControl::ShouldBeginBoostAttack reads it.
-s32 gDebugAIDriverPlayer;
+s32 gDebugAIDriverPlayer = 0;
 
 namespace BrnSound
 {

@@ -70,6 +70,9 @@ CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> JunkyardInAirEffec
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> TrafficInAir::sTypeInfo(
     0x30030, "TrafficInAir", &BrnSound::Vehicles::Wheels::InAirEffect::sTypeInfo, &TrafficInAir::CreateObject);
 
+// DWARF :74 / :75 (external): no ARTIST reader. The words are the zero ahead of KB_DEBUG_SPEW_RAMP_LAUNCH and the 0.1 ahead of gfFORCE_RAMP_LUNCH.
+f32 KF_MINIMUM_TIME_ON_RAMP = 0.0f;                    // 0x82FFB8B8
+f32 KF_TIME_AFTER_LEAVING_RAMP_TO_PLAY_IN_AIR = 0.1f;  // 0x82F2CD84
 bool KB_DEBUG_SPEW_RAMP_LAUNCH = false;
 f32 gfFORCE_RAMP_LUNCH = -1.0f;
 CgsSound::Utils::SlopeParams K_RAMP_LAUNCH_PARAMS(30.0f, 180.0f, 500.0f, 150.0f);
@@ -89,12 +92,6 @@ static const CgsSound::Playback::Name K_AEMS_IN_AIR("AEMS_PlayInAir");
 namespace
 {
 const f32 KF_JUMP_CAMERA_LANDING_WINDOW = 0.5f;
-
-u32 guSmallLandingRoundRobin = 0;
-u32 guSuspensionRoundRobin = 0;
-u32 guCrashLandingRoundRobin = 0;
-u32 guJunkyardLandingRoundRobin = 0;
-u32 guJumpCamLandingRoundRobin = 0;
 }
 
 void InAirEffect::SuspensionStatus::Clear()

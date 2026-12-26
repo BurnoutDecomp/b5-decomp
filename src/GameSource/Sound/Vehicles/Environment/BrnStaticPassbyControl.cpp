@@ -35,8 +35,9 @@ namespace Environment
 {
 
 // Original mutable debug constants (DWARF cpp:34/37), image82F2CE0C/10.
-f32 KF_STATIC_PASSBY_VELOCITY_THRESHOLD = 50.0f;
-f32 KF_TIME_TO_WAIT_FOR_RETRIGGER = 1.0f;
+static f32 KF_STATIC_PASSBY_VELOCITY_THRESHOLD = 50.0f;
+static f32 KF_TIME_TO_WAIT_FOR_RETRIGGER = 1.0f;
+bool KB_STATIC_PASSBY_DRAW = false;   // DWARF cpp:39, 0x82FFB8C8
 
 // ---------------------------------------------------------------------------
 // StaticPassbyControl::CreateObject(u32)  @ 0x826D0E38   (the RTTI factory hook)
@@ -201,7 +202,7 @@ void StaticPassbyControl::ProcessPassbys(Vector3 lvPosition, f32 afSpeed,
     CGS_ASSERT_AT(apPlayerStateMan != 0, "lpPlayerStateMan", KAC_ARTIST_ASSERT_FILE, 207 /* DWARF cpp:203; ARTIST 0x826F51E8 */);
     BrnSound::World::StaticSoundEntity laEntities[16];
     const s32 liCount = apPlayerStateMan->Query(lvPosition, 30.0f, laEntities, 16,
-                                               KB_SHOW_STATIC_ENVIRONMENT);
+                                               KB_STATIC_PASSBY_DRAW);
     // 826F5234 blt ->5268 skips; fallthrough ->5238 includes unordered speed.
     if (!(afSpeed < KF_STATIC_PASSBY_VELOCITY_THRESHOLD) && liCount > 0)
         for (s16 liIndex = 0; liIndex < liCount; ++liIndex)

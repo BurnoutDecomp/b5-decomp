@@ -29,7 +29,6 @@ namespace
 // SMALL_FLOAT -- the rw::math::vpu::IsSimilar tolerance CgsCamera.cpp and
 // BrnRacingLineGenerator.cpp cite at their own copies of 0x37800000. (FX-EMITTER
 // 2026-09-24: was an invented 0.01f placeholder, 655x the console tolerance.)
-const f32 KF_ATTACH_POSITION_EPSILON = 1.52587890625e-05f;   // @0x820AA0E0 = 0x37800000 (2^-16)
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -140,7 +139,7 @@ bool EmitterState::IsAttachedToThis(void* lpvTestAttachment)
         static_cast<const BrnSound::World::StaticSoundEntity*>(lpvTestAttachment);   // DWARF cpp:117
 
     if (rw::math::vpu::IsSimilar(lpEntity->GetPos(), GetSoundEntity().GetPos(),
-                                 rw::math::vpu::VecFloat(KF_ATTACH_POSITION_EPSILON)))
+                                 rw::math::vpu::VecFloat(rw::math::fpu::SMALL_FLOAT)))
     {
         if (lpEntity->GetType() == GetSoundEntity().GetType())
         {

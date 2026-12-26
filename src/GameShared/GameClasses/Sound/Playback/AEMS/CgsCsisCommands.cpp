@@ -25,6 +25,7 @@
 // ============================================================================
 
 #include "GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsFactory.h"
+#include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
 #define CGS_ARTIST_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Aems/CgsAemsFactory.h"
@@ -42,10 +43,10 @@ CsisSetClassHandleCommand::CsisSetClassHandleCommand(uintptr_t luCommandCount,
                                                      uintptr_t* lpuCommandBuffer)
     : CsisCommand(static_cast<u32>(lpuCommandBuffer[0]))
 {
-    maOperands[0] = lpuCommandBuffer[1];  // stw r11, 4(this)
-    maOperands[1] = lpuCommandBuffer[2];  // stw r11, 8(this)
-    maOperands[2] = lpuCommandBuffer[3];  // stw r11, 0xC(this)
-    maOperands[3] = lpuCommandBuffer[4];  // stw r11, 0x10(this)
+    mpHandle = reinterpret_cast<Csis::ClassHandle*>(lpuCommandBuffer[1]);  // stw r11, 4(this)
+    mpName = reinterpret_cast<const char*>(lpuCommandBuffer[2]);           // stw r11, 8(this)
+    muSystemCrc = lpuCommandBuffer[3];                                     // stw r11, 0xC(this)
+    muInterfaceCrc = lpuCommandBuffer[4];                                  // stw r11, 0x10(this)
 
     CGS_ASSERT_AT(luCommandCount == 5u,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",

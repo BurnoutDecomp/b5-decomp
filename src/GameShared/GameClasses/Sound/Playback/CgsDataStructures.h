@@ -463,6 +463,9 @@ struct SlotSchema : public Entity
         return &mpContentClass;
     }
 
+    // @ 0x82691918, CgsDataStructures.h:778.
+    const ContentClass& GetContentClass() const;
+
     const ContentClass* mpContentClass;   // (+0x8)
 };
 
@@ -511,6 +514,14 @@ struct VoiceSpec : public Entity
     size_t GetAllocatedSize() const { return GetAllocationSize(mu8SendCount); }
     void SetVoiceType(EVoiceType leVoiceType) { mu8VoiceType = static_cast<u8>(leVoiceType); }
     void SetVoiceSchema(const VoiceSchema& lVoiceSchema) { mpVoiceSchema = &lVoiceSchema; }
+
+    // DWARF CgsDataStructures.h:1664 / :1615, header-inline (the Voice constructor, 0x826C0A98..0x826C0ABC).
+    const Name* GetSendNameAddress(u32 lu32I) const
+    {
+        CGS_ASSERT_AT(lu32I < mu8SendCount, "lu32I < mu8SendCount", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1666);
+        return &mapSendName[lu32I];
+    }
+    Name GetSendName(u32 lu32I) const { return *GetSendNameAddress(lu32I); }
 
     // CgsDataStructures.h (+0x8). The resolved voice schema. Low tag bit set while
     // still a serialized index; a live VoiceSchema* once resolved.
@@ -645,6 +656,17 @@ inline const ContentClass& ContentType::GetContentClass() const
         "This Data Structure is not resolved. (Name "
             << Name(reinterpret_cast<uintptr_t>(mpContentClass)) << " found in a pointer context.)",
         CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 500);
+    return *mpContentClass;
+}
+
+// @ 0x82691918, CgsDataStructures.h:778.
+inline const ContentClass& SlotSchema::GetContentClass() const
+{
+    CGS_ASSERT_AT(mpContentClass, "mpContentClass", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 780);
+    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(mpContentClass) & 1) == 0,
+        "This Data Structure is not resolved. (Name "
+            << Name::PointerToName(mpContentClass) << " found in a pointer context.)",
+        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 781);
     return *mpContentClass;
 }
 }}

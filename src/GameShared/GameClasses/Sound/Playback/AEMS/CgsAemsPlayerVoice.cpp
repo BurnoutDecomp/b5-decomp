@@ -55,7 +55,8 @@ AemsPlayerVoice::AemsPlayerVoice(Factory& lFactory,
 
     void* lpvMem = lAllocator.Malloc(lVoiceSpec.GetAllocatedSize());
     CGS_ASSERT_AT(lpvMem, "lpvMem", KAC_AEMS_PLAYER_VOICE_H_FILE, 309);
-    VoiceSpec* lpVoiceSpec = static_cast<VoiceSpec*>(memcpy(lpvMem, &lVoiceSpec, lVoiceSpec.GetAllocatedSize()));
+    VoiceSpec* lpVoiceSpec = static_cast<VoiceSpec*>(lpvMem);
+    memcpy(lpVoiceSpec, &lVoiceSpec, lVoiceSpec.GetAllocatedSize());
 
     lpvMem = lAllocator.Malloc(lVoiceSpec.GetVoiceSchema().GetAllocatedSize());
     CGS_ASSERT_AT(lpvMem, "lpvMem", KAC_AEMS_PLAYER_VOICE_H_FILE, 314);
@@ -69,7 +70,7 @@ AemsPlayerVoice::AemsPlayerVoice(Factory& lFactory,
     lpVoiceSpec->SetVoiceType(E_SUBMIX_VOICE);
 
     CGS_ASSERT_AT(CreateVoiceInstance(*lpVoiceSpec, *this,
-                                      const_cast<AemsFactory&>(lAemsFactory).GetRwacFactory(),
+                                      *lAemsFactory.GetRwacFactory(),
                                       &mpInternalSubmix),
                   "NOT CREATE VOICE", KAC_AEMS_PLAYER_VOICE_H_FILE, 328);
 
@@ -79,7 +80,7 @@ AemsPlayerVoice::AemsPlayerVoice(Factory& lFactory,
     {
         mu32AemsFirstUserParam = lpCsis->GetUserParameterStart();
         CsisSetClassHandleCommand lCommand(
-            reinterpret_cast<uintptr_t>(&mCsisHandle), lpCsis->GetClassName(),
+            &mCsisHandle, lpCsis->GetClassName(),
             lpCsis->GetSystemCrc(), lpCsis->GetClassCrc());
         const_cast<AemsFactory&>(lAemsFactory).GetCommandQueue() << lCommand;
     }

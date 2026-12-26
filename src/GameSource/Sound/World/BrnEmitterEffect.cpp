@@ -39,7 +39,7 @@ static const CgsSound::Playback::Name K_ReverbSendName("ReverbSend");
 
 // DWARF BrnEmitterEffect.cpp:42; ARTIST 82FFB8CB is a zero-initialized
 // debug-menu variable, read by EmitterEffect and EmitterStateManager.
-bool KB_DEBUG_WORLD_EMITTERS = false;
+static bool KB_DEBUG_WORLD_EMITTERS = false;
 
 namespace
 {

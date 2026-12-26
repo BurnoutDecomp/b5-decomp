@@ -123,6 +123,15 @@ extern s32 KI_SPEW_PASSBY_STATE_INFO;
 extern bool KB_DRAW_PASSBY_INFO;
 }
 
+namespace World
+{
+extern bool KB_DEBUG_WORLD_EMITTERS;
+}
+namespace Collision
+{
+extern s32 KI_DEBUG_RENDER_COLLISIONS;
+}
+
 extern bool KB_HUD_SPEW_MESSAGES;
 extern bool KB_SPEW_PRESENTATION_MESSAGES;
 extern bool KB_MUSIC_MUTE;
@@ -151,7 +160,7 @@ CgsDev::Log::LogCombined DebugComponent::mLogCombined; // ARTIST 0x82F2F9BC
 static bool gbShowStatistics = false;             // byte_82FFB93D
 bool gbResetStatistics = false;                    // byte_82FFB93E
 static bool gbStatisticsDrawDacGraph = false;      // byte_82FFB93F
-static s32 KI_SPEW_SPLICE_USAGES;          // dword_82FFB950
+static s32 KI_SPEW_SPLICE_USAGES = 0;      // dword_82FFB950
 
 // ARTIST 0x826A1230..0x826A12BC (export hole; tools/re/ppcdis.py).
 void DebugComponent::Construct(CgsSound::Playback::Module::Module* lpPlaybackModule,
@@ -531,7 +540,7 @@ void DebugComponent::OnActivate()
              0.0f, 500.0f);
     RegisterVariable(&BrnSound::Vehicles::Environment::KF_MIN_TIME_BETWEEN_TRIGGERS,
                      "Passbys&Reverb", "Min Time Between");
-    RegisterVariable(&BrnSound::Vehicles::Environment::KB_SHOW_STATIC_ENVIRONMENT,
+    RegisterVariable(&BrnSound::Vehicles::Environment::KB_STATIC_PASSBY_DRAW,
                      "Passbys&Reverb", "Show Static");
     RegisterVariable(&BrnSound::Vehicles::Environment::KF_STATIC_PASSBY_VELOCITY_THRESHOLD,
                      "Passbys&Reverb", "Min Velocity Spheres");
@@ -618,8 +627,8 @@ void DebugComponent::OnActivate()
     RegisterVariable(&miSpliceIndexUnits, "Splice", "Index x1");
     SetRange(&miSpliceIndexUnits, 0, 512);
     RegisterVariable(&miSpliceIndexTens, "Splice", "Index x10");
-    SetRange(&miSpliceIndexTens, 0, 512);
     SetStep(&miSpliceIndexTens, 10);
+    SetRange(&miSpliceIndexTens, 0, 512);
 
     RegisterVariable(&gbShowStatistics, "Statistics", "Main Screen Turn On");
     RegisterVariable(&gbResetStatistics, "Statistics", "Main Screen Reset");
@@ -769,50 +778,35 @@ void DebugComponent::BuildSplicerBankNames()
 
 // ARTIST 0x82700110. Preserve the console's lock boundary, single-sample audition values,
 // retry behavior on a missing bank/allocation, and unit-index-only auto-cycle increment.
+// DWARF BrnDebugComponent.cpp:965..:1018, locals luIndexToPlay :993 and lpSpliceData :995. ARTIST 0x82700110.
 void DebugComponent::UpdateSpliceAudition()
 {
-    rw::audio::core::System* lpSystem = CgsSound::Playback::GetDefaultRwacSystem();
-    lpSystem->Lock();
-
+    rw::audio::core::System::GetInstance()->Lock();                                     // :969
     if (mbSpliceAudition)
     {
-        if (!mpSpliceAuditionVoice)
+        if (mpSpliceAuditionVoice)
         {
-            const s8 lcSpliceType = static_cast<s8>(miSpliceBankIndex); // ARTIST extsb
-            SPLICE_Data* lpSpliceData = gpSpliceManager->FindSplice(
-                static_cast<SPLICE_TYPE>(lcSpliceType),
-                miSpliceIndexTens + miSpliceIndexUnits);
-            if (lpSpliceData)
+            // 0.5 0x82001DA0, 1.0 0x82001C98, 0.0 0x82001CC0, 1/60 0x820B84B0.
+            mpSpliceAuditionVoice->Update(rw::audio::core::System::GetInstance(), 0.5f, 1.0f, 0.0f, 0.016666668f, 1.0f);   // :978
+            if (!mpSpliceAuditionVoice->IsPlaying())
             {
-                // The console passes System+0x24 through the shared +0x24 accessor; the
-                // vendor System home names that exact field mpMasteringSubMix.
-                void* lpMemory = Splice::operator new(sizeof(Splice));
-                if (lpMemory)
-                {
-                    mpSpliceAuditionVoice = ::new (lpMemory)
-                        Splice(lpSpliceData, lpSystem->mpMasteringSubMix);
-                }
+                delete mpSpliceAuditionVoice;                                               // :982
+                mpSpliceAuditionVoice = 0;
+                if (mbSpliceAuditionAutoCycle)
+                    ++miSpliceIndexUnits;                                                   // :987
             }
-
-            if (mpSpliceAuditionVoice)
-                mpSpliceAuditionVoice->Play(0.5f, 1.0f, 0.0f, 1.0f);
         }
         else
         {
-            mpSpliceAuditionVoice->Update(lpSystem, 0.5f, 1.0f, 0.0f,
-                                          0.016666668f, 1.0f);
-            if (!mpSpliceAuditionVoice->IsPlaying())
-            {
-                mpSpliceAuditionVoice->~Splice();
-                Splice::operator delete(mpSpliceAuditionVoice);
-                mpSpliceAuditionVoice = 0;
-                if (mbSpliceAuditionAutoCycle)
-                    ++miSpliceIndexUnits;
-            }
+            uint32_t luIndexToPlay = miSpliceIndexTens + miSpliceIndexUnits;
+            SPLICE_Data* lpSpliceData = gpSpliceManager->FindSplice(static_cast<s8>(miSpliceBankIndex), luIndexToPlay);   // :996
+            if (lpSpliceData)
+                mpSpliceAuditionVoice = new Splice(lpSpliceData, rw::audio::core::System::GetInstance()->GetMasteringSubMix());   // :1001
+            if (mpSpliceAuditionVoice)
+                mpSpliceAuditionVoice->Play(0.5f, 1.0f, 0.0f, 1.0f);                        // :1010
         }
     }
-
-    lpSystem->Unlock();
+    rw::audio::core::System::GetInstance()->Unlock();                                   // :1015
 }
 }
 }

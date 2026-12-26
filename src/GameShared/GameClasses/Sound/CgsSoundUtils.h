@@ -458,26 +458,10 @@ class Slope
 {
 public:
     Slope();
-    // DWARF CgsSoundUtils.h:312, header-inline: ARTIST holds no out-of-line copy and expands it in ClutchControl::
-    // GenerateDamagedWindow (0x826CE13C..0x826CE1A0) with the same degenerate-span guard as the SlopeParams constructor
-    // (an input span under 1e-6 is widened by 1e-6, so GetValue never divides by zero).
-    Slope(f32 lfMinInput, f32 lfMaxInput, f32 lfMinOutput, f32 lfMaxOutput)
-    {
-        mParams = SlopeParams(lfMinInput, lfMaxInput, lfMinOutput, lfMaxOutput);   // ARTIST copies the temporary word by word
-        if (std::fabs(mParams.mfMaxInput - mParams.mfMinInput) < 0.000001f)
-        {
-            mParams.mfMaxInput += 0.000001f;
-        }
-    }
+    // Both are defined in the .cpp file (ARTIST copies 0x826BF998 / 0x826A1F70, PS3 0x835874 / 0x835844): they only call
+    // Initialize after the default construction of mParams.
+    Slope(f32 lfMinInput, f32 lfMaxInput, f32 lfMinOutput, f32 lfMaxOutput);
 
-    // Copy-from-params constructor. Recovered from the X360 ctor at 0x826A1F70:
-    //
-    //   result[0..3] = params[0..3];               // copy the 4 range floats
-    //   if (fabs(mfMaxInput - mfMinInput) < 1e-6)   // degenerate input span?
-    //       mfMaxInput += 1e-6;                     // nudge so GetValue never /0
-    //
-    // The DWARF declares Slope(const SlopeParams&); the asm zeroes mParams then
-    // copies each of the four floats from the source and guards the input span.
     Slope(const SlopeParams& params);
 
     ~Slope();

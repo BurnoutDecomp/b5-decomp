@@ -36,25 +36,23 @@ namespace Engines
 // ARTIST menu storage shared with DebugComponent::OnActivate. These are live
 // backing cells; the three zero-valued hard-code controls intentionally remain
 // disabled until a developer sets one non-zero.
-// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82F2CC5C (a plain file-scope float, read by
-// UpdateDeltaRPM at 0x826B365C when a shift-up engages).
-f32 KF_SHIFT_UP_DELTA_RPM_SCALE = 0.7f;
-f32 KF_DEBUG_ACCEL_GINSU_VOL = 0.0f;   // X360 flt_82FFB870
-f32 KF_DEBUG_DECEL_GINSU_VOL = 0.0f;   // X360 flt_82FFB874
-f32 KF_DEBUG_LOOP_VOL = 0.0f;         // X360 flt_82FFB878
-f32 KF_DEBUG_ENGINE_VOLUME = 1.0f;    // X360 flt_82F2CC7C
-f32 KF_DEBUG_EXHAUST_VOLUME = 1.0f;   // X360 flt_82F2CC80
-f32 KF_DECEL_GINSU_FADE_OUT = 0.05f;  // X360 unk_82F2CC60; no ARTIST consumer xref
-f32 KF_DEBUG_IDLE_RPM_INTERPOLATION = 2000.0f; // X360 flt_82F2CC84; player idle-volume blend ceiling
-f32 KF_DECEL_GINSU_FADE_IN = 0.05f;   // X360 flt_82F2CC64
-
-// DWARF BrnHybridEngineControl.cpp:31..38: plain float32_t tunables with external linkage (ARTIST
-// keeps them in writable .data and loads each from memory).
+// DWARF BrnHybridEngineControl.cpp:25..49: plain tunables with external linkage, in declaration order (ARTIST
+// keeps them in writable .data / .bss in that order and loads each from memory).
+bool KB_DEBUG_PRINT_ENGINE_INFORMATION = false; // cpp:25, byte_82FFB86C
+f32 KF_GINSU_SHIFT_ATTACK_PUNCH = 0.7f;    // cpp:26, flt_82F2CC5C (read by UpdateDeltaRPM 0x826B365C when a shift-up engages)
+f32 KF_DECEL_GINSU_FADE_OUT = 0.05f;       // cpp:28, unk_82F2CC60; no ARTIST consumer xref
+f32 KF_DECEL_GINSU_FADE_IN = 0.05f;        // cpp:29, flt_82F2CC64
 f32 KF_THROTTLE_THRESHOLD = 1.0f;          // cpp:31, flt_82F2CC68
 f32 KF_DELTA_RPM_OFFSET = 6.0f;            // cpp:33, flt_82F2CC6C
 f32 KF_AI_DELTA_RPM_OFFSET = 15.0f;        // cpp:34, flt_82F2CC70
 f32 KF_SMOOTHNESS_FACTOR = 0.2f;           // cpp:36, flt_82F2CC74
 f32 KF_LOW_PASS_SMOOTHING_FACTOR = 6000.0f; // cpp:38, flt_82F2CC78
+f32 KF_DEBUG_ENGINE_VOLUME = 1.0f;         // cpp:41, flt_82F2CC7C
+f32 KF_DEBUG_EXHAUST_VOLUME = 1.0f;        // cpp:42, flt_82F2CC80
+f32 KF_DEBUG_ACCEL_GINSU_VOL = 0.0f;       // cpp:45, flt_82FFB870
+f32 KF_DEBUG_DECEL_GINSU_VOL = 0.0f;       // cpp:46, flt_82FFB874
+f32 KF_DEBUG_LOOP_VOL = 0.0f;              // cpp:47, flt_82FFB878
+f32 KF_DEBUG_IDLE_RPM_INTERPOLATION = 2000.0f; // cpp:49, flt_82F2CC84; player idle-volume blend ceiling
 
 namespace
 {
@@ -263,7 +261,7 @@ void HybridExhaustControl::UpdateDeltaRPM()
                  ShiftControl::E_SHFT_UP_ENGAGING)
         {
             mAverageDeltaRPM.Flush(
-                rw::math::vpu::Abs<f32>(mPhysicsDeltaRpm.GetCurrent() * KF_SHIFT_UP_DELTA_RPM_SCALE));
+                rw::math::vpu::Abs<f32>(mPhysicsDeltaRpm.GetCurrent() * KF_GINSU_SHIFT_ATTACK_PUNCH));
         }
         else if (leShiftState == ShiftControl::E_SHFT_UP_ENGAGING ||
                  leShiftState == ShiftControl::E_SHFT_UP_LFO)
@@ -295,30 +293,31 @@ void HybridExhaustControl::UpdateGinsuRPM()
     // one, ours the reverse; named VecFloat locals in either order do not change it.
     const f32 lfUnityRpm = (vpu::Clamp(mpEngineControl->GetAudioRPM().GetCurrent(), 1000.0f, 10000.0f) - 1000.0f)
                          * (1.0f / 9000.0f);
-    const f32 lfFinalStretchedRPM = vpu::Lerp(vpu::VecFloat(mVehicleEngineAttributes.IdleRpm()),
-                                              vpu::VecFloat(mVehicleEngineAttributes.MaxRpm()),
-                                              vpu::VecFloat(lfUnityRpm));
+    const f32 lfFinalStretchedRPM = vpu::Lerp(mVehicleEngineAttributes.IdleRpm(),
+                                              mVehicleEngineAttributes.MaxRpm(),
+                                              lfUnityRpm);
     mGinsuRpm.Update(lfFinalStretchedRPM);
 }
 
 void HybridExhaustControl::UpdateIdleVolume(f32& arfVolume)
 {
-    // ARTIST 0x82699AF0 only applies the idle-gain blend to state 1 (the player).
-    if (mpEngineControl->GetStateId() != 1)
+    // Only in gear 1: ARTIST 0x82699AF0 `lwz r11,0x38(this)`, `lwz r11,0x44(r11)`, `cmpwi 1` (the physics control and the
+    // current gear, mGear at +0x44); PS3 BrnHybridEngineControl.cpp:882 tests the same word.
+    if (mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() != 1)
         return;
 
-    const f32 lfRpm = mpEngineControl->GetAudioRPM().GetCurrent();
-    const f32 lfIdleBlend = Clamp01(
-        (lfRpm - 1000.0f) / (KF_DEBUG_IDLE_RPM_INTERPOLATION - 1000.0f));
-    arfVolume *= Lerp(mVehicleEngineAttributes.IdleGain(), 1.0f, lfIdleBlend);
+    // DWARF locals lfAudioRpm (:887) and lfFactor (:889), calls vpu::Clamp, vpu::Lerp and operator*=(float&, VecFloat).
+    f32 lfAudioRpm = mpEngineControl->GetAudioRPM().GetCurrent();
+    f32 lfFactor = rw::math::vpu::Clamp((KF_DEBUG_IDLE_RPM_INTERPOLATION - lfAudioRpm) / (KF_DEBUG_IDLE_RPM_INTERPOLATION - 1000.0f), 0.0f, 1.0f);
+    arfVolume *= rw::math::vpu::Lerp(1.0f, mVehicleEngineAttributes.IdleGain(), lfFactor);
 }
 
 void HybridExhaustControl::UpdateRpmVolume(f32& arfVolume)
 {
-    const f32 lfRpm = mpEngineControl->GetAudioRPM().GetCurrent();
+    f32 lfRpmNormalized = (mpEngineControl->GetAudioRPM().GetCurrent() - 1000.0f) * (1.0f / 9000.0f);   // DWARF :818
     // ARTIST 0x826CCE7C..0x826CCEF8 (expanded in UpdateMix): the curve's Y lane at the normalised rpm, the same
     // CgsSound::Utils::GetValueFromSpline the shift control uses (the vector {t^3, t^2, t} through the curve matrix).
-    arfVolume *= CgsSound::Utils::GetValueFromSpline((lfRpm - 1000.0f) * (1.0f / 9000.0f), mVehicleEngineAttributes.VolumeOverRPM());
+    arfVolume *= CgsSound::Utils::GetValueFromSpline(lfRpmNormalized, mVehicleEngineAttributes.VolumeOverRPM());
 }
 
 void HybridExhaustControl::UpdateRotationVolume(f32& arfVolume)
@@ -354,6 +353,8 @@ void HybridExhaustControl::UpdateMix(f32 lfDeltaTime)
     // lDecelMix, :561 lfTempDeltaRPM, :589 lbUseSmoothing, :644 newmix, :671 lfTempLoopVol, :674 lTempEngineVolumes, :691
     // lfMasterGain, :751 lfDeltaRpm). ARTIST 0x826CC878 has no null test of the three controls, and none of the PS3 build's
     // six maCrossFadesPoints stores (:546..:551): the console body reads the points only through the Graph.
+    // DWARF :544, PS3 +0x214 minus +0x210. Only those stores read it, so ARTIST keeps no code for it.
+    f32 lfMaxMinDifference = mVehicleEngineAttributes.DecelMaxRpm() - mVehicleEngineAttributes.DecelMinRpm();
     // The throttle is mapped through DWARF's Slope(0, KF_THROTTLE_THRESHOLD, 0, 1) (0x82001CC0 = 0.0, 0x82F2CC68 = the
     // threshold, 0x82001C98 = 1.0; the 0x820AD47C span guard is the Slope constructor's).
     CgsSound::Utils::Slope mThrottleThreshold(0.0f, KF_THROTTLE_THRESHOLD, 0.0f, 1.0f);
@@ -387,40 +388,41 @@ void HybridExhaustControl::UpdateMix(f32 lfDeltaTime)
 
     // The acceleration mix: the loop and acceleration Ginsu weights between their small and large rpm-delta gains; the
     // deceleration Ginsu weight stays at EngineMix's zero, and the low-pass cutoff is 25000.0 (0x820B3D08).
-    lAccelMix.Loop = vpu::Lerp(vpu::VecFloat(mVehicleEngineAttributes.LoopModelAccelSmallRpmGain()),
-                               vpu::VecFloat(mVehicleEngineAttributes.LoopModelAccelLargeRpmGain()),
-                               vpu::VecFloat(mfPercentOfAccelThreshold));
-    lAccelMix.AccelGinsu = vpu::Lerp(vpu::VecFloat(mVehicleEngineAttributes.GinsuAccelSmallRpmGain()),
-                                     vpu::VecFloat(mVehicleEngineAttributes.GinsuAccelLargeRpmGain()),
-                                     vpu::VecFloat(mfPercentOfAccelThreshold));
+    lAccelMix.Loop = vpu::Lerp(mVehicleEngineAttributes.LoopModelAccelSmallRpmGain(),
+                               mVehicleEngineAttributes.LoopModelAccelLargeRpmGain(),
+                               mfPercentOfAccelThreshold);
+    lAccelMix.AccelGinsu = vpu::Lerp(mVehicleEngineAttributes.GinsuAccelSmallRpmGain(),
+                                     mVehicleEngineAttributes.GinsuAccelLargeRpmGain(),
+                                     mfPercentOfAccelThreshold);
+    lAccelMix.DecelGinsu = 0.0f;                                                            // :612
     // The low-pass cutoff, 25000.0 at 0x820B3D08.
-    lAccelMix.Cutoff = 25000.0f;
+    lAccelMix.Cutoff = 25000.0f;                                                            // :613
 
-    lDecelMix.Loop = vpu::Lerp(vpu::VecFloat(mVehicleEngineAttributes.LoopModelDecelSmallRpmGain()),
-                               vpu::VecFloat(mVehicleEngineAttributes.LoopModelDecelLargeRpmGain()),
-                               vpu::VecFloat(mfPercentOfDecelThreshold));
-    lDecelMix.AccelGinsu = vpu::Lerp(vpu::VecFloat(mVehicleEngineAttributes.GinsuAccelNegSmallRpmGain()),
-                                     vpu::VecFloat(mVehicleEngineAttributes.GinsuAccelNegLargeRpmGain()),
-                                     vpu::VecFloat(mfPercentOfDecelThreshold));
-    lDecelMix.DecelGinsu = vpu::Lerp(vpu::VecFloat(mVehicleEngineAttributes.GinsuDecelSmallRpmGain()),
-                                     vpu::VecFloat(mVehicleEngineAttributes.GinsuDecelLargeRpmGain()),
-                                     vpu::VecFloat(mfPercentOfDecelThreshold));
-    // 25000.0 at 0x820B3D08.
-    lDecelMix.Cutoff = 25000.0f;
+    lDecelMix.Loop = vpu::Lerp(mVehicleEngineAttributes.LoopModelDecelSmallRpmGain(),
+                               mVehicleEngineAttributes.LoopModelDecelLargeRpmGain(),
+                               mfPercentOfDecelThreshold);
+    lDecelMix.AccelGinsu = vpu::Lerp(mVehicleEngineAttributes.GinsuAccelNegSmallRpmGain(),
+                                     mVehicleEngineAttributes.GinsuAccelNegLargeRpmGain(),
+                                     mfPercentOfDecelThreshold);
+    lDecelMix.DecelGinsu = vpu::Lerp(mVehicleEngineAttributes.GinsuDecelSmallRpmGain(),
+                                     mVehicleEngineAttributes.GinsuDecelLargeRpmGain(),
+                                     mfPercentOfDecelThreshold);
 
     // PS3 :634 / :635: the deceleration loop weight is crossfaded in by the Graph at the Ginsu rpm (three reads of it, ARTIST
     // 0x826CCB58 / 0x826CCB6C / 0x826CCB88), the deceleration Ginsu weight scaled by it.
     lDecelMix.Loop = mDecelCrossfadeMix.GetYValue(mGinsuRpm.GetCurrent()) * lDecelMix.Loop +
                      (1.0f - mDecelCrossfadeMix.GetYValue(mGinsuRpm.GetCurrent()));
     lDecelMix.DecelGinsu = mDecelCrossfadeMix.GetYValue(mGinsuRpm.GetCurrent()) * lDecelMix.DecelGinsu;
+    // 25000.0 at 0x820B3D08.
+    lDecelMix.Cutoff = 25000.0f;                                                            // :638
 
     EngineMix newmix;
-    newmix.Loop = vpu::Lerp(vpu::VecFloat(lDecelMix.Loop), vpu::VecFloat(lAccelMix.Loop), vpu::VecFloat(mfAccelDecelMix));
-    newmix.AccelGinsu = vpu::Lerp(vpu::VecFloat(lDecelMix.AccelGinsu), vpu::VecFloat(lAccelMix.AccelGinsu),
-                                  vpu::VecFloat(mfAccelDecelMix));
-    newmix.DecelGinsu = vpu::Lerp(vpu::VecFloat(lDecelMix.DecelGinsu), vpu::VecFloat(lAccelMix.DecelGinsu),
-                                  vpu::VecFloat(mfAccelDecelMix));
-    newmix.Cutoff = vpu::Lerp(vpu::VecFloat(lDecelMix.Cutoff), vpu::VecFloat(lAccelMix.Cutoff), vpu::VecFloat(mfAccelDecelMix));
+    newmix.Loop = vpu::Lerp(lDecelMix.Loop, lAccelMix.Loop, mfAccelDecelMix);
+    newmix.DecelGinsu = vpu::Lerp(lDecelMix.DecelGinsu, lAccelMix.DecelGinsu,
+                                  mfAccelDecelMix);
+    newmix.AccelGinsu = vpu::Lerp(lDecelMix.AccelGinsu, lAccelMix.AccelGinsu,
+                                  mfAccelDecelMix);
+    newmix.Cutoff = vpu::Lerp(lDecelMix.Cutoff, lAccelMix.Cutoff, mfAccelDecelMix);
 
     // PS3 :653..:658: each component follows its target by at most KF_SMOOTHNESS_FACTOR (0x82F2CC74) per update, the cutoff
     // by KF_LOW_PASS_SMOOTHING_FACTOR (0x82F2CC78); fpu::Sgn<float> is DWARF's step direction (ARTIST 0x826CCCC0: zero, else
@@ -440,11 +442,11 @@ void HybridExhaustControl::UpdateMix(f32 lfDeltaTime)
     // PS3 :671..:695: the loop gain between its deceleration and acceleration values by the throttle mix, times the audio
     // engine volume; each Ginsu weight times its own gain and the volume; all three times the master gain, which the three
     // volume helpers shape (UpdateIdleVolume 0x82699AF0 is out of line, UpdateRpmVolume is expanded in place, as ARTIST does).
-    f32 lfTempLoopVol = vpu::Lerp(vpu::VecFloat(mVehicleEngineAttributes.LoopModelDecelGain()),
-                                  vpu::VecFloat(mVehicleEngineAttributes.LoopModelAccelGain()),
-                                  vpu::VecFloat(mfAccelDecelMix));
+    f32 lfTempLoopVol = vpu::Lerp(mVehicleEngineAttributes.LoopModelDecelGain(),
+                                  mVehicleEngineAttributes.LoopModelAccelGain(),
+                                  mfAccelDecelMix);
     EngineMix lTempEngineVolumes;
-    lTempEngineVolumes.Loop = lfTempLoopVol * mpEngineControl->GetAudioEngVolume().GetCurrent() * mFinalEngineMix.Loop;
+    lTempEngineVolumes.Loop = mFinalEngineMix.Loop * (lfTempLoopVol * mpEngineControl->GetAudioEngVolume().GetCurrent());
     lTempEngineVolumes.AccelGinsu = mVehicleEngineAttributes.GinsuAccelGain() * mFinalEngineMix.AccelGinsu *
                                     mpEngineControl->GetAudioEngVolume().GetCurrent();
     lTempEngineVolumes.DecelGinsu = mVehicleEngineAttributes.GinsuDecelGain() * mFinalEngineMix.DecelGinsu *
@@ -452,13 +454,14 @@ void HybridExhaustControl::UpdateMix(f32 lfDeltaTime)
     // 25000.0 at 0x820B3D08.
     lTempEngineVolumes.Cutoff = 25000.0f;
 
-    f32 lfMasterGain = mMasterVehicleEngineComponentAttributes.MasterCarVolume() * mVehicleEngineAttributes.MasterGain();
+    f32 lfMasterGain = mVehicleEngineAttributes.MasterGain();                               // :691
+    lfMasterGain *= mMasterVehicleEngineComponentAttributes.MasterCarVolume();              // :692
     UpdateIdleVolume(lfMasterGain);
     UpdateRpmVolume(lfMasterGain);
     UpdateRotationVolume(lfMasterGain);
-    lTempEngineVolumes.Loop = lfMasterGain * lTempEngineVolumes.Loop;
     lTempEngineVolumes.AccelGinsu = lfMasterGain * lTempEngineVolumes.AccelGinsu;
     lTempEngineVolumes.DecelGinsu = lfMasterGain * lTempEngineVolumes.DecelGinsu;
+    lTempEngineVolumes.Loop = lfMasterGain * lTempEngineVolumes.Loop;
 
     // ARTIST 0x826CCF24..0x826CCF60: any non-zero hard-code Ginsu / loop value replaces all three computed volumes, then
     // the engine (effect 6) or exhaust (effect 5) scalar multiplies them.
@@ -470,15 +473,15 @@ void HybridExhaustControl::UpdateMix(f32 lfDeltaTime)
     }
     if (GetEffectID() == 6)
     {
-        lTempEngineVolumes.Loop *= KF_DEBUG_ENGINE_VOLUME;
-        lTempEngineVolumes.DecelGinsu *= KF_DEBUG_ENGINE_VOLUME;
         lTempEngineVolumes.AccelGinsu *= KF_DEBUG_ENGINE_VOLUME;
+        lTempEngineVolumes.DecelGinsu *= KF_DEBUG_ENGINE_VOLUME;
+        lTempEngineVolumes.Loop *= KF_DEBUG_ENGINE_VOLUME;
     }
     else if (GetEffectID() == 5)
     {
-        lTempEngineVolumes.Loop *= KF_DEBUG_EXHAUST_VOLUME;
-        lTempEngineVolumes.DecelGinsu *= KF_DEBUG_EXHAUST_VOLUME;
         lTempEngineVolumes.AccelGinsu *= KF_DEBUG_EXHAUST_VOLUME;
+        lTempEngineVolumes.DecelGinsu *= KF_DEBUG_EXHAUST_VOLUME;
+        lTempEngineVolumes.Loop *= KF_DEBUG_EXHAUST_VOLUME;
     }
 
     if (lbUseSmoothing)
@@ -493,19 +496,22 @@ void HybridExhaustControl::UpdateMix(f32 lfDeltaTime)
         mFinalEngineVolume = lTempEngineVolumes;
     }
 
+    f32 lfDeltaRpm = mAverageDeltaRPM.GetAverage();   // DWARF :751; no reader (the log line takes the average itself, PS3 CgsSoundUtils.h:937 at :781)
+
     // ARTIST 0x826CD0CC..0x826CD120: mixer input 0 is the percentage pair blended by the throttle mix, scaled to 32767
     // (0x820AD310), written before the engine-info line.
-    SetMixerInputValue(0, static_cast<s32>(vpu::Lerp(vpu::VecFloat(mfPercentOfDecelThreshold),
-                                                      vpu::VecFloat(mfPercentOfAccelThreshold),
-                                                      vpu::VecFloat(mfAccelDecelMix)) * 32767.0f));
+    SetMixerInputValue(0, static_cast<s32>(static_cast<f32>(vpu::Lerp(mfPercentOfDecelThreshold, mfPercentOfAccelThreshold,
+                                                                      mfAccelDecelMix)) * 32767.0f));
 
     // PS3 :746..:781: the player engine-info line, or the closest-AI line (ARTIST 0x826CD124..0x826CD184).
     if ((KI_DEBUG_PRINT_ENGINE_INFO != 0 && (GetId() & 0xFF0000) == 0x10000) ||
         (KI_DEBUG_PRINT_CLOSEST_AI_STATES && (GetId() & 0xFF0000) == 0x20000 &&
          GetStateBase()->GetInstanceID() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX))
     {
-        f32 lfDeltaRpm = mAverageDeltaRPM.GetAverage();
-        BrnSound::Debug::DebugComponent::mLogCombined << ((GetId() & 0x7F0) == 0x60 ? "[Eng]" : "[Exh]");
+        if ((GetId() & 0x7F0) == 0x60)                                                      // :767 / :773
+            BrnSound::Debug::DebugComponent::mLogCombined << "[Eng]";
+        else
+            BrnSound::Debug::DebugComponent::mLogCombined << "[Exh]";
         if (GetStateId() == 2 && GetStateBase()->GetInstanceID() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX)
             BrnSound::Debug::DebugComponent::mLogCombined << "[AI Inst] " << GetStateBase()->GetInstanceID() << " ";
         BrnSound::Debug::DebugComponent::mLogCombined
@@ -515,7 +521,7 @@ void HybridExhaustControl::UpdateMix(f32 lfDeltaTime)
               << "[gear]" << mpPhysicsControl->GetPhysicsData().mGear.GetCurrent()
               << "[vel]" << mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent()
               << "[throttle]" << mpEngineControl->GetAudioThrottle().GetCurrent()
-              << "[delta_rpm]" << lfDeltaRpm
+              << "[delta_rpm]" << mAverageDeltaRPM.GetAverage()
               << "[ginA]" << mFinalEngineVolume.AccelGinsu
               << "[ginD]" << mFinalEngineVolume.DecelGinsu
               << "[Loop]" << mFinalEngineVolume.Loop

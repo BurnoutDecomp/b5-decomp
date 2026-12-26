@@ -112,7 +112,11 @@ struct InputParameter
         : mName(), mf32Min(0.0f), mf32Max(0.0f), mf32Value(1.0f), mbHasChanged(false) {}
     explicit InputParameter(const ParameterSchema& arSchema)
         : mName(arSchema.mName), mf32Min(arSchema.mf32Minimum),
-          mf32Max(arSchema.mf32Maximum), mf32Value(1.0f), mbHasChanged(false) {}
+          mf32Max(arSchema.mf32Maximum), mf32Value(1.0f), mbHasChanged(false)
+    {
+        CGS_ASSERT_AT(arSchema.GetDirection() == E_PARAMETER_INPUT, "lSchema.GetDirection() == E_PARAMETER_INPUT",
+                      "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsVoice.h", 576);
+    }
 
     Name  GetName() const     { return mName; }
     // DWARF CgsVoice.h:535 (header-inline, no ARTIST copy): the value clamped to [Min, Max], two fsels in every
@@ -139,7 +143,7 @@ struct OutputParameter
 {
     OutputParameter() : mName(), mf32Value(0.0f), mf32OldValue(0.0f) {}
     explicit OutputParameter(const ParameterSchema& arSchema)
-        : mName(arSchema.mName), mf32Value(0.0f), mf32OldValue(0.0f) {}
+        : mName(arSchema.mName) {}    // ARTIST 0x826C0C38 stores the name only
 
     Name  GetName() const  { return mName; }
     f32   Get() const      { return mf32Value; }   // *(p+4)

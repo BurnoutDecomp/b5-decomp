@@ -45,7 +45,7 @@ namespace Wheels
 {
 
 static const rw::RGBA K_SURFACE_TYPE_DRAW_COLOUR(160, 255, 0, 255);   // DWARF BrnRoadNoise.cpp:40, ARTIST 0x82F2F770
-bool KB_SURFACE_TYPE_DRAW = false; // byte_82FFB8BD
+static bool KB_SURFACE_TYPE_DRAW = false; // byte_82FFB8BD
 
 // ---------------------------------------------------------------------------
 // RoadnoiseEffect::RoadnoiseEffect  @ 0x826E56C0   (DWARF BrnRoadNoise.h:189)

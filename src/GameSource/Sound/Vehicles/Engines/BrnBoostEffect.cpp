@@ -38,6 +38,15 @@ namespace Vehicles
 namespace Engines
 {
 
+// DWARF BrnBoostEffect.cpp:29 `const float32_t KF_BOOST_STREAM_FADE_OUT` (0.4); ARTIST 0x820AA510.
+static const f32 KF_BOOST_STREAM_FADE_OUT = 0.4f;
+
+// PROVISIONAL NAMES: ARTIST's constant block holds two more words here, 0.25 at 0x820AA514 and 20.0 at 0x820AA518, between
+// KF_BOOST_STREAM_FADE_OUT and BrnWheelControl.cpp's KAE_FLIPPED_WHEELS_LOOKUP (0x820AA51C). Nothing reads them and neither DWARF
+// nor the PS3 build has a constant of these values there. An unread word stays in the block only when the constant is external.
+extern const f32 KF_UNREAD_820AA514 = 0.25f;
+extern const f32 KF_UNREAD_820AA518 = 20.0f;
+
 s32 KI_DEBUG_SPEW_BOOST_INFO = 0; // dword_82FFB8A4; ARTIST bool-tag alias
 
 BoostEffect::BoostEffect()
@@ -326,8 +335,8 @@ void BoostEffect::UpdateBoostStream()
                 static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
                     static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)
                         ->GetEnvironment().GetStateManager(6));
-            // Fade-out 0.4f = 0x820AA510 (ARTIST 0x8269A464 loads it).
-            BrnSound::Logic::Streaming::StreamStopRequest lRequest(this, 0.4f);
+            // ARTIST 0x8269A464 loads 0x820AA510.
+            BrnSound::Logic::Streaming::StreamStopRequest lRequest(this, KF_BOOST_STREAM_FADE_OUT);
             CGS_ASSERT_AT(lpStreamingStateMan, "lpStreamingStateMan", CGS_ARTIST_FILE, 537);
             lpStreamingStateMan->PostStreamRequest(lRequest);
         }

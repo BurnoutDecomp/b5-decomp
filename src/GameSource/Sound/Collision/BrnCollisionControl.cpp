@@ -32,7 +32,7 @@ namespace Logic
 namespace Collision
 {
 
-s32 KI_DEBUG_RENDER_COLLISIONS = 0; // ARTIST 0x82FFB8E4
+static s32 KI_DEBUG_RENDER_COLLISIONS = 0; // ARTIST 0x82FFB8E4
 
 CollisionControl::CollisionControl()
     : BrnSound::Logic::BrnEffectControl()

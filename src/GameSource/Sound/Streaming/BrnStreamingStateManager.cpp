@@ -263,10 +263,9 @@ void StreamingStateManager::RemoveRequestsForUser(const StreamStopRequest& arReq
 {
     for (u32 luIndex = 0; luIndex < muPlayRequestCount; ++luIndex)
     {
-        StreamRequest& lrRequest = maPlayRequests[luIndex];
-        if (lrRequest.mu32UniqueId < arRequest.mu32UniqueId &&
-            lrRequest.mpAttachment == arRequest.mpAttachment)
-            lrRequest.mbDirty = true;
+        if (maPlayRequests[luIndex].mu32UniqueId < arRequest.mu32UniqueId &&
+            maPlayRequests[luIndex].mpAttachment == arRequest.mpAttachment)
+            maPlayRequests[luIndex].mbDirty = true;
     }
 }
 
@@ -313,7 +312,7 @@ void StreamingStateManager::ProcessStopRequests()
                         }
                     }
                     bool lbRequestPresent = false;                                          // :389
-                    for (u32 luRePostIndex = 0; luRePostIndex < luNumRePosts && !lbRequestPresent; ++luRePostIndex)   // :392
+                    for (u32 luRePostIndex = 0; !lbRequestPresent && luRePostIndex < luNumRePosts; ++luRePostIndex)   // :392
                     {
                         if (laRePostRequests[luRePostIndex].mpAttachment == lRequest.mpAttachment)
                             lbRequestPresent = true;                                        // :394

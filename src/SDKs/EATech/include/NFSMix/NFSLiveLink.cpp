@@ -268,15 +268,14 @@ void NFSLiveLink::UpdateChannelMonitoring()
         if (mfTime > 0.3f)
         {
             mfTime = 0.0f;
-            void* lpMemory = EA::GameTalk::Alloc(sizeof(EA::GameTalk::GameTalkMessage), "GameTalk::GameTalkMessage");
-            EA::GameTalk::GameTalkMessage* lpMessage = lpMemory
-                ? ::new (lpMemory) EA::GameTalk::GameTalkMessage("Tool.Nicotine") : 0;
+            EA::GameTalk::GameTalkMessage* lpMessage = new EA::GameTalk::GameTalkMessage("Tool.Nicotine");
             lpMessage->AddKeyContent("MonitorControl", 1, mMonitorOutput, sizeof(mMonitorOutput));
             EA::GameTalk::GameTalkManager::GetInstance();
             EA::GameTalk::GameTalkManager::SendMessage("Tool.Nicotine", lpMessage);
             delete lpMessage;
         }
-        if (miMonitorRecordSize > static_cast<int>(static_cast<unsigned int>(mMonitorOutput + 512 - mpMonitorWrite) & 0x3fffffffu))
+        if (miMonitorRecordSize > static_cast<int>(
+                (reinterpret_cast<uintptr_t>(mMonitorOutput + 512) - reinterpret_cast<uintptr_t>(mpMonitorWrite)) / sizeof(int)))
             mpMonitorWrite = mMonitorOutput;
         NFSMixMaster* lpMaster = g_pNFSMixMaster;
         const int liState = (miMonitorChannel >> 8) & 0xFF;
@@ -337,7 +336,8 @@ void NFSLiveLink::UpdateChannelMonitoring()
                 if (mbFirstMonitorRecord)
                 {
                     mbFirstMonitorRecord = false;
-                    miMonitorRecordSize = static_cast<int>(mpMonitorWrite - mMonitorOutput);
+                    miMonitorRecordSize = static_cast<int>(
+                        (reinterpret_cast<uintptr_t>(mpMonitorWrite) - reinterpret_cast<uintptr_t>(mMonitorOutput)) / sizeof(int));
                 }
             }
         }
@@ -369,7 +369,8 @@ void NFSLiveLink::UpdateActiveSnapshots(Nicotine::SnapshotMixer* apSnapshots, fl
     *mpSnapshotWrite++ = 0xffff;
     if (mpSnapshotWrite > lpLast) return;
     const int liChannels = apSnapshots->miNumChannels;
-    const int liBatch = liChannels > 16 ? 16 : liChannels;
+    int liBatch = liChannels;
+    if (liBatch > 16) liBatch = 16;
     for (int i = 0; i < liBatch && mpSnapshotWrite < lpLast; ++i)
     {
         Nicotine::SnapshotChannel* lpChannel = apSnapshots->GetChannel(miSnapshotChannel);
@@ -379,7 +380,8 @@ void NFSLiveLink::UpdateActiveSnapshots(Nicotine::SnapshotMixer* apSnapshots, fl
         miSnapshotChannel = (miSnapshotChannel + 1) % liChannels;
     }
     *mpSnapshotWrite++ = 0xffff;
-    mpMixer->DMixAssert(mpSnapshotWrite - mSnapshotOutput < 2048,
+    // ARTIST compares with the array plus 2048 words (0x82B467B8 addi r9,r30,0x301c), four times the 512 it holds.
+    mpMixer->DMixAssert(mpSnapshotWrite < mSnapshotOutput + 2048,
         "This buffer just stomped over memory. Increase KU_BUFFER_SIZE");
     EA::GameTalk::GameTalkMessage lMessage("Tool.Nicotine");
     lMessage.AddKeyContent("ActiveSnapshots", 1, mSnapshotOutput, sizeof(mSnapshotOutput));
@@ -399,12 +401,10 @@ void NFSLiveLink::DynMixReceiveGameTalkMessage(EA::GameTalk::GameTalkMessage* ap
 {
     using namespace EA::GameTalk;
     using rw::core::stdc::StringCompare;
-    NFSLiveLink* lpLink = g_pNFSLiveLink;
     if (!StringCompare(apMessage->GetKey(0), "Ping"))
     {
-        lpLink->mfLastPingTime = lpLink->mfTime;
-        void* lpMemory = Alloc(sizeof(GameTalkMessage), "GameTalk::GameTalkMessage");
-        GameTalkMessage* lpReply = lpMemory ? ::new (lpMemory) GameTalkMessage("Tool.Nicotine") : 0;
+        g_pNFSLiveLink->mfLastPingTime = g_pNFSLiveLink->mfTime;
+        GameTalkMessage* lpReply = new GameTalkMessage("Tool.Nicotine");
         lpReply->AddKeyContent("Ping", 0, "Nicotine.xenon",
                                rw::core::stdc::StringLength("Nicotine.xenon"));
         GameTalkManager::GetInstance();
@@ -413,25 +413,20 @@ void NFSLiveLink::DynMixReceiveGameTalkMessage(EA::GameTalk::GameTalkMessage* ap
     }
     else if (!StringCompare(apMessage->GetKey(0), "RefreshMap"))
     {
-        int liSnapshotSize = apMessage->GetSize(1);
-        const void* lpSnapshot = apMessage->GetContent(1);
-        int liMapSize = apMessage->GetSize(0);
-        const void* lpMap = apMessage->GetContent(0);
-        lpLink->RefreshMap(lpMap, liMapSize, lpSnapshot, liSnapshotSize);
+        g_pNFSLiveLink->RefreshMap(apMessage->GetContent(0), apMessage->GetSize(0),
+                                   apMessage->GetContent(1), apMessage->GetSize(1));
     }
     else
     {
-        int liSize = apMessage->GetSize(0);
-        const void* lpContent = apMessage->GetContent(0);
-        rw::core::stdc::MemCopy(lpLink->mInput, lpContent, liSize);
-        if (!StringCompare(apMessage->GetKey(0), "WriteMasterMagnitudes")) lpLink->CheckInputBuffer(1);
-        else if (!StringCompare(apMessage->GetKey(0), "WritePresetMagnitudes")) lpLink->CheckInputBuffer(2);
-        else if (!StringCompare(apMessage->GetKey(0), "MuteChannels")) lpLink->CheckInputBuffer(4);
-        else if (!StringCompare(apMessage->GetKey(0), "MonitorControl")) lpLink->CheckInputBuffer(5);
-        else if (!StringCompare(apMessage->GetKey(0), "WriteMixControlVolumes")) lpLink->CheckInputBuffer(3);
-        else if (!StringCompare(apMessage->GetKey(0), "WriteSnapshotData")) lpLink->ReadSnapshotData();
-        else if (!StringCompare(apMessage->GetKey(0), "SetSnapshots")) lpLink->ReadSnapshots();
-        else if (!StringCompare(apMessage->GetKey(0), "ActiveSnapshots")) lpLink->CheckInputBuffer(10);
-        else if (!StringCompare(apMessage->GetKey(0), "RecallSnapshot")) lpLink->CheckInputBuffer(11);
+        rw::core::stdc::MemCopy(g_pNFSLiveLink->mInput, apMessage->GetContent(0), apMessage->GetSize(0));
+        if (!StringCompare(apMessage->GetKey(0), "WriteMasterMagnitudes")) g_pNFSLiveLink->CheckInputBuffer(1);
+        else if (!StringCompare(apMessage->GetKey(0), "WritePresetMagnitudes")) g_pNFSLiveLink->CheckInputBuffer(2);
+        else if (!StringCompare(apMessage->GetKey(0), "MuteChannels")) g_pNFSLiveLink->CheckInputBuffer(4);
+        else if (!StringCompare(apMessage->GetKey(0), "MonitorControl")) g_pNFSLiveLink->CheckInputBuffer(5);
+        else if (!StringCompare(apMessage->GetKey(0), "WriteMixControlVolumes")) g_pNFSLiveLink->CheckInputBuffer(3);
+        else if (!StringCompare(apMessage->GetKey(0), "WriteSnapshotData")) g_pNFSLiveLink->ReadSnapshotData();
+        else if (!StringCompare(apMessage->GetKey(0), "SetSnapshots")) g_pNFSLiveLink->ReadSnapshots();
+        else if (!StringCompare(apMessage->GetKey(0), "ActiveSnapshots")) g_pNFSLiveLink->CheckInputBuffer(10);
+        else if (!StringCompare(apMessage->GetKey(0), "RecallSnapshot")) g_pNFSLiveLink->CheckInputBuffer(11);
     }
 }

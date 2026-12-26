@@ -41,7 +41,7 @@ namespace BrnSound
 {
 namespace Logic
 {
-bool KB_HUD_SPEW_MESSAGES = false; // ARTIST82FFB8D0, DecFIGS BrnHUDEffect.cpp:27
+static bool KB_HUD_SPEW_MESSAGES = false; // ARTIST82FFB8D0, DecFIGS BrnHUDEffect.cpp:27
 
 // The two startup-computed slipstream constants precede HUDEffect::sTypeInfo in ARTIST's table (0x82CD1FEC / 0x82CD1FF0, then
 // the descriptor's thunk 0x82CD1FF4), so they are defined ahead of it.
@@ -148,6 +148,9 @@ void HUDEffect::GameModeData::Reset()
 // =============================================================================
 // BrnSound::Logic::HUDEffect -- the enclosing effect leaf (grown surface).
 // =============================================================================
+
+// DWARF BrnHUDEffect.cpp:30 `const float32_t KF_RE_TRIGGER_TIME` (0.5); ARTIST 0x820AA538.
+static const f32 KF_RE_TRIGGER_TIME = 0.5f;
 
 // PROVISIONAL NAMES: no DWARF/PS3/SDK name found (GetSlipstreamAmount is X360-only); ARTIST
 // 0x82686BA8 loads both from one anchor (`addi r11,r11,-0x5ac0; lfs f0,-4(r11); lfs f13,0(r11)`),
@@ -264,7 +267,7 @@ bool HUDEffect::Attach()
     // Component type 3 and action 7 match no real event.
     mLastPlayedEvent.ConstructHudMessage(3, 7, 0, static_cast<CgsID>(0));   // :169
     mLastReceivedHudMessage = 0;
-    mfTimeSinceLastTrigger  = 0.5f;
+    mfTimeSinceLastTrigger  = KF_RE_TRIGGER_TIME;
 
     s32 liIndex;   // :173, shared by both loops
     for (liIndex = 0; liIndex < E_NUM_GAME_MODE_VOICES; ++liIndex)
@@ -394,11 +397,10 @@ void HUDEffect::UpdateSlipStreaming(f32 afDeltaTime)
 // ---------------------------------------------------------------------------
 namespace
 {
-    // DWARF BrnHUDEffect.cpp:30..39: KF_RE_TRIGGER_TIME is the one const (a literal: ARTIST
+    // DWARF BrnHUDEffect.cpp:30..39: KF_RE_TRIGGER_TIME is the one const (defined above, ARTIST
     // .rdata 0x82004A20); the stunt-rate thresholds, the tick spacing and the showtime boost
     // threshold are plain float32_t with internal linkage (ARTIST writable .data, in
     // declaration order, each loaded from memory).
-    const f32 KF_RE_TRIGGER_TIME         = 10.0f;   // cpp:30, flt_82004A20 -- the countdown window
     static f32 KF_STUNT_DELTA_FAST              = 3.5f;    // cpp:32, flt_82F2CE48
     static f32 KF_STUNT_DELTA_MEDIUM            = 1.5f;    // cpp:33, flt_82F2CE4C
     static f32 KF_STUNT_DELTA_SLOW              = 1.0f;    // cpp:34, flt_82F2CE50
@@ -560,7 +562,7 @@ void HUDEffect::UpdateShowtime(const Module::Io::RootInputBuffer::ScoringOutputI
 // finishes and the "time up" sting when the clock reaches zero.
 void HUDEffect::UpdateRoadRage(const Module::Io::RootInputBuffer::ScoringOutputInterface* lpScoringInterface)
 {
-    UpdateEventTimeRemaining(lpScoringInterface->mfModeTimeRemaining, KF_RE_TRIGGER_TIME,
+    UpdateEventTimeRemaining(lpScoringInterface->mfModeTimeRemaining, 10.0f /* 0x82004A20 */,
                              E_SPLICE_ROAD_RAGE_COUNT_DOWN, KU8_MIXER_OUTPUT_ROAD_RAGE);
 
     // The clock going UP is a takedown award; latch it and wait for the camera.
@@ -701,7 +703,7 @@ void HUDEffect::UpdateStuntRun(const Module::Io::RootInputBuffer::ScoringOutputI
     // mixer output. Tag 21 is the generic last-ten-seconds countdown bank and all three
     // timed lanes reuse it -- E_SPLICE_EVENT_COUNTDOWN (14) is a different cue and is NOT
     // what any of these pass. Do not "correct" this to 14.
-    UpdateEventTimeRemaining(lpScoringInterface->mfModeTimeRemaining, KF_RE_TRIGGER_TIME,
+    UpdateEventTimeRemaining(lpScoringInterface->mfModeTimeRemaining, 10.0f /* 0x82004A20 */,
                              E_SPLICE_ROAD_RAGE_COUNT_DOWN, KU8_MIXER_OUTPUT_STUNT);
 }
 
@@ -746,7 +748,7 @@ void HUDEffect::UpdateGameModeHud(const Module::SoundLogicModule* lpLogicModule)
         if (lpScoringInterface->mbTimerActive)
         {
             UpdateEventTimeRemaining(lpScoringInterface->mfCurrentTargetModeTime - lpScoringInterface->mfModeTimeElapsed,
-                                     KF_RE_TRIGGER_TIME,
+                                     10.0f /* 0x82004A20 */,
                                      E_SPLICE_ROAD_RAGE_COUNT_DOWN,
                                      KU8_MIXER_OUTPUT_ROAD_RAGE);
         }
@@ -844,13 +846,13 @@ bool HUDEffect::IsReTrigger(const BrnGui::GuiAudioEvent* lpAudioEvent) const
     bool lbResult = false;   // :355
     if (lpAudioEvent->GetComponentType() != 1)
     {
-        if (mfTimeSinceLastTrigger < 0.5f &&
+        if (mfTimeSinceLastTrigger < KF_RE_TRIGGER_TIME &&
             lpAudioEvent->GetComponentType() == mLastPlayedEvent.GetComponentType() &&
             lpAudioEvent->GetAction() == mLastPlayedEvent.GetAction() &&
             lpAudioEvent->GetAdditionalInformation() == mLastPlayedEvent.GetAdditionalInformation())
             lbResult = true;
     }
-    else if (mfTimeSinceLastTrigger < 0.5f && lpAudioEvent->GetHudMessageId() == mLastPlayedEvent.GetHudMessageId())
+    else if (mfTimeSinceLastTrigger < KF_RE_TRIGGER_TIME && lpAudioEvent->GetHudMessageId() == mLastPlayedEvent.GetHudMessageId())
     {
         lbResult = true;
     }

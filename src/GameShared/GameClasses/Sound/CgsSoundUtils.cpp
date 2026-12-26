@@ -34,7 +34,6 @@ namespace Utils
 {
 
 // flt_820AD47C -- the degenerate-span epsilon used by this ctor (1e-6f).
-static const f32 KF_MIN_INPUT_SPAN = 0.000001f;
 
 // gafArraySinTable (DWARF CgsSoundUtils.cpp:85, float32_t[513]) -- the image's .data table at
 // 0x82F2D920, read entry by entry with tools/re/x360rd.py and carried as that data: a quarter
@@ -260,12 +259,34 @@ f32 Graph::GetYValue(f32 lfInputXAxis) const
     return lfResult;
 }
 
+Slope::Slope(f32 lfMinInput, f32 lfMaxInput, f32 lfMinOutput, f32 lfMaxOutput)
+{
+    Initialize(lfMinInput, lfMaxInput, lfMinOutput, lfMaxOutput);
+}
+
 Slope::Slope(const SlopeParams& params)
 {
+    Initialize(params);
+}
+
+// DWARF CgsSoundUtils.cpp:586, lines :590..:596 (PS3 0x8256C4).
+void Slope::Initialize(f32 lfMinInput, f32 lfMaxInput, f32 lfMinOutput, f32 lfMaxOutput)
+{
+    SlopeParams params;
+    params.mfMinInput = lfMinInput;
+    params.mfMaxInput = lfMaxInput;
+    params.mfMinOutput = lfMinOutput;
+    params.mfMaxOutput = lfMaxOutput;
+    Initialize(params);
+}
+
+// DWARF CgsSoundUtils.cpp:601, lines :603..:606 (PS3 0x82567C); 1e-6 is ARTIST 0x820AD47C.
+void Slope::Initialize(const SlopeParams& params)
+{
     mParams = params;
-    if (std::fabs(mParams.mfMaxInput - mParams.mfMinInput) < KF_MIN_INPUT_SPAN)
+    if (rw::math::fpu::Abs(mParams.mfMaxInput - mParams.mfMinInput) < 0.000001f)
     {
-        mParams.mfMaxInput += KF_MIN_INPUT_SPAN;
+        mParams.mfMaxInput += 0.000001f;
     }
 }
 

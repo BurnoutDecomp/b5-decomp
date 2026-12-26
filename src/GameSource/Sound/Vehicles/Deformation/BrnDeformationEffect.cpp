@@ -32,7 +32,7 @@ namespace Vehicles
 namespace Deformation
 {
 // DecFIGS BrnDeformationEffect.cpp:31 / ARTIST82FFB8AC.
-s32 KI_DEBUG_SPEW_DEFORM_INFO = 0;
+static s32 KI_DEBUG_SPEW_DEFORM_INFO = 0;
 f32 KF_DEFORMATION_FADE_OUT_TIME = 1000.0f;        // 0x82F2CD58
 f32 KF_DEFORMATION_THRESHOLD_FOR_SKEW = 700.0f;    // 0x82F2CD5C
 

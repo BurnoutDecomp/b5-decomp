@@ -29,7 +29,7 @@ namespace Logic
 namespace Traffic
 {
 
-s32 KI_SPEW_TRAFFIC_PASS_CULLS = 0; // ARTIST dword_82FFB850
+static s32 KI_SPEW_TRAFFIC_PASS_CULLS = 0; // ARTIST dword_82FFB850
 
 // DWARF BrnTrafficControl.cpp:27..29 `VecFloat KF_..` (non-const, no `extern`: internal linkage) the CRT fills (ARTIST
 // 0x82C61E40..0x82C61EA0): 0.25 s to the passby apex, and a relative speed window of 40 mph

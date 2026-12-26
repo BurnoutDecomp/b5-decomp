@@ -52,6 +52,10 @@ namespace Explosion
 // DECLARATION-ONLY (see header FLAG) and are NOT fabricated as named fields and NOT
 // raw-offset-hacked here; only the base + VoiceWrapper construction is bodied.
 // ---------------------------------------------------------------------------
+// DWARF BrnExplosionEffect.cpp:26 / :27 (external); no ARTIST reader.
+u32 KI_SPEW_EXPLOSION_INFO = 0;   // 0x82FFB948
+u32 KI_DRAW_EXPLOSIONS = 0;       // 0x82FFB94C
+
 // ARTIST 0x82F2F99C: {0x80000, "ExplosionEffect", BrnEffectObject, CreateObject}, registered by
 // its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> ExplosionEffect::sTypeInfo(

@@ -35,11 +35,11 @@ static f32 KF_TIME_TROTTLE_OFF    = 0.15f;
 // linkage here: as a static the XDK sinks its load below the stores to the DataPoint (UpdateDamageBangs 91.2), while ARTIST's
 // load stays above them (0x826F3788).
 static CgsSound::Utils::MinMax K_BANG_DELAY(0.0f, 0.1f);
+f32 KF_TIME_BEFORE_VFX_FIRE = 0.45f;   // 0x82F2CD48
 // DWARF :42 / :43: the pops-VFX gap, initialised .data floats (0x82F2CD4C reads 0.15f, 0x82F2CD50 reads 0.025f); Attach builds the
 // square wave's down window from them.
 static f32 KF_TIME_BETWEEN_POPS_VFX_MAX = 0.15f;   // 0x82F2CD4C
 static f32 KF_TIME_BETWEEN_POPS_VFX_MIN = 0.025f;   // 0x82F2CD50
-f32 KF_TIME_BEFORE_VFX_FIRE = 0.45f;   // 0x82F2CD48
 // DWARF :46 / :47: plain `float32_t` file-scope variables (internal linkage); the pop intensity range UpdateParams hands to
 // RandomFloat (ARTIST loads them from memory: 0x82F2CD54 reads 1.0f, 0x82FFB8A8 reads 0.0f).
 static f32 KF_TIME_BETWEEN_POPS_VFX_INTENSITY_MAX = 1.0f;   // 0x82F2CD54

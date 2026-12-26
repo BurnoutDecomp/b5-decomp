@@ -31,6 +31,8 @@ namespace Logic
 namespace World
 {
 
+extern bool KB_DEBUG_WORLD_EMITTERS;   // BrnEmitterEffect.cpp
+
 // DWARF BrnEmitterStateManager.cpp:31 / :32: file-scope `const char8_t *` variables, printed without `extern` in the dump
 // (internal linkage). ARTIST .data 0x82F2CE24 / 0x82F2CE28 hold the pointers to "_Emitter" (0x820A9BC8) and
 // "sound\world\emitters.bundle" (0x820A9BAC); Prepare reloads them on each use.

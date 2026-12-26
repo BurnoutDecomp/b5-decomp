@@ -6,6 +6,8 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #include "GameShared/GameClasses/System/Resource/CgsBinaryFileResource.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemCpy
+#include "GameShared/GameClasses/Sound/CgsMemBase.h"
 #include <cstring>
 #define CGS_ARTIST_CGSHANDLE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsHandle.h"
 // The unity path ARTIST's asserts name (string 0x820B40D0).
@@ -142,39 +144,31 @@ void MixerControl::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
     }
 }
 
+// DWARF BrnMixerControl.cpp:193..:228, locals lMixMapResource :196, lMixMapResourceHandle :197, lSnapshotResourceHandle :215,
+// lpResource :216 and lpSnapshotData :218. ARTIST 0x826BB098.
 void MixerControl::RestartMixer()
 {
-    ResourceRegistrar& lrRegistrar = GetResourceRegistrar();
-    CgsResource::ResourceHandle* lpMapHandle =
-        lrRegistrar.GetResource(mpcNicotineBundle, mpcNicotineAsset);
-    CgsResource::ResourceHandle* lpSnapshotHandle =
-        lrRegistrar.GetResource(mpcNicotineBundle, mpcNicotineSnapshotAsset);
-    if (!lpMapHandle || !lpSnapshotHandle)
-        return;
+    CgsResource::ResourcePtr<CgsResource::BinaryFileResource> lMixMapResource;
+    CgsResource::ResourceHandle lMixMapResourceHandle = GetAsset(mpcNicotineBundle, mpcNicotineAsset);
+    lMixMapResource = lMixMapResourceHandle;
 
-    CgsResource::ResourcePtr<CgsResource::BinaryFileResource> lMap(*lpMapHandle);
-    CgsResource::ResourcePtr<CgsResource::BinaryFileResource> lSnapshots(*lpSnapshotHandle);
-    const u32 luMapSize = lMap->GetSize();
+    if (mpMixerData)                                                                        // :202
+        CgsSound::MemBase::GetAllocator()->Free(rw::Resource(mpMixerData));
 
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    CgsSound::Playback::Environment* lpPlaybackEnvironment =
-        &lpModule->GetPlaybackModule().GetEnvironment();
-    if (mpMixerData)
-        lpPlaybackEnvironment->Free(mpMixerData);
-    mpMixerData = static_cast<u8*>(
-        lpPlaybackEnvironment->Allocate(luMapSize, 16, "MixerMapData"));
-    if (!mpMixerData)
-        return;
-    std::memcpy(mpMixerData, lMap->GetData(), luMapSize);
+    mpMixerData = static_cast<u8*>(CgsSound::MemBase::GetAllocator()->Alloc(
+        lMixMapResource->GetDataSize(), "MixerMapData", 0, 16));                            // :207
+    CgsCore::MemCpy(mpMixerData, lMixMapResource->GetData(), lMixMapResource->GetDataSize());
 
-    Nicotine::IDynamicMixer& lrMixer = lpModule->GetEnvironment().GetDynamicMixer();
-    lrMixer.DestroyMap();
-    lrMixer.InitMap(reinterpret_cast<int*>(mpMixerData));
-    lrMixer.InitSnapshots(const_cast<void*>(lSnapshots->GetData()));
-    lrMixer.SetSnapshot(0, true);
-    lrMixer.ProcessMixMap(0.16f);
+    GetLogicModule()->GetEnvironment().GetDynamicMixer().DestroyMap();                      // :211
+    GetLogicModule()->GetEnvironment().GetDynamicMixer().InitMap(reinterpret_cast<int*>(mpMixerData));   // :212
 
+    CgsResource::ResourceHandle lSnapshotResourceHandle = GetAsset(mpcNicotineBundle, mpcNicotineSnapshotAsset);
+    const CgsResource::SmallResource* lpResource = lSnapshotResourceHandle.GetResource();
+    const CgsResource::BinaryFileResource* lpSnapshotData =
+        static_cast<const CgsResource::BinaryFileResource*>(lpResource->GetMemoryResource());
+    GetLogicModule()->GetEnvironment().GetDynamicMixer().InitSnapshots(const_cast<void*>(lpSnapshotData->GetData()));   // :221
+    GetLogicModule()->GetEnvironment().GetDynamicMixer().SetSnapshot(0, true);              // :224
+    GetLogicModule()->GetEnvironment().GetDynamicMixer().ProcessMixMap(0.16f /* 0x82097A3C */);   // :226
 }
 
 // ---------------------------------------------------------------------------

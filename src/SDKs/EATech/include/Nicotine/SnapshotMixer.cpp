@@ -202,18 +202,17 @@ SnapshotChannelData* SnapshotMixer::GetSnapshotChannel(int liSnapshotIdx, int li
 {
     const SnapshotChannelDesc* lpDescs = mpSnapshotHdr->maChannels;
     int liIndex = KI_CHANNEL_NOT_FOUND;
-    if (lpDescs == 0)
-        return 0;
-
-    for (int i = 0; liIndex == KI_CHANNEL_NOT_FOUND && i < miNumChannels; ++i)
+    if (lpDescs)
     {
-        if (lpDescs[i].mChannelId == liChannelId)
-            liIndex = i;
+        for (int i = 0; i < miNumChannels && liIndex == KI_CHANNEL_NOT_FOUND; ++i)
+        {
+            if (lpDescs[i].mChannelId == liChannelId)
+                liIndex = i;
+        }
+        if (liIndex != KI_CHANNEL_NOT_FOUND)
+            return &GetSnapshot(liSnapshotIdx)[liIndex];
     }
-
-    if (liIndex == KI_CHANNEL_NOT_FOUND)
-        return 0;
-    return &GetSnapshot(liSnapshotIdx)[liIndex];
+    return 0;
 }
 
 // ---------------------------------------------------------------------------

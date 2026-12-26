@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include "GameShared/GameClasses/Sound/Development/CgsUtils.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::Clamp (UpdateGainGraph, DWARF `using namespace rw::math::fpu`)
 
@@ -63,9 +64,15 @@ f32 KF_PANNING_TWIST = 0.0f;                   // flt_82FFB898
 f32 KF_PANNING_CENTRELEVEL = 1.0f;             // flt_82F2CCE0
 f32 KF_PANNING_MAINLEVEL = 1.0f;               // flt_82F2CCE4
 f32 KF_PANNING_LFELEVEL = 1.0f;                // flt_82F2CCE8
+f32 KF_Default_DistortionInputGain = 1.0f;     // 0x82F2CCEC (DWARF cpp:56..:60; no ARTIST reader of the five)
+f32 KF_Default_DistortionMakeUpGain = 1.0f;    // 0x82F2CCF0
+f32 KF_Default_DistortionOrder = 1.0f;         // 0x82F2CCF4
+f32 KF_Default_DistortionThreshold = 1.0f;     // 0x82F2CCF8
+f32 KF_Default_DistortionFiddle = 0.0f;        // 0x82FFB89C
 s32 KI_DEBUG_SPEW_AI_ENGINE_INFO = -1;          // dword_82F2CCFC
 f32 KF_DEBUG_SHUFFLE_PITCH = 1.0f;              // flt_82F2CD00
 f32 KF_HARDCODE_RPM = 0.0f;                     // flt_82FFB8A0
+f32 KF_GINSU_PITCH_CORRETION = 1.0f;            // flt_82F2CD10 (DWARF cpp:272; no ARTIST reader)
 
 // ARTIST reads the interned slot / factory names from their statics PlayerVoice::SK_PLAYER_SLOT_NAME
 // (0x830080A8) and GenericRwacFactory::SK_NAME (0x83008650) at every use; no file-scope copies.
@@ -87,17 +94,6 @@ static const CgsSound::Playback::Name K_PeakingGain("PeakingGain");             
 static const CgsSound::Playback::Name K_PeakingQ("PeakingQ");                       // 0x82FFBDD4
 
 // ---------------------------------------------------------------------------
-// FLT_EPSILON, the IsZero threshold the X360 build inlines for RwMathFPU::IsZero.
-static const f32 KF_FLT_EPSILON = 1.192092896e-7f;
-static const f32 KF_ZERO = 0.0f;
-static const f32 KF_ONE  = 1.0f;
-
-// RwMathFPU::IsZero -- |afValue| < FLT_EPSILON (matches the inlined +/-epsilon compare).
-static inline bool IsZero( f32 afValue )
-{
-    return !(afValue > KF_FLT_EPSILON) && !(afValue < -KF_FLT_EPSILON);
-}
-
 // ARTIST 0x82F2F5E8: {0x10000, "DualGinsuEffect", BrnEffectObject, CreateObject}, registered by
 // its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> DualGinsuEffect::sTypeInfo(
@@ -184,7 +180,7 @@ bool DualGinsuEffect::LoopOutputs::UpdateGainGraph( f32 lfInput,
 
     // Linear interpolation across the chosen segment.
     const f32 lfDeltaX = lGraph.mpaPoints[i + 1].mfXpos - lGraph.mpaPoints[i].mfXpos;
-    CGS_ASSERT_AT(!IsZero(lfDeltaX), "!RwMathFPU::IsZero( lfDeltaX )", BRN_DUALGINSUEFFECT_CPP_FILE, 1093);
+    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfDeltaX), "!RwMathFPU::IsZero( lfDeltaX )", BRN_DUALGINSUEFFECT_CPP_FILE, 1093);
 
     const f32 lfResult = (((lfInput - lGraph.mpaPoints[i].mfXpos) / lfDeltaX) *
                           (lGraph.mpaPoints[i + 1].mfYpos - lGraph.mpaPoints[i].mfYpos)) +
@@ -196,10 +192,10 @@ bool DualGinsuEffect::LoopOutputs::UpdateGainGraph( f32 lfInput,
     mafData[E_GAIN] = lfResult * mafData[E_GAIN];
 
     // Range-check the just-written output (indexed by the graph's output axis).
-    CGS_ASSERT_AT(mafData[lGraph.mi8YAxis] >= KF_ZERO && mafData[lGraph.mi8YAxis] <= KF_ONE,
+    CGS_ASSERT_AT(mafData[lGraph.mi8YAxis] >= 0.0f && mafData[lGraph.mi8YAxis] <= 1.0f,
         "Volume out of range?! You got your data right?!", BRN_DUALGINSUEFFECT_CPP_FILE, 1108);
 
-    return !IsZero(lfResult);
+    return !rw::math::fpu::IsZero(lfResult);
 }
 
 // DWARF BrnDualGinsuEffect.h:157 `void UpdatePitchGraph(float32_t, const Graph &)` (cpp:1124 `(float32_t lfInput, const
@@ -214,7 +210,7 @@ void DualGinsuEffect::LoopOutputs::UpdatePitchGraph(
     lfInput = rw::math::fpu::Clamp(lfInput, lGraph.mpaPoints[0].mfXpos, lGraph.mpaPoints[1].mfXpos);
 
     const f32 lfDeltaX = lGraph.mpaPoints[1].mfXpos - lGraph.mpaPoints[0].mfXpos;
-    CGS_ASSERT_AT(!IsZero(lfDeltaX), "!RwMathFPU::IsZero( lfDeltaX )", BRN_DUALGINSUEFFECT_CPP_FILE, 1135);
+    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfDeltaX), "!RwMathFPU::IsZero( lfDeltaX )", BRN_DUALGINSUEFFECT_CPP_FILE, 1135);
 
     const f32 lfResult = (((lfInput - lGraph.mpaPoints[0].mfXpos) / lfDeltaX) *
                           (lGraph.mpaPoints[1].mfYpos - lGraph.mpaPoints[0].mfYpos)) +
@@ -232,9 +228,9 @@ bool DualGinsuEffect::LoopOutputs::Update( f32 lfRpm, f32 lfAccelerator,
                                           const BrnSound::Vehicles::Engines::Partial& lPartial )
 {
     // Reset all three outputs to 1.0 (stfs flt_82001C98 at +0/+4/+8).
-    mafData[E_UNKNOWN] = KF_ONE;
-    mafData[E_GAIN]    = KF_ONE;
-    mafData[E_PITCH]   = KF_ONE;
+    mafData[E_UNKNOWN] = 1.0f;
+    mafData[E_GAIN]    = 1.0f;
+    mafData[E_PITCH]   = 1.0f;
 
     // The asserts and the calls read lPartial.mpaGraphs afresh each time (ARTIST reloads `lwz 4(r30)` before
     // every use: the assert texts name `lPartial.mpaGraphs[n]`), never through a hoisted local.

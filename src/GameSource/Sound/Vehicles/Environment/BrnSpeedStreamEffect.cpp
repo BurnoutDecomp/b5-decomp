@@ -38,6 +38,9 @@ namespace Environment
 // so the file owns them and ARTIST reaches both from one anchor register (0x8269BA54: lfs -4(r31), 0(r31)).
 static f32 KF_SPEED_STREAM_THRESHOLD_MPH = 105.0f;
 static f32 KF_SPEED_STREAM_CROSSFADE_WIDTH = 40.0f;
+// DWARF `const float32_t` (both 0.5); ARTIST 0x820AA530 / 0x820AA534.
+static const f32 KF_SPEED_STREAM_HIGH_TIME = 0.5f;
+static const f32 KF_BOOST_STREAM_HIGH_TIME = 0.5f;
 
 // SpeedStreamControl's members are defined in this file (DWARF BrnSoundUnity CU: UpdateParams at
 // BrnSpeedStreamEffect.cpp:147, UpdateDuckers at :234); the tree had split them into BrnSpeedStreamControl.cpp.
@@ -147,7 +150,7 @@ void SpeedStreamControl::UpdateParams(f32 afTimeStep)
     else
     {
         mfBoostHighTime += afTimeStep;
-        if (mfBoostHighTime > 0.5f)
+        if (mfBoostHighTime > KF_BOOST_STREAM_HIGH_TIME)
             lbBoostStreamOn = true;
     }
 
@@ -159,7 +162,7 @@ void SpeedStreamControl::UpdateParams(f32 afTimeStep)
     else
     {
         mfSpeedHighTime += afTimeStep;
-        if (mfSpeedHighTime > 0.5f)
+        if (mfSpeedHighTime > KF_SPEED_STREAM_HIGH_TIME)
             lbSpeedStreamOn = true;
     }
 

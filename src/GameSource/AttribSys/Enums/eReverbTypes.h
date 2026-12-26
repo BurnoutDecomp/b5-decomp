@@ -27,6 +27,7 @@ enum eReverbTypes
 };
 
 const int KI_NUM_ENUMS = 12;
+extern const char* gaNames[KI_NUM_ENUMS];
 
 } // namespace eReverbTypes
 } // namespace Enums

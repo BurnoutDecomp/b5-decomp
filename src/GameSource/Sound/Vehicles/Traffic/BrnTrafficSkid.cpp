@@ -56,7 +56,7 @@ static f32 KF_SKID_MAX_DRIFT            = 1023.0f;         // 0x82F2CC08
 static f32 KF_SKID_MAX_TIME             = 4.0f;            // 0x82F2CC0C
 static f32 KF_SKID_SMALL_PITCH          = 1.12060546875f;  // 0x82F2CC10
 static f32 KF_SKID_LARGE_PITCH          = 0.8408203125f;   // 0x82F2CC14
-bool KB_SKID_PRINT_INFO = false;                           // 0x82FFB84A
+static bool KB_SKID_PRINT_INFO = false;                           // 0x82FFB84A
 
 #define KAC_TRAFFIC_SKID_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Traffic/BrnTrafficSkid.cpp"

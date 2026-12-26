@@ -74,6 +74,11 @@ static VecFloat KF_BODYPART_MASS_THRESHOLD(10.0f);              // 0x83008340, f
 static VecFloat KF_MAX_IMPULSE(3.0f);                           // 0x82FFBF60, from 0x82004270
 static VecFloat KF_CULLAGAINSTPLAYING_IMPULSE(0.1f);            // 0x830082E0, from 0x820ABB14
 
+// KF_HINGING_VELOCITY_MIN_TOLERANCE (DWARF cpp:66) -- flt_82F2CEF0 = 6.0f; KF_HINGING_VELOCITY_DELTA_
+// TOLERANCE (cpp:67) -- flt_82F2CEF4 = 0.1f: a swinging part sounds when its hinge velocity
+// changed by more than the delta while one of the two velocities exceeds the minimum.
+static f32 KF_HINGING_VELOCITY_MIN_TOLERANCE = 6.0f;
+static f32 KF_HINGING_VELOCITY_DELTA_TOLERANCE = 0.1f;
 static f32 KF_FASTEST_COLLISION = 200.0f;   // 0x82F2CEF8
 static f32 KF_BIGGEST_THING_MASS = 1600.0f; // 0x82F2CEFC
 // ARTIST CRT 0x82C63230..48 computes this ONCE; editing either menu operand
@@ -411,7 +416,8 @@ bool CollisionStateManager::Prepare()
         {
             lbBanksLoaded = lbBanksLoaded && mCollisionSplicerBank[i].IsLoaded();   // :458
         }
-        if (!mScrapesCsisInterface.IsLoaded() ||
+        if (!mScrapesCsisInterface.IsCreated() ||                                   // :461
+            !mScrapesCsisInterface.IsLoaded() ||
             !mScrapesAemsBank.IsLoaded() ||
             !lbBanksLoaded)
             return false;
@@ -1509,13 +1515,6 @@ void CollisionStateManager::UpdateScrapes(const BrnSound::Logic::FrameInformatio
 // of the regular pipeline (UpdateResolver 0x826F940C..0x826F94B0). Before this none of it reached the
 // collision sound: the sound input carried only an opaque 4-byte copy of the deformation output.
 // =================================================================================================
-
-// KF_HINGING_VELOCITY_MIN_TOLERANCE (DWARF cpp:66) -- flt_82F2CEF0 = 6.0f; KF_HINGING_VELOCITY_DELTA_
-// TOLERANCE (cpp:67) -- flt_82F2CEF4 = 0.1f (.data, in declaration order ahead of KF_FASTEST_COLLISION
-// 0x82F2CEF8 and KF_BIGGEST_THING_MASS 0x82F2CEFC): a swinging part sounds when its hinge velocity
-// changed by more than the delta while one of the two velocities exceeds the minimum.
-static f32 KF_HINGING_VELOCITY_MIN_TOLERANCE = 6.0f;
-static f32 KF_HINGING_VELOCITY_DELTA_TOLERANCE = 0.1f;
 
 // ---------------------------------------------------------------------------
 // MapBodyPartEnumToMateral(EBodyParts)  @ 0x82688CF8  (DWARF cpp:3677, the console's spelling)

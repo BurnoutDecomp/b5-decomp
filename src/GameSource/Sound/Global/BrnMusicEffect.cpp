@@ -44,6 +44,10 @@ namespace Logic
 // ARTIST82FFB8D2 / 82F2CE60..78, DecFIGS BrnMusicEffect.cpp:21..39.
 // These are mutable shared menu cells, read when sending parameters or starting
 // a jump-filter transition. The rest frequency remains an original constant.
+// DWARF BrnMusicEffect.cpp:46 / :48 (0x820AA548 / 0x820AA550); :47 KF_MUSIC_PREVIEW_FADE_TIME (1.0, 0x820AA54C) has no known reader.
+const f32 KF_MUSIC_FADE_TIME = 2.0f;
+const f32 KF_JUNKYARD_AMBIENCE_FADE_TIME = 0.5f;
+const char* KPC_START_SCREEN_MUSIC = "Guns_And_Roses";   // DWARF :37 (external), 0x82F2CE5C; no ARTIST reader
 bool KB_MUSIC_MUTE = false;
 static f32 KF_MUSIC_HIGH_PASS_ORDER = 4.0f;
 static f32 KF_MUSIC_LOW_PASS_ORDER = 4.0f;
@@ -608,7 +612,7 @@ void MusicEffect::UpdateSongs()
         if (!mEaTraxData.mRemainingSongs.IsBitSet(mEaTraxData.miSongIndex) ||
             !lpAvailableSongs->IsBitSet(mEaTraxData.miSongIndex))
         {
-            mEATraxStream.FadeOut(2.0f);
+            mEATraxStream.FadeOut(KF_MUSIC_FADE_TIME);
         }
     }
     mEaTraxData.mRemainingSongs.UnSetBit(mEaTraxData.miSongIndex);
@@ -785,7 +789,7 @@ void MusicEffect::UpdateParams(f32 lf32TimeStep)
     case E_MUSIC_TYPE_NONE:
         if (mMusicType.GetPrevious() == E_MUSIC_TYPE_EA_TRAX || mMusicType.GetPrevious() == E_MUSIC_TYPE_EA_TRAX_FREEBURN)
         {
-            mEATraxStream.FadeToPause(2.0f);
+            mEATraxStream.FadeToPause(KF_MUSIC_FADE_TIME);
         }
         break;
 
@@ -807,7 +811,7 @@ void MusicEffect::UpdateParams(f32 lf32TimeStep)
                                                                                : &mEaTraxData.mAvailableInEventSongs;
                 if (!lpAvailableSongs->IsBitSet(mEaTraxData.miSongIndex))
                 {
-                    mEATraxStream.FadeOut(2.0f);
+                    mEATraxStream.FadeOut(KF_MUSIC_FADE_TIME);
                 }
                 if (mMusicType.GetPrevious() == E_MUSIC_TYPE_PICTURE_PARADISE)
                 {
@@ -1212,7 +1216,7 @@ void MusicEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
         case E_JUNKYARD_AMBIENCE_NONE:
             if (mJunkyardStream.IsPlaying())
             {
-                mJunkyardStream.FadeOut(0.5f);
+                mJunkyardStream.FadeOut(KF_JUNKYARD_AMBIENCE_FADE_TIME);
             }
             break;
 

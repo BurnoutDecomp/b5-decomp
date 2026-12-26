@@ -63,7 +63,7 @@ public:
     // Inlined into Module::AddRegistry (0x826C7C84 loads mpRegistry and merges, with no null assert).
     void AddRegistry(Registry& lRegistry) { *mpRegistry += lRegistry; }
     CsisCommandQueue& GetCommandQueue() { return mCommandQueue; }
-    GenericRwacFactory& GetRwacFactory() const { return *mhRwacFactory.GetObject(); }
+    Handle<GenericRwacFactory> GetRwacFactory() const { return mhRwacFactory; }
 
 protected:
     virtual bool DoCreateVoice(const VoiceSpec& akrSpec,

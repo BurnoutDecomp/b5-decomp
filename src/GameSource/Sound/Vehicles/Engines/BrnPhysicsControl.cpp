@@ -48,8 +48,6 @@ namespace Engines
 {
 
 // ARTIST/DecFIGS debug storage shared with Sound DebugComponent::OnActivate.
-s32 KI_MONITOR_MAX_RPM = 0;       // dword_82FFB864, registered through bool tag
-f32 gfMaxRpmMonitor = 0.0f;       // flt_82FFB868, no X360 writer
 s32 KI_DEBUG_ROLL_INFO = 0;       // dword_82FFB858
 s32 KI_DEBUG_ROLL_INFO_VERBOSE = 0; // dword_82FFB85C
 s32 KI_DEBUG_CRASH_STREAMS = 0;   // dword_82FFB860
@@ -57,6 +55,9 @@ s32 KI_DEBUG_CRASH_STREAMS = 0;   // dword_82FFB860
 // DWARF BrnPhysicsControl.cpp:38 / :39 / :45 (external): the drift value moves by at most these steps a frame.
 f32 KF_MAX_DELTA_DOWN_ON_DRIFT = 0.01f;      // flt_82F2CC18
 f32 KF_MAX_DELTA_UP_ON_DRIFT = 0.04f;        // flt_82F2CC1C
+f32 KF_MAX_RPM = 6500.0f;                    // DWARF :41, flt_82F2CC20 (no reader)
+s32 KI_MONITOR_MAX_RPM = 0;                  // DWARF :42, dword_82FFB864, registered through bool tag
+f32 gfMaxRpmMonitor = 0.0f;                  // DWARF :44, flt_82FFB868, no X360 writer
 f32 KF_ENGINE_REVING_RESUME_TIME = 500.0f;   // flt_82F2CC24
 
 // =============================================================================

@@ -9,6 +9,8 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsSubmixVoice.h" // K_DefaultSendName
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsState.h"
+#include "GameSource/AttribSys/Enums/PresentationAction.h"
+#include "GameSource/AttribSys/Enums/PresentationOutput.h"
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"
 #include "GameSource/Sound/Global/BrnGlobalStateManager.h"
 #include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"        // MusicVoiceSpec send names (UpdateVoiceParams)
@@ -38,30 +40,6 @@
 //   `vector deleting destructor'`adjustor{4}'   @ 0x826E7728  (compiler-synthesised)
 // =============================================================================
 
-// The enum name tables (DWARF `extern const char *[] gaNames`), stripped of their symbols: ARTIST 0x82F2CFC0 and 0x82F2CFF8.
-namespace AttribSys
-{
-namespace Enums
-{
-namespace PresentationAction
-{
-const char* gaNames[KI_NUM_ENUMS] =
-{
-    "OnEnter", "OnExit", "OnFocus", "OnLoseFocus", "OnAccept", "OnCancel", "OnTick",
-    "OnChange", "OnUp", "OnDown", "OnLeft", "OnLeftSweep", "OnRight", "OnRightSweep"
-};
-}
-namespace PresentationOutput
-{
-const char* gaNames[10] =
-{
-    "Pitch", "Azimuth", "Cutoff", "VolumeMenu", "VolumeMenu2", "VolumeMenu3",
-    "VolumeInGame", "VolumeInGame2", "VolumeInGame3", "VolumeStream"
-};
-}
-}
-}
-
 namespace BrnSound
 {
 namespace Logic
@@ -69,7 +47,7 @@ namespace Logic
 // DecFIGS BrnPresentationEffect.cpp:22, no `extern` (internal linkage); the value is 1.25f at 0x820AA55C, which
 // UpdateParams loads through its own address (ARTIST 0x826D299C `lfs f13,-0x5aa4(r29)`).
 const f32 KF_TICK_SUSTAIN_TIME = 1.25f;
-bool KB_SPEW_PRESENTATION_MESSAGES = false; // ARTIST82FFB8D3, DecFIGS :23
+static bool KB_SPEW_PRESENTATION_MESSAGES = false; // ARTIST82FFB8D3, DecFIGS :23
 
 // ---------------------------------------------------------------------------
 // PresentationEffect::PresentationEffect()  @ 0x826E7628  (MINIMAL -- see FLAGs)
