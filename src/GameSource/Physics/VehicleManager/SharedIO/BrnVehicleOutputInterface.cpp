@@ -188,25 +188,6 @@ namespace Vehicle
         mWheelFFSpring.Construct();                 // +0x874 / +0x878
     }
 
-    // ---------------------------------------------------------------------------------------
-    // VehicleOutputRequestInterface::Append (DWARF :201)             NEW 2026-08-09 (conductor)
-    //
-    // X360-attested INLINE in PhysicsModule::Update @0x825B0640 (0x825B2480..0x825B24C0):
-    // merge the source interface's request queues onto this one, five appends in the
-    // console's order. mChangeRigidBodyInertiaQueue is deliberately NOT appended --
-    // Update drains that queue into the SIM input buffer through
-    // BridgeVehicleManagerToSimulation_PostPhysics @0x825ADF60 instead; appending it here
-    // too would double-apply every inertia change.
-    // ---------------------------------------------------------------------------------------
-    void VehicleOutputRequestInterface::Append(const VehicleOutputRequestInterface* lpSource)
-    {
-        mRequiredRigidBodiesQueue.Append(lpSource->mRequiredRigidBodiesQueue);   // @0x825A3898
-        mRemoveRigidBodyQueue.Append(lpSource->mRemoveRigidBodyQueue);           // @0x825A3988
-        mRequestFineLineQueue.Append(lpSource->mRequestFineLineQueue);           // @0x825AC068 (<13440,16>)
-        mAddJointQueue.Append(lpSource->mAddJointQueue);                         // @0x825A3A68
-        mRemoveJointQueue.Append(lpSource->mRemoveJointQueue);                   // @0x825A3B58
-    }
-
     // CrashingRaceCarInterface::Clear -- DWARF BrnVehicleOutputInterface.h:399 declares it; the X360 emits
     // no out-of-line symbol (its callers -- PostWorldInputBuffer::Construct @0x823769A8 among them --
     // inline the 8-byte zero store). The eight flags are the whole object.

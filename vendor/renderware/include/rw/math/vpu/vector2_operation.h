@@ -27,6 +27,7 @@
 #include "rw/math/vpu/types.h"    // rw::math::vpu::Vector2
 #include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic_operation.h"
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"
+#include "SDKs/EATech/include/rw/math/vpu/mask2.h"
 
 
 namespace rw
@@ -111,6 +112,8 @@ namespace vpu
     // DrawAISectionEdge's call list): the same scalar path. ARTIST DrawAISectionEdge 0x8277F590..0x8277F5DC.
     inline Vector2 operator * (float s, Vector2::InParam v) { return Vector2(__vmulfp(v.mV, RW_MATH_VPU_CreateVectorFromScalar_R(s))); }
     inline Vector2& operator *= (Vector2& v, VecFloat::InParam s) { v.mV = __vmulfp(v.mV, s.mV); return v; }
+    // DecFIGS vector2_operation_inline.h:677: lane by lane (ARTIST VehiclePhysics::HandleWheelPairFriction 0x825FBB4C).
+    inline Vector2& operator *= (Vector2& v, Vector2::InParam b) { v.mV = __vmulfp(v.mV, b.mV); return v; }
 
     // DecFIGS vector2_operation_inline.h:299 `Vector2 Min(Vector2, Vector2)` and :306 `Vector2 Max(Vector2, Vector2)`:
     // one vminfp / vmaxfp over the whole register (the SDK declares both always_inline, as every vpu operation here).
@@ -346,6 +349,11 @@ namespace vpu
     // forms. ARTIST PVSModule::Update 0x822EE478 / 0x822EE47C (vmulfp128, then vsel128 against the zero register).
     __forceinline Vector2 GetVector2_Zero() { return Vector2(__vspltisw(0)); }
     __forceinline Vector2 Select(MaskScalar::InParam mask, Vector2::InParam trueValue, Vector2::InParam falseValue)
+    {
+        return Vector2(__vsel(falseValue.mV, trueValue.mV, mask.mV));
+    }
+    // DecFIGS vector2_operation_inline.h:768: the lane-by-lane form. ARTIST VehiclePhysics::HandleWheelPairFriction 0x825FBA2C.
+    __forceinline Vector2 Select(Mask2::InParam mask, Vector2::InParam trueValue, Vector2::InParam falseValue)
     {
         return Vector2(__vsel(falseValue.mV, trueValue.mV, mask.mV));
     }

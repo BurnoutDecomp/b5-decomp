@@ -1,7 +1,7 @@
 // ============================================================================
 // GameSource/Physics/VehicleManager/BrnVehicleManager_ConductorLeaves.cpp
 //
-// Two small per-frame leaves of the real
+// A small per-frame leaf of the real
 // PhysicsModule::Update @0x825B0640, bodied off the X360 image (home
 // BrnVehicleManager.cpp is still unmounted -- the established slice pattern;
 // fold back when the home mounts).
@@ -13,15 +13,6 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-    // DWARF :264. X360-attested INLINE in PhysicsModule::Update @0x825B08A8..0x825B08E4:
-    // four lvx/stvx pairs, the input buffer's camera block (+0/+16/+32/+48) into
-    // mCameraMatrix (VehicleManager console +172240). A whole-object Matrix44Affine
-    // assignment is those exact four stores.
-    void VehicleManager::UpdateCameraMatrix(const Matrix44Affine* lpCameraMatrix)
-    {
-        mCameraMatrix = *lpCameraMatrix;
-    }
-
     // DWARF :375, X360 @0x8284CB38. EMPTY AS SHIPPED -- the retail body is a single
     // `blr` (image word 0x4E800020 at 0x8284CB38, read 2026-08-09), ICF-folded with
     // BaseCollisionGenerator::Destruct; the Update call site's `bl` therefore appears to

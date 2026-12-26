@@ -420,7 +420,7 @@ namespace Vehicle
             CgsModule::IOBufferStack* lpInputBufferStack,
             CgsModule::IOBufferStack* lpOutputBufferStack,
             BrnUpdateSet lUpdateSet,
-            CgsSystem::Time& lrCurrentTime,
+            CgsSystem::Time lCurrentTime,
             f32 lfSimTimerTimeStep,
             f32 lfGameTimerTimeStep,
             const VehicleInputInterface* lpInputInterface,
@@ -798,7 +798,7 @@ namespace Vehicle
         // (references/DecFIGS/dwarfdump/.../BrnVehicleManager.h) and corroborated by the PS3
         // out-of-line mangles.
         // EVERY ONE OF THEM IS A REAL BODY IN A MOUNTED TU -- re-measured 2026-09-11, one
-        // definition each: CheckState in BrnVehicleManager_CrashState.cpp; UpdateCameraMatrix and
+        // definition each: CheckState in BrnVehicleManager_CrashState.cpp;
         // ProcessWheelContacts in BrnVehicleManager_ConductorLeaves.cpp; ReadUpdatedBodies in
         // BrnVehicleManager_ReadUpdatedBodies.cpp; the two slow-mo accessors inline below.
         // This block used to end "the rest are LOUD one-shot gates in a conductor-gates TU --
@@ -814,7 +814,8 @@ namespace Vehicle
 
         // DWARF :264. Latch this frame's camera matrix (Update copies the input buffer's
         // camera block here; the per-car force model reads it for camera-relative effects).
-        void UpdateCameraMatrix(const Matrix44Affine* lpCameraMatrix);
+        // ARTIST expands it in PhysicsModule::Update (0x825B08AC..0x825B08E4) and holds no copy.
+        void UpdateCameraMatrix(const Matrix44Affine* lpCameraMatrix) { mCameraMatrix = *lpCameraMatrix; }
 
         // DWARF :656 / :660 (both non-const there; kept verbatim). The super-slow-motion
         // inhibit latch (Update's crashed-car slow-mo block reads it, then resets it).

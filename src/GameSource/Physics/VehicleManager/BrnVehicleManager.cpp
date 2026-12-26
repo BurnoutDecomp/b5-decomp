@@ -4542,7 +4542,7 @@ namespace Vehicle
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                // CGS_ASSERT
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventLineTestNearest.h" // InEventLineTestNearest (GenerateAboveGroundLineTests)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                  // CgsModule::VariableEventQueue<1536,16> (the GameEventQueue)
-#include "GameShared/GameClasses/System/Timer/CgsTime.h"                          // CgsSystem::Time (mCurrentTime = lrCurrentTime)
+#include "GameShared/GameClasses/System/Timer/CgsTime.h"                          // CgsSystem::Time (mCurrentTime = lCurrentTime)
 #include "SharedClasses/BrnSharedConstants.h"                                     // BrnUpdateSet
 #include "rw/math/vpu/vector3_operation.h"                                        // vpu::{Magnitude, Normalize, Dot, Abs, Add, Mult}
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/B5PhysicsHandlingDebugComponent.h" // BrnPhysics::Vehicle::DebugComponent (per-car tick)
@@ -4861,7 +4861,7 @@ namespace Vehicle
         CgsModule::IOBufferStack* lpInputBufferStack,
         CgsModule::IOBufferStack* lpOutputBufferStack,
         BrnUpdateSet lUpdateSet,
-        CgsSystem::Time& lrCurrentTime,
+        CgsSystem::Time lCurrentTime,
         f32 lfSimTimerTimeStep,
         f32 lfGameTimerTimeStep,
         const VehicleInputInterface* lpInputInterface,
@@ -4891,7 +4891,7 @@ namespace Vehicle
             ReadSurfaceProperties(BrnWorld::K_SURFACE_LIST_KEY);             // ld qword_82FB7F10
         }
 
-        mCurrentTime = lrCurrentTime;   // stw +0 / stfs +4 at this+172364 (Time == {s32,f32})
+        mCurrentTime = lCurrentTime;   // stw +0 / stfs +4 at this+172364 (Time == {s32,f32})
 
         // Online-mode retune (asm 0x82645174..0x82645220). All five stores + both branch
         // constant sets verified against the image (0.4/0.6 online, 0.2/0.4 offline,

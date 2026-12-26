@@ -8,6 +8,17 @@
 
 namespace CgsNumeric
 {
+    // DWARF :274. Two vectors become component registers whose first two lanes hold vector 0 and vector 1. ARTIST
+    // VehiclePhysics::HandleWheelPairFriction 0x825FB458 expands it three times and holds no copy.
+    __forceinline void Convert2SOAVectorsTo3AOSVectors(
+        rw::math::vpu::VectorIntrinsicInParam lInput0, rw::math::vpu::VectorIntrinsicInParam lInput1,
+        rw::math::vpu::VectorIntrinsic& lOutputX, rw::math::vpu::VectorIntrinsic& lOutputY, rw::math::vpu::VectorIntrinsic& lOutputZ)
+    {
+        lOutputX = rw::math::vpl::VecMergeHigh_Word(lInput0, lInput1);
+        lOutputY = rw::math::vpl::VecRotateLeftWithMaskedInsertionImm<8, 1>(lInput1, lInput0);
+        lOutputZ = rw::math::vpl::VecMergeLow_Word(lInput0, lInput1);
+    }
+
     // DWARF :134. Four sets of (X, Y, Z) component registers become four vectors each; lane i of every component goes to vector i.
     // __forceinline: ARTIST expands it at every use (0x8283D83C, 0x8283FB10) and holds no copy of its own; PS3 expands it too.
     __forceinline void Convert4SOAVectors3To4AOSVector3s(

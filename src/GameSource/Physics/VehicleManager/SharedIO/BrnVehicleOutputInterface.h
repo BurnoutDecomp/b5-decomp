@@ -654,7 +654,16 @@ namespace Vehicle
             mAddJointQueue.Construct();
             mRemoveJointQueue.Construct();
         }
-        void Append(const VehicleOutputRequestInterface* lpSource);
+        // DWARF :201. ARTIST has no copy: PhysicsModule::Update expands the five appends (0x825B2470..0x825B24C0). The inertia queue is
+        // left out.
+        void Append(const VehicleOutputRequestInterface* lpOtherInterface)
+        {
+            mRequiredRigidBodiesQueue.Append(lpOtherInterface->mRequiredRigidBodiesQueue);   // 0x825A3898
+            mRemoveRigidBodyQueue.Append(lpOtherInterface->mRemoveRigidBodyQueue);           // 0x825A3988
+            mRequestFineLineQueue.Append(lpOtherInterface->mRequestFineLineQueue);           // 0x825AC068
+            mAddJointQueue.Append(lpOtherInterface->mAddJointQueue);                         // 0x825A3A68
+            mRemoveJointQueue.Append(lpOtherInterface->mRemoveJointQueue);                   // 0x825A3B58
+        }
 
         // DWARF :207. ARTIST has no out-of-line copy: VehicleManagerOutputBuffer::Destruct inlines it
         // (0x825ED06C..0x825ED0AC): the first queue's length store, the fine-line queue's out-of-line Clear,

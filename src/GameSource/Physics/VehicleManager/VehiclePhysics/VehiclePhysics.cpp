@@ -10,6 +10,8 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/B5PhysicsHandlingDebugComponent.h"  // DebugComponent::RecordDownForce (UpdateDownForce's tail)
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KVF_MPS_TO_MPH (SetCrashing)
 #include "GameShared/GameClasses/Numeric/CgsRandom.h" // CgsNumeric::Random (the shared LCG ring)
+#include "GameShared/GameClasses/Numeric/CgsInverseSquareRoot.h"   // CgsNumeric::NewtonRaphsonInvSqrt (HandleWheelPairFriction)
+#include "GameShared/GameClasses/Numeric/CgsSOAMath.h"   // CgsNumeric::Convert2SOAVectorsTo3AOSVectors
 #include "GameShared/GameClasses/Numeric/CgsReciprocal.h"   // CgsNumeric::NewtonRaphsonReciprocal (UpdateSuspensionSprings)
 #include "SDKs/EATech/include/rw/math/vpl/detail/xenon/vec_operation_inline.h"   // rw::math::vpl register layer (UpdateSuspensionSprings)
 #include "GameShared/GameClasses/Core/CgsAssert.h"    // CGS_ASSERT (UpdateDownForce's attribsys guard)
@@ -314,438 +316,300 @@ namespace Vehicle
         }
     }
 
-    // ===========================================================================================
-    //  @0x825FB458  BrnPhysics::Vehicle::VehiclePhysics::HandleWheelPairFriction  (1141 instrs)
-    // ===========================================================================================
-    // THE TYRE FORCES -- the function that turns wheel rotation into force against the road.
-    // Deferred for twenty-two waves as "FIDELITY: BLOCKED", on two stated grounds: (1) the X360
-    // export is a DEGENERATE VMX128 routine ("local variable allocation has failed", args render as
-    // a1..a19, the vector registers are invisible in the pseudocode), and (2) VMX lane order is not
-    // SSE lane order, so the BPR twin's shuffles could not be transcribed. Both grounds are now
-    // DISCHARGED, from the image:
-    //
-    //   * The pseudocode is degenerate; the ASSEMBLY is not. All 1141 instructions were read.
-    //   * The BPR twin `RoadVehiclePhysics::UpdateWheels @0xBA1420 -> sub_B9BD60` matches this
-    //     function STEP FOR STEP -- every rsqrt+Newton, every cross product, the friction cone, the
-    //     grip-curve evaluation, the write-back, the r x F torque. It is used ONLY as an algorithm
-    //     oracle and a second witness: BPR is the diverged sibling RoadVehiclePhysics and NOT ONE
-    //     of its offsets is used here. Every offset below is read out of THIS function's own X360
-    //     asm and named against the committed DWARF members.
-    //   * The lane question is answered, not assumed, and then made moot. Answered: stage 1 packs
-    //     the pair with `vmrghw <A>,<B>` (lane0 = wheel A, lane1 = wheel B) everywhere; stage 2
-    //     re-packs to {A-long, A-lat, B-long, B-lat} for the four grip-curve evaluations (the
-    //     `vrlimi128 ..,3,2` / `..,0xC,2` pair on the two curves' vmrghw/vmrglw, and the slip
-    //     vector `vmrghw v6, longSlip, -latSpeed` matches that packing exactly); stage 3 un-packs
-    //     with `vpermwi128 ..,0x27` = {longA,longB} and `..,0x72` = {latA,latB}; the write-back
-    //     splats lane 0 for A and lane 1 for B. BPR's `_mm_shuffle_epi32(v85,216)` and `(v85,141)`
-    //     are the SAME two permutations, an independent witness on the one thing that mattered.
-    //     Made moot: both lanes run the IDENTICAL computation on per-wheel data with no cross-lane
-    //     term, so this is written per wheel and the lane order stops being load-bearing. Nothing
-    //     here is a transcribed shuffle.
-    //
-    // ARGUMENT REGISTERS (settled by semantics, not by convention): the vector arguments start at
-    // v1, not v2. `vspltw v7,v1,0 / v6,v1,1 / v5,v1,2` pulls x/y/z out of v1 for the cross product,
-    // so v1 is the Vector3 roll direction; and the two adhesive-limit multiplies are
-    // `vmulfp128 v0,v0(A.adhesiveLimit),v126` and `vmulfp128 v13,v13(B.adhesiveLimit),v125`, so
-    // v126 <- v4 is lvfSurfaceGripA and v125 <- v5 is lvfSurfaceGripB, in DWARF order. That fixes
-    // v2 = lvfDownForce and v3 = lvfTimeStep, and it agrees with UpdateWheels' own note that
-    // HandleWheelFrictionCrashing takes dt in v1. r4/r5 = the wheel indices, r6 =
-    // lbMostWheelsHaveTraction, r7 = lbUnusedFalse.
-    //
-    // OFFSETS (this function's asm; `mulli r11,r25,0xE0` + `addi r31,r27,0x130` = maWheels @+0x130,
-    // stride 0xE0): wheel +0x00 RoadContact.mPosition, +0x10 .mNormal, +0x2A .mbIsCloseToGround,
-    // +0x30 mIntegrationVariables, +0x40 mSlipVariables, +0x50 mForceVariables, +0x60
-    // mSuspensionAndInertiaVariables, +0x70 mSpeedAndMassOnWheelVariables, +0x90
-    // mStreamedPositionPlusTwistAmount, +0xB0 mWheelLongDirection, +0xC0 mWheelLatDirection,
-    // +0xD0 mpTireAttribs, +0xD5 mbBrokenAdhesiveLimit, +0xD6 mbHasTraction, +0xD7 mu8State.
-    // this+0x710 mbCrashing, this+0x720 mpAttribs, this+0x1352 mu8DriftState, this+0xFD0
-    // mvfWheelFrictionLinearMultiplier, this+0x10 mTransform (rows +0x10/+0x20/+0x30, pos +0x40),
-    // this+0x50 mLinearVelocity, this+0x60 mAngularVelocity, attribs+0x270
-    // mBodyRollAttribs.mvWheelLongForceHeightOffset_WheelLatForceHeightOffset.
-    //
-    // TWO CORRECTIONS to the skeleton this replaces, both from the asm:
-    //   * the linear residual accumulates into **mTotalLinearForce (this+0xF0)**, not "+0x240";
-    //   * the drift/normal grip-curve selector at this+0x1352 is **mu8DriftState**, a member this
-    //     tree already owned (BPR reads the same flag at its own `*(a1+4768)`).
-    //
-    // CONSTANTS -- every one that enters a FORCE is homed, and none is guessed:
-    //   * unk_82FB9160 = KF_GRAVITY 9.81000042 (BrnVehicleConstants.h; the .bss splat of
-    //     flt_8208F83C, image-read by an earlier wave, and the SAME slot UpdateSuspensionSprings
-    //     uses for the spring stiffness -- so the load term here is literally m*g*cos(slope)).
-    //   * unk_8327F240 = the shared {FALSE, TRUE} vsel mask pair (Wheel.cpp) -- a boolean select,
-    //     no value needed. unk_82FB8100 / unk_82FB80D0 are the lane-0 / lane-1 clear masks, and
-    //     unk_82CDA3F0 / unk_82CDADC0 are the "gather lane 0 / lane 1" permute controls: all four
-    //     are pure data routing that disappears in the per-wheel form.
-    //   * unk_82FBA1E0 <- flt_82013A78 (0.85, already homed) is INITIALISED here behind
-    //     `dword_82FBA1F0` bit 0 and then never read by this function -- the old skeleton's
-    //     "~0.85 linear-force cap" is a lazy cache for some OTHER consumer, and applying it here
-    //     would have been a fabricated clamp. Not emitted.
-    // * THE ONE GATE: unk_82FB9BF0 / unk_82FB9150 / unk_82FB83F0 are .bss slots referenced by
-    //     NO other function in the 30,084-entry X360 export set, so their static-init writers are
-    //     not recoverable here. They feed EXACTLY ONE store -- mSlipVariables.z, which
-    //     UpdateRaceCarState copies to WheelLite::mfSkidFactor. That is a REPORTED value (skid FX
-    //     and audio), not a force: no torque, no linear force and no wheel speed depends on it.
-    //     The shape is known and written out below; the lane is left untouched rather than emitted
-    //     with three unknown numbers. This is the only thing in this function that is gated.
-    //
-    // THE MODEL, per wheel (all of it verified twice -- X360 asm and the BPR twin):
-    //   1. contact frame: n = normalize(RoadContact.mNormal);
-    //      lat = normalize(n x rollDirection); lng = normalize(lat x n).   (Gram-Schmidt)
-    //   2. contact velocity: v = mLinearVelocity + mAngularVelocity x (contactPos - mTransform.Pos()),
-    //      recomputed here rather than read from mBodyPointVelocity.
-    //   3. slip: wheelSurfaceSpeed = omega * radius;
-    //      longSlip = (wheelSurfaceSpeed - dot(v,lng)) / max(|dot(v,lng)|, 1).
-    //   4. load: N = max(massOnWheel * g * mNormal.y, 0).
-    //   5. grip: longCoef = LongGripCurve(longSlip); latCoef = LatGripCurve(-latSpeed), the lat
-    //      curve being mDriftLatGripCurve while mu8DriftState != 0.
-    //   6. forces: longForce = longCoef * N * |longSpeed - wheelSurfaceSpeed|;
-    //              latForce  = latCoef  * N * |latSpeed|.
-    //   7. friction cone: cap = min(frictionCo * (N + downForce), adhesiveLimit * surfaceGrip),
-    //      frictionCo being the tyre's DYNAMIC coefficient once mbBrokenAdhesiveLimit is latched
-    //      and its STATIC one before that. If longForce^2 + latForce^2 exceeds cap^2, rebuild the
-    //      force as lng*longForce + lat*latForce*(1-longForceBias), renormalise it, scale it by the
-    //      DYNAMIC cap, and re-project onto lng and lat. mbBrokenAdhesiveLimit records that.
-    //   8. a wheel only gets force when (crashing ? mbHasTraction : lbMostWheelsHaveTraction &&
-    //      mbIsCloseToGround && mNormal.y > 0.5); otherwise every solved quantity is zeroed.
-    //   9. wheel spin reaction: Wheel::ApplyFrictionReaction(-longForce*radius, longSpeed, dt).
-    //  10. body reaction: each of the two force components is applied at the wheel's streamed
-    //      x/z with the attrib height offset for y, as r x F into AddWorldSpaceTorque, and
-    //      accumulated into mTotalLinearForce scaled by mvfWheelFrictionLinearMultiplier.
-    //
-    // AT REST this produces EXACTLY ZERO: v = 0 and omega = 0 give longSlip = 0 and latSpeed = 0,
-    // both grip curves return 0 at zero slip, so both forces are 0, the cone is not exceeded, the
-    // wheel torque is 0 and both AddWorldSpaceTorque/mTotalLinearForce contributions are 0. That is
-    // a property of the model, not a special case -- and it is the test this wave was held for.
-    // MEASURED: the settled body position is BIT-IDENTICAL with and without this function
-    // (2986.941406 / -3.207705 / -2011.413696, vel 0/0/0, over a 275 s boot). Nothing drifts.
-    //
-    // ⛔ THE PARAGRAPH THAT USED TO SIT HERE IS RETIRED, AND ITS DELETE-WHEN IS DISCHARGED.
-    // It said, in bold, "**NOTHING IN THIS TREE WRITES** maWheels[i].mSpeedAndMassOnWheelVariables.z
-    // ... so today N == 0, and therefore longForce == latForce == 0 for every wheel on every frame".
-    // That was true when it was written and it is FALSE NOW: the writer landed in
-    // CalculateWeightTransfer @0x825F9DD0 (this file, `maWheels[liWheel].mSpeedAndMassOnWheelVariables.z
-    // = lfMass * lfScaler + KF_RECIP_GRAVITY * lafCornerTransfer[liWheel]`, gated on
-    // RoadContact.mbIsOnGround) -- exactly the `vrlimi128 mask 2` store the note predicted, found by
-    // scanning the exports' ASSEMBLY for the +0xED0 mvSpringMassScalers read instead of for the
-    // (inlined, unexported) SetMassOnWheel name. The old text's own DELETE-WHEN line named that
-    // condition; nobody came back to delete it.
-    // ⚠️ IT IS NOT A HARMLESS LEFTOVER. A stale banner that says the tyre model produces no force is
-    // a diagnosis handed to every later reader: the steering wave of 2026-09-02 read it mid-
-    // investigation and was one step from reporting "steering does nothing because the tyres carry no
-    // load" -- while the same build was measuring a clean 0 -> 0.90 rad/s yaw ramp at 60 mph under
-    // full lock with all four wheels loaded. [[diagnostics-that-lie]] / "a file's own comment can be
-    // the regression": the comment WAS the regression, and the code was right.
-    // ⭐ WHAT IS WORTH KEEPING FROM IT, because it is still the fastest way to falsify a "the tyre
-    // model is broken" claim: the load term is that lane, N = max(massOnWheel * g * mNormal.y, 0),
-    // and both grip curves return 0 at zero slip. If a wave sees zero tyre force, print
-    // massOnWheel FIRST -- a zero there is a LOAD failure (weight transfer / on-ground gate), not a
-    // model failure, and the two need completely different fixes.
-    void VehiclePhysics::HandleWheelPairFriction(EVehicleDrivenWheel leWheelA,
-                                                 EVehicleDrivenWheel leWheelB,
-                                                 Vector3 lvRollDirection,
-                                                 VecFloat lvfDownForce,
-                                                 VecFloat lvfTimeStep,
-                                                 VecFloat lvfSurfaceGripA,
-                                                 VecFloat lvfSurfaceGripB,
-                                                 bool lbMostWheelsHaveTraction,
-                                                 bool lbUnusedFalse)
-    {
-        static const f32 KF_SLIP_DENOM_FLOOR  = 1.0f;   // vmaxfp against vcfsx(1,0) == 1.0
-        static const f32 KF_TRACTION_NORMAL_Y = 0.5f;   // flt_82001DA0
-
-        const EVehicleDrivenWheel laeWheel[2] = { leWheelA, leWheelB };
-        const f32 lafSurfaceGrip[2] = { lvfSurfaceGripA.mV.x, lvfSurfaceGripB.mV.x };
-
-        // One console SIMD lane's worth of solved state (lane0 = wheel A, lane1 = wheel B).
-        struct WheelSolve
-        {
-            Vector3 mvLongDir;              // the normalised longitudinal direction
-            Vector3 mvLatDir;               // the normalised lateral direction
-            f32     mfLongSpeed;            // dot(contactVelocity, longDir)
-            f32     mfLatSpeed;             // dot(contactVelocity, latDir)
-            f32     mfLongSlip;             // (wheelSurfaceSpeed - longSpeed) / max(|longSpeed|,1)
-            f32     mfWheelSurfaceSpeed;    // omega * radius
-            f32     mfLongForce;            // pre-cone
-            f32     mfLatForce;             // pre-cone
-            f32     mfLongFinal;            // post-cone
-            f32     mfLatFinal;             // post-cone
-            f32     mfWheelTorque;          // -longFinal * radius
-            f32     mfSlipDenom;            // max(|longSpeed|, 1) -- NOT zeroed by the enable gate
-            bool    mbConeExceeded;
-            bool    mbEnabled;
-        };
-        // ⛔ D7 (drift-symmetry wave 2026-09-02, raw words 0x825FBF4C..0x825FBFBC wheel A /
-        // 0x825FC070..0x825FC0E8 wheel B): the console writes a THIRD slip lane the old body never
-        // wrote -- mSlipVariables.z, the skid factor BrnVehicleOutputInterface copies into
-        // WheelLite::mfSkidFactor (the VFX/audio skid input):
-        //   z = min(1, (|latSpeed| * K_LAT + |longSlip * K_SLIP|) * min(1, denom * (1/K_DENOM)))
-        // with K_DENOM = unk_82FB9BF0 (0.5, flt_82001DA0), K_SLIP = unk_82FB83F0 (0.9,
-        // flt_82005450), K_LAT = unk_82FB9150 (1/15, flt_8200D4E0). The lat speed and the slip are
-        // the ENABLE-GATED lanes (v29/v21 after the mask-8 / mask-4 zeroing), the denominator is
-        // the ungated v22; both reciprocals are vrefp + two Newton steps.
-        WheelSolve laSolve[2];
-
-        // ---- phase 1: solve both wheels (the console's 2-wide SIMD body) --------------------
-        for (s32 li = 0; li < 2; ++li)
-        {
-            Wheel& lrWheel = maWheels[laeWheel[li]];
-            WheelSolve& lrOut = laSolve[li];
-
-            // `lwz r11,0xD0(r31) ; cmplwi ; bne` -> the console's dev assert, Wheel.h:549.
-            CGS_ASSERT(lrWheel.mpTireAttribs != NULL, "mpTireAttribs != NULL");
-            if (lrWheel.mpTireAttribs == NULL)
-            {
-                // The console asserts and then dereferences anyway; a null deref here is an AV, so
-                // the wheel is skipped instead. Unreachable once Wheel::Prepare has run.
-                lrOut = WheelSolve();
-                lrOut.mvLongDir = lrWheel.mWheelLongDirection;
-                lrOut.mvLatDir  = lrWheel.mWheelLatDirection;
-                continue;
-            }
-            const Wheel::TireAttribs& lrTire = *lrWheel.mpTireAttribs;
-
-            // 1. the contact frame. `vrsqrtefp` + one Newton step on each of the three magnitudes.
-            const Vector3 lvNormal = lrWheel.GetRoadContact().mNormal;
-            const Vector3 lvN      = vpu::Normalize(lvNormal);
-            const Vector3 lvLat    = vpu::Normalize(vpu::Cross(lvN, lvRollDirection));
-            const Vector3 lvLong   = vpu::Normalize(vpu::Cross(lvLat, lvN));
-
-            // 2. the contact-point velocity (`vpermwi128 0x63` cross-product idiom against
-            //    mAngularVelocity, added to mLinearVelocity).
-            const Vector3& lvBodyPos = mTransform.Pos();
-            const Vector3  lvContact = lrWheel.GetRoadContact().mPosition;
-            const Vector3  lvR(Vector4( lvContact.mV.x - lvBodyPos.mV.x,
-                                lvContact.mV.y - lvBodyPos.mV.y,
-                                lvContact.mV.z - lvBodyPos.mV.z, 0.0f ).mV);
-            const Vector3  lvOmegaXR = vpu::Cross(mAngularVelocity, lvR);
-            const Vector3  lvVel(Vector4( mLinearVelocity.mV.x + lvOmegaXR.mV.x,
-                                  mLinearVelocity.mV.y + lvOmegaXR.mV.y,
-                                  mLinearVelocity.mV.z + lvOmegaXR.mV.z, 0.0f ).mV);
-
-            const f32 lfLongSpeed = vpu::Dot(lvVel, lvLong);
-            const f32 lfLatSpeed  = vpu::Dot(lvVel, lvLat);
-
-            // 3. slip. `vmulfp128 v23,v30(omega),v20(radius)` then the clamped reciprocal.
-            const f32 lfRadius   = lrWheel.mSlipVariables.mV.w;
-            const f32 lfSurfSpd  = lrWheel.mIntegrationVariables.mV.x * lfRadius;
-            f32 lfDenom = std::fabs(lfLongSpeed);
-            if (lfDenom < KF_SLIP_DENOM_FLOOR) lfDenom = KF_SLIP_DENOM_FLOOR;
-            const f32 lfLongSlip = (lfSurfSpd - lfLongSpeed) / lfDenom;
-
-            // 4. the normal load: massOnWheel * g * n.y, floored at 0 (`vmaxfp v28,v5,0`). The
-            //    RAW normal .y is used here, not the normalised one -- as the asm does.
-            f32 lfLoad = lrWheel.mSpeedAndMassOnWheelVariables.mV.z * KF_GRAVITY * lvNormal.mV.y;
-            if (lfLoad < 0.0f) lfLoad = 0.0f;
-
-            // 5. the grip curves. mu8DriftState != 0 swaps in the dedicated drift lateral curve
-            //    (`lbz r8,0x1352(r26)` selecting tireAttribs+0x20 over +0x10).
-            const Wheel::TireGripCurve& lrLatCurve =
-                (mu8DriftState != 0) ? lrTire.mDriftLatGripCurve : lrTire.mLatGripCurve;
-            const f32 lfLongCoef = lrTire.mLongGripCurve.GetCoefficient(
-                                       MakeVehicleVecFloat( lfLongSlip, lfLongSlip, lfLongSlip, lfLongSlip )).mV.x;
-            const f32 lfLatCoef  = lrLatCurve.GetCoefficient(
-                                       MakeVehicleVecFloat( -lfLatSpeed, -lfLatSpeed, -lfLatSpeed, -lfLatSpeed )).mV.x;
-
-            // 6. the raw forces.
-            const f32 lfLongForce = lfLongCoef * lfLoad * std::fabs(lfLongSpeed - lfSurfSpd);
-            const f32 lfLatForce  = lfLatCoef  * lfLoad * std::fabs(lfLatSpeed);
-
-            // 7. the friction cone. maPackedVariables = {static, dynamic, adhesiveLimit, longBias}.
-            const f32 lfAdhesiveCap = lrTire.maPackedVariables.mV.z * lafSurfaceGrip[li];
-            const f32 lfNormalPlusDF = lfLoad + lvfDownForce.mV.x;
-            // `vsel v15,v15(static),v25(dynamic),v26` -- once the limit has been broken the tyre
-            // stays on its DYNAMIC coefficient until the flag clears (the standard stiction latch).
-            const f32 lfSelectedCo = lrWheel.mbBrokenAdhesiveLimit ? lrTire.maPackedVariables.mV.y
-                                                                   : lrTire.maPackedVariables.mV.x;
-            f32 lfConeCap = lfSelectedCo * lfNormalPlusDF;
-            if (lfConeCap > lfAdhesiveCap) lfConeCap = lfAdhesiveCap;
-            f32 lfScaleCap = lrTire.maPackedVariables.mV.y * lfNormalPlusDF;
-            if (lfScaleCap > lfAdhesiveCap) lfScaleCap = lfAdhesiveCap;
-
-            // `vcmpgtfp v28, latF^2+longF^2, cap^2` OR'd with the lbUnusedFalse mask (the caller
-            // passes false at every site, so the OR is inert -- modelled because the asm has it).
-            bool lbCone = (lfLongForce * lfLongForce + lfLatForce * lfLatForce)
-                              > (lfConeCap * lfConeCap);
-            if (lbUnusedFalse) lbCone = true;
-
-            f32 lfLongFinal = lfLongForce;
-            f32 lfLatFinal  = lfLatForce;
-            if (lbCone)
-            {
-                // rebuild, renormalise (rsqrt + Newton), rescale to the dynamic cap, re-project.
-                const f32 lfBiasedLat = lfLatForce * (1.0f - lrTire.maPackedVariables.mV.w);
-                const Vector3 lvF(Vector4( lvLong.mV.x * lfLongForce + lvLat.mV.x * lfBiasedLat,
-                                   lvLong.mV.y * lfLongForce + lvLat.mV.y * lfBiasedLat,
-                                   lvLong.mV.z * lfLongForce + lvLat.mV.z * lfBiasedLat, 0.0f ).mV);
-                const Vector3 lvFhat = vpu::Normalize(lvF);
-                const Vector3 lvCapped(Vector4( lvFhat.mV.x * lfScaleCap,
-                                        lvFhat.mV.y * lfScaleCap,
-                                        lvFhat.mV.z * lfScaleCap, 0.0f ).mV);
-                lfLongFinal = vpu::Dot(lvCapped, lvLong);
-                lfLatFinal  = vpu::Dot(lvCapped, lvLat);
-            }
-
-            // 8. the per-wheel enable. `lbz r7,0x710(r26)` selects between the crash test and the
-            //    grounded test; the grounded test re-reads the contact normal's .y vs 0.5, which is
-            //    exactly the mbHasTraction rule SetRoadContact applies (BPR agrees, `>0.5`).
-            const bool lbEnabled =
-                mbCrashing ? lrWheel.mbHasTraction
-                           : (lbMostWheelsHaveTraction
-                              && lrWheel.GetRoadContact().mbIsCloseToGround
-                              && lrWheel.GetRoadContact().mNormal.mV.y > KF_TRACTION_NORMAL_Y);
-
-            lrOut.mvLongDir           = lvLong;
-            lrOut.mvLatDir            = lvLat;
-            lrOut.mfWheelSurfaceSpeed = lfSurfSpd;
-            lrOut.mfSlipDenom         = lfDenom;      // D7: the ungated v22 lane
-            lrOut.mbEnabled           = lbEnabled;
-
-            // A disabled lane is zeroed by `vrlimi128 vX, 0, 8|4, 0` on EVERY solved register, and
-            // the cone mask is ANDed with the matching lane-clear constant. The directions and the
-            // wheel-surface speed are NOT in that list, so they are written as computed.
-            if (lbEnabled)
-            {
-                lrOut.mfLongSpeed    = lfLongSpeed;
-                lrOut.mfLatSpeed     = lfLatSpeed;
-                lrOut.mfLongSlip     = lfLongSlip;
-                lrOut.mfLongForce    = lfLongForce;
-                lrOut.mfLatForce     = lfLatForce;
-                lrOut.mfLongFinal    = lfLongFinal;
-                lrOut.mfLatFinal     = lfLatFinal;
-                lrOut.mfWheelTorque  = -lfLongFinal * lfRadius;   // `vxor` sign flip * radius
-                lrOut.mbConeExceeded = lbCone;
-            }
-            else
-            {
-                lrOut.mfLongSpeed    = 0.0f;
-                lrOut.mfLatSpeed     = 0.0f;
-                lrOut.mfLongSlip     = 0.0f;
-                lrOut.mfLongForce    = 0.0f;
-                lrOut.mfLatForce     = 0.0f;
-                lrOut.mfLongFinal    = 0.0f;
-                lrOut.mfLatFinal     = 0.0f;
-                lrOut.mfWheelTorque  = 0.0f;
-                lrOut.mbConeExceeded = false;
-            }
-        }
-
-        // ---- phase 2: write both wheels back (console order: A's block, then B's) ------------
-        for (s32 li = 0; li < 2; ++li)
-        {
-            Wheel& lrWheel = maWheels[laeWheel[li]];
-            const WheelSolve& lrIn = laSolve[li];
-
-            // `vcmpeqfp. splat(coneMask.lane) , 0 ; mfocrf ; not ; extrwi ; stb 0x205(wheel)`
-            lrWheel.mbBrokenAdhesiveLimit = lrIn.mbConeExceeded;
-
-            // the wheel-spin reaction (inlined for wheel A at 0x825FBE6C, a real `bl` for wheel B).
-            lrWheel.ApplyFrictionReaction(
-                MakeVehicleVecFloat( lrIn.mfWheelTorque, lrIn.mfWheelTorque, lrIn.mfWheelTorque, lrIn.mfWheelTorque ),
-                MakeVehicleVecFloat( lrIn.mfLongSpeed,   lrIn.mfLongSpeed,   lrIn.mfLongSpeed,   lrIn.mfLongSpeed ),
-                lvfTimeStep);
-
-            // mForceVariables = {longPreCone, latPreCone, longFinal, latFinal}
-            //   (+0x50: vrlimi mask 2 -> .z, mask 1 -> .w, mask 8 -> .x, mask 4 -> .y)
-            lrWheel.mForceVariables.mV.x = lrIn.mfLongForce;
-            lrWheel.mForceVariables.mV.y = lrIn.mfLatForce;
-            lrWheel.mForceVariables.mV.z = lrIn.mfLongFinal;
-            lrWheel.mForceVariables.mV.w = lrIn.mfLatFinal;
-
-            // mSlipVariables: .x = lateral speed, .y = longitudinal slip, .w = radius (untouched).
-            lrWheel.mSlipVariables.mV.x = lrIn.mfLatSpeed;
-            lrWheel.mSlipVariables.mV.y = lrIn.mfLongSlip;
-            {
-                // D7 -- the skid factor lane (see the banner above the solve loop).
-                f32 lfDenomScale = lrIn.mfSlipDenom * (1.0f / KVF_MAX_VEL_SCALE.GetFloat());
-                if (lfDenomScale > 1.0f) lfDenomScale = 1.0f;                  // vminfp vs 1.0
-                f32 lfSkid = (std::fabs(lrIn.mfLatSpeed) * KVF_LAT_SLIP_SCALE.GetFloat()
-                              + std::fabs(lrIn.mfLongSlip * KVF_LONG_SLIP_SCALE.GetFloat())) * lfDenomScale;
-                if (lfSkid > 1.0f) lfSkid = 1.0f;                              // vminfp vs 1.0
-                lrWheel.mSlipVariables.mV.z = lfSkid;                              // vrlimi 2,2 -> .z
-            }
-            // GATED: mSlipVariables.z (WheelLite::mfSkidFactor). The console computes
-            //       min( (|latSpeed| * unk_82FB9150 + |longSlip * unk_82FB83F0|)
-            //            * min(max(|longSpeed|,1) / unk_82FB9BF0, 1.0), 1.0 )
-            //   -- the shape is fully read (0x825FBF4C..0x825FBFC0, and the BPR twin's
-            //   `min((|lat|*K1 + |longSlip*K2|) * min(|long|/K3,1), 1)` is the second witness) --
-            //   but all THREE constants are .bss slots that no other function in the export set
-            //   references, so their static-init writers cannot be recovered from what is here.
-            //   Emitting them as zero would make the ratio 1/0 and store a NaN into a value the
-            //   race-car state copies out every frame. This lane is a REPORTED skid amount and
-            //   feeds no force, so it is left alone rather than fabricated. Reinstate the three
-            //   lines above the moment the writers are read out of the IDB.
-
-            // mSpeedAndMassOnWheelVariables: .x = road long speed, .y = road lat speed,
-            // .w = wheel surface speed (omega*radius). .z (mass on wheel) is NOT touched.
-            lrWheel.mSpeedAndMassOnWheelVariables.mV.x = lrIn.mfLongSpeed;
-            lrWheel.mSpeedAndMassOnWheelVariables.mV.y = lrIn.mfLatSpeed;
-            lrWheel.mSpeedAndMassOnWheelVariables.mV.w = lrIn.mfWheelSurfaceSpeed;
-
-            // the two contact-frame axes (`stvx128 v127,r31,0xB0` / `stvx128 v126,r31,0xC0`).
-            lrWheel.mWheelLongDirection = lrIn.mvLongDir;
-            lrWheel.mWheelLatDirection  = lrIn.mvLatDir;
-        }
-
-        // ---- phase 3: the body reaction -- torque + linear residual, A then B ----------------
-        const Vector4& lvHeightOffsets =
-            mpAttribs->mBodyRollAttribs.mvWheelLongForceHeightOffset_WheelLatForceHeightOffset;
-        const f32 lfLinearMultiplier = mvfWheelFrictionLinearMultiplier.mV.x;
-
-        for (s32 li = 0; li < 2; ++li)
-        {
-            if (!laSolve[li].mbEnabled)
-                continue;
-
-            const Wheel& lrWheel = maWheels[laeWheel[li]];
-            const WheelSolve& lrIn = laSolve[li];
-            const Vector3 lvStreamed = lrWheel.mStreamedPositionPlusTwistAmount.GetVector3();
-
-            // The two application points: the wheel's streamed x/z with the attrib height offset
-            // substituted for y (`vperm128 v123,v3,v19,<gather lane0>` then `vrlimi128 v123,v2,2,2`).
-            const Vector3 lavPoint[2] = {
-                MakeVehicleVector3( lvStreamed.mV.x, lvHeightOffsets.mV.x, lvStreamed.mV.z, 0.0f ),   // longitudinal
-                MakeVehicleVector3( lvStreamed.mV.x, lvHeightOffsets.mV.y, lvStreamed.mV.z, 0.0f )    // lateral
-            };
-            const Vector3 lavForce[2] = {
-                MakeVehicleVector3( lrIn.mvLongDir.mV.x * lrIn.mfLongFinal,
-                         lrIn.mvLongDir.mV.y * lrIn.mfLongFinal,
-                         lrIn.mvLongDir.mV.z * lrIn.mfLongFinal, 0.0f ),
-                MakeVehicleVector3( lrIn.mvLatDir.mV.x * lrIn.mfLatFinal,
-                         lrIn.mvLatDir.mV.y * lrIn.mfLatFinal,
-                         lrIn.mvLatDir.mV.z * lrIn.mfLatFinal, 0.0f )
-            };
-
-            for (s32 lj = 0; lj < 2; ++lj)
-            {
-                const Vector3& lvF = lavForce[lj];
-
-                // the console's per-lane IsValid asserts (:5669/:5676 for wheel A, :5686/:5693 for
-                // wheel B), lowered to the same NaN test the rest of this file uses.
-                CGS_ASSERT(lvF.mV.x == lvF.mV.x && lvF.mV.y == lvF.mV.y && lvF.mV.z == lvF.mV.z,
-                           (lj == 0) ? "Invalid long wheel force: lWheelLongDirection * lvfLongForcePostAdhesion"
-                                     : "Invalid lateral wheel force: lWheelLatDirection * lvfLatForcePostAdhesion");
-
-                // r = the application point ROTATED by the body transform (rows only -- the asm
-                // never adds mTransform.Pos()), then tau = r x F.
-                const Vector3& lvP = lavPoint[lj];
-                const Vector3& lvRight = mTransform.Right();
-                const Vector3& lvUp    = mTransform.Up();
-                const Vector3& lvAt    = mTransform.At();
-                const Vector3 lvArm(Vector4( lvRight.mV.x * lvP.mV.x + lvUp.mV.x * lvP.mV.y + lvAt.mV.x * lvP.mV.z,
-                                     lvRight.mV.y * lvP.mV.x + lvUp.mV.y * lvP.mV.y + lvAt.mV.y * lvP.mV.z,
-                                     lvRight.mV.z * lvP.mV.x + lvUp.mV.z * lvP.mV.y + lvAt.mV.z * lvP.mV.z, 0.0f ).mV);
-
-                AddWorldSpaceTorque(vpu::Cross(lvArm, lvF));
-
-                // `lvx128 v12,[this+0xF0] ; vmaddfp128 v12,v127,v0,v12 ; stvx128` -- a DIRECT
-                // accumulate into mTotalLinearForce, not a call to AddWorldSpaceForce.
-                mTotalLinearForce.mV.x += lvF.mV.x * lfLinearMultiplier;
-                mTotalLinearForce.mV.y += lvF.mV.y * lfLinearMultiplier;
-                mTotalLinearForce.mV.z += lvF.mV.z * lfLinearMultiplier;
-            }
-        }
-
+    // DWARF VehiclePhysics.cpp:5377. ARTIST 0x825FB458. The friction of two wheels on one axle, solved side by side: lane x of every
+    // Vector2 is wheel 0, lane y wheel 1. The original writes the component-register steps through macros: DWARF gives each expansion a
+    // block of its own whose locals carry the line of the use (:5483 .. :5577). No build keeps the macros' names, so these are ours.
+#define BRN_WHEEL_PAIR_DOT(lOut, lA, lB) \
+    { \
+        VectorIntrinsic lDP0 = VecMult(lA##X.mV, lB##X.mV); \
+        VectorIntrinsic lDP1 = VecMultAdd(lA##Y.mV, lB##Y.mV, lDP0); \
+        lOut = VecMultAdd(lA##Z.mV, lB##Z.mV, lDP1); \
     }
+#define BRN_WHEEL_PAIR_NORMALIZE(lOut, lA) \
+    { \
+        VectorIntrinsic lMagSq; \
+        VectorIntrinsic lInvSqrt; \
+        BRN_WHEEL_PAIR_DOT(lMagSq, lA, lA) \
+        lInvSqrt = CgsNumeric::NewtonRaphsonInvSqrt(lMagSq); \
+        lOut##X = VecMult(lA##X.mV, lInvSqrt); \
+        lOut##Y = VecMult(lA##Y.mV, lInvSqrt); \
+        lOut##Z = VecMult(lA##Z.mV, lInvSqrt); \
+    }
+#define BRN_WHEEL_PAIR_NORMALIZED_CROSS(lOut, lA, lB) \
+    { \
+        VectorIntrinsic lCrossX0 = VecMult(lA##Y.mV, lB##Z.mV); \
+        VectorIntrinsic lCrossY0 = VecMult(lA##Z.mV, lB##X.mV); \
+        VectorIntrinsic lCrossZ0 = VecMult(lA##X.mV, lB##Y.mV); \
+        VectorIntrinsic lCrossX = VecNegMultSub(lA##Z.mV, lB##Y.mV, lCrossX0); \
+        VectorIntrinsic lCrossY = VecNegMultSub(lA##X.mV, lB##Z.mV, lCrossY0); \
+        VectorIntrinsic lCrossZ = VecNegMultSub(lA##Y.mV, lB##X.mV, lCrossZ0); \
+        { \
+            VectorIntrinsic lMagSq; \
+            VectorIntrinsic lInvSqrt; \
+            { \
+                VectorIntrinsic lDP0 = VecMult(lCrossX, lCrossX); \
+                VectorIntrinsic lDP1 = VecMultAdd(lCrossY, lCrossY, lDP0); \
+                lMagSq = VecMultAdd(lCrossZ, lCrossZ, lDP1); \
+            } \
+            lInvSqrt = CgsNumeric::NewtonRaphsonInvSqrt(lMagSq); \
+            lOut##X = VecMult(lCrossX, lInvSqrt); \
+            lOut##Y = VecMult(lCrossY, lInvSqrt); \
+            lOut##Z = VecMult(lCrossZ, lInvSqrt); \
+        } \
+    }
+    void VehiclePhysics::HandleWheelPairFriction(EVehicleDrivenWheel leWheel_0, EVehicleDrivenWheel leWheel_1, Vector3 lWheelDirection,
+                                                 VecFloat lvfAdditionalLoad, VecFloat lvfTimeStep, VecFloat lvfSurfaceGrip_0, VecFloat lvfSurfaceGrip_1,
+                                                 bool lbAllowTractionForces, bool lbForceDynamicFriction)
+    {
+        using namespace rw::math::vpl;
+        using rw::math::vpu::Mask2;
+        using rw::math::vpu::Vector2;
+        using rw::math::vpu::VectorIntrinsic;
+
+        // Set up on the first call (guard 0x82FBA1F0, value 0x82013A78) and read by nothing: the test below uses its own 0.5.
+        static const VecFloat KF_COS_ANGLE_TO_ALLOW_FRICTION = 0.85f;
+
+        const Wheel::TireAttribs& lTireAttribs_0 = maWheels[leWheel_0].GetTireAttribs();
+        const Wheel::TireAttribs& lTireAttribs_1 = maWheels[leWheel_1].GetTireAttribs();
+        Wheel::TireGripCurve lLongGripCurve_0 = lTireAttribs_0.GetLongGripCurve();
+        Wheel::TireGripCurve lLongGripCurve_1 = lTireAttribs_1.GetLongGripCurve();
+        Wheel::TireGripCurve lLatGripCurve_0;
+        Wheel::TireGripCurve lLatGripCurve_1;
+
+        if (mu8DriftState != 0)
+        {
+            lLatGripCurve_0 = lTireAttribs_0.GetDriftLatGripCurve();
+            lLatGripCurve_1 = lTireAttribs_1.GetDriftLatGripCurve();
+        }
+        else
+        {
+            lLatGripCurve_0 = lTireAttribs_0.GetLatGripCurve();
+            lLatGripCurve_1 = lTireAttribs_1.GetLatGripCurve();
+        }
+
+        VecFloat lTireDynamicFrictionCo_0 = lTireAttribs_0.GetDynamicFrictionCo();
+        VecFloat lTireStaticFrictionCo_0 = lTireAttribs_0.GetStaticFrictionCo();
+        VecFloat lTireAdhesiveLimit_0 = lTireAttribs_0.GetAdhesiveLimit() * lvfSurfaceGrip_0;
+        VecFloat lTireLongForceBias_0 = lTireAttribs_0.GetLongForceBias();
+        VecFloat lTireDynamicFrictionCo_1 = lTireAttribs_1.GetDynamicFrictionCo();
+        VecFloat lTireStaticFrictionCo_1 = lTireAttribs_1.GetStaticFrictionCo();
+        VecFloat lTireAdhesiveLimit_1 = lTireAttribs_1.GetAdhesiveLimit() * lvfSurfaceGrip_1;
+        VecFloat lTireLongForceBias_1 = lTireAttribs_1.GetLongForceBias();
+
+        Vector2 lTireDynamicFrictionCo, lTireStaticFrictionCo, lTireAdhesiveLimit, lTireLongForceBias;   // :5418
+        lTireDynamicFrictionCo = VecMergeHigh_Word(lTireDynamicFrictionCo_0.mV, lTireDynamicFrictionCo_1.mV);
+        lTireStaticFrictionCo = VecMergeHigh_Word(lTireStaticFrictionCo_0.mV, lTireStaticFrictionCo_1.mV);
+        lTireAdhesiveLimit = VecMergeHigh_Word(lTireAdhesiveLimit_0.mV, lTireAdhesiveLimit_1.mV);
+        lTireLongForceBias = VecMergeHigh_Word(lTireLongForceBias_0.mV, lTireLongForceBias_1.mV);
+
+        Mask2 lvbForceDynamicFriction(lbForceDynamicFriction, lbForceDynamicFriction);   // :5425
+        Mask2 lvbHasBrokenAdhesionLimitPreAdhesion(maWheels[leWheel_0].HasBrokenAdhesiveLimit(), maWheels[leWheel_1].HasBrokenAdhesiveLimit());
+        Mask2 lvbHasBrokenAdhesionLimitPostAdhesion;
+
+        Wheel::RoadContact lContact_0 = maWheels[leWheel_0].GetRoadContact();   // :5430
+        Wheel::RoadContact lContact_1 = maWheels[leWheel_1].GetRoadContact();
+        Vector3 lvContactPos_0 = lContact_0.mPosition;
+        Vector3 lvContactPos_1 = lContact_1.mPosition;
+
+        Vector2 lvContactNormalX, lvContactNormalY, lvContactNormalZ;   // :5436
+        CgsNumeric::Convert2SOAVectorsTo3AOSVectors(lContact_0.mNormal.mV, lContact_1.mNormal.mV, lvContactNormalX.mV, lvContactNormalY.mV, lvContactNormalZ.mV);
+
+        VecFloat lvfWheelAngularVelocity_0 = maWheels[leWheel_0].GetAngularVelocity();   // :5440
+        VecFloat lvfWheelRadius_0 = maWheels[leWheel_0].GetRadius();
+        VecFloat lvfMassOnWheel_0 = maWheels[leWheel_0].GetMassOnWheel();
+        VecFloat lvfWheelAngularVelocity_1 = maWheels[leWheel_1].GetAngularVelocity();
+        VecFloat lvfWheelRadius_1 = maWheels[leWheel_1].GetRadius();
+        VecFloat lvfMassOnWheel_1 = maWheels[leWheel_1].GetMassOnWheel();
+
+        Vector2 lvfWheelAngularVelocity, lvfWheelRadius, lvfMassOnWheel;   // :5448
+        lvfWheelAngularVelocity = VecMergeHigh_Word(lvfWheelAngularVelocity_0.mV, lvfWheelAngularVelocity_1.mV);
+        lvfWheelRadius = VecMergeHigh_Word(lvfWheelRadius_0.mV, lvfWheelRadius_1.mV);
+        lvfMassOnWheel = VecMergeHigh_Word(lvfMassOnWheel_0.mV, lvfMassOnWheel_1.mV);
+
+        Vector3 lvWheelStreamedPos_0 = maWheels[leWheel_0].GetStreamedPosition();   // :5454
+        Vector3 lvWheelStreamedPos_1 = maWheels[leWheel_1].GetStreamedPosition();
+        Vector2 lvWheelStreamedPosX, lvWheelStreamedPosY, lvWheelStreamedPosZ;
+        CgsNumeric::Convert2SOAVectorsTo3AOSVectors(lvWheelStreamedPos_0.mV, lvWheelStreamedPos_1.mV, lvWheelStreamedPosX.mV, lvWheelStreamedPosY.mV, lvWheelStreamedPosZ.mV);
+
+        Vector2 lvfWheelLongForceHeightOffset = mpAttribs->mBodyRollAttribs.GetWheelLongForceHeightOffset().mV;   // :5459
+        Vector2 lvfWheelLatForceHeightOffset = mpAttribs->mBodyRollAttribs.GetWheelLatForceHeightOffset().mV;
+        VecFloat lvfMass = GetMass();
+
+        Vector2 lWheelDirectionX = VecFloat(lWheelDirection.GetX()).mV;   // :5464
+        Vector2 lWheelDirectionY = VecFloat(lWheelDirection.GetY()).mV;
+        Vector2 lWheelDirectionZ = VecFloat(lWheelDirection.GetZ()).mV;
+        Vector2 lAdditionalLoad = lvfAdditionalLoad.mV;
+        Vector2 lTimeStep = lvfTimeStep.mV;
+
+        // The contact frame of each wheel.
+        Vector2 lWheelUpDirectionX, lWheelUpDirectionY, lWheelUpDirectionZ;   // :5480
+        Vector2 lWheelLatDirectionX, lWheelLatDirectionY, lWheelLatDirectionZ;
+        Vector2 lWheelLongDirectionX, lWheelLongDirectionY, lWheelLongDirectionZ;
+        BRN_WHEEL_PAIR_NORMALIZE(lWheelUpDirection, lvContactNormal)
+        BRN_WHEEL_PAIR_NORMALIZED_CROSS(lWheelLatDirection, lWheelUpDirection, lWheelDirection)
+        BRN_WHEEL_PAIR_NORMALIZED_CROSS(lWheelLongDirection, lWheelLatDirection, lWheelUpDirection)
+
+        // :5491. The weight each wheel carries, by the slope under it.
+        Vector2 lvfWeightOnWheel = rw::math::vpu::Max(lvfMassOnWheel * KVF_GRAVITY * lvContactNormalY, rw::math::vpu::GetVector2_Zero());
+        Vector2 lvfMassProportionOnWheel;   // :5494, no instruction of either build belongs to it
+
+        Vector3 lPointVelocityAtWheel_0 = GetLocalVelocity(lvContactPos_0, rw::physics::WORLD_SPACE);   // :5498
+        Vector3 lPointVelocityAtWheel_1 = GetLocalVelocity(lvContactPos_1, rw::physics::WORLD_SPACE);
+        Vector2 lPointVelocityAtWheelX, lPointVelocityAtWheelY, lPointVelocityAtWheelZ;
+        CgsNumeric::Convert2SOAVectorsTo3AOSVectors(lPointVelocityAtWheel_0.mV, lPointVelocityAtWheel_1.mV, lPointVelocityAtWheelX.mV, lPointVelocityAtWheelY.mV, lPointVelocityAtWheelZ.mV);
+
+        Vector2 lvfWheelLongSpeed = lvfWheelAngularVelocity * lvfWheelRadius;   // :5503
+        Vector2 lvfRoadLongSpeed;
+        BRN_WHEEL_PAIR_DOT(lvfRoadLongSpeed, lPointVelocityAtWheel, lWheelLongDirection)
+
+        Vector2 lRelativeVelocityX, lRelativeVelocityY, lRelativeVelocityZ;   // :5510 .. :5512, no instruction of either build belongs to them
+
+        // The slip of each wheel.
+        Vector2 lvfMaxVelocity = rw::math::vpu::Max(rw::math::vpu::Abs(lvfRoadLongSpeed), Vector2(VecGetOne()));   // :5515
+        Vector2 lvfMaxVelRecip = CgsNumeric::NewtonRaphsonReciprocal(lvfMaxVelocity.mV);
+        Vector2 lvfLongSlipRatio = (lvfWheelLongSpeed - lvfRoadLongSpeed) * lvfMaxVelRecip;
+        Vector2 lvfRoadLatSpeed;
+        BRN_WHEEL_PAIR_DOT(lvfRoadLatSpeed, lPointVelocityAtWheel, lWheelLatDirection)
+
+        Vector4 lvfGripFactors;   // :5523
+        Vector4 lvfSlipRatios = VecMergeHigh_Word(lvfLongSlipRatio.mV, VecMult(lvfRoadLatSpeed.mV, VecGetNegOne()));
+        Wheel::TireGripCurve::GetCurveCoefficient4(lvfGripFactors, lLongGripCurve_0, lLatGripCurve_0, lLongGripCurve_1, lLatGripCurve_1, lvfSlipRatios);
+
+        Vector2 lvfLongGripFactors, lvfLatGripFactors;   // :5531
+        lvfLongGripFactors = VecPermuteSingleImm<0x0213>(lvfGripFactors.mV);
+        lvfLatGripFactors = VecPermuteSingleImm<0x1302>(lvfGripFactors.mV);
+
+        // The force each wheel asks for.
+        Vector2 lvfAbsRelativeRoadVelocity = rw::math::vpu::Abs(lvfRoadLongSpeed - lvfWheelLongSpeed);   // :5538
+        Vector2 lvfLongForcePreAdhesion = lvfLongGripFactors * lvfWeightOnWheel * lvfAbsRelativeRoadVelocity;
+        Vector2 lvfLatForcePreAdhesion = rw::math::vpu::Abs(lvfRoadLatSpeed) * lvfWeightOnWheel * lvfLatGripFactors;
+
+        // More than the tyre holds: the force is turned and cut to what a sliding tyre gives.
+        Vector2 lvfTotalForceMagSq = lvfLatForcePreAdhesion * lvfLatForcePreAdhesion + lvfLongForcePreAdhesion * lvfLongForcePreAdhesion;   // :5545
+        Vector2 lvfFrictionCo = rw::math::vpu::Select(lvbHasBrokenAdhesionLimitPreAdhesion, lTireDynamicFrictionCo, lTireStaticFrictionCo);
+        Vector2 lvfMaxForce = rw::math::vpu::Min(lvfFrictionCo * (lvfWeightOnWheel + lAdditionalLoad), lTireAdhesiveLimit);
+        lvbHasBrokenAdhesionLimitPostAdhesion = Mask2(VecOr(VecCompGreaterThan(lvfTotalForceMagSq.mV, (lvfMaxForce * lvfMaxForce).mV), lvbForceDynamicFriction.mV));
+
+        Vector2 lTotalLatScale = lvfLatForcePreAdhesion * (Vector2(VecGetOne()) - lTireLongForceBias);   // :5561
+        Vector2 lTotalForceX0 = lWheelLatDirectionX * lTotalLatScale + lWheelLongDirectionX * lvfLongForcePreAdhesion;
+        Vector2 lTotalForceY0 = lWheelLatDirectionY * lTotalLatScale + lWheelLongDirectionY * lvfLongForcePreAdhesion;
+        Vector2 lTotalForceZ0 = lWheelLatDirectionZ * lTotalLatScale + lWheelLongDirectionZ * lvfLongForcePreAdhesion;
+        Vector2 lTotalForceX, lTotalForceY, lTotalForceZ;
+#define lTotalForce0X lTotalForceX0
+#define lTotalForce0Y lTotalForceY0
+#define lTotalForce0Z lTotalForceZ0
+        BRN_WHEEL_PAIR_NORMALIZE(lTotalForce, lTotalForce0)
+#undef lTotalForce0X
+#undef lTotalForce0Y
+#undef lTotalForce0Z
+        Vector2 lForceScale = rw::math::vpu::Min(lTireDynamicFrictionCo * (lvfWeightOnWheel + lAdditionalLoad), lTireAdhesiveLimit);   // :5567
+        lTotalForceX *= lForceScale;
+        lTotalForceY *= lForceScale;
+        lTotalForceZ *= lForceScale;
+
+        Vector2 lForceDotLong, lForceDotLat;   // :5575
+        BRN_WHEEL_PAIR_DOT(lForceDotLong, lTotalForce, lWheelLongDirection)
+        BRN_WHEEL_PAIR_DOT(lForceDotLat, lTotalForce, lWheelLatDirection)
+        Vector2 lvfLongForcePostAdhesion = rw::math::vpu::Select(lvbHasBrokenAdhesionLimitPostAdhesion, lForceDotLong, lvfLongForcePreAdhesion);
+        Vector2 lvfLatForcePostAdhesion = rw::math::vpu::Select(lvbHasBrokenAdhesionLimitPostAdhesion, lForceDotLat, lvfLatForcePreAdhesion);
+
+        Vector3 lWheelLongForcePos_0(lvWheelStreamedPosX.GetX(), lvfWheelLongForceHeightOffset.GetX(), lvWheelStreamedPosZ.GetX());   // :5584
+        Vector3 lWheelLongForcePos_1(lvWheelStreamedPosX.GetY(), lvfWheelLongForceHeightOffset.GetY(), lvWheelStreamedPosZ.GetY());
+        Vector3 lWheelLatForcePos_0(lvWheelStreamedPosX.GetX(), lvfWheelLatForceHeightOffset.GetX(), lvWheelStreamedPosZ.GetX());
+        Vector3 lWheelLatForcePos_1(lvWheelStreamedPosX.GetY(), lvfWheelLatForceHeightOffset.GetY(), lvWheelStreamedPosZ.GetY());
+
+        Vector2 lvfTorqueOnWheel = -lvfLongForcePostAdhesion * lvfWheelRadius;   // :5591
+
+        Vector3 lWheelLongDirection_0(lWheelLongDirectionX.GetX(), lWheelLongDirectionY.GetX(), lWheelLongDirectionZ.GetX());   // :5593
+        Vector3 lWheelLongDirection_1(lWheelLongDirectionX.GetY(), lWheelLongDirectionY.GetY(), lWheelLongDirectionZ.GetY());
+        Vector3 lWheelLatDirection_0(lWheelLatDirectionX.GetX(), lWheelLatDirectionY.GetX(), lWheelLatDirectionZ.GetX());
+        Vector3 lWheelLatDirection_1(lWheelLatDirectionX.GetY(), lWheelLatDirectionY.GetY(), lWheelLatDirectionZ.GetY());
+
+        bool lbWheel0HasTraction = false;   // :5598
+        bool lbWheel1HasTraction = false;
+
+        if (mbCrashing)
+        {
+            lbWheel0HasTraction = maWheels[leWheel_0].HasTraction();
+            lbWheel1HasTraction = maWheels[leWheel_1].HasTraction();
+        }
+        else if (lbAllowTractionForces)
+        {
+            lbWheel0HasTraction = maWheels[leWheel_0].IsCloseToGround() && maWheels[leWheel_0].GetRoadContact().mNormal.GetY().GetFloat() > 0.5f;   // 0x82001DA0
+            lbWheel1HasTraction = maWheels[leWheel_1].IsCloseToGround() && maWheels[leWheel_1].GetRoadContact().mNormal.GetY().GetFloat() > 0.5f;
+        }
+
+        if (!lbWheel0HasTraction)   // :5616
+        {
+            lvfTorqueOnWheel.SetX(rw::math::vpu::GetVecFloat_Zero());
+            lvbHasBrokenAdhesionLimitPostAdhesion.mV = VecAnd(lvbHasBrokenAdhesionLimitPostAdhesion.mV, CgsNumeric::KV_FALSE_TRUE_TRUE_TRUE);
+            lvfRoadLongSpeed.SetX(rw::math::vpu::GetVecFloat_Zero());
+            lvfRoadLatSpeed.SetX(rw::math::vpu::GetVecFloat_Zero());
+            lvfLongSlipRatio.SetX(rw::math::vpu::GetVecFloat_Zero());
+            lvfLongForcePreAdhesion.SetX(rw::math::vpu::GetVecFloat_Zero());
+            lvfLatForcePreAdhesion.SetX(rw::math::vpu::GetVecFloat_Zero());
+            lvfLongForcePostAdhesion.SetX(rw::math::vpu::GetVecFloat_Zero());
+            lvfLatForcePostAdhesion.SetX(rw::math::vpu::GetVecFloat_Zero());
+        }
+        if (!lbWheel1HasTraction)   // :5631
+        {
+            lvfTorqueOnWheel.SetY(rw::math::vpu::GetVecFloat_Zero());
+            lvbHasBrokenAdhesionLimitPostAdhesion.mV = VecAnd(lvbHasBrokenAdhesionLimitPostAdhesion.mV, CgsNumeric::KV_TRUE_FALSE_TRUE_TRUE);
+            lvfRoadLongSpeed.SetY(rw::math::vpu::GetVecFloat_Zero());
+            lvfRoadLatSpeed.SetY(rw::math::vpu::GetVecFloat_Zero());
+            lvfLongSlipRatio.SetY(rw::math::vpu::GetVecFloat_Zero());
+            lvfLongForcePreAdhesion.SetY(rw::math::vpu::GetVecFloat_Zero());
+            lvfLatForcePreAdhesion.SetY(rw::math::vpu::GetVecFloat_Zero());
+            lvfLongForcePostAdhesion.SetY(rw::math::vpu::GetVecFloat_Zero());
+            lvfLatForcePostAdhesion.SetY(rw::math::vpu::GetVecFloat_Zero());
+        }
+
+        maWheels[leWheel_0].SetBrokenAdhesiveLimit(lvbHasBrokenAdhesionLimitPostAdhesion.GetX().GetBool());   // :5646
+        maWheels[leWheel_0].ApplyFrictionReaction(lvfTorqueOnWheel.GetX(), lvfRoadLongSpeed.GetX(), lvfTimeStep);
+        maWheels[leWheel_0].RecordDynamicWheelForces(lvfLongForcePostAdhesion.GetX(), lvfLatForcePostAdhesion.GetX());
+        maWheels[leWheel_0].RecordSlipRatios(lvfLongSlipRatio.GetX(), lvfRoadLatSpeed.GetX(), lvfMaxVelocity.GetX());
+        maWheels[leWheel_0].RecordWheelSpeeds(lvfWheelLongSpeed.GetX(), lvfRoadLongSpeed.GetX(), lvfRoadLatSpeed.GetX());
+        maWheels[leWheel_0].RecordWheelForceDirections(lWheelLongDirection_0, lWheelLatDirection_0);
+        maWheels[leWheel_0].RecordStaticWheelForces(lvfLongForcePreAdhesion.GetX(), lvfLatForcePreAdhesion.GetX());
+
+        maWheels[leWheel_1].SetBrokenAdhesiveLimit(lvbHasBrokenAdhesionLimitPostAdhesion.GetY().GetBool());   // :5654
+        maWheels[leWheel_1].ApplyFrictionReaction(lvfTorqueOnWheel.GetY(), lvfRoadLongSpeed.GetY(), lvfTimeStep);
+        maWheels[leWheel_1].RecordDynamicWheelForces(lvfLongForcePostAdhesion.GetY(), lvfLatForcePostAdhesion.GetY());
+        maWheels[leWheel_1].RecordSlipRatios(lvfLongSlipRatio.GetY(), lvfRoadLatSpeed.GetY(), lvfMaxVelocity.GetY());
+        maWheels[leWheel_1].RecordWheelSpeeds(lvfWheelLongSpeed.GetY(), lvfRoadLongSpeed.GetY(), lvfRoadLatSpeed.GetY());
+        maWheels[leWheel_1].RecordWheelForceDirections(lWheelLongDirection_1, lWheelLatDirection_1);
+        maWheels[leWheel_1].RecordStaticWheelForces(lvfLongForcePreAdhesion.GetY(), lvfLatForcePreAdhesion.GetY());
+
+        if (lbWheel0HasTraction)   // :5663
+        {
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lWheelLongDirection_0 * lvfLongForcePostAdhesion.GetX()),
+                                 "Invalid long wheel force 0: lWheelLongDirection_0 = " << lWheelLongDirection_0
+                                     << ", lvfLongForcePostAdhesion.GetX() = " << lvfLongForcePostAdhesion.GetX().GetFloat(),
+                                 CGS_ARTIST_SURFACE_FILE, 5669);
+            ApplyWheelForce(lWheelLongForcePos_0, lWheelLongDirection_0 * lvfLongForcePostAdhesion.GetX());
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lWheelLatDirection_0 * lvfLatForcePostAdhesion.GetX()),
+                                 "Invalid lateral wheel force 0: lWheelLatDirection_0 = " << lWheelLatDirection_0
+                                     << ", lvfLatForcePostAdhesion.GetX() = " << lvfLatForcePostAdhesion.GetX().GetFloat(),
+                                 CGS_ARTIST_SURFACE_FILE, 5676);
+            ApplyWheelForce(lWheelLatForcePos_0, lWheelLatDirection_0 * lvfLatForcePostAdhesion.GetX());
+        }
+        if (lbWheel1HasTraction)   // :5680
+        {
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lWheelLongDirection_1 * lvfLongForcePostAdhesion.GetY()),
+                                 "Invalid long wheel force 1: lWheelLongDirection_1 = " << lWheelLongDirection_1
+                                     << ", lvfLongForcePostAdhesion.GetY() = " << lvfLongForcePostAdhesion.GetY().GetFloat(),
+                                 CGS_ARTIST_SURFACE_FILE, 5686);
+            ApplyWheelForce(lWheelLongForcePos_1, lWheelLongDirection_1 * lvfLongForcePostAdhesion.GetY());
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lWheelLatDirection_1 * lvfLatForcePostAdhesion.GetY()),
+                                 "Invalid long wheel force 1: lWheelLatDirection_1 = " << lWheelLatDirection_1
+                                     << ", lvfLatForcePostAdhesion.GetY() = " << lvfLatForcePostAdhesion.GetY().GetFloat(),
+                                 CGS_ARTIST_SURFACE_FILE, 5693);
+            ApplyWheelForce(lWheelLatForcePos_1, lWheelLatDirection_1 * lvfLatForcePostAdhesion.GetY());
+        }
+    }
+#undef BRN_WHEEL_PAIR_DOT
+#undef BRN_WHEEL_PAIR_NORMALIZE
+#undef BRN_WHEEL_PAIR_NORMALIZED_CROSS
 
     // ---- [wfc] PC bring-up instrument -- NOT IN THE X360 BINARY. ------------------------------
     // OPT-IN on the existing BRN_CRASH_RESPONSE_DIAG latch, so one run carries [crash-response],

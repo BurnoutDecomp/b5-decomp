@@ -1167,11 +1167,23 @@ namespace Vehicle
         // v1 = the pair's roll direction (mTransform.At() for the rear pair, mSteeringDirection for
         // the front pair), v2 = the downforce-derived grip scale, v3 = dt, v4/v5 = GetSurfaceGrip of
         // wheelA/wheelB, r6 = "3+ wheels have traction", r7 = false (constant at every call site).
-        void HandleWheelPairFriction(EVehicleDrivenWheel leWheelA, EVehicleDrivenWheel leWheelB,
-                                     Vector3 lvRollDirection, VecFloat lvfDownForce,
-                                     VecFloat lvfTimeStep, VecFloat lvfSurfaceGripA,
-                                     VecFloat lvfSurfaceGripB, bool lbMostWheelsHaveTraction,
-                                     bool lbUnusedFalse);
+        void HandleWheelPairFriction(EVehicleDrivenWheel leWheel_0, EVehicleDrivenWheel leWheel_1,
+                                     Vector3 lWheelDirection, VecFloat lvfAdditionalLoad,
+                                     VecFloat lvfTimeStep, VecFloat lvfSurfaceGrip_0,
+                                     VecFloat lvfSurfaceGrip_1, bool lbAllowTractionForces,
+                                     bool lbForceDynamicFriction);
+
+        // DWARF VehiclePhysics.h:2268 (locals :2270 / :2271): a force at a point of the body, the lever arm turned into world space.
+        // ARTIST expands all four calls (0x825FC200..0x825FC618) and holds no copy.
+        __forceinline void ApplyWheelForce(Vector3 lPosition, Vector3 lForce)
+        {
+            Vector3 lTorque;
+            Vector3 lWorldPosOffset;
+            lWorldPosOffset = rw::math::vpu::TransformVector(lPosition, mTransform);
+            lTorque = rw::math::vpu::Cross(lWorldPosOffset, lForce);
+            AddWorldSpaceTorque(lTorque);
+            AddWorldSpaceLinearForce(lForce * mvfWheelFrictionLinearMultiplier);
+        }
 
         // @0x825D41A8: single-wheel scrub path used ONLY while crashing (asserts IsCrashing() @+0x710).
         // A wheel with no traction, or in the burnout inertia state, has its spin decayed by 0.95 and

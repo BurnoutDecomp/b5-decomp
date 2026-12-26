@@ -737,8 +737,8 @@ namespace Deformation
     {
         CGS_ASSERT_AT( mpDeformationManager != 0, "mpDeformationManager != NULL", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 266);
 
-        for ( s32 luCount = mpDeformationManager->mModelsAdded.GetFirstNonZeroBit(); luCount >= 0;
-              luCount = mpDeformationManager->mModelsAdded.GetNextNonZeroBit(luCount) )
+        s32 luCount = mpDeformationManager->mModelsAdded.GetFirstNonZeroBit();
+        while ( luCount >= 0 )
         {
             if ( mpDeformationManager->mpaModels[luCount].IsActive() )
             {
@@ -881,9 +881,9 @@ namespace Deformation
                                 if ( lpPart->GetTagPoint( liTagPointIndex )->HasJoint() )
                                 {
                                     const DeformationJointSpec* lpJointSpec = lpPart->GetJointSpec( lpPart->GetTagPoint( liTagPointIndex )->GetJointIndex() );
-                                    lJointTransform.wAxis = lpJointSpec->mJointPosition;
-                                    lJointTransform.yAxis = lpJointSpec->mJointAxis;
-                                    lJointTransform.xAxis = lpJointSpec->mJointDefaultDirection;
+                                    lJointTransform.wAxis = lpJointSpec->GetCarSpacePosition();
+                                    lJointTransform.yAxis = lpJointSpec->GetRotationAxis();
+                                    lJointTransform.xAxis = lpJointSpec->GetDefaultDirection();
                                     lJointTransform.zAxis = rw::math::vpu::Cross( lJointTransform.yAxis, lJointTransform.xAxis );
                                     lJointTransform = rw::math::vpu::OrthoNormalize3x3( lJointTransform );
                                     lJointTransform = rw::math::vpu::Mult( lJointTransform, lModelTransform );
@@ -894,6 +894,8 @@ namespace Deformation
                     }
                 }
             }
+
+            luCount = mpDeformationManager->mModelsAdded.GetNextNonZeroBit( luCount );
         }
 
         if ( mbDrawDrivetimeLimitsBox && mpSelectedRig != 0 )

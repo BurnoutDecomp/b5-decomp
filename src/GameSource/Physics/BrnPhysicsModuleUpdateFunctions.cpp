@@ -230,8 +230,8 @@ namespace BrnPhysics
 
         HandleGameActions(lpPhysicsModuleInputBuffer->GetGameActionQueue(), lpPhysicsModuleOutputBuffer);
 
-        mVehicleManager.UpdateCameraMatrix(
-            reinterpret_cast<const Matrix44Affine*>(lpPhysicsModuleInputBuffer->GetCameraInput()));
+        Matrix44Affine lCameraMatrix = lpPhysicsModuleInputBuffer->GetCameraInput()->GetTransform();
+        mVehicleManager.UpdateCameraMatrix(&lCameraMatrix);
 
         lpVehManagerOutputBuffer->LockForWrite();
 
@@ -456,7 +456,7 @@ namespace BrnPhysics
             lpSimModuleInputBuffer->LockForWrite();
             lpSimModuleOutputBuffer->LockForWrite();
             lpPotentialContactsInterface->LockForRead();
-            CgsDev::PerfMonCpu::StartMonitor(miPhysicsProcessRaceCarContactsPM);
+            CgsDev::PerfMonCpu::StartMonitor(miDeformationManagerPM);
             mDeformationManager.Update(
                 lpSimModuleInputBuffer,
                 lpSimModuleOutputBuffer,
@@ -465,7 +465,7 @@ namespace BrnPhysics
                 lpPotentialContactsInterface,
                 lfSimTimerTimeStep,
                 meCurrentGameMode);
-            CgsDev::PerfMonCpu::StopMonitor(miPhysicsProcessRaceCarContactsPM);
+            CgsDev::PerfMonCpu::StopMonitor(miDeformationManagerPM);
             lpPotentialContactsInterface->UnlockForRead();
             lpSimModuleOutputBuffer->UnlockForWrite();
 
@@ -491,13 +491,13 @@ namespace BrnPhysics
                     CgsPhysics::PhysicsSimulationIO::OutContactSpy lEvent = lpContactSpyQueue->GetEvent(i);
 
                 CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lEvent.mNormal),
-                    "Contact normal IDA: 0x" << lEvent.mIDA << " IDB: 0x" << lEvent.mIDB << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 632);
+                    CgsDev::E_PRINTMODE_HEX << "Contact normal IDA: 0x" << lEvent.mIDA << " IDB: 0x" << lEvent.mIDB << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 632);
                 CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lEvent.mPointOnA),
-                    "Contact point on A IDA: 0x" << lEvent.mIDA << " IDB: 0x" << lEvent.mIDB << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 633);
+                    CgsDev::E_PRINTMODE_HEX << "Contact point on A IDA: 0x" << lEvent.mIDA << " IDB: 0x" << lEvent.mIDB << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 633);
                 CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lEvent.mPointOnB),
-                    "Contact point on B IDA: 0x" << lEvent.mIDA << " IDB: 0x" << lEvent.mIDB << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 634);
+                    CgsDev::E_PRINTMODE_HEX << "Contact point on B IDA: 0x" << lEvent.mIDA << " IDB: 0x" << lEvent.mIDB << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 634);
                 CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lEvent.mFrictionStress),
-                    "Contact friction IDA: 0x" << lEvent.mIDA << " IDB: 0x" << lEvent.mIDB << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 635);
+                    CgsDev::E_PRINTMODE_HEX << "Contact friction IDA: 0x" << lEvent.mIDA << " IDB: 0x" << lEvent.mIDB << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 635);
                 }
 
                 CgsPhysics::PhysicsSimulationIO::OutputBuffer::OutDriveSpyQueue* lpDriveSpyQueue = lpSimModuleOutputBuffer->GetDriveSpyQueue();
@@ -507,13 +507,13 @@ namespace BrnPhysics
                     CgsPhysics::PhysicsSimulationIO::OutDriveSpy lEvent = lpDriveSpyQueue->GetEvent(i);
 
                 CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lEvent.mAngularDistanceToKey),
-                    "Drive ang dist to key IDA: 0x" << lEvent.mID << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 644);
+                    CgsDev::E_PRINTMODE_HEX << "Drive ang dist to key IDA: 0x" << lEvent.mID << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 644);
                 CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lEvent.mAngularStress),
-                    "Drive ang stress IDA: 0x" << lEvent.mID << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 645);
+                    CgsDev::E_PRINTMODE_HEX << "Drive ang stress IDA: 0x" << lEvent.mID << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 645);
                 CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lEvent.mLinearStress),
-                    "Drive lin stress IDA: 0x" << lEvent.mID << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 646);
+                    CgsDev::E_PRINTMODE_HEX << "Drive lin stress IDA: 0x" << lEvent.mID << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 646);
                 CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lEvent.mLinearDistanceToKey),
-                    "Drive lin dist to key IDA: 0x" << lEvent.mID << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 647);
+                    CgsDev::E_PRINTMODE_HEX << "Drive lin dist to key IDA: 0x" << lEvent.mID << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 647);
                 }
 
                 CgsPhysics::PhysicsSimulationIO::OutputBuffer::OutJointSpyQueue* lpJointSpyQueue = lpSimModuleOutputBuffer->GetJointSpyQueue();
@@ -523,9 +523,9 @@ namespace BrnPhysics
                     CgsPhysics::PhysicsSimulationIO::OutJointSpy lEvent = lpJointSpyQueue->GetEvent(i);
 
                 CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lEvent.mAngularStress),
-                    "Joint ang stress IDA: 0x" << lEvent.mID << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 657);
+                    CgsDev::E_PRINTMODE_HEX << "Joint ang stress IDA: 0x" << lEvent.mID << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 657);
                 CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lEvent.mLinearStress),
-                    "Joint lin stress IDA: 0x" << lEvent.mID << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 658);
+                    CgsDev::E_PRINTMODE_HEX << "Joint lin stress IDA: 0x" << lEvent.mID << "\n", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 658);
                 }
 
                 lpSimModuleOutputBuffer->UnlockForWrite();

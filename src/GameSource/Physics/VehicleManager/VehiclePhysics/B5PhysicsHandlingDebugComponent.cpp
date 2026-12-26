@@ -182,18 +182,17 @@ namespace Vehicle
     void DebugComponent::DrawAngularVelocity(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
         CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 1409);
-        Vector3 lVehiclePos = mpRaceCarPhysics->GetGraphicsVehicleTransform().wAxis;
+        Vector3 lVehiclePos = mpRaceCarPhysics->GetGraphicsVehicleTransform().Pos();
         Vector3 lBase = lVehiclePos;
-        Vector4 lDeterminant;
-        Matrix44 lInvVP = Inverse(lpDisplay->GetViewProjectionMatrix(), lDeterminant);
+        Matrix44 lInvVP = Inverse(lpDisplay->GetViewProjectionMatrix());
         Vector3 lScreenUp = lInvVP.yAxis;
         Vector3 lScreenRight = lInvVP.xAxis * (lpDisplay->GetVirtualScreenSize().Y() / lpDisplay->GetVirtualScreenSize().X());
-        const f32 KF_ANGULAR_VELOCITY_SCALAR = 2.0f;   // 0x82001D9C
-        const f32 KF_VELOCITY_BAR_HEIGHT = 0.15f;   // 0x82094574
-        const f32 KF_PITCH_HEIGHT_ABOVE_CAR = 2.1f;   // 0x82092E78
-        const f32 KF_YAW_HEIGHT_ABOVE_CAR = 1.6f;   // 0x8200C6C8
-        const f32 KF_ROLL_HEIGHT_ABOVE_CAR = 1.1f;   // 0x82004A1C
-        const f32 KF_ANGULAR_VEL_TEXT_SIZE = 13.0f;   // 0x820951AC
+        static const f32 KF_ANGULAR_VELOCITY_SCALAR = 2.0f;   // 0x82001D9C
+        static const f32 KF_VELOCITY_BAR_HEIGHT = 0.15f;   // 0x82094574
+        static const f32 KF_PITCH_HEIGHT_ABOVE_CAR = 2.1f;   // 0x82092E78
+        static const f32 KF_YAW_HEIGHT_ABOVE_CAR = 1.6f;   // 0x8200C6C8
+        static const f32 KF_ROLL_HEIGHT_ABOVE_CAR = 1.1f;   // 0x82004A1C
+        static const f32 KF_ANGULAR_VEL_TEXT_SIZE = 13.0f;   // 0x820951AC
         Vector3 lAngularVel = mpRaceCarPhysics->GetAngularVelocity();
         Matrix44Affine lTransform = mpRaceCarPhysics->GetTransform();
 
@@ -209,11 +208,11 @@ namespace Vehicle
         Vector3 lPitchBarBR = lPitchBase + lPitchRightDelta + lPitchDownDelta;
         Vector3 lPitchBarTR = lPitchBase + lPitchRightDelta + lPitchUpDelta;
         Vector3 lPitchBarTL = lPitchBase + lPitchLeftDelta + lPitchUpDelta;
-        lpDisplay->DrawSolidQuad(lPitchBarBL, lPitchBarBR, lPitchBarTR, lPitchBarTL, rw::RGBA(255, 0, 0, 255));
         Vector3 lPitchBarLineT = lPitchBase + lPitchUpDelta;
         Vector3 lPitchBarLineB = lPitchBase + lPitchDownDelta;
-        lpDisplay->DrawLine(lPitchBarLineT, lPitchBarLineB, rw::RGBA(255, 255, 255, 255));
         Vector3 lPitchTextPos = lPitchBase + lPitchUpDelta * 2.0f + lScreenRight * -0.1f;   // 0x8200D530
+        lpDisplay->DrawSolidQuad(lPitchBarBL, lPitchBarBR, lPitchBarTR, lPitchBarTL, rw::RGBA(255, 0, 0, 255));
+        lpDisplay->DrawLine(lPitchBarLineT, lPitchBarLineB, rw::RGBA(255, 255, 255, 255));
         lpDisplay->DrawText(lPitchTextPos, "Pitch", KF_ANGULAR_VEL_TEXT_SIZE, rw::RGBA(255, 0, 0, 255));
 
         // Yaw: DWARF :1463 .. :1481; the rate is the angular velocity projected on the car's yAxis.
@@ -228,11 +227,11 @@ namespace Vehicle
         Vector3 lYawBarBR = lYawBase + lYawRightDelta + lYawDownDelta;
         Vector3 lYawBarTR = lYawBase + lYawRightDelta + lYawUpDelta;
         Vector3 lYawBarTL = lYawBase + lYawLeftDelta + lYawUpDelta;
-        lpDisplay->DrawSolidQuad(lYawBarBL, lYawBarBR, lYawBarTR, lYawBarTL, rw::RGBA(0, 255, 0, 255));
         Vector3 lYawBarLineT = lYawBase + lYawUpDelta;
         Vector3 lYawBarLineB = lYawBase + lYawDownDelta;
-        lpDisplay->DrawLine(lYawBarLineT, lYawBarLineB, rw::RGBA(255, 255, 255, 255));
         Vector3 lYawTextPos = lYawBase + lYawUpDelta * 2.0f + lScreenRight * -0.1f;   // 0x8200D530
+        lpDisplay->DrawSolidQuad(lYawBarBL, lYawBarBR, lYawBarTR, lYawBarTL, rw::RGBA(0, 255, 0, 255));
+        lpDisplay->DrawLine(lYawBarLineT, lYawBarLineB, rw::RGBA(255, 255, 255, 255));
         lpDisplay->DrawText(lYawTextPos, "Yaw", KF_ANGULAR_VEL_TEXT_SIZE, rw::RGBA(0, 255, 0, 255));
 
         // Roll: DWARF :1490 .. :1508; the rate is the angular velocity projected on the car's zAxis.
@@ -247,11 +246,11 @@ namespace Vehicle
         Vector3 lRollBarBR = lRollBase + lRollRightDelta + lRollDownDelta;
         Vector3 lRollBarTR = lRollBase + lRollRightDelta + lRollUpDelta;
         Vector3 lRollBarTL = lRollBase + lRollLeftDelta + lRollUpDelta;
-        lpDisplay->DrawSolidQuad(lRollBarBL, lRollBarBR, lRollBarTR, lRollBarTL, rw::RGBA(0, 0, 255, 255));
         Vector3 lRollBarLineT = lRollBase + lRollUpDelta;
         Vector3 lRollBarLineB = lRollBase + lRollDownDelta;
-        lpDisplay->DrawLine(lRollBarLineT, lRollBarLineB, rw::RGBA(255, 255, 255, 255));
         Vector3 lRollTextPos = lRollBase + lRollUpDelta * 2.0f + lScreenRight * -0.1f;   // 0x8200D530
+        lpDisplay->DrawSolidQuad(lRollBarBL, lRollBarBR, lRollBarTR, lRollBarTL, rw::RGBA(0, 0, 255, 255));
+        lpDisplay->DrawLine(lRollBarLineT, lRollBarLineB, rw::RGBA(255, 255, 255, 255));
         lpDisplay->DrawText(lRollTextPos, "Roll", KF_ANGULAR_VEL_TEXT_SIZE, rw::RGBA(0, 0, 255, 255));
     }
 
@@ -300,8 +299,7 @@ namespace Vehicle
     // DWARF B5PhysicsHandlingDebugComponent.cpp:1058 lLineStart, :1059 lLineEnd, :1060 lColour, :1061-:1064 the four
     // colours, :1065 liWheelIndex, :1066 liAxle, :1067 lfPosX, :1068 lfPosY, :1069 lDebugInterface, :1070 lMetrics,
     // :1077 / :1078 the two wheel directions (ARTIST inlines Inverse + TransformVector for each), :1080 lTireAttribs,
-    // :1109 lfValue. Wheel::GetTireAttribs and the four force accessors (Wheel.h:421 / :442-:451) are not declared in
-    // the tree header, so the members they return are read directly.
+    // :1109 lfValue.
     void DebugComponent::RenderTireFrictions(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
         Vector2 lLineStart;
@@ -319,12 +317,13 @@ namespace Vehicle
         const CgsDev::DebugUI::Metrics lMetrics = lDebugInterface.GetUI().GetMetrics();
         for (liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)
         {
+            liAxle = liWheelIndex / 2;
+            lfPosY = static_cast<f32>(liAxle) * 250.0f + ((lMetrics.mfScreenHeight - lMetrics.mfScreenBorderBottom) - 450.0f);   // 250.0 0x82004A24, 450.0 0x8203869C
             Vector3 lWheelLongDirection =
-                TransformVector(mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mWheelLongDirection, Inverse(mpRaceCarPhysics->GetTransform()));
+                TransformVector(mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetLongForceDirection(), Inverse(mpRaceCarPhysics->GetTransform()));
             Vector3 lWheelLatDirection =
-                TransformVector(mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mWheelLatDirection, Inverse(mpRaceCarPhysics->GetTransform()));
-            CGS_ASSERT_AT(mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mpTireAttribs != 0, "mpTireAttribs != NULL", CGS_ARTIST_WHEEL_H_FILE, 549);
-            const Wheel::TireAttribs& lTireAttribs = *mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mpTireAttribs;
+                TransformVector(mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetLatForceDirection(), Inverse(mpRaceCarPhysics->GetTransform()));
+            const Wheel::TireAttribs& lTireAttribs = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetTireAttribs();
             if (mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mRoadContact.mbIsOnGround)
             {
                 if (mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mbBrokenAdhesiveLimit)
@@ -334,31 +333,33 @@ namespace Vehicle
             }
             else
                 lColour = lColourBlue;
-            liAxle = liWheelIndex >> 1;
-            lfPosX = (liWheelIndex & 1) ? lMetrics.mfScreenWidth * 0.5f - 100.0f : lMetrics.mfScreenWidth * 0.5f + 100.0f;   // 100.0 0x820049E0
-            lfPosY = static_cast<f32>(liAxle) * 250.0f + ((lMetrics.mfScreenHeight - lMetrics.mfScreenBorderBottom) - 450.0f);   // 250.0 0x82004A24, 450.0 0x8203869C
+            if ((liWheelIndex & 1) == 0)
+                lfPosX = lMetrics.mfScreenWidth * 0.5f + 100.0f;   // 100.0 0x820049E0
+            else
+                lfPosX = lMetrics.mfScreenWidth * 0.5f - 100.0f;   // 100.0 0x820049E0
             lpDisplay->DrawBox(lfPosX - 5.0f, lfPosY - 15.0f, lfPosX + 5.0f, lfPosY + 15.0f, lColour);   // 5.0 0x8200426C, 15.0 0x820047C4
             lLineStart = Vector2(lfPosX, lfPosY);
-            f32 lfValue = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mForceVariables.GetX().GetFloat() * 0.0001f;   // 0.0001 0x82002540
+            f32 lfValue = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetStaticLongForce() / 10000.0f;   // the reciprocal at 0x82002540
             lLineEnd = lLineStart + Vector2(lWheelLongDirection.X() * -30.0f * lfValue,   // -30.0 0x820951A8
                                             lWheelLongDirection.Z() * -30.0f * lfValue);   // -30.0 0x820951A8
             lpDisplay->DrawLine(lLineStart, lLineEnd, lColourBlack);
-            lfValue = (lTireAttribs.GetStaticFrictionCo().GetFloat() *
-                       (mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetMassOnWheel() * 9.81f + mpRaceCarPhysics->GetDownForce()).GetFloat()) * 0.0001f;   // 9.81 0x8208F83C, 0.0001 0x82002540
+            lfValue = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetMassOnWheel() * 9.81f + mpRaceCarPhysics->GetDownForce();   // 9.81 0x8208F83C
+            lfValue *= lTireAttribs.GetStaticFrictionCo();
+            lfValue *= 0.0001f;   // 9.81 0x8208F83C, 0.0001 0x82002540
             lpDisplay->DrawCircle(lLineStart, lfValue * 30.0f, 64, lColourBlue);   // 30.0 0x82004F5C
             lfValue = lTireAttribs.GetAdhesiveLimit().GetFloat() * 0.0001f;   // 0.0001 0x82002540
             lpDisplay->DrawCircle(lLineStart, lfValue * 30.0f, 64, lColourRed);   // 30.0 0x82004F5C
-            lfValue = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mForceVariables.GetY().GetFloat() * 0.0001f;   // 0.0001 0x82002540
+            lfValue = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetStaticLatForce() / 10000.0f;   // the reciprocal at 0x82002540
             lLineEnd = lLineStart + Vector2(lWheelLatDirection.X() * -30.0f * lfValue,   // -30.0 0x820951A8
                                             lWheelLatDirection.Z() * -30.0f * lfValue);   // -30.0 0x820951A8
             lpDisplay->DrawLine(lLineStart, lLineEnd, lColourBlack);
             if (mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mbBrokenAdhesiveLimit)
             {
-                lfValue = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mForceVariables.GetZ().GetFloat() * 0.0001f;   // 0.0001 0x82002540
+                lfValue = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetDynamicLongForce() / 10000.0f;   // the reciprocal at 0x82002540
                 lLineEnd = lLineStart + Vector2(lWheelLongDirection.X() * -30.0f * lfValue,   // -30.0 0x820951A8
                                                 lWheelLongDirection.Z() * -30.0f * lfValue);   // -30.0 0x820951A8
                 lpDisplay->DrawLine(lLineStart, lLineEnd, lColourRed);
-                lfValue = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mForceVariables.GetW().GetFloat() * 0.0001f;   // 0.0001 0x82002540
+                lfValue = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetDynamicLatForce() / 10000.0f;   // the reciprocal at 0x82002540
                 lLineEnd = lLineStart + Vector2(lWheelLatDirection.X() * -30.0f * lfValue,   // -30.0 0x820951A8
                                                 lWheelLatDirection.Z() * -30.0f * lfValue);   // -30.0 0x820951A8
                 lpDisplay->DrawLine(lLineStart, lLineEnd, lColourRed);

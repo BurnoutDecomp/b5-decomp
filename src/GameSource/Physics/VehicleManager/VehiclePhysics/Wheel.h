@@ -30,6 +30,8 @@
 #define CGS_ARTIST_WHEEL_H_FILE "..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/Wheel.h"
 #endif
 #include "types.hpp"          // f32, s8, u8, u16
+#include "GameShared/GameClasses/Numeric/CgsReciprocal.h"   // NewtonRaphsonReciprocal (GetCurveCoefficient4)
+#include "SDKs/EATech/include/rw/math/vpl/detail/xenon/vec_operation_inline.h"
 
 // Forward decl: the generated AttribSys base-attribs wrapper (full type in
 // GameSource/AttribSys/Generated/classes/physicsvehiclebaseattribs.h).
@@ -125,6 +127,10 @@ namespace Vehicle
                              f32 lfPeakCoefficient, f32 lfFallCoefficient);
 
             // +0x00 (DWARF Wheel.h:148). {peakSlipRatio, floorSlipRatio, peakCoefficient, fallCoefficient}.
+            // DWARF Wheel.h:861: four curves read side by side, each with its own lane of lfSlipRatios.
+            static void GetCurveCoefficient4(Vector4& lOutResults, const TireGripCurve& lCurve0, const TireGripCurve& lCurve1,
+                                             const TireGripCurve& lCurve2, const TireGripCurve& lCurve3, Vector4::InParam lfSlipRatios);
+
             Vector4 maGripVariables;
         };
 
@@ -159,9 +165,9 @@ namespace Vehicle
             // DWARF Wheel.h:196 / :204. ARTIST RenderTireFrictions reads maPackedVariables (+0x30) at 0x825DA0A8 with element
             // offset 0 and at 0x825DA0E8 with offset 8 (li r11,8; lvsl; vperm), the indexed form of the curve getters above.
             VecFloat GetStaticFrictionCo() const  { return maPackedVariables[0]; }
-            VecFloat GetDynamicFrictionCo() const;
+            VecFloat GetDynamicFrictionCo() const { return maPackedVariables[1]; }
             VecFloat GetAdhesiveLimit() const     { return maPackedVariables[2]; }
-            VecFloat GetLongForceBias() const;
+            VecFloat GetLongForceBias() const     { return maPackedVariables[3]; }
             void Construct();
 
             TireGripCurve mLongGripCurve;      // +0x00
@@ -291,6 +297,13 @@ namespace Vehicle
         // here to avoid breaking the committed callers).
         RoadContact GetRoadContact() const { return mRoadContact; }   // by value: DWARF Wheel.h:354
         u8 GetSurfaceId() const { return static_cast<u8>(mRoadContact.mCollisionTag.GetSurfaceId()); }   // DWARF Wheel.h
+        bool IsCloseToGround() const { return mRoadContact.mbIsCloseToGround; }   // DWARF Wheel.h:358
+        // DWARF Wheel.h:421 (PS3 line 505; ARTIST's assert line is 549).
+        const TireAttribs& GetTireAttribs() const
+        {
+            CGS_ASSERT_AT(mpTireAttribs != 0, "mpTireAttribs != NULL", CGS_ARTIST_WHEEL_H_FILE, 549);
+            return *mpTireAttribs;
+        }
         bool IsOnGround() const { return mRoadContact.mbIsOnGround; }   // DWARF Wheel.h
 
         // The wheel's
@@ -327,7 +340,7 @@ namespace Vehicle
         // `vrlimi128 v12,v13,2,2` at 0x825FA218. Wheel.h:449 GetMassOnWheel reads the same lane.
         void SetMassOnWheel(VecFloat lfWeight)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ> lRef(mSpeedAndMassOnWheelVariables.mV);
+            rw::math::vpu::VecFloatRefZ lRef = mSpeedAndMassOnWheelVariables.Z();
             lRef = lfWeight;
         }
         VecFloat GetMassOnWheel() const { return mSpeedAndMassOnWheelVariables.GetZ(); }
@@ -342,94 +355,94 @@ namespace Vehicle
         VecFloat GetInverseInertia() const  { return mSuspensionAndInertiaVariables.GetW(); }
         void SetAngularVelocity(VecFloat lfVelocity)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX> lRef(mIntegrationVariables.mV);
+            rw::math::vpu::VecFloatRefX lRef = mIntegrationVariables.X();
             lRef = lfVelocity;
         }
         // DWARF Wheel.h:310.
         void AddAngularVelocity(VecFloat lfVelocity)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX> lRef(mIntegrationVariables.mV);
+            rw::math::vpu::VecFloatRefX lRef = mIntegrationVariables.X();
             lRef += lfVelocity;
         }
         void SetTorque(VecFloat lvfTorque)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY> lRef(mIntegrationVariables.mV);
+            rw::math::vpu::VecFloatRefY lRef = mIntegrationVariables.Y();
             lRef = lvfTorque;
         }
         // DWARF Wheel.h:297 (:299): ARTIST ApplyEngineForcesOntoWheels 0x825FB130..0x825FB154.
         void AddLocalTorque(VecFloat lvfTorque)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY> lRef(mIntegrationVariables.mV);
+            rw::math::vpu::VecFloatRefY lRef = mIntegrationVariables.Y();
             lRef += lvfTorque;
         }
         void SetRotation(VecFloat lvfRotation)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ> lRef(mIntegrationVariables.mV);
+            rw::math::vpu::VecFloatRefZ lRef = mIntegrationVariables.Z();
             lRef = lvfRotation;
         }
         void SetMass(VecFloat lvfMass)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisW> lRef(mIntegrationVariables.mV);
+            rw::math::vpu::VecFloatRefW lRef = mIntegrationVariables.W();
             lRef = lvfMass;
         }
         void SetLatSlipRatio(VecFloat lvfRatio)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX> lRef(mSlipVariables.mV);
+            rw::math::vpu::VecFloatRefX lRef = mSlipVariables.X();
             lRef = lvfRatio;
         }
         void SetLongSlipRatio(VecFloat lvfRatio)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY> lRef(mSlipVariables.mV);
+            rw::math::vpu::VecFloatRefY lRef = mSlipVariables.Y();
             lRef = lvfRatio;
         }
         void SetSkidFactor(VecFloat lvfSkidFactor)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ> lRef(mSlipVariables.mV);
+            rw::math::vpu::VecFloatRefZ lRef = mSlipVariables.Z();
             lRef = lvfSkidFactor;
         }
         void SetRadius(VecFloat lvfRadius)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisW> lRef(mSlipVariables.mV);
+            rw::math::vpu::VecFloatRefW lRef = mSlipVariables.W();
             lRef = lvfRadius;
         }
         void SetStaticLongForce(VecFloat lvfStaticLongForce)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX> lRef(mForceVariables.mV);
+            rw::math::vpu::VecFloatRefX lRef = mForceVariables.X();
             lRef = lvfStaticLongForce;
         }
         void SetStaticLatForce(VecFloat lvfStaticLatForce)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY> lRef(mForceVariables.mV);
+            rw::math::vpu::VecFloatRefY lRef = mForceVariables.Y();
             lRef = lvfStaticLatForce;
         }
         void SetDynamicLongForce(VecFloat lvfDynamicLongForce)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ> lRef(mForceVariables.mV);
+            rw::math::vpu::VecFloatRefZ lRef = mForceVariables.Z();
             lRef = lvfDynamicLongForce;
         }
         void SetDynamicLatForce(VecFloat lvfDynamicLatForce)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisW> lRef(mForceVariables.mV);
+            rw::math::vpu::VecFloatRefW lRef = mForceVariables.W();
             lRef = lvfDynamicLatForce;
         }
         void SetMinSuspensionHeight(VecFloat lvfMinSuspensionHeight)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX> lRef(mSuspensionAndInertiaVariables.mV);
+            rw::math::vpu::VecFloatRefX lRef = mSuspensionAndInertiaVariables.X();
             lRef = lvfMinSuspensionHeight;
         }
         void SetMaxSuspensionHeight(VecFloat lvfMaxSuspensionHeight)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY> lRef(mSuspensionAndInertiaVariables.mV);
+            rw::math::vpu::VecFloatRefY lRef = mSuspensionAndInertiaVariables.Y();
             lRef = lvfMaxSuspensionHeight;
         }
         void SetInertia(VecFloat lvfInertia)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ> lRef(mSuspensionAndInertiaVariables.mV);
+            rw::math::vpu::VecFloatRefZ lRef = mSuspensionAndInertiaVariables.Z();
             lRef = lvfInertia;
         }
         void SetInverseInertia(VecFloat lvfInverseInertia)
         {
-            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisW> lRef(mSuspensionAndInertiaVariables.mV);
+            rw::math::vpu::VecFloatRefW lRef = mSuspensionAndInertiaVariables.W();
             lRef = lvfInverseInertia;
         }
 
@@ -437,6 +450,54 @@ namespace Vehicle
         // VecFloat<VectorAxisW>, the VecFloat(VecFloatRefW) constructor). The radius is the w lane of mSlipVariables
         // (+0x40; see Prepare above): ARTIST's DrawTrafficBox reads it as `vspltw v13,v0,3` (0x8261CB4C).
         VecFloat GetRadius() const { return mSlipVariables.GetW(); }
+
+        // DWARF Wheel.h:436 / :439 (PS3 :530 / :534) and :442 .. :451.
+        Vector3 GetLongForceDirection() const { return mWheelLongDirection; }
+        Vector3 GetLatForceDirection() const  { return mWheelLatDirection; }
+        VecFloat GetStaticLongForce() const  { return mForceVariables.GetX(); }
+        VecFloat GetStaticLatForce() const   { return mForceVariables.GetY(); }
+        VecFloat GetDynamicLongForce() const { return mForceVariables.GetZ(); }
+        VecFloat GetDynamicLatForce() const  { return mForceVariables.GetW(); }
+
+        // The five recorders of DWARF Wheel.h:376 / :424 / :427 / :430 / :433, the PS3 lines of their statements (:682, :698, :706,
+        // :1030, :1080). ARTIST expands them in VehiclePhysics::HandleWheelPairFriction (0x825FBEFC..0x825FC118).
+        void RecordStaticWheelForces(VecFloat lvfLongForce, VecFloat lvfLatForce)
+        {
+            SetStaticLongForce(lvfLongForce);
+            SetStaticLatForce(lvfLatForce);
+        }
+        void RecordDynamicWheelForces(VecFloat lvfLongForce, VecFloat lvfLatForce)
+        {
+            SetDynamicLongForce(lvfLongForce);
+            SetDynamicLatForce(lvfLatForce);
+        }
+        void RecordWheelForceDirections(Vector3 lLongDirection, Vector3 lLatDirection)
+        {
+            mWheelLongDirection = lLongDirection;
+            mWheelLatDirection = lLatDirection;
+        }
+        void SetRoadLongSpeed(VecFloat lvfRoadLongSpeed)
+        {
+            rw::math::vpu::VecFloatRefX lRef = mSpeedAndMassOnWheelVariables.X();
+            lRef = lvfRoadLongSpeed;
+        }
+        void SetRoadLatSpeed(VecFloat lvfRoadLatSpeed)
+        {
+            rw::math::vpu::VecFloatRefY lRef = mSpeedAndMassOnWheelVariables.Y();
+            lRef = lvfRoadLatSpeed;
+        }
+        void SetWheelLongSpeed(VecFloat lvfWheelLongSpeed)
+        {
+            rw::math::vpu::VecFloatRefW lRef = mSpeedAndMassOnWheelVariables.W();
+            lRef = lvfWheelLongSpeed;
+        }
+        void RecordWheelSpeeds(VecFloat lvfWheelLongSpeed, VecFloat lvfRoadLongSpeed, VecFloat lvfRoadLatSpeed)
+        {
+            SetWheelLongSpeed(lvfWheelLongSpeed);
+            SetRoadLongSpeed(lvfRoadLongSpeed);
+            SetRoadLatSpeed(lvfRoadLatSpeed);
+        }
+        void RecordSlipRatios(VecFloat lfLongSlipRatio, VecFloat lfLatSlipRatio, VecFloat lfMaxVelocity);
 
         // DecFIGS Wheel.h:610 `VecFloat GetMinSuspensionHeight() const`, header-inline: the down-travel bound, lane x
         // of mSuspensionAndInertiaVariables (+0x60; Prepare / SwitchAttribs store it there). ARTIST reads it with
@@ -540,5 +601,73 @@ namespace Vehicle
     const VecFloat KVF_LONG_SLIP_SCALE(0.9f);           // 0x82005450
     const VecFloat KVF_LAT_SLIP_SCALE(1.0f / 15.0f);    // 0x8200D4E0
     const VecFloat KVF_MAX_VEL_SCALE(0.5f);             // 0x82001DA0
+
+    // DWARF Wheel.h:1070 (lfSkidFactor :1073; PS3 statement lines :1080 .. :1082). ARTIST 0x825FBF38..0x825FBFD4.
+    __forceinline void Wheel::RecordSlipRatios(VecFloat lfLongSlipRatio, VecFloat lfLatSlipRatio, VecFloat lfMaxVelocity)
+    {
+        VecFloat lfSkidFactor;
+        SetLongSlipRatio(lfLongSlipRatio);
+        SetLatSlipRatio(lfLatSlipRatio);
+        lfSkidFactor = rw::math::vpu::Abs(lfLongSlipRatio * KVF_LONG_SLIP_SCALE);
+        lfSkidFactor += rw::math::vpu::Abs(lfLatSlipRatio) * KVF_LAT_SLIP_SCALE;
+        lfSkidFactor *= rw::math::vpu::Min(lfMaxVelocity / KVF_MAX_VEL_SCALE, rw::math::vpu::GetVecFloat_One());
+        SetSkidFactor(rw::math::vpu::Min(lfSkidFactor, rw::math::vpu::GetVecFloat_One()));
+    }
+
+    // DWARF Wheel.h:861, locals :864 .. :883 and :905 .. :907; the calls are rw::math::vpl's. ARTIST expands it in
+    // VehiclePhysics::HandleWheelPairFriction (0x825FB8D4..0x825FBA84).
+    // __forceinline: ARTIST expands the one call and holds no copy.
+    __forceinline void Wheel::TireGripCurve::GetCurveCoefficient4(Vector4& lOutResults, const TireGripCurve& lCurve0, const TireGripCurve& lCurve1,
+                                                           const TireGripCurve& lCurve2, const TireGripCurve& lCurve3, Vector4::InParam lfSlipRatios)
+    {
+        using namespace rw::math::vpl;
+        using rw::math::vpu::VectorIntrinsic;
+
+        VectorIntrinsic lvGripVariables0 = lCurve0.maGripVariables.mV;
+        VectorIntrinsic lvGripVariables1 = lCurve1.maGripVariables.mV;
+        VectorIntrinsic lvGripVariables2 = lCurve2.maGripVariables.mV;
+        VectorIntrinsic lvGripVariables3 = lCurve3.maGripVariables.mV;
+        VectorIntrinsic lvfSlipRatio = lfSlipRatios.mV;
+
+        VectorIntrinsic lvfGripFactor;
+        VectorIntrinsic lvfLessThanPeakResult;
+        VectorIntrinsic lvfLessThanFallResult;
+        VectorIntrinsic lvfGreaterThanFallResult;
+        VectorIntrinsic lvfPeakSlipRatio;
+        VectorIntrinsic lvfFloorSlipRatio;
+        VectorIntrinsic lvfPeakCoefficient;
+        VectorIntrinsic lvfFallCoefficient;
+        VectorIntrinsic lvfPeakSlipRatio01;
+        VectorIntrinsic lvfPeakCoefficient01;
+        VectorIntrinsic lvfPeakSlipRatio23;
+        VectorIntrinsic lvfPeakCoefficient23;
+        VectorIntrinsic lvfSlipRatioSign;
+        VectorIntrinsic lvfAbsSlipRatio;
+
+        // One register for each of the four variables, a lane to a curve.
+        lvfPeakSlipRatio01 = VecMergeHigh_Word(lvGripVariables0, lvGripVariables1);
+        lvfPeakCoefficient01 = VecMergeLow_Word(lvGripVariables0, lvGripVariables1);
+        lvfPeakSlipRatio23 = VecMergeHigh_Word(lvGripVariables2, lvGripVariables3);
+        lvfPeakCoefficient23 = VecMergeLow_Word(lvGripVariables2, lvGripVariables3);
+        lvfPeakSlipRatio = VecRotateLeftWithMaskedInsertionImm<3, 2>(lvfPeakSlipRatio01, lvfPeakSlipRatio23);
+        lvfFloorSlipRatio = VecRotateLeftWithMaskedInsertionImm<12, 2>(lvfPeakSlipRatio23, lvfPeakSlipRatio01);
+        lvfPeakCoefficient = VecRotateLeftWithMaskedInsertionImm<3, 2>(lvfPeakCoefficient01, lvfPeakCoefficient23);
+        lvfFallCoefficient = VecRotateLeftWithMaskedInsertionImm<12, 2>(lvfPeakCoefficient23, lvfPeakCoefficient01);
+
+        lvfSlipRatioSign = VecSelect(VecGetNegOne(), VecGetOne(), VecCompGreaterEqual(lvfSlipRatio, VecGetZero()));
+        lvfAbsSlipRatio = VecAbs(lvfSlipRatio);
+
+        VectorIntrinsic lvfFallPeakCoDiff = VecSub(lvfFallCoefficient, lvfPeakCoefficient);
+        VectorIntrinsic lvfAbsPeakSlipDiff = VecSub(lvfAbsSlipRatio, lvfPeakSlipRatio);
+        VectorIntrinsic lvfFloorPeakSlipDiff = VecSub(lvfFloorSlipRatio, lvfPeakSlipRatio);
+
+        lvfLessThanPeakResult = VecMult(lvfPeakCoefficient, VecMult(lvfAbsSlipRatio, CgsNumeric::NewtonRaphsonReciprocal(lvfPeakSlipRatio)));
+        lvfLessThanFallResult = VecAdd(lvfPeakCoefficient, VecMult(lvfFallPeakCoDiff, VecMult(lvfAbsPeakSlipDiff, CgsNumeric::NewtonRaphsonReciprocal(lvfFloorPeakSlipDiff))));
+        lvfGreaterThanFallResult = lvfFallCoefficient;
+
+        lvfGripFactor = VecSelect(lvfGreaterThanFallResult, lvfLessThanFallResult, VecCompGreaterThan(lvfFloorSlipRatio, lvfAbsSlipRatio));
+        lvfGripFactor = VecSelect(lvfGripFactor, lvfLessThanPeakResult, VecCompGreaterThan(lvfPeakSlipRatio, lvfAbsSlipRatio));
+        lOutResults.mV = VecMult(lvfGripFactor, lvfSlipRatioSign);
+    }
 }
 }
