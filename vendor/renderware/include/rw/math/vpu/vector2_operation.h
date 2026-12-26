@@ -37,10 +37,18 @@ namespace math
 namespace vpu
 {
     // SDK Dot(Vector2, Vector2) -- detail/vector2_operation_inline.h:108. x and y lanes only.
-    inline VecFloat Dot(Vector2 lLhs, Vector2 lRhs)
+    // DWARF locals ret (:107), product, x_product and y_product (:108).
+    inline VecFloat Dot(Vector2::InParam a, Vector2::InParam b)
     {
-        const __vector4 lProduct = __vmulfp(lLhs.mV, lRhs.mV);
-        return VecFloat(__vaddfp(__vspltw(lProduct, 0), __vspltw(lProduct, 1)));
+        VectorIntrinsic ret;
+        {
+            VectorIntrinsic product, x_product, y_product;
+            product = __vmulfp(a.mV, b.mV);
+            x_product = __vspltw(product, 0);
+            y_product = __vspltw(product, 1);
+            ret = __vaddfp(x_product, y_product);
+        }
+        return VecFloat(ret);
     }
 
     // DecFIGS vector2_operation_inline.h:112 `VecFloat Cross(Vector2, Vector2)`, locals :114. ARTIST inlines it in
@@ -69,19 +77,50 @@ namespace vpu
     // assert text names it: "RwMathVPU::Magnitude(mv2DesiredCentre) < 1000000.0f") and
     // twice more in MainMapComponent::ApplyZoom @0x8245EFF0 / @0x8245F25C. Scalar
     // result is a broadcast VecFloat; the VMX zero-dot select remains explicit.
-    inline VecFloat Magnitude(Vector2 lrVector)
+    // DecFIGS vector2_operation_inline.h:168 / :169 give the locals and their scopes (Vector3's form with the two-lane dot): the second
+    // estimate copies the dot product, ARTIST HardNoGoMap::SectionLength 0x82777F20..0x82777FE0.
+    inline VecFloat Magnitude(Vector2::InParam v)
     {
-        const __vector4 lProduct = __vmulfp(lrVector.mV, lrVector.mV);
-        const __vector4 lDot = __vaddfp(__vspltw(lProduct, 0), __vspltw(lProduct, 1));
-        const __vector4 lZero = __vspltisw(0);
-        const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
-        __vector4 lEstimate = __vrsqrtefp(lDot);
-        __vector4 lCorrection = __vnmsubfp(lDot, __vmulfp(lEstimate, lEstimate), lOne);
-        lEstimate = __vmaddfp(__vmulfp(lEstimate, lHalf), lCorrection, lEstimate);
-        lCorrection = __vnmsubfp(lDot, __vmulfp(lEstimate, lEstimate), lOne);
-        lEstimate = __vmaddfp(__vmulfp(lEstimate, lHalf), lCorrection, lEstimate);
-        return VecFloat(__vsel(__vmulfp(lDot, lEstimate), lZero, __vcmpeqfp(lZero, lDot)));
+        VectorIntrinsic ret;
+        {
+            VectorIntrinsic dotproduct;
+            {
+                VectorIntrinsic product, x_product, y_product;
+                product = __vmulfp(v.mV, v.mV);
+                x_product = __vspltw(product, 0);
+                y_product = __vspltw(product, 1);
+                dotproduct = __vaddfp(x_product, y_product);
+            }
+            {
+                // The mask is vcmpeqfp(zero, dotproduct), unlike Normalize's (dot, zero); ARTIST keeps that operand
+                // order, e.g. RaceCarEntityModuleDebugComponent::Update 0x822D5680 `vcmpeqfp v12, v12(zero), v0`.
+                const VectorIntrinsic zero = __vspltisw(0);
+                VectorIntrinsic isZeroMask;
+                isZeroMask = __vcmpeqfp(zero, dotproduct);
+                VectorIntrinsic recipSqrt;
+                {
+                    VectorIntrinsic secondEstimate;
+                    VectorIntrinsic vZero, vOne, vHalf;
+                    {
+                        VectorIntrinsic estimate;
+                        VectorIntrinsic vZero, vOne, vHalf;
+                        estimate = __vrsqrtefp(dotproduct);
+                        vZero = __vspltisw(0);
+                        vOne = __vcfsx(__vspltisw(1), 0);
+                        vHalf = __vcfsx(__vspltisw(1), 1);
+                        secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+                    }
+                    vZero = __vspltisw(0);
+                    vOne = __vcfsx(__vspltisw(1), 0);
+                    vHalf = __vcfsx(__vspltisw(1), 1);
+                    recipSqrt = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
+                }
+                VectorIntrinsic result;
+                result = __vmulfp(dotproduct, recipSqrt);
+                ret = __vsel(result, zero, isZeroMask);
+            }
+        }
+        return VecFloat(ret);
     }
 
     // rwmath detail/vector2_operation_inline.h (DecFIGS DWARF: operator+ :700, operator- :695,
@@ -219,18 +258,41 @@ namespace vpu
     // zero-length guard (Magnitude's `vsel` is absent). ARTIST GuiCursor::FindClosestSnapIndexInDirection 0x82416AD0..0x82416B34
     // (the direction) and 0x82416B58..0x82416B98 (each candidate's offset): vmulfp128, vspltw x2, vaddfp, vmr x2, vrsqrtefp,
     // vmulfp128 x2, vnmsubfp, vmaddfp, vmulfp128 x2, vnmsubfp, vmaddfp, vmulfp128. Measured exact (416/416 B).
-    __forceinline Vector2 Normalize(Vector2::InParam lrVector)
+    __forceinline Vector2 Normalize(Vector2::InParam v)
     {
-        const __vector4 lProduct = __vmulfp(lrVector.mV, lrVector.mV);
-        const __vector4 lDot = __vaddfp(__vspltw(lProduct, 0), __vspltw(lProduct, 1));
-        const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
-        __vector4 lEstimate = __vrsqrtefp(lDot);
-        __vector4 lCorrection = __vnmsubfp(lDot, __vmulfp(lEstimate, lEstimate), lOne);
-        lEstimate = __vmaddfp(__vmulfp(lEstimate, lHalf), lCorrection, lEstimate);
-        lCorrection = __vnmsubfp(lDot, __vmulfp(lEstimate, lEstimate), lOne);
-        lEstimate = __vmaddfp(__vmulfp(lEstimate, lHalf), lCorrection, lEstimate);
-        return Vector2(__vmulfp(lrVector.mV, lEstimate));
+        VectorIntrinsic ret;
+        {
+            VectorIntrinsic temp_one_over_rqrt_dot;
+            {
+                VectorIntrinsic dotproduct;
+                {
+                    VectorIntrinsic product, x_product, y_product;
+                    product = __vmulfp(v.mV, v.mV);
+                    x_product = __vspltw(product, 0);
+                    y_product = __vspltw(product, 1);
+                    dotproduct = __vaddfp(x_product, y_product);
+                }
+                {
+                    VectorIntrinsic secondEstimate;
+                    VectorIntrinsic vZero, vOne, vHalf;
+                    {
+                        VectorIntrinsic estimate;
+                        VectorIntrinsic vZero, vOne, vHalf;
+                        estimate = __vrsqrtefp(dotproduct);
+                        vZero = __vspltisw(0);
+                        vOne = __vcfsx(__vspltisw(1), 0);
+                        vHalf = __vcfsx(__vspltisw(1), 1);
+                        secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+                    }
+                    vZero = __vspltisw(0);
+                    vOne = __vcfsx(__vspltisw(1), 0);
+                    vHalf = __vcfsx(__vspltisw(1), 1);
+                    temp_one_over_rqrt_dot = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
+                }
+            }
+            ret = __vmulfp(v.mV, temp_one_over_rqrt_dot);
+        }
+        return Vector2(ret);
     }
 
     // DecFIGS vector2_operation_inline.h `bool IsSimilar(Vector2, Vector2, VecFloat)`; the tolerance is SMALL_FLOAT (0x820C3B40

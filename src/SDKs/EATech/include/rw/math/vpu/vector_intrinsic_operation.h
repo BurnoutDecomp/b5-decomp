@@ -204,6 +204,122 @@ namespace vpu
         __vcmpeqfpR(__vrlimi(v0, v0, 3, 2), __vrlimi(v1, v1, 3, 2), &cr);
         return (cr & 0x80) == 0x80;
     }
+
+    // DecFIGS vector_intrinsic_operation_inline.h:521 (locals :553..:625): the inverse of the matrix with the rows ix..iw as adjugate over
+    // determinant, the determinant in all four lanes of od. shiftNR is row R rotated left by N lanes (ARTIST's control 0x82CDA440 =
+    // 04..0F 00..03), productABC the row of cofactors made from rows A, B and C, x / y / z / w their transpose. Xenon form, read
+    // from the only copy ARTIST keeps, Inverse(Matrix44) 0x825B2628..0x825B27F4: the PS3's permuted sign masks are vrlimi128 lane inserts
+    // of zero, and the determinant is one vmsum4fp128.
+    __forceinline void _asmInverse(VectorIntrinsic& od, VectorIntrinsic& ox, VectorIntrinsic& oy, VectorIntrinsic& oz, VectorIntrinsic& ow,
+                                   VectorIntrinsicInParam ix, VectorIntrinsicInParam iy, VectorIntrinsicInParam iz, VectorIntrinsicInParam iw)
+    {
+        VectorIntrinsic shift1X, shift1Y, shift1Z, shift1W;   // :553
+        VectorIntrinsic shift2X, shift2Y, shift2Z, shift2W;
+        VectorIntrinsic shift3X, shift3Y, shift3Z, shift3W;
+        const VectorIntrinsic zero = __vspltisw(0);
+        shift1X = __vperm(ix, ix, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
+        shift1Y = __vperm(iy, iy, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
+        shift1Z = __vperm(iz, iz, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
+        shift1W = __vperm(iw, iw, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
+        shift2X = __vperm(shift1X, shift1X, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
+        shift2Y = __vperm(shift1Y, shift1Y, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
+        shift2Z = __vperm(shift1Z, shift1Z, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
+        shift2W = __vperm(shift1W, shift1W, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
+        shift3X = __vperm(shift2X, shift2X, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
+        shift3Y = __vperm(shift2Y, shift2Y, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
+        shift3Z = __vperm(shift2Z, shift2Z, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
+        shift3W = __vperm(shift2W, shift2W, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
+
+        VectorIntrinsic productYZW, productZWX, productWXY, productXYZ;   // :571
+        {   // :574
+            VectorIntrinsic tmp0, tmp1, tmp2;
+            tmp0 = __vnmsubfp(shift3Z, shift2W, __vmaddfp(shift2Z, shift3W, zero));
+            tmp1 = __vnmsubfp(shift1Z, shift3W, __vmaddfp(shift3Z, shift1W, zero));
+            tmp2 = __vnmsubfp(shift2Z, shift1W, __vmaddfp(shift1Z, shift2W, zero));
+            productYZW = __vmulfp(shift1Y, tmp0);
+            productYZW = __vmaddfp(shift2Y, tmp1, productYZW);
+            productYZW = __vmaddfp(shift3Y, tmp2, productYZW);
+            {
+                VectorIntrinsic _asmNegateYW_mask;
+                _asmNegateYW_mask = __vspltisw(-1);
+                _asmNegateYW_mask = __vslw(_asmNegateYW_mask, _asmNegateYW_mask);
+                _asmNegateYW_mask = __vrlimi(_asmNegateYW_mask, zero, 8, 0);
+                _asmNegateYW_mask = __vrlimi(_asmNegateYW_mask, zero, 2, 0);
+                productYZW = __vxor(productYZW, _asmNegateYW_mask);
+            }
+        }
+        {   // :585
+            VectorIntrinsic tmp0, tmp1, tmp2;
+            tmp0 = __vnmsubfp(shift3W, shift2X, __vmaddfp(shift2W, shift3X, zero));
+            tmp1 = __vnmsubfp(shift1W, shift3X, __vmaddfp(shift3W, shift1X, zero));
+            tmp2 = __vnmsubfp(shift2W, shift1X, __vmaddfp(shift1W, shift2X, zero));
+            productZWX = __vmulfp(shift1Z, tmp0);
+            productZWX = __vmaddfp(shift2Z, tmp1, productZWX);
+            productZWX = __vmaddfp(shift3Z, tmp2, productZWX);
+            {
+                VectorIntrinsic _asmNegateXZ_mask;
+                _asmNegateXZ_mask = __vspltisw(-1);
+                _asmNegateXZ_mask = __vslw(_asmNegateXZ_mask, _asmNegateXZ_mask);
+                _asmNegateXZ_mask = __vrlimi(_asmNegateXZ_mask, zero, 4, 0);
+                _asmNegateXZ_mask = __vrlimi(_asmNegateXZ_mask, zero, 1, 0);
+                productZWX = __vxor(productZWX, _asmNegateXZ_mask);
+            }
+        }
+        {   // :595
+            VectorIntrinsic tmp0, tmp1, tmp2;
+            tmp0 = __vnmsubfp(shift3X, shift2Y, __vmaddfp(shift2X, shift3Y, zero));
+            tmp1 = __vnmsubfp(shift1X, shift3Y, __vmaddfp(shift3X, shift1Y, zero));
+            tmp2 = __vnmsubfp(shift2X, shift1Y, __vmaddfp(shift1X, shift2Y, zero));
+            productWXY = __vmulfp(shift1W, tmp0);
+            productWXY = __vmaddfp(shift2W, tmp1, productWXY);
+            productWXY = __vmaddfp(shift3W, tmp2, productWXY);
+            {
+                VectorIntrinsic _asmNegateYW_mask;
+                _asmNegateYW_mask = __vspltisw(-1);
+                _asmNegateYW_mask = __vslw(_asmNegateYW_mask, _asmNegateYW_mask);
+                _asmNegateYW_mask = __vrlimi(_asmNegateYW_mask, zero, 8, 0);
+                _asmNegateYW_mask = __vrlimi(_asmNegateYW_mask, zero, 2, 0);
+                productWXY = __vxor(productWXY, _asmNegateYW_mask);
+            }
+        }
+        {   // :605
+            VectorIntrinsic tmp0, tmp1, tmp2;
+            tmp0 = __vnmsubfp(shift3Y, shift2Z, __vmaddfp(shift2Y, shift3Z, zero));
+            tmp1 = __vnmsubfp(shift1Y, shift3Z, __vmaddfp(shift3Y, shift1Z, zero));
+            tmp2 = __vnmsubfp(shift2Y, shift1Z, __vmaddfp(shift1Y, shift2Z, zero));
+            productXYZ = __vmulfp(shift1X, tmp0);
+            productXYZ = __vmaddfp(shift2X, tmp1, productXYZ);
+            productXYZ = __vmaddfp(shift3X, tmp2, productXYZ);
+            {
+                VectorIntrinsic _asmNegateXZ_mask;
+                _asmNegateXZ_mask = __vspltisw(-1);
+                _asmNegateXZ_mask = __vslw(_asmNegateXZ_mask, _asmNegateXZ_mask);
+                _asmNegateXZ_mask = __vrlimi(_asmNegateXZ_mask, zero, 4, 0);
+                _asmNegateXZ_mask = __vrlimi(_asmNegateXZ_mask, zero, 1, 0);
+                productXYZ = __vxor(productXYZ, _asmNegateXZ_mask);
+            }
+        }
+
+        VectorIntrinsic det = __vmsum4fp(ix, productYZW);
+        od = det;   // :615
+
+        VectorIntrinsic x, y, z, w;   // :618
+        {   // :620
+            VectorIntrinsic temp0, temp1, temp2, temp3;
+            temp0 = __vmrghw(productYZW, productWXY);
+            temp1 = __vmrghw(productZWX, productXYZ);
+            temp2 = __vmrglw(productYZW, productWXY);
+            temp3 = __vmrglw(productZWX, productXYZ);
+            x = __vmrghw(temp0, temp1);
+            y = __vmrglw(temp0, temp1);
+            z = __vmrghw(temp2, temp3);
+            w = __vmrglw(temp2, temp3);
+        }
+        { VectorIntrinsic reciprocal; { VectorIntrinsic secondEstimate; { VectorIntrinsic estimate, vOne; estimate = __vrefp(det); vOne = __vcfsx(__vspltisw(1), 0); secondEstimate = __vmaddfp((estimate), (__vnmsubfp((estimate), (det), (vOne))), (estimate)); }; VectorIntrinsic vOne; vOne = __vcfsx(__vspltisw(1), 0); reciprocal = __vmaddfp((secondEstimate), (__vnmsubfp((secondEstimate), (det), (vOne))), (secondEstimate)); }; ox = __vmulfp((reciprocal), (x)); }   // :622
+        { VectorIntrinsic reciprocal; { VectorIntrinsic secondEstimate; { VectorIntrinsic estimate, vOne; estimate = __vrefp(det); vOne = __vcfsx(__vspltisw(1), 0); secondEstimate = __vmaddfp((estimate), (__vnmsubfp((estimate), (det), (vOne))), (estimate)); }; VectorIntrinsic vOne; vOne = __vcfsx(__vspltisw(1), 0); reciprocal = __vmaddfp((secondEstimate), (__vnmsubfp((secondEstimate), (det), (vOne))), (secondEstimate)); }; oy = __vmulfp((reciprocal), (y)); }   // :623
+        { VectorIntrinsic reciprocal; { VectorIntrinsic secondEstimate; { VectorIntrinsic estimate, vOne; estimate = __vrefp(det); vOne = __vcfsx(__vspltisw(1), 0); secondEstimate = __vmaddfp((estimate), (__vnmsubfp((estimate), (det), (vOne))), (estimate)); }; VectorIntrinsic vOne; vOne = __vcfsx(__vspltisw(1), 0); reciprocal = __vmaddfp((secondEstimate), (__vnmsubfp((secondEstimate), (det), (vOne))), (secondEstimate)); }; oz = __vmulfp((reciprocal), (z)); }   // :624
+        { VectorIntrinsic reciprocal; { VectorIntrinsic secondEstimate; { VectorIntrinsic estimate, vOne; estimate = __vrefp(det); vOne = __vcfsx(__vspltisw(1), 0); secondEstimate = __vmaddfp((estimate), (__vnmsubfp((estimate), (det), (vOne))), (estimate)); }; VectorIntrinsic vOne; vOne = __vcfsx(__vspltisw(1), 0); reciprocal = __vmaddfp((secondEstimate), (__vnmsubfp((secondEstimate), (det), (vOne))), (secondEstimate)); }; ow = __vmulfp((reciprocal), (w)); }   // :625
+    }
 }
 }
 }

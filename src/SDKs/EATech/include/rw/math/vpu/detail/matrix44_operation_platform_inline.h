@@ -17,8 +17,6 @@
 //
 // LEFT DECLARATION-ONLY + FLAGGED (genuinely multi-stage hand-VMX that does NOT map onto
 // the committed vec_float ops -- a scalar paraphrase would be a fabrication):
-//   * Inverse(Matrix44, VecFloat&)     _asmInverse: an undecoded multi-stage VMX pipeline
-//                                      (cross/permute/vrefp-Newton reciprocal block).
 //   * Matrix44FromAxisRotationAngle    depends on SinCos + VecFloat arithmetic operators
 //                                      (operator -,*,+) that are NOT committed in this
 //                                      cluster, plus the 16-VecFloat Matrix44 ctor.
@@ -119,17 +117,7 @@ __forceinline void Matrix44RotateY(VecFloat::InParam angle, Matrix44& m)
     RotateAroundYAxis(m, angle);
 }
 
-// =====================================================================================
-//  Inverse / Matrix44FromAxisRotationAngle -- DECLARATION-ONLY + FLAGGED
-//
-//  These are genuinely multi-stage hand-VMX (word-interleave transpose; the _asmInverse
-//  cross-product + vrefp-Newton reciprocal pipeline; SinCos + uncommitted VecFloat
-//  arithmetic). They do NOT collapse onto the committed vec_float ops, so per the
-//  no-fabrication rule they are declared without bodies here. A reviewer/conductor that
-//  homes the vec_float cross/transpose/reciprocal helpers can then supply faithful bodies.
-// =====================================================================================
-
-Matrix44 Inverse(Matrix44::InParam m, VecFloat& determinant);  // FLAGGED: _asmInverse VMX pipeline
+// Inverse(Matrix44, VecFloat&) stands in rw/math/vpu/matrix44_operation.h, over _asmInverse.
 
 // DWARF matrix44_operation_platform_inline.h:146..:158 (s, c, t, tx..tz, sx..sz, zero, one). ARTIST expands it twice in
 // TriangleCollisionDebugComponent::DrawPolySoupPoly (0x828B4074..0x828B4298, 0x828B43E0..0x828B460C): the elements go through the stack

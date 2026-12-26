@@ -251,7 +251,7 @@ namespace CgsGeometric
     // unrolled blocks are re-rolled into the loop below over exactly that table;
     // the emitted store offsets (0x00,0x10,...,0x70) fix the output order.
     // ------------------------------------------------------------------------
-    void Frustum::CalcVertices(Vector4* lpPointsOut) const
+    void Frustum::CalcVertices(Vector3* lpPointsOut) const
     {
         using rw::math::vpu::Matrix33;
         using rw::math::vpu::Vector3Plus;
@@ -263,22 +263,22 @@ namespace CgsGeometric
         Vector3Plus lPlaneNear = GetPlaneVec3Plus(PlaneNear);
         Vector3Plus lPlaneFar = GetPlaneVec3Plus(PlaneFar);
 
-        lpPointsOut[0].mV = Mult(Vector3(lPlaneLeft.GetPlus(), lPlaneBottom.GetPlus(), lPlaneNear.GetPlus()),
-                                 Inverse(Transpose(Matrix33(lPlaneLeft.GetVector3(), lPlaneBottom.GetVector3(), lPlaneNear.GetVector3())))).mV;
-        lpPointsOut[1].mV = Mult(Vector3(lPlaneRight.GetPlus(), lPlaneBottom.GetPlus(), lPlaneNear.GetPlus()),
-                                 Inverse(Transpose(Matrix33(lPlaneRight.GetVector3(), lPlaneBottom.GetVector3(), lPlaneNear.GetVector3())))).mV;
-        lpPointsOut[2].mV = Mult(Vector3(lPlaneLeft.GetPlus(), lPlaneTop.GetPlus(), lPlaneNear.GetPlus()),
-                                 Inverse(Transpose(Matrix33(lPlaneLeft.GetVector3(), lPlaneTop.GetVector3(), lPlaneNear.GetVector3())))).mV;
-        lpPointsOut[3].mV = Mult(Vector3(lPlaneRight.GetPlus(), lPlaneTop.GetPlus(), lPlaneNear.GetPlus()),
-                                 Inverse(Transpose(Matrix33(lPlaneRight.GetVector3(), lPlaneTop.GetVector3(), lPlaneNear.GetVector3())))).mV;
-        lpPointsOut[4].mV = Mult(Vector3(lPlaneLeft.GetPlus(), lPlaneBottom.GetPlus(), lPlaneFar.GetPlus()),
-                                 Inverse(Transpose(Matrix33(lPlaneLeft.GetVector3(), lPlaneBottom.GetVector3(), lPlaneFar.GetVector3())))).mV;
-        lpPointsOut[5].mV = Mult(Vector3(lPlaneRight.GetPlus(), lPlaneBottom.GetPlus(), lPlaneFar.GetPlus()),
-                                 Inverse(Transpose(Matrix33(lPlaneRight.GetVector3(), lPlaneBottom.GetVector3(), lPlaneFar.GetVector3())))).mV;
-        lpPointsOut[6].mV = Mult(Vector3(lPlaneLeft.GetPlus(), lPlaneTop.GetPlus(), lPlaneFar.GetPlus()),
-                                 Inverse(Transpose(Matrix33(lPlaneLeft.GetVector3(), lPlaneTop.GetVector3(), lPlaneFar.GetVector3())))).mV;
-        lpPointsOut[7].mV = Mult(Vector3(lPlaneRight.GetPlus(), lPlaneTop.GetPlus(), lPlaneFar.GetPlus()),
-                                 Inverse(Transpose(Matrix33(lPlaneRight.GetVector3(), lPlaneTop.GetVector3(), lPlaneFar.GetVector3())))).mV;
+        lpPointsOut[0] = Mult(Vector3(lPlaneLeft.GetPlus(), lPlaneBottom.GetPlus(), lPlaneNear.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneLeft.GetVector3(), lPlaneBottom.GetVector3(), lPlaneNear.GetVector3()))));
+        lpPointsOut[1] = Mult(Vector3(lPlaneRight.GetPlus(), lPlaneBottom.GetPlus(), lPlaneNear.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneRight.GetVector3(), lPlaneBottom.GetVector3(), lPlaneNear.GetVector3()))));
+        lpPointsOut[2] = Mult(Vector3(lPlaneLeft.GetPlus(), lPlaneTop.GetPlus(), lPlaneNear.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneLeft.GetVector3(), lPlaneTop.GetVector3(), lPlaneNear.GetVector3()))));
+        lpPointsOut[3] = Mult(Vector3(lPlaneRight.GetPlus(), lPlaneTop.GetPlus(), lPlaneNear.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneRight.GetVector3(), lPlaneTop.GetVector3(), lPlaneNear.GetVector3()))));
+        lpPointsOut[4] = Mult(Vector3(lPlaneLeft.GetPlus(), lPlaneBottom.GetPlus(), lPlaneFar.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneLeft.GetVector3(), lPlaneBottom.GetVector3(), lPlaneFar.GetVector3()))));
+        lpPointsOut[5] = Mult(Vector3(lPlaneRight.GetPlus(), lPlaneBottom.GetPlus(), lPlaneFar.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneRight.GetVector3(), lPlaneBottom.GetVector3(), lPlaneFar.GetVector3()))));
+        lpPointsOut[6] = Mult(Vector3(lPlaneLeft.GetPlus(), lPlaneTop.GetPlus(), lPlaneFar.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneLeft.GetVector3(), lPlaneTop.GetVector3(), lPlaneFar.GetVector3()))));
+        lpPointsOut[7] = Mult(Vector3(lPlaneRight.GetPlus(), lPlaneTop.GetPlus(), lPlaneFar.GetPlus()),
+                                 Inverse(Transpose(Matrix33(lPlaneRight.GetVector3(), lPlaneTop.GetVector3(), lPlaneFar.GetVector3()))));
     }
 
     // ------------------------------------------------------------------------

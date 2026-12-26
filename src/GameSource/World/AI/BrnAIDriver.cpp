@@ -1006,17 +1006,17 @@ namespace BrnAI
     // ================================================================================
     void AIDriver::UpdateQuickTurn()
     {
-        Vector2 l2DDirection;
-        Convert3DVectorTo2D(mpCar->GetUsefulDirection(), l2DDirection);   // ARTIST 0x8278B124..48 (DWARF h:1132)
+        f32 lfFinalDirection;                                                         // DWARF :1128
+        Vector2 l2DDirection;                                                         // :1132
+        Convert3DVectorTo2D(mpCar->GetUsefulDirection(), l2DDirection);               // ARTIST 0x8278B124..48
         l2DDirection = rw::math::vpu::Normalize(l2DDirection);
-        Vector2 lTarget;                                                  // DWARF h:1138
+        Vector2 lTarget;                                                              // :1138
         lTarget = GetTargetPosition();
-        Vector2 l2DCarPos;
-        Convert3DVectorTo2D(mpCar->GetPosition(), l2DCarPos);             // ARTIST 0x8278B1B4..BC (DWARF h:1142)
-        Vector2 lDirectionToTarget;
-        lDirectionToTarget.mV = __vsubfp(lTarget.mV, l2DCarPos.mV);       // ARTIST 0x8278B1C0 (DWARF h:1141)
-
-        const f32 lfFinalDirection = rw::math::vpu::Dot(l2DDirection, lDirectionToTarget);   // DWARF :1128
+        Vector2 lDirectionToTarget;                                                   // :1141
+        Vector2 l2DCarPos;                                                            // :1142
+        Convert3DVectorTo2D(GetCar()->GetPosition(), l2DCarPos);                         // ARTIST 0x8278B1B4..BC
+        lDirectionToTarget = lTarget - l2DCarPos;                                     // ARTIST 0x8278B1C0
+        lfFinalDirection = rw::math::vpu::Dot(l2DDirection, lDirectionToTarget);
 
         if (lfFinalDirection > KF_QUICKTURN_DROP_OUT                                // flt_8300DC00 == cos(30 deg)
             || mpCar->GetSpeed() < KF_QUICKTURN_SLOWNESS_DROPOUT)    // flt_8300D6FC == 10 mph

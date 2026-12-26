@@ -50,7 +50,7 @@ namespace CgsGeometric
         // CalcVertices @ 0x82840DF8 -- solve the eight frustum corners as
         // plane-triple intersections and write them to lapVerts[0..7].
         // Body in CgsFrustum.cpp (reconstructed 2026-08-12, shadow-cascade wave).
-        void CalcVertices(Vector4* lpPointsOut) const;
+        void CalcVertices(Vector3* lpPointsOut) const;
 
         // ARTIST DebugRender @ 0x82845EC0 and DebugRenderCustomPlanes @ 0x82845BB8.
         // Both publish the original 3D debug draws through DebugInterface.

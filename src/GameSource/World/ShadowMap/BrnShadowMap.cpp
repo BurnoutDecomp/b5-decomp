@@ -365,7 +365,7 @@ namespace BrnWorld
         }
 
         Vector3 lFrustumPoints[8];                                             // :876
-        lFrustum.CalcVertices(reinterpret_cast<Vector4*>(lFrustumPoints));     // CalcVertices still takes Vector4*; DWARF CgsFrustum.h:128 has Vector3*
+        lFrustum.CalcVertices(lFrustumPoints);
 
         Vector3 lFrustumPointsLightSpace[8];                                   // :880
         for (u32 luI = 0; luI < 8; ++luI)                                      // :881
@@ -373,13 +373,13 @@ namespace BrnWorld
             lFrustumPointsLightSpace[luI] = rw::math::vpu::TransformPoint(lFrustumPoints[luI], lWorldToLight2d);
         }
 
-        const Vector3 lCentreLineStart = (lFrustumPointsLightSpace[0] + lFrustumPointsLightSpace[1]
+        Vector3 lCentreLineStart = (lFrustumPointsLightSpace[0] + lFrustumPointsLightSpace[1]
                                         + lFrustumPointsLightSpace[2] + lFrustumPointsLightSpace[3]) / 4.0f;   // :889
-        const Vector3 lCentreLineEnd = (lFrustumPointsLightSpace[4] + lFrustumPointsLightSpace[5]
+        Vector3 lCentreLineEnd = (lFrustumPointsLightSpace[4] + lFrustumPointsLightSpace[5]
                                       + lFrustumPointsLightSpace[6] + lFrustumPointsLightSpace[7]) / 4.0f;     // :895
-        const Vector3 lFocusLineCentrePoint = (lCentreLineStart + lCentreLineEnd) * 0.5f;   // :901
+        Vector3 lFocusLineCentrePoint = (lCentreLineStart + lCentreLineEnd) * 0.5f;   // :901
         Vector3 lCentreLineVec = rw::math::vpu::Normalize(lCentreLineEnd - lCentreLineStart);   // :902
-        const Vector3 lBaseLineVec(lCentreLineVec.Y(), -lCentreLineVec.X(), rw::math::vpu::GetVecFloat_Zero());   // :909
+        Vector3 lBaseLineVec(lCentreLineVec.Y(), -lCentreLineVec.X(), rw::math::vpu::GetVecFloat_Zero());   // :909
 
         // The extreme points along the centre line carry the base and the top line.
         VecFloat lDistance = rw::math::vpu::Dot(lCentreLineVec, lFrustumPointsLightSpace[0]);   // :912
@@ -401,19 +401,19 @@ namespace BrnWorld
                 lFurthestPoint = lFrustumPointsLightSpace[luI];
             }
         }
-        const Vector3 lBaseLineStart = lFurthestPoint;                         // :932
-        const Vector3 lTopLineStart = lNearestPoint;                           // :933
+        Vector3 lBaseLineStart = lFurthestPoint;                         // :932
+        Vector3 lTopLineStart = lNearestPoint;                           // :933
 
-        const VecFloat lCentreLineStartOffset = rw::math::vpu::Dot(lCentreLineStart, lCentreLineVec);   // :936
-        const Vector3 lBaseLineCentre = lCentreLineStart + lCentreLineVec * (lFurthestDistance - lCentreLineStartOffset);   // :937
-        const Vector3 lTopLineCentre = lCentreLineStart + lCentreLineVec * (lNearestDistance - lCentreLineStartOffset);     // :938
+        VecFloat lCentreLineStartOffset = rw::math::vpu::Dot(lCentreLineStart, lCentreLineVec);   // :936
+        Vector3 lBaseLineCentre = lCentreLineStart + lCentreLineVec * (lFurthestDistance - lCentreLineStartOffset);   // :937
+        Vector3 lTopLineCentre = lCentreLineStart + lCentreLineVec * (lNearestDistance - lCentreLineStartOffset);     // :938
 
         // Slide the eye point back from the top line so that the focus region fills the requested share of the map.
-        const VecFloat lFocusRegionDistance = rw::math::vpu::Dot(lFocusLineCentrePoint, lCentreLineVec) - lNearestDistance;   // :941
-        const VecFloat lBaseToTopDist = lFurthestDistance - lNearestDistance;  // :951
-        const VecFloat lN = (lBaseToTopDist * lFocusRegionDistance + lBaseToTopDist * lFocusRegionDistance * lTsmBBInfo.mfTsmSlideBack)
+        VecFloat lFocusRegionDistance = rw::math::vpu::Dot(lFocusLineCentrePoint, lCentreLineVec) - lNearestDistance;   // :941
+        VecFloat lBaseToTopDist = lFurthestDistance - lNearestDistance;  // :951
+        VecFloat lN = (lBaseToTopDist * lFocusRegionDistance + lBaseToTopDist * lFocusRegionDistance * lTsmBBInfo.mfTsmSlideBack)
                           / (lBaseToTopDist - lFocusRegionDistance * 2.0f - lBaseToTopDist * lTsmBBInfo.mfTsmSlideBack);   // :952
-        const Vector3 lQ = lTopLineCentre + lCentreLineVec * -lN;              // :956
+        Vector3 lQ = lTopLineCentre + lCentreLineVec * -lN;              // :956
 
         Vector3 lSideLineRightVec = lCentreLineVec;                            // :959
         Vector3 lSideLineRightStart = lTopLineCentre;                          // :960
@@ -423,9 +423,9 @@ namespace BrnWorld
         // A point is on the silhouette when every other point lies on one side of the line from lQ through it.
         for (u32 luI = 0; luI < 8; ++luI)                                      // :965
         {
-            const Vector3 lLineVec = rw::math::vpu::Normalize(lFrustumPointsLightSpace[luI] - lQ);   // :968
-            const Vector3 lLineVecNormal(lLineVec.GetY(), -lLineVec.GetX(), lLineVec.GetZ());   // :969
-            const VecFloat lLineD = rw::math::vpu::Dot(lLineVecNormal, lFrustumPointsLightSpace[luI]);   // :970
+            Vector3 lLineVec = rw::math::vpu::Normalize(lFrustumPointsLightSpace[luI] - lQ);   // :968
+            Vector3 lLineVecNormal(lLineVec.Y(), -lLineVec.X(), lLineVec.Z());   // :969
+            VecFloat lLineD = rw::math::vpu::Dot(lLineVecNormal, lFrustumPointsLightSpace[luI]);   // :970
 
             bool lbPositivePointsFound = false;                                // :973
             bool lbNegativePointsFound = false;                                // :974
@@ -433,7 +433,7 @@ namespace BrnWorld
             {
                 if (luI != luJ)
                 {
-                    const VecFloat lPointD = rw::math::vpu::Dot(lLineVecNormal, lFrustumPointsLightSpace[luJ]);   // :979
+                    VecFloat lPointD = rw::math::vpu::Dot(lLineVecNormal, lFrustumPointsLightSpace[luJ]);   // :979
                     if (lPointD >= lLineD)
                     {
                         lbPositivePointsFound = true;
@@ -461,8 +461,8 @@ namespace BrnWorld
         if (sbSwapLeftAndRight)
         {
             // DWARF lists no local for the held side.
-            const Vector3 lTempStart = lSideLineRightStart;
-            const Vector3 lTempVec = lSideLineRightVec;
+            Vector3 lTempStart = lSideLineRightStart;
+            Vector3 lTempVec = lSideLineRightVec;
             lSideLineRightStart = lSideLineLeftStart;
             lSideLineRightVec = lSideLineLeftVec;
             lSideLineLeftStart = lTempStart;
@@ -484,25 +484,25 @@ namespace BrnWorld
             Vector4(rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero()),
-            Vector4(-lVecU.GetX(), -lVecU.GetY(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()));
-        lVecV = rw::math::vpu::Normalize(laTrapezoidPoints[2] - laTrapezoidPoints[3]);
+            Vector4(-lVecU.X(), -lVecU.Y(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()));
+        lVecU = rw::math::vpu::Normalize(laTrapezoidPoints[2] - laTrapezoidPoints[3]);
         Matrix44 lTransformR(                                                  // :1040
-            Vector4(lVecV.GetX(), lVecV.GetY(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
-            Vector4(-lVecV.GetY(), lVecV.GetX(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
+            Vector4(lVecU.X(), lVecU.Y(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
+            Vector4(-lVecU.Y(), lVecU.X(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()));
         Matrix44 lTransformT1xR = lTransformT1 * lTransformR;                  // :1047
 
         Vector4 lQ4T = Vector4(lQ, rw::math::vpu::GetVecFloat_One()) * lTransformT1xR;   // :1048
-        const Matrix44 lTransformT2(                                           // :1049
+        Matrix44 lTransformT2(                                           // :1049
             Vector4(rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(-lQ4T.X(), -lQ4T.Y(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()));
         Matrix44 lTransformT1xRxT2 = lTransformT1xR * lTransformT2;            // :1056
 
-        lVecU = lVecU * lTransformT1xRxT2;
-        const Matrix44 lTransformH(                                            // :1058
+        lVecU = ((laTrapezoidPoints[2] + laTrapezoidPoints[3]) * rw::math::vpu::GetVecFloat_Half()) * lTransformT1xRxT2;
+        Matrix44 lTransformH(                                            // :1058
             Vector4(rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(-lVecU.X() / lVecU.Y(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero()),
@@ -510,23 +510,23 @@ namespace BrnWorld
         Matrix44 lTransformT1xRxT2xH = lTransformT1xRxT2 * lTransformH;        // :1065
 
         lVecU = laTrapezoidPoints[2] * lTransformT1xRxT2xH;
-        const Matrix44 lTransformS1(                                           // :1067
+        Matrix44 lTransformS1(                                           // :1067
             Vector4(rw::math::vpu::GetVecFloat_One() / lVecU.X(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One() / lVecU.Y(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()));
         Matrix44 lTransformT1xRxT2xHxS1 = lTransformT1xRxT2xH * lTransformS1;  // :1073
 
-        const Matrix44 lTransformN(                                            // :1076
+        Matrix44 lTransformN(                                            // :1076
             Vector4(rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()));
         Matrix44 lTransformT1xRxT2xHxS1xN = lTransformT1xRxT2xHxS1 * lTransformN;   // :1083
 
-        lVecU = laTrapezoidPoints[2] * lTransformT1xRxT2xHxS1xN;
-        lVecV = laTrapezoidPoints[0] * lTransformT1xRxT2xHxS1xN;
-        const Matrix44 lTransformT3(                                           // :1086
+        lVecU = laTrapezoidPoints[0] * lTransformT1xRxT2xHxS1xN;
+        lVecV = laTrapezoidPoints[2] * lTransformT1xRxT2xHxS1xN;
+        Matrix44 lTransformT3(                                           // :1086
             Vector4(rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero()),
@@ -534,7 +534,7 @@ namespace BrnWorld
         Matrix44 lTransformT1xRxT2xHxS1xNxT3 = lTransformT1xRxT2xHxS1xN * lTransformT3;   // :1093
 
         lVecU = laTrapezoidPoints[0] * lTransformT1xRxT2xHxS1xNxT3;
-        const Matrix44 lTransformS2(                                           // :1095
+        Matrix44 lTransformS2(                                           // :1095
             Vector4(rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), -lVecU.W() / lVecU.Y(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero()),
@@ -543,7 +543,7 @@ namespace BrnWorld
 
         if (!lTsmBBInfo.mbInvertCullMode)                                      // :1104
         {
-            const Matrix44 lTransformInvertCullMode(                           // :1106
+            Matrix44 lTransformInvertCullMode(                           // :1106
                 Vector4(-rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
                 Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
                 Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero()),
@@ -574,8 +574,8 @@ namespace BrnWorld
         if (mbUpdateDebugRender)                                               // :1139
         {
             Vector3 lFirstFrustumPoint = rw::math::vpu::TransformPoint(lFrustumPoints[0], lWorldToLight);   // :1141
-            const Matrix44 lLightToWorld = rw::math::vpu::Inverse(lWorldToLight);   // :1143
-            const Vector3 lZOffset(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), lFirstFrustumPoint.Z());   // :1144
+            Matrix44 lLightToWorld = rw::math::vpu::Inverse(lWorldToLight);   // :1143
+            Vector3 lZOffset(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), lFirstFrustumPoint.Z());   // :1144
             TsmDebugRenderInfo& lDebugInfo = gTsmDebugRenderInfo[luMapIndex];  // :1145
 
             lDebugInfo.mCameraFrustum = lFrustum;                              // :1147
@@ -789,7 +789,7 @@ namespace BrnWorld
             lSubsetFrustumCamera.GetCgsFrustum(lSubsetFrustum);
 
             Vector3 lFrustumVertices[8];                                       // :733
-            lSubsetFrustum.CalcVertices(reinterpret_cast<Vector4*>(lFrustumVertices));
+            lSubsetFrustum.CalcVertices(lFrustumVertices);
 
             VecFloat lMaxZ = rw::math::vpu::GetVecFloat_Zero();                // :737
             for (u32 luI = 0; luI < 8; ++luI)                                  // :738
@@ -1065,7 +1065,7 @@ namespace BrnWorld
         }
 
         Vector3 lFrustumPoints[8];                                             // :1259
-        lFrustum.CalcVertices(reinterpret_cast<Vector4*>(lFrustumPoints));     // CalcVertices still takes Vector4*; DWARF CgsFrustum.h:128 has Vector3*
+        lFrustum.CalcVertices(lFrustumPoints);
 
         Vector3 lFrustumPointsLightSpace3d[8];                                 // :1263
         Vector3 lFrustumPointsLightSpace[8];                                   // :1264
@@ -1077,11 +1077,11 @@ namespace BrnWorld
                                                     rw::math::vpu::GetVecFloat_Zero());
         }
 
-        const Vector3 lCentreLineStart = (lFrustumPointsLightSpace[0] + lFrustumPointsLightSpace[1]
+        Vector3 lCentreLineStart = (lFrustumPointsLightSpace[0] + lFrustumPointsLightSpace[1]
                                         + lFrustumPointsLightSpace[2] + lFrustumPointsLightSpace[3]) * K_1_OVER_4;   // :1278
-        const Vector3 lCentreLineEnd = (lFrustumPointsLightSpace[4] + lFrustumPointsLightSpace[5]
+        Vector3 lCentreLineEnd = (lFrustumPointsLightSpace[4] + lFrustumPointsLightSpace[5]
                                       + lFrustumPointsLightSpace[6] + lFrustumPointsLightSpace[7]) * K_1_OVER_4;     // :1284
-        const Vector3 lFocusLineCentrePoint = (lCentreLineStart + lCentreLineEnd) * K_HALF;    // :1290
+        Vector3 lFocusLineCentrePoint = (lCentreLineStart + lCentreLineEnd) * K_HALF;    // :1290
         Vector3 lCentreLineVec = rw::math::vpu::Normalize(lCentreLineEnd - lCentreLineStart);  // :1291
 
         Vector4 laBestBoxPoints[4] =                                           // :1296
@@ -1097,13 +1097,13 @@ namespace BrnWorld
         Vector3 lBestBoxSideLineLeftStart = rw::math::vpu::GetVector3_Zero();  // :1302
 
         VecFloat lSmallestArea = rw::math::vpu::GetVecFloat_Zero();            // :1304
-        const Vector3 lOriginalBaseLineVec(lCentreLineVec.Y(), -lCentreLineVec.X(), rw::math::vpu::GetVecFloat_Zero());   // :1305
+        Vector3 lOriginalBaseLineVec(lCentreLineVec.Y(), -lCentreLineVec.X(), rw::math::vpu::GetVecFloat_Zero());   // :1305
         Vector3 lBaseLineVec = lOriginalBaseLineVec;                           // :1306
         static u32 KU_NUM_BOUNDING_BOX_ITERATIONS = 16;                        // :1307, 0x82F30E64
-        const VecFloat lRotateStep = rw::math::vpu::DegToRad(VecFloat(90.0f)) / VecFloat(static_cast<f32>(KU_NUM_BOUNDING_BOX_ITERATIONS));   // :1308
+        VecFloat lRotateStep = rw::math::vpu::DegToRad(VecFloat(90.0f)) / VecFloat(static_cast<f32>(KU_NUM_BOUNDING_BOX_ITERATIONS));   // :1308
         VecFloat lRotation = rw::math::vpu::GetVecFloat_Zero();                // :1309
         Matrix44Affine lRotationAroundZMatrix;                                 // :1310
-        const VecFloat lIdealAspectRatio = VecFloat(mfIdealAspectRatio);       // :1311
+        VecFloat lIdealAspectRatio = VecFloat(mfIdealAspectRatio);       // :1311
 
         for (u32 luIteration = 0; luIteration < KU_NUM_BOUNDING_BOX_ITERATIONS; ++luIteration)   // :1314
         {
@@ -1112,8 +1112,8 @@ namespace BrnWorld
             VecFloat lArea;                                                    // :1318
 
             lRotationAroundZMatrix = rw::math::vpu::Matrix44AffineFromZRotationAngle(lRotation);
-            const Vector3 lPotentialBaseLineVec = rw::math::vpu::TransformVector(lOriginalBaseLineVec, lRotationAroundZMatrix);   // :1321
-            const Vector3 lBaseLineNormal(-lPotentialBaseLineVec.GetY(), lPotentialBaseLineVec.GetX(), rw::math::vpu::GetVecFloat_Zero());   // :1322
+            Vector3 lPotentialBaseLineVec = rw::math::vpu::TransformVector(lOriginalBaseLineVec, lRotationAroundZMatrix);   // :1321
+            Vector3 lBaseLineNormal(-lPotentialBaseLineVec.Y(), lPotentialBaseLineVec.X(), rw::math::vpu::GetVecFloat_Zero());   // :1322
 
             // The extreme points along the normal carry the base and the top line.
             VecFloat lDistance = rw::math::vpu::Dot(lBaseLineNormal, lFrustumPointsLightSpace[0]);   // :1328
@@ -1135,18 +1135,18 @@ namespace BrnWorld
                     lFurthestPoint = lFrustumPointsLightSpace[luI];
                 }
             }
-            const Vector3 lBaseLineStart = lFurthestPoint;                     // :1350
-            const Vector3 lTopLineStart = lNearestPoint;                       // :1351
+            Vector3 lBaseLineStart = lFurthestPoint;                     // :1350
+            Vector3 lTopLineStart = lNearestPoint;                       // :1351
             lHeight = lFurthestDistance - lNearestDistance;
 
-            const Vector3 lSideLineRightVec = -lBaseLineNormal;                // :1357
+            Vector3 lSideLineRightVec = -lBaseLineNormal;                // :1357
             Vector3 lSideLineRightStart;                                       // :1358
-            const Vector3 lSideLineLeftVec = lSideLineRightVec;                // :1359, one negation in ARTIST (0x827D9868)
+            Vector3 lSideLineLeftVec = lSideLineRightVec;                // :1359, one negation in ARTIST (0x827D9868)
             Vector3 lSideLineLeftStart;                                        // :1360
 
             // The extreme points across it carry the two side lines.
-            const Vector3 lLineVec = lSideLineRightVec;                        // :1366
-            const Vector3 lLineVecNormal(lLineVec.GetY(), -lLineVec.GetX(), lLineVec.GetZ());   // :1367
+            Vector3 lLineVec = lSideLineRightVec;                        // :1366
+            Vector3 lLineVecNormal(lLineVec.Y(), -lLineVec.X(), lLineVec.Z());   // :1367
             VecFloat lLineD = rw::math::vpu::Dot(lLineVecNormal, lFrustumPointsLightSpace[0]);   // :1368
             VecFloat lMaxD = lLineD;                                           // :1369
             VecFloat lMinD = lLineD;                                           // :1370
@@ -1166,14 +1166,14 @@ namespace BrnWorld
                     luLeftPoint = luI;
                 }
             }
-            lSideLineRightStart = lFrustumPointsLightSpace[luRightPoint];
             lSideLineLeftStart = lFrustumPointsLightSpace[luLeftPoint];
+            lSideLineRightStart = lFrustumPointsLightSpace[luRightPoint];
             lWidth = lMaxD - lMinD;
 
             lArea = lHeight * lWidth;
             if (mbOptimiseForIdealAspectRatio)
             {
-                const VecFloat lAspectRatio = rw::math::vpu::Max(lWidth, lHeight) / rw::math::vpu::Min(lWidth, lHeight);   // :1398
+                VecFloat lAspectRatio = rw::math::vpu::Max(lWidth, lHeight) / rw::math::vpu::Min(lWidth, lHeight);   // :1398
                 VecFloat lAspectScore = rw::math::vpu::Abs(rw::math::vpu::Max(lIdealAspectRatio, lAspectRatio)
                                                          / rw::math::vpu::Min(lIdealAspectRatio, lAspectRatio)) - rw::math::vpu::GetVecFloat_One();   // :1401
                 lAspectScore = rw::math::vpu::Clamp((lAspectScore - K_VECFLOAT_ZEROPOINTTWOFIVE) * K_VECFLOAT_ONE_OVER_ZEROPOINTSEVENFIVE,
@@ -1200,12 +1200,12 @@ namespace BrnWorld
         laBestBoxPoints[2] = _LineIntersection2d(lBestBoxTopLineStart, lBaseLineVec, lBestBoxSideLineRightStart, lBestBoxSideLineRightVec);
         laBestBoxPoints[3] = _LineIntersection2d(lBestBoxTopLineStart, lBaseLineVec, lBestBoxSideLineLeftStart, lBestBoxSideLineLeftVec);
 
-        const VecFloat lHeight = rw::math::vpu::Magnitude(laBestBoxPoints[0] - laBestBoxPoints[1]);   // :1436
-        const VecFloat lWidth = rw::math::vpu::Magnitude(laBestBoxPoints[0] - laBestBoxPoints[3]);    // :1437
-        if (mbPreferShortAndFatProjection && lWidth > lHeight)                 // :1447
+        VecFloat lHeight = rw::math::vpu::Magnitude(laBestBoxPoints[0] - laBestBoxPoints[3]);   // :1436
+        VecFloat lWidth = rw::math::vpu::Magnitude(laBestBoxPoints[0] - laBestBoxPoints[1]);    // :1437
+        if (mbPreferShortAndFatProjection && lHeight > lWidth)                 // :1447
         {
             // The four assignments of :1450..:1453; DWARF lists no local for the held corner.
-            const Vector4 lTemp = laBestBoxPoints[0];
+            Vector4 lTemp = laBestBoxPoints[0];
             laBestBoxPoints[0] = laBestBoxPoints[1];
             laBestBoxPoints[1] = laBestBoxPoints[2];
             laBestBoxPoints[2] = laBestBoxPoints[3];
@@ -1224,35 +1224,35 @@ namespace BrnWorld
             lVecU = (laBestBoxPoints[2] + laBestBoxPoints[3]) * VecFloat(0.5f);
         }
 
-        const Matrix44 lTransformT1(                                           // :1472
+        Matrix44 lTransformT1(                                           // :1472
             Vector4(rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero()),
-            Vector4(-lVecU.GetX(), -lVecU.GetY(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()));
+            Vector4(-lVecU.X(), -lVecU.Y(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()));
 
-        lVecV = rw::math::vpu::Normalize(laBestBoxPoints[2] - laBestBoxPoints[3]);
+        lVecU = rw::math::vpu::Normalize(laBestBoxPoints[2] - laBestBoxPoints[3]);
         static f32 XMult[4] = { -1.0f, 0.0f,  0.0f, -1.0f };                   // :1482, 0x82F30E50
         static f32 YMult[4] = {  0.0f, 1.0f, -1.0f,  0.0f };                   // :1483, 0x82F30E40
-        const Matrix44 lTransformR(                                            // :1485
-            Vector4(lVecV.GetX() * XMult[0] + lVecV.GetY() * YMult[0], lVecV.GetX() * XMult[1] + lVecV.GetY() * YMult[1],
+        Matrix44 lTransformR(                                            // :1485
+            Vector4(lVecU.X() * XMult[0] + lVecU.Y() * YMult[0], lVecU.X() * XMult[1] + lVecU.Y() * YMult[1],
                     rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
-            Vector4(lVecV.GetX() * XMult[2] + lVecV.GetY() * YMult[2], lVecV.GetX() * XMult[3] + lVecV.GetY() * YMult[3],
+            Vector4(lVecU.X() * XMult[2] + lVecU.Y() * YMult[2], lVecU.X() * XMult[3] + lVecU.Y() * YMult[3],
                     rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()));
-        const Matrix44 lTransformT1xR = lTransformT1 * lTransformR;            // :1492
+        Matrix44 lTransformT1xR = lTransformT1 * lTransformR;            // :1492
 
         lVecU = laBestBoxPoints[0] * lTransformT1xR;                           // :1495
-        const Matrix44 lTransformS2(                                           // :1496
-            Vector4(rw::math::vpu::GetVecFloat_One() / lVecU.GetX(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
-            Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One() / lVecU.GetY(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
+        Matrix44 lTransformS2(                                           // :1496
+            Vector4(rw::math::vpu::GetVecFloat_One() / lVecU.X(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
+            Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One() / lVecU.Y(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero()),
             Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One()));
         lTsmBBInfo.mBestFitMatrix = lTransformT1xR * lTransformS2;             // :1502
 
         if (lTsmBBInfo.mbInvertCullMode)                                       // :1505
         {
-            const Matrix44 lTransformInvertCullMode(                           // :1507
+            Matrix44 lTransformInvertCullMode(                           // :1507
                 Vector4(-rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
                 Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero()),
                 Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Zero()),
@@ -1278,8 +1278,8 @@ namespace BrnWorld
 
         if (mbUpdateDebugRender)                                               // :1536
         {
-            const Matrix44 lLightToWorld = rw::math::vpu::Inverse(lWorldToLight);   // :1538
-            const Vector3 lZOffset(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), lFrustumPointsLightSpace3d[0].GetZ());   // :1539
+            Matrix44 lLightToWorld = rw::math::vpu::Inverse(lWorldToLight);   // :1538
+            Vector3 lZOffset(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), lFrustumPointsLightSpace3d[0].GetZ());   // :1539
             BoundingBoxDebugRenderInfo& lDebugInfo = gBoundingBoxDebugRenderInfo[luMapIndex];   // :1540
 
             lDebugInfo.mLightFrustum = maFrustum[luMapIndex];
@@ -1308,9 +1308,9 @@ namespace BrnWorld
             {
                 lDebugInfo.maFrustumPoints[luI] = lFrustumPoints[luI];
             }
-            lDebugInfo.mfAspectRatio = rw::math::fpu::Max<f32>(lHeight.GetFloat(), lWidth.GetFloat())
-                                     / rw::math::fpu::Min<f32>(lHeight.GetFloat(), lWidth.GetFloat());   // :1568
             lDebugInfo.mLightToWorld = lLightToWorld;
+            lDebugInfo.mfAspectRatio = rw::math::fpu::Max<f32>(lWidth.GetFloat(), lHeight.GetFloat())
+                                     / rw::math::fpu::Min<f32>(lWidth.GetFloat(), lHeight.GetFloat());   // :1568
         }
     }
 

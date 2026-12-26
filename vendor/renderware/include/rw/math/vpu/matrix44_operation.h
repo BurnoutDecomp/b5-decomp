@@ -8,10 +8,6 @@
 // rwcore_structs.h / rwcore.h under include/rw/; it never touches rw/math/vpu/, so this
 // hand-maintained header (like its siblings) is immune to regeneration.
 //
-// Bodies live out-of-line in vendor/renderware/src/rw/math/vpu/Matrix44Operation.cpp --
-// Production BrnCommonTypes VecFloat is an alias of this vocabulary's Vector4.
-// The separate SDKs/EATech mV-based Matrix44/VecFloat headers are not included by
-// this canonical wrapper; their declaration-only Inverse is a separate recovery.
 
 #include "rw/math/vpu/types.h"   // rw::math::vpu::Matrix44 / Vector4
 #include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic_operation.h"   // detail::VectorPermuteConstant
@@ -24,20 +20,27 @@ namespace vpu
 {
     // Inverse(m, det) @ X360 0x825B2628 -- the GENERAL 4x4 inverse (no affine/orthonormal
     // fast path; every one of the 16 elements participates). Returns adj(m)/det and writes
-    // the determinant, broadcast to all four lanes, through `lrDeterminant`.
+    // the determinant, broadcast to all four lanes, through `determinant`.
     // The reciprocal has two unconditional Newton refinements: singular matrices
     // retain the original NaN result, without an identity/affine/zero fallback.
     //
     // For an affine matrix with an orthonormal 3x3 prefer
     // InverseOfMatrixWithOrthonormal3x3 (matrix44affine_operation.h) -- that is the cheap
     // transpose-based path the SDK offers alongside this one.
-    Matrix44 Inverse(const Matrix44& lrMatrix, Vector4& lrDeterminant);
+    // DecFIGS matrix44_operation_platform_inline.h:135 (local r :137). The body stands in the header: ARTIST's callers know which
+    // registers and locals it touches (ShadowMap::ComputeTSMMatrix 0x827C1200..0x827C1258).
+    inline Matrix44 Inverse(Matrix44::InParam m, VecFloat& determinant)
+    {
+        Matrix44 r;
+        _asmInverse(determinant.mV, r.xAxis.mV, r.yAxis.mV, r.zAxis.mV, r.wAxis.mV, m.xAxis.mV, m.yAxis.mV, m.zAxis.mV, m.wAxis.mV);
+        return r;
+    }
 
     // The one-argument form discards the determinant, as Inverse(Matrix44Affine) does: ShadowMap::ComputeBoundingBoxMatrix lists the call
     // and no determinant local in DWARF, and ARTIST passes a scratch slot (0x827DA460).
     __forceinline Matrix44 Inverse(Matrix44::InParam m)
     {
-        Vector4 determinant;
+        VecFloat determinant;
         return Inverse(m, determinant);
     }
 

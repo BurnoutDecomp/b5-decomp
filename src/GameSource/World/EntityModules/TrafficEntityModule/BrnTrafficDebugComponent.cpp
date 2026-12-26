@@ -2433,8 +2433,7 @@ void DebugComponent::RenderVerticalMeter(CgsDev::Debug3DImmediateRender* lpDispl
         return;
     }
 
-    Vector4 lDeterminant;
-    Matrix44 lInvVP = rw::math::vpu::Inverse(lpDisplay->GetViewProjectionMatrix(), lDeterminant);
+    Matrix44 lInvVP = rw::math::vpu::Inverse(lpDisplay->GetViewProjectionMatrix());
     Vector3 lScreenUp = lInvVP.yAxis;
     Vector3 lScreenRight = lInvVP.xAxis;
     lScreenRight *= lpDisplay->GetVirtualScreenSize().Y() / lpDisplay->GetVirtualScreenSize().X();
