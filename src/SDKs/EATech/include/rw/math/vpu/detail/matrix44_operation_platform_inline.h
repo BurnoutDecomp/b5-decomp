@@ -103,6 +103,22 @@ inline Matrix44 Transpose(Matrix44::InParam m)
     return r;
 }
 
+// DWARF matrix44_operation_inline.h:599 (locals s, c) and :47 `void Matrix44RotateY(VecFloat, Matrix44&)`, whose call list has
+// Matrix44::SetIdentity before the rotation. ARTIST expands both twice in DeformationManager::CalculateTangentPoints
+// (0x825DB5C8..0x825DB800 and 0x825DB848..0x825DB918): row x is x * c - z * s, row z is x * s + z * c, y and w stay.
+__forceinline void RotateAroundYAxis(Matrix44::InOutParam m, VecFloat::InParam angle)
+{
+    VecFloat s, c;
+    SinCos(angle, s, c);
+    m = Matrix44(m.xAxis * c - m.zAxis * s, m.yAxis, m.xAxis * s + m.zAxis * c, m.wAxis);
+}
+
+__forceinline void Matrix44RotateY(VecFloat::InParam angle, Matrix44& m)
+{
+    m.SetIdentity();
+    RotateAroundYAxis(m, angle);
+}
+
 // =====================================================================================
 //  Inverse / Matrix44FromAxisRotationAngle -- DECLARATION-ONLY + FLAGGED
 //

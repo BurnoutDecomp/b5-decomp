@@ -389,7 +389,7 @@ namespace Deformation
         // DWARF :347. This car's global scene-entity id. DECLARE-ONLY (its body reads mGlobalEntityId).
         CgsSceneManager::EntityId GetGlobalEntityId() { return mGlobalEntityId; }                                // :347 (inlined walls leg 4 -- console-inline member read)
 
-        bool IsActive();                                                                        // :351
+        bool IsActive() { return mbActive; }                                                                        // :351
         // :354 / :358, header-inline in the original (no .cpp entry in DWARF; ARTIST keeps no out-of-line copy and
         // ProcessValidateDeformationModelEvents 0x825DB0E0 expands both). Invalidate stores the null spec (0x825DB174
         // `stw r26,0x18E0`); Validate takes the handle BY VALUE (0x825DB14C `ld` / `std 0x50(r1)` copy) and stores the
@@ -416,9 +416,9 @@ namespace Deformation
         {
             lrOut = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(mVehicleBody.GetVehiclePhysics()->GetTransform());
         }                                      // :383
-        void GetLinearVelocity(Vector3& lrOut) const;                                           // :387
+        void GetLinearVelocity(Vector3& lrOut) const { lrOut = mVehicleBody.GetVehiclePhysics()->GetLinearVelocity(); }                                           // :387
         void GetAngularVelocity(Vector3& lrOut) const { lrOut = mVehicleBody.GetVehiclePhysics()->GetAngularVelocity(); }                                          // :391
-        Vector3 GetHalfExtents();                                                               // :394
+        Vector3 GetHalfExtents() { return mVehicleBody.GetVehiclePhysics()->GetHalfExtent(); }                                                               // :394
         Vector3 GetLocalVelocityFromLocalPoint(Vector3::InParam lPoint) const { return mVehicleBody.GetVehiclePhysics()->GetLocalVelocity(lPoint, rw::physics::BODY_SPACE); }                           // :398
         Vector3 GetLocalVelocityFromWorldPoint(Vector3::InParam lPoint) const { return mVehicleBody.GetVehiclePhysics()->GetLocalVelocity(lPoint, rw::physics::WORLD_SPACE); }                           // :403
 

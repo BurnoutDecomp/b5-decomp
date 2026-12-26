@@ -46,7 +46,6 @@
 //
 // The asserts are non-gating tripwires: execution continues past a failed assert exactly as the asm
 // does (BeginAssert/FireAssert/EndAssert with no early-out).
-#define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
 
 namespace BrnPhysics
 {
@@ -220,11 +219,6 @@ namespace Deformation
     // IKBodyPartSpec::FixUp / FixDown and BodyPartBBoxSpec::FixUp / FixDown are header-inline now (DecFIGS
     // BrnIKBodyPartSpec.h:302-324 / :460 / :474; the shared lane's patch shared-r14-physnd-pending.patch): ARTIST has no
     // out-of-line copy of any of them. The sensor relocation is empty and stays here (DWARF homes it in the .cpp).
-    //
-    // OPEN (physnd r25, STUCK 37.7 / 61.2, both from 22.9 / 26.4): ARTIST keeps the three locator lists' element walks as empty
-    // strided count loops (`li r10,0 ; addi r10,r10,0x50 ; cmplw ; blt`, count reloaded; 0x82630E8C.., 0x82631178..) which
-    // this build deletes (tried: LocatorPointSpec::FixUp / FixDown in-class empty, and bodied in the file before or after
-    // their uses); and FixDown's IK element address is `add r9,r10,r11` where ours is `add r9,r11,r10` (D18).
     void SensorSpec::FixUp(void*)
     {
     }
@@ -233,19 +227,32 @@ namespace Deformation
     {
     }
 
-    // X360 @ 0x82631118 (DWARF BrnStreamedDeformationSpec.cpp:370; PS3 0x6C1630, lines :370..:421): the sensors and the IK parts
-    // and the glass panes relocate themselves, the three locator lists follow (Generic, Light, Camera), and the four table
-    // pointers go back to offsets last, tag / IK / driven / glass (PS3 :418..:421; ARTIST stores them in the order
-    // 0x82631230.. the scheduler picks).
+    // X360 @ 0x82631118 (DWARF BrnStreamedDeformationSpec.cpp:370, local liIndex; PS3 0x6C1630): every record of every table
+    // relocates itself, the three locator lists follow (Generic, Light, Camera), and the four table pointers go back to offsets
+    // last (:418..:421). Only the IK parts and the lists hold pointers; the other walks leave no code.
     void StreamedDeformationSpec::FixDown(void* lpBaseAddress)
     {
-        int32_t liIndex;
-        for (liIndex = 0; liIndex < mu8NumDeformationSensors; ++liIndex)
+        s32 liIndex;
+        for (liIndex = 0; liIndex < 20; ++liIndex)   // :375
+        {
             maDeformationSensorSpecs[liIndex].FixDown(lpBaseAddress);
-        for (liIndex = 0; liIndex < miNumberOfIKParts; ++liIndex)
+        }
+        for (liIndex = 0; liIndex < miNumberOfTagPoints; ++liIndex)   // :381
+        {
+            maTagPointData[liIndex].FixDown(lpBaseAddress);
+        }
+        for (liIndex = 0; liIndex < miNumberOfIKParts; ++liIndex)   // :387
+        {
             maIKPartData[liIndex].FixDown(lpBaseAddress);
-        for (liIndex = 0; liIndex < miNumGlassPanes; ++liIndex)
+        }
+        for (liIndex = 0; liIndex < miNumberOfDrivenPoints; ++liIndex)   // :393
+        {
+            maDrivenPointData[liIndex].FixDown(lpBaseAddress);
+        }
+        for (liIndex = 0; liIndex < miNumGlassPanes; ++liIndex)   // :399
+        {
             maGlassPaneData[liIndex].FixDown(lpBaseAddress);
+        }
         mGenericTags.FixDown(lpBaseAddress);
         mLightTags.FixDown(lpBaseAddress);
         mCameraTags.FixDown(lpBaseAddress);
@@ -255,25 +262,39 @@ namespace Deformation
         maGlassPaneData = rw::RwPtrSubtractBasePtr<GlassPaneSpec>(maGlassPaneData, lpBaseAddress);
     }
 
-    // X360 @ 0x82630E18 (DWARF BrnStreamedDeformationSpec.cpp:262; PS3 0x6D9530, lines :262..:354): the four table pointers
-    // become absolute first (tag / IK / driven / glass, :287..:290), then the sensors, the three locator lists (:299..:301),
-    // and the IK parts (:312..:326, each re-checking its box's handedness); the three streamed asserts that follow (DWARF
-    // local lpSpecList :336, loops :338 / :345 / :352) test every locator's IK part index against the part count. They are
-    // non-gating tripwires: nothing returns early.
+    // X360 @ 0x82630E18 (DWARF BrnStreamedDeformationSpec.cpp:262, locals liIndex / lpSpecList; PS3 0x6D9530): the four table
+    // pointers become absolute first (:287..:290), then every record relocates itself, the IK parts re-checking their box's
+    // handedness. The three asserts that follow test every locator's part index.
     void StreamedDeformationSpec::FixUp(void* lpBaseAddress)
     {
-        int32_t liIndex;
+        s32 liIndex;
         maTagPointData = rw::RwPtrAddBasePtr<TagPointSpec>(maTagPointData, lpBaseAddress);
         maIKPartData = rw::RwPtrAddBasePtr<IKBodyPartSpec>(maIKPartData, lpBaseAddress);
         maDrivenPointData = rw::RwPtrAddBasePtr<IKDrivenPointSpec>(maDrivenPointData, lpBaseAddress);
         maGlassPaneData = rw::RwPtrAddBasePtr<GlassPaneSpec>(maGlassPaneData, lpBaseAddress);
-        for (liIndex = 0; liIndex < mu8NumDeformationSensors; ++liIndex)
+        for (liIndex = 0; liIndex < 20; ++liIndex)   // :293
+        {
             maDeformationSensorSpecs[liIndex].FixUp(lpBaseAddress);
+        }
         mGenericTags.FixUp(lpBaseAddress);
         mLightTags.FixUp(lpBaseAddress);
         mCameraTags.FixUp(lpBaseAddress);
-        for (liIndex = 0; liIndex < miNumberOfIKParts; ++liIndex)
+        for (liIndex = 0; liIndex < miNumGlassPanes; ++liIndex)   // :312
+        {
+            maGlassPaneData[liIndex].FixUp(lpBaseAddress);
+        }
+        for (liIndex = 0; liIndex < miNumberOfTagPoints; ++liIndex)   // :318
+        {
+            maTagPointData[liIndex].FixUp(lpBaseAddress);
+        }
+        for (liIndex = 0; liIndex < miNumberOfIKParts; ++liIndex)   // :324
+        {
             maIKPartData[liIndex].FixUp(lpBaseAddress);
+        }
+        for (liIndex = 0; liIndex < miNumberOfDrivenPoints; ++liIndex)   // :330
+        {
+            maDrivenPointData[liIndex].FixUp(lpBaseAddress);
+        }
 
         LocatorPointSpecList* lpSpecList = &mGenericTags;
         for (u32 liLoop = 0; liLoop < lpSpecList->GetNumLocatorPoints(); ++liLoop)
@@ -296,15 +317,6 @@ namespace Deformation
                           "lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts",
                           CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 354);
         }
-    }
-
-    // The locator record's own members follow every use in the unit (the list walks above see them as calls).
-    void LocatorPointSpec::FixUp(void*)
-    {
-    }
-
-    void LocatorPointSpec::FixDown(void*)
-    {
     }
 }
 }

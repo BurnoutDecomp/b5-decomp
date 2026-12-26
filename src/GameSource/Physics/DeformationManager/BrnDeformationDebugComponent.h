@@ -60,7 +60,7 @@ namespace Deformation
         // X360 0x82606548. Draw the whole selected rig into the 3D debug renderer (sensors / tag
         // points / driven points / skinning offsets / connections / boxes / detached wheels), gated by
         // the per-feature render flags.
-        virtual void RenderWorld(CgsDev::Debug3DImmediateRender* lpRender);
+        virtual void RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay);
 
         // X360 0x82623198. Register every slider/selector/flag/action with the debug menu (ranges,
         // steps, read-only state, change callbacks), then refresh the selected-rig + selected-sensor.

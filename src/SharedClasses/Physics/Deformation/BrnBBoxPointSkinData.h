@@ -35,6 +35,7 @@
 // ============================================================================
 
 #include "types.hpp"
+#include "rw/core/base/endianswap.h"   // rw::EndianSwap (FixUp / FixDown)
 #include "BrnCommonTypes.h"   // Vector3, Matrix44Affine
 
 namespace BrnPhysics
@@ -56,6 +57,22 @@ namespace Deformation
 
 		// ---- read accessors (the CalculateSkinnedPoint blend consumes exactly these) ----
 		const Vector3& GetVertex() const { return mVertex; }
+		// DecFIGS BrnIKBodyPartSpec.h:437 / :448 (local i): the record holds no pointer, the walk over its influences only swaps
+		// byte order, which is empty on the console.
+		void FixUp(void*)
+		{
+			for (s32 i = 0; i < KI_NUM_SKIN_INFLUENCES; ++i)
+			{
+				rw::EndianSwap(mafWeights[i]);
+			}
+		}
+		void FixDown(void*)
+		{
+			for (s32 i = 0; i < KI_NUM_SKIN_INFLUENCES; ++i)
+			{
+				rw::EndianSwap(mafWeights[i]);
+			}
+		}
 		f32 GetWeight(s32 liInfluence) const { return mafWeights[liInfluence]; }
 		u8  GetBoneIndex(s32 liInfluence) const { return mauBoneIndices[liInfluence]; }
 

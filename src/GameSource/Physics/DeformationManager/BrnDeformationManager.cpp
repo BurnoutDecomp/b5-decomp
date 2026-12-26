@@ -1726,9 +1726,10 @@ namespace Deformation
 
 #include "GameSource/Physics/DeformationManager/BrnDeformationManager.h"
 
-#include <cmath>   // std::sin / std::cos / std::fabs -- std::sin / std::cos stand in for the console's
-                   // inlined XM sin/cos minimax polynomials (the XMVectorSinCos follow-up).
-#include "SDKs/XboxMath/XMVectorACos.h"   // XboxMath::XMVectorACos (X360 0x821F0980), the tangent angle
+#include <xboxmath.h>   // XMVectorSinCos (Matrix44RotateY)
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"                                         // ACos
+#include "SDKs/EATech/include/rw/math/vpu/detail/matrix44_operation_platform_inline.h"    // Matrix44RotateY
+#include "rw/math/vpu/matrix44_operation.h"                                               // TransformVector(Vector3, Matrix44)
 
 #include "rw/math/vpu/vector3_operation.h"                                                // Dot / Normalize / Negate / operator+-
 #include "rw/math/vpu/matrix44affine_operation.h"                                         // TransformPoint / TransformVector / InverseOfMatrixWithOrthonormal3x3
@@ -1746,59 +1747,6 @@ namespace BrnPhysics
 {
 namespace Deformation
 {
-    namespace
-    {
-        // rw::math::fpu::EPSILON, lane 0 of stru_8208F620 == FLT_EPSILON (1.1920929e-07f).
-        const f32 KF_RW_EPSILON = 1.1920928955078125e-07f;
-
-        // The console keeps this as a dynamically-
-        // initialised `const VecFloat BrnPhysics::Deformation::KVF_PROJECTSPHERE_RADIUS_PADDING`
-        // (DWARF BrnDeformationManager.h:12, X360 .data @0x82FB9660), so the raw image bytes read
-        // 0.0f -- the PRE-INIT value. Its static initialiser IS in the image, at 0x82C5B7E0:
-        //     lis  r11, flt_820047C8@ha / lfs f0, flt_820047C8@l(r11) / stfs f0, -0x10(r1)
-        //     lis  r11, unk_82FB9660@ha / lvlx v0 / addi r11, r11, unk_82FB9660@l
-        //     vspltw v0, v0, 0          / stvx128 v0, r0, r11
-        // and flt_820047C8 == 0x3D4CCCCD == 0.05f. (The earlier lis/addi scan missed it because
-        // 0x9660 has the high bit set, so the pair is emitted as lis 0x82FC / addi -0x69A0.)
-        //
-        // It MATTERS: the out-normal band below is `radius - padding`, and the moved contact point
-        // sits EXACTLY at `radius` along the dominant box axis by construction. With padding 0 the
-        // dominant axis fails `|axisDot| > radius` on a coin-flip of FP rounding, the axis sum comes
-        // out {0,0,0}, and Normalize(zero) returns zero -- a NON-UNIT contact normal that trips
-        // :1568/:1580 here, BrnDeformationSensor_ValidateAndAddContact's |normal|==1 gate and the
-        // bridge's "Un-normalised race car-traffic car contact". 0.05 m of slack is what makes the
-        // face the point was projected onto always count.
-
-        inline f32 Sign(f32 lfValue)   // vcmpgtfp/vcmpgefp + vsel chain: >0 -> +1, ==0 -> 0, <0 -> -1
-        {
-            return lfValue > 0.0f ? 1.0f : (lfValue >= 0.0f ? 0.0f : -1.0f);
-        }
-
-        // ARTIST 0x82604A84..0x82604A88 loads the complete packed sphere row.
-        inline Vector4 LocalSphereVec(const DeformationSensor& lrSensor)
-        {
-            return Vector4(lrSensor.GetLocalSpaceSphere()->mData.mV);
-        }
-
-        inline Vector3 SphereCentre(const Vector4& lrPosRadius)
-        {
-            return Vector3(lrPosRadius.mV);
-        }
-
-        inline bool IsValid3(const Vector3& lrV)   // per-lane self-compare NaN tripwire
-        {
-            return lrV.mV.x == lrV.mV.x && lrV.mV.y == lrV.mV.y && lrV.mV.z == lrV.mV.z;
-        }
-
-        // v.y = 0 then Normalize -- the vrlimi(4, zero) + vrsqrtefp idiom both interpolation
-        // fallback arms share.
-        inline Vector3 NormalizeFlattened(Vector3 lVector)
-        {
-            lVector.mV = __vrlimi(lVector.mV, __vspltisw(0), 4, 0);
-            return rw::math::vpu::Normalize(lVector);
-        }
-    }
-
     // ==========================================================================================
     // ProjectLineOntoPlane  (X360: inlined into ByInterpolation's tail; PS3 out-of-line @0x6B80C8)
     //
@@ -1814,151 +1762,59 @@ namespace Deformation
     }
 
     // ==========================================================================================
-    // ProjectSphereContactOntoBox  (header-inline on console -- its asserts cite
-    // BrnDeformationManager.h:771/:810; PS3 out-of-line @0x7A5118 pins the signature)
-    //
-    // Slide the contact point along lNormal until it sits on the sphere's surface as measured
-    // along the box axis most aligned with the normal, then report which box faces the moved
-    // point pokes out of as the out normal.
-    // ==========================================================================================
-    Vector3 DeformationManager::ProjectSphereContactOntoBox(const CgsGeometric::Sphere& lWorldSphere,
-                                                            Vector3 lNormal, Vector3 lContactPoint,
-                                                            Matrix44Affine::InParam lBoxTransform,
-                                                            Vector3* lpNormalOut) const
-    {
-        const Vector3 lSpherePos = SphereCentre(Vector4(lWorldSphere.mData.mV));
-        const f32     lfRadius   = lWorldSphere.mData.mV.w;
-
-        CGS_ASSERT(rw::math::vpu::Dot(lNormal, lContactPoint - lSpherePos) > 0.0f,
-                   "RwMathVPU::Dot( lNormal, lContactPoint - lWorldSphere.GetPosition() ) > RwMathVPU::GetVecFloat_Zero()");   // BrnDeformationManager.h:771
-
-        // lDirectionToResolvePlusDot: the box axis row whose |dot lNormal| is largest, carrying
-        // its dot in the "plus" lane (the vperm<0,1,2,7> + two vcmpgtfp/vsel chain).
-        Vector3 lDirection = lBoxTransform.xAxis;
-        f32     lfDot      = rw::math::vpu::Dot(lBoxTransform.xAxis, lNormal);
-        {
-            const f32 lfDotY = rw::math::vpu::Dot(lBoxTransform.yAxis, lNormal);
-            if (std::fabs(lfDotY) > std::fabs(lfDot))
-            {
-                lDirection = lBoxTransform.yAxis;
-                lfDot      = lfDotY;
-            }
-            const f32 lfDotZ = rw::math::vpu::Dot(lBoxTransform.zAxis, lNormal);
-            if (std::fabs(lfDotZ) > std::fabs(lfDot))
-            {
-                lDirection = lBoxTransform.zAxis;
-                lfDot      = lfDotZ;
-            }
-        }
-        // The console compares |dot| against rw::math::fpu::EPSILON (stru_8208F620 lane 0).
-        CGS_ASSERT(!(KF_RW_EPSILON >= std::fabs(lfDot)),
-                   "!RwMathVPU::IsZero( lDirectionToResolvePlusDot.GetPlus() )");   // BrnDeformationManager.h:810
-
-        // Move the point along lNormal by |(radius - |distance along the axis|) / dot|.
-        const f32 lfDistAlong = std::fabs(rw::math::vpu::Dot(lContactPoint - lSpherePos, lDirection));
-        const f32 lfStep      = std::fabs((lfRadius - lfDistAlong) * (1.0f / lfDot));
-        const Vector3 lResult = lContactPoint + lNormal * lfStep;
-
-        // Out normal: sum the box axes the moved point sits outside of (|axis dot| beyond
-        // radius - KVF_PROJECTSPHERE_RADIUS_PADDING), each signed toward the point's side.
-        const Vector3 lFromCentre = lResult - lSpherePos;
-        const f32     lfLimit     = lfRadius - KVF_PROJECTSPHERE_RADIUS_PADDING.GetFloat();
-
-        Vector3 lSum(__vspltisw(0));
-        const f32 lfAxisDotX = rw::math::vpu::Dot(lFromCentre, lBoxTransform.xAxis);
-        if (std::fabs(lfAxisDotX) > lfLimit) lSum = lSum + lBoxTransform.xAxis * Sign(lfAxisDotX);
-        const f32 lfAxisDotY = rw::math::vpu::Dot(lFromCentre, lBoxTransform.yAxis);
-        if (std::fabs(lfAxisDotY) > lfLimit) lSum = lSum + lBoxTransform.yAxis * Sign(lfAxisDotY);
-        const f32 lfAxisDotZ = rw::math::vpu::Dot(lFromCentre, lBoxTransform.zAxis);
-        if (std::fabs(lfAxisDotZ) > lfLimit) lSum = lSum + lBoxTransform.zAxis * Sign(lfAxisDotZ);
-
-        *lpNormalOut = rw::math::vpu::Normalize(lSum);
-        return lResult;
-    }
-
-    // ==========================================================================================
     // CalculateTangentPoints @ 0x825DB418
     //
-    // The external tangent line between two spheres, in the horizontal plane: flatten both
-    // centres to their common average height, rotate the A->B direction about the world Y axis
-    // by theta = acos((rA - rB) / |AToB|) toward lPointOnSide, and emit the two touch points
-    // (centre + dir * radius) plus the tangent direction. The console's acos is a real
-    // XMVectorACos call (XboxMath::XMVectorACos here) and the sin/cos pair an inlined XM minimax
-    // polynomial, for which std::sin / std::cos still stand in.
+    // The external tangent line between two spheres in the horizontal plane: both centres go to
+    // their mean height, the A->B direction turns about Y by acos((rA - rB) / |AToB|) towards
+    // lPointOnSide, and each touch point is centre + direction * radius.
     // ==========================================================================================
     void DeformationManager::CalculateTangentPoints(CgsGeometric::Sphere lSphereAIn,
                                                     CgsGeometric::Sphere lSphereBIn,
                                                     Vector3 lPointOnSide, Vector3* lpResultA,
                                                     Vector3* lpResultB, Vector3* lpOutNormal)
     {
-        // ARTIST 0x825DB430..0x825DB4E8: retain the sphere's radius lane
-        // while inserting the mean Y computed via the reciprocal estimate sequence.
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        const __vector4 two = __vcfsx(__vspltisw(2), 0);
-        __vector4 half = __vrefp(two);
-        __vector4 error = __vnmsubfp(half, two, one);
-        half = __vmaddfp(half, error, half);
-        error = __vnmsubfp(half, two, one);
-        half = __vmaddfp(half, error, half);
-        const __vector4 meanY = __vmulfp(half, __vaddfp(__vspltw(lSphereAIn.mData.mV, 1),
-                                                        __vspltw(lSphereBIn.mData.mV, 1)));
-        const Vector3 lCentreA(__vrlimi(lSphereAIn.mData.mV, meanY, 4, 0));
-        const Vector3 lCentreB(__vrlimi(lSphereBIn.mData.mV, meanY, 4, 0));
-        const f32 lfRadiusA = lSphereAIn.mData.mV.w;
-        const f32 lfRadiusB = lSphereBIn.mData.mV.w;
+        // DWARF :1359..:1366: both centres go to their mean height.
+        CgsGeometric::Sphere lSphereA = lSphereAIn;
+        CgsGeometric::Sphere lSphereB = lSphereBIn;
+        VecFloat lvfAveY = (lSphereA.GetPosition().GetY() + lSphereB.GetPosition().GetY()) / rw::math::vpu::GetVecFloat_Two();
+        Vector3 lTemp = lSphereA.GetPosition();
+        lTemp.SetY(lvfAveY);
+        lSphereA.SetPosition(lTemp);
+        lTemp = lSphereB.GetPosition();
+        lTemp.SetY(lvfAveY);
+        lSphereB.SetPosition(lTemp);
 
-        // ARTIST 0x825DB4F4..0x825DB5C4: magnitude with the zero guard,
-        // reciprocal refinement and component clamp before XMVectorACos.
-        const __vector4 delta = __vsubfp(lCentreB.mV, lCentreA.mV);
-        const __vector4 lenSq = __vmsum3fp(delta, delta);
-        const __vector4 zero = __vspltisw(0);
-        const __vector4 halfFloat = __vcfsx(__vspltisw(1), 1);
-        __vector4 rsqrt = __vrsqrtefp(lenSq);
-        __vector4 rsqrtError = __vnmsubfp(lenSq, __vmulfp(rsqrt, rsqrt), one);
-        rsqrt = __vmaddfp(__vmulfp(rsqrt, halfFloat), rsqrtError, rsqrt);
-        rsqrtError = __vnmsubfp(lenSq, __vmulfp(rsqrt, rsqrt), one);
-        rsqrt = __vmaddfp(__vmulfp(rsqrt, halfFloat), rsqrtError, rsqrt);
-        const __vector4 distance = __vsel(__vmulfp(lenSq, rsqrt), zero, __vcmpeqfp(zero, lenSq));
-        __vector4 invDistance = __vrefp(distance);
-        error = __vnmsubfp(invDistance, distance, one);
-        invDistance = __vmaddfp(invDistance, error, invDistance);
-        error = __vnmsubfp(invDistance, distance, one);
-        invDistance = __vmaddfp(invDistance, error, invDistance);
-        const Vector3 lAToBDir(__vmulfp(invDistance, delta));
-        const __vector4 radiusDelta = __vsubfp(__vspltw(lCentreA.mV, 3), __vspltw(lCentreB.mV, 3));
-        const __vector4 cosTheta = __vminfp(one, __vmaxfp(__vcfsx(__vspltisw(-1), 0),
-                                                          __vmulfp(invDistance, radiusDelta)));
-        const f32 lfTheta = XboxMath::XMVectorACos(cosTheta.x);
+        // DWARF :1374..:1378.
+        Vector3 lAToB = lSphereB.GetPosition() - lSphereA.GetPosition();
+        VecFloat lAToBDist = rw::math::vpu::Magnitude(lAToB);
+        Vector3 lAToBDir = lAToB / lAToBDist;
+        VecFloat lRadDiff = lSphereA.GetRadius() - lSphereB.GetRadius();
+        VecFloat lCosTheta = rw::math::vpu::Clamp(lRadDiff / lAToBDist, rw::math::vpu::GetVecFloat_NegativeOne(), rw::math::vpu::GetVecFloat_One());
 
-        // Rotate lAToBDir about the world Y axis by theta; if the rotated direction points away
-        // from lPointOnSide (Dot(lPointOnSide - lCentreA, rotated) < 0), rotate by -theta instead
-        // (the console re-runs the sin/cos polynomial on the negated angle).
-        f32 lfSin = std::sin(lfTheta);
-        const f32 lfCos = std::cos(lfTheta);
-        Vector3 lRotated(lAToBDir.mV.x * lfCos + lAToBDir.mV.z * lfSin,
-                             lAToBDir.mV.y,
-                             lAToBDir.mV.z * lfCos - lAToBDir.mV.x * lfSin);
-        if (rw::math::vpu::Dot(lPointOnSide - lCentreA, lRotated) < 0.0f)
+        // The tangent direction on lPointOnSide's side (DWARF :1383..:1388).
+        VecFloat lTheta = rw::math::vpu::ACos(lCosTheta);
+        Matrix44 lRot;
+        rw::math::vpu::Matrix44RotateY(lTheta, lRot);
+        Vector3 lNormal = rw::math::vpu::TransformVector(lAToBDir, lRot);
+        if (rw::math::vpu::Dot(lPointOnSide - lSphereA.GetPosition(), lNormal) < rw::math::vpu::GetVecFloat_Zero())
         {
-            lfSin    = -lfSin;   // sin(-theta); cos unchanged
-            {
-                const Vector3 lAggregateValue(lAToBDir.mV.x * lfCos + lAToBDir.mV.z * lfSin,
-                                lAToBDir.mV.y,
-                                lAToBDir.mV.z * lfCos - lAToBDir.mV.x * lfSin);
-                lRotated = lAggregateValue;
-            }
+            rw::math::vpu::Matrix44RotateY(-lTheta, lRot);
+            lNormal = rw::math::vpu::TransformVector(lAToBDir, lRot);
         }
+        lNormal.SetY(rw::math::vpu::GetVecFloat_Zero());
+        lNormal = rw::math::vpu::Normalize(lNormal);
 
-        // Flatten + normalize the tangent direction, emit the touch points.
-        const Vector3 lTangentDir = NormalizeFlattened(lRotated);
-        *lpResultA  = lCentreA + lTangentDir * lfRadiusA;
-        *lpResultB  = lCentreB + lTangentDir * lfRadiusB;
-        *lpOutNormal = lTangentDir;
+        *lpResultA = lSphereA.GetPosition() + lNormal * lSphereA.GetRadius();
+        *lpResultB = lSphereB.GetPosition() + lNormal * lSphereB.GetRadius();
+        *lpOutNormal = lNormal;
 
-        // Console streams "Bad normal: " + SphereA/SphereB/PointOnSide/lAToB/lAToBDist/lAToBDir/
-        // lCosTheta/lTheta/ResultA/lResultB through gpcMessageBuffer; lowered to CGS_ASSERT with
-        // the static prefix per the standing rule.
-        CGS_ASSERT_AT(IsValid3(lTangentDir), "Bad normal: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1409);   // BrnDeformationManager.cpp:1409
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lNormal),
+                             "Bad normal: " << lNormal << "\nSphereA: " << lSphereA.GetPosition() << " " << lSphereA.GetRadius().GetFloat()
+                             << "\nSphereB: " << lSphereB.GetPosition() << " " << lSphereB.GetRadius().GetFloat()
+                             << "\nPointOnSide: " << lPointOnSide << "\nlAToB: " << lAToB << "\nlAToBDist: " << lAToBDist.GetFloat()
+                             << "\nlAToBDir: " << lAToBDir << "\nlCosTheta: " << lCosTheta.GetFloat() << "\nlTheta: " << lTheta.GetFloat()
+                             << "\nResultA: " << *lpResultA << "\nlResultB: " << *lpResultB << "\n",
+                             CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1409);
     }
 
     // ==========================================================================================
@@ -1982,7 +1838,7 @@ namespace Deformation
 
         // Everything below is in the car's frame (DWARF :1241..:1247).
         Matrix44Affine lInvTrans;
-        lpModel->GetInverseTransform(lInvTrans);
+        lpModel->GetVehiclePhysics()->GetInverseTransform(lInvTrans);
         Vector3 lLocalPos = rw::math::vpu::TransformPoint(lWorldPosIn, lInvTrans);
         Vector3 lBaseSpherePos = lpModel->GetDeformationSensor(liSensorIndex)->GetLocalSpaceSphere()->GetPosition();
         Vector3 lOtherSensorPosLocal = rw::math::vpu::TransformPoint(lOtherSensorPos, lInvTrans);
@@ -2169,7 +2025,7 @@ namespace Deformation
         if (lvfDistUsingTraffic < lvfDistUsingRaceCar)
         {
             lPotentialContact.mNormal   = lTrafficNormal;
-            lPotentialContact.mPointOnA = lRaceCarSphere.GetPosition() - lTrafficNormal * lRaceCarSphere.GetRadius();
+            lPotentialContact.mPointOnA = lRaceCarSphere.GetPosition() - lPotentialContact.mNormal * lRaceCarSphere.GetRadius();
         }
         else
         {
@@ -2189,170 +2045,192 @@ namespace Deformation
     // FixUpVehicleContactWithBoxes @ 0x825DBCA0
     //
     // The box fallback: project both contact points onto their car's box along +-mNormal, then
-    // choose the final normal -- if the (projected) racecar point sits INSIDE the traffic box
-    // on the side the normal points to (lbRaceCarHitSideOfTraffic), snap the normal to the
-    // traffic box's lateral X axis; otherwise keep whichever projected face normal opposes the
-    // relative velocity harder.
+    // choose the final normal. When the projected race car point lies beside the traffic box
+    // (outside its X half extent, inside Y and Z) and the normal points the same way, the normal
+    // snaps to the traffic box's X axis; otherwise the face normal that opposes the relative
+    // velocity harder wins.
     // ==========================================================================================
     void DeformationManager::FixUpVehicleContactWithBoxes(
-        CgsSceneManager::SceneManagerIO::PotentialContact& lrContact,
+        CgsSceneManager::SceneManagerIO::PotentialContact& lPotentialContact,
         CgsSceneManager::VolumeInstanceId lRaceCarVolInstId,
         CgsSceneManager::VolumeInstanceId lTrafficVolInstId)
     {
-        const u32 luOwnerA = static_cast<u32>(lRaceCarVolInstId.muId >> 56) & 0xFFu;
-        const u32 luOwnerB = static_cast<u32>(lTrafficVolInstId.muId >> 56) & 0xFFu;
-        CGS_ASSERT_AT(luOwnerA == 1u && (luOwnerB == 2u || luOwnerB == 1u),
-                   "lRaceCarVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && (lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE || "
-                   "lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1456);   // :1456
+        CGS_ASSERT_AT(lRaceCarVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR &&
+                      (lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE || lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR),
+                      "lRaceCarVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && (lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE || "
+                      "lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1456);
 
-        const CgsSceneManager::EntityId lEntityRaceCarModelIndex = static_cast<u32>(lRaceCarVolInstId.muId >> 32);
-        const s32 liRaceCarModelIndex = FindModelIndexByEntityID(lEntityRaceCarModelIndex);
-        const CgsSceneManager::EntityId lEntityTrafficModelIndex = static_cast<u32>(lTrafficVolInstId.muId >> 32);
-        const s32 liTrafficModelIndex = FindModelIndexByEntityID(lEntityTrafficModelIndex);
-        CGS_ASSERT_AT(liRaceCarModelIndex != -1, "liRaceCarModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1484);   // :1484
-        CGS_ASSERT_AT(liTrafficModelIndex != -1, "liTrafficModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1485);   // :1485
+        // DWARF :1458..:1476.
+        s32 liRaceCarModelIndex;
+        s32 liTrafficModelIndex;
+        DeformableObject* lpRaceCarModel;
+        DeformableObject* lpTrafficModel;
+        Matrix44Affine lRaceCarTransform;
+        Matrix44Affine lRaceCarInvTransform;
+        Matrix44Affine lTrafficTransform;
+        Matrix44Affine lTrafficInvTransform;
+        Vector3 lRaceCarNormal = rw::math::vpu::GetVector3_Zero();
+        Vector3 lTrafficNormal = rw::math::vpu::GetVector3_Zero();
+        CgsGeometric::Sphere lRaceCarSphere;
+        CgsGeometric::Sphere lTrafficSphere;
+        Vector3 lNormal;
+        bool lbRaceCarHitSideOfTraffic;
+        Vector3 lPointOnRaceCarLocal = rw::math::vpu::GetVector3_Zero();      // 0x825DBD38
+        Vector3 lPointOnRaceCarLocalAbs = rw::math::vpu::GetVector3_Zero();   // 0x825DBD40
+        Vector3 lLocalNormal;
 
-        DeformableObject* lpRaceCarModel = &mpaModels[liRaceCarModelIndex];
-        DeformableObject* lpTrafficModel = &mpaModels[liTrafficModelIndex];
+        liRaceCarModelIndex = FindModelIndexByEntityID(lRaceCarVolInstId.GetEntityId());
+        liTrafficModelIndex = FindModelIndexByEntityID(lTrafficVolInstId.GetEntityId());
+        CGS_ASSERT_AT(liRaceCarModelIndex != -1, "liRaceCarModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1484);
+        CGS_ASSERT_AT(liTrafficModelIndex != -1, "liTrafficModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1485);
 
-        const CgsGeometric::Sphere lTrafficSphere =
-            lpTrafficModel->GetDeformationSphereFromVolumeInstance(lTrafficVolInstId);
-        const CgsGeometric::Sphere lRaceCarSphere =
-            lpRaceCarModel->GetDeformationSphereFromVolumeInstance(lRaceCarVolInstId);
+        lpRaceCarModel = &mpaModels[liRaceCarModelIndex];
+        lpTrafficModel = &mpaModels[liTrafficModelIndex];
+        lTrafficSphere = lpTrafficModel->GetDeformationSphereFromVolumeInstance(lTrafficVolInstId);
+        lRaceCarSphere = lpRaceCarModel->GetDeformationSphereFromVolumeInstance(lRaceCarVolInstId);
 
-        const Matrix44Affine& lRaceCarTransform = lpRaceCarModel->GetVehiclePhysics()->GetTransform();
-        const Matrix44Affine& lTrafficTransform = lpTrafficModel->GetVehiclePhysics()->GetTransform();
+        lpRaceCarModel->GetTransform(lRaceCarTransform);
+        lpTrafficModel->GetTransform(lTrafficTransform);
+        lpTrafficModel->GetInverseTransform(lTrafficInvTransform);
+        lNormal = lPotentialContact.mNormal;
 
-        const Vector3 lNormal = lrContact.mNormal;
-        Vector3 lRaceCarNormal(__vspltisw(0));
-        Vector3 lTrafficNormal(__vspltisw(0));
+        lPotentialContact.mPointOnA = ProjectSphereContactOntoBox(lRaceCarSphere, -lNormal, lPotentialContact.mPointOnA, lRaceCarTransform, &lRaceCarNormal);
+        lPotentialContact.mPointOnB = ProjectSphereContactOntoBox(lTrafficSphere, lNormal, lPotentialContact.mPointOnB, lTrafficTransform, &lTrafficNormal);
 
-        lrContact.mPointOnA = ProjectSphereContactOntoBox(lRaceCarSphere, rw::math::vpu::Negate(lNormal),
-                                                          lrContact.mPointOnA, lRaceCarTransform,
-                                                          &lRaceCarNormal);
-        lrContact.mPointOnB = ProjectSphereContactOntoBox(lTrafficSphere, lNormal,
-                                                          lrContact.mPointOnB, lTrafficTransform,
-                                                          &lTrafficNormal);
+        // The race car's point and the normal in the traffic car's frame.
+        lPointOnRaceCarLocal = rw::math::vpu::TransformPoint(lPotentialContact.mPointOnA, lTrafficInvTransform);
+        lPointOnRaceCarLocalAbs = rw::math::vpu::Abs(lPointOnRaceCarLocal);
+        lLocalNormal = rw::math::vpu::TransformVector(lPotentialContact.mNormal, lTrafficInvTransform);
 
-        // The projected racecar point + the contact normal in TRAFFIC local space, tested
-        // against the traffic body's box half extents (vehPhys+0x6A0).
-        const Matrix44Affine lTrafficInverse =
-            rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lTrafficTransform);
-        const Vector3 lPointOnRaceCarLocal =
-            rw::math::vpu::TransformPoint(lTrafficInverse, lrContact.mPointOnA);
-        const Vector3 lNormalTrafficLocal =
-            rw::math::vpu::TransformVector(lTrafficInverse, lrContact.mNormal);
-        const Vector3 lHalfExtents = lpTrafficModel->GetHalfExtents();
-
-        // ⚠️ THE X TEST IS NOT THE Y/Z TEST -- the console's three vcmpgefp. have DIFFERENT operand
-        // order and the tree had all three the same way round. Verbatim:
-        //   0x825DC508  vcmpgefp. v0, v12(|local.x|), v0(halfExtents.x)   -> |local.x| >= hx
-        //   0x825DC538  vcmpgefp. v0, v0(halfExtents.y), v12(|local.y|)   -> hy >= |local.y|
-        //   0x825DC568  vcmpgefp. v0, v0(halfExtents.z), v13(|local.z|)   -> hz >= |local.z|
-        // which is what the name says: the race car's point is BEYOND the traffic box laterally
-        // while still level with it and alongside it -- it hit the SIDE. (Inside-the-box on all
-        // three axes would be a containment test, and would snap the normal to +-xAxis for
-        // head-on hits too.)
-        const bool lbRaceCarHitSideOfTraffic =
-            std::fabs(lPointOnRaceCarLocal.mV.x) >= lHalfExtents.mV.x &&
-            lHalfExtents.mV.y >= std::fabs(lPointOnRaceCarLocal.mV.y) &&
-            lHalfExtents.mV.z >= std::fabs(lPointOnRaceCarLocal.mV.z) &&
-            (lPointOnRaceCarLocal.mV.x * lNormalTrafficLocal.mV.x) > 0.0f;
+        // Beside the box: beyond its X half extent (0x825DC508), within Y and Z (0x825DC538 / 0x825DC568).
+        lbRaceCarHitSideOfTraffic = lPointOnRaceCarLocalAbs.GetX() >= lpTrafficModel->GetHalfExtents().GetX() &&
+                                    lPointOnRaceCarLocalAbs.GetY() <= lpTrafficModel->GetHalfExtents().GetY() &&
+                                    lPointOnRaceCarLocalAbs.GetZ() <= lpTrafficModel->GetHalfExtents().GetZ();
+        lbRaceCarHitSideOfTraffic &= lPointOnRaceCarLocal.GetX() * lLocalNormal.GetX() > rw::math::vpu::GetVecFloat_Zero();
 
         if (lbRaceCarHitSideOfTraffic)
         {
-            // Snap the normal to the traffic box's lateral axis, signed by which side was hit.
-            lrContact.mNormal = lTrafficTransform.xAxis * Sign(lPointOnRaceCarLocal.mV.x);
+            lPotentialContact.mNormal = lTrafficTransform.XAxis() * rw::math::vpu::Sgn(lPointOnRaceCarLocal.GetX());
         }
         else
         {
-            const Vector3 lVelocityA = lpRaceCarModel->GetVehiclePhysics()->GetLinearVelocity();
-            const Vector3 lVelocityB = lpTrafficModel->GetVehiclePhysics()->GetLinearVelocity();
-            const Vector3 lRelativeVelocity = lVelocityB - lVelocityA;
+            // DWARF :1534..:1538.
+            Vector3 lVelocityA;
+            Vector3 lVelocityB;
+            Vector3 lRelativeVelocity;
+            VecFloat lvfRelativeVelocityDotA;
+            VecFloat lvfRelativeVelocityDotB;
+            lpRaceCarModel->GetLinearVelocity(lVelocityA);
+            lpTrafficModel->GetLinearVelocity(lVelocityB);
+            lRelativeVelocity = lVelocityB - lVelocityA;
+            lvfRelativeVelocityDotA = rw::math::vpu::Abs(rw::math::vpu::Dot(lRelativeVelocity, lRaceCarNormal));
+            lvfRelativeVelocityDotB = rw::math::vpu::Abs(rw::math::vpu::Dot(lRelativeVelocity, lTrafficNormal));
+            if (lvfRelativeVelocityDotA < lvfRelativeVelocityDotB)
+            {
+                lPotentialContact.mNormal = -lRaceCarNormal;
+            }
+            else
+            {
+                lPotentialContact.mNormal = lTrafficNormal;
+            }
 
-            const f32 lvfRelativeVelocityDotA = std::fabs(rw::math::vpu::Dot(lRelativeVelocity, lRaceCarNormal));
-            const f32 lvfRelativeVelocityDotB = std::fabs(rw::math::vpu::Dot(lRelativeVelocity, lTrafficNormal));
-
-            lrContact.mNormal = lvfRelativeVelocityDotB > lvfRelativeVelocityDotA
-                                    ? rw::math::vpu::Negate(lRaceCarNormal)
-                                    : lTrafficNormal;
-
-            // Console streams mNormal/lNormal/the dots/velocities/lPointOnRaceCarLocal/
-            // lRaceCarNormal/lTrafficNormal/lbRaceCarHitSideOfTraffic/lTrafficTransform; lowered
-            // per the standing rule.
-            CGS_ASSERT_AT(rw::math::vpu::Dot(lrContact.mNormal, lNormal) > 0.0f,
-                       "lPotentialContact.mNormal: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1568);   // :1568
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::Dot(lPotentialContact.mNormal, lNormal) > 0.0f,
+                                 "lPotentialContact.mNormal: " << lPotentialContact.mNormal << " lNormal: " << lNormal
+                                 << " lvfRelativeVelocityDotA: " << lvfRelativeVelocityDotA.GetFloat() << " lvfRelativeVelocityDotB: " << lvfRelativeVelocityDotB.GetFloat()
+                                 << " lRelativeVelocity: " << lRelativeVelocity << " lVelocityA: " << lVelocityA << " lVelocityB: " << lVelocityB
+                                 << " lPointOnRaceCarLocal: " << lPointOnRaceCarLocal
+                                 << " lRaceCarNormal: " << lRaceCarNormal << " lTrafficNormal: " << lTrafficNormal
+                                 << " lbRaceCarHitSideOfTraffic: " << lbRaceCarHitSideOfTraffic
+                                 << " lTrafficTransform: " << lTrafficTransform << "\n",
+                                 CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1568);
         }
 
-        // Common exit gate -- streams the full local set incl. both spheres and
-        // "lpTrafficModel->GetHalfExtents(): "; lowered per the standing rule.
-        CGS_ASSERT_AT(rw::math::vpu::Dot(lrContact.mNormal, lNormal) > 0.0f,
-                   "\n lPotentialContact.mNormal: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1580);   // :1580
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::Dot(lPotentialContact.mNormal, lNormal) > 0.0f,
+                             "\n lPotentialContact.mNormal: " << lPotentialContact.mNormal << "\n lNormal: " << lNormal
+                             << "\n lPointOnRaceCarLocal: " << lPointOnRaceCarLocal
+                             << "\n lRaceCarNormal: " << lRaceCarNormal << "\n lTrafficNormal: " << lTrafficNormal
+                             << "\n lbRaceCarHitSideOfTraffic: " << lbRaceCarHitSideOfTraffic
+                             << "\n lTrafficTransform: " << lTrafficTransform << "\n lRaceCarTransform: " << lRaceCarTransform
+                             << "\n lTrafficSphere Pos: " << lTrafficSphere.GetPosition() << "\n lTrafficSphere Radius: " << lTrafficSphere.GetRadius().GetFloat()
+                             << "\n lRaceCarSphere Pos: " << lRaceCarSphere.GetPosition() << "\n lRaceCarSphere Radius: " << lRaceCarSphere.GetRadius().GetFloat()
+                             << "\n lPotentialContact.mPointOnA: " << lPotentialContact.mPointOnA << "\n lPotentialContact.mPointOnB: " << lPotentialContact.mPointOnB
+                             << "\n lpTrafficModel->GetHalfExtents(): " << lpTrafficModel->GetHalfExtents() << "\n",
+                             CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1580);
     }
 
     // ==========================================================================================
     // FixUpVehicleContact @ 0x825DCBB8
     //
-    // The car-vs-car (or traffic-vs-traffic) box fix-up: project both contact points onto their
-    // car's box along +-mNormal, then keep whichever projected face normal opposes the relative
-    // velocity harder. (The traffic-vs-traffic contacts arrive here from the driver's queue-[0]
-    // walk with both ids already rewritten to physics space.)
+    // Two cars of the same kind: project both contact points onto their car's box along
+    // +-mNormal, then keep the face normal that opposes the relative velocity harder.
     // ==========================================================================================
     void DeformationManager::FixUpVehicleContact(
-        CgsSceneManager::SceneManagerIO::PotentialContact& lrContact,
+        CgsSceneManager::SceneManagerIO::PotentialContact& lPotentialContact,
         CgsSceneManager::VolumeInstanceId lCarAVolInstId,
         CgsSceneManager::VolumeInstanceId lCarBVolInstId)
     {
-        const u32 luOwnerA = static_cast<u32>(lCarAVolInstId.muId >> 56) & 0xFFu;
-        const u32 luOwnerB = static_cast<u32>(lCarBVolInstId.muId >> 56) & 0xFFu;
-        CGS_ASSERT((luOwnerA == 1u && luOwnerB == 1u) || (luOwnerA == 2u && luOwnerB == 2u),
-                   "( lCarAVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lCarBVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR ) || "
-                   "( lCarAVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && lCarBVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )");   // :1772
+        CGS_ASSERT_AT((lCarAVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lCarBVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR) ||
+                      (lCarAVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && lCarBVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
+                      "( lCarAVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lCarBVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR ) || "
+                      "( lCarAVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && lCarBVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )",
+                      CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1772);
 
-        const CgsSceneManager::EntityId lEntityCarAModelIndex = static_cast<u32>(lCarAVolInstId.muId >> 32);
-        const s32 liCarAModelIndex = FindModelIndexByEntityID(lEntityCarAModelIndex);
-        const CgsSceneManager::EntityId lEntityCarBModelIndex = static_cast<u32>(lCarBVolInstId.muId >> 32);
-        const s32 liCarBModelIndex = FindModelIndexByEntityID(lEntityCarBModelIndex);
-        CGS_ASSERT_AT(liCarAModelIndex != -1, "liCarAModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1798);   // :1798
-        CGS_ASSERT_AT(liCarBModelIndex != -1, "liCarBModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1799);   // :1799
+        // DWARF :1774..:1791.
+        s32 liCarAModelIndex;
+        s32 liCarBModelIndex;
+        DeformableObject* lpCarAModel;
+        DeformableObject* lpCarBModel;
+        Matrix44Affine lCarATransform;
+        Matrix44Affine lCarBTransform;
+        Vector3 lCarANormal = rw::math::vpu::GetVector3_Zero();
+        Vector3 lCarBNormal = rw::math::vpu::GetVector3_Zero();
+        CgsGeometric::Sphere lCarASphere;
+        CgsGeometric::Sphere lCarBSphere;
+        Vector3 lNormal;
+        Vector3 lVelocityA;
+        Vector3 lVelocityB;
+        Vector3 lRelativeVelocity;
+        VecFloat lvfRelativeVelocityDotA;
+        VecFloat lvfRelativeVelocityDotB;
 
-        DeformableObject* lpCarAModel = &mpaModels[liCarAModelIndex];
-        DeformableObject* lpCarBModel = &mpaModels[liCarBModelIndex];
+        liCarAModelIndex = FindModelIndexByEntityID(lCarAVolInstId.GetEntityId());
+        liCarBModelIndex = FindModelIndexByEntityID(lCarBVolInstId.GetEntityId());
+        CGS_ASSERT_AT(liCarAModelIndex != -1, "liCarAModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1798);
+        CGS_ASSERT_AT(liCarBModelIndex != -1, "liCarBModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1799);
 
-        const CgsGeometric::Sphere lCarBSphere =
-            lpCarBModel->GetDeformationSphereFromVolumeInstance(lCarBVolInstId);
-        const CgsGeometric::Sphere lCarASphere =
-            lpCarAModel->GetDeformationSphereFromVolumeInstance(lCarAVolInstId);
+        lpCarAModel = &mpaModels[liCarAModelIndex];
+        lpCarBModel = &mpaModels[liCarBModelIndex];
+        lCarBSphere = lpCarBModel->GetDeformationSphereFromVolumeInstance(lCarBVolInstId);
+        lCarASphere = lpCarAModel->GetDeformationSphereFromVolumeInstance(lCarAVolInstId);
 
-        const Matrix44Affine& lCarATransform = lpCarAModel->GetVehiclePhysics()->GetTransform();
-        const Matrix44Affine& lCarBTransform = lpCarBModel->GetVehiclePhysics()->GetTransform();
+        lpCarAModel->GetTransform(lCarATransform);
+        lpCarBModel->GetTransform(lCarBTransform);
+        lNormal = lPotentialContact.mNormal;
 
-        const Vector3 lNormal = lrContact.mNormal;
-        Vector3 lCarANormal(__vspltisw(0));
-        Vector3 lCarBNormal(__vspltisw(0));
+        lPotentialContact.mPointOnA = ProjectSphereContactOntoBox(lCarASphere, -lNormal, lPotentialContact.mPointOnA, lCarATransform, &lCarANormal);
+        lPotentialContact.mPointOnB = ProjectSphereContactOntoBox(lCarBSphere, lNormal, lPotentialContact.mPointOnB, lCarBTransform, &lCarBNormal);
 
-        lrContact.mPointOnA = ProjectSphereContactOntoBox(lCarASphere, rw::math::vpu::Negate(lNormal),
-                                                          lrContact.mPointOnA, lCarATransform,
-                                                          &lCarANormal);
-        lrContact.mPointOnB = ProjectSphereContactOntoBox(lCarBSphere, lNormal,
-                                                          lrContact.mPointOnB, lCarBTransform,
-                                                          &lCarBNormal);
+        lpCarAModel->GetLinearVelocity(lVelocityA);
+        lpCarBModel->GetLinearVelocity(lVelocityB);
+        lRelativeVelocity = lVelocityB - lVelocityA;
+        lvfRelativeVelocityDotA = rw::math::vpu::Abs(rw::math::vpu::Dot(lRelativeVelocity, lCarANormal));
+        lvfRelativeVelocityDotB = rw::math::vpu::Abs(rw::math::vpu::Dot(lRelativeVelocity, lCarBNormal));
+        if (lvfRelativeVelocityDotA < lvfRelativeVelocityDotB)
+        {
+            lPotentialContact.mNormal = -lCarANormal;
+        }
+        else
+        {
+            lPotentialContact.mNormal = lCarBNormal;
+        }
 
-        const Vector3 lVelocityA = lpCarAModel->GetVehiclePhysics()->GetLinearVelocity();
-        const Vector3 lVelocityB = lpCarBModel->GetVehiclePhysics()->GetLinearVelocity();
-        const Vector3 lRelativeVelocity = lVelocityB - lVelocityA;
-
-        const f32 lvfRelativeVelocityDotA = std::fabs(rw::math::vpu::Dot(lRelativeVelocity, lCarANormal));
-        const f32 lvfRelativeVelocityDotB = std::fabs(rw::math::vpu::Dot(lRelativeVelocity, lCarBNormal));
-
-        lrContact.mNormal = lvfRelativeVelocityDotB > lvfRelativeVelocityDotA
-                                ? rw::math::vpu::Negate(lCarANormal)
-                                : lCarBNormal;
-
-        // Console streams mNormal/lNormal/the dots/lRelativeVelocity/lVelocityA/lVelocityB/
-        // lCarANormal/lCarBNormal/lCarATransform/lCarBTransform; lowered per the standing rule.
-        CGS_ASSERT_AT(rw::math::vpu::Dot(lrContact.mNormal, lNormal) > 0.0f,
-                   "lPotentialContact.mNormal: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1848);   // :1848
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::Dot(lPotentialContact.mNormal, lNormal) > 0.0f,
+                             "lPotentialContact.mNormal: " << lPotentialContact.mNormal << " lNormal: " << lNormal
+                             << " lvfRelativeVelocityDotA: " << lvfRelativeVelocityDotA.GetFloat() << " lvfRelativeVelocityDotB: " << lvfRelativeVelocityDotB.GetFloat()
+                             << " lRelativeVelocity: " << lRelativeVelocity << " lVelocityA: " << lVelocityA << " lVelocityB: " << lVelocityB
+                             << " lCarANormal: " << lCarANormal << " lCarBNormal: " << lCarBNormal
+                             << " lCarATransform: " << lCarATransform << " lCarBTransform: " << lCarBTransform << "\n",
+                             CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1848);
     }
 }
 }

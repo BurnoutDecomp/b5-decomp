@@ -221,12 +221,9 @@ namespace Deformation
                                            Matrix44Affine::InParam lRenderTransform, Matrix44Affine::InParam lVehicleTransform,
                                            Vector3 lInitialLinearVelocity, Vector3 lInitialAngularVelocity)
     {
-        // Both tolerances are the literal 0.01f at 0x82002138 (ARTIST 0x8260E4C0 loads it).
-        CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lVehicleTransform, 0.01f),
-                   "IsOrthogonal3x3( lVehicleTransform, 0.01f )", CGS_ARTIST_FILE, 95);   // :95 (message = the matrix)
-        // 0.01f: the literal at 0x82002138, as above.
-        CGS_ASSERT_AT(rw::math::vpu::IsNormal3x3(lVehicleTransform, 0.01f),
-                   "IsNormal3x3( lVehicleTransform, 0.01f )", CGS_ARTIST_FILE, 96);       // :96 (message = the matrix)
+        // Both tolerances are the literal 0.01f at 0x82002138; the messages are the matrix (0x8260E60C / 0x8260E6E0).
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsOrthogonal3x3(lVehicleTransform, 0.01f), lVehicleTransform, CGS_ARTIST_FILE, 95);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsNormal3x3(lVehicleTransform, 0.01f), lVehicleTransform, CGS_ARTIST_FILE, 96);
 
         const s32 liSlot = mUsedWheels.GetFirstZeroBit();   // :99
         if (liSlot < 0 || liSlot >= KI_MAX_DETACHED_WHEELS)
@@ -237,20 +234,15 @@ namespace Deformation
         }
         CGS_ASSERT_AT(!mUsedWheels.IsBitSet(static_cast<u32>(liSlot)), "!mUsedWheels.IsBitSet(liSlot)", KAC_DETACHED_WHEEL_MANAGER_FILE, 103);   // :103
 
-        // :106 -- the packed wheel id. The owning-vehicle word is the entity half of the handling
-        // id (its HIGH dword -- `srdi r11, r15, 32 ; clrlwi r31, r11, 0`).
-        const u32 luVehicleEntityWord = static_cast<u32>(static_cast<u64>(lHandlingBodyId) >> 32);
+        // DWARF :106 / :107: the wheel's packed id, and the owning vehicle's entity word.
         BurnoutWheelBodyID lBodyId;
-        lBodyId.Set(luVehicleEntityWord, static_cast<u16>(liWheelIndex), lu16DeformableIndex,
-                    static_cast<u16>(liSlot));
+        CgsSceneManager::EntityId lEntId = lHandlingBodyId.GetEntityId();
+        lBodyId.Set(lEntId, static_cast<u16>(liWheelIndex), lu16DeformableIndex, static_cast<u16>(liSlot));
 
-        PhysicalWheel& lrWheel = maWheels[liSlot];
-        lrWheel.Prepare(lBodyId, lfRadius, lfHalfHeight, lRenderTransform);
-
-        maWheelOwnerType[liSlot] = static_cast<BrnWorld::EEntityTypeID>(luVehicleEntityWord >> 24);   // +0xB40
-        mUsedWheels.SetBit(static_cast<u32>(liSlot));                                                 // +0xB90
-
-        lrWheel.AddToSim(lpSimInput, lVehicleTransform, lInitialLinearVelocity, lInitialAngularVelocity);
+        maWheels[liSlot].Prepare(lBodyId, lfRadius, lfHalfHeight, lRenderTransform);
+        maWheelOwnerType[liSlot] = static_cast<BrnWorld::EEntityTypeID>(lEntId.GetOwner());
+        mUsedWheels.SetBit(liSlot);
+        maWheels[liSlot].AddToSim(lpSimInput, lVehicleTransform, lInitialLinearVelocity, lInitialAngularVelocity);
     }
 
     // ============================================================================================

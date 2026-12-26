@@ -47,8 +47,8 @@ namespace Deformation
         bool Release();
         // DWARF h:67, header-inline: no ARTIST copy; TransformToNewCOMSpace 0x825E3148 inlines it (PS3 BrnIKDrivenPointSpec.h:150).
         void SetInitialPosition(Vector3 lvPosition) { mInitialPos = lvPosition; }
-        void FixUp(void* lpBaseAddress);
-        void FixDown(void* lpBaseAdress);
+        void FixUp(void*) {}
+        void FixDown(void*) {}
 
     private:
         Vector3 mInitialPos;       // BrnIKDrivenPointSpec.h:92

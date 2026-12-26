@@ -1360,197 +1360,111 @@ namespace Deformation
         mbActive = false;
     }
 
-    // =================================================================================================
-    // ResetSensors @ 0x82623D60 (X360, 718 instr) -- ⭐ BODIED 2026-08-14 (deformation-mount wave).
-    // THE spec -> sensor/sphere seeding: without it a registered car is a hollow shell (no spheres
-    // -> no contact tests). The PS3 twin (@0x7446FC, DecFIGS) names the signature verbatim:
-    //   ResetSensors(const Vector3Plus lDamageScale, const Vector3 lPosLimits,
-    //                const Vector3 lNegLimits, const Vector3 lDamagePoint)
-    // (the frozen-header arg names lA..lD are kept; the roles are the PS3 names, in order).
-    //
-    // THREE PHASES, each verified on BOTH console listings:
-    //
-    //  (1) per-sensor seeding (X360 0x82623E44..0x82623F1C): for each of the spec's
-    //      mu8NumDeformationSensors sensors: DeformationSensor::Prepare(&maDeformationSensors[i],
-    //      spec sensor i (inlined checked accessor, :201 assert), &maLocalSensorSpheres[i],
-    //      &maWorldSensorSpheres[i], carTransform-by-value, then the four vector args forwarded
-    //      VERBATIM (vmr v1..v4 restores the original registers). Then the inlined
-    //      ImpulsePasser::SetCollidableBodyMap(spec->mu8SceneIndex (`lbz 0x32(spec)`), &sensor)
-    //      with its own BrnImpulsePasser.cpp:135 bounds assert, and the sensor's volume-instance
-    //      id = (mHandlingBodyID's HIGH dword == the entity word; `clrrdi r10,r10,32`) | sceneIndex
-    //      (`std sensor+0x190` == the promoted mVolInstId; PS3 spells it mVolInstId.muId).
-    //
-    //  (2) per-wheel mapping (0x82623FF4..0x8262468C, 4 wheels): read the wheel's LOCAL position
-    //      (vehicle wheel array; the Wheel.h:412 "Invalid wheel position ... please tell Graham D."
-    //      NaN sweep, fire-and-continue), transform to world by the car transform (vmaddfp
-    //      cascade), find the CLOSEST live sensor by |worldSphereCentre - wheelWorld| (read through
-    //      each sensor's mpWorldSpaceSphere pointer, `lwz sensor+0x1A0`; vmsum3fp128 +
-    //      vrsqrtefp/Newton + vsel zero-guard == guarded sqrt), assert one was found
-    //      (BrnDeformableObject.cpp:911 -- the console composes a multi-line diagnostic into the
-    //      assert buffer; the CONDITION is the tripwire, reproduced with the leading message), and
-    //      write mau8WheelToSensorMap[wheel]. Then append the wheel's own collision sphere at
-    //      maWorldSensorSpheres[numSensors + wheel]:
-    //        centre = wheelWorld + KV_UP * (mScale.x * 0.5) * 0.5   -- KV_UP == unk_82181510,
-    //                 image-read (0, 1, 0, 0); the two 0.5s are vcsxwfp(1,1) splats, kept literal
-    //        radius = mScale.x * 0.5
-    //      where mScale.x is the spec's WheelSpec lane (`spec + 96 + 48*wheel` lane 0, via the
-    //      inlined GetWheelSpec with its :257 "liWheel < eNumWheels" assert).
-    //
-    //  (3) swept-sphere seeding (0x82624690..0x82624880), gated on mbDoSweptSphereTests
-    //      (`lbz this+0x672A`): for each of the numSensors+4 world spheres, the point velocity
-    //      v = linVel + cross(angVel, centre - carPos) (the vpermwi-0x63 cross pair -- PS3 names
-    //      gCrossProductPermuteConstant), then maSweptSpheres[i] = { world sphere verbatim,
-    //      (normalize(v), |v| * KF_CONSOLE_TIMESTEP) } via the inlined SweptSphere::Set pair of
-    //      16-byte stores. KF_CONSOLE_TIMESTEP == flt_82095EE0, image-read 0.016666668 (the
-    //      console's baked 1/60 SIM step -- a source constant, NOT the render-rate coupling).
-    //      The (dir.x, dir.y, dir.z, len) packing is the vperm pair over unk_82CDA3C0/82CDA400
-    //      (image-read byte selectors) + vsldoi-8 merge == exactly that component assembly.
-    //      The rsqrt path leaves the direction unguarded at zero; only length is vsel-guarded.
-    //
-    // ASSERTS are non-gating tripwires (fire-and-continue), exactly as the asm falls through.
-    // Constants image-verified this wave via x360rd.py: unk_82181510 = (0,1,0,0);
-    // flt_8208F5EC = FLT_MAX (3.4028235e38); flt_82095EE0 = 0.016666668.
-    // =================================================================================================
-    void DeformableObject::ResetSensors(Vector3Plus lA, Vector3 lB, Vector3 lC, Vector3 lD)
+    // ResetSensors @ 0x82623D60 (DWARF BrnDeformableObject.cpp:839). Every sensor is prepared from its spec and gets its
+    // slot in the impulse passer and its volume id; every wheel finds its nearest sensor and gets its own sphere behind the
+    // sensors'; the swept spheres then start from the car's present motion.
+    void DeformableObject::ResetSensors(Vector3Plus lDamageScale, Vector3 lPosLimits, Vector3 lNegLimits, Vector3 lDamagePoint)
     {
-        // :848 -- the spec must be resolved before sensors can be seeded (fire-and-continue).
+        // DWARF :841..:846.
+        Matrix44Affine lTransform;
+        CgsSceneManager::VolumeInstanceId lVolInstId;
+        const SensorSpec* lpSensorSpec;
+        u8 lu8SensorSceneIndex;
+        u8 lu8SpecID;
+        u8 lu8NumSensors;
+
         CGS_ASSERT_AT(mpDeformationSpec != 0, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 848);
 
-        BrnPhysics::Vehicle::VehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
+        GetTransform(lTransform);
+        lu8NumSensors = mpDeformationSpec->GetNumDeformationSensors();
 
-        // The car transform: the asm copies the vehicle's four transform rows (+0x10..+0x40) to
-        // the stack ONCE and passes the copy by value to every sensor Prepare.
-        const Matrix44Affine lWorldTransform = lpVehicle->GetTransform();
-
-        // Sensor count captured once (asm r8/v157); the per-index accessor still asserts per pull.
-        const s32 liNumSensors = static_cast<s32>(mpDeformationSpec->mu8NumDeformationSensors);
-
-        // ---- phase 1: per-sensor Prepare + impulse-passer map + volume-instance id --------------
-        for (s32 liSensor = 0; liSensor < liNumSensors; ++liSensor)
+        for (u8 i = 0; i < lu8NumSensors; ++i)   // :855
         {
-            // Inlined StreamedDeformationSpec::GetDeformationSensorSpec (its own :201 assert).
-            const SensorSpec* lpSensorSpec = mpDeformationSpec->GetSensorSpec(liSensor);
-
-            // The sensor's collidable-body slot (sensor spec +0x32 == mu8SceneIndex, `lbz 0x32`).
-            const u8 lu8SceneIndex = lpSensorSpec->GetSceneIndex();
-
-            DeformationSensor& lrSensor = maDeformationSensors[liSensor];
-            lrSensor.Prepare(lpSensorSpec, &maLocalSensorSpheres[liSensor],
-                             &maWorldSensorSpheres[liSensor], lWorldTransform,
-                             lA, lB, lC, lD);   // the four args forwarded verbatim (vmr v1..v4)
-
-            // Inlined ImpulsePasser::SetCollidableBodyMap (its own :135 bounds assert).
-            mImpulsePasser.SetCollidableBodyMap(static_cast<s32>(lu8SceneIndex), &lrSensor);
-
-            // The sensor's volume-instance id: the handling-body ENTITY word (high dword of the
-            // 8-byte id) keyed with this sensor's collidable-body index (`clrrdi` + `or` + `std`).
-            lrSensor.mVolInstId.muId =
-                (static_cast<u64>(mHandlingBodyID) & 0xFFFFFFFF00000000ull)
-                | static_cast<u64>(lu8SceneIndex);
-
-
+            lpSensorSpec = mpDeformationSpec->GetSensorSpec(i);
+            lu8SensorSceneIndex = lpSensorSpec->GetSceneIndex();
+            maDeformationSensors[i].Prepare(lpSensorSpec, &maLocalSensorSpheres[i], &maWorldSensorSpheres[i], lTransform,
+                                            lDamageScale, lPosLimits, lNegLimits, lDamagePoint);
+            mImpulsePasser.SetCollidableBodyMap(lu8SensorSceneIndex, &maDeformationSensors[i]);
+            lVolInstId.Set(static_cast<u32>(static_cast<u64>(mHandlingBodyID) >> 32), lu8SensorSceneIndex);
+            maDeformationSensors[i].mVolInstId = lVolInstId;
         }
 
-        // ---- phase 2: closest sensor per wheel + the four appended wheel spheres ----------------
-        for (s32 liWheel = 0; liWheel < 4; ++liWheel)
+        for (s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)   // :883
         {
-            const Vehicle::Wheel& lrWheel =
-                lpVehicle->GetWheel(static_cast<Vehicle::EVehicleDrivenWheel>(liWheel));
+            u8 lu8MinDistanceSensorIndex = 255;
+            f32 lfMinSensorDistanceToWheel = rw::math::fpu::MAX_FLOAT;   // 0x8208F5EC
+            f32 lfSensorDistanceToWheel;
+            Vehicle::EVehicleDrivenWheel leWheelIndex = static_cast<Vehicle::EVehicleDrivenWheel>(liWheelIndex);
+            Vector3 lWheelPosition = vpu::TransformPoint(mVehicleBody.GetVehiclePhysics()->GetWheel(leWheelIndex).GetPosition(), mVehicleBody.GetVehiclePhysics()->GetTransform());
 
-            CGS_ASSERT(vpu::IsValid(lrWheel.mPosition), "Invalid wheel position: , please tell Graham D.");
-            const __vector4 vWheel = lrWheel.mPosition.mV;
-            const Matrix44Affine& lWheelTransform = lpVehicle->GetTransform();
-            __vector4 vWorld = __vmaddfp(lWheelTransform.xAxis.mV, __vspltw(vWheel, 0), lWheelTransform.wAxis.mV);
-            vWorld = __vmaddfp(lWheelTransform.yAxis.mV, __vspltw(vWheel, 1), vWorld);
-            vWorld = __vmaddfp(lWheelTransform.zAxis.mV, __vspltw(vWheel, 2), vWorld);
-            const Vector3 lvWheelWorld(vWorld);
-
-            // Nearest live sensor by WORLD sphere centre distance -- read through each sensor's
-            // own mpWorldSpaceSphere pointer exactly as the asm does (`lwz sensor+0x1A0`).
-            f32 lfMinDistance = FLT_MAX;   // flt_8208F5EC == FLT_MAX seed
-            u8  lu8MinIndex   = 0xFFu;           // li r15, 0xFF sentinel
-            for (s32 liSensor = 0; liSensor < liNumSensors; ++liSensor)
+            for (u8 lu8SensorIndex = 0; lu8SensorIndex < lu8NumSensors; ++lu8SensorIndex)   // :893
             {
-                const CgsGeometric::Sphere* lpWorldSphere = maDeformationSensors[liSensor].GetWorldSpaceSphere();
-                const Vector3Plus& lrCentre = lpWorldSphere->mData;
-                const Vector3 lvDelta(__vsubfp(lrCentre.mV, lvWheelWorld.mV));
-                // vmsum3fp128 + vrsqrtefp/2xNewton + vsel zero-guard == the guarded Magnitude.
-                const f32 lfDistance = vpu::Magnitude(lvDelta);
-                if (lfDistance < lfMinDistance)
+                Vector3 lSensorPosition = maDeformationSensors[lu8SensorIndex].GetWorldSpaceSphere()->GetPosition();
+                lfSensorDistanceToWheel = vpu::Magnitude(lSensorPosition - lWheelPosition).GetFloat();
+                if (lfSensorDistanceToWheel < lfMinSensorDistanceToWheel)
                 {
-                    lfMinDistance = lfDistance;
-                    lu8MinIndex   = static_cast<u8>(liSensor);
+                    lfMinSensorDistanceToWheel = lfSensorDistanceToWheel;
+                    lu8MinDistanceSensorIndex = lu8SensorIndex;
                 }
             }
 
-            // :911 -- the console composes "Failed to find closest sensor to wheel\n" + a full
-            // diagnostic dump (wheel local pos / index / car transform / NumSensors /
-            // lu8MinDistanceSensorIndex) into the assert buffer. The CONDITION is the tripwire;
-            // fire-and-continue.
-            CGS_ASSERT_AT(static_cast<s32>(lu8MinIndex) < liNumSensors,
-                       "Failed to find closest sensor to wheel\n", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 911);   // BrnDeformableObject.cpp:911
+            CGS_ASSERT_STREAM_AT(lu8MinDistanceSensorIndex < lu8NumSensors,
+                                 "Failed to find closest sensor to wheel\n"
+                                     << "WheelPos Local: " << mVehicleBody.GetVehiclePhysics()->GetWheel(leWheelIndex).GetPosition() << "\n"
+                                     << "Wheel index: " << liWheelIndex << "\n"
+                                     << "Car Transform: " << Matrix44Affine(mVehicleBody.GetVehiclePhysics()->GetTransform()) << "\n"
+                                     << "NumSensors: " << static_cast<s32>(lu8NumSensors) << "\n"
+                                     << "lu8MinDistanceSensorIndex: " << static_cast<s32>(lu8MinDistanceSensorIndex) << "\n",
+                                 CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 911);
+            mau8WheelToSensorMap[liWheelIndex] = lu8MinDistanceSensorIndex;
 
-            mau8WheelToSensorMap[liWheel] = lu8MinIndex;   // stbx this+0x66E0+wheel
-
-            // Inlined GetWheelSpec (its own :257 "liWheel < eNumWheels" assert) -> mScale lane 0
-            // (`spec + 96 + 48*wheel`, the WheelSpec's mScale.x).
-
-            // The appended wheel sphere: centre raised along KV_UP (unk_82181510 == (0,1,0,0),
-            // image-read) by (scale*0.5)*0.5; radius = scale*0.5 (the two vrlimi w-lane writes,
-            // second wins).
-            Vector3Plus& lrWheelSphere = maWorldSensorSpheres[liNumSensors + liWheel].mData;
-            const __vector4 vHalf = __vcfsx(__vspltisw(1), 1);
-            const __vector4 vScale = __vspltw(mpDeformationSpec->GetWheelSpec(liWheel)->mScale.mV, 0);
-            const __vector4 vRadius = __vmulfp(vScale, vHalf);
-            const Vector3 vUp(0.0f, 1.0f, 0.0f);
-            const __vector4 vRaised = __vmaddfp(__vmulfp(vUp.mV, vRadius), vHalf, lvWheelWorld.mV);
-            lrWheelSphere.mV = __vrlimi(vRaised, vRadius, 1, 0);
+            // The wheel's sphere stands half its radius above the hub (DWARF :915..:918).
+            VecFloat lvfRadius = mpDeformationSpec->GetWheelSpec(leWheelIndex)->mScale.GetX() * vpu::GetVecFloat_Half();
+            Vector3 lMoveUp = vpu::GetVector3_YAxis() * lvfRadius * vpu::GetVecFloat_Half();
+            s32 liSphereIndex = mpDeformationSpec->GetNumDeformationSensors() + liWheelIndex;
+            maWorldSensorSpheres[liSphereIndex].Set(lWheelPosition + lMoveUp, lvfRadius);
         }
 
-        // ---- phase 3: swept-sphere seeding (gated on mbDoSweptSphereTests, `lbz +0x672A`) -------
         if (mbDoSweptSphereTests)
         {
-            // flt_82095EE0, image-read: the console's baked 1/60 sim step (a source constant).
-            const f32 KF_CONSOLE_TIMESTEP = 0.016666668f;
+            // DWARF :924..:932.
+            Vector3 lVelocity;
+            Vector3 lDir;
+            Vector3 lSensorPosition;
+            Vector3 lVehiclePosition = mVehicleBody.GetVehiclePhysics()->GetPosition();
+            Vector3 lVehicleLinearVelocity = mVehicleBody.GetVehiclePhysics()->GetLinearVelocity();
+            Vector3 lVehicleAngularVelocity = mVehicleBody.GetVehiclePhysics()->GetAngularVelocity();
+            Vector3Plus lDirAndMag;
+            VecFloat lvfLength;
+            VecFloat lvfHackedOneOver60;
 
-            const Vector3& lvCarPos     = lpVehicle->GetPosition();          // rows base +0x40
-            const Vector3& lvLinearVel  = lpVehicle->GetLinearVelocity();    // +0x50
-            const Vector3& lvAngularVel = lpVehicle->GetAngularVelocity();   // +0x60
+            lvfHackedOneOver60 = 1.0f / 60.0f;   // 0x82095EE0
 
-            // Sensor spheres (loop A) then the four wheel spheres (loop B) -- identical math, one
-            // contiguous index range over maWorldSensorSpheres / maSweptSpheres.
-            for (s32 liSphere = 0; liSphere < liNumSensors + 4; ++liSphere)
+            for (s32 liSensorIndex = 0; liSensorIndex < mpDeformationSpec->GetNumDeformationSensors(); ++liSensorIndex)   // :940
             {
-                const Vector3Plus& lrSphere = maWorldSensorSpheres[liSphere].mData;
+                lSensorPosition = maWorldSensorSpheres[liSensorIndex].GetPosition();
+                lVelocity = lSensorPosition;
+                lVelocity -= lVehiclePosition;
+                lVelocity = vpu::Cross(lVehicleAngularVelocity, lVelocity);
+                lVelocity += lVehicleLinearVelocity;
+                lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
+                lDirAndMag.Set(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength * lvfHackedOneOver60);
+                maSweptSpheres[liSensorIndex].Set(maWorldSensorSpheres[liSensorIndex].mData, lDirAndMag);
+            }
 
-                // r = centre - carPos; v = linVel + cross(angVel, r) (the vpermwi-0x63 cross pair;
-                // PS3 names gCrossProductPermuteConstant).
-                const __vector4 vR = __vsubfp(lrSphere.mV, lvCarPos.mV);
-                const __vector4 vAngular = lvAngularVel.mV;
-                const __vector4 vProduct = __vmulfp(vAngular, __vpermwi(vR, 0x63));
-                const __vector4 vCross = __vpermwi(__vnmsubfp(__vpermwi(vAngular, 0x63), vR, vProduct), 0x63);
-                const __vector4 vPointVel = __vaddfp(vCross, lvLinearVel.mV);
-                const __vector4 vSquared = __vmsum3fp(vPointVel, vPointVel);
-                const __vector4 vOne = __vcfsx(__vspltisw(1), 0);
-                const __vector4 vHalf = __vcfsx(__vspltisw(1), 1);
-                __vector4 vReciprocal = __vrsqrtefp(vSquared);
-                for (u32 step = 0; step < 2; ++step)
-                {
-                    const __vector4 vSquare = __vmulfp(vReciprocal, vReciprocal);
-                    const __vector4 vHalfEstimate = __vmulfp(vReciprocal, vHalf);
-                    vReciprocal = __vmaddfp(vHalfEstimate, __vnmsubfp(vSquared, vSquare, vOne), vReciprocal);
-                }
-                const __vector4 vSpeed = __vsel(__vmulfp(vSquared, vReciprocal), __vspltisw(0), __vcmpeqfp(vSquared, __vspltisw(0)));
-                const __vector4 vDirection = __vmulfp(vPointVel, vReciprocal);
-                const Vector3 vStep(KF_CONSOLE_TIMESTEP, 0.0f, 0.0f);
-                const __vector4 vDistance = __vmulfp(vSpeed, __vspltw(vStep.mV, 0));
-                const Vector3Plus lSphere = lrSphere;
-                const Vector3Plus lSweep(__vrlimi(vDirection, vDistance, 1, 0));
-                maSweptSpheres[liSphere].Set(lSphere, lSweep);
+            for (s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)   // :965
+            {
+                s32 liSphereIndex = mpDeformationSpec->GetNumDeformationSensors() + liWheelIndex;   // :967
+                lSensorPosition = maWorldSensorSpheres[liSphereIndex].GetPosition();
+                lVelocity = lSensorPosition;
+                lVelocity -= lVehiclePosition;
+                lVelocity = vpu::Cross(lVehicleAngularVelocity, lVelocity);
+                lVelocity += lVehicleLinearVelocity;
+                lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
+                lDirAndMag.Set(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength * lvfHackedOneOver60);
+                maSweptSpheres[liSphereIndex].Set(maWorldSensorSpheres[liSphereIndex].mData, lDirAndMag);
             }
         }
-
-
     }
 
     // =============================================================================================
@@ -4580,21 +4494,6 @@ namespace Deformation
     }
 
     // :361 / :365 / :370 (GetVehiclePhysics x2, GetTransform) are header-inline now: see BrnDeformableObject.h.
-
-
-    // :387 -- the attached body's world-space linear velocity (vehPhys+0x50), copied out.
-    void DeformableObject::GetLinearVelocity(Vector3& lrOut) const
-    {
-        lrOut = mVehicleBody.GetVehiclePhysics()->GetLinearVelocity();
-    }
-
-    // :394 -- the attached body's body-space box half extents (vehPhys+0x6A0,
-    // SimpleVehiclePhysics::mHalfExtent). Named in the shipped WithBoxes assert stream
-    // ("lpTrafficModel->GetHalfExtents(): ", BrnDeformationManager.cpp:1580).
-    Vector3 DeformableObject::GetHalfExtents()
-    {
-        return mVehicleBody.GetVehiclePhysics()->GetHalfExtent();
-    }
 }
 }
 

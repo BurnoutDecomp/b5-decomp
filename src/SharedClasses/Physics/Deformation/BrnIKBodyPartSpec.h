@@ -94,11 +94,19 @@ namespace Deformation
             mpaJointSpecs = mpaJointSpecs != 0
                 ? rw::RwPtrAddBasePtr<DeformationJointSpec>(mpaJointSpecs, lpBaseAddress)
                 : 0;
+            for (s32 liJointIndex = 0; liJointIndex < miNumJoints; ++liJointIndex)   // :303
+            {
+                mpaJointSpecs[liJointIndex].FixUp(lpBaseAddress);
+            }
             mBBoxSkinData.FixUp(lpBaseAddress);
         }
 
         void FixDown(void* lpBaseAddress)
         {
+            for (s32 liJointIndex = 0; liJointIndex < miNumJoints; ++liJointIndex)   // :320
+            {
+                mpaJointSpecs[liJointIndex].FixDown(lpBaseAddress);
+            }
             mpaJointSpecs = mpaJointSpecs != 0
                 ? rw::RwPtrSubtractBasePtr<DeformationJointSpec>(mpaJointSpecs, lpBaseAddress)
                 : 0;

@@ -135,30 +135,6 @@ namespace Deformation
 
         // RGBA debug colours (X360 packed ARGB immediates, passed straight to the renderer).
         // rw::RGBA takes (R,G,B,A); the comment is the X360 packed 0xAARRGGBB immediate.
-        const rw::RGBA KRGBA_WHITE       = rw::RGBA(0xFFu, 0xFFu, 0xFFu, 0xFFu);   // 0xFFFFFFFF (-1)        point highlight / arrow / drivetime box
-        const rw::RGBA KRGBA_GREEN       = rw::RGBA(0x00u, 0xFFu, 0x00u, 0xFFu);   // 0xFF00FF00 (r24)       tag-point marker triangle
-        const rw::RGBA KRGBA_RED         = rw::RGBA(0xFFu, 0x00u, 0x00u, 0xFFu);   // 0xFFFF0000 (r25)       driven-point marker triangle
-        const rw::RGBA KRGBA_BLUE        = rw::RGBA(0x00u, 0x00u, 0xFFu, 0xFFu);   // 0xFF0000FF             deformed box
-        const rw::RGBA KRGBA_OFFSET      = rw::RGBA(0x00u, 0x7Fu, 0x00u, 0xFFu);   // 0xFF007F00 (r21)       skinning-offset lines (dark green)
-        const rw::RGBA KRGBA_CONNECTION  = rw::RGBA(0x7Fu, 0x00u, 0x00u, 0xFFu);   // 0xFF7F0000 (r23)       driven-point connection lines (dark red)
-
-        const f32 KF_DEBUG_SPHERE_RADIUS   = 0.1f;    // flt_82004014 (highlight-sphere radius)
-        const f32 KF_DEBUG_TRIANGLE_RADIUS = 0.05f;   // flt_820047C8 (marker-triangle half-extent)
-
-        // Transform a model-local POINT / DIRECTION into world space by the car transform. These are
-        // exactly the canonical rw::math::vpu::TransformPoint (lp.x*Right + lp.y*Up + lp.z*At + Pos)
-        // and TransformVector (the same FMA chain WITHOUT the +Pos translation) -- the vspltw128 +
-        // vmaddfp128 cascades the X360 inlines (v127=Right, v126=Up, v125=At, v123=Pos). Local
-        // forwarders keep the call sites short and unambiguous (the bare names would otherwise also
-        // resolve via ADL straight into rw::math::vpu).
-        inline Vector3 TransformPointToWorld(const Matrix44Affine& lrXform, const Vector3& lvLocal)
-        {
-            return rw::math::vpu::TransformPoint(lrXform, lvLocal);
-        }
-        inline Vector3 TransformDirectionToWorld(const Matrix44Affine& lrXform, const Vector3& lvLocal)
-        {
-            return rw::math::vpu::TransformVector(lrXform, lvLocal);
-        }
     }
 
     // =============================================================================================
@@ -328,21 +304,28 @@ namespace Deformation
     // =============================================================================================
     void DeformationDebugComponent::CompressSelectedRig_MaxDrivetime()
     {
+        const f32 KF_COMPRESS_STEP = 0.01f;   // DWARF :1760, 0x82002138
+
+        // DWARF :1762..:1767.
+        f32 lfCompressPosXAxis;
+        f32 lfCompressNegXAxis;
+        f32 lfCompressPosYAxis;
+        f32 lfCompressNegYAxis;
+        f32 lfCompressPosZAxis;
+        f32 lfCompressNegZAxis;
+
         if ( mpSelectedRig )
         {
-            const f32 KF_COMPRESS_STEP = 0.01f;   // DWARF :1760, 0x82002138
-
             for ( u8 lu8Axis = 0; lu8Axis < 6; ++lu8Axis )
             {
                 ENextSensorDirection leAxis = static_cast<ENextSensorDirection>( lu8Axis );
                 f32 lfCompression = 0.0f;
                 DeformationAxisAlignedBox lDeformedBox;
                 DeformationAxisAlignedBox lDrivetimeLimits;
-                lDrivetimeLimits.mMin = mpSelectedRig->GetDriveTimeLimitsMin();
-                lDrivetimeLimits.mMax = mpSelectedRig->GetDriveTimeLimitsMax();
-                mpSelectedRig->GetDeformedBoundingBox( &lDeformedBox );
+                lDeformedBox.Set( mpSelectedRig->GetVehiclePhysics()->GetDeformableAABB().GetMin(), mpSelectedRig->GetVehiclePhysics()->GetDeformableAABB().GetMax() );
+                lDrivetimeLimits.Set( mpSelectedRig->mDriveTimeBBoxLimitMin, mpSelectedRig->mDriveTimeBBoxLimitMax );
 
-                f32 lfLastAbsDeformedBoxAlongAxis = FLT_MAX;   // 0x8208F5EC
+                f32 lfLastAbsDeformedBoxAlongAxis = rw::math::fpu::MAX_FLOAT;   // 0x8208F5EC
                 f32 lfDrivetimeLimitAlongAxis = rw::math::fpu::Abs( lDrivetimeLimits.GetExtent( leAxis ) );
                 f32 lfDeformedBoxAlongAxis = lDeformedBox.GetExtent( leAxis );
 
@@ -351,13 +334,13 @@ namespace Deformation
                 {
                     lfCompression += KF_COMPRESS_STEP;
 
-                    // DWARF :1762..:1767. The rig is uncompressed first; the call overwrites the sliders, so they are put back.
-                    f32 lfCompressPosXAxis = mfCompressRightSide;
-                    f32 lfCompressNegXAxis = mfCompressLeftSide;
-                    f32 lfCompressPosYAxis = mfCompressFloor;
-                    f32 lfCompressNegYAxis = mfCompressRoof;
-                    f32 lfCompressPosZAxis = mfCompressRear;
-                    f32 lfCompressNegZAxis = mfCompressFront;
+                    // The rig is uncompressed first; the call overwrites the sliders, so they are put back.
+                    lfCompressPosXAxis = mfCompressRightSide;
+                    lfCompressNegXAxis = mfCompressLeftSide;
+                    lfCompressPosYAxis = mfCompressFloor;
+                    lfCompressNegYAxis = mfCompressRoof;
+                    lfCompressPosZAxis = mfCompressRear;
+                    lfCompressNegZAxis = mfCompressFront;
                     CompressSelectedRig( 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f );
                     mfCompressRightSide = lfCompressPosXAxis;
                     mfCompressLeftSide  = lfCompressNegXAxis;
@@ -391,7 +374,7 @@ namespace Deformation
                     }
 
                     mpSelectedRig->UpdateDeformedBBoxDebug();
-                    mpSelectedRig->GetDeformedBoundingBox( &lDeformedBox );
+                    lDeformedBox.Set( mpSelectedRig->GetVehiclePhysics()->GetDeformableAABB().GetMin(), mpSelectedRig->GetVehiclePhysics()->GetDeformableAABB().GetMax() );
                     lfDeformedBoxAlongAxis = lDeformedBox.GetExtent( leAxis );
 
                     f32 lfAbsDeformedBoxAlongAxis = rw::math::fpu::Abs( lfDeformedBoxAlongAxis );   // DWARF :1914
@@ -743,295 +726,194 @@ namespace Deformation
         }
     }
 
-    namespace
-    {
-        // ---------------------------------------------------------------------------------------------
-        // "Render only this car part" membership test (the X360 dword_82CDB49C filter, asm
-        // 0x82606784-0x82606830 for tag points / 0x82606998-0x82606A44 for driven points).
-        //
-        // When a specific car part is selected (giDebugOnlyRenderThisCarPart != -1), each FLAT-array
-        // tag/driven point is only drawn if it is owned by an IK part whose spec mesh-id matches the
-        // selection. The console does this by ADDRESS IDENTITY: it walks every IK part whose
-        // spec->GetMeshId() == selectedPart and, for each, scans the part's own point window comparing
-        // the window element ADDRESS against the flat-array element address (the part windows point
-        // INTO the rig's flat pools, so a window element and the matching flat element are the same
-        // object). Reconstructed here with the same pointer-identity test via the named accessors.
-        // ---------------------------------------------------------------------------------------------
-        bool IsTagPointInSelectedPart(DeformableObject& lrRig, const TagPoint* lpFlatTag, s32 liSelectedPart)
-        {
-            const s32 liNumParts = lrRig.GetNumIKPartsDebug();
-            for ( s32 liPart = 0; liPart < liNumParts; ++liPart )
-            {
-                IKBodyPart& lrPart = lrRig.GetIKPartDebug( liPart );
-                if ( lrPart.GetSpec()->GetMeshId() != liSelectedPart )
-                {
-                    continue;
-                }
-                const s32 liWindow = lrPart.GetSpec()->GetNumberOfTagPoints();
-                for ( s32 li = 0; li < liWindow; ++li )
-                {
-                    if ( lrPart.GetTagPoint( li ) == lpFlatTag )
-                    {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        }
-
-        bool IsDrivenPointInSelectedPart(DeformableObject& lrRig, const IKDrivenPoint* lpFlatDriven,
-                                         s32 liSelectedPart)
-        {
-            const s32 liNumParts = lrRig.GetNumIKPartsDebug();
-            for ( s32 liPart = 0; liPart < liNumParts; ++liPart )
-            {
-                IKBodyPart& lrPart = lrRig.GetIKPartDebug( liPart );
-                if ( lrPart.GetSpec()->GetMeshId() != liSelectedPart )
-                {
-                    continue;
-                }
-                const s32 liWindow = lrPart.GetSpec()->GetNumberOfDrivenPoints();
-                for ( s32 li = 0; li < liWindow; ++li )
-                {
-                    if ( lrPart.GetDrivenPoint( li ) == lpFlatDriven )
-                    {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        }
-    }
-
     // =============================================================================================
-    // RenderWorld  @ 0x82606548
+    // RenderWorld @ 0x82606548 (DWARF BrnDeformationDebugComponent.cpp:264)
     //
-    // Draw EVERY active deformation rig into the 3D debug renderer, gated by the per-feature render
-    // flags. The X360 walks the manager's active-rig bit array (mModelsAdded, manager+75904) with a
-    // next-set-bit scan; for each live rig it pulls the rig out of the model pool (manager+76032,
-    // stride 26496 == GetDeformableObject) and -- if the rig's mbActive byte (rig+26402) is set --
-    // renders, in order, off the rig's FLAT pools:
-    //   * the rig's deformation sensors, ONCE per rig (gated by mbRenderDeformationRig);
-    //   * the FLAT tag-point array (count rig+19216, base rig+15120, stride 32): a green marker
-    //     triangle, a white highlight sphere on the selected point, and an optional dark-green
-    //     skinning-offset line;
-    //   * the FLAT driven-point array (count rig+25376, base rig+19232, stride 48): a red marker
-    //     triangle, a white highlight sphere on the selected point, a white IK direction arrow, the
-    //     dark-red driving-tag-point connection lines, and an optional skinning-offset line;
-    //   * when a specific car part is selected (giDebugOnlyRenderThisCarPart != -1), a DrawAxis gizmo
-    //     for each of that part's tag points that carries a deformation joint.
-    // Finally, off mpSelectedRig only: the drive-time-limits box, the deformed box, and the detached
-    // wheels.
-    //
-    // Each tag/driven point is filtered by the "render only this car part" selector (a pointer-identity
-    // membership test against the selected part's point windows -- see the file-scope helpers above).
-    // The selected-point highlight is gated on the mpSelectedRig POINTER (rig+20), not the int index.
+    // Every active model of the manager: its sensors, tag points, driven points and, for the one car part
+    // picked in giDebugOnlyRenderThisCarPart, the axes of its joints; then the selected model's boxes and
+    // detached wheels.
     // =============================================================================================
-    void DeformationDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpRender)
+    void DeformationDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT_AT( mpDeformationManager != 0, "mpDeformationManager != NULL", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 266);   // BrnDeformationDebugComponent.cpp:266
+        CGS_ASSERT_AT( mpDeformationManager != 0, "mpDeformationManager != NULL", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 266);
 
-        const s32 liSelectedPart = giDebugOnlyRenderThisCarPart;   // -1 == all parts
-
-        // Walk every live model slot via the manager's active-rig bit array (the asm's next-set-bit
-        // scan over mModelsAdded). IsBitSet(i) is exactly the bit the scan tests, so
-        // iterating 0..27 and skipping inactive slots reproduces the same rig set in index order.
-        for ( s32 liRigIndex = 0; liRigIndex < 28; ++liRigIndex )
+        for ( s32 luCount = mpDeformationManager->mModelsAdded.GetFirstNonZeroBit(); luCount >= 0;
+              luCount = mpDeformationManager->mModelsAdded.GetNextNonZeroBit(luCount) )
         {
-            if ( mpDeformationManager == 0 || !mpDeformationManager->mModelsAdded.IsBitSet( liRigIndex ) )
+            if ( mpDeformationManager->mpaModels[luCount].IsActive() )
             {
-                continue;
-            }
+                Matrix44Affine lModelTransform;
+                DeformableObject* lpModel = &mpDeformationManager->mpaModels[luCount];
+                lpModel->GetTransform( lModelTransform );
 
-            DeformableObject* lpRig = &mpDeformationManager->mpaModels[liRigIndex];
-
-            // The rig must be live (asm rig+26402 == mbActive) before any of its points draw.
-            if ( !lpRig->IsActiveDebug() )
-            {
-                continue;
-            }
-
-            const Matrix44Affine& lrXform = lpRig->GetVehiclePhysicsDebug()->GetTransform();
-
-            // ---- sensors (ONCE per rig, before the point loops) --------------------------------
-            if ( mbRenderDeformationRig )
-            {
-                lpRig->RenderSensorsDebug( lpRender, miSelectedSensor );
-            }
-
-            // ---- tag points (FLAT array) -------------------------------------------------------
-            if ( mbRenderTagPoints )
-            {
-                const s32 liNumTagPoints = lpRig->GetNumTagPointsDebug();
-                CGS_ASSERT_AT( liNumTagPoints < 128, "liNumTagPoints < 128", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 295);   // BrnDeformationDebugComponent.cpp:295
-                for ( s32 liTag = 0; liTag < liNumTagPoints; ++liTag )
+                if ( mbRenderDeformationRig )
                 {
-                    TagPoint& lrTag = lpRig->GetTagPointDebug( liTag );
-
-                    // Filter by the selected car part (pointer-identity membership; -1 == draw all).
-                    if ( liSelectedPart != -1 && !IsTagPointInSelectedPart( *lpRig, &lrTag, liSelectedPart ) )
-                    {
-                        continue;
-                    }
-
-                    const Vector3 lvWorld = TransformPointToWorld( lrXform, lrTag.GetPosition() );
-
-                    // Highlight the selected tag point (gate on the mpSelectedRig POINTER, rig+20).
-                    if ( mpSelectedRig != 0 && miSelectedPoint == liTag )
-                    {
-                        lpRender->DrawHollowSphere( lvWorld, KF_DEBUG_SPHERE_RADIUS, KRGBA_WHITE );
-                    }
-
-                    // A small marker triangle at each tag point (green). The X360 corners are
-                    // A=lvWorld, B=lvWorld+{0,+r,0}, C=lvWorld+{0,0,+r} (in that order).
-                    const Vector3 lvB(__vaddfp(lvWorld.mV, XMVectorSet(0.0f, KF_DEBUG_TRIANGLE_RADIUS, 0.0f, 0.0f)));
-                    const Vector3 lvC(__vaddfp(lvWorld.mV, XMVectorSet(0.0f, 0.0f, KF_DEBUG_TRIANGLE_RADIUS, 0.0f)));
-                    lpRender->DrawHollowTriangle( lvWorld, lvB, lvC, KRGBA_GREEN );
-
-                    // The skinning offset (tag world pos -> rotated initial-position offset), drawn as
-                    // a line. lvWorld - rotate(pos - init) == transform(init), so draw to the
-                    // world-space initial position.
-                    if ( mbRenderOffsets )
-                    {
-                        const Vector3 lvInit = TransformPointToWorld( lrXform, lrTag.GetInitialPosition() );
-                        lpRender->DrawLine( lvWorld, lvInit, KRGBA_OFFSET );
-                    }
+                    mpDeformationManager->mpaModels[luCount].RenderSensors( lpDisplay, miSelectedSensor );
                 }
-            }
 
-            // ---- driven points (FLAT array) ----------------------------------------------------
-            if ( mbRenderDrivenPoints )
-            {
-                const s32 liNumDrivenPoints = lpRig->GetNumDrivenPointsDebug();
-                CGS_ASSERT_AT( liNumDrivenPoints < 128, "liNumDrivenPoints < 128", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 362);   // BrnDeformationDebugComponent.cpp:362
-                // The highlight index subtracts the SELECTED rig's tag-point count (asm reads
-                // *(mpSelectedRig+19216), not the iterated rig's), so cache it once when a rig is
-                // selected. Left at 0 when there is no selection (the highlight gate is off anyway).
-                const s32 liSelectedRigTagPoints = ( mpSelectedRig != 0 )
-                                                       ? mpSelectedRig->GetNumTagPointsDebug() : 0;
-                for ( s32 liDriven = 0; liDriven < liNumDrivenPoints; ++liDriven )
+                const rw::RGBA K_SKINNING_OFFSET_COLOUR = rw::RGBA( 0, 127, 0, 255 );
+                const rw::RGBA K_SELECTED_POINT_COLOUR = rw::RGBA( 255, 255, 255, 255 );
+                const f32 KF_SELECTED_POINT_RADIUS = 0.1f;   // 0x82004014
+
+                if ( mbRenderTagPoints )
                 {
-                    IKDrivenPoint& lrDriven = lpRig->GetDrivenPointDebug( liDriven );
-
-                    if ( liSelectedPart != -1 && !IsDrivenPointInSelectedPart( *lpRig, &lrDriven, liSelectedPart ) )
+                    s32 liNumTagPoints = mpDeformationManager->mpaModels[luCount].miNumTagPoints;
+                    CGS_ASSERT_AT( liNumTagPoints < 128, "liNumTagPoints < 128", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 295);
+                    for ( s32 liTagPointIndex = 0; liTagPointIndex < liNumTagPoints; ++liTagPointIndex )
                     {
-                        continue;
-                    }
+                        TagPoint* lpTagPoint = &lpModel->maTagPoints[liTagPointIndex];
+                        Vector3 lTagPointWorldPos;
+                        const f32 KF_TAG_POINT_RADIUS = 0.05f;   // 0x820047C8
+                        const rw::RGBA K_TAG_POINT_COLOUR = rw::RGBA( 0, 255, 0, 255 );
 
-                    const Vector3 lvWorld = TransformPointToWorld( lrXform, lrDriven.GetPosition() );
-
-                    // Highlight the selected driven point (gate on mpSelectedRig; the global point index
-                    // minus the SELECTED rig's tag-point count selects into the driven-point array).
-                    if ( mpSelectedRig != 0 && miSelectedPoint - liSelectedRigTagPoints == liDriven )
-                    {
-                        lpRender->DrawHollowSphere( lvWorld, KF_DEBUG_SPHERE_RADIUS, KRGBA_WHITE );
-                    }
-
-                    const Vector3 lvB(__vaddfp(lvWorld.mV, XMVectorSet(0.0f, KF_DEBUG_TRIANGLE_RADIUS, 0.0f, 0.0f)));
-                    const Vector3 lvC(__vaddfp(lvWorld.mV, XMVectorSet(0.0f, 0.0f, KF_DEBUG_TRIANGLE_RADIUS, 0.0f)));
-                    lpRender->DrawHollowTriangle( lvWorld, lvB, lvC, KRGBA_RED );
-
-                    // The IK direction arrow: from the driven point to (point + rotated constraint
-                    // direction). The X360 splats the driven point's direction lane (mDirection,
-                    // driven+16) and rotates it by the car transform (no translation).
-                    const Vector3 lvArrowTip = TransformDirectionToWorld( lrXform, lrDriven.GetDirection() );
-                    const Vector3 lvArrowEnd(__vaddfp(lvWorld.mV, lvArrowTip.mV));
-                    lpRender->DrawArrow( lvWorld, lvArrowEnd, KRGBA_WHITE );
-
-                    // The two connection lines to the driven point's driving tag points (A and B): each
-                    // tag-point world position joined to the driven point.
-                    if ( mbRenderDrivenPointConnections )
-                    {
-                        const TagPoint* lpTagA = lrDriven.GetTagPointA();
-                        const TagPoint* lpTagB = lrDriven.GetTagPointB();
-                        const Vector3 lvWorldA = TransformPointToWorld( lrXform, lpTagA->GetPosition() );
-                        lpRender->DrawLine( lvWorld, lvWorldA, KRGBA_CONNECTION );
-                        const Vector3 lvWorldB = TransformPointToWorld( lrXform, lpTagB->GetPosition() );
-                        lpRender->DrawLine( lvWorld, lvWorldB, KRGBA_CONNECTION );
-                    }
-
-                    // The driven point's skinning offset (to its world-space original position).
-                    if ( mbRenderOffsets )
-                    {
-                        const Vector3 lvOrig = TransformPointToWorld( lrXform, lrDriven.GetOriginalPosition() );
-                        lpRender->DrawLine( lvWorld, lvOrig, KRGBA_OFFSET );
-                    }
-                }
-            }
-
-            // ---- per-joint axis gizmos for the selected car part -------------------------------
-            // When a specific part is selected, draw a coordinate-axis gizmo at each of that part's
-            // tag points that carries a deformation joint (asm 0x82606BF4-0x82606E24). The gizmo basis
-            // is the joint's (defaultDirection, axis, axis x defaultDirection) frame, orthonormalised
-            // then rotated by the car transform, anchored at the joint's transformed position.
-            if ( liSelectedPart != -1 )
-            {
-                const s32 liNumParts = lpRig->GetNumIKPartsDebug();
-                for ( s32 liPart = 0; liPart < liNumParts; ++liPart )
-                {
-                    IKBodyPart& lrPart = lpRig->GetIKPartDebug( liPart );
-                    const IKBodyPartSpec* lpPartSpec = lrPart.GetSpec();
-                    if ( lpPartSpec->GetMeshId() != liSelectedPart )
-                    {
-                        continue;
-                    }
-
-                    const s32 liNumPartTags = lpPartSpec->GetNumberOfTagPoints();
-                    for ( s32 liTag = 0; liTag < liNumPartTags; ++liTag )
-                    {
-                        const TagPoint* lpTag = lrPart.GetTagPoint( liTag );
-                        if ( !lpTag->HasJoint() )
+                        if ( giDebugOnlyRenderThisCarPart != -1 )
                         {
-                            continue;
+                            bool lbRenderPoint = false;
+                            for ( s32 liIKPartIndex = 0; liIKPartIndex < lpModel->miNumIKBodyParts; ++liIKPartIndex )
+                            {
+                                IKBodyPart* lpPart = &lpModel->maIKParts[liIKPartIndex];
+                                if ( lpPart->GetMeshId() == giDebugOnlyRenderThisCarPart )
+                                {
+                                    for ( s32 liPartsTagPointIndex = 0; liPartsTagPointIndex < lpPart->GetNumberOfTagPoints(); ++liPartsTagPointIndex )
+                                    {
+                                        if ( lpPart->GetTagPoint( liPartsTagPointIndex ) == lpTagPoint )
+                                        {
+                                            lbRenderPoint = true;
+                                        }
+                                    }
+                                }
+                            }
+                            if ( !lbRenderPoint )
+                            {
+                                continue;
+                            }
                         }
 
-                        const DeformationJointSpec* lpJoint = lpPartSpec->GetJointSpec( lpTag->GetJointIndex() );
+                        lTagPointWorldPos = rw::math::vpu::TransformPoint( lpTagPoint->GetPosition(), lModelTransform );
+                        if ( mpSelectedRig != 0 && miSelectedPoint == liTagPointIndex )
+                        {
+                            lpDisplay->DrawHollowSphere( lTagPointWorldPos, KF_SELECTED_POINT_RADIUS, K_SELECTED_POINT_COLOUR );
+                        }
+                        lpDisplay->DrawHollowTriangle( lTagPointWorldPos, lTagPointWorldPos + Vector3( 0.0f, KF_TAG_POINT_RADIUS, 0.0f ),
+                                                       lTagPointWorldPos + Vector3( 0.0f, 0.0f, KF_TAG_POINT_RADIUS ), K_TAG_POINT_COLOUR );
 
-                        // Build the joint's local basis: rows = (defaultDirection, axis,
-                        // axis x defaultDirection), then orthonormalise (the X360 cross + OrthoNormalize3x3).
-                        Matrix44Affine lLocalBasis;
-                        lLocalBasis.xAxis = lpJoint->mJointDefaultDirection;
-                        lLocalBasis.yAxis = lpJoint->mJointAxis;
-                        lLocalBasis.zAxis = rw::math::vpu::Cross( lpJoint->mJointAxis, lpJoint->mJointDefaultDirection );
-                        lLocalBasis.wAxis = lpJoint->mJointPosition;
-                        const Matrix44Affine lOrtho = rw::math::vpu::OrthoNormalize3x3( lLocalBasis );
+                        if ( mbRenderOffsets )
+                        {
+                            Vector3 lTagPointOffset = rw::math::vpu::TransformVector( lpTagPoint->GetOffsetFromInitialPosition(), lModelTransform );
+                            lpDisplay->DrawLine( lTagPointWorldPos, lTagPointWorldPos - lTagPointOffset, K_SKINNING_OFFSET_COLOUR );
+                        }
+                    }
+                }
 
-                        // Rotate each orthonormal axis by the car transform and place the gizmo at the
-                        // transformed joint position.
-                        Matrix44Affine lWorld;
-                        lWorld.xAxis = TransformDirectionToWorld( lrXform, lOrtho.xAxis );
-                        lWorld.yAxis = TransformDirectionToWorld( lrXform, lOrtho.yAxis );
-                        lWorld.zAxis = TransformDirectionToWorld( lrXform, lOrtho.zAxis );
-                        lWorld.wAxis = TransformPointToWorld( lrXform, lpJoint->mJointPosition );
-                        lpRender->DrawAxis( lWorld, KRGBA_WHITE );
+                if ( mbRenderDrivenPoints )
+                {
+                    s32 liNumDrivenPoints = mpDeformationManager->mpaModels[luCount].miNumDrivenPoints;
+                    CGS_ASSERT_AT( liNumDrivenPoints < 128, "liNumDrivenPoints < 128", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 362);
+                    for ( s32 liDrivenPointIndex = 0; liDrivenPointIndex < liNumDrivenPoints; ++liDrivenPointIndex )
+                    {
+                        IKDrivenPoint* lpDrivenPoint = &lpModel->maDrivenPoints[liDrivenPointIndex];
+                        Vector3 lDrivenPointWorldPos;
+                        const f32 KF_DRIVEN_POINT_RADIUS = 0.05f;   // 0x820047C8
+                        const rw::RGBA K_DRIVEN_POINT_COLOUR = rw::RGBA( 0, 0, 255, 255 );
+                        const rw::RGBA K_DRIVEN_POINT_CONNECTION_COLOUR = rw::RGBA( 0, 0, 127, 255 );
+
+                        if ( giDebugOnlyRenderThisCarPart != -1 )
+                        {
+                            bool lbRenderPoint = false;
+                            for ( s32 liIKPartIndex = 0; liIKPartIndex < lpModel->miNumIKBodyParts; ++liIKPartIndex )
+                            {
+                                IKBodyPart* lpPart = &lpModel->maIKParts[liIKPartIndex];
+                                if ( lpPart->GetMeshId() == giDebugOnlyRenderThisCarPart )
+                                {
+                                    for ( s32 liPartsDrivenPointIndex = 0; liPartsDrivenPointIndex < lpPart->GetNumberOfDrivenPoints(); ++liPartsDrivenPointIndex )
+                                    {
+                                        if ( lpPart->GetDrivenPoint( liPartsDrivenPointIndex ) == lpDrivenPoint )
+                                        {
+                                            lbRenderPoint = true;
+                                        }
+                                    }
+                                }
+                            }
+                            if ( !lbRenderPoint )
+                            {
+                                continue;
+                            }
+                        }
+
+                        lDrivenPointWorldPos = rw::math::vpu::TransformPoint( lpDrivenPoint->GetPosition(), lModelTransform );
+                        // The selected point counts on from the selected model's tag points (0x82606A78).
+                        if ( mpSelectedRig != 0 && miSelectedPoint - mpSelectedRig->miNumTagPoints == liDrivenPointIndex )
+                        {
+                            lpDisplay->DrawHollowSphere( lDrivenPointWorldPos, KF_SELECTED_POINT_RADIUS, K_SELECTED_POINT_COLOUR );
+                        }
+                        lpDisplay->DrawHollowTriangle( lDrivenPointWorldPos, lDrivenPointWorldPos + Vector3( 0.0f, KF_DRIVEN_POINT_RADIUS, 0.0f ),
+                                                       lDrivenPointWorldPos + Vector3( 0.0f, 0.0f, KF_DRIVEN_POINT_RADIUS ), K_DRIVEN_POINT_COLOUR );
+                        lpDisplay->DrawArrow( lDrivenPointWorldPos,
+                                              lDrivenPointWorldPos + rw::math::vpu::TransformVector( lpDrivenPoint->GetDirection(), lModelTransform ),
+                                              rw::RGBA( 255, 255, 255, 255 ) );
+
+                        if ( mbRenderDrivenPointConnections )
+                        {
+                            Vector3 lDrivenConnectionA = rw::math::vpu::TransformPoint( lpDrivenPoint->GetTagPointA()->GetPosition(), lModelTransform );
+                            Vector3 lDrivenConnectionB = rw::math::vpu::TransformPoint( lpDrivenPoint->GetTagPointB()->GetPosition(), lModelTransform );
+                            lpDisplay->DrawLine( lDrivenPointWorldPos, lDrivenConnectionA, K_DRIVEN_POINT_CONNECTION_COLOUR );
+                            lpDisplay->DrawLine( lDrivenPointWorldPos, lDrivenConnectionB, K_DRIVEN_POINT_CONNECTION_COLOUR );
+                        }
+
+                        if ( mbRenderOffsets )
+                        {
+                            Vector3 lDrivenPointOffset = rw::math::vpu::TransformVector( lpDrivenPoint->GetOffsetFromInitialPosition(), lModelTransform );
+                            lpDisplay->DrawLine( lDrivenPointWorldPos, lDrivenPointWorldPos - lDrivenPointOffset, K_SKINNING_OFFSET_COLOUR );
+                        }
+                    }
+                }
+
+                if ( giDebugOnlyRenderThisCarPart != -1 )
+                {
+                    for ( s32 liIKPartIndex = 0; liIKPartIndex < lpModel->miNumIKBodyParts; ++liIKPartIndex )
+                    {
+                        IKBodyPart* lpPart = &lpModel->maIKParts[liIKPartIndex];
+                        if ( lpPart->GetMeshId() == giDebugOnlyRenderThisCarPart )
+                        {
+                            for ( s32 liTagPointIndex = 0; liTagPointIndex < lpPart->GetNumberOfTagPoints(); ++liTagPointIndex )
+                            {
+                                Matrix44Affine lJointTransform;
+                                if ( lpPart->GetTagPoint( liTagPointIndex )->HasJoint() )
+                                {
+                                    const DeformationJointSpec* lpJointSpec = lpPart->GetJointSpec( lpPart->GetTagPoint( liTagPointIndex )->GetJointIndex() );
+                                    lJointTransform.wAxis = lpJointSpec->mJointPosition;
+                                    lJointTransform.yAxis = lpJointSpec->mJointAxis;
+                                    lJointTransform.xAxis = lpJointSpec->mJointDefaultDirection;
+                                    lJointTransform.zAxis = rw::math::vpu::Cross( lJointTransform.yAxis, lJointTransform.xAxis );
+                                    lJointTransform = rw::math::vpu::OrthoNormalize3x3( lJointTransform );
+                                    lJointTransform = rw::math::vpu::Mult( lJointTransform, lModelTransform );
+                                    lpDisplay->DrawAxis( lJointTransform );
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // ---- drive-time-limits box (mpSelectedRig only) ------------------------------------------
         if ( mbDrawDrivetimeLimitsBox && mpSelectedRig != 0 )
         {
-            const Matrix44Affine& lrXform = mpSelectedRig->GetVehiclePhysicsDebug()->GetTransform();
-            lpRender->DrawBox( mpSelectedRig->GetDriveTimeLimitsMin(), mpSelectedRig->GetDriveTimeLimitsMax(),
-                               lrXform, KRGBA_WHITE );
+            Matrix44Affine lVehicleTransform;
+            mpSelectedRig->GetTransform( lVehicleTransform );
+            lpDisplay->DrawBox( mpSelectedRig->mDriveTimeBBoxLimitMin, mpSelectedRig->mDriveTimeBBoxLimitMax, lVehicleTransform, rw::RGBA( 255, 255, 255, 255 ) );
         }
 
-        // ---- deformed box (mpSelectedRig only) ---------------------------------------------------
         if ( mbDrawDeformedBox && mpSelectedRig != 0 )
         {
-            const Matrix44Affine& lrXform = mpSelectedRig->GetVehiclePhysicsDebug()->GetTransform();
-            CgsGeometric::AxisAlignedBox lBox;
-            mpSelectedRig->GetDeformedBoundingBox( &lBox );
-            const Vector3 lvMin = lBox.mMin;
-            const Vector3 lvMax = lBox.mMax;
-            lpRender->DrawBox( lvMin, lvMax, lrXform, KRGBA_BLUE );
+            Matrix44Affine lVehicleTransform;
+            mpSelectedRig->GetTransform( lVehicleTransform );
+            lpDisplay->DrawBox( mpSelectedRig->GetVehiclePhysics()->GetDeformableAABB().mMin, mpSelectedRig->GetVehiclePhysics()->GetDeformableAABB().mMax,
+                                lVehicleTransform, rw::RGBA( 255, 0, 0, 255 ) );
         }
 
-        // ---- detached wheels (uses mpSelectedRig internally) -------------------------------------
         if ( mbDrawDetachedWheels )
         {
-            DrawDetachedWheels( lpRender );
+            DrawDetachedWheels( lpDisplay );
         }
     }
 }

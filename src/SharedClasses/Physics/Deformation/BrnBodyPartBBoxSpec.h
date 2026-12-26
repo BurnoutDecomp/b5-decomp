@@ -51,8 +51,27 @@ namespace Deformation
         // DecFIGS BrnIKBodyPartSpec.h:72/75, with the nested skin-data walk in BrnPhysicsUnity2.
         // DecFIGS BrnIKBodyPartSpec.h:460/:474 places both bodies here.
         // ARTIST 0x82630F44-0x82630F6C calls HackCheckHandedness after rebasing the joints.
-        void FixUp(void*) { HackCheckHandedness(); }
-        void FixDown(void*) {}
+        // The corner points relocate themselves, then the centre and the joint point (DecFIGS BrnIKBodyPartSpec.h:460 / :474,
+        // local i; three walks of BBoxPointSkinData's own loop :437 / :448).
+        void FixUp(void* lpBaseAddress)
+        {
+            for (s32 i = 0; i < KI_NUM_BBOX_CORNER_POINTS; ++i)
+            {
+                maCornerSkinData[i].FixUp(lpBaseAddress);
+            }
+            mCentreSkinData.FixUp(lpBaseAddress);
+            mJointSkinData.FixUp(lpBaseAddress);
+            HackCheckHandedness();
+        }
+        void FixDown(void* lpBaseAddress)
+        {
+            for (s32 i = 0; i < KI_NUM_BBOX_CORNER_POINTS; ++i)
+            {
+                maCornerSkinData[i].FixDown(lpBaseAddress);
+            }
+            mCentreSkinData.FixDown(lpBaseAddress);
+            mJointSkinData.FixDown(lpBaseAddress);
+        }
 
         // The ten skinned control points of the body-part bounding box: eight box
         // corners plus the centre and the joint point. The DWARF splits them into an

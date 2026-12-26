@@ -65,8 +65,9 @@ namespace Deformation
     // Inline-attested at ResetSensors @0x82623EB8..0x82623F00 (see the TU banner).
     void ImpulsePasser::SetCollidableBodyMap(s32 liIndex, CollidableBody* lpBody)
     {
-        CGS_ASSERT(liIndex >= 0 && liIndex < KI_MAX_COLLIDABLE_BODIES,
-                   "liIndex >= 0 && liIndex < KI_MAX_NUM_COLLIDABLE_BODIES_PER_DEFORMABLE_OBJECT");   // BrnImpulsePasser.cpp:135
+        CGS_ASSERT_AT(liIndex >= 0 && liIndex < KI_MAX_COLLIDABLE_BODIES,
+                      "liIndex >= 0 && liIndex < KI_MAX_NUM_COLLIDABLE_BODIES_PER_DEFORMABLE_OBJECT",
+                      "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnImpulsePasser.cpp", 135);
         mapCollidableBodies[liIndex] = lpBody;
     }
 

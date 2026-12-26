@@ -92,8 +92,8 @@ namespace Deformation
         // StreamedDeformationSpec::TransformToNewCOMSpace 0x825E3148 inlines it and the PS3 line table places the body at
         // BrnTagPointSpec.h:220 (a lane insert of the xyz into the packed vector, the w detach threshold kept).
         void SetInitialPosition(const Vector3& lvPosition) { mInitialPositionAndDetachThreshold.SetVector3(lvPosition); }
-        void FixUp(void* lpBaseAddress);
-        void FixDown(void* lpBaseAdress);
+        void FixUp(void*) {}
+        void FixDown(void*) {}
         void SetOffsetFromA(const Vector3&);
         void SetOffsetFromB(const Vector3&);
         void SetWeightA(f32);

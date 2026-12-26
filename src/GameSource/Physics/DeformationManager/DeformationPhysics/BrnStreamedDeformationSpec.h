@@ -1,5 +1,6 @@
 #pragma once
 
+#include "rw/core/base/endianswap.h"   // rw::EndianSwap (FixUp / FixDown)
 #include "types.hpp"
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -144,9 +145,22 @@ namespace Deformation
         s16        miSmashSensor;
         EBodyParts mePartType;
 
-        // DWARF BrnGlassPaneSpec.h:136 `void FixDown(void *)`, header-inline and empty (ARTIST's StreamedDeformationSpec::FixDown
-        // keeps no trace of the per-pane walk).
-        void FixDown(void*) {}
+        // DWARF BrnGlassPaneSpec.h:116 / :136, header-inline (local liCorner): a pane holds no pointer, the corner walk only swaps
+        // byte order (ARTIST's StreamedDeformationSpec::FixUp / FixDown keep no trace of it).
+        void FixUp(void*)
+        {
+            for (s32 liCorner = 0; liCorner < 4; ++liCorner)
+            {
+                rw::EndianSwap(maiPointIndex[liCorner]);
+            }
+        }
+        void FixDown(void*)
+        {
+            for (s32 liCorner = 0; liCorner < 4; ++liCorner)
+            {
+                rw::EndianSwap(maiPointIndex[liCorner]);
+            }
+        }
     };
 
     // SensorSpec (one deformation sensor's streamed parameters) is now homed canonically in
@@ -163,11 +177,27 @@ namespace Deformation
         s16            miIkPartIndex;
         u8             mu8SkinPoint;
 
-        // DWARF BrnStreamedDeformationSpec.h:78 / :82: declared here, empty (a locator record holds no pointer), bodied in the
-        // .cpp. ARTIST's list walks over them keep an empty counted loop, which only an element call the optimiser sees late
-        // leaves behind: the pane and sensor walks, whose element members are header-inline, vanish.
-        void FixUp(void* lpBaseAddress);
-        void FixDown(void* lpBaseAddress);
+        // DWARF BrnStreamedDeformationSpec.h:78 / :82, bodies in this header (:421, local luFakeEnum). A locator holds no
+        // pointer: the matrix, the part index and the type swap byte order, which is empty on the console, the enum through an
+        // integer. That copy there and back is what keeps the list walks as counted loops in ARTIST (0x82630E8C, 0x82631178).
+        void FixUp(void*)
+        {
+            u32 luFakeEnum;
+            rw::EndianSwapArray(reinterpret_cast<f32*>(&mLocatorMatrix), 16u);
+            rw::EndianSwap(miIkPartIndex);
+            luFakeEnum = static_cast<u32>(meTagPointType);
+            rw::EndianSwap(luFakeEnum);
+            meTagPointType = static_cast<ETagPointType>(luFakeEnum);
+        }
+        void FixDown(void*)
+        {
+            u32 luFakeEnum;
+            rw::EndianSwapArray(reinterpret_cast<f32*>(&mLocatorMatrix), 16u);
+            rw::EndianSwap(miIkPartIndex);
+            luFakeEnum = static_cast<u32>(meTagPointType);
+            rw::EndianSwap(luFakeEnum);
+            meTagPointType = static_cast<ETagPointType>(luFakeEnum);
+        }
     };
 
 #ifndef CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE

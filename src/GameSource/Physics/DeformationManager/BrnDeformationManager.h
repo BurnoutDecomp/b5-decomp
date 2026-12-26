@@ -42,6 +42,9 @@
 #include "types.hpp"           // s32, s8, u8, u16, u32, f32
 #include "BrnCommonTypes.h"    // Vector3, Matrix44Affine, VecFloat, EntityId
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"   // first: ARTIST runs its constants before KVF_PROJECTSPHERE_RADIUS_PADDING (0x82CD1518..0x82CD151C)
+#include "SDKs/EATech/include/rw/math/vpl/detail/xenon/vec_operation_inline.h"   // rw::math::vpl::VecSelect
+#include "SDKs/EATech/include/rw/math/vpu/detail/scalar_operation_inline.h"     // CompGreaterThan / Sgn / IsZero
+#include "rw/math/vpu/vector3_operation.h"                                       // Select(MaskScalar), Normalize
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #include "GameSource/World/BrnEntityTypes.h"                     // BrnWorld::E_ENTITYTYPE_RACECAR / _TRAFFIC_VEHICLE
 // ⛔⛔ THE RIGID-BODY HANDLE HERE IS EIGHT BYTES, AND UNTIL 2026-08-04 THIS HEADER MADE IT FOUR
@@ -779,6 +782,76 @@ namespace Deformation
                       "lu16TrafficIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic",
                       CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 710);
         return ma8TrafficToModelIndex[lu16TrafficIndex];
+    }
+
+    // ==========================================================================================
+    // ProjectSphereContactOntoBox -- header-inline: the asserts cite THIS header (:771 / :810) and ARTIST expands it twice in
+    // FixUpVehicleContact (0x825DCDB0..0x825DD0A8) and in FixUpVehicleContactWithBoxes. Slides the contact point along lNormal
+    // until it lies on the sphere's surface as measured along the box axis nearest to the normal; the normal out is the sum of
+    // the box axes whose face the moved point lies on. __forceinline: ARTIST expands all four calls and holds no copy.
+    // ==========================================================================================
+    __forceinline Vector3 DeformationManager::ProjectSphereContactOntoBox(const CgsGeometric::Sphere& lWorldSphere, Vector3 lNormal,
+                                                                   Vector3 lContactPoint, Matrix44Affine::InParam lBoxTransform,
+                                                                   Vector3* lpNormalOut) const
+    {
+        // DWARF :762..:765.
+        Vector3Plus lXAxisPlusNormalDotX;
+        Vector3Plus lYAxisPlusNormalDotY;
+        Vector3Plus lZAxisPlusNormalDotZ;
+        Vector3 lPositionOut;
+        lXAxisPlusNormalDotX.SetZero();
+        lYAxisPlusNormalDotY.SetZero();
+        lZAxisPlusNormalDotZ.SetZero();
+
+        CGS_ASSERT_AT(rw::math::vpu::Dot(lNormal, lContactPoint - lWorldSphere.GetPosition()) > rw::math::vpu::GetVecFloat_Zero(),
+                      "RwMathVPU::Dot( lNormal, lContactPoint - lWorldSphere.GetPosition() ) > RwMathVPU::GetVecFloat_Zero()",
+                      CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 771);
+
+        lXAxisPlusNormalDotX.SetVector3(lBoxTransform.XAxis());
+        lYAxisPlusNormalDotY.SetVector3(lBoxTransform.YAxis());
+        lZAxisPlusNormalDotZ.SetVector3(lBoxTransform.ZAxis());
+        lXAxisPlusNormalDotX.SetPlus(rw::math::vpu::Dot(lBoxTransform.XAxis(), lNormal));
+        lYAxisPlusNormalDotY.SetPlus(rw::math::vpu::Dot(lBoxTransform.YAxis(), lNormal));
+        lZAxisPlusNormalDotZ.SetPlus(rw::math::vpu::Dot(lBoxTransform.ZAxis(), lNormal));
+
+        // The axis nearest to the normal, its dot in the plus lane (DWARF :781 / :796 / :801).
+        Vector3Plus lDirectionToResolvePlusDot = lXAxisPlusNormalDotX;
+        rw::math::vpu::MaskScalar lCompYGreaterThan = rw::math::vpu::CompGreaterThan(rw::math::vpu::Abs(lYAxisPlusNormalDotY.GetPlus()),
+                                                                                     rw::math::vpu::Abs(lDirectionToResolvePlusDot.GetPlus()));
+        lDirectionToResolvePlusDot = Vector3Plus(rw::math::vpl::VecSelect(lDirectionToResolvePlusDot.mV, lYAxisPlusNormalDotY.mV, lCompYGreaterThan.mV));
+        rw::math::vpu::MaskScalar lCompZGreaterThan = rw::math::vpu::CompGreaterThan(rw::math::vpu::Abs(lZAxisPlusNormalDotZ.GetPlus()),
+                                                                                     rw::math::vpu::Abs(lDirectionToResolvePlusDot.GetPlus()));
+        lDirectionToResolvePlusDot = Vector3Plus(rw::math::vpl::VecSelect(lDirectionToResolvePlusDot.mV, lZAxisPlusNormalDotZ.mV, lCompZGreaterThan.mV));
+
+        // DWARF :806..:808.
+        VecFloat lvfCurrentDistInAxis;
+        VecFloat lvfDistanceToMove;
+        Vector3 lNewContactPoint;
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(lDirectionToResolvePlusDot.GetPlus()),
+                      "!RwMathVPU::IsZero( lDirectionToResolvePlusDot.GetPlus() )", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 810);
+        lvfCurrentDistInAxis = rw::math::vpu::Abs(rw::math::vpu::Dot(lContactPoint - lWorldSphere.GetPosition(), lDirectionToResolvePlusDot.GetVector3()));
+        lvfDistanceToMove = rw::math::vpu::Abs((lWorldSphere.GetRadius() - lvfCurrentDistInAxis) / lDirectionToResolvePlusDot.GetPlus());
+        lNewContactPoint = lContactPoint + lNormal * lvfDistanceToMove;
+
+        // DWARF :818..:821.
+        Vector3 lNewJoin = lNewContactPoint - lWorldSphere.GetPosition();
+        Vector3 lNewNormal;
+        VecFloat lvfNewDistanceInAxis;
+        VecFloat lvfAcceptFaceNormalRadius = lWorldSphere.GetRadius() - KVF_PROJECTSPHERE_RADIUS_PADDING;
+        lNewNormal.SetZero();
+
+        lvfNewDistanceInAxis = rw::math::vpu::Dot(lNewJoin, lBoxTransform.XAxis());
+        lNewNormal += rw::math::vpu::Select(rw::math::vpu::CompGreaterThan(rw::math::vpu::Abs(lvfNewDistanceInAxis), lvfAcceptFaceNormalRadius),
+                                            lBoxTransform.XAxis() * rw::math::vpu::Sgn(lvfNewDistanceInAxis), rw::math::vpu::GetVector3_Zero());
+        lvfNewDistanceInAxis = rw::math::vpu::Dot(lNewJoin, lBoxTransform.YAxis());
+        lNewNormal += rw::math::vpu::Select(rw::math::vpu::CompGreaterThan(rw::math::vpu::Abs(lvfNewDistanceInAxis), lvfAcceptFaceNormalRadius),
+                                            lBoxTransform.YAxis() * rw::math::vpu::Sgn(lvfNewDistanceInAxis), rw::math::vpu::GetVector3_Zero());
+        lvfNewDistanceInAxis = rw::math::vpu::Dot(lNewJoin, lBoxTransform.ZAxis());
+        lNewNormal += rw::math::vpu::Select(rw::math::vpu::CompGreaterThan(rw::math::vpu::Abs(lvfNewDistanceInAxis), lvfAcceptFaceNormalRadius),
+                                            lBoxTransform.ZAxis() * rw::math::vpu::Sgn(lvfNewDistanceInAxis), rw::math::vpu::GetVector3_Zero());
+
+        *lpNormalOut = rw::math::vpu::Normalize(lNewNormal);
+        return lNewContactPoint;
     }
 
     // ==========================================================================================

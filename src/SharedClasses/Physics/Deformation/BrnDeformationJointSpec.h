@@ -104,8 +104,8 @@ namespace Deformation
         f32 GetMaxStress() const { return mfJointDetachThreshold; }   // (inlined walls leg 4)
 
         // BrnIKBodyPartSpec.h:115 / :118. Stream fix-up/down (pointer relocation hooks).
-        void FixUp(void* lpBase);
-        void FixDown(void* lpBase);
+        void FixUp(void*) {}
+        void FixDown(void*) {}
 
         // BrnIKBodyPartSpec.h:121. Translate the joint anchor by an offset.
         // Header-inline: ARTIST has no function of the name and StreamedDeformationSpec::TransformToNewCOMSpace
