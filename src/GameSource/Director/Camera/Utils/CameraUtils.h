@@ -79,7 +79,10 @@ namespace Utils
     f32 GetFOVDegsFromZoom(f32 lfZoom);
 
     // DWARF CameraUtils.h:60. Clamp an FOV (degrees) into the engine's sensible band.
-    f32 ClampToSensibleFOVDegs(f32 lfFOVDegs);
+    inline f32 ClampToSensibleFOVDegs(f32 lfFOVDegsIn)
+    {
+        return rw::math::fpu::Clamp(lfFOVDegsIn, 10.0f, 90.0f);   // 0x82004A20, 0x82004F64
+    }
 
     // @0x8220C4F8 (DWARF CameraUtils.cpp:704) / @0x8220C960 (:767). Build a world look-at
     // frame from eye/target -- rows {xAxis, yAxis, zAxis, wAxis=eye} where zAxis is the

@@ -203,7 +203,7 @@ namespace BrnDirector
             // Editor up AND the current channel is 9 (the X360 literal; channel 9
             // == the gameplay space in the ICE space table).
             if (lrEditor.AreMenusActive() && lrEditor.miCurrentChannel == 9)
-                lrEditor.SetCurrentIntervalValue(44, liValue);   // element 44: the post-FX hook slot
+                lrEditor.SetCurrentIntervalValue(44, ICE::ICEValue(liValue));   // element 44: the post-FX hook slot
         }
     }
 

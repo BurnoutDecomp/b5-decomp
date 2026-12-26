@@ -644,10 +644,10 @@ namespace BrnDirector
                 maGameState.mbRoadRageTotalled              = false;
                 maGameState.mShowTimeInfo.Clear();
 
-                if (lpGameModeParams->GetTrafficLightTriggerId().IsValid())
+                if (lpGameModeParams->mTrafficLightTriggerId.IsValid())
                 {
                     maGameState.mpEventJLBox = lpIO->mpWorldMap->GetTrafficData()->GetJunctionLogicBoxForTrafficLight(
-                        lpGameModeParams->GetTrafficLightTriggerId());
+                        lpGameModeParams->mTrafficLightTriggerId);
                 }
                 else
                 {

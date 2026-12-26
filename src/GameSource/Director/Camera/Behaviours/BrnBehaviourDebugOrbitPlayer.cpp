@@ -191,7 +191,8 @@ void BehaviourDebugOrbitPlayer::Update(Camera& lrCamera, const Matrix44Affine& l
     Vector3 lShellExtents(lfDistance, lfDistance, lfDistance);
     lCameraPos = rw::math::vpu::Mult(lCameraPos, lShellExtents);
 
-    Matrix44Affine lCameraTransform = Utils::CreateLookAt(lCameraPos, Vector3(0.0f, 0.0f, 0.0f));
+    Matrix44Affine lCameraTransform;
+    lCameraTransform = Utils::CreateLookAt(lCameraPos, Vector3(0.0f, 0.0f, 0.0f));
     lCameraTransform.Pos() += lAABB.mMin + lSize * 0.5f;
 
     Matrix44Affine lNewTransform = lCameraTransform * lrTransform;

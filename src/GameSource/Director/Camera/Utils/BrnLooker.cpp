@@ -49,17 +49,13 @@ namespace
 
     // The sensible FOV clamp band (degrees) the Zoom LABEL_6 fsel pair enforces on the ideal
     // FOV before the velocity/overshoot band runs. Pinned from the Zoom asm (10.0 / 90.0).
-    const f32 KF_MIN_SENSIBLE_FOV_DEGS = 10.0f;
-    const f32 KF_MAX_SENSIBLE_FOV_DEGS = 90.0f;
 
     // The assessment window (seconds) the Zoom arms when the FOV first settles near target.
     // Pinned from the Zoom asm (0.2).
-    const f32 KF_ASSESSMENT_WINDOW_SECONDS = 0.2f;
 
     // The static depth-of-field forward scales (Zoom static-DOF path): focal length is scaled
     // by flt_820049E0 == 100.0 and the DOF by flt_82004A20 == 10.0
     // (pinned: the same rodata const Construct stores into mfDesiredPerceivedDistance / mfMinFOV).
-    const f32 KF_STATIC_DOF_SCALE = 10.0f;
 
     // GROUNDED 2026-08-20 (DMV look-dev wave, retiring the old "ungroundable" 0.0f placeholder):
     // flt_820049E0 == 100.0f, witnessed three ways -- this tree's own BrnPostFx.cpp:225
@@ -67,12 +63,8 @@ namespace
     // @0x821F8C78 (-((a11 * 100.0) - 50.0)), and MainDirector::Update's use of the same const.
     // A 0.0f here would centre the static-DOF band on the camera with a negative near plane the
     // day this TU mounts, with no assert (DepthOfField::SetParams(f32, f32) is the 0x82204528 body).
-    const f32 KF_STATIC_FOCAL_LENGTH_SCALE = 100.0f;  // flt_820049E0
 
     // The three depth-of-field blurriness ramp rates, read from the image (x360rd; one `lfs` reader each, no writer).
-    const f32 KF_DOF_UNBLUR_RATE = 0.1f;    // flt_82CDAD18 == 0x3DCCCCCD (assessing, `lbz 0x1D ; bne` @0x82222E38)
-    const f32 KF_DOF_HOLD_RATE   = 0.1f;    // flt_82CDAD1C == 0x3DCCCCCD (FOV on target, `fcmpu ; beq` @0x82222EDC)
-    const f32 KF_DOF_BLUR_RATE   = 0.15f;   // flt_82CDAD20 == 0x3E19999A (FOV moving, the fall-through @0x82222F0C)
 } // namespace
 
 // Parameters::Construct (DWARF BrnLooker.cpp:46, ARTIST 0x821F8D80, 232 B): an out-of-line member. The
@@ -175,207 +167,158 @@ void Looker::Track(const VecFloat lTimeStep,
 // stored target FOV toward it through an assessment + overshoot + velocity band, optionally
 // ramping the depth-of-field blurriness, and finally write the FOV back to the camera.
 // ---------------------------------------------------------------------------------------
-void Looker::Zoom(const VecFloat lvTimeStep,
+void Looker::Zoom(const VecFloat lTimeStep,
                   Random lRandom,
-                  const Parameters& lrParams,
-                  Camera& lrCamera,
+                  const Parameters& lParams,
+                  Camera& lCamera,
                   const Matrix44Affine& lTarget,
                   const Vector3 lTargetVel,
                   const AABBox lAABB)
 {
-    const Matrix44Affine& lCameraInOut = lrCamera.GetTransform();
-    f32                   lfFOV        = lrCamera.GetFOV();
+    // Statements and scopes: the PS3 lines BrnLooker.cpp:197..:359; every local is DWARF's.
+    const Matrix44Affine& lCameraInOut = lCamera.GetTransform();
+    f32                   lfFOVInOut   = lCamera.GetFOV();
 
     Vector3 lToTarget           = lTarget.Pos() - lCameraInOut.Pos();
     Vector3 lToTargetNormalized = rw::math::vpu::NormalizeFast(lToTarget);
     f32     lDistanceToTarget   = rw::math::vpu::Dot(lToTarget, lToTargetNormalized);
 
     f32 lfIdealFOV;
-    switch (lrParams.meZoomType)
+    switch (lParams.meZoomType)
     {
     default:
         CGS_FAIL_AT("Unhandled case", CGS_ARTIST_FILE, 210);
     case Parameters::E_ZOOM_PERCEIVED_DISTANCE:
-        lfIdealFOV = GetFOVDegsFromZoom(lDistanceToTarget / lrParams.mfDesiredPerceivedDistance);
+        lfIdealFOV = GetFOVDegsFromZoom(lDistanceToTarget / lParams.mfDesiredPerceivedDistance);
         break;
-
-    case Parameters::E_ZOOM_SCREEN_REGION:
-    {
-        Vector2 lSizeOnScreen = GetSizeOnScreen(lCameraInOut, lfFOV, lrCamera.GetAspectRatio(), lTarget, lAABB);
-        lfIdealFOV = GetFOVDegsToFitObjectToScreenSize(lrCamera.GetFOV(), lSizeOnScreen,
-                                                       Vector2(lrParams.mfTargetSubjectXSize, lrParams.mfTargetSubjectYSize));
-        break;
-    }
 
     case Parameters::E_ZOOM_SCREEN_AREA:
     {
-        Vector2 lSizeOnScreen = GetSizeOnScreen(lCameraInOut, lfFOV, lrCamera.GetAspectRatio(), lTarget, lAABB);
-        lfIdealFOV = GetFOVDegsToFitObjectToScreenArea(lrCamera.GetFOV(), lSizeOnScreen, lrParams.mfTargetSubjectSize);
+        Vector2 lSizeOnScreen = GetSizeOnScreen(lCameraInOut, lfFOVInOut, lCamera.GetAspectRatio(), lTarget, lAABB);
+        lfIdealFOV = GetFOVDegsToFitObjectToScreenArea(lCamera.GetFOV(), lSizeOnScreen, lParams.mfTargetSubjectSize);
+        break;
+    }
+
+    case Parameters::E_ZOOM_SCREEN_REGION:
+    {
+        Vector2 lSizeOnScreen = GetSizeOnScreen(lCameraInOut, lfFOVInOut, lCamera.GetAspectRatio(), lTarget, lAABB);
+        lfIdealFOV = GetFOVDegsToFitObjectToScreenSize(lCamera.GetFOV(), lSizeOnScreen,
+                                                       Vector2(lParams.mfTargetSubjectXSize, lParams.mfTargetSubjectYSize));
         break;
     }
     }
 
-    lfIdealFOV = rw::math::fpu::Clamp(lfIdealFOV, KF_MIN_SENSIBLE_FOV_DEGS, KF_MAX_SENSIBLE_FOV_DEGS);
+    lfIdealFOV = ClampToSensibleFOVDegs(lfIdealFOV);
 
-    // The running FOV is the CAMERA's CURRENT FOV, read at entry (asm 0x82222AB4
-    // `lfs f31,0x58(r29)` -> mfFOV) and written back at the end (0x82222FA4 `stfs f31,0x58`).
-    // mfTargetFOV (+0x04) is a SEPARATE stored band target the camera FOV chases.
-
-    // Seed the FOV band on the first frame (mbFirstFrame). Either snap to the ideal (when the
-    // parameters request initialise-to-zoomed-to-target / +0x5E in the asm), or seed the
-    // assessment band and the smoothed velocity off the camera's current FOV.
     if (mbFirstFrame)
     {
-        if (lrParams.mbInitialiseToZoomedToTarget)
+        if (lParams.mbInitialiseToZoomedToTarget)
         {
             mfTargetFOV = lfIdealFOV;
-            lfFOV       = lfIdealFOV;   // 0x82222B88 `fmr f31,f30`
+            lfFOVInOut  = lfIdealFOV;
         }
         else
         {
-            mfLastIdealFOV            = lfIdealFOV;
-            mfSmoothedIdealFOVVelocity= 0.0f;
-            mbAssessingFOV            = true;
+            mfLastIdealFOV             = lfIdealFOV;
+            mfSmoothedIdealFOVVelocity = 0.0f;
+            mbAssessingFOV             = true;
 
-            // Seed the target FOV through the overshoot factor (off the camera FOV) and clamp
-            // to [minFOV, maxFOV]. The running FOV (lfFOV) is NOT advanced here (asm 0x82222C8C:
-            // f31 is the unchanged camera FOV throughout this branch).
-            f32 lfNewTarget = ((lfIdealFOV - lfFOV) * lrParams.mfOvershootFactor) + lfFOV;
-            lfNewTarget = rw::math::fpu::Clamp(lfNewTarget, lrParams.mfMinFOV, lrParams.mfMaxFOV);
-            mfTargetFOV = lfNewTarget;
+            mfTargetFOV = rw::math::fpu::Clamp((lfIdealFOV - lfFOVInOut) * lParams.mfOvershootFactor + lfFOVInOut,
+                                               lParams.mfMinFOV, lParams.mfMaxFOV);
 
-            // Arm the velocity band off |newTarget - cameraFOV| * factor, clamped to the band.
-            mfMaxFOVVelocity = rw::math::fpu::Abs(lfNewTarget - lfFOV)
-                               * lrParams.mfDistanceToVelocityFactor;
-            mfMaxFOVVelocity = rw::math::fpu::Clamp(mfMaxFOVVelocity,
-                                                    lrParams.mfMinFOVVelocity,
-                                                    lrParams.mfMaxFOVVelocity);
+            // ARTIST 0x82222CC8..0x82222CF8 keeps both stores: the unclamped velocity, then the clamped one.
+            mfMaxFOVVelocity = rw::math::fpu::Abs(mfTargetFOV - lfFOVInOut) * lParams.mfDistanceToVelocityFactor;
+            mfMaxFOVVelocity = rw::math::fpu::Clamp(rw::math::fpu::Abs(mfTargetFOV - lfFOVInOut) * lParams.mfDistanceToVelocityFactor,
+                                                    lParams.mfMinFOVVelocity, lParams.mfMaxFOVVelocity);
         }
     }
 
-    // The per-frame FOV ideal-velocity smoothing requires a non-zero timestep (asm 0x82222D38,
-    // BrnLooker.cpp:273).
-    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lvTimeStep.GetFloat()), "!rw::math::fpu::IsZero(lTimeStep.GetFloat())", CGS_ARTIST_FILE, 273);
+    CGS_ASSERT_AT(!rw::math::fpu::IsZero(lTimeStep.GetFloat()), "!rw::math::fpu::IsZero(lTimeStep.GetFloat())", CGS_ARTIST_FILE, 273);
 
-    // Smooth the ideal-FOV velocity (the d(idealFOV)/dt lerped by mfIdealFOVVelocityLerpAmount).
-    const f32  lfIdealVelocity      = (lfIdealFOV - mfLastIdealFOV) / lvTimeStep.GetFloat();
-    mfLastIdealFOV                  = lfIdealFOV;
-    mfSmoothedIdealFOVVelocity      = ((lfIdealVelocity - mfSmoothedIdealFOVVelocity)
-                                       * lrParams.mfIdealFOVVelocityLerpAmount)
-                                      + mfSmoothedIdealFOVVelocity;
+    mfSmoothedIdealFOVVelocity += ((lfIdealFOV - mfLastIdealFOV) / lTimeStep.GetFloat() - mfSmoothedIdealFOVVelocity) * lParams.mfIdealFOVVelocityLerpAmount;
+    mfLastIdealFOV              = lfIdealFOV;
 
-    // Forced re-snap (asm 0x82222D54 `lbz r11,0x1F(r31)` = mbForceZoomTargetUpdate, cleared at
-    // 0x82222DC0 `stb 0,0x1F`). Lerp the target FOV toward the ideal by the overshoot factor,
-    // clamp to [minFOV, maxFOV], clear the flag, then arm the velocity band off |target - FOV|.
     if (mbForceZoomTargetUpdate)
     {
-        f32 lfNewTarget = ((lfIdealFOV - mfTargetFOV) * lrParams.mfOvershootFactor) + mfTargetFOV;
-        lfNewTarget = rw::math::fpu::Clamp(lfNewTarget, lrParams.mfMinFOV, lrParams.mfMaxFOV);
-        mfTargetFOV = lfNewTarget;
+        f32 lfTargetIdealDifference = lfIdealFOV - mfTargetFOV;
+        mfTargetFOV += lfTargetIdealDifference * lParams.mfOvershootFactor;
+        mfTargetFOV  = rw::math::fpu::Clamp(mfTargetFOV, lParams.mfMinFOV, lParams.mfMaxFOV);
+
+        mfMaxFOVVelocity = rw::math::fpu::Clamp(rw::math::fpu::Abs(mfTargetFOV - lfFOVInOut) * lParams.mfDistanceToVelocityFactor,
+                                                lParams.mfMinFOVVelocity, lParams.mfMaxFOVVelocity);
+
         mbForceZoomTargetUpdate = false;
-
-        mfMaxFOVVelocity = rw::math::fpu::Abs(lfNewTarget - lfFOV)
-                           * lrParams.mfDistanceToVelocityFactor;
-        mfMaxFOVVelocity = rw::math::fpu::Clamp(mfMaxFOVVelocity,
-                                                lrParams.mfMinFOVVelocity,
-                                                lrParams.mfMaxFOVVelocity);
     }
 
-    // The assessment window countdown / re-arm.
     if (mbAssessingFOV)
     {
-        mfAssessmentTime -= lvTimeStep.GetFloat();
+        mfAssessmentTime -= lTimeStep.GetFloat();
         if (mfAssessmentTime < 0.0f)
+        {
             mbAssessingFOV = false;
-    }
-    else if (rw::math::fpu::Abs(mfTargetFOV - lfFOV) < lrParams.mfToleranceForDistanceFromTarget)
-    {
-        mbAssessingFOV   = true;
-        mfAssessmentTime = KF_ASSESSMENT_WINDOW_SECONDS;
-    }
-
-    // ---- drive the camera FOV + the depth-of-field blurriness ramp ---------------------
-    // The asm picks one of three per-second blurriness ramp rates and a delta, advancing the
-    // FOV only on the "moving" branch, then performs a SINGLE write to the camera's blurriness
-    // lane (camera+0x134): blur = (delta * rate) + blur (asm 0x82222F48 `fmadds` -> stfs 0x134).
-    f32 lfDofRate;
-    f32 lfDofDelta;
-    const f32 lfBlur = lrCamera.GetDepthOfField().GetBlurriness();
-
-    if (mbAssessingFOV)
-    {
-        // Assessing (asm 0x82222E30 -> LABEL_35): un-blur rate, delta = -blur. No FOV step.
-        lfDofRate  = KF_DOF_UNBLUR_RATE;
-        lfDofDelta = -lfBlur;
+        }
     }
     else
     {
-        // Not assessing: when near the target but the ideal has drifted, nudge the target with a
-        // half-velocity overshoot and re-arm the velocity band (asm 0x82222E3C..0x82222ED0).
-        if (rw::math::fpu::Abs(mfTargetFOV - lfFOV) < lrParams.mfToleranceForDistanceFromTarget
-            && rw::math::fpu::Abs(lfIdealFOV - mfTargetFOV) > lrParams.mfToleranceForDistanceFromIdeal)
+        f32 lfTargetActualDifference = mfTargetFOV - lfFOVInOut;
+        if (rw::math::fpu::Abs(lfTargetActualDifference) < lParams.mfToleranceForDistanceFromTarget)
         {
-            f32 lfNudged = (((mfSmoothedIdealFOVVelocity * 0.5f) + (lfIdealFOV - mfTargetFOV))
-                            * lrParams.mfOvershootFactor) + mfTargetFOV;
-            lfNudged = rw::math::fpu::Clamp(lfNudged, lrParams.mfMinFOV, lrParams.mfMaxFOV);
-            mfTargetFOV = lfNudged;
+            mbAssessingFOV   = true;
+            mfAssessmentTime = 0.2f;   // 0x82004744
+        }
+    }
 
-            mfMaxFOVVelocity = rw::math::fpu::Abs(lfNudged - lfFOV)
-                               * lrParams.mfDistanceToVelocityFactor;
-            mfMaxFOVVelocity = rw::math::fpu::Clamp(mfMaxFOVVelocity,
-                                                    lrParams.mfMinFOVVelocity,
-                                                    lrParams.mfMaxFOVVelocity);
+    if (!mbAssessingFOV)
+    {
+        f32 lfTargetIdealDifference  = lfIdealFOV - mfTargetFOV;
+        f32 lfTargetActualDifference = mfTargetFOV - lfFOVInOut;
+        if (rw::math::fpu::Abs(lfTargetActualDifference) < lParams.mfToleranceForDistanceFromTarget
+            && rw::math::fpu::Abs(lfTargetIdealDifference) > lParams.mfToleranceForDistanceFromIdeal)
+        {
+            mfTargetFOV += (mfSmoothedIdealFOVVelocity * 0.5f + lfTargetIdealDifference) * lParams.mfOvershootFactor;
+            mfTargetFOV  = rw::math::fpu::Clamp(mfTargetFOV, lParams.mfMinFOV, lParams.mfMaxFOV);
+
+            mfMaxFOVVelocity = rw::math::fpu::Clamp(rw::math::fpu::Abs(mfTargetFOV - lfFOVInOut) * lParams.mfDistanceToVelocityFactor,
+                                                    lParams.mfMinFOVVelocity, lParams.mfMaxFOVVelocity);
         }
 
-        if (lfFOV == mfTargetFOV)
+        if (lfFOVInOut != mfTargetFOV)
         {
-            // Settled on target (asm 0x82222ED4 `beq` -> LABEL_35 via 0x82222F2C): hold rate,
-            // delta = -blur. No FOV step.
-            lfDofRate  = KF_DOF_HOLD_RATE;
-            lfDofDelta = -lfBlur;
+            if (lfFOVInOut > mfTargetFOV)
+            {
+                lfFOVInOut += rw::math::fpu::Max(-mfMaxFOVVelocity * lTimeStep.GetFloat(), mfTargetFOV - lfFOVInOut);
+            }
+            else
+            {
+                lfFOVInOut += rw::math::fpu::Min(mfMaxFOVVelocity * lTimeStep.GetFloat(), mfTargetFOV - lfFOVInOut);
+            }
+
+            static f32 sfBlurRate = 0.15f;   // 0x82CDAD20
+            lCamera.GetDepthOfField().SetBlurriness((1.0f - lCamera.GetDepthOfField().GetBlurriness()) * sfBlurRate
+                                                    + lCamera.GetDepthOfField().GetBlurriness());
         }
         else
         {
-            // Moving: step the FOV toward the target by the velocity band (sign per which side
-            // we are on; asm 0x82222EE0..0x82222F0C), then blur rate, delta = (1 - blur).
-            // 0x82222EE4 `fcmpu f31(FOV), f0(target)` ; 0x82222EF0 `ble` into the Min arm -- taken on
-            // <= AND on an unordered compare, so a NaN side takes the Min arm. The other arm is
-            // 0x82222EFC fsel(-vd - (t - F), -vd, t - F) = Max(-vd, t - F), NOT -Min(vd, F - t): the
-            // two differ when the velocity step is NaN (Max keeps the finite t - F).
-            f32 lfStep;
-            if (!(lfFOV > mfTargetFOV))
-                lfStep = rw::math::fpu::Min(mfMaxFOVVelocity * lvTimeStep.GetFloat(), mfTargetFOV - lfFOV);
-            else
-                lfStep = rw::math::fpu::Max(-(mfMaxFOVVelocity * lvTimeStep.GetFloat()), mfTargetFOV - lfFOV);
-            lfFOV += lfStep;
-
-            lfDofRate  = KF_DOF_BLUR_RATE;
-            lfDofDelta = 1.0f - lfBlur;
+            static f32 sfUnBlurRate = 0.1f;   // 0x82CDAD1C
+            lCamera.GetDepthOfField().SetBlurriness((0.0f - lCamera.GetDepthOfField().GetBlurriness()) * sfUnBlurRate
+                                                    + lCamera.GetDepthOfField().GetBlurriness());
         }
     }
-
-    // The single blurriness ramp write (camera+0x134): `fmadds f0, f12, f13, f0` @0x82222F48 -- delta * rate + blur
-    // rounded ONCE (ROUNDING_RULE rule 3). The moving branch's delta is its own `fsubs` (1.0 - blur, 0x82222F24, rule 4);
-    // the other two negate (`fneg` 0x82222F44, exact).
-    lrCamera.GetDepthOfField().SetBlurriness(lfDofDelta * lfDofRate + lfBlur);
-
-    // The static-DOF override path (asm 0x82222F50, gated on mbUseStaticDOF @+0x5C): forward
-    // the scaled focal-length / DOF into the camera's DOF parameter block (camera+0x124). The
-    // X360 calls an external helper (sub_82204528) with the DOF block address and the two scaled
-    // scalars; DWARF names it DepthOfField::SetParams(float32_t, float32_t) (BrnDepthOfField.h:69), so BrnLooker never pokes
-    // camera+0x124 by offset.
-    if (lrParams.mbUseStaticDOF)
+    else
     {
-        lrCamera.GetDepthOfField().SetParams(
-            lrParams.mfStaticFocalLength * KF_STATIC_FOCAL_LENGTH_SCALE,
-            lrParams.mfStaticDOF * KF_STATIC_DOF_SCALE);
+        static f32 sfUnBlurRate = 0.1f;   // 0x82CDAD18
+        lCamera.GetDepthOfField().SetBlurriness((0.0f - lCamera.GetDepthOfField().GetBlurriness()) * sfUnBlurRate
+                                                + lCamera.GetDepthOfField().GetBlurriness());
     }
 
-    // The FOV writeback (asm 0x82222FA4 `stfs f31,0x58`). SetFOV carries the X360-inlined
-    // `lfFOV > 0.0f` tripwire (Camera.h:424).
-    CGS_ASSERT_AT(lfFOV > 0.0f, "lfFOV > 0.0f", "..\\..\\..\\GameSource\\Director/Camera/Camera.h", 424);
-    lrCamera.SetFOV(lfFOV);
+    if (lParams.mbUseStaticDOF)
+    {
+        lCamera.GetDepthOfField().SetParams(lParams.mfStaticFocalLength * 100.0f,   // 0x820049E0
+                                            lParams.mfStaticDOF * 10.0f);   // 0x82004A20
+    }
 
+    // The "lfFOV > 0.0f" assert of 0x82222F7C..0x82222FA0 is SetFOV's own (Camera.h:424).
+    lCamera.SetFOV(lfFOVInOut);
 }
 
 // ---------------------------------------------------------------------------------------

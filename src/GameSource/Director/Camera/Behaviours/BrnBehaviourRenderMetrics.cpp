@@ -290,24 +290,12 @@ const char* BehaviourRenderMetrics::GetName() const
 }
 
 // ----------------------------------------------------------------------------
-// SetToGetMetrics (inlined into the receiver on the console) -- log the request; start a run at
-// lPosition when idle, else log that the probe was busy.
+// SetToGetMetrics (inlined into the receiver on the console) -- start a run at lPosition when idle,
+// else log that the probe was busy.
 // ----------------------------------------------------------------------------
 void BehaviourRenderMetrics::SetToGetMetrics(Vector3 lPosition)
 {
     using namespace CgsDev::Message;
-
-    if (gxMessageFilterFlags & 1)
-    {
-        CgsDev::StrStreamBase& lrPrint = *CgsDev::Log::gpDebugPrint;
-        lrPrint << "Request to get metrics at ";
-        lrPrint << lPosition.mV.x;
-        lrPrint << ",";
-        lrPrint << lPosition.mV.y;
-        lrPrint << ",";
-        lrPrint << lPosition.mV.z;
-        lrPrint << "\n.";
-    }
 
     if (meCameraState == E_WAITING_TO_START)
     {
@@ -336,6 +324,11 @@ void BehaviourRenderMetrics::GameTalkMessageReceiver(EA::GameTalk::GameTalkMessa
         if (_stricmp(lpcKey, "GetMetrics") == 0)
         {
             const f32* lpfContent = static_cast<const f32*>(lpMessage->GetContent(liIndex));
+            // ARTIST 0x8220FC08..0x8220FCA0: the request is logged here, from the message's own floats.
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
+                *CgsDev::Log::gpDebugPrint << "Request to get metrics at " << lpfContent[0] << "," << lpfContent[1] << "," << lpfContent[2] << "\n.";
+            }
             lpBehaviour->SetToGetMetrics(Vector3(lpfContent[0], lpfContent[1], lpfContent[2]));
         }
         else if (_stricmp(lpcKey, "SetIdleMetricsCamera") == 0)
@@ -344,15 +337,9 @@ void BehaviourRenderMetrics::GameTalkMessageReceiver(EA::GameTalk::GameTalkMessa
             CGS_ASSERT_AT(lpMessage->GetSize(liIndex) >= (int)(6 * sizeof(f32)),
                        "lpMessage->GetSize(luIndex) >= (int)(6 * sizeof(float32_t))", CGS_ARTIST_FILE, 132);
 
-            {
-                const Vector3 lAggregateValue(lpfContent[0], lpfContent[1], lpfContent[2]);
-                lpBehaviour->mIdlePosition = lAggregateValue;
-            }
+            lpBehaviour->mIdlePosition  = Vector3(lpfContent[0], lpfContent[1], lpfContent[2]);
+            lpBehaviour->mIdleDirection = Vector3(lpfContent[3], lpfContent[4], lpfContent[5]);
             lpBehaviour->mbIdleCamOn    = true;
-            {
-                const Vector3 lAggregateValue(lpfContent[3], lpfContent[4], lpfContent[5]);
-                lpBehaviour->mIdleDirection = lAggregateValue;
-            }
         }
         else if (_stricmp(lpcKey, "StopRenderMetrics") == 0)
         {

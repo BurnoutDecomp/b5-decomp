@@ -237,71 +237,69 @@ void MomentNewCarJoined::Update(f32 lfTimeStep /* dead arg, see the banner */,
         // fall through -- the console build runs the VALID body the same frame
 
     case E_STATE_VALID:
+        if (mInterpolaterB.IsAllocated()
+            && mInterpolaterB.Get()->CanSwitchToMeNow())
+        {
+            // The return blend has taken over: publish its camera, and let go of the
+            // moment as soon as it will also switch away.
+            SetCamera(mInterpolaterB.GetCamera());
+            if (mInterpolaterB.Get()->CanSwitchFromMeNow())
+            {
+                Release();   // the live-vtable call
+                // The caller's own state store AFTER Release (redundant -- Release already
+                // parks at SEARCHING -- but it is what the console does; kept).
+                SetState(E_STATE_INVALID_SEARCHING);
+            }
+        }
+        else
+        {
+            if (!lSharedInfo.mpGameState->mbNewCarAdded)
+            {
+                // FAITHFUL ODDITY -- KEEP: if B is allocated but not yet switchable and
+                // the join flag has cleared, the console RE-ALLOCATES B every frame
+                // (NewBehaviour on a live handle re-Prepares it, releasing the old hold
+                // first). Do not "fix" this into a one-shot.
+                lBehaviourManager.NewBehaviour<Camera::BehaviourInterpolate>(
+                    mInterpolaterB, 0, this, 1);
+
+                // The console writes 1 into the loose behaviour's +0x32E byte here, pinning the
+                // rig's target vector while the return blend runs. That byte is the recovered
+                // mbTargetVectorLock and the store is the behaviour's own LockTargetVector(),
+                // which the console inlines to exactly this one byte.
+                mLooseAttachment.Get()->LockTargetVector();
+
+                mInterpolaterB.Get()->SetParameters(&mInterpolateParams);
+                mInterpolaterB.Get()->SetTimestepType(Timestep::E_WORLD_NO_SLOMO);
+
+                // The blend BACK: FROM the loose attachment TO the gameplay helper slot
+                // (direction console-attested: the loose attachment's helper index is the
+                // FROM helper, the gameplay slot is the TO helper); the same combined Setup overload as
+                // the outward blend above.
+                mInterpolaterB.Get()->Setup(1.0f,
+                    mLooseAttachment.GetBehaviourHelperIndex(),
+                    Camera::BehaviourHelperIndex(KI_GAMEPLAY_HELPER_SLOT), &lBehaviourManager);
+            }
+            // Hold interpolater A's output until B takes over.
+            SetCamera(mInterpolaterA.GetCamera());
+        }
+
+        // the common tail (runs on the release frame too -- the console build falls through) ----
+        GetNonConstCamera().GetEffects().SetShowBlackBars(true);      // mEffects +0xA8 = CameraEffects::KF_BLACK_BAR_SIZE
+        GetNonConstCamera().GetEffects().SetUsingNormalSloMo();       // +0x9C = KF_SLO_MO_FACTOR (0x8200177C), DWARF CameraEffects::SetUsingNormalSloMo
+        // The single float compare in this function skips the hook when the value is
+        // greater-or-equal or unordered, i.e. the hook runs on strictly-less-than -- which
+        // is exactly C++ `<` (false for NaN). No polarity correction needed.
+        if (mfTimeInState < KF_START_HOOK_WINDOW)
+        {
+            GetNonConstCamera().GetEffects().SetStartHookNameString("Rival_Join", 1.0f);
+        }
+        mfTimeInState += lSharedInfo.mfTimestep;
         break;
 
     default:
         CGS_FAIL_AT("unhandled case in switch", "..\\..\\..\\GameSource\\Director/MomentController/Moments/BrnMomentNewCarJoined.cpp", 187);   //  (non-gating)
-        return;
+        break;
     }
-
-    // ---- the VALID body ----
-    if (mInterpolaterB.IsAllocated()
-        && mInterpolaterB.Get()->CanSwitchToMeNow())
-    {
-        // The return blend has taken over: publish its camera, and let go of the
-        // moment as soon as it will also switch away.
-        SetCamera(mInterpolaterB.GetCamera());
-        if (mInterpolaterB.Get()->CanSwitchFromMeNow())
-        {
-            Release();   // the live-vtable call
-            // The caller's own state store AFTER Release (redundant -- Release already
-            // parks at SEARCHING -- but it is what the console does; kept).
-            SetState(E_STATE_INVALID_SEARCHING);
-        }
-    }
-    else
-    {
-        if (!lSharedInfo.mpGameState->mbNewCarAdded)
-        {
-            // FAITHFUL ODDITY -- KEEP: if B is allocated but not yet switchable and
-            // the join flag has cleared, the console RE-ALLOCATES B every frame
-            // (NewBehaviour on a live handle re-Prepares it, releasing the old hold
-            // first). Do not "fix" this into a one-shot.
-            lBehaviourManager.NewBehaviour<Camera::BehaviourInterpolate>(
-                mInterpolaterB, 0, this, 1);
-
-            // The console writes 1 into the loose behaviour's +0x32E byte here, pinning the
-            // rig's target vector while the return blend runs. That byte is the recovered
-            // mbTargetVectorLock and the store is the behaviour's own LockTargetVector(),
-            // which the console inlines to exactly this one byte.
-            mLooseAttachment.Get()->LockTargetVector();
-
-            mInterpolaterB.Get()->SetParameters(&mInterpolateParams);
-            mInterpolaterB.Get()->SetTimestepType(Timestep::E_WORLD_NO_SLOMO);
-
-            // The blend BACK: FROM the loose attachment TO the gameplay helper slot
-            // (direction console-attested: the loose attachment's helper index is the
-            // FROM helper, the gameplay slot is the TO helper); the same combined Setup overload as
-            // the outward blend above.
-            mInterpolaterB.Get()->Setup(1.0f,
-                mLooseAttachment.GetBehaviourHelperIndex(),
-                Camera::BehaviourHelperIndex(KI_GAMEPLAY_HELPER_SLOT), &lBehaviourManager);
-        }
-        // Hold interpolater A's output until B takes over.
-        SetCamera(mInterpolaterA.GetCamera());
-    }
-
-    // the common tail (runs on the release frame too -- the console build falls through) ----
-    GetNonConstCamera().GetEffects().SetShowBlackBars(true);      // mEffects +0xA8 = CameraEffects::KF_BLACK_BAR_SIZE
-    GetNonConstCamera().GetEffects().SetUsingNormalSloMo();       // +0x9C = KF_SLO_MO_FACTOR (0x8200177C), DWARF CameraEffects::SetUsingNormalSloMo
-    // The single float compare in this function skips the hook when the value is
-    // greater-or-equal or unordered, i.e. the hook runs on strictly-less-than -- which
-    // is exactly C++ `<` (false for NaN). No polarity correction needed.
-    if (mfTimeInState < KF_START_HOOK_WINDOW)
-    {
-        GetNonConstCamera().GetEffects().SetStartHookNameString("Rival_Join", 1.0f);
-    }
-    mfTimeInState += lSharedInfo.mfTimestep;
 }
 
 }

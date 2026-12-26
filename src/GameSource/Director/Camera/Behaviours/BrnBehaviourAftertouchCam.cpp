@@ -362,6 +362,7 @@ bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo&
         if (!rw::math::vpu::IsZero(l2DCameraSpaceCarVelocity) && !rw::math::vpu::IsZero(l2DCarVelocity))
         {
             Vector2 lNormalized2DCameraSpaceCarVelocity = rw::math::vpu::Normalize(l2DCameraSpaceCarVelocity);
+            Vector2 lNormalized2DCarVelocity            = rw::math::vpu::Normalize(l2DCarVelocity);
             f32     lfControlAgreementWithCamera        = rw::math::vpu::Dot(lrSharedInfo.mCarModifier, lNormalized2DCameraSpaceCarVelocity);
 
             if (lfControlAgreementWithCamera > 0.0f)
@@ -401,7 +402,7 @@ bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo&
     Matrix44Affine lTransform;
     lTransform = Utils::CreateLookAt(lPlayerTransform.Pos() + mWorldSpaceNormalizedVectorFromCar * mfDistance, lPlayerTransform.Pos());
     lTransform.Pos().Y() += mfHeight;
-    lTransform = rw::math::vpu::Matrix44AffineFromXRotationAngle(mParameters.Pitch() * rw::math::fpu::DEGREES_TO_RADIANS) * lTransform;
+    lTransform = rw::math::vpu::Matrix44AffineFromXRotationAngle(VecFloat(mParameters.Pitch() * rw::math::fpu::DEGREES_TO_RADIANS)) * lTransform;
 
     mShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD), 1.0f);
 

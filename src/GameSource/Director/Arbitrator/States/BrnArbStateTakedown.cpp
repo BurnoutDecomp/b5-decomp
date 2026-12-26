@@ -843,11 +843,8 @@ namespace BrnDirector
             // World up is the SDK constant ARTIST loads from 0x82181510 (GetVector3_YAxis, DWARF).
             // vmaddfp raw fields (0x8226CBFC D=0 A=0 B=13 C=11, 0x8226CC18 D=1 A=12 B=0 C=10):
             // eye = lCarDir * sfDistance + (up * sfHeight + position).
-            lInitialCamera.SetTransform(Camera::Utils::CreateLookAt(
-                lCarDir * sfDistance +
-                    (rw::math::vpu::GetVector3_YAxis() * sfHeight +
-                     lSharedInfo.mpPlayerCarTransform->wAxis),
-                lSharedInfo.mpPlayerCarTransform->wAxis));
+            lInitialCamera.SetTransform(Camera::Utils::CreateLookAt(lCarDir * sfDistance + (rw::math::vpu::GetVector3_YAxis() * sfHeight + lSharedInfo.mpPlayerCarTransform->Pos()),
+                                                                    lSharedInfo.mpPlayerCarTransform->Pos()));
             lInitialCamera.ValidateTransformWithDebugInfo();
 
             lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(

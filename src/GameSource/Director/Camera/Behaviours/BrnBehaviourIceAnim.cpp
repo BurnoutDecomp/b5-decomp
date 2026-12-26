@@ -586,19 +586,20 @@ bool BehaviourIceAnim::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSha
 
         Utils::Looker::Parameters lLookerParams;
         lLookerParams.Construct();
-        lLookerParams.mfTrackingTolerance              = 0.1f;
-        lLookerParams.mfToleranceForDistanceFromTarget = 0.1f;
         lLookerParams.mbUseZoom                        = true;
+        lLookerParams.mfTrackingTolerance              = 0.1f;
         lLookerParams.mfMinFOVVelocity                 = 20.0f;
         lLookerParams.mfMaxFOVVelocity                 = 130.0f;
-        lLookerParams.meZoomType                       = Utils::Looker::Parameters::E_ZOOM_SCREEN_REGION;
         lLookerParams.mfToleranceForDistanceFromIdeal  = 5.0f;
+        lLookerParams.mfToleranceForDistanceFromTarget = 0.1f;
+        lLookerParams.meZoomType                       = Utils::Looker::Parameters::E_ZOOM_SCREEN_REGION;
         lLookerParams.mfTargetSubjectXSize             = 0.5f;
         lLookerParams.mfTargetSubjectYSize             = 0.5f;
         lLookerParams.mfTargetSubjectXScreenOffset     = mKeyAnimController.GetLookPos().GetX() * 0.1f;
         lLookerParams.mfTargetSubjectYScreenOffset     = mKeyAnimController.GetLookPos().GetY() * 0.1f;
 
-        mLooker.Update(lrSharedInfo.mTimestep.Get(GetTimestepType()), *lrSharedInfo.mpRandom, lLookerParams, lrCamera,
+        const f32 lfTimestep = lrSharedInfo.mTimestep.Get(GetTimestepType());
+        mLooker.Update(lfTimestep, *lrSharedInfo.mpRandom, lLookerParams, lrCamera,
                        mBystanderRef.GetVehicle(lrSharedInfo).mRaceCarState.mTransform,
                        mBystanderRef.GetVehicle(lrSharedInfo).mRaceCarState.mLinearVelocity,
                        mBystanderRef.GetVehicle(lrSharedInfo).mAABB);
@@ -609,11 +610,12 @@ bool BehaviourIceAnim::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSha
     if (mKeyAnimController.GetLookSpace() == ICE::eICE_BYSTANDER_SPACE)
     {
         Utils::CameraShake::Parameters lShakeParams;
+        lShakeParams.Construct();
         lShakeParams.mfXYShakeMagnitudeDegs  = 0.0f;
-        lShakeParams.mfZShakeMagnitudeDegs   = 0.0f;
         lShakeParams.mfWobbleCenteringFactor = 0.25f;   // 0x82003F40
         lShakeParams.mfXYWobbleMagnitudeDegs = 1.0f;
-        mShake.Update(lrCamera.mTransform, lShakeParams, *lrSharedInfo.mpRandom, lrSharedInfo.mTimestep.Get(GetTimestepType()), 1.0f);
+        const f32 lfTimestep = lrSharedInfo.mTimestep.Get(GetTimestepType());
+        mShake.Update(lrCamera.mTransform, lShakeParams, *lrSharedInfo.mpRandom, lfTimestep, 1.0f);
     }
 
     if (mbUseCollisionPolicy)
