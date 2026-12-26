@@ -86,6 +86,14 @@ namespace BrnGui
         void UpdateTimedComponents();
 
     private:
+        // DWARF's helpers behind Update's arms (the PS3 calls them out of line, ARTIST expands them): each shows its
+        // overlay only while the container clip is up.
+        void DisplayEATraxChange(const char* lpArtistName, const char* lpTrackName, const char* lpAlbumName, bool lbLocalisedText);
+        void DisplayOnlineNotification(const char* lpcPlayerName, OnlineInviteMessageComponent::EOnlineNotificationChyronType leChyronType);
+        void DisplayOnlineNotification(s32 liNumberOnline, OnlineInviteMessageComponent::EOnlineNotificationChyronType leChyronType);
+        void DisplaySaveIcon();
+        void HideSaveIcon();
+
         // The five always-available GUI components, embedded by value. Guest offsets
         // (relative to `this`) are noted for provenance only.
         EATraxInGameComponent         mEATraxInGameComponent;          // +0x10020

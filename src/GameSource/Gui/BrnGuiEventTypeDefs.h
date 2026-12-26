@@ -401,15 +401,6 @@ public:
             return leIconType;
         }
 
-        // [H3b FLAG consumer-named faces] the PS3 DWARF exposes these head members
-        // public with no setter pair; the 199 producer writes them through named faces
-        // (the GetCgsId/SetPositionLane idiom above).
-        void SetCgsId(CgsID lId)              { mCgsId = lId; }          // @0x10
-        void SetRotation(f32 lfRotation)      { mfRotation = lfRotation; }   // @0x18
-        void SetSpeedMph(f32 lfSpeedMph)      { mfSpeedMph = lfSpeedMph; }   // @0x1C
-        void SetHiddenDriveThru(bool lbHidden){ mbIsHiddenDriveThru = lbHidden; } // @0x23
-        const f32& GetRotation() const        { return mfRotation; }   // DWARF's public member, read in place (ARTIST 0x824FA6C4)
-
         // FLAGGED ADDITIVE GROW (Scene-Gui-Realmc group): the X360 DoWorstCase
         // @0x823B1980 reads/writes the position vector at icon-relative +0x00
         // (`lvx128 v0,r0,<icon>`, 16 bytes), the county/district/index bytes at
@@ -419,14 +410,6 @@ public:
         // X360-proven offsets and pins the total size to 0x30; the four committed
         // accessors and their proven 0x24..0x27 offsets are untouched.
 
-        // ADDITIVE GROW (BrnGui::MapIconManager TU): the MapIconManager icon loops read
-        // the icon-type byte @0x28, the hidden-drive-through flag @0x23 and write the
-        // player-team byte @0x27. The X360 inlines these as raw byte loads/stores; expose
-        // them by name so the manager TU accesses them through the type, not by offset.
-        // No field is reordered/retyped/removed - mbIsHiddenDriveThru is carved out of the
-        // (previously fully-reserved) head at its DWARF-documented @0x23 position.
-        s8   GetIconTypeByte() const   { return mi8IconType; }              // @0x28
-        s8   GetPlayerTeamByte() const { return mi8PlayerTeam; }            // @0x27
         void SetPlayerTeam(BrnGameState::GameStateModuleIO::EPlayerTeam lePlayerTeam)   // @0x27; ARTIST 0x824F5110..0x824F5150
         {
             // The enum spells E_PLAYER_TEAM_START (0) E_PLAYER_TEAM_NONE, as in GetPlayerTeam.
@@ -436,62 +419,6 @@ public:
                 "lePlayerTeam < GsmIO::E_PLAYER_TEAM_COUNT", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1930 /* ARTIST 0x824F513C */ );
             mi8PlayerTeam = static_cast<s8>( lePlayerTeam );
         }
-        bool IsHiddenDriveThru() const { return mbIsHiddenDriveThru; }      // @0x23
-
-        // ADDITIVE GROW (BrnSatNavRenderer TU): the sat-nav renderer's online-landmark icon path
-        // (GetIconInformation display-type 2) copies the 16-byte position lane (@0x00) and the
-        // signed landmark-index half-word (@0x20) out of a landmark record. Exposed by name so the
-        // renderer stays off raw offsets. Returns the Vector4 position lane (the renderer narrows
-        // it to its Vector3 icon position) and the sign-extended @0x20 half-word.
-        const Vector4& GetPositionLane() const { return mv4Position; }      // @0x00
-        s16  GetLandmarkIndexHalf() const                                   // @0x20 (within the head)
-        {
-            return miLandmarkIndex;   // [H3b] the head carve named it; same bytes.
-        }
-        // ADDITIVE GROW (wave-J CrashNavMap + PreRaceFlyBy TUs). Two named faces over head
-        // members that are already DWARF-documented but were, until now, buried inside the
-        // opaque reserved head:
-        //   * mCgsId (@0x10) is the icon's identity word -- the drive-thru / landmark /
-        //     rival CgsID. PreRaceFlyByState::SetEventIconResource @0x824BB5F8 loads it
-        //     WHOLE (`ld r11, info+0x10` at 0x824BB704, after GetLandmarkInfoFromIndex
-        //     filled the stack record) and switches on it; CrashNavMap::UpdateIconManager
-        //     reads it for the hovered drive-thru / rival id.
-        //   * the 16-byte position lane is WRITTEN (not just read) by
-        //     CrashNavMap::UpdateIconManager / MoveCursor, which park a located icon into
-        //     mLockedIconInfo with a `stvx128` of the whole lane.
-        // FLAG consumer-named: the ACCESSORS are ours (the PS3 DWARF exposes mv3Position /
-        // mCgsId as public members and declares no getter/setter pair); the MEMBER names
-        // are the DWARF's. Same idiom as the GetIconTypeByte / GetPositionLane faces above.
-        CgsID GetCgsId() const { return mCgsId; }                           // @0x10
-        void  SetPositionLane(const Vector4& lv4Position)                   // @0x00
-        {
-            mv4Position = lv4Position;
-        }
-        // DWARF types the head member `Vector3 mv3Position` (BrnGuiEventTypeDefs.h :1699): a Vector3 source is its
-        // 16-byte register copied whole. ARTIST's landmark fills (GetLandmarkInfoFromIndex 0x82506704..0x82506738)
-        // build the landmark's Vector3 on the stack (three lfs, `stw 0` for w) and copy it with lvx128/stvx128; a
-        // Vector4 built from it first copies the vector twice.
-        void  SetPositionLane(const Vector3& lv3Position)                   // @0x00
-        {
-            mv4Position.mV = lv3Position.mV;
-        }
-
-        // ADDITIVE GROW (wave J, GuiCache map-side closure). The two head fields the
-        // landmark-info fills write and nothing had a named face for yet:
-        //   * the landmark half-word @0x20 -- GuiCache::GetLandmarkInfoFromIndex
-        //     @0x82506688 `sth r27, 0x20(icon)` (the caller's landmark index) and
-        //     GuiCache::GetLandmarkInfoFromID @0x825067E0 `sth <lm+0x28>, 0x20(icon)`
-        //     (the resolved landmark's own TriggerRegion region index).
-        //   * the design-index byte @0x22 -- both fills do `lbz r11, 0x31(lm)` /
-        //     `stb r11, 0x22(icon)`, i.e. Landmark::GetDesignIndex().
-        // FLAG consumer-named: the MEMBER names are the DWARF's (:1704/:1705); the
-        // accessor pair is ours, same idiom as GetLandmarkIndexHalf / SetPositionLane.
-        void SetLandmarkIndexHalf(s16 li16LandmarkIndex)                    // @0x20
-        {
-            miLandmarkIndex = li16LandmarkIndex;
-        }
-        u8   GetDesignIndex() const        { return mu8DesignIndex; }       // @0x22
-        void SetDesignIndex(u8 lu8Design)  { mu8DesignIndex = lu8Design; }  // @0x22
 
     public:
         // ---- leading payload (PS3 DWARF :1699-1707) ----
@@ -504,7 +431,7 @@ public:
         // independently verified, so they stay an explicitly-reserved mid block. This
         // keeps the four verified trailing bytes at their proven offsets. See LAYOUT
         // NOTE at top of file.
-        Vector4 mv4Position;          // @0x00 .. 0x0F  (X360-pinned; DoWorstCase lvx128)
+        Vector3 mv3Position;          // @0x00 .. 0x0F  (DWARF :1699; X360-pinned; DoWorstCase lvx128)
         CgsID   mCgsId;               // @0x10 .. 0x17  (DWARF head order, X360-pinned by
                                       //   the SetEventIconResource `ld info+0x10`)
         // ⭐ [hud H3b tracking slice 2026-08-25] the reserved mid block is carved to its
@@ -512,11 +439,11 @@ public:
         // mfRotation (`stfs +0x18`, the heading angle vs north) and mfSpeedMph
         // (`stfs +0x1C`, speeds[idx] * flt_830180B0) per icon; the cache's case-199
         // player store reads mfRotation back (`lfs 24(r30)` -> cache +0x4AF4). The
-        // landmark half at @0x20 keeps its accessor below; mu8DesignIndex fills @0x22.
+        // DWARF gives these members no accessors: every reader and writer names them.
         f32     mfRotation;           // @0x18  (DWARF :1702; heading, radians 0..2pi)
         f32     mfSpeedMph;           // @0x1C  (DWARF :1703)
-        s16     miLandmarkIndex;      // @0x20  (DWARF :1704; GetLandmarkIndexHalf)
-        u8      mu8DesignIndex;       // @0x22  (DWARF :1705)
+        BrnGameState::LandmarkIndex mLandmarkIndex;   // @0x20  (DWARF :1705)
+        u8      mu8DesignIndex;       // @0x22  (DWARF :1706)
         bool    mbIsHiddenDriveThru;  // @0x23  (DWARF head tail; MapIconManager drive-thru skip)
 
     private:
@@ -582,7 +509,7 @@ public:
             msfMovementModifier += 1.5f;
 
         s32 liIconIndex;
-        f32 lfZAxis = maIconInfo[0].GetPositionLane().GetZ() - 100.0f;
+        f32 lfZAxis = maIconInfo[0].mv3Position.GetZ() - 100.0f;
         for ( liIconIndex = 1; liIconIndex < 8; ++liIconIndex )
         {
             maIconInfo[liIconIndex].SetCounty( maIconInfo[0].GetCounty() );
@@ -593,8 +520,8 @@ public:
             // DWARF's call list names VecFloatRef<VectorAxisX>::operator float and VecFloatRef<VectorAxisY>::operator
             // float (_compile/BrnGameUnity.cpp, DoWorstCase): x and y are read as floats, so the sum is scalar
             // (fadds / fsubs).
-            maIconInfo[liIconIndex].SetPositionLane( Vector3( static_cast<f32>( maIconInfo[0].GetPositionLane().GetX() ) + 50.0f - msfMovementModifier,
-                                                              static_cast<f32>( maIconInfo[0].GetPositionLane().GetY() ), lfZAxis ) );
+            maIconInfo[liIconIndex].mv3Position = Vector3( static_cast<f32>( maIconInfo[0].mv3Position.GetX() ) + 50.0f - msfMovementModifier,
+                                                              static_cast<f32>( maIconInfo[0].mv3Position.GetY() ), lfZAxis );
         }
 
         miNumIcons = 8;
@@ -2674,6 +2601,19 @@ struct GuiEventProgressionProfileLoaded : public CgsGui::GuiEvent<352>
 struct GuiEventLiveRevengeProfileLoaded : public CgsGui::GuiEvent<353>
 {
     BrnNetwork::LiveRevengeProfile* mpLiveRevengeProfile;                               // h:3428
+};
+
+// DWARF BrnGuiEventTypeDefs.h:3477 (PS3 id 350; ARTIST's Update of the always available components takes it as 355,
+// 0x82509338), member h:3480.
+struct GuiAutosaveShowIcon : public CgsGui::GuiEvent<355>
+{
+    bool mbShowIcon;                                                                    // h:3480
+};
+
+// DWARF BrnGuiEventTypeDefs.h (PS3 id 571; ARTIST 586, the same Update), member h:5597.
+struct GuiAchievementsEarned : public CgsGui::GuiEvent<586>
+{
+    CgsContainers::BitArray<60u> mAchievementsEarned;                                   // h:5597
 };
 
 struct GuiEventAutosaveCompleted : public CgsGui::GuiEvent<357>

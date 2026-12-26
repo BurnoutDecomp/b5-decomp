@@ -446,10 +446,10 @@ namespace BrnGui
                 // five orders measure 72.7 .. 95.3), the same one GuiCache::UpdateTrackerInfo takes.
                 lSetTrackerEvent.mTrackedDataInfo[liIndex].meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
                 lSetTrackerEvent.mTrackedDataInfo[liIndex].mTargetLandmarkIndex =
-                    BrnGameState::LandmarkIndex(lSatNavInfo.GetLandmarkIndexHalf());
+                    lSatNavInfo.mLandmarkIndex;
                 // The WHOLE 16-byte lane, w included, not a three-component narrow -- the console
                 // moves it as one quadword.
-                lSetTrackerEvent.mTrackedDataInfo[liIndex].mv3Position.mV = lSatNavInfo.GetPositionLane().mV;
+                lSetTrackerEvent.mTrackedDataInfo[liIndex].mv3Position = lSatNavInfo.mv3Position;
             }
 
             // Stored AFTER the fill loop on the console.

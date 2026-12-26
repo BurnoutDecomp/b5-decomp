@@ -470,7 +470,7 @@ void OptionsDataProfile::OnlineSaveRoute::SetFromGameParams(
         {
             GuiEventUpdateSatNav::SatNavIconInfo lInfo;
             lpCache->GetLandmarkInfoFromIndex(lrEvent.GetLandmark(liLandmark), &lInfo);
-            laLandmarkIds[liLandmark] = lInfo.GetCgsId();
+            laLandmarkIds[liLandmark] = lInfo.mCgsId;
         }
         const s32 liNumLandmarks = lrEvent.GetNumLandmarks();
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
@@ -504,7 +504,7 @@ void OptionsDataProfile::OnlineSaveRoute::SetToGameParams(
         {
             GuiEventUpdateSatNav::SatNavIconInfo lInfo;
             lpCache->GetLandmarkInfoFromID(lrEvent.GetLandmark(liLandmark), &lInfo);
-            laLandmarks[liLandmark] = BrnGameState::LandmarkIndex(lInfo.GetLandmarkIndexHalf());
+            laLandmarks[liLandmark] = lInfo.mLandmarkIndex;
         }
         const s32 liNumLandmarks = lrEvent.GetNumLandmarks();
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =

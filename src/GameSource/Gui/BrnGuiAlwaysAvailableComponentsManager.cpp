@@ -170,14 +170,48 @@ namespace BrnGui
         mbFlaptPrepared = true;
     }
 
+    // The five helpers below have no copy of their own in ARTIST: Update 0x82509338 expands every call.
+    void AlwaysAvailableComponentsManager::DisplayEATraxChange(const char* lpArtistName, const char* lpTrackName,
+                                                               const char* lpAlbumName, bool lbLocalisedText)
+    {
+        if (mbContainerMovieClipPlaying)
+        {
+            mEATraxInGameComponent.DisplayNewTrackNotification(lpArtistName, lpTrackName, lpAlbumName, lbLocalisedText);
+        }
+    }
+
+    void AlwaysAvailableComponentsManager::DisplayOnlineNotification(const char* lpcPlayerName,
+        OnlineInviteMessageComponent::EOnlineNotificationChyronType leChyronType)
+    {
+        if (mbContainerMovieClipPlaying)
+        {
+            mOnlineNotificationMessageComponent.ShowMessage(lpcPlayerName, leChyronType);
+        }
+    }
+
+    void AlwaysAvailableComponentsManager::DisplayOnlineNotification(s32 liNumberOnline,
+        OnlineInviteMessageComponent::EOnlineNotificationChyronType leChyronType)
+    {
+        if (mbContainerMovieClipPlaying)
+        {
+            mOnlineNotificationMessageComponent.ShowMessage(liNumberOnline, leChyronType);
+        }
+    }
+
+    void AlwaysAvailableComponentsManager::DisplaySaveIcon()
+    {
+        mSaveIconComponent.ShowSaveIcon();
+    }
+
+    void AlwaysAvailableComponentsManager::HideSaveIcon()
+    {
+        mSaveIconComponent.HideSaveIcon();
+    }
+
     // @0x824F3920 -- latch the input GUI event queue the manager pumps each frame in Update.
     void AlwaysAvailableComponentsManager::SetInEventQueue(::InputBuffer::GuiEventQueue* lpInGuiEventQueue)
     {
         mpInGuiEventQueue = lpInGuiEventQueue;
-    }
-
-    namespace
-    {
     }
 
     // @0x82509338 -- per-frame event pump for the always-available overlays. DWARF cpp:364 lpEvent /
@@ -219,27 +253,23 @@ namespace BrnGui
                 switch (lpBuddyNotificationEvent->meBuddyNotification)
                 {
                 case 2:
-                    if (mbContainerMovieClipPlaying)
-                        mOnlineNotificationMessageComponent.ShowMessage(
+                    DisplayOnlineNotification(
                             lpBuddyNotificationEvent->miNumBuddies,
                             OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_NUM_BUDDIES_ONLINE);
                     break;
                 case 1:
-                    if (mbContainerMovieClipPlaying)
-                        mOnlineNotificationMessageComponent.ShowMessage(
+                    DisplayOnlineNotification(
                             lpBuddyNotificationEvent->mBuddyName.GetPlayerName(),
                             OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_BUDDY_ONLINE);
                     break;
                 case 0:
-                    if (mbContainerMovieClipPlaying)
-                        mOnlineNotificationMessageComponent.ShowMessage(
+                    DisplayOnlineNotification(
                             lpBuddyNotificationEvent->mBuddyName.GetPlayerName(),
                             OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_INVITE_RECEIVED);
                     break;
                 default:
                     CGS_FAIL_STREAM_AT("Invalid buddy notification type : " << static_cast<s32>(lpBuddyNotificationEvent->meBuddyNotification) << "\n", CGS_ARTIST_FILE, 426);
-                    if (mbContainerMovieClipPlaying)
-                        mOnlineNotificationMessageComponent.ShowMessage(
+                    DisplayOnlineNotification(
                             "Invalid Buddy Name",
                             OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_INVITE_RECEIVED);
                     break;
@@ -248,24 +278,22 @@ namespace BrnGui
             }
 
             case 175:   // host-start notification
-                if (mbContainerMovieClipPlaying)
-                    mOnlineNotificationMessageComponent.ShowMessage(
-                        gacOnlineInviteArgument820046A7,
+                DisplayOnlineNotification(
+                        "",
                         OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_HOST_START_EVENT);
                 break;
 
             case 43:    // network-connected/news notification
             {
-                CGS_ASSERT_AT(lpEvent != 0, "lpConnectedEvent", CGS_ARTIST_FILE, 447);   // ARTIST 0x825097xx li r5,0x1bf
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 449);      // li r5,0x1c1
                 const CgsGui::GuiEventNetworkConnected* lpConnectedEvent =
-                    reinterpret_cast<const CgsGui::GuiEventNetworkConnected*>(lpEvent);
+                    reinterpret_cast<const CgsGui::GuiEventNetworkConnected*>(lpEvent);   // DWARF cpp:446
+                CGS_ASSERT_AT(lpConnectedEvent != 0, "lpConnectedEvent", CGS_ARTIST_FILE, 447);   // ARTIST li r5,0x1bf
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 449);      // li r5,0x1c1
                 if (lpConnectedEvent->maData[1] != 0 && !mbShowNewsNotification)
                 {
                     mbShowNewsNotification = true;
-                    if (mbContainerMovieClipPlaying)
-                        mOnlineNotificationMessageComponent.ShowMessage(
-                            gacOnlineInviteArgument820046A7,
+                    DisplayOnlineNotification(
+                            "",
                             OnlineInviteMessageComponent::E_ONLINENOTIFICATIONCHYRONTYPE_NEW_NEWS);
                 }
                 break;
@@ -308,18 +336,24 @@ namespace BrnGui
                 break;
 
             case 392:  // showtime banner: show / hide
-                if (*reinterpret_cast<const u8*>(lpEvent) == 1)
+            {
+                const GuiShowtimeTriggered* lShowtimeTriggered = static_cast<const GuiShowtimeTriggered*>(lpEvent);   // DWARF cpp:590
+                if (lShowtimeTriggered->mbShowtimeEntered == true)
                     mShowtimeMessageComponent.Show();
                 else
                     mShowtimeMessageComponent.Hide(true);
                 break;
+            }
 
             case 355:  // autosave icon: show (payload==1) / hide the top-left save spinner
-                if (*reinterpret_cast<const u8*>(lpEvent) == 1)
-                    mSaveIconComponent.ShowSaveIcon();
+            {
+                const GuiAutosaveShowIcon* lpAutosaveShowIconEvent = static_cast<const GuiAutosaveShowIcon*>(lpEvent);   // DWARF cpp:537
+                if (lpAutosaveShowIconEvent->mbShowIcon == true)
+                    DisplaySaveIcon();
                 else
-                    mSaveIconComponent.HideSaveIcon();
+                    HideSaveIcon();
                 break;
+            }
 
             case 191:  // showtime hide (immediate) when the payload flag is clear
             {
@@ -355,13 +389,10 @@ namespace BrnGui
             {
                 const GuiEATraxNewTrackEvent* lpTraxEvent =
                     reinterpret_cast<const GuiEATraxNewTrackEvent*>(lpEvent);
-                const BrnSound::Module::Io::EaTraxHelper lHelper;   // stateless (static key)
-                const char* lpcAlbum  = lHelper.GetAlbumName(lpTraxEvent->miSongIndex);
-                const char* lpcSong   = lHelper.GetSongName(lpTraxEvent->miSongIndex);
-                const char* lpcArtist = lHelper.GetArtistName(lpTraxEvent->miSongIndex);
-                if (mbContainerMovieClipPlaying)
-                    mEATraxInGameComponent.DisplayNewTrackNotification(
-                        lpcArtist, lpcSong, lpcAlbum, false);
+                BrnSound::Module::Io::EaTraxHelper lHelper;   // DWARF cpp:475
+                DisplayEATraxChange(
+                        lHelper.GetArtistName(lpTraxEvent->miSongIndex), lHelper.GetSongName(lpTraxEvent->miSongIndex),
+                        lHelper.GetAlbumName(lpTraxEvent->miSongIndex), false);
 
                 // 82509958..82509960 -- an AUDITION stops here; only a real track change
                 // persists to the profile.
@@ -386,9 +417,11 @@ namespace BrnGui
             }
 
             case 586:  // new achievement unlocked
-                mAchievementPopupComponent.DisplayNewAchievementNotification(
-                    reinterpret_cast<const AchievementPopupComponent::AchievementsBitArray*>(lpEvent));
+            {
+                const GuiAchievementsEarned* lpAchievementsEarnedEvent = static_cast<const GuiAchievementsEarned*>(lpEvent);   // DWARF cpp:625
+                mAchievementPopupComponent.DisplayNewAchievementNotification(&lpAchievementsEarnedEvent->mAchievementsEarned);
                 break;
+            }
 
             case 9:    // fall-through hide: only once fully prepared
             case 516:
@@ -401,8 +434,7 @@ namespace BrnGui
                 const GuiClassicalChyronEvent* lpClassicalChyronEvent = reinterpret_cast<const GuiClassicalChyronEvent*>(lpEvent);   // DWARF :499; the queue record IS the 503 payload (ARTIST 0x82509A20 addi r29,r25,4)
                 CgsCore::StrCpy(macComposerTextId, 48, lpClassicalChyronEvent->macComposerTextId);   // DWARF cpp:499 StrCpy x2
                 CgsCore::StrCpy(macWorkTextId, 48, lpClassicalChyronEvent->macWorkTextId);
-                if (mbContainerMovieClipPlaying)
-                    mEATraxInGameComponent.DisplayNewTrackNotification(macComposerTextId, macWorkTextId,
+                DisplayEATraxChange(macComposerTextId, macWorkTextId,
                         "BLANK_TEMP_STRING", true);   // ARTIST 0x82509CD0 reloads the literal at 0x820756D0 (not the empty 0x820046A7)
                 CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 517);   // ARTIST li r5,0x205
                 mpGuiCache->GetMenuOptionsData()->SetLastPlayedPictureParadiseMusicIndex(lpClassicalChyronEvent->miPieceIndex);

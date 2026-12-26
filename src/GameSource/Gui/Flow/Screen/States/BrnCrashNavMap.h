@@ -128,6 +128,8 @@ namespace BrnGui
         }
     };
 
+    class GuiEventRoadRuleData;   // UpdateRoadRule's parameter (BrnGuiEventRoadRuleData.h)
+
     // DWARF BrnCrashNavMap.h:102 -- struct tag per the DWARF (public inheritance).
     struct CrashNavMap : public CgsGui::State
     {
@@ -237,7 +239,7 @@ namespace BrnGui
         void SetMapPanelState(MapState leMapState);
 
         void SetFilterFromPanel();                                // @0x824CC0E0 (DWARF cpp:1574)
-        void UpdateRoadRule(const CgsModule::Event* lpEvent);
+        void UpdateRoadRule(const GuiEventRoadRuleData* lpRoadRule);
         void UpdateEvent();                                       // @0x824CC3F8
         void UpdateDrivethru();                                   // @0x824B7158
         void UpdateRival();

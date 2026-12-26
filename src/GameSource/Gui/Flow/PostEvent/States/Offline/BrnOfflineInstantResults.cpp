@@ -1041,7 +1041,7 @@ namespace BrnGui
                                                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
                                                1, lpcParameterText, &leParamType);
 
-            if (liFinishPositionIndex == 0)
+            if (0 == liFinishPositionIndex)
                 meWinState = E_RESULTS_WIN_WITH_TARGETS;
             else
                 meWinState = E_RESULTS_LOSS_WITH_TARGETS;
@@ -1071,7 +1071,7 @@ namespace BrnGui
             mTargetResultText.SetLocalisedText("POSTRACE_FINISH_TARGET_SCORE_TDS",
                 CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lpcParameterText, &leParamType);
 
-            if (liFinishPositionIndex == 0)
+            if (0 == liFinishPositionIndex)
                 meWinState = E_RESULTS_WIN_WITH_TARGETS;
             else
                 meWinState = E_RESULTS_LOSS_WITH_TARGETS;
@@ -1095,7 +1095,7 @@ namespace BrnGui
                 char* lpcParameterText[1];                                          // DWARF cpp:1532
                 CgsLanguage::LanguageManager::ParameterFormatType leParamType;     // DWARF cpp:1534
 
-                CgsCore::SPrintf(lacResultText, 1023, "LM_%llu", lLandmarkInfo.GetCgsId());
+                CgsCore::SPrintf(lacResultText, 1023, "LM_%llu", lLandmarkInfo.mCgsId);
                 lacResultText[1023] = 0;
                 lpcParameterText[0] = lacResultText;
                 leParamType = CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP;

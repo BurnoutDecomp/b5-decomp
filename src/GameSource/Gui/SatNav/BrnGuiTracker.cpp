@@ -480,7 +480,7 @@ namespace BrnGui
                 lpOutCalculateRouteEvent->mePointTypes[liNodeIndex] =
                     CalculateRoute::E_ROUTE_END_POINT_TYPE_LANDMARK;
                 lpOutCalculateRouteEvent->muJunctionIDs[liNodeIndex] = 0;
-                lpOutCalculateRouteEvent->maLandmarkIDs[liNodeIndex] = lLandmarkInfo.GetCgsId();
+                lpOutCalculateRouteEvent->maLandmarkIDs[liNodeIndex] = lLandmarkInfo.mCgsId;
                 break;
             }
 

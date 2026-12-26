@@ -216,12 +216,12 @@ namespace BrnGui
         const u32 KU_MAIN_ALLOCATION_SIZE = 0x1000000;   // DWARF cpp:508; ARTIST 0x82507E48
 
         mCarPoolResource.ConvertToRWResource(mResourceAllocatorResource);
+        mResourceAllocatorResource.GetMemoryResource() =
+            static_cast<u8*>(mCarPoolResource.m_baseResources[1]) + KU_MAIN_ALLOCATION_SIZE;
         mDescriptor.GetBaseResourceDescriptor(0).SetSize(KU_MAIN_ALLOCATION_SIZE);
         mDescriptor.GetBaseResourceDescriptor(0).SetAlignment(128);
         mDescriptor.GetBaseResourceDescriptor(2).SetSize(mCarPoolResourceDescriptor.m_baseResourceDescriptors[1].m_size);
         mDescriptor.GetBaseResourceDescriptor(2).SetAlignment(128);
-        mResourceAllocatorResource.GetMemoryResource() =
-            static_cast<u8*>(mCarPoolResource.m_baseResources[1]) + KU_MAIN_ALLOCATION_SIZE;
     }
 
     void MovieManager::DestroyMemoryResourceAndDescriptor()

@@ -789,6 +789,7 @@ namespace BrnGui
 
                 CgsID liVehicleId = lpaCars[liVechileListIndex];
                 maCarouselOverviewSelectable[liCarouselIndex].SetCarID(liVehicleId);
+                maCarouselOverviewSelectable[liCarouselIndex].SetDirty();
 
                 if (maSelectedCarsDrivenState.IsBitSet(liVechileListIndex))
                 {

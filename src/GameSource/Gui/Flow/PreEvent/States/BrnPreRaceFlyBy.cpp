@@ -1238,7 +1238,7 @@ void PreRaceFlyByState::SetEventIconResource()
             BrnGameState::LandmarkIndex lEndIndex = mpGuiCache->GetEventDestinationLandmarkIndex();   // DWARF cpp:1703
             mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lDestinationIconInfo);
 
-            switch (lDestinationIconInfo.GetCgsId())
+            switch (lDestinationIconInfo.mCgsId)
             {
                 case 0x880EA: mLargeIconResource.muId = 106; break;  // gGuiResourceIdentifier[106] == "DestNW"
                 case 0x880E6: mLargeIconResource.muId = 107; break;  // "DestW"
@@ -1251,7 +1251,7 @@ void PreRaceFlyByState::SetEventIconResource()
                 default:
                     // cpp:1723, streamed (ARTIST 0x824BB844: StrStream, text, the id, "\n").
                     // Non-fatal: the console falls through to the north icon.
-                    CGS_FAIL_STREAM_AT("Invalid destination ID (skippable) - " << lDestinationIconInfo.GetCgsId() << "\n", CGS_ARTIST_FILE, 1723);
+                    CGS_FAIL_STREAM_AT("Invalid destination ID (skippable) - " << lDestinationIconInfo.mCgsId << "\n", CGS_ARTIST_FILE, 1723);
                     mLargeIconResource.muId = 105;                   // "DestN"
                     break;
             }
@@ -1572,7 +1572,7 @@ namespace BrnGui
 
         // The icon record's leading 16-byte lane is the landmark's world position -- the
         // `lvx128 v13, r0, <info>` at 0x824B4FC0.
-        lv3EndPosition = Vector3(lEndIconInfo.GetPositionLane().GetVector());
+        lv3EndPosition = lEndIconInfo.mv3Position;
         lv3EventDir = lv3EndPosition - lv3StartPosition;   // vsubfp128 0x824B4FC8
 
         // The wind-axis AngleBetweenVectors (rw vector3_operation_inline.h:444), inlined: both inputs normalised
@@ -1679,7 +1679,7 @@ namespace BrnGui
             GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
             mpGuiCache->GetLandmarkInfoFromID(
                 lpRaceEventData->GetCheckpointData(liLandmarkIndex)->GetLandmarkId(), &lLandmarkInfo);
-            lv2Pos1 = MapTransform::Flatten(Vector3(lLandmarkInfo.GetPositionLane().GetVector()));
+            lv2Pos1 = MapTransform::Flatten(lLandmarkInfo.mv3Position);
             lBBPos1 = rw::math::vpu::Min(lBBPos1, lv2Pos1);
             lBBPos2 = rw::math::vpu::Max(lBBPos2, lv2Pos1);
         }
@@ -1802,7 +1802,7 @@ void PreRaceFlyByState::SetBurningRouteDescription()
     mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lDestinationIconInfo);
 
     char lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN];
-    CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lDestinationIconInfo.GetCgsId());
+    CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lDestinationIconInfo.mCgsId);
     lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
     maEventDescriptionText[1].SetLocalisedText("PRE_BURNINGROUTE_PART2", LM::E_FORMAT_ID_LOOKUP, 1,
                                                lacDescriptionString, LM::E_FORMAT_ID_LOOKUP);
@@ -1873,7 +1873,7 @@ void PreRaceFlyByState::SetBurningRouteDescription()
     GuiEventAudioEventIntros lGuiEventAudioEventIntrosMessage;
     lGuiEventAudioEventIntrosMessage.meCompassDirection        = leEventDirection;
     lGuiEventAudioEventIntrosMessage.meGameMode         = GSM::E_MODE_BURNING_ROUTE;
-    lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = lDestinationIconInfo.GetCgsId();
+    lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = lDestinationIconInfo.mCgsId;
     lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProgressionProfile()->GetCurrentProgressionRank());
     lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProgressionProfile()->GetNumWinsForGameMode(GSM::E_MODE_BURNING_ROUTE)
                                     + mpGuiCache->GetProgressionProfile()->GetNumLossesForGameMode(GSM::E_MODE_BURNING_ROUTE);
@@ -1915,7 +1915,7 @@ void PreRaceFlyByState::SetMarkedManDescription()
     mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lDestinationIconInfo);
 
     char lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN];
-    CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lDestinationIconInfo.GetCgsId());
+    CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lDestinationIconInfo.mCgsId);
     lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
     maEventDescriptionText[1].SetLocalisedText("PRE_SURVIVAL_PART2", LM::E_FORMAT_ID_LOOKUP, 1,
                                                lacDescriptionString, LM::E_FORMAT_ID_LOOKUP);
@@ -1937,7 +1937,7 @@ void PreRaceFlyByState::SetMarkedManDescription()
     GuiEventAudioEventIntros lGuiEventAudioEventIntrosMessage;
     lGuiEventAudioEventIntrosMessage.meCompassDirection        = leEventDirection;
     lGuiEventAudioEventIntrosMessage.meGameMode         = GSM::E_MODE_MARKED_MAN;
-    lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = lDestinationIconInfo.GetCgsId();
+    lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = lDestinationIconInfo.mCgsId;
     lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProgressionProfile()->GetCurrentProgressionRank());
     lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProgressionProfile()->GetNumWinsForGameMode(GSM::E_MODE_MARKED_MAN)
                                     + mpGuiCache->GetProgressionProfile()->GetNumLossesForGameMode(GSM::E_MODE_MARKED_MAN);
@@ -1979,7 +1979,7 @@ void PreRaceFlyByState::SetRaceDescription()
     mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lDestinationIconInfo);
 
     char lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN];
-    CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lDestinationIconInfo.GetCgsId());
+    CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lDestinationIconInfo.mCgsId);
     lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
     maEventDescriptionText[1].SetLocalisedText("PRE_RACE_PART2", LM::E_FORMAT_ID_LOOKUP, 1,
                                                lacDescriptionString, LM::E_FORMAT_ID_LOOKUP);
@@ -1992,7 +1992,7 @@ void PreRaceFlyByState::SetRaceDescription()
     GuiEventAudioEventIntros lGuiEventAudioEventIntrosMessage;
     lGuiEventAudioEventIntrosMessage.meCompassDirection        = leEventDirection;
     lGuiEventAudioEventIntrosMessage.meGameMode         = GSM::E_MODE_OFFLINE_RACE;
-    lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = lDestinationIconInfo.GetCgsId();
+    lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = lDestinationIconInfo.mCgsId;
     lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProgressionProfile()->GetCurrentProgressionRank());
     lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProgressionProfile()->GetNumWinsForGameMode(GSM::E_MODE_OFFLINE_RACE)
                                     + mpGuiCache->GetProgressionProfile()->GetNumLossesForGameMode(GSM::E_MODE_OFFLINE_RACE);

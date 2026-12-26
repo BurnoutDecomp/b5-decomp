@@ -351,15 +351,15 @@ void BurnoutSkillsManager::SetSkillsData(EActiveRaceCarIndex leActiveRaceCar,
         // (0x82511A34..0x82511A7C); every other skill is highest-wins (0x825119F8..0x82511A30).
         if (leSkillIter != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_ROAD_RULE_CRASH)
         {
-            if ((leSkillIter != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12
-                 && lfNewRecord > 0.0f
-                 && (maeCurrentRecordHolder[leSkillIter] == E_ACTIVE_RACE_CAR_INDEX_INVALID
-                     || maSkillzData[maeCurrentRecordHolder[leSkillIter]].GetBurnoutSkill(leSkillIter) < lfNewRecord))
-                || (leSkillIter == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12
-                    && lfNewRecord > 0.0f
-                    && (maeCurrentRecordHolder[leSkillIter] == E_ACTIVE_RACE_CAR_INDEX_INVALID
-                        || maSkillzData[maeCurrentRecordHolder[leSkillIter]].GetBurnoutSkill(leSkillIter) == 0.0f
-                        || maSkillzData[maeCurrentRecordHolder[leSkillIter]].GetBurnoutSkill(leSkillIter) > lfNewRecord)))
+            // The first branch's failing record test leaves at once (0x82511A2C bge), it does not reach the test for skill 12.
+            if ((leSkillIter != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12 && lfNewRecord > 0.0f)
+                    ? (maeCurrentRecordHolder[leSkillIter] == E_ACTIVE_RACE_CAR_INDEX_INVALID
+                       || maSkillzData[maeCurrentRecordHolder[leSkillIter]].GetBurnoutSkill(leSkillIter) < lfNewRecord)
+                    : (leSkillIter == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12
+                       && lfNewRecord > 0.0f
+                       && (maeCurrentRecordHolder[leSkillIter] == E_ACTIVE_RACE_CAR_INDEX_INVALID
+                           || maSkillzData[maeCurrentRecordHolder[leSkillIter]].GetBurnoutSkill(leSkillIter) == 0.0f
+                           || maSkillzData[maeCurrentRecordHolder[leSkillIter]].GetBurnoutSkill(leSkillIter) > lfNewRecord)))
             {
                 // The local player just set this record -> flash the "you beat it" panel.
                 if (leActiveRaceCar == leLocalPlayerARCIndex)

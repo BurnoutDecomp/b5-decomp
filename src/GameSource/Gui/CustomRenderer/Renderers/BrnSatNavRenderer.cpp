@@ -716,10 +716,10 @@ void SatNavRenderer::GetIconInformation(u32 luIconIndex, IconRendererSatNavIconI
         GuiEventUpdateSatNav::SatNavIconInfo lSatNavIconInfo;
         mpGuiCache->GetOnlineLandmarkInfoAtPositionInList(static_cast<s32>(luIconIndex), &lSatNavIconInfo);
 
-        lpSatNavIconInfo->miEventId = lSatNavIconInfo.GetLandmarkIndexHalf();   // sign-extended @0x20
+        lpSatNavIconInfo->miEventId = lSatNavIconInfo.mLandmarkIndex;   // sign-extended @0x20
         lpSatNavIconInfo->meSatNavIconType = E_SATNAVICON_EVENT_NOTATTEMPTED;
         lpSatNavIconInfo->muEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;
-        lpSatNavIconInfo->mv3Position.SetVector(lSatNavIconInfo.GetPositionLane().GetVector());
+        lpSatNavIconInfo->mv3Position.SetVector(lSatNavIconInfo.mv3Position.GetVector());
         break;
     }
 

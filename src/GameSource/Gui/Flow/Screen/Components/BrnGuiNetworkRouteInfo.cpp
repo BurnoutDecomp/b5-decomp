@@ -584,15 +584,15 @@ namespace BrnGui
             mpGuiCache->GetLandmarkInfoFromIndex(mEvent.GetLandmark(0), &lLandmarkInfo);
 
             lv2Max = MapTransform::Flatten(lpEventStart->GetPosition());
-            lv2Min = rw::math::vpu::Min(lv2Max, MapTransform::Flatten(Vector3(lLandmarkInfo.GetPositionLane().GetVector())));
-            lv2Max = rw::math::vpu::Max(lv2Max, MapTransform::Flatten(Vector3(lLandmarkInfo.GetPositionLane().GetVector())));
+            lv2Min = rw::math::vpu::Min(lv2Max, MapTransform::Flatten(lLandmarkInfo.mv3Position));
+            lv2Max = rw::math::vpu::Max(lv2Max, MapTransform::Flatten(lLandmarkInfo.mv3Position));
 
             for (s32 liLandmarkIndex = 1; liLandmarkIndex < mEvent.GetNumLandmarks(); ++liLandmarkIndex)
             {
                 mpGuiCache->GetLandmarkInfoFromIndex(mEvent.GetLandmark(liLandmarkIndex), &lLandmarkInfo);
 
-                lv2Min = rw::math::vpu::Min(lv2Min, MapTransform::Flatten(Vector3(lLandmarkInfo.GetPositionLane().GetVector())));
-                lv2Max = rw::math::vpu::Max(lv2Max, MapTransform::Flatten(Vector3(lLandmarkInfo.GetPositionLane().GetVector())));
+                lv2Min = rw::math::vpu::Min(lv2Min, MapTransform::Flatten(lLandmarkInfo.mv3Position));
+                lv2Max = rw::math::vpu::Max(lv2Max, MapTransform::Flatten(lLandmarkInfo.mv3Position));
             }
         }
         else

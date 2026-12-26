@@ -1751,7 +1751,7 @@ void EventInfoComponent::UpdateDestinationText(GuiCache* lpCache)
         lpCache->GetLandmarkInfoFromIndex(mCurrentLandmark, &lLandmarkInfo);
         const s32 KI_MAX_DEST_STRING_LENGTH = 32;
         char lacDestinationString[KI_MAX_DEST_STRING_LENGTH];
-        CgsCore::SnPrintf(lacDestinationString, KI_MAX_DEST_STRING_LENGTH, "LM_%llu", lLandmarkInfo.GetCgsId());
+        CgsCore::SnPrintf(lacDestinationString, KI_MAX_DEST_STRING_LENGTH, "LM_%llu", lLandmarkInfo.mCgsId);
         maTextField[0].SetLocalisedText(lacDestinationString, KI_FORMAT_TEXT_DATABASE_LOOKUP);
     }
 }

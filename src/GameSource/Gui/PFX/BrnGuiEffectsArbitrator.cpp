@@ -785,8 +785,9 @@ namespace BrnGui
                 if (meHookState == E_CROSSFADE && mpOutgoing->HasActive3DTint())
                 {
                     lbUsed3DTint1 = true;
+                    // ARTIST multiplies twice, for the local (f22) and for the frame (f12): 0x82503668, 0x82503670.
                     lfFrame1Tint3DWeight = (mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpCurrent->Get3DTint().GetWeight();
-                    lpEffectsFrame1->SetTintData(mpCurrent->Get3DTint().GetData(), lfFrame1Tint3DWeight);
+                    lpEffectsFrame1->SetTintData(mpCurrent->Get3DTint().GetData(), (mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpCurrent->Get3DTint().GetWeight());
                     lpEffectsFrame2->SetTintData(mpOutgoing->Get3DTint().GetData(),
                         (1.0f - mfCrossFadeTimeExpired / mfCrossFadeTimeToEnd) * mpOutgoing->Get3DTint().GetWeight());
                     lbUsed3DTint2 = true;
@@ -795,7 +796,7 @@ namespace BrnGui
                 {
                     lbUsed3DTint1 = true;
                     lfFrame1Tint3DWeight = mpCurrent->Get3DTint().GetWeight();
-                    lpEffectsFrame1->SetTintData(mpCurrent->Get3DTint().GetData(), lfFrame1Tint3DWeight);
+                    lpEffectsFrame1->SetTintData(mpCurrent->Get3DTint().GetData(), mpCurrent->Get3DTint().GetWeight());
                 }
             }
         }
@@ -822,12 +823,13 @@ namespace BrnGui
         {
             if (meBackgroundHookState == E_BACKGROUND_CROSSFADING && mpBackgroundOutgoing->HasActiveBloom())
             {
-                lFinalBloomData.Construct();
-                lFinalBloomData.Add(&mpBackgroundCurrent->GetBloom().GetData(),
+                PfxContainer<BrnEffects::BloomData> lBloom;   // DWARF cpp:1034
+                lBloom.Construct();
+                lBloom.Add(&mpBackgroundCurrent->GetBloom().GetData(),
                     (mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundCurrent->GetBloom().GetWeight());
-                lFinalBloomData.Add(&mpBackgroundOutgoing->GetBloom().GetData(),
+                lBloom.Add(&mpBackgroundOutgoing->GetBloom().GetData(),
                     (1.0f - mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundOutgoing->GetBloom().GetWeight());
-                lpEffectsFrame2->SetBloomData(lFinalBloomData.GetData(), (1.0f - lfFrame1BloomWeight) * lFinalBloomData.GetWeight());
+                lpEffectsFrame2->SetBloomData(lBloom.GetData(), (1.0f - lfFrame1BloomWeight) * lBloom.GetWeight());
             }
             else
             {
@@ -850,12 +852,13 @@ namespace BrnGui
         {
             if (meBackgroundHookState == E_BACKGROUND_CROSSFADING && mpBackgroundOutgoing->HasActiveVignette())
             {
-                lFinalVignetteData.Construct();
-                lFinalVignetteData.Add(&mpBackgroundCurrent->GetVignette().GetData(),
+                PfxContainer<BrnEffects::VignetteData> lVignette;   // DWARF cpp:1062
+                lVignette.Construct();
+                lVignette.Add(&mpBackgroundCurrent->GetVignette().GetData(),
                     (mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundCurrent->GetVignette().GetWeight());
-                lFinalVignetteData.Add(&mpBackgroundOutgoing->GetVignette().GetData(),
+                lVignette.Add(&mpBackgroundOutgoing->GetVignette().GetData(),
                     (1.0f - mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundOutgoing->GetVignette().GetWeight());
-                lpEffectsFrame2->SetVignetteData(lFinalVignetteData.GetData(), (1.0f - lfFrame1VignetteWeight) * lFinalVignetteData.GetWeight());
+                lpEffectsFrame2->SetVignetteData(lVignette.GetData(), (1.0f - lfFrame1VignetteWeight) * lVignette.GetWeight());
             }
             else
             {
@@ -878,12 +881,13 @@ namespace BrnGui
         {
             if (meBackgroundHookState == E_BACKGROUND_CROSSFADING && mpBackgroundOutgoing->HasActiveBlur())
             {
-                lFinalBlurData.Construct();
-                lFinalBlurData.Add(&mpBackgroundCurrent->GetBlur().GetData(),
+                PfxContainer<BrnEffects::BlurData> lBlur;   // DWARF cpp:1090
+                lBlur.Construct();
+                lBlur.Add(&mpBackgroundCurrent->GetBlur().GetData(),
                     (mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundCurrent->GetBlur().GetWeight());
-                lFinalBlurData.Add(&mpBackgroundOutgoing->GetBlur().GetData(),
+                lBlur.Add(&mpBackgroundOutgoing->GetBlur().GetData(),
                     (1.0f - mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundOutgoing->GetBlur().GetWeight());
-                lpEffectsFrame2->SetBlurData(lFinalBlurData.GetData(), (1.0f - lfFrame1BlurWeight) * lFinalBlurData.GetWeight());
+                lpEffectsFrame2->SetBlurData(lBlur.GetData(), (1.0f - lfFrame1BlurWeight) * lBlur.GetWeight());
             }
             else
             {
@@ -906,12 +910,13 @@ namespace BrnGui
         {
             if (meBackgroundHookState == E_BACKGROUND_CROSSFADING && mpBackgroundOutgoing->HasActiveDepthOfField())
             {
-                lFinalDepthOfFieldData.Construct();
-                lFinalDepthOfFieldData.Add(&mpBackgroundCurrent->GetDepthOfField().GetData(),
+                PfxContainer<BrnEffects::DepthOfFieldData> lDepthOfField;   // DWARF cpp:1118
+                lDepthOfField.Construct();
+                lDepthOfField.Add(&mpBackgroundCurrent->GetDepthOfField().GetData(),
                     (mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundCurrent->GetDepthOfField().GetWeight());
-                lFinalDepthOfFieldData.Add(&mpBackgroundOutgoing->GetDepthOfField().GetData(),
+                lDepthOfField.Add(&mpBackgroundOutgoing->GetDepthOfField().GetData(),
                     (1.0f - mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundOutgoing->GetDepthOfField().GetWeight());
-                lpEffectsFrame2->SetDepthOfFieldData(lFinalDepthOfFieldData.GetData(), (1.0f - lfFrame1DepthOfFieldWeight) * lFinalDepthOfFieldData.GetWeight());
+                lpEffectsFrame2->SetDepthOfFieldData(lDepthOfField.GetData(), (1.0f - lfFrame1DepthOfFieldWeight) * lDepthOfField.GetWeight());
             }
             else
             {
@@ -936,12 +941,13 @@ namespace BrnGui
         {
             if (meBackgroundHookState == E_BACKGROUND_CROSSFADING && mpBackgroundOutgoing->HasActive2DTint())
             {
-                lFinal2DTintData.Construct();
-                lFinal2DTintData.Add(&mpBackgroundCurrent->Get2DTint().GetData(),
+                PfxContainer<BrnEffects::TintData2d> l2DTint;   // DWARF cpp:1148
+                l2DTint.Construct();
+                l2DTint.Add(&mpBackgroundCurrent->Get2DTint().GetData(),
                     (mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundCurrent->Get2DTint().GetWeight());
-                lFinal2DTintData.Add(&mpBackgroundOutgoing->Get2DTint().GetData(),
+                l2DTint.Add(&mpBackgroundOutgoing->Get2DTint().GetData(),
                     (1.0f - mfBackgroundFadeTimeExpired / mfBackgroundFadeTimeToEnd) * mpBackgroundOutgoing->Get2DTint().GetWeight());
-                lpEffectsFrame2->SetTintData2d(lFinal2DTintData.GetData(), (1.0f - lfFrame1Tint2DWeight) * lFinal2DTintData.GetWeight());
+                lpEffectsFrame2->SetTintData2d(l2DTint.GetData(), (1.0f - lfFrame1Tint2DWeight) * l2DTint.GetWeight());
             }
             else
             {

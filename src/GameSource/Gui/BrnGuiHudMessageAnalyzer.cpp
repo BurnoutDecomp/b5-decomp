@@ -3449,7 +3449,7 @@ void HudMessageAnalyzer::TriggerDeveloperChallengeMessageDEBUG()
     // is deliberately NOT reproduced here. Update only reaches this function after
     // Handle @0x824F9D48 parked a non-zero set.
     // MEASURED @0x82520664: SPrintf's length argument is 10, on a 16-byte stack slot.
-    char lacIndexText[16];
+    char lacIndexText[10];
     CgsCore::SPrintf(lacIndexText, 10, "%d", mCompletedDeveloperChallenges.Begin().GetIndex());
 
     // Both AddParam calls are the STRING (type 1) overload; the MIDDLE argument is the

@@ -261,7 +261,7 @@ namespace BrnGui
             lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lDestinationIconInfo);
 
             CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "LM_LOWER_%llu",
-                             lDestinationIconInfo.GetCgsId());
+                             lDestinationIconInfo.mCgsId);
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(lacScratch, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
@@ -282,7 +282,7 @@ namespace BrnGui
             lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lDestinationIconInfo);
 
             CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "LM_LOWER_%llu",
-                             lDestinationIconInfo.GetCgsId());
+                             lDestinationIconInfo.mCgsId);
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(lacScratch, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
@@ -351,7 +351,7 @@ namespace BrnGui
             lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lDestinationIconInfo);
 
             CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "LM_LOWER_%llu",
-                             lDestinationIconInfo.GetCgsId());
+                             lDestinationIconInfo.mCgsId);
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(lacScratch, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 

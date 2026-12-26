@@ -197,8 +197,8 @@ void BrnGameModule::BridgeWorldVehicleDataToGui(
             Vector3 lFlatPlayerAt;
 
             lpIcon->SetIconType(GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_RIVAL);
-            lpIcon->SetPositionLane(lpGlobalRaceCarOutput->GetRaceCarPosition(leGlobalRaceCarIndex));
-            lpIcon->SetSpeedMph(lpGlobalRaceCarOutput->GetRaceCarSpeed(leGlobalRaceCarIndex) * CgsCore::KF_MPS_TO_MPH);
+            lpIcon->mv3Position = lpGlobalRaceCarOutput->GetRaceCarPosition(leGlobalRaceCarIndex);
+            lpIcon->mfSpeedMph = lpGlobalRaceCarOutput->GetRaceCarSpeed(leGlobalRaceCarIndex) * CgsCore::KF_MPS_TO_MPH;
             lpIcon->SetCounty(lpGlobalRaceCarOutput->GetWorldRegion(leGlobalRaceCarIndex).GetCounty());
             lpIcon->SetDistrict(lpGlobalRaceCarOutput->GetWorldRegion(leGlobalRaceCarIndex).GetDistrict());
 
@@ -208,14 +208,14 @@ void BrnGameModule::BridgeWorldVehicleDataToGui(
             lFlatPlayerAt = rw::math::vpu::Normalize(lFlatPlayerAt);
             if (rw::math::vpu::IsValid(lFlatPlayerAt))
             {
-                lpIcon->SetRotation(rw::math::vpu::AngleBetweenVectors(rw::math::vpu::GetVector3_ZAxis(), lFlatPlayerAt,
-                                                                       rw::math::vpu::GetVector3_YAxis()));
+                lpIcon->mfRotation = rw::math::vpu::AngleBetweenVectors(rw::math::vpu::GetVector3_ZAxis(), lFlatPlayerAt,
+                                                     rw::math::vpu::GetVector3_YAxis());
             }
             else
             {
-                lpIcon->SetRotation(0.0f);
+                lpIcon->mfRotation = 0.0f;
             }
-            lpIcon->SetHiddenDriveThru(false);
+            lpIcon->mbIsHiddenDriveThru = false;
             lpIcon->SetActiveRaceCarIndex(lpGlobalRaceCarOutput->GetActiveRaceCarIndex(leGlobalRaceCarIndex));
 
             if (lpGlobalRaceCarOutput->IsPlayer(leGlobalRaceCarIndex))
@@ -225,18 +225,18 @@ void BrnGameModule::BridgeWorldVehicleDataToGui(
             else if (lpGlobalRaceCarOutput->IsRivalAI(leGlobalRaceCarIndex))
             {
                 lpIcon->SetIconType(GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_RIVAL);
-                lpIcon->SetCgsId(lpGlobalRaceCarOutput->GetCarModelId(leGlobalRaceCarIndex));
+                lpIcon->mCgsId = lpGlobalRaceCarOutput->GetCarModelId(leGlobalRaceCarIndex);
             }
             else if (lpGlobalRaceCarOutput->IsNetwork(leGlobalRaceCarIndex))
             {
                 lpIcon->SetIconType(GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL);
-                lpIcon->SetCgsId(lpGlobalRaceCarOutput->GetCarModelId(leGlobalRaceCarIndex));
+                lpIcon->mCgsId = lpGlobalRaceCarOutput->GetCarModelId(leGlobalRaceCarIndex);
             }
             else
             {
                 CGS_ASSERT_AT(false, "Unknown car type", CGS_ARTIST_FILE, 466);
             }
-            CGS_ASSERT_AT(!rw::math::vpu::IsNaN(rw::math::vpu::VecFloat(lpIcon->GetRotation())), "!RwMath::IsNaN( lpIcon->mfRotation )",
+            CGS_ASSERT_AT(!rw::math::vpu::IsNaN(rw::math::vpu::VecFloat(lpIcon->mfRotation)), "!RwMath::IsNaN( lpIcon->mfRotation )",
                           CGS_ARTIST_FILE, 469);
 
             ++lUpdateSatNavMessage.miNumIcons;

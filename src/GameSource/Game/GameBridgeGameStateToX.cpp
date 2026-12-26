@@ -1342,7 +1342,7 @@ namespace BrnGame
                         lpSatNavIcon->SetIconType(GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK);
                         break;
                     }
-                    lpSatNavIcon->SetPositionLane(Vector3(lpDriveThruInfo->mfXCoord, 0.0f, lpDriveThruInfo->mfZCoord));
+                    lpSatNavIcon->mv3Position = Vector3(lpDriveThruInfo->mfXCoord, 0.0f, lpDriveThruInfo->mfZCoord);
                     lpSatNavIcon->mCgsId = lpDriveThruInfo->mDriveThruId;
                     lpSatNavIcon->mu8DesignIndex = 0;
                     lpSatNavIcon->mfRotation = 0.0f;

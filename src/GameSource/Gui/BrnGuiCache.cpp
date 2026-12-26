@@ -1378,8 +1378,8 @@ namespace BrnGui
                         if (mGuiPlayerInfo.mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
                             IsActiveRaceCarIndexUsed(mGuiPlayerInfo.mePlayerActiveRaceCarIndex) == true)
                         {
-                            mGuiPlayerInfo.mv3PlayerCarPosition = Vector3(lrIcon.GetPositionLane().mV);   // stvx +19168
-                            mGuiPlayerInfo.mfRotation    = lrIcon.GetRotation();       // +19220 (lfs icon+24)
+                            mGuiPlayerInfo.mv3PlayerCarPosition = lrIcon.mv3Position;   // stvx +19168
+                            mGuiPlayerInfo.mfRotation    = lrIcon.mfRotation;       // +19220 (lfs icon+24)
                             mGuiPlayerInfo.meCurrentCounty = lrIcon.GetCounty();   // +19224
                             mGuiPlayerInfo.meCurrentDistrict = lrIcon.GetDistrict(); // +19228
                         }
@@ -1398,7 +1398,7 @@ namespace BrnGui
                         bool lbIsNew = true;
                         for (s32 liStored = 0; liStored < miNumDriveThroughs; ++liStored)
                         {
-                            if (maDriveThroughInfo[liStored].GetCgsId() == lrIcon.GetCgsId())
+                            if (maDriveThroughInfo[liStored].mCgsId == lrIcon.mCgsId)
                             {
                                 lbIsNew = false;
                                 break;
@@ -1410,9 +1410,9 @@ namespace BrnGui
 
                             for (s32 liEntry = 0; liEntry < MapIconManager::KI_HACKED_DRIVETHROUGH_POSITIONS_COUNT; ++liEntry)
                             {
-                                if (MapIconManager::KA_HACKED_DRIVETHROUGH_IDS[liEntry] == lrIcon.GetCgsId())
+                                if (MapIconManager::KA_HACKED_DRIVETHROUGH_IDS[liEntry] == lrIcon.mCgsId)
                                 {
-                                    maDriveThroughInfo[miNumDriveThroughs].SetPositionLane(MapIconManager::KAV_HACKED_DRIVETHROUGH_POSITIONS[liEntry]);
+                                    maDriveThroughInfo[miNumDriveThroughs].mv3Position = MapIconManager::KAV_HACKED_DRIVETHROUGH_POSITIONS[liEntry];
                                 }
                             }
 
@@ -1437,9 +1437,9 @@ namespace BrnGui
             const GuiEventHideDriveThru* lpHideEvent = reinterpret_cast<const GuiEventHideDriveThru*>(lpEvent);
             for (s32 liDriveThrough = 0; liDriveThrough < miNumDriveThroughs; ++liDriveThrough)
             {
-                if (maDriveThroughInfo[liDriveThrough].GetCgsId() == lpHideEvent->mDriveThruID)
+                if (maDriveThroughInfo[liDriveThrough].mCgsId == lpHideEvent->mDriveThruID)
                 {
-                    maDriveThroughInfo[liDriveThrough].SetHiddenDriveThru(true);
+                    maDriveThroughInfo[liDriveThrough].mbIsHiddenDriveThru = true;
 
                     break;
                 }
@@ -2267,7 +2267,7 @@ namespace BrnGui
             // un-hidden again -- then the sat-nav zoom back to 0.
             for (s32 liDriveThrough = 0; liDriveThrough < miNumDriveThroughs; ++liDriveThrough)
             {
-                maDriveThroughInfo[liDriveThrough].SetHiddenDriveThru(false);
+                maDriveThroughInfo[liDriveThrough].mbIsHiddenDriveThru = false;
             }
             miSatNavZoomLevel = 0;                                                            // stw 0, +0x803C
         }
@@ -3530,19 +3530,18 @@ void GuiCache::GetOnlineLandmarkInfoAtPositionInList(
     CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_FILE, 3589);                         // cpp:3589
 
     const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
-    lpOutIconInfo->SetPositionLane(lv3LandmarkPosition);                // stvx128 -> +0x00
-    lpOutIconInfo->SetCgsId(lpLandmark->GetId());                       // std     -> +0x10
-    lpOutIconInfo->SetRotation(0.0f);                                   // stfs    -> +0x18
-    lpOutIconInfo->SetSpeedMph(0.0f);                                   // stfs    -> +0x1C
+    lpOutIconInfo->mv3Position = lv3LandmarkPosition;                // stvx128 -> +0x00
+    lpOutIconInfo->mCgsId = lpLandmark->GetId();                       // std     -> +0x10
+    lpOutIconInfo->mfRotation = 0.0f;                                   // stfs    -> +0x18
+    lpOutIconInfo->mfSpeedMph = 0.0f;                                   // stfs    -> +0x1C
     lpOutIconInfo->SetDistrict(
         static_cast<BrnWorld::EDistrict>(lpLandmark->GetDistrict()));   // -> +0x25
     lpOutIconInfo->SetCounty(
         BrnWorld::WorldRegion::DistrictToCounty(lpOutIconInfo->GetDistrict()));  // -> +0x24
     lpOutIconInfo->SetIconType(
         GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK);   // -> +0x28
-    lpOutIconInfo->SetLandmarkIndexHalf(
-        static_cast<s16>(lpLandmark->GetRegionIndex()));                // -> +0x20
-    lpOutIconInfo->SetDesignIndex(lpLandmark->GetDesignIndex());        // -> +0x22
+    lpOutIconInfo->mLandmarkIndex = BrnGameState::LandmarkIndex(lpLandmark->GetRegionIndex());                // -> +0x20
+    lpOutIconInfo->mu8DesignIndex = lpLandmark->GetDesignIndex();        // -> +0x22
     lpOutIconInfo->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID); // -> +0x26
 }
 
@@ -3776,19 +3775,18 @@ namespace BrnGui
         // The three `lfs` off the landmark's BoxRegion position + `stw 0` for the w lane,
         // then one `stvx128` -- the whole 16-byte lane in one store.
         const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
-        lpOutIconInfo->SetPositionLane(lv3LandmarkPosition);                // stvx128 -> +0x00
-        lpOutIconInfo->SetCgsId(lpLandmark->GetId());                       // std     -> +0x10
-        lpOutIconInfo->SetRotation(0.0f);                                   // stfs    -> +0x18
-        lpOutIconInfo->SetSpeedMph(0.0f);                                   // stfs    -> +0x1C
+        lpOutIconInfo->mv3Position = lv3LandmarkPosition;                // stvx128 -> +0x00
+        lpOutIconInfo->mCgsId = lpLandmark->GetId();                       // std     -> +0x10
+        lpOutIconInfo->mfRotation = 0.0f;                                   // stfs    -> +0x18
+        lpOutIconInfo->mfSpeedMph = 0.0f;                                   // stfs    -> +0x1C
         lpOutIconInfo->SetDistrict(
             static_cast<BrnWorld::EDistrict>(lpLandmark->GetDistrict()));   // stb     -> +0x25
         lpOutIconInfo->SetCounty(
             BrnWorld::WorldRegion::DistrictToCounty(lpOutIconInfo->GetDistrict()));  // -> +0x24
         lpOutIconInfo->SetIconType(
             GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK);   // stb 4   -> +0x28
-        lpOutIconInfo->SetLandmarkIndexHalf(
-            static_cast<s16>(static_cast<s32>(lLandmarkIndex)));            // sth     -> +0x20
-        lpOutIconInfo->SetDesignIndex(lpLandmark->GetDesignIndex());        // stb     -> +0x22
+        lpOutIconInfo->mLandmarkIndex = lLandmarkIndex;            // sth     -> +0x20
+        lpOutIconInfo->mu8DesignIndex = lpLandmark->GetDesignIndex();        // stb     -> +0x22
         lpOutIconInfo->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID); // stb -1 -> +0x26
     }
 
@@ -3811,19 +3809,18 @@ namespace BrnGui
         CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_FILE, 3657);                         // cpp:3657
 
         const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
-        lpOutIconInfo->SetPositionLane(lv3LandmarkPosition);                // stvx128 -> +0x00
-        lpOutIconInfo->SetCgsId(lpLandmark->GetId());                       // std     -> +0x10
-        lpOutIconInfo->SetRotation(0.0f);                                   // stfs    -> +0x18
-        lpOutIconInfo->SetSpeedMph(0.0f);                                   // stfs    -> +0x1C
+        lpOutIconInfo->mv3Position = lv3LandmarkPosition;                // stvx128 -> +0x00
+        lpOutIconInfo->mCgsId = lpLandmark->GetId();                       // std     -> +0x10
+        lpOutIconInfo->mfRotation = 0.0f;                                   // stfs    -> +0x18
+        lpOutIconInfo->mfSpeedMph = 0.0f;                                   // stfs    -> +0x1C
         lpOutIconInfo->SetDistrict(
             static_cast<BrnWorld::EDistrict>(lpLandmark->GetDistrict()));
         lpOutIconInfo->SetCounty(
             BrnWorld::WorldRegion::DistrictToCounty(lpOutIconInfo->GetDistrict()));
         lpOutIconInfo->SetIconType(
             GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK);
-        lpOutIconInfo->SetLandmarkIndexHalf(
-            static_cast<s16>(lpLandmark->GetRegionIndex()));               // lhz 0x28(lm) -> +0x20
-        lpOutIconInfo->SetDesignIndex(lpLandmark->GetDesignIndex());
+        lpOutIconInfo->mLandmarkIndex = BrnGameState::LandmarkIndex(lpLandmark->GetRegionIndex());               // lhz 0x28(lm) -> +0x20
+        lpOutIconInfo->mu8DesignIndex = lpLandmark->GetDesignIndex();
         lpOutIconInfo->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID);
     }
 
@@ -3909,10 +3906,10 @@ namespace BrnGui
             // (`sth r11, 0(r31)`); the source order type, index, position is the one the XDK schedules that way.
             lSetTrackerEvent.mTrackedDataInfo[luIndex].meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
             lSetTrackerEvent.mTrackedDataInfo[luIndex].mTargetLandmarkIndex =
-                BrnGameState::LandmarkIndex(lSatNavInfo.GetLandmarkIndexHalf());
+                lSatNavInfo.mLandmarkIndex;
             // `lvx128 v0, r0, <icon> ; stvx128 v0, <item>, -0x18` -- the WHOLE 16-byte
             // lane, w included, not a three-component narrow.
-            lSetTrackerEvent.mTrackedDataInfo[luIndex].mv3Position.mV = lSatNavInfo.GetPositionLane().mV;
+            lSetTrackerEvent.mTrackedDataInfo[luIndex].mv3Position = lSatNavInfo.mv3Position;
         }
 
         lSetTrackerEvent.miNumTrackedItems = luNumLandmarks;
@@ -3961,9 +3958,9 @@ namespace BrnGui
             // UpdateTrackerInfo above its best score (type, index, position).
             lSetTrackerEvent.mTrackedDataInfo[luIndex].meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
             lSetTrackerEvent.mTrackedDataInfo[luIndex].mTargetLandmarkIndex =
-                BrnGameState::LandmarkIndex(lSatNavInfo.GetLandmarkIndexHalf());
+                lSatNavInfo.mLandmarkIndex;
             // The whole 16-byte lane (lvx128/stvx128), w included.
-            lSetTrackerEvent.mTrackedDataInfo[luIndex].mv3Position.mV = lSatNavInfo.GetPositionLane().mV;
+            lSetTrackerEvent.mTrackedDataInfo[luIndex].mv3Position = lSatNavInfo.mv3Position;
         }
 
         lSetTrackerEvent.miNumTrackedItems = static_cast<s32>(luNumLandmarks);
@@ -4107,11 +4104,11 @@ namespace BrnGui
                 // (`sth r11, 0(r29)`), then the item's icon type, then the SAME half-word into the tracker item
                 // (`sth r11, 0(r31)`), then the position. DWARF names no item reference here, so the item is indexed at
                 // each store.
-                lActiveLandmarks.maLandmarkIndices[liIndex] = BrnGameState::LandmarkIndex(lLandmarkInfo.GetLandmarkIndexHalf());
+                lActiveLandmarks.maLandmarkIndices[liIndex] = lLandmarkInfo.mLandmarkIndex;
                 lSetTrackerEvent.mTrackedDataInfo[liIndex].meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
-                lSetTrackerEvent.mTrackedDataInfo[liIndex].mTargetLandmarkIndex = BrnGameState::LandmarkIndex(lLandmarkInfo.GetLandmarkIndexHalf());
+                lSetTrackerEvent.mTrackedDataInfo[liIndex].mTargetLandmarkIndex = lLandmarkInfo.mLandmarkIndex;
                 // The whole 16-byte lane (lvx128/stvx128), w included.
-                lSetTrackerEvent.mTrackedDataInfo[liIndex].mv3Position.mV = lLandmarkInfo.GetPositionLane().mV;
+                lSetTrackerEvent.mTrackedDataInfo[liIndex].mv3Position = lLandmarkInfo.mv3Position;
             }
         }
 
@@ -4203,19 +4200,18 @@ namespace BrnGui
         CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3711);                             // cpp:3711
 
         const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
-        lpLandmarkInfoOut->SetPositionLane(lv3LandmarkPosition);                // stvx128 -> +0x00
-        lpLandmarkInfoOut->SetCgsId(lpLandmark->GetId());                       // std     -> +0x10
-        lpLandmarkInfoOut->SetRotation(0.0f);                                   // stfs    -> +0x18
-        lpLandmarkInfoOut->SetSpeedMph(0.0f);                                   // stfs    -> +0x1C
+        lpLandmarkInfoOut->mv3Position = lv3LandmarkPosition;                // stvx128 -> +0x00
+        lpLandmarkInfoOut->mCgsId = lpLandmark->GetId();                       // std     -> +0x10
+        lpLandmarkInfoOut->mfRotation = 0.0f;                                   // stfs    -> +0x18
+        lpLandmarkInfoOut->mfSpeedMph = 0.0f;                                   // stfs    -> +0x1C
         lpLandmarkInfoOut->SetDistrict(
             static_cast<BrnWorld::EDistrict>(lpLandmark->GetDistrict()));   // -> +0x25
         lpLandmarkInfoOut->SetCounty(
             BrnWorld::WorldRegion::DistrictToCounty(lpLandmarkInfoOut->GetDistrict()));  // -> +0x24
         lpLandmarkInfoOut->SetIconType(
             GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK);   // -> +0x28
-        lpLandmarkInfoOut->SetLandmarkIndexHalf(
-            static_cast<s16>(lpLandmark->GetRegionIndex()));                // -> +0x20
-        lpLandmarkInfoOut->SetDesignIndex(lpLandmark->GetDesignIndex());        // -> +0x22
+        lpLandmarkInfoOut->mLandmarkIndex = BrnGameState::LandmarkIndex(lpLandmark->GetRegionIndex());                // -> +0x20
+        lpLandmarkInfoOut->mu8DesignIndex = lpLandmark->GetDesignIndex();        // -> +0x22
         lpLandmarkInfoOut->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID); // -> +0x26
     }
 }
@@ -4233,19 +4229,18 @@ void GuiCache::GetLandmarkInfoAtPositionInList(s32 liIndex,
         // The three `lfs` off the landmark's BoxRegion position + `stw 0` for the w lane,
         // then one `stvx128` -- the whole 16-byte lane in one store.
         const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
-        lpOutIconInfo->SetPositionLane(lv3LandmarkPosition);                // stvx128 -> +0x00
-        lpOutIconInfo->SetCgsId(lpLandmark->GetId());                       // std     -> +0x10
-        lpOutIconInfo->SetRotation(0.0f);                                   // stfs    -> +0x18
-        lpOutIconInfo->SetSpeedMph(0.0f);                                   // stfs    -> +0x1C
+        lpOutIconInfo->mv3Position = lv3LandmarkPosition;                // stvx128 -> +0x00
+        lpOutIconInfo->mCgsId = lpLandmark->GetId();                       // std     -> +0x10
+        lpOutIconInfo->mfRotation = 0.0f;                                   // stfs    -> +0x18
+        lpOutIconInfo->mfSpeedMph = 0.0f;                                   // stfs    -> +0x1C
         lpOutIconInfo->SetDistrict(
             static_cast<BrnWorld::EDistrict>(lpLandmark->GetDistrict()));   // stb     -> +0x25
         lpOutIconInfo->SetCounty(
             BrnWorld::WorldRegion::DistrictToCounty(lpOutIconInfo->GetDistrict()));  // -> +0x24
         lpOutIconInfo->SetIconType(
             GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK);   // stb 4   -> +0x28
-        lpOutIconInfo->SetLandmarkIndexHalf(
-            static_cast<s16>(lpLandmark->GetRegionIndex()));            // sth     -> +0x20
-        lpOutIconInfo->SetDesignIndex(lpLandmark->GetDesignIndex());        // stb     -> +0x22
+        lpOutIconInfo->mLandmarkIndex = BrnGameState::LandmarkIndex(lpLandmark->GetRegionIndex());            // sth     -> +0x20
+        lpOutIconInfo->mu8DesignIndex = lpLandmark->GetDesignIndex();        // stb     -> +0x22
         lpOutIconInfo->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID); // stb -1 -> +0x26
 
 }

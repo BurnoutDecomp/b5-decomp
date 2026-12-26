@@ -1225,7 +1225,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             else
             {
                 mpGuiCache->GetLandmarkInfoAtPositionInList(liIndex, &lLandmarkInfo);
-                return Vector3(lLandmarkInfo.GetPositionLane().GetVector());
+                return lLandmarkInfo.mv3Position;
             }
         }
 
@@ -1251,7 +1251,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             // 0x8248D678), no named copy.
             mpGuiCache->GetLandmarkInfoFromIndex(
                 mSelectRoutes.GetCheckpointLandmark(mSelectRoutes.GetCurrentRound(), liIndex), &lLandmarkInfo);
-            return Vector3(lLandmarkInfo.GetPositionLane().GetVector());
+            return lLandmarkInfo.mv3Position;
         }
     }
 
@@ -1318,7 +1318,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                         lLandmarkIndex = mSelectRoutes.GetCurrentlySelectedCheckpointLandmark(mSelectRoutes.GetCurrentRound());
                         mpGuiCache->GetLandmarkInfoFromIndex(lLandmarkIndex, &lLandmarkInfo);
                         const Vector2 lv2LandmarkPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2108
-                            MapTransform::Flatten(Vector3(lLandmarkInfo.mv4Position.GetVector())),
+                            MapTransform::Flatten(lLandmarkInfo.mv3Position),
                             MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
                             MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetViewRect()) * MapTransform::GetDeviceSpace());
                         mCursor.SetPosition(lv2LandmarkPosInScreenSpace, false);
@@ -1398,7 +1398,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             {
                 mpGuiCache->GetLandmarkInfoFromIndex(lpEvent->GetLandmark(liIndex - 1), &lLandmarkInfo);
                 lActiveLandmarks.maLandmarkIndices[liIndex - 1] =
-                    BrnGameState::LandmarkIndex(lLandmarkInfo.GetLandmarkIndexHalf());
+                    lLandmarkInfo.mLandmarkIndex;
             }
             else
             {
@@ -1409,7 +1409,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
             lSetTrackerEvent.mTrackedDataInfo[liIndex].meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
             lSetTrackerEvent.mTrackedDataInfo[liIndex].mTargetJunctionId = 0;
-            lSetTrackerEvent.mTrackedDataInfo[liIndex].mv3Position.SetVector(lLandmarkInfo.GetPositionLane().GetVector());
+            lSetTrackerEvent.mTrackedDataInfo[liIndex].mv3Position = lLandmarkInfo.mv3Position;
             lSetTrackerEvent.mTrackedDataInfo[liIndex].mTargetLandmarkIndex =
                 lActiveLandmarks.maLandmarkIndices[liIndex - 1];
         }
@@ -1563,7 +1563,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
                 mpGuiCache->GetLandmarkInfoFromIndex(
                     mSelectRoutes.GetCheckpointLandmark(mSelectRoutes.GetCurrentRound(), 1), &lIconInfo);
-                lFirstCheckpointPosition = Vector3(lIconInfo.mv4Position.GetVector());
+                lFirstCheckpointPosition = lIconInfo.mv3Position;
 
                 for (u32 luStartpointIndex = 0; luStartpointIndex < mpGuiCache->GetNumEventStarts(); ++luStartpointIndex)   // :1062
                 {
@@ -1641,10 +1641,10 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                     {
                         mpGuiCache->GetOnlineFinishPoint(liFinishPointIndex, &lIconInfo);
 
-                        lDistance = Vector3(lIconInfo.mv4Position.GetVector()) - lStartPosition;
+                        lDistance = lIconInfo.mv3Position - lStartPosition;
                         if (rw::math::vpu::Magnitude(lDistance) < SelectRoutes::KF_MIN_CHECKPOINT_DISTANCE)
                         {
-                            lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(lIconInfo.GetLandmarkIndexHalf()));
+                            lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(lIconInfo.mLandmarkIndex));
                             CGS_ASSERT_AT(liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE,
                                 "liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE", CGS_ARTIST_FILE, 1167);
                         }
@@ -1670,10 +1670,10 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                     {
                         mpGuiCache->GetLandmarkInfoAtPositionInList(liLandmarkIndex, &lIconInfo);
 
-                        lDistance = Vector3(lIconInfo.mv4Position.GetVector()) - lStartPosition;
+                        lDistance = lIconInfo.mv3Position - lStartPosition;
                         if (rw::math::vpu::Magnitude(lDistance) < SelectRoutes::KF_MIN_CHECKPOINT_DISTANCE)
                         {
-                            lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(lIconInfo.GetLandmarkIndexHalf()));
+                            lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(lIconInfo.mLandmarkIndex));
                             CGS_ASSERT_AT(liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE,
                                 "liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE", CGS_ARTIST_FILE, 1199);
                         }

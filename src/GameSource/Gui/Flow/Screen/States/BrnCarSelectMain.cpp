@@ -198,7 +198,7 @@ namespace BrnGui
             // DWARF BrnCarSelectMain.cpp:635 lChangeEvent; the assert is streamed in place (ARTIST
             // 0x824C8E44..0x824C8EAC) and ARTIST keeps the id in r27 across it (0x824C8E38).
             GuiChangeCarEvent lChangeEvent;
-            lChangeEvent.mCarId = mCurrentSetupInfo.mCarId;
+            lChangeEvent.mCarId = mDesiredSetupInfo.mCarId;
             CGS_ASSERT_STREAM_AT(lChangeEvent.mCarId != 0, "Trying to select a car will null id",
                                  CGS_ARTIST_FILE, 655);   // cpp:655
 

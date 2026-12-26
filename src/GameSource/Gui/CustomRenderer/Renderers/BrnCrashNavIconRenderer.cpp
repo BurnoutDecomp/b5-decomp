@@ -1131,12 +1131,12 @@ void CrashNavIconRenderer::GetIconInformation(u32 luIconIndex, bool* lpbFiltered
         GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
         mpGuiCache->GetOnlineLandmarkInfoAtPositionInList(static_cast<s32>(luIconIndex), &lIconInfo);
 
-        *lpuEventID = lIconInfo.GetLandmarkIndexHalf();
+        *lpuEventID = lIconInfo.mLandmarkIndex;
         *lpbFiltered = false;
         *lpeIconType = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
         *lpEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;
         *lpbIsMiniIcon = false;
-        lPosition.mV = lIconInfo.GetPositionLane().mV;
+        lPosition = lIconInfo.mv3Position;
         break;
     }
 
@@ -1145,12 +1145,12 @@ void CrashNavIconRenderer::GetIconInformation(u32 luIconIndex, bool* lpbFiltered
         GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
         mpGuiCache->GetOnlineFinishPoint(static_cast<s32>(luIconIndex), &lIconInfo);
 
-        *lpuEventID = lIconInfo.GetLandmarkIndexHalf();
+        *lpuEventID = lIconInfo.mLandmarkIndex;
         *lpbFiltered = false;
         *lpeIconType = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
         *lpbIsMiniIcon = false;
         *lpEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;
-        lPosition.mV = lIconInfo.GetPositionLane().mV;
+        lPosition = lIconInfo.mv3Position;
         break;
     }
 

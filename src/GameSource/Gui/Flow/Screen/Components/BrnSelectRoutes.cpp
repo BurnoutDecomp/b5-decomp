@@ -154,13 +154,13 @@ namespace BrnGui
 
             if (lIconInfo.GetIconType() == GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK)
             {
-                const Vector3 lDistance = Vector3(lIconInfo.GetPositionLane().GetVector()) - lStartPosition;
+                const Vector3 lDistance = lIconInfo.mv3Position - lStartPosition;
 
                 if ((lIconInfo.GetCounty() == leCounty || leCounty == BrnWorld::E_COUNTY_COUNT) &&
                     (liCheckpointItem == 1 ||
-                     maCheckpointData[liCheckpointItem - 1].maLandmarkIndex[liRoundNumber] != lIconInfo.GetLandmarkIndexHalf()) &&
+                     maCheckpointData[liCheckpointItem - 1].maLandmarkIndex[liRoundNumber] != lIconInfo.mLandmarkIndex) &&
                     (liCheckpointItem == maiNumCheckpoints[miCurrentRound] - 1 ||
-                     maCheckpointData[liCheckpointItem + 1].maLandmarkIndex[liRoundNumber] != lIconInfo.GetLandmarkIndexHalf()) &&
+                     maCheckpointData[liCheckpointItem + 1].maLandmarkIndex[liRoundNumber] != lIconInfo.mLandmarkIndex) &&
                     (liCheckpointItem > 1 || rw::math::vpu::Magnitude(lDistance) >= KF_MIN_CHECKPOINT_DISTANCE))
                 {
                     ++liNumValidLandmarks;
@@ -185,7 +185,7 @@ namespace BrnGui
                 if (liNumValidLandmarks == liLandmarkIndex)
                 {
                     mpGuiCache->GetOnlineLandmarkInfoAtPositionInList(lIterator.GetIndex(), &lIconInfo);
-                    lLandmarkIndex = BrnGameState::LandmarkIndex(lIconInfo.GetLandmarkIndexHalf());
+                    lLandmarkIndex = lIconInfo.mLandmarkIndex;
                     break;
                 }
                 ++liNumValidLandmarks;
@@ -237,13 +237,13 @@ namespace BrnGui
 
             if (lIconInfo.GetIconType() == GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK)
             {
-                const Vector3 lDistance = Vector3(lIconInfo.GetPositionLane().GetVector()) - lStartPosition;
+                const Vector3 lDistance = lIconInfo.mv3Position - lStartPosition;
 
                 if ((lIconInfo.GetCounty() == leCounty || leCounty == BrnWorld::E_COUNTY_COUNT) &&
                     (liCheckpointItem == 1 ||
-                     maCheckpointData[liCheckpointItem - 1].maLandmarkIndex[liRoundNumber] != lIconInfo.GetLandmarkIndexHalf()) &&
+                     maCheckpointData[liCheckpointItem - 1].maLandmarkIndex[liRoundNumber] != lIconInfo.mLandmarkIndex) &&
                     (liCheckpointItem == maiNumCheckpoints[miCurrentRound] - 1 ||
-                     maCheckpointData[liCheckpointItem + 1].maLandmarkIndex[liRoundNumber] != lIconInfo.GetLandmarkIndexHalf()) &&
+                     maCheckpointData[liCheckpointItem + 1].maLandmarkIndex[liRoundNumber] != lIconInfo.mLandmarkIndex) &&
                     (liCheckpointItem > 1 || rw::math::vpu::Magnitude(lDistance) >= KF_MIN_CHECKPOINT_DISTANCE))
                 {
                     ++liNumValidLandmarks;
@@ -268,7 +268,7 @@ namespace BrnGui
                 if (liNumValidLandmarks == liLandmarkIndex)
                 {
                     mpGuiCache->GetOnlineFinishPoint(lIterator.GetIndex(), &lIconInfo);
-                    lLandmarkIndex = BrnGameState::LandmarkIndex(lIconInfo.GetLandmarkIndexHalf());
+                    lLandmarkIndex = lIconInfo.mLandmarkIndex;
                     break;
                 }
                 ++liNumValidLandmarks;
@@ -295,7 +295,7 @@ namespace BrnGui
 
         GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
         mpGuiCache->GetLandmarkInfoFromIndex(maCheckpointData[1].maLandmarkIndex[miCurrentRound], &lIconInfo);
-        const Vector3 lFirstCheckpointPosition = Vector3(lIconInfo.GetPositionLane().GetVector());
+        const Vector3 lFirstCheckpointPosition = lIconInfo.mv3Position;
 
         CgsNumeric::Random lRandom;
         lRandom.Construct();
@@ -728,12 +728,12 @@ namespace BrnGui
             }
             mpGuiCache->GetLandmarkInfoFromIndex(lCheckpoint, &lIconInfo);
             maCheckpointData[liCheckpointItem].maLandmarkIndex[miCurrentRound] =
-                BrnGameState::LandmarkIndex(lIconInfo.GetLandmarkIndexHalf());
+                lIconInfo.mLandmarkIndex;
             maCheckpointData[liCheckpointItem].maeSelectedCounty[miCurrentRound] = lIconInfo.GetCounty();
             if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
             {
                 maCheckpointData[liCheckpointItem].maLandmarkIndex[miCurrentRound + 1] =
-                    BrnGameState::LandmarkIndex(lIconInfo.GetLandmarkIndexHalf());
+                    lIconInfo.mLandmarkIndex;
                 maCheckpointData[liCheckpointItem].maeSelectedCounty[miCurrentRound + 1] = lIconInfo.GetCounty();
             }
         }

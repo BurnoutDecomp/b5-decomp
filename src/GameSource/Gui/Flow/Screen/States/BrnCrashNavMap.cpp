@@ -418,7 +418,7 @@ namespace BrnGui
             // next frame (`lvx128 v0, r0, r28` twice, into +0x6100 and +0x6130).
             mLockedIconInfo.SetIconType(
                 GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR);
-            mLockedIconInfo.SetPositionLane(Vector4(lpPlayerInfo->mv3PlayerCarPosition.mV));
+            mLockedIconInfo.mv3Position = lpPlayerInfo->mv3PlayerCarPosition;
             mSoundData.mPrevCurPos = lpPlayerInfo->mv3PlayerCarPosition;
 
             lbPlacedOnPlayer = true;
@@ -1239,19 +1239,19 @@ namespace BrnGui
         }
 
         // Both arms release the same way; ARTIST lays the two tests out separately (0x824CB818..0x824CB848).
-        if (lbCursorJustMoved)
+        if (lbCursorJustMoved && lbCursorOnAnIcon)
         {
-            if (!lbCursorOnAnIcon)
-            {
-                mCursor.ClearSelection();
-            }
+            mCursor.SetActive();
         }
-        else if (!lbCursorOnAnIcon)
+        else if (!lbCursorJustMoved && lbCursorOnAnIcon)
+        {
+            mCursor.SetActive();
+        }
+        else
         {
             mCursor.ClearSelection();
+            mCursor.SetActive();
         }
-
-        mCursor.SetActive();
 
         muHoveredEventIDLastFrame    = muHoveredEventID;
         mHoveredDriveThruIDLastFrame = mHoveredDriveThruID;
@@ -1374,8 +1374,7 @@ namespace BrnGui
 // and both are landed. The declarations they waited on have since been applied:
 // CrashNavPanel::StoreSettings (@0x82418708) and its virtual Construct (@0x82425C60,
 // slot 0) with the DWARF's `: public CgsGui::GuiComponent` base; GuiCursor::Construct
-// (@0x82416690) / SetAlwaysSnap (@0x82416CA0) / GetPosition / the position-lane writer;
-// and GuiEventUpdateSatNav::SatNavIconInfo::SetPositionLane.
+// (@0x82416690) / SetAlwaysSnap (@0x82416CA0) / GetPosition / the position-lane writer.
 //
 // CrashNavMapSoundData::Construct is NOT defined here (nor in partfile 03, which owns
 // Prepare/Update's call sites): all three are declared in BrnCrashNavMap.h and are
@@ -1563,13 +1562,12 @@ namespace BrnGui
         mTitleButtonsAnimation.Construct(KAC_TITLE_BUTTONS_ANIMATION_COMPONENT, mpStateInterface, 0);
         mButtonPromptsAnimation.Construct(KAC_BUTTON_PROMPTS_ANIMATION_COMPONENT, mpStateInterface, 0);
 
-        // The per-visit reset, in raw-asm store order (0x824CB360..0x824CB420). It repeats
-        // most of Construct's cold-start walk plus the members Construct leaves alone.
-        mfInspectingEventTime    = 0.0f;                                   // flt_82001CC0
-        meNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_COUNT; // 12
+        // The per-visit reset in the PS3 line order (cpp:223..258).
         meTitleButtonsState      = E_VISIBLE_ANIMATION_STATES_COUNT;       // 2
-        miSatNavIconsToLoad      = KAC_CRASHNAVMAP_NUMICONS;               // li r8, 0x32
+        meNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_COUNT; // 12
+        mLockedIconInfo.mv3Position = Vector3(0.0f, 0.0f, 0.0f);   // ARTIST 0x824CB360..0x824CB3A8: zero Vector3 quad at 0x70(r1), lvx128, stvx128 -> +0x6100
         mLockedIconInfo.SetIconType(GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR);  // stb 0, +0x6128
+        miSatNavIconsToLoad      = KAC_CRASHNAVMAP_NUMICONS;               // li r8, 0x32
         mbItemsLoaded            = false;
         mpGuiCache               = 0;
         meMapState               = E_MAPSTATE_PANEL;
@@ -1589,13 +1587,13 @@ namespace BrnGui
         mpLockedIconName         = 0;
         muHoveredEventID         = 0;
         muInspectingEventID      = 0;
-        mLockedIconInfo.SetPositionLane(Vector3(0.0f, 0.0f, 0.0f));   // ARTIST 0x824CB360..0x824CB3A8: zero Vector3 quad at 0x70(r1), lvx128, stvx128 -> +0x6100
+        mfInspectingEventTime    = 0.0f;                                   // flt_82001CC0
         mHoveredDriveThruID      = 0;
         mHoveringRivalId         = 0;
         mbLocalPlayerSelected    = false;
-        mPlayerName.macName[0]   = '\0';
-        mv2MapScrollVelocity.SetZero();                                    // stvx128 zero, +0x6070
+        mPlayerName.Clear();
         mv2WorldCentrePoint.SetZero();                                     // stvx128 zero, +0x60F0
+        mv2MapScrollVelocity.SetZero();                                    // stvx128 zero, +0x6070
 
         // Seed the map-move/scroll debouncer with the cursor's world position and clear
         // the "was scrolling" latch. GuiCursor::GetPosition() returns Vector2 BY VALUE (DWARF h:334).
@@ -1943,17 +1941,6 @@ namespace BrnGui
         // BrnCrashNavMap.cpp:47. Dumped big-endian: { 0, 1 }
         // (scratchpad/waveJ/crashnav_consts.txt).
 
-        // @0x8204D370 -- the one numeric format this function uses, for every score of
-        // both score types.
-        const char* const KPC_SCORE_FORMAT = "%3.3f";
-
-        // @0x8206796C -- the road-ruler name line: the locked road-sign icon's name run
-        // through the language table.
-        const char* const KPC_ROAD_RULER_NAME_FORMAT = "$RULERQ_%s";
-
-        // @0x82025D48 -- the placeholder drawn for an absent friend / absent road ruler.
-        const char* const KPC_NO_ENTRY = "-";
-
         // KPC_ASSERT_FILE is already defined by the UpdateButtonPrompts block above --
         // this partfile concatenates two functions that each carried their own
         // file-local block; one definition per TU is enough.
@@ -1971,12 +1958,9 @@ namespace BrnGui
     // The loop index doubles as the BrnStreetData::ScoreType -- it is what the X360 hands
     // CompareScores as its comparator-table index (see banner note (3)) -- which is also
     // why only iteration 0 rescales its scores from milliseconds to seconds.
-    void CrashNavMap::UpdateRoadRule(const CgsModule::Event* lpEvent)
+    void CrashNavMap::UpdateRoadRule(const GuiEventRoadRuleData* lpRoadRule)
     {
-        CGS_ASSERT_AT(lpEvent != NULL, "lpRoadRule", KPC_ASSERT_FILE, 1747);   // li r5, 0x6D3
-
-        const GuiEventRoadRuleData* const lpRoadRule =
-            reinterpret_cast<const GuiEventRoadRuleData*>(lpEvent);
+        CGS_ASSERT_AT(lpRoadRule != NULL, "lpRoadRule", KPC_ASSERT_FILE, 1747);   // li r5, 0x6D3
 
         RoadPanelData lPanelData;   // DWARF cpp:1710
         lPanelData.Construct();   // @0x824B6E08
@@ -2028,7 +2012,7 @@ namespace BrnGui
                 }
 
                 liFirstScore = 0;
-                CgsCore::SPrintf(lacFirstName, KI_BUFFER_LENGTH, KPC_NO_ENTRY);
+                CgsCore::SPrintf(lacFirstName, KI_BUFFER_LENGTH, "-");
                 lacFirstName[KI_BUFFER_LENGTH - 1] = '\0';
             }
 
@@ -2036,7 +2020,7 @@ namespace BrnGui
             if (lpRule->mRivalId != 0)
             {
                 liSecondScore = lpRule->maiScores[0];
-                CgsCore::SPrintf(lacSecondName, KI_BUFFER_LENGTH, KPC_ROAD_RULER_NAME_FORMAT, mpLockedIconName);
+                CgsCore::SPrintf(lacSecondName, KI_BUFFER_LENGTH, "$RULERQ_%s", mpLockedIconName);
                 lacSecondName[KI_BUFFER_LENGTH - 1] = '\0';
 
                 if (lpRule->maiScores[1] > 0 &&
@@ -2055,7 +2039,7 @@ namespace BrnGui
                 }
 
                 liSecondScore = 0;
-                CgsCore::SPrintf(lacSecondName, KI_BUFFER_LENGTH, KPC_NO_ENTRY);
+                CgsCore::SPrintf(lacSecondName, KI_BUFFER_LENGTH, "-");
                 lacSecondName[KI_BUFFER_LENGTH - 1] = '\0';
             }
 
@@ -2065,28 +2049,30 @@ namespace BrnGui
                 // Times are held in milliseconds; "%3.3f" of value/1000 renders seconds. 0.001f is the
                 // pooled literal f31, loaded once at 0x824B6E28 from 0x82013F90 (0x3A83126F).
                 s32 liPlayerScore = lpRule->maiScores[1];   // DWARF cpp:1803
-                CgsCore::SPrintf(lacPlayerScore, KI_BUFFER_LENGTH, KPC_SCORE_FORMAT,
+                CgsCore::SPrintf(lacPlayerScore, KI_BUFFER_LENGTH, "%3.3f",
                                  static_cast<f32>(liPlayerScore) * 0.001f);   // 0x82013F90
-                CgsCore::SPrintf(lacFirstScore, KI_BUFFER_LENGTH, KPC_SCORE_FORMAT,
+                CgsCore::SPrintf(lacFirstScore, KI_BUFFER_LENGTH, "%3.3f",
                                  static_cast<f32>(liFirstScore) * 0.001f);   // 0x82013F90
-                CgsCore::SPrintf(lacSecondScore, KI_BUFFER_LENGTH, KPC_SCORE_FORMAT,
+                CgsCore::SPrintf(lacSecondScore, KI_BUFFER_LENGTH, "%3.3f",
                                  static_cast<f32>(liSecondScore) * 0.001f);   // 0x82013F90
+                lacFirstScore[KI_BUFFER_LENGTH - 1] = '\0';
+                lacSecondScore[KI_BUFFER_LENGTH - 1] = '\0';
             }
             else
             {
                 // Same float format, no rescale (X360: the fcfid/frsp chain without the
                 // fmuls). Not an integer format -- see the banner.
                 s32 liPlayerScore = lpRule->maiScores[1];   // DWARF cpp:1813
-                CgsCore::SPrintf(lacPlayerScore, KI_BUFFER_LENGTH, KPC_SCORE_FORMAT,
+                CgsCore::SPrintf(lacPlayerScore, KI_BUFFER_LENGTH, "%3.3f",
                                  static_cast<f32>(liPlayerScore));
-                CgsCore::SPrintf(lacFirstScore, KI_BUFFER_LENGTH, KPC_SCORE_FORMAT,
+                CgsCore::SPrintf(lacFirstScore, KI_BUFFER_LENGTH, "%3.3f",
                                  static_cast<f32>(liFirstScore));
-                CgsCore::SPrintf(lacSecondScore, KI_BUFFER_LENGTH, KPC_SCORE_FORMAT,
+                CgsCore::SPrintf(lacSecondScore, KI_BUFFER_LENGTH, "%3.3f",
                                  static_cast<f32>(liSecondScore));
+                lacFirstScore[KI_BUFFER_LENGTH - 1] = '\0';
+                lacSecondScore[KI_BUFFER_LENGTH - 1] = '\0';
             }
 
-            lacSecondScore[KI_BUFFER_LENGTH - 1] = '\0';
-            lacFirstScore[KI_BUFFER_LENGTH - 1] = '\0';
 
             // The X360 opens the assert FIRST and streams into the global gpcMessageBuffer (li r5, 0x745).
             CGS_ASSERT_STREAM_AT(lacFirstName[0] != '\0', "Name for the first player not set", KPC_ASSERT_FILE, 1861);
@@ -2204,7 +2190,7 @@ namespace BrnGui
             GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
             mpGuiCache->GetLandmarkInfoFromID(
                 lpRaceEventData->GetCheckpointData(liLandmarkIndex)->GetLandmarkId(), &lLandmarkInfo);
-            lv2Pos1 = MapTransform::Flatten(Vector3(lLandmarkInfo.GetPositionLane().GetVector()));
+            lv2Pos1 = MapTransform::Flatten(lLandmarkInfo.mv3Position);
             lBBPos1 = rw::math::vpu::Min(lBBPos1, lv2Pos1);
             lBBPos2 = rw::math::vpu::Max(lBBPos2, lv2Pos1);
         }
@@ -2838,23 +2824,6 @@ namespace BrnGui
         // byte itself (there is no `stb` to the record's +12 anywhere in the function). The size word is
         // sizeof(payload) == 1, NOT 4.
 
-        // ---- lane conversions -------------------------------------------------------
-        // The X360 moves whole 16-byte lanes between the icon records, MapTransform and
-        // the cursor with lvx128/stvx128, so all four floats travel. Vector2/Vector3/
-        // Vector4 are distinct PODs on the host, hence these lane-for-lane copies. They
-        // are transliteration plumbing, not recovered functions.
-        inline Vector3 LaneAsVector3(const Vector4& lv4Lane)
-        {
-            const Vector3 lv3Lane(lv4Lane.mV);
-            return lv3Lane;
-        }
-
-        inline Vector4 LaneAsVector4(const Vector3& lv3Lane)
-        {
-            const Vector4 lv4Lane(lv3Lane.mV);
-            return lv4Lane;
-        }
-
         // ---- shared helpers ---------------------------------------------------------
 
 // (fold: an identical definition of FindOnlinePlayerByActiveRaceCarIndex was dropped here -- this TU defines it once, above)
@@ -2955,7 +2924,7 @@ namespace BrnGui
                 break;
 
             case KI_EVENT_ROAD_RULE_DATA:
-                UpdateRoadRule(lpEvent);
+                UpdateRoadRule(reinterpret_cast<const GuiEventRoadRuleData*>(lpEvent));
                 break;
 
             case KI_EVENT_CHALLENGED_EVENT_DATA_RESPONSE:
@@ -3069,7 +3038,7 @@ namespace BrnGui
             meCursorMode != E_CURSORMODE_PANNING)
         {
             mCursor.SetPosition(
-                MapTransform::WorldToDevice(LaneAsVector3(mLockedIconInfo.GetPositionLane()),
+                MapTransform::WorldToDevice(mLockedIconInfo.mv3Position,
                                             false),
                 false);
 
@@ -3140,7 +3109,7 @@ namespace BrnGui
                         {
                             // GetSatNavIconPositions always appends the local player's icon
                             // last, so the final index is the player.
-                            mLockedIconInfo.SetPositionLane(Vector4(mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition.mV));
+                            mLockedIconInfo.mv3Position = mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
                             mLockedIconInfo.SetIconType(
                                 GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR);
                             mbLocalPlayerSelected = true;
@@ -3171,7 +3140,7 @@ namespace BrnGui
                             const GuiEventUpdateSatNav::SatNavIconInfo* lpRivalIcon =
                                 mpIconManager->GetRivalIconAtIndex(lSnapResults.luLockedIndex);
 
-                            mLockedIconInfo.SetPositionLane(lpRivalIcon->GetPositionLane());
+                            mLockedIconInfo.mv3Position = lpRivalIcon->mv3Position;
 
                             // A networked rival (an online match is being started) gets the
                             // network-rival icon and a real gamertag; anyone else is a plain
@@ -3209,7 +3178,7 @@ namespace BrnGui
                                 }
                             }
 
-                            mHoveringRivalId = lpRivalIcon->GetCgsId();
+                            mHoveringRivalId = lpRivalIcon->mCgsId;
                         }
                         else if (mbUseRoadSigns)
                         {
@@ -3243,8 +3212,7 @@ namespace BrnGui
 
                                 // A road sign has no world record of its own, so the "locked"
                                 // position is wherever the cursor is sitting.
-                                mLockedIconInfo.SetPositionLane(
-                                    LaneAsVector4(MapTransform::DeviceToWorld(mCursor.GetPosition())));
+                                mLockedIconInfo.mv3Position = MapTransform::DeviceToWorld(mCursor.GetPosition());
                                 mLockedIconInfo.SetIconType(
                                     GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_ROADSIGN);
                             }
@@ -3265,11 +3233,11 @@ namespace BrnGui
                                 const GuiEventUpdateSatNav::SatNavIconInfo* lDriveThruInfo =
                                     mpIconManager->GetDriveThroughOrJunkyardAtIndex(lSnapResults.luLockedIndex);
 
-                                mHoveredDriveThruID   = lDriveThruInfo->GetCgsId();
+                                mHoveredDriveThruID   = lDriveThruInfo->mCgsId;
                                 muHoveredEventID      = 0;
                                 mHoveringRivalId      = 0;
                                 mbLocalPlayerSelected = false;
-                                mLockedIconInfo.SetPositionLane(lDriveThruInfo->GetPositionLane());
+                                mLockedIconInfo.mv3Position = lDriveThruInfo->mv3Position;
                                 // @0x824CBEFC: `bl SatNavIconInfo::GetIconType` on the icon the
                                 // manager just handed back (IDA truncates the symbol to
                                 // "SatNavI"); the byte lands in mLockedIconInfo's own +0x28.
@@ -3301,8 +3269,8 @@ namespace BrnGui
                                 // The display record's leading 16-byte lane is the junction's
                                 // world position (X360 `lvx128 v0, r0, r3` on the returned
                                 // pointer, @0x824CBF7C). The committed record names it mv3Position.
-                                mLockedIconInfo.SetPositionLane(LaneAsVector4(
-                                    mpGuiCache->GetEventStartInfoFromEventID(luNewEventID)->GetPosition()));
+                                mLockedIconInfo.mv3Position =
+                                    mpGuiCache->GetEventStartInfoFromEventID(luNewEventID)->GetPosition();
                                 mLockedIconInfo.SetIconType(
                                     GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNCTION);
                             }
@@ -3316,11 +3284,11 @@ namespace BrnGui
                                 const GuiEventUpdateSatNav::SatNavIconInfo* lDriveThruInfo =
                                     mpIconManager->GetDriveThroughOrJunkyardAtIndex(lSnapResults.luLockedIndex);
 
-                                mHoveredDriveThruID   = lDriveThruInfo->GetCgsId();
+                                mHoveredDriveThruID   = lDriveThruInfo->mCgsId;
                                 muHoveredEventID      = 0;
                                 mHoveringRivalId      = 0;
                                 mbLocalPlayerSelected = false;
-                                mLockedIconInfo.SetPositionLane(lDriveThruInfo->GetPositionLane());
+                                mLockedIconInfo.mv3Position = lDriveThruInfo->mv3Position;
                                 // @0x824CBFC0 -- the second call site of the same accessor.
                                 mLockedIconInfo.SetIconType(lDriveThruInfo->GetIconType());
                             }

@@ -270,10 +270,7 @@ namespace BrnGui
     {
         GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
         mpGuiCache->GetLandmarkInfoFromIndex(lLandmark, &lLandmarkInfo);
-        // The X360 lvx128 copies the full icon position lane directly into v1; preserve W.
-        const Vector4& lv4Position = lLandmarkInfo.GetPositionLane();
-        const Vector3 lv3Destination(lv4Position.GetVector());
-        ShowPositionOnCompass(lv3Destination, lfBearing);
+        ShowPositionOnCompass(lLandmarkInfo.mv3Position, lfBearing);
     }
 
     // @ 0x82428CC0 -- when a freeburn challenge is active and its current action has a

@@ -382,16 +382,16 @@ namespace BrnGui
         case E_GAMEINPUTACTIONS_GUI_UP:
             if (meState < E_STATE_MAIN)
             {
-                return true;
+                break;
             }
             {
                 // DWARF cpp:526 / :527: the row the cursor is on BEFORE it moves.
-                const bool lbWasOnMusicVolume = mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_MUSIC_VOLUME;
-                const bool lbWasOnSFXVOlume   = mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_SFX_VOLUME;
+                bool lbWasOnMusicVolume = mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_MUSIC_VOLUME;
+                bool lbWasOnSFXVOlume   = mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_SFX_VOLUME;
 
                 if (!mMenuToggleGroup.HighlightPrevious(false))
                 {
-                    return true;
+                    break;
                 }
                 TriggerSound(leButtonId);
 
@@ -419,33 +419,29 @@ namespace BrnGui
                     GuiAudioTriggerEvent lAudioTrigger;
                     lAudioTrigger.Construct(0, "", "AdjustGameVolume", "");
                     mpStateInterface->OutputGuiEvent(lAudioTrigger);
-
-                    return true;
                 }
                 else if (lbWasOnSFXVOlume)
                 {
                     GuiAudioTriggerEvent lAudioTrigger;
                     lAudioTrigger.Construct(1, "", "AdjustGameVolume", "");
                     mpStateInterface->OutputGuiEvent(lAudioTrigger);
-
-                    return true;
                 }
             }
-            return true;
+            break;
 
         case E_GAMEINPUTACTIONS_GUI_DOWN:
             if (meState < E_STATE_MAIN)
             {
-                return true;
+                break;
             }
             {
                 // DWARF cpp:578 / :579.
-                const bool lbWasOnMusicVolume = mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_MUSIC_VOLUME;
-                const bool lbWasOnSFXVOlume   = mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_SFX_VOLUME;
+                bool lbWasOnMusicVolume = mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_MUSIC_VOLUME;
+                bool lbWasOnSFXVOlume   = mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_SFX_VOLUME;
 
                 if (!mMenuToggleGroup.HighlightNext(false))
                 {
-                    return true;
+                    break;
                 }
                 TriggerSound(leButtonId);
 
@@ -471,37 +467,33 @@ namespace BrnGui
                     GuiAudioTriggerEvent lAudioTrigger;
                     lAudioTrigger.Construct(0, "", "AdjustGameVolume", "");
                     mpStateInterface->OutputGuiEvent(lAudioTrigger);
-
-                    return true;
                 }
                 else if (lbWasOnSFXVOlume)
                 {
                     GuiAudioTriggerEvent lAudioTrigger;
                     lAudioTrigger.Construct(1, "", "AdjustGameVolume", "");
                     mpStateInterface->OutputGuiEvent(lAudioTrigger);
-
-                    return true;
                 }
             }
-            return true;
+            break;
 
         case E_GAMEINPUTACTIONS_GUI_LEFT:
             if (meState < E_STATE_MAIN || !mMenuToggleGroup.HighlightPreviousItem())
             {
-                return true;
+                break;
             }
             HandleOptionChanged();
             TriggerSound(leButtonId);
-            return true;
+            break;
 
         case E_GAMEINPUTACTIONS_GUI_RIGHT:
             if (meState < E_STATE_MAIN || !mMenuToggleGroup.HighlightNextItem())
             {
-                return true;
+                break;
             }
             HandleOptionChanged();
             TriggerSound(leButtonId);
-            return true;
+            break;
 
         case E_GAMEINPUTACTIONS_GUI_SELECT:
             // ⭐ THE SAVE. Persist the model into the profile block and publish it, then
@@ -509,7 +501,7 @@ namespace BrnGui
             ApplyAndSaveSettings();
             mMenuToggleGroup.Unloaded();
             SendStateEvent("GO_BACK");
-            return true;
+            break;
 
         case E_GAMEINPUTACTIONS_GUI_CANCEL:
             // Discarding edited settings asks first; an untouched tab just leaves.
@@ -523,11 +515,13 @@ namespace BrnGui
             {
                 StateCancelFlow();
             }
-            return true;
+            break;
 
         default:
             return false;
         }
+
+        return true;
     }
 
     // ---- HandleTriggers @0x824B7F90 ------------------------------------------------

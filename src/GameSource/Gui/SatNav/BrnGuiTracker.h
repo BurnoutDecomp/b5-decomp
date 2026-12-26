@@ -181,7 +181,7 @@ namespace BrnGui
 
         // @ 0x82443EC0 - return the pointer to tracker record `liIndex`
         // (&maTrackerRecords[liIndex]). Asserts 0 <= liIndex < miTrackerCount.
-        TrackerInformation* GetTrackerInformation(s32 liIndex);
+        const TrackerInformation* GetTrackerInformation(s32 liIndex) const;
 
         // The live record count (X360 inlined `lwz tracker+4` at every caller; the
         // DWARF/assert name). ADDITIVE GROW (H3a: SatNavComponent::UpdateFreeRoaming's
@@ -448,7 +448,7 @@ namespace BrnGui {
     // buffer (BrnGuiTracker.h:279) on failure; the house assert forwards the static text.
     // Then returns this + 48*liIndex + 0x10 (slwi/add/slwi address arithmetic) ==
     // &maTrackerRecords[liIndex].
-    inline GuiTracker::TrackerInformation* GuiTracker::GetTrackerInformation(s32 liIndex)
+    inline const GuiTracker::TrackerInformation* GuiTracker::GetTrackerInformation(s32 liIndex) const
     {
         CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < miTrackerCount,
                    "Invalid tracker index - out of range: " << liIndex << " :: " << miTrackerCount,
