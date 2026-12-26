@@ -23,7 +23,7 @@ namespace BrnAI
 {
 
 // DWARF names it; writable, in ARTIST's .data at 0x82F30278.
-const char* KAPC_RESET_TYPE_NAMES[E_RESET_TYPE_COUNT] =
+static const char* KAPC_RESET_TYPE_NAMES[E_RESET_TYPE_COUNT] =
 {
     "Invalid",
     "Standard",
@@ -116,71 +116,77 @@ void ResetOnTrackDebugComponent::Update()
 
 void ResetOnTrackDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
 {
-    if (mbShowCurrentInfo)
+    if (mbShowCurrentInfo)   // PS3 :172
     {
-        const AICar* lpPlayerCar =
-            mpResetOnTrackManager->GetAICar(mpResetOnTrackManager->mePlayerGlobalRaceCarIndex);
+        char lacBuffer[512];                                      // DWARF :174
+        CgsDev::StrStream lStrStream(lacBuffer, sizeof(lacBuffer));   // DWARF :175
+        const AICar* lpPlayerCar = mpResetOnTrackManager->GetAICar(mpResetOnTrackManager->mePlayerGlobalRaceCarIndex);   // DWARF :176
 
-        CgsDev::SimpleStrStream lStream;
-        lStream << "Reset on track section: "
-                << static_cast<s32>(lpPlayerCar->muResetOnTrackSectionIndex)
-                << ", Recent resets: " << mpResetOnTrackManager->mRecentResets.GetLength();
-        if (!lpPlayerCar->IsDrivenByPlayer())
+        lStrStream << "Reset on track section: " << static_cast<s32>(lpPlayerCar->GetResetOnTrackSectionIndex());   // PS3 :178
+        lStrStream << ", Recent resets: " << mpResetOnTrackManager->mRecentResets.GetLength();                  // PS3 :179
+
+        if (!lpPlayerCar->IsDrivenByPlayer())   // PS3 :180
         {
-            lStream << ", AI Driven";
+            lStrStream << ", AI Driven";
         }
-        lpDisplay->DrawText(lStream.GetBuffer(), 50.0f, 50.0f, 12.0f, rw::RGBA(255, 255, 255, 255));
+
+        lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 50.0f, 12.0f, rw::RGBA(255, 255, 255, 255));   // PS3 :185, 0x820C4244, 0x82013FB0
     }
 
-    if (mbShowResetInfo)
+    if (mbShowResetInfo)   // PS3 :188
     {
-        s32 liDisplayedRow = 0;
-        const s32 liEntryCount = mResetRingBuffer.GetLength();
-        for (s32 liIndex = 0; liIndex < liEntryCount; ++liIndex)
+        s32 liIndex;           // DWARF :190
+        s32 liLineIndex = 0;   // DWARF :191
+
+        for (liIndex = 0; liIndex < mResetRingBuffer.GetLength(); liIndex++)   // PS3 :193
         {
-            const ResetEntry& lrEntry =
-                mResetRingBuffer[static_cast<u32>(liIndex)];
-            const bool lbIsPlayerRequest =
-                lrEntry.mRequest.GetGlobalRaceCarIndex() ==
-                mpResetOnTrackManager->mePlayerGlobalRaceCarIndex;
-            if (!lbIsPlayerRequest && mbShowPlayerInfoOnly)
-            {
-                continue;
-            }
+            const ResetEntry* lpResetEntry = &mResetRingBuffer[liIndex];   // DWARF :195
+            bool lbIsPlayer = lpResetEntry->mRequest.GetGlobalRaceCarIndex() == mpResetOnTrackManager->mePlayerGlobalRaceCarIndex;   // DWARF :196
 
-            const s32 liResetType =
-                static_cast<s32>(lrEntry.mRequest.GetResetType());
-            const char* lpcResetType = KAPC_RESET_TYPE_NAMES[liResetType];
-            if (lpcResetType == 0)
+            if (lbIsPlayer || !mbShowPlayerInfoOnly)   // PS3 :198
             {
-                lpcResetType = "<NULLSTRING>";
-            }
+                char lacBuffer[512];                                          // DWARF :200
+                CgsDev::StrStream lStrStream(lacBuffer, sizeof(lacBuffer));   // DWARF :201
+                rw::RGBA lTextColour;                                         // DWARF :202
 
-            CgsDev::SimpleStrStream lStream;
-            lStream << "Car "
-                    << static_cast<s32>(lrEntry.mRequest.GetGlobalRaceCarIndex())
-                    << ", " << lpcResetType << ", "
-                    << static_cast<s32>(lrEntry.mRequest.GetResetDistance()) << "m, "
-                    << static_cast<s32>(lrEntry.mResult.GetResetSpeed() * CgsCore::KF_MPS_TO_MPH)
-                    << " mph";
-            if (lrEntry.miHngTestCount > 1)
-            {
-                lStream << ", " << lrEntry.miHngTestCount << " HNG tests";
-            }
-            if (!lrEntry.mbHasDriver)
-            {
-                lStream << ", No driver";
-            }
-            lStream << ", " << static_cast<s32>(lrEntry.mfDistanceToPlayer) << "m from player";
-            lStream << (lrEntry.mResult.GetState() ==
-                            AIModuleIO::ResetOnTrackResult::E_STATE_SUCCESS
-                            ? ", Success"
-                            : ", Failure");
+                if (lbIsPlayer)   // PS3 :204
+                {
+                    lTextColour = rw::RGBA(255, 255, 255, 255);
+                }
+                else
+                {
+                    lTextColour = rw::RGBA(255, 255, 0, 255);
+                }
 
-            lpDisplay->DrawText(lStream.GetBuffer(), 50.0f,
-                          100.0f + static_cast<f32>(liDisplayedRow) * 14.0f,
-                          12.0f, lbIsPlayerRequest ? rw::RGBA(255, 255, 255, 255) : rw::RGBA(255, 255, 0, 255));
-            ++liDisplayedRow;
+                lStrStream << "Car " << static_cast<s32>(lpResetEntry->mRequest.GetGlobalRaceCarIndex());                        // PS3 :213
+                lStrStream << ", " << KAPC_RESET_TYPE_NAMES[lpResetEntry->mRequest.GetResetType()];                              // PS3 :214
+                lStrStream << ", " << static_cast<s32>(lpResetEntry->mRequest.GetResetDistance()) << "m";                        // PS3 :215
+                lStrStream << ", " << static_cast<s32>(lpResetEntry->mResult.GetResetSpeed() * CgsCore::KF_MPS_TO_MPH) << " mph";   // PS3 :216
+
+                if (lpResetEntry->miHngTestCount > 1)   // PS3 :218
+                {
+                    lStrStream << ", " << lpResetEntry->miHngTestCount << " HNG tests";
+                }
+
+                if (!lpResetEntry->mbHasDriver)   // PS3 :223
+                {
+                    lStrStream << ", No driver";
+                }
+
+                lStrStream << ", " << static_cast<s32>(lpResetEntry->mfDistanceToPlayer) << "m from player";   // PS3 :228
+
+                if (lpResetEntry->mResult.GetState() == AIModuleIO::ResetOnTrackResult::E_STATE_SUCCESS)   // PS3 :230
+                {
+                    lStrStream << ", Success";   // PS3 :232
+                }
+                else if (lpResetEntry->mResult.GetState() == AIModuleIO::ResetOnTrackResult::E_STATE_FAILURE)   // PS3 :234
+                {
+                    lStrStream << ", Failure";   // PS3 :236
+                }
+
+                lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 100.0f + static_cast<f32>(liLineIndex) * 14.0f, 12.0f, lTextColour);   // PS3 :239; 0x820C4244, 0x820C3FAC, 0x820271DC, 0x82013FB0
+                liLineIndex++;   // PS3 :240
+            }
         }
     }
 }
@@ -309,41 +315,39 @@ void ResetOnTrackDebugComponent::ResetPlayerCarOnTrackCallback(void* lpUserData)
 void ResetOnTrackDebugComponent::DrawResetOnTrackAISection(
     CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    for (s32 liCarIndex = 0; liCarIndex < KI_AI_CAR_COUNT; ++liCarIndex)
+    EGlobalRaceCarIndex leGlobalRaceCarIndex;   // DWARF :431
+
+    for (leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0; leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; leGlobalRaceCarIndex++)   // PS3 :433
     {
-        const EGlobalRaceCarIndex leCarIndex =
-            static_cast<EGlobalRaceCarIndex>(liCarIndex);
-        const bool lbIsPlayer =
-            leCarIndex == mpResetOnTrackManager->mePlayerGlobalRaceCarIndex;
-        if (!lbIsPlayer && mbShowPlayerInfoOnly)
+        bool lbIsPlayer = leGlobalRaceCarIndex == mpResetOnTrackManager->mePlayerGlobalRaceCarIndex;   // DWARF :435
+
+        if (lbIsPlayer || !mbShowPlayerInfoOnly)   // PS3 :437
         {
-            continue;
+            const AICar* lpAICar = mpResetOnTrackManager->GetAICar(leGlobalRaceCarIndex);   // DWARF :439
+
+            if (lpAICar->GetResetOnTrackSectionIndex() != AICar::KI_INVALID_SECTION_INDEX)   // PS3 :441
+            {
+                const AISection* lpAISection = mpResetOnTrackManager->mpAISectionData->GetAISection(lpAICar->GetResetOnTrackSectionIndex());   // DWARF :443
+                Vector3 lStartPortalPosition = lpAISection->GetPortal(lpAICar->GetResetOnTrackStartPortal())->GetPosition();                  // DWARF :444
+                Vector3 lEndPortalPosition = lpAISection->GetPortal(lpAICar->GetResetOnTrackEndPortal())->GetPosition();                      // DWARF :445
+                rw::RGBA lLineColour;   // DWARF :446
+
+                if (lbIsPlayer)   // PS3 :448
+                {
+                    lLineColour = rw::RGBA(0, 255, 0, 255);
+                }
+                else
+                {
+                    lLineColour = rw::RGBA(255, 255, 0, 255);
+                }
+
+                lpDisplay->DrawLine(lStartPortalPosition, lEndPortalPosition, lLineColour);   // PS3 :457
+                lpDisplay->DrawSolidBox(lStartPortalPosition - Vector3(3.0f, 3.0f, 3.0f), lStartPortalPosition + Vector3(3.0f, 3.0f, 3.0f),
+                                        rw::RGBA(255, 0, 0, 128));   // PS3 :462, 0x820C4154
+                lpDisplay->DrawSolidBox(lEndPortalPosition - Vector3(0.25f, 0.25f, 0.25f), lEndPortalPosition + Vector3(0.25f, 0.25f, 0.25f),
+                                        rw::RGBA(0, 0, 255, 128));   // PS3 :467, 0x82003F40
+            }
         }
-
-        const AICar* lpCar = mpResetOnTrackManager->GetAICar(leCarIndex);
-        if (lpCar->muResetOnTrackSectionIndex == AICar::KI_INVALID_SECTION_INDEX)
-        {
-            continue;
-        }
-
-        const AISection* lpSection =
-            mpResetOnTrackManager->mpAISectionData->GetAISection(
-                lpCar->muResetOnTrackSectionIndex);
-        const Vector3 lStart =
-            lpSection->GetPortal(lpCar->muResetOnTrackStartPortal)->GetPosition();
-        const Vector3 lEnd =
-            lpSection->GetPortal(lpCar->muResetOnTrackEndPortal)->GetPosition();
-
-        lpDisplay->DrawLine(lStart, lEnd, lbIsPlayer ? rw::RGBA(0, 255, 0, 255) : rw::RGBA(255, 255, 0, 255));
-
-        const Vector3 lStartExtent(3.0f, 3.0f, 3.0f);
-        const Vector3 lEndExtent(0.25f, 0.25f, 0.25f);
-        const Vector3 lStartMin(__vsubfp(lStart.mV, lStartExtent.mV));
-        const Vector3 lStartMax(__vaddfp(lStart.mV, lStartExtent.mV));
-        const Vector3 lEndMin(__vsubfp(lEnd.mV, lEndExtent.mV));
-        const Vector3 lEndMax(__vaddfp(lEnd.mV, lEndExtent.mV));
-        lpDisplay->DrawSolidBox(lStartMin, lStartMax, rw::RGBA(255, 0, 0, 128));
-        lpDisplay->DrawSolidBox(lEndMin, lEndMax, rw::RGBA(0, 0, 255, 128));
     }
 }
 

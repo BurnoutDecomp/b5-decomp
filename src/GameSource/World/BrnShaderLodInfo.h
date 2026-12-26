@@ -36,11 +36,11 @@ struct ShaderLodInfo
     void Construct();   // :43 (owning TU)
     void Update();      // :46 (owning TU)
 
-    // :52, body :72. ARTIST expands it at 0x822C4DE4..0x822C4EB0.
-    WorldShaderTechnique GetLodTechnique(
+    // :52, body :72. ARTIST expands it at every call (0x822C4DE4..0x822C4EB0, 0x822D6DBC..0x822D6E88) and keeps no copy: __forceinline.
+    __forceinline WorldShaderTechnique GetLodTechnique(
         Vector3Plus::InParam lBoundingSphere,
         const Matrix44Affine& lTransform,
-        Vector3::InParam lCameraPosition ) const
+        Vector3 lCameraPosition ) const
     {
         if ( miOverrideTechnique != E_TECHNIQUE_INVALID )
         {

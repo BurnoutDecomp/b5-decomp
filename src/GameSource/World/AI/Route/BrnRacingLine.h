@@ -118,19 +118,13 @@ namespace BrnAI
         // (DWARF AISectionsData.h GetCornerX/GetCornerZ), which is the racing line's 2D y.
         void SetFastSectionCorners(const AISection* lpSection)
         {
-            __vector4 lvX, lvY;
-            lvX.x = lpSection->mpaCorners[0].x;
-            lvX.y = lpSection->mpaCorners[1].x;
-            lvX.z = lpSection->mpaCorners[2].x;
-            lvX.w = lpSection->mpaCorners[3].x;
-            lvY.x = lpSection->mpaCorners[0].y;
-            lvY.y = lpSection->mpaCorners[1].y;
-            lvY.z = lpSection->mpaCorners[2].y;
-            lvY.w = lpSection->mpaCorners[3].y;
-            mA4XCoords.mV = __vpermwi(lvX, 0xC6);
-            mA4YCoords.mV = __vpermwi(lvY, 0xC6);
-            mEdge4X.mV = __vsubfp(lvX, mA4XCoords.mV);
-            mEdge4Y.mV = __vsubfp(lvY, mA4YCoords.mV);
+            const Vector4 lB4XCoords(lpSection->mpaCorners[0].x, lpSection->mpaCorners[1].x, lpSection->mpaCorners[2].x, lpSection->mpaCorners[3].x);   // DWARF :196
+            const Vector4 lB4YCoords(lpSection->mpaCorners[0].y, lpSection->mpaCorners[1].y, lpSection->mpaCorners[2].y, lpSection->mpaCorners[3].y);   // DWARF :197
+
+            mA4XCoords = rw::math::vpl::VecPermuteSingleImm<0x3012>(lB4XCoords);
+            mA4YCoords = rw::math::vpl::VecPermuteSingleImm<0x3012>(lB4YCoords);
+            mEdge4X = lB4XCoords - mA4XCoords;   // PS3 :204
+            mEdge4Y = lB4YCoords - mA4YCoords;   // PS3 :205
         }
     };
 

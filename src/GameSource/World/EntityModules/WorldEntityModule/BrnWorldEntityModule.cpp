@@ -99,7 +99,7 @@ bool _mbAllowStreamStalling = true;
 
 // X360 dword_82FAD308 -- debug: the track-unit index currently being rendered
 // (read by the instance-render debug path).
-static s32 siCurrentTrackUnitIndex = 0;
+s32 siCurrentTrackUnitIndex = 0;   // external linkage: ARTIST keeps the store at 0x822D68BC ahead of the list's next load
 
 // X360 byte_82CDB6B8 -- debug gate for the per-instance bounding-circle draw.
 static bool sbDrawInstanceCircles = true;
@@ -207,196 +207,125 @@ namespace
 }
 
 // =============================================================================
-// RenderInstance  (cpp:134 -- DWARF-declared helper, inlined by the X360 into
-// both GenerateDispatchLists loops; de-inlined here per the reconstruction
-// rules. Shared per-instance path: LOD selection + technique pick + dispatch.)
+// RenderInstance  (cpp:134). ARTIST expands it in both loops of GenerateDispatchLists (0x822D5E60..0x822D6684 and
+// 0x822D68FC..0x822D7228) and keeps no copy: __forceinline.
 // =============================================================================
-void
+__forceinline void
 WorldEntityModule::RenderInstance(
     CgsGraphics::Instance* lpInstance,
-    bool lbShadow,
+    bool lbUseZOnlyPath,
     Matrix44::InParam lCameraViewProjection,
     Vector3::InParam lCameraPosition,
     Vector3::InParam lCameraDirection,
-    f32 lfScaledDistanceSq,
-    s32 liList,
-    s32 liSortLayer,
-    s32 liSortKey,
+    f32 lfLodDistanceZoomScale,
+    s32 liModelOnlyDisplayList,
+    s32 liOpaqueList,
+    s32 liTransparentList,
     u8 lu8PreZList,
     CgsGraphics::DispatchFrame* lpDispatchFrame,
-    const ShaderLodInfo* lpShaderLodInfo )
+    const ShaderLodInfo* lpShaderLodInfo,
+    f32 lfLodDistanceModifier )
 {
-    CGS_ASSERT( lpInstance, "lpInstance" );
+    CGS_ASSERT_AT( lpInstance, "lpInstance" , CGS_ARTIST_FILE, 136);
 
-    CgsGraphics::Model* lpModel = lpInstance->mpModel;
-    CGS_ASSERT( lpModel, "lpModel" );
+    CgsGraphics::Model* lpModel = lpInstance->GetModel();                                                   // DWARF :139
+    CGS_ASSERT_AT( lpModel, "lpModel" , CGS_ARTIST_FILE, 140);
 
-    CGS_ASSERT( lpModel->GetNumLods() != 0, "Model in unit has no lods!" );
-    CGS_ASSERT( lpModel->GetNumLods() == lpModel->GetNumRenderables(), "lpModel->GetNumLods() == lpModel->GetNumRenderables()" );
-
-    // Distance LOD: the first LOD whose distance covers the (scaled) camera
-    // distance. (X360: branchless sign-bit/min chain over the four LOD
-    // distances; de-optimized to the loop form.)
-    u32 luLodState = CgsGraphics::Model::E_STATE_INVALID;
-    for ( u32 luLod = 0; luLod < lpModel->GetNumLods(); luLod++ )
+    const Matrix44Affine& lMatrix = lpInstance->GetTransform();                                             // :143
+    f32 lfDistanceSquared = rw::math::vpu::MagnitudeSquared( lCameraPosition - lMatrix.Pos() );             // :144
+    if ( lbUseZOnlyPath )
     {
-        const f32 lfLodDistance = lpModel->GetLodDistance( luLod );
-        if ( lfScaledDistanceSq <= lfLodDistance * lfLodDistance )
-        {
-            luLodState = luLod;
-            break;
-        }
+        f32 lfDistance = rw::math::fpu::Sqrt( lfDistanceSquared );                                          // :147
+        f32 lfModifiedDistance = lfDistance + lfLodDistanceModifier;                                        // :148
+        lfDistanceSquared = lfModifiedDistance * lfModifiedDistance;
     }
-    CGS_ASSERT( luLodState != CgsGraphics::Model::E_STATE_INVALID,
-                    "leLodState != CgsGraphics::Model::E_STATE_INVALID" );
+    lfDistanceSquared *= lfLodDistanceZoomScale;
 
+    if ( lfDistanceSquared > lpInstance->mfMaxDrawDistanceSq )
+    {
+        return;
+    }
+
+    CGS_ASSERT_STREAM_AT( lpModel->GetNumLods() != 0, "Model in unit " << "has no lods!", CGS_ARTIST_FILE, 160 );
+    CGS_ASSERT_AT( lpModel->GetNumLods() == lpModel->GetNumRenderables(), "lpModel->GetNumLods() == lpModel->GetNumRenderables()" , CGS_ARTIST_FILE, 161);
+
+    CgsGraphics::Model::State leLodState = lpModel->GetLodStateByDistance( lfDistanceSquared );             // :163
+    CGS_ASSERT_AT( leLodState != CgsGraphics::Model::E_STATE_INVALID, "leLodState != CgsGraphics::Model::E_STATE_INVALID" , CGS_ARTIST_FILE, 164);
+
+    // X360 only (0x822D61D0..0x822D62AC): the debug LOD overrides. An instance whose model lacks the forced state is not drawn.
     if ( mbOverrideLod )
     {
-        // X360 (both passes): with the override armed, an instance whose model lacks
-        // the override state is NOT dispatched at all.
-        if ( !lpModel->DoesStateExist( static_cast<CgsGraphics::Model::State>( miLodOverrideValue ) ) )
+        if ( !lpModel->DoesStateExist( static_cast< CgsGraphics::Model::State >( miLodOverrideValue ) ) )
         {
             return;
         }
-        luLodState = static_cast<u32>( miLodOverrideValue );
+        leLodState = static_cast< CgsGraphics::Model::State >( miLodOverrideValue );
     }
     else
     {
-        // Re-walk honouring DoesStateExist and the debug LOD-distance overrides.
-        for ( u32 luLod = 0; luLod < lpModel->GetNumLods(); luLod++ )
+        for ( s32 liLODCount = 0; liLODCount < static_cast< s32 >( lpModel->GetNumLods() ); ++liLODCount )
         {
-            if ( !lpModel->DoesStateExist( static_cast<CgsGraphics::Model::State>( luLod ) ) )
+            if ( lpModel->DoesStateExist( static_cast< CgsGraphics::Model::State >( liLODCount ) ) )
             {
-                continue;
-            }
+                f32 lfLodDistance = lpModel->GetLodDistance( liLODCount );
+                f32 lfLodDistanceSquared = lfLodDistance * lfLodDistance;
+                if ( mbOverrideLodDistances )
+                {
+                    lfLodDistance = static_cast< f32 >( mauOverrideLodDistances[ liLODCount ] );
+                    lfLodDistanceSquared = lfLodDistance * lfLodDistance;
+                }
 
-            f32 lfLodDistance = lpModel->GetLodDistance( luLod );
-            if ( mbOverrideLodDistances )
-            {
-                lfLodDistance = static_cast<f32>( mauOverrideLodDistances[ luLod ] );
-            }
-
-            if ( lfScaledDistanceSq <= lfLodDistance * lfLodDistance )
-            {
-                luLodState = luLod;
-                break;
+                if ( lfDistanceSquared <= lfLodDistanceSquared )
+                {
+                    leLodState = static_cast< CgsGraphics::Model::State >( liLODCount );
+                    break;
+                }
             }
         }
     }
 
-    CGS_ASSERT( lpModel->DoesStateExist( static_cast<CgsGraphics::Model::State>( luLodState ) ), "lpModel->DoesStateExist( static_cast<CgsGraphics::Model::State>( luLodState ) )" );
-    CGS_ASSERT( !lpModel->GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER ),
-                "Instancing not supported. If required, enable D_WORLD_GRAPHICS_INSTANCING" );
+    CGS_ASSERT_AT( lpModel->DoesStateExist( leLodState ), "lpModel->DoesStateExist( leLodState )" , CGS_ARTIST_FILE, 205);
+    CGS_ASSERT_AT( !lpModel->GetFlag( CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER ),
+                   "Instancing not supported. If required, enable D_WORLD_GRAPHICS_INSTANCING" , CGS_ARTIST_FILE, 222);
 
-    // Technique selection: shadow pass forces Z-only; otherwise the shader-LOD
-    // policy decides from LOD 0's bounding sphere (ShaderLodInfo::GetLodTechnique).
-    u8 luTechnique;
-    if ( lbShadow )
+    if ( lbUseZOnlyPath )
     {
-        luTechnique = static_cast<u8>( E_TECHNIQUE_ZONLY );
+        lpModel->RenderZOnly( leLodState, lpDispatchFrame, lMatrix, liModelOnlyDisplayList, liOpaqueList, E_TECHNIQUE_ZONLY, false, 0 );
     }
     else
     {
-        const Renderable* lpRenderable0 =
-            lpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 );
+        WorldShaderTechnique leTechnique = lpShaderLodInfo->GetLodTechnique(                                // :243
+            lpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 )->mBoundingSphere, lMatrix, lCameraPosition );
 
-        luTechnique = static_cast<u8>( lpShaderLodInfo->GetLodTechnique(
-            lpRenderable0->mBoundingSphere, lpInstance->mTransform, lCameraPosition ) );
-    }
+        lpModel->RenderModelOnly( leLodState, lpDispatchFrame, lMatrix, liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+                                  true, leTechnique, false, false, lu8PreZList, 1, 0, 0, 0, 0 );
 
-    const Renderable* lpRenderable =
-        lpModel->GetRenderable( static_cast<CgsGraphics::Model::State>( luLodState ) );
-    if (!lbShadow)
-    {
-    }
-    CGS_ASSERT( lpRenderable, "Missing renderable in a model" );
-    CGS_ASSERT( lpDispatchFrame, "lpDispatchFrame" );
-
-    CgsGraphics::DispatchList* lpDispatchList = lpDispatchFrame->GetList( liList );
-    CGS_ASSERT( lpDispatchList, "lpDispatchList" );
-
-    // Bind the instance transform for this draw's shader constants.
-    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 0, lpInstance->mTransform );
-
-    const bool lbFirstInList = ( lpDispatchList->GetCount() & 0x7F ) == 0;
-
-    // Argument values pinned from the X360 asm at both call sites (@0x822D64D0
-    // shadow / @0x822D7054 camera). The four STACK arguments (AddToBin reads them
-    // from its arg_57 / arg_5F / arg_64 / arg_6F slots @0x827FA21C..0x827FA230 and
-    // stores them into the trailer as mu8PreZList / mu8PreZTechniqueIndex /
-    // mi8InstanceCount / mu8ExcludeMeshBits) are:
-    //   shadow  @0x822D64B0..0x822D64CC : preZList = 0xFF (literal), preZTechnique 0,
-    //                                     instanceCount 0, excludeBits 0
-    //   camera  @0x822D7010..0x822D7040 : preZList = the computed byte (see
-    //                                     lu8PreZList), preZTechnique = 1 (li r6, 1),
-    //                                     instanceCount 0, excludeBits 0
-    lpDispatchFrame->GetBin().BeginPacket();
-    if ( lbShadow )
-    {
-        CgsGraphics::DrawRenderable::AddToBin(
-            lpRenderable, lpDispatchFrame, lbFirstInList,
-            static_cast<s8>( liSortLayer ), static_cast<s8>( liSortLayer ),
-            1, 1, true, 0xFF, 0, 0, 0 );
-    }
-    else
-    {
-        // CORRECTED (world-pixels wave 2026-07-28) to AddToBin's asm-attested arg roles
-        // (renderer_wave_log.md: renderable, frame, rebuildDirty, OPAQUE LIST s8,
-        // TECHNIQUE s8, frustumEnable, TRANSPARENT LIST u8, zOnly, preZList,
-        // preZTechnique, instanceCount, excludeBits). The previous mapping put liSortKey
-        // in the technique slot and the LOD technique in the transparent-list slot, so a
-        // transparent world mesh would have been routed into mesh list 0/1/2 -- the
-        // SHADOW cascades. liSortLayer/liSortKey are the world opaque/transparent mesh
-        // list ids (11/15); the LOD technique picked above is the technique byte.
-        // ⭐ CORRECTED (race-car render wave 2026-07-31). The 5th/7th arguments were
-        // swapped -- the technique went into the TRANSPARENT-LIST slot and the transparent
-        // list id into the TECHNIQUE slot. Interpret's decode carried the mirror-image
-        // swap, so the emitted word1 bytes (and therefore the pixels) were already right;
-        // both sides are corrected together, so this call still emits exactly the same
-        // word1 = 11<<24 | 15<<16 | technique<<8 | 1. Proof: the X360 camera-pass call site
-        // @0x822D7010..0x822D7054 loads r6 = extsb(arg_6C) and r7 = extsb(arg_74) -- BOTH of
-        // the world module's list-id parameters -- and r9 = the computed technique.
-        CgsGraphics::DrawRenderable::AddToBin(
-            lpRenderable, lpDispatchFrame, lbFirstInList,
-            static_cast<s8>( liSortLayer ), static_cast<s8>( liSortKey ),
-            1, static_cast<u8>( luTechnique ), false, lu8PreZList, 1, 0, 0 );
-    }
-
-    lpDispatchList->Submit( 0, lpDispatchFrame->GetBin().EndPacket() );
-
-    if ( !lbShadow )
-    {
         if ( mbMassiveGenerateImpressionData )
         {
-            GenerateMassiveImpressionData( lpInstance->mTransform, lCameraViewProjection, lpModel,
-                                           lCameraPosition, lCameraDirection );
+            GenerateMassiveImpressionData( lMatrix, lCameraViewProjection, lpModel, lCameraPosition, lCameraDirection );
         }
     }
 
+    // X360 only (0x822D64EC..0x822D6684): the "draw bounding spheres" debug circles of the player's track unit, one colour per LOD.
+    rw::RGBA laLodColours[5] =
     {
-        // Debug: colour-coded bounding circles for the player-zone unit (the X360
-        // runs this block in BOTH the camera and shadow passes).
-        static const u32 KAU_LOD_COLOURS[ 5 ] =
-            { 0xFF00FF00u, 0xFFFF0000u, 0xFF0000FFu, 0xFF00FFFFu, 0xFFFFFF00u };
+        rw::RGBA( 0, 255, 0, 255 ), rw::RGBA( 0, 0, 255, 255 ), rw::RGBA( 255, 0, 0, 255 ), rw::RGBA( 255, 255, 0, 255 ), rw::RGBA( 0, 255, 255, 255 )
+    };
 
-        if ( mbDrawBoundingSpheres &&
-             mWorldGraphicsStreamer.GetIndexFromId( miPlayerZoneNumber ) == siCurrentTrackUnitIndex )
+    if ( mbDrawBoundingSpheres && mWorldGraphicsStreamer.GetIndexFromId( miPlayerZoneNumber ) == siCurrentTrackUnitIndex )
+    {
+        CgsDev::DebugInterface lDebugInterface;
+        CgsDev::DebugRender& lrDebugRender = lDebugInterface.GetRender();
+
+        const Renderable* lpRenderable = lpModel->GetRenderable( leLodState );
+        VecFloat lScale = rw::math::vpu::Magnitude( rw::math::vpu::Max(
+            rw::math::vpu::Max( lpInstance->mTransform.xAxis, lpInstance->mTransform.yAxis ), lpInstance->mTransform.zAxis ) );
+        Vector3 lCentre = rw::math::vpu::TransformPoint( lpRenderable->mBoundingSphere.GetVector3(), lpInstance->mTransform );
+        f32 lfRadius = lpRenderable->mBoundingSphere.GetPlus() * lScale;
+
+        if ( sbDrawInstanceCircles )
         {
-            CgsDev::DebugInterface lDebugInterface;
-
-            if ( sbDrawInstanceCircles )
-            {
-                const CgsGraphics::Renderable* lpLodRenderable =
-                    lpModel->GetRenderable( static_cast<CgsGraphics::Model::State>( luLodState ) );
-
-                Vector3 lCentre = rw::math::vpu::TransformPoint(
-                    lpLodRenderable->mBoundingSphere.GetVector3(), lpInstance->mTransform );
-                const f32 lfRadius =
-                    lpLodRenderable->mBoundingSphere.GetPlus()
-                    * rw::math::vpu::Magnitude( rw::math::vpu::Max( rw::math::vpu::Max( lpInstance->mTransform.xAxis, lpInstance->mTransform.yAxis ),
-                                                                   lpInstance->mTransform.zAxis ) );   // ARTIST 0x822D6588 / 0x822D65B0 vmaxfp x2, then Magnitude
-
-            }
+            lrDebugRender.DrawCircle( lCentre, rw::math::vpu::Normalize( lCameraPosition - lCentre ), lfRadius, laLodColours[ leLodState ] );
         }
     }
 }
@@ -960,196 +889,148 @@ WorldEntityModule::PostPhysicsUpdate(
 // =============================================================================
 // GenerateDispatchLists  @ 0x822D5AB0  (cpp:1201)
 //
-// The renderer feed for the visible world set: every scene-manager-visible
-// world entity id is resolved to its streamed instance, distance-culled,
-// LOD-selected and dispatched. Two variants share RenderInstance: the camera
-// pass and the shadow-map pass (the shadow pass biases the LOD distance by the
-// shadow map's modifier and forces the shadow technique).
+// Every visible world entity id is resolved to its streamed instance and handed to RenderInstance. The shadow-map pass takes
+// the Z-only path and adds the shadow map's modifier to the distance the LOD is picked by.
 // =============================================================================
 void
 WorldEntityModule::GenerateDispatchLists(
-    const WorldEntityIO::InputBuffer_GenerateDispatchLists* lpInputBuffer,
-    const CgsContainers::Array<CgsSceneManager::EntityId, 4500u>& lrVisibleEntities,
+    const WorldEntityIO::InputBuffer_GenerateDispatchLists* lpInput,
+    const CgsContainers::Array<CgsSceneManager::EntityId, 4500u>& laVisibleEntityArray,
     Matrix44::InParam lCameraViewProjection,
     Vector3::InParam lCameraPosition,
     Vector3::InParam lCameraDirection,
-    f32 lfDrawDistanceScale,
+    f32 lfMainCameraZoomFactor,
     const ShaderLodInfo* lpShaderLodInfo,
-    s32 liList,
-    s32 liSortLayer,
-    s32 liSortKey,
+    s32 liModelOnlyDisplayList,
+    s32 liOpaqueList,
+    s32 liTransparentList,
     s32 liPreZList,
-    bool lbGenerateShadows )
+    bool lbRenderingEnvironmentMap )
 {
-    (void)lbGenerateShadows;
-
     CGS_ASSERT_AT( liPreZList < 256, "liPreZList < 256" , CGS_ARTIST_FILE, 1204);
+    u8 lu8PreZList = 0xFF;                                                                                  // DWARF :1205
+    if ( liPreZList > 0 )
+    {
+        lu8PreZList = static_cast< u8 >( liPreZList );
+    }
 
-    // @0x822D5B3C: the pre-Z list byte every camera-pass DRAWRENDERABLE trailer carries.
-    // 255 (= "no pre-Z re-emit") unless the caller asked for a positive list id.
-    const u8 lu8PreZList = ( liPreZList > 0 ) ? static_cast<u8>( liPreZList ) : 0xFFu;
+    lpInput->LockForRead();
 
-    // (The X360 also opens/unlinks a small dev performance-marker stack node around
-    // this body -- the miGenerateDispatchListsPM instrumentation; dev-only, omitted.)
-    lpInputBuffer->LockForRead();
-
-    CgsGraphics::DispatchFrame* lpDispatchFrame = lpInputBuffer->GetDispatchFrame();
-    ShadowMap* lpShadowMap = lpInputBuffer->GetShadowMap();
+    CgsResource::ResourcePtr< Renderable > lResourcePointer;                                                // :1213
+    CgsGraphics::DispatchFrame* lpDispatchFrame = lpInput->GetDispatchFrame();                              // :1214
+    ShadowMap* lpShadowMap = lpInput->GetShadowMap();                                                       // :1215
     CGS_ASSERT_AT( lpShadowMap, "lpShadowMap" , CGS_ARTIST_FILE, 1216);
 
-    const bool lbShadowPass = lpShadowMap->IsRenderingShadowMap() && lpShadowMap->IsUsingZOnlyRenderingPath();
+    bool lbUseZOnlyPath = lpShadowMap->IsRenderingShadowMap() && lpShadowMap->IsUsingZOnlyRenderingPath();  // :1219
 
-    const f32 lfInvScaleSq = 1.0f / ( lfDrawDistanceScale * lfDrawDistanceScale );
-    const u32 luNumEntities = lrVisibleEntities.GetLength();
+    u32 luNumVisibleEntities = laVisibleEntityArray.GetLength();                                            // :1221
+    f32 lfMainCameraZoomFactorSquared = lfMainCameraZoomFactor * lfMainCameraZoomFactor;                    // :1222
+    f32 lfLodDistanceZoomScale = 1.0f / lfMainCameraZoomFactorSquared;                                      // :1223
 
-    if ( lbShadowPass )
+    if ( lbUseZOnlyPath )
     {
-        const f32 lfShadowLodModifier = lpShadowMap->CalcLodDistanceModifier().mV.x;
+        f32 lfLodDistanceModifier = lpShadowMap->CalcLodDistanceModifier().GetFloat();                                 // :1243
 
-        for ( u32 luEntity = 0; luEntity < luNumEntities; luEntity++ )
+        for ( u32 luI = 0; luI < luNumVisibleEntities; ++luI )
         {
-            const CgsSceneManager::EntityId lEntityId = lrVisibleEntities.GetItem( luEntity );
-            CGS_ASSERT( lEntityId.GetOwner() == KU_ENTITY_OWNER_WORLD,
-                            "WorldEntityModule trying to render something that isn't world" );
+            CgsSceneManager::EntityId lEntityID = laVisibleEntityArray[ luI ];                              // :1247
+            CGS_ASSERT_AT( lEntityID.GetOwner() == KU_ENTITY_OWNER_WORLD,
+                           "WorldEntityModule trying to render something that isn't world" , CGS_ARTIST_FILE, 1248);
 
-            siCurrentTrackUnitIndex = lEntityId.GetEntityIndex();
+            siCurrentTrackUnitIndex = lEntityID.GetEntityIndex();
 
-            CgsGraphics::InstanceList* lpList =
-                mWorldGraphicsStreamer.GetInstanceList( siCurrentTrackUnitIndex );
+            CgsGraphics::InstanceList* lpList = mWorldGraphicsStreamer.GetInstanceList( lEntityID.GetEntityIndex() );   // :1252
+            CgsGraphics::Instance* lpInstance = lpList->GetInstance( lEntityID.GetPartIndex() );            // :1253
 
-            CgsGraphics::Instance* lpInstance = lpList->GetInstance( lEntityId.GetPartIndex() );
-            CGS_ASSERT( lpInstance, "lpInstance" );
-
-            // The shadow pass biases the LOD distance by the shadow modifier.
-            const f32 lfDistance =
-                rw::math::vpu::Magnitude( lCameraPosition - lpInstance->mTransform.Pos() );
-            const f32 lfBiased = lfDistance + lfShadowLodModifier;
-            const f32 lfScaledDistanceSq = lfBiased * lfBiased * lfInvScaleSq;
-
-            if ( lfScaledDistanceSq > lpInstance->mfMaxDrawDistanceSq )
-            {
-                continue;
-            }
-
-            // The shadow loop's own AddToBin sends a literal 0xFF pre-Z byte.
-            RenderInstance( lpInstance, true, lCameraViewProjection, lCameraPosition, lCameraDirection,
-                            lfScaledDistanceSq,
-                            liList, liSortLayer, liSortKey, 0xFFu,
-                            lpDispatchFrame, lpShaderLodInfo );
+            RenderInstance( lpInstance, true, lCameraViewProjection, lCameraPosition, lCameraDirection, lfLodDistanceZoomScale,
+                            liModelOnlyDisplayList, liOpaqueList, liTransparentList, lu8PreZList, lpDispatchFrame, lpShaderLodInfo,
+                            lfLodDistanceModifier );
         }
     }
     else
     {
-        for ( u32 luEntity = 0; luEntity < luNumEntities; luEntity++ )
+        for ( u32 luI = 0; luI < luNumVisibleEntities; ++luI )                                              // :1274
         {
-            const CgsSceneManager::EntityId lEntityId = lrVisibleEntities.GetItem( luEntity );
-            CGS_ASSERT( lEntityId.GetOwner() == KU_ENTITY_OWNER_WORLD,
-                            "WorldEntityModule trying to render something that isn't world" );
+            CgsSceneManager::EntityId lEntityID = laVisibleEntityArray[ luI ];                              // :1277
+            CGS_ASSERT_AT( lEntityID.GetOwner() == KU_ENTITY_OWNER_WORLD,
+                           "WorldEntityModule trying to render something that isn't world" , CGS_ARTIST_FILE, 1278);
 
-            CgsGraphics::InstanceList* lpList =
-                mWorldGraphicsStreamer.GetInstanceList( lEntityId.GetEntityIndex() );
+            CgsGraphics::InstanceList* lpList = mWorldGraphicsStreamer.GetInstanceList( lEntityID.GetEntityIndex() );   // :1279
             CGS_ASSERT_AT( lpList, "lpList" , CGS_ARTIST_FILE, 1280);
 
-            siCurrentTrackUnitIndex = lEntityId.GetEntityIndex();
+            siCurrentTrackUnitIndex = lEntityID.GetEntityIndex();
 
-            CgsGraphics::Instance* lpInstance = lpList->GetInstance( lEntityId.GetPartIndex() );
-            CGS_ASSERT( lpInstance, "lpInstance" );
-
-            const f32 lfScaledDistanceSq =
-                rw::math::vpu::MagnitudeSquared( lCameraPosition - lpInstance->mTransform.Pos() )
-                * lfInvScaleSq;
-
-            if ( lfScaledDistanceSq > lpInstance->mfMaxDrawDistanceSq )
-            {
-                continue;
-            }
-
-            RenderInstance( lpInstance, false, lCameraViewProjection, lCameraPosition, lCameraDirection,
-                            lfScaledDistanceSq,
-                            liList, liSortLayer, liSortKey, lu8PreZList,
-                            lpDispatchFrame, lpShaderLodInfo );
+            RenderInstance( lpList->GetInstance( lEntityID.GetPartIndex() ), false, lCameraViewProjection, lCameraPosition,
+                            lCameraDirection, lfLodDistanceZoomScale, liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+                            lu8PreZList, lpDispatchFrame, lpShaderLodInfo, 0.0f );
         }
     }
 
-    lpInputBuffer->UnlockForRead();
+    lpInput->UnlockForRead();
 }
 
 // =============================================================================
 // GenerateDispatchListsForEnvironmentMap  @ 0x822D7298  (cpp:1328)
 //
-// Environment-map feed: fixed miEnvironmentMapLOD and its authored distance;
-// technique comes from the shader-LOD info env-map slot.
+// Environment-map feed: the one LOD miEnvironmentMapLOD names, with the shader-LOD info's environment-map technique.
 // =============================================================================
 void
 WorldEntityModule::GenerateDispatchListsForEnvironmentMap(
-    const WorldEntityIO::InputBuffer_GenerateDispatchLists* lpInputBuffer,
-    const CgsContainers::Array<CgsSceneManager::EntityId, 4500u>& lrVisibleEntities,
+    const WorldEntityIO::InputBuffer_GenerateDispatchLists* lpInput,
+    const CgsContainers::Array<CgsSceneManager::EntityId, 4500u>& laVisibleEntityArray,
     Matrix44::InParam lCameraViewProjection,
     Vector3::InParam lCameraPosition,
     const ShaderLodInfo* lpShaderLodInfo,
-    s32 liList,
-    s32 liSortLayer,
-    s32 liSortKey )
+    s32 liModelOnlyDisplayList,
+    s32 liOpaqueList,
+    s32 liTransparentList )
 {
-    (void)lCameraViewProjection;
+    lpInput->LockForRead();
 
-    lpInputBuffer->LockForRead();
+    CgsResource::ResourcePtr< Renderable > lResourcePointer;                                                // DWARF :1332
+    CgsGraphics::DispatchFrame* lpDispatchFrame = lpInput->GetDispatchFrame();                              // :1333
+    s32 liInstanceIndex;                                                                                    // :1335
+    s32 liZoneIndex;                                                                                        // :1336
+    s32 liNumZones;                                                                                         // :1337
+    CgsGraphics::Instance* lpInstance;                                                                      // :1338
+    CgsGraphics::Model::State leEnvironmentMapLOD = static_cast< CgsGraphics::Model::State >( miEnvironmentMapLOD );   // :1339
 
-    CgsGraphics::DispatchFrame* lpDispatchFrame = lpInputBuffer->GetDispatchFrame();
-    const s32 liEnvironmentMapLOD = miEnvironmentMapLOD;
-
-    const u32 luNumEntities = lrVisibleEntities.GetLength();
-
-    for ( u32 luEntity = 0; luEntity < luNumEntities; luEntity++ )
+    u32 luNumVisibleEntities = laVisibleEntityArray.GetLength();                                            // :1341
+    for ( u32 luI = 0; luI < luNumVisibleEntities; ++luI )                                                  // :1347
     {
-        const CgsSceneManager::EntityId lEntityId = lrVisibleEntities.GetItem( luEntity );
-        CGS_ASSERT_AT( lEntityId.GetOwner() == KU_ENTITY_OWNER_WORLD,
-                        "WorldEntityModule trying to render something that isn't world" , CGS_ARTIST_FILE, 1354);
+        CgsGraphics::Model::State leLodState = leEnvironmentMapLOD;                                         // :1349
+        CgsSceneManager::EntityId lEntityID;                                                                // :1350
+        lEntityID = laVisibleEntityArray[ luI ];
+        CGS_ASSERT_AT( lEntityID.GetOwner() == KU_ENTITY_OWNER_WORLD,
+                       "WorldEntityModule trying to render something that isn't world" , CGS_ARTIST_FILE, 1354);
 
-        CgsGraphics::InstanceList* lpList =
-            mWorldGraphicsStreamer.GetInstanceList( lEntityId.GetEntityIndex() );
-        CGS_ASSERT_AT( lpList, "lpList != NULL" , CGS_ARTIST_FILE, 1361);
+        liZoneIndex = lEntityID.GetEntityIndex();
+        liInstanceIndex = lEntityID.GetPartIndex();
 
-        CgsGraphics::Instance* lpInstance = lpList->GetInstance( lEntityId.GetPartIndex() );
+        CgsGraphics::InstanceList* lpList = mWorldGraphicsStreamer.GetInstanceList( liZoneIndex );          // :1360
+        CGS_ASSERT_AT( lpList != 0, "lpList != NULL" , CGS_ARTIST_FILE, 1361);
+
+        lpInstance = lpList->GetInstance( liInstanceIndex );
         CGS_ASSERT_AT( lpInstance, "lpInstance" , CGS_ARTIST_FILE, 1365);
 
-        const f32 lfDistanceSq =
-            rw::math::vpu::MagnitudeSquared( lCameraPosition - lpInstance->mTransform.Pos() );
+        const Matrix44Affine& lMatrix = lpInstance->GetTransform();                                         // :1367
+        f32 lfDistanceSquared = rw::math::vpu::MagnitudeSquared( lCameraPosition - lMatrix.Pos() );         // :1368
 
-        CgsGraphics::Model* lpModel = lpInstance->mpModel;
+        CgsGraphics::Model* lpModel = lpInstance->GetModel();                                               // :1371
         CGS_ASSERT_AT( lpModel, "lpModel" , CGS_ARTIST_FILE, 1372);
 
-        if ( !lpModel->DoesStateExist( static_cast<CgsGraphics::Model::State>( liEnvironmentMapLOD ) ) )
-            continue;
-        const f32 lfLodDistance = lpModel->GetLodDistance( static_cast<u32>(liEnvironmentMapLOD) );
-        if ( !(lfDistanceSq < lfLodDistance * lfLodDistance) )
-            continue;
-
-        const Renderable* lpRenderable =
-            lpModel->GetRenderable( static_cast<CgsGraphics::Model::State>( liEnvironmentMapLOD ) );
-        CGS_ASSERT( lpRenderable, "Missing renderable in a model" );
-        CGS_ASSERT_AT( lpDispatchFrame, "lpDispatchFrame" , CGS_ARTIST_FILE_CGSMODEL_H, 404);
-
-        CgsGraphics::DispatchList* lpDispatchList = lpDispatchFrame->GetList( liList );
-        CGS_ASSERT_AT( lpDispatchList, "lpDispatchList" , CGS_ARTIST_FILE_CGSMODEL_H, 410);
-
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 0, lpInstance->mTransform );
-
-        const bool lbFirstInList = ( lpDispatchList->GetCount() & 0x7F ) == 0;
-
-        // Argument values pinned from the X360 asm (@0x822D77A8): technique in the
-        // list byte, exclude 1, preZ false, thread byte 0xFF, trailing zeroes.
-        lpDispatchFrame->GetBin().BeginPacket();
-        CgsGraphics::DrawRenderable::AddToBin(
-            lpRenderable, lpDispatchFrame, lbFirstInList,
-            static_cast<s8>( liSortLayer ), static_cast<s8>( liSortKey ),
-            1, static_cast<u8>( lpShaderLodInfo->GetEnvMapTechnique() ),
-            false, 0xFF, 0, 0, 0 );
-
-        lpDispatchList->Submit( 0, lpDispatchFrame->GetBin().EndPacket() );
+        if ( lpModel->DoesStateExist( leLodState ) )
+        {
+            f32 lfLodDistance = lpModel->GetLodDistance( leLodState );                                      // :1380
+            if ( lfDistanceSquared < lfLodDistance * lfLodDistance )
+            {
+                lpModel->RenderModelOnly( leLodState, lpDispatchFrame, lMatrix, liModelOnlyDisplayList, liOpaqueList, liTransparentList,
+                                          true, lpShaderLodInfo->GetEnvMapTechnique(), false, false, 0xFF, 0, 0, 0, 0, 0 );
+            }
+        }
     }
 
-    lpInputBuffer->UnlockForRead();
+    lpInput->UnlockForRead();
 }
 
 // =============================================================================

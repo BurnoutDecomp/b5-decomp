@@ -36,14 +36,12 @@
 // byte +8 instead of +4, so the InstanceList header read back as
 // mpaInstances == (arraySize << 32 | instanceOffset) -- an immediate access
 // violation in InstanceListResourceType::PostFixUp on the first TRK_UNIT load.
-// Ptr32<T> keeps every `instance->mpModel->...` call site source-compatible
-// while pinning the slot to 4 bytes; the static_asserts below are the
+// On this 32-bit target the DWARF's plain pointers are those slots; the static_asserts below are the
 // regression tripwires.
 // =============================================================================
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Matrix44Affine
-#include "GameShared/GameClasses/Graphics/CgsSerialisedPtr.h"   // Ptr32<T> (the 32-bit slot)
 
 #include <cstddef>
 #include "types.hpp"
@@ -62,7 +60,7 @@ namespace CgsGraphics
 
     struct Instance
     {
-        Ptr32<Model>   mpModel;               // +0x00 (fixed-up model pointer, 4-byte slot)
+        Model*         mpModel;               // +0x00 (DWARF CgsInstance.h:87 block; fixed up at load)
         s16            mi16BackdropZoneID;    // +0x04 (DWARF CgsInstance.h:90; -1 = not a backdrop link, ARTIST lhz at 0x822D8838)
         u16            mu16Pad;               // +0x06 (h:91)
         u32            muZoneNumber;          // +0x08
@@ -71,7 +69,7 @@ namespace CgsGraphics
 
         void FixUp(void* lpBaseAddress);
         void FixDown(void* lpBaseAddress);
-        Model* GetModel() const { return mpModel.Get(); }   // DWARF CgsInstance.h:72, header-inline
+        Model* GetModel() const { return mpModel; }   // DWARF CgsInstance.h:72, header-inline
         const Matrix44Affine& GetTransform() { return mTransform; }   // h:79
         s16 GetBackdropZoneID() { return mi16BackdropZoneID; }        // h:82
     };

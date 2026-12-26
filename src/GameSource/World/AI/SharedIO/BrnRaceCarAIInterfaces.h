@@ -508,6 +508,107 @@ namespace BrnAI { namespace AIModuleIO {
     }
 
     // @0x822B22D0  Latch the player active-car snapshot (once per frame).
+    // DWARF h:590, ARTIST 0x822B23E8.
+    inline void RaceCarAIInterface::UpdateActiveRaceCarData(EActiveRaceCarIndex leActiveRaceCarIndex,
+                                                     Matrix44Affine::InParam lTransform,
+                                                     Vector3 lVelocity,
+                                                     f32 lfSpeed,
+                                                     u16 luSectionIndex,
+                                                     bool lbIsInAir,
+                                                     bool lbIsCrashing,
+                                                     bool lbIsInShowtime,
+                                                     bool lbIsOnStartLine,
+                                                     bool lbIsDrifting,
+                                                     bool lbIsFrontRayOccluded,
+                                                     bool lbIsTouchingAnotherRaceCar,
+                                                     bool lbIsTouchingPlayer)
+    {
+        CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE_RACECARAIINTERFACES_H, 592);
+        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_RACECARAIINTERFACES_H, 593);
+        CGS_ASSERT_AT(!mSetActiveRaceCars.IsBitSet(static_cast<u32>(leActiveRaceCarIndex)),
+                   "Active Race Car AI data getting set twice", CGS_ARTIST_FILE_RACECARAIINTERFACES_H, 594);
+
+        mSetActiveRaceCars.SetBit(leActiveRaceCarIndex);
+        maMatrices[leActiveRaceCarIndex]        = lTransform;       // PS3 :598
+        maVelocities[leActiveRaceCarIndex]      = lVelocity;
+        mafSpeeds[leActiveRaceCarIndex]         = lfSpeed;
+        mauSectionIndices[leActiveRaceCarIndex] = luSectionIndex;   // PS3 :601
+
+        if (lbIsInAir)   // PS3 :603
+        {
+            mInAirBits.SetBit(leActiveRaceCarIndex);
+        }
+        else
+        {
+            mInAirBits.UnSetBit(leActiveRaceCarIndex);
+        }
+
+        if (lbIsCrashing)   // PS3 :612
+        {
+            mCrashingBits.SetBit(leActiveRaceCarIndex);
+        }
+        else
+        {
+            mCrashingBits.UnSetBit(leActiveRaceCarIndex);
+        }
+
+        if (lbIsInShowtime)   // PS3 :621
+        {
+            mShowtimeBits.SetBit(leActiveRaceCarIndex);
+        }
+        else
+        {
+            mShowtimeBits.UnSetBit(leActiveRaceCarIndex);
+        }
+
+        if (lbIsOnStartLine)   // PS3 :630
+        {
+            mOnStartLineBits.SetBit(leActiveRaceCarIndex);
+        }
+        else
+        {
+            mOnStartLineBits.UnSetBit(leActiveRaceCarIndex);
+        }
+
+        if (lbIsDrifting)   // PS3 :639
+        {
+            mDriftingBits.SetBit(leActiveRaceCarIndex);
+        }
+        else
+        {
+            mDriftingBits.UnSetBit(leActiveRaceCarIndex);
+        }
+
+        if (lbIsTouchingAnotherRaceCar)   // PS3 :648
+        {
+            mRaceCarContactBits.SetBit(leActiveRaceCarIndex);
+        }
+        else
+        {
+            mRaceCarContactBits.UnSetBit(leActiveRaceCarIndex);
+        }
+
+        if (lbIsTouchingPlayer)   // PS3 :657
+        {
+            mPlayerContactBits.SetBit(leActiveRaceCarIndex);
+        }
+        else
+        {
+            mPlayerContactBits.UnSetBit(leActiveRaceCarIndex);
+        }
+
+        if (lbIsFrontRayOccluded)   // PS3 :666
+        {
+            mFrontRayOccluded.SetBit(leActiveRaceCarIndex);
+        }
+        else
+        {
+            mFrontRayOccluded.UnSetBit(leActiveRaceCarIndex);
+        }
+    }
+
     inline void RaceCarAIInterface::SetPlayerActiveRaceCarData(Vector3 lPosition,
                                                         Vector3 lDirection,
                                                         EActiveRaceCarIndex leActiveRaceCarIndex)

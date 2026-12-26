@@ -45,19 +45,6 @@ void ShaderConstantTable::AddShaderConstantArray(u32 luIndex, const char* lpcNam
                   "mu8NumUsedConstants < KU_MAX_SHADER_CONSTANTS", CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 318);
 }
 
-// The shader consumes four float4 rows. Preserve the affine matrix's XYZ lanes
-// and supply the implicit fourth column (0, 0, 0, 1).
-inline void ShaderConstantTable::SetMatrixFromAffine(
-    Matrix44& lrDest, const rw::math::vpu::Matrix44Affine& lrAffine)
-{
-    const rw::math::vpu::VectorIntrinsic lvZero = __vspltisw(0);
-    const rw::math::vpu::VectorIntrinsic lvOne = __vcfsx(__vspltisw(1), 0);
-    lrDest.xAxis.mV = __vrlimi(lrAffine.xAxis.mV, lvZero, 1, 0);
-    lrDest.yAxis.mV = __vrlimi(lrAffine.yAxis.mV, lvZero, 1, 0);
-    lrDest.zAxis.mV = __vrlimi(lrAffine.zAxis.mV, lvZero, 1, 0);
-    lrDest.wAxis.mV = __vrlimi(lrAffine.wAxis.mV, lvOne, 1, 0);
-}
-
 // Record that constant luIndex changed this frame and hand back a fresh destination for its
 // value in the active dispatch bin. Appends luIndex to the dirty list, allocates
 // mu16SizeOfArrayInQw quad-words from the bin, stores that pointer as the constant's latest

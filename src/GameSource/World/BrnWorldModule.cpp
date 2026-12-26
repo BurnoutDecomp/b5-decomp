@@ -3316,12 +3316,13 @@ WorldModule::GenerateDispatchLists(
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RenderMainScreen );
 
     // ---- the dispatch-pass IO buffer set (:2989..:2999) ---------------------
-    FilteredEntityData* lpFilteredEntityData = 0;
+    // ARTIST clears five of these pointers, not lpFilteredEntityData and the two traffic pre-dispatch ones (0x827D1F00..0x827D1F1C).
+    FilteredEntityData* lpFilteredEntityData;
     BrnTraffic::BrnTrafficIO::InputBuffer_Dispatch* lpTrafficInputBuffer_Dispatch = 0;
     PropEntityIO::InputBuffer_Dispatch* lpPropInputBuffer_Dispatch = 0;
     RaceCarEntityModuleIO::InputBuffer_GenerateDispatchLists* lpRaceCarInputBuffer = 0;
-    BrnTraffic::BrnTrafficIO::InputBuffer_PreDispatch* lpTrafficVisibleEntityBuffer = 0;
-    BrnTraffic::BrnTrafficIO::OutputBuffer_PreDispatch* lpTrafficRenderInfoBuffer = 0;
+    BrnTraffic::BrnTrafficIO::InputBuffer_PreDispatch* lpTrafficVisibleEntityBuffer;
+    BrnTraffic::BrnTrafficIO::OutputBuffer_PreDispatch* lpTrafficRenderInfoBuffer;
     CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneInputBuffer_Query = 0;
     CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer = 0;
     CgsModule::IOHelper<WorldEntityIO::InputBuffer_GenerateDispatchLists> lpWorldEntityInputBuffer( lpInputBufferStack, "WorldEntity" );
@@ -3498,6 +3499,8 @@ WorldModule::GenerateDispatchLists(
         // multipliers (this+0x5E1B24 / +0x5E1B28); id 9 takes the unclamped colour, id 12 the
         // [0, white level] clamp.
         Vector3 lScaledKeyLightColour = lKeyLightColour * mfCarKeyLightMultiplier;
+        Vector3 lScaledKeyLightColourClamped = rw::math::vpu::Clamp( lScaledKeyLightColour,
+            rw::math::vpu::GetVector3_Zero(), Vector3( lfWhiteLevel, lfWhiteLevel, lfWhiteLevel ) );
         Matrix44 lScaledQuadricIrradianceA( lQuadricIrradianceA.xAxis * mfCarAmbientLightMultiplier,
                                             lQuadricIrradianceA.yAxis * mfCarAmbientLightMultiplier,
                                             lQuadricIrradianceA.zAxis * mfCarAmbientLightMultiplier,
@@ -3507,8 +3510,6 @@ WorldModule::GenerateDispatchLists(
                                             lQuadricIrradianceB.zAxis * mfCarAmbientLightMultiplier,
                                             lQuadricIrradianceB.wAxis * mfCarAmbientLightMultiplier );
         CgsGraphics::mShaderConstantTable.SetShaderConstantData( 9, lScaledKeyLightColour );
-        Vector3 lScaledKeyLightColourClamped = rw::math::vpu::Clamp( lScaledKeyLightColour,
-            rw::math::vpu::GetVector3_Zero(), Vector3( lfWhiteLevel, lfWhiteLevel, lfWhiteLevel ) );
         CgsGraphics::mShaderConstantTable.SetShaderConstantData( 12, lScaledKeyLightColourClamped );
         CgsGraphics::mShaderConstantTable.SetShaderConstantData( 18, lScaledQuadricIrradianceA );
         CgsGraphics::mShaderConstantTable.SetShaderConstantData( 19, lScaledQuadricIrradianceB );
@@ -3543,9 +3544,9 @@ WorldModule::GenerateDispatchLists(
     // World passes: the unscaled key light (id 9 unclamped, id 12 clamped) +
     // the unscaled irradiance.
     {
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 9, lKeyLightColour );
         Vector3 lKeyLightColourClamped = rw::math::vpu::Clamp( lKeyLightColour,
             rw::math::vpu::GetVector3_Zero(), Vector3( lfWhiteLevel, lfWhiteLevel, lfWhiteLevel ) );   // :3275
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 9, lKeyLightColour );
         CgsGraphics::mShaderConstantTable.SetShaderConstantData( 12, lKeyLightColourClamped );
         CgsGraphics::mShaderConstantTable.SetShaderConstantData( 18, lQuadricIrradianceA );
         CgsGraphics::mShaderConstantTable.SetShaderConstantData( 19, lQuadricIrradianceB );
@@ -3833,21 +3834,21 @@ WorldModule::GenerateShadowMapDispatchLists(
         CgsGraphics::mShaderConstantTable.SetShaderConstantData( 3, lCameraViewProjection );
         CgsGraphics::mShaderConstantTable.SetShaderConstantData( 34, lCgsCamera.GetViewProjectionMatrixModified() );
 
-        // :4333..:4336. Front-face lists are the map's index + 2; the back-face lists are the index
+        // :4333..:4336. Back-face lists are the map's index + 2; the front-face lists are the index
         // itself for the first two maps and index + 2 for the third (ARTIST 0x827C9C8C..0x827C9CB0).
-        u32 luModelBackFaceCullList;
-        u32 luModelFrontFaceCullList = luShadowMapIndex + 2;
-        u32 luMeshBackFaceCullList;
-        u32 luMeshFrontFaceCullList = luShadowMapIndex + 2;
+        u32 luModelFrontFaceCullList;
+        u32 luModelBackFaceCullList = luShadowMapIndex + 2;
+        u32 luMeshFrontFaceCullList;
+        u32 luMeshBackFaceCullList = luShadowMapIndex + 2;
         if ( luShadowMapIndex < 2 )
         {
-            luModelBackFaceCullList = luShadowMapIndex;
-            luMeshBackFaceCullList = luShadowMapIndex;
+            luModelFrontFaceCullList = luShadowMapIndex;
+            luMeshFrontFaceCullList = luShadowMapIndex;
         }
         else
         {
-            luModelBackFaceCullList = luShadowMapIndex + 2;
-            luMeshBackFaceCullList = luShadowMapIndex + 2;
+            luModelFrontFaceCullList = luShadowMapIndex + 2;
+            luMeshFrontFaceCullList = luShadowMapIndex + 2;
         }
 
         // :4358, an `s` static: ARTIST reads a .data byte (0x82F30E34, value 1) at 0x827C9CD0.
@@ -3861,7 +3862,7 @@ WorldModule::GenerateShadowMapDispatchLists(
             mRaceCarEntityModule.GenerateDispatchLists(
                 lpRaceCarInputBuffer, lpFilteredEntityData->maRaceCarEntityIds,
                 rw::math::vpu::GetVector4_Zero(), rw::math::vpu::GetVector4_Zero(),
-                lCameraPosition, luModelFrontFaceCullList, luMeshFrontFaceCullList, luMeshFrontFaceCullList,
+                lCameraPosition, luModelBackFaceCullList, luMeshBackFaceCullList, luMeshBackFaceCullList,
                 luShadowMapIndex != 0 && sbCullHack && !mbIsInJunkyard );
         }
         PerfMonCpu::StopMonitor( miRaceCarGenerateDispListClearPM );
@@ -3873,7 +3874,7 @@ WorldModule::GenerateShadowMapDispatchLists(
                 lpTrafficInputBuffer_Dispatch, lpTrafficRenderInfoBuffer->maTrafficRenderInfos,
                 rw::math::vpu::GetVector4_Zero(), rw::math::vpu::GetVector4_Zero(),
                 lCameraPosition, lCameraDirection,
-                luModelFrontFaceCullList, luMeshFrontFaceCullList, luMeshFrontFaceCullList, *lpBrnCamera );
+                luModelBackFaceCullList, luMeshBackFaceCullList, luMeshBackFaceCullList, *lpBrnCamera );
         }
         PerfMonCpu::StopMonitor( miTrafficGenerateDispListClearPM );
 
@@ -3883,7 +3884,7 @@ WorldModule::GenerateShadowMapDispatchLists(
             mWorldEntityModule.GenerateDispatchLists(
                 lpWorldEntityInputBuffer, lpFilteredEntityData->maWorldEntityIds,
                 lCameraViewProjection, lCameraPosition, lCameraDirection, lfMainCameraZoomFactor,
-                &mShaderLodInfo, luModelBackFaceCullList, luMeshBackFaceCullList, luMeshBackFaceCullList,
+                &mShaderLodInfo, luModelFrontFaceCullList, luMeshFrontFaceCullList, luMeshFrontFaceCullList,
                 -1, false );
         }
         PerfMonCpu::StopMonitor( miGenerateDispatchListsPM );
@@ -3894,7 +3895,7 @@ WorldModule::GenerateShadowMapDispatchLists(
             mPropEntityModule.GenerateDispatchLists(
                 lpPropInputBuffer_Dispatch, lpFilteredEntityData->maPropEntityIds,
                 lCameraViewProjection, lCameraPosition, lfMainCameraZoomFactor,
-                &mShaderLodInfo, luModelBackFaceCullList, luMeshBackFaceCullList, luMeshBackFaceCullList,
+                &mShaderLodInfo, luModelFrontFaceCullList, luMeshFrontFaceCullList, luMeshFrontFaceCullList,
                 false, false );
         }
         PerfMonCpu::StopMonitor( miPropGenerateDispListClearPM );

@@ -106,14 +106,14 @@ public:
     s32  GetTakenDownCount() const      { return miTakenDownCount; }   // (+0xA04)
     void SetTakenDownCount(s32 liCount) { miTakenDownCount = liCount; }
     f32  GetTotalTime(GraphType leGraphType) const;
-    bool IsValid() const;
+    bool IsValid() const { return mbValid; }
 
     // @0x827697A0 -- bodied in this TU. Static: ARTIST takes the section in r3 and the data in r4
     // (DWARF h:97 declares it without const and the body never reads a member).
     static f32 GetAISectionSpeed(const AISection* lpAISection,
                                  const AISectionsData* lpAISectionsData, f32 lfSpeedRatio);
-    s32  GetCurrentCheckpointIndex() const;
-    f32  GetDistance() const;
+    s32  GetCurrentCheckpointIndex() const { return miCurrentCheckpointIndex; }
+    f32  GetDistance() const { return mfDistance; }
 
 private:
     // Never called; bodied in BrnRaceBalancingRoute.cpp so offsetof can see the
@@ -175,6 +175,17 @@ inline f32 RaceBalancingRoute::GetTime(GraphType leGraphType, s32 liTimeIndex) c
 
     return mafTimes[leGraphType][liTimeIndex]
            + static_cast<f32>(miTakenDownCount) * mfTakenDownTimePenalty;
+}
+
+// DWARF BrnRaceBalancingRoute.h, PS3 line :209; no ARTIST copy, expanded in RenderHUD (0x82797174..0x827971C4).
+inline f32 RaceBalancingRoute::GetTotalTime(GraphType leGraphType) const
+{
+    if (miTimeCount > 0)
+    {
+        return GetTime(leGraphType, miTimeCount - 1);
+    }
+
+    return 0.0f;
 }
 }
 

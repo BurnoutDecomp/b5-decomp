@@ -769,99 +769,89 @@ f32 RacingLineGenerator::GetHalfRoadWidthHere(RacingLine* lpRacingLine, Vector2 
 s32 RacingLineGenerator::CacheLocalSections(RacingLine* lpRacingLine, const Route* lpRoute,
                                             AISectionsData* lpAISectionsData, AICar* lpCar)
 {
-    bool lbNeedsExtrapolation = false;
+    s32  lNodeIndex;                 // DWARF :334
+    bool lbFakingRequired = false;   // DWARF :336
 
-    for (s32 liSection = lpRacingLine->mFirstSectionInCache;
-         liSection <= lpRacingLine->mLastSectionInCache;
-         ++liSection)
+    for (lNodeIndex = lpRacingLine->mFirstSectionInCache; lNodeIndex <= lpRacingLine->mLastSectionInCache; lNodeIndex++)   // PS3 :339
     {
-        CGS_ASSERT_AT(liSection < lpRoute->GetNodeCount(), "Route node count out of range", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 341);  // :341
+        CGS_ASSERT_AT(lNodeIndex < lpRoute->GetNodeCount(), "Route node count out of range", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 341);
 
-        if (CacheUpToDate(lpRacingLine, liSection))
+        if (!CacheUpToDate(lpRacingLine, lNodeIndex))   // PS3 :343
         {
-            continue;
+            if (lNodeIndex >= 0)                        // PS3 :353
+            {
+                const RouteNode* lpRouteNode = lpRoute->GetNode(lNodeIndex);   // DWARF :351
+
+                SectionData* lpSectionData = GetSectionPointerForWrite(lpRacingLine, lNodeIndex);               // DWARF :357
+
+                const AISection* lpSection = lpAISectionsData->GetAISection(lpRouteNode->GetSectionIndex());      // DWARF :362
+                lpSectionData->mpLineSection = lpSection;                                                         // PS3 :364
+                u8 lu8TargetPortalIndice = lpRouteNode->GetPortalIndex();                                         // DWARF :366
+                lpSectionData->mpTargetPortal = lpSection->GetPortal(lu8TargetPortalIndice);                      // PS3 :368
+                lpSectionData->SetFastSectionCorners(lpSection);
+            }
+            else
+            {
+                lbFakingRequired = true;
+            }
         }
-        if (liSection < 0)
+    }
+
+    if (lbFakingRequired)   // PS3 :379
+    {
+        if (lpCar->GetBestSectionIndex() == BrnWorld::KI_INVALID_SECTION_INDEX)   // PS3 :381
         {
-            lbNeedsExtrapolation = true;
-            continue;
+            return 0;
         }
 
-        const RouteNode* lpNode = lpRoute->GetNode(liSection);
-        SectionData& lrEntry = lpRacingLine->maSectionCache[liSection & KI_SECTION_CACHE_MASK];
+        s32 liNumSectionsToGenerate = -lpRacingLine->mFirstSectionInCache;   // DWARF :391
+        ExtrapolatedIndexArray lGeneratedIndices;                            // DWARF :392
+        lGeneratedIndices.Construct(KI_MAX_PLAYER_ROUTE_EXTRAPOLATION_GENERATED_SECTIONS);   // PS3 CgsArray.h:203, 0x8278EEE8
 
-        lrEntry.mCachedSectionIndex = static_cast<s16>(liSection);
-        lrEntry.mbTargetUpToDate    = false;
+        CGS_ASSERT_AT(liNumSectionsToGenerate <= KI_MAX_PLAYER_ROUTE_EXTRAPOLATION_GENERATED_SECTIONS,
+                   "liNumSectionsToGenerate <= RouteMapModuleIO::"
+                   "KI_MAX_PLAYER_ROUTE_EXTRAPOLATION_GENERATED_SECTIONS", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 396);
 
-        const AISection* lpSection = lpAISectionsData->GetAISection(lpNode->muSectionIndex);
-        lrEntry.mpLineSection  = lpSection;
-        // ARTIST @0x8278EDFC reads the original portal byte directly.
-        lrEntry.mpTargetPortal = lpSection->GetPortal(lpNode->muPortalIndex);
-        lrEntry.SetFastSectionCorners(lpSection);
+        s32 liSectionsGenerated;   // DWARF :400
+        Vector2 lDirection;        // DWARF :401
+        Vector2 lPosition;         // DWARF :402
+
+        if (lpRoute->GetNodeCount() > 1)   // PS3 :404
+        {
+            lDirection = rw::math::vpu::Normalize(lpRoute->GetNode(1)->GetPosition() - lpRoute->GetNode(0)->GetPosition());   // PS3 :408
+        }
+        else
+        {
+            Convert3DVectorTo2D(lpCar->GetDirection(), lDirection);
+        }
+        Convert3DVectorTo2D(lpCar->GetPosition(), lPosition);   // PS3 :416
+
+        liSectionsGenerated = ExtrapolateRouteBackwards(liNumSectionsToGenerate, lpCar->GetBestSectionIndex(), lDirection, lPosition,
+                                                        lpAISectionsData, lGeneratedIndices);   // PS3 :424
+
+        s32 liGeneratedNodeIndex;     // DWARF :427
+        s32 liLocalNodeIndex = -1;    // DWARF :429
+        SectionData* lpSectionData;   // DWARF :430
+
+        for (liGeneratedNodeIndex = 0; liGeneratedNodeIndex < liSectionsGenerated; liGeneratedNodeIndex++)   // PS3 :432
+        {
+            u32 luSectionIndex = lGeneratedIndices[liGeneratedNodeIndex].muSection;                  // DWARF :434
+            u8  luPortalIndex = static_cast<u8>(lGeneratedIndices[liGeneratedNodeIndex].muPortal);   // DWARF :435
+
+            lpSectionData = GetSectionPointerForWrite(lpRacingLine, liLocalNodeIndex);     // PS3 :437
+
+            const AISection* lpSection = lpAISectionsData->GetAISection(luSectionIndex);   // DWARF :439
+            lpSectionData->mpLineSection = lpSection;                                      // PS3 :441
+            lpSectionData->mpTargetPortal = lpSection->GetPortal(luPortalIndex);           // PS3 :442
+            lpSectionData->SetFastSectionCorners(lpSection);
+
+            liLocalNodeIndex--;
+        }
+
+        return liLocalNodeIndex + 1;
     }
 
-    if (!lbNeedsExtrapolation)
-    {
-        return lpRacingLine->mFirstSectionInCache;
-    }
-
-    if (lpCar->GetBestSectionIndex() == BrnWorld::KI_INVALID_SECTION_INDEX)
-    {
-        return 0;
-    }
-
-    const s32 liNumSectionsToGenerate = -lpRacingLine->mFirstSectionInCache;
-
-    ExtrapolatedIndexArray lauGeneratedIndices;
-    lauGeneratedIndices.SetFullCount();   // `li r10, 0x10 ; stw r10, +0x80` @0x8278EEE8
-
-    CGS_ASSERT_AT(liNumSectionsToGenerate <= KI_MAX_PLAYER_ROUTE_EXTRAPOLATION_GENERATED_SECTIONS,
-               "liNumSectionsToGenerate <= RouteMapModuleIO::"
-               "KI_MAX_PLAYER_ROUTE_EXTRAPOLATION_GENERATED_SECTIONS", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 396);            // :396
-
-    Vector2 lCarDirection;
-    if (lpRoute->GetNodeCount() > 1)
-    {
-        const RouteNode* lpFirstNode  = lpRoute->GetNode(0);
-        const f32 lfFirstX = lpFirstNode->GetX();
-        const f32 lfFirstY = lpFirstNode->GetY();
-
-        const RouteNode* lpSecondNode = lpRoute->GetNode(1);
-        lCarDirection = Normalise2D(lpSecondNode->GetX() - lfFirstX,
-                                    lpSecondNode->GetY() - lfFirstY);
-    }
-    else
-    {
-        lCarDirection = BrnMath::Flatten(lpCar->GetDirection());
-    }
-
-    const Vector2 lCarPosition = BrnMath::Flatten(lpCar->GetPosition());
-
-    const s32 liGeneratedCount =
-        ExtrapolateRouteBackwards(liNumSectionsToGenerate, lpCar->GetBestSectionIndex(),
-                                  lCarDirection, lCarPosition, lpAISectionsData,
-                                  lauGeneratedIndices);
-
-    s32 liCacheSlot = -1;
-    for (s32 liGenerated = 0; liGenerated < liGeneratedCount; ++liGenerated)
-    {
-        const u32 luSectionIndex = lauGeneratedIndices[static_cast<u32>(liGenerated)].muSection;
-        const u8  lu8PortalIndex =
-            static_cast<u8>(lauGeneratedIndices[static_cast<u32>(liGenerated)].muPortal);
-
-        SectionData& lrEntry = lpRacingLine->maSectionCache[liCacheSlot & KI_SECTION_CACHE_MASK];
-        lrEntry.mCachedSectionIndex = static_cast<s16>(liCacheSlot);
-        lrEntry.mbTargetUpToDate    = false;
-
-        const AISection* lpSection = lpAISectionsData->GetAISection(luSectionIndex);
-        lrEntry.mpLineSection  = lpSection;
-        lrEntry.mpTargetPortal = lpSection->GetPortal(lu8PortalIndex);
-        lrEntry.SetFastSectionCorners(lpSection);
-
-        --liCacheSlot;
-    }
-
-    return liCacheSlot + 1;
+    return lpRacingLine->mFirstSectionInCache;   // PS3 :451
 }
 
 // =================================================================================================

@@ -221,18 +221,18 @@ public:
 
     // ---- dispatch-list generation (render feed) --------------------------
     void GenerateDispatchLists(                                          // @0x822D5AB0
-        const WorldEntityIO::InputBuffer_GenerateDispatchLists* lpInputBuffer,
-        const CgsContainers::Array<CgsSceneManager::EntityId, 4500u>& lrVisibleEntities,
+        const WorldEntityIO::InputBuffer_GenerateDispatchLists* lpInput,
+        const CgsContainers::Array<CgsSceneManager::EntityId, 4500u>& laVisibleEntityArray,
         Matrix44::InParam lCameraViewProjection,
         Vector3::InParam lCameraPosition,
         Vector3::InParam lCameraDirection,
-        f32 lfDrawDistanceScale,
+        f32 lfMainCameraZoomFactor,
         const ShaderLodInfo* lpShaderLodInfo,
-        s32 liList,
-        s32 liSortLayer,
-        s32 liSortKey,
+        s32 liModelOnlyDisplayList,
+        s32 liOpaqueList,
+        s32 liTransparentList,
         s32 liPreZList,
-        bool lbGenerateShadows );
+        bool lbRenderingEnvironmentMap );
 
     // (GenerateDispatchListsFromStreamer DELETED 2026-07-29, culling wave -- the
     //  scene manager's frustum query is live, so the streamer-walking stand-in that
@@ -241,14 +241,14 @@ public:
     Vector3 GetPositionUsedForPVS() const { return mPositionUsedForPVS; }
 
     void GenerateDispatchListsForEnvironmentMap(                         // @0x822D7298
-        const WorldEntityIO::InputBuffer_GenerateDispatchLists* lpInputBuffer,
-        const CgsContainers::Array<CgsSceneManager::EntityId, 4500u>& lrVisibleEntities,
+        const WorldEntityIO::InputBuffer_GenerateDispatchLists* lpInput,
+        const CgsContainers::Array<CgsSceneManager::EntityId, 4500u>& laVisibleEntityArray,
         Matrix44::InParam lCameraViewProjection,
         Vector3::InParam lCameraPosition,
         const ShaderLodInfo* lpShaderLodInfo,
-        s32 liList,
-        s32 liSortLayer,
-        s32 liSortKey );
+        s32 liModelOnlyDisplayList,
+        s32 liOpaqueList,
+        s32 liTransparentList );
 
     // ---- massive (in-game advertising) slice: bodied by its own class TU --
     bool PrepareMassive( WorldEntityIO::OutputBuffer_Prepare* lpOutputBuffer );
@@ -263,26 +263,21 @@ public:
     void DEBUG_RenderAdvertLineTest( Vector3::InParam lAdvertPosition, Vector3::InParam lCameraPosition,
                                      Vector3::InParam lCameraDirection, f32 lfDistance );
 
-    // DWARF cpp:134 -- the shared per-instance dispatch path (inlined by the
-    // X360 into both GenerateDispatchLists loops; de-inlined here).
-    // lu8PreZList is the DrawRenderableDispatchThreadInfo::mu8PreZList byte the camera
-    // pass stamps into every DRAWRENDERABLE trailer -- 255 == "no pre-Z re-emit".
-    // GenerateDispatchLists computes it once from its liPreZList argument
-    // (@0x822D5AB0 prologue: `var_270 = 0xFF; if (liPreZList > 0) var_270 = liPreZList`)
-    // and the shadow loop overrides it with a literal 0xFF (@0x822D64B0).
+    // DWARF cpp:134 -- the per-instance path both GenerateDispatchLists loops expand.
     void RenderInstance(
         CgsGraphics::Instance* lpInstance,
-        bool lbShadow,
+        bool lbUseZOnlyPath,
         Matrix44::InParam lCameraViewProjection,
         Vector3::InParam lCameraPosition,
         Vector3::InParam lCameraDirection,
-        f32 lfScaledDistanceSq,
-        s32 liList,
-        s32 liSortLayer,
-        s32 liSortKey,
+        f32 lfLodDistanceZoomScale,
+        s32 liModelOnlyDisplayList,
+        s32 liOpaqueList,
+        s32 liTransparentList,
         u8 lu8PreZList,
         CgsGraphics::DispatchFrame* lpDispatchFrame,
-        const ShaderLodInfo* lpShaderLodInfo );
+        const ShaderLodInfo* lpShaderLodInfo,
+        f32 lfLodDistanceModifier );
 
     // DWARF BrnWorldEntityModule.h:632. Inline surface lookup by surface id.
     void GetSurface( u8 luSurfaceId, Attrib::Gen::surface* lpOutSurface ) const;

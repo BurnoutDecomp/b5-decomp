@@ -30,7 +30,7 @@ namespace CgsGraphics
     // DecFIGS CgsInstance.cpp:101; ARTIST 0x827F94A4 clears the model word of each element.
     void Instance::FixDown(void* /*lpBaseAddress*/)
     {
-        mpModel.muSlot = 0;
+        mpModel = 0;
     }
 
     // DecFIGS CgsInstance.cpp:152 (PS3 lines :155..:167), ARTIST 0x827F9318.

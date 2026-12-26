@@ -10,6 +10,8 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h" // CgsDev::Debug2DImmediateRender
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug3DImmediateRender.h" // CgsDev::Debug3DImmediateRender
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                       // CgsDev::StrStream
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"                         // CgsCore::KF_MPS_TO_MPH (0x830180B0)
+#include "GameSource/World/AI/BrnAIDriver.h"                                      // BrnAI::AIDriver (the forced speed)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                // CGS_ASSERT
 
 #include "rw/math/vpu/types.h"                                                    // rw::math::vpu::Vector3
@@ -101,325 +103,226 @@ void RaceBalancingDebugComponent::OnActivate()
 // ====================================================================================================
 void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
 {
-    if (!mbShowData)
+    if (mbShowData)
     {
-        return;
-    }
+        char lacBuffer[256];                                                            // DWARF :123
+        CgsDev::StrStream lStrStream(lacBuffer, sizeof(lacBuffer));                     // :124
+        const AICar* lpAICar = FindAICar(miCurrentRival);                               // :125
+        const rw::RGBA K_AHEAD_COLOUR(0, 255, 0, 255);                                  // :126
+        const rw::RGBA K_BEHIND_COLOUR(255, 0, 0, 255);                                 // :127
 
-    // A scratch text stream over a local 256-byte buffer (X360 builds the HUD labels through this).
-    // Stream the values through the StrStreamBase reference so the base scalar (<<s32/<<f32) overloads
-    // are visible (the derived StrStream's char* override otherwise hides them by name).
-    char lacBuffer[256];
-    CgsDev::StrStream lStream(lacBuffer, sizeof(lacBuffer));
-    CgsDev::StrStreamBase& lOut = lStream;
+        const f32 lfFontSize = 16.0f;                                                   // :129
+        const f32 lfGraphBaseX = 200.0f;                                                // :130
+        const f32 lfGraphBaseY = 180.0f;                                                // :131
+        const f32 lfGraphHeight = 100.0f;                                               // :132
+        const f32 lfGraphWidth = 150.0f;                                                // :133
 
-    const AICar* lpCar = FindAICar(miCurrentRival);
+        const f32 lfRouteBaseX = 700.0f;                                                // :135
+        const f32 lfRouteBaseY = 480.0f;                                                // :136
+        const f32 lfRouteHeight = 400.0f;                                               // :137
+        const f32 lfRouteWidth = 400.0f;                                                // :138
 
-    RaceBalancingManager* lpManager = mpRaceBalancingManager;
-
-    // --- 1. speed-ratio graph -----------------------------------------------------------------------
-    // The current rival's speed-ratio graph (one per opponent slot). When the slot is past the live
-    // graph count there is simply no graph to draw.
-    CGS_ASSERT(lpManager->maRaceBalancingGraphs.GetCount() != -1,
-               "Array used before Construct/Clear was called");
-
-    if (miCurrentRival >= lpManager->maRaceBalancingGraphs.GetCount())
-    {
-        lpDisplay->DrawText("No graph", 200.0f, 180.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
-    }
-    else
-    {
-        const RaceBalancingGraph& lrGraph =
-            lpManager->maRaceBalancingGraphs.GetItem(static_cast<u32>(miCurrentRival));
-        const RaceBalancingRoute& lrRoute =
-            lpManager->maRaceBalancingRoutes.GetItem(static_cast<u32>(miCurrentRival));
-
-        DrawGraphFrame(lpDisplay, Vector2(200.0f, 180.0f),
-                       Vector2(150.0f, 100.0f),
-                       "Race completion", "Speed");
-
-        // Sweep the 0..1 race-progress fraction in 24 steps, plotting the AHEAD (green) and BEHIND
-        // (blue) speed-ratio curves as connected line segments. The ratio (0..1) maps up the Y axis
-        // as 0..100; the fraction maps across the X axis as 0..150.
-        for (s32 liStep = 0; liStep < 24; ++liStep)
+        // The speed ratios the current rival's graph gives over the race.
+        if (miCurrentRival < static_cast<s32>(mpRaceBalancingManager->maRaceBalancingGraphs.GetLength()))
         {
-            const f32 lfFractionA = static_cast<f32>(liStep) * (1.0f / 24.0f);
-            const f32 lfFractionB = static_cast<f32>(liStep + 1) * (1.0f / 24.0f);
+            const RaceBalancingGraph* lpGraph = &mpRaceBalancingManager->maRaceBalancingGraphs[miCurrentRival];   // :143
+            const RaceBalancingRoute* lpRoute = &mpRaceBalancingManager->maRaceBalancingRoutes[miCurrentRival];   // :144
 
-            const f32 lfXA = lfFractionA * 150.0f + 200.0f;
-            const f32 lfXB = lfFractionB * 150.0f + 200.0f;
+            const s32 liSampleCount = 24;                                               // :146
+            s32 liSampleIndex;                                                          // :147
 
-            // BEHIND curve (graph type 1) -> blue.
-            const f32 lfBehindA = lrGraph.ComputeSpeedRatio(E_GRAPH_TYPE_BEHIND, lfFractionA) * 100.0f;
-            const f32 lfBehindB = lrGraph.ComputeSpeedRatio(E_GRAPH_TYPE_BEHIND, lfFractionB) * 100.0f;
-            // AHEAD curve (graph type 0) -> green.
-            const f32 lfAheadA = lrGraph.ComputeSpeedRatio(E_GRAPH_TYPE_AHEAD, lfFractionA) * 100.0f;
-            const f32 lfAheadB = lrGraph.ComputeSpeedRatio(E_GRAPH_TYPE_AHEAD, lfFractionB) * 100.0f;
+            DrawGraphFrame(lpDisplay, Vector2(lfGraphBaseX, lfGraphBaseY), Vector2(lfGraphWidth, lfGraphHeight),
+                           "Race completion", "Speed");
 
-            const Vector2 lv2BehindA(lfXA, 180.0f - lfBehindA);
-            const Vector2 lv2BehindB(lfXB, 180.0f - lfBehindB);
-            lpDisplay->DrawLine(lv2BehindA, lv2BehindB, rw::RGBA(255, 0, 0, 255));
-
-            const Vector2 lv2AheadA(lfXA, 180.0f - lfAheadA);
-            const Vector2 lv2AheadB(lfXB, 180.0f - lfAheadB);
-            lpDisplay->DrawLine(lv2AheadA, lv2AheadB, rw::RGBA(0, 255, 0, 255));
-        }
-
-        // --- 2a. difficulty % --------------------------------------------------------------------
-        lStream.Reset();
-        lOut << "Difficulty: ";
-        const f32 lfDifficultyPercent = mpAIModule->GetProgressionRankAsRatio() * 100.0f;
-        lOut << static_cast<s32>(lfDifficultyPercent); //ARTIST82796EE4: fctiwz, signed%d
-        lOut << "%";
-        lpDisplay->DrawText(lStream.GetBuffer(), 200.0f, 280.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
-
-        // --- 2b. live completion ratio -----------------------------------------------------------
-        if (lpCar != 0 && lpCar->HasValidRoute())
-        {
-            const s32 liNodeIndex = lpCar->GetNextRouteNodeIndex();
-            const Route* lpRoute = lpCar->GetRoute();
-
-            const RouteNode* lpNode = 0;
-            if (liNodeIndex >= 0 && liNodeIndex < lpRoute->GetNodeCount())
+            for (liSampleIndex = 0; liSampleIndex < liSampleCount; ++liSampleIndex)
             {
-                lpNode = lpCar->GetNextRouteNode();
+                const f32 lfPrevT = static_cast<f32>(liSampleIndex) / static_cast<f32>(liSampleCount);       // :160
+                const f32 lfNextT = static_cast<f32>(liSampleIndex + 1) / static_cast<f32>(liSampleCount);   // :161
+                const f32 lfPrevX = lfPrevT * lfGraphWidth;                             // :162
+                const f32 lfNextX = lfNextT * lfGraphWidth;                             // :163
+                const f32 lfPrevMinY = lpGraph->ComputeSpeedRatio(E_GRAPH_TYPE_BEHIND, lfPrevT) * lfGraphHeight;   // :164
+                const f32 lfNextMinY = lpGraph->ComputeSpeedRatio(E_GRAPH_TYPE_BEHIND, lfNextT) * lfGraphHeight;   // :165
+                const f32 lfPrevMaxY = lpGraph->ComputeSpeedRatio(E_GRAPH_TYPE_AHEAD, lfPrevT) * lfGraphHeight;    // :166
+                const f32 lfNextMaxY = lpGraph->ComputeSpeedRatio(E_GRAPH_TYPE_AHEAD, lfNextT) * lfGraphHeight;    // :167
+
+                lpDisplay->DrawLine(Vector2(lfGraphBaseX + lfPrevX, lfGraphBaseY - lfPrevMinY),
+                                    Vector2(lfGraphBaseX + lfNextX, lfGraphBaseY - lfNextMinY), K_BEHIND_COLOUR);
+                lpDisplay->DrawLine(Vector2(lfGraphBaseX + lfPrevX, lfGraphBaseY - lfPrevMaxY),
+                                    Vector2(lfGraphBaseX + lfNextX, lfGraphBaseY - lfNextMaxY), K_AHEAD_COLOUR);
             }
 
-            const f32 lfDistanceToCheckpoint =
-                (lpNode != 0) ? lpNode->GetDistanceToCheckpoint() : 0.0f;
-            const f32 lfCompletionRatio =
-                lrRoute.ComputeRaceCompletionRatio(lfDistanceToCheckpoint, lpManager->miCheckpointCount);
+            lStrStream.Reset();
+            lStrStream << "Difficulty: ";
+            lStrStream << static_cast<s32>(mpAIModule->GetProgressionRankAsRatio() * 100.0f) << "%";
+            lpDisplay->DrawText(lStrStream.GetBuffer(), lfGraphBaseX, lfGraphBaseY + 100.0f, lfFontSize, rw::RGBA(255, 255, 255, 255));
 
-            // A vertical white tick at the live completion fraction, from the baseline up 100 units.
-            const f32 lfX = lfCompletionRatio * 150.0f + 200.0f;
-            const Vector2 lv2TickTop(lfX, 80.0f);
-            const Vector2 lv2TickBottom(lfX, 180.0f);
-            lpDisplay->DrawLine(lv2TickTop, lv2TickBottom, rw::RGBA(255, 255, 255, 255));
+            if (lpAICar && lpAICar->HasValidRoute())
+            {
+                const f32 lfRaceCompletionRatio = lpRoute->ComputeRaceCompletionRatio(  // :188
+                    lpAICar->GetNextRouteNode()->GetDistanceToCheckpoint(), mpRaceBalancingManager->miCheckpointCount);
 
-            lStream.Reset();
-            lOut << (lfCompletionRatio * 100.0f);
-            lOut << "%";
-            lpDisplay->DrawText(lStream.GetBuffer(), lfX, 60.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
-        }
-    }
+                lpDisplay->DrawLine(Vector2(lfGraphBaseX + lfRaceCompletionRatio * lfGraphWidth, lfGraphBaseY),
+                                    Vector2(lfGraphBaseX + lfRaceCompletionRatio * lfGraphWidth, lfGraphBaseY - lfGraphHeight),
+                                    rw::RGBA(255, 255, 255, 255));
 
-    // --- 3. race-balancing route / time graph -------------------------------------------------------
-    CGS_ASSERT(lpManager->maRaceBalancingRoutes.GetCount() != -1,
-               "Array used before Construct/Clear was called");
-
-    if (miCurrentRival >= lpManager->maRaceBalancingRoutes.GetCount())
-    {
-        lpDisplay->DrawText("No balancing route", 700.0f, 480.0f, 20.0f,
-                      rw::RGBA(255, 255, 255, 255));
-        return;
-    }
-
-    const RaceBalancingRoute& lrRoute =
-        lpManager->maRaceBalancingRoutes.GetItem(static_cast<u32>(miCurrentRival));
-
-    // The graph only applies when the route-balancing route is valid AND the car has a valid route
-    // AND it is using the RACE route-finding style (*(car+0x14C0) == E_ROUTE_FINDING_RACE == 1).
-    // Otherwise show a status line: "Invalid balancing route" when the car IS racing (so the route
-    // should have been built) else "Not in race".
-    if (!lrRoute.mbValid || lpCar == 0 ||
-        !lpCar->HasValidRoute() || lpCar->GetRouteFindingStyle() != E_ROUTE_FINDING_RACE)
-    {
-        CgsDev::SimpleStrStream lStatus;
-        if (lpCar != 0 && lpCar->GetRouteFindingStyle() == E_ROUTE_FINDING_RACE)
-        {
-            lStatus << "Invalid balancing route";
+                lStrStream.Reset();
+                lStrStream << static_cast<s32>(lfRaceCompletionRatio * 100.0f) << "%";
+                lpDisplay->DrawText(lStrStream.GetBuffer(), lfGraphBaseX + lfRaceCompletionRatio * lfGraphWidth,
+                                    lfGraphBaseY - lfGraphHeight - 20.0f, lfFontSize, rw::RGBA(255, 255, 255, 255));
+            }
         }
         else
         {
-            lStatus << "Not in race";
+            lpDisplay->DrawText("No graph", lfGraphBaseX, lfGraphBaseY, lfFontSize, rw::RGBA(255, 255, 255, 255));
         }
-        lpDisplay->DrawText(lStatus.GetBuffer(), 700.0f, 480.0f, 20.0f,
-                      rw::RGBA(255, 255, 255, 255));
-        return;
-    }
 
-    // The graph (and the speed-match read-out) only applies when the car is IN_RANGE; otherwise the
-    // speed-match controller pointer is treated as null.
-    const bool lbSpeedMatching = (lpCar->GetState() == E_AI_CAR_STATE_IN_RANGE) &&
-                                 lpCar->IsSpeedMatching();
-
-    // The time graph maps the route times onto the 700..1100 X span and 80..480 Y span. The X span is
-    // 400/(timeCount-1) per checkpoint; the Y span is 400/totalTime.
-    const s32 liTimeCount = lrRoute.miTimeCount;
-    const f32 lfXStep = 400.0f / static_cast<f32>(liTimeCount - 1);
-
-    const f32 lfTotalTime = (liTimeCount > 0)
-                          ? lrRoute.GetTime(E_GRAPH_TYPE_AHEAD, liTimeCount - 1)
-                          : 0.0f;
-    const f32 lfYStep = 400.0f / lfTotalTime;
-
-    const s32 liCarNodeIndex = lpCar->GetNextRouteNodeIndex();
-    // The live race-time marker position: X from the car's node index, Y from the live race time.
-    const f32 lfMarkerYOffset = lpManager->mfRaceTime * lfYStep;
-    const f32 lfMarkerX = static_cast<f32>(liCarNodeIndex) * lfXStep + 700.0f;
-
-    // --- 4. textual read-outs ----------------------------------------------------------------------
-    // RACE: time / completion ratio.
-    lStream.Reset();
-    const f32 lfRaceTime = lpManager->mfRaceTime;
-    lOut << "RACE: Time: " << static_cast<s32>(lfRaceTime) << "s, ";
-
-    const s32 liNodeIndex = lpCar->GetNextRouteNodeIndex();
-    const RouteNode* lpNode = 0;
-    if (liNodeIndex >= 0 && liNodeIndex < lpCar->GetRoute()->GetNodeCount())
-    {
-        lpNode = lpCar->GetNextRouteNode();
-    }
-    const f32 lfDistToCheckpoint = (lpNode != 0) ? lpNode->GetDistanceToCheckpoint() : 0.0f;
-    const f32 lfCompletionRatio =
-        lrRoute.ComputeRaceCompletionRatio(lfDistToCheckpoint, lpManager->miCheckpointCount);
-    lOut << "Completion ratio: " << lfCompletionRatio;
-    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 530.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
-
-    // ROUTE: distance / checkpoint.
-    lStream.Reset();
-    lOut << "ROUTE: Distance: " << static_cast<s32>(lrRoute.mfDistance) << "m ";
-    lOut << ", Checkpoint: " << lrRoute.miCurrentCheckpointIndex << "/" << lpManager->miCheckpointCount;
-    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 550.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
-
-    // The time-graph frame.
-    DrawGraphFrame(lpDisplay, Vector2(700.0f, 480.0f),
-                   Vector2(400.0f, 400.0f), "Distance", "Time");
-
-    CGS_ASSERT_AT(lpCar->GetRoute()->GetNodeCount() == lrRoute.GetTimeCount(),
-               "lpAICar->GetRoute()->GetNodeCount() == lpRoute->GetTimeCount()", CGS_ARTIST_FILE, 250);
-
-    // CAR STATUS: speed / node / target-time band.
-    lStream.Reset();
-    lOut << "CAR STATUS: Speed: " << static_cast<s32>(lpCar->GetSpeed() * 2.2369363f) << "mph";
-    lOut << ", Node: " << lpCar->GetNextRouteNodeIndex() << "/" << lpCar->GetRoute()->GetNodeCount();
-    lOut << ", Target times: ";
-    lOut << static_cast<s32>(lrRoute.GetTime(E_GRAPH_TYPE_BEHIND, lpCar->GetNextRouteNodeIndex()));
-    lOut << "-";
-    lOut << static_cast<s32>(lrRoute.GetTime(E_GRAPH_TYPE_AHEAD, lpCar->GetNextRouteNodeIndex()));
-    lOut << "s";
-    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 570.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
-
-    // CAR LOCATION: distance ahead / which graph / range / takedown count.
-    lStream.Reset();
-    lOut << "CAR LOCATION: " << static_cast<s32>(lpCar->GetDistanceAheadOfPlayer()) << "m ";
-    lOut << " ahead ";
-    if (lpCar->GetDistanceAheadOfPlayer() <= 80.0f)
-    {
-        lOut << "(fast graph), ";
-    }
-    else
-    {
-        lOut << "(slow graph), ";
-    }
-    if (lpCar->GetState() != E_AI_CAR_STATE_IN_RANGE) // *(car+5320) -> out of range
-    {
-        lOut << "Out of range, ";
-    }
-    else
-    {
-        lOut << "In range, ";
-    }
-    lOut << " Taken down " << lrRoute.miTakenDownCount << " times";
-    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 590.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
-
-    // SPEEDS: target / par bands / max player / min.
-    lStream.Reset();
-    lOut << "SPEEDS: Target: ";
-    AISectionsData* lpSections = mpAIModule->GetAISectionsData();
-    lOut << static_cast<s32>(lpManager->ComputeTargetSpeed(lpCar, lpSections, false) * 2.2369363f);
-    lOut << "(";
-    lOut << static_cast<s32>(lpManager->ComputeTargetSpeed(E_GRAPH_TYPE_AHEAD, lpCar,
-                                mpAIModule->GetAISectionsData()) * 2.2369363f);
-    lOut << "-";
-    lOut << static_cast<s32>(lpManager->ComputeTargetSpeed(E_GRAPH_TYPE_BEHIND, lpCar,
-                                mpAIModule->GetAISectionsData()) * 2.2369363f);
-    lOut << ")mph ";
-    lOut << ", Par: ";
-    lOut << static_cast<s32>(lpManager->ComputeParSpeed(E_GRAPH_TYPE_AHEAD, lpCar,
-                                mpAIModule->GetAISectionsData()) * 2.2369363f);
-    lOut << "-";
-    lOut << static_cast<s32>(lpManager->ComputeParSpeed(E_GRAPH_TYPE_BEHIND, lpCar,
-                                mpAIModule->GetAISectionsData()) * 2.2369363f);
-    lOut << "mph ";
-    lOut << ", Max player: " << static_cast<s32>(lpCar->GetMaxPlayerSpeed() * 2.2369363f);
-    lOut << ", Min: " << static_cast<s32>(lpCar->GetDecentSpeed() * 2.2369363f);
-    lOut << "mph";
-    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 610.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
-
-    // SPEED MATCHING (only when the car is speed-matching).
-    if (lbSpeedMatching)
-    {
-        lStream.Reset();
-        lOut << "SPEED MATCHING: " << static_cast<s32>(lpCar->GetSpeedMatchSpeed() * 2.2369363f);
-        lOut << "mph";
-        lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 630.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
-    }
-
-    // --- 5. the time graph itself -------------------------------------------------------------------
-    // The live race-time marker: a horizontal white line across the graph at the marker Y, a vertical
-    // white line at the marker X, and a red circle at their crossing.
-    const f32 lfMarkerY = 480.0f - lfMarkerYOffset;
-
-    const Vector2 lv2MarkerVTop(lfMarkerX, 80.0f);
-    const Vector2 lv2MarkerVBottom(lfMarkerX, 480.0f);
-    lpDisplay->DrawLine(lv2MarkerVTop, lv2MarkerVBottom, rw::RGBA(255, 255, 255, 255));
-
-    const Vector2 lv2MarkerHLeft(700.0f, lfMarkerY);
-    const Vector2 lv2MarkerHRight(1100.0f, lfMarkerY);
-    lpDisplay->DrawLine(lv2MarkerHLeft, lv2MarkerHRight, rw::RGBA(255, 255, 255, 255));
-
-    const Vector2 lv2MarkerCentre(lfMarkerX, lfMarkerY);
-    lpDisplay->DrawCircle(lv2MarkerCentre, 3.0f, 8, rw::RGBA(0, 0, 255, 255));
-
-    if (liTimeCount <= 0)
-    {
-        return;
-    }
-
-    // Plot the AHEAD (green) and BEHIND (blue) cumulative-time curves checkpoint-to-checkpoint, with
-    // start/end time labels at the first / middle / last samples. (The X360 draws the AHEAD/green
-    // segment first, then the BEHIND/blue one.)
-    CGS_ASSERT(lrRoute.mbValid, "mbValid");
-    CGS_ASSERT(liTimeCount > 0, "liTimeIndex < miTimeCount");
-
-    // Seed the previous sample from index 0.
-    f32 lfPrevAhead = lrRoute.GetTime(E_GRAPH_TYPE_AHEAD, 0);
-    f32 lfPrevBehind = lrRoute.GetTime(E_GRAPH_TYPE_BEHIND, 0);
-
-    for (s32 liIndex = 1; liIndex < liTimeCount; ++liIndex)
-    {
-        const f32 lfAhead = lrRoute.GetTime(E_GRAPH_TYPE_AHEAD, liIndex);
-        const f32 lfBehind = lrRoute.GetTime(E_GRAPH_TYPE_BEHIND, liIndex);
-
-        const f32 lfXPrev = static_cast<f32>(liIndex - 1) * lfXStep + 700.0f;
-        const f32 lfXCur = static_cast<f32>(liIndex) * lfXStep + 700.0f;
-
-        // AHEAD curve -> green.
-        const Vector2 lv2AheadPrev(lfXPrev, 480.0f - lfPrevAhead * lfYStep);
-        const Vector2 lv2AheadCur(lfXCur, 480.0f - lfAhead * lfYStep);
-        lpDisplay->DrawLine(lv2AheadPrev, lv2AheadCur, rw::RGBA(0, 255, 0, 255));
-
-        // BEHIND curve -> blue.
-        const Vector2 lv2BehindPrev(lfXPrev, 480.0f - lfPrevBehind * lfYStep);
-        const Vector2 lv2BehindCur(lfXCur, 480.0f - lfBehind * lfYStep);
-        lpDisplay->DrawLine(lv2BehindPrev, lv2BehindCur, rw::RGBA(255, 0, 0, 255));
-
-        lfPrevBehind = lfBehind;
-        lfPrevAhead = lfAhead;
-
-        // Time labels at the first, middle and last samples.
-        if (liIndex == 1 || liIndex == liTimeCount / 2 || liIndex == liTimeCount - 1)
+        // The times the current rival's route gives over the race, and where the car is.
+        if (miCurrentRival < static_cast<s32>(mpRaceBalancingManager->maRaceBalancingRoutes.GetLength()))
         {
-            lStream.Reset();
-            lOut << static_cast<s32>(lrRoute.GetTime(E_GRAPH_TYPE_AHEAD, liIndex)) << "s";
-            lpDisplay->DrawText(lStream.GetBuffer(), lfXPrev, lv2AheadPrev.mV.y - 24.0f,
-                          16.0f, rw::RGBA(255, 255, 255, 255));
+            const RaceBalancingRoute* lpRoute = &mpRaceBalancingManager->maRaceBalancingRoutes[miCurrentRival];   // :215
 
-            lStream.Reset();
-            lOut << static_cast<s32>(lrRoute.GetTime(E_GRAPH_TYPE_BEHIND, liIndex)) << "s";
-            lpDisplay->DrawText(lStream.GetBuffer(), lfXPrev, lv2BehindPrev.mV.y + 8.0f,
-                          16.0f, rw::RGBA(255, 255, 255, 255));
+            if (lpRoute->IsValid() && lpAICar && lpAICar->HasValidRoute() && lpAICar->GetRouteFindingStyle() == E_ROUTE_FINDING_RACE)
+            {
+                const AIDriver* lpAIDriver = lpAICar->GetDriver();                      // :222
+                const f32 lfRouteScaleX = lfRouteWidth / static_cast<f32>(lpRoute->GetTimeCount() - 1);   // :223
+                const f32 lfRouteScaleY = lfRouteHeight / lpRoute->GetTotalTime(E_GRAPH_TYPE_AHEAD);      // :224
+                const s32 liNodeIndex = lpAICar->GetNextRouteNodeIndex();               // :225
+                const f32 lfY = mpRaceBalancingManager->mfRaceTime * lfRouteScaleY;     // :226
+                const f32 lfX = static_cast<f32>(liNodeIndex) * lfRouteScaleX;          // :227
+                rw::RGBA lCarColour;                                                    // :228, set where it is used (0x82797924)
+
+                lStrStream.Reset();
+                lStrStream << "RACE: Time: " << static_cast<s32>(mpRaceBalancingManager->mfRaceTime) << "s, ";
+                lStrStream << "Completion ratio: " << lpRoute->ComputeRaceCompletionRatio(
+                    lpAICar->GetNextRouteNode()->GetDistanceToCheckpoint(), mpRaceBalancingManager->miCheckpointCount);
+                lpDisplay->DrawText(lStrStream.GetBuffer(), lfRouteBaseX, lfRouteBaseY + 50.0f, lfFontSize, rw::RGBA(255, 255, 255, 255));
+
+                lStrStream.Reset();
+                lStrStream << "ROUTE: Distance: " << static_cast<s32>(lpRoute->GetDistance()) << "m ";
+                lStrStream << ", Checkpoint: " << lpRoute->GetCurrentCheckpointIndex() << "/" << mpRaceBalancingManager->miCheckpointCount;
+                lpDisplay->DrawText(lStrStream.GetBuffer(), lfRouteBaseX, lfRouteBaseY + 70.0f, lfFontSize, rw::RGBA(255, 255, 255, 255));
+
+                DrawGraphFrame(lpDisplay, Vector2(lfRouteBaseX, lfRouteBaseY), Vector2(lfRouteWidth, lfRouteHeight), "Distance", "Time");
+
+                CGS_ASSERT_AT(lpAICar->GetRoute()->GetNodeCount() == lpRoute->GetTimeCount(),
+                              "lpAICar->GetRoute()->GetNodeCount() == lpRoute->GetTimeCount()", CGS_ARTIST_FILE, 250);
+
+                lStrStream.Reset();
+                lStrStream << "CAR STATUS: Speed: " << static_cast<s32>(lpAICar->GetSpeed() * CgsCore::KF_MPS_TO_MPH) << "mph";
+                lStrStream << ", Node: " << lpAICar->GetNextRouteNodeIndex() << "/" << lpAICar->GetRoute()->GetNodeCount();
+                lStrStream << ", Target times: ";
+                lStrStream << static_cast<s32>(lpRoute->GetTime(E_GRAPH_TYPE_BEHIND, lpAICar->GetNextRouteNodeIndex())) << "-";
+                lStrStream << static_cast<s32>(lpRoute->GetTime(E_GRAPH_TYPE_AHEAD, lpAICar->GetNextRouteNodeIndex())) << "s";
+                lpDisplay->DrawText(lStrStream.GetBuffer(), lfRouteBaseX, lfRouteBaseY + 90.0f, lfFontSize, rw::RGBA(255, 255, 255, 255));
+
+                lStrStream.Reset();
+                lStrStream << "CAR LOCATION: ";
+                lStrStream << static_cast<s32>(lpAICar->GetDistanceAheadOfPlayer()) << "m ";
+                lStrStream << " ahead ";
+                if (lpAICar->GetDistanceAheadOfPlayer() > 80.0f)
+                {
+                    lStrStream << "(slow graph), ";
+                }
+                else
+                {
+                    lStrStream << "(fast graph), ";
+                }
+                if (lpAICar->GetState() == E_AI_CAR_STATE_IN_RANGE)
+                {
+                    lStrStream << "In range, ";
+                }
+                else
+                {
+                    lStrStream << "Out of range, ";
+                }
+                lStrStream << " Taken down " << lpRoute->GetTakenDownCount() << " times";
+                lpDisplay->DrawText(lStrStream.GetBuffer(), lfRouteBaseX, lfRouteBaseY + 110.0f, lfFontSize, rw::RGBA(255, 255, 255, 255));
+
+                lStrStream.Reset();
+                lStrStream << "SPEEDS: Target: ";
+                lStrStream << static_cast<s32>(mpRaceBalancingManager->ComputeTargetSpeed(lpAICar, mpAIModule->GetAISectionsData(), false) * CgsCore::KF_MPS_TO_MPH) << "(";
+                lStrStream << static_cast<s32>(mpRaceBalancingManager->ComputeTargetSpeed(E_GRAPH_TYPE_AHEAD, lpAICar, mpAIModule->GetAISectionsData()) * CgsCore::KF_MPS_TO_MPH) << "-";
+                lStrStream << static_cast<s32>(mpRaceBalancingManager->ComputeTargetSpeed(E_GRAPH_TYPE_BEHIND, lpAICar, mpAIModule->GetAISectionsData()) * CgsCore::KF_MPS_TO_MPH) << ")mph ";
+                lStrStream << ", Par: ";
+                lStrStream << static_cast<s32>(mpRaceBalancingManager->ComputeParSpeed(E_GRAPH_TYPE_AHEAD, lpAICar, mpAIModule->GetAISectionsData()) * CgsCore::KF_MPS_TO_MPH) << "-";
+                lStrStream << static_cast<s32>(mpRaceBalancingManager->ComputeParSpeed(E_GRAPH_TYPE_BEHIND, lpAICar, mpAIModule->GetAISectionsData()) * CgsCore::KF_MPS_TO_MPH) << "mph ";
+                lStrStream << ", Max player: " << static_cast<s32>(lpAICar->GetMaxPlayerSpeed() * CgsCore::KF_MPS_TO_MPH);
+                lStrStream << ", Min: " << static_cast<s32>(lpAICar->GetDecentSpeed() * CgsCore::KF_MPS_TO_MPH) << "mph";
+                lpDisplay->DrawText(lStrStream.GetBuffer(), lfRouteBaseX, lfRouteBaseY + 130.0f, lfFontSize, rw::RGBA(255, 255, 255, 255));
+
+                if (lpAIDriver && lpAIDriver->UseForcedSpeed())
+                {
+                    lStrStream.Reset();
+                    lStrStream << "SPEED MATCHING: " << static_cast<s32>(lpAIDriver->GetForcedSpeed() * CgsCore::KF_MPS_TO_MPH) << "mph";
+                    lpDisplay->DrawText(lStrStream.GetBuffer(), lfRouteBaseX, lfRouteBaseY + 150.0f, lfFontSize, rw::RGBA(255, 255, 255, 255));
+                }
+
+                lpDisplay->DrawLine(Vector2(lfRouteBaseX + lfX, lfRouteBaseY), Vector2(lfRouteBaseX + lfX, lfRouteBaseY - lfRouteHeight),
+                                    rw::RGBA(255, 255, 255, 255));
+                lpDisplay->DrawLine(Vector2(lfRouteBaseX, lfRouteBaseY - lfY), Vector2(lfRouteBaseX + lfRouteWidth, lfRouteBaseY - lfY),
+                                    rw::RGBA(255, 255, 255, 255));
+                lCarColour = rw::RGBA(0, 0, 255, 255);
+                lpDisplay->DrawCircle(Vector2(lfRouteBaseX + lfX, lfRouteBaseY - lfY), 3.0f, 8, lCarColour);
+
+                if (lpRoute->GetTimeCount() > 0)
+                {
+                    f32 lfPrevAheadTime = lpRoute->GetTime(E_GRAPH_TYPE_AHEAD, 0);      // :326
+                    f32 lfPrevBehindTime = lpRoute->GetTime(E_GRAPH_TYPE_BEHIND, 0);    // :327
+
+                    Vector2 lAheadPos0 = rw::math::vpu::GetVector2_Zero();              // :329
+                    Vector2 lAheadPos1 = rw::math::vpu::GetVector2_Zero();              // :330
+                    Vector2 lBehindPos0 = rw::math::vpu::GetVector2_Zero();             // :331
+                    Vector2 lBehindPos1 = rw::math::vpu::GetVector2_Zero();             // :332
+
+                    for (s32 liTimeIndex = 1; liTimeIndex < lpRoute->GetTimeCount(); ++liTimeIndex)
+                    {
+                        const f32 lfAheadTime = lpRoute->GetTime(E_GRAPH_TYPE_AHEAD, liTimeIndex);     // :337
+                        const f32 lfBehindTime = lpRoute->GetTime(E_GRAPH_TYPE_BEHIND, liTimeIndex);   // :338
+
+                        lAheadPos0 = Vector2(lfRouteBaseX + static_cast<f32>(liTimeIndex - 1) * lfRouteScaleX, lfRouteBaseY - lfPrevAheadTime * lfRouteScaleY);
+                        lAheadPos1 = Vector2(lfRouteBaseX + static_cast<f32>(liTimeIndex) * lfRouteScaleX, lfRouteBaseY - lfAheadTime * lfRouteScaleY);
+                        lBehindPos0 = Vector2(lfRouteBaseX + static_cast<f32>(liTimeIndex - 1) * lfRouteScaleX, lfRouteBaseY - lfPrevBehindTime * lfRouteScaleY);
+                        lBehindPos1 = Vector2(lfRouteBaseX + static_cast<f32>(liTimeIndex) * lfRouteScaleX, lfRouteBaseY - lfBehindTime * lfRouteScaleY);
+
+                        lpDisplay->DrawLine(lAheadPos0, lAheadPos1, K_AHEAD_COLOUR);
+                        lpDisplay->DrawLine(lBehindPos0, lBehindPos1, K_BEHIND_COLOUR);
+
+                        lfPrevAheadTime = lfAheadTime;
+                        lfPrevBehindTime = lfBehindTime;
+
+                        // Label the first, the middle and the last sample.
+                        if (liTimeIndex == 1 || liTimeIndex == lpRoute->GetTimeCount() / 2 || liTimeIndex == lpRoute->GetTimeCount() - 1)
+                        {
+                            lStrStream.Reset();
+                            lStrStream << static_cast<s32>(lpRoute->GetTime(E_GRAPH_TYPE_AHEAD, liTimeIndex)) << "s";
+                            lpDisplay->DrawText(lStrStream.GetBuffer(), lAheadPos0.X(), lAheadPos0.Y() - 24.0f, lfFontSize, rw::RGBA(255, 255, 255, 255));
+
+                            lStrStream.Reset();
+                            lStrStream << static_cast<s32>(lpRoute->GetTime(E_GRAPH_TYPE_BEHIND, liTimeIndex)) << "s";
+                            lpDisplay->DrawText(lStrStream.GetBuffer(), lBehindPos0.X(), lBehindPos0.Y() + 8.0f, lfFontSize, rw::RGBA(255, 255, 255, 255));
+                        }
+                    }
+                }
+            }
+            else
+            {
+                CgsDev::SimpleStrStream lStrStream;                                     // :369
+
+                // ARTIST reads the style without testing the car it may have failed on (0x82797CF8).
+                if (lpAICar->GetRouteFindingStyle() != E_ROUTE_FINDING_RACE)
+                {
+                    lStrStream << "Not in race";
+                }
+                else
+                {
+                    lStrStream << "Invalid balancing route";
+                }
+                lpDisplay->DrawText(lStrStream.GetBuffer(), lfRouteBaseX, lfRouteBaseY, 20.0f, rw::RGBA(255, 255, 255, 255));
+            }
+        }
+        else
+        {
+            lpDisplay->DrawText("No balancing route", lfRouteBaseX, lfRouteBaseY, 20.0f, rw::RGBA(255, 255, 255, 255));
         }
     }
 }

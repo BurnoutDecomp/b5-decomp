@@ -12,6 +12,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (the header-inline accessors)
 #include "rw/core/stdc/util.h"                        // rw::core::stdc::Min
+#include "GameShared/GameClasses/Numeric/CgsBranchlessOperations.h"          // CgsNumeric::Min (GetLodStateByDistance)
 
 #include <cstddef>
 
@@ -146,6 +147,13 @@ namespace CgsGraphics
                              const rw::math::vpu::Matrix44Affine** lpapModelInstancingArray,
                              const rw::math::vpu::Vector4* lpaModelInstancingStreamData, u8 lu8MeshExcludeBits) const;
 
+        // CgsModel.h:114 (DWARF list), body on PS3 line :506 (below the class).
+        void RenderZOnly(State leState, DispatchFrame* lpDispatchFrame, const rw::math::vpu::Matrix44Affine& lTransform,
+                         s32 liModelOnlyList, s32 liList, s32 liRequestedTechniqueIndex, bool lbUseInstancing, u8 lu8MeshExcludeBits) const;
+
+        // CgsModel.h:150 (DWARF list), body :513 (below the class).
+        State GetLodStateByDistance(f32 lfDistanceSquared) const;
+
         // Header-inline (the asserts are this header's :309 / :310). ARTIST keeps the copy 0x822A0AC8, which loads the
         // relative spelling of the path.
         const Renderable* GetRenderable(State leState) const
@@ -272,6 +280,57 @@ namespace CgsGraphics
                                  lbRenderZOnly, lu8PreZList, lu8PreZTechniqueIndex, liModelInstanceCount, lu8MeshExcludeBits);
         DispatchPacket* lpPacketEnd = lpDispatchBin->EndPacket();
         lpDispatchList->Submit(0, lpPacketEnd);
+    }
+
+    // PS3 line :506. The one list serves the opaque and the transparent meshes, no pre-Z list (0x822D648C..0x822D64D0 in
+    // WorldEntityModule::GenerateDispatchLists, the only place ARTIST expands it).
+    __forceinline void Model::RenderZOnly(State leState, DispatchFrame* lpDispatchFrame, const rw::math::vpu::Matrix44Affine& lTransform,
+        s32 liModelOnlyList, s32 liList, s32 liRequestedTechniqueIndex, bool lbUseInstancing, u8 lu8MeshExcludeBits) const
+    {
+        RenderModelOnly(leState, lpDispatchFrame, lTransform, liModelOnlyList, liList, liList, true, liRequestedTechniqueIndex, true,
+                        lbUseInstancing, 0xFF, 0, 0, 0, 0, lu8MeshExcludeBits);
+    }
+
+    // DWARF locals :515..:523, PS3 lines :513..:556. The first LOD whose distance covers lfDistanceSquared, without a compare:
+    // the sign bit of (LOD distance squared - distance squared) pushes a LOD that is too near above E_STATE_INVALID
+    // (ARTIST 0x822D5F84..0x822D61A8 and 0x822D6A24..0x822D6C40; no out-of-line copy: __forceinline).
+    __forceinline Model::State Model::GetLodStateByDistance(f32 lfDistanceSquared) const
+    {
+        CGS_ASSERT_AT(mu8NumStates <= 4, "mu8NumStates <= 4", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 513);
+
+        u32 luLowestIndex = E_STATE_INVALID;
+        f32 lafLodDistanceSquared[4];
+        u32 lauIndexModifier[4];
+        union
+        {
+            f32 mfFloat;
+            u32 muInt;
+        } laDistanceMinusLodDistance[4];
+
+        lafLodDistanceSquared[0] = mpfLodDistances[0] * mpfLodDistances[0];
+        lafLodDistanceSquared[1] = mpfLodDistances[1] * mpfLodDistances[1];
+        lafLodDistanceSquared[2] = mpfLodDistances[2] * mpfLodDistances[2];
+        lafLodDistanceSquared[3] = mpfLodDistances[3] * mpfLodDistances[3];
+
+        laDistanceMinusLodDistance[0].mfFloat = lafLodDistanceSquared[0] - lfDistanceSquared;
+        laDistanceMinusLodDistance[1].mfFloat = lafLodDistanceSquared[1] - lfDistanceSquared;
+        laDistanceMinusLodDistance[2].mfFloat = lafLodDistanceSquared[2] - lfDistanceSquared;
+        laDistanceMinusLodDistance[3].mfFloat = lafLodDistanceSquared[3] - lfDistanceSquared;
+
+        lauIndexModifier[0] = laDistanceMinusLodDistance[0].muInt & 0x80000000;
+        lauIndexModifier[1] = laDistanceMinusLodDistance[1].muInt & 0x80000000;
+        lauIndexModifier[2] = laDistanceMinusLodDistance[2].muInt & 0x80000000;
+        lauIndexModifier[3] = laDistanceMinusLodDistance[3].muInt & 0x80000000;
+
+        switch (mu8NumStates)
+        {
+            case 4: luLowestIndex = CgsNumeric::Min(luLowestIndex, 3 + lauIndexModifier[3]);   // :550
+            case 3: luLowestIndex = CgsNumeric::Min(luLowestIndex, 2 + lauIndexModifier[2]);   // :552
+            case 2: luLowestIndex = CgsNumeric::Min(luLowestIndex, 1 + lauIndexModifier[1]);   // :554
+            case 1: luLowestIndex = CgsNumeric::Min(luLowestIndex, 0 + lauIndexModifier[0]);
+        }
+
+        return static_cast<State>(luLowestIndex);
     }
 
     // The console header size ModelResourceType::GetSerialisedResourceDescriptor adds (20).

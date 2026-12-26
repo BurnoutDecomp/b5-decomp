@@ -535,6 +535,18 @@ inline void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const r
     }
 }
 
+// DWARF CgsShaderConstants.h:256, locals :265 / :266. The shader reads four float4 rows: the affine matrix's x, y and z lanes
+// with the implicit fourth column (0, 0, 0, 1). ARTIST expands it in SetShaderConstantData (0x822B3408..0x822B344C).
+inline void ShaderConstantTable::SetMatrixFromAffine(Matrix44& lOutput, const rw::math::vpu::Matrix44Affine& lInput)
+{
+    rw::math::vpu::VectorIntrinsic zero = __vspltisw(0);
+    rw::math::vpu::VectorIntrinsic one = __vcfsx(__vspltisw(1), 0);
+    lOutput.xAxis.mV = __vrlimi(lInput.xAxis.mV, zero, 1, 0);
+    lOutput.yAxis.mV = __vrlimi(lInput.yAxis.mV, zero, 1, 0);
+    lOutput.zAxis.mV = __vrlimi(lInput.zAxis.mV, zero, 1, 0);
+    lOutput.wAxis.mV = __vrlimi(lInput.wAxis.mV, one, 1, 0);
+}
+
 // ARTIST 0x827FB918 converts each entry in the declared affine matrix array.
 inline void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Matrix44Affine* lpaValues)
 {
@@ -565,7 +577,8 @@ inline void ShaderConstantTable::SetShaderConstantData(u32 luIndex, Matrix44Affi
 
     Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
 
-    SetMatrixFromAffine(*reinterpret_cast<Matrix44*>(lpDest), lValue);
+    Matrix44* lpDestMatrix = reinterpret_cast<Matrix44*>(lpDest);   // DWARF :446
+    SetMatrixFromAffine(*lpDestMatrix, lValue);
 }
 
 
