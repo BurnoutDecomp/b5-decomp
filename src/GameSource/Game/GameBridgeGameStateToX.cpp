@@ -50,7 +50,7 @@ namespace BrnGame
 {
     // DWARF GameBridgeGameStateToX.cpp:318. The first valid blue-team car runs the burning home run
     // (ARTIST inlines it at 0x823EEBC0..0x823EEC0C).
-    inline EActiveRaceCarIndex GetOnlineRunnerRaceCarIndex(
+    static EActiveRaceCarIndex GetOnlineRunnerRaceCarIndex(
         const BrnGameState::GameStateModuleIO::ScoringOutputInterface* lpScoringOutputInterface,
         const BrnGameState::GameStateModuleIO::OnlineScoringOutputInterface* lpOnlScoringOutputInterface)
     {
@@ -79,6 +79,7 @@ namespace BrnGame
 
         const ScoringOutputInterface* lpScoringOutputInterface = lpGameStateOutput->GetScoringOutputInterface();
         const OnlineScoringOutputInterface* lpOnlScoringOutputInterface = lpGameStateOutput->GetOnlineScoringOutputInterface();
+        BrnGui::GuiEventCurrentStatus lCurrentStatusEvent;
         s32 liIndex;
         EActiveRaceCarIndex leRunnerActiveRaceCarIndex;
 
@@ -87,7 +88,7 @@ namespace BrnGame
         CGS_ASSERT_AT(lpGuiInput->GetGuiEvents() != 0, "lpGuiInput->GetGuiEvents()", CGS_ARTIST_FILE, 434);
         CGS_ASSERT_AT(lpGameStateOutput->GetGuiEventQueue() != 0, "lpGameStateOutput->GetGuiEventQueue()", CGS_ARTIST_FILE, 435);
 
-        lpGuiInput->GetGuiEvents()->Append(*lpGameStateOutput->GetGuiEventQueue());
+        lpGuiInput->GetGuiEvents()->AppendGuiQueue(*lpGameStateOutput->GetGuiEventQueue());
 
         BrnGui::GuiEventRaceDistanceRemaining lDistanceRemainingEvent;
         EActiveRaceCarIndex leActiveRaceCarIndex;
@@ -128,7 +129,6 @@ namespace BrnGame
         mGuiModule.AddGuiEvent(lDistanceToCheckpoint, lpGuiInput);
 
         CGS_ASSERT_AT(mTimerStatusInterface.GetGameTimerStatus() != 0, "mTimerStatusInterface.GetGameTimerStatus()", CGS_ARTIST_FILE, 481);
-        BrnGui::GuiEventCurrentStatus lCurrentStatusEvent;
         lCurrentStatusEvent.mTime = mTimerStatusInterface.GetGameTimerStatus()->GetTime();
         lCurrentStatusEvent.mfTimestep = mTimerStatusInterface.GetGameTimerStatus()->GetCurrentTimeStep();
         lCurrentStatusEvent.mfDistanceToFinishLive =

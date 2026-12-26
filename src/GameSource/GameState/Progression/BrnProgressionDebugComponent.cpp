@@ -34,16 +34,6 @@ namespace BrnProgression
 {
     namespace
     {
-        // Names of the runtime game modes, in GameStateModuleIO::EGameModeType order.
-        const s32 KI_GAME_MODE_NAME_COUNT = 18;
-        const char* const KAPC_GAME_MODE_NAMES[KI_GAME_MODE_NAME_COUNT] =
-        {
-            "Offline Race", "Face Off", "Offline Showtime", "Road Rage", "Pursuit", "Burning Route",
-            "Eliminator", "Stunt Race", "Survivor", "Traffic Attack", "Online Race", "Online Road Rage",
-            "Online Team Stunt run", "Online Burning Home Run", "Online Free-for-all stunt",
-            "Online Free Burn Lobby", "Online Showtime", "Online Coop stunt",
-        };
-
         // The text buffer the HUD panels build into.
         const s32 KI_HUD_TEXT_LENGTH = 10240;
 
@@ -56,16 +46,8 @@ namespace BrnProgression
 
     const char* GetModeStringForEventData(RaceEventData::EModeType leEventDataMode)   // DWARF cpp:4, extern
     {
-        const u32 luGameMode = static_cast<u32>(ProgressionManager::GetEvent(leEventDataMode));
-        if (luGameMode <= static_cast<u32>(KI_GAME_MODE_NAME_COUNT - 1))   // ARTIST 0x82366E58: cmplwi 0x11 / bgt
-        {
-            return KAPC_GAME_MODE_NAMES[luGameMode];
-        }
-        if (static_cast<s32>(luGameMode) == -1)
-        {
-            return "<none>";
-        }
-        return "<invalid>";
+        return BrnGameState::GameStateModuleIO::GetModeDebugName(
+            static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(ProgressionManager::GetEvent(leEventDataMode)));
     }
 
     // X360 0x82371A30. The opening call is the COMDAT-folded base DebugComponent::Construct;
@@ -99,22 +81,7 @@ namespace BrnProgression
         for (s32 liModeOption = 0; liModeOption < 6; ++liModeOption)
         {
             maGameModeOptions[liModeOption].miValue = liModeOption;   // ARTIST 0x82371ACC: stored before the GetEvent call
-            const s32 liGameMode = ProgressionManager::GetEvent(liModeOption);
-            const char* lpcModeName;
-            if (static_cast<u32>(liGameMode) <= 0x11u)
-            {
-                lpcModeName = KAPC_GAME_MODE_NAMES[liGameMode];
-            }
-            else if (liGameMode == -1)
-            {
-                lpcModeName = "<none>";
-            }
-            else
-            {
-                lpcModeName = "<invalid>";
-            }
-
-            maGameModeOptions[liModeOption].mpcName = lpcModeName;
+            maGameModeOptions[liModeOption].mpcName = GetModeStringForEventData(static_cast<RaceEventData::EModeType>(liModeOption));
         }
         maGameModeOptions[6].miValue = 6;
         maGameModeOptions[6].mpcName = "DISABLED";

@@ -305,7 +305,7 @@ namespace BrnGame
     namespace
     {
         // The GUI page the game is on while driving; the gamestate dump only runs there.
-        const CgsID KN_IN_GAME_GUI_PAGE = 0xC80400007E1706CEull;
+        const CgsID KN_IN_GAME_GUI_PAGE = 0x7E1706CEC8040000ull;   // ARTIST 0x823C04F4..0x823C0504
     }
 
     bool AutoTestManager::IsInGame()
@@ -314,11 +314,11 @@ namespace BrnGame
         {
             return false;
         }
-        if (mnCurrentGuiPage == KN_IN_GAME_GUI_PAGE)
+        if (mnCurrentGuiPage != KN_IN_GAME_GUI_PAGE)
         {
-            return true;
+            return false;
         }
-        return false;
+        return true;
     }
 
     void AutoTestManager::PerfMonCpuReportCallback(const CgsDev::PerfMonCpuMonitorData& lrData, void* lpUserData)
@@ -434,8 +434,9 @@ namespace BrnGame
             mAutoTestLog << "<capture>\n";
             mAutoTestLog << "    <buildconfiguration>artist</buildconfiguration>\n";
             mAutoTestLog << "    <platform>X360</platform>\n";
-            mAutoTestLog << "    <builddate>" << __DATE__ << "</builddate>\n";
-            mAutoTestLog << "    <buildtime>" << __TIME__ << "</buildtime>\n";
+            // __DATE__ and __TIME__ as ARTIST was built (0x823C0830).
+            mAutoTestLog << "    <builddate>" << "Jan 30 2008" << "</builddate>\n";
+            mAutoTestLog << "    <buildtime>" << "18:45:32" << "</buildtime>\n";
             mAutoTestLog << "    <capturetime>" << mpGameModule->GetGameTimer().GetTime() << "</capturetime>\n";
 
             mAutoTestLog << "    <cpumonitors>\n";

@@ -215,10 +215,8 @@ namespace BrnNetworkModuleIO
     struct PostSimulationInputBuffer : public CgsModule::IOBuffer
     {
         typedef CgsModule::EventQueue<BrnGameState::TakedownEvent, 8> TakedownEventQueue;
-        // The committed GUI IO header (CgsGuiModuleIO.h) resolves the name
-        // InputBuffer::GuiEventQueue to this instantiation, and Construct / Destruct call the
-        // VariableEventQueue<18432,16> members on it by name.
-        typedef CgsModule::VariableEventQueue<18432, 16> GuiEventQueue;
+        // DWARF: BridgeGuiToNetwork calls AppendGuiQueue<16384,16> on it, a member of the GUI queue type.
+        typedef CgsGui::GuiEventQueueBase<18432, 16> GuiEventQueue;
 
         void Construct();
         void Destruct();

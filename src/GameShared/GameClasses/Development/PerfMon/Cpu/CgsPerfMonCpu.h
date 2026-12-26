@@ -97,7 +97,8 @@ namespace CgsDev
     {
         static bool Construct(s32 liMaxMonitorCount, rw::IResourceAllocator* lpAllocator);
         static void Destruct();
-        static void SetGameFrequency(PerfMonGameFrequency leFrequency);
+        // PS3 CgsPerfMonCpu.h:269; ARTIST expands it in BrnGameModule::Construct 0x823CAD60 / 0x823CAD70.
+        static void SetGameFrequency(PerfMonGameFrequency leFrequency) { meGameFrequency = leFrequency; }
         static void StartProfiling();
         static void StopProfiling();
         static void PrepareActiveMonitorsForUpdate();

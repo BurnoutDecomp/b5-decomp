@@ -934,6 +934,9 @@ namespace BrnGame
         // X360 0x823DEEB8 -- drain a GUI event queue (VariableEventQueue<18432,16>) and translate each
         // network-bound GUI event into the matching network IN-event, AddEvent'd into the network module's
         // in-event queue (VariableEventQueue<14000,16>). Called by DoUpdate_NetworkPostSim.
+        // DWARF BrnGameModule.h:775; ARTIST expands it in DoUpdate_NetworkPostSim (0x823EE658..0x823EE690).
+        void BridgeGuiToNetwork(BrnNetwork::BrnNetworkModuleIO::PostSimulationInputBuffer* lpNetworkInput,
+                                const CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutput);
         void TranslateGuiEventsToNetworkEvents(BrnNetwork::BrnNetworkModuleIO::NetworkEventQueue* lpNetworkInputEventQueue,
                                               const CgsModule::VariableEventQueue<18432, 16>* lpGuiEventQueue);
 
@@ -1141,6 +1144,8 @@ namespace BrnGame
 
         // Genuine contained types, in the native constructor's declaration order.
         // Their independent layout recovery remains necessary for the hard Main gate.
+        static s32 _miUpdateSimTrace;                                 // DWARF BrnGameModule.h:97, 0x82CDBEB4
+        static s32 _miUpdateRenderTrace;                              // DWARF BrnGameModule.h:100, 0x82CDBF28
         BrnRendererModule mRenderModule;                              //4400
         WorldModule mWorldModule;                                    //10E80
         BrnResource::GameDataModule mGameDataModule;                   //5F4B00

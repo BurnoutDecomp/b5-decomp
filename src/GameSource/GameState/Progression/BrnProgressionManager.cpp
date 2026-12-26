@@ -63,6 +63,11 @@ ProgressionManager::ProgressionManager()
 {
 }
 
+// The two progression files, arrays in the unit's own constants: ARTIST 0x8202AEF8 and 0x8202AF08 (loaded from one base at
+// 0x82399F44 / 0x82399F50). PROVISIONAL NAMES: no DWARF, PS3 or SDK name found.
+static const char KAC_PROGRESSION_FILE_NAME[] = "Progression.dat";
+static const char KAC_BTT_PROGRESSION_FILE_NAME[] = "BttProgression.dat";
+
 // ------------------------------------------------------------------------------------
 // ProgressionManager::LoadProgressionData  @ 0x82399ED0   ⭐ THE PROGRESSION.DAT LOADER
 //
@@ -101,11 +106,16 @@ bool ProgressionManager::LoadProgressionData(BrnGameState::GameStateModuleIO::Ou
     case E_LOADSTAGE_NOT_STARTED:
         // The enabled byte of the file-scope Beat The Team game (ARTIST 0x82399F2C..0x82399F38:
         // `lbz r11,1(0x82FFA7F0)`, the same byte BrnDLCManager.cpp's RenderHUD tests).
+    {
+        // The PS3 build knows one file only. ARTIST picks the name before it clears the queue (0x82399F2C..0x82399F58).
+        const char* lpcFileName =
+            BrnResource::g_DLCFeatureAvailability.mBeatTheTeamGame.IsEnabled() ? KAC_BTT_PROGRESSION_FILE_NAME : KAC_PROGRESSION_FILE_NAME;
         lpReceiverQueue->Clear();
         lpOutput->GetResourceRequestInterface()->LoadBundle(
             lpReceiverQueue, 1, 5,
-            BrnResource::g_DLCFeatureAvailability.mBeatTheTeamGame.IsEnabled() ? "BttProgression.dat" : "Progression.dat",
+            lpcFileName,
             false);
+    }
         meLoadStage = E_LOADSTAGE_BUNDLE_REQUESTED;
         // fall through -- ARTIST 0x82399F7C continues into the poll on the same tick.
 

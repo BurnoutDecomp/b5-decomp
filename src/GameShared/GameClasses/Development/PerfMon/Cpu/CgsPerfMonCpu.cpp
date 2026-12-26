@@ -64,7 +64,6 @@ namespace CgsDev
         return true;
     }
 
-    void PerfMonCpu::SetGameFrequency(PerfMonGameFrequency leFrequency) { meGameFrequency = leFrequency; }
     void PerfMonCpu::SetNumIterationsTaken(s32 liNumIterations) { miNumIterations = liNumIterations; }
     s32 PerfMonCpu::GetMonitorCount() { return miMonitorCount; }
     s32 PerfMonCpu::GetMaxMonitorCount() { return miMaxMonitorCount; }

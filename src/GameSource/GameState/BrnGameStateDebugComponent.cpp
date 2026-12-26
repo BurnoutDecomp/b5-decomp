@@ -347,8 +347,9 @@ namespace
             else if (mpGameStateModule->mModeManager.GetScoringSystem()->IsTimeLimitActive())
             {
                 CgsSystem::Time lTimeDisplay;
-                lTimeDisplay = mpGameStateModule->mModeManager.GetScoringSystem()->GetModeTimeRemaining(
-                    mpGameStateModule->mTimerStatusInterface.GetSimTimerStatus()->GetTime());
+                CgsSystem::Time lCurrentTime;
+                lCurrentTime = mpGameStateModule->mTimerStatusInterface.GetSimTimerStatus()->GetTime();
+                lTimeDisplay = mpGameStateModule->mModeManager.GetScoringSystem()->GetModeTimeRemaining(lCurrentTime);
                 CgsCore::SPrintf(macScoreText, KI_SCORE_TEXT_LENGTH, "Time remaining %d.%d",
                                  lTimeDisplay.GetSeconds() / 60, lTimeDisplay.GetSeconds() % 60);
                 lpDisplay->DrawText(macScoreText, Vector2(120.0f, 80.0f), 20.0f, K_START_ROAD_RAGE_MESSAGE_COLOUR, false);

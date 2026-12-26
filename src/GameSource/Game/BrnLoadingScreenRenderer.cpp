@@ -379,10 +379,11 @@ namespace BrnGame
                 lWVertexList[2].mv2Tex0UV.Set(KF_ARROW_MAX_U, 0.0f);
                 lWVertexList[3].mv2Tex0UV.Set(KF_ARROW_MAX_U, KF_ARROW_MAX_V);
 
-                lWVertexList[0].mv4Colour = rw::RGBA(static_cast<u8>(static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_RED + 0.5f)),
-                                                     static_cast<u8>(static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_GREEN + 0.5f)),
-                                                     static_cast<u8>(static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_BLUE + 0.5f)),
-                                                     static_cast<u8>(liAlpha));
+                // DWARF :617..:619.
+                const s32 liRotationRed = static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_RED + 0.5f);
+                const s32 liRotationGreen = static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_GREEN + 0.5f);
+                const s32 liRotationBlue = static_cast<s32>(static_cast<f32>(liColour) * KF_ROTATION_BLUE + 0.5f);
+                lWVertexList[0].mv4Colour = rw::RGBA(static_cast<u8>(liRotationRed), static_cast<u8>(liRotationGreen), static_cast<u8>(liRotationBlue), static_cast<u8>(liAlpha));
                 lWVertexList[1].mv4Colour = lWVertexList[0].mv4Colour;
                 lWVertexList[2].mv4Colour = lWVertexList[0].mv4Colour;
                 lWVertexList[3].mv4Colour = lWVertexList[0].mv4Colour;

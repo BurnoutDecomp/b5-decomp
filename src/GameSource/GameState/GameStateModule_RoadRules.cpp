@@ -34,6 +34,7 @@
 // wave) and that function is a pure apt page-changer: it calls AddOutputAptViewState and
 // SetButton and posts nothing at all. The producer is on the GameState side, not the GUI side.
 // [[a-state-leaves-itself]] cut the other way here -- the lead was INFERRED, and it was wrong.
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"
 #include "GameSource/GameState/BrnGameStateModule.h"
 
 #include <string.h>                                                     // memset (the records)
@@ -84,13 +85,6 @@ struct ImpactTimeStartActionRecord
 // VariableEventQueue. Pinned here rather than passed as a magic number at the call site.
 CGS_STATIC_ASSERT((sizeof(ImpactTimeStartActionRecord) == 8),
               "X360 UpdateRoadRulesManager posts action 42 with size 8");
-
-namespace
-{
-    // Metres to yards, the showtime score's distance unit. The same image word ModeManager's
-    // results arm reads (0x3F8BFB85), dumped there.
-    const f32 KF_METRES_TO_YARDS = 1.0936132669448853f;
-}
 
 // ============================================================================================
 // GameStateModule::UpdateRoadRulesManager -- the whole function (283 instructions).
@@ -147,7 +141,7 @@ void GameStateModule::UpdateRoadRulesManager(GameStateModuleIO::OutputBuffer*   
             leGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
         {
             const CrashModeScoring* lpCrashScorer = mModeManager.GetScoringSystem()->GetCrashScorer();
-            const s32 liYards = static_cast<s32>(lpCrashScorer->GetDistanceTravelled() * KF_METRES_TO_YARDS);
+            const s32 liYards = static_cast<s32>(lpCrashScorer->GetDistanceTravelled() * CgsCore::KF_METRES_TO_YARDS);
             const s32 liShowtimeScore =
                 (liYards * 100 + lpCrashScorer->miBaseScore) * lpCrashScorer->GetScoreMultiplier();
 

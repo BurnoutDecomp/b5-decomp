@@ -200,8 +200,8 @@ namespace BrnGameState
         if (!mpGameStateModule->GetModeManager()->IsInGameMode())
         {
             GameStateModuleIO::ChangePlayerCarEvent lEvent;
-            lEvent.mCarModelId = maCarVersionIds[miCurrentCarVersionIndex];
             lEvent.mbResetPlayerCamera = true;
+            lEvent.mCarModelId = maCarVersionIds[miCurrentCarVersionIndex];
             lEvent.mWheelModelId = mpGameStateModule->GetWheelList()->GetWheelData(miCurrentWheelIndex)->mID;
             lEvent.mbKeepResetSection = true;
             mpGameStateModule->GetDebugGameEventQueue()->AddEvent(

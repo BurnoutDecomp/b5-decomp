@@ -100,6 +100,12 @@ namespace BrnGameState
             E_MODE_COUNT                   = 17,
         };
 
+        // DWARF BrnGameStateSharedIO.cpp:306.
+        const char* GetModeDebugName(EGameModeType leGameModeType);
+
+        // DWARF BrnGameStateSharedIO.h (defined in the .cpp at :62): challenge slot in the save game -> road.
+        extern const ::CgsID KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING[64];
+
         // ADDITIVE GROW (BrnCarSelectMain wave G): which flavour of car-select flow is
         // running. DWARF BrnGameStateSharedIO.h:177; X360-attested by the CarSelectMain
         // consumers -- the GuiCache::GetCurrentCarSelectType() assert string

@@ -59,6 +59,8 @@ static const f32 KF_DRIVE_THRU_DISCOVERY_DISTANCE        =  75.0f;  // :46  0x82
 // :47 -- ARTIST .data 0x82CDBD94 = 5625.0 (Update compares the squared separation with it, 0x8239F190).
 static const f32 KF_DRIVE_THRU_DISCOVERY_DISTANCE_SQ     =  KF_DRIVE_THRU_DISCOVERY_DISTANCE * KF_DRIVE_THRU_DISCOVERY_DISTANCE;
 static const f32 KF_DRIVE_THRU_DISCOVERY_MAX_Y_SEPARATION =  5.0f;  // :48  0x8202AD30
+// PROVISIONAL NAME: ARTIST holds a 0.0 here (0x8202AD34) that the PS3 build lacks; the deformation tests are the unit's zeros.
+static const f32 KF_DRIVE_THRU_NO_DEFORMATION            =  0.0f;   // 0x8202AD34
 // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82FADEC8 (.bss, set by the TU's dynamic initialiser at
 // 0x82C4D730: `lfs 0x82CDBD90 ; lfs 0x82001C98 (1.0) ; fsubs ; stfs`). Its one reader is HandleDriveThru 0x8239B698.
 static const f32 KF_DRIVE_THRU_JUST_ARMED_BOUND          =  KF_DRIVE_THRU_CLOSED_MESSAGE_TIME - KF_DRIVE_THRU_SLOW_MO_DEACTIVATE_TIME;
@@ -573,7 +575,7 @@ void DriveThruManager::ProcessDriveThru(BrnTrigger::GenericRegion::Type leTrigge
                 }
 
                 lPlayerCarID             = lpCurrentCarData->GetId();
-                mbCurrentCarJustRepaired = mpProgressionManager->GetProfile()->GetPlayerBaseDeformAmount(lPlayerCarID) > 0.0f;
+                mbCurrentCarJustRepaired = mpProgressionManager->GetProfile()->GetPlayerBaseDeformAmount(lPlayerCarID) > KF_DRIVE_THRU_NO_DEFORMATION;
                 mRepairedCarID           = lPlayerCarID;
                 mpProgressionManager->RepairUnlockedVehicle(lPlayerCarID);
 
@@ -923,7 +925,7 @@ void DriveThruManager::PlayAutoRepairTraining(
 
     // X360 `lbz r11, 0xE9(r30)` @0x82378920 -- the SAME byte VehicleListEntry::GetLiveryType()
     // already names (+0xE9, VehicleListEntry.h:98-101). Reached by name rather than by offset.
-    if (lpProfile->GetPlayerBaseDeformAmount(lPlayerCarID) > 0.0f &&
+    if (lpProfile->GetPlayerBaseDeformAmount(lPlayerCarID) > KF_DRIVE_THRU_NO_DEFORMATION &&
         lpVehicleData->GetLiveryType() == 0)
     {
         mpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_2ND_WRECK_THROUGH_AUTOREPAIR);

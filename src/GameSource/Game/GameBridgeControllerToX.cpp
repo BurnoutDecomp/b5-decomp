@@ -64,54 +64,30 @@
 
 namespace BrnGame
 {
-    // ---- global action-index tables (X360 unk_820352F0 / dword_82035330 rodata) -------------
-    // The bridges iterate a list of pad-action ids: for each id k, the action slot is
-    // padRecord.maActionInfo[k]. Values extracted from the X360 rodata (2026-07-10): the scan
-    // table is the 16 dwords at 0x820352F0 (the ToGui loop runs from the table base to the
-    // menu-axis table's address -- pointer-bounded, so 16 entries), and the menu-axis
-    // auto-repeat table is the 8 dwords at 0x82035330 (ids 37..44; BootLegal's menu-next 41 /
-    // menu-prev 42 ride this repeat pass).
-    static const s32 gaiGuiActionIndexTable[] = {
-        49, 46, 50, 51, 52, 53, 54, 55, 56, 57, 45, 47, 48, 21, 59, 58
+    // DWARF GameBridgeControllerToX.cpp:37 / :56, ARTIST 0x820352F0.
+    static const EGameInputActions KAE_BASIC_CONTROLLER_EVENTS[] =
+    {
+        E_GAMEINPUTACTIONS_GUI_SELECT,    E_GAMEINPUTACTIONS_GUI_BACK,      E_GAMEINPUTACTIONS_GUI_CANCEL,    E_GAMEINPUTACTIONS_GUI_OPTION0,
+        E_GAMEINPUTACTIONS_GUI_OPTION1,   E_GAMEINPUTACTIONS_GUI_OPTION2,   E_GAMEINPUTACTIONS_GUI_LSHOULDER, E_GAMEINPUTACTIONS_GUI_RSHOULDER,
+        E_GAMEINPUTACTIONS_GUI_LTRIGGER,  E_GAMEINPUTACTIONS_GUI_RTRIGGER,  E_GAMEINPUTACTIONS_GUI_START,     E_GAMEINPUTACTIONS_GUI_LTHUMB,
+        E_GAMEINPUTACTIONS_GUI_RTHUMB,    static_cast<EGameInputActions>(21), E_GAMEINPUTACTIONS_GUI_CAR_LOG, E_GAMEINPUTACTIONS_GUI_EVENT_DETAILS
     };
-    static const s32 giNumGuiActionIndices =
-        static_cast<s32>(sizeof(gaiGuiActionIndexTable) / sizeof(gaiGuiActionIndexTable[0]));
+    static const s32 KI_NUM_BASIC_CONTROLLER_EVENTS = sizeof(KAE_BASIC_CONTROLLER_EVENTS) / sizeof(KAE_BASIC_CONTROLLER_EVENTS[0]);
 
-    // The 8 menu-axis action ids the ToGui language/menu repeat loop scans (X360 dword_82035330).
-    static const s32 gaiGuiMenuAxisActionTable[8] = { 37, 38, 39, 40, 41, 42, 43, 44 };
+    // DWARF :60 / :71, ARTIST 0x82035330: the directions, which repeat while held.
+    static const EGameInputActions KAE_COMPLEX_CONTROLLER_EVENTS[] =
+    {
+        E_GAMEINPUTACTIONS_GUI_DPAD_UP,   E_GAMEINPUTACTIONS_GUI_DPAD_DOWN, E_GAMEINPUTACTIONS_GUI_DPAD_LEFT, E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT,
+        E_GAMEINPUTACTIONS_GUI_UP,        E_GAMEINPUTACTIONS_GUI_DOWN,      E_GAMEINPUTACTIONS_GUI_LEFT,      E_GAMEINPUTACTIONS_GUI_RIGHT
+    };
+    static const s32 KI_NUM_COMPLEX_CONTROLLER_EVENTS = sizeof(KAE_COMPLEX_CONTROLLER_EVENTS) / sizeof(KAE_COMPLEX_CONTROLLER_EVENTS[0]);
 
-    // ---- the individual action slots BridgeControllerToGui reads directly ---------------------
-    // MEASURED, not derived. The X360 keeps r24 = padRecord + 0x18 == &maActionInfo[0] for the whole
-    // function (0x823E6C80 `addi r24, r31, 0x18`), so every `lwz r11, <disp>(r24)` is
-    // maActionInfo[(disp - 4) / 8].muStatus. Decoded:
-    //     0x16C(r24) -> maActionInfo[45].muStatus   (45 = GUI_START)
-    //     0x1B4(r24) -> maActionInfo[54].muStatus   (54 = GUI_LSHOULDER)
-    //     0x1BC(r24) -> maActionInfo[55].muStatus   (55 = GUI_RSHOULDER)
-    //     0x1AC(r24) -> maActionInfo[53].muStatus   (53 = GUI_OPTION2)
-    //     0x1C4(r24) -> maActionInfo[56].muStatus   (56 = GUI_LTRIGGER)
-    //     0x184(r24) -> maActionInfo[48].muStatus   (48 = GUI_RTHUMB)
-    // ⚠️ These replace the old `(0x16C - 0x18 + 0x18) / 8` style expressions in this file, which
-    // were arithmetically `disp / 8` -- a no-op dressed as an offset derivation. They landed on the
-    // right ids only because integer division happened to truncate to them; they are NOT the
-    // console's addressing and must never be copied into a new read.
-    // Names per EGameInputActions (DecFIGS GameSource/Input/GameInputActions.h).
-    static const s32 KI_GUI_ACTION_START      = 45;  // GUI_START
-    static const s32 KI_GUI_ACTION_RTHUMB     = 48;  // GUI_RTHUMB   (language-cycle trigger)
-    static const s32 KI_GUI_ACTION_OPTION2    = 53;  // GUI_OPTION2  (change-car combo trigger)
-    static const s32 KI_GUI_ACTION_LSHOULDER  = 54;  // GUI_LSHOULDER
-    static const s32 KI_GUI_ACTION_RSHOULDER  = 55;  // GUI_RSHOULDER (change-car combo modifier)
-    static const s32 KI_GUI_ACTION_LTRIGGER   = 56;  // GUI_LTRIGGER  (language-cycle modifier)
+    // DWARF :73, ARTIST 0x82FAE490: when each held direction repeats next.
+    f32 lafComplexControllerEventTimes[KI_NUM_COMPLEX_CONTROLLER_EVENTS];
 
-    // ToGui language-cycle persistent state (X360 file-scope globals byte_82FAEB9C / dword_82FAEB98 /
-    // flt_82FAEB94 / flt_82FAE490[8]). FLAG: file-scope here, promoted to their real home when the
-    // GUI module is reconstructed.
-    static u8  sbLanguageCyclePending  = 0;     // byte_82FAEB9C
-    static s32 siLanguageCycleIndex    = 0;     // dword_82FAEB98
-    static f32 sfLanguageCycleLastTime = 0.0f;  // flt_82FAEB94
-    static f32 safMenuRepeatNextTime[8] = {0};  // flt_82FAE490[8]
-
-    // The four language ids the cycle steps through (X360 v49 = 0x7,0xA,0xB,0xF,0x16 packed block).
-    static const s32 gaiLanguageCycleIds[5] = { 7, 10, 11, 15, 22 };
+    // DWARF :82 / :83, ARTIST 0x82035350 and 0x82004014.
+    static const f32 KF_INITIAL_COMPLEX_BUTTON_WAIT = 0.8f;
+    static const f32 KF_SUBSIQUENT_COMPLEX_BUTTON_WAIT = 0.1f;
 
     // ========================================================================================
     // ⭐⭐ [D2 gesture-sink] THE SINK IS REAL NOW -- AND THE COMMENT THAT USED TO SIT HERE WAS
@@ -445,46 +421,54 @@ namespace BrnGame
     }
 
     // =========================================================================
-    // BridgeControllerToGui  (X360 0x823E6B18)
-    // The GUI sink is the real CgsGui::GuiModule::AddGuiEvent<T> (the X360 calls it on the
-    // module embedded at BrnGameModule+7252512; the body never reads `this`, so it is
-    // callable without the embed until that object is constructed on PC).
+    // BridgeControllerToGui  (X360 0x823E6B18, DWARF GameBridgeControllerToX.cpp:306)
+    // The controller of player 0 as GUI events: its port, its sticks, its buttons and the pads that went away.
     // =========================================================================
     void BrnGameModule::BridgeControllerToGui(
-        CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInputBuffer,
-        const CgsInput::InputIO::OutputBuffer* lpInputOutputBuffer)
+        CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput,
+        const CgsInput::InputIO::OutputBuffer* lpInputModuleOutput)
     {
-        s32 liActiveUserIndex = 0;
-        const CgsInput::InputIO::PadOutputInformation* lpPad =
-            GetPadInfoForPlayer0(lpInputOutputBuffer, &liActiveUserIndex);
+        s32 liPortIndex = 0;
+        const CgsInput::InputIO::PadOutputInformation* lpPadInfo;
+        const CgsInput::InputIO::ActionInfo* lpActionInfo;
+        const CgsInput::InputIO::AnalogueAxisInformation* lpAxisInformation;
 
-        if (!lpPad)
+        lpPadInfo = GetPadInfoForPlayer0(lpInputModuleOutput, &liPortIndex);
+        if (lpPadInfo == NULL)
         {
-            // No player-0 controller: if the input module is ready, scan all pads for a menu-accept
-            // press so an unassigned pad can still drive the front-end (X360 GetPadInfo loop).
-            if (miInputModuleState == 4)
-                return;
-
-            bool lbAccepted = false;
-            for (s32 liPort = 0; liPort < 4 && !lbAccepted; ++liPort)
+            // Nobody owns a controller yet: a button on any pad answers the front end.
+            if (miInputModuleState != 4)
             {
-                const CgsInput::InputIO::PadOutputInformation* lpScanPad =
-                    lpInputOutputBuffer->GetPadInfo(liPort);
-                if (lpScanPad->mbDisconnected != 0)
-                    continue;
-
-                for (s32 i = 0; i < giNumGuiActionIndices; ++i)
+                bool lbButtonPressed = false;
+                for (liPortIndex = 0; liPortIndex < 4; ++liPortIndex)
                 {
-                    s32 liActionId = gaiGuiActionIndexTable[i];
-                    const CgsInput::InputIO::ActionInfo* lpAction = &lpScanPad->maActionInfo[liActionId];
-                    CGS_ASSERT(lpAction != 0, "lpCurrentAction != NULL");
-                    if (((lpAction->muStatus >> 1) & 1) == 1)
+                    const CgsInput::InputIO::PadOutputInformation* lpPadInfo = lpInputModuleOutput->GetPadInfo(liPortIndex);
+                    if (!lpPadInfo->mbDisconnected)
                     {
-                        CgsGui::GuiEventControllerInputPressed lEvent;
-                        lEvent.miPadId = 0;
-                        lEvent.miButtonId = liActionId;
-                        mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
-                        lbAccepted = true;
+                        const CgsInput::InputIO::ActionInfo* lpCurrentAction;
+                        EGameInputActions leCurrentInputAction;
+                        s32 liActionEventIndex;
+
+                        lpActionInfo = lpPadInfo->GetActionInfo();
+                        for (liActionEventIndex = 0; liActionEventIndex < KI_NUM_BASIC_CONTROLLER_EVENTS; ++liActionEventIndex)
+                        {
+                            leCurrentInputAction = KAE_BASIC_CONTROLLER_EVENTS[liActionEventIndex];
+                            lpCurrentAction = &lpActionInfo[leCurrentInputAction];
+                            CGS_ASSERT_AT(lpCurrentAction != NULL, "lpCurrentAction != NULL", CGS_ARTIST_FILE, 357);
+
+                            if (lpCurrentAction->IsPressed() == true)
+                            {
+                                CgsGui::GuiEventControllerInputPressed lControllerEvent;
+                                lControllerEvent.miButtonId = leCurrentInputAction;
+                                lControllerEvent.miPadId = 0;
+                                mGuiModule.AddGuiEvent(lControllerEvent, lpGuiInput);
+                                lbButtonPressed = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (lbButtonPressed == true)
+                    {
                         break;
                     }
                 }
@@ -492,233 +476,238 @@ namespace BrnGame
             return;
         }
 
-        const CgsInput::InputIO::ActionInfo* lpActions = lpPad->maActionInfo;
+        CgsGui::GuiEventActiveUserIndex lActiveUserIndex;
+        lActiveUserIndex.miActiveUserIndex = (lpPadInfo->meControllerState == 0) ? -1 : liPortIndex;
+        mGuiModule.AddGuiEvent(lActiveUserIndex, lpGuiInput);
 
-        // Active-user-index event (-1 unless the pad is in the connected state).
+        lpActionInfo = lpPadInfo->GetActionInfo();
+
+        if (mMainFlowStateMachine.IsInGameState())
         {
-            CgsGui::GuiEventActiveUserIndex lEvent;
-            lEvent.miActiveUserIndex = (lpPad->meControllerState != 0) ? liActiveUserIndex : -1;
-            mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
+            if (lpActionInfo[E_GAMEINPUTACTIONS_GUI_OPTION2].IsPressed() && lpActionInfo[E_GAMEINPUTACTIONS_GUI_RSHOULDER].IsDown())
+            {
+                // One byte that ARTIST leaves unset: the event is its id.
+                BrnGui::GuiEventToggleChangeCarMessage lToggleMsg;
+                mGuiModule.AddGuiEvent(lToggleMsg, lpGuiInput);
+            }
         }
 
-        // Toggle-change-car message: 53 GUI_OPTION2 *pressed* while 55 GUI_RSHOULDER is *held*
-        // (X360 0x823E6C94 `lwz r11,0x1AC(r24)` + extrwi 1,30 -> bit1, then 0x823E6CA4
-        // `lwz r11,0x1BC(r24)` + clrlwi 31 -> bit0).
-        if (mMainFlowStateMachine.IsInGameState() &&
-            ((lpActions[KI_GUI_ACTION_OPTION2].muStatus >> 1) & 1) != 0 &&
-            (lpActions[KI_GUI_ACTION_RSHOULDER].muStatus & 1) != 0)
-        {
-            // The canonical record (BrnGuiDemangledEventTypes.h:277) is the X360-attested
-            // id 540 / SIZE 1 shape; the local 12-byte fork this file used to carry is
-            // retired (see the note in GameBridgeControllerToX.h). The one payload byte is
-            // a marker whose value is not attested, so it is stamped rather than left
-            // uninitialised -- the record must not carry stack garbage into the queue.
-            BrnGui::GuiEventToggleChangeCarMessage lEvent;
-            lEvent.maData[0] = 0;
-            mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
-        }
-
-        // ---- Front-end menu-accept early-out: THREE arms, in this order --------------------------
-        // (skipped while menu-accept is suppressed). Restored 2026-08-29 store-for-store from
-        // 0x823E6CE4..0x823E6DC8; the tree previously carried only the 45 arm, which silently
-        // dropped the "55 fires only while 54 is NOT held" guard -- the partner of the crash-mode
-        // both-bumpers gesture.
-        //
-        //   0x823E6CE4  lwz 0x16C(r24)  -> 45 ; bit1 -> emit 45, return ; bit0 -> return
-        //   0x823E6D2C  lwz 0x1BC(r24)  -> 55 ; bit1 -> if (!(54 bit0)) emit 55 ; return
-        //                                     ; bit0 -> return
-        //   0x823E6D84  lwz 0x1B4(r24)  -> 54 ; bit1 -> emit 54, return ; bit0 -> return
-        //
-        // Every one of those exits is a real `b __restgprlr_18` (LABEL_14 / loc_823E7200): once any
-        // of 45/55/54 is down or pressed, NOTHING else in this bridge runs this frame -- no axis
-        // events, no scan-table pass, no auto-repeat, no language cycle. Reproduced as `return`.
+        // While the game stands still in play, start and the shoulders are the only buttons the GUI hears of.
         if (!mTimerStatusInterface.GetSimTimerStatus()->IsRunning() && mMainFlowStateMachine.IsInGameState())
         {
-            const u32 luStatus45 = lpActions[KI_GUI_ACTION_START].muStatus;      // +0x16C(r24)
-            if (((luStatus45 >> 1) & 1) != 0)
+            if (lpActionInfo[E_GAMEINPUTACTIONS_GUI_START].IsPressed())
             {
-                CgsGui::GuiEventControllerInputPressed lEvent;
-                lEvent.miPadId = 0;
-                lEvent.miButtonId = KI_GUI_ACTION_START;
-                mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
+                CgsGui::GuiEventControllerInputPressed lControllerEvent;
+                lControllerEvent.miButtonId = E_GAMEINPUTACTIONS_GUI_START;
+                lControllerEvent.miPadId = 0;
+                mGuiModule.AddGuiEvent(lControllerEvent, lpGuiInput);
                 return;
             }
-            if ((luStatus45 & 1) != 0)
-                return;
-
-            const u32 luStatus55 = lpActions[KI_GUI_ACTION_RSHOULDER].muStatus;  // +0x1BC(r24)
-            if (((luStatus55 >> 1) & 1) != 0)
+            else if (lpActionInfo[E_GAMEINPUTACTIONS_GUI_START].IsDown())
             {
-                // 0x823E6D3C: the 55 press is swallowed outright while 54 is held -- the console
-                // does NOT fall through to the 54 arm here, it returns either way.
-                if ((lpActions[KI_GUI_ACTION_LSHOULDER].muStatus & 1) == 0)
+                return;
+            }
+
+            if (lpActionInfo[E_GAMEINPUTACTIONS_GUI_RSHOULDER].IsPressed())
+            {
+                if (!lpActionInfo[E_GAMEINPUTACTIONS_GUI_LSHOULDER].IsDown())
                 {
-                    CgsGui::GuiEventControllerInputPressed lEvent;
-                    lEvent.miPadId = 0;
-                    lEvent.miButtonId = KI_GUI_ACTION_RSHOULDER;
-                    mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
+                    CgsGui::GuiEventControllerInputPressed lControllerEvent;
+                    lControllerEvent.miButtonId = E_GAMEINPUTACTIONS_GUI_RSHOULDER;
+                    lControllerEvent.miPadId = 0;
+                    mGuiModule.AddGuiEvent(lControllerEvent, lpGuiInput);
                 }
                 return;
             }
-            if ((luStatus55 & 1) != 0)
-                return;
-
-            const u32 luStatus54 = lpActions[KI_GUI_ACTION_LSHOULDER].muStatus;  // +0x1B4(r24)
-            if (((luStatus54 >> 1) & 1) != 0)
+            else if (lpActionInfo[E_GAMEINPUTACTIONS_GUI_RSHOULDER].IsDown())
             {
-                CgsGui::GuiEventControllerInputPressed lEvent;
-                lEvent.miPadId = 0;
-                lEvent.miButtonId = KI_GUI_ACTION_LSHOULDER;
-                mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
                 return;
             }
-            if ((luStatus54 & 1) != 0)
+
+            if (lpActionInfo[E_GAMEINPUTACTIONS_GUI_LSHOULDER].IsPressed())
+            {
+                CgsGui::GuiEventControllerInputPressed lControllerEvent;
+                lControllerEvent.miButtonId = E_GAMEINPUTACTIONS_GUI_LSHOULDER;
+                lControllerEvent.miPadId = 0;
+                mGuiModule.AddGuiEvent(lControllerEvent, lpGuiInput);
                 return;
+            }
+            else if (lpActionInfo[E_GAMEINPUTACTIONS_GUI_LSHOULDER].IsDown())
+            {
+                return;
+            }
         }
 
-        // Axis events: emit the right-stick axis (and, when not in the controller-state==2 path, the
-        // left-stick axis first).
-        if (lpPad->meControllerState == 2)
+        f32 lfXAxis;
+        f32 lfYAxis;
+        CgsGui::GuiEventControllerAxis lAxisInfoEvent;
+
+        lpAxisInformation = lpPadInfo->GetAxisInfo();
+        if (lpPadInfo->meControllerState == 2)
         {
-            CgsGui::GuiEventControllerAxis lEvent;
-            lEvent.miAxis = 2;
-            lEvent.mfXAxis = lpPad->GetAxisInfo()->GetValue(CgsInput::E_WHEELAXIS_STEERING);
-            lEvent.mfYAxis = lpPad->GetAxisInfo()->GetValue(CgsInput::E_WHEELAXIS_PEDALS);
-            mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
+            lfXAxis = lpAxisInformation->GetValue(CgsInput::E_WHEELAXIS_STEERING);
+            lfYAxis = lpAxisInformation->GetValue(CgsInput::E_WHEELAXIS_PEDALS);
+            lAxisInfoEvent.miAxis = 2;
+            lAxisInfoEvent.mfXAxis = lfXAxis;
+            lAxisInfoEvent.mfYAxis = lfYAxis;
+            mGuiModule.AddGuiEvent(lAxisInfoEvent, lpGuiInput);
         }
         else
         {
-            CgsGui::GuiEventControllerAxis lAxis0;
-            lAxis0.miAxis = 0;
-            lAxis0.mfXAxis = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_X);
-            lAxis0.mfYAxis = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_Y);
-            mGuiModule.AddGuiEvent(lAxis0, lpGuiInputBuffer);
+            lfXAxis = lpAxisInformation->GetValue(CgsInput::E_PADAXIS_0_X);
+            lfYAxis = lpAxisInformation->GetValue(CgsInput::E_PADAXIS_0_Y);
+            lAxisInfoEvent.miAxis = 0;
+            lAxisInfoEvent.mfXAxis = lfXAxis;
+            lAxisInfoEvent.mfYAxis = lfYAxis;
+            mGuiModule.AddGuiEvent(lAxisInfoEvent, lpGuiInput);
 
-            CgsGui::GuiEventControllerAxis lAxis1;
-            lAxis1.miAxis = 1;
-            lAxis1.mfXAxis = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_X);
-            lAxis1.mfYAxis = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_Y);
-            mGuiModule.AddGuiEvent(lAxis1, lpGuiInputBuffer);
+            lfXAxis = lpAxisInformation->GetValue(CgsInput::E_PADAXIS_1_X);
+            lfYAxis = lpAxisInformation->GetValue(CgsInput::E_PADAXIS_1_Y);
+            lAxisInfoEvent.miAxis = 1;
+            lAxisInfoEvent.mfXAxis = lfXAxis;
+            lAxisInfoEvent.mfYAxis = lfYAxis;
+            mGuiModule.AddGuiEvent(lAxisInfoEvent, lpGuiInput);
         }
 
-        // Per-action down / pressed / released events over the action-index table.
-        bool lbSuppressMenuAxis = false;
-        for (s32 i = 0; i < giNumGuiActionIndices; ++i)
-        {
-            s32 liActionId = gaiGuiActionIndexTable[i];
-            const CgsInput::InputIO::ActionInfo* lpAction = &lpActions[liActionId];
-            CGS_ASSERT(lpAction != 0, "lpCurrentAction != NULL");
+        EGameInputActions leCurrentInputAction;
+        s32 liActionEventIndex;
+        const CgsInput::InputIO::ActionInfo* lpCurrentAction;
 
-            bool lbIsMenuAxisId = (liActionId == 49 || liActionId == 50 ||
-                                   liActionId == 51 || liActionId == 52);
-            if (lbSuppressMenuAxis && lbIsMenuAxisId)
+        // Of the four face buttons only the first active one of the frame goes through.
+        bool lbHasHandledOptionButtonPress = false;
+        for (liActionEventIndex = 0; liActionEventIndex < KI_NUM_BASIC_CONTROLLER_EVENTS; ++liActionEventIndex)
+        {
+            bool lbIsActive = false;
+            leCurrentInputAction = KAE_BASIC_CONTROLLER_EVENTS[liActionEventIndex];
+            lpCurrentAction = &lpActionInfo[leCurrentInputAction];
+            CGS_ASSERT_AT(lpCurrentAction != NULL, "lpCurrentAction != NULL", CGS_ARTIST_FILE, 571);
+
+            if (lbHasHandledOptionButtonPress
+                && (leCurrentInputAction == E_GAMEINPUTACTIONS_GUI_OPTION0
+                    || leCurrentInputAction == E_GAMEINPUTACTIONS_GUI_OPTION1
+                    || leCurrentInputAction == E_GAMEINPUTACTIONS_GUI_SELECT
+                    || leCurrentInputAction == E_GAMEINPUTACTIONS_GUI_CANCEL))
+            {
                 continue;
+            }
 
-            bool lbWasDown = false;
-            if ((lpAction->muStatus & 1) != 0)
+            if (lpCurrentAction->IsDown())
             {
-                CgsGui::GuiEventControllerInputDown lEvent; lEvent.miPadId = 0; lEvent.miButtonId = liActionId;
-                mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
-                lbWasDown = true;
+                CgsGui::GuiEventControllerInputDown lControllerEvent;
+                lControllerEvent.miButtonId = leCurrentInputAction;
+                lControllerEvent.miPadId = 0;
+                mGuiModule.AddGuiEvent(lControllerEvent, lpGuiInput);
+                lbIsActive = true;
             }
-            if (((lpAction->muStatus >> 1) & 1) != 0)
+
+            if (lpCurrentAction->IsPressed())
             {
-                CgsGui::GuiEventControllerInputPressed lEvent; lEvent.miPadId = 0; lEvent.miButtonId = liActionId;
-                mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
-                lbWasDown = true;
+                CgsGui::GuiEventControllerInputPressed lControllerEvent;
+                lControllerEvent.miButtonId = leCurrentInputAction;
+                lControllerEvent.miPadId = 0;
+                mGuiModule.AddGuiEvent(lControllerEvent, lpGuiInput);
+                lbIsActive = true;
             }
-            else if (((lpAction->muStatus >> 2) & 1) != 0)
+            else if (lpCurrentAction->IsReleased())
             {
-                CgsGui::GuiEventControllerInputReleased lEvent; lEvent.miPadId = 0; lEvent.miButtonId = liActionId;
-                mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
-                lbWasDown = true;
+                CgsGui::GuiEventControllerInputReleased lControllerEvent;
+                lControllerEvent.miButtonId = leCurrentInputAction;
+                lControllerEvent.miPadId = 0;
+                mGuiModule.AddGuiEvent(lControllerEvent, lpGuiInput);
+                lbIsActive = true;
             }
-            if (lbWasDown && lbIsMenuAxisId)
-                lbSuppressMenuAxis = true;
+
+            if (lbIsActive
+                && (leCurrentInputAction == E_GAMEINPUTACTIONS_GUI_OPTION0
+                    || leCurrentInputAction == E_GAMEINPUTACTIONS_GUI_OPTION1
+                    || leCurrentInputAction == E_GAMEINPUTACTIONS_GUI_SELECT
+                    || leCurrentInputAction == E_GAMEINPUTACTIONS_GUI_CANCEL))
+            {
+                lbHasHandledOptionButtonPress = true;
+            }
         }
 
-        // ARTIST823E6E30 uses the published game timer's Time at9A0B1C/20.
-        // Seconds are widened as u32 and the fractional f32 is widened separately.
-        const CgsSystem::Time lGameTime = mTimerStatusInterface.GetGameTimerStatus()->GetTime();
-        const f64 lfNow = static_cast<f64>(static_cast<u32>(lGameTime.GetSeconds())) +
-                          static_cast<f64>(lGameTime.GetFraction());
-        for (s32 i = 0; i < 8; ++i)
+        const f32 lfCurrentTime = mTimerStatusInterface.GetGameTimerStatus()->GetTime().GetFloatVal();
+        for (liActionEventIndex = 0; liActionEventIndex < KI_NUM_COMPLEX_CONTROLLER_EVENTS; ++liActionEventIndex)
         {
-            s32 liActionId = gaiGuiMenuAxisActionTable[i];
-            const CgsInput::InputIO::ActionInfo* lpAction = &lpActions[liActionId];
-            CGS_ASSERT(lpAction != 0, "lpCurrentAction != NULL");
+            leCurrentInputAction = KAE_COMPLEX_CONTROLLER_EVENTS[liActionEventIndex];
+            lpCurrentAction = &lpActionInfo[leCurrentInputAction];
+            CGS_ASSERT_AT(lpCurrentAction != NULL, "lpCurrentAction != NULL", CGS_ARTIST_FILE, 640);
 
-            if ((lpAction->muStatus & 1) != 0)
+            if (lpCurrentAction->IsDown())
             {
-                CgsGui::GuiEventControllerInputDown lEvent; lEvent.miPadId = 0; lEvent.miButtonId = liActionId;
-                mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
+                CgsGui::GuiEventControllerInputDown lControllerEvent;
+                lControllerEvent.miButtonId = leCurrentInputAction;
+                lControllerEvent.miPadId = 0;
+                mGuiModule.AddGuiEvent(lControllerEvent, lpGuiInput);
             }
-            if (((lpAction->muStatus >> 1) & 1) != 0)
+
+            if (lpCurrentAction->IsPressed())
             {
-                CgsGui::GuiEventControllerInputPressed lEvent; lEvent.miPadId = 0; lEvent.miButtonId = liActionId;
-                mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
-                safMenuRepeatNextTime[i] = static_cast<f32>(lfNow + 0.80000001);
+                CgsGui::GuiEventControllerInputPressed lControllerEvent;
+                lControllerEvent.miButtonId = leCurrentInputAction;
+                lControllerEvent.miPadId = 0;
+                mGuiModule.AddGuiEvent(lControllerEvent, lpGuiInput);
+                lafComplexControllerEventTimes[liActionEventIndex] = lfCurrentTime + KF_INITIAL_COMPLEX_BUTTON_WAIT;
             }
-            else if (((lpAction->muStatus >> 2) & 1) != 0)
+            else if (lpCurrentAction->IsReleased())
             {
-                CgsGui::GuiEventControllerInputReleased lEvent; lEvent.miPadId = 0; lEvent.miButtonId = liActionId;
-                mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
-                safMenuRepeatNextTime[i] = 0.0f;
+                CgsGui::GuiEventControllerInputReleased lControllerEvent;
+                lControllerEvent.miButtonId = leCurrentInputAction;
+                lControllerEvent.miPadId = 0;
+                mGuiModule.AddGuiEvent(lControllerEvent, lpGuiInput);
+                lafComplexControllerEventTimes[liActionEventIndex] = 0.0f;
             }
-            if ((lpAction->muStatus & 1) != 0 && lfNow >= safMenuRepeatNextTime[i])
+
+            if (lpCurrentAction->IsDown())
             {
-                safMenuRepeatNextTime[i] += 0.1f;
-                CgsGui::GuiEventControllerInputPressed lEvent; lEvent.miPadId = 0; lEvent.miButtonId = liActionId;
-                mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
+                if (lfCurrentTime >= lafComplexControllerEventTimes[liActionEventIndex])
+                {
+                    lafComplexControllerEventTimes[liActionEventIndex] += KF_SUBSIQUENT_COMPLEX_BUTTON_WAIT;
+                    CgsGui::GuiEventControllerInputPressed lControllerEvent;
+                    lControllerEvent.miButtonId = leCurrentInputAction;
+                    lControllerEvent.miPadId = 0;
+                    mGuiModule.AddGuiEvent(lControllerEvent, lpGuiInput);
+                }
             }
         }
 
-        // Controller-disconnected events: drain the input buffer's pad-disconnected queue.
-        // Payload order per the X360 store pair (HIDWORD=miPlayer first, LODWORD=miPort second):
-        // {miPlayer, miPort} -- matching GuiControllerDisconnected's DWARF member order.
-        const CgsInput::InputIO::OutputBuffer::PadDisconnectedQueue* lpDisc =
-            lpInputOutputBuffer->GetPadDisconnectedQueue();
-        for (s32 i = 0; i < lpDisc->GetLength(); ++i)
-        {
-            const CgsInput::InputIO::BaseInputEvent& lrEvent = lpDisc->GetEvent(i);
-            CgsGui::GuiControllerDisconnected lEvent;
-            lEvent.miPlayer = lrEvent.miPlayer;
-            lEvent.miPort   = lrEvent.miPort;
-            mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
-        }
-
-        // Language cycle: when the change-language combo is held and the debounce has elapsed, emit a
-        // GuiEventSetLanguage stepping through the language list.
-        // ⚠️ SLOTS RE-DERIVED 2026-08-29 from the asm, not from the old fake arithmetic:
-        //   0x823E711C  lwz r11, 0x1C4(r24) ; clrlwi 31  -> maActionInfo[56].muStatus bit0 (HELD)
-        //   0x823E7158  lwz r11, 0x184(r24) ; extrwi 1,30 -> maActionInfo[48].muStatus bit1 (PRESSED)
-        // i.e. the combo is 56 GUI_LTRIGGER held + 48 GUI_RTHUMB pressed -- NOT 45, as a reading of
-        // the old `(0x184 - 0x18 + 0x18) / 8` expression against the pad base would suggest. The old
-        // expressions truncated to 56 and 48 anyway, so this is a fidelity/readability repair, not a
-        // behaviour change. ⓘ It also means the new 56 map-zoom binding cannot double-fire the
-        // language cycle on its own: 48 (pad RTHUMB) must be pressed in the same frame.
-        bool lbComboHeld = (lpActions[KI_GUI_ACTION_LTRIGGER].muStatus & 1) != 0;
-        u8  lbPending;
+        const CgsInput::InputIO::OutputBuffer::PadDisconnectedQueue* lpDisconnectQueue = lpInputModuleOutput->GetPadDisconnectedQueue();
         s32 liIndex;
-        if (lbComboHeld && ((lpActions[KI_GUI_ACTION_RTHUMB].muStatus >> 1) & 1) != 0)
+        for (liIndex = 0; liIndex < lpDisconnectQueue->GetLength(); ++liIndex)
         {
-            sbLanguageCyclePending = 1;
-            siLanguageCycleIndex = (siLanguageCycleIndex + 1) % 5;
-            liIndex = siLanguageCycleIndex;
-            lbPending = 1;
+            const CgsInput::InputIO::BaseInputEvent& lPadDisconnectedEvent = lpDisconnectQueue->GetEvent(liIndex);
+            CgsGui::GuiControllerDisconnected lGuiControllerDisconnectedEvent;
+            lGuiControllerDisconnectedEvent.miPlayer = lPadDisconnectedEvent.miPlayer;
+            lGuiControllerDisconnectedEvent.miPort = lPadDisconnectedEvent.miPort;
+            mGuiModule.AddGuiEvent(lGuiControllerDisconnectedEvent, lpGuiInput);
         }
-        else
+
+        // Left trigger held and the right stick clicked: the next language, at most one change a second.
+        static f32 sfLastSendTime = 0.0f;             // 0x82FAEB94
+        static s32 siCurrentLanguage = 0;             // 0x82FAEB98
+        static bool sbSendLanguageEvent = false;      // 0x82FAEB9C
+        const CgsLanguage::ELanguage laLanguageArray[] =
         {
-            liIndex = siLanguageCycleIndex;
-            lbPending = sbLanguageCyclePending;
+            static_cast<CgsLanguage::ELanguage>(7), static_cast<CgsLanguage::ELanguage>(10), static_cast<CgsLanguage::ELanguage>(11),
+            static_cast<CgsLanguage::ELanguage>(15), static_cast<CgsLanguage::ELanguage>(22)
+        };
+
+        if (lpActionInfo[E_GAMEINPUTACTIONS_GUI_LTRIGGER].IsDown() && lpActionInfo[E_GAMEINPUTACTIONS_GUI_RTHUMB].IsPressed())
+        {
+            const s32 liNumberOfLanguages = sizeof(laLanguageArray) / sizeof(laLanguageArray[0]);
+            siCurrentLanguage++;
+            siCurrentLanguage %= liNumberOfLanguages;
+            sbSendLanguageEvent = true;
         }
-        if (lbPending == 1 && lfNow > (static_cast<f64>(sfLanguageCycleLastTime) + 1.0))
+
+        if (sbSendLanguageEvent == true && lfCurrentTime > sfLastSendTime + 1.0f)
         {
-            CgsGui::GuiEventSetLanguage lEvent;
-            lEvent.meLanguage = static_cast<CgsLanguage::ELanguage>(gaiLanguageCycleIds[liIndex]);
-            mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
-            sfLanguageCycleLastTime = static_cast<f32>(lfNow);
-            sbLanguageCyclePending = 0;
+            CgsGui::GuiEventSetLanguage lSetLanguageEvent;
+            lSetLanguageEvent.meLanguage = laLanguageArray[siCurrentLanguage];
+            mGuiModule.AddGuiEvent(lSetLanguageEvent, lpGuiInput);
+            sfLastSendTime = lfCurrentTime;
+            sbSendLanguageEvent = false;
         }
     }
 }

@@ -578,6 +578,14 @@ namespace BrnGame
             liEventId = lpGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
+
+    // DWARF GameBridgeGUIToX.cpp:847.
+    void BrnGameModule::BridgeGuiToNetwork(BrnNetwork::BrnNetworkModuleIO::PostSimulationInputBuffer* lpNetworkInput,
+                                           const CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutput)
+    {
+        lpNetworkInput->GetGuiEventQueue()->AppendGuiQueue(*lpGuiOutput->GetOutEventQueue());
+        TranslateGuiEventsToNetworkEvents(lpNetworkInput->GetNetworkEventQueue(), lpGuiOutput->GetOutEventQueue());
+    }
 }
 
 // FOLDED FROM GameBridgeGUIToX_GameState.cpp

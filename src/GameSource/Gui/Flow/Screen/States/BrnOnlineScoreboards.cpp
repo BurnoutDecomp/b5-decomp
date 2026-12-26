@@ -486,7 +486,7 @@ namespace BrnGui
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                   // CgsCore::SPrintf
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // StateInterface::GetLanguageManager
 #include "GameShared/GameClasses/Language/CgsLanguageManager.h"           // FormatText / E_FORMAT_ID_LOOKUP
-#include "GameSource/GameState/StreetData/BrnGameStateStreetManager.h"   // KAA_SAVE_GAME_CHALLENGE_ROAD_IDS
+#include "GameSource/GameState/StreetData/BrnGameStateStreetManager.h"   // BrnGameState::GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING
 #include <cstdlib>   // qsort
 
 namespace BrnGui
@@ -557,7 +557,7 @@ namespace BrnGui
             // rather than relying on that.
             char lacNumber[16];
             CgsCore::SPrintf(lacNumber, KU_ROAD_ID_DIGITS, "%d",
-                             BrnGameState::KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[liRoad]);   // the whole doubleword (ARTIST ld r6)
+                             BrnGameState::GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING[liRoad]);   // the whole doubleword (ARTIST ld r6)
 
             // X360 r7 == 9 == E_FORMAT_ID_LOOKUP: resolve the digits as a database id.
             mpStateInterface->GetLanguageManager()->FormatText(

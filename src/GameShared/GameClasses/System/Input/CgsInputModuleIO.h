@@ -275,7 +275,7 @@ namespace InputIO
         ActionInfo maActionInfo[(0x398 - 0x18) / sizeof(ActionInfo)]; // 112 X360 entries
         // ---- connection / controller-state / connected-this-scan tail ----------------------------
         u32  muConnectionWord;  // +0x398 (GetPadInfoForPlayer0: `*(PadInfo+920)`; 0 => use this pad)
-        u32  meControllerState; // +0x39C (==2 test feeds the pressed-bit in ToGameState / ToWorld / ToGui)
+        s32  meControllerState; // +0x39C (==2 test feeds the pressed-bit in ToGameState / ToWorld / ToGui)
         bool mbDisconnected;    // +0x3A0 == DWARF bool mbPadIdle (h:395): true = no action held or released this frame
                                 //   (InputPads::Update `stb r7, 0x3A0(r25)` @0x828F8CB0; Construct seeds 1)
         u8   maPad0x3A1[0x3A4 - 0x3A1]; // +0x3A1 close the 932-byte (0x3A4) record

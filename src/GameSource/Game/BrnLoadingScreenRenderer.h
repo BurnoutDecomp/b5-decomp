@@ -80,8 +80,10 @@ namespace BrnGame
         CgsGraphics::Basic2dColouredVertex::Vector2 RotatePointAroundAngle(
             const rw::math::fpu::Vector2Template<f32>& lPoint, f32 lfSin, f32 lfCos)
         {
-            return CgsGraphics::Basic2dColouredVertex::Vector2(lPoint.X() * lfCos - lPoint.Y() * lfSin,
-                                                               lPoint.X() * lfSin + lPoint.Y() * lfCos);
+            CgsGraphics::Basic2dColouredVertex::Vector2 lResult;
+            lResult.x = lPoint.X() * lfCos - lPoint.Y() * lfSin;
+            lResult.y = lPoint.X() * lfSin + lPoint.Y() * lfCos;
+            return lResult;
         }
     };
     CGS_STATIC_ASSERT((sizeof(LoadingScreenRenderer) == 0x60), "ARTIST loading renderer");

@@ -8,6 +8,7 @@
 // relative spelling of CgsResourceHandle.h's path, where the header's default is the lowercased absolute one.
 #define CGS_RESOURCE_HANDLE_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\System/Resource/CgsResourceHandle.h"
 
+#include "../Game/BrnDebugChecks.cpp"
 #include "../Game/BrnGameModule.cpp"
 #include "../Game/GameBridgeDirectorToX.cpp"
 #include "../Game/BrnDispatchThreadInputBuffer.cpp"

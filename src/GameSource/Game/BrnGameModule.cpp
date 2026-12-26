@@ -8,6 +8,7 @@
 #include "GameSource/Gui/Events/BrnGuiPFXEvents.h"                     // BrnGui::GuiPFXHookEnumeration (case 501 size pin)
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "GameSource/Game/BrnGameModule.hpp"
+#include "GameSource/Game/BrnDebugChecks.h"
 #include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemCpy
 #include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/SpatialPartitions/CgsLooseOctree.h"   // sizeof (CheckClassSizes)
 #include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"   // ARTIST 0x82CD0780..0x82CD0788
@@ -71,7 +72,7 @@ namespace BrnGame
     //                    complete (ARTIST 0x823CB5D8 / 0x823CB6A8); the dispatch/render side reads it. It is a
     //                    plain external-linkage s32: ARTIST reloads miNumSimFramesRequired AFTER the clearing
     //                    store (0x823CB5DC), which a file-local static the compiler can prove un-aliased does not.
-    s32 sbSimUpdateComplete = 0;
+    s32 sbSimUpdateComplete;
     bool                sbShowStreamStallMessage = false; // byte_82FAE28A
 }
 
@@ -83,13 +84,13 @@ namespace BrnGame
 // post (ARTIST 0x823BCF40); _gbForceQuitToStartMenu is the mutable UI latch BridgeGuiToGame reads
 // and clears (findinit finds no startup writer); _gbHACKIsOnline is the online state
 // DoUpdate_NetworkPreSim publishes and QueryRequestDoStepFrame reads.
-static bool sbHasInitialInputMapping;
-static bool _gbForceQuitToStartMenu;
-static bool _gbHACKIsOnline;
+static bool sbHasInitialInputMapping = false;
+static bool _gbForceQuitToStartMenu = false;
+static bool _gbHACKIsOnline = false;
 
 namespace BrnGame
 {
-    s32 siNativeValue82CDBEB4 = -1;   // 0x82CDBEB4, directly before the table
+    s32 BrnGameModule::_miUpdateSimTrace = -1;   // 0x82CDBEB4, DWARF BrnGameModule.h:97
     // ARTIST 0x823BCF40 passes the exact 28-row console table at 0x82CDBEB8 to
     // PostMappingRequest(port=-1). These bytes match the recovered rows in CgsInputPadsPC.cpp;
     // keep them typed as the ActionMapping records consumed by the real IO.
@@ -110,11 +111,7 @@ namespace BrnGame
         { { 0, 41, -1, 30 } }, { { 1, 42, -1, 31 } },
         { { -1, 43, -1, 32 } }, { { -1, 44, -1, 33 } }
     };
-    static char sacMapFileName[512]; // ARTIST82FAE990.
-    // The three native data homes below are only named by address in ARTIST.
-    // These exact initialization/store sites have no other exported references.
-    s32 siNativeValue82CDBF28 = -1;   // 0x82CDBF28, directly after the table
-    u8 suNativeValue82FAE280;
+    s32 BrnGameModule::_miUpdateRenderTrace = -1;   // 0x82CDBF28, DWARF BrnGameModule.h:100
     static bool sbDiskErrorThreadStarted; // ARTIST byte_82FAE988, set once after Begin.
 
     // ARTIST827E5F00 is the implicit constructor (DWARF BrnGameModule.h:179): only the member constructors run
@@ -552,34 +549,38 @@ namespace BrnGame
 
     void BrnGameModule::Construct()
     {
+        s32 liRefreshRate;
+
         CgsModule::ModuleSingleBuffered::Construct();
         CheckClassSizes();
         mePrepareStage = E_PREPARESTAGE_START;
         meReleaseStage = E_RELEASESTAGE_DONE;
         meGamePrepareStage = E_GAMEPREPARESTAGE_START;
-        meGameReleaseStage = E_GAMERELEASESTAGE_DONE;
         meGameUpdateStage = E_GAMEUPDATESTAGE_PREPARE;
+        meGameReleaseStage = E_GAMERELEASESTAGE_DONE;
         mHardware.Construct();
-        CgsDev::DebugManagerConstructParameters lParams = CgsDev::DebugManagerConstructParameters::DEFAULT;
-        lParams.miPerfMonCpuCount = 768;
-        lParams.miPerfMonLogBufferSize = 0;
-        lParams.miFunctionPoolSize = 120;
-        lParams.miVariablePoolSize = 400;
-        lParams.miVariableMetadataPoolSize = 500;
-        lParams.miConsoleLineCount = 15;
-        lParams.mpRwAllocator = BrnResource::GetDebugAllocator();
-        mDebugManager.Construct(&lParams);
+        CgsDev::DebugManagerConstructParameters lDebugManagerConstructParams = CgsDev::DebugManagerConstructParameters::DEFAULT;
+        lDebugManagerConstructParams.miPerfMonCpuCount = 768;
+        lDebugManagerConstructParams.miPerfMonLogBufferSize = 0;
+        lDebugManagerConstructParams.miVariablePoolSize = 400;
+        lDebugManagerConstructParams.miVariableMetadataPoolSize = 500;
+        lDebugManagerConstructParams.miFunctionPoolSize = 120;
+        lDebugManagerConstructParams.miConsoleLineCount = 15;
+        lDebugManagerConstructParams.mpRwAllocator = BrnResource::GetDebugAllocator();
+        mDebugManager.Construct(&lDebugManagerConstructParams);
         {
             CgsDev::DebugInterface lDebug;
             lDebug.RegisterVariable(&_gbForceQuitToStartMenu, "", "Force Quit to Start Menu");
         }
         CgsDev::Assert::gAssertManager.SetThreadLayout(&mThreadLayout);
-        CgsCore::SPrintf(sacMapFileName, sizeof(sacMapFileName), "%sMAP_ARTIST.BIN",
-            CgsSystem::HardwareInit::GetFOPENDirectory());
+
+        const char* lpcFOpenDir = CgsSystem::HardwareInit::GetFOPENDirectory();
+        static char lacFullPath[512];   // 0x82FAE990
+        CgsCore::SPrintf(lacFullPath, sizeof(lacFullPath), "%sMAP_ARTIST.BIN", lpcFOpenDir);
         if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
-            *CgsDev::Log::gpDebugPrint << "File to open " << sacMapFileName << "\n";
+            *CgsDev::Log::gpDebugPrint << "File to open " << lacFullPath << "\n";
         mMapFileReader.SetAsyncronousMode(false);
-        CgsDev::Assert::gAssertManager.SetMapFileReader(&mMapFileReader, sacMapFileName);
+        CgsDev::Assert::gAssertManager.SetMapFileReader(&mMapFileReader, lacFullPath);
         mCpuMonitors.Construct();
         {
             typedef CgsDev::PerfMonCpuPage EPage;
@@ -626,63 +627,81 @@ namespace BrnGame
         }
 
         mSoundModule.Construct();
-        f32 lfAspectRatio;
-        bool lbHighDef;
-        mRenderModule.Construct(mCpuMonitors, lfAspectRatio, lbHighDef);
+        f32 lAspectRatio;
+        bool lHighDef;
+        mRenderModule.Construct(mCpuMonitors, lAspectRatio, lHighDef);
         mGameDataModule.Construct();
         mWorldModule.Construct(mCpuMonitors);
         mInputModule.Construct();
         mGuiModule.Construct(mGameDataModule.GetHudMessageController(),
-            mGameDataModule.GetPopupController(), lfAspectRatio, lbHighDef);
+            mGameDataModule.GetPopupController(), lAspectRatio, lHighDef);
         mGameStateModule.Construct();
         mEffectsModule.Construct();
-        mDirectorModule.Construct(lfAspectRatio);
+        mDirectorModule.Construct(lAspectRatio);
         mReplayModule.Construct();
-        siNativeValue82CDBEB4 = 0;
-        siNativeValue82CDBF28 = 0;
+        _miUpdateSimTrace = 0;
+        _miUpdateRenderTrace = 0;
         mNetworkModule.Construct(0);
-        mDebugFont.mpResourceMemory = 0;
-        mDebugFont.mpSourceEntry = 0;
+
+        // PS3 lines :407..:448 give the order.
+        mDebugFont = CgsResource::NULLResourceHandle;
         miPlayer0ControllerPort = CgsInput::KU_NUMBER_OF_PADS;
         miSecondaryControllerPort = CgsInput::KU_NUMBER_OF_PADS;
-        mbEnableCalibrationUnfriendlyPostFx = true;
-        miContrast = 50;
-        miBrightness = 50;
         mbSimPaused = false;
         mbControllerDisconnected = false;
-        miInputModuleState = E_INPUTBINDSTATE_UNBOUND;
         mbRequestStreamingWait = false;
+        mbGameOver = false;
+        miInputModuleState = E_INPUTBINDSTATE_UNBOUND;
         mbWorldStreamingRequestedStall = false;
         mbStreamingStalled = false;
         mbPlayerCarCrashing = false;
+        mbEnableCalibrationUnfriendlyPostFx = true;
         mbIsSysMenuShowing = false;
+        miBrightness = 50;
+        miContrast = 50;
         mbTakeScreenShots = false;
-        mbGameOver = false;
         mbOnline = false;
-        mbGuiPreAccept = false;
         miGuiFsmStage = E_GUIFLOW_MAX;
-        const s32 liRefreshRate = BrnRendererModule::GetVSynchRate();
-        static const char* const kapcPageNames[24] =
+        mbGuiPreAccept = false;
+
+        liRefreshRate = BrnRendererModule::GetVSynchRate();
+
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(0), "General");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(1), "Resource");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(2), "Traffic");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(3), "Gui");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(4), "World");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(5), "GameState");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(6), "Physics");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(7), "AI");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(8), "Network");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(9), "Network Detail");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(10), "Graphics");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(11), "Bridges");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(12), "Race Car");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(13), "Director");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(14), "Sound");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(15), "Deformation");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(16), "SceneManager ContactGen");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(17), "SceneManager");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(18), "More Network Detail");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(19), "Sound: Aems Detail");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(20), "Particles");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(21), "Lion");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(22), "Video");
+        mDebugManager.mDebugComponentPerfMonCpu.SetPageName(static_cast<CgsDev::PerfMonCpuPage>(23), "Flapt");
+
+        switch (liRefreshRate)
         {
-            "General", "Resource", "Traffic", "Gui", "World", "GameState", "Physics", "AI",
-            "Network", "Network Detail", "Graphics", "Bridges", "Race Car", "Director", "Sound",
-            "Deformation", "SceneManager ContactGen", "SceneManager", "More Network Detail",
-            "Sound: Aems Detail", "Particles", "Lion", "Video", "Flapt"
-        };
-        for (s32 liPage = 0; liPage < 24; ++liPage)
-            mDebugManager.mDebugComponentPerfMonCpu.SetPageName(
-                static_cast<CgsDev::PerfMonCpuPage>(liPage), kapcPageNames[liPage]);
-        if (liRefreshRate == 50)
-        {
+        case 50:
             CgsDev::PerfMonCpu::SetGameFrequency(CgsDev::E_PMF_50HZ);
             CgsDev::PerfMonGpu::SetGameFrequency(CgsDev::E_PMF_50HZ);
-        }
-        else if (liRefreshRate == 60)
-        {
+            break;
+        case 60:
             CgsDev::PerfMonCpu::SetGameFrequency(CgsDev::E_PMF_60HZ);
             CgsDev::PerfMonGpu::SetGameFrequency(CgsDev::E_PMF_60HZ);
-        }
-        else
+            break;
+        default:
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
@@ -691,27 +710,29 @@ namespace BrnGame
             CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
                 CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 498));
             CgsDev::Assert::EndAssert();
+            break;
         }
+        }
+
         mGamePrepareReceiverQueue.Construct();
         mMainFlowStateMachine.Construct();
         muCatchupStartTime = 0;
         mTimingValue12C0 = 0;
         mTimingValue12C8 = 0;
         mTimerStatusInterface.Clear();
-        const f32 lfRate = 1.0f / static_cast<f32>(liRefreshRate);
-        mGameTimer.Prepare(lfRate);
-        mSimTimer.Prepare(lfRate);
+        mGameTimer.Prepare(1.0f / static_cast<f32>(liRefreshRate));
+        mSimTimer.Prepare(1.0f / static_cast<f32>(liRefreshRate));
         mGameTimer.Start();
         mSimTimer.Start();
         // ARTIST 0x823CAE54 / 0x823CAE60: 100.0f at 0x820049E0 and 1000.0f at 0x82009E10 (x360rd-verified).
         mFrameRateManager.Construct(mSimTimer.GetTimeStep() * 1000.0f,
             mSimTimer.GetTimeStep() * 100.0f);
         miNumSimFramesRequired = 1;
+        meFrameRateManagerType = CgsSystem::E_FRAMERATEMANAGER_MULTIPLE_CAPPED;
         mi8FrameRateMinSteps = 1;
         mi8FrameRateMaxSteps = 3;
         mi8ActualFrameRateMinStepsThisFrame = 1;
         mi8ActualFrameRateMaxStepsThisFrame = 1;
-        meFrameRateManagerType = CgsSystem::E_FRAMERATEMANAGER_MULTIPLE_CAPPED;
         {
             static const CgsDev::DebugUI::StringList kaFrameRateOptions[] =
             {
@@ -728,9 +749,8 @@ namespace BrnGame
             lDebug.RegisterVariable(&mbTakeScreenShots, "Core/Debug/Performance/CPU Monitors", "Take screen shots");
         }
         mFrameRateTypeRequestInterface.Clear();
-        mfDebugFpsAverage = 0.0f;
-        mfDebugFpsAccumulator = 0.0f;
-        mfDebugFpsSampleCount = 0.0f;
+
+        // PS3 lines :580..:634 give the order.
         mbSteppingFrames = false;
         mbDoStep = false;
         mbStopStepping = false;
@@ -740,6 +760,9 @@ namespace BrnGame
         mau64DebugFpsFrameStamps[1] = 0;
         mau64DebugFpsFrameStamps[2] = 0;
         mu8DebugFpsFrameStampIndex = 0;
+        mfDebugFpsAccumulator = 0.0f;
+        mfDebugFpsAverage = 0.0f;
+        mfDebugFpsSampleCount = 0.0f;
         mu64DebugFpsAverageWindowStamp = 0;
         mpUpdateInputBufferStack = 0;
         mpUpdateOutputBufferStack = 0;
@@ -760,13 +783,13 @@ namespace BrnGame
         mDirectorBridgeSerialiser.Construct();
         mGameModuleSerialiser.Construct();
         mbHasGameTerminated = false;
-        suNativeValue82FAE280 = 0;
+        BrnDebugChecks::DebugSetVal(BrnDebugChecks::E_DEBUGCHECK_IS_PAUSED, false);
         miWorldModuleUpdateTrace = 0;
         mbIsLoadingScreenVisible = false;
         mbDiskError = false;
         if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
             *CgsDev::Log::gpDebugPrint << "Hard disk available: "
-                << (CgsSystem::HardwareInit::IsHardDiskAvailable() ? "true" : "false") << "\n";
+                << CgsSystem::HardwareInit::IsHardDiskAvailable() << "\n";
     }
 
     // @ 0x823DCA10 -- the game->GUI flow-FSM bridge (see BrnGameModule.hpp). Posts each
@@ -4011,9 +4034,7 @@ namespace BrnGame
         }
         BridgeGameStateToNetwork(lpNetworkPostSimulationInputBuffer, lpGameStateOutputBuffer);
 
-        lpNetworkPostSimulationInputBuffer->GetGuiEventQueue()->Append(*lpGuiOutputBuffer->GetOutEventQueue());
-        TranslateGuiEventsToNetworkEvents(lpNetworkPostSimulationInputBuffer->GetNetworkEventQueue(),
-                                          lpGuiOutputBuffer->GetOutEventQueue());
+        BridgeGuiToNetwork(lpNetworkPostSimulationInputBuffer, lpGuiOutputBuffer);
 
         CgsModule::UnlockBuffersForIO(lpNetworkPostSimulationInputBuffer, lpGameStateOutputBuffer, lpWorldOutputBuffer, lpGuiOutputBuffer);
 

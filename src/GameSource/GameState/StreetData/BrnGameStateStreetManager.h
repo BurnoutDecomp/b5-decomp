@@ -206,13 +206,6 @@ namespace BrnGameState
         { 48, 54 },
     };
 
-    // Save-game challenge slot -> road CgsID order (X360 rodata @ 0x82029FA0, 64
-    // entries, dumped 2026-07-16). GetSaveGameChallengeIndexByRoadID and the
-    // by-road-ID handler paths scan this table for the road's persisted challenge
-    // index. FLAG: the identifier is ours (the DWARF does not surface a name for
-    // this table); the VALUES are byte-exact from the image.
-    extern const ::CgsID KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[KI_MAX_CHALLENGES];
-
     // ========================================================================
     // BrnGameState::StreetManager  (DWARF :199; X360 sizeof == 0x1E08)
     //
@@ -393,7 +386,7 @@ namespace BrnGameState
         // ---- challenge-score table access ---------------------------------------
         // @ 0x82335E08. Copy the local player's entry for a challenge slot into
         // lpData (constructed empty when absent). lbByRoadIndex==true converts the
-        // road index through KAA_SAVE_GAME_CHALLENGE_ROAD_IDS first.
+        // road index through GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING first.
         void GetChallengeUserScore( BrnStreetData::ChallengeIndex liIndex,
                                     BrnStreetData::ChallengePlayerScoreEntry* lpData,
                                     bool lbByRoadIndex ) const;

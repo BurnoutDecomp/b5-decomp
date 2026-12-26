@@ -115,7 +115,7 @@ void LoadingScriptedState::FinishLoading()
 // state, NOT a per-instance member; the ARTIST stage set drifted from the PS3-DWARF
 // ELoadingStateStage enum: 1 sound-again, 2 effects, 3 gamestate2, 4 GUI second prepare,
 // 5 world module, 6 sound world-loaded cue -> 8, 7 world collision, 8 done).
-s32 gBrnScriptedLoadStage = 0;
+s32 gBrnScriptedLoadStage;
 
 // @ 0x823A85B0 -- the title pre-accept resume: assert the scripted load is still parked at
 // START, then clear the park flag (byte_82FAE28E) so the per-frame spine below starts
@@ -840,7 +840,7 @@ void MainGameFlowStateInitialLoadingScreen::Update()
         meLoadingScreenStage = E_LOADINGSTAGE_JUICE;
     case E_LOADINGSTAGE_MASSIVE:
         meLoadingScreenStage = E_LOADINGSTAGE_MASSIVE;
-        gpBurnoutGame->mHardware.mbEngineModulesLoaded = true;
+        gpBurnoutGame->GetSoftRebootData()->mbEngineModulesLoaded = true;
     case E_LOADINGSTAGE_REPLAYS:
         meLoadingScreenStage = E_LOADINGSTAGE_REPLAYS;
         if (!LoadReplayModule(lpGDMInput, lpGDMOutput))

@@ -27,7 +27,7 @@
 #include "GameSource/Network/Managers/X360/BrnNetworkBuddyManagerX360.h"                 // GetAllBuddyNames (friends scoreboards)
 #include "GameSource/Network/Parameters/BrnNetworkPlayerInfoData.h"                      // PlayerInfoData (the local player's name)
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfacePlayerInfo.h" // GetLocalPlayerInfo
-#include "GameSource/GameState/StreetData/BrnGameStateStreetManager.h"                    // KAA_SAVE_GAME_CHALLENGE_ROAD_IDS (per-road headings)
+#include "GameSource/GameState/StreetData/BrnGameStateStreetManager.h"                    // BrnGameState::GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING (per-road headings)
 #include "GameSource/Network/BrnNetworkModule.h"                                          // GetNetworkManager / GetNetworkEventQueue
 #include "GameSource/Network/BrnNetworkManager.h"                                         // GetLocalUserControllerPort / GetGamerCardManager
 #include "GameSource/Network/Managers/X360/BrnNetworkGamerCardManagerX360.h"             // NetworkGamerCardManagerX360::GetXuidForPlayer
@@ -847,7 +847,7 @@ namespace BrnNetwork
             {
                 char lacHeading[32];
                 CgsCore::SPrintf(lacHeading, KI_CELL_BUFFER_SIZE, "$%d",
-                                 static_cast<s32>(BrnGameState::KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[liTableIndex]));
+                                 static_cast<s32>(BrnGameState::GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING[liTableIndex]));
                 lHeadingList.AddHeading(lacHeading);
                 lHeadingList.mbIsPerRoad             = true;
             }

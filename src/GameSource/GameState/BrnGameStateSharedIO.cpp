@@ -13,6 +13,36 @@ namespace BrnGameState
 {
 namespace GameStateModuleIO
 {
+// DWARF BrnGameStateSharedIO.cpp:30, ARTIST 0x82029F58: the modes in EGameModeType order (ARTIST holds one more than the PS3's 17).
+static const char* const KAPC_MODE_DEBUG_NAMES[] =
+{
+    "Offline Race", "Face Off", "Offline Showtime", "Road Rage", "Pursuit", "Burning Route",
+    "Eliminator", "Stunt Race", "Survivor", "Traffic Attack", "Online Race", "Online Road Rage",
+    "Online Team Stunt run", "Online Burning Home Run", "Online Free-for-all stunt",
+    "Online Free Burn Lobby", "Online Showtime", "Online Coop stunt",
+};
+
+// DWARF BrnGameStateSharedIO.cpp:62, ARTIST 0x82029FA0: the road of each challenge slot in the save game.
+extern const ::CgsID KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING[64] =
+{
+    0x000000000005DA6BULL, 0x000000000005E2C9ULL, 0x000000000005E344ULL, 0x000000000005E4A7ULL,
+    0x000000000005E6AEULL, 0x000000000005E806ULL, 0x000000000005E851ULL, 0x000000000005E87EULL,
+    0x000000000005F643ULL, 0x000000000005FC83ULL, 0x000000000005FD54ULL, 0x000000000005FD8DULL,
+    0x000000000005FDECULL, 0x000000000005FDF0ULL, 0x000000000005FF25ULL, 0x000000000005FF66ULL,
+    0x000000000005FFA0ULL, 0x000000000005FFCEULL, 0x000000000005FFEEULL, 0x000000000006021CULL,
+    0x0000000000060220ULL, 0x0000000000060222ULL, 0x0000000000060284ULL, 0x00000000000602ACULL,
+    0x00000000000602B7ULL, 0x0000000000060421ULL, 0x0000000000060442ULL, 0x00000000000604EAULL,
+    0x00000000000604F7ULL, 0x0000000000060665ULL, 0x00000000000606D5ULL, 0x00000000000607BDULL,
+    0x00000000000608E2ULL, 0x0000000000060950ULL, 0x0000000000060988ULL, 0x0000000000060A8DULL,
+    0x0000000000060AB0ULL, 0x0000000000060B52ULL, 0x0000000000060B65ULL, 0x0000000000060B9CULL,
+    0x0000000000060BC4ULL, 0x0000000000060CA8ULL, 0x0000000000060CACULL, 0x0000000000060DA2ULL,
+    0x0000000000060DAEULL, 0x0000000000060DC6ULL, 0x0000000000060EBCULL, 0x0000000000060F4EULL,
+    0x0000000000060F6DULL, 0x0000000000060F91ULL, 0x0000000000061024ULL, 0x0000000000061061ULL,
+    0x000000000006108FULL, 0x0000000000061121ULL, 0x0000000000061186ULL, 0x000000000007B5E0ULL,
+    0x000000000007BA1AULL, 0x000000000007BA97ULL, 0x0000000000082A9BULL, 0x0000000000082A9CULL,
+    0x0000000000088FE1ULL, 0x0000000000089105ULL, 0x0000000000089107ULL, 0x0000000000089108ULL,
+};
+
 // X360 0x82356EA0. Zero every field of the record, in ARTIST's store order (seven bytes, then the
 // multiplier record's fields, the score word and the trailing byte; the padding bytes are not stored).
 void StuntScoreInfo::Clear()
@@ -256,6 +286,21 @@ void CarScoreData::CopyFromNativeRecord(const u8* lpRecord)
     for (u32 i = 0x48; i < 0xbd; ++i) lpDestination[i] = lpRecord[i];
     for (u32 i = 0xc0; i < 0xda; ++i) lpDestination[i] = lpRecord[i];
     for (u32 i = 0xdc; i < sizeof(CarScoreData); ++i) lpDestination[i] = lpRecord[i];
+}
+
+// DWARF BrnGameStateSharedIO.cpp:306. ARTIST expands it in GetModeStringForEventData (0x82366E58..0x82366EA4).
+const char* GetModeDebugName(EGameModeType leGameModeType)
+{
+    const s32 KI_NUM_MODE_DEBUG_NAMES = sizeof(KAPC_MODE_DEBUG_NAMES) / sizeof(KAPC_MODE_DEBUG_NAMES[0]);
+    if (leGameModeType >= 0 && leGameModeType < KI_NUM_MODE_DEBUG_NAMES)
+    {
+        return KAPC_MODE_DEBUG_NAMES[leGameModeType];
+    }
+    if (leGameModeType == E_MODE_NONE)
+    {
+        return "<none>";
+    }
+    return "<invalid>";
 }
 }
 }

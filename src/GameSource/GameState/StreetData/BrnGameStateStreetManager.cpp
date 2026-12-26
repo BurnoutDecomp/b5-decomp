@@ -903,7 +903,7 @@ StreetManager::HasPlayerBeatenFriendScore( BrnStreetData::ChallengeIndex liIndex
 // without editing a frozen header -- see funcs_blocked.)
 //
 // Both copy a challenge record out of a live table into the caller's entry,
-// optionally remapping a road index through KAA_SAVE_GAME_CHALLENGE_ROAD_IDS
+// optionally remapping a road index through GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING
 // (the inlined qword_82029FA0 scan). mpStreetData->... is the committed
 // ResourcePtr operator-> (X360 StreetData_::oper on &mpStreetData, guest +0x1CC8).
 // ---------------------------------------------------------------------------
@@ -916,7 +916,7 @@ inline s32 StreetManager::GetSaveGameChallengeIndexByRoadID( ::CgsID lRoadID ) c
 {
     for ( s32 liChallengeIndex = 0; liChallengeIndex < KI_MAX_CHALLENGES; ++liChallengeIndex )
     {
-        if ( KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[liChallengeIndex] == lRoadID )
+        if ( GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING[liChallengeIndex] == lRoadID )
         {
             return liChallengeIndex;
         }
@@ -3031,7 +3031,7 @@ void StreetManager::ProcessOnlineGameLaunchedEvent()
 //   StreetManager::ProcessNetworkHighScoreEvent @ 0x82349F10
 //   StreetManager::ProcessBuddyRemoved          @ 0x8234A5A8
 //
-// Both handlers scan KAA_SAVE_GAME_CHALLENGE_ROAD_IDS for the road's persisted
+// Both handlers scan GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING for the road's persisted
 // challenge slot (the inlined qword_82029FA0 table walk) and, when the current
 // road's records changed, post the 104-byte road-score record game action
 // (type 280) onto the OutputBuffer game-action queue. mpStreetData->... is the
@@ -3078,12 +3078,12 @@ void StreetManager::ProcessNetworkHighScoreEvent(
             {
                 CGS_ASSERT_AT( mpRoadRulesManager, "mpRoadRulesManager", CGS_ARTIST_FILE, 3004 );
 
-                if ( mpRoadRulesManager->GetCurrentRoadID() == KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[liSlotIndex] )
+                if ( mpRoadRulesManager->GetCurrentRoadID() == GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING[liSlotIndex] )
                 {
                     GameStateModuleIO::RoadRulesUpdateTargetScoreAction lRecord;
                     GetChallengeUserScore( liSlotIndex, &lRecord.mUserScores, false );
                     GetChallengeFriendHighScore( liSlotIndex, &lRecord.mFriendScores, false );
-                    lRecord.mRoadId = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[liSlotIndex];
+                    lRecord.mRoadId = GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING[liSlotIndex];
 
                     CGS_ASSERT_AT( lpOutput, "lpOutput", CGS_ARTIST_FILE, 3016 );
                     CGS_ASSERT_AT( lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 3017 );
@@ -3250,12 +3250,12 @@ namespace BrnGameState
                     {
                         CGS_ASSERT_AT( mpRoadRulesManager, "mpRoadRulesManager", CGS_ARTIST_FILE, 2055 );
 
-                        if ( mpRoadRulesManager->GetCurrentRoadID() == KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[lChallengeIndex] )
+                        if ( mpRoadRulesManager->GetCurrentRoadID() == GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING[lChallengeIndex] )
                         {
                             GameStateModuleIO::RoadRulesUpdateTargetScoreAction lAction;   // DWARF :2041
                             GetChallengeUserScore( lChallengeIndex, &lAction.mUserScores, false );
                             GetChallengeFriendHighScore( lChallengeIndex, &lAction.mFriendScores, false );
-                            lAction.mRoadId = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[lChallengeIndex];
+                            lAction.mRoadId = GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING[lChallengeIndex];
 
                             CGS_ASSERT_AT( lpOutput, "lpOutput", CGS_ARTIST_FILE, 2067 );   // ARTIST 0x82348F44
                             CGS_ASSERT_AT( lpOutput->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 2068 );
@@ -3305,7 +3305,7 @@ namespace BrnGameState
 //
 // TRAPS kept faithful:
 //   * the save-slot scan compares FULL 64-bit road CgsIDs against
-//     KAA_SAVE_GAME_CHALLENGE_ROAD_IDS; a miss returns without touching anything.
+//     GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING; a miss returns without touching anything.
 //   * the two result flags come out of `cntlzw`-pair tests, i.e. exactly
 //     `ChallengeData::CompareScores(...) < 0` -- reproduced branch for branch.
 //   * ChallengeData::GetScore is re-read (not cached) for each comparison, as the
@@ -3713,7 +3713,7 @@ void StreetManager::ProcessScoreRequestEvent(
         lRoadRulesScoreAction.mbAIRulesRoadOffline   = false;
         lRoadRulesScoreAction.mbAIRulesRoadOnline    = false;
         lRoadRulesScoreAction.mbLocalPlayerRulesRoad = false;
-        lRoadRulesScoreAction.mRoadID                = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[lpRequestEvent->mRoadChallengeIndex];
+        lRoadRulesScoreAction.mRoadID                = GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING[lpRequestEvent->mRoadChallengeIndex];
 
         switch ( meActiveRoadRuleType )
         {
@@ -4303,7 +4303,7 @@ bool StreetManager::CheckForNewHighScore( s32 liSaveGameChallengeIndex,
                 lCurrentHighScoreEntry.GetScore( leScoreType, &liScore, &lPlayerName );
                 lNewHighScoreToBuffer.mPlayerName.Construct( lPlayerName.macName );
                 lNewHighScoreToBuffer.meScoreType = leScoreType;
-                lNewHighScoreToBuffer.mRoadID     = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[liSaveGameChallengeIndex];
+                lNewHighScoreToBuffer.mRoadID     = GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING[liSaveGameChallengeIndex];
                 lNewHighScoreToBuffer.mbIsRoadWhollyOwnedByOnePlayer =
                     lCurrentHighScoreEntry.IsWholeChallengeOwnedBySamePlayer();
                 lNewHighScoreToBuffer.mbWasRoadRuledByPlayerBefore =
