@@ -1,4 +1,5 @@
 #include "vendor/renderware/collision/CollisionVolume.hpp"
+#include "vendor/renderware/collision/LineSegIntersect.hpp"
 
 #include "vendor/renderware/collision/AABBox.hpp"   // AABBox (the GetBBox out-parameter)
 #include "vendor/renderware/collision/Feature.hpp"  // Feature (the GetMaximumFeature out-parameter)
@@ -51,11 +52,7 @@
 //   rw::collision::SphereVolume::CreateGPInstance  @ 0x82BA8100   (~40 insns)
 //   rw::collision::BoxVolume::CreateGPInstance     @ 0x82BA92E8   (~85 insns)
 //
-// The two LineSegIntersect bodies (and rwcPlaneLineSegIntersect) are in LineSegIntersect.cpp,
-// beside the rwc* kernels they call, NOT here: this TU is compiled on its own by other tests
-// (run_fxdirector2_scene_query links it for SphereVolume::Initialize) and must not gain a link
-// dependency on the line-test TU. Their consumer is rw::collision::VolumeLineQuery::
-// GetIntersections, which the director camera's line tests reach.
+// The box's line test and rwcPlaneLineSegIntersect are at the foot of this file; the sphere's is in LineSegIntersect.cpp.
 //   rw::collision::SphereVolume::LineSegIntersect  @ 0x82BA82C8
 //   rw::collision::BoxVolume::LineSegIntersect     @ 0x82BA9478
 // ===========================================================================
@@ -523,6 +520,392 @@ RwBool BoxVolume::CreateGPInstance(GPInstance& arInstance, const Matrix44Affine*
     static_cast<GPBox&>(arInstance).Initialize(lTransform.GetW(), lTransform.GetX(), lTransform.GetY(), lTransform.GetZ(),
                                                Vector3(VecFloat(mBoxData.mfHx), VecFloat(mBoxData.mfHy), VecFloat(mBoxData.mfHz)),
                                                mfRadius, reinterpret_cast<u32>(this), 0, muFlags);
+    return 1;
+}
+
+// ===========================================================================
+// rw::collision::rwcPlaneLineSegIntersect @ 0x82BA8818 (29 insns) --
+//     `int32_t rwcPlaneLineSegIntersect(Fraction *dist, float32_t orig_i, float32_t seg_i, float32_t sign,
+//                                       float32_t disp)`
+// BoxVolume::LineSegIntersect's slab / face test. The PS3
+// DecFIGS twin (0xDD49E4) is the same test.
+//   0x82BA8818  num = orig*sign - disp (fmsubs f0, f1, f3, f4: ONE rounding)
+//   0x82BA8824  NOT > 0.0 (flt_82001CC0; a NaN included): on or past the plane -> {0.0, 1.0 (flt_82001C98)}, 1
+//   0x82BA8844  den = -(seg*sign) (fmuls ; fneg); num and den stored
+//   0x82BA885C  den < flt_821801B0 (0x00200000, 2^-128) -> -1
+//   0x82BA8868  den < num * 2^-128 (fmuls) -> -1
+//   0x82BA8870  num < den -> 1 (`bltlr`), else 0
+// ===========================================================================
+static const f32 KF_PLANE_LINE_EPSILON = (FLT_MIN * 0.25f);   // flt_821801B0 == 0x00200000 (subnormal, exact)
+
+s32 rwcPlaneLineSegIntersect(Fraction* lpDist, f32 afOrig, f32 afSeg, f32 afSign, f32 afDisp)
+{
+    const f32 lfNumerator = afOrig * afSign - afDisp;
+    if (lfNumerator <= 0.0f)
+    {
+        lpDist->num = 0.0f;
+        lpDist->den = 1.0f;
+        return 1;
+    }
+    const f32 lfDenominator = -(afSeg * afSign);
+    lpDist->num = lfNumerator;
+    lpDist->den = lfDenominator;
+    if (lfDenominator < KF_PLANE_LINE_EPSILON || lfDenominator < lfNumerator * KF_PLANE_LINE_EPSILON)
+    {
+        return -1;
+    }
+    return lfNumerator < lfDenominator ? 1 : 0;
+}
+
+// ===========================================================================
+// BoxVolume::LineSegIntersect @ 0x82BA9478 (723 insns) -- DWARF box.h:176, same signature as the sphere's.
+// r3 = this (r29), r4 = &pt1, r5 = &pt2, r6 = tm (r26), r7 = &result (r27), f1 = fatness (f20).
+// The line is walked through the box's Voronoi regions in the box's frame (the PS3 DecFIGS twin
+// 0xDD4FA4 has the same structure). R = radius + fatness (fadds 0x82BA94D4) is the rounding of every edge,
+// corner and face.
+//   0x82BA9508  the frame: this->transform composed with tm, or as it is
+//   0x82BA95FC  pt1 / pt2 into the frame ; delta = end - start
+//   0x82BA9694  per axis i: dir[i] = fsel(delta[i]) (+1 / -1); the separations -h - p and p - h keep the
+//               largest (`ble` skips the update -- a NaN takes the skip; starting value flt_82035570 == -FLT_MAX)
+//               with its axis and sign;
+//               region[i] = -1 below the slab (`bge` falls through only on an ORDERED p < -h), +1 above (`ble`
+//               falls through only on an ORDERED p > h), else 0 and counted -- a NaN point is inside; the first inside
+//               axis is remembered, the second turns it into the third axis (`subf r31, r31, 3 - i`)
+//   0x82BA9750  lineParam = 0, result.v = this
+//   loop, at most six steps (li r19, 6 ; addic. -1 @0x82BA9C70):
+//     3 inside axes (0x82BA9E98): the start is inside -> normal = the largest separation's axis * its sign
+//     2 (a face, 0x82BA9B28): the fattened face plane (h + R, fadds) -- a receding line (-1) misses; a start on
+//       it hits at once; else the two in-face axes' exits (sign -dir, disp -h) may come first (the earlier or
+//       equal wins): the face plane first is the hit, an exit makes that axis +/-dir and the region an edge
+//     0 or 1 (0x82BA9774): the feature point is region * h per axis (w 0)
+//     0 (a corner, 0x82BA97C0): the corner sphere (radius R; not R > 0 counts as no hit) -- a receding line
+//       misses, a start inside hits at once; else the faces the line moves toward (dir * region < 0) may be
+//       crossed first (the earlier or equal wins): the sphere first is the hit, a face makes that axis inside
+//       (an edge)
+//     1 (an edge, 0x82BA98C4): the infinite cylinder along the edge axis e (|axis|^2 1, radius R, no invert, no
+//       ignore-inside) -- a receding line misses, a start inside hits at once; else the end cap along e
+//       (h - p*sign(delta) fused, over delta*sign, the den set to 1 when not >= FLT_MIN flt_8218017C, valid
+//       while num <= den) and the other axes' faces compete (the earlier or equal wins): the cylinder earlier
+//       or equal is the hit; the cap makes e +/-dir (a corner), a face makes that axis inside (a face region)
+//     each step: t = num / den, start = delta*t + start (fused), lineParam += t, delta = end - start
+//   the hits: position (in the frame) and normal --
+//     corner  immediate: the start, (start - corner) * rsqrt|.|^2 (no zero guard)
+//             sphere:    delta*t + start, (hit - corner) * refined 1/R, lineParam += t
+//     edge    immediate: the start, the radial part (axis e zeroed) * rsqrt|.|^2
+//             cylinder:  delta*t + start, the radial part * refined 1/R, lineParam += t
+//     face    immediate: the start;  plane: delta*t + start, lineParam += t -- normal = axis * region
+//   0x82BA9EB4  position / normal back out of the frame, volParam = (region, 0),
+//               position -= normal * fatness; return 1.
+// lineParam SUMS the step fractions, each taken over the remaining segment -- the console's accumulation
+// (the fat triangle walk accumulates the same way).
+// Still different from ARTIST: two registers in the first loop and the operand order of four commutative instructions.
+// ===========================================================================
+// 0x8218017C (.rdata, 0x00800000 = FLT_MIN): the edge test divides by one below it (read at 0x82BA99CC). Our name: no build has one.
+static const f32 KF_MINIMUM_DENOMINATOR = FLT_MIN;
+
+RwBool BoxVolume::LineSegIntersect(const rw::math::vpu::Vector3& arPt1, const rw::math::vpu::Vector3& arPt2, const rw::math::vpu::Matrix44Affine* lpTransform,
+                                   VolumeLineSegIntersectResult& arResult, f32 afFatness) const
+{
+    using namespace rw::math::vpu;
+
+    u32 luInside = 0;
+    s32 liAxis = 0;
+    s32 liMaxAxis = 0;
+    f32 lfMaxSign = 1.0f;
+    s32 liSteps = 6;
+    const f32 lfRadius = mfRadius + afFatness;
+    f32 lfMaxSeparation = -FLT_MAX;   // 0x82035570
+    f32 lafHalf[3];
+    lafHalf[0] = mBoxData.mfHx;
+    lafHalf[1] = mBoxData.mfHy;
+    lafHalf[2] = mBoxData.mfHz;
+
+    Matrix44Affine lTransform;
+    Matrix44Affine lLocal;
+    if (lpTransform)
+    {
+        lLocal = mTransform * *lpTransform;
+        lTransform = lLocal;
+    }
+    else
+    {
+        lLocal = mTransform;
+    }
+    const Matrix44Affine lInverse = InverseOfMatrixWithOrthonormal3x3(lLocal);
+
+    Vector3 lPosition = TransformPoint(arPt1, lInverse);
+    const Vector3 lEnd = TransformPoint(arPt2, lInverse);
+    Vector3 lSegment = lEnd - lPosition;
+
+    // Where the start lies: a sign per axis outside the box, 0 inside. The number of inside axes tells a corner (0), an edge (1), a face (2)
+    // and the box itself (3); liAxis is the edge's direction or the face's normal.
+    f32 lafRegion[3];
+    f32 lafDirection[3];
+    for (u32 luI = 0; luI < 3; ++luI)
+    {
+        const f32 lfHalf = lafHalf[luI];
+        const f32 lfPoint = lPosition[luI];
+        const f32 lfSegment = lSegment[luI];
+        lafDirection[luI] = lfSegment >= 0.0f ? 1.0f : -1.0f;   // 0x820037C8
+
+        f32 lfSeparation = -lfHalf - lfPoint;
+        if (lfSeparation > lfMaxSeparation)
+        {
+            lfMaxSeparation = lfSeparation;
+            liMaxAxis = luI;
+            lfMaxSign = -1.0f;   // 0x820037C8
+        }
+        lfSeparation = lfPoint - lfHalf;
+        if (lfSeparation > lfMaxSeparation)
+        {
+            lfMaxSeparation = lfSeparation;
+            liMaxAxis = luI;
+            lfMaxSign = 1.0f;
+        }
+
+        if (lfPoint < -lfHalf)
+        {
+            lafRegion[luI] = -1.0f;   // 0x820037C8
+        }
+        else if (lfPoint > lfHalf)
+        {
+            lafRegion[luI] = 1.0f;
+        }
+        else
+        {
+            ++luInside;
+            if (luInside == 1)
+            {
+                liAxis = luI;
+            }
+            else if (luInside == 2)
+            {
+                liAxis = 3 - luI - liAxis;
+            }
+            lafRegion[luI] = 0.0f;
+        }
+    }
+
+    arResult.lineParam = 0.0f;
+    arResult.v = this;
+
+    RwBool lbHit = 0;
+    Fraction lDistance;
+    Vector3 lCorner;
+    Vector3 lNormal;
+    do
+    {
+        if ((luInside & 2) == 0)
+        {
+            lCorner = Vector3(lafRegion[0] * lafHalf[0], lafRegion[1] * lafHalf[1], lafRegion[2] * lafHalf[2]);
+            if (luInside == 0)
+            {
+                // A corner: its sphere against the planes of the three faces that meet there.
+                s32 liHit = rwcSphereLineSegIntersect(&lDistance, &lPosition, &lSegment, &lCorner, lfRadius);
+                if (liHit < 0)
+                {
+                    return 0;
+                }
+                if (lfRadius <= 0.0f)
+                {
+                    liHit = 0;
+                }
+                if (liHit > 0 && lDistance.num == 0.0f)
+                {
+                    lNormal = Normalize(lPosition - lCorner);
+                    lbHit = 1;
+                    break;
+                }
+
+                liAxis = -1;
+                for (u32 luI = 0; luI < 3; ++luI)
+                {
+                    if (lafDirection[luI] * lafRegion[luI] < 0.0f)
+                    {
+                        Fraction lPlane;
+                        const s32 liPlane = rwcPlaneLineSegIntersect(&lPlane, lPosition[luI], lSegment[luI], lafRegion[luI], lafHalf[luI]);
+                        if (liPlane > 0 && (liHit <= 0 || lPlane.den * lDistance.num >= lPlane.num * lDistance.den))
+                        {
+                            lDistance = lPlane;
+                            liAxis = luI;
+                            liHit = liPlane;
+                        }
+                    }
+                }
+                if (liHit <= 0)
+                {
+                    return 0;
+                }
+                if (liAxis < 0)
+                {
+                    const f32 lfTime = lDistance.num / lDistance.den;
+                    arResult.lineParam += lfTime;
+                    lPosition += lSegment * VecFloat(lfTime);
+                    lNormal = (lPosition - lCorner) * Reciprocal(VecFloat(lfRadius));
+                    lbHit = 1;
+                    break;
+                }
+                lafRegion[liAxis] = 0.0f;
+                luInside = 1;
+            }
+            else
+            {
+                s32 liEventAxis = liAxis;
+                // An edge: its cylinder against its two ends and the planes of the two faces that meet there.
+                const Vector3 lAxis(static_cast<f32>(liAxis == 0), static_cast<f32>(liAxis == 1), static_cast<f32>(liAxis == 2));
+                s32 liHit = rwcCylinderLineSegIntersect(&lDistance, 1.0f, lfRadius, 0, 0, lPosition, lSegment, lCorner, lAxis);
+                if (liHit < 0)
+                {
+                    return 0;
+                }
+                if (lfRadius <= 0.0f)
+                {
+                    liHit = 0;
+                }
+                if (liHit > 0 && lDistance.num == 0.0f)
+                {
+                    lNormal = lPosition - lCorner;
+                    lNormal.SetComponent(liAxis, 0.0f);
+                    lNormal = Normalize(lNormal);
+                    lbHit = 1;
+                    break;
+                }
+
+                Fraction lEvent;
+                const f32 lfSign = static_cast<f32>(lSegment[liAxis]) > 0.0f ? 1.0f : -1.0f;   // 0x820037C8
+                lEvent.den = static_cast<f32>(lSegment[liAxis]) * lfSign;
+                lEvent.num = lafHalf[liAxis] - static_cast<f32>(lPosition[liAxis]) * lfSign;
+                if (lEvent.den < KF_MINIMUM_DENOMINATOR)
+                {
+                    lEvent.den = 1.0f;
+                }
+                s32 liEvent = lEvent.num <= lEvent.den ? 1 : 0;
+                for (s32 liI = (1 << liAxis) & 3; liI != liAxis; liI = (1 << liI) & 3)
+                {
+                    if (lafDirection[liI] * lafRegion[liI] < 0.0f)
+                    {
+                        Fraction lPlane;
+                        const s32 liPlane = rwcPlaneLineSegIntersect(&lPlane, lPosition[liI], lSegment[liI], lafRegion[liI], lafHalf[liI]);
+                        if (liPlane > 0 && (liEvent <= 0 || lPlane.den * lEvent.num >= lPlane.num * lEvent.den))
+                        {
+                            lEvent = lPlane;
+                            liEventAxis = liI;
+                            liEvent = liPlane;
+                        }
+                    }
+                }
+
+                if (liHit > 0 && (liEvent <= 0 || lEvent.num * lDistance.den >= lEvent.den * lDistance.num))
+                {
+                    const f32 lfTime = lDistance.num / lDistance.den;
+                    arResult.lineParam += lfTime;
+                    lPosition += lSegment * VecFloat(lfTime);
+                    lNormal = lPosition - lCorner;
+                    lNormal.SetComponent(liAxis, 0.0f);
+                    lNormal = lNormal * Reciprocal(VecFloat(lfRadius));
+                    lbHit = 1;
+                    break;
+                }
+                if (liEvent <= 0)
+                {
+                    return 0;
+                }
+                if (liEventAxis == liAxis)
+                {
+                    lafRegion[liEventAxis] = lafDirection[liEventAxis];
+                    luInside = 0;
+                }
+                else
+                {
+                    lafRegion[liEventAxis] = 0.0f;
+                    liAxis = 3 - liEventAxis - liAxis;
+                    luInside = 2;
+                }
+                lDistance = lEvent;
+            }
+        }
+        else if (luInside == 2)
+        {
+            s32 liExit = liAxis;
+            // A face: its plane against the planes the line leaves the face through.
+            s32 liHit = rwcPlaneLineSegIntersect(&lDistance, lPosition[liAxis], lSegment[liAxis], lafRegion[liAxis], lafHalf[liAxis] + lfRadius);
+            if (liHit < 0)
+            {
+                return 0;
+            }
+            if (liHit > 0 && lDistance.num == 0.0f)
+            {
+                lNormal = GetVector3_Zero();
+                lNormal.SetComponent(liAxis, lafRegion[liAxis]);
+                lbHit = 1;
+                break;
+            }
+
+            for (s32 liI = (1 << liAxis) & 3; liI != liAxis; liI = (1 << liI) & 3)
+            {
+                if (lafDirection[liI] != 0.0f)
+                {
+                    Fraction lPlane;
+                    const s32 liPlane = rwcPlaneLineSegIntersect(&lPlane, lPosition[liI], lSegment[liI], -lafDirection[liI], -lafHalf[liI]);
+                    if (liPlane > 0 && (liHit <= 0 || lPlane.den * lDistance.num >= lPlane.num * lDistance.den))
+                    {
+                        lDistance = lPlane;
+                        liExit = liI;
+                        liHit = liPlane;
+                    }
+                }
+            }
+            if (liHit <= 0)
+            {
+                return 0;
+            }
+            if (liExit == liAxis)
+            {
+                const f32 lfTime = lDistance.num / lDistance.den;
+                arResult.lineParam += lfTime;
+                lPosition += lSegment * VecFloat(lfTime);
+                lNormal = GetVector3_Zero();
+                lNormal.SetComponent(liAxis, lafRegion[liAxis]);
+                lbHit = 1;
+                break;
+            }
+            lafRegion[liExit] = lafDirection[liExit];
+            liAxis = 3 - liExit - liAxis;
+            luInside = 1;
+        }
+        else
+        {
+            // The line starts inside the box: the nearest face.
+            lNormal = GetVector3_Zero();
+            lNormal.SetComponent(liMaxAxis, lfMaxSign);
+            lbHit = 1;
+            break;
+        }
+
+        // On to the next region.
+        const f32 lfTime = lDistance.num / lDistance.den;
+        arResult.lineParam += lfTime;
+        lPosition += lSegment * VecFloat(lfTime);
+        lSegment = lEnd - lPosition;
+    } while (--liSteps);
+
+    if (!lbHit)
+    {
+        return 0;
+    }
+
+    if (lpTransform)
+    {
+        arResult.position = TransformPoint(lPosition, lTransform);
+        arResult.normal = TransformVector(lNormal, lTransform);
+    }
+    else
+    {
+        arResult.position = TransformPoint(lPosition, mTransform);
+        arResult.normal = TransformVector(lNormal, mTransform);
+    }
+    arResult.position -= arResult.normal * afFatness;
+    arResult.volParam = Vector3(lafRegion[0], lafRegion[1], lafRegion[2]);
     return 1;
 }
 

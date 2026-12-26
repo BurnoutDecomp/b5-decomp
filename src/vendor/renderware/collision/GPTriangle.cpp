@@ -1,5 +1,6 @@
 #include "vendor/renderware/collision/GPInstance.hpp"
-#include "vendor/renderware/collision/LineSegKernelMath.hpp"
+#include "vendor/renderware/collision/LineSegIntersect.hpp"
+#include "vendor/renderware/collision/TriangleVolume.hpp"
 
 #include <cmath>    // fabs
 #include <cstring>  // memcpy (bit-exact subnormal constant)
@@ -237,19 +238,6 @@ void GPTriangle::GetIntervals(const math::vpu::Vector3* lapDirs, u32 auNumDirs, 
 //   v1 = query point   v2 = V0   v3 = V1   v4 = V2
 //   return (r3) = the feature region code.
 //
-// ** THERE IS NO FOURTH OUT-PARAMETER. ** The committed
-// LineSegIntersect.hpp:180 declares an extra `f32* lpfPlaneDistance` on the
-// claim that the callee returns a signed point-to-plane distance in f3 as a
-// "same-TU register side channel". This body writes f0/f4..f13 and never
-// touches f3 -- so it cannot. What the caller reads at 0x82BBB1D4
-// (`fcmpu cr6, f3, f31`) is its OWN f3, set way back at 0x82BBAE30/0x82BBAE44
-// to |det| and kept live across the call (an LTCG same-TU register-allocation
-// artefact). Since |det| >= 0, that caller-side branch never fires -- which is
-// exactly what the reconstruction does today, because it leaves its
-// `lfPlaneDist` at its 0.0f seed. Behaviour therefore matches; the DECLARATION
-// is what is wrong. Reported to the conductor with the exact edit (that file
-// is outside this cluster's ownership).
-//
 // Algorithm: the standard barycentric point-vs-triangle nearest-feature query
 // (Ericson's ClosestPtPointTriangle in its s/t determinant form), with
 //   ab = V1-V0, ac = V2-V0, ap = V0-P   (note the sign: A minus P)
@@ -429,6 +417,372 @@ s32 TriangleNearestPointRegion(rw::math::vpu::Vector3* lpNearest, f32* lpfParamS
     *lpfParamT = lfT;
     *lpNearest = aV0 + lvAB * VecFloat(lfS) + lvAC * VecFloat(lfT);
     return liRegion;
+}
+
+// ===========================================================================
+// rw::collision::ThinTriangleLineSegIntersect @ 0x82BB9EB8
+//
+// rodata (all values attested by the extract's literals):
+//   flt_8200D5F0 = 0.0000000099999999  == 1.0e-8f   (backface/degeneracy gate)
+//   flt_82180AA4 = -0.0000099999997    == -1.0e-5f  (relative tolerance factor)
+//   flt_82001CC0 = 0.0f                             (volParam z lane)
+//
+// VMX lowering notes: both cross products are the committed two-permute
+// idiom; vmsum3fp128 == Dot3; 1/det is vrefp + TWO vnmsubfp/vmaddfp Newton-
+// Raphson steps (@ 0x82BB9FCC..0x82BB9FE8), rendered exact per the wave-1
+// precedent. The final position is vmaddfp v0, v2, v1, v0 == delta * splat(t)
+// + start, where the t splat is lvlx'd back from the just-stored lineParam
+// field (identical value).
+//
+// Caller-visible store contract (preserved exactly): lineParam (+0x40)
+// receives the RAW t*det dot BEFORE the t interval test -- a miss on that
+// final test still leaves t*det in the caller's lineParam field. On a hit it
+// is overwritten with t, then volParam (+0x30) = (u, v, 0, 0) and position
+// (+0x10) are stored. normal (+0x20) is never touched here.
+// ===========================================================================
+
+// flt_8200D5F0: the one-sided determinant gate. det <= 1e-8 rejects backfacing
+// AND near-parallel segments in one compare (no fabs -- the test is one-sided).
+static const f32 KF_THIN_DET_EPSILON = 1.0e-8f;
+
+// flt_82180AA4: the relative interval tolerance factor. Multiplied by the
+// (positive) determinant it widens every barycentric interval test by
+// det*1e-5 on both sides: low bound = det * -1e-5, high bound = det - low.
+static const f32 KF_THIN_TOLERANCE = -1.0e-5f;
+
+u32 ThinTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
+                                 rw::math::vpu::Vector3 aLineStart,
+                                 rw::math::vpu::Vector3 aLineDelta,
+                                 rw::math::vpu::Vector3 aV0,
+                                 rw::math::vpu::Vector3 aV1,
+                                 rw::math::vpu::Vector3 aV2)
+{
+    using namespace rw::math::vpu;
+    // No DecFIGS body. ARTIST 0x82BB9EB8-0x82BB9EDC supplies the two edges,
+    // first Cross and determinant Dot, and 0x82BB9EFC-0x82BB9F6C supplies
+    // the start offset and the remaining cross/dot products.
+    const Vector3 e2 = Subtract(aV2, aV0);
+    const Vector3 e1 = Subtract(aV1, aV0);
+    const Vector3 q = Cross(aLineDelta, e2);
+    const f32 det = Dot(e1, q).GetFloat();
+    if (!(det > 1.0e-8f)) return 0; // ARTIST 0x8200D5F0
+    const Vector3 tvec = Subtract(aLineStart, aV0);
+    const f32 lower = det * -1.0e-5f; // ARTIST 0x82180AA4
+    const f32 upper = det - lower;
+    const f32 u = Dot(tvec, q).GetFloat();
+    if (u < lower || u > upper) return 0;
+    const Vector3 q2 = Cross(tvec, e1);
+    const f32 v = Dot(aLineDelta, q2).GetFloat();
+    if (v < lower || v + u > upper) return 0;
+    lpResult->lineParam = Dot(e2, q2).GetFloat();
+    if (lpResult->lineParam < lower || lpResult->lineParam > upper) return 0;
+    // ARTIST 0x82BB9FD4-0x82BB9FE4 expands Reciprocal's two Newton steps.
+    const f32 inv = Reciprocal(VecFloat(det)).GetFloat();
+    lpResult->lineParam *= inv;
+    // Load the normalised parameter at 0x82BB9FF8 and hold the position
+    // computed at 0x82BBA018 across the volume-parameter store.
+    // Statement order: the position is written before the volume parameter. ARTIST's two index registers for the final
+    // stvx128 pair (li r7,0x30 at 0x82BB9FB4, li r8,0x10 at 0x82BB9FC4) come out in this order only when the position
+    // store is the first of the two (the other order swaps the two li); the stores themselves are unchanged.
+    const VecFloat time(lpResult->lineParam);
+    lpResult->position = MultAdd(aLineDelta, Vector3(time.mV), aLineStart);
+    lpResult->volParam = Vector3(inv * u, inv * v, 0.0f); // ARTIST 0x82001CC0
+    return 1;
+}
+
+// ===========================================================================
+// rw::collision::FatTriangleLineSegIntersect @ 0x82BBAD98
+// Called by TriangleLineSegIntersect. A triangle grown by a fatness: two offset planes, three cylinders round the edges, three spheres round the
+// vertices. The line is cut at the offset plane first, then walked from region to region, at most five times.
+//
+// It shares its unit with TriangleNearestPointRegion: ARTIST keeps |det| in f3, a register a call may change, across that call (0x82BBB1D4).
+// result.normal holds the triangle's unit normal on entry. The console tests |det| against zero there, so the turn of the normal never happens.
+// No build at hand has the locals; their names are ours.
+// ===========================================================================
+
+// 0x82180A24 (.rdata, 0x00200000, a quarter of FLT_MIN): no line parameter is taken from a smaller denominator. Our name: no build has one.
+static const f32 KF_MINIMUM_LINE_DENOMINATOR = F32FromBits(0x00200000u);
+
+u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
+                                rw::math::vpu::Vector3 aLineStart,
+                                rw::math::vpu::Vector3 aLineDelta,
+                                rw::math::vpu::Vector3 aV0,
+                                rw::math::vpu::Vector3 aV1,
+                                rw::math::vpu::Vector3 aV2,
+                                f32 afFatness)
+{
+    using namespace rw::math::vpu;
+
+    u32 luSteps = 5;
+    lpResult->lineParam = 0.0f;
+
+    const Vector3 lEdge1 = aV1 - aV0;
+    const Vector3 lEdge2 = aV2 - aV0;
+    Vector3 lStart = aLineStart - aV0;
+    Vector3 lSegment = aLineDelta;
+
+    // The determinant and its sign; the tests below run against its magnitude.
+    const Vector3 lP = Cross(aLineDelta, lEdge2);
+    f32 lfDeterminant = Dot(lEdge1, lP);
+    f32 lfSign = 1.0f;
+    if (lfDeterminant < 0.0f)
+    {
+        lfDeterminant = -lfDeterminant;
+        lfSign = -1.0f;   // 0x820037C8
+    }
+
+    // Behind the far offset plane: no hit.
+    const f32 lfPlane = Dot(lpResult->normal, lStart);
+    if (lfPlane * lfSign < -afFatness)
+    {
+        return 0;
+    }
+
+    // Outside the three edge planes, moved out by the fatness: no hit.
+    f32 lfU = Dot(lStart, lP);
+    lfU *= lfSign;
+    const Vector3 lAbsP = Abs(lP);
+    const f32 lfMarginU = (lAbsP.GetX().GetFloat() + lAbsP.GetY().GetFloat() + lAbsP.GetZ().GetFloat()) * afFatness;
+    if (lfU < -lfMarginU || lfU > lfMarginU + lfDeterminant)
+    {
+        return 0;
+    }
+    const Vector3 lQ = Cross(lEdge1, aLineDelta);
+    f32 lfV = Dot(lStart, lQ);
+    lfV *= lfSign;
+    const Vector3 lAbsQ = Abs(lQ);
+    const f32 lfMarginV = (lAbsQ.GetX().GetFloat() + lAbsQ.GetY().GetFloat() + lAbsQ.GetZ().GetFloat()) * afFatness;
+    if (lfV < -lfMarginV || lfV > lfMarginV + lfDeterminant)
+    {
+        return 0;
+    }
+    if (lfV + lfU > lfMarginU + lfMarginV + lfDeterminant)
+    {
+        return 0;
+    }
+
+    Vector3 lNearest;
+    if (lfDeterminant > KF_MINIMUM_LINE_DENOMINATOR)
+    {
+        // The near offset plane.
+        const Vector3 lNormal = Cross(lEdge2, lEdge1);
+        lNearest = lStart - lpResult->normal * VecFloat(lfSign * afFatness);
+        f32 lfTime = Dot(lNearest, lNormal);
+        lfTime = -(lfTime * lfSign);
+        if (lfTime > lfDeterminant)
+        {
+            return 0;
+        }
+        if (lfTime >= 0.0f)
+        {
+            const f32 lfReciprocal = Reciprocal(VecFloat(lfDeterminant));
+            lfU = Dot(lNearest, lP);
+            lfU *= lfSign;
+            lpResult->lineParam = lfReciprocal * lfTime;
+            if (lfU >= 0.0f && lfU <= lfDeterminant)
+            {
+                lfV = Dot(lNearest, lQ);
+                lfV *= lfSign;
+                if (lfV >= 0.0f && lfV + lfU <= lfDeterminant)
+                {
+                    lpResult->position = aLineStart + aLineDelta * VecFloat(lpResult->lineParam);
+                    lpResult->normal *= VecFloat(lfSign);
+                    lpResult->volParam = Vector3(lfReciprocal * lfU, lfReciprocal * lfV, 0.0f);
+                    return 1;
+                }
+            }
+            lStart += aLineDelta * VecFloat(lpResult->lineParam);
+            lSegment = aLineDelta * VecFloat(1.0f - lpResult->lineParam);
+        }
+    }
+
+    Vector3 lPoint = lStart + aV0;
+    s32 liRegion = TriangleNearestPointRegion(&lNearest, &lfU, &lfV, lPoint, aV0, aV1, aV2);
+    const Vector3 lOffset = lPoint - lNearest;
+    const f32 lfDistanceSquare = MagnitudeSquared(lOffset);
+    const f32 lfDepth = afFatness * afFatness - lfDistanceSquare;
+    if (lfDepth > 0.0f)
+    {
+        lpResult->position = lPoint;
+        lpResult->volParam = Vector3(lfU, lfV, lfDepth);
+        lpResult->normal = Normalize(lOffset);
+        return 1;
+    }
+    if (liRegion == 6)
+    {
+        lpResult->position = lPoint;
+        if (lfDeterminant < 0.0f)
+        {
+            lpResult->normal *= VecFloat(-1.0f);   // 0x820037C8
+        }
+        lpResult->volParam = Vector3(lfU, lfV, 0.0f);
+        return 1;
+    }
+
+    // Regions 0 to 2 are the vertices, 3 to 5 the edges.
+    Fraction lDistance;
+    do
+    {
+        --luSteps;
+        if (liRegion <= 2)
+        {
+            s32 liHit = rwcSphereLineSegIntersect(&lDistance, &lPoint, &lSegment, &lNearest, afFatness);
+            if (liHit < 0)
+            {
+                return 0;
+            }
+
+            // The planes between the vertex and its two edges.
+            Vector3 lDirection1;
+            Vector3 lDirection2;
+            switch (liRegion)
+            {
+            case 0:
+                lDirection1 = lEdge1;
+                lDirection2 = lEdge2;
+                break;
+            case 1:
+                lDirection1 = aV0 - aV1;
+                lDirection2 = aV2 - aV1;
+                break;
+            default:
+                lDirection1 = aV0 - aV2;
+                lDirection2 = aV1 - aV2;
+                break;
+            }
+            Fraction lPlane;
+            lPlane.den = Dot(lSegment, lDirection1);
+            if (lPlane.den > KF_MINIMUM_LINE_DENOMINATOR)
+            {
+                lPlane.num = Dot(lNearest - lPoint, lDirection1);
+                if (lPlane.num > 0.0f && (liHit == 0 || lPlane.den * lDistance.num >= lPlane.num * lDistance.den))
+                {
+                    lDistance = lPlane;
+                    liHit = (liRegion + 6) / 2;
+                }
+            }
+            lPlane.den = Dot(lSegment, lDirection2);
+            if (lPlane.den > KF_MINIMUM_LINE_DENOMINATOR)
+            {
+                lPlane.num = Dot(lNearest - lPoint, lDirection2);
+                if (lPlane.num > 0.0f && (liHit == 0 || lPlane.den * lDistance.num >= lPlane.num * lDistance.den))
+                {
+                    lDistance = lPlane;
+                    liHit = (liRegion + 9) / 2;
+                }
+            }
+            if (liHit == 0)
+            {
+                return 0;
+            }
+            if (liHit <= 2)
+            {
+                const f32 lfTime = lDistance.num / lDistance.den;
+                lpResult->lineParam += lfTime;
+                lpResult->position = lPoint + lSegment * VecFloat(lfTime);
+                lpResult->normal = lpResult->position - lNearest;
+                lpResult->normal *= Reciprocal(VecFloat(afFatness));
+                lpResult->volParam = Vector3(static_cast<f32>(liRegion == 1), static_cast<f32>(liRegion == 2), 0.0f);
+                break;
+            }
+            liRegion = liHit;
+        }
+        else
+        {
+            Vector3 lAxis;
+            switch (liRegion)
+            {
+            case 3:
+                lAxis = lEdge1;
+                lNearest = aV0;
+                break;
+            case 4:
+                lAxis = lEdge2;
+                lNearest = aV0;
+                break;
+            default:
+                lAxis = aV2 - aV1;
+                lNearest = aV1;
+                break;
+            }
+            const f32 lfAxisSquare = MagnitudeSquared(lAxis);
+            s32 liHit = rwcCylinderLineSegIntersect(&lDistance, lfAxisSquare, afFatness, 0, 0, lPoint, lSegment, lNearest, lAxis);
+            if (liHit < 0)
+            {
+                return 0;
+            }
+
+            // The planes between the edge and its two vertices.
+            RwBool lbFarVertex = 0;
+            Fraction lPlane;
+            lPlane.den = Dot(lSegment, lAxis);
+            if (lPlane.den > KF_MINIMUM_LINE_DENOMINATOR)
+            {
+                const Vector3 lFarVertex = lNearest + lAxis;
+                lPlane.num = Dot(lFarVertex - lPoint, lAxis);
+                if (lPlane.num > 0.0f && (liHit == 0 || lPlane.den * lDistance.num >= lPlane.num * lDistance.den))
+                {
+                    lNearest = lFarVertex;
+                    lDistance = lPlane;
+                    liRegion = liRegion / 2;
+                    lbFarVertex = 1;
+                }
+            }
+            if (!lbFarVertex)
+            {
+                lPlane.den *= -1.0f;   // 0x820037C8
+                if (lPlane.den > KF_MINIMUM_LINE_DENOMINATOR)
+                {
+                    lPlane.num = Dot(lPoint - lNearest, lAxis);
+                    if (lPlane.num > 0.0f && (liHit == 0 || lDistance.num * lPlane.den >= lPlane.num * lDistance.den))
+                    {
+                        lDistance = lPlane;
+                        liHit = 1;
+                        liRegion = (liRegion - 3) / 2;
+                    }
+                }
+                if (liHit == 0)
+                {
+                    return 0;
+                }
+            }
+            if (liRegion > 2)
+            {
+                const f32 lfTime = lDistance.num / lDistance.den;
+                lpResult->lineParam += lfTime;
+                const Vector3 lPosition = lPoint + lSegment * VecFloat(lfTime);
+                f32 lfAlong = MagnitudeSquared(lAxis);
+                lfAlong = Dot(lPosition - lNearest, lAxis) * Reciprocal(VecFloat(lfAlong));
+                lpResult->normal = lPosition - (lNearest + lAxis * VecFloat(lfAlong));
+                lpResult->normal *= Reciprocal(VecFloat(afFatness));
+                lpResult->position = lPosition;
+                if (liRegion == 3)
+                {
+                    lpResult->volParam = Vector3(lfAlong, 0.0f, 0.0f);
+                }
+                else if (liRegion == 4)
+                {
+                    lpResult->volParam = Vector3(0.0f, lfAlong, 0.0f);
+                }
+                else
+                {
+                    lpResult->volParam = Vector3(1.0f - lfAlong, lfAlong, 0.0f);
+                }
+                break;
+            }
+        }
+
+        // On to the next region.
+        const f32 lfTime = lDistance.num / lDistance.den;
+        lPoint += lSegment * VecFloat(lfTime);
+        lpResult->lineParam += (1.0f - lpResult->lineParam) * lfTime;
+        lSegment = lSegment * VecFloat(1.0f - lfTime);
+        if (lfTime > 1.0f)
+        {
+            return 0;
+        }
+    } while (luSteps);
+    return 1;
 }
 
 void GPTriangle::GetBBox(AABBox&) const {} // ARTIST ICF 0x82AD5078

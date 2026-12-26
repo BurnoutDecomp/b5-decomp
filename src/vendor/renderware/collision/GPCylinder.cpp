@@ -1,5 +1,7 @@
 #include "vendor/renderware/collision/GPInstance.hpp"
-#include "vendor/renderware/collision/LineSegKernelMath.hpp"
+#include <cfloat>
+#include <cmath>
+#include <vectorintrinsics.h>
 
 #include <cmath>   // fabs
 #include <cstring> // complete FeatureEdge object copies

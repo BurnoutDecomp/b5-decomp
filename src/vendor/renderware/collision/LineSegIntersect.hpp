@@ -10,21 +10,9 @@
 // rw::collision line-segment intersection vocabulary -- the reconstruction
 // mirror of the vendor rwccore.h primitive line-test declarations.
 //
-// OWNING HOME (LineSegIntersect.cpp) for the functions the X360 binary
-// defines that are homed here:
-//     rw::collision::FatTriangleLineSegIntersect   @ 0x82BBAD98
-//     rw::collision::SolveQuarticRoots             @ 0x82BACA30
-//     rw::collision::rwcSphereLineSegIntersect     @ 0x82BA81D8   (wave 2)
-//     rw::collision::rwcCylinderLineSegIntersect   @ 0x82BAF8A0   (wave 2)
-//     rw::collision::rwcTorusLineSegIntersect      @ 0x82BADAB0   (wave 2)
-//     rw::collision::ThinTriangleLineSegIntersect  @ 0x82BB9EB8   (wave 2)
-//     rw::collision::TriangleLineSegIntersect      @ 0x82BBB7B8   (wave 2)
-//     rw::collision::rwcPlaneLineSegIntersect      @ 0x82BA8818   (2026-09-25, FX-FOLLOWUPS stage (b))
-// and, declared with their classes (CollisionVolume.hpp / CapsuleVolume.hpp), the three volume line kernels
-//     rw::collision::SphereVolume::LineSegIntersect  @ 0x82BA82C8   (2026-09-25, stage (b))
-//     rw::collision::BoxVolume::LineSegIntersect     @ 0x82BA9478   (2026-09-25, stage (b))
-//     rw::collision::CapsuleVolume::LineSegIntersect @ 0x82BAFCF8   (2026-09-25, stage (b))
-// One helper remains a PENDING declaration (see below).
+// Bodies: the sphere's in LineSegIntersect.cpp, the box's and rwcPlaneLineSegIntersect in BoxVolume.cpp, the capsule's and
+// rwcCylinderLineSegIntersect in CapsuleVolume.cpp, the cylinder's, rwcTorusLineSegIntersect and SolveQuarticRoots in CylinderVolume.cpp, the thin
+// and the fat triangle's in GPTriangle.cpp, TriangleLineSegIntersect in TriangleVolume.cpp.
 // ===========================================================================
 
 namespace rw

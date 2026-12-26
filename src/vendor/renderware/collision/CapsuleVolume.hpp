@@ -41,7 +41,7 @@
 //           all survive into the export's pseudocode.
 //
 // LANDED 2026-09-25 (crash parity FX-FOLLOWUPS stage (b)): LineSegIntersect @0x82BAFCF8 is declared below; its body
-// is in LineSegIntersect.cpp, beside the rwc* kernels it calls (the BLOCKED note above predates it). Its signature is
+// is in CapsuleVolume.cpp, beside the rwc* kernels it calls (the BLOCKED note above predates it). Its signature is
 // the DWARF's -- DecFIGS dwarfdump .../rw/collision/capsule.h:144 -- so DWARF does exist for this class, whatever the
 // next line says.
 //
@@ -107,7 +107,7 @@ public:
     // const Matrix44Affine*, VolumeLineSegIntersectResult&, float32_t) const`. The segment arPt1 -> arPt2 against
     // the capsule (the frame's z segment +/- mfHalfHeight, rounded by mfRadius + afFatness), in its frame
     // (composed with lpTransform when given); fills arResult on a hit (1). LANDED 2026-09-25 (FX-FOLLOWUPS
-    // stage (b)); body in LineSegIntersect.cpp, bound to the descriptor's lineSegIntersect slot in VolumeVTables.cpp.
+    // stage (b)); body in CapsuleVolume.cpp, bound to the descriptor's lineSegIntersect slot in VolumeVTables.cpp.
     RwBool LineSegIntersect(const Vector3& arPt1, const Vector3& arPt2, const Matrix44Affine* lpTransform,
                             VolumeLineSegIntersectResult& arResult, f32 afFatness) const;
 

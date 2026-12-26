@@ -151,7 +151,7 @@ namespace collision
         // @ 0x82BA9478 (723 insns) -- DWARF box.h:176 `RwBool LineSegIntersect(const Vector3&, const Vector3&,
         // const Matrix44Affine*, VolumeLineSegIntersectResult&, float32_t) const`. The segment arPt1 -> arPt2 against
         // the box (half extents +0x44..+0x4C) rounded by mfRadius + afFatness, in its frame (composed with lpTransform when given); fills
-        // arResult on a hit (1). LANDED 2026-09-25 (crash parity FX-FOLLOWUPS stage (b)); body in LineSegIntersect.cpp,
+        // arResult on a hit (1). LANDED 2026-09-25 (crash parity FX-FOLLOWUPS stage (b)); body in BoxVolume.cpp,
         // bound to the descriptor's lineSegIntersect slot in VolumeVTables.cpp.
         RwBool LineSegIntersect(const Vector3& arPt1, const Vector3& arPt2, const Matrix44Affine* lpTransform,
                                 VolumeLineSegIntersectResult& arResult, f32 afFatness) const;

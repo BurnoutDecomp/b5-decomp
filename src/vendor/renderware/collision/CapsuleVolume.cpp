@@ -1,4 +1,5 @@
 #include "vendor/renderware/collision/CapsuleVolume.hpp"
+#include "vendor/renderware/collision/LineSegIntersect.hpp"
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73C30 (slot 0x82CD3C48)
 #include "rw/math/vpu/matrix44affine_operation.h"
 
@@ -17,14 +18,6 @@
 // order, offsets and every side effect. The vspltisw(-1)/vslw sign mask lowers
 // to std::fabs; vmaddfp vD,vA,vB,vC == vA*vC + vB (the operand rule attested
 // across this rw::collision family's asm, and reasserted at each site below).
-//
-// ONE function is NOT homed here (see the header for the reason):
-//   LineSegIntersect @ 0x82BAFCF8 -- a 428-instruction register-allocated VMX
-//   narrow-phase kernel. Left BLOCKED per the project's no-fabrication rule;
-//   note its three .rdata scalars ARE recovered (0.0f / 1.0f / -1.0f) and are
-//   not the blocker -- the register-allocated per-lane geometry is.
-// LANDED 2026-09-25 (crash parity FX-FOLLOWUPS stage (b)): LineSegIntersect @ 0x82BAFCF8 is decoded and bodied in
-// LineSegIntersect.cpp, beside the rwc* kernels it calls (so this TU keeps no link dependency on them).
 // ===========================================================================
 
 namespace rw
@@ -259,6 +252,267 @@ RwBool CapsuleVolume::GetBBox(const Matrix44Affine* lpTransform, RwBool /*abTigh
     arResult.mMin = Vector3(__vsubfp(centre.mV, extent));
     arResult.mMax = Vector3(__vaddfp(centre.mV, extent));
     return 1;
+}
+
+// ===========================================================================
+// rw::collision::rwcCylinderLineSegIntersect @ 0x82BAF8A0
+//
+// X360 register map (__fastcall; the vector InParams ride in VMX v1..v4, the
+// two scalar floats in f1/f2 shadowing the r4/r5 GPR slots, so the flags
+// land in r6/r7 -- exactly the two integers the asm tests):
+//   r3 = lpDist         f1 = afAxisLengthSq   f2 = afRadius
+//   r6 = abInvert       r7 = abIgnoreInside
+//   v1 = aLineStart(orig)  v2 = aLineDelta(seg)  v3 = aBase(center)  v4 = aAxis
+//
+// rodata: flt_82001CC0 = 0.0f  flt_82001C98 = 1.0f  flt_820037C8 = -1.0f
+//
+// INFINITE cylinder of radius `radius` around (base, axis), everything
+// |axis|^2-scaled so no normalisation is needed. With toBase = base - start:
+//   radialSq(t) = |cross(toBase - t*delta, axis)|^2
+//               = crossBaseSq - 2t*proj + t^2*crossDeltaSq,
+//   proj         = dot3(cross(toBase, axis), cross(delta, axis)),
+//   hit when radialSq(t) = |axis|^2 * r^2, i.e.
+//   t = (proj -/+ sqrt(disc)) / crossDeltaSq,
+//   disc = crossDeltaSq*|axis|^2*r^2 + proj^2 - crossDeltaSq*crossBaseSq.
+// abIgnoreInside suppresses the radially-inside immediate accept (t = 0/1);
+// abInvert selects the FAR root (exit surface, sign -1, only when the exit
+// lies strictly inside the segment) and drops the receding-line -1 abort.
+//
+// The projection is converted to f32 implicitly (0x82BAF918..0x82BAF920), the squared lengths are read in place.
+// ===========================================================================
+s32 rwcCylinderLineSegIntersect(Fraction* lpDist, f32 afAxisLengthSq, f32 afRadius,
+                                u32 abInvert, u32 abIgnoreInside,
+                                rw::math::vpu::Vector3 aLineStart,
+                                rw::math::vpu::Vector3 aLineDelta,
+                                rw::math::vpu::Vector3 aBase,
+                                rw::math::vpu::Vector3 aAxis)
+{
+    using namespace rw::math::vpu;
+    // No DecFIGS body. ARTIST 0x82BAF8A0-0x82BAF8D0 forms Cross(base - start, axis)
+    // and its squared length, then compares the full unsigned flags at 0x82BAF8DC/0x82BAF908.
+    const Vector3 relative = Subtract(aBase, aLineStart);
+    const Vector3 cross0 = Cross(relative, aAxis);
+    const f32 distanceSquare = Dot(cross0, cross0).GetFloat();
+    const f32 radiusLimit = (afAxisLengthSq * afRadius) * afRadius;
+    if (distanceSquare < radiusLimit && !abIgnoreInside)
+    {
+        lpDist->num = 0.0f; // ARTIST 0x82001CC0
+        lpDist->den = 1.0f; // ARTIST 0x82001C98
+        return 1;
+    }
+    const Vector3 crossDelta = Cross(aLineDelta, aAxis);
+    const f32 projection = Dot(cross0, crossDelta);
+    if (!abInvert && !(projection > 0.0f)) return -1; // ARTIST 0x82001CC0
+    const f32 deltaSquare = Dot(crossDelta, crossDelta).GetFloat();
+    const f32 discriminant = deltaSquare * radiusLimit + (projection * projection - deltaSquare * distanceSquare);
+    if (discriminant < 0.0f) return 0; // ARTIST 0x82001CC0
+    const f32 remaining = projection - deltaSquare;
+    if (!abInvert && remaining >= 0.0f && remaining * remaining >= discriminant) return 0;
+    if (abInvert && (remaining >= 0.0f || remaining * remaining <= discriminant)) return 0;
+    const f32 sign = abInvert ? -1.0f : 1.0f;
+    lpDist->num = projection - sign * static_cast<f32>(std::sqrt(discriminant));
+    lpDist->den = deltaSquare;
+    return 1;
+}
+
+// ===========================================================================
+// CapsuleVolume::LineSegIntersect @ 0x82BAFCF8 (428 insns) -- DWARF capsule.h:144
+//     `RwBool LineSegIntersect(const Vector3&, const Vector3&, const Matrix44Affine*,
+//                              VolumeLineSegIntersectResult&, float32_t) const`
+// r3 = this (r30), r4 = &pt1, r5 = &pt2, r6 = tm (r28), r7 = &result (r29), f1 = fatness (f21). The PS3 DecFIGS twin 0xDD79BC has the same structure.
+// The capsule is the segment z in [-hh, +hh] of its frame (hh = +0x44), rounded by R = radius + fatness
+// (fadds 0x82BAFE74); the barrel is the infinite cylinder of radius R around the frame's z axis.
+//   0x82BAFD60  result.v = this, first
+//   0x82BAFD90  the frame: this->maFrame composed with tm, or as it is; pt1 / pt2 into it; delta = end - start
+//   0x82BAFEE0  the cap the start is beyond: +1 when start.z > hh, -1 when start.z < -hh (both ORDERED: the
+//               `ble` / `bge` are taken on an unordered compare), else 0 (the barrel) -- a NaN start.z is the barrel
+//   0x82BAFF18  lineParam = 0; the walk keeps its current point IN result.position (0x82BAFF28)
+//   loop, at most three steps (li r24, 3 ; addic. -1 @0x82BB0088), delta.z reloaded each time:
+//     a cap c (0x82BAFF48): the sphere at (0, 0, c*hh) -- a start inside it hits at once; if the line moves back
+//       toward the barrel (delta.z*c NOT >= 0) the cap plane is an event {c*z - hh (fnmsubs), -(delta.z*c)},
+//       valid while num <= den; the sphere strictly earlier (or no event) is the hit, the plane first steps into
+//       the barrel, neither misses. A sphere that recedes (-1) is just no hit here.
+//     the barrel (0x82BB0008): the cylinder test (|axis|^2 1, radius R, no invert, no ignore-inside) -- not > 0
+//       misses, a start inside hits at once; else the cap it moves toward, c = fsel(delta.z) (+1 / -1), is an
+//       event {hh - z*c (fmadds), delta.z*c}: an event past the segment (num > den), or no earlier than the
+//       cylinder (cyl.den*num >= cyl.num*den), leaves the cylinder the hit; else the line steps into that cap
+//     each step: t = num / den, lineParam += t, start = delta*t + start (fused), delta = end - start
+//   the hits (position and normal in the frame):
+//     cap     immediate: position = the ORIGINAL local start (the console stores v127, the frame-local pt1,
+//                        not the current point -- reproduced), normal = (start - cap centre) * rsqrt|.|^2
+//             sphere:    delta*t + start, (hit - cap centre) * refined 1/R, lineParam += t
+//     barrel  immediate: the current point, its radial part (p - axis*(p.axis), fused) * rsqrt|.|^2
+//             cylinder:  delta*t + start, the radial part * refined 1/R, lineParam += t, c = 0
+//   0x82BB02AC  position / normal back out of the frame; volParam = (c, delta.z of the last step, the local
+//               start's z, 0) -- the three words the console stores (0x82BB0364..0x82BB0380);
+//               position -= normal * fatness; return 1.
+// A miss leaves result.position holding the last point and lineParam the steps taken, as on the console.
+// ===========================================================================
+RwBool CapsuleVolume::LineSegIntersect(const rw::math::vpu::Vector3& arPt1, const rw::math::vpu::Vector3& arPt2, const rw::math::vpu::Matrix44Affine* lpTransform,
+                                       VolumeLineSegIntersectResult& arResult, f32 afFatness) const
+{
+    using namespace rw::math::vpu;
+
+    s32 liRegions = 3;
+    const Vector3 lOrigin(0.0f, 0.0f, 0.0f);
+    const Vector3 lAxis(0.0f, 0.0f, 1.0f);
+    arResult.v = this;
+
+    Matrix44Affine lTransform;
+    Matrix44Affine lLocal;
+    if (lpTransform)
+    {
+        lLocal = mTransform * *lpTransform;
+        lTransform = lLocal;
+    }
+    else
+    {
+        lLocal = mTransform;
+    }
+    const Matrix44Affine lInverse = InverseOfMatrixWithOrthonormal3x3(lLocal);
+
+    const Vector3 lStart = TransformPoint(arPt1, lInverse);
+    const Vector3 lEnd = TransformPoint(arPt2, lInverse);
+    Vector3 lSegment = lEnd - lStart;
+    const f32 lfHalfHeight = mCapsuleData.mfHalfHeight;
+    const f32 lfRadius = mfRadius + afFatness;
+    const f32 lfStartZ = lStart.Z();
+
+    // The region the line is in: 1 and -1 are the caps, 0 is the barrel.
+    f32 lfCap;
+    if (lfStartZ > lfHalfHeight)
+    {
+        lfCap = 1.0f;
+    }
+    else if (lfStartZ < -lfHalfHeight)
+    {
+        lfCap = -1.0f;   // 0x820037C8
+    }
+    else
+    {
+        lfCap = 0.0f;
+    }
+
+    arResult.lineParam = 0.0f;
+    arResult.position = lStart;
+
+    f32 lfSegmentZ;
+    do
+    {
+        RwBool lbHit = 0;
+        f32 lfNumerator = 0.0f;
+        f32 lfDenominator = 0.0f;
+        lfSegmentZ = lSegment.Z();
+        if (lfCap != 0.0f)
+        {
+            Fraction lDistance;
+            Vector3 lCentre;
+            lCentre = Vector3(0.0f, 0.0f, lfCap * lfHalfHeight);
+            const s32 liSphere = rwcSphereLineSegIntersect(&lDistance, &arResult.position, &lSegment, &lCentre, lfRadius);
+            if (liSphere > 0 && lDistance.num == 0.0f)
+            {
+                arResult.position = lStart;
+                arResult.normal = Normalize(lStart - lCentre);
+                lbHit = 1;
+            }
+            else
+            {
+                // The plane between the cap and the barrel.
+                s32 liPlane;
+                if (lfSegmentZ * lfCap < 0.0f)
+                {
+                    liPlane = 1;
+                    lfDenominator = -(lfSegmentZ * lfCap);
+                    const f32 lfHeight = -arResult.position.GetZ().GetFloat();
+                    lfNumerator = -lfHalfHeight - lfHeight * lfCap;
+                    if (lfNumerator > lfDenominator)
+                    {
+                        liPlane = 0;
+                    }
+                }
+                else
+                {
+                    liPlane = 0;
+                }
+
+                if (liSphere > 0 && (liPlane <= 0 || lDistance.num * lfDenominator < lDistance.den * lfNumerator))
+                {
+                    const f32 lfTime = lDistance.num / lDistance.den;
+                    arResult.lineParam += lfTime;
+                    arResult.position += lSegment * VecFloat(lfTime);
+                    arResult.normal = arResult.position - lCentre;
+                    arResult.normal /= VecFloat(lfRadius);
+                    lbHit = 1;
+                }
+                else
+                {
+                    if (liPlane <= 0)
+                    {
+                        return 0;
+                    }
+                    lfCap = 0.0f;
+                }
+            }
+        }
+        else
+        {
+            Fraction lDistance;
+            if (rwcCylinderLineSegIntersect(&lDistance, 1.0f, lfRadius, 0, 0, arResult.position, lSegment, lOrigin, lAxis) <= 0)
+            {
+                return 0;
+            }
+            if (lDistance.num == 0.0f)
+            {
+                arResult.normal = arResult.position - lOrigin;
+                arResult.normal += lAxis * -Dot(arResult.normal, lAxis);
+                arResult.normal = Normalize(arResult.normal);
+                lbHit = 1;
+            }
+            else
+            {
+                f32 lfHeight = Dot(arResult.position, lAxis);
+                lfHeight = -lfHeight;
+                lfCap = lfSegmentZ >= 0.0f ? 1.0f : -1.0f;
+                lfDenominator = lfSegmentZ * lfCap;
+                lfNumerator = lfHalfHeight + lfHeight * lfCap;
+                if (lfNumerator > lfDenominator || lDistance.den * lfNumerator >= lDistance.num * lfDenominator)
+                {
+                    const f32 lfTime = lDistance.num / lDistance.den;
+                    lfCap = 0.0f;
+                    arResult.lineParam += lfTime;
+                    arResult.position += lSegment * VecFloat(lfTime);
+                    arResult.normal = arResult.position - lOrigin;
+                    arResult.normal += lAxis * -Dot(arResult.normal, lAxis);
+                    arResult.normal /= VecFloat(lfRadius);
+                    lbHit = 1;
+                }
+            }
+        }
+
+        if (lbHit)
+        {
+            if (lpTransform)
+            {
+                arResult.position = TransformPoint(arResult.position, lTransform);
+                arResult.normal = TransformVector(arResult.normal, lTransform);
+            }
+            else
+            {
+                arResult.position = TransformPoint(arResult.position, mTransform);
+                arResult.normal = TransformVector(arResult.normal, mTransform);
+            }
+            arResult.position -= arResult.normal * afFatness;
+            arResult.volParam = Vector3(lfCap, lfSegmentZ, lfStartZ);
+            return 1;
+        }
+
+        // On to the next region.
+        const f32 lfTime = lfNumerator / lfDenominator;
+        arResult.lineParam += lfTime;
+        arResult.position += lSegment * VecFloat(lfTime);
+        lSegment = lEnd - arResult.position;
+    } while (--liRegions);
+    return 0;
 }
 
 } // namespace collision

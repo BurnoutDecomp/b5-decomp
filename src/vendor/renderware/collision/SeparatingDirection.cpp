@@ -11,6 +11,8 @@
 #include "rw/math/fpu/constants.h"
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"
 #include "SDKs/EATech/include/rw/math/vpu/detail/vector3_operation_inline.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/vector4_operation_inline.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/constants_operation_inline.h"
 
 namespace rw
 {
@@ -231,83 +233,107 @@ VecFloat FindBestSeparatingDirection(Vector3& arBestSepDir,
     return VecFloat(bestDistance);
 }
 
-namespace
-{
-
-    inline f32 ComputeBoxAxisSeparation(const Vector3& axis,
-                                        const Vector3& p1, const Vector3& p2,
-                                        const Vector3* proj1, const Vector3* proj2, f32& sign)
-    {
-        const __vector4 all=__vspltisw(-1), mask=__vslw(all,all);
-        const __vector4 d1=__vmsum3fp(axis.mV,p1.mV), d2=__vmsum3fp(axis.mV,p2.mV);
-        const __vector4 a0=__vandc(__vmsum3fp(proj1[0].mV,axis.mV),mask), a1=__vandc(__vmsum3fp(proj1[1].mV,axis.mV),mask), a2=__vandc(__vmsum3fp(proj1[2].mV,axis.mV),mask);
-        const __vector4 b0=__vandc(__vmsum3fp(proj2[0].mV,axis.mV),mask), b1=__vandc(__vmsum3fp(proj2[1].mV,axis.mV),mask), b2=__vandc(__vmsum3fp(proj2[2].mV,axis.mV),mask);
-        const __vector4 r1=__vaddfp(__vaddfp(a0,a1),a2), r2=__vaddfp(__vaddfp(b0,b1),b2);
-        const __vector4 s1=__vsubfp(__vsubfp(d1,r1),__vaddfp(d2,r2));
-        const __vector4 s2=__vsubfp(__vsubfp(d2,r2),__vaddfp(d1,r1));
-        const __vector4 gt=__vcmpgtfp(s1,s2);
-        const __vector4 plus=__vcfsx(__vspltisw(1),0);
-        sign=__vsel(plus,__vxor(plus,mask),gt).x;
-        return __vsel(s2,s1,gt).x;
-    }
-}
-
 // ARTIST 0x82BB47F0
 VecFloat FindBestSeparatingDirectionBoxBox(Vector3& arBestSepDir,
                                       const GPInstance& arGP1, const GPInstance& arGP2)
 {
+    using namespace rw::math::vpu;
 
-    Vector3 laProj1[3];
-    Vector3 laProj2[3];
-    laProj1[0] = Vector3(__vmulfp(arGP1.mFaceNormals[0].mV,__vspltw(arGP1.mDimensions.mV,0)));
-    laProj1[1] = Vector3(__vmulfp(arGP1.mFaceNormals[1].mV,__vspltw(arGP1.mDimensions.mV,1)));
-    laProj1[2] = Vector3(__vmulfp(arGP1.mFaceNormals[2].mV,__vspltw(arGP1.mDimensions.mV,2)));
-    laProj2[0] = Vector3(__vmulfp(arGP2.mFaceNormals[0].mV,__vspltw(arGP2.mDimensions.mV,0)));
-    laProj2[1] = Vector3(__vmulfp(arGP2.mFaceNormals[1].mV,__vspltw(arGP2.mDimensions.mV,1)));
-    laProj2[2] = Vector3(__vmulfp(arGP2.mFaceNormals[2].mV,__vspltw(arGP2.mDimensions.mV,2)));
+    const Vector3 lFace1X = arGP1.FaceNormal(0);
+    const Vector3 lFace1Y = arGP1.FaceNormal(1);
+    const Vector3 lFace1Z = arGP1.FaceNormal(2);
+    const Vector3 lFace2X = arGP2.FaceNormal(0);
+    const Vector3 lFace2Y = arGP2.FaceNormal(1);
+    const Vector3 lFace2Z = arGP2.FaceNormal(2);
+    const Vector3 lEdge1X = arGP1.EdgeDirection(0);
+    const Vector3 lEdge1Y = arGP1.EdgeDirection(1);
+    const Vector3 lEdge1Z = arGP1.EdgeDirection(2);
+    const Vector3 lEdge2X = arGP2.EdgeDirection(0);
+    const Vector3 lEdge2Y = arGP2.EdgeDirection(1);
+    const Vector3 lEdge2Z = arGP2.EdgeDirection(2);
 
-    Vector3 laCandidates[16];
-    laCandidates[0] = arGP1.mFaceNormals[2];
-    laCandidates[1] = arGP1.mFaceNormals[1];
-    laCandidates[2] = arGP1.mFaceNormals[0];
-    laCandidates[3] = arGP2.mFaceNormals[2];
-    laCandidates[4] = arGP2.mFaceNormals[1];
-    laCandidates[5] = arGP2.mFaceNormals[0];
-    for (s32 li = 0; li < 3; ++li)
+    Vector3 laDirections[16];
+    laDirections[0] = lFace1Z;
+    laDirections[1] = lFace1Y;
+    laDirections[2] = lFace1X;
+    laDirections[3] = lFace2Z;
+    laDirections[4] = lFace2Y;
+    laDirections[5] = lFace2X;
+    laDirections[6] = NormalizeEstimate(Cross(lEdge1X, lEdge2X));
+    laDirections[7] = NormalizeEstimate(Cross(lEdge1X, lEdge2Y));
+    laDirections[8] = NormalizeEstimate(Cross(lEdge1X, lEdge2Z));
+    laDirections[9] = NormalizeEstimate(Cross(lEdge1Y, lEdge2X));
+    laDirections[10] = NormalizeEstimate(Cross(lEdge1Y, lEdge2Y));
+    laDirections[11] = NormalizeEstimate(Cross(lEdge1Y, lEdge2Z));
+    laDirections[12] = NormalizeEstimate(Cross(lEdge1Z, lEdge2X));
+    laDirections[13] = NormalizeEstimate(Cross(lEdge1Z, lEdge2Y));
+    laDirections[14] = NormalizeEstimate(Cross(lEdge1Z, lEdge2Z));
+    laDirections[15] = laDirections[14];
+
+    const Vector3 lCentre1 = arGP1.Pos();
+    const Vector3 lCentre2 = arGP2.Pos();
+    const Vector3 lExtent1X = lFace1X * arGP1.mDimensions.X();
+    const Vector3 lExtent1Y = lFace1Y * arGP1.mDimensions.Y();
+    const Vector3 lExtent1Z = lFace1Z * arGP1.mDimensions.Z();
+    const Vector3 lExtent2X = lFace2X * arGP2.mDimensions.X();
+    const Vector3 lExtent2Y = lFace2Y * arGP2.mDimensions.Y();
+    const Vector3 lExtent2Z = lFace2Z * arGP2.mDimensions.Z();
+
+    // The first direction seeds the search.
+    const VecFloat lFirstCentre1 = Dot(laDirections[0], lCentre1);
+    const VecFloat lFirstCentre2 = Dot(laDirections[0], lCentre2);
+    const VecFloat lFirstRadius1 = Abs(Dot(lExtent1X, laDirections[0])) + Abs(Dot(lExtent1Y, laDirections[0])) + Abs(Dot(lExtent1Z, laDirections[0]));
+    const VecFloat lFirstRadius2 = Abs(Dot(lExtent2X, laDirections[0])) + Abs(Dot(lExtent2Y, laDirections[0])) + Abs(Dot(lExtent2Z, laDirections[0]));
+    const VecFloat lFirstMin1 = lFirstCentre1 - lFirstRadius1;
+    const VecFloat lFirstMax1 = lFirstCentre1 + lFirstRadius1;
+    const VecFloat lFirstMin2 = lFirstCentre2 - lFirstRadius2;
+    const VecFloat lFirstMax2 = lFirstCentre2 + lFirstRadius2;
+    const VecFloat lFirst1 = lFirstMin1 - lFirstMax2;
+    const VecFloat lFirst2 = lFirstMin2 - lFirstMax1;
+    const MaskScalar lFirstReversed = CompGreaterThan(lFirst1, lFirst2);
+    const VecFloat lOne = GetVecFloat_One();
+    const Vector4 lOnes(lOne.mV);
+    VecFloat lBestSeparation = Select(lFirstReversed, lFirst1, lFirst2);
+    VecFloat lBestSign = Select(lFirstReversed, GetVecFloat_NegativeOne(), lOne);
+    Vector3 lBestDirection = laDirections[0];
+
+    for (u32 luFirst = 0; luFirst < 16; luFirst += 4)
     {
-        for (s32 lj = 0; lj < 3; ++lj)
-        {
-            const Vector3 lvCross = Cross(arGP1.mEdgeDirections[li],
-                                       arGP2.mEdgeDirections[lj]);
+        const Vector4 lProjection1 = Vector4(Dot(laDirections[luFirst], lCentre1), Dot(laDirections[luFirst + 1], lCentre1), Dot(laDirections[luFirst + 2], lCentre1), Dot(laDirections[luFirst + 3], lCentre1));
+        const Vector4 lRadius1 = Abs(Vector4(Dot(lExtent1X, laDirections[luFirst]), Dot(lExtent1X, laDirections[luFirst + 1]), Dot(lExtent1X, laDirections[luFirst + 2]), Dot(lExtent1X, laDirections[luFirst + 3]))) + Abs(Vector4(Dot(lExtent1Y, laDirections[luFirst]), Dot(lExtent1Y, laDirections[luFirst + 1]), Dot(lExtent1Y, laDirections[luFirst + 2]), Dot(lExtent1Y, laDirections[luFirst + 3]))) + Abs(Vector4(Dot(lExtent1Z, laDirections[luFirst]), Dot(lExtent1Z, laDirections[luFirst + 1]), Dot(lExtent1Z, laDirections[luFirst + 2]), Dot(lExtent1Z, laDirections[luFirst + 3])));
+        const Vector4 lProjection2 = Vector4(Dot(laDirections[luFirst], lCentre2), Dot(laDirections[luFirst + 1], lCentre2), Dot(laDirections[luFirst + 2], lCentre2), Dot(laDirections[luFirst + 3], lCentre2));
+        const Vector4 lRadius2 = Abs(Vector4(Dot(lExtent2X, laDirections[luFirst]), Dot(lExtent2X, laDirections[luFirst + 1]), Dot(lExtent2X, laDirections[luFirst + 2]), Dot(lExtent2X, laDirections[luFirst + 3]))) + Abs(Vector4(Dot(lExtent2Y, laDirections[luFirst]), Dot(lExtent2Y, laDirections[luFirst + 1]), Dot(lExtent2Y, laDirections[luFirst + 2]), Dot(lExtent2Y, laDirections[luFirst + 3]))) + Abs(Vector4(Dot(lExtent2Z, laDirections[luFirst]), Dot(lExtent2Z, laDirections[luFirst + 1]), Dot(lExtent2Z, laDirections[luFirst + 2]), Dot(lExtent2Z, laDirections[luFirst + 3])));
+        const Vector4 lMin1 = lProjection1 - lRadius1;
+        const Vector4 lMax1 = lProjection1 + lRadius1;
+        const Vector4 lMin2 = lProjection2 - lRadius2;
+        const Vector4 lMax2 = lProjection2 + lRadius2;
+        const Vector4 lSeparation1 = lMin1 - lMax2;
+        const Vector4 lSeparation2 = lMin2 - lMax1;
+        const Mask4 lReversed = CompGreaterThan(lSeparation1, lSeparation2);
+        const Vector4 lSeparation = Select(lReversed, lSeparation1, lSeparation2);
+        const Vector4 lSign = Select(lReversed, -lOnes, lOnes);
 
-            laCandidates[6 + 3 * li + lj] =
-                Vector3(__vmulfp(lvCross.mV, __vrsqrtefp(__vmsum3fp(lvCross.mV, lvCross.mV))));
-        }
+        MaskScalar lBetter;
+        lBetter = CompGreaterThan(lSeparation.X(), lBestSeparation);
+        lBestSeparation = Select(lBetter, lSeparation.X(), lBestSeparation);
+        lBestDirection = Select(lBetter, laDirections[luFirst], lBestDirection);
+        lBestSign = Select(lBetter, lSign.X(), lBestSign);
+        lBetter = CompGreaterThan(lSeparation.Y(), lBestSeparation);
+        lBestSeparation = Select(lBetter, lSeparation.Y(), lBestSeparation);
+        lBestDirection = Select(lBetter, laDirections[luFirst + 1], lBestDirection);
+        lBestSign = Select(lBetter, lSign.Y(), lBestSign);
+        lBetter = CompGreaterThan(lSeparation.Z(), lBestSeparation);
+        lBestSeparation = Select(lBetter, lSeparation.Z(), lBestSeparation);
+        lBestDirection = Select(lBetter, laDirections[luFirst + 2], lBestDirection);
+        lBestSign = Select(lBetter, lSign.Z(), lBestSign);
+        lBetter = CompGreaterThan(lSeparation.W(), lBestSeparation);
+        lBestSeparation = Select(lBetter, lSeparation.W(), lBestSeparation);
+        lBestDirection = Select(lBetter, laDirections[luFirst + 3], lBestDirection);
+        lBestSign = Select(lBetter, lSign.W(), lBestSign);
     }
-    laCandidates[15] = laCandidates[14];
 
-    f32  lfBestSign = 0.0f;
-    f32  lfBestSep  = ComputeBoxAxisSeparation(laCandidates[0], arGP1.mPos, arGP2.mPos,
-                                               laProj1, laProj2, lfBestSign);
-    Vector3 lvBestAxis = laCandidates[0];
-
-    for (s32 lu = 0; lu < 16; ++lu)
-    {
-        f32 lfSign = 0.0f;
-        const f32 lfSep = ComputeBoxAxisSeparation(laCandidates[lu], arGP1.mPos, arGP2.mPos,
-                                                   laProj1, laProj2, lfSign);
-        if (lfSep > lfBestSep)
-        {
-            lfBestSep  = lfSep;
-            lfBestSign = lfSign;
-            lvBestAxis = laCandidates[lu];
-        }
-    }
-
-    const __vector4 sign = {lfBestSign,lfBestSign,lfBestSign,lfBestSign};
-    arBestSepDir.mV = __vmulfp(lvBestAxis.mV, sign);
-    const __vector4 result = {lfBestSep,lfBestSep,lfBestSep,lfBestSep};
-    return VecFloat(result);
+    arBestSepDir = lBestDirection * lBestSign;
+    return lBestSeparation;
 }
 
 // ARTIST 0x82BAA1F0
@@ -360,195 +386,97 @@ static const f32 KF_RIM_DEGENERATE_EPSILON = KF_RIM_FLT_MIN;
 static const f32 KF_RIM_RADIUS_TOLERANCE_SCALE = 1.0e-7f;
 
 // ARTIST 0x82BB53F8
+// 0x8327EFB0 (.bss, filled by 0x82C73DA8 from 0x82180894 = FLT_MIN): the square of a length that counts as none; the rim tests read it at
+// 0x82BB5424, 0x82BB5864 and 0x82BB5B88. Our name: no build at hand has one.
+static const VecFloat VEC_RIM_MINIMUM(rw::math::fpu::MIN_FLOAT);
+
+// The point of the rim nearest to a point: the point's offset in the plane of the rim, scaled to the radius. ARTIST expands it three times in
+// RimToEdge (0x82BB5428..0x82BB5480, 0x82BB542C..0x82BB54DC, 0x82BB5580..0x82BB55D8) and keeps no copy, hence the forced inlining. The offset is
+// multiplied by the reciprocal length twice unless its square is below VEC_RIM_MINIMUM. No build at hand has the names of this helper and the next.
+static __forceinline VecFloat ReciprocalLengthFast(VecFloat::InParam aSquare)
+{
+    using rw::math::vpu::VectorIntrinsic;
+    const VectorIntrinsic lEstimate = __vrsqrtefp(aSquare.mV);
+    const VectorIntrinsic lOne = __vcfsx(__vspltisw(1), 0);
+    const VectorIntrinsic lHalf = __vcfsx(__vspltisw(1), 1);
+    return VecFloat(__vmaddfp(__vmulfp(lEstimate, lHalf), __vnmsubfp(aSquare.mV, __vmulfp(lEstimate, lEstimate), lOne), lEstimate));
+}
+
+// Expanded at 0x82BB5428, 0x82BB542C and 0x82BB5580 (see above).
+static __forceinline Vector3 NearestRimPoint(Vector3::InParam aRimCentre, Vector3::InParam aRimAxis, VecFloat::InParam aRimRadius, Vector3::InParam aOffset, VecFloat::InParam aHeight)
+{
+    using namespace rw::math::vpu;
+    const Vector3 lOffset = aOffset - aRimAxis * aHeight;
+    const VecFloat lSquare = MagnitudeSquared(lOffset);
+    const Vector3 lDirection = lOffset * ReciprocalLengthFast(lSquare);
+    return aRimCentre + Select(CompLessThan(lSquare, VEC_RIM_MINIMUM), lDirection, lDirection * ReciprocalLengthFast(lSquare)) * aRimRadius;
+}
+
 Vector3 RimToEdge(Vector3 aRimCentre, Vector3 aRimAxis, VecFloat aRimRadius,
                   Vector3 aEdgeP1, Vector3 aEdgeP2)
 {
+    using namespace rw::math::vpu;
 
-    __vector4 v0, v1, v2, v3, v4, v5, v6, v7;
-    __vector4 v8, v9, v10, v11, v12, v13, v20, v21;
-    __vector4 v22, v23, v24, v25, v26, v27, v28, v29;
-    __vector4 v30, v31;
-    unsigned int cr;
-    bool allGreater = false;
-    u32 remaining = 0;
-    v1 = aRimCentre.mV; v2 = aRimAxis.mV; v3 = aRimRadius.mV;
-    v4 = aEdgeP1.mV; v5 = aEdgeP2.mV;
-    v11 = __vsubfp(v4, v1);
-    v13 = __vspltisw(1);
-    v9 = __vsubfp(v5, v1);
-    v31 = __vsubfp(v5, v4);
-    v30 = v4;
-    v0 = __vcfsx(v13, 0);
-    v12 = __vcfsx(v13, 1);
-    v29 = Broadcast(KF_RIM_DEGENERATE_EPSILON);
-    v13 = __vmsum3fp(v11, v2);
-    v7 = __vmsum3fp(v9, v2);
-    v13 = __vmulfp(v2, v13);
-    v10 = __vsubfp(v11, v13);
-    v11 = __vmsum3fp(v10, v10);
-    v13 = __vrsqrtefp(v11);
-    v8 = v11;
-    v6 = v11;
-    v11 = __vcmpgefp(v11, v29);
-    v28 = __vmulfp(v13, v13);
-    v26 = __vmulfp(v13, v13);
-    v11 = __vnor(v11, v11);
-    v27 = __vmulfp(v13, v12);
-    v25 = __vmulfp(v13, v12);
-    v8 = __vnmsubfp(v8, v28, v0);
-    v6 = __vnmsubfp(v6, v26, v0);
-    v8 = __vmaddfp(v27, v8, v13);
-    v6 = __vmaddfp(v25, v6, v13);
-    v13 = __vmulfp(v10, v8);
-    v10 = v13;
-    v13 = __vmulfp(v13, v6);
-    v13 = __vsel(v13, v10, v11);
-    v8 = __vmaddfp(v13, v3, v1);
-    v13 = __vmulfp(v2, v7);
-    v11 = __vsubfp(v8, v4);
-    v9 = __vsubfp(v9, v13);
-    v11 = __vmsum3fp(v11, v31);
-    v10 = __vmsum3fp(v9, v9);
-    v13 = __vrsqrtefp(v10);
-    v7 = v10;
-    v6 = v10;
-    v10 = __vcmpgefp(v10, v29);
-    v28 = __vmulfp(v13, v13);
-    v26 = __vmulfp(v13, v13);
-    v10 = __vnor(v10, v10);
-    v27 = __vmulfp(v13, v12);
-    v25 = __vmulfp(v13, v12);
-    v7 = __vnmsubfp(v7, v28, v0);
-    v6 = __vnmsubfp(v6, v26, v0);
-    v7 = __vmaddfp(v27, v7, v13);
-    v6 = __vmaddfp(v25, v6, v13);
-    v13 = __vmulfp(v9, v7);
-    v9 = v13;
-    v13 = __vmulfp(v13, v6);
-    v13 = __vsel(v13, v9, v10);
-    v9 = __vmaddfp(v13, v3, v1);
-    v13 = __vsubfp(v9, v5);
-    v10 = __vmsum3fp(v13, v31);
-    v13 = __vcmpgtfpR(v10, v11, &cr);
-    allGreater = (cr & 0x80) != 0;
-    if (!allGreater) goto L82BB5518;
-    v13 = v8;
-    v7 = v11;
-    v8 = v9;
-    v11 = v10;
-    v30 = v5;
-    v5 = v4;
-    v9 = v13;
-    v10 = v7;
-L82BB5518:
-    v6 = v0;
-    v27 = __vspltisw(0);
-    remaining = 10;
-L82BB5524:
-    v13 = __vsubfp(v11, v10);
-    --remaining;
-    v7 = __vaddfp(v6, v0);
-    v28 = __vmulfp(v6, v12);
-    v6 = __vrefp(v13);
-    v4 = v13;
-    v25 = v13;
-    v13 = __vrefp(v7);
-    v26 = v7;
-    v24 = v7;
-    v7 = __vnmsubfp(v6, v4, v0);
-    v4 = __vnmsubfp(v13, v26, v0);
-    v7 = __vmaddfp(v6, v7, v6);
-    v13 = __vmaddfp(v13, v4, v13);
-    v6 = __vnmsubfp(v7, v25, v0);
-    v4 = __vnmsubfp(v13, v24, v0);
-    v7 = __vmaddfp(v7, v6, v7);
-    v13 = __vmaddfp(v13, v4, v13);
-    v7 = __vmaddfp(v7, v11, v28);
-    v13 = __vmulfp(v13, v7);
-    v7 = __vsubfp(v0, v13);
-    v7 = __vmulfp(v30, v7);
-    v7 = __vmaddfp(v5, v13, v7);
-    v13 = __vsubfp(v7, v1);
-    v6 = __vmsum3fp(v13, v2);
-    v6 = __vmulfp(v2, v6);
-    v4 = __vsubfp(v13, v6);
-    v6 = __vmsum3fp(v4, v4);
-    v13 = __vrsqrtefp(v6);
-    v26 = v6;
-    v25 = v6;
-    v6 = __vcmpgefp(v6, v29);
-    v23 = __vmulfp(v13, v13);
-    v21 = __vmulfp(v13, v13);
-    v6 = __vnor(v6, v6);
-    v22 = __vmulfp(v13, v12);
-    v20 = __vmulfp(v13, v12);
-    v26 = __vnmsubfp(v26, v23, v0);
-    v25 = __vnmsubfp(v25, v21, v0);
-    v26 = __vmaddfp(v22, v26, v13);
-    v25 = __vmaddfp(v20, v25, v13);
-    v13 = __vmulfp(v4, v26);
-    v4 = v13;
-    v13 = __vmulfp(v13, v25);
-    v13 = __vsel(v13, v4, v6);
-    v6 = __vmaddfp(v13, v3, v1);
-    v13 = __vsubfp(v6, v7);
-    v4 = __vmsum3fp(v13, v31);
-    v13 = __vcmpgefp(v4, v27);
-    v13 = __vnor(v13, v13);
-    v9 = __vsel(v9, v6, v13);
-    v8 = __vsel(v6, v8, v13);
-    v5 = __vsel(v5, v7, v13);
-    v10 = __vsel(v10, v4, v13);
-    v30 = __vsel(v7, v30, v13);
-    v6 = v28;
-    v11 = __vsel(v4, v11, v13);
-    if (remaining) goto L82BB5524;
-    v13 = __vspltisw(-1);
-    v13 = __vslw(v13, v13);
-    v13 = __vxor(v10, v13);
-    v13 = __vcmpgtfpR(v11, v13, &cr);
-    allGreater = (cr & 0x80) != 0;
-    v10 = __vpermwi(v2, 0x63);
-    v6 = __vpermwi(v31, 0x63);
-    if (!allGreater) goto L82BB564C;
-    v13 = __vsubfp(v9, v1);
-    v11 = __vsubfp(v5, v9);
-    v9 = __vmulfp(v13, v10);
-    v13 = __vpermwi(v13, 0x63);
-    v13 = __vnmsubfp(v13, v2, v9);
-    goto L82BB5660;
-L82BB564C:
-    v13 = __vsubfp(v8, v1);
-    v11 = __vsubfp(v30, v8);
-    v8 = __vmulfp(v13, v10);
-    v13 = __vpermwi(v13, 0x63);
-    v13 = __vnmsubfp(v13, v2, v8);
-L82BB5660:
-    v10 = __vmsum3fp(v11, v11);
-    v9 = __vpermwi(v13, 0x63);
-    v13 = __vrsqrtefp(v10);
-    v5 = v10;
-    v8 = __vcmpgefp(v10, v29);
-    v10 = __vmulfp(v9, v6);
-    v9 = __vpermwi(v9, 0x63);
-    v7 = __vmulfp(v13, v12);
-    v8 = __vnor(v8, v8);
-    v10 = __vnmsubfp(v9, v31, v10);
-    v9 = __vmulfp(v13, v13);
-    v10 = __vpermwi(v10, 0x63);
-    v6 = __vnmsubfp(v5, v9, v0);
-    v9 = __vmsum3fp(v10, v10);
-    v13 = __vmaddfp(v7, v6, v13);
-    v7 = v9;
-    v11 = __vmulfp(v11, v13);
-    v13 = __vrsqrtefp(v9);
-    v9 = __vmulfp(v13, v13);
-    v12 = __vmulfp(v13, v12);
-    v0 = __vnmsubfp(v7, v9, v0);
-    v0 = __vmaddfp(v12, v0, v13);
-    v0 = __vmulfp(v10, v0);
-    v1 = __vsel(v11, v0, v8);
-    return Vector3(v1);
+    const Vector3 lOffset1 = aEdgeP1 - aRimCentre;
+    const Vector3 lOffset2 = aEdgeP2 - aRimCentre;
+    const Vector3 lEdge = aEdgeP2 - aEdgeP1;
+    const VecFloat lHeight1 = Dot(lOffset1, aRimAxis);
+    const VecFloat lHeight2 = Dot(lOffset2, aRimAxis);
+    Vector3 lEdgePoint1 = aEdgeP1;
+    Vector3 lEdgePoint2 = aEdgeP2;
+    Vector3 lRimPoint1 = NearestRimPoint(aRimCentre, aRimAxis, aRimRadius, lOffset1, lHeight1);
+    VecFloat lDistance1 = Dot(lRimPoint1 - aEdgeP1, lEdge);
+    Vector3 lRimPoint2 = NearestRimPoint(aRimCentre, aRimAxis, aRimRadius, lOffset2, lHeight2);
+    VecFloat lDistance2 = Dot(lRimPoint2 - aEdgeP2, lEdge);
+
+    // End 1 is the one with the larger distance along the edge.
+    if (lDistance2 > lDistance1)
+    {
+        const Vector3 lRimPoint = lRimPoint1;
+        const VecFloat lDistance = lDistance1;
+        lRimPoint1 = lRimPoint2;
+        lDistance1 = lDistance2;
+        lEdgePoint1 = aEdgeP2;
+        lEdgePoint2 = aEdgeP1;
+        lRimPoint2 = lRimPoint;
+        lDistance2 = lDistance;
+    }
+
+    // Ten steps between bisection and false position; the share of the bisection halves each time.
+    VecFloat lWeight = GetVecFloat_One();
+    for (s32 liStep = 0; liStep < 10; ++liStep)
+    {
+        const VecFloat lTotal = lWeight + GetVecFloat_One();
+        const VecFloat lHalf = lWeight * GetVecFloat_Half();
+        const VecFloat lTime = (Reciprocal(lDistance1 - lDistance2) * lDistance1 + lHalf) * Reciprocal(lTotal);
+        const Vector3 lEdgePoint = lEdgePoint2 * lTime + lEdgePoint1 * (GetVecFloat_One() - lTime);
+        const Vector3 lRimPoint = NearestRimPoint(aRimCentre, aRimAxis, aRimRadius, lEdgePoint - aRimCentre, Dot(lEdgePoint - aRimCentre, aRimAxis));
+        const VecFloat lDistance = Dot(lRimPoint - lEdgePoint, lEdge);
+        const MaskScalar lBelow = CompLessThan(lDistance, GetVecFloat_Zero());
+        lRimPoint2 = Select(lBelow, lRimPoint, lRimPoint2);
+        lRimPoint1 = Select(lBelow, lRimPoint1, lRimPoint);
+        lEdgePoint2 = Select(lBelow, lEdgePoint, lEdgePoint2);
+        lDistance2 = Select(lBelow, lDistance, lDistance2);
+        lEdgePoint1 = Select(lBelow, lEdgePoint1, lEdgePoint);
+        lWeight = lHalf;
+        lDistance1 = Select(lBelow, lDistance1, lDistance);
+    }
+
+    Vector3 lDirection;
+    Vector3 lTangent;
+    if (lDistance1 > -lDistance2)
+    {
+        lDirection = lEdgePoint2 - lRimPoint2;
+        lTangent = Cross(lRimPoint2 - aRimCentre, aRimAxis);
+    }
+    else
+    {
+        lDirection = lEdgePoint1 - lRimPoint1;
+        lTangent = Cross(lRimPoint1 - aRimCentre, aRimAxis);
+    }
+
+    // Rim and edge touch: the direction square to both.
+    return Select(CompLessThan(MagnitudeSquared(lDirection), VEC_RIM_MINIMUM), NormalizeFast(Cross(lTangent, lEdge)), NormalizeFast(lDirection));
 }
 
 // ARTIST 0x82BB56C8
@@ -1187,86 +1115,104 @@ void AddRimToRimCandidates(const GPInstance* lpGP1, const GPInstance* lpGP2,
     }
 }
 
-namespace
-{
-
-    inline f32 ComputeTriBoxAxisSeparation(const Vector3& axis,
-        const Vector3& p0, const Vector3& p1, const Vector3& p2,
-        const Vector3& boxPosition, const Vector3* boxProjections, f32& sign)
-    {
-        const __vector4 all = __vspltisw(-1), mask = __vslw(all, all);
-        const __vector4 d0 = __vmsum3fp(p0.mV, axis.mV);
-        const __vector4 d1 = __vmsum3fp(p1.mV, axis.mV);
-        const __vector4 d2 = __vmsum3fp(p2.mV, axis.mV);
-        const __vector4 low = __vminfp(d0, __vminfp(d1, d2));
-        const __vector4 high = __vmaxfp(d0, __vmaxfp(d1, d2));
-        const __vector4 center = __vmsum3fp(axis.mV, boxPosition.mV);
-        const __vector4 a = __vandc(__vmsum3fp(boxProjections[0].mV, axis.mV), mask);
-        const __vector4 b = __vandc(__vmsum3fp(boxProjections[1].mV, axis.mV), mask);
-        const __vector4 c = __vandc(__vmsum3fp(boxProjections[2].mV, axis.mV), mask);
-        const __vector4 radius = __vaddfp(__vaddfp(a, b), c);
-        const __vector4 reverse = __vsubfp(low, __vaddfp(center, radius));
-        const __vector4 forward = __vsubfp(__vsubfp(center, radius), high);
-        const __vector4 gt = __vcmpgtfp(reverse, forward), plus = __vcfsx(__vspltisw(1), 0);
-        sign = __vsel(plus, __vxor(plus, mask), gt).x;
-        return __vsel(forward, reverse, gt).x;
-    }
-}
-
 // ARTIST 0x82BB4CA8
 VecFloat FindBestSeparatingDirectionTriBox(Vector3& arBestSepDir,
                                       const GPInstance& arGP1, const GPInstance& arGP2)
 {
+    using namespace rw::math::vpu;
 
-    const Vector3& lrVert0     = arGP1.mPos;
-    const Vector3& lrVert1     = arGP1.mFaceNormals[1];
-    const Vector3& lrVert2     = arGP1.mFaceNormals[2];
-    const Vector3& lrTriNormal = arGP1.mFaceNormals[0];
+    const Vector3 lNormal = arGP1.FaceNormal(0);
+    const Vector3 lFace2X = arGP2.FaceNormal(0);
+    const Vector3 lFace2Y = arGP2.FaceNormal(1);
+    const Vector3 lFace2Z = arGP2.FaceNormal(2);
+    const Vector3 lEdge1X = arGP1.EdgeDirection(0);
+    const Vector3 lEdge1Y = arGP1.EdgeDirection(1);
+    const Vector3 lEdge1Z = arGP1.EdgeDirection(2);
+    const Vector3 lEdge2X = arGP2.EdgeDirection(0);
+    const Vector3 lEdge2Y = arGP2.EdgeDirection(1);
+    const Vector3 lEdge2Z = arGP2.EdgeDirection(2);
 
-    const Vector3& lrBoxPos = arGP2.mPos;
-    Vector3 laBoxProj[3];
-    laBoxProj[0] = Mult(arGP2.mFaceNormals[0], arGP2.mDimensions.mV.x);
-    laBoxProj[1] = Mult(arGP2.mFaceNormals[1], arGP2.mDimensions.mV.y);
-    laBoxProj[2] = Mult(arGP2.mFaceNormals[2], arGP2.mDimensions.mV.z);
+    Vector3 laDirections[13];
+    laDirections[0] = lNormal;
+    laDirections[1] = lFace2Z;
+    laDirections[2] = lFace2Y;
+    laDirections[3] = lFace2X;
+    laDirections[4] = NormalizeEstimate(Cross(lEdge1X, lEdge2X));
+    laDirections[5] = NormalizeEstimate(Cross(lEdge1X, lEdge2Y));
+    laDirections[6] = NormalizeEstimate(Cross(lEdge1X, lEdge2Z));
+    laDirections[7] = NormalizeEstimate(Cross(lEdge1Y, lEdge2X));
+    laDirections[8] = NormalizeEstimate(Cross(lEdge1Y, lEdge2Y));
+    laDirections[9] = NormalizeEstimate(Cross(lEdge1Y, lEdge2Z));
+    laDirections[10] = NormalizeEstimate(Cross(lEdge1Z, lEdge2X));
+    laDirections[11] = NormalizeEstimate(Cross(lEdge1Z, lEdge2Y));
+    laDirections[12] = NormalizeEstimate(Cross(lEdge1Z, lEdge2Z));
 
-    Vector3 laCandidates[13];
-    laCandidates[0] = lrTriNormal;
-    laCandidates[1] = arGP2.mFaceNormals[2];
-    laCandidates[2] = arGP2.mFaceNormals[1];
-    laCandidates[3] = arGP2.mFaceNormals[0];
-    for (s32 li = 0; li < 3; ++li)
+    // A triangle keeps its second and third vertex in the places of the other face normals.
+    const Vector3 lVertex0 = arGP1.Pos();
+    const Vector3 lVertex1 = arGP1.FaceNormal(1);
+    const Vector3 lVertex2 = arGP1.FaceNormal(2);
+    const Vector3 lCentre2 = arGP2.Pos();
+    const Vector3 lExtent2X = lFace2X * arGP2.mDimensions.X();
+    const Vector3 lExtent2Y = lFace2Y * arGP2.mDimensions.Y();
+    const Vector3 lExtent2Z = lFace2Z * arGP2.mDimensions.Z();
+
+    // The first direction seeds the search.
+    const VecFloat lFirst0 = Dot(lVertex0, laDirections[0]);
+    const VecFloat lFirstA = Dot(lVertex1, laDirections[0]);
+    const VecFloat lFirstB = Dot(lVertex2, laDirections[0]);
+    const VecFloat lFirstMin1 = Min(lFirst0, Min(lFirstA, lFirstB));
+    const VecFloat lFirstMax1 = Max(lFirst0, Max(lFirstA, lFirstB));
+    const VecFloat lFirstCentre2 = Dot(laDirections[0], lCentre2);
+    const VecFloat lFirstRadius2 = Abs(Dot(lExtent2X, laDirections[0])) + Abs(Dot(lExtent2Y, laDirections[0])) + Abs(Dot(lExtent2Z, laDirections[0]));
+    const VecFloat lFirstMin2 = lFirstCentre2 - lFirstRadius2;
+    const VecFloat lFirstMax2 = lFirstCentre2 + lFirstRadius2;
+    const VecFloat lFirst1 = lFirstMin1 - lFirstMax2;
+    const VecFloat lFirst2 = lFirstMin2 - lFirstMax1;
+    const MaskScalar lFirstReversed = CompGreaterThan(lFirst1, lFirst2);
+    const VecFloat lOne = GetVecFloat_One();
+    const Vector4 lOnes(lOne.mV);
+    VecFloat lBestSeparation = Select(lFirstReversed, lFirst1, lFirst2);
+    VecFloat lBestSign = Select(lFirstReversed, GetVecFloat_NegativeOne(), lOne);
+    Vector3 lBestDirection = laDirections[0];
+
+    for (u32 luFirst = 1; luFirst < 13; luFirst += 4)
     {
-        for (s32 lj = 0; lj < 3; ++lj)
-        {
+        const Vector4 lProjection0 = Vector4(Dot(lVertex0, laDirections[luFirst]), Dot(lVertex0, laDirections[luFirst + 1]), Dot(lVertex0, laDirections[luFirst + 2]), Dot(lVertex0, laDirections[luFirst + 3]));
+        const Vector4 lProjection1 = Vector4(Dot(lVertex1, laDirections[luFirst]), Dot(lVertex1, laDirections[luFirst + 1]), Dot(lVertex1, laDirections[luFirst + 2]), Dot(lVertex1, laDirections[luFirst + 3]));
+        const Vector4 lProjection2 = Vector4(Dot(lVertex2, laDirections[luFirst]), Dot(lVertex2, laDirections[luFirst + 1]), Dot(lVertex2, laDirections[luFirst + 2]), Dot(lVertex2, laDirections[luFirst + 3]));
+        const Vector4 lMin1 = Min(lProjection0, Min(lProjection1, lProjection2));
+        const Vector4 lMax1 = Max(lProjection0, Max(lProjection1, lProjection2));
+        const Vector4 lCentre = Vector4(Dot(laDirections[luFirst], lCentre2), Dot(laDirections[luFirst + 1], lCentre2), Dot(laDirections[luFirst + 2], lCentre2), Dot(laDirections[luFirst + 3], lCentre2));
+        const Vector4 lRadius2 = Abs(Vector4(Dot(lExtent2X, laDirections[luFirst]), Dot(lExtent2X, laDirections[luFirst + 1]), Dot(lExtent2X, laDirections[luFirst + 2]), Dot(lExtent2X, laDirections[luFirst + 3]))) + Abs(Vector4(Dot(lExtent2Y, laDirections[luFirst]), Dot(lExtent2Y, laDirections[luFirst + 1]), Dot(lExtent2Y, laDirections[luFirst + 2]), Dot(lExtent2Y, laDirections[luFirst + 3]))) + Abs(Vector4(Dot(lExtent2Z, laDirections[luFirst]), Dot(lExtent2Z, laDirections[luFirst + 1]), Dot(lExtent2Z, laDirections[luFirst + 2]), Dot(lExtent2Z, laDirections[luFirst + 3])));
+        const Vector4 lMin2 = lCentre - lRadius2;
+        const Vector4 lMax2 = lCentre + lRadius2;
+        const Vector4 lSeparation1 = lMin1 - lMax2;
+        const Vector4 lSeparation2 = lMin2 - lMax1;
+        const Mask4 lReversed = CompGreaterThan(lSeparation1, lSeparation2);
+        const Vector4 lSeparation = Select(lReversed, lSeparation1, lSeparation2);
+        const Vector4 lSign = Select(lReversed, -lOnes, lOnes);
 
-            const Vector3 lvCross = Cross(arGP1.mEdgeDirections[li],
-                                       arGP2.mEdgeDirections[lj]);
-
-            laCandidates[4 + 3 * li + lj] =
-                Vector3(__vmulfp(lvCross.mV, __vrsqrtefp(__vmsum3fp(lvCross.mV, lvCross.mV))));
-        }
+        MaskScalar lBetter;
+        lBetter = CompGreaterThan(lSeparation.X(), lBestSeparation);
+        lBestSeparation = Select(lBetter, lSeparation.X(), lBestSeparation);
+        lBestDirection = Select(lBetter, laDirections[luFirst], lBestDirection);
+        lBestSign = Select(lBetter, lSign.X(), lBestSign);
+        lBetter = CompGreaterThan(lSeparation.Y(), lBestSeparation);
+        lBestSeparation = Select(lBetter, lSeparation.Y(), lBestSeparation);
+        lBestDirection = Select(lBetter, laDirections[luFirst + 1], lBestDirection);
+        lBestSign = Select(lBetter, lSign.Y(), lBestSign);
+        lBetter = CompGreaterThan(lSeparation.Z(), lBestSeparation);
+        lBestSeparation = Select(lBetter, lSeparation.Z(), lBestSeparation);
+        lBestDirection = Select(lBetter, laDirections[luFirst + 2], lBestDirection);
+        lBestSign = Select(lBetter, lSign.Z(), lBestSign);
+        lBetter = CompGreaterThan(lSeparation.W(), lBestSeparation);
+        lBestSeparation = Select(lBetter, lSeparation.W(), lBestSeparation);
+        lBestDirection = Select(lBetter, laDirections[luFirst + 3], lBestDirection);
+        lBestSign = Select(lBetter, lSign.W(), lBestSign);
     }
 
-    f32  lfBestSign = 0.0f;
-    f32  lfBestSep  = ComputeTriBoxAxisSeparation(laCandidates[0], lrVert0, lrVert1, lrVert2,
-                                                  lrBoxPos, laBoxProj, lfBestSign);
-    Vector3 lvBestAxis = laCandidates[0];
-
-    for (s32 lu = 1; lu < 13; ++lu)
-    {
-        f32 lfSign = 0.0f;
-        const f32 lfSep = ComputeTriBoxAxisSeparation(laCandidates[lu], lrVert0, lrVert1, lrVert2,
-                                                      lrBoxPos, laBoxProj, lfSign);
-        if (lfSep > lfBestSep)
-        {
-            lfBestSep  = lfSep;
-            lfBestSign = lfSign;
-            lvBestAxis = laCandidates[lu];
-        }
-    }
-
-    arBestSepDir = Mult(lvBestAxis, lfBestSign);
-    return VecFloat(Broadcast(lfBestSep));
+    arBestSepDir = lBestDirection * lBestSign;
+    return lBestSeparation;
 }
 
 }

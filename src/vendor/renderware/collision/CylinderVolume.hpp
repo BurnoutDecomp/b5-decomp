@@ -35,7 +35,7 @@
 // Nothing about the body was ever blocked; only the table was, and it is not.
 //
 // LANDED 2026-09-28 (owner's list, lane L2 CAMCOLLIDE, stage (c)) -- the three
-// that were BLOCKED here, bodied in LineSegIntersect.cpp beside the other
+// that were BLOCKED here, bodied in CylinderVolume.cpp beside the other
 // volumes' line kernels, every lane checked against the ARTIST words run on
 // emu64 (tests/run_l2_cylinder_line.py), and the descriptor slot bound in
 // VolumeVTables.cpp:
@@ -124,6 +124,8 @@ public:
     // DecFIGS cmn/rw/collision/cylinder.h:131 `float32_t GetHalfHeight() const` (inline, no ARTIST copy;
     // the by-value return shows where GetMaximumFeature reads it).
     f32 GetHalfHeight() const { return mCylinderData.mfHalfHeight; }
+    // DecFIGS cylinder.h, by value as well: FatLineSegIntersect keeps one copy per read (0x82BAF1F8, 0x82BAF24C / 0x82BAF258).
+    f32 GetInnerRadius() const { return mCylinderData.mfInnerRadius; }
 
     RwBool GetInterval(const Vector3& arDir, Interval& arInterval) const;
     void Release();
@@ -173,16 +175,16 @@ public:
 
     // @ 0x82BADCE0 (441 insns) -- the ZERO-fatness arm of the cylinder's line kernel: the segment arPt1 -> arPt2
     // against the frame's z cylinder |z| <= mfHalfHeight, radius mfRadius, in its frame (composed with lpTransform
-    // when given); fills arResult on a hit (1). LANDED 2026-09-28 (owner's list, lane L2, stage (c)); body in
-    // LineSegIntersect.cpp. The dispatcher LineSegIntersect @0x82BAF688 below sends it every call whose
+    // when given); fills arResult on a hit (1). Body in
+    // CylinderVolume.cpp. The dispatcher LineSegIntersect @0x82BAF688 below sends it every call whose
     // mfFatness + afFatness is exactly 0. The same argument list as the other volumes' LineSegIntersect
     // (r3..r7, f1); the thin arm never reads afFatness.
     RwBool ThinLineSegIntersect(const Vector3& arPt1, const Vector3& arPt2, const Matrix44Affine* lpTransform,
                                 VolumeLineSegIntersectResult& arResult) const;
 
     // @ 0x82BAEB10 (733 insns) -- the FATTENED arm: the cylinder grown by mfFatness + afFatness, its cap edges
-    // rounded by a torus (rwcTorusLineSegIntersect over an AALineClipper box). LANDED 2026-09-28 (lane L2,
-    // stage (c)); body in LineSegIntersect.cpp.
+    // rounded by a torus (rwcTorusLineSegIntersect over an AALineClipper box). Body in
+    // CylinderVolume.cpp.
     RwBool FatLineSegIntersect(const Vector3& arPt1, const Vector3& arPt2, const Matrix44Affine* lpTransform,
                                VolumeLineSegIntersectResult& arResult, f32 afFatness) const;
 
