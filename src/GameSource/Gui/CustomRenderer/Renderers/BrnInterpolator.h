@@ -64,16 +64,17 @@ public:
         return mfStartTime != -FLT_MAX && mfEndTime != -FLT_MAX;
     }
 
-    // h:65 -- a keyed segment that has not finished at lfTime.
+    // h:67 -- lfTime lies inside the segment. ARTIST tests the end time first, then the start time, and not the sentinel
+    // (0x82466CE8..0x82466D04, 0x8246760C..0x82467628).
     bool IsActive(f32 lfTime) const
     {
-        return IsValid() && lfTime < mfEndTime;
+        return lfTime <= mfEndTime && lfTime >= mfStartTime;
     }
 
     // h:72 -- a keyed segment whose end has passed at lfTime.
     bool IsFinished(f32 lfTime) const
     {
-        return IsValid() && lfTime >= mfEndTime;
+        return IsValid() && lfTime > mfEndTime;   // bgt, 0x82466B9C
     }
 
     // h:77 / h:83 -- key one end of the segment.
@@ -151,9 +152,7 @@ public:
     // h:146 -- advance the value by rate * elapsed, clamped into [min, max]; latch the time.
     f32 GetCurrentValue(f32 lfTime)
     {
-        mfCurrentValue += mfDeltaPerSec * (lfTime - mfCurrentTime);
-        if (mfCurrentValue < mfMinValue) mfCurrentValue = mfMinValue;
-        if (mfCurrentValue > mfMaxValue) mfCurrentValue = mfMaxValue;
+        mfCurrentValue = rw::math::vpu::Clamp(mfCurrentValue + (lfTime - mfCurrentTime) * mfDeltaPerSec, mfMinValue, mfMaxValue);
         mfCurrentTime = lfTime;
         return mfCurrentValue;
     }

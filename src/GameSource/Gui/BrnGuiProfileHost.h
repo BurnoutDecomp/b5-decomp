@@ -38,6 +38,19 @@ namespace BrnGui
         // DecFIGS BrnGuiModule.h:755 (header-inline in GuiModule::Destruct, ARTIST 0x825077C8..0x825077E0).
         void Destruct() { mProfileManager.Destruct(); }
 
+        // DWARF lists these header inlines among GuiModule::Update's calls; each forwards to the embedded manager
+        // (ARTIST 0x825290A8..0x825290B8 passes the host and host + 0x10).
+        void SetLiveRevengeProfile(BrnNetwork::LiveRevengeProfile* lpLiveRevengeProfile)
+        {
+            mProfileManager.SetLiveRevengeProfile(lpLiveRevengeProfile);
+        }
+        void LoadImageFiles(const CgsGui::ImageFileInfo* lpaImageFileInfo)
+        {
+            mProfileManager.LoadImageFiles(this, lpaImageFileInfo);
+        }
+        void Update() { mProfileManager.Update(); }
+        CgsGui::GuiEventQueueSmall& GetOutEventQueue() { return mProfileManager.GetOutEventQueue(); }
+
         // Original byte-result Release and void task commands.
         bool Release();
         void Bootup();

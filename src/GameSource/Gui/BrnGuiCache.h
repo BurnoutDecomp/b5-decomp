@@ -877,6 +877,7 @@ namespace BrnGui
         // module received from BrnRendererModule::Construct. Inlined on the console, so it
         // gets a named face here like the accessor above (issue #11).
         void SetIsHighDefinition(bool lbHighDef) { mbIsHighDef = lbHighDef; }         // +0x4B49
+        void SetAspectRatio(f32 lfAspectRatio) { mfAspectRatio = lfAspectRatio; }     // +0x4B44, stored by GuiModule::Construct (0x82518A74)
         u16  GetLicencePointsToNextRank() const { return mu16LicencePointsToNextRank; } // +0xB874
 
         // The online-event timeout-timer gate. RaceMainHudState::UpdateWFInit @0x824802A8
@@ -1136,7 +1137,7 @@ namespace BrnGui
         // are the attestation. Bodied inline here, as the console has them.
         void SetHudMessageController(const BrnResource::HudMessageController* lpController)
         {
-            CGS_ASSERT(lpController != 0, "lpController");   // BrnGuiCache.h:2405
+            CGS_ASSERT_AT(lpController != 0, "lpController", CGS_ARTIST_BRNGUICACHE_H_FILE, 2405);   // 0x825189A8
             mpHudMessageController = lpController;
         }
         void SetHudMessageDirector(const HudMessageDirector* lpDirector)
@@ -1150,7 +1151,7 @@ namespace BrnGui
         // for null before handing it to GuiOverlaysDirector::SetController.
         void SetPopupController(const BrnResource::PopupController* lpController)
         {
-            CGS_ASSERT(lpController != 0, "lpController");
+            CGS_ASSERT_AT(lpController != 0, "lpController", CGS_ARTIST_BRNGUICACHE_H_FILE, 2461);   // 0x82518A04
             mpPopupController = lpController;
         }
         const BrnResource::PopupController* GetPopupController() const { return mpPopupController; }

@@ -70,6 +70,18 @@ struct MapTransform
     static Vector3  DeviceToWorld(Vector2 lv2Device);                     // @0x824BAB78
     // DecFIGS BrnMapUtils.h:176. ARTIST 0x8250DA9C inlines the aligned store.
     static void SetSatNavRect(Vector4 lv4Rect) { smv4SatNavViewRect = lv4Rect; }
+    // DecFIGS BrnMapUtils.h:679. ARTIST 0x82518A44..0x82518A68 inlines it into GuiModule::Construct.
+    static void SetIsHighDef(bool lbIsHighDef)
+    {
+        if (lbIsHighDef)
+        {
+            smv4SatNavViewRect = smv4SatNavViewRectHD;
+        }
+        else
+        {
+            smv4SatNavViewRect = smv4SatNavViewRectSD;
+        }
+    }
 
     // ---- accessors over the named statics (X360 inlines every one) ----
     static const Vector4&  GetWorldRect()            { return smv4WorldRect; }
@@ -103,7 +115,6 @@ struct MapTransform
     // @0x8244F318 -- BODIED 2026-08-29 (main-menu wave D1), retiring the inert 1.0f gate that
     // stood in BrnMainMapLinkGates.cpp. lfBase is the aspect ratio; see the .cpp banner.
     static f32      CalculateZoomFactor(Vector2::InParam lv2Pos1, Vector2::InParam lv2Pos2, Vector2::InParam lv2DisplaySize, f32 lfAspectRatio);
-    static void     SetIsHighDef(bool lbHighDef);
     static const Vector4& GetMainMapViewRect();
 
 private:

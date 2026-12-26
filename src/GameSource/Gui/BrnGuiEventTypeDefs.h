@@ -2135,6 +2135,13 @@ struct GuiEventCache : public CgsGui::GuiEvent<64>
     GuiCache* mpCachePointer;   // h:826
 };
 
+// X360 only, so no build names it: GuiModule::Update posts the word when the system UI opens or closes
+// (ARTIST 0x82529D94..0x82529DA4: AddEvent(&event, 516, 4)).
+struct GuiEventSystemUIVisible : public CgsGui::GuiEvent<516>
+{
+    u32 muVisible;
+};
+
 // BrnGuiEventTypeDefs.h:275 `struct GuiEventPreloadedResourcesLoaded : public GuiEvent<72>` (same id on the X360):
 // BootPreload::Update posts the bare {1, 72, 12} record on the internal channel (42) and the GUI-out channel (40),
 // ARTIST 0x82478210..0x82478258; it has no member.

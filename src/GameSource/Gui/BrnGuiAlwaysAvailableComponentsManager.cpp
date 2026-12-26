@@ -440,14 +440,8 @@ namespace BrnGui
 
         mEATraxInGameComponent.Update();       // 0x8252A2A4  (this + 0x10020)
         mAchievementPopupComponent.Update();   // 0x8252A2B0  (this + 0x10060)
-        mOnlineNotificationMessageComponent.Update(); // ARTIST8252A2C8
-
-        // 0x8252A2BC  (this + 0x10124 == mSaveIconComponent). DELIBERATELY NOT CALLED: the
-        // console's target 0x8284CB38 is a bare `blr` that ICF folded with
-        // BaseCollisionGenerator::Destruct, i.e. SaveIconComponent::Update is EMPTY on the
-        // console. This tree declares BrnSaveIconComponent::Update (:42) and defines it
-        // nowhere, so the two agree: the slot does nothing.
-
+        mSaveIconComponent.Update();           // 0x8252A2BC  (this + 0x10124), an empty body
+        mOnlineNotificationMessageComponent.Update(); // 0x8252A2C8  (this + 0x100B8)
     }
 }
 

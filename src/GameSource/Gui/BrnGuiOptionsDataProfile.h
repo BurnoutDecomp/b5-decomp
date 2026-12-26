@@ -152,6 +152,8 @@ struct OptionsDataProfile
 
     void SetDefaultGameCamera(bool lbDefaultGameCamera);
     bool GetDefaultGameCamera();
+    // Event 475 stores its word as it comes, without the lock assert (ARTIST 0x825293D0..0x825293DC); no build names this inline.
+    void SetDefaultGameCameraSetting(s32 liDefaultGameCamera) { mbDefaultGameCamera = liDefaultGameCamera; }
 
     void SetVoipVolume(s32 liVolume);
     s32  GetVoipVolume();

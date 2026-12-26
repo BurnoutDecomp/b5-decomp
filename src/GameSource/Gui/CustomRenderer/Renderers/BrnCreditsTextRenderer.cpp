@@ -12,6 +12,8 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "rw/math/vpu/vector3_operation.h"
 #include "rw/math/vpu/vector4_operation.h"
+#include <xtl.h>
+#include <xboxmath.h>   // XMVectorSinCos, expanded in Update
 #include <cstring>
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnCreditsTextRenderer.cpp"
 namespace BrnGui {
@@ -351,26 +353,35 @@ void CreditsTextRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventT
 // its centre, moved to its place on the 1280 x 720 screen and scaled to the device, corrected for the aspect ratio.
 void CreditsTextRenderer::Update()
 {
-    Matrix33 lPixelToScreenScale(rw::math::vpu::GetVector3_XAxis() * KVF_2RECIP1280, rw::math::vpu::GetVector3_YAxis() * KVF_NEG2RECIP720, rw::math::vpu::GetVector3_ZAxis());
-    Matrix33 lCentreTranslation(rw::math::vpu::GetVector3_XAxis(), rw::math::vpu::GetVector3_YAxis(),
-        Vector3(VecFloat(KF_TEXTBOX_WIDTH * -0.5f), VecFloat(KF_TEXTBOX_HEIGHT * -0.5f), rw::math::vpu::GetVecFloat_One()));
+    using namespace rw::math::vpu;
 
-    VecFloat lvfAngleRads = VecFloat(KF_TEXTBOX_ANGLE) * CgsNumeric::GetVecFloat_DegreesToRadians();
-    // DWARF: SinCos(VecFloat), which returns the pair in X and Y; the tree does not have that overload yet.
-    Vector4 lvSinCos(rw::math::vpu::Sin(lvfAngleRads), rw::math::vpu::Cos(lvfAngleRads), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero());
-    Matrix33 lPixelSpaceRotation(rw::math::vpu::GetVector3_XAxis() * lvSinCos.Y() - rw::math::vpu::GetVector3_YAxis() * lvSinCos.X(),
-        rw::math::vpu::GetVector3_XAxis() * lvSinCos.X() + rw::math::vpu::GetVector3_YAxis() * lvSinCos.Y(), rw::math::vpu::GetVector3_ZAxis());
+    ::Matrix33 lPixelToScreenScale;
+    ::Matrix33 lCentreTranslation;
+    ::Matrix33 lPixelSpaceRotation;
+    ::Matrix33 lAspectCorrection(CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetX().GetX(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetX().GetY(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetX().GetZ(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetY().GetX(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetY().GetY(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetY().GetZ(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetZ().GetX(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetZ().GetY(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetZ().GetZ());
+    ::Matrix33 lFinalTranslation;
 
-    Matrix33 lFinalTranslation(rw::math::vpu::GetVector3_XAxis(), rw::math::vpu::GetVector3_YAxis(),
-        Vector3(VecFloat(KF_TEXTBOX_CENTRE_X - 640.0f), VecFloat(KF_TEXTBOX_CENTRE_Y - 360.0f), rw::math::vpu::GetVecFloat_One()));
-    // DWARF: Matrix33's constructor from the fpu matrix (matrix33_type_inline.h), which the tree does not have; the same nine reads.
-    Matrix33 lAspectCorrection(CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetX().GetX(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetX().GetY(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetX().GetZ(),
-        CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetY().GetX(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetY().GetY(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetY().GetZ(),
-        CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetZ().GetX(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetZ().GetY(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetZ().GetZ());
+    lPixelToScreenScale.XAxis() = GetVector3_XAxis() * KVF_2RECIP1280;
+    lPixelToScreenScale.YAxis() = GetVector3_YAxis() * KVF_NEG2RECIP720;
+    lPixelToScreenScale.ZAxis() = GetVector3_ZAxis();
 
-    Matrix33 lCombined = lCentreTranslation * lPixelSpaceRotation * lFinalTranslation * lPixelToScreenScale * lAspectCorrection;
-    mScreenTransform.Construct(Vector2(lCombined.ZAxis().X(), lCombined.ZAxis().Y()), Vector2(lCombined.XAxis().X(), lCombined.XAxis().Y()),
-                               Vector2(lCombined.YAxis().X(), lCombined.YAxis().Y()), 0.0f, rw::math::vpu::GetVector4_Zero(), rw::math::vpu::GetVector4_One());
+    lCentreTranslation.XAxis() = GetVector3_XAxis();
+    lCentreTranslation.YAxis() = GetVector3_YAxis();
+    lCentreTranslation.ZAxis() = ::Vector3(::VecFloat(KF_TEXTBOX_WIDTH * -0.5f), ::VecFloat(KF_TEXTBOX_HEIGHT * -0.5f), GetVecFloat_One());
+
+    ::VecFloat lvfAngleRads = ::VecFloat(KF_TEXTBOX_ANGLE) * CgsNumeric::GetVecFloat_DegreesToRadians();
+    ::Vector4 lvSinCos = SinCos(lvfAngleRads);
+    lPixelSpaceRotation.XAxis() = GetVector3_XAxis() * lvSinCos.Y() - GetVector3_YAxis() * lvSinCos.X();
+    lPixelSpaceRotation.YAxis() = GetVector3_XAxis() * lvSinCos.X() + GetVector3_YAxis() * lvSinCos.Y();
+    lPixelSpaceRotation.ZAxis() = GetVector3_ZAxis();
+
+    lFinalTranslation.XAxis() = GetVector3_XAxis();
+    lFinalTranslation.YAxis() = GetVector3_YAxis();
+    lFinalTranslation.ZAxis() = ::Vector3(::VecFloat(KF_TEXTBOX_CENTRE_X - 640.0f), ::VecFloat(KF_TEXTBOX_CENTRE_Y - 360.0f), GetVecFloat_One());
+
+    ::Matrix33 lCombined = lCentreTranslation * lPixelSpaceRotation * lFinalTranslation * lPixelToScreenScale * lAspectCorrection;
+    mScreenTransform.Construct(::Vector2(lCombined.ZAxis().X(), lCombined.ZAxis().Y()), ::Vector2(lCombined.XAxis().X(), lCombined.XAxis().Y()),
+                               ::Vector2(lCombined.YAxis().X(), lCombined.YAxis().Y()), 0.0f, rw::math::vpu::GetVector4_Zero(), rw::math::vpu::GetVector4_One());
 
     if (mbRenderEnabled)
     {

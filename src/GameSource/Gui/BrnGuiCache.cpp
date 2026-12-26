@@ -3025,7 +3025,7 @@ namespace BrnGui
     // cache (`*(gm + 1021860) = gm + 307836`, i.e. cache+0x4064).
     void GuiCache::SetWorldDataController(WorldDataController* lpController)
     {
-        CGS_ASSERT(lpController != 0, "lpController");   // BrnGuiCache.h:2310
+        CGS_ASSERT_AT(lpController != 0, "lpController", CGS_ARTIST_BRNGUICACHE_H_FILE, 2310);   // 0x8251897C
         mpWorldDataController = lpController;
     }
 

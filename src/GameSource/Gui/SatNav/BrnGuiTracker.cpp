@@ -92,17 +92,20 @@ namespace BrnGui
     // Reproduced as the console has it.
     void GuiTracker::Construct()
     {
-        miTrackerCount          = 0;       // stw   0, 4(r29)
-        mbTrackingActive        = false;   // stb   0, 0(r29)
-        miCurrentlyTrackedIndex = 0;       // stwx  0, r29, 0x65060
-        mbRouteDataPending      = false;   // stb   0, 1(r29)
-        mbIsEntireRoute         = false;   // stb   0, 2(r29)
-        mbHasRoute              = false;   // stb   0, 3(r29)
-        mRoutePoints.Clear();              // stwx  0, r29, 0x65050
-        muPlayersNewSection = 0;       // sthx  0, r29, 0x65064
-        miNumRouteInfoReceived  = 0;       // stwx  0, r29, 0x51040
-        mfRouteDistance         = 0.0f;    // stfsx flt_82001CC0 (0.0f), r29, 0x65068
-        mpGuiCache              = 0;       // stwx  0, r29, 0x650EC
+        // In the order of the PS3 lines BrnGuiTracker.cpp:45..:57; ARTIST inlines it into GuiModule::Construct (0x82518850..0x825188C8).
+        mRoutePoints.Clear();              // +0x65050
+        miCurrentlyTrackedIndex = 0;       // +0x65060
+        muPlayersNewSection     = 0;       // +0x65064
+        miNumRouteInfoReceived  = 0;       // +0x51040
+        miTrackerCount          = 0;       // +0x4
+
+        mfRouteDistance         = 0.0f;    // +0x65068
+        mbTrackingActive        = false;   // +0x0
+        mbRouteDataPending      = false;   // +0x1
+        mbIsEntireRoute         = false;   // +0x2
+        mbHasRoute              = false;   // +0x3
+
+        mpGuiCache              = 0;       // +0x650EC
     }
 
 

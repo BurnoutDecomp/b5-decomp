@@ -180,9 +180,9 @@ namespace CgsGui {
         mpLanguageManager  = 0;
         mpFlaptFile        = 0;
         mpFlaptManager     = 0;
-        mpGuiCache         = 0;
-        mpSerialiser       = 0;
         mpGDMInput         = 0;
         mpGDMReceiverQueue = 0;
+        mpGuiCache         = 0;
+        mpSerialiser       = 0;
     }
 }

@@ -269,9 +269,11 @@ namespace BrnGui
         static const f32 KF_SHAKE_Y;
         static const f32 KF_CHUNK_GAIN_SHAKE_TIME;
         static const f32 KF_CHUNK_GAIN_SHAKE_AMPLITUDE;
+        static const f32 KF_CHUNK_GAIN_SHAKE_FREQ;
         static const f32 KF_BACKGROUND_TILE_WIDTH;
         static const f32 KF_BOOSTING_GLOW_INTENSITY;
         static const f32 KF_FIREBALL_FRAMERATE;
+        static const f32 KF_FIREBALL_FRAME_DIVIDER;
         static const f32 KF_FIRE_BODY_SPACING_PROP;
         static const f32 KF_TRANSISTION_CAM_STOP_TIME;
         static const f32 KF_BOOST_2X_THRESHOLD;

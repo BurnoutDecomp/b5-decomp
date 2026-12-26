@@ -217,7 +217,7 @@ void SetMaskRect(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer,
 void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>& lrCmd,
                  const renderengine::TextureState* lpMaskTextureState,
                  const Vector4& lv4Rect, const Vector4& lv4MaskUv);
-void SetMaskAspectCorrectionMatrix(class GuiCache* lpGuiCache);
+void SetMaskAspectCorrectionMatrix();   // 0x82518A78 passes nothing
 
 } // namespace BrnGui
 

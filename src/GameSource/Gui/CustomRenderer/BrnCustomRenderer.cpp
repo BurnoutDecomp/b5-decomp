@@ -765,7 +765,7 @@ void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexture
 // ARTIST 0x82450A38: the unit square onto the (-1,1,1,-1) rect (lanes stored at 0x82450A5C..0x82450A74 from 0x820037C8 = -1.0f,
 // 0x82001C98 = 1.0f), then the Im2d aspect matrix (0x830110F0, nine floats) copied into 0x82FB3220 and composed with it into
 // 0x82FB3010. The rows are read in order, hence the nine-element constructor.
-void SetMaskAspectCorrectionMatrix(GuiCache*)
+void SetMaskAspectCorrectionMatrix()
 {
     const Matrix33 lSpace = MapTransform::MakeCoordSpaceFromRect(Vector4(-1.0f, 1.0f, 1.0f, -1.0f));
     const rw::math::fpu::Matrix33Template<float>& a = CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix();

@@ -99,8 +99,8 @@ const Vector4 BoostBarRenderer::KV4_GLOW_COLOUR( 0.2f, 0.2f, 0.2f, 1.0f );
 const Vector4 BoostBarRenderer::KV4_FIREBALL_COLOUR( 1.0f, 1.0f, 1.0f, 1.0f );
 const Vector4 BoostBarRenderer::KV4_OVERLAY_COLOUR( 1.0f, 1.0f, 1.0f, 1.0f );
 // The plain float32_t constants are ARTIST's run 0x82054E8C..0x82054EFC, in DWARF's order (BrnBoostBarRenderer.cpp:39..:122): the values
-// are read from the image there. The shard rotation range is in units of pi. The run holds no word for KF_CHUNK_GAIN_SHAKE_FREQ (:64) or
-// KF_FIREBALL_FRAME_DIVIDER (:82).
+// are read from the image there. The shard rotation range is in units of pi. KF_CHUNK_GAIN_SHAKE_FREQ (:64) and
+// KF_FIREBALL_FRAME_DIVIDER (:82) stand in .data (0x82F25B50 / 0x82F25B54): their initialisers name another constant.
 const f32 BoostBarRenderer::KF_CHUNK_TRIGGER_AMOUNT            = 15.0f;         // 0x82054E8C
 const f32 BoostBarRenderer::KF_CHUNK_GAIN_TRANSITION_TIME      = 0.5f;          // 0x82054E90
 const f32 BoostBarRenderer::KF_CHUNK_LOSS_DELAY                = 0.25f;         // 0x82054E94
@@ -122,6 +122,7 @@ const f32 BoostBarRenderer::KF_SHAKE_X                         = 0.003f;        
 const f32 BoostBarRenderer::KF_SHAKE_Y                         = 0.005f;        // 0x82054ED4
 const f32 BoostBarRenderer::KF_CHUNK_GAIN_SHAKE_TIME           = 0.75f;         // 0x82054ED8
 const f32 BoostBarRenderer::KF_CHUNK_GAIN_SHAKE_AMPLITUDE      = 0.012f;        // 0x82054EDC
+const f32 BoostBarRenderer::KF_CHUNK_GAIN_SHAKE_FREQ           = 7.0f * rw::math::fpu::TWO_PI;   // 0x82F25B50 (.data)
 const f32 BoostBarRenderer::KF_BACKGROUND_TILE_WIDTH           = 0.05f;         // 0x82054EE0
 // The VecFloat constants below follow DWARF's header order (BrnBoostBarRenderer.h:288-343); ARTIST's
 // initialisers 0x82C515C0..0x82C51A78 run in the same order. A float32_t that DWARF lists between them
@@ -137,6 +138,7 @@ const VecFloat BoostBarRenderer::KF_GROW_FIREBALL_X_SIZE         = 0.12f;
 const VecFloat BoostBarRenderer::KF_GROW_FIREBALL_Y_SCALE        = 3.5f;
 const f32 BoostBarRenderer::KF_GROW_FIREBALL_X_OFFSET            = KF_GROW_FIREBALL_X_SIZE * 0.3f;
 const f32 BoostBarRenderer::KF_FIREBALL_FRAMERATE              = 60.0f;         // 0x82054EE8
+const f32 BoostBarRenderer::KF_FIREBALL_FRAME_DIVIDER          = 1.0f / KF_FIREBALL_FRAMERATE;   // 0x82F25B54 (.data)
 const VecFloat BoostBarRenderer::KF_BLACK_SMOKE_X_SIZE           = 0.12f;
 const VecFloat BoostBarRenderer::KF_BLACK_SMOKE_Y_SCALE          = 2.8f;
 const VecFloat BoostBarRenderer::KF_BLACK_SMOKE_Y_OFFSET         = -0.0099999998f;
@@ -997,50 +999,6 @@ void BoostBarRenderer::DetermineBoostBarMultiplier()
 // publish the shared aspect-corrected transform (83011090), and submit as a
 // 4-vertex strip (primitive 6). The corners stay in 0..1 screen proportions.
 // ---------------------------------------------------------------------------------------------
-namespace
-{
-    // Clamp a colour lane to [0,1] and scale to a byte (the console's vmaxfp/vminfp + the
-    // 255-splat multiply at &unk_8305A950).
-    u8 BoostColourLaneToByte(f32 lfLane)
-    {
-        if (lfLane < 0.0f) lfLane = 0.0f;
-        if (lfLane > 1.0f) lfLane = 1.0f;
-        return static_cast<u8>(lfLane * 255.0f);
-    }
-
-    // The packed RGBA vertex-colour word from the clamped 0..1 lanes (shared by the quad and
-    // billboard writers below).
-    u32 PackBoostColour(const rw::math::vpu::Vector4& lrv4Colour)
-    {
-        return (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetW().GetFloat())) << 24) |
-               (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetZ().GetFloat())) << 16) |
-               (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetY().GetFloat())) << 8)  |
-               (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetX().GetFloat())));
-    }
-
-    // Resolve the set's slot-0 2D command buffer (the console's **(this+1468); the same double
-    // deref RenderQuad below spells inline).
-    CgsGraphics::Im2dRenderBuffer*
-    ResolveBoostBarBuffer(CgsGui::ImRendererSet* lpImRenderers)
-    {
-        if (lpImRenderers == 0)
-            return 0;
-        CgsGui::AptIm2dRenderBuffer* lpAptBuffer =
-            *reinterpret_cast<CgsGui::AptIm2dRenderBuffer* const*>(lpImRenderers);
-        return (lpAptBuffer != 0) ? lpAptBuffer : 0;
-    }
-
-    // Pack a 0..1 colour into BillboardInfo::mcDiffuse: an rw::RGBA word (alpha on top, red in the low byte).
-    // CgsGui::BillboardRenderer::Render (0x828577E0) converts it to the vertex's RGBA8.
-    u32 PackBillboardDiffuse(const rw::math::vpu::Vector4& lrv4Colour)
-    {
-        return (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetW().GetFloat())) << 24) |
-               (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetZ().GetFloat())) << 16) |
-               (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetY().GetFloat())) << 8)  |
-               (static_cast<u32>(BoostColourLaneToByte(lrv4Colour.GetX().GetFloat())));
-    }
-}
-
 // DWARF BrnBoostBarRenderer.cpp:1611 locals: `Im2dVertex[4] lVertexList`. The call list opens with ParticleSystem2d::GetRGBA
 // (a header member, inlined: clamp, x255, truncate) and RGBA8::RGBA8 over the packed word, then eight Vector2Template::Set
 // calls (a position and a UV pair per corner) and the 2D buffer's SetState x2 / SetTransform / Render. ARTIST 0x8245AE30 reads
@@ -1533,12 +1491,14 @@ void BoostBarRenderer::CalculateShardVertices()
     f32 lfShardWidth  = (lv4OriginalChunkRect[2] - lv4OriginalChunkRect[0]) * KF_SHARED_WIDTH_PROP;   // cpp:1994
     f32 lfShardHeight = (lv4OriginalChunkRect[3] - lv4OriginalChunkRect[1]) * KF_SHARED_HEIGHT_PROP;      // cpp:1995
 
-    for (s32 liCurrentCol = 0; liCurrentCol < KI_CHUNK_LOSS_NUM_OF_SHARD_COLUMNS + 1; ++liCurrentCol)
+    s32 liCurrentRow;   // cpp:2003
+    s32 liCurrentCol;   // cpp:2004
+    for (liCurrentCol = 0; liCurrentCol < KI_CHUNK_LOSS_NUM_OF_SHARD_COLUMNS + 1; ++liCurrentCol)
     {
         f32 lfCurrentX = lv4OriginalChunkRect[0] + liCurrentCol * lfShardWidth;
         f32 lfCurrentU = liCurrentCol * KF_SHARED_WIDTH_PROP * ((lv4OriginalChunkRect[2] - lv4OriginalChunkRect[0]) / KF_BACKGROUND_TILE_WIDTH);
 
-        for (s32 liCurrentRow = 0; liCurrentRow < KI_CHUNK_LOSS_NUM_OF_SHARD_ROWS + 1; ++liCurrentRow)
+        for (liCurrentRow = 0; liCurrentRow < KI_CHUNK_LOSS_NUM_OF_SHARD_ROWS + 1; ++liCurrentRow)
         {
             f32 lfCurrentY = lv4OriginalChunkRect[1] + liCurrentRow * lfShardHeight;
             f32 lfCurrentV = liCurrentRow * KF_SHARED_HEIGHT_PROP;
@@ -1929,21 +1889,13 @@ void BoostBarRenderer::SetBackground(Im2dCommandBuffer* lpIm2dRenderBuffer, Vect
     lpIm2dRenderBuffer->PopMask();
 }
 
-// ---------------------------------------------------------------------------------------------
-// RenderComponent -- faithful port of X360 @0x82466638 (PS3 0x433C34, the shape/naming source;
-// both builds inline nearly every callee, so the body below re-expresses the SAME sequence
-// through the named methods). The per-frame draw orchestrator:
-//   resource assert -> perfmon start -> buffer begin + cull-none rasterizer + the shared screen
-//   transform -> the shaken bar rect -> the visibility fade gate -> background (SetBackground)
-//   -> the chunk-gain flying bar -> the chunk-loss shatter -> program 3 + the gradient colour
-//   pair -> the eased boost fill's fire (with the chained-boost transition / danger-inactive
-//   dimming) -> the boosting flame billboard -> the grow fireball (slam gain) -> the earn-flame
-//   flicker quad -> the multiplier flame window -> program 0 -> the danger end glow -> the
-//   background end cap -> (debug screen) -> standard blend + end.
-// ---------------------------------------------------------------------------------------------
+// BrnGui::BoostBarRenderer::RenderComponent, ARTIST 0x82466638 (PS3 cpp:944): the whole bar, one frame. The background, the chunk of
+// capacity that flies in or shatters, the fire up to the current boost with its flame, fireball and earn flame, the multiplier window
+// and the two end pieces, all through the 2D command buffer.
 void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
 {
-    // :961 -- every texture state must exist before the first draw.
+    using namespace rw::math::vpu;
+
     CGS_ASSERT_STREAM_AT(mpWhiteTextureState != 0 && mpMaskTextureState != 0 &&
                mpBackgroundTextureState != 0 && mpBackgroundEndCapTextureState != 0 &&
                mpFireBodyTextureState != 0 && mpFireOverTextureState != 0 &&
@@ -1954,417 +1906,374 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
                "BoostBarRenderer: RenderComponent() called when resources not loaded", CGS_ARTIST_FILE, 961);
 
     if (miBoostBarPM >= 0)
-        CgsDev::PerfMonCpu::StartMonitor(miBoostBarPM);
-
-    CGS_ASSERT_AT(lpImRenderers != 0, "lpImRenderers", CGS_ARTIST_FILE, 972);                          // :967
-    mpImRenderers = lpImRenderers;
-    Im2dCommandBuffer* lpRenderBuffer = ResolveBoostBarBuffer(mpImRenderers);
-    CGS_ASSERT_AT(lpRenderBuffer != 0, "NULL != lpIm2dRenderBuffer", CGS_ARTIST_FILE, 972);            // :972
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 975);                                // :975
-    if (lpRenderBuffer == 0 || mpGuiCache == 0)
     {
-        if (miBoostBarPM >= 0)
-            CgsDev::PerfMonCpu::StopMonitor(miBoostBarPM);
-        return;
+        CgsDev::PerfMonCpu::StartMonitor(miBoostBarPM);
     }
 
-    const f32 lfTimeNow = mpGuiCache->GetTime();   // carries the :250 -FLT_MAX assert
+    CGS_ASSERT_AT(lpImRenderers != 0, "lpImRenderers", CGS_ARTIST_FILE, 967);
+    mpImRenderers = lpImRenderers;
 
-    // The X360-only first-frame seed (absent from the PS3 build): an unset last-time backfills
-    // one frame behind before the latch.
+    CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = mpImRenderers->mpIm2dRenderBuffer;   // cpp:970
+    CGS_ASSERT_AT(lpIm2dRenderBuffer != 0, "NULL != lpIm2dRenderBuffer", CGS_ARTIST_FILE, 972);
+    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 975);
+
+    f32 lfTimeNow = mpGuiCache->GetTime();   // cpp:976
+
+    // ARTIST only (0x82466848): the first frame starts one time step back.
     if (mfLastTime == -FLT_MAX)
+    {
         mfLastTime = lfTimeNow - mpGuiCache->GetTimeStep();
+    }
+    f32 lfElapsedTime = lfTimeNow - mfLastTime;   // cpp:981, not read
     mfLastTime = lfTimeNow;
 
-    lpRenderBuffer->BeginRendering();
-    lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
-    // The shared 2D screen transform the console stamps once for the whole bar stream
-    // (Im2dTransform::mgAspectCorrected == the &unk_83011090 block; the PC fold is the
-    // proportion -> logical-pixel scale).
-    lpRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected());
+    lpIm2dRenderBuffer->BeginRendering();
+    lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+    lpIm2dRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected());
 
-    // ---- the shaken bar rect ------------------------------------------------------------
-    Vector4 lv4Rect = KV4_BOOSTBAR_RECT;
+    ::Vector4 lv4BoostBarRect = KV4_BOOSTBAR_RECT;   // cpp:996
 
-    // (a) boosting jitter: +-half the shake extents on both corners.
+    // The whole bar trembles while the player boosts.
     if (mGuiEventBoostInfo.mbIsBoosting)
     {
-        const f32 lfShakeX = mRandom.RandomFloat(KF_SHAKE_X * -0.5f, KF_SHAKE_X * 0.5f);
-        const f32 lfShakeY = mRandom.RandomFloat(KF_SHAKE_Y * -0.5f, KF_SHAKE_Y * 0.5f);
-        lv4Rect.GetX() += lfShakeX;  lv4Rect.GetZ() += lfShakeX;
-        lv4Rect.GetY() += lfShakeY;  lv4Rect.GetW() += lfShakeY;
+        f32 lfShakeX = mRandom.RandomFloat(-0.5f * KF_SHAKE_X, 0.5f * KF_SHAKE_X);   // cpp:1002
+        f32 lfShakeY = mRandom.RandomFloat(-0.5f * KF_SHAKE_Y, 0.5f * KF_SHAKE_Y);   // cpp:1003
+        lv4BoostBarRect += ::Vector4(lfShakeX, lfShakeY, lfShakeX, lfShakeY);
     }
 
-    // (b) the chunk-gain impact: a damped 7 Hz X sine for 0.75s after the gain bar lands.
-    const f32 lfChunkGainShakeElapsed = lfTimeNow - mfChunkGainShakeStartTime;
-    if (lfChunkGainShakeElapsed < 0.75f)
+    // A gained chunk makes it swing when it lands.
+    f32 lfChunkGainShakeElapsedTime = lfTimeNow - mfChunkGainShakeStartTime;   // cpp:1011
+    if (lfChunkGainShakeElapsedTime < KF_CHUNK_GAIN_SHAKE_TIME)
     {
-        const f32 lfSine = static_cast<f32>(std::sin(
-            static_cast<double>(lfChunkGainShakeElapsed * 43.9823f)));   // 2*pi*7
-        const f32 lfShift = (1.0f - lfChunkGainShakeElapsed / 0.75f) * -0.012f * lfSine;
-        lv4Rect.GetX() += lfShift;  lv4Rect.GetZ() += lfShift;
+        f32 lfDamping = 1.0f - lfChunkGainShakeElapsedTime / KF_CHUNK_GAIN_SHAKE_TIME;   // cpp:1018
+        f32 lfShakeX  = lfDamping * static_cast<f32>(Sin(lfChunkGainShakeElapsedTime * KF_CHUNK_GAIN_SHAKE_FREQ)) * -KF_CHUNK_GAIN_SHAKE_AMPLITUDE;   // cpp:1019
+        lv4BoostBarRect += ::Vector4(lfShakeX, 0.0f, lfShakeX, 0.0f);
     }
 
-    // (c) the chunk-loss pre-shake: ramps in over the 0.25s before the shards tear off.
+    // Before a chunk breaks off the bar shakes harder and harder.
     if (lfTimeNow < mfChunkLossStartTime)
     {
-        f32 lfRamp = (mfChunkLossStartTime - lfTimeNow) * 4.0f;
-        if (lfRamp > 1.0f) lfRamp = 1.0f;
-        lfRamp = 1.0f - lfRamp;
-        const f32 lfShakeX = mRandom.RandomFloat(lfRamp * -KF_SHAKE_X, lfRamp * KF_SHAKE_X);
-        const f32 lfShakeY = mRandom.RandomFloat(lfRamp * -KF_SHAKE_Y, lfRamp * KF_SHAKE_Y);
-        lv4Rect.GetX() += lfShakeX;  lv4Rect.GetZ() += lfShakeX;
-        lv4Rect.GetY() += lfShakeY;  lv4Rect.GetW() += lfShakeY;
+        f32 lfDamping = 1.0f - Min<f32>(1.0f, (mfChunkLossStartTime - lfTimeNow) / KF_CHUNK_LOSS_DELAY);   // cpp:1028
+        f32 lfShakeX  = mRandom.RandomFloat(lfDamping * -KF_SHAKE_X, lfDamping * KF_SHAKE_X);              // cpp:1031
+        f32 lfShakeY  = mRandom.RandomFloat(lfDamping * -KF_SHAKE_Y, lfDamping * KF_SHAKE_Y);              // cpp:1032
+        lv4BoostBarRect += ::Vector4(lfShakeX, lfShakeY, lfShakeX, lfShakeY);
     }
 
-    // ---- the visibility fade gate -------------------------------------------------------
+    f32 lfBaseAlpha = 1.0f;   // cpp:1042
+
     if (mVisibilityInterpolator.IsFinished(lfTimeNow))
     {
         if (meVisibilityFadeState == E_VISIBILITY_FADING_IN)
+        {
             meVisibilityFadeState = E_VISIBILITY_FULL;
+        }
         else if (meVisibilityFadeState == E_VISIBILITY_FADING_OUT)
+        {
             meVisibilityFadeState = E_VISIBILITY_NONE;
+        }
         mVisibilityInterpolator.Invalidate();
     }
 
-    f32  lfBaseAlpha  = 1.0f;
-    bool lbRenderBody = true;
     switch (meVisibilityFadeState)
     {
-    case E_VISIBILITY_NONE:
-        CGS_ASSERT_STREAM_AT(!mGuiEventBoostInfo.mbAllowedToBoost,
-    "Visibility is none but we are allowed to boost", CGS_ARTIST_FILE, 1073);
-        lbRenderBody = false;
-        break;
-
     case E_VISIBILITY_FADING_OUT:
     case E_VISIBILITY_FADING_IN:
-        CGS_ASSERT_STREAM_AT((meVisibilityFadeState == E_VISIBILITY_FADING_IN && mGuiEventBoostInfo.mbAllowedToBoost) || (meVisibilityFadeState == E_VISIBILITY_FADING_OUT && !mGuiEventBoostInfo.mbAllowedToBoost),
-    "Visibility is fading in the wrong direction for what we expect", CGS_ARTIST_FILE, 1065);
+        CGS_ASSERT_STREAM_AT((meVisibilityFadeState == E_VISIBILITY_FADING_IN && mGuiEventBoostInfo.mbAllowedToBoost) ||
+                             (meVisibilityFadeState == E_VISIBILITY_FADING_OUT && !mGuiEventBoostInfo.mbAllowedToBoost),
+                             "Visibility is fading in the wrong direction for what we expect", CGS_ARTIST_FILE, 1065);
         lfBaseAlpha = mVisibilityInterpolator.GetCurrentValue(lfTimeNow);
-        if (!(lfBaseAlpha > 0.0f))
-            lbRenderBody = false;
+        break;
+
+    case E_VISIBILITY_NONE:
+        CGS_ASSERT_STREAM_AT(!mGuiEventBoostInfo.mbAllowedToBoost,
+                             "Visibility is none but we are allowed to boost", CGS_ARTIST_FILE, 1073);
+        lfBaseAlpha = 0.0f;
         break;
 
     case E_VISIBILITY_FULL:
-        CGS_ASSERT_AT(mGuiEventBoostInfo.mbAllowedToBoost,
-            "Visibility is full but we are not allowed to boost", CGS_ARTIST_FILE, 1080);
+        CGS_ASSERT_STREAM_AT(mGuiEventBoostInfo.mbAllowedToBoost,
+                             "Visibility is full but we are not allowed to boost", CGS_ARTIST_FILE, 1080);
         break;
 
     default:
-        {
-            CGS_FAIL_STREAM_AT("Unexpected visibility state in boost bar render cpt ( " << static_cast<s32>(meVisibilityFadeState) << " ) \n", CGS_ARTIST_FILE, 1087);
-        }
+        CGS_FAIL_STREAM_AT("Unexpected visibility state in boost bar render cpt ( " << static_cast<s32>(meVisibilityFadeState) << " ) \n", CGS_ARTIST_FILE, 1087);
         break;
     }
 
-    if (lbRenderBody)
+    if (lfBaseAlpha > 0.0f)
     {
-        // ---- base colour (the aggression bar runs at 0.75 alpha) ------------------------
-        Vector4 lv4Colour( 1.0f, 1.0f, 1.0f, lfBaseAlpha );
+        ::Vector4 lv4AlphaWhite = GetVector4_One();   // cpp:1098
+        lv4AlphaWhite.SetW(lfBaseAlpha);
         if (meBoostBarStatus == E_STATUS_AGGRESSION_BOOST)
-            lv4Colour.GetW() *= KF_AGRESSION_BOOST_TRANSPARENCY;
+        {
+            lv4AlphaWhite.SetW(lv4AlphaWhite.GetW() * KF_AGRESSION_BOOST_TRANSPARENCY);
+        }
 
-        // ---- background ------------------------------------------------------------------
-        // While a chunk gain is flying in, the background holds the PRE-GAIN max.
-        const f32 lfMaxBoost = mChunkGainInterpolator.IsActive(lfTimeNow)
-                             ? mfChunkGainPreviousMaxBoost
-                             : mGuiEventBoostInfo.mfMaxBoost;
-        const f32 lfBarWidth = lv4Rect.GetZ().GetFloat() - lv4Rect.GetX().GetFloat();
+        // The background keeps its old width until the gained chunk has arrived.
+        ::Vector4 lv4BackgroundRect = lv4BoostBarRect;   // cpp:1109
+        f32 lfMaxBoost = mChunkGainInterpolator.IsActive(lfTimeNow) ? mfChunkGainPreviousMaxBoost : mGuiEventBoostInfo.mfMaxBoost;   // cpp:1111
+        f32 lfBackgroundWidth = (lv4BoostBarRect.GetZ() - lv4BoostBarRect.GetX()) * lfMaxBoost / 100.0f;                             // cpp:1114
+        lv4BackgroundRect.SetZ(lv4BackgroundRect.GetX() + lfBackgroundWidth);
+        SetBackground(lpIm2dRenderBuffer, lv4BackgroundRect, lfBaseAlpha, lfTimeNow);
 
-        Vector4 lv4BackgroundRect = lv4Rect;
-        lv4BackgroundRect.SetZ(lv4Rect.GetX().GetFloat() + 0.0099999998f * lfBarWidth * lfMaxBoost);
-        SetBackground(lpRenderBuffer, lv4BackgroundRect, lfBaseAlpha, lfTimeNow);
+        f32 lfBoostBarHeight  = lv4BoostBarRect.GetW() - lv4BoostBarRect.GetY();             // cpp:1120
+        f32 lfBoostBarYcentre = (lv4BoostBarRect.GetW() + lv4BoostBarRect.GetY()) * 0.5f;    // cpp:1121
 
-        const f32 lfBarHeight  = lv4Rect.GetW().GetFloat() - lv4Rect.GetY().GetFloat();
-        const f32 lfBarCentreY = (lv4Rect.GetW().GetFloat() + lv4Rect.GetY().GetFloat()) * 0.5f;
-
-        // ---- the chunk-gain flying bar ---------------------------------------------------
+        // The gained chunk flies in from the right edge of the screen.
         if (mChunkGainInterpolator.IsActive(lfTimeNow))
         {
-            const f32 lfChunkWidth = 0.0099999998f * lfBarWidth * mfChunkGainPreviousMaxBoost;
-            const f32 lfChunkX     = 1.0f + (lv4BackgroundRect.GetZ().GetFloat() - 1.0f) *
-                                     mChunkGainInterpolator.GetCurrentValue(lfTimeNow);
-            const Vector4 lv4ChunkRect(
-                lfChunkX, lv4Rect.GetY().GetFloat(),
-                lfChunkX + lfChunkWidth, lv4Rect.GetW().GetFloat());
-            RenderBillboardBar(lv4ChunkRect, KF_BACKGROUND_TILE_WIDTH, lv4Colour,
-                               &mBillboardRenderer[0], lfTimeNow);
+            f32 lfChunkWidth = (lv4BoostBarRect.GetZ() - lv4BoostBarRect.GetX()) * mfChunkGainPreviousMaxBoost * 0.01f;               // cpp:1129, 0x82002138
+            f32 lfChunkXpos  = Lerp(1.0f, lv4BackgroundRect.GetZ(), mChunkGainInterpolator.GetCurrentValue(lfTimeNow));              // cpp:1130
+            ::Vector4 lv4ChunkRect(lfChunkXpos, static_cast<f32>(lv4BackgroundRect.GetY()),                                           // cpp:1132
+                                   lfChunkXpos + lfChunkWidth, static_cast<f32>(lv4BackgroundRect.GetW()));
+            RenderBillboardBar(lv4ChunkRect, KF_BACKGROUND_TILE_WIDTH, lv4AlphaWhite, &mBillboardRenderer[0], lfTimeNow);
         }
+
         if (mChunkGainInterpolator.IsFinished(lfTimeNow))
         {
             mfChunkGainShakeStartTime = lfTimeNow;
             mChunkGainInterpolator.Invalidate();
         }
 
-        // ---- the chunk-loss shatter ------------------------------------------------------
-        if (lfTimeNow < mfChunkLossEndTime)
+        // The lost chunk falls apart.
+        if (mfChunkLossEndTime > lfTimeNow)
         {
-            const rw::math::fpu::Vector4Template<f32> lv4ShatterRect(
-                lv4BackgroundRect.GetZ().GetFloat(),
-                lv4Rect.GetY().GetFloat(),
-                lv4BackgroundRect.GetZ().GetFloat() + 0.0099999998f * lfBarWidth *
-                    (mfChunkLossPreviousMaxBoost - mGuiEventBoostInfo.mfMaxBoost),
-                lv4Rect.GetW().GetFloat());
-            RenderShatteredBar(lv4ShatterRect, lfTimeNow, lv4Colour);
+            ::Vector4 lv4BrokenBarShardsClipRect;   // cpp:1152, not read
+            f32 lfChunkWidth = (lv4BoostBarRect.GetZ() - lv4BoostBarRect.GetX()) * (mfChunkLossPreviousMaxBoost - mGuiEventBoostInfo.mfMaxBoost) / 100.0f;   // cpp:1155
+            rw::math::fpu::Vector4Template<f32> lv4OriginalChunkRect(lv4BackgroundRect.GetZ(), lv4BackgroundRect.GetY(),                                         // cpp:1156
+                                                                     lv4BackgroundRect.GetZ() + lfChunkWidth, lv4BackgroundRect.GetW());
+            RenderShatteredBar(lv4OriginalChunkRect, lfTimeNow, lv4AlphaWhite);
         }
 
-        // ---- program 3 + the gradient colour pair ----------------------------------------
-        lpRenderBuffer->SetProgram(3);
+        lpIm2dRenderBuffer->SetProgram(3);
+        lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], mav3BoostInnerColours[meCurrentBoostType]);
+
         {
-            const s32 liType = static_cast<s32>(meCurrentBoostType);
-            const rw::math::vpu::Vector4 lv4Outer(
-                mav3BoostOuterColours[liType].GetX().GetFloat(), mav3BoostOuterColours[liType].GetY().GetFloat(),
-                mav3BoostOuterColours[liType].GetZ().GetFloat(), 0.0f);
-            const rw::math::vpu::Vector4 lv4Inner(
-                mav3BoostInnerColours[liType].GetX().GetFloat(), mav3BoostInnerColours[liType].GetY().GetFloat(),
-                mav3BoostInnerColours[liType].GetZ().GetFloat(), 0.0f);
-            lpRenderBuffer->PushBoostBarColours(lv4Outer, lv4Inner);
-        }
+            CgsGui::BillboardInfo lBillboard;   // cpp:1171
 
-        // ---- the eased boost fill --------------------------------------------------------
-        const f32 lfBoostProp = mBoostAmountInterpolator.GetCurrentValue(lfTimeNow);
-        Vector4 lv4BoostRect = lv4Rect;
-        lv4BoostRect.SetZ(lv4Rect.GetX().GetFloat() + 0.0099999998f * lfBarWidth * lfBoostProp);
+            // The fire reaches as far as the current boost.
+            ::Vector4 lv4FireRect = lv4BoostBarRect;   // cpp:1174
+            f32 lfFireWidth = (lv4BoostBarRect.GetZ() - lv4BoostBarRect.GetX()) * mBoostAmountInterpolator.GetCurrentValue(lfTimeNow) / 100.0f;   // cpp:1177
+            lv4FireRect.SetZ(lv4FireRect.GetX() + lfFireWidth);
 
-        // The boost-flame ramp: +6/s while boosting, -1/s otherwise, clamped 0..1
-        // (the console's Update / set-rate / Update triplet == SetDelta + read).
-        mBoostFlameInterpolator.SetDelta(mGuiEventBoostInfo.mbIsBoosting ? 6.0f : -1.0f,
-                                         lfTimeNow);
-        mfIsBoostingProp = mBoostFlameInterpolator.GetCurrentValue(lfTimeNow);
-
-        const f32 lfFlameSizeX = KF_BOOSTING_FLAME_X_SCALE;
-        const f32 lfFlameSizeY = KF_BOOSTING_FLAME_Y_SCALE * lfBarHeight +
-                                 KF_BOOSTING_FLAME_Y_OFFSET;
-
-        // ---- the boosting flame billboard ------------------------------------------------
-        if (mfIsBoostingProp > 0.0f)
-        {
-            maBillboards.Clear();
-
-            f32 lfFlameAlpha = mfIsBoostingProp * 2.0f - 0.5f;
-            if (lfFlameAlpha < 0.0f) lfFlameAlpha = 0.0f;
-            if (lfFlameAlpha > 1.0f) lfFlameAlpha = 1.0f;
-
-            CgsGui::BillboardInfo lInfo;
-            lInfo.mv2Pos.mV.v[2] = lInfo.mv2Pos.mV.v[3] = 0.0f;
-            lInfo.mv2Size.mV.v[2] = lInfo.mv2Size.mV.v[3] = 0.0f;
-            lInfo.mv2Pos.mV.v[0]     = lv4BoostRect.GetZ().GetFloat() - KF_BOOSTING_FLAME_X_SCALE +
-                               0.5f * mfIsBoostingProp * KF_BOOSTING_FLAME_X_SCALE +
-                               KF_BOOSTING_FLAME_X_OFFSET;
-            lInfo.mv2Pos.mV.v[1]     = lfBarCentreY + KF_BOOSTING_FLAME_Y_OFFSET;
-            lInfo.mfRotation = 0.0f;
-            lInfo.mv2Size.mV.v[0]    = mfIsBoostingProp * lfFlameSizeX;
-            lInfo.mv2Size.mV.v[1]    = mfIsBoostingProp * lfFlameSizeY;
-            Vector4 lv4FlameColour = lv4Colour;
-            lv4FlameColour.GetW() *= lfFlameAlpha;
-            lInfo.mcDiffuse.m_rgba      = PackBillboardDiffuse(lv4FlameColour);
-            lInfo.miTextureFrame = static_cast<s32>(lfTimeNow * 30.0f);
-            maBillboards.Append(lInfo);
-
-            CGS_ASSERT_AT(mpWhiteTextureState != 0, "mpWhiteTextureState", CGS_ARTIST_FILE, 1220);   // :1220
-            const Vector4 lv4FlameMaskRect( lv4BoostRect.GetX().GetFloat(), 0.0f, 1.0f, 1.0f );
-            const Vector4 lv4FullUVs( 0.0f, 0.0f, 1.0f, 1.0f );
-            BrnGui::SetMaskRect(lpRenderBuffer, mpWhiteTextureState,
-                                lv4FlameMaskRect, lv4FullUVs);
-            mBillboardRenderer[4].Render(lpRenderBuffer, &maBillboards.GetItem(0u),
-                                         static_cast<s32>(maBillboards.GetLength()));
-            lpRenderBuffer->PopMask();
-        }
-
-        // ---- the fire (chained-boost transition / danger-inactive dimming) ---------------
-        const Vector4 lv4FullUVs( 0.0f, 0.0f, 1.0f, 1.0f );
-        if (mChainedBoostInterpolator.IsValid())
-        {
-            if (mChainedBoostInterpolator.IsActive(lfTimeNow))
+            if (mGuiEventBoostInfo.mbIsBoosting)
             {
-                // The chained-boost earn transition: dimmed red fire + glow under the
-                // chained-inactive tiling mask, then the real fire sweeping in behind the
-                // travelling mask edge.
-                const f32 lfChained = mChainedBoostInterpolator.GetCurrentValue(lfTimeNow);
-                const f32 lfChainX  = lv4BoostRect.GetX().GetFloat() +
-                                      (lv4BoostRect.GetZ().GetFloat() - lv4BoostRect.GetX().GetFloat()) * lfChained;
-
-                SetChainedInactiveMask(lpRenderBuffer, lv4BackgroundRect);
-                Vector4 lv4FireColour( 1.0f, lv4Colour.GetY().GetFloat() * 0.4f, lv4Colour.GetZ().GetFloat() * 0.4f, 1.0f );
-                RenderFire(lv4BoostRect, lv4FireColour, lfTimeNow);
-                Vector4 lv4GlowColour = KV4_GLOW_COLOUR;
-                lv4GlowColour.SetW(lfBaseAlpha);
-                RenderQuad(lv4BoostRect, lv4GlowColour, mpGlowTextureState,
-                           CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive, lv4FullUVs);
-                lpRenderBuffer->PopMask();
-
-                // The function-local static the console keeps at RenderComponent::
-                // sfTransitionMaskXoffset -- a plain zero-initialised POD nothing writes.
-                static const f32 sfTransitionMaskXoffset = 0.0f;
-                const f32 lfMaskX = lfChainX + sfTransitionMaskXoffset;
-                const Vector4 lv4TransitionMaskRect(
-                    (lfMaskX - KF_FIRE_MASK_WIDTH).GetFloat(), 0.0f, lfMaskX, 1.0f);
-                BrnGui::SetMaskRect(lpRenderBuffer, mpMaskTextureState,
-                                    lv4TransitionMaskRect, lv4FullUVs);
-                RenderFire(lv4BoostRect, lv4Colour, lfTimeNow);
-                lpRenderBuffer->PopMask();
+                mBoostFlameInterpolator.SetDelta(6.0f, lfTimeNow);
             }
             else
             {
-                RenderFire(lv4BoostRect, lv4Colour, lfTimeNow);
+                mBoostFlameInterpolator.SetDelta(-1.0f, lfTimeNow);
             }
-        }
-        else
-        {
-            const bool lbDangerInactive = (meBoostBarStatus == E_STATUS_DANGER_BOOST_INACTIVE);
-            if (lbDangerInactive)
-            {
-                SetChainedInactiveMask(lpRenderBuffer, lv4BackgroundRect);
-                // Dim IN PLACE -- the later fireball/multiplier draws see the dimmed colour,
-                // exactly as the console's register reuse does.
-                lv4Colour.GetY() *= 0.4f;
-                lv4Colour.GetZ() *= 0.4f;
-                lv4Colour.SetX(1.0f);
-                lv4Colour.SetW(1.0f);
-            }
-            RenderFire(lv4BoostRect, lv4Colour, lfTimeNow);
-            if (lbDangerInactive)
-                lpRenderBuffer->PopMask();
+            mfIsBoostingProp = mBoostFlameInterpolator.GetCurrentValue(lfTimeNow);
 
+            // The flame at the end of the fire, growing with the time spent boosting.
+            ::Vector2 smv2BoostingFlameSize(KF_BOOSTING_FLAME_X_SCALE, ::VecFloat(lfBoostBarHeight) * KF_BOOSTING_FLAME_Y_SCALE + KF_BOOSTING_FLAME_Y_OFFSET);   // cpp:1196
             if (mfIsBoostingProp > 0.0f)
             {
-                const f32 lfGlow = KF_BOOSTING_GLOW_INTENSITY * mfIsBoostingProp;
-                const Vector4 lv4GlowColour( lfGlow, lfGlow, lfGlow, lfBaseAlpha );
-                RenderQuad(lv4BoostRect, lv4GlowColour, mpGlowTextureState,
-                           CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive, lv4FullUVs);
+                maBillboards.Clear();
+
+                ::Vector2 lv2BoostingFlameSize(smv2BoostingFlameSize.GetX() * mfIsBoostingProp, smv2BoostingFlameSize.GetY() * mfIsBoostingProp);   // cpp:1204
+                ::Vector4 lv4BoostingFireColour = lv4AlphaWhite;                                                                                     // cpp:1206
+                lv4BoostingFireColour[3] *= rw::math::fpu::Clamp<f32>(mfIsBoostingProp * 2.0f - 0.5f, 0.0f, 1.0f);
+
+                lBillboard.Construct();
+                lBillboard.mv2Pos         = ::Vector2(lv4FireRect.GetZ() - smv2BoostingFlameSize.GetX() + lv2BoostingFlameSize.GetX() * GetVecFloat_Half() + KF_BOOSTING_FLAME_X_OFFSET,
+                                                      lfBoostBarYcentre + KF_BOOSTING_FLAME_Y_OFFSET);
+                lBillboard.mv2Size        = lv2BoostingFlameSize;
+                lBillboard.miTextureFrame = static_cast<s32>(lfTimeNow * 30.0f);   // 0x82004F5C
+                lBillboard.mfRotation     = 0.0f;
+                lBillboard.mcDiffuse      = CgsGui::ParticleSystem2d::GetRGBA(lv4BoostingFireColour);
+                maBillboards.Append(lBillboard);
+
+                ::Vector4 lv4BoostingFlameClipRect(lv4FireRect.GetX(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One());   // cpp:1218
+                CGS_ASSERT_AT(mpWhiteTextureState != 0, "mpWhiteTextureState", CGS_ARTIST_FILE, 1220);
+                BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpWhiteTextureState, lv4BoostingFlameClipRect,
+                                    ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+                mBillboardRenderer[4].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
+                lpIm2dRenderBuffer->PopMask();
             }
-        }
 
-        // ---- the grow fireball (slam gain) -----------------------------------------------
-        const f32 lfSlamGainElapsed = lfTimeNow - mfSlamGainStartTime;
-        if (lfSlamGainElapsed <
-            static_cast<f32>(mBillboardRenderer[5].GetNumFrames()) * (1.0f / 60.0f))
-        {
-            maBillboards.Clear();
-
-            const f32 lfTargetX = lv4BoostRect.GetZ().GetFloat() - 0.5f * KF_GROW_FIREBALL_X_SIZE +
-                                  KF_GROW_FIREBALL_X_OFFSET;
-            const f32 lfX = lv4BoostRect.GetX().GetFloat() + (lfTargetX - lv4BoostRect.GetX().GetFloat()) *
-                            mBoostGainInterpolator.GetCurrentValue(lfTimeNow);
-
-            CgsGui::BillboardInfo lInfo;
-            lInfo.mv2Pos.mV.v[2] = lInfo.mv2Pos.mV.v[3] = 0.0f;
-            lInfo.mv2Size.mV.v[2] = lInfo.mv2Size.mV.v[3] = 0.0f;
-            lInfo.mv2Pos.mV.v[0]         = lfX;
-            lInfo.mv2Pos.mV.v[1]         = lfBarCentreY;
-            lInfo.mfRotation     = 0.0f;
-            lInfo.mv2Size.mV.v[0]        = KF_GROW_FIREBALL_X_SIZE;
-            lInfo.mv2Size.mV.v[1]        = KF_GROW_FIREBALL_Y_SCALE * lfBarHeight;
-            lInfo.mcDiffuse.m_rgba      = PackBillboardDiffuse(lv4Colour);
-            lInfo.miTextureFrame = static_cast<s32>(lfSlamGainElapsed * 60.0f);
-            maBillboards.Append(lInfo);
-
-            const Vector4 lv4FireballMaskRect( lv4Rect.GetX().GetFloat(), 0.0f, 1.0f, 1.0f );
-            BrnGui::SetMaskRect(lpRenderBuffer, mpWhiteTextureState,
-                                lv4FireballMaskRect, lv4FullUVs);
-            mBillboardRenderer[5].Render(lpRenderBuffer, &maBillboards.GetItem(0u),
-                                         static_cast<s32>(maBillboards.GetLength()));
-            lpRenderBuffer->PopMask();
-        }
-
-        // ---- the earn-flame flicker quad -------------------------------------------------
-        {
-            f32 lfElapsed = lfTimeNow - mfIsEarningBoostStartTime;
-            if (lfElapsed > 0.5f)
-                lfElapsed = 1.0f - lfElapsed;
-            f32 lfEarnFlameProp = lfElapsed * 4.0f;
-            if (lfEarnFlameProp < 0.0f) lfEarnFlameProp = 0.0f;
-            if (lfEarnFlameProp > 1.0f) lfEarnFlameProp = 1.0f;
-
-            if (lfEarnFlameProp > 0.0f &&
-                meBoostBarStatus != E_STATUS_DANGER_BOOST_INACTIVE &&
-                meBoostBarStatus != E_STATUS_DANGER_BOOST_ACTIVE)
+            if (mChainedBoostInterpolator.IsValid())
             {
-                const f32 lfHalfHeight = 0.5f * lfBarHeight * KF_EARN_FLAME_Y_SCALE;
-                const f32 lfX0 = lv4Rect.GetX().GetFloat() + KF_EARN_FLAME_X_OFFSET;
-                const f32 lfX1 = lfX0 + KF_EARN_FLAME_WIDTH;
-                const f32 lfY0 = lfBarCentreY - lfHalfHeight;
-                const f32 lfY1 = lfBarCentreY + lfHalfHeight;
-
-                Vector4 lv4EarnColour( 1.0f, 1.0f, 1.0f, lfBaseAlpha * lfEarnFlameProp );
-                if (mRandom.RandomFloat() > 0.80000001f)
-                    lv4EarnColour.GetW() *= KF_EARN_FLAME_FLICKER_PROP;
-                const u32 luColour = PackBoostColour(lv4EarnColour);
-
-                CgsGraphics::Basic2dColouredTexturedVertex laVerts[4];
-                const f32 lafX[4] = { lfX0, lfX0, lfX1, lfX1 };
-                const f32 lafY[4] = { lfY0, lfY1, lfY0, lfY1 };
-                const f32 lafU[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
-                const f32 lafV[4] = { 0.0f, 1.0f, 0.0f, 1.0f };
-                for (s32 liVert = 0; liVert < 4; ++liVert)
+                if (mChainedBoostInterpolator.IsActive(lfTimeNow))
                 {
-                    laVerts[liVert].mv2Pos.x    = lafX[liVert];
-                    laVerts[liVert].mv2Pos.y    = lafY[liVert];
-                    laVerts[liVert].mv2Tex0UV.x = lafU[liVert];
-                    laVerts[liVert].mv2Tex0UV.y = lafV[liVert];
-                    *reinterpret_cast<u32*>(&laVerts[liVert].mv4Colour) = luColour;
+                    // A chained boost was earned: the lit fire sweeps over the dimmed one.
+                    ::VecFloat lvfTransitionMaskX = Lerp(lv4FireRect.GetX(), lv4FireRect.GetZ(), ::VecFloat(mChainedBoostInterpolator.GetCurrentValue(lfTimeNow)));   // cpp:1236
+                    ::Vector4 lv4RedMaskRect(lvfTransitionMaskX, GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One());                                // cpp:1238, not read
+                    lv4RedMaskRect.SetZ(lv4RedMaskRect.GetX() + KF_FIRE_MASK_WIDTH);
+                    SetChainedInactiveMask(lpIm2dRenderBuffer, lv4BackgroundRect);
+
+                    ::Vector4 lv4InactiveColour = lv4AlphaWhite;   // cpp:1243
+                    lv4InactiveColour *= 0.4f;                     // 0x820573EC
+                    lv4InactiveColour.SetX(1.0f);
+                    lv4InactiveColour.SetW(1.0f);
+                    RenderFire(lv4FireRect, lv4InactiveColour, lfTimeNow);
+
+                    ::Vector4 v4GlowColour = KV4_GLOW_COLOUR;   // cpp:1253
+                    v4GlowColour.SetW(lfBaseAlpha);
+                    RenderQuad(lv4FireRect, v4GlowColour, mpGlowTextureState,
+                               CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive,
+                               ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+                    lpIm2dRenderBuffer->PopMask();
+
+                    static const f32 sfTransitionMaskXoffset = 0.05f;   // cpp:1261, 0x82058210
+                    ::Vector4 lv4ActiveMaskRect(GetVecFloat_Zero(), GetVecFloat_Zero(), lvfTransitionMaskX + ::VecFloat(sfTransitionMaskXoffset), GetVecFloat_One());   // cpp:1262
+                    lv4ActiveMaskRect.SetX(lv4ActiveMaskRect.GetZ() - KF_FIRE_MASK_WIDTH);
+                    BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMaskTextureState, lv4ActiveMaskRect,
+                                        ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+                    RenderFire(lv4FireRect, lv4AlphaWhite, lfTimeNow);
+                    lpIm2dRenderBuffer->PopMask();
                 }
-                lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive);
-                lpRenderBuffer->SetState(mpEarnFlameTextureState);
-                lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6),
-                                       laVerts, 4);
+                else
+                {
+                    RenderFire(lv4FireRect, lv4AlphaWhite, lfTimeNow);
+                }
+            }
+            else
+            {
+                if (meBoostBarStatus == E_STATUS_DANGER_BOOST_INACTIVE)
+                {
+                    SetChainedInactiveMask(lpIm2dRenderBuffer, lv4BackgroundRect);
+                    lv4AlphaWhite *= 0.4f;
+                    lv4AlphaWhite.SetX(1.0f);
+                    lv4AlphaWhite.SetW(1.0f);
+                }
+                RenderFire(lv4FireRect, lv4AlphaWhite, lfTimeNow);
+                if (meBoostBarStatus == E_STATUS_DANGER_BOOST_INACTIVE)
+                {
+                    lpIm2dRenderBuffer->PopMask();
+                }
+
+                if (mfIsBoostingProp > 0.0f)
+                {
+                    f32 lfGlowIntensity = Lerp(0.0f, KF_BOOSTING_GLOW_INTENSITY, mfIsBoostingProp);       // cpp:1299
+                    ::Vector4 lv4GlowColour(lfGlowIntensity, lfGlowIntensity, lfGlowIntensity, lfBaseAlpha);   // cpp:1300
+                    RenderQuad(lv4FireRect, lv4GlowColour, mpGlowTextureState,
+                               CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive,
+                               ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+                }
+            }
+
+            // A slam's gain runs along the bar as a fireball.
+            ::Vector2 lv2GrowFireballSize(KF_GROW_FIREBALL_X_SIZE, ::VecFloat(lfBoostBarHeight) * KF_GROW_FIREBALL_Y_SCALE);   // cpp:1308
+            f32 lfSlamGainElapsedTime = lfTimeNow - mfSlamGainStartTime;                                             // cpp:1309
+            if (lfSlamGainElapsedTime < mBillboardRenderer[5].GetNumFrames() * KF_FIREBALL_FRAME_DIVIDER)
+            {
+                f32 lfStartXpos   = lv4FireRect.GetX();                                                                                              // cpp:1313
+                f32 lfEndXpos     = static_cast<f32>(lv4FireRect.GetZ()) - lv2GrowFireballSize.GetX() * 0.5f + KF_GROW_FIREBALL_X_OFFSET;           // cpp:1314
+                f32 lfCurrentXPos = Lerp(lfStartXpos, lfEndXpos, mBoostGainInterpolator.GetCurrentValue(lfTimeNow));                                 // cpp:1315
+
+                maBillboards.Clear();
+                lBillboard.Construct();
+                lBillboard.mv2Pos         = ::Vector2(lfCurrentXPos, lfBoostBarYcentre);
+                lBillboard.mv2Size        = lv2GrowFireballSize;
+                lBillboard.miTextureFrame = static_cast<s32>(lfSlamGainElapsedTime * KF_FIREBALL_FRAMERATE);
+                lBillboard.mfRotation     = 0.0f;
+                lBillboard.mcDiffuse      = CgsGui::ParticleSystem2d::GetRGBA(lv4AlphaWhite);
+                maBillboards.Append(lBillboard);
+
+                ::Vector4 lv4EndCapRect(lv4BoostBarRect.GetX(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One());   // cpp:1327
+                BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpWhiteTextureState, lv4EndCapRect,
+                                    ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+                mBillboardRenderer[5].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
+                lpIm2dRenderBuffer->PopMask();
+            }
+
+            // The flame at the start of the bar while boost is being earned: a quarter second in, a quarter second out.
+            f32 lfEarnFlameProp = lfTimeNow - mfIsEarningBoostStartTime;   // cpp:1338
+            if (lfEarnFlameProp > 0.5f)
+            {
+                lfEarnFlameProp = 1.0f - lfEarnFlameProp;
+            }
+            lfEarnFlameProp = rw::math::fpu::Clamp<f32>(lfEarnFlameProp * 4.0f, 0.0f, 1.0f);   // 0x82004EF4
+
+            if (lfEarnFlameProp > 0.0f && meBoostBarStatus != E_STATUS_DANGER_BOOST_INACTIVE && meBoostBarStatus != E_STATUS_DANGER_BOOST_ACTIVE)
+            {
+                ::VecFloat lfEarnFlameYpos   = (lv4BoostBarRect.GetW() + lv4BoostBarRect.GetY()) * GetVecFloat_Half();                              // cpp:1349
+                ::VecFloat lfEarnFlameHeight = (lv4BoostBarRect.GetW() - lv4BoostBarRect.GetY()) * KF_EARN_FLAME_Y_SCALE * GetVecFloat_Half();      // cpp:1350
+
+                CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];   // cpp:1352
+                lVertexList[0].mv2Pos.Set(lv4BoostBarRect.GetX() + KF_EARN_FLAME_X_OFFSET, lfEarnFlameYpos - lfEarnFlameHeight);
+                lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+                lVertexList[1].mv2Pos.Set(lv4BoostBarRect.GetX() + KF_EARN_FLAME_X_OFFSET, lfEarnFlameYpos + lfEarnFlameHeight);
+                lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+                lVertexList[2].mv2Pos.Set(lv4BoostBarRect.GetX() + KF_EARN_FLAME_X_OFFSET + KF_EARN_FLAME_WIDTH, lfEarnFlameYpos - lfEarnFlameHeight);
+                lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
+                lVertexList[3].mv2Pos.Set(lv4BoostBarRect.GetX() + KF_EARN_FLAME_X_OFFSET + KF_EARN_FLAME_WIDTH, lfEarnFlameYpos + lfEarnFlameHeight);
+                lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
+
+                ::VecFloat lfEarnFlameAlpha = lfEarnFlameProp * lfBaseAlpha;                                                      // cpp:1363
+                ::Vector4 sv4EarnFireColour(GetVecFloat_One(), GetVecFloat_One(), GetVecFloat_One(), lfEarnFlameAlpha);   // cpp:1365
+                if (mRandom.RandomFloat() > 0.8f)   // 0x820573F0
+                {
+                    sv4EarnFireColour[3] *= KF_EARN_FLAME_FLICKER_PROP;
+                }
+                lVertexList[3].mv4Colour = lVertexList[2].mv4Colour = lVertexList[1].mv4Colour = lVertexList[0].mv4Colour =
+                    renderengine::RGBA8(CgsGui::ParticleSystem2d::GetRGBA(sv4EarnFireColour));
+
+                lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive);
+                lpIm2dRenderBuffer->SetState(mpEarnFlameTextureState);
+                lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
+            }
+
+            // The multiplier at the end of the bar burns dimly inside its own shape.
+            if (meBoostBarStatus == E_STATUS_AGGRESSION_BOOST && meBoostBarMultiplier != E_MULTIPLIER_1X)
+            {
+                ::Vector4 lv4UvPosition;   // cpp:1392
+                if (meBoostBarMultiplier == E_MULTIPLIER_2X)
+                {
+                    lv4UvPosition = KV4_MULTIPLIER_2X_IMAGE_UV;
+                }
+                else
+                {
+                    lv4UvPosition = KV4_MULTIPLIER_3X_IMAGE_UV;
+                }
+                ::Vector4 lv4MultiplierRect(lv4BackgroundRect.GetZ() - KF_BACKGROUND_TILE_WIDTH, lv4BackgroundRect.GetY(),   // cpp:1404
+                                            lv4BackgroundRect.GetZ(), lv4BackgroundRect.GetW());
+                BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMultiplierTextureState, lv4MultiplierRect, lv4UvPosition);
+                RenderFire(lv4MultiplierRect, lv4AlphaWhite * 0.4f, lfTimeNow);
+                lpIm2dRenderBuffer->PopMask();
+            }
+
+            lpIm2dRenderBuffer->SetProgram(0);
+
+            // The end of the unusable danger boost glows with its share of the bar.
+            if (meBoostBarStatus == E_STATUS_DANGER_BOOST_INACTIVE)
+            {
+                SetChainedInactiveMask(lpIm2dRenderBuffer, lv4BackgroundRect);
+                ::Vector4 lv4FlameRect(lv4FireRect.GetZ(), lv4FireRect.GetY(), lv4FireRect.GetZ() - KF_DANGER_END_GLOW_WIDTH, lv4FireRect.GetW());   // cpp:1426
+                ::Vector4 sv4EarnFireColour = GetVector4_One();                                                                                         // cpp:1428
+                sv4EarnFireColour.SetW(mGuiEventBoostInfo.mfBoostAmount / lfMaxBoost);
+                RenderQuad(lv4FlameRect, sv4EarnFireColour, mpEndGlowTextureState,
+                           CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive,
+                           ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+                lpIm2dRenderBuffer->PopMask();
             }
         }
 
-        // ---- the multiplier flame window -------------------------------------------------
-        if (meBoostBarStatus == E_STATUS_AGGRESSION_BOOST &&
-            meBoostBarMultiplier != E_MULTIPLIER_1X)
-        {
-            const Vector4& lrv4UV = (meBoostBarMultiplier == E_MULTIPLIER_2X)
-                                  ? KV4_MULTIPLIER_2X_IMAGE_UV
-                                  : KV4_MULTIPLIER_3X_IMAGE_UV;
-            const Vector4 lv4MultiplierRect( lv4BackgroundRect.GetZ().GetFloat() - KF_BACKGROUND_TILE_WIDTH, lv4BackgroundRect.GetY().GetFloat(),
-                  lv4BackgroundRect.GetZ().GetFloat(), lv4BackgroundRect.GetW().GetFloat() );
-            BrnGui::SetMaskRect(lpRenderBuffer, mpMultiplierTextureState,
-                                lv4MultiplierRect, lrv4UV);
-            const Vector4 lv4MultiplierFireColour( lv4Colour.GetX().GetFloat() * 0.4f, lv4Colour.GetY().GetFloat() * 0.4f,
-                  lv4Colour.GetZ().GetFloat() * 0.4f, lv4Colour.GetW().GetFloat() * 0.4f );
-            RenderFire(lv4MultiplierRect, lv4MultiplierFireColour, lfTimeNow);
-            lpRenderBuffer->PopMask();
-        }
-
-        lpRenderBuffer->SetProgram(0);
-
-        // ---- the danger end glow ---------------------------------------------------------
-        if (meBoostBarStatus == E_STATUS_DANGER_BOOST_INACTIVE)
-        {
-            SetChainedInactiveMask(lpRenderBuffer, lv4BackgroundRect);
-            // The X-mirrored glow rect (x0 > x1 flips the sample) is the console's own build.
-            const Vector4 lv4EndGlowRect( lv4BoostRect.GetZ().GetFloat(), lv4BoostRect.GetY().GetFloat(),
-                  (lv4BoostRect.GetZ().GetFloat() - KF_DANGER_END_GLOW_WIDTH).GetFloat(), lv4BoostRect.GetW().GetFloat() );
-            const Vector4 lv4EndGlowColour( 1.0f, 1.0f, 1.0f, mGuiEventBoostInfo.mfBoostAmount / lfMaxBoost );
-            RenderQuad(lv4EndGlowRect, lv4EndGlowColour, mpEndGlowTextureState,
-                       CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive, lv4FullUVs);
-            lpRenderBuffer->PopMask();
-        }
-
-        // ---- the background end cap ------------------------------------------------------
-        {
-            const f32 lfHalfHeight = 0.5f * KF_BACKGROUND_ENDCAP_YSCALE * lfBarHeight;
-            const Vector4 lv4CapRect( (lv4Rect.GetX().GetFloat() + KF_BACKGROUND_ENDCAP_XOFFSET).GetFloat(),
-                  lfBarCentreY - lfHalfHeight,
-                  (lv4Rect.GetX().GetFloat() + KF_BACKGROUND_ENDCAP_XOFFSET + KF_BACKGROUND_ENDCAP_WIDTH).GetFloat(),
-                  lfBarCentreY + lfHalfHeight );
-            const Vector4 lv4CapColour( 1.0f, 1.0f, 1.0f, lfBaseAlpha );
-            RenderQuad(lv4CapRect, lv4CapColour, mpBackgroundEndCapTextureState,
-                       CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard, lv4FullUVs);
-        }
+        ::Vector4 lv4BackgroundEndCapRect(lv4BoostBarRect.GetX() + KF_BACKGROUND_ENDCAP_XOFFSET,   // cpp:1443
+                                          lfBoostBarYcentre - lfBoostBarHeight * KF_BACKGROUND_ENDCAP_YSCALE * GetVecFloat_Half(),
+                                          lv4BoostBarRect.GetX() + KF_BACKGROUND_ENDCAP_XOFFSET + KF_BACKGROUND_ENDCAP_WIDTH,
+                                          lfBoostBarYcentre + lfBoostBarHeight * KF_BACKGROUND_ENDCAP_YSCALE * GetVecFloat_Half());
+        ::Vector4 lv4EndCapColour = GetVector4_One();   // cpp:1448
+        lv4EndCapColour.SetW(lfBaseAlpha);
+        RenderQuad(lv4BackgroundEndCapRect, lv4EndCapColour, mpBackgroundEndCapTextureState,
+                   CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,
+                   ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
     }
 
-    // ---- epilogue -----------------------------------------------------------------------
     if (mbShowDebugScreen)
+    {
         ShowDebugScreen();
-    lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
-    lpRenderBuffer->EndRendering();
+    }
+
+    lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+    lpIm2dRenderBuffer->EndRendering();
 
     if (miBoostBarPM >= 0)
+    {
         CgsDev::PerfMonCpu::StopMonitor(miBoostBarPM);
+    }
 }
 }
 

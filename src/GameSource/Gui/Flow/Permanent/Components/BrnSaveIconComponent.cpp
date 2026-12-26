@@ -32,6 +32,11 @@ namespace BrnGui
         mAptRef.SetVisible(false);
     }
 
+    // DWARF cpp:65. Empty: ARTIST's call at 0x8252A2BC goes to the shared `blr` 0x8284CB38.
+    void BrnSaveIconComponent::Update()
+    {
+    }
+
     // @ 0x824163A8
     void BrnSaveIconComponent::ShowSaveIcon()
     {

@@ -96,8 +96,12 @@ namespace BrnGui
     // is called out of line at 0x824ECCF8 with its two stream asserts at h:190 / h:191.
 #define CGS_ARTIST_BRNGUIFSMCONTROLLER_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiFsmController.h"
 
-    inline void GuiFsmController::AddFlow(GuiFlow leFlow, BrnBaseFlow* lpFlow)
+    // __forceinline: ARTIST expands all three calls of GuiModule::Construct (0x825185B4..0x8251870C) and has no copy.
+    __forceinline void GuiFsmController::AddFlow(GuiFlow leFlow, BrnBaseFlow* lpFlow)
     {
+        // DWARF h:171 lists a first streamed assert; it folds for the three constant flows of GuiModule::Construct.
+        CGS_ASSERT_STREAM_AT((leFlow >= E_GUIFLOW_FIRST) && (leFlow < E_GUIFLOW_COUNT), "Invalid Flow Id passed",
+                             CGS_ARTIST_BRNGUIFSMCONTROLLER_H_FILE, 171);
         CGS_ASSERT_STREAM_AT(mapFlows[leFlow] == 0, "Error, cant set a flow that is already set",
                              CGS_ARTIST_BRNGUIFSMCONTROLLER_H_FILE, 172);
         mapFlows[leFlow] = lpFlow;

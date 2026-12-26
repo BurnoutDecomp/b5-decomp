@@ -152,6 +152,29 @@ namespace BrnGui
         void SetState(EMovieManagerState leState) { meState = leState; }
         const VideoDefinition& GetPlayingMovieDefinition() const { return mPlayingMovie; }
 
+        // DWARF h:228 / h:234 (header-inline, ARTIST 0x8252A168..0x8252A198 and 0x8252A20C..0x8252A234 inside
+        // GuiModule::Update): each hands out the playing definition once and moves the manager on.
+        bool HasFinishedPlayingVideo(VideoDefinition* lpMovieDefinitionOut)
+        {
+            if (meState == E_MOVIEMANAGERSTATE_REPORTING_FINISHED)
+            {
+                lpMovieDefinitionOut->Copy(&mPlayingMovie);
+                meState = E_MOVIEMANAGERSTATE_IDLE;
+                return true;
+            }
+            return false;
+        }
+        bool IsRequestingSound(VideoDefinition* lpMovieDefinitionOut)
+        {
+            if (meState == E_MOVIEMANAGERSTATE_REQUESTING_AUDIO)
+            {
+                lpMovieDefinitionOut->Copy(&mPlayingMovie);
+                meState = E_MOVIEMANAGERSTATE_WAITING_FOR_AUDIO;
+                return true;
+            }
+            return false;
+        }
+
         // ARTIST @0x824EAF78: the GUI's car-pool-validation flow (BrnGui::GuiModule::UpdateCarPoolValidation)
         // hands the manager the re-validated car-pool resource + its descriptor and flips meCarPoolState to
         // VALID (true) or INVALID (false). Stashed for the memory-reclaim path.

@@ -5,6 +5,7 @@
 // and declaration-only helpers below remain separate native-recovery work.
 
 #include <cmath>
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"   // XMVectorSinCos
 
 #include "SDKs/EATech/include/rw/math/vpu/vector4.h"
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"
@@ -911,6 +912,15 @@ inline void Normalize(Vector4::InParam v, Vector4& result) { result = Normalize(
 inline void Lerp(Vector4::InParam v0, Vector4::InParam v1, VecFloat::InParam t, Vector4& result) { result = Lerp(v0, v1, t); }
 inline void NLerp(Vector4::InParam v0, Vector4::InParam v1, VecFloat::InParam t, Vector4& result) { result = NLerp(v0, v1, t); }
 inline void Dot(Vector4::InParam a, Vector4::InParam b, VecFloat& r) { r = Dot(a, b); }
+
+// DecFIGS lists a one-argument `SinCos(VecFloat)` (CreditsTextRenderer::Update, `Vector4 lvSinCos`): the sine in X, the cosine in Y,
+// zeros behind (ARTIST 0x824578B4 / 0x824578B8 merges the two registers over a zero pair). It returns this class, so it stands here.
+__forceinline Vector4 SinCos(VecFloat::InParam a)
+{
+    VectorIntrinsic s, c;
+    ::XMVectorSinCos(&s, &c, a.GetVector());
+    return Vector4(VecFloat(s), VecFloat(c), VecFloat(__vspltisw(0)), VecFloat(__vspltisw(0)));
+}
 
 // SLerp -- DECLARATION-ONLY + FLAGGED (SinCos-driven, not committed in this cluster).
 void SLerp(Vector4::InParam v0, Vector4::InParam v1, VecFloat::InParam t, Vector4& result); // FLAGGED: SinCos

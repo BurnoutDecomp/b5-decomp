@@ -38,7 +38,7 @@ namespace BrnGui
         // PrepareFlapt call site dispatches it directly).
         void Prepare(const char* lacName, const BrnFlapt::FileRef& lFile);
 
-        // DWARF h:70 / cpp:65 -- declaration-only (its own ledger function).
+        // DWARF h:70 / cpp:65; an empty body in ARTIST.
         void Update();
 
         // @0x824163A8 / @0x82416400 (this TU, DWARF h:73/h:76).

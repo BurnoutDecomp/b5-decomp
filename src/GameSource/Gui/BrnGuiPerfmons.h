@@ -11,7 +11,7 @@ struct GuiPerfmons
 {
 public:
     // Registers the full GUI-module perfmon monitor tree (33 monitors).
-    void Initialise();
+    static void Initialise();   // ARTIST 0x824EF050 reads no `this`; 0x82518054 loads no r3
 
     // --- indent 0 (root) monitors ---
     static int32_t miGuiModulePreWorldUpdate;       // "GUI MODULE PRE-WORLD UPDATE"
