@@ -122,14 +122,7 @@ namespace ICE
         {
             return;   // nothing to draw
         }
-
-        s32 liVisible = liNumItems;
-        if (miMaxVisibleRows <= liNumItems)
-        {
-            liVisible = miMaxVisibleRows;
-        }
-
-        // The background box; it is 6 wider when there is a scroll bar.
+        const s32 liVisible = miMaxVisibleRows > liNumItems ? liNumItems : miMaxVisibleRows;
         f32 lfScrollBarWidth = 0.0f;
         if (liVisible < liNumItems)
         {

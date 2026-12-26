@@ -323,15 +323,14 @@ void ICEController::RefreshMenu(s32 liMenuKind)
                     }
                     else
                     {
-                        switch (liElement)
+                        // ARTIST tests each of the four (0x82532320..0x8253233C): the avatars (32, 33) and the event tag (41) show no value,
+                        // the overlay (42) has no tokens and shows its picture's name.
+                        if (liElement != 32 && liElement != 33 && liElement != 41)
                         {
-                            case 32:   // the avatars and the event tag show no value
-                            case 33:
-                            case 41:
-                                break;
-                            case 42:   // the overlay has no tokens, its pictures' names instead
+                            if (liElement == 42)
+                            {
                                 lpMenu->SetValueAt(liLine, 1, luValue <= 2 ? gacICEOverlayNames[luValue] : gacICEOverlayNames[0]);
-                                break;
+                            }
                         }
                     }
                     ++liLine;

@@ -1769,11 +1769,11 @@ inline void ActiveRaceCar::RenderParams::SetWheelScale(u32 luWheel, Vector3 lSca
 // ActiveRaceCar::Construct and ActiveRaceCar::Prepare.
 inline void ActiveRaceCar::RenderParams::Reset()
 {
-    for (u32 luWheel = 0; luWheel < 6; ++luWheel)
+    for (u32 luWheelIndex = 0; luWheelIndex < 6; ++luWheelIndex)
     {
-        mWheelScaleTransforms[luWheel].SetIdentity();
-        mWheelTransforms[luWheel].SetIdentity();
-        mabWheelExists[luWheel] = false;
+        mWheelScaleTransforms[luWheelIndex].SetIdentity();
+        mWheelTransforms[luWheelIndex].SetIdentity();
+        mabWheelExists[luWheelIndex] = false;
     }
 
     // The two colour vectors seed to white (the paint / pearlescent shader tints).

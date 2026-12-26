@@ -391,13 +391,7 @@ namespace vpu
             zAxis.Set(m6, m7, m8);
             wAxis.Set(m9, m10, m11);
         }
-        __forceinline void SetIdentity()
-        {
-            Set(1.0f, 0.0f, 0.0f,
-                0.0f, 1.0f, 0.0f,
-                0.0f, 0.0f, 1.0f,
-                0.0f, 0.0f, 0.0f);
-        }
+        void SetIdentity();
 
         // DWARF matrix44affine.h:94..:98 (SetRow / SetX / SetY / SetZ / SetW) and :109..:120 (GetRow, the
         // by-name GetX / GetY / GetZ / GetW rows); matrix44affine_type_inline.h's bodies are always_inline in the
@@ -460,6 +454,16 @@ namespace vpu
         const Vector3& At() const { return zAxis; }
         const Vector3& Pos() const { return wAxis; }
     };
+    // Each row is set through GetRow(i), as DWARF's call lists show (SetIdentity, Vector3::Set, GetRow): ARTIST keeps every later
+    // store of Camera::Clear behind the four row stores (0x8223CF3C..0x8223CF64). It is defined
+    // behind the class, as the rest of matrix44affine_type_inline.h: a body written before GetRow moves the units' shared constants.
+    __forceinline void Matrix44Affine::SetIdentity()
+    {
+        GetRow(0).Set(1.0f, 0.0f, 0.0f);
+        GetRow(1).Set(0.0f, 1.0f, 0.0f);
+        GetRow(2).Set(0.0f, 0.0f, 1.0f);
+        GetRow(3).Set(0.0f, 0.0f, 0.0f);
+    }
     // ARTIST TriangleVolume::CreateGPInstance 0x82BBAA64..0x82BBAA8C: each row with its last lane replaced (vrlimi mask 1).
     inline Matrix44::Matrix44(const Matrix44Affine& lrMatrix)
     {

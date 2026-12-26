@@ -2135,23 +2135,24 @@ void ICETakeData::SaveData(ICEFileHandler* lpHandler, s32 liTakeNumber)
     lTake.SetDataPointers(this, false);   // bind live pointers over this take's data
 
     // ---- Header tags ----
-    const u32 luDataSize = ComputeActualSize();
-    lpHandler->FilePrintf("<DATASIZE>%d</DATASIZE>\n", luDataSize);
+    lpHandler->FilePrintf("<DATASIZE>%d</DATASIZE>\n", ComputeActualSize());
     lpHandler->FilePrintf("<TAKE_NUMBER>%d</TAKE_NUMBER>\n", liTakeNumber);
     lpHandler->FilePrintf("<LENGTH>%f</LENGTH>\n", mfLength);
 
     // ---- Per-channel descriptions ----
     for (s32 liChannel = 0; liChannel < 12; ++liChannel)
     {
-        if (GetNumIntervals(liChannel) != 0)
+        const u16 lu16NumIntervals = GetNumIntervals(liChannel);
+        const u16 lu16NumKeys = GetNumKeys(liChannel);
+        if (lu16NumIntervals != 0)
         {
             lpHandler->FilePrintf(
                 "<CHANNEL_DESCRIPTION name=\"%s\" index=\"%d\"> <NUMINTERVALS>%d</NUMINTERVALS>"
                 "  <NUMKEYS>%d</NUMKEYS></CHANNEL_DESCRIPTION>\n",
                 gaICEElementChannels[liChannel].mpName,
                 liChannel,
-                GetNumIntervals(liChannel),
-                GetNumKeys(liChannel));
+                lu16NumIntervals,
+                lu16NumKeys);
         }
     }
 
@@ -2213,10 +2214,7 @@ void ICETakeData::SaveData(ICEFileHandler* lpHandler, s32 liTakeNumber)
             {
                 // FIXED/FLOAT: read the decoded scalar (FIXED is dequantised to float;
                 // FLOAT is the native word reinterpreted), then format via ICE::Precision.
-                const ICEValue lValue = lTake.GetValue(liElement, (u16)liValue);
-                const f32 lfValue = (lrDesc.mDataType == eICE_FIXED || lrDesc.mDataType == eICE_FLOAT)
-                                  ? lValue.GetFloat()
-                                  : (f32)lValue.GetSignedInt();
+                const f32 lfValue = lTake.GetValueFloat(liElement, (u16)liValue);
 
                 // ARTIST passes the digit count as an int to the first %f (r5, 0x82533154) and the value's bits to the %x
                 // (r7, 0x8253314C).
@@ -2230,7 +2228,8 @@ void ICETakeData::SaveData(ICEFileHandler* lpHandler, s32 liTakeNumber)
                 // eICE_HASH element EVENT_TAG (ICEElementDescriptions[41]) via the guard
                 // `&ICEElementDescriptions[41] != &lrDesc`. Since 41 is the ONLY HASH
                 // element this means <HASH> is effectively never emitted; preserved verbatim.
-                if (&ICEElementDescriptions[41] != &lrDesc)
+                // The event tag (41): ARTIST compares its address with the element's as a signed word (0x82533194), the loop index's test.
+                if (41 != liElement)
                 {
                     lpHandler->FilePrintf("<HASH>%x</HASH>", liRaw);
                 }

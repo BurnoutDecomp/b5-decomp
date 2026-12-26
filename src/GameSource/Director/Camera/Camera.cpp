@@ -457,22 +457,19 @@ void Camera::SetRequestedTimeDilation(f32 lfTimeScale)
 // ----------------------------------------------------------------------------
 void Camera::Clear()
 {
-    mTransform.SetIdentity();            // stvx128 x4 @ +0x00..+0x30 (pos row zero)
-
-    mpDebugInfoBehaviour = 0;            // stw 0 @+0x50
-    mbHasSubject = false;                // stb 0 @+0x15C
-    mfFOV = 90.0f;                       // flt_82004F64
-    mpSourceShot = 0;                    // stw 0 @+0x54
-    mfAspectRatio = 1.7777778f;          // flt_82009A78
-    mpCrashAnalysis = 0;                 // stw 0 @+0x64
-    mbHasCustomNearClipDistance = false; // stb 0 @+0x15D
-
-    mDepthOfField.Construct();           // the five stfs @+0x124..+0x134
-    mState.Clear();                      // bl @0x82220950 (this+0x138)
-    mEffects.Construct();                // the store run @ r11 = this+0x68
-
-    mShotSelectionInfo.miType = -1;      // stw -1 @+0x154
-    mShotSelectionInfo.miId   = -1;      // stw -1 @+0x158
+    mpDebugInfoBehaviour = 0;
+    mTransform.SetIdentity();
+    mfFOV = 90.0f;
+    mbHasSubject = false;
+    mpSourceShot = 0;
+    mpCrashAnalysis = 0;
+    mbHasCustomNearClipDistance = false;
+    mfAspectRatio = 1.7777778f;
+    mDepthOfField.Construct();
+    mState.Clear();
+    mEffects.Construct();
+    mShotSelectionInfo.miType = -1;
+    mShotSelectionInfo.miId   = -1;
 }
 
 // ----------------------------------------------------------------------------
