@@ -967,9 +967,9 @@ namespace Vehicle
         // 0x82618484..0x82618554).
         void GetDataFromQueryID(CgsSceneManager::SceneQueryId lQueryId, u8* lpu8Owner, u8* lpu8VehicleIndex, u8* lpu8Wheel) const
         {
-            *lpu8Owner = static_cast<u8>((lQueryId & 0x00FF0000) >> 16);
-            *lpu8VehicleIndex = static_cast<u8>((lQueryId & 0x0000FF00) >> 8);
-            *lpu8Wheel = static_cast<u8>(lQueryId & 0xFF);
+            *lpu8Owner = lQueryId.GetOwner();
+            *lpu8VehicleIndex = static_cast<u8>(lQueryId.GetIndex() >> 8);
+            *lpu8Wheel = static_cast<u8>(lQueryId.GetIndex());
         }
 
         // DWARF `void RemoveRaceCarDeformationModel(DeformationInputInterface*, int32_t)`: inlined at its one call, ProcessRemoveEvents
@@ -3041,11 +3041,12 @@ namespace Vehicle
                                  << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maRaceCarEntityIDs[lEntityID.GetEntityIndex()])
                                  << "\n",
                                  CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1985);
-            break;
+            return lEntityID;
         case BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE:
             return mPhysicalTrafficManager.GetGlobalEntityIDFromPhysicsEntityID(lEntityID);
+        default:
+            return lEntityID;
         }
-        return lEntityID;
     }
 
     // ==========================================================================================

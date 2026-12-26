@@ -51,8 +51,8 @@ namespace collision
     {
         rw::math::vpu::Vector4 ret;
         ret = rw::math::vpu::Mult(v2x, v1.X());
-        ret = rw::math::vpu::MultAdd(v2y, rw::math::vpu::Vector4(rw::math::vpu::VecFloat(v1.Y())), ret);
-        ret = rw::math::vpu::MultAdd(v2z, rw::math::vpu::Vector4(rw::math::vpu::VecFloat(v1.Z())), ret);
+        ret = rw::math::vpu::MultAdd(v2y, rw::math::vpu::Vector4(v1.Y()), ret);
+        ret = rw::math::vpu::MultAdd(v2z, rw::math::vpu::Vector4(v1.Z()), ret);
         return ret;
     }
 

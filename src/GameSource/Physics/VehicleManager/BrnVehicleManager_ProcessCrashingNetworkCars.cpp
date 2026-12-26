@@ -213,7 +213,7 @@ namespace Vehicle
 
             // The same (victim, crasher) pair commits once, keyed on the ids as passed in.
             for (s32 liCrash = mUsedRaceCarCrashesList.GetFirstNonZeroBit();
-                 liCrash >= 0;
+                 liCrash > -1;
                  liCrash = mUsedRaceCarCrashesList.GetNextNonZeroBit(liCrash))
             {
                 if (maRaceCarCrashes[liCrash].mRaceCarEntityID == lRaceCarEntityID
@@ -268,7 +268,7 @@ namespace Vehicle
                 }
                 f32 lfLongestTimeSinceImpact = 0.0f;
                 for (s32 liIndex = mUsedRaceCarCrashesList.GetFirstNonZeroBit();
-                     liIndex >= 0;
+                     liIndex > -1;
                      liIndex = mUsedRaceCarCrashesList.GetNextNonZeroBit(liIndex))
                 {
                     if (maRaceCarCrashes[liIndex].mfTimeSinceImpact > lfLongestTimeSinceImpact)

@@ -328,10 +328,10 @@ void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
     u32 luCommandIndex;
     while (lConsumer.ReadCo(lpCommand, &luCommandIndex) == 0)
     {
-        const TriangleList lTriangleList = *reinterpret_cast<const TriangleList*>(&lpCommand->mpTriangles);
+        const TriangleList lTriangleList = lpCommand->mTriangleList;
         const s32 liNumLines = lpCommand->miNumLines;
-        const Vector4* lpaLineStart = lpCommand->maLineStart;
-        const Vector4* lpaLineEnd = lpCommand->maLineEnd;
+        const Vector3* lpaLineStart = lpCommand->maLineStart;
+        const Vector3* lpaLineEnd = lpCommand->maLineEnd;
 
         // The nearest hit of each line so far (0x82921B28..0x82921BCC).
         bool     labHit[Desc::KI_MAX_LINES_PER_COMMAND];
@@ -382,7 +382,7 @@ void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
                     lpTriangle4->mVertex0X, lpTriangle4->mVertex0Y, lpTriangle4->mVertex0Z,
                     lpTriangle4->mVertex1X - lpTriangle4->mVertex0X, lpTriangle4->mVertex1Y - lpTriangle4->mVertex0Y, lpTriangle4->mVertex1Z - lpTriangle4->mVertex0Z,
                     lpTriangle4->mVertex2X - lpTriangle4->mVertex0X, lpTriangle4->mVertex2Y - lpTriangle4->mVertex0Y, lpTriangle4->mVertex2Z - lpTriangle4->mVertex0Z,
-                    GetXYZ(lpaLineStart[liLine]), GetXYZ(lpaLineEnd[liLine] - lpaLineStart[liLine]),
+                    lpaLineStart[liLine], lpaLineEnd[liLine] - lpaLineStart[liLine],
                     lDeterminant, lBarycentricParams1, lBarycentricParams2, lLineParams), lpTriangle4->mValidMasks);
 
                 const bool lbAnyHit = lIntersectMask.GetX().GetBool() || lIntersectMask.GetY().GetBool() ||
@@ -433,8 +433,8 @@ void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
             {
                 const VecFloat lSurfaceTag = laSurfaceTag[liLine];
 
-                lpResult->maHitPosition[liLine] = lpaLineStart[liLine] +
-                    (lpaLineEnd[liLine] - lpaLineStart[liLine]) * laLineParam[liLine];
+                lpResult->maHitPosition[liLine] = Vector4(lpaLineStart[liLine] +
+                    (lpaLineEnd[liLine] - lpaLineStart[liLine]) * laLineParam[liLine], GetVecFloat_Zero());
                 lpResult->maHitNormal[liLine] = laNormal[liLine];
                 lpResult->mauSurfaceTag[liLine] = *reinterpret_cast<const u32*>(&lSurfaceTag);
             }

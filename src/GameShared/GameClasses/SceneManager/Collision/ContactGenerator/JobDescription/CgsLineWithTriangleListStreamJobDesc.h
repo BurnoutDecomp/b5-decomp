@@ -61,6 +61,7 @@
 
 #include <cstddef>            // offsetof (the layout gates at the foot of this header)
 
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsTriangleList.h"   // TriangleList
 #include "BrnCommonTypes.h"   // Vector4 (rw::math::vpu::Vector4)
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/JobDescription/CgsCollisionJobDescription.h"
 
@@ -81,17 +82,16 @@ namespace CgsCollision
         // VehicleManager::AddPlayerStuckInCollisionLineTests @0x825E9B28 into the producer's
         // command buffer; read by ContactGeneratorJob::ExecuteLineWithTriangleListStream.
         //
-        // ⚠️ miNumTriangleBatches counts Triangle4 BLOCKS OF FOUR, not triangles: the worker's
-        // outer loop strides mpTriangles by sizeof(Triangle4) == 0xE0 once per decrement
+        // ⚠️ mTriangleList.miNumTriangles counts Triangle4 BLOCKS OF FOUR, not triangles: the worker's
+        // outer loop strides the list by sizeof(Triangle4) == 0xE0 once per decrement
         // (`0x8292212C addi r10, r10, 0xE0` / `0x82922128 addi r20, r20, -1`). The console's own
         // field name would read as a triangle count; it is not one, and the name here says so.
         struct CGS_ALIGN(16) StreamCommand
         {
-            Vector4 maLineStart[KI_MAX_LINES_PER_COMMAND];  // +0x00
-            Vector4 maLineEnd[KI_MAX_LINES_PER_COMMAND];    // +0x50
-            const CgsGeometric::Triangle4* mpTriangles;     // +0xA0 (console 4 bytes, host 8)
-            s32     miNumTriangleBatches;                   // console +0xA4
-            s32     miNumLines;                             // console +0xA8
+            Vector3      maLineStart[KI_MAX_LINES_PER_COMMAND];  // +0x00, DWARF CgsLineWithTriangleListJobDesc.h:61
+            Vector3      maLineEnd[KI_MAX_LINES_PER_COMMAND];    // +0x50
+            TriangleList mTriangleList;                          // +0xA0, :63
+            s32          miNumLines;                             // +0xA8
         };
 
         // One harvested answer, one slot per line. Read by
@@ -146,8 +146,8 @@ namespace CgsCollision
                   "StreamResult must stay the producer's miResultSize (192)");
     CGS_STATIC_ASSERT((offsetof(LineWithTriangleListStreamJobDesc::StreamCommand, maLineEnd) == 0x50),
                   "maLineEnd @ +0x50 -- the stride the worker indexes with (addi r16, r18, 0x50)");
-    CGS_STATIC_ASSERT((offsetof(LineWithTriangleListStreamJobDesc::StreamCommand, mpTriangles) == 0xA0),
-                  "mpTriangles @ +0xA0");
+    CGS_STATIC_ASSERT((offsetof(LineWithTriangleListStreamJobDesc::StreamCommand, mTriangleList) == 0xA0),
+                  "mTriangleList @ +0xA0");
     CGS_STATIC_ASSERT((offsetof(LineWithTriangleListStreamJobDesc::StreamResult, maHitNormal) == 0x50),
                   "maHitNormal @ +0x50");
     CGS_STATIC_ASSERT((offsetof(LineWithTriangleListStreamJobDesc::StreamResult, mauSurfaceTag) == 0xA0),

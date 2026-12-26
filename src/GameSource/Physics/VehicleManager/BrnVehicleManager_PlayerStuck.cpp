@@ -205,7 +205,7 @@ namespace
     //                 +0x10 <- tag3   +0x60 <- tag0      line 1: RR -> FL
     //                 +0x20 <- tag1   +0x70 <- tag2      line 2: FR -> RL
     //                 +0x30 <- tag2   +0x80 <- tag1      line 3: RL -> FR
-    //   0x825E9DA8  mpTriangles / miNumTriangleBatches, then CheckAlignment + ValidateTriangles
+    //   0x825E9DA8  mTriangleList, then CheckAlignment + ValidateTriangles
     //   0x825E9DBC  li r3, 1  -- ONE command posted (the count StartVehicleTractionLineTests sums)
     // (VehicleManagerDebugComponent::RecordStuckInCollisionLineTest(Vector3*) is DECLARED in the
     //  DWARF (:211) but the X360 body has no call to it -- xrefs_from is exhaustive above -- so no
@@ -242,8 +242,6 @@ namespace
                 mpTractionLineStreamProducer->AllocateCommand(&lpCommandAddress);                        // PS3 :2096
                 lpCommand = static_cast<LineDesc::StreamCommand*>(lpCommandAddress);                     // PS3 :2097
 
-                lpCommand->miNumLines = KI_NUM_STUCK_IN_COLLISION_LINE_TESTS;
-
                 // The two wheel diagonals, each in both directions.
                 lpCommand->maLineStart[0] = laWheelTagPoints[0];                                         // PS3 :2100
                 lpCommand->maLineEnd[0] = laWheelTagPoints[3];
@@ -254,12 +252,12 @@ namespace
                 lpCommand->maLineStart[3] = laWheelTagPoints[2];                                         // PS3 :2109
                 lpCommand->maLineEnd[3] = laWheelTagPoints[1];
 
+                lpCommand->miNumLines = KI_NUM_STUCK_IN_COLLISION_LINE_TESTS;                            // PS3 :2112
+
                 // The command's {triangles, batch count} pair at +0xA0 is a TriangleList.
-                CgsSceneManager::CgsCollision::TriangleList& lrTriangleList =
-                    *reinterpret_cast<CgsSceneManager::CgsCollision::TriangleList*>(&lpCommand->mpTriangles);
-                lrTriangleList.SetTriangleBuffer(lpCachedTriangles, liNumCachedTri4s);                   // PS3 :2115
-                lrTriangleList.CheckAlignment();
-                lrTriangleList.ValidateTriangles();
+                lpCommand->mTriangleList.SetTriangleBuffer(lpCachedTriangles, liNumCachedTri4s);                   // PS3 :2115
+                lpCommand->mTriangleList.CheckAlignment();
+                lpCommand->mTriangleList.ValidateTriangles();
 
                 return 1;
             }

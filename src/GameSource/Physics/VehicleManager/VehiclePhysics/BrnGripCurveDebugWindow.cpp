@@ -37,9 +37,10 @@ namespace Vehicle
         CGS_ASSERT_AT(mbVisible, "mbVisible", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1777);
         CgsDev::DebugUI::Window::Render(lpDisplay);
         // ARTIST 0x8262FF20..0x8262FFE4: the long graph sits inside the window, the lateral graph 225 + 60 (0x82092BC4) below.
-        rw::math::vpu::Vector2 lLocation(GetX() + KF_GRIP_CURVE_GRAPH_BORDER_X, GetY() + 40.0f);   // 0x8208FBD0
-        mLongGripCurveGraph.SetLocation(lLocation);
-        mLatGripCurveGraph.SetLocation(rw::math::vpu::Vector2(lLocation.GetX(), lLocation.GetY() + KF_GRIP_CURVE_GRAPH_SIZE_Y + 60.0f));
+        rw::math::vpu::Vector2 lTopGraphLocation(GetX() + KF_GRIP_CURVE_GRAPH_BORDER_X, GetY() + 40.0f);   // 0x8208FBD0
+        mLongGripCurveGraph.SetLocation(lTopGraphLocation);
+        rw::math::vpu::Vector2 lBottomGraphLocation(lTopGraphLocation.GetX(), lTopGraphLocation.GetY() + KF_GRIP_CURVE_GRAPH_SIZE_Y + 60.0f);
+        mLatGripCurveGraph.SetLocation(lBottomGraphLocation);
         mLongGripCurveGraph.Render(lpDisplay);
         mLatGripCurveGraph.Render(lpDisplay);
 

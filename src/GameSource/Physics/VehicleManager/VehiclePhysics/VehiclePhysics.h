@@ -687,7 +687,13 @@ namespace Vehicle
         void Reset();
 
         // DWARF VehiclePhysics.h:2015 (header-inline; _compile BrnPhysicsUnity2.cpp:7283).
-        void SetDeformationModelIsActive(bool lbDeformationModelIsActive) { mbDeformationModelIsActive = lbDeformationModelIsActive; }
+        // It resets the deformable box too: ARTIST (0x82634760..0x82634798, 0x82635430..0x82635468) and the PS3 body of
+        // VehicleManager::PhysicallyCrashRaceCar, whose only call in DWARF is this one, do both off the same VehiclePhysics base.
+        void SetDeformationModelIsActive(bool lbDeformationModelIsActive)
+        {
+            mbDeformationModelIsActive = lbDeformationModelIsActive;
+            ResetDeformableAABB();
+        }
 
         // DWARF VehiclePhysics.h:661 / :685 and WasContactingRaceCarWithinTime, header-inline: VehicleManager::
         // CheckForPlayerSlammingAIIntoAI 0x8263E0C4..0x8263E11C (+0x1050 lane z, +0x1150) and CheckForHittingAlreadyCrashingCar
@@ -1607,9 +1613,9 @@ namespace Vehicle
         {
             return mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.GetZ();
         }
-        void OverrideWheelAngle(VecFloat lvfAngleRadians)
+        void OverrideWheelAngle(const VecFloat lfModifier)
         {
-            SetPackedSteeringAngle(lvfAngleRadians);
+            SetPackedSteeringAngle(rw::math::vpu::DegToRad(-GetMaxSteeringAngle() * lfModifier));
         }
 
         // @+0x1050 (4176): lane .x = PropSpeedMaintainAlongZ, .y = PropSpeedMaintainAlongVel

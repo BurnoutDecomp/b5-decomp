@@ -284,12 +284,9 @@ namespace
             mpTractionLineStreamProducer->AllocateCommand(&lpCommandAddress);   // :2001
             lpCommand = static_cast<CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamCommand*>(lpCommandAddress);   // :2002
 
-            // The command's {triangles, batch count} pair at +0xA0 is a TriangleList (ARTIST 0x825E9884..0x825E98CC).
-            CgsSceneManager::CgsCollision::TriangleList& lrTriangleList =
-                *reinterpret_cast<CgsSceneManager::CgsCollision::TriangleList*>(&lpCommand->mpTriangles);
-            lrTriangleList.SetTriangleBuffer(lpCachedTriangles, liNumCachedTri4s);   // :2005
-            lrTriangleList.CheckAlignment();
-            lrTriangleList.ValidateTriangles();
+            lpCommand->mTriangleList.SetTriangleBuffer(lpCachedTriangles, liNumCachedTri4s);   // :2005
+            lpCommand->mTriangleList.CheckAlignment();
+            lpCommand->mTriangleList.ValidateTriangles();
 
             for (lu8Wheel = 0; lu8Wheel < eNumDrivenWheels; ++lu8Wheel)   // :2009
             {
@@ -298,8 +295,8 @@ namespace
                 EVehicleDrivenWheel leWheel = static_cast<EVehicleDrivenWheel>(lu8Wheel);   // :2013
 
                 maRaceCarVehicles[liRaceCar].GetTractionLine(leWheel, lTractionLineStart, lTractionLineEnd);   // :2018
-                lpCommand->maLineStart[lu8Wheel] = lTractionLineStart.mV;   // :2021
-                lpCommand->maLineEnd[lu8Wheel] = lTractionLineEnd.mV;       // :2022
+                lpCommand->maLineStart[lu8Wheel] = lTractionLineStart;   // :2021
+                lpCommand->maLineEnd[lu8Wheel] = lTractionLineEnd;       // :2022
             }
 
             lpCommand->miNumLines = eNumDrivenWheels;   // :2025

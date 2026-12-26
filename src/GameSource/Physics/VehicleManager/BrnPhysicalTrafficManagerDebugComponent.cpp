@@ -33,7 +33,7 @@ namespace Vehicle
 
         Vector3 lBase = lVehiclePos + Vector3(0.0f, 2.5f, 0.0f); // 0x82005548
         Vector3 lScreenBase = rw::math::vpu::TransformPoint(lBase, lpDisplay->GetViewProjectionMatrix());
-        if (lScreenBase.GetZ() < 0.001f) // 0x82013F90
+        if (lScreenBase.Z() < 0.001f) // 0x82013F90
         {
             return;
         }
@@ -42,50 +42,56 @@ namespace Vehicle
         Vector3 lScreenUp;
         Vector3 lScreenRight;
         lScreenUp = lInvVP.yAxis;
-        lScreenRight = lInvVP.xAxis
-            * (lpDisplay->GetVirtualScreenSize().GetY() / lpDisplay->GetVirtualScreenSize().GetX());
+        lScreenRight = lInvVP.xAxis;
+        lScreenRight *= lpDisplay->GetVirtualScreenSize().Y() / lpDisplay->GetVirtualScreenSize().X();   // :714
 
         static const rw::RGBA K_BAR_SCALE_COL(180, 140, 0, 255);         // 0x82FBA074
 
-        static const f32 KF_STEERING_BAR_HLEN = 2.0f;                           // 0x82001D9C
-        static const f32 KF_STEERING_MARKER_HHEIGHT = 0.2f;                     // 0x82004744
-        static const rw::RGBA K_STEERING_MARKER_COL(255, 140, 0, 255);   // 0x82FBA070
+        {
+            static const f32 KF_STEERING_BAR_HLEN = 2.0f;                           // 0x82001D9C
+            static const f32 KF_STEERING_MARKER_HHEIGHT = 0.2f;                     // 0x82004744
+            static const rw::RGBA K_STEERING_MARKER_COL(255, 140, 0, 255);   // 0x82FBA070
 
-        Vector3 lSteerBarLeft = lBase - lScreenRight * KF_STEERING_BAR_HLEN;
-        Vector3 lSteerBarRight = lBase + lScreenRight * KF_STEERING_BAR_HLEN;
-        lpDisplay->DrawLine(lSteerBarLeft, lSteerBarRight, K_BAR_SCALE_COL);
-        Vector3 lSteerMarkerPos = lBase + lScreenRight * (lpControls->mfSteering * KF_STEERING_BAR_HLEN);
-        Vector3 lSteerMarkerTop = lSteerMarkerPos + lScreenUp * KF_STEERING_MARKER_HHEIGHT;
-        Vector3 lSteerMarkerBottom = lSteerMarkerPos - lScreenUp * KF_STEERING_MARKER_HHEIGHT;
-        lpDisplay->DrawLine(lSteerMarkerTop, lSteerMarkerBottom, K_STEERING_MARKER_COL);
+            Vector3 lSteerBarLeft = lBase - lScreenRight * KF_STEERING_BAR_HLEN;
+            Vector3 lSteerBarRight = lBase + lScreenRight * KF_STEERING_BAR_HLEN;
+            lpDisplay->DrawLine(lSteerBarLeft, lSteerBarRight, K_BAR_SCALE_COL);
+            Vector3 lSteerMarkerPos = lBase + lScreenRight * (lpControls->mfSteering * KF_STEERING_BAR_HLEN);
+            Vector3 lSteerMarkerTop = lSteerMarkerPos + lScreenUp * KF_STEERING_MARKER_HHEIGHT;
+            Vector3 lSteerMarkerBottom = lSteerMarkerPos - lScreenUp * KF_STEERING_MARKER_HHEIGHT;
+            lpDisplay->DrawLine(lSteerMarkerTop, lSteerMarkerBottom, K_STEERING_MARKER_COL);
+        }
 
-        static const Vector2 K_BRAKE_OFFSET_POS(-0.8f, 0.4f);            // 0x82FBA060 (0x8200D564 / 0x8200473C)
-        static const f32 KF_BRAKE_BAR_HEIGHT = 1.5f;                            // 0x820945DC
-        static const f32 KF_BRAKE_BAR_HWIDTH = 0.3f;                            // 0x82004740
-        static const rw::RGBA K_BRAKE_MARKER_COL(180, 60, 60, 230);      // 0x82FBA050
-        Vector3 lBrakeBase = lBase + lScreenRight * K_BRAKE_OFFSET_POS.GetX() + lScreenUp * K_BRAKE_OFFSET_POS.GetY();
-        lpDisplay->DrawLine(lBrakeBase, lBrakeBase + lScreenUp * KF_BRAKE_BAR_HEIGHT, K_BAR_SCALE_COL);
-        Vector3 lBrakeHDelta = lScreenRight * KF_BRAKE_BAR_HWIDTH;
-        Vector3 lBrakeVDelta = lScreenUp * (lpControls->mfBrake * KF_BRAKE_BAR_HEIGHT);
-        Vector3 lBrakeBarBL = lBrakeBase - lBrakeHDelta;
-        Vector3 lBrakeBarBR = lBrakeBase + lBrakeHDelta;
-        Vector3 lBrakeBarTR = lBrakeBarBR + lBrakeVDelta;
-        Vector3 lBrakeBarTL = lBrakeBarBL + lBrakeVDelta;
-        lpDisplay->DrawSolidQuad(lBrakeBarBL, lBrakeBarBR, lBrakeBarTR, lBrakeBarTL, K_BRAKE_MARKER_COL);
+        {
+            static const Vector2 K_BRAKE_OFFSET_POS(-0.8f, 0.4f);            // 0x82FBA060 (0x8200D564 / 0x8200473C)
+            static const f32 KF_BRAKE_BAR_HEIGHT = 1.5f;                            // 0x820945DC
+            static const f32 KF_BRAKE_BAR_HWIDTH = 0.3f;                            // 0x82004740
+            static const rw::RGBA K_BRAKE_MARKER_COL(180, 60, 60, 230);      // 0x82FBA050
+            Vector3 lBrakeBase = lBase + lScreenRight * K_BRAKE_OFFSET_POS.X() + lScreenUp * K_BRAKE_OFFSET_POS.Y();
+            lpDisplay->DrawLine(lBrakeBase, lBrakeBase + lScreenUp * KF_BRAKE_BAR_HEIGHT, K_BAR_SCALE_COL);
+            Vector3 lBrakeHDelta = lScreenRight * KF_BRAKE_BAR_HWIDTH;
+            Vector3 lBrakeVDelta = lScreenUp * (lpControls->mfBrake * KF_BRAKE_BAR_HEIGHT);
+            Vector3 lBrakeBarBL = lBrakeBase - lBrakeHDelta;
+            Vector3 lBrakeBarBR = lBrakeBase + lBrakeHDelta;
+            Vector3 lBrakeBarTR = lBrakeBarBR + lBrakeVDelta;
+            Vector3 lBrakeBarTL = lBrakeBarBL + lBrakeVDelta;
+            lpDisplay->DrawSolidQuad(lBrakeBarBL, lBrakeBarBR, lBrakeBarTR, lBrakeBarTL, K_BRAKE_MARKER_COL);
+        }
 
-        static const Vector2 K_GAS_OFFSET_POS(0.8f, 0.4f);               // 0x82FBA040 (0x8208F9C8 / 0x8200473C)
-        static const f32 KF_GAS_BAR_HEIGHT = 1.5f;                              // 0x820945DC
-        static const f32 KF_GAS_BAR_HWIDTH = 0.3f;                              // 0x82004740
-        static const rw::RGBA K_GAS_MARKER_COL(60, 60, 180, 230);        // 0x82FBA034
-        Vector3 lGasBase = lBase + lScreenRight * K_GAS_OFFSET_POS.GetX() + lScreenUp * K_GAS_OFFSET_POS.GetY();
-        lpDisplay->DrawLine(lGasBase, lGasBase + lScreenUp * KF_GAS_BAR_HEIGHT, K_BAR_SCALE_COL);
-        Vector3 lGasHDelta = lScreenRight * KF_GAS_BAR_HWIDTH;
-        Vector3 lGasVDelta = lScreenUp * (lpControls->mfGas * KF_GAS_BAR_HEIGHT);
-        Vector3 lGasBarBL = lGasBase - lGasHDelta;
-        Vector3 lGasBarBR = lGasBase + lGasHDelta;
-        Vector3 lGasBarTR = lGasBarBR + lGasVDelta;
-        Vector3 lGasBarTL = lGasBarBL + lGasVDelta;
-        lpDisplay->DrawSolidQuad(lGasBarBL, lGasBarBR, lGasBarTR, lGasBarTL, K_GAS_MARKER_COL);
+        {
+            static const Vector2 K_GAS_OFFSET_POS(0.8f, 0.4f);               // 0x82FBA040 (0x8208F9C8 / 0x8200473C)
+            static const f32 KF_GAS_BAR_HEIGHT = 1.5f;                              // 0x820945DC
+            static const f32 KF_GAS_BAR_HWIDTH = 0.3f;                              // 0x82004740
+            static const rw::RGBA K_GAS_MARKER_COL(60, 60, 180, 230);        // 0x82FBA034
+            Vector3 lGasBase = lBase + lScreenRight * K_GAS_OFFSET_POS.X() + lScreenUp * K_GAS_OFFSET_POS.Y();
+            lpDisplay->DrawLine(lGasBase, lGasBase + lScreenUp * KF_GAS_BAR_HEIGHT, K_BAR_SCALE_COL);
+            Vector3 lGasHDelta = lScreenRight * KF_GAS_BAR_HWIDTH;
+            Vector3 lGasVDelta = lScreenUp * (lpControls->mfGas * KF_GAS_BAR_HEIGHT);
+            Vector3 lGasBarBL = lGasBase - lGasHDelta;
+            Vector3 lGasBarBR = lGasBase + lGasHDelta;
+            Vector3 lGasBarTR = lGasBarBR + lGasVDelta;
+            Vector3 lGasBarTL = lGasBarBL + lGasVDelta;
+            lpDisplay->DrawSolidQuad(lGasBarBL, lGasBarBR, lGasBarTR, lGasBarTL, K_GAS_MARKER_COL);
+        }
     }
 
     // ========================================================================================

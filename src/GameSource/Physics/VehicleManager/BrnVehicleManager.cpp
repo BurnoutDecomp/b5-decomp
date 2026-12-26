@@ -588,7 +588,7 @@ namespace Vehicle
 
         // The same (victim, crasher) pair commits once, keyed on the ids as passed in.
         for (s32 liCrash = mUsedRaceCarCrashesList.GetFirstNonZeroBit();
-             liCrash >= 0;
+             liCrash > -1;
              liCrash = mUsedRaceCarCrashesList.GetNextNonZeroBit(liCrash))
         {
             if (maRaceCarCrashes[liCrash].mRaceCarEntityID == lRaceCarEntityID
@@ -674,7 +674,7 @@ namespace Vehicle
             }
             f32 lfLongestTimeSinceImpact = 0.0f;
             for (s32 liIndex = mUsedRaceCarCrashesList.GetFirstNonZeroBit();
-                 liIndex >= 0;
+                 liIndex > -1;
                  liIndex = mUsedRaceCarCrashesList.GetNextNonZeroBit(liIndex))
             {
                 if (maRaceCarCrashes[liIndex].mfTimeSinceImpact > lfLongestTimeSinceImpact)
@@ -714,7 +714,6 @@ namespace Vehicle
         if (maRaceCarVehicles[leActiveRaceCarIndex].mbCrashing)
         {
             maRaceCarVehicles[leActiveRaceCarIndex].SetDeformationModelIsActive(true);
-            maRaceCarVehicles[leActiveRaceCarIndex].ResetDeformableAABB();
             return true;
         }
         return false;
@@ -4703,7 +4702,8 @@ namespace Vehicle
             maRaceCarVehicles[liRaceCar].GetAboveGroundTestLine(lStart, lEnd);
 
             // Owner 2 (a race car's above-ground test) and the car's index: 0x82633AA0..0x82633ABC.
-            CgsSceneManager::SceneQueryId lAboveGroundLineTestId = (2 << 16) | (static_cast<u8>(liRaceCar) << 8);
+            CgsSceneManager::SceneQueryId lAboveGroundLineTestId;
+            lAboveGroundLineTestId.Set(2, static_cast<u16>(static_cast<u8>(liRaceCar) << 8));
             lpOutputInterface->AddLineRequest(lAboveGroundLineTestId, 2, 2, lStart, lEnd, CgsSceneManager::K_INVALID_ENTITY_ID);
         }
     }
@@ -5073,7 +5073,7 @@ namespace Vehicle
                 VecFloat lfOne;
                 lBoxExtent = (maRaceCarVehicles[liCar].GetHalfExtent() + vpu::Abs(maRaceCarVehicles[liCar].mpAttribs->mBaseAttribs.mCOMOffset)) * 2.0f;
                 lfOne = 1.0f;
-                lfMass = maRaceCarVehicles[liCar].GetMass() * (1.0f / 12.0f);
+                lfMass = (1.0f / 12.0f) * maRaceCarVehicles[liCar].GetMass();
                 lInertialTensor.X() = lfOne / (lfMass * (lBoxExtent.Y() * lBoxExtent.Y() + lBoxExtent.Z() * lBoxExtent.Z()));
                 lInertialTensor.Y() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Z() * lBoxExtent.Z()));
                 lInertialTensor.Z() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Y() * lBoxExtent.Y()));
@@ -5131,13 +5131,11 @@ namespace Vehicle
         // OverrideWheelAngle + GetMaxSteeringAngle + SetPackedSteeringAngle + SetX).
         if (meStationaryPlayerWheelAngle == 0)
         {
-            maRaceCarVehicles[mePlayerActiveRaceCarIndex].OverrideWheelAngle(vpu::DegToRad(
-                -maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetMaxSteeringAngle() * VecFloat(-KF_WHEEL_ANGLE_IN_CAR_SELECT_SCALE)));
+            maRaceCarVehicles[mePlayerActiveRaceCarIndex].OverrideWheelAngle(-KF_WHEEL_ANGLE_IN_CAR_SELECT_SCALE);
         }
         else if (meStationaryPlayerWheelAngle == 1)
         {
-            maRaceCarVehicles[mePlayerActiveRaceCarIndex].OverrideWheelAngle(vpu::DegToRad(
-                -maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetMaxSteeringAngle() * VecFloat(KF_WHEEL_ANGLE_IN_CAR_SELECT_SCALE)));
+            maRaceCarVehicles[mePlayerActiveRaceCarIndex].OverrideWheelAngle(KF_WHEEL_ANGLE_IN_CAR_SELECT_SCALE);
         }
 
         // ---- publish the player's wheel force-feedback spring (asm 0x82645FA4..C4) -----

@@ -134,12 +134,9 @@ s32 PhysicalTrafficManager::AddTrafficTractionLineTests(
         lpStreamProducer->AllocateCommand(&lpCommandAddress);
         lpCommand = static_cast<CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamCommand*>(lpCommandAddress);
 
-        // The command's {mpTriangles, miNumTriangleBatches} pair is the console's TriangleList member.
-        CgsSceneManager::CgsCollision::TriangleList* lpTriangleList =
-            reinterpret_cast<CgsSceneManager::CgsCollision::TriangleList*>(&lpCommand->mpTriangles);
-        lpTriangleList->SetTriangleBuffer(lpCachedTriangles, liNumCachedTri4s);
-        lpTriangleList->CheckAlignment();
-        lpTriangleList->ValidateTriangles();
+        lpCommand->mTriangleList.SetTriangleBuffer(lpCachedTriangles, liNumCachedTri4s);
+        lpCommand->mTriangleList.CheckAlignment();
+        lpCommand->mTriangleList.ValidateTriangles();
 
         Vector3 lTractionLineStart;   // :1443
         Vector3 lTractionLineEnd;     // :1444
@@ -147,15 +144,15 @@ s32 PhysicalTrafficManager::AddTrafficTractionLineTests(
         {
             EVehicleDrivenWheel leWheel = static_cast<EVehicleDrivenWheel>(lu8Wheel);   // :1449
             lpTrafficPhysics->GetTractionLine(leWheel, lTractionLineStart, lTractionLineEnd);
-            lpCommand->maLineStart[lu8Wheel] = lTractionLineStart.mV;
-            lpCommand->maLineEnd[lu8Wheel] = lTractionLineEnd.mV;
+            lpCommand->maLineStart[lu8Wheel] = lTractionLineStart;
+            lpCommand->maLineEnd[lu8Wheel] = lTractionLineEnd;
         }
 
         // The fifth line is the above-ground test.
         lpTrafficPhysics->GetAboveGroundTestLine(lTractionLineStart, lTractionLineEnd);
-        lpCommand->maLineStart[4] = lTractionLineStart.mV;
-        lpCommand->maLineEnd[4] = lTractionLineEnd.mV;
         lpCommand->miNumLines = 5;
+        lpCommand->maLineStart[4] = lTractionLineStart;
+        lpCommand->maLineEnd[4] = lTractionLineEnd;
 
         ++liNumTestsSubmitted;
     }

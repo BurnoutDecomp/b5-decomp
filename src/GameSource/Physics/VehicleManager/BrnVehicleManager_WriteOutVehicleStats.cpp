@@ -377,10 +377,10 @@ void VehicleManager::ProcessResetEvents(
             mStuntOffencesManager.SetCurrentRaceCarState(E_CURRENT_CAR_STATE_CAR_HAS_BEEN_RESET);
         }
 
-        RaceCarPhysics* lpVehicle = &maRaceCarVehicles[leRaceCar];
-
         // 0x82617C84 -- the inlined VehicleDriver::ClearControls (see the banner).
         maRaceCarDrivers[leRaceCar].ClearControls();
+
+        RaceCarPhysics* lpVehicle = &maRaceCarVehicles[leRaceCar];
 
         // 0x82617D00 -- `lwz r11,0x720(car) ; lbz r11,0x360(r11)` == mpAttribs->IsValid(). The
         // assert falls through (0x82617D10..0x82617D24, no branch after EndAssert), and the
