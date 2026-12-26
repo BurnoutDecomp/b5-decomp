@@ -101,15 +101,17 @@ void Butterworth::Filter(AudioProcessContext *pMixer)
         const f32 *pSrc = pSrcSampleBuffer->mpSamples + pSrcSampleBuffer->muStride * channel;
         f32 *pDst = pDstSampleBuffer->mpSamples + pDstSampleBuffer->muStride * channel;
 
-        f32 x0 = pInputHistory[channel][0];
-        f32 x1 = pInputHistory[channel][1];
-        f32 x2 = pInputHistory[channel][2];
-        f32 x3 = pInputHistory[channel][3];
-        f32 x4;
-        f32 y1 = pOutputHistory[channel][1];
-        f32 y2 = pOutputHistory[channel][2];
-        f32 y3 = pOutputHistory[channel][3];
-        f32 y4 = pOutputHistory[channel][4];
+        f32 *pInputRow = pInputHistory[channel];
+        f32 *pOutputRow = pOutputHistory[channel];
+        f32 x0 = pInputRow[0];
+        f32 x1 = pInputRow[1];
+        f32 x2 = pInputRow[2];
+        f32 x3 = pInputRow[3];
+        f32 x4 = pInputRow[4]; // replaced before its first use: ARTIST has no load for it
+        f32 y1 = pOutputRow[1];
+        f32 y2 = pOutputRow[2];
+        f32 y3 = pOutputRow[3];
+        f32 y4 = pOutputRow[4];
 
         for (int i = 0; i < 256; ++i)
         {
@@ -119,25 +121,34 @@ void Butterworth::Filter(AudioProcessContext *pMixer)
             x1 = x0;
             x0 = pSrc[i];
 
-            const f32 feedback = mCoefficients.a[1] * y1 + mCoefficients.a[2] * y2 + mCoefficients.a[3] * y3
-                               + mCoefficients.a[4] * y4;
+            // One term a statement: ARTIST adds them in index order (0x82B64A94..0x82B64AFC).
+            f32 feedforward = mCoefficients.b[0] * x0;
+            feedforward += mCoefficients.b[1] * x1;
+            feedforward += mCoefficients.b[2] * x2;
+            feedforward += mCoefficients.b[3] * x3;
+            feedforward += mCoefficients.b[4] * x4;
+            f32 feedback = mCoefficients.a[1] * y1;
+            feedback += mCoefficients.a[2] * y2;
+            feedback += mCoefficients.a[3] * y3;
+            feedback += mCoefficients.a[4] * y4;
+
+            const f32 y0 = feedforward - feedback + 1.0e-18f; // ARTIST 0x8214B108
+            pDst[i] = y0;
             y4 = y3;
             y3 = y2;
             y2 = y1;
-            y1 = mCoefficients.b[0] * x0 + mCoefficients.b[1] * x1 + mCoefficients.b[2] * x2
-               + mCoefficients.b[3] * x3 + mCoefficients.b[4] * x4 - feedback + 1.0e-18f; // ARTIST 0x8214B108
-            pDst[i] = y1;
+            y1 = y0;
         }
 
-        pInputHistory[channel][0] = x0;
-        pInputHistory[channel][1] = x1;
-        pInputHistory[channel][2] = x2;
-        pInputHistory[channel][3] = x3;
-        pInputHistory[channel][4] = x4;
-        pOutputHistory[channel][1] = y1;
-        pOutputHistory[channel][2] = y2;
-        pOutputHistory[channel][3] = y3;
-        pOutputHistory[channel][4] = y4;
+        pInputRow[0] = x0;
+        pInputRow[1] = x1;
+        pInputRow[2] = x2;
+        pInputRow[3] = x3;
+        pInputRow[4] = x4;
+        pOutputRow[1] = y1;
+        pOutputRow[2] = y2;
+        pOutputRow[3] = y3;
+        pOutputRow[4] = y4;
     }
 
     pMixer->mpDstBuffer = pSrcSampleBuffer;

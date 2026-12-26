@@ -20,6 +20,8 @@
 // Lowercase rw::audio:: namespaces match the third-party middleware API. IDA prototypes
 // carry dead register args (r5/r6 leftovers); those are omitted here, exactly as the
 // committed AllPassFilterFunc declaration does (ReverbFilters.h).
+//
+// The gain kernels take __restrict pointers to float: the X360 audio PDB records both parameters so.
 // =====================================================================================
 
 #include "types.hpp" // f32, s32, u8, u16, u32
@@ -35,7 +37,7 @@ namespace core
 // CopyWithGain @0x82B67200 -- pDst[i] = pSrc[i] * gain for i in [0, numSamples).
 // (IDA: (r3 dst, r4 src, f1 gain, r5 dead, r6 count).)
 // -------------------------------------------------------------------------------------
-void CopyWithGain(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples);
+void CopyWithGain(f32 *__restrict pDst, f32 *__restrict pSrc, f32 gain, u32 numSamples);
 
 // -------------------------------------------------------------------------------------
 // CopyWithGainRamp @0x82B67400 -- de-clicked gain ramp:
@@ -45,13 +47,13 @@ void CopyWithGain(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples);
 // fallback; both buffers are mixer-owned 128-byte-aligned frames). Signature matches the
 // committed consumer declaration in CgsGainArrayPlugin.cpp exactly.
 // -------------------------------------------------------------------------------------
-void CopyWithGainRamp(f32 *pDst, const f32 *pSrc, f32 gain, f32 gainIncrement, u32 numSamples);
+void CopyWithGainRamp(f32 *__restrict pDst, f32 *__restrict pSrc, f32 gain, f32 gainIncrement, u32 numSamples);
 
 // -------------------------------------------------------------------------------------
 // MixWithGain @0x82B6A3F8 -- pDst[i] += pSrc[i] * gain.
 // (r3 dst, r4 src, f1 gain, r5 dead, r6 count.)
 // -------------------------------------------------------------------------------------
-void MixWithGain(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples);
+void MixWithGain(f32 *__restrict pDst, f32 *__restrict pSrc, f32 gain, u32 numSamples);
 
 // -------------------------------------------------------------------------------------
 // MixWithGainRamp @0x82B6A568 -- accumulating variant of CopyWithGainRamp:
@@ -59,7 +61,7 @@ void MixWithGain(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples);
 //   pDst[i] += pSrc[i] * (gain + step*64)    for i in [64, numSamples & ~3)
 // (r3 dst, r4 src, f1 gain, f2 step, r5/r6 dead, r7 count.)
 // -------------------------------------------------------------------------------------
-void MixWithGainRamp(f32 *pDst, const f32 *pSrc, f32 gain, f32 gainIncrement, u32 numSamples);
+void MixWithGainRamp(f32 *__restrict pDst, f32 *__restrict pSrc, f32 gain, f32 gainIncrement, u32 numSamples);
 
 // -------------------------------------------------------------------------------------
 // ScaleSamples @0x82B6B708 -- pData[i] *= scale (in place). No-op when numSamples <= 0.

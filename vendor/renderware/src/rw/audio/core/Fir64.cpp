@@ -96,9 +96,11 @@ void Fir64::HammingWindow(f32 *coefficients, int filterOrder)
 
 // -------------------------------------------------------------------------------------
 // MultiplyAccumulate @0x82B69828 -- the symmetric FIR convolution. The table holds taps
-// 0..filterOrder/2; the second half reads it backwards. (Audio PDB fir64process.cpp:107 and :141.)
+// 0..filterOrder/2; the second half reads it backwards. The three pointers are __restrict in the X360 audio PDB.
+// ARTIST reads mFilterOrder behind the test of the sample count (0x82B69834), so the sum stands in this function
+// and not in a helper that takes the order.
 // -------------------------------------------------------------------------------------
-static void AccumulateUnOptimized(f32 *pDst, f32 *pSrc, f32 *pFilterCoefficients, u32 numSamples, u32 filterOrder)
+void Fir64::MultiplyAccumulate(f32 *__restrict pDst, f32 *__restrict pSrc, f32 *__restrict pFilterCoefficients, u32 numSamples)
 {
     for (int i = 0; i < static_cast<int>(numSamples); ++i)
     {
@@ -111,22 +113,17 @@ static void AccumulateUnOptimized(f32 *pDst, f32 *pSrc, f32 *pFilterCoefficients
         }
         for (int k = 0; k < 32; k += 8)
         {
-            accumulator += pSrc[i - 33 - k] * pFilterCoefficients[filterOrder - 33 - k]
-                         + pSrc[i - 34 - k] * pFilterCoefficients[filterOrder - 34 - k]
-                         + pSrc[i - 35 - k] * pFilterCoefficients[filterOrder - 35 - k]
-                         + pSrc[i - 36 - k] * pFilterCoefficients[filterOrder - 36 - k]
-                         + pSrc[i - 37 - k] * pFilterCoefficients[filterOrder - 37 - k]
-                         + pSrc[i - 38 - k] * pFilterCoefficients[filterOrder - 38 - k]
-                         + pSrc[i - 39 - k] * pFilterCoefficients[filterOrder - 39 - k]
-                         + pSrc[i - 40 - k] * pFilterCoefficients[filterOrder - 40 - k];
+            accumulator += pSrc[i - 33 - k] * pFilterCoefficients[mFilterOrder - 33 - k]
+                         + pSrc[i - 34 - k] * pFilterCoefficients[mFilterOrder - 34 - k]
+                         + pSrc[i - 35 - k] * pFilterCoefficients[mFilterOrder - 35 - k]
+                         + pSrc[i - 36 - k] * pFilterCoefficients[mFilterOrder - 36 - k]
+                         + pSrc[i - 37 - k] * pFilterCoefficients[mFilterOrder - 37 - k]
+                         + pSrc[i - 38 - k] * pFilterCoefficients[mFilterOrder - 38 - k]
+                         + pSrc[i - 39 - k] * pFilterCoefficients[mFilterOrder - 39 - k]
+                         + pSrc[i - 40 - k] * pFilterCoefficients[mFilterOrder - 40 - k];
         }
         pDst[i] = accumulator;
     }
-}
-
-void Fir64::MultiplyAccumulate(f32 *pDst, f32 *pSrc, f32 *pFilterCoefficients, u32 numSamples)
-{
-    AccumulateUnOptimized(pDst, pSrc, pFilterCoefficients, numSamples, mFilterOrder);
 }
 
 // -------------------------------------------------------------------------------------

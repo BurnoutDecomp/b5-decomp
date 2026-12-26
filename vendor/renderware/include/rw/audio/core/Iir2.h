@@ -46,7 +46,7 @@ public:
         ClearBuffer();
     }
 
-    void Filter(f32 *dst, const f32 *src, const FilterCoefficients *coeffs);
+    void Filter(f32 *__restrict pDst, f32 *__restrict pSrc, FilterCoefficients *__restrict pFilterCoefficients);
     void ClearBuffer();
 
 private:

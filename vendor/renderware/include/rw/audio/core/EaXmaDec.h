@@ -219,15 +219,10 @@ private:
                          const u8 *pPairData);
 
     // @0x82B8FC18 -- convert decoded s16 PCM out of a hardware output ring into planar
-    // f32 (scale 1/32768), de-interleaving stereo pairs into pOutLeft/pOutRight (mono
-    // ignores pOutRight); two segments handle the ring wrap: iFramesFirst frames from
-    // pRing + (iRingByteOffset & ~1), then iFramesSecond frames from the ring base. The
-    // X360 body is hand-written VMX (lvlx/lvrx + vperm de-interleave + vupk[hl]sh +
-    // vcfsx 15); its own scalar tail loops attest the identical per-sample math. A
-    // member, but the asm never reads `this` (r3 is overwritten with a constant).
-    void CopySamplesOut(f32 *pOutLeft, f32 *pOutRight, const s16 *pRing,
-                        s32 iRingByteOffset, s32 iNumChannels, s32 iFramesFirst,
-                        s32 iFramesSecond);
+    // f32 (scale 1/32768), a stereo pair into pDst0 / pDst1 (mono ignores pDst1). Two parts handle the ring
+    // wrap: samples1 frames from pSrc + offset, then samples2 frames from the ring base.
+    void CopySamplesOut(f32 *__restrict pDst0, f32 *__restrict pDst1, void *__restrict pSrc, int offset, int numChannels,
+                        int samples1, int samples2);
 
 private:
     // ----- XMA packed-bitstream frame-walk helpers (no instance state) -----------------

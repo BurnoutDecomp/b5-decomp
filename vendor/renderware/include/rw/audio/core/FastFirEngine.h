@@ -99,8 +99,8 @@ public:
     // is 16-bit fixed point whose first word holds the divisor of its scale (1 / word) and
     // whose bins start 16 bytes in. Hand-written VMX on the console; the per-bin arithmetic
     // is reproduced exactly (see FastFirEngine.cpp).
-    static void MultiplyAccumulateComplex(FastFirEngine *self, f32 *pFreq, s16 *pImpulse,
-                                          f32 *pAcc);
+    static void MultiplyAccumulateComplex(FastFirEngine *self, f32 *__restrict pInput,
+                                          s16 *__restrict pFilter, f32 *__restrict pOutput);
 
     // Estimate the CPU load of a block/partition configuration from the engine's channel
     // counts (ReverbIR1::ApplyReverbHandler uses it to budget the reverb). The result is

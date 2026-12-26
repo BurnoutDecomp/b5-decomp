@@ -110,7 +110,7 @@ int Route::Process(Route *self, AudioProcessContext *ctx, char /*resetRamp*/)
     for (u32 luChannel = 0; luChannel < self->mNumChannels; ++luChannel)
     {
         const u32 luSourceChannel = static_cast<u32>(self->mSourceStartChannel) + luChannel;
-        const f32 *lpSource = lpSourceBuffer->mpSamples
+        f32 *lpSource = lpSourceBuffer->mpSamples
             + static_cast<u32>(lpSourceBuffer->muStride) * luSourceChannel;
 
         MixWithGain(lpDestination, lpSource, 1.0f, Mixer::KU_FRAME_SIZE);

@@ -101,9 +101,9 @@ extern const u8 gReChannelGainPairTable[48] = {                       // unk_821
 // storing the destination line.
 // -------------------------------------------------------------------------------------
 // The audio PDB keeps the three *OptimizedImplementation bodies apart and records them inlined in their callers.
-__forceinline void CopyWithGainOptimizedImplementation(f32 *pDst, const f32 *pSrc, f32 gain, s32 numSamples)
+__forceinline void CopyWithGainOptimizedImplementation(f32 *__restrict pDst, f32 *__restrict pSrc, f32 gain, s32 numSamples)
 {
-    __vector4 *pDstVector = reinterpret_cast<__vector4 *>(pDst);
+    __vector4 *__restrict pDstVector = reinterpret_cast<__vector4 *>(pDst);
     const __vector4 *pSrcVector = reinterpret_cast<const __vector4 *>(pSrc);
     __dcbt(0, pSrcVector);
     const __vector4 *const pEnd = pSrcVector + (numSamples >> 2);
@@ -143,7 +143,7 @@ __forceinline void CopyWithGainOptimizedImplementation(f32 *pDst, const f32 *pSr
     } while (pSrcVector != pEnd);
 }
 
-void CopyWithGain(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples)
+void CopyWithGain(f32 *__restrict pDst, f32 *__restrict pSrc, f32 gain, u32 numSamples)
 {
     if (((reinterpret_cast<uintptr_t>(pDst) | reinterpret_cast<uintptr_t>(pSrc)) & 127) == 0 && (numSamples & 63) == 0)
     {
@@ -169,10 +169,13 @@ void CopyWithGain(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples)
 // samples (2 blocks, GAIN_DECLICK_FRAME_SIZE) the gain freezes at
 // gain + step*64 (fmadds f11 = f2 * flt_8214AED8(64.0) + f1) for the remaining
 // (4*count & ~0xF) bytes.
+//
+// The destination vectors are __restrict like the parameter they come from: ARTIST keeps the two ramp passes rolled
+// (0x82B67500..0x82B67598), which this compiler does only for a restrict destination.
 // -------------------------------------------------------------------------------------
-void CopyWithGainRamp(f32 *pDst, const f32 *pSrc, f32 gain, f32 gainIncrement, u32 numSamples)
+void CopyWithGainRamp(f32 *__restrict pDst, f32 *__restrict pSrc, f32 gain, f32 gainIncrement, u32 numSamples)
 {
-    __vector4 *pDstVector = reinterpret_cast<__vector4 *>(pDst);
+    __vector4 *__restrict pDstVector = reinterpret_cast<__vector4 *>(pDst);
     const __vector4 *pSrcVector = reinterpret_cast<const __vector4 *>(pSrc);
     const f32 finalGain = gain + gainIncrement * 64.0f; // the gain after the ramp, ARTIST 0x8214AED8
     const f32 gainIncrement4 = gainIncrement * 4.0f;
@@ -259,11 +262,11 @@ void CopyWithGainRamp(f32 *pDst, const f32 *pSrc, f32 gain, f32 gainIncrement, u
 // MixWithGain @0x82B6A3F8 -- pDst[i] += pSrc[i] * gain. Same alignment split as
 // CopyWithGain (scalar fmadds fallback / 32-float vmaddfp block loop), same values.
 // -------------------------------------------------------------------------------------
-__forceinline void MixWithGainOptimizedImplementation(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples)
+__forceinline void MixWithGainOptimizedImplementation(f32 *__restrict pDst, f32 *__restrict pSrc, f32 gain, u32 numSamples)
 {
     __dcbt(0, pSrc);
     const __vector4 vecgain = {gain, gain, gain, gain};
-    __vector4 *pDstVector = reinterpret_cast<__vector4 *>(pDst);
+    __vector4 *__restrict pDstVector = reinterpret_cast<__vector4 *>(pDst);
     const __vector4 *pSrcVector = reinterpret_cast<const __vector4 *>(pSrc);
     const __vector4 *const pEnd = pSrcVector + (numSamples >> 2);
     do
@@ -293,7 +296,7 @@ __forceinline void MixWithGainOptimizedImplementation(f32 *pDst, const f32 *pSrc
     } while (pSrcVector != pEnd);
 }
 
-void MixWithGain(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples)
+void MixWithGain(f32 *__restrict pDst, f32 *__restrict pSrc, f32 gain, u32 numSamples)
 {
     if (((reinterpret_cast<uintptr_t>(pDst) | reinterpret_cast<uintptr_t>(pSrc)) & 127) == 0 && (numSamples & 63) == 0)
     {
@@ -312,9 +315,9 @@ void MixWithGain(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples)
 // MixWithGainRamp @0x82B6A568 -- accumulating CopyWithGainRamp (identical ramp lane
 // construction from unk_8214B1E0..8214B250, vmaddfp accumulate instead of vmulfp write).
 // -------------------------------------------------------------------------------------
-void MixWithGainRamp(f32 *pDst, const f32 *pSrc, f32 gain, f32 gainIncrement, u32 numSamples)
+void MixWithGainRamp(f32 *__restrict pDst, f32 *__restrict pSrc, f32 gain, f32 gainIncrement, u32 numSamples)
 {
-    __vector4 *pDstVector = reinterpret_cast<__vector4 *>(pDst);
+    __vector4 *__restrict pDstVector = reinterpret_cast<__vector4 *>(pDst);
     const __vector4 *pSrcVector = reinterpret_cast<const __vector4 *>(pSrc);
     const f32 finalGain = gain + gainIncrement * 64.0f; // the gain after the ramp, ARTIST 0x8214AED8
     const f32 gainIncrement4 = gainIncrement * 4.0f;

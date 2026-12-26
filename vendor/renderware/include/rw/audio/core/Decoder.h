@@ -124,6 +124,28 @@ struct DecoderBuffer
     u16     muSampleCursor;  // +0x0C -- valid samples staged in the buffer
     u16     muStride;        // +0x0E -- per-channel frame stride (in samples)
     u8      mucChannelCount; // +0x10 -- number of channels backed by this descriptor
+
+    // The X360 audio PDB declares these four in SampleBuffer. ARTIST has them expanded in
+    // DecoderRegistry::DecoderFactory (0x82B6C8D0..0x82B6C920).
+    void SetStorage(void *pStorage) { mpData = static_cast<f32 *>(pStorage); }
+    void SetMaxSamples(u32 maxSamples) { muStride = static_cast<u16>(maxSamples); }
+
+    static u32 CalculateStorageSize(u32 numChannels, u32 maxSamples)
+    {
+        return maxSamples * numChannels * sizeof(f32);
+    }
+
+    static DecoderBuffer *CreateInstance(u32 numChannels, u32 maxSamples, u32, void *pMemory, void *pStorage,
+                                         System *pSystem)
+    {
+        DecoderBuffer *pSampleBuffer = static_cast<DecoderBuffer *>(pMemory);
+        pSampleBuffer->mpSystem = pSystem;
+        pSampleBuffer->SetStorage(pStorage);
+        pSampleBuffer->muSampleCursor = 0;
+        pSampleBuffer->SetMaxSamples(maxSamples);
+        pSampleBuffer->mucChannelCount = static_cast<u8>(numChannels);
+        return pSampleBuffer;
+    }
 };
 
 // -------------------------------------------------------------------------------------

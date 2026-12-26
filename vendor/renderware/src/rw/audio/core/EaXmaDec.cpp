@@ -639,61 +639,296 @@ static const s32 KI_XMA_PRIME_SAMPLES = 384;
 // pOutRight). The ring wrap is handled by two segments: `iFramesFirst` frames read from
 // pRing + (iRingByteOffset & ~1), then `iFramesSecond` frames read from the ring base.
 //
-// A member in the binary (every call site passes the instance in r3) but the asm overwrites
-// r3 before use, so `this` is unreferenced -- the same shape the committed XMAmemcpy has.
-//
-// DE-VECTORISATION JUSTIFICATION. The X360 body is hand-written VMX: 128-byte unaligned
-// block loads (lvlx/lvrx + vor), a `vperm` de-interleave, vupkhsh/vupklsh sign-extension
-// and `vcfsx v,v,15` fixed-point conversion, with stvlx/stvrx unaligned stores. The scalar
-// loops below are NOT a paraphrase of that -- they are the binary's OWN remainder tails,
-// which every vector loop falls through to:
-//   * mono  tail @0x82B8FD60 / @0x82B8FE08: `lha` (signed s16 load) -> fcfid -> frsp ->
-//     `fmuls f13, f13, flt_820ADBE8` -> `stfs`, cursor += 2, output += 4;
-//   * stereo tail @0x82B900FC: two `lha`s from consecutive halfwords, the first stored to
-//     r11 (pOutLeft), the second to r8 (pOutRight), both advancing by 4.
-// and `vcfsx v,v,15` is exactly a multiply by 2^-15 = flt_820ADBE8, while the vperm mask
-// built on the stack (00 01 04 05 08 09 0C 0D | 02 03 06 07 0A 0B 0E 0F, stored as the
-// words 0x00010405/0x08090C0D/0x02030607/0x0A0B0E0F @0x82B8FEB4..) is exactly the stereo
-// L/R de-interleave the scalar tail performs pairwise. So the per-sample math and the
-// element order are attested identical by the same function; the vector loops are a
-// throughput optimisation over them. Same treatment the committed XMAmemcpy applies to its
-// pure VMX block copy.
-//
-// The ring holds hardware-decoder output, so the s16s are read natively (no byte swap):
-// this is decoded PCM in memory, not serialized resource data.
+// The X360 audio PDB gives the parameters (the three pointers are __restrict) and the locals pDest, pDest_l, pDest_r,
+// permute, samps1 and samps2. The samples of a stereo frame are read inside the two stores: read ahead of them, the
+// register copies at 0x82B90108 and 0x82B90118 go.
+// Both parts are converted 16 (mono) or 32 (stereo) frames at a time, then one by one. The destination is cleared
+// ahead with dcbz only when it is 128-byte aligned. `this` is not used.
 // -------------------------------------------------------------------------------------
-void EaXmaDec::CopySamplesOut(f32 *pOutLeft, f32 *pOutRight, const s16 *pRing,
-                              s32 iRingByteOffset, s32 iNumChannels, s32 iFramesFirst,
-                              s32 iFramesSecond)
+void EaXmaDec::CopySamplesOut(f32 *__restrict pDst0, f32 *__restrict pDst1, void *__restrict pSrc, int offset,
+                              int numChannels, int samples1, int samples2)
 {
-    // `srawi r8, r7, 1; slwi r8, r8, 1` -- the byte offset is forced even (it indexes s16
-    // frames) before being added to the ring base, in both the mono and the stereo path.
-    const s16 *lpSource = reinterpret_cast<const s16 *>(
-        reinterpret_cast<const u8 *>(pRing) + (iRingByteOffset & ~1));
+    int i;
+    __dcbt(0, pSrc);
+    __dcbt(0, pDst0);
 
-    if (iNumChannels == 1)
+    const int firstSample = offset >> 1;
+    if (numChannels == 1)
     {
-        // Mono is the asm's fall-through path (`cmpwi cr6, r8, 1; bne cr6, <stereo>`).
-        for (s32 iFrame = 0; iFrame < iFramesFirst; ++iFrame)
-            *pOutLeft++ = static_cast<f32>(*lpSource++) * KF_PCM16_SCALE;
+        int remaining1 = samples1;
+        const s16 *pSource = static_cast<const s16 *>(pSrc) + firstSample;
+        f32 *pDest = pDst0;
+        for (i = 0; i < samples1; i += 64)
+            __dcbt(i * 2, pSource);
+        for (i = 0; i < samples2; i += 64)
+            __dcbt(i * 2, pSrc);
+        if ((reinterpret_cast<uintptr_t>(pDst0) & 127) == 0)
+        {
+            int total = samples1 + samples2;
+            for (i = 0; total >= 32; total -= 32, ++i)
+                __dcbz(i * 128, pDst0);
+        }
 
-        lpSource = pRing; // segment 2 restarts at the ring base (`mr r9, r6`)
-        for (s32 iFrame = 0; iFrame < iFramesSecond; ++iFrame)
-            *pOutLeft++ = static_cast<f32>(*lpSource++) * KF_PCM16_SCALE;
+        // The first part starts anywhere in the ring.
+        while (remaining1 >= 16)
+        {
+            __dcbt(0, pDest);
+            const __vector4 left0 = __lvlx(pSource, 0);
+            const __vector4 right0 = __lvrx(pSource, 16);
+            const __vector4 left1 = __lvlx(pSource, 16);
+            const __vector4 right1 = __lvrx(pSource, 32);
+            pSource += 16;
+            __dcbt(0, pSource);
+            __dcbt(128, pSource);
+            const __vector4 packed0 = __vor(left0, right0);
+            const __vector4 packed1 = __vor(left1, right1);
+            const __vector4 converted0 = __vcfsx(__vupkhsh(packed0), 15);
+            const __vector4 converted1 = __vcfsx(__vupklsh(packed0), 15);
+            const __vector4 converted2 = __vcfsx(__vupkhsh(packed1), 15);
+            const __vector4 converted3 = __vcfsx(__vupklsh(packed1), 15);
+            __stvlx(converted0, pDest, 0);
+            __stvrx(converted0, pDest, 16);
+            __stvlx(converted1, pDest, 16);
+            __stvrx(converted1, pDest, 32);
+            __stvlx(converted2, pDest, 32);
+            __stvrx(converted2, pDest, 48);
+            __stvlx(converted3, pDest, 48);
+            __stvrx(converted3, pDest, 64);
+            pDest += 16;
+            remaining1 -= 16;
+        }
+        while (remaining1)
+        {
+            const int samps1 = *pSource++;
+            *pDest++ = static_cast<f32>(samps1) * KF_PCM16_SCALE;
+            --remaining1;
+        }
+
+        // The second part starts at the ring base, which is aligned.
+        pSource = static_cast<const s16 *>(pSrc);
+        while (samples2 >= 16)
+        {
+            __dcbt(0, pDest);
+            const __vector4 packed0 = __lvx(pSource, 0);
+            const __vector4 packed1 = __lvx(pSource, 16);
+            pSource += 16;
+            const __vector4 converted0 = __vcfsx(__vupkhsh(packed0), 15);
+            const __vector4 converted1 = __vcfsx(__vupklsh(packed0), 15);
+            const __vector4 converted2 = __vcfsx(__vupkhsh(packed1), 15);
+            const __vector4 converted3 = __vcfsx(__vupklsh(packed1), 15);
+            __stvlx(converted0, pDest, 0);
+            __stvrx(converted0, pDest, 16);
+            __stvlx(converted1, pDest, 16);
+            __stvrx(converted1, pDest, 32);
+            __stvlx(converted2, pDest, 32);
+            __stvrx(converted2, pDest, 48);
+            __stvlx(converted3, pDest, 48);
+            __stvrx(converted3, pDest, 64);
+            pDest += 16;
+            samples2 -= 16;
+        }
+        while (samples2)
+        {
+            const int samps1 = *pSource++;
+            *pDest++ = static_cast<f32>(samps1) * KF_PCM16_SCALE;
+            --samples2;
+        }
     }
     else
     {
-        for (s32 iFrame = 0; iFrame < iFramesFirst; ++iFrame)
+        const s16 *pSource = static_cast<const s16 *>(pSrc) + firstSample;
+        f32 *pDest_l = pDst0;
+        f32 *pDest_r = pDst1;
+        int remaining1 = samples1;
+        int remaining2 = samples2;
+        for (i = 0; i < samples1; i += 32)
+            __dcbt(i * 4, pSource);
+        for (i = 0; i < samples2; i += 32)
+            __dcbt(i * 4, pSrc);
+        if ((reinterpret_cast<uintptr_t>(pDst0) & 127) == 0)
         {
-            *pOutLeft++ = static_cast<f32>(*lpSource++) * KF_PCM16_SCALE;
-            *pOutRight++ = static_cast<f32>(*lpSource++) * KF_PCM16_SCALE;
+            int total = samples1 + samples2;
+            for (i = 0; total >= 16; total -= 16, ++i)
+                __dcbz(i * 128, pDst0);
         }
 
-        lpSource = pRing; // segment 2 restarts at the ring base (`mr r9, r6`)
-        for (s32 iFrame = 0; iFrame < iFramesSecond; ++iFrame)
+        // The left samples of four frames in the first half, the right ones in the second.
+        const __vector4 permute = XMVectorSetInt(0x00010405, 0x08090C0D, 0x02030607, 0x0A0B0E0F);
+        while (remaining1 >= 32)
         {
-            *pOutLeft++ = static_cast<f32>(*lpSource++) * KF_PCM16_SCALE;
-            *pOutRight++ = static_cast<f32>(*lpSource++) * KF_PCM16_SCALE;
+            const __vector4 left0 = __lvlx(pSource, 0);
+            const __vector4 right0 = __lvrx(pSource, 16);
+            const __vector4 left1 = __lvlx(pSource, 16);
+            const __vector4 right1 = __lvrx(pSource, 32);
+            const __vector4 left2 = __lvlx(pSource, 32);
+            const __vector4 right2 = __lvrx(pSource, 48);
+            const __vector4 left3 = __lvlx(pSource, 48);
+            const __vector4 right3 = __lvrx(pSource, 64);
+            const __vector4 left4 = __lvlx(pSource, 64);
+            const __vector4 right4 = __lvrx(pSource, 80);
+            const __vector4 left5 = __lvlx(pSource, 80);
+            const __vector4 right5 = __lvrx(pSource, 96);
+            const __vector4 left6 = __lvlx(pSource, 96);
+            const __vector4 right6 = __lvrx(pSource, 112);
+            const __vector4 left7 = __lvlx(pSource, 112);
+            const __vector4 right7 = __lvrx(pSource, 128);
+            pSource += 64;
+            __dcbt(0, pSource);
+            __dcbt(128, pSource);
+            const __vector4 packed0 = __vor(left0, right0);
+            const __vector4 packed1 = __vor(left1, right1);
+            const __vector4 packed2 = __vor(left2, right2);
+            const __vector4 packed3 = __vor(left3, right3);
+            const __vector4 packed4 = __vor(left4, right4);
+            const __vector4 packed5 = __vor(left5, right5);
+            const __vector4 packed6 = __vor(left6, right6);
+            const __vector4 packed7 = __vor(left7, right7);
+            const __vector4 split0 = __vperm(packed0, packed0, permute);
+            const __vector4 split1 = __vperm(packed1, packed1, permute);
+            const __vector4 split2 = __vperm(packed2, packed2, permute);
+            const __vector4 split3 = __vperm(packed3, packed3, permute);
+            const __vector4 split4 = __vperm(packed4, packed4, permute);
+            const __vector4 split5 = __vperm(packed5, packed5, permute);
+            const __vector4 split6 = __vperm(packed6, packed6, permute);
+            const __vector4 split7 = __vperm(packed7, packed7, permute);
+            const __vector4 outLeft0 = __vcfsx(__vupkhsh(split0), 15);
+            const __vector4 outLeft1 = __vcfsx(__vupkhsh(split1), 15);
+            const __vector4 outLeft2 = __vcfsx(__vupkhsh(split2), 15);
+            const __vector4 outLeft3 = __vcfsx(__vupkhsh(split3), 15);
+            const __vector4 outLeft4 = __vcfsx(__vupkhsh(split4), 15);
+            const __vector4 outLeft5 = __vcfsx(__vupkhsh(split5), 15);
+            const __vector4 outLeft6 = __vcfsx(__vupkhsh(split6), 15);
+            const __vector4 outLeft7 = __vcfsx(__vupkhsh(split7), 15);
+            const __vector4 outRight0 = __vcfsx(__vupklsh(split0), 15);
+            const __vector4 outRight1 = __vcfsx(__vupklsh(split1), 15);
+            const __vector4 outRight2 = __vcfsx(__vupklsh(split2), 15);
+            const __vector4 outRight3 = __vcfsx(__vupklsh(split3), 15);
+            const __vector4 outRight4 = __vcfsx(__vupklsh(split4), 15);
+            const __vector4 outRight5 = __vcfsx(__vupklsh(split5), 15);
+            const __vector4 outRight6 = __vcfsx(__vupklsh(split6), 15);
+            const __vector4 outRight7 = __vcfsx(__vupklsh(split7), 15);
+            __stvlx(outLeft0, pDest_l, 0);
+            __stvrx(outLeft0, pDest_l, 16);
+            __stvlx(outLeft1, pDest_l, 16);
+            __stvrx(outLeft1, pDest_l, 32);
+            __stvlx(outLeft2, pDest_l, 32);
+            __stvrx(outLeft2, pDest_l, 48);
+            __stvlx(outLeft3, pDest_l, 48);
+            __stvrx(outLeft3, pDest_l, 64);
+            __stvlx(outLeft4, pDest_l, 64);
+            __stvrx(outLeft4, pDest_l, 80);
+            __stvlx(outLeft5, pDest_l, 80);
+            __stvrx(outLeft5, pDest_l, 96);
+            __stvlx(outLeft6, pDest_l, 96);
+            __stvrx(outLeft6, pDest_l, 112);
+            __stvlx(outLeft7, pDest_l, 112);
+            __stvrx(outLeft7, pDest_l, 128);
+            __stvlx(outRight0, pDest_r, 0);
+            __stvrx(outRight0, pDest_r, 16);
+            __stvlx(outRight1, pDest_r, 16);
+            __stvrx(outRight1, pDest_r, 32);
+            __stvlx(outRight2, pDest_r, 32);
+            __stvrx(outRight2, pDest_r, 48);
+            __stvlx(outRight3, pDest_r, 48);
+            __stvrx(outRight3, pDest_r, 64);
+            __stvlx(outRight4, pDest_r, 64);
+            __stvrx(outRight4, pDest_r, 80);
+            __stvlx(outRight5, pDest_r, 80);
+            __stvrx(outRight5, pDest_r, 96);
+            __stvlx(outRight6, pDest_r, 96);
+            __stvrx(outRight6, pDest_r, 112);
+            __stvlx(outRight7, pDest_r, 112);
+            __stvrx(outRight7, pDest_r, 128);
+            pDest_l += 32;
+            pDest_r += 32;
+            remaining1 -= 32;
+        }
+        while (remaining1)
+        {
+            int samps1, samps2;
+            *pDest_l++ = (samps1 = *pSource++) * KF_PCM16_SCALE;
+            *pDest_r++ = (samps2 = *pSource++) * KF_PCM16_SCALE;
+            --remaining1;
+        }
+
+        pSource = static_cast<const s16 *>(pSrc);
+        while (remaining2 >= 32)
+        {
+            const __vector4 packed0 = __lvx(pSource, 0);
+            const __vector4 packed1 = __lvx(pSource, 16);
+            const __vector4 packed2 = __lvx(pSource, 32);
+            const __vector4 packed3 = __lvx(pSource, 48);
+            const __vector4 packed4 = __lvx(pSource, 64);
+            const __vector4 packed5 = __lvx(pSource, 80);
+            const __vector4 packed6 = __lvx(pSource, 96);
+            const __vector4 packed7 = __lvx(pSource, 112);
+            pSource += 64;
+            const __vector4 split0 = __vperm(packed0, packed0, permute);
+            const __vector4 split1 = __vperm(packed1, packed1, permute);
+            const __vector4 split2 = __vperm(packed2, packed2, permute);
+            const __vector4 split3 = __vperm(packed3, packed3, permute);
+            const __vector4 split4 = __vperm(packed4, packed4, permute);
+            const __vector4 split5 = __vperm(packed5, packed5, permute);
+            const __vector4 split6 = __vperm(packed6, packed6, permute);
+            const __vector4 split7 = __vperm(packed7, packed7, permute);
+            const __vector4 outLeft0 = __vcfsx(__vupkhsh(split0), 15);
+            const __vector4 outLeft1 = __vcfsx(__vupkhsh(split1), 15);
+            const __vector4 outLeft2 = __vcfsx(__vupkhsh(split2), 15);
+            const __vector4 outLeft3 = __vcfsx(__vupkhsh(split3), 15);
+            const __vector4 outLeft4 = __vcfsx(__vupkhsh(split4), 15);
+            const __vector4 outLeft5 = __vcfsx(__vupkhsh(split5), 15);
+            const __vector4 outLeft6 = __vcfsx(__vupkhsh(split6), 15);
+            const __vector4 outLeft7 = __vcfsx(__vupkhsh(split7), 15);
+            const __vector4 outRight0 = __vcfsx(__vupklsh(split0), 15);
+            const __vector4 outRight1 = __vcfsx(__vupklsh(split1), 15);
+            const __vector4 outRight2 = __vcfsx(__vupklsh(split2), 15);
+            const __vector4 outRight3 = __vcfsx(__vupklsh(split3), 15);
+            const __vector4 outRight4 = __vcfsx(__vupklsh(split4), 15);
+            const __vector4 outRight5 = __vcfsx(__vupklsh(split5), 15);
+            const __vector4 outRight6 = __vcfsx(__vupklsh(split6), 15);
+            const __vector4 outRight7 = __vcfsx(__vupklsh(split7), 15);
+            __stvlx(outLeft0, pDest_l, 0);
+            __stvrx(outLeft0, pDest_l, 16);
+            __stvlx(outLeft1, pDest_l, 16);
+            __stvrx(outLeft1, pDest_l, 32);
+            __stvlx(outLeft2, pDest_l, 32);
+            __stvrx(outLeft2, pDest_l, 48);
+            __stvlx(outLeft3, pDest_l, 48);
+            __stvrx(outLeft3, pDest_l, 64);
+            __stvlx(outLeft4, pDest_l, 64);
+            __stvrx(outLeft4, pDest_l, 80);
+            __stvlx(outLeft5, pDest_l, 80);
+            __stvrx(outLeft5, pDest_l, 96);
+            __stvlx(outLeft6, pDest_l, 96);
+            __stvrx(outLeft6, pDest_l, 112);
+            __stvlx(outLeft7, pDest_l, 112);
+            __stvrx(outLeft7, pDest_l, 128);
+            __stvlx(outRight0, pDest_r, 0);
+            __stvrx(outRight0, pDest_r, 16);
+            __stvlx(outRight1, pDest_r, 16);
+            __stvrx(outRight1, pDest_r, 32);
+            __stvlx(outRight2, pDest_r, 32);
+            __stvrx(outRight2, pDest_r, 48);
+            __stvlx(outRight3, pDest_r, 48);
+            __stvrx(outRight3, pDest_r, 64);
+            __stvlx(outRight4, pDest_r, 64);
+            __stvrx(outRight4, pDest_r, 80);
+            __stvlx(outRight5, pDest_r, 80);
+            __stvrx(outRight5, pDest_r, 96);
+            __stvlx(outRight6, pDest_r, 96);
+            __stvrx(outRight6, pDest_r, 112);
+            __stvlx(outRight7, pDest_r, 112);
+            __stvrx(outRight7, pDest_r, 128);
+            pDest_l += 32;
+            pDest_r += 32;
+            remaining2 -= 32;
+        }
+        while (remaining2)
+        {
+            int samps1, samps2;
+            *pDest_l++ = (samps1 = *pSource++) * KF_PCM16_SCALE;
+            *pDest_r++ = (samps2 = *pSource++) * KF_PCM16_SCALE;
+            --remaining2;
         }
     }
 }
@@ -830,7 +1065,7 @@ s32 EaXmaDec::DecodeEvent(Decoder *pDecoder, DecoderBuffer *pOutput, s32 iNumSam
                         apDecodedSample[i] = pOutput->mpData + (uPairIndex * 2 + i) * pOutput->muStride;
 
                     pSelf->CopySamplesOut(apDecodedSample[0], apDecodedSample[1],
-                                          reinterpret_cast<const s16 *>(pPair->mpRecord->mpOutputBuffer),
+                                          pPair->mpRecord->mpOutputBuffer,
                                           pPair->muRingReadOffset, pPair->mucChannels, iFramesFirst, iFramesSecond);
 
                     if (iFramesSecond != 0)

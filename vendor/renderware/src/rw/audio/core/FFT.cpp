@@ -121,7 +121,7 @@ namespace rw { namespace audio { namespace core
         FFTInstance f(pInstance);
         f32 fSin, fCos;
         f32 fLowReal, fLowImag, fHighReal, fHighImag, fTempReal, fTempImag;
-        s32 i, i1, i2;
+        s32 i;
         s32 nLength = 1 << f.nOrder;
 
         for (i = 0; i < nLength; ++i)
@@ -224,6 +224,7 @@ namespace rw { namespace audio { namespace core
             {
                 const s32 nQuarter = nSpan >> 2;
                 const s32 nHalf = nSpan >> 1;
+                const s32 nThreeQuarters = nHalf + nQuarter;
                 const s32 j = i + nSpan;
 
                 fLowReal = pData[i];
@@ -255,21 +256,24 @@ namespace rw { namespace audio { namespace core
                 pData[j + nQuarter] = fLowReal - fHighReal;
                 pData[j + nQuarter + 1] = fLowImag + fHighImag;
 
-                fTempReal = pData[j + nHalf + nQuarter] * K_DIAGONAL;
-                fTempImag = pData[j + nHalf + nQuarter + 1] * K_DIAGONAL;
+                fTempReal = pData[j + nThreeQuarters] * K_DIAGONAL;
+                fTempImag = pData[j + nThreeQuarters + 1] * K_DIAGONAL;
                 fHighReal = fTempReal - fTempImag;
                 fHighImag = fTempReal + fTempImag;
-                fLowReal = pData[i + nHalf + nQuarter];
-                fLowImag = pData[i + nHalf + nQuarter + 1];
-                pData[i + nHalf + nQuarter] = fLowReal - fHighReal;
-                pData[i + nHalf + nQuarter + 1] = fLowImag - fHighImag;
-                pData[j + nHalf + nQuarter] = fLowReal + fHighReal;
-                pData[j + nHalf + nQuarter + 1] = fLowImag + fHighImag;
+                fLowReal = pData[i + nThreeQuarters];
+                fLowImag = pData[i + nThreeQuarters + 1];
+                pData[i + nThreeQuarters] = fLowReal - fHighReal;
+                pData[i + nThreeQuarters + 1] = fLowImag - fHighImag;
+                pData[j + nThreeQuarters] = fLowReal + fHighReal;
+                pData[j + nThreeQuarters + 1] = fLowImag + fHighImag;
 
+                // The table index is stepped by itself (ARTIST 0x82B6953C), not multiplied out of k.
+                s32 nTwiddle = 2 * nGroups;
                 for (s32 k = 2; k < nQuarter; k += 2)
                 {
-                    fCos = f.pCosTable[k * nGroups];
-                    fSin = f.pSinTable[k * nGroups];
+                    fSin = f.pSinTable[nTwiddle];
+                    fCos = f.pCosTable[nTwiddle];
+                    nTwiddle += 2 * nGroups;
 
                     fTempReal = pData[i + nSpan + k];
                     fTempImag = pData[i + nSpan + k + 1];
@@ -328,7 +332,7 @@ namespace rw { namespace audio { namespace core
         FFTInstance f(pInstance);
         f32 fSin, fCos;
         f32 fLowReal, fLowImag, fHighReal, fHighImag, fTempReal, fTempImag;
-        s32 i, i1, i2;
+        s32 i;
         s32 nLength = 1 << f.nOrder;
         const f32 fScale = 1.0f / static_cast<f32>(nLength);
 
@@ -432,6 +436,7 @@ namespace rw { namespace audio { namespace core
             {
                 const s32 nQuarter = nSpan >> 2;
                 const s32 nHalf = nSpan >> 1;
+                const s32 nThreeQuarters = nHalf + nQuarter;
                 const s32 j = i + nSpan;
 
                 fLowReal = pData[i];
@@ -463,21 +468,24 @@ namespace rw { namespace audio { namespace core
                 pData[j + nQuarter] = fLowReal - fHighReal;
                 pData[j + nQuarter + 1] = fLowImag - fHighImag;
 
-                fTempReal = pData[j + nHalf + nQuarter] * K_DIAGONAL;
-                fTempImag = pData[j + nHalf + nQuarter + 1] * K_DIAGONAL;
+                fTempReal = pData[j + nThreeQuarters] * K_DIAGONAL;
+                fTempImag = pData[j + nThreeQuarters + 1] * K_DIAGONAL;
                 fHighReal = fTempReal + fTempImag;
                 fHighImag = fTempReal - fTempImag;
-                fLowReal = pData[i + nHalf + nQuarter];
-                fLowImag = pData[i + nHalf + nQuarter + 1];
-                pData[i + nHalf + nQuarter] = fLowReal - fHighReal;
-                pData[i + nHalf + nQuarter + 1] = fLowImag + fHighImag;
-                pData[j + nHalf + nQuarter] = fLowReal + fHighReal;
-                pData[j + nHalf + nQuarter + 1] = fLowImag - fHighImag;
+                fLowReal = pData[i + nThreeQuarters];
+                fLowImag = pData[i + nThreeQuarters + 1];
+                pData[i + nThreeQuarters] = fLowReal - fHighReal;
+                pData[i + nThreeQuarters + 1] = fLowImag + fHighImag;
+                pData[j + nThreeQuarters] = fLowReal + fHighReal;
+                pData[j + nThreeQuarters + 1] = fLowImag - fHighImag;
 
+                // The table index is stepped by itself (ARTIST 0x82B6953C), not multiplied out of k.
+                s32 nTwiddle = 2 * nGroups;
                 for (s32 k = 2; k < nQuarter; k += 2)
                 {
-                    fCos = f.pCosTable[k * nGroups];
-                    fSin = f.pSinTable[k * nGroups];
+                    fSin = f.pSinTable[nTwiddle];
+                    fCos = f.pCosTable[nTwiddle];
+                    nTwiddle += 2 * nGroups;
 
                     fTempReal = pData[i + nSpan + k];
                     fTempImag = pData[i + nSpan + k + 1];
