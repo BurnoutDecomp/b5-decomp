@@ -21,8 +21,40 @@
 
 namespace CgsGraphics
 {
+
+
+    // MovieVideoRenderer::'vector deleting destructor' @ 0x827EF3A0. The X360 emits the standard
+    // MSVC deleting-destructor thunk:
+    //   ~MovieVideoRenderer(this);           // bl CgsGraphics__MovieVideoRenderer___MovieVideoRenderer
+    //   if (flags & 1)                       // clrlwi r11,r30,31; cmplwi; beq
+    //       operator delete(this);           // bl operator_delete (global ::operator delete)
+    //   return this;                         // r3 = this on both paths
+    // The destructor it calls is the original four-texture teardown above (0x827EAA98); this thunk
+    // only wires up the destroy-then-conditionally-free sequence the binary performs.
+    MovieVideoRenderer* MovieVideoRendererVectorDeletingDtor(MovieVideoRenderer* lpRenderer, char lcFlags)
+    {
+        lpRenderer->~MovieVideoRenderer();
+        if (lcFlags & 1)
+        {
+            ::operator delete(lpRenderer);
+        }
+        return lpRenderer;
+    }
+}
+
+namespace CgsGraphics
+{
+
     MovieVideoRenderer::TextureInfoType::TextureInfoType()
         : mTextureResource(0), mpTexture(0), mTextureStateResource(0), mpTextureState(0) {}
+
+    MovieVideoRenderer* MovieVideoRenderer::Initialize(rw::Resource& resource)
+    {
+        // DecFIGS CgsMovieVideoRenderer.cpp:95 and PS3 0xAB9494 place the
+        // renderer in resource lane zero. ARTIST inlines it at 0x827FAEE8-0x827FAF04.
+        MovieVideoRenderer* vrenderer = new (resource.GetMemoryResource()) MovieVideoRenderer();
+        return vrenderer;
+    }
 
     MovieVideoRenderer::MovieVideoRenderer()
         : mpParentMoviePlayer(0), mpAllocator(0), mpReleaseFunc(0),
@@ -48,14 +80,6 @@ namespace CgsGraphics
         }
     }
 
-    MovieVideoRenderer* MovieVideoRenderer::Initialize(rw::Resource& resource)
-    {
-        // DecFIGS CgsMovieVideoRenderer.cpp:95 and PS3 0xAB9494 place the
-        // renderer in resource lane zero. ARTIST inlines it at 0x827FAEE8-0x827FAF04.
-        MovieVideoRenderer* vrenderer = new (resource.GetMemoryResource()) MovieVideoRenderer();
-        return vrenderer;
-    }
-
     void MovieVideoRenderer::Init(EA::Allocator::ICoreAllocator* lpAllocator, unsigned int luWidth,
                                   unsigned int luHeight)
     {
@@ -74,58 +98,6 @@ namespace CgsGraphics
             CreateOutputTexture(&maTextureInfoTypes[i], luWidth, luHeight);
     }
 
-    // ARTIST 0x827F8120
-    void MovieVideoRenderer::CreateOutputTexture(TextureInfoType* lpTextureTypeInfo,
-                                                 u32 luWidth, u32 luHeight)
-    {
-        renderengine::Texture2D::Parameters lTextureParameters;
-        lTextureParameters.muFlags = 0;
-        lTextureParameters.muWidth = luWidth;
-        lTextureParameters.muHeight = luHeight;
-        lTextureParameters.muNumLevels = 1;
-        lTextureParameters.meFormat = renderengine::PIXELFORMAT_A8R8G8B8;
-
-        const rw::ResourceDescriptor lTextureDescriptor =
-            renderengine::Texture2D::GetResourceDescriptor(lTextureParameters);
-        const rw::Resource lTextureResource =
-            mpParentMoviePlayer->mpRwAllocator->DoAllocate(lTextureDescriptor, 0);
-        lpTextureTypeInfo->mTextureResource = lTextureResource;
-        if (!lpTextureTypeInfo->mTextureResource.m_baseResources[2])
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpTextureTypeInfo->mTextureResource.GetPhysicalMemoryResource()",
-                                       CGS_ASSERT_LOCATION(CGS_ARTIST_MOVIE_RENDERER_CPP_FILE, 566));
-            CgsDev::Assert::EndAssert();
-        }
-
-        lpTextureTypeInfo->mpTexture =
-            renderengine::Texture2D::Initialize(lpTextureTypeInfo->mTextureResource, lTextureParameters);
-        renderengine::Texture::Locked lLockedTexture;
-        if (!lpTextureTypeInfo->mpTexture->Lock(renderengine::Texture::LOCK_WRITE, 0, 0, lLockedTexture))
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "lpTextureTypeInfo->mpTexture->Lock(rw::graphics::core::Texture2D::LOCK_WRITE, 0, lLockedTexture)",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_MOVIE_RENDERER_CPP_FILE, 579));
-            CgsDev::Assert::EndAssert();
-        }
-        lpTextureTypeInfo->mpPixelData = static_cast<u32*>(lLockedTexture.mpPixelData);
-
-        renderengine::TextureState::Parameters lStateParameters;
-        lStateParameters.muMagFilter = D3DTEXF_LINEAR;
-        lStateParameters.muMinFilter = D3DTEXF_LINEAR;
-        lStateParameters.muAddressU = D3DTADDRESS_CLAMP;
-        lStateParameters.muAddressV = D3DTADDRESS_CLAMP;
-        lStateParameters.mpTexture = lpTextureTypeInfo->mpTexture;
-        const rw::ResourceDescriptor lStateDescriptor =
-            renderengine::TextureState::GetResourceDescriptor(lStateParameters);
-        const rw::Resource lTextureStateResource =
-            mpParentMoviePlayer->mpRwAllocator->DoAllocate(lStateDescriptor, 0);
-        lpTextureTypeInfo->mTextureStateResource = lTextureStateResource;
-        lpTextureTypeInfo->mpTextureState =
-            renderengine::TextureState::Initialize(lpTextureTypeInfo->mTextureStateResource, lStateParameters);
-    }
-
     unsigned int MovieVideoRenderer::GetNumberOfVideoBuffers(rw::movie::VideoRenderable::VideoFormat)
     {
         return 3; // ARTIST vtable slot 2 folds to 826D7F68.
@@ -136,11 +108,6 @@ namespace CgsGraphics
     {
         mpReleaseFunc = lpFunc;
         mpReleaseFuncContext = lpContext;
-    }
-
-    void MovieVideoRenderer::Render(rw::movie::VideoRenderable* lpRenderable)
-    {
-        Render(0, lpRenderable, true); // ARTIST 827FF2B0.
     }
 
     // ARTIST 0x827EAE48. The movie shader unpacks the three planes from the
@@ -230,6 +197,11 @@ namespace CgsGraphics
         }
     }
 
+    void MovieVideoRenderer::Render(rw::movie::VideoRenderable* lpRenderable)
+    {
+        Render(0, lpRenderable, true); // ARTIST 827FF2B0.
+    }
+
     // ARTIST 0x827FB060
     void MovieVideoRenderer::Render(s32 liStartRow, rw::movie::VideoRenderable* lpRenderable, bool lbStep)
     {
@@ -292,25 +264,58 @@ namespace CgsGraphics
         return 0.0f;
     }
 
-    // MovieVideoRenderer::'vector deleting destructor' @ 0x827EF3A0. The X360 emits the standard
-    // MSVC deleting-destructor thunk:
-    //   ~MovieVideoRenderer(this);           // bl CgsGraphics__MovieVideoRenderer___MovieVideoRenderer
-    //   if (flags & 1)                       // clrlwi r11,r30,31; cmplwi; beq
-    //       operator delete(this);           // bl operator_delete (global ::operator delete)
-    //   return this;                         // r3 = this on both paths
-    // The destructor it calls is the original four-texture teardown above (0x827EAA98); this thunk
-    // only wires up the destroy-then-conditionally-free sequence the binary performs.
-    MovieVideoRenderer* MovieVideoRendererVectorDeletingDtor(MovieVideoRenderer* lpRenderer, char lcFlags)
+    // ARTIST 0x827F8120
+    void MovieVideoRenderer::CreateOutputTexture(TextureInfoType* lpTextureTypeInfo,
+                                                 u32 luWidth, u32 luHeight)
     {
-        lpRenderer->~MovieVideoRenderer();
-        if (lcFlags & 1)
+        renderengine::Texture2D::Parameters lTextureParameters;
+        lTextureParameters.muFlags = 0;
+        lTextureParameters.muWidth = luWidth;
+        lTextureParameters.muHeight = luHeight;
+        lTextureParameters.muNumLevels = 1;
+        lTextureParameters.meFormat = renderengine::PIXELFORMAT_A8R8G8B8;
+
+        const rw::ResourceDescriptor lTextureDescriptor =
+            renderengine::Texture2D::GetResourceDescriptor(lTextureParameters);
+        const rw::Resource lTextureResource =
+            mpParentMoviePlayer->mpRwAllocator->DoAllocate(lTextureDescriptor, 0);
+        lpTextureTypeInfo->mTextureResource = lTextureResource;
+        if (!lpTextureTypeInfo->mTextureResource.m_baseResources[2])
         {
-            ::operator delete(lpRenderer);
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("lpTextureTypeInfo->mTextureResource.GetPhysicalMemoryResource()",
+                                       CGS_ASSERT_LOCATION(CGS_ARTIST_MOVIE_RENDERER_CPP_FILE, 566));
+            CgsDev::Assert::EndAssert();
         }
-        return lpRenderer;
+
+        lpTextureTypeInfo->mpTexture =
+            renderengine::Texture2D::Initialize(lpTextureTypeInfo->mTextureResource, lTextureParameters);
+        renderengine::Texture::Locked lLockedTexture;
+        if (!lpTextureTypeInfo->mpTexture->Lock(renderengine::Texture::LOCK_WRITE, 0, 0, lLockedTexture))
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert(
+                "lpTextureTypeInfo->mpTexture->Lock(rw::graphics::core::Texture2D::LOCK_WRITE, 0, lLockedTexture)",
+                CGS_ASSERT_LOCATION(CGS_ARTIST_MOVIE_RENDERER_CPP_FILE, 579));
+            CgsDev::Assert::EndAssert();
+        }
+        lpTextureTypeInfo->mpPixelData = static_cast<u32*>(lLockedTexture.mpPixelData);
+
+        renderengine::TextureState::Parameters lStateParameters;
+        lStateParameters.muMagFilter = D3DTEXF_LINEAR;
+        lStateParameters.muMinFilter = D3DTEXF_LINEAR;
+        lStateParameters.muAddressU = D3DTADDRESS_CLAMP;
+        lStateParameters.muAddressV = D3DTADDRESS_CLAMP;
+        lStateParameters.mpTexture = lpTextureTypeInfo->mpTexture;
+        const rw::ResourceDescriptor lStateDescriptor =
+            renderengine::TextureState::GetResourceDescriptor(lStateParameters);
+        const rw::Resource lTextureStateResource =
+            mpParentMoviePlayer->mpRwAllocator->DoAllocate(lStateDescriptor, 0);
+        lpTextureTypeInfo->mTextureStateResource = lTextureStateResource;
+        lpTextureTypeInfo->mpTextureState =
+            renderengine::TextureState::Initialize(lpTextureTypeInfo->mTextureStateResource, lStateParameters);
     }
 }
 
 #undef CGS_ARTIST_MOVIE_RENDERER_CPP_FILE
-
 #undef CGS_ARTIST_CGSMOVIEVIDEORENDERER_FILE

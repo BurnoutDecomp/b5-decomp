@@ -31,17 +31,27 @@ static const char KAC_ARTIST_MATERIAL_ANIMATION_FILE[] =
 // CgsGraphics). This TU owns its storage: its static initialiser runs the ShaderConstantTable
 // constructor (the engine's eight constants). Every consumer (BrnRendererModule /
 // BrnWorldModule / BrnShadowMap / CgsDispatcherCommands) declares it extern.
-namespace CgsGraphics { ShaderConstantTable mShaderConstantTable; }
+
+namespace CgsGraphics
+{
+ ShaderConstantTable mShaderConstantTable;
+}
+
+
 #define CGS_ARTIST_CGSSHADERCONSTANTS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\CgsShaderConstants.cpp"
 // CgsShaderConstants.cpp:54-56
 // File-static shadowing-policy flags. The X360 build compiles these as constant globals
 // in this TU (used by the dispatch helpers reconstructed in other TUs).
+
 namespace ShaderConstantShadowing
 {
+
     const bool gbShadowingByValueIntoDispatchBin = false;
     const bool gbShadowingVertexConstantByValueIntoPushBuffer = false;
     const bool gbShadowingPixelConstantByValueIntoPushBuffer = false;
 }
+
+
 
 // The values are the template arguments in the mangled DecFIGS names of the two Apply helpers below.
 enum ShaderConstantType
@@ -278,6 +288,100 @@ __forceinline void ApplyConstantsIfNecessary(u32 luNumConstants,
     }
 }
 
+// ---- ShaderConstantsCPU -----------------------------------------------------------------
+// The CPU-side ("material animation") shader-constant block. DWARF-homed at
+// CgsShaderConstants.h (:1006/1028/1038/1043); the X360 bodies below come from
+// CgsMaterialAnimation.cpp (@ 0x827E9800 / 0x827E98D8 / 0x827E9970 / 0x827E99F8).
+
+// CgsShaderConstants.cpp / X360 @ 0x827E9800 (DWARF: CgsShaderConstants.h:1006)
+// Relocate the streamed-in CPU shader-constant block by the load base. mpCPUShader (+0)
+// is nulled, the instance-data array (+8) and name array (+0xC) each get the base added,
+// then per constant instance: the name pointer is relocated only when non-null, while the
+// instance-data pointer (u32**) is relocated unconditionally. Asserts the instance count
+// fits a byte (< 256). Returns int 0 on X360 (u32 per the DWARF signature).
+u32 ShaderConstantsCPU::FixUp(u8* lpBaseData)
+{
+    CGS_ASSERT_AT(muNumConstantsInstances < 256,
+        "muNumConstantsInstances<256", KAC_ARTIST_MATERIAL_ANIMATION_FILE, 126);
+
+    const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
+
+    mpCPUShader = 0;
+    mppaConstantsInstanceData = reinterpret_cast<u32**>(
+        reinterpret_cast<uintptr_t>(mppaConstantsInstanceData) + luBase);
+    mppacNames = reinterpret_cast<const char**>(reinterpret_cast<uintptr_t>(mppacNames) + luBase);
+
+    // ARTIST 0x827E9870..0x827E98B4 is one counted loop over the instances, the guard included
+    // (the XDK keeps a for loop's entry test); the PS3 DecFIGS body (0xAB0F6C) is the same
+    // single loop relocating both pointers by the base. The earlier shape (a do/while under a
+    // guarding if, and the instance pointer relocated by lpBaseData where every other
+    // pointer takes luBase) was fitted under the do/while(0) assert form and stopped
+    // matching once the asserts took the original if-form (D12, asserts lane).
+
+    for (u32 luIndex = 0; luIndex < muNumConstantsInstances; ++luIndex)
+    {
+        if (mppacNames[luIndex] != 0)
+        {
+            mppacNames[luIndex] = reinterpret_cast<const char*>(
+                reinterpret_cast<uintptr_t>(mppacNames[luIndex]) + luBase);
+        }
+
+        mppaConstantsInstanceData[luIndex] = reinterpret_cast<u32*>(
+            reinterpret_cast<uintptr_t>(mppaConstantsInstanceData[luIndex]) + luBase);
+    }
+
+
+    return 0;
+}
+
+// CgsShaderConstants.cpp / X360 @ 0x827E9970 (DWARF: CgsShaderConstants.h:1038)
+// Compute the serialised size contribution of this CPU constant block, given the running
+// serialised size luCurrentSize (used to 16-align the header relative to the stream pos):
+//   * header of (muNumConstantsInstances + 4) words, then 16-byte aligned;
+//   * one Vector4 (16 bytes) of instance data per constant;
+//   * one word (name pointer) per constant;
+//   * each constant's NUL-terminated name, 4-byte aligned.
+u32 ShaderConstantsCPU::GetSizeOf(u32 luCurrentSize) const
+{
+    // PS3 lines :214..:233 (one statement each; the first loop adds a Vector4 per constant).
+    u32 lTotalSize = (muNumConstantsInstances + 4) * 4;
+    lTotalSize = ((lTotalSize + luCurrentSize + 15) & ~15u) - luCurrentSize;
+    for (u32 lIndex = 0; lIndex < muNumConstantsInstances; ++lIndex)
+    {
+        lTotalSize += 16;
+    }
+
+    lTotalSize += muNumConstantsInstances * 4;
+    for (u32 lIndex = 0; lIndex < muNumConstantsInstances; ++lIndex)
+    {
+        lTotalSize += (static_cast<u32>(std::strlen(mppacNames[lIndex])) + 4) & ~3u;
+    }
+
+    return lTotalSize;
+}
+
+// CgsShaderConstants.cpp / X360 @ 0x827E99F8 (DWARF: CgsShaderConstants.h:1043)
+// A CPU constant block is worth serialising iff it carries a non-zero "AnimDuration" constant:
+// fetch that named Vector4 via GetValue; if it is absent, or its first component (the animation
+// duration) is exactly 0.0, there is nothing to serialise.
+// ARTIST 0x827E9A14 reads the shared AnimDuration pointer at 0x82F30F4C.
+
+bool ShaderConstantsCPU::ShouldSerialise() const
+{
+    bool lSerialise = false;
+    Vector4 lValue;
+    const bool lConstantFound = GetValue(MATERIAL_ANIMATION_LENGTH, lValue);
+    if (lConstantFound)
+    {
+        // ARTIST 0x827E9A30-0x827E9A40 uses the indexed lane read's vector copy.
+        const f32 lAnimationPeriod = lValue[0];
+        // ARTIST 0x827E9A44 loads 0.0f from 0x82001CC0.
+        if (lAnimationPeriod != 0.0f)
+            lSerialise = true;
+    }
+    return lSerialise;
+}
+
 // CgsShaderConstants.cpp:838
 // Expanded at every call: ARTIST 0x827F2718 and 0x827F5AC8 hold no call to it and keep no copy.
 __forceinline void ShaderConstantsExternal::DispatchPixelShaderConstants(Vector4** lpapShaderConstantPointers,
@@ -318,17 +422,6 @@ __forceinline void ShaderConstantsExternal::DispatchVertexShaderConstants(Vector
     }
 }
 
-// CgsShaderConstants.cpp:912
-// Expanded at every call: ARTIST 0x827F2718 and 0x827F5AC8 hold no call to it and keep no copy.
-__forceinline void ShaderConstantsInternal::DispatchPixelShaderConstants(const s8 li8NumPixelShaderConstants,
-    const ShaderConstantHandle* lpaiShaderConstants, const bool lbShaderHasChanged,
-    const renderengine::ProgramBuffer* lpProgramBuffer) const
-{
-    ApplyConstantsIfNecessary<E_SHADER_CONSTANT_TYPE_INTERNAL, ShaderConstantShadowing::E_SHADER_TYPE_PIXEL,
-        E_SHADER_CHANGED_DYNAMIC_BRANCH>(li8NumPixelShaderConstants, lpaiShaderConstants, 0, 0,
-            reinterpret_cast<Vector4**>(mppaConstantsInstanceData), lbShaderHasChanged, lpProgramBuffer);
-}
-
 // CgsShaderConstants.cpp:933
 // Expanded at every call: ARTIST 0x827F2718 and 0x827F5AC8 hold no call to it and keep no copy.
 __forceinline void ShaderConstantsInternal::DispatchVertexShaderConstants(const s8 li8NumVertexShaderConstants,
@@ -347,6 +440,17 @@ __forceinline void ShaderConstantsInternal::DispatchVertexShaderConstants(const 
             E_SHADER_CHANGED_FALSE>(li8NumVertexShaderConstants, lpaShaderConstantsHandles, 0, 0,
                 reinterpret_cast<Vector4**>(mppaConstantsInstanceData), lbShaderHasChanged, lpProgramBuffer);
     }
+}
+
+// CgsShaderConstants.cpp:912
+// Expanded at every call: ARTIST 0x827F2718 and 0x827F5AC8 hold no call to it and keep no copy.
+__forceinline void ShaderConstantsInternal::DispatchPixelShaderConstants(const s8 li8NumPixelShaderConstants,
+    const ShaderConstantHandle* lpaiShaderConstants, const bool lbShaderHasChanged,
+    const renderengine::ProgramBuffer* lpProgramBuffer) const
+{
+    ApplyConstantsIfNecessary<E_SHADER_CONSTANT_TYPE_INTERNAL, ShaderConstantShadowing::E_SHADER_TYPE_PIXEL,
+        E_SHADER_CHANGED_DYNAMIC_BRANCH>(li8NumPixelShaderConstants, lpaiShaderConstants, 0, 0,
+            reinterpret_cast<Vector4**>(mppaConstantsInstanceData), lbShaderHasChanged, lpProgramBuffer);
 }
 
 // CgsShaderConstants.cpp:1084
@@ -502,6 +606,28 @@ u32 ShaderConstantsExternal::FixUp(const renderengine::ProgramBuffer* lpVertexPr
     return luDataSizeToDispatch;
 }
 
+// CgsShaderConstants.cpp:1125
+// Relocate the Internal block's internal pointers by the load base. word1 (instance sizes),
+// word2 (instance data), word3 (name hashes) and word4 (program handles) each get the base
+// added; additionally every entry of the instance-data array (word2) is relocated. Returns
+// int 0 on X360; u32 in the header per the DWARF.
+u32 ShaderConstantsInternal::FixUp(u8* lpBaseData)
+{
+    const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
+    mpauConstantsInstanceSize = reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(mpauConstantsInstanceSize) + luBase);
+    mpaProgramStateHandles = reinterpret_cast<renderengine::ProgramVariableHandle*>(
+        reinterpret_cast<uintptr_t>(mpaProgramStateHandles) + luBase);
+    mpauNamesHash = reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(mpauNamesHash) + luBase);
+    mppaConstantsInstanceData = reinterpret_cast<u32**>(reinterpret_cast<uintptr_t>(mppaConstantsInstanceData) + luBase);
+
+    for (u32 luIndex = 0; luIndex < muNumConstantsInstances; ++luIndex)
+    {
+        u32*& lrpInstance = mppaConstantsInstanceData[luIndex];
+        lrpInstance = reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(lrpInstance) + luBase);
+    }
+    return 0;
+}
+
 // CgsShaderConstants.cpp:1274
 // Linear scan of the name array for an exact match of lpName, returning true if present.
 // Faithful to the X360 inline strcmp: walk each candidate name and lpName in lock-step,
@@ -528,28 +654,6 @@ bool ShaderConstantsExternal::HasShaderConstant(const char* lpName) const
         while (luIndex < luCount);
     }
     return lbHasShaderConstant;
-}
-
-// CgsShaderConstants.cpp:1125
-// Relocate the Internal block's internal pointers by the load base. word1 (instance sizes),
-// word2 (instance data), word3 (name hashes) and word4 (program handles) each get the base
-// added; additionally every entry of the instance-data array (word2) is relocated. Returns
-// int 0 on X360; u32 in the header per the DWARF.
-u32 ShaderConstantsInternal::FixUp(u8* lpBaseData)
-{
-    const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
-    mpauConstantsInstanceSize = reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(mpauConstantsInstanceSize) + luBase);
-    mpaProgramStateHandles = reinterpret_cast<renderengine::ProgramVariableHandle*>(
-        reinterpret_cast<uintptr_t>(mpaProgramStateHandles) + luBase);
-    mpauNamesHash = reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(mpauNamesHash) + luBase);
-    mppaConstantsInstanceData = reinterpret_cast<u32**>(reinterpret_cast<uintptr_t>(mppaConstantsInstanceData) + luBase);
-
-    for (u32 luIndex = 0; luIndex < muNumConstantsInstances; ++luIndex)
-    {
-        u32*& lrpInstance = mppaConstantsInstanceData[luIndex];
-        lrpInstance = reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(lrpInstance) + luBase);
-    }
-    return 0;
 }
 
 // CgsShaderConstants.cpp:1366
@@ -598,100 +702,6 @@ void ShaderConstantTable::AddDirtyConstantsToDispatchBin(Vector4* lpBinHeaderSpa
         *lpau32PointerArray++ = reinterpret_cast<u32>(mapLatestCopyInDispatchBin[lu8DirtyConstantIndex]);
     }
     ClearDirtyConstants();
-}
-
-// ---- ShaderConstantsCPU -----------------------------------------------------------------
-// The CPU-side ("material animation") shader-constant block. DWARF-homed at
-// CgsShaderConstants.h (:1006/1028/1038/1043); the X360 bodies below come from
-// CgsMaterialAnimation.cpp (@ 0x827E9800 / 0x827E98D8 / 0x827E9970 / 0x827E99F8).
-
-// CgsShaderConstants.cpp / X360 @ 0x827E9800 (DWARF: CgsShaderConstants.h:1006)
-// Relocate the streamed-in CPU shader-constant block by the load base. mpCPUShader (+0)
-// is nulled, the instance-data array (+8) and name array (+0xC) each get the base added,
-// then per constant instance: the name pointer is relocated only when non-null, while the
-// instance-data pointer (u32**) is relocated unconditionally. Asserts the instance count
-// fits a byte (< 256). Returns int 0 on X360 (u32 per the DWARF signature).
-u32 ShaderConstantsCPU::FixUp(u8* lpBaseData)
-{
-    CGS_ASSERT_AT(muNumConstantsInstances < 256,
-        "muNumConstantsInstances<256", KAC_ARTIST_MATERIAL_ANIMATION_FILE, 126);
-
-    const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
-
-    mpCPUShader = 0;
-    mppaConstantsInstanceData = reinterpret_cast<u32**>(
-        reinterpret_cast<uintptr_t>(mppaConstantsInstanceData) + luBase);
-    mppacNames = reinterpret_cast<const char**>(reinterpret_cast<uintptr_t>(mppacNames) + luBase);
-
-    // ARTIST 0x827E9870..0x827E98B4 is one counted loop over the instances, the guard included
-    // (the XDK keeps a for loop's entry test); the PS3 DecFIGS body (0xAB0F6C) is the same
-    // single loop relocating both pointers by the base. The earlier shape (a do/while under a
-    // guarding if, and the instance pointer relocated by lpBaseData where every other
-    // pointer takes luBase) was fitted under the do/while(0) assert form and stopped
-    // matching once the asserts took the original if-form (D12, asserts lane).
-
-    for (u32 luIndex = 0; luIndex < muNumConstantsInstances; ++luIndex)
-    {
-        if (mppacNames[luIndex] != 0)
-        {
-            mppacNames[luIndex] = reinterpret_cast<const char*>(
-                reinterpret_cast<uintptr_t>(mppacNames[luIndex]) + luBase);
-        }
-
-        mppaConstantsInstanceData[luIndex] = reinterpret_cast<u32*>(
-            reinterpret_cast<uintptr_t>(mppaConstantsInstanceData[luIndex]) + luBase);
-    }
-
-
-    return 0;
-}
-
-// CgsShaderConstants.cpp / X360 @ 0x827E9970 (DWARF: CgsShaderConstants.h:1038)
-// Compute the serialised size contribution of this CPU constant block, given the running
-// serialised size luCurrentSize (used to 16-align the header relative to the stream pos):
-//   * header of (muNumConstantsInstances + 4) words, then 16-byte aligned;
-//   * one Vector4 (16 bytes) of instance data per constant;
-//   * one word (name pointer) per constant;
-//   * each constant's NUL-terminated name, 4-byte aligned.
-u32 ShaderConstantsCPU::GetSizeOf(u32 luCurrentSize) const
-{
-    // PS3 lines :214..:233 (one statement each; the first loop adds a Vector4 per constant).
-    u32 lTotalSize = (muNumConstantsInstances + 4) * 4;
-    lTotalSize = ((lTotalSize + luCurrentSize + 15) & ~15u) - luCurrentSize;
-    for (u32 lIndex = 0; lIndex < muNumConstantsInstances; ++lIndex)
-    {
-        lTotalSize += 16;
-    }
-
-    lTotalSize += muNumConstantsInstances * 4;
-    for (u32 lIndex = 0; lIndex < muNumConstantsInstances; ++lIndex)
-    {
-        lTotalSize += (static_cast<u32>(std::strlen(mppacNames[lIndex])) + 4) & ~3u;
-    }
-
-    return lTotalSize;
-}
-
-// CgsShaderConstants.cpp / X360 @ 0x827E99F8 (DWARF: CgsShaderConstants.h:1043)
-// A CPU constant block is worth serialising iff it carries a non-zero "AnimDuration" constant:
-// fetch that named Vector4 via GetValue; if it is absent, or its first component (the animation
-// duration) is exactly 0.0, there is nothing to serialise.
-// ARTIST 0x827E9A14 reads the shared AnimDuration pointer at 0x82F30F4C.
-
-bool ShaderConstantsCPU::ShouldSerialise() const
-{
-    bool lSerialise = false;
-    Vector4 lValue;
-    const bool lConstantFound = GetValue(MATERIAL_ANIMATION_LENGTH, lValue);
-    if (lConstantFound)
-    {
-        // ARTIST 0x827E9A30-0x827E9A40 uses the indexed lane read's vector copy.
-        const f32 lAnimationPeriod = lValue[0];
-        // ARTIST 0x827E9A44 loads 0.0f from 0x82001CC0.
-        if (lAnimationPeriod != 0.0f)
-            lSerialise = true;
-    }
-    return lSerialise;
 }
 
 #undef CGS_ARTIST_FILE

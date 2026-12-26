@@ -49,71 +49,9 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp"
 #define CGS_ARTIST_BRNRENDERERMODULE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp"
 
-namespace CgsGraphics
-{
-}
-
 // ARTIST byte_82FAEDD0: shared with Render's present-interval change check.
 // The original data image initializes this byte to zero.
 static bool gRendererPresentInterval82FAEDD0;
-
-// ARTIST823F5568. Assert failures report and execution continues, as in the original.
-void BrnRendererModule::DeviceInitialise()
-{
-    const char* const lpcFile = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
-    if (!shadow::Device::Initialize())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("RenderClub Graphics device intialise failed.\n", CGS_ASSERT_LOCATION(lpcFile, 488));
-        CgsDev::Assert::EndAssert();
-    }
-    renderengine::Device::Parameters lParameters;
-    lParameters.Initialize(4);
-    lParameters.primaryRingBufferSize = 0x8000;
-    lParameters.secondaryRingBufferSize = 0x800000;
-    lParameters.numVsyncs = 1;
-    gRendererPresentInterval82FAEDD0 = true;
-    lParameters.depthStencilAutoCreate = false;
-    if (!renderengine::Device::Start(lParameters))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("Cannot start Graphics device.\n", CGS_ASSERT_LOCATION(lpcFile, 580));
-        CgsDev::Assert::EndAssert();
-    }
-}
-
-// ARTIST827DFF48..827E03FC. Genuine base/member constructors run in declaration
-// order: mutexes, resources, sampler parameters, factories and32unnamed Jobs.
-// Runtime flags and subsystem startup belong to Construct, not this C++ ctor.
-BrnRendererModule::BrnRendererModule()
-{
-    CGS_STATIC_ASSERT((sizeof(BrnRendererModule) == 0xCA80), "ARTIST Renderer size");
-    CGS_STATIC_ASSERT((__alignof(BrnRendererModule) == 128), "ARTIST Renderer alignment");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mAllocatedRenderTargets) == 0x238), "ARTIST mAllocatedRenderTargets");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mDoubleBufferedDispatchFrame) == 0x2A8), "ARTIST mDoubleBufferedDispatchFrame");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mSingleBufferedDispatchFrame) == 0x300), "ARTIST mSingleBufferedDispatchFrame");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mEffectsArbitrator) == 0x480), "ARTIST mEffectsArbitrator");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, maShaderConstantsFrames) == 0x490), "ARTIST maShaderConstantsFrames");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mIm2dRenderBuffer) == 0xAE8), "ARTIST mIm2dRenderBuffer");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mIm2dRenderer) == 0xB30), "ARTIST mIm2dRenderer");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mIm2dRendererUntex) == 0xF70), "ARTIST mIm2dRendererUntex");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mIm3dRenderBuffer) == 0x1090), "ARTIST mIm3dRenderBuffer");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mIm3dRenderer) == 0x10E0), "ARTIST mIm3dRenderer");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mpGraphicsAllocator) == 0x394C), "ARTIST mpGraphicsAllocator");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mSkyDome) == 0xC4E8), "ARTIST mSkyDome");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mOcclusionCullManager) == 0xC580), "ARTIST mOcclusionCullManager");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mLoadingScreenRenderer) == 0xC8C0), "ARTIST mLoadingScreenRenderer");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mCalibrationTextureHandle) == 0xC920), "ARTIST mCalibrationTextureHandle");
-    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mDebugComponent) == 0xCA40), "ARTIST mDebugComponent");
-}
-
-// ARTIST823F5628: the main caller supplies no renderer receiver.
-s32 BrnRendererModule::GetVSynchRate()
-{
-    XVIDEO_MODE mode;
-    XGetVideoMode(&mode);
-    return static_cast<s32>(mode.RefreshRate + 0.5f);
-}
 
 // ARTIST 0x8203BA70..0x8203D26F: four ramps of three 256-entry channels in one run (0x1800 bytes, no reference between them).
 // Construct sets the first (0x8240BEC4). No build names the table.
@@ -353,6 +291,107 @@ static const u32 KU_OCCLUSION_CULL_INDEX_COUNT_THRESHOLD = 32;
 // DWARF BrnRendererModule.cpp:116 and :134; ARTIST 0x82F24234 and 0x82F24238 (one base in Construct).
 static u32 KU32_SIZEOFDISPATCHBIN_DOUBLEBUFFERED = 0x001BC000;
 static u32 KU32_SIZEOFDISPATCHBIN_SINGLEBUFFERED = 0x00187000;
+
+// DWARF BrnRendererModule.cpp:1744..:1756. ARTIST 82FAEE00 (the counter alone in its cache line), 82FAEDD4 and 82FAEDD8:
+// 0x823F57C4..0x823F57E4 reaches all three from one base register.
+
+namespace BrnDispatchBinSharedMemory
+{
+
+struct CacheLineOfIntegers
+{
+    u32 maIntegerArray[32];
+};
+
+static CGS_ALIGN(128) CacheLineOfIntegers sCacheLine;
+static u32* const spBlockNextFree_Atomic = &sCacheLine.maIntegerArray[0];
+static u32 suBlockMax;
+static uintptr_t suSharedMemoryAddress;
+}
+
+
+
+namespace
+{
+
+// ARTIST .data 82F2423C and 82F2423D.
+bool gbObjectToMeshJobsEnabled = true;
+bool gbObjectToMeshJobsWide = true;
+
+
+}   // namespace
+
+// ARTIST 823F5670. DWARF BrnRendererModule.cpp:1730 names it `_FillInObjectToMeshJobData` and prints it
+// `extern` (external linkage, not file-local), so it lives outside the anonymous namespace.
+void _FillInObjectToMeshJobData(EA::Jobs::Job* lpOutJob, ObjectToMeshJobInfo* lpOutJobData,
+                                const ObjectToMeshJobInfo& lObjectToMeshJobInfoTemporary)
+{
+    if (!lpOutJobData)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("lpOutJobData", CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 1734));
+        CgsDev::Assert::EndAssert();
+    }
+    if (!lpOutJob)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("lpOutJob", CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 1735));
+        CgsDev::Assert::EndAssert();
+    }
+    *lpOutJobData = lObjectToMeshJobInfoTemporary;
+    lpOutJob->Clear();
+    lpOutJob->GetEntryPoint().SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
+        reinterpret_cast<const void*>(&ObjectToMeshEntry), 0);
+    lpOutJob->SetData(lpOutJobData, sizeof(*lpOutJobData));
+    lpOutJob->GetEntryPoint().SetName("ObjectToMesh");
+}
+
+namespace
+{
+
+// ARTIST 823F5EA0. Both key addresses describe the flat in-place sort buffer.
+void PrepareRadixSortJob(EA::Jobs::Job* job, SortInfo* data, CgsGraphics::DispatchList* list)
+{
+    list->PrepareSortJobInfo(data->mInputOutputInfo);
+    const char* const file = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
+    if (!data)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("lpOutJobData", CGS_ASSERT_LOCATION(file, 3573));
+        CgsDev::Assert::EndAssert();
+    }
+    if (!job)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("lpOutJob", CGS_ASSERT_LOCATION(file, 3574));
+        CgsDev::Assert::EndAssert();
+    }
+
+    const u32 address = reinterpret_cast<u32>(data->mInputOutputInfo.mpSortedPointerArray);
+    data->mu64KeyInAddress = address;
+    data->mu16Count = static_cast<u16>(data->mInputOutputInfo.muSortedPointerCount);
+    data->mu64KeyOutAddress = address;
+    job->Clear();
+    job->GetEntryPoint().SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
+        reinterpret_cast<const void*>(&RadixSortEntry), 0);
+    job->SetData(data, sizeof(*data));
+    job->GetEntryPoint().SetName("RadixSort");
+}
+
+}
+
+// FOLDED FROM BrnRendererModule_wBT_01.cpp
+// BrnRendererModule_wBT_01.cpp -- BrnRendererModule bodies landed beside the (upstream-hot)
+// BrnRendererModule.cpp: the debug screenshot trigger.
+
+#include "GameSource/Resource/BrnResourceAllocator.h"          // BrnResource::LinearResourceAllocator
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"     // gpDebugPrint / gxMessageFilterFlags
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "rw/rwcore_structs.h"                                 // rw::Resource / rw::ResourceDescriptor
+
+#include <cstring>
+#include <cstdio>
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
 
 // ARTIST8240A778. These references are the original boot caller's actual
 // monitor input, aspect output and display-mode HD output, not host fallbacks.
@@ -627,45 +666,110 @@ void BrnRendererModule::Construct(const BrnGame::BrnCpuMonitors& lCpuMonitors,
     mbIsNewModule = true;
 }
 
-// ARTIST823FBDE0: sample all five resource lanes before any conditional log output.
-void BrnRendererModule::MemoryUsage()
+// ARTIST823F5568. Assert failures report and execution continues, as in the original.
+void BrnRendererModule::DeviceInitialise()
 {
-    const rw::Resource lBase = mpGraphicsAllocator->GetLinearHeapBase();
-    const rw::ResourceDescriptor lUsage = mpGraphicsAllocator->GetCurrentUsage();
-    const rw::ResourceDescriptor lCapacity = mpGraphicsAllocator->GetCapacity();
+    const char* const lpcFile = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
+    if (!shadow::Device::Initialize())
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("RenderClub Graphics device intialise failed.\n", CGS_ASSERT_LOCATION(lpcFile, 488));
+        CgsDev::Assert::EndAssert();
+    }
+    renderengine::Device::Parameters lParameters;
+    lParameters.Initialize(4);
+    lParameters.primaryRingBufferSize = 0x8000;
+    lParameters.secondaryRingBufferSize = 0x800000;
+    lParameters.numVsyncs = 1;
+    gRendererPresentInterval82FAEDD0 = true;
+    lParameters.depthStencilAutoCreate = false;
+    if (!renderengine::Device::Start(lParameters))
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("Cannot start Graphics device.\n", CGS_ASSERT_LOCATION(lpcFile, 580));
+        CgsDev::Assert::EndAssert();
+    }
+}
 
-    // ARTIST 0x823FBE48 adds the capacity to the base pointer as an integer (add r27, r11, r28).
-    const u32 lu32MemoryAddressStart = reinterpret_cast<u32>(lBase.GetMemoryResource());
-    const u32 lu32MemoryAddressEnd = lu32MemoryAddressStart + lCapacity.GetSize();
-    const u32 lu32MemorySize = lu32MemoryAddressEnd - lu32MemoryAddressStart;
-    const u32 lu32MemoryUsage = lUsage.GetSize();
-    // ARTIST 0x823FBE54 does the same for the physical lane (add r20, r11, r21).
-    const u32 lu32LocalGraphicsStart = reinterpret_cast<u32>(lBase.GetPhysicalMemoryResource());
-    const u32 lu32LocalGraphicsEnd = lu32LocalGraphicsStart + lCapacity.m_baseResourceDescriptors[2].GetSize();
-    const u32 lu32LocalGraphicsSize = lu32LocalGraphicsEnd - lu32LocalGraphicsStart;
-    const u32 lu32LocalGraphicsUsage = lUsage.m_baseResourceDescriptors[2].GetSize();
+// ARTIST827DFF48..827E03FC. Genuine base/member constructors run in declaration
+// order: mutexes, resources, sampler parameters, factories and32unnamed Jobs.
+// Runtime flags and subsystem startup belong to Construct, not this C++ ctor.
+BrnRendererModule::BrnRendererModule()
+{
+    CGS_STATIC_ASSERT((sizeof(BrnRendererModule) == 0xCA80), "ARTIST Renderer size");
+    CGS_STATIC_ASSERT((__alignof(BrnRendererModule) == 128), "ARTIST Renderer alignment");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mAllocatedRenderTargets) == 0x238), "ARTIST mAllocatedRenderTargets");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mDoubleBufferedDispatchFrame) == 0x2A8), "ARTIST mDoubleBufferedDispatchFrame");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mSingleBufferedDispatchFrame) == 0x300), "ARTIST mSingleBufferedDispatchFrame");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mEffectsArbitrator) == 0x480), "ARTIST mEffectsArbitrator");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, maShaderConstantsFrames) == 0x490), "ARTIST maShaderConstantsFrames");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mIm2dRenderBuffer) == 0xAE8), "ARTIST mIm2dRenderBuffer");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mIm2dRenderer) == 0xB30), "ARTIST mIm2dRenderer");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mIm2dRendererUntex) == 0xF70), "ARTIST mIm2dRendererUntex");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mIm3dRenderBuffer) == 0x1090), "ARTIST mIm3dRenderBuffer");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mIm3dRenderer) == 0x10E0), "ARTIST mIm3dRenderer");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mpGraphicsAllocator) == 0x394C), "ARTIST mpGraphicsAllocator");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mSkyDome) == 0xC4E8), "ARTIST mSkyDome");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mOcclusionCullManager) == 0xC580), "ARTIST mOcclusionCullManager");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mLoadingScreenRenderer) == 0xC8C0), "ARTIST mLoadingScreenRenderer");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mCalibrationTextureHandle) == 0xC920), "ARTIST mCalibrationTextureHandle");
+    CGS_STATIC_ASSERT((offsetof(BrnRendererModule, mDebugComponent) == 0xCA40), "ARTIST mDebugComponent");
+}
 
-    if (CgsDev::Message::gxMessageFilterFlags & 1)
-        *CgsDev::Log::gpDebugPrint << "===================================================\n";
-    if (CgsDev::Message::gxMessageFilterFlags & 1)
-        *CgsDev::Log::gpDebugPrint << "BrnRendererModule: Memory Usage ";
-    if (CgsDev::Message::gxMessageFilterFlags & 1)
-        *CgsDev::Log::gpDebugPrint << "for XBox360\n";
-    if (CgsDev::Message::gxMessageFilterFlags & 1)
-        *CgsDev::Log::gpDebugPrint << "Main Memory start address " << lu32MemoryAddressStart
-            << " end address: " << lu32MemoryAddressEnd << "\n";
-    if (CgsDev::Message::gxMessageFilterFlags & 1)
-        *CgsDev::Log::gpDebugPrint << "Main Memory total usage " << lu32MemoryUsage
-            << "b out of " << lu32MemorySize << "b so " << lu32MemorySize - lu32MemoryUsage << "b free\n";
-    if (CgsDev::Message::gxMessageFilterFlags & 1)
-        *CgsDev::Log::gpDebugPrint << "Physical Memory start address " << lu32LocalGraphicsStart
-            << " end address: " << lu32LocalGraphicsEnd << "\n";
-    if (CgsDev::Message::gxMessageFilterFlags & 1)
-        *CgsDev::Log::gpDebugPrint << "Physical Memory total usage " << lu32LocalGraphicsUsage
-            << "b out of " << lu32LocalGraphicsSize << "b so "
-            << lu32LocalGraphicsSize - lu32LocalGraphicsUsage << "b free\n";
-    if (CgsDev::Message::gxMessageFilterFlags & 1)
-        *CgsDev::Log::gpDebugPrint << "======================================================\n";
+// ARTIST823F5628: the main caller supplies no renderer receiver.
+s32 BrnRendererModule::GetVSynchRate()
+{
+    XVIDEO_MODE mode;
+    XGetVideoMode(&mode);
+    return static_cast<s32>(mode.RefreshRate + 0.5f);
+}
+
+// ARTIST82408A58: clear the shared back-buffer aliases before freeing samplers.
+void BrnRendererModule::Destruct()
+{
+    mSunCorona.Destruct();
+    rw::graphics::postfx::RenderTarget* const back = mAllocatedRenderTargets.GetBackBuffer()->GetRenderTarget();
+    if (back)
+    {
+        back->maColourTargets[0].mpTextureState = 0;
+        back->mpSection0State = 0;
+    }
+    mpGraphicsAllocator->Free(mTextureStateResource);
+    if (mpGlassFractureTextureState)
+        mpGlassFractureTextureState = 0;
+    mpGraphicsAllocator->Free(mEnvMapTextureStateResource);
+    msPostFx.Destruct();
+    // ARTIST bl 0x8284CB38 at 0x82408AE4 (the shared empty body); the DecFIGS PS3 Destruct calls
+    // CgsGraphics::PerformanceTracker::Shutdown() here through its stub 0x10820.
+    CgsGraphics::PerformanceTracker::Shutdown();
+}
+
+// ARTIST's renderer unity build inlines these original member operations
+// into StartOfFrame and SwapBuffers. Keep their definitions visible in this
+// translation unit so the native compiler sees the original call boundaries.
+// ARTIST823FC748..823FC770: publish the old external buffer and clear the next.
+void BrnBlobbyShadowManager::Swap()
+{
+    mu8Internal = mu8External;
+    mu8External = static_cast<u8>(1 - mu8External);
+    maBuffers[mu8External].miNumShadows = 0;
+}
+
+BrnCoronaManager::BrnSubmissionInterface* BrnCoronaManager::GetSubmissionInterface()
+{
+    return &mSubmissionInterface[mu8SubmissionSwapIndex];
+}
+
+// Inlined by ARTIST Renderer StartOfFrame/SwapBuffers/Update.
+void BrnCoronaManager::Clear()
+{
+    BrnSubmissionInterface* lpInterface = GetSubmissionInterface();
+    lpInterface->mpBuffer->Lock(lpInterface->mBufferIterator);
+}
+
+void BrnCoronaManager::Swap()
+{
+    mu8SubmissionSwapIndex = static_cast<u8>(mu8SubmissionSwapIndex ^ 1u);
 }
 
 // ARTIST82409C20. Failed manager preparation leaves its stage available to retry;
@@ -755,166 +859,6 @@ bool BrnRendererModule::Prepare(const BrnResource::GameDataIO::AllocatorList* al
     return true;
 }
 
-// ARTIST823FFE28: one syncing countdown precedes the stalled-buffer state.
-void BrnRendererModule::EndOfFrame(bool stalled)
-{
-    if (stalled)
-    {
-        if (meFrameStallStage == E_FRAMESTALL_NOT_STALLED)
-        {
-            meFrameStallStage = E_FRAMESTALL_SYNCING_BUFFERS;
-            miFrameStallCountdown = 2;
-        }
-    }
-    else if (meFrameStallStage != E_FRAMESTALL_NOT_STALLED)
-    {
-        meFrameStallStage = E_FRAMESTALL_NOT_STALLED;
-        miFrameStallCountdown = 0;
-    }
-
-    // ARTIST has no flag: the arms branch to the one SwapBuffers call (0x823FFEBC; the case-0 arm skips the stage
-    // store at 0x823FFEB8, the countdown arm falls into the STALLED arm).
-    switch (meFrameStallStage)
-    {
-    case E_FRAMESTALL_NOT_STALLED:
-        SwapBuffers();
-        break;
-    case E_FRAMESTALL_SYNCING_BUFFERS:
-        miFrameStallCountdown = static_cast<s32>(static_cast<u32>(miFrameStallCountdown) - 1u);
-        if (miFrameStallCountdown != 0)
-            break;
-    case E_FRAMESTALL_STALLED:
-        meFrameStallStage = E_FRAMESTALL_STALLED;
-        SwapBuffers();
-        break;
-    }
-    if (mbUpdateThreadTakeScreenshot)
-    {
-        mbUpdateThreadTakeScreenshot = false;
-        mbDispatchThreadTakeScreenshot = true;
-    }
-}
-
-// ARTIST823FBCE0: native staged release retries each failing owner in place.
-bool BrnRendererModule::Release()
-{
-    switch (meReleaseStage)
-    {
-    case eRendererReleaseStart:
-        meReleaseStage++;
-    case eRendererReleaseCoronas:
-        if (!mCoronaManager.Release(*BrnResource::GetGraphicsAllocator()))
-            return false;
-        meReleaseStage++;
-    case eRendererReleaseBlobbyShadows:
-        meReleaseStage++;
-    case eRendererReleaseManager:
-        if (!CgsModule::ModuleSingleBuffered::Release())
-            return false;
-        meReleaseStage++;
-    case eRendererReleaseDone:
-        mePrepareStage = eRendererPrepareStart;
-        return true;
-    default:
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("Invalid Render Module Release State",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1608));
-        CgsDev::Assert::EndAssert();
-        return false;
-    }
-}
-
-// ARTIST82408A58: clear the shared back-buffer aliases before freeing samplers.
-void BrnRendererModule::Destruct()
-{
-    mSunCorona.Destruct();
-    rw::graphics::postfx::RenderTarget* const back = mAllocatedRenderTargets.GetBackBuffer()->GetRenderTarget();
-    if (back)
-    {
-        back->maColourTargets[0].mpTextureState = 0;
-        back->mpSection0State = 0;
-    }
-    mpGraphicsAllocator->Free(mTextureStateResource);
-    if (mpGlassFractureTextureState)
-        mpGlassFractureTextureState = 0;
-    mpGraphicsAllocator->Free(mEnvMapTextureStateResource);
-    msPostFx.Destruct();
-    // ARTIST bl 0x8284CB38 at 0x82408AE4 (the shared empty body); the DecFIGS PS3 Destruct calls
-    // CgsGraphics::PerformanceTracker::Shutdown() here through its stub 0x10820.
-    CgsGraphics::PerformanceTracker::Shutdown();
-}
-
-// ARTIST's renderer unity build inlines these original member operations
-// into StartOfFrame and SwapBuffers. Keep their definitions visible in this
-// translation unit so the native compiler sees the original call boundaries.
-// ARTIST823FC748..823FC770: publish the old external buffer and clear the next.
-void BrnBlobbyShadowManager::Swap()
-{
-    mu8Internal = mu8External;
-    mu8External = static_cast<u8>(1 - mu8External);
-    maBuffers[mu8External].miNumShadows = 0;
-}
-
-BrnCoronaManager::BrnSubmissionInterface* BrnCoronaManager::GetSubmissionInterface()
-{
-    return &mSubmissionInterface[mu8SubmissionSwapIndex];
-}
-
-// Inlined by ARTIST Renderer StartOfFrame/SwapBuffers/Update.
-void BrnCoronaManager::Clear()
-{
-    BrnSubmissionInterface* lpInterface = GetSubmissionInterface();
-    lpInterface->mpBuffer->Lock(lpInterface->mBufferIterator);
-}
-void BrnCoronaManager::Swap()
-{
-    mu8SubmissionSwapIndex = static_cast<u8>(mu8SubmissionSwapIndex ^ 1u);
-}
-
-// ARTIST 0x823FC160.
-void BrnRendererModule::StartOfFrame()
-{
-    mDoubleBufferedDispatchFrame.GetDispatchFrameForWrite().Reset();
-    mIm2dRenderBuffer.Clear();
-    mIm3dRenderBuffer.Clear();
-    mIm3dRenderBufferUntex.Clear();
-    mIm3dDebugRenderBuffer.Clear();
-    mIm2dDebugRenderBuffer.Clear();
-    mIm3dBufferRacePosition.Clear();
-    mIm3dBufferMenusAndHud.Clear();
-    // ARTIST bl 0x8284CB38 at 0x823FC2A4; DecFIGS PS3 stub 0x11720 names it.
-    CgsGraphics::PerformanceTracker::BeginFrame();
-    CgsGraphics::mShaderConstantTable.BeginFrame(
-        &mDoubleBufferedDispatchFrame.GetDispatchBinForWrite());
-    CgsGraphics::gTextureScopeTable.BeginFrame();
-    mCoronaManager.Clear();
-}
-
-// ARTIST 0x823FC678.
-void BrnRendererModule::SwapBuffers()
-{
-    mDoubleBufferedDispatchFrame.Swap();
-    // ARTIST bl 0x8284CB38 at 0x823FC6AC (r3 = &mShaderConstantTable) and 0x823FC6B0; the
-    // DecFIGS PS3 stubs 0x10D00 and 0x11E50 name the two empty calls.
-    CgsGraphics::mShaderConstantTable.EndFrame();
-    CgsGraphics::PerformanceTracker::EndFrame();
-    mEffectsArbitrator.EndOfFrame();
-    mu8ShaderConstantsFrameInternal = mu8ShaderConstantsFrameExternal;
-    mu8ShaderConstantsFrameExternal = static_cast<u8>(1 - mu8ShaderConstantsFrameExternal);
-    maShaderConstantsFrames[mu8ShaderConstantsFrameExternal].Construct();
-    maShaderConstantsFrames[mu8ShaderConstantsFrameExternal].LockForWriting();
-    maShaderConstantsFrames[mu8ShaderConstantsFrameInternal].UnlockForWriting();
-    mIm2dRenderBuffer.Swap();
-    mIm3dRenderBuffer.Swap();
-    mIm3dRenderBufferUntex.Swap();
-    mIm3dDebugRenderBuffer.Swap();
-    mIm2dDebugRenderBuffer.Swap();
-    mIm3dBufferRacePosition.Swap();
-    mIm3dBufferMenusAndHud.Swap();
-    mBlobbyShadowManager.Swap();
-    mCoronaManager.Swap();
-}
-
 // ARTIST823FF8F8. Preserve the incoming glass pointer for the nonpersistent
 // purpose; the persistent purpose reads the live member after Initialize.
 bool BrnRendererModule::PrepareAgain(const renderengine::Texture* blobbyShadow,
@@ -954,73 +898,93 @@ void BrnRendererModule::EndRenderPostFx(rw::graphics::postfx::RenderTarget*)
         E_FACTORY_BLEND_STATE_OPAQUE_MODULATE_NO_ALPHA_TEST_DEST_RGBA));
 }
 
-// ARTIST 823FC5E8. Resolve only the selected face of the first colour target.
-void BrnRendererModule::EndRenderEnvironmentMapFace(u32 face)
+// ARTIST823FBCE0: native staged release retries each failing owner in place.
+bool BrnRendererModule::Release()
 {
-    const char* const file = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
-    if (!mAllocatedRenderTargets.GetEnvMapBuffer())
+    switch (meReleaseStage)
     {
+    case eRendererReleaseStart:
+        meReleaseStage++;
+    case eRendererReleaseCoronas:
+        if (!mCoronaManager.Release(*BrnResource::GetGraphicsAllocator()))
+            return false;
+        meReleaseStage++;
+    case eRendererReleaseBlobbyShadows:
+        meReleaseStage++;
+    case eRendererReleaseManager:
+        if (!CgsModule::ModuleSingleBuffered::Release())
+            return false;
+        meReleaseStage++;
+    case eRendererReleaseDone:
+        mePrepareStage = eRendererPrepareStart;
+        return true;
+    default:
         CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mAllocatedRenderTargets.GetEnvMapBuffer()", CGS_ASSERT_LOCATION(file, 4204));
+        CgsDev::Assert::FireAssert("Invalid Render Module Release State",
+            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1608));
         CgsDev::Assert::EndAssert();
+        return false;
     }
-    if (!mAllocatedRenderTargets.GetEnvMapBuffer()->GetRenderTarget())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mAllocatedRenderTargets.GetEnvMapBuffer()->GetRenderTarget()", CGS_ASSERT_LOCATION(file, 4205));
-        CgsDev::Assert::EndAssert();
-    }
-    mAllocatedRenderTargets.GetEnvMapBuffer()->GetRenderTarget()->maColourTargets[0].Resolve(face);
 }
 
-// DWARF BrnRendererModule.cpp:1744..:1756. ARTIST 82FAEE00 (the counter alone in its cache line), 82FAEDD4 and 82FAEDD8:
-// 0x823F57C4..0x823F57E4 reaches all three from one base register.
-namespace BrnDispatchBinSharedMemory
+// ARTIST823FBDE0: sample all five resource lanes before any conditional log output.
+void BrnRendererModule::MemoryUsage()
 {
-struct CacheLineOfIntegers
-{
-    u32 maIntegerArray[32];
-};
+    const rw::Resource lBase = mpGraphicsAllocator->GetLinearHeapBase();
+    const rw::ResourceDescriptor lUsage = mpGraphicsAllocator->GetCurrentUsage();
+    const rw::ResourceDescriptor lCapacity = mpGraphicsAllocator->GetCapacity();
 
-static CGS_ALIGN(128) CacheLineOfIntegers sCacheLine;
-static u32* const spBlockNextFree_Atomic = &sCacheLine.maIntegerArray[0];
-static u32 suBlockMax;
-static uintptr_t suSharedMemoryAddress;
+    // ARTIST 0x823FBE48 adds the capacity to the base pointer as an integer (add r27, r11, r28).
+    const u32 lu32MemoryAddressStart = reinterpret_cast<u32>(lBase.GetMemoryResource());
+    const u32 lu32MemoryAddressEnd = lu32MemoryAddressStart + lCapacity.GetSize();
+    const u32 lu32MemorySize = lu32MemoryAddressEnd - lu32MemoryAddressStart;
+    const u32 lu32MemoryUsage = lUsage.GetSize();
+    // ARTIST 0x823FBE54 does the same for the physical lane (add r20, r11, r21).
+    const u32 lu32LocalGraphicsStart = reinterpret_cast<u32>(lBase.GetPhysicalMemoryResource());
+    const u32 lu32LocalGraphicsEnd = lu32LocalGraphicsStart + lCapacity.m_baseResourceDescriptors[2].GetSize();
+    const u32 lu32LocalGraphicsSize = lu32LocalGraphicsEnd - lu32LocalGraphicsStart;
+    const u32 lu32LocalGraphicsUsage = lUsage.m_baseResourceDescriptors[2].GetSize();
+
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << "===================================================\n";
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << "BrnRendererModule: Memory Usage ";
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << "for XBox360\n";
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << "Main Memory start address " << lu32MemoryAddressStart
+            << " end address: " << lu32MemoryAddressEnd << "\n";
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << "Main Memory total usage " << lu32MemoryUsage
+            << "b out of " << lu32MemorySize << "b so " << lu32MemorySize - lu32MemoryUsage << "b free\n";
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << "Physical Memory start address " << lu32LocalGraphicsStart
+            << " end address: " << lu32LocalGraphicsEnd << "\n";
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << "Physical Memory total usage " << lu32LocalGraphicsUsage
+            << "b out of " << lu32LocalGraphicsSize << "b so "
+            << lu32LocalGraphicsSize - lu32LocalGraphicsUsage << "b free\n";
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << "======================================================\n";
 }
 
-namespace
+// ARTIST 0x823FC160.
+void BrnRendererModule::StartOfFrame()
 {
-
-// ARTIST .data 82F2423C and 82F2423D.
-bool gbObjectToMeshJobsEnabled = true;
-bool gbObjectToMeshJobsWide = true;
-
-
-}   // namespace
-
-// ARTIST 823F5670. DWARF BrnRendererModule.cpp:1730 names it `_FillInObjectToMeshJobData` and prints it
-// `extern` (external linkage, not file-local), so it lives outside the anonymous namespace.
-void _FillInObjectToMeshJobData(EA::Jobs::Job* lpOutJob, ObjectToMeshJobInfo* lpOutJobData,
-                                const ObjectToMeshJobInfo& lObjectToMeshJobInfoTemporary)
-{
-    if (!lpOutJobData)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpOutJobData", CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 1734));
-        CgsDev::Assert::EndAssert();
-    }
-    if (!lpOutJob)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpOutJob", CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 1735));
-        CgsDev::Assert::EndAssert();
-    }
-    *lpOutJobData = lObjectToMeshJobInfoTemporary;
-    lpOutJob->Clear();
-    lpOutJob->GetEntryPoint().SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
-        reinterpret_cast<const void*>(&ObjectToMeshEntry), 0);
-    lpOutJob->SetData(lpOutJobData, sizeof(*lpOutJobData));
-    lpOutJob->GetEntryPoint().SetName("ObjectToMesh");
+    mDoubleBufferedDispatchFrame.GetDispatchFrameForWrite().Reset();
+    mIm2dRenderBuffer.Clear();
+    mIm3dRenderBuffer.Clear();
+    mIm3dRenderBufferUntex.Clear();
+    mIm3dDebugRenderBuffer.Clear();
+    mIm2dDebugRenderBuffer.Clear();
+    mIm3dBufferRacePosition.Clear();
+    mIm3dBufferMenusAndHud.Clear();
+    // ARTIST bl 0x8284CB38 at 0x823FC2A4; DecFIGS PS3 stub 0x11720 names it.
+    CgsGraphics::PerformanceTracker::BeginFrame();
+    CgsGraphics::mShaderConstantTable.BeginFrame(
+        &mDoubleBufferedDispatchFrame.GetDispatchBinForWrite());
+    CgsGraphics::gTextureScopeTable.BeginFrame();
+    mCoronaManager.Clear();
 }
 
 // ARTIST 823F5748. Each job owns its 240-byte context and a 25-list output array.
@@ -1192,427 +1156,6 @@ void BrnRendererModule::ConvertObjectsToMeshes(CgsGraphics::BufferedDispatchFram
     }
 }
 
-namespace
-{
-
-// ARTIST 823F5EA0. Both key addresses describe the flat in-place sort buffer.
-void PrepareRadixSortJob(EA::Jobs::Job* job, SortInfo* data, CgsGraphics::DispatchList* list)
-{
-    list->PrepareSortJobInfo(data->mInputOutputInfo);
-    const char* const file = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
-    if (!data)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpOutJobData", CGS_ASSERT_LOCATION(file, 3573));
-        CgsDev::Assert::EndAssert();
-    }
-    if (!job)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpOutJob", CGS_ASSERT_LOCATION(file, 3574));
-        CgsDev::Assert::EndAssert();
-    }
-
-    const u32 address = reinterpret_cast<u32>(data->mInputOutputInfo.mpSortedPointerArray);
-    data->mu64KeyInAddress = address;
-    data->mu16Count = static_cast<u16>(data->mInputOutputInfo.muSortedPointerCount);
-    data->mu64KeyOutAddress = address;
-    job->Clear();
-    job->GetEntryPoint().SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
-        reinterpret_cast<const void*>(&RadixSortEntry), 0);
-    job->SetData(data, sizeof(*data));
-    job->GetEntryPoint().SetName("RadixSort");
-}
-
-}
-
-// ARTIST 823F5F70. The wide path submits four shadow jobs; the chained path
-// links all five before attaching the first environment-map job.
-void BrnRendererModule::SortDispatchLists(CgsGraphics::DispatchFrame& lDisplayBuffer)
-{
-    PrepareRadixSortJob(&maShadowMapSortJob[0], &maShadowMapSortJobData[0], lDisplayBuffer.GetList(0));
-    PrepareRadixSortJob(&maShadowMapSortJob[1], &maShadowMapSortJobData[1], lDisplayBuffer.GetList(2));
-    PrepareRadixSortJob(&maShadowMapSortJob[2], &maShadowMapSortJobData[2], lDisplayBuffer.GetList(1));
-    PrepareRadixSortJob(&maShadowMapSortJob[3], &maShadowMapSortJobData[3], lDisplayBuffer.GetList(3));
-    PrepareRadixSortJob(&maShadowMapSortJob[4], &maShadowMapSortJobData[4], lDisplayBuffer.GetList(4));
-    PrepareRadixSortJob(&maEnvmapSortJobs[0], &maEnvmapSortJobData[0], lDisplayBuffer.GetList(5));
-    PrepareRadixSortJob(&maEnvmapSortJobs[1], &maEnvmapSortJobData[1], lDisplayBuffer.GetList(6));
-    PrepareRadixSortJob(&maEnvmapSortJobs[2], &maEnvmapSortJobData[2], lDisplayBuffer.GetList(7));
-    PrepareRadixSortJob(&maEnvmapSortJobs[3], &maEnvmapSortJobData[3], lDisplayBuffer.GetList(8));
-    PrepareRadixSortJob(&maEnvmapSortJobs[4], &maEnvmapSortJobData[4], lDisplayBuffer.GetList(9));
-    PrepareRadixSortJob(&maEnvmapSortJobs[5], &maEnvmapSortJobData[5], lDisplayBuffer.GetList(10));
-    PrepareRadixSortJob(&mPreZSortJob, &mPreZSortJobData, lDisplayBuffer.GetList(21));
-    PrepareRadixSortJob(&mWorldOpaqueSortJob, &mWorldOpaqueSortJobData, lDisplayBuffer.GetList(11));
-    PrepareRadixSortJob(&mCarOpaqueSortJob, &mCarOpaqueSortJobData, lDisplayBuffer.GetList(19));
-    PrepareRadixSortJob(&mWorldTransparentSortJob, &mWorldTransparentSortJobData, lDisplayBuffer.GetList(15));
-    PrepareRadixSortJob(&mCarTransparentSortJob, &mCarTransparentSortJobData, lDisplayBuffer.GetList(20));
-
-    if (mbSortDisplayListsWideNotLong)
-    {
-        for (u32 luI = 0; luI < 4; ++luI)
-            CgsSystem::JobManager()->AddJobs(&maShadowMapSortJob[luI], 1);
-        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[0], 1);
-        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[1], 1);
-        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[2], 1);
-        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[3], 1);
-        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[4], 1);
-        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[5], 1);
-        CgsSystem::JobManager()->AddJobs(&mPreZSortJob, 1);
-        CgsSystem::JobManager()->AddJobs(&mWorldOpaqueSortJob, 1);
-        CgsSystem::JobManager()->AddJobs(&mCarOpaqueSortJob, 1);
-        CgsSystem::JobManager()->AddJobs(&mWorldTransparentSortJob, 1);
-        CgsSystem::JobManager()->AddJobs(&mCarTransparentSortJob, 1);
-    }
-    else
-    {
-        for (u32 luI = 1; luI < KU_NUM_SHADOWMAP_DISPATCH_JOBS; ++luI)
-            maShadowMapSortJob[luI].DependsOn(maShadowMapSortJob[luI - 1], EA::Jobs::Event::EVENT_WHEN_JOB_END);
-        maEnvmapSortJobs[0].DependsOn(maShadowMapSortJob[4], EA::Jobs::Event::EVENT_WHEN_JOB_END);
-        maEnvmapSortJobs[1].DependsOn(maEnvmapSortJobs[0], EA::Jobs::Event::EVENT_WHEN_JOB_END);
-        maEnvmapSortJobs[2].DependsOn(maEnvmapSortJobs[1], EA::Jobs::Event::EVENT_WHEN_JOB_END);
-        maEnvmapSortJobs[3].DependsOn(maEnvmapSortJobs[2], EA::Jobs::Event::EVENT_WHEN_JOB_END);
-        maEnvmapSortJobs[4].DependsOn(maEnvmapSortJobs[3], EA::Jobs::Event::EVENT_WHEN_JOB_END);
-        maEnvmapSortJobs[5].DependsOn(maEnvmapSortJobs[4], EA::Jobs::Event::EVENT_WHEN_JOB_END);
-        mPreZSortJob.DependsOn(maEnvmapSortJobs[5], EA::Jobs::Event::EVENT_WHEN_JOB_END);
-        mWorldOpaqueSortJob.DependsOn(mPreZSortJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
-        mCarOpaqueSortJob.DependsOn(mWorldOpaqueSortJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
-        mWorldTransparentSortJob.DependsOn(mCarOpaqueSortJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
-        mCarTransparentSortJob.DependsOn(mWorldTransparentSortJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
-        CgsSystem::JobManager()->AddTree(mCarTransparentSortJob);
-    }
-}
-
-// ARTIST 823FFA18. The Xbox 360 path does not read the clear-stencil boolean.
-void BrnRendererModule::BeginRenderAntiAliased(f32 whiteLevel, bool, u8 stencil)
-{
-    if (mbGreyBackgroundColour)
-    {
-        const f32 grey = whiteLevel * 0.3f;
-        mvBackgroundColour.Set(grey, grey, grey, 0.0f);
-    }
-    else
-        mvBackgroundColour.Set(whiteLevel * 0.72f, whiteLevel * 0.83f, whiteLevel * 0.89f, 0.0f);
-
-    // The colour is formed before the branch in ARTIST (0x823FFAD8..0x823FFAFC) and the tile list is the plan record's own
-    // rectangle array (0x823FFB4C `addi r6, r11, 8`).
-    const D3DVECTOR4 colour = { mvBackgroundColour.X().GetFloat(),
-        mvBackgroundColour.Y().GetFloat(), mvBackgroundColour.Z().GetFloat(),
-        mvBackgroundColour.W().GetFloat() };
-    if (mbMultisampledBackbuffer)
-    {
-        const BrnGraphics::AntiAliasTilingPlan& plan = BrnGraphics::KMSAA_TILING_PLAN;
-        D3DDevice* const device = gpD3DDevice;
-        shadow::Device::SetState(mAllocatedRenderTargets.GetAntiAliasBuffer()
-            ->GetRenderTarget()->mpSection0State);
-        D3DDevice_BeginTiling(device, 0, plan.mu32NumTiles, plan.maTile, &colour, 1.0f, stencil);
-        CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miScreenClear);
-        D3DDevice_SetPredication(device, 0);
-        CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miScreenClear);
-    }
-    else
-    {
-        CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miScreenClear);
-        shadow::Device::SetState(mAllocatedRenderTargets.GetAntiAliasBuffer()
-            ->GetRenderTarget()->mpSection0State);
-        CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miScreenClear);
-    }
-}
-
-// ARTIST 823FFBE0. Resolve fragment zero for depth before resolving and clearing colour.
-void BrnRendererModule::ResolveMSAA(f32, u8 stencil)
-{
-    const D3DVECTOR4 colour = { mvBackgroundColour.X().GetFloat(),
-        mvBackgroundColour.Y().GetFloat(), mvBackgroundColour.Z().GetFloat(),
-        mvBackgroundColour.W().GetFloat() };
-    if (mbMultisampledBackbuffer)
-    {
-        const BrnGraphics::AntiAliasTilingPlan& plan = BrnGraphics::KMSAA_TILING_PLAN;
-        D3DDevice* const device = gpD3DDevice;
-        CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
-        for (u8 tile = 0; tile < plan.mu32NumTiles; ++tile)
-        {
-            device->SetPredication(3u << (2 * tile));
-            const D3DPOINT dest = { plan.maTile[tile].x1, plan.maTile[tile].y1 };
-            device->Resolve(D3DRESOLVE_DEPTHSTENCIL | D3DRESOLVE_FRAGMENT0, &plan.maTile[tile],
-                mAllocatedRenderTargets.GetDownSampleBuffer()->GetDepthTexture(), &dest,
-                0, 0, 0, 1.0f, stencil, 0);
-            device->Resolve(D3DRESOLVE_CLEARRENDERTARGET | D3DRESOLVE_CLEARDEPTHSTENCIL, &plan.maTile[tile],
-                mAllocatedRenderTargets.GetDownSampleBuffer()->GetTexture(0), &dest,
-                0, 0, &colour, 1.0f, stencil, 0);
-        }
-        CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
-        device->EndTiling(0, 0, 0, 0, 1.0f, stencil, 0);
-    }
-    else
-    {
-        const BrnGraphics::AntiAliasTilingPlan& plan = BrnGraphics::KNO_MSAA_TILING_PLAN;
-        D3DDevice* const device = gpD3DDevice;
-        const D3DPOINT dest = { 0, 0 };
-        CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
-        device->Resolve(D3DRESOLVE_DEPTHSTENCIL | D3DRESOLVE_FRAGMENT0, plan.maTile,
-            mAllocatedRenderTargets.GetDownSampleBuffer()->GetDepthTexture(), &dest,
-            0, 0, 0, 1.0f, stencil, 0);
-        device->Resolve(D3DRESOLVE_CLEARRENDERTARGET | D3DRESOLVE_CLEARDEPTHSTENCIL, plan.maTile,
-            mAllocatedRenderTargets.GetDownSampleBuffer()->GetTexture(0), &dest,
-            0, 0, &colour, 1.0f, stencil, 0);
-        CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
-    }
-}
-
-// ARTIST 82408B00. Keep the down-sample target saved across state and blit calls.
-void BrnRendererModule::EndRenderAntiAliased()
-{
-    CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miDownsampleMSAAAndCompParticles);
-    CgsRenderTarget* const downsample = mAllocatedRenderTargets.GetDownSampleBuffer();
-    downsample->SetRenderTargetState(0);
-    shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(
-        E_FACTORY_DEPTH_STENCIL_STATE_ZOFF_ZALL_ZWRITEOFF));
-    shadow::Device::SetState(CgsRasterizerStateFactory::GetState(
-        E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_NONE));
-    shadow::Device::SetState(CgsBlendStateFactory::GetState(
-        E_FACTORY_BLEND_STATE_OPAQUE_MODULATE_NO_ALPHA_TEST_DEST_RGBA));
-    mAllocatedRenderTargets.BlitComposite(mIm2dRenderer, downsample,
-        mAllocatedRenderTargets.GetParticleBuffer(), false, false);
-    downsample->GetRenderTarget()->Resolve(false, true);
-    CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miDownsampleMSAAAndCompParticles);
-}
-
-// ARTIST 823F63E0. Environment faces use inverted depth and the front-cull state.
-void BrnRendererModule::BeginRenderEnvironmentMapFace(u32 face, f32 whiteLevel)
-{
-    const char* const file = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
-    renderengine::ClearDepthStencilParameters lClearZbuffer;           // DWARF BrnRendererModule.cpp:4155
-    if (!mAllocatedRenderTargets.GetEnvMapBuffer())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mAllocatedRenderTargets.GetEnvMapBuffer()", CGS_ASSERT_LOCATION(file, 4163));
-        CgsDev::Assert::EndAssert();
-    }
-    if (!mAllocatedRenderTargets.GetEnvMapBuffer()->GetRenderTarget())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mAllocatedRenderTargets.GetEnvMapBuffer()->GetRenderTarget()", CGS_ASSERT_LOCATION(file, 4164));
-        CgsDev::Assert::EndAssert();
-    }
-    mAllocatedRenderTargets.GetEnvMapBuffer()->SetRenderTargetStateInvertDepth(face);
-    // DWARF's locals for this function list only lClearZbuffer (:4155): the PS3 build clears depth alone, so the
-    // colour half is the X360 branch's own. ARTIST builds it as BeginQuarterResBuffer's DWARF-listed
-    // clearParameters (:4304): an RGBA32 into a ClearColorParameters through SetColor (0x823F6494..0x823F64C8)
-    // that Clear's reference parameter receives as a copy (0x823F64CC..0x823F64D8).
-    const f32 grey = whiteLevel * 0.3f;
-    renderengine::ClearColorParameters lClearColour;
-    lClearColour.SetColor(renderengine::RGBA32(grey, grey, grey, 0.0f));
-    lClearZbuffer.SetDepth(0.0f);   // the inverted far plane: ARTIST overwrites the default constructor's 1.0 (0x823F64C0)
-    renderengine::Device::Clear(lClearColour, lClearZbuffer, renderengine::RenderTargetState::TARGETID_COLOR_ALL);
-    shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(
-        E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZGTEQ_ZWRITEON));
-    shadow::Device::SetState(CgsRasterizerStateFactory::GetState(
-        E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_FRONT));
-    shadow::Device::SetState(CgsBlendStateFactory::GetState(
-        E_FACTORY_BLEND_STATE_OPAQUE_MODULATE_NO_ALPHA_TEST_DEST_RGBA));
-}
-
-// ARTIST 82408C38. Depth is copied only after binding and clearing the particle target.
-void BrnRendererModule::BeginQuarterResBuffer()
-{
-    const char* const file = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
-    if (!mAllocatedRenderTargets.GetParticleBuffer())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mAllocatedRenderTargets.GetParticleBuffer() != NULL", CGS_ASSERT_LOCATION(file, 4302));
-        CgsDev::Assert::EndAssert();
-    }
-    if (!mAllocatedRenderTargets.GetParticleBuffer()->GetRenderTarget())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mAllocatedRenderTargets.GetParticleBuffer()->GetRenderTarget() != NULL", CGS_ASSERT_LOCATION(file, 4303));
-        CgsDev::Assert::EndAssert();
-    }
-    mAllocatedRenderTargets.GetParticleBuffer()->SetRenderTargetState(0);
-    renderengine::ClearColorParameters clearParameters;               // DWARF BrnRendererModule.cpp:4304
-    clearParameters.SetColor(renderengine::RGBA32(0.0f, 0.0f, 0.0f, 0.0f));
-    renderengine::Device::Clear(clearParameters, renderengine::RenderTargetState::TARGETID_COLOR_ALL);
-    shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(
-        E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZALL_ZWRITEON));
-    shadow::Device::SetState(CgsRasterizerStateFactory::GetState(
-        E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_NONE));
-    shadow::Device::SetState(CgsBlendStateFactory::GetState(
-        E_FACTORY_BLEND_STATE_NO_COLOUR_WRITE_NO_ALPHA_TEST));
-    mAllocatedRenderTargets.BlitDepth(mIm2dRenderer, mAllocatedRenderTargets.GetDownSampleBuffer());
-    mAllocatedRenderTargets.GetParticleBuffer()->SetRenderTargetState(0);
-}
-
-// ARTIST 823F6730. Export bottom-up BGR rows from the native tiled front buffer.
-void BrnRendererModule::TakeScreenshot()
-{
-    if (mbDispatchThreadTakeScreenshot)
-    {
-        renderengine::Device::LockedFrontBuffer lLockedFrontBuffer;                                 // DWARF :4653
-        bool lbLocked = renderengine::Device::LockFrontBuffer(lLockedFrontBuffer);                  // DWARF :4654
-        if (lbLocked)
-        {
-            FILE* lpFile;                                                                           // DWARF :4658
-            char lacFileName[256];                                                                  // DWARF :4659
-            CgsCore::SPrintf(lacFileName, sizeof(lacFileName), "%sscreenshot%d_%s.tga",
-                "d:\\", muScreenshotCounter++, macScreenShotText);
-            for (int32_t liStringPos = 0; lacFileName[liStringPos] != 0; ++liStringPos)             // DWARF :4669
-            {
-                if (lacFileName[liStringPos] == ' ' || lacFileName[liStringPos] == ':')
-                {
-                    lacFileName[liStringPos] = '_';
-                }
-            }
-
-            lpFile = std::fopen(lacFileName, "wb");
-            if (lpFile)
-            {
-                struct TGAHeader                                                                    // DWARF :4683..:4702
-                {
-                    char idlength;
-                    char colourmaptype;
-                    char datatypecode;
-                    char colourmaporiginLSB;
-                    char colourmaporiginMSB;
-                    char colourmaplengthLSB;
-                    char colourmaplengthMSB;
-                    char colourmapdepth;
-                    char x_originLSB;
-                    char x_originMSB;
-                    char y_originLSB;
-                    char y_originMSB;
-                    char widthLSB;
-                    char widthMSB;
-                    char heightLSB;
-                    char heightMSB;
-                    char bitsperpixel;
-                    char imagedescriptor;
-                };
-
-                TGAHeader lHeader;                                                                  // DWARF :4706
-                lHeader.idlength = 0;
-                lHeader.colourmaptype = 0;
-                lHeader.datatypecode = 2;
-                lHeader.colourmaporiginLSB = 0;
-                lHeader.colourmaporiginMSB = 0;
-                lHeader.colourmaplengthLSB = 0;
-                lHeader.colourmaplengthMSB = 0;
-                lHeader.colourmapdepth = 0;
-                lHeader.x_originLSB = 0;
-                lHeader.x_originMSB = 0;
-                lHeader.y_originLSB = 0;
-                lHeader.y_originMSB = 0;
-                lHeader.widthLSB = static_cast<char>(lLockedFrontBuffer.width & 0xFF);
-                lHeader.widthMSB = static_cast<char>(lLockedFrontBuffer.width >> 8);
-                lHeader.heightLSB = static_cast<char>(lLockedFrontBuffer.height & 0xFF);
-                lHeader.heightMSB = static_cast<char>(lLockedFrontBuffer.height >> 8);
-                lHeader.bitsperpixel = 24;
-                lHeader.imagedescriptor = 0;
-                std::fwrite(&lHeader, sizeof(lHeader), 1, lpFile);
-
-                for (int32_t i = lLockedFrontBuffer.height - 1; i >= 0; --i)                        // DWARF :4732
-                {
-                    const int32_t kiMaxRowSize = 0x1400;   // the assert's name (0x8204641C), 0x823F689C
-                    CGS_ASSERT_AT(lLockedFrontBuffer.pitch <= kiMaxRowSize,
-                        "lLockedFrontBuffer.pitch <= kiMaxRowSize", CGS_ARTIST_BRNRENDERERMODULE_FILE, 4752);
-                    char lpu8PixelRow[kiMaxRowSize];                                                // DWARF :4738
-                    const RECT lSourceRect = { 0, i, lLockedFrontBuffer.width, i + 1 };
-                    XGUntileSurface(lpu8PixelRow, lLockedFrontBuffer.pitch, 0, lLockedFrontBuffer.pixelData,
-                        lLockedFrontBuffer.width, lLockedFrontBuffer.height, &lSourceRect, 4);
-                    for (int32_t j = 0; j < lLockedFrontBuffer.width; ++j)
-                    {
-                        char lacPixels[4];                                                          // DWARF :4770
-                        char* lpSourcePixel = &lpu8PixelRow[j * 4];                                 // DWARF :4771
-                        lacPixels[0] = lpSourcePixel[0];
-                        lacPixels[1] = lpSourcePixel[1];
-                        lacPixels[2] = lpSourcePixel[2];
-                        std::fwrite(lacPixels, 3, 1, lpFile);
-                    }
-                }
-                std::fclose(lpFile);
-            }
-            renderengine::Device::UnlockFrontBuffer(lLockedFrontBuffer);
-        }
-        mbDispatchThreadTakeScreenshot = false;
-    }
-}
-
-// ARTIST 82405D80. The shader bank provides both VMX eye and light vectors.
-void BrnRendererModule::ComputeSunCoronaVisibility()
-{
-    CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miSunCoronaVisibilityTest);
-    const BrnShaderConstantsFrame& shaderFrame = maShaderConstantsFrames[mu8ShaderConstantsFrameInternal];
-    const Matrix44 viewProjection = shaderFrame.GetViewProjectionMatrix();
-    const Vector3 viewPosition = shaderFrame.GetViewPosition();
-    mSunCorona.ComputeSunPositionOnScreen(viewProjection, viewPosition,
-        shaderFrame.GetUnbiasedKeyLightDirection());
-    mSunCorona.GenerateOcclusionBuffer(mAllocatedRenderTargets.GetSunCoronaBuffer(),
-        mAllocatedRenderTargets.GetDownSampleBuffer());
-    CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miSunCoronaVisibilityTest);
-}
-
-// ARTIST 82406208. Reuse the allocated preview sampler resource with the selected texture.
-void BrnRendererModule::DebugDisplayRenderTarget(renderengine::Texture* lpTexture,
-    Vector2 lPosition, Vector2 lSize, rw::RGBA lColour)
-{
-    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                                  // DWARF :4965
-    mIm2dRenderer.BeginRendering();
-    mTextureStateParams.SetTexture(lpTexture);
-    mpTextureState = renderengine::TextureState::Initialize(mTextureStateResource, mTextureStateParams);
-    mIm2dRenderer.SetState(mpTextureState);
-
-    lVertexList[0].mv2Pos.Set(lPosition.GetX(), lPosition.GetY());
-    lVertexList[0].mv4Colour = renderengine::RGBA8(lColour);
-    lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
-    lVertexList[1].mv2Pos.Set(lPosition.GetX(), lPosition.GetY() + lSize.GetY());
-    lVertexList[1].mv4Colour = renderengine::RGBA8(lColour);
-    lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
-    lVertexList[2].mv2Pos.Set(lPosition.GetX() + lSize.GetX(), lPosition.GetY());
-    lVertexList[2].mv4Colour = renderengine::RGBA8(lColour);
-    lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
-    lVertexList[3].mv2Pos.Set(lPosition.GetX() + lSize.GetX(), lPosition.GetY() + lSize.GetY());
-    lVertexList[3].mv4Colour = renderengine::RGBA8(lColour);
-    lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
-
-    mIm2dRenderer.SetTransform(CgsGraphics::Im2dTransform::GetDefault());
-    mIm2dRenderer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
-    mIm2dRenderer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
-    mIm2dRenderer.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList, 4);
-    mIm2dRenderer.EndRendering();
-}
-
-// ARTIST 82406410. The vertices' texture coordinates are never written.
-void BrnRendererModule::RenderLetterBoxBars(CgsGraphics::Im2d& lIm2d, f32 lDestAspectRatio)
-{
-    const f32 lLetterboxY = (1.0f - lDestAspectRatio) * 0.5f;                                  // DWARF :5131
-    const rw::RGBA lBlack(0, 0, 0, 0);                                                          // DWARF :5132
-    {
-        // A scope of its own: ARTIST gives the transform and the vertex list one stack slot (0x82406434, 0x824064B8).
-        CgsGraphics::Im2dTransform lTransform;                                                  // DWARF :5134
-        lTransform = CgsGraphics::Im2dTransform::GetDefault();
-        lIm2d.BeginRendering();
-        lIm2d.SetTransform(lTransform);
-    }
-    {
-        CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                              // DWARF :5141
-        lVertexList[0].mv2Pos.Set(0.0f, 0.0f);
-        lVertexList[0].mv4Colour = lBlack;
-        lVertexList[1].mv2Pos.Set(0.0f, lLetterboxY);
-        lVertexList[1].mv4Colour = lBlack;
-        lVertexList[2].mv2Pos.Set(1.0f, 0.0f);
-        lVertexList[2].mv4Colour = lBlack;
-        lVertexList[3].mv2Pos.Set(1.0f, lLetterboxY);
-        lVertexList[3].mv4Colour = lBlack;
-        lIm2d.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList, 4);
-
-        lVertexList[0].mv2Pos.Set(0.0f, 1.0f - lLetterboxY);
-        lVertexList[1].mv2Pos.Set(0.0f, 1.0f);
-        lVertexList[2].mv2Pos.Set(1.0f, 1.0f - lLetterboxY);
-        lVertexList[3].mv2Pos.Set(1.0f, 1.0f);
-        lIm2d.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList, 4);
-    }
-    lIm2d.EndRendering();
-}
-
 // ARTIST 82405A30. Three untextured strips in the standard 2D state.
 void BrnRendererModule::RenderThreeThreadMonitors(bool lbUpdateOver, bool lbDispatchOver, bool lbGpuOver)
 {
@@ -1665,109 +1208,6 @@ void BrnRendererModule::RenderThreeThreadMonitors(bool lbUpdateOver, bool lbDisp
     mIm2dRendererUntex.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList[1], 4);
     mIm2dRendererUntex.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList[2], 4);
     mIm2dRendererUntex.EndRendering();
-}
-
-// ARTIST 0x82405E28: publish the update-side renderer resources.
-void BrnRendererModule::Update(CgsModule::IOBufferStack*, CgsModule::IOBufferStack*,
-                               RendererIO::InputBuffer* lpInput, RendererIO::OutputBuffer* lpOutput)
-{
-    const char* const file = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
-    if (!lpOutput) { CgsDev::Assert::BeginAssert(); CgsDev::Assert::FireAssert("lpOutput", CGS_ASSERT_LOCATION(file, 4519)); CgsDev::Assert::EndAssert(); }
-    if (!lpInput) { CgsDev::Assert::BeginAssert(); CgsDev::Assert::FireAssert("lpInput", CGS_ASSERT_LOCATION(file, 4520)); CgsDev::Assert::EndAssert(); }
-    lpInput->LockForRead();
-    lpOutput->LockForWrite();
-    lpOutput->SetBrnCamera(lpInput->GetBrnCamera());
-    lpOutput->SetReusableLoadingScreenAllocator(GetReusableLoadingScreenAllocator());
-    // DWARF lists no reference local for the camera: ARTIST asks the input buffer for it at each use (0x82405EC8,
-    // 0x82405EE8, 0x82405F30, 0x82405FA8).
-    if (lpInput->GetBrnCamera().GetFOV() > 0.1f)
-    {
-        CgsGraphics::Camera graphicsCamera;
-        lpInput->GetBrnCamera().CopyToCgsCamera(&graphicsCamera);
-        // DWARF BrnRendererModule.cpp:4529..:4533 (_compile/BrnGraphicsUnity.cpp): the two reciprocal tangents, their clamped
-        // forms and the view XY scale; the calls are Camera::GetOneOverTanHalfFovHorizontal / Vertical and Max<float>.
-        const f32 lfRecipTanHalfFovH = graphicsCamera.GetOneOverTanHalfFovHorizontal();
-        const f32 lfRecipTanHalfFovV = graphicsCamera.GetOneOverTanHalfFovVertical();
-        const f32 lfRecipTanHalfFovHClamped = rw::math::fpu::Max(lfRecipTanHalfFovH, 1.0f);   // ARTIST's `fsubs / fsel` clamp (0x82405F10 / 0x82405F20)
-        const f32 lfRecipTanHalfFovVClamped = (lfRecipTanHalfFovV / lfRecipTanHalfFovH) * lfRecipTanHalfFovHClamped;
-        Vector4 lViewXyScale(lfRecipTanHalfFovHClamped, lfRecipTanHalfFovVClamped, 0.0f, 0.0f);
-        mCoronaManager.GetSubmissionInterface()->SetCameraInfo(
-            graphicsCamera.GetViewProjectionMatrix(), lpInput->GetBrnCamera().GetTransform().Pos(), lViewXyScale);
-    }
-    if (lpInput->GetBrnCamera().GetEffects().mbRequestingScreenshot)
-        mbUpdateThreadTakeScreenshot = true;
-    lpInput->UnlockForRead();
-    lpOutput->SetDispatchFrame(&mDoubleBufferedDispatchFrame.GetDispatchFrameForWrite());
-    lpOutput->SetIm2dRenderBuffer(&mIm2dRenderBuffer);
-    lpOutput->SetIm3dRenderBuffer(&mIm3dRenderBuffer);
-    lpOutput->SetIm3dRenderBufferUntex(&mIm3dRenderBufferUntex);
-    lpOutput->SetIm3dDebugRenderBuffer(&mIm3dDebugRenderBuffer);
-    lpOutput->SetIm2dDebugRenderBuffer(&mIm2dDebugRenderBuffer);
-    lpOutput->SetBaseEffectsFrame(mEffectsArbitrator.GetExternalEffectsFrame(BrnGraphics::EffectsArbitrator::KU_EFFECTS_LAYER_BASE, 0));
-    for (u8 slot = 0; slot < 4; ++slot)
-        lpOutput->SetWorldEffectsFrame(slot, mEffectsArbitrator.GetExternalEffectsFrame(BrnGraphics::EffectsArbitrator::KU_EFFECTS_LAYER_WORLD, slot));
-    for (u8 slot = 0; slot < 2; ++slot)
-        lpOutput->SetFXEventsEffectsFrame(slot, mEffectsArbitrator.GetExternalEffectsFrame(BrnGraphics::EffectsArbitrator::KU_EFFECTS_LAYER_FX_EVENTS, slot));
-    lpOutput->SetShaderConstantsFrame(&maShaderConstantsFrames[mu8ShaderConstantsFrameExternal]);
-    lpOutput->SetBlobbyShadowBuffer(mBlobbyShadowManager.GetExternalBuffer());
-    lpOutput->SetCoronaSubmissionInterface(mCoronaManager.GetSubmissionInterface());
-    lpOutput->SetIm3dRenderBufferRacePosition(&mIm3dBufferRacePosition);
-    lpOutput->SetIm3dRenderBufferMenusAndHud(&mIm3dBufferMenusAndHud);
-    lpOutput->SetRenderSwitches(mRenderSwitches);
-    RendererIO::ExternallyVisiblePerformanceMonitors monitors;
-    monitors.miCPU_DT_RenderShadowmapNear = mCpuMonitors.miDispatchShadowmapNearCSMList;
-    monitors.miCPU_DT_RenderShadowmapFar = mCpuMonitors.miDispatchShadowmapFarCSMList;
-    monitors.miCPU_DT_RenderEnvmap = mCpuMonitors.miDispatchEnvmapLists;
-    monitors.miCPU_DT_RenderPreZ = mCpuMonitors.miDispatchPreZ;
-    monitors.miCPU_DT_RenderWorldOpaque = mCpuMonitors.miDispatchWorldOpaqueList;
-    monitors.miCPU_DT_RenderWorldTransparent = mCpuMonitors.miDispatchWorldTransparentList;
-    monitors.miGPU_RenderShadowmaps = mGpuMonitors.miShadowmap;
-    monitors.miGPU_RenderEnvmap = mGpuMonitors.miEnvironmentMap;
-    monitors.miGPU_RenderPreZ = mGpuMonitors.miPreZ;
-    monitors.miGPU_RenderWorldOpaque = mGpuMonitors.miWorldOpaque;
-    monitors.miGPU_RenderWorldTransparent = mGpuMonitors.miWorldTransparent;
-    *lpOutput->GetExternallyVisiblePerformanceMonitors() = monitors;
-    lpOutput->UnlockForWrite();
-}
-void BrnRendererModule::RenderAssert(const CgsDev::Assert::AssertData* lpAssert)
-{
-    D3DDevice_AcquireThreadOwnership(gpD3DDevice);
-    for (;;)
-    {
-        mIm3dDebugRenderBuffer.Clear();
-        mIm2dDebugRenderBuffer.Clear();
-        Matrix44 lVP;
-        lVP.SetIdentity();
-        CgsDev::DebugInterface lInterface;
-        lInterface.GetDebugManager().RenderAssert(lpAssert);
-        lInterface.GetDebugManager().Render(lVP, Vector3(0.0f, 0.0f, 0.0f),
-            &mIm3dDebugRenderBuffer, &mIm2dDebugRenderBuffer);
-        mIm3dDebugRenderBuffer.Swap();
-        mIm2dDebugRenderBuffer.Swap();
-        // DecFIGS BrnRendererModule.cpp:5101-5105 names the typed parameter objects.
-        // ARTIST loads 1280 and 720 at 0x823FC7EC and 0x823FC7DC.
-        renderengine::ViewportParameters lViewportParams;
-        lViewportParams.SetRectangle(0, 0, 1280, 720);
-        D3DDevice_SetViewportF(gpD3DDevice, &lViewportParams);
-        renderengine::ScissorRectParameters lScissorParams;
-        lScissorParams.SetRectangle(0, 0, 1280, 720);
-        D3DDevice_SetScissorRect(gpD3DDevice, &lScissorParams);
-        mIm2dDebugRenderBuffer.Dispatch(&mIm2dRenderer);
-        ++renderengine::gDeviceFrameCounter83271624;
-        renderengine::Device::ShowPixelBuffer(&renderengine::gOriginalColorBuffer);
-    }
-}
-
-// ARTIST 0x823F6690: clear the texture, vertex-stream and index bindings.
-void BrnRendererModule::ClearGraphicsContext()
-{
-    D3DDevice* const lpDevice = gpD3DDevice;
-    // ARTIST 0x823F66B0–0x823F6708 inlines the XDK's fetch-constant masks.
-    for (s32 liSampler = 0; liSampler < 16; ++liSampler)
-        lpDevice->SetTexture(liSampler, 0);
-    for (s32 liStream = 0; liStream < 5; ++liStream)
-        lpDevice->SetStreamSource(liStream, 0, 0, 0);
-    lpDevice->SetIndices(0);
 }
 
 // ARTIST 0x8240BFA8. The locals are DWARF's (BrnRendererModule.cpp:2188..3429), the statements follow the PS3 line table.
@@ -2523,18 +1963,580 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
     PerfMonCpu::StopMonitor(miCpuPerfMonDispatchThread);
 }
 
-// FOLDED FROM BrnRendererModule_wBT_01.cpp
-// BrnRendererModule_wBT_01.cpp -- BrnRendererModule bodies landed beside the (upstream-hot)
-// BrnRendererModule.cpp: the debug screenshot trigger.
+// ARTIST 823F5F70. The wide path submits four shadow jobs; the chained path
+// links all five before attaching the first environment-map job.
+void BrnRendererModule::SortDispatchLists(CgsGraphics::DispatchFrame& lDisplayBuffer)
+{
+    PrepareRadixSortJob(&maShadowMapSortJob[0], &maShadowMapSortJobData[0], lDisplayBuffer.GetList(0));
+    PrepareRadixSortJob(&maShadowMapSortJob[1], &maShadowMapSortJobData[1], lDisplayBuffer.GetList(2));
+    PrepareRadixSortJob(&maShadowMapSortJob[2], &maShadowMapSortJobData[2], lDisplayBuffer.GetList(1));
+    PrepareRadixSortJob(&maShadowMapSortJob[3], &maShadowMapSortJobData[3], lDisplayBuffer.GetList(3));
+    PrepareRadixSortJob(&maShadowMapSortJob[4], &maShadowMapSortJobData[4], lDisplayBuffer.GetList(4));
+    PrepareRadixSortJob(&maEnvmapSortJobs[0], &maEnvmapSortJobData[0], lDisplayBuffer.GetList(5));
+    PrepareRadixSortJob(&maEnvmapSortJobs[1], &maEnvmapSortJobData[1], lDisplayBuffer.GetList(6));
+    PrepareRadixSortJob(&maEnvmapSortJobs[2], &maEnvmapSortJobData[2], lDisplayBuffer.GetList(7));
+    PrepareRadixSortJob(&maEnvmapSortJobs[3], &maEnvmapSortJobData[3], lDisplayBuffer.GetList(8));
+    PrepareRadixSortJob(&maEnvmapSortJobs[4], &maEnvmapSortJobData[4], lDisplayBuffer.GetList(9));
+    PrepareRadixSortJob(&maEnvmapSortJobs[5], &maEnvmapSortJobData[5], lDisplayBuffer.GetList(10));
+    PrepareRadixSortJob(&mPreZSortJob, &mPreZSortJobData, lDisplayBuffer.GetList(21));
+    PrepareRadixSortJob(&mWorldOpaqueSortJob, &mWorldOpaqueSortJobData, lDisplayBuffer.GetList(11));
+    PrepareRadixSortJob(&mCarOpaqueSortJob, &mCarOpaqueSortJobData, lDisplayBuffer.GetList(19));
+    PrepareRadixSortJob(&mWorldTransparentSortJob, &mWorldTransparentSortJobData, lDisplayBuffer.GetList(15));
+    PrepareRadixSortJob(&mCarTransparentSortJob, &mCarTransparentSortJobData, lDisplayBuffer.GetList(20));
 
-#include "GameSource/Resource/BrnResourceAllocator.h"          // BrnResource::LinearResourceAllocator
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"     // gpDebugPrint / gxMessageFilterFlags
-#include "GameShared/GameClasses/Core/CgsAssert.h"
-#include "rw/rwcore_structs.h"                                 // rw::Resource / rw::ResourceDescriptor
+    if (mbSortDisplayListsWideNotLong)
+    {
+        for (u32 luI = 0; luI < 4; ++luI)
+            CgsSystem::JobManager()->AddJobs(&maShadowMapSortJob[luI], 1);
+        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[0], 1);
+        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[1], 1);
+        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[2], 1);
+        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[3], 1);
+        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[4], 1);
+        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[5], 1);
+        CgsSystem::JobManager()->AddJobs(&mPreZSortJob, 1);
+        CgsSystem::JobManager()->AddJobs(&mWorldOpaqueSortJob, 1);
+        CgsSystem::JobManager()->AddJobs(&mCarOpaqueSortJob, 1);
+        CgsSystem::JobManager()->AddJobs(&mWorldTransparentSortJob, 1);
+        CgsSystem::JobManager()->AddJobs(&mCarTransparentSortJob, 1);
+    }
+    else
+    {
+        for (u32 luI = 1; luI < KU_NUM_SHADOWMAP_DISPATCH_JOBS; ++luI)
+            maShadowMapSortJob[luI].DependsOn(maShadowMapSortJob[luI - 1], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        maEnvmapSortJobs[0].DependsOn(maShadowMapSortJob[4], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        maEnvmapSortJobs[1].DependsOn(maEnvmapSortJobs[0], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        maEnvmapSortJobs[2].DependsOn(maEnvmapSortJobs[1], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        maEnvmapSortJobs[3].DependsOn(maEnvmapSortJobs[2], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        maEnvmapSortJobs[4].DependsOn(maEnvmapSortJobs[3], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        maEnvmapSortJobs[5].DependsOn(maEnvmapSortJobs[4], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        mPreZSortJob.DependsOn(maEnvmapSortJobs[5], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        mWorldOpaqueSortJob.DependsOn(mPreZSortJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        mCarOpaqueSortJob.DependsOn(mWorldOpaqueSortJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        mWorldTransparentSortJob.DependsOn(mCarOpaqueSortJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        mCarTransparentSortJob.DependsOn(mWorldTransparentSortJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        CgsSystem::JobManager()->AddTree(mCarTransparentSortJob);
+    }
+}
 
-#include <cstring>
-#include <cstdio>
-#include "GameShared/GameClasses/Core/CgsStringUtils.h"
+// ARTIST 823FFA18. The Xbox 360 path does not read the clear-stencil boolean.
+void BrnRendererModule::BeginRenderAntiAliased(f32 whiteLevel, bool, u8 stencil)
+{
+    if (mbGreyBackgroundColour)
+    {
+        const f32 grey = whiteLevel * 0.3f;
+        mvBackgroundColour.Set(grey, grey, grey, 0.0f);
+    }
+    else
+        mvBackgroundColour.Set(whiteLevel * 0.72f, whiteLevel * 0.83f, whiteLevel * 0.89f, 0.0f);
+
+    // The colour is formed before the branch in ARTIST (0x823FFAD8..0x823FFAFC) and the tile list is the plan record's own
+    // rectangle array (0x823FFB4C `addi r6, r11, 8`).
+    const D3DVECTOR4 colour = { mvBackgroundColour.X().GetFloat(),
+        mvBackgroundColour.Y().GetFloat(), mvBackgroundColour.Z().GetFloat(),
+        mvBackgroundColour.W().GetFloat() };
+    if (mbMultisampledBackbuffer)
+    {
+        const BrnGraphics::AntiAliasTilingPlan& plan = BrnGraphics::KMSAA_TILING_PLAN;
+        D3DDevice* const device = gpD3DDevice;
+        shadow::Device::SetState(mAllocatedRenderTargets.GetAntiAliasBuffer()
+            ->GetRenderTarget()->mpSection0State);
+        D3DDevice_BeginTiling(device, 0, plan.mu32NumTiles, plan.maTile, &colour, 1.0f, stencil);
+        CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miScreenClear);
+        D3DDevice_SetPredication(device, 0);
+        CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miScreenClear);
+    }
+    else
+    {
+        CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miScreenClear);
+        shadow::Device::SetState(mAllocatedRenderTargets.GetAntiAliasBuffer()
+            ->GetRenderTarget()->mpSection0State);
+        CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miScreenClear);
+    }
+}
+
+// ARTIST 823FFBE0. Resolve fragment zero for depth before resolving and clearing colour.
+void BrnRendererModule::ResolveMSAA(f32, u8 stencil)
+{
+    const D3DVECTOR4 colour = { mvBackgroundColour.X().GetFloat(),
+        mvBackgroundColour.Y().GetFloat(), mvBackgroundColour.Z().GetFloat(),
+        mvBackgroundColour.W().GetFloat() };
+    if (mbMultisampledBackbuffer)
+    {
+        const BrnGraphics::AntiAliasTilingPlan& plan = BrnGraphics::KMSAA_TILING_PLAN;
+        D3DDevice* const device = gpD3DDevice;
+        CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
+        for (u8 tile = 0; tile < plan.mu32NumTiles; ++tile)
+        {
+            device->SetPredication(3u << (2 * tile));
+            const D3DPOINT dest = { plan.maTile[tile].x1, plan.maTile[tile].y1 };
+            device->Resolve(D3DRESOLVE_DEPTHSTENCIL | D3DRESOLVE_FRAGMENT0, &plan.maTile[tile],
+                mAllocatedRenderTargets.GetDownSampleBuffer()->GetDepthTexture(), &dest,
+                0, 0, 0, 1.0f, stencil, 0);
+            device->Resolve(D3DRESOLVE_CLEARRENDERTARGET | D3DRESOLVE_CLEARDEPTHSTENCIL, &plan.maTile[tile],
+                mAllocatedRenderTargets.GetDownSampleBuffer()->GetTexture(0), &dest,
+                0, 0, &colour, 1.0f, stencil, 0);
+        }
+        CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
+        device->EndTiling(0, 0, 0, 0, 1.0f, stencil, 0);
+    }
+    else
+    {
+        const BrnGraphics::AntiAliasTilingPlan& plan = BrnGraphics::KNO_MSAA_TILING_PLAN;
+        D3DDevice* const device = gpD3DDevice;
+        const D3DPOINT dest = { 0, 0 };
+        CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
+        device->Resolve(D3DRESOLVE_DEPTHSTENCIL | D3DRESOLVE_FRAGMENT0, plan.maTile,
+            mAllocatedRenderTargets.GetDownSampleBuffer()->GetDepthTexture(), &dest,
+            0, 0, 0, 1.0f, stencil, 0);
+        device->Resolve(D3DRESOLVE_CLEARRENDERTARGET | D3DRESOLVE_CLEARDEPTHSTENCIL, plan.maTile,
+            mAllocatedRenderTargets.GetDownSampleBuffer()->GetTexture(0), &dest,
+            0, 0, &colour, 1.0f, stencil, 0);
+        CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
+    }
+}
+
+// ARTIST 82408B00. Keep the down-sample target saved across state and blit calls.
+void BrnRendererModule::EndRenderAntiAliased()
+{
+    CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miDownsampleMSAAAndCompParticles);
+    CgsRenderTarget* const downsample = mAllocatedRenderTargets.GetDownSampleBuffer();
+    downsample->SetRenderTargetState(0);
+    shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(
+        E_FACTORY_DEPTH_STENCIL_STATE_ZOFF_ZALL_ZWRITEOFF));
+    shadow::Device::SetState(CgsRasterizerStateFactory::GetState(
+        E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_NONE));
+    shadow::Device::SetState(CgsBlendStateFactory::GetState(
+        E_FACTORY_BLEND_STATE_OPAQUE_MODULATE_NO_ALPHA_TEST_DEST_RGBA));
+    mAllocatedRenderTargets.BlitComposite(mIm2dRenderer, downsample,
+        mAllocatedRenderTargets.GetParticleBuffer(), false, false);
+    downsample->GetRenderTarget()->Resolve(false, true);
+    CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miDownsampleMSAAAndCompParticles);
+}
+
+// ARTIST 82405D80. The shader bank provides both VMX eye and light vectors.
+void BrnRendererModule::ComputeSunCoronaVisibility()
+{
+    CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miSunCoronaVisibilityTest);
+    const BrnShaderConstantsFrame& shaderFrame = maShaderConstantsFrames[mu8ShaderConstantsFrameInternal];
+    const Matrix44 viewProjection = shaderFrame.GetViewProjectionMatrix();
+    const Vector3 viewPosition = shaderFrame.GetViewPosition();
+    mSunCorona.ComputeSunPositionOnScreen(viewProjection, viewPosition,
+        shaderFrame.GetUnbiasedKeyLightDirection());
+    mSunCorona.GenerateOcclusionBuffer(mAllocatedRenderTargets.GetSunCoronaBuffer(),
+        mAllocatedRenderTargets.GetDownSampleBuffer());
+    CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miSunCoronaVisibilityTest);
+}
+
+// ARTIST 823F63E0. Environment faces use inverted depth and the front-cull state.
+void BrnRendererModule::BeginRenderEnvironmentMapFace(u32 face, f32 whiteLevel)
+{
+    const char* const file = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
+    renderengine::ClearDepthStencilParameters lClearZbuffer;           // DWARF BrnRendererModule.cpp:4155
+    if (!mAllocatedRenderTargets.GetEnvMapBuffer())
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("mAllocatedRenderTargets.GetEnvMapBuffer()", CGS_ASSERT_LOCATION(file, 4163));
+        CgsDev::Assert::EndAssert();
+    }
+    if (!mAllocatedRenderTargets.GetEnvMapBuffer()->GetRenderTarget())
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("mAllocatedRenderTargets.GetEnvMapBuffer()->GetRenderTarget()", CGS_ASSERT_LOCATION(file, 4164));
+        CgsDev::Assert::EndAssert();
+    }
+    mAllocatedRenderTargets.GetEnvMapBuffer()->SetRenderTargetStateInvertDepth(face);
+    // DWARF's locals for this function list only lClearZbuffer (:4155): the PS3 build clears depth alone, so the
+    // colour half is the X360 branch's own. ARTIST builds it as BeginQuarterResBuffer's DWARF-listed
+    // clearParameters (:4304): an RGBA32 into a ClearColorParameters through SetColor (0x823F6494..0x823F64C8)
+    // that Clear's reference parameter receives as a copy (0x823F64CC..0x823F64D8).
+    const f32 grey = whiteLevel * 0.3f;
+    renderengine::ClearColorParameters lClearColour;
+    lClearColour.SetColor(renderengine::RGBA32(grey, grey, grey, 0.0f));
+    lClearZbuffer.SetDepth(0.0f);   // the inverted far plane: ARTIST overwrites the default constructor's 1.0 (0x823F64C0)
+    renderengine::Device::Clear(lClearColour, lClearZbuffer, renderengine::RenderTargetState::TARGETID_COLOR_ALL);
+    shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(
+        E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZGTEQ_ZWRITEON));
+    shadow::Device::SetState(CgsRasterizerStateFactory::GetState(
+        E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_FRONT));
+    shadow::Device::SetState(CgsBlendStateFactory::GetState(
+        E_FACTORY_BLEND_STATE_OPAQUE_MODULATE_NO_ALPHA_TEST_DEST_RGBA));
+}
+
+// ARTIST 823FC5E8. Resolve only the selected face of the first colour target.
+void BrnRendererModule::EndRenderEnvironmentMapFace(u32 face)
+{
+    const char* const file = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
+    if (!mAllocatedRenderTargets.GetEnvMapBuffer())
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("mAllocatedRenderTargets.GetEnvMapBuffer()", CGS_ASSERT_LOCATION(file, 4204));
+        CgsDev::Assert::EndAssert();
+    }
+    if (!mAllocatedRenderTargets.GetEnvMapBuffer()->GetRenderTarget())
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("mAllocatedRenderTargets.GetEnvMapBuffer()->GetRenderTarget()", CGS_ASSERT_LOCATION(file, 4205));
+        CgsDev::Assert::EndAssert();
+    }
+    mAllocatedRenderTargets.GetEnvMapBuffer()->GetRenderTarget()->maColourTargets[0].Resolve(face);
+}
+
+// ARTIST 82408C38. Depth is copied only after binding and clearing the particle target.
+void BrnRendererModule::BeginQuarterResBuffer()
+{
+    const char* const file = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
+    if (!mAllocatedRenderTargets.GetParticleBuffer())
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("mAllocatedRenderTargets.GetParticleBuffer() != NULL", CGS_ASSERT_LOCATION(file, 4302));
+        CgsDev::Assert::EndAssert();
+    }
+    if (!mAllocatedRenderTargets.GetParticleBuffer()->GetRenderTarget())
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("mAllocatedRenderTargets.GetParticleBuffer()->GetRenderTarget() != NULL", CGS_ASSERT_LOCATION(file, 4303));
+        CgsDev::Assert::EndAssert();
+    }
+    mAllocatedRenderTargets.GetParticleBuffer()->SetRenderTargetState(0);
+    renderengine::ClearColorParameters clearParameters;               // DWARF BrnRendererModule.cpp:4304
+    clearParameters.SetColor(renderengine::RGBA32(0.0f, 0.0f, 0.0f, 0.0f));
+    renderengine::Device::Clear(clearParameters, renderengine::RenderTargetState::TARGETID_COLOR_ALL);
+    shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(
+        E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZALL_ZWRITEON));
+    shadow::Device::SetState(CgsRasterizerStateFactory::GetState(
+        E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_NONE));
+    shadow::Device::SetState(CgsBlendStateFactory::GetState(
+        E_FACTORY_BLEND_STATE_NO_COLOUR_WRITE_NO_ALPHA_TEST));
+    mAllocatedRenderTargets.BlitDepth(mIm2dRenderer, mAllocatedRenderTargets.GetDownSampleBuffer());
+    mAllocatedRenderTargets.GetParticleBuffer()->SetRenderTargetState(0);
+}
+
+// ARTIST 0x823F6690: clear the texture, vertex-stream and index bindings.
+void BrnRendererModule::ClearGraphicsContext()
+{
+    D3DDevice* const lpDevice = gpD3DDevice;
+    // ARTIST 0x823F66B0–0x823F6708 inlines the XDK's fetch-constant masks.
+    for (s32 liSampler = 0; liSampler < 16; ++liSampler)
+        lpDevice->SetTexture(liSampler, 0);
+    for (s32 liStream = 0; liStream < 5; ++liStream)
+        lpDevice->SetStreamSource(liStream, 0, 0, 0);
+    lpDevice->SetIndices(0);
+}
+
+// ARTIST823FFE28: one syncing countdown precedes the stalled-buffer state.
+void BrnRendererModule::EndOfFrame(bool stalled)
+{
+    if (stalled)
+    {
+        if (meFrameStallStage == E_FRAMESTALL_NOT_STALLED)
+        {
+            meFrameStallStage = E_FRAMESTALL_SYNCING_BUFFERS;
+            miFrameStallCountdown = 2;
+        }
+    }
+    else if (meFrameStallStage != E_FRAMESTALL_NOT_STALLED)
+    {
+        meFrameStallStage = E_FRAMESTALL_NOT_STALLED;
+        miFrameStallCountdown = 0;
+    }
+
+    // ARTIST has no flag: the arms branch to the one SwapBuffers call (0x823FFEBC; the case-0 arm skips the stage
+    // store at 0x823FFEB8, the countdown arm falls into the STALLED arm).
+    switch (meFrameStallStage)
+    {
+    case E_FRAMESTALL_NOT_STALLED:
+        SwapBuffers();
+        break;
+    case E_FRAMESTALL_SYNCING_BUFFERS:
+        miFrameStallCountdown = static_cast<s32>(static_cast<u32>(miFrameStallCountdown) - 1u);
+        if (miFrameStallCountdown != 0)
+            break;
+    case E_FRAMESTALL_STALLED:
+        meFrameStallStage = E_FRAMESTALL_STALLED;
+        SwapBuffers();
+        break;
+    }
+    if (mbUpdateThreadTakeScreenshot)
+    {
+        mbUpdateThreadTakeScreenshot = false;
+        mbDispatchThreadTakeScreenshot = true;
+    }
+}
+
+// ARTIST 0x823FC678.
+void BrnRendererModule::SwapBuffers()
+{
+    mDoubleBufferedDispatchFrame.Swap();
+    // ARTIST bl 0x8284CB38 at 0x823FC6AC (r3 = &mShaderConstantTable) and 0x823FC6B0; the
+    // DecFIGS PS3 stubs 0x10D00 and 0x11E50 name the two empty calls.
+    CgsGraphics::mShaderConstantTable.EndFrame();
+    CgsGraphics::PerformanceTracker::EndFrame();
+    mEffectsArbitrator.EndOfFrame();
+    mu8ShaderConstantsFrameInternal = mu8ShaderConstantsFrameExternal;
+    mu8ShaderConstantsFrameExternal = static_cast<u8>(1 - mu8ShaderConstantsFrameExternal);
+    maShaderConstantsFrames[mu8ShaderConstantsFrameExternal].Construct();
+    maShaderConstantsFrames[mu8ShaderConstantsFrameExternal].LockForWriting();
+    maShaderConstantsFrames[mu8ShaderConstantsFrameInternal].UnlockForWriting();
+    mIm2dRenderBuffer.Swap();
+    mIm3dRenderBuffer.Swap();
+    mIm3dRenderBufferUntex.Swap();
+    mIm3dDebugRenderBuffer.Swap();
+    mIm2dDebugRenderBuffer.Swap();
+    mIm3dBufferRacePosition.Swap();
+    mIm3dBufferMenusAndHud.Swap();
+    mBlobbyShadowManager.Swap();
+    mCoronaManager.Swap();
+}
+
+// ARTIST 0x82405E28: publish the update-side renderer resources.
+void BrnRendererModule::Update(CgsModule::IOBufferStack*, CgsModule::IOBufferStack*,
+                               RendererIO::InputBuffer* lpInput, RendererIO::OutputBuffer* lpOutput)
+{
+    const char* const file = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
+    if (!lpOutput) { CgsDev::Assert::BeginAssert(); CgsDev::Assert::FireAssert("lpOutput", CGS_ASSERT_LOCATION(file, 4519)); CgsDev::Assert::EndAssert(); }
+    if (!lpInput) { CgsDev::Assert::BeginAssert(); CgsDev::Assert::FireAssert("lpInput", CGS_ASSERT_LOCATION(file, 4520)); CgsDev::Assert::EndAssert(); }
+    lpInput->LockForRead();
+    lpOutput->LockForWrite();
+    lpOutput->SetBrnCamera(lpInput->GetBrnCamera());
+    lpOutput->SetReusableLoadingScreenAllocator(GetReusableLoadingScreenAllocator());
+    // DWARF lists no reference local for the camera: ARTIST asks the input buffer for it at each use (0x82405EC8,
+    // 0x82405EE8, 0x82405F30, 0x82405FA8).
+    if (lpInput->GetBrnCamera().GetFOV() > 0.1f)
+    {
+        CgsGraphics::Camera graphicsCamera;
+        lpInput->GetBrnCamera().CopyToCgsCamera(&graphicsCamera);
+        // DWARF BrnRendererModule.cpp:4529..:4533 (_compile/BrnGraphicsUnity.cpp): the two reciprocal tangents, their clamped
+        // forms and the view XY scale; the calls are Camera::GetOneOverTanHalfFovHorizontal / Vertical and Max<float>.
+        const f32 lfRecipTanHalfFovH = graphicsCamera.GetOneOverTanHalfFovHorizontal();
+        const f32 lfRecipTanHalfFovV = graphicsCamera.GetOneOverTanHalfFovVertical();
+        const f32 lfRecipTanHalfFovHClamped = rw::math::fpu::Max(lfRecipTanHalfFovH, 1.0f);   // ARTIST's `fsubs / fsel` clamp (0x82405F10 / 0x82405F20)
+        const f32 lfRecipTanHalfFovVClamped = (lfRecipTanHalfFovV / lfRecipTanHalfFovH) * lfRecipTanHalfFovHClamped;
+        Vector4 lViewXyScale(lfRecipTanHalfFovHClamped, lfRecipTanHalfFovVClamped, 0.0f, 0.0f);
+        mCoronaManager.GetSubmissionInterface()->SetCameraInfo(
+            graphicsCamera.GetViewProjectionMatrix(), lpInput->GetBrnCamera().GetTransform().Pos(), lViewXyScale);
+    }
+    if (lpInput->GetBrnCamera().GetEffects().mbRequestingScreenshot)
+        mbUpdateThreadTakeScreenshot = true;
+    lpInput->UnlockForRead();
+    lpOutput->SetDispatchFrame(&mDoubleBufferedDispatchFrame.GetDispatchFrameForWrite());
+    lpOutput->SetIm2dRenderBuffer(&mIm2dRenderBuffer);
+    lpOutput->SetIm3dRenderBuffer(&mIm3dRenderBuffer);
+    lpOutput->SetIm3dRenderBufferUntex(&mIm3dRenderBufferUntex);
+    lpOutput->SetIm3dDebugRenderBuffer(&mIm3dDebugRenderBuffer);
+    lpOutput->SetIm2dDebugRenderBuffer(&mIm2dDebugRenderBuffer);
+    lpOutput->SetBaseEffectsFrame(mEffectsArbitrator.GetExternalEffectsFrame(BrnGraphics::EffectsArbitrator::KU_EFFECTS_LAYER_BASE, 0));
+    for (u8 slot = 0; slot < 4; ++slot)
+        lpOutput->SetWorldEffectsFrame(slot, mEffectsArbitrator.GetExternalEffectsFrame(BrnGraphics::EffectsArbitrator::KU_EFFECTS_LAYER_WORLD, slot));
+    for (u8 slot = 0; slot < 2; ++slot)
+        lpOutput->SetFXEventsEffectsFrame(slot, mEffectsArbitrator.GetExternalEffectsFrame(BrnGraphics::EffectsArbitrator::KU_EFFECTS_LAYER_FX_EVENTS, slot));
+    lpOutput->SetShaderConstantsFrame(&maShaderConstantsFrames[mu8ShaderConstantsFrameExternal]);
+    lpOutput->SetBlobbyShadowBuffer(mBlobbyShadowManager.GetExternalBuffer());
+    lpOutput->SetCoronaSubmissionInterface(mCoronaManager.GetSubmissionInterface());
+    lpOutput->SetIm3dRenderBufferRacePosition(&mIm3dBufferRacePosition);
+    lpOutput->SetIm3dRenderBufferMenusAndHud(&mIm3dBufferMenusAndHud);
+    lpOutput->SetRenderSwitches(mRenderSwitches);
+    RendererIO::ExternallyVisiblePerformanceMonitors monitors;
+    monitors.miCPU_DT_RenderShadowmapNear = mCpuMonitors.miDispatchShadowmapNearCSMList;
+    monitors.miCPU_DT_RenderShadowmapFar = mCpuMonitors.miDispatchShadowmapFarCSMList;
+    monitors.miCPU_DT_RenderEnvmap = mCpuMonitors.miDispatchEnvmapLists;
+    monitors.miCPU_DT_RenderPreZ = mCpuMonitors.miDispatchPreZ;
+    monitors.miCPU_DT_RenderWorldOpaque = mCpuMonitors.miDispatchWorldOpaqueList;
+    monitors.miCPU_DT_RenderWorldTransparent = mCpuMonitors.miDispatchWorldTransparentList;
+    monitors.miGPU_RenderShadowmaps = mGpuMonitors.miShadowmap;
+    monitors.miGPU_RenderEnvmap = mGpuMonitors.miEnvironmentMap;
+    monitors.miGPU_RenderPreZ = mGpuMonitors.miPreZ;
+    monitors.miGPU_RenderWorldOpaque = mGpuMonitors.miWorldOpaque;
+    monitors.miGPU_RenderWorldTransparent = mGpuMonitors.miWorldTransparent;
+    *lpOutput->GetExternallyVisiblePerformanceMonitors() = monitors;
+    lpOutput->UnlockForWrite();
+}
+
+// ARTIST 823F6730. Export bottom-up BGR rows from the native tiled front buffer.
+void BrnRendererModule::TakeScreenshot()
+{
+    if (mbDispatchThreadTakeScreenshot)
+    {
+        renderengine::Device::LockedFrontBuffer lLockedFrontBuffer;                                 // DWARF :4653
+        bool lbLocked = renderengine::Device::LockFrontBuffer(lLockedFrontBuffer);                  // DWARF :4654
+        if (lbLocked)
+        {
+            FILE* lpFile;                                                                           // DWARF :4658
+            char lacFileName[256];                                                                  // DWARF :4659
+            CgsCore::SPrintf(lacFileName, sizeof(lacFileName), "%sscreenshot%d_%s.tga",
+                "d:\\", muScreenshotCounter++, macScreenShotText);
+            for (int32_t liStringPos = 0; lacFileName[liStringPos] != 0; ++liStringPos)             // DWARF :4669
+            {
+                if (lacFileName[liStringPos] == ' ' || lacFileName[liStringPos] == ':')
+                {
+                    lacFileName[liStringPos] = '_';
+                }
+            }
+
+            lpFile = std::fopen(lacFileName, "wb");
+            if (lpFile)
+            {
+                struct TGAHeader                                                                    // DWARF :4683..:4702
+                {
+                    char idlength;
+                    char colourmaptype;
+                    char datatypecode;
+                    char colourmaporiginLSB;
+                    char colourmaporiginMSB;
+                    char colourmaplengthLSB;
+                    char colourmaplengthMSB;
+                    char colourmapdepth;
+                    char x_originLSB;
+                    char x_originMSB;
+                    char y_originLSB;
+                    char y_originMSB;
+                    char widthLSB;
+                    char widthMSB;
+                    char heightLSB;
+                    char heightMSB;
+                    char bitsperpixel;
+                    char imagedescriptor;
+                };
+
+                TGAHeader lHeader;                                                                  // DWARF :4706
+                lHeader.idlength = 0;
+                lHeader.colourmaptype = 0;
+                lHeader.datatypecode = 2;
+                lHeader.colourmaporiginLSB = 0;
+                lHeader.colourmaporiginMSB = 0;
+                lHeader.colourmaplengthLSB = 0;
+                lHeader.colourmaplengthMSB = 0;
+                lHeader.colourmapdepth = 0;
+                lHeader.x_originLSB = 0;
+                lHeader.x_originMSB = 0;
+                lHeader.y_originLSB = 0;
+                lHeader.y_originMSB = 0;
+                lHeader.widthLSB = static_cast<char>(lLockedFrontBuffer.width & 0xFF);
+                lHeader.widthMSB = static_cast<char>(lLockedFrontBuffer.width >> 8);
+                lHeader.heightLSB = static_cast<char>(lLockedFrontBuffer.height & 0xFF);
+                lHeader.heightMSB = static_cast<char>(lLockedFrontBuffer.height >> 8);
+                lHeader.bitsperpixel = 24;
+                lHeader.imagedescriptor = 0;
+                std::fwrite(&lHeader, sizeof(lHeader), 1, lpFile);
+
+                for (int32_t i = lLockedFrontBuffer.height - 1; i >= 0; --i)                        // DWARF :4732
+                {
+                    const int32_t kiMaxRowSize = 0x1400;   // the assert's name (0x8204641C), 0x823F689C
+                    CGS_ASSERT_AT(lLockedFrontBuffer.pitch <= kiMaxRowSize,
+                        "lLockedFrontBuffer.pitch <= kiMaxRowSize", CGS_ARTIST_BRNRENDERERMODULE_FILE, 4752);
+                    char lpu8PixelRow[kiMaxRowSize];                                                // DWARF :4738
+                    const RECT lSourceRect = { 0, i, lLockedFrontBuffer.width, i + 1 };
+                    XGUntileSurface(lpu8PixelRow, lLockedFrontBuffer.pitch, 0, lLockedFrontBuffer.pixelData,
+                        lLockedFrontBuffer.width, lLockedFrontBuffer.height, &lSourceRect, 4);
+                    for (int32_t j = 0; j < lLockedFrontBuffer.width; ++j)
+                    {
+                        char lacPixels[4];                                                          // DWARF :4770
+                        char* lpSourcePixel = &lpu8PixelRow[j * 4];                                 // DWARF :4771
+                        lacPixels[0] = lpSourcePixel[0];
+                        lacPixels[1] = lpSourcePixel[1];
+                        lacPixels[2] = lpSourcePixel[2];
+                        std::fwrite(lacPixels, 3, 1, lpFile);
+                    }
+                }
+                std::fclose(lpFile);
+            }
+            renderengine::Device::UnlockFrontBuffer(lLockedFrontBuffer);
+        }
+        mbDispatchThreadTakeScreenshot = false;
+    }
+}
+
+// ARTIST 82406208. Reuse the allocated preview sampler resource with the selected texture.
+void BrnRendererModule::DebugDisplayRenderTarget(renderengine::Texture* lpTexture,
+    Vector2 lPosition, Vector2 lSize, rw::RGBA lColour)
+{
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                                  // DWARF :4965
+    mIm2dRenderer.BeginRendering();
+    mTextureStateParams.SetTexture(lpTexture);
+    mpTextureState = renderengine::TextureState::Initialize(mTextureStateResource, mTextureStateParams);
+    mIm2dRenderer.SetState(mpTextureState);
+
+    lVertexList[0].mv2Pos.Set(lPosition.GetX(), lPosition.GetY());
+    lVertexList[0].mv4Colour = renderengine::RGBA8(lColour);
+    lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+    lVertexList[1].mv2Pos.Set(lPosition.GetX(), lPosition.GetY() + lSize.GetY());
+    lVertexList[1].mv4Colour = renderengine::RGBA8(lColour);
+    lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+    lVertexList[2].mv2Pos.Set(lPosition.GetX() + lSize.GetX(), lPosition.GetY());
+    lVertexList[2].mv4Colour = renderengine::RGBA8(lColour);
+    lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
+    lVertexList[3].mv2Pos.Set(lPosition.GetX() + lSize.GetX(), lPosition.GetY() + lSize.GetY());
+    lVertexList[3].mv4Colour = renderengine::RGBA8(lColour);
+    lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
+
+    mIm2dRenderer.SetTransform(CgsGraphics::Im2dTransform::GetDefault());
+    mIm2dRenderer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+    mIm2dRenderer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+    mIm2dRenderer.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList, 4);
+    mIm2dRenderer.EndRendering();
+}
+
+void BrnRendererModule::RenderAssert(const CgsDev::Assert::AssertData* lpAssert)
+{
+    D3DDevice_AcquireThreadOwnership(gpD3DDevice);
+    for (;;)
+    {
+        mIm3dDebugRenderBuffer.Clear();
+        mIm2dDebugRenderBuffer.Clear();
+        Matrix44 lVP;
+        lVP.SetIdentity();
+        CgsDev::DebugInterface lInterface;
+        lInterface.GetDebugManager().RenderAssert(lpAssert);
+        lInterface.GetDebugManager().Render(lVP, Vector3(0.0f, 0.0f, 0.0f),
+            &mIm3dDebugRenderBuffer, &mIm2dDebugRenderBuffer);
+        mIm3dDebugRenderBuffer.Swap();
+        mIm2dDebugRenderBuffer.Swap();
+        // DecFIGS BrnRendererModule.cpp:5101-5105 names the typed parameter objects.
+        // ARTIST loads 1280 and 720 at 0x823FC7EC and 0x823FC7DC.
+        renderengine::ViewportParameters lViewportParams;
+        lViewportParams.SetRectangle(0, 0, 1280, 720);
+        D3DDevice_SetViewportF(gpD3DDevice, &lViewportParams);
+        renderengine::ScissorRectParameters lScissorParams;
+        lScissorParams.SetRectangle(0, 0, 1280, 720);
+        D3DDevice_SetScissorRect(gpD3DDevice, &lScissorParams);
+        mIm2dDebugRenderBuffer.Dispatch(&mIm2dRenderer);
+        ++renderengine::gDeviceFrameCounter83271624;
+        renderengine::Device::ShowPixelBuffer(&renderengine::gOriginalColorBuffer);
+    }
+}
+
+// ARTIST 82406410. The vertices' texture coordinates are never written.
+void BrnRendererModule::RenderLetterBoxBars(CgsGraphics::Im2d& lIm2d, f32 lDestAspectRatio)
+{
+    const f32 lLetterboxY = (1.0f - lDestAspectRatio) * 0.5f;                                  // DWARF :5131
+    const rw::RGBA lBlack(0, 0, 0, 0);                                                          // DWARF :5132
+    {
+        // A scope of its own: ARTIST gives the transform and the vertex list one stack slot (0x82406434, 0x824064B8).
+        CgsGraphics::Im2dTransform lTransform;                                                  // DWARF :5134
+        lTransform = CgsGraphics::Im2dTransform::GetDefault();
+        lIm2d.BeginRendering();
+        lIm2d.SetTransform(lTransform);
+    }
+    {
+        CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                              // DWARF :5141
+        lVertexList[0].mv2Pos.Set(0.0f, 0.0f);
+        lVertexList[0].mv4Colour = lBlack;
+        lVertexList[1].mv2Pos.Set(0.0f, lLetterboxY);
+        lVertexList[1].mv4Colour = lBlack;
+        lVertexList[2].mv2Pos.Set(1.0f, 0.0f);
+        lVertexList[2].mv4Colour = lBlack;
+        lVertexList[3].mv2Pos.Set(1.0f, lLetterboxY);
+        lVertexList[3].mv4Colour = lBlack;
+        lIm2d.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList, 4);
+
+        lVertexList[0].mv2Pos.Set(0.0f, 1.0f - lLetterboxY);
+        lVertexList[1].mv2Pos.Set(0.0f, 1.0f);
+        lVertexList[2].mv2Pos.Set(1.0f, 1.0f - lLetterboxY);
+        lVertexList[3].mv2Pos.Set(1.0f, 1.0f);
+        lIm2d.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList, 4);
+    }
+    lIm2d.EndRendering();
+}
 
 // -------------------------------------------------------------------------------------------------
 // BrnRendererModule::DEBUGTriggerScreenShot
@@ -2550,7 +2552,5 @@ void BrnRendererModule::DEBUGTriggerScreenShot(const char* lpcScreenShotText)
 
     CgsCore::StrnCpy(macScreenShotText, lpcScreenShotText, KU_SCREENSHOT_TEXT_LENGTH);
 }
-
-// MemoryUsage is defined in BrnRendererModule.cpp (ARTIST823FBDE0).
 
 #undef CGS_ARTIST_FILE

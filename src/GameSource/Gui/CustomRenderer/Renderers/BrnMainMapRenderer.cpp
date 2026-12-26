@@ -49,8 +49,10 @@
 #include "GameShared/GameClasses/Gui/View/ParticleSystem2d/CgsBillboardRenderer.h" // the shared GUI states + screen transform
 #include "GameShared/GameClasses/Core/CgsAssert.h"          // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h" // CgsDev::Log::gpDebugPrint (the [map-world] diags)
+
 namespace BrnGui
 {
+
 // ---------------------------------------------------------------------------
 // ⚠️ PRE-EXISTING ODR FORK -- why SetMaskRect is DECLARED here instead of included.
 // Its declaration's home is GameSource/Gui/BrnCustomRendererManager.h, but that header
@@ -87,6 +89,10 @@ namespace
     const u32 KU_LOADID_BACKGROUND_MASK       = 203u;   // 0xCB
     const u32 KU_LOADID_PRERACE_MASK          = 202u;   // 0xCA
 }
+}
+
+namespace BrnGui
+{
 
 // ---------------------------------------------------------------------------
 // @0x827DF3E8 -- the C++ constructor. Compiler-generated on the console: it installs the
@@ -293,105 +299,6 @@ CgsGui::eCustomRenderLayer MainMapRenderer::GetRenderLayer() const
 }
 
 // ---------------------------------------------------------------------------
-// @0x824464F8 -- GetID. Constant-folded in the asm:
-//   lis r3,-0x6C83 / ori r3,0x607E / sldi r3,32 / oris r3,0x4882 / ori r3,0x4000
-// ---------------------------------------------------------------------------
-CgsID MainMapRenderer::GetID() const
-{
-    return 0x937D607E48824000ull;
-}
-
-// ---------------------------------------------------------------------------
-// @0x82446510 -- StartFade. The manager's event-213 map toggle (sub-mode 0, animated arm)
-// calls this through component vtable +0x2C.
-// ---------------------------------------------------------------------------
-void MainMapRenderer::StartFade(bool lbFadeIn, f32 lfDuration)
-{
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1160);   // console line 1160
-
-    // PS3 line table (BrnMainMapRenderer.cpp:1162..:1168): one if / else on lbFadeIn.
-    if (lbFadeIn)
-    {
-        meFadeState = E_FADESTATE_IN;
-    }
-    else
-    {
-        meFadeState = E_FADESTATE_OUT;
-    }
-
-    // GuiCache::GetTime is header-inline: its clock assert (CgsGuiEventTypeDefs.h:250) is part of the
-    // inlined body.
-    mfFadeStartTime = mpGuiCache->GetTime();
-    mfFadeDuration  = lfDuration;
-}
-
-// ---------------------------------------------------------------------------
-// @0x824465D8 -- ClearFadeState. One store (component vtable +0x30).
-// ---------------------------------------------------------------------------
-void MainMapRenderer::ClearFadeState()
-{
-    meFadeState = E_FADESTATE_NONE;
-}
-
-// ---------------------------------------------------------------------------
-// @0x824465E8 -- UpdateAlphaForFadeState. Roll mu8Alpha from the fade state and the GuiCache
-// clock. The FADE-OUT arm is the one that switches the component off when it finishes
-// (`(*(*v1 + 28))(v1, 0)` == SetRenderEnabled(false) through vtable +0x1C).
-//
-// The console's assert text names the function GetAlphaForFadeState (a rename that did not
-// reach the message); reproduced verbatim, console line 1258.
-// ---------------------------------------------------------------------------
-void MainMapRenderer::UpdateAlphaForFadeState()
-{
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1206);   // console line 1206
-
-    const f32 lfTimeNow = mpGuiCache->GetTime();
-
-    switch (meFadeState)
-    {
-    case E_FADESTATE_NONE:
-        mu8Alpha = KU8_MAX_ALPHA;   // li r11,0xFF ; stb r11,0xE4
-        break;
-
-    case E_FADESTATE_IN:
-        // PS3 line table: the finished test is `cror gt|eq` (>=) with the finishing arm first (:1220 / :1238).
-        if (lfTimeNow >= mfFadeStartTime + mfFadeDuration)
-        {
-            meFadeState = E_FADESTATE_NONE;
-            mu8Alpha    = KU8_MAX_ALPHA;
-        }
-        else
-        {
-            // :1229 the ratio, :1231 Min / Max (scalar_operation_platform_inline.h:22 / :31).
-            f32 lfProp = (lfTimeNow - mfFadeStartTime) / mfFadeDuration;
-            lfProp = rw::math::vpu::Min(1.0f, rw::math::vpu::Max(0.0f, lfProp));
-            mu8Alpha = static_cast<u8>(lfProp * 255.0f);
-        }
-        break;
-
-    case E_FADESTATE_OUT:
-        if (lfTimeNow >= mfFadeStartTime + mfFadeDuration)
-        {
-            SetRenderEnabled(false);
-            meFadeState = E_FADESTATE_NONE;
-            mu8Alpha    = 0;
-        }
-        else
-        {
-            f32 lfProp = 1.0f - (lfTimeNow - mfFadeStartTime) / mfFadeDuration;
-            lfProp = rw::math::vpu::Min(1.0f, rw::math::vpu::Max(0.0f, lfProp));
-            mu8Alpha = static_cast<u8>(lfProp * 255.0f);
-        }
-        break;
-
-    default:
-        CGS_FAIL_STREAM_AT("Unhandled fade state " << meFadeState << " in MainMapRenderer::GetAlphaForFadeState\n", CGS_ARTIST_FILE, 1258);
-        mu8Alpha = KU8_MAX_ALPHA;   // the assert arm falls into the FADESTATE_NONE store
-        break;
-    }
-}
-
-// ---------------------------------------------------------------------------
 // @0x82449E98 -- RecvEvent. The renderer's whole input surface: the GuiCache bind, the two
 // mask textures as they finish loading, and the per-frame map view record.
 //
@@ -476,88 +383,6 @@ void MainMapRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType
     default:
         break;
     }
-}
-
-// ---------------------------------------------------------------------------
-// ARTIST 0x8245A5F0, DWARF cpp:626. The map's background under the tiles: the left and right edges of the drawn tiles in view space, then
-// three quads over the height of the view: transparent to black, black, black to transparent. Neither matrix parameter is read.
-// ---------------------------------------------------------------------------
-void MainMapRenderer::ClearBackgroundFadeToMapEdges(CgsGraphics::Im2dRenderBuffer* lpImRenderBuffer, Vector4 lv4ViewRect, u32 luTextureCount,
-                                                    const Matrix33& lm33MapToView, const Matrix44& lm44WorldTransform,
-                                                    const Matrix44& lm44ViewProjectionMatrix)
-{
-    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];   // cpp:628
-    rw::RGBA lTransparentBlack(0, 0, 0, 0);                      // cpp:629
-    rw::RGBA lOpaqueBlack(0, 0, 0, mu8Alpha);                    // cpp:630
-
-    if (!mRenderMainMapEvent.mbIsActive && meFadeState == E_FADESTATE_NONE)
-    {
-        lOpaqueBlack.SetAlpha(KU8_INACTIVE_ALPHA);
-    }
-
-    u32 luTile;                    // cpp:639
-    f32 lfLeftMapEdge = 0.0f;      // cpp:640
-    f32 lfRightMapEdge = 1.0f;     // cpp:641
-    for (luTile = 0; luTile < luTextureCount; ++luTile)
-    {
-        const SatNavTile::sTexture& lTexture = mRenderMainMapEvent.mpActiveTextures->maTextures[luTile];   // cpp:644
-        renderengine::TextureState* lpTileTextureState = lTexture.mpTextureState;                          // cpp:645
-        if (lpTileTextureState != 0)
-        {
-            const SatNavTile::sRect& lv4BBox = lTexture.mBBWorld;   // cpp:649
-
-            Vector2 lv2MapTopLeft(lv4BBox.mfLeft, lv4BBox.mfTop);              // cpp:651
-            Vector2 lv2MapBottomRight(lv4BBox.mfRight, lv4BBox.mfBottom);      // cpp:652
-
-            Vector2 lv2ViewTopLeft = MapTransform::Transform(lv2MapTopLeft, lm33MapToView);           // cpp:654
-            Vector2 lv2ViewBottomRight = MapTransform::Transform(lv2MapBottomRight, lm33MapToView);   // cpp:655
-
-            lfLeftMapEdge = rw::math::fpu::Max<float>(lfLeftMapEdge, lv2ViewTopLeft.X().GetFloat());
-            lfRightMapEdge = rw::math::fpu::Min<float>(lfRightMapEdge, lv2ViewBottomRight.X().GetFloat());
-        }
-    }
-
-    lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
-    lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
-    lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
-    lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
-
-    lpImRenderBuffer->SetTexture(CgsGraphics::ImRendererBase::GetStateLibrary().mpTexture_White);
-    lpImRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
-    lpImRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetDefault());
-
-    // From the edge of the view to the edge of the map.
-    lVertexList[0].mv2Pos.Set(lv4ViewRect[0], lv4ViewRect[1]);
-    lVertexList[1].mv2Pos.Set(lv4ViewRect[0], lv4ViewRect[3]);
-    lVertexList[2].mv2Pos.Set(lfLeftMapEdge, lv4ViewRect[1]);
-    lVertexList[3].mv2Pos.Set(lfLeftMapEdge, lv4ViewRect[3]);
-    lVertexList[0].mv4Colour = lTransparentBlack;   // cpp:687
-    lVertexList[1].mv4Colour = lTransparentBlack;
-    lVertexList[2].mv4Colour = lOpaqueBlack;
-    lVertexList[3].mv4Colour = lOpaqueBlack;
-    lpImRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);   // cpp:696
-
-    // Behind the map.
-    lVertexList[0].mv2Pos.Set(lfLeftMapEdge, lv4ViewRect[1]);
-    lVertexList[1].mv2Pos.Set(lfLeftMapEdge, lv4ViewRect[3]);
-    lVertexList[2].mv2Pos.Set(lfRightMapEdge, lv4ViewRect[1]);
-    lVertexList[3].mv2Pos.Set(lfRightMapEdge, lv4ViewRect[3]);
-    lVertexList[0].mv4Colour = lOpaqueBlack;        // cpp:706
-    lVertexList[1].mv4Colour = lOpaqueBlack;
-    lVertexList[2].mv4Colour = lOpaqueBlack;
-    lVertexList[3].mv4Colour = lOpaqueBlack;
-    lpImRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);   // cpp:715
-
-    // From the edge of the map to the edge of the view.
-    lVertexList[0].mv2Pos.Set(lfRightMapEdge, lv4ViewRect[1]);
-    lVertexList[1].mv2Pos.Set(lfRightMapEdge, lv4ViewRect[3]);
-    lVertexList[2].mv2Pos.Set(lv4ViewRect[2], lv4ViewRect[1]);
-    lVertexList[3].mv2Pos.Set(lv4ViewRect[2], lv4ViewRect[3]);
-    lVertexList[0].mv4Colour = lOpaqueBlack;        // cpp:725
-    lVertexList[1].mv4Colour = lOpaqueBlack;
-    lVertexList[2].mv4Colour = lTransparentBlack;
-    lVertexList[3].mv4Colour = lTransparentBlack;
-    lpImRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);   // cpp:734
 }
 
 // ---------------------------------------------------------------------------
@@ -674,4 +499,184 @@ void MainMapRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
     lpImRenderBuffer->EndRendering();   // cpp:548
 }
 
+// ---------------------------------------------------------------------------
+// ARTIST 0x8245A5F0, DWARF cpp:626. The map's background under the tiles: the left and right edges of the drawn tiles in view space, then
+// three quads over the height of the view: transparent to black, black, black to transparent. Neither matrix parameter is read.
+// ---------------------------------------------------------------------------
+void MainMapRenderer::ClearBackgroundFadeToMapEdges(CgsGraphics::Im2dRenderBuffer* lpImRenderBuffer, Vector4 lv4ViewRect, u32 luTextureCount,
+                                                    const Matrix33& lm33MapToView, const Matrix44& lm44WorldTransform,
+                                                    const Matrix44& lm44ViewProjectionMatrix)
+{
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];   // cpp:628
+    rw::RGBA lTransparentBlack(0, 0, 0, 0);                      // cpp:629
+    rw::RGBA lOpaqueBlack(0, 0, 0, mu8Alpha);                    // cpp:630
+
+    if (!mRenderMainMapEvent.mbIsActive && meFadeState == E_FADESTATE_NONE)
+    {
+        lOpaqueBlack.SetAlpha(KU8_INACTIVE_ALPHA);
+    }
+
+    u32 luTile;                    // cpp:639
+    f32 lfLeftMapEdge = 0.0f;      // cpp:640
+    f32 lfRightMapEdge = 1.0f;     // cpp:641
+    for (luTile = 0; luTile < luTextureCount; ++luTile)
+    {
+        const SatNavTile::sTexture& lTexture = mRenderMainMapEvent.mpActiveTextures->maTextures[luTile];   // cpp:644
+        renderengine::TextureState* lpTileTextureState = lTexture.mpTextureState;                          // cpp:645
+        if (lpTileTextureState != 0)
+        {
+            const SatNavTile::sRect& lv4BBox = lTexture.mBBWorld;   // cpp:649
+
+            Vector2 lv2MapTopLeft(lv4BBox.mfLeft, lv4BBox.mfTop);              // cpp:651
+            Vector2 lv2MapBottomRight(lv4BBox.mfRight, lv4BBox.mfBottom);      // cpp:652
+
+            Vector2 lv2ViewTopLeft = MapTransform::Transform(lv2MapTopLeft, lm33MapToView);           // cpp:654
+            Vector2 lv2ViewBottomRight = MapTransform::Transform(lv2MapBottomRight, lm33MapToView);   // cpp:655
+
+            lfLeftMapEdge = rw::math::fpu::Max<float>(lfLeftMapEdge, lv2ViewTopLeft.X().GetFloat());
+            lfRightMapEdge = rw::math::fpu::Min<float>(lfRightMapEdge, lv2ViewBottomRight.X().GetFloat());
+        }
+    }
+
+    lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+    lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+    lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
+    lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
+
+    lpImRenderBuffer->SetTexture(CgsGraphics::ImRendererBase::GetStateLibrary().mpTexture_White);
+    lpImRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+    lpImRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetDefault());
+
+    // From the edge of the view to the edge of the map.
+    lVertexList[0].mv2Pos.Set(lv4ViewRect[0], lv4ViewRect[1]);
+    lVertexList[1].mv2Pos.Set(lv4ViewRect[0], lv4ViewRect[3]);
+    lVertexList[2].mv2Pos.Set(lfLeftMapEdge, lv4ViewRect[1]);
+    lVertexList[3].mv2Pos.Set(lfLeftMapEdge, lv4ViewRect[3]);
+    lVertexList[0].mv4Colour = lTransparentBlack;   // cpp:687
+    lVertexList[1].mv4Colour = lTransparentBlack;
+    lVertexList[2].mv4Colour = lOpaqueBlack;
+    lVertexList[3].mv4Colour = lOpaqueBlack;
+    lpImRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);   // cpp:696
+
+    // Behind the map.
+    lVertexList[0].mv2Pos.Set(lfLeftMapEdge, lv4ViewRect[1]);
+    lVertexList[1].mv2Pos.Set(lfLeftMapEdge, lv4ViewRect[3]);
+    lVertexList[2].mv2Pos.Set(lfRightMapEdge, lv4ViewRect[1]);
+    lVertexList[3].mv2Pos.Set(lfRightMapEdge, lv4ViewRect[3]);
+    lVertexList[0].mv4Colour = lOpaqueBlack;        // cpp:706
+    lVertexList[1].mv4Colour = lOpaqueBlack;
+    lVertexList[2].mv4Colour = lOpaqueBlack;
+    lVertexList[3].mv4Colour = lOpaqueBlack;
+    lpImRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);   // cpp:715
+
+    // From the edge of the map to the edge of the view.
+    lVertexList[0].mv2Pos.Set(lfRightMapEdge, lv4ViewRect[1]);
+    lVertexList[1].mv2Pos.Set(lfRightMapEdge, lv4ViewRect[3]);
+    lVertexList[2].mv2Pos.Set(lv4ViewRect[2], lv4ViewRect[1]);
+    lVertexList[3].mv2Pos.Set(lv4ViewRect[2], lv4ViewRect[3]);
+    lVertexList[0].mv4Colour = lOpaqueBlack;        // cpp:725
+    lVertexList[1].mv4Colour = lOpaqueBlack;
+    lVertexList[2].mv4Colour = lTransparentBlack;
+    lVertexList[3].mv4Colour = lTransparentBlack;
+    lpImRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);   // cpp:734
+}
+
+// ---------------------------------------------------------------------------
+// @0x824464F8 -- GetID. Constant-folded in the asm:
+//   lis r3,-0x6C83 / ori r3,0x607E / sldi r3,32 / oris r3,0x4882 / ori r3,0x4000
+// ---------------------------------------------------------------------------
+CgsID MainMapRenderer::GetID() const
+{
+    return 0x937D607E48824000ull;
+}
+
+// ---------------------------------------------------------------------------
+// @0x82446510 -- StartFade. The manager's event-213 map toggle (sub-mode 0, animated arm)
+// calls this through component vtable +0x2C.
+// ---------------------------------------------------------------------------
+void MainMapRenderer::StartFade(bool lbFadeIn, f32 lfDuration)
+{
+    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1160);   // console line 1160
+
+    // PS3 line table (BrnMainMapRenderer.cpp:1162..:1168): one if / else on lbFadeIn.
+    if (lbFadeIn)
+    {
+        meFadeState = E_FADESTATE_IN;
+    }
+    else
+    {
+        meFadeState = E_FADESTATE_OUT;
+    }
+
+    // GuiCache::GetTime is header-inline: its clock assert (CgsGuiEventTypeDefs.h:250) is part of the
+    // inlined body.
+    mfFadeStartTime = mpGuiCache->GetTime();
+    mfFadeDuration  = lfDuration;
+}
+
+// ---------------------------------------------------------------------------
+// @0x824465D8 -- ClearFadeState. One store (component vtable +0x30).
+// ---------------------------------------------------------------------------
+void MainMapRenderer::ClearFadeState()
+{
+    meFadeState = E_FADESTATE_NONE;
+}
+
+// ---------------------------------------------------------------------------
+// @0x824465E8 -- UpdateAlphaForFadeState. Roll mu8Alpha from the fade state and the GuiCache
+// clock. The FADE-OUT arm is the one that switches the component off when it finishes
+// (`(*(*v1 + 28))(v1, 0)` == SetRenderEnabled(false) through vtable +0x1C).
+//
+// The console's assert text names the function GetAlphaForFadeState (a rename that did not
+// reach the message); reproduced verbatim, console line 1258.
+// ---------------------------------------------------------------------------
+void MainMapRenderer::UpdateAlphaForFadeState()
+{
+    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1206);   // console line 1206
+
+    const f32 lfTimeNow = mpGuiCache->GetTime();
+
+    switch (meFadeState)
+    {
+    case E_FADESTATE_NONE:
+        mu8Alpha = KU8_MAX_ALPHA;   // li r11,0xFF ; stb r11,0xE4
+        break;
+
+    case E_FADESTATE_IN:
+        // PS3 line table: the finished test is `cror gt|eq` (>=) with the finishing arm first (:1220 / :1238).
+        if (lfTimeNow >= mfFadeStartTime + mfFadeDuration)
+        {
+            meFadeState = E_FADESTATE_NONE;
+            mu8Alpha    = KU8_MAX_ALPHA;
+        }
+        else
+        {
+            // :1229 the ratio, :1231 Min / Max (scalar_operation_platform_inline.h:22 / :31).
+            f32 lfProp = (lfTimeNow - mfFadeStartTime) / mfFadeDuration;
+            lfProp = rw::math::vpu::Min(1.0f, rw::math::vpu::Max(0.0f, lfProp));
+            mu8Alpha = static_cast<u8>(lfProp * 255.0f);
+        }
+        break;
+
+    case E_FADESTATE_OUT:
+        if (lfTimeNow >= mfFadeStartTime + mfFadeDuration)
+        {
+            SetRenderEnabled(false);
+            meFadeState = E_FADESTATE_NONE;
+            mu8Alpha    = 0;
+        }
+        else
+        {
+            f32 lfProp = 1.0f - (lfTimeNow - mfFadeStartTime) / mfFadeDuration;
+            lfProp = rw::math::vpu::Min(1.0f, rw::math::vpu::Max(0.0f, lfProp));
+            mu8Alpha = static_cast<u8>(lfProp * 255.0f);
+        }
+        break;
+
+    default:
+        CGS_FAIL_STREAM_AT("Unhandled fade state " << meFadeState << " in MainMapRenderer::GetAlphaForFadeState\n", CGS_ARTIST_FILE, 1258);
+        mu8Alpha = KU8_MAX_ALPHA;   // the assert arm falls into the FADESTATE_NONE store
+        break;
+    }
+}
 }

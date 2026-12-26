@@ -40,6 +40,7 @@
 namespace BrnGui
 {
 
+
 // BrnSatNav.cpp:36..40; original non-const shared words, also edited by
 // SatNavDebugComponent. ARTIST static initializers82C51FE0/1FF8 copy the
 // distance pair into distinct BSS lerp words82FB3110/18 before game use.
@@ -64,6 +65,10 @@ namespace
 
 // The 16 per-icon component-name hashes (X360 static @0x82FB2E20; Construct fills it).
 u32 SatNavComponent::sauHashedSatNavIconNames[16];
+}
+
+namespace BrnGui
+{
 
 // @ 0x824472C0 -- construct the sat-nav component: base GuiComponent init ("SatNav"),
 // the north-indicator + static sub-components, the icon-manager binding out of the
@@ -147,108 +152,118 @@ void SatNavComponent::Destruct()
     }
 }
 
-// @ 0x82447A90 -- adopt the two sat-nav textures out of the cache's loaded-resource
-// set (ids 199 == SatNavMap, 201 == SatNavMask -- the GUITEXTURES pair verified in
-// build/game by CRC). Each may only ever bind once (the ==NULL || same asserts).
-void SatNavComponent::LoadResources()
+// @ 0x82457C10 -- refresh the zoomed view from the player-info block: build the
+// corners (speed word -> float via the fcfid pair), then -- only with a bound icon
+// manager -- install the zoomed world space (corners 0/2/1 as (x,z) pairs) and the
+// zoomed viewport (the live sat-nav view rect @82FB36A0 == GetSatNavViewRect()).
+void SatNavComponent::SetViewParamsFromPlayerCar(const GuiPlayerInfo* lpPlayerCar)
 {
-    // The streamed form of the :565 assert (ARTIST 0x82447AD8..0x82447B1C streams the message once, li r5,0x235).
-    CGS_ASSERT_STREAM_AT(mpGuiCache != 0, "Invalid gui cache", CGS_ARTIST_FILE, 565);   // :565 (non-gating)
+    CGS_ASSERT_AT(lpPlayerCar != 0, "lpPlayerCar", CGS_ARTIST_FILE, 188);   // BrnSatNav.cpp:188 (non-gating)
 
-    // DWARF's one local lpNewTexture (cpp:544, a Texture2D*; the event's texture slots are void* here), named by the assert texts
-    // for both textures. GuiCache::GetLoadedResource returns void* (DWARF h:858), so no cast is needed.
-    void* lpNewTexture = mpGuiCache->GetLoadedResource(199u);
-    CGS_ASSERT_AT(mRenderSatNavEvent.mpMapTexture == 0
-                   || lpNewTexture == mRenderSatNavEvent.mpMapTexture,
-               "mRenderSatNavEvent.mpMapTexture==NULL || lpNewTexture==mRenderSatNavEvent.mpMapTexture", CGS_ARTIST_FILE, 572);   // :572 (non-gating)
-    mRenderSatNavEvent.mpMapTexture = lpNewTexture;
-    CGS_ASSERT_AT(mRenderSatNavEvent.mpMapTexture != 0, "mRenderSatNavEvent.mpMapTexture!=NULL", CGS_ARTIST_FILE, 574);   // :574 (non-gating)
+    // DWARF cpp:184 / :185: lv3WorldRect and lv3WorldPlayerCarPosition; ARTIST passes the position straight from the
+    // player-info block (lvx128 v1 at 0x82457C68) and builds each Vector2 with one <X, Z> vperm (control 0x82CDA450).
+    Vector3 lv3WorldRect[4];
+    Vector3 lv3WorldPlayerCarPosition(lpPlayerCar->mv3PlayerCarPosition);
+    GetZoomedCarWorldRect(lv3WorldRect, lv3WorldPlayerCarPosition,
+                          static_cast<f32>(lpPlayerCar->miPlayerMPH),
+                          lpPlayerCar->mfRotation,
+                          mbRotateMap, mbUseTrajectory,
+                          mpGuiCache->GetSatNavZoomLevel());
 
-    lpNewTexture = mpGuiCache->GetLoadedResource(201u);
-
-    CGS_ASSERT_AT(mRenderSatNavEvent.mpMaskTexture == 0
-                   || lpNewTexture == mRenderSatNavEvent.mpMaskTexture,
-               "mRenderSatNavEvent.mpMaskTexture==NULL || lpNewTexture==mRenderSatNavEvent.mpMaskTexture", CGS_ARTIST_FILE, 579);   // :579 (non-gating)
-    mRenderSatNavEvent.mpMaskTexture = lpNewTexture;
-    CGS_ASSERT_AT(mRenderSatNavEvent.mpMaskTexture != 0, "mRenderSatNavEvent.mpMaskTexture!=NULL", CGS_ARTIST_FILE, 581);   // :581 (non-gating)
-}
-
-// @ 0x82447C00 -- the camera view distance for a car speed + zoom level: lerp the
-// live lerp band by speed/max MPH, clamp against the tuning band, then scale
-// by the zoom table (ARTIST82447C00).
-f32 SatNavComponent::GetViewDistance(f32 lfSpeedMph, s32 liCurrentZoomLevel)
-{
-    // DWARF BrnSatNav.cpp:675..677 locals lfCarSpeedProp / lfCarSpeedLerp / lfViewDist; the call list names Lerp, the float
-    // Clamp (Min<float> / fsel) and the VecFloat constructors that Lerp's float arguments convert through. ARTIST 0x82447C00.
-    f32 lfCarSpeedProp = rw::math::vpu::Clamp(lfSpeedMph / KF_CAR_MAX_MPH, 0.0f, 1.0f);
-    f32 lfCarSpeedLerp = rw::math::vpu::Lerp(KF_MIN_VIEW_LERP, KF_MAX_VIEW_LERP, lfCarSpeedProp);
-    f32 lfViewDist = rw::math::vpu::Clamp(lfCarSpeedLerp, KF_MIN_VIEW_DIST, KF_MAX_VIEW_DIST);
-
-    CGS_ASSERT_AT(liCurrentZoomLevel >= 0, "leCurrentZoomLevel >= E_SAT_NAV_ZOOM_IN_MAX", CGS_ARTIST_FILE, 705);   // :705 (non-gating)
-    CGS_ASSERT_AT(liCurrentZoomLevel <= 1, "leCurrentZoomLevel <= E_SAT_NAV_ZOOM_OUT_MAX", CGS_ARTIST_FILE, 706);  // :706 (non-gating)
-
-    return KAF_ZOOM_VIEW_SCALE[liCurrentZoomLevel] * lfViewDist;
-}
-
-// @ 0x82447D30 -- a bare forward: restyle the embedded north indicator for the mode.
-void SatNavComponent::SetEventType(BrnGameState::GameStateModuleIO::EGameModeType leGameMode)
-{
-    mNorthIndicatorComponent.SetEventType(leGameMode);
-}
-
-// @ 0x82457D00 -- the sat-nav event pump.
-void SatNavComponent::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventId)
-{
-    CGS_ASSERT(lpEvent != 0, "Invalid event passed to SatNavComponent::RecvEvent");   // :481 (non-gating)
-
-    switch (liEventId)
+    if (mpIconManager != 0)
     {
-    case KI_EVENT_APT_TRIGGER:   // 21
+        MapTransform::SetZoomedWorldRect(MapTransform::Flatten(lv3WorldRect[0]),
+                                         MapTransform::Flatten(lv3WorldRect[2]),
+                                         MapTransform::Flatten(lv3WorldRect[1]));
+        MapTransform::SetZoomedViewportRect(MapTransform::GetSatNavViewRect());
+    }
+}
+
+/// @ 0x82469378 -- the per-frame sat-nav tick: (re)claim the icon set, refresh the
+// view params + icon manager, drive the north indicator, fill the render payload for
+// the active mode, and post it to the view-state channel.
+void SatNavComponent::Update()
+{
+    CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miSatNavUpdate);
+    CGS_ASSERT_AT(mpGuiCache,
+        "mpGuiCache", CGS_ARTIST_FILE, 228);
+    mpIconManager = mpGuiCache->GetMapIconManager();
+    CGS_ASSERT_AT(mpIconManager,
+        "mpIconManager", CGS_ARTIST_FILE, 231);
+
+    const MapIconManager::OwnerId lePreviousId = mIconManagerId;
+    if (lePreviousId == MapIconManager::E_OWNERID_INVALID)
     {
-        // A type-4 apt trigger naming the static overlay's component makes the icon
-        // set visible (the "static burst finished" handshake).
-        const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
-            reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
-        if (lpTrigger->meEventType == 4
-            && std::strncmp(lpTrigger->mpacComponentName, mStatic.GetName(), 128) == 0)
+        // Claim the icon set: component-name base "<parent>SatNavIcon", 16 icons,
+        // owner E_SATNAV_MAP, no road signs, drive-thrus unless the mode is 13, no
+        // drive-thru selection, display type 5, no icon parent (X360 stack args).
+        const bool lbShowDriveThrus = (mpGuiCache->GetGameMode() != 13);
+        char lacIconComponentName[128];
+        CgsCore::SPrintf(lacIconComponentName, 127, "%s%s",
+                         macSatNavIconParentNameBase, "SatNavIcon");
+        lacIconComponentName[127] = '\0';
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
-            mpIconManager->SetIconsVisible(true);
+            *CgsDev::Log::gpDebugPrint
+                << "MAPICONMANAGER: SatNavComponent is calling SetOwnerParameters with OwnerID "
+                << static_cast<s32>(MapIconManager::E_SATNAV_MAP) << "(E_SATNAV_MAP).\n";
         }
-        break;
+        mIconManagerId = mpIconManager->SetOwnerParameters(
+            mpStateInterface, lacIconComponentName,
+            16, MapIconManager::E_SATNAV_MAP,
+            false, lbShowDriveThrus, false,
+            static_cast<GuiEventDrawEventIcons::EIconDisplayType>(5), 0);
     }
-    case KI_EVENT_SATNAV_DATA:   // 199
+    if (lePreviousId != mIconManagerId)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 489);   // :489 (non-gating)
-        // Bind the cache's player-info block (the X360 takes cache+0x4AE0 -- the
-        // world-camera lane heads it; see the header's GuiPlayerInfo note).
-        mpPlayerInfo = mpGuiCache->GetPlayerInfo();
-        CGS_ASSERT_AT(mpPlayerInfo != 0, "mpPlayerInfo", CGS_ARTIST_FILE, 494);   // :494 (non-gating)
-        SetViewParamsFromPlayerCar(mpPlayerInfo);
-        if (mpIconManager != 0)
-            mpIconManager->UpdateSatNavInfo(
-                reinterpret_cast<const GuiEventUpdateSatNav*>(lpEvent));
-        break;
+        // Fresh ownership: reset the event-info flag, adopt this component's rotate
+        // mode and drop the icon size back to small (X360 pokes @+0xAA18/+0xAA1C/
+        // +0xAA04; by name through the friend grant).
+        mpIconManager->mbIsDisplayingEventInfo = false;
+        mpIconManager->mbRotateSatNav          = mbRotateMap;
+        mpIconManager->meIconSizeMode          = MapIconManager::E_ICONSIZE_SMALL;
     }
-    case KI_EVENT_SATNAV_PARAMS:   // 200
+
+    mpPlayerInfo = mpGuiCache->GetPlayerInfo();   // cache +0x4AE0
+    CGS_ASSERT_AT(mpPlayerInfo,
+        "mpPlayerInfo", CGS_ARTIST_FILE, 292);
+    SetViewParamsFromPlayerCar(mpPlayerInfo);
+
+    CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miMapIconMgrUpdate);
+    if (mpIconManager != 0)
+        mpIconManager->Update();
+    CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miMapIconMgrUpdate);
+
+    if (mbUseNorthIndicator)
     {
-        CGS_ASSERT_AT(mpIconManager != 0, "mpIconManager", CGS_ARTIST_FILE, 510);   // :510 (non-gating)
-        const GuiEventSatNavParameters* lpSatNavParams = static_cast<const GuiEventSatNavParameters*>(lpEvent);   // DWARF :485
-        mpIconManager->UpdateSatNavParams(lpSatNavParams);
-        mbRotateMap     = lpSatNavParams->mbRotateSatNav;     // X360 lbz +3
-        mbUseTrajectory = lpSatNavParams->mbViewTrajectory;   // X360 lbz +2
-        break;
+        // PS3 line table (BrnSatNav.cpp:293 / :297): two separate calls, one per arm.
+        if (mbRotateMap)
+            mNorthIndicatorComponent.Update(mpPlayerInfo->mfRotation);
+        else
+            mNorthIndicatorComponent.Update(3.1415927f);
     }
-    case KI_EVENT_SHOW_HIDE:   // 213
+
+    if (meMode == E_SAT_NAV_MODE_TRACK_PLAYER)
     {
-        const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
-        if (mpIconManager != 0 && lpiPayload[0] == 1)
-            mpIconManager->SetIconsVisible(
-                reinterpret_cast<const u8*>(lpEvent)[8] != 0);
-        break;
+        mRenderSatNavEvent.mv3CarPosition =
+            mpPlayerInfo->mv3PlayerCarPosition;
+        mRenderSatNavEvent.mfCarOrientation = mpPlayerInfo->mfRotation;
+        mRenderSatNavEvent.mfCarSpeedMph    = static_cast<f32>(mpPlayerInfo->miPlayerMPH);
+        mRenderSatNavEvent.mbRotateMap      = mbRotateMap;
+        mRenderSatNavEvent.mbUseTrajectory  = mbUseTrajectory;
+        mRenderSatNavEvent.miZoomLevel      = mpGuiCache->GetSatNavZoomLevel();
     }
-    default:
-        break;
+    else if (meMode == E_SAT_NAV_MODE_FREE_ROAMING)
+    {
+        UpdateFreeRoaming();
     }
+
+    CGS_ASSERT_STREAM_AT(mpStateInterface,
+        " state interface is invalid ", CGS_ARTIST_FILE, 333);
+
+    // ARTIST 0x824696A8 posts the 64-byte render record on view-state channel 41.
+    mpStateInterface->OutputViewState(mRenderSatNavEvent);
+    CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miSatNavUpdate);
 }
 
 // @ 0x82447638 -- the free-roaming camera path: pick the roam position for the
@@ -338,91 +353,102 @@ void SatNavComponent::UpdateFreeRoaming()
     }
 }
 
-/// @ 0x82469378 -- the per-frame sat-nav tick: (re)claim the icon set, refresh the
-// view params + icon manager, drive the north indicator, fill the render payload for
-// the active mode, and post it to the view-state channel.
-void SatNavComponent::Update()
+// @ 0x82457D00 -- the sat-nav event pump.
+void SatNavComponent::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventId)
 {
-    CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miSatNavUpdate);
-    CGS_ASSERT_AT(mpGuiCache,
-        "mpGuiCache", CGS_ARTIST_FILE, 228);
-    mpIconManager = mpGuiCache->GetMapIconManager();
-    CGS_ASSERT_AT(mpIconManager,
-        "mpIconManager", CGS_ARTIST_FILE, 231);
+    CGS_ASSERT(lpEvent != 0, "Invalid event passed to SatNavComponent::RecvEvent");   // :481 (non-gating)
 
-    const MapIconManager::OwnerId lePreviousId = mIconManagerId;
-    if (lePreviousId == MapIconManager::E_OWNERID_INVALID)
+    switch (liEventId)
     {
-        // Claim the icon set: component-name base "<parent>SatNavIcon", 16 icons,
-        // owner E_SATNAV_MAP, no road signs, drive-thrus unless the mode is 13, no
-        // drive-thru selection, display type 5, no icon parent (X360 stack args).
-        const bool lbShowDriveThrus = (mpGuiCache->GetGameMode() != 13);
-        char lacIconComponentName[128];
-        CgsCore::SPrintf(lacIconComponentName, 127, "%s%s",
-                         macSatNavIconParentNameBase, "SatNavIcon");
-        lacIconComponentName[127] = '\0';
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    case KI_EVENT_APT_TRIGGER:   // 21
+    {
+        // A type-4 apt trigger naming the static overlay's component makes the icon
+        // set visible (the "static burst finished" handshake).
+        const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
+            reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
+        if (lpTrigger->meEventType == 4
+            && std::strncmp(lpTrigger->mpacComponentName, mStatic.GetName(), 128) == 0)
         {
-            *CgsDev::Log::gpDebugPrint
-                << "MAPICONMANAGER: SatNavComponent is calling SetOwnerParameters with OwnerID "
-                << static_cast<s32>(MapIconManager::E_SATNAV_MAP) << "(E_SATNAV_MAP).\n";
+            mpIconManager->SetIconsVisible(true);
         }
-        mIconManagerId = mpIconManager->SetOwnerParameters(
-            mpStateInterface, lacIconComponentName,
-            16, MapIconManager::E_SATNAV_MAP,
-            false, lbShowDriveThrus, false,
-            static_cast<GuiEventDrawEventIcons::EIconDisplayType>(5), 0);
+        break;
     }
-    if (lePreviousId != mIconManagerId)
+    case KI_EVENT_SATNAV_DATA:   // 199
     {
-        // Fresh ownership: reset the event-info flag, adopt this component's rotate
-        // mode and drop the icon size back to small (X360 pokes @+0xAA18/+0xAA1C/
-        // +0xAA04; by name through the friend grant).
-        mpIconManager->mbIsDisplayingEventInfo = false;
-        mpIconManager->mbRotateSatNav          = mbRotateMap;
-        mpIconManager->meIconSizeMode          = MapIconManager::E_ICONSIZE_SMALL;
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 489);   // :489 (non-gating)
+        // Bind the cache's player-info block (the X360 takes cache+0x4AE0 -- the
+        // world-camera lane heads it; see the header's GuiPlayerInfo note).
+        mpPlayerInfo = mpGuiCache->GetPlayerInfo();
+        CGS_ASSERT_AT(mpPlayerInfo != 0, "mpPlayerInfo", CGS_ARTIST_FILE, 494);   // :494 (non-gating)
+        SetViewParamsFromPlayerCar(mpPlayerInfo);
+        if (mpIconManager != 0)
+            mpIconManager->UpdateSatNavInfo(
+                reinterpret_cast<const GuiEventUpdateSatNav*>(lpEvent));
+        break;
     }
-
-    mpPlayerInfo = mpGuiCache->GetPlayerInfo();   // cache +0x4AE0
-    CGS_ASSERT_AT(mpPlayerInfo,
-        "mpPlayerInfo", CGS_ARTIST_FILE, 292);
-    SetViewParamsFromPlayerCar(mpPlayerInfo);
-
-    CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miMapIconMgrUpdate);
-    if (mpIconManager != 0)
-        mpIconManager->Update();
-    CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miMapIconMgrUpdate);
-
-    if (mbUseNorthIndicator)
+    case KI_EVENT_SATNAV_PARAMS:   // 200
     {
-        // PS3 line table (BrnSatNav.cpp:293 / :297): two separate calls, one per arm.
-        if (mbRotateMap)
-            mNorthIndicatorComponent.Update(mpPlayerInfo->mfRotation);
-        else
-            mNorthIndicatorComponent.Update(3.1415927f);
+        CGS_ASSERT_AT(mpIconManager != 0, "mpIconManager", CGS_ARTIST_FILE, 510);   // :510 (non-gating)
+        const GuiEventSatNavParameters* lpSatNavParams = static_cast<const GuiEventSatNavParameters*>(lpEvent);   // DWARF :485
+        mpIconManager->UpdateSatNavParams(lpSatNavParams);
+        mbRotateMap     = lpSatNavParams->mbRotateSatNav;     // X360 lbz +3
+        mbUseTrajectory = lpSatNavParams->mbViewTrajectory;   // X360 lbz +2
+        break;
     }
-
-    if (meMode == E_SAT_NAV_MODE_TRACK_PLAYER)
+    case KI_EVENT_SHOW_HIDE:   // 213
     {
-        mRenderSatNavEvent.mv3CarPosition =
-            mpPlayerInfo->mv3PlayerCarPosition;
-        mRenderSatNavEvent.mfCarOrientation = mpPlayerInfo->mfRotation;
-        mRenderSatNavEvent.mfCarSpeedMph    = static_cast<f32>(mpPlayerInfo->miPlayerMPH);
-        mRenderSatNavEvent.mbRotateMap      = mbRotateMap;
-        mRenderSatNavEvent.mbUseTrajectory  = mbUseTrajectory;
-        mRenderSatNavEvent.miZoomLevel      = mpGuiCache->GetSatNavZoomLevel();
+        const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
+        if (mpIconManager != 0 && lpiPayload[0] == 1)
+            mpIconManager->SetIconsVisible(
+                reinterpret_cast<const u8*>(lpEvent)[8] != 0);
+        break;
     }
-    else if (meMode == E_SAT_NAV_MODE_FREE_ROAMING)
-    {
-        UpdateFreeRoaming();
+    default:
+        break;
     }
+}
 
-    CGS_ASSERT_STREAM_AT(mpStateInterface,
-        " state interface is invalid ", CGS_ARTIST_FILE, 333);
+// @ 0x82447A90 -- adopt the two sat-nav textures out of the cache's loaded-resource
+// set (ids 199 == SatNavMap, 201 == SatNavMask -- the GUITEXTURES pair verified in
+// build/game by CRC). Each may only ever bind once (the ==NULL || same asserts).
+void SatNavComponent::LoadResources()
+{
+    // The streamed form of the :565 assert (ARTIST 0x82447AD8..0x82447B1C streams the message once, li r5,0x235).
+    CGS_ASSERT_STREAM_AT(mpGuiCache != 0, "Invalid gui cache", CGS_ARTIST_FILE, 565);   // :565 (non-gating)
 
-    // ARTIST 0x824696A8 posts the 64-byte render record on view-state channel 41.
-    mpStateInterface->OutputViewState(mRenderSatNavEvent);
-    CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miSatNavUpdate);
+    // DWARF's one local lpNewTexture (cpp:544, a Texture2D*; the event's texture slots are void* here), named by the assert texts
+    // for both textures. GuiCache::GetLoadedResource returns void* (DWARF h:858), so no cast is needed.
+    void* lpNewTexture = mpGuiCache->GetLoadedResource(199u);
+    CGS_ASSERT_AT(mRenderSatNavEvent.mpMapTexture == 0
+                   || lpNewTexture == mRenderSatNavEvent.mpMapTexture,
+               "mRenderSatNavEvent.mpMapTexture==NULL || lpNewTexture==mRenderSatNavEvent.mpMapTexture", CGS_ARTIST_FILE, 572);   // :572 (non-gating)
+    mRenderSatNavEvent.mpMapTexture = lpNewTexture;
+    CGS_ASSERT_AT(mRenderSatNavEvent.mpMapTexture != 0, "mRenderSatNavEvent.mpMapTexture!=NULL", CGS_ARTIST_FILE, 574);   // :574 (non-gating)
+
+    lpNewTexture = mpGuiCache->GetLoadedResource(201u);
+
+    CGS_ASSERT_AT(mRenderSatNavEvent.mpMaskTexture == 0
+                   || lpNewTexture == mRenderSatNavEvent.mpMaskTexture,
+               "mRenderSatNavEvent.mpMaskTexture==NULL || lpNewTexture==mRenderSatNavEvent.mpMaskTexture", CGS_ARTIST_FILE, 579);   // :579 (non-gating)
+    mRenderSatNavEvent.mpMaskTexture = lpNewTexture;
+    CGS_ASSERT_AT(mRenderSatNavEvent.mpMaskTexture != 0, "mRenderSatNavEvent.mpMaskTexture!=NULL", CGS_ARTIST_FILE, 581);   // :581 (non-gating)
+}
+
+// @ 0x82447C00 -- the camera view distance for a car speed + zoom level: lerp the
+// live lerp band by speed/max MPH, clamp against the tuning band, then scale
+// by the zoom table (ARTIST82447C00).
+f32 SatNavComponent::GetViewDistance(f32 lfSpeedMph, s32 liCurrentZoomLevel)
+{
+    // DWARF BrnSatNav.cpp:675..677 locals lfCarSpeedProp / lfCarSpeedLerp / lfViewDist; the call list names Lerp, the float
+    // Clamp (Min<float> / fsel) and the VecFloat constructors that Lerp's float arguments convert through. ARTIST 0x82447C00.
+    f32 lfCarSpeedProp = rw::math::vpu::Clamp(lfSpeedMph / KF_CAR_MAX_MPH, 0.0f, 1.0f);
+    f32 lfCarSpeedLerp = rw::math::vpu::Lerp(KF_MIN_VIEW_LERP, KF_MAX_VIEW_LERP, lfCarSpeedProp);
+    f32 lfViewDist = rw::math::vpu::Clamp(lfCarSpeedLerp, KF_MIN_VIEW_DIST, KF_MAX_VIEW_DIST);
+
+    CGS_ASSERT_AT(liCurrentZoomLevel >= 0, "leCurrentZoomLevel >= E_SAT_NAV_ZOOM_IN_MAX", CGS_ARTIST_FILE, 705);   // :705 (non-gating)
+    CGS_ASSERT_AT(liCurrentZoomLevel <= 1, "leCurrentZoomLevel <= E_SAT_NAV_ZOOM_OUT_MAX", CGS_ARTIST_FILE, 706);  // :706 (non-gating)
+
+    return KAF_ZOOM_VIEW_SCALE[liCurrentZoomLevel] * lfViewDist;
 }
 
 // @ 0x8244EEC8 -- build the four corners of the zoomed world window around the car.
@@ -516,31 +542,9 @@ void SatNavComponent::GetZoomedCarWorldRect(Vector3* lpOutCorners, Vector3 lv3Ca
     }
 }
 
-// @ 0x82457C10 -- refresh the zoomed view from the player-info block: build the
-// corners (speed word -> float via the fcfid pair), then -- only with a bound icon
-// manager -- install the zoomed world space (corners 0/2/1 as (x,z) pairs) and the
-// zoomed viewport (the live sat-nav view rect @82FB36A0 == GetSatNavViewRect()).
-void SatNavComponent::SetViewParamsFromPlayerCar(const GuiPlayerInfo* lpPlayerCar)
+// @ 0x82447D30 -- a bare forward: restyle the embedded north indicator for the mode.
+void SatNavComponent::SetEventType(BrnGameState::GameStateModuleIO::EGameModeType leGameMode)
 {
-    CGS_ASSERT_AT(lpPlayerCar != 0, "lpPlayerCar", CGS_ARTIST_FILE, 188);   // BrnSatNav.cpp:188 (non-gating)
-
-    // DWARF cpp:184 / :185: lv3WorldRect and lv3WorldPlayerCarPosition; ARTIST passes the position straight from the
-    // player-info block (lvx128 v1 at 0x82457C68) and builds each Vector2 with one <X, Z> vperm (control 0x82CDA450).
-    Vector3 lv3WorldRect[4];
-    Vector3 lv3WorldPlayerCarPosition(lpPlayerCar->mv3PlayerCarPosition);
-    GetZoomedCarWorldRect(lv3WorldRect, lv3WorldPlayerCarPosition,
-                          static_cast<f32>(lpPlayerCar->miPlayerMPH),
-                          lpPlayerCar->mfRotation,
-                          mbRotateMap, mbUseTrajectory,
-                          mpGuiCache->GetSatNavZoomLevel());
-
-    if (mpIconManager != 0)
-    {
-        MapTransform::SetZoomedWorldRect(MapTransform::Flatten(lv3WorldRect[0]),
-                                         MapTransform::Flatten(lv3WorldRect[2]),
-                                         MapTransform::Flatten(lv3WorldRect[1]));
-        MapTransform::SetZoomedViewportRect(MapTransform::GetSatNavViewRect());
-    }
+    mNorthIndicatorComponent.SetEventType(leGameMode);
 }
-
 }

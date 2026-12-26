@@ -131,6 +131,27 @@ namespace graphics
 {
 namespace postfx
 {
+
+
+    // Allocate a render-state resource through an allocator and copy the carved handle in (the X360
+    // vtable+0x10 DoAllocate call + the 5-word copy loop; modelled as a single rw::Resource by value).
+    static rw::Resource AllocateStateResource(rw::IResourceAllocator* lpAllocator,
+                                              const rw::BaseResourceDescriptors<5>& lrDescriptor)
+    {
+        return lpAllocator->DoAllocate(
+            reinterpret_cast<const rw::ResourceDescriptor&>(lrDescriptor), 0);
+    }
+}
+}
+}
+
+namespace rw
+{
+namespace graphics
+{
+namespace postfx
+{
+
     // DWARF statics; the PS3 BrnPostFx::Construct calls both and ARTIST's (0x82409F80) inlines them.
     rw::ResourceDescriptor Vignette::GetResourceDescriptor(const Parameters&)
     {
@@ -140,15 +161,6 @@ namespace postfx
     Vignette* Vignette::Initialize(const rw::Resource& resource, const Parameters& parameters)
     {
         return new (resource.GetMemoryResource()) Vignette(parameters);
-    }
-
-    // Allocate a render-state resource through an allocator and copy the carved handle in (the X360
-    // vtable+0x10 DoAllocate call + the 5-word copy loop; modelled as a single rw::Resource by value).
-    static rw::Resource AllocateStateResource(rw::IResourceAllocator* lpAllocator,
-                                              const rw::BaseResourceDescriptors<5>& lrDescriptor)
-    {
-        return lpAllocator->DoAllocate(
-            reinterpret_cast<const rw::ResourceDescriptor&>(lrDescriptor), 0);
     }
 
     // ============================================================================================
@@ -185,37 +197,6 @@ namespace postfx
         : m_allocator(0)                                        // stw r9(=0), 0(r3)
     {
         m_state = State();
-    }
-
-    // ============================================================================================
-    // Vignette::SetState  @ 0x823FE8B0                    (DWARF rwgpfxvignette.h:131)
-    // ============================================================================================
-    void Vignette::SetState(const State& lrState)
-    {
-        // sharpness -> [0,1] about the midpoint, then the 16th power. The console promotes to double
-        // for the CRT pow and rounds the result back with `frsp`; reproduced exactly. (The sibling
-        // BrnPostFxShader.cpp:1219 spells the same curve with single-precision powf -- a sub-ulp
-        // divergence between two sites that compute the same value; unifying them is a follow-up.)
-        // DWARF's call list names operator*<VectorAxisX>, operator+ and VecFloat::operator float: the mapping is
-        // VMX (ARTIST 0x823FE8EC..0x823FE934: splat, vmaddfp, one stvx, lfs).
-        const f32 lfSharpParam = lrState.m_gradientScalars.GetX() * 0.5f + 0.5f;
-        const f32 lfGradient   = static_cast<f32>(
-            std::pow(static_cast<f64>(lfSharpParam), 16.0));
-        const f32 lfScaled     = lfGradient * 500.0f;
-
-        // The controlScalars constant: { 0, 0, gradient*500 + 1, -(gradient*500) } -- the MUL/ADD
-        // pair the pixel program applies to the gradient ramp. Lanes x and y are the two 0.0 stores
-        // at var_40 / var_3C; the vector is assembled on the stack and stored with one stvx.
-        m_gradientScalars.Set(0.0f, 0.0f, lfScaled + 1.0f, -lfScaled);
-
-        // The three remaining vectors copy straight across (three lvx/stvx pairs at +0x10/+0x20/+0x30).
-        m_innerColour = lrState.m_innerColour;
-        m_outerColour = lrState.m_outerColour;
-        m_centerScale = lrState.m_centerScale;
-
-        // `lfs f0, 4(r30)` / `stfs f0, 0x40(r31)`: the state's SECOND gradient scalar is the rotation
-        // angle, and it lands in the object's own m_angle.
-        m_angle = lrState.m_gradientScalars.GetY().GetFloat();
     }
 
     // ============================================================================================
@@ -327,6 +308,37 @@ namespace postfx
 
         m_allocator->DoFree(m_vertexDescriptorResource);
         m_allocator->DoFree(m_blendStateResource);
+    }
+
+    // ============================================================================================
+    // Vignette::SetState  @ 0x823FE8B0                    (DWARF rwgpfxvignette.h:131)
+    // ============================================================================================
+    void Vignette::SetState(const State& lrState)
+    {
+        // sharpness -> [0,1] about the midpoint, then the 16th power. The console promotes to double
+        // for the CRT pow and rounds the result back with `frsp`; reproduced exactly. (The sibling
+        // BrnPostFxShader.cpp:1219 spells the same curve with single-precision powf -- a sub-ulp
+        // divergence between two sites that compute the same value; unifying them is a follow-up.)
+        // DWARF's call list names operator*<VectorAxisX>, operator+ and VecFloat::operator float: the mapping is
+        // VMX (ARTIST 0x823FE8EC..0x823FE934: splat, vmaddfp, one stvx, lfs).
+        const f32 lfSharpParam = lrState.m_gradientScalars.GetX() * 0.5f + 0.5f;
+        const f32 lfGradient   = static_cast<f32>(
+            std::pow(static_cast<f64>(lfSharpParam), 16.0));
+        const f32 lfScaled     = lfGradient * 500.0f;
+
+        // The controlScalars constant: { 0, 0, gradient*500 + 1, -(gradient*500) } -- the MUL/ADD
+        // pair the pixel program applies to the gradient ramp. Lanes x and y are the two 0.0 stores
+        // at var_40 / var_3C; the vector is assembled on the stack and stored with one stvx.
+        m_gradientScalars.Set(0.0f, 0.0f, lfScaled + 1.0f, -lfScaled);
+
+        // The three remaining vectors copy straight across (three lvx/stvx pairs at +0x10/+0x20/+0x30).
+        m_innerColour = lrState.m_innerColour;
+        m_outerColour = lrState.m_outerColour;
+        m_centerScale = lrState.m_centerScale;
+
+        // `lfs f0, 4(r30)` / `stfs f0, 0x40(r31)`: the state's SECOND gradient scalar is the rotation
+        // angle, and it lands in the object's own m_angle.
+        m_angle = lrState.m_gradientScalars.GetY().GetFloat();
     }
 }
 }

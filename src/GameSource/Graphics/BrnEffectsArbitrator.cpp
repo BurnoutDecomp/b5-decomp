@@ -46,6 +46,7 @@
 
 namespace BrnGraphics
 {
+
 namespace
 {
     // A slot owns one internal + one external sub-frame; Construct carves KU_PAIR_SIZE_BYTES
@@ -301,6 +302,10 @@ namespace
         }
     }
 }
+}
+
+namespace BrnGraphics
+{
 
 // ---- Construct @0x824008C0 (DWARF BrnEffectsArbitrator.cpp:87) -----------------------
 void EffectsArbitrator::Construct(rw::IResourceAllocator* lpAllocator)
@@ -426,20 +431,6 @@ bool EffectsArbitrator::EvalBlur(BrnEffects::BlurData& lData) const
     return false;
 }
 
-// ---- EvalTint2d (DWARF BrnEffectsArbitrator.cpp:350) --------------------------------
-// Render pseudocode 1242-1243: `if (v296 && *(496 * *(v12+1164) + *(v12+1152) + 5))
-// sub_823FA630(&v302, (v12 + 1152), *(v12 + 1164));` -- the `v296 &&` is the CALLER's
-// "effects allowed" gate (it guards all six effects), not part of this function.
-bool EffectsArbitrator::EvalTint2d(BrnEffects::TintData2d& lData) const
-{
-    if (EvalUseEffect<BrnEffects::TintData2d>(mapaEffectsFrames, mu8EffectsFrameInternal))
-    {
-        EvalEffectData<BrnEffects::TintData2d>(lData, mapaEffectsFrames, mu8EffectsFrameInternal);
-        return true;
-    }
-    return false;
-}
-
 // ---- EvalTint @0x823FD570 (DWARF BrnEffectsArbitrator.cpp:275) ----------------------
 // The odd one out: colour cubes cannot be blended, so instead of folding the layers into one
 // value it EMITS one (cube, weight) pair per contributing slot and renormalises the earlier
@@ -491,6 +482,20 @@ bool EffectsArbitrator::EvalTint(rw::graphics::postfx::ColourCube** lppColourCub
             }
         }
 
+        return true;
+    }
+    return false;
+}
+
+// ---- EvalTint2d (DWARF BrnEffectsArbitrator.cpp:350) --------------------------------
+// Render pseudocode 1242-1243: `if (v296 && *(496 * *(v12+1164) + *(v12+1152) + 5))
+// sub_823FA630(&v302, (v12 + 1152), *(v12 + 1164));` -- the `v296 &&` is the CALLER's
+// "effects allowed" gate (it guards all six effects), not part of this function.
+bool EffectsArbitrator::EvalTint2d(BrnEffects::TintData2d& lData) const
+{
+    if (EvalUseEffect<BrnEffects::TintData2d>(mapaEffectsFrames, mu8EffectsFrameInternal))
+    {
+        EvalEffectData<BrnEffects::TintData2d>(lData, mapaEffectsFrames, mu8EffectsFrameInternal);
         return true;
     }
     return false;

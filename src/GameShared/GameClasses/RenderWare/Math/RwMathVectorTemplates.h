@@ -147,9 +147,9 @@ public:
     // DWARF vector4.h:58 -- the four-lane constructor (defined here: the boost-bar TU's
     // KV4_FPU_BOOSTBAR_RECT static is built through it, and a declaration-only template
     // member has no other TU to live in).
-    // Through Set: ARTIST emits the products built on this constructor (0x823FF708, 0x82405690) one pass after Determinant 0x823FAAE8,
-    // which only reads lanes, so the constructor itself has a callee.
-    Vector4Template(Type lX, Type lY, Type lZ, Type lW) { Set(lX, lY, lZ, lW); }
+    // One lane per line (PS3 vector4.h:76..:79), no call: ARTIST emits BoostBarRenderer::CalculateShardVertices 0x8244B248 in the
+    // second pass over its unit.
+    Vector4Template(Type lX, Type lY, Type lZ, Type lW) : mX(lX), mY(lY), mZ(lZ), mW(lW) {}
 
     // Additive grow (post-fx reprojection wave). The DecFIGS DWARF for this type
     // (dwarfdump/SDKs/EATech/include/rw/math/fpu/vector4.h) declares a default constructor
@@ -313,6 +313,15 @@ template <typename Type>
 class Matrix44Template
 {
 public:
+    // DWARF matrix44.h:41.
+    void Set(Type lXX, Type lXY, Type lXZ, Type lXW, Type lYX, Type lYY, Type lYZ, Type lYW,
+             Type lZX, Type lZY, Type lZZ, Type lZW, Type lWX, Type lWY, Type lWZ, Type lWW)
+    {
+        xAxis.Set(lXX, lXY, lXZ, lXW);
+        yAxis.Set(lYX, lYY, lYZ, lYW);
+        zAxis.Set(lZX, lZY, lZZ, lZW);
+        wAxis.Set(lWX, lWY, lWZ, lWW);
+    }
     Matrix44Template() {}
     // DWARF matrix44.h:84 declares the copy constructor and :143 operator= for Matrix44Template<double>
     // (user-declared, member-wise over the four rows). ARTIST's Camera::Camera 0x823C51D0 copies the
@@ -332,10 +341,12 @@ public:
         : xAxis(lX), yAxis(lY), zAxis(lZ), wAxis(lW) {}
 
     // DWARF fpu/matrix44.h: the sixteen-scalar constructor, row by row.
+    // DWARF matrix44.h:130, through Set (:41): PS3 Inverse<double> attributes the sixteen lanes to matrix44.h:87..:102.
     Matrix44Template(Type lXX, Type lXY, Type lXZ, Type lXW, Type lYX, Type lYY, Type lYZ, Type lYW,
                      Type lZX, Type lZY, Type lZZ, Type lZW, Type lWX, Type lWY, Type lWZ, Type lWW)
-        : xAxis(lXX, lXY, lXZ, lXW), yAxis(lYX, lYY, lYZ, lYW), zAxis(lZX, lZY, lZZ, lZW), wAxis(lWX, lWY, lWZ, lWW) {}
-
+    {
+        Set(lXX, lXY, lXZ, lXW, lYX, lYY, lYZ, lYW, lZX, lZY, lZZ, lZW, lWX, lWY, lWZ, lWW);
+    }
     // DWARF matrix44.h:111 -- the widening constructor from the 128-bit-lane single-precision
     // rw::math::vpu::Matrix44. The X360 open-codes it as sixteen `lfs`/`stfd` pairs at the one
     // call site (0x824092FC.. and 0x8240948C..), which is exactly this element-by-element widen.

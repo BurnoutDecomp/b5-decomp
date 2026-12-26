@@ -32,33 +32,30 @@ namespace
     renderengine::ProgramBufferData* gpTintPixelProgram = 0;
 }
 
-namespace rw { namespace graphics { namespace postfx {
+namespace rw
+{
+namespace graphics
+{
+namespace postfx
+{
+
 
     const renderengine::BlendState* Tint::s_blendState = 0;   // ARTIST 0x82FAEE88
+}
+}
+}
+
+namespace rw
+{
+namespace graphics
+{
+namespace postfx
+{
 
     // DWARF rwgpfxtint.h:25; the PS3 BrnPostFx::Construct calls it, ARTIST's inlines it (0x8240A210..0x8240A274).
     rw::ResourceDescriptor Tint::GetResourceDescriptor(const Parameters&)
     {
         return rw::ResourceDescriptor(sizeof(Tint), 0x80);
-    }
-
-    // ARTIST 0x823FE7F0.
-    renderengine::ProgramBufferData* Tint::InitializePixelProgram(rw::IResourceAllocator* allocator)
-    {
-        renderengine::ProgramBufferParameters params;
-        params.mMicrocodeParts.cbCachedPartSize = 0;
-        params.mMicrocodeParts.cbPhysicalPartSize = 0;
-        params.muConstantTableSize = 0;
-        params.muNumVariables = 0;
-        params.mpFunction = kTintPixelProgram;
-        params.miShaderType = 1;
-        params.muProgramSize = sizeof(kTintPixelProgram);
-        const rw::ResourceDescriptor descriptor =
-            renderengine::ProgramBuffer::GetResourceDescriptor(params);
-        gTintPixelProgramResource = allocator->Allocate(descriptor, 0);
-        gpTintPixelProgram = renderengine::ProgramBuffer::Initialize(
-            &gTintPixelProgramResource, &params);
-        return gpTintPixelProgram;
     }
 
     // ARTIST 0x82403B48.
@@ -124,4 +121,25 @@ namespace rw { namespace graphics { namespace postfx {
         m_allocator->Free(m_textureTintMapResource);
         m_allocator->Free(m_textureStateTintMapResource);
     }
-}}}
+
+    // ARTIST 0x823FE7F0.
+    renderengine::ProgramBufferData* Tint::InitializePixelProgram(rw::IResourceAllocator* allocator)
+    {
+        renderengine::ProgramBufferParameters params;
+        params.mMicrocodeParts.cbCachedPartSize = 0;
+        params.mMicrocodeParts.cbPhysicalPartSize = 0;
+        params.muConstantTableSize = 0;
+        params.muNumVariables = 0;
+        params.mpFunction = kTintPixelProgram;
+        params.miShaderType = 1;
+        params.muProgramSize = sizeof(kTintPixelProgram);
+        const rw::ResourceDescriptor descriptor =
+            renderengine::ProgramBuffer::GetResourceDescriptor(params);
+        gTintPixelProgramResource = allocator->Allocate(descriptor, 0);
+        gpTintPixelProgram = renderengine::ProgramBuffer::Initialize(
+            &gTintPixelProgramResource, &params);
+        return gpTintPixelProgram;
+    }
+}
+}
+}

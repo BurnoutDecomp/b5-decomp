@@ -27,34 +27,6 @@
 // change is that the eight slots stop being empty and the class's programs become real for whoever
 // lands the passes (they would have to come from the PS3 build, which does have the bodies).
 
-namespace rw
-{
-namespace graphics
-{
-namespace postfx
-{
-    // X360 0x823F53A8.
-    // f13 = (lfSharpness + 1.0) * 0.5            ; remap [-1,1] -> [0,1] (computed in double)
-    // f1  = pow(f13, 16.0)                       ; bl sub_82C09970 (the CRT pow(double,double))
-    // f13 = frsp(f1)                             ; round the pow result down to single
-    // f0  = f13 * 500.0                          ; single-precision scale (flt_8200A034 == 500.0)
-    // m_blendSharpMUL = f0 + 1.0                 ; stfs 0x48  (flt_82001C98 == 1.0)
-    // m_blendSharpADD = -f0                      ; stfs 0x4C
-    // The eight phantom integer "args" Hex-Rays shows on the call are leftover GPRs from the merged
-    // pow signature, not real parameters; pow consumes only the two doubles (the value and 16.0).
-    void B4Blur::State::SetBlendSharpness(f32 lfSharpness)
-    {
-        const f32 lfPower = static_cast<f32>(
-            std::pow(static_cast<double>((lfSharpness + 1.0f) * 0.5f), 16.0));   // frsp of pow(...)
-        const f32 lfScaled = lfPower * 500.0f;
-
-        m_blendSharpMUL = lfScaled + 1.0f;   // +0x48
-        m_blendSharpADD = -lfScaled;         // +0x4C
-    }
-}
-}
-}
-
 // ================================================================================================
 // rw::graphics::postfx::B4Blur::B4Blur @0x823FE9C8 and B4Blur::Parameters::Parameters (inlined).
 // Goes into b5-decomp/src/SDKs/RenderEngineClub/MAIN/components/src/postfx/src/rwgpfxb4blur.cpp.
@@ -327,6 +299,26 @@ namespace graphics
 {
 namespace postfx
 {
+
+    // X360 0x823F53A8.
+    // f13 = (lfSharpness + 1.0) * 0.5            ; remap [-1,1] -> [0,1] (computed in double)
+    // f1  = pow(f13, 16.0)                       ; bl sub_82C09970 (the CRT pow(double,double))
+    // f13 = frsp(f1)                             ; round the pow result down to single
+    // f0  = f13 * 500.0                          ; single-precision scale (flt_8200A034 == 500.0)
+    // m_blendSharpMUL = f0 + 1.0                 ; stfs 0x48  (flt_82001C98 == 1.0)
+    // m_blendSharpADD = -f0                      ; stfs 0x4C
+    // The eight phantom integer "args" Hex-Rays shows on the call are leftover GPRs from the merged
+    // pow signature, not real parameters; pow consumes only the two doubles (the value and 16.0).
+    void B4Blur::State::SetBlendSharpness(f32 lfSharpness)
+    {
+        const f32 lfPower = static_cast<f32>(
+            std::pow(static_cast<double>((lfSharpness + 1.0f) * 0.5f), 16.0));   // frsp of pow(...)
+        const f32 lfScaled = lfPower * 500.0f;
+
+        m_blendSharpMUL = lfScaled + 1.0f;   // +0x48
+        m_blendSharpADD = -lfScaled;         // +0x4C
+    }
+
     // DWARF statics; the PS3 BrnPostFx::Construct calls both and ARTIST's (0x82409F80) inlines them.
     rw::ResourceDescriptor B4Blur::GetResourceDescriptor(const Parameters&)
     {
@@ -336,54 +328,6 @@ namespace postfx
     B4Blur* B4Blur::Initialize(const rw::Resource& resource, const Parameters& parameters)
     {
         return new (resource.GetMemoryResource()) B4Blur(parameters);
-    }
-
-    // ============================================================================================
-    // B4Blur::B4Blur @0x823FE9C8
-    //
-    // ⚠ SIGNATURE CORRECTION (was `B4Blur(rw::IResourceAllocator**)`). BrnPostFx::Construct passes
-    // `addi r4, r1, 0x300+var_170` @0x8240A3C0, and var_170 is the base of the PARAMETER BLOCK the
-    // caller filled at 0x8240A330 (m_allocator), 0x8240A36C (m_scatterBlendState) and 0x8240A314
-    // (the twelve-doubleword m_state copy). The callee then reads `*a2` (allocator), `a2[1]`
-    // (scatter blend state) and `a2 + 4` (the 96-byte state) -- three DIFFERENT members of one
-    // block, which an `IResourceAllocator**` cannot name. The DWARF agrees
-    // (rwgpfxb4blur.h:196, `B4Blur(const Parameters&)`), so the declaration is corrected here and
-    // the call site in BrnPostFx.cpp with it.
-    //
-    // THE LAYOUT THIS BODY WRITES IS PINNED BY THE ASM, MEMBER BY MEMBER, and it agrees with the
-    // DWARF's declaration order exactly (rwgpfxb4blur.h:254-308):
-    //   +0x00 m_state (0x60 on the guest -- the memcpy at the tail moves 96 bytes)
-    //   +0x60 m_blurProgram      +0x64 m_downsampleProgram
-    //   +0x68 m_rasterizerStateResource (5 words)   +0x7C m_rasterizerState
-    //   +0x80 m_textureProgram   +0x84 m_blendFactorTextureHandle
-    //   +0x88 m_sampleOffsetHandle  +0x8C m_controlScalarsHandle
-    //   +0x90 m_quadVertexDescriptorResource        +0xA4 m_quadVertexDescriptor
-    //   +0xA8 m_quadDepthStencilStateResource       +0xBC m_quadDepthStencilState
-    //   +0xC0 m_quadVertexProgram
-    //   +0xC4 m_scatterVertexDescriptorResource     +0xD8 m_scatterVertexDescriptor
-    //   +0xDC m_scatterDepthStencilStateResource    +0xF0 m_scatterDepthStencilState
-    //   +0xF4 m_scatterVertexProgram   +0xF8 m_scatterUVOffsetHandle
-    //   +0xFC m_scatterPixelProgram    +0x100/+0x104 m_scatterScalars1/2Handle
-    //   +0x108 m_scatterBlendState
-    //   +0x10C m_radialVertexProgram   +0x110 m_radialUVOffsetHandle
-    //   +0x114 m_radialPixelProgram    +0x118/+0x11C m_radialScalars1/2Handle
-    //   +0x120 m_allocator
-    // -- 0x124 rounded to the class's 16-byte alignment = 0x130, which is exactly the carve size
-    // BrnPostFx::Construct requests (`li r11, 0x130` @0x8240A328). That is the independent check
-    // that no member is missing and none is invented.
-    //
-    // ⚠ AND IT IS WHY THE COMMITTED CARVE WAS UNDER-SIZED. Until this header modelled the members,
-    // `sizeof(B4Blur)` was 1 (an empty class), so BrnPostFx::Construct asked the allocator for ONE
-    // BYTE and placement-new'd a 0x130-guest / ~0x1F0-host object into it. The carve reads
-    // `sizeof(rw::graphics::postfx::B4Blur)` and therefore fixes itself with this header, exactly as
-    // the driver's banner predicted.
-    //
-    // Every member is reached by name; no guest offset survives to the host, and
-    // `rw::Resource` retains all five lanes with host-width pointers.
-    // ============================================================================================
-    void B4Blur::SetState(const State& lrState)
-    {
-        m_state = lrState;
     }
 
     B4Blur::B4Blur(const Parameters& lrParameters)
@@ -546,6 +490,54 @@ namespace postfx
         // Vector2 + six floats, padded to the 16-byte alignment). Copy-assignment reproduces it
         // without carrying a guest byte count to the host.
         m_state = lrParameters.m_state;
+    }
+
+    // ============================================================================================
+    // B4Blur::B4Blur @0x823FE9C8
+    //
+    // ⚠ SIGNATURE CORRECTION (was `B4Blur(rw::IResourceAllocator**)`). BrnPostFx::Construct passes
+    // `addi r4, r1, 0x300+var_170` @0x8240A3C0, and var_170 is the base of the PARAMETER BLOCK the
+    // caller filled at 0x8240A330 (m_allocator), 0x8240A36C (m_scatterBlendState) and 0x8240A314
+    // (the twelve-doubleword m_state copy). The callee then reads `*a2` (allocator), `a2[1]`
+    // (scatter blend state) and `a2 + 4` (the 96-byte state) -- three DIFFERENT members of one
+    // block, which an `IResourceAllocator**` cannot name. The DWARF agrees
+    // (rwgpfxb4blur.h:196, `B4Blur(const Parameters&)`), so the declaration is corrected here and
+    // the call site in BrnPostFx.cpp with it.
+    //
+    // THE LAYOUT THIS BODY WRITES IS PINNED BY THE ASM, MEMBER BY MEMBER, and it agrees with the
+    // DWARF's declaration order exactly (rwgpfxb4blur.h:254-308):
+    //   +0x00 m_state (0x60 on the guest -- the memcpy at the tail moves 96 bytes)
+    //   +0x60 m_blurProgram      +0x64 m_downsampleProgram
+    //   +0x68 m_rasterizerStateResource (5 words)   +0x7C m_rasterizerState
+    //   +0x80 m_textureProgram   +0x84 m_blendFactorTextureHandle
+    //   +0x88 m_sampleOffsetHandle  +0x8C m_controlScalarsHandle
+    //   +0x90 m_quadVertexDescriptorResource        +0xA4 m_quadVertexDescriptor
+    //   +0xA8 m_quadDepthStencilStateResource       +0xBC m_quadDepthStencilState
+    //   +0xC0 m_quadVertexProgram
+    //   +0xC4 m_scatterVertexDescriptorResource     +0xD8 m_scatterVertexDescriptor
+    //   +0xDC m_scatterDepthStencilStateResource    +0xF0 m_scatterDepthStencilState
+    //   +0xF4 m_scatterVertexProgram   +0xF8 m_scatterUVOffsetHandle
+    //   +0xFC m_scatterPixelProgram    +0x100/+0x104 m_scatterScalars1/2Handle
+    //   +0x108 m_scatterBlendState
+    //   +0x10C m_radialVertexProgram   +0x110 m_radialUVOffsetHandle
+    //   +0x114 m_radialPixelProgram    +0x118/+0x11C m_radialScalars1/2Handle
+    //   +0x120 m_allocator
+    // -- 0x124 rounded to the class's 16-byte alignment = 0x130, which is exactly the carve size
+    // BrnPostFx::Construct requests (`li r11, 0x130` @0x8240A328). That is the independent check
+    // that no member is missing and none is invented.
+    //
+    // ⚠ AND IT IS WHY THE COMMITTED CARVE WAS UNDER-SIZED. Until this header modelled the members,
+    // `sizeof(B4Blur)` was 1 (an empty class), so BrnPostFx::Construct asked the allocator for ONE
+    // BYTE and placement-new'd a 0x130-guest / ~0x1F0-host object into it. The carve reads
+    // `sizeof(rw::graphics::postfx::B4Blur)` and therefore fixes itself with this header, exactly as
+    // the driver's banner predicted.
+    //
+    // Every member is reached by name; no guest offset survives to the host, and
+    // `rw::Resource` retains all five lanes with host-width pointers.
+    // ============================================================================================
+    void B4Blur::SetState(const State& lrState)
+    {
+        m_state = lrState;
     }
 }
 }

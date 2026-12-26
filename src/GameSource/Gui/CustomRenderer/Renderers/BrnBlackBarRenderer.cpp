@@ -11,7 +11,12 @@
 
 namespace BrnGui
 {
+
     rw::RGBA BlackBarRenderer::K_BLACK_BAR_COLOUR = rw::RGBA(0, 0, 0, 255);   // 0x82F25BAC (0xFF000000)
+}
+
+namespace BrnGui
+{
 
     // Construct @0x82446E68; base owns mbRenderEnabled (guest +4).
     void BlackBarRenderer::Construct()
@@ -41,12 +46,6 @@ namespace BrnGui
         {
             mbStartedGame = true;
         }
-    }
-
-    // GetID @0x82446F18 builds the complete CgsID in r3, including the high word.
-    CgsID BlackBarRenderer::GetID() const
-    {
-        return 0x55082A6E21681C00ull;
     }
 
     // RenderComponent @0x8245CA80. Bars are drawn after the game-start event,
@@ -92,5 +91,11 @@ namespace BrnGui
         lVertexList[3].mv2Pos.Set(1.0f, 1.0f);
         lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
         lpIm2dRenderBuffer->EndRendering();
+    }
+
+    // GetID @0x82446F18 builds the complete CgsID in r3, including the high word.
+    CgsID BlackBarRenderer::GetID() const
+    {
+        return 0x55082A6E21681C00ull;
     }
 }

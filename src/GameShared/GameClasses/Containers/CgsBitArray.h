@@ -44,6 +44,34 @@ public:
     static const u32 kuBitsInBitFieldMask = kuNumberOfBitsInBitField - 1;
     static const s32 KI_INVALID_BITINDEX = -1;
 
+    // The members stand in DWARF's declaration order (Construct :342 .. Release :397 before IsBitSet :191): the compiler emits a
+    // template's members in that order, and one whose callee follows it waits for the next pass over the unit.
+    // DWARF CgsBitArray.h:306 / :324 / :342 / :360 / :378 / :397: SetAll and UnSetAll fill the
+    // storage with memset, and the lifecycle methods all clear it through UnSetAll (Prepare reports
+    // success). ARTIST inlines them; e.g. VehiclePhysics::Prepare 0x82638080/84 stores one 64-bit
+    // zero per single-field array (the PS3 build calls BitArray<4u>/<8u>::Prepare there out of
+    // line).
+    void Construct()
+    {
+        UnSetAll();
+    }
+
+    void Destruct()
+    {
+        UnSetAll();
+    }
+
+    bool Prepare()
+    {
+        UnSetAll();
+        return true;
+    }
+
+    void Release()
+    {
+        UnSetAll();
+    }
+
     // DWARF CgsBitArray.h:191 / :210 / :229. Each accessor owns its index tripwire (ARTIST lines
     // 203 / 222 / 241). ARTIST inlines all three, with those asserts, at every one of their ~730
     // call sites, and the image holds no out-of-line BitArray method; the XDK declines the streamed
@@ -82,6 +110,16 @@ public:
         {
             UnSetBit(luIndex);
         }
+    }
+
+    void SetAll()
+    {
+        memset(maxBits, 0xFF, sizeof(maxBits));
+    }
+
+    void UnSetAll()
+    {
+        memset(maxBits, 0, sizeof(maxBits));
     }
 
     // DWARF CgsBitArray.h:276 `int32_t FindFirstZero() const`, local `uint32_t luIndex` (:278): the index of the first
@@ -193,42 +231,6 @@ public:
         {
             maxBits[liField] = lpArrayA->maxBits[liField] & lpArrayB->maxBits[liField];
         }
-    }
-
-    // DWARF CgsBitArray.h:306 / :324 / :342 / :360 / :378 / :397: SetAll and UnSetAll fill the
-    // storage with memset, and the lifecycle methods all clear it through UnSetAll (Prepare reports
-    // success). ARTIST inlines them; e.g. VehiclePhysics::Prepare 0x82638080/84 stores one 64-bit
-    // zero per single-field array (the PS3 build calls BitArray<4u>/<8u>::Prepare there out of
-    // line).
-    void SetAll()
-    {
-        memset(maxBits, 0xFF, sizeof(maxBits));
-    }
-
-    void UnSetAll()
-    {
-        memset(maxBits, 0, sizeof(maxBits));
-    }
-
-    void Construct()
-    {
-        UnSetAll();
-    }
-
-    void Destruct()
-    {
-        UnSetAll();
-    }
-
-    bool Prepare()
-    {
-        UnSetAll();
-        return true;
-    }
-
-    void Release()
-    {
-        UnSetAll();
     }
 
     // ADDITIVE GROW (race-car render wave 2026-07-31). Whole-field store/load, for the

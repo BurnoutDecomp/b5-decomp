@@ -213,12 +213,114 @@ namespace
 CGS_STATIC_ASSERT((sizeof(rw::graphics::postfx::PfxHelper::Vertex) == 20),
               "the post-fx quad vertex must be the console's 0x14 FLOAT3+FLOAT2 stride");
 
+// ================================================================================================
+// rw::graphics::postfx::PfxHelper -- constructor @0x82408348, Release @0x82402E58,
+// Parameters::Parameters (inlined), the gpPfxHelper singleton (X360 off_82FAEE80) and the
+// SafeRelease<> teardown template (X360 0x823FF480 / 0x823FF4F8).
+//
+// Goes into b5-decomp/src/SDKs/RenderEngineClub/MAIN/components/src/postfx/src/rwgpfxhelper.cpp.
+// ================================================================================================
+
+// ---- THE SINGLETON ------------------------------------------------------------------------------
+// X360 off_82FAEE80. Written by the constructor (`stw r3, off_82FAEE80@l(r11)` @0x8240835C-ish, the
+// second store the ctor makes) and cleared by Release (`stw r31, off_82FAEE80@l(r11)` @0x824030A4).
+// The DWARF spells it `static PfxHelper* PfxHelper::m_instance` (rwgpfxhelper.h:150); this tree
+// already committed the file-scope declaration in rwgpfxhelper.h and BrnPostFx::Destruct reads it by
+// that name, so this TU is its DEFINITION and there is exactly one home.
+//
+// ⚠ SPLIT BRAIN REMOVED. The committed rwgpfxhelper.cpp carried a SECOND, TU-local copy of the same
+// pointer (`namespace { PfxHelper* gpPfxHelperSingleton = nullptr; }`) that CreateProgram read while
+// nothing ever wrote it -- so on this build CreateProgram's no-override path dereferenced a null
+// pointer while the real singleton sat in the header's extern. One pointer now.
+
 namespace rw
 {
 namespace graphics
 {
 namespace postfx
 {
+
+    PfxHelper* gpPfxHelper = 0;
+}
+}
+}
+
+
+
+namespace
+{
+    // X360 dword_82FAEE84 -- the post-fx render-target debugger singleton the constructor builds
+    // once. TU-local: the only two instructions in the whole export set that touch 82FAEE84 are the
+    // load and the store inside PfxHelper::PfxHelper (grep pasted in the report), so no other TU can
+    // name it and it stays file scope.
+    rw::graphics::postfx::RenderTargetDebugger* gpRenderTargetDebugger = 0;
+}
+
+namespace rw
+{
+namespace graphics
+{
+namespace postfx
+{
+
+    // DWARF rwgpfxhelper.cpp:74 `Vector3[4] Vertex` in rw::graphics::postfx, printed without `extern`: internal
+    // linkage. The quad's four corners; ARTIST's dynamic initializer 0x82C4F910 fills them (-1.0 from 0x820037C8,
+    // 0.0 / 1.0 from 0x82001CC0 / 0x82001C98, stored as four vectors at 0x82FAFFF0), and the constructor below reads
+    // the first three. (The class also carries a `PfxHelper::Vertex` struct that is not in DWARF; the qualified name
+    // reaches this array.)
+    static rw::math::vpu::Vector3 Vertex[4] =
+    {
+        rw::math::vpu::Vector3(-1.0f, -1.0f, 0.0f),
+        rw::math::vpu::Vector3( 1.0f, -1.0f, 0.0f),
+        rw::math::vpu::Vector3(-1.0f,  1.0f, 0.0f),
+        rw::math::vpu::Vector3( 1.0f,  1.0f, 0.0f)
+    };
+
+    // ARTIST Blur9 0x824030C0 and DownSample 0x824032C8 use these shared tables.
+    namespace
+    {
+        // DWARF rwgpfxhelper.cpp:285-287: float32_t g_blur9SampleOffsets[36] / g_blur16SampleOffsets[64] /
+        // g_blur4SampleOffsets[16], the float4 rows the InitWeights_* generators fill (ARTIST's file-scope
+        // tables unk_82FAED00 (9 rows), unk_82FAEC00 (16 rows), unk_82FAED90 (4 rows)).
+        static f32 g_blur9SampleOffsets [ 9 * 4];
+        static f32 g_blur16SampleOffsets[16 * 4];
+        static f32 g_blur4SampleOffsets [ 4 * 4];
+
+        // The shader-constant writes take rows as Vector4Template<float> (DWARF device.h:902 / :904).
+        typedef rw::math::fpu::Vector4Template<f32> SampleRow;
+
+        const u32 KU_HELPER_SAMPLER_SOURCE = 0u;   // `li r4, 0` at every sub_8227D158 call
+    }
+}
+}
+}
+
+namespace rw
+{
+namespace graphics
+{
+namespace postfx
+{
+
+    // DWARF statics; the PS3 BrnPostFx::Construct calls both and ARTIST's (0x82409F80) inlines them.
+    rw::ResourceDescriptor PfxHelper::GetResourceDescriptor(const Parameters&)
+    {
+        return rw::ResourceDescriptor(sizeof(PfxHelper), 0x10);
+    }
+
+    PfxHelper* PfxHelper::Initialize(const rw::Resource& resource, const Parameters& parameters)
+    {
+        return new (resource.GetMemoryResource()) PfxHelper(parameters);
+    }
+
+    // X360 rwgpfxhelper.h:43. INLINED at BrnPostFx::Construct -- the caller writes the allocator
+    // word itself (`stw r28, 0x300+var_278(r1)` @0x82409FC4) and the block has no other member, so
+    // the constructor emits nothing. Reproduced as the empty body it is; `allocator` is left
+    // uninitialised exactly as the console leaves it, and every call site assigns it immediately.
+    PfxHelper::Parameters::Parameters()
+    {
+    }
+
     // ARTIST 0x823FE480.
     renderengine::ProgramBufferData* PfxHelper::CreateProgram(s32 type, const void* microcode,
                                                                u32 size, rw::IResourceAllocator* allocator)
@@ -244,195 +346,6 @@ namespace postfx
         rw::Resource resource = allocator->Allocate(descriptor, 0);
         return renderengine::ProgramBuffer::Initialize(
             &resource, &params);
-    }
-
-    // X360 0x82402D88. DWARF rwgpfxhelper.h:112 -- void; the console leaves the new state in r3 but
-    // its only caller (the constructor) discards it, and the store into m_opaqueBlendState below is
-    // what publishes it.
-    void PfxHelper::CreateStates()
-    {
-        // DWARF rwgpfxhelper.cpp:243..:246 lists blendStateOpaqueParams, blendStateOpaqueResDesc and
-        // blendStateOpaqueResource and the calls Parameters::Parameters, Parameters::SetBlendEnable, Allocate. ARTIST
-        // 0x82402D98 constructs the default parameters in place; the explicit SetBlendEnable store (0x82402E0C, after
-        // the constructor's own stores) replaces the constructor's.
-        renderengine::BlendState::Parameters blendStateOpaqueParams;
-        blendStateOpaqueParams.SetBlendEnable(false);
-
-        const rw::ResourceDescriptor blendStateOpaqueResDesc =
-            renderengine::BlendState::GetResourceDescriptor(blendStateOpaqueParams);
-        const rw::Resource blendStateOpaqueResource = m_allocator->Allocate(blendStateOpaqueResDesc, 0);
-        m_opaqueBlendState = renderengine::BlendState::Initialize(blendStateOpaqueResource, blendStateOpaqueParams);
-    }
-
-    // ARTIST 0x823F8E78 packs four bilinearly sampled float4 rows.
-    void PfxHelper::InitWeights_Blur16WithBilinear(f32* lpBlurWeights, s32 liWidth, s32 liHeight)
-    {
-        s32 liIndex = 0;
-        const f32 lfInvWidth = 1.0f / static_cast<f32>(liWidth);
-        const f32 lfInvHeight = 1.0f / static_cast<f32>(liHeight);
-        for (s32 liY = 0; liY < 4; liY += 2)
-        {
-            const f32 lfOffsetY = static_cast<f32>(liY - 1) * lfInvHeight;
-            for (s32 liX = 0; liX < 4; liX += 2)
-            {
-                const f32 lfOffsetX = static_cast<f32>(liX - 1) * lfInvWidth;
-                lpBlurWeights[liIndex++] = lfOffsetX;
-                lpBlurWeights[liIndex++] = lfOffsetY;
-                lpBlurWeights[liIndex++] = 0.25f;
-                lpBlurWeights[liIndex++] = 1.0f;
-            }
-        }
-    }
-
-    // ARTIST 0x823F8F50, DWARF rwgpfxhelper.cpp:481. Sixteen taps in a 4x4 grid of half texels: both offsets are
-    // {-1.5, -0.5, 0.5, 1.5} (0x8200D538, 0x82004C78, 0x82001DA0, 0x82004D04) over the extent, the weight is 1/16
-    // (0x82046E00) and the weights are normalised at the end.
-    void PfxHelper::InitWeights_Blur16(f32* blurWeights, s32 width, s32 height)
-    {
-        s32 idx = 0;
-        f32 totalWeight = 0.0f;
-        for (s32 y = 0; y < 4; ++y)
-        {
-            f32 offsetY = static_cast<f32>(y - 2) + 0.5f;
-            for (s32 x = 0; x < 4; ++x)
-            {
-                f32 offsetX = static_cast<f32>(x - 2) + 0.5f;
-                blurWeights[idx++] = offsetX / static_cast<f32>(width);
-                blurWeights[idx++] = offsetY * (1.0f / static_cast<f32>(height));
-                f32 weight = 1.0f / 16.0f;
-                blurWeights[idx] = weight;
-                idx += 2;
-                totalWeight += weight;
-            }
-        }
-
-        idx = 0;
-        for (s32 i = 0; i < 16; ++i)
-        {
-            idx += 2;
-            blurWeights[idx] = blurWeights[idx] / totalWeight;
-            idx += 2;
-        }
-    }
-
-    // X360 0x823F8C70. 9-tap directional blur with a quadratic falloff. The 9 taps step along
-    // (cos angle, sin angle); each tap is centred about index 4 and quantised in 2/9 (0.22222222)
-    // steps. The weight is (1 - d^2)/radius + 0.05 (d == normalised step). The weight lane is then
-    // normalised by the accumulated total and scaled by weightFactor.
-    void PfxHelper::InitWeights_DirBlur9Quadratic(f32* lpBlurWeights, s32 liWidth, s32 liHeight,
-                                                  f32 lfAngle, f32 lfRadius, f32 lfWeightFactor)
-    {
-        s32 liIndex = 0;
-        const f32 lfInvWidth  = 1.0f / static_cast<f32>(liWidth);
-        const f32 lfInvHeight = 1.0f / static_cast<f32>(liHeight);
-
-        f32 lfCa = rw::math::vpu::Cos(rw::math::vpu::VecFloat(lfAngle));
-        f32 lfSa = rw::math::vpu::Sin(rw::math::vpu::VecFloat(lfAngle));
-        if (rw::math::fpu::Abs(lfCa) < 0.001f)
-            lfCa = 0.0f;
-        if (rw::math::fpu::Abs(lfSa) > 0.999f)
-            lfSa = 1.0f;
-
-        f32 lfTotalWeight = 0.0f;
-        for (s32 liX = 0; liX < 9; ++liX)
-        {
-            const f32 lfOffset = (static_cast<f32>(liX) - 4.0f) * lfRadius * 0.22222222f;
-            lpBlurWeights[liIndex++] = lfOffset * lfCa * lfInvWidth;
-            lpBlurWeights[liIndex++] = lfOffset * lfSa * lfInvHeight;
-            const f32 lfDist = lfOffset / lfRadius;
-            const f32 lfWeight = (1.0f - lfDist * lfDist) / lfRadius + 0.05f;
-            lpBlurWeights[liIndex++] = lfWeight;
-            ++liIndex;
-            lfTotalWeight += lfWeight;
-        }
-
-        liIndex = 0;
-        for (s32 liI = 0; liI < 9; ++liI)
-        {
-            liIndex += 2;
-            lpBlurWeights[liIndex] = (lpBlurWeights[liIndex] / lfTotalWeight) * lfWeightFactor;
-            liIndex += 2;
-        }
-    }
-}
-}
-}
-
-// ================================================================================================
-// rw::graphics::postfx::PfxHelper -- constructor @0x82408348, Release @0x82402E58,
-// Parameters::Parameters (inlined), the gpPfxHelper singleton (X360 off_82FAEE80) and the
-// SafeRelease<> teardown template (X360 0x823FF480 / 0x823FF4F8).
-//
-// Goes into b5-decomp/src/SDKs/RenderEngineClub/MAIN/components/src/postfx/src/rwgpfxhelper.cpp.
-// ================================================================================================
-
-// ---- THE SINGLETON ------------------------------------------------------------------------------
-// X360 off_82FAEE80. Written by the constructor (`stw r3, off_82FAEE80@l(r11)` @0x8240835C-ish, the
-// second store the ctor makes) and cleared by Release (`stw r31, off_82FAEE80@l(r11)` @0x824030A4).
-// The DWARF spells it `static PfxHelper* PfxHelper::m_instance` (rwgpfxhelper.h:150); this tree
-// already committed the file-scope declaration in rwgpfxhelper.h and BrnPostFx::Destruct reads it by
-// that name, so this TU is its DEFINITION and there is exactly one home.
-//
-// ⚠ SPLIT BRAIN REMOVED. The committed rwgpfxhelper.cpp carried a SECOND, TU-local copy of the same
-// pointer (`namespace { PfxHelper* gpPfxHelperSingleton = nullptr; }`) that CreateProgram read while
-// nothing ever wrote it -- so on this build CreateProgram's no-override path dereferenced a null
-// pointer while the real singleton sat in the header's extern. One pointer now.
-namespace rw
-{
-namespace graphics
-{
-namespace postfx
-{
-    PfxHelper* gpPfxHelper = 0;
-}
-}
-}
-
-namespace
-{
-    // X360 dword_82FAEE84 -- the post-fx render-target debugger singleton the constructor builds
-    // once. TU-local: the only two instructions in the whole export set that touch 82FAEE84 are the
-    // load and the store inside PfxHelper::PfxHelper (grep pasted in the report), so no other TU can
-    // name it and it stays file scope.
-    rw::graphics::postfx::RenderTargetDebugger* gpRenderTargetDebugger = 0;
-}
-
-namespace rw
-{
-namespace graphics
-{
-namespace postfx
-{
-    // DWARF rwgpfxhelper.cpp:74 `Vector3[4] Vertex` in rw::graphics::postfx, printed without `extern`: internal
-    // linkage. The quad's four corners; ARTIST's dynamic initializer 0x82C4F910 fills them (-1.0 from 0x820037C8,
-    // 0.0 / 1.0 from 0x82001CC0 / 0x82001C98, stored as four vectors at 0x82FAFFF0), and the constructor below reads
-    // the first three. (The class also carries a `PfxHelper::Vertex` struct that is not in DWARF; the qualified name
-    // reaches this array.)
-    static rw::math::vpu::Vector3 Vertex[4] =
-    {
-        rw::math::vpu::Vector3(-1.0f, -1.0f, 0.0f),
-        rw::math::vpu::Vector3( 1.0f, -1.0f, 0.0f),
-        rw::math::vpu::Vector3(-1.0f,  1.0f, 0.0f),
-        rw::math::vpu::Vector3( 1.0f,  1.0f, 0.0f)
-    };
-
-    // DWARF statics; the PS3 BrnPostFx::Construct calls both and ARTIST's (0x82409F80) inlines them.
-    rw::ResourceDescriptor PfxHelper::GetResourceDescriptor(const Parameters&)
-    {
-        return rw::ResourceDescriptor(sizeof(PfxHelper), 0x10);
-    }
-
-    PfxHelper* PfxHelper::Initialize(const rw::Resource& resource, const Parameters& parameters)
-    {
-        return new (resource.GetMemoryResource()) PfxHelper(parameters);
-    }
-
-    // X360 rwgpfxhelper.h:43. INLINED at BrnPostFx::Construct -- the caller writes the allocator
-    // word itself (`stw r28, 0x300+var_278(r1)` @0x82409FC4) and the block has no other member, so
-    // the constructor emits nothing. Reproduced as the empty body it is; `allocator` is left
-    // uninitialised exactly as the console leaves it, and every call site assigns it immediately.
-    PfxHelper::Parameters::Parameters()
-    {
     }
 
     // ============================================================================================
@@ -566,6 +479,24 @@ namespace postfx
         }
     }
 
+    // X360 0x82402D88. DWARF rwgpfxhelper.h:112 -- void; the console leaves the new state in r3 but
+    // its only caller (the constructor) discards it, and the store into m_opaqueBlendState below is
+    // what publishes it.
+    void PfxHelper::CreateStates()
+    {
+        // DWARF rwgpfxhelper.cpp:243..:246 lists blendStateOpaqueParams, blendStateOpaqueResDesc and
+        // blendStateOpaqueResource and the calls Parameters::Parameters, Parameters::SetBlendEnable, Allocate. ARTIST
+        // 0x82402D98 constructs the default parameters in place; the explicit SetBlendEnable store (0x82402E0C, after
+        // the constructor's own stores) replaces the constructor's.
+        renderengine::BlendState::Parameters blendStateOpaqueParams;
+        blendStateOpaqueParams.SetBlendEnable(false);
+
+        const rw::ResourceDescriptor blendStateOpaqueResDesc =
+            renderengine::BlendState::GetResourceDescriptor(blendStateOpaqueParams);
+        const rw::Resource blendStateOpaqueResource = m_allocator->Allocate(blendStateOpaqueResDesc, 0);
+        m_opaqueBlendState = renderengine::BlendState::Initialize(blendStateOpaqueResource, blendStateOpaqueParams);
+    }
+
     // ============================================================================================
     // PfxHelper::Release @0x82402E58
     //
@@ -591,20 +522,95 @@ namespace postfx
         gpPfxHelper = 0;
     }
 
-    // ARTIST Blur9 0x824030C0 and DownSample 0x824032C8 use these shared tables.
-    namespace
+    // X360 0x823F8C70. 9-tap directional blur with a quadratic falloff. The 9 taps step along
+    // (cos angle, sin angle); each tap is centred about index 4 and quantised in 2/9 (0.22222222)
+    // steps. The weight is (1 - d^2)/radius + 0.05 (d == normalised step). The weight lane is then
+    // normalised by the accumulated total and scaled by weightFactor.
+    void PfxHelper::InitWeights_DirBlur9Quadratic(f32* lpBlurWeights, s32 liWidth, s32 liHeight,
+                                                  f32 lfAngle, f32 lfRadius, f32 lfWeightFactor)
     {
-        // DWARF rwgpfxhelper.cpp:285-287: float32_t g_blur9SampleOffsets[36] / g_blur16SampleOffsets[64] /
-        // g_blur4SampleOffsets[16], the float4 rows the InitWeights_* generators fill (ARTIST's file-scope
-        // tables unk_82FAED00 (9 rows), unk_82FAEC00 (16 rows), unk_82FAED90 (4 rows)).
-        static f32 g_blur9SampleOffsets [ 9 * 4];
-        static f32 g_blur16SampleOffsets[16 * 4];
-        static f32 g_blur4SampleOffsets [ 4 * 4];
+        s32 liIndex = 0;
+        const f32 lfInvWidth  = 1.0f / static_cast<f32>(liWidth);
+        const f32 lfInvHeight = 1.0f / static_cast<f32>(liHeight);
 
-        // The shader-constant writes take rows as Vector4Template<float> (DWARF device.h:902 / :904).
-        typedef rw::math::fpu::Vector4Template<f32> SampleRow;
+        f32 lfCa = rw::math::vpu::Cos(rw::math::vpu::VecFloat(lfAngle));
+        f32 lfSa = rw::math::vpu::Sin(rw::math::vpu::VecFloat(lfAngle));
+        if (rw::math::fpu::Abs(lfCa) < 0.001f)
+            lfCa = 0.0f;
+        if (rw::math::fpu::Abs(lfSa) > 0.999f)
+            lfSa = 1.0f;
 
-        const u32 KU_HELPER_SAMPLER_SOURCE = 0u;   // `li r4, 0` at every sub_8227D158 call
+        f32 lfTotalWeight = 0.0f;
+        for (s32 liX = 0; liX < 9; ++liX)
+        {
+            const f32 lfOffset = (static_cast<f32>(liX) - 4.0f) * lfRadius * 0.22222222f;
+            lpBlurWeights[liIndex++] = lfOffset * lfCa * lfInvWidth;
+            lpBlurWeights[liIndex++] = lfOffset * lfSa * lfInvHeight;
+            const f32 lfDist = lfOffset / lfRadius;
+            const f32 lfWeight = (1.0f - lfDist * lfDist) / lfRadius + 0.05f;
+            lpBlurWeights[liIndex++] = lfWeight;
+            ++liIndex;
+            lfTotalWeight += lfWeight;
+        }
+
+        liIndex = 0;
+        for (s32 liI = 0; liI < 9; ++liI)
+        {
+            liIndex += 2;
+            lpBlurWeights[liIndex] = (lpBlurWeights[liIndex] / lfTotalWeight) * lfWeightFactor;
+            liIndex += 2;
+        }
+    }
+
+    // ARTIST 0x823F8E78 packs four bilinearly sampled float4 rows.
+    void PfxHelper::InitWeights_Blur16WithBilinear(f32* lpBlurWeights, s32 liWidth, s32 liHeight)
+    {
+        s32 liIndex = 0;
+        const f32 lfInvWidth = 1.0f / static_cast<f32>(liWidth);
+        const f32 lfInvHeight = 1.0f / static_cast<f32>(liHeight);
+        for (s32 liY = 0; liY < 4; liY += 2)
+        {
+            const f32 lfOffsetY = static_cast<f32>(liY - 1) * lfInvHeight;
+            for (s32 liX = 0; liX < 4; liX += 2)
+            {
+                const f32 lfOffsetX = static_cast<f32>(liX - 1) * lfInvWidth;
+                lpBlurWeights[liIndex++] = lfOffsetX;
+                lpBlurWeights[liIndex++] = lfOffsetY;
+                lpBlurWeights[liIndex++] = 0.25f;
+                lpBlurWeights[liIndex++] = 1.0f;
+            }
+        }
+    }
+
+    // ARTIST 0x823F8F50, DWARF rwgpfxhelper.cpp:481. Sixteen taps in a 4x4 grid of half texels: both offsets are
+    // {-1.5, -0.5, 0.5, 1.5} (0x8200D538, 0x82004C78, 0x82001DA0, 0x82004D04) over the extent, the weight is 1/16
+    // (0x82046E00) and the weights are normalised at the end.
+    void PfxHelper::InitWeights_Blur16(f32* blurWeights, s32 width, s32 height)
+    {
+        s32 idx = 0;
+        f32 totalWeight = 0.0f;
+        for (s32 y = 0; y < 4; ++y)
+        {
+            f32 offsetY = static_cast<f32>(y - 2) + 0.5f;
+            for (s32 x = 0; x < 4; ++x)
+            {
+                f32 offsetX = static_cast<f32>(x - 2) + 0.5f;
+                blurWeights[idx++] = offsetX / static_cast<f32>(width);
+                blurWeights[idx++] = offsetY * (1.0f / static_cast<f32>(height));
+                f32 weight = 1.0f / 16.0f;
+                blurWeights[idx] = weight;
+                idx += 2;
+                totalWeight += weight;
+            }
+        }
+
+        idx = 0;
+        for (s32 i = 0; i < 16; ++i)
+        {
+            idx += 2;
+            blurWeights[idx] = blurWeights[idx] / totalWeight;
+            idx += 2;
+        }
     }
 
     // X360 0x824030C0, DWARF rwgpfxhelper.cpp:524.

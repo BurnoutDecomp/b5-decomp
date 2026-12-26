@@ -15,6 +15,7 @@
 
 namespace CgsResource
 {
+
     // ---- VideoFile ---------------------------------------------------------------------
     u32 VideoDataResource::VideoFile::GetSoundStreamCount() const
     {
@@ -23,34 +24,6 @@ namespace CgsResource
             if (mabAvailableLanguages[li])
                 ++luCount;
         return luCount;
-    }
-
-    void VideoDataResource::VideoFile::FixUp()
-    {
-        // X360 0x827FB340: *(field) += field_address, unconditionally (no null check in the ASM --
-        // straight-line code for all 6 fields). mpcName sits at offset 0 of the VideoFile, so its
-        // stored self-relative offset is rebased by &mpcName (== the VideoFile address) -> absolute.
-        mpcName = reinterpret_cast<const char*>(reinterpret_cast<uintptr_t>(&mpcName)
-                                                + reinterpret_cast<uintptr_t>(mpcName));
-    }
-
-    // ---- VideoDataResource -------------------------------------------------------------
-    void VideoDataResource::FixUp()
-    {
-        for (u32 li = 0; li < E_VIDEOLANGUAGE_COUNT; ++li)
-            maVideoFiles[li].FixUp();
-    }
-
-    u32 VideoDataResource::GetSizeOfResource() const
-    {
-        u32 luSize = static_cast<u32>(sizeof(VideoDataResource));   // the 6 VideoFile structs
-        for (u32 li = 0; li < E_VIDEOLANGUAGE_COUNT; ++li)
-            if (maVideoFiles[li].mpcName != 0)
-            {
-                const u32 luLen = static_cast<u32>(std::strlen(maVideoFiles[li].mpcName)) + 1u;  // incl NUL
-                luSize += (luLen + 3u) & ~3u;                                                    // 4-aligned
-            }
-        return luSize;
     }
 
     // ---- VideoDataResourceType (id 0x42) ----------------------------------------------
@@ -85,5 +58,33 @@ namespace CgsResource
     void VideoDataResourceType::FixUp(void* lpResource, const rw::Resource&) const
     {
         static_cast<VideoDataResource*>(lpResource)->FixUp();
+    }
+
+    // ---- VideoDataResource -------------------------------------------------------------
+    void VideoDataResource::FixUp()
+    {
+        for (u32 li = 0; li < E_VIDEOLANGUAGE_COUNT; ++li)
+            maVideoFiles[li].FixUp();
+    }
+
+    u32 VideoDataResource::GetSizeOfResource() const
+    {
+        u32 luSize = static_cast<u32>(sizeof(VideoDataResource));   // the 6 VideoFile structs
+        for (u32 li = 0; li < E_VIDEOLANGUAGE_COUNT; ++li)
+            if (maVideoFiles[li].mpcName != 0)
+            {
+                const u32 luLen = static_cast<u32>(std::strlen(maVideoFiles[li].mpcName)) + 1u;  // incl NUL
+                luSize += (luLen + 3u) & ~3u;                                                    // 4-aligned
+            }
+        return luSize;
+    }
+
+    void VideoDataResource::VideoFile::FixUp()
+    {
+        // X360 0x827FB340: *(field) += field_address, unconditionally (no null check in the ASM --
+        // straight-line code for all 6 fields). mpcName sits at offset 0 of the VideoFile, so its
+        // stored self-relative offset is rebased by &mpcName (== the VideoFile address) -> absolute.
+        mpcName = reinterpret_cast<const char*>(reinterpret_cast<uintptr_t>(&mpcName)
+                                                + reinterpret_cast<uintptr_t>(mpcName));
     }
 }

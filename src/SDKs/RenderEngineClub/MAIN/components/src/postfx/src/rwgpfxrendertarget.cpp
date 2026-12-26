@@ -9,7 +9,34 @@
 #include <new>
 #define CGS_ARTIST_FILE_RWGPFXRENDERTARGET_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SDKs/RenderEngineClub/MAIN/components/src/postfx/src/rwgpfxrendertarget.cpp"
 
-namespace rw { namespace graphics { namespace postfx {
+namespace rw
+{
+namespace graphics
+{
+namespace postfx
+{
+
+
+// ARTIST 82403420. Both descriptors and allocations have five native lanes.
+static renderengine::Texture* AllocateAndInitializeTexture(
+    const Target::Parameters& target, const renderengine::Texture::Parameters& parameters)
+{
+    const rw::ResourceDescriptor descriptor = renderengine::Texture::GetResourceDescriptor(parameters);
+    void* lpMemory = NULL;
+    rw::Resource resource(lpMemory);
+    resource = target.mpAllocator->Allocate(descriptor, NULL);
+    return renderengine::Texture::Initialize(resource, parameters);
+}
+}
+}
+}
+
+namespace rw
+{
+namespace graphics
+{
+namespace postfx
+{
 
 // ARTIST 827E73B0 inlines the five Target parameter constructors.
 Target::Parameters::Parameters()
@@ -28,17 +55,6 @@ RenderTarget::Parameters::Parameters()
 {
     for (u32 i = 0; i < 4; ++i) mapProvidedColourTarget[i] = 0;
     mpProvidedDepthStencilTarget = 0;
-}
-
-// ARTIST 82403420. Both descriptors and allocations have five native lanes.
-static renderengine::Texture* AllocateAndInitializeTexture(
-    const Target::Parameters& target, const renderengine::Texture::Parameters& parameters)
-{
-    const rw::ResourceDescriptor descriptor = renderengine::Texture::GetResourceDescriptor(parameters);
-    void* lpMemory = NULL;
-    rw::Resource resource(lpMemory);
-    resource = target.mpAllocator->Allocate(descriptor, NULL);
-    return renderengine::Texture::Initialize(resource, parameters);
 }
 
 // DWARF rwgpfxrendertarget.cpp:37 (its loop over the six PS3 pixel buffers is one member here). ARTIST expands it in
@@ -166,37 +182,63 @@ renderengine::Texture* RenderTarget::GetTexture(u32 index)
     return maColourTargets[index].mpTexture;
 }
 
-// RenderTarget::GetDepthStencilTextureState is header-inline (rwgpfxrendertarget.h).
-
-
-
-
-// ARTIST 823F9250.
-void RenderTarget::Begin(u32 section)
+// ARTIST 82409B60.
+RenderTarget* RenderTarget::Initialize(const Parameters& parameters)
 {
-    const renderengine::RenderTargetState* state = muColourMode == eRenderTarget_USE_DEVICE_FOR_WRITE
-        ? renderengine::Device::GetDefaultRenderTargetState() : (&mpSection0State)[section];
-    shadow::Device::SetState(state);
-    renderengine::ViewportParameters viewport;
-    viewport.SetRectangle(0, 0, muWidth, muHeight);
-    D3DDevice_SetViewportF(gpD3DDevice, &viewport);
-
-    renderengine::ScissorRectParameters scissor;
-    scissor.SetRectangle(0, 0, muWidth, muHeight);
-    D3DDevice_SetScissorRect(gpD3DDevice, &scissor);
+    rw::ResourceDescriptor descriptor;
+    descriptor.m_baseResourceDescriptors[0] = ::rw::BaseResourceDescriptor(sizeof(RenderTarget), 16);
+    // DWARF rwgpfxrendertarget.cpp:598..:613 calls Parameters::GetAllocator (the accessor tested directly: ARTIST's
+    // compare is the signed `cmpwi r10, 0` at 0x82409B94, which a stored local does not give).
+    rw::IResourceAllocator* allocator = parameters.GetAllocator()
+        ? parameters.GetAllocator() : rw::ResourceAllocatorRegistry::GetDefaultAllocator();
+    const rw::Resource resource = allocator->Allocate(descriptor, 0);
+    void* memory = resource.m_baseResources[0];
+    return memory ? new (memory) RenderTarget(parameters) : 0;
 }
 
-// ARTIST 823FE648 and 823F9338.
-void RenderTarget::End(bool resolve)
+// ARTIST 824088B0; four colour records followed by the depth record.
+RenderTarget::RenderTarget(const Parameters& params)
+    : mpAllocator(0),
+      muWidth(params.GetWidth()),
+      muHeight(params.GetHeight()),
+      muColourMode(params.GetColorMode()),
+      muDepthStencilMode(params.GetDepthStencilMode()),
+      mu8HasColour(params.GetUseDepthStencilAsTexture())
 {
-    if (resolve) Resolve(true, true);
-}
-void RenderTarget::Resolve(bool resolveDepth, bool resolveColour)
-{
-    if (resolveColour)
-        maColourTargets[0].Resolve();
-    if (mu8HasColour && resolveDepth)
-        mDepthTarget.Resolve();
+    if (params.GetAllocator() == 0)
+        mpAllocator = rw::ResourceAllocatorRegistry::GetDefaultAllocator();
+    else
+        mpAllocator = params.GetAllocator();
+
+    {
+        Target::Parameters tParams = params.GetColorTargetParameters(0);
+        tParams.SetWidth(params.GetWidth());
+        tParams.SetHeight(params.GetHeight());
+        tParams.SetAllocator(mpAllocator);
+        tParams.SetNumSections(params.GetNumSections());
+        if (muColourMode == eRenderTarget_CREATE)
+            maColourTargets[0].CreateColor(tParams);
+        else if (muColourMode == eRenderTarget_USE_DEVICE_FOR_WRITE)
+            maColourTargets[0].mpPixelBuffer[0] = &renderengine::gOriginalColorBuffer;
+    }
+
+    if (muDepthStencilMode == eRenderTarget_CREATE)
+    {
+        Target::Parameters tParams = params.GetDepthStencilParameters();
+        tParams.SetWidth(params.GetWidth());
+        tParams.SetHeight(params.GetHeight());
+        tParams.SetAllocator(mpAllocator);
+        tParams.SetUseStencil(params.GetUseDepthStencilAsTexture());
+        tParams.SetNumSections(params.GetNumSections());
+        mDepthTarget.CreateDepth(tParams);
+    }
+    else if (muDepthStencilMode == eRenderTarget_USE_PROVIDED)
+    {
+        mDepthTarget = *params.GetProvidedDepthStencilTarget();
+        mDepthTarget.SetIsShared(true);
+    }
+    mpSection0State = 0;
+    CreateStates(params);
 }
 
 // ARTIST 824037E8. The depth sampler is Target::mpTextureState at +8C.
@@ -275,66 +317,41 @@ void RenderTarget::CreateStates(const Parameters& params)
     }
 }
 
-// ARTIST 824088B0; four colour records followed by the depth record.
-RenderTarget::RenderTarget(const Parameters& params)
-    : mpAllocator(0),
-      muWidth(params.GetWidth()),
-      muHeight(params.GetHeight()),
-      muColourMode(params.GetColorMode()),
-      muDepthStencilMode(params.GetDepthStencilMode()),
-      mu8HasColour(params.GetUseDepthStencilAsTexture())
+// RenderTarget::GetDepthStencilTextureState is header-inline (rwgpfxrendertarget.h).
+
+
+
+
+// ARTIST 823F9250.
+void RenderTarget::Begin(u32 section)
 {
-    if (params.GetAllocator() == 0)
-        mpAllocator = rw::ResourceAllocatorRegistry::GetDefaultAllocator();
-    else
-        mpAllocator = params.GetAllocator();
+    const renderengine::RenderTargetState* state = muColourMode == eRenderTarget_USE_DEVICE_FOR_WRITE
+        ? renderengine::Device::GetDefaultRenderTargetState() : (&mpSection0State)[section];
+    shadow::Device::SetState(state);
+    renderengine::ViewportParameters viewport;
+    viewport.SetRectangle(0, 0, muWidth, muHeight);
+    D3DDevice_SetViewportF(gpD3DDevice, &viewport);
 
-    {
-        Target::Parameters tParams = params.GetColorTargetParameters(0);
-        tParams.SetWidth(params.GetWidth());
-        tParams.SetHeight(params.GetHeight());
-        tParams.SetAllocator(mpAllocator);
-        tParams.SetNumSections(params.GetNumSections());
-        if (muColourMode == eRenderTarget_CREATE)
-            maColourTargets[0].CreateColor(tParams);
-        else if (muColourMode == eRenderTarget_USE_DEVICE_FOR_WRITE)
-            maColourTargets[0].mpPixelBuffer[0] = &renderengine::gOriginalColorBuffer;
-    }
-
-    if (muDepthStencilMode == eRenderTarget_CREATE)
-    {
-        Target::Parameters tParams = params.GetDepthStencilParameters();
-        tParams.SetWidth(params.GetWidth());
-        tParams.SetHeight(params.GetHeight());
-        tParams.SetAllocator(mpAllocator);
-        tParams.SetUseStencil(params.GetUseDepthStencilAsTexture());
-        tParams.SetNumSections(params.GetNumSections());
-        mDepthTarget.CreateDepth(tParams);
-    }
-    else if (muDepthStencilMode == eRenderTarget_USE_PROVIDED)
-    {
-        mDepthTarget = *params.GetProvidedDepthStencilTarget();
-        mDepthTarget.SetIsShared(true);
-    }
-    mpSection0State = 0;
-    CreateStates(params);
+    renderengine::ScissorRectParameters scissor;
+    scissor.SetRectangle(0, 0, muWidth, muHeight);
+    D3DDevice_SetScissorRect(gpD3DDevice, &scissor);
 }
 
-// ARTIST 82409B60.
-RenderTarget* RenderTarget::Initialize(const Parameters& parameters)
+// ARTIST 823FE648 and 823F9338.
+void RenderTarget::End(bool resolve)
 {
-    rw::ResourceDescriptor descriptor;
-    descriptor.m_baseResourceDescriptors[0] = ::rw::BaseResourceDescriptor(sizeof(RenderTarget), 16);
-    // DWARF rwgpfxrendertarget.cpp:598..:613 calls Parameters::GetAllocator (the accessor tested directly: ARTIST's
-    // compare is the signed `cmpwi r10, 0` at 0x82409B94, which a stored local does not give).
-    rw::IResourceAllocator* allocator = parameters.GetAllocator()
-        ? parameters.GetAllocator() : rw::ResourceAllocatorRegistry::GetDefaultAllocator();
-    const rw::Resource resource = allocator->Allocate(descriptor, 0);
-    void* memory = resource.m_baseResources[0];
-    return memory ? new (memory) RenderTarget(parameters) : 0;
+    if (resolve) Resolve(true, true);
 }
 
-
-}}}
+void RenderTarget::Resolve(bool resolveDepth, bool resolveColour)
+{
+    if (resolveColour)
+        maColourTargets[0].Resolve();
+    if (mu8HasColour && resolveDepth)
+        mDepthTarget.Resolve();
+}
+}
+}
+}
 
 #undef CGS_ARTIST_FILE_RWGPFXRENDERTARGET_CPP

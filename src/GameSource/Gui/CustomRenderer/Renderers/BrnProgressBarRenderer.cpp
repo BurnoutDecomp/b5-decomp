@@ -24,6 +24,7 @@
 
 namespace BrnGui
 {
+
 namespace
 {
     // The "no progress value yet" sentinel Construct stores into the cached event
@@ -48,6 +49,10 @@ namespace
         return static_cast<u8>(static_cast<s32>(lfScaled0To255));
     }
 }
+}
+
+namespace BrnGui
+{
 
 // 0x82446C00 -- chain the base construct, then prime the renderer's own state: the cached
 // progress is set to -1 (no value), and the two stage guards + the heap-allocator pointer
@@ -60,13 +65,6 @@ void ProgressBarRenderer::Construct()
     mePrepareStage  = E_PREPARESTAGE_START;                      // guest *(this+0x08) = 0
     meReleaseStage  = E_RELEASESTAGE_START;                      // guest *(this+0x0C) = 0
     mpHeapAllocator = 0;                                   // guest *(this+0x10) = 0
-}
-
-// 0x82446E50 -- the renderer's content id (a fixed 64-bit CgsID baked into the function).
-CgsID ProgressBarRenderer::GetID() const
-{
-    // asm assembles 0xA77271B9CC3ADFA6 across r3 (high word A77271B9, low word CC3ADFA6).
-    return 0xA77271B9CC3ADFA6ull;
 }
 
 // 0x82446C48 -- one-shot prepare step. On the START stage cache the supplied heap allocator
@@ -203,5 +201,12 @@ void ProgressBarRenderer::RenderQuadUntex(CgsGraphics::Im3dRenderBufferUntex* lp
     lpIm3dRenderBuffer->SetTransform(rw::math::vpu::GetMatrix44_Identity());
     lpIm3dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(KI_PRIMITIVE_TRIANGLESTRIP),
                                lVertexList, 4);
+}
+
+// 0x82446E50 -- the renderer's content id (a fixed 64-bit CgsID baked into the function).
+CgsID ProgressBarRenderer::GetID() const
+{
+    // asm assembles 0xA77271B9CC3ADFA6 across r3 (high word A77271B9, low word CC3ADFA6).
+    return 0xA77271B9CC3ADFA6ull;
 }
 }

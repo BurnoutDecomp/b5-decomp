@@ -1,4 +1,3 @@
-
 #include "GameShared/GameClasses/Graphics/CgsBufferedDispatchFrame.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT (BeginAssert/FireAssert/EndAssert)
 
@@ -30,15 +29,6 @@
 
 namespace CgsGraphics
 {
-
-// @ 0x827E7968
-BufferedDispatchFrame::BufferedDispatchFrame()
-{
-    muCurrentFrameForWrite = 0;
-    muNumDispatchFrames = 2;
-    muCurrentFrameForRead = 1;
-    mapDispatchFrame = NULL;
-}
 
 // @ 0x827F97F8
 // Allocate the per-slot frame-pointer array (one entry per muNumDispatchFrames),
@@ -165,6 +155,14 @@ DispatchFrame& BufferedDispatchFrame::GetDispatchFrameForRead()
     return *mapDispatchFrame[muCurrentFrameForRead];
 }
 
-} // namespace CgsGraphics
+// @ 0x827E7968
+BufferedDispatchFrame::BufferedDispatchFrame()
+{
+    muCurrentFrameForWrite = 0;
+    muNumDispatchFrames = 2;
+    muCurrentFrameForRead = 1;
+    mapDispatchFrame = NULL;
+}
+}
 
 #undef CGS_ARTIST_CGSBUFFEREDDISPATCHFRAME_FILE

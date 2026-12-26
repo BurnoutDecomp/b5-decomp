@@ -84,6 +84,7 @@ namespace graphics
 {
 namespace postfx
 {
+
     // DWARF statics; the PS3 BrnPostFx::Construct calls both and ARTIST's (0x82409F80) inlines them.
     rw::ResourceDescriptor DepthOfField::GetResourceDescriptor(const Parameters&)
     {
@@ -110,6 +111,42 @@ namespace postfx
             m_depthOfFieldProgram, reinterpret_cast<const u8*>("g_focalConstants2"), &m_focalConstants2Handle);
 
         SetState(lParameters.m_state);
+    }
+
+    // ============================================================================================
+    // DepthOfField::Release                                      (DWARF rwgpfxdof.h:125)
+    //
+    // INLINED on the console -- there is no standalone rw::graphics::postfx::DepthOfField::Release in
+    // the export set. The body is recovered from its ONE caller, BrnPostFx::Destruct, at
+    // 0x8240819C-0x824081F4 (r30 = this->m_pfxDof, r29 = gpPfxHelper):
+    //
+    //     lwz  r3, 0(r30)                       m_depthOfFieldProgram
+    //     cmplwi cr6, r3, 0 ; beq  ...           if it is null, do nothing
+    //     bl   renderengine__ProgramBuffer__Release
+    //     lwz  r3, 0(r29)                       gpPfxHelper->m_allocator   <-- the HELPER's, not ours
+    //     lwz  r10, 0(r30)                      the program pointer again
+    //     stw  r31(=0), 0x00(r11) .. 0x10(r11)  a zeroed five-word rw::Resource on the stack
+    //     stw  r10, var_50(r1)                  ... with slot 0 = the program
+    //     bctrl on vtbl+0x14                    allocator->DoFree(that Resource)
+    //     stw  r31(=0), 0(r30)                  m_depthOfFieldProgram = 0
+    //
+    // This is the DWARF's own SafeRelease<renderengine::ProgramBuffer> (rwgpfxhelper.h:176, whose
+    // recorded body is exactly `IResourceAllocator::Free` + `Resource::Resource`) expanded in place.
+    //
+    // WHY THE HELPER'S ALLOCATOR AND NOT THE DoF's: DepthOfField has no allocator member (the DWARF
+    // member list is program / two handles / State / dirty flag, and the ctor passes 0 to
+    // CreateProgram, which makes CreateProgram fall back to the singleton's own). The block therefore
+    // has to go back to the allocator that issued it, which is the helper's. That asymmetry with
+    // Vignette::Release (which frees through its OWN m_allocator) is real, not a transcription slip.
+    //
+    // vtbl+0x14 is the established DoFree slot (rwcore_structs.h: IResourceAllocator_vtbl::DoFree).
+    // Per the release conventions already verified in this campaign, DoFree takes the Resource by
+    // const reference; the five zero words plus slot 0 are exactly a default-constructed rw::Resource
+    // with its first base resource set.
+    // ============================================================================================
+    void DepthOfField::Release()
+    {
+        gpPfxHelper->SafeRelease(m_depthOfFieldProgram);
     }
 
     // X360 0x823F8AE0.
@@ -205,42 +242,6 @@ namespace postfx
         lpHelper->Blur9(lpDestRenderTarget, lpWorkBufferTarget, KF_HALF_PI, m_state.m_blurRadius, 1.0f);
 
         return lpDestRenderTarget;
-    }
-
-    // ============================================================================================
-    // DepthOfField::Release                                      (DWARF rwgpfxdof.h:125)
-    //
-    // INLINED on the console -- there is no standalone rw::graphics::postfx::DepthOfField::Release in
-    // the export set. The body is recovered from its ONE caller, BrnPostFx::Destruct, at
-    // 0x8240819C-0x824081F4 (r30 = this->m_pfxDof, r29 = gpPfxHelper):
-    //
-    //     lwz  r3, 0(r30)                       m_depthOfFieldProgram
-    //     cmplwi cr6, r3, 0 ; beq  ...           if it is null, do nothing
-    //     bl   renderengine__ProgramBuffer__Release
-    //     lwz  r3, 0(r29)                       gpPfxHelper->m_allocator   <-- the HELPER's, not ours
-    //     lwz  r10, 0(r30)                      the program pointer again
-    //     stw  r31(=0), 0x00(r11) .. 0x10(r11)  a zeroed five-word rw::Resource on the stack
-    //     stw  r10, var_50(r1)                  ... with slot 0 = the program
-    //     bctrl on vtbl+0x14                    allocator->DoFree(that Resource)
-    //     stw  r31(=0), 0(r30)                  m_depthOfFieldProgram = 0
-    //
-    // This is the DWARF's own SafeRelease<renderengine::ProgramBuffer> (rwgpfxhelper.h:176, whose
-    // recorded body is exactly `IResourceAllocator::Free` + `Resource::Resource`) expanded in place.
-    //
-    // WHY THE HELPER'S ALLOCATOR AND NOT THE DoF's: DepthOfField has no allocator member (the DWARF
-    // member list is program / two handles / State / dirty flag, and the ctor passes 0 to
-    // CreateProgram, which makes CreateProgram fall back to the singleton's own). The block therefore
-    // has to go back to the allocator that issued it, which is the helper's. That asymmetry with
-    // Vignette::Release (which frees through its OWN m_allocator) is real, not a transcription slip.
-    //
-    // vtbl+0x14 is the established DoFree slot (rwcore_structs.h: IResourceAllocator_vtbl::DoFree).
-    // Per the release conventions already verified in this campaign, DoFree takes the Resource by
-    // const reference; the five zero words plus slot 0 are exactly a default-constructed rw::Resource
-    // with its first base resource set.
-    // ============================================================================================
-    void DepthOfField::Release()
-    {
-        gpPfxHelper->SafeRelease(m_depthOfFieldProgram);
     }
 }
 }

@@ -78,6 +78,7 @@
 
 namespace BrnGui
 {
+
 namespace
 {
     inline void SetEnabled(CgsGui::CustomRenderComponentInterface* lpComponent, bool lbEnabled)
@@ -85,6 +86,74 @@ namespace
         lpComponent->SetRenderEnabled(lbEnabled);
     }
 }
+
+// ================= SetReplaySerialiser @ 0x82445648 =================
+// Defined in the sibling TU GameSource/Gui/BrnCustomRendererManager.cpp (the original
+// minimal-slice ledger function); not redefined here.
+
+// ⭐ [H3b x boost-bar reconcile 2026-08-25] TWO SetMaskRect bodies follow -- a REAL X360
+// overload pair: @0x82450BE0 (pointer buffer; the boost-bar callers) and @0x82450D28
+// (reference buffer; the sat-nav caller). Distinct functions in the image, both named
+// ARTIST 0x82FB3220 and 0x82FB3010: the display aspect matrix and the
+// mask-space coordinate system composed with it.
+namespace
+{
+    // DWARF BrnCustomRenderer.cpp:826/827, in that order. ARTIST's initialiser 0x82C51130 builds the (-1, 1, 1, -1) rect's
+    // coordinate space straight into 0x82FB3010 (gs33MaskSpace); 0x82C511F0 zeroes the aspect matrix at 0x82FB3220.
+    Matrix33 gs33MaskSpace( MapTransform::MakeCoordSpaceFromRect(Vector4(-1.0f, 1.0f, 1.0f, -1.0f)) );
+    Matrix33 gs33MaskAspectCorrectionMatrix = rw::math::vpu::GetMatrix33_Zero();
+}
+
+// ARTIST82450BE0.
+void SetMaskRect(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer,
+                 const renderengine::TextureState* lpTextureState,
+                 const rw::math::vpu::Vector4& lv4Rect,
+                 const rw::math::vpu::Vector4& lv4UVRect)
+{
+    CGS_ASSERT_STREAM_AT(gs33MaskAspectCorrectionMatrix != rw::math::vpu::GetMatrix33_Zero(),
+               "Mask Aspect Correction Matrix not initialised.", CGS_ARTIST_FILE, 889);
+
+    Vector2 lv2DeviceTopLeft     = MapTransform::Transform(Vector2(lv4Rect.GetX(), lv4Rect.GetY()), MapTransform::GetNormalisedSpace(), gs33MaskSpace);   // cpp:876
+    Vector2 lv2DeviceBottomRight = MapTransform::Transform(Vector2(lv4Rect.GetZ(), lv4Rect.GetW()), MapTransform::GetNormalisedSpace(), gs33MaskSpace);   // cpp:877
+
+    // ARTIST 0x82450D78..0x82450E10: each lane is chosen by reference (scalar.h's Max / Min).
+    lv2DeviceBottomRight.X() = rw::math::vpu::Max(lv2DeviceBottomRight.X(), lv2DeviceTopLeft.X());
+    lv2DeviceBottomRight.Y() = rw::math::vpu::Min(lv2DeviceBottomRight.Y(), lv2DeviceTopLeft.Y());
+
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[2];   // cpp:883
+
+    lVertexList[0].mv2Tex0UV.Set(lv4UVRect.GetX(), lv4UVRect.GetY());
+    lVertexList[1].mv2Tex0UV.Set(lv4UVRect.GetZ(), lv4UVRect.GetW());
+    lVertexList[0].mv2Pos.Set(lv2DeviceTopLeft.X(), lv2DeviceTopLeft.Y());
+    lVertexList[1].mv2Pos.Set(lv2DeviceBottomRight.X(), lv2DeviceBottomRight.Y());
+    lVertexList[0].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
+    lVertexList[1].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
+
+    lpIm2dRenderBuffer->PushMask(lpTextureState, lVertexList);
+}
+
+void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>& lrCmd,
+                 const renderengine::TextureState* lpMaskTextureState,
+                 const Vector4& lv4Rect, const Vector4& lv4MaskUv)
+{
+    SetMaskRect(static_cast<CgsGraphics::Im2dRenderBuffer*>(&lrCmd), lpMaskTextureState, lv4Rect, lv4MaskUv);
+}
+
+// ARTIST 0x82450A38: the unit square onto the (-1,1,1,-1) rect (lanes stored at 0x82450A5C..0x82450A74 from 0x820037C8 = -1.0f,
+// 0x82001C98 = 1.0f), then the Im2d aspect matrix (0x830110F0, nine floats) copied into 0x82FB3220 and composed with it into
+// 0x82FB3010. The rows are read in order, hence the nine-element constructor.
+void SetMaskAspectCorrectionMatrix()
+{
+    const Matrix33 lSpace = MapTransform::MakeCoordSpaceFromRect(Vector4(-1.0f, 1.0f, 1.0f, -1.0f));
+    const rw::math::fpu::Matrix33Template<float>& a = CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix();
+    gs33MaskAspectCorrectionMatrix = Matrix33(a.GetX().X(), a.GetX().Y(), a.GetX().Z(),
+        a.GetY().X(), a.GetY().Y(), a.GetY().Z(), a.GetZ().X(), a.GetZ().Y(), a.GetZ().Z());
+    gs33MaskSpace = lSpace * gs33MaskAspectCorrectionMatrix;
+}
+}
+
+namespace BrnGui
+{
 
 // ================= ctor @ 0x827E20A8 =================
 // The guest constructs the by-value renderer subobjects in place and installs the
@@ -184,6 +253,34 @@ void CustomRendererManager::Construct()
     mePrepareStage = E_PREPARESTAGE_START;
     meReleaseStage = E_RELEASESTAGE_START;
     miHACK_NumberOfRendersWithoutUpdate = 0;
+}
+
+// ================= SetFlaptRenderer @ 0x82449920 =================
+// guest, all four instructions:
+//     lis  r11, 1 ; ori r11, r11, 0xB91C ; stwx r4, r3, r11 ; blr
+// i.e. `*(this + 0x1B91C) = lpFlaptRenderer` -- ONE store.
+//
+// ⛔ THE OFFSET THIS FUNCTION USED TO CARRY WAS ARITHMETIC THAT DID NOT CHECK OUT, and the
+// note built on it inverted the conclusion. The previous banner said the guest's 0x1B91C was
+// "a DIFFERENT field" from the renderer's own mpFlaptRenderer because it put the embedded
+// NetworkPlayerImageRenderer at 0x1B660. It is not there. EndOfFrame @0x82449930 forms the
+// subobject address as `addis r3,r3,2 ; addi r3,r3,-0x49C0` == +131072-18880 == 112192 ==
+// **0x1B640**, and SwapBuffers @0x82445E58 reads its Flapt renderer at `a1[183]` == +0x2DC.
+//     0x1B640 + 0x2DC = 0x1B91C = 112924  -- EXACTLY the word this store writes.
+// So this setter IS the embedded renderer's setter (the compiler inlined
+// NetworkPlayerImageRenderer::SetFlaptRenderer into it), CustomRendererManager has no Flapt
+// pointer of its own, and the store must land in the subobject or SwapBuffers reads NULL.
+// The old `mpFlaptRenderer` member has been deleted from the class for the same reason: it
+// stood for a console field that does not exist.
+//
+// The console's only caller is GuiModule::Construct @0x82518D48-54, which passes
+// `guiModule + 5<<16 - 0x6E80` == +299392 == mViewModule(+132224).mFlaptManager(+0x28CC0)
+// .mRenderer(+0x40). See the matching call in BrnGuiModule.cpp.
+CustomRendererManager* CustomRendererManager::SetFlaptRenderer(BrnFlapt::FlaptRenderer* lpFlaptRenderer)
+{
+    // guest stwx -> this+0x1B91C == mNetworkPlayerImageRenderer(+0x1B640) + 0x2DC
+    mNetworkPlayerImageRenderer.SetFlaptRenderer(lpFlaptRenderer);
+    return this;
 }
 
 // ================= Prepare @ 0x82444140 =================
@@ -476,6 +573,32 @@ void CustomRendererManager::RecvEvent(const CgsModule::Event* lpEvent, s32 lEven
     }
 }
 
+// ================= Render @ 0x82450848 =================
+// Draw every enabled component whose render layer matches, mirror the MainMap enable flag,
+// then bump the "rendered without an update" counter -- and if the manager has rendered
+// more than ten times without an Update, drop the stale event queue.
+void CustomRendererManager::Render(CgsGui::ImRendererSet* lpRendererSet,
+                                   CgsGui::eCustomRenderLayer leLayer)
+{
+    // ARTIST GuiPerfmons::Initialise stores this monitor ID at 0x82F2768C.
+    CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miCustomRender);
+    for (s32 i = 0; i < E_CUSTOM_RENDER_TYPES_COUNT; ++i)
+    {
+        if (mapCustomRenderComponents[i]->GetRenderEnabled() &&
+            mapCustomRenderComponents[i]->GetRenderLayer() == leLayer)
+        {
+            mapCustomRenderComponents[i]->Render(lpRendererSet);
+        }
+    }
+
+    mDebugComponent.SetMainMapDisplayActive(mapCustomRenderComponents[E_MAINMAP]->GetRenderEnabled());
+
+    if (++miHACK_NumberOfRendersWithoutUpdate > 10)
+        mEventQueue.Clear();
+
+    CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miCustomRender);
+}
+
 // ================= Update @ 0x82450908 =================
 // Clear the event queue, apply the per-component renderable cache (gated on the +0x1F4B1
 // flag and ANDed with the +0x1F4AF gate), update every component, then reset the HACK
@@ -505,30 +628,38 @@ void CustomRendererManager::Update()
     miHACK_NumberOfRendersWithoutUpdate = 0;
 }
 
-// ================= Render @ 0x82450848 =================
-// Draw every enabled component whose render layer matches, mirror the MainMap enable flag,
-// then bump the "rendered without an update" counter -- and if the manager has rendered
-// more than ten times without an Update, drop the stale event queue.
-void CustomRendererManager::Render(CgsGui::ImRendererSet* lpRendererSet,
-                                   CgsGui::eCustomRenderLayer leLayer)
+// ================= GetComponentTexture @ 0x824452B0 =================
+// ⭐ THE APT CUSTOM-CONTROL ENTRY POINT. CgsGui::AptCallbackCustom::ControlRender
+// @0x8285BFA0 calls this with CgsIDCompress(szType) after parsing "_index=" out of the
+// custom control's property string. Find the component whose CgsID matches; if it is
+// currently renderable, hand back its texture for that index and let it choose the shader
+// program through the out-parameter. Returns null on no match or a disabled component --
+// and a null return makes ControlRender skip the draw entirely, which is exactly the
+// state the licence card is in today.
+renderengine::Texture* CustomRendererManager::GetComponentTexture(
+    CgsID lComponent, s32 liTextureIndex, s32* lpiShaderProgram,
+    CgsGui::ImRendererSet* lpImRenderers)
 {
-    // ARTIST GuiPerfmons::Initialise stores this monitor ID at 0x82F2768C.
-    CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miCustomRender);
-    for (s32 i = 0; i < E_CUSTOM_RENDER_TYPES_COUNT; ++i)
+    CGS_ASSERT_AT(lpiShaderProgram != 0, "lpiShaderProgram != NULL", CGS_ARTIST_FILE, 628);
+
+    // DWARF liComponent (cpp:625), the slot index; no pointer local (ARTIST re-reads the slot
+    // after the match, 0x82445338-0x82445350) and no null test: every slot is constructed.
+    s32 liComponent;
+    for (liComponent = 0; liComponent < E_CUSTOM_RENDER_TYPES_COUNT; ++liComponent)
     {
-        if (mapCustomRenderComponents[i]->GetRenderEnabled() &&
-            mapCustomRenderComponents[i]->GetRenderLayer() == leLayer)
+        // component vtable +0x24 == GetID.
+        if (mapCustomRenderComponents[liComponent]->GetID() == lComponent)
         {
-            mapCustomRenderComponents[i]->Render(lpRendererSet);
+            // mbRenderEnabled (+4).
+            if (!mapCustomRenderComponents[liComponent]->GetRenderEnabled())
+                return 0;
+
+            // component vtable +0x10 == GetRenderOutput.
+            return mapCustomRenderComponents[liComponent]->GetRenderOutput(
+                liTextureIndex, lpiShaderProgram, lpImRenderers);
         }
     }
-
-    mDebugComponent.SetMainMapDisplayActive(mapCustomRenderComponents[E_MAINMAP]->GetRenderEnabled());
-
-    if (++miHACK_NumberOfRendersWithoutUpdate > 10)
-        mEventQueue.Clear();
-
-    CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miCustomRender);
+    return 0;
 }
 
 // ================= GetComponentID @ 0x82445378 =================
@@ -569,20 +700,6 @@ bool CustomRendererManager::GetComponentRenderable(s32 liComponent)
     return lpComponent->GetRenderEnabled();
 }
 
-// ================= GetNumTexturesForComponent @ 0x82445658 =================
-s32 CustomRendererManager::GetNumTexturesForComponent(s32 liComponent) const
-{
-    CGS_ASSERT_AT(liComponent >= 0, "liComponent >= 0", CGS_ARTIST_FILE, 834 /* ARTIST 0x82445690 */);
-    CGS_ASSERT_AT(liComponent < E_CUSTOM_RENDER_TYPES_COUNT,
-               "liComponent < E_CUSTOM_RENDER_TYPES_COUNT", CGS_ARTIST_FILE, 835 /* ARTIST 0x824456B4 */);
-    // Unguarded: ARTIST calls the slot's GetNumTextures (vtable +0x28) @0x824456D4.
-
-
-    const CgsGui::CustomRenderComponentInterface* lpComponent =
-        mapCustomRenderComponents[liComponent];
-    return lpComponent->GetNumTextures();
-}
-
 // ================= SetAllRenderingState @ 0x824454E0 =================
 void CustomRendererManager::SetAllRenderingState(bool lbRenderable)
 {
@@ -590,40 +707,6 @@ void CustomRendererManager::SetAllRenderingState(bool lbRenderable)
         SetComponentRenderable(liIndex, lbRenderable);
 
     mbRenderingEnable = lbRenderable;
-}
-
-// ================= GetComponentTexture @ 0x824452B0 =================
-// ⭐ THE APT CUSTOM-CONTROL ENTRY POINT. CgsGui::AptCallbackCustom::ControlRender
-// @0x8285BFA0 calls this with CgsIDCompress(szType) after parsing "_index=" out of the
-// custom control's property string. Find the component whose CgsID matches; if it is
-// currently renderable, hand back its texture for that index and let it choose the shader
-// program through the out-parameter. Returns null on no match or a disabled component --
-// and a null return makes ControlRender skip the draw entirely, which is exactly the
-// state the licence card is in today.
-renderengine::Texture* CustomRendererManager::GetComponentTexture(
-    CgsID lComponent, s32 liTextureIndex, s32* lpiShaderProgram,
-    CgsGui::ImRendererSet* lpImRenderers)
-{
-    CGS_ASSERT_AT(lpiShaderProgram != 0, "lpiShaderProgram != NULL", CGS_ARTIST_FILE, 628);
-
-    // DWARF liComponent (cpp:625), the slot index; no pointer local (ARTIST re-reads the slot
-    // after the match, 0x82445338-0x82445350) and no null test: every slot is constructed.
-    s32 liComponent;
-    for (liComponent = 0; liComponent < E_CUSTOM_RENDER_TYPES_COUNT; ++liComponent)
-    {
-        // component vtable +0x24 == GetID.
-        if (mapCustomRenderComponents[liComponent]->GetID() == lComponent)
-        {
-            // mbRenderEnabled (+4).
-            if (!mapCustomRenderComponents[liComponent]->GetRenderEnabled())
-                return 0;
-
-            // component vtable +0x10 == GetRenderOutput.
-            return mapCustomRenderComponents[liComponent]->GetRenderOutput(
-                liTextureIndex, lpiShaderProgram, lpImRenderers);
-        }
-    }
-    return 0;
 }
 
 // ================= EndOfFrame @ 0x82449930 =================
@@ -634,34 +717,6 @@ renderengine::Texture* CustomRendererManager::GetComponentTexture(
 void CustomRendererManager::EndOfFrame()
 {
     mNetworkPlayerImageRenderer.SwapBuffers();
-}
-
-// ================= SetFlaptRenderer @ 0x82449920 =================
-// guest, all four instructions:
-//     lis  r11, 1 ; ori r11, r11, 0xB91C ; stwx r4, r3, r11 ; blr
-// i.e. `*(this + 0x1B91C) = lpFlaptRenderer` -- ONE store.
-//
-// ⛔ THE OFFSET THIS FUNCTION USED TO CARRY WAS ARITHMETIC THAT DID NOT CHECK OUT, and the
-// note built on it inverted the conclusion. The previous banner said the guest's 0x1B91C was
-// "a DIFFERENT field" from the renderer's own mpFlaptRenderer because it put the embedded
-// NetworkPlayerImageRenderer at 0x1B660. It is not there. EndOfFrame @0x82449930 forms the
-// subobject address as `addis r3,r3,2 ; addi r3,r3,-0x49C0` == +131072-18880 == 112192 ==
-// **0x1B640**, and SwapBuffers @0x82445E58 reads its Flapt renderer at `a1[183]` == +0x2DC.
-//     0x1B640 + 0x2DC = 0x1B91C = 112924  -- EXACTLY the word this store writes.
-// So this setter IS the embedded renderer's setter (the compiler inlined
-// NetworkPlayerImageRenderer::SetFlaptRenderer into it), CustomRendererManager has no Flapt
-// pointer of its own, and the store must land in the subobject or SwapBuffers reads NULL.
-// The old `mpFlaptRenderer` member has been deleted from the class for the same reason: it
-// stood for a console field that does not exist.
-//
-// The console's only caller is GuiModule::Construct @0x82518D48-54, which passes
-// `guiModule + 5<<16 - 0x6E80` == +299392 == mViewModule(+132224).mFlaptManager(+0x28CC0)
-// .mRenderer(+0x40). See the matching call in BrnGuiModule.cpp.
-CustomRendererManager* CustomRendererManager::SetFlaptRenderer(BrnFlapt::FlaptRenderer* lpFlaptRenderer)
-{
-    // guest stwx -> this+0x1B91C == mNetworkPlayerImageRenderer(+0x1B640) + 0x2DC
-    mNetworkPlayerImageRenderer.SetFlaptRenderer(lpFlaptRenderer);
-    return this;
 }
 
 // ================= SetTextRenderer @ 0x82445538 =================
@@ -710,70 +765,19 @@ void CustomRendererManager::SetLanguageManager(CgsLanguage::LanguageManager* lpL
     mInGameMessageRenderer.SetLanguageManager(lpLanguageManager);
 }
 
-// ================= SetReplaySerialiser @ 0x82445648 =================
-// Defined in the sibling TU GameSource/Gui/BrnCustomRendererManager.cpp (the original
-// minimal-slice ledger function); not redefined here.
-
-// ⭐ [H3b x boost-bar reconcile 2026-08-25] TWO SetMaskRect bodies follow -- a REAL X360
-// overload pair: @0x82450BE0 (pointer buffer; the boost-bar callers) and @0x82450D28
-// (reference buffer; the sat-nav caller). Distinct functions in the image, both named
-// ARTIST 0x82FB3220 and 0x82FB3010: the display aspect matrix and the
-// mask-space coordinate system composed with it.
-namespace
+// ================= GetNumTexturesForComponent @ 0x82445658 =================
+s32 CustomRendererManager::GetNumTexturesForComponent(s32 liComponent) const
 {
-    // DWARF BrnCustomRenderer.cpp:826/827, in that order. ARTIST's initialiser 0x82C51130 builds the (-1, 1, 1, -1) rect's
-    // coordinate space straight into 0x82FB3010 (gs33MaskSpace); 0x82C511F0 zeroes the aspect matrix at 0x82FB3220.
-    Matrix33 gs33MaskSpace( MapTransform::MakeCoordSpaceFromRect(Vector4(-1.0f, 1.0f, 1.0f, -1.0f)) );
-    Matrix33 gs33MaskAspectCorrectionMatrix = rw::math::vpu::GetMatrix33_Zero();
+    CGS_ASSERT_AT(liComponent >= 0, "liComponent >= 0", CGS_ARTIST_FILE, 834 /* ARTIST 0x82445690 */);
+    CGS_ASSERT_AT(liComponent < E_CUSTOM_RENDER_TYPES_COUNT,
+               "liComponent < E_CUSTOM_RENDER_TYPES_COUNT", CGS_ARTIST_FILE, 835 /* ARTIST 0x824456B4 */);
+    // Unguarded: ARTIST calls the slot's GetNumTextures (vtable +0x28) @0x824456D4.
+
+
+    const CgsGui::CustomRenderComponentInterface* lpComponent =
+        mapCustomRenderComponents[liComponent];
+    return lpComponent->GetNumTextures();
 }
-
-// ARTIST82450BE0.
-void SetMaskRect(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer,
-                 const renderengine::TextureState* lpTextureState,
-                 const rw::math::vpu::Vector4& lv4Rect,
-                 const rw::math::vpu::Vector4& lv4UVRect)
-{
-    CGS_ASSERT_STREAM_AT(gs33MaskAspectCorrectionMatrix != rw::math::vpu::GetMatrix33_Zero(),
-               "Mask Aspect Correction Matrix not initialised.", CGS_ARTIST_FILE, 889);
-
-    Vector2 lv2DeviceTopLeft     = MapTransform::Transform(Vector2(lv4Rect.GetX(), lv4Rect.GetY()), MapTransform::GetNormalisedSpace(), gs33MaskSpace);   // cpp:876
-    Vector2 lv2DeviceBottomRight = MapTransform::Transform(Vector2(lv4Rect.GetZ(), lv4Rect.GetW()), MapTransform::GetNormalisedSpace(), gs33MaskSpace);   // cpp:877
-
-    // ARTIST 0x82450D78..0x82450E10: each lane is chosen by reference (scalar.h's Max / Min).
-    lv2DeviceBottomRight.X() = rw::math::vpu::Max(lv2DeviceBottomRight.X(), lv2DeviceTopLeft.X());
-    lv2DeviceBottomRight.Y() = rw::math::vpu::Min(lv2DeviceBottomRight.Y(), lv2DeviceTopLeft.Y());
-
-    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[2];   // cpp:883
-
-    lVertexList[0].mv2Tex0UV.Set(lv4UVRect.GetX(), lv4UVRect.GetY());
-    lVertexList[1].mv2Tex0UV.Set(lv4UVRect.GetZ(), lv4UVRect.GetW());
-    lVertexList[0].mv2Pos.Set(lv2DeviceTopLeft.X(), lv2DeviceTopLeft.Y());
-    lVertexList[1].mv2Pos.Set(lv2DeviceBottomRight.X(), lv2DeviceBottomRight.Y());
-    lVertexList[0].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
-    lVertexList[1].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
-
-    lpIm2dRenderBuffer->PushMask(lpTextureState, lVertexList);
 }
-
-void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>& lrCmd,
-                 const renderengine::TextureState* lpMaskTextureState,
-                 const Vector4& lv4Rect, const Vector4& lv4MaskUv)
-{
-    SetMaskRect(static_cast<CgsGraphics::Im2dRenderBuffer*>(&lrCmd), lpMaskTextureState, lv4Rect, lv4MaskUv);
-}
-
-// ARTIST 0x82450A38: the unit square onto the (-1,1,1,-1) rect (lanes stored at 0x82450A5C..0x82450A74 from 0x820037C8 = -1.0f,
-// 0x82001C98 = 1.0f), then the Im2d aspect matrix (0x830110F0, nine floats) copied into 0x82FB3220 and composed with it into
-// 0x82FB3010. The rows are read in order, hence the nine-element constructor.
-void SetMaskAspectCorrectionMatrix()
-{
-    const Matrix33 lSpace = MapTransform::MakeCoordSpaceFromRect(Vector4(-1.0f, 1.0f, 1.0f, -1.0f));
-    const rw::math::fpu::Matrix33Template<float>& a = CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix();
-    gs33MaskAspectCorrectionMatrix = Matrix33(a.GetX().X(), a.GetX().Y(), a.GetX().Z(),
-        a.GetY().X(), a.GetY().Y(), a.GetY().Z(), a.GetZ().X(), a.GetZ().Y(), a.GetZ().Z());
-    gs33MaskSpace = lSpace * gs33MaskAspectCorrectionMatrix;
-}
-
-} // namespace BrnGui
 
 #undef CGS_ARTIST_FILE

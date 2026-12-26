@@ -33,27 +33,28 @@
 
 #define CGS_ARTIST_CGSDISPATCHER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcher.cpp"
 
+// ============================================================================
+// FOLDED FROM CgsDispatchBin_wG_Overflow.cpp (wave G) on 2026-09-15 by tools/work/fold_partfiles.py.
+// The partfile's own header follows verbatim (its address annotations are the
+// evidence trail); its bodies come after it.
+// ============================================================================
+// =============================================================================
+// CgsDispatchBin_wG_Overflow.cpp  (GameShared/GameClasses/Graphics/Dispatch)
+//
+// CgsGraphics::DispatchBin::HandleMemoryOverflow -- the bin's out-of-room handler.
+//
+// Every caller checks `used + request >= size`, calls this, and then CARRIES ON
+// WRITING at m_pNextWord, so the handler has exactly two outcomes: rebind the bin
+// onto a fresh 16KB shared-memory block (the bin is REBASED, it
+// never grows), or a fatal formatted assert. No allocator fallback.
+//
+// ConstructWithSharedBinMemory enables the shared branch for the original
+// object-to-mesh jobs. The bin/frame back-pointers and block addresses are native
+// pointers, with the original 16 KiB atomic block claim and callback contract.
+// =============================================================================
+
 namespace CgsGraphics
 {
-
-// ARTIST827FA698..714: align the current address, allocating only the padding.
-void DispatchBin::Align(u32 luAlignmentSize)   // DWARF cpp:114: locals lCurrent, lCurrentAligned, luBytesToAlign
-{
-    uintptr_t lCurrent = reinterpret_cast<uintptr_t>(GetBinCurrent());
-    uintptr_t lCurrentAligned = (lCurrent + luAlignmentSize - 1u) & ~uintptr_t(luAlignmentSize - 1u);
-    u32 luBytesToAlign = static_cast<u32>(lCurrentAligned - lCurrent);   // ARTIST tests it: cmplwi @0x827FA6CC
-    if (luBytesToAlign)
-    {
-        AllocateMemoryFast(luBytesToAlign / sizeof(DispatchCommand));
-        CGS_ASSERT_AT(reinterpret_cast<uintptr_t>(GetBinCurrent()) % luAlignmentSize == 0, "uintptr_t(GetBinCurrent()) % luAlignmentSize == 0", CGS_ARTIST_CGSDISPATCHER_CPP, 125);
-    }
-}
-
-// ARTIST folds it onto the other +0xC setters (0x82909DD8); BrnRendererModule calls it at 0x823F5C58.
-void DispatchBin::SetBinCurrent(DispatchCommand* lpCurrent)
-{
-    m_pNextWord = lpCurrent;
-}
 
 // @ 0x827F7310
 // Construct the bin: record the size in quad-words, zero the cursors + packet
@@ -82,6 +83,77 @@ void DispatchBin::Construct(u32 luCapacityBytes, rw::IResourceAllocator* lpAlloc
     m_pNextWord = m_pBin;
 }
 
+// DecFIGS CgsDispatcher.cpp:84. ARTIST 0x827E96F0?0x827E9730.
+void DispatchBin::Release()
+{
+    CGS_ASSERT_AT(m_pPacketStart == NULL,
+        "m_pPacketStart == NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 86);
+
+    if (m_pBin != NULL)
+    {
+        m_pBin = NULL;
+    }
+    m_pNextWord = NULL;
+}
+
+// DecFIGS CgsDispatcher.cpp:102. ARTIST 0x827FA924?0x827FA930
+// inlines the bin's used-qword snapshot and rewind into DispatchFrame::Reset.
+void DispatchBin::Reset()
+{
+    m_uUsedQwordsSnapshot = static_cast<u32>(m_pNextWord - m_pBin);
+    m_pNextWord = m_pBin;
+}
+
+// ARTIST827FA698..714: align the current address, allocating only the padding.
+void DispatchBin::Align(u32 luAlignmentSize)   // DWARF cpp:114: locals lCurrent, lCurrentAligned, luBytesToAlign
+{
+    uintptr_t lCurrent = reinterpret_cast<uintptr_t>(GetBinCurrent());
+    uintptr_t lCurrentAligned = (lCurrent + luAlignmentSize - 1u) & ~uintptr_t(luAlignmentSize - 1u);
+    u32 luBytesToAlign = static_cast<u32>(lCurrentAligned - lCurrent);   // ARTIST tests it: cmplwi @0x827FA6CC
+    if (luBytesToAlign)
+    {
+        AllocateMemoryFast(luBytesToAlign / sizeof(DispatchCommand));
+        CGS_ASSERT_AT(reinterpret_cast<uintptr_t>(GetBinCurrent()) % luAlignmentSize == 0, "uintptr_t(GetBinCurrent()) % luAlignmentSize == 0", CGS_ARTIST_CGSDISPATCHER_CPP, 125);
+    }
+}
+
+// DecFIGS CgsDispatcher.cpp:132. ARTIST inlines this initialization at 0x827EE830-0x827EE850.
+void DispatchList::Construct(DispatchBin* lpDispatchBin)
+{
+    muCount = 0;
+    mpDispatchBin = lpDispatchBin;
+    muChainBlockCount = 0;
+    muWord00 = 0;
+    m_pBinBase = mpDispatchBin->GetBase();
+    mpBlockListHead = 0;
+    mpBlockListTail = 0;
+    mpaSortedKeyArray = 0;
+}
+
+// ARTIST folds it onto the other +0xC setters (0x82909DD8); BrnRendererModule calls it at 0x823F5C58.
+void DispatchBin::SetBinCurrent(DispatchCommand* lpCurrent)
+{
+    m_pNextWord = lpCurrent;
+}
+
+// DecFIGS CgsDispatcher.cpp:331. ARTIST 0x827FA950?0x827FA964
+// inlines the empty-list state and calls the original block allocator.
+void DispatchList::Reset()
+{
+    mpBlockListHead = NULL;
+    mpBlockListTail = NULL;
+    muCount = 0;
+    muChainBlockCount = 0;
+    mpaSortedKeyArray = NULL;
+    AllocateKeyBlock();
+}
+
+// DecFIGS CgsDispatcher.cpp:374. ARTIST sets the owner just after the bin setup at 0x827EE804.
+void DispatchBin::SetDispatchFrame(DispatchFrame* lpDispatchFrame)
+{
+    mpDispatchFrame = lpDispatchFrame;
+}
+
 // DecFIGS CgsDispatcher.cpp:383. ARTIST inlines the bin setup at 0x827EE7DC-0x827EE800.
 void DispatchBin::ConstructWithSharedBinMemory(uintptr_t luSharedMemoryStartAddress,
                                                u32* lpSharedMemoryBlockNextFreeAtomic,
@@ -98,125 +170,6 @@ void DispatchBin::ConstructWithSharedBinMemory(uintptr_t luSharedMemoryStartAddr
     m_uSizeUsedLastTime = 0;
     m_uUsedQwordsSnapshot = 0;
 }
-
-// DecFIGS CgsDispatcher.cpp:374. ARTIST sets the owner just after the bin setup at 0x827EE804.
-void DispatchBin::SetDispatchFrame(DispatchFrame* lpDispatchFrame)
-{
-    mpDispatchFrame = lpDispatchFrame;
-}
-
-// DecFIGS CgsDispatcher.cpp:132. ARTIST inlines this initialization at 0x827EE830-0x827EE850.
-void DispatchList::Construct(DispatchBin* lpDispatchBin)
-{
-    muCount = 0;
-    mpDispatchBin = lpDispatchBin;
-    muChainBlockCount = 0;
-    muWord00 = 0;
-    m_pBinBase = mpDispatchBin->GetBase();
-    mpBlockListHead = 0;
-    mpBlockListTail = 0;
-    mpaSortedKeyArray = 0;
-}
-
-// @ 0x827F7790
-// Allocate the per-frame list array and initialise the embedded bin + every list.
-void DispatchFrame::Construct(u32 luNumLists, u32 luBinSizeBytes, rw::IResourceAllocator* lpAllocator)
-{
-    muNumDispatchLists = luNumLists;
-
-    // Native new[] emits the original384-byte stride and overflow clamp.
-    m_paLists = new DispatchList[luNumLists];
-    CGS_ASSERT_AT(m_paLists != NULL,
-        "m_paLists != NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 713);
-
-    m_Bin.SetDispatchFrame(this);
-    m_Bin.Construct(luBinSizeBytes, lpAllocator);
-
-    for (u32 uList = 0; uList < muNumDispatchLists; ++uList)
-        m_paLists[uList].Construct(&m_Bin);
-}
-
-// DecFIGS CgsDispatcher.cpp:102. ARTIST 0x827FA924?0x827FA930
-// inlines the bin's used-qword snapshot and rewind into DispatchFrame::Reset.
-void DispatchBin::Reset()
-{
-    m_uUsedQwordsSnapshot = static_cast<u32>(m_pNextWord - m_pBin);
-    m_pNextWord = m_pBin;
-}
-
-// DecFIGS CgsDispatcher.cpp:331. ARTIST 0x827FA950?0x827FA964
-// inlines the empty-list state and calls the original block allocator.
-void DispatchList::Reset()
-{
-    mpBlockListHead = NULL;
-    mpBlockListTail = NULL;
-    muCount = 0;
-    muChainBlockCount = 0;
-    mpaSortedKeyArray = NULL;
-    AllocateKeyBlock();
-}
-
-// ARTIST 0x827FA8E0.
-void DispatchFrame::Reset()
-{
-    CGS_ASSERT_AT(m_paLists != NULL,
-        "m_paLists != NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 743);
-
-    m_Bin.Reset();
-    for (u32 luListId = 0; luListId < muNumDispatchLists; ++luListId)
-    {
-        m_paLists[luListId].Reset();
-    }
-}
-
-// DecFIGS CgsDispatcher.cpp:84. ARTIST 0x827E96F0?0x827E9730.
-void DispatchBin::Release()
-{
-    CGS_ASSERT_AT(m_pPacketStart == NULL,
-        "m_pPacketStart == NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 86);
-
-    if (m_pBin != NULL)
-    {
-        m_pBin = NULL;
-    }
-    m_pNextWord = NULL;
-}
-
-// ARTIST 0x827E96A8.
-void DispatchFrame::Release()
-{
-    CGS_ASSERT_AT(m_paLists != NULL,
-        "m_paLists != NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 727);
-
-    delete[] m_paLists;
-    m_Bin.Release();
-    muNumDispatchLists = 0;
-}
-
-} // namespace CgsGraphics
-
-// ============================================================================
-// FOLDED FROM CgsDispatchBin_wG_Overflow.cpp (wave G) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
-// ============================================================================
-// =============================================================================
-// CgsDispatchBin_wG_Overflow.cpp  (GameShared/GameClasses/Graphics/Dispatch)
-//
-// CgsGraphics::DispatchBin::HandleMemoryOverflow -- the bin's out-of-room handler.
-//
-// Every caller checks `used + request >= size`, calls this, and then CARRIES ON
-// WRITING at m_pNextWord, so the handler has exactly two outcomes: rebind the bin
-// onto a fresh 16KB shared-memory block (the bin is REBASED, it
-// never grows), or a fatal formatted assert. No allocator fallback.
-//
-// ConstructWithSharedBinMemory enables the shared branch for the original
-// object-to-mesh jobs. The bin/frame back-pointers and block addresses are native
-// pointers, with the original 16 KiB atomic block claim and callback contract.
-// =============================================================================
-
-namespace CgsGraphics
-{
 
 void DispatchBin::HandleMemoryOverflow(u32 luRequestedQuadWords)
 {
@@ -285,11 +238,8 @@ void DispatchBin::HandleMemoryOverflow(u32 luRequestedQuadWords)
                            CGS_ARTIST_CGSDISPATCHER_CPP, 472);
     }
 }
+}
 
-} // namespace CgsGraphics
-
-#undef CGS_ARTIST_CGSDISPATCHER_FILE
-#undef CGS_ARTIST_CGSDISPATCHER_CPP
 
 // ARTIST 0x827FD7D0 and DecFIGS CgsDispatcher.cpp:544-596.
 void CgsGraphics::DispatchList::DispatchAllObjectToMesh(const DispatchPacketInterpreter* pInterpreter,
@@ -335,3 +285,52 @@ void CgsGraphics::DispatchList::DispatchAllObjectToMesh(const DispatchPacketInte
         }
     }
 }
+
+namespace CgsGraphics
+{
+
+// @ 0x827F7790
+// Allocate the per-frame list array and initialise the embedded bin + every list.
+void DispatchFrame::Construct(u32 luNumLists, u32 luBinSizeBytes, rw::IResourceAllocator* lpAllocator)
+{
+    muNumDispatchLists = luNumLists;
+
+    // Native new[] emits the original384-byte stride and overflow clamp.
+    m_paLists = new DispatchList[luNumLists];
+    CGS_ASSERT_AT(m_paLists != NULL,
+        "m_paLists != NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 713);
+
+    m_Bin.SetDispatchFrame(this);
+    m_Bin.Construct(luBinSizeBytes, lpAllocator);
+
+    for (u32 uList = 0; uList < muNumDispatchLists; ++uList)
+        m_paLists[uList].Construct(&m_Bin);
+}
+
+// ARTIST 0x827E96A8.
+void DispatchFrame::Release()
+{
+    CGS_ASSERT_AT(m_paLists != NULL,
+        "m_paLists != NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 727);
+
+    delete[] m_paLists;
+    m_Bin.Release();
+    muNumDispatchLists = 0;
+}
+
+// ARTIST 0x827FA8E0.
+void DispatchFrame::Reset()
+{
+    CGS_ASSERT_AT(m_paLists != NULL,
+        "m_paLists != NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 743);
+
+    m_Bin.Reset();
+    for (u32 luListId = 0; luListId < muNumDispatchLists; ++luListId)
+    {
+        m_paLists[luListId].Reset();
+    }
+}
+}
+
+#undef CGS_ARTIST_CGSDISPATCHER_FILE
+#undef CGS_ARTIST_CGSDISPATCHER_CPP

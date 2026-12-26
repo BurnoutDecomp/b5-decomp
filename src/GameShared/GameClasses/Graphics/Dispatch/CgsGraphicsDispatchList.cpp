@@ -24,6 +24,7 @@
 namespace CgsGraphics
 {
 
+
 namespace
 {
     bool SortRecordLess(const SortKey& lrLeft, const SortKey& lrRight)
@@ -34,6 +35,10 @@ namespace
 
 static const char KAC_ARTIST_ASSERT_CPP[] = "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcher.cpp";
 static const char KAC_ARTIST_ASSERT_HEADER[] = "..\\..\\..\\GameShared\\GameClasses\\Graphics\\Dispatch\\CgsDispatcher.h";
+}
+
+namespace CgsGraphics
+{
 
 // @ 0x827FA730
 // Append a fresh 64-record SortKeyBlock to the chain and make it the tail. The block
@@ -65,6 +70,42 @@ void DispatchList::AllocateKeyBlock()
     lpNewListBlock->muKeyCount = 0;
     lpNewListBlock->muKeyCapacity = KU_KEYBLOCK_CAPACITY;
     lpNewListBlock->mpNextBlock = NULL;
+}
+
+// ARTIST827E9438: concatenate saved chains and recount their keys after joining
+// the conversion jobs. Each chain still contains ordinary 64-key blocks.
+void DispatchList::ReconnectChainBlocks()
+{
+    CGS_ASSERT_AT(mpBlockListHead == NULL,
+        "mpBlockListHead == NULL", KAC_ARTIST_ASSERT_CPP, 237);
+    CGS_ASSERT_AT(mpBlockListTail == NULL,
+        "mpBlockListTail == NULL", KAC_ARTIST_ASSERT_CPP, 238);
+
+    muCount = 0;
+    if (muChainBlockCount != 0)
+    {
+        for (u32 luChain = 0; luChain < muChainBlockCount; ++luChain)
+        {
+            SortKeyBlock* lpBlockWithinChain = mapChainBlockArray[luChain];
+            CGS_ASSERT_AT(lpBlockWithinChain->muKeyCapacity <= KU_KEYBLOCK_CAPACITY,
+                "lpBlockWithinChain->muKeyCapacity <= KU_MAX_KEYS_PER_BLOCK",
+                    KAC_ARTIST_ASSERT_CPP, 249);
+            while (lpBlockWithinChain->mpNextBlock != NULL)
+            {
+                CGS_ASSERT_AT(lpBlockWithinChain->muKeyCapacity <= KU_KEYBLOCK_CAPACITY,
+                    "lpBlockWithinChain->muKeyCapacity <= KU_MAX_KEYS_PER_BLOCK",
+                        KAC_ARTIST_ASSERT_CPP, 253);
+                muCount += lpBlockWithinChain->muKeyCount;
+                lpBlockWithinChain = lpBlockWithinChain->mpNextBlock;
+            }
+            muCount += lpBlockWithinChain->muKeyCount;
+            if (luChain + 1 < muChainBlockCount)
+                lpBlockWithinChain->mpNextBlock = mapChainBlockArray[luChain + 1];
+            else
+                mpBlockListTail = lpBlockWithinChain;
+        }
+        mpBlockListHead = mapChainBlockArray[0];
+    }
 }
 
 // @ 0x827FA7D0
@@ -123,42 +164,6 @@ void DispatchList::SortForDispatch()
     }
 }
 
-// ARTIST827E9438: concatenate saved chains and recount their keys after joining
-// the conversion jobs. Each chain still contains ordinary 64-key blocks.
-void DispatchList::ReconnectChainBlocks()
-{
-    CGS_ASSERT_AT(mpBlockListHead == NULL,
-        "mpBlockListHead == NULL", KAC_ARTIST_ASSERT_CPP, 237);
-    CGS_ASSERT_AT(mpBlockListTail == NULL,
-        "mpBlockListTail == NULL", KAC_ARTIST_ASSERT_CPP, 238);
-
-    muCount = 0;
-    if (muChainBlockCount != 0)
-    {
-        for (u32 luChain = 0; luChain < muChainBlockCount; ++luChain)
-        {
-            SortKeyBlock* lpBlockWithinChain = mapChainBlockArray[luChain];
-            CGS_ASSERT_AT(lpBlockWithinChain->muKeyCapacity <= KU_KEYBLOCK_CAPACITY,
-                "lpBlockWithinChain->muKeyCapacity <= KU_MAX_KEYS_PER_BLOCK",
-                    KAC_ARTIST_ASSERT_CPP, 249);
-            while (lpBlockWithinChain->mpNextBlock != NULL)
-            {
-                CGS_ASSERT_AT(lpBlockWithinChain->muKeyCapacity <= KU_KEYBLOCK_CAPACITY,
-                    "lpBlockWithinChain->muKeyCapacity <= KU_MAX_KEYS_PER_BLOCK",
-                        KAC_ARTIST_ASSERT_CPP, 253);
-                muCount += lpBlockWithinChain->muKeyCount;
-                lpBlockWithinChain = lpBlockWithinChain->mpNextBlock;
-            }
-            muCount += lpBlockWithinChain->muKeyCount;
-            if (luChain + 1 < muChainBlockCount)
-                lpBlockWithinChain->mpNextBlock = mapChainBlockArray[luChain + 1];
-            else
-                mpBlockListTail = lpBlockWithinChain;
-        }
-        mpBlockListHead = mapChainBlockArray[0];
-    }
-}
-
 // ARTIST827E9590..96A0: Append transfers ownership of the source chain. Each branch takes
 // the source tail itself, as the PS3 DecFIGS body (._ZN11CgsGraphics12DispatchList6AppendEPS0_)
 // shows.
@@ -187,5 +192,4 @@ void DispatchList::Append(DispatchList* lpListToAppend)
         lpListToAppend->mpBlockListTail = 0;
     }
 }
-
-} // namespace CgsGraphics
+}

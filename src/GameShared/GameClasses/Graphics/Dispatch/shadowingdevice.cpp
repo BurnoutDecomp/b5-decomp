@@ -109,14 +109,9 @@ CGS_STATIC_ASSERT(sizeof(NativeSamplerShadow) == 0x10, "ARTIST sampler cache str
 CGS_STATIC_ASSERT(sizeof(LowLevelRenderStateShadow) == 0x1D0, "ARTIST low-level render state cache");
 static LowLevelRenderStateShadow gLowLevelRenderStateShadow;
 
-// DWARF shadowingdevice.cpp:198. The shared instancing stream belongs to the PS3 build: ARTIST's body is empty
-// (the linker folded it with the other lone returns at 0x8284CB38; BrnRendererModule::Construct calls it at 0x8240A94C).
-void shadow::InstancingPrototype::StartupInstancingSupport(rw::IResourceAllocator*)
-{
-}
-
 namespace shadow
 {
+
     // DecFIGS shadowingdevice.cpp:174-180 supplies the byte-storage wrapper and
     // Resource ownership. ARTIST's linked NoBind path needs bytes through +0x27;
     // this is its minimum payload view, not a recovered full class sizeof.
@@ -142,6 +137,275 @@ namespace shadow
     // mbRasteriserStateLocked that DispatchAllMeshes tests before binding the depth state).
     // Nothing in the reconstructed set opens that window yet, so it reads false throughout.
     bool Device::mbDepthStencilStateLocked;
+
+    // ARTIST827E8950. The XDK owns both texture-fetch and pending-tag layouts.
+    // STUCK: ARTIST 0x827E8B44-0x827E8B54 and 0x827E8B94-0x827E8BA4 load
+    // the source filter byte before the cache byte. Naming those cache fields
+    // individually leaves the XDK load order unchanged.
+    void ApplyNativeSamplerState(const renderengine::SamplerState* state, u32 sampler, bool wasUnset)
+    {
+        D3DDevice* const device = gpD3DDevice;
+        const u32 hardwareSampler = GPU_CONVERT_D3D_TO_HARDWARE_TEXTUREFETCHCONSTANT(sampler);
+        GPUTEXTURE_FETCH_CONSTANT& fetch = device->m_Constants.TextureFetch[hardwareSampler];
+        D3DTagCollection_Set(&device->m_Pending, D3DTag_Index(D3DTAG_TEXTUREFETCHCONSTANTS), D3DTag_SamplerMask(hardwareSampler));
+        fetch.ClampX = state->mu8AddressU;
+        fetch.ClampY = state->mu8AddressV;
+        fetch.ClampZ = state->mu8AddressW;
+        fetch.ClampPolicy = state->mu8ClampPolicy;
+        fetch.MipFilter = state->mu8MipFilter;
+        fetch.GradExpAdjustH = static_cast<s8>(state->mu8HGradientExpBias);
+        fetch.GradExpAdjustV = static_cast<s8>(state->mu8VGradientExpBias);
+        fetch.BorderColor = state->mu8BorderColor;
+        fetch.ForceBCWToMax = state->mbForceBCWToMax;
+        fetch.TriClamp = state->mu8TrilinearClamp;
+
+        // ARTIST 0x827E8988-0x827E8990 addresses the sampler array from the shared state base.
+        NativeSamplerShadow& cache = gLowLevelRenderStateShadow.maSamplers[sampler];
+        // The two float biases are read from the state where they are used, never copied first: ARTIST reloads
+        // them (0x827E8A98 lfs 4(r31), 0x827E8B18 lwz r5, 4(r31), 0x827E8C38 lfs 0xc(r28)). The XDK sampler-state
+        // setters take the float's DWORD bits (the documented D3DSAMP_MIPMAPLODBIAS idiom), loaded straight
+        // from the field (`lwz r5, 0(r31)`).
+        if (wasUnset)
+        {
+            cache.filter[0] = state->mu8MinFilter; cache.filter[1] = state->mu8MinFilterZ;
+            cache.filter[2] = state->mu8MagFilter; cache.filter[3] = state->mu8MagFilterZ;
+            cache.filter[4] = state->mbSeparateZFilterEnable; cache.filter[5] = state->mu8MaxAnisotropy;
+            cache.anisotropyBias = state->mfAnisotropyBias; cache.lodBias = state->mfMipLodBias;
+            cache.filter[6] = state->mu8MaxMipLevel; cache.filter[7] = state->mu8MinMipLevel;
+            D3DDevice_SetSamplerState_MinFilter(device, sampler, state->mu8MinFilter);
+            D3DDevice_SetSamplerState_MinFilterZ(device, sampler, state->mu8MinFilterZ);
+            D3DDevice_SetSamplerState_MagFilter(device, sampler, state->mu8MagFilter);
+            D3DDevice_SetSamplerState_MagFilterZ(device, sampler, state->mu8MagFilterZ);
+            D3DDevice_SetSamplerState_SeparateZFilterEnable(device, sampler, state->mbSeparateZFilterEnable);
+            D3DDevice_SetSamplerState_MaxAnisotropy(device, sampler, state->mu8MaxAnisotropy);
+            // The XDK setters take DWORD bits. ARTIST 0x827E8B18 and 0x827E8B28 load the float words into r5.
+            D3DDevice_SetSamplerState_AnisotropyBias(device, sampler, *reinterpret_cast<const u32*>(&state->mfAnisotropyBias));
+            D3DDevice_SetSamplerState_MipMapLodBias(device, sampler, *reinterpret_cast<const u32*>(&state->mfMipLodBias));
+            D3DDevice_SetSamplerState_MaxMipLevel(device, sampler, state->mu8MaxMipLevel);
+            D3DDevice_SetSamplerState_MinMipLevel(device, sampler, state->mu8MinMipLevel);
+            return;
+        }
+        if (cache.filter[0] != state->mu8MinFilter) { cache.filter[0] = state->mu8MinFilter; D3DDevice_SetSamplerState_MinFilter(device, sampler, state->mu8MinFilter); }
+        if (cache.filter[1] != state->mu8MinFilterZ) { cache.filter[1] = state->mu8MinFilterZ; D3DDevice_SetSamplerState_MinFilterZ(device, sampler, state->mu8MinFilterZ); }
+        if (cache.filter[2] != state->mu8MagFilter) { cache.filter[2] = state->mu8MagFilter; D3DDevice_SetSamplerState_MagFilter(device, sampler, state->mu8MagFilter); }
+        if (cache.filter[3] != state->mu8MagFilterZ) { cache.filter[3] = state->mu8MagFilterZ; D3DDevice_SetSamplerState_MagFilterZ(device, sampler, state->mu8MagFilterZ); }
+        if (cache.filter[4] != state->mbSeparateZFilterEnable) { cache.filter[4] = state->mbSeparateZFilterEnable; D3DDevice_SetSamplerState_SeparateZFilterEnable(device, sampler, state->mbSeparateZFilterEnable); }
+        if (cache.filter[5] != state->mu8MaxAnisotropy) { cache.filter[5] = state->mu8MaxAnisotropy; D3DDevice_SetSamplerState_MaxAnisotropy(device, sampler, state->mu8MaxAnisotropy); }
+        if (cache.anisotropyBias != state->mfAnisotropyBias)
+        {
+            cache.anisotropyBias = state->mfAnisotropyBias;
+            // ARTIST 0x827E8C50 loads the float word into the XDK setter's DWORD parameter.
+            D3DDevice_SetSamplerState_AnisotropyBias(device, sampler, *reinterpret_cast<const u32*>(&state->mfAnisotropyBias));
+        }
+        if (cache.lodBias != state->mfMipLodBias)
+        {
+            cache.lodBias = state->mfMipLodBias;
+            // ARTIST 0x827E8C74 loads the float word into the XDK setter's DWORD parameter.
+            D3DDevice_SetSamplerState_MipMapLodBias(device, sampler, *reinterpret_cast<const u32*>(&state->mfMipLodBias));
+        }
+        if (cache.filter[6] != state->mu8MaxMipLevel) { cache.filter[6] = state->mu8MaxMipLevel; D3DDevice_SetSamplerState_MaxMipLevel(device, sampler, state->mu8MaxMipLevel); }
+        if (cache.filter[7] != state->mu8MinMipLevel) { cache.filter[7] = state->mu8MinMipLevel; D3DDevice_SetSamplerState_MinMipLevel(device, sampler, state->mu8MinMipLevel); }
+    }
+
+    // =================================================================================
+    // shadow::Device::SetState(const renderengine::DepthStencilState*)  @ 0x82276AD0
+    //
+    // Bind the depth/stencil third of the render-state triple through the shadow cache: gate on the
+    // depth/stencil lock window, compare against the shadow block's m_pDepthStencilState slot
+    // (X360 dword_83010A28), apply, then cache. DWARF names it at source shadowingdevice.h:499.
+    //
+    // NOT A STATIC MEMBER BY DWARF ASSERTION -- dwarfdump elides the implicit `this` from every member
+    // it prints, so it cannot tell static from non-static. It is proved from the callee's own register
+    // discipline: `mr r31, r3` @0x82276AE8 takes r3 as THE STATE POINTER (it is what the compare at
+    // 0x82276B04 tests and what the store at 0x82276B1C writes), and the object it compares against is
+    // reached independently from the file-scope block base (`lis r11, off_83010950@ha` @0x82276AF8 /
+    // `addi r30, r11, off_83010950@l` @0x82276AFC). There is no object pointer anywhere in the body,
+    // so there is no `this`.
+    //
+    // ARTIST 0x82276B04-0x82276B1C compares the cached pointer, calls the applier and records
+    // the bound pointer. The applier reads the supplied depth/stencil state at 0x827E816C.
+    //
+    // lbWasUnset == (cached == nullptr) is the decode of `addi r11, r11, 0` @0x82276B0C /
+    // `cntlzw r11, r11` @0x82276B10 / `extrwi r4, r11, 1, 26` @0x82276B14: the addi of 0 is a copy,
+    // cntlzw yields 32 exactly when the cached pointer was zero, and bit 26 of a 32-bit word is the
+    // 0x20 bit -- so r4 is 1 iff the cache was null. Not arithmetic.
+    // (header-inline in shadowingdevice.h: SetState(const renderengine::DepthStencilState*))
+
+    // =================================================================================
+    // shadow::Device::SetState(const renderengine::RasterizerState*)  @ 0x82276B38
+    //
+    // The rasteriser third. Same shape as its two siblings: gate on the rasteriser lock window
+    // (mbRasteriserStateLocked -- `lbz r11, mbRasteriserStateLocked@l(r11)` @0x82276B54, the window
+    // LockRasteriserState @0x823F3190 / UnlockRasteriserState @0x823F31F0 open and close), compare
+    // against the shadow block's m_pRasterizerState slot (X360 dword_83010A2C, `lwz r11,
+    // (dword_83010A2C - 0x83010950)(r30)` @0x82276B68), apply (`bl sub_827E8690` @0x82276B80 ==
+    // Xbox2SetRasterizerStateLowLevelShadowed), cache (`stw r31, ...` @0x82276B84).
+    // DWARF names it at source shadowingdevice.h:503.
+    //
+    // Free function, not a member: `mr r31, r3` @0x82276B50 takes r3 as the state pointer and the
+    // block base is formed independently at 0x82276B60/0x82276B64. Same argument as the twin; not a
+    // DWARF claim.
+    //
+    // mbRasteriserStateLocked is an IDA-NAMED symbol in the XEX, which is how its identity is known
+    // without a data dump -- the name comes from LockRasteriserState's own assert string,
+    // "false == mbRasteriserStateLocked" (`addi r3, r11, aFalseMbrasteri@l` @0x823F31C4). Its
+    // depth/stencil sibling is named the same way. That asymmetry is what leaves the blend third's
+    // gate an unnamed byte; see the blend overload.
+    // (header-inline in shadowingdevice.h: SetState(const renderengine::RasterizerState*))
+
+    // =================================================================================
+    // shadow::Device::SetState(const renderengine::BlendMaterialState*)  @ 0x82276A68
+    //
+    // The blend third. Gate on mbBlendStateLocked (X360 byte_83010907, `lbz r11, byte_83010907@l(r11)`
+    // @0x82276A84), compare against the shadow block's m_pBlendState slot (X360 dword_83010964,
+    // `lwz r11, (dword_83010964 - 0x83010950)(r30)` @0x82276A98), apply through
+    // Xbox2SetStateLowLevelShadowed (`bl` @0x82276AB0), cache (`stw r31, ...` @0x82276AB4).
+    // DWARF names it at source shadowingdevice.h:496 and spells the parameter `const BlendState*`; in
+    // this tree renderengine::BlendState is a static helper class and the runtime object every applier
+    // consumes is renderengine::BlendMaterialState (blendstate.h:35) -- the same reconciliation the
+    // factory pass made for saBlendStates.
+    //
+    // Free function, not a member: `mr r31, r3` @0x82276A80 takes r3 as the state pointer and the
+    // shadow-block base is formed independently at 0x82276A90/0x82276A94. Not a DWARF claim -- dwarfdump
+    // cannot distinguish static from non-static.
+    //
+    // WHICH BYTE THE GATE IS, settled this round by closed-set elimination rather than left open:
+    //   (a) The three sibling setters gate on three different bytes -- this one on byte_83010907
+    //       (@0x82276A84), 0x82276AD0 on mbDepthStencilStateLocked (@0x82276AEC), 0x82276B38 on
+    //       mbRasteriserStateLocked (@0x82276B54). One gate each, one triple.
+    //   (b) DWARF gives shadow::Device EXACTLY three lock bools and no more: mbRasteriserStateLocked,
+    //       mbBlendStateLocked, mbDepthStencilStateLocked (source shadowingdevice.h:775/776/777).
+    //   (c) Two of the three gates ARE two of the three bools, so the third gate is the third bool.
+    //   (d) The reason IDA left it unnamed: the two it named got their names from assert strings
+    //       ("false == mbRasteriserStateLocked" @0x823F31C4), and mbBlendStateLocked has no
+    //       Lock/Unlock pair with asserts anywhere in the image. The asymmetry is explained, not
+    //       evidence against.
+    // Consequently CgsGraphics::ImRendererBase::mgbStateShadowingDisabled was a host spelling of this
+    // same byte -- DWARF's CgsImRenderer.h declares no such member -- and it MOVED here rather than
+    // being read from there. One console byte, one host home.
+    //
+    // NO NULL GUARD, for the same reason as the twins: the cache write-back the console performs
+    // unconditionally inside the compare IS the invalidation. This is the one applier of the three with
+    // no internal null check, so the guard belongs THERE -- see the FLAGGED early-out in
+    // Xbox2SetStateLowLevelShadowed.
+    //
+    // (header-inline in shadowingdevice.h: SetState(const renderengine::BlendMaterialState*))
+
+    // =====================================================================================
+    // The technique bind, as the X360 inlines it into DispatchList::DispatchAllMeshes
+    // @0x827F2718. It is split in two on PC because the console body is one giant inlined
+    // block: SetMeshTechniquePC is the ON-TECHNIQUE-CHANGE half, SetMeshObjectConstantsPC
+    // (below) the PER-MESH half. Order and content follow the asm exactly:
+    //
+    //   technique change:  state triple
+    //                      vertex program   -> if it CHANGED: external block B (ST+0x2C)
+    //                      internal vertex constants (technique+0x18 list, +0x20 count)
+    //                      pixel program    -> if it CHANGED: external block D (ST+0x60)
+    //                      internal pixel constants (technique+0x1C list, +0x21 count)
+    //                      technique samplers (technique+0x22 count, +0x24 index list)
+    //   per mesh:          external block A (ST+0x1C), external block C (ST+0x50)
+    //
+    // The scratch pointer table the constants come from was gathered at AddToBin time by
+    // AddShaderTechniqueConstantsToDispatchBin in the order [A][C][B][D].
+    //
+    namespace
+    {
+        // Quiet one-shot gates (never traps) for the two per-draw conditions the console
+        // cannot reach.
+        void LogUnsetShaderConstantOnce()
+        {
+            static bool sbLogged = false;
+            if (!sbLogged && (CgsDev::Message::gxMessageFilterFlags & 1))
+            {
+                sbLogged = true;
+            }
+        }
+
+        void LogFallbackTechniqueOnce()
+        {
+            static bool sbLogged = false;
+            if (!sbLogged && (CgsDev::Message::gxMessageFilterFlags & 1))
+            {
+                sbLogged = true;
+            }
+        }
+
+        // A streamed ShaderConstantsExternal block: {count, indices*, names*, handles*}.
+        // The handle is the measured 4-byte renderengine::ProgramVariableHandle
+        // (FORMAT_MAP.md section 3): [0] register index, [1] data type, [2] shader type,
+        // [3] register count.
+        void DispatchExternalBlock(const u32* lpBlock, void* const* lppSources, bool lbPixel)
+        {
+            const u32 luCount = lpBlock[0];
+            if (luCount == 0 || lppSources == 0)
+                return;
+            const u8* const lpaHandles =
+                reinterpret_cast<const u8*>(static_cast<uintptr_t>(lpBlock[3]));
+            if (lpaHandles == 0)
+                return;
+
+            for (u32 luConstant = 0; luConstant < luCount; ++luConstant)
+            {
+                const void* const lpSource = lppSources[luConstant];
+                const u8* const   lpHandle = lpaHandles + 4 * luConstant;
+                if (lpSource == 0 || lpHandle[3] == 0)
+                {
+                    // X360 CgsShaderConstants.cpp:394 asserts here ("lpShaderConstantsToApply is
+                    // NULL. This is probably due to an external constant not getting set").
+                    // On PC the bring-up producer publishes only the constants it can compute,
+                    // so an unset engine constant is expected; skipping leaves the register at
+                    // whatever the previous draw put there. Quiet one-shot, never a trap.
+                    LogUnsetShaderConstantOnce();
+                    continue;
+                }
+            }
+        }
+
+        // The material's per-stage ShaderConstantsInternal block {count, sizes*, data*,
+        // hashes*, handles*} driven through the TECHNIQUE's binding list, whose 4-byte
+        // entries MaterialResourceType::PostFixUpShaderConstants filled in:
+        // [0..1] u16 register index, [2] index into the material block, [3] register count.
+        void DispatchInternalBlock(const u8* lpBindingList, u32 luCount,
+                                   const u32* lpMaterialBlock, bool lbPixel)
+        {
+            if (luCount == 0 || lpBindingList == 0 || lpMaterialBlock == 0)
+                return;
+            const u32* const lpaData =
+                reinterpret_cast<const u32*>(static_cast<uintptr_t>(lpMaterialBlock[2]));
+            if (lpaData == 0)
+                return;
+
+            for (u32 luConstant = 0; luConstant < luCount; ++luConstant)
+            {
+                const u8* const lpEntry = lpBindingList + 4 * luConstant;
+                u16 lu16Register;
+                std::memcpy(&lu16Register, lpEntry, 2);
+                const u32 luBlockIndex   = lpEntry[2];
+                const u32 luNumRegisters = lpEntry[3];
+                if (luNumRegisters == 0 || luBlockIndex >= lpMaterialBlock[0])
+                    continue;
+
+                const void* const lpSource =
+                    reinterpret_cast<const void*>(static_cast<uintptr_t>(lpaData[luBlockIndex]));
+                if (lpSource == 0)
+                {
+                    LogUnsetShaderConstantOnce();
+                    continue;
+                }
+            }
+        }
+    }
+}
+
+// DWARF shadowingdevice.cpp:198. The shared instancing stream belongs to the PS3 build: ARTIST's body is empty
+// (the linker folded it with the other lone returns at 0x8284CB38; BrnRendererModule::Construct calls it at 0x8240A94C).
+void shadow::InstancingPrototype::StartupInstancingSupport(rw::IResourceAllocator*)
+{
+}
+
+namespace shadow
+{
+
     // mpLastBlendState / mpLastDepthStencilState / mpLastRasterizerState are GONE: they were a second
     // host home for dword_83010964 / dword_83010A28 / dword_83010A2C, which m_Shadow.m_pBlendState /
     // m_Shadow.m_pDepthStencilState / m_Shadow.m_pRasterizerState above already own. Their comment went with them; it
@@ -204,41 +468,6 @@ namespace shadow
                 "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/shadowingdevice.cpp", 476 /* ARTIST 0x827E79DC */);
 
         return lpVertexProgramState;
-    }
-
-    void Device::SetVertexProgramInternal(const renderengine::ProgramBufferData*)
-    {
-        m_Shadow.mbVertexProgramStateDirty = true;
-    }
-
-    void Device::DrawIndexedMultipleStreams_Custom(
-        const renderengine::DrawIndexedParameters& lrParameters)
-    {
-        D3DDevice_DrawIndexedVertices(gpD3DDevice,
-                                      static_cast<D3DPRIMITIVETYPE>(lrParameters.GetPrimitiveType()),
-                                      lrParameters.GetBaseVertexIndex(),
-                                      lrParameters.GetStartIndex(),
-                                      lrParameters.GetIndexCount());
-    }
-
-    // ARTIST 827E68A0. The SDK sets the buffer addresses first; the
-    // active descriptor supplies the stream strides during vertex-state flush.
-    void Device::SetMeshBuffers(const RenderableMesh* lpMesh)
-    {
-        if (m_Shadow.m_pMesh == lpMesh)
-            return;
-
-        D3DDevice_SetIndices(gpD3DDevice, lpMesh->GetIndexBuffer());
-        const u32 luNumVertexBuffers = lpMesh->GetNumVertexBuffers();
-        CGS_ASSERT_AT(luNumVertexBuffers > 0,
-            "luNumVertexBuffers > 0", KAC_ARTIST_SHADOW_HEADER, 846);
-        CGS_ASSERT_AT(luNumVertexBuffers <= 2,
-            "luNumVertexBuffers <= 2", KAC_ARTIST_SHADOW_HEADER, 847);
-        D3DDevice_SetStreamSource(gpD3DDevice, 0, lpMesh->GetVertexBuffer(0), 0, 0, 1);
-        if (luNumVertexBuffers == 2)
-            D3DDevice_SetStreamSource(gpD3DDevice, 1, lpMesh->GetVertexBuffer(1), 0, 0, 1);
-        m_Shadow.m_pMesh = lpMesh;
-        m_Shadow.m_pMeshState = 0;
     }
 
     // ARTIST 827ED808. Restore the mesh's stored index count after submitting
@@ -889,263 +1118,38 @@ namespace shadow
         }
     }
 
-    // ARTIST827E8950. The XDK owns both texture-fetch and pending-tag layouts.
-    // STUCK: ARTIST 0x827E8B44-0x827E8B54 and 0x827E8B94-0x827E8BA4 load
-    // the source filter byte before the cache byte. Naming those cache fields
-    // individually leaves the XDK load order unchanged.
-    void ApplyNativeSamplerState(const renderengine::SamplerState* state, u32 sampler, bool wasUnset)
+    void Device::SetVertexProgramInternal(const renderengine::ProgramBufferData*)
     {
-        D3DDevice* const device = gpD3DDevice;
-        const u32 hardwareSampler = GPU_CONVERT_D3D_TO_HARDWARE_TEXTUREFETCHCONSTANT(sampler);
-        GPUTEXTURE_FETCH_CONSTANT& fetch = device->m_Constants.TextureFetch[hardwareSampler];
-        D3DTagCollection_Set(&device->m_Pending, D3DTag_Index(D3DTAG_TEXTUREFETCHCONSTANTS), D3DTag_SamplerMask(hardwareSampler));
-        fetch.ClampX = state->mu8AddressU;
-        fetch.ClampY = state->mu8AddressV;
-        fetch.ClampZ = state->mu8AddressW;
-        fetch.ClampPolicy = state->mu8ClampPolicy;
-        fetch.MipFilter = state->mu8MipFilter;
-        fetch.GradExpAdjustH = static_cast<s8>(state->mu8HGradientExpBias);
-        fetch.GradExpAdjustV = static_cast<s8>(state->mu8VGradientExpBias);
-        fetch.BorderColor = state->mu8BorderColor;
-        fetch.ForceBCWToMax = state->mbForceBCWToMax;
-        fetch.TriClamp = state->mu8TrilinearClamp;
+        m_Shadow.mbVertexProgramStateDirty = true;
+    }
 
-        // ARTIST 0x827E8988-0x827E8990 addresses the sampler array from the shared state base.
-        NativeSamplerShadow& cache = gLowLevelRenderStateShadow.maSamplers[sampler];
-        // The two float biases are read from the state where they are used, never copied first: ARTIST reloads
-        // them (0x827E8A98 lfs 4(r31), 0x827E8B18 lwz r5, 4(r31), 0x827E8C38 lfs 0xc(r28)). The XDK sampler-state
-        // setters take the float's DWORD bits (the documented D3DSAMP_MIPMAPLODBIAS idiom), loaded straight
-        // from the field (`lwz r5, 0(r31)`).
-        if (wasUnset)
-        {
-            cache.filter[0] = state->mu8MinFilter; cache.filter[1] = state->mu8MinFilterZ;
-            cache.filter[2] = state->mu8MagFilter; cache.filter[3] = state->mu8MagFilterZ;
-            cache.filter[4] = state->mbSeparateZFilterEnable; cache.filter[5] = state->mu8MaxAnisotropy;
-            cache.anisotropyBias = state->mfAnisotropyBias; cache.lodBias = state->mfMipLodBias;
-            cache.filter[6] = state->mu8MaxMipLevel; cache.filter[7] = state->mu8MinMipLevel;
-            D3DDevice_SetSamplerState_MinFilter(device, sampler, state->mu8MinFilter);
-            D3DDevice_SetSamplerState_MinFilterZ(device, sampler, state->mu8MinFilterZ);
-            D3DDevice_SetSamplerState_MagFilter(device, sampler, state->mu8MagFilter);
-            D3DDevice_SetSamplerState_MagFilterZ(device, sampler, state->mu8MagFilterZ);
-            D3DDevice_SetSamplerState_SeparateZFilterEnable(device, sampler, state->mbSeparateZFilterEnable);
-            D3DDevice_SetSamplerState_MaxAnisotropy(device, sampler, state->mu8MaxAnisotropy);
-            // The XDK setters take DWORD bits. ARTIST 0x827E8B18 and 0x827E8B28 load the float words into r5.
-            D3DDevice_SetSamplerState_AnisotropyBias(device, sampler, *reinterpret_cast<const u32*>(&state->mfAnisotropyBias));
-            D3DDevice_SetSamplerState_MipMapLodBias(device, sampler, *reinterpret_cast<const u32*>(&state->mfMipLodBias));
-            D3DDevice_SetSamplerState_MaxMipLevel(device, sampler, state->mu8MaxMipLevel);
-            D3DDevice_SetSamplerState_MinMipLevel(device, sampler, state->mu8MinMipLevel);
+    void Device::DrawIndexedMultipleStreams_Custom(
+        const renderengine::DrawIndexedParameters& lrParameters)
+    {
+        D3DDevice_DrawIndexedVertices(gpD3DDevice,
+                                      static_cast<D3DPRIMITIVETYPE>(lrParameters.GetPrimitiveType()),
+                                      lrParameters.GetBaseVertexIndex(),
+                                      lrParameters.GetStartIndex(),
+                                      lrParameters.GetIndexCount());
+    }
+
+    // ARTIST 827E68A0. The SDK sets the buffer addresses first; the
+    // active descriptor supplies the stream strides during vertex-state flush.
+    void Device::SetMeshBuffers(const RenderableMesh* lpMesh)
+    {
+        if (m_Shadow.m_pMesh == lpMesh)
             return;
-        }
-        if (cache.filter[0] != state->mu8MinFilter) { cache.filter[0] = state->mu8MinFilter; D3DDevice_SetSamplerState_MinFilter(device, sampler, state->mu8MinFilter); }
-        if (cache.filter[1] != state->mu8MinFilterZ) { cache.filter[1] = state->mu8MinFilterZ; D3DDevice_SetSamplerState_MinFilterZ(device, sampler, state->mu8MinFilterZ); }
-        if (cache.filter[2] != state->mu8MagFilter) { cache.filter[2] = state->mu8MagFilter; D3DDevice_SetSamplerState_MagFilter(device, sampler, state->mu8MagFilter); }
-        if (cache.filter[3] != state->mu8MagFilterZ) { cache.filter[3] = state->mu8MagFilterZ; D3DDevice_SetSamplerState_MagFilterZ(device, sampler, state->mu8MagFilterZ); }
-        if (cache.filter[4] != state->mbSeparateZFilterEnable) { cache.filter[4] = state->mbSeparateZFilterEnable; D3DDevice_SetSamplerState_SeparateZFilterEnable(device, sampler, state->mbSeparateZFilterEnable); }
-        if (cache.filter[5] != state->mu8MaxAnisotropy) { cache.filter[5] = state->mu8MaxAnisotropy; D3DDevice_SetSamplerState_MaxAnisotropy(device, sampler, state->mu8MaxAnisotropy); }
-        if (cache.anisotropyBias != state->mfAnisotropyBias)
-        {
-            cache.anisotropyBias = state->mfAnisotropyBias;
-            // ARTIST 0x827E8C50 loads the float word into the XDK setter's DWORD parameter.
-            D3DDevice_SetSamplerState_AnisotropyBias(device, sampler, *reinterpret_cast<const u32*>(&state->mfAnisotropyBias));
-        }
-        if (cache.lodBias != state->mfMipLodBias)
-        {
-            cache.lodBias = state->mfMipLodBias;
-            // ARTIST 0x827E8C74 loads the float word into the XDK setter's DWORD parameter.
-            D3DDevice_SetSamplerState_MipMapLodBias(device, sampler, *reinterpret_cast<const u32*>(&state->mfMipLodBias));
-        }
-        if (cache.filter[6] != state->mu8MaxMipLevel) { cache.filter[6] = state->mu8MaxMipLevel; D3DDevice_SetSamplerState_MaxMipLevel(device, sampler, state->mu8MaxMipLevel); }
-        if (cache.filter[7] != state->mu8MinMipLevel) { cache.filter[7] = state->mu8MinMipLevel; D3DDevice_SetSamplerState_MinMipLevel(device, sampler, state->mu8MinMipLevel); }
+
+        D3DDevice_SetIndices(gpD3DDevice, lpMesh->GetIndexBuffer());
+        const u32 luNumVertexBuffers = lpMesh->GetNumVertexBuffers();
+        CGS_ASSERT_AT(luNumVertexBuffers > 0,
+            "luNumVertexBuffers > 0", KAC_ARTIST_SHADOW_HEADER, 846);
+        CGS_ASSERT_AT(luNumVertexBuffers <= 2,
+            "luNumVertexBuffers <= 2", KAC_ARTIST_SHADOW_HEADER, 847);
+        D3DDevice_SetStreamSource(gpD3DDevice, 0, lpMesh->GetVertexBuffer(0), 0, 0, 1);
+        if (luNumVertexBuffers == 2)
+            D3DDevice_SetStreamSource(gpD3DDevice, 1, lpMesh->GetVertexBuffer(1), 0, 0, 1);
+        m_Shadow.m_pMesh = lpMesh;
+        m_Shadow.m_pMeshState = 0;
     }
-
-    // =================================================================================
-    // shadow::Device::SetState(const renderengine::DepthStencilState*)  @ 0x82276AD0
-    //
-    // Bind the depth/stencil third of the render-state triple through the shadow cache: gate on the
-    // depth/stencil lock window, compare against the shadow block's m_pDepthStencilState slot
-    // (X360 dword_83010A28), apply, then cache. DWARF names it at source shadowingdevice.h:499.
-    //
-    // NOT A STATIC MEMBER BY DWARF ASSERTION -- dwarfdump elides the implicit `this` from every member
-    // it prints, so it cannot tell static from non-static. It is proved from the callee's own register
-    // discipline: `mr r31, r3` @0x82276AE8 takes r3 as THE STATE POINTER (it is what the compare at
-    // 0x82276B04 tests and what the store at 0x82276B1C writes), and the object it compares against is
-    // reached independently from the file-scope block base (`lis r11, off_83010950@ha` @0x82276AF8 /
-    // `addi r30, r11, off_83010950@l` @0x82276AFC). There is no object pointer anywhere in the body,
-    // so there is no `this`.
-    //
-    // ARTIST 0x82276B04-0x82276B1C compares the cached pointer, calls the applier and records
-    // the bound pointer. The applier reads the supplied depth/stencil state at 0x827E816C.
-    //
-    // lbWasUnset == (cached == nullptr) is the decode of `addi r11, r11, 0` @0x82276B0C /
-    // `cntlzw r11, r11` @0x82276B10 / `extrwi r4, r11, 1, 26` @0x82276B14: the addi of 0 is a copy,
-    // cntlzw yields 32 exactly when the cached pointer was zero, and bit 26 of a 32-bit word is the
-    // 0x20 bit -- so r4 is 1 iff the cache was null. Not arithmetic.
-    // (header-inline in shadowingdevice.h: SetState(const renderengine::DepthStencilState*))
-
-    // =================================================================================
-    // shadow::Device::SetState(const renderengine::RasterizerState*)  @ 0x82276B38
-    //
-    // The rasteriser third. Same shape as its two siblings: gate on the rasteriser lock window
-    // (mbRasteriserStateLocked -- `lbz r11, mbRasteriserStateLocked@l(r11)` @0x82276B54, the window
-    // LockRasteriserState @0x823F3190 / UnlockRasteriserState @0x823F31F0 open and close), compare
-    // against the shadow block's m_pRasterizerState slot (X360 dword_83010A2C, `lwz r11,
-    // (dword_83010A2C - 0x83010950)(r30)` @0x82276B68), apply (`bl sub_827E8690` @0x82276B80 ==
-    // Xbox2SetRasterizerStateLowLevelShadowed), cache (`stw r31, ...` @0x82276B84).
-    // DWARF names it at source shadowingdevice.h:503.
-    //
-    // Free function, not a member: `mr r31, r3` @0x82276B50 takes r3 as the state pointer and the
-    // block base is formed independently at 0x82276B60/0x82276B64. Same argument as the twin; not a
-    // DWARF claim.
-    //
-    // mbRasteriserStateLocked is an IDA-NAMED symbol in the XEX, which is how its identity is known
-    // without a data dump -- the name comes from LockRasteriserState's own assert string,
-    // "false == mbRasteriserStateLocked" (`addi r3, r11, aFalseMbrasteri@l` @0x823F31C4). Its
-    // depth/stencil sibling is named the same way. That asymmetry is what leaves the blend third's
-    // gate an unnamed byte; see the blend overload.
-    // (header-inline in shadowingdevice.h: SetState(const renderengine::RasterizerState*))
-
-    // =================================================================================
-    // shadow::Device::SetState(const renderengine::BlendMaterialState*)  @ 0x82276A68
-    //
-    // The blend third. Gate on mbBlendStateLocked (X360 byte_83010907, `lbz r11, byte_83010907@l(r11)`
-    // @0x82276A84), compare against the shadow block's m_pBlendState slot (X360 dword_83010964,
-    // `lwz r11, (dword_83010964 - 0x83010950)(r30)` @0x82276A98), apply through
-    // Xbox2SetStateLowLevelShadowed (`bl` @0x82276AB0), cache (`stw r31, ...` @0x82276AB4).
-    // DWARF names it at source shadowingdevice.h:496 and spells the parameter `const BlendState*`; in
-    // this tree renderengine::BlendState is a static helper class and the runtime object every applier
-    // consumes is renderengine::BlendMaterialState (blendstate.h:35) -- the same reconciliation the
-    // factory pass made for saBlendStates.
-    //
-    // Free function, not a member: `mr r31, r3` @0x82276A80 takes r3 as the state pointer and the
-    // shadow-block base is formed independently at 0x82276A90/0x82276A94. Not a DWARF claim -- dwarfdump
-    // cannot distinguish static from non-static.
-    //
-    // WHICH BYTE THE GATE IS, settled this round by closed-set elimination rather than left open:
-    //   (a) The three sibling setters gate on three different bytes -- this one on byte_83010907
-    //       (@0x82276A84), 0x82276AD0 on mbDepthStencilStateLocked (@0x82276AEC), 0x82276B38 on
-    //       mbRasteriserStateLocked (@0x82276B54). One gate each, one triple.
-    //   (b) DWARF gives shadow::Device EXACTLY three lock bools and no more: mbRasteriserStateLocked,
-    //       mbBlendStateLocked, mbDepthStencilStateLocked (source shadowingdevice.h:775/776/777).
-    //   (c) Two of the three gates ARE two of the three bools, so the third gate is the third bool.
-    //   (d) The reason IDA left it unnamed: the two it named got their names from assert strings
-    //       ("false == mbRasteriserStateLocked" @0x823F31C4), and mbBlendStateLocked has no
-    //       Lock/Unlock pair with asserts anywhere in the image. The asymmetry is explained, not
-    //       evidence against.
-    // Consequently CgsGraphics::ImRendererBase::mgbStateShadowingDisabled was a host spelling of this
-    // same byte -- DWARF's CgsImRenderer.h declares no such member -- and it MOVED here rather than
-    // being read from there. One console byte, one host home.
-    //
-    // NO NULL GUARD, for the same reason as the twins: the cache write-back the console performs
-    // unconditionally inside the compare IS the invalidation. This is the one applier of the three with
-    // no internal null check, so the guard belongs THERE -- see the FLAGGED early-out in
-    // Xbox2SetStateLowLevelShadowed.
-    //
-    // (header-inline in shadowingdevice.h: SetState(const renderengine::BlendMaterialState*))
-
-    // =====================================================================================
-    // The technique bind, as the X360 inlines it into DispatchList::DispatchAllMeshes
-    // @0x827F2718. It is split in two on PC because the console body is one giant inlined
-    // block: SetMeshTechniquePC is the ON-TECHNIQUE-CHANGE half, SetMeshObjectConstantsPC
-    // (below) the PER-MESH half. Order and content follow the asm exactly:
-    //
-    //   technique change:  state triple
-    //                      vertex program   -> if it CHANGED: external block B (ST+0x2C)
-    //                      internal vertex constants (technique+0x18 list, +0x20 count)
-    //                      pixel program    -> if it CHANGED: external block D (ST+0x60)
-    //                      internal pixel constants (technique+0x1C list, +0x21 count)
-    //                      technique samplers (technique+0x22 count, +0x24 index list)
-    //   per mesh:          external block A (ST+0x1C), external block C (ST+0x50)
-    //
-    // The scratch pointer table the constants come from was gathered at AddToBin time by
-    // AddShaderTechniqueConstantsToDispatchBin in the order [A][C][B][D].
-    //
-    namespace
-    {
-        // Quiet one-shot gates (never traps) for the two per-draw conditions the console
-        // cannot reach.
-        void LogUnsetShaderConstantOnce()
-        {
-            static bool sbLogged = false;
-            if (!sbLogged && (CgsDev::Message::gxMessageFilterFlags & 1))
-            {
-                sbLogged = true;
-            }
-        }
-
-        void LogFallbackTechniqueOnce()
-        {
-            static bool sbLogged = false;
-            if (!sbLogged && (CgsDev::Message::gxMessageFilterFlags & 1))
-            {
-                sbLogged = true;
-            }
-        }
-
-        // A streamed ShaderConstantsExternal block: {count, indices*, names*, handles*}.
-        // The handle is the measured 4-byte renderengine::ProgramVariableHandle
-        // (FORMAT_MAP.md section 3): [0] register index, [1] data type, [2] shader type,
-        // [3] register count.
-        void DispatchExternalBlock(const u32* lpBlock, void* const* lppSources, bool lbPixel)
-        {
-            const u32 luCount = lpBlock[0];
-            if (luCount == 0 || lppSources == 0)
-                return;
-            const u8* const lpaHandles =
-                reinterpret_cast<const u8*>(static_cast<uintptr_t>(lpBlock[3]));
-            if (lpaHandles == 0)
-                return;
-
-            for (u32 luConstant = 0; luConstant < luCount; ++luConstant)
-            {
-                const void* const lpSource = lppSources[luConstant];
-                const u8* const   lpHandle = lpaHandles + 4 * luConstant;
-                if (lpSource == 0 || lpHandle[3] == 0)
-                {
-                    // X360 CgsShaderConstants.cpp:394 asserts here ("lpShaderConstantsToApply is
-                    // NULL. This is probably due to an external constant not getting set").
-                    // On PC the bring-up producer publishes only the constants it can compute,
-                    // so an unset engine constant is expected; skipping leaves the register at
-                    // whatever the previous draw put there. Quiet one-shot, never a trap.
-                    LogUnsetShaderConstantOnce();
-                    continue;
-                }
-            }
-        }
-
-        // The material's per-stage ShaderConstantsInternal block {count, sizes*, data*,
-        // hashes*, handles*} driven through the TECHNIQUE's binding list, whose 4-byte
-        // entries MaterialResourceType::PostFixUpShaderConstants filled in:
-        // [0..1] u16 register index, [2] index into the material block, [3] register count.
-        void DispatchInternalBlock(const u8* lpBindingList, u32 luCount,
-                                   const u32* lpMaterialBlock, bool lbPixel)
-        {
-            if (luCount == 0 || lpBindingList == 0 || lpMaterialBlock == 0)
-                return;
-            const u32* const lpaData =
-                reinterpret_cast<const u32*>(static_cast<uintptr_t>(lpMaterialBlock[2]));
-            if (lpaData == 0)
-                return;
-
-            for (u32 luConstant = 0; luConstant < luCount; ++luConstant)
-            {
-                const u8* const lpEntry = lpBindingList + 4 * luConstant;
-                u16 lu16Register;
-                std::memcpy(&lu16Register, lpEntry, 2);
-                const u32 luBlockIndex   = lpEntry[2];
-                const u32 luNumRegisters = lpEntry[3];
-                if (luNumRegisters == 0 || luBlockIndex >= lpMaterialBlock[0])
-                    continue;
-
-                const void* const lpSource =
-                    reinterpret_cast<const void*>(static_cast<uintptr_t>(lpaData[luBlockIndex]));
-                if (lpSource == 0)
-                {
-                    LogUnsetShaderConstantOnce();
-                    continue;
-                }
-            }
-        }
-    }
-
-
 }

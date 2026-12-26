@@ -54,6 +54,7 @@
 
 namespace BrnGui
 {
+
 namespace
 {
     // ---- the shared mutable ticker layout globals (one copy per build, as on console) ----
@@ -120,94 +121,10 @@ const char* InGameMessageRenderer::KPAC_ROADRULES_INTERVAL_MESSAGES_IDS[3] =
 {
     "RRULES_TKR_HTIMES", "RRULES_TKR_TSTORS", "RRULES_TKR_LSTBTK"
 };
-
-// ---------------------------------------------------------------------------
-// InGameMessage::Construct -- the per-record zero-seed the owner Construct inlines
-// (next, text[0], inUse, roadRule, custom, training, priority, repeats and the hash; the
-// store set of ARTIST 0x8245539C-0x824553C4 for the first record, in the reference line
-// order cpp:1945-1953; the challenge flag and the width are not part of it).
-// ---------------------------------------------------------------------------
-void InGameMessageRenderer::InGameMessage::Construct()
-{
-    mpNextMessage        = 0;
-    macMessageText[0]    = 0;
-    mbInUse              = false;
-    mbIsRoadRuleMessage  = false;
-    mbIsCustomMessage    = false;
-    mbIsTrainingMessage  = false;
-    mbIsPriorityMessage  = false;
-    mbRepeats            = false;
-    muStringHash         = 0;
 }
 
-// ---------------------------------------------------------------------------
-// InGameMessage::SetupMessage @0x8244B7A0 -- format the text (0..3 positional params
-// through the CgsUnicode print family), hash it, latch the flags. Store map:
-// +517 priority, +518 roadRule, +519 custom, +520 training, +521 challenge, +522 repeats.
-// ---------------------------------------------------------------------------
-void InGameMessageRenderer::InGameMessage::SetupMessage(
-    bool lbPriority, bool lbRoadRule, bool lbCustom, bool lbTraining, bool lbChallenge,
-    bool lbRepeats, const CgsUnicode::CgsUtf8* lpMessageText, s32 liNumParams,
-    const CgsUnicode::CgsUtf8* lpParam1, const CgsUnicode::CgsUtf8* lpParam2,
-    const CgsUnicode::CgsUtf8* lpParam3)
+namespace BrnGui
 {
-    // ARTIST 0x8244B7DC..0x8244B7F4: the assert falls through to the switch (no early return).
-    CGS_ASSERT_AT(lpMessageText != 0, "lpMessageText", CGS_ARTIST_FILE, 1978);
-
-    switch (liNumParams)
-    {
-        case 0:
-            CgsUnicode::CopyN(macMessageText, lpMessageText, 512);
-            break;
-
-        case 1:
-            CGS_ASSERT_AT(lpParam1 != 0, "lpParam1", CGS_ARTIST_FILE, 1995);
-            // ARTIST 0x8244B870 / 0x8244B890: the one-argument Print<> wrapper, inlined (UnicodeBuffer::Convert
-            // then _Print).
-            CgsUnicode::Print(lpMessageText, macMessageText, 512, lpParam1);
-            break;
-
-        case 2:
-            CGS_ASSERT_AT(lpParam1 != 0, "lpParam1", CGS_ARTIST_FILE, 2007);
-            CGS_ASSERT_AT(lpParam2 != 0, "lpParam2", CGS_ARTIST_FILE, 2008);
-            // ARTIST 0x8244B8FC calls Print<const CgsUtf8*, const CgsUtf8*> out of line.
-            CgsUnicode::Print(lpMessageText, macMessageText, 512, lpParam1, lpParam2);
-            break;
-
-        case 3:
-            CGS_ASSERT_AT(lpParam1 != 0, "lpParam1", CGS_ARTIST_FILE, 2021);
-            CGS_ASSERT_AT(lpParam2 != 0, "lpParam2", CGS_ARTIST_FILE, 2022);
-            CGS_ASSERT_AT(lpParam3 != 0, "lpParam3", CGS_ARTIST_FILE, 2023);
-            // ARTIST 0x8244B994 calls the three-argument Print<> out of line.
-            CgsUnicode::Print(lpMessageText, macMessageText, 512, lpParam1, lpParam2, lpParam3);
-            break;
-
-        default:
-            CGS_FAIL_AT(
-                       "Unhandled number of params in InGameMessageRenderer::InGameMessage::SetupMessage\n", CGS_ARTIST_FILE, 2036);
-            break;
-    }
-
-    muStringHash = CgsContainers::CgsHash::CalculateHash(
-        reinterpret_cast<char*>(macMessageText),
-        static_cast<int>(std::strlen(reinterpret_cast<const char*>(macMessageText))));
-
-    mbIsRoadRuleMessage  = lbRoadRule;    // +518
-    mbIsCustomMessage    = lbCustom;      // +519
-    mbIsTrainingMessage  = lbTraining;    // +520
-    mpNextMessage        = 0;             // +512
-    mbInUse              = true;          // +516
-    mbIsPriorityMessage  = lbPriority;    // +517
-    mbIsChallengeMessage = lbChallenge;   // +521
-    mbRepeats            = lbRepeats;     // +522
-}
-
-// InGameMessage::SetNext: DWARF defines it in this file (cpp:2070), not in the header; ARTIST keeps no out-of-line
-// copy (the universe has no function of the name) and expands it at every caller of the unity.
-void InGameMessageRenderer::InGameMessage::SetNext(InGameMessage* lpNextMessage)
-{
-    mpNextMessage = lpNextMessage;
-}
 
 // ---------------------------------------------------------------------------
 // Construct @0x82455308.
@@ -252,6 +169,23 @@ void InGameMessageRenderer::Construct()
     mbShowingBreakingNews      = false;               // +5021
     mbShownStartEngineTip      = false;               // +5022
     mbShowAutoSaveMessage      = false;               // +5023
+}
+
+// ---------------------------------------------------------------------------
+// SetLanguageManager @0x82443FB0 (re-homed from the 2026-08-16 minimal slice, with
+// the two globals' identity CORRECTED -- see the file banner).
+// ---------------------------------------------------------------------------
+void InGameMessageRenderer::SetLanguageManager(CgsLanguage::LanguageManager* lpLanguageManager)
+{
+    CGS_ASSERT_AT(lpLanguageManager != 0, "lpLanguageManager", CGS_ARTIST_FILE_BRNINGAMEMESSAGERENDERER_H, 440);
+
+    mpLanguageManager = lpLanguageManager;
+
+    if (lpLanguageManager->GetCurrentLanguage() == KI_WIDE_GLYPH_LANGUAGE)
+    {
+        gfTickerFontHeight = 28.0f;   // flt_82F25818 <- 28.0
+        gfTickerTextPosY   = 629.0f;    // flt_82F2581C <- 629.0
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -318,7 +252,7 @@ bool InGameMessageRenderer::Release()
     {
         case E_RELEASESTAGE_START:
             meReleaseStage   = E_RELEASESTAGE_START;
-            mRoadRulesToShow.UnSetAll();
+            mRoadRulesToShow.Release();
             if (mpBlendState)
                 mpHeapAllocator->Free(mBlendStateResource);
             meReleaseStage = E_RELEASESTAGE_DONE;
@@ -356,631 +290,6 @@ void InGameMessageRenderer::Update()
         // ARTIST 0x82446F40: `li r10,-1 ; subf r11,r10,r11` (the -1 is the left operand, D18).
         mbGamePausedForDisconnect = (-1 == mpGuiCache->GetActiveControllerIndex());  // cache+19256
     }
-}
-
-// ---------------------------------------------------------------------------
-// GetID @0x82446F58.
-// ---------------------------------------------------------------------------
-CgsID InGameMessageRenderer::GetID() const
-{
-    return KID_INGAME_MESSAGE;
-}
-
-// ---------------------------------------------------------------------------
-// SetLanguageManager @0x82443FB0 (re-homed from the 2026-08-16 minimal slice, with
-// the two globals' identity CORRECTED -- see the file banner).
-// ---------------------------------------------------------------------------
-void InGameMessageRenderer::SetLanguageManager(CgsLanguage::LanguageManager* lpLanguageManager)
-{
-    CGS_ASSERT_AT(lpLanguageManager != 0, "lpLanguageManager", CGS_ARTIST_FILE_BRNINGAMEMESSAGERENDERER_H, 440);
-
-    mpLanguageManager = lpLanguageManager;
-
-    if (lpLanguageManager->GetCurrentLanguage() == KI_WIDE_GLYPH_LANGUAGE)
-    {
-        gfTickerFontHeight = 28.0f;   // flt_82F25818 <- 28.0
-        gfTickerTextPosY   = 629.0f;    // flt_82F2581C <- 629.0
-    }
-}
-
-// ---------------------------------------------------------------------------
-// ResetYPos @0x82446F70 -- re-seat the text Y for the mode (mode 5, custom
-// messages, keeps whatever event 535 set).
-// ---------------------------------------------------------------------------
-void InGameMessageRenderer::ResetYPos()
-{
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1898);   // :1898
-
-    switch (meTickerMode)
-    {
-        case E_TICKERMODE_STARTENGINE:
-        case E_TICKERMODE_OFFLINE:
-        case E_TICKERMODE_SIGNEDIN:
-        case E_TICKERMODE_ROADRULES:
-        case E_TICKERMODE_AUTOSAVE_MESSAGE:
-        case E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE:
-            mfTextPosY = gfTickerTextPosY;   // flt_82F2581C
-            break;
-
-        case E_TICKERMODE_CUSTOMMESSAGES:
-            break;
-
-        default:
-            CGS_FAIL_STREAM_AT("Invalid ticker mode " << meTickerMode << " in InGameMessageRenderer::ResetYPos\n", CGS_ARTIST_FILE, 1925);  // :1925
-            break;
-    }
-}
-
-// ---------------------------------------------------------------------------
-// ClearAllMessages @0x8244B4E0 -- unlink every queued message, KEEPING challenge
-// messages unless lbClearChallenge and training messages unless lbClearTraining.
-// ---------------------------------------------------------------------------
-void InGameMessageRenderer::ClearAllMessages(bool lbClearTraining, bool lbClearChallenge)
-{
-    InGameMessage* lpMessage = mpCurrentMessage;
-    InGameMessage* lpKept    = 0;   // the last message that survived (list splice anchor)
-
-    while (lpMessage != 0)
-    {
-        if (!lpMessage->mbIsChallengeMessage || lbClearChallenge)      // +521
-        {
-            if (!lpMessage->mbIsTrainingMessage || lbClearTraining)    // +520
-            {
-                lpMessage->mbInUse = false;
-                if (mpCurrentMessage == lpMessage)
-                {
-                    mpCurrentMessage = lpMessage->mpNextMessage;
-                }
-                if (lpKept != 0)
-                {
-                    lpKept->mpNextMessage = lpMessage->mpNextMessage;
-                }
-            }
-            else
-            {
-                lpKept = lpMessage;
-            }
-        }
-        else
-        {
-            lpKept = lpMessage;
-        }
-
-        lpMessage = lpMessage->mpNextMessage;
-    }
-}
-
-// ---------------------------------------------------------------------------
-// GetNumMessages / GetNumRoadRuleMessages / GetNumCustomMessages / IsShowingTrainingTip: DWARF
-// BrnInGameMessageRenderer.cpp:1513 / :1536 / :1562 / :1587. Bodies from the PS3 line table
-// (:1516..:1524 and the three siblings); the locals are DWARF's liNum... and lpMessage.
-// ---------------------------------------------------------------------------
-s32 InGameMessageRenderer::GetNumMessages() const
-{
-    s32 liNumMessages = 0;
-    InGameMessage* lpMessage = mpCurrentMessage;
-    while (lpMessage != 0)
-    {
-        ++liNumMessages;
-        lpMessage = lpMessage->GetNext();
-    }
-    return liNumMessages;
-}
-
-s32 InGameMessageRenderer::GetNumRoadRuleMessages() const
-{
-    s32 liNumRoadRuleMessages = 0;
-    InGameMessage* lpMessage = mpCurrentMessage;
-    while (lpMessage != 0)
-    {
-        if (lpMessage->GetIsRoadRuleMessage())
-        {
-            ++liNumRoadRuleMessages;
-        }
-        lpMessage = lpMessage->GetNext();
-    }
-    return liNumRoadRuleMessages;
-}
-
-s32 InGameMessageRenderer::GetNumCustomMessages() const
-{
-    s32 liNumCustomMessages = 0;
-    InGameMessage* lpMessage = mpCurrentMessage;
-    while (lpMessage != 0)
-    {
-        if (lpMessage->GetIsCustomMessage())
-        {
-            ++liNumCustomMessages;
-        }
-        lpMessage = lpMessage->GetNext();
-    }
-    return liNumCustomMessages;
-}
-
-bool InGameMessageRenderer::IsShowingTrainingTip() const
-{
-    InGameMessage* lpMessage = mpCurrentMessage;
-    while (lpMessage != 0)
-    {
-        if (lpMessage->GetIsTrainingMessage())
-        {
-            return true;
-        }
-        lpMessage = lpMessage->GetNext();
-    }
-    return false;
-}
-
-// ---------------------------------------------------------------------------
-// UpdateTickerMode @0x8244B570 -- pick the mode for this frame, and on a change
-// reset/fade the presentation.
-// ---------------------------------------------------------------------------
-void InGameMessageRenderer::UpdateTickerMode()
-{
-    // DWARF BrnInGameMessageRenderer.cpp:1803 `ETickerMode leTickerMode` is the only local; the order
-    // is the PS3 line table's (:1801 assert, :1815 / :1819 / :1824 / :1829 / :1836 the mode choice,
-    // :1848 the change test, :1851..:1857 the mode store, :1860..:1881 the two arms).
-    ETickerMode leTickerMode;
-
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1800);   // ARTIST 0x8244B590
-
-    // ARTIST compares each flag with 1 (`cmplwi r11,1`): the original wrote `== true`.
-    if (mbGamePausedForDisconnect == true)
-    {
-        leTickerMode = E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE;
-    }
-    else if (mbShowAutoSaveMessage == true)
-    {
-        leTickerMode = E_TICKERMODE_AUTOSAVE_MESSAGE;
-    }
-    else if (GetNumCustomMessages() > 0)
-    {
-        leTickerMode = E_TICKERMODE_CUSTOMMESSAGES;
-    }
-    else if (mpGuiCache->GetActiveRoadRule() != 0 && (!mRoadRulesToShow.IsZero() || GetNumRoadRuleMessages() > 0))
-    {
-        leTickerMode = E_TICKERMODE_ROADRULES;
-    }
-    else
-    {
-        leTickerMode = mpGuiCache->AreRoadRuleFriendScoresAvailable() ? E_TICKERMODE_SIGNEDIN
-                                                                       : E_TICKERMODE_OFFLINE;
-    }
-
-    if (meTickerMode != leTickerMode)
-    {
-        if (meTickerMode == E_TICKERMODE_STARTENGINE)
-        {
-            mbShownStartEngineTip = true;        // +5022
-        }
-        meTickerMode = leTickerMode;
-
-        if (leTickerMode == E_TICKERMODE_AUTOSAVE_MESSAGE ||
-            leTickerMode == E_TICKERMODE_CUSTOMMESSAGES ||
-            leTickerMode == E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE)
-        {
-            meUpdateStage = E_UPDATESTAGE_NOTDISPLAYED;
-            mfTimeRemainingInState = 0.0f;
-            // Drop a leading PRIORITY autosave message so the new mode starts clean.
-            if (mpCurrentMessage != 0 && mpCurrentMessage->GetIsPriorityMessage() && mpCurrentMessage == &mAutoSaveMessage)
-            {
-                mpCurrentMessage->SetInUse(false);
-                mpCurrentMessage = mpCurrentMessage->GetNext();
-            }
-        }
-        else
-        {
-            StartFadeOutIfDisplayingAnything();
-            ClearAllMessages(true, false);
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// AddNewMessage @0x82455790.
-// ---------------------------------------------------------------------------
-bool InGameMessageRenderer::AddNewMessage(
-    bool lbIsPriorityMessage, bool lbIsRoadRuleMessage, bool lbIsCustomMessage, bool lbRepeats,
-    bool lbIsTrainingMessage, bool lbAllowDuplicates, bool lbIsChallengeMessage,
-    const CgsUnicode::CgsUtf8* lpMessageText, s32 liNumParams,
-    const CgsUnicode::CgsUtf8* lpParam1, const CgsUnicode::CgsUtf8* lpParam2,
-    const CgsUnicode::CgsUtf8* lpParam3)
-{
-    CGS_ASSERT_AT(false == ((true == lbIsPriorityMessage) && (true == lbIsCustomMessage)),
-                  "false == (( true == lbIsPriorityMessage) && ( true == lbIsCustomMessage ))", CGS_ARTIST_FILE, 1120);
-    CGS_ASSERT_AT(mTextObject.mpFont != 0, "Font for the InGameMessageRenderer was not Loaded", CGS_ARTIST_FILE, 1121);
-
-    // The gap to the next line: the screen width less where the head message's text ends, floored.
-    InGameMessage* lpMessage = mpCurrentMessage;
-    if (lpMessage != 0)
-    {
-        f32 lfThisTextStartPosX = mfTextStartPosX;
-        f32 lfStringWidth = mTextObject.mpFont->GetStringWidth(lpMessage->macMessageText);
-        f32 lfThisTextEndPosX = lfThisTextStartPosX + (lfStringWidth * mTextObject.mfFontHeight);
-        mfMessageGap = K_MESSAGE_START_POS_X - lfThisTextEndPosX;
-        if (mfMessageGap < KF_DEFAULT_MESSAGE_GAP)
-        {
-            mfMessageGap = KF_DEFAULT_MESSAGE_GAP;
-        }
-    }
-
-    if (true == lbIsPriorityMessage)
-    {
-        // The auto-save record takes the head: SetupMessage(priority, repeats) then SetNext (the PS3
-        // line table expands both arms of the cpp:1145 test).
-        mAutoSaveMessage.SetupMessage(true, false, false, false, false, true,
-                                      lpMessageText, liNumParams, lpParam1, lpParam2, lpParam3);
-        if (mpCurrentMessage != 0)
-        {
-            mAutoSaveMessage.SetNext(mpCurrentMessage);
-        }
-        else
-        {
-            mAutoSaveMessage.SetNext(0);
-        }
-        mpCurrentMessage = &mAutoSaveMessage;
-        return true;
-    }
-
-    for (s32 i = 0; i < K_MAX_INGAME_MESSAGES; ++i)
-    {
-        if (false == maMessages[i].mbInUse)
-        {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "Adding ticker message : \"" << (const char*)lpMessageText
-                                           << "\"\nMessage has " << liNumParams << " parameters\n";
-            }
-            maMessages[i].SetupMessage(lbIsPriorityMessage, lbIsRoadRuleMessage, lbIsCustomMessage,
-                                       lbIsTrainingMessage, lbIsChallengeMessage, lbRepeats,
-                                       lpMessageText, liNumParams, lpParam1, lpParam2, lpParam3);
-            maMessages[i].SetStringWidth(
-                mTextObject.mpFont->GetStringWidthIgnoringNewlines(maMessages[i].macMessageText));
-
-            bool lbIsDuplicateToBeDeleted = false;
-            if (!lbAllowDuplicates)
-            {
-                InGameMessage* lpMessage = mpCurrentMessage;
-                while (lpMessage != 0)
-                {
-                    if (lpMessage->muStringHash == maMessages[i].muStringHash)
-                    {
-                        lbIsDuplicateToBeDeleted = true;
-                        break;
-                    }
-                    lpMessage = lpMessage->GetNext();
-                }
-            }
-            if (lbIsDuplicateToBeDeleted)
-            {
-                maMessages[i].Construct();
-            }
-            else
-            {
-                InGameMessage* lpMessage = mpCurrentMessage;
-                if (lpMessage != 0)
-                {
-                    while (lpMessage->GetNext() != 0)
-                    {
-                        lpMessage = lpMessage->GetNext();
-                    }
-                    lpMessage->SetNext(&maMessages[i]);
-                }
-                else
-                {
-                    mpCurrentMessage = &maMessages[i];
-                }
-            }
-            return true;
-        }
-    }
-    return false;
-}
-
-// ---------------------------------------------------------------------------
-// DrawMessages @0x82455B10 -- lay each queued line into mTextObject and RenderString
-// it, walking the scroll position; a repeated head wraps to the tail, a finished
-// non-repeating head is retired.
-// ---------------------------------------------------------------------------
-void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer)
-{
-    InGameMessage* lpMessage = mpCurrentMessage;
-    f32 lfThisTextStartPosX = mfTextStartPosX;
-    f32 lfThisTextEndPosX;
-    bool lbLoopedMessages = false;
-    rw::RGBA lTextColour;
-    // ARTIST 0x82455B48..0x82455B60: the language compare reads the manager in place (no null test).
-    if (mpLanguageManager->GetCurrentLanguage() == KI_WIDE_GLYPH_LANGUAGE)
-    {
-        lTextColour = K_MARKER_COLOURS_ORANGE;
-    }
-    else
-    {
-        lTextColour = K_MARKER_COLOURS_WHITE;
-    }
-
-    if (lpMessage != 0)
-    {
-        if (true == lpMessage->mbIsPriorityMessage)
-        {
-            mTextObject.SetText(lpMessage->macMessageText);
-            mTextObject.mfFontHeight = gfTickerFontHeight;                 // 0x82F25818
-            mTextObject.mTextColour = lTextColour;
-            mTextObject.mTextColour.SetAlpha(mu8TextAlpha);
-            mTextObject.mv2TopLeft.Set(lfThisTextStartPosX, mfTextPosY);
-            mTextObject.mv2BottomRight.Set(K_MESSAGE_START_POS_X, mfTextPosY + K_MESSAGE_HEIGHT);
-            mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
-
-            f32 lfStringWidth = mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String);
-            mTextObject.SetStringWidth(lfStringWidth);
-            lfStringWidth = mTextObject.mfFontHeight * lfStringWidth;
-            mpTextRenderer->RenderString(lpIm2dRenderBuffer, mTextObject);
-            lfThisTextEndPosX = lfStringWidth + lfThisTextStartPosX;
-            // 0x82001CC0 holds 0.0f
-            if (lfThisTextEndPosX <= 0.0f)
-            {
-                mfTextStartPosX = K_MESSAGE_START_POS_X;
-            }
-        }
-        else
-        {
-            while (lpMessage != 0 && lfThisTextStartPosX < K_MESSAGE_START_POS_X)
-            {
-                mTextObject.SetText(lpMessage->macMessageText);
-                mTextObject.mfFontHeight = gfTickerFontHeight;                 // 0x82F25818
-                mTextObject.mTextColour = lTextColour;
-                mTextObject.mTextColour.SetAlpha(mu8TextAlpha);
-                mTextObject.mv2TopLeft.Set(lfThisTextStartPosX, mfTextPosY);
-                mTextObject.mv2BottomRight.Set(K_MESSAGE_START_POS_X, mfTextPosY + K_MESSAGE_HEIGHT);
-                mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
-
-                f32 lfStringWidth = lpMessage->GetStringWidth();
-                mTextObject.SetStringWidth(lfStringWidth);
-                lfStringWidth = mTextObject.mfFontHeight * lfStringWidth;
-                mpTextRenderer->RenderString(lpIm2dRenderBuffer, mTextObject);
-                lfThisTextEndPosX = lfStringWidth + lfThisTextStartPosX;
-                // 0x82F25BB0 is mfMessageGap
-                if (mpCurrentMessage->mbRepeats)
-                {
-                    lfThisTextStartPosX = lfThisTextEndPosX + KF_DEFAULT_MESSAGE_GAP;
-                }
-                else
-                {
-                    lfThisTextStartPosX = mfMessageGap + lfThisTextEndPosX;
-                }
-
-                if (lpMessage == mpCurrentMessage && lfThisTextEndPosX <= 0.0f)
-                {
-                    if (mpCurrentMessage->mbRepeats)
-                    {
-                        InGameMessage* lpThisMessage = mpCurrentMessage;
-                        InGameMessage* lpLastMessage = mpCurrentMessage;
-                        lpMessage = lpMessage->GetNext();
-                        if (lpMessage != 0)
-                        {
-                            while (lpLastMessage->GetNext() != 0)
-                            {
-                                lpLastMessage = lpLastMessage->GetNext();
-                            }
-                            lpLastMessage->SetNext(lpThisMessage);
-                            mpCurrentMessage = mpCurrentMessage->GetNext();
-                            lpThisMessage->SetNext(0);
-                            lpMessage = mpCurrentMessage;
-                        }
-                        mfTextStartPosX = lfThisTextStartPosX;
-                        if (lpMessage == 0)
-                        {
-                            lpMessage = mpCurrentMessage;
-                            lbLoopedMessages = true;
-                            if (lpMessage == 0)
-                            {
-                                return;
-                            }
-                        }
-                        while (lpMessage != 0 && !lpMessage->mbRepeats && lbLoopedMessages)
-                        {
-                            lpMessage = lpMessage->GetNext();
-                        }
-                    }
-                    else
-                    {
-                        mpCurrentMessage->SetInUse(false);
-                        mpCurrentMessage = mpCurrentMessage->GetNext();
-                        mfTextStartPosX = lfThisTextStartPosX;
-                        lpMessage = mpCurrentMessage;
-                    }
-                }
-                else
-                {
-                    lpMessage = lpMessage->GetNext();
-                    if (lpMessage == 0)
-                    {
-                        lpMessage = mpCurrentMessage;
-                        lbLoopedMessages = true;
-                        if (lpMessage == 0)
-                        {
-                            return;
-                        }
-                    }
-                    while (lpMessage != 0 && !lpMessage->mbRepeats && lbLoopedMessages)
-                    {
-                        lpMessage = lpMessage->GetNext();
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// DrawBackground @0x8245CC20 -- the black band behind the text: a 4-vertex
-// triangle strip over [0..1280] x [posY-2 .. posY+fontHeight+2], black at
-// mu8BackgroundAlpha. Skipped entirely at alpha 0.
-// ---------------------------------------------------------------------------
-void InGameMessageRenderer::DrawBackground(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer)
-{
-    // DWARF BrnInGameMessageRenderer.cpp:1239 / :1247 / :1255..:1258; the statement order is the PS3
-    // line table's (:1237 gate, :1247 colour, :1250..:1253 the four vertex colours, :1255..:1258 the
-    // rectangle, :1266 the submit). ARTIST 0x8245CC20 submits through the buffer's own Render
-    // (the Im2dRenderBuffer pointer + 4) and sets no texture.
-    if (mu8BackgroundAlpha != 0)
-    {
-        CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];
-
-        rw::RGBA lBackgroundColour = K_BACKGROUND_COLOURS_BLACK;   // 0x82F25BB4
-        lBackgroundColour.SetAlpha(mu8BackgroundAlpha);
-
-        lVertexList[0].mv4Colour = lBackgroundColour;
-        lVertexList[1].mv4Colour = lBackgroundColour;
-        lVertexList[2].mv4Colour = lBackgroundColour;
-        lVertexList[3].mv4Colour = lBackgroundColour;
-
-        // 0x82001D9C is 2.0f, 0x82F25818 is gfTickerFontHeight, 0x82054F3C is 1280.0f.
-        f32 lfTop = mfTextPosY - 2.0f;
-        f32 lfBottom = mfTextPosY + gfTickerFontHeight + 2.0f;
-        f32 lfLeft = 0.0f;
-        f32 lfRight = K_MESSAGE_START_POS_X;   // 0x82054F3C
-
-        lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
-        lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
-        lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
-        lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
-        lVertexList[0].mv2Pos.Set(lfLeft, lfTop);
-        lVertexList[1].mv2Pos.Set(lfLeft, lfBottom);
-        lVertexList[2].mv2Pos.Set(lfRight, lfTop);
-        lVertexList[3].mv2Pos.Set(lfRight, lfBottom);
-
-        lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// BufferMessagesForGameMode @0x82455E98 -- refill the queue for the current mode.
-// [FLAG PARTIAL, named]: mode 4 (ROADRULES -- the breaking-news id table
-// off_82F2584C + the RRULES clock format) is un-transcribed; it is unreachable on
-// this build (no active road rule -- see UpdateTickerMode). Modes 6/7 are whole.
-// Modes 1/2/3 (start-engine / offline / signed-in ambient strings) fall through
-// with no messages, exactly as the console's switch does (no case for them here).
-// ---------------------------------------------------------------------------
-void InGameMessageRenderer::BufferMessagesForGameMode()
-{
-    switch (meTickerMode)
-    {
-        case E_TICKERMODE_ROADRULES:
-        {
-            CgsSystem::DateAndTime lDateAndTime;
-            const CgsUnicode::CgsUtf8* lpFormatString;
-            char lacHoursString[16];
-            char lacMinutesString[16];
-            if (mbShowingBreakingNews)
-            {
-                lpFormatString = mpLanguageManager->FindString(KPAC_BREAKINGNEWS_MESSAGES_IDS[mu8NextRoadRulesMessage]);
-                CGS_ASSERT_STREAM_AT(lpFormatString != 0,
-                                     "Couldn't find a string for breaking news message "
-                                         << KPAC_BREAKINGNEWS_MESSAGES_IDS[mu8NextRoadRulesMessage] << ".\n",
-                                     CGS_ARTIST_FILE, 1668);
-                ++mu8NextRoadRulesMessage;
-                mu8NextRoadRulesMessage %= KI_NUM_BREAKINGNEWS_MESSAGES;
-            }
-            else
-            {
-                lpFormatString = mpLanguageManager->FindString(KAC_LATESTRULEBREAKERS_STRINGID);
-                CGS_ASSERT_AT(lpFormatString != 0, "lpFormatString", CGS_ARTIST_FILE, 1677);
-            }
-            lDateAndTime.SetLocal(true);
-            lDateAndTime.Update();
-            CgsCore::SPrintf(lacHoursString, 15, "%02d", lDateAndTime.GetHour());
-            CgsCore::SPrintf(lacMinutesString, 15, "%02d", lDateAndTime.GetMinute());
-            lacHoursString[15] = 0;
-            lacMinutesString[15] = 0;
-            AddNewMessage(false, true, false, false, false, false, false, lpFormatString, 2,
-                          // DWARF declares lacHoursString / lacMinutesString char[16] (cpp:1660 / :1661) and
-                          // AddNewMessage's lpParam1 / lpParam2 const CgsUtf8*: the arrays are passed through that cast.
-                          reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacHoursString),
-                          reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacMinutesString), 0);
-            break;
-        }
-
-        case E_TICKERMODE_AUTOSAVE_MESSAGE:
-        {
-            // DWARF cpp:84 declares KAC_AUTOSAVE_STRING const char[7] and AddNewMessage takes const CgsUtf8*, so the
-            // text is cast (ARTIST 0x82456098 passes the string's address).
-            AddNewMessage(true, false, false, true, false, true, false,
-                          reinterpret_cast<const CgsUnicode::CgsUtf8*>(KAC_AUTOSAVE_STRING), 0, 0, 0, 0);
-            break;
-        }
-
-        case E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE:
-        {
-            // ARTIST 0x824560E4..0x824560F8: the language manager is read in place (no null test), and a
-            // missed lookup falls back to the key itself.
-            const CgsUnicode::CgsUtf8* lpString = mpLanguageManager->FindString(KAC_RECONNECT_CONTROLLER_STRING);
-            if (lpString == 0)
-            {
-                // DWARF cpp:85 declares KAC_RECONNECT_CONTROLLER_STRING const char[24], lpString (cpp:1711) is const CgsUtf8*.
-                lpString = reinterpret_cast<const CgsUnicode::CgsUtf8*>(KAC_RECONNECT_CONTROLLER_STRING);
-            }
-            AddNewMessage(true, false, false, true, false, false, false, lpString, 0, 0, 0, 0);
-            break;
-        }
-
-        case E_TICKERMODE_NONE:
-        case E_TICKERMODE_NUM:
-            CGS_FAIL_AT(
-                       "Unhandled ticker mode in InGameMessageRenderer::BufferMessagesForGameMode", CGS_ARTIST_FILE, 1726); // :1726
-            break;
-
-        default:
-            break;
-    }
-}
-
-// ---------------------------------------------------------------------------
-// RequestNewRoadRulesScore -- the road-rules feed's score-request pump.
-// Returns false (nothing requested) when the message list is full, or when there is
-// no next road: in breaking-news mode the lowest road still set in mRoadRulesToShow,
-// otherwise the road after the last score received (the last road is 63). Else it
-// posts GuiEventRoadRuleTickerScoreRequest (329, 4 bytes: the road's challenge index)
-// on the output queue and returns true. Neither path consumes the index here (no
-// store to the mask or to miLastRoadRuleScoreReceived). The bit-array walk's own
-// "bit off the end" assert is the inlined BitArray accessor's, unreachable for 64 bits.
-// ---------------------------------------------------------------------------
-bool InGameMessageRenderer::RequestNewRoadRulesScore()
-{
-    // The message count is DWARF's GetNumMessages() (cpp:1513); ARTIST expands its loop here.
-    if (GetNumMessages() == K_MAX_INGAME_MESSAGES)
-    {
-        return false;
-    }
-
-    s32 liRoadIndex;
-    if (mbShowingBreakingNews)
-    {
-        if (mRoadRulesToShow.IsZero())
-        {
-            return false;
-        }
-        liRoadIndex = mRoadRulesToShow.GetFirstNonZeroBit();
-    }
-    else
-    {
-        if (miLastRoadRuleScoreReceived == BrnGameState::KI_MAX_CHALLENGES - 1)
-        {
-            return false;
-        }
-        liRoadIndex = miLastRoadRuleScoreReceived + 1;
-    }
-
-    CGS_ASSERT_AT(liRoadIndex >= 0, "liRoadIndex >= 0", CGS_ARTIST_FILE, 1776);
-    CGS_ASSERT_AT(liRoadIndex < BrnGameState::KI_MAX_CHALLENGES,
-               "liRoadIndex < BrnGameState::KI_MAX_CHALLENGES", CGS_ARTIST_FILE, 1777);
-
-    // DWARF lScoreRequest (cpp:1781): the request record is filled AFTER the asserts (ARTIST
-    // 0x82469020 stores the index into the stack record just before AddEvent, 0x82469028).
-    GuiEventRoadRuleTickerScoreRequest lScoreRequest;
-    lScoreRequest.mRoadChallengeIndex = liRoadIndex;
-    mpOutputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lScoreRequest), 329, 4);
-    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -1450,6 +759,702 @@ void InGameMessageRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers
         lpIm2dRenderBuffer->EndRendering();
     }
 }
-}   // namespace BrnGui
+
+// ---------------------------------------------------------------------------
+// GetID @0x82446F58.
+// ---------------------------------------------------------------------------
+CgsID InGameMessageRenderer::GetID() const
+{
+    return KID_INGAME_MESSAGE;
+}
+
+// ---------------------------------------------------------------------------
+// AddNewMessage @0x82455790.
+// ---------------------------------------------------------------------------
+bool InGameMessageRenderer::AddNewMessage(
+    bool lbIsPriorityMessage, bool lbIsRoadRuleMessage, bool lbIsCustomMessage, bool lbRepeats,
+    bool lbIsTrainingMessage, bool lbAllowDuplicates, bool lbIsChallengeMessage,
+    const CgsUnicode::CgsUtf8* lpMessageText, s32 liNumParams,
+    const CgsUnicode::CgsUtf8* lpParam1, const CgsUnicode::CgsUtf8* lpParam2,
+    const CgsUnicode::CgsUtf8* lpParam3)
+{
+    CGS_ASSERT_AT(false == ((true == lbIsPriorityMessage) && (true == lbIsCustomMessage)),
+                  "false == (( true == lbIsPriorityMessage) && ( true == lbIsCustomMessage ))", CGS_ARTIST_FILE, 1120);
+    CGS_ASSERT_AT(mTextObject.mpFont != 0, "Font for the InGameMessageRenderer was not Loaded", CGS_ARTIST_FILE, 1121);
+
+    // The gap to the next line: the screen width less where the head message's text ends, floored.
+    InGameMessage* lpMessage = mpCurrentMessage;
+    if (lpMessage != 0)
+    {
+        f32 lfThisTextStartPosX = mfTextStartPosX;
+        f32 lfStringWidth = mTextObject.mpFont->GetStringWidth(lpMessage->macMessageText);
+        f32 lfThisTextEndPosX = lfThisTextStartPosX + (lfStringWidth * mTextObject.mfFontHeight);
+        mfMessageGap = K_MESSAGE_START_POS_X - lfThisTextEndPosX;
+        if (mfMessageGap < KF_DEFAULT_MESSAGE_GAP)
+        {
+            mfMessageGap = KF_DEFAULT_MESSAGE_GAP;
+        }
+    }
+
+    if (true == lbIsPriorityMessage)
+    {
+        // The auto-save record takes the head: SetupMessage(priority, repeats) then SetNext (the PS3
+        // line table expands both arms of the cpp:1145 test).
+        mAutoSaveMessage.SetupMessage(true, false, false, false, false, true,
+                                      lpMessageText, liNumParams, lpParam1, lpParam2, lpParam3);
+        if (mpCurrentMessage != 0)
+        {
+            mAutoSaveMessage.SetNext(mpCurrentMessage);
+        }
+        else
+        {
+            mAutoSaveMessage.SetNext(0);
+        }
+        mpCurrentMessage = &mAutoSaveMessage;
+        return true;
+    }
+
+    for (s32 i = 0; i < K_MAX_INGAME_MESSAGES; ++i)
+    {
+        if (false == maMessages[i].mbInUse)
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "Adding ticker message : \"" << (const char*)lpMessageText
+                                           << "\"\nMessage has " << liNumParams << " parameters\n";
+            }
+            maMessages[i].SetupMessage(lbIsPriorityMessage, lbIsRoadRuleMessage, lbIsCustomMessage,
+                                       lbIsTrainingMessage, lbIsChallengeMessage, lbRepeats,
+                                       lpMessageText, liNumParams, lpParam1, lpParam2, lpParam3);
+            maMessages[i].SetStringWidth(
+                mTextObject.mpFont->GetStringWidthIgnoringNewlines(maMessages[i].macMessageText));
+
+            bool lbIsDuplicateToBeDeleted = false;
+            if (!lbAllowDuplicates)
+            {
+                InGameMessage* lpMessage = mpCurrentMessage;
+                while (lpMessage != 0)
+                {
+                    if (lpMessage->muStringHash == maMessages[i].muStringHash)
+                    {
+                        lbIsDuplicateToBeDeleted = true;
+                        break;
+                    }
+                    lpMessage = lpMessage->GetNext();
+                }
+            }
+            if (lbIsDuplicateToBeDeleted)
+            {
+                maMessages[i].Construct();
+            }
+            else
+            {
+                InGameMessage* lpMessage = mpCurrentMessage;
+                if (lpMessage != 0)
+                {
+                    while (lpMessage->GetNext() != 0)
+                    {
+                        lpMessage = lpMessage->GetNext();
+                    }
+                    lpMessage->SetNext(&maMessages[i]);
+                }
+                else
+                {
+                    mpCurrentMessage = &maMessages[i];
+                }
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------------------
+// DrawBackground @0x8245CC20 -- the black band behind the text: a 4-vertex
+// triangle strip over [0..1280] x [posY-2 .. posY+fontHeight+2], black at
+// mu8BackgroundAlpha. Skipped entirely at alpha 0.
+// ---------------------------------------------------------------------------
+void InGameMessageRenderer::DrawBackground(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer)
+{
+    // DWARF BrnInGameMessageRenderer.cpp:1239 / :1247 / :1255..:1258; the statement order is the PS3
+    // line table's (:1237 gate, :1247 colour, :1250..:1253 the four vertex colours, :1255..:1258 the
+    // rectangle, :1266 the submit). ARTIST 0x8245CC20 submits through the buffer's own Render
+    // (the Im2dRenderBuffer pointer + 4) and sets no texture.
+    if (mu8BackgroundAlpha != 0)
+    {
+        CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];
+
+        rw::RGBA lBackgroundColour = K_BACKGROUND_COLOURS_BLACK;   // 0x82F25BB4
+        lBackgroundColour.SetAlpha(mu8BackgroundAlpha);
+
+        lVertexList[0].mv4Colour = lBackgroundColour;
+        lVertexList[1].mv4Colour = lBackgroundColour;
+        lVertexList[2].mv4Colour = lBackgroundColour;
+        lVertexList[3].mv4Colour = lBackgroundColour;
+
+        // 0x82001D9C is 2.0f, 0x82F25818 is gfTickerFontHeight, 0x82054F3C is 1280.0f.
+        f32 lfTop = mfTextPosY - 2.0f;
+        f32 lfBottom = mfTextPosY + gfTickerFontHeight + 2.0f;
+        f32 lfLeft = 0.0f;
+        f32 lfRight = K_MESSAGE_START_POS_X;   // 0x82054F3C
+
+        lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+        lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+        lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
+        lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
+        lVertexList[0].mv2Pos.Set(lfLeft, lfTop);
+        lVertexList[1].mv2Pos.Set(lfLeft, lfBottom);
+        lVertexList[2].mv2Pos.Set(lfRight, lfTop);
+        lVertexList[3].mv2Pos.Set(lfRight, lfBottom);
+
+        lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// DrawMessages @0x82455B10 -- lay each queued line into mTextObject and RenderString
+// it, walking the scroll position; a repeated head wraps to the tail, a finished
+// non-repeating head is retired.
+// ---------------------------------------------------------------------------
+void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer)
+{
+    InGameMessage* lpMessage = mpCurrentMessage;
+    f32 lfThisTextStartPosX = mfTextStartPosX;
+    f32 lfThisTextEndPosX;
+    bool lbLoopedMessages = false;
+    rw::RGBA lTextColour;
+    // ARTIST 0x82455B48..0x82455B60: the language compare reads the manager in place (no null test).
+    if (mpLanguageManager->GetCurrentLanguage() == KI_WIDE_GLYPH_LANGUAGE)
+    {
+        lTextColour = K_MARKER_COLOURS_ORANGE;
+    }
+    else
+    {
+        lTextColour = K_MARKER_COLOURS_WHITE;
+    }
+
+    if (lpMessage != 0)
+    {
+        if (true == lpMessage->mbIsPriorityMessage)
+        {
+            mTextObject.SetText(lpMessage->macMessageText);
+            mTextObject.mfFontHeight = gfTickerFontHeight;                 // 0x82F25818
+            mTextObject.mTextColour = lTextColour;
+            mTextObject.mTextColour.SetAlpha(mu8TextAlpha);
+            mTextObject.mv2TopLeft.Set(lfThisTextStartPosX, mfTextPosY);
+            mTextObject.mv2BottomRight.Set(K_MESSAGE_START_POS_X, mfTextPosY + K_MESSAGE_HEIGHT);
+            mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
+
+            f32 lfStringWidth = mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String);
+            mTextObject.SetStringWidth(lfStringWidth);
+            lfStringWidth = mTextObject.mfFontHeight * lfStringWidth;
+            mpTextRenderer->RenderString(lpIm2dRenderBuffer, mTextObject);
+            lfThisTextEndPosX = lfStringWidth + lfThisTextStartPosX;
+            // 0x82001CC0 holds 0.0f
+            if (lfThisTextEndPosX <= 0.0f)
+            {
+                mfTextStartPosX = K_MESSAGE_START_POS_X;
+            }
+        }
+        else
+        {
+            while (lpMessage != 0 && lfThisTextStartPosX < K_MESSAGE_START_POS_X)
+            {
+                mTextObject.SetText(lpMessage->macMessageText);
+                mTextObject.mfFontHeight = gfTickerFontHeight;                 // 0x82F25818
+                mTextObject.mTextColour = lTextColour;
+                mTextObject.mTextColour.SetAlpha(mu8TextAlpha);
+                mTextObject.mv2TopLeft.Set(lfThisTextStartPosX, mfTextPosY);
+                mTextObject.mv2BottomRight.Set(K_MESSAGE_START_POS_X, mfTextPosY + K_MESSAGE_HEIGHT);
+                mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
+
+                f32 lfStringWidth = lpMessage->GetStringWidth();
+                mTextObject.SetStringWidth(lfStringWidth);
+                lfStringWidth = mTextObject.mfFontHeight * lfStringWidth;
+                mpTextRenderer->RenderString(lpIm2dRenderBuffer, mTextObject);
+                lfThisTextEndPosX = lfStringWidth + lfThisTextStartPosX;
+                // 0x82F25BB0 is mfMessageGap
+                if (mpCurrentMessage->mbRepeats)
+                {
+                    lfThisTextStartPosX = lfThisTextEndPosX + KF_DEFAULT_MESSAGE_GAP;
+                }
+                else
+                {
+                    lfThisTextStartPosX = mfMessageGap + lfThisTextEndPosX;
+                }
+
+                if (lpMessage == mpCurrentMessage && lfThisTextEndPosX <= 0.0f)
+                {
+                    if (mpCurrentMessage->mbRepeats)
+                    {
+                        InGameMessage* lpThisMessage = mpCurrentMessage;
+                        InGameMessage* lpLastMessage = mpCurrentMessage;
+                        lpMessage = lpMessage->GetNext();
+                        if (lpMessage != 0)
+                        {
+                            while (lpLastMessage->GetNext() != 0)
+                            {
+                                lpLastMessage = lpLastMessage->GetNext();
+                            }
+                            lpLastMessage->SetNext(lpThisMessage);
+                            mpCurrentMessage = mpCurrentMessage->GetNext();
+                            lpThisMessage->SetNext(0);
+                            lpMessage = mpCurrentMessage;
+                        }
+                        mfTextStartPosX = lfThisTextStartPosX;
+                        if (lpMessage == 0)
+                        {
+                            lpMessage = mpCurrentMessage;
+                            lbLoopedMessages = true;
+                            if (lpMessage == 0)
+                            {
+                                return;
+                            }
+                        }
+                        while (lpMessage != 0 && !lpMessage->mbRepeats && lbLoopedMessages)
+                        {
+                            lpMessage = lpMessage->GetNext();
+                        }
+                    }
+                    else
+                    {
+                        mpCurrentMessage->SetInUse(false);
+                        mpCurrentMessage = mpCurrentMessage->GetNext();
+                        mfTextStartPosX = lfThisTextStartPosX;
+                        lpMessage = mpCurrentMessage;
+                    }
+                }
+                else
+                {
+                    lpMessage = lpMessage->GetNext();
+                    if (lpMessage == 0)
+                    {
+                        lpMessage = mpCurrentMessage;
+                        lbLoopedMessages = true;
+                        if (lpMessage == 0)
+                        {
+                            return;
+                        }
+                    }
+                    while (lpMessage != 0 && !lpMessage->mbRepeats && lbLoopedMessages)
+                    {
+                        lpMessage = lpMessage->GetNext();
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ClearAllMessages @0x8244B4E0 -- unlink every queued message, KEEPING challenge
+// messages unless lbClearChallenge and training messages unless lbClearTraining.
+// ---------------------------------------------------------------------------
+void InGameMessageRenderer::ClearAllMessages(bool lbClearTrainingMessage, bool lbClearChallengeMessages)
+{
+    InGameMessage* lpMessage = mpCurrentMessage;
+    InGameMessage* lpPrevMessage = 0;   // the last message that survived (list splice anchor)
+
+    while (lpMessage != 0)
+    {
+        if (!lpMessage->mbIsChallengeMessage || lbClearChallengeMessages)      // +521
+        {
+            if (!lpMessage->mbIsTrainingMessage || lbClearTrainingMessage)    // +520
+            {
+                lpMessage->SetInUse(false);
+                if (mpCurrentMessage == lpMessage)
+                {
+                    mpCurrentMessage = lpMessage->GetNext();
+                }
+                if (lpPrevMessage != 0)
+                {
+                    lpPrevMessage->SetNext(lpMessage->GetNext());
+                }
+            }
+            else
+            {
+                lpPrevMessage = lpMessage;
+            }
+        }
+        else
+        {
+            lpPrevMessage = lpMessage;
+        }
+
+        lpMessage = lpMessage->GetNext();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// GetNumMessages / GetNumRoadRuleMessages / GetNumCustomMessages / IsShowingTrainingTip: DWARF
+// BrnInGameMessageRenderer.cpp:1513 / :1536 / :1562 / :1587. Bodies from the PS3 line table
+// (:1516..:1524 and the three siblings); the locals are DWARF's liNum... and lpMessage.
+// ---------------------------------------------------------------------------
+s32 InGameMessageRenderer::GetNumMessages() const
+{
+    s32 liNumMessages = 0;
+    InGameMessage* lpMessage = mpCurrentMessage;
+    while (lpMessage != 0)
+    {
+        ++liNumMessages;
+        lpMessage = lpMessage->GetNext();
+    }
+    return liNumMessages;
+}
+
+s32 InGameMessageRenderer::GetNumRoadRuleMessages() const
+{
+    s32 liNumRoadRuleMessages = 0;
+    InGameMessage* lpMessage = mpCurrentMessage;
+    while (lpMessage != 0)
+    {
+        if (lpMessage->GetIsRoadRuleMessage())
+        {
+            ++liNumRoadRuleMessages;
+        }
+        lpMessage = lpMessage->GetNext();
+    }
+    return liNumRoadRuleMessages;
+}
+
+s32 InGameMessageRenderer::GetNumCustomMessages() const
+{
+    s32 liNumCustomMessages = 0;
+    InGameMessage* lpMessage = mpCurrentMessage;
+    while (lpMessage != 0)
+    {
+        if (lpMessage->GetIsCustomMessage())
+        {
+            ++liNumCustomMessages;
+        }
+        lpMessage = lpMessage->GetNext();
+    }
+    return liNumCustomMessages;
+}
+
+bool InGameMessageRenderer::IsShowingTrainingTip() const
+{
+    InGameMessage* lpMessage = mpCurrentMessage;
+    while (lpMessage != 0)
+    {
+        if (lpMessage->GetIsTrainingMessage())
+        {
+            return true;
+        }
+        lpMessage = lpMessage->GetNext();
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------------------
+// BufferMessagesForGameMode @0x82455E98 -- refill the queue for the current mode.
+// [FLAG PARTIAL, named]: mode 4 (ROADRULES -- the breaking-news id table
+// off_82F2584C + the RRULES clock format) is un-transcribed; it is unreachable on
+// this build (no active road rule -- see UpdateTickerMode). Modes 6/7 are whole.
+// Modes 1/2/3 (start-engine / offline / signed-in ambient strings) fall through
+// with no messages, exactly as the console's switch does (no case for them here).
+// ---------------------------------------------------------------------------
+void InGameMessageRenderer::BufferMessagesForGameMode()
+{
+    switch (meTickerMode)
+    {
+        case E_TICKERMODE_ROADRULES:
+        {
+            CgsSystem::DateAndTime lDateAndTime;
+            const CgsUnicode::CgsUtf8* lpFormatString;
+            char lacHoursString[16];
+            char lacMinutesString[16];
+            if (mbShowingBreakingNews)
+            {
+                lpFormatString = mpLanguageManager->FindString(KPAC_BREAKINGNEWS_MESSAGES_IDS[mu8NextRoadRulesMessage]);
+                CGS_ASSERT_STREAM_AT(lpFormatString != 0,
+                                     "Couldn't find a string for breaking news message "
+                                         << KPAC_BREAKINGNEWS_MESSAGES_IDS[mu8NextRoadRulesMessage] << ".\n",
+                                     CGS_ARTIST_FILE, 1668);
+                ++mu8NextRoadRulesMessage;
+                mu8NextRoadRulesMessage %= KI_NUM_BREAKINGNEWS_MESSAGES;
+            }
+            else
+            {
+                lpFormatString = mpLanguageManager->FindString(KAC_LATESTRULEBREAKERS_STRINGID);
+                CGS_ASSERT_AT(lpFormatString != 0, "lpFormatString", CGS_ARTIST_FILE, 1677);
+            }
+            lDateAndTime.SetLocal(true);
+            lDateAndTime.Update();
+            CgsCore::SPrintf(lacHoursString, 15, "%02d", lDateAndTime.GetHour());
+            CgsCore::SPrintf(lacMinutesString, 15, "%02d", lDateAndTime.GetMinute());
+            lacHoursString[15] = 0;
+            lacMinutesString[15] = 0;
+            AddNewMessage(false, true, false, false, false, false, false, lpFormatString, 2,
+                          // DWARF declares lacHoursString / lacMinutesString char[16] (cpp:1660 / :1661) and
+                          // AddNewMessage's lpParam1 / lpParam2 const CgsUtf8*: the arrays are passed through that cast.
+                          reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacHoursString),
+                          reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacMinutesString), 0);
+            break;
+        }
+
+        case E_TICKERMODE_AUTOSAVE_MESSAGE:
+        {
+            // DWARF cpp:84 declares KAC_AUTOSAVE_STRING const char[7] and AddNewMessage takes const CgsUtf8*, so the
+            // text is cast (ARTIST 0x82456098 passes the string's address).
+            AddNewMessage(true, false, false, true, false, true, false,
+                          reinterpret_cast<const CgsUnicode::CgsUtf8*>(KAC_AUTOSAVE_STRING), 0, 0, 0, 0);
+            break;
+        }
+
+        case E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE:
+        {
+            // ARTIST 0x824560E4..0x824560F8: the language manager is read in place (no null test), and a
+            // missed lookup falls back to the key itself.
+            const CgsUnicode::CgsUtf8* lpString = mpLanguageManager->FindString(KAC_RECONNECT_CONTROLLER_STRING);
+            if (lpString == 0)
+            {
+                // DWARF cpp:85 declares KAC_RECONNECT_CONTROLLER_STRING const char[24], lpString (cpp:1711) is const CgsUtf8*.
+                lpString = reinterpret_cast<const CgsUnicode::CgsUtf8*>(KAC_RECONNECT_CONTROLLER_STRING);
+            }
+            AddNewMessage(true, false, false, true, false, false, false, lpString, 0, 0, 0, 0);
+            break;
+        }
+
+        case E_TICKERMODE_NONE:
+        case E_TICKERMODE_NUM:
+            CGS_FAIL_AT(
+                       "Unhandled ticker mode in InGameMessageRenderer::BufferMessagesForGameMode", CGS_ARTIST_FILE, 1726); // :1726
+            break;
+
+        default:
+            break;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// RequestNewRoadRulesScore -- the road-rules feed's score-request pump.
+// Returns false (nothing requested) when the message list is full, or when there is
+// no next road: in breaking-news mode the lowest road still set in mRoadRulesToShow,
+// otherwise the road after the last score received (the last road is 63). Else it
+// posts GuiEventRoadRuleTickerScoreRequest (329, 4 bytes: the road's challenge index)
+// on the output queue and returns true. Neither path consumes the index here (no
+// store to the mask or to miLastRoadRuleScoreReceived). The bit-array walk's own
+// "bit off the end" assert is the inlined BitArray accessor's, unreachable for 64 bits.
+// ---------------------------------------------------------------------------
+bool InGameMessageRenderer::RequestNewRoadRulesScore()
+{
+    // The message count is DWARF's GetNumMessages() (cpp:1513); ARTIST expands its loop here.
+    if (GetNumMessages() == K_MAX_INGAME_MESSAGES)
+    {
+        return false;
+    }
+
+    s32 liRoadIndex;
+    if (mbShowingBreakingNews)
+    {
+        if (mRoadRulesToShow.IsZero())
+        {
+            return false;
+        }
+        liRoadIndex = mRoadRulesToShow.GetFirstNonZeroBit();
+    }
+    else
+    {
+        if (miLastRoadRuleScoreReceived == BrnGameState::KI_MAX_CHALLENGES - 1)
+        {
+            return false;
+        }
+        liRoadIndex = miLastRoadRuleScoreReceived + 1;
+    }
+
+    CGS_ASSERT_AT(liRoadIndex >= 0, "liRoadIndex >= 0", CGS_ARTIST_FILE, 1776);
+    CGS_ASSERT_AT(liRoadIndex < BrnGameState::KI_MAX_CHALLENGES,
+               "liRoadIndex < BrnGameState::KI_MAX_CHALLENGES", CGS_ARTIST_FILE, 1777);
+
+    // DWARF lScoreRequest (cpp:1781): the request record is filled AFTER the asserts (ARTIST
+    // 0x82469020 stores the index into the stack record just before AddEvent, 0x82469028).
+    GuiEventRoadRuleTickerScoreRequest lScoreRequest;
+    lScoreRequest.mRoadChallengeIndex = liRoadIndex;
+    mpOutputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lScoreRequest), 329, 4);
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// UpdateTickerMode @0x8244B570 -- pick the mode for this frame, and on a change
+// reset/fade the presentation.
+// ---------------------------------------------------------------------------
+void InGameMessageRenderer::UpdateTickerMode()
+{
+    // DWARF BrnInGameMessageRenderer.cpp:1803 `ETickerMode leTickerMode` is the only local; the order
+    // is the PS3 line table's (:1801 assert, :1815 / :1819 / :1824 / :1829 / :1836 the mode choice,
+    // :1848 the change test, :1851..:1857 the mode store, :1860..:1881 the two arms).
+    ETickerMode leTickerMode;
+
+    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1800);   // ARTIST 0x8244B590
+
+    // ARTIST compares each flag with 1 (`cmplwi r11,1`): the original wrote `== true`.
+    if (mbGamePausedForDisconnect == true)
+    {
+        leTickerMode = E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE;
+    }
+    else if (mbShowAutoSaveMessage == true)
+    {
+        leTickerMode = E_TICKERMODE_AUTOSAVE_MESSAGE;
+    }
+    else if (GetNumCustomMessages() > 0)
+    {
+        leTickerMode = E_TICKERMODE_CUSTOMMESSAGES;
+    }
+    else if (mpGuiCache->GetActiveRoadRule() != 0 && (!mRoadRulesToShow.IsZero() || GetNumRoadRuleMessages() > 0))
+    {
+        leTickerMode = E_TICKERMODE_ROADRULES;
+    }
+    else
+    {
+        leTickerMode = mpGuiCache->AreRoadRuleFriendScoresAvailable() ? E_TICKERMODE_SIGNEDIN
+                                                                       : E_TICKERMODE_OFFLINE;
+    }
+
+    if (meTickerMode != leTickerMode)
+    {
+        if (meTickerMode == E_TICKERMODE_STARTENGINE)
+        {
+            mbShownStartEngineTip = true;        // +5022
+        }
+        meTickerMode = leTickerMode;
+
+        if (leTickerMode == E_TICKERMODE_AUTOSAVE_MESSAGE ||
+            leTickerMode == E_TICKERMODE_CUSTOMMESSAGES ||
+            leTickerMode == E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE)
+        {
+            meUpdateStage = E_UPDATESTAGE_NOTDISPLAYED;
+            mfTimeRemainingInState = 0.0f;
+            // Drop a leading PRIORITY autosave message so the new mode starts clean.
+            if (mpCurrentMessage != 0 && mpCurrentMessage->GetIsPriorityMessage() && mpCurrentMessage == &mAutoSaveMessage)
+            {
+                mpCurrentMessage->SetInUse(false);
+                mpCurrentMessage = mpCurrentMessage->GetNext();
+            }
+        }
+        else
+        {
+            StartFadeOutIfDisplayingAnything();
+            ClearAllMessages(true, false);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ResetYPos @0x82446F70 -- re-seat the text Y for the mode (mode 5, custom
+// messages, keeps whatever event 535 set).
+// ---------------------------------------------------------------------------
+void InGameMessageRenderer::ResetYPos()
+{
+    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1898);   // :1898
+
+    switch (meTickerMode)
+    {
+        case E_TICKERMODE_STARTENGINE:
+        case E_TICKERMODE_OFFLINE:
+        case E_TICKERMODE_SIGNEDIN:
+        case E_TICKERMODE_ROADRULES:
+        case E_TICKERMODE_AUTOSAVE_MESSAGE:
+        case E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE:
+            mfTextPosY = gfTickerTextPosY;   // flt_82F2581C
+            break;
+
+        case E_TICKERMODE_CUSTOMMESSAGES:
+            break;
+
+        default:
+            CGS_FAIL_STREAM_AT("Invalid ticker mode " << meTickerMode << " in InGameMessageRenderer::ResetYPos\n", CGS_ARTIST_FILE, 1925);  // :1925
+            break;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// InGameMessage::Construct -- the per-record zero-seed the owner Construct inlines
+// (next, text[0], inUse, roadRule, custom, training, priority, repeats and the hash; the
+// store set of ARTIST 0x8245539C-0x824553C4 for the first record, in the reference line
+// order cpp:1945-1953; the challenge flag and the width are not part of it).
+// ---------------------------------------------------------------------------
+void InGameMessageRenderer::InGameMessage::Construct()
+{
+    mpNextMessage        = 0;
+    macMessageText[0]    = 0;
+    mbInUse              = false;
+    mbIsRoadRuleMessage  = false;
+    mbIsCustomMessage    = false;
+    mbIsTrainingMessage  = false;
+    mbIsPriorityMessage  = false;
+    mbRepeats            = false;
+    muStringHash         = 0;
+}
+
+// ---------------------------------------------------------------------------
+// InGameMessage::SetupMessage @0x8244B7A0 -- format the text (0..3 positional params
+// through the CgsUnicode print family), hash it, latch the flags. Store map:
+// +517 priority, +518 roadRule, +519 custom, +520 training, +521 challenge, +522 repeats.
+// ---------------------------------------------------------------------------
+void InGameMessageRenderer::InGameMessage::SetupMessage(
+    bool lbPriority, bool lbRoadRule, bool lbCustom, bool lbTraining, bool lbChallenge,
+    bool lbRepeats, const CgsUnicode::CgsUtf8* lpMessageText, s32 liNumParams,
+    const CgsUnicode::CgsUtf8* lpParam1, const CgsUnicode::CgsUtf8* lpParam2,
+    const CgsUnicode::CgsUtf8* lpParam3)
+{
+    // ARTIST 0x8244B7DC..0x8244B7F4: the assert falls through to the switch (no early return).
+    CGS_ASSERT_AT(lpMessageText != 0, "lpMessageText", CGS_ARTIST_FILE, 1978);
+
+    switch (liNumParams)
+    {
+        case 0:
+            CgsUnicode::CopyN(macMessageText, lpMessageText, 512);
+            break;
+
+        case 1:
+            CGS_ASSERT_AT(lpParam1 != 0, "lpParam1", CGS_ARTIST_FILE, 1995);
+            // ARTIST 0x8244B870 / 0x8244B890: the one-argument Print<> wrapper, inlined (UnicodeBuffer::Convert
+            // then _Print).
+            CgsUnicode::Print(lpMessageText, macMessageText, 512, lpParam1);
+            break;
+
+        case 2:
+            CGS_ASSERT_AT(lpParam1 != 0, "lpParam1", CGS_ARTIST_FILE, 2007);
+            CGS_ASSERT_AT(lpParam2 != 0, "lpParam2", CGS_ARTIST_FILE, 2008);
+            // ARTIST 0x8244B8FC calls Print<const CgsUtf8*, const CgsUtf8*> out of line.
+            CgsUnicode::Print(lpMessageText, macMessageText, 512, lpParam1, lpParam2);
+            break;
+
+        case 3:
+            CGS_ASSERT_AT(lpParam1 != 0, "lpParam1", CGS_ARTIST_FILE, 2021);
+            CGS_ASSERT_AT(lpParam2 != 0, "lpParam2", CGS_ARTIST_FILE, 2022);
+            CGS_ASSERT_AT(lpParam3 != 0, "lpParam3", CGS_ARTIST_FILE, 2023);
+            // ARTIST 0x8244B994 calls the three-argument Print<> out of line.
+            CgsUnicode::Print(lpMessageText, macMessageText, 512, lpParam1, lpParam2, lpParam3);
+            break;
+
+        default:
+            CGS_FAIL_AT(
+                       "Unhandled number of params in InGameMessageRenderer::InGameMessage::SetupMessage\n", CGS_ARTIST_FILE, 2036);
+            break;
+    }
+
+    muStringHash = CgsContainers::CgsHash::CalculateHash(
+        reinterpret_cast<char*>(macMessageText),
+        static_cast<int>(std::strlen(reinterpret_cast<const char*>(macMessageText))));
+
+    mbIsRoadRuleMessage  = lbRoadRule;    // +518
+    mbIsCustomMessage    = lbCustom;      // +519
+    mbIsTrainingMessage  = lbTraining;    // +520
+    mpNextMessage        = 0;             // +512
+    mbInUse              = true;          // +516
+    mbIsPriorityMessage  = lbPriority;    // +517
+    mbIsChallengeMessage = lbChallenge;   // +521
+    mbRepeats            = lbRepeats;     // +522
+}
+
+// InGameMessage::SetNext: DWARF defines it in this file (cpp:2070), not in the header; ARTIST keeps no out-of-line
+// copy (the universe has no function of the name) and expands it at every caller of the unity.
+void InGameMessageRenderer::InGameMessage::SetNext(InGameMessage* lpNextMessage)
+{
+    mpNextMessage = lpNextMessage;
+}
+}
 
 #undef CGS_ARTIST_FILE_BRNINGAMEMESSAGERENDERER_H

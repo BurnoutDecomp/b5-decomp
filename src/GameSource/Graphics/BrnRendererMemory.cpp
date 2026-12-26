@@ -127,6 +127,7 @@ const u32 kaCompositeBlitPixelProgram[] =
 
 namespace BrnGraphics
 {
+
     // X360 unk_8203E080: multisample format 1, the screen split into two horizontal bands.
     extern const AntiAliasTilingPlan KMSAA_TILING_PLAN =
     {
@@ -215,6 +216,58 @@ void BrnRendererMemory::Construct(renderengine::Device::Parameters lRenderTarget
     mpBlitTextureState = 0;
 }
 
+void BrnRendererMemory::CreateAntiAliasBuffer(rw::IResourceAllocator* lpAllocator, bool lbEnableMSAA)
+{
+
+    CgsRenderTarget* lpAntiAlias = new CgsRenderTarget();
+    mapRenderTarget[E_RENDER_TARGET_ANTI_ALIAS] = lpAntiAlias;
+
+    lpAntiAlias->ClearColourTargetInUse();
+
+    lpAntiAlias->SetDimensions(mu32ScreenWidth, mu32ScreenHeight);
+    lpAntiAlias->SetNumMipMaps(1);
+
+    lpAntiAlias->SetColourTargetInUse(0, true);
+    lpAntiAlias->SetDepthTargetInUse(true);
+
+    const BrnGraphics::AntiAliasTilingPlan& lrPlan = lbEnableMSAA ? BrnGraphics::KMSAA_TILING_PLAN : BrnGraphics::KNO_MSAA_TILING_PLAN;
+    lpAntiAlias->SetUseDepthStencilAsTexture(false);
+
+    lpAntiAlias->SetColourTargetBaseEDRAM(0, 0);
+    lpAntiAlias->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
+    lpAntiAlias->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
+
+    lpAntiAlias->SetMultisampleFormat(lrPlan.mn32MultiSampleFormat);
+    lpAntiAlias->SetDepthTargetBufferFormat(KU_DEPTH_SURFACE_FORMAT);
+    lpAntiAlias->SetDepthTargetTextureFormat(KU_DEPTH_SURFACE_FORMAT);
+
+    // ARTIST 0x823F6C14..0x823F6C70 is XGSurfaceSize inlined on the first tile's extent.
+    lpAntiAlias->SetDepthTargetBaseEDRAM(XGSurfaceSize(lrPlan.maTile[0].x2, lrPlan.maTile[0].y2, D3DFMT_LIN_A8R8G8B8,
+        static_cast<D3DMULTISAMPLE_TYPE>(lrPlan.mn32MultiSampleFormat)));
+
+    lpAntiAlias->Construct(lpAllocator);
+}
+
+void BrnRendererMemory::CreateEnvmapBuffer(rw::IResourceAllocator* lpAllocator)
+{
+    mapRenderTarget[E_RENDER_TARGET_ENV_MAP] = new CgsRenderTarget();
+    GetEnvMapBuffer()->ClearColourTargetInUse();
+    GetEnvMapBuffer()->SetDimensions(KU_ENV_MAP_FACE_SIZE, KU_ENV_MAP_FACE_SIZE);
+    GetEnvMapBuffer()->SetNumMipMaps(1);
+    GetEnvMapBuffer()->SetUseDepthStencilAsTexture(true);
+    GetEnvMapBuffer()->SetColourTargetInUse(0, true);
+    GetEnvMapBuffer()->SetDepthTargetInUse(true);
+    GetEnvMapBuffer()->SetTextureType(0, renderengine::Texture::TYPE_CUBE);
+    GetEnvMapBuffer()->SetMultisampleFormat(KI_ENV_MAP_MULTISAMPLE_FORMAT);
+    GetEnvMapBuffer()->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
+    GetEnvMapBuffer()->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
+    GetEnvMapBuffer()->SetColourTargetBaseEDRAM(0, 0);
+    GetEnvMapBuffer()->SetDepthTargetBufferFormat(KU_ENV_MAP_DEPTH_FORMAT);
+    GetEnvMapBuffer()->SetDepthTargetTextureFormat(KU_ENV_MAP_DEPTH_FORMAT);
+    GetEnvMapBuffer()->SetDepthTargetBaseEDRAM(KU_ENV_MAP_DEPTH_BASE_EDRAM_TILES);
+    GetEnvMapBuffer()->Construct(lpAllocator);
+}
+
 void BrnRendererMemory::CreateShadowmapBuffer(rw::IResourceAllocator* lpAllocator)
 {
     const u32 luShadowMapWidth  = KU32_SHADOWMAPBUFFER0_WIDTH;                                    // DWARF :618
@@ -241,6 +294,41 @@ void BrnRendererMemory::CreateShadowmapBuffer(rw::IResourceAllocator* lpAllocato
     lpShadowMap->SetDepthTargetTileIndex(0);
 
     lpShadowMap->Construct(lpAllocator);
+}
+
+void BrnRendererMemory::CreateDownSampleBuffer(rw::IResourceAllocator* lpAllocator)
+{
+    CgsRenderTarget* lpDownSample = new CgsRenderTarget();
+
+    lpDownSample->ClearColourTargetInUse();
+
+    // Statement order as ARTIST's stores run (0x823F6ED4..0x823F6F40: width, mip count, height, colour in use +0x1C,
+    // filter +0x18, depth as texture +0x15, depth in use +0xDC, multisample +0x10, colour formats, depth formats).
+    lpDownSample->SetDimensions(mu32ScreenWidth, mu32ScreenHeight);
+    lpDownSample->SetNumMipMaps(1);
+
+    lpDownSample->SetColourTargetInUse(0, true);
+    lpDownSample->SetColourFilterMode(0, 1);
+
+    lpDownSample->SetUseDepthStencilAsTexture(true);
+    lpDownSample->SetDepthTargetInUse(true);
+
+    const u32 luDepthTargetEDRAMBase = XGSurfaceSize(
+        mu32ScreenWidth, mu32ScreenHeight, D3DFMT_LIN_A8R8G8B8, D3DMULTISAMPLE_NONE);
+    lpDownSample->SetMultisampleFormat(D3DMULTISAMPLE_NONE);
+
+    lpDownSample->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
+    lpDownSample->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
+    lpDownSample->SetColourTargetBaseEDRAM(0, 0);
+
+    lpDownSample->SetDepthTargetBufferFormat(KU_DEPTH_SURFACE_FORMAT);
+    lpDownSample->SetDepthTargetTextureFormat(KU_DEPTH_SURFACE_FORMAT);
+
+    lpDownSample->SetDepthTargetBaseEDRAM(luDepthTargetEDRAMBase);
+
+    lpDownSample->Construct(lpAllocator);
+
+    mapRenderTarget[E_RENDER_TARGET_DOWN_SAMPLE] = lpDownSample;
 }
 
 void BrnRendererMemory::CreateBackBuffer(rw::IResourceAllocator* lpAllocator, u32 luWidth, u32 luHeight)
@@ -303,115 +391,6 @@ CgsRenderTarget* BrnRendererMemory::GetShadowMapBuffer(s32 liIndex)
     return mapRenderTarget[liIndex + 1];
 }
 
-void BrnRendererMemory::CreateAntiAliasBuffer(rw::IResourceAllocator* lpAllocator, bool lbEnableMSAA)
-{
-
-    CgsRenderTarget* lpAntiAlias = new CgsRenderTarget();
-    mapRenderTarget[E_RENDER_TARGET_ANTI_ALIAS] = lpAntiAlias;
-
-    lpAntiAlias->ClearColourTargetInUse();
-
-    lpAntiAlias->SetDimensions(mu32ScreenWidth, mu32ScreenHeight);
-    lpAntiAlias->SetNumMipMaps(1);
-
-    lpAntiAlias->SetColourTargetInUse(0, true);
-    lpAntiAlias->SetDepthTargetInUse(true);
-
-    const BrnGraphics::AntiAliasTilingPlan& lrPlan = lbEnableMSAA ? BrnGraphics::KMSAA_TILING_PLAN : BrnGraphics::KNO_MSAA_TILING_PLAN;
-    lpAntiAlias->SetUseDepthStencilAsTexture(false);
-
-    lpAntiAlias->SetColourTargetBaseEDRAM(0, 0);
-    lpAntiAlias->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
-    lpAntiAlias->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
-
-    lpAntiAlias->SetMultisampleFormat(lrPlan.mn32MultiSampleFormat);
-    lpAntiAlias->SetDepthTargetBufferFormat(KU_DEPTH_SURFACE_FORMAT);
-    lpAntiAlias->SetDepthTargetTextureFormat(KU_DEPTH_SURFACE_FORMAT);
-
-    // ARTIST 0x823F6C14..0x823F6C70 is XGSurfaceSize inlined on the first tile's extent.
-    lpAntiAlias->SetDepthTargetBaseEDRAM(XGSurfaceSize(lrPlan.maTile[0].x2, lrPlan.maTile[0].y2, D3DFMT_LIN_A8R8G8B8,
-        static_cast<D3DMULTISAMPLE_TYPE>(lrPlan.mn32MultiSampleFormat)));
-
-    lpAntiAlias->Construct(lpAllocator);
-}
-
-void BrnRendererMemory::CreateDownSampleBuffer(rw::IResourceAllocator* lpAllocator)
-{
-    CgsRenderTarget* lpDownSample = new CgsRenderTarget();
-
-    lpDownSample->ClearColourTargetInUse();
-
-    // Statement order as ARTIST's stores run (0x823F6ED4..0x823F6F40: width, mip count, height, colour in use +0x1C,
-    // filter +0x18, depth as texture +0x15, depth in use +0xDC, multisample +0x10, colour formats, depth formats).
-    lpDownSample->SetDimensions(mu32ScreenWidth, mu32ScreenHeight);
-    lpDownSample->SetNumMipMaps(1);
-
-    lpDownSample->SetColourTargetInUse(0, true);
-    lpDownSample->SetColourFilterMode(0, 1);
-
-    lpDownSample->SetUseDepthStencilAsTexture(true);
-    lpDownSample->SetDepthTargetInUse(true);
-
-    const u32 luDepthTargetEDRAMBase = XGSurfaceSize(
-        mu32ScreenWidth, mu32ScreenHeight, D3DFMT_LIN_A8R8G8B8, D3DMULTISAMPLE_NONE);
-    lpDownSample->SetMultisampleFormat(D3DMULTISAMPLE_NONE);
-
-    lpDownSample->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
-    lpDownSample->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
-    lpDownSample->SetColourTargetBaseEDRAM(0, 0);
-
-    lpDownSample->SetDepthTargetBufferFormat(KU_DEPTH_SURFACE_FORMAT);
-    lpDownSample->SetDepthTargetTextureFormat(KU_DEPTH_SURFACE_FORMAT);
-
-    lpDownSample->SetDepthTargetBaseEDRAM(luDepthTargetEDRAMBase);
-
-    lpDownSample->Construct(lpAllocator);
-
-    mapRenderTarget[E_RENDER_TARGET_DOWN_SAMPLE] = lpDownSample;
-}
-
-void BrnRendererMemory::CreateWorkBuffer(rw::IResourceAllocator* lpAllocator)
-{
-    CgsRenderTarget* lpWorkBuffer = new CgsRenderTarget();
-
-    lpWorkBuffer->ClearColourTargetInUse();
-
-    // Same store order as CreateBloomBuffer (ARTIST @0x823F71A4 / @0x823F725C).
-    lpWorkBuffer->SetUseDepthStencilAsTexture(false);
-    lpWorkBuffer->SetDimensions(KU_WORK_BUFFER_WIDTH, KU_WORK_BUFFER_HEIGHT);
-    lpWorkBuffer->SetNumMipMaps(1);
-    lpWorkBuffer->SetColourTargetInUse(0, true);
-    lpWorkBuffer->SetDepthTargetInUse(false);
-    lpWorkBuffer->SetMultisampleFormat(0);
-    lpWorkBuffer->SetColourTargetBaseEDRAM(0, 0);
-    lpWorkBuffer->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
-    lpWorkBuffer->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
-
-    lpWorkBuffer->Construct(lpAllocator);
-
-    mapRenderTarget[E_RENDER_TARGET_WORK] = lpWorkBuffer;
-}
-
-void BrnRendererMemory::CreateEnvmapBuffer(rw::IResourceAllocator* lpAllocator)
-{
-    mapRenderTarget[E_RENDER_TARGET_ENV_MAP] = new CgsRenderTarget();
-    GetEnvMapBuffer()->ClearColourTargetInUse();
-    GetEnvMapBuffer()->SetDimensions(KU_ENV_MAP_FACE_SIZE, KU_ENV_MAP_FACE_SIZE);
-    GetEnvMapBuffer()->SetNumMipMaps(1);
-    GetEnvMapBuffer()->SetUseDepthStencilAsTexture(true);
-    GetEnvMapBuffer()->SetColourTargetInUse(0, true);
-    GetEnvMapBuffer()->SetDepthTargetInUse(true);
-    GetEnvMapBuffer()->SetTextureType(0, renderengine::Texture::TYPE_CUBE);
-    GetEnvMapBuffer()->SetMultisampleFormat(KI_ENV_MAP_MULTISAMPLE_FORMAT);
-    GetEnvMapBuffer()->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
-    GetEnvMapBuffer()->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
-    GetEnvMapBuffer()->SetColourTargetBaseEDRAM(0, 0);
-    GetEnvMapBuffer()->SetDepthTargetBufferFormat(KU_ENV_MAP_DEPTH_FORMAT);
-    GetEnvMapBuffer()->SetDepthTargetTextureFormat(KU_ENV_MAP_DEPTH_FORMAT);
-    GetEnvMapBuffer()->SetDepthTargetBaseEDRAM(KU_ENV_MAP_DEPTH_BASE_EDRAM_TILES);
-    GetEnvMapBuffer()->Construct(lpAllocator);
-}
-
 void BrnRendererMemory::CreateBloomBuffer(rw::IResourceAllocator* lpAllocator)
 {
     CgsRenderTarget* lpBloom = new CgsRenderTarget();
@@ -434,6 +413,28 @@ void BrnRendererMemory::CreateBloomBuffer(rw::IResourceAllocator* lpAllocator)
     lpBloom->Construct(lpAllocator);
 
     mapRenderTarget[E_RENDER_TARGET_BLOOM] = lpBloom;
+}
+
+void BrnRendererMemory::CreateWorkBuffer(rw::IResourceAllocator* lpAllocator)
+{
+    CgsRenderTarget* lpWorkBuffer = new CgsRenderTarget();
+
+    lpWorkBuffer->ClearColourTargetInUse();
+
+    // Same store order as CreateBloomBuffer (ARTIST @0x823F71A4 / @0x823F725C).
+    lpWorkBuffer->SetUseDepthStencilAsTexture(false);
+    lpWorkBuffer->SetDimensions(KU_WORK_BUFFER_WIDTH, KU_WORK_BUFFER_HEIGHT);
+    lpWorkBuffer->SetNumMipMaps(1);
+    lpWorkBuffer->SetColourTargetInUse(0, true);
+    lpWorkBuffer->SetDepthTargetInUse(false);
+    lpWorkBuffer->SetMultisampleFormat(0);
+    lpWorkBuffer->SetColourTargetBaseEDRAM(0, 0);
+    lpWorkBuffer->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
+    lpWorkBuffer->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
+
+    lpWorkBuffer->Construct(lpAllocator);
+
+    mapRenderTarget[E_RENDER_TARGET_WORK] = lpWorkBuffer;
 }
 
 void BrnRendererMemory::CreateDepthOfFieldBuffer(rw::IResourceAllocator* lpAllocator)

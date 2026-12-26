@@ -23,6 +23,7 @@
 
 namespace BrnGui
 {
+
     namespace
     {
         // The resource the GuiCache must have loaded before the renderer reports ready
@@ -73,7 +74,10 @@ namespace BrnGui
         };
 
     u32 NetworkPlayerImageRenderer::muNumResourcesToLoad = 1u;
+}
 
+namespace BrnGui
+{
 
     // ---- Construct @ 0x82445A50 --------------------------------------------------
     // Chain the base construct, then clear the whole buffer/locked/flag set and seed the
@@ -328,6 +332,18 @@ namespace BrnGui
         miClearTexturesFrameCount = KI_CLEAR_TEXTURES_NOT_SET;        // -1
     }
 
+    // ---- Update @ 0x82449C80 -----------------------------------------------------
+    // Count the arm-to-clear timer down; clear the surfaces when it underflows.
+    void NetworkPlayerImageRenderer::Update()
+    {
+        if (miClearTexturesFrameCount >= 0)
+        {
+            --miClearTexturesFrameCount;
+            if (miClearTexturesFrameCount < 0)
+                ClearTextures();
+        }
+    }
+
     // ---- RecvEvent @ 0x82449CA0 --------------------------------------------------
     // Dispatch a GUI module event.
     void NetworkPlayerImageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType)
@@ -395,16 +411,11 @@ namespace BrnGui
         }
     }
 
-    // ---- Update @ 0x82449C80 -----------------------------------------------------
-    // Count the arm-to-clear timer down; clear the surfaces when it underflows.
-    void NetworkPlayerImageRenderer::Update()
+    // ---- RenderComponent (DWARF cpp:507) ----------------------------------------
+    void NetworkPlayerImageRenderer::RenderComponent(CgsGui::ImRendererSet* /*lpRendererSet*/)
     {
-        if (miClearTexturesFrameCount >= 0)
-        {
-            --miClearTexturesFrameCount;
-            if (miClearTexturesFrameCount < 0)
-                ClearTextures();
-        }
+        // The Flapt movie consumes this component through its special texture; the renderer
+        // has no direct per-component draw work.
     }
 
     // ---- GetID @ 0x82445CA8 ------------------------------------------------------
@@ -478,19 +489,6 @@ namespace BrnGui
         mpFlaptRenderer->SetSpecialTextureShaderProgram(liShaderProgram);
     }
 
-    // ---- GetNumTextures (DWARF cpp:725) -----------------------------------------
-    s32 NetworkPlayerImageRenderer::GetNumTextures() const
-    {
-        return KI_MAX_NUM_TEXTURES_TO_DISPLAY;
-    }
-
-    // ---- RenderComponent (DWARF cpp:507) ----------------------------------------
-    void NetworkPlayerImageRenderer::RenderComponent(CgsGui::ImRendererSet* /*lpRendererSet*/)
-    {
-        // The Flapt movie consumes this component through its special texture; the renderer
-        // has no direct per-component draw work.
-    }
-
     // ---- CopyTexture @ 0x82445F30 ------------------------------------------------
     // Unpack lpEvent's NetworkTexture into the liCopyToTexture buffer slot, routing by the
     // source pixel format and arming the matching render flag.
@@ -561,6 +559,12 @@ namespace BrnGui
                        ((maLockedCompressedTextures[liDisplay].muHeight + 3) / 4) *
                            maLockedCompressedTextures[liDisplay].muStride);
         }
+    }
+
+    // ---- GetNumTextures (DWARF cpp:725) -----------------------------------------
+    s32 NetworkPlayerImageRenderer::GetNumTextures() const
+    {
+        return KI_MAX_NUM_TEXTURES_TO_DISPLAY;
     }
 
     // ---- SetClearTextures (DWARF cpp:738) ---------------------------------------

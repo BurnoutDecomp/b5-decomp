@@ -71,6 +71,7 @@
 
 namespace BrnGui
 {
+
     // ---- the two class-static zoom-scale tables (DWARF BrnMainMap.h:218 / :219) --------
     // X360 .data flt_82F259DC / flt_82F259EC; see the banner for the raw bit patterns.
     // mfZoomScalFactors is indexed by ZoomFactor: LOW / MEDIUM / HIGH / CUSTOM, and the
@@ -94,6 +95,10 @@ namespace BrnGui
         // flt_82F25C6C = 42C80000. Serves BOTH roles in ApplyZoom: the per-frame zoom step
         // and the "|desired - live| is small enough to stop stepping" threshold.
     }
+}
+
+namespace BrnGui
+{
 
     // -------------------------------------------------------------------------
     // BrnGui::MainMapComponent::Construct
@@ -221,26 +226,47 @@ namespace BrnGui
         return true;
     }
 
-    // -------------------------------------------------------------------------
-    // BrnGui::MainMapComponent::SetStandardDefZoomParams
-    //
-    // X360 ARTIST @0x82447ED8. Copies the standard-definition zoom-scale table over the live
-    // one, element by element. The loop carries an inlined array-accessor bounds assert
-    // (BrnMainMap.h:265) whose counter is pre-incremented, so it is checked against
-    // E_ZOOMFACTOR_COUNT AFTER the store and can never fire for the four in-range indices --
-    // reproduced as written rather than hoisted, because the console's check order is the
-    // observable part.
-    // -------------------------------------------------------------------------
-    void MainMapComponent::SetStandardDefZoomParams()
+    // ARTIST 0x824696E8, DWARF cpp:165 (locals :169..:181): steps the zoom, positions the world rect, gives the tile manager the padded
+    // part of the world on screen, posts the render event and publishes the zoomed transforms. Returns the caller's next centre.
+    Vector2 MainMapComponent::Update(Vector2 lv2WorldCentre)
     {
-        // ZoomFactor loop through the header's operator++ (DWARF BrnMainMap.h:265, inlined).
-        for (ZoomFactor leZoom = E_ZOOMFACTOR_LOW; leZoom < E_ZOOMFACTOR_COUNT; leZoom++)
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 167);
+
+        Vector2 lv2ZoomedWorldCentre = ApplyZoom(lv2WorldCentre, KF_WORLD_RECT_ASPECT);
+        Vector2 lv2OffsetWorldCentre = CalculateOffsetWorldCentre(lv2ZoomedWorldCentre, E_OFFSETPADDING_IN);
+        Vector2 lv2PositionedWorldCentre = CalculatePositionedWorldRect(lv2OffsetWorldCentre);
+
+        Vector2 lv2PaddedTopLeft(mv4PaddingRect[0], mv4PaddingRect[1]);
+        Vector2 lv2PaddedBottomRight(mv4PaddingRect[2], mv4PaddingRect[3]);
+
+        Vector2 lv2PaddedWorldTopLeft = MapTransform::Transform(lv2PaddedTopLeft, MapTransform::GetNormalisedRect(), mv4WorldRect);
+        Vector2 lv2PaddedWorldBottomRight = MapTransform::Transform(lv2PaddedBottomRight, MapTransform::GetNormalisedRect(), mv4WorldRect);
+
+        Vector4 lv4PaddedWorldRect(lv2PaddedWorldTopLeft.X(), lv2PaddedWorldTopLeft.Y(),
+                                   lv2PaddedWorldBottomRight.X(), lv2PaddedWorldBottomRight.Y());
+
+        mMapManager.SetWorldRect(lv4PaddedWorldRect);
+        mMapManager.Update();
+
+        if (mMapManager.IsEnabled())
         {
-            mfZoomScalFactors[leZoom] = mfStandardDefZoomScalFactors[leZoom];
+            GuiEventRenderMainMap lMainMapRenderMessage;
+            lMainMapRenderMessage.mpActiveTextures = mMapManager.GetActiveTextures();
+            lMainMapRenderMessage.mv4MapRect = mv4WorldRect;
+            lMainMapRenderMessage.mv4ViewRect = mv4ViewRect;
+            lMainMapRenderMessage.mfZoomLevel = mfWorldZoomScaleFactor;
+            lMainMapRenderMessage.meMapType = meMapType;
+            lMainMapRenderMessage.mbIsActive = mbIsActive;
+
+            CGS_ASSERT_STREAM_AT(mpStateInterface != 0, "State interface is invalid", CGS_ARTIST_FILE, 203);
+            mpStateInterface->OutputViewState(lMainMapRenderMessage);
         }
 
+        MapTransform::SetZoomedWorldRect(Vector2(mv4WorldRect[0], mv4WorldRect[1]), Vector2(mv4WorldRect[2], mv4WorldRect[1]),
+                                         Vector2(mv4WorldRect[0], mv4WorldRect[3]));
+        MapTransform::SetZoomedViewportRect(mv4ViewRect);
 
-
+        return CalculateOffsetWorldCentre(lv2PositionedWorldCentre, E_OFFSETPADDING_OUT);
     }
 
     // -------------------------------------------------------------------------
@@ -273,6 +299,114 @@ namespace BrnGui
         }
 
         mMapManager.RecvEvent(lpEvent, liEventType);
+    }
+
+    // DWARF cpp:275 / :276. ARTIST inlines it at every call (SnapToLocation 0x8245EDE0..0x8245EE18 and 0x8245EE30..0x8245EE5C): the
+    // centre into the rect's own unit space, the view padding added (IN) or taken off (OUT) there, and back.
+    Vector2 MainMapComponent::CalculateOffsetWorldCentre(Vector2 lv2WorldCentre, OffsetPadding leOffsetDirection)
+    {
+        Vector2 lv2ViewPaddingOffset = CalculateViewPaddingOffset();
+        Vector2 lv2ViewCentrePoint = MapTransform::Transform(lv2WorldCentre, mv4WorldRect, MapTransform::GetNormalisedRect());
+
+        if (leOffsetDirection == E_OFFSETPADDING_IN)
+        {
+            lv2ViewCentrePoint += lv2ViewPaddingOffset;
+        }
+        else
+        {
+            lv2ViewCentrePoint -= lv2ViewPaddingOffset;
+        }
+
+        return MapTransform::Transform(lv2ViewCentrePoint, MapTransform::GetNormalisedRect(), mv4WorldRect);
+    }
+
+    // ARTIST 0x82447D38, DWARF cpp:303..:309 (the six floats): the offset between the centres of the view and the padding rect.
+    Vector2 MainMapComponent::CalculateViewPaddingOffset()
+    {
+        f32 lfViewCentreX = mv4ViewRect[0] + (mv4ViewRect[2] - mv4ViewRect[0]) / 2.0f;
+        f32 lfViewCentreY = mv4ViewRect[1] + (mv4ViewRect[3] - mv4ViewRect[1]) / 2.0f;
+        f32 lfPaddingCentreX = mv4PaddingRect[0] + (mv4PaddingRect[2] - mv4PaddingRect[0]) / 2.0f;
+        f32 lfPaddingCentreY = mv4PaddingRect[1] + (mv4PaddingRect[3] - mv4PaddingRect[1]) / 2.0f;
+
+        f32 lfWidthOffset = lfViewCentreX - lfPaddingCentreX;
+        f32 lfHeightOffset = lfViewCentreY - lfPaddingCentreY;
+        return Vector2(lfWidthOffset, lfHeightOffset);
+    }
+
+    // ARTIST 0x8245E5F0, DWARF cpp:326 (locals lv4MapExtent :328, lv2ViewPaddingOffset :329, the two blocks :333..:336 and :356..:359,
+    // lfCentreX :380, lfCentreY :381): centres the world rect on the point without changing its size, held inside the map on the
+    // edges that stick. Only the low edges add the padding (0x8245E698 / 0x8245E850); the high ones subtract the size alone.
+    Vector2 MainMapComponent::CalculatePositionedWorldRect(Vector2 lv2WorldCentre)
+    {
+        Vector4 lv4MapExtent = MapTransform::GetWorldRect();
+        Vector2 lv2ViewPaddingOffset = MapTransform::Transform(CalculateViewPaddingOffset(), MapTransform::GetNormalisedRect(), mv4WorldRect);
+
+        {
+            f32 lfDesiredWidth = mv4WorldRect[2] - mv4WorldRect[0];
+            f32 lfDesiredXPos = lv2WorldCentre[0] - lfDesiredWidth / 2.0f;
+            f32 lfMinXPos = lv4MapExtent[0] + lv2ViewPaddingOffset.X();
+            f32 lfMaxXPos = lv4MapExtent[2] - lfDesiredWidth;
+
+            mv4WorldRect[0] = lfDesiredXPos;
+            if (mbStickMapLeft)
+            {
+                mv4WorldRect[0] = rw::math::fpu::Max<float>(mv4WorldRect[0], lfMinXPos);
+            }
+            if (mbStickMapRight)
+            {
+                mv4WorldRect[0] = rw::math::fpu::Min<float>(mv4WorldRect[0], lfMaxXPos);
+            }
+            mv4WorldRect[2] = mv4WorldRect[0] + lfDesiredWidth;
+        }
+
+        {
+            f32 lfDesiredHeight = mv4WorldRect[3] - mv4WorldRect[1];
+            f32 lfDesiredYPos = lv2WorldCentre[1] - lfDesiredHeight / 2.0f;
+            f32 lfMinYPos = lv4MapExtent[1] + lv2ViewPaddingOffset.Y();
+            f32 lfMaxYPos = lv4MapExtent[3] - lfDesiredHeight;
+
+            mv4WorldRect[1] = lfDesiredYPos;
+            if (mbStickMapUp)
+            {
+                mv4WorldRect[1] = rw::math::fpu::Max<float>(mv4WorldRect[1], lfMinYPos);
+            }
+            if (mbStickMapDown)
+            {
+                mv4WorldRect[1] = rw::math::fpu::Min<float>(mv4WorldRect[1], lfMaxYPos);
+            }
+            mv4WorldRect[3] = mv4WorldRect[1] + lfDesiredHeight;
+        }
+
+        CGS_ASSERT_AT(rw::math::vpu::Magnitude(mv4WorldRect) < 1000000.0f,
+                   "RwMathVPU::Magnitude(mv4WorldRect) < 1000000.0f", CGS_ARTIST_FILE, 376);
+
+        f32 lfCentreX = mv4WorldRect[0] + (mv4WorldRect[2] - mv4WorldRect[0]) / 2.0f;
+        f32 lfCentreY = mv4WorldRect[1] + (mv4WorldRect[3] - mv4WorldRect[1]) / 2.0f;
+        return Vector2(lfCentreX, lfCentreY);
+    }
+
+    // ARTIST 0x8245EBA0, DWARF cpp:395 (locals lv2OffsetWorldCentre :408, lv2PositionedWorldCentre :409). The three calls at the end
+    // each take the caller's centre (0x8245EDE8 / 0x8245EE1C / 0x8245EE34); only the rect they install is kept.
+    void MainMapComponent::SnapToLocation(Vector2 lv2MapCentre)
+    {
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 397);
+
+        SetDesiredWorldCentre(lv2MapCentre);
+        mfWorldZoomScaleFactor = mfDesiredWorldZoomFactor;
+
+        mv4WorldRect = mv4ViewRect * mfWorldZoomScaleFactor;
+        mv4WorldRect[2] *= KF_WORLD_RECT_ASPECT;
+
+        CGS_ASSERT_AT(rw::math::vpu::Magnitude(mv2DesiredCentre) < 1000000.0f,
+                   "RwMathVPU::Magnitude(mv2DesiredCentre) < 1000000.0f", CGS_ARTIST_FILE, 405);
+        CGS_ASSERT_AT(rw::math::vpu::Magnitude(mv4WorldRect) < 1000000.0f,
+                   "RwMathVPU::Magnitude(mv4WorldRect) < 1000000.0f", CGS_ARTIST_FILE, 406);
+
+        Vector2 lv2OffsetWorldCentre = CalculateOffsetWorldCentre(lv2MapCentre, E_OFFSETPADDING_IN);
+        Vector2 lv2PositionedWorldCentre = CalculatePositionedWorldRect(lv2MapCentre);
+        lv2OffsetWorldCentre = CalculateOffsetWorldCentre(lv2MapCentre, E_OFFSETPADDING_OUT);
+
+        mbIsZooming = false;
     }
 
     // -------------------------------------------------------------------------
@@ -367,114 +501,6 @@ namespace BrnGui
         }
     }
 
-    // ARTIST 0x82447D38, DWARF cpp:303..:309 (the six floats): the offset between the centres of the view and the padding rect.
-    Vector2 MainMapComponent::CalculateViewPaddingOffset()
-    {
-        f32 lfViewCentreX = mv4ViewRect[0] + (mv4ViewRect[2] - mv4ViewRect[0]) / 2.0f;
-        f32 lfViewCentreY = mv4ViewRect[1] + (mv4ViewRect[3] - mv4ViewRect[1]) / 2.0f;
-        f32 lfPaddingCentreX = mv4PaddingRect[0] + (mv4PaddingRect[2] - mv4PaddingRect[0]) / 2.0f;
-        f32 lfPaddingCentreY = mv4PaddingRect[1] + (mv4PaddingRect[3] - mv4PaddingRect[1]) / 2.0f;
-
-        f32 lfWidthOffset = lfViewCentreX - lfPaddingCentreX;
-        f32 lfHeightOffset = lfViewCentreY - lfPaddingCentreY;
-        return Vector2(lfWidthOffset, lfHeightOffset);
-    }
-
-    // DWARF cpp:275 / :276. ARTIST inlines it at every call (SnapToLocation 0x8245EDE0..0x8245EE18 and 0x8245EE30..0x8245EE5C): the
-    // centre into the rect's own unit space, the view padding added (IN) or taken off (OUT) there, and back.
-    Vector2 MainMapComponent::CalculateOffsetWorldCentre(Vector2 lv2WorldCentre, OffsetPadding leOffsetDirection)
-    {
-        Vector2 lv2ViewPaddingOffset = CalculateViewPaddingOffset();
-        Vector2 lv2ViewCentrePoint = MapTransform::Transform(lv2WorldCentre, mv4WorldRect, MapTransform::GetNormalisedRect());
-
-        if (leOffsetDirection == E_OFFSETPADDING_IN)
-        {
-            lv2ViewCentrePoint += lv2ViewPaddingOffset;
-        }
-        else
-        {
-            lv2ViewCentrePoint -= lv2ViewPaddingOffset;
-        }
-
-        return MapTransform::Transform(lv2ViewCentrePoint, MapTransform::GetNormalisedRect(), mv4WorldRect);
-    }
-
-    // ARTIST 0x8245E5F0, DWARF cpp:326 (locals lv4MapExtent :328, lv2ViewPaddingOffset :329, the two blocks :333..:336 and :356..:359,
-    // lfCentreX :380, lfCentreY :381): centres the world rect on the point without changing its size, held inside the map on the
-    // edges that stick. Only the low edges add the padding (0x8245E698 / 0x8245E850); the high ones subtract the size alone.
-    Vector2 MainMapComponent::CalculatePositionedWorldRect(Vector2 lv2WorldCentre)
-    {
-        Vector4 lv4MapExtent = MapTransform::GetWorldRect();
-        Vector2 lv2ViewPaddingOffset = MapTransform::Transform(CalculateViewPaddingOffset(), MapTransform::GetNormalisedRect(), mv4WorldRect);
-
-        {
-            f32 lfDesiredWidth = mv4WorldRect[2] - mv4WorldRect[0];
-            f32 lfDesiredXPos = lv2WorldCentre[0] - lfDesiredWidth / 2.0f;
-            f32 lfMinXPos = lv4MapExtent[0] + lv2ViewPaddingOffset.X();
-            f32 lfMaxXPos = lv4MapExtent[2] - lfDesiredWidth;
-
-            mv4WorldRect[0] = lfDesiredXPos;
-            if (mbStickMapLeft)
-            {
-                mv4WorldRect[0] = rw::math::fpu::Max<float>(mv4WorldRect[0], lfMinXPos);
-            }
-            if (mbStickMapRight)
-            {
-                mv4WorldRect[0] = rw::math::fpu::Min<float>(mv4WorldRect[0], lfMaxXPos);
-            }
-            mv4WorldRect[2] = mv4WorldRect[0] + lfDesiredWidth;
-        }
-
-        {
-            f32 lfDesiredHeight = mv4WorldRect[3] - mv4WorldRect[1];
-            f32 lfDesiredYPos = lv2WorldCentre[1] - lfDesiredHeight / 2.0f;
-            f32 lfMinYPos = lv4MapExtent[1] + lv2ViewPaddingOffset.Y();
-            f32 lfMaxYPos = lv4MapExtent[3] - lfDesiredHeight;
-
-            mv4WorldRect[1] = lfDesiredYPos;
-            if (mbStickMapUp)
-            {
-                mv4WorldRect[1] = rw::math::fpu::Max<float>(mv4WorldRect[1], lfMinYPos);
-            }
-            if (mbStickMapDown)
-            {
-                mv4WorldRect[1] = rw::math::fpu::Min<float>(mv4WorldRect[1], lfMaxYPos);
-            }
-            mv4WorldRect[3] = mv4WorldRect[1] + lfDesiredHeight;
-        }
-
-        CGS_ASSERT_AT(rw::math::vpu::Magnitude(mv4WorldRect) < 1000000.0f,
-                   "RwMathVPU::Magnitude(mv4WorldRect) < 1000000.0f", CGS_ARTIST_FILE, 376);
-
-        f32 lfCentreX = mv4WorldRect[0] + (mv4WorldRect[2] - mv4WorldRect[0]) / 2.0f;
-        f32 lfCentreY = mv4WorldRect[1] + (mv4WorldRect[3] - mv4WorldRect[1]) / 2.0f;
-        return Vector2(lfCentreX, lfCentreY);
-    }
-
-    // ARTIST 0x8245EBA0, DWARF cpp:395 (locals lv2OffsetWorldCentre :408, lv2PositionedWorldCentre :409). The three calls at the end
-    // each take the caller's centre (0x8245EDE8 / 0x8245EE1C / 0x8245EE34); only the rect they install is kept.
-    void MainMapComponent::SnapToLocation(Vector2 lv2MapCentre)
-    {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 397);
-
-        SetDesiredWorldCentre(lv2MapCentre);
-        mfWorldZoomScaleFactor = mfDesiredWorldZoomFactor;
-
-        mv4WorldRect = mv4ViewRect * mfWorldZoomScaleFactor;
-        mv4WorldRect[2] *= KF_WORLD_RECT_ASPECT;
-
-        CGS_ASSERT_AT(rw::math::vpu::Magnitude(mv2DesiredCentre) < 1000000.0f,
-                   "RwMathVPU::Magnitude(mv2DesiredCentre) < 1000000.0f", CGS_ARTIST_FILE, 405);
-        CGS_ASSERT_AT(rw::math::vpu::Magnitude(mv4WorldRect) < 1000000.0f,
-                   "RwMathVPU::Magnitude(mv4WorldRect) < 1000000.0f", CGS_ARTIST_FILE, 406);
-
-        Vector2 lv2OffsetWorldCentre = CalculateOffsetWorldCentre(lv2MapCentre, E_OFFSETPADDING_IN);
-        Vector2 lv2PositionedWorldCentre = CalculatePositionedWorldRect(lv2MapCentre);
-        lv2OffsetWorldCentre = CalculateOffsetWorldCentre(lv2MapCentre, E_OFFSETPADDING_OUT);
-
-        mbIsZooming = false;
-    }
-
     // ARTIST 0x8245EE78, DWARF cpp:545 (locals lv2ZoomedCentre :547, lfZoomScale :548, lfCentreTolerance :549, lbFinishedZoom :550,
     // lfFramesToScroll :553, lfZoomDir :558, lv2Diff :562 / :571, lv2OffsetWorldCentre :582, lv2PositionedWorldCentre :583). One step
     // of the zoom, or once it has arrived one of the scroll. lfZoomScale (0x82F25C6C) and lfCentreTolerance (0x82F25C68) are
@@ -563,46 +589,25 @@ namespace BrnGui
         return lv2ZoomedCentre;
     }
 
-    // ARTIST 0x824696E8, DWARF cpp:165 (locals :169..:181): steps the zoom, positions the world rect, gives the tile manager the padded
-    // part of the world on screen, posts the render event and publishes the zoomed transforms. Returns the caller's next centre.
-    Vector2 MainMapComponent::Update(Vector2 lv2WorldCentre)
+    // -------------------------------------------------------------------------
+    // BrnGui::MainMapComponent::SetStandardDefZoomParams
+    //
+    // X360 ARTIST @0x82447ED8. Copies the standard-definition zoom-scale table over the live
+    // one, element by element. The loop carries an inlined array-accessor bounds assert
+    // (BrnMainMap.h:265) whose counter is pre-incremented, so it is checked against
+    // E_ZOOMFACTOR_COUNT AFTER the store and can never fire for the four in-range indices --
+    // reproduced as written rather than hoisted, because the console's check order is the
+    // observable part.
+    // -------------------------------------------------------------------------
+    void MainMapComponent::SetStandardDefZoomParams()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 167);
-
-        Vector2 lv2ZoomedWorldCentre = ApplyZoom(lv2WorldCentre, KF_WORLD_RECT_ASPECT);
-        Vector2 lv2OffsetWorldCentre = CalculateOffsetWorldCentre(lv2ZoomedWorldCentre, E_OFFSETPADDING_IN);
-        Vector2 lv2PositionedWorldCentre = CalculatePositionedWorldRect(lv2OffsetWorldCentre);
-
-        Vector2 lv2PaddedTopLeft(mv4PaddingRect[0], mv4PaddingRect[1]);
-        Vector2 lv2PaddedBottomRight(mv4PaddingRect[2], mv4PaddingRect[3]);
-
-        Vector2 lv2PaddedWorldTopLeft = MapTransform::Transform(lv2PaddedTopLeft, MapTransform::GetNormalisedRect(), mv4WorldRect);
-        Vector2 lv2PaddedWorldBottomRight = MapTransform::Transform(lv2PaddedBottomRight, MapTransform::GetNormalisedRect(), mv4WorldRect);
-
-        Vector4 lv4PaddedWorldRect(lv2PaddedWorldTopLeft.X(), lv2PaddedWorldTopLeft.Y(),
-                                   lv2PaddedWorldBottomRight.X(), lv2PaddedWorldBottomRight.Y());
-
-        mMapManager.SetWorldRect(lv4PaddedWorldRect);
-        mMapManager.Update();
-
-        if (mMapManager.IsEnabled())
+        // ZoomFactor loop through the header's operator++ (DWARF BrnMainMap.h:265, inlined).
+        for (ZoomFactor leZoom = E_ZOOMFACTOR_LOW; leZoom < E_ZOOMFACTOR_COUNT; leZoom++)
         {
-            GuiEventRenderMainMap lMainMapRenderMessage;
-            lMainMapRenderMessage.mpActiveTextures = mMapManager.GetActiveTextures();
-            lMainMapRenderMessage.mv4MapRect = mv4WorldRect;
-            lMainMapRenderMessage.mv4ViewRect = mv4ViewRect;
-            lMainMapRenderMessage.mfZoomLevel = mfWorldZoomScaleFactor;
-            lMainMapRenderMessage.meMapType = meMapType;
-            lMainMapRenderMessage.mbIsActive = mbIsActive;
-
-            CGS_ASSERT_STREAM_AT(mpStateInterface != 0, "State interface is invalid", CGS_ARTIST_FILE, 203);
-            mpStateInterface->OutputViewState(lMainMapRenderMessage);
+            mfZoomScalFactors[leZoom] = mfStandardDefZoomScalFactors[leZoom];
         }
 
-        MapTransform::SetZoomedWorldRect(Vector2(mv4WorldRect[0], mv4WorldRect[1]), Vector2(mv4WorldRect[2], mv4WorldRect[1]),
-                                         Vector2(mv4WorldRect[0], mv4WorldRect[3]));
-        MapTransform::SetZoomedViewportRect(mv4ViewRect);
 
-        return CalculateOffsetWorldCentre(lv2PositionedWorldCentre, E_OFFSETPADDING_OUT);
+
     }
 }

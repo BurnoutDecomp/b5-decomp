@@ -16,13 +16,17 @@
 
 namespace CgsFileSystem
 {
+
     extern PatchManager* gpPatchManager;
 }
+
+
 
 #define CGS_ARTIST_MOVIE_PLAYER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\MoviePlayer/CgsMoviePlayer.cpp"
 
 namespace CgsGraphics
 {
+
     namespace
     {
         const u32 KU_MOVIE_BUFFER_SIZE = 0x100000;
@@ -34,18 +38,49 @@ namespace CgsGraphics
     const char* MoviePlayer::KPC_LANGUAGE_CODE_SPANISH = "SP";   // 0x82F30FC0
     const char* MoviePlayer::KPC_LANGUAGE_CODE_ITALIAN = "IT";   // 0x82F30FC4
     const char* MoviePlayer::KPC_LANGUAGE_CODE_JAPANESE = "JA";   // 0x82F30FC8
+}
+
+
+
+// FOLDED FROM CgsMoviePlayer_wBT_01.cpp
+// CgsGraphics::MoviePlayer -- the console's chunked movie read and VP6 decode pipeline.
+//
+// A movie file is a sequence of EA chunks (an 8-byte { tag, size } header plus payload). Each frame's
+// chunk set holds one video chunk per stream ("MV0K" key / "MV0F" inter frames), then the audio
+// chunks. ReadChunkSet streams a set into mChunkBuffer, StartDecodes queues every video chunk on its
+// stream's VP6 decoder through the job system, and WaitForDecode collects one completion per stream
+// (DecodeCallback posts sDecodeSemaphore), takes the pictures and empties the buffer for the next set.
+//
+// The PC playback decodes through FFmpeg (CgsMoviePlayer.cpp) and does not drive these.
+
+#include "GameShared/GameClasses/Graphics/MoviePlayer/CgsMoviePlayer.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"              // CGS_ASSERT
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"      // gxMessageFilterFlags / gpDebugPrint
+#include "GameShared/GameClasses/Development/CgsStrStream.h"    // CgsDev::StrStreamBase
+#include "eathread/eathread_semaphore.h"                        // EA::Thread::Semaphore
+
+#include <cstring>
+
+// EA::Thread::kTimeoutNone: block without a timeout.
+static const u32 KU_TIMEOUT_NONE = 0xFFFFFFFFu;
+
+// Posted once per finished stream decode.
+static EA::Thread::Semaphore sDecodeSemaphore;
+
+// Completion callback of every stream decode.
+static int DecodeCallback(s64 /*FrameNumber*/, char* /*YBufferStart*/, int /*YWidth*/, int /*YHeight*/,
+                          void* /*Context*/, int /*Param0*/, int /*Param1*/)
+{
+    return sDecodeSemaphore.Post(1);
+}
+
+namespace CgsGraphics
+{
 
     // ARTIST 0x827DD390. The stream, allocator and resource records initialize themselves.
     MoviePlayer::MoviePlayer()
         : mRwVideoRendererResource(0), mRwVideoRenderableOperationsResource(0)
     {
-    }
-
-    // DecFIGS CgsMoviePlayer.cpp:33. ARTIST 0x827EA428 is in CgsGraphicsUnity,
-    // and MovieManager::QueueNextMovie calls the member out of line.
-    bool MoviePlayer::IsFinished() const
-    {
-        return miCurrentFrame >= maVP6Headers[0].mTotalFrames;
     }
 
     // ARTIST 0x827EA178
@@ -66,39 +101,6 @@ namespace CgsGraphics
         miCrossfadeOutFrames = 0;
         mbDecodingFrame = false;
         miVideoRender = CgsDev::PerfMonCpu::AddMonitor("Video", CgsDev::E_PMP_22, false, 25.0f, true);
-    }
-
-    // ARTIST 0x827FAE08
-    void MoviePlayer::PrepareResources(const char*)
-    {
-        CGS_ASSERT_AT(mePlayerState == E_RW_MOVIE_PLAYER_NULL,
-                      "mePlayerState == E_RW_MOVIE_PLAYER_NULL", CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 703);
-
-        mAllocator.Construct(mpRwAllocator);
-        vp6::SetAllocator(&mAllocator);
-
-        // DecFIGS CgsMoviePlayer.cpp:715 and ARTIST 0x827FAE60-0x827FAEE4
-        // pass the descriptor result to Allocate and copy the returned resource.
-        mRwVideoRendererResource = mpRwAllocator->Allocate(
-            MovieVideoRenderer::GetResourceDescriptor(), "CgsGraphics::MovieVideoDecoder object");
-        // DecFIGS CgsMoviePlayer.cpp:717 calls the initializer inlined at ARTIST 0x827FAEE8.
-        mpRwVideoRenderer = MovieVideoRenderer::Initialize(mRwVideoRendererResource);
-        mpRwVideoRenderer->SetParentMoviePlayer(this);
-        mpRwVideoRenderer->Init(&mAllocator, 1280, 720);
-
-        mMovieStream.Construct(0, 0);
-        mpMoviePlayerBuffer = mpRwAllocator->AllocateMemoryResource(KU_MOVIE_BUFFER_SIZE, 128, 0);
-        char* lpChunkMemory = static_cast<char*>(
-            mpRwAllocator->AllocateMemoryResource(KU_MOVIE_BUFFER_SIZE, 128, 0));
-        mChunkBuffer.Construct(KU_MOVIE_BUFFER_SIZE, lpChunkMemory);
-        VP6_VPInitLibrary();
-    }
-
-    void MoviePlayer::ResetChunkSet()
-    {
-        mChunkBuffer.Reset();
-        // DecFIGS CgsMoviePlayer.cpp:780 and ARTIST 0x827EAA6C-0x827EAA74.
-        std::memset(mChunkBuffer.mpcBuffer, 0, mChunkBuffer.miBufferSize);
     }
 
     // ARTIST 0x827FE928
@@ -218,20 +220,24 @@ namespace CgsGraphics
         }
     }
 
-    // ARTIST 0x827EF200
-    void MoviePlayer::ReleaseResources()
+    void MoviePlayer::AddVideoStream(u32 luChunkIndex)
     {
-        mePlayerState = E_RW_MOVIE_PLAYER_NULL;
-        mpRwAllocator->FreeMemoryResource(mpMoviePlayerBuffer);
-        mpRwAllocator->FreeMemoryResource(mChunkBuffer.mpcBuffer);
+        CGS_ASSERT_AT(strncmp(mChunkBuffer.GetChunkId(luChunkIndex), "MVhd", 4) == 0,
+                   "strncmp(mChunkBuffer.GetChunkId(luChunkIndex),\"MVhd\",4) == 0", CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 269);
+        CGS_ASSERT_AT(miNumVideos < KI_MAX_VIDEOS, "miNumVideos < KI_MAX_VIDEOS", CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 270);
 
-        VP6_VPDeInitLibrary();
-        vp6::SetAllocator(0);
-        if (mpRwVideoRenderer)
-        {
-            mpRwAllocator->Free(mRwVideoRendererResource);
-            mpRwVideoRenderer = 0;
-        }
+        memcpy(&maVP6Headers[miNumVideos], mChunkBuffer.GetChunk(luChunkIndex), sizeof(VP6ChunkHeader));
+
+        maVP6Headers[miNumVideos].mLength = ByteSwap(maVP6Headers[miNumVideos].mLength);
+        maVP6Headers[miNumVideos].mWidth = ByteSwap(maVP6Headers[miNumVideos].mWidth);
+        maVP6Headers[miNumVideos].mHeight = ByteSwap(maVP6Headers[miNumVideos].mHeight);
+        maVP6Headers[miNumVideos].mTotalFrames = ByteSwap(maVP6Headers[miNumVideos].mTotalFrames);
+        maVP6Headers[miNumVideos].mSuggestedBufferSize = ByteSwap(maVP6Headers[miNumVideos].mSuggestedBufferSize);
+        maVP6Headers[miNumVideos].mFpsNumerator = ByteSwap(maVP6Headers[miNumVideos].mFpsNumerator);
+        maVP6Headers[miNumVideos].mFpsDenominator = ByteSwap(maVP6Headers[miNumVideos].mFpsDenominator);
+        maVP6Headers[miNumVideos].mFlags = ByteSwap(maVP6Headers[miNumVideos].mFlags);
+
+        ++miNumVideos;
     }
 
     // ARTIST 0x827F7F38
@@ -279,6 +285,44 @@ namespace CgsGraphics
             return false;
         }
         return true;
+    }
+
+    // DecFIGS CgsMoviePlayer.cpp:33. ARTIST 0x827EA428 is in CgsGraphicsUnity,
+    // and MovieManager::QueueNextMovie calls the member out of line.
+    bool MoviePlayer::IsFinished() const
+    {
+        return miCurrentFrame >= maVP6Headers[0].mTotalFrames;
+    }
+
+    // ARTIST 0x827EA448
+    void MoviePlayer::SetRectangle(f32 lfLeft, f32 lfTop, f32 lfRight, f32 lfBottom)
+    {
+        mfRectLeft = lfLeft;
+        mfRectTop = lfTop;
+        mfRectRight = lfRight;
+        mfRectBottom = lfBottom;
+    }
+
+    // ARTIST 0x827EA460
+    void MoviePlayer::SetCrossfade(s32 liCrossfadeInFrames, s32 liCrossfadeOutFrames)
+    {
+        miCrossfadeInFrames = liCrossfadeInFrames;
+        miCrossfadeOutFrames = liCrossfadeOutFrames;
+    }
+
+    // ARTIST 0x827EA470
+    void MoviePlayer::Play()
+    {
+        if (mePlayerState == E_RW_MOVIE_PLAYER_PREPARED)
+            mePlayerState = E_RW_MOVIE_PLAYER_PLAYING;
+    }
+
+    // ARTIST 0x827EA488
+    void MoviePlayer::Stop()
+    {
+        const s32 liTotalFrames = maVP6Headers[0].mTotalFrames;
+        mePlayerState = E_RW_MOVIE_PLAYER_STOPPED;
+        miCurrentFrame = liTotalFrames;
     }
 
     // ARTIST 0x827EEFB0
@@ -392,91 +436,53 @@ namespace CgsGraphics
         CgsDev::PerfMonCpu::StopMonitor(miVideoRender);
     }
 
-    // ARTIST 0x827EA448
-    void MoviePlayer::SetRectangle(f32 lfLeft, f32 lfTop, f32 lfRight, f32 lfBottom)
+    // ARTIST 0x827FAE08
+    void MoviePlayer::PrepareResources(const char*)
     {
-        mfRectLeft = lfLeft;
-        mfRectTop = lfTop;
-        mfRectRight = lfRight;
-        mfRectBottom = lfBottom;
+        CGS_ASSERT_AT(mePlayerState == E_RW_MOVIE_PLAYER_NULL,
+                      "mePlayerState == E_RW_MOVIE_PLAYER_NULL", CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 703);
+
+        mAllocator.Construct(mpRwAllocator);
+        vp6::SetAllocator(&mAllocator);
+
+        // DecFIGS CgsMoviePlayer.cpp:715 and ARTIST 0x827FAE60-0x827FAEE4
+        // pass the descriptor result to Allocate and copy the returned resource.
+        mRwVideoRendererResource = mpRwAllocator->Allocate(
+            MovieVideoRenderer::GetResourceDescriptor(), "CgsGraphics::MovieVideoDecoder object");
+        // DecFIGS CgsMoviePlayer.cpp:717 calls the initializer inlined at ARTIST 0x827FAEE8.
+        mpRwVideoRenderer = MovieVideoRenderer::Initialize(mRwVideoRendererResource);
+        mpRwVideoRenderer->SetParentMoviePlayer(this);
+        mpRwVideoRenderer->Init(&mAllocator, 1280, 720);
+
+        mMovieStream.Construct(0, 0);
+        mpMoviePlayerBuffer = mpRwAllocator->AllocateMemoryResource(KU_MOVIE_BUFFER_SIZE, 128, 0);
+        char* lpChunkMemory = static_cast<char*>(
+            mpRwAllocator->AllocateMemoryResource(KU_MOVIE_BUFFER_SIZE, 128, 0));
+        mChunkBuffer.Construct(KU_MOVIE_BUFFER_SIZE, lpChunkMemory);
+        VP6_VPInitLibrary();
     }
 
-    // ARTIST 0x827EA460
-    void MoviePlayer::SetCrossfade(s32 liCrossfadeInFrames, s32 liCrossfadeOutFrames)
+    // ARTIST 0x827EF200
+    void MoviePlayer::ReleaseResources()
     {
-        miCrossfadeInFrames = liCrossfadeInFrames;
-        miCrossfadeOutFrames = liCrossfadeOutFrames;
+        mePlayerState = E_RW_MOVIE_PLAYER_NULL;
+        mpRwAllocator->FreeMemoryResource(mpMoviePlayerBuffer);
+        mpRwAllocator->FreeMemoryResource(mChunkBuffer.mpcBuffer);
+
+        VP6_VPDeInitLibrary();
+        vp6::SetAllocator(0);
+        if (mpRwVideoRenderer)
+        {
+            mpRwAllocator->Free(mRwVideoRendererResource);
+            mpRwVideoRenderer = 0;
+        }
     }
 
-    // ARTIST 0x827EA470
-    void MoviePlayer::Play()
+    void MoviePlayer::ResetChunkSet()
     {
-        if (mePlayerState == E_RW_MOVIE_PLAYER_PREPARED)
-            mePlayerState = E_RW_MOVIE_PLAYER_PLAYING;
-    }
-
-    // ARTIST 0x827EA488
-    void MoviePlayer::Stop()
-    {
-        const s32 liTotalFrames = maVP6Headers[0].mTotalFrames;
-        mePlayerState = E_RW_MOVIE_PLAYER_STOPPED;
-        miCurrentFrame = liTotalFrames;
-    }
-}
-
-// FOLDED FROM CgsMoviePlayer_wBT_01.cpp
-// CgsGraphics::MoviePlayer -- the console's chunked movie read and VP6 decode pipeline.
-//
-// A movie file is a sequence of EA chunks (an 8-byte { tag, size } header plus payload). Each frame's
-// chunk set holds one video chunk per stream ("MV0K" key / "MV0F" inter frames), then the audio
-// chunks. ReadChunkSet streams a set into mChunkBuffer, StartDecodes queues every video chunk on its
-// stream's VP6 decoder through the job system, and WaitForDecode collects one completion per stream
-// (DecodeCallback posts sDecodeSemaphore), takes the pictures and empties the buffer for the next set.
-//
-// The PC playback decodes through FFmpeg (CgsMoviePlayer.cpp) and does not drive these.
-
-#include "GameShared/GameClasses/Graphics/MoviePlayer/CgsMoviePlayer.h"
-#include "GameShared/GameClasses/Core/CgsAssert.h"              // CGS_ASSERT
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"      // gxMessageFilterFlags / gpDebugPrint
-#include "GameShared/GameClasses/Development/CgsStrStream.h"    // CgsDev::StrStreamBase
-#include "eathread/eathread_semaphore.h"                        // EA::Thread::Semaphore
-
-#include <cstring>
-
-// EA::Thread::kTimeoutNone: block without a timeout.
-static const u32 KU_TIMEOUT_NONE = 0xFFFFFFFFu;
-
-// Posted once per finished stream decode.
-static EA::Thread::Semaphore sDecodeSemaphore;
-
-// Completion callback of every stream decode.
-static int DecodeCallback(s64 /*FrameNumber*/, char* /*YBufferStart*/, int /*YWidth*/, int /*YHeight*/,
-                          void* /*Context*/, int /*Param0*/, int /*Param1*/)
-{
-    return sDecodeSemaphore.Post(1);
-}
-
-namespace CgsGraphics
-{
-
-    void MoviePlayer::AddVideoStream(u32 luChunkIndex)
-    {
-        CGS_ASSERT_AT(strncmp(mChunkBuffer.GetChunkId(luChunkIndex), "MVhd", 4) == 0,
-                   "strncmp(mChunkBuffer.GetChunkId(luChunkIndex),\"MVhd\",4) == 0", CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 269);
-        CGS_ASSERT_AT(miNumVideos < KI_MAX_VIDEOS, "miNumVideos < KI_MAX_VIDEOS", CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 270);
-
-        memcpy(&maVP6Headers[miNumVideos], mChunkBuffer.GetChunk(luChunkIndex), sizeof(VP6ChunkHeader));
-
-        maVP6Headers[miNumVideos].mLength = ByteSwap(maVP6Headers[miNumVideos].mLength);
-        maVP6Headers[miNumVideos].mWidth = ByteSwap(maVP6Headers[miNumVideos].mWidth);
-        maVP6Headers[miNumVideos].mHeight = ByteSwap(maVP6Headers[miNumVideos].mHeight);
-        maVP6Headers[miNumVideos].mTotalFrames = ByteSwap(maVP6Headers[miNumVideos].mTotalFrames);
-        maVP6Headers[miNumVideos].mSuggestedBufferSize = ByteSwap(maVP6Headers[miNumVideos].mSuggestedBufferSize);
-        maVP6Headers[miNumVideos].mFpsNumerator = ByteSwap(maVP6Headers[miNumVideos].mFpsNumerator);
-        maVP6Headers[miNumVideos].mFpsDenominator = ByteSwap(maVP6Headers[miNumVideos].mFpsDenominator);
-        maVP6Headers[miNumVideos].mFlags = ByteSwap(maVP6Headers[miNumVideos].mFlags);
-
-        ++miNumVideos;
+        mChunkBuffer.Reset();
+        // DecFIGS CgsMoviePlayer.cpp:780 and ARTIST 0x827EAA6C-0x827EAA74.
+        std::memset(mChunkBuffer.mpcBuffer, 0, mChunkBuffer.miBufferSize);
     }
 
     // Stream chunks into the buffer until luNumChunks are complete: each chunk's 8-byte header

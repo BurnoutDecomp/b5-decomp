@@ -1,14 +1,5 @@
 #include "GameSource/Graphics/BrnBlobbyShadowManager.h"
 
-// ARTIST Renderer::Construct8240ACD0..ACDC; native two-buffer startup.
-void BrnBlobbyShadowManager::Construct()
-{
-    maBuffers[0].miNumShadows = 0;
-    maBuffers[1].miNumShadows = 0;
-    mu8Internal = 0;
-    mu8External = 1;
-}
-
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"   // Clamp
@@ -127,6 +118,15 @@ bool BrnBlobbyShadowManager::BrnBlobbyShadowBuffer::AddShadow(
     }
 
     return false;
+}
+
+// ARTIST Renderer::Construct8240ACD0..ACDC; native two-buffer startup.
+void BrnBlobbyShadowManager::Construct()
+{
+    maBuffers[0].miNumShadows = 0;
+    maBuffers[1].miNumShadows = 0;
+    mu8Internal = 0;
+    mu8External = 1;
 }
 
 // BrnBlobbyShadowManager::Render @ 0x824071B0

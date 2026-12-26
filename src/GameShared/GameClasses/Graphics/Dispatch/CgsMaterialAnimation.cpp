@@ -34,19 +34,6 @@ MaterialAnimationFactory& MaterialAnimationFactory::Instance()
     return instance;
 }
 
-void ShaderConstantsCPU::SetCPUShader(ICPUShader* lpShader,
-                                     const CgsGraphics::MaterialAssembly* lpMaterial)
-{
-    mpCPUShader = lpShader;
-    lpShader->Attach(lpMaterial);
-}
-
-void ShaderConstantsCPU::Dispatch(f32 lfTime, const CgsGraphics::MaterialAssembly* lpMaterial,
-                                 CgsGraphics::MaterialTechnique* lpTechnique) const
-{
-    if (mpCPUShader) mpCPUShader->Execute(lfTime, lpMaterial, lpTechnique);
-}
-
 // ARTIST 827E9740..97FC: search the technique's VERTEX bindings by the
 // material's constant-name hash, then write only the matching register range.
 void ICPUShader::SetShaderConstant(const CgsGraphics::MaterialAssembly* lMaterial,
@@ -85,6 +72,19 @@ void UVOffsetAnimationShader::Execute(f32 lTime, const CgsGraphics::MaterialAsse
     Vector4 lUVOffset;
     OnCalculateOffset(lMaterial, lTime, lUVOffset);
     SetShaderConstant(lMaterial, lpMaterialTechnique, MATERIAL_VERTEX_SHADER_CONSTANT_NAME_HASH, lUVOffset);
+}
+
+void ShaderConstantsCPU::SetCPUShader(ICPUShader* lpShader,
+                                     const CgsGraphics::MaterialAssembly* lpMaterial)
+{
+    mpCPUShader = lpShader;
+    lpShader->Attach(lpMaterial);
+}
+
+void ShaderConstantsCPU::Dispatch(f32 lfTime, const CgsGraphics::MaterialAssembly* lpMaterial,
+                                 CgsGraphics::MaterialTechnique* lpTechnique) const
+{
+    if (mpCPUShader) mpCPUShader->Execute(lfTime, lpMaterial, lpTechnique);
 }
 
 // ARTIST 0x827E98D8. Copy the first named instance into the caller's vector.

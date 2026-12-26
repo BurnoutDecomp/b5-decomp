@@ -47,8 +47,10 @@
 #include "BrnCommonTypes.h"                                                // Vector4 / Matrix44
 
 #include <cstring>   // memcpy
+
 namespace CgsGraphics
 {
+
 #define CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcherCommands.cpp"
 // DecFIGS CgsDispatcherCommands.cpp:1223-1250, ARTIST 0x827EE478.
 bool FrustumTest(const rw::math::vpu::Matrix44& lBoxToClipSpace);
@@ -130,49 +132,6 @@ Vector4** AddShaderTechniqueConstantsToDispatchBin(DispatchBin* lpBin,
                                                    bool lbZOnly);
 
 // =============================================================================
-// CgsGraphics::DispatchObjectContext::ResetShadowing  @ 0x827E9418
-// Zero the 50-slot shader-constant shadow block (X360: 50 dwords; the x64 gate
-// clears the same 50 named pointer slots).
-// =============================================================================
-void DispatchObjectContext::ResetShadowing()
-{
-    for (s32 li = 0; li < 50; ++li)
-        mapConstantData[li] = 0;
-}
-
-// =============================================================================
-// CgsGraphics::CallbackFn::Interpret  @ 0x827E92F0
-// Re-invoke the callback stored in the command. word0's command id must be
-// CALLBACKFN(0); the callback is fn(custom section, GetPacketLength()).
-// Word 2 is the native callback pointer.
-// =============================================================================
-void CallbackFn::Interpret(DispatchCommand* lpCommand, DispatchFrame* /*lpFrame*/,
-                           void* /*lpUserData*/, f32 /*lfTime*/)
-{
-    u32* lpWords = reinterpret_cast<u32*>(lpCommand);
-
-    AssertDispatcher(lpCommand->GetCommandID() == DispatchCommand::E_CALLBACKFN,
-        "lpCommand->GetCommandID() == CALLBACKFN", 693);
-    typedef void (*CallbackProc)(void*, u32);
-    CallbackProc lpfnCallback = reinterpret_cast<CallbackProc>(lpWords[2]);
-    lpfnCallback(lpCommand + 1, lpCommand->GetPacketLength());
-}
-
-// =============================================================================
-// CgsGraphics::DispatchPacketInterpreter::DispatchPacketInterpreter  @ 0x827E9360
-// Store the interpreter table + count (after asserting the table is non-NULL).
-// =============================================================================
-DispatchPacketInterpreter::DispatchPacketInterpreter(InterpretFn* lpaInterpreters,
-                                                     u32 luNumInterpreters)
-    // X360 @0x827E9360 writes ONLY +0x00 (table) and +0x04 (count); mfTime (+0x08) and
-    // mpSingleBufferedDispatchFrame (+0x0C) are deliberately left uninitialised by the ctor.
-{
-    AssertDispatcher(lpaInterpreters != 0, "paInterpreters != NULL", 2754);
-    m_paInterpreters   = lpaInterpreters;
-    m_uNumInterpreters = luNumInterpreters;
-}
-
-// =============================================================================
 // CgsGraphics::SetupBuiltinInterpreters  @ 0x827FF350
 // Populate the 4-slot interpreter table with the built-in command interpreters.
 // Slot 2 (DRAWRENDERABLEMESH) has no standalone interpreter (meshes are drawn
@@ -188,89 +147,12 @@ SetupBuiltinInterpreters(DispatchPacketInterpreter::InterpretFn* lpaInterpreters
     return lpaInterpreters;
 }
 
-// =============================================================================
-// DispatchFrame shared-memory output path (SPU job image; DEAD ON PC -- the PC
-// takes the single-threaded object-to-mesh path). Kept for the record layout;
-// the pointer stores truncate to the 32-bit guest image exactly as the X360
-// stored 4-byte guest pointers.
-// =============================================================================
-
-// Shared-bin methods: ARTIST827EE7C8/827EE970/827F72A8. The X360 local jobs
-// already write directly to shared memory; the pointers are native-width here.
-void DispatchFrame::ConstructWithSharedBinMemory(DispatchList* lpaDispatchListArray,
-        u32 luDispatchListCount, uintptr_t luDispatchBinMasterAddress,
-        uintptr_t luSharedMemoryStartAddress, u32* lpSharedMemoryBlockNextFreeAtomic,
-        u32 luSharedMemoryBlockMax)
-{
-    m_Bin.ConstructWithSharedBinMemory(luSharedMemoryStartAddress, lpSharedMemoryBlockNextFreeAtomic,
-                                       luSharedMemoryBlockMax);
-    m_Bin.SetDispatchFrame(this);
-
-    mpDispatchBinMasterAddress = luDispatchBinMasterAddress;
-    mpDispatchBinOutputAddress = 0;
-    m_paLists = lpaDispatchListArray;
-    muNumDispatchLists = luDispatchListCount;
-    for (u32 i = 0; i < muNumDispatchLists; ++i)
-        m_paLists[i].Construct(&m_Bin);
-}
-
 // DecFIGS CgsDispatcherCommands.cpp:86. Keep the null links in a relocated chain.
 template<class T>
 inline void CgsDispatchCommands_RelocatePointer(T*& lrpPointer, intptr_t liOffset)
 {
     if (lrpPointer)
         lrpPointer = reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(lrpPointer) + liOffset);
-}
-
-// ARTIST 827EE868. Rebase the block chain and publish it for the shared-bin join.
-void DispatchList::RelocateForMainMemory(uintptr_t luBinBase, uintptr_t luBinOutput,
-                                        uintptr_t /*luBinMaster*/)
-{
-    const uintptr_t luDelta = luBinOutput - luBinBase;
-    if (luDelta != 0)
-    {
-        for (SortKeyBlock* lpBlock = mpBlockListHead; lpBlock != 0;)
-        {
-            SortKeyBlock* const lpNext = lpBlock->mpNextBlock;
-            CgsDispatchCommands_RelocatePointer(lpBlock->mpKeyArray, static_cast<intptr_t>(luDelta));
-            CgsDispatchCommands_RelocatePointer(lpBlock->mpNextBlock, static_cast<intptr_t>(luDelta));
-            lpBlock = lpNext;
-        }
-        CgsDispatchCommands_RelocatePointer(mpBlockListHead, static_cast<intptr_t>(luDelta));
-        CgsDispatchCommands_RelocatePointer(mpBlockListTail, static_cast<intptr_t>(luDelta));
-    }
-    if (mpBlockListHead)
-    {
-        AssertDispatcher(muChainBlockCount < KU_MAX_BLOCKS_PER_CHAIN,
-                         "muChainBlockCount < KU_MAX_BLOCKS_PER_CHAIN", 3165);
-        mapChainBlockArray[muChainBlockCount] = mpBlockListHead;
-        ++muChainBlockCount;
-    }
-    muCount = 0;
-    mpBlockListHead = 0;
-    mpBlockListTail = 0;
-}
-
-void DispatchFrame::RelocateForMainMemory(uintptr_t luBinBase, uintptr_t luBinOutput,
-                                         uintptr_t luBinMaster)
-{
-    for (u32 luList = 0; luList < muNumDispatchLists; ++luList)
-        m_paLists[luList].RelocateForMainMemory(luBinBase, luBinOutput, luBinMaster);
-}
-
-void DispatchFrame::FlushBlockToSharedMemory()
-{
-    if (mpDispatchBinOutputAddress)
-    {
-        const uintptr_t luSource = reinterpret_cast<uintptr_t>(m_Bin.GetBase());
-        RelocateForMainMemory(luSource, mpDispatchBinOutputAddress, mpDispatchBinMasterAddress);
-        void* const lpDestination = reinterpret_cast<void*>(mpDispatchBinOutputAddress);
-        const DispatchCommand* const lpSource = m_Bin.GetBase();
-        if (lpDestination != lpSource)
-            std::memcpy(lpDestination, lpSource,
-                        sizeof(DispatchCommand) * m_Bin.GetSizeQwords());
-    }
-    mpDispatchBinOutputAddress = 0;
 }
 
 // DecFIGS CgsDispatcherCommands.cpp:141..215. ARTIST 827FF380 places the local
@@ -356,33 +238,6 @@ CGS_STATIC_ASSERT((offsetof(DispatchObjectContext_JobState, lpObjectToMeshJobInf
 CGS_STATIC_ASSERT((offsetof(DispatchObjectContext_JobState, luOffsetToMainMemory) == 0x4394),
     "ARTIST job-state main-memory offset");
 
-} // namespace CgsGraphics
-
-// =============================================================================
-// ShaderConstantsExternal::AddToDispatchBinFromStatePointers
-// Gather each listed constant's CURRENT pointer from the object context's
-// constant shadow into the scratch pointer array and advance the caller's write
-// cursor past them. lpDest (the end of the caller's reservation) is returned
-// unchanged; the caller closes the allocation with it.
-// The block is the serialised {muNumConstantsInstances @+0, instance-index array
-// @+4} words of a ShaderTechnique (32-bit image, low-4GB fix-up convention).
-// =============================================================================
-Vector4* ShaderConstantsExternal::AddToDispatchBinFromStatePointers(
-        CgsGraphics::DispatchObjectContext* lpContext, Vector4* lpDest,
-        Vector4**& lrpStatePointers) const
-{
-    for (u32 luIndex = 0; luIndex < muNumConstantsInstances; ++luIndex)
-    {
-        const u32 luConstantIndex = mppaConstantsInstanceData[luIndex];
-        lrpStatePointers[luIndex] = const_cast<Vector4*>(lpContext->mapConstantData[luConstantIndex]);
-    }
-    lrpStatePointers += muNumConstantsInstances;
-    return lpDest;
-}
-
-namespace CgsGraphics
-{
-
 // =============================================================================
 // AddShaderTechniqueConstantsToDispatchBin  @ 0x827F9FB8
 // Reserve bin scratch for the technique's shader-constant pointer table and fill
@@ -424,6 +279,184 @@ Vector4** AddShaderTechniqueConstantsToDispatchBin(DispatchBin* lpBin,
 
     lpBin->EndAllocateMemory(static_cast<u32>(end - reinterpret_cast<Vector4*>(lppScratch)));
     return lppScratch;
+}
+
+inline u32 GetDispatchBinExternalTextureStateInQuadWords(u32 luNumExternalSamplers)
+{
+    const u32 luIndexTableBytes = (sizeof(u32) * luNumExternalSamplers + 15) & ~15u;
+    return (luIndexTableBytes + 48 * luNumExternalSamplers) / sizeof(Vector4);
+}
+
+namespace
+{
+    // The table slot of the world matrix (ShaderConstantTable::E_WORLD_MATRIX; the console
+    // compares the technique's first object vertex constant against zero).
+    const u32 KU_SHADER_CONSTANT_WORLD_MATRIX = 0;
+
+
+}
+
+// CgsDispatcherCommands.cpp:1261. A command's changed constants follow its header: a count byte, that many constant
+// indices, then the pointers from the next word on. ARTIST expands it at 0x827FCEAC..0x827FCF04 and keeps no copy.
+inline void ReceiveDirtyConstantsFromDispatchBinIntoContext(const Vector4* lpBinHeaderSpace, DispatchObjectContext* lpDispatchObjectContext)
+{
+    const u8* lpau8CountAndIndexArray = reinterpret_cast<const u8*>(lpBinHeaderSpace);
+    u32 lu8NumDirtyConstants = *lpau8CountAndIndexArray;
+    u16 lu16NumBytesForIndexArray = static_cast<u16>((lu8NumDirtyConstants + 1 + 3) & ~3);
+    const u32* lpau32PointerArray = reinterpret_cast<const u32*>(lpau8CountAndIndexArray + lu16NumBytesForIndexArray);
+    ++lpau8CountAndIndexArray;
+    for (u32 luIndex = 0; luIndex < lu8NumDirtyConstants; ++luIndex)
+    {
+        u8 lu8DirtyConstantIndex = lpau8CountAndIndexArray[luIndex];
+        lpDispatchObjectContext->mapConstantData[lu8DirtyConstantIndex] = reinterpret_cast<const Vector4*>(lpau32PointerArray[luIndex]);
+    }
+}
+
+// CgsDispatcherCommands.cpp:1011. FrustumTest's mirror image: true when any corner of the box is outside. ARTIST expands
+// the one call at 0x827FD088..0x827FD104 and keeps no copy.
+__forceinline bool FrustumTest_AnyOutside(const Matrix44& lBoxToClipSpace)
+{
+    using rw::math::vpu::GetVector4_One;
+    using rw::math::vpu::GetVector4_Zero;
+    using rw::math::vpu::Mask4;
+
+    Vector4 I = lBoxToClipSpace.xAxis;
+    Vector4 J = lBoxToClipSpace.yAxis;
+    Vector4 K = lBoxToClipSpace.zAxis;
+    Vector4 T = lBoxToClipSpace.wAxis;
+    const VecFloat IW = I.GetW();
+    const VecFloat JW = J.GetW();
+    const VecFloat KW = K.GetW();
+    const VecFloat TW = T.GetW();
+    const Vector4 lOffsetForMinimum = Abs(I + IW) + Abs(J + JW) + Abs(K + KW);
+    const Vector4 lOffsetForMaximum = -(Abs(I - IW) + Abs(J - JW) + Abs(K - KW));
+    Mask4 lvIsAnyOutsidePositive = CompLessThan(T + TW, lOffsetForMinimum);
+    Mask4 lvIsAnyOutsideNegative = CompGreaterThan(T - TW, lOffsetForMaximum);
+    Mask4 lvIsAnyOutside = Or(lvIsAnyOutsideNegative, lvIsAnyOutsidePositive);
+    Vector4 lvAnyOutsideResult = Select(lvIsAnyOutside, GetVector4_One(), GetVector4_Zero());
+    bool lbAnyOutside = lvAnyOutsideResult != GetVector4_Zero();
+    return lbAnyOutside;
+}
+}
+
+namespace CgsGraphics
+{
+
+// ARTIST 827EE868. Rebase the block chain and publish it for the shared-bin join.
+void DispatchList::RelocateForMainMemory(uintptr_t luBinBase, uintptr_t luBinOutput,
+                                        uintptr_t /*luBinMaster*/)
+{
+    const uintptr_t luDelta = luBinOutput - luBinBase;
+    if (luDelta != 0)
+    {
+        for (SortKeyBlock* lpBlock = mpBlockListHead; lpBlock != 0;)
+        {
+            SortKeyBlock* const lpNext = lpBlock->mpNextBlock;
+            CgsDispatchCommands_RelocatePointer(lpBlock->mpKeyArray, static_cast<intptr_t>(luDelta));
+            CgsDispatchCommands_RelocatePointer(lpBlock->mpNextBlock, static_cast<intptr_t>(luDelta));
+            lpBlock = lpNext;
+        }
+        CgsDispatchCommands_RelocatePointer(mpBlockListHead, static_cast<intptr_t>(luDelta));
+        CgsDispatchCommands_RelocatePointer(mpBlockListTail, static_cast<intptr_t>(luDelta));
+    }
+    if (mpBlockListHead)
+    {
+        AssertDispatcher(muChainBlockCount < KU_MAX_BLOCKS_PER_CHAIN,
+                         "muChainBlockCount < KU_MAX_BLOCKS_PER_CHAIN", 3165);
+        mapChainBlockArray[muChainBlockCount] = mpBlockListHead;
+        ++muChainBlockCount;
+    }
+    muCount = 0;
+    mpBlockListHead = 0;
+    mpBlockListTail = 0;
+}
+}
+
+
+// ARTIST827FF380: private context/input view, bounded key-block walks, shared
+// output blocks, then a final flush. r4 is the data argument; -1 is a start-index
+// sentinel, not a frame number. The X360 path uses the caller's output-list array
+// directly, so its conditional PS3 local-store copy is not taken.
+void ObjectToMeshJob::ExecuteImplementation(ObjectToMeshJobInfo* lpData)
+{
+    using namespace CgsGraphics;
+
+    if (lpData->miStartIndex == -1)
+    {
+        return;
+    }
+
+    DispatchObjectContext_JobState lJobState;
+    DispatchObjectContext lLocalDispatchContext = *lpData->mpDispatchObjectContext;
+    lLocalDispatchContext.mpJobState = &lJobState;
+    lLocalDispatchContext.ResetShadowing();
+    lJobState.lpObjectToMeshJobInfo = lpData;
+    lJobState.luOffsetToMainMemory = 0;
+
+    lJobState.TransferMemoryToLocal(&lJobState.lInputDispatchList, lpData->mpDispatchListInput, sizeof(DispatchList), 0);
+    // The PS3 build works on lJobState.laOutputDispatchListArray here; the console writes the caller's lists (0x827FF45C).
+    DispatchList* lpaLocalOutputDispatchLists = lpData->mpaDispatchListOutputArray;
+    CGS_ASSERT_AT(lpData->muDispatchListOutputCount <= DispatchObjectContext_JobState::KU_MAX_OUTPUT_DISPATCH_LISTS,
+        "Try increasing KU_MAX_OUTPUT_DISPATCH_LISTS", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3021);
+
+    lJobState.lDispatchFrameLocal.ConstructWithSharedBinMemory(lpaLocalOutputDispatchLists, lpData->muDispatchListOutputCount,
+        reinterpret_cast<uintptr_t>(lpData->mpDispatchBinMasterAddress), lpData->muSharedMemoryStartAddress,
+        lpData->mpSharedMemoryBlockNextFreeAtomic, lpData->muSharedMemoryBlockMax);
+    lJobState.lDispatchFrameLocal.GetBin().SetMemoryCallback(&ObjectToMeshJob::SharedMemoryChangeCallback, &lJobState);
+    lJobState.lDispatchFrameLocal.GetBin().Reserve(1);
+
+    SortKeyBlock* lpCurrentKeyBlock;
+    s32 liCurrentBaseIndex = 0;
+    for (lpCurrentKeyBlock = lJobState.lInputDispatchList.GetFirstKeyBlock(); lpCurrentKeyBlock != 0;
+         lpCurrentKeyBlock = lpCurrentKeyBlock->mpNextBlock)
+    {
+        lJobState.lInputDispatchList.SetSingleKeyBlock(lpCurrentKeyBlock);
+        s32 liLocalStartIndex = lpData->miStartIndex - liCurrentBaseIndex;
+        s32 liLocalEndIndex = lpData->miEndIndex - liCurrentBaseIndex;
+        liLocalStartIndex = rw::core::stdc::Max(liLocalStartIndex, 0);
+        liLocalEndIndex = rw::core::stdc::Max(liLocalEndIndex, 0);
+        liLocalEndIndex = rw::core::stdc::Min(liLocalEndIndex, static_cast<s32>(lpCurrentKeyBlock->muKeyCount));
+        lJobState.lInputDispatchList.DispatchAllObjectToMesh(lpData->mpDispatchInterpreter, &lJobState.lDispatchFrameLocal,
+            &lLocalDispatchContext, liLocalStartIndex, liLocalEndIndex - liLocalStartIndex);
+        liCurrentBaseIndex += lpCurrentKeyBlock->muKeyCount;
+    }
+
+    lJobState.lDispatchFrameLocal.FlushBlockToSharedMemory();
+    if (lpaLocalOutputDispatchLists != lpData->mpaDispatchListOutputArray)
+    {
+        CGS_ASSERT_AT(uintptr_t(lpData->mpaDispatchListOutputArray) % 128 == 0,
+            "uintptr_t(lpData->mpaDispatchListOutputArray) % 128 == 0", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3089);
+        CGS_ASSERT_AT(uintptr_t(lJobState.laOutputDispatchListArray) % 128 == 0,
+            "uintptr_t(lJobState.laOutputDispatchListArray) % 128 == 0", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3090);
+        CGS_ASSERT_AT(lpData->muDispatchListOutputCount > 0,
+            "lpData->muDispatchListOutputCount > 0", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3091);
+        CGS_ASSERT_AT(*reinterpret_cast<u32*>(lJobState.laOutputDispatchListArray) != 0xcdcdcdcd,
+            "*reinterpret_cast<uint32_t *>(lJobState.laOutputDispatchListArray) != 0xcdcdcdcd",
+            CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3093);
+        lJobState.TransferLocalToMemoryAligned(lpData->mpaDispatchListOutputArray, lJobState.laOutputDispatchListArray,
+            lpData->muDispatchListOutputCount * sizeof(DispatchList));
+    }
+}
+
+namespace CgsGraphics
+{
+
+// =============================================================================
+// CgsGraphics::CallbackFn::Interpret  @ 0x827E92F0
+// Re-invoke the callback stored in the command. word0's command id must be
+// CALLBACKFN(0); the callback is fn(custom section, GetPacketLength()).
+// Word 2 is the native callback pointer.
+// =============================================================================
+void CallbackFn::Interpret(DispatchCommand* lpCommand, DispatchFrame* /*lpFrame*/,
+                           void* /*lpUserData*/, f32 /*lfTime*/)
+{
+    u32* lpWords = reinterpret_cast<u32*>(lpCommand);
+
+    AssertDispatcher(lpCommand->GetCommandID() == DispatchCommand::E_CALLBACKFN,
+        "lpCommand->GetCommandID() == CALLBACKFN", 693);
+    typedef void (*CallbackProc)(void*, u32);
+    CallbackProc lpfnCallback = reinterpret_cast<CallbackProc>(lpWords[2]);
+    lpfnCallback(lpCommand + 1, lpCommand->GetPacketLength());
 }
 
 // =============================================================================
@@ -480,176 +513,6 @@ bool DrawRenderable::AddToBin(const Renderable* lpRenderable, DispatchFrame* lpF
     const u32 luLists = (static_cast<u32>(li8OpaqueList) << 8) | static_cast<u32>(li8TransparentList);
     lpCmd->GetCustomSection()[0] = (((luLists << 8) | lu8Technique) << 8) | lbFrustumTest;
     return true;
-}
-
-inline u32 GetDispatchBinExternalTextureStateInQuadWords(u32 luNumExternalSamplers)
-{
-    const u32 luIndexTableBytes = (sizeof(u32) * luNumExternalSamplers + 15) & ~15u;
-    return (luIndexTableBytes + 48 * luNumExternalSamplers) / sizeof(Vector4);
-}
-
-// ARTIST 827FA2A0 and 827FA4B0.
-bool DrawRenderableMesh::AddToBin(const RenderableMesh* lpMesh, DispatchBin* lpBin,
-    DispatchObjectContext* lpDispatchObjectContext, u8 lu8TechniqueIndex, u8 lu8InstanceCount,
-    const DrawRenderableDispatchThreadInfo*)
-{
-    AssertDispatcher(lpMesh != 0, "Adding null mesh pointer to bin", 1835);
-    AssertDispatcher(lpBin != 0, "Trying to fill null bin", 1836);
-    AssertDispatcher(lpMesh->mpMaterialAssembly != 0, "lpMesh->mpMaterialAssembly", 1837);
-    CGS_ASSERT_AT(lu8TechniqueIndex < lpMesh->mpMaterialAssembly->GetLength(),
-        "lu8TechniqueIndex < lpMesh->mpMaterialAssembly->GetLength()",
-            CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 1838);
-    const MaterialTechnique* lpMaterialTechnique = lpMesh->mpMaterialAssembly->GetMaterial(lu8TechniqueIndex);
-    AssertDispatcher(lpMaterialTechnique != 0, "Null material technique on mesh", 1843);
-
-    Vector4** lpMemoryForShaderConstantPointers = AddShaderTechniqueConstantsToDispatchBin(
-        lpBin, lpDispatchObjectContext, lpMaterialTechnique, lpMesh->mpMaterialAssembly, false);
-    AssertDispatcher(lpMemoryForShaderConstantPointers != 0,
-        "lpMemoryForShaderConstantPointers != NULL", 1854);
-
-    const u32 lNumExternalSamplers = lpMaterialTechnique->mi8NumExternalSamplers;
-    const u32 luSizeOfExternalTextureStateQuadWords =
-        GetDispatchBinExternalTextureStateInQuadWords(lNumExternalSamplers);
-    DrawRenderableMesh* lpCmd = static_cast<DrawRenderableMesh*>(lpBin->AllocateCommand(luSizeOfExternalTextureStateQuadWords));
-    AssertDispatcher(lpCmd != 0, "lpCmd != NULL", 1860);
-    lpCmd->SetupCommandWord(E_DRAWRENDERABLEMESH, luSizeOfExternalTextureStateQuadWords);
-    AssertDispatcher(lpMemoryForShaderConstantPointers != 0,
-        "lpMemoryForShaderConstantPointers != NULL", 2028);
-    const u32 lu32TechniqueAndInstanceCount = (static_cast<u32>(lu8InstanceCount) << 8) | lu8TechniqueIndex;
-    lpCmd->GetCustomSection()[1] = reinterpret_cast<u32>(lpMesh);
-    lpCmd->GetCustomSection()[2] = reinterpret_cast<u32>(lpMemoryForShaderConstantPointers);
-    lpCmd->GetCustomSection()[0] = lu32TechniqueAndInstanceCount;
-    return true;
-}
-
-bool DrawRenderableMeshZOnly::AddToBin(const RenderableMesh* lpMesh, DispatchBin* lpBin,
-    DispatchObjectContext* lpDispatchObjectContext, u8 lu8TechniqueIndex, u8 lu8InstanceCount,
-    const DrawRenderableDispatchThreadInfo*)
-{
-    AssertDispatcher(lpMesh != 0, "Adding null mesh pointer to bin", 2462);
-    AssertDispatcher(lpBin != 0, "Trying to fill null bin", 2463);
-    AssertDispatcher(lpMesh->mpMaterialAssembly != 0, "lpMesh->mpMaterialAssembly", 2464);
-    CGS_ASSERT_AT(lu8TechniqueIndex < lpMesh->mpMaterialAssembly->GetLength(),
-        "lu8TechniqueIndex < lpMesh->mpMaterialAssembly->GetLength()",
-            CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2465);
-    const MaterialTechnique* lpMaterialTechnique = lpMesh->mpMaterialAssembly->GetMaterial(lu8TechniqueIndex);
-    AssertDispatcher(lpMaterialTechnique != 0, "Null material technique on mesh", 2468);
-
-    Vector4** lpMemoryForShaderConstantPointers = AddShaderTechniqueConstantsToDispatchBin(
-        lpBin, lpDispatchObjectContext, lpMaterialTechnique, lpMesh->mpMaterialAssembly, true);
-    AssertDispatcher(lpMemoryForShaderConstantPointers != 0,
-        "lpMemoryForShaderConstantPointers != NULL", 2491);
-
-    DrawRenderableMeshZOnly* lpCmd = static_cast<DrawRenderableMeshZOnly*>(lpBin->AllocateCommand(0));
-    AssertDispatcher(lpCmd != 0, "lpCmd != NULL", 2494);
-    lpCmd->SetupCommandWord(E_DRAWRENDERABLEMESHZONLY, 0);
-    AssertDispatcher(lpMemoryForShaderConstantPointers != 0,
-        "lpMemoryForShaderConstantPointers != NULL", 2507);
-    const u32 lu32TechniqueAndInstanceCount = (static_cast<u32>(lu8InstanceCount) << 8) | lu8TechniqueIndex;
-    lpCmd->GetCustomSection()[1] = reinterpret_cast<u32>(lpMesh);
-    lpCmd->GetCustomSection()[2] = reinterpret_cast<u32>(lpMemoryForShaderConstantPointers);
-    lpCmd->GetCustomSection()[0] = lu32TechniqueAndInstanceCount;
-    return true;
-}
-
-namespace
-{
-    // The table slot of the world matrix (ShaderConstantTable::E_WORLD_MATRIX; the console
-    // compares the technique's first object vertex constant against zero).
-    const u32 KU_SHADER_CONSTANT_WORLD_MATRIX = 0;
-
-
-}
-
-// =============================================================================
-// CgsGraphics::DrawRenderableMesh::InterpretOcclusionQuery
-// The occlusion-query pass's mesh interpreter (DispatchList::DispatchAllMeshOcclusionQueries).
-// An instanced mesh, or one under the index-count threshold, is accepted as visible without a
-// query. Otherwise the mesh's world matrix -- the first object vertex constant of its
-// technique, which the assert pins to the table's world-matrix slot -- is multiplied by the
-// occlusion manager's view-projection, and the mesh's packed box is rendered as the occludee.
-// =============================================================================
-void DrawRenderableMesh::InterpretOcclusionQuery(DispatchCommand* lpCommand, f32 /*lfTime*/)
-{
-    u32* lpWords = reinterpret_cast<u32*>(lpCommand);
-    u32  luCommandId = CommandIdOf(lpWords[0]);
-    CGS_ASSERT_AT(luCommandId == DispatchCommand::E_DRAWRENDERABLEMESH
-                   || luCommandId == DispatchCommand::E_DRAWRENDERABLEMESHZONLY,
-               "pCommand->GetCommandID() == DRAWRENDERABLEMESH || "
-               "pCommand->GetCommandID() == DRAWRENDERABLEMESHZONLY", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2085);
-
-    const RenderableMesh* lpMesh =
-        reinterpret_cast<const RenderableMesh*>(lpWords[2]);
-    Vector4** lpapShaderConstantExternalPointers = reinterpret_cast<Vector4**>(lpWords[3]);
-
-    if (lpMesh->mu8InstanceCount == 0
-        && lpMesh->mDrawIndexedParameters.GetIndexCount() >= suOcclusionCullIndexCountThreshold)
-    {
-        // The command's technique, clamped to the last technique the mesh and its assembly share (DecFIGS
-        // CgsDispatcherCommands.cpp:2099..:2109).
-        const MaterialAssembly* lpAssembly = lpMesh->mpMaterialAssembly;
-        const s32 liMaxTechniqueIndex = rw::core::stdc::Min(static_cast<s32>(lpMesh->mu8NumVertexDescriptors), static_cast<s32>(lpAssembly->GetLength())) - 1;
-        const s32 liTechniqueIndex = rw::core::stdc::Min(liMaxTechniqueIndex, static_cast<s32>(lpWords[1]));
-        const MaterialTechnique* lpMaterial = lpAssembly->GetMaterial(static_cast<u32>(liTechniqueIndex));
-        CGS_ASSERT_AT(lpMaterial, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2102);
-        CGS_ASSERT_AT(lpMaterial->mpShaderTechnique->mExternalObjectVertexShaderConstants.mppaConstantsInstanceData[0]
-                          == KU_SHADER_CONSTANT_WORLD_MATRIX,
-                   "lpMaterial->GetShaderTechnique()->GetExternalObjectVertexShaderConstants()"
-                   ".mppaConstantsInstanceData[0] == ShaderConstantTable::E_WORLD_MATRIX", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2103);
-
-        const rw::math::vpu::Matrix44* lpWorldMatrix =
-            reinterpret_cast<const rw::math::vpu::Matrix44*>(lpapShaderConstantExternalPointers[0]);
-        rw::math::vpu::Matrix44 lWorldViewProjectionMatrix = *lpWorldMatrix * spOcclusionCullManager->GetViewProjectionMatrix();
-        rw::math::vpu::Matrix44 lBoxMatrix;
-        lpMesh->mPackedBoundingBox.ToMatrix(lBoxMatrix);
-        spOcclusionCullManager->RenderOccludeeBoundingBox(&lWorldViewProjectionMatrix, lBoxMatrix);
-    }
-    else
-    {
-        spOcclusionCullManager->TrivialAcceptOccludeeBoundingBox();
-    }
-}
-
-// CgsDispatcherCommands.cpp:1261. A command's changed constants follow its header: a count byte, that many constant
-// indices, then the pointers from the next word on. ARTIST expands it at 0x827FCEAC..0x827FCF04 and keeps no copy.
-inline void ReceiveDirtyConstantsFromDispatchBinIntoContext(const Vector4* lpBinHeaderSpace, DispatchObjectContext* lpDispatchObjectContext)
-{
-    const u8* lpau8CountAndIndexArray = reinterpret_cast<const u8*>(lpBinHeaderSpace);
-    u32 lu8NumDirtyConstants = *lpau8CountAndIndexArray;
-    u16 lu16NumBytesForIndexArray = static_cast<u16>((lu8NumDirtyConstants + 1 + 3) & ~3);
-    const u32* lpau32PointerArray = reinterpret_cast<const u32*>(lpau8CountAndIndexArray + lu16NumBytesForIndexArray);
-    ++lpau8CountAndIndexArray;
-    for (u32 luIndex = 0; luIndex < lu8NumDirtyConstants; ++luIndex)
-    {
-        u8 lu8DirtyConstantIndex = lpau8CountAndIndexArray[luIndex];
-        lpDispatchObjectContext->mapConstantData[lu8DirtyConstantIndex] = reinterpret_cast<const Vector4*>(lpau32PointerArray[luIndex]);
-    }
-}
-
-// CgsDispatcherCommands.cpp:1011. FrustumTest's mirror image: true when any corner of the box is outside. ARTIST expands
-// the one call at 0x827FD088..0x827FD104 and keeps no copy.
-__forceinline bool FrustumTest_AnyOutside(const Matrix44& lBoxToClipSpace)
-{
-    using rw::math::vpu::GetVector4_One;
-    using rw::math::vpu::GetVector4_Zero;
-    using rw::math::vpu::Mask4;
-
-    Vector4 I = lBoxToClipSpace.xAxis;
-    Vector4 J = lBoxToClipSpace.yAxis;
-    Vector4 K = lBoxToClipSpace.zAxis;
-    Vector4 T = lBoxToClipSpace.wAxis;
-    const VecFloat IW = I.GetW();
-    const VecFloat JW = J.GetW();
-    const VecFloat KW = K.GetW();
-    const VecFloat TW = T.GetW();
-    const Vector4 lOffsetForMinimum = Abs(I + IW) + Abs(J + JW) + Abs(K + KW);
-    const Vector4 lOffsetForMaximum = -(Abs(I - IW) + Abs(J - JW) + Abs(K - KW));
-    Mask4 lvIsAnyOutsidePositive = CompLessThan(T + TW, lOffsetForMinimum);
-    Mask4 lvIsAnyOutsideNegative = CompGreaterThan(T - TW, lOffsetForMaximum);
-    Mask4 lvIsAnyOutside = Or(lvIsAnyOutsideNegative, lvIsAnyOutsidePositive);
-    Vector4 lvAnyOutsideResult = Select(lvIsAnyOutside, GetVector4_One(), GetVector4_Zero());
-    bool lbAnyOutside = lvAnyOutsideResult != GetVector4_Zero();
-    return lbAnyOutside;
 }
 
 // CgsGraphics::DrawRenderable::Interpret @ 0x827FCDA0, CgsDispatcherCommands.cpp:1291: one object command becomes one
@@ -847,18 +710,38 @@ void DrawRenderable::Interpret(DispatchCommand* lpCommandParam, DispatchFrame* l
     }
 }
 
-// ARTIST inlines the interpreter at 0x827FD8D8-0x827FD930.
-// DecFIGS CgsDispatcherCommands.cpp:2802 supplies its home and signature.
-void DispatchPacketInterpreter::InterpretObjectToMesh(DispatchPacket* pPacket,
-                                                       DispatchFrame* lpDispatchFrame,
-                                                       void* lpContext) const
+// ARTIST 827FA2A0 and 827FA4B0.
+bool DrawRenderableMesh::AddToBin(const RenderableMesh* lpMesh, DispatchBin* lpBin,
+    DispatchObjectContext* lpDispatchObjectContext, u8 lu8TechniqueIndex, u8 lu8InstanceCount,
+    const DrawRenderableDispatchThreadInfo*)
 {
-    CGS_ASSERT_AT(pPacket, "pPacket", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2804);
-    DispatchCommand* pCommand = pPacket;
-    CGS_ASSERT_AT(pCommand->GetCommandID() == DispatchCommand::E_DRAWRENDERABLE,
-        "pCommand->GetCommandID() == DRAWRENDERABLE", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2809);
-    // ARTIST 0x827FD870 loads 0.0f from 0x82001CC0.
-    DrawRenderable::Interpret(pCommand, lpDispatchFrame, lpContext, 0.0f);
+    AssertDispatcher(lpMesh != 0, "Adding null mesh pointer to bin", 1835);
+    AssertDispatcher(lpBin != 0, "Trying to fill null bin", 1836);
+    AssertDispatcher(lpMesh->mpMaterialAssembly != 0, "lpMesh->mpMaterialAssembly", 1837);
+    CGS_ASSERT_AT(lu8TechniqueIndex < lpMesh->mpMaterialAssembly->GetLength(),
+        "lu8TechniqueIndex < lpMesh->mpMaterialAssembly->GetLength()",
+            CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 1838);
+    const MaterialTechnique* lpMaterialTechnique = lpMesh->mpMaterialAssembly->GetMaterial(lu8TechniqueIndex);
+    AssertDispatcher(lpMaterialTechnique != 0, "Null material technique on mesh", 1843);
+
+    Vector4** lpMemoryForShaderConstantPointers = AddShaderTechniqueConstantsToDispatchBin(
+        lpBin, lpDispatchObjectContext, lpMaterialTechnique, lpMesh->mpMaterialAssembly, false);
+    AssertDispatcher(lpMemoryForShaderConstantPointers != 0,
+        "lpMemoryForShaderConstantPointers != NULL", 1854);
+
+    const u32 lNumExternalSamplers = lpMaterialTechnique->mi8NumExternalSamplers;
+    const u32 luSizeOfExternalTextureStateQuadWords =
+        GetDispatchBinExternalTextureStateInQuadWords(lNumExternalSamplers);
+    DrawRenderableMesh* lpCmd = static_cast<DrawRenderableMesh*>(lpBin->AllocateCommand(luSizeOfExternalTextureStateQuadWords));
+    AssertDispatcher(lpCmd != 0, "lpCmd != NULL", 1860);
+    lpCmd->SetupCommandWord(E_DRAWRENDERABLEMESH, luSizeOfExternalTextureStateQuadWords);
+    AssertDispatcher(lpMemoryForShaderConstantPointers != 0,
+        "lpMemoryForShaderConstantPointers != NULL", 2028);
+    const u32 lu32TechniqueAndInstanceCount = (static_cast<u32>(lu8InstanceCount) << 8) | lu8TechniqueIndex;
+    lpCmd->GetCustomSection()[1] = reinterpret_cast<u32>(lpMesh);
+    lpCmd->GetCustomSection()[2] = reinterpret_cast<u32>(lpMemoryForShaderConstantPointers);
+    lpCmd->GetCustomSection()[0] = lu32TechniqueAndInstanceCount;
+    return true;
 }
 
 // CgsDispatcherCommands.cpp:2123. ARTIST expands the one call, 0x827F2A2C..0x827F2A8C in DispatchAllMeshes, and keeps no copy.
@@ -873,6 +756,55 @@ __forceinline void DrawRenderableMesh::Prefetch(const DispatchCommand* lpCommand
     const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCommand1->GetCustomSection()[1]);
     __dcbt(0, lpMesh);
     __dcbt(128, lpMesh);
+}
+
+// =============================================================================
+// CgsGraphics::DrawRenderableMesh::InterpretOcclusionQuery
+// The occlusion-query pass's mesh interpreter (DispatchList::DispatchAllMeshOcclusionQueries).
+// An instanced mesh, or one under the index-count threshold, is accepted as visible without a
+// query. Otherwise the mesh's world matrix -- the first object vertex constant of its
+// technique, which the assert pins to the table's world-matrix slot -- is multiplied by the
+// occlusion manager's view-projection, and the mesh's packed box is rendered as the occludee.
+// =============================================================================
+void DrawRenderableMesh::InterpretOcclusionQuery(DispatchCommand* lpCommand, f32 /*lfTime*/)
+{
+    u32* lpWords = reinterpret_cast<u32*>(lpCommand);
+    u32  luCommandId = CommandIdOf(lpWords[0]);
+    CGS_ASSERT_AT(luCommandId == DispatchCommand::E_DRAWRENDERABLEMESH
+                   || luCommandId == DispatchCommand::E_DRAWRENDERABLEMESHZONLY,
+               "pCommand->GetCommandID() == DRAWRENDERABLEMESH || "
+               "pCommand->GetCommandID() == DRAWRENDERABLEMESHZONLY", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2085);
+
+    const RenderableMesh* lpMesh =
+        reinterpret_cast<const RenderableMesh*>(lpWords[2]);
+    Vector4** lpapShaderConstantExternalPointers = reinterpret_cast<Vector4**>(lpWords[3]);
+
+    if (lpMesh->mu8InstanceCount == 0
+        && lpMesh->mDrawIndexedParameters.GetIndexCount() >= suOcclusionCullIndexCountThreshold)
+    {
+        // The command's technique, clamped to the last technique the mesh and its assembly share (DecFIGS
+        // CgsDispatcherCommands.cpp:2099..:2109).
+        const MaterialAssembly* lpAssembly = lpMesh->mpMaterialAssembly;
+        const s32 liMaxTechniqueIndex = rw::core::stdc::Min(static_cast<s32>(lpMesh->mu8NumVertexDescriptors), static_cast<s32>(lpAssembly->GetLength())) - 1;
+        const s32 liTechniqueIndex = rw::core::stdc::Min(liMaxTechniqueIndex, static_cast<s32>(lpWords[1]));
+        const MaterialTechnique* lpMaterial = lpAssembly->GetMaterial(static_cast<u32>(liTechniqueIndex));
+        CGS_ASSERT_AT(lpMaterial, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2102);
+        CGS_ASSERT_AT(lpMaterial->mpShaderTechnique->mExternalObjectVertexShaderConstants.mppaConstantsInstanceData[0]
+                          == KU_SHADER_CONSTANT_WORLD_MATRIX,
+                   "lpMaterial->GetShaderTechnique()->GetExternalObjectVertexShaderConstants()"
+                   ".mppaConstantsInstanceData[0] == ShaderConstantTable::E_WORLD_MATRIX", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2103);
+
+        const rw::math::vpu::Matrix44* lpWorldMatrix =
+            reinterpret_cast<const rw::math::vpu::Matrix44*>(lpapShaderConstantExternalPointers[0]);
+        rw::math::vpu::Matrix44 lWorldViewProjectionMatrix = *lpWorldMatrix * spOcclusionCullManager->GetViewProjectionMatrix();
+        rw::math::vpu::Matrix44 lBoxMatrix;
+        lpMesh->mPackedBoundingBox.ToMatrix(lBoxMatrix);
+        spOcclusionCullManager->RenderOccludeeBoundingBox(&lWorldViewProjectionMatrix, lBoxMatrix);
+    }
+    else
+    {
+        spOcclusionCullManager->TrivialAcceptOccludeeBoundingBox();
+    }
 }
 
 // =============================================================================
@@ -1073,74 +1005,34 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* pInterprete
     return liEndIndex;
 }
 
-inline void DispatchPacketInterpreter::InterpretMeshZOnly(DispatchPacket* pPacket, void* lpContext) const
+bool DrawRenderableMeshZOnly::AddToBin(const RenderableMesh* lpMesh, DispatchBin* lpBin,
+    DispatchObjectContext* lpDispatchObjectContext, u8 lu8TechniqueIndex, u8 lu8InstanceCount,
+    const DrawRenderableDispatchThreadInfo*)
 {
-    CGS_ASSERT_AT(pPacket != 0, "pPacket", CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2854);
-    CGS_ASSERT_AT(pPacket->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESHZONLY,
-        "pCommand->GetCommandID() == DRAWRENDERABLEMESHZONLY",
-            CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2858);
-    DrawRenderableMeshZOnly::Interpret(pPacket, 0, lpContext, mfTime);
-}
+    AssertDispatcher(lpMesh != 0, "Adding null mesh pointer to bin", 2462);
+    AssertDispatcher(lpBin != 0, "Trying to fill null bin", 2463);
+    AssertDispatcher(lpMesh->mpMaterialAssembly != 0, "lpMesh->mpMaterialAssembly", 2464);
+    CGS_ASSERT_AT(lu8TechniqueIndex < lpMesh->mpMaterialAssembly->GetLength(),
+        "lu8TechniqueIndex < lpMesh->mpMaterialAssembly->GetLength()",
+            CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2465);
+    const MaterialTechnique* lpMaterialTechnique = lpMesh->mpMaterialAssembly->GetMaterial(lu8TechniqueIndex);
+    AssertDispatcher(lpMaterialTechnique != 0, "Null material technique on mesh", 2468);
 
-inline void DispatchPacketInterpreter::InterpretMeshOcclusionQuery(DispatchPacket* pPacket) const
-{
-    CGS_ASSERT_AT(pPacket != 0, "pPacket", CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2867);
-    CGS_ASSERT_AT(pPacket->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESH,
-        "pCommand->GetCommandID() == DRAWRENDERABLEMESH",
-            CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2871);
-    DrawRenderableMesh::InterpretOcclusionQuery(pPacket, mfTime);
-}
+    Vector4** lpMemoryForShaderConstantPointers = AddShaderTechniqueConstantsToDispatchBin(
+        lpBin, lpDispatchObjectContext, lpMaterialTechnique, lpMesh->mpMaterialAssembly, true);
+    AssertDispatcher(lpMemoryForShaderConstantPointers != 0,
+        "lpMemoryForShaderConstantPointers != NULL", 2491);
 
-// =============================================================================
-// CgsGraphics::DispatchList::DispatchAllMeshOcclusionQueries @ 0x827EE9D8
-//
-// Walk the sorted key records for the requested range, issuing the occlusion
-// interpreter for each DRAWRENDERABLEMESH packet. A negative count runs through
-// the list; a non-negative count returns the next index when more records remain.
-// =============================================================================
-s32 DispatchList::DispatchAllMeshOcclusionQueries(
-    const DispatchPacketInterpreter* pInterpreter, s32 liStartIndex, s32 liNumToDispatch)
-{
-    // The X360 resets the shared technique/material and program shadows at the
-    // start of this walk, just as it does for DispatchAllMeshes.
-    DrawRenderableMesh::SetMaterialShadowingAddress(~0u);
-    DrawRenderableMeshZOnly::SetMaterialShadowingAddress(~0u);
-    shadow::Device::ResetShadowingForShaders();
-
-    // DWARF CgsDispatcher.cpp:652 liEndIndex, with the inlined rw::core::stdc::Min (a < b ? a : b) clamping a
-    // bounded request to the list length (ARTIST 0x827EEA1C..0x827EEA38).
-    s32 liEndIndex = static_cast<s32>(muCount);
-    if (liNumToDispatch >= 0)
-    {
-        liEndIndex = rw::core::stdc::Min(liStartIndex + liNumToDispatch, static_cast<s32>(muCount));
-    }
-
-    for (u32 uCurrent = liStartIndex; uCurrent < static_cast<u32>(liEndIndex); ++uCurrent)
-    {
-        pInterpreter->InterpretMeshOcclusionQuery(GetCommandFromIndex_Sorted(uCurrent));
-    }
-
-    return liEndIndex == static_cast<s32>(muCount) ? -1 : liEndIndex;
-}
-
-// =============================================================================
-// CgsGraphics::DispatchList::DispatchAllMeshesZOnly  @ 0x827F7660
-// Walk the sorted records and interpret every Z-only command. The Z-only
-// interpreter itself (@0x827F5AC8, the shadow-map GPU path) is still a loud
-// trap, and every PC caller (shadow cascades / pre-Z) is gated off; the walk is
-// reconstructed so those passes light up with the interpreter.
-// =============================================================================
-void DispatchList::DispatchAllMeshesZOnly(const DispatchPacketInterpreter* lpInterpreter,
-                                          void* lpContext)
-{
-    DrawRenderableMesh::SetMaterialShadowingAddress(~0u);
-    DrawRenderableMeshZOnly::SetMaterialShadowingAddress(~0u);
-    shadow::Device::ResetShadowingForShaders();
-
-    for (u32 luCurrent = 0; luCurrent < muCount; ++luCurrent)
-    {
-        lpInterpreter->InterpretMeshZOnly(GetCommandFromIndex_Sorted(luCurrent), lpContext);
-    }
+    DrawRenderableMeshZOnly* lpCmd = static_cast<DrawRenderableMeshZOnly*>(lpBin->AllocateCommand(0));
+    AssertDispatcher(lpCmd != 0, "lpCmd != NULL", 2494);
+    lpCmd->SetupCommandWord(E_DRAWRENDERABLEMESHZONLY, 0);
+    AssertDispatcher(lpMemoryForShaderConstantPointers != 0,
+        "lpMemoryForShaderConstantPointers != NULL", 2507);
+    const u32 lu32TechniqueAndInstanceCount = (static_cast<u32>(lu8InstanceCount) << 8) | lu8TechniqueIndex;
+    lpCmd->GetCustomSection()[1] = reinterpret_cast<u32>(lpMesh);
+    lpCmd->GetCustomSection()[2] = reinterpret_cast<u32>(lpMemoryForShaderConstantPointers);
+    lpCmd->GetCustomSection()[0] = lu32TechniqueAndInstanceCount;
+    return true;
 }
 
 // =============================================================================
@@ -1287,7 +1179,120 @@ void DrawRenderableMeshZOnly::Interpret(DispatchCommand* lpCommand, DispatchFram
     }
 }
 
-} // namespace CgsGraphics
+// =============================================================================
+// CgsGraphics::DispatchPacketInterpreter::DispatchPacketInterpreter  @ 0x827E9360
+// Store the interpreter table + count (after asserting the table is non-NULL).
+// =============================================================================
+DispatchPacketInterpreter::DispatchPacketInterpreter(InterpretFn* lpaInterpreters,
+                                                     u32 luNumInterpreters)
+    // X360 @0x827E9360 writes ONLY +0x00 (table) and +0x04 (count); mfTime (+0x08) and
+    // mpSingleBufferedDispatchFrame (+0x0C) are deliberately left uninitialised by the ctor.
+{
+    AssertDispatcher(lpaInterpreters != 0, "paInterpreters != NULL", 2754);
+    m_paInterpreters   = lpaInterpreters;
+    m_uNumInterpreters = luNumInterpreters;
+}
+
+// ARTIST inlines the interpreter at 0x827FD8D8-0x827FD930.
+// DecFIGS CgsDispatcherCommands.cpp:2802 supplies its home and signature.
+void DispatchPacketInterpreter::InterpretObjectToMesh(DispatchPacket* pPacket,
+                                                       DispatchFrame* lpDispatchFrame,
+                                                       void* lpContext) const
+{
+    CGS_ASSERT_AT(pPacket, "pPacket", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2804);
+    DispatchCommand* pCommand = pPacket;
+    CGS_ASSERT_AT(pCommand->GetCommandID() == DispatchCommand::E_DRAWRENDERABLE,
+        "pCommand->GetCommandID() == DRAWRENDERABLE", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2809);
+    // ARTIST 0x827FD870 loads 0.0f from 0x82001CC0.
+    DrawRenderable::Interpret(pCommand, lpDispatchFrame, lpContext, 0.0f);
+}
+
+inline void DispatchPacketInterpreter::InterpretMeshZOnly(DispatchPacket* pPacket, void* lpContext) const
+{
+    CGS_ASSERT_AT(pPacket != 0, "pPacket", CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2854);
+    CGS_ASSERT_AT(pPacket->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESHZONLY,
+        "pCommand->GetCommandID() == DRAWRENDERABLEMESHZONLY",
+            CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2858);
+    DrawRenderableMeshZOnly::Interpret(pPacket, 0, lpContext, mfTime);
+}
+
+inline void DispatchPacketInterpreter::InterpretMeshOcclusionQuery(DispatchPacket* pPacket) const
+{
+    CGS_ASSERT_AT(pPacket != 0, "pPacket", CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2867);
+    CGS_ASSERT_AT(pPacket->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESH,
+        "pCommand->GetCommandID() == DRAWRENDERABLEMESH",
+            CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2871);
+    DrawRenderableMesh::InterpretOcclusionQuery(pPacket, mfTime);
+}
+
+// =============================================================================
+// CgsGraphics::DispatchList::DispatchAllMeshOcclusionQueries @ 0x827EE9D8
+//
+// Walk the sorted key records for the requested range, issuing the occlusion
+// interpreter for each DRAWRENDERABLEMESH packet. A negative count runs through
+// the list; a non-negative count returns the next index when more records remain.
+// =============================================================================
+s32 DispatchList::DispatchAllMeshOcclusionQueries(
+    const DispatchPacketInterpreter* pInterpreter, s32 liStartIndex, s32 liNumToDispatch)
+{
+    // The X360 resets the shared technique/material and program shadows at the
+    // start of this walk, just as it does for DispatchAllMeshes.
+    DrawRenderableMesh::SetMaterialShadowingAddress(~0u);
+    DrawRenderableMeshZOnly::SetMaterialShadowingAddress(~0u);
+    shadow::Device::ResetShadowingForShaders();
+
+    // DWARF CgsDispatcher.cpp:652 liEndIndex, with the inlined rw::core::stdc::Min (a < b ? a : b) clamping a
+    // bounded request to the list length (ARTIST 0x827EEA1C..0x827EEA38).
+    s32 liEndIndex = static_cast<s32>(muCount);
+    if (liNumToDispatch >= 0)
+    {
+        liEndIndex = rw::core::stdc::Min(liStartIndex + liNumToDispatch, static_cast<s32>(muCount));
+    }
+
+    for (u32 uCurrent = liStartIndex; uCurrent < static_cast<u32>(liEndIndex); ++uCurrent)
+    {
+        pInterpreter->InterpretMeshOcclusionQuery(GetCommandFromIndex_Sorted(uCurrent));
+    }
+
+    return liEndIndex == static_cast<s32>(muCount) ? -1 : liEndIndex;
+}
+
+// =============================================================================
+// CgsGraphics::DispatchList::DispatchAllMeshesZOnly  @ 0x827F7660
+// Walk the sorted records and interpret every Z-only command. The Z-only
+// interpreter itself (@0x827F5AC8, the shadow-map GPU path) is still a loud
+// trap, and every PC caller (shadow cascades / pre-Z) is gated off; the walk is
+// reconstructed so those passes light up with the interpreter.
+// =============================================================================
+void DispatchList::DispatchAllMeshesZOnly(const DispatchPacketInterpreter* lpInterpreter,
+                                          void* lpContext)
+{
+    DrawRenderableMesh::SetMaterialShadowingAddress(~0u);
+    DrawRenderableMeshZOnly::SetMaterialShadowingAddress(~0u);
+    shadow::Device::ResetShadowingForShaders();
+
+    for (u32 luCurrent = 0; luCurrent < muCount; ++luCurrent)
+    {
+        lpInterpreter->InterpretMeshZOnly(GetCommandFromIndex_Sorted(luCurrent), lpContext);
+    }
+}
+
+void DispatchFrame::FlushBlockToSharedMemory()
+{
+    if (mpDispatchBinOutputAddress)
+    {
+        const uintptr_t luSource = reinterpret_cast<uintptr_t>(m_Bin.GetBase());
+        RelocateForMainMemory(luSource, mpDispatchBinOutputAddress, mpDispatchBinMasterAddress);
+        void* const lpDestination = reinterpret_cast<void*>(mpDispatchBinOutputAddress);
+        const DispatchCommand* const lpSource = m_Bin.GetBase();
+        if (lpDestination != lpSource)
+            std::memcpy(lpDestination, lpSource,
+                        sizeof(DispatchCommand) * m_Bin.GetSizeQwords());
+    }
+    mpDispatchBinOutputAddress = 0;
+}
+}
+
 
 // ARTIST827EE760. HandleMemoryOverflow has selected a fresh 16 KiB block.
 // Keep each output key relative to the owner frame's master bin, not this block.
@@ -1307,69 +1312,79 @@ void ObjectToMeshJob::SharedMemoryChangeCallback(void* lpContext)
             reinterpret_cast<CgsGraphics::DispatchCommand*>(luMaster));
 }
 
-// ARTIST827FF380: private context/input view, bounded key-block walks, shared
-// output blocks, then a final flush. r4 is the data argument; -1 is a start-index
-// sentinel, not a frame number. The X360 path uses the caller's output-list array
-// directly, so its conditional PS3 local-store copy is not taken.
-void ObjectToMeshJob::ExecuteImplementation(ObjectToMeshJobInfo* lpData)
+namespace CgsGraphics
 {
-    using namespace CgsGraphics;
 
-    if (lpData->miStartIndex == -1)
+// =============================================================================
+// DispatchFrame shared-memory output path (SPU job image; DEAD ON PC -- the PC
+// takes the single-threaded object-to-mesh path). Kept for the record layout;
+// the pointer stores truncate to the 32-bit guest image exactly as the X360
+// stored 4-byte guest pointers.
+// =============================================================================
+
+// Shared-bin methods: ARTIST827EE7C8/827EE970/827F72A8. The X360 local jobs
+// already write directly to shared memory; the pointers are native-width here.
+void DispatchFrame::ConstructWithSharedBinMemory(DispatchList* lpaDispatchListArray,
+        u32 luDispatchListCount, uintptr_t luDispatchBinMasterAddress,
+        uintptr_t luSharedMemoryStartAddress, u32* lpSharedMemoryBlockNextFreeAtomic,
+        u32 luSharedMemoryBlockMax)
+{
+    m_Bin.ConstructWithSharedBinMemory(luSharedMemoryStartAddress, lpSharedMemoryBlockNextFreeAtomic,
+                                       luSharedMemoryBlockMax);
+    m_Bin.SetDispatchFrame(this);
+
+    mpDispatchBinMasterAddress = luDispatchBinMasterAddress;
+    mpDispatchBinOutputAddress = 0;
+    m_paLists = lpaDispatchListArray;
+    muNumDispatchLists = luDispatchListCount;
+    for (u32 i = 0; i < muNumDispatchLists; ++i)
+        m_paLists[i].Construct(&m_Bin);
+}
+
+void DispatchFrame::RelocateForMainMemory(uintptr_t luBinBase, uintptr_t luBinOutput,
+                                         uintptr_t luBinMaster)
+{
+    for (u32 luList = 0; luList < muNumDispatchLists; ++luList)
+        m_paLists[luList].RelocateForMainMemory(luBinBase, luBinOutput, luBinMaster);
+}
+}
+
+
+// =============================================================================
+// ShaderConstantsExternal::AddToDispatchBinFromStatePointers
+// Gather each listed constant's CURRENT pointer from the object context's
+// constant shadow into the scratch pointer array and advance the caller's write
+// cursor past them. lpDest (the end of the caller's reservation) is returned
+// unchanged; the caller closes the allocation with it.
+// The block is the serialised {muNumConstantsInstances @+0, instance-index array
+// @+4} words of a ShaderTechnique (32-bit image, low-4GB fix-up convention).
+// =============================================================================
+Vector4* ShaderConstantsExternal::AddToDispatchBinFromStatePointers(
+        CgsGraphics::DispatchObjectContext* lpContext, Vector4* lpDest,
+        Vector4**& lrpStatePointers) const
+{
+    for (u32 luIndex = 0; luIndex < muNumConstantsInstances; ++luIndex)
     {
-        return;
+        const u32 luConstantIndex = mppaConstantsInstanceData[luIndex];
+        lrpStatePointers[luIndex] = const_cast<Vector4*>(lpContext->mapConstantData[luConstantIndex]);
     }
+    lrpStatePointers += muNumConstantsInstances;
+    return lpDest;
+}
 
-    DispatchObjectContext_JobState lJobState;
-    DispatchObjectContext lLocalDispatchContext = *lpData->mpDispatchObjectContext;
-    lLocalDispatchContext.mpJobState = &lJobState;
-    lLocalDispatchContext.ResetShadowing();
-    lJobState.lpObjectToMeshJobInfo = lpData;
-    lJobState.luOffsetToMainMemory = 0;
+namespace CgsGraphics
+{
 
-    lJobState.TransferMemoryToLocal(&lJobState.lInputDispatchList, lpData->mpDispatchListInput, sizeof(DispatchList), 0);
-    // The PS3 build works on lJobState.laOutputDispatchListArray here; the console writes the caller's lists (0x827FF45C).
-    DispatchList* lpaLocalOutputDispatchLists = lpData->mpaDispatchListOutputArray;
-    CGS_ASSERT_AT(lpData->muDispatchListOutputCount <= DispatchObjectContext_JobState::KU_MAX_OUTPUT_DISPATCH_LISTS,
-        "Try increasing KU_MAX_OUTPUT_DISPATCH_LISTS", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3021);
-
-    lJobState.lDispatchFrameLocal.ConstructWithSharedBinMemory(lpaLocalOutputDispatchLists, lpData->muDispatchListOutputCount,
-        reinterpret_cast<uintptr_t>(lpData->mpDispatchBinMasterAddress), lpData->muSharedMemoryStartAddress,
-        lpData->mpSharedMemoryBlockNextFreeAtomic, lpData->muSharedMemoryBlockMax);
-    lJobState.lDispatchFrameLocal.GetBin().SetMemoryCallback(&ObjectToMeshJob::SharedMemoryChangeCallback, &lJobState);
-    lJobState.lDispatchFrameLocal.GetBin().Reserve(1);
-
-    SortKeyBlock* lpCurrentKeyBlock;
-    s32 liCurrentBaseIndex = 0;
-    for (lpCurrentKeyBlock = lJobState.lInputDispatchList.GetFirstKeyBlock(); lpCurrentKeyBlock != 0;
-         lpCurrentKeyBlock = lpCurrentKeyBlock->mpNextBlock)
-    {
-        lJobState.lInputDispatchList.SetSingleKeyBlock(lpCurrentKeyBlock);
-        s32 liLocalStartIndex = lpData->miStartIndex - liCurrentBaseIndex;
-        s32 liLocalEndIndex = lpData->miEndIndex - liCurrentBaseIndex;
-        liLocalStartIndex = rw::core::stdc::Max(liLocalStartIndex, 0);
-        liLocalEndIndex = rw::core::stdc::Max(liLocalEndIndex, 0);
-        liLocalEndIndex = rw::core::stdc::Min(liLocalEndIndex, static_cast<s32>(lpCurrentKeyBlock->muKeyCount));
-        lJobState.lInputDispatchList.DispatchAllObjectToMesh(lpData->mpDispatchInterpreter, &lJobState.lDispatchFrameLocal,
-            &lLocalDispatchContext, liLocalStartIndex, liLocalEndIndex - liLocalStartIndex);
-        liCurrentBaseIndex += lpCurrentKeyBlock->muKeyCount;
-    }
-
-    lJobState.lDispatchFrameLocal.FlushBlockToSharedMemory();
-    if (lpaLocalOutputDispatchLists != lpData->mpaDispatchListOutputArray)
-    {
-        CGS_ASSERT_AT(uintptr_t(lpData->mpaDispatchListOutputArray) % 128 == 0,
-            "uintptr_t(lpData->mpaDispatchListOutputArray) % 128 == 0", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3089);
-        CGS_ASSERT_AT(uintptr_t(lJobState.laOutputDispatchListArray) % 128 == 0,
-            "uintptr_t(lJobState.laOutputDispatchListArray) % 128 == 0", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3090);
-        CGS_ASSERT_AT(lpData->muDispatchListOutputCount > 0,
-            "lpData->muDispatchListOutputCount > 0", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3091);
-        CGS_ASSERT_AT(*reinterpret_cast<u32*>(lJobState.laOutputDispatchListArray) != 0xcdcdcdcd,
-            "*reinterpret_cast<uint32_t *>(lJobState.laOutputDispatchListArray) != 0xcdcdcdcd",
-            CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 3093);
-        lJobState.TransferLocalToMemoryAligned(lpData->mpaDispatchListOutputArray, lJobState.laOutputDispatchListArray,
-            lpData->muDispatchListOutputCount * sizeof(DispatchList));
-    }
+// =============================================================================
+// CgsGraphics::DispatchObjectContext::ResetShadowing  @ 0x827E9418
+// Zero the 50-slot shader-constant shadow block (X360: 50 dwords; the x64 gate
+// clears the same 50 named pointer slots).
+// =============================================================================
+void DispatchObjectContext::ResetShadowing()
+{
+    for (s32 li = 0; li < 50; ++li)
+        mapConstantData[li] = 0;
+}
 }
 
 #undef CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP

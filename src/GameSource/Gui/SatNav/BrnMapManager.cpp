@@ -38,6 +38,21 @@
 
 namespace BrnGui
 {
+
+
+    namespace
+    {
+        // PPC fabs stand-in used by SetZoomLevel's area comparison.
+        inline float MyAbs(float lfValue)
+        {
+            return ::fabsf(lfValue);
+        }
+    }
+}
+
+namespace BrnGui
+{
+
     // ARTIST 0x82458590, DWARF cpp:60 (locals lmWorldSpace :83, lmNormalSpace :84, lvNTopLeft :87, lvNBottomRight :88, lvWTopLeft :90,
     // lvWBottomRight :91). The low-res backdrop covers the unit square, and that square taken into world space.
     void MapManager::Construct(CgsGui::StateInterface* lpStateInterface)
@@ -68,141 +83,6 @@ namespace BrnGui
         Vector2 lvWBottomRight = MapTransform::Transform(lvNBottomRight, lmNormalSpace, lmWorldSpace);
 
         mLowResTexture.mBBWorld = SatNavTile::sRect(lvWTopLeft.X(), lvWTopLeft.Y(), lvWBottomRight.X(), lvWBottomRight.Y());
-    }
-
-    // DWARF cpp:270. ARTIST MainMapComponent::Update inlines it (0x824698D0).
-    const MapManager::sActiveTextures* MapManager::GetActiveTextures() const
-    {
-        return &mActiveTextures;
-    }
-
-    // DWARF cpp:286. ARTIST MainMapComponent::Update inlines it (0x824698A0).
-    bool MapManager::IsEnabled() const
-    {
-        return mbEnabled;
-    }
-
-    // DWARF cpp:319. ARTIST MainMapComponent::Update inlines it (0x82469884..0x8246989C).
-    void MapManager::Update()
-    {
-        if (mbEnabled)
-        {
-            CalculateCurrentTileSet();
-            RefreshActiveTextureArray();
-        }
-    }
-
-    // DWARF cpp:538. ARTIST MainMapComponent::Update inlines it (0x82469864..0x82469880).
-    void MapManager::SetWorldRect(Vector4::InParam lv4WorldRect)
-    {
-        mWorldRect.mfLeft = lv4WorldRect.X();
-        mWorldRect.mfTop = lv4WorldRect.Y();
-        mWorldRect.mfRight = lv4WorldRect.Z();
-        mWorldRect.mfBottom = lv4WorldRect.W();
-    }
-
-    // @0x82448760 -- the bundle-load state of the requested-tile slot owning luID.
-    SatNavTile::EBundleState MapManager::GetTileState(uint32_t luID) const
-    {
-        CGS_ASSERT_AT(luID != 0, "luID != 0", CGS_ARTIST_FILE, 746);
-
-        uint32_t luIndex;   // DWARF cpp:748
-
-        for (luIndex = 0; luIndex < KU_TILE_ARRAY_SIZE; ++luIndex)
-        {
-            const SatNavTile::sTileCache& lpRequestedTile = maRequestedTiles[luIndex];   // DWARF cpp:753
-            if (lpRequestedTile.muID == luID)
-            {
-                return lpRequestedTile.meState;
-            }
-        }
-
-        // No slot owns the id: the first free slot (no id, unloaded), else FULL.
-        for (luIndex = 0; luIndex < KU_TILE_ARRAY_SIZE; ++luIndex)
-        {
-            const SatNavTile::sTileCache& lpRequestedTile = maRequestedTiles[luIndex];   // DWARF cpp:763
-            if (lpRequestedTile.muID == 0 && lpRequestedTile.meState == SatNavTile::E_STATE_UNLOADED)
-            {
-                return lpRequestedTile.meState;
-            }
-        }
-        return SatNavTile::E_STATE_FULL;
-    }
-
-
-
-    // @0x82448540 -- rebuild mActiveTextures from the low-res texture plus every LOADED
-    // requested tile whose world bounding box overlaps the current world rect, then sort the
-    // dynamic entries (everything after index 0) largest-world-area first.
-    void MapManager::RefreshActiveTextureArray()
-    {
-        mActiveTextures.muTextureCount = 0;
-
-        // The low-res backdrop texture, when present, is always active entry 0.
-        if (mLowResTexture.mpTextureState != NULL)
-        {
-            mActiveTextures.maTextures[0] = mLowResTexture;
-            mActiveTextures.muTextureCount = 1;
-        }
-
-        for (uint32_t luTileIndex = 0; luTileIndex < KU_TILE_ARRAY_SIZE; ++luTileIndex)
-        {
-            const SatNavTile::sTileCache& lTile = maRequestedTiles[luTileIndex];
-
-            CGS_ASSERT_AT(mActiveTextures.muTextureCount < KU_MAX_TEXTURES_IN_CACHE,
-                       "mActiveTextures.muTextureCount < KU_MAX_TEXTURES_IN_CACHE", CGS_ARTIST_FILE, 366);
-
-            if (lTile.meState != SatNavTile::E_STATE_LOADED)
-            {
-                continue;
-            }
-
-            if (!lTile.mpTile->IsWithinWorldRect(mWorldRect))
-            {
-                continue;
-            }
-
-            for (uint32_t luIndex = 0; luIndex < lTile.mpTile->muTextureCount; ++luIndex)
-            {
-                mActiveTextures.maTextures[mActiveTextures.muTextureCount].mpTextureState = lTile.mapTextureStates[luIndex];
-                mActiveTextures.maTextures[mActiveTextures.muTextureCount].mBB = lTile.mpTile->GetBoundingBox(luIndex);
-                mActiveTextures.maTextures[mActiveTextures.muTextureCount].mBBWorld = lTile.mpTile->GetWorldBoundingBox(luIndex);
-
-                ++mActiveTextures.muTextureCount;
-            }
-        }
-
-        // Entry 0 (the low-res backdrop) stays pinned; sort the rest largest-area first.
-        if (mActiveTextures.muTextureCount > 1)
-        {
-            qsort(&mActiveTextures.maTextures[1],
-                  mActiveTextures.muTextureCount - 1,
-                  sizeof(SatNavTile::sTexture),
-                  SatNavTile::sTexture::QSortCallback);
-        }
-    }
-
-    // @0x82448820 -- verify a tile is present and loaded before it is dropped from the set.
-    // In this build the removal itself compiles away; only the two pre-conditions survive.
-    // (GetTileState is evaluated as the asserted expression, matching the X360 unconditional call.)
-    void MapManager::RemoveTileFromSet(SatNavTile* lpTile)
-    {
-        CGS_ASSERT_AT(lpTile != NULL,
-            "lpTile != NULL", CGS_ARTIST_FILE, 979 /* ARTIST 0x8244884C */);
-
-        CGS_ASSERT_AT(GetTileState(lpTile->muID) == SatNavTile::E_STATE_LOADED,
-            "GetTileState( lpTile->muID) == SatNavTile::E_STATE_LOADED",
-                CGS_ARTIST_FILE, 980 /* ARTIST 0x8244887C */);
-
-    }
-
-    namespace
-    {
-        // PPC fabs stand-in used by SetZoomLevel's area comparison.
-        inline float MyAbs(float lfValue)
-        {
-            return ::fabsf(lfValue);
-        }
     }
 
     // @0x8244F768 -- change the map zoom. When zooming out from HIGH to MEDIUM, any loaded
@@ -254,6 +134,88 @@ namespace BrnGui
         }
 
         meZoomLevel = leZoomLevel;
+    }
+
+    // DWARF cpp:270. ARTIST MainMapComponent::Update inlines it (0x824698D0).
+    const MapManager::sActiveTextures* MapManager::GetActiveTextures() const
+    {
+        return &mActiveTextures;
+    }
+
+    // DWARF cpp:286. ARTIST MainMapComponent::Update inlines it (0x824698A0).
+    bool MapManager::IsEnabled() const
+    {
+        return mbEnabled;
+    }
+
+    // DWARF cpp:319. ARTIST MainMapComponent::Update inlines it (0x82469884..0x8246989C).
+    void MapManager::Update()
+    {
+        if (mbEnabled)
+        {
+            CalculateCurrentTileSet();
+            RefreshActiveTextureArray();
+        }
+    }
+
+    // DWARF cpp:538. ARTIST MainMapComponent::Update inlines it (0x82469864..0x82469880).
+    void MapManager::SetWorldRect(Vector4::InParam lv4WorldRect)
+    {
+        mWorldRect.mfLeft = lv4WorldRect.X();
+        mWorldRect.mfTop = lv4WorldRect.Y();
+        mWorldRect.mfRight = lv4WorldRect.Z();
+        mWorldRect.mfBottom = lv4WorldRect.W();
+    }
+
+    // @0x82448540 -- rebuild mActiveTextures from the low-res texture plus every LOADED
+    // requested tile whose world bounding box overlaps the current world rect, then sort the
+    // dynamic entries (everything after index 0) largest-world-area first.
+    void MapManager::RefreshActiveTextureArray()
+    {
+        mActiveTextures.muTextureCount = 0;
+
+        // The low-res backdrop texture, when present, is always active entry 0.
+        if (mLowResTexture.mpTextureState != NULL)
+        {
+            mActiveTextures.maTextures[0] = mLowResTexture;
+            mActiveTextures.muTextureCount = 1;
+        }
+
+        for (uint32_t luTileIndex = 0; luTileIndex < KU_TILE_ARRAY_SIZE; ++luTileIndex)
+        {
+            const SatNavTile::sTileCache& lTile = maRequestedTiles[luTileIndex];
+
+            CGS_ASSERT_AT(mActiveTextures.muTextureCount < KU_MAX_TEXTURES_IN_CACHE,
+                       "mActiveTextures.muTextureCount < KU_MAX_TEXTURES_IN_CACHE", CGS_ARTIST_FILE, 366);
+
+            if (lTile.meState != SatNavTile::E_STATE_LOADED)
+            {
+                continue;
+            }
+
+            if (!lTile.mpTile->IsWithinWorldRect(mWorldRect))
+            {
+                continue;
+            }
+
+            for (uint32_t luIndex = 0; luIndex < lTile.mpTile->muTextureCount; ++luIndex)
+            {
+                mActiveTextures.maTextures[mActiveTextures.muTextureCount].mpTextureState = lTile.mapTextureStates[luIndex];
+                mActiveTextures.maTextures[mActiveTextures.muTextureCount].mBB = lTile.mpTile->GetBoundingBox(luIndex);
+                mActiveTextures.maTextures[mActiveTextures.muTextureCount].mBBWorld = lTile.mpTile->GetWorldBoundingBox(luIndex);
+
+                ++mActiveTextures.muTextureCount;
+            }
+        }
+
+        // Entry 0 (the low-res backdrop) stays pinned; sort the rest largest-area first.
+        if (mActiveTextures.muTextureCount > 1)
+        {
+            qsort(&mActiveTextures.maTextures[1],
+                  mActiveTextures.muTextureCount - 1,
+                  sizeof(SatNavTile::sTexture),
+                  SatNavTile::sTexture::QSortCallback);
+        }
     }
 
     // @0x8244F898 -- receive a GUI event. Only the cache-ready event (type 64) is handled: it
@@ -361,5 +323,47 @@ namespace BrnGui
             // The inlined RemoveTileFromSet: both of its pre-condition asserts (lines 979 / 980) survive.
             RemoveTileFromSet(lTile.mpTile);
         }
+    }
+
+    // @0x82448760 -- the bundle-load state of the requested-tile slot owning luID.
+    SatNavTile::EBundleState MapManager::GetTileState(uint32_t luID) const
+    {
+        CGS_ASSERT_AT(luID != 0, "luID != 0", CGS_ARTIST_FILE, 746);
+
+        uint32_t luIndex;   // DWARF cpp:748
+
+        for (luIndex = 0; luIndex < KU_TILE_ARRAY_SIZE; ++luIndex)
+        {
+            const SatNavTile::sTileCache& lpRequestedTile = maRequestedTiles[luIndex];   // DWARF cpp:753
+            if (lpRequestedTile.muID == luID)
+            {
+                return lpRequestedTile.meState;
+            }
+        }
+
+        // No slot owns the id: the first free slot (no id, unloaded), else FULL.
+        for (luIndex = 0; luIndex < KU_TILE_ARRAY_SIZE; ++luIndex)
+        {
+            const SatNavTile::sTileCache& lpRequestedTile = maRequestedTiles[luIndex];   // DWARF cpp:763
+            if (lpRequestedTile.muID == 0 && lpRequestedTile.meState == SatNavTile::E_STATE_UNLOADED)
+            {
+                return lpRequestedTile.meState;
+            }
+        }
+        return SatNavTile::E_STATE_FULL;
+    }
+
+    // @0x82448820 -- verify a tile is present and loaded before it is dropped from the set.
+    // In this build the removal itself compiles away; only the two pre-conditions survive.
+    // (GetTileState is evaluated as the asserted expression, matching the X360 unconditional call.)
+    void MapManager::RemoveTileFromSet(SatNavTile* lpTile)
+    {
+        CGS_ASSERT_AT(lpTile != NULL,
+            "lpTile != NULL", CGS_ARTIST_FILE, 979 /* ARTIST 0x8244884C */);
+
+        CGS_ASSERT_AT(GetTileState(lpTile->muID) == SatNavTile::E_STATE_LOADED,
+            "GetTileState( lpTile->muID) == SatNavTile::E_STATE_LOADED",
+                CGS_ARTIST_FILE, 980 /* ARTIST 0x8244887C */);
+
     }
 }

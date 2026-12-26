@@ -43,14 +43,105 @@ ShaderTechniqueSortHint gaShaderTechniqueSortHintArray[8] =
 
 namespace CgsResource
 {
+
     // Shader-technique handler's registry id. X360 0x827E9C28 returns the literal 50.
     static const uint32_t KU_SHADER_TECHNIQUE_RESOURCE_TYPE_ID = 50;
+}
+
+namespace CgsResource
+{
 
     // --- GetTypeID @ 0x827E9C28 -------------------------------------------------------
     // Trivial constant return (X360: `li r3, 50; blr`).
     uint32_t ShaderTechniqueResourceType::GetTypeID() const
     {
         return KU_SHADER_TECHNIQUE_RESOURCE_TYPE_ID;
+    }
+
+    // DecFIGS CgsShaderTechniqueResourceType.cpp:205 (PS3 lines :212..:224), ARTIST 0x827F7A68. ARTIST takes the name's length
+    // (0x827F7B40) ahead of the hash table call.
+    ResourceDescriptor ShaderTechniqueResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
+    {
+        uint32_t luSize = 160u;   // ARTIST 0x827F7A94 / 0x827F7AF0
+        CgsGraphics::ShaderTechnique* lpShaderTechnique =
+            static_cast<CgsGraphics::ShaderTechnique*>(const_cast<void*>(lpResource));
+
+        luSize += GetShaderConstantInternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mInternalVertexShaderConstants, luSize);
+        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalGlobalVertexShaderConstants);
+        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalObjectVertexShaderConstants);
+
+        luSize += GetShaderConstantInternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mInternalPixelShaderConstants, luSize);
+        luSize += static_cast<uint32_t>(std::strlen(lpShaderTechnique->mpacName)) + 1u;
+        luSize += GetConstantHashTableSerialisedResourceDescriptorSize(&lpShaderTechnique->mShaderConstantHashTable);
+        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalGlobalPixelShaderConstants);
+        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalObjectPixelShaderConstants);
+        luSize += GetShaderSamplersSerialisedResourceDescriptorSize(lpShaderTechnique);
+
+        return ResourceDescriptor(luSize, 16u);
+    }
+
+    // ARTIST 827E9C30 sizes the relocated sampler records and each aligned name.
+    uint32_t ShaderTechniqueResourceType::GetShaderSamplersSerialisedResourceDescriptorSize(
+        CgsGraphics::ShaderTechnique* lpTechnique) const
+    {
+        const s8 liCount = lpTechnique->miNumSamplers;
+        u32 luTotalSize = liCount * sizeof(CgsGraphics::ShaderSampler);
+        if (liCount > 0)
+        {
+            s8 liIndex = 0;
+            const CgsGraphics::ShaderSampler* lpSamplers = lpTechnique->mpaSamplers;
+            do
+            {
+                const u32 luLength = static_cast<u32>(std::strlen(lpSamplers[liIndex].mpacName));
+                ++liIndex;
+                luTotalSize += (luLength + 4u) & ~3u;
+            } while (liIndex < liCount);
+        }
+        return luTotalSize;
+    }
+
+    // DecFIGS CgsShaderTechniqueResourceType.cpp:249 (PS3 lines :256..:277). ARTIST expands it at 0x827F7A80..0x827F7AC4 and
+    // 0x827F7AF4..0x827F7B3C: each instance's data takes whole 16-byte lines, measured from the size counted so far.
+    // ARTIST holds no out-of-line copy and the XDK keeps it out of line under plain `inline`: __forceinline.
+    __forceinline uint32_t ShaderTechniqueResourceType::GetShaderConstantInternalSerialisedResourceDescriptorSize(
+        ShaderConstantsInternal* lpShaderConstants, uint32_t luCurrentSize) const
+    {
+        uint32_t luIndex;
+        uint32_t luTotalSize = lpShaderConstants->muNumConstantsInstances * 8u;
+        if (lpShaderConstants->muNumConstantsInstances != 0)
+        {
+            uint32_t lu32AlignedSize;
+            uint32_t lu32AlignedOffset = (luTotalSize + luCurrentSize + 15u) & ~15u;
+            luTotalSize = lu32AlignedOffset - luCurrentSize;
+            for (luIndex = 0; luIndex < lpShaderConstants->muNumConstantsInstances; ++luIndex)
+            {
+                lu32AlignedSize = (lpShaderConstants->mpauConstantsInstanceSize[luIndex] * 16u + 15u) & ~15u;
+                luTotalSize += lu32AlignedSize;
+            }
+        }
+        luTotalSize += lpShaderConstants->muNumConstantsInstances * 8u;
+        return luTotalSize;
+    }
+
+    // ARTIST 827E9C98 sizes the external constant records and aligned names.
+    uint32_t ShaderTechniqueResourceType::GetShaderConstantExternalSerialisedResourceDescriptorSize(
+        const ShaderConstantsExternal* lpBlock) const
+    {
+        const u32 luNumConstants = lpBlock->muNumConstantsInstances;
+        u32 luTotalSize = 8u * luNumConstants;
+        if (luNumConstants)
+        {
+            const char* const* lppNames = lpBlock->mppacNames;
+            u32 luRemaining = luNumConstants;
+            do
+            {
+                const u32 luLength = static_cast<u32>(std::strlen(*lppNames));
+                --luRemaining;
+                ++lppNames;
+                luTotalSize += (luLength + 4u) & ~3u;
+            } while (luRemaining);
+        }
+        return 4u * luNumConstants + luTotalSize;
     }
 
     // --- GetImportPointer @ 0x827E9D00 ------------------------------------------------
@@ -189,91 +280,5 @@ namespace CgsResource
                 reinterpret_cast<const u32*>(static_cast<uintptr_t>(lpaWords[1]))[luI])))) + 4u) & 0xFFFFFFFCu;   // names @+4; round up incl. NUL
         }
         return 4u * lpaWords[2] + luTotalSize;
-    }
-
-    // ARTIST 827E9C98 sizes the external constant records and aligned names.
-    uint32_t ShaderTechniqueResourceType::GetShaderConstantExternalSerialisedResourceDescriptorSize(
-        const ShaderConstantsExternal* lpBlock) const
-    {
-        const u32 luNumConstants = lpBlock->muNumConstantsInstances;
-        u32 luTotalSize = 8u * luNumConstants;
-        if (luNumConstants)
-        {
-            const char* const* lppNames = lpBlock->mppacNames;
-            u32 luRemaining = luNumConstants;
-            do
-            {
-                const u32 luLength = static_cast<u32>(std::strlen(*lppNames));
-                --luRemaining;
-                ++lppNames;
-                luTotalSize += (luLength + 4u) & ~3u;
-            } while (luRemaining);
-        }
-        return 4u * luNumConstants + luTotalSize;
-    }
-
-    // ARTIST 827E9C30 sizes the relocated sampler records and each aligned name.
-    uint32_t ShaderTechniqueResourceType::GetShaderSamplersSerialisedResourceDescriptorSize(
-        CgsGraphics::ShaderTechnique* lpTechnique) const
-    {
-        const s8 liCount = lpTechnique->miNumSamplers;
-        u32 luTotalSize = liCount * sizeof(CgsGraphics::ShaderSampler);
-        if (liCount > 0)
-        {
-            s8 liIndex = 0;
-            const CgsGraphics::ShaderSampler* lpSamplers = lpTechnique->mpaSamplers;
-            do
-            {
-                const u32 luLength = static_cast<u32>(std::strlen(lpSamplers[liIndex].mpacName));
-                ++liIndex;
-                luTotalSize += (luLength + 4u) & ~3u;
-            } while (liIndex < liCount);
-        }
-        return luTotalSize;
-    }
-
-    // DecFIGS CgsShaderTechniqueResourceType.cpp:249 (PS3 lines :256..:277). ARTIST expands it at 0x827F7A80..0x827F7AC4 and
-    // 0x827F7AF4..0x827F7B3C: each instance's data takes whole 16-byte lines, measured from the size counted so far.
-    // ARTIST holds no out-of-line copy and the XDK keeps it out of line under plain `inline`: __forceinline.
-    __forceinline uint32_t ShaderTechniqueResourceType::GetShaderConstantInternalSerialisedResourceDescriptorSize(
-        ShaderConstantsInternal* lpShaderConstants, uint32_t luCurrentSize) const
-    {
-        uint32_t luIndex;
-        uint32_t luTotalSize = lpShaderConstants->muNumConstantsInstances * 8u;
-        if (lpShaderConstants->muNumConstantsInstances != 0)
-        {
-            uint32_t lu32AlignedSize;
-            uint32_t lu32AlignedOffset = (luTotalSize + luCurrentSize + 15u) & ~15u;
-            luTotalSize = lu32AlignedOffset - luCurrentSize;
-            for (luIndex = 0; luIndex < lpShaderConstants->muNumConstantsInstances; ++luIndex)
-            {
-                lu32AlignedSize = (lpShaderConstants->mpauConstantsInstanceSize[luIndex] * 16u + 15u) & ~15u;
-                luTotalSize += lu32AlignedSize;
-            }
-        }
-        luTotalSize += lpShaderConstants->muNumConstantsInstances * 8u;
-        return luTotalSize;
-    }
-
-    // DecFIGS CgsShaderTechniqueResourceType.cpp:205 (PS3 lines :212..:224), ARTIST 0x827F7A68. ARTIST takes the name's length
-    // (0x827F7B40) ahead of the hash table call.
-    ResourceDescriptor ShaderTechniqueResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
-    {
-        uint32_t luSize = 160u;   // ARTIST 0x827F7A94 / 0x827F7AF0
-        CgsGraphics::ShaderTechnique* lpShaderTechnique =
-            static_cast<CgsGraphics::ShaderTechnique*>(const_cast<void*>(lpResource));
-
-        luSize += GetShaderConstantInternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mInternalVertexShaderConstants, luSize);
-        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalGlobalVertexShaderConstants);
-        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalObjectVertexShaderConstants);
-
-        luSize += GetShaderConstantInternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mInternalPixelShaderConstants, luSize);
-        luSize += static_cast<uint32_t>(std::strlen(lpShaderTechnique->mpacName)) + 1u;
-        luSize += GetConstantHashTableSerialisedResourceDescriptorSize(&lpShaderTechnique->mShaderConstantHashTable);
-        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalGlobalPixelShaderConstants);
-        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalObjectPixelShaderConstants);
-        luSize += GetShaderSamplersSerialisedResourceDescriptorSize(lpShaderTechnique);
-
-        return ResourceDescriptor(luSize, 16u);
     }
 }

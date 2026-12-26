@@ -23,6 +23,7 @@
 
 namespace CgsGraphics
 {
+
     static const u32 KU_INSTANCE_STRIDE = 80;   // bytes per Instance (X360 v4 += 80)
 
     CGS_STATIC_ASSERT((sizeof(Instance) == KU_INSTANCE_STRIDE), "Instance must be 80 bytes (X360 stride)");
@@ -30,6 +31,10 @@ namespace CgsGraphics
 
     // GetTypeID @ 0x827E6EE8 (EXECUTED): return 35.
     static const uint32_t KU_INSTANCE_LIST_RESOURCE_TYPE_ID = 35;   // 0x23
+}
+
+namespace CgsGraphics
+{
 
     uint32_t InstanceListResourceType::GetTypeID() const
     {
@@ -67,6 +72,17 @@ namespace CgsGraphics
         static_cast<InstanceList*>(lpResource)->FixDown(lrResource.m_baseResources[0]);
     }
 
+    // FixUp @ CgsInstanceListResourceType.cpp:203 (the X360 override; no ARTIST export
+    // address in the name index, but the member it forwards to IS exported).
+    // The X360 body is the mirror of FixDown: `CgsGraphics::InstanceList::FixUp(a2, *a3)`
+    // -- rebase the instance-buffer slot by the load base and tripwire the data version.
+    // Without it the streamed list keeps its file-relative buffer offset and PostFixUp
+    // walks from address 0x10.
+    void InstanceListResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    {
+        static_cast<InstanceList*>(lpResource)->FixUp(lrResource.m_baseResources[0]);
+    }
+
     // PostFixUp @ 0x827E6EF0. lrResource is unused. For each of the muArraySize
     // (a2[1]) instances (stride 80), validate the model and pre-compute the squared
     // LOD radius from the coarsest LOD: mfLodRadiusSquared = radius*radius where
@@ -97,16 +113,4 @@ namespace CgsGraphics
             lpInstance->mfMaxDrawDistanceSq *= lpInstance->mfMaxDrawDistanceSq;
         }
     }
-
-    // FixUp @ CgsInstanceListResourceType.cpp:203 (the X360 override; no ARTIST export
-    // address in the name index, but the member it forwards to IS exported).
-    // The X360 body is the mirror of FixDown: `CgsGraphics::InstanceList::FixUp(a2, *a3)`
-    // -- rebase the instance-buffer slot by the load base and tripwire the data version.
-    // Without it the streamed list keeps its file-relative buffer offset and PostFixUp
-    // walks from address 0x10.
-    void InstanceListResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
-    {
-        static_cast<InstanceList*>(lpResource)->FixUp(lrResource.m_baseResources[0]);
-    }
 }
-

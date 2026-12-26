@@ -36,7 +36,6 @@
 
 #define CGS_ARTIST_CGSRENDERTARGET_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\CgsRenderTarget.cpp"
 
-
 // One surface record's default state, as the X360 ctor (0x823F47A0) seeds it: "unused, no
 // compression, no ZCull" - filter mode 1, not-in-use, no system memory, texture type 1, and all of
 // the EDRAM-tile / ZCull / compression-base fields cleared to -1 (the X360 "unassigned" sentinel);
@@ -206,18 +205,6 @@ bool CgsRenderTarget::Prepare()
     return true;
 }
 
-// Begin a draw pass into the post-fx render target (resolve face/slice 0).
-void CgsRenderTarget::Begin()
-{
-    mpRenderTarget->Begin(0);
-}
-
-// End the draw pass, resolving the colour surface back to its sampleable texture.
-void CgsRenderTarget::End()
-{
-    mpRenderTarget->End(true);
-}
-
 // The resolved colour texture for colour section luIndex.
 renderengine::Texture* CgsRenderTarget::GetTexture(u32 luIndex)
 {
@@ -301,6 +288,18 @@ void CgsRenderTarget::_AssertLayout()
                   "tile index is a single byte sentinel");
     CGS_STATIC_ASSERT((sizeof(((CgsRenderTargetSurface*)0)->mpTarget) == sizeof(void*)),
                   "surface target slot is a pointer");
+}
+
+// Begin a draw pass into the post-fx render target (resolve face/slice 0).
+void CgsRenderTarget::Begin()
+{
+    mpRenderTarget->Begin(0);
+}
+
+// End the draw pass, resolving the colour surface back to its sampleable texture.
+void CgsRenderTarget::End()
+{
+    mpRenderTarget->End(true);
 }
 
 #undef CGS_ARTIST_CGSRENDERTARGET_FILE

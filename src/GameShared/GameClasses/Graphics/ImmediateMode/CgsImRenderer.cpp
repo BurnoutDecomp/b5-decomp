@@ -31,9 +31,9 @@
 #include <cstring>   // memset
 #include "GameShared/GameClasses/Graphics/CgsResourceAllocatorCreate.h"
 
-
 namespace CgsGraphics
 {
+
 namespace
 {
     // The rw resource allocator's Create slot the X360 immediate-mode builder dispatches through
@@ -60,6 +60,73 @@ namespace
     };
 
 }
+
+// ---------------------------------------------------------------------------------------------------
+// CgsGraphics::ImRendererBase::SetState(const BlendState*)   @ 0x82276D08
+//
+// The mgpActiveRenderer assert (`lwz r11, dword_83010F9C@l(r11)` @0x82276D24 / `cmplw cr6, r11, r3`
+// @0x82276D28; the string "mgpActiveRenderer == this" with CgsImRenderer.h line 0x2C7 == 711 @0x82276D38)
+// followed by an INLINE EXPANSION of shadow::Device::SetState(const BlendState*) @0x82276A68: the gate on
+// byte_83010907 (@0x82276D54 vs @0x82276A84), the compare against dword_83010964 (@0x82276D68 vs
+// @0x82276A98), the same lbWasUnset decode (@0x82276D74..7C vs @0x82276AA4..AC), the same
+// `bl shadow__Device__Xbox2SetStateLowLevelShadowed` (@0x82276D84 vs @0x82276AB0) and write-back
+// (@0x82276D88 vs @0x82276AB4). Its siblings are the same assert over SetState(const DepthStencilState*)
+// @0x82276DA8 (CgsImRenderer.h:732) and SetState(const RasterizerState*) @0x82276E48 (CgsImRenderer.h:776).
+//
+// The gate/compare/apply/cache belong to the shadow device, which holds the one cache: the block used to be
+// duplicated here against ImRendererBase::mgpLastState, the SAME console word (dword_83010964) as the
+// shadow block's m_pBlendState, so a blit's bind was invisible to the frame bracket's compare.
+// ---------------------------------------------------------------------------------------------------
+// CgsGraphics::ImRendererBase::SetTexture  @ 0x82276EE8
+//
+// The mgpActiveRenderer assert (`lwz r11, dword_83010F9C@l(r11)` @0x82276F04 / `cmplw cr6, r11, r3`
+// @0x82276F08; assert string "mgpActiveRenderer == this" with line 0x384 @0x82276F18) followed by a
+// SAMPLER-0 SPECIALISATION of shadow::Device::SetResource @0x82276C70. The console keeps both as
+// separate bodies -- this one does not `bl` the other -- but they are the same operation on the same
+// two words, and for sampler 0 they are behaviourally identical:
+//
+//   compare   0x82276EE8: `lwz r11, (dword_830109E8 - 0x83010950)(r31)`  @0x82276F38
+//             0x82276C70: `lwzx r11, r31, r28` with r28 == base + (0x9E8-0x950), r31 == id*4
+//                                                                        @0x82276CB8/BC
+//   bind      0x82276EE8: D3DDevice_SetTexture(off_83271608, Sampler=0, pTexture, 0x80000000)
+//                         -- `li r4, 0` @0x82276F54, `li r6, 0` + `oris r6, r6, 0x8000` @0x82276F48/50
+//             0x82276C70: D3DDevice_SetTexture(off_83271608, Sampler=id, pTexture,
+//                         (1ull<<63) >> (id+32))  -- `addi r11, r30, 0x20` @0x82276CC8,
+//                         `extldi r10, r10, 64,63` @0x82276CD4, `srd r6, r10, r9` @0x82276CE8.
+//                         For id == 0 that mask is exactly 0x80000000.
+//   cache     0x82276EE8: `stw r30, (dword_830109E8 - ...)` @0x82276F64 and
+//                         `stw r11(=0), (dword_83010968 - ...)` @0x82276F68
+//             0x82276C70: `stwx r27, r31, r28` @0x82276CF8 and `stwx r11(=0), r31, r10` @0x82276CFC
+//   device    both read off_83271608 (@0x82276F58 and @0x82276CE4) -- the same pointer.
+//
+// The only thing SetResource has that this does not is its own bounds assert
+// ("luSamplerId < MaxTextureStates", @0x82276CA0), which cannot fire for the constant 0.
+//
+// WHY DELEGATE RATHER THAN KEEP THE SPECIALISATION: dword_830109E8 and dword_83010968 are
+// StateBlockShadow::m_apTextures[0] and m_apTextureStates[0] (DWARF source shadowingdevice.h:668 /
+// :666; the arrays run 0x9E8..0xA24 and 0x968..0x9A4). shadow::Device already models both arrays.
+// Keeping ImRendererBase::mgpLastTexture / mgbTextureStateDirty gave those two console words a SECOND
+// host home, so an immediate-mode texture bind was invisible to shadow::Device::SetResource's compare
+// and vice versa: the shadow device would skip a rebind the device actually needed, and the
+// immediate-mode path would re-issue one it did not. Same defect shape, same block, two lines below
+// the mgpLastState the previous pass removed. One console word, one host home.
+//
+// This is the same un-inlining move the SetState overloads above make, in the opposite direction: the
+// console open-codes one body per call site; the host keeps one body and one cache.
+// ---- module statics (X360 .data home of this TU) --------------------------------------------------
+ImRendererBase*       ImRendererBase::mgpActiveRenderer        = 0;  // dword_83010F9C
+ImRendererBase::StateLibrary ImRendererBase::mgStateLibrary;
+bool ImRendererBase::mgbStateLibraryConstructed = false;
+// mgpLastState / mgpLastTexture / mgbTextureStateDirty / mgbStateShadowingDisabled were second host
+// homes for dword_83010964 / dword_830109E8 / dword_83010968 / byte_83010907, all of which
+// shadow::Device already owns -- see CgsImRenderer.h for the address evidence. Deleted with their
+// declarations.
+// mgpDevice's native platform definition is in SkidImmediateMode.cpp. It is
+// shared by the existing direct-draw backend; no second definition lives here.
+}
+
+namespace CgsGraphics
+{
 
 // ---------------------------------------------------------------------------------------------------
 // CgsGraphics::ImRendererBase::ConstructNoAlphaTestBlendState  @ 0x827ED200
@@ -139,28 +206,6 @@ const DepthStencilState* ImRendererBase::ConstructDepthStencilState(
 }
 
 // ---------------------------------------------------------------------------------------------------
-// CgsGraphics::ImRendererBase::ConstructDefaultTextureState  @ 0x827ED608
-// Build the default texture (sampler) state for the supplied texture: bilinear with max-anisotropy 13,
-// clamp addressing on all axes, the trailing state flags (0,0,0,1,1) and the bound raster.
-// ---------------------------------------------------------------------------------------------------
-const renderengine::TextureState* ImRendererBase::ConstructDefaultTextureState(
-    rw::IResourceAllocator* lpAllocator, renderengine::Texture* lpTexture)
-{
-    renderengine::TextureState::Parameters lParameters;
-    lParameters.SetTexture(lpTexture);
-    lParameters.SetMipFilter(SamplerState::FILTERMODE_NEAREST);
-    lParameters.SetMagFilter(SamplerState::FILTERMODE_LINEAR);
-    lParameters.SetMinFilter(SamplerState::FILTERMODE_LINEAR);
-    lParameters.SetAddressU(SamplerState::ADDRESSINGMODE_CLAMP);
-    lParameters.SetAddressV(SamplerState::ADDRESSINGMODE_CLAMP);
-    lParameters.SetAddressW(SamplerState::ADDRESSINGMODE_CLAMP);
-
-    const rw::Resource lResource = lpAllocator->Allocate(
-        renderengine::TextureState::GetResourceDescriptor(lParameters), 0);
-    return renderengine::TextureState::Initialize(lResource, lParameters);
-}
-
-// ---------------------------------------------------------------------------------------------------
 // CgsGraphics::ImRendererBase::ConstructSamplerState  @ 0x827ED538
 // The four caller arguments are carried into the sampler block at offsets +0x0C, +0x10, +0x14 and
 // +0x00/+0x04 exactly as ARTIST stores them.
@@ -231,6 +276,28 @@ renderengine::Texture* ImRendererBase::ConstructWhiteTexture(rw::IResourceAlloca
 }
 
 // ---------------------------------------------------------------------------------------------------
+// CgsGraphics::ImRendererBase::ConstructDefaultTextureState  @ 0x827ED608
+// Build the default texture (sampler) state for the supplied texture: bilinear with max-anisotropy 13,
+// clamp addressing on all axes, the trailing state flags (0,0,0,1,1) and the bound raster.
+// ---------------------------------------------------------------------------------------------------
+const renderengine::TextureState* ImRendererBase::ConstructDefaultTextureState(
+    rw::IResourceAllocator* lpAllocator, renderengine::Texture* lpTexture)
+{
+    renderengine::TextureState::Parameters lParameters;
+    lParameters.SetTexture(lpTexture);
+    lParameters.SetMipFilter(SamplerState::FILTERMODE_NEAREST);
+    lParameters.SetMagFilter(SamplerState::FILTERMODE_LINEAR);
+    lParameters.SetMinFilter(SamplerState::FILTERMODE_LINEAR);
+    lParameters.SetAddressU(SamplerState::ADDRESSINGMODE_CLAMP);
+    lParameters.SetAddressV(SamplerState::ADDRESSINGMODE_CLAMP);
+    lParameters.SetAddressW(SamplerState::ADDRESSINGMODE_CLAMP);
+
+    const rw::Resource lResource = lpAllocator->Allocate(
+        renderengine::TextureState::GetResourceDescriptor(lParameters), 0);
+    return renderengine::TextureState::Initialize(lResource, lParameters);
+}
+
+// ---------------------------------------------------------------------------------------------------
 // CgsGraphics::ImRendererBase::ConstructOnceOnly  @ 0x827F1C20
 // ARTIST's callers own the shared one-time guard. This body deliberately rebuilds all state slots
 // when called and does not read or set mgbStateLibraryConstructed.
@@ -282,70 +349,6 @@ void ImRendererBase::ConstructOnceOnly(rw::IResourceAllocator* lpAllocator)
         lpAllocator, SamplerState::FILTERMODE_NEAREST, SamplerState::FILTERMODE_NEAREST,
         SamplerState::ADDRESSINGMODE_WRAP, SamplerState::ADDRESSINGMODE_WRAP);
 }
-
-// ---------------------------------------------------------------------------------------------------
-// CgsGraphics::ImRendererBase::SetState(const BlendState*)   @ 0x82276D08
-//
-// The mgpActiveRenderer assert (`lwz r11, dword_83010F9C@l(r11)` @0x82276D24 / `cmplw cr6, r11, r3`
-// @0x82276D28; the string "mgpActiveRenderer == this" with CgsImRenderer.h line 0x2C7 == 711 @0x82276D38)
-// followed by an INLINE EXPANSION of shadow::Device::SetState(const BlendState*) @0x82276A68: the gate on
-// byte_83010907 (@0x82276D54 vs @0x82276A84), the compare against dword_83010964 (@0x82276D68 vs
-// @0x82276A98), the same lbWasUnset decode (@0x82276D74..7C vs @0x82276AA4..AC), the same
-// `bl shadow__Device__Xbox2SetStateLowLevelShadowed` (@0x82276D84 vs @0x82276AB0) and write-back
-// (@0x82276D88 vs @0x82276AB4). Its siblings are the same assert over SetState(const DepthStencilState*)
-// @0x82276DA8 (CgsImRenderer.h:732) and SetState(const RasterizerState*) @0x82276E48 (CgsImRenderer.h:776).
-//
-// The gate/compare/apply/cache belong to the shadow device, which holds the one cache: the block used to be
-// duplicated here against ImRendererBase::mgpLastState, the SAME console word (dword_83010964) as the
-// shadow block's m_pBlendState, so a blit's bind was invisible to the frame bracket's compare.
-// ---------------------------------------------------------------------------------------------------
-// CgsGraphics::ImRendererBase::SetTexture  @ 0x82276EE8
-//
-// The mgpActiveRenderer assert (`lwz r11, dword_83010F9C@l(r11)` @0x82276F04 / `cmplw cr6, r11, r3`
-// @0x82276F08; assert string "mgpActiveRenderer == this" with line 0x384 @0x82276F18) followed by a
-// SAMPLER-0 SPECIALISATION of shadow::Device::SetResource @0x82276C70. The console keeps both as
-// separate bodies -- this one does not `bl` the other -- but they are the same operation on the same
-// two words, and for sampler 0 they are behaviourally identical:
-//
-//   compare   0x82276EE8: `lwz r11, (dword_830109E8 - 0x83010950)(r31)`  @0x82276F38
-//             0x82276C70: `lwzx r11, r31, r28` with r28 == base + (0x9E8-0x950), r31 == id*4
-//                                                                        @0x82276CB8/BC
-//   bind      0x82276EE8: D3DDevice_SetTexture(off_83271608, Sampler=0, pTexture, 0x80000000)
-//                         -- `li r4, 0` @0x82276F54, `li r6, 0` + `oris r6, r6, 0x8000` @0x82276F48/50
-//             0x82276C70: D3DDevice_SetTexture(off_83271608, Sampler=id, pTexture,
-//                         (1ull<<63) >> (id+32))  -- `addi r11, r30, 0x20` @0x82276CC8,
-//                         `extldi r10, r10, 64,63` @0x82276CD4, `srd r6, r10, r9` @0x82276CE8.
-//                         For id == 0 that mask is exactly 0x80000000.
-//   cache     0x82276EE8: `stw r30, (dword_830109E8 - ...)` @0x82276F64 and
-//                         `stw r11(=0), (dword_83010968 - ...)` @0x82276F68
-//             0x82276C70: `stwx r27, r31, r28` @0x82276CF8 and `stwx r11(=0), r31, r10` @0x82276CFC
-//   device    both read off_83271608 (@0x82276F58 and @0x82276CE4) -- the same pointer.
-//
-// The only thing SetResource has that this does not is its own bounds assert
-// ("luSamplerId < MaxTextureStates", @0x82276CA0), which cannot fire for the constant 0.
-//
-// WHY DELEGATE RATHER THAN KEEP THE SPECIALISATION: dword_830109E8 and dword_83010968 are
-// StateBlockShadow::m_apTextures[0] and m_apTextureStates[0] (DWARF source shadowingdevice.h:668 /
-// :666; the arrays run 0x9E8..0xA24 and 0x968..0x9A4). shadow::Device already models both arrays.
-// Keeping ImRendererBase::mgpLastTexture / mgbTextureStateDirty gave those two console words a SECOND
-// host home, so an immediate-mode texture bind was invisible to shadow::Device::SetResource's compare
-// and vice versa: the shadow device would skip a rebind the device actually needed, and the
-// immediate-mode path would re-issue one it did not. Same defect shape, same block, two lines below
-// the mgpLastState the previous pass removed. One console word, one host home.
-//
-// This is the same un-inlining move the SetState overloads above make, in the opposite direction: the
-// console open-codes one body per call site; the host keeps one body and one cache.
-// ---- module statics (X360 .data home of this TU) --------------------------------------------------
-ImRendererBase*       ImRendererBase::mgpActiveRenderer        = 0;  // dword_83010F9C
-ImRendererBase::StateLibrary ImRendererBase::mgStateLibrary;
-bool ImRendererBase::mgbStateLibraryConstructed = false;
-// mgpLastState / mgpLastTexture / mgbTextureStateDirty / mgbStateShadowingDisabled were second host
-// homes for dword_83010964 / dword_830109E8 / dword_83010968 / byte_83010907, all of which
-// shadow::Device already owns -- see CgsImRenderer.h for the address evidence. Deleted with their
-// declarations.
-// mgpDevice's native platform definition is in SkidImmediateMode.cpp. It is
-// shared by the existing direct-draw backend; no second definition lives here.
-
-}  // namespace CgsGraphics
+}
 
 #undef CGS_ARTIST_FILE

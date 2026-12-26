@@ -16,7 +16,10 @@
 #include <xboxmath.h>   // XMVectorSinCos, expanded in Update
 #include <cstring>
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnCreditsTextRenderer.cpp"
-namespace BrnGui {
+
+namespace BrnGui
+{
+
 // DecFIGS BrnCreditsTextRenderer.cpp:23..40: namespace-scope, NON-const float32_t / int32_t
 // tunables (ARTIST .data 0x82F2589C..0x82F258E0, each read through its own lis/lfs, e.g.
 // SetRenderEnabled @0x82457BE0/0x82457BE8).
@@ -69,6 +72,10 @@ char* KAC_TESTSTRINGS[57] = {
 // pooled floats 0x8203A474 (0.0015625 = 2 / 1280) and 0x8203A478 (-0.00277778 = -2 / 720) into 0x82FB3270 / 0x82FB3260.
 VecFloat KVF_2RECIP1280(2.0f / 1280.0f);
 VecFloat KVF_NEG2RECIP720(-2.0f / 720.0f);
+}
+
+namespace BrnGui
+{
 
 void CreditsTextRenderer::Construct()
 {
@@ -92,200 +99,6 @@ bool CreditsTextRenderer::Prepare(CgsGui::GuiEventQueueSmall*,
     // 82447198 stores r5 (the heap allocator, not the event queue).
     mpHeapAllocator = lpHeapAllocator;
     return true;
-}
-
-void CreditsTextRenderer::SetLanguageManager(CgsLanguage::LanguageManager* lpLanguageManager)
-{
-    mpLanguageManager = lpLanguageManager;
-}
-
-CgsID CreditsTextRenderer::GetID() const
-{
-    return CgsIDCompress("CREDITS");
-}
-
-void CreditsTextRenderer::SetTextRenderer(CgsGraphics::TextRenderer* lpTextRenderer)
-{
-    mpTextRenderer = lpTextRenderer;
-}
-
-void CreditsTextRenderer::SetRenderEnabled(bool lbRenderEnabled)
-{
-    mbRenderEnabled = lbRenderEnabled;
-
-    if (lbRenderEnabled)
-    {
-        RecalculateParagraphs();
-        mfScroll = KF_SCROLL_START;
-        mfFade   = KF_FADE_IN_START;
-    }
-}
-
-// ARTIST 0x8244EAB0, DWARF cpp:408 (locals :437..:443, lpTitleString :452, lpNormalString :453).
-void CreditsTextRenderer::RecalculateParagraphs()
-{
-    mTitleTextObject.Construct(0, 0);
-    mTitleTextObject.mpFont = mpTitleFont;
-    mTitleTextObject.mbDropShadow = false;
-    mTitleTextObject.mfFontHeight = KF_LARGE_TEXT_SIZE;
-    mTitleTextObject.mv2TopLeft.Set(0.0f, 0.0f);
-    mTitleTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH, KF_TEXTBOX_HEIGHT);
-    mTitleTextObject.meAlignment = 1;   // +0x2C
-    mTitleTextObject.mbMultiLine = true;
-    mTitleTextObject.mbWordWrap = true;
-
-    mNormalTextObject.Construct(0, 0);
-    mNormalTextObject.mpFont = mpNormalFont;
-    mNormalTextObject.mbDropShadow = false;
-    mNormalTextObject.mfFontHeight = KF_SMALL_TEXT_SIZE;
-    mNormalTextObject.mv2TopLeft.Set(0.0f, 0.0f);
-    mNormalTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH, KF_TEXTBOX_HEIGHT);
-    mNormalTextObject.meAlignment = 1;   // +0x2C
-    mNormalTextObject.mbMultiLine = true;
-    mNormalTextObject.mbWordWrap = true;
-
-    if (mpLanguageManager == 0 || mpTextRenderer == 0 ||
-        mpNormalFont == CgsResource::NULLResourceHandle || mpTitleFont == CgsResource::NULLResourceHandle)
-    {
-        miNumStrings = 0;
-        return;
-    }
-
-    char lacTitleName[128];
-    char lacNormalName[128];
-    u32 luNumLines;
-    const CgsResource::CgsUtf8* lpStartLine;
-    s32 liSlotIndex = 0;
-    s32 liStringPairIndex = 0;
-    f32 lfYPos = 0.0f;
-
-    while (true)
-    {
-        switch (meCreditsType)
-        {
-        case E_CREDITS_TYPE_END:
-            CgsCore::SPrintf(lacTitleName, 128, "CREDITS_TITLE_%d", liStringPairIndex);
-            CgsCore::SPrintf(lacNormalName, 128, "CREDITS_DETAIL_%d", liStringPairIndex);
-            break;
-        case E_CREDITS_TYPE_REPLAY:
-            CgsCore::SPrintf(lacTitleName, 128, "REPLAY_CREDITS_TITLE_%d", liStringPairIndex);
-            CgsCore::SPrintf(lacNormalName, 128, "REPLAY_CREDITS_DETAIL_%d", liStringPairIndex);
-            break;
-        default:
-            CGS_FAIL_STREAM_AT("Invalid type of credits to render : " << meCreditsType << "\n", CGS_ARTIST_FILE, 475);
-            CgsCore::SPrintf(lacTitleName, 128, "CREDITS_TITLE_%d", liStringPairIndex);
-            CgsCore::SPrintf(lacNormalName, 128, "CREDITS_DETAIL_%d", liStringPairIndex);
-            break;
-        }
-
-        const CgsResource::CgsUtf8* lpTitleString = mpLanguageManager->FindString(lacTitleName);
-        const CgsResource::CgsUtf8* lpNormalString = mpLanguageManager->FindString(lacNormalName);
-
-        if (lpNormalString == 0)
-        {
-            // The replay credits may skip any of their first three pairs.
-            if (meCreditsType == E_CREDITS_TYPE_REPLAY && liStringPairIndex < 3)
-            {
-                ++liStringPairIndex;
-                continue;
-            }
-            break;
-        }
-
-        if (lpTitleString != 0)
-        {
-            maParagraphs[liSlotIndex].mbTitle = true;
-            maParagraphs[liSlotIndex].mfPosition = lfYPos;
-            maParagraphs[liSlotIndex].mpText = lpTitleString;
-            mTitleTextObject.SetText(lpTitleString);
-            luNumLines = mTitleTextObject.GetNumLinesAndStartLine(0, &lpStartLine) - 1;
-            maParagraphs[liSlotIndex].mfHeight = luNumLines * mTitleTextObject.mfFontHeight;
-            lfYPos += maParagraphs[liSlotIndex].mfHeight + KF_PARAGRAPH_SPACING0;
-            ++liSlotIndex;
-        }
-
-        maParagraphs[liSlotIndex].mbTitle = false;
-        maParagraphs[liSlotIndex].mfPosition = lfYPos;
-        maParagraphs[liSlotIndex].mpText = lpNormalString;
-        mNormalTextObject.SetText(lpNormalString);
-        luNumLines = mNormalTextObject.GetNumLinesAndStartLine(0, &lpStartLine) - 1;
-        maParagraphs[liSlotIndex].mfHeight = luNumLines * mNormalTextObject.mfFontHeight;
-        lfYPos += maParagraphs[liSlotIndex].mfHeight + KF_PARAGRAPH_SPACING1;
-        ++liSlotIndex;
-        ++liStringPairIndex;
-    }
-
-    miNumStrings = liSlotIndex;
-}
-
-// ARTIST 0x8245DE40, DWARF cpp:295 (locals liIndex :309, the function static _lbAdditive :339, 0x82FB3784): the drop shadows of the
-// paragraphs in view, then the text over them.
-void CreditsTextRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
-{
-    RecalculateParagraphs();
-
-    if (mfFade <= 0.0f)
-        return;
-
-    lpImRenderers->mpIm2dRenderBuffer->BeginRendering();
-    lpImRenderers->mpIm2dRenderBuffer->SetTransform(mScreenTransform);
-
-    s32 liIndex;
-    for (liIndex = 0; liIndex < miNumStrings; ++liIndex)
-    {
-        if (maParagraphs[liIndex].mfPosition <= mfScroll + KF_TEXTBOX_HEIGHT && maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight >= mfScroll)
-        {
-            if (maParagraphs[liIndex].mbTitle)
-            {
-                mTitleTextObject.mv2TopLeft.Set(KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition - mfScroll + KF_CREDITS_DROPSHADOW_Y);
-                mTitleTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH + KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll + KF_CREDITS_DROPSHADOW_Y);
-                mTitleTextObject.SetText(maParagraphs[liIndex].mpText);
-                mTitleTextObject.mTextColour = CgsGraphics::RGBA(0, 0, 0, static_cast<u8>(static_cast<s32>(KF_DROPSHADOW_ALPHA * mfFade + 0.5f)));
-                mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mTitleTextObject, 0.0f, -100.0f, KF_TEXTBOX_HEIGHT + 100.0f, KF_TEXTBOX_HEIGHT);
-            }
-            else
-            {
-                mNormalTextObject.mv2TopLeft.Set(KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition - mfScroll + KF_CREDITS_DROPSHADOW_Y);
-                mNormalTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH + KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll + KF_CREDITS_DROPSHADOW_Y);
-                mNormalTextObject.SetText(maParagraphs[liIndex].mpText);
-                mNormalTextObject.mTextColour = CgsGraphics::RGBA(0, 0, 0, static_cast<u8>(static_cast<s32>(KF_DROPSHADOW_ALPHA * mfFade + 0.5f)));
-                mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mNormalTextObject, 0.0f, -100.0f, KF_TEXTBOX_HEIGHT + 100.0f, KF_TEXTBOX_HEIGHT);
-            }
-        }
-    }
-
-    static bool _lbAdditive = false;
-    if (_lbAdditive)
-    {
-        lpImRenderers->mpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive);   // 0x83010F24
-    }
-
-    for (liIndex = 0; liIndex < miNumStrings; ++liIndex)
-    {
-        if (maParagraphs[liIndex].mfPosition <= mfScroll + KF_TEXTBOX_HEIGHT && maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight >= mfScroll)
-        {
-            if (maParagraphs[liIndex].mbTitle)
-            {
-                mTitleTextObject.mv2TopLeft.Set(0.0f, maParagraphs[liIndex].mfPosition - mfScroll);
-                mTitleTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll);
-                mTitleTextObject.SetText(maParagraphs[liIndex].mpText);
-                mTitleTextObject.mTextColour = CgsGraphics::RGBA(static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(KI_CREDITS_BRIGHTNESS),
-                    static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(static_cast<s32>(mfFade * 255.0f + 0.5f)));
-                mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mTitleTextObject, 0.0f, KF_FADE_BORDER, KF_TEXTBOX_HEIGHT - KF_FADE_BORDER, KF_TEXTBOX_HEIGHT);
-            }
-            else
-            {
-                mNormalTextObject.mv2TopLeft.Set(0.0f, maParagraphs[liIndex].mfPosition - mfScroll);
-                mNormalTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll);
-                mNormalTextObject.SetText(maParagraphs[liIndex].mpText);
-                mNormalTextObject.mTextColour = CgsGraphics::RGBA(static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(KI_CREDITS_BRIGHTNESS),
-                    static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(static_cast<s32>(mfFade * 255.0f + 0.5f)));
-                mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mNormalTextObject, 0.0f, KF_FADE_BORDER, KF_TEXTBOX_HEIGHT - KF_FADE_BORDER, KF_TEXTBOX_HEIGHT);
-            }
-        }
-    }
-
-    lpImRenderers->mpIm2dRenderBuffer->EndRendering();
 }
 
 // ARTIST 0x824571B8, DWARF cpp:143 (locals lpLoadNotification :152, lpFont :157, lpcFontName :161, lpTexture :190,
@@ -398,5 +211,199 @@ void CreditsTextRenderer::Update()
     {
         mfFade = 1.0f;
     }
+}
+
+CgsID CreditsTextRenderer::GetID() const
+{
+    return CgsIDCompress("CREDITS");
+}
+
+// ARTIST 0x8245DE40, DWARF cpp:295 (locals liIndex :309, the function static _lbAdditive :339, 0x82FB3784): the drop shadows of the
+// paragraphs in view, then the text over them.
+void CreditsTextRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
+{
+    RecalculateParagraphs();
+
+    if (mfFade <= 0.0f)
+        return;
+
+    lpImRenderers->mpIm2dRenderBuffer->BeginRendering();
+    lpImRenderers->mpIm2dRenderBuffer->SetTransform(mScreenTransform);
+
+    s32 liIndex;
+    for (liIndex = 0; liIndex < miNumStrings; ++liIndex)
+    {
+        if (maParagraphs[liIndex].mfPosition <= mfScroll + KF_TEXTBOX_HEIGHT && maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight >= mfScroll)
+        {
+            if (maParagraphs[liIndex].mbTitle)
+            {
+                mTitleTextObject.mv2TopLeft.Set(KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition - mfScroll + KF_CREDITS_DROPSHADOW_Y);
+                mTitleTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH + KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll + KF_CREDITS_DROPSHADOW_Y);
+                mTitleTextObject.SetText(maParagraphs[liIndex].mpText);
+                mTitleTextObject.mTextColour = CgsGraphics::RGBA(0, 0, 0, static_cast<u8>(static_cast<s32>(KF_DROPSHADOW_ALPHA * mfFade + 0.5f)));
+                mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mTitleTextObject, 0.0f, -100.0f, KF_TEXTBOX_HEIGHT + 100.0f, KF_TEXTBOX_HEIGHT);
+            }
+            else
+            {
+                mNormalTextObject.mv2TopLeft.Set(KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition - mfScroll + KF_CREDITS_DROPSHADOW_Y);
+                mNormalTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH + KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll + KF_CREDITS_DROPSHADOW_Y);
+                mNormalTextObject.SetText(maParagraphs[liIndex].mpText);
+                mNormalTextObject.mTextColour = CgsGraphics::RGBA(0, 0, 0, static_cast<u8>(static_cast<s32>(KF_DROPSHADOW_ALPHA * mfFade + 0.5f)));
+                mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mNormalTextObject, 0.0f, -100.0f, KF_TEXTBOX_HEIGHT + 100.0f, KF_TEXTBOX_HEIGHT);
+            }
+        }
+    }
+
+    static bool _lbAdditive = false;
+    if (_lbAdditive)
+    {
+        lpImRenderers->mpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive);   // 0x83010F24
+    }
+
+    for (liIndex = 0; liIndex < miNumStrings; ++liIndex)
+    {
+        if (maParagraphs[liIndex].mfPosition <= mfScroll + KF_TEXTBOX_HEIGHT && maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight >= mfScroll)
+        {
+            if (maParagraphs[liIndex].mbTitle)
+            {
+                mTitleTextObject.mv2TopLeft.Set(0.0f, maParagraphs[liIndex].mfPosition - mfScroll);
+                mTitleTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll);
+                mTitleTextObject.SetText(maParagraphs[liIndex].mpText);
+                mTitleTextObject.mTextColour = CgsGraphics::RGBA(static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(KI_CREDITS_BRIGHTNESS),
+                    static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(static_cast<s32>(mfFade * 255.0f + 0.5f)));
+                mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mTitleTextObject, 0.0f, KF_FADE_BORDER, KF_TEXTBOX_HEIGHT - KF_FADE_BORDER, KF_TEXTBOX_HEIGHT);
+            }
+            else
+            {
+                mNormalTextObject.mv2TopLeft.Set(0.0f, maParagraphs[liIndex].mfPosition - mfScroll);
+                mNormalTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll);
+                mNormalTextObject.SetText(maParagraphs[liIndex].mpText);
+                mNormalTextObject.mTextColour = CgsGraphics::RGBA(static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(KI_CREDITS_BRIGHTNESS),
+                    static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(static_cast<s32>(mfFade * 255.0f + 0.5f)));
+                mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mNormalTextObject, 0.0f, KF_FADE_BORDER, KF_TEXTBOX_HEIGHT - KF_FADE_BORDER, KF_TEXTBOX_HEIGHT);
+            }
+        }
+    }
+
+    lpImRenderers->mpIm2dRenderBuffer->EndRendering();
+}
+
+void CreditsTextRenderer::SetTextRenderer(CgsGraphics::TextRenderer* lpTextRenderer)
+{
+    mpTextRenderer = lpTextRenderer;
+}
+
+void CreditsTextRenderer::SetLanguageManager(CgsLanguage::LanguageManager* lpLanguageManager)
+{
+    mpLanguageManager = lpLanguageManager;
+}
+
+void CreditsTextRenderer::SetRenderEnabled(bool lbRenderEnabled)
+{
+    mbRenderEnabled = lbRenderEnabled;
+
+    if (lbRenderEnabled)
+    {
+        RecalculateParagraphs();
+        mfScroll = KF_SCROLL_START;
+        mfFade   = KF_FADE_IN_START;
+    }
+}
+
+// ARTIST 0x8244EAB0, DWARF cpp:408 (locals :437..:443, lpTitleString :452, lpNormalString :453).
+void CreditsTextRenderer::RecalculateParagraphs()
+{
+    mTitleTextObject.Construct(0, 0);
+    mTitleTextObject.mpFont = mpTitleFont;
+    mTitleTextObject.mbDropShadow = false;
+    mTitleTextObject.mfFontHeight = KF_LARGE_TEXT_SIZE;
+    mTitleTextObject.mv2TopLeft.Set(0.0f, 0.0f);
+    mTitleTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH, KF_TEXTBOX_HEIGHT);
+    mTitleTextObject.meAlignment = 1;   // +0x2C
+    mTitleTextObject.mbMultiLine = true;
+    mTitleTextObject.mbWordWrap = true;
+
+    mNormalTextObject.Construct(0, 0);
+    mNormalTextObject.mpFont = mpNormalFont;
+    mNormalTextObject.mbDropShadow = false;
+    mNormalTextObject.mfFontHeight = KF_SMALL_TEXT_SIZE;
+    mNormalTextObject.mv2TopLeft.Set(0.0f, 0.0f);
+    mNormalTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH, KF_TEXTBOX_HEIGHT);
+    mNormalTextObject.meAlignment = 1;   // +0x2C
+    mNormalTextObject.mbMultiLine = true;
+    mNormalTextObject.mbWordWrap = true;
+
+    if (mpLanguageManager == 0 || mpTextRenderer == 0 ||
+        mpNormalFont == CgsResource::NULLResourceHandle || mpTitleFont == CgsResource::NULLResourceHandle)
+    {
+        miNumStrings = 0;
+        return;
+    }
+
+    char lacTitleName[128];
+    char lacNormalName[128];
+    u32 luNumLines;
+    const CgsResource::CgsUtf8* lpStartLine;
+    s32 liSlotIndex = 0;
+    s32 liStringPairIndex = 0;
+    f32 lfYPos = 0.0f;
+
+    while (true)
+    {
+        switch (meCreditsType)
+        {
+        case E_CREDITS_TYPE_END:
+            CgsCore::SPrintf(lacTitleName, 128, "CREDITS_TITLE_%d", liStringPairIndex);
+            CgsCore::SPrintf(lacNormalName, 128, "CREDITS_DETAIL_%d", liStringPairIndex);
+            break;
+        case E_CREDITS_TYPE_REPLAY:
+            CgsCore::SPrintf(lacTitleName, 128, "REPLAY_CREDITS_TITLE_%d", liStringPairIndex);
+            CgsCore::SPrintf(lacNormalName, 128, "REPLAY_CREDITS_DETAIL_%d", liStringPairIndex);
+            break;
+        default:
+            CGS_FAIL_STREAM_AT("Invalid type of credits to render : " << meCreditsType << "\n", CGS_ARTIST_FILE, 475);
+            CgsCore::SPrintf(lacTitleName, 128, "CREDITS_TITLE_%d", liStringPairIndex);
+            CgsCore::SPrintf(lacNormalName, 128, "CREDITS_DETAIL_%d", liStringPairIndex);
+            break;
+        }
+
+        const CgsResource::CgsUtf8* lpTitleString = mpLanguageManager->FindString(lacTitleName);
+        const CgsResource::CgsUtf8* lpNormalString = mpLanguageManager->FindString(lacNormalName);
+
+        if (lpNormalString == 0)
+        {
+            // The replay credits may skip any of their first three pairs.
+            if (meCreditsType == E_CREDITS_TYPE_REPLAY && liStringPairIndex < 3)
+            {
+                ++liStringPairIndex;
+                continue;
+            }
+            break;
+        }
+
+        if (lpTitleString != 0)
+        {
+            maParagraphs[liSlotIndex].mbTitle = true;
+            maParagraphs[liSlotIndex].mfPosition = lfYPos;
+            maParagraphs[liSlotIndex].mpText = lpTitleString;
+            mTitleTextObject.SetText(lpTitleString);
+            luNumLines = mTitleTextObject.GetNumLinesAndStartLine(0, &lpStartLine) - 1;
+            maParagraphs[liSlotIndex].mfHeight = luNumLines * mTitleTextObject.mfFontHeight;
+            lfYPos += maParagraphs[liSlotIndex].mfHeight + KF_PARAGRAPH_SPACING0;
+            ++liSlotIndex;
+        }
+
+        maParagraphs[liSlotIndex].mbTitle = false;
+        maParagraphs[liSlotIndex].mfPosition = lfYPos;
+        maParagraphs[liSlotIndex].mpText = lpNormalString;
+        mNormalTextObject.SetText(lpNormalString);
+        luNumLines = mNormalTextObject.GetNumLinesAndStartLine(0, &lpStartLine) - 1;
+        maParagraphs[liSlotIndex].mfHeight = luNumLines * mNormalTextObject.mfFontHeight;
+        lfYPos += maParagraphs[liSlotIndex].mfHeight + KF_PARAGRAPH_SPACING1;
+        ++liSlotIndex;
+        ++liStringPairIndex;
+    }
+
+    miNumStrings = liSlotIndex;
 }
 }

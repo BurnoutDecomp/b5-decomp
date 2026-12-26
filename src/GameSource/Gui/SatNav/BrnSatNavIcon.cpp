@@ -16,8 +16,10 @@
 
 #include <cfloat>    // [H3c] FLT_MAX poison (Construct @0x82448340 stores 3.4028235e38)
 #define CGS_ARTIST_BRNSATNAVICON_FILE "..\\..\\..\\GameSource\\Gui/SatNav/BrnSatNavIcon.cpp"
+
 namespace BrnGui
 {
+
 
 // @ 0x82F25A00 -- the per-IconState Flapt animation-label table SatNavMapIcon::SetState
 // indexes (53 entries, E_ICONSTATE_COUNT). Strings read off the X360 image (H3b
@@ -79,23 +81,10 @@ const char* const gaSatNavStateLabels[MapIconBrnBase::E_ICONSTATE_COUNT] =
     "invisible",                        // 51 E_ICONSTATE_CRASHNAV_CUSTOMRENDERED_START_POINT
     "invisible",                        // 52 E_ICONSTATE_CRASHNAV_CUSTOMRENDERED_FINISH_POINT
 };
-
-// @ 0x82448310
-void CrashNavMapIcon::SetIconText(const char* lpcText, bool lbAlreadyLocalised)
-{
-    // Nested tests: three tail calls on the field (ARTIST forms &mIconText once, @0x82448314).
-    if (lpcText != 0)
-    {
-        if (lbAlreadyLocalised)
-            mIconText.SetLocalisedText(lpcText, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
-        else
-            mIconText.SetText(lpcText);
-    }
-    else
-    {
-        mIconText.SetText("");
-    }
 }
+
+namespace BrnGui
+{
 
 // @ 0x824481A8 [F3 2026-08-29 LANDED] -- the crash-nav icon's constructor. Every offset in the X360 body is
 // element-relative, so `this` is the CrashNavMapIcon itself (the GuiComponent base at +0): CrashNavMapIcon::Construct
@@ -134,46 +123,6 @@ void CrashNavMapIcon::Construct(const char* lpcName,
     mbIsDirty           = true;                                    // stb 1, 0x1EC
     mbDirtyIconState    = true;                                    // stb 1, 0x1ED
     mfAlpha             = -1.0f;                                   // stfs flt_820037C8, 0xB4
-}
-
-// ======================= H3c: the sat-nav icon-pool bind surface =======================
-
-// @ 0x82448340 -- the pool-bind constructor (this = the icon; the X360 constructs the
-// HOSTING FlaptIconComponent at `this - 32`, then poisons the icon's cached transform
-// state so the first real Set* always pushes through to the clip).
-void SatNavMapIcon::Construct(const char* lpcName, CgsGui::StateInterface* lpStateInterface,
-                              const char* lpcParentName)
-{
-    CGS_ASSERT_STREAM_AT(lpcName != 0,
-    "Invalid name passed to SatNavMapIcon::Construct()", CGS_ARTIST_BRNSATNAVICON_FILE, 291);            // :291 (non-gating)
-    CGS_ASSERT_STREAM_AT(lpStateInterface != 0,
-    "Invalid StateInterface passed to SatNavMapIcon::Construct()", CGS_ARTIST_BRNSATNAVICON_FILE, 292);  // :292 (non-gating)
-
-    FlaptIconComponent::Construct(lpcName, lpStateInterface, lpcParentName);
-
-    mIconText.SetInvalid();                       // X360 stw 0 @+0x30/+0x34/+0x38
-    mfRotationInRadians = FLT_MAX;          // X360 stfs FLT_MAX @+0x20 (flt_8204F664)
-    mfAlpha             = -1.0f;                  // X360 stfs -1.0 @+0x24 (flt_820037C8)
-    meState             = E_ICONSTATE_COUNT;      // X360 stw 53 @+0x28
-}
-
-// @ 0x82448488 -- the pool-bind Prepare (this = the ELEMENT; IDA labels it
-// "SatNavMapIcon::Prepare" but the X360 call site passes icon-32). Bind the named clip,
-// then reset the embedded icon through its own virtuals: the direct state=COUNT store
-// forces SetState(INVISIBLE) to fire the "Invisible" label jump; SetRotation(0) and
-// SetPosition(zero) push the reset transform to the freshly-bound clip.
-void SatNavMapIcon::Prepare(const char* lacName, const BrnFlapt::FileRef& lFile)
-{
-    FlaptIconComponent::Prepare(lacName, lFile, 0);
-
-    // X360 order: stw 53 -> icon state, then the four virtual resets.
-    MapIconBrnBase::SetState(MapIconBrnBase::E_ICONSTATE_COUNT);   // the raw store (no label jump)
-    SetRotation(0.0f);
-    SetAlpha(0.0f);
-    SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);
-    Vector2 lv2Zero;
-    lv2Zero.SetZero();
-    SetPosition(lv2Zero);
 }
 
 // ================== [F3 2026-08-29] the crash-nav icon COMMIT ==================
@@ -252,4 +201,60 @@ void CrashNavMapIcon::Update()
     }
 }
 
-} // namespace BrnGui
+// @ 0x82448310
+void CrashNavMapIcon::SetIconText(const char* lpcText, bool lbAlreadyLocalised)
+{
+    // Nested tests: three tail calls on the field (ARTIST forms &mIconText once, @0x82448314).
+    if (lpcText != 0)
+    {
+        if (lbAlreadyLocalised)
+            mIconText.SetLocalisedText(lpcText, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+        else
+            mIconText.SetText(lpcText);
+    }
+    else
+    {
+        mIconText.SetText("");
+    }
+}
+
+// ======================= H3c: the sat-nav icon-pool bind surface =======================
+
+// @ 0x82448340 -- the pool-bind constructor (this = the icon; the X360 constructs the
+// HOSTING FlaptIconComponent at `this - 32`, then poisons the icon's cached transform
+// state so the first real Set* always pushes through to the clip).
+void SatNavMapIcon::Construct(const char* lpcName, CgsGui::StateInterface* lpStateInterface,
+                              const char* lpcParentName)
+{
+    CGS_ASSERT_STREAM_AT(lpcName != 0,
+    "Invalid name passed to SatNavMapIcon::Construct()", CGS_ARTIST_BRNSATNAVICON_FILE, 291);            // :291 (non-gating)
+    CGS_ASSERT_STREAM_AT(lpStateInterface != 0,
+    "Invalid StateInterface passed to SatNavMapIcon::Construct()", CGS_ARTIST_BRNSATNAVICON_FILE, 292);  // :292 (non-gating)
+
+    FlaptIconComponent::Construct(lpcName, lpStateInterface, lpcParentName);
+
+    mIconText.SetInvalid();                       // X360 stw 0 @+0x30/+0x34/+0x38
+    mfRotationInRadians = FLT_MAX;          // X360 stfs FLT_MAX @+0x20 (flt_8204F664)
+    mfAlpha             = -1.0f;                  // X360 stfs -1.0 @+0x24 (flt_820037C8)
+    meState             = E_ICONSTATE_COUNT;      // X360 stw 53 @+0x28
+}
+
+// @ 0x82448488 -- the pool-bind Prepare (this = the ELEMENT; IDA labels it
+// "SatNavMapIcon::Prepare" but the X360 call site passes icon-32). Bind the named clip,
+// then reset the embedded icon through its own virtuals: the direct state=COUNT store
+// forces SetState(INVISIBLE) to fire the "Invisible" label jump; SetRotation(0) and
+// SetPosition(zero) push the reset transform to the freshly-bound clip.
+void SatNavMapIcon::Prepare(const char* lacName, const BrnFlapt::FileRef& lFile)
+{
+    FlaptIconComponent::Prepare(lacName, lFile, 0);
+
+    // X360 order: stw 53 -> icon state, then the four virtual resets.
+    MapIconBrnBase::SetState(MapIconBrnBase::E_ICONSTATE_COUNT);   // the raw store (no label jump)
+    SetRotation(0.0f);
+    SetAlpha(0.0f);
+    SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);
+    Vector2 lv2Zero;
+    lv2Zero.SetZero();
+    SetPosition(lv2Zero);
+}
+}

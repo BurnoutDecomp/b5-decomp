@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"   // CgsResource::ID (returned by value)
+#include "GameShared/GameClasses/System/Resource/CgsSmallResource.h"   // SmallResource::GetMemoryResource
 
 namespace CgsResource
 {
@@ -151,40 +152,40 @@ namespace CgsResource
         // "Can not instance resource pointer ...").
         ResourceType* operator->()
         {
-            CGS_ASSERT_STREAM_AT(*reinterpret_cast<void* const*>(mpResourceMemory),
+            CGS_ASSERT_STREAM_AT(GetResource()->GetMemoryResource() != 0,
                 "Can not instance resource pointer - it has no main memory resource\n",
                 CGS_RESOURCE_HANDLE_ASSERT_FILE, 403);
-            return *reinterpret_cast<ResourceType* const*>(mpResourceMemory);
+            return static_cast<ResourceType*>(GetResource()->GetMemoryResource());
         }
 
         // CgsResourceHandle.h:417 — const operator-> (baked assert line 419,
         // "Can not instance resource pointer ...").
         const ResourceType* operator->() const
         {
-            CGS_ASSERT_STREAM_AT(*reinterpret_cast<void* const*>(mpResourceMemory),
+            CGS_ASSERT_STREAM_AT(GetResource()->GetMemoryResource() != 0,
                 "Can not instance resource pointer - it has no main memory resource\n",
                 CGS_RESOURCE_HANDLE_ASSERT_FILE, 419);
-            return *reinterpret_cast<ResourceType* const*>(mpResourceMemory);
+            return static_cast<ResourceType*>(GetResource()->GetMemoryResource());
         }
 
         // CgsResourceHandle.h:488 — non-const conversion to ResourceType* (baked
         // assert line 490, "Can not get resource pointer ...").
         operator ResourceType*()
         {
-            CGS_ASSERT_STREAM_AT(*reinterpret_cast<void* const*>(mpResourceMemory),
+            CGS_ASSERT_STREAM_AT(GetResource()->GetMemoryResource() != 0,
                 "Can not get resource pointer - it has no main memory resource\n",
                 CGS_RESOURCE_HANDLE_ASSERT_FILE, 490);
-            return *reinterpret_cast<ResourceType* const*>(mpResourceMemory);
+            return static_cast<ResourceType*>(GetResource()->GetMemoryResource());
         }
 
         // CgsResourceHandle.h:503 — const conversion to const ResourceType* (baked
         // assert line 505, "Can not get resource pointer ...").
         operator const ResourceType*() const
         {
-            CGS_ASSERT_STREAM_AT(*reinterpret_cast<void* const*>(mpResourceMemory),
+            CGS_ASSERT_STREAM_AT(GetResource()->GetMemoryResource() != 0,
                 "Can not get resource pointer - it has no main memory resource\n",
                 CGS_RESOURCE_HANDLE_ASSERT_FILE, 505);
-            return *reinterpret_cast<ResourceType* const*>(mpResourceMemory);
+            return static_cast<ResourceType*>(GetResource()->GetMemoryResource());
         }
 
         // Convenience accessors (the debug-font path uses these; grown here per the

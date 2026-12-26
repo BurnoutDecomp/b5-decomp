@@ -43,6 +43,7 @@
 
 namespace BrnGui
 {
+
 namespace
 {
 // ---------------------------------------------------------------------------
@@ -118,7 +119,10 @@ f32 SatNavRenderer::KAF_MINI_ICON_HALFWIDTH_SCREENSPACE[2] = { 0.0125f, 0.0125f 
 f32 SatNavRenderer::KAF_MINI_ICON_HALFHEIGHT_SCREENSPACE[2] = { 0.022222223f, 0.022222223f };   // 0x82F25BDC
 f32 SatNavRenderer::KAF_MINI_ICON_HALFWIDTH_WORLDSIZE[2] = { KAF_MINI_ICON_HALFWIDTH_SCREENSPACE[0] * 3000.0f, KAF_MINI_ICON_HALFWIDTH_SCREENSPACE[1] * 3000.0f };   // 0x82058954
 f32 SatNavRenderer::KAF_MINI_ICON_HALFHEIGHT_WORLDSIZE[2] = { KAF_MINI_ICON_HALFHEIGHT_SCREENSPACE[0] * 2500.0f, KAF_MINI_ICON_HALFHEIGHT_SCREENSPACE[1] * 2500.0f };   // 0x820550BC
+}
 
+namespace BrnGui
+{
 
 // ===========================================================================
 // SatNavRenderer
@@ -184,23 +188,6 @@ void SatNavRenderer::Construct()
     miSatNavRendererPM = -1;                      // +0x187C (pre-seeded before AddMonitor)
     miSatNavRendererPM = CgsDev::PerfMonCpu::AddMonitor("SatNavRenderer", CgsDev::E_PMP_3, false, 2.0f, false);
     CGS_ASSERT_AT(miSatNavRendererPM >= 0, "miSatNavRendererPM >= 0", CGS_ARTIST_FILE, 226);   // ARTIST 0x8245F7F0
-}
-
-// 0x82445850
-void SatNavRenderer::Destruct()
-{
-    // The X360 forwards to the base destructor, then resets the display type to the "no
-    // display" sentinel.
-    CustomRenderComponentInterface::Destruct();
-    meIconDisplayType = GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT; // +0x158 = 5
-}
-
-// 0x82445888 -- the component's CgsID (64-bit content hash). Constant-folded in the asm to
-// 0xB6744D9D6FE80000. ⭐ H3b: was a `u32 GetComponentID()` shadow (not the base's GetID
-// slot, and truncated); the real override returns the full CgsID.
-CgsID SatNavRenderer::GetID() const
-{
-    return 0xB6744D9D6FE80000ull;
 }
 
 // 0x8245F828
@@ -281,6 +268,15 @@ bool SatNavRenderer::Release()
     }
 }
 
+// 0x82445850
+void SatNavRenderer::Destruct()
+{
+    // The X360 forwards to the base destructor, then resets the display type to the "no
+    // display" sentinel.
+    CustomRenderComponentInterface::Destruct();
+    meIconDisplayType = GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT; // +0x158 = 5
+}
+
 // 0x82449940 (⭐ H3b: base-signature override -- the old `const void*` shadowed it)
 void SatNavRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType)
 {
@@ -333,131 +329,148 @@ void SatNavRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType)
     }
 }
 
-// 0x82451400
-u32 SatNavRenderer::GetNumIcons() const
+// 0x82465EC0 -- the per-frame sat-nav draw: install the zoomed view, build the map quad
+// (unit square, per-corner map-texture UVs), push the circular mask, draw the quad and
+// the icons. Decoded end-to-end from the X360 asm (scratch h3b_dump.txt); the VMX inline
+// matrix work is reconstructed through the named MapTransform helpers (same math -- see
+// each step's note).
+void SatNavRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
 {
-    switch (meIconDisplayType)
-    {
-    case GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS:      // 0
-        return mpGuiCache->GetNumProfileEvents();
+    CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = lpImRenderers->mpIm2dRenderBuffer;   // cpp:489
 
-    case GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_ONLINE_EVENT_STARTS: // 1
-        return static_cast<u32>(mpGuiCache->GetNumPresetEvents());
-
-    case GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_ONLINE_CHECKPOINTS:  // 2
+    if (mRenderSatNavEvent.mpMapTexture == 0 || mRenderSatNavEvent.mpMaskTexture == 0)
     {
-        WorldDataController* const lpWdc = mpGuiCache->GetWorldDataController();
-        const s32 liCount = lpWdc->GetTotalNumberOfOnlineLandmarks();
-        if (liCount >= 175)
-            return 175;
-        return static_cast<u32>(liCount);
+        lpIm2dRenderBuffer->BeginRendering();
+        static const renderengine::RGBA32 KC_BACKGROUNDCOLOUR(0.0f, 0.0f, 0.0f, 0.0f);   // cpp:497; ARTIST guard 0x82FB3AD0, value 0x82FB3AC0
+        renderengine::ClearColorParameters lClearColor;                                  // cpp:498
+        lClearColor.SetColor(KC_BACKGROUNDCOLOUR);
+        lpIm2dRenderBuffer->SetClear(lClearColor);
+        lpIm2dRenderBuffer->EndRendering();
+        return;
     }
 
-    default:
-        CGS_FAIL_AT("Invalid icon display type in GetNumIcons", CGS_ARTIST_FILE, 858);
-        return 0;
+    if (miSatNavRendererPM >= 0)
+    {
+        CgsDev::PerfMonCpu::StartMonitor(miSatNavRendererPM);
+    }
+
+    Vector3 lv3CarPosition   = mRenderSatNavEvent.mv3CarPosition;     // cpp:511
+    f32     lfMapOrientation = mRenderSatNavEvent.mfCarOrientation;   // cpp:512
+    f32     lfCarSpeedMph    = mRenderSatNavEvent.mfCarSpeedMph;      // cpp:513
+
+    mfZoomLevel = (rw::math::fpu::Clamp<f32>(lfCarSpeedMph * 0.0083333338f, 0.0f, 1.0f) + 1.0f) * 700.0f;   // 0x82056EDC, 0x8205820C
+
+    Vector3 lv3WorldPos[4];   // cpp:518
+    SatNavComponent::GetZoomedCarWorldRect(lv3WorldPos, lv3CarPosition, lfCarSpeedMph, lfMapOrientation, mRenderSatNavEvent.mbRotateMap,
+                                           mRenderSatNavEvent.mbUseTrajectory, mRenderSatNavEvent.miZoomLevel);
+    MapTransform::SetZoomedWorldRect(MapTransform::Flatten(lv3WorldPos[0]), MapTransform::Flatten(lv3WorldPos[2]), MapTransform::Flatten(lv3WorldPos[1]));
+    MapTransform::SetZoomedViewportRect(MapTransform::GetSatNavViewRect());
+
+    // The map texture's coordinates at the corners of the view: from the view's unit square to the world, to the texture's.
+    Matrix33 lm33CarSpace;           // cpp:530
+    Matrix33 lm33WorldToView;        // cpp:531
+    Matrix33 lm33NormalisedToView;   // cpp:532
+    Vector2  lv2TexturePos[4];       // cpp:533
+    lm33CarSpace = MapTransform::MakeCoordSpaceFromPoints(MapTransform::Flatten(lv3WorldPos[0]), MapTransform::Flatten(lv3WorldPos[2]), MapTransform::Flatten(lv3WorldPos[1]));
+    lm33WorldToView = rw::math::vpu::Inverse(lm33CarSpace);
+    lm33NormalisedToView = MapTransform::GetWorldSpace() * lm33WorldToView;
+    lv2TexturePos[0] = MapTransform::Transform(rw::math::vpu::GetVector2_Zero(), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
+    lv2TexturePos[1] = MapTransform::Transform(rw::math::vpu::GetVector2_YAxis(), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
+    lv2TexturePos[2] = MapTransform::Transform(rw::math::vpu::GetVector2_XAxis(), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
+    lv2TexturePos[3] = MapTransform::Transform(Vector2(rw::math::vpu::GetVecFloat_One().mV), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
+
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];   // cpp:540
+    for (int i = 0; i < 4; i++)   // cpp:543
+    {
+        lVertexList[i].mv2Tex0UV.Set(lv2TexturePos[i].X(), lv2TexturePos[i].Y());
+    }
+    lVertexList[0].mv2Pos.Set(0.0f, 0.0f);
+    lVertexList[1].mv2Pos.Set(0.0f, 1.0f);
+    lVertexList[2].mv2Pos.Set(1.0f, 0.0f);
+    lVertexList[3].mv2Pos.Set(1.0f, 1.0f);
+    lVertexList[3].mv4Colour =   // cpp:556
+    lVertexList[2].mv4Colour =
+    lVertexList[1].mv4Colour =
+    lVertexList[0].mv4Colour = mMapQuadColour;
+
+    lpIm2dRenderBuffer->BeginRendering();
+    lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+    lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+    lpIm2dRenderBuffer->SetTransform(mTransform);
+
+    if (mpMapTextureState == 0)
+    {
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(static_cast<renderengine::Texture2D*>(mRenderSatNavEvent.mpMapTexture));
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mMapTextureStateResource = mpHeapAllocator->Allocate(renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpMapTextureState = renderengine::TextureState::Initialize(mMapTextureStateResource, lTextureStateParams);
+    }
+    lpIm2dRenderBuffer->SetState(mpMapTextureState);
+
+    if (mpMapBlendState == 0)
+    {
+        renderengine::BlendState::Parameters lBlendStateParams;   // cpp:587
+        lBlendStateParams.SetBlendEnable(true);
+        lBlendStateParams.SetSource(static_cast<renderengine::RenderTargetState::TargetID>(0), D3DBLEND_ZERO);
+        lBlendStateParams.SetDestination(static_cast<renderengine::RenderTargetState::TargetID>(0), D3DBLEND_SRCALPHA);
+        lBlendStateParams.SetOperation(static_cast<renderengine::RenderTargetState::TargetID>(0), D3DBLENDOP_ADD);
+        lBlendStateParams.muState4 = 7;   // red, green and blue only
+        mMapBlendStateResource = mpHeapAllocator->Allocate(renderengine::BlendState::GetResourceDescriptor(lBlendStateParams), 0);
+        mpMapBlendState = renderengine::BlendState::Initialize(mMapBlendStateResource, lBlendStateParams);
+    }
+
+    if (mpMaskTextureState == 0)
+    {
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(static_cast<renderengine::Texture2D*>(mRenderSatNavEvent.mpMaskTexture));
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mMaskTextureStateResource = mpHeapAllocator->Allocate(renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpMaskTextureState = renderengine::TextureState::Initialize(mMaskTextureStateResource, lTextureStateParams);
+    }
+
+    BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMaskTextureState, MapTransform::GetSatNavViewRect(),
+                        Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_One()));
+    lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
+    RenderIconsForSatNav(lpIm2dRenderBuffer);
+    lpIm2dRenderBuffer->PopMask();
+    lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+    lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+    lpIm2dRenderBuffer->EndRendering();
+
+    if (miSatNavRendererPM >= 0)
+    {
+        CgsDev::PerfMonCpu::StopMonitor(miSatNavRendererPM);
     }
 }
 
-// 0x82449AA8 -- fill *lpInfo with the cached icon record for icon `luIndex`, sourced from the
-// profile / preset / online-landmark list per the current display type.
-void SatNavRenderer::GetIconInformation(u32 luIconIndex, IconRendererSatNavIconInfo* lpSatNavIconInfo) const
+// 0x8245F4D8 -- rebuild the screen-space mTransform from the on-screen viewport
+// rectangle, in place. ⭐ H3b: the viewport rect is RECOVERED now (the live
+// MapTransform::GetSatNavViewRect() static @0x82FB36A0, HD default {0.778125,
+// 0.66527778, 0.93125, 0.86666667}) -- the old "unrecovered input, normalised-device
+// default" FLAG body is retired.
+//
+// ARTIST8245F4D8 maps the viewport into clip space, then applies aspect correction.
+void SatNavRenderer::UpdateRendererTransform()
 {
-    // DWARF BrnSatNavRenderer.cpp:884..:886 (offline), :923 / :924 (preset), :941 (landmark); the
-    // statement order is the PS3 line table's (:889..:917, :926..:935, :941..:952).
-    switch (meIconDisplayType)
-    {
-    case GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS:      // 0 (profile)
-    {
-        const BrnProgression::ProfileEvent* lpProfileEvent = mpGuiCache->GetProfileEvent(luIconIndex);
-        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
-            mpGuiCache->GetEventStartInfoFromEventID(lpProfileEvent->GetID());
-        const BrnProgression::RaceEventData* lpRaceEventData =
-            mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(lpProfileEvent->GetID());
-
-        lpSatNavIconInfo->miEventId = lpProfileEvent->GetID();
-        lpSatNavIconInfo->muEventTypeIndex = K_ICON_MINI_ICON_MAP[lpRaceEventData->GetMode()];
-
-        // Completed when the player has a rank or non-rank win, or a special-event win on a
-        // Burning Route row (ARTIST 0x82449C0C..0x82449C44 branches to the two stores).
-        if ((lpProfileEvent->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0 ||
-            (lpProfileEvent->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_NON_RANK_WIN) != 0 ||
-            ((lpProfileEvent->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE) != 0 &&
-             lpSatNavIconInfo->muEventTypeIndex == E_SATNAVICON_EVENTTYPE_MINI_INDEX_BURNINGROUTE))
-            lpSatNavIconInfo->meSatNavIconType = E_SATNAVICON_EVENT_COMPLETED;
-        else
-            lpSatNavIconInfo->meSatNavIconType = E_SATNAVICON_EVENT_NOTATTEMPTED;
-
-        // ARTIST 0x82449C48..0x82449C68 compares the event's whole CgsID at +0x10 against
-        // cache+0x4AF8: the current car's Burning Route takes row 0.
-        if (lpSatNavIconInfo->muEventTypeIndex == E_SATNAVICON_EVENTTYPE_MINI_INDEX_BURNINGROUTE)
-        {
-            if (lpRaceEventData->GetSpecialEventCarId() == mpGuiCache->GetLocalPlayerOriginalCarId())
-                lpSatNavIconInfo->muEventTypeIndex = E_SATNAVICON_EVENTTYPE_MINI_INDEX_CURRENT_BURNINGROUTE;
-        }
-
-        lpSatNavIconInfo->mv3Position = lpEventStart->GetPosition();
-        break;
-    }
-
-    case GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_ONLINE_EVENT_STARTS: // 1 (preset)
-    {
-        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
-            mpGuiCache->GetEventStartInfoFromLightTriggerID(
-                mpGuiCache->GetPresetEvent(static_cast<s32>(luIconIndex))->GetTrafficLightTriggerId());   // presetEvent[+0x20]
-        const BrnProgression::RaceEventData* lpRaceEventData =
-            mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(lpEventStart->GetEventID());   // display[+0x18]
-
-        lpSatNavIconInfo->miEventId = mpGuiCache->GetPresetEvent(static_cast<s32>(luIconIndex))->GetEventID();   // presetEvent[+0x28]
-        lpSatNavIconInfo->meSatNavIconType = E_SATNAVICON_EVENT_NOTATTEMPTED;
-        lpSatNavIconInfo->muEventTypeIndex = lpRaceEventData->GetOnlineMode() + KU_ICON_EVENT_TYPE_ONLINE_OFFSET;   // ARTIST 0x82449B94
-        lpSatNavIconInfo->mv3Position = lpEventStart->GetPosition();
-        break;
-    }
-
-    case GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_ONLINE_CHECKPOINTS:  // 2 (online landmark)
-    {
-        GuiEventUpdateSatNav::SatNavIconInfo lSatNavIconInfo;
-        mpGuiCache->GetOnlineLandmarkInfoAtPositionInList(static_cast<s32>(luIconIndex), &lSatNavIconInfo);
-
-        lpSatNavIconInfo->miEventId = lSatNavIconInfo.GetLandmarkIndexHalf();   // sign-extended @0x20
-        lpSatNavIconInfo->meSatNavIconType = E_SATNAVICON_EVENT_NOTATTEMPTED;
-        lpSatNavIconInfo->muEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;
-        lpSatNavIconInfo->mv3Position.SetVector(lSatNavIconInfo.GetPositionLane().GetVector());
-        break;
-    }
-
-    default:
-        CGS_FAIL_AT("Invalid icon display type in GetIconInformation", CGS_ARTIST_FILE, 958);
-        break;
-    }
-}
-
-// DWARF BrnSatNavRenderer.cpp:983. ARTIST holds no out-of-line copy: InitEventTypeUvs 0x82450E88 expands it at
-// 0x824511B0 and 0x824512E0 (the class declares it a private member).
-void SatNavRenderer::CalculateUVsForIndex(s32 liFrame,
-                                          CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopLeft, CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomLeft,
-                                          CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopRight, CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomRight,
-                                          f32 lfTextureWidth, f32 lfTextureHeight,
-                                          f32 lfIconWidth, f32 lfIconHeight)
-{
-    // DWARF BrnSatNavRenderer.cpp:985..:992 are the seven locals, the four Vector2Template::Set calls the call list.
-    // The XDK turns the repeated divisions by one texture size into one reciprocal and multiplies (ARTIST
-    // 0x824511CC / 0x824511DC: fdivs 1.0f / width, 1.0f / height), and the atlas width over the icon width is the
-    // per-line count (0x824511C0).
-    s32 liNumIconsPerLine = static_cast<s32>(lfTextureWidth / lfIconWidth);
-    s32 liRow = liFrame / liNumIconsPerLine;
-    s32 liColumn = liFrame % liNumIconsPerLine;
-
-    f32 lfLeft = (liColumn * lfIconWidth) / lfTextureWidth;
-    f32 lfRight = lfLeft + lfIconWidth / lfTextureWidth;
-    f32 lfTop = (liRow * lfIconHeight) / lfTextureHeight;
-    f32 lfBottom = lfTop + lfIconHeight / lfTextureHeight;
-
-    lv2TopLeft.Set(lfLeft, lfTop);
-    lv2BottomLeft.Set(lfLeft, lfBottom);
-    lv2TopRight.Set(lfRight, lfTop);
-    lv2BottomRight.Set(lfRight, lfBottom);
+    Vector4 lv4SatNavRect = MapTransform::GetSatNavViewRect();
+    // The right and up vectors scale the rect's width and height in float: DWARF's call list names two
+    // `VecFloat::operator float` conversions, and ARTIST reads each difference back from the stack with `lfs` and
+    // multiplies with `fmuls` (0x8245F5FC..0x8245F604, 0x8245F610..0x8245F61C), not with a vector multiply.
+    mTransform.Construct(
+        rw::math::vpu::Vector2(lv4SatNavRect.GetX() * 2.0f - 1.0f, lv4SatNavRect.GetY() * -2.0f + 1.0f),
+        rw::math::vpu::Vector2(2.0f * static_cast<float>(lv4SatNavRect.GetZ() - lv4SatNavRect.GetX()), 0.0f),
+        rw::math::vpu::Vector2(0.0f, -2.0f * static_cast<float>(lv4SatNavRect.GetW() - lv4SatNavRect.GetY())),
+        0.0f,
+        Vector4(0.0f, 0.0f, 0.0f, 0.0f),
+        Vector4(1.0f, 1.0f, 1.0f, 1.0f));
+    mTransform.TransformByAspectRatio();
 }
 
 // 0x8245A1D8
@@ -608,75 +621,139 @@ void SatNavRenderer::InitEventTypeUvs()
     }
 }
 
-// 0x824514B0 -- (re)build the cached on-map icon set from the current event list, but only when a
-// refresh was requested or the cache emptied between frames.
-void SatNavRenderer::InitSatNavIcons()
+// 0x82445888 -- the component's CgsID (64-bit content hash). Constant-folded in the asm to
+// 0xB6744D9D6FE80000. ⭐ H3b: was a `u32 GetComponentID()` shadow (not the base's GetID
+// slot, and truncated); the real override returns the full CgsID.
+CgsID SatNavRenderer::GetID() const
 {
-    const u32 luNumberOfIcons = GetNumIcons();
+    return 0xB6744D9D6FE80000ull;
+}
 
-    if (mbRefreshSatNavIcons ||
-        (luNumberOfIcons != 0 && muNumberOfSatNavIcons == 0))
+// 0x82451400
+u32 SatNavRenderer::GetNumIcons() const
+{
+    switch (meIconDisplayType)
     {
-        mbRefreshSatNavIcons  = false;
-        muNumberOfSatNavIcons = 0;
+    case GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS:      // 0
+        return mpGuiCache->GetNumProfileEvents();
 
-        CGS_ASSERT_AT(luNumberOfIcons <= KU_MAX_SATNAV_ICONS,
-            "luNumberOfIcons <= KU_MAX_SATNAV_ICONS", CGS_ARTIST_FILE, 1265);
+    case GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_ONLINE_EVENT_STARTS: // 1
+        return static_cast<u32>(mpGuiCache->GetNumPresetEvents());
 
-        for (u32 luIcon = 0; luIcon < luNumberOfIcons; ++luIcon)
-        {
-            GetIconInformation(luIcon, &maCachedSatNavIcons[luIcon]);
-            ++muNumberOfSatNavIcons;
-        }
+    case GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_ONLINE_CHECKPOINTS:  // 2
+    {
+        WorldDataController* const lpWdc = mpGuiCache->GetWorldDataController();
+        const s32 liCount = lpWdc->GetTotalNumberOfOnlineLandmarks();
+        if (liCount >= 175)
+            return 175;
+        return static_cast<u32>(liCount);
+    }
+
+    default:
+        CGS_FAIL_AT("Invalid icon display type in GetNumIcons", CGS_ARTIST_FILE, 858);
+        return 0;
     }
 }
 
-// 0x824458A0 -- add/refresh a single cached icon for one event id (driven by the
-// REFRESH_ICON_INFO event). Finds an existing slot for the event or appends a new one.
-void SatNavRenderer::RefreshSatNavIconInfo(s32 liEventId)
+// 0x82449AA8 -- fill *lpInfo with the cached icon record for icon `luIndex`, sourced from the
+// profile / preset / online-landmark list per the current display type.
+void SatNavRenderer::GetIconInformation(u32 luIconIndex, IconRendererSatNavIconInfo* lpSatNavIconInfo) const
 {
-    // DWARF BrnSatNavRenderer.cpp:1288..:1290; statement order and line numbers from the PS3 line
-    // table (:1292 assert, :1294..:1299 the scan, :1303 / :1304 the two lookups, :1306..:1308 the
-    // asserts, :1311..:1314 the slot, :1316 / :1320 / :1322 the burning-route row, :1326 the count).
-    // ARTIST 0x824458A0 has no null guard anywhere after the asserts.
-    u32 luIconIndex;
-    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart;
-    const BrnProgression::RaceEventData* lpRaceEventData;
-
-    CGS_ASSERT_AT(muNumberOfSatNavIcons < KU_MAX_SATNAV_ICONS,
-        "muNumberOfSatNavIcons < KU_MAX_SATNAV_ICONS", CGS_ARTIST_FILE, 1292);
-
-    // Search the cached icons for this event id. If found, there is nothing to do.
-    for (luIconIndex = 0; luIconIndex < muNumberOfSatNavIcons; ++luIconIndex)
+    // DWARF BrnSatNavRenderer.cpp:884..:886 (offline), :923 / :924 (preset), :941 (landmark); the
+    // statement order is the PS3 line table's (:889..:917, :926..:935, :941..:952).
+    switch (meIconDisplayType)
     {
-        if (maCachedSatNavIcons[luIconIndex].miEventId == liEventId)
-            return;
+    case GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS:      // 0 (profile)
+    {
+        const BrnProgression::ProfileEvent* lpProfileEvent = mpGuiCache->GetProfileEvent(luIconIndex);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+            mpGuiCache->GetEventStartInfoFromEventID(lpProfileEvent->GetID());
+        const BrnProgression::RaceEventData* lpRaceEventData =
+            mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(lpProfileEvent->GetID());
+
+        lpSatNavIconInfo->miEventId = lpProfileEvent->GetID();
+        lpSatNavIconInfo->muEventTypeIndex = K_ICON_MINI_ICON_MAP[lpRaceEventData->GetMode()];
+
+        // Completed when the player has a rank or non-rank win, or a special-event win on a
+        // Burning Route row (ARTIST 0x82449C0C..0x82449C44 branches to the two stores).
+        if ((lpProfileEvent->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0 ||
+            (lpProfileEvent->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_NON_RANK_WIN) != 0 ||
+            ((lpProfileEvent->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE) != 0 &&
+             lpSatNavIconInfo->muEventTypeIndex == E_SATNAVICON_EVENTTYPE_MINI_INDEX_BURNINGROUTE))
+            lpSatNavIconInfo->meSatNavIconType = E_SATNAVICON_EVENT_COMPLETED;
+        else
+            lpSatNavIconInfo->meSatNavIconType = E_SATNAVICON_EVENT_NOTATTEMPTED;
+
+        // ARTIST 0x82449C48..0x82449C68 compares the event's whole CgsID at +0x10 against
+        // cache+0x4AF8: the current car's Burning Route takes row 0.
+        if (lpSatNavIconInfo->muEventTypeIndex == E_SATNAVICON_EVENTTYPE_MINI_INDEX_BURNINGROUTE)
+        {
+            if (lpRaceEventData->GetSpecialEventCarId() == mpGuiCache->GetLocalPlayerOriginalCarId())
+                lpSatNavIconInfo->muEventTypeIndex = E_SATNAVICON_EVENTTYPE_MINI_INDEX_CURRENT_BURNINGROUTE;
+        }
+
+        lpSatNavIconInfo->mv3Position = lpEventStart->GetPosition();
+        break;
     }
 
-    // GetWorldDataController is header-inline (BrnGuiCache.h:2324, ARTIST 0x8244593C) and carries
-    // the mpWorldDataController assert itself.
-    lpEventStart = mpGuiCache->GetEventStartInfoFromEventID(liEventId);
-    lpRaceEventData = mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(liEventId);
-
-    CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 1306);
-    CGS_ASSERT_AT(lpRaceEventData != 0, "lpRaceEventData", CGS_ARTIST_FILE, 1307);
-    CGS_ASSERT_AT(luIconIndex < KU_MAX_SATNAV_ICONS,
-        "luIconIndex < KU_MAX_SATNAV_ICONS", CGS_ARTIST_FILE, 1308);
-
-    maCachedSatNavIcons[luIconIndex].miEventId = liEventId;
-    maCachedSatNavIcons[luIconIndex].meSatNavIconType = E_SATNAVICON_EVENT_NOTATTEMPTED;
-    maCachedSatNavIcons[luIconIndex].muEventTypeIndex =
-        K_ICON_MINI_ICON_MAP[lpRaceEventData->GetMode()];
-    maCachedSatNavIcons[luIconIndex].mv3Position = lpEventStart->GetPosition();
-
-    // ARTIST 0x82445A18..0x82445A34: the current car's Burning Route takes row 0.
-    if (maCachedSatNavIcons[luIconIndex].muEventTypeIndex == E_SATNAVICON_EVENTTYPE_MINI_INDEX_BURNINGROUTE)
+    case GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_ONLINE_EVENT_STARTS: // 1 (preset)
     {
-        if (lpRaceEventData->GetSpecialEventCarId() == mpGuiCache->GetLocalPlayerOriginalCarId())
-            maCachedSatNavIcons[luIconIndex].muEventTypeIndex = E_SATNAVICON_EVENTTYPE_MINI_INDEX_CURRENT_BURNINGROUTE;
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+            mpGuiCache->GetEventStartInfoFromLightTriggerID(
+                mpGuiCache->GetPresetEvent(static_cast<s32>(luIconIndex))->GetTrafficLightTriggerId());   // presetEvent[+0x20]
+        const BrnProgression::RaceEventData* lpRaceEventData =
+            mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(lpEventStart->GetEventID());   // display[+0x18]
+
+        lpSatNavIconInfo->miEventId = mpGuiCache->GetPresetEvent(static_cast<s32>(luIconIndex))->GetEventID();   // presetEvent[+0x28]
+        lpSatNavIconInfo->meSatNavIconType = E_SATNAVICON_EVENT_NOTATTEMPTED;
+        lpSatNavIconInfo->muEventTypeIndex = lpRaceEventData->GetOnlineMode() + KU_ICON_EVENT_TYPE_ONLINE_OFFSET;   // ARTIST 0x82449B94
+        lpSatNavIconInfo->mv3Position = lpEventStart->GetPosition();
+        break;
     }
 
-    ++muNumberOfSatNavIcons;
+    case GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_ONLINE_CHECKPOINTS:  // 2 (online landmark)
+    {
+        GuiEventUpdateSatNav::SatNavIconInfo lSatNavIconInfo;
+        mpGuiCache->GetOnlineLandmarkInfoAtPositionInList(static_cast<s32>(luIconIndex), &lSatNavIconInfo);
+
+        lpSatNavIconInfo->miEventId = lSatNavIconInfo.GetLandmarkIndexHalf();   // sign-extended @0x20
+        lpSatNavIconInfo->meSatNavIconType = E_SATNAVICON_EVENT_NOTATTEMPTED;
+        lpSatNavIconInfo->muEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;
+        lpSatNavIconInfo->mv3Position.SetVector(lSatNavIconInfo.GetPositionLane().GetVector());
+        break;
+    }
+
+    default:
+        CGS_FAIL_AT("Invalid icon display type in GetIconInformation", CGS_ARTIST_FILE, 958);
+        break;
+    }
+}
+
+// DWARF BrnSatNavRenderer.cpp:983. ARTIST holds no out-of-line copy: InitEventTypeUvs 0x82450E88 expands it at
+// 0x824511B0 and 0x824512E0 (the class declares it a private member).
+void SatNavRenderer::CalculateUVsForIndex(s32 liFrame,
+                                          CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopLeft, CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomLeft,
+                                          CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopRight, CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomRight,
+                                          f32 lfTextureWidth, f32 lfTextureHeight,
+                                          f32 lfIconWidth, f32 lfIconHeight)
+{
+    // DWARF BrnSatNavRenderer.cpp:985..:992 are the seven locals, the four Vector2Template::Set calls the call list.
+    // The XDK turns the repeated divisions by one texture size into one reciprocal and multiplies (ARTIST
+    // 0x824511CC / 0x824511DC: fdivs 1.0f / width, 1.0f / height), and the atlas width over the icon width is the
+    // per-line count (0x824511C0).
+    s32 liNumIconsPerLine = static_cast<s32>(lfTextureWidth / lfIconWidth);
+    s32 liRow = liFrame / liNumIconsPerLine;
+    s32 liColumn = liFrame % liNumIconsPerLine;
+
+    f32 lfLeft = (liColumn * lfIconWidth) / lfTextureWidth;
+    f32 lfRight = lfLeft + lfIconWidth / lfTextureWidth;
+    f32 lfTop = (liRow * lfIconHeight) / lfTextureHeight;
+    f32 lfBottom = lfTop + lfIconHeight / lfTextureHeight;
+
+    lv2TopLeft.Set(lfLeft, lfTop);
+    lv2BottomLeft.Set(lfLeft, lfBottom);
+    lv2TopRight.Set(lfRight, lfTop);
+    lv2BottomRight.Set(lfRight, lfBottom);
 }
 
 // 0x8245F978 -- draw the visible sat-nav icons (those inside the map viewport) plus the closest
@@ -848,6 +925,77 @@ void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRende
     }
 }
 
+// 0x824514B0 -- (re)build the cached on-map icon set from the current event list, but only when a
+// refresh was requested or the cache emptied between frames.
+void SatNavRenderer::InitSatNavIcons()
+{
+    const u32 luNumberOfIcons = GetNumIcons();
+
+    if (mbRefreshSatNavIcons ||
+        (luNumberOfIcons != 0 && muNumberOfSatNavIcons == 0))
+    {
+        mbRefreshSatNavIcons  = false;
+        muNumberOfSatNavIcons = 0;
+
+        CGS_ASSERT_AT(luNumberOfIcons <= KU_MAX_SATNAV_ICONS,
+            "luNumberOfIcons <= KU_MAX_SATNAV_ICONS", CGS_ARTIST_FILE, 1265);
+
+        for (u32 luIcon = 0; luIcon < luNumberOfIcons; ++luIcon)
+        {
+            GetIconInformation(luIcon, &maCachedSatNavIcons[luIcon]);
+            ++muNumberOfSatNavIcons;
+        }
+    }
+}
+
+// 0x824458A0 -- add/refresh a single cached icon for one event id (driven by the
+// REFRESH_ICON_INFO event). Finds an existing slot for the event or appends a new one.
+void SatNavRenderer::RefreshSatNavIconInfo(s32 liEventId)
+{
+    // DWARF BrnSatNavRenderer.cpp:1288..:1290; statement order and line numbers from the PS3 line
+    // table (:1292 assert, :1294..:1299 the scan, :1303 / :1304 the two lookups, :1306..:1308 the
+    // asserts, :1311..:1314 the slot, :1316 / :1320 / :1322 the burning-route row, :1326 the count).
+    // ARTIST 0x824458A0 has no null guard anywhere after the asserts.
+    u32 luIconIndex;
+    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart;
+    const BrnProgression::RaceEventData* lpRaceEventData;
+
+    CGS_ASSERT_AT(muNumberOfSatNavIcons < KU_MAX_SATNAV_ICONS,
+        "muNumberOfSatNavIcons < KU_MAX_SATNAV_ICONS", CGS_ARTIST_FILE, 1292);
+
+    // Search the cached icons for this event id. If found, there is nothing to do.
+    for (luIconIndex = 0; luIconIndex < muNumberOfSatNavIcons; ++luIconIndex)
+    {
+        if (maCachedSatNavIcons[luIconIndex].miEventId == liEventId)
+            return;
+    }
+
+    // GetWorldDataController is header-inline (BrnGuiCache.h:2324, ARTIST 0x8244593C) and carries
+    // the mpWorldDataController assert itself.
+    lpEventStart = mpGuiCache->GetEventStartInfoFromEventID(liEventId);
+    lpRaceEventData = mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(liEventId);
+
+    CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 1306);
+    CGS_ASSERT_AT(lpRaceEventData != 0, "lpRaceEventData", CGS_ARTIST_FILE, 1307);
+    CGS_ASSERT_AT(luIconIndex < KU_MAX_SATNAV_ICONS,
+        "luIconIndex < KU_MAX_SATNAV_ICONS", CGS_ARTIST_FILE, 1308);
+
+    maCachedSatNavIcons[luIconIndex].miEventId = liEventId;
+    maCachedSatNavIcons[luIconIndex].meSatNavIconType = E_SATNAVICON_EVENT_NOTATTEMPTED;
+    maCachedSatNavIcons[luIconIndex].muEventTypeIndex =
+        K_ICON_MINI_ICON_MAP[lpRaceEventData->GetMode()];
+    maCachedSatNavIcons[luIconIndex].mv3Position = lpEventStart->GetPosition();
+
+    // ARTIST 0x82445A18..0x82445A34: the current car's Burning Route takes row 0.
+    if (maCachedSatNavIcons[luIconIndex].muEventTypeIndex == E_SATNAVICON_EVENTTYPE_MINI_INDEX_BURNINGROUTE)
+    {
+        if (lpRaceEventData->GetSpecialEventCarId() == mpGuiCache->GetLocalPlayerOriginalCarId())
+            maCachedSatNavIcons[luIconIndex].muEventTypeIndex = E_SATNAVICON_EVENTTYPE_MINI_INDEX_CURRENT_BURNINGROUTE;
+    }
+
+    ++muNumberOfSatNavIcons;
+}
+
 // 0x8245A3A0 -- build the four-vertex quad (top-left, bottom-left, top-right, bottom-right) for
 // one sat-nav icon and submit it through the immediate-mode render buffer. The quad colour is the
 // renderer's map-quad colour byte-swapped to the vertex RGBA packing; the four UVs come from the
@@ -909,149 +1057,4 @@ void SatNavRenderer::RenderSatNavIcon(f32 lfEventStartX, f32 lfThisIconHalfWidth
     lpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
     lpRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
 }
-
-// 0x82465EC0 -- the per-frame sat-nav draw: install the zoomed view, build the map quad
-// (unit square, per-corner map-texture UVs), push the circular mask, draw the quad and
-// the icons. Decoded end-to-end from the X360 asm (scratch h3b_dump.txt); the VMX inline
-// matrix work is reconstructed through the named MapTransform helpers (same math -- see
-// each step's note).
-void SatNavRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
-{
-    CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = lpImRenderers->mpIm2dRenderBuffer;   // cpp:489
-
-    if (mRenderSatNavEvent.mpMapTexture == 0 || mRenderSatNavEvent.mpMaskTexture == 0)
-    {
-        lpIm2dRenderBuffer->BeginRendering();
-        static const renderengine::RGBA32 KC_BACKGROUNDCOLOUR(0.0f, 0.0f, 0.0f, 0.0f);   // cpp:497; ARTIST guard 0x82FB3AD0, value 0x82FB3AC0
-        renderengine::ClearColorParameters lClearColor;                                  // cpp:498
-        lClearColor.SetColor(KC_BACKGROUNDCOLOUR);
-        lpIm2dRenderBuffer->SetClear(lClearColor);
-        lpIm2dRenderBuffer->EndRendering();
-        return;
-    }
-
-    if (miSatNavRendererPM >= 0)
-    {
-        CgsDev::PerfMonCpu::StartMonitor(miSatNavRendererPM);
-    }
-
-    Vector3 lv3CarPosition   = mRenderSatNavEvent.mv3CarPosition;     // cpp:511
-    f32     lfMapOrientation = mRenderSatNavEvent.mfCarOrientation;   // cpp:512
-    f32     lfCarSpeedMph    = mRenderSatNavEvent.mfCarSpeedMph;      // cpp:513
-
-    mfZoomLevel = (rw::math::fpu::Clamp<f32>(lfCarSpeedMph * 0.0083333338f, 0.0f, 1.0f) + 1.0f) * 700.0f;   // 0x82056EDC, 0x8205820C
-
-    Vector3 lv3WorldPos[4];   // cpp:518
-    SatNavComponent::GetZoomedCarWorldRect(lv3WorldPos, lv3CarPosition, lfCarSpeedMph, lfMapOrientation, mRenderSatNavEvent.mbRotateMap,
-                                           mRenderSatNavEvent.mbUseTrajectory, mRenderSatNavEvent.miZoomLevel);
-    MapTransform::SetZoomedWorldRect(MapTransform::Flatten(lv3WorldPos[0]), MapTransform::Flatten(lv3WorldPos[2]), MapTransform::Flatten(lv3WorldPos[1]));
-    MapTransform::SetZoomedViewportRect(MapTransform::GetSatNavViewRect());
-
-    // The map texture's coordinates at the corners of the view: from the view's unit square to the world, to the texture's.
-    Matrix33 lm33CarSpace;           // cpp:530
-    Matrix33 lm33WorldToView;        // cpp:531
-    Matrix33 lm33NormalisedToView;   // cpp:532
-    Vector2  lv2TexturePos[4];       // cpp:533
-    lm33CarSpace = MapTransform::MakeCoordSpaceFromPoints(MapTransform::Flatten(lv3WorldPos[0]), MapTransform::Flatten(lv3WorldPos[2]), MapTransform::Flatten(lv3WorldPos[1]));
-    lm33WorldToView = rw::math::vpu::Inverse(lm33CarSpace);
-    lm33NormalisedToView = MapTransform::GetWorldSpace() * lm33WorldToView;
-    lv2TexturePos[0] = MapTransform::Transform(rw::math::vpu::GetVector2_Zero(), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
-    lv2TexturePos[1] = MapTransform::Transform(rw::math::vpu::GetVector2_YAxis(), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
-    lv2TexturePos[2] = MapTransform::Transform(rw::math::vpu::GetVector2_XAxis(), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
-    lv2TexturePos[3] = MapTransform::Transform(Vector2(rw::math::vpu::GetVecFloat_One().mV), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
-
-    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];   // cpp:540
-    for (int i = 0; i < 4; i++)   // cpp:543
-    {
-        lVertexList[i].mv2Tex0UV.Set(lv2TexturePos[i].X(), lv2TexturePos[i].Y());
-    }
-    lVertexList[0].mv2Pos.Set(0.0f, 0.0f);
-    lVertexList[1].mv2Pos.Set(0.0f, 1.0f);
-    lVertexList[2].mv2Pos.Set(1.0f, 0.0f);
-    lVertexList[3].mv2Pos.Set(1.0f, 1.0f);
-    lVertexList[3].mv4Colour =   // cpp:556
-    lVertexList[2].mv4Colour =
-    lVertexList[1].mv4Colour =
-    lVertexList[0].mv4Colour = mMapQuadColour;
-
-    lpIm2dRenderBuffer->BeginRendering();
-    lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
-    lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
-    lpIm2dRenderBuffer->SetTransform(mTransform);
-
-    if (mpMapTextureState == 0)
-    {
-        renderengine::TextureState::Parameters lTextureStateParams;
-        lTextureStateParams.SetTexture(static_cast<renderengine::Texture2D*>(mRenderSatNavEvent.mpMapTexture));
-        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
-        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
-        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
-        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
-        mMapTextureStateResource = mpHeapAllocator->Allocate(renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
-        mpMapTextureState = renderengine::TextureState::Initialize(mMapTextureStateResource, lTextureStateParams);
-    }
-    lpIm2dRenderBuffer->SetState(mpMapTextureState);
-
-    if (mpMapBlendState == 0)
-    {
-        renderengine::BlendState::Parameters lBlendStateParams;   // cpp:587
-        lBlendStateParams.SetBlendEnable(true);
-        lBlendStateParams.SetSource(static_cast<renderengine::RenderTargetState::TargetID>(0), D3DBLEND_ZERO);
-        lBlendStateParams.SetDestination(static_cast<renderengine::RenderTargetState::TargetID>(0), D3DBLEND_SRCALPHA);
-        lBlendStateParams.SetOperation(static_cast<renderengine::RenderTargetState::TargetID>(0), D3DBLENDOP_ADD);
-        lBlendStateParams.muState4 = 7;   // red, green and blue only
-        mMapBlendStateResource = mpHeapAllocator->Allocate(renderengine::BlendState::GetResourceDescriptor(lBlendStateParams), 0);
-        mpMapBlendState = renderengine::BlendState::Initialize(mMapBlendStateResource, lBlendStateParams);
-    }
-
-    if (mpMaskTextureState == 0)
-    {
-        renderengine::TextureState::Parameters lTextureStateParams;
-        lTextureStateParams.SetTexture(static_cast<renderengine::Texture2D*>(mRenderSatNavEvent.mpMaskTexture));
-        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
-        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
-        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
-        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
-        mMaskTextureStateResource = mpHeapAllocator->Allocate(renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
-        mpMaskTextureState = renderengine::TextureState::Initialize(mMaskTextureStateResource, lTextureStateParams);
-    }
-
-    BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMaskTextureState, MapTransform::GetSatNavViewRect(),
-                        Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_One()));
-    lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
-    RenderIconsForSatNav(lpIm2dRenderBuffer);
-    lpIm2dRenderBuffer->PopMask();
-    lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
-    lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
-    lpIm2dRenderBuffer->EndRendering();
-
-    if (miSatNavRendererPM >= 0)
-    {
-        CgsDev::PerfMonCpu::StopMonitor(miSatNavRendererPM);
-    }
 }
-
-// 0x8245F4D8 -- rebuild the screen-space mTransform from the on-screen viewport
-// rectangle, in place. ⭐ H3b: the viewport rect is RECOVERED now (the live
-// MapTransform::GetSatNavViewRect() static @0x82FB36A0, HD default {0.778125,
-// 0.66527778, 0.93125, 0.86666667}) -- the old "unrecovered input, normalised-device
-// default" FLAG body is retired.
-//
-// ARTIST8245F4D8 maps the viewport into clip space, then applies aspect correction.
-void SatNavRenderer::UpdateRendererTransform()
-{
-    Vector4 lv4SatNavRect = MapTransform::GetSatNavViewRect();
-    // The right and up vectors scale the rect's width and height in float: DWARF's call list names two
-    // `VecFloat::operator float` conversions, and ARTIST reads each difference back from the stack with `lfs` and
-    // multiplies with `fmuls` (0x8245F5FC..0x8245F604, 0x8245F610..0x8245F61C), not with a vector multiply.
-    mTransform.Construct(
-        rw::math::vpu::Vector2(lv4SatNavRect.GetX() * 2.0f - 1.0f, lv4SatNavRect.GetY() * -2.0f + 1.0f),
-        rw::math::vpu::Vector2(2.0f * static_cast<float>(lv4SatNavRect.GetZ() - lv4SatNavRect.GetX()), 0.0f),
-        rw::math::vpu::Vector2(0.0f, -2.0f * static_cast<float>(lv4SatNavRect.GetW() - lv4SatNavRect.GetY())),
-        0.0f,
-        Vector4(0.0f, 0.0f, 0.0f, 0.0f),
-        Vector4(1.0f, 1.0f, 1.0f, 1.0f));
-    mTransform.TransformByAspectRatio();
-}
-
-} // namespace BrnGui

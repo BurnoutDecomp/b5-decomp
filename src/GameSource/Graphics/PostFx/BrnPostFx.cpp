@@ -107,6 +107,51 @@ void BrnPostFx::Destruct()
     mBloom.Destruct();
 }
 
+// ARTIST 823F8380: fill the fixed-up source pointers, then submit the native job.
+void BrnPostFx::BeginTintBlend()
+{
+    CGS_STATIC_ASSERT(offsetof(BrnPostFx, mnActiveLayerCount) == 0x380, "ARTIST postfx active count");
+    CGS_STATIC_ASSERT(offsetof(BrnPostFx, m_pfxTint) == 0x5C0, "ARTIST postfx tints");
+    CGS_STATIC_ASSERT(offsetof(BrnPostFx, m_colourCubes) == 0x5CC, "ARTIST postfx cubes");
+    CGS_STATIC_ASSERT(offsetof(BrnPostFx, m_tintFactors) == 0x5E0, "ARTIST postfx factors");
+    CGS_STATIC_ASSERT(offsetof(BrnPostFx, m_processTint) == 0x5F4, "ARTIST postfx pending byte");
+    CGS_STATIC_ASSERT(offsetof(BrnPostFx, m_blendJob) == 0x600, "ARTIST postfx blend job");
+    CGS_STATIC_ASSERT(offsetof(rw::graphics::postfx::RenderTarget, mDepthTarget) +
+        offsetof(rw::graphics::postfx::Target, mpTextureState) == 0x8C, "ARTIST postfx depth state");
+    if (mnActiveLayerCount == 0u)
+    {
+        return;
+    }
+    if ((m_enabledFx & static_cast<u32>(E_FX_TINT)) == 0u)
+    {
+        return;
+    }
+
+    m_currentTintBuffer = (m_currentTintBuffer - 1u) & 1u;
+
+    rw::graphics::postfx::TintBlendParameters& lrBlendParameters =
+        m_pfxTint[m_currentTintBuffer]->BeginBlendJob();
+
+    lrBlendParameters.numSources = m_numCubesToBlend;
+    for (u32 luSource = 0u; luSource < m_numCubesToBlend; ++luSource)
+    {
+        lrBlendParameters.src[luSource]    = m_colourCubes[luSource]->GetPixels();
+        lrBlendParameters.factor[luSource] = m_tintFactors[luSource];
+    }
+
+    CGS_ASSERT_AT(m_numCubesToBlend <= 5u,
+               "m_numCubesToBlend <= 5", CGS_ARTIST_FILE, 266);   // ARTIST 0x823F8430
+
+    lrBlendParameters.factor[5] = 0.0f;   // stfs flt_82001CC0, 0x40(r29)
+
+    m_blendJob.SetData(&lrBlendParameters,
+                       sizeof(rw::graphics::postfx::TintBlendParameters));   // X360: 128
+
+    CgsSystem::JobManager()->AddJobs(&m_blendJob, 1);
+
+    m_processTint = true;
+}
+
 // ARTIST 82408E88.
 void BrnPostFx::PrepareDownSampleBuffers(BrnRendererMemory& lrAllocatedMemory,
                                          rw::graphics::postfx::RenderTarget* lpResultRt,
@@ -197,51 +242,6 @@ void BrnPostFx::Render(BrnRendererMemory& lAllocatedMemory,
                              lbBilinearSource);
         lpDestinationRenderTarget->Resolve(true, true);
     }
-}
-
-// ARTIST 823F8380: fill the fixed-up source pointers, then submit the native job.
-void BrnPostFx::BeginTintBlend()
-{
-    CGS_STATIC_ASSERT(offsetof(BrnPostFx, mnActiveLayerCount) == 0x380, "ARTIST postfx active count");
-    CGS_STATIC_ASSERT(offsetof(BrnPostFx, m_pfxTint) == 0x5C0, "ARTIST postfx tints");
-    CGS_STATIC_ASSERT(offsetof(BrnPostFx, m_colourCubes) == 0x5CC, "ARTIST postfx cubes");
-    CGS_STATIC_ASSERT(offsetof(BrnPostFx, m_tintFactors) == 0x5E0, "ARTIST postfx factors");
-    CGS_STATIC_ASSERT(offsetof(BrnPostFx, m_processTint) == 0x5F4, "ARTIST postfx pending byte");
-    CGS_STATIC_ASSERT(offsetof(BrnPostFx, m_blendJob) == 0x600, "ARTIST postfx blend job");
-    CGS_STATIC_ASSERT(offsetof(rw::graphics::postfx::RenderTarget, mDepthTarget) +
-        offsetof(rw::graphics::postfx::Target, mpTextureState) == 0x8C, "ARTIST postfx depth state");
-    if (mnActiveLayerCount == 0u)
-    {
-        return;
-    }
-    if ((m_enabledFx & static_cast<u32>(E_FX_TINT)) == 0u)
-    {
-        return;
-    }
-
-    m_currentTintBuffer = (m_currentTintBuffer - 1u) & 1u;
-
-    rw::graphics::postfx::TintBlendParameters& lrBlendParameters =
-        m_pfxTint[m_currentTintBuffer]->BeginBlendJob();
-
-    lrBlendParameters.numSources = m_numCubesToBlend;
-    for (u32 luSource = 0u; luSource < m_numCubesToBlend; ++luSource)
-    {
-        lrBlendParameters.src[luSource]    = m_colourCubes[luSource]->GetPixels();
-        lrBlendParameters.factor[luSource] = m_tintFactors[luSource];
-    }
-
-    CGS_ASSERT_AT(m_numCubesToBlend <= 5u,
-               "m_numCubesToBlend <= 5", CGS_ARTIST_FILE, 266);   // ARTIST 0x823F8430
-
-    lrBlendParameters.factor[5] = 0.0f;   // stfs flt_82001CC0, 0x40(r29)
-
-    m_blendJob.SetData(&lrBlendParameters,
-                       sizeof(rw::graphics::postfx::TintBlendParameters));   // X360: 128
-
-    CgsSystem::JobManager()->AddJobs(&m_blendJob, 1);
-
-    m_processTint = true;
 }
 
 #undef CGS_ARTIST_FILE

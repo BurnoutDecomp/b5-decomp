@@ -29,6 +29,72 @@ namespace
     }
 }
 
+// =============================================================================================
+// The draw path (added 2026-07-29).
+//
+//   BrnSkyDomeManager::Construct              -- PS3 DecFIGS @0x350588 (inlined on X360)
+//   BrnSkyDomeManager::Release                -- PS3 DecFIGS @0x350D6C (inlined on X360)
+//   BrnSkyDomeManager::Render                 -- X360 @0x82400238
+//   BrnSkyDomeManager::RenderToEnvironmentMap -- X360 @0x82400580
+//
+// Render and RenderToEnvironmentMap are the same routine over different buffers: Render draws
+// the dense main dome (22x45) with the frame's view-projection into the back buffer;
+// RenderToEnvironmentMap draws the coarse cube dome (5x10) with the env-map face's
+// view-projection. Every constant they push comes out of BrnShaderConstantsFrame; the two cloud
+// textures are the caller's layer-0 density + lighting maps, and BOTH must be non-null or the
+// whole draw is skipped (the X360's two leading null checks).
+//
+// Neither Construct nor Release survives as a standalone X360 symbol (the compiler inlined both
+// into the renderer module), so their bodies come from the DecFIGS Internal PS3 build, where the
+// same source line numbers are attested (BrnSkyDomeManager.cpp:35 / :93). Both are trivial and
+// member-for-member identical across the two platforms.
+// =============================================================================================
+
+// The renderengine D3D device singleton the fast-path binders drive (X360 off_83271608), and the
+// two Xenon D3DDevice_* thunks the sky draw binds through. Declared as the minimal extern surface,
+// matching MeshHelper.cpp / ParticleRender.cpp / shadowingdevice.cpp.
+struct IDirect3DDevice9;
+extern IDirect3DDevice9* gpD3DDevice;
+
+// BrnSkyDomeManager::Construct  (PS3 DecFIGS 0x350588; inlined on X360)
+// Null the four buffer pointers and clear the two cached ray-sphere distances. The two
+// DrawIndexedParameters blocks are deliberately left alone -- CreateGeometry fills them.
+void BrnSkyDomeManager::Construct()
+{
+    mpMainVertexBuffer = 0;
+    mpMainIndexBuffer  = 0;
+    mpCubeVertexBuffer = 0;
+    mpCubeIndexBuffer  = 0;
+    mrHorizonDistance  = 0.0f;
+    mrZenithDistance   = 0.0f;
+}
+
+// BrnSkyDomeManager::RaySphereDistance  X360 0x823FD468
+// Given a unit ray direction from the origin and a sphere (centre, radius), return the signed
+// distance along the ray at which it meets the sphere. The X360 build inlines the whole thing
+// as scalar float math; the three lanes of each Vector3Template<float> are read directly at
+// byte offsets +0/+4/+8 (mX/mY/mZ), matching the lfs 0/4/8 loads in the asm.
+float BrnSkyDomeManager::RaySphereDistance(
+    const rw::math::fpu::Vector3Template<float>& lDirection,
+    const rw::math::fpu::Vector3Template<float>& lSphereCenter,
+    float lSphereRadius) const
+{
+    CGS_ASSERT_AT(rw::math::fpu::IsSimilar(rw::math::fpu::Magnitude(lDirection), 1.0f, 0.001f),
+               "RwMathFPU::IsSimilar( RwMathFPU::Magnitude( lDirection ), 1.0f, 0.001f )", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 52);
+
+    const float lCenterDotDirection = rw::math::fpu::Dot(lSphereCenter, lDirection);
+    const float lCenterDistanceSqr = rw::math::fpu::Dot(lSphereCenter, lSphereCenter);
+    const float lRadiusSqr = lSphereRadius * lSphereRadius;
+    const float MSqr = lCenterDistanceSqr - (lCenterDotDirection * lCenterDotDirection);
+    const float Q = rw::math::fpu::Sqrt(lRadiusSqr - MSqr);
+
+    if (lCenterDistanceSqr > lRadiusSqr)
+    {
+        return lCenterDotDirection - Q;
+    }
+    return Q + lCenterDotDirection;
+}
+
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnSkyDomeManager::Prepare            @ 0x82408DF0
 //   BrnSkyDomeManager::RaySphereDistance  @ 0x823FD468
@@ -75,30 +141,14 @@ bool BrnSkyDomeManager::Prepare(
     return true;
 }
 
-// BrnSkyDomeManager::RaySphereDistance  X360 0x823FD468
-// Given a unit ray direction from the origin and a sphere (centre, radius), return the signed
-// distance along the ray at which it meets the sphere. The X360 build inlines the whole thing
-// as scalar float math; the three lanes of each Vector3Template<float> are read directly at
-// byte offsets +0/+4/+8 (mX/mY/mZ), matching the lfs 0/4/8 loads in the asm.
-float BrnSkyDomeManager::RaySphereDistance(
-    const rw::math::fpu::Vector3Template<float>& lDirection,
-    const rw::math::fpu::Vector3Template<float>& lSphereCenter,
-    float lSphereRadius) const
+// BrnSkyDomeManager::Release  (PS3 DecFIGS 0x350D6C; inlined on X360)
+// Asserts the allocator and reports success. The dome's vertex/index buffers are NOT released
+// here -- the whole allocator block goes away with the renderer's resource arena.
+bool BrnSkyDomeManager::Release(rw::IResourceAllocator* lpAlloc)
 {
-    CGS_ASSERT_AT(rw::math::fpu::IsSimilar(rw::math::fpu::Magnitude(lDirection), 1.0f, 0.001f),
-               "RwMathFPU::IsSimilar( RwMathFPU::Magnitude( lDirection ), 1.0f, 0.001f )", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 52);
-
-    const float lCenterDotDirection = rw::math::fpu::Dot(lSphereCenter, lDirection);
-    const float lCenterDistanceSqr = rw::math::fpu::Dot(lSphereCenter, lSphereCenter);
-    const float lRadiusSqr = lSphereRadius * lSphereRadius;
-    const float MSqr = lCenterDistanceSqr - (lCenterDotDirection * lCenterDotDirection);
-    const float Q = rw::math::fpu::Sqrt(lRadiusSqr - MSqr);
-
-    if (lCenterDistanceSqr > lRadiusSqr)
-    {
-        return lCenterDotDirection - Q;
-    }
-    return Q + lCenterDotDirection;
+    CGS_ASSERT(lpAlloc != NULL, "lpAlloc != NULL");
+    (void)lpAlloc;
+    return true;
 }
 
 // BrnSkyDomeManager::CreateGeometry  X360 0x824076D8
@@ -357,57 +407,6 @@ void BrnSkyDomeManager::CreateGeometry(
     CGS_ASSERT_AT(liCap + 3 == liIndexCount, "liInd == liIndexCount", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 353);
 
     lpIbHeader->Unlock(lLockInfo);
-}
-
-// =============================================================================================
-// The draw path (added 2026-07-29).
-//
-//   BrnSkyDomeManager::Construct              -- PS3 DecFIGS @0x350588 (inlined on X360)
-//   BrnSkyDomeManager::Release                -- PS3 DecFIGS @0x350D6C (inlined on X360)
-//   BrnSkyDomeManager::Render                 -- X360 @0x82400238
-//   BrnSkyDomeManager::RenderToEnvironmentMap -- X360 @0x82400580
-//
-// Render and RenderToEnvironmentMap are the same routine over different buffers: Render draws
-// the dense main dome (22x45) with the frame's view-projection into the back buffer;
-// RenderToEnvironmentMap draws the coarse cube dome (5x10) with the env-map face's
-// view-projection. Every constant they push comes out of BrnShaderConstantsFrame; the two cloud
-// textures are the caller's layer-0 density + lighting maps, and BOTH must be non-null or the
-// whole draw is skipped (the X360's two leading null checks).
-//
-// Neither Construct nor Release survives as a standalone X360 symbol (the compiler inlined both
-// into the renderer module), so their bodies come from the DecFIGS Internal PS3 build, where the
-// same source line numbers are attested (BrnSkyDomeManager.cpp:35 / :93). Both are trivial and
-// member-for-member identical across the two platforms.
-// =============================================================================================
-
-// The renderengine D3D device singleton the fast-path binders drive (X360 off_83271608), and the
-// two Xenon D3DDevice_* thunks the sky draw binds through. Declared as the minimal extern surface,
-// matching MeshHelper.cpp / ParticleRender.cpp / shadowingdevice.cpp.
-struct IDirect3DDevice9;
-extern IDirect3DDevice9* gpD3DDevice;
-
-
-// BrnSkyDomeManager::Construct  (PS3 DecFIGS 0x350588; inlined on X360)
-// Null the four buffer pointers and clear the two cached ray-sphere distances. The two
-// DrawIndexedParameters blocks are deliberately left alone -- CreateGeometry fills them.
-void BrnSkyDomeManager::Construct()
-{
-    mpMainVertexBuffer = 0;
-    mpMainIndexBuffer  = 0;
-    mpCubeVertexBuffer = 0;
-    mpCubeIndexBuffer  = 0;
-    mrHorizonDistance  = 0.0f;
-    mrZenithDistance   = 0.0f;
-}
-
-// BrnSkyDomeManager::Release  (PS3 DecFIGS 0x350D6C; inlined on X360)
-// Asserts the allocator and reports success. The dome's vertex/index buffers are NOT released
-// here -- the whole allocator block goes away with the renderer's resource arena.
-bool BrnSkyDomeManager::Release(rw::IResourceAllocator* lpAlloc)
-{
-    CGS_ASSERT(lpAlloc != NULL, "lpAlloc != NULL");
-    (void)lpAlloc;
-    return true;
 }
 
 // BrnSkyDomeManager::Render  X360 0x82400238

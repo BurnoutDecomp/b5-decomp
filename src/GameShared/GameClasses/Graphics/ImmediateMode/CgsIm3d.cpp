@@ -20,8 +20,10 @@
 // from a single anchor register, which the XDK does only for data this translation unit owns; the PS3
 // DWARF keeps each program in its own generated header (ImmediateMode/PS3/Im3d*_vs.h / _ps.h). They are
 // not 16-byte aligned in the image (0x820D42D8, 0x820D4418, 0x820D44B8).
+
 namespace CgsGraphics
 {
+
     // ARTIST 820D4090, 352 bytes.
     const u8 gaIm3dDefaultVertexProgram[0x160] =
     {
@@ -254,12 +256,14 @@ namespace CgsGraphics
 
 namespace shadow
 {
+
     void DeviceSetVertexProgramInternal(void* lpVertexProgram);
     void DeviceSetPixelProgram(void* lpPixelProgram);
 }
 
 namespace CgsGraphics
 {
+
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererAddProgram.inl"
 #define CGS_ARTIST_CGSIM3D_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\ImmediateMode/CgsIm3d.cpp"
@@ -301,6 +305,10 @@ template s8 ImRenderer<BasicColouredTexturedVertex>::AddProgram(
 template bool ImRenderer<BasicColouredTexturedVertex>::SetProgram(s8);
 template void ImRenderer<BasicColouredTexturedVertex>::EndRendering();
 template void ImRenderer<BasicColouredTexturedVertex>::BeginRendering();
+}
+
+namespace CgsGraphics
+{
 
 // DWARF CgsIm3d.cpp:87 (locals :89..:98, the layer loop's name buffer :147 / :148). The shader
 // loops run over int32 counters with constant bounds, which the XDK flattens (ARTIST 0x827FC748 holds
@@ -440,6 +448,32 @@ void Im3dZOnly::Construct(rw::IResourceAllocator* lpAllocator)
         reinterpret_cast<const u8*>("worldViewProj"), &maWorldViewProjStateHandle[0]);
 }
 
+// DWARF CgsIm3d.cpp:268 (locals lbProgramSet :270, lbUsingMask :271, leShader :272). ARTIST
+// 0x827F18A0: program i owns the shader pair 2i / 2i + 1; the masked half is chosen for the default
+// program while masks are active.
+bool Im3d::SetProgram(s8 li8Program)
+{
+    bool lbProgramSet;
+    bool lbUsingMask = false;
+    EShaders leShader = static_cast<EShaders>(li8Program * E_SHADERS_COUNT);
+
+    if (li8Program < 1 && mu32NumMasks > 0)
+    {
+        leShader = static_cast<EShaders>(leShader + E_SHADERS_DEFAULT_MASK);
+        lbUsingMask = true;
+    }
+    lbProgramSet = ImRenderer<BasicColouredTexturedVertex>::SetProgram(static_cast<s8>(leShader));
+    if (lbProgramSet)
+    {
+        Im3dBase<BasicColouredTexturedVertex>::SetTransform(mCurrentTransform);
+        if (lbUsingMask)
+        {
+            SetMaskPixelShaderState();
+        }
+    }
+    return lbProgramSet;
+}
+
 // DWARF CgsIm3d.cpp:316 (locals :318..:323). ARTIST 0x827F1920: the vsubfp of the two corner
 // positions, the reciprocal of its x and y lanes (the scalar fdivs plus a vrlimi128 insert), the
 // layer's three vectors, its texture pair, and the flag lanes 0..mu32NumMasks.
@@ -500,31 +534,4 @@ void Im3d::SetMaskPixelShaderState()
         ImRendererBase::SetTexture(maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mpMaskTexture, mu32NumMasks);
     }
 }
-
-// DWARF CgsIm3d.cpp:268 (locals lbProgramSet :270, lbUsingMask :271, leShader :272). ARTIST
-// 0x827F18A0: program i owns the shader pair 2i / 2i + 1; the masked half is chosen for the default
-// program while masks are active.
-bool Im3d::SetProgram(s8 li8Program)
-{
-    bool lbProgramSet;
-    bool lbUsingMask = false;
-    EShaders leShader = static_cast<EShaders>(li8Program * E_SHADERS_COUNT);
-
-    if (li8Program < 1 && mu32NumMasks > 0)
-    {
-        leShader = static_cast<EShaders>(leShader + E_SHADERS_DEFAULT_MASK);
-        lbUsingMask = true;
-    }
-    lbProgramSet = ImRenderer<BasicColouredTexturedVertex>::SetProgram(static_cast<s8>(leShader));
-    if (lbProgramSet)
-    {
-        Im3dBase<BasicColouredTexturedVertex>::SetTransform(mCurrentTransform);
-        if (lbUsingMask)
-        {
-            SetMaskPixelShaderState();
-        }
-    }
-    return lbProgramSet;
 }
-
-} // namespace CgsGraphics

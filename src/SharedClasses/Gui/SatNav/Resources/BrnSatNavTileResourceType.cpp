@@ -23,52 +23,13 @@
 
 namespace CgsResource
 {
+
     static const uint32_t KU_SAT_NAV_TILE_DIRECTORY_RESOURCE_TYPE_ID = 41;
     static const uint32_t KU_SAT_NAV_TILE_RESOURCE_TYPE_ID = 40;
+}
 
-    uint32_t SatNavTileDirectoryResourceType::GetTypeID() const
-    {
-        return KU_SAT_NAV_TILE_DIRECTORY_RESOURCE_TYPE_ID;
-    }
-
-    // X360 0x824584E0 (DWARF BrnSatNavTileResourceType.cpp:285, locals lpDirectoryResource :289 and luSize :290):
-    // the resource is a SatNavTileDirectory whose muItemCount tile records (sTileItem, 0x58 bytes each) follow
-    // the 0x38-byte header. The descriptor is the returned (size, 1) temporary, which keeps the entry-0 seed
-    // stores ARTIST has (0x82458534..0x8245856C seeds all five entries, then stores the temporary over entry 0).
-    ResourceDescriptor SatNavTileDirectoryResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
-    {
-        CGS_ASSERT_AT(lpResource != 0, "NULL resource passed to GetSerialisedResourceDescriptor",
-                      CGS_ARTIST_BRNSATNAVTILERESOURCETYPE_FILE, 287);
-
-        const BrnGui::SatNavTileDirectory* lpDirectoryResource =
-            static_cast<const BrnGui::SatNavTileDirectory*>(lpResource);
-        uint32_t luSize = lpDirectoryResource->muItemCount * sizeof(BrnGui::SatNavTileDirectory::sTileItem)
-                        + sizeof(BrnGui::SatNavTileDirectory);
-        return ResourceDescriptor(luSize, 1);
-    }
-
-    void SatNavTileDirectoryResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
-    {
-        BrnGui::SatNavTileDirectory* lpSatNavResource = static_cast<BrnGui::SatNavTileDirectory*>(lpResource);
-        void* lpBaseData = lBaseResource.GetMemoryResource();
-        for (uint32_t luIndex = 0; luIndex < lpSatNavResource->muItemCount; ++luIndex)
-        {
-            lpSatNavResource->mpaItems[luIndex].FixDown(lBaseResource);
-        }
-        // ARTIST 0x8245F4A8–0x8245F4B4 unbases the directory's 32-bit item pointer.
-        lpSatNavResource->mpaItems = rw::RwPtrSubtractBasePtr(lpSatNavResource->mpaItems, lpBaseData);
-    }
-
-    void SatNavTileDirectoryResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
-    {
-        BrnGui::SatNavTileDirectory* lpSatNavResource = static_cast<BrnGui::SatNavTileDirectory*>(lpResource);
-        // ARTIST 0x8245F4C0–0x8245F4CC rebases the directory's 32-bit item pointer.
-        lpSatNavResource->mpaItems = rw::RwPtrAddBasePtr(lpSatNavResource->mpaItems, lBaseResource.GetMemoryResource());
-        for (uint32_t luIndex = 0; luIndex < lpSatNavResource->muItemCount; ++luIndex)
-        {
-            lpSatNavResource->mpaItems[luIndex].FixUp(lBaseResource);
-        }
-    }
+namespace CgsResource
+{
 
     uint32_t SatNavTileResourceType::GetTypeID() const
     {
@@ -136,6 +97,50 @@ namespace CgsResource
         {
             *lppOutResource = 0;
             *lpuOutOffset = 0;
+        }
+    }
+
+    uint32_t SatNavTileDirectoryResourceType::GetTypeID() const
+    {
+        return KU_SAT_NAV_TILE_DIRECTORY_RESOURCE_TYPE_ID;
+    }
+
+    // X360 0x824584E0 (DWARF BrnSatNavTileResourceType.cpp:285, locals lpDirectoryResource :289 and luSize :290):
+    // the resource is a SatNavTileDirectory whose muItemCount tile records (sTileItem, 0x58 bytes each) follow
+    // the 0x38-byte header. The descriptor is the returned (size, 1) temporary, which keeps the entry-0 seed
+    // stores ARTIST has (0x82458534..0x8245856C seeds all five entries, then stores the temporary over entry 0).
+    ResourceDescriptor SatNavTileDirectoryResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
+    {
+        CGS_ASSERT_AT(lpResource != 0, "NULL resource passed to GetSerialisedResourceDescriptor",
+                      CGS_ARTIST_BRNSATNAVTILERESOURCETYPE_FILE, 287);
+
+        const BrnGui::SatNavTileDirectory* lpDirectoryResource =
+            static_cast<const BrnGui::SatNavTileDirectory*>(lpResource);
+        uint32_t luSize = lpDirectoryResource->muItemCount * sizeof(BrnGui::SatNavTileDirectory::sTileItem)
+                        + sizeof(BrnGui::SatNavTileDirectory);
+        return ResourceDescriptor(luSize, 1);
+    }
+
+    void SatNavTileDirectoryResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
+    {
+        BrnGui::SatNavTileDirectory* lpSatNavResource = static_cast<BrnGui::SatNavTileDirectory*>(lpResource);
+        void* lpBaseData = lBaseResource.GetMemoryResource();
+        for (uint32_t luIndex = 0; luIndex < lpSatNavResource->muItemCount; ++luIndex)
+        {
+            lpSatNavResource->mpaItems[luIndex].FixDown(lBaseResource);
+        }
+        // ARTIST 0x8245F4A8–0x8245F4B4 unbases the directory's 32-bit item pointer.
+        lpSatNavResource->mpaItems = rw::RwPtrSubtractBasePtr(lpSatNavResource->mpaItems, lpBaseData);
+    }
+
+    void SatNavTileDirectoryResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
+    {
+        BrnGui::SatNavTileDirectory* lpSatNavResource = static_cast<BrnGui::SatNavTileDirectory*>(lpResource);
+        // ARTIST 0x8245F4C0–0x8245F4CC rebases the directory's 32-bit item pointer.
+        lpSatNavResource->mpaItems = rw::RwPtrAddBasePtr(lpSatNavResource->mpaItems, lBaseResource.GetMemoryResource());
+        for (uint32_t luIndex = 0; luIndex < lpSatNavResource->muItemCount; ++luIndex)
+        {
+            lpSatNavResource->mpaItems[luIndex].FixUp(lBaseResource);
         }
     }
 }

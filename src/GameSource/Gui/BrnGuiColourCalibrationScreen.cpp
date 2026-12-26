@@ -51,6 +51,7 @@
 
 namespace BrnGui
 {
+
 namespace
 {
     // The calibration texture request constants (X360 immediates at the Update site).
@@ -63,6 +64,10 @@ namespace
 
 
 }
+}
+
+namespace BrnGui
+{
 
 // @ 0x8244EE78 -- the console body is exactly two things, in this order: bring the
 // embedded receiver queue up over its own backing buffer (the inlined
@@ -75,32 +80,6 @@ void ColourCalibrationScreen::Construct()
 {
     mReceiverQueue.Construct();
     meState = E_COLOURCALIBRATIONSCREENSTATE_CONSTRUCTED;
-}
-
-// @ 0x824471C0
-void ColourCalibrationScreen::Destruct()
-{
-    meState = E_COLOURCALIBRATIONSCREENSTATE_DESTRUCTED;
-}
-
-// @ 0x824471D0
-void ColourCalibrationScreen::RecvEvent(const CgsModule::Event* lpEvent, s32 liId)
-{
-    // cpp:252 -- the X360 streams the offending id into the message; folded static.
-    CGS_ASSERT_STREAM_AT(lpEvent != NULL, "invalid event passed through ", CGS_ARTIST_FILE, 252);
-
-    // ARTIST 0x82447268..0x82447284: `cmpwi 514 ; beq`, `cmpwi 515 ; bne` -- a two-case switch on the event id.
-    switch (liId)
-    {
-    case 514:
-        CGS_ASSERT_AT(E_COLOURCALIBRATIONSCREENSTATE_CONSTRUCTED == meState,
-                   "E_COLOURCALIBRATIONSCREENSTATE_CONSTRUCTED == meState", CGS_ARTIST_FILE, 258);
-        meState = E_COLOURCALIBRATIONSCREENSTATE_PREPARE_TO_SHOW;
-        break;
-    case 515:
-        meState = E_COLOURCALIBRATIONSCREENSTATE_PREPARE_TO_HIDE;
-        break;
-    }
 }
 
 // @ 0x8246AA28
@@ -206,6 +185,32 @@ void ColourCalibrationScreen::Update(BrnResource::GameDataIO::InputBuffer* lpGDM
     default:
         // cpp:199 -- the X360 streams "Unhandled state <meState> in ColourCalibrationScreen::Prepare".
         CGS_FAIL_STREAM_AT("Unhandled state " << meState << " in ColourCalibrationScreen::Prepare", CGS_ARTIST_FILE, 199);   // ARTIST 0x8246AD94..0x8246AE20: operator<<(const char*), operator<<(int) of meState (lwz r4,0(r29)), operator<<(const char*)
+        break;
+    }
+}
+
+// @ 0x824471C0
+void ColourCalibrationScreen::Destruct()
+{
+    meState = E_COLOURCALIBRATIONSCREENSTATE_DESTRUCTED;
+}
+
+// @ 0x824471D0
+void ColourCalibrationScreen::RecvEvent(const CgsModule::Event* lpEvent, s32 liId)
+{
+    // cpp:252 -- the X360 streams the offending id into the message; folded static.
+    CGS_ASSERT_STREAM_AT(lpEvent != NULL, "invalid event passed through ", CGS_ARTIST_FILE, 252);
+
+    // ARTIST 0x82447268..0x82447284: `cmpwi 514 ; beq`, `cmpwi 515 ; bne` -- a two-case switch on the event id.
+    switch (liId)
+    {
+    case 514:
+        CGS_ASSERT_AT(E_COLOURCALIBRATIONSCREENSTATE_CONSTRUCTED == meState,
+                   "E_COLOURCALIBRATIONSCREENSTATE_CONSTRUCTED == meState", CGS_ARTIST_FILE, 258);
+        meState = E_COLOURCALIBRATIONSCREENSTATE_PREPARE_TO_SHOW;
+        break;
+    case 515:
+        meState = E_COLOURCALIBRATIONSCREENSTATE_PREPARE_TO_HIDE;
         break;
     }
 }

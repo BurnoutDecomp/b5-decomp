@@ -9,6 +9,7 @@
 
 namespace RendererIO
 {
+
     // @ 0x82400190 -- mark constructed, then construct the embedded director camera (this+0x10).
     void InputBuffer::Construct()
     {
@@ -22,6 +23,19 @@ namespace RendererIO
         CgsModule::IOBuffer::Construct();
         mBrnCamera.Construct();
     }
+}
+
+
+// DecFIGS BrnRendererModuleIO.cpp:55: the whole body is the base teardown. ARTIST ICF-folds it into
+// BrnWorld::PropEntityIO::OutputBuffer_PreScene::Destruct @0x822DC3D0 (`b CgsModule::IOBuffer::Destruct`),
+// the target DestroyIOBuffer<InputBuffer> @0x823AE0D0 calls.
+void RendererIO::InputBuffer::Destruct()
+{
+    CgsModule::IOBuffer::Destruct();
+}
+
+namespace RendererIO
+{
 
     // @ 0x824001A8 -- mark constructed, then null every owned render-buffer / effects-frame pointer
     // and both effects-frame pointer arrays. The camera / render switches / perfmon aggregates are
@@ -52,13 +66,6 @@ namespace RendererIO
     }
 }
 
-// DecFIGS BrnRendererModuleIO.cpp:55: the whole body is the base teardown. ARTIST ICF-folds it into
-// BrnWorld::PropEntityIO::OutputBuffer_PreScene::Destruct @0x822DC3D0 (`b CgsModule::IOBuffer::Destruct`),
-// the target DestroyIOBuffer<InputBuffer> @0x823AE0D0 calls.
-void RendererIO::InputBuffer::Destruct()
-{
-    CgsModule::IOBuffer::Destruct();
-}
 
 // DecFIGS BrnRendererModuleIO.cpp:132: the whole body is the base teardown. ARTIST ICF-folds it into
 // BrnWorld::PropEntityIO::OutputBuffer_PreScene::Destruct @0x822DC3D0 (`b CgsModule::IOBuffer::Destruct`),
