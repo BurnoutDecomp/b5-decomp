@@ -6,6 +6,7 @@ namespace rw
 {
 namespace math
 {
+namespace fpu { template <typename T> class Matrix33Template; }
 namespace vpu
 {
     // DecFIGS matrix33.h:26/48..71/131..133. Three genuine vector rows;
@@ -34,6 +35,11 @@ namespace vpu
                  const float& m10, const float& m11, const float& m12,
                  const float& m20, const float& m21, const float& m22)
             : xAxis(m00, m01, m02), yAxis(m10, m11, m12), zAxis(m20, m21, m22) {}
+
+        // DWARF detail/matrix33_type_inline.h:82 (PS3 lines :23..:25): the scalar matrix, row by row.
+        template <typename T>
+        Matrix33(const rw::math::fpu::Matrix33Template<T>& m)
+            : xAxis(m.GetX()), yAxis(m.GetY()), zAxis(m.GetZ()) {}
 
         Matrix33& operator=(const Matrix33& m)
         {

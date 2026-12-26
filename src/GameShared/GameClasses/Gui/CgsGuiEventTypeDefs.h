@@ -89,6 +89,13 @@ namespace CgsGui
     // they are homed for layout so producers/consumers can reference them BY NAME.
     // ===============================================================================
 
+    // A state machine changed state: the record is the state's event name. DWARF :55.
+    struct GuiEventStateChange : public GuiEvent<1>
+    {
+        static const s32 KI_STRING_LEN = 16;   // DWARF :57
+        char macMessage[KI_STRING_LEN];        // DWARF :59
+    };
+
     // --- controller-input events (DWARF :77/:85/:92/:99/:106/:123) ------------------
     // Identifier event for the active controller user (-1 == none). DWARF :77.
     class GuiEventActiveUserIndex : public GuiEvent<4>

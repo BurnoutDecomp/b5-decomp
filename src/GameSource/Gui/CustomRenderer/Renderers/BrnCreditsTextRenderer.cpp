@@ -358,28 +358,30 @@ void CreditsTextRenderer::Update()
     ::Matrix33 lPixelToScreenScale;
     ::Matrix33 lCentreTranslation;
     ::Matrix33 lPixelSpaceRotation;
-    ::Matrix33 lAspectCorrection(CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetX().GetX(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetX().GetY(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetX().GetZ(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetY().GetX(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetY().GetY(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetY().GetZ(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetZ().GetX(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetZ().GetY(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetZ().GetZ());
+    ::Matrix33 lAspectCorrection;
     ::Matrix33 lFinalTranslation;
 
     lPixelToScreenScale.XAxis() = GetVector3_XAxis() * KVF_2RECIP1280;
     lPixelToScreenScale.YAxis() = GetVector3_YAxis() * KVF_NEG2RECIP720;
-    lPixelToScreenScale.ZAxis() = GetVector3_ZAxis();
+    lPixelToScreenScale.ZAxis() = ::Vector3(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One());
 
     lCentreTranslation.XAxis() = GetVector3_XAxis();
     lCentreTranslation.YAxis() = GetVector3_YAxis();
     lCentreTranslation.ZAxis() = ::Vector3(::VecFloat(KF_TEXTBOX_WIDTH * -0.5f), ::VecFloat(KF_TEXTBOX_HEIGHT * -0.5f), GetVecFloat_One());
 
-    ::VecFloat lvfAngleRads = ::VecFloat(KF_TEXTBOX_ANGLE) * CgsNumeric::GetVecFloat_DegreesToRadians();
+    ::VecFloat lvfAngleRads = CgsNumeric::GetVecFloat_DegreesToRadians() * ::VecFloat(KF_TEXTBOX_ANGLE);
     ::Vector4 lvSinCos = SinCos(lvfAngleRads);
     lPixelSpaceRotation.XAxis() = GetVector3_XAxis() * lvSinCos.Y() - GetVector3_YAxis() * lvSinCos.X();
-    lPixelSpaceRotation.YAxis() = GetVector3_XAxis() * lvSinCos.X() + GetVector3_YAxis() * lvSinCos.Y();
-    lPixelSpaceRotation.ZAxis() = GetVector3_ZAxis();
+    lPixelSpaceRotation.YAxis() = GetVector3_YAxis() * lvSinCos.Y() + GetVector3_XAxis() * lvSinCos.X();
+    lPixelSpaceRotation.ZAxis() = ::Vector3(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One());
 
+    lAspectCorrection = ::Matrix33(CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix());
     lFinalTranslation.XAxis() = GetVector3_XAxis();
     lFinalTranslation.YAxis() = GetVector3_YAxis();
     lFinalTranslation.ZAxis() = ::Vector3(::VecFloat(KF_TEXTBOX_CENTRE_X - 640.0f), ::VecFloat(KF_TEXTBOX_CENTRE_Y - 360.0f), GetVecFloat_One());
 
-    ::Matrix33 lCombined = lCentreTranslation * lPixelSpaceRotation * lFinalTranslation * lPixelToScreenScale * lAspectCorrection;
+    ::Matrix33 lCombined;
+    lCombined = lCentreTranslation * lPixelSpaceRotation * lFinalTranslation * lPixelToScreenScale * lAspectCorrection;
     mScreenTransform.Construct(::Vector2(lCombined.ZAxis().X(), lCombined.ZAxis().Y()), ::Vector2(lCombined.XAxis().X(), lCombined.XAxis().Y()),
                                ::Vector2(lCombined.YAxis().X(), lCombined.YAxis().Y()), 0.0f, rw::math::vpu::GetVector4_Zero(), rw::math::vpu::GetVector4_One());
 

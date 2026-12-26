@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Fsm/CgsEvent.h"         // CgsFsm::Event
 #include "GameShared/GameClasses/Fsm/CgsScriptedFsm.h"   // CgsFsm::ScriptedFsm::IsLuaResourceValid (mpFsm's concrete type)
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"       // CgsGui::GuiEvent<1>
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h" // output queue
 
 #include <cstring>   // strlen
@@ -21,24 +22,10 @@
 
 namespace CgsGui
 {
-    namespace
-    {
-        // DecFIGS CgsGuiEventTypeDefs.h:55: GuiEventStateChange derives GuiEvent<1> and
-        // carries the pending state's fixed 16-byte event name. ARTIST PostUpdate
-        // publishes it through OutputGuiEvent: a {16, 1, 12} + 16-byte channel-40 record.
-        struct GuiEventStateChange : public GuiEvent<1>
-        {
-            char macStateChangeEvent[16];
-
-            // DWARF declares no constructor, and ARTIST 0x8285BA00 never pre-writes the
-            // name: CgsCore::SPrintf fills the local, which SetRawEvent then copies
-            // (memcpy 16 at 0x8285BAD8).
-
-        };
-
-        CGS_STATIC_ASSERT((sizeof(GuiEventStateChange) == 16),
-                      "GuiEventStateChange is the ARTIST 16-byte payload");
-    }
+    // GuiEventStateChange (DWARF CgsGuiEventTypeDefs.h:55): ARTIST 0x8285BA00 never pre-writes the name; CgsCore::SPrintf
+    // fills the local, which SetRawEvent then copies (memcpy 16 at 0x8285BAD8).
+    CGS_STATIC_ASSERT((sizeof(GuiEventStateChange) == 16),
+                  "GuiEventStateChange is the ARTIST 16-byte payload");
 
     void State::Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm)
     {
@@ -75,8 +62,8 @@ namespace CgsGui
                        "Event too long for message. Increase buffer", CGS_ARTIST_FILE_CGSGUISTATE_CPP, 122);
 
             GuiEventStateChange lStateChangeEvent;
-            CgsCore::SPrintf(lStateChangeEvent.macStateChangeEvent,
-                             sizeof(lStateChangeEvent.macStateChangeEvent), macEvent);
+            CgsCore::SPrintf(lStateChangeEvent.macMessage,
+                             sizeof(lStateChangeEvent.macMessage), macEvent);
             // ARTIST stores no terminator after the SPrintf: the next instruction copies the
             // name into the channel-40 wrapper (OutputGuiEvent inlined, CgsGuiStateInterface.h:404).
             mpStateInterface->OutputGuiEvent(lStateChangeEvent);

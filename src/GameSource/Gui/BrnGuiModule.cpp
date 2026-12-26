@@ -1028,6 +1028,29 @@ void GuiModule::Destruct()
         }
     }
 
+    // DWARF BrnGuiModule.cpp:3240; expanded at the only call.
+    void GuiModule::HandleFSMChangeCommand(const CgsModule::Event* lpEvent)
+    {
+        const GuiEventRunFsm* lpGuiEventRunFsm = reinterpret_cast<const GuiEventRunFsm*>(lpEvent);
+        mFsmController.RunFsm(lpGuiEventRunFsm);
+    }
+
+    // DWARF BrnGuiModule.cpp:3257; expanded at the only call (ARTIST 0x82528358).
+    void GuiModule::HandleStateChangeEvent(const CgsGui::GuiEventStateChange* lpEvent,
+        CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput)
+    {
+        GuiAudioTriggerEvent lEvent;
+        lEvent.Construct(lpEvent->macMessage,   // ARTIST 0x8252835C
+            mViewModule.GetMovieNameByLevel(3));   // ARTIST 0x82528358: this+0x2E3C0 == mViewModule + 32*(3+1783)
+        lpOutput->AddGuiOutEvent(lEvent);
+    }
+
+    // Expanded at the only call (ARTIST 0x825283A8); the assertion is the whole body.
+    void GuiModule::HandleControllerReleased(const CgsModule::Event* lpEvent)
+    {
+        CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_FILE, 3399);
+    }
+
     void GuiModule::Update(BrnUpdateSet luUpdateSet,
         CgsModule::IOBufferStack* lpInputBufferStack,
         CgsModule::IOBufferStack* lpOutputBufferStack,
@@ -1043,9 +1066,9 @@ void GuiModule::Destruct()
         CGS_ASSERT_AT(lpOutput != NULL, "lpOutput != NULL", CGS_ARTIST_FILE, 1802);
         CGS_ASSERT_AT(lpInputBufferStack != NULL, "lpInputBufferStack != NULL", CGS_ARTIST_FILE, 1803);
         CGS_ASSERT_AT(lpOutputBufferStack != NULL, "lpOutputBufferStack != NULL", CGS_ARTIST_FILE, 1804);
+        CgsGui::ImageFileInfo lSaveImageFileInfo;
         bool lbForceAutosave = false;
         bool lbAutosaveImageFile = false;
-        CgsGui::ImageFileInfo lSaveImageFileInfo;
         lSaveImageFileInfo.Construct();
 
         lpInput->LockForWrite();
@@ -1120,17 +1143,16 @@ void GuiModule::Destruct()
             {
             case 1:
             {
-                GuiAudioTriggerEvent lEvent;
-                lEvent.Construct(reinterpret_cast<const char*>(lpEvent),   // ARTIST 0x8252835C: the record is the state-change name (DWARF lpStateChange)
-                    mViewModule.GetMovieNameByLevel(3));   // ARTIST 0x82528358: this+0x2E3C0 == mViewModule + 32*(3+1783)
-                lpOutput->AddGuiOutEvent(lEvent);
+                const CgsGui::GuiEventStateChange* lpStateChange =
+                    reinterpret_cast<const CgsGui::GuiEventStateChange*>(lpEvent);
+                HandleStateChangeEvent(lpStateChange, lpOutput);
                 break;
             }
             case 6:
                 HandleControllerPressed(lpEvent);
                 break;
             case 7:
-                CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_FILE, 3399);
+                HandleControllerReleased(lpEvent);
                 break;
             case 481:
                 mFsmController.HandleHudStateLoadComplete();
@@ -1140,12 +1162,12 @@ void GuiModule::Destruct()
                 const CgsGui::GuiEventLoadNotification* lpLoadNotification =
                     static_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
                 CgsModule::LockBuffersForIO(lpModelOutputBuffer);
-                lpModelOutputBuffer->GetLoadNotifications()->AddEvent(lpLoadNotification, liEventType, liEventSize);
+                lpModelOutputBuffer->GetLoadNotifications()->AddGuiEvent(lpLoadNotification, liEventType, liEventSize);
                 CgsModule::UnlockBuffersForIO(lpModelOutputBuffer);
                 break;
             }
             case 144:
-                mFsmController.RunFsm(reinterpret_cast<const GuiEventRunFsm*>(lpEvent));
+                HandleFSMChangeCommand(lpEvent);
                 break;
             case 350:
             {
@@ -1390,7 +1412,10 @@ void GuiModule::Destruct()
             case 177:
                 mHudMessageDirector.StartPaybackAggressor();
                 break;
-            case 179:
+            case 179:   // PS3 lines 2358 and 2373 are two arms with the same body
+                if (mHudMessageDirector.IsPaybackAggressor())
+                    mHudMessageDirector.StopPayback();
+                break;
             case 370:
                 if (mHudMessageDirector.IsPaybackAggressor())
                     mHudMessageDirector.StopPayback();
@@ -1400,10 +1425,14 @@ void GuiModule::Destruct()
                 mGuiCache.GetInGameMessagesQueue()->ClearWaiting();   // DWARF InGameMessagesQueue::ClearWaiting (h:99)
                 break;
             case 377:
-                if (*reinterpret_cast<const s32*>(lpEvent) == 0 &&   // cmpwi, 0x825292B8
+            {
+                const GuiPlayerCrashingStateChangeEvent* lpCrashedEvent =
+                    reinterpret_cast<const GuiPlayerCrashingStateChangeEvent*>(lpEvent);
+                if (lpCrashedEvent->meCurrentState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_CRASHED &&   // cmpwi, 0x825292B8
                     mHudMessageDirector.IsPaybackAggressor())
                     mHudMessageDirector.StopPayback();
                 break;
+            }
             case 363:
             {
                 const GuiTakedownEvent* lpTakedown = reinterpret_cast<const GuiTakedownEvent*>(lpEvent);
@@ -1412,14 +1441,14 @@ void GuiModule::Destruct()
                     if (lpTakedown->mbMarkedManTakeDown)
                         mHudMessageDirector.StartPaybackAggressor();
                 }
-                else if (mGuiCache.GetPlayerInfo()->mePlayerActiveRaceCarIndex == lpTakedown->meVictimIndex)
+                else if (lpTakedown->meVictimIndex == mGuiCache.GetPlayerInfo()->mePlayerActiveRaceCarIndex)
                 {
                     if (lpTakedown->mbMarkedManTakeDown)
                         mHudMessageDirector.StartPaybackVictim();
                     else if (mHudMessageDirector.IsPaybackAggressor())
                         mHudMessageDirector.StopPayback();
                 }
-                if ((mGuiCache.GetPlayerInfo()->mePlayerActiveRaceCarIndex == lpTakedown->meAggressorIndex || mGuiCache.GetPlayerInfo()->mePlayerActiveRaceCarIndex == lpTakedown->meVictimIndex) &&
+                if ((lpTakedown->meAggressorIndex == mGuiCache.GetPlayerInfo()->mePlayerActiveRaceCarIndex || lpTakedown->meVictimIndex == mGuiCache.GetPlayerInfo()->mePlayerActiveRaceCarIndex) &&
                     mGuiCache.mbOnlineStartInProgress)
                 {
                     GuiEventRequestTraining lRequestTraining;
@@ -1445,6 +1474,10 @@ void GuiModule::Destruct()
                 if (mFsmController.IsTransitionPending(E_GUIFLOW_HUD))
                     mGuiCache.SetFriendsListWaitReason(GuiCache::E_FRIENDS_LIST_WAIT_REASON_NONE);
                 break;
+            case 475:
+                CGS_ASSERT_AT(lpEvent != NULL, "lpEvent != NULL", CGS_ARTIST_FILE, 2584);
+                mGuiCache.GetMenuOptionsData()->SetDefaultGameCameraSetting(*reinterpret_cast<const s32*>(lpEvent));   // ARTIST 0x825293D8: payload word at record +0 (id 475)
+                break;
             case 30:
             {
                 CGS_ASSERT_AT(NULL != lpEvent, "NULL != lpEvent", CGS_ARTIST_FILE, 2592);
@@ -1459,10 +1492,6 @@ void GuiModule::Destruct()
                 mbStartLobbyDueToPlayerJoin = true;
                 break;
 
-            case 475:
-                CGS_ASSERT_AT(lpEvent != NULL, "lpEvent != NULL", CGS_ARTIST_FILE, 2584);
-                mGuiCache.GetMenuOptionsData()->SetDefaultGameCameraSetting(*reinterpret_cast<const s32*>(lpEvent));   // ARTIST 0x825293D8: payload word at record +0 (id 475)
-                break;
             case 505:
             {
                 const GuiGamePausedEvent* lpPausedEvent = reinterpret_cast<const GuiGamePausedEvent*>(lpEvent);   // DWARF lpPausedEvent: the queue record is the payload (ARTIST reads it at +0)
@@ -1490,14 +1519,15 @@ void GuiModule::Destruct()
             {
                 GuiResponseTimeDateString lResponse;
                 lResponse.muRequestId = *reinterpret_cast<const u32*>(lpEvent);   // ARTIST 0x82529428: payload word at record +0 (id 593)
+                CgsLanguage::LanguageManager* lpLanguageManager = mViewModule.GetLanguageManager();   // taken before the clock is read (ARTIST 0x8252942C); no other build has this arm
                 CgsSystem::DateAndTime lDateTime;
                 lDateTime.SetLocal(true);
                 lDateTime.Update();
                 char lacDate[32];
                 char lacTime[32];
-                mViewModule.GetLanguageManager()->FormatDateString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacDate),
+                lpLanguageManager->FormatDateString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacDate),
                     lDateTime.GetDay(), lDateTime.GetMonth(), lDateTime.GetYear(), 32);
-                mViewModule.GetLanguageManager()->FormatHoursAndMinutesAndSecondsString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacTime),
+                lpLanguageManager->FormatHoursAndMinutesAndSecondsString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacTime),
                     lDateTime.GetHour(), lDateTime.GetMinute(), lDateTime.GetSecond(), 32);
                 CGS_ASSERT_AT(CgsUnicode::IsSingleByteOnlyUtf8String(reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacDate)),   // ARTIST 0x82529480 / 0x825294BC: CgsUtf8 view of the char buffer
                     "CgsUnicode::IsSingleByteOnlyUtf8String( lacDate )", CGS_ARTIST_FILE, 2660);
@@ -1517,9 +1547,9 @@ void GuiModule::Destruct()
 
         if (mbProfileAutosavePending == true)   // ARTIST 0x825295D0 cmplwi 1
         {
-            const bool lbDoSave = !mGuiCache.mbIsGamePaused &&
+            bool lbDoSave = !mGuiCache.mbIsGamePaused &&
                 mGuiCache.GetTime() > mfLastProfileAutosaveTime + 60.0f;
-            if ((lbDoSave | lbForceAutosave) == true)   // ARTIST 0x82529628: or, then cmplwi 1
+            if ((lbForceAutosave | lbDoSave) == true)   // ARTIST 0x82529628: or, then cmplwi 1
             {
                 if (lbAutosaveImageFile == true)
                     AutosaveProfile(&lSaveImageFileInfo);
@@ -1527,7 +1557,7 @@ void GuiModule::Destruct()
                     AutosaveProfile(NULL);   // inlined with the null picture at 0x82529658
             }
         }
-        else if (mGuiCache.mpProfile && mGuiCache.mpProfile->AreGoldCarsUnlocked() == true &&   // ARTIST 0x825296C8 cmplwi 1
+        else if (mGuiCache.GetProgressionProfile() && mGuiCache.GetProgressionProfile()->AreGoldCarsUnlocked() == true &&   // ARTIST 0x825296C8 cmplwi 1
             mGuiCache.GetTime() > mfLastProfileAutosaveTime + 300.0f)
             mbProfileAutosavePending = true;
 

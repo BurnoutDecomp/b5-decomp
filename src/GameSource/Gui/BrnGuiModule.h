@@ -121,7 +121,11 @@ namespace BrnGui
         bool PendingCollisionWorldValidateForNetworking();
         void AutosaveProfile(const CgsGui::ImageFileInfo* lpImageFileInfo);
         void UpdatePlayerName(CgsGui::GuiStackEventQueue::GuiEventQueueLarge* lpViewStateQueue);
+        void HandleFSMChangeCommand(const CgsModule::Event* lpEvent);
+        void HandleStateChangeEvent(const CgsGui::GuiEventStateChange* lpEvent,
+                                    CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput);
         void HandleControllerPressed(const CgsModule::Event* lpEvent);
+        void HandleControllerReleased(const CgsModule::Event* lpEvent);
         void PerformInvite(CgsGui::CgsGuiModuleIO::InputBuffer* lpInput,
             CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput);
         void HandleEventsPostBaseModuleUpdate(CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput);

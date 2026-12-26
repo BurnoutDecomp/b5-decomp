@@ -208,48 +208,40 @@ void CrashNavIconRenderer::Construct()
     mpIconsTextureState          = 0;   // 0x110
     mpRoadSignsTextureState      = 0;   // 0x128
 
-    maIconResources[0] = rw::Resource();
-    maIconResources[1] = rw::Resource();
-
-    mapIconTextureStates[0] = 0;   // 0xF4
-    mapIconTextureStates[1] = 0;   // 0xF8
-
-    // stw 5, 0x12C -- "no icon set displayed" until an event 554 arrives.
-    meIconDisplayType = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;
+    memset(maIconResources, 0, sizeof(maIconResources));
+    memset(mapIconTextureStates, 0, sizeof(mapIconTextureStates));
 
     // stw 6, 0x3034 -- the game-mode filter's "no filter" seed (RaceEventData::EModeType).
     meGameModeFilter = 6;
 
     mbRenderEventStarts = false;   // stb 0, 0x34A4
 
-    // The four big UV tables: the console zeroes the FIRST FIVE (u,v) pairs of each with
-    // `std r30` (0x3038/0x3040/0x3048/0x3050/0x3058 and the matching runs at +0x30E8 /
-    // +0x3198 / +0x3248). It does NOT clear the remaining 17 entries of each table --
-    // InitEventTypeUvs overwrites all 22 before the first draw. Reproduced store-for-store.
-    for (s32 li = 0; li < 5; ++li)
-    {
-        mav2IconUvTopLeft[0][li].x     = 0.0f;  mav2IconUvTopLeft[0][li].y     = 0.0f;
-        mav2IconUvBottomLeft[0][li].x  = 0.0f;  mav2IconUvBottomLeft[0][li].y  = 0.0f;
-        mav2IconUvTopRight[0][li].x    = 0.0f;  mav2IconUvTopRight[0][li].y    = 0.0f;
-        mav2IconUvBottomRight[0][li].x = 0.0f;  mav2IconUvBottomRight[0][li].y = 0.0f;
-    }
+    // stw 5, 0x12C -- "no icon set displayed" until an event 554 arrives.
+    meIconDisplayType = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;
+    muInspectedEventID = 0;   // stw 0, 0x148
+
+    // Each UV table is cleared with the size of maIconResources, not its own (PS3 cpp:201..:204: 48 bytes there, where a resource
+    // is 24; ARTIST 0x824635E4..0x8246363C: 40 bytes, two resources of 20). InitEventTypeUvs writes all 22 pairs before the first draw.
+    memset(mav2IconUvTopLeft, 0, sizeof(maIconResources));
+    memset(mav2IconUvBottomLeft, 0, sizeof(maIconResources));
+    memset(mav2IconUvTopRight, 0, sizeof(maIconResources));
+    memset(mav2IconUvBottomRight, 0, sizeof(maIconResources));
 
     mbOldTypeFading          = false;                                          // stb 0, 0x34A5
     meFadingIconDisplayType  = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT; // stw 5, 0x34A8
     mfIconFadeStartTime      = 0.0f;                                           // stfs f31, 0x34AC
     mfIconFadeEndTime        = 0.0f;                                           // stfs f31, 0x34B0
 
-    muInspectedEventID = 0;   // stw 0, 0x148
-
-    // The two 24-byte hover records (std/std/stw/stw at +0x150.. and +0x168..).
-    mHoveredEventIcon.mHoveredDriveThroughID = 0;
-    mHoveredEventIcon.mHoveredPlayerID       = 0;
+    // The two 24-byte hover records. The last statement of the second group clears the first record's name (PS3 cpp:218;
+    // ARTIST 0x82463678 stores 0x164 and nothing stores 0x17C).
     mHoveredEventIcon.muHoveredEventID       = 0;
-    mHoveredEventIcon.mpcHoveredRoadName     = 0;
-    mHoveredEventIconLastFrame.mHoveredDriveThroughID = 0;
-    mHoveredEventIconLastFrame.mHoveredPlayerID       = 0;
+    mHoveredEventIcon.mHoveredPlayerID       = 0;
+    mHoveredEventIcon.mHoveredDriveThroughID = 0;
+
     mHoveredEventIconLastFrame.muHoveredEventID       = 0;
-    mHoveredEventIconLastFrame.mpcHoveredRoadName     = 0;
+    mHoveredEventIconLastFrame.mHoveredPlayerID       = 0;
+    mHoveredEventIconLastFrame.mHoveredDriveThroughID = 0;
+    mHoveredEventIcon.mpcHoveredRoadName              = 0;
 
     miSelectedIndex           = 0;      // stw 0,    0x180
     mfHoveredIconScaleFactor  = 1.0f;   // stfs f30, 0x184
@@ -270,9 +262,9 @@ void CrashNavIconRenderer::Construct()
     // `stvx128 v0(zero), r31, 0x1A0` clears the cursor record's leading 16-byte lane, then
     // the two state words are seeded. (mfCursorScaleFactor at +0x1C0 is NOT written by the
     // console's Construct -- see the header note.)
-    mGuiEventMapCursorStatus.mv2Position.SetZero();
-    mGuiEventMapCursorStatus.miDisplayState   = 2;   // stw 2, 0x1B0
     mGuiEventMapCursorStatus.miAnimationState = 4;   // stw 4, 0x1B4
+    mGuiEventMapCursorStatus.miDisplayState   = 2;   // stw 2, 0x1B0
+    mGuiEventMapCursorStatus.mv2Position      = rw::math::vpu::GetVector2_Zero();
 
     mGuiEventMapIconStatus.liNumberOfIcons = 0;   // stw 0, 0x1C8
     mGuiEventMapIconStatus.lpSatNavIcons   = 0;   // stw 0, 0x1C4
@@ -287,24 +279,13 @@ void CrashNavIconRenderer::Construct()
     mOnlineStartpointsToIgnore.Append(347246);   // 0x00054C6E
     mOnlineStartpointsToIgnore.Append(477888);   // 0x00074AC0
 
-    // ---- the text transform seed (X360 @0x82463744..0x82463830) ---------------------
-    // Four 16-byte lanes are built on the stack and stored to this+0x10/+0x20/+0x30/+0x40
-    // (mOriginXYZ / mRightUp / mColourShift / mColourScale), then TransformByAspectRatio
-    // folds the display aspect in. The lane contents are unambiguous:
-    //   +0x00 origin       (-1, 1, 0, 0)                 flt_820037C8 = -1.0, f30 = 1.0
-    //   +0x10 right/up     (0.0015625, -0.0027777778, 0, 0)
-    //                      flt_8203A474 = 1/640, flt_8203A478 = -1/360 -- i.e. the
-    //                      1280x720 logical screen -> NDC basis (x/640 - 1, 1 - y/360).
-    //                      The vperm/vsldoi pair merges lane 0 of one temp with lane 1 of
-    //                      the other; that is the ONLY merge producing a usable basis.
-    //   +0x20 colour shift (0, 0, 0, 0)
-    //   +0x30 colour scale (1, 1, 1, 1)
-    mTextTransform.mOriginXYZ.Set(-1.0f, 1.0f, 0.0f, 0.0f);
-    // 82463810/1C vperm masks CDA350/CDA3C0 then82463828 vsldoi8:
-    // {right.x,right.y,up.x,up.y} = {1/640,0,0,-1/360}.
-    mTextTransform.mRightUp.Set(0.0015625f, 0.0f, 0.0f, (-0.0027777778f));
-    mTextTransform.mColourShift.SetZero();
-    mTextTransform.mColourScale.Set(1.0f, 1.0f, 1.0f, 1.0f);
+    // ARTIST 0x82463744..0x82463830: the 1280 x 720 screen to the device (x/640 - 1, 1 - y/360), then the display's aspect ratio.
+    mTextTransform.Construct(rw::math::vpu::Vector2(-1.0f, 1.0f),
+                             rw::math::vpu::Vector2(0.0015625f, 0.0f),
+                             rw::math::vpu::Vector2(0.0f, -0.0027777778f),
+                             0.0f,
+                             rw::math::vpu::Vector4(0.0f, 0.0f, 0.0f, 0.0f),
+                             rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f));
     mTextTransform.TransformByAspectRatio();
 }
 
