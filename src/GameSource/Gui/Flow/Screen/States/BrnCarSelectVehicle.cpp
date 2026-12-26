@@ -737,74 +737,80 @@ namespace BrnGui
     // Rebuild the five overview icons so that lCarId sits in the centre slot. The window
     // is clamped at both ends of the car list, so near the ends fewer than five icons are
     // bound and the rest stay empty.
-    void CarSelectVehicle::SetCarouselComponent(CgsID lCarId)
+    void CarSelectVehicle::SetCarouselComponent(CgsID liSelectedCardId)
     {
-        // cpp:1191 -- THE CONSOLE'S OWN guard: it asserts mpVehicleList AND gates the whole
-        // body on it (`lwz 0x28C / beq skip`). Both restored (this one was never a PC guard).
-        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 1191);   // cpp:1191
-        if (mpVehicleList == 0)
-            return;
-
-        mCarouselOverviewSelectableGroup.SetDirty();
-
-        // Blank every icon first.
-        for (s32 liIcon = 0; liIcon < KI_NUMBER_VISIBLE_VEHICLE_ICONS; ++liIcon)
+        // The console's own guard: it asserts mpVehicleList and gates the whole body on it (`lwz 0x28C / beq skip`).
+        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 1191);
+        if (mpVehicleList != 0)
         {
-            RivalTableCell& lrCell = maCarouselOverviewSelectable[liIcon];
-            lrCell.SetCarID(0);
-            lrCell.SetDriven(false);
-            lrCell.SetWrecked(false);
-            lrCell.SetEmpty(true);
-            lrCell.SetDirty();
-        }
+            s32 liCarouselIndex;
 
-        const s32 liNumCars = gsiNumCarouselCars;
+            mCarouselOverviewSelectableGroup.SetDirty();
 
-        // Where is the selected car in the list? (Not found -> index 0.)
-        s32 liSelectedIndex = 0;
-        for (s32 liCar = 0; liCar < liNumCars; ++liCar)
-        {
-            if (maSelectedCars[liCar] == lCarId)
+            // Blank every icon first. SetEmpty(false) comes before the setters below, SetEmpty(true) after them.
+            for (liCarouselIndex = 0; liCarouselIndex < KI_NUMBER_VISIBLE_VEHICLE_ICONS; ++liCarouselIndex)
             {
-                liSelectedIndex = liCar;
-                break;
+                maCarouselOverviewSelectable[liCarouselIndex].SetEmpty(false);
+                maCarouselOverviewSelectable[liCarouselIndex].SetCarID(0);
+                maCarouselOverviewSelectable[liCarouselIndex].SetDriven(false);
+                maCarouselOverviewSelectable[liCarouselIndex].SetWrecked(false);
+                maCarouselOverviewSelectable[liCarouselIndex].SetEmpty(true);
+                maCarouselOverviewSelectable[liCarouselIndex].SetDirty();
             }
-        }
 
-        // The window of icon slots that map onto real cars: slot 2 is the selected car, so
-        // slot i shows car (liSelectedIndex + i - 2), clamped to [0, liNumCars).
-        s32 liFirstIcon = 2 - liSelectedIndex;
-        if (liFirstIcon < 0)
-            liFirstIcon = 0;
+            CgsID* lpaCars   = maSelectedCars;        // DWARF cpp:1198
+            s32    lmNumCars = gsiNumCarouselCars;    // :1199
 
-        s32 liLastIcon = (liNumCars - liSelectedIndex) + 1;
-        if (liLastIcon >= 4)
-            liLastIcon = 4;
-
-        if (liFirstIcon <= liLastIcon)
-        {
-            s32 liVehicleIndex = (liFirstIcon + liSelectedIndex) - 2;
-
-            for (s32 liIcon = liFirstIcon; liIcon <= liLastIcon; ++liIcon, ++liVehicleIndex)
+            // Where is the selected car in the list? (Not found: index 0.)
+            s32 liIndex;
+            s32 liSelectedIndex = 0;
+            for (liIndex = 0; liIndex < lmNumCars; ++liIndex)
             {
-                RivalTableCell& lrCell = maCarouselOverviewSelectable[liIcon];
-
-                lrCell.SetEmpty(false);
-
-                CGS_ASSERT_STREAM_AT(liVehicleIndex >= 0 && liVehicleIndex < liNumCars,
-    "carousel vehicle index out of range ", CGS_ARTIST_FILE, 1239);   // cpp:1239 (streamed form)
-
-                lrCell.SetCarID(maSelectedCars[liVehicleIndex]);
-
-                // Both bit arrays are indexed with the same assert the X360 inlines from
-                // CgsBitArray.h:203 (`index < 128`).
-                lrCell.SetDriven(maSelectedCarsDrivenState.IsBitSet(static_cast<u32>(liVehicleIndex)));
-
-                lrCell.SetWrecked(maSelectedCarsWreckedState.IsBitSet(static_cast<u32>(liVehicleIndex)));
+                if (lpaCars[liIndex] == liSelectedCardId)
+                {
+                    liSelectedIndex = liIndex;
+                    break;
+                }
             }
-        }
 
-        SetSliderBarComponent();
+            // Slot 2 is the selected car, so slot i shows car (liSelectedIndex + i - 2), clamped to the list.
+            s32 liFirstCarouselIndex = rw::math::vpu::Max<s32>(0, 2 - liSelectedIndex);
+            s32 liLastCarouselIndex  = rw::math::vpu::Min<s32>(lmNumCars - liSelectedIndex + 1, KI_NUMBER_VISIBLE_VEHICLE_ICONS - 1);
+
+            for (liCarouselIndex = liFirstCarouselIndex; liCarouselIndex <= liLastCarouselIndex; ++liCarouselIndex)
+            {
+                maCarouselOverviewSelectable[liCarouselIndex].SetEmpty(false);
+
+                s32 liCarouselDeltaFromSelectedIndex = liCarouselIndex - 2;
+                s32 liVechileListIndex = liSelectedIndex + liCarouselDeltaFromSelectedIndex;
+
+                CGS_ASSERT_STREAM_AT(liVechileListIndex >= 0 && liVechileListIndex < lmNumCars,
+                                     "carousel vehicle index out of range ", CGS_ARTIST_FILE, 1239);
+
+                CgsID liVehicleId = lpaCars[liVechileListIndex];
+                maCarouselOverviewSelectable[liCarouselIndex].SetCarID(liVehicleId);
+
+                if (maSelectedCarsDrivenState.IsBitSet(liVechileListIndex))
+                {
+                    maCarouselOverviewSelectable[liCarouselIndex].SetDriven(true);
+                }
+                else
+                {
+                    maCarouselOverviewSelectable[liCarouselIndex].SetDriven(false);
+                }
+
+                if (maSelectedCarsWreckedState.IsBitSet(liVechileListIndex))
+                {
+                    maCarouselOverviewSelectable[liCarouselIndex].SetWrecked(true);
+                }
+                else
+                {
+                    maCarouselOverviewSelectable[liCarouselIndex].SetWrecked(false);
+                }
+            }
+
+            SetSliderBarComponent();
+        }
     }
 
     // ---- SetSliderBarComponent (DWARF cpp:1264) ------------------------------------

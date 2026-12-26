@@ -110,26 +110,13 @@ void OnlineTeamSelection::Update()
     {
         switch (liEventId)
         {
-        case KI_EVENT_CONTROLLER_PRESSED:
-            HandleControllerInputPressed(lpEvent);
-            break;
-
-        case KI_EVENT_APT_TRIGGER:
-            break;
-
-        case KI_EVENT_DISCONNECT:
-        {
-            // The console re-reads the cache through the access pointers here (not the
-            // latched mpGuiCache): a disconnect can arrive before the cache event.
-            if (!mpStateInterface->GetAccessPointers()->GetGuiCache()->IsPerformInviteReceived())
-                mpStateInterface->GetAccessPointers()->GetGuiCache()->SetDoDisconnectPopup(lpEvent);
-            SendStateEvent("DISCONNECT");
-            break;
-        }
-
         case KI_EVENT_GUI_CACHE:
             HandleGuiCacheEvent(lpEvent);
             CheckForCompletedLoads();
+            break;
+
+        case KI_EVENT_CONTROLLER_PRESSED:
+            HandleControllerInputPressed(lpEvent);
             break;
 
         case KI_EVENT_LOBBY_PLAYER_LIST:
@@ -144,10 +131,23 @@ void OnlineTeamSelection::Update()
                 if (liHighlightedIndex > -1)
                     liSelectedPlayerID = lpPlayerList->maPlayers[liHighlightedIndex].mPlayerID;
             }
-            if (static_cast<u32>(meSubState) >= static_cast<u32>(E_SUBSTATE_MAIN))
+            if (meSubState != E_SUBSTATE_LOADING_SCREEN && meSubState != E_SUBSTATE_LOADING_COMPONENTS)
                 ShowPlayerList(liSelectedPlayerID);
             break;
         }
+
+        case KI_EVENT_DISCONNECT:
+        {
+            // The console re-reads the cache through the access pointers here (not the
+            // latched mpGuiCache): a disconnect can arrive before the cache event.
+            if (!mpStateInterface->GetAccessPointers()->GetGuiCache()->IsPerformInviteReceived())
+                mpStateInterface->GetAccessPointers()->GetGuiCache()->SetDoDisconnectPopup(lpEvent);
+            SendStateEvent("DISCONNECT");
+            break;
+        }
+
+        case KI_EVENT_APT_TRIGGER:
+            break;
 
         default:
             CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 188 << "\n", CGS_ARTIST_FILE, 188);

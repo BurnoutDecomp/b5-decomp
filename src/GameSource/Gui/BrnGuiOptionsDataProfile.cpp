@@ -543,17 +543,9 @@ void OptionsDataProfile::OnlineSaveRoute::SetToGameParams(
 //   473 (0x1D9,  1B) : mbTips
 //   278 (0x116,  4B) : meCameraFeedSetting
 //
-// The parameter arrives as the header's opaque BrnGui::GuiEventQueueSmall
-// forward; the real object is the CgsGui small queue (a CgsModule::
-// VariableEventQueue<4096,16> -- ScreenLoading::ApplyOptionsDataProfileSettings
-// constructs exactly that and bridges the pointer). Recovered here the same way
-// the GUI states recover their opaque in-queues.
 // ---------------------------------------------------------------------------
-void OptionsDataProfile::NotifyOtherModulesLoadComplete(GuiEventQueueSmall* lpQueue)
+void OptionsDataProfile::NotifyOtherModulesLoadComplete(CgsGui::GuiEventQueueSmall* lpQueue)
 {
-    typedef CgsModule::VariableEventQueue<4096, 16> LoadCompleteQueue;
-    LoadCompleteQueue* lpOutQueue = reinterpret_cast<LoadCompleteQueue*>(lpQueue);
-
     // 458: both trax-availability sets (two 16-byte FastBitArray<128> payloads).
     {
         struct TraxAvailableRecord
@@ -564,7 +556,7 @@ void OptionsDataProfile::NotifyOtherModulesLoadComplete(GuiEventQueueSmall* lpQu
         TraxAvailableRecord lRecord;
         lRecord.mFreeBurn = mTraxAvailableInFreeBurn;
         lRecord.mEvents   = mTraxAvailableInEvents;
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRecord), 458, 32);
+        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRecord), 458, 32);
     }
 
     // 459: the fully-played set plus the two last-played indices.
@@ -579,13 +571,13 @@ void OptionsDataProfile::NotifyOtherModulesLoadComplete(GuiEventQueueSmall* lpQu
         lRecord.mFullyPlayed                    = mTraxFullyPlayed;
         lRecord.miLastPlayedSongIndex           = miLastPlayedSongIndex;
         lRecord.miLastPictureParadiseMusicIndex = miLastPictureParadiseMusicIndex;
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRecord), 459, 24);
+        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRecord), 459, 24);
     }
 
     // 463: the music/SFX volume pair.
     {
         s32 laiVolumes[2] = { mMusicVolume, mSFXVolume };
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(laiVolumes), 463, 8);
+        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(laiVolumes), 463, 8);
     }
 
     CGS_ASSERT_AT(false == mbIsLocked, "false == mbIsLocked", CGS_ARTIST_FILE, 640 /* ARTIST 0x82511174 */);   // cpp:640
@@ -593,13 +585,13 @@ void OptionsDataProfile::NotifyOtherModulesLoadComplete(GuiEventQueueSmall* lpQu
     // The scalar settings, one event each (X360 wire sizes).
     {
         s32 liValue = miVoipVolume;
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liValue), 474, 4);
+        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liValue), 474, 4);
 
         liValue = static_cast<s32>(meTraxPlayOrderMode);
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liValue), 462, 4);
+        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liValue), 462, 4);
 
         liValue = mbDefaultGameCamera;
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liValue), 475, 4);
+        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liValue), 475, 4);
     }
 
     // 472: the three controller-behaviour bytes (DWARF cpp:276 lControllerSettingsEvent).
@@ -608,7 +600,7 @@ void OptionsDataProfile::NotifyOtherModulesLoadComplete(GuiEventQueueSmall* lpQu
         lControllerSettingsEvent.mbSixAxisShowtime = mbSixAxisShowtime;
         lControllerSettingsEvent.mbSixAxisSteering = mbSixAxisSteering;
         lControllerSettingsEvent.mbForceFeedback   = mbForceFeedback;
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lControllerSettingsEvent),
+        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lControllerSettingsEvent),
                              lControllerSettingsEvent.GetEventType(), sizeof(lControllerSettingsEvent));
     }
 
@@ -616,14 +608,14 @@ void OptionsDataProfile::NotifyOtherModulesLoadComplete(GuiEventQueueSmall* lpQu
     {
         GuiEventGameOptionsSettings lGameOptionsSettings;
         lGameOptionsSettings.mbGameTips = mbTips;
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lGameOptionsSettings),
+        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lGameOptionsSettings),
                              lGameOptionsSettings.GetEventType(), sizeof(lGameOptionsSettings));
     }
 
     // 278: the camera-feed selection.
     {
         s32 liCameraFeed = static_cast<s32>(meCameraFeedSetting);
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liCameraFeed), 278, 4);
+        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liCameraFeed), 278, 4);
     }
 }
 

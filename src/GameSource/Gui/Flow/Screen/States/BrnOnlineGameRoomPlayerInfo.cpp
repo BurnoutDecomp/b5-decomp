@@ -498,7 +498,15 @@ namespace BrnGui
                     HandlePerformOnlinePauseOption(lpEvent);
                     break;
 
-                // Registered in maiEventToObserve but consumed with no action here.
+                default:
+                    // cpp:748 -- streamed as "Unexpected event received : " << liEventId <<
+                    // " in " << <file> << " at line " << 748 << "\n" (DWARF local lStrStream);
+                    // the assert is non-fatal.
+                    CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 748 << "\n", CGS_ARTIST_FILE, 748);
+                    break;
+
+                // Registered in maiEventToObserve but consumed with no action here. The last group of the switch and without a
+                // `break`: ARTIST leaves its compare chain with `beq` to the end (0x824B0F98).
                 case 8:
                 case 14:
                 case 16:
@@ -510,14 +518,7 @@ namespace BrnGui
                 case 334:
                 case 344:
                 case 406:
-                    break;
-
-                default:
-                    // cpp:748 -- streamed as "Unexpected event received : " << liEventId <<
-                    // " in " << <file> << " at line " << 748 << "\n" (DWARF local lStrStream);
-                    // the assert is non-fatal.
-                    CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 748 << "\n", CGS_ARTIST_FILE, 748);
-                    break;
+                    ;
             }
 
             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);

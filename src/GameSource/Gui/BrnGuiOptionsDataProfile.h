@@ -53,7 +53,6 @@ namespace BrnGui
     // See that header's banner for the asm that settles the real 32-byte shape.
     class GuiCache;
     struct GuiEventNetworkGameParams;
-    class GuiEventQueueSmall;
 }
 
 // The REAL BrnNetwork::EBoostType and BrnGameState::GameStateModuleIO::EGameModeType
@@ -136,7 +135,7 @@ struct OptionsDataProfile
     bool IsIncorrectVersion() const;
     bool IsUpgradable() const;
     bool UpgradeFrom(const void* lpvSourceProfile, s32* lpiOutOldVersionSize);
-    void NotifyOtherModulesLoadComplete(GuiEventQueueSmall* lpQueue);
+    void NotifyOtherModulesLoadComplete(CgsGui::GuiEventQueueSmall* lpQueue);
 
     void             SetTraxAvailableInFreeBurn(const EATraxArrayType* lpTraxAvailable);
     EATraxArrayType* GetTraxAvailableInFreeBurn();

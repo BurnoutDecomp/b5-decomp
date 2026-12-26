@@ -1716,67 +1716,35 @@ namespace BrnGui
 
         switch (meScreenType)   // lwz +0x60DC
         {
-        case E_SCREEN_TYPE_OFFLINE:   // loc_824B6B84
+        case E_SCREEN_TYPE_OFFLINE:
             {
-                leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_VISIBLE;   // li r28, 0
+                leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_VISIBLE;
 
-                const CrashNavPanel::PanelType lePanelType = mCrashNavPanel.GetPanelActiveFilterMode();   // lwz +0x770
-
-                if (lePanelType == CrashNavPanel::E_PANEL_EVENT)
+                if (mCrashNavPanel.GetPanelActiveFilterMode() == CrashNavPanel::E_PANEL_EVENT)
                 {
-                    // The X360 computes this with cntlzw/extrwi/xori -- the compiler's
-                    // branchless form of `muHoveredEventID != 0`, de-optimised back.
-                    leNavigationButtonsState = (muHoveredEventID != 0)
-                        ? E_BUTTON_PROMPT_ANIMATION_STATES_OFFLINE_EVENT
-                        : E_BUTTON_PROMPT_ANIMATION_STATES_OFFLINE_NONE_SELECTED;
-                }
-                else if (lePanelType == CrashNavPanel::E_PANEL_ROADSIGN &&
-                         (mpLockedIconName != NULL ||          // lwz  +0x608C
-                          mbLocalPlayerSelected ||             // lbz  +0x60D8
-                          meCursorMode == E_CURSORMODE_PANNING))   // lwz +0x5F50, cmpwi 4
-                {
-                    // loc_824B6B24 -- the plain (non-"Back") road-scores prompt sets.
-                    if (mCrashNavPanel.GetRoadPanelScoreMode() == KI_ROAD_PANEL_SCORE_MODE_OFFLINE_PROMPTS)
+                    if (0 != muHoveredEventID)   // ARTIST subtracts the zero (0x824B6B98), as the constant-first asserts below
                     {
-                        leNavigationButtonsState =
-                            (mpGuiCache->AreRoadRuleFriendScoresAvailable() &&
-                             mCrashNavPanel.IsRoadRuleFriendSelected())
-                                ? E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_OFFLINE_SCORES_X360
-                                : E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_OFFLINE_SCORES;
+                        leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_OFFLINE_EVENT;
                     }
-                    else if (mCrashNavPanel.GetRoadPanelScoreMode() == KI_ROAD_PANEL_SCORE_MODE_ONLINE_PROMPTS)
+                    else
                     {
-                        leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_ONLINE_SCORES;
+                        leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_OFFLINE_NONE_SELECTED;
                     }
-                    // Any other score mode leaves the COUNT sentinel in place and trips
-                    // the cpp:1016 assert below (X360: `bne loc_824B6928`).
                 }
-                else
+                else if (mCrashNavPanel.GetPanelActiveFilterMode() == CrashNavPanel::E_PANEL_ROADSIGN)
                 {
-                    leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_OFFLINE_NONE_SELECTED;
-                }
-            }
-            break;
-
-        case E_SCREEN_TYPE_ONLINE:   // loc_824B6A98
-            {
-                leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_INVISIBLE;   // li r28, 1
-
-                const CrashNavPanel::PanelType lePanelType = mCrashNavPanel.GetPanelActiveFilterMode();
-
-                if (lePanelType == CrashNavPanel::E_PANEL_ROADSIGN)
-                {
-                    if (mpLockedIconName != NULL || mbLocalPlayerSelected ||
-                        meCursorMode == E_CURSORMODE_PANNING)
+                    if (mpLockedIconName != NULL || mbLocalPlayerSelected || meCursorMode == E_CURSORMODE_PANNING)
                     {
-                        // Shares loc_824B6B24 with the offline screen: same constants.
                         if (mCrashNavPanel.GetRoadPanelScoreMode() == KI_ROAD_PANEL_SCORE_MODE_OFFLINE_PROMPTS)
                         {
-                            leNavigationButtonsState =
-                                (mpGuiCache->AreRoadRuleFriendScoresAvailable() &&
-                                 mCrashNavPanel.IsRoadRuleFriendSelected())
-                                    ? E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_OFFLINE_SCORES_X360
-                                    : E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_OFFLINE_SCORES;
+                            if (mpGuiCache->AreRoadRuleFriendScoresAvailable() && mCrashNavPanel.IsRoadRuleFriendSelected())
+                            {
+                                leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_OFFLINE_SCORES_X360;
+                            }
+                            else
+                            {
+                                leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_OFFLINE_SCORES;
+                            }
                         }
                         else if (mCrashNavPanel.GetRoadPanelScoreMode() == KI_ROAD_PANEL_SCORE_MODE_ONLINE_PROMPTS)
                         {
@@ -1788,47 +1756,105 @@ namespace BrnGui
                         leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_OFFLINE_NONE_SELECTED;
                     }
                 }
-                else if (lePanelType == CrashNavPanel::E_PANEL_RIVALS)   // loc_824B6AB8
-                {
-                    // A rival is "named" either because the player-name buffer is filled
-                    // in or because the locked icon is a networked rival.
-                    leNavigationButtonsState =
-                        (mPlayerName.macName[0] != '\0' ||
-                         mLockedIconInfo.GetIconType() ==
-                             GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
-                            ? E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE_RIVAL
-                            : E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE;
-                }
                 else
                 {
-                    // MEASURED (`li r29, 5` @0x824B6AB0): the ONLINE screen's fall-through
-                    // is the *_PAUSE prompt set, the same constant the ONLINE_FROM_PAUSE
-                    // screen uses (@0x824B69CC), even though its own rival arm just above
-                    // uses the non-pause 4. Transcribed as found; not "corrected".
-                    leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE_PAUSE;
+                    leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_OFFLINE_NONE_SELECTED;
                 }
             }
             break;
 
-        case E_SCREEN_TYPE_ONLINE_FROM_PAUSE:   // loc_824B69B4
+        case E_SCREEN_TYPE_ONLINE:
             {
-                leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_INVISIBLE;
-
-                const CrashNavPanel::PanelType lePanelType = mCrashNavPanel.GetPanelActiveFilterMode();
-
-                if (lePanelType == CrashNavPanel::E_PANEL_ROADSIGN)   // loc_824B6A08
+                switch (mCrashNavPanel.GetPanelActiveFilterMode())
                 {
-                    if (mpLockedIconName != NULL || mbLocalPlayerSelected ||
-                        meCursorMode == E_CURSORMODE_PANNING)
+                case CrashNavPanel::E_PANEL_RIVALS:
+                    if (mPlayerName.macName[0] != '\0')
                     {
-                        // loc_824B6A38 -- the "Back" flavours of the same three states.
+                        leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_INVISIBLE;
+                        leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE_RIVAL;
+                    }
+                    else if (mLockedIconInfo.GetIconType() == GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
+                    {
+                        leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_INVISIBLE;
+                        leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE_RIVAL;
+                    }
+                    else
+                    {
+                        leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_INVISIBLE;
+                        leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE;
+                    }
+                    break;
+
+                case CrashNavPanel::E_PANEL_ROADSIGN:
+                    leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_INVISIBLE;
+                    if (mpLockedIconName != NULL || mbLocalPlayerSelected || meCursorMode == E_CURSORMODE_PANNING)
+                    {
                         if (mCrashNavPanel.GetRoadPanelScoreMode() == KI_ROAD_PANEL_SCORE_MODE_OFFLINE_PROMPTS)
                         {
-                            leNavigationButtonsState =
-                                (mpGuiCache->AreRoadRuleFriendScoresAvailable() &&
-                                 mCrashNavPanel.IsRoadRuleFriendSelected())
-                                    ? E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_OFFLINE_SCORES_X360_BACK
-                                    : E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_OFFLINE_SCORES_BACK;
+                            if (mpGuiCache->AreRoadRuleFriendScoresAvailable() && mCrashNavPanel.IsRoadRuleFriendSelected())
+                            {
+                                leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_OFFLINE_SCORES_X360;
+                            }
+                            else
+                            {
+                                leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_OFFLINE_SCORES;
+                            }
+                        }
+                        else if (mCrashNavPanel.GetRoadPanelScoreMode() == KI_ROAD_PANEL_SCORE_MODE_ONLINE_PROMPTS)
+                        {
+                            leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_ONLINE_SCORES;
+                        }
+                    }
+                    else
+                    {
+                        leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_OFFLINE_NONE_SELECTED;
+                    }
+                    break;
+
+                default:
+                    leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_INVISIBLE;
+                    leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE_PAUSE;
+                    break;
+                }
+            }
+            break;
+
+        case E_SCREEN_TYPE_ONLINE_FROM_PAUSE:
+            {
+                switch (mCrashNavPanel.GetPanelActiveFilterMode())
+                {
+                case CrashNavPanel::E_PANEL_RIVALS:
+                    if (mPlayerName.macName[0] != '\0')
+                    {
+                        leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_INVISIBLE;
+                        leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE_PAUSE_RIVAL;
+                    }
+                    else if (mLockedIconInfo.GetIconType() == GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
+                    {
+                        leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_INVISIBLE;
+                        leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE_PAUSE_RIVAL;
+                    }
+                    else
+                    {
+                        leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_INVISIBLE;
+                        leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE_PAUSE;
+                    }
+                    break;
+
+                case CrashNavPanel::E_PANEL_ROADSIGN:
+                    leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_INVISIBLE;
+                    if (mpLockedIconName != NULL || mbLocalPlayerSelected || meCursorMode == E_CURSORMODE_PANNING)
+                    {
+                        if (mCrashNavPanel.GetRoadPanelScoreMode() == KI_ROAD_PANEL_SCORE_MODE_OFFLINE_PROMPTS)
+                        {
+                            if (mpGuiCache->AreRoadRuleFriendScoresAvailable() && mCrashNavPanel.IsRoadRuleFriendSelected())
+                            {
+                                leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_OFFLINE_SCORES_X360_BACK;
+                            }
+                            else
+                            {
+                                leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ROADS_OFFLINE_SCORES_BACK;
+                            }
                         }
                         else if (mCrashNavPanel.GetRoadPanelScoreMode() == KI_ROAD_PANEL_SCORE_MODE_ONLINE_PROMPTS)
                         {
@@ -1839,19 +1865,12 @@ namespace BrnGui
                     {
                         leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_OFFLINE_NONE_SELECTED;
                     }
-                }
-                else if (lePanelType == CrashNavPanel::E_PANEL_RIVALS)   // loc_824B69D4
-                {
-                    leNavigationButtonsState =
-                        (mPlayerName.macName[0] != '\0' ||
-                         mLockedIconInfo.GetIconType() ==
-                             GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
-                            ? E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE_PAUSE_RIVAL
-                            : E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE_PAUSE;
-                }
-                else
-                {
+                    break;
+
+                default:
+                    leTitleButtonsState = E_VISIBLE_ANIMATION_STATES_INVISIBLE;
                     leNavigationButtonsState = E_BUTTON_PROMPT_ANIMATION_STATES_ONLINE_PAUSE;
+                    break;
                 }
             }
             break;

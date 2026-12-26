@@ -9,8 +9,9 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache (GetOptionsDataProfile)
 #include "GameSource/Gui/BrnGuiOptionsDataProfile.h"                      // BrnGui::OptionsDataProfile
 
-#include <cstring>   // memcpy (the trax repost payload copies)
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiEventControllerSettings, GuiOptionsBrightnessContrast
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                     // GuiEventAudioSettings, GuiEventDirectorSettings, GuiEventNetworkSettingsUpdate
 
 // BrnGui::ScreenLoading -- reconstructed from BURNOUT_X360_ARTIST.XEX:
 //   OnEnter @0x824D0CA8   OnLeave @0x824B8FD0   Update @0x824DA770
@@ -31,89 +32,6 @@ namespace BrnGui
 
 
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-
-
-        // ---- the options-profile repost records (ApplyOptionsDataProfileSettings
-        //      re-publishes the profile's load-complete feedback onto the GUI out
-        //      channel; record shapes from the X360 emitters) -------------------------
-
-        // { 4, N, 12, word } (16 bytes) -- the word reposts (278 network update, 462
-        // trax play order, 475 settings word).
-        template <s32 N>
-        struct GuiWordEvent16 : public CgsGui::GuiEvent<N>
-        {
-            u32 muValue;   // +0x0C
-            explicit GuiWordEvent16(u32 luValue) : muValue(luValue) {}
-            GuiWordEvent16() {}
-        };
-
-        template <s32 N>
-        void PostWordEvent16(CgsGui::StateInterface* lpInterface, u32 luValue)
-        {
-            GuiWordEvent16<N> lEvent(luValue);
-            lpInterface->OutputGuiEvent(lEvent);
-        }
-
-        // { 1, 473, 12, byte } (16 bytes) -- the game-options settings byte repost.
-        struct GuiByteEvent16 : public CgsGui::GuiEvent<473>
-        {
-            u8 mu8Value;   // +0x0C
-            explicit GuiByteEvent16(u8 lu8Value) : mu8Value(lu8Value)
-            {}
-            GuiByteEvent16() {}
-        };
-
-        // { 8, 463, 12, w0, w1 } (20 bytes) -- the settings qword repost.
-        struct GuiSettingsEvent20 : public CgsGui::GuiEvent<463>
-        {
-            u32 muWord0;   // +0x0C
-            u32 muWord1;   // +0x10
-            GuiSettingsEvent20(u32 luWord0, u32 luWord1)
-                : muWord0(luWord0), muWord1(luWord1) {}
-            GuiSettingsEvent20() {}
-        };
-
-        // { 32, 458, 16, <pad>, 32 payload bytes } (48 bytes) -- the trax-availability
-        // repost (two 128-bit trax bit sets; the OutputGuiEvent<GuiEventAudioTraxUpdate>
-        // wire @0x824C30A0).
-        struct CGS_ALIGN(8) GuiTraxUpdateEvent48 : public CgsGui::GuiEvent<458>
-        {
-            u8  maTraxBits[32];   // +0x10 (EATraxArrayType pair)
-            GuiTraxUpdateEvent48() {}
-        };
-
-        // { 24, 459, 16, <pad>, 24 payload bytes } (40 bytes) -- the last-played-indexes
-        // repost (the OutputGuiEvent<GuiEventAudioTraxLastPlayedIndexes> wire @0x824C3110).
-        struct CGS_ALIGN(8) GuiTraxLastPlayedEvent40 : public CgsGui::GuiEvent<459>
-        {
-            u8  maIndexes[24];    // +0x10
-            GuiTraxLastPlayedEvent40() {}
-        };
-
-        // { 3, 472, 12, 3 bytes } (16 bytes) -- the controller-settings repost (the
-        // OutputGuiEvent<GuiEventControllerSettings> wire @0x82493778).
-        struct GuiControllerSettingsEvent16 : public CgsGui::GuiEvent<472>
-        {
-            u8 maSettings[3];   // +0x0C
-            explicit GuiControllerSettingsEvent16(const u8* lpau8Settings)
-            {
-                maSettings[0] = lpau8Settings[0];
-                maSettings[1] = lpau8Settings[1];
-                maSettings[2] = lpau8Settings[2];
-            }
-            GuiControllerSettingsEvent16() {}
-        };
-
-        // { 8, 545, 12, brightness, contrast } (20 bytes) -- the display-calibration
-        // hand-off closing ApplyOptionsDataProfileSettings.
-        struct GuiBrightnessContrastEvent20 : public CgsGui::GuiEvent<545>
-        {
-            s32 miBrightness;   // +0x0C
-            s32 miContrast;     // +0x10
-            GuiBrightnessContrastEvent20(s32 liBrightness, s32 liContrast)
-                : miBrightness(liBrightness), miContrast(liContrast) {}
-            GuiBrightnessContrastEvent20() {}
-        };
     }
 
     // @ 0x820666FC (.rdata, read from the image): the two observed ids, in table order.
@@ -248,91 +166,95 @@ namespace BrnGui
     // brightness/contrast hand-off (545).
     void ScreenLoading::ApplyOptionsDataProfileSettings()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 201);   // cpp:201
+        const CgsModule::Event* lpOptionDataEvent;      // DWARF cpp:196
+        s32 liOptionDataEventSize;                      // :197
+        s32 liOptionDataEventId;                        // :198
+        CgsGui::GuiEventQueueSmall lOptionDataEventQueue;   // :199
 
-        CgsGui::GuiEventQueueSmall lOptionDataEventQueue;
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 201);
+
         lOptionDataEventQueue.Construct();
+        mpGuiCache->GetMenuOptionsData()->NotifyOtherModulesLoadComplete(&lOptionDataEventQueue);
 
-        OptionsDataProfile* lpProfile = mpGuiCache->GetMenuOptionsData();
-        // BrnGuiOptionsDataProfile.h forward-declares its queue param as the (not yet
-        // homed) BrnGui::GuiEventQueueSmall; the real object is the CgsGui small queue --
-        // bridged here until that header adopts the CgsGui typedef.
-        lpProfile->NotifyOtherModulesLoadComplete(
-            reinterpret_cast<GuiEventQueueSmall*>(&lOptionDataEventQueue));
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liOptionDataEventSize = 0;
-        for (s32 liOptionDataEventId = lOptionDataEventQueue.GetFirstEvent(&lpEvent, &liOptionDataEventSize);
-             lpEvent != 0;
-             liOptionDataEventId = lOptionDataEventQueue.GetNextEvent(lpEvent, &lpEvent, &liOptionDataEventSize))
+        liOptionDataEventId = lOptionDataEventQueue.GetFirstEvent(&lpOptionDataEvent, &liOptionDataEventSize);
+        while (lpOptionDataEvent != 0)
         {
             switch (liOptionDataEventId)
             {
-            case 278:   // network camera-feed update word
-                CGS_ASSERT_AT(lpEvent != 0, "lpNetworkUpdate", CGS_ARTIST_FILE, 272);   // cpp:272
-                PostWordEvent16<278>(mpStateInterface, *reinterpret_cast<const u32*>(lpEvent));
-                break;
-
-            case 458:   // trax availability (two 128-bit sets)
+            case 458:
             {
-                CGS_ASSERT_AT(lpEvent != 0, "lpTraxEvent", CGS_ARTIST_FILE, 216);       // cpp:216
-                GuiTraxUpdateEvent48 lTraxUpdate;
-                std::memcpy(lTraxUpdate.maTraxBits, lpEvent, sizeof(lTraxUpdate.maTraxBits));
-                mpStateInterface->OutputGuiEvent(lTraxUpdate);
+                const GuiEventAudioTraxUpdate* lpTraxEvent = reinterpret_cast<const GuiEventAudioTraxUpdate*>(lpOptionDataEvent);
+                CGS_ASSERT_AT(lpTraxEvent != 0, "lpTraxEvent", CGS_ARTIST_FILE, 216);
+                GuiEventAudioTraxUpdate lTraxEvent = *lpTraxEvent;
+                mpStateInterface->OutputGuiEvent(lTraxEvent);
                 break;
             }
-
-            case 459:   // trax last-played indexes
+            case 459:
             {
-                CGS_ASSERT_AT(lpEvent != 0, "lpTraxEvent", CGS_ARTIST_FILE, 224);       // cpp:224
-                GuiTraxLastPlayedEvent40 lLastPlayed;
-                std::memcpy(lLastPlayed.maIndexes, lpEvent, sizeof(lLastPlayed.maIndexes));
-                mpStateInterface->OutputGuiEvent(lLastPlayed);
+                const GuiEventAudioTraxLastPlayedIndexes* lpTraxEvent = reinterpret_cast<const GuiEventAudioTraxLastPlayedIndexes*>(lpOptionDataEvent);
+                CGS_ASSERT_AT(lpTraxEvent != 0, "lpTraxEvent", CGS_ARTIST_FILE, 224);
+                GuiEventAudioTraxLastPlayedIndexes lTraxEvent = *lpTraxEvent;
+                mpStateInterface->OutputGuiEvent(lTraxEvent);
                 break;
             }
-
-            case 462:   // trax play-order mode
-                CGS_ASSERT_AT(lpEvent != 0, "lpPlayOrderEvent", CGS_ARTIST_FILE, 240);  // cpp:240
-                PostWordEvent16<462>(mpStateInterface, *reinterpret_cast<const u32*>(lpEvent));
-                break;
-
-            case 463:   // settings pair
+            case 463:
             {
-                CGS_ASSERT_AT(lpEvent != 0, "lpSettingsEvent", CGS_ARTIST_FILE, 232);   // cpp:232
-                const u32* lpauWords = reinterpret_cast<const u32*>(lpEvent);
-                GuiSettingsEvent20 lSettingsEvent(lpauWords[0], lpauWords[1]);
+                const GuiEventAudioSettings* lpSettingsEvent = reinterpret_cast<const GuiEventAudioSettings*>(lpOptionDataEvent);
+                CGS_ASSERT_AT(lpSettingsEvent != 0, "lpSettingsEvent", CGS_ARTIST_FILE, 232);
+                GuiEventAudioSettings lSettingsEvent = *lpSettingsEvent;
                 mpStateInterface->OutputGuiEvent(lSettingsEvent);
                 break;
             }
-
-            case 472:   // controller settings (three bytes)
+            case 462:
             {
-                CGS_ASSERT_AT(lpEvent != 0, "lpControllerSettingsEvent", CGS_ARTIST_FILE, 256);   // cpp:256
-                GuiControllerSettingsEvent16 lControllerSettingsEvent(reinterpret_cast<const u8*>(lpEvent));
+                const GuiEventAudioTraxPlayOrder* lpPlayOrderEvent = reinterpret_cast<const GuiEventAudioTraxPlayOrder*>(lpOptionDataEvent);
+                CGS_ASSERT_AT(lpPlayOrderEvent != 0, "lpPlayOrderEvent", CGS_ARTIST_FILE, 240);
+                GuiEventAudioTraxPlayOrder lPlayOrderEvent = *lpPlayOrderEvent;
+                mpStateInterface->OutputGuiEvent(lPlayOrderEvent);
+                break;
+            }
+            case 475:
+            {
+                const GuiEventDirectorSettings* lpSettingsEvent = reinterpret_cast<const GuiEventDirectorSettings*>(lpOptionDataEvent);
+                CGS_ASSERT_AT(lpSettingsEvent != 0, "lpSettingsEvent", CGS_ARTIST_FILE, 248);
+                GuiEventDirectorSettings lSettingsEvent = *lpSettingsEvent;
+                mpStateInterface->OutputGuiEvent(lSettingsEvent);
+                break;
+            }
+            case 472:
+            {
+                const GuiEventControllerSettings* lpControllerSettingsEvent = reinterpret_cast<const GuiEventControllerSettings*>(lpOptionDataEvent);
+                CGS_ASSERT_AT(lpControllerSettingsEvent != 0, "lpControllerSettingsEvent", CGS_ARTIST_FILE, 256);
+                GuiEventControllerSettings lControllerSettingsEvent = *lpControllerSettingsEvent;
                 mpStateInterface->OutputGuiEvent(lControllerSettingsEvent);
                 break;
             }
-
-            case 473:   // game-options settings byte
+            case 473:
             {
-                CGS_ASSERT_AT(lpEvent != 0, "lpGameOptionsSettingsEvent", CGS_ARTIST_FILE, 264);   // cpp:264
-                GuiByteEvent16 lGameOptionsSettingsEvent(*reinterpret_cast<const u8*>(lpEvent));
+                const GuiEventGameOptionsSettings* lpGameOptionsSettingsEvent = reinterpret_cast<const GuiEventGameOptionsSettings*>(lpOptionDataEvent);
+                CGS_ASSERT_AT(lpGameOptionsSettingsEvent != 0, "lpGameOptionsSettingsEvent", CGS_ARTIST_FILE, 264);
+                GuiEventGameOptionsSettings lGameOptionsSettingsEvent = *lpGameOptionsSettingsEvent;
                 mpStateInterface->OutputGuiEvent(lGameOptionsSettingsEvent);
                 break;
             }
-
-            case 475:   // settings word
-                CGS_ASSERT_AT(lpEvent != 0, "lpSettingsEvent", CGS_ARTIST_FILE, 248);   // cpp:248
-                PostWordEvent16<475>(mpStateInterface, *reinterpret_cast<const u32*>(lpEvent));
+            case 278:
+            {
+                const GuiEventNetworkSettingsUpdate* lpNetworkUpdate = reinterpret_cast<const GuiEventNetworkSettingsUpdate*>(lpOptionDataEvent);
+                CGS_ASSERT_AT(lpNetworkUpdate != 0, "lpNetworkUpdate", CGS_ARTIST_FILE, 272);
+                GuiEventNetworkSettingsUpdate lNetworkUpdate = *lpNetworkUpdate;
+                mpStateInterface->OutputGuiEvent(lNetworkUpdate);
                 break;
-
+            }
             default:
                 break;
             }
+
+            liOptionDataEventId = lOptionDataEventQueue.GetNextEvent(lpOptionDataEvent, &lpOptionDataEvent, &liOptionDataEventSize);
         }
 
-        GuiBrightnessContrastEvent20 lBrightnessContrastUpdate(lpProfile->GetBrightness(),
-                                                  lpProfile->GetContrast());
+        GuiOptionsBrightnessContrast lBrightnessContrastUpdate;   // :283
+        lBrightnessContrastUpdate.mBrightness = mpGuiCache->GetMenuOptionsData()->GetBrightness();
+        lBrightnessContrastUpdate.mContrast   = mpGuiCache->GetMenuOptionsData()->GetContrast();
         mpStateInterface->OutputGuiEvent(lBrightnessContrastUpdate);
     }
 }

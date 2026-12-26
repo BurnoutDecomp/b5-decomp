@@ -135,10 +135,9 @@ struct VehicleListEntry
     // coincide only while the enumerators happen to be contiguous.
     bool IsLiveryColour() const
     {
-        const u8 lu8Kind = GetLiveryType();
-        return lu8Kind == E_LIVERY_TYPE_COLOUR
-            || lu8Kind == E_LIVERY_TYPE_COLOUR_ALT
-            || lu8Kind == E_LIVERY_TYPE_SILVER;
+        return GetLiveryType() == E_LIVERY_TYPE_COLOUR
+            || GetLiveryType() == E_LIVERY_TYPE_COLOUR_ALT
+            || GetLiveryType() == E_LIVERY_TYPE_SILVER;
     }
 
     // DWARF h:439, header-inline: ARTIST expands it in VehicleList::AddListResource (0x8267B2E8-0x8267B338).

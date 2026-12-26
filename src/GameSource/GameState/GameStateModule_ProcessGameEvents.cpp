@@ -1098,7 +1098,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             CarSelectionResponseAction lAction;
             s32 liCarIndex;
             s32 liNumCarsInResponse;
-            BrnProgression::Profile* lpProfile;
+            const BrnProgression::Profile* lpProfile;   // const: the livery lookup below fetches the profile again
 
             GetListOfPlayerSelectableVehicles(lAction.maCars);
             lAction.mHasBeenDrivenBitArray.UnSetAll();
@@ -1138,7 +1138,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 {
                     lBaseCarID = lAction.maCars[liCarIndex];
                 }
-                lpLiveryData = lpProfile->GetChosenLiveryDataForBaseCar(lBaseCarID);
+                lpLiveryData = mProgressionManager.GetProfile()->GetChosenLiveryDataForBaseCar(lBaseCarID);
                 if (lpLiveryData != 0)
                 {
                     lAction.mHasBeenDrivenBitArray.SetBitToBool(liCarIndex, lpLiveryData->mfDistanceDriven > 0.0f);

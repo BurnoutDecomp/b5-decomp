@@ -1096,7 +1096,7 @@ void ProfileManager::ReportTaskCompleted()
 
                 reinterpret_cast<OptionsDataProfile*>(mStoredData.mOptionsDataProfile.maData)
                     ->NotifyOtherModulesLoadComplete(
-                        reinterpret_cast<GuiEventQueueSmall*>(&mEventQueue));
+                        &mEventQueue);
 
                 // DWARF cpp:941 lStartLoadingScreen: a one-byte tag (GuiEvent<19>), its byte never stored.
                 CgsGui::GuiEventPlayAptLoadingMovie lStartLoadingScreen;

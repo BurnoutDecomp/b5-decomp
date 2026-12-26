@@ -725,7 +725,6 @@ namespace BrnGui
         const s32 KI_EVENT_CAR_CHANGED_ONLINE      = 566;  // GuiCarSelectionChangedOnline
 
         // The GuiCarSelectStartEvent payload word that means "go to online car select".
-        const s32 KI_CAR_SELECT_START_ONLINE = 2;
 
         // CgsDev::Message log-category bit the three SendStateEvent traces are gated on.
         const u64 KU_MESSAGE_FILTER_DEFAULT = 1;
@@ -876,13 +875,25 @@ namespace BrnGui
                 HandleCarAudioLoadComplete();
                 break;
 
+            // Two cases with the same statements: ARTIST merges their code (0x824D7D50) but its register choice counts
+            // the zero store of both. The pending car change is satisfied by the notification itself.
             case KI_EVENT_CAR_CHANGED_DROP_IN:
-            case KI_EVENT_CAR_CHANGED_ONLINE:
-                // Both records lead with the newly selected car id (X360 ld r11, 0(r30));
-                // the pending car change is satisfied by the notification itself.
-                miMostRecentDropInId  = *reinterpret_cast<const CgsID*>(lpEvent);   // PS3 cpp:376, then :377
+            {
+                const GuiCarSelectionChangedDropIn* lpCarChangeInfo =
+                    reinterpret_cast<const GuiCarSelectionChangedDropIn*>(lpEvent);
+                miMostRecentDropInId  = lpCarChangeInfo->mCarId;
                 mbCarChangeInProgress = false;
                 break;
+            }
+
+            case KI_EVENT_CAR_CHANGED_ONLINE:
+            {
+                const GuiCarSelectionChangedOnline* lpCarChangeInfo =     // DWARF cpp:375
+                    reinterpret_cast<const GuiCarSelectionChangedOnline*>(lpEvent);
+                miMostRecentDropInId  = lpCarChangeInfo->mCarId;          // PS3 cpp:376, then :377
+                mbCarChangeInProgress = false;
+                break;
+            }
 
             case KI_EVENT_GUI_CACHE:
                 UpdateGuiCache(lpEvent, liEventId);
@@ -901,16 +912,17 @@ namespace BrnGui
                 break;
 
             case KI_EVENT_CAR_SELECT_START:
-                // GuiCarSelectStartEvent: the leading word selects the flow to enter.
-                // External event blob -- its layout is fixed by the producer, so the
-                // leading word is read positionally (X360 lwz r11, 0(r30)).
-                if (*reinterpret_cast<const s32*>(lpEvent) == KI_CAR_SELECT_START_ONLINE)
+            {
+                const GuiCarSelectStartEvent* lpStartEvent =              // DWARF cpp:413
+                    reinterpret_cast<const GuiCarSelectStartEvent*>(lpEvent);
+                if (lpStartEvent->meCarSelectType == BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_ONLINE_EVENT_START)
                 {
                     if ((CgsDev::Message::gxMessageFilterFlags & KU_MESSAGE_FILTER_DEFAULT) != 0)
                         *CgsDev::Log::gpDebugPrint << "RG :: CSM : SendStateEvent( \"TO_ON_CARSEL\" )\n";
                     SendStateEvent("TO_ON_CARSEL");
                 }
                 break;
+            }
 
             case KI_EVENT_NETWORK_DISCONNECTED:
                 CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 431);   // cpp:431 (ARTIST li r5,0x1af at 0x824D76AC)
@@ -929,15 +941,18 @@ namespace BrnGui
                 break;
 
             case KI_EVENT_CAR_SELECT_ABORT:
-                // GuiCarSelectAbortEvent: a single leading byte (X360 lbz r11, 0(r30));
-                // zero means "accept the current selection".
-                if (*reinterpret_cast<const u8*>(lpEvent) == 0)
+            {
+                // False means "accept the current selection".
+                const GuiCarSelectAbortEvent* lpAbortEvent =              // DWARF cpp:441
+                    reinterpret_cast<const GuiCarSelectAbortEvent*>(lpEvent);
+                if (!lpAbortEvent->mbToOnlineEvent)
                 {
                     if ((CgsDev::Message::gxMessageFilterFlags & KU_MESSAGE_FILTER_DEFAULT) != 0)
                         *CgsDev::Log::gpDebugPrint << "RG :: CSM : SendStateEvent( \"ACCEPT\" ) 1\n";
                     SendStateEvent("ACCEPT");
                 }
                 break;
+            }
 
             case KI_EVENT_TO_CAR_SELECT:
                 SendStateEvent("TO_CSELECT");

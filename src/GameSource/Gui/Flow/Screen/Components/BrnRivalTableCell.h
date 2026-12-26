@@ -84,16 +84,13 @@ inline void RivalTableCell::SetEmpty(bool lbEmpty)
     }
 }
 
-// SetCarID: un-empty the cell, push the id into BOTH the Selectable identity and the cell's
-// own mCarID, dirtying between the two stores (the console emits `ori 0x10 / stb` twice).
+// SetCarID (PS3 BrnRivalTableCell.h:169): the id goes into the Selectable (SetId, which dirties the item) and into the
+// cell's own mCarID, then the cell is dirtied again (ARTIST emits `ori 0x10 / stb` twice).
 inline void RivalTableCell::SetCarID(CgsID lCarID)
 {
-    SetEmpty(false);
-
-    SetId(lCarID);        // std -> cell + 0x10 (Selectable::mId)
+    SetId(lCarID);
     SetDirty();
-
-    mCarID = lCarID;      // std -> cell + 0xA8
+    mCarID = lCarID;
     SetDirty();
 }
 
