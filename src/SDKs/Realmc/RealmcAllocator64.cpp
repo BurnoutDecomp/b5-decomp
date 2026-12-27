@@ -88,7 +88,7 @@ Allocator64::~Allocator64()
     if (mppPageArray)
     {
         DoFreeSubar(mppFrontSlot, mppBackSlot + 1);   // X360: end = mppBackSlot + 4 bytes
-        DoFreePtrArray(mppPageArray, static_cast<std::size_t>(mnPageSlots));
+        DoFreePtrArray(mppPageArray, mnPageSlots);
     }
 }
 
@@ -118,17 +118,17 @@ Allocator64::~Allocator64()
 void Allocator64::DoInit(unsigned int nByteCapacity)
 {
     const unsigned int luPages = (nByteCapacity >> KU_ElementLog) + 1u;
-    mnPageSlots = static_cast<int>(eastl::max_alt(8u, luPages + 2u));   // at least 8 slots (0x82C455D0)
+    mnPageSlots = eastl::max_alt(8u, luPages + 2u);   // at least 8 slots (0x82C455D0)
 
     // HOST WIDTH: a slot is a pointer. PAIRED: ~Allocator64 frees this exact block with `sizeof(char*) * mnPageSlots`.
     mppPageArray = static_cast<char**>(
-        allocator().allocate(sizeof(char*) * static_cast<unsigned int>(mnPageSlots), 0));
+        mAllocator.allocate(sizeof(char*) * mnPageSlots, 0));
 
-    char** const lppFront = mppPageArray + (static_cast<unsigned int>(mnPageSlots) - luPages) / 2u;
+    char** const lppFront = mppPageArray + (mnPageSlots - luPages) / 2u;
     char** const lppEnd   = lppFront + luPages;
 
     for (char** lppSlot = lppFront; lppSlot < lppEnd; ++lppSlot)
-        *lppSlot = static_cast<char*>(allocator().allocate(KU_PageBytes, 0));
+        *lppSlot = static_cast<char*>(mAllocator.allocate(KU_PageBytes, 0));
 
     SetSubarray(mppFrontSlot, mpFrontBegin, mpFrontEnd, lppFront);
     mpFrontCur   = mpFrontBegin;                                // +0x08 read cursor
@@ -182,7 +182,7 @@ void Allocator64::DoPushBack(const Element* pValue)
 {
     Element const lpValue = *pValue;                       // v3 = *a2
 
-    if ((mppBackSlot - mppPageArray) + 1 >= mnPageSlots)
+    if ((mppBackSlot - mppPageArray) + 1 >= static_cast<std::ptrdiff_t>(mnPageSlots))
         DoReallocPt(1, 1);
 
     void* lpPageRaw = g_pRealmcAllocator->Alloc(KU_PageBytes, "RealmcCore::allocator", 0);
@@ -223,48 +223,40 @@ void Allocator64::DoPushBack(const Element* pValue)
 // ---------------------------------------------------------------------------
 void Allocator64::DoReallocPt(unsigned int nAdditionalSlots, int nSide)
 {
-    const unsigned int luUsedSlots =
-        static_cast<unsigned int>(mppBackSlot - mppFrontSlot) + 1u;
-    const std::size_t luUsedBytes = sizeof(char*) * luUsedSlots;
-    const unsigned int luFrontGrowth = (nSide == 0) ? nAdditionalSlots : 0u;
-
+    const unsigned int luUsedSlots = static_cast<unsigned int>(mppBackSlot - mppFrontSlot) + 1u;
+    const unsigned int luNewUsed   = luUsedSlots + nAdditionalSlots;
     char** lppNewFront;
-    const unsigned int luSlots = static_cast<unsigned int>(mnPageSlots);
-    if (luSlots > 2u * (luUsedSlots + nAdditionalSlots))
+
+    // The copies are EASTL's copy and copy_backward for pointers, one level deep: both arms share the byte count
+    // (0x82C45548 addi r5, r9, 4), which the iterator dispatch of the later EASTL keeps apart.
+    if (mnPageSlots <= 2u * luNewUsed)
     {
-        lppNewFront = mppPageArray
-                    + ((luSlots - (luUsedSlots + nAdditionalSlots)) >> 1)
-                    + luFrontGrowth;
-        if (lppNewFront < mppFrontSlot)
-            std::memcpy(lppNewFront, mppFrontSlot, luUsedBytes);
-        else
-            std::memmove(lppNewFront, mppFrontSlot, luUsedBytes);
+        // ARTIST takes the larger by address (0x82C45470 addi r10, r1, 0xbc against r25 = &mnPageSlots).
+        const unsigned int luNewSlots = mnPageSlots + eastl::max_alt(mnPageSlots, nAdditionalSlots) + 2u;
+        char** const lppNewArray = static_cast<char**>(mAllocator.allocate(luNewSlots * sizeof(char*), 0));
+
+        lppNewFront = lppNewArray + (mppFrontSlot - mppPageArray) + ((nSide == 0) ? nAdditionalSlots : 0u);
+
+        if (mppPageArray)
+            std::memcpy(lppNewFront, mppFrontSlot, reinterpret_cast<char*>(mppBackSlot + 1) - reinterpret_cast<char*>(mppFrontSlot));
+
+        DoFreePtrArray(mppPageArray, mnPageSlots);
+
+        mppPageArray = lppNewArray;
+        mnPageSlots  = luNewSlots;
     }
     else
     {
-        const unsigned int luGrowth =
-            (luSlots < nAdditionalSlots) ? nAdditionalSlots : luSlots;
-        const unsigned int luNewSlots = luSlots + luGrowth + 2u;
-        char** lppNewArray = static_cast<char**>(
-            g_pRealmcAllocator->Alloc(sizeof(char*) * luNewSlots, "RealmcCore::allocator", 0));
+        lppNewFront = mppPageArray + ((mnPageSlots - luNewUsed) / 2u) + ((nSide == 0) ? nAdditionalSlots : 0u);
 
-        lppNewFront = lppNewArray + (mppFrontSlot - mppPageArray) + luFrontGrowth;
-        if (mppPageArray)
-            std::memcpy(lppNewFront, mppFrontSlot, luUsedBytes);
-        if (mppPageArray)
-            g_pRealmcAllocator->Free(mppPageArray, sizeof(char*) * luSlots);
-
-        mppPageArray = lppNewArray;
-        mnPageSlots  = static_cast<int>(luNewSlots);
+        if (lppNewFront < mppFrontSlot)
+            std::memcpy(lppNewFront, mppFrontSlot, reinterpret_cast<char*>(mppBackSlot + 1) - reinterpret_cast<char*>(mppFrontSlot));
+        else
+            std::memmove(lppNewFront + luUsedSlots - ((mppBackSlot + 1) - mppFrontSlot), mppFrontSlot, reinterpret_cast<char*>(mppBackSlot + 1) - reinterpret_cast<char*>(mppFrontSlot));
     }
 
-    mppFrontSlot = lppNewFront;
-    mpFrontBegin = *lppNewFront;
-    mpFrontEnd   = *lppNewFront + KU_PageBytes;
-
-    mppBackSlot  = lppNewFront + luUsedSlots - 1;
-    mpBackBegin  = *mppBackSlot;
-    mpBackEnd    = *mppBackSlot + KU_PageBytes;
+    SetSubarray(mppFrontSlot, mpFrontBegin, mpFrontEnd, lppNewFront);
+    SetSubarray(mppBackSlot, mpBackBegin, mpBackEnd, lppNewFront + luUsedSlots - 1);
 }
 
 // ---------------------------------------------------------------------------

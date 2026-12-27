@@ -210,11 +210,11 @@ protected:
     void DoFreePtrArray(char** ppArray, std::size_t nCount)
     {
         if (ppArray)
-            allocator().deallocate(ppArray, nCount * sizeof(char*));
+            mAllocator.deallocate(ppArray, nCount * sizeof(char*));
     }
 
     char** mppPageArray;  // +0x00
-    int    mnPageSlots;   // +0x04
+    unsigned int mnPageSlots;   // +0x04
     char*  mpFrontCur;    // +0x08  read cursor  (deque iterator `cur`)
     char*  mpFrontBegin;  // +0x0C  page begin   (deque iterator `first`)
     char*  mpFrontEnd;    // +0x10  page end     (deque iterator `last`)

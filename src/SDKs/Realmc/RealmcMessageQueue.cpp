@@ -132,8 +132,8 @@ MessagePtr MessageQueue::GetMessage()
     if (!mMessageList.empty())
     {
         // ARTIST 0x82C46C60..0x82C46C80 reads the list head again after the assignment's call (lwz r4,0(r31)).
-        lMessage = mMessageList.front()->maValue;
-        mMessageList.DoErase(mMessageList.front());
+        lMessage = mMessageList.front();
+        mMessageList.pop_front();
     }
     mMutex.Unlock();
 

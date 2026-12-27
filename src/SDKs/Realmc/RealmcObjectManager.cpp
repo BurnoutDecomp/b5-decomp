@@ -13,6 +13,10 @@
 namespace RealmcCore
 {
 
+MessagePtr*  g_pRealmcEmptyMessage       = 0;
+ResponsePtr* g_pRealmcEmptyResponse      = 0;
+ResponsePtr* g_pRealmcUnfilteredResponse = 0;
+
 // ---------------------------------------------------------------------------
 // ObjectManager::Initialize
 //

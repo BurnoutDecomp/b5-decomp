@@ -18,8 +18,8 @@ const int KI_LOCALE_BUFFER_COUNT       = 5;
 const int KI_LOCALE_BUFFER_CAPACITY_U16 = 1024;   // 2048 bytes per buffer
 
 // Maximum packed-argument slots the formatter tracks (asm stack array v41 is
-// 16 dwords). FLAGGED: capacity inferred from the fixed 64-byte stack slot.
-const int KI_LOCALE_MAX_ARGS = 16;
+// eight words at 0x80 of the 0xC0-byte frame, 0x82C44964 and 0x82C44908).
+const int KI_LOCALE_MAX_ARGS = 8;
 
 // @ 0x82C448D8 -- install the localized-template getter callback. Returns the
 // installed pointer (the asm returns r3 unchanged).

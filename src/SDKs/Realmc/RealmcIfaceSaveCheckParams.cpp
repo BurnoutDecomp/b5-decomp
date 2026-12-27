@@ -59,10 +59,10 @@ SaveCheckParams::SaveCheckParams(const SaveCheckParams& rOther)
 {
     mCount  = rOther.mCount;
     mppReqs = 0;
-    if (rOther.mCount)
+    if (mCount)
     {
         mppReqs = static_cast<SaveReq**>(RealmcCore::AllocateMem(
-            "SaveReq array", sizeof(SaveReq*) * static_cast<std::size_t>(rOther.mCount)));
+            "SaveReq array", sizeof(SaveReq*) * static_cast<std::size_t>(mCount)));
     }
 
     for (s32 i = 0; i < mCount; ++i)

@@ -308,9 +308,6 @@ void MessageString::Apply(IMessageProcessor* pProcessor)
 // The three shared holders (owning definitions for the externs in the header).
 // They start null; ObjectManager::Initialize creates the objects at boot and
 // ObjectManager::Finalize deletes them.
-MessagePtr*  g_pRealmcEmptyMessage       = 0;
-ResponsePtr* g_pRealmcEmptyResponse      = 0;
-ResponsePtr* g_pRealmcUnfilteredResponse = 0;
 
 // ---------------------------------------------------------------------------
 // MessagePtr::MessagePtr(Message*)

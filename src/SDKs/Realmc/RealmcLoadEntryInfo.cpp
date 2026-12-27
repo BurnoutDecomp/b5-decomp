@@ -22,11 +22,8 @@ namespace RealmcIface
 // touches byte +0x00).
 // ---------------------------------------------------------------------------
 LoadEntryInfo::LoadEntryInfo()
+    : mAuxData(), mData()
 {
-    mpAuxData     = 0;
-    muAuxDataSize = 0;
-    mpData        = 0;
-    muDataSize    = 0;
     maHead[0]     = 0;
 }
 
@@ -38,12 +35,8 @@ LoadEntryInfo::LoadEntryInfo()
 // zero store to +0x1F; with no name only the leading head byte is zeroed.
 // ---------------------------------------------------------------------------
 LoadEntryInfo::LoadEntryInfo(const char* pName, const DataBuffer* pA, const DataBuffer* pB)
+    : mAuxData(*pA), mData(*pB)
 {
-    mpAuxData     = pA->mpData;
-    muAuxDataSize = pA->muSize;
-    mpData        = pB->mpData;
-    muDataSize    = pB->muSize;
-
     if (pName)
     {
         std::memcpy(maHead, pName, 0x20);
@@ -64,10 +57,10 @@ LoadEntryInfo::LoadEntryInfo(const char* pName, const DataBuffer* pA, const Data
 // ---------------------------------------------------------------------------
 LoadEntryInfo& LoadEntryInfo::operator=(const LoadEntryInfo& rOther)
 {
-    mpAuxData     = rOther.mpAuxData;
-    muAuxDataSize = rOther.muAuxDataSize;
-    mpData        = rOther.mpData;
-    muDataSize    = rOther.muDataSize;
+    mAuxData.mpData = rOther.mAuxData.mpData;
+    mAuxData.muSize = rOther.mAuxData.muSize;
+    mData.mpData    = rOther.mData.mpData;
+    mData.muSize    = rOther.mData.muSize;
 
     std::memcpy(maHead, rOther.maHead, 0x20);  // memcpy(this, rOther, 32)
 

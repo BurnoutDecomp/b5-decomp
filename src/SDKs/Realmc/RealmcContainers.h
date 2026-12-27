@@ -347,7 +347,8 @@ public:
     bool empty() const { return mSentinel.mpNext == &mSentinel; }
 
     // The first node (only meaningful when the list is not empty).
-    MessageListNode* front() const { return static_cast<MessageListNode*>(mSentinel.mpNext); }
+    MessagePtr& front() { return static_cast<MessageListNode*>(mSentinel.mpNext)->maValue; }
+    void pop_front() { DoErase(static_cast<MessageListNode*>(mSentinel.mpNext)); }
 
     // eastl::list::push_back, inlined at its MessageQueue::SendMessage call site:
     // DoCreateNode(rValue), then link the node in front of the sentinel

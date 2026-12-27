@@ -285,6 +285,12 @@ namespace CgsSceneManager
                                    const Matrix44& lrViewProjection,
                                    CoarseQueryResultBuffer<16384>* lpResultBuffer);
 
+        // @ 0x828CABC8 (DWARF h:281) -- the same query, four sibling nodes at a time.
+        virtual bool FrustumTestVp4(u32 lx32EntityTypeFlags,
+                                    const CgsGeometric::Frustum& lFrustum,
+                                    const Matrix44& lViewProjection,
+                                    CoarseQueryResultBuffer<16384>* lpResultBufferOut);
+
         // @ 0x828CA5F8 (128 insns) -- the VMX line walk LineTest wraps (DWARF :328): builds the
         // SpatialPartition::LineTestRecursiveFuncParams block, answers a segment no longer than 1e-4
         // with SphereTest, otherwise gates the root box and walks LineTestRecursive from node 0.
@@ -393,6 +399,9 @@ namespace CgsSceneManager
         void FrustumTestRecursive(u16 luNodeIndex, SpatialPartition::FrustumTestRecursiveFuncParams* lpParams);
         void FrustumTestVpRecursive(u16 luNodeIndex, SpatialPartition::FrustumTestVpRecursiveFuncParams* lpParams);   // @0x828BDC38
         IntersectionResult NodeInsideFrustumVp(LooseOctreeNode* lpNode, const Matrix44& lViewProjection) const;  // 0x828B19E8
+        typedef u32 IntersectionResult4;   // DWARF h:97: four IntersectionResults, four bits each
+        void FrustumTestVpRecursive4(u16 luBaseSiblingIndex, SpatialPartition::FrustumTestVpRecursiveFuncParams* lpParams);   // @0x828BE100
+        IntersectionResult4 NodeInsideFrustumVp4(LooseOctreeNode** lppSiblings, const Matrix44& lViewProjection) const;   // @0x828B1E58
         void TrivialAcceptRecursive(u16 lu16NodeIndex, u32 lxEntityTypeFlags,
                                     CoarseQueryResultBuffer<16384>* lpResultBufferOut) const;   // @0x828B1B50 (DWARF cpp:2340)
         // The leaf accept loop over one node's entity chain. The console inlines it into

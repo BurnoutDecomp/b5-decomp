@@ -36,6 +36,8 @@ class DataBuffer
 {
 public:
     DataBuffer() : mpData(0), muSize(0) {}
+    // The header's entry of SaveDataRegular's write list (0x82B54030 and 0x82B54054, two single stores).
+    DataBuffer(void* pData, uint32_t uSize) : mpData(pData), muSize(uSize) {}
     // Expanded in both SaveInfo constructors (ARTIST 0x82B51CF0.. and 0x82B51D30..0x82B51D40): one word at a time.
     DataBuffer(const DataBuffer& rOther) : mpData(rOther.mpData), muSize(rOther.muSize) {}
 

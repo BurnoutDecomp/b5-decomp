@@ -58,12 +58,12 @@
 // verbatim in the .cpp.
 // ===========================================================================
 
+#include "SDKs/Realmc/RealmcDataBuffer.h"   // { mpData, muSize }
 #include "types.hpp"
 
 namespace RealmcIface
 {
 
-class DataBuffer;   // SDKs/Realmc/RealmcDataBuffer.h ({ mpData, muSize })
 
 class LoadEntryInfo
 {
@@ -83,11 +83,10 @@ public:
     LoadEntryInfo& operator=(const LoadEntryInfo& rOther);
 
     uint8_t  maHead[0x20];     // +0x00  opaque head; +0x1F is a flag byte
-    void*         mpAuxData;        // +0x20  first DataBuffer argument's pointer
-    uint32_t muAuxDataSize;    // +0x24  first DataBuffer argument's size
-    void*         mpData;           // +0x28  data-buffer pointer (Read/WriteFile
-                                    //         buffer + Crc32 input; asm-attested)
-    uint32_t muDataSize;       // +0x2C  data byte count (asm-attested)
+    // Two DataBuffers: every copy of the record moves them pair by pair (0x82B519E8 clears both, and SaveDataRegular
+    // copies the second one whole into its write list, 0x82B5402C..0x82B54058).
+    DataBuffer mAuxData;       // +0x20
+    DataBuffer mData;          // +0x28  the payload: Read/WriteFile buffer and Crc32 input
 };
 // X360 sizeof == 0x30 (48) bytes; host sizeof is larger (the +0x28 data pointer
 // widens to 8 bytes on x64).

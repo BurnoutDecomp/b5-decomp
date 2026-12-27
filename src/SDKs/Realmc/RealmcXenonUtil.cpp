@@ -98,10 +98,20 @@ void XenonUtil::InitState(State* lpState, u32 luContentArea)
     lpState->mbFieldDA = 1;
     std::memset(&lpState->mOverlapped, 0, sizeof(lpState->mOverlapped));
 
-    // ARTIST stores +0xAC (muNextContentFlags) first and copies the register for +0xA8
-    // (0x82B533E8 / 0x82B533EC `slwi r11,r11,0`): a chained assignment.
-    lpState->muContentFlags = lpState->muNextContentFlags =
-        (luContentArea != 0x100) ? ((luContentArea == 0x200) ? 0x200 : 0) : 0x100;
+    // Each arm stores +0xAC, and +0xA8 is a copy of that member (0x82B533E8, then 0x82B533EC `slwi r11,r11,0`).
+    switch (luContentArea)
+    {
+    case 0x100:
+        lpState->muNextContentFlags = 0x100;
+        break;
+    case 0x200:
+        lpState->muNextContentFlags = 0x200;
+        break;
+    default:
+        lpState->muNextContentFlags = 0;
+        break;
+    }
+    lpState->muContentFlags = lpState->muNextContentFlags;
 }
 
 // ---------------------------------------------------------------------------
@@ -682,20 +692,16 @@ int XenonUtil::SaveDataRegular(HANDLE lHandle, const LoadEntryInfo* lpEntry)
     FileHeader lHeader;
 
     // Two write spans: the header, then the payload, both built before the checksums (0x82B54044..0x82B54058).
-    struct WriteSpan { const void* mpBuffer; DWORD muSize; };
-    const WriteSpan laSpans[2] =
-    {
-        { &lHeader,        28 },
-        { lpEntry->mpData, lpEntry->muDataSize },
-    };
     DWORD luWritten = 0;
+    const DataBuffer laSpans[2] = { DataBuffer(&lHeader, 28), lpEntry->mData };
 
-    u32 luDataCrc = RealmcCore::Crc32(lpEntry->mpData, lpEntry->muDataSize);  // payload CRC
-    u32 luEmptyCrc = RealmcCore::Crc32(0, 0);                                 // empty-input CRC seed
+    const DataBuffer& lrData = lpEntry->mData;
+    u32 luDataCrc = RealmcCore::Crc32(lrData.mpData, lrData.muSize);
+    u32 luEmptyCrc = RealmcCore::Crc32(0, 0);
     lHeader.muMagic = KU_MAGIC_MC02;
-    lHeader.muFileSize = lpEntry->muDataSize + 28;      // header + payload
+    lHeader.muDataSize = lpEntry->mData.muSize;
+    lHeader.muFileSize = lpEntry->mData.muSize + 28;
     lHeader.muReserved = 0;
-    lHeader.muDataSize = lpEntry->muDataSize;
     lHeader.muEmptyCrc = luEmptyCrc;
     lHeader.muDataCrc = luDataCrc;
     std::memset(&lHeader.muHeaderCrc, 0, 4);            // cleared again before the header CRC (0x82B540A8)
@@ -705,7 +711,7 @@ int XenonUtil::SaveDataRegular(HANDLE lHandle, const LoadEntryInfo* lpEntry)
 
     for (int i = 0; i < 2; ++i)
     {
-        liResult = WriteFile(lHandle, laSpans[i].mpBuffer, laSpans[i].muSize, &luWritten);
+        liResult = WriteFile(lHandle, laSpans[i].mpData, laSpans[i].muSize, &luWritten);
         if (liResult != 0)
             break;
     }
@@ -739,18 +745,18 @@ int XenonUtil::ReadFileLayer2(HANDLE lHandle, const LoadEntryInfo* lpEntry)
         return liResult;
 
     // The header's stored data size (word 3) must equal the entry's expected size.
-    u32 luDataSize = lpEntry->muDataSize;
+    u32 luDataSize = lpEntry->mData.muSize;
     if (lHeader.muDataSize != luDataSize)
         return 8;
 
-    liResult = ReadFile(lHandle, lpEntry->mpData, luDataSize, &luBytesRead);
+    liResult = ReadFile(lHandle, lpEntry->mData.mpData, luDataSize, &luBytesRead);
     if (liResult != 0)
         return liResult;
 
     if (luBytesRead != lHeader.muDataSize)
         return 8;
 
-    u32 luDataCrc = RealmcCore::Crc32(lpEntry->mpData, lpEntry->muDataSize);
+    u32 luDataCrc = RealmcCore::Crc32(lpEntry->mData.mpData, lpEntry->mData.muSize);
     return VerifyDataIntegrity(reinterpret_cast<const u32*>(&lHeader), 0, luDataCrc);
 }
 

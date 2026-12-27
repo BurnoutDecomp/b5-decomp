@@ -1,6 +1,7 @@
 #include "SDKs/Realmc/RealmcLocale.h"
 
 #include <cstdarg>
+#include <cstring>
 
 // ===========================================================================
 // RealmcCore::Locale -- reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -19,12 +20,12 @@ namespace Locale
 
 // The installed template-getter callback (X360 dword_832BE200). Null until
 // SetLocaleGetStrCallback installs it. Owning definition.
+static int guLocaleBufferIndex = 0;
 static LocaleGetStrCallback g_pfnLocaleGetStr = 0;
 
 // Five rotating output buffers (X360 unk_832BB9F0) and the next-buffer index
 // (X360 dword_832BE1FC). Owning definitions.
 static u16 gauLocaleStringBuffers[KI_LOCALE_BUFFER_COUNT][KI_LOCALE_BUFFER_CAPACITY_U16];
-static int guLocaleBufferIndex = 0;
 
 // ---------------------------------------------------------------------------
 // SetLocaleGetStrCallback @ 0x82C448D8
@@ -88,17 +89,11 @@ u16* GetString(u32 uStringId, const char* pszArgSpec, ...)
         u16*  mpString;    // 's'
         void* mpPointer;   // 'p'
     };
+    char laDecimal[20];   // below laArgs in the frame (0x60, 0x82C44A8C), so smaller than its 32 bytes
     ArgSlot laArgs[KI_LOCALE_MAX_ARGS];
 
-    // strlen(pszArgSpec): number of conversion slots.
-    int liArgCount = 0;
-    if (pszArgSpec)
-    {
-        const char* lpScan = pszArgSpec;
-        while (*lpScan++)
-            ;
-        liArgCount = static_cast<int>(lpScan - pszArgSpec - 1);
-    }
+    // The number of conversion slots.
+    const int liArgCount = pszArgSpec ? static_cast<int>(std::strlen(pszArgSpec)) : 0;
 
     // Step 1 -- pack the varargs per the spec.
     va_list lArgs;
@@ -109,8 +104,8 @@ u16* GetString(u32 uStringId, const char* pszArgSpec, ...)
         switch (lcSpec)
         {
         case 'c':
-            // sign-extended byte (asm: lbz then extsb of the consumed slot).
-            laArgs[li].miValue = static_cast<signed char>(va_arg(lArgs, int));
+            // sign-extended byte (0x82C449B0 lbz, then extsb).
+            laArgs[li].miValue = va_arg(lArgs, char);
             break;
         case 'd':
             laArgs[li].miValue = va_arg(lArgs, int);
@@ -131,7 +126,7 @@ u16* GetString(u32 uStringId, const char* pszArgSpec, ...)
     // Step 2 -- fetch the localized template via the callback.
     // ARTIST preserves r3 (string id) until the callback. The game callback
     // returns ASCII key bytes; Realmc processes that same storage as u16 units.
-    const u16* lpTemplate = reinterpret_cast<const u16*>(g_pfnLocaleGetStr(uStringId));
+    const s16* lpTemplate = reinterpret_cast<const s16*>(g_pfnLocaleGetStr(uStringId));
     if (!lpTemplate)
         return 0;
 
@@ -139,70 +134,59 @@ u16* GetString(u32 uStringId, const char* pszArgSpec, ...)
     const int liBufferIndex = guLocaleBufferIndex;
     u16* lpOut = gauLocaleStringBuffers[liBufferIndex];
 
-    // Scratch for decimal conversion (asm uses a 32-byte stack buffer v40).
-    char laDecimal[32];
-
     bool lbAfterPercent = false;
     do
     {
-        const u16 luCh = *lpTemplate;
         if (lbAfterPercent)
         {
-            const int liArg = static_cast<s16>(luCh) - '1';  // digit -> slot
-            const char lcSpec = pszArgSpec[liArg];
-            if (lcSpec == 'd')
+            const int liArg = *lpTemplate - '1';  // digit -> slot
+            switch (pszArgSpec[liArg])
+            {
+            case 's':
+                // Wide-string expansion.
+                for (const u16* lpStr = laArgs[liArg].mpString; *lpStr; ++lpStr)
+                    *lpOut++ = *lpStr;
+                break;
+
+            case 'd':
             {
                 // Signed-decimal expansion of laArgs[liArg].miValue.
                 int liVal = laArgs[liArg].miValue;
                 if (liVal < 0)
                 {
                     liVal = -liVal;
-                    *lpOut++ = static_cast<u16>('-');
+                    *lpOut++ = '-';
                 }
 
-                // Count digits (do/while: at least one).
-                int liDigits = 0;
+                // Count digits (at least one).
                 int liTmp = liVal;
+                int liDigits = 0;
                 do
                 {
                     ++liDigits;
                     liTmp /= 10;
                 } while (liTmp);
 
-                // Emit digits low-to-high into laDecimal then read forward.
-                laDecimal[liDigits] = 0;
-                char* lpDigit = &laDecimal[liDigits];
-                int liRemaining = liDigits;
+                // Write them low to high, then read them forward.
+                char* lpDigit = laDecimal + liDigits;
+                *lpDigit = 0;
                 do
                 {
-                    --lpDigit;
-                    --liRemaining;
-                    *lpDigit = static_cast<char>(liVal % 10 + '0');
+                    *--lpDigit = static_cast<char>(liVal % 10 + '0');
                     liVal /= 10;
-                } while (liRemaining);
+                } while (--liDigits);
 
                 for (const char* lpStr = laDecimal; *lpStr; ++lpStr)
-                    *lpOut++ = static_cast<u16>(static_cast<signed char>(*lpStr));
-            }
-            else if (lcSpec == 's')
-            {
-                // Wide-string expansion.
-                for (const u16* lpStr = laArgs[liArg].mpString; *lpStr; ++lpStr)
                     *lpOut++ = *lpStr;
+                break;
+            }
             }
             lbAfterPercent = false;
         }
-        else
-        {
-            if (luCh == static_cast<u16>('%'))
-            {
-                lbAfterPercent = true;
-            }
-            else if (luCh != static_cast<u16>('"'))
-            {
-                *lpOut++ = luCh;
-            }
-        }
+        else if (*lpTemplate == '%')
+            lbAfterPercent = true;
+        else if (*lpTemplate != '"')
+            *lpOut++ = *lpTemplate;
     } while (*lpTemplate++);
 
     *lpOut = 0;

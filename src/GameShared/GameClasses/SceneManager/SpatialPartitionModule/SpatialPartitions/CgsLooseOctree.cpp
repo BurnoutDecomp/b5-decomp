@@ -1211,6 +1211,41 @@ namespace CgsSceneManager
     }
 
     // ===========================================================================
+    // FrustumTestVp4 @ 0x828CABC8 (DWARF CgsLooseOctree.cpp:2553) -- FrustumTestVp with the tree walked four sibling
+    // nodes at a time: the root's own entities are tested here, then its four children (the group that starts at node 1).
+    // ===========================================================================
+    bool LooseOctree::FrustumTestVp4(u32 lx32EntityTypeFlags,
+                                     const CgsGeometric::Frustum& lFrustum,
+                                     const Matrix44& lViewProjection,
+                                     CoarseQueryResultBuffer<16384>* lpResultBufferOut)
+    {
+        SpatialPartition::FrustumTestVpRecursiveFuncParams lParams(lFrustum, lx32EntityTypeFlags, lViewProjection, lpResultBufferOut);
+
+        {
+            SpatialPartitionEntityNode* lpListNode = mpRootNode->mEntityList.GetHead();
+            const CgsGeometric::Frustum& lFrustum = lParams.mFrustum;
+            for (; lpListNode != NULL; lpListNode = mpRootNode->mEntityList.GetNext(lpListNode))
+            {
+                SpatialPartitionEntity* lpEntity = lpListNode->GetData();
+                if ((lpEntity->mxTypeFlags & lParams.mx32EntityTypeFlags) != 0)
+                {
+                    u16 lu16EntityIndex = CalcEntityIndex(*lpListNode);
+                    const CgsGeometric::Sphere& lEntityBoundingSphere = GetEntityBoundingSphere(lu16EntityIndex);
+                    if (lFrustum.IsSphereInFrustum(lEntityBoundingSphere))
+                        lpResultBufferOut->PushResult(lu16EntityIndex);
+                }
+            }
+        }
+
+        CGS_ASSERT_AT(mpRootNode->HasChildren(), "mpRootNode->HasChildren()", CGS_ARTIST_LOOSE_OCTREE_FILE, 2580);
+        FrustumTestVpRecursive4(1, &lParams);
+
+        if (lParams.mpResultBufferOut->GetNumResultsAttempted() > 0)
+            return true;
+        return false;
+    }
+
+    // ===========================================================================
     // FrustumTestEntities @ 0x828B1CA0 (DWARF CgsLooseOctree.cpp:2523) -- the NARROWING frustum query.
     //
     // Handed an explicit run of entity indices (an earlier query's published results) rather than a tree root, it
@@ -1330,6 +1365,257 @@ namespace CgsSceneManager
         if (!lbAllOutside)
             return E_INTERSECTIONRESULT_OUTSIDE;
         return lbAnyOutside ? E_INTERSECTIONRESULT_INSIDE : E_INTERSECTIONRESULT_PARTIAL;
+    }
+
+    // NodeInsideFrustumVp4 @ 0x828B1E58 (DWARF CgsLooseOctree.cpp:2737): NodeInsideFrustumVp for four nodes, one
+    // IntersectionResult in every four bits of the answer, the first node lowest (0x828B23C0..0x828B23D4).
+    LooseOctree::IntersectionResult4 LooseOctree::NodeInsideFrustumVp4(LooseOctreeNode** lppSiblings, const Matrix44& lViewProjection) const
+    {
+        using rw::math::vpu::GetVecFloat_One;
+        using rw::math::vpu::GetVector4_One;
+        using rw::math::vpu::GetVector4_Zero;
+        using rw::math::vpu::Mask4;
+
+        Vector3 laSiblingHalfDimensions[KU_NUM_SUBNODES] =
+        {
+            lppSiblings[0]->GetHalfDimensions(), lppSiblings[1]->GetHalfDimensions(),
+            lppSiblings[2]->GetHalfDimensions(), lppSiblings[3]->GetHalfDimensions()
+        };
+        Vector4 laSiblingPositions[KU_NUM_SUBNODES] =
+        {
+            Vector4(lppSiblings[0]->GetPosition(), GetVecFloat_One()), Vector4(lppSiblings[1]->GetPosition(), GetVecFloat_One()),
+            Vector4(lppSiblings[2]->GetPosition(), GetVecFloat_One()), Vector4(lppSiblings[3]->GetPosition(), GetVecFloat_One())
+        };
+
+        const VecFloat lDimsX0 = laSiblingHalfDimensions[0].GetX();
+        const VecFloat lDimsY0 = laSiblingHalfDimensions[0].GetY();
+        const VecFloat lDimsZ0 = laSiblingHalfDimensions[0].GetZ();
+        const VecFloat lDimsX1 = laSiblingHalfDimensions[1].GetX();
+        const VecFloat lDimsY1 = laSiblingHalfDimensions[1].GetY();
+        const VecFloat lDimsZ1 = laSiblingHalfDimensions[1].GetZ();
+        const VecFloat lDimsX2 = laSiblingHalfDimensions[2].GetX();
+        const VecFloat lDimsY2 = laSiblingHalfDimensions[2].GetY();
+        const VecFloat lDimsZ2 = laSiblingHalfDimensions[2].GetZ();
+        const VecFloat lDimsX3 = laSiblingHalfDimensions[3].GetX();
+        const VecFloat lDimsY3 = laSiblingHalfDimensions[3].GetY();
+        const VecFloat lDimsZ3 = laSiblingHalfDimensions[3].GetZ();
+
+        const Vector4 T0 = laSiblingPositions[0] * lViewProjection;
+        const Vector4 T1 = laSiblingPositions[1] * lViewProjection;
+        const Vector4 T2 = laSiblingPositions[2] * lViewProjection;
+        const Vector4 T3 = laSiblingPositions[3] * lViewProjection;
+
+        const Vector4 I0 = lViewProjection.GetRow(0) * lDimsX0;
+        const Vector4 J0 = lViewProjection.GetRow(1) * lDimsY0;
+        const Vector4 K0 = lViewProjection.GetRow(2) * lDimsZ0;
+        const Vector4 I1 = lViewProjection.GetRow(0) * lDimsX1;
+        const Vector4 J1 = lViewProjection.GetRow(1) * lDimsY1;
+        const Vector4 K1 = lViewProjection.GetRow(2) * lDimsZ1;
+        const Vector4 I2 = lViewProjection.GetRow(0) * lDimsX2;
+        const Vector4 J2 = lViewProjection.GetRow(1) * lDimsY2;
+        const Vector4 K2 = lViewProjection.GetRow(2) * lDimsZ2;
+        const Vector4 I3 = lViewProjection.GetRow(0) * lDimsX3;
+        const Vector4 J3 = lViewProjection.GetRow(1) * lDimsY3;
+        const Vector4 K3 = lViewProjection.GetRow(2) * lDimsZ3;
+
+        const VecFloat IW0 = I0.GetW();
+        const VecFloat JW0 = J0.GetW();
+        const VecFloat KW0 = K0.GetW();
+        const VecFloat TW0 = T0.GetW();
+        const VecFloat IW1 = I1.GetW();
+        const VecFloat JW1 = J1.GetW();
+        const VecFloat KW1 = K1.GetW();
+        const VecFloat TW1 = T1.GetW();
+        const VecFloat IW2 = I2.GetW();
+        const VecFloat JW2 = J2.GetW();
+        const VecFloat KW2 = K2.GetW();
+        const VecFloat TW2 = T2.GetW();
+        const VecFloat IW3 = I3.GetW();
+        const VecFloat JW3 = J3.GetW();
+        const VecFloat KW3 = K3.GetW();
+        const VecFloat TW3 = T3.GetW();
+
+        const Vector4 lOffsetForMinimum0 = Abs(I0 - IW0) + Abs(J0 - JW0) + Abs(K0 - KW0);
+        const Vector4 lOffsetForMinimum1 = Abs(I1 - IW1) + Abs(J1 - JW1) + Abs(K1 - KW1);
+        const Vector4 lOffsetForMinimum2 = Abs(I2 - IW2) + Abs(J2 - JW2) + Abs(K2 - KW2);
+        const Vector4 lOffsetForMinimum3 = Abs(I3 - IW3) + Abs(J3 - JW3) + Abs(K3 - KW3);
+
+        const Vector4 lOffsetForMaximum0 = Abs(I0 + IW0) + Abs(J0 + JW0) + Abs(K0 + KW0);
+        const Vector4 lOffsetForMaximum1 = Abs(I1 + IW1) + Abs(J1 + JW1) + Abs(K1 + KW1);
+        const Vector4 lOffsetForMaximum2 = Abs(I2 + IW2) + Abs(J2 + JW2) + Abs(K2 + KW2);
+        const Vector4 lOffsetForMaximum3 = Abs(I3 + IW3) + Abs(J3 + JW3) + Abs(K3 + KW3);
+
+        Mask4 lvIsAllOutsidePositive0 = CompGreaterThan(T0 - TW0, lOffsetForMinimum0);
+        Mask4 lvIsAllOutsidePositive1 = CompGreaterThan(T1 - TW1, lOffsetForMinimum1);
+        Mask4 lvIsAllOutsidePositive2 = CompGreaterThan(T2 - TW2, lOffsetForMinimum2);
+        Mask4 lvIsAllOutsidePositive3 = CompGreaterThan(T3 - TW3, lOffsetForMinimum3);
+
+        Mask4 lvIsAllOutsideNegative0 = CompLessThan(T0 + TW0, -lOffsetForMaximum0);
+        Mask4 lvIsAllOutsideNegative1 = CompLessThan(T1 + TW1, -lOffsetForMaximum1);
+        Mask4 lvIsAllOutsideNegative2 = CompLessThan(T2 + TW2, -lOffsetForMaximum2);
+        Mask4 lvIsAllOutsideNegative3 = CompLessThan(T3 + TW3, -lOffsetForMaximum3);
+
+        Mask4 lvIsAllOutsideAny0 = Or(lvIsAllOutsidePositive0, lvIsAllOutsideNegative0);
+        Mask4 lvIsAllOutsideAny1 = Or(lvIsAllOutsidePositive1, lvIsAllOutsideNegative1);
+        Mask4 lvIsAllOutsideAny2 = Or(lvIsAllOutsidePositive2, lvIsAllOutsideNegative2);
+        Mask4 lvIsAllOutsideAny3 = Or(lvIsAllOutsidePositive3, lvIsAllOutsideNegative3);
+
+        Mask4 lvIsAnyOutsidePositive0 = CompGreaterThan(T0 - TW0, -lOffsetForMinimum0);
+        Mask4 lvIsAnyOutsidePositive1 = CompGreaterThan(T1 - TW1, -lOffsetForMinimum1);
+        Mask4 lvIsAnyOutsidePositive2 = CompGreaterThan(T2 - TW2, -lOffsetForMinimum2);
+        Mask4 lvIsAnyOutsidePositive3 = CompGreaterThan(T3 - TW3, -lOffsetForMinimum3);
+
+        Mask4 lvIsAnyOutsideNegative0 = CompLessThan(T0 + TW0, lOffsetForMaximum0);
+        Mask4 lvIsAnyOutsideNegative1 = CompLessThan(T1 + TW1, lOffsetForMaximum1);
+        Mask4 lvIsAnyOutsideNegative2 = CompLessThan(T2 + TW2, lOffsetForMaximum2);
+        Mask4 lvIsAnyOutsideNegative3 = CompLessThan(T3 + TW3, lOffsetForMaximum3);
+
+        Mask4 lvIsAnyOutsideAny0 = Or(lvIsAnyOutsidePositive0, lvIsAnyOutsideNegative0);
+        Mask4 lvIsAnyOutsideAny1 = Or(lvIsAnyOutsidePositive1, lvIsAnyOutsideNegative1);
+        Mask4 lvIsAnyOutsideAny2 = Or(lvIsAnyOutsidePositive2, lvIsAnyOutsideNegative2);
+        Mask4 lvIsAnyOutsideAny3 = Or(lvIsAnyOutsidePositive3, lvIsAnyOutsideNegative3);
+
+        Vector4 lvAllOutsideResult0 = Select(lvIsAllOutsideAny0, GetVector4_One(), GetVector4_Zero());
+        Vector4 lvAnyOutsideResult0 = Select(lvIsAnyOutsideAny0, GetVector4_One(), GetVector4_Zero());
+        Vector4 lvAllOutsideResult1 = Select(lvIsAllOutsideAny1, GetVector4_One(), GetVector4_Zero());
+        Vector4 lvAnyOutsideResult1 = Select(lvIsAnyOutsideAny1, GetVector4_One(), GetVector4_Zero());
+        Vector4 lvAllOutsideResult2 = Select(lvIsAllOutsideAny2, GetVector4_One(), GetVector4_Zero());
+        Vector4 lvAnyOutsideResult2 = Select(lvIsAnyOutsideAny2, GetVector4_One(), GetVector4_Zero());
+        Vector4 lvAllOutsideResult3 = Select(lvIsAllOutsideAny3, GetVector4_One(), GetVector4_Zero());
+        Vector4 lvAnyOutsideResult3 = Select(lvIsAnyOutsideAny3, GetVector4_One(), GetVector4_Zero());
+
+        bool lbAllOutside0 = lvAllOutsideResult0 != GetVector4_Zero();
+        bool lbAnyOutside0 = lvAnyOutsideResult0 != GetVector4_Zero();
+        bool lbAllOutside1 = lvAllOutsideResult1 != GetVector4_Zero();
+        bool lbAnyOutside1 = lvAnyOutsideResult1 != GetVector4_Zero();
+        bool lbAllOutside2 = lvAllOutsideResult2 != GetVector4_Zero();
+        bool lbAnyOutside2 = lvAnyOutsideResult2 != GetVector4_Zero();
+        bool lbAllOutside3 = lvAllOutsideResult3 != GetVector4_Zero();
+        bool lbAnyOutside3 = lvAnyOutsideResult3 != GetVector4_Zero();
+
+        u32 luResult0 = E_INTERSECTIONRESULT_INSIDE;
+        u32 luResult1 = E_INTERSECTIONRESULT_INSIDE;
+        u32 luResult2 = E_INTERSECTIONRESULT_INSIDE;
+        u32 luResult3 = E_INTERSECTIONRESULT_INSIDE;
+
+        if (lbAllOutside0)
+            luResult0 = E_INTERSECTIONRESULT_OUTSIDE;
+        else if (lbAnyOutside0)
+            luResult0 = E_INTERSECTIONRESULT_PARTIAL;
+
+        if (lbAllOutside1)
+            luResult1 = E_INTERSECTIONRESULT_OUTSIDE;
+        else if (lbAnyOutside1)
+            luResult1 = E_INTERSECTIONRESULT_PARTIAL;
+
+        if (lbAllOutside2)
+            luResult2 = E_INTERSECTIONRESULT_OUTSIDE;
+        else if (lbAnyOutside2)
+            luResult2 = E_INTERSECTIONRESULT_PARTIAL;
+
+        if (lbAllOutside3)
+            luResult3 = E_INTERSECTIONRESULT_OUTSIDE;
+        else if (lbAnyOutside3)
+            luResult3 = E_INTERSECTIONRESULT_PARTIAL;
+
+        return (((((luResult3 << 4) | luResult2) << 4) | luResult1) << 4) | luResult0;
+    }
+
+    // ===========================================================================
+    // FrustumTestVpRecursive4 @ 0x828BE100 -- (DWARF CgsLooseOctree.cpp:2597) four sibling nodes, luBaseSiblingIndex the first. When all four sub-trees hold a
+    // queried type they are classified together, else each one that does goes through the single-node classifier.
+    // ===========================================================================
+    void LooseOctree::FrustumTestVpRecursive4(u16 luBaseSiblingIndex, SpatialPartition::FrustumTestVpRecursiveFuncParams* lpParams)
+    {
+        LooseOctreeNodeEntityInfo* lpNodeEntityInfo[KU_NUM_SUBNODES] =
+        {
+            &mpNodesEntityInfo[luBaseSiblingIndex], &mpNodesEntityInfo[luBaseSiblingIndex + 1],
+            &mpNodesEntityInfo[luBaseSiblingIndex + 2], &mpNodesEntityInfo[luBaseSiblingIndex + 3]
+        };
+        LooseOctreeNode* lppSiblings[KU_NUM_SUBNODES] =
+        {
+            &mpNodes[luBaseSiblingIndex], &mpNodes[luBaseSiblingIndex + 1],
+            &mpNodes[luBaseSiblingIndex + 2], &mpNodes[luBaseSiblingIndex + 3]
+        };
+
+        // ARTIST reads the records of nodes 0 to 3 here, not those of the four siblings (0x828BE144..0x828BE158).
+        u32 lxIntersectionChildEntityFlags =
+            mpNodesEntityInfo[0].mxSubTreeEntityFlags & mpNodesEntityInfo[1].mxSubTreeEntityFlags &
+            mpNodesEntityInfo[2].mxSubTreeEntityFlags & mpNodesEntityInfo[3].mxSubTreeEntityFlags;
+        if ((lxIntersectionChildEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
+        {
+            IntersectionResult4 leResults = NodeInsideFrustumVp4(lppSiblings, lpParams->mViewProjection);
+            for (u32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)
+            {
+                LooseOctreeNode* lpNode = lppSiblings[luI];
+                if ((lpNodeEntityInfo[luI]->mxSubTreeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
+                {
+                    u32 leResult = (leResults >> (luI << 2)) & 0xF;
+                    CoarseQueryResultBuffer<16384>* lpResultBufferOut = lpParams->mpResultBufferOut;
+                    if (leResult == E_INTERSECTIONRESULT_INSIDE)
+                    {
+                        TrivialAcceptRecursive(static_cast<u16>(luBaseSiblingIndex + luI), lpParams->mx32EntityTypeFlags, lpResultBufferOut);
+                    }
+                    else if (leResult == E_INTERSECTIONRESULT_PARTIAL)
+                    {
+                        SpatialPartitionEntityNode* lpListNode = lpNode->mEntityList.GetHead();
+                        const CgsGeometric::Frustum& lFrustum = lpParams->mFrustum;
+                        for (; lpListNode != NULL; lpListNode = lpNode->mEntityList.GetNext(lpListNode))
+                        {
+                            SpatialPartitionEntity* lpEntity = lpListNode->GetData();
+                            if ((lpEntity->mxTypeFlags & lpParams->mx32EntityTypeFlags) != 0)
+                            {
+                                u16 lu16EntityIndex = CalcEntityIndex(*lpListNode);
+                                const CgsGeometric::Sphere& lEntityBoundingSphere = GetEntityBoundingSphere(lu16EntityIndex);
+                                if (lFrustum.IsSphereInFrustum(lEntityBoundingSphere))
+                                    lpResultBufferOut->PushResult(lu16EntityIndex);
+                            }
+                        }
+
+                        if (lpNode->HasChildren())
+                            FrustumTestVpRecursive4(lpNode->GetFirstChildIndex(), lpParams);
+                    }
+                }
+            }
+        }
+        else
+        {
+            for (u32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)
+            {
+                LooseOctreeNode* lpNode = lppSiblings[luI];
+                CoarseQueryResultBuffer<16384>* lpResultBufferOut = lpParams->mpResultBufferOut;
+                if ((lpNodeEntityInfo[luI]->mxSubTreeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
+                {
+                    IntersectionResult leResult = E_INTERSECTIONRESULT_PARTIAL;
+                    if (lpNode->muSubTreeEntityCount >= 4 || lpNode->HasChildren())
+                        leResult = NodeInsideFrustumVp(lpNode, lpParams->mViewProjection);
+
+                    if (leResult == E_INTERSECTIONRESULT_INSIDE)
+                    {
+                        TrivialAcceptRecursive(static_cast<u16>(luBaseSiblingIndex + luI), lpParams->mx32EntityTypeFlags, lpResultBufferOut);
+                    }
+                    else if (leResult == E_INTERSECTIONRESULT_PARTIAL)
+                    {
+                        SpatialPartitionEntityNode* lpListNode = lpNode->mEntityList.GetHead();
+                        const CgsGeometric::Frustum& lFrustum = lpParams->mFrustum;
+                        for (; lpListNode != NULL; lpListNode = lpNode->mEntityList.GetNext(lpListNode))
+                        {
+                            SpatialPartitionEntity* lpEntity = lpListNode->GetData();
+                            if ((lpEntity->mxTypeFlags & lpParams->mx32EntityTypeFlags) != 0)
+                            {
+                                u16 lu16EntityIndex = CalcEntityIndex(*lpListNode);
+                                const CgsGeometric::Sphere& lEntityBoundingSphere = GetEntityBoundingSphere(lu16EntityIndex);
+                                if (lFrustum.IsSphereInFrustum(lEntityBoundingSphere))
+                                    lpResultBufferOut->PushResult(lu16EntityIndex);
+                            }
+                        }
+
+                        if (lpNode->HasChildren())
+                            FrustumTestVpRecursive4(lpNode->GetFirstChildIndex(), lpParams);
+                    }
+                }
+            }
+        }
     }
 
     // ===========================================================================
