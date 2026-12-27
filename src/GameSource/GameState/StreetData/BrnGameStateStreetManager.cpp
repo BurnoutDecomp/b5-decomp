@@ -1893,10 +1893,10 @@ namespace BrnGameState
     }
 
     // -----------------------------------------------------------------------
-    // @ 0x8234EF90. Route-guided upcoming-streets walk: step the player's route
-    // nodes ahead, classify each transition left/right against the section
-    // exit-right vector, handle the interstate special cases, and push the
-    // hopeful road onto the left/right sign when the guidance conditions hold.
+    // @ 0x8234EF90. Route-guided upcoming-streets walk: step the player's route nodes ahead, find the
+    // first turn off the current road, classify it left / right against the section exit-right vector
+    // and highlight (then lock) the sign whose hopeful road it leads to. Statement order: PS3 lines
+    // BrnGameStateStreetManager.cpp:1356..:1631; ARTIST's asserts are lines 1474 / 1479 / 1625.
     // -----------------------------------------------------------------------
     void StreetManager::FindUpcomingStreetsFromRoute(
             BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface,
@@ -1904,263 +1904,225 @@ namespace BrnGameState
             GameStateModuleIO::OutputBuffer* lpOutput,
             f32 lfSimTimeStep )
     {
-        const BrnAI::Route* lpPlayerRoute =
-            reinterpret_cast<const BrnAI::Route*>( lpLastAICarOutputInterface->GetPlayerRoute() );
+        const BrnAI::Route* lpPlayerRoute = lpLastAICarOutputInterface->GetPlayerRoute();
+        BrnStreetData::RoadIndex liLeftRoadIndex;
+        BrnStreetData::RoadIndex liRightRoadIndex;
+        s32 liCurrentPlayerNodeIndex;
+        s32 liNodeIndex;
+        s32 liRouteLength;
+        s32 liLeftCount = 0;
+        s32 liRightCount = 0;
+        f32 lfDistanceToRoadChange;
+        f32 lfPlayerSpeed;
+        bool lbIsPlayerCurrentlyOnInterstate;
 
-        const BrnAI::Route::Status leStatus = lpPlayerRoute->GetStatus();
-        if ( leStatus == BrnAI::Route::E_STATUS_UNINITIALISED || leStatus == BrnAI::Route::E_STATUS_BLOCKED )
+        if ( lpPlayerRoute->GetStatus() == BrnAI::Route::E_STATUS_UNINITIALISED
+          || lpPlayerRoute->GetStatus() == BrnAI::Route::E_STATUS_BLOCKED )
         {
             return;
         }
 
-        const BrnStreetData::RoadIndex liCurrentRoad = miCurrentPlayerRoadIndex;
         mbLeftRoadHighlighted  = false;
         mbRightRoadHighlighted = false;
 
-        const bool lbCurrentRoadIsInterstate =
-            ( liCurrentRoad == KI_INTERSTATE_SECTION_1 || liCurrentRoad == KI_INTERSTATE_SECTION_2
-           || liCurrentRoad == KI_INTERSTATE_SECTION_3 || liCurrentRoad == KI_INTERSTATE_SECTION_4 );
+        lbIsPlayerCurrentlyOnInterstate = IsRoadOnTheInterState( miCurrentPlayerRoadIndex );
 
-        // Reset the sign locks unless there is a valid current road AND a known
-        // upcoming left/right road: (curr == -1) || (left == -1 && right == -1).
-        if ( liCurrentRoad != BrnStreetData::KI_INVALID_ROAD_INDEX
+        // Only with a known current road and at least one upcoming road; otherwise both signs unlock.
+        if ( miCurrentPlayerRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX
           && ( mLeftRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX
             || mRightRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX ) )
         {
-            const s32 liCurrentRouteNode = lpLastAICarOutputInterface->GetPlayerRouteNodeIndex();
+            liLeftRoadIndex  = BrnStreetData::KI_INVALID_ROAD_INDEX;
+            liRightRoadIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;
+            liCurrentPlayerNodeIndex = lpLastAICarOutputInterface->GetPlayerRouteNodeIndex();
+            liRouteLength = lpPlayerRoute->GetNodeCount();
 
-            BrnStreetData::RoadIndex liLeftRoadTracker  = BrnStreetData::KI_INVALID_ROAD_INDEX;
-            BrnStreetData::RoadIndex liRightRoadTracker = BrnStreetData::KI_INVALID_ROAD_INDEX;
-            s32 liLeftRunCount  = 0;
-            s32 liRightRunCount = 0;
+            mfGuidanceLockTime += lfSimTimeStep;
 
-            const s32 liNodeCount = lpPlayerRoute->GetNodeCount();
-            mfGuidanceLockTime = lfSimTimeStep + mfGuidanceLockTime;
-
-            const s32 liLookaheadEnd = liCurrentRouteNode + KI_ROUTE_ROAD_PREDICTION_LOOKAHEAD_NODES;
-            if ( liCurrentRouteNode < liLookaheadEnd )   // overflow guard
+            for ( liNodeIndex = liCurrentPlayerNodeIndex;
+                  liNodeIndex < liCurrentPlayerNodeIndex + KI_ROUTE_ROAD_PREDICTION_LOOKAHEAD_NODES
+               && liNodeIndex < liRouteLength - KI_NUM_END_OF_ROUTE_IGNORE_NODES;
+                  ++liNodeIndex )
             {
-                const s32 liLoopEnd = liNodeCount - KI_NUM_END_OF_ROUTE_IGNORE_NODES;
-                s32 liNodeIndex = liCurrentRouteNode;
+                const BrnAI::AISection* lpSection;
+                const BrnAI::RouteNode* lpRouteNode;
+                const BrnAI::RouteNode* lpNextRouteNode;
+                BrnStreetData::RoadIndex liNodeRoadIndex;
+                rw::math::fpu::Vector3Template<f32> lNodePos;
+                rw::math::fpu::Vector3Template<f32> lNextNodePos;
+                u16 luNodeSectionIndex;
+                bool lbNodeIsOnInterstate;
+                bool lbCurrentNodeIsInterstateExit;
 
-                while ( liNodeIndex < liLoopEnd )
+                lpRouteNode     = lpPlayerRoute->GetNode( liNodeIndex );
+                lpNextRouteNode = lpPlayerRoute->GetNode( liNodeIndex + 1 );
+
+                luNodeSectionIndex = lpRouteNode->GetSectionIndex();
+                lpSection = mpAISectionData->GetAISection( luNodeSectionIndex );
+
+                liNodeRoadIndex = GetRoadIndexFromAISectionIndex( luNodeSectionIndex );
+                lbNodeIsOnInterstate = IsRoadOnTheInterState( liNodeRoadIndex );
+
+                // Nothing is signed for a route that joins the interstate.
+                if ( !lbIsPlayerCurrentlyOnInterstate && lbNodeIsOnInterstate )
                 {
-                    const s32 liNextNodeIndex = liNodeIndex + 1;
-                    const BrnAI::RouteNode* lpNode     = lpPlayerRoute->GetNode( liNodeIndex );
-                    const BrnAI::RouteNode* lpNextNode = lpPlayerRoute->GetNode( liNextNodeIndex );
+                    return;
+                }
 
-                    const u16 luSectionIndex = lpNode->GetSectionIndex();
-                    // The X360 makes this first (discarded) GetAISection call for its
-                    // bounds-assert side effect before resolving the road index.
-                    mpAISectionData->GetAISection( luSectionIndex );
+                lbCurrentNodeIsInterstateExit = mpAISectionData->GetAISection( luNodeSectionIndex )->IsInterstateExit();
+                if ( lbIsPlayerCurrentlyOnInterstate && lbCurrentNodeIsInterstateExit )
+                {
+                    miOriginalInterStateRoadIndex = liNodeRoadIndex;
+                    liNodeRoadIndex = -2;
+                }
 
-                    BrnStreetData::RoadIndex liRoadIndex = GetRoadIndexFromAISectionIndex( luSectionIndex );
-                    const bool lbNextRoadIsInterstate =
-                        ( liRoadIndex == KI_INTERSTATE_SECTION_1 || liRoadIndex == KI_INTERSTATE_SECTION_2
-                       || liRoadIndex == KI_INTERSTATE_SECTION_3 || liRoadIndex == KI_INTERSTATE_SECTION_4 );
+                // Roads 12 and 44 running into road 43 end the walk.
+                if ( ( miCurrentPlayerRoadIndex == 12 || miCurrentPlayerRoadIndex == 44 ) && liNodeRoadIndex == 43 )
+                {
+                    break;
+                }
 
-                    if ( !lbCurrentRoadIsInterstate && lbNextRoadIsInterstate )
+                lNodePos     = rw::math::fpu::Vector3Template<f32>( lpRouteNode->GetPositionWithZeroY() );
+                lNextNodePos = rw::math::fpu::Vector3Template<f32>( lpNextRouteNode->GetPositionWithZeroY() );
+
+                if ( liNodeRoadIndex != miCurrentPlayerRoadIndex && liNodeRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX )
+                {
+                    // The turn: classify it against the exit-right vector.
+                    rw::math::fpu::Vector3Template<f32> lNodeVector;
+                    f32 lfDot;
+                    f32 lfDistanceLeft;   // DWARF :1452; neither build reads it
+
+                    CGS_ASSERT_AT( !rw::math::fpu::IsSimilar( lNodePos, lNextNodePos, rw::math::fpu::SMALL_FLOAT ),
+                                "!RwMathFPU::IsSimilar( lNodePos, lNextNodePos )" , CGS_ARTIST_FILE, 1474);
+
+                    lNodeVector = rw::math::fpu::Normalize( lNextNodePos - lNodePos );
+                    CGS_ASSERT_AT( rw::math::fpu::IsValid( lNodeVector ), "RwMathFPU::IsValid( lNodeVector )" , CGS_ARTIST_FILE, 1479);
+
+                    lfDot = rw::math::fpu::Dot( lNodeVector, mCurrentPlayerSectionExitRight );
+                    if ( lfDot < 0.0f )
                     {
-                        goto LABEL_DONE;
-                    }
+                        liLeftRoadIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;
+                        liLeftCount     = 0;
 
-                    const bool lbSectionIsInterstateExit =
-                        ( ( mpAISectionData->GetAISection( luSectionIndex )->mx8Flags >> 7 ) != 0 );
-                    if ( lbCurrentRoadIsInterstate && lbSectionIsInterstateExit )
-                    {
-                        miOriginalInterStateRoadIndex = liRoadIndex;
-                        liRoadIndex = -2;
-                    }
-
-                    const BrnStreetData::RoadIndex liCurrentRoadNow = miCurrentPlayerRoadIndex;
-                    // Interstate pair 12/44 followed by road 43 terminates the walk.
-                    if ( ( liCurrentRoadNow == 12 || liCurrentRoadNow == 44 ) && liRoadIndex == 43 )
-                    {
-                        goto LABEL_HIGHLIGHT_FROM_LOCKS;
-                    }
-
-                    const f32 lfNodeX = lpNode->GetX();
-                    const f32 lfNodeY = lpNode->GetY();
-                    const f32 lfNextX = lpNextNode->GetX();
-                    const f32 lfNextY = lpNextNode->GetY();
-
-                    rw::math::fpu::Vector3Template<f32> lNodePos;
-                    lNodePos.Set( lfNodeX, 0.0f, lfNodeY );
-                    rw::math::fpu::Vector3Template<f32> lNextNodePos;
-                    lNextNodePos.Set( lfNextX, 0.0f, lfNextY );
-
-                    if ( liRoadIndex == liCurrentRoadNow || liRoadIndex == BrnStreetData::KI_INVALID_ROAD_INDEX )
-                    {
-                        // Still on the current road: refresh the section exit-right vector.
-                        if ( GetRoadIndexFromAISectionIndex( lpNextNode->GetSectionIndex() ) == miCurrentPlayerRoadIndex )
+                        if ( liNodeRoadIndex != liRightRoadIndex )
                         {
-                            // Perpendicular of the node->nextNode segment on the ground plane.
-                            mCurrentPlayerSectionExitRight.Set( -( lfNodeY - lfNextY ), 0.0f, ( lfNodeX - lfNextX ) );
+                            liRightRoadIndex   = liNodeRoadIndex;
+                            liRightCount       = 0;
+                            miNewRoadNodeIndex = liNodeIndex;
+                            mLastNode.SetZero();
+                            mSecondLastNode.SetZero();
+                        }
+                        ++liRightCount;
 
-                            CGS_ASSERT_AT( !rw::math::fpu::IsZero( mCurrentPlayerSectionExitRight, 0.00000011920929f ),
-                                        "!RwMathFPU::IsZero( mCurrentPlayerSectionExitRight )" , CGS_ARTIST_FILE, 1625);
+                        if ( ( liRightCount >= KI_MIN_NODES_FOR_DECISION || lbCurrentNodeIsInterstateExit )
+                          && miHopefulRightPlayerRoadIndex == liRightRoadIndex )
+                        {
+                            mbRightRoadHighlighted = true;
+                            mLastNode              = lNextNodePos;
+                            mSecondLastNode        = lNodePos;
+                            miLastRoadNodeIndex    = liNodeIndex;
 
-                            const f32 lfX = mCurrentPlayerSectionExitRight.X();
-                            const f32 lfY = mCurrentPlayerSectionExitRight.Y();
-                            const f32 lfZ = mCurrentPlayerSectionExitRight.Z();
-                            const f32 lfInvLength = 1.0f / sqrtf( ( lfZ * lfZ ) + ( ( lfX * lfX ) + ( lfY * lfY ) ) );
-                            mCurrentPlayerSectionExitRight.Set( lfX * lfInvLength, lfY * lfInvLength, lfZ * lfInvLength );
+                            if ( mbLockRightSign && mfGuidanceLockTime < 1.0f )
+                            {
+                                mbRightRoadHighlighted = true;
+                                SendUpcomingRoadMessage( lpOutput, lpLastAICarOutputInterface, true, lpActiveRaceCarInterface );
+                                return;
+                            }
+
+                            // Four seconds at the current speed (ARTIST 0x8234F3C0 reads mfSpeedMPH +0x3CC).
+                            lfDistanceToRoadChange = CalculateDistanceToTurning( lpLastAICarOutputInterface, lpActiveRaceCarInterface );
+                            lfPlayerSpeed = lpActiveRaceCarInterface->GetRaceCarState( lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex() )->mfSpeedMPH;
+                            lfPlayerSpeed *= CgsCore::KF_MPH_TO_MPS;   // then four seconds (0x820211D4) or 50 m (0x820238DC)
+                            if ( ( lfPlayerSpeed * 4.0f > lfDistanceToRoadChange || lfDistanceToRoadChange < 50.0f )
+                              && lfDistanceToRoadChange != 0.0f )
+                            {
+                                mfGuidanceLockTime = 0.0f;
+                                mbLockLeftSign     = false;
+                                mbLockRightSign    = true;
+                                SendUpcomingRoadMessage( lpOutput, lpLastAICarOutputInterface, true, lpActiveRaceCarInterface );
+                                return;
+                            }
                         }
                     }
                     else
                     {
-                        // A turn: classify it left / right against the exit-right vector.
-                        CGS_ASSERT_AT( !rw::math::fpu::IsSimilar( lNodePos, lNextNodePos, 0.000015258789f ),
-                                    "!RwMathFPU::IsSimilar( lNodePos, lNextNodePos )" , CGS_ARTIST_FILE, 1474);
+                        liRightRoadIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;
+                        liRightCount     = 0;
 
-                        const f32 lfInvLength = 1.0f
-                            / sqrtf( ( ( lfNextX - lfNodeX ) * ( lfNextX - lfNodeX ) )
-                                   + ( ( ( lfNextY - lfNodeY ) * ( lfNextY - lfNodeY ) )
-                                     + ( ( 0.0f - 0.0f ) * ( 0.0f - 0.0f ) ) ) );
-                        rw::math::fpu::Vector3Template<f32> lNodeVector;
-                        lNodeVector.Set( ( lfNextX - lfNodeX ) * lfInvLength,
-                                         ( 0.0f - 0.0f ) * lfInvLength,
-                                         ( lfNextY - lfNodeY ) * lfInvLength );
-
-                        CGS_ASSERT_AT( rw::math::fpu::IsValid( lNodeVector ), "RwMathFPU::IsValid( lNodeVector )" , CGS_ARTIST_FILE, 1479);
-
-                        const f32 lfDot =
-                            ( lNodeVector.X() * mCurrentPlayerSectionExitRight.X() )
-                          + ( ( mCurrentPlayerSectionExitRight.Z() * lNodeVector.Z() )
-                            + ( mCurrentPlayerSectionExitRight.Y() * lNodeVector.Y() ) );
-
-                        if ( lfDot >= 0.0f )
+                        if ( liNodeRoadIndex != liLeftRoadIndex )
                         {
-                            // Left turn.
-                            liRightRoadTracker = BrnStreetData::KI_INVALID_ROAD_INDEX;
-                            liRightRunCount    = 0;
+                            liLeftRoadIndex    = liNodeRoadIndex;
+                            liLeftCount        = 0;
+                            miNewRoadNodeIndex = liNodeIndex;
+                            mLastNode.SetZero();
+                            mSecondLastNode.SetZero();
+                        }
+                        ++liLeftCount;
 
-                            s32 liPreviousLeftRunCount;
-                            if ( liRoadIndex == liLeftRoadTracker )
-                            {
-                                liPreviousLeftRunCount = liLeftRunCount;
-                            }
-                            else
-                            {
-                                miNewRoadNodeIndex = liNodeIndex;
-                                mLastNode.Set( 0.0f, 0.0f, 0.0f );
-                                liLeftRoadTracker = liRoadIndex;
-                                liPreviousLeftRunCount = 0;
-                                mSecondLastNode.Set( 0.0f, 0.0f, 0.0f );
-                            }
-                            liLeftRunCount = liPreviousLeftRunCount + 1;
+                        if ( ( liLeftCount >= KI_MIN_NODES_FOR_DECISION || lbCurrentNodeIsInterstateExit )
+                          && miHopefulLeftPlayerRoadIndex == liLeftRoadIndex )
+                        {
+                            mbLeftRoadHighlighted = true;
+                            mLastNode             = lNextNodePos;
+                            mSecondLastNode       = lNodePos;
+                            miLastRoadNodeIndex   = liNodeIndex;
 
-                            if ( ( liPreviousLeftRunCount + 1 >= KI_MIN_NODES_FOR_DECISION || lbSectionIsInterstateExit )
-                              && miHopefulLeftPlayerRoadIndex == liLeftRoadTracker )
+                            if ( mbLockLeftSign && mfGuidanceLockTime < 1.0f )
                             {
                                 mbLeftRoadHighlighted = true;
-                                mLastNode.Set( lfNextX, 0.0f, lfNextY );
-                                mSecondLastNode.Set( lfNodeX, 0.0f, lfNodeY );
-                                miLastRoadNodeIndex = liNodeIndex;
-
-                                if ( mbLockLeftSign && mfGuidanceLockTime < 1.0f )
-                                {
-                                    mbLeftRoadHighlighted = true;
-                                    goto LABEL_SEND;
-                                }
-
-                                const f32 lfDistanceToTurning = CalculateDistanceToTurning( lpLastAICarOutputInterface,
-                                                                                            lpActiveRaceCarInterface );
-                                const ::EActiveRaceCarIndex lePlayerIndex = lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();
-                                const BrnPhysics::Vehicle::RaceCarState* lpPlayerRaceCarState =
-                                    lpActiveRaceCarInterface->GetRaceCarState( lePlayerIndex );
-                                // ARTIST 8234F4CC reads speed @0x3CC, not maximum speed @0x3D0.
-                                if ( ( ( ( 0.44704f * lpPlayerRaceCarState->mfSpeedMPH ) * 4.0f ) > lfDistanceToTurning
-                                    || lfDistanceToTurning < 50.0f )
-                                  && lfDistanceToTurning != 0.0f )
-                                {
-                                    mfGuidanceLockTime = 0.0f;
-                                    mbLockRightSign    = false;
-                                    mbLockLeftSign     = true;
-                                    goto LABEL_SEND;
-                                }
+                                SendUpcomingRoadMessage( lpOutput, lpLastAICarOutputInterface, true, lpActiveRaceCarInterface );
+                                return;
                             }
-                        }
-                        else
-                        {
-                            // Right turn.
-                            liLeftRoadTracker = BrnStreetData::KI_INVALID_ROAD_INDEX;
-                            liLeftRunCount    = 0;
 
-                            s32 liPreviousRightRunCount;
-                            if ( liRoadIndex == liRightRoadTracker )
+                            lfDistanceToRoadChange = CalculateDistanceToTurning( lpLastAICarOutputInterface, lpActiveRaceCarInterface );
+                            lfPlayerSpeed = lpActiveRaceCarInterface->GetRaceCarState( lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex() )->mfSpeedMPH;
+                            lfPlayerSpeed *= CgsCore::KF_MPH_TO_MPS;   // then four seconds (0x820211D4) or 50 m (0x820238DC)
+                            if ( ( lfPlayerSpeed * 4.0f > lfDistanceToRoadChange || lfDistanceToRoadChange < 50.0f )
+                              && lfDistanceToRoadChange != 0.0f )
                             {
-                                liPreviousRightRunCount = liRightRunCount;
-                            }
-                            else
-                            {
-                                miNewRoadNodeIndex = liNodeIndex;
-                                mLastNode.Set( 0.0f, 0.0f, 0.0f );
-                                liRightRoadTracker = liRoadIndex;
-                                liPreviousRightRunCount = 0;
-                                mSecondLastNode.Set( 0.0f, 0.0f, 0.0f );
-                            }
-                            liRightRunCount = liPreviousRightRunCount + 1;
-
-                            if ( ( liPreviousRightRunCount + 1 >= KI_MIN_NODES_FOR_DECISION || lbSectionIsInterstateExit )
-                              && miHopefulRightPlayerRoadIndex == liRightRoadTracker )
-                            {
-                                mbRightRoadHighlighted = true;
-                                mLastNode.Set( lfNextX, 0.0f, lfNextY );
-                                mSecondLastNode.Set( lfNodeX, 0.0f, lfNodeY );
-                                miLastRoadNodeIndex = liNodeIndex;
-
-                                if ( mbLockRightSign && mfGuidanceLockTime < 1.0f )
-                                {
-                                    mbRightRoadHighlighted = true;
-                                    goto LABEL_SEND;
-                                }
-
-                                const f32 lfDistanceToTurning = CalculateDistanceToTurning( lpLastAICarOutputInterface,
-                                                                                            lpActiveRaceCarInterface );
-                                const ::EActiveRaceCarIndex lePlayerIndex = lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();
-                                const BrnPhysics::Vehicle::RaceCarState* lpPlayerRaceCarState =
-                                    lpActiveRaceCarInterface->GetRaceCarState( lePlayerIndex );
-                                // ARTIST 8234F3C0: predict four seconds at the current speed.
-                                if ( ( ( ( 0.44704f * lpPlayerRaceCarState->mfSpeedMPH ) * 4.0f ) > lfDistanceToTurning
-                                    || lfDistanceToTurning < 50.0f )
-                                  && lfDistanceToTurning != 0.0f )
-                                {
-                                    mfGuidanceLockTime = 0.0f;
-                                    mbLockLeftSign     = false;
-                                    mbLockRightSign    = true;
-                                    goto LABEL_SEND;
-                                }
+                                mfGuidanceLockTime = 0.0f;
+                                mbLockRightSign    = false;
+                                mbLockLeftSign     = true;
+                                SendUpcomingRoadMessage( lpOutput, lpLastAICarOutputInterface, true, lpActiveRaceCarInterface );
+                                return;
                             }
                         }
                     }
+                }
+                else
+                {
+                    // Still on the current road: the exit-right vector is this segment's ground-plane perpendicular.
+                    rw::math::fpu::Vector3Template<f32> lCurrentNodeAxis;
+                    BrnStreetData::RoadIndex liNextNodeRoadIndex;
+                    u16 luNextNodeSectionIndex;
 
-                    // loc_8234F5C8 -- advance, bounded by the lookahead window.
-                    liNodeIndex = liNextNodeIndex;
-                    if ( liNodeIndex >= liLookaheadEnd )
+                    luNextNodeSectionIndex = lpNextRouteNode->GetSectionIndex();
+                    liNextNodeRoadIndex = GetRoadIndexFromAISectionIndex( luNextNodeSectionIndex );
+                    if ( liNextNodeRoadIndex == miCurrentPlayerRoadIndex )
                     {
-                        break;
+                        lCurrentNodeAxis = lNodePos - lNextNodePos;
+                        mCurrentPlayerSectionExitRight.SetZero();
+                        mCurrentPlayerSectionExitRight.SetX( -lCurrentNodeAxis.Z() );
+                        mCurrentPlayerSectionExitRight.SetZ( lCurrentNodeAxis.X() );
+
+                        CGS_ASSERT_AT( !rw::math::fpu::IsZero( mCurrentPlayerSectionExitRight, rw::math::fpu::EPSILON ),
+                                    "!RwMathFPU::IsZero( mCurrentPlayerSectionExitRight )" , CGS_ARTIST_FILE, 1625);
+                        mCurrentPlayerSectionExitRight = rw::math::fpu::Normalize( mCurrentPlayerSectionExitRight );
                     }
                 }
             }
-
-            goto LABEL_HIGHLIGHT_FROM_LOCKS;
+        }
+        else
+        {
+            mbLockLeftSign     = false;
+            mbLockRightSign    = false;
+            mfGuidanceLockTime = 0.0f;
         }
 
-    // loc_8234F5E4
-        mbLockLeftSign     = false;
-        mbLockRightSign    = false;
-        mfGuidanceLockTime = 0.0f;
-
-    LABEL_HIGHLIGHT_FROM_LOCKS:   // loc_8234F5F8
         mbRightRoadHighlighted = mbLockRightSign;
         mbLeftRoadHighlighted  = mbLockLeftSign;
 
-    LABEL_SEND:                   // loc_8234F608
         SendUpcomingRoadMessage( lpOutput, lpLastAICarOutputInterface, true, lpActiveRaceCarInterface );
-
-    LABEL_DONE:                   // loc_8234F620
-        return;
     }
 }
 

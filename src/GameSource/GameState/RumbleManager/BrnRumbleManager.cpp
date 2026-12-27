@@ -368,8 +368,8 @@ namespace BrnGameState
 
                 if (lRumbleSurface.RumblePriority() >= 0)
                 {
-                    EVehicleDrivenWheel leSurfaceListIndex = eFrontLeftWheel;
-                    while (leSurfaceListIndex < eNumDrivenWheels)
+                    EVehicleDrivenWheel leSurfaceListIndex;
+                    for (leSurfaceListIndex = eFrontLeftWheel; leSurfaceListIndex < eNumDrivenWheels; leSurfaceListIndex++)
                     {
                         if (mau8NumWheelsOnSurface[leSurfaceListIndex] == 0)
                         {
@@ -382,7 +382,6 @@ namespace BrnGameState
                             ++mau8NumWheelsOnSurface[leSurfaceListIndex];
                             break;
                         }
-                        leSurfaceListIndex++;
                     }
                     CGS_ASSERT_AT(leSurfaceListIndex < eNumDrivenWheels,
                                "leSurfaceListIndex < BrnPhysics::Vehicle::eNumDrivenWheels", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/RumbleManager/BrnRumbleManager.cpp", 433);   // :433
@@ -459,14 +458,13 @@ namespace BrnGameState
 
                     if (!lbRumbleFound)
                     {
-                        EVehicleDrivenWheel leRumbleListIndex = eFrontLeftWheel;
-                        while (leRumbleListIndex < eNumDrivenWheels)
+                        EVehicleDrivenWheel leRumbleListIndex;
+                        for (leRumbleListIndex = eFrontLeftWheel; leRumbleListIndex < eNumDrivenWheels; leRumbleListIndex++)
                         {
                             if (manRumbleID[leRumbleListIndex] == -1)
                             {
                                 break;
                             }
-                            leRumbleListIndex++;
                         }
                         CGS_ASSERT_AT(leRumbleListIndex < eNumDrivenWheels,
                                    "leRumbleListIndex < BrnPhysics::Vehicle::eNumDrivenWheels", CGS_ARTIST_FILE, 541);   // :541

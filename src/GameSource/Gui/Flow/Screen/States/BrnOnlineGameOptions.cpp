@@ -1915,13 +1915,13 @@ namespace BrnGui
         if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
         {
             mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(0, mpGuiCache, &lGameOptions);
+            mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
         }
         else
         {
             mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(0, mpGuiCache, &lGameOptions);
+            mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
         }
-
-        mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
     }
 
 }
@@ -2982,12 +2982,13 @@ namespace BrnGui
                     if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
                     {
                         mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liSelectedSlot, mpGuiCache, &lGameOptions);
+                        mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
                     }
                     else
                     {
                         mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liSelectedSlot, mpGuiCache, &lGameOptions);
+                        mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
                     }
-                    mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
 
                     // The arrow on the side the list moved animates; both hide for a single slot.
                     if (liNumOptions > 1)
@@ -3039,8 +3040,8 @@ namespace BrnGui
                 {
                     // Wrap to the top of the list.
                     miStartItem    = 0;
-                    liSelectedSlot = 0;
                     lbChanged      = true;
+                    liSelectedSlot = 0;
                     ShowLoadOptions();
                     mMenuOptions.HighlightIndex(0);
                 }
@@ -3052,12 +3053,13 @@ namespace BrnGui
                     if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
                     {
                         mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liSelectedSlot, mpGuiCache, &lGameOptions);
+                        mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
                     }
                     else
                     {
                         mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liSelectedSlot, mpGuiCache, &lGameOptions);
+                        mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
                     }
-                    mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
 
                     // The arrow on the side the list moved animates; both hide for a single slot.
                     if (liNumOptions > 1)

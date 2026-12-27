@@ -667,6 +667,14 @@ namespace CgsDev
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Variables/CgsMenuItemVariable.h"// MenuItemVariable::GetVariable
 #include "rw/core/debug/host.h"                                                                 // rw::core::debug::host file I/O
 
+// The day of the build, for the head of the saved script. As with an assert's file and line, a matching build takes what ARTIST
+// recorded (0x8200537C), any other build its own day.
+#if defined(CGS_MATCH_ASSERT_LOCATIONS) && CGS_MATCH_ASSERT_LOCATIONS
+#define CGS_BUILD_DATE "Jan 30 2008"
+#else
+#define CGS_BUILD_DATE __DATE__
+#endif
+
 // CgsDev::DebugUI::ScriptInterface - the *WINDOW command handler and the whole-state serialiser.
 // Split out of CgsScriptInterface.cpp (which holds the other bodies) so the two halves could be
 // landed independently; both are members of the same class and share its header.
@@ -755,16 +763,16 @@ namespace CgsDev
                 return;
             }
 
-            CgsCore::SPrintf(lacLine, sizeof(lacLine), ";\n; DebugUI state script. Generated from build %s\n;\n\n\n", __DATE__);
+            CgsCore::SPrintf(lacLine, sizeof(lacLine), ";\n; DebugUI state script. Generated from build %s\n;\n\n\n", CGS_BUILD_DATE);
             rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
 
             // -- the registered components that are currently active --
             CgsCore::SPrintf(lacLine, sizeof(lacLine), "; active components\n");
             rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
 
-            for (DebugComponent* lpComponent = lDebugManager.mComponentList.GetFirst();
-                 lpComponent;
-                 lpComponent = lDebugManager.mComponentList.GetNext(lpComponent))
+            // DWARF :581 puts lpComponent in the function's own scope: a while loop, not a for loop's variable.
+            DebugComponent* lpComponent = lDebugManager.mComponentList.GetFirst();
+            while (lpComponent)
             {
                 if (lpComponent->IsActive())
                 {
@@ -773,6 +781,8 @@ namespace CgsDev
                     CgsCore::SPrintf(lacLine, sizeof(lacLine), "COMPONENT \"%s\"\n", lacBuffer);
                     rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
                 }
+
+                lpComponent = lDebugManager.mComponentList.GetNext(lpComponent);
             }
 
             // -- every registered variable that is neither read-only nor save-disabled --
@@ -865,3 +875,5 @@ namespace CgsDev
 
     }  // namespace DebugUI
 }  // namespace CgsDev
+
+#undef CGS_BUILD_DATE

@@ -187,10 +187,8 @@ void BrnGameModule::BridgeWorldVehicleDataToGui(
         const RCEntityGlobalRaceCarOutputInterface* lpGlobalRaceCarOutput = lpWorldOutputBuffer->GetRaceCarGlobalOutputInterface();
         CGS_ASSERT_AT(lpGlobalRaceCarOutput, "lpGlobalRaceCarOutput", CGS_ARTIST_FILE, 410);
 
-        s32 liBit;
-        for (liBit = lpGlobalRaceCarOutput->GetGlobalRaceCarBitArray().GetFirstNonZeroBit();
-             liBit != -1 && lUpdateSatNavMessage.miNumIcons < GuiEventUpdateSatNav::KI_MAX_SAT_NAV_ICONS;
-             liBit = lpGlobalRaceCarOutput->GetGlobalRaceCarBitArray().GetNextNonZeroBit(liBit))
+        s32 liBit = lpGlobalRaceCarOutput->GetGlobalRaceCarBitArray().GetFirstNonZeroBit();
+        while (liBit != -1 && lUpdateSatNavMessage.miNumIcons < GuiEventUpdateSatNav::KI_MAX_SAT_NAV_ICONS)
         {
             GuiEventUpdateSatNav::SatNavIconInfo* lpIcon = &lUpdateSatNavMessage.maIconInfo[lUpdateSatNavMessage.miNumIcons];
             EGlobalRaceCarIndex leGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(liBit);
@@ -209,7 +207,7 @@ void BrnGameModule::BridgeWorldVehicleDataToGui(
             if (rw::math::vpu::IsValid(lFlatPlayerAt))
             {
                 lpIcon->mfRotation = rw::math::vpu::AngleBetweenVectors(rw::math::vpu::GetVector3_ZAxis(), lFlatPlayerAt,
-                                                     rw::math::vpu::GetVector3_YAxis());
+                                                     rw::math::vpu::GetVector3_YAxis()).GetFloat();
             }
             else
             {
@@ -240,6 +238,7 @@ void BrnGameModule::BridgeWorldVehicleDataToGui(
                           CGS_ARTIST_FILE, 469);
 
             ++lUpdateSatNavMessage.miNumIcons;
+            liBit = lpGlobalRaceCarOutput->GetGlobalRaceCarBitArray().GetNextNonZeroBit(liBit);
         }
 
         if (GuiEventUpdateSatNav::msbForceWorstCase)
@@ -251,9 +250,8 @@ void BrnGameModule::BridgeWorldVehicleDataToGui(
         BrnGui::GuiRaceCarInfoEvent lRaceCarInfoEvent;
         lRaceCarInfoEvent.Construct();
         EActiveRaceCarIndex leCurrentActiveCarIndex;
-        for (liBit = lpGlobalRaceCarOutput->GetGlobalRaceCarBitArray().GetFirstNonZeroBit();
-             liBit != -1 && lRaceCarInfoEvent.miCarUsedCount < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-             liBit = lpGlobalRaceCarOutput->GetGlobalRaceCarBitArray().GetNextNonZeroBit(liBit))
+        liBit = lpGlobalRaceCarOutput->GetGlobalRaceCarBitArray().GetFirstNonZeroBit();
+        while (liBit != -1 && lRaceCarInfoEvent.miCarUsedCount < E_ACTIVE_RACE_CAR_INDEX_COUNT)
         {
             EGlobalRaceCarIndex leGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(liBit);
             leCurrentActiveCarIndex = lpGlobalRaceCarOutput->GetActiveRaceCarIndex(leGlobalRaceCarIndex);
@@ -280,6 +278,7 @@ void BrnGameModule::BridgeWorldVehicleDataToGui(
                 }
                 ++lRaceCarInfoEvent.miCarUsedCount;
             }
+            liBit = lpGlobalRaceCarOutput->GetGlobalRaceCarBitArray().GetNextNonZeroBit(liBit);
         }
 
         if (BrnGui::GuiRaceCarInfoEvent::msbForceWorstCase)

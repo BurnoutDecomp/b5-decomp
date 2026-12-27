@@ -4322,10 +4322,14 @@ namespace BrnNetwork
         u16                          lu16FirstCarPaintFinishIndex = PlayerMenuData::KU_INVALID_PAINT_FINISH_INDEX;
         u64                          lu64XUID;
 
-        for (s32 liSlot = 0; liSlot < CurrentPlayerXUIDs::KI_NUM_SLOTS; ++liSlot)
+        // Console only: DWARF (PS3) has no XUID table, so no name for this index. A while loop leaves
+        // StartNetworkGameEvent::Clear a call, as ARTIST has it at 0x8256EEFC.
+        s32 liSlot = 0;
+        while (liSlot < CurrentPlayerXUIDs::KI_NUM_SLOTS)
         {
             mCurrentPlayerXUIDs.maSlots[liSlot].miPlayerId = CurrentPlayerXUIDs::KI_FREE_SLOT;
             memset(&mCurrentPlayerXUIDs.maSlots[liSlot].mu64XUID, 0, sizeof(mCurrentPlayerXUIDs.maSlots[liSlot].mu64XUID));
+            ++liSlot;
         }
 
         lGameParams.Prepare();

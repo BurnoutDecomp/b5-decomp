@@ -277,6 +277,18 @@ void StartTimeManager::OnHostMigration(const CgsSystem::TimerStatus* lpTimerStat
         break;
 
     case E_CLIENT_SYNC_TIME:
+        if (mpPlayerManager->AmIHost())
+        {
+            PrepareHostWaitForClientsReady();
+            SetStatus(lpTimerStatus->GetTime(), E_HOST_WAIT_FOR_CLIENTS_READY);
+        }
+        else
+        {
+            PrepareClientSyncTime();
+            SetStatus(lpTimerStatus->GetTime(), E_CLIENT_SYNC_TIME);
+        }
+        break;
+
     case E_CLIENT_WAIT_START_TIME_ARRIVE:
         if (mpPlayerManager->AmIHost())
         {
