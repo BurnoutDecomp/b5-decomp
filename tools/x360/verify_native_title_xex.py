@@ -26,6 +26,49 @@ def u32(data, off):
     return struct.unpack_from('>I', data, off)[0]
 
 
+def verify_thread_startup(image, base, map_lines, data_sec, text_sec):
+    """Resolve CRT symbols from this link and read their order from the mapped XEX."""
+    # ARTIST _cinit (0x829346B4) walks __xc_a..__xc_z in ascending order.
+    # Slots 0x82CD0014..1C must be ready when 0x82CD2FC4 calls GetThreadId.
+    symbols = {
+        '__xc_a': '__xc_a',
+        '__xc_z': '__xc_z',
+        '??__EgThreadHandleTable@?A0x@@YAXXZ': 'gThreadHandleTable',
+        '??__EsTLSAlloc@Thread@EA@@YAXXZ': 'sTLSAlloc',
+        '??__EnLastProcessor@Thread@EA@@YAXXZ': 'nLastProcessor',
+        '??__E?_mUThreadId@BaseResourcePtr@CgsResource@@1PAXA@@YAXXZ': '_mUThreadId',
+    }
+    addresses = {}
+    for line in map_lines:
+        fields = line.split()
+        if len(fields) < 3 or ':' not in fields[0]:
+            continue
+        # MSVC puts a translation-unit discriminator in anonymous namespaces.
+        symbol = re.sub(r'\?A0x[0-9a-fA-F]+@', '?A0x@', fields[1])
+        if symbol in symbols:
+            name = symbols[symbol]
+            require(name not in addresses, f'duplicate CRT symbol {name}')
+            addresses[name] = int(fields[2], 16)
+    for name in symbols.values():
+        require(name in addresses, f'missing CRT symbol {name}')
+
+    start = addresses.pop('__xc_a') - base
+    end = addresses.pop('__xc_z') - base
+    require(data_sec and data_sec[1] <= start < end <= data_sec[1] + data_sec[2] - 4
+            and start % 4 == end % 4 == 0, 'invalid CRT table bounds')
+    require(u32(image, start) == u32(image, end) == 0, 'invalid CRT sentinels')
+    table = [u32(image, off) for off in range(start + 4, end, 4)]
+    slots = {}
+    for name, address in addresses.items():
+        require(text_sec[1] <= address - base < text_sec[1] + text_sec[2] and address % 4 == 0,
+                f'CRT initializer outside .text: {name}')
+        require(table.count(address) == 1, f'expected exactly one CRT registration for {name}')
+        slots[name] = table.index(address) + 1
+    require([slots['gThreadHandleTable'], slots['sTLSAlloc'], slots['nLastProcessor']] == [1, 2, 3]
+            and slots['_mUThreadId'] > 3, f'EAThread CRT order differs from ARTIST: {slots}')
+    return slots
+
+
 def export_table(pe, pe_data, xex, sec, base, expected, image, text_sec):
     """The range of the XEX export table, checked against the PE's export directory; None when the PE exports nothing.
 
@@ -114,7 +157,8 @@ def main():
 
     rx = re.compile(r'^\s*([0-9a-fA-F]{4}):([0-9a-fA-F]{8})\s+([0-9a-fA-F]+)H\s+(\S+)\s+(DATA|CODE)\s*$')
     rows = {}
-    for line in map_data.decode(errors='replace').splitlines():
+    map_lines = map_data.decode(errors='replace').splitlines()
+    for line in map_lines:
         m = rx.match(line)
         if m and m[4] in ('.idata$5', '.xidata'):
             require(m[4] not in rows, 'duplicate map range')
@@ -139,6 +183,8 @@ def main():
         if a != b:
             differences[0 if ds <= i < ds + dl else 1 if ts <= i < ts + tl else 2] += 1
     require(differences[2] == 0, 'mapped bytes differ outside import ranges')
+    writable = next((s for s in sections if s[0] == '.data'), None)
+    startup = verify_thread_startup(image, base, map_lines, writable, text_sec)
     imp = headers[0x103ff]
     import_size, strings_size, libraries = u32(xex, imp), u32(xex, imp + 4), u32(xex, imp + 8)
     require(imp + import_size <= len(xex) and strings_size <= import_size - 12 and libraries > 0, 'bad import metadata')
@@ -165,6 +211,7 @@ def main():
               'import_slot_bytes': dl, 'import_thunks_verified': tl // 16, 'import_library_count': libraries,
               'different_bytes': {'.idata$5': differences[0], '.xidata': differences[1], 'outside_import_ranges': differences[2]},
               'exports_verified': exports[2] if exports else 0,
+              'thread_startup_slots': startup,
               'sections_outside_image': excluded,
               'scope': 'Static mapped image with validated import metadata; no loader execution'}
     with args.output.open('x', encoding='utf-8') as out:

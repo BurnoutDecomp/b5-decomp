@@ -1,0 +1,55 @@
+"""Exercise the native title's CRT order gate without an SDK or a game image."""
+import struct
+import unittest
+
+from verify_native_title_xex import verify_thread_startup
+
+
+class ThreadStartupTests(unittest.TestCase):
+    BASE = 0x82000000
+    SYMBOLS = (
+        '??__EgThreadHandleTable@?A0xabc123de@@YAXXZ',
+        '??__EsTLSAlloc@Thread@EA@@YAXXZ',
+        '??__EnLastProcessor@Thread@EA@@YAXXZ',
+        '??__E?_mUThreadId@BaseResourcePtr@CgsResource@@1PAXA@@YAXXZ',
+    )
+
+    def check_order(self, indices, missing=None):
+        image = bytearray(0x400)
+        functions = [self.BASE + 0x100 + 8*i for i in range(5)]
+        lines = [
+            f' 000d:00000010       __xc_a   {self.BASE + 0x210:08x}     xapi0dat.obj',
+            f' 000d:00000028       __xc_z   {self.BASE + 0x228:08x}     xapi0dat.obj',
+        ]
+        for i, symbol in enumerate(self.SYMBOLS):
+            if i != missing:
+                lines.append(f' 0003:{8*i:08x}       {symbol} {functions[i]:08x} f   unit.obj')
+        # 4 stands for an unrelated game constructor. The map always has the
+        # same symbol order, while the actual big-endian pointer table changes.
+        struct.pack_into('>5I', image, 0x214, *(functions[i] for i in indices))
+        return verify_thread_startup(image, self.BASE, lines, ('.data', 0x200, 0x200), ('.text', 0x100, 0x100))
+
+    def test_artist_order(self):
+        order = self.check_order([0, 1, 2, 4, 3])
+        self.assertEqual(order, {'gThreadHandleTable': 1, 'sTLSAlloc': 2, 'nLastProcessor': 3, '_mUThreadId': 5})
+
+    def test_resource_thread_id_before_table(self):
+        # db80f705 registered _mUThreadId at 9762 and the EAThread trio at 9992..9994.
+        with self.assertRaisesRegex(ValueError, 'EAThread CRT order'):
+            self.check_order([4, 3, 0, 1, 2])
+
+    def test_reordered_or_displaced_thread_initializers(self):
+        for table in ([0, 2, 1, 3, 4], [4, 0, 1, 2, 3]):
+            with self.subTest(table=table), self.assertRaisesRegex(ValueError, 'EAThread CRT order'):
+                self.check_order(table)
+
+    def test_missing_symbol_or_registration_and_duplicate_registration(self):
+        with self.assertRaisesRegex(ValueError, 'gThreadHandleTable'):
+            self.check_order([0, 1, 2, 3, 4], missing=0)
+        for table in ([0, 1, 2, 4, 4], [0, 1, 2, 3, 3]):
+            with self.subTest(table=table), self.assertRaisesRegex(ValueError, '_mUThreadId'):
+                self.check_order(table)
+
+
+if __name__ == '__main__':
+    unittest.main()
