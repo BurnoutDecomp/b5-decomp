@@ -24,11 +24,15 @@ public:
     {
         // ARTIST82B64498..44E0; natural padding1D..1F is untouched.
         Parameters()
-            : muFillMode(0), muCullMode(2), mfDepthBias(0.0f), mfSlopeScaleDepthBias(0.0f),
-              muMultiSampleMask(0xFFFFFFFFu), muPrimitiveResetIndex(0xFFFF)
         {
-            // ARTIST 0x82B644A4-0x82B644C0 initializes these byte fields in order.
+            // The order of ARTIST's stores in ImRendererBase::ConstructRasteriserState (0x827ED3D8..0x827ED41C).
+            muFillMode = 0;
+            muCullMode = 2;
+            mfDepthBias = 0.0f;
+            mfSlopeScaleDepthBias = 0.0f;
+            muMultiSampleMask = 0xFFFFFFFFu;
             mbPrimitiveResetEnable = 1;
+            muPrimitiveResetIndex = 0xFFFF;
             mbScissorTestEnable = 0;
             mbMultiSampleAntiAlias = 1;
             mbViewportEnable = 1;

@@ -146,11 +146,12 @@ namespace BrnEffects
         // (ARTIST expands it in JumpStateMachine::SetVapourBlend, 0x82288BE4..0x82288C08). PROVISIONAL parameter names.
         void SetDevStateBlend(const u32* lpuHandles, u32 luCount, f32 lfBlend)
         {
+            f32 lfValueToUse = lfBlend;
             if (mpDebugComponent->IsForceStateBlend())
             {
-                lfBlend = mpDebugComponent->ForceStateBlendValue();
+                lfValueToUse = mpDebugComponent->ForceStateBlendValue();
             }
-            SetEffectStateBlend(lpuHandles, luCount, lfBlend);
+            SetEffectStateBlend(lpuHandles, luCount, lfValueToUse);
         }
 
     private:

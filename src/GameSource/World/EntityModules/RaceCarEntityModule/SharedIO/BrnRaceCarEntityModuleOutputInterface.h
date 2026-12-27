@@ -1057,12 +1057,11 @@ inline void RCEntityGlobalRaceCarOutputInterface::Clear()
     CGS_STATIC_ASSERT((offsetof(T, mIsInRangeFlags)           == 2400), "mIsInRangeFlags @+0x960");
     CGS_STATIC_ASSERT((offsetof(T, mePlayerGlobalRaceCarIndex)== 2408), "mePlayerGlobalRaceCarIndex @+0x968");
 
-    const f32 lfClearedSpeed = -1.0f;
     // The enum walk through the inlined operator++(EGlobalRaceCarIndex&, int) (BurnoutConstants.h:84,
     // li r5,0x54 at 0x822B40F0).
     for (EGlobalRaceCarIndex leIndex = E_GLOBAL_RACE_CAR_INDEX_0; leIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; leIndex++)
     {
-        mafRaceCarSpeeds[leIndex]        = lfClearedSpeed;                 // -1.0f @+0x7A8
+        mafRaceCarSpeeds[leIndex]        = -1.0f;                 // -1.0f @+0x7A8
         maeActiveRaceCarIndices[leIndex] = E_ACTIVE_RACE_CAR_INDEX_INVALID; // -1 (0xFFFFFFFF) @+0x834
         mauAISectionIndices[leIndex]     = 0x7FFF;                        // @+0x8E4
     }

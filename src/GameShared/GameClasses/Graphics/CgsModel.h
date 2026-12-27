@@ -160,8 +160,7 @@ namespace CgsGraphics
         {
             CGS_ASSERT_AT(leState < mu8NumStates, "leState < mu8NumStates", CGS_ARTIST_CGSMODEL_H_RELATIVE, 309);
 
-            const u32 luIndex = mpu8StateRenderableIndices[static_cast<u32>(leState)];
-            CGS_ASSERT_AT(!(luIndex == 255u || luIndex >= mu8NumRenderables), "State does not exist", CGS_ARTIST_CGSMODEL_H_RELATIVE, 310);
+            CGS_ASSERT_AT(!(mpu8StateRenderableIndices[static_cast<u32>(leState)] == 255u || mpu8StateRenderableIndices[static_cast<u32>(leState)] >= mu8NumRenderables), "State does not exist", CGS_ARTIST_CGSMODEL_H_RELATIVE, 310);
 
             return mppRenderables[static_cast<u32>(mpu8StateRenderableIndices[static_cast<u32>(leState)])];
         }

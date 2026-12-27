@@ -345,8 +345,8 @@ u32 ShaderConstantsCPU::FixUp(u8* lpBaseData)
 u32 ShaderConstantsCPU::GetSizeOf(u32 luCurrentSize) const
 {
     // PS3 lines :214..:233 (one statement each; the first loop adds a Vector4 per constant).
-    u32 lTotalSize = (muNumConstantsInstances + 4) * 4;
-    lTotalSize = ((lTotalSize + luCurrentSize + 15) & ~15u) - luCurrentSize;
+    u32 lTotalSize = sizeof(ShaderConstantsCPU) + muNumConstantsInstances * sizeof(const char*);
+    lTotalSize = rw::SizeAlign(lTotalSize + luCurrentSize, 16) - luCurrentSize;
     for (u32 lIndex = 0; lIndex < muNumConstantsInstances; ++lIndex)
     {
         lTotalSize += 16;

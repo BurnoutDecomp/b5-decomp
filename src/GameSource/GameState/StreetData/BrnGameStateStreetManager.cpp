@@ -691,7 +691,7 @@ s32 StreetManager::GetNumberOfCompleteRoadsRuledByLocalPlayer()
     s32 liNumberOfCompleteRoadsRuledByLocalPlayer = 0;
     s32 liChallengeIndex;
 
-    for ( liChallengeIndex = 0; liChallengeIndex < GetStreetData()->GetRoadCount(); ++liChallengeIndex )
+    for ( liChallengeIndex = 0; liChallengeIndex < GetRoadCount(); ++liChallengeIndex )
     {
         if ( HasPlayerBeatenParScore( liChallengeIndex, BrnStreetData::E_SCORE_TYPE_TIME )
              == E_ROAD_RULE_COMPLETION_STATUS_BEATEN
@@ -857,7 +857,7 @@ StreetManager::HasPlayerBeatenParScore( BrnStreetData::ChallengeIndex liIndex,
 
     // The inlined StreetManager::GetChallengeParScore (see the banner).
     BrnStreetData::ChallengeParScoresEntry lParScore;
-    lParScore.Copy( GetStreetData()->GetChallengeParScore( liIndex ) );
+    GetChallengeParScore( liIndex, &lParScore );
 
     if ( !lUserScore.ContainsData( leScoreType ) )
     {
@@ -2878,7 +2878,7 @@ void StreetManager::UpdateTrophyUnlockOnRoadRuleWin( BrnStreetData::ScoreType le
     s32 liNumberOfTimeTrailRoadsRuled = GetNumberOfParTimeTrialRoadsRuledByLocalPlayer();
     s32 liNumberOfCompleteRoadsRuled  = GetNumberOfCompleteRoadsRuledByLocalPlayer();
 
-    s32 liTotalNumberOfRoads = GetStreetData()->GetRoadCount();
+    s32 liTotalNumberOfRoads = GetRoadCount();
 
     CGS_ASSERT_AT( liNumberOfShowTimeRoadsRuled <= liTotalNumberOfRoads,  "liNumberOfShowTimeRoadsRuled <= liTotalNumberOfRoads", CGS_ARTIST_FILE, 2807 );
     CGS_ASSERT_AT( liNumberOfTimeTrailRoadsRuled <= liTotalNumberOfRoads, "liNumberOfTimeTrailRoadsRuled <= liTotalNumberOfRoads", CGS_ARTIST_FILE, 2808 );

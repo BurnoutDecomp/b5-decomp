@@ -309,7 +309,8 @@ namespace BrnWorld
         CGS_ASSERT_AT(mu8State < E_STATE_COUNT,
             "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H, 653 /* ARTIST 0x822A1B90 */);
 
-        return static_cast<EPropState>(mu8State);
+        const EPropState leState = static_cast<EPropState>(mu8State);
+        return leState;
     }
 
     // @ 0x822A1BC0. Set the prop's simulation state (range-checked against E_STATE_COUNT).

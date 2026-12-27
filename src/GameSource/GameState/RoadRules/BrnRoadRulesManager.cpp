@@ -103,7 +103,7 @@ bool BrnGameState::RoadRulesManager::IsRoadLimitRegionValid(CgsID lRoadLimitId, 
             break;
     }
 
-    return liRoadIndex != mpStreetManager->GetStreetData()->GetRoadCount();
+    return liRoadIndex != mpStreetManager->GetRoadCount();
 }
 
 #include "GameSource/GameState/BrnGameActions.h"
@@ -118,11 +118,11 @@ void RoadRulesManager::OnEnterRoad(GameStateModuleIO::GameActionQueue* queue, Br
 {
     if (road == BrnStreetData::KI_INVALID_ROAD_INDEX) return;
     GameStateModuleIO::RoadRulesEnterRoadAction action;
-    action.mParScores.Copy(mpStreetManager->GetStreetData()->GetChallengeParScore(road));
+    mpStreetManager->GetChallengeParScore(road, &action.mParScores);
     mpStreetManager->GetChallengeUserScore(road, &action.mUserScores, true);
     mpStreetManager->GetChallengeFriendHighScore(road, &action.mFriendScores, true);
     mpStreetManager->UnlockUpcomingRoadSigns();
-    action.mRoadId = mpStreetManager->GetStreetData()->GetRoad(road)->GetId();
+    action.mRoadId = mpStreetManager->GetRoad(road)->GetId();
     action.miRoadIndex = road;
     for (s32 i = 0; i < 2; ++i)
         action.maParRivalIds[i] = mpStreetManager->GetParRivalId(road, static_cast<BrnStreetData::ScoreType>(i));
@@ -138,7 +138,7 @@ void RoadRulesManager::OnLeaveRoad(GameStateModuleIO::GameActionQueue* queue, Br
 {
     if (road == BrnStreetData::KI_INVALID_ROAD_INDEX) return;
     GameStateModuleIO::RoadRulesLeaveRoadAction lAction;
-    lAction.mRoadId = mpStreetManager->GetStreetData()->GetRoad(road)->GetId();
+    lAction.mRoadId = mpStreetManager->GetRoad(road)->GetId();
     queue->AddGameAction(lAction);   // console size 8
 }
 
@@ -445,7 +445,7 @@ namespace BrnGameState
         if (IsValidRoad(liRoadIndex))
         {
             lEndRuleAction.meScoreType    = leScoreType;
-            lEndRuleAction.mRoadId        = mpStreetManager->GetStreetData()->GetRoad(liRoadIndex)->GetId();
+            lEndRuleAction.mRoadId        = mpStreetManager->GetRoad(liRoadIndex)->GetId();
             lEndRuleAction.mbValidAttempt = lbAllowScoring;
 
             lpGameActionQueue->AddGameAction(lEndRuleAction);   // console size 0x18
@@ -491,7 +491,7 @@ namespace BrnGameState
         mpStreetManager->ProcessNewRoadScore(lpOutputBuffer, lChallengeData, leScoreType, liRoadIndex, mbIsOnlineMode);
 
         mpModeManager->ProcessNewRoadScore(lpOutputBuffer, lChallengeData, leScoreType,
-                                           mpStreetManager->GetStreetData()->GetRoad(liRoadIndex)->GetId(),
+                                           mpStreetManager->GetRoad(liRoadIndex)->GetId(),
                                            liRoadIndex);
     }
 }
@@ -889,9 +889,9 @@ void RoadRulesManager::OnRoadLimit(CgsID lRoadLimitId, bool lbEntryDirection,
     lpGameActionQueue = lpOutputBuffer->GetGameActionQueue();
 
     // The road count is re-read through the street-data resource on every test, as the console does.
-    for (liRoadIndex = 0; liRoadIndex < mpStreetManager->GetStreetData()->GetRoadCount(); ++liRoadIndex)
+    for (liRoadIndex = 0; liRoadIndex < mpStreetManager->GetRoadCount(); ++liRoadIndex)
     {
-        const BrnStreetData::Road* lpRoad = mpStreetManager->GetStreetData()->GetRoad(liRoadIndex);
+        const BrnStreetData::Road* lpRoad = mpStreetManager->GetRoad(liRoadIndex);
 
         if (lRoadLimitId == lpRoad->GetRoadLimitId0())
         {
@@ -905,7 +905,7 @@ void RoadRulesManager::OnRoadLimit(CgsID lRoadLimitId, bool lbEntryDirection,
         }
     }
 
-    if (liRoadIndex == mpStreetManager->GetStreetData()->GetRoadCount())
+    if (liRoadIndex == mpStreetManager->GetRoadCount())
     {
         return;   // no road owns this limit id
     }
@@ -1047,10 +1047,10 @@ void RoadRulesManager::OnRoadRulesDataRequest(CgsID lRoadId, GameStateModuleIO::
     }
 
     for (BrnStreetData::RoadIndex liRoadIndex = 0;
-         liRoadIndex < mpStreetManager->GetStreetData()->GetRoadCount();
+         liRoadIndex < mpStreetManager->GetRoadCount();
          ++liRoadIndex)
     {
-        const BrnStreetData::Road* lpRoad = mpStreetManager->GetStreetData()->GetRoad(liRoadIndex);
+        const BrnStreetData::Road* lpRoad = mpStreetManager->GetRoad(liRoadIndex);
         if (lRoadId == lpRoad->GetId())
         {
             OnEnterRoad(lpGameActionQueue, liRoadIndex);

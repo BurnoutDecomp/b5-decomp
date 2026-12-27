@@ -388,11 +388,11 @@ namespace vpu
         SinCos(angle, s, c);
         const VecFloat zero = GetVecFloat_Zero();
         const VecFloat one  = GetVecFloat_One();
-        return Matrix44Affine(
-            Vector3(one,  zero, zero),
-            Vector3(zero, c,    s),
-            Vector3(zero, -s,   c),
-            Vector3(zero, zero, zero));
+        Vector3 lRow0(one,  zero, zero);
+        Vector3 lRow1(zero, c,    s);
+        Vector3 lRow2(zero, -s,   c);
+        Vector3 lRow3(zero, zero, zero);
+        return Matrix44Affine(lRow0, lRow1, lRow2, lRow3);
     }
 
     // DecFIGS :246, always_inline; ARTIST expands it at 0x822250F0 (ApplyJumpEffects).
@@ -402,11 +402,11 @@ namespace vpu
         SinCos(angle, s, c);
         const VecFloat zero = GetVecFloat_Zero();
         const VecFloat one  = GetVecFloat_One();
-        return Matrix44Affine(
-            Vector3(c,    zero, -s),
-            Vector3(zero, one,  zero),
-            Vector3(s,    zero, c),
-            Vector3(zero, zero, zero));
+        Vector3 lRow0(c,    zero, -s);
+        Vector3 lRow1(zero, one,  zero);
+        Vector3 lRow2(s,    zero, c);
+        Vector3 lRow3(zero, zero, zero);
+        return Matrix44Affine(lRow0, lRow1, lRow2, lRow3);
     }
 
     // DecFIGS :261, always_inline; ARTIST expands it at 0x82246BBC (BehaviourLooseAttachment::Update).
@@ -416,11 +416,11 @@ namespace vpu
         SinCos(angle, s, c);
         const VecFloat zero = GetVecFloat_Zero();
         const VecFloat one  = GetVecFloat_One();
-        return Matrix44Affine(
-            Vector3(c,    s,    zero),
-            Vector3(-s,   c,    zero),
-            Vector3(zero, zero, one),
-            Vector3(zero, zero, zero));
+        Vector3 lRow0(c,    s,    zero);
+        Vector3 lRow1(-s,   c,    zero);
+        Vector3 lRow2(zero, zero, one);
+        Vector3 lRow3(zero, zero, zero);
+        return Matrix44Affine(lRow0, lRow1, lRow2, lRow3);
     }
 
     // DecFIGS matrix44affine_operation_inline.h:549 Matrix44AffineFromEulerXYZ(Vector3) (locals ci, cj, ch, si, sj, sh :549, cc / cs /
@@ -549,11 +549,11 @@ namespace vpu
         VecFloat sy = s * inputAxis.Y();
         VecFloat sz = s * inputAxis.Z();
         const VecFloat zero = GetVecFloat_Zero();
-        return Matrix44Affine(
-            Vector3(tx * inputAxis.X() + c,  tx * inputAxis.Y() + sz, tx * inputAxis.Z() - sy),
-            Vector3(ty * inputAxis.X() - sz, ty * inputAxis.Y() + c,  ty * inputAxis.Z() + sx),
-            Vector3(tz * inputAxis.X() + sy, tz * inputAxis.Y() - sx, tz * inputAxis.Z() + c),
-            Vector3(zero, zero, zero));
+        Vector3 lRow0(tx * inputAxis.X() + c,  tx * inputAxis.Y() + sz, tx * inputAxis.Z() - sy);
+        Vector3 lRow1(ty * inputAxis.X() - sz, ty * inputAxis.Y() + c,  ty * inputAxis.Z() + sx);
+        Vector3 lRow2(tz * inputAxis.X() + sy, tz * inputAxis.Y() - sx, tz * inputAxis.Z() + c);
+        Vector3 lRow3(zero, zero, zero);
+        return Matrix44Affine(lRow0, lRow1, lRow2, lRow3);
     }
 
     // -- orthonormalisation -------------------------------------------------------------

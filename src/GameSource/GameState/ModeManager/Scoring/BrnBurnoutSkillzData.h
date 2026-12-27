@@ -111,9 +111,7 @@ inline void BurnoutSkillzData::SetBurnoutSkill(EBurnoutSkillType eSkill, f32 lfV
     CGS_ASSERT_AT(eSkill >= E_BURNOUT_SKILL_START, "leSkillType >= E_BURNOUT_SKILL_START", CGS_ARTIST_BRNBURNOUTSKILLZDATA_H, 147);
     CGS_ASSERT_AT(eSkill < E_BURNOUT_SKILL_COUNT, "leSkillType < E_BURNOUT_SKILL_COUNT", CGS_ARTIST_BRNBURNOUTSKILLZDATA_H, 148);
 
-    const f32 lfAccuracy = GetSkillAccuracy(eSkill);
-
-    BrnNetwork::NetworkRounder::RoundFloatToAccuracy(&lfVal, lfAccuracy);
+    BrnNetwork::NetworkRounder::RoundFloatToAccuracy(&lfVal, GetSkillAccuracy(eSkill));
 
     mafBurnoutSkilz[eSkill] = lfVal;
 }

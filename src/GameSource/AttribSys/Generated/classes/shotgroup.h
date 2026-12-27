@@ -132,7 +132,8 @@ namespace Gen
         // DWARF shotgroup.h:136 `const Attrib::RefSpec& ShotList(unsigned int) const`.
         const Attrib::RefSpec& ShotList(u32 luIndex) const
         {
-            return *reinterpret_cast<const Attrib::RefSpec*>(GetShotListElement(luIndex));
+            const Attrib::RefSpec* resultptr = static_cast<const Attrib::RefSpec*>(GetAttributePointer(KU_SHOTLIST_ATTRIBUTE_KEY, luIndex));
+            return *(resultptr ? resultptr : static_cast<const Attrib::RefSpec*>(DefaultDataArea(sizeof(Attrib::RefSpec))));
         }
 
         // ADDITIVE GROW (BrnArbStateCarSelect): the SAME indexed element resolve as

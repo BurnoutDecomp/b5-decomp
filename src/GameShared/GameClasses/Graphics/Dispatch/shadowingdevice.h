@@ -106,11 +106,10 @@ namespace shadow
             CGS_ASSERT_AT(luSamplerId < KU_MAX_TEXTURE_STATES, "luSamplerId < MaxTextureStates",
                           CGS_ARTIST_SHADOWINGDEVICE_FILE, 889);
 
-            const renderengine::SamplerState* const lpPrevious = m_Shadow.m_apSamplerStates[luSamplerId];
-            if (lpPrevious != lpState)
+            if (m_Shadow.m_apSamplerStates[luSamplerId] != lpState)
             {
-                // X360 passes (lpPrevious == 0) as the "no previous state" flag to the sub-setter.
-                ApplyNativeSamplerState(lpState, luSamplerId, 0 == lpPrevious);
+                // The last argument tells the sub-setter that no state was bound before.
+                ApplyNativeSamplerState(lpState, luSamplerId, 0 == m_Shadow.m_apSamplerStates[luSamplerId]);
                 m_Shadow.m_apSamplerStates[luSamplerId] = lpState;
                 m_Shadow.m_apTextureStates[luSamplerId] = 0;   // a bare-sampler bind invalidates the whole-unit key
             }
@@ -271,8 +270,7 @@ namespace shadow
         {
             if (!mbDepthStencilStateLocked && m_Shadow.m_pDepthStencilState != lpState)
             {
-                const bool lbWasUnset = (0 == m_Shadow.m_pDepthStencilState);
-                Xbox2SetDepthStencilStateLowLevelShadowed(lpState, lbWasUnset);
+                Xbox2SetDepthStencilStateLowLevelShadowed(lpState, 0 == m_Shadow.m_pDepthStencilState);
                 m_Shadow.m_pDepthStencilState = lpState;
             }
         }
@@ -280,8 +278,7 @@ namespace shadow
         {
             if (!mbRasteriserStateLocked && m_Shadow.m_pRasterizerState != lpState)
             {
-                const bool lbWasUnset = (0 == m_Shadow.m_pRasterizerState);
-                Xbox2SetRasterizerStateLowLevelShadowed(lpState, lbWasUnset);
+                Xbox2SetRasterizerStateLowLevelShadowed(lpState, 0 == m_Shadow.m_pRasterizerState);
                 m_Shadow.m_pRasterizerState = lpState;
             }
         }
@@ -289,8 +286,7 @@ namespace shadow
         {
             if (!mbBlendStateLocked && m_Shadow.m_pBlendState != lpState)
             {
-                const bool lbWasUnset = (0 == m_Shadow.m_pBlendState);
-                Xbox2SetStateLowLevelShadowed(lpState, lbWasUnset);
+                Xbox2SetStateLowLevelShadowed(lpState, 0 == m_Shadow.m_pBlendState);
                 m_Shadow.m_pBlendState = lpState;
             }
         }

@@ -66,25 +66,18 @@ namespace BrnTraffic
     {
         // 0x82714768 vsubfp / vspltw(1) / vmulfp / vrlimi(mask 4 == lane y).
         Vector3 lDiff = lPoint - lConeOrigin;
-        lDiff.SetY(lDiff.GetY().GetFloat() * lfRecipYScale.GetFloat());
+        lDiff.SetY(lDiff.GetY() * lfRecipYScale);
 
         // 0x827147AC..0x827147D8 -- behind the apex, or past the cone's length.
-        const f32 lfAlong = rw::math::vpu::Dot(lConeDirection, lDiff);
-        if (0.0f > lfAlong)
-        {
-            return false;
-        }
-        if (lfAlong > lfLength.GetFloat())
+        const VecFloat lfDot = rw::math::vpu::Dot(lConeDirection, lDiff);
+        if (lfDot < 0.0f || lfDot > lfLength)
         {
             return false;
         }
 
-        // 0x827147DC..0x82714838 -- vrsqrtefp + two Newton steps, then dot with the axis.
-        const f32 lfLenSq = rw::math::vpu::Dot(lDiff, lDiff);
-        const Vector3 lUnit = lDiff * (1.0f / std::sqrt(lfLenSq));
-        const f32     lfCos = rw::math::vpu::Dot(lUnit, lConeDirection);
-
-        return !(lfCosAngle.GetFloat() > lfCos);
+        // 0x827147DC..0x82714838: the unit direction, then its angle to the axis.
+        const Vector3 lDiffDir = rw::math::vpu::Normalize(lDiff);
+        return !(lfCosAngle > rw::math::vpu::Dot(lDiffDir, lConeDirection));
     }
 
     // DWARF BrnTrafficMathsUtils.h:191. DECLARED-ONLY, same reason.

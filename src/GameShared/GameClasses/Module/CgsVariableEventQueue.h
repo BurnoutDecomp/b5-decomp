@@ -211,14 +211,15 @@ namespace CgsModule
 
         // "AlexM" self-check: recompute the first-event offset the "old style" way and
         // assert it matches the stored "new style" value computed in Construct().
-        s32 liOldStyle = -(static_cast<s32>(reinterpret_cast<intptr_t>(&macData[0])) % ALIGN);
-        while (liOldStyle < 0)
-            liOldStyle += ALIGN;
-        if (liOldStyle != miFirstEventOffset)
+        const s32 liAlignRem = static_cast<s32>(reinterpret_cast<intptr_t>(&macData[0])) % ALIGN;
+        s32 liFirstEventOffset = -liAlignRem;
+        while (liFirstEventOffset < 0)
+            liFirstEventOffset += ALIGN;
+        if (liFirstEventOffset != miFirstEventOffset)
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStrStream << "AlexM screwed up his math: old style=" << liOldStyle
+            lStrStream << "AlexM screwed up his math: old style=" << liFirstEventOffset
                        << ", new style=" << miFirstEventOffset;
             CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 310));
             CgsDev::Assert::EndAssert();

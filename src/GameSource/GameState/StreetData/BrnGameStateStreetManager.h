@@ -318,11 +318,10 @@ namespace BrnGameState
 
         // ---- street-data accessors ---------------------------------------------
         // DecFIGS BrnGameStateStreetManager.h:326 declares the read-only result.
-        // ARTIST 0x82335288 calls the const ResourcePtr overload at 0x82324DC0.
+        // ARTIST 0x82335604 calls ResourcePtr::GetMemoryResource (0x82324F00); PS3 has CgsResourcePtr.h:580 there.
         const BrnStreetData::StreetData* GetStreetData()
         {
-            const CgsResource::ResourcePtr<BrnStreetData::StreetData>& lrStreetData = mpStreetData;
-            return lrStreetData.operator->();
+            return mpStreetData.GetMemoryResource();
         }
 
         // ARTIST has no out-of-line body for either: every caller reads the ResourcePtr's const overload and the

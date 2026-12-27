@@ -306,7 +306,8 @@ __forceinline u32 Random::RandomUInt(u32 luMin, u32 luMax)
     const u32 luMod = luMax - luMin + 1u;
     CGS_ASSERT_AT(luMod > 0u, "luMod > 0", CGS_ARTIST_CGSRANDOM_FILE, 303);
 
-    return luMin + (RandomUInt() % luMod);
+    const u32 luResult = luMin + (RandomUInt() % luMod);
+    return luResult;
 }
 
 __forceinline s32 Random::RandomInt(s32 liMin, s32 liMax)
@@ -316,7 +317,8 @@ __forceinline s32 Random::RandomInt(s32 liMin, s32 liMax)
     const u32 luMod = static_cast<u32>(liMax - liMin) + 1u;
     CGS_ASSERT_AT(luMod > 0u, "luMod > 0", CGS_ARTIST_CGSRANDOM_FILE, 323);
 
-    return liMin + static_cast<s32>(RandomUInt() % luMod);
+    const s32 liResult = liMin + static_cast<s32>(RandomUInt() % luMod);
+    return liResult;
 }
 
 // DWARF CgsRandom.h:98 declares RandomVector3 in the class and its body sits below it in the header (locals :379

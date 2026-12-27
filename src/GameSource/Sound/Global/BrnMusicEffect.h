@@ -83,7 +83,8 @@ public:
     // DWARF BrnMusicEffect.h:932.
     bool IsPlaying() const
     {
-        return meMusicState == E_MUSIC_STATE_PLAYING || meMusicState == E_MUSIC_STATE_FADING_TO_PAUSE || mbSongQueued;
+        const bool lbResult = meMusicState == E_MUSIC_STATE_PLAYING || meMusicState == E_MUSIC_STATE_FADING_TO_PAUSE || mbSongQueued;
+        return lbResult;
     }
     // DWARF BrnMusicEffect.h:952. ProcessUpdate 0x826F6D70 tests the pair in this order.
     bool IsPaused() const { return mbStreamPaused || mbInternalPause; }

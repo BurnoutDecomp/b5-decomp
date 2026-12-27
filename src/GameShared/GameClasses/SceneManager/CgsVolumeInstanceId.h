@@ -88,7 +88,9 @@ namespace CgsSceneManager
         // 0x825EB644..0x825EB6A0): the entity id in the high word, the volume index in the low byte.
         void Set(EntityId lEntityId, u8 lu8VolumeIndex)
         {
-            muId = (static_cast<u64>(static_cast<u32>(lEntityId)) << KU_ENTITY_ID_START_INDEX) | lu8VolumeIndex;
+            const u64 lu64EntityID = static_cast<u32>(lEntityId);
+            const u64 lu64VolumeInstanceIndex = lu8VolumeIndex;
+            muId = (lu64EntityID << KU_ENTITY_ID_START_INDEX) | lu64VolumeInstanceIndex;
         }
 
         // DWARF `void Set(uint8_t, uint16_t, uint16_t, uint8_t)`, body on the PS3 line :185: EntityId::Set (called out of line,

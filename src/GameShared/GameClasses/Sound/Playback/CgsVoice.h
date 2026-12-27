@@ -648,9 +648,7 @@ inline OutputParameter& Voice::GetOutputParameter(u32 au32Index) const
         "lu32Index" << au32Index << " mu32OutputParameterCount" << mu32OutputParameterCount,
         CGS_ARTIST_CGSVOICE_H_FILE, 1539);
 
-    u8* lpu8Table = const_cast<u8*>(reinterpret_cast<const u8*>(this))
-                    + mOffsets.muOutputParameterOffset;
-    return reinterpret_cast<OutputParameter*>(lpu8Table)[au32Index];
+    return reinterpret_cast<OutputParameter*>(const_cast<u8*>(reinterpret_cast<const u8*>(this)) + mOffsets.muOutputParameterOffset)[au32Index];
 }
 
 // The three sibling tail-table accessors (bodied 2026-08-25, faithful-audio-
@@ -663,9 +661,7 @@ inline Slot& Voice::GetSlot(u32 au32Index) const
     // ARTIST streams both operands (CgsVoice.h:1509, strings 0x820AE51C / 0x820AE50C).
     CGS_ASSERT_STREAM_AT(au32Index < mu32SlotCount,
         "lu32Index" << au32Index << " mu32SlotCount" << mu32SlotCount, CGS_ARTIST_CGSVOICE_H_FILE, 1509);
-    u8* lpu8Table = const_cast<u8*>(reinterpret_cast<const u8*>(this))
-                    + mOffsets.muSlotOffset;
-    return reinterpret_cast<Slot*>(lpu8Table)[au32Index];
+    return reinterpret_cast<Slot*>(const_cast<u8*>(reinterpret_cast<const u8*>(this)) + mOffsets.muSlotOffset)[au32Index];
 }
 
 inline Send& Voice::GetSend(u32 au32Index) const

@@ -245,7 +245,8 @@ struct VoiceSchema : public Entity
     // hooks fix these slot pointers in place.
     const FeatureSchema** GetFeatureSchemaAddress(u32 au32Index)
     {
-        return &mapFeatureSchema[au32Index];
+        const FeatureSchema** lppSchema = &mapFeatureSchema[au32Index];
+        return lppSchema;
     }
 
     // The three running totals the resolve/unresolve fixers recompute in place
@@ -335,49 +336,57 @@ struct GenericRwacFeatureImplementation : public Entity
     {
         CGS_ASSERT_AT(au32Index < mu32PluginInfoCount, "lu32I < mu32PluginInfoCount",
                       CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 185);
-        return GetPluginInfoAddress(au32Index)->mHandle;
+        const PluginInfo* lpInfo = GetPluginInfoAddress(au32Index);
+        return lpInfo->mHandle;
     }
     u32 GetPluginInfoOutputChannels(u32 au32Index) const
     {
         CGS_ASSERT_AT(au32Index < mu32PluginInfoCount, "lu32I < mu32PluginInfoCount",
                       CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 220);
-        return GetPluginInfoAddress(au32Index)->mu32OutputChannels;
+        const PluginInfo* lpInfo = GetPluginInfoAddress(au32Index);
+        return lpInfo->mu32OutputChannels;
     }
     Name GetParameterMapName(u32 au32Index) const
     {
         CGS_ASSERT_AT(au32Index < mu32ParameterMapCount, "lu32I < mu32ParameterMapCount",
                       CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 241);
-        return GetParameterMapAddress(au32Index)->mName;
+        const ParameterMap* lpMap = GetParameterMapAddress(au32Index);
+        return lpMap->mName;
     }
     u32 GetParameterMapOffset(u32 au32Index) const
     {
         CGS_ASSERT_AT(au32Index < mu32ParameterMapCount, "lu32I < mu32ParameterMapCount",
                       CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 262);
-        return GetParameterMapAddress(au32Index)->mu16PluginOffset;
+        const ParameterMap* lpMap = GetParameterMapAddress(au32Index);
+        return lpMap->mu16PluginOffset;
     }
     u32 GetParameterMapAttribute(u32 au32Index) const
     {
         CGS_ASSERT_AT(au32Index < mu32ParameterMapCount, "lu32I < mu32ParameterMapCount",
                       CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 284);
-        return GetParameterMapAddress(au32Index)->mu16Attribute;
+        const ParameterMap* lpMap = GetParameterMapAddress(au32Index);
+        return lpMap->mu16Attribute;
     }
     Name GetSlotMapName(u32 au32Index) const
     {
         CGS_ASSERT_AT(au32Index < mu32SlotMapCount, "lu32I < mu32SlotMapCount",
                       CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 306);
-        return GetSlotMapAddress(au32Index)->mName;
+        const SlotMap* lpMap = GetSlotMapAddress(au32Index);
+        return lpMap->mName;
     }
     Name GetSlotMapRuntimeClass(u32 au32Index) const
     {
         CGS_ASSERT_AT(au32Index < mu32SlotMapCount, "lu32I < mu32SlotMapCount",
                       CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 327);
-        return GetSlotMapAddress(au32Index)->mRuntimeClass;
+        const SlotMap* lpMap = GetSlotMapAddress(au32Index);
+        return lpMap->mRuntimeClass;
     }
     u32 GetSlotMapOffset(u32 au32Index) const
     {
         CGS_ASSERT_AT(au32Index < mu32SlotMapCount, "lu32I < mu32SlotMapCount",
                       CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 349);
-        return GetSlotMapAddress(au32Index)->mu16PluginOffset;
+        const SlotMap* lpMap = GetSlotMapAddress(au32Index);
+        return lpMap->mu16PluginOffset;
     }
 
     void ResolvePluginInfoHandle(u32 au32Index,
@@ -388,27 +397,28 @@ private:
     {
         CGS_ASSERT_AT(au32Index < mu32PluginInfoCount,
                       "lu32I < mu32PluginInfoCount", CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 371);
-        return const_cast<PluginInfo*>(reinterpret_cast<const PluginInfo*>(this + 1))
+        PluginInfo* lpPluginInfo = const_cast<PluginInfo*>(reinterpret_cast<const PluginInfo*>(this + 1))
              + au32Index;
+        return lpPluginInfo;
     }
 
     ParameterMap* GetParameterMapAddress(u32 au32Index) const
     {
         CGS_ASSERT_AT(au32Index < mu32ParameterMapCount,
                       "lu32I < mu32ParameterMapCount", CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 382);
-        const u8* lpBase = reinterpret_cast<const u8*>(this + 1)
-                         + sizeof(PluginInfo) * mu32PluginInfoCount;
-        return const_cast<ParameterMap*>(reinterpret_cast<const ParameterMap*>(lpBase))
-             + au32Index;
+        ParameterMap* lpParameterMap = const_cast<ParameterMap*>(reinterpret_cast<const ParameterMap*>(
+            reinterpret_cast<const PluginInfo*>(this + 1) + mu32PluginInfoCount)) + au32Index;
+        return lpParameterMap;
     }
 
     SlotMap* GetSlotMapAddress(u32 au32Index) const
     {
         CGS_ASSERT_AT(au32Index < mu32SlotMapCount,
                       "lu32I < mu32SlotMapCount", CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 395);
-        return const_cast<SlotMap*>(reinterpret_cast<const SlotMap*>(
+        SlotMap* lpSlotMap = const_cast<SlotMap*>(reinterpret_cast<const SlotMap*>(
             reinterpret_cast<const ParameterMap*>(
                 reinterpret_cast<const PluginInfo*>(this + 1) + mu32PluginInfoCount) + mu32ParameterMapCount)) + au32Index;
+        return lpSlotMap;
     }
 
     Name mFeatureSchemaName;
@@ -519,7 +529,8 @@ struct VoiceSpec : public Entity
     const Name* GetSendNameAddress(u32 lu32I) const
     {
         CGS_ASSERT_AT(lu32I < mu8SendCount, "lu32I < mu8SendCount", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1666);
-        return &mapSendName[lu32I];
+        const Name* lpName = &mapSendName[lu32I];
+        return lpName;
     }
     Name GetSendName(u32 lu32I) const { return *GetSendNameAddress(lu32I); }
 

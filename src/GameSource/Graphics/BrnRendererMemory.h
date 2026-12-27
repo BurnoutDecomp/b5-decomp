@@ -100,7 +100,11 @@ struct BrnRendererMemory
     CgsRenderTarget* GetEnvMapBuffer()     { return mapRenderTarget[E_RENDER_TARGET_ENV_MAP]; }
     // The four post-fx slots BrnPostFx::PrepareDownSampleBuffers and BrnPostFx::Render index; the
     // displacements they are read from are in the edit note for this hunk.
-    CgsRenderTarget* GetBackBuffer()       { return mapRenderTarget[E_RENDER_TARGET_BACK_BUFFER]; }
+    CgsRenderTarget* GetBackBuffer()
+    {
+        CgsRenderTarget* lpBuffer = mapRenderTarget[E_RENDER_TARGET_BACK_BUFFER];
+        return lpBuffer;
+    }
     CgsRenderTarget* GetBloomBuffer()      { return mapRenderTarget[E_RENDER_TARGET_BLOOM]; }
     CgsRenderTarget* GetDepthOfFieldBuffer() { return mapRenderTarget[E_RENDER_TARGET_DEPTH_OF_FIELD]; }
     CgsRenderTarget* GetWorkBuffer()       { return mapRenderTarget[E_RENDER_TARGET_WORK]; }

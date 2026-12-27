@@ -716,7 +716,8 @@ namespace BrnWorld
             "luStartIndex + luInstanceId < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES",
                 CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 560 /* ARTIST 0x822A4268 */);
 
-        return &maProps[luPoolIndex];
+        PropEntityInstance* lpProp = &maProps[luPoolIndex];
+        return lpProp;
     }
 
     // ========================================================================
@@ -778,8 +779,9 @@ namespace BrnWorld
             "luPropIndex < mauNumberOfPropsInZone[luZoneId]",
                                       CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 604 /* ARTIST 0x822A4338 */);
 
-        const PropEntityInstance& lrProp = maProps[luStartIndex + lu16PropIndex];
-        return &maParts[lrProp.mu16PartsIndex + lu16PartIndex];
+        PropEntityInstance* lpParentProp = &maProps[luStartIndex + lu16PropIndex];
+        PropPartEntityInstance* lpPart = &maParts[lpParentProp->mu16PartsIndex + lu16PartIndex];
+        return lpPart;
     }
 
     // ========================================================================
@@ -823,8 +825,7 @@ namespace BrnWorld
     {
         CGS_ASSERT_AT(luZoneIndex < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 715);
 
-        const u32 luBitIndex = KU_MAX_PROP_INSTANCES_PER_ZONE * luZoneIndex + luPropIndex;
-        return maPreviouslyHitProps.IsBitSet(luBitIndex);
+        return maPreviouslyHitProps.IsBitSet(KU_MAX_PROP_INSTANCES_PER_ZONE * luZoneIndex + luPropIndex);
     }
 
     // ========================================================================

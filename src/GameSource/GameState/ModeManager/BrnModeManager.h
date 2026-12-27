@@ -1139,7 +1139,8 @@ inline const BrnTraffic::LightTriggerStartData* ModeManager::GetStartDataForTraf
 {
     const BrnTraffic::TrafficData* lpTrafficData = GetTrafficData();
     CGS_ASSERT_AT(lpTrafficData != 0, "lpTrafficData", CGS_ARTIST_BRNMODEMANAGER_H_FILE, 1631);
-    return lpTrafficData->GetStartDataForTrafficLight(lTriggerId, false);
+    const bool lbOnline = false;
+    return lpTrafficData->GetStartDataForTrafficLight(lTriggerId, lbOnline);
 }
 
 // X360 0x82327388. Returns the checkpoint's world position via the mode's checkpoint TriggerData.

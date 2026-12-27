@@ -1786,13 +1786,12 @@ namespace CgsPhysics
 
             lpBody->AddForce(lrEvent.mForce, rw_physics::WORLD_SPACE);   // 0x828A6C1C..0x828A6C7C
 
-            const s32 liState = lpBody->GetState();     // one read (`lwz 0x8C`), used twice
             lpBody->SetCoolDown(0);                     // unconditional first store
-            if ((liState & rw_physics::STATIC_BODY) == 0)
+            if ((lpBody->GetState() & rw_physics::STATIC_BODY) == 0)
             {
                 lpBody->SetCoolDown(0);                 // the shipped second store
             }
-            if ((liState & rw_physics::FROZEN_BODY) != 0)
+            if ((lpBody->GetState() & rw_physics::FROZEN_BODY) != 0)
             {
                 mpSimulation->ActivateRigidBody(lpBody);   // 0x828A6CAC
             }

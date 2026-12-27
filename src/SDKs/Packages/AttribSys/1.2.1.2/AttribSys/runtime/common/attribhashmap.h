@@ -190,10 +190,10 @@ namespace Attrib
 
         unsigned int GetNextValidIndex(unsigned int luIndex) const
         {
-            ++luIndex;
-            while (luIndex < muCapacity && !mpBuckets[luIndex].IsValid())
-                ++luIndex;
-            return luIndex;
+            unsigned int index = luIndex + 1;
+            while (index < muCapacity && !mpBuckets[index].IsValid())
+                ++index;
+            return index;
         }
 
         u64          GetKeyAtIndex(u32 luIndex) const;                     // 0x82802660

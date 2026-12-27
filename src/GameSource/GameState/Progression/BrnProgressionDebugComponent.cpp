@@ -682,7 +682,7 @@ namespace BrnProgression
 
             lString << "\nPar Show Time Road Rules: " << mpProgressionManager->mpStreetManager->GetNumberOfParShowTimeRoadsRuledByLocalPlayer() << "\n";
             lString << "Par Time Trail Road Rules: " << mpProgressionManager->mpStreetManager->GetNumberOfParShowTimeRoadsRuledByLocalPlayer() << "\n";
-            lString << "Road Count: " << mpProgressionManager->mpStreetManager->GetStreetData()->GetRoadCount() << "\n";
+            lString << "Road Count: " << mpProgressionManager->mpStreetManager->GetRoadCount() << "\n";
 
             lString << "\nBillBoards done: " << mpProgressionManager->mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD) << "\n";
             lString << "BillBoards count: "

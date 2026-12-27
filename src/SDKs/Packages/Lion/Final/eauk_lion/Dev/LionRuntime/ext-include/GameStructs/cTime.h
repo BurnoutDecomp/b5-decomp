@@ -90,7 +90,8 @@ struct cTime
     // site; it is de-inlined back to this owning method (semantic parity, one owning body).
     f32 GetTimeSeconds() const
     {
-        return static_cast<f32>(mTicks) * msfOneOverTicksPerSecond;
+        const f32 lSecs = static_cast<f32>(mTicks) * msfOneOverTicksPerSecond;
+        return lSecs;
     }
 
     // cTime.h:39. Ticks -> whole milliseconds. Attested by cParticleLocator::GetMat

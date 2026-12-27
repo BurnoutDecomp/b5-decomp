@@ -36,7 +36,8 @@ namespace CgsNumeric
     // inlines it (vrefp128, vnmsubfp128, vmaddcfp128: one step, not NewtonRaphsonReciprocal3's three).
     inline rw::math::vpu::VectorIntrinsic NewtonRaphsonReciprocal(rw::math::vpu::VectorIntrinsicInParam lValue)
     {
-        return NewtonRaphsonReciprocalIteratation(lValue, rw::math::vpl::VecRecipEst(lValue));
+        const rw::math::vpu::VectorIntrinsic lEstimate = rw::math::vpl::VecRecipEst(lValue);
+        return NewtonRaphsonReciprocalIteratation(lValue, lEstimate);
     }
 
     // DWARF CgsReciprocal.h:94 (_compile/BrnPhysicsUnity2.cpp: no locals): the VecFloat form of the step above.

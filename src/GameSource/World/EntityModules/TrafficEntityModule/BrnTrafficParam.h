@@ -492,7 +492,8 @@ inline Vector3 ParamTransform::CalcUp() const
     CGS_ASSERT_AT(!rw::math::vpu::IsSimilar(GetDirection(), GetRight(), VecFloat(rw::math::fpu::SMALL_FLOAT)),
                "!IsSimilar( GetDirection(), GetRight() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 592);
 
-    return rw::math::vpu::Normalize(rw::math::vpu::Cross(GetDirection(), GetRight()));
+    const Vector3 lUp = rw::math::vpu::Normalize(rw::math::vpu::Cross(GetDirection(), GetRight()));
+    return lUp;
 }
 
 // 0x827128E0 -- the lerped speed scalar (the w/plus lane of mLerpedPosAndSpeed), returned

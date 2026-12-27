@@ -1302,7 +1302,8 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
             if (muShowtimeVehicleInfoCount < KU_MAX_SHOWTIME_TRAFFIC_VEHICLES)
             {
                 luInfoIndex = muShowtimeVehicleInfoCount;
-                return &maShowtimeVehicleInfoList[luInfoIndex];
+                ShowtimeVehicleInfo* lpInfo = &maShowtimeVehicleInfoList[luInfoIndex];
+                return lpInfo;
             }
             return 0;
         }
@@ -2000,7 +2001,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         CGS_ASSERT_AT(luHull < mpData->muNumHulls, "luHull < (mpData->muNumHulls)",
             BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2288);
 
-        const u8 luHullRuntime = mauHullRuntimeDataIndices[luHull];
+        const u32 luHullRuntime = mauHullRuntimeDataIndices[luHull];
         if (luHullRuntime == KU_INVALID_HULL_RUNTIME)
         {
             return 0;
@@ -2015,7 +2016,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         CGS_ASSERT_AT(luHull < mpData->muNumHulls, "luHull < (mpData->muNumHulls)",
             BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2313);
 
-        const u8 luHullRuntime = mauHullRuntimeDataIndices[luHull];
+        const u32 luHullRuntime = mauHullRuntimeDataIndices[luHull];
         if (luHullRuntime == KU_INVALID_HULL_RUNTIME)
             return 0;
 
@@ -2309,7 +2310,8 @@ namespace BrnTraffic {
     inline u32 TrafficEntityModule::GetParamBehind(u32 luParam) const
     {
         CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2619);
-        return maParamListNodes[luParam].muPrevParam;
+        const ParamListNode* lpParamNode = &maParamListNodes[luParam];
+        return lpParamNode->muPrevParam;
     }
 }
 

@@ -1675,9 +1675,9 @@ inline bool ActiveRaceCar::IsPlayer() const
 // (ascending offsets) and the whole-vector store per element are preserved.
 inline void ActiveRaceCar::RenderParams::DEBUG_OverrideScratchAmount(f32 lfScratchAmount)
 {
-    for (u32 luVector = 0; luVector < 128; ++luVector)
+    for (s32 liIndex = 0; liIndex < 128; ++liIndex)
     {
-        maVerletOffsets[luVector].SetPlus(lfScratchAmount);
+        maVerletOffsets[liIndex].SetPlus(lfScratchAmount);
     }
 }
 

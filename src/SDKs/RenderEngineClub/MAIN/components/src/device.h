@@ -353,14 +353,12 @@ namespace renderengine
         static void BeginShaderStates(const ProgramVariableHandle& lrHandle,
                                       FloatShaderStateIterator& lrIterator)
         {
-            D3DVECTOR4* lpConstants;
             if (lrHandle.mu8ShaderType == 0)
                 D3DDevice_BeginVertexShaderConstantF1(gpD3DDevice, lrHandle.mu8RegisterIndex,
-                    &lpConstants, lrHandle.mu8RegisterCount);
+                    reinterpret_cast<D3DVECTOR4**>(&lrIterator.m_dest), lrHandle.mu8RegisterCount);
             else
                 D3DDevice_BeginPixelShaderConstantF1(gpD3DDevice, lrHandle.mu8RegisterIndex,
-                    &lpConstants, lrHandle.mu8RegisterCount);
-            lrIterator.m_dest = reinterpret_cast<rw::math::vpu::Vector4*>(lpConstants);
+                    reinterpret_cast<D3DVECTOR4**>(&lrIterator.m_dest), lrHandle.mu8RegisterCount);
             lrIterator.m_handle = lrHandle;
         }
 

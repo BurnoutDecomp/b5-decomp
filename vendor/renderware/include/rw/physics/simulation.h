@@ -476,7 +476,8 @@ inline Contact* Simulation::GetFreeContact()
     {
         return NULL;
     }
-    return static_cast<Contact*>(m_CJ_Stack) + m_CT_Count++;
+    Contact* contactStack = static_cast<Contact*>(m_CJ_Stack);
+    return contactStack + m_CT_Count++;
 }
 }
 }

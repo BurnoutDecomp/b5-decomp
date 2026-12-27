@@ -152,7 +152,8 @@ public:
     // h:146 -- advance the value by rate * elapsed, clamped into [min, max]; latch the time.
     f32 GetCurrentValue(f32 lfTime)
     {
-        mfCurrentValue = rw::math::vpu::Clamp(mfCurrentValue + (lfTime - mfCurrentTime) * mfDeltaPerSec, mfMinValue, mfMaxValue);
+        const f32 lfElapsedTime = lfTime - mfCurrentTime;
+        mfCurrentValue = rw::math::vpu::Clamp(mfCurrentValue + lfElapsedTime * mfDeltaPerSec, mfMinValue, mfMaxValue);
         mfCurrentTime = lfTime;
         return mfCurrentValue;
     }

@@ -1373,19 +1373,15 @@ inline u32 Profile::GetTotalWinCount(u32& lruRankWins, u32& lruNonRankWins, u32&
 // ====================================================================================
 inline s32 Profile::GetMedalAchievedForEventWithID(s32 liEventID) const
 {
-    for (s32 liIndex = 0; liIndex < miEventCount; ++liIndex)
+    const ProfileEvent* lpEvent = GetEventWithID(liEventID);
+    if (lpEvent != 0)
     {
-        const ProfileEvent& lEvent = maEvents[liIndex];
-        if (lEvent.GetID() == static_cast<u32>(liEventID))
-        {
-            if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_RANK_WIN))
-                return 0;
-            if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_NON_RANK_WIN))
-                return 1;
-            if (lEvent.IsFlagSet(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE))
-                return 2;
-            break;
-        }
+        if (lpEvent->IsFlagSet(ProfileEvent::E_FLAG_RANK_WIN))
+            return 0;
+        if (lpEvent->IsFlagSet(ProfileEvent::E_FLAG_NON_RANK_WIN))
+            return 1;
+        if (lpEvent->IsFlagSet(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE))
+            return 2;
     }
     return -1;
 }
@@ -1733,10 +1729,7 @@ inline void Profile::SetTrainingAlreadySeen(ETrainingType leTrainingType)
 {
     CGS_ASSERT_AT(leTrainingType >= 0 && leTrainingType < E_TRAINING_TYPE_COUNT,
                "leTrainingType >= 0 && leTrainingType < E_TRAINING_TYPE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 2761);  // :2761
-    CgsContainers::BitArray<256u>& lrFlags = maHasPlayerSeenTraining;
-    const u32 luIndex = static_cast<u32>(leTrainingType);
-
-    lrFlags.SetBit(luIndex);
+    maHasPlayerSeenTraining.SetBit(static_cast<u32>(leTrainingType));
 }
 }
 

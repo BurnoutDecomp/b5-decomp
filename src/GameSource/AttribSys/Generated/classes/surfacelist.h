@@ -65,8 +65,8 @@ namespace Gen
         const RefSpec& Surfaces(unsigned int luIndex) const
         {
             static const u64 KU_SURFACES_ATTRIBUTE_KEY = 0x0ADCE56EF3DA7F1Full;
-            const void* lpData = GetAttributePointer(KU_SURFACES_ATTRIBUTE_KEY, luIndex);
-            return *static_cast<const RefSpec*>(lpData ? lpData : DefaultDataArea(sizeof(RefSpec)));
+            const RefSpec* resultptr = static_cast<const RefSpec*>(GetAttributePointer(KU_SURFACES_ATTRIBUTE_KEY, luIndex));
+            return *(resultptr ? resultptr : static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec))));
         }
     };
 

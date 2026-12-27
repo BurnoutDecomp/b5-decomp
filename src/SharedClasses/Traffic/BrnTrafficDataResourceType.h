@@ -364,7 +364,8 @@ namespace BrnTraffic
         CGS_ASSERT_AT(luLightTrigger < lpHull->muNumLightTriggers,
                       "luLightTrigger < lpHull->muNumLightTriggers", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 309);
 
-        return lpHull->GetJunctionForLightTrigger(luLightTrigger);
+        const JunctionLogicBox* lpJunction = lpHull->GetJunctionForLightTrigger(luLightTrigger);
+        return lpJunction;
     }
 }
 
