@@ -52,9 +52,9 @@ inline MaskScalar Mask4::GetW() const
 }
 
 // DWARF's Mask4::SetX / SetY / SetZ / SetW (call list of CgsGeometric::TestLinePolygonSoupDoubleSided): one lane insert each. ARTIST
-// IntersectLinePolySoupTriangleDoubleSided4 0x82839A9C..0x82839AA8 (vrlimi128 with the masks 8, 4, 2, 1 and no rotation).
+// IntersectLinePolySoupTriangleDoubleSided4 0x82839A9C..0x82839AA8 (vrlimi128 with the masks 8, 4, 2, 1; the rotations 0, 3, 2, 1 bring lane x into place).
 inline void Mask4::SetX(MaskScalar::InParam value) { mV = __vrlimi(mV, value.mV, 8, 0); }
-inline void Mask4::SetY(MaskScalar::InParam value) { mV = __vrlimi(mV, value.mV, 4, 0); }
-inline void Mask4::SetZ(MaskScalar::InParam value) { mV = __vrlimi(mV, value.mV, 2, 0); }
-inline void Mask4::SetW(MaskScalar::InParam value) { mV = __vrlimi(mV, value.mV, 1, 0); }
+inline void Mask4::SetY(MaskScalar::InParam value) { mV = __vrlimi(mV, value.mV, 4, 3); }
+inline void Mask4::SetZ(MaskScalar::InParam value) { mV = __vrlimi(mV, value.mV, 2, 2); }
+inline void Mask4::SetW(MaskScalar::InParam value) { mV = __vrlimi(mV, value.mV, 1, 1); }
 }}}

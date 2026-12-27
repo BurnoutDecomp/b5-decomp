@@ -31,8 +31,8 @@ namespace CgsGeometric
 
     namespace BT
     {
-        // ARTIST 0x82839D30; DWARF :64.
-        void TriangleData::Construct(Vector3 lVert0, Vector3 lVert1, Vector3 lVert2)
+        // ARTIST 0x82839D30; DWARF :64, in the struct: ClipTriWithAABB keeps its vertices in v125..v127 over the call (0x82840238..0x82840250).
+        inline void TriangleData::Construct(Vector3 lVert0, Vector3 lVert1, Vector3 lVert2)
         {
             mVertex0 = lVert0;
             mVertex1 = lVert1;

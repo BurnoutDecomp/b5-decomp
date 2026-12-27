@@ -659,7 +659,7 @@ namespace
     // Every edge of the second face against the plane of every edge of the first (0x82BB9444..0x82BB9510). A crossing counts when the two are
     // not parallel and it lies within both edges; both faces get its projection.
     template<int NUMEDGES1, int NUMEDGES2>
-    __forceinline s32 CrossEdges(const Feature& arFace1, const Feature& arFace2, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2)
+    __forceinline u32 CrossEdges(const Feature& arFace1, const Feature& arFace2, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2)
     {
         using namespace rw::math::vpu;
 
@@ -685,17 +685,18 @@ namespace
                     const VecFloat lLength2 = arFace2.edges[liEdge2].length;
 
                     const VecFloat lDenominator = Dot(lDirection2, lNormal1);
+                    const MaskScalar lNotParallel = CompGreaterThan(Abs(lDenominator), VEC_EPSILON);
                     const VecFloat lNumerator = Dot(lBase1 - lBase2, lNormal1);
                     const MaskScalar lOutside2 = Or(CompLessThan(lNumerator * lDenominator, GetVecFloat_Zero()),
                                                     CompGreaterThan(Abs(lNumerator), Abs(lLength2 * lDenominator)));
 
                     const Vector3 lPoint = lDirection2 * (lNumerator / lDenominator) + lBase2;
-                    laPoints[liPoint] = lPoint;
 
                     const VecFloat lDistance1 = Dot(lPoint - lBase1, lDirection1);
                     const MaskScalar lOutside1 = Or(CompLessThan(lDistance1, GetVecFloat_Zero()), CompGreaterThan(lDistance1, lLength1));
 
-                    lInside.maMasks[liPoint] = And(And(CompGreaterThan(Abs(lDenominator), VEC_EPSILON), Not(lOutside2)), Not(lOutside1));
+                    lInside.maMasks[liPoint] = And(And(lNotParallel, Not(lOutside2)), Not(lOutside1));
+                    laPoints[liPoint] = lPoint;
                     ++liPoint;
                 }
             }
@@ -707,7 +708,7 @@ namespace
         const Vector3 lPlaneNormal1 = arFace1.ownNormal;
         const Vector3 lPlanePoint2 = arFace2.edges[0].base;
         const Vector3 lPlaneNormal2 = arFace2.ownNormal;
-        s32 liNumPoints = 0;
+        u32 luNumPoints = 0;
         for (s32 liWord = 0; liWord < static_cast<s32>(sizeof(Masks) / sizeof(u64)); ++liWord)
         {
             reinterpret_cast<u64*>(&lValid)[liWord] = reinterpret_cast<const u64*>(&lInside)[liWord];
@@ -727,13 +728,13 @@ namespace
             {
                 if (reinterpret_cast<const s32&>(lValid.maMasks[liEdge1 * NUMEDGES2 + liEdge2]))
                 {
-                    lapPtsOn1[liNumPoints] = laPoints1[liEdge1 * NUMEDGES2 + liEdge2];
-                    lapPtsOn2[liNumPoints] = laPoints2[liEdge1 * NUMEDGES2 + liEdge2];
-                    ++liNumPoints;
+                    lapPtsOn1[luNumPoints] = laPoints1[liEdge1 * NUMEDGES2 + liEdge2];
+                    lapPtsOn2[luNumPoints] = laPoints2[liEdge1 * NUMEDGES2 + liEdge2];
+                    ++luNumPoints;
                 }
             }
         }
-        return liNumPoints;
+        return luNumPoints;
     }
 
     // Whether four points lie inside one edge plane (0x82BB9720..0x82BB97D8 tests the four planes at once).
@@ -751,8 +752,8 @@ namespace
     // The corners of one face, moved along the direction into the plane of the other and kept inside its edges (0x82BB9614..0x82BB98F8). All four
     // go at once, one component to a register.
     template<int NUMCORNERS, int NUMPLANES>
-    __forceinline s32 SweepCorners(const Feature& arCorners, const Feature& arPlanes, const Feature& arFace1, const Feature& arFace2,
-                                   const rw::math::vpu::Vector3& arSepDir, s32 aiNumPoints,
+    __forceinline u32 SweepCorners(const Feature& arCorners, const Feature& arPlanes, const Feature& arFace1, const Feature& arFace2,
+                                   const rw::math::vpu::Vector3& arSepDir, u32 auNumPoints,
                                    rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2)
     {
         using namespace rw::math::vpu;
@@ -806,12 +807,12 @@ namespace
         {
             if (reinterpret_cast<const s32*>(&lInside)[liCorner])
             {
-                lapPtsOn1[aiNumPoints] = laPoints1[liCorner];
-                lapPtsOn2[aiNumPoints] = laPoints2[liCorner];
-                ++aiNumPoints;
+                lapPtsOn1[auNumPoints] = laPoints1[liCorner];
+                lapPtsOn2[auNumPoints] = laPoints2[liCorner];
+                ++auNumPoints;
             }
         }
-        return aiNumPoints;
+        return auNumPoints;
     }
 }
 
@@ -821,12 +822,12 @@ namespace
 RwBool FindFaceFacePrism4x3(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2,
                             Feature& arFaceFeature1, Feature& arFaceFeature2, const rw::math::vpu::Vector3& arSepDir)
 {
-    s32 liNumPoints = CrossEdges<4, 3>(arFaceFeature1, arFaceFeature2, lapPtsOn1, lapPtsOn2);
-    liNumPoints = SweepCorners<4, 3>(arFaceFeature1, arFaceFeature2, arFaceFeature1, arFaceFeature2, arSepDir, liNumPoints, lapPtsOn1, lapPtsOn2);
-    liNumPoints = SweepCorners<3, 4>(arFaceFeature2, arFaceFeature1, arFaceFeature1, arFaceFeature2, arSepDir, liNumPoints, lapPtsOn1, lapPtsOn2);
+    u32 luNumPoints = CrossEdges<4, 3>(arFaceFeature1, arFaceFeature2, lapPtsOn1, lapPtsOn2);
+    luNumPoints = SweepCorners<4, 3>(arFaceFeature1, arFaceFeature2, arFaceFeature1, arFaceFeature2, arSepDir, luNumPoints, lapPtsOn1, lapPtsOn2);
+    luNumPoints = SweepCorners<3, 4>(arFaceFeature2, arFaceFeature1, arFaceFeature1, arFaceFeature2, arSepDir, luNumPoints, lapPtsOn1, lapPtsOn2);
 
-    arRes.m_numpts = liNumPoints;
-    return liNumPoints != 0;
+    arRes.m_numpts = luNumPoints;
+    return luNumPoints > 0;
 }
 
 // ===========================================================================
@@ -835,12 +836,12 @@ RwBool FindFaceFacePrism4x3(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::
 RwBool FindFaceFacePrism4x4(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2,
                             Feature& arFaceFeature1, Feature& arFaceFeature2, const rw::math::vpu::Vector3& arSepDir)
 {
-    s32 liNumPoints = CrossEdges<4, 4>(arFaceFeature1, arFaceFeature2, lapPtsOn1, lapPtsOn2);
-    liNumPoints = SweepCorners<4, 4>(arFaceFeature1, arFaceFeature2, arFaceFeature1, arFaceFeature2, arSepDir, liNumPoints, lapPtsOn1, lapPtsOn2);
-    liNumPoints = SweepCorners<4, 4>(arFaceFeature2, arFaceFeature1, arFaceFeature1, arFaceFeature2, arSepDir, liNumPoints, lapPtsOn1, lapPtsOn2);
+    u32 luNumPoints = CrossEdges<4, 4>(arFaceFeature1, arFaceFeature2, lapPtsOn1, lapPtsOn2);
+    luNumPoints = SweepCorners<4, 4>(arFaceFeature1, arFaceFeature2, arFaceFeature1, arFaceFeature2, arSepDir, luNumPoints, lapPtsOn1, lapPtsOn2);
+    luNumPoints = SweepCorners<4, 4>(arFaceFeature2, arFaceFeature1, arFaceFeature1, arFaceFeature2, arSepDir, luNumPoints, lapPtsOn1, lapPtsOn2);
 
-    arRes.m_numpts = liNumPoints;
-    return liNumPoints != 0;
+    arRes.m_numpts = luNumPoints;
+    return luNumPoints > 0;
 }
 
 // ===========================================================================

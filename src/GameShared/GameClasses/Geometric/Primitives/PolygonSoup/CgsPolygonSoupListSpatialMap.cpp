@@ -93,14 +93,6 @@ namespace CgsGeometric
         ++miNumSoupLists;
     }
 
-    // GetNumLeafNodes @0x82917018 — X360: `return *(a1 + 0x4C);`
-    //   stw r3,arg; lwz r11,arg; lwz r3,0x4C(r11); blr
-    // +0x4C is miLeafNodeCount (result[19]); a plain word-load accessor.
-    s32 PolygonSoupListSpatialMap::GetNumLeafNodes() const
-    {
-        return miLeafNodeCount;
-    }
-
     // GetPolygonSoup @0x8280FFD0 — X360: `return *(a1 + 0x48) + 0x30 * a2;`
     //   slwi r10,r4,1 ; add r10,r4,r10 (=> 3*index) ; slwi r10,r10,4 (=> 48*index)
     //   lwz r11,0x48(r3) ; add r3,r11,r10 ; blr

@@ -79,7 +79,7 @@ __forceinline Matrix33 Transpose(Matrix33::InParam m)
         y = __vmrglw(temp0, temp1);
         z = __vmrghw(temp2, temp3);
     }
-    return Matrix33(x, y, z);
+    return Matrix33(Vector3(x), Vector3(y), Vector3(z));   // as Inverse below: ARTIST Frustum::CalcVertices 0x82840DF8
 }
 
 // Inverse(Matrix33, VecFloat&): DecFIGS detail/matrix33_operation_platform_inline.h:162 (locals d / x / y / z :164..:167; the :168

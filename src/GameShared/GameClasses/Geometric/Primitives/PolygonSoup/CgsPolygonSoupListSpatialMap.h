@@ -91,8 +91,8 @@ namespace CgsGeometric
         // miQueryBufferSize after sizing both mapQueryBuffers (hence the 2048).
         void BuildSpacialPartition(CgsMemory::LinearMalloc* lpAllocator, s32 liNumLevels, s32 liQueryBufferSize);
 
-        // GetNumLeafNodes @0x82917018 — return the leaf-node count (result[19] / +0x4C).
-        s32 GetNumLeafNodes() const;
+        // DWARF :160. ARTIST 0x82917018 is the copy of the polygon soup job, whose unit expands nothing.
+        s32 GetNumLeafNodes() const { return miLeafNodeCount; }
 
 
         // DWARF CgsPolygonSoupListSpatialMap.h:157: the leaf the last query's liResultIndex'th hit names. Header-inline: the PS3 line table

@@ -117,7 +117,7 @@ static __forceinline Vector3 NearestRimPoint(Vector3::InParam aRimCentre, Vector
     return aRimCentre + Select(CompLessThan(lSquare, VEC_MIN_FLOAT), lDirection, lDirection * ReciprocalLengthFast(lSquare)) * aRimRadius;
 }
 
-// ARTIST 0x82BB53F8. Still different: ARTIST does not copy the second distance in the loop (0x82BB5524).
+// ARTIST 0x82BB53F8.
 Vector3 RimToEdge(Vector3 aRimCentre, Vector3 aRimAxis, VecFloat aRimRadius,
                   Vector3 aEdgeP1, Vector3 aEdgeP2)
 {
@@ -161,7 +161,7 @@ Vector3 RimToEdge(Vector3 aRimCentre, Vector3 aRimAxis, VecFloat aRimRadius,
         lEdgePoint1 = Select(lBelow, lEdgePoint1, lEdgePoint);
         lRimPoint1 = Select(lBelow, lRimPoint1, lRimPoint);
         lDistance1 = Select(lBelow, lDistance1, lDistance);
-        lWeight = lHalf;
+        lWeight *= GetVecFloat_Half();
     }
 
     if (lDistance1 > -lDistance2)
