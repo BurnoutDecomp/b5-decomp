@@ -17,6 +17,7 @@
 // the same singleton Collection.cpp / Decoder.cpp reach.
 // =====================================================================================
 
+#include "rw/audio/core/private/pbase.h" // Min
 #include "rw/audio/core/DelayLine.h"
 #include "rw/audio/core/PlugIn.h"
 
@@ -410,19 +411,14 @@ void DelayLine::ApplyFilter(s32 count, SampleBuffer *pInput,
 
             if (rampRemaining)
             {
-                const s32 chunk = rampRemaining < total ? rampRemaining : total;
+                const s32 chunk = Min(rampRemaining, total);
 
                 ctx.pCrossFadeCoeff = ramp + (KI_RAMP_LEN - rampRemaining);
-                mpFilter->mpApplyFunc(mpFilter, chunk, mode, channel, &ctx);
+                mpFilter->Apply(chunk, mode, channel, &ctx);
 
                 i += chunk;
                 rampRemaining -= chunk;
-                ctx.pInput += chunk;
-                ctx.pDelayFull += chunk;
-                ctx.pDelayCross += chunk;
-                ctx.pCrossFadeCoeff += chunk;
-                ctx.pDelayZero += chunk;
-                ctx.pOutput += chunk;
+                ctx.Advance(chunk);
                 remainder = total - chunk;
             }
 
@@ -430,37 +426,20 @@ void DelayLine::ApplyFilter(s32 count, SampleBuffer *pInput,
             {
                 ctx.pDelayCross = 0;
                 ctx.pCrossFadeCoeff = 0;
-                mpFilter->mpApplyFunc(mpFilter, remainder, mode, channel, &ctx);
+                mpFilter->Apply(remainder, mode, channel, &ctx);
 
                 i += remainder;
-                ctx.pInput += remainder;
-                ctx.pDelayFull += remainder;
-                ctx.pDelayCross += remainder;
-                ctx.pCrossFadeCoeff += remainder;
-                ctx.pDelayZero += remainder;
-                ctx.pOutput += remainder;
+                ctx.Advance(remainder);
             }
         }
     }
 
-    // Store the wrapped position before clamping the guard (ARTIST 0x82B6E70C).
-    // The clean cursor and readable sample count both saturate at capacity.
-    s32 capacity = miCapacity;
-    s32 writePhase = (count + miWritePhase) % capacity;
-    miWritePhase = writePhase;
-    if (writePhase <= miGuardSamples)
-        writePhase = miGuardSamples;
-    miWritePhase = writePhase;
-
-    s32 clean = count + miCleanCursor;
-    if (clean >= capacity)
-        clean = capacity;
-    miCleanCursor = clean;
-
-    const s32 avail = miAvailableSamples + count;
-    if (avail < capacity)
-        capacity = avail;
-    miAvailableSamples = capacity;
+    // ARTIST 0x82B6E6D8..0x82B6E750: the wrapped position is stored before the guard is applied; the clean cursor and
+    // the readable sample count both saturate at the capacity.
+    miWritePhase = (miWritePhase + count) % miCapacity;
+    miWritePhase = miWritePhase > miGuardSamples ? miWritePhase : miGuardSamples;
+    miCleanCursor = Min(miCleanCursor + count, miCapacity);
+    miAvailableSamples = Min(miAvailableSamples + count, miCapacity);
     mbFilterChanged = 0;
 }
 

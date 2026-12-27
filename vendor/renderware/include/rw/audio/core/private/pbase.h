@@ -17,6 +17,12 @@ static const f32 PRIORITY_PERMANENT = 100.0f;    // ARTIST 0x8214AED0
 static const f32 PI = 3.1415927f;                // ARTIST 0x8214AED4
 static const f32 CPU_CLOCK_MULTIPLIER = 64.0f;   // ARTIST 0x8214AED8
 
+// The X360 audio PDB: rw::audio::core::Min(int, int).
+inline int Min(int a, int b)
+{
+    return a < b ? a : b;
+}
+
 // DWARF pbase.h:347.
 struct CpuCycleAverager
 {

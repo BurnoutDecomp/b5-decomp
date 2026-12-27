@@ -580,7 +580,7 @@ f32 FastFirEngine::EstimateLoad(s32 filterLength, s32 blockSize, s32 samplesReta
                       / static_cast<f32>(std::log(2.0));
 
     const f32 fftLoad = static_cast<f32>(miInputChannels) * fftCost * K_FFT;
-    const f32 macLoad = static_cast<f32>(samplesRetained) / blockSamples * static_cast<f32>(filterLength)
+    const f32 macLoad = (static_cast<f32>(samplesRetained) / blockSamples) * static_cast<f32>(filterLength)
                       * static_cast<f32>(miOutputChannels) * K_MAC;
     const f32 ifftLoad = static_cast<f32>(miOutputChannels) * fftCost * K_FFT;
     const f32 oaddLoad = static_cast<f32>(miOutputChannels) * blockSamples * K_OADD;

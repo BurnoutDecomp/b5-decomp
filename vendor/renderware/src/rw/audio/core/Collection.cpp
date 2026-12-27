@@ -81,7 +81,10 @@ void Collection::Clear()
 bool Collection::Defragment()
 {
     bool reclaimed = false;
-    NodeBlockHeader *block = reinterpret_cast<NodeBlockHeader *>(mNodeBlocks.GetHead());
+    // The block is taken from its link the way ITask::GetITaskFromNode does it, null kept (ARTIST 0x82B6E27C).
+    ListNode *head = mNodeBlocks.GetHead();
+    NodeBlockHeader *block = head ? reinterpret_cast<NodeBlockHeader *>(
+        reinterpret_cast<char *>(head) - offsetof(NodeBlockHeader, node)) : 0;
     // There must be another block to receive the live handles.
     if (block && block->node.GetNext() && block->size <= mCapacity - mSize)
     {

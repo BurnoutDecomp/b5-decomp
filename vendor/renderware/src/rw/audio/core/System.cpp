@@ -138,9 +138,12 @@ System *System::CreateInstance(EA::Allocator::ICoreAllocator *allocator, u32 com
         sizeof(System) + 2 * sizeof(EA::Thread::Mutex) + 8 + sizeof(u32) == 0x1174 ? 1 : -1];
 
     void *lpBlock = allocator->Alloc(luBlockSize, "rw::audio::core::System", 1, 16, 0);
-    if (lpBlock)
+    System *lpSelf;
+    if (!lpBlock)
+        lpSelf = 0;
+    else
     {
-        System *lpSelf = new (lpBlock) System;
+        lpSelf = new (lpBlock) System;
 
         lpSelf->mfCpuClockRate = 1.0f; // flt_82001C98
         lpSelf->mpDeferredRingBase = 0;
@@ -183,33 +186,35 @@ System *System::CreateInstance(EA::Allocator::ICoreAllocator *allocator, u32 com
         lpSelf->mppVoiceListNodes = static_cast<VoiceActiveNode *>(
             allocator->Alloc(sizeof(VoiceActiveNode), "rw::audio::core::System::mpVoiceListNodes",
                              1, 16, 0));
-        if (lpSelf->mppVoiceListNodes)
-        {
-            lpSelf->muActiveVoiceCount = 0;
-            lpSelf->muActiveVoiceCapacity = 0;
-            lpSelf->muDeferredRingHighWater = 0;
-            lpSelf->muDeferredRingCursor = 0;
-            lpSelf->muCommandBufferSize = commandBufferSize;
-            lpSelf->muFrameCounter = 1;
+        if (!lpSelf->mppVoiceListNodes)
+            goto abort;
 
-            lpSelf->mpDeferredRingBase = static_cast<char *>(
-                allocator->Alloc(commandBufferSize, "rw::audio::core::CommandBuffer", 1, 4, 0));
-            if (lpSelf->mpDeferredRingBase)
-            {
-                lpSelf->mpDecoderRegistry = 0;
-                lpSelf->mpEncoderRegistry = 0;
-                lpSelf->mpProfiler = 0;
-                lpSelf->mpJobScheduler = 0;
-                lpSelf->mpfnLock = 0;
-                lpSelf->mpfnUnlock = 0;
-                lpSelf->mpfnIsLocked = 0;
-                lpSelf->mucThreadProcessor = 4;
-                lpSelf->miThreadPriority = 15;
-                lpSelf->muThreadStackSize = 0;
-                return lpSelf;
-            }
-        }
+        lpSelf->muActiveVoiceCount = 0;
+        lpSelf->muActiveVoiceCapacity = 0;
+        lpSelf->muDeferredRingHighWater = 0;
+        lpSelf->muDeferredRingCursor = 0;
+        lpSelf->muCommandBufferSize = commandBufferSize;
+        lpSelf->muFrameCounter = 1;
 
+        lpSelf->mpDeferredRingBase = static_cast<char *>(
+            allocator->Alloc(commandBufferSize, "rw::audio::core::CommandBuffer", 1, 4, 0));
+        if (!lpSelf->mpDeferredRingBase)
+            goto abort;
+
+        lpSelf->mpDecoderRegistry = 0;
+        lpSelf->mpEncoderRegistry = 0;
+        lpSelf->mpProfiler = 0;
+        lpSelf->mpJobScheduler = 0;
+        lpSelf->mpfnLock = 0;
+        lpSelf->mpfnUnlock = 0;
+        lpSelf->mpfnIsLocked = 0;
+        lpSelf->mucThreadProcessor = 4;
+        lpSelf->miThreadPriority = 15;
+        lpSelf->muThreadStackSize = 0;
+        return lpSelf;
+
+        // The label is in the X360 audio PDB: both failed allocations above come here (ARTIST 0x82B6F624).
+    abort:
         // Failure: give back whatever was allocated, through the System's OWN allocator slot
         // (the asm reloads it from +0x14 each time) -- then the System block itself.
         if (lpSelf->mpDeferredRingBase)
@@ -217,8 +222,9 @@ System *System::CreateInstance(EA::Allocator::ICoreAllocator *allocator, u32 com
         if (lpSelf->mppVoiceListNodes)
             lpSelf->mpAllocator->Free(lpSelf->mppVoiceListNodes, 0);
         lpSelf->mpAllocator->Free(lpSelf, 0);
+        lpSelf = 0;
     }
-    return 0;
+    return lpSelf;
 }
 
 // -------------------------------------------------------------------------------------

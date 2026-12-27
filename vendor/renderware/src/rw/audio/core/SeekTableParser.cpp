@@ -12,10 +12,10 @@ bool SeekTableParser::ParseChunkSection0(void *records, s32 targetSample)
 {
     struct ChunkInfo
     {
-        s32 chunkOffsetDelta;
-        s32 seekOffsetDelta;
-        s32 length;
-        s32 flag;
+        s32 seekChunkSize;
+        s32 seekDataSize;
+        s32 samples;
+        s32 isNewFeed;
 
         void Read(void *data)
         {
@@ -45,18 +45,18 @@ bool SeekTableParser::ParseChunkSection0(void *records, s32 targetSample)
         seekSample = 0;
 
     u8 *cursor = static_cast<u8 *>(records);
-    ChunkInfo row;
-    row.Read(cursor);
+    ChunkInfo chunkInfo;
+    chunkInfo.Read(cursor);
 
     const uintptr_t seekBase = reinterpret_cast<uintptr_t>(mpSeekData);
     u32 chunkOffset = 0;
     s32 seekOffset = 0;
     s32 sample = 0;
     bool unresolved = true;
-    while (row.length >= 0)
+    while (chunkInfo.samples >= 0)
     {
-        const s32 flag = row.flag;
-        if ((sample <= seekSample && seekSample < row.length + sample) || flag == 1)
+        const s32 flag = chunkInfo.isNewFeed;
+        if ((sample <= seekSample && seekSample < chunkInfo.samples + sample) || flag == 1)
         {
             s32 playerSkip = mLatency;
             const s32 inChunk = targetSample - sample;
@@ -69,16 +69,16 @@ bool SeekTableParser::ParseChunkSection0(void *records, s32 targetSample)
             mDecoderSkip = targetSample - playerSkip - sample;
             mIsNewFeedChunk = flag == 1;
         }
-        sample += row.length;
-        if (targetSample < sample)
+        if (targetSample < sample + chunkInfo.samples)
         {
             unresolved = false;
             break;
         }
-        chunkOffset += row.chunkOffsetDelta;
-        seekOffset += row.seekOffsetDelta;
+        sample += chunkInfo.samples;
+        chunkOffset += chunkInfo.seekChunkSize;
+        seekOffset += chunkInfo.seekDataSize;
         cursor += sizeof(ChunkInfo);
-        row.Read(cursor);
+        chunkInfo.Read(cursor);
     }
     return unresolved;
 }
@@ -87,29 +87,24 @@ bool SeekTableParser::ParseChunkSection1(void *tableData, s32 targetSample)
 {
     struct ChunkInfo
     {
-        enum Column
-        {
-            CHUNK_OFFSET,
-            SEEK_OFFSET,
-            LENGTH,
-            FLAG,
-            COLUMN_COUNT
-        };
-        s32 values[COLUMN_COUNT];
+        s32 seekChunkSize;
+        s32 seekDataSize;
+        s32 samples;
+        s32 isNewFeed;
 
         void Read(PackedTableReader *reader)
         {
-            reader->UnpackNextRow(values);
+            reader->UnpackNextRow(&seekChunkSize);
         }
     };
 
     s32 seekSample = targetSample - mLatency;
     if (seekSample <= 0)
         seekSample = 0;
-    ChunkInfo row;
-    PackedTableReader reader;
-    reader.Init(ChunkInfo::COLUMN_COUNT, tableData);
-    row.Read(&reader);
+    ChunkInfo chunkInfo;
+    PackedTableReader tableReader;
+    tableReader.Init(sizeof(ChunkInfo) / sizeof(s32), tableData);
+    chunkInfo.Read(&tableReader);
 
     const uintptr_t seekBase = reinterpret_cast<uintptr_t>(mpSeekData);
     u32 chunkOffset = 0;
@@ -117,10 +112,10 @@ bool SeekTableParser::ParseChunkSection1(void *tableData, s32 targetSample)
     s32 sample = 0;
     bool unresolved = true;
 
-    while (row.values[ChunkInfo::LENGTH] >= 0)
+    while (chunkInfo.samples >= 0)
     {
-        const s32 flag = row.values[ChunkInfo::FLAG];
-        if ((sample <= seekSample && seekSample < row.values[ChunkInfo::LENGTH] + sample) || flag == 1)
+        const s32 flag = chunkInfo.isNewFeed;
+        if ((sample <= seekSample && seekSample < chunkInfo.samples + sample) || flag == 1)
         {
             s32 playerSkip = mLatency;
             const s32 inChunk = targetSample - sample;
@@ -133,15 +128,15 @@ bool SeekTableParser::ParseChunkSection1(void *tableData, s32 targetSample)
             mDecoderSkip = targetSample - playerSkip - sample;
             mIsNewFeedChunk = flag == 1;
         }
-        sample += row.values[ChunkInfo::LENGTH];
-        if (targetSample < sample)
+        if (targetSample < sample + chunkInfo.samples)
         {
             unresolved = false;
             break;
         }
-        chunkOffset += row.values[ChunkInfo::CHUNK_OFFSET];
-        seekOffset += row.values[ChunkInfo::SEEK_OFFSET];
-        row.Read(&reader);
+        sample += chunkInfo.samples;
+        chunkOffset += chunkInfo.seekChunkSize;
+        seekOffset += chunkInfo.seekDataSize;
+        chunkInfo.Read(&tableReader);
     }
     return unresolved;
 }

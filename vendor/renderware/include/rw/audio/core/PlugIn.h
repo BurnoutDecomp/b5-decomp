@@ -107,8 +107,8 @@ public:
     virtual ~PlugIn() {}
 
     // ---- bodied in PlugIn.cpp (offsets above are authoritative) ----
-    static PlugIn *CreateInstance(PlugIn *self, Voice *voice, PlugInDescRunTime *pDesc,
-                                  struct PlugInConfig *apConfig, char flag);
+    static PlugIn *CreateInstance(void *memory, Voice *voice, PlugInDescRunTime *pDesc,
+                                  struct PlugInConfig *apConfig, int inputChannels);
     void Event(int event, void* parameters);
     void GetAttribute(int index, f32 *outValue) const;
     void GetAttribute(int index, f64 *outValue) const;

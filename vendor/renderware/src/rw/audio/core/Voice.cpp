@@ -8,6 +8,7 @@
 // sub-allocation restated through offsetof/sizeof/alignment.
 // =====================================================================================
 
+#include "rw/audio/core/ibase.h"
 #include "rw/audio/core/Voice.h"
 
 #include "rw/audio/core/private/pbase.h" // PRIORITY_PERMANENT, PI, CPU_CLOCK_MULTIPLIER
@@ -74,7 +75,8 @@ Voice *Voice::CreateInstance(int processingStage, int numPlugIns, PlugInConfig *
     Voice *pThis;
 
     // The Voice with its plug-in pointer array, the location descriptors, then each plug-in on 16 bytes.
-    u32 size = static_cast<u32>(AlignUp(sizeof(Voice) + (numPlugIns - 1) * sizeof(PlugIn *), 8)) +
+    u32 arraySize = (numPlugIns - 1) * sizeof(PlugIn *);
+    u32 size = static_cast<u32>(AlignUp(sizeof(Voice) + arraySize, 8)) +
                numPlugIns * sizeof(VoiceStageData);
     for (int i = 0; i < numPlugIns; ++i)
         size = static_cast<u32>(AlignUp(size, 16)) +
@@ -104,14 +106,12 @@ Voice *Voice::CreateInstance(int processingStage, int numPlugIns, PlugInConfig *
         pThis->mfAverageCpuTicks = 800.0f; // ARTIST 0x820FA090
         pThis->mafCpuTickHistory[0] = 800.0f;
         pThis->mafCpuTickHistory[1] = 800.0f;
+
+        int inputChannels = 0;
+        uintptr_t memory = reinterpret_cast<uintptr_t>(pThis) + sizeof(Voice) + arraySize;
+        LinearAlloc(pThis->mpStageData, memory, numPlugIns * sizeof(VoiceStageData), 8);
         pThis->mcSourceStageIndex = 0xFF;
 
-        uintptr_t memory = AlignUp(reinterpret_cast<uintptr_t>(pThis) + sizeof(Voice) +
-                                       (numPlugIns - 1) * sizeof(PlugIn *), 8);
-        pThis->mpStageData = reinterpret_cast<VoiceStageData *>(memory);
-        memory += numPlugIns * sizeof(VoiceStageData);
-
-        u8 inputChannels = 0;
         for (int i = 0; i < numPlugIns; ++i)
         {
             PlugInDescRunTime *pDesc = pPlugInConfigs[i].plugInHandle;
@@ -122,8 +122,8 @@ Voice *Voice::CreateInstance(int processingStage, int numPlugIns, PlugInConfig *
 
             pLocation->muSampleCount = static_cast<u16>(
                 reinterpret_cast<VoiceStageGetSizeFn>(pDesc->pGetSize)(&pPlugInConfigs[i]));
-            PlugIn *pMemory = reinterpret_cast<PlugIn *>(AlignUp(memory, 16));
-            memory = reinterpret_cast<uintptr_t>(pMemory) + pLocation->muSampleCount;
+            void *pMemory;
+            LinearAlloc(pMemory, memory, pLocation->muSampleCount, 16);
             pThis->mpPlugIns[i] = PlugIn::CreateInstance(pMemory, pThis, pDesc, &pPlugInConfigs[i], inputChannels);
             if (pThis->mpPlugIns[i])
             {
@@ -138,16 +138,13 @@ Voice *Voice::CreateInstance(int processingStage, int numPlugIns, PlugInConfig *
         }
 
         *pPlugInPtrs = pThis->mpPlugIns;
-        // ARTIST 0x82B6EE74 advances by 8, the console sizeof(Command).
-        Command *pCom = pSystem->GetCommandSlot(sizeof(Command));
-        pCom->handler = &Voice::CreateInstanceHandler;
-        pCom->pObject = pThis;
-        return pThis;
-
-        // The label is in the X360 audio PDB; ARTIST has it behind the epilogue (0x82B6EE8C).
-    abort:
-        ReleaseImmediate(pThis, 1);
+        pSystem->SetHandler(&Voice::CreateInstanceHandler, pThis);
     }
+    return pThis;
+
+    // The label is in the X360 audio PDB; ARTIST has it behind the epilogue (0x82B6EE8C).
+abort:
+    ReleaseImmediate(pThis, 1);
     return 0;
 }
 

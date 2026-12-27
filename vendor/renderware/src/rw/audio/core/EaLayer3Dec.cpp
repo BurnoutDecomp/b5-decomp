@@ -64,13 +64,13 @@ bool EaLayer3DecBase::CreateInstance(Decoder *pDecoder, char version)
 {
     EaLayer3DecBase *self = static_cast<EaLayer3DecBase *>(pDecoder);
 
-    unsigned int bytes = 0;
     self->mVersion = version;
     self->mRemainingSamples = 0;
     self->mpEncodedSample = 0;
     self->mTotalChannels = self->mucChannelCount;
     self->mNumEaLayer3CoreInstances = (self->mTotalChannels + 1) / 2;
     self->mppEaLayer3Core = reinterpret_cast<EALayer3Core **>(self + 1);
+    unsigned int bytes = 0;
 
     for (s32 i = 0; i < self->mNumEaLayer3CoreInstances; ++i)
         bytes = AlignCore(bytes) + sizeof(EALayer3Core);

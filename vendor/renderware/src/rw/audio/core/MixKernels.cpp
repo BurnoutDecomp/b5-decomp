@@ -701,6 +701,7 @@ void ReChannelGainWrite6x6(f32 *ppDst[], f32 *ppSrc[], f32 gain, u32 numSamples)
 // -------------------------------------------------------------------------------------
 // ReChannelGainWrite @0x82B6B268 -- the channel-remap dispatcher (see MixKernels.h).
 // -------------------------------------------------------------------------------------
+// The jumps to nonStandard are the original's: the X360 audio PDB lists that label in this function.
 void ReChannelGainWrite(f32 *ppDst[], f32 *ppSrc[], f32 gain,
                       u32 numDstChannels, u32 numSrcChannels, u32 numSamples)
 {
@@ -709,7 +710,6 @@ void ReChannelGainWrite(f32 *ppDst[], f32 *ppSrc[], f32 gain,
         if (numDstChannels == 1)
         {
             CopyWithGain(ppDst[0], ppSrc[0], gain, numSamples);
-            return;
         }
         else if (numDstChannels == 2)
         {
@@ -717,18 +717,17 @@ void ReChannelGainWrite(f32 *ppDst[], f32 *ppSrc[], f32 gain,
             const f32 scaled = gain * KF_CHANNEL_FOLD; // fmuls f1, f1, flt_82011C14
             CopyWithGain(ppDst[0], ppSrc[0], scaled, numSamples);
             CopyWithGain(ppDst[1], ppSrc[0], scaled, numSamples);
-            return;
         }
         else if (numDstChannels == 4)
         {
             ReChannelGainWrite1x4(ppDst, ppSrc, gain, numSamples);
-            return;
         }
         else if (numDstChannels == 6)
         {
             ReChannelGainWrite1x6(ppDst, ppSrc, gain, numSamples);
-            return;
         }
+        else
+            goto nonStandard;
     }
     else if (numSrcChannels == 2)
     {
@@ -737,72 +736,71 @@ void ReChannelGainWrite(f32 *ppDst[], f32 *ppSrc[], f32 gain,
             // Stereo -> mono: L + R summed into dst channel 0.
             CopyWithGain(ppDst[0], ppSrc[0], gain, numSamples);
             MixWithGain(ppDst[0], ppSrc[1], gain, numSamples);
-            return;
         }
         else if (numDstChannels == 2)
         {
             CopyWithGain(ppDst[0], ppSrc[0], gain, numSamples);
             CopyWithGain(ppDst[1], ppSrc[1], gain, numSamples);
-            return;
         }
         else if (numDstChannels == 4)
         {
             ReChannelGainWrite2x4(ppDst, ppSrc, gain, numSamples);
-            return;
         }
         else if (numDstChannels == 6)
         {
             ReChannelGainWrite2x6(ppDst, ppSrc, gain, numSamples);
-            return;
         }
+        else
+            goto nonStandard;
     }
     else if (numSrcChannels == 4)
     {
         if (numDstChannels == 1)
         {
             ReChannelGainWrite4x1(ppDst, ppSrc, gain, numSamples);
-            return;
         }
         else if (numDstChannels == 2)
         {
             ReChannelGainWrite4x2(ppDst, ppSrc, gain, numSamples);
-            return;
         }
         else if (numDstChannels == 4)
         {
             ReChannelGainWrite4x4(ppDst, ppSrc, gain, numSamples);
-            return;
         }
         else if (numDstChannels == 6)
         {
             ReChannelGainWrite4x6(ppDst, ppSrc, gain, numSamples);
-            return;
         }
+        else
+            goto nonStandard;
     }
     else if (numSrcChannels == 6)
     {
         if (numDstChannels == 1)
         {
             ReChannelGainWrite6x1(ppDst, ppSrc, gain, numSamples);
-            return;
         }
         else if (numDstChannels == 2)
         {
             ReChannelGainWrite6x2(ppDst, ppSrc, gain, numSamples);
-            return;
         }
         else if (numDstChannels == 4)
         {
             ReChannelGainWrite6x4(ppDst, ppSrc, gain, numSamples);
-            return;
         }
         else if (numDstChannels == 6)
         {
             ReChannelGainWrite6x6(ppDst, ppSrc, gain, numSamples);
-            return;
         }
+        else
+            goto nonStandard;
     }
+    else
+        goto nonStandard;
 
+    return;
+
+nonStandard:
     // Any other pair (ARTIST 0x82B6B48C): copy channel by channel and silence the rest.
     if (numSrcChannels < numDstChannels)
     {

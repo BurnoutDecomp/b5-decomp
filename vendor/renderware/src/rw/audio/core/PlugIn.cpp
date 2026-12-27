@@ -21,16 +21,17 @@ namespace core
 // Placement-constructs a PlugIn over `self`, wires its links, and runs the factory's
 // begin hook; on failure it virtually destroys/cleans up and returns null.
 // -------------------------------------------------------------------------------------
-PlugIn *PlugIn::CreateInstance(PlugIn *self, Voice *voice, PlugInDescRunTime *pDesc,
-                               PlugInConfig *apConfig, char flag)
+PlugIn *PlugIn::CreateInstance(void *memory, Voice *voice, PlugInDescRunTime *pDesc,
+                               PlugInConfig *apConfig, int inputChannels)
 {
+    PlugIn *self = static_cast<PlugIn *>(memory);
     self->mLatencyInSamples = 0.0f;          // stfs flt(0) -> 0x14
     self->mpVoice = voice;                     // stw a2 -> 0x08
     self->mDecaySamples = 0.0f;               // stfs flt(0) -> 0x18
     self->mpPlugInDescRunTime = pDesc;        // stw a3 -> 0x10
     self->mCpuTicks = 0;                      // stw 0 -> 0x1C
     self->mpSystemUseGetSystemAccessor = System::GetInstance(); // lwz off_83271928 ; stw -> 0x04
-    self->mInputChannels = flag;             // stb a5 -> 0x20
+    self->mInputChannels = static_cast<u8>(inputChannels);             // stb a5 -> 0x20
 
     self->mOutputChannels =
         apConfig->outputChannels; // lbz 8(a4) -> stb 0x21

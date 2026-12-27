@@ -58,7 +58,24 @@ struct IFilter
         f32 *pCrossFadeCoeff;
         f32 *pDelayZero;
         f32 *pOutput;
+
+        // Inline in the X360 audio PDB; DelayLine::ApplyFilter expands it twice (ARTIST 0x82B6E5EC..0x82B6E628).
+        void Advance(int samples)
+        {
+            pInput += samples;
+            pDelayFull += samples;
+            pDelayCross += samples;
+            pCrossFadeCoeff += samples;
+            pDelayZero += samples;
+            pOutput += samples;
+        }
     };
+
+    // Inline in the X360 audio PDB: the call through the apply slot.
+    void Apply(int samples, FilterOutputMode mode, int channel, LocationParams *locations)
+    {
+        mpApplyFunc(this, samples, mode, channel, locations);
+    }
 
     void (*mpApplyFunc)(IFilter *filter, s32 count, FilterOutputMode mode,
                         s32 channel, LocationParams *locations);
