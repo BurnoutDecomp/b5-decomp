@@ -126,66 +126,62 @@ const rw::math::vpu::Matrix44& iParticleRender::GetPackedFrustumLrtb() const
 //
 // Replay the frame's accumulated batch list to the device. Called by cLionFX::Dispatch.
 // ----------------------------------------------------------------------------
-void cParticleRender::Dispatch(renderengine::VertexBuffer* apVertexBuffer,
-                               const LionBatchArray& arBatchArray,
-                               float32_t afWhiteLevel,
-                               bool8_t abEnableZFade,
-                               float32_t afNearPlane,
-                               float32_t afFarPlane,
-                               float32_t afDepthFadeDistance,
-                               float32_t afDepthSamplerOffsetU,
-                               float32_t afDepthSamplerOffsetV,
-                               renderengine::TextureState* apDepthTextureState)
+void cParticleRender::Dispatch(renderengine::VertexBuffer* lpVertexBuffer,
+                               const LionBatchArray& lBatchArray,
+                               float32_t lfWhiteLevel,
+                               bool8_t lbEnableZFade,
+                               float32_t lfNearPlane,
+                               float32_t lfFarPlane,
+                               float32_t lfDepthFadeDistance,
+                               float32_t lfDepthSamplerOffsetU,
+                               float32_t lfDepthSamplerOffsetV,
+                               renderengine::TextureState* lpDepthTextureState)
 {
-    // Nothing to replay if the batch list is empty. GetLength() fires the "Array used before
-    // Construct/Clear was called" assert on the -1 sentinel, matching the console length read.
-    if (arBatchArray.GetLength() == 0)
+    // GetLength() fires the "Array used before Construct/Clear was called" assert on the -1 sentinel.
+    if (lBatchArray.GetLength() != 0)
     {
-        return;
-    }
+        shadow::Device::ResetShadowing();
+        D3DDevice_SetStreamSource(gpD3DDevice, 0, reinterpret_cast<D3DVertexBuffer*>(lpVertexBuffer), 0, 0, 1);
+        shadow::Device::SetState(const_cast<CgsGraphics::SamplerState*>(
+            CgsGraphics::ImRendererBase::mgStateLibrary.mpSamplerState_Linear_MipNearest_ClampUV), 0);
 
-    // Reset the shadow device and bind the empty stream / particle sampler state for the pass.
-    shadow::Device::ResetShadowing();
-    D3DDevice_SetStreamSource(gpD3DDevice, 0, reinterpret_cast<D3DVertexBuffer*>(apVertexBuffer), 0, 0, 1);
-    shadow::Device::SetState(const_cast<CgsGraphics::SamplerState*>(
-        CgsGraphics::ImRendererBase::mgStateLibrary.mpSamplerState_Linear_MipNearest_ClampUV), 0);
+        renderengine::DrawParameters lDrawParams;                                       // DWARF :390
+        lDrawParams.SetPrimitiveType(static_cast<renderengine::PrimitiveType>(KU_PARTICLE_PRIMITIVE_TYPE));
 
-    mpRenderer->BeginRendering(afWhiteLevel, abEnableZFade, afNearPlane, afFarPlane,
-                               afDepthFadeDistance, afDepthSamplerOffsetU, afDepthSamplerOffsetV,
-                               apDepthTextureState);
+        mpRenderer->BeginRendering(lfWhiteLevel, lbEnableZFade, lfNearPlane, lfFarPlane,
+                                   lfDepthFadeDistance, lfDepthSamplerOffsetU, lfDepthSamplerOffsetV,
+                                   lpDepthTextureState);
 
-    // Walk every batch, opening a render group each time the material changes and issuing one
-    // DrawVertices per batch. The length is re-read each iteration (its assert re-fires) to match
-    // the console loop.
-    const cParticleMaterial* lpCurrentMaterial = 0;
-    for (u32 luIndex = 0; luIndex < arBatchArray.GetLength(); ++luIndex)
-    {
-        const LionBatch& lrBatch = arBatchArray.GetItem(luIndex);
-        CGS_ASSERT_AT(lrBatch.GetVertexCount() > 0, "lBatch.GetVertexCount() > 0", CGS_ARTIST_PARTICLERENDER_FILE, 410);
+        const cParticleMaterial* lpMaterial = 0;                                        // :396
 
-        if (lrBatch.GetMaterial() != lpCurrentMaterial)
+        // The length is read again for every batch, with its assert.
+        for (u32 luCount = 0; luCount < lBatchArray.GetLength(); ++luCount)             // :407
         {
-            if (lpCurrentMaterial != 0)
+            const LionBatch& lBatch = lBatchArray[luCount];                             // :409
+            CGS_ASSERT_AT(lBatch.GetVertexCount() > 0, "lBatch.GetVertexCount() > 0", CGS_ARTIST_PARTICLERENDER_FILE, 410);
+
+            // One render group per run of batches with the same material.
+            if (lBatch.GetMaterial() != lpMaterial)
             {
-                mpRenderer->RenderGroupEnd();
+                if (lpMaterial != 0)
+                {
+                    mpRenderer->RenderGroupEnd();
+                }
+                lpMaterial = lBatch.GetMaterial();
+                mpRenderer->RenderGroupBegin(*lpMaterial);
             }
-            lpCurrentMaterial = lrBatch.GetMaterial();
-            mpRenderer->RenderGroupBegin(*lpCurrentMaterial);
+
+            D3DDevice_SetStreamSource(gpD3DDevice, 0, reinterpret_cast<D3DVertexBuffer*>(lpVertexBuffer), 0,
+                                      mpRenderer->GetVertexStride(*lpMaterial), 1);
+
+            lDrawParams.SetStartVertex(lBatch.GetStartVertex());
+            lDrawParams.SetVertexCount(lBatch.GetVertexCount());
+            shadow::Device::Draw(lDrawParams);
         }
 
-        const u32 luVertexStride = mpRenderer->GetVertexStride(*lpCurrentMaterial);
-        D3DDevice_SetStreamSource(gpD3DDevice, 0, reinterpret_cast<D3DVertexBuffer*>(apVertexBuffer), 0, luVertexStride, 1);
-
-        const u32 luStartVertex = lrBatch.GetStartVertex();
-        const u32 luVertexCount = lrBatch.GetVertexCount();
-        shadow::Device::FlushVertexProgramState();
-        D3DDevice_DrawVertices(gpD3DDevice, KU_PARTICLE_PRIMITIVE_TYPE, luStartVertex, luVertexCount);
-
-
+        mpRenderer->RenderGroupEnd();
+        mpRenderer->EndRendering();
     }
-
-    mpRenderer->RenderGroupEnd();
-    mpRenderer->EndRendering();
 }
 
 // ================================================================================================
