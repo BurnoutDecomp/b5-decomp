@@ -74,7 +74,8 @@ namespace Props
                              "Tried to access out-of-range import " << luImportIndex << " on PropGraphicsList resource",
                              KAC_ARTIST_PROPGRAPHICSLISTRESOURCETYPE_FILE, 180);
 
-        if (luImportIndex < lpList->muNumberOfPropModels)
+        // PS3 :183 and :192 both call the getter; a direct read moves the second argument of GetPartGraphics (ARTIST 0x82677828).
+        if (luImportIndex < lpList->GetNumberOfPropModels())
         {
             const PropGraphics* lpPropGraphics = &lpList->mpaPropGraphics[luImportIndex];
             *lppOutResource = lpPropGraphics->mpPropModel;
@@ -84,7 +85,7 @@ namespace Props
         else
         {
             const PropPartGraphics* lpPartGraphics = lpList->GetPartGraphics(
-                luImportIndex - lpList->muNumberOfPropModels);
+                luImportIndex - lpList->GetNumberOfPropModels());
             *lppOutResource = lpPartGraphics->mpPropModel;
             *lpuOutOffset = static_cast<uint32_t>(
                 reinterpret_cast<const u8*>(&lpPartGraphics->mpPropModel) - reinterpret_cast<const u8*>(lpList));

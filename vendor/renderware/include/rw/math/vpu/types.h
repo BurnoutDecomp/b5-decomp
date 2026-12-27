@@ -308,6 +308,9 @@ namespace vpu
         }
         VecFloatRefIndex GetElem(int row, int column) { return GetRow(row).GetComponent(column); }
         const VecFloatRefIndex GetElem(int row, int column) const { return GetRow(row).GetComponent(column); }
+        // DecFIGS matrix44_type_inline.h:338. ARTIST BrnWorld::GenerateShaderConstantsForQuadricIrradiance 0x827B09E8..0x827B0ADC
+        // stores eight elements per colour channel through the swizzle table at 0x8327F140.
+        void SetElem(int row, int col, VecFloat::InParam f) { GetRow(row).SetComponent(col, f); }
         // rwmath matrix44_type_inline.h:78 (DecFIGS the same line; always_inline in the SDK): the four
         // rows from the unit axis registers, as ARTIST loads them in Debug3DImmediateRender::
         // SetProjectionMode 0x8281B9F0..0x8281BA6C (lvx from 0x82181500/10/20/30).

@@ -317,9 +317,10 @@ void FlaptRenderer::RenderMask(const Mesh* lpMesh, const FlaptFile* lpFile,
     const CgsGraphics::Im2dTransform& lTransform = mTransformStack.Peek();
     lMinVert.mv2Pos.Set(lMinVert.mv2Pos.X() * lTransform.mRightUp.GetX() + lTransform.mOriginXYZ.GetX(),
                         lMinVert.mv2Pos.Y() * lTransform.mRightUp.GetW() + lTransform.mOriginXYZ.GetY());
+    laMaskVerts[0] = lMinVert;
+
     lMaxVert.mv2Pos.Set(lMaxVert.mv2Pos.X() * lTransform.mRightUp.GetX() + lTransform.mOriginXYZ.GetX(),
                         lMaxVert.mv2Pos.Y() * lTransform.mRightUp.GetW() + lTransform.mOriginXYZ.GetY());
-    laMaskVerts[0] = lMinVert;
     laMaskVerts[1] = lMaxVert;
 
     mpImRenderSet->mpIm2dRenderBuffer->PushMask(const_cast<renderengine::Texture*>(lpTexture), laMaskVerts);

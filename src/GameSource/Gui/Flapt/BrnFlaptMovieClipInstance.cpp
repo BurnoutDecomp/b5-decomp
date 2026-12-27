@@ -246,7 +246,8 @@ void MovieClipInstance::GetParent(MovieClipRef* lpOutRef)
     // DWARF :1206 luParentIndex, :1207 lpGrandParent, :1208 lpGrandParentClip.
     u32 luParentIndex;
     MovieClipInstance* lpGrandParent = mpParentInstance->mpParentInstance;
-    const MovieClip* lpGrandParentClip = lpGrandParent->mpMovieClip;
+    // Through the parent again, as the assert above spells it: ARTIST then reads mpParentInstance anew for the loop (0x8246C3C4).
+    const MovieClip* lpGrandParentClip = mpParentInstance->mpParentInstance->mpMovieClip;
     for (luParentIndex = 0; luParentIndex < lpGrandParentClip->muNumChildren; ++luParentIndex)
     {
         if (&lpGrandParent->mpaChildInstances[luParentIndex] == mpParentInstance)

@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 #include "types.hpp"
+#include "rw/core/base/endianswap.h"         // rw::EndianSwap / EndianSwapArray
 #include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
 #include <cstring>
 
@@ -32,45 +33,68 @@ FlaptFile* FlaptFile::mpFlaptFile = 0;
 // Relocation of the serialised image, from the PS3 line table (BrnFlaptFile.cpp :66..:1067) and ARTIST 0x82470B08..0x8247160C. Each
 // record relocates its own pointers. The EndianSwap calls and their loops emit no code in ARTIST beyond Mesh's alignment assert;
 // the PS3 build keeps the loops over the frames, the vertices and the placed children empty as well.
+// Which members are swapped: DWARF lists one rw::EndianSwap instance per type below (BrnGuiFlaptUnity), and the PS3 line gaps have
+// room for exactly one line per member (MovieClip::FixUp :528..:543, FlaptFile::FixDown :947..:965). The packed vertex colour has
+// no overload in that list.
 void HashedString::FixDown(const void* lpBaseData)
 {
     mpacDEBUGString = rw::RwPtrSubtractBasePtr(mpacDEBUGString, lpBaseData);
+    rw::EndianSwap(muHash);
+    rw::EndianSwap(mpacDEBUGString);
 }
 
 void HashedString::FixUp(const void* lpBaseData)
 {
+    rw::EndianSwap(muHash);
+    rw::EndianSwap(mpacDEBUGString);
+
     mpacDEBUGString = rw::RwPtrAddBasePtr(mpacDEBUGString, lpBaseData);
 }
 
 void Transform::EndianSwap()
 {
+    rw::EndianSwap(mRightUp);
+    rw::EndianSwap(mOriginXYZ);
 }
 
 void ColourTransform::EndianSwap()
 {
+    rw::EndianSwap(mScale);
+    rw::EndianSwap(mTranslate);
 }
 
 void TextField::FixDown(const void* lpBaseData)
 {
     mName.FixDown(lpBaseData);
+    rw::EndianSwap(muInitialStringId);
+    rw::EndianSwap(mTopLeft);
+    rw::EndianSwap(mBottomRight);
 }
 
 void TextField::FixUp(const void* lpBaseData)
 {
+    rw::EndianSwap(muInitialStringId);
+    rw::EndianSwap(mTopLeft);
+    rw::EndianSwap(mBottomRight);
     mName.FixUp(lpBaseData);
 }
 
 void Mesh::EndianSwap()
 {
     CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(this) & 0x1) == 0, "(((uint32_t)this) & (0x1)) == 0", CGS_ARTIST_BRNFLAPTFILE_FILE, 209);
+    rw::EndianSwap(muVertOffset);
 }
 
 void RenderLayerKeyFrame::EndianSwap()
 {
+    rw::EndianSwap(mxEnabledMovieClips);
+    rw::EndianSwap(mxEnabledMeshes);
+    rw::EndianSwap(mxEnabledTextFields);
 }
 
 void FScriptCommand::EndianSwap()
 {
+    rw::EndianSwap(muParam16);
 }
 
 void KeyFrameAnims::FixDown(const void* lpBaseData)
@@ -89,14 +113,26 @@ void KeyFrameAnims::FixDown(const void* lpBaseData)
     mpaColourTransforms = rw::RwPtrSubtractBasePtr(mpaColourTransforms, lpBaseData);
     for (u32 luIndex = 0; luIndex < KU_SIZE_PLACED_CHILDREN_BITFIELD; ++luIndex)
     {
+        rw::EndianSwap(maxPlacedChildren[luIndex]);
     }
+    rw::EndianSwap(mpauTransformObjects);
+    rw::EndianSwap(mpaTransforms);
+    rw::EndianSwap(mpauColourTransformObjects);
+    rw::EndianSwap(mpaColourTransforms);
 }
 
 void KeyFrameAnims::FixUp(const void* lpBaseData)
 {
     for (u32 luIndex = 0; luIndex < KU_SIZE_PLACED_CHILDREN_BITFIELD; ++luIndex)
     {
+        rw::EndianSwap(maxPlacedChildren[luIndex]);
     }
+
+    rw::EndianSwap(mpauTransformObjects);
+    rw::EndianSwap(mpaTransforms);
+    rw::EndianSwap(mpauColourTransformObjects);
+    rw::EndianSwap(mpaColourTransforms);
+
     mpauTransformObjects = rw::RwPtrAddBasePtr(mpauTransformObjects, lpBaseData);
     mpaTransforms = rw::RwPtrAddBasePtr(mpaTransforms, lpBaseData);
     mpauColourTransformObjects = rw::RwPtrAddBasePtr(mpauColourTransformObjects, lpBaseData);
@@ -118,6 +154,7 @@ void MovieClip::FixDown(const void* lpBaseData)
     {
         for (u32 luFrame = 0; luFrame < muNumFramesInTimeline; ++luFrame)
         {
+            rw::EndianSwap(mpauFrameToKeyFrameMap[luFrame]);
         }
         mpauFrameToKeyFrameMap = rw::RwPtrSubtractBasePtr(mpauFrameToKeyFrameMap, lpBaseData);
     }
@@ -142,6 +179,7 @@ void MovieClip::FixDown(const void* lpBaseData)
 
     for (u32 luChild = 0; luChild < muNumChildren; ++luChild)
     {
+        rw::EndianSwap(mpauChildMovieClips[luChild]);
         mpaChildNames[luChild].FixDown(lpBaseData);
     }
     for (u32 luMesh = 0; luMesh < muNumMeshes; ++luMesh)
@@ -156,6 +194,7 @@ void MovieClip::FixDown(const void* lpBaseData)
     for (u32 luLabelledFrame = 0; luLabelledFrame < muNumLabelledFrames; ++luLabelledFrame)
     {
         mpaFrameLabels[luLabelledFrame].FixDown(lpBaseData);
+        rw::EndianSwap(mpauLabelledFrameIds[luLabelledFrame]);
     }
 
     if (mpcComponentName != 0)
@@ -174,11 +213,45 @@ void MovieClip::FixDown(const void* lpBaseData)
     mpaTextFieldNames = rw::RwPtrSubtractBasePtr(mpaTextFieldNames, lpBaseData);
     mpaFrameLabels = rw::RwPtrSubtractBasePtr(mpaFrameLabels, lpBaseData);
     mpauLabelledFrameIds = rw::RwPtrSubtractBasePtr(mpauLabelledFrameIds, lpBaseData);
+
+    rw::EndianSwap(muNumFramesInTimeline);
+    rw::EndianSwap(muNumKeyFrames);
+    rw::EndianSwap(mpFile);
+    rw::EndianSwap(mpauFrameToKeyFrameMap);
+    rw::EndianSwap(mpaRenderLayers);
+    rw::EndianSwap(mpaKeyFrames);
+    rw::EndianSwap(mpaKeyFrameAnims);
+    rw::EndianSwap(mpaFScriptStream);
+    rw::EndianSwap(mpauChildMovieClips);
+    rw::EndianSwap(mpaChildNames);
+    rw::EndianSwap(mpaMeshes);
+    rw::EndianSwap(mpaTextFields);
+    rw::EndianSwap(mpaTextFieldNames);
+    rw::EndianSwap(mpaFrameLabels);
+    rw::EndianSwap(mpauLabelledFrameIds);
+    rw::EndianSwap(mpcComponentName);
 }
 
 // ---- MovieClip::FixUp @ 0x82470D70 --------------------------------------
 void MovieClip::FixUp(const void* lpBaseData)
 {
+    rw::EndianSwap(muNumFramesInTimeline);
+    rw::EndianSwap(muNumKeyFrames);
+    rw::EndianSwap(mpFile);
+    rw::EndianSwap(mpauFrameToKeyFrameMap);
+    rw::EndianSwap(mpaRenderLayers);
+    rw::EndianSwap(mpaKeyFrames);
+    rw::EndianSwap(mpaKeyFrameAnims);
+    rw::EndianSwap(mpaFScriptStream);
+    rw::EndianSwap(mpauChildMovieClips);
+    rw::EndianSwap(mpaChildNames);
+    rw::EndianSwap(mpaMeshes);
+    rw::EndianSwap(mpaTextFields);
+    rw::EndianSwap(mpaTextFieldNames);
+    rw::EndianSwap(mpaFrameLabels);
+    rw::EndianSwap(mpauLabelledFrameIds);
+    rw::EndianSwap(mpcComponentName);
+
     mpFile = rw::RwPtrAddBasePtr(mpFile, lpBaseData);
     mpaRenderLayers = rw::RwPtrAddBasePtr(mpaRenderLayers, lpBaseData);
     mpaKeyFrames = rw::RwPtrAddBasePtr(mpaKeyFrames, lpBaseData);
@@ -201,6 +274,7 @@ void MovieClip::FixUp(const void* lpBaseData)
         mpauFrameToKeyFrameMap = rw::RwPtrAddBasePtr(mpauFrameToKeyFrameMap, lpBaseData);
         for (u32 luFrame = 0; luFrame < muNumFramesInTimeline; ++luFrame)
         {
+            rw::EndianSwap(mpauFrameToKeyFrameMap[luFrame]);
         }
     }
 
@@ -224,6 +298,7 @@ void MovieClip::FixUp(const void* lpBaseData)
 
     for (u32 luChild = 0; luChild < muNumChildren; ++luChild)
     {
+        rw::EndianSwap(mpauChildMovieClips[luChild]);
         mpaChildNames[luChild].FixUp(lpBaseData);
     }
     for (u32 luMesh = 0; luMesh < muNumMeshes; ++luMesh)
@@ -238,6 +313,7 @@ void MovieClip::FixUp(const void* lpBaseData)
     for (u32 luLabelledFrame = 0; luLabelledFrame < muNumLabelledFrames; ++luLabelledFrame)
     {
         mpaFrameLabels[luLabelledFrame].FixUp(lpBaseData);
+        rw::EndianSwap(mpauLabelledFrameIds[luLabelledFrame]);
     }
 }
 
@@ -246,15 +322,22 @@ void FileDebugData::FixDown(const void* lpBaseData)
     for (u32 luString = 0; luString < muNumStrings; ++luString)
     {
         mpapStrings[luString] = rw::RwPtrSubtractBasePtr(mpapStrings[luString], lpBaseData);
+        rw::EndianSwap(mpapStrings[luString]);
     }
     mpapStrings = rw::RwPtrSubtractBasePtr(mpapStrings, lpBaseData);
+    rw::EndianSwap(muNumStrings);
+    rw::EndianSwap(mpapStrings);
 }
 
 void FileDebugData::FixUp(const void* lpBaseData)
 {
+    rw::EndianSwap(muNumStrings);
+    rw::EndianSwap(mpapStrings);
+
     mpapStrings = rw::RwPtrAddBasePtr(mpapStrings, lpBaseData);
     for (u32 luString = 0; luString < muNumStrings; ++luString)
     {
+        rw::EndianSwap(mpapStrings[luString]);
         mpapStrings[luString] = rw::RwPtrAddBasePtr(mpapStrings[luString], lpBaseData);
     }
 }
@@ -267,6 +350,7 @@ void TriggerParameters::FixDown(const void* lpBaseData)
         if (mapcParameters[luIndex] != 0)
         {
             mapcParameters[luIndex] = rw::RwPtrSubtractBasePtr(mapcParameters[luIndex], lpBaseData);
+            rw::EndianSwap(mapcParameters[luIndex]);
         }
     }
 }
@@ -278,6 +362,7 @@ void TriggerParameters::FixUp(const void* lpBaseData)
     {
         if (mapcParameters[luIndex] != 0)
         {
+            rw::EndianSwap(mapcParameters[luIndex]);
             mapcParameters[luIndex] = rw::RwPtrAddBasePtr(mapcParameters[luIndex], lpBaseData);
         }
     }
@@ -286,10 +371,18 @@ void TriggerParameters::FixUp(const void* lpBaseData)
 void FontStyle::FixDown(const void* lpBaseData)
 {
     mpacFontName = rw::RwPtrSubtractBasePtr(mpacFontName, lpBaseData);
+
+    rw::EndianSwap(mpacFontName);
+    rw::EndianSwap(muColour);
+    rw::EndianSwap(mfFontHeight);
 }
 
 void FontStyle::FixUp(const void* lpBaseData)
 {
+    rw::EndianSwap(mpacFontName);
+    rw::EndianSwap(muColour);
+    rw::EndianSwap(mfFontHeight);
+
     mpacFontName = rw::RwPtrAddBasePtr(mpacFontName, lpBaseData);
 }
 
@@ -307,6 +400,8 @@ void FlaptFile::FixDown(const void* lpBaseData)
     }
     for (u32 luVert = 0; luVert < muNumVerts; ++luVert)
     {
+        rw::EndianSwap(mpaVerts[luVert].mv2Pos);
+        rw::EndianSwap(mpaVerts[luVert].mv2Tex0UV);
     }
     for (u32 luFontStyle = 0; luFontStyle < muNumFontStyles; ++luFontStyle)
     {
@@ -323,10 +418,12 @@ void FlaptFile::FixDown(const void* lpBaseData)
     for (u32 luString = 0; luString < muNumStrings; ++luString)
     {
         mpapStrings[luString] = rw::RwPtrSubtractBasePtr(mpapStrings[luString], lpBaseData);
+        rw::EndianSwap(mpapStrings[luString]);
     }
     for (u32 luSpecialTextures = 0; luSpecialTextures < muNumSpecialTextures; ++luSpecialTextures)
     {
         mpapSpecialTextureNames[luSpecialTextures] = rw::RwPtrSubtractBasePtr(mpapSpecialTextureNames[luSpecialTextures], lpBaseData);
+        rw::EndianSwap(mpapSpecialTextureNames[luSpecialTextures]);
     }
     mDEBUGData.FixDown(lpBaseData);
 
@@ -342,6 +439,26 @@ void FlaptFile::FixDown(const void* lpBaseData)
     {
         mpapSpecialTextureNames = rw::RwPtrSubtractBasePtr(mpapSpecialTextureNames, lpBaseData);
     }
+
+    rw::EndianSwap(muSizeInBytes);
+    rw::EndianSwap(mfTimePerFrame);
+    rw::EndianSwap(muNumMovieClips);
+    rw::EndianSwap(mpaMovieClips);
+    rw::EndianSwap(muNumTextures);
+    rw::EndianSwap(mpapTextures);
+    rw::EndianSwap(muNumVerts);
+    rw::EndianSwap(mpaVerts);
+    rw::EndianSwap(muNumFontStyles);
+    rw::EndianSwap(mpaFontStyles);
+    rw::EndianSwap(muNumComponents);
+    rw::EndianSwap(mpaComponentNames);
+    rw::EndianSwap(mpaComponentPaths);
+    rw::EndianSwap(muNumTriggerParameters);
+    rw::EndianSwap(mpaTriggerParameters);
+    rw::EndianSwap(muNumStrings);
+    rw::EndianSwap(mpapStrings);
+    rw::EndianSwap(muNumSpecialTextures);
+    rw::EndianSwap(mpapSpecialTextureNames);
 }
 
 // ---- FlaptFile::FixUp @ 0x824712F0 --------------------------------------
@@ -353,6 +470,26 @@ void FlaptFile::FixUp(const void* lpBaseData)
         CGS_ARTIST_BRNFLAPTFILE_FILE, 979);
 
     mpFlaptFile = this;
+
+    rw::EndianSwap(muSizeInBytes);
+    rw::EndianSwap(mfTimePerFrame);
+    rw::EndianSwap(muNumMovieClips);
+    rw::EndianSwap(mpaMovieClips);
+    rw::EndianSwap(muNumTextures);
+    rw::EndianSwap(mpapTextures);
+    rw::EndianSwap(muNumVerts);
+    rw::EndianSwap(mpaVerts);
+    rw::EndianSwap(muNumFontStyles);
+    rw::EndianSwap(mpaFontStyles);
+    rw::EndianSwap(muNumComponents);
+    rw::EndianSwap(mpaComponentNames);
+    rw::EndianSwap(mpaComponentPaths);
+    rw::EndianSwap(muNumTriggerParameters);
+    rw::EndianSwap(mpaTriggerParameters);
+    rw::EndianSwap(muNumStrings);
+    rw::EndianSwap(mpapStrings);
+    rw::EndianSwap(muNumSpecialTextures);
+    rw::EndianSwap(mpapSpecialTextureNames);
 
     mpaMovieClips = rw::RwPtrAddBasePtr(mpaMovieClips, lpBaseData);
     mpapTextures = rw::RwPtrAddBasePtr(mpapTextures, lpBaseData);
@@ -373,6 +510,8 @@ void FlaptFile::FixUp(const void* lpBaseData)
     }
     for (u32 luVert = 0; luVert < muNumVerts; ++luVert)
     {
+        rw::EndianSwap(mpaVerts[luVert].mv2Pos);
+        rw::EndianSwap(mpaVerts[luVert].mv2Tex0UV);
     }
     for (u32 luFontStyle = 0; luFontStyle < muNumFontStyles; ++luFontStyle)
     {
@@ -388,11 +527,13 @@ void FlaptFile::FixUp(const void* lpBaseData)
     }
     for (u32 luString = 0; luString < muNumStrings; ++luString)
     {
+        rw::EndianSwap(mpapStrings[luString]);
         mpapStrings[luString] = rw::RwPtrAddBasePtr(mpapStrings[luString], lpBaseData);
     }
     mDEBUGData.FixUp(lpBaseData);
     for (u32 luSpecialTextures = 0; luSpecialTextures < muNumSpecialTextures; ++luSpecialTextures)
     {
+        rw::EndianSwap(mpapSpecialTextureNames[luSpecialTextures]);
         mpapSpecialTextureNames[luSpecialTextures] = rw::RwPtrAddBasePtr(mpapSpecialTextureNames[luSpecialTextures], lpBaseData);
     }
 }

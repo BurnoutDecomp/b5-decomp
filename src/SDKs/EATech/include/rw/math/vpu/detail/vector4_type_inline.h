@@ -390,3 +390,10 @@ inline const VecFloatRefIndex Vector4::operator [](int i) const
 }
 }
 }
+
+namespace rw
+{
+// DecFIGS vector4_type_inline.h:409. The serialised data has the console's own byte order, so this swap is empty like the scalar
+// ones of rw/core/base/endianswap.h (FlaptFile::FixUp 0x824712F0 calls it through Transform::EndianSwap and holds no code for it).
+inline void EndianSwap(math::vpu::Vector4&) {}
+}

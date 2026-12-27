@@ -76,7 +76,8 @@ namespace BrnReplays
         u8 lauPacked[12];
         BaseSerialiser::Read(lauPacked, 12);
 
-        const rw::math::fpu::QuatPos& lQuatPos = QuantisedQuatPos::UnPack(lauPacked);
+        rw::math::fpu::QuatPos lQuatPos;
+        lQuatPos = QuantisedQuatPos::UnPack(lauPacked);
         *static_cast<Matrix44Affine*>(lpTransform) = rw::math::vpu::Matrix44AffineFromQuatPos(
             rw::math::vpu::QuatPos(lQuatPos.quat.x, lQuatPos.quat.y, lQuatPos.quat.z, lQuatPos.quat.w, lQuatPos.pos.X(), lQuatPos.pos.Y(), lQuatPos.pos.Z()));
     }

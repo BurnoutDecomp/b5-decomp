@@ -621,3 +621,11 @@ inline bool IsZero<float>(const Vector3Template<float>& v, float tolerance)
     return IsZero(v.X(), tolerance) && IsZero(v.Y(), tolerance) && IsZero(v.Z(), tolerance);
 }
 } } }
+
+namespace rw
+{
+// DecFIGS fpu/vector2.h:143. Empty like the scalar swaps of rw/core/base/endianswap.h: the serialised data has the console's own
+// byte order (BrnFlapt::TextField::FixUp and FixDown, inlined at 0x82470D70 and 0x82470B08, hold no code for it).
+template <typename T>
+inline void EndianSwap(math::fpu::Vector2Template<T>&) {}
+}

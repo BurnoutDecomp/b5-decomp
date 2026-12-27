@@ -306,3 +306,10 @@ inline const VecFloatRefIndex Vector3::operator [](int i) const
 }
 }
 }
+
+namespace rw
+{
+// DecFIGS vector3_type_inline.h:372 (rw::EndianSwap(Vector3 &)). Empty like the scalar swaps of rw/core/base/endianswap.h: the
+// serialised data has the console's own byte order (StartingGrid::FixUp, inlined at 0x8267FC08, holds no code for it).
+inline void EndianSwap(math::vpu::Vector3&) {}
+}

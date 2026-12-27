@@ -3958,14 +3958,13 @@ WorldModule::GenerateShadowMapDispatchLists(
 //                                            var_1C0: store the running vector, overwrite
 //                                            lane luChannel with `stfsx f12, r8, r28`
 //                                            @0x827B09D8, reload -- rw's Vector4::SetElem)
-//     lIrradiance_x_y_z_xx   row luChannel+1  (var_B0 + luChannel*16, @0x827B09BC)
+//     lIrradiance_x_y_z_xx   row luChannel    (var_B0 + luChannel*16, @0x827B09BC)
 //     lIrradiance_xy_yz_zx_yy row luChannel   (var_70 + luChannel*16, @0x827B0A70)
 // and the tail (@0x827B0AE4..0x827B0B48) assembles the two outputs:
-//     A = lIrradiance_x_y_z_xx with row 0 replaced by lIrradiance_1
+//     A = lIrradiance_1, then rows 0..2 of lIrradiance_x_y_z_xx
 //     B = lIrradiance_xy_yz_zx_yy with row 3 = (0,0,0,1)  (unk_82181530, the identity's
 //         fourth row -- DATA_DUMP pins it at 00000000 00000000 00000000 3F800000)
-// The unused working rows are never read. The final stores use the three live
-// rows and the explicit constant/identity rows, in original output-store order.
+// The three sums stand behind the six products (PS3 line table: cpp:2357 and 2358 after cpp:2343..2349).
 // =============================================================================
 namespace BrnWorld
 {
@@ -3980,46 +3979,59 @@ GenerateShaderConstantsForQuadricIrradiance( const rw::math::vpu::Matrix44& lIrr
     lIrradiance_1.SetZero();
     Matrix44 lIrradiance_x_y_z_xx;
     Matrix44 lIrradiance_xy_yz_zx_yy;
-    Vector4* const lapLinearRows[3] = { &lIrradiance_x_y_z_xx.yAxis,
-        &lIrradiance_x_y_z_xx.zAxis, &lIrradiance_x_y_z_xx.wAxis };
-    Vector4* const lapCrossRows[3] = { &lIrradiance_xy_yz_zx_yy.xAxis,
-        &lIrradiance_xy_yz_zx_yy.yAxis, &lIrradiance_xy_yz_zx_yy.zAxis };
-    const Matrix44* const laIrradianceMatrices[3] =
-        { &lIrradianceMatrixR, &lIrradianceMatrixG, &lIrradianceMatrixB };
-    for (u32 luChannel = 0; luChannel < 3; ++luChannel)
+
+    const rw::math::vpu::Matrix44* laIrradianceMatrices[3] = { &lIrradianceMatrixR, &lIrradianceMatrixG, &lIrradianceMatrixB };
+
+    for ( int luChannel = 0; luChannel < 3; ++luChannel )
     {
-        const Matrix44& m = *laIrradianceMatrices[luChannel];
-        const f32 Czz = m.zAxis.GetZ().GetFloat();
-        const f32 Cxx = m.xAxis.GetX().GetFloat() - Czz;
-        const f32 Cyy = m.yAxis.GetY().GetFloat() - Czz;
-        const f32 C1 = m.wAxis.GetW().GetFloat() + Czz;
-        // These six products are VMX on ARTIST, before their scalar extraction.
-        const Vector4 lTwo(2.0f, 2.0f, 2.0f, 2.0f);
-        const Vector4 lCx(__vmulfp(__vspltw(m.xAxis.GetVector(), 3), lTwo.GetVector()));
-        const Vector4 lCy(__vmulfp(__vspltw(m.yAxis.GetVector(), 3), lTwo.GetVector()));
-        const Vector4 lCz(__vmulfp(__vspltw(m.zAxis.GetVector(), 3), lTwo.GetVector()));
-        const Vector4 lCxy(__vmulfp(__vspltw(m.xAxis.GetVector(), 1), lTwo.GetVector()));
-        const Vector4 lCyz(__vmulfp(__vspltw(m.yAxis.GetVector(), 2), lTwo.GetVector()));
-        const Vector4 lCzx(__vmulfp(__vspltw(m.zAxis.GetVector(), 0), lTwo.GetVector()));
-        const f32 Cx = lCx.GetX().GetFloat();
-        const f32 Cy = lCy.GetX().GetFloat();
-        const f32 Cz = lCz.GetX().GetFloat();
-        const f32 Cxy = lCxy.GetX().GetFloat();
-        const f32 Cyz = lCyz.GetX().GetFloat();
-        const f32 Czx = lCzx.GetX().GetFloat();
-        lIrradiance_1.SetComponent(luChannel, C1);
-        *lapLinearRows[luChannel] = Vector4(Cx, Cy, Cz, Cxx);
-        *lapCrossRows[luChannel] = Vector4(Cxy, Cyz, Czx, Cyy);
+        const rw::math::vpu::Matrix44& lIrradianceMatrix = *laIrradianceMatrices[luChannel];
+
+        float Cxx = lIrradianceMatrix.GetElem( 0, 0 );
+        float Cyy = lIrradianceMatrix.GetElem( 1, 1 );
+        float Czz = lIrradianceMatrix.GetElem( 2, 2 );
+        float C1  = lIrradianceMatrix.GetElem( 3, 3 );
+
+        float Cx = 2.0f * lIrradianceMatrix.GetElem( 0, 3 );
+        float Cy = 2.0f * lIrradianceMatrix.GetElem( 1, 3 );
+        float Cz = 2.0f * lIrradianceMatrix.GetElem( 2, 3 );
+
+        float Cxy = 2.0f * lIrradianceMatrix.GetElem( 0, 1 );
+        float Cyz = 2.0f * lIrradianceMatrix.GetElem( 1, 2 );
+        float Czx = 2.0f * lIrradianceMatrix.GetElem( 2, 0 );
+
+        Cxx -= Czz;
+        Cyy -= Czz;
+        C1  += Czz;
+
+        lIrradiance_1.SetComponent( luChannel, C1 );
+
+        lIrradiance_x_y_z_xx.SetElem( luChannel, 0, Cx );
+        lIrradiance_x_y_z_xx.SetElem( luChannel, 1, Cy );
+        lIrradiance_x_y_z_xx.SetElem( luChannel, 2, Cz );
+        lIrradiance_x_y_z_xx.SetElem( luChannel, 3, Cxx );
+
+        lIrradiance_xy_yz_zx_yy.SetElem( luChannel, 0, Cxy );
+        lIrradiance_xy_yz_zx_yy.SetElem( luChannel, 1, Cyz );
+        lIrradiance_xy_yz_zx_yy.SetElem( luChannel, 2, Czx );
+        lIrradiance_xy_yz_zx_yy.SetElem( luChannel, 3, Cyy );
     }
-    // Preserve the original row-store order, including B.w before B.xyz.
-    lOutQuadricMatrix0.xAxis = lIrradiance_1;
-    lOutQuadricMatrix0.yAxis = lIrradiance_x_y_z_xx.yAxis;
-    lOutQuadricMatrix0.zAxis = lIrradiance_x_y_z_xx.zAxis;
-    lOutQuadricMatrix0.wAxis = lIrradiance_x_y_z_xx.wAxis;
-    lOutQuadricMatrix1.wAxis = Vector4(0.0f, 0.0f, 0.0f, 1.0f);
-    lOutQuadricMatrix1.xAxis = lIrradiance_xy_yz_zx_yy.xAxis;
-    lOutQuadricMatrix1.yAxis = lIrradiance_xy_yz_zx_yy.yAxis;
-    lOutQuadricMatrix1.zAxis = lIrradiance_xy_yz_zx_yy.zAxis;
+
+    Matrix44 lIrradianceQuadricForShaderA;
+    Matrix44 lIrradianceQuadricForShaderB;
+
+    lIrradianceQuadricForShaderA.SetIdentity();
+    lIrradianceQuadricForShaderA.SetRow( 0, lIrradiance_1 );
+    lIrradianceQuadricForShaderA.SetRow( 1, lIrradiance_x_y_z_xx.GetRow( 0 ) );
+    lIrradianceQuadricForShaderA.SetRow( 2, lIrradiance_x_y_z_xx.GetRow( 1 ) );
+    lIrradianceQuadricForShaderA.SetRow( 3, lIrradiance_x_y_z_xx.GetRow( 2 ) );
+
+    lIrradianceQuadricForShaderB.SetIdentity();
+    lIrradianceQuadricForShaderB.SetRow( 0, lIrradiance_xy_yz_zx_yy.GetRow( 0 ) );
+    lIrradianceQuadricForShaderB.SetRow( 1, lIrradiance_xy_yz_zx_yy.GetRow( 1 ) );
+    lIrradianceQuadricForShaderB.SetRow( 2, lIrradiance_xy_yz_zx_yy.GetRow( 2 ) );
+
+    lOutQuadricMatrix0 = lIrradianceQuadricForShaderA;
+    lOutQuadricMatrix1 = lIrradianceQuadricForShaderB;
 }
 }   // namespace BrnWorld
 

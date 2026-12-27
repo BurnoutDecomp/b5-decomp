@@ -1,4 +1,5 @@
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiPopupResource.h"
+#include "rw/core/base/endianswap.h"   // rw::EndianSwap (FixDown)
 
 // CgsGui::GuiPopupResource -- the load-time relocation pair for the Popups.pup table.
 //
@@ -29,23 +30,37 @@ namespace CgsGui
         return this;
     }
 
-    // DWARF CgsGuiPopupResource.cpp:98 (locals liTempEnum :102 and liIter :103). The PS3 body (0xB75EF8) is the test of
-    // lbEndianSwap (:100) and a loop over miMessageParamsUsed (:113) with nothing left in it: the swap of each message-param
-    // enum is absent on the big-endian targets (neither the PS3 nor the ARTIST body swaps a byte). The temp read and the
-    // store back are the swap's scaffold (the temp is DWARF's liTempEnum); ARTIST's loop (0x82851F44..0x82851F58) keeps the
-    // pointer step and reloads the bound each pass, which a bare read does not leave (the loop is deleted, 21.1) and this
-    // pair leaves half of (59.2: ours hoists the bound). ARTIST keeps no out-of-line copy: GuiPopupResource::FixDown inlines it.
+    // DWARF CgsGuiPopupResource.cpp:98 (locals liTempEnum :102 and liIter :103, both outside the loop of :113). The PS3 body
+    // (0xB75EF8) is the test of lbEndianSwap (:100) and an empty loop over miMessageParamsUsed (:113): rw::EndianSwap is empty on
+    // the big-endian targets. ARTIST (0x82851F34..0x82851F58, inlined in GuiPopupResource::FixDown) reloads the count each pass, so
+    // enum members outside the loop go through liTempEnum too; which ones is read from the record: every member wider than a byte
+    // is swapped here, those before the parameters in lines :104..:112. Any one of the four enums alone gives the same code.
     void GuiPopup::FixDown(bool lbEndianSwap)
     {
         if (lbEndianSwap)
         {
             s32 liTempEnum;
             s32 liIter;
+            rw::EndianSwap(mNameId);
+            liTempEnum = meStyle;
+            rw::EndianSwap(liTempEnum);
+            meStyle = static_cast<PopupStyle>(liTempEnum);
+            liTempEnum = meIcon;
+            rw::EndianSwap(liTempEnum);
+            meIcon = static_cast<PopupIcons>(liTempEnum);
             for (liIter = 0; liIter < miMessageParamsUsed; ++liIter)
             {
                 liTempEnum = maeMessageParams[liIter];
+                rw::EndianSwap(liTempEnum);
                 maeMessageParams[liIter] = static_cast<PopupParamTypes>(liTempEnum);
             }
+            rw::EndianSwap(miMessageParamsUsed);
+            liTempEnum = meButton1Param;
+            rw::EndianSwap(liTempEnum);
+            meButton1Param = static_cast<PopupParamTypes>(liTempEnum);
+            liTempEnum = meButton2Param;
+            rw::EndianSwap(liTempEnum);
+            meButton2Param = static_cast<PopupParamTypes>(liTempEnum);
         }
     }
 
