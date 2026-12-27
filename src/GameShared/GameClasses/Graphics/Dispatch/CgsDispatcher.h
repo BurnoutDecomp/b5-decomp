@@ -152,7 +152,10 @@ public:
         CGS_ASSERT_AT(luIndex < muCount,
             "luIndex < muTotalKeyCount",
                 "..\\..\\..\\GameShared\\GameClasses\\Graphics\\Dispatch\\CgsDispatcher.h", 622);
-        return m_pBinBase + (static_cast<u32>(mpaSortedKeyArray[luIndex].mu64Whole & SortKey::KU_MASK_OFFSET));
+        // CgsDispatcher.h:624 / :626.
+        SortKey luKey = mpaSortedKeyArray[luIndex];
+        u64 luOffset = luKey.mu64Whole & SortKey::KU_MASK_OFFSET;
+        return m_pBinBase + static_cast<u32>(luOffset);
     }
 
     SortKeyBlock* GetFirstKeyBlock() const { return mpBlockListHead; }

@@ -178,10 +178,11 @@ namespace CgsGraphics {
             "miOccludeeIndex < KI_MAX_NUM_QUERIES", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_H_FILE, 291 /* ARTIST 0x827E8FCC */);
 
 
-        const s16 li16QueryId = static_cast<s16>(maQueryIds[miOccludeeIndex]);
-        if (li16QueryId != -1)
+        // CgsOcclusionCullManager.h:294.
+        s32 liQueryIndex = static_cast<s16>(maQueryIds[miOccludeeIndex]);
+        if (liQueryIndex != -1)
         {
-            ::D3DDevice_BeginConditionalRendering(gpD3DDevice, static_cast<u32>(li16QueryId));
+            ::D3DDevice_BeginConditionalRendering(gpD3DDevice, static_cast<u32>(liQueryIndex));
         }
     }
 

@@ -193,20 +193,20 @@ namespace BrnGame
                     CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mTransform), "rw::math::IsValid(lpState->mTransform)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 112);
                     CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mLinearVelocity), "rw::math::IsValid(lpState->mLinearVelocity)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 113);
                     CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mAngularVelocity), "rw::math::IsValid(lpState->mAngularVelocity)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 114);
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfSpeedMPH)), "rw::math::IsValid(lpState->mfSpeedMPH)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 115);
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfMaxBoostSpeedMPH)), "rw::math::IsValid(lpState->mfMaxBoostSpeedMPH)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 116);
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfAbsDriftScale)), "rw::math::IsValid(lpState->mfAbsDriftScale)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 117);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mfSpeedMPH), "rw::math::IsValid(lpState->mfSpeedMPH)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 115);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mfMaxBoostSpeedMPH), "rw::math::IsValid(lpState->mfMaxBoostSpeedMPH)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 116);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mfAbsDriftScale), "rw::math::IsValid(lpState->mfAbsDriftScale)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 117);
                     CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mAboveGroundTestResult.mIntersectionNormal), "rw::math::IsValid(lpState->mAboveGroundTestResult.mIntersectionNormal)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 118);
                     CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mAboveGroundTestResult.mIntersectionPosition), "rw::math::IsValid(lpState->mAboveGroundTestResult.mIntersectionPosition)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 119);
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mAboveGroundTestResult.mfVerticalDistance)), "rw::math::IsValid(lpState->mAboveGroundTestResult.mfVerticalDistance)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 120);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mAboveGroundTestResult.mfVerticalDistance), "rw::math::IsValid(lpState->mAboveGroundTestResult.mfVerticalDistance)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 120);
 
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfGas)), "rw::math::IsValid(lpState->mfGas)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 122);
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfBrake)), "rw::math::IsValid(lpState->mfBrake)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 123);
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfSteering)), "rw::math::IsValid(lpState->mfSteering)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 124);
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfTimeInAir)), "rw::math::IsValid(lpState->mfTimeInAir)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 125);
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfTimeDrifting)), "rw::math::IsValid(lpState->mfTimeDrifting)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 126);
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfDownShiftRPM)), "rw::math::IsValid(lpState->mfDownShiftRPM)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 127);
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(VecFloat(lpState->mfUpShiftRPM)), "rw::math::IsValid(lpState->mfUpShiftRPM)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 128);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mfGas), "rw::math::IsValid(lpState->mfGas)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 122);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mfBrake), "rw::math::IsValid(lpState->mfBrake)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 123);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mfSteering), "rw::math::IsValid(lpState->mfSteering)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 124);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mfTimeInAir), "rw::math::IsValid(lpState->mfTimeInAir)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 125);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mfTimeDrifting), "rw::math::IsValid(lpState->mfTimeDrifting)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 126);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mfDownShiftRPM), "rw::math::IsValid(lpState->mfDownShiftRPM)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 127);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpState->mfUpShiftRPM), "rw::math::IsValid(lpState->mfUpShiftRPM)", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 128);
 
                     lVehicleInfo.mfHardestImpact = 0.0f;
                     lVehicleInfo.mHardestNormalStressNormal = rw::math::vpu::GetVector3_YAxis();

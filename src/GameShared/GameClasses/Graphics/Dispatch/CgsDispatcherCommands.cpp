@@ -746,17 +746,29 @@ bool DrawRenderableMesh::AddToBin(const RenderableMesh* lpMesh, DispatchBin* lpB
 }
 
 // CgsDispatcherCommands.cpp:2123. ARTIST expands the one call, 0x827F2A2C..0x827F2A8C in DispatchAllMeshes, and keeps no copy.
-__forceinline void DrawRenderableMesh::Prefetch(const DispatchCommand* lpCommand1, const DispatchCommand* lpCommand2)
+__forceinline void DrawRenderableMesh::Prefetch(DispatchCommand* lpCommand1, DispatchCommand* lpCommand2)
 {
     CGS_ASSERT_AT(lpCommand1->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESH,
         "lpCommand1->GetCommandID() == DRAWRENDERABLEMESH", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2125);
     CGS_ASSERT_AT(lpCommand2->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESH,
         "lpCommand2->GetCommandID() == DRAWRENDERABLEMESH", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2126);
 
-    __dcbt(0, lpCommand2);
-    const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCommand1->GetCustomSection()[1]);
-    __dcbt(0, lpMesh);
-    __dcbt(128, lpMesh);
+    DrawRenderableMesh* lpCmd1 = static_cast<DrawRenderableMesh*>(lpCommand1);
+    DrawRenderableMesh* lpCmd2 = static_cast<DrawRenderableMesh*>(lpCommand2);
+    // CgsDispatcherCommands.cpp:2130 / :2133 / :2134 each hold their own luAddress.
+    {
+        uintptr_t luAddress = reinterpret_cast<uintptr_t>(lpCmd2);
+        __dcbt(0, reinterpret_cast<const void*>(luAddress));
+    }
+    const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCmd1->GetCustomSection()[1]);
+    {
+        uintptr_t luAddress = reinterpret_cast<uintptr_t>(lpMesh);
+        __dcbt(0, reinterpret_cast<const void*>(luAddress));
+    }
+    {
+        uintptr_t luAddress = reinterpret_cast<uintptr_t>(lpMesh);
+        __dcbt(128, reinterpret_cast<const void*>(luAddress));
+    }
 }
 
 // =============================================================================
@@ -848,6 +860,7 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* pInterprete
         DrawRenderableMesh* lpCmd = static_cast<DrawRenderableMesh*>(lpCommand);
         const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCmd->GetCustomSection()[1]);
         const MaterialAssembly* lpMaterialAssembly = lpMesh->mpMaterialAssembly;
+        Vector4* lpCmdV = reinterpret_cast<Vector4*>(lpCmd); // CgsDispatcherCommands.cpp:2189, not read in ARTIST
 
         u32 lu32TechniqueAndInstanceCount = lpCmd->GetCustomSection()[0];
         u32 luTechniqueIndexRequested = lu32TechniqueAndInstanceCount & 0xFF;

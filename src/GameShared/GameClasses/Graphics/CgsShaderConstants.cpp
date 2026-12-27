@@ -176,54 +176,70 @@ __forceinline void ApplySingleConstantIfNecessary(u32 luShaderConstantIndex,
         if (lpShaderConstantsToApply == lConstantShaderState->mpLatestCopyInPushBuffer)
             return;
 
-        if (lbIsPixelShader && ShaderConstantShadowing::gbShadowingPixelConstantByValueIntoPushBuffer
-            && lConstantShaderState->mpLatestCopyInPushBuffer != 0)
+        if (lbIsPixelShader)
         {
-            u64 lComparisonResult = 0;
-            switch (luConstantCount)
+            if (ShaderConstantShadowing::gbShadowingPixelConstantByValueIntoPushBuffer
+                && lConstantShaderState->mpLatestCopyInPushBuffer != 0)
             {
-            default:
+                u64 lComparisonResult = 0;
+                switch (luConstantCount)
                 {
-                    const u32 KU_COMPARISON_BY_VALUE_THRESHOLD = 8;
-                    if (luConstantCount <= KU_COMPARISON_BY_VALUE_THRESHOLD)
-                        lComparisonResult = FastQWmemcmp(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer,
-                                                         luConstantCount * sizeof(Vector4));
+                default:
+                    {
+                        const u32 KU_COMPARISON_BY_VALUE_THRESHOLD = 8;
+                        if (luConstantCount <= KU_COMPARISON_BY_VALUE_THRESHOLD)
+                            lComparisonResult = FastQWmemcmp(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer,
+                                                             luConstantCount * sizeof(Vector4));
+                    }
+                    break;
+                case 4:
+                    lComparisonResult = FastQWmemcmp_Matrix(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
+                    break;
+                case 3:
+                    lComparisonResult = FastQWmemcmp_Matrix3x3(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
+                    break;
+                case 1:
+                    lComparisonResult = FastQWmemcmp_Vector(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
+                    break;
                 }
-                break;
-            case 4:
-                lComparisonResult = FastQWmemcmp_Matrix(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
-                break;
-            case 3:
-                lComparisonResult = FastQWmemcmp_Matrix3x3(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
-                break;
-            case 1:
-                lComparisonResult = FastQWmemcmp_Vector(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
-                break;
-            }
 
-            if (lComparisonResult == 0)
-            {
-                lConstantShaderState->mpLatestCopyInPushBuffer = lpShaderConstantsToApply;
-                return;
+                if (lComparisonResult == 0)
+                {
+                    lConstantShaderState->mpLatestCopyInPushBuffer = lpShaderConstantsToApply;
+                    return;
+                }
             }
         }
     }
 
     lConstantShaderState->mpLatestCopyInPushBuffer = lpShaderConstantsToApply;
 
-    Vector4* lpConstantDataDst;
+    // The pixel arm has its block and its destination of its own (DWARF: lpConstantDataDst :554, listed for the pixel
+    // instances only); the vertex arm follows from CgsShaderConstants.cpp:564 on.
     if (lbIsPixelShader)
+    {
+        Vector4* lpConstantDataDst;
         D3DDevice_BeginPixelShaderConstantF1(gpD3DDevice, luConstantIndex,
             reinterpret_cast<D3DVECTOR4**>(&lpConstantDataDst), luConstantCount);
+        do
+        {
+            *lpConstantDataDst++ = *lpShaderConstantsToApply++;
+        }
+        while (--luConstantCount != 0);
+        D3DDevice_EndShaderConstantF1(gpD3DDevice);
+    }
     else
+    {
+        Vector4* lpConstantDataDst;
         D3DDevice_BeginVertexShaderConstantF1(gpD3DDevice, luConstantIndex,
             reinterpret_cast<D3DVECTOR4**>(&lpConstantDataDst), luConstantCount);
-    do
-    {
-        *lpConstantDataDst++ = *lpShaderConstantsToApply++;
+        do
+        {
+            *lpConstantDataDst++ = *lpShaderConstantsToApply++;
+        }
+        while (--luConstantCount != 0);
+        D3DDevice_EndShaderConstantF1(gpD3DDevice);
     }
-    while (--luConstantCount != 0);
-    D3DDevice_EndShaderConstantF1(gpD3DDevice);
 }
 
 // CgsShaderConstants.cpp:716. Two constants per pass, then the odd one. ARTIST 0x827F2718 and 0x827F5AC8 expand every
