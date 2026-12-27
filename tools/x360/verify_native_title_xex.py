@@ -69,38 +69,55 @@ def verify_thread_startup(image, base, map_lines, data_sec, text_sec):
     return slots
 
 
-def verify_game_prepare_read(image, base, map_lines, text_sec):
-    """Check the overload actually selected by the linked PowerPC call."""
-    # ARTIST GamePrepare 0x823F01AC calls 0x823B9798 under LockForRead.
-    # The non-const 0x8231D560 has the same demangled name but checks the write bit.
-    caller = '?GamePrepare@BrnGameModule@BrnGame@@AAA_NXZ'
-    accessor = '?GetResourceRequestInterface@OutputBuffer@GameStateModuleIO@BrnGameState@@'
-    reader = accessor + 'QBAPBV?$RequestInterface@$0MAA@@GameDataIO@BrnResource@@XZ'
-    functions = set()
-    targets = {}
+def map_functions(map_lines):
+    functions = []
     for line in map_lines:
         fields = line.split()
         if len(fields) >= 4 and fields[3] == 'f' and ':' in fields[0]:
-            address = int(fields[2], 16)
-            functions.add(address)
-            if fields[1] == caller or fields[1].startswith(accessor):
-                targets[fields[1]] = address
-    require(caller in targets and reader in targets, 'missing GamePrepare or const resource request accessor')
-    start = targets.pop(caller)
+            functions.append((fields[1], int(fields[2], 16)))
+    return functions
+
+
+def verify_buffer_read(image, base, functions, text_sec, caller, accessor, count=1):
+    """Resolve the actual bl targets. The const and mutable getters demangle to the same name."""
+    starts = {a for name, a in functions if name.startswith(caller)}
+    targets = {a for name, a in functions if name.startswith(accessor)}
+    readers = {a for name, a in functions if name.startswith(accessor + 'QBAPBV')}
+    require(len(starts) == len(readers) == 1, f'missing or ambiguous {caller} or const {accessor}')
+    start = starts.pop()
+    reader = readers.pop()
     limit = base + text_sec[1] + text_sec[2]
-    end = min((a for a in functions if a > start), default=limit)
-    require(base + text_sec[1] <= start < end <= limit, 'invalid GamePrepare extent')
+    end = min((a for _, a in functions if a > start), default=limit)
+    require(base + text_sec[1] <= start < end <= limit, f'invalid {caller} extent')
     calls = []
     for pc in range(start, end, 4):
         instruction = u32(image, pc - base)
         if instruction & 0xFC000003 == 0x48000001:  # bl, signed 26-bit relative displacement
             target = pc + ((instruction & 0x03FFFFFC) ^ 0x02000000) - 0x02000000
-            if target in targets.values():
+            if target in targets:
                 calls.append((pc, target))
     actual = ', '.join(f'{pc:#x} -> {target:#x}' for pc, target in calls) or 'no call'
-    require(len(calls) == 1 and calls[0][1] == targets[reader],
-            f'GamePrepare must call the const resource request accessor at {targets[reader]:#x}, got {actual}')
-    return {'call': hex(calls[0][0]), 'reader': hex(calls[0][1])}
+    require(len(calls) == count and all(target == reader for _, target in calls),
+            f'{caller} expected {count} const {accessor} calls to {reader:#x}, got {actual}')
+    return [{'call': hex(pc), 'reader': hex(target)} for pc, target in calls]
+
+
+def verify_locked_buffers(image, base, functions, text_sec):
+    args = image, base, functions, text_sec
+    return {
+        # ARTIST 0x823F01AC -> 0x823B9798 (the writer at 0x8231D560 asserts at line 269).
+        'game_prepare_resource_read': verify_buffer_read(
+            *args, '?GamePrepare@BrnGameModule@BrnGame@@',
+            '?GetResourceRequestInterface@OutputBuffer@GameStateModuleIO@BrnGameState@@')[0],
+        # ARTIST 0x828C7720 and 0x828C77D8 -> 0x828AF270 for the first and next events.
+        'frustum_query_reads': verify_buffer_read(
+            *args, '?ProcessFrustumTestJobRequests@SceneManagerModule@CgsSceneManager@@',
+            '?GetCoarseQueryQueue@InputBuffer_Query@SceneManagerIO@CgsSceneManager@@', 2),
+        # ARTIST 0x828D5F4C -> 0x828B0890 when printing the culler's contact count.
+        'contact_count_read': verify_buffer_read(
+            *args, '?UpdateContactGeneration@SceneManagerModule@CgsSceneManager@@',
+            '?GetContactQueue@OutputBuffer@OverlapCullingIO@CgsSceneManager@@')[0],
+    }
 
 
 def export_table(pe, pe_data, xex, sec, base, expected, image, text_sec):
@@ -219,7 +236,7 @@ def main():
     require(differences[2] == 0, 'mapped bytes differ outside import ranges')
     writable = next((s for s in sections if s[0] == '.data'), None)
     startup = verify_thread_startup(image, base, map_lines, writable, text_sec)
-    game_prepare = verify_game_prepare_read(image, base, map_lines, text_sec)
+    buffer_reads = verify_locked_buffers(image, base, map_functions(map_lines), text_sec)
     imp = headers[0x103ff]
     import_size, strings_size, libraries = u32(xex, imp), u32(xex, imp + 4), u32(xex, imp + 8)
     require(imp + import_size <= len(xex) and strings_size <= import_size - 12 and libraries > 0, 'bad import metadata')
@@ -247,7 +264,7 @@ def main():
               'different_bytes': {'.idata$5': differences[0], '.xidata': differences[1], 'outside_import_ranges': differences[2]},
               'exports_verified': exports[2] if exports else 0,
               'thread_startup_slots': startup,
-              'game_prepare_resource_read': game_prepare,
+              **buffer_reads,
               'sections_outside_image': excluded,
               'scope': 'Static mapped image with validated import metadata; no loader execution'}
     with args.output.open('x', encoding='utf-8') as out:

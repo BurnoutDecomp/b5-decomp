@@ -2,7 +2,7 @@
 import struct
 import unittest
 
-from verify_native_title_xex import verify_game_prepare_read, verify_thread_startup
+from verify_native_title_xex import map_functions, verify_buffer_read, verify_thread_startup
 
 
 class ThreadStartupTests(unittest.TestCase):
@@ -51,7 +51,7 @@ class ThreadStartupTests(unittest.TestCase):
                 self.check_order(table)
 
 
-class GamePrepareTests(unittest.TestCase):
+class BufferReadTests(unittest.TestCase):
     def test_require_the_read_overload(self):
         # Both accessors demangle to the same qualified name. The linked call
         # must go to the const one, regardless of which object supplied it.
@@ -66,14 +66,34 @@ class GamePrepareTests(unittest.TestCase):
         image = bytearray(0x200)
 
         def verify():
-            return verify_game_prepare_read(image, 0x82000000, lines, ('.text', 0x100, 0x100))
+            return verify_buffer_read(image, 0x82000000, map_functions(lines), ('.text', 0x100, 0x100),
+                                      '?GamePrepare@BrnGameModule@BrnGame@@', prefix)
 
         for word in (0x4BFFFF81, 0x60000000):  # write overload or no call
             struct.pack_into('>I', image, 0x180, word)
             with self.assertRaisesRegex(ValueError, 'GamePrepare'):
                 verify()
         struct.pack_into('>I', image, 0x180, 0x4BFFFFC1)
-        self.assertEqual(verify(), {'call': '0x82000180', 'reader': '0x82000140'})
+        self.assertEqual(verify(), [{'call': '0x82000180', 'reader': '0x82000140'}])
+
+    def test_frustum_first_and_next_events_both_require_a_read_lock(self):
+        accessor = '?GetCoarseQueryQueue@InputBuffer_Query@SceneManagerIO@CgsSceneManager@@'
+        caller = '?ProcessFrustumTestJobRequests@SceneManagerModule@CgsSceneManager@@'
+        functions = [(caller, 0x82000100), ('after', 0x82000110),
+                     (accessor + 'QAAPAV', 0x82000140), (accessor + 'QBAPBV', 0x82000180)]
+        image = bytearray(0x200)
+
+        def verify():
+            return verify_buffer_read(image, 0x82000000, functions, ('.text', 0x100, 0x100),
+                                      caller, accessor, 2)
+
+        for first, second in [(0x48000041, 0x48000079), (0x48000081, 0x48000039), (0x48000081, 0x60000000)]:
+            struct.pack_into('>III', image, 0x100, first, 0x60000000, second)
+            with self.assertRaisesRegex(ValueError, 'GetCoarseQueryQueue'):
+                verify()
+        struct.pack_into('>III', image, 0x100, 0x48000081, 0x60000000, 0x48000079)
+        self.assertEqual(verify(), [{'call': '0x82000100', 'reader': '0x82000180'},
+                                    {'call': '0x82000108', 'reader': '0x82000180'}])
 
 
 if __name__ == '__main__':
