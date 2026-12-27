@@ -43,6 +43,9 @@ namespace renderengine
         u32 muPhysicalSize;
         CgsGraphics::Ptr32<u8> mpPhysicalPart;
 
+        // DWARF programbuffer.h:128. ARTIST's assert text at 0x827F2718 and 0x827F5AC8 names it: "lpProgramBuffer->GetType()".
+        s32 GetType() const { return miShaderType; }
+
         ProgramVariableDescriptor* GetVariableDescriptors()
         {
             return reinterpret_cast<ProgramVariableDescriptor*>(reinterpret_cast<u8*>(this + 1) + muMicrocodeSize);

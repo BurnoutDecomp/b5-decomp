@@ -145,7 +145,7 @@ __forceinline void ApplySingleConstantIfNecessary(u32 luShaderConstantIndex,
     CGS_ASSERT_AT(luShaderConstantIndex < CgsGraphics::mShaderConstantTable.mu8NumUsedConstants,
         "luShaderConstantIndex < ShaderConstantTable::sShaderConstantTable.mu8NumUsedConstants",
         CGS_ARTIST_CGSSHADERCONSTANTS_FILE, 392);
-    CGS_ASSERT_AT(lbIsPixelShader == (reinterpret_cast<const renderengine::ProgramBufferData*>(lpProgramBuffer)->miShaderType == 1),
+    CGS_ASSERT_AT(lbIsPixelShader == (reinterpret_cast<const renderengine::ProgramBufferData*>(lpProgramBuffer)->GetType() == 1),
         "lbIsPixelShader == (lpProgramBuffer->GetType() == RwGCore::ProgramBuffer::TYPE_PIXEL)",
         CGS_ARTIST_CGSSHADERCONSTANTS_FILE, 393);
     CGS_ASSERT_AT(lpShaderConstantsToApply,

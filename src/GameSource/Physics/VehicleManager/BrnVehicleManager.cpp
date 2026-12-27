@@ -5068,7 +5068,8 @@ namespace Vehicle
                 VecFloat lfOne;
                 lBoxExtent = (maRaceCarVehicles[liCar].GetHalfExtent() + vpu::Abs(maRaceCarVehicles[liCar].mpAttribs->mBaseAttribs.mCOMOffset)) * 2.0f;
                 lfOne = 1.0f;
-                lfMass = (1.0f / 12.0f) * maRaceCarVehicles[liCar].GetMass();
+                lfMass = 1.0f / 12.0f;   // ARTIST 0x82645B24: the scale is the first factor, as `*=` puts it
+                lfMass *= maRaceCarVehicles[liCar].GetMass();
                 lInertialTensor.X() = lfOne / (lfMass * (lBoxExtent.Y() * lBoxExtent.Y() + lBoxExtent.Z() * lBoxExtent.Z()));
                 lInertialTensor.Y() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Z() * lBoxExtent.Z()));
                 lInertialTensor.Z() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Y() * lBoxExtent.Y()));
