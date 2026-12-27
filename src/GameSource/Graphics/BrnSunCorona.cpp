@@ -212,8 +212,8 @@ void BrnSunCorona::ComputeSunPositionOnScreen(const Matrix44& lViewProjectionMat
     lfX = lProjectedPosition.GetX() / lProjectedPosition.GetW();
     lfY = lProjectedPosition.GetY() / lProjectedPosition.GetW();
     lfZNonProjected = lProjectedPosition.GetZ();
-    mfXPos = lfX * 0.5f + 0.5f;
-    mfYPos = lfY * -0.5f + 0.5f;
+    mfXPos = (lfX * 0.5f) + 0.5f;
+    mfYPos = (lfY * -0.5f) + 0.5f;
     mbVisible = lfZNonProjected > 0.0f;
 }
 
@@ -310,7 +310,7 @@ void BrnSunCorona::RenderOccludedFlare(CgsRenderTarget* lpOcclusionRt,
             renderengine::Device::DirectDraw::BatchIterator lDirectDrawBatchIterator;
             renderengine::Device::BeginDirectDraw(lDirectDrawParams, lDirectDrawBatchIterator);
             f32 lfXSize = mfSunSize;                              // DWARF :428..:436
-            f32 lfYSize = lfXSize * 1.7777778f;
+            f32 lfYSize = mfSunSize * 1.7777778f;   // 16 / 9, ARTIST 0x82009A78
             f32 lfYPos = 1.0f - mfYPos;
             f32 lfXStart = (mfXPos - lfXSize) * 2.0f - 1.0f;
             f32 lfYStart = (lfYPos + lfYSize) * 2.0f - 1.0f;

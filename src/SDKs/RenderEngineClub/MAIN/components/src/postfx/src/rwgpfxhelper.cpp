@@ -591,12 +591,12 @@ namespace postfx
         f32 totalWeight = 0.0f;
         for (s32 y = 0; y < 4; ++y)
         {
-            f32 offsetY = static_cast<f32>(y - 2) + 0.5f;
+            f32 offsetY = static_cast<f32>(y - 2);
             for (s32 x = 0; x < 4; ++x)
             {
                 f32 offsetX = static_cast<f32>(x - 2) + 0.5f;
-                blurWeights[idx++] = offsetX / static_cast<f32>(width);
-                blurWeights[idx++] = offsetY * (1.0f / static_cast<f32>(height));
+                blurWeights[idx++] = offsetX * (1.0f / static_cast<f32>(width));
+                blurWeights[idx++] = (offsetY + 0.5f) * (1.0f / static_cast<f32>(height));
                 f32 weight = 1.0f / 16.0f;
                 blurWeights[idx] = weight;
                 idx += 2;
@@ -608,7 +608,7 @@ namespace postfx
         for (s32 i = 0; i < 16; ++i)
         {
             idx += 2;
-            blurWeights[idx] = blurWeights[idx] / totalWeight;
+            blurWeights[idx] /= totalWeight;
             idx += 2;
         }
     }

@@ -185,15 +185,16 @@ renderengine::Texture* RenderTarget::GetTexture(u32 index)
 // ARTIST 82409B60.
 RenderTarget* RenderTarget::Initialize(const Parameters& parameters)
 {
-    rw::ResourceDescriptor descriptor;
-    descriptor.m_baseResourceDescriptors[0] = ::rw::BaseResourceDescriptor(sizeof(RenderTarget), 16);
-    // DWARF rwgpfxrendertarget.cpp:598..:613 calls Parameters::GetAllocator (the accessor tested directly: ARTIST's
-    // compare is the signed `cmpwi r10, 0` at 0x82409B94, which a stored local does not give).
-    rw::IResourceAllocator* allocator = parameters.GetAllocator()
-        ? parameters.GetAllocator() : rw::ResourceAllocatorRegistry::GetDefaultAllocator();
-    const rw::Resource resource = allocator->Allocate(descriptor, 0);
-    void* memory = resource.m_baseResources[0];
-    return memory ? new (memory) RenderTarget(parameters) : 0;
+    // DWARF rwgpfxrendertarget.cpp:600 / :602 / :613. The allocator is chosen as in the constructor below, the accessor
+    // tested directly (ARTIST 0x82409B94 `cmpwi r10, 0`).
+    rw::ResourceDescriptor resDesc(sizeof(RenderTarget), 16);
+    rw::IResourceAllocator* allocator;
+    if (parameters.GetAllocator() == 0)
+        allocator = rw::ResourceAllocatorRegistry::GetDefaultAllocator();
+    else
+        allocator = parameters.GetAllocator();
+    RenderTarget* renderTarget = new (allocator->Allocate(resDesc, 0).GetMemoryResource()) RenderTarget(parameters);
+    return renderTarget;
 }
 
 // ARTIST 824088B0; four colour records followed by the depth record.

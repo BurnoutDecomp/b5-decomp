@@ -539,12 +539,13 @@ namespace CgsGraphics
                     Basic2dColouredVertex::Vector2 lStartTimesScale = lUVScale * lpFontChar->mStart;
                     Basic2dColouredVertex::Vector2 lScaleTimesSize = lUVScale * lpFontChar->mDimensionsUV;
                     Basic2dColouredVertex::Vector2 lTopLeft = lStartTimesScale + lCursor;
-                    Basic2dColouredVertex::Vector2 lBottomRight = lTopLeft + lScaleTimesSize;
+                    Basic2dColouredVertex::Vector2 lBottomRight = lTopLeft;
+                    lBottomRight += lScaleTimesSize;
 
                     lpVerts[0].mv2Pos.Set(lTopLeft.x, lBottomRight.y);
                     lpVerts[1].mv2Pos.Set(lTopLeft.x, lBottomRight.y);
-                    lpVerts[2].mv2Pos.Set(lBottomRight.x, lBottomRight.y);
-                    lpVerts[3].mv2Pos.Set(lTopLeft.x, lTopLeft.y);
+                    lpVerts[2].mv2Pos = lBottomRight;
+                    lpVerts[3].mv2Pos = lTopLeft;
                     lpVerts[4].mv2Pos.Set(lBottomRight.x, lTopLeft.y);
                     lpVerts[5].mv2Pos.Set(lBottomRight.x, lTopLeft.y);
 
@@ -877,8 +878,8 @@ namespace CgsGraphics
 
                     lpVerts[0].mv2Pos.Set(lTopLeft.x, lBottomRight.y);
                     lpVerts[1].mv2Pos.Set(lTopLeft.x, lBottomRight.y);
-                    lpVerts[2].mv2Pos.Set(lBottomRight.x, lBottomRight.y);
-                    lpVerts[3].mv2Pos.Set(lTopLeft.x, lTopLeft.y);
+                    lpVerts[2].mv2Pos = lBottomRight;
+                    lpVerts[3].mv2Pos = lTopLeft;
                     lpVerts[4].mv2Pos.Set(lBottomRight.x, lTopLeft.y);
                     lpVerts[5].mv2Pos.Set(lBottomRight.x, lTopLeft.y);
 

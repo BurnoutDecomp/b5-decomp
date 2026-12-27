@@ -81,8 +81,7 @@ namespace postfx
     // temporary of PfxHelper::PfxHelper and copies it out (the only caller; no out-of-line copy exists).
     rw::ResourceDescriptor RenderTargetDebugger::GetResourceDescriptor()
     {
-        rw::ResourceDescriptor lDescriptor(sizeof(RenderTargetDebugger), 16);
-        return lDescriptor;
+        return rw::ResourceDescriptor(sizeof(RenderTargetDebugger), 16);
     }
 
     // DWARF rwgpfxrendertargetdebugger.cpp:43 (local renderTargetDebugger :45). ARTIST 0x8240887C..0x82408888
