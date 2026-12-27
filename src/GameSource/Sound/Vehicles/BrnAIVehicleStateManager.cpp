@@ -393,11 +393,10 @@ void AIVehicleStateManager::UpdateParams( f32 lfTimeStep )
                     else
                     {
                         VecFloat lfDistanceBetweenPlayer =                                  // :458
-                            rw::math::vpu::MagnitudeSquared(
-                                GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
-                                    CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
-                                    CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 )->GetCurPosition()
-                                - lpAIRaceCarData->mTransform.Pos() );
+                            GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+                                CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
+                                CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 )->GetDistanceSqrdFromPoint(
+                                    lpAIRaceCarData->mTransform.Pos() );
                         if ( lfDistanceBetweenPlayer > KF_CULLING_DISTANCE_FOR_AI )         // :463
                             lpVehicleState->Detach();                                       // :465
                     }

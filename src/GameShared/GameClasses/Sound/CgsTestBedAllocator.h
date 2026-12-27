@@ -117,7 +117,7 @@ namespace TestBed
         // CgsTestBedAllocator.h:206 / :212 / :217 - the optional "tag this alloc" debug string.
         void SetDebugAllocStringBehavior(bool lbRemoveAfterUse);
         static void SetDebugAllocString(const char* lpcString) { gpcDebugAllocString = lpcString; }
-        void ClearDebugAllocString();
+        void ClearDebugAllocString() { gpcDebugAllocString = 0; }
 
         // CgsTestBedAllocator.h:229 / :236 -- header-inline flag setters (the X360
         // RootSoundModule::Prepare RWAC stage INLINES them as direct stb stores into
@@ -295,17 +295,28 @@ namespace CgsSound { namespace TestBed {
         while (lbDoContinue)
         {
             Header* lpCurrentLargest = 0;
-            for (Header* lpHeader = mpFirstHeader; lpHeader; lpHeader = lpHeader->mpNext)
+            Header* lpHeader         = mpFirstHeader;
+            while (lpHeader)
             {
                 if ((lpPreviousLargest == 0 || lpPreviousLargest > lpHeader)
                     && (lpCurrentLargest == 0 || lpHeader > lpCurrentLargest))
                 {
                     lpCurrentLargest = lpHeader;
                 }
+                lpHeader = lpHeader->mpNext;
             }
 
             if (!lpCurrentLargest)
             {
+                // The total stands inside the walk (PS3 line 356, before the free gap's 365..370).
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "Total of "
+                                               << muBytesAllocated
+                                               << " bytes of user memory allocated in "
+                                               << luCount
+                                               << " allocations.\n";
+                }
                 break;
             }
             else
@@ -314,29 +325,22 @@ namespace CgsSound { namespace TestBed {
                 // The console adds a fixed 160-byte allowance past the user size (the same constant
                 // on both 32-bit builds, whatever their Header size).
                 uintptr_t lEndOfBlock = reinterpret_cast<uintptr_t>(lpCurrentLargest) + lpCurrentLargest->muSize + 160;
-                if (lpPreviousLargest && lEndOfBlock < reinterpret_cast<uintptr_t>(lpPreviousLargest)
-                    && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                if (lpPreviousLargest && lEndOfBlock < reinterpret_cast<uintptr_t>(lpPreviousLargest))
                 {
-                    *CgsDev::Log::gpDebugPrint << "  "
-                                               << reinterpret_cast<void*>(lEndOfBlock)
-                                               << ": "
-                                               << (reinterpret_cast<uintptr_t>(lpPreviousLargest) - lEndOfBlock)
-                                               << " "
-                                               << " \"[Free Space] ----\" "
-                                               << "\n";
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    {
+                        *CgsDev::Log::gpDebugPrint << "  "
+                                                   << reinterpret_cast<void*>(lEndOfBlock)
+                                                   << ": "
+                                                   << (reinterpret_cast<uintptr_t>(lpPreviousLargest) - lEndOfBlock)
+                                                   << " "
+                                                   << " \"[Free Space] ----\" "
+                                                   << "\n";
+                    }
                 }
-                lpCurrentLargest->Dump(mHistory);
                 lpPreviousLargest = lpCurrentLargest;
+                lpCurrentLargest->Dump(mHistory);
             }
-        }
-
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-        {
-            *CgsDev::Log::gpDebugPrint << "Total of "
-                                       << muBytesAllocated
-                                       << " bytes of user memory allocated in "
-                                       << luCount
-                                       << " allocations.\n";
         }
     }
 }}
@@ -532,7 +536,7 @@ namespace TestBed
             lMemResDesc += rw::BaseResourceDescriptor(luSizeIncludingBunf, SKU_MINIMUM_ALIGNMENT);
 
             lRes = mpAllocator->Allocate(lResDesc, lpcName);
-            void* lpvAddress = lRes.m_baseResources[0];
+            void* lpvAddress = lRes.GetMemoryResource();
             if (!lpvAddress)
             {
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
@@ -545,17 +549,18 @@ namespace TestBed
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 {
                     *CgsDev::Log::gpDebugPrint << "Failed allocating "
-                                               << lrDescriptor.m_baseResourceDescriptors[0].m_size
+                                               << lrDescriptor.GetSize()
                                                << " bytes  of alignment "
-                                               << lrDescriptor.m_baseResourceDescriptors[0].m_alignment
+                                               << lrDescriptor.GetAlignment()
                                                << " for alloc Name:"
                                                << lpcName
                                                << "\n";
                 }
 
-                // The unconditional streamed assert at CgsTestBedAllocator.h:469 (ARTIST 0x826AE778): BeginAssert, the
-                // StrStream over the shared message buffer, FireAssert at the header's file and line.
-                CGS_FAIL_STREAM_AT(mpcName
+                // The streamed assert at CgsTestBedAllocator.h:469 (ARTIST 0x826AE778) always fails, but under its folded
+                // condition: ARTIST calls the StrStream constructor here (0x826AE74C) where the two asserts above expand it.
+                CGS_ASSERT_STREAM_AT(false,
+                                   mpcName
                                        << " Allocator ran out of memory. QA!!! Copy the whole allocation dump list!!!!",
                                    CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 469);
             }
@@ -580,7 +585,7 @@ namespace TestBed
             Header& lHeader = Header::GetHeaderFromAddress(lpvClientAddress);
             lHeader.mpNext    = mpFirstHeader;
             lHeader.mResource = lRes;
-            lHeader.muSize    = lrDescriptor.m_baseResourceDescriptors[0].m_size;
+            lHeader.muSize    = lrDescriptor.GetSize();
             lHeader.mStartGuard.Construct();
             lHeader.GetEndGuard().Construct();
             CGS_ASSERT_AT(lHeader.muSize, "lHeader.muSize", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 495);
@@ -597,7 +602,7 @@ namespace TestBed
                 lHeader.mpcName            = gpcDebugAllocString;
                 *lHeader.GetEndGuardName() = gpcDebugAllocString;
                 if (gbRemoveDebugStringAfterUse)
-                    gpcDebugAllocString = 0;
+                    ClearDebugAllocString();
             }
             else
             {
@@ -606,7 +611,7 @@ namespace TestBed
             }
 
             mpFirstHeader                = &lHeader;
-            lRes.m_baseResources[0]      = lpvClientAddress;
+            lRes.GetMemoryResource()      = lpvClientAddress;
             CGS_ASSERT_AT(rw::IsMemAligned(lpvClientAddress, lMemResDesc.GetAlignment()),
                        "rw::IsMemAligned(lpvClientAddress, lMemResDesc.GetAlignment())", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 527);
 
@@ -632,7 +637,7 @@ namespace TestBed
         else
         {
             lRes = mpAllocator->Allocate(lResDesc, 0);
-            CGS_ASSERT_AT(lRes.m_baseResources[0] == 0, "0 == lRes.GetMemoryResource()", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 546);
+            CGS_ASSERT_AT(lRes.GetMemoryResource() == 0, "0 == lRes.GetMemoryResource()", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 546);
         }
 
         mbAllocEntered = false;

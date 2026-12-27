@@ -15,6 +15,13 @@ namespace Logic
 // ARTIST strings: the Construct/Destruct asserts name this file (0x820B3288).
 #define CGS_ARTIST_LOGIC_CONTENT_CPP "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsContent.cpp"
 
+// DWARF CgsContent.cpp:54.
+Content::Content()
+    : mContentHandle()
+    , mpModule(0)
+{
+}
+
 // DWARF CgsContent.cpp:72 (this file, so the sound unity sees it). ARTIST's vector deleting
 // destructor 0x826DC378 installs the vtable and drops the held reference: mContentHandle's
 // destructor; ~ObjectPool<StateManager::RegisteredContent,4,int> 0x826EAC90 expands it per element.

@@ -63,7 +63,7 @@ namespace Logic
         typedef Playback::Handle<CgsSound::Playback::Content> ContentHandle;
 
         // CgsContent.cpp:54. Null-initialise the handle + owning module.
-        Content() : mContentHandle(), mpModule(0) {}
+        Content();
 
         // CgsContent.cpp:72. Virtual destructor -- drops the held reference (ARTIST vector
         // deleting destructor 0x826DC378).

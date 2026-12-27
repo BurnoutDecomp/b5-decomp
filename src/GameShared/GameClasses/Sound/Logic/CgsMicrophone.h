@@ -100,6 +100,11 @@ public:
             mVelocity = (mMicrophoneMatrix.GetCurrent().Pos() - mMicrophoneMatrix.GetPrevious().Pos()) / lfFrameTime;
         }
 
+        // DWARF CgsMicrophone.h:83 / :87; bodies in CgsMicrophone.cpp (PS3 0x82D3FC, 0x8326B0). ARTIST expands the first in
+        // AIVehicleStateManager::UpdateParams (0x826CA76C).
+        rw::math::vpu::VecFloat GetDistanceSqrdFromPoint(rw::math::vpu::Vector3 lInputVector);
+        rw::math::vpu::VecFloat GetDistanceSqrdFromPoint(rw::math::vpu::Vector2 lInputVector);
+
         // @ 0x826AB8A8. Validate the incoming microphone matrix is finite, then PUSH
         // it into the two-frame buffer (previous <- old current, current <- source;
         // the asm copies the old current rows into the previous half FIRST -- i.e.

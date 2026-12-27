@@ -147,8 +147,6 @@ public:
     class RegisteredContent
     {
     public:
-        RegisteredContent() : mName(), mContent() {}
-
         // DWARF CgsStateManager.h:356 `void Construct(Name)`: stores the key (ARTIST's RegisterContent loads the
         // name before indexing the slot, as an inlined by-value call does).
         void Construct(CgsSound::Playback::Name lName) { mName = lName; }

@@ -16,6 +16,8 @@
 #include "GameShared/GameClasses/Sound/Logic/CgsMicrophone.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT (GetMicrophone)
+#include "rw/math/vpu/vector2_operation.h"                    // MagnitudeSquared (GetDistanceSqrdFromPoint)
+#include "rw/math/vpu/vector3_operation.h"
 #include "rw/math/vpu/matrix44affine_operation.h"             // rw::math::vpu::IsValid(Matrix44Affine) (SetMicrophoneMatrix)
 namespace CgsSound
 {
@@ -64,5 +66,17 @@ void MicrophoneSystem::UpdateMicrophones(f32 lfTimeStep)
 //   "rw::math::IsValid( mMicrophoneMatrix )" (DWARF CgsMicrophone.h:155). It then
 //   returns r3 == this unchanged: the current matrix half lives at this+0x00, so the
 //   returned reference is &mMicrophoneMatrix.GetCurrent().
+
+// PS3 0x82D3FC, CgsMicrophone.cpp:161: the current position less the point, squared.
+rw::math::vpu::VecFloat MicrophoneSystem::Microphone::GetDistanceSqrdFromPoint(rw::math::vpu::Vector3 lInputVector)
+{
+    return rw::math::vpu::MagnitudeSquared(GetCurPosition() - lInputVector);
+}
+
+// PS3 0x8326B0, CgsMicrophone.cpp:182: the same on the ground plane.
+rw::math::vpu::VecFloat MicrophoneSystem::Microphone::GetDistanceSqrdFromPoint(rw::math::vpu::Vector2 lInputVector)
+{
+    return rw::math::vpu::MagnitudeSquared(Get2dCurPosition() - lInputVector);
+}
 } // namespace Logic
 } // namespace CgsSound

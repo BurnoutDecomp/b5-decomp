@@ -309,18 +309,21 @@ struct GenericRwacFeatureImplementation : public Entity
         u32   mGuid;
         void* mHandle;
         u32   mu32OutputChannels;
+        void EndianSwap() {}   // DWARF :63; the build is big-endian like the data
     };
     struct ParameterMap
     {
         Name mName;
         u16  mu16PluginOffset;
         u16  mu16Attribute;
+        void EndianSwap() {}   // DWARF :77; the build is big-endian like the data
     };
     struct SlotMap
     {
         Name mName;
         Name mRuntimeClass;
         u16  mu16PluginOffset;
+        void EndianSwap() {}   // DWARF :92; the build is big-endian like the data
     };
 
     static const Name SK_TYPE_NAME;
@@ -636,6 +639,8 @@ template <> void EntityFixer<FeatureSchema>::DoFixUp(Entity&) const;
 template <> void EntityFixer<FeatureSchema>::DoFixDown(Entity&) const;
 
 template <> void EntityFixer<GenericRwacFeatureImplementation>::DoUnresolve(Entity&) const;
+template <> void EntityFixer<GenericRwacFeatureImplementation>::DoFixUp(Entity&) const;
+template <> void EntityFixer<GenericRwacFeatureImplementation>::DoFixDown(Entity&) const;
 
 template <> void EntityFixer<VoiceSchema>::DoUnresolve(Entity&) const;
 template <> void EntityFixer<VoiceSchema>::DoResolve(Entity&, const Registry&) const;

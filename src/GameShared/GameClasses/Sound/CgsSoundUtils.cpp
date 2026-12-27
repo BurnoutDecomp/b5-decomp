@@ -325,45 +325,33 @@ f32 Slope::GetValue(f32 lfInput, Curve::ECurveType leCurve) const
 //   PathLine<2>  -- AddLinkedStage @0x826A84D8, AddStage @0x82690B40, ClearStages @0x8268F278,
 //                   Initialize @0x826A8460, Update @0x8268F2D0
 //   PathLine<3>  -- ClearStages @0x8268EEA0, AddStage @0x8268EEF8
+//                   Update @0x8268F020 / @0x826A81C0
 //
-// PathLine<2>'s members are written as EXPLICIT SPECIALIZATIONS (`template <>`), matching the
-// X360's dedicated <2> code. PathLine<3>'s two members are written as the GENERIC out-of-line
-// template body plus a PER-MEMBER explicit instantiation for <3u> (there is no explicit
-// specialization of PathLine<3>). A whole-struct `template struct PathLine<3u>;` is deliberately
-// NOT used: the header also declares AddLinkedStage / Update / Initialize which have no <3> body
-// in scope, so a full instantiation would fail to link. Only the two X360-attested <3> members
-// are instantiated.
+// One template for both (DWARF CgsSoundUtils.cpp:334..:437), instantiated member by member below.
 // ============================================================================================
 
 #define KAC_SOUND_UTILS_H_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/CgsSoundUtils.h"
 
-// -------------------------------------------------------------------------------------------
-// PathLine<2> -- explicit specializations.
-// -------------------------------------------------------------------------------------------
-
-// AddStage @ 0x82690B40 -- append one interpolation stage.
-template <>
-s32 PathLine<2>::AddStage(f32 lfStart, f32 lfFinish, f32 lfLength, Curve::ECurveType leCurve)
+// AddStage @ 0x82690B40 (<2>) and 0x8268EEF8 (<3>) -- append one interpolation stage.
+template <u32 tuNumStages>
+s32 PathLine<tuNumStages>::AddStage(f32 lfStart, f32 lfFinish, f32 lfLength,
+                                    Curve::ECurveType leCurve)
 {
-    CGS_ASSERT_AT(mnNumStages != 2,
-        "mnNumStages != TNumPoints", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 334);  // 0x82690B88
+    CGS_ASSERT_AT(mnNumStages != static_cast<s32>(tuNumStages),
+        "mnNumStages != TNumPoints", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 334);  // 0x8268EF40
 
-    // Length is supplied in milliseconds; store it in seconds and clamp to a floor
-    // so Update never divides by (near) zero.
-    maLength[mnNumStages] = lfLength * 0.001f;
+    maLength[mnNumStages] = lfLength * 0.001f;   // 0x82013F90, milliseconds to seconds
     if (maLength[mnNumStages] <= 0.0f)
     {
-        maLength[mnNumStages] = 0.01f;
+        maLength[mnNumStages] = 0.01f;   // 0x82002138
     }
 
     maFinish[mnNumStages]     = lfFinish;
     maStart[mnNumStages]      = lfStart;
     maCurveTypes[mnNumStages] = leCurve;
     maIsLinked[mnNumStages]   = false;
+    mbComplete                = false;
 
-    mbComplete = false;
-
-    // The first stage seeds the running output value with its start level.
     if (mnNumStages == 0)
     {
         mfCurrentValue = maStart[0];
@@ -374,8 +362,8 @@ s32 PathLine<2>::AddStage(f32 lfStart, f32 lfFinish, f32 lfLength, Curve::ECurve
 }
 
 // AddLinkedStage @ 0x826A84D8 -- append a stage that ramps from the previous stage's finish.
-template <>
-s32 PathLine<2>::AddLinkedStage(f32 lfFinish, f32 lfLength, Curve::ECurveType leCurve)
+template <u32 tuNumStages>
+s32 PathLine<tuNumStages>::AddLinkedStage(f32 lfFinish, f32 lfLength, Curve::ECurveType leCurve)
 {
     CGS_ASSERT_AT(mnNumStages,
         "mnNumStages",
@@ -393,17 +381,17 @@ s32 PathLine<2>::AddLinkedStage(f32 lfFinish, f32 lfLength, Curve::ECurveType le
 }
 
 // Initialize @ 0x826A8460 -- reset then seed a single stage; latch the running value.
-template <>
-void PathLine<2>::Initialize(f32 lfStart, f32 lfFinish, f32 lfLength, Curve::ECurveType leCurve)
+template <u32 tuNumStages>
+void PathLine<tuNumStages>::Initialize(f32 lfStart, f32 lfFinish, f32 lfLength, Curve::ECurveType leCurve)
 {
     ClearStages();
     AddStage(lfStart, lfFinish, lfLength, leCurve);
     mfCurrentValue = lfStart;
 }
 
-// Update @ 0x8268F2D0 -- advance the cursor by lfDeltaTime, updating mfCurrentValue.
-template <>
-void PathLine<2>::Update(f32 lfDeltaTime)
+// Update @ 0x8268F2D0 (<2>) and 0x8268F020 (<3>) -- advance the cursor by lfDeltaTime, updating mfCurrentValue.
+template <u32 tuNumStages>
+void PathLine<tuNumStages>::Update(f32 lfDeltaTime)
 {
     if (mbComplete || mnNumStages == 0)
     {
@@ -438,52 +426,16 @@ void PathLine<2>::Update(f32 lfDeltaTime)
     else
     {
         // Interpolate within the current stage.
-        const f32 lfRange = maFinish[mnCurrentStage] - maStart[mnCurrentStage];
-
-        // 0x8268F3D4..0x8268F410: `fdivs`, then `fneg ; fsel` (Max(0, x): a NaN stays) and
-        // `fsubs ; fsel` (Min(1, x): a NaN becomes 1.0) -- rw::math::fpu::Clamp's own forms. A NaN
-        // position (a NaN step or length, or 0 / 0 on a zero-length stage after the maLength
-        // tripwire) reads the curve at 1.0, i.e. the stage's finish level.
-        const f32 lfFraction = rw::math::fpu::Clamp(mfElapsedTime / maLength[mnCurrentStage], 0.0f, 1.0f);
-
-        // `fmadds f0, f1(GetOutput), f31(range), f0(maStart[mnCurrentStage])` @0x8268F428: ONE rounding
-        // (FX-AIBUZZ, crash parity 2026-09-25; the PC multiplied, rounded, then added).
-        mfCurrentValue = Curve::GetOutput(lfFraction, maCurveTypes[mnCurrentStage]) * lfRange +
-                         maStart[mnCurrentStage];
+        // DWARF locals t, s, x, lfDelta and lfResult (CgsSoundUtils.cpp:432..:437).
+        // 0x8268F3D4..0x8268F410: `fdivs`, then the fsel pair of rw::math::fpu::Clamp (a NaN position reads the curve at 1.0, the
+        // stage's finish); then one `fmadds` (0x8268F428).
+        f32 t        = mfElapsedTime;
+        f32 s        = maLength[mnCurrentStage];
+        f32 x        = rw::math::fpu::Clamp(t / s, 0.0f, 1.0f);
+        f32 lfDelta  = maFinish[mnCurrentStage] - maStart[mnCurrentStage];
+        f32 lfResult = Curve::GetOutput(x, maCurveTypes[mnCurrentStage]) * lfDelta + maStart[mnCurrentStage];
+        mfCurrentValue = lfResult;
     }
-}
-
-// -------------------------------------------------------------------------------------------
-// PathLine<3> -- generic out-of-line template bodies + per-member explicit instantiation.
-// -------------------------------------------------------------------------------------------
-
-// AddStage @ 0x8268EEF8 -- append one interpolation stage.
-template <u32 tuNumStages>
-s32 PathLine<tuNumStages>::AddStage(f32 lfStart, f32 lfFinish, f32 lfLength,
-                                    Curve::ECurveType leCurve)
-{
-    CGS_ASSERT_AT(mnNumStages != static_cast<s32>(tuNumStages),
-        "mnNumStages != TNumPoints", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 334);  // 0x8268EF40
-
-    maLength[mnNumStages] = lfLength * 0.001f;   // 0x82013F90, milliseconds to seconds
-    if (maLength[mnNumStages] <= 0.0f)
-    {
-        maLength[mnNumStages] = 0.01f;   // 0x82002138
-    }
-
-    maFinish[mnNumStages]     = lfFinish;
-    maStart[mnNumStages]      = lfStart;
-    maCurveTypes[mnNumStages] = leCurve;
-    maIsLinked[mnNumStages]   = false;
-    mbComplete                = false;
-
-    if (mnNumStages == 0)
-    {
-        mfCurrentValue = maStart[0];
-    }
-
-    ++mnNumStages;
-    return mnNumStages;
 }
 
 // ARTIST @0x826A81C0 for PathLine<3>.  The two-argument update keeps the
@@ -498,47 +450,11 @@ void PathLine<tuNumStages>::Update(f32 lfDeltaTime, f32 lfFinish)
         mfCurrentValue = lfFinish;
 }
 
-// Generic update used by the three-stage airborne-throttle path.  This is the
-// same state machine as the independently exported PathLine<2> specialization.
-template <u32 tuNumStages>
-void PathLine<tuNumStages>::Update(f32 lfDeltaTime)
-{
-    if (mbComplete || mnNumStages == 0)
-        return;
-
-    const s32 lnStage = mnCurrentStage;
-    CGS_ASSERT(maLength[lnStage], "maLength[mnCurrentStage]");
-    mfElapsedTime += lfDeltaTime;
-
-    if (mfElapsedTime > maLength[lnStage])
-    {
-        mfCurrentValue = maFinish[lnStage];
-        if (lnStage >= mnNumStages - 1)
-        {
-            mbComplete = true;
-        }
-        else
-        {
-            const s32 lnNext = lnStage + 1;
-            mfElapsedTime -= maLength[lnStage];
-            mnCurrentStage = lnNext;
-            if (maIsLinked[lnNext])
-                maStart[lnNext] = maFinish[lnNext - 1];
-        }
-    }
-    else
-    {
-        f32 lfFraction = mfElapsedTime / maLength[lnStage];
-        lfFraction = (std::max)(0.0f, (std::min)(1.0f, lfFraction));
-        // `fmadds f0, f1(GetOutput), f31(finish - start), f0(maStart[mnCurrentStage])` @0x8268F178: ONE
-        // rounding (FX-AIBUZZ, crash parity 2026-09-25; the PC multiplied, rounded, then added).
-        mfCurrentValue = Curve::GetOutput(lfFraction, maCurveTypes[lnStage]) *
-                             (maFinish[lnStage] - maStart[lnStage]) +
-                         maStart[lnStage];
-    }
-}
-
-// Per-member explicit instantiation for the X360-attested PathLine<3> instance.
+// Per-member explicit instantiation of the members ARTIST holds.
+template s32  PathLine<2u>::AddStage(f32, f32, f32, Curve::ECurveType);
+template s32  PathLine<2u>::AddLinkedStage(f32, f32, Curve::ECurveType);
+template void PathLine<2u>::Initialize(f32, f32, f32, Curve::ECurveType);
+template void PathLine<2u>::Update(f32);
 template void PathLine<3u>::ClearStages();
 template s32  PathLine<3u>::AddStage(f32, f32, f32, Curve::ECurveType);
 template void PathLine<3u>::Update(f32);

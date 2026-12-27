@@ -80,7 +80,10 @@ void Statistics::Update()
 }
 
 // ARTIST 0x82689528. r3=this, r4=renderer, r5=alert, r6=format, r7..=varargs.
-void Statistics::RenderLine(CgsDev::Debug2DImmediateRender* lpRender, bool lbRedAlert,
+// Inline, as the PS3 build shows: it stands there among the templates and thunks (0x8EB734), away from the file's ordinary functions
+// (RenderHUD 0x841DE4). ARTIST agrees: RenderHUD's frame (0xb0 bytes, 0x826A196C) lacks the second argument area that the
+// compiler reserves for a variadic callee whose body it has already compiled.
+inline void Statistics::RenderLine(CgsDev::Debug2DImmediateRender* lpRender, bool lbRedAlert,
                             const char* lpFormat, ...)
 {
     char lacBuffer[256];

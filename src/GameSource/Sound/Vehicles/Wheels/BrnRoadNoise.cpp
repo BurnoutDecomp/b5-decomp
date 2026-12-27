@@ -244,9 +244,9 @@ void RoadnoiseEffect::UpdateParams(f32 lf32TimeStep)
         if (lWheelSurfaceFront.HasChanged())                                                // :166
         {
             CgsSound::Utils::DataPoint<u8> lWheelChanging = lWheelSurfaceFront;             // :168
-            s16 lOntoSurface = lWheelChanging.GetCurrent();                                 // :170 (not exact: ARTIST has no sign extension at
-            s16 lOffOfSurface = lWheelChanging.GetPrevious();                               //       0x826E5D80; two u8 match, DWARF has int16_t)
+            s16 lOntoSurface, lOffOfSurface;                                                // :170, each set in the block that reads it
             {
+                lOntoSurface = lWheelChanging.GetCurrent();
                 Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(lOntoSurface));   // :177
                 Attrib::Gen::audiosurface lAudioSurface(lSurface.AudioSurface());           // :178
                 muRoadnoiseLoop[liSideIndex].Update(lAudioSurface.mRoadnoiseLoop());         // :180
@@ -257,6 +257,7 @@ void RoadnoiseEffect::UpdateParams(f32 lf32TimeStep)
                 mafLoopBaseVolume[liSideIndex] = lAudioSurface.SurfaceLoopVolume();         // :189
             }
             {
+                lOffOfSurface = lWheelChanging.GetPrevious();                               // 0x826E5D80: no sign extension
                 Attrib::Gen::surface lSurface(mSurfaceList.Surfaces(lOffOfSurface));   // :194
                 Attrib::Gen::audiosurface lAudioSurface(lSurface.AudioSurface());           // :195
             }

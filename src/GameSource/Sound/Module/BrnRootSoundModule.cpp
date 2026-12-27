@@ -771,11 +771,11 @@ namespace Module
     void RootSoundModule::BridgeLogicToRoot(const Io::LogicOutputBuffer* lpLogicOutputBuffer,
                                             Io::RootOutputBuffer* lpRootOutputBuffer)
     {
-        lpRootOutputBuffer->GetResourceRequestInterface()->mRequestQueue.Append(
-            lpLogicOutputBuffer->GetResourceRequestInterface()->mRequestQueue);
+        lpRootOutputBuffer->GetResourceRequestInterface()->Append(
+            *lpLogicOutputBuffer->GetResourceRequestInterface());
 
-        lpRootOutputBuffer->GetAttribSysRequestInterface()->mRequestQueue.Append(
-            lpLogicOutputBuffer->GetAttribSysRequestInterface()->mRequestQueue);
+        lpRootOutputBuffer->GetAttribSysRequestInterface()->Append(
+            lpLogicOutputBuffer->GetAttribSysRequestInterface());
 
         lpRootOutputBuffer->GetReplayRequestInterface()->Append(
             lpLogicOutputBuffer->GetReplayRequestInterface());
@@ -785,7 +785,7 @@ namespace Module
     void RootSoundModule::BridgePlaybackToRoot(const CgsSound::Playback::Module::Io::OutputBuffer* lpPlaybackOutputBuffer,
                                                Io::RootOutputBuffer* lpRootOutputBuffer)
     {
-        lpRootOutputBuffer->GetResourceRequestInterface()->mRequestQueue.Append(
+        lpRootOutputBuffer->GetResourceRequestInterface()->GetRequestQueue()->Append(
             lpPlaybackOutputBuffer->GetResourceRequestQueue());
     }
 

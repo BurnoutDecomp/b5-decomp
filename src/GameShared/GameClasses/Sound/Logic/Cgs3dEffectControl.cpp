@@ -169,7 +169,7 @@ s32 Cgs3dEffectControl::GetPanningAngle(
             lNormalizedVectorBetween.X() * lNormalizedMicDirection.Y() - lNormalizedVectorBetween.Y() * lNormalizedMicDirection.X(),
             rw::math::vpu::VecFloat(__vspltisw(0)));
         lvfPanningAngle = rw::math::vpu::Select(lvbLeft, KVF_FULL_SCALE_PAN - lvfPanningAngle, lvfPanningAngle);
-        return static_cast<s32>(static_cast<f32>(lvfPanningAngle));
+        return static_cast<s32>(lvfPanningAngle.GetFloat());
     }
     return 0;
 }

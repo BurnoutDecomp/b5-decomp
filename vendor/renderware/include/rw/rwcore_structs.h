@@ -79,8 +79,8 @@ inline uint32_t SizeAlign(uint32_t luSize, uint32_t luAlign)
 }
 
 // DWARF ostypes.h:376 `IsMemAligned(const void*, uint32_t)`: ARTIST 0x826AE958..0x826AE970 (an alignment of one or none
-// is always met; the test is kept as a value).
-inline int IsMemAligned(const void* lpMemory, uint32_t luAlign)
+// is always met; the test is kept as a value, compared unsigned: RwBool is an unsigned word).
+inline uint32_t IsMemAligned(const void* lpMemory, uint32_t luAlign)
 {
     if (luAlign <= 1)
     {

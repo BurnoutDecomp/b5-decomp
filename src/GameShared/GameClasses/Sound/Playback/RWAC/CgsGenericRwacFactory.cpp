@@ -131,6 +131,41 @@ void EntityFixer<GenericRwacFeatureImplementation>::DoUnresolve(Entity& arEntity
         lrFeature.GetPluginInfoAddress(luI)->mHandle = 0;
 }
 
+// DWARF CgsGenericRwacDataStructures.h:433 (loops :441, :446, :451), ARTIST 0x82693D00: every record of the three tables is swapped
+// (nothing to do here), then the type name is checked.
+template <>
+void EntityFixer<GenericRwacFeatureImplementation>::DoFixUp(Entity& arEntity) const
+{
+    GenericRwacFeatureImplementation& lImplementation = static_cast<GenericRwacFeatureImplementation&>(arEntity);
+    for (u32 lu32I = 0; lu32I < lImplementation.GetPluginInfoCount(); ++lu32I)
+        lImplementation.GetPluginInfoAddress(lu32I)->EndianSwap();
+    for (u32 lu32I = 0; lu32I < lImplementation.GetParameterMapCount(); ++lu32I)
+        lImplementation.GetParameterMapAddress(lu32I)->EndianSwap();
+    for (u32 lu32I = 0; lu32I < lImplementation.GetSlotMapCount(); ++lu32I)
+        lImplementation.GetSlotMapAddress(lu32I)->EndianSwap();
+
+    CGS_ASSERT_AT(GenericRwacFeatureImplementation::SK_TYPE_NAME == arEntity.mTypeName,
+               "GenericRwacFeatureImplementation::SK_TYPE_NAME == lEntity.GetTypeName()",
+               CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 456);
+}
+
+// DWARF CgsGenericRwacDataStructures.h:466 (loops :468, :473, :478), ARTIST 0x82693E28: the check comes first.
+template <>
+void EntityFixer<GenericRwacFeatureImplementation>::DoFixDown(Entity& arEntity) const
+{
+    CGS_ASSERT_AT(GenericRwacFeatureImplementation::SK_TYPE_NAME == arEntity.mTypeName,
+               "GenericRwacFeatureImplementation::SK_TYPE_NAME == lEntity.GetTypeName()",
+               CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 465);
+
+    GenericRwacFeatureImplementation& lImplementation = static_cast<GenericRwacFeatureImplementation&>(arEntity);
+    for (u32 lu32I = 0; lu32I < lImplementation.GetPluginInfoCount(); ++lu32I)
+        lImplementation.GetPluginInfoAddress(lu32I)->EndianSwap();
+    for (u32 lu32I = 0; lu32I < lImplementation.GetParameterMapCount(); ++lu32I)
+        lImplementation.GetParameterMapAddress(lu32I)->EndianSwap();
+    for (u32 lu32I = 0; lu32I < lImplementation.GetSlotMapCount(); ++lu32I)
+        lImplementation.GetSlotMapAddress(lu32I)->EndianSwap();
+}
+
 void GenericRwacFeatureImplementation::ResolvePluginInfoHandle(
     u32 au32Index, rw::audio::core::PlugInRegistry* apRegistry) const
 {
