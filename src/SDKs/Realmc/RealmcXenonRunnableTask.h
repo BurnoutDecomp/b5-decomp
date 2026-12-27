@@ -92,7 +92,7 @@ public:
     // when nobody is signed in (CheckState 13). Otherwise: when the active card
     // is set but its device is gone, the card is cleared and a TCR message
     // (id 0x18, options 5 and 4) is sent before every selector pass (a response
-    // of 1 cancels: result 7). Unless lbKeepActiveCard, the active card is cleared and the
+    // of 1 cancels: result 7). Unless bit 0 of liFlags is set, the active card is cleared and the
     // selector content flags are forced to 0x200 for the duration. While the
     // active card is empty the selector is shown (liMode picks the content type,
     // liBytesRequested is the space request); a selector result of 13 gives 5,
@@ -100,12 +100,17 @@ public:
     // came back but a device was mounted the card falls back to its previous
     // state if that device still exists. Finally the content flags are restored
     // and UpdateDeviceInfo runs: 14 -> 8, any other failure -> 1.
-    int SelectDevice(int liMode, bool lbKeepActiveCard, int liBytesRequested);
+    int SelectDevice(int liMode, s32 liFlags, int liBytesRequested);
 
     // slots +4 / +0x08 keep the inherited bodies; +0x0C / +0x10 (Execute /
     // GetTaskId) stay pure -- the concrete task subclasses implement them.
 
 protected:
+    // PROVISIONAL NAME: no build names it and ARTIST keeps no copy. ARTIST reads the state before the task's other members
+    // when it builds an argument list (0x82B574A8, 0x82B55A20, 0x82B55D68) and before it calls CardData::Empty()
+    // (0x82B57720, 0x82B57ABC, 0x82B55034): the value of an expanded accessor, not a member named in place.
+    XenonUtil::State* GetState() const { return mpState; }
+
     XenonUtil::State* mpState;  // +0x10 -- shared Xenon memory-card state
 };
 

@@ -89,39 +89,37 @@ void CgsRenderTarget::Construct(rw::IResourceAllocator* lpAllocator)
 
     mpAllocator = lpAllocator;
 
+    bool lbFoundColourTarget = false;   // DWARF :54
+    bool lbFoundDeviceTarget = false;   // DWARF :55
     rw::graphics::postfx::RenderTarget::Parameters lParameters;
-
     lParameters.SetAllocator(lpAllocator);
     lParameters.SetWidth(mu32MaxWidth);
     lParameters.SetHeight(mu32MaxHeight);
-    // NOTE: the X360 hard-codes 1 here (li r11,1 -> +0x0C); it does NOT forward mu32MaxNumMipMaps.
     lParameters.SetNumMipMaps(1);
     lParameters.SetUseDepthStencilAsTexture(mbUseDepthStencilAsTexture);
     lParameters.SetNumSections(mu8NumSections);
 
-    // --- the colour sections -----------------------------------------------------------------------
-    bool lbFoundColourTarget = false;   // DWARF :54
-    bool lbFoundDeviceTarget = false;   // DWARF :55
-
     for (u32 luSection = 0; luSection < KU_NUM_COLOUR_SECTIONS; ++luSection)
     {
         CgsRenderTargetSurface&                   lrSurface = maRenderTargets[luSection];
-        rw::graphics::postfx::Target::Parameters& lrColour  = lParameters.GetColorTargetParameters(luSection);
 
         lbFoundColourTarget |= lrSurface.GetInUse();
         lbFoundDeviceTarget |= lrSurface.GetUseDevice();
 
-        lrColour.SetAllocator(lpAllocator);
+        rw::graphics::postfx::Target::Parameters& lrColour  = lParameters.GetColorTargetParameters(luSection);
         lrColour.SetWidth(mu32MaxWidth);
         lrColour.SetHeight(mu32MaxHeight);
         lrColour.SetBufferFormat(static_cast<renderengine::PixelFormat>(lrSurface.GetBufferFormat()));
         lrColour.SetTextureFormat(static_cast<renderengine::PixelFormat>(lrSurface.GetTextureFormat()));
         lrColour.SetTextureType(static_cast<renderengine::Texture::Type>(lrSurface.GetTextureType()));
         lrColour.SetMultisampleFormat(static_cast<u32>(mn32MultiSampleFormat));
-        lrColour.SetFilterMode(lrSurface.GetFilterMode());
         lrColour.SetBaseEDRAM(static_cast<s32>(lrSurface.GetBaseEDRAM()));
+        lrColour.SetAllocator(lpAllocator);
         lrColour.SetUseSystemMemory(lrSurface.GetUseSystemMemory());
+        lrColour.SetFilterMode(lrSurface.GetFilterMode());
         lrColour.SetNumSections(mu8NumSections);
+
+        lrColour.SetPS3CompressionBase(lrSurface.GetPS3CompressionBase());
 
         // A section that shares another target's memory is un-tiled; otherwise it keeps its tile slot.
         if (lrSurface.GetSharedTarget() != 0)
@@ -150,8 +148,8 @@ void CgsRenderTarget::Construct(rw::IResourceAllocator* lpAllocator)
     // --- the depth / stencil section ---------------------------------------------------------------
     if (mDepthTarget.GetTarget() != 0)
     {
-        lParameters.SetProvidedDepthStencilTarget(mDepthTarget.GetTarget());
         lParameters.SetDepthStencilMode(rw::graphics::postfx::RenderTarget::eRenderTarget_USE_PROVIDED);
+        lParameters.SetProvidedDepthStencilTarget(mDepthTarget.GetTarget());
     }
     else
     {
@@ -161,17 +159,18 @@ void CgsRenderTarget::Construct(rw::IResourceAllocator* lpAllocator)
     }
 
     rw::graphics::postfx::Target::Parameters& lrDepth = lParameters.GetDepthStencilParameters();
-    lrDepth.SetAllocator(lpAllocator);
     lrDepth.SetWidth(mu32MaxWidth);
     lrDepth.SetHeight(mu32MaxHeight);
     lrDepth.SetBufferFormat(static_cast<renderengine::PixelFormat>(mDepthTarget.GetBufferFormat()));
     lrDepth.SetTextureFormat(static_cast<renderengine::PixelFormat>(mDepthTarget.GetTextureFormat()));
     lrDepth.SetMultisampleFormat(static_cast<u32>(mn32MultiSampleFormat));
     lrDepth.SetBaseEDRAM(static_cast<s32>(mDepthTarget.GetBaseEDRAM()));
+    lrDepth.SetAllocator(lpAllocator);
     lrDepth.SetUseSystemMemory(mDepthTarget.GetUseSystemMemory());
     lrDepth.SetZCullIndex(mDepthTarget.GetZCullIndex());
     lrDepth.SetZCullAddress(mDepthTarget.GetZCullAddress());
     lrDepth.SetNumSections(mu8NumSections);
+    lrDepth.SetPS3CompressionBase(mDepthTarget.GetPS3CompressionBase());
     // The depth record forwards NO texture type and NO filter mode - the X360 writes neither.
     if (mDepthTarget.GetSharedTarget() != 0)
     {

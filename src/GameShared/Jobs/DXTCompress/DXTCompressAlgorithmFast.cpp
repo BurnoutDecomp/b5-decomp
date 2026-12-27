@@ -535,74 +535,50 @@ namespace
         return luError;
     }
 
-    // Choose the colour endpoints for one block (see the TU banner). Returns the winning pair's
-    // score; *lpuColour0 / *lpuColour1 receive the 5:6:5 endpoints.
-    u32 FindColourEndpoints(const u8* lpBlock, s32 liPitch, u32* lpuColour0, u32* lpuColour1,
-                            u32 luFlags, s32 liQuality)
+    // One pixel or colour bound, byte by byte: the search copies pixels as four bytes (0x82AD13B4..0x82AD13EC) and the
+    // bounds as words (0x82AD14F0, 0x82AD17A4).
+    struct PixelBytes
     {
-        // Channel bounds, indexed A, R, G, B.
-        u8 lauMin[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
-        u8 lauMax[4] = { 0, 0, 0, 0 };
-
-        // The block repacked as sixteen consecutive pixels.
-        u32 lauPixels[16];
-
-        // Endpoint pairs already scored: [0] = count, then up to 256 keys.
-        u32 lauCache[1 + 256];
-
-        const u8* lpRow = lpBlock;
-        u8* lpPacked = reinterpret_cast<u8*>(lauPixels);
-        for (s32 liRow = 0; liRow < 4; ++liRow)
+        u8 a, r, g, b;
+    };
+    union PixelColour
+    {
+        u32 muArgb;
+        struct
         {
-            for (s32 liPixel = 0; liPixel < 4; ++liPixel)
-            {
-                for (s32 liChannel = 0; liChannel < 4; ++liChannel)
-                {
-                    const u8 lbValue = lpRow[liPixel * 4 + liChannel];
-                    lpPacked[liChannel] = lbValue;
-                    if (!(lauMin[liChannel] < lbValue))
-                    {
-                        lauMin[liChannel] = lbValue;
-                    }
-                    if (!(lauMax[liChannel] > lbValue))
-                    {
-                        lauMax[liChannel] = lbValue;
-                    }
-                }
-                lpPacked += 4;
-            }
-            lpRow += liPitch;
-        }
+            u8 a, r, g, b;
+        };
+    };
 
-        lauCache[0] = 0;
+#define DXT_MIN(a, b) ((a) < (b) ? (a) : (b))
+#define DXT_MAX(a, b) ((a) > (b) ? (a) : (b))
 
+    // Search the endpoints of a packed block from its colour bounds; it leaves as soon as a pair is good enough
+    // (0x82AD1590, 0x82AD1620, 0x82AD1A50, 0x82AD1B00 and 0x82AD1C6C all branch to the caller's last step, 0x82AD1D30).
+    // PROVISIONAL NAME: ARTIST expands it at its only call and keeps no copy, no build names it.
+    __forceinline u32 SearchColourEndpoints(u32* lauCache, const u32* lauPixels, const PixelBytes& lMin, const PixelBytes& lMax,
+                                            u32& luColour0, u32& luColour1, s32 liQuality)
+    {
         // A candidate within this error ends the search.
         u32 luGoodEnough = 4;
         if (liQuality >= 40)
-        {
             luGoodEnough = 3;
-        }
         if (liQuality >= 60)
-        {
             luGoodEnough = 1;
-        }
         if (liQuality >= 70)
-        {
             luGoodEnough = 0;
-        }
 
-        const u32 luMaxColour = ToColour565(*reinterpret_cast<const u32*>(lauMax));
-        const u32 luMinColour = ToColour565(*reinterpret_cast<const u32*>(lauMin));
+        const u32 luMaxColour = ToColour565(reinterpret_cast<const u32&>(lMax));
+        const u32 luMinColour = ToColour565(reinterpret_cast<const u32&>(lMin));
 
         u32 luBest    = KU_WORST_ERROR;
-        u32 luColour0 = luMaxColour;
-        u32 luColour1 = luMinColour;
+        luColour0 = luMaxColour;
+        luColour1 = luMinColour;
 
-        // Stage 1: the bounding box, its reverse (quality 5), or every ordered pair of the
-        // block's own colours (quality 10 and up).
+        // Stage 1: the bounding box, its reverse (quality 5), or every ordered pair of the block's own colours.
         if (liQuality >= 5)
         {
-            luBest = EvaluateEndpoints(lauCache, lauPixels, luColour0, luColour1, KU_WORST_ERROR);
+            luBest = EvaluateEndpoints(lauCache, lauPixels, luColour0, luColour1, luBest);
             if (luBest != 0)
             {
                 if (liQuality == 5)
@@ -614,9 +590,7 @@ namespace
                         luColour0 = luMinColour;
                         luColour1 = luMaxColour;
                         if (luError <= luGoodEnough)
-                        {
-                            goto Done;
-                        }
+                            return luBest;
                     }
                 }
                 else if (liQuality >= 10)
@@ -636,9 +610,7 @@ namespace
                                     luColour0 = luFirst;
                                     luColour1 = luSecond;
                                     if (luError <= luGoodEnough)
-                                    {
-                                        goto Done;
-                                    }
+                                        return luBest;
                                 }
                             }
                         }
@@ -647,116 +619,70 @@ namespace
             }
         }
 
-        // Stage 2 (quality above 10): search 5:6:5 boxes around the endpoints. The loop runs
-        // one pass.
+        // Stage 2 (quality above 10): search 5:6:5 boxes around the endpoints, in one pass.
         for (s32 liPass = 0; liPass < 1; ++liPass)
         {
-            if (liQuality <= 10)
+            if (liQuality > 10)
             {
-                continue;
-            }
+            // The bounding box stretched to double its extent about each corner, clamped to 0..255, then widened by one
+            // level down and two up in 5:6:5.
+            PixelColour lLow;
+            PixelColour lHigh;
+            lLow.r  = static_cast<u8>(DXT_MAX(0, 2 * lMin.r - lMax.r));
+            lLow.g  = static_cast<u8>(DXT_MAX(0, 2 * lMin.g - lMax.g));
+            lLow.b  = static_cast<u8>(DXT_MAX(0, 2 * lMin.b - lMax.b));
+            lHigh.r = static_cast<u8>(DXT_MIN(0xFF, 2 * lMax.r - lMin.r));
+            lHigh.g = static_cast<u8>(DXT_MIN(0xFF, 2 * lMax.g - lMin.g));
+            lHigh.b = static_cast<u8>(DXT_MIN(0xFF, 2 * lMax.b - lMin.b));
 
-            // The bounding box stretched to double its extent about each corner, clamped to
-            // 0..255, then widened by one level down and two up in 5:6:5.
-            u8 lauLow[3];
-            u8 lauHigh[3];
-            for (s32 liChannel = 0; liChannel < 3; ++liChannel)
-            {
-                const s32 liMin = lauMin[1 + liChannel];
-                const s32 liMax = lauMax[1 + liChannel];
-                s32 liLow = 2 * liMin - liMax;
-                if (liLow < 0)
-                {
-                    liLow = 0;
-                }
-                s32 liHigh = 2 * liMax - liMin;
-                if (liHigh > 0xFF)
-                {
-                    liHigh = 0xFF;
-                }
-                lauLow[liChannel]  = static_cast<u8>(liLow);
-                lauHigh[liChannel] = static_cast<u8>(liHigh);
-            }
+            PixelColour lLevelLow;
+            PixelColour lLevelHigh;
+            lLevelLow.r  = static_cast<u8>(DXT_MAX(0, ((lLow.r >> 3) & 0x1F) - 1));
+            lLevelLow.g  = static_cast<u8>(DXT_MAX(0, ((lLow.g >> 2) & 0x3F) - 1));
+            lLevelLow.b  = static_cast<u8>(DXT_MAX(0, ((lLow.b >> 3) & 0x1F) - 1));
+            lLevelHigh.r = static_cast<u8>(DXT_MIN(0x1F, ((lHigh.r >> 3) & 0x1F) + 2));
+            lLevelHigh.g = static_cast<u8>(DXT_MIN(0x3F, ((lHigh.g >> 2) & 0x3F) + 2));
+            lLevelHigh.b = static_cast<u8>(DXT_MIN(0x1F, ((lHigh.b >> 3) & 0x1F) + 2));
 
-            const s32 laiShift[3] = { 3, 2, 3 };
-            const s32 laiLimit[3] = { 0x1F, 0x3F, 0x1F };
-            const u32 laiFieldMask[3] = { 0x1F, 0x3F, 0x1F };
-            u8 lauLevelLow[3];
-            u8 lauLevelHigh[3];
-            for (s32 liChannel = 0; liChannel < 3; ++liChannel)
-            {
-                s32 liLow = static_cast<s32>((lauLow[liChannel] >> laiShift[liChannel]) & laiFieldMask[liChannel]) - 1;
-                if (liLow < 0)
-                {
-                    liLow = 0;
-                }
-                s32 liHigh = static_cast<s32>((lauHigh[liChannel] >> laiShift[liChannel]) & laiFieldMask[liChannel]) + 2;
-                if (liHigh > laiLimit[liChannel])
-                {
-                    liHigh = laiLimit[liChannel];
-                }
-                lauLevelLow[liChannel]  = static_cast<u8>(liLow);
-                lauLevelHigh[liChannel] = static_cast<u8>(liHigh);
-            }
-
-            // Per-endpoint search ranges, indexed R, G, B. At quality 100 both endpoints range
-            // over the whole widened box; below it each range is the box clipped to
-            // [endpoint - quality/50, endpoint + quality/40 + 1].
-            u8 lauC0Low[3];
-            u8 lauC0High[3];
-            u8 lauC1Low[3];
-            u8 lauC1High[3];
+            // Per-endpoint search ranges. At quality 100 both endpoints range over the whole widened box; below it each
+            // range is the box clipped to [endpoint - quality/50, endpoint + quality/40 + 1].
+            PixelColour lC0Low;
+            PixelColour lC0High;
+            PixelColour lC1Low;
+            PixelColour lC1High;
             if (liQuality >= 100)
             {
-                for (s32 liChannel = 0; liChannel < 3; ++liChannel)
-                {
-                    lauC0Low[liChannel]  = lauLevelLow[liChannel];
-                    lauC1Low[liChannel]  = lauLevelLow[liChannel];
-                    lauC0High[liChannel] = lauLevelHigh[liChannel];
-                    lauC1High[liChannel] = lauLevelHigh[liChannel];
-                }
+                lC1Low  = lC0Low  = lLevelLow;
+                lC1High = lC0High = lLevelHigh;
             }
             else
             {
                 const u32 luShrink = static_cast<u32>(liQuality / 50);
                 const u32 luGrow   = static_cast<u32>(liQuality / 40 + 1);
-                const u32 laiFieldShift[3] = { 11, 5, 0 };
 
-                const u32 lauEndpoint[2] = { luColour0, luColour1 };
-                u8* const lapLow[2]  = { lauC0Low, lauC1Low };
-                u8* const lapHigh[2] = { lauC0High, lauC1High };
-                for (s32 liEnd = 0; liEnd < 2; ++liEnd)
-                {
-                    for (s32 liChannel = 0; liChannel < 3; ++liChannel)
-                    {
-                        const u32 luField = (lauEndpoint[liEnd] >> laiFieldShift[liChannel]) & laiFieldMask[liChannel];
+                lC0Low.r = static_cast<u8>(DXT_MAX(static_cast<u32>(lLevelLow.r), ((luColour0 >> 11) & 0x1F) - luShrink));
+                lC0Low.g = static_cast<u8>(DXT_MAX(static_cast<u32>(lLevelLow.g), ((luColour0 >> 5) & 0x3F) - luShrink));
+                lC0Low.b = static_cast<u8>(DXT_MAX(static_cast<u32>(lLevelLow.b), (luColour0 & 0x1F) - luShrink));
+                lC0High.r = static_cast<u8>(DXT_MIN(0x1Fu, DXT_MIN(static_cast<u32>(lLevelHigh.r), ((luColour0 >> 11) & 0x1F) + luGrow)));
+                lC0High.g = static_cast<u8>(DXT_MIN(0x3Fu, DXT_MIN(static_cast<u32>(lLevelHigh.g), ((luColour0 >> 5) & 0x3F) + luGrow)));
+                lC0High.b = static_cast<u8>(DXT_MIN(0x1Fu, DXT_MIN(static_cast<u32>(lLevelHigh.b), (luColour0 & 0x1F) + luGrow)));
 
-                        u32 luLow = luField - luShrink;
-                        if (lauLevelLow[liChannel] > luLow)
-                        {
-                            luLow = lauLevelLow[liChannel];
-                        }
-                        lapLow[liEnd][liChannel] = static_cast<u8>(luLow);
-
-                        const u32 luGrown = luField + luGrow;
-                        u32 luHigh = (lauLevelHigh[liChannel] < luGrown) ? lauLevelHigh[liChannel] : luGrown;
-                        if (luHigh > static_cast<u32>(laiLimit[liChannel]))
-                        {
-                            luHigh = static_cast<u32>(laiLimit[liChannel]);
-                        }
-                        lapHigh[liEnd][liChannel] = static_cast<u8>(luHigh);
-                    }
-                }
+                lC1Low.r = static_cast<u8>(DXT_MAX(static_cast<u32>(lLevelLow.r), ((luColour1 >> 11) & 0x1F) - luShrink));
+                lC1Low.g = static_cast<u8>(DXT_MAX(static_cast<u32>(lLevelLow.g), ((luColour1 >> 5) & 0x3F) - luShrink));
+                lC1Low.b = static_cast<u8>(DXT_MAX(static_cast<u32>(lLevelLow.b), (luColour1 & 0x1F) - luShrink));
+                lC1High.r = static_cast<u8>(DXT_MIN(0x1Fu, DXT_MIN(static_cast<u32>(lLevelHigh.r), ((luColour1 >> 11) & 0x1F) + luGrow)));
+                lC1High.g = static_cast<u8>(DXT_MIN(0x3Fu, DXT_MIN(static_cast<u32>(lLevelHigh.g), ((luColour1 >> 5) & 0x3F) + luGrow)));
+                lC1High.b = static_cast<u8>(DXT_MIN(0x1Fu, DXT_MIN(static_cast<u32>(lLevelHigh.b), (luColour1 & 0x1F) + luGrow)));
             }
 
             // Colour 0 over its box against the current colour 1 (quality 20 and up).
             if (liQuality >= 20)
             {
-                for (u32 luR = lauC0Low[0]; luR <= lauC0High[0]; ++luR)
+                for (u32 luR = lC0Low.r; luR <= lC0High.r; ++luR)
                 {
-                    for (u32 luB = lauC0Low[2]; luB <= lauC0High[2]; ++luB)
+                    for (u32 luB = lC0Low.b; luB <= lC0High.b; ++luB)
                     {
-                        for (u32 luG = lauC0Low[1]; luG <= lauC0High[1]; ++luG)
+                        for (u32 luG = lC0Low.g; luG <= lC0High.g; ++luG)
                         {
                             const u32 luCandidate = (((luR << 6) | luG) << 5) | luB;
                             if (luCandidate > luColour1)
@@ -767,9 +693,7 @@ namespace
                                     luBest    = luError;
                                     luColour0 = luCandidate;
                                     if (luError <= luGoodEnough)
-                                    {
-                                        goto Done;
-                                    }
+                                        return luBest;
                                 }
                             }
                         }
@@ -780,11 +704,11 @@ namespace
             // Colour 1 over its box against the current colour 0 (quality 25 and up).
             if (liQuality >= 25)
             {
-                for (u32 luR = lauC1Low[0]; luR <= lauC1High[0]; ++luR)
+                for (u32 luR = lC1Low.r; luR <= lC1High.r; ++luR)
                 {
-                    for (u32 luB = lauC1Low[2]; luB <= lauC1High[2]; ++luB)
+                    for (u32 luB = lC1Low.b; luB <= lC1High.b; ++luB)
                     {
-                        for (u32 luG = lauC1Low[1]; luG <= lauC1High[1]; ++luG)
+                        for (u32 luG = lC1Low.g; luG <= lC1High.g; ++luG)
                         {
                             const u32 luCandidate = (((luR << 6) | luG) << 5) | luB;
                             if (luColour0 > luCandidate)
@@ -795,9 +719,7 @@ namespace
                                     luBest    = luError;
                                     luColour1 = luCandidate;
                                     if (luError <= luGoodEnough)
-                                    {
-                                        goto Done;
-                                    }
+                                        return luBest;
                                 }
                             }
                         }
@@ -805,65 +727,57 @@ namespace
                 }
             }
 
-            // Both endpoints together (quality 30 and up): red pairs first, then red+blue, then
-            // the full colours; a stage is entered only while its partial score beats the best
-            // total. Candidates far worse than the best skip one level ahead.
+            // Both endpoints together (quality 30 and up): red pairs first, then red and blue, then the full colours; a
+            // stage is entered only while its partial score beats the best total. Candidates far worse than the best
+            // skip one level ahead.
             if (liQuality >= 30)
             {
-                for (u32 luR0 = lauC0Low[0]; luR0 <= lauC0High[0]; ++luR0)
+                for (u32 luR0 = lC0Low.r; luR0 <= lC0High.r; ++luR0)
                 {
-                    for (u32 luR1 = lauC1Low[0]; luR1 <= lauC1High[0]; ++luR1)
+                    for (u32 luR1 = lC1Low.r; luR1 <= lC1High.r; ++luR1)
                     {
-                        if (!(luR0 > luR1) && liQuality < 50)
+                        if (luR0 > luR1 || liQuality >= 50)
                         {
-                            continue;
-                        }
-                        if (!(EvaluateRedEndpoints(lauPixels, luR0, luR1) < luBest))
-                        {
-                            continue;
-                        }
-
-                        for (u32 luB0 = lauC0Low[2]; luB0 <= lauC0High[2]; ++luB0)
-                        {
-                            for (u32 luB1 = lauC1Low[2]; luB1 <= lauC1High[2]; ++luB1)
+                            if (EvaluateRedEndpoints(lauPixels, luR0, luR1) < luBest)
                             {
-                                const u32 luRedBlueError =
-                                    EvaluateRedBlueEndpoints(lauPixels, (luR0 << 11) | luB0, (luR1 << 11) | luB1);
-                                if (!(luRedBlueError < luBest))
+                                for (u32 luB0 = lC0Low.b; luB0 <= lC0High.b; ++luB0)
                                 {
-                                    if (luRedBlueError - luBest > 0x1000)
+                                    const u32 luRedBlue0 = (luR0 << 11) | luB0;
+                                    for (u32 luB1 = lC1Low.b; luB1 <= lC1High.b; ++luB1)
                                     {
-                                        ++luB1;
-                                    }
-                                    continue;
-                                }
-
-                                for (u32 luG0 = lauC0Low[1]; luG0 <= lauC0High[1]; ++luG0)
-                                {
-                                    const u32 luCandidate0 = (((luR0 << 6) | luG0) << 5) | luB0;
-                                    for (u32 luG1 = lauC1Low[1]; luG1 <= lauC1High[1]; ++luG1)
-                                    {
-                                        const u32 luCandidate1 = (((luR1 << 6) | luG1) << 5) | luB1;
-                                        if (!(luCandidate0 > luCandidate1) && liQuality < 60)
+                                        const u32 luRedBlueError =
+                                            EvaluateRedBlueEndpoints(lauPixels, luRedBlue0, (luR1 << 11) | luB1);
+                                        if (luRedBlueError < luBest)
                                         {
-                                            continue;
-                                        }
-
-                                        const u32 luError =
-                                            EvaluateEndpoints(lauCache, lauPixels, luCandidate0, luCandidate1, luBest);
-                                        if (luError < luBest)
-                                        {
-                                            luBest    = luError;
-                                            luColour0 = luCandidate0;
-                                            luColour1 = luCandidate1;
-                                            if (luError <= luGoodEnough)
+                                            for (u32 luG0 = lC0Low.g; luG0 <= lC0High.g; ++luG0)
                                             {
-                                                goto Done;
+                                                const u32 luCandidate0 = (((luR0 << 6) | luG0) << 5) | luB0;
+                                                for (u32 luG1 = lC1Low.g; luG1 <= lC1High.g; ++luG1)
+                                                {
+                                                    const u32 luCandidate1 = (((luR1 << 6) | luG1) << 5) | luB1;
+                                                    if (luCandidate0 > luCandidate1 || liQuality >= 60)
+                                                    {
+                                                        const u32 luError = EvaluateEndpoints(
+                                                            lauCache, lauPixels, luCandidate0, luCandidate1, luBest);
+                                                        if (luError < luBest)
+                                                        {
+                                                            luBest    = luError;
+                                                            luColour0 = luCandidate0;
+                                                            luColour1 = luCandidate1;
+                                                            if (luError <= luGoodEnough)
+                                                                return luBest;
+                                                        }
+                                                        else if (luError - luBest > 0x10)
+                                                        {
+                                                            ++luG1;
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
-                                        else if (luError - luBest > 0x10)
+                                        else if (luRedBlueError - luBest > 0x1000)
                                         {
-                                            ++luG1;
+                                            ++luB1;
                                         }
                                     }
                                 }
@@ -874,15 +788,68 @@ namespace
             }
 
             if (liQuality == 100)
-            {
                 break;
             }
         }
 
-    Done:
-        // Without an alpha block, a block holding any pixel under half alpha is written in
-        // three-colour order so its transparent-black entry is available.
-        if (luFlags == 0 && lauMin[0] < 0x80 && luColour0 > luColour1)
+        return luBest;
+    }
+
+    // ARTIST 0x82AD1338. Choose the colour endpoints for one block (see the TU banner). Returns the winning pair's
+    // score; *lpuColour0 / *lpuColour1 receive the 5:6:5 endpoints.
+    u32 FindColourEndpoints(const u8* lpBlock, s32 liPitch, u32* lpuColour0, u32* lpuColour1,
+                            s32 liAlphaMode, s32 liQuality)
+    {
+        PixelBytes lMin = { 0xFF, 0xFF, 0xFF, 0xFF };
+        PixelBytes lMax = { 0, 0, 0, 0 };
+
+        // The block repacked as sixteen consecutive pixels.
+        u32 lauPixels[16];
+
+        // Endpoint pairs already scored: [0] = count, then up to 256 keys.
+        u32 lauCache[1 + 256];
+
+        u32* lpPackedRow = lauPixels;
+        for (s32 liRow = 0; 4 > liRow; ++liRow)
+        {
+            PixelBytes* lpPacked = reinterpret_cast<PixelBytes*>(lpPackedRow);
+            const u8* lpPixel = lpBlock;
+            lpPackedRow += 4;
+            for (s32 liPixel = 0; 4 > liPixel; ++liPixel)
+            {
+                const u32 luPixel = *reinterpret_cast<const u32*>(lpPixel);
+                const PixelBytes& lrPixel = reinterpret_cast<const PixelBytes&>(luPixel);
+                *lpPacked++ = *reinterpret_cast<const PixelBytes*>(lpPixel);
+                if (lMin.a >= lrPixel.a)
+                    lMin.a = lrPixel.a;
+                if (lMin.r >= lrPixel.r)
+                    lMin.r = lrPixel.r;
+                if (lMin.g >= lrPixel.g)
+                    lMin.g = lrPixel.g;
+                if (lMin.b >= lrPixel.b)
+                    lMin.b = lrPixel.b;
+                if (lMax.a <= lrPixel.a)
+                    lMax.a = lrPixel.a;
+                if (lMax.r <= lrPixel.r)
+                    lMax.r = lrPixel.r;
+                if (lMax.g <= lrPixel.g)
+                    lMax.g = lrPixel.g;
+                if (lMax.b <= lrPixel.b)
+                    lMax.b = lrPixel.b;
+                lpPixel += 4;
+            }
+            lpBlock += liPitch;
+        }
+
+        lauCache[0] = 0;
+
+        u32 luColour0;
+        u32 luColour1;
+        const u32 luBest = SearchColourEndpoints(lauCache, lauPixels, lMin, lMax, luColour0, luColour1, liQuality);
+
+        // Without an alpha block, a block holding any pixel under half alpha is written in three-colour order so its
+        // transparent-black entry is available.
+        if (liAlphaMode == 0 && lMin.a < 0x80 && luColour0 > luColour1)
         {
             const u32 luSwap = luColour0;
             luColour0 = luColour1;
@@ -893,6 +860,9 @@ namespace
         *lpuColour1 = luColour1;
         return luBest;
     }
+
+#undef DXT_MIN
+#undef DXT_MAX
 
     // Byte-swap both 16-bit halves of each of the block's two words.
     inline void SwapBlockHalfWords(u8* lpBlock)

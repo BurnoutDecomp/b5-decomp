@@ -69,11 +69,8 @@ bool BandPassFir64::CreateInstance(PlugIn *plugIn, void *)
     filter->mAttribute[ATTRIBUTE_SETBANDWIDTH].f32 = kBandPassInitialBandwidth;
     filter->mLastNormalizedBandwidth = kBandPassInitialBandwidth;
 
-    const f32 decay = static_cast<f32>(FILTER_ORDER);
-    const f32 decayDelta = decay - filter->mDecaySamples;
-    filter->mLatencyInSamples = FILTER_ORDER / 2;
-    filter->mpVoice->mfFadeStart += decayDelta;
-    filter->mDecaySamples = decay;
+    filter->SetLatency(FILTER_ORDER / 2);
+    filter->SetDecay(FILTER_ORDER);
 
     // ARTIST 0x82BA234C..0x82BA2354 asks for the kernel's size and drops the answer.
     Fir64::GetSize(filter->mOutputChannels, FILTER_ORDER);

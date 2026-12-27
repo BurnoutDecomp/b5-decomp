@@ -13,17 +13,6 @@
 namespace RealmcIface
 {
 
-namespace
-{
-
-void SendMessageToGame(RealmcCore::IRunnableTask& rTask, RealmcCore::Message* pMessage)
-{
-    const RealmcCore::MessagePtr lMessage(pMessage);
-    const RealmcCore::ResponsePtr lResponse = rTask.SendMessage(lMessage, 0);
-}
-
-} // namespace
-
 LoadTask::LoadTask(RealmcCore::MessageQueue* pMessageQueue,
                    RealmcCore::MemcardState* pMemcardState,
                    XenonUtil::State* pState,
@@ -53,27 +42,23 @@ void LoadTask::DisplayTcrMessages(const s32* pCardStatus)
     case 1:
     case 2:
     {
-        const RealmcCore::Trc lTrc(11, 3, RealmcCore::String16(
-            reinterpret_cast<const char16_t*>(mEntryContentName.GetTitle()), RealmcCore::allocator()));
+        const RealmcCore::Trc lTrc(11, 3, reinterpret_cast<const char16_t*>(mEntryContentName.GetTitle()));
         void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
-        SendMessage(RealmcCore::MessagePtr(
-            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        SendMessage(lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0, 0);
         break;
     }
     case 3:
     {
         const RealmcCore::Trc lTrc(27, 3, GetCardName());
         void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
-        SendMessage(RealmcCore::MessagePtr(
-            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        SendMessage(lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0, 0);
         break;
     }
     case 5:
     {
         const RealmcCore::Trc lTrc(23, 3);
         void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
-        SendMessage(RealmcCore::MessagePtr(
-            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        SendMessage(lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0, 0);
         break;
     }
     case 6:
@@ -82,8 +67,7 @@ void LoadTask::DisplayTcrMessages(const s32* pCardStatus)
     {
         const RealmcCore::Trc lTrc(12, 3, GetCardName());
         void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
-        SendMessage(RealmcCore::MessagePtr(
-            lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0), 0);
+        SendMessage(lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, *pCardStatus) : 0, 0);
         break;
     }
     }
@@ -96,8 +80,7 @@ void LoadTask::Execute()
     int liCardResult = 0;
 
     mpMemcardState->SetAutosaveState((miFlags & 1) != 0);
-    const int liSelectResult = SelectDevice(
-        static_cast<int>(mTitleInfo.muTitle), (miFlags & 1) != 0, 0);
+    const int liSelectResult = SelectDevice(static_cast<int>(mTitleInfo.GetTitle()), miFlags, 0);
     if (liSelectResult == 7)
         liResult = 2;
 
@@ -105,67 +88,47 @@ void LoadTask::Execute()
     {
         XCONTENT_DATA lContentData;
         liCardResult = XenonUtil::OpenContainer(
-            mpState, &mEntryContentName, 1025, static_cast<int>(mTitleInfo.muTitle),
-            &lContentData, 0);
+            GetState(), &mEntryContentName, 1025, static_cast<int>(mTitleInfo.GetTitle()), &lContentData, 0);
 
-        if (!liCardResult)
+        if (liCardResult == 0)
         {
             if (lContentData.szDisplayName[0])
                 mEntryContentName.SetTitle(lContentData.szDisplayName);
 
-            liCardResult = XenonUtil::LoadFiles(
-                mpState, 1025, miNumEntries, maEntries);
+            liCardResult = XenonUtil::LoadFiles(GetState(), 1025, miNumEntries, maEntries);
 
-            void* const lpClearMemory = RealmcCore::AllocateMem(
-                0, sizeof(RealmcCore::MessageClear));
-            RealmcCore::MessageClear* const lpMessageClear = lpClearMemory
-                ? new (lpClearMemory) RealmcCore::MessageClear()
-                : 0;
-            SendMessageToGame(*this, lpMessageClear);
+            void* const lpClearMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageClear));
+            SendMessage(lpClearMemory ? new (lpClearMemory) RealmcCore::MessageClear() : 0, 0);
 
             mEntryContentName.SetTitle(lContentData.szDisplayName);
 
-            if (!liCardResult)
+            if (liCardResult == 0)
             {
-                void* const lpMemory = RealmcCore::AllocateMem(
-                    0, sizeof(MessageCheckLoadedData));
-                MessageCheckLoadedData* const lpMessage = lpMemory
-                    ? new (lpMemory) MessageCheckLoadedData(
-                          static_cast<u32>(miNumEntries), maEntries)
-                    : 0;
-
-                const RealmcCore::MessagePtr lMessage(lpMessage);
-                const RealmcCore::ResponsePtr lResponse = SendMessage(lMessage, 0);
-                liCardResult = lResponse.GetValue() ? 8 : 0;
+                void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(MessageCheckLoadedData));
+                const RealmcCore::ResponsePtr lResponse = SendMessage(lpMemory
+                    ? new (lpMemory) MessageCheckLoadedData(static_cast<u32>(miNumEntries), maEntries) : 0, 0);
+                liCardResult = 0 != lResponse.GetValue() ? 8 : 0;
             }
         }
 
-        const ThumbnailData lEmptyThumbnail = { 0, 0 };
-        XenonUtil::CloseContainer(mpState, &lContentData, &lEmptyThumbnail);
+        XenonUtil::CloseContainer(GetState(), &lContentData, DataBuffer());
     }
 
-    s32 liCardStatus = XenonUtil::CardResultToCardStatus(
-        static_cast<u32>(liCardResult), mpState);
-    if (liCardStatus &&
-        XenonUtil::CardExists(&mpState->mCardData.maCurrent.DeviceID))
-    {
+    s32 liCardStatus = XenonUtil::CardResultToCardStatus(static_cast<u32>(liCardResult), GetState());
+    if (liCardStatus != 0 && XenonUtil::CardExists(&GetState()->mCardData.maCurrent.DeviceID))
         liCardStatus = 8;
-    }
 
     if (liResult != 2)
     {
+        liResult = 0 != liCardStatus;
         DisplayTcrMessages(&liCardStatus);
-        liResult = liCardStatus != 0;
     }
 
-    void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(MessageLoadDone));
-    MessageLoadDone* const lpMessage = lpMemory
-        ? new (lpMemory) MessageLoadDone(
-              static_cast<u32>(liResult), liCardStatus,
-              mEntryContentName.GetFileName(),
-              static_cast<u32>(miNumEntries), maEntries)
-        : 0;
-    SendMessageToGame(*this, lpMessage);
+    void* const lpDoneMemory = RealmcCore::AllocateMem(0, sizeof(MessageLoadDone));
+    SendMessage(lpDoneMemory
+        ? new (lpDoneMemory) MessageLoadDone(static_cast<u32>(liResult), liCardStatus, mEntryContentName.GetFileName(),
+                                             static_cast<u32>(miNumEntries), maEntries)
+        : 0, 0);
 }
 
 } // namespace RealmcIface

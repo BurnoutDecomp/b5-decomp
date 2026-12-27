@@ -56,6 +56,10 @@
 
 #include "types.hpp"   // u32 -- matches the FreeMemSize declaration in RealmcIfaceMessages.h
 
+// EABase uses wchar_t for char16_t on legacy MSVC targets with 2-byte wchar_t.
+typedef wchar_t char16_t;
+CGS_STATIC_ASSERT((sizeof(char16_t) == 2), "ARTIST UTF-16 code unit");
+
 // <windows.h>, which some Realmc includers drag in, maps SendMessage and
 // GetMessage to their A/W variants. IRunnableTask::SendMessage and the
 // MessageQueue members of those names must keep one spelling in every TU.
@@ -153,6 +157,10 @@ public:
     // Empty: a temporary of it stores nothing (the MemcardState constructor, 0x82C47340).
     allocator() {}
 
+    // EASTL's named form: the basic_string constructors pass "EASTL basic_string" (0x821487F8, ARTIST 0x82B55C04) to an
+    // empty body the linker folded at 0x82AD5078.
+    explicit allocator(const char* pName);
+
     // A call to the shared empty body in ARTIST (0x82B55914 passes the string's allocator word and the caller's).
     allocator(const allocator& rOther);
 
@@ -190,7 +198,8 @@ public:
 
     // Construct from a NUL-terminated string: zero the three pointers, copy the
     // allocator (an empty body), then Assign(pString, pString + strlen(pString)).
-    RealmcString(const char* pString, const allocator& rAllocator);
+    // The default is EASTL_BASIC_STRING_DEFAULT_ALLOCATOR: ARTIST names a fresh allocator at each call (0x82B57030, 0x82B56AE0).
+    RealmcString(const char* pString, const allocator& rAllocator = allocator("EASTL basic_string"));
 
     // Copy constructor (basic_string(const basic_string&)): a fresh buffer over
     // rOther's range, never a shared one.
@@ -211,9 +220,12 @@ public:
     // eastl::basic_string::AllocateSelf(size_type), ARTIST 0x82B56228: a buffer of n characters, or the shared empty string.
     void AllocateSelf(std::size_t n);
 
-    // Release the heap buffer if it is owned: when capacity > 1 and mpBegin is
-    // non-null, hand (mpBegin, mpCapEnd - mpBegin) back to the backend.
-    void Free();
+    // eastl::basic_string::DeallocateSelf, expanded at every use (0x82B5706C, 0x82C46040): release the buffer when it is owned.
+    void Free()
+    {
+        if ((mpCapEnd - mpBegin) > 1)
+            DoFree(mpBegin, static_cast<std::size_t>(mpCapEnd - mpBegin));
+    }
 
     // eastl::basic_string::DoFree, the null test of its own: ARTIST tests the pointer in cr0 (0x82C4605C).
     void DoFree(char* pBlock, std::size_t nCount)
@@ -234,6 +246,42 @@ private:
     char*       mpCapEnd;        // +8
     allocator mAllocator; // +C: empty allocator subobject, natural tail alignment
 };
+
+// Header bodies, as String16's: ARTIST's copies lie beside their first users, SaveTask's functions (0x82B56228, 0x82B562A0,
+// 0x82B562F8), where allocator::allocate and the allocator's copy are calls.
+extern char16_t gRealmcEmptyString16[];
+
+inline void RealmcString::AllocateSelf(std::size_t n)
+{
+    if (n > 1)
+    {
+        mpBegin  = static_cast<char*>(mAllocator.allocate(n, 0));
+        mpEnd    = mpBegin;
+        mpCapEnd = mpBegin + n;
+    }
+    else
+    {
+        mpBegin  = reinterpret_cast<char*>(gRealmcEmptyString16);
+        mpEnd    = mpBegin;
+        mpCapEnd = mpBegin + 1;
+    }
+}
+
+// ARTIST 0x82B562A0 (basic_string::RangeInitialize).
+inline void RealmcString::Assign(const char* pBegin, const char* pEnd)
+{
+    AllocateSelf(static_cast<std::size_t>(pEnd - pBegin) + 1);
+    char* const pDestination = mpBegin;   // CharStringUninitializedCopy(pBegin, pEnd, mpBegin), expanded
+    std::memcpy(pDestination, pBegin, static_cast<std::size_t>(pEnd - pBegin));
+    mpEnd  = pDestination + (pEnd - pBegin);
+    *mpEnd = 0;
+}
+
+inline RealmcString::RealmcString(const char* pString, const allocator& rAllocator)
+    : mpBegin(0), mpEnd(0), mpCapEnd(0), mAllocator(rAllocator)
+{
+    Assign(pString, pString + std::strlen(pString));
+}
 
 // ---------------------------------------------------------------------------
 // EA::Allocator::ICoreAllocator -- the abstract allocator object reached through the
@@ -447,7 +495,7 @@ class MessagePtr
 public:
     // Install the vtable, AddRef the message (the inlined interrupt-masked
     // increment of its refcount), store it.
-    explicit MessagePtr(Message* pMessage);
+    MessagePtr(Message* pMessage);
 
     // Copy: install the vtable, AddRef rOther's message, store it.
     MessagePtr(const MessagePtr& rOther);

@@ -97,6 +97,7 @@ namespace postfx
             void SetTileIndex(s8 ln8Index)                         { mn8TileIndex = ln8Index; }
             void SetZCullIndex(s8 ln8Index)                        { mn8ZCullIndex = ln8Index; }
             void SetZCullAddress(s32 ln32Address)                  { mn32ZCullAddress = ln32Address; }
+            void SetPS3CompressionBase(s32 /*ln32Base*/)           {}   // DWARF: called for both sections; ARTIST 0x827ECD10..0x827ECD8C stores nothing
             void SetNumSections(u32 lu32NumSections)               { mu8NumSections = static_cast<u8>(lu32NumSections); }
             void SetUseStencil(bool lbUse)                         { mbUseStencil = lbUse; }                  // DWARF :241
             rw::IResourceAllocator* GetAllocator() const           { return mpAllocator; }                    // DWARF :254

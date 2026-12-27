@@ -49,10 +49,6 @@
 #include "SDKs/EATech/include/EASTL/memory.h"      // eastl::uninitialized_copy_ptr
 #include "SDKs/Realmc/RealmcCore.h"   // RealmcCore::allocator / g_pRealmcAllocator / MessagePtr
 
-// EABase uses wchar_t for char16_t on legacy MSVC targets with 2-byte wchar_t.
-typedef wchar_t char16_t;
-CGS_STATIC_ASSERT((sizeof(char16_t) == 2), "ARTIST UTF-16 code unit");
-
 namespace RealmcCore
 {
 
@@ -76,6 +72,7 @@ public:
     //                 otherwise allocate nCapacity char16 through the backend and
     //                 seat begin = end = buffer, capEnd = buffer + nCapacity.
     void AllocateSelf(unsigned int nCapacity);
+    void AllocateSelf();
 
     // @ 0x82B55580 -- initialise from the [pFirst, pLast) char16 range: reserve
     //                 (count + 1) via AllocateSelf, copy the range, set mpEnd and
@@ -95,7 +92,8 @@ public:
     // Default -- the empty string: begin = end = the shared empty char16 singleton
     // and capEnd one char16 past it (exactly the small path of AllocateSelf(1); no
     // allocation). This is the state the Trc copy ctor seats each option string in.
-    String16();
+    // ARTIST 0x82B57820, called with a named allocator in XenonRunnableTask::GetCardName (0x82B57D0C..0x82B57D18).
+    explicit String16(const allocator& rAllocator = allocator("EASTL basic_string"));
 
     // Range copy -- construct directly from the [pFirst, pLast) char16 range via
     // RangeInitialize (allocates when the range is non-empty). Backs a String16
@@ -107,11 +105,13 @@ public:
     // body), then RangeInitialize over [pString, pString + length), where the
     // length is a char16 scan to the terminating zero. Used by the card-label
     // read (XenonRunnableTask), the Trc value constructor and the task bodies.
-    String16(const char16_t* pString, const allocator& rAllocator);
+    // The default is EASTL_BASIC_STRING_DEFAULT_ALLOCATOR: ARTIST names a fresh allocator at each call (0x82B55C04, 0x82B57334).
+    String16(const char16_t* pString, const allocator& rAllocator = allocator("EASTL basic_string"));
 
     // Copy constructor (eastl::basic_string(const basic_string&)): a fresh buffer
     // through RangeInitialize over rOther's range, never a shared one.
     String16(const String16& rOther)
+        : mpBegin(0), mpEnd(0), mpCapEnd(0), mAllocator(rOther.mAllocator)
     {
         RangeInitialize(rOther.mpBegin, rOther.mpEnd);
     }
@@ -191,11 +191,18 @@ private:
 // calls; in RealmcCore's own object both are expanded.
 extern char16_t gRealmcEmptyString16[];
 
-inline String16::String16()
+inline String16::String16(const allocator& rAllocator)
+    : mpBegin(0), mpEnd(0), mpCapEnd(0), mAllocator(rAllocator)
 {
-    mpBegin         = gRealmcEmptyString16;
-    mpEnd           = gRealmcEmptyString16;
-    mpCapEnd        = gRealmcEmptyString16 + 1;
+    AllocateSelf();
+}
+
+// eastl::basic_string::AllocateSelf(): the shared empty string.
+inline void String16::AllocateSelf()
+{
+    mpBegin  = gRealmcEmptyString16;
+    mpEnd    = gRealmcEmptyString16;
+    mpCapEnd = gRealmcEmptyString16 + 1;
 }
 
 inline String16::String16(const char16_t* pFirst, const char16_t* pLast)

@@ -22,34 +22,6 @@ namespace RealmcCore
 // apart, i.e. a single-element zero buffer, the EASTL empty-string terminator.
 char16_t gRealmcEmptyString16[1] = { 0 };
 
-// The char string's two members, basic_string<char, RealmcCore::allocator>. ARTIST emits them in another object than
-// allocator::allocate, which stays a call (0x82B56254).
-void RealmcString::AllocateSelf(std::size_t n)
-{
-    if (n > 1)
-    {
-        mpBegin  = static_cast<char*>(mAllocator.allocate(n, 0));
-        mpEnd    = mpBegin;
-        mpCapEnd = mpBegin + n;
-    }
-    else
-    {
-        mpBegin  = reinterpret_cast<char*>(gRealmcEmptyString16);
-        mpEnd    = mpBegin;
-        mpCapEnd = mpBegin + 1;
-    }
-}
-
-// ARTIST 0x82B562A0 (basic_string::RangeInitialize).
-void RealmcString::Assign(const char* pBegin, const char* pEnd)
-{
-    AllocateSelf(static_cast<std::size_t>(pEnd - pBegin) + 1);
-    char* const pDestination = mpBegin;   // CharStringUninitializedCopy(pBegin, pEnd, mpBegin), expanded
-    std::memcpy(pDestination, pBegin, static_cast<std::size_t>(pEnd - pBegin));
-    mpEnd  = pDestination + (pEnd - pBegin);
-    *mpEnd = 0;
-}
-
 // ---------------------------------------------------------------------------
 // String16 special members -- the eastl::basic_string ctor/dtor the X360 folds
 // inline into its owners (RealmcCore::Trc), de-inlined here (see RealmcContainers.h).

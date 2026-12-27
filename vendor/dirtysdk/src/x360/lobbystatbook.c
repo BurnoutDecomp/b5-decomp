@@ -117,10 +117,14 @@ static void _LobbyStatbookViewCb(LobbyApiRefT* pLobby, LobbyApiMsgT* pMsg, void*
     case 'time':
         pStatbook->iError = LOBBYSTATBOOK_ERROR_TIMEOUT;
         return;
+    case 'over':
+        pStatbook->iError = LOBBYSTATBOOK_ERROR_MISC;
+        return;
+    case 'dber':
+        pStatbook->iError = LOBBYSTATBOOK_ERROR_MISC;
+        return;
     default:
         NetPrintfCode("_LobbyStatbookViewCb: unexpected error %x\n", pMsg->code);
-    case 'dber':
-    case 'over':
         pStatbook->iError = LOBBYSTATBOOK_ERROR_MISC;
         return;
     }

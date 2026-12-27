@@ -32,7 +32,7 @@ namespace RealmcIface
 // ---------------------------------------------------------------------------
 MessageLoadDone::MessageLoadDone(uint32_t uId, int iField24, const char* pText,
                                  u32 uField1C, void* pField20)
-    : RealmcCore::MessageString(uId, RealmcCore::RealmcString(pText, RealmcCore::allocator()))
+    : RealmcCore::MessageString(uId, pText)
     , muField1C(uField1C)
     , mpField20(pField20)
     , miField24(iField24)

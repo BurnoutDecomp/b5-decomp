@@ -688,8 +688,8 @@ namespace GameTalk
     void GameTalkManager::ReceiverCallback(const char* lpacMessage, u32 luLength)
     {
         const s32 liLength = static_cast<s32>(luLength);
-        s32 liOffset = 0;
         s32 liStep = 0;   // ARTIST keeps the record's length in memory (0x50(r1), cleared at 0x828391BC)
+        s32 liOffset = 0;
 
         while (liOffset < liLength)
         {

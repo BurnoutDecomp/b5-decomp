@@ -85,6 +85,7 @@ public:
         u32  GetTextureType() const { return mu32TextureType; }
         u32  GetBufferFormat() const { return mu32BufferFormat; }
         u32  GetBaseEDRAM() const { return mu32BaseEDRAM; }
+        s32  GetPS3CompressionBase() const { return miPS3CompressionBase; }   // DWARF h:122
         s8   GetTileIndex() const { return ms8TileIndex; }
         s8   GetZCullIndex() const { return ms8ZCullIndex; }
         s32  GetZCullAddress() const { return miZCullAddress; }

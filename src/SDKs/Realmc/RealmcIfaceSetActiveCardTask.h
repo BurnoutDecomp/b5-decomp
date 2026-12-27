@@ -13,7 +13,7 @@ public:
                       RealmcCore::MemcardState* pMemcardState,
                       XenonUtil::State* pState,
                       const GameInfo* pGameInfo,
-                      s32 iField18, s32 iField1C, s32 iField20, char cField24);
+                      s32 iField18, s32 iField1C, s32 iField20, u8 uField24);
     ~SetActiveCardTask();
 
     static void operator delete(void* lpBlock, size_t luSize)
@@ -32,7 +32,7 @@ private:
     s32 miField18;              // +0x18 (native role not independently named)
     s32 miField1C;              // +0x1C (native role not independently named)
     s32 miField20;              // +0x20 (content flag selected by Execute)
-    char mcField24;             // +0x24 (native byte tested by Execute)
+    u8 muField24;               // +0x24 (native byte tested by Execute)
 };
 
 } // namespace RealmcIface

@@ -34,6 +34,7 @@
 #include <xtl.h>   // HANDLE / DWORD / WCHAR (the X360 wraps Win32 file/handle types; host Win32 on PC)
 #include <cstddef>     // offsetof
 
+#include "SDKs/Realmc/RealmcDataBuffer.h"     // RealmcIface::DataBuffer (the thumbnail: bytes and byte count)
 #include "SDKs/Realmc/RealmcCardData.h"       // RealmcIface::CardData (embedded in State at +0x08)
 #include "SDKs/Realmc/RealmcLoadEntryInfo.h"  // RealmcIface::LoadEntryInfo (the 48-byte save entry)
 
@@ -49,17 +50,6 @@ CGS_STATIC_ASSERT((sizeof(XCONTENT_DATA) == 0x134), "XCONTENT_DATA size");
 CGS_STATIC_ASSERT((offsetof(XCONTENT_DATA, szDisplayName) == 0x08), "XCONTENT_DATA display name offset");
 CGS_STATIC_ASSERT((offsetof(XCONTENT_DATA, szFileName) == 0x108), "XCONTENT_DATA file name offset");
 CGS_STATIC_ASSERT((sizeof(XOVERLAPPED) == 0x1c), "XOVERLAPPED size");
-
-// ---------------------------------------------------------------------------
-// ThumbnailData -- the { pointer, byte-count } thumbnail descriptor the save
-// path hands to XContentSetThumbnail (X360 reads *a3 == data pointer,
-// *(a3+4) == byte count).
-// ---------------------------------------------------------------------------
-struct ThumbnailData
-{
-    const BYTE* mpbData;  // +0x00  thumbnail bytes
-    DWORD       mcbData;  // +0x04  thumbnail size (0 == none)
-};
 
 // ---------------------------------------------------------------------------
 // XenonUtil -- static memory-card platform helpers. Every method returns a
@@ -140,11 +130,11 @@ public:
     static int OpenContainer(State* lpState, const void* lpName, s32 liFlags, int liOpenMode,
                              XCONTENT_DATA* lpContentData, bool* lpbCreatedNew);
     static int CloseContainer(State* lpState, const XCONTENT_DATA* lpContentData,
-                              const ThumbnailData* lpThumbnail);
+                              const DataBuffer& lrThumbnail);
     static int DeleteContainer(State* lpState, const XCONTENT_DATA* lpContentData);
     static int FlushContainer(State* lpState);
     static int SetThumbnail(State* lpState, const XCONTENT_DATA* lpContentData,
-                            const ThumbnailData* lpThumbnail);
+                            const DataBuffer& lrThumbnail);
 
     // File-level helpers. lpHandleOut receives the open Win32 handle (or -1).
     static int OpenFile(State* lpState, const char* lpFileName, s32 liFlags, HANDLE* lpHandleOut);
@@ -157,7 +147,7 @@ public:
     static int SaveDataRegular(HANDLE lHandle, const LoadEntryInfo* lpEntry);
     static int LoadFiles(State* lpState, s32 liMode, int liCount, const LoadEntryInfo* lpEntries);
     static int SaveFiles(State* lpState, const XCONTENT_DATA* lpContentData,
-                         const ThumbnailData* lpThumbnail, s32 liMode, int liCount,
+                         const DataBuffer& lrThumbnail, s32 liMode, int liCount,
                          const LoadEntryInfo* lpEntries);
 
     // Header / integrity verification of the on-disk "MC02" file records.

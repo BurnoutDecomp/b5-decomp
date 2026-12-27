@@ -58,6 +58,10 @@ public:
     //                 on first use.
     static TitleInfo& Empty();
 
+    // PROVISIONAL NAME, expanded everywhere: the load and save tasks read the word before their own flags (0x82B57444,
+    // 0x82B56654), as the value of an accessor is.
+    uint32_t GetTitle() const { return muTitle; }
+
     uint32_t muTitle;   // +0x00  opaque title/state word (the copied word)
 };
 // sizeof(TitleInfo) == 0x04 (4) bytes.

@@ -32,6 +32,10 @@ EA::Allocator::ICoreAllocator* g_pRealmcAllocator = 0;
 //
 // Tail-call: backend->[+8](backend, r4=nSize, r5=tag, r6=nExtra).
 // ---------------------------------------------------------------------------
+allocator::allocator(const char* /*pName*/)
+{
+}
+
 allocator::allocator(const allocator& /*rOther*/)
 {
 }
@@ -253,49 +257,6 @@ void Response::Apply(IMessageProcessor* pProcessor)
 // ---------------------------------------------------------------------------
 Response::~Response()
 {
-}
-
-// ===========================================================================
-// RealmcString -- the owned string inside MessageString.
-// ===========================================================================
-
-// ---------------------------------------------------------------------------
-// RealmcString::RealmcString(const char*, const allocator&)
-//
-//   zero begin / end / capEnd
-//   copy the allocator             (an empty body shared by many symbols)
-//   n = strlen(pString)            (byte scan to the NUL)
-//   Assign(pString, pString + n)   (the RangeInitialize helper)
-//
-// The eastl::basic_string<char, RealmcCore::allocator> C-string constructor.
-// ---------------------------------------------------------------------------
-RealmcString::RealmcString(const char* pString, const allocator& rAllocator)
-    : mpBegin(0), mpEnd(0), mpCapEnd(0), mAllocator(rAllocator)
-{
-    const char* pEnd = pString;
-    while (*pEnd != '\0')
-    {
-        ++pEnd;
-    }
-    Assign(pString, pEnd);
-}
-
-// ---------------------------------------------------------------------------
-// RealmcString::Free  (the guard inlined into MessageString::~MessageString)
-//
-//   n = mpCapEnd - mpBegin ; if (n > 1 && mpBegin) backend->Free(mpBegin, n)
-//
-// Free the buffer only when it is genuinely heap-owned (capacity > 1 and the
-// begin pointer is non-null); the shared empty singleton is never freed. The
-// byte capacity is the size handed to the sized Free.
-// ---------------------------------------------------------------------------
-void RealmcString::Free()
-{
-    const std::ptrdiff_t nCapacity = mpCapEnd - mpBegin;
-    if (nCapacity > 1)
-    {
-        DoFree(mpBegin, static_cast<std::size_t>(nCapacity));
-    }
 }
 
 // ===========================================================================

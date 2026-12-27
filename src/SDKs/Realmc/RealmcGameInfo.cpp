@@ -30,21 +30,18 @@ namespace RealmcIface
 // store-for-store.
 // ---------------------------------------------------------------------------
 GameInfo::GameInfo(const void* pSource)
+    : muField4C(0)
 {
-    mThumbnail.mpbData = 0;
-    mThumbnail.mcbData = 0;
-    muField4C = 0;
     std::memcpy(maName, pSource, sizeof(maName) + sizeof(muField40)); // 66 bytes
     muField40 = 0;
 }
 
 // GameInfo helper @0x82B51990 (unlabelled in ARTIST): store the thumbnail pair (*pThumbnail) and the
 // content-area word, copy the 66-byte head, then clear muField40.
-GameInfo::GameInfo(const void* pHead, const ThumbnailData* pThumbnail, uint32_t luField4C)
+GameInfo::GameInfo(const void* pHead, const DataBuffer& rThumbnail, uint32_t luField4C)
+    : mThumbnail(rThumbnail)
+    , muField4C(luField4C)
 {
-    mThumbnail.mpbData = pThumbnail->mpbData;
-    mThumbnail.mcbData = pThumbnail->mcbData;
-    muField4C = luField4C;
     std::memcpy(maName, pHead, sizeof(maName) + sizeof(muField40));
     muField40 = 0;
 }

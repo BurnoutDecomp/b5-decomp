@@ -14,13 +14,13 @@ SetActiveCardTask::SetActiveCardTask(RealmcCore::MessageQueue* pMessageQueue,
                                      RealmcCore::MemcardState* pMemcardState,
                                      XenonUtil::State* pState,
                                      const GameInfo* pGameInfo,
-                                     s32 iField18, s32 iField1C, s32 iField20, char cField24)
+                                     s32 iField18, s32 iField1C, s32 iField20, u8 uField24)
     : XenonRunnableTask(pMessageQueue, pMemcardState, pState)
     , mpGameInfo(pGameInfo)
     , miField18(iField18)
     , miField1C(iField1C)
     , miField20(iField20)
-    , mcField24(cField24)
+    , muField24(uField24)
 {
 }
 
@@ -31,26 +31,27 @@ SetActiveCardTask::~SetActiveCardTask()
 // ARTIST SetActiveCardTask::Execute @0x82B55018.
 void SetActiveCardTask::Execute()
 {
-    if (miField18 == 0 || mpState->mCardData == CardData::Empty())
-        mpState->mCardData = CardData::Empty();
+    if (miField18 == 0 || GetState()->mCardData == CardData::Empty())
+        GetState()->mCardData = CardData::Empty();
 
-    if (mcField24)
+    if (muField24)
     {
-        if (miField20 == 0x100 || miField20 == 0x200)
-            mpState->muContentFlags = static_cast<DWORD>(miField20);
-        else
-            mpState->muContentFlags = 0;
+        switch (miField20)
+        {
+        case 0x100:
+            GetState()->muContentFlags = 0x100;
+            break;
+        case 0x200:
+            GetState()->muContentFlags = 0x200;
+            break;
+        default:
+            GetState()->muContentFlags = 0;
+            break;
+        }
     }
 
     void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(MessageSetActiveCardDone));
-    MessageSetActiveCardDone* const lpMessage = lpMemory
-        ? new (lpMemory) MessageSetActiveCardDone(0, 0)
-        : 0;
-
-    {
-        const RealmcCore::MessagePtr lMessage(lpMessage);
-        const RealmcCore::ResponsePtr lResponse = SendMessage(lMessage, 0);
-    }
+    SendMessage(lpMemory ? new (lpMemory) MessageSetActiveCardDone(0, 0) : 0, 0);
 }
 
 } // namespace RealmcIface

@@ -42,7 +42,7 @@ MemcardInterfaceImpl::MemcardInterfaceImpl(EA::Thread::ThreadParameters* pThread
                                            IGameInterface* pGameInterface,
                                            const GameInfo& rGameInfo)
     : MemcardInterface()
-    , mGameInfo(rGameInfo.maName, &rGameInfo.mThumbnail, rGameInfo.muField4C)
+    , mGameInfo(rGameInfo.maName, rGameInfo.mThumbnail, rGameInfo.muField4C)
     , mMutex(0, false)
     , mpWorkerThread(0)
     , mMessageQueue()
@@ -202,7 +202,7 @@ void MemcardInterfaceImpl::SetActiveCard(int liField18, int liField24, int liFie
         ? new (lpMemory) SetActiveCardTask(&mMessageQueue, &mMemcardState,
                                           &maStates[gSignedUserIndex], &mGameInfo,
                                           liField18, 0, liField20,
-                                          static_cast<char>(liField24))
+                                          static_cast<u8>(liField24))
         : 0;
     RunAsync(lpTask);
 }

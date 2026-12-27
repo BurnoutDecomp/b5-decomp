@@ -34,7 +34,7 @@
 
 #include <cstddef>
 #include "types.hpp"
-#include "SDKs/Realmc/RealmcXenonUtil.h" // ThumbnailData at +0x44
+#include "SDKs/Realmc/RealmcXenonUtil.h" // DataBuffer at +0x44
 
 namespace RealmcIface
 {
@@ -48,11 +48,14 @@ public:
     explicit GameInfo(const void* pSource);
     // @ 0x82B51990 (unnamed in ARTIST; its only caller is MemcardInterfaceImpl's constructor, 0x82B5230C, which passes
     // the source GameInfo's head, its thumbnail address and its content-area word). No DWARF covers the library.
-    GameInfo(const void* pHead, const ThumbnailData* pThumbnail, uint32_t luField4C);
+    GameInfo(const void* pHead, const DataBuffer& rThumbnail, uint32_t luField4C);
+
+    // PROVISIONAL NAME, expanded in SaveTask::Execute: the address is taken before the task's own count is read (0x82B56A14).
+    const DataBuffer& GetThumbnail() const { return mThumbnail; }
 
     uint8_t  maName[64];  // +0x00  64-byte name buffer
     uint16_t muField40;   // +0x40  re-zeroed after the copy
-    ThumbnailData mThumbnail; // +0x44
+    DataBuffer mThumbnail; // +0x44
     uint32_t muField4C;   // +0x4C
 };
 // sizeof(GameInfo) == 0x50 (80) bytes.

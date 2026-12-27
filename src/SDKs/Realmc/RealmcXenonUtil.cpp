@@ -45,8 +45,12 @@ namespace
     // stored through their own addresses (0x82B54028..0x82B54040, 0x82B5412C..0x82B54130): three 4-byte clears.
     struct FileHeader
     {
-        FileHeader() : muMagic(0), muFileSize(0), muReserved(0), muDataSize(0)
+        FileHeader()
         {
+            muMagic = 0;
+            muReserved = 0;
+            muDataSize = 0;
+            muFileSize = 0;
             std::memset(&muEmptyCrc, 0, 4);
             std::memset(&muDataCrc, 0, 4);
             std::memset(&muHeaderCrc, 0, 4);
@@ -101,85 +105,19 @@ void XenonUtil::InitState(State* lpState, u32 luContentArea)
 }
 
 // ---------------------------------------------------------------------------
-// CardExists @ 0x82B53A18 -- 0 if the named device is present, 2 otherwise.
+// CloseState @ 0x82B53400 -- close the notification/file handle and reset the
+// device/overlapped/user state. Returns the CloseHandle BOOL.
 // ---------------------------------------------------------------------------
-int XenonUtil::CardExists(const XCONTENTDEVICEID* lpuDeviceId)
+BOOL XenonUtil::CloseState(State* lpState)
 {
-    if (*lpuDeviceId != 0)
-    {
-        if (XContentGetDeviceState(*lpuDeviceId, 0) == 0)
-            return 0;
-    }
-    return 2;
-}
-
-// ---------------------------------------------------------------------------
-// CheckCardChanged @ 0x82B53A58 -- consume the card-change notification. When
-// the active card's device is still present the event is ignored; otherwise
-// latch the 0x200 selector content flags and report the change.
-// ---------------------------------------------------------------------------
-int XenonUtil::CheckCardChanged(State* lpState)
-{
-    DWORD luNotificationId;
-    ULONG_PTR luNotificationData;
-    if (XNotifyGetNext(lpState->mhNotification, 11, &luNotificationId, &luNotificationData))
-    {
-        if (luNotificationId == 11)
-        {
-            if (lpState->mCardData.maCurrent.DeviceID == 0
-                || XContentGetDeviceState(lpState->mCardData.maCurrent.DeviceID, 0) != 0)
-            {
-                lpState->muContentFlags = 0x200;
-                return 1;
-            }
-        }
-    }
-    return 0;
-}
-
-// ---------------------------------------------------------------------------
-// CardResultToCardStatus @ 0x82B53AD8 -- map an internal card RESULT code to
-// the public card STATUS the worker tasks report. The X360 compiles this as a
-// 16-entry byte jump table (byte_82148638 @ 0x82148638, rodata-attested:
-// 00 40 08 40 40 40 20 28 28 30 40 00 30 38 08 40; +off from loc_82B53B08:
-// 0x00=ret 0, 0x08=mbDeviceMounted?8:7, 0x20=ret 4, 0x28=ret 2, 0x30=ret 3,
-// 0x38=ret 5, 0x40=ret 1). The State* second argument is real even though the
-// pseudocode drops it: the 0x08 fragment reads 0xB0(r4) and every caller loads
-// r4 from [task+0x10] before the call.
-// ---------------------------------------------------------------------------
-int XenonUtil::CardResultToCardStatus(u32 luResult, const State* lpState)
-{
-    switch (luResult)
-    {
-        case 0:                              // ok
-        case 11:
-            return 0;
-        case 2:                              // card removed / not present
-        case 14:                             // cancelled
-        {
-            // No DWARF covers the library. ARTIST loads the unmounted status first and overwrites it (0x82B53B14 `li r3,7`,
-            // `cmplwi`, `beqlr`, 0x82B53B20 `li r3,8`): a status that is assigned, not a returned ternary (which is
-            // computed branch-free with cntlzw).
-            int liStatus = 7;
-            if (lpState->mbDeviceMounted)
-                liStatus = 8;
-            return liStatus;
-        }
-        case 6:
-            return 4;
-        case 7:                              // wrong device
-        case 8:                              // generic I/O error
-            return 2;
-        case 9:                              // not enough space
-        case 12:
-            return 3;
-        case 13:                             // not signed in
-            return 5;
-        case 15:                             // the table's last label (ARTIST 0x82B53AD8: cmplwi r3,0xf, 16 entries)
-            return 1;
-        default:                             // 1/3/4/5/10 and anything > 15
-            return 1;
-    }
+    HANDLE lHandle = lpState->mhNotification;
+    lpState->mbCancel = 1;                       // *a1 = 1 (byte)
+    BOOL lResult = CloseHandle(lHandle);
+    lpState->mhNotification = INVALID_HANDLE_VALUE;   // -1
+    std::memset(&lpState->mOverlapped, 0, sizeof(lpState->mOverlapped));        // zero the 28-byte async descriptor
+    gSignedUserIndex = KU_NO_USER;                // dword_82F8797C = -1
+    lpState->miResult = 0;
+    return lResult;
 }
 
 // ---------------------------------------------------------------------------
@@ -198,22 +136,6 @@ int XenonUtil::CheckState(State* lpState)
         lpState->miResult = 0;
         return 0;
     }
-}
-
-// ---------------------------------------------------------------------------
-// CloseState @ 0x82B53400 -- close the notification/file handle and reset the
-// device/overlapped/user state. Returns the CloseHandle BOOL.
-// ---------------------------------------------------------------------------
-BOOL XenonUtil::CloseState(State* lpState)
-{
-    HANDLE lHandle = lpState->mhNotification;
-    lpState->mbCancel = 1;                       // *a1 = 1 (byte)
-    BOOL lResult = CloseHandle(lHandle);
-    lpState->mhNotification = INVALID_HANDLE_VALUE;   // -1
-    std::memset(&lpState->mOverlapped, 0, sizeof(lpState->mOverlapped));        // zero the 28-byte async descriptor
-    gSignedUserIndex = KU_NO_USER;                // dword_82F8797C = -1
-    lpState->miResult = 0;
-    return lResult;
 }
 
 // ---------------------------------------------------------------------------
@@ -271,159 +193,26 @@ int XenonUtil::DeviceSelectorUpdate(State* lpState, DWORD* /*lpuDeviceId*/)
 }
 
 // ---------------------------------------------------------------------------
-// DeviceSelectorShow @ 0x82B53CA8 -- run the device-selector UI, poll it to
-// completion, then latch the chosen device's data into State::mCardData.
-// ---------------------------------------------------------------------------
-int XenonUtil::DeviceSelectorShow(State* lpState, u64 luBytesRequested, int liMode)
-{
-    int liResult = CheckState(lpState);
-    if (liResult != 0)
-        return liResult;
-
-    DWORD luDeviceId = 0;                          // the selected device id (BYREF)
-    DWORD dwContentType = (liMode == 1) ? 3 : 1;
-    std::memset(&lpState->mOverlapped, 0, sizeof(lpState->mOverlapped));          // zero the async descriptor
-
-    // Kick the selector UI until it starts (returns ERROR_IO_PENDING == 997) or
-    // the operation is cancelled.
-    ULARGE_INTEGER lBytesRequested;
-    lBytesRequested.QuadPart = luBytesRequested;
-    DWORD luShow;
-    do
-    {
-        luShow = XShowDeviceSelectorUI(gSignedUserIndex, dwContentType, lpState->muContentFlags,
-                                       lBytesRequested, &luDeviceId, &lpState->mOverlapped);
-    } while (!lpState->mbCancel && luShow != 997);
-
-    // Pump it to completion (Update returns != 15) or until cancelled.
-    int liStatus;
-    do
-    {
-        liStatus = DeviceSelectorUpdate(lpState, &luDeviceId);
-        u32 luSleepMs = 10;
-        EA::Thread::ThreadSleep(&luSleepMs);
-    } while (!lpState->mbCancel && liStatus == 15);
-
-    if (luDeviceId == 0)
-        liStatus = 14;                              // nothing chosen == cancelled
-    if (liStatus == 0)
-        liStatus = CheckState(lpState);
-
-    lpState->mCardData = CardData::Empty();
-
-    if (liStatus == 0)
-    {
-        lpState->muContentFlags = lpState->muNextContentFlags;
-        switch (XContentGetDeviceData(luDeviceId, &lpState->mCardData.maCurrent))
-        {
-        case 0:
-            liStatus = 0;
-            break;
-        case 1167:
-            liStatus = 14;
-            break;
-        default:
-            liStatus = 1;
-            break;
-        }
-    }
-    return liStatus;
-}
-
-// ---------------------------------------------------------------------------
-// OpenContainer @ 0x82B53DE8 -- build the XCONTENT_DATA and open/create the
-// content package. Classifies the XContentCreate result into a card code.
-// ---------------------------------------------------------------------------
-int XenonUtil::OpenContainer(State* lpState, const void* lpName, s32 liFlags, int liOpenMode,
-                             XCONTENT_DATA* lpContentData, bool* lpbCreatedNew)
-{
-    std::memset(lpContentData, 0, 308);            // memset(a5, 0, 0x134)
-
-    int liResult = CheckState(lpState);
-    if (liResult != 0)
-        return liResult;
-
-    const char* lpFileName = static_cast<const char*>(lpName) + 256;   // ascii name follows at +256 (0x82B53E30)
-
-    lpContentData->DeviceID = lpState->mCardData.maCurrent.DeviceID;   // *a5 = *(a1+8)
-    lpContentData->dwContentType = (liOpenMode == 1) ? 3 : 1;
-
-    std::wcsncpy(lpContentData->szDisplayName, static_cast<const wchar_t*>(lpName), 127);
-    lpContentData->szDisplayName[127] = 0;                            // *(a5+262) = 0
-    std::strncpy(lpContentData->szFileName, lpFileName, 41);
-    lpContentData->szFileName[41] = 0;                               // *(a5+305) = 0
-
-    // liFlags is a full word in ARTIST (0x82B53E74 `rlwinm r11,r29,0,0x1e,0x1e` tests it with no extsh).
-    DWORD dwContentFlags = (liFlags & 2) ? 4u : 3u;   // CREATE_ALWAYS(open-always) vs OPEN_EXISTING-create
-    if (liFlags & 0x400)
-        dwContentFlags |= 0x10u;
-
-    DWORD luDisposition;
-    DWORD luErr = XContentCreate(gSignedUserIndex, KPSZ_XENON_ROOT, lpContentData, dwContentFlags,
-                                 &luDisposition, 0, 0);
-    if (lpbCreatedNew)
-        *lpbCreatedNew = (luDisposition == 2);
-
-    // Classify the create result: ARTIST 0x82B53ED8 compares 0x456 first and splits the case set into
-    // ranges (0x14..0x15, 0x48e..0x48f), the shape of one switch whose arms return in place.
-    switch (luErr)
-    {
-    case 0:
-        lpState->mbContainerOpen = 1;
-        return liResult;
-    case 3:
-        return 9;
-    case 15:
-    case 20:
-    case 21:
-    case 1110:
-    case 1112:
-    case 1166:
-    case 1167:
-    case 1617:
-    case 1627:
-        return 2;
-    default:
-        return 8;
-    }
-}
-
-// ---------------------------------------------------------------------------
-// SetThumbnail @ 0x82B53B50 -- push the supplied thumbnail to the current
-// content package (no-op when the descriptor is empty).
-// ---------------------------------------------------------------------------
-int XenonUtil::SetThumbnail(State* lpState, const XCONTENT_DATA* lpContentData,
-                            const ThumbnailData* lpThumbnail)
-{
-    (void)lpState;   // the X360 body ignores its state argument
-    // No DWARF for the Realmc library: ARTIST keeps the result in r31, set to 0 first (0x82B53B64),
-    // to 2 on the removed-device errors (0x82B53BA4) and to 1 on any other failure (0x82B5439C).
-    int liResult = 0;
-    if (lpThumbnail->mcbData != 0)
-    {
-        DWORD luErr = XContentSetThumbnail(gSignedUserIndex, lpContentData,
-                                           lpThumbnail->mpbData, lpThumbnail->mcbData, 0);
-        if (luErr == 1617 || luErr == 1110)
-            liResult = 2;
-        else if (luErr != 0)
-            liResult = 1;
-    }
-    return liResult;
-}
-
-// ---------------------------------------------------------------------------
 // CloseContainer @ 0x82B53600 -- close the open package, clear the open flag,
 // then re-set the thumbnail if one is supplied.
 // ---------------------------------------------------------------------------
 int XenonUtil::CloseContainer(State* lpState, const XCONTENT_DATA* lpContentData,
-                              const ThumbnailData* lpThumbnail)
+                              const DataBuffer& lrThumbnail)
 {
     XContentClose(KPSZ_XENON_ROOT, 0);
     lpState->mbContainerOpen = 0;
 
     int liResult = CheckState(lpState);
-    if (liResult == 0)
-        liResult = SetThumbnail(lpState, lpContentData, lpThumbnail);
+    // SetThumbnail's body, written out here: ARTIST 0x82B53640..0x82B53684 has no call, SaveFiles (0x82B541D8) has one.
+    if (liResult == 0 && lrThumbnail.muSize != 0)
+    {
+        DWORD luErr = XContentSetThumbnail(gSignedUserIndex, lpContentData,
+                                           static_cast<const BYTE*>(lrThumbnail.mpData), lrThumbnail.muSize, 0);
+        if (luErr == 1617 || luErr == 1110)
+            liResult = 2;
+        else if (luErr != 0)
+            liResult = 1;
+    }
     return liResult;
 }
 
@@ -560,29 +349,6 @@ int XenonUtil::CloseFile(State* lpState, HANDLE* lpHandle)
 }
 
 // ---------------------------------------------------------------------------
-// ReadFile @ 0x82B53BC0 -- read exactly luBytes; 10 on a short read, 2 on a
-// removed-device error, 1 otherwise.
-// ---------------------------------------------------------------------------
-int XenonUtil::ReadFile(HANDLE lHandle, void* lpBuffer, u32 luBytes, DWORD* lpuBytesRead)
-{
-    int liResult = 1;
-    DWORD luRead;   // ARTIST 0x82B53BD4: no store before the call (only &luRead is passed)
-    if (::ReadFile(lHandle, lpBuffer, luBytes, &luRead, 0))
-    {
-        liResult = (luRead != 0 && luRead == luBytes) ? 0 : 10;
-    }
-    else
-    {
-        DWORD luErr = GetLastError();
-        if (luErr == 1110 || luErr == 1617)
-            liResult = 2;
-    }
-    if (lpuBytesRead)
-        *lpuBytesRead = luRead;
-    return liResult;
-}
-
-// ---------------------------------------------------------------------------
 // WriteFile @ 0x82B53990 -- write exactly luBytes; 2 removed / 7 read-only /
 // 1 short-or-error.
 // ---------------------------------------------------------------------------
@@ -609,45 +375,294 @@ int XenonUtil::WriteFile(HANDLE lHandle, const void* lpBuffer, DWORD luBytes, DW
 }
 
 // ---------------------------------------------------------------------------
-// ReadFileLayer2 @ 0x82B540F0 -- read a "MC02" record from an open file into the
-// entry's data buffer, verifying the header and the payload CRC.
-//
-//   1. read the 28-byte header, verify magic/size against the real file size;
-//   2. confirm the header's stored data size matches the entry's expected size;
-//   3. read exactly that many bytes into the entry's mpData buffer;
-//   4. confirm the read length, then CRC the payload and verify it against the
-//      header's stored data checksum.
-// Any mismatch yields 8 (generic I/O error); ReadFile propagates its own codes.
+// CardExists @ 0x82B53A18 -- 0 if the named device is present, 2 otherwise.
 // ---------------------------------------------------------------------------
-int XenonUtil::ReadFileLayer2(HANDLE lHandle, const LoadEntryInfo* lpEntry)
+int XenonUtil::CardExists(const XCONTENTDEVICEID* lpuDeviceId)
 {
-    FileHeader lHeader;       // the on-disk 28-byte "MC02" record
-    DWORD luBytesRead = 0;
+    if (*lpuDeviceId != 0)
+    {
+        if (XContentGetDeviceState(*lpuDeviceId, 0) == 0)
+            return 0;
+    }
+    return 2;
+}
 
-    DWORD luFileSize = GetFileSize(lHandle, 0);
+// ---------------------------------------------------------------------------
+// CheckCardChanged @ 0x82B53A58 -- consume the card-change notification. When
+// the active card's device is still present the event is ignored; otherwise
+// latch the 0x200 selector content flags and report the change.
+// ---------------------------------------------------------------------------
+int XenonUtil::CheckCardChanged(State* lpState)
+{
+    DWORD luNotificationId;
+    ULONG_PTR luNotificationData;
+    if (XNotifyGetNext(lpState->mhNotification, 11, &luNotificationId, &luNotificationData))
+    {
+        if (luNotificationId == 11)
+        {
+            if (lpState->mCardData.maCurrent.DeviceID == 0
+                || XContentGetDeviceState(lpState->mCardData.maCurrent.DeviceID, 0) != 0)
+            {
+                lpState->muContentFlags = 0x200;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
 
-    int liResult = ReadFile(lHandle, &lHeader, 28, &luBytesRead);
+// ---------------------------------------------------------------------------
+// CardResultToCardStatus @ 0x82B53AD8 -- map an internal card RESULT code to
+// the public card STATUS the worker tasks report. The X360 compiles this as a
+// 16-entry byte jump table (byte_82148638 @ 0x82148638, rodata-attested:
+// 00 40 08 40 40 40 20 28 28 30 40 00 30 38 08 40; +off from loc_82B53B08:
+// 0x00=ret 0, 0x08=mbDeviceMounted?8:7, 0x20=ret 4, 0x28=ret 2, 0x30=ret 3,
+// 0x38=ret 5, 0x40=ret 1). The State* second argument is real even though the
+// pseudocode drops it: the 0x08 fragment reads 0xB0(r4) and every caller loads
+// r4 from [task+0x10] before the call.
+// ---------------------------------------------------------------------------
+int XenonUtil::CardResultToCardStatus(u32 luResult, const State* lpState)
+{
+    switch (luResult)
+    {
+        case 0:                              // ok
+        case 11:
+            return 0;
+        case 2:                              // card removed / not present
+        case 14:                             // cancelled
+        {
+            // No DWARF covers the library. ARTIST loads the unmounted status first and overwrites it (0x82B53B14 `li r3,7`,
+            // `cmplwi`, `beqlr`, 0x82B53B20 `li r3,8`): a status that is assigned, not a returned ternary (which is
+            // computed branch-free with cntlzw).
+            int liStatus = 7;
+            if (lpState->mbDeviceMounted)
+                liStatus = 8;
+            return liStatus;
+        }
+        case 6:
+            return 4;
+        case 7:                              // wrong device
+        case 8:                              // generic I/O error
+            return 2;
+        case 9:                              // not enough space
+        case 12:
+            return 3;
+        case 13:                             // not signed in
+            return 5;
+        case 15:                             // the table's last label (ARTIST 0x82B53AD8: cmplwi r3,0xf, 16 entries)
+            return 1;
+        default:                             // 1/3/4/5/10 and anything > 15
+            return 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SetThumbnail @ 0x82B53B50 -- push the supplied thumbnail to the current
+// content package (no-op when the descriptor is empty).
+// ---------------------------------------------------------------------------
+int XenonUtil::SetThumbnail(State* lpState, const XCONTENT_DATA* lpContentData,
+                            const DataBuffer& lrThumbnail)
+{
+    (void)lpState;   // the X360 body ignores its state argument
+    // No DWARF for the Realmc library: ARTIST keeps the result in r31, set to 0 first (0x82B53B64),
+    // to 2 on the removed-device errors (0x82B53BA4) and to 1 on any other failure (0x82B5439C).
+    int liResult = 0;
+    if (lrThumbnail.muSize != 0)
+    {
+        DWORD luErr = XContentSetThumbnail(gSignedUserIndex, lpContentData,
+                                           static_cast<const BYTE*>(lrThumbnail.mpData), lrThumbnail.muSize, 0);
+        if (luErr == 1617 || luErr == 1110)
+            liResult = 2;
+        else if (luErr != 0)
+            liResult = 1;
+    }
+    return liResult;
+}
+
+// ---------------------------------------------------------------------------
+// ReadFile @ 0x82B53BC0 -- read exactly luBytes; 10 on a short read, 2 on a
+// removed-device error, 1 otherwise.
+// ---------------------------------------------------------------------------
+int XenonUtil::ReadFile(HANDLE lHandle, void* lpBuffer, u32 luBytes, DWORD* lpuBytesRead)
+{
+    int liResult = 1;
+    DWORD luRead;   // ARTIST 0x82B53BD4: no store before the call (only &luRead is passed)
+    if (::ReadFile(lHandle, lpBuffer, luBytes, &luRead, 0))
+    {
+        liResult = (luRead != 0 && luRead == luBytes) ? 0 : 10;
+    }
+    else
+    {
+        DWORD luErr = GetLastError();
+        if (luErr == 1110 || luErr == 1617)
+            liResult = 2;
+    }
+    if (lpuBytesRead)
+        *lpuBytesRead = luRead;
+    return liResult;
+}
+
+// ---------------------------------------------------------------------------
+// VerifyDataIntegrity @ 0x82B53C48 -- when luDataSize is non-zero, confirm it
+// matches the header's stored size and that the stored data CRC (4 bytes at
+// +0x14) matches luDataCrc. A zero luDataSize short-circuits to success (the
+// ReadFileLayer2 caller passes 0, making this a no-op there -- reproduced).
+// ---------------------------------------------------------------------------
+int XenonUtil::VerifyDataIntegrity(const u32* lpHeader, u32 luDataSize, u32 luDataCrc)
+{
+    if (luDataSize != 0)
+    {
+        if (luDataSize != lpHeader[3])
+            return 8;
+        // ARTIST 0x82B53C74..0x82B53C90: the byte-compare loop of the inlined memcmp of the stored CRC
+        // (header + 0x14) against the argument's stack copy (0x82B53C6C `addi r10,r1,0x24`).
+        if (std::memcmp(lpHeader + 5, &luDataCrc, 4) != 0)
+            return 8;
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// DeviceSelectorShow @ 0x82B53CA8 -- run the device-selector UI, poll it to
+// completion, then latch the chosen device's data into State::mCardData.
+// ---------------------------------------------------------------------------
+int XenonUtil::DeviceSelectorShow(State* lpState, u64 luBytesRequested, int liMode)
+{
+    int liResult = CheckState(lpState);
     if (liResult != 0)
         return liResult;
 
-    liResult = VerifyFileHeader(reinterpret_cast<const u32*>(&lHeader), luFileSize);
+    DWORD luDeviceId = 0;                          // the selected device id (BYREF)
+    DWORD dwContentType = (liMode == 1) ? 3 : 1;
+    std::memset(&lpState->mOverlapped, 0, sizeof(lpState->mOverlapped));          // zero the async descriptor
+
+    // Kick the selector UI until it starts (returns ERROR_IO_PENDING == 997) or
+    // the operation is cancelled.
+    ULARGE_INTEGER lBytesRequested;
+    lBytesRequested.QuadPart = luBytesRequested;
+    DWORD luShow;
+    do
+    {
+        luShow = XShowDeviceSelectorUI(gSignedUserIndex, dwContentType, lpState->muContentFlags,
+                                       lBytesRequested, &luDeviceId, &lpState->mOverlapped);
+    } while (!lpState->mbCancel && luShow != 997);
+
+    // Pump it to completion (Update returns != 15) or until cancelled.
+    int liStatus;
+    do
+    {
+        liStatus = DeviceSelectorUpdate(lpState, &luDeviceId);
+        u32 luSleepMs = 10;
+        EA::Thread::ThreadSleep(&luSleepMs);
+    } while (!lpState->mbCancel && liStatus == 15);
+
+    if (luDeviceId == 0)
+        liStatus = 14;                              // nothing chosen == cancelled
+    if (liStatus == 0)
+        liStatus = CheckState(lpState);
+
+    lpState->mCardData = CardData::Empty();
+
+    if (liStatus == 0)
+    {
+        lpState->muContentFlags = lpState->muNextContentFlags;
+        switch (XContentGetDeviceData(luDeviceId, &lpState->mCardData.maCurrent))
+        {
+        case 0:
+            liStatus = 0;
+            break;
+        case 1167:
+            liStatus = 14;
+            break;
+        default:
+            liStatus = 1;
+            break;
+        }
+    }
+    return liStatus;
+}
+
+// ---------------------------------------------------------------------------
+// OpenContainer @ 0x82B53DE8 -- build the XCONTENT_DATA and open/create the
+// content package. Classifies the XContentCreate result into a card code.
+// ---------------------------------------------------------------------------
+int XenonUtil::OpenContainer(State* lpState, const void* lpName, s32 liFlags, int liOpenMode,
+                             XCONTENT_DATA* lpContentData, bool* lpbCreatedNew)
+{
+    std::memset(lpContentData, 0, 308);            // memset(a5, 0, 0x134)
+
+    int liResult = CheckState(lpState);
     if (liResult != 0)
         return liResult;
 
-    // The header's stored data size (word 3) must equal the entry's expected size.
-    u32 luDataSize = lpEntry->muDataSize;
-    if (lHeader.muDataSize != luDataSize)
-        return 8;
+    const char* lpFileName = static_cast<const char*>(lpName) + 256;   // ascii name follows at +256 (0x82B53E30)
 
-    liResult = ReadFile(lHandle, lpEntry->mpData, luDataSize, &luBytesRead);
-    if (liResult != 0)
-        return liResult;
+    lpContentData->DeviceID = lpState->mCardData.maCurrent.DeviceID;   // *a5 = *(a1+8)
+    lpContentData->dwContentType = (liOpenMode == 1) ? 3 : 1;
 
-    if (lHeader.muDataSize != luBytesRead)
-        return 8;
+    std::wcsncpy(lpContentData->szDisplayName, static_cast<const wchar_t*>(lpName), 127);
+    lpContentData->szDisplayName[127] = 0;                            // *(a5+262) = 0
+    std::strncpy(lpContentData->szFileName, lpFileName, 41);
+    lpContentData->szFileName[41] = 0;                               // *(a5+305) = 0
 
-    u32 luDataCrc = RealmcCore::Crc32(lpEntry->mpData, lpEntry->muDataSize);
-    return VerifyDataIntegrity(reinterpret_cast<const u32*>(&lHeader), 0, luDataCrc);
+    // liFlags is a full word in ARTIST (0x82B53E74 `rlwinm r11,r29,0,0x1e,0x1e` tests it with no extsh).
+    DWORD dwContentFlags = (liFlags & 2) ? 4u : 3u;   // CREATE_ALWAYS(open-always) vs OPEN_EXISTING-create
+    if (liFlags & 0x400)
+        dwContentFlags |= 0x10u;
+
+    DWORD luDisposition;
+    DWORD luErr = XContentCreate(gSignedUserIndex, KPSZ_XENON_ROOT, lpContentData, dwContentFlags,
+                                 &luDisposition, 0, 0);
+    if (lpbCreatedNew)
+        *lpbCreatedNew = (luDisposition == 2);
+
+    // Classify the create result: ARTIST 0x82B53ED8 compares 0x456 first and splits the case set into
+    // ranges (0x14..0x15, 0x48e..0x48f), the shape of one switch whose arms return in place.
+    switch (luErr)
+    {
+    case 0:
+        lpState->mbContainerOpen = 1;
+        liResult = 0;
+        break;
+    case 3:
+        liResult = 9;
+        break;
+    case 15:
+    case 20:
+    case 21:
+    case 1110:
+    case 1112:
+    case 1166:
+    case 1167:
+    case 1617:
+    case 1627:
+        liResult = 2;
+        break;
+    default:
+        liResult = 8;
+        break;
+    }
+    return liResult;
+}
+
+// ---------------------------------------------------------------------------
+// VerifyFileHeader @ 0x82B53F60 -- validate the "MC02" record: size field must
+// equal the file size, magic must match, and the header CRC must cover the
+// first 24 bytes. 0 ok, 8 on any mismatch.
+// ---------------------------------------------------------------------------
+int XenonUtil::VerifyFileHeader(const u32* lpHeader, u32 luFileSize)
+{
+    const u32 KU_MAGIC_MC02 = 0x4D433032u;   // 'MC02'
+    if (lpHeader[1] == luFileSize && lpHeader[0] == KU_MAGIC_MC02)
+    {
+        u32 luCrc = RealmcCore::Crc32(lpHeader, 24);
+
+        // The stored header CRC is the 4 bytes at +0x18; ARTIST 0x82B53FAC..0x82B53FC8 is the byte-compare
+        // loop of the inlined memcmp against the freshly computed value on the stack.
+        if (std::memcmp(lpHeader + 6, &luCrc, 4) == 0)
+            return 0;
+    }
+    return 8;
 }
 
 // ---------------------------------------------------------------------------
@@ -698,6 +713,75 @@ int XenonUtil::SaveDataRegular(HANDLE lHandle, const LoadEntryInfo* lpEntry)
 }
 
 // ---------------------------------------------------------------------------
+// ReadFileLayer2 @ 0x82B540F0 -- read a "MC02" record from an open file into the
+// entry's data buffer, verifying the header and the payload CRC.
+//
+//   1. read the 28-byte header, verify magic/size against the real file size;
+//   2. confirm the header's stored data size matches the entry's expected size;
+//   3. read exactly that many bytes into the entry's mpData buffer;
+//   4. confirm the read length, then CRC the payload and verify it against the
+//      header's stored data checksum.
+// Any mismatch yields 8 (generic I/O error); ReadFile propagates its own codes.
+// ---------------------------------------------------------------------------
+int XenonUtil::ReadFileLayer2(HANDLE lHandle, const LoadEntryInfo* lpEntry)
+{
+    FileHeader lHeader;       // the on-disk 28-byte "MC02" record
+    DWORD luBytesRead = 0;
+
+    DWORD luFileSize = GetFileSize(lHandle, 0);
+
+    int liResult = ReadFile(lHandle, &lHeader, 28, &luBytesRead);
+    if (liResult != 0)
+        return liResult;
+
+    liResult = VerifyFileHeader(reinterpret_cast<const u32*>(&lHeader), luFileSize);
+    if (liResult != 0)
+        return liResult;
+
+    // The header's stored data size (word 3) must equal the entry's expected size.
+    u32 luDataSize = lpEntry->muDataSize;
+    if (lHeader.muDataSize != luDataSize)
+        return 8;
+
+    liResult = ReadFile(lHandle, lpEntry->mpData, luDataSize, &luBytesRead);
+    if (liResult != 0)
+        return liResult;
+
+    if (luBytesRead != lHeader.muDataSize)
+        return 8;
+
+    u32 luDataCrc = RealmcCore::Crc32(lpEntry->mpData, lpEntry->muDataSize);
+    return VerifyDataIntegrity(reinterpret_cast<const u32*>(&lHeader), 0, luDataCrc);
+}
+
+// ---------------------------------------------------------------------------
+// SaveFiles @ 0x82B541D8 -- set the thumbnail once, then iterate the entry list
+// writing each file. Unlike LoadFiles this keeps iterating past a failure
+// (retaining the last error code).
+// ---------------------------------------------------------------------------
+int XenonUtil::SaveFiles(State* lpState, const XCONTENT_DATA* lpContentData,
+                         const DataBuffer& lrThumbnail, s32 liMode, int liCount,
+                         const LoadEntryInfo* lpEntries)
+{
+    int liResult = 0;
+    SetThumbnail(lpState, lpContentData, lrThumbnail);
+
+    for (int i = 0; i < liCount; ++i)
+    {
+        HANDLE lHandle;   // OpenFile stores INVALID_HANDLE_VALUE first; no store here (0x82B54204)
+        liResult = OpenFile(lpState, reinterpret_cast<const char*>(&lpEntries[i]), liMode, &lHandle);
+        if (liResult == 0)
+        {
+            liResult = SaveDataRegular(lHandle, &lpEntries[i]);
+            int liClose = CloseFile(lpState, &lHandle);
+            if (liResult == 0)
+                liResult = liClose;
+        }
+    }
+    return liResult;
+}
+
+// ---------------------------------------------------------------------------
 // LoadFiles @ 0x82B54260 -- iterate the entry list, opening each file, reading
 // its layered payload and closing it; stop on the first error.
 // ---------------------------------------------------------------------------
@@ -725,73 +809,6 @@ int XenonUtil::LoadFiles(State* lpState, s32 liMode, int liCount, const LoadEntr
         } while (i < liCount);
     }
     return liResult;
-}
-
-// ---------------------------------------------------------------------------
-// SaveFiles @ 0x82B541D8 -- set the thumbnail once, then iterate the entry list
-// writing each file. Unlike LoadFiles this keeps iterating past a failure
-// (retaining the last error code).
-// ---------------------------------------------------------------------------
-int XenonUtil::SaveFiles(State* lpState, const XCONTENT_DATA* lpContentData,
-                         const ThumbnailData* lpThumbnail, s32 liMode, int liCount,
-                         const LoadEntryInfo* lpEntries)
-{
-    int liResult = 0;
-    SetThumbnail(lpState, lpContentData, lpThumbnail);
-
-    for (int i = 0; i < liCount; ++i)
-    {
-        HANDLE lHandle;   // OpenFile stores INVALID_HANDLE_VALUE first; no store here (0x82B54204)
-        liResult = OpenFile(lpState, reinterpret_cast<const char*>(&lpEntries[i]), liMode, &lHandle);
-        if (liResult == 0)
-        {
-            liResult = SaveDataRegular(lHandle, &lpEntries[i]);
-            int liClose = CloseFile(lpState, &lHandle);
-            if (liResult == 0)
-                liResult = liClose;
-        }
-    }
-    return liResult;
-}
-
-// ---------------------------------------------------------------------------
-// VerifyFileHeader @ 0x82B53F60 -- validate the "MC02" record: size field must
-// equal the file size, magic must match, and the header CRC must cover the
-// first 24 bytes. 0 ok, 8 on any mismatch.
-// ---------------------------------------------------------------------------
-int XenonUtil::VerifyFileHeader(const u32* lpHeader, u32 luFileSize)
-{
-    const u32 KU_MAGIC_MC02 = 0x4D433032u;   // 'MC02'
-    if (lpHeader[1] == luFileSize && lpHeader[0] == KU_MAGIC_MC02)
-    {
-        u32 luCrc = RealmcCore::Crc32(lpHeader, 24);
-
-        // The stored header CRC is the 4 bytes at +0x18; ARTIST 0x82B53FAC..0x82B53FC8 is the byte-compare
-        // loop of the inlined memcmp against the freshly computed value on the stack.
-        if (std::memcmp(lpHeader + 6, &luCrc, 4) == 0)
-            return 0;
-    }
-    return 8;
-}
-
-// ---------------------------------------------------------------------------
-// VerifyDataIntegrity @ 0x82B53C48 -- when luDataSize is non-zero, confirm it
-// matches the header's stored size and that the stored data CRC (4 bytes at
-// +0x14) matches luDataCrc. A zero luDataSize short-circuits to success (the
-// ReadFileLayer2 caller passes 0, making this a no-op there -- reproduced).
-// ---------------------------------------------------------------------------
-int XenonUtil::VerifyDataIntegrity(const u32* lpHeader, u32 luDataSize, u32 luDataCrc)
-{
-    if (luDataSize != 0)
-    {
-        if (luDataSize != lpHeader[3])
-            return 8;
-        // ARTIST 0x82B53C74..0x82B53C90: the byte-compare loop of the inlined memcmp of the stored CRC
-        // (header + 0x14) against the argument's stack copy (0x82B53C6C `addi r10,r1,0x24`).
-        if (std::memcmp(lpHeader + 5, &luDataCrc, 4) != 0)
-            return 8;
-    }
-    return 0;
 }
 
 } // namespace RealmcIface

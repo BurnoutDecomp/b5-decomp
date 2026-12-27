@@ -30,21 +30,21 @@ namespace RealmcCore
 // ---------------------------------------------------------------------------
 Trc::Trc(const Trc& rOther)
     : miMessageId(rOther.miMessageId)
-    , mMessage(rOther.mMessage.Begin(), rOther.mMessage.End())   // RangeInitialize
+    , mMessage(rOther.mMessage)
     , miNumOptions(rOther.miNumOptions)
     // maOptions[] default-constructed: each miCode 0, each mText the empty string --
     // the X360 init loop that zeroes the value words and seats the strings on the
     // shared empty singleton before the per-option copies below.
 {
-    for (int i = 0; i < 4; ++i)
-    {
-        maOptions[i].miCode = rOther.maOptions[i].miCode;
-
-        // Inlined basic_string operator= self-assignment guard, then the range-assign.
-        if (&maOptions[i].mText != &rOther.maOptions[i].mText)
-            maOptions[i].mText.assign(rOther.maOptions[i].mText.Begin(),
-                                      rOther.maOptions[i].mText.End());
-    }
+    // Written out four times in ARTIST (0x82C46640..0x82C466CC), which /Os would not make from a loop.
+    maOptions[0].miCode = rOther.maOptions[0].miCode;
+    maOptions[0].mText  = rOther.maOptions[0].mText;
+    maOptions[1].miCode = rOther.maOptions[1].miCode;
+    maOptions[1].mText  = rOther.maOptions[1].mText;
+    maOptions[2].miCode = rOther.maOptions[2].miCode;
+    maOptions[2].mText  = rOther.maOptions[2].mText;
+    maOptions[3].miCode = rOther.maOptions[3].miCode;
+    maOptions[3].mText  = rOther.maOptions[3].mText;
 }
 
 // ---------------------------------------------------------------------------

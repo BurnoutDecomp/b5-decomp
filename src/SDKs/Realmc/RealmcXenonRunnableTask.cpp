@@ -47,22 +47,12 @@ int XenonRunnableTask::VerifyActiveCard()
     // CardExists reads the active block's leading device-id word (mCardData at
     // State+0x08; its first word is maCurrent.DeviceID -- the X360 passes
     // mpState+8 as the device-id pointer).
-    // No DWARF covers the library. ARTIST copies mpState (this+0x10) into a callee-saved register before
-    // CardData::Empty() (0x82B57720 `lwz r31,0x10(r31)`) and addresses mCardData through it after the call
-    // (0x82B5772C `addi r3,r31,8`); a re-read of the member after the call would reload it, so the original held
-    // the state pointer in a local (the same shape as SetAutosaveTask::Execute 0x82B56DA0).
-    if (XenonUtil::CardExists(&mpState->mCardData.maCurrent.DeviceID))
+    if (XenonUtil::CardExists(&GetState()->mCardData.maCurrent.DeviceID))
     {
-        XenonUtil::State* lpState = mpState;
-        lpState->mCardData = CardData::Empty();
+        GetState()->mCardData = CardData::Empty();
         return 7;
     }
     return 0;
-}
-
-static const char16_t* GetDeviceFriendlyName(const CardDataBlock& rBlock)
-{
-    return reinterpret_cast<const char16_t*>(rBlock.wszFriendlyName);
 }
 
 // ---------------------------------------------------------------------------
@@ -79,10 +69,9 @@ static const char16_t* GetDeviceFriendlyName(const CardDataBlock& rBlock)
 RealmcCore::String16 XenonRunnableTask::GetCardName()
 {
     RealmcCore::String16 lName;
-    if (mpState->mCardData.maCurrent.DeviceID != 0)
+    if (GetState()->mCardData.maCurrent.DeviceID != 0)
     {
-        lName = RealmcCore::String16(GetDeviceFriendlyName(mpState->mCardData.maCurrent),
-                                     RealmcCore::allocator());
+        lName = RealmcCore::String16(reinterpret_cast<const char16_t*>(GetState()->mCardData.maCurrent.wszFriendlyName));
     }
     return lName;
 }
@@ -136,7 +125,7 @@ static const DWORD KU_SELECT_CONTENT_FLAGS   = 0x200;  // the selector flags for
 // CardExists returns 0 when the device is present. The cardGone test is
 // re-evaluated on every pass, so once set, every pass sends the message first.
 // ---------------------------------------------------------------------------
-int XenonRunnableTask::SelectDevice(int liMode, bool lbKeepActiveCard, int liBytesRequested)
+int XenonRunnableTask::SelectDevice(int liMode, s32 liFlags, int liBytesRequested)
 {
     int liResult = 0;
     bool lbCardGone = false;
@@ -144,83 +133,68 @@ int XenonRunnableTask::SelectDevice(int liMode, bool lbKeepActiveCard, int liByt
     if (XenonUtil::CheckState(mpState) == KI_SELECT_NOT_SIGNED_IN)
         return KI_RESULT_NOT_SIGNED_IN;
 
-    if (mpState->mCardData != CardData::Empty() &&
+    if (GetState()->mCardData != CardData::Empty() &&
         XenonUtil::CardExists(&mpState->mCardData.maCurrent.DeviceID) != 0)
     {
-        mpState->mCardData = CardData::Empty();
+        GetState()->mCardData = CardData::Empty();
         lbCardGone = true;
     }
 
     const DWORD luSavedContentFlags = mpState->muContentFlags;
-    if (!lbKeepActiveCard)
+    if ((liFlags & 1) == 0)
     {
-        mpState->mCardData = CardData::Empty();
+        GetState()->mCardData = CardData::Empty();
         mpState->muContentFlags = KU_SELECT_CONTENT_FLAGS;
     }
 
-    if (mpState->mCardData == CardData::Empty())
+    while (GetState()->mCardData == CardData::Empty())
     {
-        for (;;)
+        if (lbCardGone == true)
         {
-            if (lbCardGone)
-            {
-                RealmcCore::Trc lTrc(KI_TRC_CARD_GONE_ID, KI_TRC_CARD_GONE_OPTIONS);
-
-                void* const lpMem = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
-                RealmcCore::MessageTrc* const lpMessage =
-                    lpMem ? new (lpMem) RealmcCore::MessageTrc(lTrc, KI_TRC_MESSAGE_VALUE) : 0;
-
-                bool lbCancel;
-                {
-                    const RealmcCore::MessagePtr lMessage(lpMessage);
-                    const RealmcCore::ResponsePtr lResponse = SendMessage(lMessage, 0);
-                    lbCancel = (lResponse.GetValue() == KI_TRC_RESPONSE_CANCEL);
-                }   // ~ResponsePtr, then ~MessagePtr
-
-                if (lbCancel)
-                {
-                    liResult = KI_RESULT_CANCELLED;
-                    break;   // ~Trc
-                }
-                mpState->muContentFlags = KU_SELECT_CONTENT_FLAGS;
-            }   // ~Trc
-
-            const int liSelect = XenonUtil::DeviceSelectorShow(
-                mpState, static_cast<u64>(static_cast<s64>(liBytesRequested)), liMode);
-            if (liSelect == KI_SELECT_NOT_SIGNED_IN)
-            {
-                liResult = KI_RESULT_NOT_SIGNED_IN;
-                break;
-            }
-            if (liSelect == KI_SELECT_CANCELLED)
+            const RealmcCore::Trc lTrc(KI_TRC_CARD_GONE_ID, KI_TRC_CARD_GONE_OPTIONS);
+            void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(RealmcCore::MessageTrc));
+            if (KI_TRC_RESPONSE_CANCEL ==
+                SendMessage(lpMemory ? new (lpMemory) RealmcCore::MessageTrc(lTrc, KI_TRC_MESSAGE_VALUE) : 0, 0).GetValue())
             {
                 liResult = KI_RESULT_CANCELLED;
                 break;
             }
+            mpState->muContentFlags = KU_SELECT_CONTENT_FLAGS;
+        }
 
-            mpState->mbFieldB1 = 1;
-            if (mpState->mCardData != CardData::Empty())
-            {
-                mpState->mbDeviceMounted = 1;
-                mpState->mbFieldDA = 0;
-            }
-            else if (mpState->mbDeviceMounted)
-            {
-                const CardData lPrevious = mpState->mCardData.PreviousState();
-                if (XenonUtil::CardExists(&lPrevious.maCurrent.DeviceID) == 0)
-                    mpState->mCardData = lPrevious;
-            }
+        const int liSelect = XenonUtil::DeviceSelectorShow(
+            mpState, static_cast<u64>(static_cast<s64>(liBytesRequested)), liMode);
+        if (liSelect == KI_SELECT_NOT_SIGNED_IN)
+        {
+            liResult = KI_RESULT_NOT_SIGNED_IN;
+            break;
+        }
+        if (liSelect == KI_SELECT_CANCELLED)
+        {
+            liResult = KI_RESULT_CANCELLED;
+            break;
+        }
 
-            if (!(mpState->mCardData == CardData::Empty()))
-                break;
+        mpState->mbFieldB1 = 1;
+        if (GetState()->mCardData != CardData::Empty())
+        {
+            mpState->mbDeviceMounted = 1;
+            mpState->mbFieldDA = 0;
+        }
+        else if (mpState->mbDeviceMounted)
+        {
+            const CardData lPrevious = mpState->mCardData.PreviousState();
+            if (XenonUtil::CardExists(&lPrevious.maCurrent.DeviceID) == 0)
+                mpState->mCardData = lPrevious;
         }
     }
 
     mpState->muContentFlags = luSavedContentFlags;
     const int liUpdate = XenonUtil::UpdateDeviceInfo(mpState);
     if (liUpdate != 0)
-        liResult = (liUpdate == KI_SELECT_CANCELLED) ? KI_RESULT_DEVICE_CANCELLED : KI_RESULT_DEVICE_ERROR;
+    {
+        liResult = liUpdate != KI_SELECT_CANCELLED ? KI_RESULT_DEVICE_ERROR : KI_RESULT_DEVICE_CANCELLED;
+    }
     return liResult;
 }
-
 } // namespace RealmcIface

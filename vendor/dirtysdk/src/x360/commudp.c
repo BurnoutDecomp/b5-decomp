@@ -469,7 +469,7 @@ static void _CommUDPProcessAlive(CommUDPRef* ref, u32 currtick)
 
     if ((ref->sendTail != ref->sendHead) && (ref->sendNext == ref->sendHead))
     {
-        ref->sendNext = (ref->sendNext - ref->sendStride + ref->sendSize) % ref->sendSize;
+        ref->sendNext = (ref->sendNext + ref->sendSize - ref->sendStride) % ref->sendSize;
         _CommUDPProcessOutput(ref, currtick);
     }
     else
@@ -585,7 +585,15 @@ static s32 _CommUDPThreadData(u32 currtick)
                 multi.body.ack = packet.body.ack;
                 for (ref->recvTick = packet.head.when; count2 >= 0; --count2)
                 {
-                    multi.head.len = (count2 > 0) ? packet.body.data[--packet.head.len] : packet.head.len;
+                    if (count2 > 0)
+                    {
+                        packet.head.len -= 1;
+                        multi.head.len = packet.body.data[packet.head.len];
+                    }
+                    else
+                    {
+                        multi.head.len = packet.head.len;
+                    }
                     packet.head.len -= multi.head.len;
                     _CommUDPProcessFlow(ref, &multi, currtick);
                     if (_CommUDPProcessInput(ref, &multi, packet.body.data + packet.head.len, currtick) < 0)
