@@ -993,8 +993,8 @@ void _drawCharacterInstOpti(const AptMatrix* pMatrix, const AptCXForm* pCXForm)
     }
     else
     {
-        pNew->vColorMul4 = pCXForm->scale;
-        pNew->vColorAdd4 = pCXForm->translate;
+        pNew->vColorMul4.Copy(pCXForm->scale);
+        pNew->vColorAdd4.Copy(pCXForm->translate);
 
         pNew->vColorMul4.SetValuef(AptColorHelper::Alpha,
             pCurrent->vColorMul4.GetValuef(AptColorHelper::Alpha) * pNew->vColorMul4.GetValuef(AptColorHelper::Alpha) * (1.0f / 255.0f));

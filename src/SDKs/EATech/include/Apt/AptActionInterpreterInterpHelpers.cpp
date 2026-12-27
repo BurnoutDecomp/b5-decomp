@@ -528,8 +528,9 @@ void AptActionInterpreter::callFunction(AptValue* pScope, AptValue* pFunction, i
             // to the pinned EmptyCIH.
             stackPop(nArgs);
             stackPushNoInc(gpUndefinedValue);
-            if (AptValue* const lpFunctionCIH = mpCurrentFunction->GetCIH())
-                lpFunctionCIH->Release();
+            // The member is read directly, as in getVariable (0x82AE3FBC..0x82AE3FC8 keep the tested value).
+            if (mpCurrentFunction->mpCIH)
+                mpCurrentFunction->mpCIH->Release();
             mpCurrentFunction->SetCIH(static_cast<AptValue*>(gpAptEmptyCIH));
         }
 

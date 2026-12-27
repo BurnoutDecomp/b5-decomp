@@ -122,6 +122,7 @@ public:
     T& operator*() const { return *pData; }
     T* operator->() const { return pData; }
     T* Get() const { return pData; }
+    operator bool() const { return pData != 0; }   // DWARF AptSharedPtr.h:113
     bool operator!() const { return pData == 0; }
     bool operator==(const AptSharedPtr<T>& rhs) const { return Get() == rhs.Get(); }
 

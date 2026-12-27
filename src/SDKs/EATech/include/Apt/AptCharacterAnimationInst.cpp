@@ -115,7 +115,7 @@ AptCharacterAnimationInst::AptCharacterAnimationInst(AptCharacter* pCharacter, A
     // AptCharacter's animation-file slot (+0x0C) is an AptSharedPtr<AptFile>; ARTIST assigns it with
     // AptSharedPtr<AptFile>::operator= (0x82AFFE28 -> 0x82AFD548), as the tree's other assignment sites do (AptDisplayList.cpp,
     // AptMovie.cpp), through the same AptFilePtr view of the serialized slot.
-    *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = file;
+    pCharacter->mpAnimationFile = file;
 
     mAnimationFilePtr = file;
     AptGetMovieCharacterAnimation(mpRenderItem->mpCharacter)->IncCharacterList(file);

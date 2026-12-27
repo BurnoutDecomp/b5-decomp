@@ -74,7 +74,7 @@ void AptCharacter::ReleaseAnimationFile() const
 void AptCharacter::SetupCharacter()
 {
     AptFile* pNoFile = 0;
-    *reinterpret_cast<AptFilePtr*>(&mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pNoFile);
+    mpAnimationFile = *reinterpret_cast<AptFilePtr*>(&pNoFile);
 
     switch (mnType)
     {
@@ -82,16 +82,17 @@ void AptCharacter::SetupCharacter()
         {
             mnRenderRefCount = 0;
             // A shape with other flags set is marked for the texture pass of render (0x82AFE5CC).
-            if (mnFlags & 0x7FFF)
-                mnFlags |= 0x8000;
+            if (mnShapeFlags)
+                mbBindImages = 1;
             else
-                mnFlags &= ~0x8000;
+                mbBindImages = 0;
             break;
         }
         case 7:
         {
             mnRenderRefCount = 0;
-            mnFlags &= ~0xC000;
+            mbTextureLoaded = 0;
+            mbTextureBound = 0;
             break;
         }
         case 2:
@@ -134,7 +135,7 @@ void AptCharacter::render(AptRenderingContext* pCtx, AptMaskRenderOperation eOp,
 
     // The first drawing of a shape binds the images of its movie (0x82AFE62C..0x82AFE9C0): bit 15 of an image
     // says its texture is loaded, bit 14 that a file other than its own has bound it.
-    if ((mnFlags & 0x8000) == 0x8000)
+    if (mbBindImages == 1)
     {
         const int32_t nCount = AptGetMovieCharacterAnimation(mpFixupLink)->mnCharacterCount;
         for (int32_t i = 0; i < nCount; ++i)
@@ -143,21 +144,22 @@ void AptCharacter::render(AptRenderingContext* pCtx, AptMaskRenderOperation eOp,
             {
                 if (AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnType == 7)
                 {
-                    if (!(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags & 0x8000))
+                    if (!AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mbTextureLoaded)
                     {
                         const int32_t nImpID = AptGetMovieCharacterAnimation(mpFixupLink)->IsImport(i);
                         if (nImpID != -1)
                         {
-                            static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture = gAptFuncs.pfnLoadTexture(
-                                AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mpAnimationFile->mpDataBlock,
-                                AptGetMovieCharacterAnimation(mpFixupLink)->GetIDFromImportFile(nImpID));
+                            void* const pData = AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mpAnimationFile->mpDataBlock;
+                            const int32_t nID = AptGetMovieCharacterAnimation(mpFixupLink)->GetIDFromImportFile(nImpID);
+                            const AptAssetTexture texture = gAptFuncs.pfnLoadTexture(pData, nID);
+                            static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture = texture;
                             gAptFuncs.pfnBindTexture(mpAnimationFile->mpDataBlock, i, static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture);
                             gAptFuncs.pfnBindTexture(
                                 AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mpAnimationFile->mpDataBlock,
                                 AptGetMovieCharacterAnimation(mpFixupLink)->GetIDFromImportFile(nImpID),
                                 static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture);
-                            AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags |= 0x8000;
-                            AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags |= 0x4000;
+                            AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mbTextureLoaded = 1;
+                            AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mbTextureBound = 1;
                         }
                         else
                         {
@@ -170,34 +172,34 @@ void AptCharacter::render(AptRenderingContext* pCtx, AptMaskRenderOperation eOp,
                                     if (AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[AptGetMovieCharacterAnimation(mpFixupLink)->mpInitList[j].mnIndicator]
                                         && AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[AptGetMovieCharacterAnimation(mpFixupLink)->mpInitList[j].mnIndicator]->mpAnimationFile)
                                     {
-                                        file = *reinterpret_cast<AptFilePtr*>(
-                                            &AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[AptGetMovieCharacterAnimation(mpFixupLink)->mpInitList[j].mnIndicator]->mpAnimationFile);
+                                        file = AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[AptGetMovieCharacterAnimation(mpFixupLink)->mpInitList[j].mnIndicator]->mpAnimationFile;
                                         break;
                                     }
                                 }
                             }
-                            static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture = gAptFuncs.pfnLoadTexture(file.pData->mpDataBlock, i);
+                            const AptAssetTexture texture = gAptFuncs.pfnLoadTexture(file.pData->mpDataBlock, i);
+                            static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture = texture;
                             gAptFuncs.pfnBindTexture(file.pData->mpDataBlock, i, static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture);
-                            AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags |= 0x8000;
+                            AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mbTextureLoaded = 1;
                         }
                     }
-                    else if (AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mpAnimationFile != mpAnimationFile
+                    else if (AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mpAnimationFile.Get() != mpAnimationFile.Get()
                              && AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mpAnimationFile)
                     {
-                        if (!(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags & 0x4000) || (mnFlags & 0x8000) == 0x8000)
+                        if (!AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mbTextureBound || mbBindImages == 1)
                         {
                             gAptFuncs.pfnBindTexture(mpAnimationFile->mpDataBlock, i, static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture);
-                            AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags |= 0x4000;
+                            AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mbTextureBound = 1;
                         }
                     }
-                    else if (!AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mpAnimationFile && (mnFlags & 0x8000) == 0x8000)
+                    else if (!AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mpAnimationFile && mbBindImages == 1)
                     {
                         gAptFuncs.pfnBindTexture(mpAnimationFile->mpDataBlock, i, static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture);
                     }
                 }
                 else if (AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnType == 1)
                 {
-                    AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags &= ~0x8000;
+                    AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mbBindImages = 0;
                 }
             }
         }

@@ -35,6 +35,7 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptGCReleaseVector.h"  // gValuesToRelease (deferred-release flush)
 #include "SDKs/EATech/include/Apt/AptGC.h"                        // AptGC::CleanUnreachable (the partial sweep)
 #include "SDKs/EATech/include/Apt/Apt.h"                          // AptUserFunctions (the gAptFuncs recorder-sink slots)
+#include "SDKs/EATech/include/Apt/AptSavedInputPlayback.h"   // gSIPlayback
 #include "SDKs/EATech/include/Apt/AptSavedInputCheckpoints.h"     // CanContinueSavedInputs / Checkpoint (the replay gate)
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"           // EAStringC (the replay checkpoint name)
 #include "eathread/eathread_storage.h"                            // EA::Thread::ThreadLocalStorage (gAptTargetTls)
@@ -42,12 +43,6 @@
 // ---- collaborator globals (all defined elsewhere; console addresses noted) ----------
 extern bool gbAptZombiesDirty;                  // byte_8324E38F (AptGC.cpp; raised by AptPartialGarbageCollection)
 extern int  gAptInputRecorderEnabled;           // dword_8324E518 (AptGlobals.cpp)
-// The saved-input playback stream (AptGlobals.cpp): base (non-null while replaying),
-// read cursor, byte size, and the replay frame counter.
-extern const unsigned char* gpAptSavedInputStream;
-extern const unsigned char* gpAptSavedInputCursor;
-extern int                  gnAptSavedInputStreamSize;
-extern unsigned int         gnAptSavedInputFrame;
 extern uint32_t gAptInputRecorderTag;           // dword_8324D820 (AptGlobals.cpp; advanced per banked frame)
 extern int  gnCurrUpdateTick;                   // dword_8324E520 (AptGlobals.cpp; the update-side tick bank)
 extern int  gnCurrRenderTickConsumed;           // dword_8324E524 (AptGlobals.cpp; the render-side consumed tick)
@@ -183,103 +178,114 @@ static int AptUpdateRunTargetFrames(int nElapsedMs, int nDepthLayerMask, int nMa
 // ticked; while a checkpoint movie is still loading, only the interval timers run (or the
 // linker is pumped). The end of the stream turns replay (and the recorder) off.
 // ---------------------------------------------------------------------------
-static u32 AptSavedInputReadU32(const unsigned char* pData)
-{
-    u32 nValue;
-    std::memcpy(&nValue, pData, sizeof(nValue));
-    return nValue;
-}
-
 static void AptUpdateReplaySavedInputs(int nFrames, int nDepthLayerMask)
 {
-    const unsigned int nTargetFrame = gnAptSavedInputFrame + static_cast<unsigned int>(nFrames);
+    const u32 nLastFrame = gSIPlayback.nFrame + nFrames;
 
-    while (gpAptSavedInputStream != 0 && gnAptSavedInputFrame != nTargetFrame)
+    while (gSIPlayback.pStream && gSIPlayback.nFrame != nLastFrame)
     {
         if (gpAptSavedInputCheckpoints->CanContinueSavedInputs())
         {
-            // Feed every record stamped at or before the current frame.
-            while (AptSavedInputReadU32(gpAptSavedInputCursor) <= gnAptSavedInputFrame)
+            while (*reinterpret_cast<const u32*>(gSIPlayback.pCurrent) <= gSIPlayback.nFrame)
             {
-                gpAptSavedInputCursor += 4;                               // past the frame stamp
-                const unsigned char* const pRecord = gpAptSavedInputCursor;
-                const unsigned char nKind = pRecord[0];
-                AptAnimationTarget* const pAnim = gpAptTarget->mpAnimationTarget;
-
-                if ((nKind & 3u) < 2u)
+                gSIPlayback.pCurrent += sizeof(u32);
+                const u8 nKind = *gSIPlayback.pCurrent;
+                switch (nKind & 3)
                 {
-                    const u32 nStored = AptSavedInputReadU32(pRecord);
-                    const u32 nPacked = ((nStored & 0x000000FFu) << 24)
-                                      | ((nStored & 0x0000FF00u) << 8)
-                                      | ((nStored & 0x00FF0000u) >> 8)
-                                      | ((nStored & 0xFF000000u) >> 24);
-                    gpAptSavedInputCursor = pRecord + 4;
-                    if ((nPacked >> 17) - 501u <= 1u)
+                case 2:
+                {
+                    // A checkpoint: the name of a file, padded to four bytes.
+                    ++gSIPlayback.pCurrent;
+                    const char* pName = reinterpret_cast<const char*>(gSIPlayback.pCurrent);
+                    u32 nNext = reinterpret_cast<u32>(pName) + strlen(pName) + 1;
+                    if (nNext & 3)
+                        nNext = (nNext + 4) & ~3;
+                    gSIPlayback.pCurrent = reinterpret_cast<const u8*>(nNext);
+                    gpAptSavedInputCheckpoints->Checkpoint(EAStringC(pName));
+                    break;
+                }
+
+                case 3:
+                    switch (nKind & 15)
                     {
-                        pAnim->AddAnalogInput(*reinterpret_cast<const AptAnimationTarget::AptAnalogInputEvent*>(
-                            gpAptSavedInputCursor));
-                        gpAptSavedInputCursor += sizeof(AptAnimationTarget::AptAnalogInputEvent);
+                    case 3:
+                        gSIPlayback.pCurrent += sizeof(u32);
+                        if (!gAptInputRecorderEnabled)
+                        {
+                            char lacTag[16];
+                            sprintf(lacTag, "%06d", gSIPlayback.nFrame);
+                            gAptFuncs.pfnDebugSetScreenGrabPending(lacTag);
+                        }
+                        break;
+
+                    case 7:
+                    {
+                        // A block of the host's own (AptAddCustomSavedInput).
+                        gSIPlayback.pCurrent += sizeof(u16);
+                        const u32 nSize = *reinterpret_cast<const u16*>(gSIPlayback.pCurrent);
+                        gSIPlayback.pCurrent += sizeof(u16);
+                        if (gAptFuncs.pfnCustomSavedInputHandler)
+                            gAptFuncs.pfnCustomSavedInputHandler(const_cast<u8*>(gSIPlayback.pCurrent), nSize);
+                        gSIPlayback.pCurrent += nSize;
+                        break;
+                    }
+
+                    case 11:
+                        gpAptTarget->GetAnimationTarget()->AddAnalogInput(
+                            *reinterpret_cast<const AptAnalogStickInfo*>(gSIPlayback.pCurrent + sizeof(u32)));
+                        gSIPlayback.pCurrent += sizeof(u32) + sizeof(AptAnalogStickInfo);
+                        break;
+                    }
+                    break;
+
+                case 0:
+                case 1:
+                {
+                    // An input event, stored in little-endian order; the two stick events carry their sample.
+                    u32 nInput = *reinterpret_cast<const u32*>(gSIPlayback.pCurrent);
+                    gSIPlayback.pCurrent += sizeof(u32);
+
+                    char* pBytes = reinterpret_cast<char*>(&nInput);
+                    for (int i = 0; i < 4; i += 2)
+                    {
+                        pBytes[i]     ^= pBytes[i + 1];
+                        pBytes[i + 1] ^= pBytes[i];
+                        pBytes[i]     ^= pBytes[i + 1];
+                    }
+                    s16* pHalves = reinterpret_cast<s16*>(&nInput);
+                    for (int i = 0; i < 2; i += 2)
+                    {
+                        pHalves[i]     ^= pHalves[i + 1];
+                        pHalves[i + 1] ^= pHalves[i];
+                        pHalves[i]     ^= pHalves[i + 1];
+                    }
+
+                    if ((nInput >> 17) - 501 <= 1)
+                    {
+                        gpAptTarget->GetAnimationTarget()->AddAnalogInput(
+                            *reinterpret_cast<const AptAnalogStickInfo*>(gSIPlayback.pCurrent));
+                        gSIPlayback.pCurrent += sizeof(AptAnalogStickInfo);
                     }
                     else
                     {
-                        pAnim->AddInput(nPacked);
+                        gpAptTarget->GetAnimationTarget()->AddInput(nInput);
                     }
+                    break;
                 }
-                else if ((nKind & 3u) == 2u)
-                {
-                    const char* const pName = reinterpret_cast<const char*>(pRecord + 1);
-                    uintptr_t luNext = reinterpret_cast<uintptr_t>(pName) + std::strlen(pName) + 1u;
-                    if ((luNext & 3u) != 0u)
-                        luNext = (luNext + 4u) & ~static_cast<uintptr_t>(3u);
-                    gpAptSavedInputCursor = reinterpret_cast<const unsigned char*>(luNext);
-                    EAStringC name(pName);
-                    gpAptSavedInputCheckpoints->Checkpoint(name);
-                }
-                else
-                {
-                    switch (nKind & 0xFu)
-                    {
-                        case 3u:   // screen-grab marker
-                            gpAptSavedInputCursor = pRecord + 4;
-                            if (!gAptInputRecorderEnabled)
-                            {
-                                char lacTag[96];
-                                std::sprintf(lacTag, "%06d", static_cast<int>(gnAptSavedInputFrame));
-                                gAptFuncs.pfnDebugSetScreenGrabPending(lacTag);
-                            }
-                            break;
-                        case 7u:   // custom block for the host handler
-                        {
-                            const u16 nSize = *reinterpret_cast<const u16*>(pRecord + 2);
-                            gpAptSavedInputCursor = pRecord + 4;
-                            if (gAptFuncs.pfnCustomSavedInputHandler)
-                                gAptFuncs.pfnCustomSavedInputHandler(
-                                    const_cast<unsigned char*>(gpAptSavedInputCursor), nSize);
-                            gpAptSavedInputCursor += nSize;
-                            break;
-                        }
-                        case 11u:  // analog sample
-                            pAnim->AddAnalogInput(*reinterpret_cast<const AptAnimationTarget::AptAnalogInputEvent*>(
-                                pRecord + 4));
-                            gpAptSavedInputCursor = pRecord + 4 + sizeof(AptAnimationTarget::AptAnalogInputEvent);
-                            break;
-                        default:
-                            break;
-                    }
+
                 }
             }
         }
-        else if (static_cast<int>(AptSavedInputReadU32(gpAptSavedInputCursor) - gnAptSavedInputFrame) - 1 > 0)
+        else if (static_cast<int>(*reinterpret_cast<const u32*>(gSIPlayback.pCurrent) - gSIPlayback.nFrame) - 1 > 0)
         {
-            // Waiting on a checkpoint load with frames still to go: keep the timers running.
-            gpAptTarget->mpAnimationTarget->TickIntervalTimers(16);
+            // A checkpoint's file is still loading: only the timers go on.
+            gpAptTarget->GetAnimationTarget()->TickIntervalTimers(16);
         }
 
-        if (static_cast<int>(gpAptSavedInputCursor - gpAptSavedInputStream) >= gnAptSavedInputStreamSize)
+        if (gSIPlayback.pCurrent - gSIPlayback.pStream >= gSIPlayback.nSize)
         {
-            // End of the stream: replay off, tell the host, stop recording.
-            gpAptSavedInputStream = 0;
-            gpAptSavedInputCursor = 0;
+            gSIPlayback.pStream = 0;
+            gSIPlayback.pCurrent = 0;
             if (gAptFuncs.pfnPlaySavedInputsDone)
                 gAptFuncs.pfnPlaySavedInputsDone(true, 0);
             if (gAptInputRecorderEnabled)
@@ -287,18 +293,19 @@ static void AptUpdateReplaySavedInputs(int nFrames, int nDepthLayerMask)
             return;
         }
 
-        AptCIH* const pRootNode = gpAptTarget->mpAnimationTarget->mDisplayList.mpHead->mpFirst;
-        if (!gpAptSavedInputCheckpoints->CanContinueSavedInputs()
-            || pRootNode == 0
-            || (pRootNode->GetCharacterInst()->mnType) != 9)   // x64 low-6-bit tag
+        if (gpAptSavedInputCheckpoints->CanContinueSavedInputs()
+            && gpAptTarget->GetAnimationTarget()->mDisplayList.mpHead->GetFirstItem() != 0
+            && gpAptTarget->GetAnimationTarget()->mDisplayList.mpHead->GetFirstItem()->GetCharacterInst()->mnType == 9)
+        {
+            if (AptUpdateRunTargetFrames(1, nDepthLayerMask, 1024))
+                AptUpdateRecordFrame();
+            ++gSIPlayback.nFrame;
+        }
+        else
         {
             gpAptTarget->mpLinker->Update();
             return;
         }
-
-        if (AptUpdateRunTargetFrames(1, nDepthLayerMask, 1024))
-            AptUpdateRecordFrame();
-        ++gnAptSavedInputFrame;
     }
 }
 
@@ -313,7 +320,7 @@ void AptUpdate(int nElapsedMs, int nDepthLayerMask, int nMaxBankedFrames)
 {
     SetTLSTarget(gpAptTarget);
 
-    if (gpAptSavedInputStream)
+    if (gSIPlayback.pStream)
     {
         AptUpdateReplaySavedInputs(nElapsedMs, nDepthLayerMask);
     }

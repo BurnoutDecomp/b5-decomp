@@ -14,7 +14,7 @@ struct AptImportEntry
     const char* mpImportFileName;   // +0x00
     const char* mpClassName;        // +0x04
     int32_t mnId;                  // +0x08
-    AptFile* mpFile;               // +0x0C
+    AptFilePtr mpFile;             // +0x0C
 };
 
 struct AptInitEntry

@@ -7,6 +7,7 @@
 #include <cstdio>    // [aptlife] snprintf -- diagnostic only
 
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [aptlife] CgsDev::Log::WriteToLog
+#include "SDKs/EATech/include/Apt/AptSavedInputPlayback.h"   // gSIPlayback
 #include "SDKs/EATech/include/Apt/AptLoader.h"                // AptLifeDiagEnabled
 
 #include "SDKs/EATech/include/Apt/AptGC.h"
@@ -38,7 +39,6 @@
 //                       bl AptValueGC_PoolManager__GetFirstAptValue`.)
 // ---------------------------------------------------------------------------
 extern AptValueVector*         gpValuesToRelease;   // off_8324E51C (AptGlobals.cpp)
-extern const unsigned char*    gpAptSavedInputStream;   // non-null while saved inputs replay
 
 // AptRegisterGlobalReferences @0x82AE38B8 -- the mark phase's global-holder pass
 // (every target's animation director + the Object.registerClass registry). HOMED in
@@ -274,7 +274,7 @@ void AptGC::CleanUnreachable()
 // ---------------------------------------------------------------------------
 void AptFlushInputQueue()
 {
-    if (gpAptSavedInputStream != 0)
+    if (gSIPlayback.pStream != 0)
         return;
 
     if (GetTargetSim()->GetAnimationTarget())

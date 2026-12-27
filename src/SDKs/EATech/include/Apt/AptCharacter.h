@@ -35,7 +35,7 @@
 #include <xtl.h>
 #include "types.hpp"
 
-struct AptFile;   // SDKs/EATech/include/Apt/AptFile.h (mpAnimationFile is an AptFile*)
+#include "SDKs/EATech/include/Apt/AptSharedPtr.h"   // AptFilePtr
 class AptRenderingContext;
 enum AptMaskRenderOperation ;
 
@@ -49,10 +49,27 @@ struct AptCharacter
         struct
         {
             uint16_t          mnRenderRefCount;   // ARTIST high halfword at +8
-            volatile uint16_t mnFlags;            // ARTIST low halfword at +0xA (lhz / sth 0x82AFE5C4..0x82AFE5E8)
+            // The low halfword at +0xA holds bit fields that depend on the type: SetupCharacter reads the halfword again
+            // between two of them (0x82AFE5C4, 0x82AFE5D4, 0x82AFE5E0), and every test of one field against 1 is the
+            // masked compare 0x82AFE630..0x82AFE634. No build names them.
+            union
+            {
+                uint16_t mnFlags;
+                struct   // a shape (type 1)
+                {
+                    uint16_t mbBindImages : 1;     // its movie's images are bound when it is drawn
+                    uint16_t mnShapeFlags : 15;
+                };
+                struct   // an image (type 7)
+                {
+                    uint16_t mbTextureLoaded : 1;
+                    uint16_t mbTextureBound : 1;   // bound by the file that imports it
+                    uint16_t mnImageFlags : 14;
+                };
+            };
         };
     };
-    AptFile*          mpAnimationFile;
+    AptFilePtr        mpAnimationFile;
 
     // Reference count = the high 16 bits of mnRefAndFlags. @0x7DEDDC
     APT_EXPORT uint32_t GetRefCount() const;

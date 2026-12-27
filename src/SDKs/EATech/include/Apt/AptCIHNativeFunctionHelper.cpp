@@ -310,21 +310,22 @@ AptCharacter* findCharacterInLibrary(AptCIH* pNode, EAStringC* pName, bool bSear
     const AptCharacter* const pChar = pNode->GetCharacterInst()->GetCharacterConst();
     AptCharacterAnimation* const pAnim = AptGetMovieCharacterAnimation(pChar->mpFixupLink);
 
-    for (int32_t i = 0; i < pAnim->mnInitListCount; ++i)
+    int32_t i;
+    for (i = 0; i < pAnim->mnInitListCount; ++i)
     {
         if (_stricmp(pName->GetBuffer(), static_cast<const char*>(pAnim->mpInitList[i].mpInitObject)) == 0)
         {
             AptCharacter* const pFound = pAnim->mpCharacterTable[pAnim->mpInitList[i].mnIndicator];
             // An unbound character takes the file of the node whose library holds it (0x82AFE04C..0x82AFE060).
-            if (pFound->mpAnimationFile == 0)
-                *reinterpret_cast<AptFilePtr*>(&pFound->mpAnimationFile) = *reinterpret_cast<const AptFilePtr*>(&pChar->mpAnimationFile);
+            if (!pFound->mpAnimationFile)
+                pFound->mpAnimationFile = pChar->mpAnimationFile;
             return pFound;
         }
     }
 
     if (bSearchImports)
     {
-        for (int32_t i = 0; i < pAnim->mnImportCount; ++i)
+        for (i = 0; i < pAnim->mnImportCount; ++i)
         {
             if (_stricmp(pName->GetBuffer(), pAnim->mpImportTable[i].mpClassName) == 0)
                 return pAnim->mpCharacterTable[pAnim->mpImportTable[i].mnId];

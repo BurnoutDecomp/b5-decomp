@@ -33,6 +33,7 @@
 // ===========================================================================
 
 #include "eathread/eathread_mutex.h"
+#include "SDKs/EATech/include/Apt/AptSavedInputPlayback.h"   // gSIPlayback
 #include "SDKs/EATech/include/Apt/AptString/StringPool.h"
 #include "types.hpp"
 
@@ -242,10 +243,7 @@ unsigned char gbAptBackgroundColourSet = 0;   // byte_8324D807
 // The saved-input playback stream (AptUpdate's replay driver): the stream base (non-null
 // while a recorded session replays), the read cursor, the stream byte size, and the replay
 // frame counter the record stamps are compared against.
-const unsigned char* gpAptSavedInputStream     = 0;
-const unsigned char* gpAptSavedInputCursor     = 0;
-int                  gnAptSavedInputStreamSize = 0;
-unsigned int         gnAptSavedInputFrame      = 0;
+AptSavedInputPlayback gSIPlayback = { 0 };   // ARTIST 0x8324D7F0
 unsigned int gAptDeferredReleaseCount = 0;  // ARTIST 0x8324E508
 int AptCIH::sEmptyAssetString = -1;         // ARTIST 0x82F72DB0 (0xFFFFFFFF); reference AptCIH.cpp:115
 int gAptInputRecorderEnabled    = 0;   // dword_8324E518

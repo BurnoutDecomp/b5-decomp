@@ -134,7 +134,7 @@ void AptCharacterAnimation::IncCharacterList(AptFilePtr filePtr) const
         if (mpCharacterTable[i])
         {
             if (!mpCharacterTable[i]->mpAnimationFile)
-                *reinterpret_cast<AptFilePtr*>(&mpCharacterTable[i]->mpAnimationFile) = filePtr;
+                mpCharacterTable[i]->mpAnimationFile = filePtr;
             mpCharacterTable[i]->AddCharacterReference();
         }
     }
@@ -148,8 +148,8 @@ void AptCharacterAnimation::Link(void* /*pData*/, void* /*pDataBlock*/)
         mpCharacterTable[mpImportTable[i].mnId] = mpImportTable[i].mpFile->FindExport(mpImportTable[i].mpClassName);
         if (mpCharacterTable[mpImportTable[i].mnId])
         {
-            *reinterpret_cast<AptFilePtr*>(&mpCharacterTable[mpImportTable[i].mnId]->mpAnimationFile) =
-                *reinterpret_cast<AptFilePtr*>(&mpImportTable[i].mpFile);
+            mpCharacterTable[mpImportTable[i].mnId]->mpAnimationFile =
+                mpImportTable[i].mpFile;
             mpCharacterTable[mpImportTable[i].mnId]->AddCharacterReference();
         }
     }
@@ -243,7 +243,7 @@ void AptCharacterAnimation::Fixup(void* pBase, AptConstFile* pConstFile, void* p
         mpImportTable[i].mpClassName = mpImportTable[i].mpClassName ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(mpImportTable[i].mpClassName) + nBase) : 0;
 
         EAStringC name(mpImportTable[i].mpImportFileName);
-        *reinterpret_cast<AptFilePtr*>(&mpImportTable[i].mpFile) = GetTargetSim()->mpLoader->Load(name);
+        mpImportTable[i].mpFile = GetTargetSim()->mpLoader->Load(name);
     }
 }
 
@@ -379,7 +379,7 @@ void AptCharacterAnimation::Unresolve(intptr_t nBase)
             switch (mpCharacterTable[i]->mnType)
             {
             case 1:
-                mpCharacterTable[i]->mnFlags &= ~0x8000;
+                mpCharacterTable[i]->mbBindImages = 0;
                 gAptFuncs.pfnFreeRenderingUnit(static_cast<AptCharacterShape*>(mpCharacterTable[i])->mRenderingUnit);
                 static_cast<AptCharacterShape*>(mpCharacterTable[i])->mRenderingUnit = reinterpret_cast<AptAssetRenderingUnit>(i);
                 break;
@@ -398,7 +398,7 @@ void AptCharacterAnimation::Unresolve(intptr_t nBase)
                 static_cast<AptCharacterSprite*>(mpCharacterTable[i])->mMovie.unresolve(nBase, &mnParsedValueCount);
                 break;
             case 7:
-                if (mpCharacterTable[i]->mnFlags & 0x8000)
+                if (mpCharacterTable[i]->mbTextureLoaded)
                 {
                     // On the simulation thread the texture waits in the release queue (0x82AF7A80..0x82AF7AC8).
                     const EA::Thread::ThreadId lSimThreadId = gAptSimThreadId;
@@ -413,8 +413,8 @@ void AptCharacterAnimation::Unresolve(intptr_t nBase)
                         gAptFuncs.pfnFreeTexture(static_cast<AptCharacterImage*>(mpCharacterTable[i])->mTexture);
                     }
                 }
-                mpCharacterTable[i]->mnFlags &= ~0x8000;
-                mpCharacterTable[i]->mnFlags &= ~0x4000;
+                mpCharacterTable[i]->mbTextureLoaded = 0;
+                mpCharacterTable[i]->mbTextureBound = 0;
                 static_cast<AptCharacterImage*>(mpCharacterTable[i])->mTexture = reinterpret_cast<AptAssetTexture>(i);
                 break;
             case 10:
@@ -430,7 +430,7 @@ void AptCharacterAnimation::Unresolve(intptr_t nBase)
 
     for (int32_t i = 0; i < mnImportCount; ++i)
     {
-        *reinterpret_cast<AptFilePtr*>(&mpImportTable[i].mpFile) = AptFilePtr();
+        mpImportTable[i].mpFile = AptFilePtr();
         mpCharacterTable[mpImportTable[i].mnId] = 0;
     }
 

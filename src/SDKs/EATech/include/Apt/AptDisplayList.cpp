@@ -380,19 +380,19 @@ AptCIH* AptDisplayList::AddToDisplayList(AptNativeHash* pHash, AptPseudoCIH_t* p
             pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink);
         AptCharacter* pCharacter = static_cast<AptCharacter*>(pNewControl->mpPseudoData->mpData);
 
-        if (pCharacter->mnType != 9 && pCharacter->mpAnimationFile == NULL)
+        if (pCharacter->mnType != 9 && !pCharacter->mpAnimationFile)
         {
             const int nImpID = pTmpAnim->IsImport(pNewControl->mpSource->GetBody()->mi32CharacterId);
             if (nImpID != -1)
             {
                 // mpAnimationFile is an AptSharedPtr<AptFile> (m_pAnimFile); ARTIST assigns it through
                 // AptSharedPtr<AptFile>::operator= (bl 0x82AFD548 at 0x82B0B228, this = &pCharacter+0xC).
-                *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pTmpAnim->mpImportTable[nImpID].mpFile);
+                pCharacter->mpAnimationFile = pTmpAnim->mpImportTable[nImpID].mpFile;
             }
             else
             {
                 // The same AptSharedPtr<AptFile> assignment (0x82B0B228), from the parent's own character slot (+0xC, 0x82B0B224).
-                *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpAnimationFile);
+                pCharacter->mpAnimationFile = pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpAnimationFile;
             }
         }
     }
@@ -430,18 +430,18 @@ void AptDisplayList::ReplaceDisplyListItem(AptNativeHash* pHash, AptCIH* pOrigin
                 pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink);
             AptCharacter* pCharacter = static_cast<AptCharacter*>(pNewItem->mpPseudoData->mpData);
 
-            if (pCharacter->mnType != 9 && pCharacter->mpAnimationFile == NULL)
+            if (pCharacter->mnType != 9 && !pCharacter->mpAnimationFile)
             {
                 const int nImpID = pTmpAnim->IsImport(pNewItem->mpSource->GetBody()->mi32CharacterId);
                 if (nImpID != -1)
                 {
                     // AptSharedPtr<AptFile>::operator= on the slot at +0xC (bl 0x82AFD548 at 0x82B0B388), as in AddToDisplayList.
-                    *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pTmpAnim->mpImportTable[nImpID].mpFile);
+                    pCharacter->mpAnimationFile = pTmpAnim->mpImportTable[nImpID].mpFile;
                 }
                 else
                 {
                     // The same assignment from the parent's own character slot (0x82B0B384).
-                    *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpAnimationFile);
+                    pCharacter->mpAnimationFile = pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpAnimationFile;
                 }
             }
         }

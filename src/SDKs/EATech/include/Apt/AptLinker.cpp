@@ -1,3 +1,4 @@
+#include "SDKs/EATech/include/Apt/AptSavedInputPlayback.h"   // gSIPlayback
 #include "SDKs/EATech/include/Apt/AptLinker.h"
 
 #include <cstring>   // strcpy
@@ -43,11 +44,6 @@ void ReplaceReferences(AptValue* pOld, AptValue* pNew, AptValue** ppTable, int n
 
 // AptAnimationTarget::RunActions @0x82B0C9B0 -- flush the queued deferred ActionScript
 // actions for the director; now called directly on the member (the AptAnimationTarget_RunActions shim is retired).
-
-// The saved-input playback stream base -- non-null while a recorded session replays
-// (gates Update's checkpoint logic). Defined in AptGlobals.cpp (null = replay off,
-// the shipped default).
-extern const unsigned char* gpAptSavedInputStream;
 
 // The host user-function table (X360 dword_8324E818). Defined once in CgsAptAux.cpp.
 extern AptUserFunctions gAptFuncs;                             // dword_8324E818
@@ -102,7 +98,7 @@ void GlobalNotificationFunction(AptFilePtr file)
 {
     GetTarget()->mpLinker->Notify(file);
 
-    if (gpAptSavedInputStream)
+    if (gSIPlayback.pStream)
     {
         gpAptSavedInputCheckpoints->FileLoaded(file.pData->mFileName);
     }
@@ -246,7 +242,7 @@ void AptLinker::Update()
 {
     GetTargetSim()->mpLoader->Update();
 
-    if (gpAptSavedInputStream &&
+    if (gSIPlayback.pStream &&
         !gpAptSavedInputCheckpoints->CanLinkPendingFiles())
         return;
 
@@ -356,7 +352,7 @@ void AptLinker::Update()
             ++itPending;
     }
 
-    if (gpAptSavedInputStream)
+    if (gSIPlayback.pStream)
         gpAptSavedInputCheckpoints->AllLinked();
 
     if (nPending > 0)

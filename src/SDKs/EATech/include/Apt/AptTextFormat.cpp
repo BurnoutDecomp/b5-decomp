@@ -302,33 +302,6 @@ bool AptTextFormat::objectMemberSet(AptValue* const pThis,
         return true;
     }
 
-    case 2:   // "blockIndent" -- recognised no-op
-    case 4:   // "bullet"      -- recognised no-op
-    case 9:   // "leading"     -- recognised no-op
-    case 12:  // "tabStops"    -- recognised no-op
-    case 13:  // "target"      -- recognised no-op
-    case 16:  // "url"         -- recognised no-op
-        return true;
-
-    case 3:   // "bold"
-    {
-        EAStringC strValue;
-        pValue->toString(&strValue);
-        uint32_t uStyleFlags = static_cast<uint32_t>(mFormat.mnStyleFlags);
-        if (std::strcmp(strValue.GetBuffer(), "true") == 0)
-        {
-            uStyleFlags |= TextFormat::KU_BOLD_DEFINED | TextFormat::KU_BOLD_VALUE;
-            mFormat.mnStyleFlags = static_cast<s32>(uStyleFlags);
-        }
-        else if (std::strcmp(strValue.GetBuffer(), "false") == 0)
-        {
-            uStyleFlags |= TextFormat::KU_BOLD_DEFINED;
-            uStyleFlags &= ~static_cast<uint32_t>(TextFormat::KU_BOLD_VALUE);
-            mFormat.mnStyleFlags = static_cast<s32>(uStyleFlags);
-        }
-        return true;
-    }
-
     case 5:   // "color"
         mFormat.mnColor = pValue->toInteger() & 0x00FFFFFF;
         return true;
@@ -336,6 +309,22 @@ bool AptTextFormat::objectMemberSet(AptValue* const pThis,
     case 6:   // "font"
         pValue->toString(&mFormat.mFontName);
         return true;
+
+    case 3:   // "bold"
+    {
+        EAStringC strValue;
+        pValue->toString(&strValue);
+        if (std::strcmp(strValue.GetBuffer(), "true") == 0)
+            mFormat.mnStyleFlags |= TextFormat::KU_BOLD_DEFINED | TextFormat::KU_BOLD_VALUE;
+        // Tested again after "true", unlike the two styles below (0x82AFB5FC).
+        if (std::strcmp(strValue.GetBuffer(), "false") == 0)
+        {
+            mFormat.mnStyleFlags |= TextFormat::KU_BOLD_DEFINED;
+            if ((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_BOLD_VALUE) == TextFormat::KU_BOLD_VALUE)
+                mFormat.mnStyleFlags ^= TextFormat::KU_BOLD_VALUE;
+        }
+        return true;
+    }
 
     case 7:   // "indent"
         mFormat.mnIndent = pValue->toInteger();
@@ -345,17 +334,21 @@ bool AptTextFormat::objectMemberSet(AptValue* const pThis,
     {
         EAStringC strValue;
         pValue->toString(&strValue);
-        uint32_t uStyleFlags = static_cast<uint32_t>(mFormat.mnStyleFlags);
         if (std::strcmp(strValue.GetBuffer(), "true") == 0)
-            uStyleFlags |= TextFormat::KU_ITALIC_DEFINED | TextFormat::KU_ITALIC_VALUE;
+        {
+            mFormat.mnStyleFlags |= TextFormat::KU_ITALIC_DEFINED | TextFormat::KU_ITALIC_VALUE;
+        }
         else if (std::strcmp(strValue.GetBuffer(), "false") == 0)
         {
-            uStyleFlags |= TextFormat::KU_ITALIC_DEFINED;
-            uStyleFlags &= ~static_cast<uint32_t>(TextFormat::KU_ITALIC_VALUE);
+            mFormat.mnStyleFlags |= TextFormat::KU_ITALIC_DEFINED;
+            if ((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_ITALIC_VALUE) == TextFormat::KU_ITALIC_VALUE)
+                mFormat.mnStyleFlags ^= TextFormat::KU_ITALIC_VALUE;
         }
         else
-            uStyleFlags &= ~static_cast<uint32_t>(TextFormat::KU_ITALIC_VALUE);
-        mFormat.mnStyleFlags = static_cast<s32>(uStyleFlags);
+        {
+            mFormat.mnStyleFlags |= TextFormat::KU_ITALIC_VALUE;
+            mFormat.mnStyleFlags ^= TextFormat::KU_ITALIC_VALUE;
+        }
         return true;
     }
 
@@ -367,30 +360,39 @@ bool AptTextFormat::objectMemberSet(AptValue* const pThis,
         mFormat.mnRightMargin = pValue->toInteger();
         return true;
 
+    case 15:   // "underline"
+    {
+        EAStringC strValue;
+        pValue->toString(&strValue);
+        if (std::strcmp(strValue.GetBuffer(), "true") == 0)
+        {
+            mFormat.mnStyleFlags |= TextFormat::KU_UNDERLINE_DEFINED | TextFormat::KU_UNDERLINE_VALUE;
+        }
+        else if (std::strcmp(strValue.GetBuffer(), "false") == 0)
+        {
+            mFormat.mnStyleFlags |= TextFormat::KU_UNDERLINE_DEFINED;
+            if ((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_UNDERLINE_VALUE) == TextFormat::KU_UNDERLINE_VALUE)
+                mFormat.mnStyleFlags ^= TextFormat::KU_UNDERLINE_VALUE;
+        }
+        else
+        {
+            mFormat.mnStyleFlags |= TextFormat::KU_UNDERLINE_DEFINED;
+            mFormat.mnStyleFlags ^= TextFormat::KU_UNDERLINE_VALUE;
+        }
+        return true;
+    }
+
     case 14:  // "size"
         mFormat.mfSize = pValue->toFloat();
         return true;
 
-    case 15:  // "underline"
-    {
-        EAStringC strValue;
-        pValue->toString(&strValue);
-        uint32_t uStyleFlags = static_cast<uint32_t>(mFormat.mnStyleFlags);
-        if (std::strcmp(strValue.GetBuffer(), "true") == 0)
-            uStyleFlags |= TextFormat::KU_UNDERLINE_DEFINED | TextFormat::KU_UNDERLINE_VALUE;
-        else if (std::strcmp(strValue.GetBuffer(), "false") == 0)
-        {
-            uStyleFlags |= TextFormat::KU_UNDERLINE_DEFINED;
-            uStyleFlags &= ~static_cast<uint32_t>(TextFormat::KU_UNDERLINE_VALUE);
-        }
-        else
-        {
-            uStyleFlags |= TextFormat::KU_UNDERLINE_DEFINED;
-            uStyleFlags ^= TextFormat::KU_UNDERLINE_VALUE;
-        }
-        mFormat.mnStyleFlags = static_cast<s32>(uStyleFlags);
+    case 2:   // "blockIndent", "bullet", "leading", "tabStops", "target", "url": accepted and not stored
+    case 4:
+    case 9:
+    case 12:
+    case 13:
+    case 16:
         return true;
-    }
 
     default:
         return false;

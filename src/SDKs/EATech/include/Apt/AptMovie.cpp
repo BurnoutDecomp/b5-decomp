@@ -194,14 +194,14 @@ void AptMovie::doFrameControls(AptDisplayList* pDisplayList, AptCIH* pParent, in
                         // &pCharacter->+0xC). AptCharacter::mpAnimationFile is still declared as a raw AptFile*
                         // here (AptCharacter.h:50), so the slot is viewed as the AptFilePtr it is (the view
                         // AptDisplayList.cpp:447 uses too).
-                        *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pTmpAnim->mpImportTable[nImpID].mpFile);
+                        pCharacter->mpAnimationFile = pTmpAnim->mpImportTable[nImpID].mpFile;
                     }
                     else
                     {
                         // The same AptSharedPtr<AptFile> assignment (0x82B0BA04), from the placing character's own
                         // slot (pInst->GetCharacterInst()->GetCharacterConst()->m_pAnimFile), read through the
                         // chain again after the call (0x82B0B9F4..0x82B0BA00).
-                        *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pParent->GetCharacterInst()->GetRenderItem()->mpCharacter->mpAnimationFile);
+                        pCharacter->mpAnimationFile = pParent->GetCharacterInst()->GetRenderItem()->mpCharacter->mpAnimationFile;
                     }
                 }
             }
@@ -341,7 +341,16 @@ void AptMovie::unresolve(int nBase, int32_t* pValueCount)
             {
             case 1:
                 AptActionInterpreter::_parseStream(static_cast<AptTimelineAction*>(mpFrames[f].mpCommands[i])->mActions.aActionStream, nBase, 0, pValueCount);
-                static_cast<AptTimelineAction*>(mpFrames[f].mpCommands[i])->mActions.aActionStream = AptTimelineUnrelocate(static_cast<AptTimelineAction*>(mpFrames[f].mpCommands[i])->mActions.aActionStream, nBase);
+                {
+                    AptActionBlock& rActions = static_cast<AptTimelineAction*>(mpFrames[f].mpCommands[i])->mActions;
+                    rActions.aActionStream = AptTimelineUnrelocate(rActions.aActionStream, nBase);
+                }
+                break;
+            case 8:
+                AptActionInterpreter::_parseStream(static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mpStream, nBase, 0, pValueCount);
+                static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mpStream = AptTimelineUnrelocate(static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mpStream, nBase);
+                if (static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mnIndicator < 0)
+                    static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mnIndicator = -static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mnIndicator;
                 break;
             case 2:
                 static_cast<AptTimelineLabel*>(mpFrames[f].mpCommands[i])->mpLabel = AptTimelineUnrelocate(static_cast<AptTimelineLabel*>(mpFrames[f].mpCommands[i])->mpLabel, nBase);
@@ -362,12 +371,6 @@ void AptMovie::unresolve(int nBase, int32_t* pValueCount)
                 static_cast<AptPlaceObjectInfo_t*>(mpFrames[f].mpCommands[i])->GetBody()->mpClipActions = AptTimelineUnrelocate(static_cast<AptPlaceObjectInfo_t*>(mpFrames[f].mpCommands[i])->GetBody()->mpClipActions, nBase);
                 break;
             }
-            case 8:
-                AptActionInterpreter::_parseStream(static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mpStream, nBase, 0, pValueCount);
-                static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mpStream = AptTimelineUnrelocate(static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mpStream, nBase);
-                if (static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mnIndicator < 0)
-                    static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mnIndicator = -static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mnIndicator;
-                break;
             }
             mpFrames[f].mpCommands[i] = AptTimelineUnrelocate(mpFrames[f].mpCommands[i], nBase);
         }
