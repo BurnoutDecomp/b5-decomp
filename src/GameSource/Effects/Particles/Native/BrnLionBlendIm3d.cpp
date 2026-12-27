@@ -470,104 +470,60 @@ void Im3dBlend::Construct(rw::IResourceAllocator* lpAllocator)
         reinterpret_cast<const u8*>("gDepthFadeConstants"), &mDepthFadeStateHandle_ZFade);
 }
 
-void Im3dBlend::BeginRendering(const Matrix44& arViewProjection,
-                               float32_t afColourScale, bool8_t abZFadeEnable,
-                               float32_t afZFadeNear, float32_t afZFadeFar,
-                               float32_t afDepthRange,
-                               float32_t afDepthSamplerOffsetU, float32_t afDepthSamplerOffsetV,
-                               renderengine::TextureState* apDepthTextureState)
+void Im3dBlend::BeginRendering(const Matrix44& lViewProjectionMatrix,
+                               const float32_t lfWhiteLevel, const bool8_t lbEnableZFade,
+                               const float32_t lfNearPlane, const float32_t lfFarPlane,
+                               const float32_t lfFadeDistance,
+                               const float32_t lfDepthSamplerOffsetU, const float32_t lfDepthSamplerOffsetV,
+                               renderengine::TextureState* const lpDepthTextureState)
 {
-    // asm words 11-19: drop the device's shadowed state, then shadow this renderer's vertex
-    // descriptor (marking the vertex-program state dirty when it changed). The
-    // ImRenderer<V>::BeginRendering call below repeats both -- so does the console; not folded.
+    renderengine::FloatShaderStateIterator lShaderStateIterator;
+
     shadow::Device::ResetShadowing();
+    shadow::Device::SetVertexDescriptor(reinterpret_cast<const renderengine::VertexDescriptorData*>(mpVertexDescriptor));
+
+    if (lbEnableZFade)
     {
-        const renderengine::VertexDescriptorData* lpVertexDescriptor =
-            reinterpret_cast<const renderengine::VertexDescriptorData*>(mpVertexDescriptor);
-        shadow::Device::SetVertexDescriptor(lpVertexDescriptor);
-    }
-
-    renderengine::FloatShaderStateIterator lIterator;
-
-    // The tail constant both paths share (X360 var_60..var_54, copied at loc_8228230C).
-    Vector4 lvTailConstant( 0.0f, 0.0f, 0.0f, 0.0f );
-
-    if (abZFadeEnable != 0)
-    {
-        // ---- program slot 1: the depth-fading pair -------------------------------------------
         CgsGraphics::ImRenderer<LionBlendVertex>::BeginRendering(static_cast<s8>(1));
 
-        CGS_ASSERT_AT(apDepthTextureState != 0, "lpDepthTextureState != NULL", CGS_ARTIST_UNITY_BRNLIONBLENDIM3D_CPP_FILE, 142);
-        // asm words 27-29: bind the scene depth texture on sampler unit 1.
-        shadow::Device::SetState(apDepthTextureState, 1);
+        CGS_ASSERT_AT(lpDepthTextureState != 0, "lpDepthTextureState != NULL", CGS_ARTIST_UNITY_BRNLIONBLENDIM3D_CPP_FILE, 142);
+        shadow::Device::SetState(lpDepthTextureState, 1);
 
-        // asm words 30-63 -- the four staged constants, in the order the stores appear.
-        const f32 lfFadeRange = afZFadeNear - afZFadeFar;                        // fsubs f13
+        const float32_t lfNearMinusFar = lfNearPlane - lfFarPlane;
+        const float32_t lfNearTimesFar = lfNearPlane * lfFarPlane;
 
-        // "gOffset": the viewport half-extents biased by a half pixel, plus the far plane.
-        const Vector4 lvOffset( afDepthSamplerOffsetU  + 0.5f,                  // flt_82001DA0
-                                   afDepthSamplerOffsetV + 0.5f,
-                                   afZFadeFar,
-                                   0.0f );                                       // flt_82001CC0
-        // "gScale": the half-viewport scale (y flipped) and the fade range.
-        const Vector4 lvScale( 0.5f, -0.5f, lfFadeRange, 0.0f );              // 82001DA0/82004C78
-        // "gDepthConversion": the pack-depth-into-RGB triple scaled by the fade range, with the
-        // far plane carried in w.
-        const Vector4 lvDepthConversion( lfFadeRange * 0.99609381f,
-                                            lfFadeRange * 0.0038909914f,
-                                            lfFadeRange * 1.5199185e-05f,
-                                            afZFadeFar );
-        // "gDepthFadeConstants": (near * far) / depthRange in x, zero elsewhere.
-        lvTailConstant.mV.x = (afZFadeNear * afZFadeFar) / afDepthRange;
-        lvTailConstant.mV.y = 0.0f;
-        lvTailConstant.mV.z = 0.0f;
-        lvTailConstant.mV.w = 0.0f;
+        // Normalised device coordinates to the depth texture's: 0x82001DA0, 0x82004C78, 0x82001CC0.
+        const Vector4 lVsPosScale(0.5f, -0.5f, lfNearMinusFar, 0.0f);
+        const Vector4 lVsPosOffset(lfDepthSamplerOffsetU + 0.5f, lfDepthSamplerOffsetV + 0.5f, lfFarPlane, 0.0f);
+        // The three depth bytes back to one depth: 0x82011668, 0x82011664, 0x82011660.
+        const Vector4 lPsDepthConversion(lfNearMinusFar * 0.99609380960464478f, lfNearMinusFar * 0.0038909914437681437f,
+                                         lfNearMinusFar * 1.5199185327219311e-05f, lfFarPlane);
+        const Vector4 lPsDepthFadeConstants(lfNearTimesFar / lfFadeDistance, 0.0f, 0.0f, 0.0f);
 
-        const Vector4 lvColourScale( afColourScale, afColourScale, afColourScale, 1.0f );
-
-        // +0xC8 "worldViewProj" -- the whole 64-byte matrix (four lvx128/stvx128 pairs).
-        renderengine::Device::BeginShaderStates(mViewProjectionMatrixStateHandle_ZFade, lIterator);
-        memcpy(lIterator.m_dest, &arViewProjection, sizeof(Matrix44));
-
-        // +0xCC "colourScale".
-        renderengine::Device::BeginShaderStates(mColourScaleStateHandle_ZFade, lIterator);
-        *lIterator.m_dest = lvColourScale;
-
-        // +0xD0 "gOffset".
-        renderengine::Device::BeginShaderStates(mOffsetStateHandle_ZFade, lIterator);
-        *lIterator.m_dest = lvOffset;
-
-        // +0xD4 "gScale".
-        renderengine::Device::BeginShaderStates(mScaleStateHandle_ZFade, lIterator);
-        *lIterator.m_dest = lvScale;
-
-        // +0xD8 "gDepthConversion".
-        renderengine::Device::BeginShaderStates(mDepthConversionStateHandle_ZFade, lIterator);
-        *lIterator.m_dest = lvDepthConversion;
-
-        // +0xDC "gDepthFadeConstants" -- the shared tail below copies it.
-        renderengine::Device::BeginShaderStates(mDepthFadeStateHandle_ZFade, lIterator);
+        renderengine::Device::BeginShaderStates(mViewProjectionMatrixStateHandle_ZFade, lShaderStateIterator);
+        lShaderStateIterator.Write(lViewProjectionMatrix);
+        renderengine::Device::BeginShaderStates(mColourScaleStateHandle_ZFade, lShaderStateIterator);
+        const Vector4 lColourScale(lfWhiteLevel, lfWhiteLevel, lfWhiteLevel, 1.0f);
+        lShaderStateIterator.Write(lColourScale);
+        renderengine::Device::BeginShaderStates(mOffsetStateHandle_ZFade, lShaderStateIterator);
+        lShaderStateIterator.Write(lVsPosOffset);
+        renderengine::Device::BeginShaderStates(mScaleStateHandle_ZFade, lShaderStateIterator);
+        lShaderStateIterator.Write(lVsPosScale);
+        renderengine::Device::BeginShaderStates(mDepthConversionStateHandle_ZFade, lShaderStateIterator);
+        lShaderStateIterator.Write(lPsDepthConversion);
+        renderengine::Device::BeginShaderStates(mDepthFadeStateHandle_ZFade, lShaderStateIterator);
+        lShaderStateIterator.Write(lPsDepthFadeConstants);
     }
     else
     {
-        // ---- program slot 0: the plain pair ---------------------------------------------------
         CgsGraphics::ImRenderer<LionBlendVertex>::BeginRendering(static_cast<s8>(0));
 
-        // +0xC0 "worldViewProj".
-        renderengine::Device::BeginShaderStates(mViewProjectionMatrixStateHandle_Normal, lIterator);
-        memcpy(lIterator.m_dest, &arViewProjection, sizeof(Matrix44));
-
-        // +0xC4 "colourScale" -- the shared tail below copies it.
-        renderengine::Device::BeginShaderStates(mColourScaleStateHandle_Normal, lIterator);
-        lvTailConstant.mV.x = afColourScale;
-        lvTailConstant.mV.y = afColourScale;
-        lvTailConstant.mV.z = afColourScale;
-        lvTailConstant.mV.w = 1.0f;                                                 // flt_82001C98
+        renderengine::Device::BeginShaderStates(mViewProjectionMatrixStateHandle_Normal, lShaderStateIterator);
+        lShaderStateIterator.Write(lViewProjectionMatrix);
+        renderengine::Device::BeginShaderStates(mColourScaleStateHandle_Normal, lShaderStateIterator);
+        const Vector4 lColourScale(lfWhiteLevel, lfWhiteLevel, lfWhiteLevel, 1.0f);
+        lShaderStateIterator.Write(lColourScale);
     }
-
-    // loc_8228230C -- the merged tail: one 16-byte copy into the row the last BeginShaderStates
-    // handed back.
-    *lIterator.m_dest = lvTailConstant;
 }
 
 }  // namespace BrnGraphics

@@ -2685,7 +2685,7 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
             const Vector3 lXAxis = Normalize(Cross(rw::math::vpu::GetVector3_YAxis(), lZAxis));
             const Vector3 lYAxis = Cross(lZAxis, lXAxis);
 
-            while (lfNumLionEffects >= rw::math::vpu::GetVecFloat_One())
+            do
             {
                 const VecFloat lfRotationAngle(mRandom.RandomFloat(-3.14f, 3.14f));   // 0x820137DC, span 6.28f 0x820137D8
                 const Vector4 lSinCos = CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5>::SinCos(lfRotationAngle);
@@ -2697,7 +2697,7 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
 
                 lfNumLionEffects -= rw::math::vpu::GetVecFloat_One();
                 lSpawnPos += lStep;
-            }
+            } while (lfNumLionEffects >= rw::math::vpu::GetVecFloat_One());
         }
     }
 

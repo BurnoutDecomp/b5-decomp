@@ -98,12 +98,12 @@ namespace BrnGraphics
         // DWARF BrnLionBlendIm3d.h:71. X360 @0x82282060. Start a Lion particle batch: reset the
         // device shadow, bind program 0 (no fog) or program 1 (ZFade), and push the pass
         // constants. See the body for the per-argument derivation.
-        void BeginRendering(const Matrix44& arViewProjection,
-                            float32_t afColourScale, bool8_t abZFadeEnable,
-                            float32_t afZFadeNear, float32_t afZFadeFar,
-                            float32_t afDepthRange,
-                            float32_t afDepthSamplerOffsetU, float32_t afDepthSamplerOffsetV,
-                            renderengine::TextureState* apDepthTextureState);
+        void BeginRendering(const Matrix44& lViewProjectionMatrix,
+                            const float32_t lfWhiteLevel, const bool8_t lbEnableZFade,
+                            const float32_t lfNearPlane, const float32_t lfFarPlane,
+                            const float32_t lfFadeDistance,
+                            const float32_t lfDepthSamplerOffsetU, const float32_t lfDepthSamplerOffsetV,
+                            renderengine::TextureState* const lpDepthTextureState);
 
     protected:
         // DWARF BrnLionBlendIm3d.h:76..85, in declaration order == console offset order.

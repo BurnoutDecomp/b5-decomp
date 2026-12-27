@@ -104,23 +104,26 @@ namespace BrnGraphics
                                          f32 lfFadeDistance)
     {
         const f32 lfNearMinusFar = lfNearPlane - lfFarPlane;
-        const f32 lfFadeConstant = (lfNearPlane * lfFarPlane) / lfFadeDistance;
+        const f32 lfNearTimesFar = lfNearPlane * lfFarPlane;
 
-        renderengine::FloatShaderStateIterator lIterator;
-        renderengine::Device::BeginShaderStates(mOffsetHandle, lIterator);
-        *lIterator.m_dest = rw::math::vpu::Vector4(
-            lvDepthUvOffset.mV.v[0] + 0.5f, lvDepthUvOffset.mV.v[1] + 0.5f, lfFarPlane, 0.0f /* 0x82001CC0 */);
-
-        renderengine::Device::BeginShaderStates(mScaleHandle, lIterator);
-        *lIterator.m_dest = rw::math::vpu::Vector4(0.5f /* 0x82001DA0 */, (-0.5f) /* 0x82004C78 */, lfNearMinusFar, 0.0f /* 0x82001CC0 */);
-
-        renderengine::Device::BeginShaderStates(mDepthConversionHandle, lIterator);
-        *lIterator.m_dest = rw::math::vpu::Vector4(
+        const rw::math::vpu::Vector4 lVsPosScale(0.5f /* 0x82001DA0 */, -0.5f /* 0x82004C78 */, lfNearMinusFar, 0.0f /* 0x82001CC0 */);
+        const rw::math::vpu::Vector4 lVsPosOffset(lvDepthUvOffset.X() + rw::math::vpu::GetVecFloat_Half(),
+                                                  lvDepthUvOffset.Y() + rw::math::vpu::GetVecFloat_Half(),
+                                                  VecFloat(lfFarPlane), rw::math::vpu::GetVecFloat_Zero());
+        const rw::math::vpu::Vector4 lPsDepthConversion(
             lfNearMinusFar * 0.99609380960464478f /* 0x82011668 */, lfNearMinusFar * 0.0038909914437681437f /* 0x82011664 */,
             lfNearMinusFar * 1.5199185327219311e-05f /* 0x82011660 */, lfFarPlane);
+        const rw::math::vpu::Vector4 lPsDepthFadeConstants(lfNearTimesFar / lfFadeDistance, 0.0f, 0.0f, 0.0f);
 
-        renderengine::Device::BeginShaderStates(mDepthFadeConstantsHandle, lIterator);
-        *lIterator.m_dest = rw::math::vpu::Vector4(lfFadeConstant, 0.0f /* 0x82001CC0 */, 0.0f /* 0x82001CC0 */, 0.0f /* 0x82001CC0 */);
+        renderengine::FloatShaderStateIterator lShaderStateIterator;
+        renderengine::Device::BeginShaderStates(mOffsetHandle, lShaderStateIterator);
+        lShaderStateIterator.Write(lVsPosOffset);
+        renderengine::Device::BeginShaderStates(mScaleHandle, lShaderStateIterator);
+        lShaderStateIterator.Write(lVsPosScale);
+        renderengine::Device::BeginShaderStates(mDepthConversionHandle, lShaderStateIterator);
+        lShaderStateIterator.Write(lPsDepthConversion);
+        renderengine::Device::BeginShaderStates(mDepthFadeConstantsHandle, lShaderStateIterator);
+        lShaderStateIterator.Write(lPsDepthFadeConstants);
     }
 }
 

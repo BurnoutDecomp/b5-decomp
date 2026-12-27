@@ -64,7 +64,7 @@ namespace Native
     {
         mpRenderer = lpRenderer;   // `stw r5, 0(r26)`
 
-        const renderengine::RenderTargetState::TargetID lTargetID = renderengine::RenderTargetState::TARGETID_COLOR0;   // DWARF :1124
+        renderengine::RenderTargetState::TargetID lTargetID = renderengine::RenderTargetState::TARGETID_COLOR0;   // DWARF :1124
         renderengine::BlendState::Parameters lParams;
         CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard->GetParameters(lParams);
         lParams.SetDestinationAlpha(lTargetID, D3DBLEND_INVSRCALPHA);
@@ -74,12 +74,12 @@ namespace Native
         lParams.SetAlphaTestFunction(D3DCMP_GREATER);
         lParams.SetAlphaTestReference(1);
 
-        const rw::ResourceDescriptor resourceDescriptor = renderengine::BlendState::GetResourceDescriptor(lParams);
-        rw::Resource resource(malloc(resourceDescriptor.m_baseResourceDescriptors[0].m_size));
+        rw::ResourceDescriptor resourceDescriptor = renderengine::BlendState::GetResourceDescriptor(lParams);
+        rw::Resource resource(malloc(resourceDescriptor.GetSize()));
         mpStandardBlend = renderengine::BlendState::Initialize(resource, lParams);
 
         {
-            const renderengine::RenderTargetState::TargetID lTargetID = renderengine::RenderTargetState::TARGETID_COLOR0;   // DWARF :1146
+            renderengine::RenderTargetState::TargetID lTargetID = renderengine::RenderTargetState::TARGETID_COLOR0;   // DWARF :1146
             renderengine::BlendState::Parameters lParams;
             CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive->GetParameters(lParams);
             lParams.SetDestinationAlpha(lTargetID, D3DBLEND_INVSRCALPHA);
@@ -89,13 +89,13 @@ namespace Native
             lParams.SetAlphaTestFunction(D3DCMP_GREATER);
             lParams.SetAlphaTestReference(1);
 
-            const rw::ResourceDescriptor resourceDescriptor = renderengine::BlendState::GetResourceDescriptor(lParams);
-            rw::Resource resource(malloc(resourceDescriptor.m_baseResourceDescriptors[0].m_size));
+            rw::ResourceDescriptor resourceDescriptor = renderengine::BlendState::GetResourceDescriptor(lParams);
+            rw::Resource resource(malloc(resourceDescriptor.GetSize()));
             mpAdditiveBlend = renderengine::BlendState::Initialize(resource, lParams);
         }
 
         {
-            const renderengine::RenderTargetState::TargetID lTargetID = renderengine::RenderTargetState::TARGETID_COLOR0;   // DWARF :1168
+            renderengine::RenderTargetState::TargetID lTargetID = renderengine::RenderTargetState::TARGETID_COLOR0;   // DWARF :1168
             renderengine::BlendState::Parameters lParams;
             CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Subtractive->GetParameters(lParams);
             lParams.SetDestinationAlpha(lTargetID, D3DBLEND_INVSRCALPHA);
@@ -105,8 +105,8 @@ namespace Native
             lParams.SetAlphaTestFunction(D3DCMP_GREATER);
             lParams.SetAlphaTestReference(1);
 
-            const rw::ResourceDescriptor resourceDescriptor = renderengine::BlendState::GetResourceDescriptor(lParams);
-            rw::Resource resource(malloc(resourceDescriptor.m_baseResourceDescriptors[0].m_size));
+            rw::ResourceDescriptor resourceDescriptor = renderengine::BlendState::GetResourceDescriptor(lParams);
+            rw::Resource resource(malloc(resourceDescriptor.GetSize()));
             mpSubtractiveBlend = renderengine::BlendState::Initialize(resource, lParams);
         }
     }

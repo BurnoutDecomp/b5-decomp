@@ -128,7 +128,7 @@ void cParticleBucket::GetpMatrix(const u32 aIndex, cMatrix* apDest, const cTime&
     else if (mpVectors != 0)
     {
         apDest->BuildIdentity();
-        apDest->SetTrans(mpVectors[aIndex].x, mpVectors[aIndex].y, mpVectors[aIndex].z);
+        apDest->SetTrans(mpVectors[aIndex]);
     }
     else
     {
@@ -139,7 +139,7 @@ void cParticleBucket::GetpMatrix(const u32 aIndex, cMatrix* apDest, const cTime&
     {
         cVector lVec = apDest->wa;
         apDest->BuildIdentity();
-        apDest->SetTrans(lVec.x, lVec.y, lVec.z);
+        apDest->SetTrans(lVec);
     }
 }
 

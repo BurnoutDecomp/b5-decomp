@@ -75,41 +75,32 @@ namespace renderengine
                 mbState16 = false;
             }
 
-            // The setters take a single color target. ARTIST 0x827ED134â€“0x827ED168
-            // writes the destination byte and the five source and three operation bits.
+            // The setters take a single colour target and change one field of its RB_BLENDCONTROL word. With a constant argument the
+            // compiler turns the two byte-wide destinations into stb (LionParticleRender::CreateInternalMaterial 0x82280D78, 0x82280E08);
+            // with a variable one it inserts them (0x827ED134..0x827ED168).
             void SetSource(RenderTargetState::TargetID id, Input src)
             {
                 maBlendFactor[id] = (maBlendFactor[id] & ~0x1Fu) | (static_cast<u32>(src) & 0x1Fu);
             }
-
             void SetOperation(RenderTargetState::TargetID id, Operation op)
             {
-                maBlendFactor[id] = (maBlendFactor[id] & ~0xE0u) | ((static_cast<u32>(op) & 7u) << 5);
+                maBlendFactor[id] = (maBlendFactor[id] & ~0xE0u) | ((static_cast<u32>(op) & 0x7u) << 5);
             }
-
             void SetDestination(RenderTargetState::TargetID id, Input dest)
             {
                 maBlendFactor[id] = (maBlendFactor[id] & ~0xFF00u) | ((static_cast<u32>(dest) & 0xFFu) << 8);
             }
-
-            // The alpha half of the same RB_BLENDCONTROL word (DWARF's SetSourceAlpha / SetDestinationAlpha / SetOperationAlpha,
-            // called by LionParticleRender::CreateInternalMaterial): source [20:16], operation [23:21], destination byte [31:24]
-            // (ARTIST 0x82280D78 `stb` of the destination, 0x82280D84 / 0x82280D8C the operation clear and source insert).
-            // The destination is a byte of its own: ARTIST stores it with `stb` and reloads the word for the other two
-            // (0x82280D78, BrnSimpleParticleRenderer::Construct 0x822845B0..0x822845DC).
             void SetSourceAlpha(RenderTargetState::TargetID id, Input src)
             {
                 maBlendFactor[id] = (maBlendFactor[id] & ~0x1F0000u) | ((static_cast<u32>(src) & 0x1Fu) << 16);
             }
-
             void SetOperationAlpha(RenderTargetState::TargetID id, Operation op)
             {
-                maBlendFactor[id] = (maBlendFactor[id] & ~0xE00000u) | ((static_cast<u32>(op) & 7u) << 21);
+                maBlendFactor[id] = (maBlendFactor[id] & ~0xE00000u) | ((static_cast<u32>(op) & 0x7u) << 21);
             }
-
             void SetDestinationAlpha(RenderTargetState::TargetID id, Input dest)
             {
-                *reinterpret_cast<u8*>(&maBlendFactor[id]) = static_cast<u8>(dest);
+                maBlendFactor[id] = (maBlendFactor[id] & ~0xFF000000u) | ((static_cast<u32>(dest) & 0xFFu) << 24);
             }
 
             void SetBlendEnable(bool enable) { mbHasCustomBlendFactors = enable; }

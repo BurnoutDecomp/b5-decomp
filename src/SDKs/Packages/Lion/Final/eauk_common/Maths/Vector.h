@@ -117,7 +117,7 @@ struct CGS_ALIGN(16) cVector
     cVector operator*(const f32 aScaler) const
     {
         cVector lScaler;
-        lScaler.Set(x * aScaler, y * aScaler, z * aScaler, 0.0f);
+        lScaler.Set(GetX() * aScaler, GetY() * aScaler, GetZ() * aScaler, 0.0f);
         return lScaler;
     }
 
@@ -183,9 +183,9 @@ struct CGS_ALIGN(16) cVector
     // DWARF Vector.h:131. ARTIST 0x8227A540..0x8227A554 and 0x8227A5C4..0x8227A5D8.
     cVector& Cross(const cVector& aVec0, const cVector& aVec1)
     {
-        SetX(aVec0.GetY() * aVec1.GetZ() - aVec0.GetZ() * aVec1.GetY());
-        SetY(aVec0.GetZ() * aVec1.GetX() - aVec0.GetX() * aVec1.GetZ());
-        SetZ(aVec0.GetX() * aVec1.GetY() - aVec0.GetY() * aVec1.GetX());
+        SetX(aVec0.y * aVec1.z - aVec0.z * aVec1.y);
+        SetY(aVec0.z * aVec1.x - aVec0.x * aVec1.z);
+        SetZ(aVec0.x * aVec1.y - aVec0.y * aVec1.x);
         return *this;
     }
 

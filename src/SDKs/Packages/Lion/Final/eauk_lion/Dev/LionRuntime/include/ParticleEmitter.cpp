@@ -203,7 +203,7 @@ void cParticleEmitter::InitialiseParticle(sParticleNucleus& lParticleNucleus,
         if ((flags & cParticleDescriptor::eDO_IGNOREROT) != 0)
         {
             lpParticleMatrix->BuildIdentity();
-            lpParticleMatrix->SetTrans(locator.GetAxisW().GetX(), locator.GetAxisW().GetY(), locator.GetAxisW().GetZ());
+            lpParticleMatrix->SetTrans(locator.GetAxisW());
         }
         else
         {
@@ -901,13 +901,12 @@ void RotationBehaviour::Process(const cParticleBehaviour& lpBhv,
         rw::math::vpu::VecFloat lRotAcc = lSimulatedParticle.mRotAcc.GetZ();
 
         lRot    += lRotVel * lvfDeltaTime;
-        lRotVel += lRotAcc * lvfDeltaTime;
 
         rw::math::vpu::Vector3 lvResult(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), lRot);
         lRenderedParticle.mvRotPlusFrame.SetVector3(lvResult);
 
         lSimulatedParticle.mRot.SetZ(lRot);
-        lSimulatedParticle.mRotVel.SetZ(lRotVel);
+        lSimulatedParticle.mRotVel.SetZ(lRotVel + lRotAcc * lvfDeltaTime);
     }
     else if ((lpBhv.mFlags & cParticleBehaviour::E_BV_ROTVELACC) != 0)
     {
@@ -917,11 +916,10 @@ void RotationBehaviour::Process(const cParticleBehaviour& lpBhv,
         rw::math::vpu::Vector3 lRotAcc = lSimulatedParticle.mRotAcc.GetVector3();
 
         lRot    += lRotVel * lvfDeltaTime;
-        lRotVel += lRotAcc * lvfDeltaTime;
 
         lRenderedParticle.mvRotPlusFrame.SetVector3(lRot);
         lSimulatedParticle.mRot.SetVector(lRot);
-        lSimulatedParticle.mRotVel.SetVector(lRotVel);
+        lSimulatedParticle.mRotVel.SetVector(lRotVel + lRotAcc * lvfDeltaTime);
     }
     else
     {
@@ -984,13 +982,12 @@ void SizeBehaviour::Process(const cParticleBehaviour& lpBhv,
         rw::math::vpu::Vector3 lvSizeAcc = lSimulatedParticle.mSizeAcc.GetVector3();
 
         lvSize    += lvSizeVel * lvfDeltaTime;
-        lvSizeVel += lvSizeAcc * lvfDeltaTime;
 
         rw::math::vpu::Vector3 lvFinalSize = lvSize * lPBData.mvScaleAndProportionalScaleYXAndZX.GetX();
         lRenderedParticle.mvSizePlusNextFrame.SetVector3(lvFinalSize);
 
         lSimulatedParticle.mSize.SetVector(lvSize);
-        lSimulatedParticle.mSizeVel.SetVector(lvSizeVel);
+        lSimulatedParticle.mSizeVel.SetVector(lvSizeVel + lvSizeAcc * lvfDeltaTime);
     }
     else if ((lpBhv.mFlags & cParticleBehaviour::E_BV_SIZE_PROPORTIONAL) != 0)
     {
@@ -1001,7 +998,6 @@ void SizeBehaviour::Process(const cParticleBehaviour& lpBhv,
         rw::math::vpu::VecFloat lvfSizeAcc = lSimulatedParticle.mSizeAcc.GetX();
 
         lvfSize    += lvfSizeVel * lvfDeltaTime;
-        lvfSizeVel += lvfSizeAcc * lvfDeltaTime;
 
         rw::math::vpu::VecFloat lvfFinalSize = lvfSize * lPBData.mvScaleAndProportionalScaleYXAndZX.GetX();
         rw::math::vpu::VecFloat lvfRatioYX   = lPBData.mvScaleAndProportionalScaleYXAndZX.GetY();
@@ -1011,7 +1007,7 @@ void SizeBehaviour::Process(const cParticleBehaviour& lpBhv,
         lRenderedParticle.mvSizePlusNextFrame.SetVector3(lvResult);
 
         lSimulatedParticle.mSize.SetX(lvfSize);
-        lSimulatedParticle.mSizeVel.SetX(lvfSizeVel);
+        lSimulatedParticle.mSizeVel.SetX(lvfSizeVel + lvfSizeAcc * lvfDeltaTime);
     }
     else
     {
@@ -1021,7 +1017,6 @@ void SizeBehaviour::Process(const cParticleBehaviour& lpBhv,
         rw::math::vpu::VecFloat lvfSizeAcc = lSimulatedParticle.mSizeAcc.GetX();
 
         lvfSize    += lvfSizeVel * lvfDeltaTime;
-        lvfSizeVel += lvfSizeAcc * lvfDeltaTime;
 
         rw::math::vpu::VecFloat lvfFinalSize = lvfSize * lPBData.mvScaleAndProportionalScaleYXAndZX.GetX();
 
@@ -1029,7 +1024,7 @@ void SizeBehaviour::Process(const cParticleBehaviour& lpBhv,
         lRenderedParticle.mvSizePlusNextFrame.SetVector3(lvResult);
 
         lSimulatedParticle.mSize.SetX(lvfSize);
-        lSimulatedParticle.mSizeVel.SetX(lvfSizeVel);
+        lSimulatedParticle.mSizeVel.SetX(lvfSizeVel + lvfSizeAcc * lvfDeltaTime);
     }
 }
 
@@ -1111,7 +1106,8 @@ void DragBehaviour::Process(const cParticleEmitter::ParticleBuildData& lPBData,
             {
                 lvfVelMag     = rw::math::vpu::MagnitudeSquared(lvRotVel);
                 lvfDragFactor = rw::math::vpu::Min(rw::math::vpu::GetVecFloat_One(), lPBData.mvDragFactorsVelRotScale.GetY() * lvfVelMag);
-                lSimulatedParticle.mRotVel.SetVector3(lvRotVel - rw::math::vpu::Normalize(lvRotVel) * lvfDragFactor);
+                lvRotVel -= rw::math::vpu::Normalize(lvRotVel) * lvfDragFactor;
+                lSimulatedParticle.mRotVel.SetVector3(lvRotVel);
             }
         }
 
@@ -1123,7 +1119,8 @@ void DragBehaviour::Process(const cParticleEmitter::ParticleBuildData& lPBData,
             {
                 lvfVelMag     = rw::math::vpu::MagnitudeSquared(lvSizeVel);
                 lvfDragFactor = rw::math::vpu::Min(rw::math::vpu::GetVecFloat_One(), lPBData.mvDragFactorsVelRotScale.GetZ() * lvfVelMag);
-                lSimulatedParticle.mSizeVel.SetVector3(lvSizeVel - rw::math::vpu::Normalize(lvSizeVel) * lvfDragFactor);
+                lvSizeVel -= rw::math::vpu::Normalize(lvSizeVel) * lvfDragFactor;
+                lSimulatedParticle.mSizeVel.SetVector3(lvSizeVel);
             }
         }
         else
@@ -1880,15 +1877,18 @@ void cParticleEmitter::ParentMatrixCurrentBuild(cMatrix& aDest,
     lYAxis = rw::math::vpu::Cross(lXAxis, lZAxis);
 
     // The rows are vector registers viewed as cVector (ARTIST stores each with one stvx, 0x829115B8..0x829115F4).
-    cVector lConvertedXAxis = reinterpret_cast<const cVector&>(lXAxis);
-    cVector lConvertedYAxis = reinterpret_cast<const cVector&>(lYAxis);
-    cVector lConvertedZAxis = reinterpret_cast<const cVector&>(lZAxis);
-    cVector lConvertedPos   = reinterpret_cast<const cVector&>(lPart.mPos);
-
+    cVector lConvertedXAxis;
+    cVector lConvertedYAxis;
+    cVector lConvertedZAxis;
+    cVector lConvertedPos;
+    lConvertedXAxis = reinterpret_cast<const cVector&>(lXAxis);
+    lConvertedYAxis = reinterpret_cast<const cVector&>(lYAxis);
+    lConvertedZAxis = reinterpret_cast<const cVector&>(lZAxis);
+    lConvertedPos = reinterpret_cast<const cVector&>(lPart.mPos);
     aDest.SetAxisX(lConvertedXAxis);
     aDest.SetAxisY(lConvertedYAxis);
     aDest.SetAxisZ(lConvertedZAxis);
-    aDest.SetTrans(lConvertedPos.GetX(), lConvertedPos.GetY(), lConvertedPos.GetZ());
+    aDest.SetTrans(lConvertedPos);
     aDest.Mul(aDest, mParentBaseMatrix);
 }
 
@@ -1955,7 +1955,7 @@ void cParticleEmitter::BucketInsert(cParticleBucket* pBucket)
 }
 
 // DWARF ParticleEmitter.cpp:729..:792 (Emit(aSeed, aTime, lCurrentLocatorTime)): locals lPos :731, lVel :732, lAcc :733,
-// lpBuck :734, lpPrevBuck :735 (no live use), lMat :739, locator :750, lIndex :764 / lbAllocatedParticle :765 in the
+// lpBuck :734, lpPrevBuck :735 (set in the walk, no live use), lMat :739, locator :750, lIndex :764 / lbAllocatedParticle :765 in the
 // bucket walk, lIndex :788 in the new-bucket arm; calls cTime::GetTimeDiffSeconds, cVector operator= / * / += /
 // SetW, cMatrix::SetTrans, cParticleBucket::GetEmitterNext, cParticleDescriptor::GetRequiredBucketType,
 // cLionBindings::GetLocator, cParticleLocator::GetVel. The PS3 line table (D47CDC) has the same two arms (743: the
@@ -1990,7 +1990,7 @@ void cParticleEmitter::Emit(cParticleRandomSeed& aSeed,
         lPos += locator.GetVel() * aTime.GetTimeDiffSeconds(lCurrentLocatorTime);
     }
 
-    lMat.SetTrans(lPos.GetX(), lPos.GetY(), lPos.GetZ());
+    lMat.SetTrans(lPos);
 
     lpBuck = mpBucket;
     while (lpBuck != 0)
@@ -2001,6 +2001,7 @@ void cParticleEmitter::Emit(cParticleRandomSeed& aSeed,
         {
             break;
         }
+        lpPrevBuck = lpBuck;
         lpBuck = lpBuck->GetEmitterNext();
     }
 
@@ -2313,7 +2314,7 @@ u32 cParticleEmitter::SimulateParticlesInBucketGeneral(T lHelper,
     else if (mpDescriptor->IsFlagSet(cParticleDescriptor::eDO_IGNOREROT))
     {
         lParticleMatrix.BuildIdentity();
-        lParticleMatrix.SetTrans(lBindingsLocatorMat.GetAxisW());
+        lParticleMatrix.SetAxisW(lBindingsLocatorMat.GetAxisW());
     }
     else
     {

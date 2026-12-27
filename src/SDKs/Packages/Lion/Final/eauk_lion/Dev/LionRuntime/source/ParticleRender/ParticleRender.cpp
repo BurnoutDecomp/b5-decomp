@@ -625,6 +625,7 @@ void cParticleRender::EmitterCubeRender(EffectsVertexBufferLocked& lVertexBuffer
     cMatrix lParticleMatrices[KU_SIMULATION_RUN];                           // :665
     cVector lParticleVectors[KU_SIMULATION_RUN];                            // :666
     u32 lQuadCount;                                                         // :668
+    u32 lTintRGBA;                                                          // :669, no build keeps a use of it
     f32 lX0, lX1;                                                           // :670
     f32 lY0, lY1;                                                           // :671
     f32 lZ0, lZ1;                                                           // :672

@@ -82,7 +82,8 @@ const cMatrix& cParticleLocator::GetMat(const cTime& aTime) const
         lGameTimeDiff = mCacheTime[lIndexCurr].GetTimeDiffSeconds(mCacheTime[mIndex]);
         if (lGameTimeDiff > 0.0f && mCacheTime[mIndex].GetTimeMilliSeconds() != 0)
         {
-            lWeight = aTime.GetTimeDiffSeconds(mCacheTime[mIndex]) / lGameTimeDiff;
+            lWeight = aTime.GetTimeDiffSeconds(mCacheTime[mIndex]);
+            lWeight /= lGameTimeDiff;
             lWeight = fmin2(lWeight, 1.0f);
             lWeight = fmax2(lWeight, 0.0f);
 
@@ -92,14 +93,14 @@ const cMatrix& cParticleLocator::GetMat(const cTime& aTime) const
             cMatrix lMat1;
             mCacheQuat[mIndex].ToMatrix(lMat0);
             mCacheQuat[lIndexCurr].ToMatrix(lMat1);
-            lMat0.SetTrans(mCachePos[mIndex].GetX(), mCachePos[mIndex].GetY(), mCachePos[mIndex].GetZ());
-            lMat1.SetTrans(mCachePos[lIndexCurr].GetX(), mCachePos[lIndexCurr].GetY(), mCachePos[lIndexCurr].GetZ());
+            lMat1.SetTrans(mCachePos[lIndexCurr]);
+            lMat0.SetTrans(mCachePos[mIndex]);
             mMat.Lerp(lMat0, lMat1, lWeight);
         }
         else
         {
             mCacheQuat[lIndexCurr].ToMatrix(mMat);
-            mMat.SetTrans(mCachePos[lIndexCurr].GetX(), mCachePos[lIndexCurr].GetY(), mCachePos[lIndexCurr].GetZ());
+            mMat.SetTrans(mCachePos[lIndexCurr]);
         }
         mTime = aTime;
     }

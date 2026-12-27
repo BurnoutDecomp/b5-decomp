@@ -71,9 +71,13 @@ namespace vpu
                                                VectorIntrinsicInParam z,
                                                VectorIntrinsicInParam w)
     {
-        const VectorIntrinsic temp0 = __vperm(x, y, __lvx(detail::VectorPermuteConstant<0, 0, XAXIS, 4 + YAXIS>::value, 0));
-        const VectorIntrinsic temp1 = __vperm(z, w, __lvx(detail::VectorPermuteConstant<ZAXIS, 4 + WAXIS, 0, 0>::value, 0));
-        return __vsldoi(temp0, temp1, 8);
+        VectorIntrinsic ret;
+        {
+            VectorIntrinsic temp0 = __vperm(x, y, *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<0, 0, XAXIS, 4 + YAXIS>::value));
+            VectorIntrinsic temp1 = __vperm(z, w, *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<ZAXIS, 4 + WAXIS, 0, 0>::value));
+            ret = __vsldoi(temp0, temp1, 8);
+        }
+        return ret;
     }
 
     // rwmath vpu/detail/<platform>/vector_intrinsic_operation_macros.h (DecFIGS ps3/ppu :11): the scalar

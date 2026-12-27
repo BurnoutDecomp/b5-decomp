@@ -280,19 +280,19 @@ namespace BrnEffects
 
                 if (CompAnyTrue(lIntersectMask).GetBool())
                 {
-                    const Matrix44 lVertices1Matrix = Transpose(Matrix44(lpTriBatch->mVertex0X, lpTriBatch->mVertex0Y, lpTriBatch->mVertex0Z, rw::math::vpu::GetVector4_One()));
-                    const Matrix44 lVertices2Matrix = Transpose(Matrix44(lpTriBatch->mVertex1X, lpTriBatch->mVertex1Y, lpTriBatch->mVertex1Z, rw::math::vpu::GetVector4_One()));
-                    const Matrix44 lVertices3Matrix = Transpose(Matrix44(lpTriBatch->mVertex2X, lpTriBatch->mVertex2Y, lpTriBatch->mVertex2Z, rw::math::vpu::GetVector4_One()));
+                    Matrix44 lVertices1Matrix = Transpose(Matrix44(lpTriBatch->mVertex0X, lpTriBatch->mVertex0Y, lpTriBatch->mVertex0Z, rw::math::vpu::GetVector4_One()));
+                    Matrix44 lVertices2Matrix = Transpose(Matrix44(lpTriBatch->mVertex1X, lpTriBatch->mVertex1Y, lpTriBatch->mVertex1Z, rw::math::vpu::GetVector4_One()));
+                    Matrix44 lVertices3Matrix = Transpose(Matrix44(lpTriBatch->mVertex2X, lpTriBatch->mVertex2Y, lpTriBatch->mVertex2Z, rw::math::vpu::GetVector4_One()));
+
+                    Vector4 lTri1Normal = Normalize(CrossXYZ(lVertices1Matrix.xAxis - lVertices2Matrix.xAxis, lVertices1Matrix.xAxis - lVertices3Matrix.xAxis));
+                    Vector4 lTri2Normal = Normalize(CrossXYZ(lVertices1Matrix.yAxis - lVertices2Matrix.yAxis, lVertices1Matrix.yAxis - lVertices3Matrix.yAxis));
+                    Vector4 lTri3Normal = Normalize(CrossXYZ(lVertices1Matrix.zAxis - lVertices2Matrix.zAxis, lVertices1Matrix.zAxis - lVertices3Matrix.zAxis));
+                    Vector4 lTri4Normal = Normalize(CrossXYZ(lVertices1Matrix.wAxis - lVertices2Matrix.wAxis, lVertices1Matrix.wAxis - lVertices3Matrix.wAxis));
 
                     lOutLineParams /= lOutDeterminant;
 
-                    const Vector4 lTri1Normal = Normalize(CrossXYZ(lVertices1Matrix.xAxis - lVertices2Matrix.xAxis, lVertices1Matrix.xAxis - lVertices3Matrix.xAxis));
-                    const Vector4 lTri2Normal = Normalize(CrossXYZ(lVertices1Matrix.yAxis - lVertices2Matrix.yAxis, lVertices1Matrix.yAxis - lVertices3Matrix.yAxis));
-                    const Vector4 lTri3Normal = Normalize(CrossXYZ(lVertices1Matrix.zAxis - lVertices2Matrix.zAxis, lVertices1Matrix.zAxis - lVertices3Matrix.zAxis));
-                    const Vector4 lTri4Normal = Normalize(CrossXYZ(lVertices1Matrix.wAxis - lVertices2Matrix.wAxis, lVertices1Matrix.wAxis - lVertices3Matrix.wAxis));
-
                     {
-                        const rw::math::vpu::MaskScalar lIsTri1Nearest =
+                        rw::math::vpu::MaskScalar lIsTri1Nearest =
                             And(CompLessThan(lOutLineParams.GetX(), lpCurrentLine->mLineIntersectNormalPlusLineParms.GetPlus()), lIntersectMask.GetX());
                         lpCurrentLine->mLineIntersectNormalPlusLineParms.SetVector3(
                             Select(lIsTri1Nearest, GetXYZ(lTri1Normal), lpCurrentLine->mLineIntersectNormalPlusLineParms.GetVector3()));
@@ -300,7 +300,7 @@ namespace BrnEffects
                             Select(lIsTri1Nearest, lOutLineParams.GetX(), lpCurrentLine->mLineIntersectNormalPlusLineParms.GetPlus()));
                     }
                     {
-                        const rw::math::vpu::MaskScalar lIsTri2Nearest =
+                        rw::math::vpu::MaskScalar lIsTri2Nearest =
                             And(CompLessThan(lOutLineParams.GetY(), lpCurrentLine->mLineIntersectNormalPlusLineParms.GetPlus()), lIntersectMask.GetY());
                         lpCurrentLine->mLineIntersectNormalPlusLineParms.SetVector3(
                             Select(lIsTri2Nearest, GetXYZ(lTri2Normal), lpCurrentLine->mLineIntersectNormalPlusLineParms.GetVector3()));
@@ -308,7 +308,7 @@ namespace BrnEffects
                             Select(lIsTri2Nearest, lOutLineParams.GetY(), lpCurrentLine->mLineIntersectNormalPlusLineParms.GetPlus()));
                     }
                     {
-                        const rw::math::vpu::MaskScalar lIsTri3Nearest =
+                        rw::math::vpu::MaskScalar lIsTri3Nearest =
                             And(CompLessThan(lOutLineParams.GetZ(), lpCurrentLine->mLineIntersectNormalPlusLineParms.GetPlus()), lIntersectMask.GetZ());
                         lpCurrentLine->mLineIntersectNormalPlusLineParms.SetVector3(
                             Select(lIsTri3Nearest, GetXYZ(lTri3Normal), lpCurrentLine->mLineIntersectNormalPlusLineParms.GetVector3()));
@@ -316,7 +316,7 @@ namespace BrnEffects
                             Select(lIsTri3Nearest, lOutLineParams.GetZ(), lpCurrentLine->mLineIntersectNormalPlusLineParms.GetPlus()));
                     }
                     {
-                        const rw::math::vpu::MaskScalar lIsTri4Nearest =
+                        rw::math::vpu::MaskScalar lIsTri4Nearest =
                             And(CompLessThan(lOutLineParams.GetW(), lpCurrentLine->mLineIntersectNormalPlusLineParms.GetPlus()), lIntersectMask.GetW());
                         lpCurrentLine->mLineIntersectNormalPlusLineParms.SetVector3(
                             Select(lIsTri4Nearest, GetXYZ(lTri4Normal), lpCurrentLine->mLineIntersectNormalPlusLineParms.GetVector3()));

@@ -327,12 +327,12 @@ U32 LionParticleRender::CreateInternalMaterial(const cParticleMaterial* apMateri
 {
     CGS_ASSERT_AT(apMaterial != 0, "apMaterial != NULL", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 530);
 
-    const U32 luMaterialHash = HashMaterial(apMaterial);                                   // DWARF :533
+    u32 luMaterialHash = HashMaterial(apMaterial);                                   // DWARF :533
     CGS_ASSERT_AT(luMaterialHash != 0, "luMaterialHash != 0", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 534);
 
     // DWARF :537 / :538. ARTIST 0x82280D1C..0x82280D44: the parameters are default-constructed, then the shared standard blend
     // state (the library's standard entry, dword_83010F20) is read over them with BlendState::GetParameters.
-    const renderengine::RenderTargetState::TargetID lTargetID = renderengine::RenderTargetState::TARGETID_COLOR0;
+    renderengine::RenderTargetState::TargetID lTargetID = renderengine::RenderTargetState::TARGETID_COLOR0;
     renderengine::BlendState::Parameters params;
 
     CGS_ASSERT_AT(mpRenderer != 0, "mpRenderer != NULL", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 539);
@@ -444,21 +444,18 @@ U32 LionParticleRender::CreateInternalMaterial(const cParticleMaterial* apMateri
     }
 
     // asm 0x82280F70..0x82281000 -- size it, allocate it, initialise it (DWARF :681 / :683 / :684).
-    const rw::ResourceDescriptor resourceDescriptor = renderengine::BlendState::GetResourceDescriptor(params);
-    rw::Resource resource(malloc(resourceDescriptor.m_baseResourceDescriptors[0].m_size));
+    rw::ResourceDescriptor resourceDescriptor = renderengine::BlendState::GetResourceDescriptor(params);
+    rw::Resource resource(malloc(resourceDescriptor.GetSize()));
     BrnGraphics::BlendState* const lpBlendState = renderengine::BlendState::Initialize(resource, params);
 
     // asm 0x82281000..0x8228105C -- append under the hash (DWARF :687 lStrStream, :688 lEntry): the console packs the pair into
     // one 64-bit store (`stdx r8, r9, r10`, hash high word, pointer low word).
     CGS_ASSERT_STREAM_AT(giNumBlendStates < KI_LION_MAX_BLEND_STATES, "Out of space for more blend states", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 687);
-    if (giNumBlendStates < KI_LION_MAX_BLEND_STATES)
-    {
-        BlendStateMapEntry lEntry;
-        lEntry.muHash = luMaterialHash;
-        lEntry.mpBlendState = lpBlendState;
-        gBlendStateMap[giNumBlendStates] = lEntry;
-        ++giNumBlendStates;
-    }
+    BlendStateMapEntry lEntry;
+    lEntry.mpBlendState = lpBlendState;
+    lEntry.muHash = luMaterialHash;
+    gBlendStateMap[giNumBlendStates] = lEntry;
+    ++giNumBlendStates;
 
     return luMaterialHash;
 }
@@ -797,9 +794,9 @@ void LionParticleRender::Setup()
             params.SetDepthWriteEnable(luZWrite == 0);
             params.SetDepthFunction(static_cast<DepthStencilState::Function>(D3DCMP_LESSEQUAL));
 
-            const rw::ResourceDescriptor resourceDescriptor = DepthStencilState::GetResourceDescriptor(params);
-            rw::Resource resource(mpHeapMalloc->Malloc(resourceDescriptor.m_baseResourceDescriptors[0].m_size,
-                                                       resourceDescriptor.m_baseResourceDescriptors[0].m_alignment));
+            rw::ResourceDescriptor resourceDescriptor = DepthStencilState::GetResourceDescriptor(params);
+            rw::Resource resource(mpHeapMalloc->Malloc(resourceDescriptor.GetSize(),
+                                                       resourceDescriptor.GetAlignment()));
             gpDepthStencilStates[luZTest * 2 + luZWrite] = DepthStencilState::Initialize(resource, params);
         }
     }
@@ -807,9 +804,9 @@ void LionParticleRender::Setup()
     // The always-on default state (DWARF :469 / :472 / :473): the constructor's own depth test + write enable.
     DepthStencilState::Parameters params;
 
-    const rw::ResourceDescriptor resourceDescriptor = DepthStencilState::GetResourceDescriptor(params);
-    rw::Resource resource(mpHeapMalloc->Malloc(resourceDescriptor.m_baseResourceDescriptors[0].m_size,
-                                               resourceDescriptor.m_baseResourceDescriptors[0].m_alignment));
+    rw::ResourceDescriptor resourceDescriptor = DepthStencilState::GetResourceDescriptor(params);
+    rw::Resource resource(mpHeapMalloc->Malloc(resourceDescriptor.GetSize(),
+                                               resourceDescriptor.GetAlignment()));
     gpDepthStencilStates[4] = DepthStencilState::Initialize(resource, params);
 }
 
@@ -899,17 +896,10 @@ void LionParticleRender::Render(EffectsVertexBufferIterator& arIterator,
 {
     cMatrix laMatrices[KU_VECTOR_DRAW_RUN];
 
-
-    for (U32 luIndex = 0; luIndex < auCount; ++luIndex)
+    for (U32 luMatrixIndex = 0; luMatrixIndex < auCount; ++luMatrixIndex)
     {
-        cMatrix& lrMatrix = laMatrices[luIndex];
-        lrMatrix.xa.x = 1.0f; lrMatrix.xa.y = 0.0f; lrMatrix.xa.z = 0.0f; lrMatrix.xa.w = 0.0f;
-        lrMatrix.ya.x = 0.0f; lrMatrix.ya.y = 1.0f; lrMatrix.ya.z = 0.0f; lrMatrix.ya.w = 0.0f;
-        lrMatrix.za.x = 0.0f; lrMatrix.za.y = 0.0f; lrMatrix.za.z = 1.0f; lrMatrix.za.w = 0.0f;
-        lrMatrix.wa.x = apVectors[luIndex].x;
-        lrMatrix.wa.y = apVectors[luIndex].y;
-        lrMatrix.wa.z = apVectors[luIndex].z;
-        lrMatrix.wa.w = 1.0f;
+        laMatrices[luMatrixIndex].BuildIdentity();
+        laMatrices[luMatrixIndex].SetTrans(apVectors[luMatrixIndex]);
     }
 
     Render(arIterator, apParticle, laMatrices, auCount, auFirstIndex, apEmitter, apFog, arTime);

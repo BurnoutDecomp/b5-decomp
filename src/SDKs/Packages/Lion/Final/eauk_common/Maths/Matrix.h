@@ -114,48 +114,50 @@ struct cMatrix
         wa.Set(0.0f, 0.0f, 0.0f, 1.0f);
     }
 
-    // DWARF Matrix.h:32. Asm 0x82911B74..0x82911B8C: three `stfs` into +0x30/+0x34/+0x38
-    // followed by 1.0 into +0x3C -- the w lane is FORCED to 1, not left as it was (the store
-    // is emitted even though BuildIdentity has just written the same value there).
-    void SetTrans(f32 afX, f32 afY, f32 afZ)
+    // DWARF Matrix.h:110 (matrix_ps3.inl:387). Both builds copy the three lanes as floats and set w to 1: the PS3's GetpMatrix lists SetX,
+    // SetY, SetZ and SetW (vector_ps3.inl:31..:104) and ARTIST has the same loads and stores in pairs (0x8290F26C..0x8290F284, 0x82911B74..0x82911B8C).
+    void SetTrans(const cVector& aTrans)
     {
-        wa.x = afX; wa.y = afY; wa.z = afZ; wa.w = 1.0f;
+        wa.SetX(aTrans.GetX());
+        wa.SetY(aTrans.GetY());
+        wa.SetZ(aTrans.GetZ());
+        wa.SetW(1.0f);
     }
 
-    // The cVector forms take the xyz lanes through gSelectXYZ; the axis setters clear w and the translation setters
-    // take w from gOneVec (matrix_ps3.inl:49/:84/:120/:348/:387; ARTIST 0x829115B4 vand, 0x82915568 vsel).
-    void SetAxisX(cVector aX) { __stvx(__vand(__lvx(&aX, 0), __lvx(gSelectXYZ, 0)), &xa, 0); }
-    void SetAxisY(cVector aY) { __stvx(__vand(__lvx(&aY, 0), __lvx(gSelectXYZ, 0)), &ya, 0); }
-    void SetAxisZ(cVector aZ) { __stvx(__vand(__lvx(&aZ, 0), __lvx(gSelectXYZ, 0)), &za, 0); }
-    void SetAxisW(cVector aW) { __stvx(__vsel(__lvx(gOneVec, 0), __lvx(&aW, 0), __lvx(gSelectXYZ, 0)), &wa, 0); }
-    void SetTrans(cVector aTrans) { __stvx(__vsel(__lvx(gOneVec, 0), __lvx(&aTrans, 0), __lvx(gSelectXYZ, 0)), &wa, 0); }
+    // The cVector forms take the xyz lanes through gSelectXYZ; the setters of the first three axes clear w and
+    // SetAxisW takes it from gOneVec (matrix_ps3.inl:49/:84/:120/:348/:387; ARTIST 0x829115B4 vand, 0x82915568 vsel).
+    void SetAxisX(const cVector& aX) { __stvx(__vand(__lvx(&aX, 0), __lvx(gSelectXYZ, 0)), &xa, 0); }
+    void SetAxisY(const cVector& aY) { __stvx(__vand(__lvx(&aY, 0), __lvx(gSelectXYZ, 0)), &ya, 0); }
+    void SetAxisZ(const cVector& aZ) { __stvx(__vand(__lvx(&aZ, 0), __lvx(gSelectXYZ, 0)), &za, 0); }
+    void SetAxisW(const cVector& aW) { __stvx(__vsel(__lvx(gOneVec, 0), __lvx(&aW, 0), __lvx(gSelectXYZ, 0)), &wa, 0); }
 
     // matrix_ps3.inl:650 (locals M0R0..M0R3, R0..R3; the PS3 body also keeps M1S0..M1S3). ARTIST 0x829115D0..0x8291169C reads the four rows
     // of aSrc0 first and reads aSrc1's fourth row again after every store (0x82911668, 0x8291167C, 0x82911688, 0x82911694), so the X360 body
     // does not hold aSrc1 in locals. Mul and Lerp are expanded at their call sites there; with plain `inline` this XDK calls them, so they are
-    // __forceinline (the keyword itself is not attested).
+    // __forceinline (the keyword itself is not attested). aSrc1's rows are read in place, not through __lvx: only then does the compiler take
+    // the rows SetAxisY and SetAxisZ have just stored from their registers (0x829115D0, 0x829115F8).
     __forceinline void Mul(const cMatrix& aSrc0, const cMatrix& aSrc1)
     {
-        const __vector4 M0R0 = __lvx(&aSrc0.xa, 0);
-        const __vector4 M0R1 = __lvx(&aSrc0.ya, 0);
-        const __vector4 M0R2 = __lvx(&aSrc0.za, 0);
-        const __vector4 M0R3 = __lvx(&aSrc0.wa, 0);
-        __vector4 R0 = __vmulfp(__vspltw(M0R0, 0), __lvx(&aSrc1.xa, 0));
-        __vector4 R1 = __vmulfp(__vspltw(M0R1, 0), __lvx(&aSrc1.xa, 0));
-        __vector4 R2 = __vmulfp(__vspltw(M0R2, 0), __lvx(&aSrc1.xa, 0));
-        __vector4 R3 = __vmulfp(__vspltw(M0R3, 0), __lvx(&aSrc1.xa, 0));
-        R0 = __vmaddfp(__vspltw(M0R0, 1), __lvx(&aSrc1.ya, 0), R0);
-        R1 = __vmaddfp(__vspltw(M0R1, 1), __lvx(&aSrc1.ya, 0), R1);
-        R2 = __vmaddfp(__vspltw(M0R2, 1), __lvx(&aSrc1.ya, 0), R2);
-        R3 = __vmaddfp(__vspltw(M0R3, 1), __lvx(&aSrc1.ya, 0), R3);
-        R0 = __vmaddfp(__vspltw(M0R0, 2), __lvx(&aSrc1.za, 0), R0);
-        R1 = __vmaddfp(__vspltw(M0R1, 2), __lvx(&aSrc1.za, 0), R1);
-        R2 = __vmaddfp(__vspltw(M0R2, 2), __lvx(&aSrc1.za, 0), R2);
-        R3 = __vmaddfp(__vspltw(M0R3, 2), __lvx(&aSrc1.za, 0), R3);
-        __stvx(__vmaddfp(__vspltw(M0R0, 3), __lvx(&aSrc1.wa, 0), R0), &xa, 0);
-        __stvx(__vmaddfp(__vspltw(M0R1, 3), __lvx(&aSrc1.wa, 0), R1), &ya, 0);
-        __stvx(__vmaddfp(__vspltw(M0R2, 3), __lvx(&aSrc1.wa, 0), R2), &za, 0);
-        __stvx(__vmaddfp(__vspltw(M0R3, 3), __lvx(&aSrc1.wa, 0), R3), &wa, 0);
+        const __vector4 M0R0 = *reinterpret_cast<const __vector4*>(&aSrc0.xa);
+        const __vector4 M0R1 = *reinterpret_cast<const __vector4*>(&aSrc0.ya);
+        const __vector4 M0R2 = *reinterpret_cast<const __vector4*>(&aSrc0.za);
+        const __vector4 M0R3 = *reinterpret_cast<const __vector4*>(&aSrc0.wa);
+        __vector4 R0 = __vmulfp(__vspltw(M0R0, 0), *reinterpret_cast<const __vector4*>(&aSrc1.xa));
+        __vector4 R1 = __vmulfp(__vspltw(M0R1, 0), *reinterpret_cast<const __vector4*>(&aSrc1.xa));
+        __vector4 R2 = __vmulfp(__vspltw(M0R2, 0), *reinterpret_cast<const __vector4*>(&aSrc1.xa));
+        __vector4 R3 = __vmulfp(__vspltw(M0R3, 0), *reinterpret_cast<const __vector4*>(&aSrc1.xa));
+        R0 = __vmaddfp(__vspltw(M0R0, 1), *reinterpret_cast<const __vector4*>(&aSrc1.ya), R0);
+        R1 = __vmaddfp(__vspltw(M0R1, 1), *reinterpret_cast<const __vector4*>(&aSrc1.ya), R1);
+        R2 = __vmaddfp(__vspltw(M0R2, 1), *reinterpret_cast<const __vector4*>(&aSrc1.ya), R2);
+        R3 = __vmaddfp(__vspltw(M0R3, 1), *reinterpret_cast<const __vector4*>(&aSrc1.ya), R3);
+        R0 = __vmaddfp(__vspltw(M0R0, 2), *reinterpret_cast<const __vector4*>(&aSrc1.za), R0);
+        R1 = __vmaddfp(__vspltw(M0R1, 2), *reinterpret_cast<const __vector4*>(&aSrc1.za), R1);
+        R2 = __vmaddfp(__vspltw(M0R2, 2), *reinterpret_cast<const __vector4*>(&aSrc1.za), R2);
+        R3 = __vmaddfp(__vspltw(M0R3, 2), *reinterpret_cast<const __vector4*>(&aSrc1.za), R3);
+        __stvx(__vmaddfp(__vspltw(M0R0, 3), *reinterpret_cast<const __vector4*>(&aSrc1.wa), R0), &xa, 0);
+        __stvx(__vmaddfp(__vspltw(M0R1, 3), *reinterpret_cast<const __vector4*>(&aSrc1.wa), R1), &ya, 0);
+        __stvx(__vmaddfp(__vspltw(M0R2, 3), *reinterpret_cast<const __vector4*>(&aSrc1.wa), R2), &za, 0);
+        __stvx(__vmaddfp(__vspltw(M0R3, 3), *reinterpret_cast<const __vector4*>(&aSrc1.wa), R3), &wa, 0);
     }
 
     // matrix_ps3.inl:1095 (locals :1101..:1113). ARTIST expands it in cParticleLocator::GetMat (0x8290E37C..0x8290E498).
@@ -191,43 +193,39 @@ struct cMatrix
         SetAxisW(lW);
     }
 
-    // DWARF Matrix.h:107 `cMatrix& operator=(const cMatrix&)`: ARTIST copies a matrix as four lvx128 /
-    // stvx128 pairs (0x82912208..0x8291223C, 0x8290DF6C..0x8290DF90), where the aggregate copy this
-    // replaces is a loop of ld / std. Row by row through the vector registers.
+    // DWARF Matrix.h:107 (matrix_ps3.inl:715, whose rows are cVector's operator=, vector_ps3.inl:519): four lvx128 / stvx128 pairs in ARTIST
+    // (0x82912208..0x8291223C, 0x8290DF6C..0x8290DF90).
     cMatrix& operator=(const cMatrix& arOther)
     {
-        __stvx(__lvx(&arOther.xa, 0), &xa, 0);
-        __stvx(__lvx(&arOther.ya, 0), &ya, 0);
-        __stvx(__lvx(&arOther.za, 0), &za, 0);
-        __stvx(__lvx(&arOther.wa, 0), &wa, 0);
+        xa = arOther.xa;
+        ya = arOther.ya;
+        za = arOther.za;
+        wa = arOther.wa;
         return *this;
     }
 
-    // DWARF Matrix.h:176. Transpose of the upper-left 3x3; the w row and the w lanes are
-    // carried through untouched. InitialiseParticle composes this with ApplyAxes below, and
-    // the composition is what its asm actually emits: `out.x = m0*v.x + m1*v.y + m2*v.z`
-    // (0x829119D4 fmadds chain) is ApplyAxes over the TRANSPOSED axes, and the console just
-    // never materialises the intermediate.
-    cMatrix Transpose3x3() const
+    // DWARF Matrix.h:176 (matrix_ps3.inl:842, local lMat): the upper-left 3x3 transposed, each row keeping its own w (PS3 vector_ps3.inl:92
+    // reads xa.w for the first row). ARTIST expands its only call, in InitialiseParticle (0x82911990..0x829119CC), and keeps no copy; with
+    // plain `inline` this XDK calls it, hence the __forceinline.
+    __forceinline cMatrix Transpose3x3() const
     {
-        cMatrix lResult = *this;
-        lResult.xa.x = xa.x; lResult.xa.y = ya.x; lResult.xa.z = za.x;
-        lResult.ya.x = xa.y; lResult.ya.y = ya.y; lResult.ya.z = za.y;
-        lResult.za.x = xa.z; lResult.za.y = ya.z; lResult.za.z = za.z;
-        return lResult;
+        cMatrix lMat;
+        lMat.SetAxisX(xa.GetX(), ya.GetX(), za.GetX(), xa.GetW());
+        lMat.SetAxisY(xa.GetY(), ya.GetY(), za.GetY(), ya.GetW());
+        lMat.SetAxisZ(xa.GetZ(), ya.GetZ(), za.GetZ(), za.GetW());
+        lMat.SetAxisW(wa.GetX(), wa.GetY(), wa.GetZ(), wa.GetW());
+        return lMat;
     }
 
-    // Matrix.h:123 (matrix_ps3.inl:964, local lRes): rotate by the three axis rows. aDest may be the source; its w is kept
-    // (ARTIST 0x829119E0..0x829119F0 stores three lanes).
-    void ApplyAxes(cVector aSrc, cVector& aDest) const
+    // DWARF Matrix.h:206 (matrix_ps3.inl:964, local lRes): rotate by the three axis rows. aDest may be the source
+    // (ARTIST 0x829119E0..0x829119F0).
+    void ApplyAxes(const cVector& aSrc, cVector& aDest) const
     {
         cVector lRes;
-        lRes.SetX(xa.x * aSrc.GetX() + ya.x * aSrc.GetY() + za.x * aSrc.GetZ());
-        lRes.SetY(xa.y * aSrc.GetX() + ya.y * aSrc.GetY() + za.y * aSrc.GetZ());
-        lRes.SetZ(xa.z * aSrc.GetX() + ya.z * aSrc.GetY() + za.z * aSrc.GetZ());
-        aDest.SetX(lRes.GetX());
-        aDest.SetY(lRes.GetY());
-        aDest.SetZ(lRes.GetZ());
+        lRes.SetX(xa.x * aSrc.x + ya.x * aSrc.y + za.x * aSrc.z);
+        lRes.SetY(xa.y * aSrc.x + ya.y * aSrc.y + za.y * aSrc.z);
+        lRes.SetZ(xa.z * aSrc.x + ya.z * aSrc.y + za.z * aSrc.z);
+        aDest = lRes;
     }
 };
 
