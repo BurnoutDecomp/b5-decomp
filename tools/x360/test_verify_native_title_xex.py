@@ -2,7 +2,7 @@
 import struct
 import unittest
 
-from verify_native_title_xex import verify_thread_startup
+from verify_native_title_xex import verify_game_prepare_read, verify_thread_startup
 
 
 class ThreadStartupTests(unittest.TestCase):
@@ -49,6 +49,31 @@ class ThreadStartupTests(unittest.TestCase):
         for table in ([0, 1, 2, 4, 4], [0, 1, 2, 3, 3]):
             with self.subTest(table=table), self.assertRaisesRegex(ValueError, '_mUThreadId'):
                 self.check_order(table)
+
+
+class GamePrepareTests(unittest.TestCase):
+    def test_require_the_read_overload(self):
+        # Both accessors demangle to the same qualified name. The linked call
+        # must go to the const one, regardless of which object supplied it.
+        prefix = '?GetResourceRequestInterface@OutputBuffer@GameStateModuleIO@BrnGameState@@'
+        result = '?$RequestInterface@$0MAA@@GameDataIO@BrnResource@@XZ'
+        lines = [
+            f' 0003:00000000 {prefix}QAAPAV{result} 82000100 f i write.obj',
+            f' 0003:00000040 {prefix}QBAPBV{result} 82000140 f i read.obj',
+            ' 0003:00000080 ?GamePrepare@BrnGameModule@BrnGame@@AAA_NXZ 82000180 f game.obj',
+            ' 0003:00000090 after 82000190 f game.obj',
+        ]
+        image = bytearray(0x200)
+
+        def verify():
+            return verify_game_prepare_read(image, 0x82000000, lines, ('.text', 0x100, 0x100))
+
+        for word in (0x4BFFFF81, 0x60000000):  # write overload or no call
+            struct.pack_into('>I', image, 0x180, word)
+            with self.assertRaisesRegex(ValueError, 'GamePrepare'):
+                verify()
+        struct.pack_into('>I', image, 0x180, 0x4BFFFFC1)
+        self.assertEqual(verify(), {'call': '0x82000180', 'reader': '0x82000140'})
 
 
 if __name__ == '__main__':

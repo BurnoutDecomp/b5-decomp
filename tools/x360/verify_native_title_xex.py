@@ -69,6 +69,40 @@ def verify_thread_startup(image, base, map_lines, data_sec, text_sec):
     return slots
 
 
+def verify_game_prepare_read(image, base, map_lines, text_sec):
+    """Check the overload actually selected by the linked PowerPC call."""
+    # ARTIST GamePrepare 0x823F01AC calls 0x823B9798 under LockForRead.
+    # The non-const 0x8231D560 has the same demangled name but checks the write bit.
+    caller = '?GamePrepare@BrnGameModule@BrnGame@@AAA_NXZ'
+    accessor = '?GetResourceRequestInterface@OutputBuffer@GameStateModuleIO@BrnGameState@@'
+    reader = accessor + 'QBAPBV?$RequestInterface@$0MAA@@GameDataIO@BrnResource@@XZ'
+    functions = set()
+    targets = {}
+    for line in map_lines:
+        fields = line.split()
+        if len(fields) >= 4 and fields[3] == 'f' and ':' in fields[0]:
+            address = int(fields[2], 16)
+            functions.add(address)
+            if fields[1] == caller or fields[1].startswith(accessor):
+                targets[fields[1]] = address
+    require(caller in targets and reader in targets, 'missing GamePrepare or const resource request accessor')
+    start = targets.pop(caller)
+    limit = base + text_sec[1] + text_sec[2]
+    end = min((a for a in functions if a > start), default=limit)
+    require(base + text_sec[1] <= start < end <= limit, 'invalid GamePrepare extent')
+    calls = []
+    for pc in range(start, end, 4):
+        instruction = u32(image, pc - base)
+        if instruction & 0xFC000003 == 0x48000001:  # bl, signed 26-bit relative displacement
+            target = pc + ((instruction & 0x03FFFFFC) ^ 0x02000000) - 0x02000000
+            if target in targets.values():
+                calls.append((pc, target))
+    actual = ', '.join(f'{pc:#x} -> {target:#x}' for pc, target in calls) or 'no call'
+    require(len(calls) == 1 and calls[0][1] == targets[reader],
+            f'GamePrepare must call the const resource request accessor at {targets[reader]:#x}, got {actual}')
+    return {'call': hex(calls[0][0]), 'reader': hex(calls[0][1])}
+
+
 def export_table(pe, pe_data, xex, sec, base, expected, image, text_sec):
     """The range of the XEX export table, checked against the PE's export directory; None when the PE exports nothing.
 
@@ -185,6 +219,7 @@ def main():
     require(differences[2] == 0, 'mapped bytes differ outside import ranges')
     writable = next((s for s in sections if s[0] == '.data'), None)
     startup = verify_thread_startup(image, base, map_lines, writable, text_sec)
+    game_prepare = verify_game_prepare_read(image, base, map_lines, text_sec)
     imp = headers[0x103ff]
     import_size, strings_size, libraries = u32(xex, imp), u32(xex, imp + 4), u32(xex, imp + 8)
     require(imp + import_size <= len(xex) and strings_size <= import_size - 12 and libraries > 0, 'bad import metadata')
@@ -212,6 +247,7 @@ def main():
               'different_bytes': {'.idata$5': differences[0], '.xidata': differences[1], 'outside_import_ranges': differences[2]},
               'exports_verified': exports[2] if exports else 0,
               'thread_startup_slots': startup,
+              'game_prepare_resource_read': game_prepare,
               'sections_outside_image': excluded,
               'scope': 'Static mapped image with validated import metadata; no loader execution'}
     with args.output.open('x', encoding='utf-8') as out:
