@@ -770,8 +770,7 @@ void TrafficInAir::UpdatePhysicsData(f32 lfTimeStep)
     bool lbUpdated = false;
     if (mpTrafficEntity->mbIsPhysical)
     {
-        BrnReplays::SoundSerialiser& lrSerialiser =
-            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetSoundSerialiser();
+        BrnReplays::SoundSerialiser& lrSerialiser = GetBrnLogicModule()->GetSoundSerialiser();
         if (lrSerialiser.IsPlaying())
         {
             BrnReplays::SoundSerialiserTrafficEntityState* lpState =
@@ -791,8 +790,7 @@ void TrafficInAir::UpdatePhysicsData(f32 lfTimeStep)
         }
         else
         {
-            const BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer =
-                static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetBrnInputStructure();
+            const BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer = GetBrnLogicModule()->GetBrnInputStructure();
             CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_BRNINAIREFFECT_FILE, 1205);
             const BrnSound::Module::Io::RootInputBuffer::PhysicalTrafficStateQueue*
                 lpPhysicalTrafficStates = lpInputBuffer->GetPhysicalTrafficStates();
@@ -821,7 +819,7 @@ void TrafficInAir::UpdatePhysicsData(f32 lfTimeStep)
                 if (lPhysicalTrafficState.mbIsFatallyCrashing)
                 {
                     mPhysicsData.mbIsCrashing =
-                        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetBrnInputStructure()
+                        GetBrnLogicModule()->GetBrnInputStructure()
                             ->GetVehicleInterface().IsPlayerCarFatalyCrashing();
                 }
             }
@@ -851,8 +849,7 @@ void TrafficInAir::ProcessUpdate()
 {
     if (mpTrafficEntity->mbIsPhysical)
     {
-        BrnReplays::SoundSerialiser& lrSerialiser =
-            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetSoundSerialiser();
+        BrnReplays::SoundSerialiser& lrSerialiser = GetBrnLogicModule()->GetSoundSerialiser();
         if (lrSerialiser.IsRecording())
         {
             BrnReplays::SoundSerialiserTrafficEntityState* lpState =

@@ -10,6 +10,7 @@
 #include "rw/math/vpu/types.h"   // rw::math::vpu::{Vector3, Vector4, Matrix44Affine}
 #include "SDKs/EATech/include/rw/math/vpu/vector3plus.h"   // Vector3Plus::SetVector3 (PS3 vector3plus_type_inline.h:381)
 #include "rw/physics/xenonconstants.h"   // after rwmath: ARTIST holds the float constants first (0x821815B0, 0x82181650)
+#include "rw/rwcore_structs.h"
 #include "rw/physics/inertia.h"  // rw::physics::Inertia
 #include "vendor/renderware/physics/JointFrames.hpp"   // rw::math::vpu::QuaternionFromMatrix44Affine (its current home)
 
@@ -109,6 +110,8 @@ namespace physics
         // The Xenon links are the raw addresses: ARTIST's RemoveRigidBody 0x82BC2950 loads +0x2C / +0x3C and uses them
         // as pointers with no arithmetic against the simulation (0x82BC2950..0x82BC2968), so the offset is the address.
         // reinterpret_cast: the 32-bit offset and the pointer are the same word on this target.
+        // DWARF rigidbody.h:150, header-inline: the PS3 expands {192, 16} into Simulation::GetResourceDescriptor (0xE650C4..0xE650E4).
+        static ResourceDescriptor GetResourceDescriptor() { return ResourceDescriptor(sizeof(RigidBody), 16u); }
         static RigidBody* AddressFromOffset(Simulation* /*lpStasis*/, s32 liOffset)
         { return reinterpret_cast<RigidBody*>(liOffset); }
         // reinterpret_cast: DWARF rigidbody.h:158 int32_t OffsetFromAddress() const is the object's own address on this target;

@@ -33,6 +33,10 @@ namespace BrnProgression
         // the two ids). Declared so Profile::AddRival can name it; body lives with this TU.
         void Construct(CgsID lRivalId, CgsID lCarId);
 
+        // DWARF BrnProfile.h:220 (header-inline) and its sibling for the id: GetGameStats lists both.
+        CgsID GetRivalId() const { return mRivalId; }
+        s32   GetTakedownFromCount() const { return miTakedownFromCount; }
+
         CgsID  mRivalId;                      // +0x00
         CgsID  mCarId;                        // +0x08
         EState meState;                       // +0x10

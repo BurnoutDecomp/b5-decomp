@@ -513,6 +513,9 @@ namespace Vehicle
         // and UpdateRaceCarState (0x825ECC6C..) publish every one of them.
         bool     WasOnGroundLastUpdate() const { return mRoadContact.mbWasOnGroundLastUpdate; }
         VecFloat GetSkidFactor() const         { return mSlipVariables.GetZ(); }
+        // DecFIGS Wheel.h:496 / :500, header-inline: GripCurveDebugWindow::Render reads all four through them.
+        VecFloat GetLatSlipRatio() const       { return mSlipVariables.GetX(); }
+        VecFloat GetLongSlipRatio() const      { return mSlipVariables.GetY(); }
         // The height over whichever travel bound the wheel is inside. DWARF's calls for it are Vector3::GetY, the two bounds,
         // operator/ and the unary minus. ARTIST has no copy of it and expands both of its calls (0x825EC640..0x825EC6C4 in
         // AddTrafficState and UpdateRaceCarState's wheel loop), where the XDK would keep a plain inline out of line.

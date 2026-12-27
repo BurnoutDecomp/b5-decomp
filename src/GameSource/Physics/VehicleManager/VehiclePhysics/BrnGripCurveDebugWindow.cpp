@@ -38,8 +38,8 @@ namespace Vehicle
         CgsDev::DebugUI::Window::Render(lpDisplay);
         // ARTIST 0x8262FF20..0x8262FFE4: the long graph sits inside the window, the lateral graph 225 + 60 (0x82092BC4) below.
         rw::math::vpu::Vector2 lTopGraphLocation(GetX() + KF_GRIP_CURVE_GRAPH_BORDER_X, GetY() + 40.0f);   // 0x8208FBD0
-        mLongGripCurveGraph.SetLocation(lTopGraphLocation);
         rw::math::vpu::Vector2 lBottomGraphLocation(lTopGraphLocation.GetX(), lTopGraphLocation.GetY() + KF_GRIP_CURVE_GRAPH_SIZE_Y + 60.0f);
+        mLongGripCurveGraph.SetLocation(lTopGraphLocation);
         mLatGripCurveGraph.SetLocation(lBottomGraphLocation);
         mLongGripCurveGraph.Render(lpDisplay);
         mLatGripCurveGraph.Render(lpDisplay);
@@ -48,10 +48,10 @@ namespace Vehicle
         // 0x82FBA2AC for the right.
         static const rw::RGBA lLeftWheelColour(255, 0, 0, 255);
         static const rw::RGBA lRightWheelColour(0, 0, 255, 255);
-        mLongGripCurveGraph.PlotCurrentValue(lpDisplay, rw::math::vpu::VecFloat(mpLeftWheel->mSlipVariables.GetY()), lLeftWheelColour);
-        mLongGripCurveGraph.PlotCurrentValue(lpDisplay, rw::math::vpu::VecFloat(mpRightWheel->mSlipVariables.GetY()), lRightWheelColour);
-        mLatGripCurveGraph.PlotCurrentValue(lpDisplay, rw::math::vpu::VecFloat(mpLeftWheel->mSlipVariables.GetX()), lLeftWheelColour);
-        mLatGripCurveGraph.PlotCurrentValue(lpDisplay, rw::math::vpu::VecFloat(mpRightWheel->mSlipVariables.GetX()), lRightWheelColour);
+        mLongGripCurveGraph.PlotCurrentValue(lpDisplay, mpLeftWheel->GetLongSlipRatio(), lLeftWheelColour);
+        mLongGripCurveGraph.PlotCurrentValue(lpDisplay, mpRightWheel->GetLongSlipRatio(), lRightWheelColour);
+        mLatGripCurveGraph.PlotCurrentValue(lpDisplay, mpLeftWheel->GetLatSlipRatio(), lLeftWheelColour);
+        mLatGripCurveGraph.PlotCurrentValue(lpDisplay, mpRightWheel->GetLatSlipRatio(), lRightWheelColour);
 
         lpDisplay->DrawText("Long grip curve", mLongGripCurveGraph.GetTitleLocation().GetX(),
                             mLongGripCurveGraph.GetTitleLocation().GetY(), KF_GRIP_CURVE_GRAPH_TEXT_SIZE, rw::RGBA(0, 0, 0, 255));

@@ -7470,7 +7470,7 @@ void RaceCarEntityModule::DebugRenderPosition() const
     {
         char                 lacBuffer[64];                                               // :6391
         const f32            KF_POSITION_DISPLAY_SIZE = 12.0f;                            // :6396, 0x82014A58
-        const ActiveRaceCar* lpPlayerActiveRaceCar    = GetActiveRaceCar( mePlayerActiveRaceCarIndex );    // :6398
+        const ActiveRaceCar* lpPlayerActiveRaceCar    = GetPlayerActiveRaceCar();    // :6398
 
         const Vector3 lPlayerPosition = lpPlayerActiveRaceCar->GetPhysicsState()->mTransform.Pos();    // :6392
         CgsCore::SPrintf( lacBuffer, sizeof( lacBuffer ), "Pos: %5.1f, %5.1f, %5.1f",

@@ -54,6 +54,8 @@ namespace physics
         // :220 / :221 are int32_t. On this target the offset is the address itself: ARTIST's RemoveJoint 0x82BC2AC8 loads
         // +0x08 / +0x0C and uses them as pointers (0x82BC2AC8..0x82BC2AE0). The links store `(int32_t)this`, as the
         // RigidBody ones do (rigidbody.h), so Move's final chained store zero-extends (`slwi r10,r4,0`, 0x82BC2AF8).
+        // DWARF joint.h:95, header-inline: the PS3 expands {80, 16} into Simulation::GetResourceDescriptor (0xE65104..0xE65124).
+        static ResourceDescriptor GetResourceDescriptor() { return ResourceDescriptor(sizeof(Joint), 16u); }
         static Joint* AddressFromOffset(Simulation* /*lpStasis*/, s32 liOffset)
         { return reinterpret_cast<Joint*>(liOffset); }
         // reinterpret_cast: DWARF joint.h:158 int32_t OffsetFromAddress() const is the object's own address on this target;

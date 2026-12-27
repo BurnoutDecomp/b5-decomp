@@ -124,21 +124,16 @@ namespace
 // -------------------------------------------------------------------------------------
 ResourceDescriptor Simulation::GetResourceDescriptor(u32 luMaxBodies, u32 luMaxJoints, u32 luMaxDrives)
 {
-    // The block is the Simulation, then the reaction-force blocks, the rigid bodies and the joint and drive records. ARTIST 0x82BC5094..0x82BC510C default-constructs four five-lane
-    // descriptors on a dead stack slot and the PS3 body (DecFIGS 0xE65034) names their lane 0: {64, 64}, {body, 16},
-    // {joint, 16} and {drive, 16}, whose sizes it multiplies by the counts (`+ 4` bodies and `+ 2` joints / drives are the
-    // list sentinels). The PS3 body also rounds each run up to its record's alignment; ARTIST's does not: the sum is
-    // 240 * bodies + 32 * (joints + drives + 32) (0x82BC5110..0x82BC5124).
-    const ResourceDescriptor lReactionForceDescriptor(KU_REACTION_FORCE_STRIDE, 64u);
-    const ResourceDescriptor lBodyDescriptor(sizeof(RigidBody), 16u);
-    const ResourceDescriptor lJointDescriptor(sizeof(Joint), 16u);
-    const ResourceDescriptor lDriveDescriptor(sizeof(Drive), 16u);
-
-    const u32 luSize = BaseResourceDescriptor::SizeAlign(sizeof(Simulation), lReactionForceDescriptor.GetAlignment())
-                     + lReactionForceDescriptor.GetSize() * luMaxBodies
-                     + lBodyDescriptor.GetSize() * (luMaxBodies + 4u)
-                     + lJointDescriptor.GetSize() * (luMaxJoints + 2u)
-                     + lDriveDescriptor.GetSize() * (luMaxDrives + 2u);
+    // The block is the Simulation, then the reaction-force blocks, the rigid bodies and the joint and drive records. Each
+    // record's size comes from its own descriptor, a temporary: ARTIST constructs all four on one dead stack slot
+    // (0x82BC5094..0x82BC510C); the PS3 body (DecFIGS 0xE65034) shows their lane 0: {64, 64}, {body, 16}, {joint, 16} and
+    // {drive, 16}. `+ 4` bodies and `+ 2` joints / drives are the list sentinels. The PS3 also rounds each run up to its
+    // record's alignment; ARTIST's sum is 240 * bodies + 32 * (joints + drives + 32) (0x82BC5110..0x82BC5124).
+    const u32 luSize = BaseResourceDescriptor::SizeAlign(sizeof(Simulation), 64u)
+                     + ResourceDescriptor(KU_REACTION_FORCE_STRIDE, 64u).GetSize() * luMaxBodies
+                     + RigidBody::GetResourceDescriptor().GetSize() * (luMaxBodies + 4u)
+                     + Joint::GetResourceDescriptor().GetSize() * (luMaxJoints + 2u)
+                     + Drive::GetResourceDescriptor().GetSize() * (luMaxDrives + 2u);
 
     // {size, 64}: ARTIST 0x82BC513C..0x82BC514C (the descriptor's lane 0 goes through a stack pair, `ld` / `std`).
     return ResourceDescriptor(luSize, 64u);

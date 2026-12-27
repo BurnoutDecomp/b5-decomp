@@ -12130,9 +12130,8 @@ bool TrafficEntityModule::DoesParamNeedToStopForStopline(u32 luParam,
     f32 lfCarFromStopLine;
 
     CGS_ASSERT_AT(lpHull->GetSection(luSection) == lpSection, "lpHull->GetSection( luSection ) == lpSection", CGS_ARTIST_FILE, 11698);
-    CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_H, 2365);         // .h 2365
 
-    Param* const lpParam = const_cast<Param*>(&maParams[luParam]);
+    Param* const lpParam = const_cast<Param*>(GetParam(luParam));
 
     // 0x82724A90..0x82724AE8 -- a slammed or extreme-swerving car ignores stop lines.
     if (mbAllowDivergentBehaviour)

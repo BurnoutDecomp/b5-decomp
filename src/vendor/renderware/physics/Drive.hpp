@@ -38,6 +38,8 @@ namespace physics
 
         // DWARF drive.h:106 / :111 (AddressFromOffset(Simulation *, int32_t), OffsetFromAddress), `m_right` / `m_left`
         // :226 / :227 are int32_t, the address itself on this target (see Joint.hpp; ARTIST RemoveDrive 0x82BC2B20..0x82BC2B54).
+        // DWARF drive.h:101, header-inline: the PS3 expands {80, 16} into Simulation::GetResourceDescriptor (0xE65144..0xE65150).
+        static ResourceDescriptor GetResourceDescriptor() { return ResourceDescriptor(sizeof(Drive), 16u); }
         static Drive* AddressFromOffset(Simulation* /*lpStasis*/, s32 liOffset)
         { return reinterpret_cast<Drive*>(liOffset); }
         // reinterpret_cast: DWARF drive.h:158 int32_t OffsetFromAddress() const is the object's own address on this target;

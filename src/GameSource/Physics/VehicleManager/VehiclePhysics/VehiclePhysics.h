@@ -2309,6 +2309,7 @@ namespace Vehicle
         bool mbHasAir;  // +0x1350
         bool mbHadAirLastFrame;  // +0x1351
         u8 mu8DriftState;  // +0x1352
+        void ClearNumWorldCollisions() { mi8NumWorldCollisions = 0; }   // DWARF VehiclePhysics.h:1832, header-inline
         s8 mi8NumWorldCollisions;  // +0x1353
         s32 miNumCollisions;  // +0x1354
         bool mbHandBrake;  // +0x1358

@@ -65,15 +65,15 @@ namespace vpu
     inline bool IsZero(VecFloat::InParam a, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::EPSILON))
     {
         const VectorIntrinsic lCompare = __vcmpgtfp(Abs(a).mV, tolerance.mV);
+        // The packed register is read back in place, by its own address: ARTIST Box::Set 0x825E6B0C / 0x825E6B7C gives each of its two results a slot
+        // of its own (0x80(r1), 0x90(r1)), apart from the pattern's 0x70(r1), and tests them only when they are printed (0x825E6C44, 0x825E6C94).
         // The control pattern and the packed result are two objects: ARTIST CgsNetwork::Message::GetAnglesFromVector reuses
         // ONE 16-byte slot (0x60(r1)) for the pattern (0x82881A00..0x82881A18), the Magnitude's float conversion (stvx 0x82881A48,
         // lfs 0x82881A50) and this result (0x82881A78, lwz 0x82881A7C), which the XDK pools only across separate objects
         // with disjoint lifetimes, never inside a single array that stays live from the pattern's stores to the read-back.
         __declspec(align(16)) int lacBuffer[4] = { 0x0004080C, 0x0004080C, 0x0004080C, 0x0004080C };
         const VectorIntrinsic lPacked = __vperm(lCompare, lCompare, __lvx(lacBuffer, 0));
-        __declspec(align(16)) int lacResult[4];
-        __stvx(lPacked, lacResult, 0);
-        return lacResult[0] == 0;
+        return *reinterpret_cast<const int*>(&lPacked) == 0;
     }
 
     // DecFIGS vpu/detail/ps3/ppu/scalar_operation_platform_inline.h:14, :17, :20 `IsZero<INDEX>(VecFloatRef<INDEX>, VecFloat)`: the

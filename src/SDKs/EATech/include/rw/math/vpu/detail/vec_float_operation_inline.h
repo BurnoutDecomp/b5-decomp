@@ -1021,10 +1021,12 @@ __forceinline VecFloat operator - (VecFloatRefIndex::InParam a)
 }
 
 
+// ARTIST starts the sum from the left operand: in RoadRuleComponent::UpdateRoadSignDistance 0x8242B120..0x8242B160 the XDK moves the
+// product and this sum behind the next call only when it is written so (DWARF lists operator+= for both sums there).
 __forceinline VecFloat& operator += (VecFloat& a, VecFloat::InParam b)
 {
-    VectorIntrinsic ret;
-    ret = __vaddfp(a.mV, b.mV);;
+    VectorIntrinsic ret = a.mV;
+    ret = __vaddfp(ret, b.mV);
     const_cast<VectorIntrinsic&>(a.mV) = ret;
     return a;
 }

@@ -2294,7 +2294,7 @@ namespace Deformation
 
         // ---- (2) apply -------------------------------------------------------------------------
         CgsDev::PerfMonCpu::StartMonitor(siSolveContactsPerfMon);
-        mVehicleBody.GetVehiclePhysics()->mi8NumWorldCollisions = 0;   // VehiclePhysics::ClearNumWorldCollisions
+        mVehicleBody.GetVehiclePhysics()->ClearNumWorldCollisions();
 
         // THE ITERATION IS A HARD ZERO (`vspltisw128 v126, 0` hoisted out of the loop at 0x82647C94,
         // `vmr128 v2, v126` feeds both Apply* arms at 0x82647D78): ARTIST's single sweep folds liIter == 0.

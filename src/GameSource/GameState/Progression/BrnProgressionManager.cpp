@@ -2661,10 +2661,10 @@ void ProgressionManager::GetGameStats(GsmIO::GameStats*           lpGameStats,
     for (liRivalIndex = 0; liRivalIndex < lpProfile->GetRivalCount(); ++liRivalIndex)
     {
         const RivalData* lpRivalData = lpProfile->GetRivalData(liRivalIndex);
-        if (lpRivalData->miTakedownFromCount > liMaxTakedownFromCount)
+        if (lpRivalData->GetTakedownFromCount() > liMaxTakedownFromCount)
         {
-            lNemesis               = lpRivalData->mRivalId;
-            liMaxTakedownFromCount = lpRivalData->miTakedownFromCount;
+            lNemesis               = lpRivalData->GetRivalId();
+            liMaxTakedownFromCount = lpRivalData->GetTakedownFromCount();
         }
     }
     lpGameStats->SetValue(GsmIO::GameStats::E_ID_VALUE_TYPE_NEMESIS, lNemesis);
