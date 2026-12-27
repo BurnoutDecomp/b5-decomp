@@ -313,7 +313,8 @@ AptCharacter* findCharacterInLibrary(AptCIH* pNode, EAStringC* pName, bool bSear
     int32_t i;
     for (i = 0; i < pAnim->mnInitListCount; ++i)
     {
-        if (_stricmp(pName->GetBuffer(), static_cast<const char*>(pAnim->mpInitList[i].mpInitObject)) == 0)
+        const char* szClass = static_cast<const char*>(pAnim->mpInitList[i].mpInitObject);
+        if (_stricmp(pName->GetBuffer(), szClass) == 0)
         {
             AptCharacter* const pFound = pAnim->mpCharacterTable[pAnim->mpInitList[i].mnIndicator];
             // An unbound character takes the file of the node whose library holds it (0x82AFE04C..0x82AFE060).
@@ -327,7 +328,8 @@ AptCharacter* findCharacterInLibrary(AptCIH* pNode, EAStringC* pName, bool bSear
     {
         for (i = 0; i < pAnim->mnImportCount; ++i)
         {
-            if (_stricmp(pName->GetBuffer(), pAnim->mpImportTable[i].mpClassName) == 0)
+            const char* szClass = pAnim->mpImportTable[i].mpClassName;
+            if (_stricmp(pName->GetBuffer(), szClass) == 0)
                 return pAnim->mpCharacterTable[pAnim->mpImportTable[i].mnId];
         }
     }
@@ -566,7 +568,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_localToGlobal(AptValue* pContext, 
     AptValue* pY = pPoint->Lookup(yCoordinate);
 
     // The matrix of the point passed in, in local space; then every ancestor's position matrix, up the tree.
-    AptMatrix coords = gAptIdentityMatrix;
+    AptMatrix coords = gIdentityMatrix;
     coords.tx = pX->c_float()->GetFloat();   // ARTIST 0x82AF5D84 / 0x82AF5D90: the float read at +8, no call
     coords.ty = pY->c_float()->GetFloat();
     for (const AptCIH* pCur = static_cast<AptCIH*>(pContext); pCur; pCur = pCur->GetDisplayListParent())
@@ -633,7 +635,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_getBounds(AptValue* pContext, int 
     AptCIH* const pSpaceNode = static_cast<AptCIH*>(pSpaceValue);
     const AptMatrix* pPos = pSpaceNode->GetCharacterInst()->GetRenderItem()->mpPositionMatrix;
     if (!pPos)
-        pPos = &gAptIdentityMatrix;
+        pPos = &gIdentityMatrix;
 
     // The receiver's world AABB (left, top, right, bottom), shifted into the
     // coordinate-space node's local frame.

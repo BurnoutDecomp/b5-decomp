@@ -20,13 +20,13 @@
 #include "SDKs/EATech/include/Apt/AptFrameStack.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"        // AddRef/Release (scope ref)
 #include "SDKs/EATech/include/Apt/AptDefine.h"                // gpGCPoolManager
-#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"            // Allocate / DeallocateAptValueGC + gAptValueGCSizeOffset
+#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"            // Allocate / DeallocateAptValueGC + snOffsetToStoreSize
 #include "SDKs/EATech/Apt/AptValueGCAllocator.h"              // AptValueGC_MemItem::SetIsAllocated
 
 // ---------------------------------------------------------------------------
 // operator new @0x82AE6128 -- allocate from the GC pool, then set the
 // AptValueGC_MemItem "allocated" flag (the X360 sets it explicitly here:
-// SetIsAllocated(p, gAptValueGCSizeOffset, 1) after the pool Allocate). Guarded
+// SetIsAllocated(p, snOffsetToStoreSize, 1) after the pool Allocate). Guarded
 // for null until the Apt runtime startup (AptInit) wires gpGCPoolManager.
 // ---------------------------------------------------------------------------
 void* AptFrameStack::operator new(size_t size)
@@ -37,7 +37,7 @@ void* AptFrameStack::operator new(size_t size)
 // ---------------------------------------------------------------------------
 // operator delete @0x82AF0370 -- GC-pool free, clearing the allocated flag on
 // success. DeallocateAptValueGC is exactly the X360 body (DOGMA Deallocate, then
-// SetIsAllocated(p, gAptValueGCSizeOffset, 0) iff the free succeeded).
+// SetIsAllocated(p, snOffsetToStoreSize, 0) iff the free succeeded).
 // ---------------------------------------------------------------------------
 void AptFrameStack::operator delete(void* p, size_t size)
 {

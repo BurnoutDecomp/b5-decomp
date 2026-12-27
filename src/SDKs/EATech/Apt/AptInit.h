@@ -71,7 +71,7 @@ void AptUpdateInitialize(const AptInitParmsT* lpInitParms, bool lbCreateTarget);
 // The render and resource threads share this deferred-release queue.
 namespace EA { namespace Thread { class Mutex; } }
 extern EA::Thread::Mutex gAptFreeTextureMutex;
-extern void** gAptDeferredReleaseQueue;
+extern void** gpFreeTextureArray;
 extern unsigned int gAptDeferredReleaseCount;
 
 // AptUpdateTarget @0x82B0DE80 / AptUpdate @0x82B0DB68 -- the per-frame drivers are

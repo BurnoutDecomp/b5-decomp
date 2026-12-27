@@ -81,7 +81,7 @@ extern AptValue* gpUndefinedValue;                    // off_8324D814
 extern AptActionInterpreter gAptActionInterpreter;    // &dword_8324E760
 extern int32_t gAptMouseX;                            // dword_8324E534
 extern int32_t gAptMouseY;                            // dword_8324E538
-extern AptMatrix gAptIdentityMatrix;            // flt_8324E2B0
+extern AptMatrix gIdentityMatrix;            // flt_8324E2B0
 
 
 // The AS global-function singletons (storage HOMED in AptGlobals.cpp; created by
@@ -90,12 +90,12 @@ extern AptMatrix gAptIdentityMatrix;            // flt_8324E2B0
 // globals for the setInterval/clearInterval/isNaN/unescape/escape/Boolean member
 // names. Null until that init slice lands (a null return simply continues the
 // findChild resolution).
-extern AptValue* gpAptFnSetInterval;     // off_8324D828
-extern AptValue* gpAptFnClearInterval;   // off_8324D81C
-extern AptValue* gpAptFnIsNaN;           // off_8324D824
-extern AptValue* gpAptFnUnescape;        // off_8324E1FC
-extern AptValue* gpAptFnEscape;          // off_8324D80C
-extern AptValue* gpAptFnBoolean;         // off_8324D74C
+extern AptValue* gpCBsetInterval;     // off_8324D828
+extern AptValue* gpCBclearInterval;   // off_8324D81C
+extern AptValue* gpCBisNaN;           // off_8324D824
+extern AptValue* gpCBunescape;        // off_8324E1FC
+extern AptValue* gpCBescape;          // off_8324D80C
+extern AptValue* gpCBboolean;         // off_8324D74C
 
 static AptMovie* GetClipMovieEmbedded(const AptCharacterInst* pInst)
 {
@@ -309,12 +309,12 @@ AptValue* AptCIH::objectMemberLookup(AptValue* const pThis,
                 return AptBoolean::Create(true);
             return AptBoolean::Create(false);
         case 5: return AptFloat::Create(static_cast<float>(static_cast<AptCharacterSpriteInstBase*>(pInst)->mnGotoFrame + 1));   // "_currentframe"
-        case 24: return gpAptFnSetInterval;
-        case 25: return gpAptFnClearInterval;
-        case 26: return gpAptFnIsNaN;
-        case 27: return gpAptFnUnescape;
-        case 28: return gpAptFnEscape;
-        case 29: return gpAptFnBoolean;
+        case 24: return gpCBsetInterval;
+        case 25: return gpCBclearInterval;
+        case 26: return gpCBisNaN;
+        case 27: return gpCBunescape;
+        case 28: return gpCBescape;
+        case 29: return gpCBboolean;
         case 12:   // "_target"
         {
             EAStringC strPath;
@@ -332,7 +332,7 @@ AptValue* AptCIH::objectMemberLookup(AptValue* const pThis,
         case 13: return AptFloat::Create(static_cast<float>(GetClipMovieEmbedded(pInst)->mnFrameCount));   // "_framesloaded"
         case 21:
         {
-            AptMatrix matrix = gAptIdentityMatrix;
+            AptMatrix matrix = gIdentityMatrix;
             for (AptCIH* pCIH = pNode; pCIH; pCIH = pCIH->GetDisplayListParent())
             {
                 AptRenderingContext::multMatrix(&matrix, pCIH->GetPositionMatrixConst(), &matrix);
@@ -342,7 +342,7 @@ AptValue* AptCIH::objectMemberLookup(AptValue* const pThis,
         }
         case 22:
         {
-            AptMatrix matrix = gAptIdentityMatrix;
+            AptMatrix matrix = gIdentityMatrix;
             for (AptCIH* pCIH = pNode; pCIH; pCIH = pCIH->GetDisplayListParent())
             {
                 AptRenderingContext::multMatrix(&matrix, pCIH->GetPositionMatrixConst(), &matrix);

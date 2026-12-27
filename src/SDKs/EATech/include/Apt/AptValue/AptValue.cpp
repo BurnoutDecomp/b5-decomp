@@ -218,8 +218,8 @@ extern AptValueVector* gpValuesToRelease;   // off_8324E51C
 // interpreter-side stores that publish them once a movie is live are owned by
 // the interpreter/target TUs (outside this cluster); null here makes the walk
 // run the full chain -- the faithful pre-publish result.
-extern AptValue* gpAptCurrentTargetMC;     // dword_8324D818
-extern AptValue* gpAptRootTargetMC;        // dword_8324D830
+extern AptValue* gpGlobalMovieclipPrototype;     // dword_8324D818
+extern AptValue* gpGlobalObjectPrototype;        // dword_8324D830
 
 // ---------------------------------------------------------------------------
 // AptValue(eType) = sub_82AE3000 -- the base ctor. Set the vtable, then build the
@@ -393,8 +393,8 @@ int AptValue::isMCInParentChain() const
     // The walk (per the shipped asm) is
     // `hash = vtbl[2]() (GetNativeHashVirtual); node = hash->mp__Proto__ (+8)`
     // -- NOT a "GetParent" virtual + raw +8 read.
-    AptValue* const lpTarget = gpAptCurrentTargetMC;   // X360 r31 = dword_8324D818
-    AptValue* const lpRoot   = gpAptRootTargetMC;      // X360 r30 = dword_8324D830
+    AptValue* const lpTarget = gpGlobalMovieclipPrototype;   // X360 r31 = dword_8324D818
+    AptValue* const lpRoot   = gpGlobalObjectPrototype;      // X360 r30 = dword_8324D830
 
     AptValue* lpNode = const_cast<AptValue*>(this);
     if (lpNode == lpTarget)
@@ -418,7 +418,7 @@ int AptValue::isMCInParentChain() const
 
 
 extern AptValue* gpUndefinedValue;
-extern AptValue* gpAptExternObject;
+extern AptValue* gpExternValue;
 
 // ARTIST 0x82AE3170. Release the value singletons and their static pools.
 // Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST keeps this body out of
@@ -432,5 +432,5 @@ __declspec(noinline) void AptValueShutdownRemaining()
     AptLookup::Shutdown();
     AptRegister::Shutdown();
     AptCharacterHelper::Shutdown();
-    gpAptExternObject->ForceDelete();
+    gpExternValue->ForceDelete();
 }

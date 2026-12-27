@@ -37,7 +37,7 @@
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"    // EAStringC keys
 #include "SDKs/EATech/Apt/AptKeyMembersIndex.h"            // KeyMembersIndex::in_word_set
 #include "SDKs/EATech/include/Apt/AptDefine.h"             // gpGCPoolManager
-#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"         // AptValueGC_PoolManager + gAptValueGCSizeOffset
+#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"         // AptValueGC_PoolManager + snOffsetToStoreSize
 #include "SDKs/EATech/Apt/AptValueGCAllocator.h"           // AptValueGC_MemItem
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                // DOGMA_PoolManager::Allocate/Deallocate
 
@@ -97,7 +97,7 @@ AptNativeFunction* AptKey::spMethod_getAnalogTriggerInfo = 0;   // off_8324E3B4
 // Allocate the AptKey block from the GC pool and mark its AptValueGC_MemItem
 // "allocated" flag -- exactly the AptGlobal / AptObject GC-new path. The X360
 // calls DOGMA_PoolManager::Allocate directly on the GC pool (off_8324D834 ==
-// gpGCPoolManager) then SetIsAllocated(block, gAptValueGCSizeOffset, 1). The
+// gpGCPoolManager) then SetIsAllocated(block, snOffsetToStoreSize, 1). The
 // null guard covers the pre-init window before AptInit's AptAllocatorInitialize
 // @0x82ADD118 wires the pool.
 // ---------------------------------------------------------------------------
@@ -111,7 +111,7 @@ void* AptKey::operator new(size_t size)
 //
 // Free the GC block; on a successful free clear the AptValueGC_MemItem
 // "allocated" flag. The X360 does DOGMA_PoolManager::Deallocate(gpGCPoolManager,
-// p, size) then, iff it freed, SetIsAllocated(p, gAptValueGCSizeOffset, 0) --
+// p, size) then, iff it freed, SetIsAllocated(p, snOffsetToStoreSize, 0) --
 // exactly AptValueGC_PoolManager::DeallocateAptValueGC.
 // ---------------------------------------------------------------------------
 void AptKey::operator delete(void* p, size_t size)

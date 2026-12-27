@@ -38,7 +38,7 @@ AptNativeFunction::AptNativeFunction(AptExtFunctionPtr pFunction)
 //
 // Allocate from the garbage-collected value pool (off_8324D834 == gpGCPoolManager)
 // and mark the AptValueGC_MemItem header allocated (byte_8324D804 ==
-// gAptValueGCSizeOffset selects the size-word offset). No null guard in the asm:
+// snOffsetToStoreSize selects the size-word offset). No null guard in the asm:
 // this is only ever reached after the Apt runtime has wired the GC pool.
 //
 // The cast-to-AptValueGC_MemItem is allocator bookkeeping on the raw pool block
@@ -48,8 +48,7 @@ AptNativeFunction::AptNativeFunction(AptExtFunctionPtr pFunction)
 // ---------------------------------------------------------------------------
 void* AptNativeFunction::operator new(size_t size)
 {
-    void* lpMem = gpGCPoolManager->Allocate(size);
-    reinterpret_cast<AptValueGC_MemItem*>(lpMem)->SetIsAllocated(gAptValueGCSizeOffset, true);
+    void* lpMem = gpGCPoolManager->AllocateAptValueGC(size);
     return lpMem;
 }
 
@@ -62,6 +61,5 @@ void* AptNativeFunction::operator new(size_t size)
 // ---------------------------------------------------------------------------
 void AptNativeFunction::operator delete(void* p, size_t size)
 {
-    if (gpGCPoolManager->Deallocate(p, size))
-        reinterpret_cast<AptValueGC_MemItem*>(p)->SetIsAllocated(gAptValueGCSizeOffset, false);
+    gpGCPoolManager->DeallocateAptValueGC(p, size);
 }

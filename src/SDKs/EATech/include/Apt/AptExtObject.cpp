@@ -43,7 +43,7 @@
 #include "SDKs/EATech/include/Apt/AptDefine.h"              // gpNonGCPoolManager (hash pool)
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                 // DOGMA_PoolManager::Allocate/Deallocate
 #include "SDKs/EATech/Apt/AptValueGCPoolManager.h"          // gpGCPoolManager, AptValueGC_MemItem,
-                                                            // gAptValueGCSizeOffset, DeallocateAptValueGC
+                                                            // snOffsetToStoreSize, DeallocateAptValueGC
 #include "SDKs/EATech/Apt/AptValueGCAllocator.h"            // AptValueGC_MemItem::SetIsAllocated
 
 #include <new>   // placement new (the pool-allocated AptNativeHash)
@@ -59,7 +59,7 @@ extern AptActionInterpreter gAptActionInterpreter;          // &dword_8324E760
 // ---------------------------------------------------------------------------
 // operator new @0x82AE82D8 -- allocate the extension block from the garbage-
 // collected value pool (off_8324D834 == gpGCPoolManager), mark its AptValueGC_MemItem
-// header allocated (byte_8324D804 == gAptValueGCSizeOffset selects the size word),
+// header allocated (byte_8324D804 == snOffsetToStoreSize selects the size word),
 // then stamp the requested size into the object's mnObjectSize (+0xC). No null guard
 // in the asm: only reached after the Apt runtime has wired the GC pool.
 //
@@ -70,8 +70,7 @@ extern AptActionInterpreter gAptActionInterpreter;          // &dword_8324E760
 // ---------------------------------------------------------------------------
 void* AptExtObject::operator new(size_t size)
 {
-    void* lpMem = gpGCPoolManager->Allocate(size);
-    reinterpret_cast<AptValueGC_MemItem*>(lpMem)->SetIsAllocated(gAptValueGCSizeOffset, true);
+    void* lpMem = gpGCPoolManager->AllocateAptValueGC(size);
     // [c:+0x0C] stamp the allocated size into mnObjectSize on the raw block (the X360
     // `stw r30, 0xC(r31)` -- written before the C++ object is constructed).
     reinterpret_cast<AptExtObject*>(lpMem)->mnObjectSize = static_cast<uint32_t>(size);

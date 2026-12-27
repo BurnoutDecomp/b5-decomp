@@ -98,7 +98,7 @@ namespace Attrib
         // Drives Attribute::GetLength. Unoccupied node (no 0x80 bit) -> 0; non-array -> 1;
         // otherwise the Array header's muNumElements, located exactly as GetPointer locates
         // the value. (DWARF attribhashmap.h:326.)
-        unsigned int GetCount(void* lpLayout, const Collection* lpCollection);
+        unsigned int GetCount(void* lpLayout, const Collection* lpCollection) const;
 
         // GetTypeDesc @ 0x828079E8 — resolve this node's schema TypeDesc from the
         // attribute database by its mTypeIndex (clamped to 0 when out of range, then read
@@ -215,7 +215,7 @@ namespace Attrib
 
     // Attrib::Node::GetCount @ 0x82804610 (DWARF attribhashmap.h:326): a free bucket has no element, a single
     // value one, an array its header's count.
-    inline unsigned int Node::GetCount(void* lpLayout, const Collection* lpCollection)
+    inline unsigned int Node::GetCount(void* lpLayout, const Collection* lpCollection) const
     {
         if (IsValid())
         {

@@ -43,7 +43,7 @@
 // ---- collaborator globals (all defined elsewhere; console addresses noted) ----------
 extern bool gbAptZombiesDirty;                  // byte_8324E38F (AptGC.cpp; raised by AptPartialGarbageCollection)
 extern int  gAptInputRecorderEnabled;           // dword_8324E518 (AptGlobals.cpp)
-extern uint32_t gAptInputRecorderTag;           // dword_8324D820 (AptGlobals.cpp; advanced per banked frame)
+extern uint32_t gnCurTick;           // dword_8324D820 (AptGlobals.cpp; advanced per banked frame)
 extern int  gnCurrUpdateTick;                   // dword_8324E520 (AptGlobals.cpp; the update-side tick bank)
 extern int  gnCurrRenderTickConsumed;           // dword_8324E524 (AptGlobals.cpp; the render-side consumed tick)
 // The two recorder sinks are NOT standalone globals: dword_8324E830/834 are
@@ -64,11 +64,11 @@ static void AptUpdateRecordFrame()
     if (gAptInputRecorderEnabled)
     {
         char lacTag[24];
-        std::sprintf(lacTag, "%06d", gAptInputRecorderTag);
+        std::sprintf(lacTag, "%06d", gnCurTick);
         gAptFuncs.pfnDebugSetScreenGrabPending(lacTag);
 
         int laRecord[2];
-        laRecord[0] = static_cast<int>(gAptInputRecorderTag);
+        laRecord[0] = static_cast<int>(gnCurTick);
         laRecord[1] = 0x03000000;
         gAptFuncs.pfnDebugAddSavedInput(reinterpret_cast<AptSavedInputRecord*>(laRecord), 8);
     }
@@ -110,7 +110,7 @@ static int AptUpdateRunTargetFrames(int nElapsedMs, int nDepthLayerMask, int nMa
             gpAptTarget->mpLinker->Update();
 
             nBankedMs -= nMsPerFrame;
-            gAptInputRecorderTag += nMsPerFrame;
+            gnCurTick += nMsPerFrame;
 
             // The tick can retire the root (level unload): when the root instance is
             // no longer a class-tagged movie, bail WITHOUT the accumulator store or
@@ -184,7 +184,7 @@ static void AptUpdateReplaySavedInputs(int nFrames, int nDepthLayerMask)
 
     while (gSIPlayback.pStream && gSIPlayback.nFrame != nLastFrame)
     {
-        if (gpAptSavedInputCheckpoints->CanContinueSavedInputs())
+        if (gpSavedInputCheckpoints->CanContinueSavedInputs())
         {
             while (*reinterpret_cast<const u32*>(gSIPlayback.pCurrent) <= gSIPlayback.nFrame)
             {
@@ -201,7 +201,7 @@ static void AptUpdateReplaySavedInputs(int nFrames, int nDepthLayerMask)
                     if (nNext & 3)
                         nNext = (nNext + 4) & ~3;
                     gSIPlayback.pCurrent = reinterpret_cast<const u8*>(nNext);
-                    gpAptSavedInputCheckpoints->Checkpoint(EAStringC(pName));
+                    gpSavedInputCheckpoints->Checkpoint(EAStringC(pName));
                     break;
                 }
 
@@ -293,7 +293,7 @@ static void AptUpdateReplaySavedInputs(int nFrames, int nDepthLayerMask)
             return;
         }
 
-        if (gpAptSavedInputCheckpoints->CanContinueSavedInputs()
+        if (gpSavedInputCheckpoints->CanContinueSavedInputs()
             && gpAptTarget->GetAnimationTarget()->mDisplayList.mpHead->GetFirstItem() != 0
             && gpAptTarget->GetAnimationTarget()->mDisplayList.mpHead->GetFirstItem()->GetCharacterInst()->mnType == 9)
         {
@@ -336,7 +336,7 @@ void AptUpdate(int nElapsedMs, int nDepthLayerMask, int nMaxBankedFrames)
         {
             // No movie at the root yet: keep the linker and the frame counter going.
             gpAptTarget->mpLinker->Update();
-            ++gAptInputRecorderTag;
+            ++gnCurTick;
             gpAptTarget->GetAnimationTarget()->mnQueuedInputsCount = 0;
         }
     }

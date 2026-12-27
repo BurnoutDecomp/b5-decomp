@@ -12,7 +12,7 @@
 #include "SDKs/EATech/include/Apt/AptCharacterFont.h"        // mpGlyphs
 #include "SDKs/EATech/include/Apt/AptCharacterStaticText.h"  // the baked paragraph/glyph layout
 #include "SDKs/EATech/include/Apt/AptCharacter.h"            // AptCharacter::render (per-glyph shape draw)
-#include "SDKs/EATech/include/Apt/AptRenderingContext.h"     // matrix/colour stack + gAptIdentityMatrix
+#include "SDKs/EATech/include/Apt/AptRenderingContext.h"     // matrix/colour stack + gIdentityMatrix
 
 // ---------------------------------------------------------------------------
 // Serialised .apt font/glyph table resolvers (the static-text glyph-list walk).
@@ -82,7 +82,7 @@ AptRenderItem* AptRenderItemStaticText::Clone(int nCreatedOnTick, bool bCopyExte
 void AptRenderItemStaticText::Render(AptRenderingContext* pCtx, AptMaskRenderOperation eOp, int nTick) const
 {
     const AptCharacterStaticText* pChar = static_cast<const AptCharacterStaticText*>(mpCharacter);
-    AptMatrix glyphMatrix = gAptIdentityMatrix;
+    AptMatrix glyphMatrix = gIdentityMatrix;
     float fPrevX = -100000000.0f;
     float fPrevY = -100000000.0f;
     float fAdvance = 0.0f;

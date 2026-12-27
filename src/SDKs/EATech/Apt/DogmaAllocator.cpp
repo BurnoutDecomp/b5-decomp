@@ -108,7 +108,7 @@ void DOGMA_FreeSized(void* pBlock, size_t nSize)
 // and the buckets as `*a1 + 8 * (size >> 3)`.
 //
 // ⛔ WHY THIS MATTERED (measured 2026-08-28): only the bucket ELEMENT width had been
-// widened; the two `>> 2` shifts survived. With gAptValueGCSizeOffset == 8 that made
+// widened; the two `>> 2` shifts survived. With snOffsetToStoreSize == 8 that made
 // mnOffsetToStoreSize == 2, so Deallocate wrote the freed block's size at byte +16
 // while the GC pool walk (AptValueGCPoolManager.cpp ItemSizeWord, and the x64 walk
 // sub_140838090: `v5 += *(v5 + 8) & ~1`) reads it at byte +8. Byte +8 still held the

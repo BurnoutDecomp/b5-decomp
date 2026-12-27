@@ -219,7 +219,11 @@ void AptCharacterAnimation::Fixup(void* pBase, AptConstFile* pConstFile, void* p
                 static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpName = static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpName ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpName) + nBase) : 0;
                 static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpGlyphs = static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpGlyphs ? reinterpret_cast<AptCharacter**>(reinterpret_cast<intptr_t>(static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpGlyphs) + nBase) : 0;
                 break;
+            // Sprite and animation resolve in a case of their own: the compiler joins them (0x82AFF408), but the register of
+            // pConstFile (r26, above pBlock's r25) counts both uses.
             case 5:
+                static_cast<AptCharacterSprite*>(mpCharacterTable[i])->mMovie.resolve(nBase, pConstFile, &mnParsedValueCount);
+                break;
             case 9:
                 static_cast<AptCharacterSprite*>(mpCharacterTable[i])->mMovie.resolve(nBase, pConstFile, &mnParsedValueCount);
                 break;
@@ -406,7 +410,7 @@ void AptCharacterAnimation::Unresolve(void* pBase)
                     if (AptIsSimulationThread())
                     {
                         gAptFreeTextureMutex.Lock();
-                        gAptDeferredReleaseQueue[gAptDeferredReleaseCount++] = static_cast<AptCharacterImage*>(mpCharacterTable[i])->mTexture;
+                        gpFreeTextureArray[gAptDeferredReleaseCount++] = static_cast<AptCharacterImage*>(mpCharacterTable[i])->mTexture;
                         gAptFreeTextureMutex.Unlock();
                     }
                     else

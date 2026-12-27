@@ -5,7 +5,7 @@
 #include "SDKs/EATech/include/Apt/AptTarget.h"        // AptTarget::GetLoader
 #include "SDKs/EATech/include/Apt/AptSharedPtr.h"
 
-AptSavedInputCheckpoints* gpAptSavedInputCheckpoints = 0;   // dword_8324D810
+AptSavedInputCheckpoints* gpSavedInputCheckpoints;   // dword_8324D810
 
 // ARTIST 0x82AFADB0. Swap the records with an empty container, which frees them.
 void AptSavedInputCheckpoints::AllLinked()

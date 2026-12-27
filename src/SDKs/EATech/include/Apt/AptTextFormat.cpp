@@ -45,7 +45,7 @@
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"     // EAStringC / AptNativeString
 #include "SDKs/EATech/include/Apt/AptString/StringPool.h"   // the interned align names
 #include "SDKs/EATech/include/Apt/AptDefine.h"              // gpGCPoolManager
-#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"          // gAptValueGCSizeOffset
+#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"          // snOffsetToStoreSize
 #include "SDKs/EATech/Apt/AptValueGCAllocator.h"            // AptValueGC_MemItem
 #include "SDKs/EATech/Apt/AptTextFormatMembersIndex.h"      // the gperf member recognizer
 
@@ -59,22 +59,20 @@ extern AptValue* gpUndefinedValue;
 //
 // AptTextFormat is a garbage-collected value, so its block comes from the GC value
 // pool (off_8324D834 == gpGCPoolManager) with the AptValueGC_MemItem "allocated"
-// flag flipped (byte_8324D804 == gAptValueGCSizeOffset selects the size-word
+// flag flipped (byte_8324D804 == snOffsetToStoreSize selects the size-word
 // offset) -- the identical external-allocator pattern as AptError. The
 // cast-to-AptValueGC_MemItem is allocator bookkeeping on the raw pool block, not a
 // member poke into a live C++ object.
 // ---------------------------------------------------------------------------
 void* AptTextFormat::operator new(size_t size)
 {
-    void* lpMem = gpGCPoolManager->Allocate(size);
-    reinterpret_cast<AptValueGC_MemItem*>(lpMem)->SetIsAllocated(gAptValueGCSizeOffset, true);
+    void* lpMem = gpGCPoolManager->AllocateAptValueGC(size);
     return lpMem;
 }
 
 void AptTextFormat::operator delete(void* p, size_t size)
 {
-    if (gpGCPoolManager->Deallocate(p, size))
-        reinterpret_cast<AptValueGC_MemItem*>(p)->SetIsAllocated(gAptValueGCSizeOffset, false);
+    gpGCPoolManager->DeallocateAptValueGC(p, size);
 }
 
 // ---------------------------------------------------------------------------

@@ -51,9 +51,9 @@ extern AptActionInterpreter gAptActionInterpreter;
 // AptGlobals.cpp and built by AptValueInitialize (AptInit.cpp @0x82B02800).
 // Console addresses noted. gpAptGlobalFallback (off_8324E380) already covers the
 // _global arm above.
-extern AptValue* gpAptKeyObject;        // off_8324E2A8  (Key)
-extern AptValue* gpAptStringObject;     // off_8324D82C  (String)
-extern AptValue* gpAptExternObject;     // off_8324E2CC  (extern)
+extern AptValue* gpGlobalKeyObject;        // off_8324E2A8  (Key)
+extern AptValue* gpGlobalStringObject;     // off_8324D82C  (String)
+extern AptValue* gpExternValue;     // off_8324E2CC  (extern)
 extern AptValue* gpUndefinedValue;      // off_8324D814  (the shared AS `undefined`)
 
 AptValue* AptValue::findChild(const EAStringC* pName, AptValue* pTarget)
@@ -132,13 +132,13 @@ AptValue* AptValue::findChild(const EAStringC* pName, AptValue* pTarget)
             return gpAptGlobalFallback;
 
         case 4:    // Key
-            return gpAptKeyObject;
+            return gpGlobalKeyObject;
 
         case 36:   // String
-            return gpAptStringObject;
+            return gpGlobalStringObject;
 
         case 17:   // extern
-            return gpAptExternObject;
+            return gpExternValue;
 
         case 18:   // super (loc_82B01520)
         {

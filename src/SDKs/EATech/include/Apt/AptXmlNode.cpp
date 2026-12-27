@@ -23,7 +23,7 @@
 // ---------------------------------------------------------------------------
 // operator new @0x82AE6F78 -- GC-pool allocate + mark allocated.
 //   v1 = DOGMA_PoolManager::Allocate(off_8324D834, size);          // off_8324D834 = gpGCPoolManager
-//   AptValueGC_MemItem::SetIsAllocated(v1, byte_8324D804, 1);      // byte_8324D804 = gAptValueGCSizeOffset
+//   AptValueGC_MemItem::SetIsAllocated(v1, byte_8324D804, 1);      // byte_8324D804 = snOffsetToStoreSize
 //   return v1;
 // The Allocate + SetIsAllocated(.,1) pair is the GC allocator's alloc operation
 // (AllocateAptValueGC), folded inline by the X360. Guarded for null before

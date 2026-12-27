@@ -17,7 +17,7 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValue (AddRef/Release, sReferenceRegistrationCb)
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"  // AptNativeString::c_str
 #include "SDKs/EATech/include/Apt/AptDefine.h"            // gpGCPoolManager
-#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"        // AptValueGC_PoolManager + gAptValueGCSizeOffset
+#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"        // AptValueGC_PoolManager + snOffsetToStoreSize
 #include "SDKs/EATech/Apt/AptValueGCAllocator.h"           // AptValueGC_MemItem (alloc bookkeeping)
 
 #include <cstring>   // strcmp
@@ -25,10 +25,10 @@
 // ---------------------------------------------------------------------------
 // operator new @ 0x82AE5FE8 / operator delete
 //
-// X360: `v = gpGCPoolManager->Allocate(size); v->SetIsAllocated(gAptValueGCSizeOffset,
+// X360: `v = gpGCPoolManager->Allocate(size); v->SetIsAllocated(snOffsetToStoreSize,
 // 1); return v;` -- the standard GC-value allocation (gpGCPoolManager is the
 // off_8324D834 AptValueGC_PoolManager; its Allocate is the inherited
-// DOGMA_PoolManager::Allocate, and byte_8324D804 is gAptValueGCSizeOffset). The
+// DOGMA_PoolManager::Allocate, and byte_8324D804 is snOffsetToStoreSize). The
 // delete is the mirror through the GC pool (same shape as the AptArray /
 // AptNativeFunction GC siblings). The null guard covers the pre-init window
 // before AptInit's AptAllocatorInitialize @0x82ADD118 wires the pool.

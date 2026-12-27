@@ -35,11 +35,6 @@ namespace
     const unsigned int KU_APT_MT_HI    = 0x80000000u;
     const unsigned int KU_APT_MT_LO    = 0x7FFFFFFFu;
 
-    // File statics: ARTIST reaches the state from the cursor's address (0x82AE0398, -0xA68).
-    static int           gnAptRandCountdown = -1;       // dword_82F73380 (.data -1)
-    static unsigned int  gaAptRandState[KN_APT_MT_N];   // dword_8324D838 (.bss)
-    static unsigned int* gpAptRandCursor    = 0;        // off_8324E2A0
-
     // The high bit of one word and the low bits of the next.
     inline unsigned int AptRandMix(unsigned int nHigh, unsigned int nLow)
     {
@@ -56,14 +51,21 @@ namespace
     }
 }
 
+// The generator's three variables, with the PS3's names. File statics outside the unnamed namespace: ARTIST lays its
+// variables without an initialiser out by a hash of their names, and these names give its addresses, the PS3's others
+// between them included (0x82AE0398 reaches the state from the cursor's address, -0xA68).
+static int           s_RandLeft = -1;                // 0x82F73380
+static unsigned int  s_RandState[KN_APT_MT_N + 1];   // 0x8324D838, 625 words
+static unsigned int* s_RandNext;                     // 0x8324E2A0
+
 // AptSeedRand @0x82ADA4B0 -- state[0] = seed|1; state[i] = state[i-1] * 0x10DCD
 // (623 words); countdown = 0 so the next draw regenerates.
 void AptSeedRand(unsigned int nSeed)
 {
     unsigned int nWord = nSeed | 1u;
-    unsigned int* pState = gaAptRandState;
+    unsigned int* pState = s_RandState;
     int nLeft = KN_APT_MT_N;
-    gnAptRandCountdown = 0;
+    s_RandLeft = 0;
     for (*pState++ = nWord; --nLeft; *pState++ = (nWord *= 69069u))
     {
     }
@@ -74,27 +76,27 @@ void AptSeedRand(unsigned int nSeed)
 // reset the countdown/cursor, and return temper(state[0]).
 static unsigned int AptRandRegenerate()
 {
-    unsigned int* pOut = gaAptRandState;
-    unsigned int* pNext = gaAptRandState + 2;
-    unsigned int* pMiddle = gaAptRandState + KN_APT_MT_M;
+    unsigned int* pOut = s_RandState;
+    unsigned int* pNext = s_RandState + 2;
+    unsigned int* pMiddle = s_RandState + KN_APT_MT_M;
     unsigned int nThis;
     unsigned int nAfter;
     int nLeft;
 
-    if (gnAptRandCountdown < -1)
+    if (s_RandLeft < -1)
         AptSeedRand(0x1105u);
 
-    gnAptRandCountdown = KN_APT_MT_N - 1;   // 0x26F: 623 draws before the next refill
-    gpAptRandCursor = gaAptRandState + 1;
+    s_RandLeft = KN_APT_MT_N - 1;   // 0x26F: 623 draws before the next refill
+    s_RandNext = s_RandState + 1;
 
     // 227 words, then 396, then the last one, which wraps to the first (0x82AE03E0, 0x82AE042C, 0x82AE0474).
-    for (nThis = gaAptRandState[0], nAfter = gaAptRandState[1], nLeft = KN_APT_MT_N - KN_APT_MT_M + 1; --nLeft; nThis = nAfter, nAfter = *pNext++)
+    for (nThis = s_RandState[0], nAfter = s_RandState[1], nLeft = KN_APT_MT_N - KN_APT_MT_M + 1; --nLeft; nThis = nAfter, nAfter = *pNext++)
         *pOut++ = *pMiddle++ ^ (AptRandMix(nThis, nAfter) >> 1) ^ ((nAfter & 1u) ? KU_APT_MT_A : 0u);
 
-    for (pMiddle = gaAptRandState, nLeft = KN_APT_MT_M; --nLeft; nThis = nAfter, nAfter = *pNext++)
+    for (pMiddle = s_RandState, nLeft = KN_APT_MT_M; --nLeft; nThis = nAfter, nAfter = *pNext++)
         *pOut++ = *pMiddle++ ^ (AptRandMix(nThis, nAfter) >> 1) ^ ((nAfter & 1u) ? KU_APT_MT_A : 0u);
 
-    nAfter = gaAptRandState[0];
+    nAfter = s_RandState[0];
     *pOut = *pMiddle ^ (AptRandMix(nThis, nAfter) >> 1) ^ ((nAfter & 1u) ? KU_APT_MT_A : 0u);
 
     return AptRandTemper(nAfter);
@@ -104,7 +106,7 @@ static unsigned int AptRandRegenerate()
 // the countdown runs out.
 unsigned int AptRand()
 {
-    if (--gnAptRandCountdown < 0)
+    if (--s_RandLeft < 0)
         return AptRandRegenerate();
-    return AptRandTemper(*gpAptRandCursor++);
+    return AptRandTemper(*s_RandNext++);
 }

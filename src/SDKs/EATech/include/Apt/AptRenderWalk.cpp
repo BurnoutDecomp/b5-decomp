@@ -415,7 +415,7 @@ static void AptDecoupleTreeTraversal(AptRenderItem* pItem, int nTick, AptRenderi
 //     newest renderable revision for the tick), and if present kick
 //     AptDecoupleTreeTraversal(root, tick, ctx, 0, 0, layerMask, 1);
 //   * pop the clip stack (--word_8324E390).
-// The console reads the render context from dword_8324E2AC (gpAptRenderingContext).
+// The console reads the render context from dword_8324E2AC (gpRenderingContext).
 // ---------------------------------------------------------------------------
 static void AptRenderInternal(int nElapsedMs, int nLayerMask)
 {
@@ -428,8 +428,8 @@ static void AptRenderInternal(int nElapsedMs, int nLayerMask)
         gAptFreeTextureMutex.Lock();
         for (unsigned int liIndex = 0; liIndex < gAptDeferredReleaseCount; ++liIndex)
         {
-            gAptFuncs.pfnFreeTexture(gAptDeferredReleaseQueue[liIndex]);
-            gAptDeferredReleaseQueue[liIndex] = 0;
+            gAptFuncs.pfnFreeTexture(gpFreeTextureArray[liIndex]);
+            gpFreeTextureArray[liIndex] = 0;
         }
         gAptDeferredReleaseCount = 0;
         gAptFreeTextureMutex.Unlock();
@@ -451,7 +451,7 @@ static void AptRenderInternal(int nElapsedMs, int nLayerMask)
 
     AptRenderItem* lpRoot = gpAptTargetTLS->GetRenderManager()->Render_GetRoot(nTick);
     if (lpRoot != 0)
-        AptDecoupleTreeTraversal(lpRoot, nTick, gpAptRenderingContext, NormalOp(), 0, nLayerMask, true);
+        AptDecoupleTreeTraversal(lpRoot, nTick, gpRenderingContext, NormalOp(), 0, nLayerMask, true);
 
     AptMath::ClipStackPop();
 }

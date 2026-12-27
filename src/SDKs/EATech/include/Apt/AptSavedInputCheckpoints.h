@@ -63,4 +63,4 @@ private:
 };
 
 // The replay's one instance (ARTIST dword_8324D810), defined in AptSavedInputCheckpoints.cpp.
-extern AptSavedInputCheckpoints* gpAptSavedInputCheckpoints;
+extern AptSavedInputCheckpoints* gpSavedInputCheckpoints;

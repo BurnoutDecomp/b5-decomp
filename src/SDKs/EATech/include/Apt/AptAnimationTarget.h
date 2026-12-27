@@ -305,9 +305,9 @@ struct AptAnimationTarget
     APT_EXPORT AptAnalogStickInfo* GetATriggers  (int nPlayer);      // x64 0x140838050
 
 private:
-    static AptAnalogStickInfo saATriggers[10];            // 0x8324E200
-    static AptAnalogStickInfo saAStickLeft[10];           // 0x8324D750
-    static AptAnalogStickInfo saAStickRight[10];          // 0x8324E2D8
+    static AptAnalogStickInfo sgATriggers[10];            // 0x8324E200
+    static AptAnalogStickInfo sgAStickLeft[10];           // 0x8324D750
+    static AptAnalogStickInfo sgAStickRight[10];          // 0x8324E2D8
 };
 
 // ---------------------------------------------------------------------------

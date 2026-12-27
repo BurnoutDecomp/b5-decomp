@@ -21,7 +21,7 @@
 //   defined with their literal contents in AptGlobals.cpp. GetTimer reads
 //   dword_8324D820 -- the SAME counter AptUpdate advances per banked frame
 //   (`++dword_8324D820` @0x82B0DB68), whose one canonical PC symbol is
-//   gAptInputRecorderTag. The AptString::Create seed (unk_820046A7) is the
+//   gnCurTick. The AptString::Create seed (unk_820046A7) is the
 //   empty-string const -- irrelevant here (the string is overwritten).
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
@@ -52,10 +52,10 @@
 // AptGlobals.cpp.
 
 // The counter GetTimer reads (console dword_8324D820) IS the per-banked-frame tick
-// AptUpdate advances -- one dword, one PC symbol: gAptInputRecorderTag
+// AptUpdate advances -- one dword, one PC symbol: gnCurTick
 // (AptGlobals.cpp). The old gAptTimerMs duplicate never advanced, so GetTimer
 // pushed a frozen 0.
-extern uint32_t gAptInputRecorderTag;   // dword_8324D820
+extern uint32_t gnCurTick;   // dword_8324D820
 
 // ---------------------------------------------------------------------------
 // PushThis @0x82AF4018 (0x56) -- push the string "this".
@@ -105,7 +105,7 @@ void AptActionInterpreter::_FunctionAptActionPushGlobalVariable(AptActionInterpr
 void AptActionInterpreter::_FunctionAptActionGetTimer(AptActionInterpreter* pInterp,
                                                       LocalContextT* /*pContext*/)
 {
-    AptInteger* pVal = AptInteger::Create(static_cast<int32_t>(gAptInputRecorderTag));   // dword_8324D820
+    AptInteger* pVal = AptInteger::Create(static_cast<int32_t>(gnCurTick));   // dword_8324D820
     pInterp->stackPush(pVal);
 }
 
@@ -358,7 +358,7 @@ void AptActionInterpreter::_FunctionAptActionRemoveSprite(AptActionInterpreter* 
 
 // (The AptApt_GetDragTargetTranslate shim is retired: the console's translate chain
 // CIH+0x20 (char inst) -> +4 (render item) -> +8 (position matrix), with the
-// null-matrix fallback to the identity translate (flt_8324E2B0 == gAptIdentityMatrix),
+// null-matrix fallback to the identity translate (flt_8324E2B0 == gIdentityMatrix),
 // IS the homed AptCIH::GetPositionMatrixConst @0x82ADC2F0 -- called directly below.)
 
 // ---------------------------------------------------------------------------

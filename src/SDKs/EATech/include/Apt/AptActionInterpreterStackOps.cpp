@@ -662,7 +662,7 @@ void AptActionInterpreter::_FunctionAptActionCallFunction(AptActionInterpreter* 
 // The destroyed/movie-end clip placeholder value the "this"-binding walk re-targets
 // through (the same 0xF sentinel Compare collapses). DEFINED in AptGlobals.cpp,
 // wired by the AS-builtin registration boot.
-extern AptValue* gpAptCurrentTargetMC;   // dword_8324D818
+extern AptValue* gpGlobalMovieclipPrototype;   // dword_8324D818
 
 // Engine EAStringC name constants (entries of the static name table at
 // dword_8324E580), DEFINED in AptGlobals.cpp: the default method-name sentinel the
@@ -875,7 +875,7 @@ void AptActionInterpreter::_FunctionAptActionCallMethod(AptActionInterpreter* pI
 
         if (pObject->isMCInParentChain())
         {
-            if (pObject == gpAptCurrentTargetMC)
+            if (pObject == gpGlobalMovieclipPrototype)
                 pObject = pInterp->thisStack.at(1);
             if (pObject == pContext->mpScopeVariable)
             {

@@ -68,11 +68,11 @@
 // The X360 short-circuits a concat against a fixed identity instance by POINTER
 // identity (cmplw against a literal .data address), not by value. Modelled as
 // extern singletons so the same pointer-equality test reconstructs faithfully:
-//     gAptIdentityMatrix  X360 flt_8324E2B0 -- the identity AptMatrix singleton
+//     gIdentityMatrix  X360 flt_8324E2B0 -- the identity AptMatrix singleton
 //     gAptNullCXForm      X360 off_82F73388 -- the "no-op" AptCXForm singleton
 // Defined by the Apt runtime; declared extern here.
 // ---------------------------------------------------------------------------
-extern AptMatrix  gAptIdentityMatrix;   // X360 flt_8324E2B0
+extern AptMatrix  gIdentityMatrix;   // X360 flt_8324E2B0
 extern AptCXForm        gAptNullCXForm;       // X360 off_82F73388
 
 class AptRenderingContext
@@ -156,4 +156,4 @@ private:
 };
 
 // ARTIST 0x8324E2AC. Shared context owned by the Apt value runtime.
-extern AptRenderingContext* gpAptRenderingContext;
+extern AptRenderingContext* gpRenderingContext;

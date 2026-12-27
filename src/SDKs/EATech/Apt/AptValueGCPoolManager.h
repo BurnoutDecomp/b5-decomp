@@ -20,11 +20,11 @@
 // CONFIGURATION STATICS (X360 .data, set by StaticInitialize, read by the
 // ctor / allocate path). These are this allocator's tuning, computed once from
 // the per-VFT object-size table:
-//   gAptValueGCSizeOffset   (byte_8324D804) -- AptValueGC_MemItem size-word
+//   snOffsetToStoreSize   (byte_8324D804) -- AptValueGC_MemItem size-word
 //                                              offset; 4 on X360 (== sizeof void*).
-//   gAptValueGCMinItemSize  (byte_8324D805) -- min AptValue object size.
-//   gAptValueGCStoreSizeFlag(byte_8324D806) -- bStoreFreeBlockSize seed (0).
-//   gAptValueGCMaxItemSize  (dword_8324E2A4)-- max AptValue object size.
+//   snMinAllocation  (byte_8324D805) -- min AptValue object size.
+//   snOffsetToStoreNext(byte_8324D806) -- bStoreFreeBlockSize seed (0).
+//   snMaxAllocation  (dword_8324E2A4)-- max AptValue object size.
 // The per-VFT object size table is initialized in AptGlobals.cpp from ARTIST.
 //
 // This is vendor/SDK code reconstructed beside its DOGMA base. Per
@@ -36,15 +36,6 @@
 #include "SDKs/EATech/Apt/DogmaAllocator.h"        // DOGMA_PoolManager
 #include "SDKs/EATech/Apt/AptValueGCAllocator.h"    // AptValueGC_MemItem
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"  // AptVFT_NumVFTs
-
-// ---------------------------------------------------------------------------
-// Allocator tuning statics (X360 .data globals). Defined in
-// AptValueGCPoolManager.cpp; populated by StaticInitialize().
-// ---------------------------------------------------------------------------
-extern uint8_t  gAptValueGCSizeOffset;    // byte_8324D804
-extern uint8_t  gAptValueGCMinItemSize;   // byte_8324D805
-extern uint8_t  gAptValueGCStoreSizeFlag; // byte_8324D806
-extern uint32_t gAptValueGCMaxItemSize;   // dword_8324E2A4
 
 // ---------------------------------------------------------------------------
 // ARTIST's one-byte allocation strides, starting at 0x82144A18.
@@ -68,7 +59,7 @@ public:
     void* AllocateAptValueGC(size_t nAllocatedSize)
     {
         void* pItem = Allocate(nAllocatedSize);
-        static_cast<AptValueGC_MemItem*>(pItem)->SetIsAllocated(gAptValueGCSizeOffset, true);
+        static_cast<AptValueGC_MemItem*>(pItem)->SetIsAllocated(snOffsetToStoreSize, true);
         return pItem;
     }
 
@@ -92,4 +83,12 @@ public:
         if (ppValues)
             DOGMA_FreeSized(ppValues, sizeof(AptValue*) * nCount);
     }
+
+protected:
+    // The tuning statics StaticInitialize fills; the names are the PS3's. ARTIST lays its variables without an initialiser
+    // out in the order of a hash of their decorated names, and only protected statics of these types land at these addresses.
+    static uint8_t  snOffsetToStoreSize;   // 0x8324D804
+    static uint8_t  snMinAllocation;       // 0x8324D805
+    static uint8_t  snOffsetToStoreNext;   // 0x8324D806
+    static uint32_t snMaxAllocation;       // 0x8324E2A4
 };

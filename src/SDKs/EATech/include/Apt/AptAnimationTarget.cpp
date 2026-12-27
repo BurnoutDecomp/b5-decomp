@@ -7,7 +7,7 @@
 // (SetupStaticData @0x82AE41F0 builds them, CleanupStaticData @0x82AE42A8 frees
 // them) via the decompile->verify workflow.
 //
-// (The per-player analog-stick tables saAStickLeft/Right @unk_8324D750/unk_8324E2D8
+// (The per-player analog-stick tables sgAStickLeft/Right @unk_8324D750/unk_8324E2D8
 // are a follow-on -- their fixed element bound is not yet determined.)
 // ===========================================================================
 
@@ -53,7 +53,7 @@ extern int  gAptInputRecorderEnabled;                    // dword_8324E518
 // the pfnDebugAddSavedInput member of the host user-function table (installed by
 // AptAux::ConstructApt). Declared via Apt.h; null-guarded at each use.
 extern AptUserFunctions gAptFuncs;                        // dword_8324E818 (CgsAptAux.cpp)
-extern u32  gAptInputRecorderTag;                         // dword_8324D820
+extern u32  gnCurTick;                         // dword_8324D820
 
 // The records the sink receives.
 struct AptSavedInputRecord
@@ -72,7 +72,7 @@ struct AptSavedInputRecordAnalog : public AptSavedInputRecordInput
     // A constructor: ARTIST keeps the two records of AddAnalogInput in stack slots of their own (0x82ADEB04, 0x82ADEB60).
     AptSavedInputRecordAnalog(const AptAnalogStickInfo& info)
     {
-        nTick = gAptInputRecorderTag;
+        nTick = gnCurTick;
         nInput = 0x0B000000;
         stickInfo = info;
     }
@@ -209,7 +209,7 @@ bool AptAnimationTarget::AddInput(unsigned int nPackedInput)
     if (gAptInputRecorderEnabled)
     {
         AptSavedInputRecordInput record;
-        record.nTick = gAptInputRecorderTag;
+        record.nTick = gnCurTick;
 
         // The byte pairs, then the pair of halves (0x82AD9410..0x82AD9488).
         unsigned int nInput = nPackedInput;
@@ -430,9 +430,9 @@ static AptListenerEventDescriptor saListenerEvents[6] =
 };
 
 // The last analog sample of each controller (the packed input carries the controller number plus 2).
-AptAnalogStickInfo AptAnimationTarget::saATriggers[10];     // 0x8324E200
-AptAnalogStickInfo AptAnimationTarget::saAStickLeft[10];    // 0x8324D750
-AptAnalogStickInfo AptAnimationTarget::saAStickRight[10];   // 0x8324E2D8
+AptAnalogStickInfo AptAnimationTarget::sgATriggers[10];     // 0x8324E200
+AptAnalogStickInfo AptAnimationTarget::sgAStickLeft[10];    // 0x8324D750
+AptAnalogStickInfo AptAnimationTarget::sgAStickRight[10];   // 0x8324E2D8
 
 // ---------------------------------------------------------------------------
 // The interpreter VM singleton: the per-frame action / timer drains run their
@@ -841,18 +841,18 @@ void AptAnimationTarget::AddAnalogInput(AptAnalogStickInfo stickInfo)
     switch (stickInfo.nSide)
     {
     case 0x1F5:
-        saAStickLeft[stickInfo.nController] = stickInfo;
+        sgAStickLeft[stickInfo.nController] = stickInfo;
         bAddInput = true;
         break;
 
     case 0x1F6:
-        saAStickRight[stickInfo.nController] = stickInfo;
+        sgAStickRight[stickInfo.nController] = stickInfo;
         bAddInput = true;
         break;
 
     case 0x135:
-        saATriggers[stickInfo.nController].fYAxisValue = stickInfo.fYAxisValue;
-        saATriggers[stickInfo.nController].fXAxisValue = 0.0f;
+        sgATriggers[stickInfo.nController].fYAxisValue = stickInfo.fYAxisValue;
+        sgATriggers[stickInfo.nController].fXAxisValue = 0.0f;
         if (stickInfo.fYAxisValue != 0.0f && gAptInputRecorderEnabled)
         {
             AptSavedInputRecordAnalog record(stickInfo);
@@ -863,8 +863,8 @@ void AptAnimationTarget::AddAnalogInput(AptAnalogStickInfo stickInfo)
     case 0x134:
         if (stickInfo.fXAxisValue != 0.0f)
         {
-            saATriggers[stickInfo.nController].fXAxisValue = stickInfo.fXAxisValue;
-            saATriggers[stickInfo.nController].fYAxisValue = 0.0f;
+            sgATriggers[stickInfo.nController].fXAxisValue = stickInfo.fXAxisValue;
+            sgATriggers[stickInfo.nController].fYAxisValue = 0.0f;
             if (gAptInputRecorderEnabled)
             {
                 AptSavedInputRecordAnalog record(stickInfo);
@@ -970,17 +970,17 @@ void AptAnimationTarget::ProcessListenerEvents(int nEventId, int nCode,
 // GetAStickLeft @0x82AD5F50 / GetAStickRight @0x82AD5F68 / GetATriggers (inlined in ARTIST): one player's sample.
 AptAnalogStickInfo* AptAnimationTarget::GetAStickLeft(int nPlayer)
 {
-    return &saAStickLeft[nPlayer];
+    return &sgAStickLeft[nPlayer];
 }
 
 AptAnalogStickInfo* AptAnimationTarget::GetAStickRight(int nPlayer)
 {
-    return &saAStickRight[nPlayer];
+    return &sgAStickRight[nPlayer];
 }
 
 AptAnalogStickInfo* AptAnimationTarget::GetATriggers(int nPlayer)
 {
-    return &saATriggers[nPlayer];
+    return &sgATriggers[nPlayer];
 }
 
 // ---------------------------------------------------------------------------

@@ -12,7 +12,7 @@
 //  The render hooks gAptFuncs.pfnSetVertexMatrix (X360 dword_8324E880) and
 //  gAptFuncs.pfnSetColourTransform (X360 dword_8324E884) are the indirect calls
 //  the X360 makes through the global Apt user-function table. The identity
-//  singletons gAptIdentityMatrix (flt_8324E2B0) / gAptNullCXForm (off_82F73388)
+//  singletons gIdentityMatrix (flt_8324E2B0) / gAptNullCXForm (off_82F73388)
 //  reproduce the X360's pointer-identity short-circuits.
 // ===========================================================================
 
@@ -57,7 +57,7 @@ AptRenderingContext::AptRenderingContext()
 void AptRenderingContext::multMatrix(const AptMatrix* pSrc, const AptMatrix* pAppend,
                                      AptMatrix* pDst)
 {
-    if (pSrc != &gAptIdentityMatrix && pAppend != &gAptIdentityMatrix)
+    if (pSrc != &gIdentityMatrix && pAppend != &gIdentityMatrix)
     {
         // Both inputs are copied before pDst can alias either input.
         const AptMatrix src = *pSrc;
@@ -72,7 +72,7 @@ void AptRenderingContext::multMatrix(const AptMatrix* pSrc, const AptMatrix* pAp
     }
     else
     {
-        memcpy(pDst, pSrc == &gAptIdentityMatrix ? pAppend : pSrc, sizeof(AptMatrix));
+        memcpy(pDst, pSrc == &gIdentityMatrix ? pAppend : pSrc, sizeof(AptMatrix));
     }
 }
 
@@ -82,7 +82,7 @@ void AptRenderingContext::multMatrix(const AptMatrix* pSrc, const AptMatrix* pAp
 // the current matrix to the host renderer.
 void AptRenderingContext::appendVertexMatrix(AptMatrix* pMatrix)
 {
-    if (pMatrix != &gAptIdentityMatrix)
+    if (pMatrix != &gIdentityMatrix)
     {
         multMatrix(&mCurrentVertexMatrix, pMatrix, &mCurrentVertexMatrix);
     }
@@ -191,7 +191,7 @@ void AptRenderingContext::expandBoundingRect(const AptRect* pBounds, const AptMa
     // Without a matrix ARTIST leaves both result arrays unset (0x82ADA6E4 branches past the two loops).
     if (pMatrix)
     {
-        if (pMatrix == &gAptIdentityMatrix)
+        if (pMatrix == &gIdentityMatrix)
         {
             for (int i = 0; i < 4; ++i)
             {

@@ -12,8 +12,8 @@
 // both pool objects (via the host base-alloc hook) and WireAllocatorGlobals
 // stores them here. They stay null only across the pre-init window, which the
 // allocation-path null guards cover.
-DOGMA_PoolManager*      gpNonGCPoolManager = 0;
-AptValueGC_PoolManager* gpGCPoolManager    = 0;
+DOGMA_PoolManager*      gpNonGCPoolManager;
+AptValueGC_PoolManager* gpGCPoolManager;
 
 // AptNonGCAllocSaveSize / AptNonGCFreeSavedSize -- the non-GC operator new[] path: the size is stored in front of the block,
 // because operator delete[] receives only the pointer. ARTIST inlines both and tests neither the pool nor the block

@@ -26,7 +26,7 @@ extern AptActionInterpreter gAptActionInterpreter;   // AptGlobals.cpp (&dword_8
 
 // The BackgroundColour once-per-load latch (byte_8324D807; defined in
 // SDKs/EATech/AptGlobals.cpp; set by the doFrameControls tag-5 arm).
-extern unsigned char gbAptBackgroundColourSet;
+extern unsigned char gbBackgroundColorSet;
 
 // ----------------------------------------------------------------------------
 // AptLoadAnimation @0x82B07AC8 -- queue a movie load onto a target path.
@@ -54,7 +54,7 @@ void AptLoadAnimation(const char* pName, const char* pTargetPath)
 {
     EAStringC lTarget(pTargetPath);
 
-    gbAptBackgroundColourSet = 0;
+    gbBackgroundColorSet = 0;
 
     EAStringC lName(pName);
     lName.EndWithRemoveIgnoreCase(".swf");

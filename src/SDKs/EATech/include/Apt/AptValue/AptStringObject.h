@@ -34,7 +34,7 @@
 
 #include "SDKs/EATech/include/Apt/AptObject.h"            // AptObject base
 #include "SDKs/EATech/include/Apt/AptDefine.h"            // gpGCPoolManager
-#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"        // GC pool Allocate / DeallocateAptValueGC + gAptValueGCSizeOffset / AptValueGC_MemItem
+#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"        // GC pool Allocate / DeallocateAptValueGC + snOffsetToStoreSize / AptValueGC_MemItem
 
 struct AptStringObject : public AptObject
 {

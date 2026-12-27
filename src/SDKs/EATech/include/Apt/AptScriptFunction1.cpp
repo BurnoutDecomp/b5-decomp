@@ -29,7 +29,7 @@
 #include "SDKs/EATech/include/Apt/AptScriptFunction1.h"
 #include "SDKs/EATech/include/Apt/AptFrameStack.h"               // spFrameStack->Set (the call-local hash)
 #include "SDKs/EATech/include/Apt/AptDefine.h"                   // gpGCPoolManager
-#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"               // AptValueGC_PoolManager + gAptValueGCSizeOffset
+#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"               // AptValueGC_PoolManager + snOffsetToStoreSize
 #include "SDKs/EATech/Apt/AptValueGCAllocator.h"                 // AptValueGC_MemItem (alloc bookkeeping)
 
 #include <new>   // placement new (Duplicate)
@@ -39,7 +39,7 @@
 //
 // Allocate from the garbage-collected value pool (off_8324D834 == gpGCPoolManager)
 // and mark the AptValueGC_MemItem header allocated (byte_8324D804 ==
-// gAptValueGCSizeOffset selects the size-word offset). No null guard in the asm:
+// snOffsetToStoreSize selects the size-word offset). No null guard in the asm:
 // this is only ever reached after the Apt runtime has wired the GC pool.
 //
 // The cast-to-AptValueGC_MemItem is allocator bookkeeping on the raw pool block
@@ -49,8 +49,7 @@
 // ---------------------------------------------------------------------------
 void* AptScriptFunction1::operator new(size_t size)
 {
-    void* lpMem = gpGCPoolManager->Allocate(size);
-    reinterpret_cast<AptValueGC_MemItem*>(lpMem)->SetIsAllocated(gAptValueGCSizeOffset, true);
+    void* lpMem = gpGCPoolManager->AllocateAptValueGC(size);
     return lpMem;
 }
 
@@ -63,8 +62,7 @@ void* AptScriptFunction1::operator new(size_t size)
 // ---------------------------------------------------------------------------
 void AptScriptFunction1::operator delete(void* p, size_t size)
 {
-    if (gpGCPoolManager->Deallocate(p, size))
-        reinterpret_cast<AptValueGC_MemItem*>(p)->SetIsAllocated(gAptValueGCSizeOffset, false);
+    gpGCPoolManager->DeallocateAptValueGC(p, size);
 }
 
 // ---------------------------------------------------------------------------

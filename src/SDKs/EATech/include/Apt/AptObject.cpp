@@ -171,7 +171,7 @@ void AptObject::SetPrototype(AptValue* pValue)
 
 // X360 dword_8324E2D4 -- the export-name -> AS-class registry Object.registerClass
 // fills and the clip-placement class binding consumes. Lazily built below.
-AptNativeHash* gpAptClassRegistry = 0;
+AptNativeHash* gpObjRegistrationHash;
 
 extern AptActionInterpreter gAptActionInterpreter;   // the native-arg stack
 
@@ -184,13 +184,13 @@ AptValue* AptObject::RegisterClassNative(AptValue* /*pContext*/, int nNumParams)
         {
             AptValue* pClass = gAptActionInterpreter.stackAt(1);
 
-            if (gpAptClassRegistry == 0)
-                gpAptClassRegistry = new AptNativeHash(8);
+            if (gpObjRegistrationHash == 0)
+                gpObjRegistrationHash = new AptNativeHash(8);
 
             if (pClass->getVtblIndex() == AptVFT_None)
-                gpAptClassRegistry->Unset(*pName->c_string()->GetInternalString());
+                gpObjRegistrationHash->Unset(*pName->c_string()->GetInternalString());
             else
-                gpAptClassRegistry->Set(*pName->c_string()->GetInternalString(), pClass);
+                gpObjRegistrationHash->Set(*pName->c_string()->GetInternalString(), pClass);
             return AptBoolean::Create(true);
         }
     }

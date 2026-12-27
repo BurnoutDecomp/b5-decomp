@@ -435,13 +435,12 @@ void AptRenderTreeManager::Update_ItemMoved(AptCIH* pNode, int nTick)
         }
 
         // ---- next-sibling link ------------------------------------------------
+        // The link is tested through the accessor (cmpwi, 0x82AEC2C8), the local by the loop and after it (cmplwi, 0x82AEC2E8).
+        AptCIH* pNext = pNode->GetDisplayListNext();
         if (pNode->GetDisplayListNext())
         {
-            // Skip mask-flagged next neighbours.
-            AptCIH* pNext = pNode->GetDisplayListNext();
             while (pNext && pNext->GetCharacterInst()->GetRenderItem()->GetIsMask())
                 pNext = pNext->GetDisplayListNext();
-
             if (pNext)
                 pItem->Manager_SetNextSibling(pNext->GetCharacterInst()->GetRenderItem());
             else

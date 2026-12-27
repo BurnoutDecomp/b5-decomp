@@ -11,9 +11,9 @@
 //   after their last call into AptValue.cpp (SetAllowDelayedDeletion/setGCRoot/setRefCount): the
 //   compiler knew those callees' register use, which it does only for callees in the same TU.
 // Members: the runtime sources of this tree (SDKs/EATech/Apt and SDKs/EATech/include/Apt), whose
-// file split is the reconstruction's, not Apt's own. AptGlobals.cpp stays out: it is the tree's
-// storage home for engine globals whose original definitions are not recovered, not an Apt
-// source, and it repeats AptAnimationTarget.cpp's AptListenerEventDescriptor.
+// file split is the reconstruction's, not Apt's own. AptGlobals.cpp holds the
+// runtime's variables: ARTIST keeps them inside this object's data (0x8324D700-0x8324E8F0), those without an initialiser
+// in the order of a hash of their names, which only the PS3's names reproduce.
 // Order: the linear order that keeps the most adjacent member transitions of ARTIST's layout
 // forward (406 of 547; first member DogmaAllocator.cpp, the object's first functions at
 // 0x82AD4898); members with no function ARTIST places in the range follow alphabetically.
@@ -158,3 +158,4 @@
 #include "../include/Apt/AptRenderItemButton.cpp"
 #include "../include/Apt/AptSingleListPolicy.cpp"
 #include "../include/Apt/StringAsVectorPolicy.cpp"
+#include "../AptGlobals.cpp"

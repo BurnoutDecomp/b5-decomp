@@ -17,10 +17,10 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"       // setIsDefined, setGCRoot
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"    // getVariable
 #include "SDKs/EATech/include/Apt/AptCharacterHelper.h"      // _AptGetAnimationAtLevel
-#include "SDKs/EATech/include/Apt/AptSavedInputCheckpoints.h"// gpAptSavedInputCheckpoints, CanLinkPendingFiles, AllLinked
+#include "SDKs/EATech/include/Apt/AptSavedInputCheckpoints.h"// gpSavedInputCheckpoints, CanLinkPendingFiles, AllLinked
 #include "SDKs/EATech/include/Apt/StringAsVectorPolicy.h"    // pending-file heap storage
 #include "SDKs/EATech/include/Apt/AptScriptFunctionBase.h"   // GetParentAnim (the ReplaceReferences owner tests)
-#include "SDKs/EATech/include/Apt/AptNativeHash.h"           // gpAptClassRegistry->RegisterReferences
+#include "SDKs/EATech/include/Apt/AptNativeHash.h"           // gpObjRegistrationHash->RegisterReferences
 #include "SDKs/EATech/Apt/AptValueGCPoolManager.h"           // AptValueGC_PoolManager (the live-value walk)
 #include "SDKs/EATech/include/Apt/AptDefine.h"               // gpGCPoolManager (off_8324D834)
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"
@@ -51,7 +51,7 @@ extern AptUserFunctions gAptFuncs;                             // dword_8324E818
 // The saved-input recorder's two globals: dword_8324E518 is "recording enabled" (0 at the shipped default),
 // dword_8324D820 is the frame tag stamped into each record.
 extern int      gAptInputRecorderEnabled;                      // dword_8324E518
-extern uint32_t gAptInputRecorderTag;                          // dword_8324D820
+extern uint32_t gnCurTick;                          // dword_8324D820
 
 unsigned int AptGetSwfVersion();
 void AptSetSwfVersion(int nVersion);
@@ -100,7 +100,7 @@ void GlobalNotificationFunction(AptFilePtr file)
 
     if (gSIPlayback.pStream)
     {
-        gpAptSavedInputCheckpoints->FileLoaded(file.pData->mFileName);
+        gpSavedInputCheckpoints->FileLoaded(file.pData->mFileName);
     }
 }
 
@@ -243,7 +243,7 @@ void AptLinker::Update()
     GetTargetSim()->mpLoader->Update();
 
     if (gSIPlayback.pStream &&
-        !gpAptSavedInputCheckpoints->CanLinkPendingFiles())
+        !gpSavedInputCheckpoints->CanLinkPendingFiles())
         return;
 
     ThingyList::Iterator it = mThingies.Begin();
@@ -267,7 +267,7 @@ void AptLinker::Update()
             }
             else
             {
-                pCIH->SetCharacterInst(new AptCharacterLevelInst(NULL), true);
+                pCIH->SetCharacterInst(AptCharacterInst::CreateCharacterInst(NULL), true);
                 pCIH->GetCharacterInst()->SetDepth(nDepth);
                 mThingies.Erase(it);
             }
@@ -326,7 +326,7 @@ void AptLinker::Update()
                     } lRecord;
 
                     int32_t nLength = pFile->mFileName.GetLength();
-                    lRecord.mnTick = static_cast<int32_t>(gAptInputRecorderTag);
+                    lRecord.mnTick = static_cast<int32_t>(gnCurTick);
                     lRecord.mcTag = 6;
                     strcpy(lRecord.macName, pFile->mFileName.GetBuffer());
 
@@ -353,7 +353,7 @@ void AptLinker::Update()
     }
 
     if (gSIPlayback.pStream)
-        gpAptSavedInputCheckpoints->AllLinked();
+        gpSavedInputCheckpoints->AllLinked();
 
     if (nPending > 0)
     {
@@ -435,9 +435,9 @@ static int snUseNewWay = 1;   // dword_82F7337C (dump-pinned: 0x00000001)
 // AptAllocatorInitialize and AptAllocatorShutdown @0x82AE9298).
 //
 // The shared sentinels/registry (AptGlobals.cpp / AptObject.cpp).
-extern AptCIH*                gpAptEmptyCIH;      // dword_8324D700 (the pinned EmptyCIH)
+extern AptCIH*                gpUndefinedCIH;      // dword_8324D700 (the pinned EmptyCIH)
 extern AptValue*              gpUndefinedValue;   // off_8324D814 (the shared undefined)
-extern AptNativeHash*         gpAptClassRegistry; // dword_8324E2D4 (AptObject.cpp)
+extern AptNativeHash*         gpObjRegistrationHash; // dword_8324E2D4 (AptObject.cpp)
 
 // ---------------------------------------------------------------------
 // AptRegisterGlobalReferences @0x82AE38B8 (B4 PDB: `void __cdecl
@@ -452,8 +452,8 @@ void AptRegisterGlobalReferences()
     {
         lpTarget->mpAnimationTarget->RegisterReferences();              // (i[6] == +0x18)
     }
-    if (gpAptClassRegistry != 0)                                  // dword_8324E2D4
-        gpAptClassRegistry->RegisterReferences(0);
+    if (gpObjRegistrationHash != 0)                                  // dword_8324E2D4
+        gpObjRegistrationHash->RegisterReferences(0);
 }
 
 // ---------------------------------------------------------------------
@@ -480,16 +480,12 @@ static void ReferenceReplaceCb(const AptValue* pOwner, AptValue*& slot,
                     {
                         if (static_cast<const AptScriptFunctionBase*>(pOwner)->GetParentAnim() == pOld)
                             static_cast<AptCIH*>(slot)->DecZombieCount();
-                        slot = gpAptEmptyCIH;
+                        slot = gpUndefinedCIH;
                     }
-                }
-                else if (nFlag == 1)
-                {
-                    slot = gpAptEmptyCIH;
                 }
                 else
                 {
-                    slot = gpUndefinedValue;
+                    slot = (nFlag == 1) ? gpUndefinedCIH : gpUndefinedValue;
                 }
             }
             else
@@ -502,7 +498,7 @@ static void ReferenceReplaceCb(const AptValue* pOwner, AptValue*& slot,
                             && static_cast<AptCIH*>(slot)->GetCIHState() != 1)
                         {
                             static_cast<AptCIH*>(slot)->DecZombieCount();
-                            slot = !gpRefernceValueReplace->isCIH() ? gpAptEmptyCIH : gpRefernceValueReplace;
+                            slot = !gpRefernceValueReplace->isCIH() ? gpUndefinedCIH : gpRefernceValueReplace;
                             if (slot == gpRefernceValueReplace)
                                 gpRefernceValueReplace->AddRef();
                         }
@@ -510,7 +506,7 @@ static void ReferenceReplaceCb(const AptValue* pOwner, AptValue*& slot,
                 }
                 else if (nFlag == 1 && !gpRefernceValueReplace->isCIH())
                 {
-                    slot = gpAptEmptyCIH;
+                    slot = gpUndefinedCIH;
                 }
                 else
                 {

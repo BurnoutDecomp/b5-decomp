@@ -35,13 +35,13 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptString.h"
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"
-#include "SDKs/EATech/include/Apt/AptCIH.h"   // AptCIH : AptValueGC (gpAptEmptyCIH -> AptValue* upcast)
+#include "SDKs/EATech/include/Apt/AptCIH.h"   // AptCIH : AptValueGC (gpUndefinedCIH -> AptValue* upcast)
 #include "SDKs/EATech/include/Apt/AptScriptFunctionBase.h"   // mpCurrentFunction->GetInScopeChain / GetParentAnim
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"   // AptNativeHash::Lookup
 #include "SDKs/EATech/include/Apt/Apt.h"            // gAptFuncs.pfnUninitializedVarAccess
 
 extern AptValue* gpUndefinedValue;   // (AptValueConvert.cpp)
-extern AptCIH*   gpAptEmptyCIH;      // dword_8324D700 -- the pinned "EmptyCIH" placeholder (built at AptInit)
+extern AptCIH*   gpUndefinedCIH;      // dword_8324D700 -- the pinned "EmptyCIH" placeholder (built at AptInit)
 
 // The function-local scope chain (walks AptScriptFunctionBase::spFrameStack, falling
 // back to the running function's captured parent scope) -- homed in AptFrameStack.cpp.
@@ -65,7 +65,7 @@ AptValue* AptActionInterpreter::getVariable(AptValue* pCurrentContext, AptValue*
     const EAStringC* sVar1 = 0;
 
     // The scope is the pinned EmptyCIH placeholder (dword_8324D700): the variable is undefined.
-    if (pCurrentContext == static_cast<AptValue*>(gpAptEmptyCIH))
+    if (pCurrentContext == static_cast<AptValue*>(gpUndefinedCIH))
     {
         return gpUndefinedValue;
     }

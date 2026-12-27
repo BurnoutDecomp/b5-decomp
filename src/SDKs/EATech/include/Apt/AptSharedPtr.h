@@ -32,6 +32,7 @@
 #include "types.hpp"
 
 #include "SDKs/EATech/Apt/DogmaAllocator.h"   // DOGMA_PoolManager
+#include "SDKs/EATech/include/Apt/AptDefine.h"    // AptNonGCAllocSaveSize, AptNonGCFreeSavedSize
 
 struct AptFile;
 
@@ -150,14 +151,11 @@ public:
     static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
     static void* operator new[](size_t size)
     {
-        size_t* const pBlock = static_cast<size_t*>(gpNonGCPoolManager->Allocate(size + sizeof(size_t)));
-        *pBlock = size;
-        return pBlock + 1;
+        return AptNonGCAllocSaveSize(size);
     }
     static void  operator delete[](void* p)
     {
-        size_t* const pBlock = static_cast<size_t*>(p) - 1;
-        gpNonGCPoolManager->Deallocate(pBlock, *pBlock + sizeof(size_t));
+        AptNonGCFreeSavedSize(p);
     }
 };
 

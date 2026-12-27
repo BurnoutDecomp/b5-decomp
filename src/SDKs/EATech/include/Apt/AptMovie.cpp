@@ -83,7 +83,7 @@ extern AptActionInterpreter gAptActionInterpreter;   // off_8324E760  (AptGlobal
 // standalone hook: 0x8324E828 == &gAptFuncs (dword_8324E818) + 0x10 ==
 // gAptFuncs.pfnSetBackgroundColour, the render-family host callback the movie's
 // doFrameControls tag-5 arm dispatches the authored colour word through.)
-extern unsigned char gbAptBackgroundColourSet;    // byte_8324D807
+extern unsigned char gbBackgroundColorSet;    // byte_8324D807
 
 // The AS register-window globals (off_8324E3D0 / dword_8324E3D4) are
 // AptScriptFunctionBase::spRegBlockCurrentFrameBase / snRegBlockCurrentFrameCount;
@@ -161,10 +161,10 @@ void AptMovie::doFrameControls(AptDisplayList* pDisplayList, AptCIH* pParent, in
         switch (command->mnTag)
         {
         case 5:
-            if (!gbAptBackgroundColourSet)
+            if (!gbBackgroundColorSet)
             {
                 gAptFuncs.pfnSetBackgroundColour(reinterpret_cast<AptTimelineWord*>(command)->mnValue);
-                gbAptBackgroundColourSet = 1;
+                gbBackgroundColorSet = 1;
             }
             break;
         case 4:

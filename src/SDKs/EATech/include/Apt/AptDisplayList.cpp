@@ -530,7 +530,7 @@ void AptDisplayList::_addToSetCaches(AptCIH* pNode, int bRunLoad)
 // (ARTIST 0x82B008B0) and insert(int, AptCIH*) (0x82AEE788), homed in AptDisplayListState.cpp.
 
 // The class-binding tail's collaborators (see AptCIH_AssociateInstToClass below).
-extern AptNativeHash* gpAptClassRegistry;             // dword_8324E2D4 (AptObject.cpp)
+extern AptNativeHash* gpObjRegistrationHash;             // dword_8324E2D4 (AptObject.cpp)
 extern AptValueWithHash* gpAptGlobalFallback;         // off_8324E380 (the live _global)
 extern const EAStringC& gAptSpriteClassKey;            // dword_8324E640 "MovieClip"
 extern AptActionInterpreter gAptActionInterpreter;    // &dword_8324E760
@@ -561,6 +561,7 @@ void AptDisplayList::instantiateCharacter(int nTargetDepth, AptCharacter* pChara
         {
             removeObject(pItemAtDepth);   // ARTIST 0x82B06230 (0x82AFD0B0)
             pItemAtDepth = 0;
+            pCurCIH = 0;
             bNeedNewInst = true;
         }
         else if (!pItemAtDepth->getIsDefined())   // isUndefined(): ARTIST 0x82B06264..0x82B0626C
@@ -1115,7 +1116,7 @@ AptCIH* AptDisplayList::placeObject(AptPseudoCIH_t* pNewItem, AptCIH* pParentSpr
 // the register window off_8324E3D0 / the dword_8324E760 VM) under the interpreter
 // instance/this stack pushes (off_8324E774/E798), and wires the clip-event member
 // mask (FindAndSetEvents). All of those AS-VM globals are homed (AptGlobals.cpp /
-// AptInit.cpp -- Object.registerClass populates gpAptClassRegistry); the X360's
+// AptInit.cpp -- Object.registerClass populates gpObjRegistrationHash); the X360's
 // own early-outs (`*(v4+12) <= 0` / `dword_8324E2D4 == 0` / class value not
 // found) are reproduced in the body.
 void AptCIH::AssociateInstToClass()
@@ -1138,9 +1139,9 @@ void AptCIH::AssociateInstToClass()
         {
             if (pCharacter == pAnim->mpCharacterTable[pAnim->mpInitList[i].mnIndicator])
             {
-                if (gpAptClassRegistry)
+                if (gpObjRegistrationHash)
                 {
-                    AptValue* const pClass = gpAptClassRegistry->Lookup(EAStringC(static_cast<const char*>(pAnim->mpInitList[i].mpInitObject)));
+                    AptValue* const pClass = gpObjRegistrationHash->Lookup(EAStringC(static_cast<const char*>(pAnim->mpInitList[i].mpInitObject)));
                     if (pClass && pClass->getIsDefined())
                     {
                         AptValue* const pPrototype = pClass->GetNativeHashVirtual()->GetPrototype();

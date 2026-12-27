@@ -454,7 +454,7 @@ AptValue* AptActionInterpreter::_doCloneSprite(AptCIH* pScope, AptValue* pTarget
 // the stack is collapsed back to it (0x82AE4028). The result is not returned: ARTIST leaves r3 as the
 // last callee's return, and every caller (Apt.cpp, the stack opcodes, the display list) ignores it.
 // ---------------------------------------------------------------------------
-extern AptCIH* gpAptEmptyCIH;   // dword_8324D700 -- the pinned "EmptyCIH" AptCIHNone placeholder (AptGlobals.cpp)
+extern AptCIH* gpUndefinedCIH;   // dword_8324D700 -- the pinned "EmptyCIH" AptCIHNone placeholder (AptGlobals.cpp)
 
 void AptActionInterpreter::callFunction(AptValue* pScope, AptValue* pFunction, int nArgs,
                                         AptValue* pNewTarget, AptValue* pConstructTarget)
@@ -533,7 +533,7 @@ void AptActionInterpreter::callFunction(AptValue* pScope, AptValue* pFunction, i
             // The member is read directly, as in getVariable (0x82AE3FBC..0x82AE3FC8 keep the tested value).
             if (mpCurrentFunction->mpCIH)
                 mpCurrentFunction->mpCIH->Release();
-            mpCurrentFunction->SetCIH(static_cast<AptValue*>(gpAptEmptyCIH));
+            mpCurrentFunction->SetCIH(static_cast<AptValue*>(gpUndefinedCIH));
         }
 
         // 0x82AE3FEC: restore the previous current function and constant pool.

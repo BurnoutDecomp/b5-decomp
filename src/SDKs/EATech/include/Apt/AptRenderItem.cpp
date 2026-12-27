@@ -121,7 +121,7 @@ AptRenderItem::AptRenderItem(const AptRenderItem* pSource, int nCreatedOnTick, b
     }
     else if (mpPositionMatrix)
     {
-        mpPositionMatrix->AptMatrixCopy(&gAptIdentityMatrix);
+        mpPositionMatrix->AptMatrixCopy(&gIdentityMatrix);
     }
 
     if (pSource->mpColorMatrix)
@@ -200,7 +200,7 @@ void AptRenderItem::CopyRenderDataFrom(const AptRenderItem* pSource)
     }
     else if (mpPositionMatrix)
     {
-        mpPositionMatrix->AptMatrixCopy(&gAptIdentityMatrix);   // X360 flt_8324E2B0
+        mpPositionMatrix->AptMatrixCopy(&gIdentityMatrix);   // X360 flt_8324E2B0
     }
 
     if (pSource->mpColorMatrix)
@@ -324,7 +324,7 @@ const AptMatrix* AptRenderItem::GetPositionMatrixConst() const
     // The identity fallback first, then the item's own matrix.
     if (mpPositionMatrix == 0)
     {
-        return &gAptIdentityMatrix;
+        return &gIdentityMatrix;
     }
     return mpPositionMatrix;
 }
@@ -345,7 +345,7 @@ AptMatrix* AptRenderItem::GetPositionMatrixWritable()
     if (mpPositionMatrix)
         return mpPositionMatrix;
     mpPositionMatrix = new AptMatrix();
-    mpPositionMatrix->AptMatrixCopy(&gAptIdentityMatrix);   // X360 flt_8324E2B0
+    mpPositionMatrix->AptMatrixCopy(&gIdentityMatrix);   // X360 flt_8324E2B0
     return mpPositionMatrix;
 }
 
@@ -1083,7 +1083,7 @@ void PushMatricesAbsolute(AptRenderingContext* pCtx, const AptRenderItem* pItem)
         pCtx->pushColourTransform();
         pCtx->appendColourTransform(const_cast<AptCXForm*>(pItem->GetColorMatrixConst()));
         pCtx->pushVertexMatrix();
-        pCtx->setVertexMatrix(&gAptIdentityMatrix);
+        pCtx->setVertexMatrix(&gIdentityMatrix);
         pCtx->appendVertexMatrix(const_cast<AptMatrix*>(pItem->GetMaskPositionMatrixConst()));
     }
 }

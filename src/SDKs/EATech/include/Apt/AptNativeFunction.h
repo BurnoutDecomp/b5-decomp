@@ -42,7 +42,7 @@
 
 #include "SDKs/EATech/include/Apt/AptObject.h"
 #include "SDKs/EATech/include/Apt/AptDefine.h"                    // gpGCPoolManager
-#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"                // AptValueGC_PoolManager + gAptValueGCSizeOffset
+#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"                // AptValueGC_PoolManager + snOffsetToStoreSize
 #include "SDKs/EATech/Apt/AptValueGCAllocator.h"                  // AptValueGC_MemItem (alloc bookkeeping)
 
 // The native-callback pointer type. A bare `void*` in

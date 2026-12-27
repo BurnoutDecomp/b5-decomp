@@ -77,7 +77,7 @@
 #include "SDKs/EATech/include/Apt/AptTarget.h"                  // AptTarget (ctor) + AptChangeTargetInstance
 
 // ---- the saved-input checkpoint list (dword_8324D810; constructed here) -----
-#include "SDKs/EATech/include/Apt/AptSavedInputCheckpoints.h"   // gpAptSavedInputCheckpoints
+#include "SDKs/EATech/include/Apt/AptSavedInputCheckpoints.h"   // gpSavedInputCheckpoints
 
 // ---- the shutdown-teardown leaves AptUpdateShutdown chains through ----------
 #include "SDKs/EATech/include/Apt/AptArray.h"                   // AptArray::CleanNativeFunctions
@@ -119,15 +119,15 @@ EA::Thread::AtomicInt32 gbCommonInitialized(0);          // 0x8324E6E0, 0x82C738
 AptNativeString gstrTempString;
 
 // Which sides are up. Statics of this unit: ARTIST reaches the second from the first (0x82B0C300, 0x82B0C194).
-static int gbAptUpdateInitDone;   // dword_8324E50C
-static int gbAptRenderInitDone;   // dword_8324E510
+static int gbAptUpdateInitDone = 0;   // dword_8324E50C
+static int gbAptRenderInitDone = 0;   // dword_8324E510
 
 namespace
 {
     // (the deferred-release vector: the ONE off_8324E51C global gpValuesToRelease
     //  lives in AptGlobals.cpp -- declared below, OUTSIDE this anonymous namespace.)
 
-    // (the saved-input checkpoint list dword_8324D810 == gpAptSavedInputCheckpoints
+    // (the saved-input checkpoint list dword_8324D810 == gpSavedInputCheckpoints
     //  is owned by AptSavedInputCheckpoints.cpp; AptUpdateInitialize constructs it.)
 
     // ---- config-derived flag byte (byte_8324E393) --------------------------
@@ -254,7 +254,7 @@ void AptCommonInitialize(const AptInitParmsT* pConfig)
 //   3. AptLookup::Initialize() uses iLookupArraySize for its slot-indexed table.
 //   4. AptRegister::Initialize() uses iRegArraySize for its register file. Then
 //      the cached default character templates at 0x8324E498 and 0x8324E49C reset.
-//   5. gpAptEmptyCIH (dword_8324D700) = a pinned AptCIHNone named "EmptyCIH" (the
+//   5. gpUndefinedCIH (dword_8324D700) = a pinned AptCIHNone named "EmptyCIH" (the
 //      absent-CIH placeholder handle; befriended)
 //   6. AptRenderingContext, AptExtern, AptKey (+AddRef), AptGlobal (+AddRef), the
 //      _global extension object (+AddRef), the shared empty AptString (+root+AddRef)
@@ -265,22 +265,22 @@ void AptCommonInitialize(const AptInitParmsT* pConfig)
 // Returns 0 (the console's r3 == the final ReleaseValues result, dead in every caller).
 // ===========================================================================
 extern AptValue* gpUndefinedValue;            // off_8324D814 (defined in AptGlobals.cpp)
-extern AptCIH*   gpAptEmptyCIH;               // dword_8324D700 (defined in AptGlobals.cpp)
-extern AptValue* gpAptExternObject;           // off_8324E2CC  ("")
-extern AptValue* gpAptKeyObject;              // off_8324E2A8  ("")
+extern AptCIH*   gpUndefinedCIH;               // dword_8324D700 (defined in AptGlobals.cpp)
+extern AptValue* gpExternValue;           // off_8324E2CC  ("")
+extern AptValue* gpGlobalKeyObject;              // off_8324E2A8  ("")
 // (gpAptGlobalFallback off_8324E380 is declared by AptGlobal.h, included above)
-extern AptValue* gpAptStringObject;           // off_8324D82C  ("")
+extern AptValue* gpGlobalStringObject;           // off_8324D82C  ("")
 extern AptValue* gpObjRegistrationFunc;       // off_8324D748  (the Object.registerClass native fn)
 extern AptValue* gpAptFunctionPrototypeRoot;  // dword_8324E4EC (the builtin prototype root)
-extern AptValue* gpAptRootTargetMC;           // dword_8324D830 (the root-prototype mirror store)
-extern AptValue* gpAptCurrentTargetMC;        // dword_8324D818 (SECOND view of the same console slot)
-extern AptNativeHash* gpAptClassRegistry;     // dword_8324E2D4 (AptObject.cpp)
-extern AptValue* gpAptFnSetInterval;          // off_8324D828 (AptGlobals.cpp; AptCIH::objectMemberLookup reads it)
-extern AptValue* gpAptFnClearInterval;        // off_8324D81C ("")
-extern AptValue* gpAptFnIsNaN;                // off_8324D824 ("")
-extern AptValue* gpAptFnUnescape;             // off_8324E1FC ("")
-extern AptValue* gpAptFnEscape;               // off_8324D80C ("")
-extern AptValue* gpAptFnBoolean;              // off_8324D74C ("")
+extern AptValue* gpGlobalObjectPrototype;           // dword_8324D830 (the root-prototype mirror store)
+extern AptValue* gpGlobalMovieclipPrototype;        // dword_8324D818 (SECOND view of the same console slot)
+extern AptNativeHash* gpObjRegistrationHash;     // dword_8324E2D4 (AptObject.cpp)
+extern AptValue* gpCBsetInterval;          // off_8324D828 (AptGlobals.cpp; AptCIH::objectMemberLookup reads it)
+extern AptValue* gpCBclearInterval;        // off_8324D81C ("")
+extern AptValue* gpCBisNaN;                // off_8324D824 ("")
+extern AptValue* gpCBunescape;             // off_8324E1FC ("")
+extern AptValue* gpCBescape;               // off_8324D80C ("")
+extern AptValue* gpCBboolean;              // off_8324D74C ("")
 // off_8324E378 -- the ASSetPropFlags native-fn singleton slot (X360-xref'd only by
 // this TU's init/teardown pair, so file-local).
 static AptValue* gpAptFnASSetPropFlags = 0;
@@ -318,7 +318,7 @@ void AptRegisterBuiltInClasses()
     pClass = gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_OBJECT]);
     gpAptFunctionPrototypeRoot = new AptPrototype();
     pClass->GetNativeHashVirtual()->SetPrototype(gpAptFunctionPrototypeRoot);
-    gpAptRootTargetMC = gpAptFunctionPrototypeRoot;
+    gpGlobalObjectPrototype = gpAptFunctionPrototypeRoot;
     pClass->setGCRoot(1);
     gpAptFunctionPrototypeRoot->setGCRoot(1);
 
@@ -352,7 +352,7 @@ void AptRegisterBuiltInClasses()
 
     pClass = gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_MOVIECLIP]);
     pPrototype = new AptPrototype();
-    gpAptCurrentTargetMC = pPrototype;   // 0x8324D818
+    gpGlobalMovieclipPrototype = pPrototype;   // 0x8324D818
     pClass->setGCRoot(1);
     pPrototype->setGCRoot(1);
     pClass->GetNativeHashVirtual()->SetPrototype(pPrototype);
@@ -398,14 +398,14 @@ void AptValueInitialize()
     AptCharacterHelper::spDefaultTextCharacter  = 0;
     AptCharacterHelper::spDefaultMovieCharacter = 0;
 
-    gpAptEmptyCIH = new AptCIHNone();
-    gpAptEmptyCIH->mInstanceName = EAStringC("EmptyCIH");
+    gpUndefinedCIH = new AptCIHNone();
+    gpUndefinedCIH->mInstanceName = EAStringC("EmptyCIH");
 
-    gpAptRenderingContext = new AptRenderingContext();
-    gpAptExternObject = new AptExtern();
+    gpRenderingContext = new AptRenderingContext();
+    gpExternValue = new AptExtern();
 
-    gpAptKeyObject = new AptKey();
-    gpAptKeyObject->AddRef();
+    gpGlobalKeyObject = new AptKey();
+    gpGlobalKeyObject->AddRef();
 
     gpAptGlobalFallback = new AptGlobal();
     gpAptGlobalFallback->AddRef();
@@ -415,11 +415,11 @@ void AptValueInitialize()
     gpAptNativeGlobals->AddRef();
     AptUnlockNativeGlobals();
 
-    gpAptStringObject = AptString::Create();
-    gpAptStringObject->setGCRoot(1);
-    gpAptStringObject->AddRef();
+    gpGlobalStringObject = AptString::Create();
+    gpGlobalStringObject->setGCRoot(1);
+    gpGlobalStringObject->AddRef();
 
-    gpAptClassRegistry = 0;
+    gpObjRegistrationHash = 0;
     AptRegisterBuiltInClasses();
 
     // The transforms that change nothing: every scale 255 with no offset, and the identity matrix.
@@ -431,31 +431,31 @@ void AptValueInitialize()
     gAptNullCXForm.translate.SetValuef(AptColorHelper::Green, 0.0f);
     gAptNullCXForm.translate.SetValuef(AptColorHelper::Blue, 0.0f);
     gAptNullCXForm.translate.SetValuef(AptColorHelper::Alpha, 0.0f);
-    gAptIdentityMatrix.a  = 1.0f;
-    gAptIdentityMatrix.b  = 0.0f;
-    gAptIdentityMatrix.c  = 0.0f;
-    gAptIdentityMatrix.d  = 1.0f;
-    gAptIdentityMatrix.tx = 0.0f;
-    gAptIdentityMatrix.ty = 0.0f;
+    gIdentityMatrix.a  = 1.0f;
+    gIdentityMatrix.b  = 0.0f;
+    gIdentityMatrix.c  = 0.0f;
+    gIdentityMatrix.d  = 1.0f;
+    gIdentityMatrix.tx = 0.0f;
+    gIdentityMatrix.ty = 0.0f;
 
-    gpAptFnSetInterval = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_setInterval));
-    gpAptFnSetInterval->setGCRoot(1);
-    gpAptFnSetInterval->AddRef();
-    gpAptFnClearInterval = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_clearInterval));
-    gpAptFnClearInterval->setGCRoot(1);
-    gpAptFnClearInterval->AddRef();
-    gpAptFnIsNaN = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_isNaN));
-    gpAptFnIsNaN->setGCRoot(1);
-    gpAptFnIsNaN->AddRef();
-    gpAptFnUnescape = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_unescape));
-    gpAptFnUnescape->setGCRoot(1);
-    gpAptFnUnescape->AddRef();
-    gpAptFnEscape = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_escape));
-    gpAptFnEscape->setGCRoot(1);
-    gpAptFnEscape->AddRef();
-    gpAptFnBoolean = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_boolean));
-    gpAptFnBoolean->setGCRoot(1);
-    gpAptFnBoolean->AddRef();
+    gpCBsetInterval = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_setInterval));
+    gpCBsetInterval->setGCRoot(1);
+    gpCBsetInterval->AddRef();
+    gpCBclearInterval = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_clearInterval));
+    gpCBclearInterval->setGCRoot(1);
+    gpCBclearInterval->AddRef();
+    gpCBisNaN = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_isNaN));
+    gpCBisNaN->setGCRoot(1);
+    gpCBisNaN->AddRef();
+    gpCBunescape = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_unescape));
+    gpCBunescape->setGCRoot(1);
+    gpCBunescape->AddRef();
+    gpCBescape = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_escape));
+    gpCBescape->setGCRoot(1);
+    gpCBescape->AddRef();
+    gpCBboolean = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_boolean));
+    gpCBboolean->setGCRoot(1);
+    gpCBboolean->AddRef();
     gpAptFnASSetPropFlags = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptActionInterpreter::cbCallMethod_ASSetPropFlags));
     gpAptFnASSetPropFlags->setGCRoot(1);
     gpAptFnASSetPropFlags->AddRef();
@@ -533,7 +533,7 @@ void AptRenderInitialize()
     AptSetRenderThreadID();
     gAptInitShutdownCheckMutex.Unlock();
 
-    gAptDeferredReleaseQueue = static_cast<void**>(
+    gpFreeTextureArray = static_cast<void**>(
         gpNonGCPoolManager->Allocate(sizeof(void*) * gAptDeferredReleaseCapacity));
 }
 
@@ -550,16 +550,16 @@ void AptRenderShutdown()
         gAptFreeTextureMutex.Lock();
         for (unsigned int i = 0; i < gAptDeferredReleaseCount; ++i)
         {
-            gAptFuncs.pfnFreeTexture(gAptDeferredReleaseQueue[i]);
-            gAptDeferredReleaseQueue[i] = 0;
+            gAptFuncs.pfnFreeTexture(gpFreeTextureArray[i]);
+            gpFreeTextureArray[i] = 0;
         }
         gAptDeferredReleaseCount = 0;
         gAptFreeTextureMutex.Unlock();
     }
 
-    gpNonGCPoolManager->Deallocate(gAptDeferredReleaseQueue,
+    gpNonGCPoolManager->Deallocate(gpFreeTextureArray,
                                    sizeof(void*) * gAptDeferredReleaseCapacity);
-    gAptDeferredReleaseQueue = 0;
+    gpFreeTextureArray = 0;
     gAptDeferredReleaseCount = 0;
 }
 
@@ -654,7 +654,7 @@ void AptUpdateInitialize(const AptInitParmsT* lpInitParms, bool lbCreateTarget)
     gAptActionInterpreter.initialize(*lpParams);
 
     // dword_8324D810: the saved-input checkpoints, 28 bytes from the pool, with no file.
-    gpAptSavedInputCheckpoints = new AptSavedInputCheckpoints();
+    gpSavedInputCheckpoints = new AptSavedInputCheckpoints();
 
     if (lbCreateTarget)
     {
@@ -676,11 +676,11 @@ void AptUpdateInitialize(const AptInitParmsT* lpInitParms, bool lbCreateTarget)
 // ARTIST uses the size-mode hash deleting thunk at this release site.
 void AptValueShutdown(int /*bQuiet*/)
 {
-    if (gpAptClassRegistry)
+    if (gpObjRegistrationHash)
     {
-        gpAptClassRegistry->DestroyGCPointers();
-        delete gpAptClassRegistry;
-        gpAptClassRegistry = 0;
+        gpObjRegistrationHash->DestroyGCPointers();
+        delete gpObjRegistrationHash;
+        gpObjRegistrationHash = 0;
     }
 
     AptLockNativeGlobals();
@@ -692,33 +692,33 @@ void AptValueShutdown(int /*bQuiet*/)
     gpAptGlobalFallback->DestroyGCPointers();
     gpAptGlobalFallback->Release();
     gpAptGlobalFallback = 0;
-    gpAptKeyObject->DestroyGCPointers();
-    gpAptKeyObject->Release();
-    gpAptKeyObject = 0;
-    gpAptStringObject->DestroyGCPointers();
-    gpAptStringObject->Release();
-    gpAptStringObject = 0;
+    gpGlobalKeyObject->DestroyGCPointers();
+    gpGlobalKeyObject->Release();
+    gpGlobalKeyObject = 0;
+    gpGlobalStringObject->DestroyGCPointers();
+    gpGlobalStringObject->Release();
+    gpGlobalStringObject = 0;
 
-    delete gpAptRenderingContext;
+    delete gpRenderingContext;
 
-    gpAptFnSetInterval->DestroyGCPointers();
-    gpAptFnSetInterval->Release();
-    gpAptFnSetInterval = 0;
-    gpAptFnClearInterval->DestroyGCPointers();
-    gpAptFnClearInterval->Release();
-    gpAptFnClearInterval = 0;
-    gpAptFnIsNaN->DestroyGCPointers();
-    gpAptFnIsNaN->Release();
-    gpAptFnIsNaN = 0;
-    gpAptFnUnescape->DestroyGCPointers();
-    gpAptFnUnescape->Release();
-    gpAptFnUnescape = 0;
-    gpAptFnEscape->DestroyGCPointers();
-    gpAptFnEscape->Release();
-    gpAptFnEscape = 0;
-    gpAptFnBoolean->DestroyGCPointers();
-    gpAptFnBoolean->Release();
-    gpAptFnBoolean = 0;
+    gpCBsetInterval->DestroyGCPointers();
+    gpCBsetInterval->Release();
+    gpCBsetInterval = 0;
+    gpCBclearInterval->DestroyGCPointers();
+    gpCBclearInterval->Release();
+    gpCBclearInterval = 0;
+    gpCBisNaN->DestroyGCPointers();
+    gpCBisNaN->Release();
+    gpCBisNaN = 0;
+    gpCBunescape->DestroyGCPointers();
+    gpCBunescape->Release();
+    gpCBunescape = 0;
+    gpCBescape->DestroyGCPointers();
+    gpCBescape->Release();
+    gpCBescape = 0;
+    gpCBboolean->DestroyGCPointers();
+    gpCBboolean->Release();
+    gpCBboolean = 0;
     gpAptFnASSetPropFlags->DestroyGCPointers();
     gpAptFnASSetPropFlags->Release();
     gpAptFnASSetPropFlags = 0;
@@ -781,8 +781,8 @@ void AptUpdateShutdown(int bQuiet)
     AptUpdateZombieVector(true);
 
     // Destroy the saved-input checkpoints (dword_8324D810; the container's destructor 0x82AF83F8) and give the 28 bytes back.
-    delete gpAptSavedInputCheckpoints;
-    gpAptSavedInputCheckpoints = 0;   // dword_8324D810 = 0
+    delete gpSavedInputCheckpoints;
+    gpSavedInputCheckpoints = 0;   // dword_8324D810 = 0
 
     // The GC's full value-pool clean (the console r3 into it is the dead reap/Deallocate
     // leftover; CleanAll takes no args).

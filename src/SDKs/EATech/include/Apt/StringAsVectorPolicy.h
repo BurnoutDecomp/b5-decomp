@@ -40,10 +40,9 @@ struct StringAsVectorPolicy
         if (nSize != 0)
         {
             pNew = new T[nSize];
-            if (nSize >= nLength)
-                nSize = nLength;
+            int32_t nCount = nSize < nLength ? nSize : nLength;
             T* pDest = pNew;
-            while (nSize--)   // tested at the top, 0x82AEFD48
+            while (nCount--)   // tested at the top, 0x82AEFD48
                 *pDest++ = *pOld++;
         }
         // The copy moves pOld, and ARTIST frees the moved pointer (r28 at 0x82AFD740 / 0x82AFD758): only a call
@@ -159,14 +158,16 @@ public:
             if (position == End())
             {
                 Copy(first, last, mpData + mnSize);
+                Encoding::Terminate(mpData[nSize]);
+                mnSize = nSize;
             }
             else
             {
                 Move(position, End(), mpData + (position - Begin()) + nCount);
                 Copy(first, last, position);
+                Encoding::Terminate(mpData[nSize]);
+                mnSize = nSize;
             }
-            Encoding::Terminate(mpData[nSize]);
-            mnSize = nSize;
         }
         else
         {

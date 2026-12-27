@@ -51,14 +51,14 @@
 #include "SDKs/EATech/include/Apt/AptScriptFunctionByteCodeBlock.h"
 
 // ---------------------------------------------------------------------------
-// Allocator tuning statics (X360 .data). Zero-init; StaticInitialize() sets
+// Allocator tuning statics (X360 .data). No initialiser; StaticInitialize() sets
 // the live values. byte_8324D804 ends up 4 (== sizeof(void*) on X360), which
 // selects the AptValueGC_MemItem "Type1" layout (size word at offset +4).
 // ---------------------------------------------------------------------------
-uint8_t  gAptValueGCSizeOffset    = 0;   // byte_8324D804
-uint8_t  gAptValueGCMinItemSize   = 0;   // byte_8324D805
-uint8_t  gAptValueGCStoreSizeFlag = 0;   // byte_8324D806
-uint32_t gAptValueGCMaxItemSize   = 0;   // dword_8324E2A4
+uint8_t  AptValueGC_PoolManager::snOffsetToStoreSize;   // byte_8324D804
+uint8_t  AptValueGC_PoolManager::snMinAllocation;   // byte_8324D805
+uint8_t  AptValueGC_PoolManager::snOffsetToStoreNext;   // byte_8324D806
+uint32_t AptValueGC_PoolManager::snMaxAllocation;   // dword_8324E2A4
 
 // ---------------------------------------------------------------------------
 // ctor @ 0x82ADBEF8
@@ -72,11 +72,11 @@ AptValueGC_PoolManager::AptValueGC_PoolManager(size_t mainPoolSizeBytes,
                                                size_t overflowPoolSizeBytes)
     : DOGMA_PoolManager(mainPoolSizeBytes,
                         overflowPoolSizeBytes,
-                        gAptValueGCMinItemSize,    // byte_8324D805
-                        gAptValueGCMaxItemSize,    // dword_8324E2A4
-                        gAptValueGCStoreSizeFlag,  // byte_8324D806 (nOffNext)
+                        snMinAllocation,    // byte_8324D805
+                        snMaxAllocation,    // dword_8324E2A4
+                        snOffsetToStoreNext,  // byte_8324D806 (nOffNext)
                         true,                      // bStoreFreeBlockSize = 1
-                        gAptValueGCSizeOffset,     // byte_8324D804 (nOffSize)
+                        snOffsetToStoreSize,     // byte_8324D804 (nOffSize)
                         true)                      // bTrackOutside = 1
 {
 }
@@ -88,8 +88,8 @@ AptValueGC_PoolManager::AptValueGC_PoolManager(size_t mainPoolSizeBytes,
 // The XDK size path reproduces the compact min/max scan at 0x82ADB7E0.
 void AptValueGC_PoolManager::StaticInitialize()
 {
-    gAptValueGCStoreSizeFlag = 0;
-    gAptValueGCSizeOffset = 4;   // ARTIST byte_8324D804
+    snOffsetToStoreNext = 0;
+    snOffsetToStoreSize = 4;   // ARTIST byte_8324D804
 
     uint32_t nMax = 0;
     uint32_t nMin = 1000000;
@@ -102,8 +102,8 @@ void AptValueGC_PoolManager::StaticInitialize()
             nMin = nSize;
     }
 
-    gAptValueGCMaxItemSize = nMax;
-    gAptValueGCMinItemSize = (uint8_t)nMin;
+    snMaxAllocation = nMax;
+    snMinAllocation = (uint8_t)nMin;
 }
 
 
@@ -117,7 +117,7 @@ void AptValueGC_PoolManager::DeallocateAptValueGC(void* pItem, size_t nAllocated
 {
     if (Deallocate(pItem, nAllocatedSize))
     {
-        static_cast<AptValueGC_MemItem*>(pItem)->SetIsAllocated(gAptValueGCSizeOffset, false);
+        static_cast<AptValueGC_MemItem*>(pItem)->SetIsAllocated(snOffsetToStoreSize, false);
     }
 }
 
@@ -140,10 +140,10 @@ AptValue* AptValueGC_PoolManager::GetFirstAptValue()
         AptValueGC_MemItem* pItem = static_cast<AptValueGC_MemItem*>(pPool->GetFirstItem());
         while (pPool->PtrIsInThisPool(pItem))
         {
-            if (pItem->IsAllocated(gAptValueGCSizeOffset))
+            if (pItem->IsAllocated(snOffsetToStoreSize))
                 return reinterpret_cast<AptValue*>(pItem);
 
-            const size_t nItemSize = pItem->GetSize(gAptValueGCSizeOffset);
+            const size_t nItemSize = pItem->GetSize(snOffsetToStoreSize);
             pItem = reinterpret_cast<AptValueGC_MemItem*>(reinterpret_cast<uint8_t*>(pItem) + nItemSize);
         }
     }
@@ -179,7 +179,7 @@ AptValue* AptValueGC_PoolManager::GetNextAptValue(AptValue* pCurrent)
     // an extension carries its own size at +0x0C (0x82AE0C88).
     AptValueGC_MemItem* pItem = reinterpret_cast<AptValueGC_MemItem*>(pCurrent);
     size_t nItemSize;
-    if (pItem->IsAllocated(gAptValueGCSizeOffset))
+    if (pItem->IsAllocated(snOffsetToStoreSize))
     {
         if (pCurrent->getVtblIndex() == AptVFT_Extension)
             nItemSize = reinterpret_cast<const uint32_t*>(pCurrent)[3];
@@ -188,7 +188,7 @@ AptValue* AptValueGC_PoolManager::GetNextAptValue(AptValue* pCurrent)
     }
     else
     {
-        nItemSize = pItem->GetSize(gAptValueGCSizeOffset);
+        nItemSize = pItem->GetSize(snOffsetToStoreSize);
     }
     pItem = reinterpret_cast<AptValueGC_MemItem*>(reinterpret_cast<uint8_t*>(pItem) + nItemSize);
 
@@ -203,11 +203,11 @@ AptValue* AptValueGC_PoolManager::GetNextAptValue(AptValue* pCurrent)
     {
         while (pPool->PtrIsInThisPool(pItem))
         {
-            if (pItem->IsAllocated(gAptValueGCSizeOffset))
+            if (pItem->IsAllocated(snOffsetToStoreSize))
                 return reinterpret_cast<AptValue*>(pItem);
 
             pItem = reinterpret_cast<AptValueGC_MemItem*>(
-                reinterpret_cast<uint8_t*>(pItem) + pItem->GetSize(gAptValueGCSizeOffset));
+                reinterpret_cast<uint8_t*>(pItem) + pItem->GetSize(snOffsetToStoreSize));
         }
         pPool = pPool->GetNextPool();
         pItem = static_cast<AptValueGC_MemItem*>(pPool->GetFirstItem());
@@ -233,7 +233,7 @@ AptValue** AptValueGC_PoolManager::GetAllAllocatedAptValues()
         while (pPool->PtrIsInThisPool(pItem))
         {
             size_t nItemSize;
-            if (pItem->IsAllocated(gAptValueGCSizeOffset))
+            if (pItem->IsAllocated(snOffsetToStoreSize))
             {
                 AptValue* pValue = reinterpret_cast<AptValue*>(pItem);
                 ppValues[nValues++] = pValue;
@@ -244,7 +244,7 @@ AptValue** AptValueGC_PoolManager::GetAllAllocatedAptValues()
             }
             else
             {
-                nItemSize = pItem->GetSize(gAptValueGCSizeOffset);
+                nItemSize = pItem->GetSize(snOffsetToStoreSize);
             }
             pItem = reinterpret_cast<AptValueGC_MemItem*>(reinterpret_cast<uint8_t*>(pItem) + nItemSize);
         }

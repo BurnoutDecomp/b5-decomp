@@ -31,7 +31,7 @@
 #include "SDKs/EATech/include/Apt/AptFrameStack.h"     // the active local-variable frame (no-scope-chain store)
 #include "SDKs/EATech/include/Apt/AptScriptFunctionBase.h"   // SetWhereExistsInScopeChain / SetInLocalScope / GetParentAnim
 
-extern AptValue* gpAptRootTargetMC;   // dword_8324D830 (AptGlobals.cpp; the root target MC)
+extern AptValue* gpGlobalObjectPrototype;   // dword_8324D830 (AptGlobals.cpp; the root target MC)
 
 // SetInScopeChain (the scope-chain store) and SetVariableFallback (the node/frame-
 // context fallback) are homed members in AptActionInterpreterInterpHelpers.cpp.
@@ -89,7 +89,7 @@ bool AptActionInterpreter::setVariable(AptValue* pCurrentContext, AptValue* pWit
         {
             pNativeHash->Set(sVar, pValue);
             pNativeHash->UpdateObjectMethods(pContext, &sVar, (pValue == 0 || !pValue->getIsDefined()) ? 1 : 0);
-            if (pContext == gpAptRootTargetMC && pValue->isScriptFunction())   // no null test on the value (0x82B03264)
+            if (pContext == gpGlobalObjectPrototype && pValue->isScriptFunction())   // no null test on the value (0x82B03264)
             {
                 pValue->GetNativeHashVirtual()->GetPrototype()->GetNativeHashVirtual()->Set__Proto__(0);
             }

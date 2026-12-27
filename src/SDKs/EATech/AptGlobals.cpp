@@ -61,31 +61,30 @@ class  AptValueVector;
 //    registration boot TU (X360 .data off_8324D8xx / off_8324E2xx / E4xx).
 //    Null until those inits run; the bodies short-circuit on null.
 // ===========================================================================
-AptValue* gpUndefinedValue            = 0;   // off_8324D814 (the shared AS `undefined`)
-AptCIH*   gpAptEmptyCIH               = 0;   // dword_8324D700 (the pinned "EmptyCIH" AptCIHNone placeholder)
-AptValue* gpUndefinedCIH              = 0;   // the undefined-CIH sentinel (AptInit)
-AptValue* gpAptCurrentTargetMC        = 0;   // dword_8324D818
-AptValue* gpAptRootTargetMC           = 0;   // dword_8324D830
+AptValue* gpUndefinedValue;   // off_8324D814 (the shared AS `undefined`)
+AptCIH*   gpUndefinedCIH;   // dword_8324D700 (the pinned "EmptyCIH" AptCIHNone placeholder)
+AptValue* gpGlobalMovieclipPrototype;   // dword_8324D818
+AptValue* gpGlobalObjectPrototype;   // dword_8324D830
 AptValue* gpAptFunctionPrototypeRoot  = 0;   // dword_8324E4EC
 // (the AptValue*-typed gpAptGlobalFallback duplicate was RETIRED 2026-07-05: the
 // LIVE off_8324E380 symbol is AptGlobal.cpp's AptValueWithHash* -- the dead
 // AptValue* twin here made findChild's _global arm look up a never-assigned null
 // while the stores landed in the live object.)
-AptValue* gpAptKeyObject              = 0;   // off_8324E2A8 (Key)
-AptValue* gpAptStringObject           = 0;   // off_8324D82C (String)
-AptValue* gpAptExternObject           = 0;   // off_8324E2CC (extern)
-AptRenderingContext* gpAptRenderingContext = 0;   // ARTIST 0x8324E2AC
-AptValue* gpObjRegistrationFunc       = 0;   // the Object-registration native fn
+AptValue* gpGlobalKeyObject;   // off_8324E2A8 (Key)
+AptValue* gpGlobalStringObject;   // off_8324D82C (String)
+AptValue* gpExternValue;   // off_8324E2CC (extern)
+AptRenderingContext* gpRenderingContext;   // ARTIST 0x8324E2AC
+AptValue* gpObjRegistrationFunc;   // the Object-registration native fn
 // The AS global-function singletons AptCIH::objectMemberLookup returns for the
 // setInterval/clearInterval/isNaN/unescape/escape/Boolean member names. Created
 // by the deferred sub_82AF6B68 builtin-table init (see AptInit.cpp); null until
 // that init homes -- the lookup's null return continues the findChild resolution.
-AptValue* gpAptFnSetInterval          = 0;   // off_8324D828
-AptValue* gpAptFnClearInterval        = 0;   // off_8324D81C
-AptValue* gpAptFnIsNaN                = 0;   // off_8324D824
-AptValue* gpAptFnUnescape             = 0;   // off_8324E1FC
-AptValue* gpAptFnEscape               = 0;   // off_8324D80C
-AptValue* gpAptFnBoolean              = 0;   // off_8324D74C
+AptValue* gpCBsetInterval;   // off_8324D828
+AptValue* gpCBclearInterval;   // off_8324D81C
+AptValue* gpCBisNaN;   // off_8324D824
+AptValue* gpCBunescape;   // off_8324E1FC
+AptValue* gpCBescape;   // off_8324D80C
+AptValue* gpCBboolean;   // off_8324D74C
 
 // ===========================================================================
 // 3. Operand-stack / register / native-arg state + the deferred-release vector
@@ -152,7 +151,7 @@ AptRenderManagerQueue gAptRenderManagerQueue = { 0, 0 };// dword_8324E7D8
 // NOTE: namespace-scope `const` objects have INTERNAL linkage in C++ by default;
 // every const definition below is marked `extern` so it has EXTERNAL linkage and
 // actually resolves the other TUs' `extern const ...` references.
-AptMatrix gAptIdentityMatrix;   // flt_8324E2B0, written by AptValueInitialize (0x82B02AB4..0x82B02AC8)
+AptMatrix gIdentityMatrix;   // flt_8324E2B0, written by AptValueInitialize (0x82B02AB4..0x82B02AC8)
 
 // CXForm identity builder: scale channels = 255.0, translate channels = 0.0.
 // The CXForm channel space is FIXED-POINT 0..255 (the SWF cxform): the compose is
@@ -235,7 +234,7 @@ bool gAptDefaultTextMouseWheelEnabled = false;   // byte_8324E392
 
 // The BackgroundColour once-per-load latch (the SDK's gbBackgroundColorSet):
 // set by the doFrameControls tag-5 arm, reset by AptLoadAnimation @0x82B07AF4.
-unsigned char gbAptBackgroundColourSet = 0;   // byte_8324D807
+unsigned char gbBackgroundColorSet;   // byte_8324D807
 
 // ===========================================================================
 // 14. int / uint scalars.  0 (counters / ids / mode / tick start at zero).
@@ -243,7 +242,7 @@ unsigned char gbAptBackgroundColourSet = 0;   // byte_8324D807
 // The saved-input playback stream (AptUpdate's replay driver): the stream base (non-null
 // while a recorded session replays), the read cursor, the stream byte size, and the replay
 // frame counter the record stamps are compared against.
-AptSavedInputPlayback gSIPlayback = { 0 };   // ARTIST 0x8324D7F0
+AptSavedInputPlayback gSIPlayback;   // ARTIST 0x8324D7F0
 unsigned int gAptDeferredReleaseCount = 0;  // ARTIST 0x8324E508
 int AptCIH::sEmptyAssetString = -1;         // ARTIST 0x82F72DB0 (0xFFFFFFFF); reference AptCIH.cpp:115
 int gAptInputRecorderEnabled    = 0;   // dword_8324E518
@@ -264,7 +263,17 @@ int32_t gAptMouseX  = 0;   // dword_8324E534
 int32_t gAptMouseY  = 0;   // dword_8324E538
 int32_t gAptTimerMs = 0;
 
-uint32_t gAptInputRecorderTag    = 0;   // dword_8324D820
+// The input gremlins' switch and its setter (PS3 0xF19780 stores the int and returns). The image keeps no reader and not the
+// setter, but the variable's place: with this name and type it falls behind gpUndefinedCIH, where ARTIST has 0x44 bytes
+// (0x8324D704) that nothing in the image names.
+int gbInputGremlinsEnabled;
+
+void AptDebugEnableInputGremlins(int bEnable)
+{
+    gbInputGremlinsEnabled = bEnable;
+}
+
+uint32_t gnCurTick;   // dword_8324D820
 uint32_t gAptKeyLastEvent        = 0;   // dword_8324E7A8
 
 // (gAptParseArgHeapPtr + its /alternatename ODR bridge retired 2026-07-01: the "parse-arg
@@ -279,7 +288,7 @@ AptTarget* gpCurrentAptTarget     = 0;   // off_8324E574
 
 // (gAptActionInterpreterVM retired 2026-07-01: dword_8324E760 IS the gAptActionInterpreter
 //  object above -- the null void* "view" was a placeholder from before the VM was live.)
-void** gAptDeferredReleaseQueue = 0;  // ARTIST 0x8324E2C8
+void** gpFreeTextureArray;  // ARTIST 0x8324E2C8
 unsigned int gAptDeferredReleaseCapacity = 1024;  // ARTIST 0x82F73004
 void* gAptRenderThreadId       = 0;   // dword_8324E504 (EA::Thread::ThreadId == void*)
 

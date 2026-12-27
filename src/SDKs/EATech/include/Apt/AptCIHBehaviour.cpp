@@ -27,7 +27,7 @@
 #include "SDKs/EATech/include/Apt/AptAnimationTarget.h"          // AptAnimationTarget (animation director)
 #include "SDKs/EATech/include/Apt/AptLinker.h"                   // AptLinker::CancelLoad (mpLinker @+0x20)
 #include "SDKs/EATech/include/Apt/AptActionQueue.h"              // AptActionQueueC::RemoveActionFor (mpActionQueue)
-#include "SDKs/EATech/include/Apt/AptRenderingContext.h"         // multMatrix + gAptIdentityMatrix
+#include "SDKs/EATech/include/Apt/AptRenderingContext.h"         // multMatrix + gIdentityMatrix
 #include "SDKs/EATech/include/Apt/AptCharacterShape.h"           // shape/static-text leaf bounds (mBounds@+0x10)
 #include "SDKs/EATech/include/Apt/AptRenderItemDynamicText.h"     // dyn-text leaf bounds (GetBoundsConst)
 #include "SDKs/EATech/include/Apt/AptStd/AptRect.h"               // AptRect (bounds accumulator)
@@ -465,8 +465,7 @@ void* AptCIH::operator new(size_t size)
 // AptValueGC_MemItem allocated flag (the inlined DeallocateAptValueGC form).
 void AptCIH::operator delete(void* p, size_t size)
 {
-    if (gpGCPoolManager->Deallocate(p, size))
-        reinterpret_cast<AptValueGC_MemItem*>(p)->SetIsAllocated(gAptValueGCSizeOffset, false);
+    gpGCPoolManager->DeallocateAptValueGC(p, size);
 }
 
 // Release @0x82AE7390 -- AptValue vtbl[1] override. A CIH that is in state 1 and
@@ -547,7 +546,7 @@ void AptCIH::SetMask(AptCIH* pMask)
         }
 
         // (3) Build the slave's world mask matrix from the master's parent chain.
-        AptMatrix maskMatrix = gAptIdentityMatrix;
+        AptMatrix maskMatrix = gIdentityMatrix;
         for (AptCIH* pAncestor = mpDisplayListParent; pAncestor;
              pAncestor = pAncestor->mpDisplayListParent)
         {
@@ -589,7 +588,7 @@ void AptCIH::GetBoundingRect(AptRect* pRect) const
     pRect->fRight = -FLT_MAX;
     pRect->fBottom = -FLT_MAX;
 
-    GetBoundingRect(gpAptRenderingContext, &gAptIdentityMatrix, pRect);
+    GetBoundingRect(gpRenderingContext, &gIdentityMatrix, pRect);
 
     if (pRect->fBottom == -FLT_MAX && pRect->fTop == FLT_MAX &&
         pRect->fLeft == FLT_MAX && pRect->fRight == -FLT_MAX)
@@ -855,7 +854,7 @@ uint32_t AptCIH::ProcessMaskMatricies(AptCIH* pCIH, void* /*pVoid*/)
 
         // Seed the mask matrix to identity, then stage the display-list ancestors into the
         // runtime scratch (immediate parent first, root last).
-        AptMatrix maskMatrix = gAptIdentityMatrix;
+        AptMatrix maskMatrix = gIdentityMatrix;
 
         AptCIH* pAncestor = pCIH->GetDisplayListParent();
         int nAncestorCount = 0;
