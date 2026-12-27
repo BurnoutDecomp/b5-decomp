@@ -9268,7 +9268,7 @@ void TrafficEntityModule::FillNewHull(u32 luHullIndex)
     }
 
     // A random fraction of a car to start with, so a hull does not emit its whole row in lockstep.
-    lfVehiclesToSpawn = mRand.RandomFloat() * 0.99f;   // 0x820224B0
+    lfVehiclesToSpawn = (mRand.RandomFloat() * 0.99f);   // 0x820224B0
     for (luSection = 0; luSection < lpHull->muNumSections; ++luSection)
     {
         lpSection  = lpHull->GetSection(luSection);

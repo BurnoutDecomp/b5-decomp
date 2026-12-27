@@ -383,7 +383,7 @@ void CrashPlayManager::UpdateMomentum( f32 lfSimTimerTimeStep,
         // `fmadds f0, f0(KF_BOOST_FOR_DISTANCE_TRAVELLED), f1(distance), f13(boost)` @0x82302174 --
         // ONE rounding. [FX-AIBUZZ 2026-09-24: was `+= K * d`, two roundings; K is 0.0 in the shipped
         // tuning (see the banner), so only a tuned K could show it -- spelled as the console computes it]
-        mfBoostPercentage = ((KF_BOOST_FOR_DISTANCE_TRAVELLED) * (lfDistanceTravelledLastFrame) + (mfBoostPercentage));
+        mfBoostPercentage = KF_BOOST_FOR_DISTANCE_TRAVELLED * lfDistanceTravelledLastFrame + mfBoostPercentage;
     }
     mLastPlayerPos = lPlayerPosition;
 
@@ -424,7 +424,7 @@ void CrashPlayManager::UpdateMomentum( f32 lfSimTimerTimeStep,
         {
             // `fmadds f0, f0(KF_BOOST_FOR_INITIAL_AIRTIME), f30(dt), f13(boost)` @0x82302260 -- ONE
             // rounding, then the inlined Clamp(0, 100) fsel pair. [FX-AIBUZZ 2026-09-24: was two roundings]
-            mfBoostPercentage = ((KF_BOOST_FOR_INITIAL_AIRTIME) * (lfSimTimerTimeStep) + (mfBoostPercentage));
+            mfBoostPercentage = KF_BOOST_FOR_INITIAL_AIRTIME * lfSimTimerTimeStep + mfBoostPercentage;
             ClampBoostLevel();
         }
         else

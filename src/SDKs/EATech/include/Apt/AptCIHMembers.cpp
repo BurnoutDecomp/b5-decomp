@@ -561,7 +561,7 @@ bool AptCIH::objectMemberSet(AptValue* const pThis,
                 const float fSize = pValue->toFloat();
                 if (fSize < 0.0f)
                     return true;
-                pTextInst->GetBoundsWritable()->fBottom = pTextInst->GetBoundsWritable()->fTop + fSize;
+                pTextInst->GetBoundsWritable()->fBottom = (pTextInst->GetBoundsWritable()->fTop + fSize);
                 pTextInst->ClearStateFlags(1);
                 pTextInst->SetStateFlags(0x2004);
                 return true;
@@ -574,7 +574,7 @@ bool AptCIH::objectMemberSet(AptValue* const pThis,
                 const float fSize = pValue->toFloat();
                 if (fSize < 0.0f)
                     return true;
-                pTextInst->GetBoundsWritable()->fRight = pTextInst->GetBoundsWritable()->fLeft + fSize;
+                pTextInst->GetBoundsWritable()->fRight = (pTextInst->GetBoundsWritable()->fLeft + fSize);
                 pTextInst->ClearStateFlags(1);
                 pTextInst->SetStateFlags(0x4004);
                 return true;

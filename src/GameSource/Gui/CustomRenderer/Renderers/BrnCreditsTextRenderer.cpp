@@ -240,7 +240,7 @@ void CreditsTextRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
                 mTitleTextObject.mv2TopLeft.Set(KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition - mfScroll + KF_CREDITS_DROPSHADOW_Y);
                 mTitleTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH + KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll + KF_CREDITS_DROPSHADOW_Y);
                 mTitleTextObject.SetText(maParagraphs[liIndex].mpText);
-                mTitleTextObject.mTextColour = CgsGraphics::RGBA(0, 0, 0, static_cast<u8>(static_cast<s32>(KF_DROPSHADOW_ALPHA * mfFade + 0.5f)));
+                mTitleTextObject.mTextColour = CgsGraphics::RGBA(0, 0, 0, static_cast<u8>(static_cast<s32>((KF_DROPSHADOW_ALPHA * mfFade) + 0.5f)));
                 mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mTitleTextObject, 0.0f, -100.0f, KF_TEXTBOX_HEIGHT + 100.0f, KF_TEXTBOX_HEIGHT);
             }
             else

@@ -138,7 +138,7 @@ int SFILTER_lpfRC(void* apState, s32 aiCount, void* apSource, void* apDest, s32)
     LPFRC* lpFilter = &lpState->lpf;
     for (s32 i = 0; i < aiCount; ++i)
     {
-        lpFilter->accumulator = lpFilter->leakage * lpFilter->accumulator + lpFilter->inverse * lpIn[i];
+        lpFilter->accumulator = (lpFilter->leakage * lpFilter->accumulator + lpFilter->inverse * lpIn[i]);
         lpOut[i] = lpFilter->accumulator;
     }
     return aiCount;

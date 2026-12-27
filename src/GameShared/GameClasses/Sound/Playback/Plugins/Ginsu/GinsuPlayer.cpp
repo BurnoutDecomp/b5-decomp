@@ -534,7 +534,7 @@ bool GinsuPlayer::GinsuSynthData::GetSamples(int aiStartSample, int aiNumInputSa
             u32 luPhase = liStep;
             for (int liOut = 0; liOut < aiNumOutputSamples - 1; ++liOut)
             {
-                const f32 lfFraction = static_cast<f32>(luPhase & 0xFFFFu) / 65536.0f;
+                const f32 lfFraction = (static_cast<f32>(luPhase & 0xFFFFu) / 65536.0f);
                 const u32 luIndex = luPhase >> 16;
                 apOutput[liOut] = lfFraction * (apResampleBuffer[luIndex + 1]
                                                 - apResampleBuffer[luIndex])
