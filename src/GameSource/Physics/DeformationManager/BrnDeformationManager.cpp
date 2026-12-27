@@ -163,7 +163,7 @@ namespace Deformation
         //   0x826303F8/FC  std 0 -> this+0x12880 (twice)   mModelsAdded
         //   0x82630404     std 0 -> this+0x12870           the inlined DetachedWheelManager::Prepare
         //                                                  (its used-set; PS3 calls it @0x6B4C60)
-        //   0x8263040C     std 0 -> this+0xBBE0            mStateOutput.mxLiveSlots (this+0x30 + 48048)
+        //   0x8263040C     std 0 -> this+0xBBE0            mStateOutput.mModelsAdded (this+0x30 + 48048)
         //   0x82630410     stw 0 -> this+0x12B80           miLastBodyToHaveIKUpdate
         // (crash parity G23-D3: the two middle stores used to sit behind a FLAG calling them "not
         // reachable by name" -- both members are named; the wheel manager's Prepare result is ignored
@@ -171,7 +171,7 @@ namespace Deformation
         mModelsAdded.UnSetAll();
         mModelsAdded.Prepare();
         mDetachedWheelManager.Prepare();
-        mStateOutput.mxLiveSlots.UnSetAll();
+        mStateOutput.mModelsAdded.UnSetAll();
         miLastBodyToHaveIKUpdate = 0;
 
         return true;

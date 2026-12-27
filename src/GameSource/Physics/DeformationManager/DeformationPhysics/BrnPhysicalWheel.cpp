@@ -100,7 +100,6 @@ namespace Deformation
         const u8  KU8_WHEEL_VOLUME_TYPE_FLAG        = 4u;   // li r6, 4  @0x8260C5C0
         const u32 KU_WHEEL_SCENE_ENTITY_TYPE_FLAG   = 4u;   // li r5, 4  @0x8260C64C
         const s32 KI_CULLING_GROUP_DETACHED_WHEEL   = 9;    // li r8, 9  @0x8260C68C / li r5,9 @0x8260C75C
-        const f32 KF_WHEEL_CACHE_SPHERE_PADDING     = 1.0f; // flt_82001C98, byte-verified elsewhere
 
         // The VOLUME key both PhysicalWheel::AddToScene (@0x8260C604..0x8260C62C) and
         // RemoveFromScene (@0x825E8274..0x825E82A0) build from the wheel handle's entity word is the
@@ -261,7 +260,7 @@ namespace Deformation
             static_cast<CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup>(KI_CULLING_GROUP_DETACHED_WHEEL),
             rw::physics::ACTIVE_BODY, Vector3(0.0f, 0.0f, 0.0f), CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);
         lpSceneInput->SetVolumeInstanceCullingGroup(lVolumeInstanceID, KI_CULLING_GROUP_DETACHED_WHEEL);
-        lpSceneInput->AddCachedObject(GetTriangleCacheSlot(), mfRadius + KF_WHEEL_CACHE_SPHERE_PADDING);
+        lpSceneInput->AddCachedObject(GetTriangleCacheSlot(), mfRadius + 1.0f);
 
         mbAddedToScene = true;
     }

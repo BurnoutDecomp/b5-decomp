@@ -136,8 +136,8 @@ namespace Deformation
     //
     // LAYOUT (X360 offsets, authoritative):
     //   +0      CarStateRecord maCarStates[28]   (1712-byte stride per car)         (47936 bytes)
-    //   +47936  u32            maCarIds[28]      (the car id owning each live slot)  (112 bytes)
-    //   +48048  BitArray<28>   mxLiveSlots       (which slots are live)             (8 bytes)
+    //   +47936  u32            maEntityIds[28]      (the car id owning each live slot)  (112 bytes)
+    //   +48048  BitArray<28>   mModelsAdded       (which slots are live)             (8 bytes)
     //
     // ⭐ PROMOTED 2026-08-24 (deform-land wave): the per-car record IS CarState -- the
     // record-producing TU (DeformationManager::OutputSensorState @0x82605618 hands
@@ -153,7 +153,7 @@ namespace Deformation
     struct DeformationState
     {
         // 0x822CC340 -- look up the live deformation record owning car id luCarId. Scans the
-        // live-slot BitArray; for each live slot whose maCarIds[slot] equals luCarId, returns
+        // live-slot BitArray; for each live slot whose maEntityIds[slot] equals luCarId, returns
         // &maCarStates[slot]. Returns nullptr when no live slot owns that car id. Each visited
         // slot index is asserted < KU_MAX_DEFORMATION_MODELS (a non-gating tripwire).
         // ⭐ CONST-CORRECTED 2026-08-06 (PhysicsModule::Update leaves wave): VehicleManager::
@@ -170,15 +170,15 @@ namespace Deformation
         // ⭐ The one WRITER (DeformationManager::OutputSensorState @0x82605618, landed
         // 2026-08-24) fills all three members in place each frame: the live-slot mask is a
         // raw word copy of the manager's mModelsAdded (0x82605644 `ld/std`), then per live
-        // slot maCarIds[i] and the &maCarStates[i] handed to DeformableObject::OutputState.
+        // slot maEntityIds[i] and the &maCarStates[i] handed to DeformableObject::OutputState.
         // The manager owns this object BY VALUE (mStateOutput) and the console emits the
         // writes as bare stores, so the owning manager is a friend rather than growing a
         // public mutator surface no console symbol attests.
         friend class DeformationManager;
 
         CarStateRecord                      maCarStates[KU_MAX_DEFORMATION_MODELS]; // +0      (1712 stride)
-        u32                                 maCarIds[KU_MAX_DEFORMATION_MODELS];    // +47936
-        CgsContainers::BitArray<KU_MAX_DEFORMATION_MODELS> mxLiveSlots;             // +48048
+        CgsSceneManager::EntityId           maEntityIds[KU_MAX_DEFORMATION_MODELS]; // +47936, DWARF :97
+        CgsContainers::BitArray<KU_MAX_DEFORMATION_MODELS> mModelsAdded;            // +48048, DWARF :98
     };
 }
 }
@@ -187,16 +187,16 @@ namespace Deformation
 namespace BrnPhysics { namespace Deformation {
     inline const CarStateRecord* DeformationState::GetCarStateFromEntityId(CgsSceneManager::EntityId lId) const
     {
-        s32 liSlot = mxLiveSlots.GetFirstNonZeroBit();
-        while (liSlot >= 0)
+        s32 liCarLoop = mModelsAdded.GetFirstNonZeroBit();
+        while (liCarLoop >= 0)
         {
-            CGS_ASSERT_AT(liSlot < static_cast<s32>(KU_MAX_DEFORMATION_MODELS),
+            CGS_ASSERT_AT(liCarLoop < static_cast<s32>(KU_MAX_DEFORMATION_MODELS),
                        "liCarLoop < (int32_t)KU_MAX_DEFORMATION_MODELS", CGS_ARTIST_BRNDEFORMATIONSTATE_H_FILE, 109);
-            if (maCarIds[liSlot] == static_cast<u32>(lId))
+            if (maEntityIds[liCarLoop] == lId)
             {
-                return &maCarStates[liSlot];
+                return &maCarStates[liCarLoop];
             }
-            liSlot = mxLiveSlots.GetNextNonZeroBit(liSlot);
+            liCarLoop = mModelsAdded.GetNextNonZeroBit(liCarLoop);
         }
         return 0;
     }

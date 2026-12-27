@@ -2041,24 +2041,25 @@ namespace Vehicle
                                                  const VecFloat lfFactor, const VecFloat lfGas,
                                                  const VecFloat lfBrake)
     {
-        const VecFloat lfAngleForNoDecay = mpAttribs->mDriftAttribs.GetNaturalYawTorqueCutOffAngle();
-        const VecFloat lfAbsDriftAngle = vpu::Abs(lfDriftAngle);
+        VecFloat lfAngleForNoDecay = mpAttribs->mDriftAttribs.GetNaturalYawTorqueCutOffAngle();
+        VecFloat lfAbsDriftAngle = vpu::Abs(lfDriftAngle);
 
         if (lfAbsDriftAngle > lfAngleForNoDecay)
         {
-            const VecFloat lfDecayFactor = mpAttribs->mDriftAttribs.GetNaturalDriftDecay() * lfFactor * lfTimeStep;
+            VecFloat lfDecayFactor = mpAttribs->mDriftAttribs.GetNaturalDriftDecay();
 
             if (GetDriftScale() > 0.0f)
             {
-                SetDriftScale(GetDriftScale() - vpu::Min(lfDecayFactor, GetDriftScale()));
+                SetDriftScale(GetDriftScale() - vpu::Min(lfDecayFactor * lfFactor * lfTimeStep, GetDriftScale()));
             }
             else
             {
-                SetDriftScale(GetDriftScale() + vpu::Min(lfDecayFactor, -GetDriftScale()));
+                SetDriftScale(GetDriftScale() + vpu::Min(lfDecayFactor * lfFactor * lfTimeStep, -GetDriftScale()));
             }
         }
 
-        VecFloat lvfTorque = mpAttribs->mDriftAttribs.GetNaturalYawTorque() * lfBrake;
+        VecFloat lvfTorque = mpAttribs->mDriftAttribs.GetNaturalYawTorque();
+        lvfTorque *= lfBrake;
         lvfTorque = vpu::Select(vpu::MaskScalar(mu8DriftState == eDriftState_FacingLeft), -lvfTorque, lvfTorque);
 
         AddWorldSpaceTorque(mTransform.yAxis * lvfTorque);

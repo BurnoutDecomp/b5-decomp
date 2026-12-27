@@ -1770,13 +1770,13 @@ namespace Deformation
              && !mVehicleBody.GetVehiclePhysics()->IsCrashing()
              && !mVehicleBody.GetVehiclePhysics()->IsPlayerVehicleInShowtime() )
         {
-            lLocalImpulseParams.mvfMaximumAllowedAbsorption = KVF_DRIVING_COMPRESSION_FACTOR;
             lLocalImpulseParams.mvfAllowedCompressionFactor = KVF_DRIVING_COMPRESSION_FACTOR;
+            lLocalImpulseParams.mvfMaximumAllowedAbsorption = KVF_DRIVING_COMPRESSION_FACTOR;
 
             if ( !kbAllowDriveTimeDeformation )
             {
-                lLocalImpulseParams.mvfMaximumAllowedAbsorption = vpu::GetVecFloat_Zero();
                 lLocalImpulseParams.mvfAllowedCompressionFactor = vpu::GetVecFloat_Zero();
+                lLocalImpulseParams.mvfMaximumAllowedAbsorption = vpu::GetVecFloat_Zero();
             }
         }
         else
@@ -1873,18 +1873,17 @@ namespace Deformation
             if ( lLocalImpulseParams.mbWorldContact )
             {
                 lvfNormalFrictionCo = KVF_WORLD_CRASH_NORMAL_FRICTION_COEFF;
-                lvfFrictionCo = KVF_CRASH_FRICTION_COEFF;
             }
             else if ( lContact.mpOtherVehicle->mVehicleBody.GetVehiclePhysics()->IsCrashing() )
             {
                 lvfNormalFrictionCo = KVF_CAR_CRASH_NORMAL_FRICTION_COEFF;
-                lvfFrictionCo = KVF_CRASH_FRICTION_COEFF;
             }
             else
             {
                 lvfNormalFrictionCo = vpu::GetVecFloat_Zero();
-                lvfFrictionCo = KVF_CRASH_FRICTION_COEFF;
             }
+
+            lvfFrictionCo = KVF_CRASH_FRICTION_COEFF;
         }
         else
         {
@@ -1916,8 +1915,8 @@ namespace Deformation
             if ( !lLocalImpulseParams.mbWorldContact )
             {
                 VecFloat lvfImpulseScale = mVehicleBody.GetVehiclePhysics()->GetAttribs()->mCollisionAttribs.GetCarAngularImpulseScale();   // :1524
-                lAngularImpulse *= lvfImpulseScale;
-                lLinearImpulse *= lvfImpulseScale;
+                lAngularImpulse = lAngularImpulse * lvfImpulseScale;
+                lLinearImpulse = lLinearImpulse * lvfImpulseScale;
             }
 
             mVehicleBody.GetVehiclePhysics()->AddWorldSpaceImpulse(lLinearImpulse);
@@ -1926,6 +1925,9 @@ namespace Deformation
             if ( lLocalImpulseParams.mbWorldContact )
             {
                 Vector3  lFrictionDirection;                                                            // :1538
+                Vector3  lAngularMovementInPlane;                                                       // :1539
+                Vector3  lLinearImpulse;                                                                // :1540
+                Vector3  lAngularImpulse;                                                               // :1541
                 VecFloat lvfSpeedInPlane;                                                               // :1542
                 lvfSpeedInPlane = vpu::NormalizeReturnMagnitude(-lMovementInPlane, lFrictionDirection);
                 lVelocityFrictionImpulse = lFrictionDirection * lvfSpeedInPlane * mVehicleBody.GetVehiclePhysics()->GetMass() * lvfFrictionCo;
@@ -1937,7 +1939,7 @@ namespace Deformation
             {
                 lfScratchAmount *= KVF_MAX_SCRATCH_MULTIPLIER_IF_CRASHING;
             }
-            lpSensor->AddScratch(lfScratchAmount);
+            lpSensor->AddScratch(lfScratchAmount.GetFloat());
         }
 
         if ( lbAddToSpy )
@@ -3482,7 +3484,7 @@ namespace Deformation
                 lVelocity = vpu::Cross(lVehicleAngularVelocity, lVelocity);
                 lVelocity += lVehicleLinearVelocity;
                 lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
-                lDirAndMag = Vector3Plus(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength * lvfHackedOneOver60);
+                lDirAndMag.Set(VecFloat(lDir.GetX()), VecFloat(lDir.GetY()), VecFloat(lDir.GetZ()), lvfLength * lvfHackedOneOver60);
                 maSweptSpheres[liSensorIndex].Set(maWorldSensorSpheres[liSensorIndex].mData, lDirAndMag);
             }
 
@@ -3495,7 +3497,7 @@ namespace Deformation
                 lVelocity = vpu::Cross(lVehicleAngularVelocity, lVelocity);
                 lVelocity += lVehicleLinearVelocity;
                 lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
-                lDirAndMag = Vector3Plus(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength * lvfHackedOneOver60);
+                lDirAndMag.Set(VecFloat(lDir.GetX()), VecFloat(lDir.GetY()), VecFloat(lDir.GetZ()), lvfLength * lvfHackedOneOver60);
                 maSweptSpheres[liSphereIndex].Set(maWorldSensorSpheres[liSphereIndex].mData, lDirAndMag);
             }
         }

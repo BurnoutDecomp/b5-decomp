@@ -19,7 +19,7 @@ CGS_STATIC_ASSERT((sizeof(BrnPhysics::Deformation::CarStateRecord) == 0x6B0), "C
 //     field*64 + (63 - clz64(field & -field)) lowest-set-bit idiom; the committed
 //     BitArray<28>::GetFirstNonZeroBit reproduces it value-identically, returning -1 when none
 //     or when the computed bit is out of range -- matching the asm's `>= 28 || < 0` -> return 0).
-//   - for each live slot it compares maCarIds[slot] (a 32-bit word at this + 47936 + 4*slot)
+//   - for each live slot it compares maEntityIds[slot] (a 32-bit word at this + 47936 + 4*slot)
 //     against luCarId; on a match it returns &maCarStates[slot] (this + 1712*slot).
 //   - GetNextNonZeroBit(slot) advances to the next live slot (the asm's within-field bit walk
 //     + field-crossing), returning -1 when the pool is exhausted -> the function returns nullptr.
@@ -36,8 +36,8 @@ namespace Deformation
     void DeformationState::_AssertLayout()
     {
         CGS_STATIC_ASSERT((offsetof(DeformationState, maCarStates) == 0), "maCarStates @0");
-        CGS_STATIC_ASSERT((offsetof(DeformationState, maCarIds) == 47936), "maCarIds @47936");
-        CGS_STATIC_ASSERT((offsetof(DeformationState, mxLiveSlots) == 48048), "mxLiveSlots @48048");
+        CGS_STATIC_ASSERT((offsetof(DeformationState, maEntityIds) == 47936), "maEntityIds @47936");
+        CGS_STATIC_ASSERT((offsetof(DeformationState, mModelsAdded) == 48048), "mModelsAdded @48048");
     }
 
 }

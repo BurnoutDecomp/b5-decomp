@@ -69,7 +69,7 @@ namespace Deformation
     //
     // Publish the manager's shared DeformationState:
     //   1. snapshot the live-model mask into the state (raw word copy, 0x82605644 `ld/std`:
-    //      manager+75904 (mModelsAdded) -> manager+48096 == mStateOutput.mxLiveSlots);
+    //      manager+75904 (mModelsAdded) -> manager+48096 == mStateOutput.mModelsAdded);
     //   2. for every live model: maCarIds[i] = the handling-body volume id's ENTITY WORD
     //      (`ld 0x6710(model); srdi 32` -- NOT mGlobalEntityId at +26392), then
     //      DeformableObject::OutputState(&maCarStates[i]) fills the per-car CarState record;
@@ -80,18 +80,17 @@ namespace Deformation
 
     void DeformationManager::OutputSensorState(DeformationOutputInterface* lpOutput)
     {
-        mStateOutput.mxLiveSlots = mModelsAdded;
+        mStateOutput.mModelsAdded = mModelsAdded;
 
         for (s32 liModelIndex = mModelsAdded.GetFirstNonZeroBit();
              liModelIndex >= 0;   // ARTIST tests cmpwi r31,0 ; blt at 0x826056AC / 0x82605908 (not != -1)
              liModelIndex = mModelsAdded.GetNextNonZeroBit(liModelIndex))
         {
-            mStateOutput.maCarIds[liModelIndex] = static_cast<u32>(
-                mpaModels[liModelIndex].GetHandlingBodyVolumeInstanceId().muId >> 32);
+            mStateOutput.maEntityIds[liModelIndex] = mpaModels[liModelIndex].GetHandlingBodyID().GetEntityId();
             mpaModels[liModelIndex].OutputState(&mStateOutput.maCarStates[liModelIndex]);
         }
 
-        lpOutput->mpDeformationState = &mStateOutput;
+        lpOutput->SetDeformationState(&mStateOutput);
     }
 }
 }
