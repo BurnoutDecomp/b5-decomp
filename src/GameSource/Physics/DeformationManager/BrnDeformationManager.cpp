@@ -138,12 +138,11 @@ namespace Deformation
             *CgsDev::Log::gpDebugPrint << "DeformationManager: array of deformation models required " << liModelsSize << " bytes\n";
         }
         rw::ResourceDescriptor lModelsResDesc(static_cast<u32>(liModelsSize), 16);
-        rw::Resource lModelsRes;
-        lModelsRes = lpAllocator->Allocate(lModelsResDesc, "DeformationModels");
+        rw::Resource lModelsRes = lpAllocator->Allocate(lModelsResDesc, "DeformationModels");
 
         // The array placement-new: ARTIST 0x82630350..0x82630370 constructs models 27..0 only when the pool
         // pointer is non-null, then the assert below tests the stored pointer (it has no early return).
-        mpaModels = new (lModelsRes.m_baseResources[0]) DeformableObject[KU_MAX_DEFORMATION_MODELS];
+        mpaModels = new (lModelsRes.GetMemoryResource()) DeformableObject[KU_MAX_DEFORMATION_MODELS];
 
         CGS_ASSERT_AT(mpaModels != 0, "mpaModels != NULL", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 166);
 

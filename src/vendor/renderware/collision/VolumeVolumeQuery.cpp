@@ -54,8 +54,8 @@ VolumeVolumeQuery* VolumeVolumeQuery::Initialize(const Resource& lrResource, u32
 
 ResourceDescriptor VolumeVolumeQuery::GetResourceDescriptor(u32 luVolumes, u32 luResults)
 {
-    const u32 luSideSize = VolumeBBoxQuery::GetResourceDescriptor(luVolumes, luResults).m_baseResourceDescriptors[0].m_size;
-    u32 luSize = KU_VOLUME_VOLUME_QUERY_HEADER_SIZE + 2 * luSideSize;
+    u32 luSize = KU_VOLUME_VOLUME_QUERY_HEADER_SIZE
+        + 2 * VolumeBBoxQuery::GetResourceDescriptor(luVolumes, luResults).GetSize();
     luSize += (2 * sizeof(void*) + sizeof(PrimitivePairIntersectResult) + sizeof(GPInstance)) * luResults;
     luSize += sizeof(GPInstance);
     return ResourceDescriptor(luSize, __alignof(VolumeBBoxQuery));

@@ -909,8 +909,9 @@ namespace CgsPhysics
             mpDrivenPairs = rw::physics::PairSet::Initialize(lPairResource, KU_NUM_BODIES, KU_NUM_DRIVES);
 
             // 800 bytes, 4-aligned == s32[200], one per body slot (ARTIST calls 0x823FF7D0 with r4 0x320, r5 4, r6 0).
-            rw::Resource lRes;   // DWARF :308, never read
-            mpiNextIndex = static_cast<s32*>(lpAllocator->AllocateMemoryResource(KU_NUM_BODIES * sizeof(s32), 4, 0));
+            rw::Resource lRes;   // DWARF :308; its call list has AllocateMemoryResource between two Resource constructors, so lRes takes the pointer
+            lRes = lpAllocator->AllocateMemoryResource(KU_NUM_BODIES * sizeof(s32), 4, 0);
+            mpiNextIndex = static_cast<s32*>(lRes.GetMemoryResource());
         }
         else
         {

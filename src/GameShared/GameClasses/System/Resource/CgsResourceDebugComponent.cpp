@@ -370,9 +370,7 @@ namespace CgsResource
     // scratch buffer, and free that same single-lane resource after closing.
     void DebugComponent::DumpStats()
     {
-        rw::IResourceAllocator* lpAllocator = mParams.mpDebugAllocator;
-        const rw::ResourceDescriptor lDescriptor(65536, 16);
-        void* lpBuffer = lpAllocator->DoAllocate(lDescriptor, 0).GetMemoryResource();
+        char* lpBuffer = static_cast<char*>(mParams.mpDebugAllocator->AllocateMemoryResource(65536, 16, 0));   // DWARF :232
         if (lpBuffer == 0)
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
@@ -384,20 +382,18 @@ namespace CgsResource
         CgsCore::SPrintf(lacFileName, sizeof(lacFileName), "d:\\cgsresourcedump_%d.txt", miStatsDumpCount);
         {
             CgsDev::Log::LogFileBuffered lLog;
-            miStatsDumpCount = static_cast<s32>(static_cast<u32>(miStatsDumpCount) + 1u);
-            lLog.Open(lacFileName, static_cast<char*>(lpBuffer), 65536);
+            ++miStatsDumpCount;
+            lLog.Open(lacFileName, lpBuffer, 65536);
             lLog << "Pool Stats\n";
             lLog << "Name\tMainMemSize(B)\tVideoMemSize(B)\tMainMemUsed(B)\tVideoMemUsed(B)\tMainMemFree(B)\tVideoMemFree(B)\n";
-            s32 liPool = 0;
-            do
+            for (s32 liPool = 0; liPool < PoolModule::KI_MAX_POOLS; ++liPool)
             {
                 if (mpResourceModule->GetPoolModule().GetPoolByIndex(liPool).GetId() >= 0)
                     DumpPoolStatistics(lLog, &mpResourceModule->GetPoolModule().GetPoolByIndex(liPool));
-                ++liPool;
-            } while (liPool < PoolModule::KI_MAX_POOLS);
+            }
             lLog.Close();
         }
-        mParams.mpDebugAllocator->DoFree(rw::Resource(lpBuffer));
+        mParams.mpDebugAllocator->FreeMemoryResource(lpBuffer);
     }
 
     // Clear the three totals, resolve both share-test pool ids to pool slots, and when both pools

@@ -201,15 +201,13 @@ namespace CgsDev
         else { lRealColour = lParameters.mColour; lRealColour.SetAlpha(255); }                  // monitor colour, opaque (oris 0xFF00)
 
         // The monitor name.
-        lpData->mpRender->DrawText( lParameters.mpcName, Vector2(lpData->mfDrawX, lpData->mfDrawY), lfFontSize,
-                                    lRealColour, false );
+        lpData->mpRender->DrawText( lParameters.mpcName, lpData->mfDrawX, lpData->mfDrawY, lfFontSize, lRealColour );
 
         // The cost value.
         char lacBuffer[32];
         CgsCore::SPrintf( lacBuffer, 32, "%.03f", lParameters.mfCurrentValue );
 
-        lpData->mpRender->DrawText( lacBuffer, Vector2(lpData->mfDrawX + 270.0f, lpData->mfDrawY),
-                                    lfFontSize, lRealColour, false );
+        lpData->mpRender->DrawText( lacBuffer, lpData->mfDrawX + 270.0f, lpData->mfDrawY, lfFontSize, lRealColour );
 
         // Advance to the next row.
         lpData->mfDrawY += lfFontSize;

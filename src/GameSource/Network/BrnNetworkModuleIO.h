@@ -118,7 +118,6 @@ namespace BrnNetworkModuleIO
         bool                mbValid;                // +0x18 (named from use)
         bool                mbTimedOut;             // +0x19
         bool                mbEliminated;           // +0x1A (named from use)
-        u8                  maPad1B[1];             // +0x1B pad to the 28-byte stride
 
         void Clear();   // no standalone console body (inlined into PlayerResultsInterface::Clear)
     };
@@ -130,9 +129,6 @@ namespace BrnNetworkModuleIO
     // ========================================================================
     struct PlayerResultsInterface
     {
-        // Member-wise copy of the 8 records (body in BrnNetworkModuleIO.cpp).
-        PlayerResultsInterface& operator=(const PlayerResultsInterface& lOther);
-
         // Const element accessor, header-inline (the consumer indexes the array directly).
         const PlayerResultsData* GetPlayerResultsData(s32 liIndex) const
         {

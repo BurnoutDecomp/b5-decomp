@@ -187,9 +187,14 @@ namespace CgsDev
             if (mpMonitorsArray[liIndex].miFrameCounter > 0)
                 mpMonitorsArray[liIndex].mfAverageValue = mpMonitorsArray[liIndex].mfAverageAccumulator /
                     static_cast<f32>(mpMonitorsArray[liIndex].miFrameCounter);
-            mpMonitorsArray[liIndex].mfMinMaxValue = mpMonitorsArray[liIndex].mbMinimum
-                ? rw::math::fpu::Min(mpMonitorsArray[liIndex].mfMinMaxValue, mpMonitorsArray[liIndex].mfCurrentValue)
-                : rw::math::fpu::Max(mpMonitorsArray[liIndex].mfMinMaxValue, mpMonitorsArray[liIndex].mfCurrentValue);
+            if (mpMonitorsArray[liIndex].mbMinimum)   // PS3 lines :190 / :192 / :196: two statements
+            {
+                mpMonitorsArray[liIndex].mfMinMaxValue = rw::math::fpu::Min(mpMonitorsArray[liIndex].mfMinMaxValue, mpMonitorsArray[liIndex].mfCurrentValue);
+            }
+            else
+            {
+                mpMonitorsArray[liIndex].mfMinMaxValue = rw::math::fpu::Max(mpMonitorsArray[liIndex].mfMinMaxValue, mpMonitorsArray[liIndex].mfCurrentValue);
+            }
         }
     }
 

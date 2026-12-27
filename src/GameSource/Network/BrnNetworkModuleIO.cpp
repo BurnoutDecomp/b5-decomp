@@ -188,16 +188,6 @@ namespace BrnNetworkModuleIO
     // PlayerResultsInterface helpers
     // ========================================================================
 
-    // Member-wise copy of the 8 PlayerResultsData records (28-byte stride).
-    PlayerResultsInterface& PlayerResultsInterface::operator=(const PlayerResultsInterface& lOther)
-    {
-        for (s32 liIndex = 0; liIndex < 8; ++liIndex)
-        {
-            maPlayerResultsData[liIndex] = lOther.maPlayerResultsData[liIndex];
-        }
-        return *this;
-    }
-
     // DWARF BrnNetworkModulePlayerResultsInterface.h:57 declares PlayerResultsData::Clear and :91 / :118 the
     // interface's Clear with its function-scope liIndex. ARTIST (PlayerResultsInterface::Clear 0x82355B10,
     // 124 B) emits the two race-car slots first, then the timed-out flag and the finish distance, the

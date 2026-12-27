@@ -317,24 +317,24 @@ struct ResourceDescriptor : public BaseResourceDescriptors<KU_RESOURCE_LANE_COUN
     // (BrnResource::GameDataModule::GameDataModule 0x827E3378..0x827E33A8: `ld r27, 0x58(r1)` ... `std r27, 0(r29)`).
     ResourceDescriptor(const MemoryResourceDescriptor& lrMemoryDescriptor = MemoryResourceDescriptor())
     {
-        m_baseResourceDescriptors[0] = lrMemoryDescriptor;
+        GetBaseResourceDescriptor(0) = lrMemoryDescriptor;
     }
 
     // DecFIGS resourcetarget.h:105 and ARTIST 0x8266ABD8 / 0x8266AC50.
     ResourceDescriptor(uint32_t luSize, uint32_t luAlignment)
     {
-        m_baseResourceDescriptors[0] = BaseResourceDescriptor(luSize, luAlignment);
+        GetBaseResourceDescriptor(0) = BaseResourceDescriptor(luSize, luAlignment);
     }
 
     // DWARF resourcetarget.h:131: the memory lane's descriptor, typed, by reference (header-inline: ARTIST expands it). The
     // Xenon target's second lane in use is lane 2, the physical memory (see Resource::GetPhysicalMemoryResource); its
     // accessor stands here in the same form (ARTIST 0x82667958, 0x82667C80).
-    MemoryResourceDescriptor& GetMemoryResourceDescriptor() { return static_cast<MemoryResourceDescriptor&>(GetBaseResourceDescriptor(0)); }
+    MemoryResourceDescriptor& GetMemoryResourceDescriptor() { return static_cast<MemoryResourceDescriptor&>(m_baseResourceDescriptors[0]); }
     BaseResourceDescriptorType<2>& GetPhysicalMemoryResourceDescriptor() { return static_cast<BaseResourceDescriptorType<2>&>(GetBaseResourceDescriptor(2)); }
     // DWARF resourcetarget.h:248 / :258: the memory lane's size and alignment (header-inline; ARTIST has no
     // out-of-line copy, KdTreeResourceType::GetSerialisedResourceDescriptor 0x828A8FC4 reads lane 0 directly).
-    uint32_t GetSize() const { return m_baseResourceDescriptors[0].m_size; }
-    uint32_t GetAlignment() const { return m_baseResourceDescriptors[0].m_alignment; }
+    uint32_t GetSize() const { return GetBaseResourceDescriptor(0).GetSize(); }
+    uint32_t GetAlignment() const { return GetBaseResourceDescriptor(0).GetAlignment(); }
 };
 RW_SIZE_ASSERT(rw::ResourceDescriptor, 40);
 

@@ -41,7 +41,7 @@ public:
         rw::ResourceDescriptor descriptor(sizeof(IndexBuffer), 4);
         const u32 bytesPerIndex = parameters.depth == 16 ? 2u : 4u;
         const u32 size = bytesPerIndex * parameters.numIndices;
-        descriptor.m_baseResourceDescriptors[2] = rw::BaseResourceDescriptor((size + 15) & ~15, 4);
+        descriptor.GetBaseResourceDescriptor(2) = rw::BaseResourceDescriptor((size + 15) & ~15, 4);
         return descriptor;
     }
 
