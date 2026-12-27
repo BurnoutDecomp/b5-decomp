@@ -29,12 +29,11 @@
 int AptRenderItem::sItemsAllocated = 0;
 
 // ---------------------------------------------------------------------------
-// Render-tree revision lock (X360 unk_8324E7CC) + the global render-item
-// shutdown latch (X360 byte_8324E56C). The base render-item TU is their home;
-// the subtype TUs (e.g. AptRenderItemCustomControl) declare them extern.
+// Render-tree revision lock (X360 unk_8324E7CC) + the render-item shutdown
+// latch (X360 byte_8324E56C). The base render-item TU is their home.
 //
 EA::Thread::AtomicInt32 gRenderItemGuardSpinLock(0);   // X360 unk_8324E7CC
-bool          gbRenderItemShuttingDown   = false; // X360 byte_8324E56C
+static bool   gbRenderItemShuttingDown   = false; // ARTIST 0x8324E56C; read before the vtable store in ~AptRenderItem (0x82AEBD00), so no pointer can reach it
 
 // Base render hooks -- empty (@0x7E49A8/0x7E499C/0x7E49A4/0x7E49A0). The base
 // renderable draws nothing; the character subtypes override Render.

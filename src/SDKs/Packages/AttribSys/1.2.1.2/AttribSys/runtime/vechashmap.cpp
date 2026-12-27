@@ -283,6 +283,12 @@ void CollectionHashMap::Clear()
 // Attrib::Class -- collection-table wrappers
 // ============================================================================
 
+// DWARF attribclass.cpp:19 (PS3 0xAEAF20): the reference is counted on the class's layout table.
+void Class::AddRef(u64 /*luReferenceKey*/) const
+{
+    GetPrivates()->mLayoutTable.AddRef();
+}
+
 // DWARF attribclass.cpp:31. A plain member there (ARTIST has no out-of-line copy: the unity
 // inlines it into DatabasePrivate::QueueForDelete<Class>, 0x8280BF78).
 bool Class::IsReferenced() const
@@ -294,6 +300,14 @@ bool Class::IsReferenced() const
 void Class::Delete() const
 {
     delete GetPrivates();
+}
+
+// DWARF attribclass.cpp:128 (PS3 0xAF07E0): register a collection under its own key.
+bool Class::AddCollection(Collection* c)
+{
+    CGS_ASSERT_AT(c != NULL, "Cannot add NULL collection.",
+        "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribclass.cpp", 130);
+    return GetPrivates()->mCollections.Add(c->GetKey(), c);
 }
 
 // @ 0x82807DD0 -- GetCollectionWithDefault(key): look up the collection stored under

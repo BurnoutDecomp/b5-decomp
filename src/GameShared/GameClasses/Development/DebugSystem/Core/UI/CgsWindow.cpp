@@ -206,21 +206,21 @@ namespace CgsDev
         // singleton read GetMetrics uses.
         const Palette& Window::GetPalette() const
         {
-            return DebugManager::GetInstance()->GetUI().GetPalette();
+            return GetUI().GetPalette();
         }
 
         // X360 0x82816140 -- three instructions: `mpInstance` -> `+0x140` (the UI) -> `addi r3,r11,0x5C`
         // (the address of its Metrics sub-object).
         const Metrics& Window::GetMetrics() const
         {
-            return DebugManager::GetInstance()->GetUI().GetMetrics();
+            return GetUI().GetMetrics();
         }
 
         // Attested by CalcCaptionWidth @0x82829260-0x82829274: the same singleton read, then a call to
         // DebugUI::Get2DRenderer (0x828221A8), which asserts "mp2dRender != NULL" and returns it.
         Debug2DImmediateRender* Window::Get2DRenderer() const
         {
-            return DebugManager::GetInstance()->GetUI().Get2DRenderer();
+            return GetUI().Get2DRenderer();
         }
 
         // X360 0x828160A8. Window transparency is applied to the packed colour's alpha byte;

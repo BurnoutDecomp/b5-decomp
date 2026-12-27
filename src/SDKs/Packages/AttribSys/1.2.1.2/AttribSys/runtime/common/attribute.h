@@ -144,6 +144,18 @@ namespace Attrib
         // inherited node, or the node's own pointer word) and indexes it.
         void* GetInternalPointer(u32 luIndex) const;
 
+        // DWARF attribsys.h:284 (protected): a single value answers for index 0 only, an array indexes.
+        void* GetElementPointer(unsigned int luIndex) const
+        {
+            if (mpData != NULL)
+            {
+                if (luIndex != 0)
+                    return NULL;
+                return mpData;
+            }
+            return GetInternalPointer(luIndex);
+        }
+
         u64 GetType() const; // the node's 64-bit type key (header-inline originally; body in attriblivelink.cpp)
 
         friend struct TweakableAttribute; // attriblivelink.cpp: the live-edit cursor reads mpData

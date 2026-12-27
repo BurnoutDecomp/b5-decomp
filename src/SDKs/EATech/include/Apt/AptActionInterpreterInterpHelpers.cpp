@@ -407,12 +407,12 @@ AptValue* AptActionInterpreter::_doCloneSprite(AptCIH* pScope, AptValue* pTarget
 
     // Nothing to clone, or a source that is placed nowhere: undefined (0x82B0DCB4..0x82B0DCCC).
     AptCIH* const pSource = static_cast<AptCIH*>(pResolved);
-    if (!pSource)
-        return gpUndefinedValue;
-    if (!pSource->GetDisplayListParent())
-        return gpUndefinedValue;
+    if (pSource)
+    {
+        if (!pSource->GetDisplayListParent())
+            return gpUndefinedValue;
 
-    AptCharacter* const pCharacter = pSource->GetCharacterInst()->GetRenderItemWritable()->mpCharacter;
+    AptCharacter* const pCharacter = pSource->GetCharacterInst()->GetRenderItemWritable()->GetCharacterWritable();
     AptCIH* const pClone = pSource->GetDisplayListParent()->InsertChild(
         pSource, pCharacter, nDepth, const_cast<EAStringC*>(pName), pInitObject);
     pClone->GetCharacterInst()->CopyRenderDataFrom(pSource->GetCharacterInst());
@@ -426,7 +426,7 @@ AptValue* AptActionInterpreter::_doCloneSprite(AptCIH* pScope, AptValue* pTarget
             for (AptHashItem* pItem = pHash->GetFirstItem(); pItem != 0;
                  pItem = pHash->GetNextItem(pItem))
             {
-                if (pItem->mKey == StringPool::saConstant[0] || pItem->mKey == StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE])
+                if (pItem->mKey == *StringPool::GetString(StringPool::KU_NAME_PROTO) || pItem->mKey == *StringPool::GetString(StringPool::KU_NAME_PROTOTYPE))
                     continue;   // skip the two reserved keys
                 gAptActionInterpreter.setVariable(static_cast<AptValue*>(pClone), 0,
                                                   &pItem->mKey, pItem->mpValue, 1, 1, 0);
@@ -436,6 +436,8 @@ AptValue* AptActionInterpreter::_doCloneSprite(AptCIH* pScope, AptValue* pTarget
 
     GetTargetSim()->GetAnimationTarget()->TickNewInsts();   // 0x82B0DDF8 loads the target
     return pClone;
+    }
+    return gpUndefinedValue;
 }
 // ---------------------------------------------------------------------------
 // callFunction @0x82AE3C08 (X360) / 0xF57A90 (PS3) -- invoke an AS callable value pFunction with

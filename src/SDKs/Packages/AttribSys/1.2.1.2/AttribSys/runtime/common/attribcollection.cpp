@@ -533,7 +533,7 @@ Attrib::Collection::Collection(const CollectionLoadData& loadData, Vault* v)
 {
 
     // Owning class (must already be registered -- ClassExportPolicy runs first).
-    mpClass  = GetDatabasePrivate()->mClasses.Find(loadData.mClass);
+    mpClass  = Database::Get().GetClass(loadData.mClass);
     mpData   = reinterpret_cast<void*>(static_cast<uintptr_t>(loadData.mLayout));
     mpSource = v;
 
@@ -542,18 +542,18 @@ Attrib::Collection::Collection(const CollectionLoadData& loadData, Vault* v)
 
     // The collection owns a reference on the vault its serialised data lives in
     // (X360 `++vault->mRefCount` inline).
-    mpSource->AddRef(0);
+    mpSource->AddRef(GetKey());
 
-    bool success = mpClass->GetPrivates()->mCollections.Add(mKey, this);
+    bool success = mpClass->AddCollection(this);
     CGS_ASSERT_AT(success, "Failed to add Attrib::Collection.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 59);
 
     // ... and one on the class's shared layout table it resolves inherited
     // attributes through.
-    mpClass->GetPrivates()->mLayoutTable.AddRef();
+    mpClass->AddRef(GetKey());
 
     if (loadData.mParent != 0)
     {
-        mpParent = mpClass->GetPrivates()->mCollections.Find(loadData.mParent);
+        mpParent = mpClass->GetCollection(loadData.mParent);
         // ARTIST formats both assert messages into the shared format buffer (gacFormatBuffer, 0x8300FEC8) BEFORE each
         // check: 0x82809934 SPrintf("Parent collection %08x%08x not found for collection %08x%08x (class %08x%08x)",
         // the parent, key and class of the load record, each as a hi / lo pair) and the assert at attribcollection.cpp:70

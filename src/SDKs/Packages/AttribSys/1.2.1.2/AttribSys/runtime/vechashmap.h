@@ -379,6 +379,11 @@ namespace Attrib
         u64 GetFirstDefinition() const;
         u64 GetNextDefinition(u64 luKey) const;
 
+        // DWARF attribsys.h:590 / :630 (bodies attribclass.cpp:19 / :128); ARTIST expands both in the load constructor of
+        // Collection (0x82809894..0x828098CC, 0x82809858..0x82809868).
+        void AddRef(u64 luReferenceKey) const;
+        bool AddCollection(Collection* c);
+
         // @ 0x8280ADD8 -- remove lpCollection (located by its own 64-bit key at
         // collection+0x10) from this class's collection table. Returns true iff a live
         // bucket was actually vacated.

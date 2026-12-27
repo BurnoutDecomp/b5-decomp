@@ -206,14 +206,7 @@ namespace Attrib
 
     void* TweakableAttribute::GetPointer(unsigned int luIndex) const
     {
-        // PS3 attribsys.h:286 .. :289.
-        if (mpData != NULL)
-        {
-            if (luIndex != 0)
-                return NULL;
-            return mpData;
-        }
-        return GetInternalPointer(luIndex);
+        return GetElementPointer(luIndex); // PS3 attribsys.h:286 .. :289
     }
 
     // Resolve the class this edit addresses in the attribute database (NULL if unregistered).
@@ -320,7 +313,7 @@ namespace Attrib
             t = d->GetType();
             if (d->InLayout() && collection != NULL)
             {
-                dataptr = static_cast<unsigned char*>(collection->mpData);
+                dataptr = static_cast<unsigned char*>(collection->GetLayout());
                 CGS_ASSERT_AT(dataptr != NULL, "Laid out definition but no layout found!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 340);
                 // ARTIST reads the layout size straight off the class (+0x28, 0x8280D470): the Class is its ClassPrivate.
                 CGS_ASSERT_AT(d->GetOffset() < static_cast<const ClassPrivate*>(c)->mLayoutSize, "Invalid definition offset in layout!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 341);

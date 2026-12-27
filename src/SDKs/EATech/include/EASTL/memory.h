@@ -36,6 +36,10 @@ namespace eastl
     ForwardIterator uninitialized_copy_ptr(InputIterator lFirst, InputIterator lLast, ForwardIterator lResult)
     {
         typedef typename iterator_traits<InputIterator>::value_type value_type;
-        return uninitialized_copy_impl(lFirst, lLast, lResult, integral_constant<bool, has_trivial_copy<value_type>::value>());
+        const generic_iterator<ForwardIterator, void> i(uninitialized_copy_impl(
+            generic_iterator<InputIterator, void>(lFirst), generic_iterator<InputIterator, void>(lLast),
+            generic_iterator<ForwardIterator, void>(lResult),
+            integral_constant<bool, has_trivial_copy<value_type>::value>()));   // memory.h:200
+        return i.base();
     }
 }

@@ -902,10 +902,9 @@ void AptAnimationTarget::ProcessInputSet(int /*nEventId*/, int nCode, unsigned i
             break;
         if (mInputSet.mppSlots[i])
         {
-            if (IsMaskedFromInput(mInputSet.mppSlots[i]))
-                continue;
-
             AptCIH* pCIH = mInputSet.mppSlots[i];
+            if (IsInputMasked(pCIH))
+                continue;
 
             switch (nCode)
             {

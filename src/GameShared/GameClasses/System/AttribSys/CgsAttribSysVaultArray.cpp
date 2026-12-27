@@ -35,7 +35,7 @@ void VaultArray::Prepare(s32 liNumSlots, CgsMemory::LinearMalloc* lpAllocator)
     // DWARF CgsAttribSysVaultArray.cpp:84 (liSlotArraySize) and :95 (liI).
     s32 liSlotArraySize;
     miNumSlots = liNumSlots;
-    liSlotArraySize = static_cast<s32>(sizeof(VaultSlot)) * liNumSlots;
+    liSlotArraySize = static_cast<s32>(sizeof(VaultSlot)) * miNumSlots;
     mpaSlots   = static_cast<VaultSlot*>(lpAllocator->Malloc(static_cast<size_t>(liSlotArraySize)));
     CGS_ASSERT_AT(mpaSlots != 0, "mpaSlots != NULL", CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 90);
 

@@ -17,6 +17,7 @@
 #include <string.h>
 #include "SDKs/EATech/include/EASTL/type_traits.h"
 #include "SDKs/EATech/include/EASTL/iterator.h"
+#include "SDKs/EATech/include/EASTL/internal/generic_iterator.h"
 
 namespace eastl
 {
@@ -31,16 +32,11 @@ namespace eastl
 
     // algorithm.h:1093 / :1128 (DWARF do_copy): the byte-copy and element-wise forms, chosen on the element's copy
     // trait by copy_chooser (:1103, local bHasTrivialCopy :1109). EASTL 0.99.00 copies trivial elements with memcpy
-    // (ARTIST 0x8280C920, the erase of vector<const TypeDesc*>). The generic_iterator unwrapping DWARF also lists
-    // (do_copy<generic_iterator<...>> :1158, locals bInputIsGenericIterator / bOutputIsGenericIterator :1187) has
-    // no instance in ARTIST's AttribSys code, so only the pointer forms are carried.
-    template <typename InputIterator, typename OutputIterator>
-    OutputIterator do_copy(InputIterator lFirst, InputIterator lLast, OutputIterator lResult, true_type)
+    // (ARTIST 0x8280C920, the erase of vector<const TypeDesc*>).
+    template <typename T>
+    T* do_copy(const T* first, const T* last, T* result, true_type)
     {
-        // The copy is sized in bytes (ARTIST 0x8280C920 passes the raw pointer difference) and the result is the
-        // returned pointer advanced by the element count (0x8280C148..0x8280C150 add it to memcpy's r3).
-        return static_cast<OutputIterator>(memcpy(lResult, lFirst,
-            static_cast<size_t>(reinterpret_cast<const char*>(lLast) - reinterpret_cast<const char*>(lFirst)))) + (lLast - lFirst);
+        return static_cast<T*>(memcpy(result, first, static_cast<size_t>(reinterpret_cast<const char*>(last) - reinterpret_cast<const char*>(first)))) + (last - first);
     }
 
     template <typename InputIterator, typename OutputIterator>
@@ -60,11 +56,31 @@ namespace eastl
         return do_copy(lFirst, lLast, lResult, integral_constant<bool, bHasTrivialCopy>());
     }
 
-    // algorithm.h:1182
+    // algorithm.h:1158 (DWARF do_copy<generic_iterator<const TypeDesc**>, ...>): three wrapped pointers are copied as the
+    // pointers they hold and the end is wrapped again.
+    template <typename Iterator>
+    generic_iterator<Iterator> do_copy(generic_iterator<Iterator> lFirst, generic_iterator<Iterator> lLast,
+        generic_iterator<Iterator> lResult, true_type /*lbInput*/, true_type /*lbOutput*/)
+    {
+        Iterator lpEnd = copy_chooser(lFirst.base(), lLast.base(), lResult.base());
+        return generic_iterator<Iterator>(lpEnd);
+    }
+
+    template <typename InputIterator, typename OutputIterator, bool bInput, bool bOutput>
+    OutputIterator do_copy(InputIterator lFirst, InputIterator lLast, OutputIterator lResult,
+        integral_constant<bool, bInput>, integral_constant<bool, bOutput>)
+    {
+        return copy_chooser(lFirst, lLast, lResult);
+    }
+
+    // algorithm.h:1182, with DWARF's two locals (:1187, :1188).
     template <typename InputIterator, typename OutputIterator>
     OutputIterator copy(InputIterator lFirst, InputIterator lLast, OutputIterator lResult)
     {
-        return copy_chooser(lFirst, lLast, lResult);
+        const bool bInputIsGenericIterator(is_generic_iterator<InputIterator>::value);
+        const bool bOutputIsGenericIterator(is_generic_iterator<OutputIterator>::value);
+        return do_copy(lFirst, lLast, lResult, integral_constant<bool, bInputIsGenericIterator>(),
+            integral_constant<bool, bOutputIsGenericIterator>());
     }
 
     // algorithm.h:1253 (do_copy_backward): memmove of the whole range for a trivially copyable element, ARTIST

@@ -22,7 +22,7 @@ namespace CgsDev
         // X360 @0x82815F08: mpInstance->mpUI (+0x140).
         CgsDev::DebugUI::DebugUI& DebugInternal::GetUI()
         {
-            return *DebugManager::mpInstance->mpUI;
+            return *GetDebugManager().mpUI;
         }
 
         // mpInstance->mpAllocator (+0x8170) - the allocator DebugManager::Construct latched.

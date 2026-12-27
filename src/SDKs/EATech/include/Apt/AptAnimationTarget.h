@@ -45,7 +45,7 @@
 #include "SDKs/EATech/include/Apt/AptExport.h"
 #include "types.hpp"
 
-#include "SDKs/EATech/include/Apt/AptCIH.h"             // IsMaskedFromInput walks the clip's parents
+#include "SDKs/EATech/include/Apt/AptCIH.h"             // IsInputMasked walks the clip's parents
 #include "SDKs/EATech/include/Apt/AptDisplayList.h"     // mDisplayList (inline, +0x20)
 #include "SDKs/EATech/include/Apt/AptIntervalTimer.h"   // mpIntervalTimers element type
 #include "SDKs/EATech/include/Apt/Apt.h"                // AptTargetInitParams (the director's sizing block)
@@ -175,15 +175,16 @@ struct AptAnimationTarget
     void ProcessAptInput(unsigned int nPackedInput, int bFirstThisFrame);
 
     // Is the clip outside the input mask's branch of the display list? (expanded at 0x82AF44C8..0x82AF4504)
-    bool IsMaskedFromInput(AptCIH* pCIH) const
+    bool IsInputMasked(AptCIH* pCIH) const
     {
         if (!mpInputMask)
             return false;
-        while (pCIH)
+        AptCIH* pNode = pCIH;
+        while (pNode)
         {
-            if (pCIH == mpInputMask)
+            if (pNode == mpInputMask)
                 return false;
-            pCIH = pCIH->GetDisplayListParent();
+            pNode = pNode->GetDisplayListParent();
         }
         return true;
     }

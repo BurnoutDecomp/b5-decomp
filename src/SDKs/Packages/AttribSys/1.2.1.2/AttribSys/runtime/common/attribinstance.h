@@ -126,6 +126,8 @@ namespace Attrib
         // DWARF attribprivate.h:237 / :238 (the table is `HashMap mTable` there; here the base).
         unsigned int GetRefs() const { return HashMap::GetRefs(); }
         Vault* GetSource() const { return mpSource; }                            // DWARF attribprivate.h:68
+        void* GetLayout() const { return mpData; }                               // DWARF attribprivate.h:250
+        u64 GetKey() const { return mKey; }                                      // DWARF attribprivate.h:244
         bool IsReferenced() const { return HashMap::IsReferenced(); }
         void Release(u64 luReferenceKey = 0) const;   // @0x8280C2E8
         // DWARF attribprivate.h:273 (body attribcollection.cpp:563).
