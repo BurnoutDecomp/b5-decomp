@@ -1924,7 +1924,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lpIm2dRenderBuffer->SetProgram(3);
 
     lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 1.0f, 1.0f));
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -1932,7 +1932,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(Vector3(1.0f, 1.0f, 1.0f), Vector3(0.0f, 0.0f, 0.0f));
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -1940,7 +1940,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), mav3BoostInnerColours[meCurrentBoostType]);
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -1948,7 +1948,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], Vector3(0.0f, 0.0f, 0.0f));
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -1956,7 +1956,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], mav3BoostInnerColours[meCurrentBoostType]);
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -1966,7 +1966,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentRow += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 1.0f, 1.0f));
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -1974,7 +1974,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(Vector3(1.0f, 1.0f, 1.0f), Vector3(0.0f, 0.0f, 0.0f));
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -1982,7 +1982,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), mav3BoostInnerColours[meCurrentBoostType]);
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -1990,7 +1990,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], Vector3(0.0f, 0.0f, 0.0f));
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -1998,7 +1998,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], mav3BoostInnerColours[meCurrentBoostType]);
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -2008,7 +2008,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentRow += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 1.0f, 1.0f));
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -2016,7 +2016,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(Vector3(1.0f, 1.0f, 1.0f), Vector3(0.0f, 0.0f, 0.0f));
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -2024,7 +2024,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), mav3BoostInnerColours[meCurrentBoostType]);
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -2032,7 +2032,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], Vector3(0.0f, 0.0f, 0.0f));
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -2040,7 +2040,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], mav3BoostInnerColours[meCurrentBoostType]);
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -2050,7 +2050,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentRow += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 1.0f, 1.0f));
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -2058,7 +2058,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(Vector3(1.0f, 1.0f, 1.0f), Vector3(0.0f, 0.0f, 0.0f));
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -2066,7 +2066,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(Vector3(0.0f, 0.0f, 0.0f), mav3BoostInnerColours[meCurrentBoostType]);
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -2074,7 +2074,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], Vector3(0.0f, 0.0f, 0.0f));
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);
@@ -2082,7 +2082,7 @@ void BoostBarRenderer::ShowDebugScreen()
     lfCurrentCol += 1.0f;
 
     lpIm2dRenderBuffer->PushBoostBarColours(mav3BoostOuterColours[meCurrentBoostType], mav3BoostInnerColours[meCurrentBoostType]);
-    lv4BoostBarRect.SetX(lfXOffset + lfCurrentCol * (lfBoostbarWidth + lfXOffset));
+    lv4BoostBarRect.SetX(lfXOffset + (lfCurrentCol * (lfBoostbarWidth + lfXOffset)));
     lv4BoostBarRect.SetZ(lv4BoostBarRect.GetX() + lfBoostbarWidth);
     lv4BoostBarRect.SetY(lfCurrentRow * lfYOffset);
     lv4BoostBarRect.SetW(lv4BoostBarRect.GetY() + lfBoostbarHeight);

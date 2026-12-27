@@ -24,7 +24,7 @@ namespace fpu
     template <class T>
     inline Vector2Template<T>& operator+=(Vector2Template<T>& a, const Vector2Template<T>& b)
     {
-        a.Set(a.x + b.x, a.y + b.y);
+        a.Set(a.X() + b.X(), a.Y() + b.Y());
         return a;
     }
 
@@ -33,7 +33,7 @@ namespace fpu
     template <class T>
     inline Vector2Template<T>& operator*=(Vector2Template<T>& a, const Vector2Template<T>& b)
     {
-        a.Set(a.x * b.x, a.y * b.y);
+        a.Set(a.X() * b.X(), a.Y() * b.Y());
         return a;
     }
 

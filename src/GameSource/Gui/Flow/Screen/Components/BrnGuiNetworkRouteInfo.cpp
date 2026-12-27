@@ -571,39 +571,49 @@ namespace BrnGui
     // rectangle, and aim the map at the middle of that box.
     f32 GuiNetworkRouteInfo::CalculateZoomFactor()
     {
+        // DWARF cpp:726..738: the index first, two positions, the two corners of the box, then the landmark index and its record.
+        s32 liLandmarkIndex;
+        Vector2 lv2Pos1;
+        Vector2 lv2Pos2;
+        Vector2 lBBPos1;
+        Vector2 lBBPos2;
+
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
             mpGuiCache->GetEventStartInfoFromLightTriggerID(mEvent.GetTrafficLightTriggerId());
         CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 744);
 
-        Vector2 lv2Min;
-        Vector2 lv2Max;
+        BrnGameState::LandmarkIndex lLandmarkIndex;
+        GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
 
         if (mEvent.GetNumLandmarks() > 0)
         {
-            GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-            mpGuiCache->GetLandmarkInfoFromIndex(mEvent.GetLandmark(0), &lLandmarkInfo);
+            lLandmarkIndex = mEvent.GetLandmark(0);
+            mpGuiCache->GetLandmarkInfoFromIndex(lLandmarkIndex, &lLandmarkInfo);
 
-            lv2Max = MapTransform::Flatten(lpEventStart->GetPosition());
-            lv2Min = rw::math::vpu::Min(lv2Max, MapTransform::Flatten(lLandmarkInfo.mv3Position));
-            lv2Max = rw::math::vpu::Max(lv2Max, MapTransform::Flatten(lLandmarkInfo.mv3Position));
+            lv2Pos1 = MapTransform::Flatten(lpEventStart->GetPosition());
+            lv2Pos2 = MapTransform::Flatten(lLandmarkInfo.mv3Position);
+            lBBPos1 = rw::math::vpu::Min(lv2Pos1, lv2Pos2);
+            lBBPos2 = rw::math::vpu::Max(lv2Pos1, lv2Pos2);
 
-            for (s32 liLandmarkIndex = 1; liLandmarkIndex < mEvent.GetNumLandmarks(); ++liLandmarkIndex)
+            for (liLandmarkIndex = 1; liLandmarkIndex < mEvent.GetNumLandmarks(); ++liLandmarkIndex)
             {
-                mpGuiCache->GetLandmarkInfoFromIndex(mEvent.GetLandmark(liLandmarkIndex), &lLandmarkInfo);
+                lLandmarkIndex = mEvent.GetLandmark(liLandmarkIndex);
+            mpGuiCache->GetLandmarkInfoFromIndex(lLandmarkIndex, &lLandmarkInfo);
 
-                lv2Min = rw::math::vpu::Min(lv2Min, MapTransform::Flatten(lLandmarkInfo.mv3Position));
-                lv2Max = rw::math::vpu::Max(lv2Max, MapTransform::Flatten(lLandmarkInfo.mv3Position));
+                lv2Pos1 = MapTransform::Flatten(lLandmarkInfo.mv3Position);
+                lBBPos1 = rw::math::vpu::Min(lBBPos1, lv2Pos1);
+                lBBPos2 = rw::math::vpu::Max(lBBPos2, lv2Pos1);
             }
         }
         else
         {
-            lv2Min = MapTransform::Flatten(lpEventStart->GetPosition());
-            lv2Max = lv2Min;
+            lBBPos1 = MapTransform::Flatten(lpEventStart->GetPosition());
+            lBBPos2 = lBBPos1;
         }
 
-        mMainMapComponent.SetDesiredWorldCentre((lv2Max + lv2Min) / 2.0f);
+        mMainMapComponent.SetDesiredWorldCentre((lBBPos2 + lBBPos1) / 2.0f);
 
-        return MapTransform::CalculateZoomFactor(lv2Min, lv2Max, K_MAP_DISPLAY_RECT, KF_MAP_BASE_ASPECT_RATIO);
+        return MapTransform::CalculateZoomFactor(lBBPos1, lBBPos2, K_MAP_DISPLAY_RECT, KF_MAP_BASE_ASPECT_RATIO);
     }
 
     // ------------------------------------------------------------ SetActiveLandmarks

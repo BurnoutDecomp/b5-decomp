@@ -58,7 +58,12 @@ namespace vpu
     inline VectorIntrinsic _asmCreateVectorAxis(VectorIntrinsicInParam x,
                                                VectorIntrinsicInParam y)
     {
-        return __vperm(x, y, __lvx(detail::VectorPermuteConstant<XAXIS, 4 + YAXIS, 0, 0>::value, 0));
+        // The control is read as a vector, like the four-lane create below, not through __lvx: the compiler carries a __lvx
+        // past a later call and permutes there, where ARTIST permutes before the call (MainMapComponent::Update 0x8246980C,
+        // CrashNavIconRenderer::RenderEventIcon 0x8245D210).
+        VectorIntrinsic ret;
+        ret = __vperm(x, y, *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<XAXIS, 4 + YAXIS, 0, 0>::value));
+        return ret;
     }
 
     // DecFIGS DWARF :186, the four-lane create: temp0 = vperm(x, y, {X0, X0, X, Y+4}), temp1 = vperm(z, w,

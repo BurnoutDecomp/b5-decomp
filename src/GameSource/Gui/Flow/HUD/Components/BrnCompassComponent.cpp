@@ -184,19 +184,10 @@ namespace BrnGui
         f32     lfMarkerPos;
         Vector3 lv3CarToDest = lv3Destination - mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
         Vector3 lv3North(0.0f, 0.0f, 1.0f);
-        f32     lfDestinationBearing = rw::math::vpu::AngleBetweenVectors(lv3North, lv3CarToDest, rw::math::vpu::GetVector3_YAxis());
-        lfDestinationBearing = rw::math::fpu::RadToDeg(lfDestinationBearing) + 180.0f;
+        f32     lfDestinationBearing = rw::math::vpu::AngleBetweenVectors(lv3North, lv3CarToDest, rw::math::vpu::GetVector3_YAxis()).GetFloat();
+        lfDestinationBearing = FindAngleInRange(lfDestinationBearing * rw::math::fpu::RADIANS_TO_DEGREES + 180.0f, 0.0f, 360.0f);
 
-        while (lfDestinationBearing < 0.0f)
-            lfDestinationBearing += 360.0f;   // 360.0f @0x82004928
-        while (lfDestinationBearing > 360.0f)   // 360.0f @0x82004928
-            lfDestinationBearing -= 360.0f;   // 360.0f @0x82004928
-
-        lfMarkerPos = lfBearing - lfDestinationBearing;
-        while (lfMarkerPos < -180.0f)
-            lfMarkerPos += 360.0f;
-        while (lfMarkerPos > 180.0f)
-            lfMarkerPos -= 360.0f;
+        lfMarkerPos = FindAngleInRange(lfBearing - lfDestinationBearing, -180.0f, 180.0f);
 
         EPlayerRouteState lePlayerRouteState;
         if (fabsf(lfMarkerPos) < 22.5f)

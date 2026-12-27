@@ -1,6 +1,7 @@
 #include "GameSource/Gui/Flow/HUD/Components/BrnRoadRuleComponent.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/hud/Components/BrnRoadRuleComponent.cpp"
 #define CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.h"
+#include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptCommunicator.h"   // CgsGui::GuiEventSoundTrigger
 #include <cmath>                                                       // std::sqrt (the VMX rsqrt chain)
 #include <cstring>                                                     // strncpy / strlen (X360 inlined copies)
 #include <cstdlib>
@@ -85,26 +86,11 @@ namespace BrnGui
 
 namespace
 {
-    // The native event-22 payload has no GuiEvent<22> header: ARTIST copies these 100 bytes
-    // directly, then wraps them as {100, 22, 12} on channel 40. The host GuiEventSoundTrigger
-    // type includes its 12-byte PC header, so do not pass that type to OutputGuiEvent.
-    struct GuiEventSoundTriggerPayload22
-    {
-        char macTypeName[32];
-        char macActionName[32];
-        char macLabel[32];
-        s32 miLayer;
-
-        s32 GetEventType() const { return 22; }
-    };
-    // OutputGuiEvent boxes it in a GuiEventOut: {100, 22, 12} + 100 bytes.
-    CGS_STATIC_ASSERT((sizeof(GuiEventSoundTriggerPayload22) == 100),
+    // Event 22 on channel 40 is the three strings and the layer: {100, 22, 12} + 100 bytes.
+    CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventSoundTrigger) == 100),
                   "ARTIST event 22 copies three 32-byte strings and the layer word");
-    CGS_STATIC_ASSERT((offsetof(GuiEventSoundTriggerPayload22, miLayer) == 96),
+    CGS_STATIC_ASSERT((offsetof(CgsGui::GuiEventSoundTrigger, miLayer) == 96),
                   "ARTIST GuiModule::Update reads the event-22 layer at payload +96");
-    CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventSoundTriggerPayload22>) == 112),
-                  "ARTIST event-22 channel-40 record is {100,22,12}+100");
-
 
     CGS_STATIC_ASSERT((sizeof(GuiEventRoadRuleFail) == 48), "ARTIST event 337 payload is 48 bytes");
     CGS_STATIC_ASSERT((__alignof(GuiEventRoadRuleFail) == 8), "ARTIST event 337 payload is 8-aligned");
@@ -478,7 +464,7 @@ void RoadRuleComponent::UpdateCurrentTime(f32 lfCurrentTime)
         {
             CGS_ASSERT_STREAM_AT(miParentAptLayerIndex != -1, "Cannot send audio event - no valid flash layer supplied when constructed", CGS_ARTIST_FILE, 1357);
 
-            GuiEventSoundTriggerPayload22 lAudioEvent;
+            CgsGui::GuiEventSoundTrigger lAudioEvent;
             CgsCore::StrnCpy(lAudioEvent.macTypeName, "B5RoadRuleComponent", sizeof(lAudioEvent.macTypeName));
             CgsCore::StrnCpy(lAudioEvent.macActionName, KAPC_AUDIO_ACTIONS[7 /* ON_CHANGE: ARTIST 0x8243F63C lwz 0x1c */], sizeof(lAudioEvent.macActionName));
             CgsCore::StrnCpy(lAudioEvent.macLabel, "uninitialised", sizeof(lAudioEvent.macLabel));
@@ -494,9 +480,9 @@ void RoadRuleComponent::UpdateCurrentTime(f32 lfCurrentTime)
             lFailureMessage.mRoadID    = mTransitionData.mRoadId;
             lFailureMessage.meRuleType = BrnStreetData::E_SCORE_TYPE_TIME;
             lFailureMessage.mbRoadRuledByLocalPlayer =
-                (mTransitionData.maeRoadRuleLeaderType[BrnStreetData::E_SCORE_TYPE_TIME] == E_ROADRULELEADERTYPE_PLAYER) ? true : false;
+                (E_ROADRULELEADERTYPE_PLAYER == mTransitionData.maeRoadRuleLeaderType[BrnStreetData::E_SCORE_TYPE_TIME]);
             lFailureMessage.mbRoadRuledByAI =
-                (mTransitionData.maeRoadRuleLeaderType[BrnStreetData::E_SCORE_TYPE_TIME] == E_ROADRULELEADERTYPE_AI) ? true : false;
+                (E_ROADRULELEADERTYPE_AI == mTransitionData.maeRoadRuleLeaderType[BrnStreetData::E_SCORE_TYPE_TIME]);
 
             GetNameOfRule(lacBestTimeName, 32, &mTransitionData, BrnStreetData::E_SCORE_TYPE_TIME);
             CgsCore::StrnCpy(lFailureMessage.macCurrentRulerName, lacBestTimeName, 32);
@@ -826,7 +812,7 @@ void RoadRuleComponent::EndTimers()
 
         CGS_ASSERT_STREAM_AT(miParentAptLayerIndex != -1, "Cannot send audio event - no valid flash layer supplied when constructed", CGS_ARTIST_FILE, 1550);
 
-        GuiEventSoundTriggerPayload22 lAudioEvent;
+        CgsGui::GuiEventSoundTrigger lAudioEvent;
         CgsCore::StrnCpy(lAudioEvent.macTypeName, "B5RoadRuleComponent", sizeof(lAudioEvent.macTypeName));
         CgsCore::StrnCpy(lAudioEvent.macActionName, KAPC_AUDIO_ACTIONS[1 /* ON_LEAVE: ARTIST 0x8243816C lwz 4 */], sizeof(lAudioEvent.macActionName));
         CgsCore::StrnCpy(lAudioEvent.macLabel, "uninitialised", sizeof(lAudioEvent.macLabel));
@@ -1149,7 +1135,7 @@ RoadRuleComponent::GetRoadSignColour(const RoadRuleLeaderType* lpLeaderTypes, Cg
     {
         if (IsRoadRuleTime(meCurrentlyActiveRule))
         {
-            if (lpLeaderTypes[BrnStreetData::E_SCORE_TYPE_CRASH] == E_ROADRULELEADERTYPE_PLAYER)
+            if (E_ROADRULELEADERTYPE_PLAYER == lpLeaderTypes[BrnStreetData::E_SCORE_TYPE_CRASH])
                 leReturnColour = FlaptRoadSignIconComponent::E_SIGN_COLOUR_GOLD;
             else
                 leReturnColour = FlaptRoadSignIconComponent::E_SIGN_COLOUR_SILVER;
@@ -1158,7 +1144,7 @@ RoadRuleComponent::GetRoadSignColour(const RoadRuleLeaderType* lpLeaderTypes, Cg
         {
             CGS_ASSERT_STREAM_AT(IsRoadRuleCrash(meCurrentlyActiveRule),
                        "Active road rule (" << static_cast<s32>(meCurrentlyActiveRule) << ") should be crash if not time or none!", CGS_ARTIST_FILE, 1936);   // :1936 (non-gating); ARTIST 0x82422A04 streams 82051BF0 / 82051BC8
-            if (lpLeaderTypes[BrnStreetData::E_SCORE_TYPE_TIME] == E_ROADRULELEADERTYPE_PLAYER)
+            if (E_ROADRULELEADERTYPE_PLAYER == lpLeaderTypes[BrnStreetData::E_SCORE_TYPE_TIME])
                 leReturnColour = FlaptRoadSignIconComponent::E_SIGN_COLOUR_GOLD;
             else
                 leReturnColour = FlaptRoadSignIconComponent::E_SIGN_COLOUR_SILVER;
@@ -1216,7 +1202,7 @@ void RoadRuleComponent::AnimateCurrentTime(EAnimationState leNewState)
     {
         CGS_ASSERT_STREAM_AT(miParentAptLayerIndex != -1, "Cannot send audio event - no valid flash layer supplied when constructed", CGS_ARTIST_FILE, 2018);
 
-        GuiEventSoundTriggerPayload22 lAudioEvent;
+        CgsGui::GuiEventSoundTrigger lAudioEvent;
         CgsCore::StrnCpy(lAudioEvent.macTypeName, "B5RoadRuleComponent", sizeof(lAudioEvent.macTypeName));
         CgsCore::StrnCpy(lAudioEvent.macActionName, KAPC_AUDIO_ACTIONS[1 /* ON_LEAVE */], sizeof(lAudioEvent.macActionName));
         CgsCore::StrnCpy(lAudioEvent.macLabel, "uninitialised", sizeof(lAudioEvent.macLabel));

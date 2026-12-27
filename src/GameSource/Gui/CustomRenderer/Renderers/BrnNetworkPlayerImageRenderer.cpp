@@ -165,25 +165,28 @@ namespace BrnGui
             // PROVISIONAL NAME: no DWARF/PS3/SDK name found for the pair; ARTIST 0x824516C4.
             renderengine::Texture2D::Parameters lYUY2TextureParams;
             renderengine::Texture2D::ResourceDescriptor lYUY2TextureDesc;
-            lYUY2TextureParams.SetFlags(0u);
-            lYUY2TextureParams.SetWidth(KU_TEXTURE_WIDTH);
-            lYUY2TextureParams.SetHeight(KU_TEXTURE_HEIGHT);
-            lYUY2TextureParams.SetMipLevels(1u);
+            // The flags of the two DWARF pairs come first (DWARF lists SetFlags twice before the first
+            // GetResourceDescriptor; ARTIST 0x824516A8 / 0x824516AC). The YUY2 pair keeps the
+            // constructor's 0: ARTIST stores it once, 0x82451684, between the descriptors' stores.
+            lTextureParams.SetFlags(0u);
+            lCompressedTextureParams.SetFlags(0u);
+
             lYUY2TextureParams.SetFormat(renderengine::PIXELFORMAT_G8B8);
+            lYUY2TextureParams.SetHeight(KU_TEXTURE_HEIGHT);
+            lYUY2TextureParams.SetWidth(KU_TEXTURE_WIDTH);
+            lYUY2TextureParams.SetMipLevels(1u);
             lYUY2TextureDesc = renderengine::Texture2D::GetResourceDescriptor(lYUY2TextureParams);
 
-            lTextureParams.SetFlags(0u);
-            lTextureParams.SetWidth(KU_TEXTURE_WIDTH);
-            lTextureParams.SetHeight(KU_TEXTURE_HEIGHT);
-            lTextureParams.SetMipLevels(1u);
             lTextureParams.SetFormat(renderengine::PIXELFORMAT_A1R5G5B5);
+            lTextureParams.SetHeight(KU_TEXTURE_HEIGHT);
+            lTextureParams.SetWidth(KU_TEXTURE_WIDTH);
+            lTextureParams.SetMipLevels(1u);
             lTextureDesc = renderengine::Texture2D::GetResourceDescriptor(lTextureParams);
 
-            lCompressedTextureParams.SetFlags(0u);
-            lCompressedTextureParams.SetWidth(KU_TEXTURE_WIDTH);
-            lCompressedTextureParams.SetHeight(KU_TEXTURE_HEIGHT);
-            lCompressedTextureParams.SetMipLevels(1u);
             lCompressedTextureParams.SetFormat(renderengine::PIXELFORMAT_DXT1);
+            lCompressedTextureParams.SetHeight(KU_TEXTURE_HEIGHT);
+            lCompressedTextureParams.SetWidth(KU_TEXTURE_WIDTH);
+            lCompressedTextureParams.SetMipLevels(1u);
             lCompressedTextureDesc = renderengine::Texture2D::GetResourceDescriptor(lCompressedTextureParams);
 
             for (liTextureIndex = 0; liTextureIndex < KI_MAX_NUM_TEXTURES_TO_DISPLAY; ++liTextureIndex)

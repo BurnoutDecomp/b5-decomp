@@ -450,13 +450,12 @@ void AboveCarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
                                     // DWARF :643 / :644 (function-local statics). KF_MIN_FONT_SIZE is constant-initialised: ARTIST reads
                                     // 0.5 from its own .rdata word 0x82057FE4 (lvlx at 0x82462FB0). KF_MAX_FONT_SIZE is guard-initialised
                                     // (bit 1 of 0x82FB37A4, value slot 0x82FB37AC, ARTIST 0x82462F88..0x82462FA4) with the pooled 10.0
-                                    // at 0x82004A20, so its initialiser is not a constant expression: PROVISIONAL spelling, `* 20.0f`
-                                    // of the other static (20.0 has no load in ARTIST, the product 10.0 is the stored value); the
-                                    // original expression is not recoverable (the PS3 build folds it: its body shows no guard, both
-                                    // statics are plain data there). Measured against the plain literal `= 10.0f`: 65.3 and 2,152 B
-                                    // against 78.8 and ARTIST
+                                    // at 0x82004A20, so its initialiser reads another const float. It is not KF_MIN_FONT_SIZE: ARTIST
+                                    // keeps the 0.5 of the angle in f28 for the whole loop (0x82462D14), which a second reader of that
+                                    // constant prevents. KF_LOD_DIST is the only other const float in scope. PROVISIONAL spelling: the
+                                    // divisor is ours, only the result is in the image (the PS3 build folds it into plain data).
                                     static const f32 KF_MIN_FONT_SIZE = 0.5f;
-                                    static const f32 KF_MAX_FONT_SIZE = KF_MIN_FONT_SIZE * 20.0f;
+                                    static const f32 KF_MAX_FONT_SIZE = KF_LOD_DIST / 25.0f;
                                     f32 lfFontHeight = rw::math::vpu::Lerp(
                                         KF_MIN_FONT_SIZE, KF_MAX_FONT_SIZE,
                                         rw::math::vpu::Clamp(lfFovFactor * lfLodProp, 0.0f, 1.0f));   // :645
@@ -545,7 +544,7 @@ void AboveCarRenderer::RenderReplayAboveCar(CgsGui::ImRendererSet* lpImRenderers
             if (lfLodProp < 1.0f)
             {
                 static const f32 KF_MIN_FONT_SIZE = 0.5f;                       // 0x82057C3C
-                static const f32 KF_MAX_FONT_SIZE = KF_MIN_FONT_SIZE * 20.0f;   // guard bit 1, value 0x82FB3764
+                static const f32 KF_MAX_FONT_SIZE = KF_LOD_DIST / 25.0f;   // guard bit 1, value 0x82FB3764
                 f32 lfFontHeight = rw::math::vpu::Lerp(
                     KF_MIN_FONT_SIZE, KF_MAX_FONT_SIZE,
                     rw::math::vpu::Clamp(lfFovFactor * lfLodProp, 0.0f, 1.0f));
@@ -804,7 +803,9 @@ void AboveCarRenderer::RenderBankingScores(CgsGui::ImRendererSet* lpImRenderers)
 
         uint32_t liIndex = 0;                                                                                // :1036
         uint32_t liEndIndex = maBankingScores.GetLength();                                                   // :1037
-        if (maBankingScores.GetLength() != 0)
+        // DWARF lists GetLength twice, the PS3 line table puts the first at :1037 and the second at :1041. ARTIST throws the
+        // first result away (0x8245C050) and keeps the second as the loop's end in r17 (0x8245C0B0), which it also tests.
+        if ((liEndIndex = maBankingScores.GetLength()) != 0)
         {
             lpIm2dRenderBuffer->BeginRendering();
             lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);

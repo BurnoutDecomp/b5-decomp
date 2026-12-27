@@ -233,24 +233,27 @@ void CreditsTextRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
     s32 liIndex;
     for (liIndex = 0; liIndex < miNumStrings; ++liIndex)
     {
-        if (maParagraphs[liIndex].mfPosition <= mfScroll + KF_TEXTBOX_HEIGHT && maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight >= mfScroll)
+        // Two tests that skip the paragraph, as the PS3 line table has them (:312 / :316 and :347 / :351).
+        if (maParagraphs[liIndex].mfPosition > mfScroll + KF_TEXTBOX_HEIGHT)
+            continue;
+        if (maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight < mfScroll)
+            continue;
+
+        if (maParagraphs[liIndex].mbTitle)
         {
-            if (maParagraphs[liIndex].mbTitle)
-            {
-                mTitleTextObject.mv2TopLeft.Set(KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition - mfScroll + KF_CREDITS_DROPSHADOW_Y);
-                mTitleTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH + KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll + KF_CREDITS_DROPSHADOW_Y);
-                mTitleTextObject.SetText(maParagraphs[liIndex].mpText);
-                mTitleTextObject.mTextColour = CgsGraphics::RGBA(0, 0, 0, static_cast<u8>(static_cast<s32>((KF_DROPSHADOW_ALPHA * mfFade) + 0.5f)));
-                mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mTitleTextObject, 0.0f, -100.0f, KF_TEXTBOX_HEIGHT + 100.0f, KF_TEXTBOX_HEIGHT);
-            }
-            else
-            {
-                mNormalTextObject.mv2TopLeft.Set(KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition - mfScroll + KF_CREDITS_DROPSHADOW_Y);
-                mNormalTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH + KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll + KF_CREDITS_DROPSHADOW_Y);
-                mNormalTextObject.SetText(maParagraphs[liIndex].mpText);
-                mNormalTextObject.mTextColour = CgsGraphics::RGBA(0, 0, 0, static_cast<u8>(static_cast<s32>(KF_DROPSHADOW_ALPHA * mfFade + 0.5f)));
-                mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mNormalTextObject, 0.0f, -100.0f, KF_TEXTBOX_HEIGHT + 100.0f, KF_TEXTBOX_HEIGHT);
-            }
+            mTitleTextObject.mv2TopLeft.Set(KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition - mfScroll + KF_CREDITS_DROPSHADOW_Y);
+            mTitleTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH + KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll + KF_CREDITS_DROPSHADOW_Y);
+            mTitleTextObject.SetText(maParagraphs[liIndex].mpText);
+            mTitleTextObject.mTextColour = CgsGraphics::RGBA(0, 0, 0, static_cast<u8>(static_cast<s32>(KF_DROPSHADOW_ALPHA * mfFade + 0.5f)));
+            mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mTitleTextObject, 0.0f, -100.0f, KF_TEXTBOX_HEIGHT + 100.0f, KF_TEXTBOX_HEIGHT);
+        }
+        else
+        {
+            mNormalTextObject.mv2TopLeft.Set(KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition - mfScroll + KF_CREDITS_DROPSHADOW_Y);
+            mNormalTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH + KF_CREDITS_DROPSHADOW_X, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll + KF_CREDITS_DROPSHADOW_Y);
+            mNormalTextObject.SetText(maParagraphs[liIndex].mpText);
+            mNormalTextObject.mTextColour = CgsGraphics::RGBA(0, 0, 0, static_cast<u8>(static_cast<s32>(KF_DROPSHADOW_ALPHA * mfFade + 0.5f)));
+            mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mNormalTextObject, 0.0f, -100.0f, KF_TEXTBOX_HEIGHT + 100.0f, KF_TEXTBOX_HEIGHT);
         }
     }
 
@@ -262,26 +265,28 @@ void CreditsTextRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
 
     for (liIndex = 0; liIndex < miNumStrings; ++liIndex)
     {
-        if (maParagraphs[liIndex].mfPosition <= mfScroll + KF_TEXTBOX_HEIGHT && maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight >= mfScroll)
+        if (maParagraphs[liIndex].mfPosition > mfScroll + KF_TEXTBOX_HEIGHT)
+            continue;
+        if (maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight < mfScroll)
+            continue;
+
+        if (maParagraphs[liIndex].mbTitle)
         {
-            if (maParagraphs[liIndex].mbTitle)
-            {
-                mTitleTextObject.mv2TopLeft.Set(0.0f, maParagraphs[liIndex].mfPosition - mfScroll);
-                mTitleTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll);
-                mTitleTextObject.SetText(maParagraphs[liIndex].mpText);
-                mTitleTextObject.mTextColour = CgsGraphics::RGBA(static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(KI_CREDITS_BRIGHTNESS),
-                    static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(static_cast<s32>(mfFade * 255.0f + 0.5f)));
-                mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mTitleTextObject, 0.0f, KF_FADE_BORDER, KF_TEXTBOX_HEIGHT - KF_FADE_BORDER, KF_TEXTBOX_HEIGHT);
-            }
-            else
-            {
-                mNormalTextObject.mv2TopLeft.Set(0.0f, maParagraphs[liIndex].mfPosition - mfScroll);
-                mNormalTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll);
-                mNormalTextObject.SetText(maParagraphs[liIndex].mpText);
-                mNormalTextObject.mTextColour = CgsGraphics::RGBA(static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(KI_CREDITS_BRIGHTNESS),
-                    static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(static_cast<s32>(mfFade * 255.0f + 0.5f)));
-                mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mNormalTextObject, 0.0f, KF_FADE_BORDER, KF_TEXTBOX_HEIGHT - KF_FADE_BORDER, KF_TEXTBOX_HEIGHT);
-            }
+            mTitleTextObject.mv2TopLeft.Set(0.0f, maParagraphs[liIndex].mfPosition - mfScroll);
+            mTitleTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll);
+            mTitleTextObject.SetText(maParagraphs[liIndex].mpText);
+            mTitleTextObject.mTextColour = CgsGraphics::RGBA(static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(KI_CREDITS_BRIGHTNESS),
+                static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(static_cast<s32>(mfFade * 255.0f + 0.5f)));
+            mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mTitleTextObject, 0.0f, KF_FADE_BORDER, KF_TEXTBOX_HEIGHT - KF_FADE_BORDER, KF_TEXTBOX_HEIGHT);
+        }
+        else
+        {
+            mNormalTextObject.mv2TopLeft.Set(0.0f, maParagraphs[liIndex].mfPosition - mfScroll);
+            mNormalTextObject.mv2BottomRight.Set(KF_TEXTBOX_WIDTH, maParagraphs[liIndex].mfPosition + maParagraphs[liIndex].mfHeight - mfScroll);
+            mNormalTextObject.SetText(maParagraphs[liIndex].mpText);
+            mNormalTextObject.mTextColour = CgsGraphics::RGBA(static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(KI_CREDITS_BRIGHTNESS),
+                static_cast<u8>(KI_CREDITS_BRIGHTNESS), static_cast<u8>(static_cast<s32>(mfFade * 255.0f + 0.5f)));
+            mpTextRenderer->RenderStringFadingY(lpImRenderers->mpIm2dRenderBuffer, mNormalTextObject, 0.0f, KF_FADE_BORDER, KF_TEXTBOX_HEIGHT - KF_FADE_BORDER, KF_TEXTBOX_HEIGHT);
         }
     }
 

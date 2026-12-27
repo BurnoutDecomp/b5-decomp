@@ -135,6 +135,9 @@ namespace BrnGui
         // @ 0x8241ED10 -- place (or hide) the destination-marker clip by relative bearing.
         void SetMarkerPos(f32 lfMarkerBearing, bool lbShowMarker);
 
+        // BrnCompassComponent.h:139 -- turns an angle by whole ranges until it lies between the two limits.
+        f32 FindAngleInRange(f32 lfVal, f32 lfMin, f32 lfMax);
+
         // BrnCompassComponent.h:105 -- per-route-state animator frame names, indexed by
         // EPlayerRouteState. An attested class static; all three entries are recovered
         // in the .cpp (p0 wave 2026-09-08) -- "onTrack" / "offTrack" / "neither".
@@ -190,6 +193,18 @@ namespace BrnGui {
         Vector2 lPos = mv2InitialViewPos;
         lPos.mV.x = (lfBearing * (1.0f / 360.0f)) * mfSingleViewLength + mv2InitialViewPos.mV.x;
         mCompassViewMovie.SetPosition(lPos);
+    }
+
+    // BrnCompassComponent.h:223, locals :225 / :226; ARTIST expands it at both uses (0x8241FD9C, 0x8241FDD4 on).
+    inline f32 CompassComponent::FindAngleInRange(f32 lfVal, f32 lfMin, f32 lfMax)
+    {
+        f32 lfFullRange = lfMax - lfMin;
+        f32 lfReturnVal = lfVal;
+        while (lfReturnVal < lfMin)
+            lfReturnVal += lfFullRange;
+        while (lfReturnVal > lfMax)
+            lfReturnVal -= lfFullRange;
+        return lfReturnVal;
     }
 
     // @ 0x8241ED10 -- place the destination marker on the compass strip when it should
