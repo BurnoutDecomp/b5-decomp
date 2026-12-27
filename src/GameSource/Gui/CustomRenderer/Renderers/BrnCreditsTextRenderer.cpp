@@ -389,21 +389,21 @@ void CreditsTextRenderer::RecalculateParagraphs()
         if (lpTitleString != 0)
         {
             maParagraphs[liSlotIndex].mbTitle = true;
-            maParagraphs[liSlotIndex].mpText = lpTitleString;
             maParagraphs[liSlotIndex].mfPosition = lfYPos;
+            maParagraphs[liSlotIndex].mpText = lpTitleString;
             mTitleTextObject.SetText(lpTitleString);
-            luNumLines = mTitleTextObject.GetNumLinesAndStartLine(0, &lpStartLine) - 1;
-            maParagraphs[liSlotIndex].mfHeight = luNumLines * mTitleTextObject.mfFontHeight;
+            luNumLines = mTitleTextObject.GetNumLinesAndStartLine(0, &lpStartLine);
+            maParagraphs[liSlotIndex].mfHeight = (luNumLines - 1) * mTitleTextObject.mfFontHeight;
             lfYPos += maParagraphs[liSlotIndex].mfHeight + KF_PARAGRAPH_SPACING0;
             ++liSlotIndex;
         }
 
         maParagraphs[liSlotIndex].mbTitle = false;
-        maParagraphs[liSlotIndex].mpText = lpNormalString;
         maParagraphs[liSlotIndex].mfPosition = lfYPos;
+        maParagraphs[liSlotIndex].mpText = lpNormalString;
         mNormalTextObject.SetText(lpNormalString);
-        luNumLines = mNormalTextObject.GetNumLinesAndStartLine(0, &lpStartLine) - 1;
-        maParagraphs[liSlotIndex].mfHeight = luNumLines * mNormalTextObject.mfFontHeight;
+        luNumLines = mNormalTextObject.GetNumLinesAndStartLine(0, &lpStartLine);
+        maParagraphs[liSlotIndex].mfHeight = (luNumLines - 1) * mNormalTextObject.mfFontHeight;
         lfYPos += maParagraphs[liSlotIndex].mfHeight + KF_PARAGRAPH_SPACING1;
         ++liSlotIndex;
         ++liStringPairIndex;

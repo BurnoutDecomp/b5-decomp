@@ -1875,13 +1875,13 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     lv2ScreenPos.Set(lv2ScreenPosVpu.GetX(), lv2ScreenPosVpu.GetY());
 
     // ---- the POLE quad ---------------------------------------------------------------
-    lv2TopLeft.Set(-KV_POST_QUAD_HALF_SIZE.X(), -KV_POST_QUAD_HALF_SIZE.Y());
+    lv2TopLeft = Basic2dVector2(-KV_POST_QUAD_HALF_SIZE.X(), -KV_POST_QUAD_HALF_SIZE.Y());
     lv2TopLeft = lv2TopLeft * mRoadSignIconStatus.mfScaleFactor;
-    lv2BottomLeft.Set(-KV_POST_QUAD_HALF_SIZE.X(), KV_POST_QUAD_HALF_SIZE.Y());
+    lv2BottomLeft = Basic2dVector2(-KV_POST_QUAD_HALF_SIZE.X(), KV_POST_QUAD_HALF_SIZE.Y());
     lv2BottomLeft = lv2BottomLeft * mRoadSignIconStatus.mfScaleFactor;
-    lv2TopRight.Set(KV_POST_QUAD_HALF_SIZE.X(), -KV_POST_QUAD_HALF_SIZE.Y());
+    lv2TopRight = Basic2dVector2(KV_POST_QUAD_HALF_SIZE.X(), -KV_POST_QUAD_HALF_SIZE.Y());
     lv2TopRight = lv2TopRight * mRoadSignIconStatus.mfScaleFactor;
-    lv2BottomRight.Set(KV_POST_QUAD_HALF_SIZE.X(), KV_POST_QUAD_HALF_SIZE.Y());
+    lv2BottomRight = Basic2dVector2(KV_POST_QUAD_HALF_SIZE.X(), KV_POST_QUAD_HALF_SIZE.Y());
     lv2BottomRight = lv2BottomRight * mRoadSignIconStatus.mfScaleFactor;
     Basic2dVector2 lv2PoleOffset = lRoadSign.mvPoleOffset * mRoadSignIconStatus.mfScaleFactor;   // DWARF cpp:1984
     lv2TopLeft += lv2ScreenPos;
@@ -2155,10 +2155,8 @@ void CrashNavIconRenderer::RenderStartFinish(Im2dCommandBuffer* lpRenderBuffer)
         Vector2 lv2PositionVpu = mStartFinishIcons[liStartFinishIndex].GetPosition();   // DWARF cpp:2358, device pixels
         Basic2dVector2 lv2Position(lv2PositionVpu.GetX(), lv2PositionVpu.GetY());       // DWARF cpp:2359
 
-        lv2BottomRight.Set(lfThisIconHalfWidth, lfThisIconHalfHeight);
-        lv2BottomRight += lv2Position;
-        lv2BottomRight += KV_START_FINISH_OFFSET;
-        lv2BottomRight *= KV_DEVICE_SPACE_NORMALISER;
+        // OPEN: DWARF and the PS3 lines (vector2.h:84 / :85) have Set for the corners; ARTIST stores y before x (0x82465368..0x82465394),
+        // as an assignment from a temporary would. The cause is not found.
         lv2TopLeft.Set(-lfThisIconHalfWidth, -lfThisIconHalfHeight);
         lv2TopLeft += lv2Position;
         lv2TopLeft += KV_START_FINISH_OFFSET;
@@ -2171,6 +2169,10 @@ void CrashNavIconRenderer::RenderStartFinish(Im2dCommandBuffer* lpRenderBuffer)
         lv2TopRight += lv2Position;
         lv2TopRight += KV_START_FINISH_OFFSET;
         lv2TopRight *= KV_DEVICE_SPACE_NORMALISER;
+        lv2BottomRight.Set(lfThisIconHalfWidth, lfThisIconHalfHeight);
+        lv2BottomRight += lv2Position;
+        lv2BottomRight += KV_START_FINISH_OFFSET;
+        lv2BottomRight *= KV_DEVICE_SPACE_NORMALISER;
 
         RenderQuad(lpRenderBuffer, lv2TopLeft, lv2BottomLeft, lv2TopRight, lv2BottomRight,
                    rw::math::vpu::GetVector4_One(),

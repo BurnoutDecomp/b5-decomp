@@ -195,6 +195,11 @@ void PlayerPositionSingleComponent::RenderValue()
                         {
                             switch (lpChallengeManager->GetCurrentTargetType())
                             {
+                            // The order of the cases is the PS3 line table's (:426..:595): with the two plain integer groups apart
+                            // (:535 merged there, :589), ARTIST's block 0x82422360 stays where it is.
+                            case 2: case 3: case 5: case 19:
+                                mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
+                                break;
                             case 0:   // crashes
                                 if (mfValue != 1.0f)
                                     mValue.SetLocalisedText("BURNOUT_SKILLS_CRASH_X", KI_STRINGID_TYPE,
@@ -209,16 +214,6 @@ void PlayerPositionSingleComponent::RenderValue()
                                 else
                                     mValue.SetLocalisedText("BURNOUT_SKILLS_MISS", KI_STRINGID_TYPE);
                                 break;
-                            case 2: case 3: case 5: case 19:
-                                mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
-                                break;
-                            case 4: case 17:
-                            {
-                                char lacBuffer[64];
-                                mpLanguageManager->FormatSecondsAndHundredsString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacBuffer), mfValue, 64);
-                                mValue.SetLocalisedText("STAT_SECONDS", KI_STRINGID_TYPE, 1, lacBuffer, 0);
-                                break;
-                            }
                             case 6:   // barrel rolls
                                 if (mfValue != 1.0f)
                                     mValue.SetLocalisedText("BURNOUT_SKILLS_ROLL_X", KI_STRINGID_TYPE,
@@ -243,7 +238,7 @@ void PlayerPositionSingleComponent::RenderValue()
                             case 10:
                                 mValue.SetLocalisedText(mfValue, KI_FORMAT_MONEY);
                                 break;
-                            case 11: case 16: case 18: case 20: case 21: case 22: case 23:
+                            case 11:
                                 mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
                                 break;
                             case 12:  // burnouts
@@ -253,12 +248,22 @@ void PlayerPositionSingleComponent::RenderValue()
                                 else
                                     mValue.SetLocalisedText("BURNOUT_SKILLS_BURNOUT", KI_STRINGID_TYPE);
                                 break;
+                            case 4: case 17:
+                            {
+                                char lacBuffer[64];
+                                mpLanguageManager->FormatSecondsAndHundredsString(reinterpret_cast<CgsUnicode::CgsUtf8*>(lacBuffer), mfValue, 64);
+                                mValue.SetLocalisedText("STAT_SECONDS", KI_STRINGID_TYPE, 1, lacBuffer, 0);
+                                break;
+                            }
                             case 13:
                                 mValue.SetLocalisedText("BURNOUT_SKILLS_RATING", KI_STRINGID_TYPE,
                                                         mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
                                 break;
                             case 14:
                                 mValue.SetLocalisedText(mfValue, KI_FORMAT_PERCENTAGE);
+                                break;
+                            case 16: case 18: case 20: case 21: case 22: case 23:
+                                mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
                                 break;
                             default:  // case 15 + out-of-range
                                 mValue.ClearText();

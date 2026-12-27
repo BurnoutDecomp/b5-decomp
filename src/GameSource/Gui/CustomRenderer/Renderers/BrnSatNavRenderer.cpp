@@ -787,8 +787,8 @@ void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRende
         InitSatNavIcons();
 
         luClosestIconIndex             = muNumberOfSatNavIcons;
-        luCurrentBurningRouteIconIndex = KU_MAX_SATNAV_ICONS;
         luNumRenderedIcons             = 0;
+        luCurrentBurningRouteIconIndex = KU_MAX_SATNAV_ICONS;
 
         f32 lafIconHalfWidth[E_SATNAVICON_NUM];
         f32 lafIconHalfHeight[E_SATNAVICON_NUM];
@@ -856,71 +856,66 @@ void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRende
         }
 
         // With nothing drawn, the burning route or else the closest icon; otherwise only the burning route.
-        bool lbShouldDisplayIcon = false;   // cpp:1154
-        if (luNumRenderedIcons != 0)
+        if (luNumRenderedIcons == 0 || luCurrentBurningRouteIconIndex != KU_MAX_SATNAV_ICONS)   // PS3 cpp:1152
         {
+            bool lbShouldDisplayIcon;   // cpp:1154
             if (luCurrentBurningRouteIconIndex != KU_MAX_SATNAV_ICONS)
             {
                 luClosestIconIndex = luCurrentBurningRouteIconIndex;
                 lbShouldDisplayIcon = true;
             }
-        }
-        else if (luCurrentBurningRouteIconIndex != KU_MAX_SATNAV_ICONS)
-        {
-            luClosestIconIndex = luCurrentBurningRouteIconIndex;
-            lbShouldDisplayIcon = true;
-        }
-        else
-        {
-            lbShouldDisplayIcon = (lfClosestIconMagnitudeSquared != rw::math::fpu::MAX_FLOAT);
-        }
-
-        if (lbShouldDisplayIcon)
-        {
-            CGS_ASSERT_AT(luClosestIconIndex < KU_MAX_SATNAV_ICONS, "luClosestIconIndex < KU_MAX_SATNAV_ICONS", CGS_ARTIST_FILE, 1172);
-
-            lv3Position = maCachedSatNavIcons[luClosestIconIndex].mv3Position;
-            Vector2 lv2ScreenPixelPos = MapTransform::WorldToDevice(lv3Position, true);    // cpp:1177
-            lv2PositionPosNormalised = MapTransform::Transform(lv2ScreenPixelPos, MapTransform::GetDeviceSpace(), MapTransform::GetNormalisedSpace());
-            Vector4 lv4SatNavRect = MapTransform::GetSatNavViewRect();                     // cpp:1182
-            lv2PositionPosNormalised = Vector2((lv2PositionPosNormalised.X() - lv4SatNavRect.X()) / (lv4SatNavRect.Z() - lv4SatNavRect.X()),
-                                               (lv2PositionPosNormalised.Y() - lv4SatNavRect.Y()) / (lv4SatNavRect.W() - lv4SatNavRect.Y()));
-            lfEventStartX = lv2PositionPosNormalised.X();
-            lfEventStartY = lv2PositionPosNormalised.Y();
-
-            if (lfEventStartX < KF_CLAMPED_ICON_OFFSET)
-            {
-                lfEventStartX = KF_CLAMPED_ICON_OFFSET;
-            }
-            else if (lfEventStartX > 0.975)   // the double at 0x82057F28; the other three limits are single
-            {
-                lfEventStartX = 1.0f - KF_CLAMPED_ICON_OFFSET;
-            }
-
-            if (lfEventStartY < KF_CLAMPED_ICON_OFFSET)
-            {
-                lfEventStartY = KF_CLAMPED_ICON_OFFSET;
-            }
-            else if (lfEventStartY > 1.0f - KF_CLAMPED_ICON_OFFSET)
-            {
-                lfEventStartY = 1.0f - KF_CLAMPED_ICON_OFFSET;
-            }
-
-            CGS_ASSERT_STREAM_AT(lfEventStartX < 1.0f && lfEventStartX > 0.0f && lfEventStartY < 1.0f && lfEventStartY > 0.0f,
-                                 "Failed to clamp icon to sat nav properly. lfEventStartX = " << lfEventStartX << " lfEventStartY = " << lfEventStartY
-                                 << " lv2PositionNormalised" << lv2PositionPosNormalised << "\n", CGS_ARTIST_FILE, 1215);
-
-            if (meIconDisplayType == GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS)
-            {
-                RenderSatNavIcon(lfEventStartX, lafMiniIconHalfWidth[maCachedSatNavIcons[luClosestIconIndex].meSatNavIconType],
-                                 lfEventStartY, lafMiniIconHalfHeight[maCachedSatNavIcons[luClosestIconIndex].meSatNavIconType],
-                                 maCachedSatNavIcons[luClosestIconIndex].meSatNavIconType, maCachedSatNavIcons[luClosestIconIndex].muEventTypeIndex, lpRenderBuffer);
-            }
             else
             {
-                RenderSatNavIcon(lfEventStartX, lafIconHalfWidth[maCachedSatNavIcons[luClosestIconIndex].meSatNavIconType],
-                                 lfEventStartY, lafIconHalfHeight[maCachedSatNavIcons[luClosestIconIndex].meSatNavIconType],
-                                 maCachedSatNavIcons[luClosestIconIndex].meSatNavIconType, maCachedSatNavIcons[luClosestIconIndex].muEventTypeIndex, lpRenderBuffer);
+                lbShouldDisplayIcon = (lfClosestIconMagnitudeSquared != rw::math::fpu::MAX_FLOAT);
+            }
+
+            if (lbShouldDisplayIcon)
+            {
+                CGS_ASSERT_AT(luClosestIconIndex < KU_MAX_SATNAV_ICONS, "luClosestIconIndex < KU_MAX_SATNAV_ICONS", CGS_ARTIST_FILE, 1172);
+
+                lv3Position = maCachedSatNavIcons[luClosestIconIndex].mv3Position;
+                Vector2 lv2ScreenPixelPos = MapTransform::WorldToDevice(lv3Position, true);    // cpp:1177
+                lv2PositionPosNormalised = MapTransform::Transform(lv2ScreenPixelPos, MapTransform::GetDeviceSpace(), MapTransform::GetNormalisedSpace());
+                Vector4 lv4SatNavRect = MapTransform::GetSatNavViewRect();                     // cpp:1182
+                lv2PositionPosNormalised = Vector2((lv2PositionPosNormalised.X() - lv4SatNavRect.X()) / (lv4SatNavRect.Z() - lv4SatNavRect.X()),
+                                                   (lv2PositionPosNormalised.Y() - lv4SatNavRect.Y()) / (lv4SatNavRect.W() - lv4SatNavRect.Y()));
+                lfEventStartX = lv2PositionPosNormalised.X();
+                lfEventStartY = lv2PositionPosNormalised.Y();
+
+                if (lfEventStartX < KF_CLAMPED_ICON_OFFSET)
+                {
+                    lfEventStartX = KF_CLAMPED_ICON_OFFSET;
+                }
+                else if (lfEventStartX > 0.975)   // the double at 0x82057F28; the other three limits are single
+                {
+                    lfEventStartX = 1.0f - KF_CLAMPED_ICON_OFFSET;
+                }
+
+                if (lfEventStartY < KF_CLAMPED_ICON_OFFSET)
+                {
+                    lfEventStartY = KF_CLAMPED_ICON_OFFSET;
+                }
+                else if (lfEventStartY > 1.0f - KF_CLAMPED_ICON_OFFSET)
+                {
+                    lfEventStartY = 1.0f - KF_CLAMPED_ICON_OFFSET;
+                }
+
+                CGS_ASSERT_STREAM_AT(lfEventStartX < 1.0f && lfEventStartX > 0.0f && lfEventStartY < 1.0f && lfEventStartY > 0.0f,
+                                     "Failed to clamp icon to sat nav properly. lfEventStartX = " << lfEventStartX << " lfEventStartY = " << lfEventStartY
+                                     << " lv2PositionNormalised" << lv2PositionPosNormalised << "\n", CGS_ARTIST_FILE, 1215);
+
+                if (meIconDisplayType == GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS)
+                {
+                    RenderSatNavIcon(lfEventStartX, lafMiniIconHalfWidth[maCachedSatNavIcons[luClosestIconIndex].meSatNavIconType],
+                                     lfEventStartY, lafMiniIconHalfHeight[maCachedSatNavIcons[luClosestIconIndex].meSatNavIconType],
+                                     maCachedSatNavIcons[luClosestIconIndex].meSatNavIconType, maCachedSatNavIcons[luClosestIconIndex].muEventTypeIndex, lpRenderBuffer);
+                }
+                else
+                {
+                    RenderSatNavIcon(lfEventStartX, lafIconHalfWidth[maCachedSatNavIcons[luClosestIconIndex].meSatNavIconType],
+                                     lfEventStartY, lafIconHalfHeight[maCachedSatNavIcons[luClosestIconIndex].meSatNavIconType],
+                                     maCachedSatNavIcons[luClosestIconIndex].meSatNavIconType, maCachedSatNavIcons[luClosestIconIndex].muEventTypeIndex, lpRenderBuffer);
+                }
             }
         }
     }
