@@ -6597,11 +6597,8 @@ void RaceCarEntityModule::UpdateRaceCarCollisionTagging(
             else
             {
                 // No lane information: hold the last answer for a while, then give up on it.
-                if( mBoostManager.GetPreviousOncomingState() == E_ONCOMING_STATE_FALSE )
-                {
-                    mBoostManager.SetOncomingState( E_ONCOMING_STATE_FALSE );
-                }
-                else
+                // The FALSE arm stands last: its call is the one the other two FALSE arms are merged with (0x822D2490 to 0x822D241C).
+                if( mBoostManager.GetPreviousOncomingState() != E_ONCOMING_STATE_FALSE )
                 {
                     if( !mbOncomingTimerActive )
                     {
@@ -6624,6 +6621,10 @@ void RaceCarEntityModule::UpdateRaceCarCollisionTagging(
                             mBoostManager.SetOncomingState( E_ONCOMING_STATE_PREVIOUS );
                         }
                     }
+                }
+                else
+                {
+                    mBoostManager.SetOncomingState( E_ONCOMING_STATE_FALSE );
                 }
             }
         }
@@ -9969,6 +9970,7 @@ void RaceCarEntityModule::UpdateSerialiser(const RaceCarEntityModuleIO::InputBuf
                                            RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutputBuffer)
 {
     EActiveRaceCarIndex leActiveRaceCarIndex;                                          
+    BrnReplays::RaceCarEntitySerialiserStaticLayout* lpStaticData;                              // :9177
 
     if (mReplaySerialiser.IsRecording())
     {
@@ -10045,7 +10047,8 @@ void RaceCarEntityModule::UpdateSerialiser(const RaceCarEntityModuleIO::InputBuf
              leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
              leActiveRaceCarIndex++)
         {
-            if (mReplaySerialiser.GetStaticLayout()->mLiveFrame.mActiveRaceCars.IsRaceCarActive(leActiveRaceCarIndex))
+            lpStaticData = mReplaySerialiser.GetStaticLayout();
+            if (lpStaticData->mLiveFrame.mActiveRaceCars.IsRaceCarActive(leActiveRaceCarIndex))
             {
                 CgsSceneManager::EntityId lId;                                                       // :9277
                 lId.Set(E_ENTITYTYPE_REPLAY_RACECAR, leActiveRaceCarIndex, 0);

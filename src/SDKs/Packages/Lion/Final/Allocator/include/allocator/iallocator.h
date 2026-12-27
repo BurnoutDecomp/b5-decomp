@@ -44,28 +44,33 @@ struct TagValuePair
 
     const TagValuePair* mNext;
 
+    // Each constructor stores the tag, the value, then the link (cParticleEmitterManager::AppInit 0x829134E4..0x829134EC).
     TagValuePair(u32 auTag, s32 aiValue)
-        : mTag(auTag), mNext(0)
+        : mTag(auTag)
     {
         mValue.mInt = aiValue;
+        mNext = 0;
     }
 
     TagValuePair(u32 auTag, size_t auValue)
-        : mTag(auTag), mNext(0)
+        : mTag(auTag)
     {
         mValue.mSize = auValue;
+        mNext = 0;
     }
 
     TagValuePair(u32 auTag, f32 afValue)
-        : mTag(auTag), mNext(0)
+        : mTag(auTag)
     {
         mValue.mFloat = afValue;
+        mNext = 0;
     }
 
     TagValuePair(u32 auTag, const void* apValue)
-        : mTag(auTag), mNext(0)
+        : mTag(auTag)
     {
         mValue.mPointer = apValue;
+        mNext = 0;
     }
 
     // Prepend the right-hand tag. ARTIST 0x829089D0..0x829089F8 terminates

@@ -1050,14 +1050,6 @@ void SizeBehaviour::Process(const cParticleBehaviour& lpBhv,
 // The vector arms remove `Normalize(v) * Min(factor * MagnitudeSquared(v), 1)` behind an IsZero(v, epsilon)
 // guard (DWARF's call list: IsZero, VecFloat, MagnitudeSquared, Min, Normalize, SetVector3, operator*,
 // operator-); the scalar arms remove `s * Min(|s| * factor, 1)` (Abs, Min, operator*, operator-=).
-//
-// Measured 70.4 (r65, was 8.8): the bodies match instruction for instruction in the velocity and size arms; the
-// remaining difference is allocation. ARTIST hoists the address of mvDragFactorsVelRotScale (`addi r7, r31, 0x40`
-// at 0x8290DC4C) next to the other loop invariants and keeps mAcc's address in a fifth saved register (r29,
-// `__savegprlr_27`); ours recomputes the factor address at each of its five uses (`addi r11, r31, 0x40`) and keeps
-// mAcc's in r4 (`__savegprlr_28`), so the vector lanes land in other registers. `Min(GetVecFloat_One(), x)` is
-// ARTIST's operand order (`vminfp v10, v12, v10` at 0x8290DCB0); the reverse is the swapped operand. No DWARF
-// local or call moves the hoist; not tried: anything that is not in DWARF's list.
 // ------------------------------------------------------------------------------------------------
 struct DragBehaviour
 {
@@ -1079,14 +1071,13 @@ void DragBehaviour::Process(const cParticleEmitter::ParticleBuildData& lPBData,
 
     while (lvfDragTimeAdder >= lPBData.mvOrientStepAndDragFrameRateConstants.GetY())
     {
-        rw::math::vpu::VecFloat lvfVelMag;
-        rw::math::vpu::VecFloat lvfDragFactor;
+        // The velocity's drag stands in the two declarations, before the test (PS3 lines 1186, 1187 and 1192; 0x8290DC4C hoists the factors for it).
+        rw::math::vpu::VecFloat lvfVelMag     = rw::math::vpu::MagnitudeSquared(lSimulatedParticle.mVel.GetVector3());
+        rw::math::vpu::VecFloat lvfDragFactor = rw::math::vpu::Min(rw::math::vpu::GetVecFloat_One(), lPBData.mvDragFactorsVelRotScale.GetX() * lvfVelMag);
 
         // ---- velocity (asm 0x8290DC58..0x8290DCF0) ----------------------------------------
         if (!rw::math::vpu::IsZero(lSimulatedParticle.mVel.GetVector3(), rw::math::vpu::VecFloat(rw::math::fpu::EPSILON)))
         {
-            lvfVelMag     = rw::math::vpu::MagnitudeSquared(lSimulatedParticle.mVel.GetVector3());
-            lvfDragFactor = rw::math::vpu::Min(rw::math::vpu::GetVecFloat_One(), lPBData.mvDragFactorsVelRotScale.GetX() * lvfVelMag);
             lSimulatedParticle.mVel.SetVector3(lSimulatedParticle.mVel.GetVector3() -
                 rw::math::vpu::Normalize(lSimulatedParticle.mVel.GetVector3()) * lvfDragFactor);
         }

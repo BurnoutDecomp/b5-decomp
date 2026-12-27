@@ -130,19 +130,19 @@ void SparkFrameDataSet::Update(rw::math::vpu::Matrix44Affine::InParam lCurrentVi
         maFrames[0].mProjectionMatrix = lCurrentProjectionMatrix;
         maFrames[0].mfTimeStamp       = maFrames[luBaseFrame].mfTimeStampCopyForDebugBuildsOnly;
 
-        for (u32 luCount = 1; luCount < knSparksMaxBlurFrames; ++luCount)
+        for (u32 luCount = luBaseFrame; luCount < knSparksMaxBlurFrames; ++luCount)
         {
             const rw::math::vpu::Matrix44Affine lInverseView = rw::math::vpu::Inverse(maFrames[luCount].mViewMatrixCopyForDebugBuildsOnly);
             rw::math::vpu::Matrix44Affine lReconstructedInvViewMatrix = lInverseView * lBaseView * lInverseCurrView;
             const rw::math::vpu::Vector3 lLinearVelocity = lInverseBaseView.wAxis - lInverseView.wAxis;
             lReconstructedInvViewMatrix.wAxis = lInverseCurrView.wAxis - lLinearVelocity;
 
-            maFrames[luCount].mViewMatrix       = rw::math::vpu::Inverse(lReconstructedInvViewMatrix);
-            maFrames[luCount].mfTimeStamp       = maFrames[luCount].mfTimeStampCopyForDebugBuildsOnly;
-            maFrames[luCount].mProjectionMatrix = lCurrentProjectionMatrix;
+            maFrames[luCount - luBaseFrame].mViewMatrix       = rw::math::vpu::Inverse(lReconstructedInvViewMatrix);
+            maFrames[luCount - luBaseFrame].mfTimeStamp       = maFrames[luCount].mfTimeStampCopyForDebugBuildsOnly;
+            maFrames[luCount - luBaseFrame].mProjectionMatrix = lCurrentProjectionMatrix;
         }
 
-        for (u32 luCountB = knSparksMaxBlurFrames - 1; luCountB < knSparksMaxBlurFrames; ++luCountB)   // DWARF :1117
+        for (u32 luCountB = knSparksMaxBlurFrames - luBaseFrame; luCountB < knSparksMaxBlurFrames; ++luCountB)   // DWARF :1117
         {
             maFrames[luCountB].mfTimeStamp = maFrames[luCountB - 1].mfTimeStamp;
         }

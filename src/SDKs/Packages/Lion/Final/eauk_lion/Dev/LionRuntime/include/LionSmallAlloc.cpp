@@ -102,14 +102,16 @@ sLSAPage* PageCreate(u32 aPageSize)
 // trap is a null store: PS3 :716 `stw r9,0(r9)` with r9 = 0, ARTIST 0x8290AE90 `stw r9,0(0)` (the XDK drops a\r\n// plain null store, so it is written through a volatile pointer: the verified baseline of BinItemLink's\r\n// exact body before the helper moved here; the store itself is the evidence).
 void sLSABinItem::MarkZone(u32 aSize)
 {
+    u8* lpMem;    // DWARF :712
+    lpMem = reinterpret_cast<u8*>(this);
     if ((aSize & 1) != 0)
     {
         *reinterpret_cast<volatile int*>(0) = 0;
     }
     SetSize(static_cast<u8>(aSize));
     // Cast: the trailing size byte lies at block[aSize - 1] (PS3 0xD1DB10 .. 0xD1DB20 `stb r10,0(this+aSize-1)`)
-    // and sLSABinItem holds only the 6-byte tag (DWARF :74 .. :77), so the byte is reached as a u8 array.
-    reinterpret_cast<u8*>(this)[aSize - 1] = static_cast<u8>(aSize);
+    // and sLSABinItem holds only the 6-byte tag (DWARF :74 .. :77), so the byte is reached through lpMem.
+    lpMem[aSize - 1] = static_cast<u8>(aSize);
 }
 
 // DWARF LionSmallAlloc.cpp:433 .. :480; statement order from the PS3 line table (0xD2B6B8):
