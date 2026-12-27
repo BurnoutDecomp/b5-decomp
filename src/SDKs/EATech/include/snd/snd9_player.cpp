@@ -1311,7 +1311,7 @@ void* mp3PlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
 void* mp3PlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize)
 {
     SNDPACKET lPacket = {};
-    // One size for the allocation and the packet channel (0x82B838A0 and 0x82B838BC).
+    // One size for the allocation and the packet channel, kept in a register: the audio PDB lists no such local, the name is ours (0x82B838A0 and 0x82B838BC).
     int liPacketSize = SNDPKTPLAY_overhead(10);
     MP3STATE* lpState = static_cast<MP3STATE*>(
         SNDMEMI_alloc("MP3 Player Instance", sizeof(MP3STATE) + liPacketSize)); // 0x8214B438
@@ -1463,7 +1463,7 @@ void* wavePlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     unsigned short lusSampleSize;
     short lsNumChannels;
     unsigned long lulNumSampleFrames;
-    // One size for the allocation and the packet channel (0x82B84894 and 0x82B848B4).
+    // One size for the allocation and the packet channel, kept in a register: the audio PDB lists no such local, the name is ours (0x82B84894 and 0x82B848B4).
     int liPacketSize = SNDPKTPLAY_overhead(12);
     WAVESTATE* lpState = static_cast<WAVESTATE*>(
         SNDMEMI_alloc("WAVE Player Instance", sizeof(WAVESTATE) + liPacketSize)); // 0x8214B494
@@ -1720,7 +1720,7 @@ void* aiffPlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     unsigned int luNumSampleFrames;
     short lsSampleSize;
     short lsNumChannels;
-    // One size for the allocation and the packet channel (0x82B83190 and 0x82B831B0).
+    // One size for the allocation and the packet channel, kept in a register: the audio PDB lists no such local, the name is ours (0x82B83190 and 0x82B831B0).
     int liPacketSize = SNDPKTPLAY_overhead(12);
     AIFFSTATE* lpState = static_cast<AIFFSTATE*>(
         SNDMEMI_alloc("AIFF Player Instance", sizeof(AIFFSTATE) + liPacketSize)); // 0x8214B3FC
