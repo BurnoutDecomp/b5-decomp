@@ -276,7 +276,9 @@ namespace physics
     // rigidbodymethods.h:146 (the locals are DWARF's, :150..:183).
     __forceinline void RigidBody::InertiaDynamicUpdate(Inertia* inertia)
     {
-        rw::math::vpu::Vector3 ivt = inertia->GetInverseInertia();
+        // Read through the member, not the parameter: ARTIST keeps ivt's stack copy where SetTransform expands this
+        // (0x828A3FD0 and 0x826332B4) and not in DynamicUpdate (0x82BC2D60), which only this form gives.
+        rw::math::vpu::Vector3 ivt = mInertia->GetInverseInertia();
         rw::math::vpu::Vector3 ri = reinterpret_cast<const rw::math::vpu::Vector3&>(mRi);
         rw::math::vpu::Vector3 up = reinterpret_cast<const rw::math::vpu::Vector3&>(mUp);
         rw::math::vpu::Vector3 at = reinterpret_cast<const rw::math::vpu::Vector3&>(mAt);
@@ -286,9 +288,9 @@ namespace physics
 
         rw::math::vpu::Vector3 Ifull = sri * ri.X() + sup * up.X() + sat * at.X();
 
-        rw::math::vpu::Vector3 ri_ZYY(__vpermwi(__lvx(&ri, 0), 0x97));
-        rw::math::vpu::Vector3 up_ZYY(__vpermwi(__lvx(&up, 0), 0x97));
-        rw::math::vpu::Vector3 at_ZYY(__vpermwi(__lvx(&at, 0), 0x97));
+        rw::math::vpu::Vector3 ri_ZYY(__vpermwi(ri, 0x97));
+        rw::math::vpu::Vector3 up_ZYY(__vpermwi(up, 0x97));
+        rw::math::vpu::Vector3 at_ZYY(__vpermwi(at, 0x97));
 
         rw::math::vpu::Vector3 sri_ZYZ(__vpermwi(sri.mV, 0x9B));
         rw::math::vpu::Vector3 sup_ZYZ(__vpermwi(sup.mV, 0x9B));

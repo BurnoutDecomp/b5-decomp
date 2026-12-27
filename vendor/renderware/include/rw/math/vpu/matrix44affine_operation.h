@@ -805,8 +805,8 @@ namespace vpu
     // rwmath 1.02.00 matrix44affine_operation_inline.h:215-221 combines the four row results
     // with a bitwise `&` (every row is evaluated, no short-circuit): ARTIST
     // PhysicalBodyPart::UpdateRW materialises four bools and ANDs them (0x825E7CC8..0x825E7CD0).
-    // The rows are read through their accessors: the PS3 line table has matrix44affine_type_inline.h:392..395 inside every
-    // expansion, and ARTIST's order of the four ANDs in SolvePenetration (0x82621E94) needs them.
+    // The rows are read through their accessors because ARTIST's order of the four ANDs in SolvePenetration (0x82621E94)
+    // needs them; the PS3 lines matrix44affine_type_inline.h:392..395 are the copy constructor of its by-value parameter.
     // The SDK declares it `inline __attribute__ ((always_inline))`, the GCC spelling of a forced
     // inline; ARTIST inlines it with its four row checks, which the XDK inliner declines for a
     // plain `inline` of this size.
