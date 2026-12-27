@@ -308,7 +308,10 @@ private:
     {
         // The request record stores the state in one byte.
         const ERequestState leState = static_cast<ERequestState>(au8State);
-        return leState != E_REQUESTSTATE_COMPLETE && leState != E_REQUESTSTATE_FREE;
+        // The if form: RwacTimerClient orders its add (0x826EA1E8) by the temporaries this makes.
+        if (leState != E_REQUESTSTATE_COMPLETE && leState != E_REQUESTSTATE_FREE)
+            return true;
+        return false;
     }
     bool WaitForStartTime(Mixer *ctx, f64 adStartTime, u32 *apuSilence); // @0x8268CAF8
     bool GetFeedSlot(s32 *apiSlot);                                      // @0x826A4348

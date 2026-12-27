@@ -125,28 +125,28 @@ void JunkyardInAirEffect::UpdatePhysicsData(f32 lfTimeStep)
                 if (lWheels[liWheelIndex].mRoadContact.mbIsOnGround &&
                     !rw::math::fpu::IsSimilar(lWheels[liWheelIndex].mfSuspensionHeight, -1.0f, 0.05f))
                 {
-                    mPhysicsData.maWheelOnGround[liWheelIndex].Update(true);
+                    mPhysicsData.maWheelOnGround[liWheelIndex] = true;
                     ++luTotalWheelsOnGround;
                 }
                 else
                 {
-                    mPhysicsData.maWheelOnGround[liWheelIndex].Update(false);
+                    mPhysicsData.maWheelOnGround[liWheelIndex] = false;
                 }
                 mPhysicsData.mafSuspensionHeights[liWheelIndex] = lWheels[liWheelIndex].mfSuspensionHeight;
             }
 
-            mPhysicsData.mIsOnGround.Update(luTotalWheelsOnGround > 0);
+            mPhysicsData.mIsOnGround = luTotalWheelsOnGround > 0;
             if (!mPhysicsData.mIsOnGround.GetCurrent())
             {
-                mPhysicsData.mfTimeInAir.Update(mPhysicsData.mfTimeInAir.GetCurrent() + lfTimeStep);
+                mPhysicsData.mfTimeInAir = mPhysicsData.mfTimeInAir + lfTimeStep;
             }
             else
             {
-                mPhysicsData.mfTimeInAir.Update(0.0f);
+                mPhysicsData.mfTimeInAir = 0.0f;
             }
             mPhysicsData.mbIsCrashing = false;
 
-            mbIsVehicleValid.Update(lpVehiclePhysicsData->mCarAssetAttribKey != 0);
+            mbIsVehicleValid = lpVehiclePhysicsData->mCarAssetAttribKey != 0;
             if (mbIsVehicleValid.HasChangedTo(true))
                 FlushData(lpVehiclePhysicsData);
             mPhysicsData.mfTimeSinceReset += lfTimeStep;

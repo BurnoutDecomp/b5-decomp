@@ -54,6 +54,11 @@ namespace BrnDirector
     // DWARF BrnArbStateRoaming.cpp:38: the same for the pad (ARTIST 0x820019D4).
     const f32 ArbStateRoaming::KF_PAD_IDLE_TIME_BEFORE_PICTURE_PARADISE = 13.0f;
 
+    // ARTIST only (0x82001AB8 / 0x82001ABC, just before the payback names): the squared distances, 200 m and 100 m,
+    // between which the team effects of ProcessPossibleFX fade. No build names them.
+    const f32 KF_TEAM_EFFECT_FAR_DISTANCE_SQ  = 40000.0f;
+    const f32 KF_TEAM_EFFECT_NEAR_DISTANCE_SQ = 10000.0f;
+
     // DWARF BrnArbStateRoaming.cpp:44, by EPaybackType; three entries in ARTIST (0x82001AC0..0x82001ACC).
     const char* const ArbStateRoaming::KAPC_PAYBACK_EFFECT_NAMES[] =
     {
@@ -61,6 +66,10 @@ namespace BrnDirector
         "Boost_Lock",    // E_PAYBACK_TYPE_BOOST_LOCK       (1)
         "Boost_Steal"    // E_PAYBACK_TYPE_AGGRESSORS_CONTROLS_AFFECTS_VICTIM (2)
     };
+
+    // DWARF BrnArbStateRoaming.cpp:57 (ARTIST 0x82001ACC, the word after the payback names): the seconds between two
+    // flashes of the wrecked effect.
+    const f32 KF_TIME_BETWEEN_STROBES = 1.0f;
 
     // ------------------------------------------------------------------------
     // Construct @0x82259C00 -- build the camera, zero the per-state flags/timers, and seed the
@@ -681,8 +690,9 @@ namespace BrnDirector
                 Camera::EnsureEffectIsPlaying(
                     GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Damage_Crit",
                     1.0f - (rw::math::fpu::Clamp(lSharedInfo.mpAllVehicleData->GetSqDistanceOfNearestCarToPlayer(),
-                                                 10000.0f /* 0x82005D9C */, 40000.0f /* 0x82001AB8 */) - 10000.0f) /
-                               30000.0f);
+                                                 KF_TEAM_EFFECT_NEAR_DISTANCE_SQ, KF_TEAM_EFFECT_FAR_DISTANCE_SQ) -
+                            KF_TEAM_EFFECT_NEAR_DISTANCE_SQ) /
+                               (KF_TEAM_EFFECT_FAR_DISTANCE_SQ - KF_TEAM_EFFECT_NEAR_DISTANCE_SQ));
             }
 
             if (lSharedInfo.mpGameState->mbPlayerHitCheckpointThisFrame)
@@ -702,20 +712,21 @@ namespace BrnDirector
             else if (lSharedInfo.mpGameState->mbModeTimeExpired)
             {
                 if (lSharedInfo.mpAllVehicleData->SqDistanceOfNearestOpposingTeamMember(
-                        lSharedInfo.mpGameState->miPlayerTeam) < 10000.0f)
+                        lSharedInfo.mpGameState->miPlayerTeam) < KF_TEAM_EFFECT_NEAR_DISTANCE_SQ)
                 {
                     Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Wrecked",
-                                                  (1.0f - mfWreckedEffectAmount) * (1.0f - mfWreckedEffectAmount));
+                                                  (KF_TIME_BETWEEN_STROBES - mfWreckedEffectAmount) *
+                                                      (KF_TIME_BETWEEN_STROBES - mfWreckedEffectAmount));
 
                     mfWreckedEffectAmount -= lSharedInfo.mfTimestep;
                     if (mfWreckedEffectAmount < 0.0f)
                     {
-                        mfWreckedEffectAmount = 1.0f;
+                        mfWreckedEffectAmount = KF_TIME_BETWEEN_STROBES;
                     }
                 }
                 else
                 {
-                    mfWreckedEffectAmount = 1.0f;
+                    mfWreckedEffectAmount = KF_TIME_BETWEEN_STROBES;
                 }
             }
             break;
@@ -792,8 +803,9 @@ namespace BrnDirector
         if (mfImpactShakeAmount > 0.0f)
         {
             GetNonConstCamera().GetEffects().SetShakeType(mu8ImpactShakeType);
-            GetNonConstCamera().GetEffects().SetShakeFrequency(1.0f);
+            // ARTIST stores the amplitude first (0x82234F3C / 0x82234F44).
             GetNonConstCamera().GetEffects().SetShakeAmplitude(mfImpactShakeAmount);
+            GetNonConstCamera().GetEffects().SetShakeFrequency(1.0f);
         }
         else
         {

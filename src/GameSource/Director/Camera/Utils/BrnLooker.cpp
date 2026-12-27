@@ -194,14 +194,14 @@ void Looker::Zoom(const VecFloat lTimeStep,
 
     case Parameters::E_ZOOM_SCREEN_AREA:
     {
-        Vector2 lSizeOnScreen = GetSizeOnScreen(lCameraInOut, lfFOVInOut, lCamera.GetAspectRatio(), lTarget, lAABB);
+        Vector2 lSizeOnScreen = GetSizeOnScreen(lCameraInOut, lCamera.GetFOV(), lCamera.GetAspectRatio(), lTarget, lAABB);
         lfIdealFOV = GetFOVDegsToFitObjectToScreenArea(lCamera.GetFOV(), lSizeOnScreen, lParams.mfTargetSubjectSize);
         break;
     }
 
     case Parameters::E_ZOOM_SCREEN_REGION:
     {
-        Vector2 lSizeOnScreen = GetSizeOnScreen(lCameraInOut, lfFOVInOut, lCamera.GetAspectRatio(), lTarget, lAABB);
+        Vector2 lSizeOnScreen = GetSizeOnScreen(lCameraInOut, lCamera.GetFOV(), lCamera.GetAspectRatio(), lTarget, lAABB);
         lfIdealFOV = GetFOVDegsToFitObjectToScreenSize(lCamera.GetFOV(), lSizeOnScreen,
                                                        Vector2(lParams.mfTargetSubjectXSize, lParams.mfTargetSubjectYSize));
         break;

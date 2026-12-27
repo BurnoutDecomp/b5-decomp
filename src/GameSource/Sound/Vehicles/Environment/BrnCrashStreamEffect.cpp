@@ -7,6 +7,8 @@
 #include "SDKs/EATech/include/Nicotine/IDynamicMixer.hpp"
 #include "GameSource/GameState/BrnGameStateSharedIO.h"
 #include "GameSource/Sound/BrnMixerData.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"
 #include "GameSource/Sound/Global/BrnGlobalStateManager.h"
 #include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
@@ -250,34 +252,34 @@ CrashStreamEffect::GetCreateParams() const
 // output 0 and Gain2 / Gain3 (parameters 4, 5) from mixer output 1.
 // ---------------------------------------------------------------------------
 void CrashStreamEffect::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& arVoice,
-                                           f32 afGain, f32 /*afElapsedTime*/)
+                                           f32 lfStreamGain, f32 /*lfElapsedTime*/)
 {
-    const u32 luPauseControl = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("PauseControl"));
-    const u32 luSend = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
-
-    if (arVoice.GetCreateParams().mVoiceSpecName ==
-        static_cast<u32>(K_MusicVoiceSpecName.GetValue()))
+    // ARTIST 0x826B9EB0 reads the generated name arrays: MusicVoiceSpec's parameters 0x83008430 and sends 0x83006064,
+    // CrashStreamVoiceSpec's parameters 0x82FFBEA0 and send 0x830080BC.
+    if (K_MusicVoiceSpecName.GetValue() == arVoice.GetCreateParams().mVoiceSpecName)
     {
-        arVoice.SetParameter(1, 0.0f, &luPauseControl);
-        const f32 lfMixerGain = GetRWACMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL);
-        arVoice.SetGain(0, lfMixerGain * afGain, &luSend);
-        return;
+        using namespace BrnSound::ParameterIndexes::MusicVoiceSpec;
+        arVoice.SetParameter(PauseControl, 0.0f, gaMusicVoiceSpecParameterNames[PauseControl]);
+        arVoice.SetGain(0, GetRWACMixerOutputValue(E_MIXER_SHOWTIME_STREAM_IMPACT_VOLUME, Nicotine::DMixIO::DMX_VOL) * lfStreamGain,
+                        BrnSound::SendIndexes::MusicVoiceSpec::gaMusicVoiceSpecSendNames[0]);
     }
+    else
+    {
+        using namespace BrnSound::ParameterIndexes::CrashStreamVoiceSpec;
+        arVoice.SetParameter(1, 0.0f, gaCrashStreamVoiceSpecParameterNames[1]);   // PauseControl
+        arVoice.SetGain(0, lfStreamGain, BrnSound::SendIndexes::CrashStreamVoiceSpec::gaCrashStreamVoiceSpecSendNames[0]);
 
-    arVoice.SetParameter(1, 0.0f, &luPauseControl);
-    arVoice.SetGain(0, afGain, &luSend);
+        // DWARF BrnCrashStreamEffect.cpp:358 / :359 / :364 / :365.
+        ECrashStreamOutputParameters leRealTimeSlider   = E_MIXER_CRASH_STREAM_REALTIME_VOLUME;
+        ECrashStreamOutputParameters leImpactTimeSlider = E_MIXER_CRASH_STREAM_IMPACT_VOLUME;
+        f32 lfVolumeNormalTime = GetRWACMixerOutputValue(leRealTimeSlider, Nicotine::DMixIO::DMX_VOL);
+        f32 lfVolumeImpactTime = GetRWACMixerOutputValue(leImpactTimeSlider, Nicotine::DMixIO::DMX_VOL);
 
-    const f32 lfMixerGain1 = GetRWACMixerOutputValue(1, Nicotine::DMixIO::DMX_VOL);
-    const f32 lfMixerGain0 = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
-    const u32 luGain0 = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Gain0"));
-    const u32 luGain1 = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Gain1"));
-    const u32 luGain2 = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Gain2"));
-    const u32 luGain3 = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Gain3"));
-    arVoice.SetParameter(2, lfMixerGain0, &luGain0);
-    arVoice.SetParameter(3, lfMixerGain0, &luGain1);
-    arVoice.SetParameter(4, lfMixerGain1, &luGain2);
-    arVoice.SetParameter(5, lfMixerGain1, &luGain3);
+        arVoice.SetParameter(2, lfVolumeImpactTime, gaCrashStreamVoiceSpecParameterNames[2]);   // Gain0
+        arVoice.SetParameter(3, lfVolumeImpactTime, gaCrashStreamVoiceSpecParameterNames[3]);   // Gain1
+        arVoice.SetParameter(4, lfVolumeNormalTime, gaCrashStreamVoiceSpecParameterNames[4]);   // Gain2
+        arVoice.SetParameter(5, lfVolumeNormalTime, gaCrashStreamVoiceSpecParameterNames[5]);   // Gain3
+    }
 }
 
 // ---------------------------------------------------------------------------

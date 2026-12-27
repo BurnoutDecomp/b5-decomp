@@ -413,8 +413,7 @@ private:
             return lTo;
         }
 
-        lScratch = rw::math::vpu::Transpose(lFrom);
-        lScratch = rw::math::vpu::Mult(lScratch, lTo);
+        lScratch = rw::math::vpu::Mult(rw::math::vpu::Transpose(lFrom), lTo);
 
         rw::math::vpu::QueryRotate(lScratch, lAxis, lrAngle);
 

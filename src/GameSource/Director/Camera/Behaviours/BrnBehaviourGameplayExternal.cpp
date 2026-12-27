@@ -607,7 +607,7 @@ void BehaviourGameplayExternal::InterpolateLastPlayerTransform(const Matrix44Aff
 {
     // The conversions to f32 are read in place from the stack slot in ARTIST (from 0x82224BF0): VecFloat::GetFloat.
     // Locals are the DWARF's (.cpp:579..:590).
-    ::VecFloat lvfOutAngle = rw::math::vpu::AngleBetweenVectors(lPlayerTransform.zAxis, mLastPlayerTransform.zAxis);
+    ::VecFloat lvfOutAngle = rw::math::vpu::AngleBetweenVectors(mLastPlayerTransform.zAxis, lPlayerTransform.zAxis);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lvfOutAngle), "IsValid( lvfOutAngle )", CGS_ARTIST_FILE, 654);
 
     ::VecFloat lvfSpeedMod = rw::math::vpu::Max(lvfPlayerSpeed - KVF_LAST_PLAYER_TRANSFORM_SPEED_TO_INTERP_MPS, rw::math::vpu::GetVecFloat_Zero());
