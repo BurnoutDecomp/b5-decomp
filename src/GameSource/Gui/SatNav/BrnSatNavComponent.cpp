@@ -458,95 +458,71 @@ f32 SatNavComponent::GetViewDistance(f32 lfSpeedMph, s32 liCurrentZoomLevel)
     return KAF_ZOOM_VIEW_SCALE[liCurrentZoomLevel] * lfViewDist;
 }
 
-// @ 0x8244EEC8 -- build the four corners of the zoomed world window around the car.
-// STATIC (the X360 body never reads `this`; r3 is the out pointer). Decoded from the
-// banked asm (h3_dump.txt); the VMX128 matrix work (XMMatrixRotationY + the vmaddfp128
-// row transforms) is reconstructed per-lane per the semantic-SIMD policy.
-void SatNavComponent::GetZoomedCarWorldRect(Vector3* lpOutCorners, Vector3 lv3CarPosition,
-                                            f32 lfSpeedMph, f32 lfOrientation,
+// @ 0x8244EEC8 -- the four corners of the zoomed world window around the car. Locals and helpers from DWARF
+// (BrnSatNav.cpp:696..769); the trajectory shift and the two rotations follow ARTIST.
+void SatNavComponent::GetZoomedCarWorldRect(Vector3* lv3Dest, Vector3 lv3CarPosition,
+                                            f32 lfCarSpeedMph, f32 lfCarRotation,
                                             bool lbRotateMap, bool lbUseTrajectory,
                                             s32 liZoomLevel)
 {
     CGS_ASSERT_AT(liZoomLevel >= 0, "leCurrentZoomLevel >= E_SAT_NAV_ZOOM_IN_MAX", CGS_ARTIST_FILE, 729);   // :729 (non-gating)
     CGS_ASSERT_AT(liZoomLevel <= 1, "leCurrentZoomLevel <= E_SAT_NAV_ZOOM_OUT_MAX", CGS_ARTIST_FILE, 730);  // :730 (non-gating)
 
-    const f32 lfViewDistance = GetViewDistance(lfSpeedMph, liZoomLevel);
+    f32 lfViewDist = GetViewDistance(lfCarSpeedMph, liZoomLevel);          // :698
+    f32 lfFront    = lfViewDist;   // :701
+    f32 lfBack     = lfViewDist;   // :702
+    f32 lfLeft     = lfViewDist;   // :703
+    f32 lfRight    = lfViewDist;   // :704
+    f32 lfScalar;                    // :706, nothing in ARTIST reads it
 
-    // The speed band (function-local statics 0.5 / 0.75 on the X360 -- guard bits
-    // collapse to the constants): t = clamp(0.5 + 0.25*clamp01(mph/120), 0.5, 0.75);
-    // back = (1 - t) * 2d (the trajectory arm's rear offset).
-    f32 lfRatio = lfSpeedMph * 0.0083333338f;   // flt_82056EDC == 1/120
-    if (lfRatio < 0.0f) lfRatio = 0.0f;
-    if (lfRatio > 1.0f) lfRatio = 1.0f;
-    f32 lfT = 0.5f + 0.25f * lfRatio;
-    if (lfT < 0.5f)  lfT = 0.5f;
-    if (lfT > 0.75f) lfT = 0.75f;
-    const f32 lfBack = (1.0f - lfT) * (lfViewDistance * 2.0f);
+    static const f32 KF_CAR_MAX_MPH   = 120.0f;                            // :712, folded into 0x82056EDC
+    static const f32 KF_MIN_VIEW      = 0.5f;                              // :713, 0x82001DA0
+    static const f32 KF_MAX_VIEW      = 0.75f;                             // :714, 0x82004018
+    static const f32 KF_MIN_VIEW_LERP = KF_MIN_VIEW;                       // :715, 0x82FB3744, set on the first call (guard 0x82FB3748)
+    static const f32 KF_MAX_VIEW_LERP = KF_MAX_VIEW;                       // :716, 0x82FB3740
 
-    // The orientation matrix M1 (computed unconditionally): RotationY(orientation),
-    // guarded to the IDENTITY when the orientation is NaN (the asm's vcmpeqfp
-    // self-equality test on the splatted lane -- gIVector/82181510/82181520 rows).
-    f32 lfCos1 = 1.0f, lfSin1 = 0.0f;
-    if (lfOrientation == lfOrientation)
+    f32 lfCarSpeedProp = rw::math::vpu::Clamp(lfCarSpeedMph / KF_CAR_MAX_MPH, 0.0f, 1.0f);                      // :718
+    f32 lfCarSpeedLerp = rw::math::vpu::Lerp(KF_MIN_VIEW_LERP, KF_MAX_VIEW_LERP, lfCarSpeedProp);               // :719
+    lfCarSpeedLerp     = rw::math::vpu::Clamp(lfCarSpeedLerp, KF_MIN_VIEW, KF_MAX_VIEW);
+    f32 lfViewBack     = (1.0f - lfCarSpeedLerp) * (lfViewDist * 2.0f);    // :724
+
+    Matrix33 lm33MapRotation = rw::math::vpu::IsNaN(lfCarRotation) ? Matrix33(rw::math::vpu::GetVector3_XAxis(), rw::math::vpu::GetVector3_YAxis(), rw::math::vpu::GetVector3_ZAxis()) : rw::math::vpu::Matrix33FromYRotationAngle(lfCarRotation);   // :727
+
+    Vector3 lv3Front(0.0f, 0.0f, lfFront);   // :730
+    Vector3 lv3Left(lfLeft, 0.0f, 0.0f);   // :731
+    Vector3 lv3Right(-lfRight, 0.0f, 0.0f);   // :732
+    Vector3 lv3Back(0.0f, 0.0f, -lfBack);   // :733
+
+    if (lbRotateMap)                                                       // :735
     {
-        lfCos1 = cosf(lfOrientation);
-        lfSin1 = sinf(lfOrientation);
-    }
-
-    // The four base points: (0,0,+d), (+d,0,0), (-d,0,0), (0,0,-d).
-    // RotationY rows: row0 = {cos, 0, -sin}, row2 = {sin, 0, cos};
-    // T(x,0,z) = {x*cos + z*sin, 0, z*cos - x*sin}.
-    f32 lfTzX, lfTzZ;   // T(0,0,+d)
-    f32 lfTxX, lfTxZ;   // T(+d,0,0)
-
-    if (lbRotateMap)
-    {
-        // Rotate-map: transform by M1 directly (identity when NaN-guarded).
-        lfTzX = lfViewDistance * lfSin1;
-        lfTzZ = lfViewDistance * lfCos1;
-        lfTxX = lfViewDistance * lfCos1;
-        lfTxZ = -lfViewDistance * lfSin1;
+        lv3Front = lv3Front * lm33MapRotation;
+        lv3Left  = lv3Left * lm33MapRotation;
+        lv3Right = lv3Right * lm33MapRotation;
+        lv3Back  = lv3Back * lm33MapRotation;
     }
     else
     {
-        // Fixed map: RotationY(pi) (flt_82054BDC), with the optional trajectory shift:
-        // every base point is first moved back by S = M1 . (0, 0, (d-back)*0.5) --
-        // the M1 rows, NOT the pi matrix (the asm reuses v127/v126/v125 here).
-        const f32 KF_PI = 3.1415927f;
-        const f32 lfCos2 = cosf(KF_PI);
-        const f32 lfSin2 = sinf(KF_PI);
-
-        f32 lfShiftX = 0.0f, lfShiftZ = 0.0f;
+        Matrix33 lm33CarRotation = rw::math::vpu::Matrix33FromYRotationAngle(rw::math::fpu::PI);    // :746, 0x82054BDC
         if (lbUseTrajectory)
         {
-            const f32 lfHalf = (lfViewDistance - lfBack) * 0.5f;
-            lfShiftX = lfHalf * lfSin1;
-            lfShiftZ = lfHalf * lfCos1;
+            // The window moves back along the car's heading, 0x8244F224..0x8244F270.
+            Vector3 lv3MapOffset(0.0f, 0.0f, (lfViewDist - lfViewBack) * 0.5f);    // :750
+            lv3MapOffset = lv3MapOffset * lm33MapRotation;
+            lv3Left  -= lv3MapOffset;
+            lv3Right -= lv3MapOffset;
+            lv3Front -= lv3MapOffset;
+            lv3Back  -= lv3MapOffset;
         }
-
-        // T2 of the shifted points. The shift subtracts from EVERY base point and each
-        // corner sums TWO transformed points, so the folded centre offset is -2*T2(S)
-        // (corner = pos + T2(pz - S) + T2(px - S) = pos + T2(pz) + T2(px) - 2*T2(S)).
-        lfTzX = lfViewDistance * lfSin2;
-        lfTzZ = lfViewDistance * lfCos2;
-        lfTxX = lfViewDistance * lfCos2;
-        lfTxZ = -lfViewDistance * lfSin2;
-
-        lv3CarPosition.mV.x += -2.0f * (lfShiftX * lfCos2 + lfShiftZ * lfSin2);
-        lv3CarPosition.mV.z += -2.0f * (lfShiftZ * lfCos2 - lfShiftX * lfSin2);
+        lv3Front = lv3Front * lm33CarRotation;
+        lv3Left  = lv3Left * lm33CarRotation;
+        lv3Right = lv3Right * lm33CarRotation;
+        lv3Back  = lv3Back * lm33CarRotation;
     }
 
-    // corners = centre +/- T(z-axis) +/- T(x-axis) (X360 vaddfp tail, stores at
-    // out+0x00/0x10/0x20/0x30).
-    for (u32 lu = 0; lu < 4; ++lu)
-    {
-        const f32 lfSz = (lu == 0 || lu == 2) ? 1.0f : -1.0f;   // +Tz on [0]/[2]
-        const f32 lfSx = (lu == 0 || lu == 1) ? 1.0f : -1.0f;   // +Tx on [0]/[1]
-        lpOutCorners[lu].mV.x = lv3CarPosition.mV.x + lfSz * lfTzX + lfSx * lfTxX;
-        lpOutCorners[lu].mV.y = lv3CarPosition.mV.y;
-        lpOutCorners[lu].mV.z = lv3CarPosition.mV.z + lfSz * lfTzZ + lfSx * lfTxZ;
-        lpOutCorners[lu].mV.w = 0.0f;
-    }
+    lv3Dest[0] = lv3CarPosition + lv3Front + lv3Left;                      // :766
+    lv3Dest[1] = lv3CarPosition + lv3Back + lv3Left;
+    lv3Dest[2] = lv3CarPosition + lv3Front + lv3Right;
+    lv3Dest[3] = lv3CarPosition + lv3Back + lv3Right;
 }
 
 // @ 0x82447D30 -- a bare forward: restyle the embedded north indicator for the mode.

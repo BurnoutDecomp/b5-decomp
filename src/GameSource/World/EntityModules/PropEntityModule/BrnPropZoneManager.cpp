@@ -715,33 +715,33 @@ namespace BrnWorld
 
             static const f32 KF_MAX_VALID_POSITION_ALONG_AXIS = 15000.0f;                                // :714, 0x8201D2BC (a function static on PS3 too)
             CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "IsValid(lTransform)", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 746);
-            CGS_ASSERT_STREAM_AT(lTransform.Pos().GetX() < KF_MAX_VALID_POSITION_ALONG_AXIS,
+            CGS_ASSERT_STREAM_AT(lTransform.wAxis.GetX() < KF_MAX_VALID_POSITION_ALONG_AXIS,
                                  "Exploding prop, resource id: " << CgsDev::E_PRINTMODE_HEXONCE
-                                     << laTypeData->GetType(lpProp->GetTypeId())->GetResourceId().GetHash() << "\n",
+                                     << laTypeData->GetType(lpProp->GetTypeId())->mResourceId.GetHash() << "\n",
                                  CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 747);
-            CGS_ASSERT_STREAM_AT(lTransform.Pos().GetY() < KF_MAX_VALID_POSITION_ALONG_AXIS,
+            CGS_ASSERT_STREAM_AT(lTransform.wAxis.GetY() < KF_MAX_VALID_POSITION_ALONG_AXIS,
                                  "Exploding prop, resource id: " << CgsDev::E_PRINTMODE_HEXONCE
-                                     << laTypeData->GetType(lpProp->GetTypeId())->GetResourceId().GetHash() << "\n",
+                                     << laTypeData->GetType(lpProp->GetTypeId())->mResourceId.GetHash() << "\n",
                                  CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 748);
-            CGS_ASSERT_STREAM_AT(lTransform.Pos().GetZ() < KF_MAX_VALID_POSITION_ALONG_AXIS,
+            CGS_ASSERT_STREAM_AT(lTransform.wAxis.GetZ() < KF_MAX_VALID_POSITION_ALONG_AXIS,
                                  "Exploding prop, resource id: " << CgsDev::E_PRINTMODE_HEXONCE
-                                     << laTypeData->GetType(lpProp->GetTypeId())->GetResourceId().GetHash() << "\n",
+                                     << laTypeData->GetType(lpProp->GetTypeId())->mResourceId.GetHash() << "\n",
                                  CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 749);
-            CGS_ASSERT_STREAM_AT(lTransform.Pos().GetX() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
+            CGS_ASSERT_STREAM_AT(lTransform.wAxis.GetX() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
                                  "Exploding prop, resource id: " << CgsDev::E_PRINTMODE_HEXONCE
-                                     << laTypeData->GetType(lpProp->GetTypeId())->GetResourceId().GetHash() << "\n",
+                                     << laTypeData->GetType(lpProp->GetTypeId())->mResourceId.GetHash() << "\n",
                                  CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 750);
-            CGS_ASSERT_STREAM_AT(lTransform.Pos().GetZ() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
+            CGS_ASSERT_STREAM_AT(lTransform.wAxis.GetZ() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
                                  "Exploding prop, resource id: " << CgsDev::E_PRINTMODE_HEXONCE
-                                     << laTypeData->GetType(lpProp->GetTypeId())->GetResourceId().GetHash() << "\n",
+                                     << laTypeData->GetType(lpProp->GetTypeId())->mResourceId.GetHash() << "\n",
                                  CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 751);
-            if (lTransform.Pos().GetY() < -KF_MAX_VALID_POSITION_ALONG_AXIS)                             // :723
+            if (lTransform.wAxis.GetY() < -KF_MAX_VALID_POSITION_ALONG_AXIS)                             // :723
             {
                 CGS_FAIL_STREAM_AT("Prop " << liPropIndex                                                // :725
                                        << " with resource id: " << CgsDev::E_PRINTMODE_HEXONCE
-                                       << laTypeData->GetType(lpProp->GetTypeId())->GetResourceId().GetHash()
+                                       << laTypeData->GetType(lpProp->GetTypeId())->mResourceId.GetHash()
                                        << " instance id: " << lpProp->GetInstanceID()
-                                       << " position: " << lTransform.Pos()
+                                       << " position: " << lTransform.wAxis
                                        << " in zone " << static_cast<s32>(lpProp->GetZone())
                                        << " fell out of the world \n ",
                                    CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 762);
@@ -791,7 +791,7 @@ namespace BrnWorld
                             lpOutput->GetPropBecamePhysicalEventQueue()->AllocateEventSafe();
                         if (lpEvent != 0)                                                                // :783
                         {
-                            lpEvent->mPosition = lpProp->GetWorldTransform().Pos();
+                            lpEvent->mPosition = lpProp->GetWorldTransform().wAxis;
                         }
 
                         PropEntityIO::PropVFXLocatorEvent lVFXEvent;                                     // 0x822F1580..0x822F15C8
@@ -801,9 +801,9 @@ namespace BrnWorld
 
                         if (lpType->IsOverheadSign())                                                    // 0x822F15D8
                         {
-                            BrnGameState::GameStateModuleIO::HitOverheadSignEvent lEvent;
-                            lEvent.muRaceCarId = static_cast<u8>(liPropIndex);
-                            lpOutput->GetHitOverheadSignQueue()->AddEvent(lEvent);
+                            BrnGameState::GameStateModuleIO::HitOverheadSignEvent lHitPropEvent;
+                            lHitPropEvent.muRaceCarId = static_cast<u8>(liPropIndex);
+                            lpOutput->GetHitOverheadSignQueue()->AddEvent(lHitPropEvent);
                         }
                     }
 
@@ -811,7 +811,7 @@ namespace BrnWorld
                     PropVolumeInstanceID lPropVolumeInstanceID;                                          // :773
                     lPropVolumeInstanceID.Construct();
                     lPropVolumeInstanceID.Set(lEntityId, 0);
-                    lpSceneInterface->SetEntityPosition(lEntityId, lpProp->GetWorldTransform().Pos());
+                    lpSceneInterface->SetEntityPosition(lEntityId, lpProp->GetWorldTransform().wAxis);
 
                     if (lpProp->IsAddedToContactGen())                                                   // :813
                     {
@@ -854,7 +854,7 @@ namespace BrnWorld
 
             if (!lbFrozen)
             {
-                lpSceneInterface->SetEntityPosition(lEntityId, lpPart->mWorldTransform.Pos());
+                lpSceneInterface->SetEntityPosition(lEntityId, lpPart->mWorldTransform.wAxis);
                 if (lpProp->IsAddedToContactGen())                                                       // :866
                 {
                     for (luVolumeIndex = 0; luVolumeIndex < lpPartType->GetNumberOfVolumes(); ++luVolumeIndex)   // :869

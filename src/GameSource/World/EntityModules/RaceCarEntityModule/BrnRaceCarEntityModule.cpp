@@ -1402,12 +1402,12 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
             const CgsGraphics::Model* lpModel = lpCarGraphicsSpec->mppPartModels[ luPartIdx ];                // :3502
             if ( lpModel && lpModel->DoesStateExist( lpRenderParams->GetLOD() ) )
             {
-                CGS_ASSERT_AT( rw::math::vpu::IsNormal3x3( lpCarGraphicsSpec->GetPartLocators()[ luPartIdx ], 0.01f ),
+                CGS_ASSERT_AT( rw::math::vpu::IsNormal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ], 0.01f ),
                                "IsNormal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ], 0.01f )", CGS_ARTIST_FILE, 3583 );
-                CGS_ASSERT_AT( rw::math::vpu::IsOrthogonal3x3( lpCarGraphicsSpec->GetPartLocators()[ luPartIdx ] ),
+                CGS_ASSERT_AT( rw::math::vpu::IsOrthogonal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ] ),
                                "IsOrthogonal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ] )", CGS_ARTIST_FILE, 3584 );
 
-                Matrix44Affine lPartMatrix = rw::math::vpu::Mult( lpCarGraphicsSpec->GetPartLocators()[ luPartIdx ], lBodyTransform );   // :3506
+                Matrix44Affine lPartMatrix = rw::math::vpu::Mult( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ], lBodyTransform );   // :3506
                 bool lbIsAttached = true;                                                                   // :3512
 
                 for ( s32 liDetachedPartEventIndex = 0; liDetachedPartEventIndex < lpRenderParams->GetDetachedPartQueue().GetLength();
@@ -1479,32 +1479,33 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
         // X360 only (0x822D0964..0x822D0F64): the cracked panes, each with its own fracture constants.
         if ( lbRenderAttachedParts )
         {
-            for ( u32 luGlass = 0; luGlass < lpCarGraphicsSpec->muShatteredGlassPartsCount; ++luGlass )
+            for ( u32 luPart = 0; luPart < lpCarGraphicsSpec->muShatteredGlassPartsCount; ++luPart )              // :3623
             {
-                const BrnVehicle::ShatteredGlassPart* lpPart = &lpCarGraphicsSpec->GetShatteredGlassParts()[ luGlass ];
+                const BrnVehicle::ShatteredGlassPart* lpPart = &lpCarGraphicsSpec->mpShatteredGlassParts[ luPart ];   // :3625
                 CGS_ASSERT_AT( lpPart != 0, "lpPart != NULL", CGS_ARTIST_FILE, 3701 );
 
-                const s32 liPane = static_cast< s32 >( lpPart->muBodyPartType ) - 16;
-                const f32 lfFracture = lpRenderParams->GetCrackedGlassFractureAmountN( liPane );
-                if ( ( lpRenderParams->GetRenderDamageFlag() & ( 1u << liPane ) ) != 0 && !( lfFracture > 1.0f ) )
+                u32 luActualbodyPartIndex = lpPart->muBodyPartType - 16;                                     // :3628
+                u8 lu8PartDamageFlag;                                                                        // :3631; ARTIST reads the flags after the fracture amount (0x822D09E4)
+                f32 lfCrackedGlassFractureAmount = lpRenderParams->GetCrackedGlassFractureAmountN( luActualbodyPartIndex );   // :3633
+                if ( ( ( lu8PartDamageFlag = lpRenderParams->GetRenderDamageFlag() ) & ( 1u << luActualbodyPartIndex ) ) != 0 && !( lfCrackedGlassFractureAmount > 1.0f ) )
                 {
-                    const f32 lfEqualisation = lpRenderParams->GetCrackedGlassEqualisationFactorN( liPane );
-                    SetGlassFractureConstants( lfFracture, lfEqualisation, lpRenderParams->GetCrackedGlassScaleFactorsN( liPane ),
-                                               KAV_GLASS_FRACTURE_UV_OFFSETS[ luGlass ] );
+                    f32 lfEqualisationFactor = lpRenderParams->GetCrackedGlassEqualisationFactorN( luActualbodyPartIndex );   // :3642
+                    SetGlassFractureConstants( lfCrackedGlassFractureAmount, lfEqualisationFactor,
+                                               lpRenderParams->GetCrackedGlassScaleFactorsN( luActualbodyPartIndex ),
+                                               KAV_GLASS_FRACTURE_UV_OFFSETS[ luPart ] );
 
-                    Matrix44Affine lGlassMatrix = rw::math::vpu::Mult( lpCarGraphicsSpec->GetPartLocators()[ lpPart->muBodyPartIndex ], lBodyTransform );
+                    Matrix44Affine lPartMatrix = rw::math::vpu::Mult( lpCarGraphicsSpec->mpPartLocators[ lpPart->muBodyPartIndex ], lBodyTransform );   // :3647
                     for ( s32 liDetachedPartEventIndex = 0; liDetachedPartEventIndex < lpRenderParams->GetDetachedPartQueue().GetLength();
-                          ++liDetachedPartEventIndex )
+                          ++liDetachedPartEventIndex )                                                      // :3650
                     {
                         const DetachedPartRenderEvent* lpDetachedPart =
-                            &lpRenderParams->GetDetachedPartQueue().GetEvent( liDetachedPartEventIndex );
+                            &lpRenderParams->GetDetachedPartQueue().GetEvent( liDetachedPartEventIndex );   // :3652
                         if ( lpDetachedPart->miPartIndex == static_cast< s32 >( lpPart->muBodyPartIndex ) )
                         {
-                            lGlassMatrix = lpDetachedPart->mTransform;
+                            lPartMatrix = lpDetachedPart->mTransform;
                             break;
                         }
                     }
-
                     if ( !lbRenderDamagedCar && !DEBUG_mbOverrideDamage )
                     {
                         liTechnique = lbUseZOnlyPath ? 2 : 1;
@@ -1516,12 +1517,12 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
 
                     if ( lbUseZOnlyPath )
                     {
-                        lpPart->GetModel()->RenderZOnly( CgsGraphics::Model::E_STATE_LOD_0, lpDispatchFrame, lGlassMatrix, liModelOnlyDisplayList,
+                        lpPart->mpModel->RenderZOnly( CgsGraphics::Model::E_STATE_LOD_0, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList,
                                                          liOpaqueList, liTechnique, false, 0 );
                     }
                     else
                     {
-                        lpPart->GetModel()->RenderModelOnly( CgsGraphics::Model::E_STATE_LOD_0, lpDispatchFrame, lGlassMatrix, liModelOnlyDisplayList,
+                        lpPart->mpModel->RenderModelOnly( CgsGraphics::Model::E_STATE_LOD_0, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList,
                                                              liOpaqueList, liTransparentList, true, liTechnique, false, false, 0xFF, 0, 0, 0, 0, 0 );
                     }
                 }
@@ -3793,7 +3794,7 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions( RaceCarEntityModuleIO:
             {
 
                 // DWARF :2511 kfTimeInWaterBeforeReset, flt_82001C98 (0x822CED28..0x822CED34); its block encloses the IsCrashing test.
-                const f32 kfTimeInWaterBeforeReset = 1.0f;
+                static const f32 kfTimeInWaterBeforeReset = 1.0f;    // read again on each pass (0x822CED30), as a function static
 
                 // IsCrashing(): the inlined header accessor with its IsAttached() assert (BrnActiveRaceCar.h:1418,
                 // 0x822CECE8..0x822CED10), then the byte at +0x52A (0x822CED14).
@@ -4562,18 +4563,16 @@ void RaceCarEntityModule::GenerateDispatchLists(
 
         for (s32 liVisibleEntityIdx = 0; liVisibleEntityIdx < liVisibleEntityCount; ++liVisibleEntityIdx)    // :3106
         {
-            const CgsSceneManager::EntityId lEntityId = laVisibleEntityArray.GetItem(liVisibleEntityIdx);
+            const CgsSceneManager::EntityId lEntityId = laVisibleEntityArray[liVisibleEntityIdx];
             if (!mbInReplay)
             {
-                rw::math::vpu::VecFloat lDistanceDiff;
-                {
                     const u16                     luEntityIndex       = lEntityId.GetEntityIndex();                                                      // :3112
                     const Vector3                 lDistanceDiffVector = lCameraPosition - maActiveRaceCars[luEntityIndex].GetTransform().Pos();       // :3113
                     const rw::math::vpu::VecFloat lDistanceDiffSq     = rw::math::vpu::MagnitudeSquared(lDistanceDiffVector);                          // :3114
-                    lDistanceDiff = rw::math::vpu::Sqrt(lDistanceDiffSq);                                                                                  // :3115
+                    const rw::math::vpu::VecFloat lDistanceDiff       = rw::math::vpu::Sqrt(lDistanceDiffSq);                                                                                  // :3115
                     if (lbFarShadowMapCullOptimisation && lDistanceDiffSq < saNearShadowMapThreshSq[lpShadowMap->GetCurrentShadowMap()])
                         continue;
-                }
+                {
 
                 bool lbRenderAttachedParts = true;    // :3131
                 CGS_ASSERT_AT(lEntityId.GetOwner() == E_ENTITYTYPE_RACECAR, "RaceCarEntityModule trying to render something that isn't a RaceCar", CGS_ARTIST_FILE, 3192);
@@ -4624,6 +4623,7 @@ void RaceCarEntityModule::GenerateDispatchLists(
                     && !lpRaceCarState->mbCrashing && !maActiveRaceCars[luEntityIndex].GetRenderParams()->IsEngineOff() && !maActiveRaceCars[luEntityIndex].GetRenderParams()->IsRaceCarHidden())
                     SubmitCoronasForRaceCar(lpCoronaSubmissionInterface, lpPhysicsSpec, lpRenderParams,
                                            luEntityIndex == static_cast<u16>(mePlayerActiveRaceCarIndex));
+                }
             }
             else
             {
@@ -8442,8 +8442,7 @@ void RaceCarEntityModule::HandleSelectionRequestStreamingAction(
                         }
                     }
 
-                    // DWARF lists lWheelId by value; ARTIST's registers (r27, r26) come out only from a reference or from the call written in place.
-                    const CgsID lWheelId = mpWheelList->GetWheelData( liWheelIndex )->mID;   // :7623
+                    CgsID lWheelId = mpWheelList->GetWheelData( liWheelIndex )->GetId();   // :7623
                     mRaceCarStreamer.SetDesiredVehicleData( liSlotIndex, lCarId, lWheelId,
                                                             lpAction->maiPriorities[liRequestIndex] );
 

@@ -87,6 +87,8 @@ namespace CgsGraphics { extern ShaderConstantTable mShaderConstantTable; }
 
 #include "rw/math/vpu/matrix44_operation.h"                                  // Mult(Matrix44Affine, Matrix44)
 
+#include "SDKs/EATech/include/rw/math/vpu/detail/matrix44_operation_platform_inline.h"   // Mult(Vector4, Matrix44)
+
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ClientCore.h"              // CMassiveClientCore::Instance
 
 namespace BrnWorld
@@ -177,33 +179,6 @@ namespace
         void*              mapResources[N];
         const char* const* mpapcNames;
     };
-
-    // Row-vector point transform through a full 4x4 (w = 1).
-    Vector4 TransformToClip(Matrix44::InParam lrMatrix, Vector3::InParam lrPoint)
-    {
-        const f32 lfPointX = lrPoint.GetX();
-        const f32 lfPointY = lrPoint.GetY();
-        const f32 lfPointZ = lrPoint.GetZ();
-        return Vector4(
-            lfPointX * lrMatrix.xAxis.GetX().GetFloat() + lfPointY * lrMatrix.yAxis.GetX().GetFloat() +
-                lfPointZ * lrMatrix.zAxis.GetX().GetFloat() + lrMatrix.wAxis.GetX().GetFloat(),
-            lfPointX * lrMatrix.xAxis.GetY().GetFloat() + lfPointY * lrMatrix.yAxis.GetY().GetFloat() +
-                lfPointZ * lrMatrix.zAxis.GetY().GetFloat() + lrMatrix.wAxis.GetY().GetFloat(),
-            lfPointX * lrMatrix.xAxis.GetZ().GetFloat() + lfPointY * lrMatrix.yAxis.GetZ().GetFloat() +
-                lfPointZ * lrMatrix.zAxis.GetZ().GetFloat() + lrMatrix.wAxis.GetZ().GetFloat(),
-            lfPointX * lrMatrix.xAxis.GetW().GetFloat() + lfPointY * lrMatrix.yAxis.GetW().GetFloat() +
-                lfPointZ * lrMatrix.zAxis.GetW().GetFloat() + lrMatrix.wAxis.GetW().GetFloat());
-    }
-
-    // Clip space -> the reference screen: ((clip / w) + 1) * 0.5 * (1280, 720).
-    Vector3 ClipToScreen(const Vector4& lrClip)
-    {
-        const f32 lfInvW = 1.0f / lrClip.GetW().GetFloat();
-        return Vector3(
-            (lrClip.GetX().GetFloat() * lfInvW + 1.0f) * 0.5f * static_cast<f32>(KU_IMPRESSION_SCREEN_WIDTH),
-            (lrClip.GetY().GetFloat() * lfInvW + 1.0f) * 0.5f * static_cast<f32>(KU_IMPRESSION_SCREEN_HEIGHT),
-            0.0f);
-    }
 }
 
 // =============================================================================
@@ -577,41 +552,40 @@ void
 WorldEntityModule::UpdateMassive( BrnUpdateSet lUpdateSet )
 {
     mMassive.Update();
-    mMassive.SetIsPaused( ( lUpdateSet & KU_UPDATE_SET_IN_GAME ) == 0 ||
-                          ( lUpdateSet & KU_UPDATE_SET_MASSIVE_PAUSE ) != 0 );
+    mMassive.SetIsPaused( ( ( lUpdateSet & KU_UPDATE_SET_IN_GAME ) == 0 ) |
+                          ( ( lUpdateSet & KU_UPDATE_SET_MASSIVE_PAUSE ) != 0 ) );
 
     if ( MassiveAdClient3::CMassiveClientCore::Instance() != 0 &&
          !mbMassiveSubscribersCreated &&
          mbDownloadMassiveTextures &&
          mMassive.IsSafeToDownload() )
     {
-        bool lbCreateNext = true;
-
-        if ( miNumMassiveSubscribersCreated - 1 >= 0 )
+        const BrnMassive::BrnMassiveSubscriber* lpPrevious = 0;
+        s32 liPrevious = miNumMassiveSubscribersCreated - 1;
+        if ( liPrevious >= 0 )
         {
-            const BrnMassive::BrnMassiveSubscriber* lpPrevious =
-                mMassive.GetSubscriberAtIndex( miNumMassiveSubscribersCreated - 1 );
+            lpPrevious = mMassive.GetSubscriberAtIndex( liPrevious );
             CGS_ASSERT_AT( lpPrevious, "Invalid Subscriber has been created" , CGS_ARTIST_FILE, 821);
-            if ( lpPrevious != 0 && !lpPrevious->IsDownloadFinished() )
-            {
-                lbCreateNext = false;
-            }
         }
 
-        if ( lbCreateNext && miNumMassiveSubscribersCreated < KI_NUM_MASSIVE_TEXTURES )
+        if ( !lpPrevious || lpPrevious->IsDownloadFinished() )
         {
-            // ARTIST 0x822A83A4..0x822A8464 indexes the texture table again for every argument, the last one first.
-            mMassive.CreateSubscriber(
-                miNumMassiveSubscribersCreated,
-                reinterpret_cast<void*>( mapDynamicAdvertTextures[ miNumMassiveSubscribersCreated ]->Format.BaseAddress << 12 ),
-                renderengine::Texture::GetPixelDataSize(
+            if ( miNumMassiveSubscribersCreated < KI_NUM_MASSIVE_TEXTURES )
+            {
+                // ARTIST 0x822A83A4..0x822A8464 indexes the texture table again for every argument, the last one first.
+                u32 luPixelDataSize = renderengine::Texture::GetPixelDataSize(
                     mapDynamicAdvertTextures[ miNumMassiveSubscribersCreated ]->GetType(),
                     mapDynamicAdvertTextures[ miNumMassiveSubscribersCreated ]->GetWidth(),
                     mapDynamicAdvertTextures[ miNumMassiveSubscribersCreated ]->GetHeight(),
                     mapDynamicAdvertTextures[ miNumMassiveSubscribersCreated ]->GetDepth(),
                     mapDynamicAdvertTextures[ miNumMassiveSubscribersCreated ]->GetFormat(),
-                    mapDynamicAdvertTextures[ miNumMassiveSubscribersCreated ]->Format.MaxMipLevel + 1 ) );
-            miNumMassiveSubscribersCreated++;
+                    mapDynamicAdvertTextures[ miNumMassiveSubscribersCreated ]->Format.MaxMipLevel + 1 );
+                mMassive.CreateSubscriber(
+                    miNumMassiveSubscribersCreated,
+                    reinterpret_cast<void*>( mapDynamicAdvertTextures[ miNumMassiveSubscribersCreated ]->Format.BaseAddress << 12 ),
+                    luPixelDataSize );
+                miNumMassiveSubscribersCreated++;
+            }
         }
 
         if ( miNumMassiveSubscribersCreated == KI_NUM_MASSIVE_TEXTURES )
@@ -1264,6 +1238,8 @@ WorldEntityModule::OnWorldGraphicsLoadComplete( const BrnResource::GameDataIO::G
     f32 lrSphereRadius;
     WorldEntityIO::OutputBuffer_PreScene* lpOutput;
     CgsSceneManager::VolumeInstanceId lWorldInstanceId;
+    CgsSceneManager::VolumeId lVolumeId;    // DWARF :1657, unused
+    s32 liNumInstanceLists;    // :1658, unused
     s32 liNumInstances;
     s32 liInstanceListCount = liListIndex;
     s32 liInstanceCount;
@@ -1315,7 +1291,8 @@ WorldEntityModule::OnWorldGraphicsLoadComplete( const BrnResource::GameDataIO::G
                     rw::math::vpu::Magnitude( lpInstance->GetTransform().xAxis ),
                     rw::math::vpu::Magnitude( lpInstance->GetTransform().yAxis ) ),
                 rw::math::vpu::Magnitude( lpInstance->GetTransform().zAxis ) );
-            lrSphereRadius = lpRenderable->mBoundingSphere.GetPlus() * lfSphereScale;
+            lrSphereRadius = lpRenderable->mBoundingSphere.GetPlus();
+            lrSphereRadius *= lfSphereScale;
 
             lWorldInstanceId.Set( KU_ENTITY_OWNER_WORLD, liInstanceListCount, liInstanceCount, 0 );
 
@@ -2120,10 +2097,11 @@ WorldEntityModule::GenerateMassiveImpressionData( Matrix44Affine::InParam lTrans
                                                   Vector3::InParam lCameraPosition,
                                                   Vector3::InParam lCameraDirection )
 {
-    if ( !mMassive.mbImpressionFrameStarted )
+    BrnMassive::BrnMassive* lpMassive = &mMassive;
+    if ( !lpMassive->mbImpressionFrameStarted )
     {
-        mMassive.mbSafeToDownload = true;
-        mMassive.mbImpressionFrameStarted = true;
+        lpMassive->mbSafeToDownload = true;
+        lpMassive->mbImpressionFrameStarted = true;
     }
 
     const Renderable* lpRenderable = lpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 );
@@ -2136,7 +2114,7 @@ WorldEntityModule::GenerateMassiveImpressionData( Matrix44Affine::InParam lTrans
         return;
     }
 
-    BrnMassive::MassiveLookupTableItem* lpItem = mMassive.GetSubscriberDataAtIndex( luRenderableIndex );
+    BrnMassive::MassiveLookupTableItem* lpItem = lpMassive->GetSubscriberDataAtIndex( luRenderableIndex );
     if ( lpItem == 0 )
     {
         return;
@@ -2162,44 +2140,42 @@ WorldEntityModule::GenerateMassiveImpressionData( Matrix44Affine::InParam lTrans
 
     if ( lpSubscriber == 0 )
     {
-        mMassive.mbImpressionFrameStarted = true;
-        mMassive.mbSafeToDownload = false;
+        lpMassive->mbImpressionFrameStarted = true;
+        lpMassive->mbSafeToDownload = false;
         return;
     }
 
-    const Vector3 lBoundingBoxMin = lpItem->mBoundingBoxMin;
-    const Vector3 lBoundingBoxMax = lpItem->mBoundingBoxMax;
+    Vector3 lBoundingBoxMin = lpItem->mBoundingBoxMin;
+    Vector3 lBoundingBoxMax = lpItem->mBoundingBoxMax;
 
-    // The eight box corners (bit 0 = x, bit 1 = y, bit 2 = z take the maximum).
-    Vector3 laCorners[8];
-    for ( s32 liCorner = 0; liCorner < 8; ++liCorner )
-    {
-        laCorners[ liCorner ] = Vector3(
-            static_cast<f32>(( liCorner & 1 ) ? lBoundingBoxMax.GetX() : lBoundingBoxMin.GetX()),
-            static_cast<f32>(( liCorner & 2 ) ? lBoundingBoxMax.GetY() : lBoundingBoxMin.GetY()),
-            static_cast<f32>(( liCorner & 4 ) ? lBoundingBoxMax.GetZ() : lBoundingBoxMin.GetZ()));
-    }
+    // The box centre, then its eight corners (bit 0 = x, bit 1 = y, bit 2 = z take the maximum): nine points in a row at
+    // 0xD0(r1)..0x150(r1), 0x822C38B4..0x822C39C4. No build names the locals of this X360-only function.
+    Vector3 laCorners[9];
+    laCorners[1] = lBoundingBoxMin;
+    laCorners[2] = Vector3( lBoundingBoxMax.GetX(), lBoundingBoxMin.GetY(), lBoundingBoxMin.GetZ() );
+    laCorners[3] = Vector3( lBoundingBoxMin.GetX(), lBoundingBoxMax.GetY(), lBoundingBoxMin.GetZ() );
+    laCorners[4] = Vector3( lBoundingBoxMax.GetX(), lBoundingBoxMax.GetY(), lBoundingBoxMin.GetZ() );
+    laCorners[5] = Vector3( lBoundingBoxMin.GetX(), lBoundingBoxMin.GetY(), lBoundingBoxMax.GetZ() );
+    laCorners[6] = Vector3( lBoundingBoxMax.GetX(), lBoundingBoxMin.GetY(), lBoundingBoxMax.GetZ() );
+    laCorners[7] = Vector3( lBoundingBoxMin.GetX(), lBoundingBoxMax.GetY(), lBoundingBoxMax.GetZ() );
+    laCorners[8] = lBoundingBoxMax;
 
-    Vector3 lCentre = ( lBoundingBoxMax - lBoundingBoxMin ) * 0.5f + lBoundingBoxMin;
+    laCorners[0] = lBoundingBoxMin + ( lBoundingBoxMax - lBoundingBoxMin ) * 0.5f;
 
-    const Matrix44 lWorldViewProjection = rw::math::vpu::Mult( lTransform, lCameraViewProjection );
+    Matrix44 lWorldViewProjection = rw::math::vpu::Mult( lTransform, lCameraViewProjection );
 
     // The box centre must be inside the view volume.
-    const Vector4 lCentreClip = TransformToClip( lWorldViewProjection, lCentre );
-    const f32 lfCentreW = std::fabs( lCentreClip.GetW() );
-    if ( std::fabs( lCentreClip.GetX() ) > lfCentreW ||
-         std::fabs( lCentreClip.GetY() ) > lfCentreW ||
-         std::fabs( lCentreClip.GetZ() ) > lfCentreW )
+    Vector4 lClip = rw::math::vpu::Abs( rw::math::vpu::Mult( Vector4( laCorners[ 0 ], 1.0f ), lWorldViewProjection ) );
+    if ( lClip.GetX() > lClip.GetW() || lClip.GetY() > lClip.GetW() || lClip.GetZ() > lClip.GetW() )
     {
         return;
     }
 
     s32 liCornersInView = 0;
-    for ( s32 liCorner = 0; liCorner < 8; ++liCorner )
+    for ( s32 liCorner = 1; liCorner < 9; ++liCorner )
     {
-        const Vector4 lClip = TransformToClip( lWorldViewProjection, laCorners[ liCorner ] );
-        const f32 lfW = std::fabs( lClip.GetW() );
-        if ( lfW >= std::fabs( lClip.GetX() ) && lfW >= std::fabs( lClip.GetY() ) && lfW >= std::fabs( lClip.GetZ() ) )
+        lClip = rw::math::vpu::Abs( rw::math::vpu::Mult( Vector4( laCorners[ liCorner ], 1.0f ), lWorldViewProjection ) );
+        if ( lClip.GetW() >= lClip.GetX() && lClip.GetW() >= lClip.GetY() && lClip.GetW() >= lClip.GetZ() )
         {
             ++liCornersInView;
         }
@@ -2211,32 +2187,30 @@ WorldEntityModule::GenerateMassiveImpressionData( Matrix44Affine::InParam lTrans
     }
 
     // Facing term: how directly the advert's At axis points at the camera, clamped to [0, 1].
-    const Vector3 lWorldCentre = rw::math::vpu::TransformPoint( lCentre, lTransform );
-    const Vector3 lToCamera = lCameraPosition - lWorldCentre;
-    const Vector3 lAt = lTransform.At();
-    const Vector3 lAtDirection = lAt * ( 1.0f / std::sqrt( rw::math::vpu::MagnitudeSquared( lAt ) ) );
-    const Vector3 lToCameraDirection =
-        lToCamera * ( 1.0f / std::sqrt( rw::math::vpu::MagnitudeSquared( lToCamera ) ) );
-    f32 lfAngle = rw::math::vpu::Dot( lToCameraDirection, lAtDirection );
-    lfAngle = ( lfAngle > 0.0f ) ? lfAngle : 0.0f;
-    lfAngle = ( lfAngle < 1.0f ) ? lfAngle : 1.0f;
-    const bool lbInView = lfAngle > 0.0f;
+    Vector4 lCentre4( laCorners[ 0 ], 1.0f );
+    Vector3 lWorldCentre = lTransform.xAxis * lCentre4.GetX() + lTransform.yAxis * lCentre4.GetY() + lTransform.zAxis * lCentre4.GetZ() + lTransform.wAxis * lCentre4.GetW();
+    f32 lfAngle = rw::math::vpu::Clamp( rw::math::vpu::Dot( rw::math::vpu::Normalize( lCameraPosition - lWorldCentre ),
+                                                            rw::math::vpu::Normalize( lTransform.zAxis ) ), VecFloat( 0.0f ), VecFloat( 1.0f ) );
+    bool lbInView = lfAngle > 0.0f ? true : false;
 
     // Projected size: the screen distance between the box's (min.x, min.y, max.z) corner and
-    // its maximum corner on the reference screen.
-    const Vector3 lScreenSpaceBBoxMin = ClipToScreen( TransformToClip( lWorldViewProjection, laCorners[ 4 ] ) );
-    const Vector3 lScreenSpaceBBoxMax = ClipToScreen( TransformToClip( lWorldViewProjection, lBoundingBoxMax ) );
+    // its maximum corner on the reference screen (1280 at 0x8201A7A8, 720 at 0x8201A7A4).
+    Vector4 lClipMin = rw::math::vpu::Mult( Vector4( laCorners[ 5 ], 1.0f ), lWorldViewProjection );
+    lClipMin = ( lClipMin / lClipMin.GetW() + VecFloat( 1.0f ) ) * 0.5f;
+    Vector3 lScreenSpaceBBoxMin = Vector3( lClipMin.GetVector() ) * Vector3( 1280.0f, 720.0f, 0.0f );    // 0x8201A7A8, 0x8201A7A4
+    Vector4 lClipMax = rw::math::vpu::Mult( Vector4( lBoundingBoxMax, 1.0f ), lWorldViewProjection );
+    lClipMax = ( lClipMax / lClipMax.GetW() + VecFloat( 1.0f ) ) * 0.5f;
+    Vector3 lScreenSpaceBBoxMax = Vector3( lClipMax.GetVector() ) * Vector3( 1280.0f, 720.0f, 0.0f );
     CGS_ASSERT_AT( rw::math::vpu::Magnitude( lScreenSpaceBBoxMax - lScreenSpaceBBoxMin ) >= 0.0f,
                 "RwMathVPU::Magnitude( lScreenSpaceBBoxMax - lScreenSpaceBBoxMin ) >= 0.0f" , CGS_ARTIST_FILE, 2889);
-    const s32 liScreenSize =
-        static_cast<s32>( rw::math::vpu::Magnitude( lScreenSpaceBBoxMax - lScreenSpaceBBoxMin ) );
+    u32 luScreenSize = static_cast<u32>( rw::math::vpu::Magnitude( lScreenSpaceBBoxMax - lScreenSpaceBBoxMin ).GetFloat() );
 
     if ( mbMassive3dDebug )
     {
         DEBUG_RenderAdvert( lTransform, lBoundingBoxMin, lBoundingBoxMax );
     }
 
-    lpSubscriber->SetImpressionData( lbInView, lfAngle, static_cast<u32>( liScreenSize ),
+    lpSubscriber->SetImpressionData( lbInView, lfAngle, luScreenSize,
                                      KU_IMPRESSION_SCREEN_WIDTH, KU_IMPRESSION_SCREEN_HEIGHT );
 }
 

@@ -33,6 +33,7 @@
 #include "../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModuleDebugComponent.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/CrashPlay/BrnCrashPlayManager.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/CrashPlay/BrnCrashPlayDebugComponent.cpp"
+#include "../World/EntityModules/RaceCarEntityModule/CrashPlay/BrnCrashCombo.cpp"  // every function dropped by ARTIST's linker; its constants stand at 0x82014A98
 #include "../World/EntityModules/WorldEntityModule/BrnWorldEntityModule.cpp"
 #include "../World/EntityModules/WorldEntityModule/Bridges/WorldEntityBridgePVSToOutput.cpp"
 #include "../World/EntityModules/WorldEntityModule/BrnWorldEntityModuleIO_OutputBuffer_Prepare.cpp"  // unity member 24 (ARTIST ...WorldEntityModule/BrnWorldEntityModuleIO.cpp, DWARF :27..:160 in this order: Prepare, InputPreScene, OutputPreScene, the four empty buffers, InputPostPhysics, OutputPostPhysics, GenerateDispatchLists); the x360 tree splits it over the next seven files

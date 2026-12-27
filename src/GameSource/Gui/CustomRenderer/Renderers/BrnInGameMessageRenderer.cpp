@@ -945,7 +945,7 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpIm2dRe
             mTextObject.mv2BottomRight.Set(K_MESSAGE_START_POS_X, mfTextPosY + K_MESSAGE_HEIGHT);
             mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
 
-            f32 lfStringWidth = mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String);
+            f32 lfStringWidth = mTextObject.mpFont->GetStringWidth(mTextObject.GetText());
             mTextObject.SetStringWidth(lfStringWidth);
             lfStringWidth = mTextObject.mfFontHeight * lfStringWidth;
             mpTextRenderer->RenderString(lpIm2dRenderBuffer, mTextObject);

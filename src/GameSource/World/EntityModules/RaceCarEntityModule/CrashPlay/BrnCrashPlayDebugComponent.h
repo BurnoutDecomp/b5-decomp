@@ -37,11 +37,6 @@ namespace BrnWorld
 
     // BrnCrashPlayManager.h:34 / :36 (DecFIGS DWARF, values printed by the dump).
 
-    struct CrashCombo
-    {
-        f32 mafSpins[3];
-    };
-
     struct CrashBreakerParams
     {
         bool mbIsActive;

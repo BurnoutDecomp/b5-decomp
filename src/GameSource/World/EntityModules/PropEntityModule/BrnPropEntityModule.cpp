@@ -1948,8 +1948,8 @@ static void _AssertRenderLayout()
 
                         // @0x822EF3F4..0x822EF454: the part's body starts at its offset in the prop's frame.
                         lPartTransform = lpInstance->GetWorldTransform();
-                        lPartTransform.Pos() += rw::math::vpu::TransformVector( lpType->maParts[ liIndex ].GetOffset(),
-                                                                               lPartTransform );
+                        lPartTransform.wAxis += rw::math::vpu::TransformVector( lpType->maParts[ liIndex ].GetOffset(),
+                                                                                lPartTransform );
 
                         lpOutput->GetPropInputInterface()->AddPartInstance( lEntityId, lpInstance->GetTypeId(), liIndex,   // :1515
                                                                             lPartTransform, liPhysicalPartSlot );
