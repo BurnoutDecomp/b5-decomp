@@ -5628,6 +5628,8 @@ namespace BrnGui
         if (mpGuiCache != 0 && mpGuiCache->IsLocalPlayerHost())
         {
             lLaunchingOverlayRequest.Construct("CNOnlLchGmH");
+            lLaunchingOverlayRequest.AddMessageParam(KU_LAUNCH_PARAM_GAME_MODE,
+                                                     KPAC_MODE_STRINGS[lpLaunchingEvent->meGameMode]);
         }
         else
         {
@@ -5638,10 +5640,9 @@ namespace BrnGui
             lLaunchingOverlayRequest.Construct("CNOnlLchGame");
             lLaunchingOverlayRequest.AddMessageParam(KU_LAUNCH_PARAM_PLAYER_NAME,
                                                      lpPlayerStatusData->mPlayerName.GetPlayerName());
+            lLaunchingOverlayRequest.AddMessageParam(KU_LAUNCH_PARAM_GAME_MODE,
+                                                     KPAC_MODE_STRINGS[lpLaunchingEvent->meGameMode]);
         }
-
-        lLaunchingOverlayRequest.AddMessageParam(KU_LAUNCH_PARAM_GAME_MODE,
-                                                 KPAC_MODE_STRINGS[lpLaunchingEvent->meGameMode]);
 
         mpStateInterface->OutputGuiEvent(lLaunchingOverlayRequest);
     }

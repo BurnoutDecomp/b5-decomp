@@ -217,7 +217,10 @@ namespace BrnGui
             {
                 case E_OPTION_CAMERAS:
                 {
-                    u64 lToggleOptionIds[3] = { 0, 1, 2 };   // DWARF cpp:1071
+                    u64 lToggleOptionIds[3];   // DWARF cpp:1071, filled at :1072 to :1074 with the second slot first (0x824C0354)
+                    lToggleOptionIds[1] = 1;
+                    lToggleOptionIds[0] = 0;
+                    lToggleOptionIds[2] = 2;
                     lpMenuToggleGroup->SetupToggle(leOption, 3, true, KAPC_OPTIONS[leOption],
                                                    KAPC_USB_CAMERA_LABELS, lToggleOptionIds);
                     lpMenuToggleGroup->HighlightItem(leOption, meCameraUserOption);

@@ -56,7 +56,14 @@ namespace BrnGui
         // The camera icon follows the connection every call.
         void SetCameraConnected(bool lbConnected)
         {
-            mCameraIcon.SetState(lbConnected ? "on" : "off");
+            if (lbConnected)
+            {
+                mCameraIcon.SetState("on");
+            }
+            else
+            {
+                mCameraIcon.SetState("off");
+            }
         }
 
         // The crown icon only changes with the flag ("crown" is the state the load
@@ -101,12 +108,12 @@ namespace BrnGui
                 meTeam = leTeam;
                 switch (leTeam)
                 {
-                case BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM:
-                    mTeamIcon.SetState("red");
-                    break;
-
                 case BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM:
                     mTeamIcon.SetState("blue");
+                    break;
+
+                case BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM:
+                    mTeamIcon.SetState("red");
                     break;
 
                 default:

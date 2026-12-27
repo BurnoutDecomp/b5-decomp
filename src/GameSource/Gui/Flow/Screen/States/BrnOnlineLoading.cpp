@@ -464,6 +464,8 @@ namespace BrnGui
                               "[ liPlayerInfoIndex ].mPlayerID", CGS_ARTIST_FILE, 644);
                 CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 647);
 
+                // The PS3 build passes the row's team straight on. ARTIST picks it first (no team in a free burn, 0x8248551C..0x82485534)
+                // and keeps it in r31 over the camera icon's call: a local DWARF cannot name.
                 BrnGameState::GameStateModuleIO::EPlayerTeam leTeam =
                     mpGuiCache->GetGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN
                         ? BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE

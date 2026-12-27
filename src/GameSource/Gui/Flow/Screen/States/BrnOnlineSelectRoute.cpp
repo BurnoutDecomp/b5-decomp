@@ -981,13 +981,25 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         switch (leSelectRound)
         {
         case E_SELECT_ROUND_FORWARDS:
-            liOffset = mpGuiCache->GetOnlineGameMode() ==
-                           BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE ? 2 : 1;
+            if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+            {
+                liOffset = 2;
+            }
+            else
+            {
+                liOffset = 1;
+            }
             break;
 
         case E_SELECT_ROUND_BACKWARDS:
-            liOffset = mpGuiCache->GetOnlineGameMode() ==
-                           BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE ? -2 : -1;
+            if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+            {
+                liOffset = -2;
+            }
+            else
+            {
+                liOffset = -1;
+            }
             break;
 
         default:

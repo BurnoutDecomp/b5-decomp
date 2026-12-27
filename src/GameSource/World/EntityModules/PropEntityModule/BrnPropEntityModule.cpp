@@ -2840,7 +2840,7 @@ static void _AssertRenderLayout()
             // header returned by the call at 0x82303304. So this goes through the committed
             // PropZoneManager forwarder.
             mZoneManager.RecordPropPositions( &mPropEntitySerialiser,
-                                              GetPropPhysicsDataHeader() );
+                                              mpPropPhysicsDataHeader.GetMemoryResource() );   // the non-const overload, 0x822CA1E8
 
             // Then copy each loaded zone's persistent "already hit" run into that zone's
             // record in the frame, so playback respawns exactly what the live run did.
@@ -2860,12 +2860,14 @@ static void _AssertRenderLayout()
                 // assert from the same inline does NOT diverge: 0x82303390 `cmpwi r11,-1 ;
                 // bne` fires baked line 0x112 == 274 exactly when muLength == KU_INVALID,
                 // which is what CgsSet.h:98 spells.
-                const u16 lu16ZoneId = mLoadedZones[ liZone ];
+                // The PS3 build has no recording pass, so DWARF has no name for this local. ARTIST reads it once (0x823033D4)
+                // and hands the same register to both calls.
+                const s32 liZoneId = mLoadedZones[ liZone ];
 
                 CgsContainers::BitArray<BrnReplays::KU_PROPS_PER_ZONE> lHitProps;
-                mZoneManager.GetHitPropsFromZone( &lHitProps, lu16ZoneId );
+                mZoneManager.GetHitPropsFromZone( &lHitProps, liZoneId );
 
-                mPropEntitySerialiser.SetPropsPreviouslyHit( lu16ZoneId, lHitProps );
+                mPropEntitySerialiser.SetPropsPreviouslyHit( liZoneId, lHitProps );
             }
 
             CgsDev::PerfMonCpu::StopMonitor( miSerialisePM );
