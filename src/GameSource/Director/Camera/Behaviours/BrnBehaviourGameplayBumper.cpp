@@ -217,6 +217,7 @@ bool BehaviourGameplayBumper::Update(Camera& lCamera, const BehaviourSharedInfo&
     }
 
     Matrix44Affine lWheelPlaneMatrix;
+    Vector3        lvFrontAxle;   // DWARF :98. No build reads it.
     Vector3        lvGroundNormal(0.0f, 0.0f, 0.0f);
 
     // The ground under the front wheels, or the car's own up when both are off it.

@@ -758,17 +758,17 @@ namespace BrnWorld
 
                     if (lbFellOutOfTheWorld)                                                             // :750
                     {
-                        PropVolumeInstanceID lPropVolumeInstanceID;
-                        lPropVolumeInstanceID.Construct();
-                        lPropVolumeInstanceID.Set(lEntityId, 0);
+                        PropVolumeInstanceID lVolumeInstanceId;
+                        lVolumeInstanceId.Construct();
+                        lVolumeInstanceId.Set(lEntityId, 0);
                         if (lpProp->IsAddedToContactGen())                                               // :755
                         {
-                            RemovePropFromContactGeneration(lpProp, lpType, lPropVolumeInstanceID,       // :757
+                            RemovePropFromContactGeneration(lpProp, lpType, lVolumeInstanceId,       // :757
                                                             lpOutput->GetSceneInputInterface());
                         }
                         if (lpProp->IsAddedToScene())                                                    // :759
                         {
-                            RemovePropFromScene(lpProp, lpType, lPropVolumeInstanceID,                   // :761
+                            RemovePropFromScene(lpProp, lpType, lVolumeInstanceId,                   // :761
                                                 lpOutput->GetSceneInputInterface(), lpSerialiser);
                         }
                     }
@@ -780,7 +780,8 @@ namespace BrnWorld
 
                 if (!lbFrozen)
                 {
-                    u32 luVolumeIndex;                                                                   // :774
+                    PropVolumeInstanceID lPropVolumeInstanceID;   // DWARF :773 (the part's :835)
+                    u32                  luVolumeIndex;
 
                     // @0x822F1500..0x822F1630: the first real movement of a prop is reported once.
                     if (!rw::math::vpu::IsZero(lLinearVelocity, KVF_VELOCITY_FOR_MOVE) && !lpProp->HasMoved())   // :777
@@ -808,7 +809,6 @@ namespace BrnWorld
                     }
 
                     lpProp->GetWorldTransform() = lTransform;
-                    PropVolumeInstanceID lPropVolumeInstanceID;                                          // :773
                     lPropVolumeInstanceID.Construct();
                     lPropVolumeInstanceID.Set(lEntityId, 0);
                     lpSceneInterface->SetEntityPosition(lEntityId, lpProp->GetWorldTransform().wAxis);
@@ -828,7 +828,8 @@ namespace BrnWorld
         {
             PropPartEntityInstance* lpPart;                                                              // :833
             const BrnPhysics::Props::PropPartTypeData* lpPartType;                                       // :834
-            u32 luVolumeIndex;                                                                           // :836
+            PropVolumeInstanceID lPropVolumeInstanceID;   // DWARF :773 (the part's :835)
+            u32                  luVolumeIndex;
 
             CGS_ASSERT_AT(lpProp->IsSmashed(), "lpProp->IsSmashed()", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 869);
 
@@ -836,7 +837,6 @@ namespace BrnWorld
             lpPart = &maParts[lpProp->GetFirstPartIndex() + lEntityId.GetPartIndex() - 1];
             lpPart->mWorldTransform = lTransform;
             lpPartType = &laTypeData->GetType(lpPart->muTypeId)->GetParts()[lpPart->muPartId];           // :842
-            PropVolumeInstanceID lPropVolumeInstanceID;                                                  // :835
             lPropVolumeInstanceID.Construct();
             lPropVolumeInstanceID.SetPropEntityId(lEntityId);
 

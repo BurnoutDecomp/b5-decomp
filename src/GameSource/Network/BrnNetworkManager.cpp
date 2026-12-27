@@ -1053,8 +1053,8 @@ namespace BrnNetwork
                 GsmIO::LocalPlayerDisconnectedEvent lGameDisconnectedEvent;
                 mpNetworkModule->GetGameEventQueue()->AddGameEvent(lGameDisconnectedEvent);
 
-                BrnNetworkModuleIO::NetworkOutLocalPlayerDisconnected lNetworkDisconnectedEvent;
-                mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNetworkDisconnectedEvent);
+                BrnNetworkModuleIO::NetworkOutLocalPlayerDisconnected lNwDisconnectedEvent;
+                mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNwDisconnectedEvent);
 
                 mbNotifyGameOfDisconnectAfterDiskError = false;
             }
@@ -1275,9 +1275,11 @@ namespace BrnNetwork
 
         for (liMsgType = 0; liMsgType < CgsNetwork::KI_E_MESSAGE_TYPE_COUNT; ++liMsgType)
         {
+            s32 liMessageSize = laMessageDefs[liMsgType].miMessageSize;   // DWARF :1897
+
             if (!lbReliableOnly || laMessageDefs[liMsgType].mbReliable)
             {
-                liMaxMsgSize = rw::math::vpu::Max<s32>(liMaxMsgSize, laMessageDefs[liMsgType].miMessageSize);   // DWARF call list: vpu::Max<int32_t>
+                liMaxMsgSize = rw::math::vpu::Max<s32>(liMaxMsgSize, liMessageSize);   // DWARF call list: vpu::Max<int32_t>
             }
         }
         return liMaxMsgSize;

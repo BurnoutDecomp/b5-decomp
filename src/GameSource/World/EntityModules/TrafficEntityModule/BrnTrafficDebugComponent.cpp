@@ -2001,11 +2001,14 @@ void DebugComponent::DrawAvoidance(CgsDev::Debug3DImmediateRender* lpDisplay) co
     char laBuffer[5120];
     CgsDev::StrStream lStream(laBuffer, sizeof(laBuffer));
 
+    u32 luCachedIndex;
+    u32 luCachedStructIndex;
     u32 luCachedCount = 0;
-    for (u32 luCachedIndex = 0; luCachedIndex < mpModule->mCachedCollidableList.GetLength(); ++luCachedIndex)
+
+    for (luCachedIndex = 0; luCachedIndex < mpModule->mCachedCollidableList.GetLength(); ++luCachedIndex)
     {
         const CollidableVehicleInfo4* lpInfo = &mpModule->mCachedCollidableList[luCachedIndex];
-        for (u32 luCachedStructIndex = 0; luCachedStructIndex < 4; ++luCachedStructIndex)
+        for (luCachedStructIndex = 0; luCachedStructIndex < 4; ++luCachedStructIndex)
         {
             Vector3 lPosition;
             Vector3 lVelocity;
@@ -2016,15 +2019,15 @@ void DebugComponent::DrawAvoidance(CgsDev::Debug3DImmediateRender* lpDisplay) co
                           lpInfo->mLinearVelocity_Y[luCachedStructIndex],
                           lpInfo->mLinearVelocity_Z[luCachedStructIndex]);
 
-            const Vector3 lMaxFloatVec(mpModule->KF_MAX_FLOAT.GetVector());
-            if (rw::math::vpu::IsSimilar(lPosition, lMaxFloatVec, rw::math::fpu::SMALL_FLOAT))
+            Vector3 lMaxFloatVec(mpModule->KF_MAX_FLOAT.GetVector());
+            if (rw::math::vpu::IsSimilar(lPosition, lMaxFloatVec))
             {
                 continue;
             }
 
             lPosition.Y() += 2.0f;
 
-            const Vector3 lHalfWidths(0.4f, 0.4f, 0.4f);
+            Vector3 lHalfWidths(0.4f, 0.4f, 0.4f);
             Matrix44Affine lTransform;
             lTransform.SetIdentity();
             lTransform.SetW(lPosition);
@@ -2037,7 +2040,7 @@ void DebugComponent::DrawAvoidance(CgsDev::Debug3DImmediateRender* lpDisplay) co
 
     lStream << "Cached Vehicle Count: " << luCachedCount << "\n";
 
-    const u32 luAvoidanceCount = 0;
+    u32 luAvoidanceCount = 0;
     lStream << "Avoidance Test Count: " << luAvoidanceCount;
 
     DrawTextWithOffsets(lDebugRender, &lStream, 50.0f, 50.0f);
@@ -2088,8 +2091,10 @@ void DebugComponent::DrawVehicleSwervingDebugging(CgsDev::Debug3DImmediateRender
 {
     CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3175);
 
-    const Vector3 lInf(-0.3f, -0.3f, -0.3f);
-    const Vector3 lSup(0.3f, 0.3f, 0.3f);
+    Matrix44Affine lVehicleTransform;   // DWARF :3177. No build reads it.
+    Vector3        lInf(-0.3f, -0.3f, -0.3f);
+    Vector3        lSup(0.3f, 0.3f, 0.3f);
+    Vector3        lYOffset;            // DWARF :3181. No build reads it.
 
     static const rw::RGBA K_VEHICLE_TARGETPOS_COLOUR_NOSWERVE(192, 192, 192, 255);
     static const rw::RGBA K_VEHICLE_TARGETPOS_COLOUR_NEUTRAL(200, 200, 255, 255);

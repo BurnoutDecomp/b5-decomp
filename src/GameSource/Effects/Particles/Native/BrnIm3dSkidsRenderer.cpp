@@ -33,18 +33,6 @@
 
 namespace BrnGraphics
 {
-    namespace
-    {
-        // One shader-constant write: open the row for the handle and copy the bytes into it --
-        // the X360's `bl renderengine::Device::BeginShaderStates; stvx128 ...` pattern.
-        void PushShaderConstant(const renderengine::ProgramVariableHandle& lrHandle, const void* lpValue, u32 luBytes)
-        {
-            renderengine::FloatShaderStateIterator lIterator;
-            renderengine::Device::BeginShaderStates(lrHandle, lIterator);
-            memcpy(lIterator.m_dest, lpValue, luBytes);
-        }
-    }
-
     // =========================================================================================
     // Im3dSkidsRenderer::Construct  @0x82295150
     //   Build the base renderer with the one skid program pair, then resolve gWorldViewProj /
@@ -82,21 +70,5 @@ namespace BrnGraphics
         renderengine::ProgramBuffer::GetVariableHandleByName(
             reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(0)),
             reinterpret_cast<const u8*>("gEndColour"), &mEndColourStateHandle);
-    }
-
-    // =========================================================================================
-    // The three constant setters (DWARF BrnIm3dSkidsRenderer.h:99/111/124), inlined on the X360:
-    //   BeginShaderStates(this+0x58) + 4 x stvx128   (TrailRenderer::BeginRender @0x822959C8..)
-    //   BeginShaderStates(this+0x5C) + stvx128       (TrailRenderer::Render @0x822959C8)
-    //   BeginShaderStates(this+0x60) + stvx128       (TrailRenderer::Render @0x822959F4)
-    // =========================================================================================
-    void Im3dSkidsRenderer::SetBlendStartColour(Vector4 lColour)
-    {
-        PushShaderConstant(mStartColourStateHandle, &lColour, sizeof(Vector4));
-    }
-
-    void Im3dSkidsRenderer::SetBlendEndColour(Vector4 lColour)
-    {
-        PushShaderConstant(mEndColourStateHandle, &lColour, sizeof(Vector4));
     }
 }

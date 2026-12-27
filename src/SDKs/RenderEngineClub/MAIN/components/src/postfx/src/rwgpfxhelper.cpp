@@ -529,36 +529,36 @@ namespace postfx
     void PfxHelper::InitWeights_DirBlur9Quadratic(f32* lpBlurWeights, s32 liWidth, s32 liHeight,
                                                   f32 lfAngle, f32 lfRadius, f32 lfWeightFactor)
     {
-        s32 liIndex = 0;
-        const f32 lfInvWidth  = 1.0f / static_cast<f32>(liWidth);
-        const f32 lfInvHeight = 1.0f / static_cast<f32>(liHeight);
+        s32 idx = 0;
+        f32 invWidth  = 1.0f / static_cast<f32>(liWidth);
+        f32 invHeight = 1.0f / static_cast<f32>(liHeight);
 
-        f32 lfCa = rw::math::vpu::Cos(rw::math::vpu::VecFloat(lfAngle));
-        f32 lfSa = rw::math::vpu::Sin(rw::math::vpu::VecFloat(lfAngle));
-        if (rw::math::fpu::Abs(lfCa) < 0.001f)
-            lfCa = 0.0f;
-        if (rw::math::fpu::Abs(lfSa) > 0.999f)
-            lfSa = 1.0f;
+        f32 ca = rw::math::vpu::Cos(rw::math::vpu::VecFloat(lfAngle));
+        f32 sa = rw::math::vpu::Sin(rw::math::vpu::VecFloat(lfAngle));
+        if (rw::math::fpu::Abs(ca) < 0.001f)
+            ca = 0.0f;
+        if (rw::math::fpu::Abs(sa) > 0.999f)
+            sa = 1.0f;
 
-        f32 lfTotalWeight = 0.0f;
-        for (s32 liX = 0; liX < 9; ++liX)
+        f32 totalWeight = 0.0f;
+        for (s32 x = 0; x < 9; ++x)
         {
-            const f32 lfOffset = (static_cast<f32>(liX) - 4.0f) * lfRadius * 0.22222222f;
-            lpBlurWeights[liIndex++] = lfOffset * lfCa * lfInvWidth;
-            lpBlurWeights[liIndex++] = lfOffset * lfSa * lfInvHeight;
-            const f32 lfDist = lfOffset / lfRadius;
-            const f32 lfWeight = (1.0f - lfDist * lfDist) / lfRadius + 0.05f;
-            lpBlurWeights[liIndex++] = lfWeight;
-            ++liIndex;
-            lfTotalWeight += lfWeight;
+            f32 offset = (static_cast<f32>(x) - 4.0f) * lfRadius * 0.22222222f;
+            lpBlurWeights[idx++] = offset * ca * invWidth;
+            lpBlurWeights[idx++] = offset * sa * invHeight;
+            f32 dist = offset / lfRadius;
+            f32 weight = (1.0f - dist * dist) / lfRadius + 0.05f;
+            lpBlurWeights[idx++] = weight;
+            ++idx;
+            totalWeight += weight;
         }
 
-        liIndex = 0;
-        for (s32 liI = 0; liI < 9; ++liI)
+        idx = 0;
+        for (s32 i = 0; i < 9; ++i)
         {
-            liIndex += 2;
-            lpBlurWeights[liIndex] = (lpBlurWeights[liIndex] / lfTotalWeight) * lfWeightFactor;
-            liIndex += 2;
+            idx += 2;
+            lpBlurWeights[idx] = (lpBlurWeights[idx] / totalWeight) * lfWeightFactor;
+            idx += 2;
         }
     }
 

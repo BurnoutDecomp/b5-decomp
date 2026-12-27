@@ -859,16 +859,16 @@ bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutputBuffe
 void ParticleModule::Update(f32 lfTimeStep, f32 lfTime, f32 lfTimeStepMultiplier,
                             const BrnDirector::Camera::Camera* lpCamera)
 {
-    const f32 lfScaledTime     = mfSimulationRate * lfTime;       // f31
-    const f32 lfScaledTimeStep = mfSimulationRate * lfTimeStep;   // f29
+    const f32 lfAdjustedTimeStep    = mfSimulationRate * lfTimeStep;   // DWARF :730
+    const f32 lfAdjustedCurrentTime     = mfSimulationRate * lfTime;       // f31
 
-    // `*mpLionCurrentTime = (s32)(lfScaledTime * 3000.0f)` -- fmuls/fctiwz/stfiwx, no null test
+    // `*mpLionCurrentTime = (s32)(lfAdjustedCurrentTime * 3000.0f)` -- fmuls/fctiwz/stfiwx, no null test
     // (ARTIST 0x822817F8..0x82281834): cTime::SetTimeSeconds, DWARF cTime.h:59.
-    mpLionCurrentTime->SetTimeSeconds(lfScaledTime);
+    mpLionCurrentTime->SetTimeSeconds(lfAdjustedCurrentTime);
 
     lpCamera->CopyToCgsCamera(&mRenderData.mCgsCamera);
-    mRenderData.mfCurrentTime        = lfScaledTime;           // +0x8E08
-    mRenderData.mfCurrentTimeStep   += lfScaledTimeStep;       // +0x8E0C (accumulates)
+    mRenderData.mfCurrentTime        = lfAdjustedCurrentTime;           // +0x8E08
+    mRenderData.mfCurrentTimeStep   += lfAdjustedTimeStep;       // +0x8E0C (accumulates)
     mRenderData.mfTimeStepMultiplier = lfTimeStepMultiplier;   // +0x8E10
 
     // The four 16-byte rows of the camera's transform into mCameraTransform (+0x8E20).

@@ -79,9 +79,9 @@ namespace BrnNetwork
         {
             // Clamp the translation row into the wire box: ARTIST stores after the vminfp and again after
             // the vmaxfp (0x8257A75C / 0x8257A764), so the two clamps are two statements.
-            rw::math::vpu::Vector3& lrW = maCrashingTrafficData[liIndex].mMatrix.wAxis;
-            lrW = rw::math::vpu::Min(lrW, lMaxPosition);
-            lrW = rw::math::vpu::Max(lrW, lMinPosition);
+            // The PS3 line table has GetW (:135) and SetW (:349) of the affine around the two.
+            maCrashingTrafficData[liIndex].mMatrix.SetW(rw::math::vpu::Min(maCrashingTrafficData[liIndex].mMatrix.GetW(), lMaxPosition));
+            maCrashingTrafficData[liIndex].mMatrix.SetW(rw::math::vpu::Max(maCrashingTrafficData[liIndex].mMatrix.GetW(), lMinPosition));
 
             // Quantised affine (roll 10 / pitch 11 / yaw 10 bits; position 20 bits/axis).
             lxResult |= CgsNetwork::Message::PackOrUnpack(&maCrashingTrafficData[liIndex].mMatrix,

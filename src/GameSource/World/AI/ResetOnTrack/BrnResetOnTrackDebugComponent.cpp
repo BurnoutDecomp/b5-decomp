@@ -37,9 +37,6 @@ static const char* KAPC_RESET_TYPE_NAMES[E_RESET_TYPE_COUNT] =
 
 namespace
 {
-    const s32 KI_AI_CAR_COUNT = 35;
-
-
     // K_WHITE / K_GREEN / K_BLUE: BrnAIDebugUtils.h (shared with the RaceBalancing component).
     // K_CYAN retired (no DWARF name): its 3 use(s) spell rw::RGBA(255, 255, 0, 255), the immediate the u32 constant gave
 
@@ -193,65 +190,61 @@ void ResetOnTrackDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDis
 
 void ResetOnTrackDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay)
 {
-    if (mbShowHngTestInfo)
+    if (mbShowHngTestInfo)   // PS3 :257
     {
-        const f32 lfLineLength =
-            CgsCore::KF_MPH_TO_MPS * 60.0f + 6.0f;
+        s32                 liEntryIndex;           // DWARF :259
+        EGlobalRaceCarIndex leGlobalRaceCarIndex;   // DWARF :260
 
-        for (s32 liCarIndex = 0; liCarIndex < KI_AI_CAR_COUNT; ++liCarIndex)
+        for (leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0; leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++leGlobalRaceCarIndex)   // PS3 :263
         {
-            const EGlobalRaceCarIndex leCarIndex =
-                static_cast<EGlobalRaceCarIndex>(liCarIndex);
-            const AICar* lpCar = mpResetOnTrackManager->GetAICar(leCarIndex);
-            const bool lbIsPlayer = lpCar->IsPlayerCar();
-            if (!lbIsPlayer && mbShowPlayerInfoOnly)
-            {
-                continue;
-            }
-            if (lpCar->meCarState != E_AI_CAR_STATE_IN_RANGE)
-            {
-                continue;
-            }
+            const AICar* lpAICar = mpResetOnTrackManager->GetAICar(leGlobalRaceCarIndex);   // DWARF :265
 
-            const Vector3 lPosition = lpCar->GetPosition();
-            const Vector3 lDirection = lpCar->GetDirection();
-            const Vector3 lScaledDirection(
-                __vmulfp(lDirection.mV, __vspltw(__lvlx(&lfLineLength, 0), 0)));
-            const Vector3 lEndPosition(__vaddfp(lPosition.mV, lScaledDirection.mV));
-            const Vector2 lStart2D = BrnMath::Flatten(lPosition);
-            const Vector2 lEnd2D = BrnMath::Flatten(lEndPosition);
-            const AISection* lpSection =
-                mpResetOnTrackManager->mpAISectionData->GetAISection(
-                    lpCar->muResetOnTrackSectionIndex);
-
-            CgsDev::RGBA luColour = rw::RGBA(0, 255, 0, 255);
-            if (LineTestSectionHNG(lpSection, lStart2D, lEnd2D))
+            if (lpAICar->IsPlayerCar() || !mbShowPlayerInfoOnly)   // PS3 :267
             {
-                luColour = rw::RGBA(255, 0, 0, 255);
-            }
-            else if (lpCar->GetDriver() != 0 &&
-                     LineTestTrafficHNG(lpCar->GetDriver()->GetNearbyVehicles(),
-                                        lStart2D, lEnd2D))
-            {
-                luColour = rw::RGBA(255, 255, 0, 255);
-            }
+                if (lpAICar->meCarState == E_AI_CAR_STATE_IN_RANGE)   // PS3 :269
+                {
+                    f32              lfLookAheadDistance = 60.0f * CgsCore::KF_MPH_TO_MPS + ResetOnTrackManager::KF_LOOK_AHEAD_MIN_DISTANCE;   // DWARF :271; 0x820C4158, 0x82F31928, 0x820C4250 (loaded in the loop: a named constant)
+                    Vector2          lPosition2D         = BrnMath::Flatten(lpAICar->GetPosition());
+                    Vector2          lDirection2D        = BrnMath::Flatten(lpAICar->GetDirection());   // no build reads it
+                    Vector3          lAheadPoint         = lpAICar->GetPosition() + lpAICar->GetDirection() * lfLookAheadDistance;
+                    Vector2          lAheadPoint2D       = BrnMath::Flatten(lAheadPoint);
+                    const AISection* lpCurrentAISection  = mpResetOnTrackManager->mpAISectionData->GetAISection(lpAICar->GetResetOnTrackSectionIndex());   // DWARF :276
+                    rw::RGBA         lLineColour         = rw::RGBA(0, 255, 0, 255);   // DWARF :277
 
-            lpDisplay->DrawLine(lPosition, lEndPosition, luColour);
+                    if (LineTestSectionHNG(lpCurrentAISection, lPosition2D, lAheadPoint2D))   // PS3 :279
+                    {
+                        lLineColour = rw::RGBA(255, 0, 0, 255);
+                    }
+                    else if (lpAICar->GetDriver() != 0)   // PS3 :289
+                    {
+                        if (LineTestTrafficHNG(lpAICar->GetDriver()->GetNearbyVehicles(), lPosition2D, lAheadPoint2D))   // PS3 :292
+                        {
+                            lLineColour = rw::RGBA(255, 255, 0, 255);
+                        }
+                    }
+
+                    lpDisplay->DrawLine(lpAICar->GetPosition(), lAheadPoint, lLineColour);   // PS3 :299
+                }
+            }
         }
 
-        const s32 liHngEntryCount = mHngTestRingBuffer.GetLength();
-        for (s32 liIndex = 0; liIndex < liHngEntryCount; ++liIndex)
+        for (liEntryIndex = 0; liEntryIndex < mHngTestRingBuffer.GetLength(); liEntryIndex++)   // PS3 :305
         {
-            const HngTestEntry& lrEntry =
-                mHngTestRingBuffer[static_cast<u32>(liIndex)];
-            lpDisplay->DrawLine(lrEntry.mStartPosition, lrEntry.mEndPosition,
-                                lrEntry.mbHit ? rw::RGBA(255, 0, 0, 255) : rw::RGBA(0, 255, 0, 255));
+            const HngTestEntry* lpHngTestEntry = &mHngTestRingBuffer[liEntryIndex];   // DWARF :307
+            rw::RGBA            lColour        = rw::RGBA(0, 255, 0, 255);            // DWARF :308
+
+            if (lpHngTestEntry->mbHit)   // PS3 :309
+            {
+                lColour = rw::RGBA(255, 0, 0, 255);
+            }
+
+            lpDisplay->DrawLine(lpHngTestEntry->mStartPosition, lpHngTestEntry->mEndPosition, lColour);   // PS3 :314
         }
     }
 
-    if (mbShowCurrentInfo)
+    if (mbShowCurrentInfo)   // PS3 :318
     {
-        DrawResetOnTrackAISection(lpDisplay);
+        DrawResetOnTrackAISection(lpDisplay);   // PS3 :320
     }
 }
 

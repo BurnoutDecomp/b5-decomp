@@ -2821,6 +2821,7 @@ void EffectsModule::UpdateActiveRaceCars(EActiveRaceCarIndex lePlayerActiveRaceC
                                         const AudioEffectsMessageQueue* lpAudioEffectsMessageQueue,
                                         bool lbPlayerCarHidden)
 {
+    EActiveRaceCarIndex leCurrentActiveRaceCarIndex;
     f32 lafExhaustPopIntensity[KU_NUM_ACTIVE_RACE_CARS];
     bool labExhaustPop[KU_NUM_ACTIVE_RACE_CARS];
     for (u32 luRaceCarId = 0; luRaceCarId < KU_NUM_ACTIVE_RACE_CARS; ++luRaceCarId)
@@ -2846,7 +2847,7 @@ void EffectsModule::UpdateActiveRaceCars(EActiveRaceCarIndex lePlayerActiveRaceC
         lnEventType = lpAudioEffectsMessageQueue->GetNextEvent(lpAudioEffectsEvent, &lpAudioEffectsEvent, &lnActionSize);
     }
 
-    for (EActiveRaceCarIndex leCurrentActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leCurrentActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCurrentActiveRaceCarIndex++)
+    for (leCurrentActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leCurrentActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCurrentActiveRaceCarIndex++)
     {
         ActiveRaceCarData& lRaceCar = maActiveRaceCarData[leCurrentActiveRaceCarIndex];
         CgsID lCurrentRaceCarID = lpActiveRaceCarInterface->GetCarModelId(leCurrentActiveRaceCarIndex);

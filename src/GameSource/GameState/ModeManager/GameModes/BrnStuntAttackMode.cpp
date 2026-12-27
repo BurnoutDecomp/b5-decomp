@@ -168,7 +168,8 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
                             ScoringSystem*             /*lpScoringSystem*/)
 {
     // 0x82331EB4..0x82331EE0 -- assert strings verbatim, file/line come from CGS_ASSERT.
-    CGS_ASSERT_AT(lpStartGameModeParams->GetEventData() != 0, "lpEventData", CGS_ARTIST_FILE, 66);                       // :66
+    const BrnProgression::RaceEventData* lpEventData = lpStartGameModeParams->GetEventData();   // DWARF :60
+    CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 66);                       // :66
 
     // The inlined GetProgressionRankData carries its own assert (BrnGameModeParams.h:945, ARTIST 0x82331F00).
     const BrnProgression::ProgressionRankData* lpProgressionRankData =

@@ -15588,6 +15588,7 @@ VecFloat TrafficEntityModule::CalculateDriverGasBrake(u32 luVehicle, VecFloat lf
     VecFloat KF_VEHICLE_GASBRAKE_FACTOR       = 0.5f;     // 0x820BA62C
     VecFloat KF_VEHICLE_MIN_CLOSING_SPEED     = 0.1f;     // 0x82004014
     VecFloat KF_VEHICLE_BIG_TIME              = 100.0f;   // 0x820BA5C8
+    VecFloat KF_VEHICLE_CONTROL_CUTOFF;   // DWARF :15908. No build reads it; its value is not attested.
     // DWARF .cpp 15908 also names KF_VEHICLE_CONTROL_CUTOFF. Nothing here reads it and no build gives its value.
 
     Vector3  lClosingVelocity = lfTargetLinearVel - lpVehicle->GetLinearVelocity();

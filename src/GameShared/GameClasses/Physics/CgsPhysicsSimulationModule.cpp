@@ -1643,59 +1643,42 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::ProcessUpdateExternalBodyQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        const PhysicsSimulationIO::InputBuffer::InUpdateExternalBodyQueue* const lpQueue =
-            lpInput->GetUpdateExternalBodyQueue();                          // `bl sub_8289EF30`
+        const PhysicsSimulationIO::InputBuffer::InUpdateExternalBodyQueue* lpUpdateExternalBodyQueue = lpInput->GetUpdateExternalBodyQueue();   // DWARF :1436
+        s32 liIndexA;   // DWARF :1440
+        s32 liIndexB;   // DWARF :1441
 
-        // ---- debug scan: no two updates may name the same id this frame ------------------
-        // 0x828A3B98..0x828A3C88; both loops re-read the length every pass, as the asm does.
-        for (s32 liIndexA = 0; liIndexA < lpQueue->GetLength(); ++liIndexA)
+        for (liIndexA = 0; liIndexA < lpUpdateExternalBodyQueue->GetLength(); ++liIndexA)
         {
-            const RigidBodyId lGameID = lpQueue->GetEvent(liIndexA).mID;
+            RigidBodyId lBodyIdA = lpUpdateExternalBodyQueue->GetEvent(liIndexA).mID;   // DWARF :1446
 
-            for (s32 liIndexB = 0; liIndexB < lpQueue->GetLength(); ++liIndexB)
+            for (liIndexB = 0; liIndexB < lpUpdateExternalBodyQueue->GetLength(); ++liIndexB)
             {
-                CGS_ASSERT_STREAM_AT(liIndexA == liIndexB || lGameID != lpQueue->GetEvent(liIndexB).mID,
-                    "Trying to update external bodies with the same ID on the same frame: " << CgsDev::E_PRINTMODE_HEXONCE << lGameID,
+                CGS_ASSERT_STREAM_AT(liIndexA == liIndexB || lBodyIdA != lpUpdateExternalBodyQueue->GetEvent(liIndexB).mID,
+                    "Trying to update external bodies with the same ID on the same frame: " << CgsDev::E_PRINTMODE_HEXONCE << lBodyIdA,
                     KAC_ARTIST_ASSERT_SOURCE, 1450);
             }
         }
 
-        // ---- the drain proper ------------------------------------------------------------
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+        for (s32 liIndex = 0; liIndex < lpUpdateExternalBodyQueue->GetLength(); ++liIndex)   // DWARF :1456
         {
-            const PhysicsSimulationIO::InUpdateExternalBody& lrEvent = lpQueue->GetEvent(li);
+            s32 liBodyIndex;                                                                                                  // DWARF :1458
+            const PhysicsSimulationIO::InUpdateExternalBody& lEvent = lpUpdateExternalBodyQueue->GetEvent(liIndex);   // DWARF :1460
 
-            const s32 liBodyIndex = mBodyData.GetIndexFromGameID(lrEvent.mID);
-            if (liBodyIndex == -1)
+            liBodyIndex = mBodyData.GetIndexFromGameID(lEvent.mID);
+            if (liBodyIndex != -1)
             {
-                // [DIAG] NOT IN THE X360 BINARY. Opt-in (BRN_PROP_DIAG), first-N witness of the
-                // console's silent skip: an update addressed to a body the sim never received.
-                // Added 2026-09-02 with VehicleManager::GetUpdatedVehicleBodies -- the PROP_COLLISION
-                // proxies are the first external bodies this drain has ever been fed, and "the
-                // proxy was never created" and "the proxy is fed" must be distinguishable in a log.
-                // DELETE-WHEN the high-speed prop reaction is confirmed on screen.
+                rw_physics::RigidBody* lpBody = mBodyData.GetRigidBody(liBodyIndex);   // DWARF :1465
+                CGS_ASSERT_AT(lpBody != NULL, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1466);
+
+                lpBody->SetTransform(lEvent.mTransform);
+                lpBody->SetAngularVelocity(lEvent.mAngularVel);
+                lpBody->SetLinearVelocity(lEvent.mVel);
+                lpBody->SetCoolDown(0);
+
+                if ((lpBody->GetState() & rw_physics::FROZEN_BODY) != 0)
                 {
-                    static s32        siMissLinesLeft = 8;
+                    mpSimulation->ActivateRigidBody(lpBody);
                 }
-                continue;   // SILENT -- 0x828A3D8C, no assert on this path
-            }
-
-            // Inlined checked accessor (h:594/h:595 fire from this frame on the console).
-            rw_physics::RigidBody* const lpBody = mBodyData.GetRigidBody(liBodyIndex);
-            CGS_ASSERT_AT(lpBody != NULL, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1466);   // .cpp:1466
-
-            lpBody->SetTransform(lrEvent.mTransform);           // 0x828A3E28..0x828A4070
-            lpBody->SetAngularVelocity(lrEvent.mAngularVel);    // event+0x60 -> mOmega(+0x30)
-            lpBody->SetLinearVelocity(lrEvent.mVel);            // event+0x50 -> mVel  (+0x20)
-
-            // Opt-in witness: an actual body-part update reached its live simulation body.
-            const u32 luOwner = static_cast<u32>(lrEvent.mID >> 56);
-            static u32 luPartTraceCount = 0;
-
-            lpBody->SetCoolDown(0);                             // unconditional, 0x828A40B4
-            if ((lpBody->GetState() & rw_physics::FROZEN_BODY) != 0)
-            {
-                mpSimulation->ActivateRigidBody(lpBody);        // 0x828A40C8
             }
         }
     }

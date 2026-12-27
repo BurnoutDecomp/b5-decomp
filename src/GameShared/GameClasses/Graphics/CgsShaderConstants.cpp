@@ -342,16 +342,24 @@ u32 ShaderConstantsCPU::FixUp(u8* lpBaseData)
 //   * each constant's NUL-terminated name, 4-byte aligned.
 u32 ShaderConstantsCPU::GetSizeOf(u32 luCurrentSize) const
 {
-    // PS3 lines :214..:233 (one statement each; the first loop adds a Vector4 per constant).
-    u32 lTotalSize = sizeof(ShaderConstantsCPU) + muNumConstantsInstances * sizeof(const char*);
-    lTotalSize = rw::SizeAlign(lTotalSize + luCurrentSize, 16) - luCurrentSize;
-    for (u32 lIndex = 0; lIndex < muNumConstantsInstances; ++lIndex)
+    u32 lIndex;       // DWARF :209
+    u32 lTotalSize;   // DWARF :210
+
+    lTotalSize = sizeof(ShaderConstantsCPU) + muNumConstantsInstances * sizeof(const char*);   // PS3 :214
+    {
+        u32 lu32AlignedSize   = rw::SizeAlign(lTotalSize + luCurrentSize, 16);   // DWARF :216
+        u32 lu32AlignedOffset = lu32AlignedSize - (lTotalSize + luCurrentSize);   // DWARF :217
+        lTotalSize += lu32AlignedOffset;
+    }
+
+    for (lIndex = 0; lIndex < muNumConstantsInstances; ++lIndex)   // PS3 :220
     {
         lTotalSize += 16;
     }
 
-    lTotalSize += muNumConstantsInstances * 4;
-    for (u32 lIndex = 0; lIndex < muNumConstantsInstances; ++lIndex)
+    lTotalSize += muNumConstantsInstances * sizeof(const char*);   // PS3 :226
+
+    for (lIndex = 0; lIndex < muNumConstantsInstances; ++lIndex)   // PS3 :227
     {
         lTotalSize += (static_cast<u32>(std::strlen(mppacNames[lIndex])) + 4) & ~3u;
     }

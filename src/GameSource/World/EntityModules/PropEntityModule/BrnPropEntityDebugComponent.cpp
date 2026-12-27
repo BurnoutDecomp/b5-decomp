@@ -170,7 +170,7 @@ namespace BrnWorld
 
         // The id is unused, but the range asserts of GetCellId still run.
         BrnPhysics::Props::PropCellId lPlayerCellId = BrnPhysics::Props::PropZoneData::GetCellId(mpPropEntityModule->mPlayerPosition);
-        (void)lPlayerCellId;
+        Vector2 lPlayerPos;   // DWARF :180. Neither lPlayerCellId nor lPlayerPos is read in any build.
 
         for (s32 liLoadedCellIndex = 0;
              liLoadedCellIndex < mpPropEntityModule->mZoneManager.mCellManager.miNumLoadedCells;

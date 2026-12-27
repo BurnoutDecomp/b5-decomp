@@ -16,8 +16,10 @@ void BurningRouteMode::Start(const StartGameModeParams* lpStartGameModeParams,
 {
     const BrnProgression::RaceEventData* lpEventData = lpStartGameModeParams->GetEventData();
     CGS_ASSERT_AT(lpEventData, "lpEventData", CGS_ARTIST_FILE, 67);
-    const BrnProgression::ProgressionRankData* lpRank = lpStartGameModeParams->GetProgressionRankData();
-    CGS_ASSERT_AT(lpRank, "lpProgressionRankData", CGS_ARTIST_FILE, 70);
+    const BrnProgression::ProgressionRankData* lpProgressionRankData = lpStartGameModeParams->GetProgressionRankData();
+    CGS_ASSERT_AT(lpProgressionRankData, "lpProgressionRankData", CGS_ARTIST_FILE, 70);
+    Vector3 lPlayerPos;   // DWARF :83
+    Vector3 lStartDir;    // DWARF :84
     lpGameModeParams->Construct(lpStartGameModeParams->GetGameModeType());
     // PS3 line table BrnBurningRoute.cpp:71 event junction, :72 junction, :73 network players, :74 rivals.
     lpGameModeParams->muEventJunctionID = lpStartGameModeParams->GetEventJunctionId();
@@ -27,7 +29,7 @@ void BurningRouteMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpProgressionRankData->GetTrafficDensityBurningRoute() : "
-                                  << lpRank->GetTrafficDensityBurningRoute() << "\n";
+                                  << lpProgressionRankData->GetTrafficDensityBurningRoute() << "\n";
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpStartGameModeParams->GetTrafficDensity() :             "
                                   << lpStartGameModeParams->GetTrafficDensity() << "\n";
@@ -35,8 +37,8 @@ void BurningRouteMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->mfTrafficDensityScale = lpStartGameModeParams->GetTrafficDensity();
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpProgressionRankData->GetLargeVehicleProbability() :    "
-                                  << lpRank->GetLargeVehicleProbability() << "\n";
-    lpGameModeParams->SetLargeVehicleProbability(lpRank->GetLargeVehicleProbability());
+                                  << lpProgressionRankData->GetLargeVehicleProbability() << "\n";
+    lpGameModeParams->SetLargeVehicleProbability(lpProgressionRankData->GetLargeVehicleProbability());
     lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     // OR 0x20C02803 at 0x82331C5C..80; the upper word is preserved.
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_SET_CARS_TO_START_GRID
@@ -60,11 +62,17 @@ void BurningRouteMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // for it. ARTIST calls GetTargetEvent once (0x82331D44) and both tests and reads the result, so the result is held.
     const GameStateModuleIO::TargetEventScore* lpTarget =
         mpModeManager->GetProgressionManager()->GetProfile()->GetTargetEvent(lpGameModeParams->muEventJunctionID);
-    const f32 lfTime = lpTarget ? static_cast<f32>(lpTarget->miScore) * 0.001f : lpEventData->GetTimeLimitSlow();
-    lpGameModeParams->mfNeedForGold = lfTime;
-    lpGameModeParams->mfNeedForSilver = lfTime;
-    lpGameModeParams->mfNeedForBronze = lfTime;
-    lpGameModeParams->mfModeTimeLimit = lfTime;
+    if (lpTarget != 0)
+    {
+        lpGameModeParams->mfNeedForGold = static_cast<f32>(lpTarget->miScore) * 0.001f;
+    }
+    else
+    {
+        lpGameModeParams->mfNeedForGold = lpEventData->GetTimeLimitSlow();
+    }
+    lpGameModeParams->mfNeedForSilver = lpGameModeParams->mfNeedForGold;
+    lpGameModeParams->mfNeedForBronze = lpGameModeParams->mfNeedForGold;
+    lpGameModeParams->mfModeTimeLimit = lpGameModeParams->mfNeedForGold;
 }
 
 // ARTIST 0x82331D98. All six base-call arguments survive in r4..r9.

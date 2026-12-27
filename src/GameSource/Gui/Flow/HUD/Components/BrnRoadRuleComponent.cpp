@@ -943,20 +943,20 @@ void RoadRuleComponent::ShowUpcomingRoads(bool lbShow)
         SetUpcomingRoadAnimation(mUpcomingRoadData.meRoadStates[0], &mLeftRoadAnimator,
                                  E_UPCOMING_ROAD_ANIM_TRANS_IN);
         RepositionUpcomingSign(GuiEventRoadRuleUpcomingRoads::E_ROAD_LEFT);
-        const FlaptRoadSignIconComponent::ESignColour leColour =
+        FlaptRoadSignIconComponent::ESignColour leRequiredColour =
             GetRoadSignColour(mUpcomingRoadData.maaeLeaderTypes[0], mUpcomingRoadData.mRoadIds[0]);
         mRoadSignLefty.DisplayRoadFromCgsID(mUpcomingRoadData.mRoadIds[0], false);
-        mRoadSignLefty.SetColour(leColour);
+        mRoadSignLefty.SetColour(leRequiredColour);
     }
     if (mUpcomingRoadData.mRoadIds[1] != 0)
     {
         SetUpcomingRoadAnimation(mUpcomingRoadData.meRoadStates[1], &mRightRoadAnimator,
                                  E_UPCOMING_ROAD_ANIM_TRANS_IN);
         RepositionUpcomingSign(GuiEventRoadRuleUpcomingRoads::E_ROAD_RIGHT);
-        const FlaptRoadSignIconComponent::ESignColour leColour =
+        FlaptRoadSignIconComponent::ESignColour leRequiredColour =
             GetRoadSignColour(mUpcomingRoadData.maaeLeaderTypes[1], mUpcomingRoadData.mRoadIds[1]);
         mRoadSignRighty.DisplayRoadFromCgsID(mUpcomingRoadData.mRoadIds[1], false);
-        mRoadSignRighty.SetColour(leColour);
+        mRoadSignRighty.SetColour(leRequiredColour);
     }
 }
 

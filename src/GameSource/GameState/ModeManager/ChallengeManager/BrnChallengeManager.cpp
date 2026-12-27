@@ -2301,11 +2301,19 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
                 {
                     const EFreeburnSkill leFreeburnSkill = static_cast<EFreeburnSkill>(
                         KAE_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL_MAPPING[lpAction->GetActionType()]);
-                    if (leFreeburnSkill != KI_FREEBURN_SKILL_COUNT_X360 && !mabBankedSkillThisFrame[leFreeburnSkill])
+                    if (leFreeburnSkill != KI_FREEBURN_SKILL_COUNT_X360)
                     {
-                        lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
-                            mafActiveSkillValue[leFreeburnSkill] +
-                            maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex];
+                        if (!mabBankedSkillThisFrame[leFreeburnSkill])
+                        {
+                            lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
+                                mafActiveSkillValue[leFreeburnSkill] +
+                                maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex];
+                        }
+                        else
+                        {
+                            lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
+                                maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex];
+                        }
                     }
                     else
                     {
@@ -2435,21 +2443,21 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
             {
                 // Walk the chain of E_COMBINE_ACTION_CHAIN actions to its end, then report that
                 // action's per-player success status.
-                s32 liChainActionIndex = liActionIndex;
+                s32 liIndex = liActionIndex;
                 if (liActionIndex < mpCurrentChallenge->GetNumActions())
                 {
-                    while (mpCurrentChallenge->GetAction(liChainActionIndex)->GetCombineAction() ==
+                    while (mpCurrentChallenge->GetAction(liIndex)->GetCombineAction() ==
                            BrnResource::ChallengeListEntryAction::E_COMBINE_ACTION_CHAIN)
                     {
-                        ++liChainActionIndex;
-                        if (liChainActionIndex >= mpCurrentChallenge->GetNumActions())
+                        ++liIndex;
+                        if (liIndex >= mpCurrentChallenge->GetNumActions())
                         {
                             break;
                         }
                     }
                 }
                 lpUpdateAction->maaeCompleted[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
-                    maaePlayersSuccessStatus[leActiveRaceCarIndex][liChainActionIndex];
+                    maaePlayersSuccessStatus[leActiveRaceCarIndex][liIndex];
             }
             else
             {
@@ -2461,7 +2469,7 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
         {
             CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 2001);   // :2001
             CGS_ASSERT_AT(mpGameStateModule->GetModeManager(), "mpGameStateModule->GetModeManager()", CGS_ARTIST_FILE, 2002);   // :2002
-            ScoringSystem* lpScoringSystem = mpGameStateModule->GetModeManager()->GetScoringSystem();
+            const ScoringSystem* lpScoringSystem = mpGameStateModule->GetModeManager()->GetScoringSystem();
             CGS_ASSERT_AT(lpScoringSystem, "lpScoringSystem", CGS_ARTIST_FILE, 2004);   // :2004
             if (lpScoringSystem->GetCarData(static_cast<EActiveRaceCarIndex>(leActiveRaceCarIndex)))
             {

@@ -307,34 +307,25 @@ void BaseOverlayState::SetupOverlay(const GuiOverlayFullInfoResponse* lpResponse
 {
     mTitleTextField.SetLocalisedText(lpResponse->macTitleId, 9);
 
-    if (lpResponse->miMessageParamsUsed != 0)
+    if (lpResponse->miMessageParamsUsed != 0)   // PS3 :462
     {
-        // Build the positional-parameter arrays: each parameter string is copied into
-        // a 64-byte stack slot (the inlined StrCpy: debug-assert the source fits,
-        // CgsStringUtils.h:55, then a 64-char strncpy), and its format type is looked
-        // up from the param-type table.
-        char lacParamStrings[GuiOverlayFullInfoResponse::MKI_MAX_PARAMS_IN_MESSAGE]
-                            [CgsGui::GuiPopupParameter::KI_MAX_PARAM_STRING_LENGTH];
-        const char* lapcParams[GuiOverlayFullInfoResponse::MKI_MAX_PARAMS_IN_MESSAGE];
-        s32         laeParamFormatTypes[GuiOverlayFullInfoResponse::MKI_MAX_PARAMS_IN_MESSAGE];
+        char laacTempArray[GuiOverlayFullInfoResponse::MKI_MAX_PARAMS_IN_MESSAGE]
+                          [CgsGui::GuiPopupParameter::KI_MAX_PARAM_STRING_LENGTH];                  // DWARF :465
+        char* lapcTempArray[GuiOverlayFullInfoResponse::MKI_MAX_PARAMS_IN_MESSAGE];                 // DWARF :466
+        s32   laeTempFormatArray[GuiOverlayFullInfoResponse::MKI_MAX_PARAMS_IN_MESSAGE];            // DWARF :467
+        s32   liIter;                                                                               // DWARF :468
 
-        for (s32 liParam = 0; liParam < lpResponse->miMessageParamsUsed; ++liParam)
+        for (liIter = 0; liIter < lpResponse->miMessageParamsUsed; liIter++)   // PS3 :469
         {
-            const CgsGui::GuiPopupParameter& lrParam = lpResponse->maMessageParams[liParam];
-
-            CGS_ASSERT(std::strlen(lrParam.macParameter) <
-                           CgsGui::GuiPopupParameter::KI_MAX_PARAM_STRING_LENGTH,
-                       "String too long: ");
-            std::strncpy(lacParamStrings[liParam], lrParam.macParameter,
-                         CgsGui::GuiPopupParameter::KI_MAX_PARAM_STRING_LENGTH);
-
-            lapcParams[liParam]          = lacParamStrings[liParam];
-            laeParamFormatTypes[liParam] = KE_POPUP_PARAM_LOOKUP[lrParam.meParamType];
+            CgsCore::StrnCpy(laacTempArray[liIter], lpResponse->maMessageParams[liIter].macParameter,
+                             CgsGui::GuiPopupParameter::KI_MAX_PARAM_STRING_LENGTH);                         // PS3 :471
+            lapcTempArray[liIter]      = laacTempArray[liIter];                                              // PS3 :472
+            laeTempFormatArray[liIter] = KE_POPUP_PARAM_LOOKUP[lpResponse->maMessageParams[liIter].meParamType];   // PS3 :473
         }
 
         mMessageTextField.SetLocalisedText(lpResponse->macMessageId, 9,
                                            lpResponse->miMessageParamsUsed,
-                                           lapcParams, laeParamFormatTypes);
+                                           const_cast<const char**>(lapcTempArray), laeTempFormatArray);   // PS3 :481
     }
     else
     {

@@ -736,13 +736,13 @@ void CarSelectManager::UpdateRequestCarChangeState(GameStateModuleIO::GameAction
 
         // ARTIST 0x82387C44-0x82387C94: full spawn pose and flags at +0x30/+0x31.
         {
-            GameStateModuleIO::CarSelectionChangedAction lChanged;
-            lChanged.mJunkyardId = mJunkyardId;
-            lChanged.mPosition = lpSpawnLocation->mPosition;
-            lChanged.mDirection = lpSpawnLocation->mDirection;
-            lChanged.mbIsLeft = lpSpawnLocation->GetType() == BrnTrigger::SpawnLocation::E_TYPE_CAR_SELECT_LEFT;
-            lChanged.mbPlayCraneDropAudio = true;
-            lpActionQueue->AddGameAction(lChanged);
+            GameStateModuleIO::CarSelectionChangedAction lCarSelectionChangedAction;
+            lCarSelectionChangedAction.mJunkyardId = mJunkyardId;
+            lCarSelectionChangedAction.mPosition = lpSpawnLocation->mPosition;
+            lCarSelectionChangedAction.mDirection = lpSpawnLocation->mDirection;
+            lCarSelectionChangedAction.mbIsLeft = lpSpawnLocation->GetType() == BrnTrigger::SpawnLocation::E_TYPE_CAR_SELECT_LEFT;
+            lCarSelectionChangedAction.mbPlayCraneDropAudio = true;
+            lpActionQueue->AddGameAction(lCarSelectionChangedAction);
         }
 
         if (!mbInCarModScreen)

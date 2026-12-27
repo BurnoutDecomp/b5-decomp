@@ -71,8 +71,21 @@ namespace BrnGraphics
             renderengine::Device::BeginShaderStates(mWorldViewProjStateHandle, lShaderStateIterator);
             lShaderStateIterator.Write(lTransform);
         }
-        void SetBlendStartColour(Vector4 lColour);
-        void SetBlendEndColour(Vector4 lColour);
+        // DWARF h:111; ARTIST expands it in TrailRenderer::Render (0x822959C8).
+        void SetBlendStartColour(Vector4 lvStartColour)
+        {
+            renderengine::FloatShaderStateIterator lShaderStateIterator;
+            renderengine::Device::BeginShaderStates(mStartColourStateHandle, lShaderStateIterator);
+            lShaderStateIterator.Write(lvStartColour);
+        }
+
+        // DWARF h:124; ARTIST expands it in TrailRenderer::Render (0x822959F4).
+        void SetBlendEndColour(Vector4 lvEndColour)
+        {
+            renderengine::FloatShaderStateIterator lShaderStateIterator;
+            renderengine::Device::BeginShaderStates(mEndColourStateHandle, lShaderStateIterator);
+            lShaderStateIterator.Write(lvEndColour);
+        }
 
     protected:
         renderengine::ProgramVariableHandle mWorldViewProjStateHandle;   // +0x58

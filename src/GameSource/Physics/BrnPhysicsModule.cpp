@@ -594,14 +594,16 @@ namespace BrnPhysics
     {
         CGS_ASSERT_AT( lpSimulationModuleInputBuffer != 0, "lpSimulationModuleInputBuffer != NULL", CGS_ARTIST_BRNPHYSICSMODULE_FILE, 474);  // :474
 
-        CgsPhysics::RigidBodyId lRigidBodyID;
+        // DWARF :476. No build reads it.
+        Vehicle::CreateWorldEvent lCreateWorldEvent;
+        CgsPhysics::RigidBodyId   lRigidBodyID;
 
         mWorldEntityId.Set(BrnWorld::E_ENTITYTYPE_WORLD, 0, 0);
         lRigidBodyID.Set(mWorldEntityId, 0, 0);
         mWorldRigidBodyId = lRigidBodyID;
 
         CgsPhysics::NewRigidBody lNewRigidBody;
-        rw::physics::Inertia lInertia;
+        rw::physics::Inertia     lInertia;
 
         lNewRigidBody.mTransform.SetIdentity();
 
@@ -617,22 +619,16 @@ namespace BrnPhysics
         lNewRigidBody.mAngularVelocity.Set(0.0f, 0.0f, 0.0f);
         lNewRigidBody.mbSpy = false;
 
-        // ---- the capacity-1 stack queue (EventQueue<InAddRigidBody,1>::Construct @0x825A8228) ----
-        CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InAddRigidBody, 1> lAddRigidBodyQueue;
-        lAddRigidBodyQueue.Construct();
+        CgsPhysics::PhysicsSimulationIO::InAddRigidBody                             lAddWorldRigidBodyEvent;
+        CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InAddRigidBody, 1>   lTempAddRigidBodyQueue;
+        lTempAddRigidBodyQueue.Construct();
 
-        CgsPhysics::PhysicsSimulationIO::InAddRigidBody lAddRigidBodyEvent;
-        lAddRigidBodyEvent.mRigidBody = lNewRigidBody;
-        lAddRigidBodyEvent.meState = rw::physics::STATIC_BODY;
-        lAddRigidBodyEvent.mID = lRigidBodyID;
-        lAddRigidBodyQueue.AddEvent( lAddRigidBodyEvent );         // BaseEventQueue::AddEvent @0x825A3000
-
-        // ---- publish into the simulation module's input buffer ----------------------------------
-        // The console IGNORES AppendAddRigidBodyQueue's result (the mangled name @0x825A8298
-        // even spells the return type `X` == void, against this tree's `bool`); r3 is dead at the
-        // next instruction. Not branched on here either.
+        lAddWorldRigidBodyEvent.mRigidBody = lNewRigidBody;
+        lAddWorldRigidBodyEvent.meState = rw::physics::STATIC_BODY;
+        lAddWorldRigidBodyEvent.mID = lRigidBodyID;
+        lTempAddRigidBodyQueue.AddEvent( lAddWorldRigidBodyEvent );
         CgsModule::LockBuffersForIO( lpSimulationModuleInputBuffer );                    // :238
-        lpSimulationModuleInputBuffer->AppendAddRigidBodyQueue<1>( &lAddRigidBodyQueue );
+        lpSimulationModuleInputBuffer->AppendAddRigidBodyQueue<1>( &lTempAddRigidBodyQueue );
         CgsModule::UnlockBuffersForIO( lpSimulationModuleInputBuffer );                  // :248
 
         // ---- and drain it, in this call, before Prepare frees the buffer (see the banner) -------

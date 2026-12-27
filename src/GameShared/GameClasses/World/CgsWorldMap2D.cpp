@@ -23,20 +23,11 @@ void WorldMap2D::Construct(const void* lpData, Vector2 lWorldOrigin, Vector2 lWo
 
 uint8_t WorldMap2D::GetValue(Vector2 lPosition) const
 {
-    using rw::math::vpu::VectorIntrinsic;
-    using rw::math::vpu::detail::Vector3NativeReciprocal;
+    f32 lfRatioX = (lPosition.X() - mWorldOrigin.X()) / mWorldSize.X();   // DWARF :77
+    f32 lfRatioY = (lPosition.Y() - mWorldOrigin.Y()) / mWorldSize.Y();   // DWARF :78
 
-    const VectorIntrinsic lvDeltaX = __vsubfp(__vspltw(lPosition.mV, 0),
-                                              __vspltw(mWorldOrigin.mV, 0));
-    const VectorIntrinsic lvDeltaY = __vsubfp(__vspltw(lPosition.mV, 1),
-                                              __vspltw(mWorldOrigin.mV, 1));
-    const VectorIntrinsic lvInverseX = Vector3NativeReciprocal(__vspltw(mWorldSize.mV, 0));
-    const VectorIntrinsic lvInverseY = Vector3NativeReciprocal(__vspltw(mWorldSize.mV, 1));
-    const VectorIntrinsic lvRatioX = __vmulfp(lvInverseX, lvDeltaX);
-    const VectorIntrinsic lvRatioY = __vmulfp(lvInverseY, lvDeltaY);
-
-    const int32_t liX = static_cast<int32_t>(lvRatioX.v[0] * muWidth);
-    const int32_t liY = static_cast<int32_t>(lvRatioY.v[0] * muHeight);
+    s32 liX = static_cast<s32>(lfRatioX * muWidth);    // DWARF :80
+    s32 liY = static_cast<s32>(lfRatioY * muHeight);   // DWARF :81
 
     if (liX < 0 || liX >= muWidth || liY < 0 || liY >= muHeight)
     {

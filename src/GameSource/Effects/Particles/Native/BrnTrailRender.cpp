@@ -84,29 +84,11 @@ namespace Native
     {
         // The strip scratch the X360 fills on the stack (var_20F0, 0x2000 bytes == 256 vertices)
         // and the flush threshold (`cmpwi 0x100` @0x82295A94).
-        const s32 KN_MAX_STRIP_VERTICES = 256;
 
         // renderengine::PrimitiveType 6 -- the triangle strip both Render calls submit
         // (`li r4, 6` @0x82295AA4 / @0x82295C3C). The enum is external (CgsImRenderer.h:18).
         const s32 KI_PRIMITIVE_TRIANGLE_STRIP = 6;
 
-        inline ::Vector4 MakeUvTimeAlpha(f32 lfU, f32 lfV, f32 lfAge, f32 lfStrength)
-        {
-            const ::Vector4 lResult(lfU, lfV, lfAge, lfStrength);
-            return lResult;
-        }
-        inline ::Vector4 AddTrailVectors(::Vector4 lLhs, ::Vector4 lRhs)
-        {
-            const ::Vector4 lResult(lLhs.mV.v[0] + lRhs.mV.v[0], lLhs.mV.v[1] + lRhs.mV.v[1], lLhs.mV.v[2] + lRhs.mV.v[2], lLhs.mV.v[3] + lRhs.mV.v[3]);
-            return lResult;
-        }
-        inline ::Vector4 ScaleRgb(const RwRGBAReal& lColour, f32 lfWhiteLevel)
-        {
-            // v55 = {wl, wl, wl, 1.0}; colour * v55 (vmulfp128 @0x822959E4 / @0x82295A14).
-            const ::Vector4 lResult(lColour.red * lfWhiteLevel, lColour.green * lfWhiteLevel,
-                                      lColour.blue * lfWhiteLevel, lColour.alpha * 1.0f);
-            return lResult;
-        }
 
     }
 
@@ -160,97 +142,98 @@ namespace Native
     void TrailRenderer::Render(TrailEmitter** lppEmitter, s32 lnEmitterCount, TrailParams* lpParams,
                                s8 lu8TrailTypeID, const f32 lfWhiteLevel)
     {
-        using namespace rw::math::vpu;
-        (void)lu8TrailTypeID;
+        s32           lnBufferSize;     // DWARF :100
+        s32           lnEmitterIndex;   // DWARF :101
+        TrailEmitter* lpEmitter;        // DWARF :102
 
-        // The two colour constants: RGB scaled by the white level, alpha kept.
-        mpRenderer->SetBlendStartColour(ScaleRgb(lpParams->mStartColour, lfWhiteLevel));
-        mpRenderer->SetBlendEndColour(ScaleRgb(lpParams->mEndColour, lfWhiteLevel));
+        VecFloat lvfCurrentTime(mfCurrentTime);   // DWARF :104
 
-        BrnGraphics::SkidVertex laVertices[KN_MAX_STRIP_VERTICES];
-        s32                     lnVertexCount = 0;
-        const f32               lfNow         = mfCurrentTime;                 // v125
+        const ::Vector4 lColourScale(lfWhiteLevel, lfWhiteLevel, lfWhiteLevel, 1.0f);   // DWARF :106
+        const ::Vector4 lStartColour(lpParams->mStartColour.red, lpParams->mStartColour.green, lpParams->mStartColour.blue, lpParams->mStartColour.alpha);
+        const ::Vector4 lEndColour(lpParams->mEndColour.red, lpParams->mEndColour.green, lpParams->mEndColour.blue, lpParams->mEndColour.alpha);
 
-        for (s32 lnEmitter = 0; lnEmitter < lnEmitterCount; ++lnEmitter)
+        mpRenderer->SetBlendStartColour(lStartColour * lColourScale);
+        mpRenderer->SetBlendEndColour(lEndColour * lColourScale);
+
+        const int               liMaxNumVerts  = 256;   // DWARF :115
+        int                     liNumVertsUsed = 0;     // DWARF :116
+        BrnGraphics::SkidVertex lVerts[liMaxNumVerts];
+
+        const VecFloat  lvZero               = rw::math::vpu::GetVecFloat_Zero();   // DWARF :120
+        const VecFloat  lvOne                = rw::math::vpu::GetVecFloat_One();
+        const ::Vector4 lv0100               = rw::math::vpu::GetVector4_YAxis();
+        const VecFloat  lvfOneOverBaseLife   = kvOneOverTrailBaseLife;   // 0x82FAB920
+        const ::Vector3 lvMinusHalfTrailSize = kvMinusHalfTrailSize;     // 0x82FAB940
+        const ::Vector3 lvHalfTrailSize      = kvHalfTrailSize;          // 0x82FAB930
+
+        for (lnEmitterIndex = 0; lnEmitterIndex < lnEmitterCount; ++lnEmitterIndex)   // PS3 :127
         {
-            const TrailEmitter* const lpEmitter    = lppEmitter[lnEmitter];
-            const s32                 lnNumSegments = lpEmitter->mn8NumSegments;
-            if (lnNumSegments < 2)
-            {
-                continue;
-            }
+            lpEmitter    = lppEmitter[lnEmitterIndex];
+            lnBufferSize = lpEmitter->mn8NumSegments;
 
-            // Flush when this emitter's strip (2 per segment + the joining pair) would not fit.
-            if (2 * (lnNumSegments + 1) + lnVertexCount > KN_MAX_STRIP_VERTICES)
+            if (lnBufferSize >= 2)   // PS3 :133
             {
-                mpRenderer->Render(static_cast<renderengine::PrimitiveType>(KI_PRIMITIVE_TRIANGLE_STRIP),
-                                   laVertices, static_cast<u32>(lnVertexCount));
-                lnVertexCount = 0;
-            }
-
-            const TrailSegmentCollection* const lpSegments = lpEmitter->mpCurrentSegments;
-
-            // ---- segment 0: its +half edge vertex is written twice (the strip join) ----------
-            {
-                ::Vector3       lPosition  = lpSegments->ReadSegmentPosition(0);
-                const ::Vector3 lTangent   = lpSegments->ReadSegmentTangent(0);
-                const f32     lfStrength = lpSegments->ReadSegmentStrength(0);
-                f32           lfAge      = (lfNow - lpSegments->ReadSegmentTime(0)) * kvOneOverTrailBaseLife.GetFloat();
-                if (lfAge > 1.0f)
+                if (liNumVertsUsed + (lnBufferSize + 1) * 2 > liMaxNumVerts)   // PS3 :136
                 {
-                    lfAge = 1.0f;                                                  // vminfp128 with 1.0
+                    mpRenderer->Render(static_cast<renderengine::PrimitiveType>(KI_PRIMITIVE_TRIANGLE_STRIP), lVerts, liNumVertsUsed);
+                    liNumVertsUsed = 0;
                 }
-                const ::Vector4 lUvA = MakeUvTimeAlpha(0.0f, 0.0f, lfAge, lfStrength);   // u == segment index 0
-                const ::Vector4 lUvB = AddTrailVectors(lUvA, ::Vector4(rw::math::vpu::detail::gJVector));
-                // uv.y == 0 is the MINUS edge (v122 == unk_82FAB940 == -0.125) -- see the banner.
-                const ::Vector3 lEdgeA = lTangent * kvMinusHalfTrailSize + lPosition; // vmaddcfp128 v10 = v11 * v122 + v12
-                const ::Vector3 lEdgeB = lTangent * kvHalfTrailSize + lPosition;       // vmaddfp128  v12 = v11 * v121 + v12
 
-                laVertices[lnVertexCount].mv3Pos         = lEdgeA;
-                laVertices[lnVertexCount].mv4UvTimeAlpha = lUvA;
-                laVertices[lnVertexCount + 1]            = laVertices[lnVertexCount];
-                laVertices[lnVertexCount + 2].mv3Pos         = lEdgeB;
-                laVertices[lnVertexCount + 2].mv4UvTimeAlpha = lUvB;
-                lnVertexCount += 3;
-            }
+                ::Vector3 lPosition         = lpEmitter->mpCurrentSegments->ReadSegmentPosition(0);   // DWARF :143
+                ::Vector3 lTangent          = lpEmitter->mpCurrentSegments->ReadSegmentTangent(0);
+                VecFloat  lvfTimeStamp      = lpEmitter->mpCurrentSegments->ReadSegmentTime(0);
+                VecFloat  lvfTimeProportion = rw::math::vpu::Min<VecFloat>((lvfCurrentTime - lvfTimeStamp) * lvfOneOverBaseLife, lvOne);
+                VecFloat  lvfStrength       = lpEmitter->mpCurrentSegments->ReadSegmentStrength(0);
 
-            // ---- segments 1..n-1: two vertices each, u == the segment index ------------------
-            f32 lfSegmentU = 1.0f;                                                        // v13, +1.0 per segment
-            for (s32 lnSegment = 1; lnSegment < lnNumSegments; ++lnSegment, lfSegmentU += 1.0f)
-            {
-                ::Vector3       lPosition  = lpSegments->ReadSegmentPosition(lnSegment);
-                const ::Vector3 lTangent   = lpSegments->ReadSegmentTangent(lnSegment);
-                const f32     lfStrength = lpSegments->ReadSegmentStrength(lnSegment);
-                f32           lfAge      = (lfNow - lpSegments->ReadSegmentTime(lnSegment)) * kvOneOverTrailBaseLife.GetFloat();
-                if (lfAge > 1.0f)
+                const ::Vector3 lPos = rw::math::vpu::MultAdd(lTangent, lvMinusHalfTrailSize, lPosition);   // DWARF :153
+                const ::Vector4 lUvTimeAlpha0(lvZero, lvZero, lvfTimeProportion, lvfStrength);
+
+                lVerts[liNumVertsUsed].mv3Pos         = lPos;
+                lVerts[liNumVertsUsed].mv4UvTimeAlpha = lUvTimeAlpha0;
+                ++liNumVertsUsed;
+
+                lVerts[liNumVertsUsed].mv3Pos         = lPos;
+                lVerts[liNumVertsUsed].mv4UvTimeAlpha = lUvTimeAlpha0;
+                ++liNumVertsUsed;
+
+                lVerts[liNumVertsUsed].mv3Pos         = rw::math::vpu::MultAdd(lTangent, lvHalfTrailSize, lPosition);
+                lVerts[liNumVertsUsed].mv4UvTimeAlpha = lUvTimeAlpha0 + lv0100;
+                ++liNumVertsUsed;
+
+                s32      lnIndex  = 1;       // DWARF :169
+                VecFloat lvfIndex = lvOne;   // DWARF :170
+
+                do   // PS3 :172
                 {
-                    lfAge = 1.0f;
-                }
-                const ::Vector4 lUvA = MakeUvTimeAlpha(lfSegmentU, 0.0f, lfAge, lfStrength);
-                const ::Vector4 lUvB = AddTrailVectors(lUvA, ::Vector4(rw::math::vpu::detail::gJVector));
-                // uv.y == 0 is the MINUS edge (0x82295BC8/0x82295BD8) -- see the banner.
-                const ::Vector3 lEdgeA = lTangent * kvMinusHalfTrailSize + lPosition;
-                const ::Vector3 lEdgeB = lTangent * kvHalfTrailSize + lPosition;
+                    ::Vector3 lPosition         = lpEmitter->mpCurrentSegments->ReadSegmentPosition(lnIndex);   // DWARF :175
+                    ::Vector3 lTangent          = lpEmitter->mpCurrentSegments->ReadSegmentTangent(lnIndex);
+                    VecFloat  lvfTimeStamp      = lpEmitter->mpCurrentSegments->ReadSegmentTime(lnIndex);
+                    VecFloat  lvfTimeProportion = rw::math::vpu::Min<VecFloat>((lvfCurrentTime - lvfTimeStamp) * lvfOneOverBaseLife, lvOne);
+                    VecFloat  lvfStrength       = lpEmitter->mpCurrentSegments->ReadSegmentStrength(lnIndex);
 
-                laVertices[lnVertexCount].mv3Pos             = lEdgeA;
-                laVertices[lnVertexCount].mv4UvTimeAlpha     = lUvA;
-                laVertices[lnVertexCount + 1].mv3Pos         = lEdgeB;
-                laVertices[lnVertexCount + 1].mv4UvTimeAlpha = lUvB;
-                lnVertexCount += 2;
+                    const ::Vector4 lUvTimeAlpha(lvfIndex, lvZero, lvfTimeProportion, lvfStrength);   // DWARF :184
 
+                    lVerts[liNumVertsUsed].mv3Pos         = rw::math::vpu::MultAdd(lTangent, lvMinusHalfTrailSize, lPosition);   // PS3 :187
+                    lVerts[liNumVertsUsed].mv4UvTimeAlpha = lUvTimeAlpha;
+                    ++liNumVertsUsed;
 
+                    lVerts[liNumVertsUsed].mv3Pos         = rw::math::vpu::MultAdd(lTangent, lvHalfTrailSize, lPosition);        // PS3 :192
+                    lVerts[liNumVertsUsed].mv4UvTimeAlpha = lUvTimeAlpha + lv0100;
+                    ++liNumVertsUsed;
+
+                    ++lnIndex;           // PS3 :196
+                    lvfIndex += lvOne;
+                } while (lnIndex < lnBufferSize);
+
+                lVerts[liNumVertsUsed].mv3Pos         = lVerts[liNumVertsUsed - 1].mv3Pos;   // PS3 :202
+                lVerts[liNumVertsUsed].mv4UvTimeAlpha = lVerts[liNumVertsUsed - 1].mv4UvTimeAlpha;
+                ++liNumVertsUsed;
             }
-
-            // ---- the last vertex repeated: closes this emitter's strip with a degenerate ----
-            laVertices[lnVertexCount] = laVertices[lnVertexCount - 1];
-            ++lnVertexCount;
         }
 
-        if (lnVertexCount > 0)
+        if (liNumVertsUsed > 0)   // PS3 :210
         {
-            mpRenderer->Render(static_cast<renderengine::PrimitiveType>(KI_PRIMITIVE_TRIANGLE_STRIP),
-                               laVertices, static_cast<u32>(lnVertexCount));
-
+            mpRenderer->Render(static_cast<renderengine::PrimitiveType>(KI_PRIMITIVE_TRIANGLE_STRIP), lVerts, liNumVertsUsed);
         }
     }
 

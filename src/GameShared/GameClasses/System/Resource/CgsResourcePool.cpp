@@ -1114,20 +1114,21 @@ namespace CgsResource
 
         maHeaps[liMemType].ExecuteBatchRelocation(lpRequests, luNum);
 
-        char* lpcHeapBase = maHeaps[liMemType].GetBaseAddress();
+        char* lpcBase = maHeaps[liMemType].GetBaseAddress();
 
         // The relocator uses memory space 0 for main memory and 3 for graphics memory.
-        u32 luMemorySpace = 0;
+        u32 luFlags = 0;
         if (liMemType != 0)
-            luMemorySpace = 3;
+            luFlags |= 3;
 
-        for (s32 liRelocation = 0; liRelocation < static_cast<s32>(muNumRelocations); ++liRelocation)
+        s32 liIndex;   // DWARF :2059
+        for (liIndex = 0; liIndex < static_cast<s32>(muNumRelocations); ++liIndex)
         {
-            CgsMemory::RelocateOp& lrOp = lpParams->mpOps[liRelocation];
-            lrOp.mpDest        = lpcHeapBase + lpRequests[liRelocation].muDestOffset;
-            lrOp.mpSource      = lpcHeapBase + lpSources[liRelocation].muSourceOffset;
-            lrOp.muSize        = lpSources[liRelocation].muSize;
-            lrOp.muMemorySpace = luMemorySpace;
+            CgsMemory::RelocateOp& lEntry = lpParams->mpOps[liIndex];   // DWARF :2062
+            lEntry.mpDest        = lpcBase + lpRequests[liIndex].muDestOffset;
+            lEntry.mpSource      = lpcBase + lpSources[liIndex].muSourceOffset;
+            lEntry.muSize        = lpSources[liIndex].muSize;
+            lEntry.muMemorySpace = luFlags;
         }
 
         lpParams->miNumOps = muNumRelocations;

@@ -246,6 +246,7 @@ namespace CgsDev
     f32 PerfMonGpu::ComputeValueFromTimer(s32 liMonitorId)
     {
         f32 lfCycleCostToPercentageConvertor;
+        f32 lfCost;
         switch (meGameFrequency)
         {
         case E_PMF_25HZ: lfCycleCostToPercentageConvertor = 25.0f; break;
@@ -257,7 +258,6 @@ namespace CgsDev
             Assert::EndAssert();
         case E_PMF_60HZ: lfCycleCostToPercentageConvertor = 59.94f; break;
         }
-        f32 lfCost;
         lfCost = static_cast<f32>(gValues.maValues[gValues.miCurrentCPUReadBuffer].mau64Cost[liMonitorId]) *
                  gfCyclesToPercent * lfCycleCostToPercentageConvertor;
         return lfCost;
