@@ -1301,16 +1301,11 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
     Vector4 lDamageOverride( 0.0f, 0.0f, 0.0f, 0.0f );                                                      // :3379
     Vector4 lSelfIllumination;                                                                              // :3380
 
-    if ( !mbInReplay )
-    {
-        CGS_ASSERT_STREAM_AT( rw::math::vpu::IsNormal3x3( lBodyTransform, 0.01f ),
+    // The tolerances: 0.01 at 0x82002138, 0.1 at 0x820147E0.
+    CGS_ASSERT_STREAM_AT( mbInReplay || rw::math::vpu::IsNormal3x3( lBodyTransform, 0.01f ),
                               "Non-normal racecar body transform: " << lBodyTransform, CGS_ARTIST_FILE, 3457 );
-    }
-    if ( !mbInReplay )
-    {
-        CGS_ASSERT_STREAM_AT( rw::math::vpu::IsOrthogonal3x3( lBodyTransform, 0.1f ),                       // 0x820147E0
+    CGS_ASSERT_STREAM_AT( mbInReplay || rw::math::vpu::IsOrthogonal3x3( lBodyTransform, 0.1f ),
                               "Body transform is not orthogonal " << lBodyTransform, CGS_ARTIST_FILE, 3458 );
-    }
 
     if ( lpRenderParams->IsRaceCarHidden() )
     {
@@ -1442,16 +1437,10 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
                     lbSelfIlluminationEnabled = false;
                 }
 
-                if ( !mbInReplay )
-                {
-                    CGS_ASSERT_STREAM_AT( rw::math::vpu::IsNormal3x3( lPartMatrix, 0.01f ),
+                CGS_ASSERT_STREAM_AT( mbInReplay || rw::math::vpu::IsNormal3x3( lPartMatrix, 0.01f ),
                                           "Part matrix is not normal" << lPartMatrix, CGS_ARTIST_FILE, 3627 );
-                }
-                if ( !mbInReplay )
-                {
-                    CGS_ASSERT_STREAM_AT( rw::math::vpu::IsOrthogonal3x3( lPartMatrix ),
+                CGS_ASSERT_STREAM_AT( mbInReplay || rw::math::vpu::IsOrthogonal3x3( lPartMatrix ),
                                           "Part matrix is not orthogonal" << lPartMatrix, CGS_ARTIST_FILE, 3628 );
-                }
 
                 if ( !lbRenderDamagedCar && !DEBUG_mbOverrideDamage )
                 {
@@ -1485,9 +1474,9 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
                 CGS_ASSERT_AT( lpPart != 0, "lpPart != NULL", CGS_ARTIST_FILE, 3701 );
 
                 u32 luActualbodyPartIndex = lpPart->muBodyPartType - 16;                                     // :3628
-                u8 lu8PartDamageFlag;                                                                        // :3631; ARTIST reads the flags after the fracture amount (0x822D09E4)
+                u8 lu8PartDamageFlag = static_cast< u8 >( 1u << luActualbodyPartIndex );                       // :3631
                 f32 lfCrackedGlassFractureAmount = lpRenderParams->GetCrackedGlassFractureAmountN( luActualbodyPartIndex );   // :3633
-                if ( ( ( lu8PartDamageFlag = lpRenderParams->GetRenderDamageFlag() ) & ( 1u << luActualbodyPartIndex ) ) != 0 && !( lfCrackedGlassFractureAmount > 1.0f ) )
+                if ( ( lpRenderParams->GetRenderDamageFlag() & lu8PartDamageFlag ) != 0 && lfCrackedGlassFractureAmount <= 1.0f )
                 {
                     f32 lfEqualisationFactor = lpRenderParams->GetCrackedGlassEqualisationFactorN( luActualbodyPartIndex );   // :3642
                     SetGlassFractureConstants( lfCrackedGlassFractureAmount, lfEqualisationFactor,
@@ -4586,11 +4575,12 @@ void RaceCarEntityModule::GenerateDispatchLists(
                 bool lbReallyReallyDraw = true;
                 const RaceCarStreamer::GraphicsResourcePtr& lpCarGraphicsSpec = mRaceCarStreamer.GetGraphicsResource(luEntityIndex);
                 const RaceCarStreamer::WheelGraphicsResourcePtr& lpWheelGraphicsSpec = mRaceCarStreamer.GetWheelGraphicsResource(luEntityIndex);
-                ActiveRaceCar::RenderParams* lpRenderParams = maActiveRaceCars[luEntityIndex].GetRenderParams();
+                const ActiveRaceCar::RenderParams* lpRenderParams = maActiveRaceCars[luEntityIndex].GetRenderParams();
                 if (lpShadowMap->IsRenderingShadowMap())
                 {
                     CgsGraphics::Model::State leLod = lpShadowMap->CalcOptimisedLod(lpRenderParams->GetLOD(), CgsGraphics::Model::E_STATE_LOD_4);    // :3157
-                    lpRenderParams->SetLOD(leLod);
+                    // DWARF has the local const (:3153) and expands SetLOD in this block without another GetRenderParams; ARTIST 0x822E7DC4 stores through it.
+                    const_cast<ActiveRaceCar::RenderParams*>(lpRenderParams)->SetLOD(leLod);
                     if (!maActiveRaceCars[luEntityIndex].IsPlayer() && !lpInput->GetCameraInput()->GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_SHOWING_ONLINE_INTRO))
                         lbReallyReallyDraw = false;
                 }
@@ -4601,13 +4591,15 @@ void RaceCarEntityModule::GenerateDispatchLists(
                 if (lpShadowMap->IsRenderingShadowMap() || !lbRenderAttachedParts || !maActiveRaceCars[luEntityIndex].IsActive()
                     || !maActiveRaceCars[luEntityIndex].ShouldRenderThisFrame() || maActiveRaceCars[luEntityIndex].GetRenderParams()->IsRaceCarHidden()) continue;
 
-                BrnPhysics::Vehicle::RaceCarState* lpRaceCarState = maActiveRaceCars[luEntityIndex].GetPhysicsState();
+                const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState = maActiveRaceCars[luEntityIndex].GetPhysicsState();
                 const RaceCarStreamer::PhysicsResourcePtr& lpPhysicsSpec = mRaceCarStreamer.GetPhysicsResource(luEntityIndex);
                 const CgsGeometric::AxisAlignedBox& mDeformedBBox = maActiveRaceCars[luEntityIndex].GetDeformationBBox();                                    // :3207
                 const Vector4 lvFwdLength_RearLength_BackAxle_FrontAxle( mDeformedBBox.GetMax().Z(), mDeformedBBox.GetMin().Z(),
                                                                          lpRenderParams->GetAxlePosition(3)->Z(), lpRenderParams->GetAxlePosition(0)->Z() );    // :3209
                 CGS_ASSERT_AT(lpPhysicsSpec->GetCollisionOffset().X() < 0.1f /* 0x820147E0 */, "Vehicle has asymmetric bounding box round Z", CGS_ARTIST_FILE, 3284);
 
+                // DWARF :3212 lists the local and the call; nothing reads it in either build, so its argument is not attested.
+                Matrix44Affine                lInverseTransform = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lpRenderParams->GetBodyTransform());
                 Matrix44Affine                lShadowTransform;                                                                    // :3227
                 const Vector3                 lvWorldNormal     = lpRaceCarState->mAboveGroundTestResult.mIntersectionNormal;           // :3228
                 rw::math::vpu::VecFloat       lfHeightOffGround = lpRaceCarState->mAboveGroundTestResult.mfVerticalDistance;            // :3229
@@ -4621,7 +4613,7 @@ void RaceCarEntityModule::GenerateDispatchLists(
                 lpBlobbyShadowRenderer->AddShadow(lShadowTransform, lvFwdLength_RearLength_BackAxle_FrontAxle, lpPhysicsSpec->GetHalfExtents().X(), lfHeightOffGround);
                 if (mbRenderRaceCarCoronas && lpRenderParams->GetDeformationSquared() < KF_DEFORMATION_LIGHTBREAK_THRESHOLD
                     && !lpRaceCarState->mbCrashing && !maActiveRaceCars[luEntityIndex].GetRenderParams()->IsEngineOff() && !maActiveRaceCars[luEntityIndex].GetRenderParams()->IsRaceCarHidden())
-                    SubmitCoronasForRaceCar(lpCoronaSubmissionInterface, lpPhysicsSpec, lpRenderParams,
+                    SubmitCoronasForRaceCar(lpCoronaSubmissionInterface, lpPhysicsSpec, maActiveRaceCars[luEntityIndex].GetRenderParams(),
                                            luEntityIndex == static_cast<u16>(mePlayerActiveRaceCarIndex));
                 }
             }
@@ -7394,9 +7386,9 @@ bool RaceCarEntityModule::LoadGlobalResources( RaceCarEntityModuleIO::OutputBuff
         mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize );
         const CgsResource::Events::AcquireResourceResponse* lpAcquire =    // :6250
             static_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEvent );
-        // DWARF lists the copy; ARTIST passes the response's own handle (0x823008A8), which is all that keeps this function from matching.
+        // DWARF lists this copy, but neither build reads it: both pass the response's own handle (ARTIST 0x823008A8, PS3 0x144C10).
         CgsResource::ResourceHandle lResourceHandle = lpAcquire->GetHandle();    // :6254
-        mCarColoursResource = lResourceHandle;
+        mCarColoursResource = lpAcquire->GetHandle();
     }
         // fall through
     case E_INITIALLOADSTAGE_LOADSHAREDTEXTURES:

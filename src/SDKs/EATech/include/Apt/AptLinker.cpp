@@ -76,7 +76,7 @@ void AptLinker::Notify(AptFilePtr file)
 {
     PendingFileVector::DbgIterator it = mPendingFiles.Begin();
     const PendingFileVector::DbgIterator itEnd = mPendingFiles.End();
-    for (; it != itEnd; ++it)
+    for (; it != itEnd; it++)
     {
         if (it->Get() == file.Get())
             return;
@@ -349,7 +349,7 @@ void AptLinker::Update()
         }
 
         if (!bRestart)
-            ++itPending;
+            itPending++;
     }
 
     if (gSIPlayback.pStream)

@@ -2145,12 +2145,15 @@ WorldEntityModule::GenerateMassiveImpressionData( Matrix44Affine::InParam lTrans
         return;
     }
 
-    Vector3 lBoundingBoxMin = lpItem->mBoundingBoxMin;
-    Vector3 lBoundingBoxMax = lpItem->mBoundingBoxMax;
+    Vector3 lBoundingBoxMax;
+    Vector3 lBoundingBoxMin;
+    lBoundingBoxMin = lpItem->mBoundingBoxMin;
+    lBoundingBoxMax = lpItem->mBoundingBoxMax;
 
     // The box centre, then its eight corners (bit 0 = x, bit 1 = y, bit 2 = z take the maximum): nine points in a row at
     // 0xD0(r1)..0x150(r1), 0x822C38B4..0x822C39C4. No build names the locals of this X360-only function.
     Vector3 laCorners[9];
+    laCorners[0] = lBoundingBoxMin + ( lBoundingBoxMax - lBoundingBoxMin ) * 0.5f;
     laCorners[1] = lBoundingBoxMin;
     laCorners[2] = Vector3( lBoundingBoxMax.GetX(), lBoundingBoxMin.GetY(), lBoundingBoxMin.GetZ() );
     laCorners[3] = Vector3( lBoundingBoxMin.GetX(), lBoundingBoxMax.GetY(), lBoundingBoxMin.GetZ() );
@@ -2160,7 +2163,6 @@ WorldEntityModule::GenerateMassiveImpressionData( Matrix44Affine::InParam lTrans
     laCorners[7] = Vector3( lBoundingBoxMin.GetX(), lBoundingBoxMax.GetY(), lBoundingBoxMax.GetZ() );
     laCorners[8] = lBoundingBoxMax;
 
-    laCorners[0] = lBoundingBoxMin + ( lBoundingBoxMax - lBoundingBoxMin ) * 0.5f;
 
     Matrix44 lWorldViewProjection = rw::math::vpu::Mult( lTransform, lCameraViewProjection );
 
@@ -2187,8 +2189,11 @@ WorldEntityModule::GenerateMassiveImpressionData( Matrix44Affine::InParam lTrans
     }
 
     // Facing term: how directly the advert's At axis points at the camera, clamped to [0, 1].
-    Vector4 lCentre4( laCorners[ 0 ], 1.0f );
-    Vector3 lWorldCentre = lTransform.xAxis * lCentre4.GetX() + lTransform.yAxis * lCentre4.GetY() + lTransform.zAxis * lCentre4.GetZ() + lTransform.wAxis * lCentre4.GetW();
+    Vector3 lWorldCentre;
+    {
+        const Vector4& lCentre4 = Vector4( laCorners[ 0 ], 1.0f );
+        lWorldCentre = lTransform.xAxis * lCentre4.GetX() + lTransform.yAxis * lCentre4.GetY() + lTransform.zAxis * lCentre4.GetZ() + lTransform.wAxis * lCentre4.GetW();
+    }
     f32 lfAngle = rw::math::vpu::Clamp( rw::math::vpu::Dot( rw::math::vpu::Normalize( lCameraPosition - lWorldCentre ),
                                                             rw::math::vpu::Normalize( lTransform.zAxis ) ), VecFloat( 0.0f ), VecFloat( 1.0f ) );
     bool lbInView = lfAngle > 0.0f ? true : false;
