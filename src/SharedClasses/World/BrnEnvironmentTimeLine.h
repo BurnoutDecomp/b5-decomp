@@ -137,6 +137,42 @@ namespace EnvironmentSettings
         CGS_STATIC_ASSERT(( offsetof( TimeLine, muLocationCnt )  == 0x04), "TimeLine::muLocationCnt @0x04" );
         CGS_STATIC_ASSERT(( offsetof( TimeLine, mpLocationDatii ) == 0x08), "TimeLine::mpLocationDatii @0x08" );
     }
+
+    // DWARF BrnEnvironmentTimeLine.h:136, PS3 lines :138..:174, ARTIST 0x827B0418. The two keyframes around lfTimeOfDay in an
+    // ascending table, and their weights; before the first and after the last time both indices name the same keyframe.
+    inline void FindKeyframeInds( u32& luKeyframe0, f32& lfWeight0, u32& luKeyframe1, f32& lfWeight1,
+                                  const f32* lpfKeyframeTimes, u32 luKeyframeCnt, f32 lfTimeOfDay )
+    {
+        for ( luKeyframe1 = 0; luKeyframe1 < luKeyframeCnt; ++luKeyframe1 )
+        {
+            if ( lfTimeOfDay < lpfKeyframeTimes[ luKeyframe1 ] )
+            {
+                break;
+            }
+        }
+
+        if ( luKeyframe1 == luKeyframeCnt )
+        {
+            luKeyframe1 = luKeyframeCnt - 1;
+            lfWeight1   = 1.0f;   // 0x82001C98
+            luKeyframe0 = luKeyframe1;
+            lfWeight0   = 0.0f;   // 0x82001CC0
+        }
+        else if ( luKeyframe1 == 0 )
+        {
+            luKeyframe0 = 0;
+            lfWeight0   = 1.0f;
+            luKeyframe1 = luKeyframe0;
+            lfWeight1   = 0.0f;
+        }
+        else
+        {
+            luKeyframe0 = luKeyframe1 - 1;
+            lfWeight0   = ( lpfKeyframeTimes[ luKeyframe1 ] - lfTimeOfDay )
+                          / ( lpfKeyframeTimes[ luKeyframe1 ] - lpfKeyframeTimes[ luKeyframe0 ] );
+            lfWeight1   = 1.0f - lfWeight0;
+        }
+    }
 }
 }
 

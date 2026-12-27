@@ -7,7 +7,6 @@
 #include "SharedClasses/Graphics/BrnEffectsData.h"          // BrnEffects::BloomData / VignetteData (complete layout)
 
 // ============================================================================
-// BrnWorld::EnvironmentSettings::FindKeyframeInds @ 0x827B0418
 // BrnWorld::EnvironmentSettings::HH_MM_SS         @ 0x827B0580
 //
 // Reconstructed store-for-store from BURNOUT_X360_ARTIST.XEX. The two rodata
@@ -20,75 +19,6 @@ namespace BrnWorld
 {
 namespace EnvironmentSettings
 {
-// ---------------------------------------------------------------------------
-// FindKeyframeInds @ 0x827B0418
-//
-//   *lruIndex0 = 0;
-//   for ( ; index < count && time >= times[index]; ++index ) ;   // advance
-//   if ( index == count ) {            // clamped past the last keyframe
-//       *lruIndex0  = count - 1;
-//       *lpfWeight1 = 1.0f;
-//       *lruIndex1  = *lruIndex0;
-//       *lpfWeight0 = 0.0f;
-//   } else if ( index ) {              // bracketing pair found
-//       *lruIndex1  = index - 1;
-//       w = (times[index] - time) / (times[index] - times[index - 1]);
-//       *lpfWeight0 = w;
-//       *lpfWeight1 = 1.0f - w;
-//   } else {                           // clamped before the first keyframe
-//       *lruIndex1  = 0;
-//       *lpfWeight0 = 1.0f;
-//       *lruIndex0  = 0;
-//       *lpfWeight1 = 0.0f;
-//   }
-//
-// Note the X360 keeps the running search index in *lruIndex0 (the r5 out slot)
-// while walking, then re-reads it for the branch decisions; this reproduces
-// that exact aliasing. DecFIGS declares no locals for this function (the PS3
-// copy is the header inline BrnEnvironmentTimeLine.h:138-174 with the clamp-high,
-// then index == 0, then interpolation order). The weights are single precision
-// (ARTIST 0x827B04D8-0x827B04F0: fsubs, fsubs, fdivs, then 1.0f - w).
-// ---------------------------------------------------------------------------
-unsigned int* FindKeyframeInds( unsigned int* lruIndex1,
-                                float*        lpfWeight0,
-                                unsigned int* lruIndex0,
-                                float*        lpfWeight1,
-                                const float*  lafTimes,
-                                unsigned int  luCount,
-                                float         lfTime )
-{
-    for ( *lruIndex0 = 0; *lruIndex0 < luCount; ++*lruIndex0 )
-    {
-        if ( lfTime < lafTimes[*lruIndex0] )
-            break;
-    }
-
-    if ( *lruIndex0 == luCount )
-    {
-        *lruIndex0  = luCount - 1;
-        *lpfWeight1 = 1.0f;
-        *lruIndex1  = *lruIndex0;
-        *lpfWeight0 = 0.0f;
-    }
-    else if ( *lruIndex0 == 0 )
-    {
-        *lruIndex1  = 0;
-        *lpfWeight0 = 1.0f;
-        *lruIndex0  = *lruIndex1;
-        *lpfWeight1 = 0.0f;
-    }
-    else
-    {
-        *lruIndex1 = *lruIndex0 - 1;
-
-        *lpfWeight0 = ( lafTimes[*lruIndex0] - lfTime ) /
-                      ( lafTimes[*lruIndex0] - lafTimes[*lruIndex1] );
-        *lpfWeight1 = 1.0f - *lpfWeight0;
-    }
-
-    return lruIndex1;
-}
-
 // ---------------------------------------------------------------------------
 // HH_MM_SS @ 0x827B0580
 //

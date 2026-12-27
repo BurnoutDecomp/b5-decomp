@@ -840,7 +840,7 @@ void EnvironmentManager::FindKeyframes( const Keyframe*& lpKeyframe0, f32& lfWei
                                         const TimeLine::LocationData& lLocation, f32 lfTime )
 {
     u32 luKeyframe0, luKeyframe1;
-    FindKeyframeInds( &luKeyframe0, &lfWeight0, &luKeyframe1, &lfWeight1,
+    FindKeyframeInds( luKeyframe0, lfWeight0, luKeyframe1, lfWeight1,
                       lLocation.mpfKeyframeTimes, lLocation.muKeyframeCnt, lfTime );
 
     lpKeyframe0 = lLocation.mppKeyframes[ luKeyframe0 ];

@@ -23,10 +23,6 @@ struct VignetteData;
 // BURNOUT_X360_ARTIST.XEX. There is no DecFIGS dwarfdump for these, so the shape is taken from the
 // X360 pseudocode + disassembly.
 //
-//   FindKeyframeInds @ 0x827B0418 -- given an ascending array of keyframe time
-//       stamps and a query time, find the bracketing keyframe pair and the
-//       interpolation blend weights. Used by EnvironmentManager::
-//       SetupTimeOfDayBlend.
 //   HH_MM_SS         @ 0x827B0580 -- split a (possibly negative) seconds-of-day
 //       value into hours / minutes / seconds, wrapping the day at 86400s. Used
 //       by the EnvironmentSettings DebugComponent.
@@ -39,33 +35,6 @@ namespace BrnWorld
 {
 namespace EnvironmentSettings
 {
-// @ 0x827B0418.
-//
-// Walks the ascending keyframe-time array lafTimes[0 .. luCount-1] and locates
-// the index of the first time stamp >= the query time lfTime. From that it
-// emits, for a keyframe pair, the bracketing indices and the two complementary
-// blend weights that interpolate the query time between them:
-//   *lruIndex1 -- the "later" keyframe index (the search index)
-//   *lpfWeight0 -- blend weight applied to the "earlier" keyframe
-//   *lruIndex0 -- the "earlier" keyframe index
-//   *lpfWeight1 -- blend weight applied to the "later" keyframe (== 1 - weight0)
-// Boundary cases (X360-faithful):
-//   - query >= last time : clamp to (last, last), weight0 = 0, weight1 = 1
-//   - query <  first time : clamp to (0, 0),       weight0 = 1, weight1 = 0
-//   - in between          : linear blend between the bracketing pair
-// Returns lruIndex1 (the X360 returns its result pointer).
-//
-// Stack/register parameter order matches the X360 ABI (r3..r8 + f1):
-//   r3 lruIndex1, r4 lpfWeight0, r5 lruIndex0, r6 lpfWeight1, r7 lafTimes,
-//   r8 luCount, f1 lfTime.
-unsigned int* FindKeyframeInds( unsigned int* lruIndex1,
-                                float*        lpfWeight0,
-                                unsigned int* lruIndex0,
-                                float*        lpfWeight1,
-                                const float*  lafTimes,
-                                unsigned int  luCount,
-                                float        lfTime );
-
 // @ 0x827B0580.
 //
 // Splits a seconds-of-day value into clock fields. A negative time is first

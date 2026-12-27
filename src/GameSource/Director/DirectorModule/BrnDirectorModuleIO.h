@@ -172,9 +172,9 @@ namespace DirectorIO
         {
             return &mWorldStatusInterface;
         }
-        void SetWorldStatusInterface(const BrnWorld::WorldEntityIO::StatusInterface& lrStatus)
+        void SetWorldStatusInterface(const BrnWorld::WorldEntityIO::StatusInterface* lpObject)
         {
-            mWorldStatusInterface = lrStatus;
+            mWorldStatusInterface = *lpObject;
         }
         bool GetWorldWantsDebugControllerFocus() const { return mbWorldWantsDebugControllerFocus; }
         void SetWorldWantsDebugControllerFocus(bool lbWantsFocus) { mbWorldWantsDebugControllerFocus = lbWantsFocus; }

@@ -2024,67 +2024,69 @@ void RacingLineGenerator::GetPointAndNormalOnCurve(RacingLine* lpRacingLine, s32
     {
         lCentreLine = lVertA;
 
-        if (liIndex >= lpRacingLine->mLastSectionInCache)
+        if (liIndex < lpRacingLine->mLastSectionInCache)
         {
-            lNormal.Set(1.0f, 0.0f);
-            return;
+            lpNextSectionData = GetSectionPointer(lpRacingLine, liIndex + 1);
+            lVertB = lpNextSectionData->GetSectionExit();
+
+            if (rw::math::vpu::IsSimilar(lVertA, lVertB))
+            {
+                SectionData* lpFirstTrySectionData = GetSectionPointer(lpRacingLine, liIndex);
+                SectionData* lpSecondTrySectionData = GetSectionPointer(lpRacingLine, liIndex + 1);
+
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "liIndex " << liIndex << "\n";
+                }
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "lpRacingLine->mLastSectionInCache " << lpRacingLine->mLastSectionInCache << "\n";
+                }
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "lpFirstTrySectionData " << lpFirstTrySectionData << "\n";
+                }
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "lpSecondTrySectionData " << lpSecondTrySectionData << "\n";
+                }
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "lpFirstTrySectionData->mCachedSectionIndex " << lpFirstTrySectionData->mCachedSectionIndex << "\n";
+                }
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "lpSecondTrySectionData->mCachedSectionIndex " << lpSecondTrySectionData->mCachedSectionIndex << "\n";
+                }
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "lpFirstTrySectionData->GetSectionEntrance() (" << (f32)lpFirstTrySectionData->GetSectionEntrance().GetX() << ", "
+                        << (f32)lpFirstTrySectionData->GetSectionEntrance().GetY() << ")\n";
+                }
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "lpFirstTrySectionData->GetSectionExit() (" << (f32)lpFirstTrySectionData->GetSectionExit().GetX() << ", "
+                        << (f32)lpFirstTrySectionData->GetSectionExit().GetY() << ")\n";
+                }
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "lpSecondTrySectionData->GetSectionEntrance() (" << (f32)lpSecondTrySectionData->GetSectionEntrance().GetX() << ", "
+                        << (f32)lpSecondTrySectionData->GetSectionEntrance().GetY() << ")\n";
+                }
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "lpSecondTrySectionData->GetSectionExit() (" << (f32)lpSecondTrySectionData->GetSectionExit().GetX() << ", "
+                        << (f32)lpSecondTrySectionData->GetSectionExit().GetY() << ")\n";
+                }
+            }
+
+            if (rw::math::vpu::IsSimilar(lVertA, lVertB))
+            {
+                lNormal.Set(1.0f, 0.0f);
+                return;
+            }
         }
-
-        lpNextSectionData = GetSectionPointer(lpRacingLine, liIndex + 1);
-        lVertB = lpNextSectionData->GetSectionExit();
-
-        if (rw::math::vpu::IsSimilar(lVertA, lVertB))
-        {
-            SectionData* lpFirstTrySectionData = GetSectionPointer(lpRacingLine, liIndex);
-            SectionData* lpSecondTrySectionData = GetSectionPointer(lpRacingLine, liIndex + 1);
-
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "liIndex " << liIndex << "\n";
-            }
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "lpRacingLine->mLastSectionInCache " << lpRacingLine->mLastSectionInCache << "\n";
-            }
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "lpFirstTrySectionData " << lpFirstTrySectionData << "\n";
-            }
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "lpSecondTrySectionData " << lpSecondTrySectionData << "\n";
-            }
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "lpFirstTrySectionData->mCachedSectionIndex " << lpFirstTrySectionData->mCachedSectionIndex << "\n";
-            }
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "lpSecondTrySectionData->mCachedSectionIndex " << lpSecondTrySectionData->mCachedSectionIndex << "\n";
-            }
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "lpFirstTrySectionData->GetSectionEntrance() (" << (f32)lpFirstTrySectionData->GetSectionEntrance().GetX() << ", "
-                    << (f32)lpFirstTrySectionData->GetSectionEntrance().GetY() << ")\n";
-            }
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "lpFirstTrySectionData->GetSectionExit() (" << (f32)lpFirstTrySectionData->GetSectionExit().GetX() << ", "
-                    << (f32)lpFirstTrySectionData->GetSectionExit().GetY() << ")\n";
-            }
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "lpSecondTrySectionData->GetSectionEntrance() (" << (f32)lpSecondTrySectionData->GetSectionEntrance().GetX() << ", "
-                    << (f32)lpSecondTrySectionData->GetSectionEntrance().GetY() << ")\n";
-            }
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "lpSecondTrySectionData->GetSectionExit() (" << (f32)lpSecondTrySectionData->GetSectionExit().GetX() << ", "
-                    << (f32)lpSecondTrySectionData->GetSectionExit().GetY() << ")\n";
-            }
-        }
-
-        if (rw::math::vpu::IsSimilar(lVertA, lVertB))
+        else
         {
             lNormal.Set(1.0f, 0.0f);
             return;

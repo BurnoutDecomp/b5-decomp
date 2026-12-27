@@ -1525,7 +1525,8 @@ namespace BrnAI
                 break;
 
             default:
-                CGS_FAIL_STREAM_AT("AI Driver in bad Drift state",
+                // The conditional level around the assert keeps operator<< a call (ARTIST 0x82799898).
+                CGS_ASSERT_STREAM_AT(false, "AI Driver in bad Drift state",
                                    CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 1817);
                 break;
         }

@@ -154,7 +154,7 @@ namespace BrnGame
                           CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 66);
 
             lpDirectorInputBuffer->SetTrafficOutputInterface(lpWorldOutput->GetTrafficDirectorOutputInterface());
-            lpDirectorInputBuffer->SetWorldStatusInterface(*lpWorldOutput->GetWorldEntityStatusInterface());
+            lpDirectorInputBuffer->SetWorldStatusInterface(lpWorldOutput->GetWorldEntityStatusInterface());
             lpDirectorInputBuffer->GetVehicleInputInterface()->Append(lpWorldOutput->GetDirectorVehicleInputInterface());
             lpDirectorInputBuffer->AppendContacts(lpWorldOutput->GetContactSpyInterface());
 

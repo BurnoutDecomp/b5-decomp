@@ -14362,9 +14362,9 @@ TrafficEntityModule::SubmitCoronasForVehicle( BrnCoronaManager::BrnSubmissionInt
     else
     {
         const BrnReplays::TrafficVehicleDataRecord* lpVehicleData = mTrafficEntitySerialiser.GetVehicleData( luVehicle );
-        s8 liPhysicsIndex = lpVehicleData->miPhysicsIndex;
-        if ( liPhysicsIndex >= 0 )
+        if ( lpVehicleData->miPhysicsIndex >= 0 )
         {
+            s8 liPhysicsIndex = lpVehicleData->miPhysicsIndex;
             lpPhysicsInfo = mTrafficEntitySerialiser.GetPhysicsInfo( liPhysicsIndex );
         }
 
@@ -15847,7 +15847,7 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
         break;
 
     default:
-        CGS_FAIL_STREAM_AT("Invalid sympathetic crashing state.", CGS_ARTIST_FILE, 16475);
+        CGS_ASSERT_STREAM_AT(false, "Invalid sympathetic crashing state.", CGS_ARTIST_FILE, 16475);
         break;
     }
 }

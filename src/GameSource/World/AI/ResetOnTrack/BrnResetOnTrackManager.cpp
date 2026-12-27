@@ -1374,7 +1374,11 @@ bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
         lpEntrySection = lpJunctionSection;
     }
 
-    if (!lbJunctionFound || lpEntrySection == 0)
+    if (!lbJunctionFound)
+    {
+        return false;
+    }
+    if (lpEntrySection == 0)
     {
         return false;
     }
@@ -1524,14 +1528,14 @@ bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
 
     lDirection3D = lEntranceNodePosition - lExitNodePosition;
     lpResetData->mDirection = lDirection3D;
-    if (!rw::math::vpu::IsZero(lDirection3D))
+    if (rw::math::vpu::IsZero(lDirection3D))
     {
-        lpResetData->mpAISection = lpNextSideRouteSection;
-        lpResetData->mDirection = rw::math::vpu::Normalize(lDirection3D);
-        return true;
+        return false;
     }
 
-    return false;
+    lpResetData->mpAISection = lpNextSideRouteSection;
+    lpResetData->mDirection = rw::math::vpu::Normalize(lDirection3D);
+    return true;
 }
 
 Vector3 ResetOnTrackManager::DeterminePositionBetweenNodes(Vector3 lPrevPortalPosition,
