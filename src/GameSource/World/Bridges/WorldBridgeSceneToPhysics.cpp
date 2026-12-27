@@ -44,7 +44,7 @@
 // Two null tripwires (WorldBridgeSceneToPhysics.cpp:40 / :41 -- the console's `li r5,
 // 0x28` / `li r5, 0x29`), then:
 //
-//   lpQueryResults     = lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue();  // 0x823B1ED0, read-locked
+//   lpQueryResults     = lpSceneModuleOutputBuffer->GetResultsQueue();  // 0x823B1ED0, read-locked
 //   lpVehicleInterface = lpPhysicsModuleInputBuffer->GetVehicleInputInterface();  // 0x8279ED28, write-locked
 //
 //   walk the variable results queue with GetFirstEvent/GetNextEvent and switch on the
@@ -78,7 +78,7 @@ void WorldModule::BridgeSceneQueryResultsToPhysics(
     // The locals in DWARF's declaration order (WorldBridgeSceneToPhysics.cpp:43 .. :50), none initialised:
     // ARTIST stores nothing into lpEvent / liSize ahead of GetFirstEvent.
     const CgsSceneManager::SceneManagerIO::OutputBuffer::SceneQueryResultsQueue* lpQueryResults =
-        lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue();
+        lpSceneModuleOutputBuffer->GetResultsQueue();
     s32 liId;
     s32 liSize;
     BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface =

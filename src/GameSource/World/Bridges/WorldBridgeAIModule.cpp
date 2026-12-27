@@ -257,7 +257,7 @@ namespace BrnAI
         CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", CGS_ARTIST_FILE_BRNAIMODULE, 738);   // :738
         lpInputBuffer->LockForRead();
 
-        mContactSpyInterface.Construct();
+        mContactSpyInterface.Clear();   // DWARF BrnContactSpyInterface.h:67, inline in ARTIST (0x8276E484); Construct is a call elsewhere
         mContactSpyInterface = *lpInputBuffer->GetContactSpyInterface();
 
         lpInputBuffer->UnlockForRead();

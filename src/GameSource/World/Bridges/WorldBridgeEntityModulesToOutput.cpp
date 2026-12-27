@@ -41,8 +41,8 @@ void WorldModule::BridgeRaceCarResourceRequestsToOutput_Prepare(
     CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 169);                                   // :169
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_Prepare != 0, "lpRaceCarOutputBuffer_Prepare != NULL", CGS_ARTIST_FILE, 170);   // :170
 
-    lpWorldOutput->GetResourceRequestResourceInterface()->mRequestQueue.Append<8192, 16>(
-        lpRaceCarOutputBuffer_Prepare->GetResourceRequestInterface()->mRequestQueue);
+    lpWorldOutput->GetResourceRequestResourceInterface()->Append(
+        *lpRaceCarOutputBuffer_Prepare->GetResourceRequestInterface());
 }
 
 // BridgeRaceCarResourceRequestsToOutput (asserts at). The PostPhysics race-car
@@ -61,8 +61,8 @@ void WorldModule::BridgeRaceCarResourceRequestsToOutput(
     // (ARTIST 0x827AD914 `addi r31,r31,0x1ca8` is this + 0x5E1CA8, miUT_RaceCar_Bridge itself, read with `lwz r3,0(r31)`).
     CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 
-    lpWorldOutput->GetResourceRequestResourceInterface()->mRequestQueue.Append(
-        lpRaceCarOutputBuffer_PostPhysics->GetResourceRequestInterface()->mRequestQueue);
+    lpWorldOutput->GetResourceRequestResourceInterface()->Append(
+        *lpRaceCarOutputBuffer_PostPhysics->GetResourceRequestInterface());
 
     CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 }
@@ -75,8 +75,8 @@ void WorldModule::BridgePropResourceRequestsToOutput_Prepare(
     CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 247);                                 // :247
     CGS_ASSERT_AT(lpPropOutputBuffer_Prepare != 0, "lpPropOutputBuffer_Prepare != NULL", CGS_ARTIST_FILE, 248);       // :248
 
-    lpWorldOutput->GetResourceRequestResourceInterface()->mRequestQueue.Append<1024, 16>(
-        lpPropOutputBuffer_Prepare->GetResourceRequestInterface()->mRequestQueue);
+    lpWorldOutput->GetResourceRequestResourceInterface()->Append(
+        *lpPropOutputBuffer_Prepare->GetResourceRequestInterface());
 }
 
 // @ 0x827AEDE0
@@ -140,19 +140,14 @@ void WorldModule::BridgePropToOutput_PreScene(
 
     // DWARF's one local is lGuiInfo (:273); the prop module's resource requests append straight from its getter (the
     // call list names UpdateOutputBuffer's getter first, then the prop buffer's).
-    lpWorldOutput->GetResourceRequestResourceInterface()->mRequestQueue.Append<1024, 16>(
-        lpPropOutputBuffer_PreScene->GetResourceRequestInterface()->mRequestQueue);
+    lpWorldOutput->GetResourceRequestResourceInterface()->Append(
+        *lpPropOutputBuffer_PreScene->GetResourceRequestInterface());
 
     // ARTIST827AF2D8..308: publish a constructed array even when no sign is visible.
     BrnGui::GuiOverheadSignInfoEvent lGuiInfo;
     lGuiInfo.mVisibleOverheadSignArray.Construct();
     lGuiInfo.mVisibleOverheadSignArray.AppendArray(*lpPropOutputBuffer_PreScene->GetVisibleOverheadSignArray());
-    lpWorldOutput->GetGuiEventQueue()->AddEvent(
-        // ARTIST 0x827AF2F4..0x827AF308 (`addi r4,r1,0x50 ; li r5,210 ; li r6,0x410`) hands the queue the address of the
-        // local event record: the queue stores a record as bytes, so the event reaches AddEvent as a CgsModule::Event
-        // pointer (DWARF: BrnWorldIO::UpdateOutputBuffer::GetGuiEventQueue, a VariableEventQueue<32768,16>).
-        reinterpret_cast<const CgsModule::Event*>(&lGuiInfo),
-        lGuiInfo.GetEventType(), static_cast<s32>(sizeof(lGuiInfo)));
+    lpWorldOutput->GetGuiEventQueue()->AddGuiEvent(lGuiInfo);
 }
 
 // ----------------------------------------------------------------------------
@@ -234,13 +229,13 @@ void WorldModule::BridgeEntityModulesToOutput_PostPhysics(
     // Legs 1 and 2 (0x827AEF78, 0x827AEF94): the race car and world-entity resource-request flushes.
     BridgeRaceCarResourceRequestsToOutput(lpWorldOutput, lpRaceCarOutputBuffer_PostPhysics);
 
-    lpWorldOutput->GetResourceRequestResourceInterface()->mRequestQueue.Append(
-        lpWorldOutputBuffer_PostPhysics->GetResourceRequestInterface()->mRequestQueue);
+    lpWorldOutput->GetResourceRequestResourceInterface()->Append(
+        *lpWorldOutputBuffer_PostPhysics->GetResourceRequestInterface());
 
     // Leg 3 (0x827AEFA4..0x827AEFC8): the traffic resource-request flush in its monitor bracket.
     CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);   // this + 0x5E1CAC
-    lpWorldOutput->GetResourceRequestResourceInterface()->mRequestQueue.Append(
-        lpTrafficOutputBuffer_PostPhysics->GetResourceRequestInterface()->mRequestQueue);
+    lpWorldOutput->GetResourceRequestResourceInterface()->Append(
+        *lpTrafficOutputBuffer_PostPhysics->GetResourceRequestInterface());
     CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
 
     // Leg 4 (0x827AEFE4): the traffic GUI events, VariableEventQueue<32768,16>::Append.
@@ -275,10 +270,7 @@ void WorldModule::BridgeEntityModulesToOutput_PostPhysics(
         // in a saved register before the call, which also permutes r24..r27 of the whole function. The
         // AddEvent<T>(const T&, id) wrapper (header, DWARF's AddEvent<> family) is not inlined by our XDK, so the
         // three-argument call stays (the wrapper form changes the callee).
-        lpWorldOutput->GetGameEventQueue()->AddEvent(
-            &lRequestPropProgressionEvent,
-            BrnGameState::GameStateModuleIO::E_EVENT_REQUEST_PROP_PROGRESSION,
-            static_cast<s32>(sizeof(lRequestPropProgressionEvent)));
+        lpWorldOutput->GetGameEventQueue()->AddGameEvent(lRequestPropProgressionEvent);
     }
 
     // Leg 13 (0x827AF0E4, 0x827AF108, 0x827AF12C): the traffic network, sound and director records, each
@@ -634,12 +626,7 @@ void WorldModule::BridgeRaceCarEntityInfoToOutput_PrePhysics(
 
     CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);   // this + 0x5E1CA8, 0x827ADAEC
 
-    // Source getter (read-lock) first, destination getter (write-lock) second -- the
-    // console's order, and both are lock tripwires.
-    const CgsModule::VariableEventQueue<1536, 16>& lrSourceEvents =
-        *lpRaceCarOutput_PrePhysics->GetGameEventQueue();
-
-    lpOutputBuffer->GetGameEventQueue()->Append(lrSourceEvents);
+    lpOutputBuffer->GetGameEventQueue()->Append(*lpRaceCarOutput_PrePhysics->GetGameEventQueue());
 
     CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 }

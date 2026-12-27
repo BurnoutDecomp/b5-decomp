@@ -26,7 +26,7 @@ void WorldModule::BridgeSceneQueryResultsToRaceCarModule_PrePhysics(
     CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", CGS_ARTIST_FILE, 99);               // :99
 
     lpRaceCarInputBuffer_PrePhysics->GetSceneResultQueue()->Append(
-        *lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue());
+        *lpSceneModuleOutputBuffer->GetResultsQueue());
 }
 
 // =================================================================================================
@@ -170,7 +170,7 @@ void WorldModule::BridgeSceneQueryResultsToTriggerModule_PrePhysics(
     BrnWorld::TriggerEntityModuleIO::InputBuffer_PrePhysics* lpTriggerInputBuffer_PrePhysics,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneQueryOutput)
 {
-    lpTriggerInputBuffer_PrePhysics->GetSceneResultQueue()->Append(*lpSceneQueryOutput->GetSceneQueryResultsQueue());
+    lpTriggerInputBuffer_PrePhysics->GetSceneResultQueue()->Append(*lpSceneQueryOutput->GetResultsQueue());
 }
 
 // ---------------------------------------------------------------------------
@@ -197,10 +197,10 @@ void WorldModule::BridgeSceneQueryResultsToTrafficModule_PrePhysics(
     CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", CGS_ARTIST_FILE, 119);   // :119
 
     lpTrafficInputBuffer_PrePhysics->GetSceneResultQueue()->Append(
-        *lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue());
+        *lpSceneModuleOutputBuffer->GetResultsQueue());
 
     lpTrafficInputBuffer_PostPhysics->GetSceneResultQueue()->Append(
-        *lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue());
+        *lpSceneModuleOutputBuffer->GetResultsQueue());
 }
 
 #undef CGS_ARTIST_FILE

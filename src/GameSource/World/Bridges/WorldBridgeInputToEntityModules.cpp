@@ -212,137 +212,50 @@ void WorldModule::BridgeInputToEntityModules(
     // (BrnRaceCarEntityModule.cpp's "23 HandlePrepareForModeAction" comment). The X360 ids in
     // this range run DWARF+4. Nothing in this TU uses the enum, so the local constants stand.
     //
-    // StopModeAction / PropSmashReportAction read only their leading word.
-    // (no queue local -- the X360 re-fetches GetGameActionQueue() around each
-    // GetFirst/GetNextEvent call, matching the DWARF local set :108-:110)
-    const CgsModule::Event* lpGameAction = 0;     // :108
-    s32 liEventSize = 0;                          // :109
-    s32 liType = lpWorldInput->GetGameActionQueue()->GetFirstEvent(&lpGameAction, &liEventSize);   // :110
-    while (lpGameAction)
+    // No queue local: ARTIST calls GetGameActionQueue again around each GetFirstEvent / GetNextEvent (0x827AE580, 0x827AE98C).
+    const CgsModule::Event* lpGameAction;   // DWARF :108
+    s32 liEventSize;                        // :109
+    s32 liType;                             // :110
+    for (liType = lpWorldInput->GetGameActionQueue()->GetFirstEvent(&lpGameAction, &liEventSize);
+         lpGameAction;
+         liType = lpWorldInput->GetGameActionQueue()->GetNextEvent(lpGameAction, &lpGameAction, &liEventSize))
     {
         switch (liType)
         {
         case KI_GAME_ACTION_SEND_PROP_PROGRESSION:
             lpPropEntityInputBuffer_PreScene->SendingPropProgression();
             break;
-        case KI_GAME_ACTION_PROP_SMASH_REPORT:    // :125 lpPropHitReport
+
+        case KI_GAME_ACTION_PROP_SMASH_REPORT:
         {
-            // ⭐ RETYPED 2026-08-12 (prop-spawn wave, agent B5) -- CONSEQUENTIAL EDIT.
-            // This used to read the action's leading word as a `u32` and hand it to a
-            // `SetHitPropsBitArray(u32)`. The word is a POINTER: BrnGameActions.h:5156
-            // types the PropSmashReport action's first member
-            // `const Profile::HitPropsBitArray* mpabHitPropBitArray`, the X360 bridge
-            // stores it verbatim (`lwz r11,0(r31) ; stw r11,0x780(r30)`), and
-            // PropEntityModule::PreSceneUpdate @0x82309A40 DEREFERENCES it
-            // (`memcpy(&mZoneManager.maPreviouslyHitProps, *(lpInput+0x780), 37504)`)
-            // behind the buffer's own "mpabHitPropBitArray != NULL" tripwire. On x64 a
-            // u32 seat truncates the pointer, so the setter is now the DWARF's
-            // `SetHitPropsBitArray(const HitPropsBitArray&)` and the word is read at
-            // pointer width. Same raw-offset action-record access as the neighbouring
-            // cases (the action records' own homes are still unreconstructed -- see the
-            // FLAG above the switch).
-            typedef BrnWorld::PropEntityIO::InputBuffer_PreScene::HitPropsBitArray HitPropsBitArray;
-            const HitPropsBitArray* const* lppPropHitReport =
-                reinterpret_cast<const HitPropsBitArray* const*>(lpGameAction);
-            lpPropEntityInputBuffer_PreScene->SetHitPropsBitArray(**lppPropHitReport);
+            const BrnGameState::GameStateModuleIO::PropSmashReportAction* lpPropHitReport =            // :125
+                reinterpret_cast<const BrnGameState::GameStateModuleIO::PropSmashReportAction*>(lpGameAction);
+            lpPropEntityInputBuffer_PreScene->SetHitPropsBitArray(lpPropHitReport->GetHitProps());
             break;
         }
-        case KI_GAME_ACTION_STOP_MODE:            // :133 lpStopModeEvent
+
+        // Only an online mode's stop clears the online latch (0x827AE8A8).
+        case KI_GAME_ACTION_STOP_MODE:
         {
-            // NOTE (asm-pinned, the pseudocode mis-decompiled this case): IsOnline is
-            // cleared ONLY when the stopped mode id is an online one (>= 10);
-            // EasySmashProps clears and PropProgressionEnabled sets unconditionally.
-            const s32* lpStopModeEvent = reinterpret_cast<const s32*>(lpGameAction);
-            if (*lpStopModeEvent >= 10)
+            const BrnGameState::GameStateModuleIO::StopModeAction* lpStopModeEvent =                   // :133
+                reinterpret_cast<const BrnGameState::GameStateModuleIO::StopModeAction*>(lpGameAction);
+            if (lpStopModeEvent->meGameModeType >= BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_START)
+            {
                 lpPropEntityInputBuffer_PreScene->SetIsOnline(false);
+            }
             lpPropEntityInputBuffer_PreScene->SetEasySmashProps(false);
             lpPropEntityInputBuffer_PreScene->SetPropProgressionEnabled(true);
             break;
         }
-        case KI_GAME_ACTION_PREPARE_FOR_MODE:     // :148 lpPrepareForModeEvent
+
+        case KI_GAME_ACTION_PREPARE_FOR_MODE:
         {
-            // ⭐ [gateui] ROUND-8 FIX -- A LATENT OUT-OF-BOUNDS READ, repaired. Scope corrected
-            // by the r8 verifier: this case has NO PRODUCER in the tree yet (all 2,428 AddEvent
-            // call sites tabulated: nothing posts action 23/PREPARE_FOR_MODE), so it is DEAD at
-            // run time today and is NOT a candidate explanation for the first-gate miss
-            // (defect A) -- on the failing run-9 drive clause 3 was provably TRUE (the third
-            // prop passed LEG 1, and nothing can flip the latch in between). The surviving
-            // LEG-1 candidates are clause 1 (whole-word entity-id vs a race-car PART id),
-            // KU_MOVED_BIT, and GetRespawnType()==E_RESPAWN (which would be console-CORRECT
-            // rejection, not a defect); the ProcessContacts LEG1-REJECT probe names the culprit.
-            //
-            // What WAS wrong here, and stays fixed: the case read the action payload at RAW
-            // X360 BYTE OFFSETS
-            //     *(s32*)(action + 0x178)   the game-mode type
-            //     *(u64*)(action + 0x890)   the 64-bit mode-flag word
-            // On the x64 host PrepareForModeAction's layout deliberately diverges (its own
-            // banner: parity is by NAMED MEMBER) and sizeof(PrepareForModeAction) is 1792 --
-            // the +0x890 read was 400 BYTES PAST THE END of the record (verifier-measured).
-            // The moment a producer lands, the old reads would have latched all three flags
-            // from noise. AGENTS.md recurring-bug #1, the same class as the RaceCar-bridge
-            // offsets this TU already converted at the top of the file.
-            //
-            // Re-routed through named members. THE MEMBERS, VERIFIED AGAINST THE ASM THIS PASS
-            // (WorldModule::BridgeInputToEntityModules @0x827ADF88; r31 == the action record,
-            // r19 == 1, r29 == 0, both pinned at 0x827AE09C / 0x827AE5A0):
-            //
-            //   0x827AE8C0  lwz   r11, 0(r31)          the prepare stage (first member, +0x00 on
-            //   0x827AE8C4  cmpwi cr6, r11, 0          BOTH targets -- an empty GameAction<T> base
-            //   0x827AE8C8  beq   -> true              contributes no bytes, so this ONE read is
-            //   0x827AE8CC  cmpwi cr6, r11, 1          host-correct as-is and is left alone)
-            //   0x827AE8D4  bne   -> false
-            //
-            //   0x827AE8E8  lwz   r11, 0x178(r31)      == mGameModeParams(+0x30) + 0x148
-            //   0x827AE8EC  cmpwi cr6, r11, 0xA        SIGNED (E_MODE_NONE is -1)
-            //   0x827AE8F4  bge   -> r11 = 1           -> GetGameModeType() >= E_MODE_ONLINE_MODE_START
-            //   0x827AE908  stb   r19, 0x78D(r30)      SetIsOnline(true) / :910 stb r29 -> false
-            //     (+0x148 is where GameModeParams::Construct @0x8231C374 stores its
-            //      EGameModeType argument, which is what identifies the member)
-            //
-            //   0x827AE914  ld     r11, 0x890(r31)     == mGameModeParams(+0x30) + 0x860
-            //   0x827AE918  rlwinm r11, r11, 0,3,3     32-bit mask, bit 3 from the MSB == 0x10000000
-            //   0x827AE938  stb    r19, 0x78E(r30)     SetEasySmashProps(true) / :940 stb r29
-            //     -> GetFlag(KU_FLAG_EASY_SMASH_PROPS == 0x10000000ull)
-            //
-            //   0x827AE944  li     r12, 1
-            //   0x827AE948  ld     r11, 0x890(r31)     the SAME word, re-loaded
-            //   0x827AE94C  extldi r12, r12, 64,32     r12 = 1 << 32 == 0x100000000
-            //   0x827AE950  and    r11, r11, r12
-            //   0x827AE96C  bne    -> 0x827AE978 stb r29, 0x78F(r30)   flag SET   -> store FALSE
-            //               fallthrough 0x827AE970 stb r19, 0x78F(r30) flag CLEAR -> store TRUE
-            //     -> SetPropProgressionEnabled(!GetFlag(KU_FLAG_DISABLE_PROP_PROGRESSION))
-            //        (the polarity inversion is the console's, not ours)
-            //
-            //   0x827AE97C  stb    r19, 0x792(r30)     ResetProps(), unconditional
-            //
-            // +0x860 is GetFlag's own load offset (GameModeParams::GetFlag @0x821F2C88:
-            // `ld r11, 0x860(r3) ; and r11, r11, r4`), so calling GetFlag IS the console's own
-            // mechanism for both tests, not a re-spelling of them.
-            //
-            // reinterpret_cast (not static_cast): the tree models GameAction<T> as an empty
-            // template spine that does NOT derive from CgsModule::Event, so the two are
-            // unrelated types -- the same idiom the PROP_SMASH_REPORT case below already uses.
-            const BrnGameState::GameStateModuleIO::PrepareForModeAction* lpPrepareForModeEvent =
+            const BrnGameState::GameStateModuleIO::PrepareForModeAction* lpPrepareForModeEvent =       // :148
                 reinterpret_cast<const BrnGameState::GameStateModuleIO::PrepareForModeAction*>(lpGameAction);
-
-            // The stage word is the record's first member on both targets (see the asm block
-            // above); mePrepareForModeStage is private and the X360 build inlined every stage
-            // accessor, so it stays a leading-word read rather than gain an invented getter.
-            const s32 liPrepareStage = *reinterpret_cast<const s32*>(lpGameAction);
-            if (liPrepareStage == 0 || liPrepareStage == 1)
+            if (lpPrepareForModeEvent->IsFirstPrepareForMode())
             {
-                const BrnGameState::GameModeParams* lpGameModeParams =
-                    lpPrepareForModeEvent->GetGameModeParams();
-
-                const bool lbOnlineMode =                                              // :152
-                    lpGameModeParams->GetGameModeType()
-                        >= BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_START;
-                const bool lbEasySmashProps =                                          // :155
-                    lpGameModeParams->GetFlag(
-                        BrnGameState::GameModeParams::KU_FLAG_EASY_SMASH_PROPS);
-                const bool lbDisablePropProgession =                                   // :158
-                    lpGameModeParams->GetFlag(
-                        BrnGameState::GameModeParams::KU_FLAG_DISABLE_PROP_PROGRESSION);
+                bool lbOnlineMode = lpPrepareForModeEvent->GetGameModeParams()->GetGameModeType()      // :152
+                                    >= BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_START;
                 if (lbOnlineMode)
                 {
                     lpPropEntityInputBuffer_PreScene->SetIsOnline(true);
@@ -351,6 +264,9 @@ void WorldModule::BridgeInputToEntityModules(
                 {
                     lpPropEntityInputBuffer_PreScene->SetIsOnline(false);
                 }
+
+                bool lbEasySmashProps = lpPrepareForModeEvent->GetGameModeParams()->GetFlag(           // :155
+                    BrnGameState::GameModeParams::KU_FLAG_EASY_SMASH_PROPS);
                 if (lbEasySmashProps)
                 {
                     lpPropEntityInputBuffer_PreScene->SetEasySmashProps(true);
@@ -359,6 +275,9 @@ void WorldModule::BridgeInputToEntityModules(
                 {
                     lpPropEntityInputBuffer_PreScene->SetEasySmashProps(false);
                 }
+
+                bool lbDisablePropProgession = lpPrepareForModeEvent->GetGameModeParams()->GetFlag(    // :158
+                    BrnGameState::GameModeParams::KU_FLAG_DISABLE_PROP_PROGRESSION);
                 if (!lbDisablePropProgession)
                 {
                     lpPropEntityInputBuffer_PreScene->SetPropProgressionEnabled(true);
@@ -367,33 +286,18 @@ void WorldModule::BridgeInputToEntityModules(
                 {
                     lpPropEntityInputBuffer_PreScene->SetPropProgressionEnabled(false);
                 }
-                lpPropEntityInputBuffer_PreScene->ResetProps();
 
-                // [DIAG] NOT IN THE X360 BINARY. One-shot behind BRN_PROP_DIAG, the same idiom
-                // and env guard as the rest of the `[UI-gate]` ladder. This is the rung that
-                // tells the next reader whether the fix above actually changed anything: it
-                // names the three latch values the console derives here, and prop progression
-                // being FALSE at this rung is the direct explanation for a LEG-1 clause-3
-                // rejection in ProcessContacts.
-                {
-                    // The env latch is evaluated ONCE (the house idiom -- getenv per event would
-                    // be a syscall on a gameplay path).
-                    static bool sbLoggedFirstPrepareForMode = false;
-                }
+                lpPropEntityInputBuffer_PreScene->ResetProps();
             }
             break;
         }
-        default:
-            break;
         }
-        liType = lpWorldInput->GetGameActionQueue()->GetNextEvent(lpGameAction, &lpGameAction, &liEventSize);
     }
 
     // ---- prop (current timestep) --------------------------------------------------------
     // X360 tail (@0x827AE9B4): timer-status f32[7] * f32[8] == the sim timer's
     // timestep * multiplier (PS3: GetSimTimerStatus().GetCurrentTimeStep()).
-    const BrnWorldIO::TimerStatusInterface* lpTimerStatus = lpWorldInput->GetTimerStatusInterface();
     lpPropEntityInputBuffer_PreScene->SetCurrentTimestep(
-        lpTimerStatus->GetSimTimerStatus()->GetCurrentTimeStep());
+        lpWorldInput->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep());
 }
 

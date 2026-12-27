@@ -89,16 +89,18 @@ namespace BrnTraffic
         // Fill the whole snapshot with a fixed byte so every unwritten/padding byte hashes
         // deterministically, then overwrite the live state below.
         HashBuffer lHashBuffer;
-        std::memset(&lHashBuffer, 0xD2, sizeof(HashBuffer));
+        HashBuffer* lpHashBuffer = &lHashBuffer;
+        std::memset(lpHashBuffer, 0xD2, sizeof(HashBuffer));
 
         // The module's RNG, copied whole (six 8-byte words).
-        lHashBuffer.mRand = lpModule->mRand;
+        lpHashBuffer->mRand = lpModule->mRand;
 
         // ---- params ----------------------------------------------------------
-        for (u32 luParam = 0; luParam < KU_MAX_PARAMS; ++luParam)
+        u32 luParam;
+        for (luParam = 0; luParam < KU_MAX_PARAMS; ++luParam)
         {
             const Param*           lpParam = lpModule->GetParam(luParam);
-            HashBuffer::ParamData* lpData  = &lHashBuffer.maParamData[luParam];
+            HashBuffer::ParamData* lpData  = &lpHashBuffer->maParamData[luParam];
 
             if (lpParam->IsAlive())
             {
@@ -165,10 +167,10 @@ namespace BrnTraffic
         }
 
         // ---- static (parked) params -----------------------------------------
-        for (u32 luParam = 0; luParam < KU_MAX_STATIC_TRAFFIC; ++luParam)
+        for (luParam = 0; luParam < KU_MAX_STATIC_TRAFFIC; ++luParam)
         {
             const StaticTrafficParam*    lpParam = &lpModule->maStaticTrafficParams[luParam];
-            HashBuffer::StaticParamData* lpData  = &lHashBuffer.maStaticParamData[luParam];
+            HashBuffer::StaticParamData* lpData  = &lpHashBuffer->maStaticParamData[luParam];
 
             if (lpParam->IsAlive())
             {
@@ -184,44 +186,44 @@ namespace BrnTraffic
         }
 
         // ---- free param list -------------------------------------------------
-        lHashBuffer.muNumFreeParams = static_cast<u32>(lpModule->mFreeParams.GetLength());
+        lpHashBuffer->muNumFreeParams = static_cast<u32>(lpModule->mFreeParams.GetLength());
         for (u32 luFreeParam = 0; luFreeParam < static_cast<u32>(lpModule->mFreeParams.GetLength()); ++luFreeParam)
         {
-            lHashBuffer.mauFreeParams[luFreeParam] = lpModule->mFreeParams[static_cast<s32>(luFreeParam)];
+            lpHashBuffer->mauFreeParams[luFreeParam] = lpModule->mFreeParams[static_cast<s32>(luFreeParam)];
         }
 
         // ---- free static param list ------------------------------------------
-        lHashBuffer.muNumFreeStaticParams = static_cast<u32>(lpModule->mFreeStaticParamStack.GetLength());
+        lpHashBuffer->muNumFreeStaticParams = static_cast<u32>(lpModule->mFreeStaticParamStack.GetLength());
         for (u32 luFreeStaticParam = 0;
              luFreeStaticParam < static_cast<u32>(lpModule->mFreeStaticParamStack.GetLength());
              ++luFreeStaticParam)
         {
-            lHashBuffer.mauFreeStaticParams[luFreeStaticParam] =
+            lpHashBuffer->mauFreeStaticParams[luFreeStaticParam] =
                 lpModule->mFreeStaticParamStack[static_cast<s32>(luFreeStaticParam)];
         }
 
         // ---- param purgatory list --------------------------------------------
-        lHashBuffer.muNumParamsInPurgatory = lpModule->maPurgatoryList.GetLength();
+        lpHashBuffer->muNumParamsInPurgatory = lpModule->maPurgatoryList.GetLength();
         for (u32 luPurgParam = 0; luPurgParam < lpModule->maPurgatoryList.GetLength(); ++luPurgParam)
         {
-            lHashBuffer.maParamPurgatory[luPurgParam] = lpModule->maPurgatoryList.GetItem(luPurgParam);
+            lpHashBuffer->maParamPurgatory[luPurgParam] = lpModule->maPurgatoryList[luPurgParam];
         }
 
         // ---- static param purgatory list -------------------------------------
-        lHashBuffer.muNumStaticParamsInPurgatory = lpModule->mStaticParamPurgatoryList.GetLength();
+        lpHashBuffer->muNumStaticParamsInPurgatory = lpModule->mStaticParamPurgatoryList.GetLength();
         for (u32 luPurgSParam = 0; luPurgSParam < lpModule->mStaticParamPurgatoryList.GetLength(); ++luPurgSParam)
         {
-            lHashBuffer.maStaticParamPurgatory[luPurgSParam] =
-                lpModule->mStaticParamPurgatoryList.GetItem(luPurgSParam);
+            lpHashBuffer->maStaticParamPurgatory[luPurgSParam] =
+                lpModule->mStaticParamPurgatoryList[luPurgSParam];
         }
 
         // ---- active hulls ----------------------------------------------------
-        lHashBuffer.muNumActiveHulls = lpModule->mActiveHulls.GetLength();
+        lpHashBuffer->muNumActiveHulls = lpModule->mActiveHulls.GetLength();
         for (u32 luActiveHull = 0; luActiveHull < lpModule->mActiveHulls.GetLength(); ++luActiveHull)
         {
             const Hull*                 lpHull        = lpModule->GetHull(lpModule->mActiveHulls[luActiveHull]);
             const HullRuntime*          lpHullRuntime = lpModule->GetHullRuntime(lpModule->mActiveHulls[luActiveHull]);
-            HashBuffer::ActiveHullData* lpHullData        = &lHashBuffer.maActiveHullData[luActiveHull];
+            HashBuffer::ActiveHullData* lpHullData        = &lpHashBuffer->maActiveHullData[luActiveHull];
 
             lpHullData->muHullIndex    = lpModule->mActiveHulls[luActiveHull];
             lpHullData->muNumJunctions = lpHull->muNumJunctions;
@@ -252,7 +254,7 @@ namespace BrnTraffic
 
         // Fold the CRC-32 of the whole snapshot to 16 bits.
         const u32 luHash32 = CgsContainers::CgsHash::CalculateHash(
-            reinterpret_cast<char*>(&lHashBuffer), static_cast<int>(sizeof(HashBuffer)));
+            reinterpret_cast<char*>(lpHashBuffer), static_cast<int>(sizeof(HashBuffer)));
         const u16 luHash   = static_cast<u16>((luHash32 >> 16) ^ luHash32);
         return luHash;
     }
