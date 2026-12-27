@@ -230,18 +230,16 @@ void Butterworth::CalculateFilterCoefficients(f32 afCutoff, u32 auOrder,
     XMemSet(&mCoefficients, 0, sizeof(mCoefficients));
 
     // The pre-warp: cot for the low-pass, tan for the high-pass; any other type keeps the zero.
-    f32 transformedFreq[5] = {1.0f};
+    f32 transformedFreq[5] = {0.0f};
+    transformedFreq[0] = 1.0f;
     if (aeType == KFILTER_LOWPASS)
-        transformedFreq[1] = 1.0f / static_cast<f32>(std::tan(static_cast<f64>(((afCutoff * 6.2831855f) / afSampleRate) * 0.5f)));
+        transformedFreq[1] = 1.0f / std::tan(((afCutoff * 6.2831855f) / afSampleRate) * 0.5f); // 0x82001C94
     else if (aeType == KFILTER_HIGHPASS)
-        transformedFreq[1] = static_cast<f32>(std::tan(static_cast<f64>(((afCutoff * 6.2831855f) / afSampleRate) * 0.5f)));
+        transformedFreq[1] = std::tan(((afCutoff * 6.2831855f) / afSampleRate) * 0.5f); // 0x82001C94
 
-    transformedFreq[2] = static_cast<f32>(std::pow(static_cast<f64>(transformedFreq[1]),
-        static_cast<f64>(static_cast<f32>(std::pow(2.0, static_cast<f64>(afShape))))));
-    transformedFreq[3] = static_cast<f32>(std::pow(static_cast<f64>(transformedFreq[1]),
-        static_cast<f64>(static_cast<f32>(std::pow(3.0, static_cast<f64>(afShape))))));
-    transformedFreq[4] = static_cast<f32>(std::pow(static_cast<f64>(transformedFreq[1]),
-        static_cast<f64>(static_cast<f32>(std::pow(4.0, static_cast<f64>(afShape))))));
+    transformedFreq[2] = std::pow(transformedFreq[1], std::pow(2.0f, afShape)); // 0x82047D50
+    transformedFreq[3] = std::pow(transformedFreq[1], std::pow(3.0f, afShape)); // 0x820477E8
+    transformedFreq[4] = std::pow(transformedFreq[1], std::pow(4.0f, afShape)); // 0x82109EF8
 
     // The high-pass flips the sign of the odd terms (z -> -z).
     for (u32 i = 0; i <= auOrder; ++i)
@@ -251,8 +249,8 @@ void Butterworth::CalculateFilterCoefficients(f32 afCutoff, u32 auOrder,
         mCoefficients.a[i] = 0.0f;
         for (u32 j = 0; j <= auOrder; ++j)
         {
-            mCoefficients.a[i] += KAF_BUTTERWORTH_POLYNOMIALS[auOrder - 1][j]
-                                * KAF_COEFFICIENT_A_MULTIPLIERS[auOrder - 1][i][j] * transformedFreq[j] * sign;
+            const f32 term = KAF_BUTTERWORTH_POLYNOMIALS[auOrder - 1][j] * KAF_COEFFICIENT_A_MULTIPLIERS[auOrder - 1][i][j] * transformedFreq[j];
+            mCoefficients.a[i] += term * sign;
         }
     }
 

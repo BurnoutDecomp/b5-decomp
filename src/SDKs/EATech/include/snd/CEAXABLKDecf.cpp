@@ -93,27 +93,29 @@ namespace Snd
     // ARTIST 0x82B80828.
     void decodexac(MXAPACKETF* xap)
     {
+        unsigned char* psrc = xap->psrc;
         xap->pdst[-2] = xap->sample2;
         xap->pdst[-1] = xap->sample1;
         while (xap->numframes > 0)
         {
-            if (*xap->psrc == 0xEE)
+            if (*psrc == 0xEE)
             {
                 process_raw_block(xap);
                 xap->numframes -= 28;
             }
             else
             {
+                const int filter = *xap->psrc >> 4;
                 xap->numframes -= 28;
-
-                const float c1 = xafilterf[0][*xap->psrc >> 4];
-                const float c2 = xafilterf[1][*xap->psrc >> 4];
+                const float c1 = xafilterf[0][filter];
+                const float c2 = xafilterf[1][filter];
                 const int shift = *xap->psrc++ & 0xF;
                 for (int i = 0; i < 14; ++i)
                 {
-                    const unsigned char data = xap->psrc[i];
-                    xap->pdst[0] = xap->pdst[-2] * c2 + xatablef[shift][data >> 4] + xap->pdst[-1] * c1;
-                    xap->pdst[1] = xap->pdst[-1] * c2 + xatablef[shift][data & 0xF] + xap->pdst[0] * c1;
+                    const int hi = xap->psrc[i] >> 4;
+                    const int lo = xap->psrc[i] & 0xF;
+                    xap->pdst[0] = xap->pdst[-2] * c2 + xatablef[shift][hi] + xap->pdst[-1] * c1;
+                    xap->pdst[1] = xap->pdst[-1] * c2 + xatablef[shift][lo] + xap->pdst[0] * c1;
                     xap->pdst += 2;
                 }
                 xap->psrc += 14;
@@ -121,6 +123,7 @@ namespace Snd
                 xap->sample2 = xap->pdst[-2];
                 xap->sample1 = xap->pdst[-1];
             }
+            psrc = xap->psrc;
         }
     }
 

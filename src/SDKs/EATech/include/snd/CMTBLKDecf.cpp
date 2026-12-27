@@ -7,6 +7,7 @@
 // ============================================================================
 
 #include "SDKs/EATech/include/snd/CMTBLKDecf.h"
+#include "SDKs/EATech/include/snd/snd_endian.h"
 
 namespace Snd
 {
@@ -440,7 +441,7 @@ namespace Snd
             if (remaining < count)
                 count = remaining;
 
-            Coda::gpMemCpy(mpDst, &mutstate.data[432 - mbufframes], count * sizeof(float));
+            Coda::gpMemCpy(mpDst, &mutstate.data[432 - mbufframes], count << 2);
             mpDst += count;
             mbufframes -= count;
             remaining -= count;
@@ -456,21 +457,19 @@ namespace Snd
                     {
                         // Two big-endian shorts, then the samples. ARTIST copies each one byte by byte into its
                         // variable (0x82B84FE0..0x82B8505C, 0x82B85070..0x82B8508C).
-                        unsigned char* src = mpSrc;
-                        reinterpret_cast<unsigned char*>(&mOffset)[0] = src[0];
-                        reinterpret_cast<unsigned char*>(&mOffset)[1] = src[1];
-                        src += 2;
-                        reinterpret_cast<unsigned char*>(&mRawframes)[0] = src[0];
-                        reinterpret_cast<unsigned char*>(&mRawframes)[1] = src[1];
-                        src += 2;
+                        short* src = reinterpret_cast<short*>(mpSrc);
+                        ENDIAN::Copy(mOffset, *src);
+                        ++src;
+                        ENDIAN::Copy(mRawframes, *src);
+                        ++src;
                         mpSrc = mutstate.dataptr = mpSrc + (mRawframes + 2) * 2;
                         ++mutstate.dataptr;
+                        float* dst = &mutstate.data[mOffset];
                         for (short i = 0; i < mRawframes; ++i)
                         {
-                            reinterpret_cast<unsigned char*>(&temp)[0] = src[0];
-                            reinterpret_cast<unsigned char*>(&temp)[1] = src[1];
-                            src += 2;
-                            mutstate.data[mOffset + i] = static_cast<float>(temp);
+                            ENDIAN::Copy(temp, *src);
+                            ++src;
+                            *dst++ = static_cast<float>(temp);
                         }
                         mHasPCMData = 0;
                     }

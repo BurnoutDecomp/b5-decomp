@@ -14,6 +14,7 @@
 // =====================================================================================
 
 #include "rw/audio/core/decoders/EaLayer32Block.h"
+#include "SDKs/EATech/include/snd/snd_endian.h"
 
 namespace rw
 {
@@ -79,33 +80,26 @@ s32 EaLayer32Block::Read(const s16* pData)
 {
     const u8* p = reinterpret_cast<const u8*>(pData);
 
-    u16 lsHeader;
-    u8* pHeader = reinterpret_cast<u8*>(&lsHeader);
-    pHeader[0] = p[0];
-    pHeader[1] = p[1];
+    s16 minimalHeader;
+    ENDIAN::PutUB(minimalHeader, *reinterpret_cast<const s16*>(p));
 
-    const s32 liHeaderValue = static_cast<s16>(lsHeader);
-    s32 result = liHeaderValue & 0xFFF;
-    mNumChannels = ((liHeaderValue >> 14) & 1) + 1;
-
-    s32 nextOffset = 0;
+    s32 result = minimalHeader & 0xFFF;
+    mNumChannels = ((minimalHeader >> 14) & 1) + 1;
 
     // Bit 15 set == negative signed short == long form.
-    if (lsHeader & 0x8000)
+    s32 nextOffset;
+    if (minimalHeader & 0x8000)
     {
-        s32 liHeader;
-        u8* pLong = reinterpret_cast<u8*>(&liHeader);
-        pLong[0] = p[2];
-        pLong[1] = p[3];
-        pLong[2] = p[4];
-        pLong[3] = p[5];
+        s32 extHeader;
+        ENDIAN::PutUB(extHeader, *reinterpret_cast<const s32*>(p + 2));
+        nextOffset = 0;
         mGranuleOffset = 0;
 
-        mBlockOffsetMode = (liHeader >> 30) & 3;
-        mOffsetSamples = (liHeader >> 20) & 0x3FF;
-        s32 granuleLen = liHeader & 0x3FF;
+        mBlockOffsetMode = (extHeader >> 30) & 3;
+        mOffsetSamples = (extHeader >> 20) & 0x3FF;
+        s32 granuleLen = extHeader & 0x3FF;
         mGranuleSize = granuleLen;
-        mPcmSamples = (liHeader >> 10) & 0x3FF;
+        mPcmSamples = (extHeader >> 10) & 0x3FF;
 
         if (granuleLen > 0)
             mGranuleOffset = 6;
@@ -118,6 +112,7 @@ s32 EaLayer32Block::Read(const s16* pData)
         mBlockOffsetMode = 0;
         mGranuleSize = static_cast<u32>(result - 2);
         mGranuleOffset = 2;
+        nextOffset = 0;
     }
 
     mPcmDataOffset = static_cast<u32>(nextOffset);

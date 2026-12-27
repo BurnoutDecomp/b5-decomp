@@ -14,6 +14,7 @@
 // tail-carve recipe and the recovered rodata live in scratchpad/waveE/AudioSystem.spec.md.
 // =====================================================================================
 
+#include "rw/audio/core/ibase.h"
 #include "rw/audio/core/PlugIn.h"       // rw::audio::core::System (+ PlugInRegistry, hooks)
 #include "rw/audio/core/Mixer.h"        // StackAllocator (the typed static object table)
 #include "rw/audio/core/Voice.h"        // Voice / VoiceListLink / VoiceActiveNode
@@ -137,90 +138,86 @@ System *System::CreateInstance(EA::Allocator::ICoreAllocator *allocator, u32 com
         sizeof(System) + 2 * sizeof(EA::Thread::Mutex) + 8 + sizeof(u32) == 0x1174 ? 1 : -1];
 
     void *lpBlock = allocator->Alloc(luBlockSize, "rw::audio::core::System", 1, 16, 0);
-    if (!lpBlock)
-        return 0;
-
-    System *lpSelf = new (lpBlock) System;
-
-    lpSelf->mfCpuClockRate = 1.0f; // flt_82001C98
-    lpSelf->mpDeferredRingBase = 0;
-    lpSelf->mppVoiceListNodes = 0;
-    lpSelf->muExpelAfterDecayCount = 0;
-    spInstance = lpSelf; // published here, and deliberately not cleared on failure
-    lpSelf->mpAllocator = allocator;
-    lpSelf->mpfnPhysicalAlloc = 0;
-    lpSelf->mpfnPhysicalFree = 0;
-
-    // ---- allocation-tail carve (asm: (this + 0x110F) & ~7 == align8(this + sizeof(System)),
-    // then one 0x30-byte mutex slot at a time). The X360's null test around each construction
-    // is the compiler's placement-new guard, which `new (p) T` re-emits.
-    u8 *lpTail = AlignUp8(reinterpret_cast<u8 *>(lpSelf) + sizeof(System));
-    lpSelf->mpSystemMutex = new (lpTail) EA::Thread::Mutex(0, true); // asm: Mutex(p, 0, 1)
-    lpTail = AlignUp8(lpTail + sizeof(EA::Thread::Mutex));
-    lpSelf->mpCommandMutex = new (lpTail) EA::Thread::Mutex(0, true);
-    lpTail = AlignUp8(lpTail + sizeof(EA::Thread::Mutex));
-    lpSelf->mpLockThreadId = lpTail;
-    // asm: (lockThreadId + 0xB) & ~7 == align8(lockThreadId + 4), the 4 being the X360
-    // sizeof(ThreadId); on the host a ThreadId is pointer-sized, and either way an 8-aligned
-    // base lands the word 8 bytes on -- exactly the block reserved above.
-    lpSelf->mppThreadId =
-        reinterpret_cast<u32 *>(AlignUp8(lpTail + sizeof(EA::Thread::ThreadId)));
-
-    lpSelf->mpSystemMutex->Init(&lMutexParams);
-    lpSelf->mpCommandMutex->Init(&lMutexParams);
-
-    XMemSet(lpSelf->maucDebugFeatures, 1, 6); // ARTIST 0x82B6F558 -> XMemSet 0x82926FD0
-
-    lpSelf->miRefCount = 0;
-    lpSelf->mpMasteringSubMix = 0;
-    lpSelf->mpPlugInRegistry = 0;
-    lpSelf->muMixerCpuTicks = 0;
-    lpSelf->mfSampleRate = 0.0f;  // flt_82001CC0
-    lpSelf->muCommandExecutionCpuTicks = 0;
-    lpSelf->muTimerExecutionCpuTicks = 0;
-    lpSelf->muBalanceCycles = 0;
-    lpSelf->muExpelVoicesCpuTicks = 0;
-    lpSelf->mfSystemTime = 0.0;    // dbl_82001CA8
-    lpSelf->mfCpuLoadPercent = 90.0f; // flt_82004F64
-
-    // The X360 immediate 8 is its sizeof(VoiceListNode) {Voice*, u32} -- host sizeof here.
-    lpSelf->mppVoiceListNodes = static_cast<VoiceActiveNode *>(
-        allocator->Alloc(sizeof(VoiceActiveNode), "rw::audio::core::System::mpVoiceListNodes",
-                         1, 16, 0));
-    if (lpSelf->mppVoiceListNodes)
+    if (lpBlock)
     {
-        lpSelf->muActiveVoiceCount = 0;
-        lpSelf->muActiveVoiceCapacity = 0;
-        lpSelf->muDeferredRingHighWater = 0;
-        lpSelf->muDeferredRingCursor = 0;
-        lpSelf->muCommandBufferSize = commandBufferSize;
-        lpSelf->muFrameCounter = 1;
+        System *lpSelf = new (lpBlock) System;
 
-        lpSelf->mpDeferredRingBase = static_cast<char *>(
-            allocator->Alloc(commandBufferSize, "rw::audio::core::CommandBuffer", 1, 4, 0));
-        if (lpSelf->mpDeferredRingBase)
+        lpSelf->mfCpuClockRate = 1.0f; // flt_82001C98
+        lpSelf->mpDeferredRingBase = 0;
+        lpSelf->mppVoiceListNodes = 0;
+        lpSelf->muExpelAfterDecayCount = 0;
+        spInstance = lpSelf; // published here, and deliberately not cleared on failure
+        lpSelf->mpAllocator = allocator;
+        lpSelf->mpfnPhysicalAlloc = 0;
+        lpSelf->mpfnPhysicalFree = 0;
+
+        // ---- allocation-tail carve (asm: (this + 0x110F) & ~7 == align8(this + sizeof(System)),
+        // then one 0x30-byte mutex slot at a time). The X360's null test around each construction
+        // is the compiler's placement-new guard, which `new (p) T` re-emits.
+        uintptr_t memory = reinterpret_cast<uintptr_t>(lpSelf) + sizeof(System);
+        LinearAlloc(lpSelf->mpSystemMutex, memory, sizeof(EA::Thread::Mutex), 8);
+        lpSelf->mpSystemMutex = new (lpSelf->mpSystemMutex) EA::Thread::Mutex(0, true);
+        LinearAlloc(lpSelf->mpCommandMutex, memory, sizeof(EA::Thread::Mutex), 8);
+        lpSelf->mpCommandMutex = new (lpSelf->mpCommandMutex) EA::Thread::Mutex(0, true);
+        LinearAlloc(lpSelf->mpLockThreadId, memory, sizeof(EA::Thread::ThreadId), 8);
+        LinearAlloc(lpSelf->mppThreadId, memory, sizeof(EA::Thread::ThreadId), 8);
+
+        lpSelf->mpSystemMutex->Init(&lMutexParams);
+        lpSelf->mpCommandMutex->Init(&lMutexParams);
+
+        XMemSet(lpSelf->maucDebugFeatures, 1, 6); // ARTIST 0x82B6F558 -> XMemSet 0x82926FD0
+
+        lpSelf->miRefCount = 0;
+        lpSelf->mpMasteringSubMix = 0;
+        lpSelf->mpPlugInRegistry = 0;
+        lpSelf->muMixerCpuTicks = 0;
+        lpSelf->mfSampleRate = 0.0f;  // flt_82001CC0
+        lpSelf->muCommandExecutionCpuTicks = 0;
+        lpSelf->muTimerExecutionCpuTicks = 0;
+        lpSelf->muBalanceCycles = 0;
+        lpSelf->muExpelVoicesCpuTicks = 0;
+        lpSelf->mfSystemTime = 0.0;    // dbl_82001CA8
+        lpSelf->mfCpuLoadPercent = 90.0f; // flt_82004F64
+
+        // The X360 immediate 8 is its sizeof(VoiceListNode) {Voice*, u32} -- host sizeof here.
+        lpSelf->mppVoiceListNodes = static_cast<VoiceActiveNode *>(
+            allocator->Alloc(sizeof(VoiceActiveNode), "rw::audio::core::System::mpVoiceListNodes",
+                             1, 16, 0));
+        if (lpSelf->mppVoiceListNodes)
         {
-            lpSelf->mpDecoderRegistry = 0;
-            lpSelf->mpEncoderRegistry = 0;
-            lpSelf->mpProfiler = 0;
-            lpSelf->mpJobScheduler = 0;
-            lpSelf->mpfnLock = 0;
-            lpSelf->mpfnUnlock = 0;
-            lpSelf->mpfnIsLocked = 0;
-            lpSelf->mucThreadProcessor = 4;
-            lpSelf->miThreadPriority = 15;
-            lpSelf->muThreadStackSize = 0;
-            return lpSelf;
-        }
-    }
+            lpSelf->muActiveVoiceCount = 0;
+            lpSelf->muActiveVoiceCapacity = 0;
+            lpSelf->muDeferredRingHighWater = 0;
+            lpSelf->muDeferredRingCursor = 0;
+            lpSelf->muCommandBufferSize = commandBufferSize;
+            lpSelf->muFrameCounter = 1;
 
-    // Failure: give back whatever was allocated, through the System's OWN allocator slot
-    // (the asm reloads it from +0x14 each time) -- then the System block itself.
-    if (lpSelf->mpDeferredRingBase)
-        lpSelf->mpAllocator->Free(lpSelf->mpDeferredRingBase, 0);
-    if (lpSelf->mppVoiceListNodes)
-        lpSelf->mpAllocator->Free(lpSelf->mppVoiceListNodes, 0);
-    lpSelf->mpAllocator->Free(lpSelf, 0);
+            lpSelf->mpDeferredRingBase = static_cast<char *>(
+                allocator->Alloc(commandBufferSize, "rw::audio::core::CommandBuffer", 1, 4, 0));
+            if (lpSelf->mpDeferredRingBase)
+            {
+                lpSelf->mpDecoderRegistry = 0;
+                lpSelf->mpEncoderRegistry = 0;
+                lpSelf->mpProfiler = 0;
+                lpSelf->mpJobScheduler = 0;
+                lpSelf->mpfnLock = 0;
+                lpSelf->mpfnUnlock = 0;
+                lpSelf->mpfnIsLocked = 0;
+                lpSelf->mucThreadProcessor = 4;
+                lpSelf->miThreadPriority = 15;
+                lpSelf->muThreadStackSize = 0;
+                return lpSelf;
+            }
+        }
+
+        // Failure: give back whatever was allocated, through the System's OWN allocator slot
+        // (the asm reloads it from +0x14 each time) -- then the System block itself.
+        if (lpSelf->mpDeferredRingBase)
+            lpSelf->mpAllocator->Free(lpSelf->mpDeferredRingBase, 0);
+        if (lpSelf->mppVoiceListNodes)
+            lpSelf->mpAllocator->Free(lpSelf->mppVoiceListNodes, 0);
+        lpSelf->mpAllocator->Free(lpSelf, 0);
+    }
     return 0;
 }
 

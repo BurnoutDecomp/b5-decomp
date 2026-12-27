@@ -478,57 +478,57 @@ bool DelayLine::Resize(s32 maxDelaySamples)
 
     bool ok = true;
     const s32 newCapacity = ((maxDelaySamples + 32) & ~31) + miGuardSamples;
+    const s32 newSize = miChannelCount * newCapacity * static_cast<s32>(sizeof(f32));
 
     if (miCapacity < newCapacity)
     {
         f32 *const pNew = static_cast<f32 *>(
-            System::GetInstance()->mpAllocator->Alloc(miChannelCount * newCapacity * static_cast<s32>(sizeof(f32)),
+            System::GetInstance()->mpAllocator->Alloc(newSize,
                                "rw::audio::core::DelayLine::DelayBuffer", EA::Allocator::kFlagPermMemory, 128, 0));
         if (pNew)
         {
-        f32 *pChannelDst = pNew;
-        for (s32 channel = 0; channel < miChannelCount; ++channel)
-        {
-            ChannelPointers old;
-            CalcChannelPointers(old, channel, 0);
+            for (s32 channel = 0; channel < miChannelCount; ++channel)
+            {
+                f32 *const pChannelDst = pNew + channel * newCapacity;
+                ChannelPointers old;
+                CalcChannelPointers(old, channel, 0);
 
-            const s32 clean = miCleanCursor; // +0x24
-            const f32 *pSrc = old.mpCursor - clean;
-            if (pSrc < old.mpStart || old.mpEnd <= pSrc)
-                pSrc += (miCapacity - miGuardSamples);
+                const s32 clean = miCleanCursor; // +0x24
+                const f32 *pSrc = old.mpCursor - clean;
+                if (pSrc < old.mpStart || old.mpEnd <= pSrc)
+                    pSrc += (miCapacity - miGuardSamples);
 
-            // The migrated body lands `newCapacity - guard` samples into the new channel.
-            f32 *const pBody = pChannelDst + (newCapacity - miGuardSamples);
-            f32 *const pBodyStart = pBody - clean;
+                // The migrated body lands `newCapacity - guard` samples into the new channel.
+                f32 *const pBody = pChannelDst + (newCapacity - miGuardSamples);
+                f32 *const pBodyStart = pBody - clean;
 
-            s32 first = clean;
-            const s32 tail = static_cast<s32>(old.mpLoopEnd - pSrc);
-            if (clean >= tail)
-                first = tail;
+                const s32 tail = static_cast<s32>(old.mpLoopEnd - pSrc);
+                const s32 first = clean < tail ? clean : tail;
 
-            XMemCpy(pBodyStart, pSrc, static_cast<u32>(4 * first));
-            XMemCpy(pBodyStart + first, old.mpStart, static_cast<u32>(4 * (miCleanCursor - first)));
-            XMemCpy(pChannelDst, pBody, static_cast<u32>(4 * miGuardSamples));
+                XMemCpy(pBodyStart, pSrc, first * sizeof(f32));
+                XMemCpy(pBodyStart + first, old.mpStart, (miCleanCursor - first) * sizeof(f32));
+                XMemCpy(pChannelDst, pBody, miGuardSamples * sizeof(f32));
 
-            pChannelDst += newCapacity;
-        }
+            }
 
-        if (mpBuffer)
-            System::GetInstance()->mpAllocator->Free(mpBuffer, 0);
+            if (mpBuffer)
+                System::GetInstance()->mpAllocator->Free(mpBuffer, 0);
 
-        miWritePhase = miGuardSamples; // +0x34 <- old +0x18
-        mpBuffer = pNew;               // +0x00
-        miCapacity = newCapacity;      // +0x14
+            miWritePhase = miGuardSamples; // +0x34 <- old +0x18
+            mpBuffer = pNew;               // +0x00
+            miCapacity = newCapacity;      // +0x14
+            miMaxDelaySamples = maxDelaySamples; // +0x0C
         }
         else
         {
             ok = false;
-            goto done;
         }
     }
+    else
+    {
+        miMaxDelaySamples = maxDelaySamples; // +0x0C
+    }
 
-    miMaxDelaySamples = maxDelaySamples; // +0x0C
-done:
     return ok;
 }
 

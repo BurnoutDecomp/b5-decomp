@@ -49,20 +49,23 @@ void EaLayer3DecBase::SkipBlocks()
     s32 groups = (blocks - 1) / BLOCKS_PER_GROUP;
     if (mVersion == 0)
         groups = blocks;
-    const s16 *pSeekData = reinterpret_cast<const s16 *>(GetDecodingRequestDesc()->mpSeekData);
     s32 offset = 0;
+    const s16 *pSeekData = reinterpret_cast<const s16 *>(GetDecodingRequestDesc()->mpSeekData);
     for (s32 i = 0; i < groups; ++i)
         offset += *pSeekData++;
 
-    const s32 blocksLeft = blocks - groups * BLOCKS_PER_GROUP;
-    for (s32 i = 0; i < blocksLeft; ++i)
+    s32 blocksLeft = blocks - groups * BLOCKS_PER_GROUP;
+    if (0 < blocksLeft)
     {
         const u8 *pBlock = mpEncodedSample + offset;
-        for (s32 j = 0; j < mNumEaLayer3CoreInstances; ++j)
+        for (s32 i = 0; i < blocksLeft; ++i)
         {
-            const s32 blockSize = ((pBlock[0] << 8) | pBlock[1]) & 0xFFF;
-            pBlock += blockSize;
-            offset += blockSize;
+            for (s32 j = 0; j < mNumEaLayer3CoreInstances; ++j)
+            {
+                const s32 blockSize = ((pBlock[0] << 8) | pBlock[1]) & 0xFFF;
+                pBlock += blockSize;
+                offset += blockSize;
+            }
         }
     }
     mpEncodedSample += offset;

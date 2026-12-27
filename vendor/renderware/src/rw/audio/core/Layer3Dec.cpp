@@ -459,11 +459,12 @@ void Layer3Dec::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start)
         else
             tableIndex = mGranuleInfo[ch][gr].tableSelect[2];
 
+        const HuffTable *pTable = &mHuffTables[tableIndex];
         const s32 linearBits = sHuffTableLinearBits[tableIndex];
 
-        if (mHuffTables[tableIndex].pEntries)
+        if (pTable->pEntries)
         {
-            const s16 *pEntry = mHuffTables[tableIndex].pEntries;
+            const s16 *pEntry = pTable->pEntries;
             s32 y;
             while ((y = *pEntry) < 0)
             {
@@ -498,7 +499,7 @@ void Layer3Dec::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start)
                     {
                         SToPowerOf4over3(SToPowerOf4over3Count, SToPowerOf4over3Input, SToPowerOf4over3Results);
                         for (s32 j = 0; j < SToPowerOf4over3Count; ++j)
-                            output[SToPowerOf4over3Index[j]] = SToPowerOf4over3Results[j] * output[SToPowerOf4over3Index[j]];
+                            output[SToPowerOf4over3Index[j]] *= SToPowerOf4over3Results[j];
                         SToPowerOf4over3Count = 0;
                     }
                 }
@@ -531,7 +532,7 @@ void Layer3Dec::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start)
                     {
                         SToPowerOf4over3(SToPowerOf4over3Count, SToPowerOf4over3Input, SToPowerOf4over3Results);
                         for (s32 j = 0; j < SToPowerOf4over3Count; ++j)
-                            output[SToPowerOf4over3Index[j]] = SToPowerOf4over3Results[j] * output[SToPowerOf4over3Index[j]];
+                            output[SToPowerOf4over3Index[j]] *= SToPowerOf4over3Results[j];
                         SToPowerOf4over3Count = 0;
                     }
                 }
@@ -553,7 +554,7 @@ void Layer3Dec::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start)
 
     SToPowerOf4over3(SToPowerOf4over3Count, SToPowerOf4over3Input, SToPowerOf4over3Results);
     for (s32 j = 0; j < SToPowerOf4over3Count; ++j)
-        output[SToPowerOf4over3Index[j]] = SToPowerOf4over3Results[j] * output[SToPowerOf4over3Index[j]];
+        output[SToPowerOf4over3Index[j]] *= SToPowerOf4over3Results[j];
 
     const HuffCountTable *pCountTable = &sHuffCountTables[mGranuleInfo[ch][gr].count1TableSelect];
     s32 bitPos = br.hsstell();

@@ -44,9 +44,6 @@ namespace
     // @0x82B6DA9C).
     typedef int (*VoiceStageProcessFn)(PlugIn *, Mixer *, int);
 
-    // flt_820065E0 -- the 3-sample moving-average fold (1/3).
-    const f32 KF_ONE_THIRD = 0.33333334f;
-
 }
 
 // -------------------------------------------------------------------------------------
@@ -159,7 +156,7 @@ int Mixer::Execute(Mixer *self, MixerExecuteParams *apParams)
         lpVoice->miLastFrameCpuTicks = static_cast<s32>(luVoiceCycles);
         f32 lfCycles = static_cast<f32>(luVoiceCycles);
         lpVoice->mfAverageCpuTicks =
-            (lpVoice->mafCpuTickHistory[0] + lpVoice->mafCpuTickHistory[1] + lfCycles) * KF_ONE_THIRD;
+            (lpVoice->mafCpuTickHistory[0] + lpVoice->mafCpuTickHistory[1] + lfCycles) * 0.33333334f; // 0x820065E0
         lpVoice->mafCpuTickHistory[lpVoice->muCpuHistoryIndex] = lfCycles;
         lpVoice->muCpuHistoryIndex = !lpVoice->muCpuHistoryIndex;
     }
