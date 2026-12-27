@@ -106,6 +106,7 @@ const f32 SatNavRenderer::KAF_ICON_HEIGHT[2] = {  64.0f,  64.0f };   // flt_8205
 const f32 SatNavRenderer::KAF_MINI_ICON_WIDTH[2] = { 32.0f, 32.0f };   // flt_82054E38 (DWARF h:229)
 const f32 SatNavRenderer::KAF_MINI_ICON_HEIGHT[2] = { 32.0f, 32.0f };   // flt_82054E40 (DWARF h:230)
 const f32 SatNavRenderer::KF_MINI_ICON_TEXTURE_OFFSET = 0.875f;
+const f32 SatNavRenderer::KF_CLAMPED_ICON_OFFSET = 0.025f;   // 0x82054E68
 // DWARF cpp:55..:119: the four icon and four mini half-extent pairs. The SCREENSPACE pairs are non-const globals with
 // constant initialisers (ARTIST .data 0x82F25C2C / 0x82F25C1C / 0x82F25C24 / 0x82F25BDC: 32 / 1280, 32 / 720, 16 / 1280 and
 // 16 / 720 as screen fractions) and so carry no start-up code; each WORLDSIZE pair is its SCREENSPACE pair scaled by the
@@ -776,7 +777,7 @@ void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRende
     Vector2 lv2PositionPosScreenSpace;
     Vector2 lv2PositionPosNormalised;
     Vector3 lv3PlayerPos = mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;   // ARTIST 0x8245FA48, before the gate
-    f32     lfClosestIconMagnitudeSquared = FLT_MAX;                           // 0x8204F664
+    f32     lfClosestIconMagnitudeSquared = rw::math::fpu::MAX_FLOAT;          // 0x8204F664, loaded again at the last test
     f32     lfEventStartX;
     f32     lfEventStartY;
     s32     liIconTypeIndex;
@@ -805,7 +806,7 @@ void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRende
         {
             // The current car's Burning Route, not yet won, is drawn last, on the map's edge if need be.
             lbFiltered = false;
-            if (maCachedSatNavIcons[luIconIndex].muEventTypeIndex == 0 &&
+            if (static_cast<ESatNavEventTypeMiniIconIndex>(maCachedSatNavIcons[luIconIndex].muEventTypeIndex) == E_SATNAVICON_EVENTTYPE_MINI_INDEX_CURRENT_BURNINGROUTE &&
                 maCachedSatNavIcons[luIconIndex].meSatNavIconType == E_SATNAVICON_EVENT_NOTATTEMPTED)
             {
                 luCurrentBurningRouteIconIndex = luIconIndex;
@@ -842,7 +843,7 @@ void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRende
                     ++luNumRenderedIcons;
                 }
 
-                if (lfEventStartX <= 0.025f || lfEventStartX >= 0.975f || lfEventStartY <= 0.025f || lfEventStartY >= 0.975f)
+                if (lfEventStartX <= KF_CLAMPED_ICON_OFFSET || lfEventStartX >= 1.0f - KF_CLAMPED_ICON_OFFSET || lfEventStartY <= KF_CLAMPED_ICON_OFFSET || lfEventStartY >= 1.0f - KF_CLAMPED_ICON_OFFSET)
                 {
                     f32 lfMagnitudeSquared = std::abs(static_cast<f32>(MagnitudeSquared(lv3Position - lv3PlayerPos)));   // cpp:1138
                     if (lfMagnitudeSquared < lfClosestIconMagnitudeSquared)
@@ -871,7 +872,7 @@ void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRende
         }
         else
         {
-            lbShouldDisplayIcon = (lfClosestIconMagnitudeSquared != FLT_MAX);
+            lbShouldDisplayIcon = (lfClosestIconMagnitudeSquared != rw::math::fpu::MAX_FLOAT);
         }
 
         if (lbShouldDisplayIcon)
@@ -887,22 +888,22 @@ void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRende
             lfEventStartX = lv2PositionPosNormalised.X();
             lfEventStartY = lv2PositionPosNormalised.Y();
 
-            if (lfEventStartX < 0.025f)
+            if (lfEventStartX < KF_CLAMPED_ICON_OFFSET)
             {
-                lfEventStartX = 0.025f;
+                lfEventStartX = KF_CLAMPED_ICON_OFFSET;
             }
             else if (lfEventStartX > 0.975)   // the double at 0x82057F28; the other three limits are single
             {
-                lfEventStartX = 0.975f;
+                lfEventStartX = 1.0f - KF_CLAMPED_ICON_OFFSET;
             }
 
-            if (lfEventStartY < 0.025f)
+            if (lfEventStartY < KF_CLAMPED_ICON_OFFSET)
             {
-                lfEventStartY = 0.025f;
+                lfEventStartY = KF_CLAMPED_ICON_OFFSET;
             }
-            else if (lfEventStartY > 0.975f)
+            else if (lfEventStartY > 1.0f - KF_CLAMPED_ICON_OFFSET)
             {
-                lfEventStartY = 0.975f;
+                lfEventStartY = 1.0f - KF_CLAMPED_ICON_OFFSET;
             }
 
             CGS_ASSERT_STREAM_AT(lfEventStartX < 1.0f && lfEventStartX > 0.0f && lfEventStartY < 1.0f && lfEventStartY > 0.0f,

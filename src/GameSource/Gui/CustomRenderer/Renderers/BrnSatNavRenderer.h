@@ -248,6 +248,7 @@ namespace BrnGui
         static f32 KAF_MINI_ICON_HALFHEIGHT_WORLDSIZE[2];   // DWARF BrnSatNavRenderer.cpp:119
         static const ESatNavEventTypeMiniIconIndex K_ICON_MINI_ICON_MAP[7];   // DWARF BrnSatNavRenderer.cpp:125
         static const f32 KF_MINI_ICON_TEXTURE_OFFSET;   // DWARF BrnSatNavRenderer.cpp:136
+        static const f32 KF_CLAMPED_ICON_OFFSET;   // DWARF BrnSatNavRenderer.h:207
         static CgsGui::sResourceTuple maResourcesToLoad[2];   // DWARF BrnSatNavRenderer.cpp:147
         static u32 muNumResourcesToLoad;   // DWARF BrnSatNavRenderer.cpp:154
     };

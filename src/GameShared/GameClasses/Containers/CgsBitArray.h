@@ -214,9 +214,9 @@ public:
     // Zero-risk additive (no layout change, no behaviour change to existing users).
     void ORArrays(const BitArray* lpArrayA, const BitArray* lpArrayB)
     {
-        for (u32 luField = 0; luField < kuNumberOfBitFields; ++luField)
+        for (s32 liField = 0; static_cast<u32>(liField) < kuNumberOfBitFields; liField++)   // liField: DWARF CgsBitArray.h:493
         {
-            maxBits[luField] = lpArrayA->maxBits[luField] | lpArrayB->maxBits[luField];
+            maxBits[liField] = lpArrayA->maxBits[liField] | lpArrayB->maxBits[liField];
         }
     }
 

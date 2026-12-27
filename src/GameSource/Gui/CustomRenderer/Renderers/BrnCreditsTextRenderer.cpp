@@ -384,8 +384,8 @@ void CreditsTextRenderer::RecalculateParagraphs()
         if (lpTitleString != 0)
         {
             maParagraphs[liSlotIndex].mbTitle = true;
-            maParagraphs[liSlotIndex].mfPosition = lfYPos;
             maParagraphs[liSlotIndex].mpText = lpTitleString;
+            maParagraphs[liSlotIndex].mfPosition = lfYPos;
             mTitleTextObject.SetText(lpTitleString);
             luNumLines = mTitleTextObject.GetNumLinesAndStartLine(0, &lpStartLine) - 1;
             maParagraphs[liSlotIndex].mfHeight = luNumLines * mTitleTextObject.mfFontHeight;
@@ -394,8 +394,8 @@ void CreditsTextRenderer::RecalculateParagraphs()
         }
 
         maParagraphs[liSlotIndex].mbTitle = false;
-        maParagraphs[liSlotIndex].mfPosition = lfYPos;
         maParagraphs[liSlotIndex].mpText = lpNormalString;
+        maParagraphs[liSlotIndex].mfPosition = lfYPos;
         mNormalTextObject.SetText(lpNormalString);
         luNumLines = mNormalTextObject.GetNumLinesAndStartLine(0, &lpStartLine) - 1;
         maParagraphs[liSlotIndex].mfHeight = luNumLines * mNormalTextObject.mfFontHeight;

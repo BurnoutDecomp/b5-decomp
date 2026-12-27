@@ -1724,8 +1724,12 @@ void CrashNavIconRenderer::RenderDriveThrough(Im2dCommandBuffer* lpRenderBuffer,
             {
                 mfHoveredIconGrowing = false;
                 mfHoveredIconScaleEndTime = lfTimeNow + KF_SELECTED_SHRINK_TIME;
+                lv2Position += Basic2dVector2(0.0f, lfZoomFactor * KF_DRIVETHROUGH_SCALE_OFFSET);
             }
-            lv2Position += Basic2dVector2(0.0f, lfZoomFactor * KF_DRIVETHROUGH_SCALE_OFFSET);
+            else   // the PS3 build keeps the addition in each arm, ARTIST shares its product before the branch (0x82463DC0)
+            {
+                lv2Position += Basic2dVector2(0.0f, lfZoomFactor * KF_DRIVETHROUGH_SCALE_OFFSET);
+            }
         }
 
         lfIconHalfWidth *= mfHoveredIconScaleFactor;
