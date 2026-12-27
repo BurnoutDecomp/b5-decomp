@@ -1823,6 +1823,7 @@ namespace Deformation
         Matrix44Affine lInvTrans;
         lpModel->GetVehiclePhysics()->GetInverseTransform(lInvTrans);
         Vector3 lLocalPos = rw::math::vpu::TransformPoint(lWorldPosIn, lInvTrans);
+        Vector3 lLocalNormal;   // DWARF :1245, no use in either build
         Vector3 lBaseSpherePos = lpModel->GetDeformationSensor(liSensorIndex)->GetLocalSpaceSphere()->GetPosition();
         Vector3 lOtherSensorPosLocal = rw::math::vpu::TransformPoint(lOtherSensorPos, lInvTrans);
 
@@ -1880,7 +1881,10 @@ namespace Deformation
                 Vector3 lSphereBEdge;
                 CgsGeometric::Sphere lLocalSphereA;
                 CgsGeometric::Sphere lLocalSphereB;
+                // Cleared first: ARTIST inserts a zero w before the radius (0x82604C5C / 0x82604C78, 0x82604C6C / 0x82604C84).
+                lLocalSphereA.Clear();
                 lLocalSphereA.Set(lBaseSpherePos, lvfBaseRadius);
+                lLocalSphereB.Clear();
                 lLocalSphereB.Set(lpNeighbour->GetLocalSpaceSphere()->GetPosition(), lpNeighbour->GetLocalSpaceSphere()->GetRadius());
                 CalculateTangentPoints(lLocalSphereA, lLocalSphereB, lLocalPos, &lSphereAEdge, &lSphereBEdge, &lNormal);
                 lNewPos = lSphereAEdge;

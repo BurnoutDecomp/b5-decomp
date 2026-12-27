@@ -2043,7 +2043,7 @@ const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0
         f32 lfInvTimeStep = 1.0f / lfTimeStep;
         maLastJointRotation[ lpPropInstance->GetJointIndex() ] = lRotationAxis * lfAngleToRotate * lfInvTimeStep;
 
-        static const VecFloat K_EPSILON( static_cast<f32>( rw::math::fpu::TOLERANCE ) );   // ARTIST reads the literal at 0x82013F90; the unit's block holds the SDK constant at 0x8208F624 with no reader left
+        static const VecFloat K_EPSILON( 0.001f );   // a literal: ARTIST loads the pooled word 0x82013F90 (0x8260FF8C), not the SDK constant of the unit's block
         static const Vector3 K_EPSILON3( K_EPSILON, K_EPSILON, K_EPSILON );
         vpu::Mask3 lLessThan = vpu::CompLessThan( lRotationAxis, K_EPSILON3 );
         vpu::Mask3 lGreaterThan = vpu::CompGreaterThan( lRotationAxis, -K_EPSILON3 );

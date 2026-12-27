@@ -4002,33 +4002,35 @@ void TrafficEntityModule::ProcessDeformationData(
     {
         lGlassEvent = lpDefInterface->GetGlassSmashOrCrackQueue().GetEvent( liGlassLoop );
 
-        if ( lGlassEvent.mVehicleEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
+        if ( lGlassEvent.mVehicleEntityId.GetOwner() != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
         {
-            u32      luIndex   = lGlassEvent.mVehicleEntityId.GetEntityIndex();
-            Vehicle* lpVehicle = GetVehicle( luIndex );
-            if ( lpVehicle->IsPhysical() )
+            continue;
+        }
+
+        u32      luIndex   = lGlassEvent.mVehicleEntityId.GetEntityIndex();
+        Vehicle* lpVehicle = GetVehicle( luIndex );
+        if ( lpVehicle->IsPhysical() )
+        {
+            // The glass panes are the body parts 16..23.
+            u32 luOffset = lGlassEvent.meGlassPart - 16;
+            CGS_ASSERT_AT( luOffset < 8, "luOffset < 8", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3293 );
+
+            TrafficPhysicsInfo* lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl( luIndex );
+            if ( lGlassEvent.meNewState == BrnPhysics::Deformation::E_GLASS_STATE_CRACKED )
             {
-                // The glass panes are the body parts 16..23.
-                u32 luOffset = lGlassEvent.meGlassPart - 16;
-                CGS_ASSERT_AT( luOffset < 8, "luOffset < 8", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3293 );
+                f32 lfPreviousCrackAmount = lpPhysicsInfo->mafGlassPaneFractureAmounts[ luOffset ];
+                f32 lfNewCrackAmount      = lGlassEvent.mfCrackAmount;
+                lpPhysicsInfo->mafGlassPaneFractureAmounts[ luOffset ] =
+                    rw::math::fpu::Min( rw::math::fpu::Max( lfNewCrackAmount, lfPreviousCrackAmount ), 1.0f );
 
-                TrafficPhysicsInfo* lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl( luIndex );
-                if ( lGlassEvent.meNewState == BrnPhysics::Deformation::E_GLASS_STATE_CRACKED )
-                {
-                    f32 lfPreviousCrackAmount = lpPhysicsInfo->mafGlassPaneFractureAmounts[ luOffset ];
-                    f32 lfNewCrackAmount      = lGlassEvent.mfCrackAmount;
-                    lpPhysicsInfo->mafGlassPaneFractureAmounts[ luOffset ] =
-                        rw::math::fpu::Min( rw::math::fpu::Max( lfNewCrackAmount, lfPreviousCrackAmount ), 1.0f );
-
-                    u8 lu8GlassPaneOffset = static_cast<u8>( 1 << luOffset );
-                    lpPhysicsInfo->mu8RenderDamageFlags |= lu8GlassPaneOffset;
-                }
-                else if ( lGlassEvent.meNewState == BrnPhysics::Deformation::E_GLASS_STATE_SMASHED )
-                {
-                    u8 lu8GlassPaneOffset = static_cast<u8>( 1 << luOffset );
-                    lpPhysicsInfo->mu8RenderDamageFlags |= lu8GlassPaneOffset;
-                    lpPhysicsInfo->mafGlassPaneFractureAmounts[ luOffset ] = 2.0f;   // 0x820BA86C
-                }
+                u8 lu8GlassPaneOffset = static_cast<u8>( 1 << luOffset );
+                lpPhysicsInfo->mu8RenderDamageFlags |= lu8GlassPaneOffset;
+            }
+            else if ( lGlassEvent.meNewState == BrnPhysics::Deformation::E_GLASS_STATE_SMASHED )
+            {
+                u8 lu8GlassPaneOffset = static_cast<u8>( 1 << luOffset );
+                lpPhysicsInfo->mu8RenderDamageFlags |= lu8GlassPaneOffset;
+                lpPhysicsInfo->mafGlassPaneFractureAmounts[ luOffset ] = 2.0f;   // 0x820BA86C
             }
         }
     }
@@ -5684,44 +5686,46 @@ void TrafficEntityModule::UpdateCollidableVehicles(
             luCachedVehicleCount++;
         }
 
-        if (lbFullUpdate || mbTrafficIsHidden)
+        if (!lbFullUpdate && !mbTrafficIsHidden)
         {
-            if (lbShouldBeCollidable == mVehicleSoaData.mCollidableVehicles.IsBitSet(lItVehicle))
+            continue;
+        }
+
+        if (lbShouldBeCollidable == mVehicleSoaData.mCollidableVehicles.IsBitSet(lItVehicle))
+        {
+            CGS_ASSERT_STREAM_AT(GetVehicle(luVehicle)->IsCollidable() == lbShouldBeCollidable,
+                                 "Collidable flag out of sync for vehicle " << luVehicle, CGS_ARTIST_FILE, 5041);
+        }
+        else
+        {
+            lVolumeInstanceID.SetEntityIDEntityIndex(luVehicle);
+
+            if (lbShouldBeCollidable)
             {
-                CGS_ASSERT_STREAM_AT(GetVehicle(luVehicle)->IsCollidable() == lbShouldBeCollidable,
-                                     "Collidable flag out of sync for vehicle " << luVehicle, CGS_ARTIST_FILE, 5041);
+                const VehicleTypeRuntime* lpVehicleTypeRuntime = GetVehicleTypeRuntime(lpVehicle->GetVehicleType());
+                Matrix44Affine lTransform = GetVehicleTransform(luVehicle);
+                Matrix44Affine lTranslate = rw::math::vpu::Matrix44AffineFromTranslation(lpVehicleTypeRuntime->GetBBoxOffset());
+                lTransform = lTranslate * lTransform;
+
+                // The shared box volume of the vehicle type (0x82732454 `addi r11, r11, 0x24`).
+                u32 luVolumeId = KU_HACK_BASE_VOLUME_ID + lpVehicle->GetVehicleType();
+                lpOutput->GetSceneInputInterface()->AddVolumeInstance(lVolumeInstanceID, luVolumeId, lTransform);
+
+                // Padded along the distance the car covers this frame.
+                lpOutput->GetSceneInputInterface()->AddForCollision(
+                    lVolumeInstanceID,
+                    CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup(2),
+                    rw::physics::ACTIVE_BODY,
+                    lTransform.At() * (lpVehicle->GetSpeed() * mfSimTimeStepVec),
+                    CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);
+
+                lpVehicle->SetCollidable(true, lItVehicle, mVehicleSoaData);
             }
             else
             {
-                lVolumeInstanceID.SetEntityIDEntityIndex(luVehicle);
-
-                if (lbShouldBeCollidable)
-                {
-                    const VehicleTypeRuntime* lpVehicleTypeRuntime = GetVehicleTypeRuntime(lpVehicle->GetVehicleType());
-                    Matrix44Affine lTransform = GetVehicleTransform(luVehicle);
-                    Matrix44Affine lTranslate = rw::math::vpu::Matrix44AffineFromTranslation(lpVehicleTypeRuntime->GetBBoxOffset());
-                    lTransform = lTranslate * lTransform;
-
-                    // The shared box volume of the vehicle type (0x82732454 `addi r11, r11, 0x24`).
-                    u32 luVolumeId = KU_HACK_BASE_VOLUME_ID + lpVehicle->GetVehicleType();
-                    lpOutput->GetSceneInputInterface()->AddVolumeInstance(lVolumeInstanceID, luVolumeId, lTransform);
-
-                    // Padded along the distance the car covers this frame.
-                    lpOutput->GetSceneInputInterface()->AddForCollision(
-                        lVolumeInstanceID,
-                        CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup(2),
-                        rw::physics::ACTIVE_BODY,
-                        lTransform.At() * (lpVehicle->GetSpeed() * mfSimTimeStepVec),
-                        CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);
-
-                    lpVehicle->SetCollidable(true, lItVehicle, mVehicleSoaData);
-                }
-                else
-                {
-                    lpOutput->GetSceneInputInterface()->RemoveForCollision(lVolumeInstanceID);
-                    lpOutput->GetSceneInputInterface()->RemoveVolumeInstance(lVolumeInstanceID);
-                    lpVehicle->SetCollidable(false, lItVehicle, mVehicleSoaData);
-                }
+                lpOutput->GetSceneInputInterface()->RemoveForCollision(lVolumeInstanceID);
+                lpOutput->GetSceneInputInterface()->RemoveVolumeInstance(lVolumeInstanceID);
+                lpVehicle->SetCollidable(false, lItVehicle, mVehicleSoaData);
             }
         }
     }
