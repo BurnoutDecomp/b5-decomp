@@ -522,9 +522,9 @@ void HELPER_CMpegLayer3Base::Stereo(s32 gr, f32 (*samples)[32][18])
                     s32 sfbcnt = -1;
                     for (sfb = 12; sfb >= 0; --sfb)
                     {
-                        s32 temp = sfBandIndex[mucSampleRateIndex2].s[sfb];
-                        s32 lines = sfBandIndex[mucSampleRateIndex2].s[sfb + 1] - temp;
-                        i = temp * 3 + (j + 1) * lines - 1;
+                        i = sfBandIndex[mucSampleRateIndex2].s[sfb];
+                        s32 lines = sfBandIndex[mucSampleRateIndex2].s[sfb + 1] - i;
+                        i = i * 3 + (j + 1) * lines - 1;
                         while (lines > 0)
                         {
                             if (samples[1][0][i] != 0.0f)
@@ -557,9 +557,9 @@ void HELPER_CMpegLayer3Base::Stereo(s32 gr, f32 (*samples)[32][18])
                         }
                         ++sfb;
                     }
-                    sb = sfBandIndex[mucSampleRateIndex2].s[10];
-                    sfb = sfBandIndex[mucSampleRateIndex2].s[11] - sb;
-                    sfb = sb * 3 + j * sfb;
+                    i = sfBandIndex[mucSampleRateIndex2].s[10];
+                    sfb = sfBandIndex[mucSampleRateIndex2].s[11] - i;
+                    sfb = i * 3 + j * sfb;
                     sb = sfBandIndex[mucSampleRateIndex2].s[12] - sfBandIndex[mucSampleRateIndex2].s[11];
                     i = sfBandIndex[mucSampleRateIndex2].s[11] * 3 + j * sb;
                     for (; sb > 0; --sb)

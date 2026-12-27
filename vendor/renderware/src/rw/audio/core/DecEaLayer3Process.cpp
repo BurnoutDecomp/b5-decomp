@@ -35,9 +35,9 @@ void EaLayer3DecBase::SkipBlocks()
     s32 skipped = 0;
     if (mNewFeed && mVersion != 1)
     {
-        blocks = (mSkipSamples + 1105) / 576;
+        blocks = (mSkipSamples + MPEG_AUDIO_LAYER_LATENCY[3]) / 576;
         if (blocks > 1)
-            skipped = blocks * 576 - 1105;
+            skipped = blocks * 576 - MPEG_AUDIO_LAYER_LATENCY[3];
     }
     else
     {

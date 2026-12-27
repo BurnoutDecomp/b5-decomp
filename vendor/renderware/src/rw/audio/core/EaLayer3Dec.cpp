@@ -32,6 +32,288 @@ usize AlignCore(usize address)
 }
 
 
+} // namespace
+
+CGS_STATIC_ASSERT(sizeof(HuffTable) == 8, "ARTIST Huffman descriptor stride");
+CGS_STATIC_ASSERT(sizeof(GranuleInfo) == 0x18, "PDB GranuleInfo size");
+CGS_STATIC_ASSERT(sizeof(Layer3ScaleFactors) == 0x7C, "PDB Layer3ScaleFactors size");
+CGS_STATIC_ASSERT(sizeof(CMpegBase) == 0x50, "ARTIST MPEG base layout");
+CGS_STATIC_ASSERT(offsetof(CMpegBase, mOpened) == 0x17, "ARTIST MPEG open flag");
+CGS_STATIC_ASSERT(offsetof(CMpegBase, mResetSynthRequired) == 0x34, "ARTIST MPEG synth reset");
+CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mHuffTables) == 0x50, "ARTIST Huffman descriptors");
+CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mGranuleInfo) == 0x154, "ARTIST granule side information");
+CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mScaleFactors) == 0x1B4, "ARTIST scale factors");
+CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mpTwoToNegativeQuarterPower) == 0x2AC, "ARTIST global gain");
+CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mpPrevBlockX4) == 0x2C0, "ARTIST hybrid history");
+CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mpIs_pos) == 0x2C8, "ARTIST intensity-stereo positions");
+CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mpK) == 0x2D0, "ARTIST intensity-stereo scale pairs");
+CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mTwoToNegativeQuarterPowerTableSize) == 0x2D8, "ARTIST Huffman scale");
+CGS_STATIC_ASSERT(sizeof(EALayer3Core) == 0x2DC, "ARTIST core instance size");
+CGS_STATIC_ASSERT(sizeof(Decoder) == 0x34, "ARTIST decoder base size");
+CGS_STATIC_ASSERT(sizeof(EaLayer3DecBase) == 0x58, "ARTIST core table offset");
+
+// ARTIST 0x82B92E60
+u32 EaLayer3DecBase::GetSize(u32 numChannels, u32 *pAlignment)
+{
+    *pAlignment = 16;
+    return sizeof(EaLayer3DecBase) + (numChannels + 1) / 2 * sizeof(EALayer3Core *);
+}
+
+// ARTIST 0x82B953A0. The core pointers lie behind this object; the cores share one block.
+bool EaLayer3DecBase::CreateInstance(Decoder *pDecoder, char version)
+{
+    EaLayer3DecBase *self = static_cast<EaLayer3DecBase *>(pDecoder);
+
+    unsigned int bytes = 0;
+    self->mVersion = version;
+    self->mRemainingSamples = 0;
+    self->mpEncodedSample = 0;
+    self->mTotalChannels = self->mucChannelCount;
+    self->mNumEaLayer3CoreInstances = (self->mTotalChannels + 1) / 2;
+    self->mppEaLayer3Core = reinterpret_cast<EALayer3Core **>(self + 1);
+
+    for (s32 i = 0; i < self->mNumEaLayer3CoreInstances; ++i)
+        bytes = AlignCore(bytes) + sizeof(EALayer3Core);
+
+    u32 storage = reinterpret_cast<u32>(
+        self->mpSystemUseGetSystemAccessor->Alloc(bytes, "EALayer3Core Instances", kCoreAlignment, 0));
+
+    for (s32 i = 0; i < self->mNumEaLayer3CoreInstances; ++i)
+    {
+        const s32 numChannels = i == self->mTotalChannels / 2 ? 1 : 2;
+        LinearAlloc(self->mppEaLayer3Core[i], storage, sizeof(EALayer3Core), kCoreAlignment);
+
+        std::memset(self->mppEaLayer3Core[i], 0, sizeof(EALayer3Core));
+        self->mppEaLayer3Core[i] = new (self->mppEaLayer3Core[i]) EALayer3Core(numChannels);
+    }
+
+    self->mNewFeed = false;
+    self->mSkipSamples = 0;
+    self->mLatency = MPEG_AUDIO_LAYER_LATENCY[3];
+    return true;
+}
+
+CMpegBase::CMpegBase()
+{
+    mResetSynthRequired = 0;
+    mOpened = 0;
+    muHeaderWord = 0;
+    mpPolySynthHistory = 0;
+    mpPolySynthWork = 0;
+}
+
+
+// -------------------------------------------------------------------------------------
+// AllocateSynth @0x82B8BFF0
+// Allocate the poly-phase synthesis history block (2304 bytes per channel) through the
+// shared rwaudio System allocator, store it at mpPolySynthHistory and zero it. Returns 0
+// on success, -1 when the allocation fails. (The pointer is stored unconditionally, before
+// the null check, matching the asm.)
+// -------------------------------------------------------------------------------------
+s32 CMpegBase::AllocateSynth(s32 iChannelCount)
+{
+    const s32 liSize = iChannelCount * 2304;
+
+    void *pHistory = System::GetInstance()->Alloc(liSize, "PolySynthHistoryF", 16, 0);
+    mpPolySynthHistory = pHistory;
+
+    if (!pHistory)
+        return -1;
+
+    XMemSet(pHistory, 0, liSize);
+    return 0;
+}
+
+// The constant tables stand in the image's order (0x821591F0 .. 0x82159B2F), between the functions whose string literals
+// the image holds between them: CreateInstance, AllocateSynth, then AllocateHybrid.
+
+// ARTIST 0x821591F0
+const HuffEntry gHuffTableCount0[64] =
+{
+    { 11, 6 }, { 15, 6 }, { 13, 6 }, { 14, 6 }, { 7, 6 }, { 5, 6 }, { 9, 5 }, { 9, 5 },
+    { 6, 5 }, { 6, 5 }, { 3, 5 }, { 3, 5 }, { 10, 5 }, { 10, 5 }, { 12, 5 }, { 12, 5 },
+    { 2, 4 }, { 2, 4 }, { 2, 4 }, { 2, 4 }, { 1, 4 }, { 1, 4 }, { 1, 4 }, { 1, 4 },
+    { 4, 4 }, { 4, 4 }, { 4, 4 }, { 4, 4 }, { 8, 4 }, { 8, 4 }, { 8, 4 }, { 8, 4 },
+    { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 },
+    { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 },
+    { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 },
+    { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 },
+};
+
+// ARTIST 0x82159270
+const HuffEntry gHuffTableCount1[16] =
+{
+    { 15, 4 }, { 14, 4 }, { 13, 4 }, { 12, 4 }, { 11, 4 }, { 10, 4 }, { 9, 4 }, { 8, 4 },
+    { 7, 4 }, { 6, 4 }, { 5, 4 }, { 4, 4 }, { 3, 4 }, { 2, 4 }, { 1, 4 }, { 0, 4 },
+};
+
+// The escape bits by table number (0x82159290).
+const u8 CMpegLayer3Base::sHuffTableLinearBits[32] =
+{
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 2, 3, 4, 6, 8, 10, 13, 4, 5, 6, 7, 8, 9, 11, 13,
+};
+
+HuffCountTable CMpegLayer3Base::sHuffCountTables[2]; // 0x82F89378
+
+// ARTIST 0x82B93A98
+CMpegLayer3Base::CMpegLayer3Base()
+{
+    mpTwoToNegativeQuarterPower = sTwoToNegativeQuarterPower;
+    mTwoToNegativeQuarterPowerTableSize = sizeof(sTwoToNegativeQuarterPower);
+    mpLoadedTwoToNegativeQuarterPower = 0;
+    HuffmanTableSetup();
+    mpLoadedTableSelect[0] = 0;
+    mpLoadedTableSelect[1] = 0;
+    mpLoadedTableSelect[2] = 0;
+}
+
+// ARTIST 0x82B8C068
+void CMpegLayer3Base::HuffmanTableSetup()
+{
+#define SET_TABLE(slot, table) \
+    mHuffTables[slot].tableSize = sizeof(kHuffman##table); \
+    mHuffTables[slot].pEntries = kHuffman##table
+    mHuffTables[0].tableSize = 0;
+    mHuffTables[0].pEntries = 0;
+    SET_TABLE(1, 1);
+    SET_TABLE(2, 2);
+    SET_TABLE(3, 3);
+    mHuffTables[4].tableSize = 0;
+    mHuffTables[4].pEntries = 0;
+    SET_TABLE(5, 5);
+    SET_TABLE(6, 6);
+    SET_TABLE(7, 7);
+    SET_TABLE(8, 8);
+    SET_TABLE(9, 9);
+    SET_TABLE(10, 10);
+    SET_TABLE(11, 11);
+    SET_TABLE(12, 12);
+    SET_TABLE(13, 13);
+    mHuffTables[14].tableSize = 0;
+    mHuffTables[14].pEntries = 0;
+    SET_TABLE(15, 15);
+    SET_TABLE(16, 16);
+    SET_TABLE(17, 16);
+    SET_TABLE(18, 16);
+    SET_TABLE(19, 16);
+    SET_TABLE(20, 16);
+    SET_TABLE(21, 16);
+    SET_TABLE(22, 16);
+    SET_TABLE(23, 16);
+    SET_TABLE(24, 24);
+    SET_TABLE(25, 24);
+    SET_TABLE(26, 24);
+    SET_TABLE(27, 24);
+    SET_TABLE(28, 24);
+    SET_TABLE(29, 24);
+    SET_TABLE(30, 24);
+    SET_TABLE(31, 24);
+#undef SET_TABLE
+}
+
+// ARTIST 0x82B8C200
+s32 CMpegLayer3Base::AllocateHybrid(s32 numChannels)
+{
+    const s32 bytes = numChannels * 2304;
+    mpPrevBlockX4 = static_cast<f32 (*)[8][18][4]>(
+        System::GetInstance()->Alloc(bytes, "MP3HybridHistory", 16, 0));
+    if (!mpPrevBlockX4)
+        return -1;
+    XMemSet(mpPrevBlockX4, 0, bytes);
+    return 0;
+}
+
+// The global gain: 256 floats at 0x82159300. The zeros ARTIST holds before them (0x821592C4..0x821592FF) and the start of
+// the unit's constants at a multiple of 128 (0x82156600) show a table aligned to a cache line.
+__declspec(align(128)) const f32 CMpegLayer3Base::sTwoToNegativeQuarterPower[256] =
+{
+    2.435496094e+03f, 2.048000000e+03f, 1.722155884e+03f, 1.448154663e+03f,
+    1.217748047e+03f, 1.024000000e+03f, 8.610779419e+02f, 7.240773315e+02f,
+    6.088740234e+02f, 5.120000000e+02f, 4.305389709e+02f, 3.620386658e+02f,
+    3.044370117e+02f, 2.560000000e+02f, 2.152694855e+02f, 1.810193329e+02f,
+    1.522185059e+02f, 1.280000000e+02f, 1.076347427e+02f, 9.050966644e+01f,
+    7.610925293e+01f, 6.400000000e+01f, 5.381737137e+01f, 4.525483322e+01f,
+    3.805462646e+01f, 3.200000000e+01f, 2.690868568e+01f, 2.262741661e+01f,
+    1.902731323e+01f, 1.600000000e+01f, 1.345434284e+01f, 1.131370831e+01f,
+    9.513656616e+00f, 8.000000000e+00f, 6.727171421e+00f, 5.656854153e+00f,
+    4.756828308e+00f, 4.000000000e+00f, 3.363585711e+00f, 2.828427076e+00f,
+    2.378414154e+00f, 2.000000000e+00f, 1.681792855e+00f, 1.414213538e+00f,
+    1.189207077e+00f, 1.000000000e+00f, 8.408964276e-01f, 7.071067691e-01f,
+    5.946035385e-01f, 5.000000000e-01f, 4.204482138e-01f, 3.535533845e-01f,
+    2.973017693e-01f, 2.500000000e-01f, 2.102241069e-01f, 1.767766923e-01f,
+    1.486508846e-01f, 1.250000000e-01f, 1.051120535e-01f, 8.838834614e-02f,
+    7.432544231e-02f, 6.250000000e-02f, 5.255602673e-02f, 4.419417307e-02f,
+    3.716272116e-02f, 3.125000000e-02f, 2.627801336e-02f, 2.209708653e-02f,
+    1.858136058e-02f, 1.562500000e-02f, 1.313900668e-02f, 1.104854327e-02f,
+    9.290680289e-03f, 7.812500000e-03f, 6.569503341e-03f, 5.524271633e-03f,
+    4.645340145e-03f, 3.906250000e-03f, 3.284751670e-03f, 2.762135817e-03f,
+    2.322670072e-03f, 1.953125000e-03f, 1.642375835e-03f, 1.381067908e-03f,
+    1.161335036e-03f, 9.765625000e-04f, 8.211879176e-04f, 6.905339542e-04f,
+    5.806675181e-04f, 4.882812500e-04f, 4.105939588e-04f, 3.452669771e-04f,
+    2.903337590e-04f, 2.441406250e-04f, 2.052969794e-04f, 1.726334885e-04f,
+    1.451668795e-04f, 1.220703125e-04f, 1.026484897e-04f, 8.631674427e-05f,
+    7.258343976e-05f, 6.103515625e-05f, 5.132424485e-05f, 4.315837214e-05f,
+    3.629171988e-05f, 3.051757812e-05f, 2.566212243e-05f, 2.157918607e-05f,
+    1.814585994e-05f, 1.525878906e-05f, 1.283106121e-05f, 1.078959303e-05f,
+    9.072929970e-06f, 7.629394531e-06f, 6.415530606e-06f, 5.394796517e-06f,
+    4.536464985e-06f, 3.814697266e-06f, 3.207765303e-06f, 2.697398259e-06f,
+    2.268232492e-06f, 1.907348633e-06f, 1.603882652e-06f, 1.348699129e-06f,
+    1.134116246e-06f, 9.536743164e-07f, 8.019413258e-07f, 6.743495646e-07f,
+    5.670581231e-07f, 4.768371582e-07f, 4.009706629e-07f, 3.371747823e-07f,
+    2.835290616e-07f, 2.384185791e-07f, 2.004853314e-07f, 1.685873912e-07f,
+    1.417645308e-07f, 1.192092896e-07f, 1.002426657e-07f, 8.429369558e-08f,
+    7.088226539e-08f, 5.960464478e-08f, 5.012133286e-08f, 4.214684779e-08f,
+    3.544113270e-08f, 2.980232239e-08f, 2.506066643e-08f, 2.107342389e-08f,
+    1.772056635e-08f, 1.490116119e-08f, 1.253033322e-08f, 1.053671195e-08f,
+    8.860283174e-09f, 7.450580597e-09f, 6.265166608e-09f, 5.268355974e-09f,
+    4.430141587e-09f, 3.725290298e-09f, 3.132583304e-09f, 2.634177987e-09f,
+    2.215070793e-09f, 1.862645149e-09f, 1.566291652e-09f, 1.317088993e-09f,
+    1.107535397e-09f, 9.313225746e-10f, 7.831458260e-10f, 6.585444967e-10f,
+    5.537676984e-10f, 4.656612873e-10f, 3.915729130e-10f, 3.292722484e-10f,
+    2.768838492e-10f, 2.328306437e-10f, 1.957864565e-10f, 1.646361242e-10f,
+    1.384419246e-10f, 1.164153218e-10f, 9.789322825e-11f, 8.231806209e-11f,
+    6.922096230e-11f, 5.820766091e-11f, 4.894661412e-11f, 4.115903104e-11f,
+    3.461048115e-11f, 2.910383046e-11f, 2.447330706e-11f, 2.057951552e-11f,
+    1.730524057e-11f, 1.455191523e-11f, 1.223665353e-11f, 1.028975776e-11f,
+    8.652620287e-12f, 7.275957614e-12f, 6.118326765e-12f, 5.144878881e-12f,
+    4.326310143e-12f, 3.637978807e-12f, 3.059163383e-12f, 2.572439440e-12f,
+    2.163155072e-12f, 1.818989404e-12f, 1.529581691e-12f, 1.286219720e-12f,
+    1.081577536e-12f, 9.094947018e-13f, 7.647908457e-13f, 6.431098601e-13f,
+    5.407887679e-13f, 4.547473509e-13f, 3.823954228e-13f, 3.215549300e-13f,
+    2.703943840e-13f, 2.273736754e-13f, 1.911977114e-13f, 1.607774650e-13f,
+    1.351971920e-13f, 1.136868377e-13f, 9.559885571e-14f, 8.038873251e-14f,
+    6.759859599e-14f, 5.684341886e-14f, 4.779942785e-14f, 4.019436625e-14f,
+    3.379929800e-14f, 2.842170943e-14f, 2.389971393e-14f, 2.009718313e-14f,
+    1.689964900e-14f, 1.421085472e-14f, 1.194985696e-14f, 1.004859156e-14f,
+    8.449824499e-15f, 7.105427358e-15f, 5.974928482e-15f, 5.024295782e-15f,
+    4.224912249e-15f, 3.552713679e-15f, 2.987464241e-15f, 2.512147891e-15f,
+    2.112456125e-15f, 1.776356839e-15f, 1.493732120e-15f, 1.256073945e-15f,
+    1.056228062e-15f, 8.881784197e-16f, 7.468660602e-16f, 6.280369727e-16f,
+    5.281140312e-16f, 4.440892099e-16f, 3.734330301e-16f, 3.140184864e-16f,
+    2.640570156e-16f, 2.220446049e-16f, 1.867165151e-16f, 1.570092432e-16f,
+};
+
+// The scale-factor bit lengths (ARTIST 0x82159700) and the LSF scale-factor counts (ARTIST 0x82159720).
+const char CMpegLayer3Base::slen[2][16] =
+{
+    { 0, 0, 0, 0, 3, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4 },
+    { 0, 1, 2, 3, 0, 1, 2, 3, 1, 2, 3, 1, 2, 3, 2, 3 },
+};
+
+const u8 CMpegBase::sNumSfbBlock[6][3][4] =
+{
+    { { 6, 5, 5, 5 }, { 9, 9, 9, 9 }, { 6, 9, 9, 9 } },
+    { { 6, 5, 7, 3 }, { 9, 9, 12, 6 }, { 6, 9, 12, 6 } },
+    { { 11, 10, 0, 0 }, { 18, 18, 0, 0 }, { 15, 18, 0, 0 } },
+    { { 7, 7, 7, 0 }, { 12, 12, 12, 0 }, { 6, 15, 12, 0 } },
+    { { 6, 6, 6, 3 }, { 12, 9, 9, 6 }, { 6, 12, 9, 6 } },
+    { { 8, 8, 5, 0 }, { 15, 12, 9, 0 }, { 6, 18, 9, 0 } },
+};
+
+namespace
+{
+
 // The pre-emphasis table Dequantize adds to the long-block scale factors when preFlag is set
 // (ARTIST 0x82159768, 22 bytes).
 const s8 pretab[22] =
@@ -62,6 +344,35 @@ const f32 sToPowerOf4over3Coefficients[9][2] =
     -52.3025f, // 0x821597C0
     4.80926f, // 0x821597C4
 };
+
+} // namespace
+
+// n^(4/3) of the first 32 values (0x821597C8).
+const f32 CMpegLayer3Base::sToPowerOf4over3Coefficients0To31[32] =
+{
+    0.0f, 1.0f, 2.519842f, 4.326749f, 6.349604f, 8.54988f, // 0x821597C8
+    10.902724f, 13.390518f, 16.0f, 18.720755f, 21.544348f, 24.463781f, // 0x821597E0
+    27.473143f, 30.56735f, 33.741993f, 36.99318f, 40.317474f, 43.71179f, // 0x821597F8
+    47.173344f, 50.69963f, 54.288353f, 57.93741f, 61.644863f, 65.40894f, // 0x82159810
+    69.22798f, 73.10044f, 77.024895f, 81.0f, 85.02449f, 89.09719f, // 0x82159828
+    93.21697f, 97.3828f, // 0x82159840
+};
+
+// The scale-factor-band table the PDB names CMpegLayer3Base::sfBandIndex[6] (sizeof 0x3C each: 23
+// long-block boundaries and 14 short-block boundaries). ARTIST's copy is at 0x82159848; the rows
+// are read from the image, in the order the image holds them (sfreq 0..2 are the LSF rates).
+const SBI CMpegLayer3Base::sfBandIndex[6] =
+{
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 24, 32, 42, 56, 74, 100, 132, 174, 192 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 114, 136, 162, 194, 232, 278, 330, 394, 464, 540, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 136, 180, 192 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 174, 192 } },
+    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 52, 62, 74, 90, 110, 134, 162, 196, 238, 288, 342, 418, 576 }, { 0, 4, 8, 12, 16, 22, 30, 40, 52, 66, 84, 106, 136, 192 } },
+    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 42, 50, 60, 72, 88, 106, 128, 156, 190, 230, 276, 330, 384, 576 }, { 0, 4, 8, 12, 16, 22, 28, 38, 50, 64, 80, 100, 126, 192 } },
+    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 54, 66, 82, 102, 126, 156, 194, 240, 296, 364, 448, 550, 576 }, { 0, 4, 8, 12, 16, 22, 30, 42, 58, 78, 104, 138, 180, 192 } },
+};
+
+namespace
+{
 
 // The tan(is_pos * pi / 12) ratios of MPEG-1 intensity stereo (ARTIST 0x821599B0; entry 6 is the
 // "infinite" ratio, entry 7 on is the mirrored half).
@@ -160,36 +471,6 @@ const f32 kIsLsfScale[2][32] =
 
 } // namespace
 
-// The scale-factor bit lengths (ARTIST 0x82159700) and the LSF scale-factor counts (ARTIST 0x82159720).
-const char CMpegLayer3Base::slen[2][16] =
-{
-    { 0, 0, 0, 0, 3, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4 },
-    { 0, 1, 2, 3, 0, 1, 2, 3, 1, 2, 3, 1, 2, 3, 2, 3 },
-};
-
-const u8 CMpegBase::sNumSfbBlock[6][3][4] =
-{
-    { { 6, 5, 5, 5 }, { 9, 9, 9, 9 }, { 6, 9, 9, 9 } },
-    { { 6, 5, 7, 3 }, { 9, 9, 12, 6 }, { 6, 9, 12, 6 } },
-    { { 11, 10, 0, 0 }, { 18, 18, 0, 0 }, { 15, 18, 0, 0 } },
-    { { 7, 7, 7, 0 }, { 12, 12, 12, 0 }, { 6, 15, 12, 0 } },
-    { { 6, 6, 6, 3 }, { 12, 9, 9, 6 }, { 6, 12, 9, 6 } },
-    { { 8, 8, 5, 0 }, { 15, 12, 9, 0 }, { 6, 18, 9, 0 } },
-};
-
-// The scale-factor-band table the PDB names CMpegLayer3Base::sfBandIndex[6] (sizeof 0x3C each: 23
-// long-block boundaries and 14 short-block boundaries). ARTIST's copy is at 0x82159848; the rows
-// are read from the image, in the order the image holds them (sfreq 0..2 are the LSF rates).
-const SBI CMpegLayer3Base::sfBandIndex[6] =
-{
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 24, 32, 42, 56, 74, 100, 132, 174, 192 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 114, 136, 162, 194, 232, 278, 330, 394, 464, 540, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 136, 180, 192 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 174, 192 } },
-    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 52, 62, 74, 90, 110, 134, 162, 196, 238, 288, 342, 418, 576 }, { 0, 4, 8, 12, 16, 22, 30, 40, 52, 66, 84, 106, 136, 192 } },
-    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 42, 50, 60, 72, 88, 106, 128, 156, 190, 230, 276, 330, 384, 576 }, { 0, 4, 8, 12, 16, 22, 28, 38, 50, 64, 80, 100, 126, 192 } },
-    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 54, 66, 82, 102, 126, 156, 194, 240, 296, 364, 448, 550, 576 }, { 0, 4, 8, 12, 16, 22, 30, 42, 58, 78, 104, 138, 180, 192 } },
-};
-
 // The alias-reduction coefficients (PDB: static const AntiAliasCoefficients sAntiAliasCoefficients; ARTIST
 // 0x82158F20): cs[8] then ca[8].
 const AntiAliasCoefficients CMpegLayer3Base::sAntiAliasCoefficients =
@@ -215,210 +496,6 @@ const AntiAliasCoefficients CMpegLayer3Base::sAntiAliasCoefficients =
     -0.0036999746f, // 0x82158F5C
     },
 };
-
-CGS_STATIC_ASSERT(sizeof(HuffTable) == 8, "ARTIST Huffman descriptor stride");
-CGS_STATIC_ASSERT(sizeof(GranuleInfo) == 0x18, "PDB GranuleInfo size");
-CGS_STATIC_ASSERT(sizeof(Layer3ScaleFactors) == 0x7C, "PDB Layer3ScaleFactors size");
-CGS_STATIC_ASSERT(sizeof(CMpegBase) == 0x50, "ARTIST MPEG base layout");
-CGS_STATIC_ASSERT(offsetof(CMpegBase, mOpened) == 0x17, "ARTIST MPEG open flag");
-CGS_STATIC_ASSERT(offsetof(CMpegBase, mResetSynthRequired) == 0x34, "ARTIST MPEG synth reset");
-CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mHuffTables) == 0x50, "ARTIST Huffman descriptors");
-CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mGranuleInfo) == 0x154, "ARTIST granule side information");
-CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mScaleFactors) == 0x1B4, "ARTIST scale factors");
-CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mpTwoToNegativeQuarterPower) == 0x2AC, "ARTIST global gain");
-CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mpPrevBlockX4) == 0x2C0, "ARTIST hybrid history");
-CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mpIs_pos) == 0x2C8, "ARTIST intensity-stereo positions");
-CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mpK) == 0x2D0, "ARTIST intensity-stereo scale pairs");
-CGS_STATIC_ASSERT(offsetof(CMpegLayer3Base, mTwoToNegativeQuarterPowerTableSize) == 0x2D8, "ARTIST Huffman scale");
-CGS_STATIC_ASSERT(sizeof(EALayer3Core) == 0x2DC, "ARTIST core instance size");
-CGS_STATIC_ASSERT(sizeof(Decoder) == 0x34, "ARTIST decoder base size");
-CGS_STATIC_ASSERT(sizeof(EaLayer3DecBase) == 0x58, "ARTIST core table offset");
-
-// ARTIST 0x821591F0
-const HuffEntry gHuffTableCount0[64] =
-{
-    { 11, 6 }, { 15, 6 }, { 13, 6 }, { 14, 6 }, { 7, 6 }, { 5, 6 }, { 9, 5 }, { 9, 5 },
-    { 6, 5 }, { 6, 5 }, { 3, 5 }, { 3, 5 }, { 10, 5 }, { 10, 5 }, { 12, 5 }, { 12, 5 },
-    { 2, 4 }, { 2, 4 }, { 2, 4 }, { 2, 4 }, { 1, 4 }, { 1, 4 }, { 1, 4 }, { 1, 4 },
-    { 4, 4 }, { 4, 4 }, { 4, 4 }, { 4, 4 }, { 8, 4 }, { 8, 4 }, { 8, 4 }, { 8, 4 },
-    { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 },
-    { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 },
-    { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 },
-    { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 },
-};
-
-// ARTIST 0x82159270
-const HuffEntry gHuffTableCount1[16] =
-{
-    { 15, 4 }, { 14, 4 }, { 13, 4 }, { 12, 4 }, { 11, 4 }, { 10, 4 }, { 9, 4 }, { 8, 4 },
-    { 7, 4 }, { 6, 4 }, { 5, 4 }, { 4, 4 }, { 3, 4 }, { 2, 4 }, { 1, 4 }, { 0, 4 },
-};
-
-// Global gain has 256 floats at 0x82159300.
-const f32 CMpegLayer3Base::sTwoToNegativeQuarterPower[256] =
-{
-    2.435496094e+03f, 2.048000000e+03f, 1.722155884e+03f, 1.448154663e+03f,
-    1.217748047e+03f, 1.024000000e+03f, 8.610779419e+02f, 7.240773315e+02f,
-    6.088740234e+02f, 5.120000000e+02f, 4.305389709e+02f, 3.620386658e+02f,
-    3.044370117e+02f, 2.560000000e+02f, 2.152694855e+02f, 1.810193329e+02f,
-    1.522185059e+02f, 1.280000000e+02f, 1.076347427e+02f, 9.050966644e+01f,
-    7.610925293e+01f, 6.400000000e+01f, 5.381737137e+01f, 4.525483322e+01f,
-    3.805462646e+01f, 3.200000000e+01f, 2.690868568e+01f, 2.262741661e+01f,
-    1.902731323e+01f, 1.600000000e+01f, 1.345434284e+01f, 1.131370831e+01f,
-    9.513656616e+00f, 8.000000000e+00f, 6.727171421e+00f, 5.656854153e+00f,
-    4.756828308e+00f, 4.000000000e+00f, 3.363585711e+00f, 2.828427076e+00f,
-    2.378414154e+00f, 2.000000000e+00f, 1.681792855e+00f, 1.414213538e+00f,
-    1.189207077e+00f, 1.000000000e+00f, 8.408964276e-01f, 7.071067691e-01f,
-    5.946035385e-01f, 5.000000000e-01f, 4.204482138e-01f, 3.535533845e-01f,
-    2.973017693e-01f, 2.500000000e-01f, 2.102241069e-01f, 1.767766923e-01f,
-    1.486508846e-01f, 1.250000000e-01f, 1.051120535e-01f, 8.838834614e-02f,
-    7.432544231e-02f, 6.250000000e-02f, 5.255602673e-02f, 4.419417307e-02f,
-    3.716272116e-02f, 3.125000000e-02f, 2.627801336e-02f, 2.209708653e-02f,
-    1.858136058e-02f, 1.562500000e-02f, 1.313900668e-02f, 1.104854327e-02f,
-    9.290680289e-03f, 7.812500000e-03f, 6.569503341e-03f, 5.524271633e-03f,
-    4.645340145e-03f, 3.906250000e-03f, 3.284751670e-03f, 2.762135817e-03f,
-    2.322670072e-03f, 1.953125000e-03f, 1.642375835e-03f, 1.381067908e-03f,
-    1.161335036e-03f, 9.765625000e-04f, 8.211879176e-04f, 6.905339542e-04f,
-    5.806675181e-04f, 4.882812500e-04f, 4.105939588e-04f, 3.452669771e-04f,
-    2.903337590e-04f, 2.441406250e-04f, 2.052969794e-04f, 1.726334885e-04f,
-    1.451668795e-04f, 1.220703125e-04f, 1.026484897e-04f, 8.631674427e-05f,
-    7.258343976e-05f, 6.103515625e-05f, 5.132424485e-05f, 4.315837214e-05f,
-    3.629171988e-05f, 3.051757812e-05f, 2.566212243e-05f, 2.157918607e-05f,
-    1.814585994e-05f, 1.525878906e-05f, 1.283106121e-05f, 1.078959303e-05f,
-    9.072929970e-06f, 7.629394531e-06f, 6.415530606e-06f, 5.394796517e-06f,
-    4.536464985e-06f, 3.814697266e-06f, 3.207765303e-06f, 2.697398259e-06f,
-    2.268232492e-06f, 1.907348633e-06f, 1.603882652e-06f, 1.348699129e-06f,
-    1.134116246e-06f, 9.536743164e-07f, 8.019413258e-07f, 6.743495646e-07f,
-    5.670581231e-07f, 4.768371582e-07f, 4.009706629e-07f, 3.371747823e-07f,
-    2.835290616e-07f, 2.384185791e-07f, 2.004853314e-07f, 1.685873912e-07f,
-    1.417645308e-07f, 1.192092896e-07f, 1.002426657e-07f, 8.429369558e-08f,
-    7.088226539e-08f, 5.960464478e-08f, 5.012133286e-08f, 4.214684779e-08f,
-    3.544113270e-08f, 2.980232239e-08f, 2.506066643e-08f, 2.107342389e-08f,
-    1.772056635e-08f, 1.490116119e-08f, 1.253033322e-08f, 1.053671195e-08f,
-    8.860283174e-09f, 7.450580597e-09f, 6.265166608e-09f, 5.268355974e-09f,
-    4.430141587e-09f, 3.725290298e-09f, 3.132583304e-09f, 2.634177987e-09f,
-    2.215070793e-09f, 1.862645149e-09f, 1.566291652e-09f, 1.317088993e-09f,
-    1.107535397e-09f, 9.313225746e-10f, 7.831458260e-10f, 6.585444967e-10f,
-    5.537676984e-10f, 4.656612873e-10f, 3.915729130e-10f, 3.292722484e-10f,
-    2.768838492e-10f, 2.328306437e-10f, 1.957864565e-10f, 1.646361242e-10f,
-    1.384419246e-10f, 1.164153218e-10f, 9.789322825e-11f, 8.231806209e-11f,
-    6.922096230e-11f, 5.820766091e-11f, 4.894661412e-11f, 4.115903104e-11f,
-    3.461048115e-11f, 2.910383046e-11f, 2.447330706e-11f, 2.057951552e-11f,
-    1.730524057e-11f, 1.455191523e-11f, 1.223665353e-11f, 1.028975776e-11f,
-    8.652620287e-12f, 7.275957614e-12f, 6.118326765e-12f, 5.144878881e-12f,
-    4.326310143e-12f, 3.637978807e-12f, 3.059163383e-12f, 2.572439440e-12f,
-    2.163155072e-12f, 1.818989404e-12f, 1.529581691e-12f, 1.286219720e-12f,
-    1.081577536e-12f, 9.094947018e-13f, 7.647908457e-13f, 6.431098601e-13f,
-    5.407887679e-13f, 4.547473509e-13f, 3.823954228e-13f, 3.215549300e-13f,
-    2.703943840e-13f, 2.273736754e-13f, 1.911977114e-13f, 1.607774650e-13f,
-    1.351971920e-13f, 1.136868377e-13f, 9.559885571e-14f, 8.038873251e-14f,
-    6.759859599e-14f, 5.684341886e-14f, 4.779942785e-14f, 4.019436625e-14f,
-    3.379929800e-14f, 2.842170943e-14f, 2.389971393e-14f, 2.009718313e-14f,
-    1.689964900e-14f, 1.421085472e-14f, 1.194985696e-14f, 1.004859156e-14f,
-    8.449824499e-15f, 7.105427358e-15f, 5.974928482e-15f, 5.024295782e-15f,
-    4.224912249e-15f, 3.552713679e-15f, 2.987464241e-15f, 2.512147891e-15f,
-    2.112456125e-15f, 1.776356839e-15f, 1.493732120e-15f, 1.256073945e-15f,
-    1.056228062e-15f, 8.881784197e-16f, 7.468660602e-16f, 6.280369727e-16f,
-    5.281140312e-16f, 4.440892099e-16f, 3.734330301e-16f, 3.140184864e-16f,
-    2.640570156e-16f, 2.220446049e-16f, 1.867165151e-16f, 1.570092432e-16f,
-};
-
-// The escape bits by table number (0x82159290).
-const u8 CMpegLayer3Base::sHuffTableLinearBits[32] =
-{
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    1, 2, 3, 4, 6, 8, 10, 13, 4, 5, 6, 7, 8, 9, 11, 13,
-};
-
-// n^(4/3) of the first 32 values (0x821597C8).
-const f32 CMpegLayer3Base::sToPowerOf4over3Coefficients0To31[32] =
-{
-    0.0f, 1.0f, 2.519842f, 4.326749f, 6.349604f, 8.54988f, // 0x821597C8
-    10.902724f, 13.390518f, 16.0f, 18.720755f, 21.544348f, 24.463781f, // 0x821597E0
-    27.473143f, 30.56735f, 33.741993f, 36.99318f, 40.317474f, 43.71179f, // 0x821597F8
-    47.173344f, 50.69963f, 54.288353f, 57.93741f, 61.644863f, 65.40894f, // 0x82159810
-    69.22798f, 73.10044f, 77.024895f, 81.0f, 85.02449f, 89.09719f, // 0x82159828
-    93.21697f, 97.3828f, // 0x82159840
-};
-
-HuffCountTable CMpegLayer3Base::sHuffCountTables[2]; // 0x82F89378
-
-CMpegBase::CMpegBase()
-{
-    mResetSynthRequired = 0;
-    mOpened = 0;
-    muHeaderWord = 0;
-    mpPolySynthHistory = 0;
-    mpPolySynthWork = 0;
-}
-
-// ARTIST 0x82B93A98
-CMpegLayer3Base::CMpegLayer3Base()
-{
-    mpTwoToNegativeQuarterPower = sTwoToNegativeQuarterPower;
-    mTwoToNegativeQuarterPowerTableSize = sizeof(sTwoToNegativeQuarterPower);
-    mpLoadedTwoToNegativeQuarterPower = 0;
-    HuffmanTableSetup();
-    mpLoadedTableSelect[0] = 0;
-    mpLoadedTableSelect[1] = 0;
-    mpLoadedTableSelect[2] = 0;
-}
-
-// ARTIST 0x82B8C068
-void CMpegLayer3Base::HuffmanTableSetup()
-{
-#define SET_TABLE(slot, table) \
-    mHuffTables[slot].tableSize = sizeof(kHuffman##table); \
-    mHuffTables[slot].pEntries = kHuffman##table
-    mHuffTables[0].tableSize = 0;
-    mHuffTables[0].pEntries = 0;
-    SET_TABLE(1, 1);
-    SET_TABLE(2, 2);
-    SET_TABLE(3, 3);
-    mHuffTables[4].tableSize = 0;
-    mHuffTables[4].pEntries = 0;
-    SET_TABLE(5, 5);
-    SET_TABLE(6, 6);
-    SET_TABLE(7, 7);
-    SET_TABLE(8, 8);
-    SET_TABLE(9, 9);
-    SET_TABLE(10, 10);
-    SET_TABLE(11, 11);
-    SET_TABLE(12, 12);
-    SET_TABLE(13, 13);
-    mHuffTables[14].tableSize = 0;
-    mHuffTables[14].pEntries = 0;
-    SET_TABLE(15, 15);
-    SET_TABLE(16, 16);
-    SET_TABLE(17, 16);
-    SET_TABLE(18, 16);
-    SET_TABLE(19, 16);
-    SET_TABLE(20, 16);
-    SET_TABLE(21, 16);
-    SET_TABLE(22, 16);
-    SET_TABLE(23, 16);
-    SET_TABLE(24, 24);
-    SET_TABLE(25, 24);
-    SET_TABLE(26, 24);
-    SET_TABLE(27, 24);
-    SET_TABLE(28, 24);
-    SET_TABLE(29, 24);
-    SET_TABLE(30, 24);
-    SET_TABLE(31, 24);
-#undef SET_TABLE
-}
-
-// ARTIST 0x82B8C200
-s32 CMpegLayer3Base::AllocateHybrid(s32 numChannels)
-{
-    const s32 bytes = numChannels * 2304;
-    mpPrevBlockX4 = static_cast<f32 (*)[8][18][4]>(
-        System::GetInstance()->Alloc(bytes, "MP3HybridHistory", 16, 0));
-    if (!mpPrevBlockX4)
-        return -1;
-    XMemSet(mpPrevBlockX4, 0, bytes);
-    return 0;
-}
 
 // ARTIST 0x82B8C278. The |x|^(4/3) of each 16-bit quantised value is a table lookup plus a line:
 // the bit length of the value picks one of nine {offset, slope} pairs (the length is the population
@@ -1305,9 +1382,9 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 (*samples)[32][18])
                         max_sfb = sfb;
                     while (sfb < 12)
                     {
-                        const s32 temp = sfBandIndex[sfreq].s[sfb];
-                        sb = sfBandIndex[sfreq].s[sfb + 1] - temp;
-                        i = temp * 3 + j * sb;
+                        i = sfBandIndex[sfreq].s[sfb];
+                        sb = sfBandIndex[sfreq].s[sfb + 1] - i;
+                        i = i * 3 + j * sb;
                         for (; sb > 0; --sb)
                         {
                             mpIs_pos[i] = scalefac->shortBlock[j][sfb];
@@ -1413,9 +1490,9 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 (*samples)[32][18])
                     sfb = sfbcnt + 1;
                     while (sfb < 12)
                     {
-                        const s32 temp = sfBandIndex[sfreq].s[sfb];
-                        sb = sfBandIndex[sfreq].s[sfb + 1] - temp;
-                        i = temp * 3 + j * sb;
+                        i = sfBandIndex[sfreq].s[sfb];
+                        sb = sfBandIndex[sfreq].s[sfb + 1] - i;
+                        i = i * 3 + j * sb;
                         for (; sb > 0; --sb)
                         {
                             mpIs_pos[i] = scalefac->shortBlock[j][sfb];
@@ -1532,8 +1609,10 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 (*samples)[32][18])
                 {
                     if (mucIsLsf)
                     {
-                        const f32 left = samples[0][sb][ss] * (*mpK)[0][i];
-                        const f32 right = samples[0][sb][ss] * (*mpK)[1][i];
+                        f32 left = samples[0][sb][ss];
+                        f32 right = left;
+                        right *= (*mpK)[1][i];
+                        left *= (*mpK)[0][i];
                         samples[1][sb][ss] = right;
                         samples[0][sb][ss] = left;
                     }
@@ -1778,47 +1857,6 @@ EALayer3Core::EALayer3Core(s32 channels)
 {
     AllocateSynth(channels);
     AllocateHybrid(channels);
-}
-
-// ARTIST 0x82B92E60
-u32 EaLayer3DecBase::GetSize(u32 numChannels, u32 *pAlignment)
-{
-    *pAlignment = 16;
-    return sizeof(EaLayer3DecBase) + (numChannels + 1) / 2 * sizeof(EALayer3Core *);
-}
-
-// ARTIST 0x82B953A0. The core pointers lie behind this object; the cores share one block.
-bool EaLayer3DecBase::CreateInstance(Decoder *pDecoder, char version)
-{
-    EaLayer3DecBase *self = static_cast<EaLayer3DecBase *>(pDecoder);
-
-    unsigned int bytes = 0;
-    self->mVersion = version;
-    self->mRemainingSamples = 0;
-    self->mpEncodedSample = 0;
-    self->mTotalChannels = self->mucChannelCount;
-    self->mNumEaLayer3CoreInstances = (self->mTotalChannels + 1) / 2;
-    self->mppEaLayer3Core = reinterpret_cast<EALayer3Core **>(self + 1);
-
-    for (s32 i = 0; i < self->mNumEaLayer3CoreInstances; ++i)
-        bytes = AlignCore(bytes) + sizeof(EALayer3Core);
-
-    u32 storage = reinterpret_cast<u32>(
-        self->mpSystemUseGetSystemAccessor->Alloc(bytes, "EALayer3Core Instances", kCoreAlignment, 0));
-
-    for (s32 i = 0; i < self->mNumEaLayer3CoreInstances; ++i)
-    {
-        const s32 numChannels = i == self->mTotalChannels / 2 ? 1 : 2;
-        LinearAlloc(self->mppEaLayer3Core[i], storage, sizeof(EALayer3Core), kCoreAlignment);
-
-        std::memset(self->mppEaLayer3Core[i], 0, sizeof(EALayer3Core));
-        self->mppEaLayer3Core[i] = new (self->mppEaLayer3Core[i]) EALayer3Core(numChannels);
-    }
-
-    self->mNewFeed = false;
-    self->mSkipSamples = 0;
-    self->mLatency = 1105;
-    return true;
 }
 
 } // namespace core

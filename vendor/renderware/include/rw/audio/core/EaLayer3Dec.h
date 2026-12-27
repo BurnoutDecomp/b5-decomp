@@ -9,6 +9,9 @@ namespace audio
 namespace core
 {
 
+// The decoder delay in samples of an MPEG audio layer, by layer number (X360 audio PDB; ARTIST 0x821591B4).
+static const int MPEG_AUDIO_LAYER_LATENCY[4] = { 0, 481, 481, 1105 };
+
 class EALayer3Core;
 
 // The EALayer3 decoders' shared base (PDB sizeof 0x58), followed by an inline table of core pointers: one core per channel pair,
@@ -28,7 +31,7 @@ private:
     {
         mSkipSamples = 0;
         mNewFeed = true;
-        mLatency = 1105;
+        mLatency = MPEG_AUDIO_LAYER_LATENCY[3];
     }
 
     // ARTIST 0x82B94B70

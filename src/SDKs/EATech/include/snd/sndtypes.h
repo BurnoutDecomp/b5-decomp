@@ -312,8 +312,8 @@ static inline s32 SNDI_ftoiround(f32 val)
 // high-pass closed (0).
 inline int SNDplaysetdef(SNDPLAYOPTS* pspo)
 {
-    pspo->pitchmult = 4096;
     pspo->keynum = 60;
+    pspo->pitchmult = 4096;
     pspo->timemult = 4096;
     pspo->lowpasscutoff = 0xFFFF;
     pspo->highpasscutoff = 0;
@@ -541,6 +541,15 @@ struct HPFSTATE
     SNDFIRSTATE fir;
 };
 
+// The two-input mixer filter: the second input is rendered into a buffer of its own that grows with the request.
+struct MIXERSTATE
+{
+    SFILTERNODE sfn;
+    float* ptempbuf;
+    int tempbufframes;
+};
+
+CGS_STATIC_ASSERT((sizeof(MIXERSTATE) == 0x24), "PDB MIXERSTATE");
 CGS_STATIC_ASSERT((sizeof(LPFRC) == 0xC), "PDB LPFRC");
 CGS_STATIC_ASSERT((sizeof(LPFRCSTATE) == 0x28), "PDB LPFRCSTATE");
 CGS_STATIC_ASSERT((offsetof(LPFRCSTATE, lpf) == 0x1C), "PDB LPFRCSTATE::lpf");

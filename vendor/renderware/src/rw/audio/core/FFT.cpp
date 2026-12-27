@@ -215,111 +215,115 @@ namespace rw { namespace audio { namespace core
             pData[i + 14 + 1] = fLowImag + fHighImag;
         }
 
+        // The general passes: two index variables per butterfly, set anew for each, as ARTIST's two address registers show
+        // (r8 and r9 at 0x82B68CCC). Not exact: instructions, frame and order of the arithmetic agree with ARTIST, which numbers
+        // five registers of the group loop differently (nSpan >> 2 in r29, ours in r7).
         s32 nGroups = nLength >> 4;
         s32 nSpan = 16;
         for (s32 nStage = 0; nStage < f.nOrder - 3; ++nStage)
         {
-            i = 0;
-            for (s32 nGroup = 0; nGroup < nGroups; ++nGroup)
+            s32 nLow, nHigh;
+            for (s32 nGroup = 0, nStart = 0; nGroup < nGroups; ++nGroup, nStart += 2 * nSpan)
             {
                 const s32 nQuarter = nSpan >> 2;
                 const s32 nHalf = nSpan >> 1;
-                const s32 nThreeQuarters = nHalf + nQuarter;
-                const s32 j = i + nSpan;
+                const s32 nThreeQuarters = (nSpan >> 1) + (nSpan >> 2);
+                const s32 nPartner = nStart + nSpan;
+                fLowReal = pData[nStart];
+                fLowImag = pData[nStart + 1];
+                fHighReal = pData[nStart + nSpan];
+                fHighImag = pData[nStart + nSpan + 1];
+                pData[nStart] = fLowReal + fHighReal;
+                pData[nStart + 1] = fLowImag + fHighImag;
+                pData[nStart + nSpan] = fLowReal - fHighReal;
+                pData[nStart + nSpan + 1] = fLowImag - fHighImag;
 
-                fLowReal = pData[i];
-                fLowImag = pData[i + 1];
-                fHighReal = pData[i + nSpan];
-                fHighImag = pData[i + nSpan + 1];
-                pData[i] = fLowReal + fHighReal;
-                pData[i + 1] = fLowImag + fHighImag;
-                pData[i + nSpan] = fLowReal - fHighReal;
-                pData[i + nSpan + 1] = fLowImag - fHighImag;
+                nLow = nStart + nHalf;
+                nHigh = nPartner + nHalf;
+                fLowReal = pData[nLow];
+                fLowImag = pData[nLow + 1];
+                fHighReal = pData[nHigh];
+                fHighImag = pData[nHigh + 1];
+                pData[nLow] = fLowReal + fHighImag;
+                pData[nLow + 1] = fLowImag - fHighReal;
+                pData[nHigh] = fLowReal - fHighImag;
+                pData[nHigh + 1] = fLowImag + fHighReal;
 
-                fLowReal = pData[i + nHalf];
-                fLowImag = pData[i + nHalf + 1];
-                fHighReal = pData[j + nHalf];
-                fHighImag = pData[j + nHalf + 1];
-                pData[i + nHalf] = fLowReal + fHighImag;
-                pData[i + nHalf + 1] = fLowImag - fHighReal;
-                pData[j + nHalf] = fLowReal - fHighImag;
-                pData[j + nHalf + 1] = fLowImag + fHighReal;
-
-                fTempReal = pData[j + nQuarter] * K_DIAGONAL;
-                fTempImag = pData[j + nQuarter + 1] * K_DIAGONAL;
+                nLow = nStart + nQuarter;
+                nHigh = nPartner + nQuarter;
+                fTempReal = pData[nHigh] * K_DIAGONAL;
+                fTempImag = pData[nHigh + 1] * K_DIAGONAL;
                 fHighReal = fTempReal + fTempImag;
                 fHighImag = fTempReal - fTempImag;
-                fLowReal = pData[i + nQuarter];
-                fLowImag = pData[i + nQuarter + 1];
-                pData[i + nQuarter] = fLowReal + fHighReal;
-                pData[i + nQuarter + 1] = fLowImag - fHighImag;
-                pData[j + nQuarter] = fLowReal - fHighReal;
-                pData[j + nQuarter + 1] = fLowImag + fHighImag;
+                fLowReal = pData[nLow];
+                fLowImag = pData[nLow + 1];
+                pData[nLow] = fLowReal + fHighReal;
+                pData[nLow + 1] = fLowImag - fHighImag;
+                pData[nHigh] = fLowReal - fHighReal;
+                pData[nHigh + 1] = fLowImag + fHighImag;
 
-                fTempReal = pData[j + nThreeQuarters] * K_DIAGONAL;
-                fTempImag = pData[j + nThreeQuarters + 1] * K_DIAGONAL;
+                nLow = nStart + nThreeQuarters;
+                nHigh = nPartner + nThreeQuarters;
+                fTempReal = pData[nHigh] * K_DIAGONAL;
+                fTempImag = pData[nHigh + 1] * K_DIAGONAL;
                 fHighReal = fTempReal - fTempImag;
                 fHighImag = fTempReal + fTempImag;
-                fLowReal = pData[i + nThreeQuarters];
-                fLowImag = pData[i + nThreeQuarters + 1];
-                pData[i + nThreeQuarters] = fLowReal - fHighReal;
-                pData[i + nThreeQuarters + 1] = fLowImag - fHighImag;
-                pData[j + nThreeQuarters] = fLowReal + fHighReal;
-                pData[j + nThreeQuarters + 1] = fLowImag + fHighImag;
+                fLowReal = pData[nLow];
+                fLowImag = pData[nLow + 1];
+                pData[nLow] = fLowReal - fHighReal;
+                pData[nLow + 1] = fLowImag - fHighImag;
+                pData[nHigh] = fLowReal + fHighReal;
+                pData[nHigh + 1] = fLowImag + fHighImag;
 
-                // The table index is stepped by itself (ARTIST 0x82B6953C), not multiplied out of k.
-                s32 nTwiddle = 2 * nGroups;
-                for (s32 k = 2; k < nQuarter; k += 2)
+                for (s32 k = 2; k < (nSpan >> 2); k += 2)
                 {
-                    fSin = f.pSinTable[nTwiddle];
-                    fCos = f.pCosTable[nTwiddle];
-                    nTwiddle += 2 * nGroups;
+                    fCos = f.pCosTable[k * nGroups];
+                    fSin = f.pSinTable[k * nGroups];
 
-                    fTempReal = pData[i + nSpan + k];
-                    fTempImag = pData[i + nSpan + k + 1];
-                    fHighReal = fTempImag * fSin + fTempReal * fCos;
-                    fHighImag = fTempImag * fCos - fTempReal * fSin;
-                    fLowReal = pData[i + k];
-                    fLowImag = pData[i + k + 1];
-                    pData[i + k] = fLowReal + fHighReal;
-                    pData[i + k + 1] = fLowImag + fHighImag;
-                    pData[i + nSpan + k] = fLowReal - fHighReal;
-                    pData[i + nSpan + k + 1] = fLowImag - fHighImag;
+                    nLow = nStart + k;
+                    nHigh = nPartner + k;
+                    fLowReal = pData[nLow];
+                    fLowImag = pData[nLow + 1];
+                    fHighReal = pData[nHigh + 1] * fSin + pData[nHigh] * fCos;
+                    fHighImag = pData[nHigh + 1] * fCos - pData[nHigh] * fSin;
+                    pData[nLow] = fLowReal + fHighReal;
+                    pData[nLow + 1] = fLowImag + fHighImag;
+                    pData[nHigh] = fLowReal - fHighReal;
+                    pData[nHigh + 1] = fLowImag - fHighImag;
 
-                    fTempReal = pData[i + 2 * nSpan - k];
-                    fTempImag = pData[i + 2 * nSpan - k + 1];
-                    fHighReal = fTempImag * fSin - fTempReal * fCos;
-                    fHighImag = -(fTempImag * fCos) - fTempReal * fSin;
-                    fLowReal = pData[i + nSpan - k];
-                    fLowImag = pData[i + nSpan - k + 1];
-                    pData[i + nSpan - k] = fLowReal + fHighReal;
-                    pData[i + nSpan - k + 1] = fLowImag + fHighImag;
-                    pData[i + 2 * nSpan - k] = fLowReal - fHighReal;
-                    pData[i + 2 * nSpan - k + 1] = fLowImag - fHighImag;
+                    nLow = nStart + nSpan - k;
+                    nHigh = nPartner + nSpan - k;
+                    fLowReal = pData[nLow];
+                    fLowImag = pData[nLow + 1];
+                    fHighReal = pData[nHigh + 1] * fSin - pData[nHigh] * fCos;
+                    fHighImag = -(pData[nHigh + 1] * fCos) - pData[nHigh] * fSin;
+                    pData[nLow] = fLowReal + fHighReal;
+                    pData[nLow + 1] = fLowImag + fHighImag;
+                    pData[nHigh] = fLowReal - fHighReal;
+                    pData[nHigh + 1] = fLowImag - fHighImag;
 
-                    fTempReal = pData[i + nSpan + nHalf - k];
-                    fTempImag = pData[i + nSpan + nHalf - k + 1];
-                    fHighReal = fTempImag * fCos + fTempReal * fSin;
-                    fHighImag = fTempImag * fSin - fTempReal * fCos;
-                    fLowReal = pData[i + nHalf - k];
-                    fLowImag = pData[i + nHalf - k + 1];
-                    pData[i + nHalf - k] = fLowReal + fHighReal;
-                    pData[i + nHalf - k + 1] = fLowImag + fHighImag;
-                    pData[i + nSpan + nHalf - k] = fLowReal - fHighReal;
-                    pData[i + nSpan + nHalf - k + 1] = fLowImag - fHighImag;
+                    nLow = nStart + (nSpan >> 1) - k;
+                    nHigh = nPartner + (nSpan >> 1) - k;
+                    fLowReal = pData[nLow];
+                    fLowImag = pData[nLow + 1];
+                    fHighReal = pData[nHigh] * fSin + pData[nHigh + 1] * fCos;
+                    fHighImag = pData[nHigh + 1] * fSin - pData[nHigh] * fCos;
+                    pData[nLow] = fLowReal + fHighReal;
+                    pData[nLow + 1] = fLowImag + fHighImag;
+                    pData[nHigh] = fLowReal - fHighReal;
+                    pData[nHigh + 1] = fLowImag - fHighImag;
 
-                    fTempReal = pData[i + nSpan + nHalf + k];
-                    fTempImag = pData[i + nSpan + nHalf + k + 1];
-                    fHighReal = fTempImag * fCos - fTempReal * fSin;
-                    fHighImag = -(fTempImag * fSin) - fTempReal * fCos;
-                    fLowReal = pData[i + nHalf + k];
-                    fLowImag = pData[i + nHalf + k + 1];
-                    pData[i + nHalf + k] = fLowReal + fHighReal;
-                    pData[i + nHalf + k + 1] = fLowImag + fHighImag;
-                    pData[i + nSpan + nHalf + k] = fLowReal - fHighReal;
-                    pData[i + nSpan + nHalf + k + 1] = fLowImag - fHighImag;
+                    nLow = nStart + (nSpan >> 1) + k;
+                    nHigh = nPartner + (nSpan >> 1) + k;
+                    fLowReal = pData[nLow];
+                    fLowImag = pData[nLow + 1];
+                    fHighReal = pData[nHigh + 1] * fCos - pData[nHigh] * fSin;
+                    fHighImag = -(pData[nHigh + 1] * fSin) - pData[nHigh] * fCos;
+                    pData[nLow] = fLowReal + fHighReal;
+                    pData[nLow + 1] = fLowImag + fHighImag;
+                    pData[nHigh] = fLowReal - fHighReal;
+                    pData[nHigh + 1] = fLowImag - fHighImag;
                 }
-                i += 2 * nSpan;
             }
             nSpan *= 2;
             nGroups >>= 1;
@@ -427,111 +431,115 @@ namespace rw { namespace audio { namespace core
             pData[i + 14 + 1] = fLowImag - fHighImag;
         }
 
+        // The general passes: two index variables per butterfly, set anew for each, as ARTIST's two address registers show
+        // (r8 and r9 at 0x82B693AC). Not exact: instructions, frame and order of the arithmetic agree with ARTIST, which numbers
+        // five registers of the group loop differently (nSpan >> 2 in r29, ours in r7).
         s32 nGroups = nLength >> 4;
         s32 nSpan = 16;
         for (s32 nStage = 0; nStage < f.nOrder - 3; ++nStage)
         {
-            i = 0;
-            for (s32 nGroup = 0; nGroup < nGroups; ++nGroup)
+            s32 nLow, nHigh;
+            for (s32 nGroup = 0, nStart = 0; nGroup < nGroups; ++nGroup, nStart += 2 * nSpan)
             {
                 const s32 nQuarter = nSpan >> 2;
                 const s32 nHalf = nSpan >> 1;
-                const s32 nThreeQuarters = nHalf + nQuarter;
-                const s32 j = i + nSpan;
+                const s32 nThreeQuarters = (nSpan >> 1) + (nSpan >> 2);
+                const s32 nPartner = nStart + nSpan;
+                fLowReal = pData[nStart];
+                fLowImag = pData[nStart + 1];
+                fHighReal = pData[nStart + nSpan];
+                fHighImag = pData[nStart + nSpan + 1];
+                pData[nStart] = fLowReal + fHighReal;
+                pData[nStart + 1] = fLowImag + fHighImag;
+                pData[nStart + nSpan] = fLowReal - fHighReal;
+                pData[nStart + nSpan + 1] = fLowImag - fHighImag;
 
-                fLowReal = pData[i];
-                fLowImag = pData[i + 1];
-                fHighReal = pData[i + nSpan];
-                fHighImag = pData[i + nSpan + 1];
-                pData[i] = fLowReal + fHighReal;
-                pData[i + 1] = fLowImag + fHighImag;
-                pData[i + nSpan] = fLowReal - fHighReal;
-                pData[i + nSpan + 1] = fLowImag - fHighImag;
+                nLow = nStart + nHalf;
+                nHigh = nPartner + nHalf;
+                fLowReal = pData[nLow];
+                fLowImag = pData[nLow + 1];
+                fHighReal = pData[nHigh];
+                fHighImag = pData[nHigh + 1];
+                pData[nLow] = fLowReal - fHighImag;
+                pData[nLow + 1] = fLowImag + fHighReal;
+                pData[nHigh] = fLowReal + fHighImag;
+                pData[nHigh + 1] = fLowImag - fHighReal;
 
-                fLowReal = pData[i + nHalf];
-                fLowImag = pData[i + nHalf + 1];
-                fHighReal = pData[j + nHalf];
-                fHighImag = pData[j + nHalf + 1];
-                pData[i + nHalf] = fLowReal - fHighImag;
-                pData[i + nHalf + 1] = fLowImag + fHighReal;
-                pData[j + nHalf] = fLowReal + fHighImag;
-                pData[j + nHalf + 1] = fLowImag - fHighReal;
-
-                fTempReal = pData[j + nQuarter] * K_DIAGONAL;
-                fTempImag = pData[j + nQuarter + 1] * K_DIAGONAL;
+                nLow = nStart + nQuarter;
+                nHigh = nPartner + nQuarter;
+                fTempReal = pData[nHigh] * K_DIAGONAL;
+                fTempImag = pData[nHigh + 1] * K_DIAGONAL;
                 fHighReal = fTempReal - fTempImag;
                 fHighImag = fTempReal + fTempImag;
-                fLowReal = pData[i + nQuarter];
-                fLowImag = pData[i + nQuarter + 1];
-                pData[i + nQuarter] = fLowReal + fHighReal;
-                pData[i + nQuarter + 1] = fLowImag + fHighImag;
-                pData[j + nQuarter] = fLowReal - fHighReal;
-                pData[j + nQuarter + 1] = fLowImag - fHighImag;
+                fLowReal = pData[nLow];
+                fLowImag = pData[nLow + 1];
+                pData[nLow] = fLowReal + fHighReal;
+                pData[nLow + 1] = fLowImag + fHighImag;
+                pData[nHigh] = fLowReal - fHighReal;
+                pData[nHigh + 1] = fLowImag - fHighImag;
 
-                fTempReal = pData[j + nThreeQuarters] * K_DIAGONAL;
-                fTempImag = pData[j + nThreeQuarters + 1] * K_DIAGONAL;
+                nLow = nStart + nThreeQuarters;
+                nHigh = nPartner + nThreeQuarters;
+                fTempReal = pData[nHigh] * K_DIAGONAL;
+                fTempImag = pData[nHigh + 1] * K_DIAGONAL;
                 fHighReal = fTempReal + fTempImag;
                 fHighImag = fTempReal - fTempImag;
-                fLowReal = pData[i + nThreeQuarters];
-                fLowImag = pData[i + nThreeQuarters + 1];
-                pData[i + nThreeQuarters] = fLowReal - fHighReal;
-                pData[i + nThreeQuarters + 1] = fLowImag + fHighImag;
-                pData[j + nThreeQuarters] = fLowReal + fHighReal;
-                pData[j + nThreeQuarters + 1] = fLowImag - fHighImag;
+                fLowReal = pData[nLow];
+                fLowImag = pData[nLow + 1];
+                pData[nLow] = fLowReal - fHighReal;
+                pData[nLow + 1] = fLowImag + fHighImag;
+                pData[nHigh] = fLowReal + fHighReal;
+                pData[nHigh + 1] = fLowImag - fHighImag;
 
-                // The table index is stepped by itself (ARTIST 0x82B6953C), not multiplied out of k.
-                s32 nTwiddle = 2 * nGroups;
-                for (s32 k = 2; k < nQuarter; k += 2)
+                for (s32 k = 2; k < (nSpan >> 2); k += 2)
                 {
-                    fSin = f.pSinTable[nTwiddle];
-                    fCos = f.pCosTable[nTwiddle];
-                    nTwiddle += 2 * nGroups;
+                    fCos = f.pCosTable[k * nGroups];
+                    fSin = f.pSinTable[k * nGroups];
 
-                    fTempReal = pData[i + nSpan + k];
-                    fTempImag = pData[i + nSpan + k + 1];
-                    fHighReal = fTempReal * fCos - fTempImag * fSin;
-                    fHighImag = fTempImag * fCos + fTempReal * fSin;
-                    fLowReal = pData[i + k];
-                    fLowImag = pData[i + k + 1];
-                    pData[i + k] = fLowReal + fHighReal;
-                    pData[i + k + 1] = fLowImag + fHighImag;
-                    pData[i + nSpan + k] = fLowReal - fHighReal;
-                    pData[i + nSpan + k + 1] = fLowImag - fHighImag;
+                    nLow = nStart + k;
+                    nHigh = nPartner + k;
+                    fLowReal = pData[nLow];
+                    fLowImag = pData[nLow + 1];
+                    fHighReal = pData[nHigh] * fCos - pData[nHigh + 1] * fSin;
+                    fHighImag = pData[nHigh + 1] * fCos + pData[nHigh] * fSin;
+                    pData[nLow] = fLowReal + fHighReal;
+                    pData[nLow + 1] = fLowImag + fHighImag;
+                    pData[nHigh] = fLowReal - fHighReal;
+                    pData[nHigh + 1] = fLowImag - fHighImag;
 
-                    fTempReal = pData[i + 2 * nSpan - k];
-                    fTempImag = pData[i + 2 * nSpan - k + 1];
-                    fHighReal = -(fTempReal * fCos) - fTempImag * fSin;
-                    fHighImag = fTempReal * fSin - fTempImag * fCos;
-                    fLowReal = pData[i + nSpan - k];
-                    fLowImag = pData[i + nSpan - k + 1];
-                    pData[i + nSpan - k] = fLowReal + fHighReal;
-                    pData[i + nSpan - k + 1] = fLowImag + fHighImag;
-                    pData[i + 2 * nSpan - k] = fLowReal - fHighReal;
-                    pData[i + 2 * nSpan - k + 1] = fLowImag - fHighImag;
+                    nLow = nStart + nSpan - k;
+                    nHigh = nPartner + nSpan - k;
+                    fLowReal = pData[nLow];
+                    fLowImag = pData[nLow + 1];
+                    fHighReal = -(pData[nHigh] * fCos) - pData[nHigh + 1] * fSin;
+                    fHighImag = pData[nHigh] * fSin - pData[nHigh + 1] * fCos;
+                    pData[nLow] = fLowReal + fHighReal;
+                    pData[nLow + 1] = fLowImag + fHighImag;
+                    pData[nHigh] = fLowReal - fHighReal;
+                    pData[nHigh + 1] = fLowImag - fHighImag;
 
-                    fTempReal = pData[i + nSpan + nHalf - k];
-                    fTempImag = pData[i + nSpan + nHalf - k + 1];
-                    fHighReal = fTempReal * fSin - fTempImag * fCos;
-                    fHighImag = fTempImag * fSin + fTempReal * fCos;
-                    fLowReal = pData[i + nHalf - k];
-                    fLowImag = pData[i + nHalf - k + 1];
-                    pData[i + nHalf - k] = fLowReal + fHighReal;
-                    pData[i + nHalf - k + 1] = fLowImag + fHighImag;
-                    pData[i + nSpan + nHalf - k] = fLowReal - fHighReal;
-                    pData[i + nSpan + nHalf - k + 1] = fLowImag - fHighImag;
+                    nLow = nStart + (nSpan >> 1) - k;
+                    nHigh = nPartner + (nSpan >> 1) - k;
+                    fLowReal = pData[nLow];
+                    fLowImag = pData[nLow + 1];
+                    fHighReal = pData[nHigh] * fSin - pData[nHigh + 1] * fCos;
+                    fHighImag = pData[nHigh + 1] * fSin + pData[nHigh] * fCos;
+                    pData[nLow] = fLowReal + fHighReal;
+                    pData[nLow + 1] = fLowImag + fHighImag;
+                    pData[nHigh] = fLowReal - fHighReal;
+                    pData[nHigh + 1] = fLowImag - fHighImag;
 
-                    fTempReal = pData[i + nSpan + nHalf + k];
-                    fTempImag = pData[i + nSpan + nHalf + k + 1];
-                    fHighReal = -(fTempReal * fSin) - fTempImag * fCos;
-                    fHighImag = fTempReal * fCos - fTempImag * fSin;
-                    fLowReal = pData[i + nHalf + k];
-                    fLowImag = pData[i + nHalf + k + 1];
-                    pData[i + nHalf + k] = fLowReal + fHighReal;
-                    pData[i + nHalf + k + 1] = fLowImag + fHighImag;
-                    pData[i + nSpan + nHalf + k] = fLowReal - fHighReal;
-                    pData[i + nSpan + nHalf + k + 1] = fLowImag - fHighImag;
+                    nLow = nStart + (nSpan >> 1) + k;
+                    nHigh = nPartner + (nSpan >> 1) + k;
+                    fLowReal = pData[nLow];
+                    fLowImag = pData[nLow + 1];
+                    fHighReal = -(pData[nHigh] * fSin) - pData[nHigh + 1] * fCos;
+                    fHighImag = pData[nHigh] * fCos - pData[nHigh + 1] * fSin;
+                    pData[nLow] = fLowReal + fHighReal;
+                    pData[nLow + 1] = fLowImag + fHighImag;
+                    pData[nHigh] = fLowReal - fHighReal;
+                    pData[nHigh + 1] = fLowImag - fHighImag;
                 }
-                i += 2 * nSpan;
             }
             nSpan *= 2;
             nGroups >>= 1;

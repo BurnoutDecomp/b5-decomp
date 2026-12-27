@@ -5,6 +5,7 @@
 #include "SDKs/EATech/include/snd/sndtypes.h"
 #include "SDKs/EATech/include/snd/sndservice.h"
 #include <cstddef>
+#include <string.h>
 
 // ============================================================================
 // SDKs/EATech/include/snd/sndhal.h  (the audio library's hardware abstraction class)
@@ -42,6 +43,11 @@ public:
     // The audio PDB's inline Az65536To360 (sndcmn.h, float (unsigned short azimuth)): a 16-bit azimuth in degrees, 360 / 65536
     // (0x820AD9B0). ARTIST expands it in SNDI_precalcaztospkrvol (0x82B7CCAC..0x82B7CCC8).
     static f32 Az65536To360(u16 azimuth) { return static_cast<f32>(azimuth) * 0.0054931640625f; }
+
+    // The audio PDB's inline MemCpy (sndcmn.h:1279, void* (void* pDst, const void* pSrc, unsigned bytes)). The players read the
+    // fields of a file header through it: with a constant count ARTIST expands it byte by byte through the destination's address
+    // (wavePlayMem 0x82B84974..0x82B849D0, aiffPlayMem 0x82B8327C..0x82B832D8) and calls memcpy for ten bytes (0x82B83314).
+    static void* MemCpy(void* apDst, const void* apSrc, unsigned int auBytes) { return memcpy(apDst, apSrc, auBytes); }
 
     // @ 0x82B74570. Grow a buffer (first size: the request; then doubling) and move its contents over.
     static void ReallocBuf(void** appBuffer, s32* apCurSize, s32 aiNewMinSize, s32 aiSizeofDataType);

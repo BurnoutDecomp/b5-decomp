@@ -41,6 +41,28 @@ const s8 pretab[22] =
 };
 
 
+} // namespace
+
+// The tables stand in the image's order (ARTIST 0x82155B58 .. 0x82156137).
+// The scale-factor-band table the PDB names CMpegLayer3Base::sfBandIndex[9] (Snd::SBI, 0x3C each): the nine
+// sample-rate rows, 23 long-block boundaries (lines) and 14 short-block boundaries (lines per window) each.
+// ARTIST's copy is at 0x82155B58, in the order the image holds them.
+const SBI CMpegLayer3Base::sfBandIndex[9] =
+{
+    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 52, 62, 74, 90, 110, 134, 162, 196, 238, 288, 342, 418, 576 }, { 0, 4, 8, 12, 16, 22, 30, 40, 52, 66, 84, 106, 136, 192 } },
+    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 42, 50, 60, 72, 88, 106, 128, 156, 190, 230, 276, 330, 384, 576 }, { 0, 4, 8, 12, 16, 22, 28, 38, 50, 64, 80, 100, 126, 192 } },
+    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 54, 66, 82, 102, 126, 156, 194, 240, 296, 364, 448, 550, 576 }, { 0, 4, 8, 12, 16, 22, 30, 42, 58, 78, 104, 138, 180, 192 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 24, 32, 42, 56, 74, 100, 132, 174, 192 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 114, 136, 162, 194, 232, 278, 330, 394, 464, 540, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 136, 180, 192 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 174, 192 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 580 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 164, 194 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 580 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 164, 194 } },
+    { { 0, 12, 24, 36, 48, 60, 72, 88, 108, 132, 160, 192, 232, 280, 336, 400, 476, 566, 568, 570, 572, 574, 576 }, { 0, 8, 16, 24, 36, 52, 72, 96, 124, 160, 162, 164, 166, 168 } },
+};
+
+namespace
+{
+
 // MPEG-1 intensity-stereo ratios tan(is_pos * pi / 12), as dumped.
 const f32 kafIsRatio[16] =
 {
@@ -64,6 +86,37 @@ const f32 kafIsLsf[2][32] =
         0.00024414062f, 0.00017263349f, 0.00012207031f, 8.6316744e-05f, 6.1035156e-05f, 4.3158372e-05f, 3.0517578e-05f, 2.1579186e-05f,
     },
 };
+
+} // namespace
+
+// The alias-reduction coefficients (PDB: static const AntiAliasCoefficients sAntiAliasCoefficients; ARTIST
+// 0x82155EB8): cs[8] then ca[8].
+const AntiAliasCoefficients CMpegLayer3Base::sAntiAliasCoefficients =
+{
+    {
+    0.8574929f, // 0x82155EB8
+    0.881742f, // 0x82155EBC
+    0.94962865f, // 0x82155EC0
+    0.9833146f, // 0x82155EC4
+    0.9955178f, // 0x82155EC8
+    0.9991606f, // 0x82155ECC
+    0.9998992f, // 0x82155ED0
+    0.99999315f, // 0x82155ED4
+    },
+    {
+    -0.51449573f, // 0x82155ED8
+    -0.47173196f, // 0x82155EDC
+    -0.31337744f, // 0x82155EE0
+    -0.1819132f, // 0x82155EE4
+    -0.09457419f, // 0x82155EE8
+    -0.040965583f, // 0x82155EEC
+    -0.014198569f, // 0x82155EF0
+    -0.0036999746f, // 0x82155EF4
+    },
+};
+
+namespace
+{
 
 // IMDCT window per block type (0 normal, 1 start, 2 short, 3 stop): the PDB names it `win` (static float [4][36]);
 // the values are ARTIST 0x82155EF8..0x82156137, dumped from the image.
@@ -476,48 +529,6 @@ static void OverlapAddX4(f32 (*outputBand)[4], f32 (*imdctOutput)[4], f32 (*prev
     }
 }
 
-// The scale-factor-band table the PDB names CMpegLayer3Base::sfBandIndex[9] (Snd::SBI, 0x3C each): the nine
-// sample-rate rows, 23 long-block boundaries (lines) and 14 short-block boundaries (lines per window) each.
-// ARTIST's copy is at 0x82155B58, in the order the image holds them.
-const SBI CMpegLayer3Base::sfBandIndex[9] =
-{
-    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 52, 62, 74, 90, 110, 134, 162, 196, 238, 288, 342, 418, 576 }, { 0, 4, 8, 12, 16, 22, 30, 40, 52, 66, 84, 106, 136, 192 } },
-    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 42, 50, 60, 72, 88, 106, 128, 156, 190, 230, 276, 330, 384, 576 }, { 0, 4, 8, 12, 16, 22, 28, 38, 50, 64, 80, 100, 126, 192 } },
-    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 54, 66, 82, 102, 126, 156, 194, 240, 296, 364, 448, 550, 576 }, { 0, 4, 8, 12, 16, 22, 30, 42, 58, 78, 104, 138, 180, 192 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 24, 32, 42, 56, 74, 100, 132, 174, 192 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 114, 136, 162, 194, 232, 278, 330, 394, 464, 540, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 136, 180, 192 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 174, 192 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 580 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 164, 194 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 580 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 164, 194 } },
-    { { 0, 12, 24, 36, 48, 60, 72, 88, 108, 132, 160, 192, 232, 280, 336, 400, 476, 566, 568, 570, 572, 574, 576 }, { 0, 8, 16, 24, 36, 52, 72, 96, 124, 160, 162, 164, 166, 168 } },
-};
-
-// The alias-reduction coefficients (PDB: static const AntiAliasCoefficients sAntiAliasCoefficients; ARTIST
-// 0x82155EB8): cs[8] then ca[8].
-const AntiAliasCoefficients CMpegLayer3Base::sAntiAliasCoefficients =
-{
-    {
-    0.8574929f, // 0x82155EB8
-    0.881742f, // 0x82155EBC
-    0.94962865f, // 0x82155EC0
-    0.9833146f, // 0x82155EC4
-    0.9955178f, // 0x82155EC8
-    0.9991606f, // 0x82155ECC
-    0.9998992f, // 0x82155ED0
-    0.99999315f, // 0x82155ED4
-    },
-    {
-    -0.51449573f, // 0x82155ED8
-    -0.47173196f, // 0x82155EDC
-    -0.31337744f, // 0x82155EE0
-    -0.1819132f, // 0x82155EE4
-    -0.09457419f, // 0x82155EE8
-    -0.040965583f, // 0x82155EEC
-    -0.014198569f, // 0x82155EF0
-    -0.0036999746f, // 0x82155EF4
-    },
-};
-
 // The gain base Dequantize reads (PDB: static const float *spTwoToNegativeQuarterPower2; ARTIST 0x82F88800
 // holds 0x8214D7CC, the table's entry 45).
 const f32 *CMpegLayer3Base::spTwoToNegativeQuarterPower2 = &sTwoToNegativeQuarterPower[45];
@@ -629,18 +640,24 @@ static __forceinline void MidSideStereo(f32 (*samples)[32][18])
     const f32 *end = samples[1][0];
     while (left != end)
     {
-        const f32 left0 = left[0];
-        const f32 right0 = left[576];
-        const f32 left1 = left[1];
-        const f32 right1 = left[577];
-        const f32 left2 = left[2];
-        const f32 right2 = left[578];
-        left[0] = (left0 + right0) * 0.70710677f; // 0x8214BFB8
-        left[576] = (left0 - right0) * 0.70710677f;
-        left[1] = (left1 + right1) * 0.70710677f;
-        left[577] = (left1 - right1) * 0.70710677f;
-        left[2] = (left2 + right2) * 0.70710677f;
-        left[578] = (left2 - right2) * 0.70710677f;
+        f32 mid0 = left[0] + left[576];
+        f32 side0 = left[0] - left[576];
+        f32 mid1 = left[1] + left[577];
+        f32 side1 = left[1] - left[577];
+        f32 mid2 = left[2] + left[578];
+        f32 side2 = left[2] - left[578];
+        mid0 *= 0.70710677f; // 0x8214BFB8
+        side0 *= 0.70710677f; // 0x8214BFB8
+        mid1 *= 0.70710677f; // 0x8214BFB8
+        side1 *= 0.70710677f; // 0x8214BFB8
+        mid2 *= 0.70710677f; // 0x8214BFB8
+        side2 *= 0.70710677f; // 0x8214BFB8
+        left[0] = mid0;
+        left[576] = side0;
+        left[1] = mid1;
+        left[577] = side1;
+        left[2] = mid2;
+        left[578] = side2;
         left += 3;
     }
 }
@@ -789,9 +806,9 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 (*samples)[32][18])
                     s32 sfbcnt = -1;
                     for (sfb = 12; sfb >= 0; --sfb)
                     {
-                        s32 temp = sfBandIndex[sfreq].s[sfb];
-                        s32 lines = sfBandIndex[sfreq].s[sfb + 1] - temp;
-                        i = temp * 3 + (j + 1) * lines - 1;
+                        i = sfBandIndex[sfreq].s[sfb];
+                        s32 lines = sfBandIndex[sfreq].s[sfb + 1] - i;
+                        i = i * 3 + (j + 1) * lines - 1;
                         while (lines > 0)
                         {
                             if (samples[1][0][i] != 0.0f)
@@ -824,9 +841,9 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 (*samples)[32][18])
                         }
                         ++sfb;
                     }
-                    sb = sfBandIndex[sfreq].s[10];
-                    sfb = sfBandIndex[sfreq].s[11] - sb;
-                    sfb = sb * 3 + j * sfb;
+                    i = sfBandIndex[sfreq].s[10];
+                    sfb = sfBandIndex[sfreq].s[11] - i;
+                    sfb = i * 3 + j * sfb;
                     sb = sfBandIndex[sfreq].s[12] - sfBandIndex[sfreq].s[11];
                     i = sfBandIndex[sfreq].s[11] * 3 + j * sb;
                     for (; sb > 0; --sb)
@@ -915,10 +932,12 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 (*samples)[32][18])
                 {
                     if (ms_stereo)
                     {
-                        const f32 left = samples[0][sb][ss];
-                        const f32 right = samples[1][sb][ss];
-                        samples[0][sb][ss] = (left + right) * 0.70710677f;
-                        samples[1][sb][ss] = (left - right) * 0.70710677f;
+                        f32 mid = samples[0][sb][ss] + samples[1][sb][ss];
+                        f32 side = samples[0][sb][ss] - samples[1][sb][ss];
+                        mid *= 0.70710677f; // 0x8214BFB8
+                        side *= 0.70710677f; // 0x8214BFB8
+                        samples[0][sb][ss] = mid;
+                        samples[1][sb][ss] = side;
                     }
                 }
                 else

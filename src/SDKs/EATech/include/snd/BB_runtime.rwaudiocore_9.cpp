@@ -14,6 +14,8 @@
 //   SNDVOICEI_get 0x82B72FA8): measured in this TU, SetPan and CMpegLayer3Base::~CMpegLayer3Base become exact and
 //   eight more functions score higher (three, none exact, score slightly lower).
 // Order: each member at its first function in ARTIST's range; callees of earlier members stay before their callers.
+// The constants confirm it: the Huffman tables of CEALayer3.cpp (0x8214BFBC..0x8214D6FF) stand before CMpegLayer3Base.cpp's
+// (0x82155B58..), and the filters' allocation names (0x82156154..0x821561FB) before the mixer's (0x821562CC..).
 // The AEMS sources (snd/aems/: sndaems.cpp, sndaemssampleplayer.cpp), sndo.cpp and CShortDestDecoder.cpp are not members.
 
 #include "sndvoice.cpp"
@@ -24,9 +26,9 @@
 #include "sndpacket.cpp"
 #include "sndrandom.cpp"
 #include "sndservice.cpp"
-#include "CMpegLayer3Base.cpp"
 #include "EALayer3Reorder.cpp"
 #include "CEALayer3.cpp"
+#include "CMpegLayer3Base.cpp"
 #include "CEALayer3DecF.cpp"
 #include "CMTBLKDecf.cpp"
 #include "CSign16BigIntDecS16.cpp"
@@ -38,10 +40,11 @@
 #include "sndresample.cpp"
 #include "sndfir.cpp"
 #include "sndstretch.cpp"
-#include "sndmix.cpp"
-#include "sndmix_audio.cpp"
+#include "sfmixer.cpp"
 #include "sndfilter.cpp"
 #include "sndfilter_ealayer3.cpp"
+#include "sndmix.cpp"
+#include "sndmix_audio.cpp"
 #include "sndhal.cpp"
 #include "snd9_player.cpp"
 #include "snd_startup_x360.cpp"

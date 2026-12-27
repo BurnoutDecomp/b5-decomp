@@ -2,6 +2,7 @@
 
 #include "rw/audio/core/HELPER_CEALayer3DecF.h"
 #include "rw/audio/core/PlugIn.h" // System
+#include "rw/audio/core/private/pbase.h" // CPU_CLOCK_MULTIPLIER (0x82156610 in this object)
 
 #include <new>
 #include <xtl.h>
@@ -13,6 +14,9 @@ namespace audio
 namespace core
 {
 
+// The decoder delay in samples of an MPEG audio layer, by layer number (X360 audio PDB; ARTIST 0x82156614).
+static const int HELPER_MPEG_AUDIO_LAYER_LATENCY[4] = { 0, 481, 481, 1105 };
+
 CGS_STATIC_ASSERT(sizeof(HELPER_CEALayer3) == 0x1D4, "PDB HELPER_CEALayer3");
 CGS_STATIC_ASSERT(sizeof(EaLayer3DecoderInstance) == 0x1F4, "PDB EaLayer3DecoderInstance");
 CGS_STATIC_ASSERT(sizeof(HELPER_CEALayer3DecF) == 0x1C, "PDB HELPER_CEALayer3DecF");
@@ -22,7 +26,7 @@ void HELPER_CEALayer3DecF::Reset()
 {
     for (s32 i = 0; i < decoderInstanceCount; ++i)
     {
-        pDecoderInstanceArray[i].mLatency = 1105;
+        pDecoderInstanceArray[i].mLatency = HELPER_MPEG_AUDIO_LAYER_LATENCY[3];
         pDecoderInstanceArray[i].mDecodedCount = 0;
         pDecoderInstanceArray[i].mReset = true;
     }
@@ -89,7 +93,7 @@ s32 HELPER_CEALayer3DecF::Feed(void *pSampleData, s32 numSamples, s32 numChannel
         for (s32 i = 0; i < decoderInstanceCount; ++i)
         {
             new (pDecoderInstanceArray + i) EaLayer3DecoderInstance;
-            pDecoderInstanceArray[i].mLatency = 1105;
+            pDecoderInstanceArray[i].mLatency = HELPER_MPEG_AUDIO_LAYER_LATENCY[3];
             pDecoderInstanceArray[i].mDecodedCount = 0;
             pDecoderInstanceArray[i].mpRawIntData = 0;
             pDecoderInstanceArray[i].mReset = true;

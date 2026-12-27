@@ -60,27 +60,6 @@ const u16 CMpegBase::sSampleRateTable[9] =
     44100, 48000, 32000, 22050, 24000, 16000, 11025, 12000, 8000
 };
 
-// -------------------------------------------------------------------------------------
-// AllocateSynth @0x82B8BFF0
-// Allocate the poly-phase synthesis history block (2304 bytes per channel) through the
-// shared rwaudio System allocator, store it at mpPolySynthHistory and zero it. Returns 0
-// on success, -1 when the allocation fails. (The pointer is stored unconditionally, before
-// the null check, matching the asm.)
-// -------------------------------------------------------------------------------------
-s32 CMpegBase::AllocateSynth(s32 iChannelCount)
-{
-    const s32 liSize = iChannelCount * 2304;
-
-    void *pHistory = System::GetInstance()->Alloc(liSize, "PolySynthHistoryF", 16, 0);
-    mpPolySynthHistory = pHistory;
-
-    if (!pHistory)
-        return -1;
-
-    XMemSet(pHistory, 0, liSize);
-    return 0;
-}
-
 // ARTIST 0x82B8F350
 s32 CMpegBase::DecodeHeader()
 {
