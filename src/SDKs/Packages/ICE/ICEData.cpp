@@ -1067,7 +1067,7 @@ bool ICEChannel::SetParameter(f32 lfParam, f32* lpStart, f32* lpEnd)
             const ICEParameter& lMin = GetIntervalParameter(mu16CurrentInterval);
             const ICEParameter& lMax = GetIntervalParameter(mu16CurrentInterval + 1);
             bool lbHardRangeEnd = true;   // DWARF :451; both builds hold only the <= test (0x8252F3DC)
-            bool lbLessThanMax = lbHardRangeEnd ? lIceParam <= lMax : lIceParam < lMax;
+            bool lbLessThanMax = lbHardRangeEnd ? lIceParam <= lMax : lIceParam < lMax;   // :452; the < arm is inferred from the two names, no build compiles it
             if (lbLessThanMax && lIceParam >= lMin)
             {
                 lIceParamMin = lMin;
