@@ -407,7 +407,6 @@ bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo&
     mShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD), 1.0f);
 
     lrCamera.SetTransform(lTransform);
-    lrCamera.ValidateTransformWithDebugInfo();
     lrCamera.SetFOV(mParameters.FOV());
     lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 

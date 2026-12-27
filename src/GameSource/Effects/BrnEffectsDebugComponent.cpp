@@ -549,7 +549,7 @@ namespace BrnEffects
         CGS_ASSERT_AT(mpEffectsModule != NULL, "mpEffectsModule != NULL", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 156);
 
         // If the module has left junkyard-edit mode, reset the editor.
-        if (!mpEffectsModule->mParticleModule.mbIsInJunkyard)
+        if (!mpEffectsModule->ParticleModule().IsInJunkyard())
         {
             mfJunkyardVfxPosX  = 0.0f;
             mbJunkyardVfxEdit  = false;

@@ -52,7 +52,6 @@ namespace ICE
         mCamera.SetTransform(*lpMatrix);
 
         // 2. Revalidate the freshly-installed transform.
-        mCamera.ValidateTransformWithDebugInfo();
 
         // 3. Mark the camera transform dirty: set bit1 of the state flags word
         //    (this+0x150). |= 2.

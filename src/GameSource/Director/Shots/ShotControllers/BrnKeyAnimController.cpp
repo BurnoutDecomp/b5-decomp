@@ -325,7 +325,6 @@ void KeyAnimController::UpdateTransformationMatrix(const ICE::ICETake& lPlayback
 
     f32 lfDutch = lPlaybackTake.GetValueFloat(E_ICE_DUTCH) * rw::math::fpu::TWO_PI;
     lpCamera->SetTransform(rw::math::vpu::RotateAroundZAxis(lCameraXform, lfDutch));
-    lpCamera->ValidateTransformWithDebugInfo();
 
     lpCamera->mbHasSubject = true;
     lpCamera->mSubject     = lvLookAt;

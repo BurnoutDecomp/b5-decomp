@@ -60,7 +60,7 @@ namespace BrnEffects
         bool lbStateTimerExpired = false;
         if (mTime > 0.0f)
         {
-            mTime -= lCarState.GetDt();   // asm `lfs f13, 0x10(r29)` == EffectsModuleParams::mDt
+            mTime -= lCarState.mEffectsModuleParams.mDt;   // asm `lfs f13, 0x10(r29)` == EffectsModuleParams::mDt
             // ARTIST sets the flag on its own path (`bgt` over `li r5,1` at 0x822804C4).
             if (mTime <= 0.0f)
             {

@@ -129,6 +129,32 @@ void BoostStateMachine::OnConstruct()
     mfExhaustSmokeBlend = 1.0f;         // +0x20
 }
 
+// The TaggedEffect members of DWARF TaggedEffect.cpp, each one call of the helper; ARTIST expands them in the functions below.
+inline void BoostStateMachine::TaggedEffect::Reset(ParticleEffectHelper& lEffectHelper)
+{
+    lEffectHelper.StopEffect(muHandle);
+}
+
+inline void BoostStateMachine::TaggedEffect::SetWorldIndex(ParticleEffectHelper& lEffectHelper, u32 luIndex)
+{
+    lEffectHelper.SetEffectWorldIndex(muHandle, luIndex);
+}
+
+inline void BoostStateMachine::TaggedEffect::SetBlendValue(ParticleEffectHelper& lEffectHelper, f32 lfValue)
+{
+    lEffectHelper.SetEffectStateBlend(muHandle, lfValue);
+}
+
+inline void BoostStateMachine::TaggedEffect::SetEnabled(ParticleEffectHelper& lEffectHelper, bool lbValue)
+{
+    lEffectHelper.SetEffectEnabled(muHandle, lbValue);
+}
+
+inline void BoostStateMachine::TaggedEffect::StopEffect(ParticleEffectHelper& lEffectHelper)
+{
+    lEffectHelper.StopEffect(muHandle);
+}
+
 // =============================================================================
 // SetBlendValue @ 0x82280660
 //   Set the state blend on every live boost effect slot (and flag it changed).
@@ -137,12 +163,7 @@ void BoostStateMachine::SetBlendValue(ParticleEffectHelper& lParticleEffectHelpe
 {
     for (u32 lu = 0; lu < muNumBoostTags; ++lu)
     {
-        BrnParticle::LionEffect* lpEffect = lParticleEffectHelper.ParticleModule().GetLionEffect(mEffects[lu].muHandle);
-        if (lpEffect != NULL)
-        {
-            lpEffect->mfStateBlendFactor = lfBlend;
-            lpEffect->muFlags |= BrnParticle::LionEffect::EPPE_FLAG_CHANGED;
-        }
+        mEffects[lu].SetBlendValue(lParticleEffectHelper, lfBlend);
     }
 }
 
@@ -155,21 +176,7 @@ void BoostStateMachine::SetEnabled(ParticleEffectHelper& lParticleEffectHelper, 
 {
     for (u32 lu = 0; lu < muNumBoostTags; ++lu)
     {
-        BrnParticle::LionEffect* lpEffect = lParticleEffectHelper.ParticleModule().GetLionEffect(mEffects[lu].muHandle);
-        if (lpEffect != NULL)
-        {
-            if (lbEnabled)
-            {
-                lpEffect->muFlags |= (BrnParticle::LionEffect::EPPE_FLAG_ENABLED
-                                    | BrnParticle::LionEffect::EPPE_FLAG_CHANGED);
-            }
-            else
-            {
-                lpEffect->muFlags = static_cast<u16>(
-                    (lpEffect->muFlags & ~BrnParticle::LionEffect::EPPE_FLAG_ENABLED)
-                    | BrnParticle::LionEffect::EPPE_FLAG_CHANGED);
-            }
-        }
+        mEffects[lu].SetEnabled(lParticleEffectHelper, lbEnabled);
     }
 }
 
@@ -181,12 +188,7 @@ void BoostStateMachine::SetWorldIndex(ParticleEffectHelper& lParticleEffectHelpe
 {
     for (u32 lu = 0; lu < muNumBoostTags; ++lu)
     {
-        BrnParticle::LionEffect* lpEffect = lParticleEffectHelper.ParticleModule().GetLionEffect(mEffects[lu].muHandle);
-        if (lpEffect != NULL)
-        {
-            lpEffect->muWorldIndex = luWorldIndex;
-            lpEffect->muFlags |= BrnParticle::LionEffect::EPPE_FLAG_CHANGED;
-        }
+        mEffects[lu].SetWorldIndex(lParticleEffectHelper, luWorldIndex);
     }
 }
 
@@ -199,12 +201,7 @@ void BoostStateMachine::StopEffects(ParticleEffectHelper& lParticleEffectHelper)
 {
     for (u32 lu = 0; lu < muNumBoostTags; ++lu)
     {
-        BrnParticle::LionEffect* lpEffect = lParticleEffectHelper.ParticleModule().GetLionEffect(mEffects[lu].muHandle);
-        if (lpEffect != NULL)
-        {
-            lParticleEffectHelper.ParticleModule().StopLionEffect(lpEffect);
-        }
-        mEffects[lu].muHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
+        mEffects[lu].StopEffect(lParticleEffectHelper);
     }
 }
 
@@ -220,12 +217,7 @@ void BoostStateMachine::Reset(ParticleEffectHelper& lParticleEffectHelper)
 {
     for (u32 lu = 0; lu < muNumBoostTags; ++lu)
     {
-        BrnParticle::LionEffect* lpEffect = lParticleEffectHelper.ParticleModule().GetLionEffect(mEffects[lu].muHandle);
-        if (lpEffect != NULL)
-        {
-            lParticleEffectHelper.ParticleModule().StopLionEffect(lpEffect);
-        }
-        mEffects[lu].muHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
+        mEffects[lu].Reset(lParticleEffectHelper);
     }
 
     muNumBoostTags = 0;   // +0x0C
@@ -426,7 +418,7 @@ EffectsState BoostStateMachine::OnDetermineNextState(CarState& lCarState,
             }
             else
             {
-                mfExhaustSmokeBlend += lCarState.GetDt();
+                mfExhaustSmokeBlend += lCarState.mEffectsModuleParams.mDt;
                 SetBlendValue(lEffectHelper, mfExhaustSmokeBlend);
                 if (mfExhaustSmokeBlend >= 1.0f)
                 {
@@ -465,12 +457,7 @@ EffectsState BoostStateMachine::OnDetermineNextState(CarState& lCarState,
 // DWARF TaggedEffect::AddTag: a tag slot drops the effect it still held.
 inline void BoostStateMachine::TaggedEffect::AddTag(ParticleEffectHelper& lEffectHelper, const BrnPhysics::Deformation::LocatorPointSpec& lTagPoint)
 {
-    BrnParticle::LionEffect* lpLionEffect = lEffectHelper.ParticleModule().GetLionEffect(muHandle);
-    if (lpLionEffect != NULL)
-    {
-        lEffectHelper.ParticleModule().StopLionEffect(lpLionEffect);
-    }
-    muHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
+    lEffectHelper.StopEffect(muHandle);
 }
 
 // DWARF BoostStateMachine.cpp:60. Inlined in ActiveRaceCarData::ExtractTags (0x8229B75C..0x8229B7C4).
@@ -494,7 +481,7 @@ void BoostStateMachine::OnTick(CarState& lCarState, RaceCarParticleEffectHelper&
         const f32 lValue = lpDebugComponent->ForceStateBlendValue();
         SetBlendValue(lEffectHelper, lValue);
     }
-    else if (lEffectHelper.VehicleLocators() == NULL && !lCarState.mpEffectsSerialiser->IsPlaying())
+    else if (lEffectHelper.GetLocatorsInterface() == NULL && !lCarState.mpEffectsSerialiser->IsPlaying())
     {
         return;
     }
@@ -513,7 +500,7 @@ void BoostStateMachine::OnTick(CarState& lCarState, RaceCarParticleEffectHelper&
     }
     else
     {
-        const BrnPhysics::Deformation::VehicleLocatorData* lpData = lEffectHelper.VehicleLocators()->mpLocatorData;
+        const BrnPhysics::Deformation::VehicleLocatorData* lpData = lEffectHelper.GetLocatorsInterface()->mpLocatorData;
         const Matrix44Affine lRaceCarTransform = lEffectHelper.RaceCarState()->mTransform;
 
         for (s32 lnLocatorLoop = 0; lnLocatorLoop < lpData->miNumGenericLocators; ++lnLocatorLoop)

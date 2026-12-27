@@ -304,7 +304,6 @@ bool BehaviourGameplayBumper::Update(Camera& lCamera, const BehaviourSharedInfo&
     Utils::RotateMatrix44AffineByEulerAnglesZXY(lCameraMatrix, rw::math::vpu::Mult(-lCameraDiffAngles, lInverseSpring));
 
     lCamera.SetTransform(rw::math::vpu::Mult(lCameraMatrix, lWheelPlaneMatrix));
-    lCamera.ValidateTransformWithDebugInfo();
 
     mfLastSpeed = lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH;
 

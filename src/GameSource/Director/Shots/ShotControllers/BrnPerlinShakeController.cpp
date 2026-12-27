@@ -66,7 +66,6 @@ void PerlinShakeController::Update(Camera::Camera* lpCamera, f32 lfTime,
         // Compose the shake onto the live camera transform and adopt it (the X360 inlines
         // SetTransform as the four row stores + ValidateTransformWithDebugInfo).
         lpCamera->SetTransform(lTransform * lpCamera->GetTransform());
-        lpCamera->ValidateTransformWithDebugInfo();
     }
 }
 }

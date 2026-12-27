@@ -161,9 +161,7 @@ namespace BrnEffects
 
         // :81 (DWARF inline).
         bool IsBoosting() const { return mbIsBoosting; }
-        // The two params every machine reads (the +0x10 / +0x14 words).
-        f32  GetDt() const   { return mEffectsModuleParams.mDt; }
-        f32  GetTime() const { return mEffectsModuleParams.mTime; }
+        // No accessor for mDt / mTime: DWARF declares none and OnDetermineNextState (ARTIST 0x8229B9F8) is exact only with the member read.
     };
 
     class EffectsModule : public CgsModule::ModuleSingleBuffered

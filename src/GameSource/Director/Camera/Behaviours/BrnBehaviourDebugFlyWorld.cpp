@@ -314,7 +314,6 @@ bool BehaviourDebugFlyWorld::Update(Camera& lrCamera, const BehaviourSharedInfo&
 
     lrCamera.SetFOV(mfFOV);
     lrCamera.SetTransform(lNewTransform);
-    lrCamera.ValidateTransformWithDebugInfo();
 
     if (mbUseSloMo)
     {

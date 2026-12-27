@@ -51,14 +51,10 @@ namespace BrnEffects
         // EffectsModule::UpdateActiveRaceCars @0x8229DB30 builds one on its stack (the one
         // word at sp+0x78, `v99 = &mParticleModule`) for ActiveRaceCarData::Reset.
         explicit ParticleEffectHelper(BrnParticle::ParticleModule& lrParticleModule)
-            : mpParticleModule(&lrParticleModule) {}
-        ParticleEffectHelper() : mpParticleModule(0) {}
+            : mParticleModule(lrParticleModule) {}
 
-        // ParticleModule() (DWARF :46/:186). The wrapped module. A non-const overload
-        // is provided so the boost-effect helpers can resolve + tweak playing slots
-        // (the X360 stores a single module reference and pokes through it).
-        BrnParticle::ParticleModule&       ParticleModule()       { return *mpParticleModule; }
-        const BrnParticle::ParticleModule& ParticleModule() const { return *mpParticleModule; }
+        // DWARF h:46. The race car helper has its own (h:186), which gives the module back for writing.
+        const BrnParticle::ParticleModule& ParticleModule() const { return mParticleModule; }
 
         // The mutate/query surface (DWARF :56..:120). StartEffect / StopEffect are header-inline
         // below; the others have their bodies in ParticleEffectHelper.cpp or at their callers.
@@ -71,8 +67,8 @@ namespace BrnEffects
         void SetEffectStateBlend(const u32* lpuHandles, u32 luCount, f32 lfBlend);
 
     protected:
-        // DWARF :136. The wrapped module (stored as a reference in the X360 build).
-        BrnParticle::ParticleModule* mpParticleModule;   // +0x00
+        // DWARF :136.
+        BrnParticle::ParticleModule& mParticleModule;   // +0x00
     };
 
     // StartEffect (DWARF decl h:56) and StopEffect (decl h:61) are header-inline: DWARF has no .cpp dump for this
@@ -87,17 +83,61 @@ namespace BrnEffects
     inline void ParticleEffectHelper::StartEffect(const char* lpcEffectName, u32& lruHandle, u32 luWorldIndex)
     {
         StopEffect(lruHandle);
-        lruHandle = ParticleModule().StartLionEffect(lpcEffectName, luWorldIndex);
+        lruHandle = mParticleModule.StartLionEffect(lpcEffectName, luWorldIndex);
     }
 
     inline void ParticleEffectHelper::StopEffect(u32& lruHandle)
     {
-        BrnParticle::LionEffect* lpEffect = ParticleModule().GetLionEffect(lruHandle);
+        BrnParticle::LionEffect* const lpEffect = mParticleModule.GetLionEffect(lruHandle);
         if (lpEffect != NULL)
         {
-            ParticleModule().StopLionEffect(lpEffect);
+            mParticleModule.StopLionEffect(lpEffect);
         }
         lruHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
+    }
+
+    // DWARF h:67, its local at :69.
+    inline void ParticleEffectHelper::SetEffectEnabled(u32 luHandle, bool lbEnabled)
+    {
+        BrnParticle::LionEffect* const lpEffect = mParticleModule.GetLionEffect(luHandle);
+        if (lpEffect != NULL)
+        {
+            lpEffect->SetEnabled(lbEnabled);
+        }
+    }
+
+    // DWARF h:80, its local at :82.
+    inline void ParticleEffectHelper::SetEffectWorldIndex(u32 luHandle, u32 luWorldIndex)
+    {
+        BrnParticle::LionEffect* const lpEffect = mParticleModule.GetLionEffect(luHandle);
+        if (lpEffect != NULL)
+        {
+            lpEffect->SetWorldIndex(luWorldIndex);
+        }
+    }
+
+    // DWARF h:106..:113.
+    inline void ParticleEffectHelper::SetEffectStateBlend(u32 luHandle, f32 lfBlend)
+    {
+        BrnParticle::LionEffect* const lpEffect = mParticleModule.GetLionEffect(luHandle);
+        if (lpEffect != NULL)
+        {
+            lpEffect->SetStateBlendFactor(lfBlend);
+        }
+    }
+
+    // DWARF h:120, its locals at :122, :124 and :125.
+    inline void ParticleEffectHelper::SetEffectStateBlend(const u32* lpuHandles, u32 luCount, f32 lfBlend)
+    {
+        for (u32 luEffect = 0; luEffect < luCount; ++luEffect)
+        {
+            const u32 luEffectHandle = lpuHandles[luEffect];
+            BrnParticle::LionEffect* const lpLionEffect = mParticleModule.GetLionEffect(luEffectHandle);
+            if (lpLionEffect != NULL)
+            {
+                lpLionEffect->SetStateBlendFactor(lfBlend);
+            }
+        }
     }
 
     // ------------------------------------------------------------------------
@@ -121,8 +161,8 @@ namespace BrnEffects
                                     BrnGameState::GameStateModuleIO::EGameModeType leCurrentGameMode,
                                     const BrnPhysics::Deformation::VehicleLocatorOutput* lpVehicleLocators)
             : ParticleEffectHelper(lrParticleModule)
-            , mpActiveRaceCar(&lrActiveRaceCar)
-            , mpEffectsModule(&lrEffectsModule)
+            , mActiveRaceCar(lrActiveRaceCar)
+            , mEffectsModule(lrEffectsModule)
             , mpRaceCarState(lpRaceCarState)
             , mpDebugComponent(lpDebugComponent)
             , muWorldIndex(luWorldIndex)
@@ -132,15 +172,15 @@ namespace BrnEffects
         {
         }
 
-        // Accessors (DWARF :166..:210). Declared-only (bodies own their TU); the
-        // ones this TU needs are spelled out for the call sites.
-        const EffectsDebugComponent*                     DebugComponent() const { return mpDebugComponent; }
-        const BrnPhysics::Vehicle::RaceCarState*         RaceCarState() const   { return mpRaceCarState; }
-        ActiveRaceCarData*                               ActiveRaceCar() const  { return mpActiveRaceCar; }
-        EffectsModule*                                   GetEffectsModule() const { return mpEffectsModule; }
-        u32                                              WorldIndex() const     { return muWorldIndex; }
-        BrnGameState::GameStateModuleIO::EGameModeType   CurrentGameMode() const{ return meCurrentGameMode; }   // DWARF :204
-        const BrnPhysics::Deformation::VehicleLocatorOutput* VehicleLocators() const { return mpVehicleLocators; }
+        // The accessors, by DWARF name and line.
+        const EffectsDebugComponent*                     DebugComponent() const { return mpDebugComponent; }   // :166
+        ActiveRaceCarData&                               RaceCarData() const    { return mActiveRaceCar; }      // :171
+        const BrnPhysics::Vehicle::RaceCarState*         RaceCarState() const   { return mpRaceCarState; }      // :176
+        BrnEffects::EffectsModule&                       EffectsModule() const  { return mEffectsModule; }      // :181
+        BrnParticle::ParticleModule&                     ParticleModule() const { return mParticleModule; }     // :186
+        u32                                              WorldIndex() const     { return muWorldIndex; }        // :192
+        const BrnGameState::GameStateModuleIO::EGameModeType CurrentGameMode() const { return meCurrentGameMode; }   // :204
+        const BrnPhysics::Deformation::VehicleLocatorOutput* GetLocatorsInterface() { return mpVehicleLocators; }   // :210
 
         // DWARF ParticleEffectHelper.h:220: SetEffectStateBlend with the debug menu's forced value over the caller's
         // (ARTIST expands it in JumpStateMachine::SetVapourBlend, 0x82288BE4..0x82288C08). PROVISIONAL parameter names.
@@ -156,8 +196,8 @@ namespace BrnEffects
 
     private:
         // ---- data members (DWARF :235..:242) -------------------------------
-        ActiveRaceCarData*                          mpActiveRaceCar;     // +  mActiveRaceCar (ref)
-        EffectsModule*                              mpEffectsModule;     //    mEffectsModule (ref)
+        ActiveRaceCarData&                          mActiveRaceCar;
+        BrnEffects::EffectsModule&                  mEffectsModule;
         const BrnPhysics::Vehicle::RaceCarState*    mpRaceCarState;      //    mpRaceCarState
         const EffectsDebugComponent*                mpDebugComponent;    //    mpDebugComponent
         u32                                         muWorldIndex;        //    muWorldIndex

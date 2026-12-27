@@ -74,7 +74,6 @@ bool BehaviourHeliCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
     mPosition       += mVelocity * lrInfo.mTimestep.Get(GetTimestepType());
     mTransform.Pos() = mPosition;
     lrCamera.SetTransform(mTransform);
-    lrCamera.ValidateTransformWithDebugInfo();
 
     mLooker.Update(lfTimestep, mRandom, mpParameters->mLookerParams, lrCamera,
                    lrInfo.mPlayerInfo.mRaceCarState.mTransform, lrInfo.mPlayerInfo.mRaceCarState.mLinearVelocity, AABBox(rw::math::vpu::GetVector3_Zero(), rw::math::vpu::GetVector3_Zero()));
@@ -84,7 +83,6 @@ bool BehaviourHeliCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
     lTransform = mTransform;
     mCameraShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lfTimestep, 1.0f);
     lrCamera.SetTransform(lTransform);
-    lrCamera.ValidateTransformWithDebugInfo();
 
     return true;
 }

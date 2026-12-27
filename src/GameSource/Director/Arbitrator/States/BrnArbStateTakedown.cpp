@@ -845,7 +845,6 @@ namespace BrnDirector
             // eye = lCarDir * sfDistance + (up * sfHeight + position).
             lInitialCamera.SetTransform(Camera::Utils::CreateLookAt(lCarDir * sfDistance + (rw::math::vpu::GetVector3_YAxis() * sfHeight + lSharedInfo.mpPlayerCarTransform->Pos()),
                                                                     lSharedInfo.mpPlayerCarTransform->Pos()));
-            lInitialCamera.ValidateTransformWithDebugInfo();
 
             lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
                 mInterpolaterA, const_cast<ArbitratorState*>(lpParentState),

@@ -1661,7 +1661,6 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
 
         lCameraMatrix.Pos() += lCameraMatrix.zAxis * (mpParameters->mfBoostFOVZoomCompensation * lrSharedInfo.mfSpeedRatio);
         lCamera.SetTransform(lCameraMatrix);
-        lCamera.ValidateTransformWithDebugInfo();
         lCamera.GetState().SetFlag(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA, true);
 
         CGS_ASSERT_STREAM_AT(lfFOV > 0.0f, "FOV is " << lfFOV << " before scaling", CGS_ARTIST_FILE, 569);

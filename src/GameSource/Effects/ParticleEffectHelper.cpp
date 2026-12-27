@@ -32,31 +32,11 @@ namespace BrnEffects
 void ParticleEffectHelper::SetEffectTransform(u32& lruHandle, const Matrix44Affine& lTransform)
 {
     const u32 luHandle = lruHandle;
-    BrnParticle::LionEffect* lpEffect = ParticleModule().GetLionEffect(luHandle);
+    BrnParticle::LionEffect* lpEffect = mParticleModule.GetLionEffect(luHandle);
     if (lpEffect != NULL)
     {
         lpEffect->mTransform = lTransform;   // slot +0x10 (module +0x5400): four VMX rows
         lpEffect->muFlags |= BrnParticle::LionEffect::EPPE_FLAG_CHANGED;
-    }
-}
-
-// =============================================================================
-// SetEffectStateBlend (multi-handle overload) @ 0x82278488
-//   For each handle in [lpuHandles, lpuHandles+luCount): resolve its LION slot
-//   and, if the slot still holds that handle, write the state blend and flag the
-//   slot changed. Empty run -> no-op.
-// =============================================================================
-void ParticleEffectHelper::SetEffectStateBlend(const u32* lpuHandles, u32 luCount, f32 lfBlend)
-{
-    for (u32 lu = 0; lu < luCount; ++lu)
-    {
-        const u32 luHandle = lpuHandles[lu];
-        BrnParticle::LionEffect* lpEffect = ParticleModule().GetLionEffect(luHandle);
-        if (lpEffect != NULL)
-        {
-            lpEffect->mfStateBlendFactor = lfBlend;
-            lpEffect->muFlags |= BrnParticle::LionEffect::EPPE_FLAG_CHANGED;
-        }
     }
 }
 

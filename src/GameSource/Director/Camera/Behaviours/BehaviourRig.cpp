@@ -343,7 +343,7 @@ BehaviourRig::Update(Camera& lCamera, const BehaviourSharedInfo& lrSharedInfo)
         }
         else
         {
-            lCamera.SetTransform(mLastRigTransform);
+            lCamera.GetTransform() = mLastRigTransform;
             mLooker.Update(lfTimestep, mRandom, mpParameters->mLookerParams, lCamera, lLookingAt, lLookingAtVel,
                            AABBox(rw::math::vpu::GetVector3_Zero(), rw::math::vpu::GetVector3_Zero()));
         }
@@ -358,7 +358,6 @@ BehaviourRig::Update(Camera& lCamera, const BehaviourSharedInfo& lrSharedInfo)
 
     Matrix44Affine lTransform = lRigMatrix * lAttachedToTransform;
     lCamera.SetTransform(lTransform);
-    lCamera.ValidateTransformWithDebugInfo();
 
     lCamera.SetFOV(mRig.GetFOV());
 

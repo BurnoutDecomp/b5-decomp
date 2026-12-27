@@ -735,7 +735,6 @@ namespace BrnWorld
                     lLsm = BrnDirector::Camera::Utils::CreateLookAt(lEyePos, lLookAtPos, lUpVector);
                 }
                 maShadowMapCamera[luShadowMapIndex].SetTransform(lLsm);
-                maShadowMapCamera[luShadowMapIndex].ValidateTransformWithDebugInfo();
             }
 
             maShadowMapCamera[luShadowMapIndex].CopyToCgsCamera(&maCgsShadowMapCamera[luShadowMapIndex]);

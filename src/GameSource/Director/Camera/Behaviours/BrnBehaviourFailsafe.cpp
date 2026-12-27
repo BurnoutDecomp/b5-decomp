@@ -150,7 +150,6 @@ bool BehaviourFailsafe::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSh
 
     Matrix44Affine lUprightTransform = Utils::CreateLookAt(lTransform.Pos(), lTransform.Pos() + lTransform.zAxis);
     lrCamera.SetTransform(rw::math::vpu::Matrix44AffineFromZRotationAngle(lDutch) * lUprightTransform);
-    lrCamera.ValidateTransformWithDebugInfo();
 
     return true;
 }

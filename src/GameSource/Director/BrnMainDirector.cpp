@@ -1837,7 +1837,6 @@ namespace BrnDirector
             if (!lCamera.GetState().IsFlagSet(Camera::CameraState::E_FLAG_VALID))
             {
                 lCamera.SetTransform(lPlayerCarLocation);
-                lCamera.ValidateTransformWithDebugInfo();
             }
 
             const s32 kiFrameCount =

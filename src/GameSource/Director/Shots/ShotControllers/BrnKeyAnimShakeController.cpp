@@ -116,7 +116,6 @@ void KeyAnimShakeController::Update(f32 lfTimeStep, Camera::Camera* lpCamera)
                                mShakeTake.GetValueFloat(27, liShakeKey));               // :121
             lShakeMatrix.wAxis = lvPosition * lpCamera->GetEffects().GetShakeAmplitude();
             lpCamera->SetTransform(lShakeMatrix * lpCamera->GetTransform());
-            lpCamera->ValidateTransformWithDebugInfo();
         }
         else if (lShakeParams.GetClassKey() == Attrib::Gen::proceduralshake::ClassKey())   // :132
         {

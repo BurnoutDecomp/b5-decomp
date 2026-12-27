@@ -141,14 +141,14 @@ void Looker::Track(const VecFloat lTimeStep,
             mfSlerpFactor += (-mfSlerpFactor) * lParams.mfTrackingAcceleration;
         }
 
-        lCamera.SetTransform(rw::math::vpu::SLerp(lCamera.GetTransform(), lLookAt, VecFloat(mfSlerpFactor), lAngle));
+        lCamera.GetTransform() = rw::math::vpu::SLerp(lCamera.GetTransform(), lLookAt, VecFloat(mfSlerpFactor), lAngle);
     }
     else
     {
         // The camera starts on the target, turned off it by a random angle inside the authored range.
-        lCamera.SetTransform(CreateAdjustedLookAt(CreateLookAt(lCamera.GetTransform().Pos(), lTarget.Pos()),
-                                                  lCamera.GetFOV(), lCamera.GetAspectRatio(),
-                                                  Vector2(lParams.mfTargetSubjectXScreenOffset, lParams.mfTargetSubjectYScreenOffset)));
+        lCamera.GetTransform() = CreateAdjustedLookAt(CreateLookAt(lCamera.GetTransform().Pos(), lTarget.Pos()),
+                                                      lCamera.GetFOV(), lCamera.GetAspectRatio(),
+                                                      Vector2(lParams.mfTargetSubjectXScreenOffset, lParams.mfTargetSubjectYScreenOffset));
 
         const Vector3 lRotationAngles = lRandom.RandomVector(
             Vector3(lParams.mfInitialXLookOffsetRange * -rw::math::fpu::DEGREES_TO_RADIANS,

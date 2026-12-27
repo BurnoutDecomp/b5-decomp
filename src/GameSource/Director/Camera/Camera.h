@@ -244,12 +244,19 @@ namespace BrnDirector
                 return KF_DEFAULT_NEAR_CLIP_DISTANCE;
             }
 
+            rw::math::vpu::Matrix44Affine& GetTransform() { return mTransform; }
             const rw::math::vpu::Matrix44Affine& GetTransform() const { return mTransform; }
 
             // DWARF Camera.h:123 / :126 (header-inline: ARTIST holds no function of either name).
             void SetDebugInfoBehaviour(const Behaviour* lpBehaviour) { mpDebugInfoBehaviour = lpBehaviour; }
             const Behaviour* GetDebugInfoBehaviour() const { return mpDebugInfoBehaviour; }
-            void SetTransform(const rw::math::vpu::Matrix44Affine& lrTransform) { mTransform = lrTransform; }
+            // The setter validates what it stored: the PS3 build has the copy and the call of ValidateTransformWithDebugInfo on one header line
+            // (Camera.h:355) in every one of its 28 callers. ARTIST DestructionPathTakedownPlayer::Prepare 0x8226C908.
+            void SetTransform(rw::math::vpu::Matrix44Affine::InParam lTransform)
+            {
+                mTransform = lTransform;
+                ValidateTransformWithDebugInfo();
+            }
 
             // DWARF Camera.h:180 (header-inline: CalculateFrustumLineTests 0x8220DF68..0x8220DF80 expands it).
             void SetCustomNearClipDistance(f32 lfNearClipDistance)

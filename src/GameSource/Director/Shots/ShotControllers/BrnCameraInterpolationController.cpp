@@ -356,12 +356,10 @@ void CameraInterpolationController::Update(Camera::Camera&       lrCamera,
         {
         case KU_METHOD_SLERP:
             lrCamera.SetTransform(mRotationInterpolater.Interpolate(lrCamera.GetTransform(), lrTo.GetTransform(), lMappedT));
-            lrCamera.ValidateTransformWithDebugInfo();
             break;
         case KU_METHOD_ROTATE_ABOUT_PLAYER_CAR:
             lrCamera.SetTransform(RotateAboutPivot(lrEyeTarget, lrCamera.GetTransform(), lrTo.GetTransform(), lMappedT,
                                                    mRotationInterpolater, mPivotInterpolater));
-            lrCamera.ValidateTransformWithDebugInfo();
             break;
         default:
             CGS_FAIL_AT("Unknown interpolation method", KAC_CIC_FILE, 156);

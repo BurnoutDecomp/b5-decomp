@@ -237,7 +237,6 @@ bool BehaviourRotateAboutVehicle::Update(Camera& lCamera, const BehaviourSharedI
     const Matrix44Affine lLookAtCarTransform = Utils::CreateLookAt(lMovedBackPos, mAttachedTo.GetTransform(lrSharedInfo).Pos());
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lLookAtCarTransform), "IsValid(lLookAtCarTransform)", CGS_ARTIST_FILE, 183);
     lCamera.SetTransform(lLookAtCarTransform);
-    lCamera.ValidateTransformWithDebugInfo();
 
     // The field of view that fits the car, before and after the authored offset moves it off the centre.
     Vector2 lScreenSize;
@@ -252,7 +251,6 @@ bool BehaviourRotateAboutVehicle::Update(Camera& lCamera, const BehaviourSharedI
                                                                        Vector2(mpParameters->mLookerParams.mfTargetSubjectXScreenOffset, mpParameters->mLookerParams.mfTargetSubjectYScreenOffset));
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lAdjustedLookAt), "IsValid(lAdjustedLookAt)", CGS_ARTIST_FILE, 201);
     lCamera.SetTransform(lAdjustedLookAt);
-    lCamera.ValidateTransformWithDebugInfo();
 
     lScreenSize = Utils::GetSizeOnScreen(lCamera.GetTransform(), lCamera.GetFOV(), lCamera.GetAspectRatio(),
                                          mAttachedTo.GetTransform(lrSharedInfo), mAttachedTo.GetVehicle(lrSharedInfo).mAABB);
@@ -272,7 +270,6 @@ bool BehaviourRotateAboutVehicle::Update(Camera& lCamera, const BehaviourSharedI
     const Matrix44Affine lShakenCamera = mLastShakeTransform * lCamera.GetTransform();
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lShakenCamera), "IsValid(lShakenCamera)", CGS_ARTIST_FILE, 234);
     lCamera.SetTransform(lShakenCamera);
-    lCamera.ValidateTransformWithDebugInfo();
 
     if (!IsPrepared())
     {
@@ -288,7 +285,6 @@ bool BehaviourRotateAboutVehicle::Update(Camera& lCamera, const BehaviourSharedI
     if (rw::math::vpu::IsSimilar(mLastTransform, lCamera.GetTransform(), KVF_GENEROUS_EPSILON))
     {
         lCamera.SetTransform(mLastTransform);
-        lCamera.ValidateTransformWithDebugInfo();
     }
 
     mfLastFOV      = lCamera.GetFOV();

@@ -155,7 +155,7 @@ namespace BrnDirector
                                                ->GetKeyAnimFromGuid(mpInstance->miCurrentTakeGuid));
             if (lpTakeData == 0)
             {
-                lpTakeData = mpInstance->mpDirectorModule->GetICEWrapper().GetAuthor()
+                lpTakeData = mpInstance->mpDirectorModule->GetICEWrapper()
                                  .CreateNewTake("New Take", mpInstance->miCurrentTakeGuid);
                 CGS_ASSERT_AT(lpTakeData, "lpTakeData", CGS_ARTIST_FILE, 219);   // non-fatal; EditorOn runs regardless
             }
@@ -174,7 +174,7 @@ namespace BrnDirector
                                                ->GetKeyAnimFromGuid(mpInstance->miCurrentTakeGuid));
             if (lpTakeData == 0)
             {
-                lpTakeData = mpInstance->mpDirectorModule->GetICEWrapper().GetAuthor()
+                lpTakeData = mpInstance->mpDirectorModule->GetICEWrapper()
                                  .CreateNewTake("New Assembly", mpInstance->miCurrentTakeGuid);
                 CGS_ASSERT_AT(lpTakeData, "lpTakeData", CGS_ARTIST_FILE, 244);   // non-fatal; EditAssembly runs regardless
             }

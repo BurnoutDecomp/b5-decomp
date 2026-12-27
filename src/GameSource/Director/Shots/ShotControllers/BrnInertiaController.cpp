@@ -52,7 +52,6 @@ void InertiaController::Update(Camera::Camera* lpCamera, f32 lfTimeStep)
             rw::math::vpu::Matrix44Affine lClampedPosition = rw::math::vpu::SLerp(mPreviousActualXform, lpCamera->GetTransform(), lfBlendAmount, lAngle);
 
             lpCamera->SetTransform(lClampedPosition);
-            lpCamera->ValidateTransformWithDebugInfo();
             mPreviousActualXform = lClampedPosition;
         }
     }

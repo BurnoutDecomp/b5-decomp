@@ -322,14 +322,16 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
         // Mirror the winner (camera + its shot-selection info), attach the crash
         // analysis, raise the per-frame hard-stop state flag, and (when rolled)
         // force the ultra-slo-mo sim-time scale.
+        // The member is assigned in place, not through Moment::SetCamera: the PS3 build has the copy on this file's own lines (:337, :342) and
+        // DWARF's call list has no SetCamera here (it has it in the other moments). ARTIST 0x82271438.
         if (mbUsingA)
         {
-            SetCamera(mRigCameraHandleA.GetCamera());
+            mCamera = mRigCameraHandleA.GetCamera();
             GetNonConstCamera().SetShotSelectionInfo(mShotASelectionInfo);
         }
         else
         {
-            SetCamera(mRigCameraHandleB.GetCamera());
+            mCamera = mRigCameraHandleB.GetCamera();
             GetNonConstCamera().SetShotSelectionInfo(mShotBSelectionInfo);
         }
         GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_HARD_STOP_CAMERA, true);

@@ -118,8 +118,8 @@ void WheelStateMachine::HandleSmokeLayer(u32 luLayer, CarState& lCarState,
     // is TAKEN on an unordered compare, so a NaN skid factor returns here.
     if (lfSkidFactor > lfSkidStartThreshold)
     {
-        const f32 lfCurrentTime = lCarState.GetTime();         // DWARF :228, CarState +0x14 (0x82288EC0)
-        const f32 lfTimeStep    = lCarState.GetDt();           // DWARF :229, CarState +0x10 (0x82288EC8)
+        const f32 lfCurrentTime = lCarState.mEffectsModuleParams.mTime;         // DWARF :228, CarState +0x14 (0x82288EC0)
+        const f32 lfTimeStep    = lCarState.mEffectsModuleParams.mDt;           // DWARF :229, CarState +0x10 (0x82288EC8)
 
         // particles owed: `fmuls` then one `fmadds f0, f0, f28, f13` (0x82288EB8 / 0x82288ED8).
         mfSkidSmokeAccumulators[luLayer] += lfSkidFactor * lfMaxWheelTravel * lfParticlesPerMetre;
@@ -128,7 +128,7 @@ void WheelStateMachine::HandleSmokeLayer(u32 luLayer, CarState& lCarState,
             const f32 lfNumToSpawn = rw::math::fpu::Floor(mfSkidSmokeAccumulators[luLayer]);
 
             // One randomised backward-emission bias, shared by every particle spawned this call.
-            CgsNumeric::Random& lRandom = lEffectHelper.GetEffectsModule()->RandomNumberGenerator();
+            CgsNumeric::Random& lRandom = lEffectHelper.EffectsModule().RandomNumberGenerator();
             const f32 lfBackwardsEmissionFactorRandomised = lRandom.RandomFloat() * lfBackwardEmissionFactor;
             Vector3 lvBackwardEmissionBias = lWheelReverseThrustVel * lfBackwardsEmissionFactorRandomised;
 
@@ -174,7 +174,7 @@ void WheelStateMachine::Update(CarState& lCarState,
     // (0x82293F28..0x82293F3C) tests ActiveRaceCarData::mFlags (DWARF ActiveRaceCarData.h:230) bit 1,
     // eARDFlagIsCrashing, through the inline IsCrashing() (same srwi/clrlwi test as ActiveRaceCarData::Tick,
     // 0x82287EFC). Read BY NAME: on x64 mFlags sits at +0x138, and +0x130 is the low half of mID.
-    if (lEffectHelper.ActiveRaceCar()->IsCrashing())
+    if (lEffectHelper.RaceCarData().IsCrashing())
     {
         // [DIAG] BRN_WHEEL_SMOKE_DIAG -- NOT IN THE X360 BINARY, default OFF, 8 lines + the tally. DELETE-WHEN-STABLE.
         return;
@@ -195,7 +195,7 @@ void WheelStateMachine::Update(CarState& lCarState,
     const f32 lfWheelRoadSpeed = rw::math::vpu::Magnitude(lWheelVelocity);   // DWARF :86; 0x82293F6C..0x82293FDC
     const f32 lfWheelEdgeSpeed = lWheel.mfRadius * lWheel.mfRadiansPerSecond;   // DWARF :89
     const f32 lfWheelMaxSpeed  = rw::math::fpu::Max(lfWheelRoadSpeed, lfWheelEdgeSpeed);
-    const f32 lfMaxWheelTravel    = lCarState.GetDt() * lfWheelMaxSpeed;   // +0x10
+    const f32 lfMaxWheelTravel    = lCarState.mEffectsModuleParams.mDt * lfWheelMaxSpeed;   // +0x10
     if (lfWheelMaxSpeed < 1.0f)
     {
         return;
@@ -215,7 +215,7 @@ void WheelStateMachine::Update(CarState& lCarState,
     // then follow the visualfxsurface REF embedded in that surface's layout (16 bytes in).
     u8 lSurfaceID = lWheel.mRoadContact.mCollisionTag.GetSurfaceId();
 
-    Attrib::Gen::surfacelist& lSurfaceList = lEffectHelper.GetEffectsModule()->SurfaceList();
+    Attrib::Gen::surfacelist& lSurfaceList = lEffectHelper.EffectsModule().SurfaceList();
 
     // sub_8227FB58 is the surface ctor's RefSpec overload -- Surfaces() hands back an
     // Attrib::RefSpec element of the "Surfaces" array, never a collection.
@@ -283,7 +283,7 @@ void WheelStateMachine::FireNativeParticle(Vector3 /*lWheelPosition*/, Vector3 l
     Vector3 lPosition;   // DWARF :172, unused
     Vector3 lResult;     // DWARF :173, unused
 
-    CgsNumeric::Random& lRandom = lEffectHelper.GetEffectsModule()->RandomNumberGenerator();
+    CgsNumeric::Random& lRandom = lEffectHelper.EffectsModule().RandomNumberGenerator();
 
     f32  lfSizeScale       = rw::math::fpu::Lerp(lfSizeScaleMin, lfSizeScaleMax, lRandom.RandomFloat());
     bool lbReverseRotation = (mWheelIndex == BrnPhysics::Vehicle::eRearLeftWheel) || (mWheelIndex == BrnPhysics::Vehicle::eFrontLeftWheel);

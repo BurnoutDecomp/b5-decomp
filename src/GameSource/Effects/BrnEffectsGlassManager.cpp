@@ -44,8 +44,8 @@ namespace BrnEffects
         }
 
         mLocalTransform.SetIdentity();
+        mGlassEffectHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;   // stored first: ARTIST 0x8228F3CC
         mVehicleID = CgsSceneManager::K_INVALID_ENTITY_ID;        // 0x82CDAFA0
-        mGlassEffectHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
         mfEffectEndTime = 0.0f;
         mbEffectActive = false;
     }

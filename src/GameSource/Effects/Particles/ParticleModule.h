@@ -194,6 +194,13 @@ namespace BrnParticle
             muFlags     |= EPPE_FLAG_CHANGED;
         }
 
+        // DWARF ParticleModule.h, LionEffect::SetWorldIndex(uint32_t): ARTIST BoostStateMachine::SetWorldIndex 0x82280578 expands it.
+        void SetWorldIndex(u32 luWorldIndex)
+        {
+            muWorldIndex = luWorldIndex;
+            muFlags     |= EPPE_FLAG_CHANGED;
+        }
+
         u32 muHandle;                              // +0x00 - the handle this slot holds (DWARF :191)
         // +0x04 / +0x08 -- DWARF :193 uint32_t muHashedName and :194 cLionEffectDefinition*
         // mpLionEffectDefinition; ARTIST StartLionEffect @0x82289F50 stores the hash and the

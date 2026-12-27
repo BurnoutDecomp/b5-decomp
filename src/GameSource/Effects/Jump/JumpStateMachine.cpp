@@ -143,7 +143,7 @@ void JumpStateMachine::SetVapourBlend(f32 lTime,
         }
     }
 
-    lEffectHelper.SetDevStateBlend(&lEffectHelper.ActiveRaceCar()->mJumpEffectHandle, 1, lAmount);
+    lEffectHelper.SetDevStateBlend(&lEffectHelper.RaceCarData().mJumpEffectHandle, 1, lAmount);
 }
 
 // =============================================================================
@@ -171,9 +171,9 @@ void JumpStateMachine::FireWheelSparks(CarState& lCarState,
     const BrnPhysics::Vehicle::WheelLite& lRearRightWheel = lCarState.mpCarState->maWheels[3];
     if (lRearLeftWheel.mRoadContact.mbIsOnGround && lRearRightWheel.mRoadContact.mbIsOnGround)
     {
-        const ActiveRaceCarData& lRaceCarData = *lEffectHelper.ActiveRaceCar();
+        const ActiveRaceCarData& lRaceCarData = lEffectHelper.RaceCarData();
         const f32 lfGroundHeight = lRaceCarData.GetGroundPositionY();
-        CgsNumeric::Random& lRandom = lEffectHelper.GetEffectsModule()->RandomNumberGenerator();
+        CgsNumeric::Random& lRandom = lEffectHelper.EffectsModule().RandomNumberGenerator();
 
         const VecFloat lSparksLerpA = lRandom.RandomVecFloat() * rw::math::vpu::GetVecFloat_Half();
         const VecFloat lSparksLerpB = rw::math::vpu::GetVecFloat_Half() + lRandom.RandomVecFloat() * rw::math::vpu::GetVecFloat_Half();
@@ -183,10 +183,10 @@ void JumpStateMachine::FireWheelSparks(CarState& lCarState,
         const Vector3 lSparksSpawnNormalA = Lerp(lRearLeftWheel.mRoadContact.mNormal, lRearRightWheel.mRoadContact.mNormal, lSparksLerpA);
         const Vector3 lSparksSpawnNormalB = Lerp(lRearLeftWheel.mRoadContact.mNormal, lRearRightWheel.mRoadContact.mNormal, lSparksLerpB);
 
-        lEffectHelper.GetEffectsModule()->FireJumpSparks(lCarState.GetDt(), lCarState.GetTime(), lSparksSpawnPosA,
+        lEffectHelper.EffectsModule().FireJumpSparks(lCarState.mEffectsModuleParams.mDt, lCarState.mEffectsModuleParams.mTime, lSparksSpawnPosA,
                                                          lSparksSpawnNormalA, lEffectHelper.RaceCarState(), lfGroundHeight,
                                                          lRearLeftWheel.mRoadContact.mCollisionTag);
-        lEffectHelper.GetEffectsModule()->FireJumpSparks(lCarState.GetDt(), lCarState.GetTime(), lSparksSpawnPosB,
+        lEffectHelper.EffectsModule().FireJumpSparks(lCarState.mEffectsModuleParams.mDt, lCarState.mEffectsModuleParams.mTime, lSparksSpawnPosB,
                                                          lSparksSpawnNormalB, lEffectHelper.RaceCarState(), lfGroundHeight,
                                                          lRearRightWheel.mRoadContact.mCollisionTag);
     }
@@ -227,7 +227,7 @@ void JumpStateMachine::FireWheelDebris(CarState& lCarState,
     const BrnPhysics::Vehicle::WheelLite& lRearLeftWheel  = lCarState.mpCarState->maWheels[2];
     const BrnPhysics::Vehicle::WheelLite& lRearRightWheel = lCarState.mpCarState->maWheels[3];
     const BrnPhysics::Vehicle::RaceCarState* const lpRaceCarState = lEffectHelper.RaceCarState();
-    CgsNumeric::Random& lRandom = lEffectHelper.GetEffectsModule()->RandomNumberGenerator();
+    CgsNumeric::Random& lRandom = lEffectHelper.EffectsModule().RandomNumberGenerator();
 
     const f32 lfRaceCarVelocity = Magnitude(lpRaceCarState->mLinearVelocity);
     const f32 lfBlend = (1.0f / (KF_JUMP_DEBRIS_MAX_RACECAR_VELOCITY - KF_JUMP_DEBRIS_MIN_RACECAR_VELOCITY))
@@ -266,7 +266,7 @@ void JumpStateMachine::FireWheelDebris(CarState& lCarState,
         const f32 lfSize = rw::math::fpu::Lerp(0.04f, 0.1f, lfSizeRandom * lfSizeRandom);   // 0x82009B88, range 0x82013270
 
         lEffectHelper.ParticleModule().SpawnDebris(lDebrisPos, lDebrisVelocity, BrnParticle::Native::eDebrisArray_Dark,
-                                                   lRotationAxis, lfSize, lCarState.GetTime(), lColour);
+                                                   lRotationAxis, lfSize, lCarState.mEffectsModuleParams.mTime, lColour);
     }
 }
 
@@ -313,7 +313,7 @@ EffectsState JumpStateMachine::OnDetermineNextState(CarState& lCarState,
 
         case EffectsStateJumpingMovingDown:      // 9
             // Accumulate airborne time and drive the vapour trail's state blend from it.
-            mFadeTime += lCarState.GetDt();      // this +0x0C += CarState +0x10 (mDt)
+            mFadeTime += lCarState.mEffectsModuleParams.mDt;      // this +0x0C += CarState +0x10 (mDt)
             SetVapourBlend(mFadeTime, lEffectHelper);
             if (!lCarState.mbJumping)
             {
@@ -327,12 +327,12 @@ EffectsState JumpStateMachine::OnDetermineNextState(CarState& lCarState,
             bool lbAtLeastOneWheelLanded = false;
 
             // The vapour trail ends the moment the car is back on the deck (:96).
-            lEffectHelper.StopEffect(lEffectHelper.ActiveRaceCar()->mJumpEffectHandle);
+            lEffectHelper.StopEffect(lEffectHelper.RaceCarData().mJumpEffectHandle);
 
             // ParticleModule +0x23136. In the junkyard the landing burst uses the full
             // dust effect and the car's own orientation; in the world it uses the lite
             // effect and a basis built from the wheel's contact.
-            bool lbIsInJunkyard = lEffectHelper.ParticleModule().mbIsInJunkyard;
+            bool lbIsInJunkyard = lEffectHelper.ParticleModule().IsInJunkyard();
 
             // Landing speed gate, kept in the squared domain exactly as the console
             // (vmsum3fp128 self-dot of mLinearVelocity vs 196.0): DWARF's call list names
@@ -356,14 +356,14 @@ EffectsState JumpStateMachine::OnDetermineNextState(CarState& lCarState,
                             lpcEffectToUse = EFFECT_JUMP_WHEEL_LANDING;
                         }
 
-                        lEffectHelper.StartEffect(lpcEffectToUse, lEffectHelper.ActiveRaceCar()->maJumpLandingWheelEffectHandles[liWheel],
+                        lEffectHelper.StartEffect(lpcEffectToUse, lEffectHelper.RaceCarData().maJumpLandingWheelEffectHandles[liWheel],
                                             lEffectHelper.WorldIndex());
 
                         // The console resolves the freshly-stored handle through the EFFECTS
                         // MODULE's own particle module (helper +0x08, member +0xA80), not
                         // through the helper's module reference -- transcribed as written.
-                        BrnParticle::LionEffect* const lpLionEffect = lEffectHelper.GetEffectsModule()->ParticleModule().GetLionEffect(
-                            lEffectHelper.ActiveRaceCar()->maJumpLandingWheelEffectHandles[liWheel]);
+                        BrnParticle::LionEffect* const lpLionEffect = lEffectHelper.EffectsModule().ParticleModule().GetLionEffect(
+                            lEffectHelper.RaceCarData().maJumpLandingWheelEffectHandles[liWheel]);
 
                         if (lpLionEffect != 0)
                         {
@@ -478,13 +478,13 @@ void JumpStateMachine::OnChangeState(EffectsState leNewState,
         case EffectsStateAllOff:                 // 0
         {
             // Everything off: the vapour trail and all four landing-dust runs.
-            lHelper.StopEffect(lHelper.ActiveRaceCar()->mJumpEffectHandle);
+            lHelper.StopEffect(lHelper.RaceCarData().mJumpEffectHandle);
             int liWheel;
             // DWARF types the array `uint32_t[4]` and names no wheel-count constant; the signed index and bound give
             // ARTIST's `cmpwi r30,0x128` (0x822995A4).
             for (liWheel = 0; liWheel < 4; liWheel++)
             {
-                lHelper.StopEffect(lHelper.ActiveRaceCar()->maJumpLandingWheelEffectHandles[liWheel]);
+                lHelper.StopEffect(lHelper.RaceCarData().maJumpLandingWheelEffectHandles[liWheel]);
             }
             break;
         }
@@ -493,7 +493,7 @@ void JumpStateMachine::OnChangeState(EffectsState leNewState,
         {
             // Restart the vapour trail from scratch and re-zero the fall clock, then push
             // the (still zero) blend straight into the fresh handle.
-            lHelper.StartEffect(EFFECT_JUMP_VAPOUR, lHelper.ActiveRaceCar()->mJumpEffectHandle, lHelper.WorldIndex());
+            lHelper.StartEffect(EFFECT_JUMP_VAPOUR, lHelper.RaceCarData().mJumpEffectHandle, lHelper.WorldIndex());
 
             mFadeTime = 0.0f;                    // this +0x0C
             SetVapourBlend(mFadeTime, lHelper);  // the console passes the same f1 it just stored

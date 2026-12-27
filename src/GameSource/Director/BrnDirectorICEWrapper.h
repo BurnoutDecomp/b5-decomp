@@ -197,6 +197,13 @@ public:
     {
         return *reinterpret_cast<ICE::ICEAuthor*>(&mICEManager.GetEditor());
     }
+
+    // The author's calls, forwarded by the wrapper. No build names these wrappers (the ICE editor is ARTIST's alone, without DWARF); the code
+    // shows them: at every site the arguments are loaded before the wrapper's own pointer is formed (0x8220F6E8 / 0x8220F6EC, 0x8226BF04 /
+    // 0x8226BF08, 0x82209824 / 0x8220982C), which one call through the wrapper gives and `GetAuthor().Call(...)` at the caller does not.
+    ICE::ICETakeData* FindEditedTakeFromGuid(s32 liGuid) { return GetAuthor().FindEditedTakeFromGuid(liGuid); }
+    ICE::ICETakeData* CreateNewTake(const char* lpcName, s32 liGuid) { return GetAuthor().CreateNewTake(lpcName, liGuid); }
+
     void SetAcceptInput(bool lbAcceptInput) { mbAcceptInput = lbAcceptInput; }
 
     // Snapshot the currently-playing movie (id + playback position + validity).

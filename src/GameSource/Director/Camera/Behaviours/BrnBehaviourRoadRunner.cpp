@@ -863,7 +863,6 @@ bool BehaviourRoadRunner::Update(Camera& lCamera, const BehaviourSharedInfo& lrS
     mTrafficLaneTruck.Update(*lrSharedInfo.mpWorldMap, lrSharedInfo.mTimestep.Get(GetTimestepType()), lrSharedInfo.mpRandom);
 
     lCamera.SetTransform(mTrafficLaneTruck.GetTransform());
-    lCamera.ValidateTransformWithDebugInfo();
     lCamera.mTransform.SetW(lCamera.mTransform.GetW() + lCamera.mTransform.GetY() * VecFloat(mHeight.Get())
                             + lCamera.mTransform.GetX() * 2.25f);   // 0x82009A74
     lCamera.SetFOV(95.0f);                                           // 0x8200A030
@@ -871,14 +870,12 @@ bool BehaviourRoadRunner::Update(Camera& lCamera, const BehaviourSharedInfo& lrS
 
     Matrix44Affine lBankingTransform = rw::math::vpu::Matrix44AffineFromZRotationAngle(-mTrafficLaneTruck.GetLocalAngularVelocity().Y() * mfBankingScale);
     lCamera.SetTransform(lBankingTransform * lCamera.GetTransform());
-    lCamera.ValidateTransformWithDebugInfo();
 
     if (mfFixationAmount != 0.0f)
     {
         VecFloat lUnusedAngle;
         lCamera.SetTransform(rw::math::vpu::SLerp(lCamera.GetTransform(), Utils::CreateLookAt(lCamera.GetTransform().Pos(), mFixationPoint),
                                                   Utils::SineLerp(0.0f, 1.0f, mfFixationAmount), lUnusedAngle));
-        lCamera.ValidateTransformWithDebugInfo();
     }
 
     if (mbHasFixation && mbFixationIsValid)
@@ -981,7 +978,6 @@ bool BehaviourRoadRunner::Update(Camera& lCamera, const BehaviourSharedInfo& lrS
     const Matrix44Affine lShakenCamera = mLastShakeTransform * lCamera.GetTransform();
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lShakenCamera), "IsValid(lShakenCamera)", CGS_ARTIST_FILE, 896);
     lCamera.SetTransform(lShakenCamera);
-    lCamera.ValidateTransformWithDebugInfo();
 
     return true;
 }

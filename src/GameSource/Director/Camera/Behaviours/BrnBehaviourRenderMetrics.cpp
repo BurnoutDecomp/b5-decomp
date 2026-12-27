@@ -175,8 +175,7 @@ bool BehaviourRenderMetrics::Update(Camera& lrCamera, const BehaviourSharedInfo&
         }
         if (mbIdleCamOn)
         {
-            lrCamera.mTransform = Utils::CreateLookAt(mIdlePosition, mIdlePosition + mIdleDirection);
-            lrCamera.ValidateTransformWithDebugInfo();
+            lrCamera.SetTransform(Utils::CreateLookAt(mIdlePosition, mIdlePosition + mIdleDirection));
         }
         break;
 
@@ -227,8 +226,7 @@ bool BehaviourRenderMetrics::Update(Camera& lrCamera, const BehaviourSharedInfo&
         {
             const Vector3 lCross =
                 rw::math::vpu::Cross(mGroundNormal, saAngles[(muAnglesChecked + 2) % KU_NUM_ANGLES]);
-            lrCamera.mTransform = Utils::CreateLookAt(mCamPosition, mCamPosition + lCross);
-            lrCamera.ValidateTransformWithDebugInfo();
+            lrCamera.SetTransform(Utils::CreateLookAt(mCamPosition, mCamPosition + lCross));
 
             if (lrSharedInfo.mbAllStreamed)
             {

@@ -416,7 +416,6 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
     mShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lrSharedInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD), 1.0f);
 
     lrCamera.SetTransform(lTransform);
-    lrCamera.ValidateTransformWithDebugInfo();
 
     if (CheckForPlayerCarBouncing(lrSharedInfo))
     {
@@ -438,7 +437,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
     lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 
     Matrix44Affine lRoll = rw::math::vpu::Matrix44AffineFromZRotationAngle(VecFloat(mfRollAngleRads));
-    lrCamera.SetTransform(lRoll * lrCamera.GetTransform());
+    lrCamera.GetTransform() = lRoll * lrCamera.GetTransform();
 
     // The close-up: level with the car, two doubled units back along the held direction.
     {
@@ -452,7 +451,6 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
         Matrix44Affine lTransform = rw::math::vpu::SLerp(lrCamera.GetTransform(), Utils::CreateLookAt(lPosition, lLookat),
                                                          Utils::SineLerp(0.0f, 1.0f, mfCloseupAmount0To1), lUnused);
         lrCamera.SetTransform(lTransform);
-        lrCamera.ValidateTransformWithDebugInfo();
     }
 
     return true;

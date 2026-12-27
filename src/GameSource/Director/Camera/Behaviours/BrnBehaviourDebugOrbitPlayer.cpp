@@ -203,7 +203,6 @@ void BehaviourDebugOrbitPlayer::Update(Camera& lrCamera, Matrix44Affine lTransfo
     Utils::RotateMatrix44AffineByEulerAnglesZXY(lNewTransform, lEulerRotationAnglesSecondary);
 
     lrCamera.SetTransform(lNewTransform * lCameraTransform);
-    lrCamera.ValidateTransformWithDebugInfo();
 }
 
 } // namespace Camera

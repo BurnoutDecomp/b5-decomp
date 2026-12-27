@@ -1686,7 +1686,7 @@ void EffectsModule::HandleBurstDebris(const RCEntityActiveRaceCarOutputInterface
 // without skid marks ends its trail.
 void EffectsModule::HandleWheels(CarState& lCarState, RaceCarParticleEffectHelper& lEffectHelper)
 {
-    ActiveRaceCarData& lActiveRaceCar = *lEffectHelper.ActiveRaceCar();
+    ActiveRaceCarData& lActiveRaceCar = lEffectHelper.RaceCarData();
     const RaceCarState* lpRaceCarState = lEffectHelper.RaceCarState();
 
     for (int liWheel = 0; liWheel < static_cast<int>(ActiveRaceCarData::KU_NUM_WHEELS); ++liWheel)
@@ -2712,7 +2712,7 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
 void EffectsModule::HandleJumpAndLandingEffects(CarState& lrCarState, RaceCarParticleEffectHelper& lrHelper,
                                                 f32 /*lfDt*/, f32 /*lfTime*/, f32 /*lfGroundPositionY*/)
 {
-    ActiveRaceCarData& lrData = *lrHelper.ActiveRaceCar();
+    ActiveRaceCarData& lrData = lrHelper.RaceCarData();
     lrData.mJumpMachine.Tick(lrCarState, lrHelper);
 
     const u32 luHandle = lrData.mJumpEffectHandle;                  // +0x114

@@ -129,7 +129,6 @@ bool BehaviourLooseAttachment::Update(Camera& lrCamera, const BehaviourSharedInf
 
             mShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lfTimestep, 1.0f);
             lrCamera.SetTransform(lTransform);
-            lrCamera.ValidateTransformWithDebugInfo();
             lrCamera.SetFOV(mpParameters->mfField54);
         }
         else

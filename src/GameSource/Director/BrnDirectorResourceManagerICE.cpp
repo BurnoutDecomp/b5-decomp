@@ -52,7 +52,7 @@ ICE::ICEAuthor& DirectorResourceManager::GetICEAuthor() const
 //     bl   BrnResource::ICEList::GetICETakeDataFromGuid
 const ICE::ICETakeData* DirectorResourceManager::GetKeyAnimFromGuid(s32 liGuid) const
 {
-    const ICE::ICETakeData* lpTakeData = mpICEWrapper->GetAuthor().FindEditedTakeFromGuid(liGuid);
+    const ICE::ICETakeData* lpTakeData = mpICEWrapper->FindEditedTakeFromGuid(liGuid);
     // A conditional expression: the callers' inlined copies (0x8220F710, 0x821F7E64, 0x821FAC8C) join both results
     // before the null assert, where an if-assignment lets the XDK thread the non-null path past it.
     return lpTakeData != 0 ? lpTakeData
@@ -79,7 +79,7 @@ ICE::ICETakeData* DirectorResourceManager::GetKeyAnim(CgsResource::ID lKeyAnimID
     {
         // An edit made in the in-game ICE editor wins over the shipped take.
         ICE::ICETakeData* lpEditedTakeData =
-            mpICEWrapper->GetAuthor().FindEditedTakeFromGuid(lpTakeData->GetGuid());
+            mpICEWrapper->FindEditedTakeFromGuid(lpTakeData->GetGuid());
         if (lpEditedTakeData != 0)
         {
             return lpEditedTakeData;

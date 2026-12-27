@@ -169,11 +169,10 @@ bool BehaviourFixedCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrIn
 
     lrCamera.SetFOV(mpParameters->mfFOV);
     lrCamera.SetTransform(mBaseTranform);
-    lrCamera.ValidateTransformWithDebugInfo();
 
     if (IsTweakerAttached())
     {
-        lrCamera.SetTransform(Mult(Matrix44AffineFromZRotationAngle(mpParameters->mfMaxDutch * rw::math::fpu::DEGREES_TO_RADIANS), mBaseTranform));
+        lrCamera.GetTransform() = Mult(Matrix44AffineFromZRotationAngle(mpParameters->mfMaxDutch * rw::math::fpu::DEGREES_TO_RADIANS), mBaseTranform);
     }
 
     return true;

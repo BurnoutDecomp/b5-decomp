@@ -121,6 +121,11 @@ namespace BrnEffects
             u32 muHandle;   // +0x00  the LION effect handle (or KU_HANDLE_INVALID)
 
             void AddTag(ParticleEffectHelper& lEffectHelper, const BrnPhysics::Deformation::LocatorPointSpec& lTagPoint);
+            void Reset(ParticleEffectHelper& lEffectHelper);                          // DWARF TaggedEffect.h:44
+            void SetWorldIndex(ParticleEffectHelper& lEffectHelper, u32 luIndex);     // :62
+            void SetBlendValue(ParticleEffectHelper& lEffectHelper, f32 lfValue);     // :64
+            void SetEnabled(ParticleEffectHelper& lEffectHelper, bool lbValue);       // :66
+            void StopEffect(ParticleEffectHelper& lEffectHelper);                     // :70
         };
 
         u32          muNumBoostTags;                  // +0x0C  live tag count
