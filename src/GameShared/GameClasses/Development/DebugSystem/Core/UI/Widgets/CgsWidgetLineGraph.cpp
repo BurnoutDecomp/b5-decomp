@@ -45,7 +45,7 @@ void WidgetLineGraph::Render(Debug2DImmediateRender* lp2dRender, f32 lfX, f32 lf
     const Palette& lPalette = GetPalette();
     lp2dRender->DrawBox(lfX, lfY, lfX + lfWidth, lfY + lfHeight, mColourBackground);
 
-    const f32 lfBarSegmentWidth = lfWidth / static_cast<f32>(miHistoryCount);
+    const f32 lfBarSegmentWidth = (lfWidth / static_cast<f32>(miHistoryCount));
     for (s32 liFloatIndex = 0; liFloatIndex < miFloatCount; ++liFloatIndex)
     {
         RGBA lColour = lPalette.mColourBar;

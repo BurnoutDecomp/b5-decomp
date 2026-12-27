@@ -15,6 +15,17 @@
 
 namespace CgsResource
 {
+    const char* KAPC_DEBUGRESOURCECATEGORYNAMES[E_DEBUGRESOURCECATEGORY_COUNT + 1] =   // ARTIST 0x82F340CC..0x82F340E4
+    {
+        "Overhead",
+        "Materials",
+        "Mesh",
+        "Texture",
+        "Misc",
+        "Debug",
+        "Total",
+    };
+
     uint32_t Type::GetTypeID() const
     {
         return 0xFFFFFFFFu;   // every concrete handler overrides this with its registry id

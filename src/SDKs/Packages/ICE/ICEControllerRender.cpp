@@ -31,6 +31,7 @@
 // ============================================================================
 
 #include "SDKs/Packages/ICE/ICEController.hpp"
+#include "SDKs/Packages/ICE/ICEControllerConstants.hpp"
 #include "SDKs/Packages/ICE/ICEAuthor.hpp"                    // ICE::ICEAuthor (the base; GetCurrentSubtakeGuid / IsEndKeyState)
 #include "SDKs/Packages/ICE/ICEData.hpp"                      // ICE::ICETake / ICEChannel value+interval queries
 #include "SDKs/Packages/ICE/ICEDataEnums.hpp"                 // ICE::ICEElementDescriptions[] / eICESpace

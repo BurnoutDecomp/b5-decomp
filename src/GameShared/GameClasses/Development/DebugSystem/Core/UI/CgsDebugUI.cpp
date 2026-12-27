@@ -194,7 +194,7 @@ namespace CgsDev
             // lfDirection :762 (ARTIST 0x82815F18).
             f32 lfMinX = mMetrics.mfScreenBorderLeft;
             f32 lfMinY = mMetrics.mfScreenBorderTop;
-            f32 lfMaxX = mMetrics.mfScreenWidth * 0.5f;
+            f32 lfMaxX = (mMetrics.mfScreenWidth * 0.5f);
             f32 lfMaxY = mMetrics.mfScreenHeight * 0.5f;
 
             f32 lfDirection = lbOpeningWindow ? 1.0f : -1.0f;

@@ -107,13 +107,12 @@ bool ICEAuthor::InsertTakeSegment(f32 lfTangent, f32 lfSegmentLength)
     }
     else
     {
-        const u16 lu16Interval = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
-        const s32 liInterval = lu16Interval;
+        const s32 liInterval = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
         if (ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, liInterval))
             > ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, liInterval + 1)))
-            liFirstKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval + 1);
+            liFirstKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL) + 1);
         else
-            liFirstKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval);
+            liFirstKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL));
     }
 
     // The segment end, in the same way.
@@ -125,13 +124,12 @@ bool ICEAuthor::InsertTakeSegment(f32 lfTangent, f32 lfSegmentLength)
     }
     else
     {
-        const u16 lu16Interval = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
-        const s32 liInterval = lu16Interval;
+        const s32 liInterval = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
         if (ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, liInterval))
             > ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, liInterval + 1)))
-            liLastKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval + 1);
+            liLastKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL) + 1);
         else
-            liLastKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval);
+            liLastKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL));
     }
 
     // Whatever lay between the two boundaries goes.
@@ -140,9 +138,9 @@ bool ICEAuthor::InsertTakeSegment(f32 lfTangent, f32 lfSegmentLength)
 
     JumpToPreviousKey();
 
-    mEditTake.SetValue(KI_ICE_ELEMENT_TAKE_START, liFirstKey, ICEValue(lfTangent));
-    mEditTake.SetValue(KI_ICE_ELEMENT_TAKE_NUMBER, liFirstKey, ICEValue(miSubTakeGuid));
-    mEditTake.SetValue(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, liFirstKey, ICEValue(1));
+    SetIntervalValue(KI_ICE_ELEMENT_TAKE_START, liFirstKey, lfTangent);
+    SetIntervalValue(KI_ICE_ELEMENT_TAKE_NUMBER, liFirstKey, miSubTakeGuid);
+    SetIntervalValue(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, liFirstKey, 1);
 
     mEditTake.SetParameter(lfParameter, true, false);
     return true;

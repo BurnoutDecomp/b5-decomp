@@ -30,10 +30,19 @@
 // ============================================================================
 
 
-// Order of ARTIST's constant block: the UTF-8 tables (0x8207AA20), the traffic constants (0x8207AB74), ICE_EPSILON (0x8207AB94),
-// the menu constants (0x8207AB98), then this file's two (0x8207AC98).
-#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
+// Order of ARTIST's constant block: the wheel and rigid body constants, the memory type names, the traffic and vehicle constants,
+// the UTF-8 tables (0x8207AA20), the collision tags to the deformation limits, the traffic tweaks (0x8207AB74), ICE_EPSILON
+// (0x8207AB94), the menu constants (0x8207AB98), then this file's two (0x8207AC98).
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"          // 0x8207A95C
+#include "rw/physics/rigidbody.h"                                            // 0x8207A960
+#include "GameShared/GameClasses/System/Resource/CgsSmallResourcePS3.h"      // 0x8207AA00
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h" // 0x8207AA0C
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"                       // 0x8207AB40
+#include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"                                              // 0x8207AB4C
+#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"            // 0x8207AB50
+#include "GameSource/GameState/ModeManager/Scoring/BrnBurnoutSkillzData.h"                                     // names 0x8207AB54
+#include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"                                    // 0x8207AB6C
 #include "GameSource/Director/Camera/BrnBehaviourManager.h" // the director headers whose constants ARTIST holds before the editor's
 #include "GameSource/Director/Camera/ICECameraMover.h"   // the mover home (this type)
 #include "SDKs/Packages/ICE/ICEController.hpp"              // the editor's menu constants precede this file's two (0x8207AB98 / 0x8207AC98)
@@ -281,25 +290,29 @@ void ICECameraMover::UpdateTransformationMatrix(f32 /*lfTimeStep*/)
     const f32 lookZ = mpTake->GetValueFloat(E_ICE_LOOK_Z);
     const Vector3 vLook(lookX, lookY, lookZ);
 
+    // DWARF :606..:611 lists param, lag, bungee, space and avatar, the PS3's arguments of TransformToWorld (0x5BDB4C). ARTIST's takes the
+    // position and the space only: it calls GetValueInt for the space alone (0x8253AE28) and keeps no trace of `avatar`.
+    const f32     param      = mpTake->GetParameter();
+    const s32     lag        = 0;
+    const s32     bungee     = 0;
     const s32     space      = mpTake->GetValueInt(E_ICE_SPACE_EYE);
     const Vector3 lWorldEye  = mpCar->GetSpace().TransformToWorld(vEye, ToSpace(space));
     const Vector3 lWorldLook = mpCar->GetSpace().TransformToWorld(vLook, ToSpace(mpTake->GetValueInt(E_ICE_SPACE_LOOK)));
 
     // In the car's own space the car's up axis is the camera's.
-    const rw::math::vpu::Matrix44Affine lCameraXform =
-        (space == 0) ? BrnDirector::Camera::Utils::CreateLookAt(lWorldEye, lWorldLook, mpCar->GetSpace().GetCarToWorld().yAxis)
-                     : BrnDirector::Camera::Utils::CreateLookAt(lWorldEye, lWorldLook);
+    rw::math::vpu::Matrix44Affine lCameraXform;
+    if (space == 0)
+    {
+        lCameraXform = BrnDirector::Camera::Utils::CreateLookAt(lWorldEye, lWorldLook, mpCar->GetSpace().GetCarToWorld().yAxis);
+    }
+    else
+    {
+        lCameraXform = BrnDirector::Camera::Utils::CreateLookAt(lWorldEye, lWorldLook);
+    }
 
-    // The dutch, in turns (0x82001C94 == 2 pi), rolls the camera round its forward axis.
-    const f32 lfDutch = mpTake->GetValueFloat(E_ICE_DUTCH) * 6.2831855f /* 0x82001C94, the dutch is in turns */;
-    rw::math::vpu::VecFloat lvSin, lvCos;
-    rw::math::vpu::SinCos(rw::math::vpu::VecFloat(lfDutch), lvSin, lvCos);
-
-    mWorldToCamera.zAxis.mV = lCameraXform.zAxis.mV;
-    mWorldToCamera.wAxis.mV = lCameraXform.wAxis.mV;
-    mWorldToCamera.xAxis.mV = __vmaddfp(lCameraXform.yAxis.mV, lvSin.mV, __vmulfp(lCameraXform.xAxis.mV, lvCos.mV));
-    mWorldToCamera.yAxis.mV =
-        __vsubfp(__vmulfp(lCameraXform.yAxis.mV, lvCos.mV), __vmulfp(lCameraXform.xAxis.mV, lvSin.mV));
+    // The dutch rolls the camera round its forward axis.
+    const f32 lfDutch = mpTake->GetValueFloat(E_ICE_DUTCH) * 6.2831855f;   // 0x82001C94, the dutch is in turns
+    mWorldToCamera = rw::math::vpu::RotateAroundZAxis(lCameraXform, lfDutch);
 }
 
 // ============================================================================

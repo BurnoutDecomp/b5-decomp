@@ -34,6 +34,12 @@
 
 namespace ICE
 {
+    // The marker's stroke, half of it outside the 640 x 480 area. ARTIST places the word in the gap before the aligned
+    // kaMenuStyles (0x8207ABB4): it is the first constant after that table. No function loads it, and no source ahead of
+    // this widget's names it: ICEWidgetTimeBar::Render keeps a literal 4.0f in a register, which a name before it would undo.
+    // PROVISIONAL NAME and use: no DWARF/PS3/SDK name found.
+    static const f32 KF_ICE_WIDESCR_MARKER_STROKE = 4.0f;   // 0x8207ABB4
+
     struct ICEWidgetWideScrMarker : public ICEWidget
     {
         // ------------------------------------------------------------------

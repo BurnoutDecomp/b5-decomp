@@ -3,6 +3,7 @@
 // Other actions and the unresolved controller tail are not certified here.
 
 #include "SDKs/Packages/ICE/ICEController.hpp"
+#include "SDKs/Packages/ICE/ICEControllerConstants.hpp"
 #include "SDKs/Packages/ICE/ICEAuthor.hpp"              // ICE::ICEAuthor base methods (called on `this`)
 #include "SDKs/Packages/ICE/ICEData.hpp"                // ICE::ICETake edit ops
 #include "SDKs/Packages/ICE/ICEMath.hpp"                // ICE::ICEMath::Angles::DegToAng / SinCos / Identity, Matrix4
@@ -43,13 +44,12 @@ enum EICEAction
     E_ICE_ACTION_ASSEMBLY_TOGGLE = 26  // toggle the show-UI flag (assembly path)
 };
 
-// The controller's constants, in ARTIST's order (0x8207ACA8..0x8207ACC0, after ICECameraMover.cpp's two; the 32.0f and 480.0f
-// before them have no reader). PROVISIONAL NAMES: no DWARF/PS3/SDK name found.
+// The controller's constants, in ARTIST's order (0x8207ACA8..0x8207ACC0, after ICEController.cpp's two). PROVISIONAL NAMES: no DWARF/PS3/SDK name found.
 static const f32 KF_ICE_BUBBLE_MOVE_SPEED  = 20.0f;     // 0x8207ACA8
 static const f32 KF_ICE_BUBBLE_MIN_PITCH   = -85.0f;    // 0x8207ACAC
 static const f32 KF_ICE_BUBBLE_MAX_PITCH   = 85.0f;     // 0x8207ACB0
-static const f32 KF_ICE_BUBBLE_YAW_SPEED   = 90.0f;     // 0x8207ACB4
-static const f32 KF_ICE_BUBBLE_PITCH_SPEED = 90.0f;     // 0x8207ACB8
+static const f32 KF_ICE_BUBBLE_PITCH_SPEED = 90.0f;     // 0x8207ACB4
+static const f32 KF_ICE_BUBBLE_YAW_SPEED   = 90.0f;     // 0x8207ACB8
 static const f32 KF_ICE_BUBBLE_MIN_RADIUS  = 0.5f;      // 0x8207ACBC
 static const f32 KF_ICE_BUBBLE_MAX_RADIUS  = 1000.0f;   // 0x8207ACC0
 
@@ -644,8 +644,7 @@ void ICEController::Update()
             const f32 lfShuttleSpeed = GetShuttleSpeed();
             mfCursorRatio = lfShuttleSpeed;
             const f32 lfMove = (JoyVelocity(34) - JoyVelocity(33)) * mpMenuB->GetTimestep() * lfShuttleSpeed;
-            const bool lbSnap = JoyVelocity(18) > 0.1f ? true : false;
-            MoveParameter(lfMove, lbSnap);
+            MoveParameter(lfMove, IsJoyPushed(18));
 
             f32 lfStart, lfEnd;
             GetIntervalBracket(mEditTake.GetCurrentInterval(miCurrentChannel), &lfStart, &lfEnd);
@@ -721,16 +720,15 @@ void ICEController::Update()
                 const f32 lfTurnDec  = JoyVelocity(34);
                 const f32 lfPitchInc = JoyVelocity(36);
                 const f32 lfPitchDec = JoyVelocity(35);
-                f32 lfYaw = -((lfTurnInc - lfTurnDec) * (f32)(u16)ICEMath::Angles::DegToAng(KF_ICE_BUBBLE_YAW_SPEED) *
-                              mpMenuB->GetTimestep());
-                const f32 lfPitch = -((lfPitchInc - lfPitchDec) *
-                                      (f32)(u16)ICEMath::Angles::DegToAng(KF_ICE_BUBBLE_PITCH_SPEED) * mpMenuB->GetTimestep());
+                f32 lfYaw = -(mpMenuB->GetTimestep() *
+                              ((lfTurnInc - lfTurnDec) * (f32)(u16)ICEMath::Angles::DegToAng(KF_ICE_BUBBLE_YAW_SPEED)));
+                const f32 lfPitch = -(mpMenuB->GetTimestep() *
+                                      ((lfPitchInc - lfPitchDec) * (f32)(u16)ICEMath::Angles::DegToAng(KF_ICE_BUBBLE_PITCH_SPEED)));
                 if (!miFlagOrient)
                     lfYaw *= -1.0f;
 
-                const f32 lfTimeStep = mpMenuB->GetTimestep();
-                const f32 lfRight    = (JoyVelocity(29) - JoyVelocity(30)) * lfTimeStep * -20.0f;
-                const f32 lfForward  = (JoyVelocity(32) - JoyVelocity(31)) * lfTimeStep * KF_ICE_BUBBLE_MOVE_SPEED;
+                const f32 lfRight    = (JoyVelocity(29) - JoyVelocity(30)) * mpMenuB->GetTimestep() * -20.0f;
+                const f32 lfForward  = (JoyVelocity(32) - JoyVelocity(31)) * mpMenuB->GetTimestep() * KF_ICE_BUBBLE_MOVE_SPEED;
 
                 mi16BubbleYaw = (s16)(u16)(mi16BubbleYaw + lfYaw);
                 const s16 li16Lowest  = (s16)(u16)ICEMath::Angles::DegToAng(KF_ICE_BUBBLE_MIN_PITCH);
@@ -741,12 +739,12 @@ void ICEController::Update()
                 ICEMath::SinCos(&lfSin, &lfCos, Angle((u16)mi16BubbleYaw));
                 Vector3 lMove(lfCos * lfRight - lfSin * lfForward, 0.0f, -(lfCos * lfForward - -(lfSin * lfRight)));
 
-                const s32 liSpace  = mEditTake.GetValueInt(!miFlagOrient ? 30 : 31);
-                const s32 liAvatar = mEditTake.GetValueInt(!miFlagOrient ? 32 : 33);
+                const s32 liSpace  = miFlagOrient ? mEditTake.GetValueInt(31) : mEditTake.GetValueInt(30);
+                const s32 liAvatar = miFlagOrient ? mEditTake.GetValueInt(33) : mEditTake.GetValueInt(32);
                 Matrix4 lOrient;
                 ICEMath::Identity(&lOrient);
                 mpCameraSpaceHandler->GetWorldOrientationMatrix(&lOrient, (u8)liSpace, (u8)liAvatar);
-                lMove = rw::math::vpu::TransformVector(lMove, lOrient);
+                RotateVector(&lMove, &lMove, &lOrient);
 
                 if (!miFlagOrient)
                 {
@@ -800,8 +798,7 @@ void ICEController::Update()
             const f32 lfShuttleSpeed = GetShuttleSpeed();
             mfCursorRatio = lfShuttleSpeed;
             const f32 lfMove = (JoyVelocity(34) - JoyVelocity(33)) * mpMenuB->GetTimestep() * lfShuttleSpeed;
-            const bool lbSnap = JoyVelocity(18) > 0.1f ? true : false;
-            MoveParameter(lfMove, lbSnap);
+            MoveParameter(lfMove, IsJoyPushed(18));
 
             // The end of the last interval is the end of the assembly.
             if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END &&

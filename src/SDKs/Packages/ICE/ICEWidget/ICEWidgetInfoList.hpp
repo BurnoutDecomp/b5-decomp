@@ -60,6 +60,15 @@ namespace ICE
         // trailing varargs are vsnprintf'd (bounded to the 40-byte slot) and
         // the row count is advanced. OWNED here (body in the .cpp).
         // ------------------------------------------------------------------
+        // Expanded in ICEController::ConstructMenus (0x82532104..0x82532120): the Y is evaluated ahead of the X, as call arguments
+        // are. PROVISIONAL NAME: no DWARF/PS3/SDK name found.
+        void Construct(f32 lfX, f32 lfY)
+        {
+            miItemCount = 0;
+            mfX = lfX;
+            mfFirstLineY = lfY;
+        }
+
         void AddFormattedItem(const char* lpcFormat, ...);
 
         // ------------------------------------------------------------------

@@ -41,6 +41,14 @@ namespace ICE
         // context (r4 in the X360 call from ICEController::Render: controller +
         // 0xF6C). OWNED here (body in ICEWidgetLogo.cpp). @0x825346E0.
         // ------------------------------------------------------------------
+        // Expanded in ICEController::ConstructMenus (0x825321B0..0x825321B8). PROVISIONAL NAME: no DWARF/PS3/SDK name found.
+        void Construct(f32 lfX, f32 lfY)
+        {
+            miTimer = 0;
+            mfX = lfX;
+            mfY = lfY;
+        }
+
         void Render(ICERender* lpRender);
 
         // --- layout (offsets proven by the Render asm) --------------------

@@ -19,20 +19,19 @@
 //     Prepare returns void (a lifecycle setter).
 //
 // The default label is the single-space string at ARTIST 0x8207ACCC (read from the image;
-// KPC_ICE_MENU_DEFAULT_ITEM_TEXT), seeded into each active entry. The clamp is ICEMath::Clamp.
+// ICE_MENU_EMPTY_STR), seeded into each active entry. The clamp is ICEMath::Clamp.
 // FLAG: Prepare's void return type is DERIVED -- a leftover pointer arises only
 //       because the string-copy wrapper returns its destination; no caller is
 //       known to consume it.
 // ============================================================================
 
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidgetMenuItem.hpp"
+#include "SDKs/Packages/ICE/ICEWidget/ICEWidgetMenu.hpp"   // ICE_MENU_EMPTY_STR
 #include "SDKs/Packages/ICE/ICEMath.hpp"   // ICEMath::Clamp (Prepare's count clamp)
 #include "rw/core/stdc/stdc.h"   // rw::core::stdc::StringCopy (strcpy wrapper)
 
 namespace ICE
 {
-    // The default entry label seeded into each active menu entry.
-    static const char* const KPC_ICE_MENU_DEFAULT_ITEM_TEXT = " ";   // ARTIST 0x8207ACCC: one space (20 00), loaded at 0x82530F38
 
     // ------------------------------------------------------------------------
     // ICEWidgetMenuItem::Prepare
@@ -45,7 +44,7 @@ namespace ICE
         // Seed each active entry's text buffer with the default label.
         for (s32 liIndex = 0; liIndex < miItemCount; ++liIndex)
         {
-            rw::core::stdc::StringCopy(macItemText[liIndex], KPC_ICE_MENU_DEFAULT_ITEM_TEXT);
+            rw::core::stdc::StringCopy(macItemText[liIndex], ICE_MENU_EMPTY_STR);   // 0x8207ACCC, loaded at 0x82530F38
         }
     }
 }

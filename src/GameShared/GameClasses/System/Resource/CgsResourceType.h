@@ -39,6 +39,9 @@ namespace CgsResource
         E_DEBUGRESOURCECATEGORY_COUNT    = 6
     };
 
+    // One name per category and one for their sum (ARTIST .data 0x82F340CC), defined in CgsResourceType.cpp (DWARF :29).
+    extern const char* KAPC_DEBUGRESOURCECATEGORYNAMES[E_DEBUGRESOURCECATEGORY_COUNT + 1];
+
     // Polymorphic base of every resource-type handler. A concrete handler derives
     // from this (often via BinaryFileResourceType) and overrides the virtuals it
     // needs; GetTypeID is overridden by every handler to return its registry id.

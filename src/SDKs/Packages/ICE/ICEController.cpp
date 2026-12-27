@@ -2,13 +2,11 @@
 // service wiring and native tail representation are pinned in ICEController.hpp.
 
 #include "SDKs/Packages/ICE/ICEController.hpp"
+#include "SDKs/Packages/ICE/ICEControllerConstants.hpp"
 #include "SDKs/Packages/ICE/ICEAuthor.hpp"   // ICE::ICEAuthor base methods (called on `this`)
 
 namespace ICE
 {
-
-f32 KF_ICE_TIMEBAR_X = 32.0f;    // ARTIST 0x82F28848
-f32 KF_ICE_TIMEBAR_Y = 418.0f;   // ARTIST 0x82F2884C
 
 // ---------------------------------------------------------------------------
 // Construct: ARTIST8253DA30 chains Author, binds bundle services, initializes

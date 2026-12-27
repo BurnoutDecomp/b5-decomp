@@ -751,6 +751,7 @@ namespace BrnGui
             for (liCarouselIndex = 0; liCarouselIndex < KI_NUMBER_VISIBLE_VEHICLE_ICONS; ++liCarouselIndex)
             {
                 maCarouselOverviewSelectable[liCarouselIndex].SetEmpty(false);
+                maCarouselOverviewSelectable[liCarouselIndex].SetId(0);
                 maCarouselOverviewSelectable[liCarouselIndex].SetCarID(0);
                 maCarouselOverviewSelectable[liCarouselIndex].SetDriven(false);
                 maCarouselOverviewSelectable[liCarouselIndex].SetWrecked(false);
@@ -788,6 +789,7 @@ namespace BrnGui
                                      "carousel vehicle index out of range ", CGS_ARTIST_FILE, 1239);
 
                 CgsID liVehicleId = lpaCars[liVechileListIndex];
+                maCarouselOverviewSelectable[liCarouselIndex].SetId(liVehicleId);
                 maCarouselOverviewSelectable[liCarouselIndex].SetCarID(liVehicleId);
                 maCarouselOverviewSelectable[liCarouselIndex].SetDirty();
 
@@ -820,7 +822,14 @@ namespace BrnGui
     // than the three cars that fit without scrolling.
     void CarSelectVehicle::SetSliderBarComponent()
     {
-        mCarouselSliderBar.SetVisible(gsiNumCarouselCars >= 3);
+        if (gsiNumCarouselCars < 3)
+        {
+            mCarouselSliderBar.SetVisible(false);
+        }
+        else
+        {
+            mCarouselSliderBar.SetVisible(true);
+        }
     }
 
     // ================================================================================

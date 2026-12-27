@@ -38,9 +38,9 @@ public:
     // at +0x0A. The fastcall "return result" is a register artifact; Clear is void.
     void Clear()
     {
-        for (IndexType lsIndex = 0; lsIndex < msCapacity; ++lsIndex)
+        for (IndexType liIndex = 0; liIndex < GetPoolSize(); ++liIndex)
         {
-            mpFreeIndices[lsIndex] = lsIndex;
+            mpFreeIndices[liIndex] = liIndex;
         }
         msNumAllocated = 0;
         msNumFree      = msCapacity;

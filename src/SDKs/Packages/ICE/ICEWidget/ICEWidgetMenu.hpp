@@ -58,8 +58,8 @@ static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
 
     // The menu constants and the seven menu styles. ARTIST holds them at 0x8207AB9C..0x8207AC97, before the controller's
     // literals, and the controller reads 5.0f through this copy (0x8207ABAC, 0x8253F4E8): they are declared in this header.
-    // The floats at 0x8207AB98..0x8207ABB3 in ARTIST's order (a 4.0f follows at 0x8207ABB4; ARTIST's one 4.0f read in Render
-    // comes from the literal pool, so its use is open); the roles follow the uses in Render and GetWidth.
+    // The floats at 0x8207AB98..0x8207ABB3 in ARTIST's order; the roles follow the uses in Render and GetWidth. The 4.0f at 0x8207ABB4
+    // fills the gap before the aligned kaMenuStyles: it is ICEWidgetWideScrMarker.hpp's.
     // PROVISIONAL NAMES: no DWARF/PS3/SDK name found.
     static const f32 KF_ICE_MENU_ICON_WIDTH  = 20.0f;   // 0x8207AB98
     static const f32 KF_ICE_MENU_ICON_HEIGHT = 18.0f;   // 0x8207AB9C
@@ -162,6 +162,9 @@ static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
         // function no other object can define.
         // ------------------------------------------------------------------
         f32 GetWidth();
+        // ConstructMenus evaluates the Y ahead of the X and then stores the X first (0x82531FC8..0x82531FEC): the arguments of a
+        // small inline. PROVISIONAL NAME: no DWARF/PS3/SDK name found.
+        void SetPosition(f32 lfX, f32 lfY) { mfX = lfX; mfY = lfY; }
 
         // ARTIST expands both in ICEController::JoyHandler (the "<Invalid lineID>" string at 0x8253E258, the
         // bounds test and the store at 0x8253ECE8..0x8253ED00).

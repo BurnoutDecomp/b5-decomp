@@ -1,3 +1,6 @@
+// The first two in ARTIST's order of the unit's constant block (0x8207A8E4, 0x8207A8F4).
+#include "rw/rwcore_structs.h"
+#include "SDKs/EATech/eathread/eathread.h"
 #include "SDKs/Packages/ICE/ICECamera.hpp"
 #include "GameSource/Director/Camera/Camera.h"   // BrnDirector::Camera::Camera
 #include "rw/math/vpu/types.h"                    // rw::math::vpu::Matrix44Affine

@@ -341,6 +341,17 @@ struct ICEAuthor
 
     // --- key element ops ---
     void ToggleKey();
+    // One element at the active key: ARTIST expands IsEndKeyState's first level inside the loops of CopyKeyElements
+    // (0x8253E17C..0x8253E1B4) and PasteKeyElements (0x82531A44..0x82531A7C). The compiler leaves that self-recursive
+    // callee a call when a loop names it directly and carries the expansion in when an inline body between them holds it.
+    // PROVISIONAL NAMES: the editor has no DWARF and both are expanded everywhere.
+    bool CopyKeyElement(s32 liElement) { return mEditTake.CopyElement(&mScratchTake, miCurrentChannel, IsEndKeyState(-1), liElement); }
+    bool PasteKeyElement(s32 liElement) { return mEditTake.PasteElement(&mScratchTake, miCurrentChannel, IsEndKeyState(-1), liElement); }
+    // One element of the take at a given index. ARTIST expands ICETake::SetValue under it three times in InsertTakeSegment
+    // (0x8253D5E0..0x8253D6F0), the index narrowed to 16 bits once more at each call (0x8253D654, 0x8253D6AC), where every
+    // direct call of SetValue stays a call. PROVISIONAL NAME: the editor has no DWARF and no build keeps a copy.
+    void SetIntervalValue(s32 liElement, u16 lu16Interval, s32 liValue) { mEditTake.SetValue(liElement, lu16Interval, ICEValue(liValue)); }
+    void SetIntervalValue(s32 liElement, u16 lu16Interval, f32 lfValue) { mEditTake.SetValue(liElement, lu16Interval, ICEValue(lfValue)); }
     bool CopyKeyElements();
     bool PasteKeyElements();
     void SetKeyElementValue(s32 liElement, f32 lfValue);

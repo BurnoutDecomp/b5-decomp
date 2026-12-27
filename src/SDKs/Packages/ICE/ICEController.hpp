@@ -23,13 +23,6 @@
 namespace ICE
 {
 
-// The main time bar's origin, from which the editor places its other parts (ARTIST .data 0x82F28848 / 0x82F2884C). Not const:
-// every use loads them. File-local: ConstructMenus keeps both in volatile registers across ICEWidgetTimeBar::Construct
-// (0x825320D8..0x82532118). PROVISIONAL NAMES: no DWARF/PS3/SDK name found.
-extern f32 KF_ICE_TIMEBAR_X;
-extern f32 KF_ICE_TIMEBAR_Y;
-
-
 static const s32 KI_ICE_NUM_CHANGE_ELEMENTS = 37;
 static const s32 KI_ICE_NUM_MENU_WIDGETS = 7;
 
@@ -65,12 +58,9 @@ struct ICEController : public ICEAuthor
     ICEWidgetWideScrMarker mWideScrMarker;       // native +71E0
     ICEWidgetLogo mLogo;                         // native +71E4
 
-    // ConstructMenus writes the rectangle at native +0x71F0..+0x71FC.
-    // Its owning widget/name is not yet recovered; these are four real float lanes.
-    f32 mfHudRectX;
-    f32 mfHudRectY;
-    f32 mfHudRectWidth;
-    f32 mfHudRectHeight;
+    // The 28 x 28 icon left of the main bar: ConstructMenus clears the four floats and then places them (0x82532170..0x825321AC),
+    // the Construct and Prepare of ICEWidgetIcon. PROVISIONAL NAME: no DWARF/PS3/SDK name found.
+    ICEWidgetIcon mIcon;                         // native +71F0
 
     // ARTIST 825321AC ends the HUD rectangle at 7200; 8253DA84 stores the next
     // named scalar at 7204. Only the full game zero-init touches these bytes.
@@ -106,6 +96,9 @@ struct ICEController : public ICEAuthor
 
     f32& JoyVelocity(s32 liAxis) { return maChangeBuffer[liAxis]; }
     f32 JoyVelocity(s32 liAxis) const { return maChangeBuffer[liAxis]; }
+    // The snap button of the marker moves, materialised as a bool ahead of the call (0x8253F744..0x8253F75C, 0x8253FEE8..0x8253FF00).
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found.
+    bool IsJoyPushed(s32 liAxis) const { return JoyVelocity(liAxis) > 0.1f; }
 
     void Construct(ICEPointers* lpICEPointers);
     bool IsMarked() const;
@@ -160,8 +153,8 @@ CGS_STATIC_ASSERT((offsetof(ICEController, mWideScrMarker) - offsetof(ICEControl
                   "native target-to-wide-screen widget delta");
 CGS_STATIC_ASSERT((offsetof(ICEController, mLogo) - offsetof(ICEController, mTargetBox) == 0x74),
                   "native target-to-logo widget delta");
-CGS_STATIC_ASSERT((offsetof(ICEController, mfHudRectX) == 0x71F0), "native HUD rectangle X");
-CGS_STATIC_ASSERT((offsetof(ICEController, mfHudRectHeight) == 0x71FC), "native HUD rectangle height");
+CGS_STATIC_ASSERT((offsetof(ICEController, mIcon) == 0x71F0), "native icon");
+
 CGS_STATIC_ASSERT((offsetof(ICEController, maUnobservedHudStatusStorage) == 0x7200), "native controller maUnobservedHudStatusStorage");
 CGS_STATIC_ASSERT((offsetof(ICEController, miStatusCount) == 0x7204), "native controller miStatusCount");
 CGS_STATIC_ASSERT((offsetof(ICEController, miStatusMode) == 0x7208), "native controller miStatusMode");

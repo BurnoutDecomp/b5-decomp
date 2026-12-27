@@ -2,6 +2,7 @@
 // from the menu styles and startup geometry.
 
 #include "SDKs/Packages/ICE/ICEController.hpp"                 // ICE::ICEController layout + widget members
+#include "SDKs/Packages/ICE/ICEControllerConstants.hpp"
 #include "SDKs/Packages/ICE/ICEAuthor.hpp"                     // ICE::ICEAuthor (the take-authoring base)
 #include "SDKs/Packages/ICE/ICEData.hpp"                       // ICE::ICETake value/interval queries
 #include "SDKs/Packages/ICE/ICEDataEnums.hpp"                  // ICE::ICEElementDescriptions[] (the element schema)
@@ -84,10 +85,7 @@ void ICEController::ConstructMenus()
     mpMenuCopy->Construct(mpMenuC, KI_ICE_MENU_STYLE_COPY, 150.0f, 195.0f);
 
     // The copy menu opens to the right of the interval menu, 25 (0x82004FD8) below its top.
-    const f32 lfY = mpMenuIntervalMain->mfY + 25.0f;
-    ICEWidgetMenu* lpMenu = mpMenuCopy;
-    lpMenu->mfX = mpMenuIntervalMain->GetWidth() + mpMenuIntervalMain->mfX;
-    lpMenu->mfY = lfY;
+    mpMenuCopy->SetPosition(mpMenuIntervalMain->GetWidth() + mpMenuIntervalMain->mfX, mpMenuIntervalMain->mfY + 25.0f);
 
     mpMenuMain = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
     mpMenuMain->Construct(mpMenuC, KI_ICE_MENU_STYLE_MAIN, 130.0f, 235.0f);
@@ -111,35 +109,21 @@ void ICEController::ConstructMenus()
     // 0 for the main bar and 1 for the second bar (the recovered per-bar immediate).
     // The trailing byte occupies r7 after the three float arguments (ARTIST
     // 825320C8 and 825320EC); there are no intervening integer arguments.
-    const f32 lfBarX = KF_ICE_TIMEBAR_X;
-    const f32 lfBarY = KF_ICE_TIMEBAR_Y;
-    mTimeBar.Construct(lfBarX, lfBarY, 560.0f,
-                       KU_ICE_TIMEBAR_FLAG_MAIN);
-    mTimeBar2.Construct(lfBarX, lfBarY + 32.0f,
-                        560.0f, KU_ICE_TIMEBAR_FLAG_2);
+    mTimeBar.Construct(KF_ICE_TIMEBAR_X, KF_ICE_TIMEBAR_Y, 560.0f, KU_ICE_TIMEBAR_FLAG_MAIN);
+    mTimeBar2.Construct(KF_ICE_TIMEBAR_X, KF_ICE_TIMEBAR_Y + 32.0f, 560.0f, KU_ICE_TIMEBAR_FLAG_2);
 
     // ARTIST 82532108/1C/20 initializes the info-list fields.
-    mInfoList.mfFirstLineY = lfBarY - 25.0f;
-    mInfoList.miItemCount = 0;
-    mInfoList.mfX = lfBarX + 415.0f;
+    mInfoList.Construct(KF_ICE_TIMEBAR_X + 415.0f, KF_ICE_TIMEBAR_Y - 25.0f);
 
     // ARTIST 82532124..8253216C: the contained color picker at7144.
     mColorPicker.Construct(KF_ICE_COLORPICKER_X, KF_ICE_COLORPICKER_Y, 50.0f);   // 50: 8207AC98
 
-    // ARTIST 82532170-AC constructs the four-float HUD rectangle.
-    mfHudRectX = 0.0f;
-    mfHudRectY = 0.0f;
-    mfHudRectWidth = 0.0f;
-    mfHudRectHeight = 0.0f;
-    mfHudRectX = lfBarX + 2.0f;
-    mfHudRectY = lfBarY - 34.0f;
-    mfHudRectWidth = 28.0f;
-    mfHudRectHeight = 28.0f;
+    // ARTIST 82532170-AC: the icon left of the main bar.
+    mIcon.Construct();
+    mIcon.Prepare(KF_ICE_TIMEBAR_X + 2.0f, KF_ICE_TIMEBAR_Y - 34.0f, 28.0f, 28.0f);
 
     // ARTIST 825321B0..B8 starts the logo at its fixed origin and phase.
-    mLogo.miTimer = 0;
-    mLogo.mfX = KF_ICE_LOGO_X;
-    mLogo.mfY = KF_ICE_LOGO_Y;
+    mLogo.Construct(KF_ICE_LOGO_X, KF_ICE_LOGO_Y);
 }
 
 // ---------------------------------------------------------------------------

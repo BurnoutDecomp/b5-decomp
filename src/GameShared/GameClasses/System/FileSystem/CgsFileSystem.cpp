@@ -28,10 +28,15 @@ namespace CgsFileSystem
     // ARTIST829033C0: native per-instance DVD/HDD devices and their logical remaps.
     void FileSystem::Construct(rw::IResourceAllocator* lpAllocator, rw::IResourceAllocator* lpDebugAllocator, const char* lpcSearchPath, DiskLayout* lpDiskLayout, const char* /*lpcDiskCacheDrive*/)
     {
-        for (u32 lu = 0; lu < KU_MAXNOOFFILES; ++lu)
-            maFiles[lu].Construct(this, &mLog, static_cast<s32>(lu));
-        for (u32 lu = 0; lu < KU_MAX_READ_STREAMS; ++lu)
-            maReadStreams[lu].Construct(this, &mLog);
+        for (u32 luIter = 0; luIter < KU_MAXNOOFFILES; ++luIter)
+        {
+            maFiles[luIter].Construct(this, &mLog, luIter);
+        }
+        u32 luStreamIndex;
+        for (luStreamIndex = 0; luStreamIndex < KU_MAX_READ_STREAMS; ++luStreamIndex)
+        {
+            maReadStreams[luStreamIndex].Construct(this, &mLog);
+        }
         mpFileSystemAllocator = lpAllocator;
         mpDebugAllocator = lpDebugAllocator;
         mPatchManager.Construct(lpAllocator);

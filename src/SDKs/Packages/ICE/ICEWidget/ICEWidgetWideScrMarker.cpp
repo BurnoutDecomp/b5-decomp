@@ -34,6 +34,11 @@
 
 namespace ICE
 {
+    // Half the screen each way: the unit's last two constants, after ICEWidgetTimeBar.cpp's; Render's 480, 640 and 642 are the only
+    // coordinates of the unit they fold to. PROVISIONAL NAMES: no DWARF/PS3/SDK name found.
+    static const f32 KF_ICE_WIDESCR_HALF_HEIGHT = 240.0f;   // 0x8207ACE8
+    static const f32 KF_ICE_WIDESCR_HALF_WIDTH  = 320.0f;   // 0x8207ACEC
+
     // ------------------------------------------------------------------------
     // ICEWidgetWideScrMarker::Render @0x82537B88
     // ------------------------------------------------------------------------
@@ -41,19 +46,19 @@ namespace ICE
     {
         // The bar left of the 640 x 480 area: x -2 .. 0, y 0 .. 480.
         Poly lPoly;
-        lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = -2.0f;
+        lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = -(KF_ICE_WIDESCR_MARKER_STROKE * 0.5f);
         lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = 0.0f;
         lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = 0.0f;
-        lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = 480.0f;
+        lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = KF_ICE_WIDESCR_HALF_HEIGHT * 2.0f;
         lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 1.0f;
         const Vector4 lColour(0.0f, 0.0f, 0.0f, 200.0f);
         lpRender->RenderPoly(&lPoly, &lColour, &lColour, &lColour, &lColour);
 
         // The bar right of it: x 642 .. 640 (0x8207B974, 0x82057930).
-        lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = 642.0f;
-        lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = 640.0f;
+        lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = KF_ICE_WIDESCR_HALF_WIDTH * 2.0f + KF_ICE_WIDESCR_MARKER_STROKE * 0.5f;
+        lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = KF_ICE_WIDESCR_HALF_WIDTH * 2.0f;
         lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = 0.0f;
-        lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = 480.0f;
+        lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = KF_ICE_WIDESCR_HALF_HEIGHT * 2.0f;
         lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 1.0f;
         lpRender->RenderPoly(&lPoly, &lColour, &lColour, &lColour, &lColour);
     }

@@ -198,24 +198,27 @@ namespace CgsResource
         lfLineY += 15.0f;   // 0x820047C4
         lfSeperator0Y = lfLineY;
         lfLineY += 4.0f;    // 0x82004EF4
-        for (s32 liIndex = 0; liIndex < miNumTypes; ++liIndex)
+        s32 liIndex;
+        for (liIndex = 0; liIndex < miNumTypes; ++liIndex)
         {
             CgsCore::SPrintf(lacText, sizeof(lacText), "%s(%d)", maTypes[liIndex].mpcTypeName, maTypes[liIndex].miCount);
             lp2dRender->DrawText(lacText, KF_NAMECOLUMNX + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
             for (liMemType = 0; liMemType < 3; ++liMemType)
             {
-                luPoolSize = mPoolDescriptor.m_baseResourceDescriptors[liMemType].m_size;
-                luSize = maTypes[liIndex].mSize.m_baseResourceDescriptors[liMemType].m_size;
-                if (luPoolSize != 0)
+                luSize = maTypes[liIndex].mSize.GetBaseResourceDescriptor(liMemType).GetSize();
+                luPoolSize = mPoolDescriptor.GetBaseResourceDescriptor(liMemType).GetSize();
+                if (luPoolSize == 0)
                 {
-                    GetSizeString(luSize, lacSizeString);
-                    CgsCore::SPrintf(lacText, sizeof(lacText), "%s", lacSizeString);
-                    lp2dRender->DrawText(lacText, lacSizePositions[liMemType] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
-                    lfPercent = static_cast<f32>((static_cast<f64>(luSize) * 100.0) / static_cast<f64>(luPoolSize));   // 0x820FA198
-                    CgsCore::SPrintf(lacText, sizeof(lacText), "%.2f%%", lfPercent);
-                    lp2dRender->DrawText(lacText, lacPercentPositions[liMemType] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
-                    lauTotals[liMemType] += luSize;
+                    continue;
                 }
+
+                GetSizeString(luSize, lacSizeString);
+                CgsCore::SPrintf(lacText, sizeof(lacText), "%s", lacSizeString);
+                lp2dRender->DrawText(lacText, lacSizePositions[liMemType] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
+                lfPercent = static_cast<f32>((static_cast<f64>(luSize) * 100.0) / static_cast<f64>(luPoolSize));   // 0x820FA198
+                CgsCore::SPrintf(lacText, sizeof(lacText), "%.2f%%", lfPercent);
+                lp2dRender->DrawText(lacText, lacPercentPositions[liMemType] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
+                lauTotals[liMemType] += luSize;
             }
             lfLineY += 15.0f;   // 0x820047C4
         }
@@ -224,7 +227,7 @@ namespace CgsResource
         lp2dRender->DrawText("TOTAL", KF_NAMECOLUMNX + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
         for (liMemType = 0; liMemType < 3; ++liMemType)
         {
-            luPoolSize = mPoolDescriptor.m_baseResourceDescriptors[liMemType].m_size;
+            luPoolSize = mPoolDescriptor.GetBaseResourceDescriptor(liMemType).GetSize();
             if (luPoolSize == 0)
             {
                 lp2dRender->DrawText("0MB", lacSizePositions[liMemType] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
@@ -246,12 +249,12 @@ namespace CgsResource
                              Vector2((KF_TOTALX + lfLineX) - 4.0f, lfSeperator0Y), rw::RGBA(0, 0, 0, 255));   // 0x82004EF4
         lp2dRender->DrawLine(Vector2(KF_NAMECOLUMNX + lfLineX, lfSeperator1Y),
                              Vector2((KF_TOTALX + lfLineX) - 4.0f, lfSeperator1Y), rw::RGBA(0, 0, 0, 255));   // 0x82004EF4
-        lp2dRender->DrawLine(Vector2((KF_MEM0SIZEX + lfLineX) - 3.0f, GetY()),   // 0x82004270
-                             Vector2((KF_MEM0SIZEX + lfLineX) - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270 = 3.0f
-        lp2dRender->DrawLine(Vector2((KF_MEM1SIZEX + lfLineX) - 3.0f, GetY()),   // 0x82004270
-                             Vector2((KF_MEM1SIZEX + lfLineX) - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270
-        lp2dRender->DrawLine(Vector2((KF_MEM2SIZEX + lfLineX) - 3.0f, GetY()),   // 0x82004270
-                             Vector2((KF_MEM2SIZEX + lfLineX) - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270
+        lp2dRender->DrawLine(Vector2(lfLineX + KF_MEM0SIZEX - 3.0f, GetY()),   // 0x82004270
+                             Vector2(lfLineX + KF_MEM0SIZEX - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270 = 3.0f
+        lp2dRender->DrawLine(Vector2(lfLineX + KF_MEM1SIZEX - 3.0f, GetY()),   // 0x82004270
+                             Vector2(lfLineX + KF_MEM1SIZEX - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270
+        lp2dRender->DrawLine(Vector2(lfLineX + KF_MEM2SIZEX - 3.0f, GetY()),   // 0x82004270
+                             Vector2(lfLineX + KF_MEM2SIZEX - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270
         SetSize(KF_TOTALX, lfLineY - GetY());
     }
 
@@ -292,28 +295,33 @@ namespace CgsResource
         lfLineY += 15.0f;   // 0x820047C4
         lfSeperator0Y = lfLineY;
         lfLineY += 4.0f;    // 0x82004EF4
-        for (s32 liIndex = 0; liIndex < miNumTypes; ++liIndex)
+        s32 liIndex;
+        for (liIndex = 0; liIndex < miNumTypes; ++liIndex)
         {
             CgsCore::SPrintf(lacText, sizeof(lacText), "%s(%d)", maTypes[liIndex].mpcTypeName, maTypes[liIndex].miCount);
             lp2dRender->DrawText(lacText, KF_NAMECOLUMNX + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
             for (liMemTypeIndex = 0; liMemTypeIndex < 3; ++liMemTypeIndex)
             {
                 liMemType = laiMemTypeMap[liMemTypeIndex];
-                if (liMemType != E_MEMCAT_INVALID)
+                if (liMemType == E_MEMCAT_INVALID)
                 {
-                    luPoolSize = mPoolDescriptor.m_baseResourceDescriptors[liMemType].m_size;
-                    luSize = maTypes[liIndex].mSize.m_baseResourceDescriptors[liMemType].m_size;
-                    if (luPoolSize != 0)
-                    {
-                        GetSizeString(luSize, lacSizeString);
-                        CgsCore::SPrintf(lacText, sizeof(lacText), "%s", lacSizeString);
-                        lp2dRender->DrawText(lacText, lacSizePositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
-                        lfPercent = static_cast<f32>((static_cast<f64>(luSize) * 100.0) / static_cast<f64>(luPoolSize));   // 0x820FA198
-                        CgsCore::SPrintf(lacText, sizeof(lacText), "%.2f%%", lfPercent);
-                        lp2dRender->DrawText(lacText, lacPercentPositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
-                        lauTotals[liMemType] += luSize;
-                    }
+                    continue;
                 }
+
+                luSize = maTypes[liIndex].mSize.GetBaseResourceDescriptor(liMemType).GetSize();
+                luPoolSize = mPoolDescriptor.GetBaseResourceDescriptor(liMemType).GetSize();
+                if (luPoolSize == 0)
+                {
+                    continue;
+                }
+
+                GetSizeString(luSize, lacSizeString);
+                CgsCore::SPrintf(lacText, sizeof(lacText), "%s", lacSizeString);
+                lp2dRender->DrawText(lacText, lacSizePositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
+                lfPercent = static_cast<f32>(static_cast<f64>(luSize) * 100.0 / static_cast<f64>(luPoolSize));   // 0x820FA198
+                CgsCore::SPrintf(lacText, sizeof(lacText), "%.2f%%", lfPercent);
+                lp2dRender->DrawText(lacText, lacPercentPositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
+                lauTotals[liMemType] += luSize;
             }
             lfLineY += 15.0f;   // 0x820047C4
         }
@@ -330,7 +338,7 @@ namespace CgsResource
             }
             else
             {
-                luPoolSize = mPoolDescriptor.m_baseResourceDescriptors[liMemType].m_size;
+                luPoolSize = mPoolDescriptor.GetBaseResourceDescriptor(liMemType).GetSize();
                 if (luPoolSize == 0)
                 {
                     lp2dRender->DrawText("0MB", lacSizePositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
@@ -353,12 +361,12 @@ namespace CgsResource
                              Vector2((KF_TOTALX + lfLineX) - 4.0f, lfSeperator0Y), rw::RGBA(0, 0, 0, 255));   // 0x82004EF4
         lp2dRender->DrawLine(Vector2(KF_NAMECOLUMNX + lfLineX, lfSeperator1Y),
                              Vector2((KF_TOTALX + lfLineX) - 4.0f, lfSeperator1Y), rw::RGBA(0, 0, 0, 255));   // 0x82004EF4
-        lp2dRender->DrawLine(Vector2((KF_MEM0SIZEX + lfLineX) - 3.0f, GetY()),   // 0x82004270
-                             Vector2((KF_MEM0SIZEX + lfLineX) - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270 = 3.0f
-        lp2dRender->DrawLine(Vector2((KF_MEM1SIZEX + lfLineX) - 3.0f, GetY()),   // 0x82004270
-                             Vector2((KF_MEM1SIZEX + lfLineX) - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270
-        lp2dRender->DrawLine(Vector2((KF_MEM2SIZEX + lfLineX) - 3.0f, GetY()),   // 0x82004270
-                             Vector2((KF_MEM2SIZEX + lfLineX) - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270
+        lp2dRender->DrawLine(Vector2(lfLineX + KF_MEM0SIZEX - 3.0f, GetY()),   // 0x82004270
+                             Vector2(lfLineX + KF_MEM0SIZEX - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270 = 3.0f
+        lp2dRender->DrawLine(Vector2(lfLineX + KF_MEM1SIZEX - 3.0f, GetY()),   // 0x82004270
+                             Vector2(lfLineX + KF_MEM1SIZEX - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270
+        lp2dRender->DrawLine(Vector2(lfLineX + KF_MEM2SIZEX - 3.0f, GetY()),   // 0x82004270
+                             Vector2(lfLineX + KF_MEM2SIZEX - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270
         SetSize(KF_TOTALX, lfLineY - GetY());
     }
 
@@ -367,10 +375,6 @@ namespace CgsResource
     // category and a bar per column (rw::RGBA(0,180,0,128) 0x8000B400 / rw::RGBA(100,0,100,128) 0x80640064).
     void DebugPoolTypeList::RenderArtist(CgsDev::Debug2DImmediateRender* lp2dRender)
     {
-        static const char* const KAPC_CATEGORY_NAMES[E_DEBUGRESOURCECATEGORY_COUNT] =
-        {
-            "Overhead", "Materials", "Mesh", "Texture", "Misc", "Debug",
-        };
         f32 lfLineX;
         f32 lfLineY;
         s32 liMemType;
@@ -404,31 +408,36 @@ namespace CgsResource
         lfLineY += 15.0f;   // 0x820047C4
         lfSeperator0Y = lfLineY;
         lfLineY += 4.0f;    // 0x82004EF4
-        for (s32 liIndex = 0; liIndex < E_DEBUGRESOURCECATEGORY_COUNT; ++liIndex)
+        s32 liIndex;
+        for (liIndex = 0; liIndex < E_DEBUGRESOURCECATEGORY_COUNT; ++liIndex)
         {
-            CgsCore::SPrintf(lacText, sizeof(lacText), "%s", KAPC_CATEGORY_NAMES[liIndex]);
+            CgsCore::SPrintf(lacText, sizeof(lacText), "%s", KAPC_DEBUGRESOURCECATEGORYNAMES[liIndex]);
             lp2dRender->DrawText(lacText, KF_NAMECOLUMNX + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
             for (liMemTypeIndex = 0; liMemTypeIndex < 3; ++liMemTypeIndex)
             {
                 liMemType = laiMemTypeMap[liMemTypeIndex];
-                if (liMemType != E_MEMCAT_INVALID)
+                if (liMemType == E_MEMCAT_INVALID)
                 {
-                    luPoolSize = mPoolDescriptor.m_baseResourceDescriptors[liMemType].m_size;
-                    luSize = maCategories[liIndex].mSize.m_baseResourceDescriptors[liMemType].m_size;
-                    if (luPoolSize != 0)
-                    {
-                        GetSizeString(luSize, lacSizeString);
-                        CgsCore::SPrintf(lacText, sizeof(lacText), "%s", lacSizeString);
-                        lp2dRender->DrawText(lacText, lacSizePositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
-                        lfPercent = static_cast<f32>((static_cast<f64>(luSize) * 100.0) / static_cast<f64>(luPoolSize));   // 0x820FA198
-                        CgsCore::SPrintf(lacText, sizeof(lacText), "%.2f%%", lfPercent);
-                        lp2dRender->DrawText(lacText, lacPercentPositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
-                        lp2dRender->DrawHorizontalBar(Vector2(lacSizePositions[liMemTypeIndex] + GetX(), lfLineY + 15.0f),   // 0x820047C4
-                                                      Vector2((lacSizePositions[liMemTypeIndex] + GetX()) + 150.0f, lfLineY + 25.0f),   // 0x82006530 0x82004FD8
-                                                      lfPercent, 100.0f, rw::RGBA(0, 180, 0, 128), rw::RGBA(100, 0, 100, 128));   // 0x820049E0
-                        lauTotals[liMemType] += luSize;
-                    }
+                    continue;
                 }
+
+                luSize = maCategories[liIndex].mSize.GetBaseResourceDescriptor(liMemType).GetSize();
+                luPoolSize = mPoolDescriptor.GetBaseResourceDescriptor(liMemType).GetSize();
+                if (luPoolSize == 0)
+                {
+                    continue;
+                }
+
+                GetSizeString(luSize, lacSizeString);
+                CgsCore::SPrintf(lacText, sizeof(lacText), "%s", lacSizeString);
+                lp2dRender->DrawText(lacText, (lacSizePositions[liMemTypeIndex] + lfLineX), lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
+                lfPercent = static_cast<f32>((static_cast<f64>(luSize) * 100.0) / static_cast<f64>(luPoolSize));   // 0x820FA198
+                CgsCore::SPrintf(lacText, sizeof(lacText), "%.2f%%", lfPercent);
+                lp2dRender->DrawText(lacText, lacPercentPositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
+                lp2dRender->DrawHorizontalBar(Vector2(lacSizePositions[liMemTypeIndex] + GetX(), lfLineY + 15.0f),   // 0x820047C4
+                                              Vector2((lacSizePositions[liMemTypeIndex] + GetX()) + 150.0f, lfLineY + 25.0f),   // 0x82006530 0x82004FD8
+                                              lfPercent, 100.0f, rw::RGBA(0, 180, 0, 128), rw::RGBA(100, 0, 100, 128));   // 0x820049E0
+                lauTotals[liMemType] += luSize;
             }
             lfLineY += 30.0f;   // 0x82004F5C
         }
@@ -440,15 +449,15 @@ namespace CgsResource
             liMemType = laiMemTypeMap[liMemTypeIndex];
             if (liMemType == E_MEMCAT_INVALID)
             {
-                lp2dRender->DrawText("0MB", lacSizePositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
+                lp2dRender->DrawText("0MB", (lacSizePositions[liMemTypeIndex] + lfLineX), lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
                 lp2dRender->DrawText("0%", lacPercentPositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
             }
             else
             {
-                luPoolSize = mPoolDescriptor.m_baseResourceDescriptors[liMemType].m_size;
+                luPoolSize = mPoolDescriptor.GetBaseResourceDescriptor(liMemType).GetSize();
                 if (luPoolSize == 0)
                 {
-                    lp2dRender->DrawText("0MB", lacSizePositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
+                    lp2dRender->DrawText("0MB", (lacSizePositions[liMemTypeIndex] + lfLineX), lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
                     lp2dRender->DrawText("0%", lacPercentPositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
                 }
                 else
@@ -456,7 +465,7 @@ namespace CgsResource
                     luSize = lauTotals[liMemType];
                     GetSizeString(luSize, lacSizeString);
                     CgsCore::SPrintf(lacText, sizeof(lacText), "%s", lacSizeString);
-                    lp2dRender->DrawText(lacText, lacSizePositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
+                    lp2dRender->DrawText(lacText, (lacSizePositions[liMemTypeIndex] + lfLineX), lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
                     lfPercent = static_cast<f32>((static_cast<f64>(luSize) * 100.0) / static_cast<f64>(luPoolSize));   // 0x820FA198
                     CgsCore::SPrintf(lacText, sizeof(lacText), "%.2f%%", lfPercent);
                     lp2dRender->DrawText(lacText, lacPercentPositions[liMemTypeIndex] + lfLineX, lfLineY, KF_TEXTSIZE, rw::RGBA(0, 0, 0, 255));
@@ -471,12 +480,12 @@ namespace CgsResource
                              Vector2((KF_TOTALX + lfLineX) - 4.0f, lfSeperator0Y), rw::RGBA(0, 0, 0, 255));   // 0x82004EF4
         lp2dRender->DrawLine(Vector2(KF_NAMECOLUMNX + lfLineX, lfSeperator1Y),
                              Vector2((KF_TOTALX + lfLineX) - 4.0f, lfSeperator1Y), rw::RGBA(0, 0, 0, 255));   // 0x82004EF4
-        lp2dRender->DrawLine(Vector2((KF_MEM0SIZEX + lfLineX) - 3.0f, GetY()),   // 0x82004270
-                             Vector2((KF_MEM0SIZEX + lfLineX) - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270 = 3.0f
-        lp2dRender->DrawLine(Vector2((KF_MEM1SIZEX + lfLineX) - 3.0f, GetY()),   // 0x82004270
-                             Vector2((KF_MEM1SIZEX + lfLineX) - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270
-        lp2dRender->DrawLine(Vector2((KF_MEM2SIZEX + lfLineX) - 3.0f, GetY()),   // 0x82004270
-                             Vector2((KF_MEM2SIZEX + lfLineX) - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270
+        lp2dRender->DrawLine(Vector2(lfLineX + KF_MEM0SIZEX - 3.0f, GetY()),   // 0x82004270
+                             Vector2(lfLineX + KF_MEM0SIZEX - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270 = 3.0f
+        lp2dRender->DrawLine(Vector2(lfLineX + KF_MEM1SIZEX - 3.0f, GetY()),   // 0x82004270
+                             Vector2(lfLineX + KF_MEM1SIZEX - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270
+        lp2dRender->DrawLine(Vector2(lfLineX + KF_MEM2SIZEX - 3.0f, GetY()),   // 0x82004270
+                             Vector2(lfLineX + KF_MEM2SIZEX - 3.0f, lfLineY), rw::RGBA(0, 0, 0, 255));   // 0x82004270
         SetSize(KF_TOTALX, lfLineY - GetY());
     }
 }

@@ -8,6 +8,7 @@
 // ============================================================================
 
 #include "SDKs/Packages/ICE/ICEController.hpp"
+#include "SDKs/Packages/ICE/ICEControllerConstants.hpp"
 #include "SDKs/Packages/ICE/ICEAuthor.hpp"
 #include "SDKs/Packages/ICE/ICEData.hpp"                 // ICETake value/interval accessors
 #include "SDKs/Packages/ICE/ICEMath.hpp"                 // ICEMath::ATan / SinCos / Identity, Vector4, Matrix4
@@ -18,13 +19,6 @@
 
 namespace ICE
 {
-
-// The vector with a zero w lane times the affine. ARTIST expands it six times here with one frame slot for the vector and its
-// four-lane form (0x8253A480..0x8253A4F0); no build names it.
-static inline Vector3 RotateVector(Vector3::InParam lVector, const Matrix4& lrMatrix)
-{
-    return Vector3(rw::math::vpu::Mult(Vector4(lVector, 0.0f), lrMatrix).mV);
-}
 
 // ---------------------------------------------------------------------------
 // ToBubble
@@ -49,9 +43,9 @@ void ICEController::ToBubble()
 
     Matrix4 lMatrix;
     mpCameraSpaceHandler->GetSpaceTransformationMatrix(&lMatrix, (u8)mEditTake.GetValueInt(30));
-    lEye = RotateVector(lEye, lMatrix);
+    RotateVector(&lEye, &lEye, &lMatrix);
     mpCameraSpaceHandler->GetSpaceTransformationMatrix(&lMatrix, (u8)mEditTake.GetValueInt(31));
-    lLook = RotateVector(lLook, lMatrix);
+    RotateVector(&lLook, &lLook, &lMatrix);
 
     const Vector3 lDirection = lEye - lLook;
     const f32 lfPlanarLength = rw::math::vpu::Magnitude(Vector2(lDirection.GetX(), lDirection.GetZ()));
@@ -86,10 +80,11 @@ void ICEController::FromBubble()
         const f32 lfEyeZ = mEditTake.GetValueFloat(2, lu16Key);
         Vector3 lEye(lfEyeX, lfEyeY, lfEyeZ);
         mpCameraSpaceHandler->GetSpaceTransformationMatrix(&lMatrix, (u8)mEditTake.GetValueInt(30));
-        lEye = RotateVector(lEye, lMatrix);
+        RotateVector(&lEye, &lEye, &lMatrix);
 
         GetWorldTransformationMatrix(&lMatrix, (u8)mEditTake.GetValueInt(31), (u8)mEditTake.GetValueInt(33));
-        lEye = RotateVector(lEye - lDirection, lMatrix);
+        lEye = lEye - lDirection;
+        RotateVector(&lEye, &lEye, &lMatrix);
         SetKeyElementValue(3, lEye.GetX());
         SetKeyElementValue(4, lEye.GetY());
         SetKeyElementValue(5, lEye.GetZ());
@@ -101,10 +96,11 @@ void ICEController::FromBubble()
         const f32 lfLookZ = mEditTake.GetValueFloat(5, lu16Key);
         Vector3 lLook(lfLookX, lfLookY, lfLookZ);
         mpCameraSpaceHandler->GetSpaceTransformationMatrix(&lMatrix, (u8)mEditTake.GetValueInt(31));
-        lLook = RotateVector(lLook, lMatrix);
+        RotateVector(&lLook, &lLook, &lMatrix);
 
         GetWorldTransformationMatrix(&lMatrix, (u8)mEditTake.GetValueInt(30), (u8)mEditTake.GetValueInt(32));
-        lLook = RotateVector(lLook + lDirection, lMatrix);
+        lLook = lLook + lDirection;
+        RotateVector(&lLook, &lLook, &lMatrix);
         SetKeyElementValue(0, lLook.GetX());
         SetKeyElementValue(1, lLook.GetY());
         SetKeyElementValue(2, lLook.GetZ());

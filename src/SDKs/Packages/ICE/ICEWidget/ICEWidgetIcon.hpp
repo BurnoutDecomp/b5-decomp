@@ -41,6 +41,16 @@ namespace ICE
         // ------------------------------------------------------------------
         void Prepare(f32 lfX, f32 lfY, f32 lfWidth, f32 lfHeight);
 
+        // The four floats cleared: expanded in ICEController::ConstructMenus (0x82532170..0x82532188), just before Prepare's stores.
+        // PROVISIONAL NAME: no DWARF/PS3/SDK name found.
+        void Construct()
+        {
+            mfX = 0.0f;
+            mfY = 0.0f;
+            mfWidth = 0.0f;
+            mfHeight = 0.0f;
+        }
+
         // ------------------------------------------------------------------
         // Draw the icon as a 2D grey quad through the ICE debug renderer.
         // OWNED here (body in ICEWidgetIcon.cpp). @0x82534478.

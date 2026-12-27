@@ -182,14 +182,14 @@ namespace BrnGui
     {
         // DWARF locals liCurrentOption (cpp:1898) and liOptionIndex (cpp:1899).
         s32 liCurrentOption = 0;
-        while (maOptions.GetItem(static_cast<u32>(liCurrentOption)).meOption != leOption)
+        while (maOptions[liCurrentOption].meOption != leOption)
         {
             ++liCurrentOption;
         }
 
         s32 liOptionIndex = liCurrentOption;
         while (liCurrentOption >= 0
-               && maOptions.GetItem(static_cast<u32>(liCurrentOption)).meOption
+               && maOptions[liCurrentOption].meOption
                       != CreateMatchOptions::E_OPTION_TERMINATOR)
         {
             --liCurrentOption;

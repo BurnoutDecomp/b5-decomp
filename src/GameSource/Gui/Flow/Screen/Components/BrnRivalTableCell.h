@@ -84,12 +84,10 @@ inline void RivalTableCell::SetEmpty(bool lbEmpty)
     }
 }
 
-// SetCarID (PS3 BrnRivalTableCell.h:169): the id goes into the Selectable (SetId, which dirties the item) and into the
-// cell's own mCarID, then the cell is dirtied again (ARTIST emits `ori 0x10 / stb` twice).
+// SetCarID (PS3 BrnRivalTableCell.h:169): the cell's own id only. Its caller sets the Selectable's id itself: DWARF lists SetId and
+// SetCarID side by side in CarSelectVehicle::SetCarouselComponent (ARTIST 0x824BBE90).
 inline void RivalTableCell::SetCarID(CgsID lCarID)
 {
-    SetId(lCarID);
-    SetDirty();
     mCarID = lCarID;
     SetDirty();
 }
