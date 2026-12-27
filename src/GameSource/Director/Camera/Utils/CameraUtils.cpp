@@ -100,17 +100,11 @@ namespace Utils
 
 namespace
 {
-    // Half a degree in radians (pi/360), for the two frustum helpers below (GetFrustum...: `lvFOV * KF_HALF_DEGS_TO_RADS`).
     // The FOV<->zoom conversions above them (GetZoomFromFOVDegs / GetFOVDegsFromZoom / ConvertFOVDegsToLensLength) write
     // `lfFOVDegs * DEGREES_TO_RADIANS * 0.5f` and `atan(..) * RADIANS_TO_DEGREES * 2.0f` at their uses (GetZoomFromFOVDegs's assert
     // text spells the first), which the XDK folds to the pooled literals ARTIST loads (0x82002518 = 0.0087266462,
     // 0x8200251C = 114.591559); a file-scope constant of either value is a symbol in .rdata and gets an anchor register,
     // which ARTIST's code there does not.
-    const f32 KF_HALF_DEGS_TO_RADS = 0.0087266462f;
-
-    // ConvertFOVDegsToLensLength floors the half-FOV tangent at 1e-4 before dividing, to
-    // guard the reciprocal against a near-zero (very wide) FOV.
-    const f32 KF_TAN_FLOOR = 1.0e-4f;
 
     // pi/2 -- GetPitchAboutPointRads returns (pi/2 - acos(dir.y)) == asin(dir.y).
     // Also the near-vertical gate and the den==0 arm of the Euler decomposition below;
@@ -240,7 +234,7 @@ f32 ConvertFOVDegsToLensLength(f32 lfFOVDegs, f32 lfFilmSize)
 {
     f32 lfTanfOV = rw::math::vpu::Tan(lfFOVDegs * rw::math::fpu::DEGREES_TO_RADIANS * 0.5f);   // DWARF CameraUtils.h:1150 local lfTanfOV; ARTIST 0x821F2560 bl XMVectorTan
     if (lfTanfOV <= 0.0f)
-        lfTanfOV = KF_TAN_FLOOR;
+        lfTanfOV = 0.0001f;   // 0x82002540, the pooled word BehaviourGameplayExternal::Update reads too (0x82241F00)
 
     return (lfFilmSize * 12.0f) / (lfTanfOV * 2.0f);
 }

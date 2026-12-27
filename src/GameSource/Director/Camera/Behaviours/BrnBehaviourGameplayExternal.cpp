@@ -1355,7 +1355,7 @@ const char* BehaviourGameplayExternal::GetName() const
 namespace
 {
     // kvfMaxPitchLimit / kvfVelocityTransformSlerpSpeed are class statics, defined above.
-    const f32 KF_DEGREES_TO_HALF_ANGLE_RADIANS = 0.0087266462f; // flt_82002518 == PI/360
+    // The half angle in radians is written out at its uses (DEGREES_TO_RADIANS * 0.5f): ARTIST keeps the pooled 0x82002518 in a register over a call.
     // KF_DEGREES_TO_RADIANS: rwmath's DEGREES_TO_RADIANS (fpu/constants.h:56; the unity's copy 0x82001744)
     // KF_RADIANS_TO_DEGREES: rwmath's RADIANS_TO_DEGREES (fpu/constants.h:59; the unity's copy 0x82001748)
 }
@@ -1482,10 +1482,12 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
         const ::VecFloat kvfPitchLimitMaxSpeed  = CgsCore::KVF_MPH_TO_MPS * 100.0f;
         ::VecFloat       lvfPitchLimitReduction = rw::math::vpu::Min(lvfPlayerSpeed, kvfPitchLimitMaxSpeed) / kvfPitchLimitMaxSpeed * kvfMaxPitchLimit;
         f32              lfPitchLimitReduction  = lvfPitchLimitReduction;
+        // ARTIST reads the three speeds where they stand (lfs 0xB0(r1) 0x82240940, 0(r28) 0x82240A98, 0xD0(r1) 0x82240AA0), without the union copy
+        // of operator float, which DWARF lists for this assert.
         CGS_ASSERT_STREAM_AT(rw::math::fpu::IsValid(lfPitchLimitReduction),
-            "lfPitchLimitReduction: " << lfPitchLimitReduction << " lvfPlayerSpeed: " << static_cast<f32>(lvfPlayerSpeed)
-                << " kvfPitchLimitMaxSpeed: " << static_cast<f32>(kvfPitchLimitMaxSpeed)
-                << " kvfMaxPitchLimit: " << static_cast<f32>(kvfMaxPitchLimit) << "\n", CGS_ARTIST_FILE, 278);
+            "lfPitchLimitReduction: " << lfPitchLimitReduction << " lvfPlayerSpeed: " << lvfPlayerSpeed.GetFloat()
+                << " kvfPitchLimitMaxSpeed: " << kvfPitchLimitMaxSpeed.GetFloat()
+                << " kvfMaxPitchLimit: " << kvfMaxPitchLimit.GetFloat() << "\n", CGS_ARTIST_FILE, 278);
 
         // X360 only: a replay camera always takes the stick (0x82240B10 tests mbReplayCamera, +0xB61).
         if (mbReplayCamera)
@@ -1502,7 +1504,7 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
         // A frame looking along the car's velocity (.cpp:229..:240).
         Matrix44Affine lPlayerVelocityTransform = rw::math::vpu::GetMatrix44Affine_Identity();
         lPlayerVelocityTransform.zAxis = lPlayerMovementDirection;
-        lPlayerVelocityTransform.yAxis = rw::math::vpu::Lerp(rw::math::vpu::GetVector3_YAxis(), -lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.zAxis, ::VecFloat(lPlayerMovementDirection.Y()));
+        lPlayerVelocityTransform.yAxis = rw::math::vpu::Lerp(rw::math::vpu::GetVector3_YAxis(), -lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.zAxis, lPlayerVelocityTransform.zAxis.Y());
         lPlayerVelocityTransform.xAxis = rw::math::vpu::NormalizeFast(rw::math::vpu::Cross(lPlayerVelocityTransform.yAxis, lPlayerVelocityTransform.zAxis));
         lPlayerVelocityTransform.yAxis = rw::math::vpu::NormalizeFast(rw::math::vpu::Cross(lPlayerVelocityTransform.zAxis, lPlayerVelocityTransform.xAxis));
         lPlayerVelocityTransform.Pos() = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.Pos();
@@ -1622,7 +1624,7 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
         static f32 kfBoostDistFOVCompensation = 2.3f;   // 0x82CDAD68
         f32 lfDistFOVCompensation = rw::math::fpu::Lerp<f32>(kfDistFOVCompensation, kfBoostDistFOVCompensation, lrSharedInfo.mfTempFOVBoostAmount);
         {
-            f32 lfNewTan      = rw::math::fpu::Tan(lfFOV * KF_DEGREES_TO_HALF_ANGLE_RADIANS);
+            f32 lfNewTan      = rw::math::fpu::Tan(lfFOV * rw::math::fpu::DEGREES_TO_RADIANS * 0.5f);
             f32 lfNewDistance = (1.0f / lfNewTan) * lfDistFOVCompensation;
             lCameraMatrix.Pos() += lCameraMatrix.zAxis * (lfDistFOVCompensation - lfNewDistance);
         }
@@ -1680,7 +1682,7 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
 
         mbSnapToCar = false;
 
-        f32 lfFOVHorizontal = 2.0f * std::atan(rw::math::fpu::Tan(lCamera.GetFOV() * KF_DEGREES_TO_HALF_ANGLE_RADIANS) * 1.2f);
+        f32 lfFOVHorizontal = 2.0f * std::atan(rw::math::fpu::Tan(lCamera.GetFOV() * rw::math::fpu::DEGREES_TO_RADIANS * 0.5f) * 1.2f);   // 1.2: 0x82009B84
         CGS_ASSERT_STREAM_AT(lfFOV > 0.0f, "FOV is " << lfFOVHorizontal * rw::math::fpu::RADIANS_TO_DEGREES << " after scaling, was " << lfFOV << " before",
             CGS_ARTIST_FILE, 594);
         lCamera.SetFOV(rw::math::fpu::Clamp(lfFOVHorizontal, rw::math::fpu::DEGREES_TO_RADIANS, 2.79252672f) * rw::math::fpu::RADIANS_TO_DEGREES);

@@ -379,7 +379,8 @@ namespace Vehicle
             SetFlyWheelAngularVelocity(Lerp(GetFlyWheelAngularVelocity(), lfWheelAngularVelocity,
                                             mAttribs.GetTransmissionEfficiency() * GetClutchFactor() * (1.0f - lfBurnClutch)));
             SetFlyWheelAngularVelocity(GetFlyWheelAngularVelocity() + lfTorque * lfEngineInvInertia * lfTimeStep);
-            SetFlyWheelAngularVelocity(GetFlyWheelAngularVelocity() - Min(GetFlyWheelAngularVelocity() * Sgn(GetFlyWheelAngularVelocity()).GetFloat(), mAttribs.GetFlyWheelFriction() * Sgn(GetFlyWheelAngularVelocity()).GetFloat() * lfTimeStep));
+            const f32 lfVelocitySign = Sgn(GetFlyWheelAngularVelocity());   // :426 float32_t
+            SetFlyWheelAngularVelocity(GetFlyWheelAngularVelocity() - Min(lfVelocitySign * GetFlyWheelAngularVelocity(), lfVelocitySign * mAttribs.GetFlyWheelFriction() * lfTimeStep));
         }
         SetFlyWheelAngularVelocity(Clamp(GetFlyWheelAngularVelocity(), KVF_FLY_WHEEL_IDLE_VELOCITY, mAttribs.GetMaxRPM() * KVR_RPM_TO_RADS));
         SetRPM(GetFlyWheelAngularVelocity() * KVR_RADS_TO_RPM);
