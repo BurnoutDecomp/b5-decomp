@@ -218,10 +218,10 @@ namespace BrnGui
         mCarPoolResource.ConvertToRWResource(mResourceAllocatorResource);
         mResourceAllocatorResource.GetMemoryResource() =
             static_cast<u8*>(mCarPoolResource.m_baseResources[1]) + KU_MAIN_ALLOCATION_SIZE;
-        mDescriptor.GetBaseResourceDescriptor(0).SetSize(KU_MAIN_ALLOCATION_SIZE);
-        mDescriptor.GetBaseResourceDescriptor(0).SetAlignment(128);
-        mDescriptor.GetBaseResourceDescriptor(2).SetSize(mCarPoolResourceDescriptor.m_baseResourceDescriptors[1].m_size);
-        mDescriptor.GetBaseResourceDescriptor(2).SetAlignment(128);
+        mDescriptor.GetMemoryResourceDescriptor().SetSize(KU_MAIN_ALLOCATION_SIZE);
+        mDescriptor.GetMemoryResourceDescriptor().SetAlignment(128);
+        mDescriptor.m_baseResourceDescriptors[2].SetSize(mCarPoolResourceDescriptor.m_baseResourceDescriptors[1].m_size);
+        mDescriptor.m_baseResourceDescriptors[2].SetAlignment(128);
     }
 
     void MovieManager::DestroyMemoryResourceAndDescriptor()
@@ -387,8 +387,8 @@ namespace BrnGui
                 return;
             CGS_ASSERT_AT(mReceiverQueue.GetLength() == 1, "mReceiverQueue.GetLength() == 1", CGS_ARTIST_FILE, 385);
             const CgsModule::Event* lpEvent = 0;
-            s32 liEventSize;
-            const s32 liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            s32 liSize;
+            const s32 liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
             CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 393);
             CGS_ASSERT_AT(liEventId == 4, "liEventId == CgsResource::ResourceIO::EVENT_ACQUIRERESOURCE", CGS_ARTIST_FILE, 394);
             const CgsResource::Events::AcquireResourceResponse* lpAcquire =

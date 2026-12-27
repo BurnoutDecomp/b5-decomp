@@ -435,6 +435,8 @@ namespace BrnGui
         switch (muPrepare2State)
         {
         // One tail for "prepared" (ARTIST 0x82519558): state 1 falls into state 2.
+        // OPEN 91.5: ARTIST tells 0 from 1 (0x825194D4..0x825194DC) before both go to 0x82519520, so case 0 held a statement that
+        // left no code; no build shows which.
         case 0:
         case 1:
             muPrepare2State = 1;

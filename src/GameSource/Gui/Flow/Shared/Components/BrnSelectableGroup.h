@@ -90,7 +90,7 @@ namespace BrnGui
         // DWARF h:339, header inline (OnlineInstantResultsState::OnEnter 0x824946E8): returns whether the flag changed.
         bool SetWrapped(bool lbWrapped)
         {
-            if (mbWrapped != lbWrapped)
+            if (lbWrapped != mbWrapped)
             {
                 mbWrapped = lbWrapped;
                 SetDirty();

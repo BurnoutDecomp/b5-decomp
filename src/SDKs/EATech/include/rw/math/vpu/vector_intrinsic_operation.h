@@ -45,7 +45,7 @@ namespace vpu
                                                VectorIntrinsicInParam y,
                                                VectorIntrinsicInParam z)
     {
-        const VectorIntrinsic packed = __vperm(x, y, __lvx(detail::VectorPermuteConstant<XAXIS, 4 + YAXIS, 0, 0>::value, 0));
+        const VectorIntrinsic packed = __vperm(x, y, *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<XAXIS, 4 + YAXIS, 0, 0>::value));
         return __vrlimi(packed, z, 2, (ZAXIS + 2) & 3);
     }
 
@@ -53,7 +53,8 @@ namespace vpu
     // create MapTransform::Flatten calls as <VectorAxisX, VectorAxisZ> (BrnGuiUnity CU dump :1497). Xenon form: the
     // vperm control the three-axis create above starts with, {X0 + 4 * XAXIS, X1 + 4 * YAXIS, X0, X0}; for X / Z it is
     // 0x82CDA450 = 00010203 18191A1B 00010203 00010203 (OnlineGameRoomPlayerInfo::Update 0x824B13E8..0x824B13EC loads it
-    // and permutes).
+    // and permutes). The control is read as a value, as in the four-lane create below: OnlineSelectRoute::PlaceCursorOnLandmark
+    // 0x8248F56C / 0x8248F570 permutes before the next call and keeps the result in v127.
     template<VectorAxis XAXIS, VectorAxis YAXIS>
     inline VectorIntrinsic _asmCreateVectorAxis(VectorIntrinsicInParam x,
                                                VectorIntrinsicInParam y)

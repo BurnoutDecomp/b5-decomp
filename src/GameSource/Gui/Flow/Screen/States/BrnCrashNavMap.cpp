@@ -406,7 +406,7 @@ namespace BrnGui
             // header-inline on the console and body-less here, and which member each reads
             // is not attested (BrnMainMap.h says so at their declarations).
             // -----------------------------------------------------------------
-            const Vector2 lv2PlayersPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2147
+            Vector2 lv2PlayersPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2147
                 MapTransform::Flatten(lpPlayerInfo->mv3PlayerCarPosition),
                 MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
                 MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetViewRect()) * MapTransform::GetDeviceSpace());
@@ -416,9 +416,8 @@ namespace BrnGui
             // The player's icon becomes the locked icon, and the sound debouncer's previous
             // position is re-seeded from the same lane so the snap does not read as a scroll
             // next frame (`lvx128 v0, r0, r28` twice, into +0x6100 and +0x6130).
-            mLockedIconInfo.SetIconType(
-                GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR);
             mLockedIconInfo.mv3Position = lpPlayerInfo->mv3PlayerCarPosition;
+            mLockedIconInfo.SetIconType(GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR);
             mSoundData.mPrevCurPos = lpPlayerInfo->mv3PlayerCarPosition;
 
             lbPlacedOnPlayer = true;
@@ -1220,10 +1219,19 @@ namespace BrnGui
     {
         bool lbCursorJustMoved = false;
         bool lbCursorOnAnIcon = false;
-        if (muHoveredEventID != muHoveredEventIDLastFrame
-            || mHoveredDriveThruID != mHoveredDriveThruIDLastFrame
-            || mHoveringRivalId != mHoveringRivalIdLastFrame
-            || mpLockedIconName != mpLockedIconNameLastFrame)
+        if (muHoveredEventID != muHoveredEventIDLastFrame)
+        {
+            lbCursorJustMoved = true;
+        }
+        else if (mHoveredDriveThruID != mHoveredDriveThruIDLastFrame)
+        {
+            lbCursorJustMoved = true;
+        }
+        else if (mHoveringRivalId != mHoveringRivalIdLastFrame)
+        {
+            lbCursorJustMoved = true;
+        }
+        else if (mpLockedIconName != mpLockedIconNameLastFrame)
         {
             lbCursorJustMoved = true;
         }
@@ -1238,12 +1246,17 @@ namespace BrnGui
             lbCursorOnAnIcon = true;
         }
 
-        // Both arms release the same way; ARTIST lays the two tests out separately (0x824CB818..0x824CB848).
+        // The four cases of (moved, on an icon), each written out: ARTIST merges their equal ends (0x824CB818..0x824CB868).
         if (lbCursorJustMoved && lbCursorOnAnIcon)
         {
             mCursor.SetActive();
         }
-        else if (!lbCursorJustMoved && lbCursorOnAnIcon)
+        else if (lbCursorJustMoved)
+        {
+            mCursor.ClearSelection();
+            mCursor.SetActive();
+        }
+        else if (lbCursorOnAnIcon)
         {
             mCursor.SetActive();
         }
@@ -2610,7 +2623,7 @@ namespace BrnGui
             if (lMagnitude > KF_MAP_SCROLL_TOLERANCE)
             {
                 mv2MapScrollVelocity += lv2MapCentreToCursorWorld * KF_MAP_SCROLL_ACCEL;   // vmaddfp 0x824D8DF0
-                lMagnitude = rw::math::vpu::Magnitude(mv2MapScrollVelocity);
+                rw::math::vpu::Normalize(mv2MapScrollVelocity, lMagnitude);
                 lClampedMagnitude = rw::math::vpu::Clamp(lMagnitude, rw::math::vpu::VecFloat(-KF_MAX_SCROLL_SPEED), rw::math::vpu::VecFloat(KF_MAX_SCROLL_SPEED));   // vmaxfp / vminfp 0x824D8E44 / 0x824D8E48
                 mv2MapScrollVelocity *= lClampedMagnitude;
                 mMainMapComponent.SetDesiredWorldCentre(mv2WorldCentrePoint + mv2MapScrollVelocity);

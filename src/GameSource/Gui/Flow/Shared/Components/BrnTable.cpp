@@ -344,22 +344,20 @@ namespace BrnGui
         mbEnableShowingAnim = false;                                   // stb 0, 0x32BF
         miNumRows           = static_cast<s8>(liNumRows);              // stb 0x32BC (extsb)
 
-        for (s32 liRow = 0; liRow < miNumRows; ++liRow)
+        char lacText[TableRowDataSet::KU_MAX_NAME_LENGTH];
+        s32 liIter;
+        for (liIter = 0; liIter < miNumRows; ++liIter)
         {
             // 0x824E98C4..0x824E98F0: strlen of the GROUP's stored name (+0x1C) + 4 must
             // fit the 64-byte row-name buffer.
             CGS_ASSERT_STREAM_AT(std::strlen(GetName()) + 4 < TableRowDataSet::KU_MAX_NAME_LENGTH,
     "Name too long.", CGS_ARTIST_FILE, 69);                                                  // cpp:69
+            CgsCore::SPrintf(lacText, TableRowDataSet::KU_MAX_NAME_LENGTH, "%s_%d", lpacName, liIter);
 
-            char lacRowName[TableRowDataSet::KU_MAX_NAME_LENGTH];
-            CgsCore::SPrintf(lacRowName, TableRowDataSet::KU_MAX_NAME_LENGTH, "%s_%d",
-                             lpacName, liRow);
+            maRows[liIter].SetId(static_cast<u64>(liIter));
 
-            maRows[liRow].SetDirty();                          // 0x824E9970
-            maRows[liRow].SetId(static_cast<u64>(liRow));      // std extsw(row), +0x10
-
-            maRows[liRow].Construct(lacRowName, lpStateInterface, lpacCellName,
-                            lappCellComponents[liRow], lpeComponentTypes,
+            maRows[liIter].Construct(lacText, lpStateInterface, lpacCellName,
+                            lappCellComponents[liIter], lpeComponentTypes,
                             liNumColumns, lpacParentName, KU64_NO_ID);
         }
     }

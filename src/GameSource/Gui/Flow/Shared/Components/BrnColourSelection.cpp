@@ -22,6 +22,7 @@
 // ===================================================================================
 #include "GameSource/Gui/Flow/Shared/Components/BrnColourSelection.h"
 
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"      // rw::math::vpu::Min / Max
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::SPrintf
 #define CGS_ARTIST_BRNCOLOURSELECTION_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnColourSelection.cpp"
@@ -131,51 +132,54 @@ namespace BrnGui
 
 
     // ---- SetupColourSelectionGradient @ 0x824E9E58 ----------------------------------
-    void ColourSelection::SetupColourSelectionGradient(s32 liActiveCount, bool lbActive, const rw::math::vpu::Vector4** lppTopColours, const rw::math::vpu::Vector4** lppBottomColours, u64* lpu64Ids)
+    void ColourSelection::SetupColourSelectionGradient(s32 liItemCount, bool lbWrapped, const rw::math::vpu::Vector4** lppItemColours1, const rw::math::vpu::Vector4** lppItemColours2, u64* lpIdArray)
     {
-        CGS_ASSERT_STREAM_AT(liActiveCount <= KI_MAX_ITEMS_PER_SELECTION, "Too many selection items", CGS_ARTIST_BRNCOLOURSELECTION_FILE, 136);   // cpp:136 (streamed; signed `cmpwi r4, 0x64 / ble`)
+        CGS_ASSERT_STREAM_AT(liItemCount <= KI_MAX_ITEMS_PER_SELECTION, "Too many selection items", CGS_ARTIST_BRNCOLOURSELECTION_FILE, 136);   // cpp:136 (streamed; signed `cmpwi r4, 0x64 / ble`)
 
-        // The "active" argument is latched into the group's WRAP slot -- that is what the
-        // console does (`stb a3, 0xA6(this)` guarded by a compare against the same byte).
-        if (lbActive != mbWrapped)
+        SetWrapped(lbWrapped);
+
+        s32 liItemNo;
+        s32 liNumItems = rw::math::vpu::Min(liItemCount, KI_MAX_ITEMS_PER_SELECTION);
+        for (liItemNo = 0; liItemNo < liNumItems; ++liItemNo)
         {
-            mbWrapped = lbActive;
-            SetDirty();
+            maSelectionItems[liItemNo].SetHighlighted(false);
+            if (liItemNo < liItemCount)
+            {
+                maSelectionItems[liItemNo].SetActive(true);
+                maSelectionItems[liItemNo].SetHighlightable(true);
+                maSelectionItems[liItemNo].SetSelectable(true);
+            }
+            else
+            {
+                maSelectionItems[liItemNo].SetActive(false);
+                maSelectionItems[liItemNo].SetHighlightable(false);
+                maSelectionItems[liItemNo].SetSelectable(false);
+            }
+
+            // A swatch without both colours is reset (ARTIST 0x824E9FD8..0x824EA00C).
+            if (liItemNo < liItemCount
+                && lppItemColours1 != 0 && lppItemColours1[liItemNo] != 0
+                && lppItemColours2 != 0 && lppItemColours2[liItemNo] != 0)
+            {
+                SetItemGradient(liItemNo, lppItemColours1[liItemNo], lppItemColours2[liItemNo]);
+            }
+            else
+            {
+                SetItemGradient(liItemNo, 0, 0);
+            }
+
+            Add(&maSelectionItems[liItemNo]);
         }
 
-        s32 liCount = liActiveCount;
-        if (liCount >= KI_MAX_ITEMS_PER_SELECTION)
+        SetIds(lpIdArray);
+
+        if (liNumItems > 0)
         {
-            liCount = KI_MAX_ITEMS_PER_SELECTION;
-        }
-
-        for (s32 liItem = 0; liItem < liCount; ++liItem)
-        {
-            ColourSelectionItem* lpItem = &maSelectionItems[liItem];
-
-            lpItem->SetHighlighted(false);                 // swatch slot 3
-
-            // ⓘ On the console this test can never take its `false` arm (liItem < liCount
-            // <= liActiveCount), but it is what the body spells, so it is reproduced.
-            const bool lbItemActive = (liItem < liActiveCount);
-            lpItem->SetActive(lbItemActive);               // swatch slot 0
-            lpItem->SetHighlightable(lbItemActive);        // swatch slot 1
-            lpItem->SetSelectable(lbItemActive);           // swatch slot 2
-
-            SetItemGradient(liItem, lppTopColours[liItem], lppBottomColours[liItem]);
-
-            Add(lpItem);                                   // picker slot 7
-        }
-
-        SelectableGroup::SetIds(lpu64Ids);
-
-        if (liCount > 0)
-        {
-            HighlightIndex(0);                             // picker slot 12
+            HighlightIndex(0);
         }
 
         SetDirty();
-        Update();                                          // picker slot 5
+        Update();
     }
 
 
@@ -231,6 +235,19 @@ namespace BrnGui
 
 
 
+
+    // DWARF BrnColourSelection.cpp:278 / :291. ARTIST expands both in ColourMenuToggle::HighlightNeighbours 0x824E8F88..0x824E8FA8.
+    void ColourSelection::Hide()
+    {
+        mColourField.Hide();
+        mColourFieldOutline.Hide();
+    }
+
+    void ColourSelection::Show()
+    {
+        mColourField.Show();
+        mColourFieldOutline.Show();
+    }
 
     // ---- Update @ 0x824E8840 --------------------------------------------------------
     void ColourSelection::Update()

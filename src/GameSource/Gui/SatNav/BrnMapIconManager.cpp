@@ -1178,7 +1178,7 @@ bool MapIconManager::IsActiveLandmark(const SatNavIconInfo* lpSatNavIconInfo)
             if (IsLandmark(&lLandmarkInfo))
             {
                 CGS_ASSERT_AT(liNumLandmarkIcons < 512,
-                              "liNumLandmarkIcons < static_cast<int32_t>( sizeof( laBuiltLandmarkList ) / sizeof( laBuiltLandmarkList[0] ) )",
+                              "liNumLandmarkIcons < static_cast<int32_t>( sizeof(laBuiltLandmarkList) / sizeof(laBuiltLandmarkList[0]) )",
                               CGS_ARTIST_FILE, 3014);
                 laBuiltLandmarkList[liNumLandmarkIcons] = lLandmarkInfo.mLandmarkIndex;
                 ++liNumLandmarkIcons;
@@ -1246,9 +1246,7 @@ bool MapIconManager::IsActiveLandmark(const SatNavIconInfo* lpSatNavIconInfo)
             case E_ICONFILTER_PLAYER_ONLY:
             case E_ICONFILTER_NO_RIVALS:
                 CGS_ASSERT_AT(false, "Filtering code screwed up", CGS_ARTIST_FILE, 3098);
-                lbFilteredOut = false;
-                break;
-
+                // Falls into the default case (ARTIST 0x8250ACBC..0x8250ACD8).
             default:
                 lbFilteredOut = false;
                 break;

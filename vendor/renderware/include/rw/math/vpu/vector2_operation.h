@@ -377,6 +377,47 @@ namespace vpu
         return VecFloat(magnitude);
     }
 
+    // DecFIGS vector2_operation_inline.h:210 `Vector2 Normalize(Vector2, VecFloat& magnitude)` (_compile/BrnGuiScreenUnity.cpp lists it in
+    // CrashNavMap::UpdateMainMap): the direction, and the length through the reference. ARTIST 0x824D8E00..0x824D8E40 keeps only the length,
+    // the caller drops the direction; its zero test reads (dot, zero), 0x824D8E18.
+    inline Vector2 Normalize(Vector2::InParam v, VecFloat& magnitude)
+    {
+        VectorIntrinsic normalized;
+        {
+            VectorIntrinsic temp_dot, one_over_rqrt, result_mag, zero, input_is_zero;
+            {
+                VectorIntrinsic product, x_product, y_product;
+                product = __vmulfp(v.mV, v.mV);
+                x_product = __vspltw(product, 0);
+                y_product = __vspltw(product, 1);
+                temp_dot = __vaddfp(x_product, y_product);
+            }
+            {
+                VectorIntrinsic secondEstimate;
+                VectorIntrinsic vZero, vOne, vHalf;
+                {
+                    VectorIntrinsic estimate;
+                    VectorIntrinsic vZero, vOne, vHalf;
+                    estimate = __vrsqrtefp(temp_dot);
+                    vZero = __vspltisw(0);
+                    vOne = __vcfsx(__vspltisw(1), 0);
+                    vHalf = __vcfsx(__vspltisw(1), 1);
+                    secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(temp_dot, __vmulfp(estimate, estimate), vOne), estimate);
+                }
+                vZero = __vspltisw(0);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                one_over_rqrt = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(temp_dot, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
+            }
+            result_mag = __vmulfp(temp_dot, one_over_rqrt);
+            normalized = __vmulfp(v.mV, one_over_rqrt);
+            zero = __vspltisw(0);
+            input_is_zero = __vcmpeqfp(temp_dot, zero);
+            magnitude = VecFloat(__vsel(result_mag, zero, input_is_zero));
+        }
+        return Vector2(normalized);
+    }
+
     // DecFIGS vector2_operation_inline.h:197 `Vector2 NormalizeFast(Vector2)`: the estimate refined by one Newton step
     // (ARTIST Cgs3dEffectControl::GetPanningAngle 0x826DBF3C..0x826DBF80).
     inline Vector2 NormalizeFast(Vector2::InParam v)

@@ -15,6 +15,7 @@
 
 #include "GameSource/Gui/Flow/Shared/Components/BrnColourMenuToggle.h"
 
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"      // rw::math::vpu::Min / Max
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #define CGS_ARTIST_BRNCOLOURMENUTOGGLE_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnColourMenuToggle.cpp"
 namespace BrnGui
@@ -187,45 +188,29 @@ namespace BrnGui
     // ceilinged at that picker's own miSelectableCount - 1).
     void ColourMenuToggle::HighlightNeighbours()
     {
-        const s32 liCentre = GetHighlightedColourIndex();
+        s32 liHighlightedIndex = maColourSelection[KI_CENTRE_ITEM].GetHighlightedIndex();
 
-        s32 liLeft2 = liCentre - 2;
-        if (liLeft2 <= 0)
-            liLeft2 = 0;
-        maColourSelection[0].HighlightIndex(liLeft2);
+        maColourSelection[0].HighlightIndex(rw::math::vpu::Max(liHighlightedIndex - 2, 0));
+        maColourSelection[1].HighlightIndex(rw::math::vpu::Max(liHighlightedIndex - 1, 0));
+        maColourSelection[3].HighlightIndex(rw::math::vpu::Min(liHighlightedIndex + 1, maColourSelection[3].miSelectableCount - 1));
+        maColourSelection[4].HighlightIndex(rw::math::vpu::Min(liHighlightedIndex + 2, maColourSelection[4].miSelectableCount - 1));
 
-        s32 liLeft1 = liCentre - 1;
-        if (liLeft1 <= 0)
-            liLeft1 = 0;
-        maColourSelection[1].HighlightIndex(liLeft1);
-
-        s32 liRight1 = liCentre + 1;
-        if (liRight1 >= maColourSelection[3].miSelectableCount - 1)
-            liRight1 = maColourSelection[3].miSelectableCount - 1;
-        maColourSelection[3].HighlightIndex(liRight1);
-
-        s32 liRight2 = liCentre + 2;
-        if (liRight2 >= maColourSelection[4].miSelectableCount - 1)
-            liRight2 = maColourSelection[4].miSelectableCount - 1;
-        maColourSelection[4].HighlightIndex(liRight2);
-
-        for (s32 li = 0; li < KI_NUM_ITEMS; ++li)
+        for (s32 ColourSelectionIndex = 0; ColourSelectionIndex < KI_NUM_ITEMS; ++ColourSelectionIndex)
         {
-            if (li == KI_CENTRE_ITEM)
-                continue;
-
-            // The picker one step further IN: 0->1, 1->2, 3->2, 4->3. The X360 computes it
-            // as the signed `(li - 2) / 2 + 2` (division truncating toward zero) and bounds
-            // the result with its own assert.
-            const s32 liInner = (li - KI_CENTRE_ITEM) / 2 + KI_CENTRE_ITEM;
-            CGS_ASSERT_STREAM_AT(static_cast<u32>(liInner) < 6u, "index out of range", CGS_ARTIST_BRNCOLOURMENUTOGGLE_FILE, 441);   // cpp:441
-
-            const bool lbCollided =
-                (maColourSelection[li].miHighlightedIndex ==
-                 maColourSelection[liInner].miHighlightedIndex);
-
-            maColourSelection[li].mColourField.SetHidden(lbCollided);
-            maColourSelection[li].mColourFieldOutline.SetHidden(lbCollided);
+            if (ColourSelectionIndex != KI_CENTRE_ITEM)
+            {
+                // The picker one step further in: 0->1, 1->2, 3->2, 4->3.
+                s32 liNeighbourIndex = (ColourSelectionIndex - KI_CENTRE_ITEM) / 2 + KI_CENTRE_ITEM;
+                CGS_ASSERT_STREAM_AT(liNeighbourIndex >= 0 && liNeighbourIndex <= KI_NUM_ITEMS, "index out of range", CGS_ARTIST_BRNCOLOURMENUTOGGLE_FILE, 441);   // cpp:441
+                if (maColourSelection[ColourSelectionIndex].GetHighlightedIndex() == maColourSelection[liNeighbourIndex].GetHighlightedIndex())
+                {
+                    maColourSelection[ColourSelectionIndex].Hide();
+                }
+                else
+                {
+                    maColourSelection[ColourSelectionIndex].Show();
+                }
+            }
         }
     }
 

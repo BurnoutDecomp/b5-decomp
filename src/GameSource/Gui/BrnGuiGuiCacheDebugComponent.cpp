@@ -234,8 +234,8 @@ namespace BrnGui
         {
             switch (leFlow)
             {
-                case E_GUIFLOW_SCREEN:  lStrStream << "Screen";  break;
                 case E_GUIFLOW_HUD:     lStrStream << "Hud";     break;
+                case E_GUIFLOW_SCREEN:  lStrStream << "Screen";  break;
                 case E_GUIFLOW_OVERLAY: lStrStream << "Overlay"; break;
                 default:                lStrStream << "Unknown"; break;
             }

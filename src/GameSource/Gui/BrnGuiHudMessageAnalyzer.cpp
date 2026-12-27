@@ -429,11 +429,13 @@ void HudMessageAnalyzer::HandleOnlineStuntRunMessage(
         }
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0,
                           lpEliminatedPlayer->mPlayerName.macName);
+        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_INT, 0, lpMessageEvent->miValue);
         break;
     }
 
     case GuiOnlineStuntRunMessageEvent::E_ONLINE_STUNT_RUN_MESSAGE_TIME:
         lMessage.Construct("OnlSRTime");
+        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_INT, 0, lpMessageEvent->miValue);
         break;
 
     default:
@@ -441,8 +443,6 @@ void HudMessageAnalyzer::HandleOnlineStuntRunMessage(
         return;
     }
 
-    // Both surviving branches append the score/time value as an int param, then fire.
-    lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_INT, 0, lpMessageEvent->miValue);
     TriggerMessage(&lMessage);
 }
 
@@ -4688,7 +4688,6 @@ void HudMessageAnalyzer::HandlePowerParkingResult(const GuiPowerParkResult* lpEv
         lMessage.Construct("PowPkWin");
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_INT, 1, lpEvent->miOverallRating);
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacBuffer);
-        TriggerMessage(&lMessage);
     }
     else
     {
@@ -4696,8 +4695,8 @@ void HudMessageAnalyzer::HandlePowerParkingResult(const GuiPowerParkResult* lpEv
                    "lpEvent->meOutcome == BrnWorld::E_PPO_FAILURE", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5007);   // cpp:5007
 
         lMessage.Construct("PowPkLose");
-        TriggerMessage(&lMessage);
     }
+    TriggerMessage(&lMessage);
 }
 
 // -------------------------------------------------------------------------------------

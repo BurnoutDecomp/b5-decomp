@@ -37,12 +37,18 @@ namespace BrnGui
         // both colour buffers, then push to the apt movie.
         void SetGradient(u32 luColour1, u32 luColour2);
 
-        // The `stb <0/1>, 0xAC(field); bl ColourField::OutputAptData` pair
-        // BrnGui::ColourMenuToggle::HighlightNeighbours @0x824E8DE8 emits inline for each of
-        // the eight flanking swatch/plate fields it hides or reveals. Named for that use; the
-        // console has no separate symbol (it writes the byte and calls OutputAptData directly,
-        // which is only reachable from inside the class).
-        void SetHidden(bool lbHidden);
+        // DWARF BrnColourField.h:155 / :171, header-inline (PS3 lines :157 / :158 and :173 / :174). ARTIST keeps no copy: ColourMenuToggle::
+        // HighlightNeighbours 0x824E8F88..0x824E8FA8 expands them through ColourSelection::Hide / Show (`stb <1/0>, 0xAC; bl OutputAptData`).
+        void Hide()
+        {
+            mbHidden = true;
+            OutputAptData();
+        }
+        void Show()
+        {
+            mbHidden = false;
+            OutputAptData();
+        }
 
     private:
         // 0x824E5440 -- push the colour/gradient/hidden state to the apt movie.

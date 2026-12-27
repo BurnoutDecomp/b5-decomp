@@ -78,7 +78,7 @@ namespace BrnGui
             }
             else
             {
-                mData.SetToBlend(mData, 1.0f - lfWeight, *lpEffectsData, lfWeight);
+                mData.SetToBlend(mData, (1.0f - lfWeight), *lpEffectsData, lfWeight);
             }
         }
     }

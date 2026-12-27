@@ -55,14 +55,18 @@ namespace BrnGui
         // activate the first liActiveCount swatches (deactivating the rest), give each its
         // gradient pair, register every one with the group, apply the id array, highlight the
         // first and refresh.
-        void SetupColourSelectionGradient(s32 liActiveCount, bool lbActive,
-                                          const rw::math::vpu::Vector4** lppTopColours,
-                                          const rw::math::vpu::Vector4** lppBottomColours,
-                                          u64* lpu64Ids);
+        void SetupColourSelectionGradient(s32 liItemCount, bool lbWrapped,
+                                          const rw::math::vpu::Vector4** lppItemColours1,
+                                          const rw::math::vpu::Vector4** lppItemColours2,
+                                          u64* lpIdArray);
 
         // @ 0x824E8758 -- set one swatch's gradient endpoints (and dirty the swatch + picker).
         void SetItemGradient(s32 liIndex, const rw::math::vpu::Vector4* lpv4Top,
                              const rw::math::vpu::Vector4* lpv4Bottom);
+
+        // DWARF BrnColourSelection.cpp:278 / :291: hide or show the swatch and its outline.
+        void Hide();
+        void Show();
 
         // @ 0x824E8840 -- component slot 5. When dirty, push the highlighted swatch's colour
         // (or gradient) into the swatch panel, then run the group update.
