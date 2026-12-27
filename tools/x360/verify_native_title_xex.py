@@ -120,6 +120,35 @@ def verify_locked_buffers(image, base, functions, text_sec):
     }
 
 
+def verify_colour_cube(image, base, map_lines, rdata, text):
+    """Check the handlers the resource loader will actually dispatch, including folded bodies."""
+    symbol = '??_7RwColourCubeResourceType@CgsResource@@6B@'
+    tables = []
+    for line in map_lines:
+        if symbol in line:
+            fields = line.split()
+            if len(fields) >= 3 and fields[1] == symbol:
+                tables.append(int(fields[2], 16))
+    require(len(tables) == 1, 'missing or ambiguous colour cube vtable')
+    table = tables[0] - base
+    require(rdata[1] <= table and table + 0x14 <= rdata[1] + rdata[2] and table % 4 == 0,
+            'colour cube vtable outside .rdata')
+
+    # ARTIST 0x820A1460. Slots +0x0C and +0x10 point to 0x8267DF70 and
+    # 0x8267DF60, both folded with other resource types. They load m_pixels
+    # at +4, subtract/add the base in r4 and store the result back at +4.
+    result = {'vtable': hex(tables[0])}
+    for name, slot, operation in [('FixDown', 0x0C, 0x7D645850), ('FixUp', 0x10, 0x7D6B2214)]:
+        target = u32(image, table + slot)
+        off = target - base
+        require(text[1] <= off and off + 16 <= text[1] + text[2] and off % 4 == 0,
+                f'colour cube {name} outside .text')
+        require(struct.unpack_from('>4I', image, off) == (0x81640004, operation, 0x91640004, 0x4E800020),
+                f'colour cube {name} at {target:#x} does not relocate the pixel pointer as ARTIST does')
+        result[name] = hex(target)
+    return result
+
+
 def export_table(pe, pe_data, xex, sec, base, expected, image, text_sec):
     """The range of the XEX export table, checked against the PE's export directory; None when the PE exports nothing.
 
@@ -237,6 +266,7 @@ def main():
     writable = next((s for s in sections if s[0] == '.data'), None)
     startup = verify_thread_startup(image, base, map_lines, writable, text_sec)
     buffer_reads = verify_locked_buffers(image, base, map_functions(map_lines), text_sec)
+    colour_cube = verify_colour_cube(image, base, map_lines, data_sec, text_sec)
     imp = headers[0x103ff]
     import_size, strings_size, libraries = u32(xex, imp), u32(xex, imp + 4), u32(xex, imp + 8)
     require(imp + import_size <= len(xex) and strings_size <= import_size - 12 and libraries > 0, 'bad import metadata')
@@ -265,6 +295,7 @@ def main():
               'exports_verified': exports[2] if exports else 0,
               'thread_startup_slots': startup,
               **buffer_reads,
+              'colour_cube': colour_cube,
               'sections_outside_image': excluded,
               'scope': 'Static mapped image with validated import metadata; no loader execution'}
     with args.output.open('x', encoding='utf-8') as out:

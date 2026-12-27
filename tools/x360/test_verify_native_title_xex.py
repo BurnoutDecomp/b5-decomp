@@ -2,7 +2,7 @@
 import struct
 import unittest
 
-from verify_native_title_xex import map_functions, verify_buffer_read, verify_thread_startup
+from verify_native_title_xex import map_functions, verify_buffer_read, verify_colour_cube, verify_thread_startup
 
 
 class ThreadStartupTests(unittest.TestCase):
@@ -94,6 +94,29 @@ class BufferReadTests(unittest.TestCase):
         struct.pack_into('>III', image, 0x100, 0x48000081, 0x60000000, 0x48000079)
         self.assertEqual(verify(), [{'call': '0x82000100', 'reader': '0x82000180'},
                                     {'call': '0x82000108', 'reader': '0x82000180'}])
+
+
+class ColourCubeTests(unittest.TestCase):
+    def test_virtual_slots_select_the_correct_relocation_directions(self):
+        image = bytearray(0x200)
+        lines = [' 0001:00000000 ??_7RwColourCubeResourceType@CgsResource@@6B@ 82000080 resource.obj']
+
+        def verify():
+            return verify_colour_cube(image, 0x82000000, lines, ('.rdata', 0x80, 0x80), ('.text', 0x100, 0x100))
+
+        # Both bodies can already exist under other names. Verify the table's
+        # selection even if a stale build inherits the base class's empty FixUp.
+        struct.pack_into('>4I', image, 0x100, 0x81640004, 0x7D645850, 0x91640004, 0x4E800020)
+        struct.pack_into('>4I', image, 0x110, 0x81640004, 0x7D6B2214, 0x91640004, 0x4E800020)
+        struct.pack_into('>I', image, 0x120, 0x4E800020)
+        struct.pack_into('>II', image, 0x8C, 0x82000100, 0x82000120)
+        with self.assertRaisesRegex(ValueError, 'FixUp'):
+            verify()
+        struct.pack_into('>II', image, 0x8C, 0x82000110, 0x82000100)
+        with self.assertRaisesRegex(ValueError, 'FixDown'):
+            verify()
+        struct.pack_into('>II', image, 0x8C, 0x82000100, 0x82000110)
+        self.assertEqual(verify(), {'vtable': '0x82000080', 'FixDown': '0x82000100', 'FixUp': '0x82000110'})
 
 
 if __name__ == '__main__':

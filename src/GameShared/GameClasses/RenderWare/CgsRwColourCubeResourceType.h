@@ -24,6 +24,12 @@ namespace CgsResource
         //     -- scratch/postfx_step9_final/boot1_BrnGame.log:387
         virtual uint32_t           GetTypeID() const;
         virtual ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const;
+        virtual bool               DeSerialise(void* lpResource) const;
+        virtual void               FixDown(void* lpResource, const rw::Resource& lrResource) const;
+        virtual void               FixUp(void* lpResource, const rw::Resource& lrResource) const;
+        virtual uint32_t           GetImportCount(const void* lpResource) const;
+        virtual void               GetImportPointer(const void* lpResource, uint32_t luIndex,
+                                                    uint32_t* lpuOffset, const void** lppValue) const;
     };
 }
 
