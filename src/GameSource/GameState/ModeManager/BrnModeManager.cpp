@@ -6186,32 +6186,32 @@ void ModeManager::HandleOnlineBurningHomeRunCheckForModeFinished()
     liNumActiveCars = lpScoringSystem->GetNumberOfActiveCars();
     if (liNumActiveCars > 0)
     {
-        // The first car with no checkpoint left ends the run; the local player times out unless on the blue team.
+        // The first car with no checkpoint left ends the run (PS3 :4458 tests its index after the loop); the local player times
+        // out unless on the blue team.
+        leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
         for (EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
              leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; leGlobalRaceCarIndex++)
         {
             if (CountCheckpointsRemaining(leGlobalRaceCarIndex) == 0)
             {
                 leRaceCarIndex = mpGameStateModule->GetActiveRaceCarIndex(leGlobalRaceCarIndex);
-                if (leRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
-                {
-                    lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->mbCompletedBurningHomeRun = true;
-
-                    leLocalPlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
-                    lbLocalPlayerTimedOut = false;
-                    if (lpScoringSystem->GetPlayerTeam(leLocalPlayerRaceCarIndex) != GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
-                    {
-                        lbLocalPlayerTimedOut = true;
-                    }
-
-                    GameStateModuleIO::PlayerFinishedModeEvent lPlayerFinishedModeEvent;   // :4472
-                    lPlayerFinishedModeEvent.mbTimedOut          = lbLocalPlayerTimedOut;
-                    lPlayerFinishedModeEvent.mbCarDestroyed      = false;
-                    lPlayerFinishedModeEvent.mbCrossedFinishLine = false;
-                    PlayerFinishedMode(&lPlayerFinishedModeEvent);
-                }
                 break;
             }
+        }
+        if (leRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+        {
+            lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->mbCompletedBurningHomeRun = true;
+            leLocalPlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
+            lbLocalPlayerTimedOut = false;
+            if (lpScoringSystem->GetPlayerTeam(leLocalPlayerRaceCarIndex) != GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
+            {
+                lbLocalPlayerTimedOut = true;
+            }
+            GameStateModuleIO::PlayerFinishedModeEvent lPlayerFinishedModeEvent;   // :4472
+            lPlayerFinishedModeEvent.mbTimedOut          = lbLocalPlayerTimedOut;
+            lPlayerFinishedModeEvent.mbCarDestroyed      = false;
+            lPlayerFinishedModeEvent.mbCrossedFinishLine = false;
+            PlayerFinishedMode(&lPlayerFinishedModeEvent);
         }
     }
 }

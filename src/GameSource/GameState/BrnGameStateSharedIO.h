@@ -1279,10 +1279,8 @@ namespace BrnGameState
 
         inline void OnlineScoringOutputInterface::Clear()
         {
-            for (s32 liAward = 0; liAward < 8; ++liAward)
-            {
-                maOnlineAwards[liAward] = E_ONLINE_AWARD_INVALID;
-            }
+            // DWARF lists no local here, and ARTIST's fill (0x8236C004..0x8236C020: the value's register before the count's) is a memset's.
+            memset(maOnlineAwards, E_ONLINE_AWARD_INVALID, sizeof(maOnlineAwards));
         }
         CGS_STATIC_ASSERT((offsetof(OnlineScoringOutputInterface, maOnlineAwards)          == 0x20), "OnlineScoringOutputInterface +0x20 drift");
         CGS_STATIC_ASSERT((offsetof(OnlineScoringOutputInterface, maiOnlineAwardVariables) == 0x40), "OnlineScoringOutputInterface +0x40 drift");

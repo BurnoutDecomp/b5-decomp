@@ -108,6 +108,12 @@ void Param::Initialise(u32 luHullIndex,
                        u32 luParam,
                        ParamSoaData& lParamSoaData)
 {
+    const Section* lpSection;     // DWARF BrnTrafficParam.cpp:120..:124
+    u32            luHistoryIndex;
+    u32            luSegmentId;
+    u32            luPlan;
+    u32            luSide;
+
     // The asserts carry ARTIST's unity path and lines (0x82755F98.., read from the image: 126 / 127 / 130 / 131 /
     // 132 / 133 / 135 / 137); the luParam range check is the inlined FastBitArray::IsBitSet assert (h:396), not a
     // check of its own.
@@ -121,7 +127,7 @@ void Param::Initialise(u32 luHullIndex,
                   "!lParamSoaData.mDyingParams.IsBitSet( luParam )", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 133);
     CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 135);
 
-    const Section* lpSection = lpHull->GetSection(luSectionIndex);
+    lpSection = lpHull->GetSection(luSectionIndex);
     CGS_ASSERT_AT(lpSection != 0, "lpSection", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 137);
 
     muSectionIndex      = static_cast<u8>(luSectionIndex);
@@ -135,28 +141,27 @@ void Param::Initialise(u32 luHullIndex,
     muVehicleType  = static_cast<u8>(luVehicleType);
     mfSpeed        = lpSection->mfSpeed;
     mfAcceleration = 0.0f;
-    mxFlags        = static_cast<u8>(E_FLAG_ALIVE);
     mfLastSpeed    = lpSection->mfSpeed;
+    mxFlags        = static_cast<u8>(E_FLAG_ALIVE);
 
     lParamSoaData.mAliveParams.SetBit(luParam);
 
     mxEffectAndHistoryState =
         static_cast<u8>(E_HISTORY_BORN | E_HISTORY_NEEDS_NEW_PLAN);          // asm: 0x12
-    mfNextStopLineParam       = FLT_MAX;
+    mfMaxAcceleration         = lpVehicleTraits->GetAccelerationModifier() * KF_PARAM_MAX_ACCEL_FORCE;
     mSympCrashTarget.SetInvalid();
     miBehaviour               = KI_BEHAVIOUR_NORMAL;
     muCurrentSectionDirection = E_DIR_STRAIGHT_ON;
     muNextStopLineIndex       = static_cast<u8>(KU_UNKNOWN_STOPLINE);
-    mfMaxAcceleration         = lpVehicleTraits->GetAccelerationModifier() * KF_PARAM_MAX_ACCEL_FORCE;
-    muNextHistoryToWrite      = 0;
+    mfNextStopLineParam       = FLT_MAX;
 
-    const u16 luSegmentId =
-        static_cast<u16>(muCurrentSegment + lpSection->muRungOffset);
-    for (u32 luHistoryIndex = 0;
+    luSegmentId = muCurrentSegment + lpSection->muRungOffset;
+    muNextHistoryToWrite      = 0;
+    for (luHistoryIndex = 0;
          luHistoryIndex < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER;
          ++luHistoryIndex)
     {
-        mauHistorySegments[luHistoryIndex] = luSegmentId;
+        mauHistorySegments[luHistoryIndex] = static_cast<u16>(luSegmentId);
         mauHistoryHulls[luHistoryIndex]    = static_cast<u16>(luHullIndex);
     }
 
@@ -174,12 +179,12 @@ void Param::Initialise(u32 luHullIndex,
         mfBackDist -= KF_PARAM_CAB_BACK_DIST_EXTENSION;
     }
 
-    for (u32 luPlan = 0; luPlan < KU_PARAM_NUM_PLANS; ++luPlan)
+    for (luPlan = 0; luPlan < KU_PARAM_NUM_PLANS; ++luPlan)
     {
         maPlans[luPlan].muType = ParamPlan::E_TYPE_NONE;
     }
 
-    for (u32 luSide = E_LEFT; luSide < E_SIDE_COUNT; ++luSide)
+    for (luSide = E_LEFT; luSide < E_SIDE_COUNT; ++luSide)
     {
         mauNeighbourData[luSide]    = static_cast<u16>(KU_UNKNOWN_NEIGHBOUR);
         mauNeighbourEndRung[luSide] = KU_PARAM_INVALID_NEIGHBOUR_END_RUNG;
@@ -234,7 +239,7 @@ void Param::ReinsertInLanes(u32 luHullIndex,
          luHistoryIndex < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER;
          ++luHistoryIndex)
     {
-        mauHistorySegments[luHistoryIndex] = luSegmentId;
+        mauHistorySegments[luHistoryIndex] = static_cast<u16>(luSegmentId);
         mauHistoryHulls[luHistoryIndex]    = static_cast<u16>(luHullIndex);
     }
 

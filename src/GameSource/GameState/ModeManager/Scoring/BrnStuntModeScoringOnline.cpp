@@ -320,9 +320,9 @@ u16 StuntModeScoringOnline::CalculateChainedMultipliers(u32 luAwesomeStuntTypes,
         u32 luRunningStuntTypes = luAwesomeStuntTypes;
         for (u32 luIndex = 0; luIndex < maChainableMultiplierInfo.GetLength(); ++luIndex)
         {
-            if (lpCarsAroundPlayer->IsBitSet(static_cast<u32>(maChainableMultiplierInfo[luIndex].miRaceCarIndex)))
+            if (lpCarsAroundPlayer->IsBitSet(static_cast<u32>(maChainableMultiplierInfo.GetItem(luIndex).miRaceCarIndex)))
             {
-                luRunningStuntTypes &= maChainableMultiplierInfo[luIndex].mMultiplierInfo.muMultiplierStuntTypes;
+                luRunningStuntTypes &= maChainableMultiplierInfo.GetItem(luIndex).mMultiplierInfo.muMultiplierStuntTypes;
                 if (luRunningStuntTypes == 0)
                 {
                     break;

@@ -3001,7 +3001,6 @@ void TrafficEntityModule::PreSceneUpdate(CgsModule::IOBufferStack* lpInputBuffer
             KillDyingVehicleEntities(lpOutput);
             CreateNewVehicleEntities(lpOutput);
             UpdateCollidableVehicles(lpInput, lpOutput);
-            GenerateCrashedVehicleEvents(lpOutput);
         }
         else
         {
@@ -3009,8 +3008,9 @@ void TrafficEntityModule::PreSceneUpdate(CgsModule::IOBufferStack* lpInputBuffer
             mfSimTimeStep           = 0.0f;
             mfSimTimeStepMultiplier = 0.0f;
             mfSimTimeStepVec        = 0.0f;
-            GenerateCrashedVehicleEvents(lpOutput);
         }
+        // Once, after both arms (PS3 :2125).
+        GenerateCrashedVehicleEvents(lpOutput);
         break;
 
     case E_STATE_STARTING_UP:
@@ -6540,7 +6540,7 @@ void TrafficEntityModule::CreateBodiesForCrashingNetworkTraffic(BrnTrafficIO::Ou
 }
 
 // ----------------------------------------------------------------------------
-// TrafficEntityModule::HandleExternalRequests  @ 0x8274B660   PARTIAL
+// TrafficEntityModule::HandleExternalRequests  @ 0x8274B660
 //
 // Caller: PostPhysicsUpdate @0x8274E6D0, before the state machine runs.
 // ----------------------------------------------------------------------------
@@ -6674,7 +6674,15 @@ void TrafficEntityModule::HandleExternalRequests(
             break;
         }
 
+        // Two cases with equal bodies, which the compiler folds at 0x8274BE4C: PS3 has 16 lines between :5898 and :5914, and the
+        // register of mbIsOnlineGameMode's offset (r22, 0x8274B77C) counts one more read of it than a shared body makes.
         case BrnGameState::GameStateModuleIO::E_ACTION_LOCAL_PLAYER_DISCONNECTED:
+            if (mbIsOnlineGameMode)
+            {
+                RestartTraffic();
+            }
+            break;
+
         case BrnGameState::GameStateModuleIO::E_ACTION_LOCAL_PLAYER_LEFT_GAME:
             if (mbIsOnlineGameMode)
             {
@@ -12049,7 +12057,7 @@ void TrafficEntityModule::UpdateParams_PrecalcBehaviourParams(u32 luParam,
 
         lpNeedToSlowData->miBehaviour   = 3;
         lpNeedToSlowData->mfTargetSpeed = rw::math::fpu::Min(static_cast<f32>(lfTargetSpeed), lfSectionSpeed);
-        lpNeedToSlowData->mfStopDist    = lfFollowPlayerDist;
+        lpNeedToSlowData->mfStopDist    = lfFollowPlayerDist.GetFloat();   // read in place, 0x82718408
         break;
     }
 

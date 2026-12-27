@@ -1549,57 +1549,58 @@ s32 RacingLineGenerator::GetLocalSectionID(RacingLine* lpRacingLine, Vector2 lVP
                 return lIndex;
             }
         }
+
+        CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
+        return BrnWorld::KI_INVALID_SECTION_INDEX;
     }
-    else
+
+    lpCurrentSectionData = GetSectionPointer(lpRacingLine, liSectionGuess);
+    if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
     {
-        lpCurrentSectionData = GetSectionPointer(lpRacingLine, liSectionGuess);
+        CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
+        return liSectionGuess;
+    }
+
+    // The neighbours, then outwards from the guess: forwards, and last backwards.
+    s32 liNeighbourSectionGuess = liSectionGuess + 1;
+    if (CacheUpToDate(lpRacingLine, liNeighbourSectionGuess))
+    {
+        lpCurrentSectionData = GetSectionPointer(lpRacingLine, liNeighbourSectionGuess);
         if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
         {
             CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-            return liSectionGuess;
+            return liNeighbourSectionGuess;
         }
+    }
 
-        // The neighbours, then outwards from the guess: forwards, and last backwards.
-        s32 liNeighbourSectionGuess = liSectionGuess + 1;
-        if (CacheUpToDate(lpRacingLine, liNeighbourSectionGuess))
+    liNeighbourSectionGuess = liSectionGuess - 1;
+    if (CacheUpToDate(lpRacingLine, liNeighbourSectionGuess))
+    {
+        lpCurrentSectionData = GetSectionPointer(lpRacingLine, liNeighbourSectionGuess);
+        if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
         {
-            lpCurrentSectionData = GetSectionPointer(lpRacingLine, liNeighbourSectionGuess);
-            if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
-            {
-                CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-                return liNeighbourSectionGuess;
-            }
+            CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
+            return liNeighbourSectionGuess;
         }
+    }
 
-        liNeighbourSectionGuess = liSectionGuess - 1;
-        if (CacheUpToDate(lpRacingLine, liNeighbourSectionGuess))
+    for (lIndex = liSectionGuess + 2; lIndex <= lpRacingLine->mLastSectionInCache; ++lIndex)
+    {
+        lpCurrentSectionData = GetSectionPointer(lpRacingLine, lIndex);
+        if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
         {
-            lpCurrentSectionData = GetSectionPointer(lpRacingLine, liNeighbourSectionGuess);
-            if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
-            {
-                CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-                return liNeighbourSectionGuess;
-            }
+            CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
+            return lIndex;
         }
+    }
 
-        for (lIndex = liSectionGuess + 2; lIndex <= lpRacingLine->mLastSectionInCache; ++lIndex)
+    for (lIndex = liSectionGuess - 2; lIndex >= lpRacingLine->mFirstSectionInCache; --lIndex)
+    {
+        lpCurrentSectionData = GetSectionPointer(lpRacingLine, lIndex);
+        if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
         {
-            lpCurrentSectionData = GetSectionPointer(lpRacingLine, lIndex);
-            if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
-            {
-                CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-                return lIndex;
-            }
-        }
-
-        for (lIndex = liSectionGuess - 2; lIndex >= lpRacingLine->mFirstSectionInCache; --lIndex)
-        {
-            lpCurrentSectionData = GetSectionPointer(lpRacingLine, lIndex);
-            if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
-            {
-                CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-                return lIndex;
-            }
+            CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
+            return lIndex;
         }
     }
 

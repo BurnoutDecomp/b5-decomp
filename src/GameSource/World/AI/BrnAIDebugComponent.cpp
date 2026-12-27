@@ -1369,18 +1369,17 @@ void AIDebugComponent::DrawAISectionEdge(CgsDev::Debug3DImmediateRender* lpDispl
 
                 if (lbArrowLeft)                                                       // :1883
                 {
-                    lpDisplay->DrawSolidTriangle(Vector3(lCornerPos.GetX(), lfY - 12.0f /* 0x82013FB0 */, lCornerPos.GetY()),
-                                                 Vector3(lCornerPos.GetX(), lfY - 2.0f /* 0x820C41F4 */, lCornerPos.GetY()),
-                                                 Vector3(lNextCornerPos.GetX(), lfY - 6.0f /* 0x820C4250 */, lNextCornerPos.GetY()),
-                                                 rw::RGBA(255, 0, 0, static_cast<u8>(liAlpha)));
+                    lPoint0 = Vector3(lCornerPos.GetX(), lfY - 12.0f /* 0x82013FB0 */, lCornerPos.GetY());
+                    lPoint1 = Vector3(lCornerPos.GetX(), lfY - 2.0f /* 0x820C41F4 */, lCornerPos.GetY());
+                    lPoint2 = Vector3(lNextCornerPos.GetX(), lfY - 6.0f /* 0x820C4250 */, lNextCornerPos.GetY());
                 }
                 else
                 {
-                    lpDisplay->DrawSolidTriangle(Vector3(lCornerPos.GetX(), lfY - 6.0f, lCornerPos.GetY()),   // :1896
-                                                 Vector3(lNextCornerPos.GetX(), lfY - 2.0f, lNextCornerPos.GetY()),
-                                                 Vector3(lNextCornerPos.GetX(), lfY - 12.0f, lNextCornerPos.GetY()),
-                                                 rw::RGBA(255, 0, 0, static_cast<u8>(liAlpha)));
+                    lPoint0 = Vector3(lCornerPos.GetX(), lfY - 6.0f, lCornerPos.GetY());
+                    lPoint1 = Vector3(lNextCornerPos.GetX(), lfY - 2.0f, lNextCornerPos.GetY());
+                    lPoint2 = Vector3(lNextCornerPos.GetX(), lfY - 12.0f, lNextCornerPos.GetY());
                 }
+                lpDisplay->DrawSolidTriangle(lPoint0, lPoint1, lPoint2, rw::RGBA(255, 0, 0, static_cast<u8>(liAlpha)));   // one call for both sides, PS3 :1896
             }
         }
     }

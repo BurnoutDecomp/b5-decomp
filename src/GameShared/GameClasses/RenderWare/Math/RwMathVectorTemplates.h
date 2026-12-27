@@ -230,6 +230,10 @@ public:
     const Vector3Template<Type>& GetX() const { return xAxis; }
     const Vector3Template<Type>& GetY() const { return yAxis; }
     const Vector3Template<Type>& GetZ() const { return zAxis; }
+    // matrix33.h:173 / :179 / :252 -- a row and an element by index.
+    Vector3Template<Type>& GetRow(int liRow) { return (&xAxis)[liRow]; }
+    const Vector3Template<Type>& GetRow(int liRow) const { return (&xAxis)[liRow]; }
+    void SetElem(int liRow, int liColumn, Type lValue) { GetRow(liRow).GetComponent(liColumn) = lValue; }
     // matrix33.h:265..:267
     // matrix33.h:125 -- DWARF's call list in BrnSkyDomeManager::CreateGeometry: three Vector3Template::Set.
     void SetIdentity()
@@ -272,17 +276,15 @@ template <typename Type>
 inline Matrix33Template<Type> Mult(const Matrix33Template<Type>& lLhs,
                                    const Matrix33Template<Type>& lRhs)
 {
-    return Matrix33Template<Type>(
-        lLhs.GetX().GetX() * lRhs.GetX().GetX() + lLhs.GetX().GetY() * lRhs.GetY().GetX() + lLhs.GetX().GetZ() * lRhs.GetZ().GetX(),
-        lLhs.GetX().GetX() * lRhs.GetX().GetY() + lLhs.GetX().GetY() * lRhs.GetY().GetY() + lLhs.GetX().GetZ() * lRhs.GetZ().GetY(),
-        lLhs.GetX().GetX() * lRhs.GetX().GetZ() + lLhs.GetX().GetY() * lRhs.GetY().GetZ() + lLhs.GetX().GetZ() * lRhs.GetZ().GetZ(),
-        lLhs.GetY().GetX() * lRhs.GetX().GetX() + lLhs.GetY().GetY() * lRhs.GetY().GetX() + lLhs.GetY().GetZ() * lRhs.GetZ().GetX(),
-        lLhs.GetY().GetX() * lRhs.GetX().GetY() + lLhs.GetY().GetY() * lRhs.GetY().GetY() + lLhs.GetY().GetZ() * lRhs.GetZ().GetY(),
-        lLhs.GetY().GetX() * lRhs.GetX().GetZ() + lLhs.GetY().GetY() * lRhs.GetY().GetZ() + lLhs.GetY().GetZ() * lRhs.GetZ().GetZ(),
-        lLhs.GetZ().GetX() * lRhs.GetX().GetX() + lLhs.GetZ().GetY() * lRhs.GetY().GetX() + lLhs.GetZ().GetZ() * lRhs.GetZ().GetX(),
-        lLhs.GetZ().GetX() * lRhs.GetX().GetY() + lLhs.GetZ().GetY() * lRhs.GetY().GetY() + lLhs.GetZ().GetZ() * lRhs.GetZ().GetY(),
-        lLhs.GetZ().GetX() * lRhs.GetX().GetZ() + lLhs.GetZ().GetY() * lRhs.GetY().GetZ() + lLhs.GetZ().GetZ() * lRhs.GetZ().GetZ());
-}
+    // PS3 matrix33_operation.h:75 loops over the rows and stores each element as it is computed (matrix33.h:255).
+    Matrix33Template<Type> lResult;
+    for (int liRow = 0; liRow < 3; ++liRow)
+    {
+        lResult.SetElem(liRow, 0, lLhs.GetRow(liRow).GetX() * lRhs.GetX().GetX() + lLhs.GetRow(liRow).GetY() * lRhs.GetY().GetX() + lLhs.GetRow(liRow).GetZ() * lRhs.GetZ().GetX());
+        lResult.SetElem(liRow, 1, lLhs.GetRow(liRow).GetX() * lRhs.GetX().GetY() + lLhs.GetRow(liRow).GetY() * lRhs.GetY().GetY() + lLhs.GetRow(liRow).GetZ() * lRhs.GetZ().GetY());
+        lResult.SetElem(liRow, 2, lLhs.GetRow(liRow).GetX() * lRhs.GetX().GetZ() + lLhs.GetRow(liRow).GetY() * lRhs.GetY().GetZ() + lLhs.GetRow(liRow).GetZ() * lRhs.GetZ().GetZ());
+    }
+    return lResult;}
 
 // DWARF fpu/matrix33_operation.h:1228
 template <typename Type>
