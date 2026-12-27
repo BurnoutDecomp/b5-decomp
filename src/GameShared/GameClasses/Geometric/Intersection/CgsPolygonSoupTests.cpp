@@ -77,34 +77,34 @@ namespace CgsGeometric
         Triangle4* lpTriangle4 = &lpBuffer[liBufferEntry];
 
         {
-            VectorIntrinsic temp0 = VecMergeHigh_Word(lpTemp->maV0[0].mV, lpTemp->maV0[2].mV);
-            VectorIntrinsic temp1 = VecMergeHigh_Word(lpTemp->maV0[1].mV, lpTemp->maV0[3].mV);
-            VectorIntrinsic temp2 = VecMergeLow_Word(lpTemp->maV0[0].mV, lpTemp->maV0[2].mV);
-            VectorIntrinsic temp3 = VecMergeLow_Word(lpTemp->maV0[1].mV, lpTemp->maV0[3].mV);
-            lpTriangle4->mVertex0X.mV = VecMergeHigh_Word(temp0, temp1);
-            lpTriangle4->mVertex0Y.mV = VecMergeLow_Word(temp0, temp1);
-            lpTriangle4->mVertex0Z.mV = VecMergeHigh_Word(temp2, temp3);
-            lWTemp = VecMergeLow_Word(temp2, temp3);
+            VectorIntrinsic temp0 = __vmrghw(lpTemp->maV0[0].mV, lpTemp->maV0[2].mV);
+            VectorIntrinsic temp1 = __vmrghw(lpTemp->maV0[1].mV, lpTemp->maV0[3].mV);
+            VectorIntrinsic temp2 = __vmrglw(lpTemp->maV0[0].mV, lpTemp->maV0[2].mV);
+            VectorIntrinsic temp3 = __vmrglw(lpTemp->maV0[1].mV, lpTemp->maV0[3].mV);
+            lpTriangle4->mVertex0X.mV = __vmrghw(temp0, temp1);
+            lpTriangle4->mVertex0Y.mV = __vmrglw(temp0, temp1);
+            lpTriangle4->mVertex0Z.mV = __vmrghw(temp2, temp3);
+            lWTemp = __vmrglw(temp2, temp3);
         }
         {
-            VectorIntrinsic temp0 = VecMergeHigh_Word(lpTemp->maV1[0].mV, lpTemp->maV1[2].mV);
-            VectorIntrinsic temp1 = VecMergeHigh_Word(lpTemp->maV1[1].mV, lpTemp->maV1[3].mV);
-            VectorIntrinsic temp2 = VecMergeLow_Word(lpTemp->maV1[0].mV, lpTemp->maV1[2].mV);
-            VectorIntrinsic temp3 = VecMergeLow_Word(lpTemp->maV1[1].mV, lpTemp->maV1[3].mV);
-            lpTriangle4->mVertex1X.mV = VecMergeHigh_Word(temp0, temp1);
-            lpTriangle4->mVertex1Y.mV = VecMergeLow_Word(temp0, temp1);
-            lpTriangle4->mVertex1Z.mV = VecMergeHigh_Word(temp2, temp3);
-            lWTemp = VecMergeLow_Word(temp2, temp3);
+            VectorIntrinsic temp0 = __vmrghw(lpTemp->maV1[0].mV, lpTemp->maV1[2].mV);
+            VectorIntrinsic temp1 = __vmrghw(lpTemp->maV1[1].mV, lpTemp->maV1[3].mV);
+            VectorIntrinsic temp2 = __vmrglw(lpTemp->maV1[0].mV, lpTemp->maV1[2].mV);
+            VectorIntrinsic temp3 = __vmrglw(lpTemp->maV1[1].mV, lpTemp->maV1[3].mV);
+            lpTriangle4->mVertex1X.mV = __vmrghw(temp0, temp1);
+            lpTriangle4->mVertex1Y.mV = __vmrglw(temp0, temp1);
+            lpTriangle4->mVertex1Z.mV = __vmrghw(temp2, temp3);
+            lWTemp = __vmrglw(temp2, temp3);
         }
         {
-            VectorIntrinsic temp0 = VecMergeHigh_Word(lpTemp->maV2[0].mV, lpTemp->maV2[2].mV);
-            VectorIntrinsic temp1 = VecMergeHigh_Word(lpTemp->maV2[1].mV, lpTemp->maV2[3].mV);
-            VectorIntrinsic temp2 = VecMergeLow_Word(lpTemp->maV2[0].mV, lpTemp->maV2[2].mV);
-            VectorIntrinsic temp3 = VecMergeLow_Word(lpTemp->maV2[1].mV, lpTemp->maV2[3].mV);
-            lpTriangle4->mVertex2X.mV = VecMergeHigh_Word(temp0, temp1);
-            lpTriangle4->mVertex2Y.mV = VecMergeLow_Word(temp0, temp1);
-            lpTriangle4->mVertex2Z.mV = VecMergeHigh_Word(temp2, temp3);
-            lWTemp = VecMergeLow_Word(temp2, temp3);
+            VectorIntrinsic temp0 = __vmrghw(lpTemp->maV2[0].mV, lpTemp->maV2[2].mV);
+            VectorIntrinsic temp1 = __vmrghw(lpTemp->maV2[1].mV, lpTemp->maV2[3].mV);
+            VectorIntrinsic temp2 = __vmrglw(lpTemp->maV2[0].mV, lpTemp->maV2[2].mV);
+            VectorIntrinsic temp3 = __vmrglw(lpTemp->maV2[1].mV, lpTemp->maV2[3].mV);
+            lpTriangle4->mVertex2X.mV = __vmrghw(temp0, temp1);
+            lpTriangle4->mVertex2Y.mV = __vmrglw(temp0, temp1);
+            lpTriangle4->mVertex2Z.mV = __vmrghw(temp2, temp3);
+            lWTemp = __vmrglw(temp2, temp3);
         }
 
         lpTriangle4->mEdge0Cosigns = MergeFloatVectors(lpTemp->maEC0[0].mV, lpTemp->maEC0[1].mV, lpTemp->maEC0[2].mV, lpTemp->maEC0[3].mV);

@@ -746,23 +746,24 @@ namespace
     {
         using namespace rw::math::vpu;
 
-        const Matrix44 lCorners = Transpose(Matrix44(Vector4(arCorners.edges[0].base.mV), Vector4(arCorners.edges[1].base.mV),
-                                                     Vector4(arCorners.edges[2].base.mV), NUMCORNERS == 4 ? Vector4(arCorners.edges[3].base.mV) : GetVector4_Zero()));
-        const Matrix44 lBases = Transpose(Matrix44(Vector4(arPlanes.edges[0].base.mV), Vector4(arPlanes.edges[1].base.mV),
-                                                   Vector4(arPlanes.edges[2].base.mV), NUMPLANES == 4 ? Vector4(arPlanes.edges[3].base.mV) : GetVector4_Zero()));
-        const Matrix44 lNormals = Transpose(Matrix44(Vector4(arPlanes.edges[0].pn.mV), Vector4(arPlanes.edges[1].pn.mV),
-                                                     Vector4(arPlanes.edges[2].pn.mV), NUMPLANES == 4 ? Vector4(arPlanes.edges[3].pn.mV) : GetVector4_Zero()));
+        const Matrix44 lCornersAOS(Vector4(arCorners.edges[0].base.mV), Vector4(arCorners.edges[1].base.mV),
+                                   Vector4(arCorners.edges[2].base.mV), NUMCORNERS == 4 ? Vector4(arCorners.edges[3].base.mV) : GetVector4_Zero());
+        const Matrix44 lBasesAOS(Vector4(arPlanes.edges[0].base.mV), Vector4(arPlanes.edges[1].base.mV),
+                                 Vector4(arPlanes.edges[2].base.mV), NUMPLANES == 4 ? Vector4(arPlanes.edges[3].base.mV) : GetVector4_Zero());
+        const Matrix44 lNormalsAOS(Vector4(arPlanes.edges[0].pn.mV), Vector4(arPlanes.edges[1].pn.mV),
+                                   Vector4(arPlanes.edges[2].pn.mV), NUMPLANES == 4 ? Vector4(arPlanes.edges[3].pn.mV) : GetVector4_Zero());
+        const Matrix44 lCorners = Transpose(lCornersAOS);
+        const Matrix44 lBases = Transpose(lBasesAOS);
+        const Matrix44 lNormals = Transpose(lNormalsAOS);
 
-        const Vector4 lDirectionX(__vspltw(arSepDir.mV, 0));
-        const Vector4 lDirectionY(__vspltw(arSepDir.mV, 1));
-        const Vector4 lDirectionZ(__vspltw(arSepDir.mV, 2));
-        const Vector4 lDistance = (Vector4(__vspltw(lBases.xAxis.mV, 0)) - lCorners.xAxis) * lDirectionX +
-                                  (Vector4(__vspltw(lBases.yAxis.mV, 0)) - lCorners.yAxis) * lDirectionY +
-                                  (Vector4(__vspltw(lBases.zAxis.mV, 0)) - lCorners.zAxis) * lDirectionZ;
+        const Vector4 lDistance = (Vector4(__vspltw(lBases.xAxis.mV, 0)) - lCorners.xAxis) * Vector4(__vspltw(arSepDir.mV, 0)) +
+                                  (Vector4(__vspltw(lBases.yAxis.mV, 0)) - lCorners.yAxis) * Vector4(__vspltw(arSepDir.mV, 1)) +
+                                  (Vector4(__vspltw(lBases.zAxis.mV, 0)) - lCorners.zAxis) * Vector4(__vspltw(arSepDir.mV, 2));
         Matrix44 lPoints;
-        lPoints.xAxis = lDistance * lDirectionX + lCorners.xAxis;
-        lPoints.yAxis = lDistance * lDirectionY + lCorners.yAxis;
-        lPoints.zAxis = lDistance * lDirectionZ + lCorners.zAxis;
+        lPoints.xAxis = lDistance * Vector4(__vspltw(arSepDir.mV, 0)) + lCorners.xAxis;
+        lPoints.yAxis = lDistance * Vector4(__vspltw(arSepDir.mV, 1)) + lCorners.yAxis;
+        lPoints.zAxis = lDistance * Vector4(__vspltw(arSepDir.mV, 2)) + lCorners.zAxis;
+        lPoints.wAxis = GetVector4_One();
 
         const Mask4 lInside0 = InsideEdge<0>(lPoints, lBases, lNormals);
         const Mask4 lInside1 = InsideEdge<1>(lPoints, lBases, lNormals);
@@ -773,12 +774,11 @@ namespace
             lInside = And(lInside, InsideEdge<3>(lPoints, lBases, lNormals));
         }
 
-        lPoints.wAxis = GetVector4_One();
         lPoints = Transpose(lPoints);
-        const Vector3 lPlanePoint1 = arFace1.edges[0].base;
-        const Vector3 lPlaneNormal1 = arFace1.ownNormal;
         const Vector3 lPlanePoint2 = arFace2.edges[0].base;
         const Vector3 lPlaneNormal2 = arFace2.ownNormal;
+        const Vector3 lPlanePoint1 = arFace1.edges[0].base;
+        const Vector3 lPlaneNormal1 = arFace1.ownNormal;
         Vector3 laPoints1[NUMCORNERS];
         Vector3 laPoints2[NUMCORNERS];
         laPoints1[0] = ProjectToPlane(Vector3(lPoints.xAxis.mV), lPlanePoint1, lPlaneNormal1);

@@ -291,7 +291,7 @@ void ContactGeneratorJob::Execute(void* lpvJobData)
 // stale road surface to AddTractionPoint -- a textbook silent-drop. Kept unconditional.
 //
 // The test itself is CgsGeometric::TestLinesAgainstTriangle4 (DWARF CgsLineTests.cpp:846), expanded at 0x82921B28..0x82922140. Still different: two spill slots
-// (0x82921AA4 / 0x82921AC8: the cursor's address and the assert's text).
+// (0x82921AAC / 0x82921AE0: the cursor's address and the assert's text) and the operand order of the line start's load (0x829221C0).
 // =============================================================================================
 void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
 {
@@ -335,8 +335,6 @@ void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
     while (lConsumer.ReadCo(lpCommand, &luCommandIndex) == 0)
     {
         const TriangleList lTriangleList = lpCommand->mTriangleList;
-        const CgsGeometric::Triangle4* lpTriangles = lTriangleList.mpTriangles;
-        const s32 liNumTriangles = lTriangleList.miNumTriangles;
         const s32 liNumLines = lpCommand->miNumLines;
         const Vector3* lpaLineStart = lpCommand->maLineStart;
         const Vector3* lpaLineEnd = lpCommand->maLineEnd;
@@ -346,7 +344,7 @@ void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
         VecFloat laSurfaceTag[Desc::KI_MAX_NUM_LINES];
         Vector4  laNormal[Desc::KI_MAX_NUM_LINES];
 
-        CgsGeometric::TestLinesAgainstTriangle4(lpTriangles, liNumTriangles, liNumLines, lpaLineStart, lpaLineEnd,
+        CgsGeometric::TestLinesAgainstTriangle4(lTriangleList.mpTriangles, lTriangleList.miNumTriangles, liNumLines, lpaLineStart, lpaLineEnd,
                                                 laLineParam, laNormal, laSurfaceTag, labHit);
 
         // Every slot is cleared, a miss included (0x82922144..0x829221F4).
