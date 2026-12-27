@@ -1014,28 +1014,30 @@ namespace Vehicle
             for (s32 liOverlappedIndex = 0; liOverlappedIndex < 8; ++liOverlappedIndex)   // :487
             {
                 // mOverlappingRaceCars is the symmetric 8x8 matrix StartVehicleContactGeneration fills (8 * carA + carB).
-                if (liHiddenRaceCarIndex != liOverlappedIndex                                   // :490
-                    && mOverlappingRaceCars.IsBitSet(liHiddenRaceCarIndex * 8 + liOverlappedIndex))   // :493
+                if (liHiddenRaceCarIndex != liOverlappedIndex)                                  // :490
                 {
-                    RaceCarPhysics* lpRaceCar1 = &maRaceCarVehicles[liHiddenRaceCarIndex];      // :497
-                    RaceCarPhysics* lpRaceCar2 = &maRaceCarVehicles[liOverlappedIndex];         // :498
-
-                    // The boxes are grown a little, so a car does not appear the instant its hull clears its partner.
-                    Vector3 lHalfExtents1 = lpRaceCar1->GetHalfExtent() * KVF_BOX_SIZE_MODIFIER;   // :500
-                    Vector3 lHalfExtents2 = lpRaceCar2->GetHalfExtent() * KVF_BOX_SIZE_MODIFIER;   // :501
-
-                    Matrix44Affine lTransform1 = lpRaceCar1->GetGraphicsVehicleTransform();     // :503
-                    Matrix44Affine lTransform2 = lpRaceCar2->GetGraphicsVehicleTransform();     // :504
-
-                    CgsGeometric::Box lCar1Box;                                                 // :507
-                    CgsGeometric::Box lCar2Box;                                                 // :508
-                    lCar1Box.Set(lTransform1, lHalfExtents1, rw::math::vpu::GetVecFloat_Zero());   // :510
-                    lCar2Box.Set(lTransform2, lHalfExtents2, rw::math::vpu::GetVecFloat_Zero());   // :511
-
-                    if (CgsGeometric::BoxOverlappingTest(lCar1Box, lCar2Box).GetBool())
+                    if (mOverlappingRaceCars.IsBitSet(liHiddenRaceCarIndex * 8 + liOverlappedIndex))   // :493
                     {
-                        lbOverlappingSomething = true;
-                        break;
+                        RaceCarPhysics* lpRaceCar1 = &maRaceCarVehicles[liHiddenRaceCarIndex];      // :497
+                        RaceCarPhysics* lpRaceCar2 = &maRaceCarVehicles[liOverlappedIndex];         // :498
+
+                        // The boxes are grown a little, so a car does not appear the instant its hull clears its partner.
+                        Vector3 lHalfExtents1 = lpRaceCar1->GetHalfExtent() * KVF_BOX_SIZE_MODIFIER;   // :500
+                        Vector3 lHalfExtents2 = lpRaceCar2->GetHalfExtent() * KVF_BOX_SIZE_MODIFIER;   // :501
+
+                        Matrix44Affine lTransform1 = lpRaceCar1->GetGraphicsVehicleTransform();     // :503
+                        Matrix44Affine lTransform2 = lpRaceCar2->GetGraphicsVehicleTransform();     // :504
+
+                        CgsGeometric::Box lCar1Box;                                                 // :507
+                        CgsGeometric::Box lCar2Box;                                                 // :508
+                        lCar1Box.Set(lTransform1, lHalfExtents1, rw::math::vpu::GetVecFloat_Zero());   // :510
+                        lCar2Box.Set(lTransform2, lHalfExtents2, rw::math::vpu::GetVecFloat_Zero());   // :511
+
+                        if (CgsGeometric::BoxOverlappingTest(lCar1Box, lCar2Box).GetBool())
+                        {
+                            lbOverlappingSomething = true;
+                            break;
+                        }
                     }
                 }
             }

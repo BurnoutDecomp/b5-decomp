@@ -1481,14 +1481,13 @@ namespace Vehicle
                     mbRollingInAir = true;
                 }
 
-                // Landing assist: once the roll is nearly over, damp it unless the driver steers with it.
-                if (mbRollingInAir && vpu::Abs(lvfXAxisY) < gfMinRollToAllowCorrection && mTransform.yAxis.Y() > 0.0f)   // :2547
+                // Landing assist: once the roll is nearly over, damp it unless the driver steers with it. One condition over the
+                // PS3 lines :2547..:2551 (its vector compares and the sign test stand on :2551 together).
+                if (mbRollingInAir && vpu::Abs(lvfXAxisY) < gfMinRollToAllowCorrection && mTransform.yAxis.Y() > 0.0f
+                    && vpu::Sgn(lvfRollVelocity).GetFloat() != rw::math::fpu::Sgn(lpControls->mfSteering))
                 {
-                    if (vpu::Sgn(lvfRollVelocity).GetFloat() != rw::math::fpu::Sgn(lpControls->mfSteering))   // :2551
-                    {
-                        mAngularVelocity -= mTransform.zAxis
-                                            * (lvfRollVelocity * (rw::math::fpu::Abs(lpControls->mfSteering) * gfLandingAssistDamping * lvfSimTimerTimeStep * 60.0f));   // :2556
-                    }
+                    mAngularVelocity -= mTransform.zAxis
+                                        * (lvfRollVelocity * (rw::math::fpu::Abs(lpControls->mfSteering) * gfLandingAssistDamping * lvfSimTimerTimeStep * 60.0f));   // :2556
                 }
 
                 lvfRollVelocity = vpu::Dot(mAngularVelocity, mTransform.zAxis);                            // :2560

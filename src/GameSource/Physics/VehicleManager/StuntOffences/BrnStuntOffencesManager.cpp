@@ -620,7 +620,10 @@ namespace BrnPhysics
                         return -1;
                     }
 
-                    lvToCheckPosition += lvDirection * 2.0f;
+                    // ARTIST loads the 2.0 again on every pass (0x82613D14, its page held in r17) where it keeps the literals
+                    // 30, 1 and 0.01 in registers: a named constant. Its name is ours, the PS3 build has no copy of this function.
+                    static const f32 KF_TAILGATING_POINT_AHEAD = 2.0f;   // 0x82001D9C
+                    lvToCheckPosition += lvDirection * KF_TAILGATING_POINT_AHEAD;
                     if (IsWithinTailgatingCone(-lvDirection, lvToCheckPosition, lvPosition))
                     {
                         const f32 lfDistSq = vpu::MagnitudeSquared(lvPosition - lvToCheckPosition);
