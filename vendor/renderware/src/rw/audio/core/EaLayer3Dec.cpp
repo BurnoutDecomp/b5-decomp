@@ -69,7 +69,10 @@ bool EaLayer3DecBase::CreateInstance(Decoder *pDecoder, char version)
     self->mpEncodedSample = 0;
     self->mTotalChannels = self->mucChannelCount;
     self->mNumEaLayer3CoreInstances = (self->mTotalChannels + 1) / 2;
-    self->mppEaLayer3Core = reinterpret_cast<EALayer3Core **>(self + 1);
+    // The table follows the object with no rounding, as GetSize counts it. ARTIST reads the count again behind the store
+    // through the reference (0x82B953E4).
+    u32 memBlock = reinterpret_cast<u32>(self) + sizeof(EaLayer3DecBase);
+    LinearAlloc(self->mppEaLayer3Core, memBlock, sizeof(EALayer3Core *) * self->mNumEaLayer3CoreInstances, 1);
     unsigned int bytes = 0;
 
     for (s32 i = 0; i < self->mNumEaLayer3CoreInstances; ++i)

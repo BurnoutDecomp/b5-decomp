@@ -24,11 +24,12 @@ int SFILTER_timestretch(void* apState, s32 aiOutputFrames, void* apSourcePassed,
 // itself shifted by |delta|, the last |delta| frames src1's tail with src2.
 static void crossfade(f32* apSource1, f32* apSource2, f32* apDest, s32 aiWindowSize, s32 aiDelta)
 {
-    s32 liShift = aiDelta;
+    s32 liShift;
     f32 lfWeight;
     f32 lfStep;
-    if (liShift > 0)
+    if (aiDelta > 0)
     {
+        liShift = aiDelta;
         lfWeight = 1.0f;
         lfStep = -1.0f / static_cast<f32>(aiWindowSize);
     }
@@ -36,7 +37,7 @@ static void crossfade(f32* apSource1, f32* apSource2, f32* apDest, s32 aiWindowS
     {
         lfWeight = 0.0f;
         lfStep = 1.0f / static_cast<f32>(aiWindowSize);
-        liShift = -liShift;
+        liShift = -aiDelta;
     }
     s32 i;
     for (i = liShift; i < aiWindowSize; ++i)
@@ -159,23 +160,28 @@ int stretchframesneeded(void* apState, s32 aiOutputFrames)
         aiOutputFrames -= lpState->outputsamples;
         f32 sampleerror = lpState->sampleerror;
         u8* psideband = lpState->psideband;
-        s32 liFramesLeft = lpState->framesleft;
         s32 liNeeded = 0;
-        const s32 liWindow = lpState->windowsize;
+        s32 liFramesLeft = lpState->framesleft;
         while (aiOutputFrames > 0)
         {
-            if (liFramesLeft < liWindow)
+            if (liFramesLeft < lpState->windowsize)
                 break;
-            if (liFramesLeft < liWindow * 2)
+            if (liFramesLeft < lpState->windowsize * 2)
                 liDelta = 0;
             else
-                liDelta = determineaction(liWindow, lpState->stretchratio, &psideband, &sampleerror);
+                liDelta = determineaction(lpState->windowsize, lpState->stretchratio, &psideband, &sampleerror);
             s32 liConsumed;
+            s32 liProduced;
             if (liDelta >= 0)
+            {
                 liConsumed = lpState->windowsize;
+                liProduced = lpState->windowsize + liDelta;
+            }
             else
+            {
                 liConsumed = lpState->windowsize * 2;
-            const s32 liProduced = liConsumed + liDelta;
+                liProduced = lpState->windowsize * 2 + liDelta;
+            }
             liNeeded += liConsumed;
             liFramesLeft -= liConsumed;
             if (aiOutputFrames <= liProduced)
@@ -186,7 +192,7 @@ int stretchframesneeded(void* apState, s32 aiOutputFrames)
             aiOutputFrames -= liProduced;
         }
         if (liDelta > 0)
-            liNeeded += liWindow;
+            liNeeded += lpState->windowsize;
         if (aiOutputFrames > 0)
         {
             if (aiOutputFrames > liFramesLeft)
@@ -194,8 +200,9 @@ int stretchframesneeded(void* apState, s32 aiOutputFrames)
             else
                 liNeeded += aiOutputFrames;
         }
-        liDelta = 0;
-        if (liNeeded > lpState->inputsamples)
+        if (liNeeded <= lpState->inputsamples)
+            liDelta = 0;
+        else
             liDelta = liNeeded - lpState->inputsamples;
     }
     return liDelta;

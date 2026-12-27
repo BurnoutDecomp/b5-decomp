@@ -258,24 +258,23 @@ f32 *DelayLine::LoadTaps(const ChannelPointers *pPtrs, TapRecord *pTaps, s32 tap
         TapRecord *const pRec = &pTaps[pTaps[tap].miSelect];
         const s32 lenRounded = (pRec->miLength + 31) & ~31;
         const s32 pad = lenRounded - pRec->miLength;
-        const s32 endDelay = lenRounded - ((pRec->miLength2 + pad + 31) & ~31);
-        s32 read;
+        const s32 used = (pRec->miLength2 + pad + 31) & ~31;
+        const s32 endDelay = lenRounded - used;
         if (lenRounded <= avail)
         {
             pRec->mpOut = pDest + pad;
-            read = ReadData(pPtrs, pDest, lenRounded, lenRounded - endDelay);
+            const s32 read = ReadData(pPtrs, pDest, lenRounded, used);
             avail = lenRounded - read;
+            pDest += read;
         }
         else
         {
-            s32 span = avail - endDelay;
             pRec->mpOut = pDest + (pad - lenRounded + avail);
-            if (span < 0)
-                span = 0;
-            read = ReadData(pPtrs, pDest, avail, span);
+            // The clamp evaluates the difference twice (ARTIST 0x82B6CEBC, 0x82B6CED4).
+            const s32 read = ReadData(pPtrs, pDest, avail, (avail - endDelay) < 0 ? 0 : (avail - endDelay));
             avail += read;
+            pDest += read;
         }
-        pDest += read;
     }
     return pDest;
 }

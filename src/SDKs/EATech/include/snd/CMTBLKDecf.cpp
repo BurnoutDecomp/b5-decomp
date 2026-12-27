@@ -306,7 +306,6 @@ namespace Snd
         for (; i < 12; ++i)
             delta[i] = (coeff_table[getbits(state, 5) + 16] - state->coeff[i]) * 0.25f;
 
-        float* pdata = state->data;
         for (int base = 216; base < 648; base += 108)
         {
             const int lag = base - getbits(state, 8);
@@ -339,7 +338,7 @@ namespace Snd
             }
 
             for (i = 0; i < 108; ++i)
-                *pdata++ = state->history[lag + i] * historygain + sample[5 + i] * gain;
+                state->data[base - 216 + i] = (state->history[lag + i] * historygain) + (sample[5 + i] * gain);
         }
 
         Coda::gpMemCpy(state->history, &state->data[108], sizeof(state->history));

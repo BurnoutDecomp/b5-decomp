@@ -117,8 +117,8 @@ public:
     void Seek(void *buf)
     {
         mpBitPointer = static_cast<u8 *>(buf);
-        mpDataStart = static_cast<u8 *>(buf);
-        mpFrameStart = static_cast<u8 *>(buf);
+        mpDataStart = mpBitPointer;
+        mpFrameStart = mpBitPointer;
         muBitBuffer = 0;
         miBitsAvailable = 0;
     }

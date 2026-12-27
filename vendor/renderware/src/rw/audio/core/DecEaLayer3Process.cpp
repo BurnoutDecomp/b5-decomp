@@ -177,7 +177,7 @@ s32 EaLayer3DecBase::DecodeGranule(u8 *pSrc, f32 **ppOutputSamples, EALayer3Core
             {
                 *pLatencyConsumed = mLatency;
                 *pFramesDecoded -= mLatency;
-                framesSkipped += mLatency;
+                framesSkipped = mLatency;
             }
             else
             {

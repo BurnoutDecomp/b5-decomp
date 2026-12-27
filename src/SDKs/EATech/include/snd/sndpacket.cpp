@@ -113,6 +113,7 @@ extern "C" void* SNDPKTPLAYI_get(s32 aiHandle, s32 aiChannel, s32* apFrames, s32
 {
     SNDPACKETCHAN& lrChan = *sndpps.ppc[aiHandle];
     s32 liRelease = 1;
+    s32 liRead = 1;
     for (s32 i = 0; i < lrChan.sampleformat.channels; ++i)
     {
         if (lrChan.numPacketsProcessed[i] <= lrChan.masterReleasePacket)
@@ -140,12 +141,11 @@ extern "C" void* SNDPKTPLAYI_get(s32 aiHandle, s32 aiChannel, s32* apFrames, s32
     if (!lrChan.outstandingpackets[aiChannel])
         return 0;
 
-    SNDPACKETENTRY& lrEntry = lrChan.pe[lrChan.playpacket[aiChannel]];
-    *apFrames = lrEntry.numframes;
-    *apContinuation = lrEntry.continuation;
+    SNDPACKETENTRY* lpEntry = &lrChan.pe[lrChan.playpacket[aiChannel]];
+    *apFrames = lpEntry->numframes;
+    *apContinuation = lpEntry->continuation;
     ++lrChan.playpacket[aiChannel];
     ++lrChan.numPacketsProcessed[aiChannel];
-    s32 liRead = 1;
     s32 i = 0;
     do
     {
@@ -156,17 +156,17 @@ extern "C" void* SNDPKTPLAYI_get(s32 aiHandle, s32 aiChannel, s32* apFrames, s32
     if (liRead)
     {
         ++lrChan.masterCurrentPacket;
-        lrChan.outstandingframes -= lrEntry.numframes;
-        lrChan.outstandingplatformframes += lrEntry.numframes;
+        lrChan.outstandingframes -= lpEntry->numframes;
+        lrChan.outstandingplatformframes += lpEntry->numframes;
     }
     if (lrChan.playpacket[aiChannel] >= lrChan.maxpackets)
         lrChan.playpacket[aiChannel] = 0;
     --lrChan.outstandingpackets[aiChannel];
 
     // An entry with no sample pointer returns the all-ones pointer: ARTIST 0x82B7437C (li r3, -1 when r3 is null).
-    if (!lrEntry.psamples[aiChannel])
+    if (!lpEntry->psamples[aiChannel])
         return reinterpret_cast<void*>(~uintptr_t(0));
-    return lrEntry.psamples[aiChannel];
+    return lpEntry->psamples[aiChannel];
 }
 
 // ARTIST 0x82B74388.
