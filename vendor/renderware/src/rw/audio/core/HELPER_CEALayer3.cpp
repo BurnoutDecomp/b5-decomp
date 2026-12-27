@@ -514,7 +514,10 @@ void HELPER_CEALayer3::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_star
         {
             const s32 bitPos = GetBitPos();
             while (miBitsAvailable < 24 && bitPos + miBitsAvailable < part2_3_end)
-                LoadByte();
+            {
+                muBitBuffer |= *mpBitPointer++ << (24 - miBitsAvailable);
+                miBitsAvailable += 8;
+            }
 
             const s16 *pEntry = pHuffTable->pEntries;
             s32 y;
@@ -621,7 +624,10 @@ void HELPER_CEALayer3::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_star
     while (bitPos < part2_3_end && line < 576)
     {
         while (miBitsAvailable < 24 && bitPos + miBitsAvailable < part2_3_end)
-            LoadByte();
+        {
+            muBitBuffer |= *mpBitPointer++ << (24 - miBitsAvailable);
+            miBitsAvailable += 8;
+        }
 
         const HELPER_HuffEntry *pEntry = &pCountTable->pEntries[muBitBuffer >> pCountTable->maxCodeShifter];
         miBitsAvailable -= pEntry->length;

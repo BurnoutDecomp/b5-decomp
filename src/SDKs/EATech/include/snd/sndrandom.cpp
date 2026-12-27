@@ -13,21 +13,17 @@ u32 iSNDrandom()
     // Six-word lagged accumulator: the state words are added right to left with a hand-written carry,
     // then incremented. ARTIST 0x82B74490 reads and writes the six words at 0x832776E8..0x832776FC, the audio MAP's
     // SNDIrandseed (SNDSYSI_init fills it from SNDIrandseedorig), and the x64 build (sub_140929A30) uses the same
-    // seed words.
+    // seed words. The second addition writes the first one's variable: ARTIST keeps a copy of the first sum there (0x82B744C0).
+    // Not exact yet: ARTIST adds the first carry behind the sum (0x82B744C8), ours before it.
+    u32 luSum = SNDIrandseed[5] + SNDIrandseed[4];
+    u32 luCarry = (luSum < SNDIrandseed[5] || luSum < SNDIrandseed[4]) ? 1u : 0u;
+    SNDIrandseed[4] = luSum;
 
-    const u32 luWord5 = SNDIrandseed[5];
-    const u32 luWord4 = SNDIrandseed[4];
-    const u32 luSum4 = luWord4 + luWord5;
-    u32 luCarry = (luSum4 < luWord5 || luSum4 < luWord4) ? 1u : 0u;
-    SNDIrandseed[4] = luSum4;
+    luSum = SNDIrandseed[3] + luSum + luCarry;
+    luCarry = luSum < SNDIrandseed[3];
+    SNDIrandseed[3] = luSum;
 
-    const u32 luWord3 = SNDIrandseed[3];
-    const u32 luSum3 = luWord3 + luSum4 + luCarry;
-    luCarry = luSum3 < luWord3;
-    SNDIrandseed[5] = luWord5 + 1;
-    SNDIrandseed[3] = luSum3;
-
-    const u32 luSum2 = SNDIrandseed[2] + luSum3 + luCarry;
+    const u32 luSum2 = SNDIrandseed[2] + luSum + luCarry;
     luCarry = luSum2 < SNDIrandseed[2];
     SNDIrandseed[2] = luSum2;
 
@@ -35,25 +31,14 @@ u32 iSNDrandom()
     luCarry = luSum1 < SNDIrandseed[1];
     SNDIrandseed[1] = luSum1;
 
-    const u32 luSum0 = SNDIrandseed[0] + luSum1 + luCarry;
-    SNDIrandseed[0] = luSum0;
+    SNDIrandseed[0] = SNDIrandseed[0] + luSum1 + luCarry;
 
-    if (luWord5 + 1 != 0)
-        return luSum0;
-    SNDIrandseed[4] = luSum4 + 1;
-    if (SNDIrandseed[4] != 0)
-        return luSum0;
-    SNDIrandseed[3] = luSum3 + 1;
-    if (SNDIrandseed[3] != 0)
-        return luSum0;
-    SNDIrandseed[2] = luSum2 + 1;
-    if (SNDIrandseed[2] != 0)
-        return luSum0;
-    SNDIrandseed[1] = luSum1 + 1;
-    if (SNDIrandseed[1] != 0)
-        return luSum0;
-    SNDIrandseed[0] = luSum0 + 1;
-    return luSum0 + 1;
+    if (++SNDIrandseed[5] == 0 && ++SNDIrandseed[4] == 0 && ++SNDIrandseed[3] == 0
+        && ++SNDIrandseed[2] == 0 && ++SNDIrandseed[1] == 0)
+    {
+        ++SNDIrandseed[0];
+    }
+    return SNDIrandseed[0];
 }
 
 // ARTIST iSNDsin 0x82B74688 (112 B, C++ linkage ?iSNDsin@@YAHH@Z in rwaudiocore_9).

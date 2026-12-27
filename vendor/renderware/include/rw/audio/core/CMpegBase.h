@@ -96,13 +96,6 @@ public:
         return bits >> (32 - n);
     }
 
-    // One byte into the accumulator.
-    void LoadByte()
-    {
-        muBitBuffer |= static_cast<u32>(*mpBitPointer++) << (24 - miBitsAvailable);
-        miBitsAvailable += 8;
-    }
-
     // PDB: Close, Seek, Reset and ResetSynth (inlined everywhere in ARTIST).
     s32 Close()
     {

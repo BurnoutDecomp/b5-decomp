@@ -478,7 +478,10 @@ void EALayer3Core::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start)
             {
                 const s32 bitPos = GetBitPos();
                 while (miBitsAvailable <= 24 && miBitsAvailable + bitPos < part2_3_end)
-                    LoadByte();
+                {
+                    muBitBuffer |= static_cast<u32>(*mpBitPointer++) << (24 - miBitsAvailable);
+                    miBitsAvailable += 8;
+                }
 
                 const s16 entry = pEntries[muBitBuffer >> 24];
                 s32 y = entry;
@@ -548,7 +551,10 @@ void EALayer3Core::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start)
                 }
 
                 while (miBitsAvailable <= 24 && miBitsAvailable + bitPos < part2_3_end)
-                    LoadByte();
+                {
+                    muBitBuffer |= static_cast<u32>(*mpBitPointer++) << (24 - miBitsAvailable);
+                    miBitsAvailable += 8;
+                }
 
                 if (y == 15 && linearBits)
                 {
@@ -609,7 +615,10 @@ void EALayer3Core::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start)
     while (bitPos < part2_3_end && line < 576)
     {
         while (miBitsAvailable <= 24 && bitPos + miBitsAvailable < part2_3_end)
-            LoadByte();
+        {
+            muBitBuffer |= static_cast<u32>(*mpBitPointer++) << (24 - miBitsAvailable);
+            miBitsAvailable += 8;
+        }
 
         const HuffEntry *pEntry = &pCountTable->pEntries[muBitBuffer >> pCountTable->maxCodeShifter];
         miBitsAvailable -= pEntry->length;

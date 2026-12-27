@@ -711,10 +711,10 @@ void HELPER_CMpegLayer3Base::Reorder(u32 ch, u32 gr, f32 *inputSamples, f32 *out
             for (; sfb < 13; ++sfb, start = sfBandIndex[mucSampleRateIndex2].s[sfb], width = sfBandIndex[mucSampleRateIndex2].s[sfb + 1] - start)
             {
                 const u32 bandStart = start * 3;
-                for (u32 freq = 0; freq < width; ++freq)
+                for (u32 freq = 0, freq3 = 0; freq < width; ++freq, freq3 += 3)
                 {
                     u32 in = bandStart + freq;
-                    u32 out = bandStart + freq * 3;
+                    u32 out = bandStart + freq3;
                     outputSamples[out] = inputSamples[in];
                     in += width;
                     ++out;
@@ -733,18 +733,20 @@ void HELPER_CMpegLayer3Base::Reorder(u32 ch, u32 gr, f32 *inputSamples, f32 *out
             s32 out = 0;
             for (s32 sfb = 0; sfb < 3; ++sfb)
             {
-                outputSamples[out] = inputSamples[in];
-                outputSamples[out + 1] = inputSamples[in + 4];
-                outputSamples[out + 2] = inputSamples[in + 8];
-                outputSamples[out + 3] = inputSamples[in + 1];
-                outputSamples[out + 4] = inputSamples[in + 5];
-                outputSamples[out + 5] = inputSamples[in + 9];
-                outputSamples[out + 6] = inputSamples[in + 2];
-                outputSamples[out + 7] = inputSamples[in + 6];
-                outputSamples[out + 8] = inputSamples[in + 10];
-                outputSamples[out + 9] = inputSamples[in + 3];
-                outputSamples[out + 10] = inputSamples[in + 7];
-                outputSamples[out + 11] = inputSamples[in + 11];
+                const f32 *pIn = &inputSamples[in];
+                f32 *pOut = &outputSamples[out];
+                pOut[0] = pIn[0];
+                pOut[1] = pIn[4];
+                pOut[2] = pIn[8];
+                pOut[3] = pIn[1];
+                pOut[4] = pIn[5];
+                pOut[5] = pIn[9];
+                pOut[6] = pIn[2];
+                pOut[7] = pIn[6];
+                pOut[8] = pIn[10];
+                pOut[9] = pIn[3];
+                pOut[10] = pIn[7];
+                pOut[11] = pIn[11];
                 in += 12;
                 out += 12;
             }
@@ -823,11 +825,12 @@ void HELPER_CMpegLayer3Base::AntiAlias(u32 ch, u32 gr, f32 *samples)
 }
 
 // Three 12-point IMDCTs of one short-block sub-band, one per window, each windowed and overlap-added at row 6, 12 or 18
-// of output (PDB rw::audio::core::HELPER_Imdct12X1; ARTIST 0x82B89B60). input holds the windows' lines interleaved. Not exact yet: ARTIST subtracts tmp3 from
-// save later and keeps the copy of tmp3 in tmp0's register.
+// of output (PDB rw::audio::core::HELPER_Imdct12X1; ARTIST 0x82B89B60). input holds the windows' lines interleaved. Not exact yet: ARTIST scales tmp4
+// (0x82B89D10) before it subtracts tmp3 from save (0x82B89D14), which shifts the registers behind.
 static void HELPER_Imdct12X1(f32 (*input)[4], f32 (*output)[4])
 {
-    for (s32 i = 0; i < 36; i += 4)
+    s32 i;
+    for (i = 0; i < 36; i += 4)
     {
         output[i][0] = output[i + 1][0] = output[i + 2][0] = output[i + 3][0] = 0.0f;
     }
@@ -838,7 +841,7 @@ static void HELPER_Imdct12X1(f32 (*input)[4], f32 (*output)[4])
     f32 pp2;
     f32 sum;
     s32 offset = 0;
-    for (s32 i = 0; i < 3; ++i)
+    for (i = 0; i < 3; ++i)
     {
         // Input aliasing for the 12-point IDCT.
         input[15 + i][0] += input[12 + i][0];
@@ -891,20 +894,21 @@ static void HELPER_Imdct12X1(f32 (*input)[4], f32 (*output)[4])
         tmp4 *= 1.306563f; // 0x82157034
         tmp5 *= 3.830649f;   // 0x821564E4
 
-        // The 12-point modified IDCT times the short window.
-        tmp8 = -tmp0 * 0.7933533f;    // 0x821564E8
-        tmp9 = -tmp0 * 0.6087614f;    // 0x821564EC
+        // The 12-point modified IDCT times the short window, in the order in which ARTIST's constants first appear.
+        tmp8 = -tmp0 * 0.7933533f;  // 0x821564E8
+        tmp9 = -tmp0 * 0.6087614f;  // 0x821564EC
+        tmp7 = -tmp1 * 0.9238795f;  // 0x821564F0
         tmp10 = -tmp1 * 0.38268343f;  // 0x821564F4
-        tmp7 = -tmp1 * 0.9238795f;    // 0x821564F0
-        tmp6 = -tmp2 * 0.9914449f;    // 0x821564F8
+        tmp6 = -tmp2 * 0.9914449f;  // 0x821564F8
         tmp11 = -tmp2 * 0.13052619f;  // 0x821564FC
-        tmp0 = tmp3 * 0.13052619f;    // 0x82156504
-        tmp1 = tmp4 * 0.38268343f;    // 0x82156500
-        tmp2 = tmp5 * 0.6087614f;     // 0x82156508
-        save = tmp3;
-        tmp3 = -tmp5 * 0.7933533f; // 0x821564E8
-        tmp4 = -tmp4 * 0.9238795f; // 0x821564F0
-        tmp5 = -save * 0.9914449f; // 0x821564F8
+        tmp1 = tmp4 * 0.38268343f;  // 0x82156500
+        tmp4 = -tmp4 * 0.9238795f;  // 0x821564F0
+        save = tmp5;
+        tmp0 = tmp3;
+        tmp3 = -save * 0.7933533f;  // 0x821564E8
+        tmp5 = -tmp0 * 0.9914449f;  // 0x821564F8
+        tmp0 *= 0.13052619f;  // 0x82156504
+        tmp2 = save * 0.6087614f;  // 0x82156508
 
         if (offset == 0)
         {

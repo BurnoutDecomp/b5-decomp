@@ -254,11 +254,14 @@ int stretch(void* apState, s32 aiOutputFrames, f32* apSampleData, f32* apOutputD
     }
     if (aiOutputFrames > 0)
     {
+        s32 liFrames;
         if (aiOutputFrames > lpState->framesleft)
-            aiOutputFrames = lpState->framesleft;
-        std::memcpy(apOutputData, apSampleData, aiOutputFrames * sizeof(f32));
-        lpState->framesleft -= aiOutputFrames;
-        liProduced += aiOutputFrames;
+            liFrames = lpState->framesleft;
+        else
+            liFrames = aiOutputFrames;
+        std::memcpy(apOutputData, apSampleData, liFrames * sizeof(f32));
+        lpState->framesleft -= liFrames;
+        liProduced += liFrames;
     }
     return liProduced;
 }

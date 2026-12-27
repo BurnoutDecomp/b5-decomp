@@ -315,14 +315,14 @@ s32 HELPER_CMpegBase::ProcessHeader(u32 uHeader)
 // rw::audio::core::HELPER_CMpegBase -- part-file 01: the TU's one remaining ledger body,
 //
 //   rw::audio::core::HELPER_CMpegBase::PolySynth  @0x82B87080  (poly-phase synthesis)
-//   <file-static> HELPER_Dct32                           @sub_82B86488 (its 32-point DCT helper)
+//   HELPER_dct64                                         @sub_82B86488 (its 32-point DCT helper)
 //
 // It lands in this part-file rather than in the committed HELPER_CMpegBase.cpp because
 // that file is owned by another worker this wave. Everything the two bodies need beyond
-// the class itself (the two const tables, the .data scratch and HELPER_Dct32) therefore lives in
+// the class itself (the two const tables, the .data scratch and HELPER_dct64) therefore lives in
 // THIS translation unit's anonymous namespace -- internal linkage, so there is no ODR
 // interaction with the sibling CMpegBase part-file, which defines its own copies of the
-// same-shaped tables and its own HELPER_Dct32 for sub_82B8E258.
+// same-shaped tables and its own HELPER_dct64 for sub_82B8E258.
 //
 // NAMING NOTE: the wave brief named this part-file MpegBase_wM_01.cpp, but that exact path
 // was already taken by the sibling TU's worker (it holds rw::audio::core::CMpegBase::
@@ -339,7 +339,7 @@ s32 HELPER_CMpegBase::ProcessHeader(u32 uHeader)
 //     and the rodata dumps. Every literal in the two tables below was re-checked against
 //     the raw big-endian dwords in scratchpad/waveM/probe_mpeg/probe.txt: all 544 window
 //     entries and all 31 cosine entries round-trip to the identical IEEE-754 f32 bits.
-//   * HELPER_Dct32's shape was verified, not assumed: sub_82B86488 is branch-free (766
+//   * HELPER_dct64's shape was verified, not assumed: sub_82B86488 is branch-free (766
 //     instructions; only fadds/fsubs/fmuls/fmr/lfs/stfs plus the __savefpr_14 /
 //     __restfpr helper calls), so it was executed numerically over 94 inputs -- 60 random,
 //     all-zero, all-one and the 32 unit impulses -- and compared against the C++ below.
@@ -490,253 +490,247 @@ static const f32 HELPER_cos8_1 = 1.306563f; // 0x82157034
 static const f32 HELPER_cos4_0 = 0.70710677f; // 0x82157038
 } // namespace
 
-// The five butterfly stages. ARTIST has no copy of its own: its only caller expands it (the load order of the butterflies in HELPER_dct64
-// is that of an inlined body reading its parameters).
-static __forceinline void HELPER_dct64_1(f32* out0, f32* out1, f32* b1, f32* b2, f32* samples)
-{
-    b1[0x00] = samples[0x00] + samples[0x1F];
-    b1[0x1F] = (samples[0x00] - samples[0x1F]) * HELPER_cos64_0;
-    b1[0x01] = samples[0x01] + samples[0x1E];
-    b1[0x1E] = (samples[0x01] - samples[0x1E]) * HELPER_cos64_1;
-    b1[0x02] = samples[0x02] + samples[0x1D];
-    b1[0x1D] = (samples[0x02] - samples[0x1D]) * HELPER_cos64_2;
-    b1[0x03] = samples[0x03] + samples[0x1C];
-    b1[0x1C] = (samples[0x03] - samples[0x1C]) * HELPER_cos64_3;
-    b1[0x04] = samples[0x04] + samples[0x1B];
-    b1[0x1B] = (samples[0x04] - samples[0x1B]) * HELPER_cos64_4;
-    b1[0x05] = samples[0x05] + samples[0x1A];
-    b1[0x1A] = (samples[0x05] - samples[0x1A]) * HELPER_cos64_5;
-    b1[0x06] = samples[0x06] + samples[0x19];
-    b1[0x19] = (samples[0x06] - samples[0x19]) * HELPER_cos64_6;
-    b1[0x07] = samples[0x07] + samples[0x18];
-    b1[0x18] = (samples[0x07] - samples[0x18]) * HELPER_cos64_7;
-    b1[0x08] = samples[0x08] + samples[0x17];
-    b1[0x17] = (samples[0x08] - samples[0x17]) * HELPER_cos64_8;
-    b1[0x09] = samples[0x09] + samples[0x16];
-    b1[0x16] = (samples[0x09] - samples[0x16]) * HELPER_cos64_9;
-    b1[0x0A] = samples[0x0A] + samples[0x15];
-    b1[0x15] = (samples[0x0A] - samples[0x15]) * HELPER_cos64_10;
-    b1[0x0B] = samples[0x0B] + samples[0x14];
-    b1[0x14] = (samples[0x0B] - samples[0x14]) * HELPER_cos64_11;
-    b1[0x0C] = samples[0x0C] + samples[0x13];
-    b1[0x13] = (samples[0x0C] - samples[0x13]) * HELPER_cos64_12;
-    b1[0x0D] = samples[0x0D] + samples[0x12];
-    b1[0x12] = (samples[0x0D] - samples[0x12]) * HELPER_cos64_13;
-    b1[0x0E] = samples[0x0E] + samples[0x11];
-    b1[0x11] = (samples[0x0E] - samples[0x11]) * HELPER_cos64_14;
-    b1[0x0F] = samples[0x0F] + samples[0x10];
-    b1[0x10] = (samples[0x0F] - samples[0x10]) * HELPER_cos64_15;
-
-    b2[0x00] = b1[0x00] + b1[0x0F];
-    b2[0x0F] = (b1[0x00] - b1[0x0F]) * HELPER_cos32_0;
-    b2[0x01] = b1[0x01] + b1[0x0E];
-    b2[0x0E] = (b1[0x01] - b1[0x0E]) * HELPER_cos32_1;
-    b2[0x02] = b1[0x02] + b1[0x0D];
-    b2[0x0D] = (b1[0x02] - b1[0x0D]) * HELPER_cos32_2;
-    b2[0x03] = b1[0x03] + b1[0x0C];
-    b2[0x0C] = (b1[0x03] - b1[0x0C]) * HELPER_cos32_3;
-    b2[0x04] = b1[0x04] + b1[0x0B];
-    b2[0x0B] = (b1[0x04] - b1[0x0B]) * HELPER_cos32_4;
-    b2[0x05] = b1[0x05] + b1[0x0A];
-    b2[0x0A] = (b1[0x05] - b1[0x0A]) * HELPER_cos32_5;
-    b2[0x06] = b1[0x06] + b1[0x09];
-    b2[0x09] = (b1[0x06] - b1[0x09]) * HELPER_cos32_6;
-    b2[0x07] = b1[0x07] + b1[0x08];
-    b2[0x08] = (b1[0x07] - b1[0x08]) * HELPER_cos32_7;
-    b2[0x10] = b1[0x10] + b1[0x1F];
-    b2[0x1F] = (b1[0x1F] - b1[0x10]) * HELPER_cos32_0;
-    b2[0x11] = b1[0x11] + b1[0x1E];
-    b2[0x1E] = (b1[0x1E] - b1[0x11]) * HELPER_cos32_1;
-    b2[0x12] = b1[0x12] + b1[0x1D];
-    b2[0x1D] = (b1[0x1D] - b1[0x12]) * HELPER_cos32_2;
-    b2[0x13] = b1[0x13] + b1[0x1C];
-    b2[0x1C] = (b1[0x1C] - b1[0x13]) * HELPER_cos32_3;
-    b2[0x14] = b1[0x14] + b1[0x1B];
-    b2[0x1B] = (b1[0x1B] - b1[0x14]) * HELPER_cos32_4;
-    b2[0x15] = b1[0x15] + b1[0x1A];
-    b2[0x1A] = (b1[0x1A] - b1[0x15]) * HELPER_cos32_5;
-    b2[0x16] = b1[0x16] + b1[0x19];
-    b2[0x19] = (b1[0x19] - b1[0x16]) * HELPER_cos32_6;
-    b2[0x17] = b1[0x17] + b1[0x18];
-    b2[0x18] = (b1[0x18] - b1[0x17]) * HELPER_cos32_7;
-
-    b1[0x00] = b2[0x00] + b2[0x07];
-    b1[0x07] = (b2[0x00] - b2[0x07]) * HELPER_cos16_0;
-    b1[0x01] = b2[0x01] + b2[0x06];
-    b1[0x06] = (b2[0x01] - b2[0x06]) * HELPER_cos16_1;
-    b1[0x02] = b2[0x02] + b2[0x05];
-    b1[0x05] = (b2[0x02] - b2[0x05]) * HELPER_cos16_2;
-    b1[0x03] = b2[0x03] + b2[0x04];
-    b1[0x04] = (b2[0x03] - b2[0x04]) * HELPER_cos16_3;
-    b1[0x08] = b2[0x08] + b2[0x0F];
-    b1[0x0F] = (b2[0x0F] - b2[0x08]) * HELPER_cos16_0;
-    b1[0x09] = b2[0x09] + b2[0x0E];
-    b1[0x0E] = (b2[0x0E] - b2[0x09]) * HELPER_cos16_1;
-    b1[0x0A] = b2[0x0A] + b2[0x0D];
-    b1[0x0D] = (b2[0x0D] - b2[0x0A]) * HELPER_cos16_2;
-    b1[0x0B] = b2[0x0B] + b2[0x0C];
-    b1[0x0C] = (b2[0x0C] - b2[0x0B]) * HELPER_cos16_3;
-    b1[0x10] = b2[0x10] + b2[0x17];
-    b1[0x17] = (b2[0x10] - b2[0x17]) * HELPER_cos16_0;
-    b1[0x11] = b2[0x11] + b2[0x16];
-    b1[0x16] = (b2[0x11] - b2[0x16]) * HELPER_cos16_1;
-    b1[0x12] = b2[0x12] + b2[0x15];
-    b1[0x15] = (b2[0x12] - b2[0x15]) * HELPER_cos16_2;
-    b1[0x13] = b2[0x13] + b2[0x14];
-    b1[0x14] = (b2[0x13] - b2[0x14]) * HELPER_cos16_3;
-    b1[0x18] = b2[0x18] + b2[0x1F];
-    b1[0x1F] = (b2[0x1F] - b2[0x18]) * HELPER_cos16_0;
-    b1[0x19] = b2[0x19] + b2[0x1E];
-    b1[0x1E] = (b2[0x1E] - b2[0x19]) * HELPER_cos16_1;
-    b1[0x1A] = b2[0x1A] + b2[0x1D];
-    b1[0x1D] = (b2[0x1D] - b2[0x1A]) * HELPER_cos16_2;
-    b1[0x1B] = b2[0x1B] + b2[0x1C];
-    b1[0x1C] = (b2[0x1C] - b2[0x1B]) * HELPER_cos16_3;
-
-    b2[0x00] = b1[0x00] + b1[0x03];
-    b2[0x03] = (b1[0x00] - b1[0x03]) * HELPER_cos8_0;
-    b2[0x01] = b1[0x01] + b1[0x02];
-    b2[0x02] = (b1[0x01] - b1[0x02]) * HELPER_cos8_1;
-    b2[0x04] = b1[0x04] + b1[0x07];
-    b2[0x07] = (b1[0x07] - b1[0x04]) * HELPER_cos8_0;
-    b2[0x05] = b1[0x05] + b1[0x06];
-    b2[0x06] = (b1[0x06] - b1[0x05]) * HELPER_cos8_1;
-    b2[0x08] = b1[0x08] + b1[0x0B];
-    b2[0x0B] = (b1[0x08] - b1[0x0B]) * HELPER_cos8_0;
-    b2[0x09] = b1[0x09] + b1[0x0A];
-    b2[0x0A] = (b1[0x09] - b1[0x0A]) * HELPER_cos8_1;
-    b2[0x0C] = b1[0x0C] + b1[0x0F];
-    b2[0x0F] = (b1[0x0F] - b1[0x0C]) * HELPER_cos8_0;
-    b2[0x0D] = b1[0x0D] + b1[0x0E];
-    b2[0x0E] = (b1[0x0E] - b1[0x0D]) * HELPER_cos8_1;
-    b2[0x10] = b1[0x10] + b1[0x13];
-    b2[0x13] = (b1[0x10] - b1[0x13]) * HELPER_cos8_0;
-    b2[0x11] = b1[0x11] + b1[0x12];
-    b2[0x12] = (b1[0x11] - b1[0x12]) * HELPER_cos8_1;
-    b2[0x14] = b1[0x14] + b1[0x17];
-    b2[0x17] = (b1[0x17] - b1[0x14]) * HELPER_cos8_0;
-    b2[0x15] = b1[0x15] + b1[0x16];
-    b2[0x16] = (b1[0x16] - b1[0x15]) * HELPER_cos8_1;
-    b2[0x18] = b1[0x18] + b1[0x1B];
-    b2[0x1B] = (b1[0x18] - b1[0x1B]) * HELPER_cos8_0;
-    b2[0x19] = b1[0x19] + b1[0x1A];
-    b2[0x1A] = (b1[0x19] - b1[0x1A]) * HELPER_cos8_1;
-    b2[0x1C] = b1[0x1C] + b1[0x1F];
-    b2[0x1F] = (b1[0x1F] - b1[0x1C]) * HELPER_cos8_0;
-    b2[0x1D] = b1[0x1D] + b1[0x1E];
-    b2[0x1E] = (b1[0x1E] - b1[0x1D]) * HELPER_cos8_1;
-
-    b1[0x00] = b2[0x00] + b2[0x01];
-    b1[0x01] = (b2[0x00] - b2[0x01]) * HELPER_cos4_0;
-    b1[0x02] = b2[0x02] + b2[0x03];
-    b1[0x03] = (b2[0x03] - b2[0x02]) * HELPER_cos4_0;
-    b1[0x02] += b1[0x03];
-    b1[0x04] = b2[0x04] + b2[0x05];
-    b1[0x05] = (b2[0x04] - b2[0x05]) * HELPER_cos4_0;
-    b1[0x06] = b2[0x06] + b2[0x07];
-    b1[0x07] = (b2[0x07] - b2[0x06]) * HELPER_cos4_0;
-    b1[0x06] += b1[0x07];
-    b1[0x04] += b1[0x06];
-    b1[0x06] += b1[0x05];
-    b1[0x05] += b1[0x07];
-    b1[0x08] = b2[0x08] + b2[0x09];
-    b1[0x09] = (b2[0x08] - b2[0x09]) * HELPER_cos4_0;
-    b1[0x0A] = b2[0x0A] + b2[0x0B];
-    b1[0x0B] = (b2[0x0B] - b2[0x0A]) * HELPER_cos4_0;
-    b1[0x0A] += b1[0x0B];
-    b1[0x0C] = b2[0x0C] + b2[0x0D];
-    b1[0x0D] = (b2[0x0C] - b2[0x0D]) * HELPER_cos4_0;
-    b1[0x0E] = b2[0x0E] + b2[0x0F];
-    b1[0x0F] = (b2[0x0F] - b2[0x0E]) * HELPER_cos4_0;
-    b1[0x0E] += b1[0x0F];
-    b1[0x0C] += b1[0x0E];
-    b1[0x0E] += b1[0x0D];
-    b1[0x0D] += b1[0x0F];
-    b1[0x10] = b2[0x10] + b2[0x11];
-    b1[0x11] = (b2[0x10] - b2[0x11]) * HELPER_cos4_0;
-    b1[0x12] = b2[0x12] + b2[0x13];
-    b1[0x13] = (b2[0x13] - b2[0x12]) * HELPER_cos4_0;
-    b1[0x12] += b1[0x13];
-    b1[0x14] = b2[0x14] + b2[0x15];
-    b1[0x15] = (b2[0x14] - b2[0x15]) * HELPER_cos4_0;
-    b1[0x16] = b2[0x16] + b2[0x17];
-    b1[0x17] = (b2[0x17] - b2[0x16]) * HELPER_cos4_0;
-    b1[0x16] += b1[0x17];
-    b1[0x14] += b1[0x16];
-    b1[0x16] += b1[0x15];
-    b1[0x15] += b1[0x17];
-    b1[0x18] = b2[0x18] + b2[0x19];
-    b1[0x19] = (b2[0x18] - b2[0x19]) * HELPER_cos4_0;
-    b1[0x1A] = b2[0x1A] + b2[0x1B];
-    b1[0x1B] = (b2[0x1B] - b2[0x1A]) * HELPER_cos4_0;
-    b1[0x1A] += b1[0x1B];
-    b1[0x1C] = b2[0x1C] + b2[0x1D];
-    b1[0x1D] = (b2[0x1C] - b2[0x1D]) * HELPER_cos4_0;
-    b1[0x1E] = b2[0x1E] + b2[0x1F];
-    b1[0x1F] = (b2[0x1F] - b2[0x1E]) * HELPER_cos4_0;
-    b1[0x1E] += b1[0x1F];
-    b1[0x1C] += b1[0x1E];
-    b1[0x1E] += b1[0x1D];
-    b1[0x1D] += b1[0x1F];
-
-    out0[0x10 * 16] = b1[0x00];
-    out0[0x10 * 12] = b1[0x04];
-    out0[0x10 * 8] = b1[0x02];
-    out0[0x10 * 4] = b1[0x06];
-    out0[0x10 * 0] = b1[0x01];
-    out1[0x10 * 0] = b1[0x01];
-    out1[0x10 * 4] = b1[0x05];
-    out1[0x10 * 8] = b1[0x03];
-    out1[0x10 * 12] = b1[0x07];
-
-    b1[0x08] += b1[0x0C];
-    out0[0x10 * 14] = b1[0x08];
-    b1[0x0C] += b1[0x0A];
-    out0[0x10 * 10] = b1[0x0C];
-    b1[0x0A] += b1[0x0E];
-    out0[0x10 * 6] = b1[0x0A];
-    b1[0x0E] += b1[0x09];
-    out0[0x10 * 2] = b1[0x0E];
-    b1[0x09] += b1[0x0D];
-    out1[0x10 * 2] = b1[0x09];
-    b1[0x0D] += b1[0x0B];
-    out1[0x10 * 6] = b1[0x0D];
-    b1[0x0B] += b1[0x0F];
-    out1[0x10 * 10] = b1[0x0B];
-    out1[0x10 * 14] = b1[0x0F];
-
-    b1[0x18] += b1[0x1C];
-    out0[0x10 * 15] = b1[0x10] + b1[0x18];
-    out0[0x10 * 13] = b1[0x18] + b1[0x14];
-    b1[0x1C] += b1[0x1A];
-    out0[0x10 * 11] = b1[0x14] + b1[0x1C];
-    out0[0x10 * 9] = b1[0x1C] + b1[0x12];
-    b1[0x1A] += b1[0x1E];
-    out0[0x10 * 7] = b1[0x12] + b1[0x1A];
-    out0[0x10 * 5] = b1[0x1A] + b1[0x16];
-    b1[0x1E] += b1[0x19];
-    out0[0x10 * 3] = b1[0x16] + b1[0x1E];
-    out0[0x10 * 1] = b1[0x1E] + b1[0x11];
-    b1[0x19] += b1[0x1D];
-    out1[0x10 * 1] = b1[0x11] + b1[0x19];
-    out1[0x10 * 3] = b1[0x19] + b1[0x15];
-    b1[0x1D] += b1[0x1B];
-    out1[0x10 * 5] = b1[0x15] + b1[0x1D];
-    out1[0x10 * 7] = b1[0x1D] + b1[0x13];
-    b1[0x1B] += b1[0x1F];
-    out1[0x10 * 9] = b1[0x13] + b1[0x1B];
-    out1[0x10 * 11] = b1[0x1B] + b1[0x17];
-    out1[0x10 * 13] = b1[0x17] + b1[0x1F];
-    out1[0x10 * 15] = b1[0x1F];
-}
-
-// ARTIST 0x82B86488 (the audio PDB's HELPER_dct64): the 32-point DCT of the sub-band samples, five butterfly stages written out over a
-// static scratch buffer (0x8327A328), then the outputs of the two columns, 16 floats apart.
+// ARTIST 0x82B86488 (the X360 audio PDB's HELPER_dct64): the 32-point DCT of the sub-band samples, five butterfly stages between the two
+// halves of a static scratch buffer (float bufs[2][32] in the PDB, 0x8327A328), then the outputs of the two columns, 16 floats apart.
+// The PDB's line table keeps the five stages between this function's own first and last line, so there is no helper.
 void HELPER_dct64(f32* out0, f32* out1, f32* samples)
 {
-    static f32 bufs[0x40];
+    static f32 bufs[2][0x20];
 
-    HELPER_dct64_1(out0, out1, bufs, bufs + 0x20, samples);
+    bufs[0][0x00] = samples[0x00] + samples[0x1F];
+    bufs[0][0x1F] = (samples[0x00] - samples[0x1F]) * HELPER_cos64_0;
+    bufs[0][0x01] = samples[0x01] + samples[0x1E];
+    bufs[0][0x1E] = (samples[0x01] - samples[0x1E]) * HELPER_cos64_1;
+    bufs[0][0x02] = samples[0x02] + samples[0x1D];
+    bufs[0][0x1D] = (samples[0x02] - samples[0x1D]) * HELPER_cos64_2;
+    bufs[0][0x03] = samples[0x03] + samples[0x1C];
+    bufs[0][0x1C] = (samples[0x03] - samples[0x1C]) * HELPER_cos64_3;
+    bufs[0][0x04] = samples[0x04] + samples[0x1B];
+    bufs[0][0x1B] = (samples[0x04] - samples[0x1B]) * HELPER_cos64_4;
+    bufs[0][0x05] = samples[0x05] + samples[0x1A];
+    bufs[0][0x1A] = (samples[0x05] - samples[0x1A]) * HELPER_cos64_5;
+    bufs[0][0x06] = samples[0x06] + samples[0x19];
+    bufs[0][0x19] = (samples[0x06] - samples[0x19]) * HELPER_cos64_6;
+    bufs[0][0x07] = samples[0x07] + samples[0x18];
+    bufs[0][0x18] = (samples[0x07] - samples[0x18]) * HELPER_cos64_7;
+    bufs[0][0x08] = samples[0x08] + samples[0x17];
+    bufs[0][0x17] = (samples[0x08] - samples[0x17]) * HELPER_cos64_8;
+    bufs[0][0x09] = samples[0x09] + samples[0x16];
+    bufs[0][0x16] = (samples[0x09] - samples[0x16]) * HELPER_cos64_9;
+    bufs[0][0x0A] = samples[0x0A] + samples[0x15];
+    bufs[0][0x15] = (samples[0x0A] - samples[0x15]) * HELPER_cos64_10;
+    bufs[0][0x0B] = samples[0x0B] + samples[0x14];
+    bufs[0][0x14] = (samples[0x0B] - samples[0x14]) * HELPER_cos64_11;
+    bufs[0][0x0C] = samples[0x0C] + samples[0x13];
+    bufs[0][0x13] = (samples[0x0C] - samples[0x13]) * HELPER_cos64_12;
+    bufs[0][0x0D] = samples[0x0D] + samples[0x12];
+    bufs[0][0x12] = (samples[0x0D] - samples[0x12]) * HELPER_cos64_13;
+    bufs[0][0x0E] = samples[0x0E] + samples[0x11];
+    bufs[0][0x11] = (samples[0x0E] - samples[0x11]) * HELPER_cos64_14;
+    bufs[0][0x0F] = samples[0x0F] + samples[0x10];
+    bufs[0][0x10] = (samples[0x0F] - samples[0x10]) * HELPER_cos64_15;
+
+    bufs[1][0x00] = bufs[0][0x00] + bufs[0][0x0F];
+    bufs[1][0x0F] = (bufs[0][0x00] - bufs[0][0x0F]) * HELPER_cos32_0;
+    bufs[1][0x01] = bufs[0][0x01] + bufs[0][0x0E];
+    bufs[1][0x0E] = (bufs[0][0x01] - bufs[0][0x0E]) * HELPER_cos32_1;
+    bufs[1][0x02] = bufs[0][0x02] + bufs[0][0x0D];
+    bufs[1][0x0D] = (bufs[0][0x02] - bufs[0][0x0D]) * HELPER_cos32_2;
+    bufs[1][0x03] = bufs[0][0x03] + bufs[0][0x0C];
+    bufs[1][0x0C] = (bufs[0][0x03] - bufs[0][0x0C]) * HELPER_cos32_3;
+    bufs[1][0x04] = bufs[0][0x04] + bufs[0][0x0B];
+    bufs[1][0x0B] = (bufs[0][0x04] - bufs[0][0x0B]) * HELPER_cos32_4;
+    bufs[1][0x05] = bufs[0][0x05] + bufs[0][0x0A];
+    bufs[1][0x0A] = (bufs[0][0x05] - bufs[0][0x0A]) * HELPER_cos32_5;
+    bufs[1][0x06] = bufs[0][0x06] + bufs[0][0x09];
+    bufs[1][0x09] = (bufs[0][0x06] - bufs[0][0x09]) * HELPER_cos32_6;
+    bufs[1][0x07] = bufs[0][0x07] + bufs[0][0x08];
+    bufs[1][0x08] = (bufs[0][0x07] - bufs[0][0x08]) * HELPER_cos32_7;
+    bufs[1][0x10] = bufs[0][0x10] + bufs[0][0x1F];
+    bufs[1][0x1F] = (bufs[0][0x1F] - bufs[0][0x10]) * HELPER_cos32_0;
+    bufs[1][0x11] = bufs[0][0x11] + bufs[0][0x1E];
+    bufs[1][0x1E] = (bufs[0][0x1E] - bufs[0][0x11]) * HELPER_cos32_1;
+    bufs[1][0x12] = bufs[0][0x12] + bufs[0][0x1D];
+    bufs[1][0x1D] = (bufs[0][0x1D] - bufs[0][0x12]) * HELPER_cos32_2;
+    bufs[1][0x13] = bufs[0][0x13] + bufs[0][0x1C];
+    bufs[1][0x1C] = (bufs[0][0x1C] - bufs[0][0x13]) * HELPER_cos32_3;
+    bufs[1][0x14] = bufs[0][0x14] + bufs[0][0x1B];
+    bufs[1][0x1B] = (bufs[0][0x1B] - bufs[0][0x14]) * HELPER_cos32_4;
+    bufs[1][0x15] = bufs[0][0x15] + bufs[0][0x1A];
+    bufs[1][0x1A] = (bufs[0][0x1A] - bufs[0][0x15]) * HELPER_cos32_5;
+    bufs[1][0x16] = bufs[0][0x16] + bufs[0][0x19];
+    bufs[1][0x19] = (bufs[0][0x19] - bufs[0][0x16]) * HELPER_cos32_6;
+    bufs[1][0x17] = bufs[0][0x17] + bufs[0][0x18];
+    bufs[1][0x18] = (bufs[0][0x18] - bufs[0][0x17]) * HELPER_cos32_7;
+
+    bufs[0][0x00] = bufs[1][0x00] + bufs[1][0x07];
+    bufs[0][0x07] = (bufs[1][0x00] - bufs[1][0x07]) * HELPER_cos16_0;
+    bufs[0][0x01] = bufs[1][0x01] + bufs[1][0x06];
+    bufs[0][0x06] = (bufs[1][0x01] - bufs[1][0x06]) * HELPER_cos16_1;
+    bufs[0][0x02] = bufs[1][0x02] + bufs[1][0x05];
+    bufs[0][0x05] = (bufs[1][0x02] - bufs[1][0x05]) * HELPER_cos16_2;
+    bufs[0][0x03] = bufs[1][0x03] + bufs[1][0x04];
+    bufs[0][0x04] = (bufs[1][0x03] - bufs[1][0x04]) * HELPER_cos16_3;
+    bufs[0][0x08] = bufs[1][0x08] + bufs[1][0x0F];
+    bufs[0][0x0F] = (bufs[1][0x0F] - bufs[1][0x08]) * HELPER_cos16_0;
+    bufs[0][0x09] = bufs[1][0x09] + bufs[1][0x0E];
+    bufs[0][0x0E] = (bufs[1][0x0E] - bufs[1][0x09]) * HELPER_cos16_1;
+    bufs[0][0x0A] = bufs[1][0x0A] + bufs[1][0x0D];
+    bufs[0][0x0D] = (bufs[1][0x0D] - bufs[1][0x0A]) * HELPER_cos16_2;
+    bufs[0][0x0B] = bufs[1][0x0B] + bufs[1][0x0C];
+    bufs[0][0x0C] = (bufs[1][0x0C] - bufs[1][0x0B]) * HELPER_cos16_3;
+    bufs[0][0x10] = bufs[1][0x10] + bufs[1][0x17];
+    bufs[0][0x17] = (bufs[1][0x10] - bufs[1][0x17]) * HELPER_cos16_0;
+    bufs[0][0x11] = bufs[1][0x11] + bufs[1][0x16];
+    bufs[0][0x16] = (bufs[1][0x11] - bufs[1][0x16]) * HELPER_cos16_1;
+    bufs[0][0x12] = bufs[1][0x12] + bufs[1][0x15];
+    bufs[0][0x15] = (bufs[1][0x12] - bufs[1][0x15]) * HELPER_cos16_2;
+    bufs[0][0x13] = bufs[1][0x13] + bufs[1][0x14];
+    bufs[0][0x14] = (bufs[1][0x13] - bufs[1][0x14]) * HELPER_cos16_3;
+    bufs[0][0x18] = bufs[1][0x18] + bufs[1][0x1F];
+    bufs[0][0x1F] = (bufs[1][0x1F] - bufs[1][0x18]) * HELPER_cos16_0;
+    bufs[0][0x19] = bufs[1][0x19] + bufs[1][0x1E];
+    bufs[0][0x1E] = (bufs[1][0x1E] - bufs[1][0x19]) * HELPER_cos16_1;
+    bufs[0][0x1A] = bufs[1][0x1A] + bufs[1][0x1D];
+    bufs[0][0x1D] = (bufs[1][0x1D] - bufs[1][0x1A]) * HELPER_cos16_2;
+    bufs[0][0x1B] = bufs[1][0x1B] + bufs[1][0x1C];
+    bufs[0][0x1C] = (bufs[1][0x1C] - bufs[1][0x1B]) * HELPER_cos16_3;
+
+    bufs[1][0x00] = bufs[0][0x00] + bufs[0][0x03];
+    bufs[1][0x03] = (bufs[0][0x00] - bufs[0][0x03]) * HELPER_cos8_0;
+    bufs[1][0x01] = bufs[0][0x01] + bufs[0][0x02];
+    bufs[1][0x02] = (bufs[0][0x01] - bufs[0][0x02]) * HELPER_cos8_1;
+    bufs[1][0x04] = bufs[0][0x04] + bufs[0][0x07];
+    bufs[1][0x07] = (bufs[0][0x07] - bufs[0][0x04]) * HELPER_cos8_0;
+    bufs[1][0x05] = bufs[0][0x05] + bufs[0][0x06];
+    bufs[1][0x06] = (bufs[0][0x06] - bufs[0][0x05]) * HELPER_cos8_1;
+    bufs[1][0x08] = bufs[0][0x08] + bufs[0][0x0B];
+    bufs[1][0x0B] = (bufs[0][0x08] - bufs[0][0x0B]) * HELPER_cos8_0;
+    bufs[1][0x09] = bufs[0][0x09] + bufs[0][0x0A];
+    bufs[1][0x0A] = (bufs[0][0x09] - bufs[0][0x0A]) * HELPER_cos8_1;
+    bufs[1][0x0C] = bufs[0][0x0C] + bufs[0][0x0F];
+    bufs[1][0x0F] = (bufs[0][0x0F] - bufs[0][0x0C]) * HELPER_cos8_0;
+    bufs[1][0x0D] = bufs[0][0x0D] + bufs[0][0x0E];
+    bufs[1][0x0E] = (bufs[0][0x0E] - bufs[0][0x0D]) * HELPER_cos8_1;
+    bufs[1][0x10] = bufs[0][0x10] + bufs[0][0x13];
+    bufs[1][0x13] = (bufs[0][0x10] - bufs[0][0x13]) * HELPER_cos8_0;
+    bufs[1][0x11] = bufs[0][0x11] + bufs[0][0x12];
+    bufs[1][0x12] = (bufs[0][0x11] - bufs[0][0x12]) * HELPER_cos8_1;
+    bufs[1][0x14] = bufs[0][0x14] + bufs[0][0x17];
+    bufs[1][0x17] = (bufs[0][0x17] - bufs[0][0x14]) * HELPER_cos8_0;
+    bufs[1][0x15] = bufs[0][0x15] + bufs[0][0x16];
+    bufs[1][0x16] = (bufs[0][0x16] - bufs[0][0x15]) * HELPER_cos8_1;
+    bufs[1][0x18] = bufs[0][0x18] + bufs[0][0x1B];
+    bufs[1][0x1B] = (bufs[0][0x18] - bufs[0][0x1B]) * HELPER_cos8_0;
+    bufs[1][0x19] = bufs[0][0x19] + bufs[0][0x1A];
+    bufs[1][0x1A] = (bufs[0][0x19] - bufs[0][0x1A]) * HELPER_cos8_1;
+    bufs[1][0x1C] = bufs[0][0x1C] + bufs[0][0x1F];
+    bufs[1][0x1F] = (bufs[0][0x1F] - bufs[0][0x1C]) * HELPER_cos8_0;
+    bufs[1][0x1D] = bufs[0][0x1D] + bufs[0][0x1E];
+    bufs[1][0x1E] = (bufs[0][0x1E] - bufs[0][0x1D]) * HELPER_cos8_1;
+
+    bufs[0][0x00] = bufs[1][0x00] + bufs[1][0x01];
+    bufs[0][0x01] = (bufs[1][0x00] - bufs[1][0x01]) * HELPER_cos4_0;
+    bufs[0][0x02] = bufs[1][0x02] + bufs[1][0x03];
+    bufs[0][0x03] = (bufs[1][0x03] - bufs[1][0x02]) * HELPER_cos4_0;
+    bufs[0][0x02] += bufs[0][0x03];
+    bufs[0][0x04] = bufs[1][0x04] + bufs[1][0x05];
+    bufs[0][0x05] = (bufs[1][0x04] - bufs[1][0x05]) * HELPER_cos4_0;
+    bufs[0][0x06] = bufs[1][0x06] + bufs[1][0x07];
+    bufs[0][0x07] = (bufs[1][0x07] - bufs[1][0x06]) * HELPER_cos4_0;
+    bufs[0][0x06] += bufs[0][0x07];
+    bufs[0][0x04] += bufs[0][0x06];
+    bufs[0][0x06] += bufs[0][0x05];
+    bufs[0][0x05] += bufs[0][0x07];
+    bufs[0][0x08] = bufs[1][0x08] + bufs[1][0x09];
+    bufs[0][0x09] = (bufs[1][0x08] - bufs[1][0x09]) * HELPER_cos4_0;
+    bufs[0][0x0A] = bufs[1][0x0A] + bufs[1][0x0B];
+    bufs[0][0x0B] = (bufs[1][0x0B] - bufs[1][0x0A]) * HELPER_cos4_0;
+    bufs[0][0x0A] += bufs[0][0x0B];
+    bufs[0][0x0C] = bufs[1][0x0C] + bufs[1][0x0D];
+    bufs[0][0x0D] = (bufs[1][0x0C] - bufs[1][0x0D]) * HELPER_cos4_0;
+    bufs[0][0x0E] = bufs[1][0x0E] + bufs[1][0x0F];
+    bufs[0][0x0F] = (bufs[1][0x0F] - bufs[1][0x0E]) * HELPER_cos4_0;
+    bufs[0][0x0E] += bufs[0][0x0F];
+    bufs[0][0x0C] += bufs[0][0x0E];
+    bufs[0][0x0E] += bufs[0][0x0D];
+    bufs[0][0x0D] += bufs[0][0x0F];
+    bufs[0][0x10] = bufs[1][0x10] + bufs[1][0x11];
+    bufs[0][0x11] = (bufs[1][0x10] - bufs[1][0x11]) * HELPER_cos4_0;
+    bufs[0][0x12] = bufs[1][0x12] + bufs[1][0x13];
+    bufs[0][0x13] = (bufs[1][0x13] - bufs[1][0x12]) * HELPER_cos4_0;
+    bufs[0][0x12] += bufs[0][0x13];
+    bufs[0][0x14] = bufs[1][0x14] + bufs[1][0x15];
+    bufs[0][0x15] = (bufs[1][0x14] - bufs[1][0x15]) * HELPER_cos4_0;
+    bufs[0][0x16] = bufs[1][0x16] + bufs[1][0x17];
+    bufs[0][0x17] = (bufs[1][0x17] - bufs[1][0x16]) * HELPER_cos4_0;
+    bufs[0][0x16] += bufs[0][0x17];
+    bufs[0][0x14] += bufs[0][0x16];
+    bufs[0][0x16] += bufs[0][0x15];
+    bufs[0][0x15] += bufs[0][0x17];
+    bufs[0][0x18] = bufs[1][0x18] + bufs[1][0x19];
+    bufs[0][0x19] = (bufs[1][0x18] - bufs[1][0x19]) * HELPER_cos4_0;
+    bufs[0][0x1A] = bufs[1][0x1A] + bufs[1][0x1B];
+    bufs[0][0x1B] = (bufs[1][0x1B] - bufs[1][0x1A]) * HELPER_cos4_0;
+    bufs[0][0x1A] += bufs[0][0x1B];
+    bufs[0][0x1C] = bufs[1][0x1C] + bufs[1][0x1D];
+    bufs[0][0x1D] = (bufs[1][0x1C] - bufs[1][0x1D]) * HELPER_cos4_0;
+    bufs[0][0x1E] = bufs[1][0x1E] + bufs[1][0x1F];
+    bufs[0][0x1F] = (bufs[1][0x1F] - bufs[1][0x1E]) * HELPER_cos4_0;
+    bufs[0][0x1E] += bufs[0][0x1F];
+    bufs[0][0x1C] += bufs[0][0x1E];
+    bufs[0][0x1E] += bufs[0][0x1D];
+    bufs[0][0x1D] += bufs[0][0x1F];
+
+    out0[0x10 * 16] = bufs[0][0x00];
+    out0[0x10 * 12] = bufs[0][0x04];
+    out0[0x10 * 8] = bufs[0][0x02];
+    out0[0x10 * 4] = bufs[0][0x06];
+    out0[0x10 * 0] = bufs[0][0x01];
+    out1[0x10 * 0] = bufs[0][0x01];
+    out1[0x10 * 4] = bufs[0][0x05];
+    out1[0x10 * 8] = bufs[0][0x03];
+    out1[0x10 * 12] = bufs[0][0x07];
+
+    bufs[0][0x08] += bufs[0][0x0C];
+    out0[0x10 * 14] = bufs[0][0x08];
+    bufs[0][0x0C] += bufs[0][0x0A];
+    out0[0x10 * 10] = bufs[0][0x0C];
+    bufs[0][0x0A] += bufs[0][0x0E];
+    out0[0x10 * 6] = bufs[0][0x0A];
+    bufs[0][0x0E] += bufs[0][0x09];
+    out0[0x10 * 2] = bufs[0][0x0E];
+    bufs[0][0x09] += bufs[0][0x0D];
+    out1[0x10 * 2] = bufs[0][0x09];
+    bufs[0][0x0D] += bufs[0][0x0B];
+    out1[0x10 * 6] = bufs[0][0x0D];
+    bufs[0][0x0B] += bufs[0][0x0F];
+    out1[0x10 * 10] = bufs[0][0x0B];
+    out1[0x10 * 14] = bufs[0][0x0F];
+
+    bufs[0][0x18] += bufs[0][0x1C];
+    out0[0x10 * 15] = bufs[0][0x10] + bufs[0][0x18];
+    out0[0x10 * 13] = bufs[0][0x18] + bufs[0][0x14];
+    bufs[0][0x1C] += bufs[0][0x1A];
+    out0[0x10 * 11] = bufs[0][0x14] + bufs[0][0x1C];
+    out0[0x10 * 9] = bufs[0][0x1C] + bufs[0][0x12];
+    bufs[0][0x1A] += bufs[0][0x1E];
+    out0[0x10 * 7] = bufs[0][0x12] + bufs[0][0x1A];
+    out0[0x10 * 5] = bufs[0][0x1A] + bufs[0][0x16];
+    bufs[0][0x1E] += bufs[0][0x19];
+    out0[0x10 * 3] = bufs[0][0x16] + bufs[0][0x1E];
+    out0[0x10 * 1] = bufs[0][0x1E] + bufs[0][0x11];
+    bufs[0][0x19] += bufs[0][0x1D];
+    out1[0x10 * 1] = bufs[0][0x11] + bufs[0][0x19];
+    out1[0x10 * 3] = bufs[0][0x19] + bufs[0][0x15];
+    bufs[0][0x1D] += bufs[0][0x1B];
+    out1[0x10 * 5] = bufs[0][0x15] + bufs[0][0x1D];
+    out1[0x10 * 7] = bufs[0][0x1D] + bufs[0][0x13];
+    bufs[0][0x1B] += bufs[0][0x1F];
+    out1[0x10 * 9] = bufs[0][0x13] + bufs[0][0x1B];
+    out1[0x10 * 11] = bufs[0][0x1B] + bufs[0][0x17];
+    out1[0x10 * 13] = bufs[0][0x17] + bufs[0][0x1F];
+    out1[0x10 * 15] = bufs[0][0x1F];
 }
 
 // ARTIST 0x82B87080. One poly-phase synthesis stage of a channel: step the band offset back, run the DCT into one column of each

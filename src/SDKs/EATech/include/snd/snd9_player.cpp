@@ -764,10 +764,8 @@ const unsigned char* FindSyncHeader(const unsigned char* apData, unsigned int au
     {
         unsigned int luHeader = (((((apData[0] << 8) | apData[1]) << 8) | apData[2]) << 8) | apData[3];
         apData += 4;
-        for (;;)
+        while (!lbFound && apData < lpEnd)
         {
-            if (apData >= lpEnd)
-                break;
             if (ValidateChunkHeader(luHeader) != 0)
             {
                 apData -= 4;

@@ -118,13 +118,6 @@ protected:
         }
     }
 
-    // One byte into the accumulator.
-    void LoadByte()
-    {
-        muBitBuffer |= static_cast<u32>(*mpBitPointer++) << (24 - miBitsAvailable);
-        miBitsAvailable += 8;
-    }
-
     static const f32 *spTwoToNegativeQuarterPower2;             // ARTIST 0x82F89320: &sTwoToNegativeQuarterPower[45]
     static const HELPER_AntiAliasCoefficients sAntiAliasCoefficients; // ARTIST 0x82158F20
 
