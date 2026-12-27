@@ -138,8 +138,8 @@ namespace BrnResource
                         GenAllocUsage lMainUsage;
                         GenAllocUsage lVideoUsage;
                         lMainUsage.muAllocated = lMainUsage.muFree = lVideoUsage.muAllocated = lVideoUsage.muFree = 0;
-                        // 0x82BBC488 returns this + 4, the allocator's m_mainAllocator.
-                        mapRWGeneralAllocators[liIndex]->m_mainAllocator.ReportHeap(&AllocatorList::GeneralAllocatorReportCB, &lMainUsage, 31, false, 0, 0);
+                        // 0x8266A5C0 calls the accessor (folded, 0x82BBC488).
+                        mapRWGeneralAllocators[liIndex]->GetGeneralAllocator().ReportHeap(&AllocatorList::GeneralAllocatorReportCB, &lMainUsage, 31, false, 0, 0);
                         mapRWGeneralAllocators[liIndex]->GetPhysicalGeneralAllocator().ReportHeap(&AllocatorList::GeneralAllocatorReportCB, &lVideoUsage, 31, false, 0, 0);
                         lLog << "RWGenAlloc\t" << lpRequest->GetBankName() << "\t"
                              << (lMainUsage.muAllocated + lMainUsage.muFree) / 1024 << "\t"

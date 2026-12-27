@@ -122,8 +122,7 @@ namespace
     // six) and whose other four entries keep their identity {0, 1}.
     CgsResource::ResourceDescriptor MakeVolumeDescriptor(u32 luSize, u32 luAlignment)
     {
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(luSize, luAlignment);
+        CgsResource::ResourceDescriptor lDescriptor(luSize, luAlignment);
         return lDescriptor;
     }
 }

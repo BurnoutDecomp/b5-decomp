@@ -46,8 +46,7 @@ namespace BrnAI
     {
         const u32 luSizeInBytes = static_cast<const AISectionsData*>(lpResource)->GetSizeInBytes();
 
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(luSizeInBytes, 0x10u);
+        CgsResource::ResourceDescriptor lDescriptor(luSizeInBytes, 0x10u);
         return lDescriptor;
     }
 

@@ -37,8 +37,7 @@ namespace CgsResource
     {
         const s32 liSize = static_cast<const CgsGui::GuiPopupResource*>(lpResource)->miSizeOfPopupResource;
 
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(static_cast<u32>(liSize), 16u);
+        ResourceDescriptor lDescriptor(static_cast<u32>(liSize), 16u);
         return lDescriptor;
     }
 }

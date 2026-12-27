@@ -439,7 +439,8 @@ namespace CgsFileSystem
                 {
                     s32    liResult;
                     Handle lDummyHandle;
-                    lDummyHandle.Clear();
+                    lDummyHandle.mDeviceHandle = 0;   // before mpDevice: ARTIST 0x828F20A4 / 0x828F21A0, PS3 :621
+                    lDummyHandle.mpDevice = 0;
                     liResult = lNextOperation.mHandle.GetDevice()->CloseDirectory(lNextOperation.mHandle.GetDeviceHandle());
                     lNextOperation.mpfCallback(liResult, lDummyHandle, 0, lNextOperation.mpContext);
                     break;
@@ -477,7 +478,8 @@ namespace CgsFileSystem
                 {
                     s32    liResult;
                     Handle lDummyHandle;
-                    lDummyHandle.Clear();
+                    lDummyHandle.mDeviceHandle = 0;   // before mpDevice: ARTIST 0x828F20A4 / 0x828F21A0, PS3 :621
+                    lDummyHandle.mpDevice = 0;
                     liResult = lNextOperation.mHandle.GetDevice()->Close(lNextOperation.mHandle.GetDeviceHandle());
                     lNextOperation.mpfCallback(liResult, lDummyHandle, 0, lNextOperation.mpContext);
                     break;

@@ -11,8 +11,7 @@ namespace renderengine
 // ARTIST 82B63738: five entries, then native state size/alignment.
 rw::ResourceDescriptor RasterizerState::GetResourceDescriptor(const Parameters&)
 {
-    rw::ResourceDescriptor descriptor;
-    descriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(0x34, 4);
+    rw::ResourceDescriptor descriptor(0x34, 4);
     return descriptor;
 }
 

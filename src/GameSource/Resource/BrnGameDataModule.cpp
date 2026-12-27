@@ -205,7 +205,7 @@ namespace BrnResource
                 CgsResource::Events::AddPatchRequest lRequest;
                 lRequest.Construct(&mReceiverQueue, miDLCPatchPackage, mDLCManager.GetPackage(miDLCPatchPackage)->mPath,
                                    mDLCManager.GetPackage(miDLCPatchPackage)->miVersion);
-                lResource->GetResourceQueue()->AddEvent(&lRequest, 25, sizeof(lRequest));
+                lResource->GetResourceQueue()->AddPatch(lRequest);
                 mReceiverQueue.Clear();
                 lResource->UnlockForWrite();
                 UpdateResourceModule(lpInputBufferStack, lpOutputBufferStack, lResource);
@@ -313,7 +313,7 @@ namespace BrnResource
             lpOutput->UnlockForWrite();
             return true;
         default:
-            CGS_FAIL_AT("Invalid stage", CGS_ARTIST_FILE, 637);
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 637);
             break;
         }
 
@@ -1086,8 +1086,8 @@ namespace BrnResource
         mAllocatorList.Construct();
 
         mTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
-        mTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
         mTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        mTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
         mTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
         mTextureStateResource = GetResourceAllocator()->Allocate(renderengine::TextureState::GetResourceDescriptor(mTextureStateParams), 0);
         mbIsNewModule = true;
@@ -2640,30 +2640,14 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
     // ProcessInternalLoadBundleResponse's case 34 then fires the paired GET (id 61) that
     // acquires "PRP_PHYSICS_" out of it. Producer: PropEntityModule::Prepare @0x82306DB8 ->
     // RequestInterface<1024>::LoadPropPhysics @0x82303DA0.
-    //
-    // ⚠️ NO OWN X360 ADDRESS. Every other Load handler in this file is a standalone function
-    // that ProcessLoadGameDataEvent @0x82671EA0 calls; this one is inlined into that
-    // dispatcher, which the export set does not carry (see the file-name constant's
-    // provenance note above for how that was established). What IS attested:
-    //   * the method exists with exactly this shape -- DecFIGS DWARF BrnGameDataModule.h:608,
-    //     `ProcessLoadPropPhysicsRequest(InputBuffer*, const LoadGameDataEvent*, int32_t,
-    //     int32_t)`;
-    //   * response id 34 -- ProcessInternalLoadBundleResponse @0x82672630 case 0x22 is the
-    //     slot state this handler must stage, and it dispatches ProcessGetPropPhysicsRequest
-    //     with id 61;
-    //   * the body shape -- the canonical 148-byte type-2 LoadBundleRequest build shared
-    //     store-for-store by ProcessLoadPVSRequest @0x8266F9C0 / ProcessLoadTrafficLanes-
-    //     Request @0x8266F398 / ProcessLoadAILanesRequest @0x8266F4B0 / ProcessLoadSurface-
-    //     ListRequest @0x8266F718, all in this TU.
-    // What is NOT attested and is therefore ABSENT rather than guessed: the asset-type assert
-    // its siblings all open with (the X360 request carries meType == E_ASSETSET_PHYSICS, but
-    // the assert text and its presence cannot be read), and any non-default mbUseHDCache
-    // (left at the memset default, i.e. false -- the value four of the five siblings use;
-    // only worldcol.bin sets it).
+    // ARTIST 0x8266F060 (DWARF BrnGameDataModule.h:608): it opens with the asset-type assert its siblings have.
     void GameDataModule::ProcessLoadPropPhysicsRequest(CgsResource::ResourceIO::InputBuffer* lpResourceInput,
                                                        const GameDataIO::GameDataAssetEvent* lpEvent,
                                                        s32 liEventId, s32 liSlotIndex)
     {
+        CGS_ASSERT_STREAM_AT(lpEvent->meType == E_ASSETSET_PHYSICS,
+                   "Invalid asset type for prop physics \n", CGS_ARTIST_FILE, 4117);   // ARTIST 0x8266F0F0
+
         mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex))->miResponseEventId = liEventId;
 
         CgsResource::Events::LoadBundleRequest lLoadBundleRequest;

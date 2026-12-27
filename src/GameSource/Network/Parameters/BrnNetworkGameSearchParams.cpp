@@ -218,9 +218,7 @@ namespace BrnNetwork
                     "laPresence[ liNumPeers ].xuid == lpNetworkManager->GetLiveRevengeManager()->GetRevengeRelationshipByIndex( liIndex )->GetRivalXUID()",
                     CGS_ARTIST_FILE, 402 /* ARTIST 0x825912D4 */);
 
-                lpbRivalInSameGame[liRivalIndex] = (laPresence[liNumPeers].dwTitleID == KU_BURNOUT_TITLE_ID);
-                ++liRivalIndex;
-                ++liNumPeers;
+                lpbRivalInSameGame[liRivalIndex++] = laPresence[liNumPeers++].dwTitleID == KU_BURNOUT_TITLE_ID;
 
             }
         }

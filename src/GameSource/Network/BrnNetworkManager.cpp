@@ -1241,6 +1241,8 @@ namespace BrnNetwork
     // The largest message size over every message type, or over the reliable ones only.
     // Construct checks the two maxima against KI_MAX_MESSAGE_SIZE and
     // KI_MAX_RELIABLE_MESSAGE_SIZE.
+    // ARTIST reads the size before the reliable test (0x825887C4, PS3 :1897 before :1899); a local for it makes this body
+    // exact, but DWARF lists only liMaxMsgSize, liMsgType and laMessageDefs, so none is added.
     // ----------------------------------------------------------------------------------------
     s32 BrnNetworkManager::GetMaxMessageSize(bool lbReliableOnly)
     {
@@ -1253,7 +1255,9 @@ namespace BrnNetwork
         // Indexed by message type. The sizes are the console byte sizes of the message classes
         // (the same console widths KI_MAX_MESSAGE_SIZE / KI_MAX_RELIABLE_MESSAGE_SIZE are written
         // in), not host sizeof values.
-        const MessageDef laMessageDefs[CgsNetwork::KI_E_MESSAGE_TYPE_COUNT] =
+        s32 liMaxMsgSize = 0;
+        s32 liMsgType;
+        MessageDef laMessageDefs[CgsNetwork::KI_E_MESSAGE_TYPE_COUNT] =
         {
             {    0, false }, {   40, true  }, {   56, false }, {   84, false },   //  0 ..  3
             {   40, false }, {   96, true  }, {   36, false }, {   36, false },   //  4 ..  7
@@ -1268,13 +1272,12 @@ namespace BrnNetwork
             {   48, false }, {   44, true  }, {   52, true  }, {  116, true  },   // 40 .. 43
         };
 
-        s32 liMaxMsgSize = 0;
-        for (s32 liMsgType = 0; liMsgType < CgsNetwork::KI_E_MESSAGE_TYPE_COUNT; ++liMsgType)
+
+        for (liMsgType = 0; liMsgType < CgsNetwork::KI_E_MESSAGE_TYPE_COUNT; ++liMsgType)
         {
             if (!lbReliableOnly || laMessageDefs[liMsgType].mbReliable)
             {
-                const s32 liMessageSize = laMessageDefs[liMsgType].miMessageSize;
-                liMaxMsgSize = rw::math::vpu::Max<s32>(liMaxMsgSize, liMessageSize);   // DWARF call list: vpu::Max<int32_t>
+                liMaxMsgSize = rw::math::vpu::Max<s32>(liMaxMsgSize, laMessageDefs[liMsgType].miMessageSize);   // DWARF call list: vpu::Max<int32_t>
             }
         }
         return liMaxMsgSize;

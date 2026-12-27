@@ -185,6 +185,14 @@ namespace CgsResource
                                       EVENT_CREATERWGENERALALLOCATOR, sizeof(lRequest));
             }
 
+            // X360 only: the patch request, event 25 (no build names the enumerator or the method: PROVISIONAL NAME, after
+            // Events::AddPatchRequest). Inlined by GameDataModule::Prepare @0x82674178..0x8267418C, which evaluates the queue
+            // before the record's address as it does for every request posted through this class.
+            bool AddPatch(const Events::AddPatchRequest& lRequest)
+            {
+                return this->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), 25, sizeof(lRequest));
+            }
+
             // DEFERRED (ResourceRequestQueue TU): the other request builders (DWARF h:148..)
             // and their request param structs. No data members (DWARF).
         };

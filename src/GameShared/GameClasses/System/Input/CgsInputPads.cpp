@@ -699,14 +699,14 @@ namespace CgsInput
             {
                 if (maiRumbleEffectPriorities[liPort][liRumbleIndex] > 0)
                 {
-                    const f32 lfRumbleLeftMotorValue = mafRumbleVolume[liPort][liRumbleIndex]
-                        * UpdateJoltEnvelope(maRumbleEffects[liPort][liRumbleIndex].mLowFreqJoltData, mafRumbleTime[liPort][liRumbleIndex]);
+                    f32 lfRumbleLeftMotorValue = UpdateJoltEnvelope(maRumbleEffects[liPort][liRumbleIndex].mLowFreqJoltData, mafRumbleTime[liPort][liRumbleIndex]);
+                    lfRumbleLeftMotorValue *= mafRumbleVolume[liPort][liRumbleIndex];
                     if (lfLeftMotorValue < lfRumbleLeftMotorValue)
                     {
                         lfLeftMotorValue = lfRumbleLeftMotorValue;
                     }
-                    const f32 lfRumbleRightMotorValue = mafRumbleVolume[liPort][liRumbleIndex]
-                        * UpdateJoltEnvelope(maRumbleEffects[liPort][liRumbleIndex].mHighFreqJoltData, mafRumbleTime[liPort][liRumbleIndex]);
+                    f32 lfRumbleRightMotorValue = UpdateJoltEnvelope(maRumbleEffects[liPort][liRumbleIndex].mHighFreqJoltData, mafRumbleTime[liPort][liRumbleIndex]);
+                    lfRumbleRightMotorValue *= mafRumbleVolume[liPort][liRumbleIndex];
                     if (lfRightMotorValue < lfRumbleRightMotorValue)
                     {
                         lfRightMotorValue = lfRumbleRightMotorValue;

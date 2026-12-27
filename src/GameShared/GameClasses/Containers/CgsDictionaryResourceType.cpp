@@ -48,8 +48,7 @@ DictionaryResourceTypeBase::GetSerialisedResourceDescriptor(const void* lpResour
     const DictionaryBase* lpDictionary = static_cast<const DictionaryBase*>(lpResource);
 
     const u32 luSize = static_cast<u32>(lpDictionary->GetDictionarySize());
-    CgsResource::ResourceDescriptor lDescriptor;
-    lDescriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(luSize, 8u);
+    CgsResource::ResourceDescriptor lDescriptor(luSize, 8u);
     return lDescriptor;
 }
 

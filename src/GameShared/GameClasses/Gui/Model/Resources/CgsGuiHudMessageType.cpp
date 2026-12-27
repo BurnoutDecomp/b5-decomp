@@ -43,8 +43,7 @@ namespace CgsResource
         // exactly as FixUp/FixDown in this TU now do (same widening family).
         const u32 luSize = reinterpret_cast<const CgsGui::GuiHudMessageResource*>(lpResource)->miSizeOfHudMessageResource;
 
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(luSize, 16u);
+        ResourceDescriptor lDescriptor(luSize, 16u);
         return lDescriptor;
     }
 

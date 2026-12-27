@@ -60,7 +60,7 @@ namespace CgsResource
         // stored into the descriptor), and the other two lanes keep BaseResourceDescriptor's own {0, 1}.
         SmallResourceDescriptor(const SmallMemoryDescriptor& lrMemoryDescriptor = SmallMemoryDescriptor())
         {
-            m_baseResourceDescriptors[E_MEMTYPE_MAINMEMORY] = lrMemoryDescriptor;
+            GetBaseResourceDescriptor(E_MEMTYPE_MAINMEMORY) = lrMemoryDescriptor;
         }
         SmallResourceDescriptor(u32 luSize, u32 luAlignment);                      // :90
         // :96. Header-inline (DWARF lists the constructor under CgsSmallResourcePS3.h:96 with no .cpp
@@ -76,14 +76,14 @@ namespace CgsResource
         // RW lanes 0 and 2 carry the two populated descriptors; the other three become the identity {0, 1}.
         void ConvertToRWDescriptor(ResourceDescriptor& lrDescriptor) const
         {
-            lrDescriptor.m_baseResourceDescriptors[0] = m_baseResourceDescriptors[0];
-            lrDescriptor.m_baseResourceDescriptors[2] = m_baseResourceDescriptors[1];
-            lrDescriptor.m_baseResourceDescriptors[3].SetAlignment(1);
-            lrDescriptor.m_baseResourceDescriptors[3].SetSize(0);
-            lrDescriptor.m_baseResourceDescriptors[4].SetAlignment(1);
-            lrDescriptor.m_baseResourceDescriptors[4].SetSize(0);
-            lrDescriptor.m_baseResourceDescriptors[1].SetAlignment(1);
-            lrDescriptor.m_baseResourceDescriptors[1].SetSize(0);
+            lrDescriptor.GetBaseResourceDescriptor(0) = GetBaseResourceDescriptor(0);
+            lrDescriptor.GetBaseResourceDescriptor(2) = GetBaseResourceDescriptor(1);
+            lrDescriptor.GetBaseResourceDescriptor(3).SetAlignment(1);
+            lrDescriptor.GetBaseResourceDescriptor(3).SetSize(0);
+            lrDescriptor.GetBaseResourceDescriptor(4).SetAlignment(1);
+            lrDescriptor.GetBaseResourceDescriptor(4).SetSize(0);
+            lrDescriptor.GetBaseResourceDescriptor(1).SetAlignment(1);
+            lrDescriptor.GetBaseResourceDescriptor(1).SetSize(0);
         }
 
         const SmallMemoryDescriptor&         GetMemoryResourceDescriptor() const;          // :147

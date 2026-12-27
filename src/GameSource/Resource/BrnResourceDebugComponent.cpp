@@ -71,144 +71,136 @@ namespace BrnResource
                     std::memset(mpAllocatorInfo, 0, KI_ALLOCATOR_STATS_BUFFER_SIZE);
             }
 
-            if (mpAllocatorInfo != 0)
-            {
-                s32 liNextSlot = 0;                                                              // :179
-                s32 liIndex;                                                                     // :181
+            if (mpAllocatorInfo == 0)                                                            // :173
+                return;                                                                          // 0x82666FB4
 
-                // Row 0 describes the one raw resource: its main size and the lane-two (video) size.
-                if (lpAllocatorList->mapRawResources[0] != 0)
+            s32 liNextSlot = 0;                                                              // :179
+            s32 liIndex;                                                                     // :181
+
+            // Row 0 describes the one raw resource: its main size and the lane-two (video) size.
+            for (liIndex = 0; liIndex < 1; ++liIndex, ++liNextSlot)
+            {
+                if (lpAllocatorList->mapRawResources[liIndex] != 0)
                 {
                     const CgsMemory::MemoryIO::CreateResourceRequest* lpRequest =
-                        lpMemoryMap->GetRawResource(0)->GetRequest();                            // :186
+                        lpMemoryMap->GetRawResource(liIndex)->GetRequest();                            // :186
                     rw::ResourceDescriptor lDescriptor;                                          // :187
-                    lDescriptor = *lpRequest->GetDescriptor();
-                    CgsCore::StrCpy(mpAllocatorInfo[liNextSlot].macName,
+                    lpRequest->GetDescriptor(&lDescriptor);
+                    CgsCore::StrCpy(&mpAllocatorInfo[liNextSlot].macName[0],
                                     sizeof(mpAllocatorInfo[liNextSlot].macName), lpRequest->GetBankName());
                     mpAllocatorInfo[liNextSlot].meAllocatorType = CgsMemory::MemoryMap::E_ALLOCATORTYPE_RAW;
                     mpAllocatorInfo[liNextSlot].mMainMemInfo.miCurrUsed =
-                        static_cast<s32>(lDescriptor.m_baseResourceDescriptors[0].m_size);
+                        static_cast<s32>(lDescriptor.GetMemoryResourceDescriptor().GetSize());
                     mpAllocatorInfo[liNextSlot].mMainMemInfo.miSize =
-                        static_cast<s32>(lDescriptor.m_baseResourceDescriptors[0].m_size);
+                        static_cast<s32>(lDescriptor.GetMemoryResourceDescriptor().GetSize());
                     mpAllocatorInfo[liNextSlot].mVideoMemInfo.miCurrUsed =
-                        static_cast<s32>(lDescriptor.m_baseResourceDescriptors[2].m_size);
+                        static_cast<s32>(lDescriptor.GetPhysicalMemoryResourceDescriptor().GetSize());
                     mpAllocatorInfo[liNextSlot].mVideoMemInfo.miSize =
-                        static_cast<s32>(lDescriptor.m_baseResourceDescriptors[2].m_size);
+                        static_cast<s32>(lDescriptor.GetPhysicalMemoryResourceDescriptor().GetSize());
                 }
-                ++liNextSlot;
+            }
 
-                // Rows 1-7: the seven CgsMemory linear allocators.
-                for (liIndex = 0; liIndex < KI_RESOURCE_STAT_ROWS_LINEAR; ++liIndex)
+            // Rows 1-7: the seven CgsMemory linear allocators.
+            for (liIndex = 0; liIndex < KI_RESOURCE_STAT_ROWS_LINEAR; ++liIndex, ++liNextSlot)
+            {
+                if (lpAllocatorList->mapLinearAllocators[liIndex] != 0)
                 {
-                    if (lpAllocatorList->mapLinearAllocators[liIndex] != 0)
-                    {
-                        const CgsMemory::MemoryIO::CreateAllocatorRequest* lpRequest =
-                            lpMemoryMap->GetLinearAllocator(liIndex)->GetRequest();              // :212
-                        CgsCore::StrCpy(mpAllocatorInfo[liNextSlot].macName,
-                                        sizeof(mpAllocatorInfo[liNextSlot].macName), lpRequest->GetBankName());
-                        mpAllocatorInfo[liNextSlot].meAllocatorType = CgsMemory::MemoryMap::E_ALLOCATORTYPE_LINEAR;
-                        mpAllocatorInfo[liNextSlot].mMainMemInfo.miCurrUsed =
-                            static_cast<s32>(lpAllocatorList->mapLinearAllocators[liIndex]->GetUsage());
-                        mpAllocatorInfo[liNextSlot].mMainMemInfo.miSize = lpRequest->GetSize();
-                        mpAllocatorInfo[liNextSlot].mVideoMemInfo.miSize = 0;
-                        mpAllocatorInfo[liNextSlot].mVideoMemInfo.miCurrUsed = 0;
-                    }
-                    ++liNextSlot;
+                    const CgsMemory::MemoryIO::CreateAllocatorRequest* lpRequest =
+                        lpMemoryMap->GetLinearAllocator(liIndex)->GetRequest();              // :212
+                    CgsCore::StrCpy(&mpAllocatorInfo[liNextSlot].macName[0],
+                                    sizeof(mpAllocatorInfo[liNextSlot].macName), lpRequest->GetBankName());
+                    mpAllocatorInfo[liNextSlot].meAllocatorType = CgsMemory::MemoryMap::E_ALLOCATORTYPE_LINEAR;
+                    mpAllocatorInfo[liNextSlot].mMainMemInfo.miCurrUsed =
+                        static_cast<s32>(lpAllocatorList->mapLinearAllocators[liIndex]->GetUsage());
+                    mpAllocatorInfo[liNextSlot].mMainMemInfo.miSize = lpRequest->GetSize();
+                    mpAllocatorInfo[liNextSlot].mVideoMemInfo.miCurrUsed = 0;
+                    mpAllocatorInfo[liNextSlot].mVideoMemInfo.miSize = 0;
                 }
+            }
 
-                // Rows 8-15: eight CgsMemory heap allocators; PPMalloc's allocated total through the report callback.
-                for (liIndex = 0; liIndex < KI_RESOURCE_STAT_ROWS_HEAP; ++liIndex)
+            // Rows 8-15: eight CgsMemory heap allocators; PPMalloc's allocated total through the report callback.
+            for (liIndex = 0; liIndex < KI_RESOURCE_STAT_ROWS_HEAP; ++liIndex, ++liNextSlot)
+            {
+                if (lpAllocatorList->mapHeapAllocators[liIndex] != 0)
                 {
-                    if (lpAllocatorList->mapHeapAllocators[liIndex] != 0)
-                    {
-                        const CgsMemory::MemoryIO::CreateAllocatorRequest* lpRequest =
-                            lpMemoryMap->GetHeapAllocator(liIndex)->GetRequest();                // :226
-                        GenAllocUsage lUsage;                                                    // :229
-                        lUsage.muAllocated = lUsage.muFree = 0;                                  // :230, one statement
-                        CgsCore::StrCpy(mpAllocatorInfo[liNextSlot].macName,
-                                        sizeof(mpAllocatorInfo[liNextSlot].macName), lpRequest->GetBankName());
-                        mpAllocatorInfo[liNextSlot].meAllocatorType = CgsMemory::MemoryMap::E_ALLOCATORTYPE_HEAP;
-                        lpAllocatorList->mapHeapAllocators[liIndex]->GetAllocator()->ReportHeap(
-                            &DebugComponent::GeneralAllocatorReportCB, &lUsage, 31, false, 0, 0);
-                        mpAllocatorInfo[liNextSlot].mMainMemInfo.miCurrUsed = static_cast<s32>(lUsage.muAllocated);
-                        mpAllocatorInfo[liNextSlot].mMainMemInfo.miSize = lpRequest->GetSize();
-                        mpAllocatorInfo[liNextSlot].mVideoMemInfo.miSize = 0;
-                        mpAllocatorInfo[liNextSlot].mVideoMemInfo.miCurrUsed = 0;
-                    }
-                    ++liNextSlot;
+                    const CgsMemory::MemoryIO::CreateAllocatorRequest* lpRequest =
+                        lpMemoryMap->GetHeapAllocator(liIndex)->GetRequest();                // :226
+                    CgsCore::StrCpy(&mpAllocatorInfo[liNextSlot].macName[0],
+                                    sizeof(mpAllocatorInfo[liNextSlot].macName), lpRequest->GetBankName());
+                    mpAllocatorInfo[liNextSlot].meAllocatorType = CgsMemory::MemoryMap::E_ALLOCATORTYPE_HEAP;
+                    GenAllocUsage lUsage;                                                    // :229
+                    lUsage.muAllocated = lUsage.muFree = 0;                                  // :230, one statement
+                    lpAllocatorList->mapHeapAllocators[liIndex]->GetAllocator()->ReportHeap(
+                        &DebugComponent::GeneralAllocatorReportCB, &lUsage, 31, false, 0, 0);
+                    mpAllocatorInfo[liNextSlot].mMainMemInfo.miCurrUsed = static_cast<s32>(lUsage.muAllocated);
+                    mpAllocatorInfo[liNextSlot].mMainMemInfo.miSize = lpRequest->GetSize();
+                    mpAllocatorInfo[liNextSlot].mVideoMemInfo.miCurrUsed = 0;
+                    mpAllocatorInfo[liNextSlot].mVideoMemInfo.miSize = 0;
                 }
+            }
 
-                // Rows 16-19: four RW linear allocators; capacity and current usage are descriptors.
-                for (liIndex = 0; liIndex < KI_RESOURCE_STAT_ROWS_RWLINEAR; ++liIndex)
+            // Rows 16-19: four RW linear allocators; capacity and current usage are descriptors.
+            for (liIndex = 0; liIndex < KI_RESOURCE_STAT_ROWS_RWLINEAR; ++liIndex, ++liNextSlot)
+            {
+                if (lpAllocatorList->mapRWLinearAllocators[liIndex] != 0)
                 {
-                    if (lpAllocatorList->mapRWLinearAllocators[liIndex] != 0)
+                    const CgsMemory::MemoryIO::CreateLinearAllocatorRequest* lpRequest =
+                        lpMemoryMap->GetRWLinearAllocator(liIndex)->GetRequest();            // :246
+                    rw::ResourceDescriptor lSize;                                            // :247
+                    rw::ResourceDescriptor lUsed;                                            // :247
+                    lSize = lpAllocatorList->mapRWLinearAllocators[liIndex]->GetCapacity();
+                    lUsed = lpAllocatorList->mapRWLinearAllocators[liIndex]->GetCurrentUsage();
+                    CgsCore::StrCpy(&mpAllocatorInfo[liNextSlot].macName[0],
+                                    sizeof(mpAllocatorInfo[liNextSlot].macName), lpRequest->GetBankName());
+                    mpAllocatorInfo[liNextSlot].meAllocatorType = CgsMemory::MemoryMap::E_ALLOCATORTYPE_RWLINEAR;
+                    mpAllocatorInfo[liNextSlot].mMainMemInfo.miCurrUsed =
+                        static_cast<s32>(lUsed.GetMemoryResourceDescriptor().GetSize());
+                    mpAllocatorInfo[liNextSlot].mMainMemInfo.miSize =
+                        static_cast<s32>(lSize.GetMemoryResourceDescriptor().GetSize());
+                    mpAllocatorInfo[liNextSlot].mVideoMemInfo.miCurrUsed =
+                        static_cast<s32>(lUsed.GetPhysicalMemoryResourceDescriptor().GetSize());
+                    mpAllocatorInfo[liNextSlot].mVideoMemInfo.miSize =
+                        static_cast<s32>(lSize.GetPhysicalMemoryResourceDescriptor().GetSize());
+                }
+            }
+
+            // Rows 20-23: four RW general allocators; bank ids 24 and 31 skip the heap reports.
+            for (liIndex = 0; liIndex < KI_RESOURCE_STAT_ROWS_RWGENERAL; ++liIndex, ++liNextSlot)
+            {
+                if (lpAllocatorList->mapRWGeneralAllocators[liIndex] != 0)
+                {
+                    const CgsMemory::MemoryIO::CreateGeneralAllocatorRequest* lpRequest =
+                        lpMemoryMap->GetRWGeneralAllocator(liIndex)->GetRequest();           // :270
+                    rw::ResourceDescriptor lSize;                                            // :271
+                    lpRequest->GetDescriptor(&lSize);
+                    CgsCore::StrCpy(&mpAllocatorInfo[liNextSlot].macName[0],
+                                    sizeof(mpAllocatorInfo[liNextSlot].macName), lpRequest->GetBankName());
+                    mpAllocatorInfo[liNextSlot].meAllocatorType = CgsMemory::MemoryMap::E_ALLOCATORTYPE_RWHEAP;
+                    GenAllocUsage lMainUsage;                                                // :275
+                    GenAllocUsage lVideoUsage;                                               // :276
+                    lMainUsage.muAllocated = lMainUsage.muFree = lVideoUsage.muAllocated = lVideoUsage.muFree = 0;  // :277
+                    if (lpRequest->GetBankId() != 24 && lpRequest->GetBankId() != 31)
                     {
-                        const CgsMemory::MemoryIO::CreateLinearAllocatorRequest* lpRequest =
-                            lpMemoryMap->GetRWLinearAllocator(liIndex)->GetRequest();            // :246
-                        rw::ResourceDescriptor lSize;                                            // :247
-                        rw::ResourceDescriptor lUsed;                                            // :247
-                        lSize = lpAllocatorList->mapRWLinearAllocators[liIndex]->GetCapacity();
-                        lUsed = lpAllocatorList->mapRWLinearAllocators[liIndex]->GetCurrentUsage();
-                        CgsCore::StrCpy(mpAllocatorInfo[liNextSlot].macName,
-                                        sizeof(mpAllocatorInfo[liNextSlot].macName), lpRequest->GetBankName());
-                        mpAllocatorInfo[liNextSlot].meAllocatorType = CgsMemory::MemoryMap::E_ALLOCATORTYPE_RWLINEAR;
-                        mpAllocatorInfo[liNextSlot].mMainMemInfo.miCurrUsed =
-                            static_cast<s32>(lUsed.m_baseResourceDescriptors[0].m_size);
+                        // 0x82667C20 (folded, 0x82BBC488) and 0x82667C50.
+                        lpAllocatorList->mapRWGeneralAllocators[liIndex]->GetGeneralAllocator().ReportHeap(
+                            &DebugComponent::GeneralAllocatorReportCB, &lMainUsage, 31, false, 0, 0);
+                        lpAllocatorList->mapRWGeneralAllocators[liIndex]->GetPhysicalGeneralAllocator().ReportHeap(
+                            &DebugComponent::GeneralAllocatorReportCB, &lVideoUsage, 31, false, 0, 0);
+                        mpAllocatorInfo[liNextSlot].mMainMemInfo.miCurrUsed = static_cast<s32>(lMainUsage.muAllocated);
                         mpAllocatorInfo[liNextSlot].mMainMemInfo.miSize =
-                            static_cast<s32>(lSize.m_baseResourceDescriptors[0].m_size);
-                        mpAllocatorInfo[liNextSlot].mVideoMemInfo.miCurrUsed =
-                            static_cast<s32>(lUsed.m_baseResourceDescriptors[2].m_size);
+                            static_cast<s32>(lSize.GetMemoryResourceDescriptor().GetSize());
+                        mpAllocatorInfo[liNextSlot].mVideoMemInfo.miCurrUsed = static_cast<s32>(lVideoUsage.muAllocated);
                         mpAllocatorInfo[liNextSlot].mVideoMemInfo.miSize =
-                            static_cast<s32>(lSize.m_baseResourceDescriptors[2].m_size);
+                            static_cast<s32>(lSize.GetPhysicalMemoryResourceDescriptor().GetSize());
                     }
-                    ++liNextSlot;
                 }
+            }
 
-                // Rows 20-23: four RW general allocators; bank ids 24 and 31 skip the heap reports.
-                for (liIndex = 0; liIndex < KI_RESOURCE_STAT_ROWS_RWGENERAL; ++liIndex)
-                {
-                    if (lpAllocatorList->mapRWGeneralAllocators[liIndex] != 0)
-                    {
-                        const CgsMemory::MemoryIO::CreateGeneralAllocatorRequest* lpRequest =
-                            lpMemoryMap->GetRWGeneralAllocator(liIndex)->GetRequest();           // :270
-                        rw::ResourceDescriptor lSize;                                            // :271
-                        lSize = *lpRequest->GetDescriptor();
-                        CgsCore::StrCpy(mpAllocatorInfo[liNextSlot].macName,
-                                        sizeof(mpAllocatorInfo[liNextSlot].macName), lpRequest->GetBankName());
-                        mpAllocatorInfo[liNextSlot].meAllocatorType = CgsMemory::MemoryMap::E_ALLOCATORTYPE_RWHEAP;
-                        GenAllocUsage lMainUsage;                                                // :275
-                        GenAllocUsage lVideoUsage;                                               // :276
-                        lMainUsage.muAllocated = lMainUsage.muFree = lVideoUsage.muAllocated = lVideoUsage.muFree = 0;  // :277
-                        if (lpRequest->GetBankId() != 24 && lpRequest->GetBankId() != 31)
-                        {
-                            // ARTIST GetLinearHeapBase @0x82BBC488 returns this+4: the allocator's m_mainAllocator.
-                            lpAllocatorList->mapRWGeneralAllocators[liIndex]->m_mainAllocator.ReportHeap(
-                                &DebugComponent::GeneralAllocatorReportCB, &lMainUsage, 31, false, 0, 0);
-                            lpAllocatorList->mapRWGeneralAllocators[liIndex]->GetPhysicalGeneralAllocator().ReportHeap(
-                                &DebugComponent::GeneralAllocatorReportCB, &lVideoUsage, 31, false, 0, 0);
-                            mpAllocatorInfo[liNextSlot].mMainMemInfo.miCurrUsed = static_cast<s32>(lMainUsage.muAllocated);
-                            mpAllocatorInfo[liNextSlot].mMainMemInfo.miSize =
-                                static_cast<s32>(lSize.m_baseResourceDescriptors[0].m_size);
-                            mpAllocatorInfo[liNextSlot].mVideoMemInfo.miCurrUsed = static_cast<s32>(lVideoUsage.muAllocated);
-                            mpAllocatorInfo[liNextSlot].mVideoMemInfo.miSize =
-                                static_cast<s32>(lSize.m_baseResourceDescriptors[2].m_size);
-                        }
-                    }
-                    ++liNextSlot;
-                }
-
-                // ARTIST eases and raises both peaks of rows 0-23 (its countdown loop starts at 24).
-                for (liIndex = 0; liIndex < 24; ++liIndex)
-                {
-                    mpAllocatorInfo[liIndex].mMainMemInfo.mfColInterp -= 0.1f;                   // 0x82004014
-                    if (mpAllocatorInfo[liIndex].mMainMemInfo.mfColInterp < 0.0f)                // 0x82001CC0
-                        mpAllocatorInfo[liIndex].mMainMemInfo.mfColInterp = 0.0f;
-                    mpAllocatorInfo[liIndex].mMainMemInfo.UpdateMax();
-                    mpAllocatorInfo[liIndex].mVideoMemInfo.mfColInterp -= 0.1f;                  // 0x82004014
-                    if (mpAllocatorInfo[liIndex].mVideoMemInfo.mfColInterp < 0.0f)
-                        mpAllocatorInfo[liIndex].mVideoMemInfo.mfColInterp = 0.0f;
-                    mpAllocatorInfo[liIndex].mVideoMemInfo.UpdateMax();
-                }
+            // ARTIST eases and raises both peaks of rows 0-23 (its countdown loop starts at 24).
+            for (liIndex = 0; liIndex < liNextSlot; ++liIndex)
+            {
+                mpAllocatorInfo[liIndex].mMainMemInfo.UpdateMax();
+                mpAllocatorInfo[liIndex].mVideoMemInfo.UpdateMax();
             }
         }
 

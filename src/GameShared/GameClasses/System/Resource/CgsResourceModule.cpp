@@ -148,8 +148,7 @@ namespace CgsResource
         mBundleLoaderModule.Construct(&lpOptions->mLoaderInitOptions, lpAllocator, lpDebugAllocator);
         mPoolModule.Construct(&lpOptions->mPoolInitOptions, lpAllocator, lpDebugAllocator);
         mDebugComponent.Construct(this, &lpOptions->mDebugParams);
-        rw::ResourceDescriptor lCapacity;
-        lCapacity.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(0x160000, 16);
+        rw::ResourceDescriptor lCapacity(0x160000, 16);
         const rw::ResourceDescriptor lRequired = rw::core::GeneralResourceAllocator::GetResourceDescriptor(lCapacity);
         rw::Resource lResource = lpAllocator->Allocate(lRequired, 0);
         mpFileSystemAllocator = rw::core::GeneralResourceAllocator::Initialize(lResource, lCapacity);

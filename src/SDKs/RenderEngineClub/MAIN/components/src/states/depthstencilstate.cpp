@@ -10,8 +10,7 @@ namespace renderengine
 // ARTIST 82B636F8: five entries, then native state size/alignment.
 rw::ResourceDescriptor DepthStencilState::GetResourceDescriptor(const Parameters&)
 {
-    rw::ResourceDescriptor descriptor;
-    descriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(0x60, 4);
+    rw::ResourceDescriptor descriptor(0x60, 4);
     return descriptor;
 }
 

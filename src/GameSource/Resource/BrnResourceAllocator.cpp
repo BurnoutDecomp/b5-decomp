@@ -476,10 +476,10 @@ namespace BrnResource
         for (liIndex = 0; liIndex < 5; ++liIndex)
         {
             const rw::BaseResourceDescriptor& lBaseDescriptor = lResourceDescriptor.GetBaseResourceDescriptor(liIndex);
-            if (lBaseDescriptor.m_size > 0)
+            if (lBaseDescriptor.GetSize() > 0)
             {
-                maAllocators[liIndex].SetAlignment(lBaseDescriptor.m_alignment);
-                lResource.m_baseResources[liIndex] = maAllocators[liIndex].Malloc(lBaseDescriptor.m_size);
+                maAllocators[liIndex].SetAlignment(lBaseDescriptor.GetAlignment());
+                lResource.m_baseResources[liIndex] = maAllocators[liIndex].Malloc(lBaseDescriptor.GetSize());
                 CGS_ASSERT_STREAM_AT(lResource.m_baseResources[liIndex] != 0,
                     "Failed to allocate memory\n", CGS_ARTIST_FILE, 948);
             }

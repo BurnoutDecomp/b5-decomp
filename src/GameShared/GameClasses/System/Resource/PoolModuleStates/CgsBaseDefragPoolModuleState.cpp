@@ -129,7 +129,6 @@ namespace CgsResource
         s32 liTotalToMove;
         RelocateRequest* lpRequests;
         RelocateSource* lpSources;
-        u16 luLinearNode;
 
         liTotalToMove = 0;
         lpRequests = mpRelocateRequests;
@@ -137,17 +136,16 @@ namespace CgsResource
 
         for (luIndex = 0; luIndex < muRelocationCount; ++luIndex)
         {
-            luLinearNode = lpRequests->muNode;
+            u16 luLinearNode = lpRequests[luIndex].muNode;
             CGS_ASSERT_STREAM_AT(luLinearNode < muNumLinearHeapNodes, "Linear node out of range\n", CGS_ARTIST_BASE_DEFRAG_FILE, 357);   // :357
             CGS_ASSERT_STREAM_AT(mpLinearHeapNodes[luLinearNode].muStatus == LinearHeapNode::KU_STATUS_USED,
                 "Can't relocate unused node\n", CGS_ARTIST_BASE_DEFRAG_FILE, 358);                // :358
 
-            lpRequests->muNode = mpLinearHeapNodes[luLinearNode].muNode;
-            ++lpRequests;
+            lpRequests[luIndex].muNode = mpLinearHeapNodes[luLinearNode].muNode;
             lpSources[luIndex].mpOwner = mpLinearHeapNodes[luLinearNode].mpOwner;
             lpSources[luIndex].muSize = mpLinearHeapNodes[luLinearNode].muSize;
-            liTotalToMove += lpSources[luIndex].muSize;
             lpSources[luIndex].muSourceOffset = mpLinearHeapNodes[luLinearNode].muOffset;
+            liTotalToMove += lpSources[luIndex].muSize;
         }
 
         return liTotalToMove;

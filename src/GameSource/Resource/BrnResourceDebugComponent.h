@@ -35,11 +35,14 @@ namespace BrnResource
             s32 miMaxUsed;
             f32 mfColInterp;
 
-            // DWARF BrnResourceDebugComponent.h:85: header-inline. ARTIST expands it in Update's fade loop (the stored
-            // maximum follows a new peak and restarts the colour transition).
+            // DWARF BrnResourceDebugComponent.h:85: header-inline. body :129..:141. ARTIST expands it twice per row in Update: the
+            // colour transition fades, and a new peak becomes the stored maximum and restarts it.
             void UpdateMax()
             {
-                if (miCurrUsed > miMaxUsed)
+                mfColInterp -= 0.1f;            // :130, 0x82004014
+                if (mfColInterp < 0.0f)         // :131, 0x82001CC0
+                    mfColInterp = 0.0f;         // :133
+                if (miMaxUsed < miCurrUsed)
                 {
                     mfColInterp = 1.0f;
                     miMaxUsed = miCurrUsed;

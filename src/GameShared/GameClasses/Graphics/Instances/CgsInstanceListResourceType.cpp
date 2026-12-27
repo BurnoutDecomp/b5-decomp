@@ -58,8 +58,7 @@ namespace CgsGraphics
         const InstanceList* lpList = static_cast<const InstanceList*>(lpResource);
 
         const u32 luCount = lpList->muArraySize;
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(KU_INSTANCE_STRIDE * luCount + 16u, 16u);
+        CgsResource::ResourceDescriptor lDescriptor(KU_INSTANCE_STRIDE * luCount + 16u, 16u);
         return lDescriptor;
     }
 

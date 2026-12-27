@@ -64,8 +64,7 @@ VertexBuffer* VertexBuffer::Initialize(const rw::Resource& resource, const Param
 // ARTIST 82B63778: descriptor returned by value, using the native hidden result.
 rw::ResourceDescriptor VertexBuffer::GetResourceDescriptor(const Parameters& parameters)
 {
-    rw::ResourceDescriptor descriptor;
-    descriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(sizeof(VertexBuffer), 4);
+    rw::ResourceDescriptor descriptor(sizeof(VertexBuffer), 4);
     descriptor.m_baseResourceDescriptors[2] = rw::BaseResourceDescriptor(parameters.bufferSize, D3DVERTEXBUFFER_ALIGNMENT);
     return descriptor;
 }

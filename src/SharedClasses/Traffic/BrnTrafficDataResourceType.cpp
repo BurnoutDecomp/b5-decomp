@@ -45,8 +45,7 @@ namespace BrnTraffic
                       "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/BrnTrafficDataResourceType.cpp", 58);
 
         const u32 luSize = lpData->muSizeInBytes;
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(luSize, 0x10u);
+        CgsResource::ResourceDescriptor lDescriptor(luSize, 0x10u);
         return lDescriptor;
     }
 

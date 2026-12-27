@@ -332,7 +332,7 @@ namespace CgsResource
             Events::AllocateResourceListResponse lResponse;
             mAllocateState.GenerateResponse(&lResponse);
             lResponse.SetEventId(miAllocateRequestEventId);   // [+0x04] = *(this+0x19B34)
-            lResponse.mbFailed = leResult != AllocatePoolModuleState::E_RESULT_SUCCESS;   // [+0x2C]: cntlzw / xori
+            lResponse.mbFailed = AllocatePoolModuleState::E_RESULT_SUCCESS != leResult;   // [+0x2C]: cntlzw / xori
             lpOutputBuffer->GetPoolOutputQueue()->AddEvent(lResponse);
 
             meCurrentState = E_UPDATESTATE_IDLE;   // X360 *(this+0x19B30) = 0

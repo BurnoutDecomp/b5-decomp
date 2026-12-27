@@ -326,8 +326,11 @@ struct ResourceDescriptor : public BaseResourceDescriptors<KU_RESOURCE_LANE_COUN
         m_baseResourceDescriptors[0] = BaseResourceDescriptor(luSize, luAlignment);
     }
 
-    // DWARF resourcetarget.h:134: the memory lane's descriptor, by reference (header-inline: ARTIST expands it).
-    BaseResourceDescriptor& GetMemoryResourceDescriptor() { return m_baseResourceDescriptors[0]; }
+    // DWARF resourcetarget.h:131: the memory lane's descriptor, typed, by reference (header-inline: ARTIST expands it). The
+    // Xenon target's second lane in use is lane 2, the physical memory (see Resource::GetPhysicalMemoryResource); its
+    // accessor stands here in the same form (ARTIST 0x82667958, 0x82667C80).
+    MemoryResourceDescriptor& GetMemoryResourceDescriptor() { return static_cast<MemoryResourceDescriptor&>(GetBaseResourceDescriptor(0)); }
+    BaseResourceDescriptorType<2>& GetPhysicalMemoryResourceDescriptor() { return static_cast<BaseResourceDescriptorType<2>&>(GetBaseResourceDescriptor(2)); }
     // DWARF resourcetarget.h:248 / :258: the memory lane's size and alignment (header-inline; ARTIST has no
     // out-of-line copy, KdTreeResourceType::GetSerialisedResourceDescriptor 0x828A8FC4 reads lane 0 directly).
     uint32_t GetSize() const { return m_baseResourceDescriptors[0].m_size; }
