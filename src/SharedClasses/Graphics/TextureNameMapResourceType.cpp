@@ -39,13 +39,13 @@ namespace BrnParticle
     {
         const TextureNameMap* lpTextureNameMap = static_cast<const TextureNameMap*>(lpResource);
         u32 luSizeOfTextureNameMap = static_cast<u32>(
-            Align16(sizeof(TextureNameMap::Entry) * lpTextureNameMap->GetEntryCount())) + 16u;
+            Align16(sizeof(TextureNameMap::Entry) * lpTextureNameMap->muEntryCount)) + 16u;
 
-        for (u32 uEntry = 0; uEntry < lpTextureNameMap->GetEntryCount(); ++uEntry)
+        for (u32 uEntry = 0; uEntry < lpTextureNameMap->muEntryCount; ++uEntry)
         {
             // XDK expands strlen at 0x8267C37C–0x8267C394. Include the terminator in the allocation.
             const u32 uMemToCopySize = static_cast<u32>(
-                std::strlen(lpTextureNameMap->GetEntries()[uEntry].GDBTextureName())) + 1u;
+                std::strlen(lpTextureNameMap->mpEntries[uEntry].mpGDBTextureName)) + 1u;
             luSizeOfTextureNameMap += rw::BaseResourceDescriptor::SizeAlign(uMemToCopySize, 16u);
         }
 

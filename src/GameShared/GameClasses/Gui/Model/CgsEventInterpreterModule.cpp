@@ -404,8 +404,9 @@ void EventInterpreterModule::ProcessOutEvents(OutputBuffer* lpOutput, bool lbIsP
         lObjectEventObserver->mpObserver->ClearOutputQueue();
     }
 
-    liEventId = lOutEventQueue.GetFirstEvent(&lpEvent, &lpEventSize);
-    while (lpEvent != 0)
+    for (liEventId = lOutEventQueue.GetFirstEvent(&lpEvent, &lpEventSize);
+         lpEvent != 0;
+         liEventId = lOutEventQueue.GetNextEvent(lpEvent, &lpEvent, &lpEventSize))
     {
         switch (liEventId)
         {
@@ -485,8 +486,6 @@ void EventInterpreterModule::ProcessOutEvents(OutputBuffer* lpOutput, bool lbIsP
             }
             break;
         }
-
-        liEventId = lOutEventQueue.GetNextEvent(lpEvent, &lpEvent, &lpEventSize);
     }
 
     lOutEventQueue.Destruct();

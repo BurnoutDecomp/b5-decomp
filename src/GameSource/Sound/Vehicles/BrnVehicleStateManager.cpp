@@ -106,7 +106,7 @@ u8 VehicleStateManager::GenerateAIEngineAssignment(
 {
     const int KI_NUMBER_OF_ATTEMPTS = 3;                                   // DWARF :337
     u8 laiAttempts[KI_NUMBER_OF_ATTEMPTS];                                 // :338
-    laiAttempts[0] = lVehicleEntry->GetAIExhaustIndex();
+    laiAttempts[0] = lVehicleEntry->GetAudioData()->GetAIExhaustIndex();
     u8 luiBestFind = laiAttempts[0];                                       // :341
     if (laiAttempts[0] == E_INVALID)
     {

@@ -626,9 +626,10 @@ namespace CgsDev
                 maSphereIndices[liBaseIndex + 2] = 2;
             }
         }
-        liVertexOffset = 2;
-        for (liIndexOffset = 24; liIndexOffset < 168; liIndexOffset += 48)
+        for (liIndex = 0; liIndex < 3; ++liIndex)
         {
+            liVertexOffset = 2 + liIndex * 8;
+            liIndexOffset = 24 + liIndex * 48;
             for (liIndex2 = 0; liIndex2 < 8; ++liIndex2)
             {
                 const s32 liBaseIndex = liIndexOffset + liIndex2 * 6;
@@ -641,12 +642,11 @@ namespace CgsDev
                 maSphereIndices[liBaseIndex + 4] = static_cast<u8>(liVertexOffset + liIndex2 + 9);
                 if (liIndex2 == 7)
                 {
-                    maSphereIndices[liBaseIndex + 2] = static_cast<u8>(liVertexOffset + liIndex2 + 1) - 8;
-                    maSphereIndices[liBaseIndex + 5] = static_cast<u8>(liVertexOffset + liIndex2 + 1) - 8;
-                    maSphereIndices[liBaseIndex + 4] = static_cast<u8>(liVertexOffset + liIndex2 + 9) - 8;
+                    maSphereIndices[liBaseIndex + 2] = static_cast<u8>(liVertexOffset + liIndex2 - 7);
+                    maSphereIndices[liBaseIndex + 5] = static_cast<u8>(liVertexOffset + liIndex2 - 7);
+                    maSphereIndices[liBaseIndex + 4] = static_cast<u8>(liVertexOffset + liIndex2 + 1);
                 }
             }
-            liVertexOffset += 8;
         }
         for (liIndex = 0; liIndex < 8; ++liIndex)
         {

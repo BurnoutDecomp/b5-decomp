@@ -335,11 +335,27 @@ public:
         wAxis.Set(lWX, lWY, lWZ, lWW);
     }
     Matrix44Template() {}
-    // DWARF matrix44.h:84 declares the copy constructor and :143 operator= for Matrix44Template<double>
-    // (user-declared, member-wise over the four rows). ARTIST's Camera::Camera 0x823C51D0 copies the
-    // double matrices through it.
+    // DWARF matrix44.h:84, the copy constructor: lane by lane, one statement each (PS3 lines :87..:102). ARTIST's Camera::Camera
+    // 0x823C524C..0x823C52C8 addresses all sixteen doubles from the camera itself. :143 is operator=, row by row.
     Matrix44Template(const Matrix44Template& lrOther)
-        : xAxis(lrOther.xAxis), yAxis(lrOther.yAxis), zAxis(lrOther.zAxis), wAxis(lrOther.wAxis) {}
+    {
+        xAxis.SetX(lrOther.xAxis.X());
+        xAxis.SetY(lrOther.xAxis.Y());
+        xAxis.SetZ(lrOther.xAxis.Z());
+        xAxis.SetW(lrOther.xAxis.W());
+        yAxis.SetX(lrOther.yAxis.X());
+        yAxis.SetY(lrOther.yAxis.Y());
+        yAxis.SetZ(lrOther.yAxis.Z());
+        yAxis.SetW(lrOther.yAxis.W());
+        zAxis.SetX(lrOther.zAxis.X());
+        zAxis.SetY(lrOther.zAxis.Y());
+        zAxis.SetZ(lrOther.zAxis.Z());
+        zAxis.SetW(lrOther.zAxis.W());
+        wAxis.SetX(lrOther.wAxis.X());
+        wAxis.SetY(lrOther.wAxis.Y());
+        wAxis.SetZ(lrOther.wAxis.Z());
+        wAxis.SetW(lrOther.wAxis.W());
+    }
     Matrix44Template& operator=(const Matrix44Template& lrOther)
     {
         xAxis = lrOther.xAxis;

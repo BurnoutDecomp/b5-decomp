@@ -116,12 +116,12 @@ bool HudMessageController::GetMessage(const BrnGui::GuiHudMessage* lpInMessage,
     if (liIndex == -1)
     {
         // Unknown id: log it by name and fall back to the table's "TestDefault" entry.
-        char lacMessageName[24];
-        CgsIDUnCompress(lpInMessage->mMessageIdHash, lacMessageName);
+        char lacCurrentHash[13];
+        CgsIDUnCompress(lpInMessage->mMessageIdHash, lacCurrentHash);
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint << "Hud Message not found with hash \""
-                                       << lacMessageName << "\"\n";
+                                       << lacCurrentHash << "\"\n";
         }
 
         liIndex = GetIndexFromMessageHash(CgsIDCompress("TestDefault"));
@@ -132,59 +132,61 @@ bool HudMessageController::GetMessage(const BrnGui::GuiHudMessage* lpInMessage,
         }
     }
 
-    const CgsGui::GuiHudMessageData* lpData = mMessagesPtr->mppHudMessageData[liIndex];
+    const CgsGui::GuiHudMessageData* lpMessageDetails = mMessagesPtr->mppHudMessageData[liIndex];
 
-    lpOutMessage->mHudMessageId = lpData->mMessageIdHash;
+    lpOutMessage->mHudMessageId = lpMessageDetails->mMessageIdHash;
 
     // The console stringises the INCOMING id (not the resolved record's) purely so the two
     // per-string asserts below can name the message.
-    char lacMessageId[24];
-    CgsIDConvertToString(lpInMessage->mMessageIdHash, lacMessageId);
+    char lacCurrentMessageHash[13];
+    CgsIDConvertToString(lpInMessage->mMessageIdHash, lacCurrentMessageHash);
 
     CgsCore::SPrintf(lpOutMessage->macMessageStyle,
-                     HudMessageEvent::KI_FLASH_FRAME_LABEL_LENGTH, "%s", lpData->macMessageStyle);
+                     HudMessageEvent::KI_FLASH_FRAME_LABEL_LENGTH, "%s", lpMessageDetails->macMessageStyle);
     CgsCore::SPrintf(lpOutMessage->macIcon,
-                     HudMessageEvent::KI_FLASH_FRAME_LABEL_LENGTH, "%s", lpData->macDefaultIcon);
+                     HudMessageEvent::KI_FLASH_FRAME_LABEL_LENGTH, "%s", lpMessageDetails->macDefaultIcon);
 
-    lpOutMessage->miPriority             = lpData->miPriority;
-    lpOutMessage->miForceRemoveThreshold = lpData->miForceRemoveThreshold;
-    lpOutMessage->mfDuration             = lpData->mfDuration;
+    lpOutMessage->miPriority             = lpMessageDetails->miPriority;
+    lpOutMessage->miForceRemoveThreshold = lpMessageDetails->miForceRemoveThreshold;
+    lpOutMessage->mfDuration             = lpMessageDetails->mfDuration;
 
-    for (s32 liString = 0; liString < HudMessageEvent::KI_MAX_NUM_STRINGS; ++liString)
+    s32 liIter;
+    s32 liIter2;
+    for (liIter = 0; liIter < HudMessageEvent::KI_MAX_NUM_STRINGS; ++liIter)
     {
-        lpOutMessage->maiStringParamCount[liString] = lpInMessage->GetParamCount(liString);
+        lpOutMessage->maiStringParamCount[liIter] = lpInMessage->GetParamCount(liIter);
 
-        CgsCore::SPrintf(lpOutMessage->maacString[liString],
+        CgsCore::SPrintf(lpOutMessage->maacString[liIter],
                          HudMessageEvent::KI_STRING_ID_LENGTH, "%s",
-                         lpData->maacStringId[liString]);
+                         lpMessageDetails->maacStringId[liIter]);
 
         // Non-gating: `> 8` is the console's own (deliberately loose) sanity bound, twice the
         // real KI_MAX_PARAMS_PER_STRING.
-        CGS_ASSERT_STREAM_AT(lpOutMessage->maiStringParamCount[liString] <= 8,
+        CGS_ASSERT_STREAM_AT(lpOutMessage->maiStringParamCount[liIter] <= 8,
                              "Invalid parameter count. Was the Gui Message constructed ("
-                                 << lacMessageId << ")?",
+                                 << lacCurrentMessageHash << ")?",
                              CGS_ARTIST_FILE, 113);
-        CGS_ASSERT_STREAM_AT(lpInMessage->GetParamCount(liString) == lpData->maiParamCount[liString],
-                             "Wrong number of parameters (" << lpInMessage->GetParamCount(liString)
-                                 << " of " << lpData->maiParamCount[liString]
-                                 << ") passed in for message named " << lacMessageId << "\n",
+        CGS_ASSERT_STREAM_AT(lpInMessage->GetParamCount(liIter) == lpMessageDetails->maiParamCount[liIter],
+                             "Wrong number of parameters (" << lpInMessage->GetParamCount(liIter)
+                                 << " of " << lpMessageDetails->maiParamCount[liIter]
+                                 << ") passed in for message named " << lacCurrentMessageHash << "\n",
                              CGS_ARTIST_FILE, 114);
 
-        for (s32 liParam = 0; liParam < lpOutMessage->maiStringParamCount[liString]; ++liParam)
+        for (liIter2 = 0; liIter2 < lpOutMessage->maiStringParamCount[liIter]; ++liIter2)
         {
-            lpInMessage->GetParam(&lpOutMessage->maacStringParam[liString][liParam],
-                                  liString, liParam);
+            lpInMessage->GetParam(&lpOutMessage->maacStringParam[liIter][liIter2],
+                                  liIter, liIter2);
 
-            if (lpOutMessage->maacStringParam[liString][liParam].meParamType !=
-                    lpData->maaeParams[liString][liParam] &&
+            if (lpOutMessage->maacStringParam[liIter][liIter2].meParamType !=
+                    lpMessageDetails->maaeParams[liIter][liIter2] &&
                 (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 *CgsDev::Log::gpDebugPrint
-                    << "Incorrect parameter passed to a hud message (" << lacMessageId
+                    << "Incorrect parameter passed to a hud message (" << lacCurrentMessageHash
                     << "). Got ("
-                    << static_cast<s32>(lpOutMessage->maacStringParam[liString][liParam].meParamType)
+                    << static_cast<s32>(lpOutMessage->maacStringParam[liIter][liIter2].meParamType)
                     << ") Expected ("
-                    << static_cast<s32>(lpData->maaeParams[liString][liParam]) << ")\n";
+                    << static_cast<s32>(lpMessageDetails->maaeParams[liIter][liIter2]) << ")\n";
             }
         }
     }

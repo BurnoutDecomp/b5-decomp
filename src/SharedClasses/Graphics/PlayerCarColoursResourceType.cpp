@@ -49,10 +49,7 @@ namespace CgsResource
     ResourceDescriptor PlayerCarColoursResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
         // ARTIST 0x8267C56C and 0x8267C57C read the final palette's pearl column and count.
-        u32 luSize = sizeof(Vector4) *
-            static_cast<const BrnWorld::GlobalColourPalette*>(lpResource)->maPalettes[BrnWorld::E_NUM_PALETTES - 1].miNumColours +
-            reinterpret_cast<uintptr_t>(static_cast<const BrnWorld::GlobalColourPalette*>(lpResource)->maPalettes[BrnWorld::E_NUM_PALETTES - 1].mpPearlColours) -
-            reinterpret_cast<uintptr_t>(lpResource);
+        u32 luSize = CalculateSizeOfResource(lpResource);
         ResourceDescriptor lResourceDescriptor(luSize, 16);
         return lResourceDescriptor;
     }

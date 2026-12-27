@@ -192,7 +192,7 @@ bool EngineControl::Attach()
     // The pitch line starts as Initialize(1, 1, 0) (PS3 :239, ARTIST stores the 0.01 floor 0x82002138 as its length); the
     // function then clears the four LFO floats (:241 .. :245), the distortion state (:247) and the rpm ramping (:248) and nothing
     // else: no null test of mpPhysicsControl and none of the redlining fields.
-    u8 luiAICarIndex = mpPhysicsControl->GetAttachInfo().mpVehicleAsset->GetAIExhaustIndex();
+    u8 luiAICarIndex = mpPhysicsControl->GetAttachInfo().mpVehicleAsset->GetAudioData()->GetAIExhaustIndex();
     static s32 KI_SMALL_BOOST_INTENSITY = 16000;
     if (luiAICarIndex == 2 || luiAICarIndex == 3 || luiAICarIndex == 5)
         SetMixerInputValue(3, KI_SMALL_BOOST_INTENSITY);

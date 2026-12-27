@@ -28,28 +28,28 @@ Vector3 ComputeSkyColour( Vector4::InParam lTopColourDrk,
                           Vector3::InParam lSunDir,
                           Vector3::InParam lDir )
 {
-    const Vector2 lDirXZ( lDir.GetX(), lDir.GetZ() );
-    const Vector2 lSunXZ( lSunDir.GetX(), lSunDir.GetZ() );
+    Vector2 lDirXZ( lDir.GetX(), lDir.GetZ() );
+    Vector2 lSunXZ( lSunDir.GetX(), lSunDir.GetZ() );
 
-    const float lfDirXZ = rw::math::vpu::Magnitude( lDirXZ );
-    const float lfSunXZ = rw::math::vpu::Magnitude( lSunXZ );
-    const float lfDen   = lfDirXZ * lfSunXZ;
+    float lfDirXZ = rw::math::vpu::Magnitude( lDirXZ );
+    float lfSunXZ = rw::math::vpu::Magnitude( lSunXZ );
+    float lfDen   = lfDirXZ * lfSunXZ;
 
-    const float lfCT = ( lfDen < 0.001f /* 0x82013F90 */ ) ? 0.0f : static_cast<float>( rw::math::vpu::Dot( lDirXZ, lSunXZ ) ) / lfDen;
-    const float lfTb = std::pow( ( lfCT + 1.0f ) * 0.5f, static_cast<float>( lHorBleedSclPow.GetY() ) ) * ( 1.0f - lSunDir.GetY() );
+    float lfCT = ( lfDen < 0.001f /* 0x82013F90 */ ) ? 0.0f : static_cast<float>( rw::math::vpu::Dot( lDirXZ, lSunXZ ) ) / lfDen;
+    float lfTb = std::pow( ( lfCT + 1.0f ) * 0.5f, static_cast<float>( lHorBleedSclPow.GetY() ) ) * ( 1.0f - lSunDir.GetY() );
 
-    const float lfDp = rw::math::vpu::Dot( lSunDir, lDir );
-    const float lfCs = rw::math::fpu::Max( 0.0f, lfDp );
-    const float lfTh = std::pow( rw::math::fpu::Max( 0.0f, static_cast<float>( lDir.GetY() ) ),
+    float lfDp = rw::math::vpu::Dot( lSunDir, lDir );
+    float lfCs = rw::math::fpu::Max( 0.0f, lfDp );
+    float lfTh = std::pow( rw::math::fpu::Max( 0.0f, static_cast<float>( lDir.GetY() ) ),
                                  static_cast<float>( lHorColourPow.GetW() * ( 1.0f + lHorBleedSclPow.GetX() * lfTb ) ) );
-    const float lfTs = std::pow( lfCs, static_cast<float>( lSunColourPow.GetW() ) );
-    const float lfTf = std::pow( lfCs, static_cast<float>( lHorBleedSclPow.GetZ() ) );
+    float lfTs = std::pow( lfCs, static_cast<float>( lSunColourPow.GetW() ) );
+    float lfTf = std::pow( lfCs, static_cast<float>( lHorBleedSclPow.GetZ() ) );
 
-    const Vector3 lHorColour       = rw::math::vpu::Lerp( Vector3( lHorColourPow ), Vector3( lSunColourPow ), VecFloat( lfTf ) );
-    const Vector3 lHorTopColour    = rw::math::vpu::Lerp( lHorColour, Vector3( lTopColourDrk ), VecFloat( lfTh ) );
-    const Vector3 lHorTopSunColour = rw::math::vpu::Lerp( lHorTopColour, Vector3( lSunColourPow ), VecFloat( lfTs ) );
+    Vector3 lHorColour = Vector3( rw::math::vpu::Lerp( lHorColourPow, lSunColourPow, lfTf ) );
+    Vector3 lHorTopColour = rw::math::vpu::Lerp( lHorColour, Vector3( lTopColourDrk ), lfTh );
+    Vector3 lHorTopSunColour = rw::math::vpu::Lerp( lHorTopColour, Vector3( lSunColourPow ), lfTs );
 
-    const float lfDrk = lTopColourDrk.GetW() * ( ( lfDp + 1.0f ) * 0.5f ) + ( 1.0f - lTopColourDrk.GetW() );
+    float lfDrk = lTopColourDrk.GetW() * ( ( lfDp + 1.0f ) * 0.5f ) + ( 1.0f - lTopColourDrk.GetW() );
 
     return lHorTopSunColour * lfDrk;
 }

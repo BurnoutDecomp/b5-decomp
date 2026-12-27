@@ -268,6 +268,12 @@ namespace vpl
         return __vcfsx(__vspltisw(1), 0);
     }
 
+    // `vrfim`: every lane rounded towards minus infinity (ARTIST AISectionsData::BuildAISectionPointMap 0x8267A87C / 0x8267A880).
+    __forceinline VectorIntrinsic VecFloor(VectorIntrinsicInParam v0)
+    {
+        return __vrfim(v0);
+    }
+
     __forceinline VectorIntrinsic VecGetHalf()
     {
         return __vcfsx(__vspltisw(1), 1);

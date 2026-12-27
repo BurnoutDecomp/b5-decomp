@@ -122,7 +122,7 @@ namespace BrnVehicle
                 lpData->mppRigidBodyToSkinMatrixTransforms[luPartIdx], lBaseResource.GetMemoryResource());
 
             // The matrix and glass-part swaps below are empty on the console (PS3 :408-:410 and :417 still count them).
-            if (lpData->mpNumRigidBodiesForPart)
+            if (lpData->mpNumRigidBodiesForPart && lpData->mpNumRigidBodiesForPart[luPartIdx])
             {
                 for (luRigidBodyIdx = 0; luRigidBodyIdx < lpData->mpNumRigidBodiesForPart[luPartIdx]; ++luRigidBodyIdx)
                 {

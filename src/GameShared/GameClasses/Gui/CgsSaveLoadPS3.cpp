@@ -41,14 +41,14 @@ void SaveLoadSystem::Construct(MessageDisplay* pDisplay, CgsLanguage::LanguageMa
     mpMessageDisplay = pDisplay;
     mpMemcardInterface = 0;
     mpSystemUserProfile = 0;
-    mpResultHandler = 0;
     mMessageDisplayOptionFunc = 0;
     mpfnPendingUIClosed = 0;
+    mpResultHandler = 0;
     miField210 = -1;
     miNumberOfMugshotTypes = types;
     miNumberOfMugshotsPerType = perType;
-    mbField180 = true;
     miExtraFilesSizeBytes = extraBytes;
+    mbField180 = true;
     mbSilentMode = false;
     mbField183 = false;
     mbAsyncOpState = 0;
@@ -233,7 +233,7 @@ void SaveLoadSystem::BootupStart(u32)
 void SaveLoadSystem::Autosave(SaveLoadTaskResultHandler* handler,
     const SaveLoadMetadata& metadata, const SaveInfo& info, s32 count, const ImageFileInfo* images)
 {
-    CGS_ASSERT_STREAM_AT(mbField180, "SaveLoad: can't call Autosave while autosave is disabled",
+    CGS_ASSERT_STREAM_AT(AutosaveIsEnabled(), "SaveLoad: can't call Autosave while autosave is disabled",
                          CGS_ARTIST_SAVELOAD_FILE, 599);
     CGS_ASSERT_STREAM_AT(miField210 >= 0, "SaveLoad: user must be signed in before Autosave task can run",
                          CGS_ARTIST_SAVELOAD_FILE, 600);
@@ -242,11 +242,15 @@ void SaveLoadSystem::Autosave(SaveLoadTaskResultHandler* handler,
     RealmcIface::LoadEntryInfo entries[2];
     mpResultHandler = handler;
     SetMetadata(&metadata, &info);
-    for (s32 i = 0; i < count; ++i)
+    // PS3 :878 tests the count before it takes the images.
+    if (count > 0)
     {
-        CGS_ASSERT_AT(images->miSize == miExtraFilesSizeBytes,
-                      "lpImageFile->miSize == miExtraFilesSizeBytes", CGS_ARTIST_SAVELOAD_FILE, 614);
-        CgsCore::MemCpy(GetMugshotBufferFromImageId(images->miId), images->mpBuffer, miExtraFilesSizeBytes);
+        for (s32 i = 0; i < count; ++i)
+        {
+            CGS_ASSERT_AT(images->miSize == miExtraFilesSizeBytes,
+                          "lpImageFile->miSize == miExtraFilesSizeBytes", CGS_ARTIST_SAVELOAD_FILE, 614);
+            CgsCore::MemCpy(GetMugshotBufferFromImageId(images->miId), images->mpBuffer, miExtraFilesSizeBytes);
+        }
     }
     RealmcIface::DataBuffer empty, data;
     data.mpData = mStoredData.mpData;

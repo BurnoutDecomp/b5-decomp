@@ -9,9 +9,9 @@
 namespace CgsAttribSys
 {
 
-// VehicleListResourceType::FixUp passes the five embedded keys to the
-// same folded Destruct leaf at 0x8284CB38. That leaf only returns.
-void AttribSysCollectionKey::Destruct()
+// DWARF h:73. The console's copy is one blr (0x8284CB38, folded with every other empty function): the vehicle list's FixUp calls it
+// for the five keys of each entry (0x8267DDA4..0x8267DDC4; PS3 VehicleListEntry::FixUp :127).
+void AttribSysCollectionKey::FixUp()
 {
 }
 

@@ -105,6 +105,41 @@ private:
     u8  muStats[4];      // +0x08 (DWARF h:311)
 };
 
+// DWARF VehicleListEntry.h:80 (members :183..:194), 0x40 bytes: the entry's sounds. VehicleListResourceType::FixUp 0x8267DD60 keeps
+// the address of this block (entry + 0xA8) for the four keys it fixes. GameDataModule reads the two names for "Engines\%08x.bundle".
+struct VehicleListEntryAudioData
+{
+    CgsID GetExhaustName() const { return mExhaustName; }   // h:141
+    CgsID GetEngineName() const { return mEngineName; }     // h:144
+    // h:147 / h:150: the key BY VALUE. ARTIST copies its 8 bytes into a stack temporary and calls GetHashKey on that
+    // (PlayerVehicleState::Attach 0x826CA3F4..0x826CA420).
+    CgsAttribSys::AttribSysCollectionKey GetExhaustKey() const { return mExhaustEntityKey; }
+    CgsAttribSys::AttribSysCollectionKey GetEngineKey() const { return mEngineEntityKey; }
+    u8 GetAIExhaustIndex() const { return muiAIExhaustIndex; }                 // h:154
+    u8 GetAIExhaustIndex2ndPick() const { return muiAIExhaustIndex2ndPick; }   // h:158
+    u8 GetAIExhaustIndex3rdPick() const { return muiAIExhaustIndex3rdPick; }   // h:161
+    u32 GetAIMusicLoop() const { return muiMusicLoopContentSpec; }             // h:164
+    CgsSound::Playback::Name GetRivalUnlockName() const { return mRivalUnlockName; }   // h:167
+    // h:170 / h:173, by value as above (InstantResultsState::UpdateCarUnlock 0x824C4F64..0x824C4F70, 0x824C5BC4..0x824C5BD4).
+    CgsAttribSys::AttribSysCollectionKey GetWonCarVoiceOverKey() const { return mWonCarVoiceOverKey; }
+    CgsAttribSys::AttribSysCollectionKey GetRivalReleasedVoiceOverKey() const { return mRivalReleasedVoiceOverKey; }
+
+    void FixUp(void* lpBase);     // h:176
+    void FixDown(void* lpBase);   // h:179
+
+    CgsID mExhaustName;                                               // +0x00
+    CgsAttribSys::AttribSysCollectionKey mExhaustEntityKey;           // +0x08
+    CgsAttribSys::AttribSysCollectionKey mEngineEntityKey;            // +0x10
+    CgsID mEngineName;                                                // +0x18
+    CgsSound::Playback::Name mRivalUnlockName;                        // +0x20
+    CgsAttribSys::AttribSysCollectionKey mWonCarVoiceOverKey;         // +0x28
+    CgsAttribSys::AttribSysCollectionKey mRivalReleasedVoiceOverKey;  // +0x30
+    u32 muiMusicLoopContentSpec;                                      // +0x38
+    u8  muiAIExhaustIndex;                                            // +0x3C
+    u8  muiAIExhaustIndex2ndPick;                                     // +0x3D
+    u8  muiAIExhaustIndex3rdPick;                                     // +0x3E
+};
+
 struct VehicleListEntry
 {
     // Livery-kind tag for a derived car's livery list (the muLiveryType byte @+0xE9,
@@ -227,12 +262,6 @@ struct VehicleListEntry
     // AttribSysCollectionKey (blocked today: that type's Destruct() is declaration-only, and
     // VehicleListResourceType::FixUp calls Destruct on this member).
     // WIDENED to 64 bits 2026-08-01 (physics wave 1) -- see CgsAttribSysCollectionKey.cpp.
-    // DWARF VehicleListEntry.h:170 / :173: header-inline accessors returning the key BY VALUE (ARTIST
-    // 0x824C4F64..0x824C4F70 in InstantResultsState::UpdateCarUnlock copies the key at +0xD0 into a
-    // stack temporary and calls AttribSysCollectionKey::GetHashKey on it; 0x824C5BC4..0x824C5BD4 does
-    // the same for +0xD8); ARTIST has no out-of-line copy of either.
-    CgsAttribSys::AttribSysCollectionKey GetWonCarVoiceOverKey() const { return mWonCarVoiceOverKey; }
-    CgsAttribSys::AttribSysCollectionKey GetRivalReleasedVoiceOverKey() const { return mRivalReleasedVoiceOverKey; }
     // DWARF h:389 / h:392, header-inline: the address of the key at +0xA0 (ARTIST's PlayerVehicleState::Attach 0x826CA2F0
     // tests it as `addic. r11,r11,0xA0`, the assert on `mpVehicleAsset->GetAttribCollectionKey()`, and has no out-of-line copy).
     const CgsAttribSys::AttribSysCollectionKey* GetAttribCollectionKey() const { return &mAttribCollectionKey; }
@@ -287,20 +316,8 @@ struct VehicleListEntry
     u8 GetColourIndex() const { return muColourIndex; }
     u8 GetColourPaletteIndex() const { return muPaletteIndex; }
 
-    // BrnResource::VehicleListEntryAudioData (DWARF h:154..164).  The player
-    // vehicle path consumes the component ids/keys directly; the AI manager
-    // uses the three exhaust choices when assigning the six shared AI voices.
-    CgsID GetExhaustName() const { return mExhaustName; }
-    CgsID GetEngineName() const { return mEngineName; }
-    // DWARF h:147 / h:150, header-inline, the key BY VALUE: ARTIST copies the 8 bytes at +0xB0 / +0xB8 into a stack
-    // temporary and calls AttribSysCollectionKey::GetHashKey on its address (PlayerVehicleState::Attach 0x826CA3F4..0x826CA420);
-    // there is no out-of-line copy.
-    CgsAttribSys::AttribSysCollectionKey GetExhaustKey() const { return mExhaustEntityKey; }
-    CgsAttribSys::AttribSysCollectionKey GetEngineKey() const { return mEngineEntityKey; }
-    u8 GetAIExhaustIndex() const { return muiAIExhaustIndex; }
-    u8 GetAIExhaustIndex2ndPick() const { return muiAIExhaustIndex2ndPick; }
-    u8 GetAIExhaustIndex3rdPick() const { return muiAIExhaustIndex3rdPick; }
-    u32 GetAIMusicLoop() const { return muiMusicLoopContentSpec; }
+    VehicleListEntryAudioData* GetAudioData() { return &mAudioData; }               // DWARF h:297
+    const VehicleListEntryAudioData* GetAudioData() const { return &mAudioData; }   // DWARF h:300
 
     // ---- on-disk layout (recovered from FixUp's key destructs); sizeof == 0xF0 (240) ----
     // DWARF h:460..464 (the gameplay-data head stays opaque: flags +0x94, unlock rank +0x99).
@@ -312,27 +329,7 @@ struct VehicleListEntry
     VehicleListEntryGamePlayData mGamePlayData;                           // +0x90 (DWARF h:465), 12 bytes
     u8 maPad9C[0xA0 - 0x9C];                                              // +0x9C (padding)
     CgsAttribSys::AttribSysCollectionKey mAttribCollectionKey;                           // +0xA0
-    // +0xA8 / +0xC0: the first and fourth members of the 0x40-byte mAudioData block
-    // (BrnResource::VehicleListEntryAudioData). Both are CgsIDs that decode to an engine
-    // asset name -- e.g. the Hunter Cavalry's "DRAG2_EX" and "DRAG2_ENG". Named from two
-    // independent sources that agree: GameDataModule::ProcessLoadVehicleRequest @0x8266EB98
-    // does `ld r3, 0xA8(entry)` and ProcessGetVehicleRequest @0x8266FDA0 does
-    // `ld r3, 0xC0(entry)` (both feeding "Engines\%08x.bundle"), and the burnout.wiki
-    // Vehicle List page anchors mAudioData at +0xA8 with mExhaustName@+0x00 /
-    // mEngineName@+0x18. NAME-ONLY adoption: the surrounding widths stay as recovered.
-    CgsID mExhaustName;                                                   // +0xA8
-    CgsAttribSys::AttribSysCollectionKey mExhaustEntityKey;           // +0xB0
-    CgsAttribSys::AttribSysCollectionKey mEngineEntityKey;            // +0xB8
-    CgsID mEngineName;                                                    // +0xC0
-    CgsSound::Playback::Name mRivalUnlockName;                            // +0xC8
-    u8 maPadCC[4];
-    CgsAttribSys::AttribSysCollectionKey mWonCarVoiceOverKey;         // +0xD0
-    CgsAttribSys::AttribSysCollectionKey mRivalReleasedVoiceOverKey;  // +0xD8
-    u32 muiMusicLoopContentSpec;                                          // +0xE0
-    u8  muiAIExhaustIndex;                                                // +0xE4
-    u8  muiAIExhaustIndex2ndPick;                                         // +0xE5
-    u8  muiAIExhaustIndex3rdPick;                                         // +0xE6
-    u8  mu8AudioPad;                                                       // +0xE7
+    VehicleListEntryAudioData mAudioData;                                  // +0xA8
     u8  mu8CarType;                                                        // +0xE8
     u8  mu8LiveryType;                                                     // +0xE9
     u8  mau8TailPad[2];                                                    // +0xEA

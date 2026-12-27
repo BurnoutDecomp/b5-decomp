@@ -2216,7 +2216,7 @@ namespace BrnGui
             CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2345);
 
             GuiEventAudioGenericSequence lGenericSequenceEvent;
-            lGenericSequenceEvent.mStreamName = lpVehicleListEntry->mRivalUnlockName;
+            lGenericSequenceEvent.mStreamName = lpVehicleListEntry->GetAudioData()->GetRivalUnlockName();
             mpStateInterface->OutputGuiEvent(lGenericSequenceEvent);
             if (!mpGuiCache->GetProgressionProfile()->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_LIVERY_WIN))
             {
@@ -2227,7 +2227,7 @@ namespace BrnGui
             else
             {
                 GuiEventPostEventFreeCarSequenceStart lNewCarSequenceStartEvent;
-                lNewCarSequenceStartEvent.mVoiceOver = lpVehicleListEntry->GetWonCarVoiceOverKey().GetHashKey();
+                lNewCarSequenceStartEvent.mVoiceOver = lpVehicleListEntry->GetAudioData()->GetWonCarVoiceOverKey().GetHashKey();
                 mpStateInterface->OutputGuiEvent(lNewCarSequenceStartEvent);
             }
             meSubStateState = E_SUBSTATE_RUNNING;
@@ -2357,7 +2357,7 @@ namespace BrnGui
             const BrnResource::VehicleListEntry* lpVehicleListEntry = lpVehicleList->GetVehicleData(mPendingFreeCarId);
             CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2104);
             GuiEventAudioGenericSequence lGenericSequenceEvent;
-            lGenericSequenceEvent.mStreamName = lpVehicleListEntry->mRivalUnlockName;
+            lGenericSequenceEvent.mStreamName = lpVehicleListEntry->GetAudioData()->GetRivalUnlockName();
             mpStateInterface->OutputGuiEvent(lGenericSequenceEvent);
             meSubStateState = E_SUBSTATE_RUNNING;
             break;
@@ -2400,7 +2400,7 @@ namespace BrnGui
             const BrnResource::VehicleListEntry* lpVehicleListEntry = lpVehicleList->GetVehicleData(mPendingFreeCarId);
             CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2189);
             GuiEventPostEventFreeCarSequenceStart lFreeCarSequenceStartEvent;
-            lFreeCarSequenceStartEvent.mVoiceOver = lpVehicleListEntry->GetWonCarVoiceOverKey().GetHashKey();
+            lFreeCarSequenceStartEvent.mVoiceOver = lpVehicleListEntry->GetAudioData()->GetWonCarVoiceOverKey().GetHashKey();
             mpStateInterface->OutputGuiEvent(lFreeCarSequenceStartEvent);
             meFreeCarPresentationStages = E_FREE_CAR_UNLOCK_PRESENTATION_SHOWING_CAR_SET_UP_ICON;
             break;
@@ -2655,8 +2655,8 @@ namespace BrnGui
             CGS_ASSERT_AT(lpVehicleList != 0, "lpVehicleList", CGS_ARTIST_FILE, 2912);
             const BrnResource::VehicleListEntry* lpVehicleListEntry = lpVehicleList->GetVehicleData(mPendingRivalId);   // DWARF local
             CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2914);
-            lCommencingRivalUnlock.mRivalUnlockName = lpVehicleListEntry->mRivalUnlockName;
-            lCommencingRivalUnlock.mVoiceOver = lpVehicleListEntry->GetRivalReleasedVoiceOverKey().GetHashKey();
+            lCommencingRivalUnlock.mRivalUnlockName = lpVehicleListEntry->GetAudioData()->GetRivalUnlockName();
+            lCommencingRivalUnlock.mVoiceOver = lpVehicleListEntry->GetAudioData()->GetRivalReleasedVoiceOverKey().GetHashKey();
             mpStateInterface->OutputGuiEvent(lCommencingRivalUnlock);
             mUnlockedRivalCarComponent.SetCarInfo(mPendingRivalId, E_GUI_RESOURCEID_APT_COMPONENT_LARGE_RIVAL_CAR_ICON);
             meSubStateState = E_SUBSTATE_RUNNING;

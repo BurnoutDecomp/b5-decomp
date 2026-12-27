@@ -384,7 +384,7 @@ namespace BrnNetwork
 
         // lbReadyToUpload == (miUploadCount == 0) && !((seconds + fraction) > 0), i.e. the retry
         // window has expired and no batch is currently in flight.
-        const bool lbReadyToUpload = ( miUploadCount == 0 ) && !( mUploadRetryTimer.GetFloatVal() > 0.0f );
+        bool lbReadyToUpload = ( miUploadCount == 0 ) && !( mUploadRetryTimer.GetFloatVal() > 0.0f );
 
         if ( maPendingUploads.GetLength() > 0
              && lbReadyToUpload

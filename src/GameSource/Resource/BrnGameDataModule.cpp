@@ -1906,7 +1906,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
 
             muLoadedSoundBundlesCount = 0;
 
-            CgsIDConvertToString(lpVehicleListEntry->mExhaustName, lacEngineName);
+            CgsIDConvertToString(lpVehicleListEntry->GetAudioData()->GetExhaustName(), lacEngineName);
             BrnSound::Vehicles::Engines::EngineControl::GenerateEngineBundlePath(lacEngineName, lacResourceName);
         }
         else
@@ -1980,13 +1980,13 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 5031);
             CGS_ASSERT_AT(muLoadedSoundBundlesCount == 2, "muLoadedSoundBundlesCount == 2", CGS_ARTIST_FILE, 5034);
 
-            CgsIDConvertToString(lpVehicleListEntry->mExhaustName, lacEngineName);
+            CgsIDConvertToString(lpVehicleListEntry->GetAudioData()->GetExhaustName(), lacEngineName);
             BrnSound::Vehicles::Engines::EngineControl::GenerateEngineBundlePath(lacEngineName, lacResourceName);
             lLoadBundleRequest.Construct(&mReceiverQueue, liSlotIndex, lacResourceName, lpEvent->GetPoolId(), false);
             lpResourceInput->GetResourceQueue()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lLoadBundleRequest), 3, sizeof(lLoadBundleRequest));
 
-            CgsIDConvertToString(lpVehicleListEntry->mEngineName, lacEngineName);
+            CgsIDConvertToString(lpVehicleListEntry->GetAudioData()->GetEngineName(), lacEngineName);
             BrnSound::Vehicles::Engines::EngineControl::GenerateEngineBundlePath(lacEngineName, lacResourceName);
             lLoadBundleRequest.Construct(&mReceiverQueue, liSlotIndex, lacResourceName, lpEvent->GetPoolId(), false);
             lpResourceInput->GetResourceQueue()->AddEvent(
@@ -2229,7 +2229,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                     mVehicleList.GetVehicleData(CgsIDCompress(lacVehicleID + 4));
                 CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 4689);   // X360 line 4689
                 char lacEngineName[KI_CGSID_STRING_LEN];   // DWARF :4620
-                CgsIDConvertToString(lpVehicleListEntry->mEngineName, lacEngineName);
+                CgsIDConvertToString(lpVehicleListEntry->GetAudioData()->GetEngineName(), lacEngineName);
                 BrnSound::Vehicles::Engines::EngineControl::GenerateEngineBundlePath(lacEngineName, lacResourceName);
 
                 CgsResource::Events::LoadBundleRequest lLoadBundleRequest;

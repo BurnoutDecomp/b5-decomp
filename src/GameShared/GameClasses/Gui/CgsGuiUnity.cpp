@@ -5,6 +5,11 @@
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 94/101 transitions forward).
 
+// ARTIST's inlined LockBuffersForIO / UnlockBuffersForIO in ModelModule::Update load the relative spelling of
+// CgsModuleUtils.h's path (0x82072B10 at 0x8285F40C).
+#ifndef CGS_ARTIST_CGSMODULEUTILS_FILE
+#define CGS_ARTIST_CGSMODULEUTILS_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleUtils.h"
+#endif
 #include "CgsGuiShared.cpp"
 #include "CgsGuiKeyboard.cpp"
 #include "View/CustomRenderer/CgsCustomRenderer.cpp"

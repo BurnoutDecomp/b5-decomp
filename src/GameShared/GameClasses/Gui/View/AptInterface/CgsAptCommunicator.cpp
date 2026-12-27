@@ -816,13 +816,16 @@ namespace CgsGui
 
         const char* lpComponentName = lComponentNameString.GetBuffer();
 
-        if (gbLogGuiAudioTriggers && (CgsDev::Message::gxMessageFilterFlags & 1))   // gbLogGuiAudioTriggers homed at the top of this TU
+        if (gbLogGuiAudioTriggers)   // gbLogGuiAudioTriggers homed at the top of this TU
         {
-            *CgsDev::Log::gpDebugPrint
-                << "\nGUI AUDIO TRIGGERS: "
-                << "AptCommunicator::SendAptSoundEvent() - received msg from "
-                << lComponentNameString.GetBuffer()
-                << "\n";
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
+                *CgsDev::Log::gpDebugPrint
+                    << "\nGUI AUDIO TRIGGERS: "
+                    << "AptCommunicator::SendAptSoundEvent() - received msg from "
+                    << lComponentNameString.GetBuffer()
+                    << "\n";
+            }
         }
 
         if (lpComponentName != 0 && lpComponentName[0] != 0)
@@ -842,18 +845,21 @@ namespace CgsGui
             lAptTrigger.miLayer = liLevel;
             mOutAptTriggerEvents.AddGuiEvent(lAptTrigger);
 
-            if (gbLogGuiAudioTriggers && (CgsDev::Message::gxMessageFilterFlags & 1))
+            if (gbLogGuiAudioTriggers)
             {
-                *CgsDev::Log::gpDebugPrint
-                    << "\nGUI AUDIO TRIGGERS: "
-                    << "Received sound call from flash. Triggered message to gui.\n Component: "
-                    << lpComponentName
-                    << "\n Action: "
-                    << lAptTrigger.macActionName
-                    << "\n Label: "
-                    << lAptTrigger.macLabel
-                    << "\n"
-                    << "\n";
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint
+                        << "\nGUI AUDIO TRIGGERS: "
+                        << "Received sound call from flash. Triggered message to gui.\n Component: "
+                        << lpComponentName
+                        << "\n Action: "
+                        << lAptTrigger.macActionName
+                        << "\n Label: "
+                        << lAptTrigger.macLabel
+                        << "\n"
+                        << "\n";
+                }
             }
         }
         else

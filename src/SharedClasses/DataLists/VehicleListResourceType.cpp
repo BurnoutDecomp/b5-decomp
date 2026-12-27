@@ -26,13 +26,20 @@ namespace BrnResource
     {
     }
 
+    // DWARF VehicleListEntry.cpp:38.
+    void VehicleListEntryAudioData::FixUp(void* lpBase)
+    {
+        mExhaustEntityKey.FixUp();
+        mEngineEntityKey.FixUp();
+        mWonCarVoiceOverKey.FixUp();
+        mRivalReleasedVoiceOverKey.FixUp();
+    }
+
+    // DWARF VehicleListEntry.cpp:118 (PS3 :124 / :127).
     void VehicleListEntry::FixUp(void* lpBase)
     {
-        mExhaustEntityKey.Destruct();
-        mEngineEntityKey.Destruct();
-        mWonCarVoiceOverKey.Destruct();
-        mRivalReleasedVoiceOverKey.Destruct();
-        mAttribCollectionKey.Destruct();
+        mAudioData.FixUp(lpBase);
+        mAttribCollectionKey.FixUp();
     }
 
     static const uint32_t KU_VEHICLE_LIST_RESOURCE_TYPE_ID = 65541;

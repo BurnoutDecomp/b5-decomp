@@ -116,7 +116,7 @@ bool CarStereoEffect::Attach()
 
     if (siNumStereos >= KI_MAX_CAR_STEREOS_PLAYING || !ShouldPlayMusic() ||
         static_cast<const BrnResource::VehicleListEntry*>(
-            lpState->GetAttachInfo().mpVehicleAsset)->muiMusicLoopContentSpec == 0)
+            lpState->GetAttachInfo().mpVehicleAsset)->GetAudioData()->GetAIMusicLoop() == 0)
     {
         mbHasStereo = false;
         return true;
@@ -136,7 +136,7 @@ bool CarStereoEffect::Attach()
     lParams.mSlotName = static_cast<u32>(
         CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
     lParams.mContentSpecName = static_cast<const BrnResource::VehicleListEntry*>(
-        lpState->GetAttachInfo().mpVehicleAsset)->muiMusicLoopContentSpec;
+        lpState->GetAttachInfo().mpVehicleAsset)->GetAudioData()->GetAIMusicLoop();
     CGS_ASSERT_AT(lParams.mContentSpecName != 0x7FFFFFFF,
                   "lParams.mContentSpecName != 0x7FFFFFFF", BRN_CARSTEREOEFFECT_CPP_FILE, 113);
     lParams.miSendIndex = 0;

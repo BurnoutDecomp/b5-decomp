@@ -178,12 +178,12 @@ namespace BrnParticle
         // DecFIGS VFXPropsResourceType.h:603. ARTIST 0x8267C490–0x8267C548 aligns each table and the header to 16 bytes.
         u32 SizeOf() const
         {
-            return rw::BaseResourceDescriptor::SizeAlign(sizeof(VFXCoronaTypeData) * muCoronaDataTableSize, 16u)
-                 + rw::BaseResourceDescriptor::SizeAlign(sizeof(VFXCoronaType) * muCoronaTableSize, 16u)
-                 + rw::BaseResourceDescriptor::SizeAlign(sizeof(VFXLocator) * muLocatorTableSize, 16u)
-                 + rw::BaseResourceDescriptor::SizeAlign(sizeof(VFXMaterial) * muMaterialTableSize, 16u)
+            return rw::BaseResourceDescriptor::SizeAlign(sizeof(VFXProp) * muPropTableSize, 16u)
                  + rw::BaseResourceDescriptor::SizeAlign(sizeof(VFXPropState) * muPropStateTableSize, 16u)
-                 + rw::BaseResourceDescriptor::SizeAlign(sizeof(VFXProp) * muPropTableSize, 16u)
+                 + rw::BaseResourceDescriptor::SizeAlign(sizeof(VFXMaterial) * muMaterialTableSize, 16u)
+                 + rw::BaseResourceDescriptor::SizeAlign(sizeof(VFXLocator) * muLocatorTableSize, 16u)
+                 + rw::BaseResourceDescriptor::SizeAlign(sizeof(VFXCoronaType) * muCoronaTableSize, 16u)
+                 + rw::BaseResourceDescriptor::SizeAlign(sizeof(VFXCoronaTypeData) * muCoronaDataTableSize, 16u)
                  + rw::BaseResourceDescriptor::SizeAlign(sizeof(VFXPropCollection), 16u);
         }
 

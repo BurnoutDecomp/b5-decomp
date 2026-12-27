@@ -64,12 +64,12 @@ void PlayerVehicleState::Attach(void* lpvAttachment)
 
     CGS_ASSERT_AT(mAttachInfo.mpVehicleAsset->GetAttribCollectionKey() != 0,
                   "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()", CGS_ARTIST_BRNPLAYERVEHICLESTATE_FILE, 105);
-    CgsID lEngineID = mAttachInfo.mpVehicleAsset->GetEngineName();
-    CgsID lExhaustID = mAttachInfo.mpVehicleAsset->GetExhaustName();
+    CgsID lEngineID = mAttachInfo.mpVehicleAsset->GetAudioData()->GetEngineName();
+    CgsID lExhaustID = mAttachInfo.mpVehicleAsset->GetAudioData()->GetExhaustName();
     CgsIDConvertToString(lEngineID, mcaEngineComponentName[E_ENGINE]);
     CgsIDConvertToString(lExhaustID, mcaEngineComponentName[E_EXHAUST]);
-    mEngineComponentKey[E_ENGINE] = mAttachInfo.mpVehicleAsset->GetEngineKey().GetHashKey();
-    mEngineComponentKey[E_EXHAUST] = mAttachInfo.mpVehicleAsset->GetExhaustKey().GetHashKey();
+    mEngineComponentKey[E_ENGINE] = mAttachInfo.mpVehicleAsset->GetAudioData()->GetEngineKey().GetHashKey();
+    mEngineComponentKey[E_EXHAUST] = mAttachInfo.mpVehicleAsset->GetAudioData()->GetExhaustKey().GetHashKey();
 
     CgsSound::Logic::State::Attach(lpvAttachment);
 }

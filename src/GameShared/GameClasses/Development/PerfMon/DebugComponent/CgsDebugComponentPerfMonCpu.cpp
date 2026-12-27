@@ -153,60 +153,79 @@ namespace CgsDev
         if (miCurrentPage == -1)
             return;
 
-        const DebugUI::Metrics& lrMetrics = GetUI().GetMetrics();
-        const f32 lfFontSize = lrMetrics.mfTextSize;
-        const f32 lfX = lrMetrics.mfScreenBorderLeft;
-        f32 lfY = lrMetrics.mfScreenBorderTop;
+        // DWARF CgsDebugComponentPerfMonCpu.cpp:282..:286.
+        f32 lrDrawPositionX = GetUI().GetMetrics().mfScreenBorderLeft;
+        f32 lrDrawPositionY = GetUI().GetMetrics().mfScreenBorderTop;
+        f32 lrFontSize = GetUI().GetMetrics().mfTextSize;
+        RGBA lColourNormal = rw::RGBA(255, 255, 255, 255);
+        RGBA lColourOverBudget = rw::RGBA(220, 150, 100, 255);
 
         // DWARF CgsDebugComponentPerfMonCpu.cpp:288: a function-local float32_t[9]; ARTIST holds it in
         // .data (0x82F32E84: 0, 270, 340, 410, 510, 580, 670, 780, 890), so a non-const static.
         static f32 KAF_COLUMN_OFFSETS[9] = { 0.0f, 270.0f, 340.0f, 410.0f, 510.0f, 580.0f, 670.0f, 780.0f, 890.0f };
 
         lpDebug2DRender->DrawText(maStringList[miCurrentPage + 1].mpcName,
-                                  lfX + KAF_COLUMN_OFFSETS[0],
-                                  lfY - lfFontSize * 1.5f, lfFontSize * 1.5f, rw::RGBA(255, 255, 255, 255));
-        lpDebug2DRender->DrawText("Current", lfX + KAF_COLUMN_OFFSETS[1],
-                                  lfY - lfFontSize, lfFontSize, rw::RGBA(255, 255, 255, 255));
-        lpDebug2DRender->DrawText("Average", lfX + KAF_COLUMN_OFFSETS[2],
-                                  lfY - lfFontSize, lfFontSize, rw::RGBA(255, 255, 255, 255));
-        lpDebug2DRender->DrawText("Min/Max", lfX + KAF_COLUMN_OFFSETS[3],
-                                  lfY - lfFontSize, lfFontSize, rw::RGBA(255, 255, 255, 255));
-        lpDebug2DRender->DrawText("Calls", lfX + KAF_COLUMN_OFFSETS[4],
-                                  lfY - lfFontSize, lfFontSize, rw::RGBA(255, 255, 255, 255));
-        lpDebug2DRender->DrawText("Max Calls", lfX + KAF_COLUMN_OFFSETS[5],
-                                  lfY - lfFontSize, lfFontSize, rw::RGBA(255, 255, 255, 255));
+                                  lrDrawPositionX + KAF_COLUMN_OFFSETS[0],
+                                  lrDrawPositionY - lrFontSize * 1.5f, lrFontSize * 1.5f, lColourNormal);   // 1.5f 0x82004D04
+        lpDebug2DRender->DrawText("Current", lrDrawPositionX + KAF_COLUMN_OFFSETS[1],
+                                  lrDrawPositionY - lrFontSize, lrFontSize, lColourNormal);
+        lpDebug2DRender->DrawText("Average", lrDrawPositionX + KAF_COLUMN_OFFSETS[2],
+                                  lrDrawPositionY - lrFontSize, lrFontSize, lColourNormal);
+        lpDebug2DRender->DrawText("Min/Max", lrDrawPositionX + KAF_COLUMN_OFFSETS[3],
+                                  lrDrawPositionY - lrFontSize, lrFontSize, lColourNormal);
+        lpDebug2DRender->DrawText("Calls", lrDrawPositionX + KAF_COLUMN_OFFSETS[4],
+                                  lrDrawPositionY - lrFontSize, lrFontSize, lColourNormal);
+        lpDebug2DRender->DrawText("Max Calls", lrDrawPositionX + KAF_COLUMN_OFFSETS[5],
+                                  lrDrawPositionY - lrFontSize, lrFontSize, lColourNormal);
 
-        const s32 liCount = PerfMonCpu::GetMonitorCount();
-        for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+        for (s32 liMonitorId = 0; liMonitorId < PerfMonCpu::GetMonitorCount(); ++liMonitorId)
         {
-            if (PerfMonCpu::GetMonitorPage(liIndex) != miCurrentPage)
-                continue;
-
-            PerfMonCpuMonitorData lData;
-            PerfMonCpu::GetMonitorData(liIndex, &lData);
-
-            char acValue[32];
-            const RGBA lNameColour = (lData.mfAverageValue > lData.mfCpuBudget)
-                ? rw::RGBA(220, 150, 100, 255) : rw::RGBA(255, 255, 255, 255);
-            lpDebug2DRender->DrawText(lData.mpcName, lfX + KAF_COLUMN_OFFSETS[0],
-                                      lfY, lfFontSize, lNameColour);
-
-            CgsCore::SPrintf(acValue, sizeof(acValue), "%.03f", lData.mfCurrentValue);
-            lpDebug2DRender->DrawText(acValue, lfX + KAF_COLUMN_OFFSETS[1], lfY, lfFontSize,
-                                      lData.mfCurrentValue > lData.mfCpuBudget ? rw::RGBA(220, 150, 100, 255) : rw::RGBA(255, 255, 255, 255));
-            CgsCore::SPrintf(acValue, sizeof(acValue), "%.03f", lData.mfAverageValue);
-            lpDebug2DRender->DrawText(acValue, lfX + KAF_COLUMN_OFFSETS[2], lfY, lfFontSize,
-                                      lData.mfAverageValue > lData.mfCpuBudget ? rw::RGBA(220, 150, 100, 255) : rw::RGBA(255, 255, 255, 255));
-            CgsCore::SPrintf(acValue, sizeof(acValue), "%.03f", lData.mfMinMaxValue);
-            lpDebug2DRender->DrawText(acValue, lfX + KAF_COLUMN_OFFSETS[3], lfY, lfFontSize,
-                                      lData.mfMinMaxValue > lData.mfCpuBudget ? rw::RGBA(220, 150, 100, 255) : rw::RGBA(255, 255, 255, 255));
-            CgsCore::SPrintf(acValue, sizeof(acValue), "%d", lData.miNumCalls);
-            lpDebug2DRender->DrawText(acValue, lfX + KAF_COLUMN_OFFSETS[4],
-                                      lfY, lfFontSize, rw::RGBA(255, 255, 255, 255));
-            CgsCore::SPrintf(acValue, sizeof(acValue), "%d", lData.miMaxCalls);
-            lpDebug2DRender->DrawText(acValue, lfX + KAF_COLUMN_OFFSETS[5],
-                                      lfY, lfFontSize, rw::RGBA(255, 255, 255, 255));
-            lfY += lfFontSize;
+            if (PerfMonCpu::GetMonitorPage(liMonitorId) == miCurrentPage)
+            {
+                PerfMonCpuMonitorData lMonitorData;
+                char lacBuffer[32];
+                PerfMonCpu::GetMonitorData(liMonitorId, &lMonitorData);
+                if (lMonitorData.mfAverageValue > lMonitorData.mfCpuBudget)
+                {
+                    lpDebug2DRender->DrawText(lMonitorData.mpcName, lrDrawPositionX + KAF_COLUMN_OFFSETS[0], lrDrawPositionY, lrFontSize, lColourOverBudget);
+                }
+                else
+                {
+                    lpDebug2DRender->DrawText(lMonitorData.mpcName, lrDrawPositionX + KAF_COLUMN_OFFSETS[0], lrDrawPositionY, lrFontSize, lColourNormal);
+                }
+                CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%.03f", lMonitorData.mfCurrentValue);
+                if (lMonitorData.mfCurrentValue > lMonitorData.mfCpuBudget)
+                {
+                    lpDebug2DRender->DrawText(lacBuffer, lrDrawPositionX + KAF_COLUMN_OFFSETS[1], lrDrawPositionY, lrFontSize, lColourOverBudget);
+                }
+                else
+                {
+                    lpDebug2DRender->DrawText(lacBuffer, lrDrawPositionX + KAF_COLUMN_OFFSETS[1], lrDrawPositionY, lrFontSize, lColourNormal);
+                }
+                CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%.03f", lMonitorData.mfAverageValue);
+                if (lMonitorData.mfAverageValue > lMonitorData.mfCpuBudget)
+                {
+                    lpDebug2DRender->DrawText(lacBuffer, lrDrawPositionX + KAF_COLUMN_OFFSETS[2], lrDrawPositionY, lrFontSize, lColourOverBudget);
+                }
+                else
+                {
+                    lpDebug2DRender->DrawText(lacBuffer, lrDrawPositionX + KAF_COLUMN_OFFSETS[2], lrDrawPositionY, lrFontSize, lColourNormal);
+                }
+                CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%.03f", lMonitorData.mfMinMaxValue);
+                if (lMonitorData.mfMinMaxValue > lMonitorData.mfCpuBudget)
+                {
+                    lpDebug2DRender->DrawText(lacBuffer, lrDrawPositionX + KAF_COLUMN_OFFSETS[3], lrDrawPositionY, lrFontSize, lColourOverBudget);
+                }
+                else
+                {
+                    lpDebug2DRender->DrawText(lacBuffer, lrDrawPositionX + KAF_COLUMN_OFFSETS[3], lrDrawPositionY, lrFontSize, lColourNormal);
+                }
+                CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%d", lMonitorData.miNumCalls);
+                lpDebug2DRender->DrawText(lacBuffer, lrDrawPositionX + KAF_COLUMN_OFFSETS[4], lrDrawPositionY, lrFontSize, lColourNormal);
+                CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%d", lMonitorData.miMaxCalls);
+                lpDebug2DRender->DrawText(lacBuffer, lrDrawPositionX + KAF_COLUMN_OFFSETS[5], lrDrawPositionY, lrFontSize, lColourNormal);
+                lrDrawPositionY += lrFontSize;
+            }
         }
     }
 

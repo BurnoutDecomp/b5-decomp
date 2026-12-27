@@ -78,8 +78,6 @@ namespace BrnAI
     // the count arrays are Malloc'd at 20000 bytes == 10000 u16 == 100*100; the asserts
     // read "liGridX < KI_GRID_WIDTH", "liGridY < KI_GRID_HEIGHT",
     // "liGridUnit < (KI_GRID_WIDTH*KI_GRID_HEIGHT)").
-    static const s32 KI_GRID_WIDTH  = 100;
-    static const s32 KI_GRID_HEIGHT = 100;
 
     // BrnAI::AISectionPointMap -- the uniform-grid bucket index produced by
     // BuildAISectionPointMap. DWARF home SharedClasses/AI/AISectionsData.h:540 gives the
@@ -124,187 +122,121 @@ namespace BrnAI
     {
         lpMalloc->SetAlignment(16);
 
-        AISectionPointMap* lpMap   = static_cast<AISectionPointMap*>(lpMalloc->Malloc(sizeof(AISectionPointMap)));
-        Vector3*           lpPoints = static_cast<Vector3*>(lpMalloc->Malloc(16 * muNumSections));
-        u16*               lpuSections  = static_cast<u16*>(lpMalloc->Malloc(2 * muNumSections));
-        u16*               lpuGridUnit  = static_cast<u16*>(lpMalloc->Malloc(2 * muNumSections));
-
+        AISectionPointMap* lpMap = static_cast<AISectionPointMap*>(lpMalloc->Malloc(sizeof(AISectionPointMap)));
+        Vector3* lpPoints = lpMalloc->MallocArray<Vector3>(muNumSections);
+        u16* lpuSections = lpMalloc->MallocArray<u16>(muNumSections);
+        u16* lpuGridUnit = lpMalloc->MallocArray<u16>(muNumSections);
         CGS_ASSERT_AT(lpMap && lpPoints && lpuSections && lpuGridUnit,
                    "lpMap && lpPoints && lpuSections && lpuGridUnit", CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 720);
+        u16 luNumSections = 0;
 
-        // Build the per-point arrays and the section AABB. Min seeds at +100000, max at
-        // -100000 (the X360 floats flt_820080E8 / flt_820936E0).
-        Vector3 lGridMin(Vector4(100000.0f, 100000.0f, 100000.0f, 100000.0f).mV);
-        Vector3 lGridMax(Vector4(-100000.0f, -100000.0f, -100000.0f, -100000.0f).mV);
+        // The bounds start inverted: 100000.0f (0x820080E8) and -100000.0f (0x820936E0) in every lane.
+        Vector3 lvGridMin(VecFloat(100000.0f).mV);
+        Vector3 lvGridMax(VecFloat(-100000.0f).mV);
 
-        u16 luPointCount = 0;
-        for (u32 luSectionIndex = 0; luSectionIndex < muNumSections; ++luSectionIndex)
+        for (u16 luAISectionIndex = 0; luAISectionIndex < muNumSections; ++luAISectionIndex)
         {
-            const AISection& lSection = mpaSections[luSectionIndex];
-            if (lSection.IsUnsuitableForResetOnTrackLink())
+            const AISection* lpAISection = GetAISection(luAISectionIndex);
+            if (!lpAISection->IsShortcut() && !lpAISection->IsAIShortcut())
             {
-                continue;
+                lpPoints[luNumSections] = lpAISection->GetMiddle();
+                lpuSections[luNumSections] = luAISectionIndex;
+                lvGridMin = rw::math::vpu::Min(lvGridMin, lpPoints[luNumSections]);
+                lvGridMax = rw::math::vpu::Max(lvGridMax, lpPoints[luNumSections]);
+                ++luNumSections;
             }
-
-            Vector3 lMiddle = lSection.GetMiddle();
-            lpPoints[luPointCount]    = lMiddle;
-            lpuSections[luPointCount] = static_cast<u16>(luSectionIndex);
-            ++luPointCount;
-
-            lGridMin.mV.x = lMiddle.mV.x < lGridMin.mV.x ? lMiddle.mV.x : lGridMin.mV.x;
-            lGridMin.mV.y = lMiddle.mV.y < lGridMin.mV.y ? lMiddle.mV.y : lGridMin.mV.y;
-            lGridMin.mV.z = lMiddle.mV.z < lGridMin.mV.z ? lMiddle.mV.z : lGridMin.mV.z;
-            lGridMin.mV.w = lMiddle.mV.w < lGridMin.mV.w ? lMiddle.mV.w : lGridMin.mV.w;
-            lGridMax.mV.x = lMiddle.mV.x > lGridMax.mV.x ? lMiddle.mV.x : lGridMax.mV.x;
-            lGridMax.mV.y = lMiddle.mV.y > lGridMax.mV.y ? lMiddle.mV.y : lGridMax.mV.y;
-            lGridMax.mV.z = lMiddle.mV.z > lGridMax.mV.z ? lMiddle.mV.z : lGridMax.mV.z;
-            lGridMax.mV.w = lMiddle.mV.w > lGridMax.mV.w ? lMiddle.mV.w : lGridMax.mV.w;
         }
 
-        // Snap the AABB to integer world units: floor the min, floor-then-+1 the max (the
-        // X360 vrfim is floor; the +1 is vaddfp of a broadcast 1.0 from vcsxwfp(vspltisw 1)).
-        lGridMin.mV.x = floorf(lGridMin.mV.x); lGridMin.mV.y = floorf(lGridMin.mV.y);
-        lGridMin.mV.z = floorf(lGridMin.mV.z); lGridMin.mV.w = floorf(lGridMin.mV.w);
-        lGridMax.mV.x = floorf(lGridMax.mV.x) + 1.0f; lGridMax.mV.y = floorf(lGridMax.mV.y) + 1.0f;
-        lGridMax.mV.z = floorf(lGridMax.mV.z) + 1.0f; lGridMax.mV.w = floorf(lGridMax.mV.w) + 1.0f;
+        lvGridMin = rw::math::vpl::VecFloor(lvGridMin);
+        lvGridMax = rw::math::vpl::VecAdd(rw::math::vpl::VecFloor(lvGridMax), rw::math::vpl::VecGetOne());
 
-        // Per-cell bucket arrays: KI_GRID_WIDTH*KI_GRID_HEIGHT u16 counts/first-indices
-        // (10000 entries == 20000 bytes), and one u16 per valid point for the scatter map.
-        u16* lpuGridUnitPointCounts  = static_cast<u16*>(lpMalloc->Malloc(2 * KI_GRID_WIDTH * KI_GRID_HEIGHT));
-        u16* lpuGridUnitPointIndices = static_cast<u16*>(lpMalloc->Malloc(2 * KI_GRID_WIDTH * KI_GRID_HEIGHT));
-        u16* lpuGridPointMap         = static_cast<u16*>(lpMalloc->Malloc(2 * luPointCount));
+        const s32 KI_GRID_WIDTH = 100;
+        const s32 KI_GRID_HEIGHT = 100;
 
+        u16* lpuGridUnitPointCounts = lpMalloc->MallocArray<u16>(KI_GRID_WIDTH * KI_GRID_HEIGHT);
+        u16* lpuGridUnitPointIndices = lpMalloc->MallocArray<u16>(KI_GRID_WIDTH * KI_GRID_HEIGHT);
+        u16* lpuGridPointMap = lpMalloc->MallocArray<u16>(luNumSections);
         CGS_ASSERT_AT(lpuGridUnitPointCounts && lpuGridUnitPointIndices && lpuGridPointMap,
                    "lpuGridUnitPointCounts && lpuGridUnitPointIndices && lpuGridPointMap",
                    CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 753);
+        memset(lpuGridUnitPointCounts, 0, sizeof(u16) * KI_GRID_WIDTH * KI_GRID_HEIGHT);
 
-        memset(lpuGridUnitPointCounts, 0, 2 * KI_GRID_WIDTH * KI_GRID_HEIGHT);
+        Vector3 lvGridSize = lvGridMax - lvGridMin;
+        Vector3 lvGridUnitCount(static_cast<f32>(KI_GRID_WIDTH), 1.0f, static_cast<f32>(KI_GRID_HEIGHT));
+        Vector3 lvGridUnitSize(lvGridSize.GetX() / lvGridUnitCount.GetX(), rw::math::vpu::GetVecFloat_One(),
+                               lvGridSize.GetZ() / lvGridUnitCount.GetZ());
+        // Both quotients take the count's X (0x8267AA14 / 0x8267AA34 multiply by the same splat; DWARF: operator/<X, Z>).
+        Vector3 lvGridUnitInvSize(lvGridUnitCount.GetX() / lvGridSize.GetX(), rw::math::vpu::GetVecFloat_One(),
+                                  lvGridUnitCount.GetX() / lvGridSize.GetZ());
 
-        // Two grid factors per axis, both derived from extent = (gridMax - gridMin):
-        //   recipCellSize = KI_GRID_WIDTH / extent  (== cellInv; world position -> cell)
-        //   cellSize      = extent / KI_GRID_WIDTH  (== 1 / cellInv; cell -> world span)
-        // The X360 builds BOTH via vrefp + Newton-Raphson refine: cellInv (v127) is the
-        // transient histogram factor used to bucket points below; cellSize is what gets
-        // STORED into mvGridUnitSize (the asm reciprocates mvGridUnitSize again in
-        // FindNearest). Mapping a position to a cell is floor((pos - gridMin) * cellInv).
-        // The horizontal plane uses world (X, Z); lane mapping follows the X360 vperm
-        // shuffles (cell.X <- world X, cell.Y <- world Z).
-        Vector3 lGridExtent;
-        lGridExtent.mV.x = lGridMax.mV.x - lGridMin.mV.x;
-        lGridExtent.mV.y = lGridMax.mV.y - lGridMin.mV.y;
-        lGridExtent.mV.z = lGridMax.mV.z - lGridMin.mV.z;
-        lGridExtent.mV.w = lGridMax.mV.w - lGridMin.mV.w;
-
-        Vector3 lRecipCellSize;   // cellInv = 100 / extent (histogram factor; not stored)
-        lRecipCellSize.mV.x = static_cast<f32>(KI_GRID_WIDTH)  / lGridExtent.mV.x;
-        lRecipCellSize.mV.y = 0.0f;
-        lRecipCellSize.mV.z = static_cast<f32>(KI_GRID_HEIGHT) / lGridExtent.mV.z;
-        lRecipCellSize.mV.w = 0.0f;
-
-        Vector3 lCellSize;        // cellSize = extent / 100 (stored into mvGridUnitSize)
-        lCellSize.mV.x = lGridExtent.mV.x / static_cast<f32>(KI_GRID_WIDTH);
-        lCellSize.mV.y = 0.0f;
-        lCellSize.mV.z = lGridExtent.mV.z / static_cast<f32>(KI_GRID_HEIGHT);
-        lCellSize.mV.w = 0.0f;
-
-        // 1) Histogram: assign every valid point to a grid cell and bump that cell's count.
-        for (u32 luPoint = 0; luPoint < luPointCount; ++luPoint)
+        // The grid cell of every point, and the number of points in every cell.
+        for (u16 luSectionIndex = 0; luSectionIndex < luNumSections; ++luSectionIndex)
         {
-            const Vector3& lPoint = lpPoints[luPoint];
-            s32 liGridX = static_cast<s32>((lPoint.mV.x - lGridMin.mV.x) * lRecipCellSize.mV.x);
-            s32 liGridY = static_cast<s32>((lPoint.mV.z - lGridMin.mV.z) * lRecipCellSize.mV.z);
-            s32 liGridUnit = KI_GRID_WIDTH * liGridX + liGridY;
-
+            Vector3 lvGridEntry = (lpPoints[luSectionIndex] - lvGridMin) * lvGridUnitInvSize;
+            s32 liGridX = static_cast<s32>(lvGridEntry.GetX().GetFloat());
+            s32 liGridY = static_cast<s32>(lvGridEntry.GetZ().GetFloat());
+            s32 liGridUnit = liGridX * KI_GRID_WIDTH + liGridY;
             CGS_ASSERT_AT(liGridX < KI_GRID_WIDTH,  "liGridX < KI_GRID_WIDTH",
                           CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 770);
             CGS_ASSERT_AT(liGridY < KI_GRID_HEIGHT, "liGridY < KI_GRID_HEIGHT",
                           CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 771);
-            CGS_ASSERT_AT(liGridUnit < (KI_GRID_WIDTH * KI_GRID_HEIGHT),
+            CGS_ASSERT_AT(liGridUnit < (KI_GRID_WIDTH*KI_GRID_HEIGHT),
                        "liGridUnit < (KI_GRID_WIDTH*KI_GRID_HEIGHT)", CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 772);
-
-            lpuGridUnit[luPoint] = static_cast<u16>(liGridUnit);
+            lpuGridUnit[luSectionIndex] = static_cast<u16>(liGridUnit);
             ++lpuGridUnitPointCounts[liGridUnit];
         }
 
-        // 2) Prefix-sum the per-cell counts into first-indices, clearing the counts as we go
-        // (they are re-used as running write cursors in the scatter pass below).
-        u16 luRunning = 0;
-        for (u32 luUnit = 0; luUnit < static_cast<u32>(KI_GRID_WIDTH * KI_GRID_HEIGHT); ++luUnit)
+        // The first index of every cell; the counts start again at zero and serve as write positions below.
+        u16 luGridUnit;
+        u16 luNextIndex = 0;
+        for (luGridUnit = 0; luGridUnit < KI_GRID_WIDTH * KI_GRID_HEIGHT; ++luGridUnit)
         {
-            lpuGridUnitPointIndices[luUnit] = luRunning;
-            u16 luCount = lpuGridUnitPointCounts[luUnit];
-            lpuGridUnitPointCounts[luUnit] = 0;
-            luRunning = static_cast<u16>(luRunning + luCount);
+            lpuGridUnitPointIndices[luGridUnit] = luNextIndex;
+            luNextIndex += lpuGridUnitPointCounts[luGridUnit];
+            lpuGridUnitPointCounts[luGridUnit] = 0;
         }
 
-        // 3) Scatter: write each valid point's index into its cell's slice of the map.
-        memset(lpuGridPointMap, 0xFF, 2 * luPointCount);
-        for (u32 luPoint = 0; luPoint < luPointCount; ++luPoint)
+        memset(lpuGridPointMap, 0xFF, sizeof(u16) * luNumSections);
+
+        for (u16 luSectionIndex = 0; luSectionIndex < luNumSections; ++luSectionIndex)
         {
-            u32 luGridUnit    = lpuGridUnit[luPoint];
-            u16 luFirstIndex  = lpuGridUnitPointIndices[luGridUnit];
+            u16 luGridUnit = lpuGridUnit[luSectionIndex];
+            u16 luFirstIndex = lpuGridUnitPointIndices[luGridUnit];
             u16 luCurrentCount = lpuGridUnitPointCounts[luGridUnit];
-
-            CGS_ASSERT_AT(luGridUnit < (KI_GRID_WIDTH * KI_GRID_HEIGHT),
+            CGS_ASSERT_AT(luGridUnit < (KI_GRID_WIDTH*KI_GRID_HEIGHT),
                        "luGridUnit < (KI_GRID_WIDTH*KI_GRID_HEIGHT)", CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 799);
-            CGS_ASSERT_AT((luFirstIndex + luCurrentCount) < luPointCount,
+            CGS_ASSERT_AT((luFirstIndex+luCurrentCount) < luNumSections,
                        "(luFirstIndex+luCurrentCount) < luNumSections", CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 800);
-
-            lpuGridPointMap[luFirstIndex + luCurrentCount] = static_cast<u16>(luPoint);
+            lpuGridPointMap[luFirstIndex + luCurrentCount] = luSectionIndex;
             ++lpuGridUnitPointCounts[luGridUnit];
         }
 
-        // 4) Publish the header (the X360 vperm shuffles pack the X/Z lanes of the grid
-        // factors into the 2D mvGridUnitSize / mvGridMin slots).
-        lpMap->miGridWidth  = KI_GRID_WIDTH;
         lpMap->miGridHeight = KI_GRID_HEIGHT;
-        lpMap->mvGridUnitSize.mV.x = lCellSize.mV.x;   // world-space cell SIZE (extent / 100)
-        lpMap->mvGridUnitSize.mV.y = lCellSize.mV.z;
-        lpMap->mvGridMin.mV.x = lGridMin.mV.x;
-        lpMap->mvGridMin.mV.y = lGridMin.mV.z;
-        lpMap->mpPoints                = lpPoints;
-        lpMap->mpuSections             = lpuSections;
-        lpMap->mpuGridUnitMap          = lpuGridPointMap;
+        lpMap->miGridWidth = KI_GRID_WIDTH;
+        lpMap->mpPoints = lpPoints;
+        lpMap->mpuSections = lpuSections;
+        lpMap->mpuGridUnitPointCount = lpuGridUnitPointCounts;
         lpMap->mpuGridUnitPointIndices = lpuGridUnitPointIndices;
-        lpMap->mpuGridUnitPointCount   = lpuGridUnitPointCounts;
+        lpMap->mpuGridUnitMap = lpuGridPointMap;
+        lpMap->mvGridUnitSize = Vector2(lvGridUnitSize.GetX(), lvGridUnitSize.GetZ());
+        lpMap->mvGridMin = Vector2(lvGridMin.GetX(), lvGridMin.GetZ());
 
-        // Debug validation pass: walk every cell, derive that cell's world-space min/max
-        // from mvGridMin + cell-index * cellSize, and assert each point bucketed into the
-        // cell falls inside those bounds. Stores nothing into the map; pure consistency
-        // check (the X360 only ever fires asserts in this loop). mvGridUnitSize already
-        // holds the world-space cell size, so it is used directly (no reciprocal).
-        const Vector2 lDebugCellSize(lpMap->mvGridUnitSize.mV.x, lpMap->mvGridUnitSize.mV.y);
-        for (s32 liGridX = 0; liGridX < lpMap->miGridWidth; ++liGridX)
+        // Every point must lie inside its cell.
+        for (u16 luGridX = 0; luGridX < lpMap->miGridWidth; ++luGridX)
         {
-            if (lpMap->miGridHeight <= 0)
+            for (u16 luGridZ = 0; luGridZ < lpMap->miGridHeight; ++luGridZ)
             {
-                continue;
-            }
-            for (s32 liGridY = 0; liGridY < lpMap->miGridHeight; ++liGridY)
-            {
-                Vector2 lCellMin;
-                lCellMin.mV.x = lpMap->mvGridMin.mV.x + static_cast<f32>(liGridX) * lDebugCellSize.mV.x;
-                lCellMin.mV.y = lpMap->mvGridMin.mV.y + static_cast<f32>(liGridY) * lDebugCellSize.mV.y;
-                Vector2 lCellMax;
-                lCellMax.mV.x = lCellMin.mV.x + lDebugCellSize.mV.x;
-                lCellMax.mV.y = lCellMin.mV.y + lDebugCellSize.mV.y;
-
-                s32 liGridUnit = liGridX * lpMap->miGridWidth + liGridY;
-                u16 luCellCount = lpMap->mpuGridUnitPointCount[liGridUnit];
-                if (luCellCount == 0)
+                Vector2 lGridIntCoords(luGridX, luGridZ);
+                Vector2 lGridMin = lGridIntCoords * lpMap->mvGridUnitSize + lpMap->mvGridMin;
+                Vector2 lGridMax = lGridMin + lpMap->mvGridUnitSize;
+                u16 luGridIndex = static_cast<u16>(luGridX * lpMap->miGridWidth + luGridZ);
+                for (u16 luPoint = 0; luPoint < lpMap->mpuGridUnitPointCount[luGridIndex]; ++luPoint)
                 {
-                    continue;
-                }
-
-                u16 luCellFirst = lpMap->mpuGridUnitPointIndices[liGridUnit];
-                for (u16 luSlot = 0; luSlot < luCellCount; ++luSlot)
-                {
-                    u16 luMappedPoint = lpMap->mpuGridUnitMap[luCellFirst + luSlot];
-                    const Vector3& lPos = lpMap->mpPoints[luMappedPoint];
-                    CGS_ASSERT_AT((lPos.mV.x >= lCellMin.mV.x) && (lPos.mV.x <= lCellMax.mV.x),
+                    Vector3 lPos = lpMap->mpPoints[lpMap->mpuGridUnitMap[lpMap->mpuGridUnitPointIndices[luGridIndex] + luPoint]];
+                    CGS_ASSERT_AT((lPos.X() >= lGridMin.X()) && (lPos.X() <= lGridMax.X()),
                                "(lPos.X() >= lGridMin.X()) && (lPos.X() <= lGridMax.X())",
                                CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 833);
-                    CGS_ASSERT_AT((lPos.mV.z >= lCellMin.mV.y) && (lPos.mV.z <= lCellMax.mV.y),
+                    CGS_ASSERT_AT((lPos.Z() >= lGridMin.Y()) && (lPos.Z() <= lGridMax.Y()),
                                "(lPos.Z() >= lGridMin.Y()) && (lPos.Z() <= lGridMax.Y())",
                                CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 834);
                 }
@@ -326,105 +258,68 @@ namespace BrnAI
     // the per-cell size and the search repeats; the first ring that finds a section returns
     // its index (mpuSections[best]).
     // ------------------------------------------------------------------------------------
-    u16 AISectionsData::FindNearestAISection(Vector3 lPosition, AISectionPointMap* lpMap) const
+    u16 AISectionsData::FindNearestAISection(const Vector3 lPosition, AISectionPointMap* lpMap) const
     {
-        const s32 liGridWidth  = lpMap->miGridWidth;
-        const s32 liGridHeight = lpMap->miGridHeight;
+        VecFloat lvfGridMinDimension = rw::math::vpu::Min<VecFloat>(lpMap->mvGridUnitSize.GetX(), lpMap->mvGridUnitSize.GetY());
+        VecFloat lvfSphereRad = lvfGridMinDimension * rw::math::vpu::GetVecFloat_Half();
 
-        // Half-cell window seed: the X360 starts the search half-extent at
-        // min(gridWidth-1, gridHeight-1) * 0.5 (vminfp of (W-1),(H-1) then vmulfp by
-        // vcfsx(1,1) == 0.5), and grows it by that same min-extent each miss.
-        // mvGridUnitSize holds the world-space cell SIZE; the X360 reciprocates it (vrefp +
-        // Newton-Raphson) to recover cellInv = 1 / cellSize for the world->cell mapping.
-        const f32 lfCellInvX = 1.0f / lpMap->mvGridUnitSize.mV.x;   // 1 / cellSizeX
-        const f32 lfCellInvY = 1.0f / lpMap->mvGridUnitSize.mV.y;   // 1 / cellSizeY
-        const f32 lfMinExtent = (static_cast<f32>(liGridWidth - 1) < static_cast<f32>(liGridHeight - 1))
-                                    ? static_cast<f32>(liGridWidth - 1)
-                                    : static_cast<f32>(liGridHeight - 1);
-        f32 lfHalfExtent = lfMinExtent * 0.5f;
-
-        // Grid-space upper clamps (gridWidth-1, gridHeight-1) used when bounding the window.
-        const f32 lfMaxGridX = static_cast<f32>(liGridWidth - 1);
-        const f32 lfMaxGridY = static_cast<f32>(liGridHeight - 1);
-
-        s32 liBest = -1;
+        u16 luGridWidth = static_cast<u16>(lpMap->miGridWidth);
+        u16 luGridHeight = static_cast<u16>(lpMap->miGridHeight);
+        VecFloat lvfGridMaxX = static_cast<f32>(luGridWidth - 1);
+        VecFloat lvfGridMaxZ = static_cast<f32>(luGridHeight - 1);
 
         while (true)
         {
-            // Window in grid cells around lPosition. The X360 applies the half-extent in
-            // WORLD space (pos -/+ half) BEFORE subtracting gridMin and scaling by cellInv:
-            //   min corner: floor((pos - half - gridMin) * cellInv), then max(.,0)   [vrfim+vmaxfp]
-            //   max corner: ceil ((pos + half - gridMin) * cellInv), then min(.,gridDim-1)
-            // (half-extent is the same value compared as a squared distance below, so it is
-            // intentionally treated as a world-space radius here, bug-for-bug.)
-            f32 lfMinXf = floorf((lPosition.mV.x - lfHalfExtent - lpMap->mvGridMin.mV.x) * lfCellInvX);
-            f32 lfMinYf = floorf((lPosition.mV.z - lfHalfExtent - lpMap->mvGridMin.mV.y) * lfCellInvY);
-            lfMinXf = lfMinXf > 0.0f ? lfMinXf : 0.0f;
-            lfMinYf = lfMinYf > 0.0f ? lfMinYf : 0.0f;
+            VecFloat lvfSphereRadSq = lvfSphereRad * lvfSphereRad;
 
-            f32 lfMaxXf = ceilf((lPosition.mV.x + lfHalfExtent - lpMap->mvGridMin.mV.x) * lfCellInvX);
-            f32 lfMaxYf = ceilf((lPosition.mV.z + lfHalfExtent - lpMap->mvGridMin.mV.y) * lfCellInvY);
-            lfMaxXf = lfMaxXf < lfMaxGridX ? lfMaxXf : lfMaxGridX;
-            lfMaxYf = lfMaxYf < lfMaxGridY ? lfMaxYf : lfMaxGridY;
+            // The square around the search circle, measured from the grid's corner, then in grid cells.
+            VecFloat lvfMinX = lPosition.GetX() - lvfSphereRad - lpMap->mvGridMin.GetX();
+            VecFloat lvfMinZ = lPosition.GetZ() - lvfSphereRad - lpMap->mvGridMin.GetY();
+            VecFloat lvfMaxX = lPosition.GetX() + lvfSphereRad - lpMap->mvGridMin.GetX();
+            VecFloat lvfMaxZ = lPosition.GetZ() + lvfSphereRad - lpMap->mvGridMin.GetY();
 
-            const u16 luMinX = static_cast<u16>(static_cast<s32>(lfMinXf));
-            const u16 luMinY = static_cast<u16>(static_cast<s32>(lfMinYf));
-            const u16 luMaxX = static_cast<u16>(static_cast<s32>(lfMaxXf));
-            const u16 luMaxY = static_cast<u16>(static_cast<s32>(lfMaxYf));
+            VecFloat lvfMinGridX = rw::math::vpu::Max(rw::math::vpu::Floor(lvfMinX / lpMap->mvGridUnitSize.GetX()), rw::math::vpu::GetVecFloat_Zero());
+            VecFloat lvfMinGridZ = rw::math::vpu::Max(rw::math::vpu::Floor(lvfMinZ / lpMap->mvGridUnitSize.GetY()), rw::math::vpu::GetVecFloat_Zero());
+            VecFloat lvfMaxGridX = rw::math::vpu::Min(rw::math::vpu::Ceil(lvfMaxX / lpMap->mvGridUnitSize.GetX()), lvfGridMaxX);
+            VecFloat lvfMaxGridZ = rw::math::vpu::Min(rw::math::vpu::Ceil(lvfMaxZ / lpMap->mvGridUnitSize.GetY()), lvfGridMaxZ);
 
-            // Squared-distance accumulator seeds at halfExtent^2 (only points strictly
-            // nearer than the current best replace it).
-            f32 lfBestDistSq = lfHalfExtent * lfHalfExtent;
+            u16 luGridMinX = static_cast<u16>(lvfMinGridX.GetFloat());
+            u16 luGridMinZ = static_cast<u16>(lvfMinGridZ.GetFloat());
+            u16 luGridMaxX = static_cast<u16>(lvfMaxGridX.GetFloat());
+            u16 luGridMaxZ = static_cast<u16>(lvfMaxGridZ.GetFloat());
 
-            if (luMinX <= luMaxX)
+            u16 luSectionIndex = 0xFFFF;
+            VecFloat lvfSectionDist = lvfSphereRadSq;
+
+            for (u16 luX = luGridMinX; luX <= luGridMaxX; ++luX)
             {
-                for (u16 luCellX = luMinX; luCellX <= luMaxX; ++luCellX)
+                for (u16 luZ = luGridMinZ; luZ <= luGridMaxZ; ++luZ)
                 {
-                    if (luMinY > luMaxY)
+                    u16 luGridIndex = static_cast<u16>(luX * luGridWidth + luZ);
+                    u16 luGridPointCount = lpMap->mpuGridUnitPointCount[luGridIndex];
+                    u16* lpuGridIndex = &lpMap->mpuGridUnitMap[lpMap->mpuGridUnitPointIndices[luGridIndex]];
+
+                    for (u16 luGridPoint = 0; luGridPoint < luGridPointCount; ++luGridPoint)
                     {
-                        continue;
-                    }
-                    for (u16 luCellY = luMinY; luCellY <= luMaxY; ++luCellY)
-                    {
-                        s32 liGridUnit = (luCellX * liGridWidth + luCellY) & 0xFFFF;
-                        u16 luCellCount = lpMap->mpuGridUnitPointCount[liGridUnit];
-                        u16 luCellFirst = lpMap->mpuGridUnitPointIndices[liGridUnit];
-
-                        if (luCellCount == 0)
+                        u16 luIndex = lpuGridIndex[luGridPoint];
+                        VecFloat lvfDist = rw::math::vpu::MagnitudeSquared(lpMap->mpPoints[luIndex] - lPosition);
+                        if (lvfDist < lvfSectionDist)
                         {
-                            continue;
-                        }
-
-                        for (u16 luSlot = 0; luSlot < luCellCount; ++luSlot)
-                        {
-                            u16 luMappedPoint = lpMap->mpuGridUnitMap[luCellFirst + luSlot];
-                            const Vector3& lPoint = lpMap->mpPoints[luMappedPoint];
-
-                            f32 lfDx = lPoint.mV.x - lPosition.mV.x;
-                            f32 lfDy = lPoint.mV.y - lPosition.mV.y;
-                            f32 lfDz = lPoint.mV.z - lPosition.mV.z;
-                            f32 lfDistSq = lfDx * lfDx + lfDy * lfDy + lfDz * lfDz;
-
-                            if (lfDistSq < lfBestDistSq)
-                            {
-                                liBest = luMappedPoint;
-                                lfBestDistSq = lfDistSq;
-                            }
+                            luSectionIndex = luIndex;
+                            lvfSectionDist = lvfDist;
                         }
                     }
                 }
             }
 
-            if (static_cast<u16>(liBest) != 0xFFFF)
+            if (luSectionIndex != 0xFFFF)
             {
-                break;
+                return lpMap->mpuSections[luSectionIndex];
             }
 
-            // No section found this ring -- grow the window and retry.
-            lfHalfExtent += lfMinExtent;
+            // Nothing inside the circle: widen it by one cell.
+            lvfSphereRad += lvfGridMinDimension;
         }
-
-        return lpMap->mpuSections[liBest & 0xFFFF];
     }
 
     // ------------------------------------------------------------------------------------

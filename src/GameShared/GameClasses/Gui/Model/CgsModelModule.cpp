@@ -219,7 +219,7 @@ namespace CgsGui
     void ModelModule::BridgeInGuiResource(GuiResourceModuleIO::InputBuffer* lpResourceInput,
         const ModelIO::InputBuffer* lpInput)
     {
-        lpResourceInput->AddResourceRequests(lpInput->GetLoadRequests());
+        mGuiResource.AddResourceRequests(lpInput->GetLoadRequests(), lpResourceInput);
     }
 
     void ModelModule::BridgeEventInterpreterToGuiResource(

@@ -409,7 +409,7 @@ void OfflineRivalShutdown::SetupComponents()
     CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 439);   // cpp:439
 
     GuiEventAudioGenericSequence lGenericSequenceEvent;
-    lGenericSequenceEvent.mStreamName = lpVehicleListEntry->mRivalUnlockName;
+    lGenericSequenceEvent.mStreamName = lpVehicleListEntry->GetAudioData()->GetRivalUnlockName();
     mpStateInterface->OutputGuiEvent(lGenericSequenceEvent);
 
     if (!mpGuiCache->GetProgressionProfile()->HasPlayerSeenTrainingType(
@@ -422,7 +422,7 @@ void OfflineRivalShutdown::SetupComponents()
     else
     {
         GuiEventPostEventFreeCarSequenceStart lNewCarSequenceStartEvent;
-        lNewCarSequenceStartEvent.mVoiceOver = lpVehicleListEntry->GetWonCarVoiceOverKey().GetHashKey();
+        lNewCarSequenceStartEvent.mVoiceOver = lpVehicleListEntry->GetAudioData()->GetWonCarVoiceOverKey().GetHashKey();
         mpStateInterface->OutputGuiEvent(lNewCarSequenceStartEvent);
     }
 }

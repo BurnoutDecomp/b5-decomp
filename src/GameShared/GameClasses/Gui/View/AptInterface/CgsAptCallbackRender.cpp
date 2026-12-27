@@ -177,10 +177,10 @@ namespace CgsGui
                 const CgsGraphics::Im2dTransform& lTransform = lpRenderHandler->GetVertexTransform();      // DWARF :525
                 lVertices[0] = *lpMinVert;
                 lVertices[1] = *lpMaxVert;
-                lVertices[0].mv2Pos.Set(lTransform.mRightUp.GetX() * lVertices[0].mv2Pos.x + lTransform.mOriginXYZ.GetX(),
-                                        lTransform.mRightUp.GetW() * lVertices[0].mv2Pos.y + lTransform.mOriginXYZ.GetY());
-                lVertices[1].mv2Pos.Set(lTransform.mRightUp.GetX() * lVertices[1].mv2Pos.x + lTransform.mOriginXYZ.GetX(),
-                                        lTransform.mRightUp.GetW() * lVertices[1].mv2Pos.y + lTransform.mOriginXYZ.GetY());
+                lVertices[0].mv2Pos.Set(lTransform.mOriginXYZ.GetX() + lTransform.mRightUp.GetX() * lVertices[0].mv2Pos.x,
+                                        lTransform.mOriginXYZ.GetY() + lTransform.mRightUp.GetW() * lVertices[0].mv2Pos.y);
+                lVertices[1].mv2Pos.Set(lTransform.mOriginXYZ.GetX() + lTransform.mRightUp.GetX() * lVertices[1].mv2Pos.x,
+                                        lTransform.mOriginXYZ.GetY() + lTransform.mRightUp.GetW() * lVertices[1].mv2Pos.y);
                 lpImRenderer->PushMask(lpTex, lVertices);
             }
             break;
