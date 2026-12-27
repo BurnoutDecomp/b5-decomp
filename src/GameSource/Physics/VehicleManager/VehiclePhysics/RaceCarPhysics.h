@@ -472,7 +472,7 @@ namespace Vehicle
         // may exceed the vertical showtime speed cap.
         bool IsPlayerVehicleWithUncappedShowtimeSpeed() const;
 
-        // DWARF RaceCarPhysics.cpp:1371. No build calls it; the body follows from the name and the timer the query above tests.
+        // DWARF RaceCarPhysics.cpp:1371. ARTIST keeps no copy; the PS3 build does (0x6B1C68): it stores the time in msPlayerParams.
         void SetPlayerVehicleUncapShowtimeSpeedLimit(f32 lfUncappedSpeedTime);
 
         // @0x826000F8: enter (or refresh) showtime. Resets the singleton, gives the car a double

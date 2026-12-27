@@ -243,15 +243,8 @@ public:
     void RequestPlaceOnTrack( Vector3 lPosition, Vector3 lDirection,
                               f32 lfSpeed );
 
-    // DWARF h:891. No build expands it; the body is inferred from the four members Update_PreScene counts down and from
-    // KF_EVENT_START_RESET_DEFER_TIME, which every unit with this header holds and no emitted function reads.
-    void RequestDeferredPlaceOnTrack( Vector3 lPosition, Vector3 lDirection )
-    {
-        mDeferredResetPosition      = lPosition;
-        mDeferredResetDirection     = lDirection;
-        mfDeferredResetTimer        = KF_EVENT_START_RESET_DEFER_TIME;
-        mbIsWaitingForDeferredReset = true;
-    }
+    // DWARF h:891. Declared only: no build holds a compiled copy or a caller, so the body is not known.
+    void RequestDeferredPlaceOnTrack( Vector3 lPosition, Vector3 lDirection );
 
     // X360 inlined at PlaceOnTrackManager::PrePhysicsUpdate (BrnPlaceOnTrackManager.cpp:238,
     // right before ResetActiveRaceCar): clears the pending request.

@@ -35,8 +35,8 @@ namespace BrnGameState
                                    GameStateModuleIO::GameActionQueue* lpOutputActionQueue);               // :86
         void OnPlayerHitsRival(BrnPhysics::Vehicle::EImpactType leImpactType);                             // :91
 
-        // DWARF :115. The body follows from the names of the constant and of the timer.
-        bool IsRivalOutOfRange() const { return mfTimeOutOfRange > KF_OUT_OF_RANGE_TO_LOSE_TIME; }
+        // DWARF :115. Declared only: no build holds a compiled copy or a caller, so the body is not known.
+        bool IsRivalOutOfRange() const;
 
     private:
         EGlobalRaceCarIndex mePursuedCarIndex;             // :131

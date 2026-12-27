@@ -1597,12 +1597,8 @@ namespace Vehicle
         // latches the global player-in-showtime byte.
         void SetPlayerCarToShowtimeMode(bool lbInShowtime);
 
-        // DWARF h:974. No build calls it; it is the header's reader of KF_SHOWTIME_UNCAP_SPEED_LIMIT_TIME, and the body follows from
-        // the names of the constant and of RaceCarPhysics::SetPlayerVehicleUncapShowtimeSpeedLimit.
-        void SetPlayerCarCrashbreakerTriggered()
-        {
-            maRaceCarVehicles[mePlayerActiveRaceCarIndex].SetPlayerVehicleUncapShowtimeSpeedLimit(KF_SHOWTIME_UNCAP_SPEED_LIMIT_TIME);
-        }
+        // DWARF h:974. Declared only: no build holds a compiled copy or a caller, so the body is not known.
+        void SetPlayerCarCrashbreakerTriggered();
 
         // ==========================================================================================
         // ⭐ ADDED 2026-08-27 (showtime S3 wave). The five leaf methods PhysicsModule::

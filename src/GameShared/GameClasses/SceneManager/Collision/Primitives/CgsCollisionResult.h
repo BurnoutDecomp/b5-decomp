@@ -83,10 +83,9 @@ namespace CgsCollision
         inline void AddResult(const PrimitiveTestResult* lpResult);
         void* GetResultsMemory() { return mpResults; }
 
-        // DWARF CgsCollisionResultList.h, header-inline. FLAG: no build at hand calls them, so the bodies are inferred from the names and
-        // from KAI_RESULT_TYPE_MEMORY_SIZE, which every ARTIST unit that parses this header holds and no other inline reads.
-        s32 GetMaxResultsDataSize() const { return mu16MaxNumResults * KAI_RESULT_TYPE_MEMORY_SIZE[meResultType]; }
-        s32 GetUsedResultsDataSize() const { return mu16NumResults * KAI_RESULT_TYPE_MEMORY_SIZE[meResultType]; }
+        // DWARF CgsCollisionResultList.h. Declared only: no build holds a compiled copy or a caller, so the body is not known.
+        s32 GetMaxResultsDataSize() const;
+        s32 GetUsedResultsDataSize() const;
 
         // SetNumResults, DWARF CgsCollisionResultList.h:159, header-inline: the line generators expand it (0x8281319C, 0x82813BAC); the
         // triangle cache job, built without inlining, calls the copy 0x8280FFE8.
