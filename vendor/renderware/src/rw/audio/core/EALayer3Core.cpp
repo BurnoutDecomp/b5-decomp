@@ -457,6 +457,7 @@ void EALayer3Core::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start)
         region2Start = sfBandIndex[sfreq].l[pGranuleInfo->region0Count + pGranuleInfo->region1Count + 2];
     }
 
+    s32 bitPos;
     s16 line = 0;
     const s32 bigValues = pGranuleInfo->bigValues * 2;
     const s32 regionEnd[3] = {
@@ -476,18 +477,17 @@ void EALayer3Core::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start)
         {
             while (line < regionEnd[region])
             {
-                const s32 bitPos = GetBitPos();
+                bitPos = GetBitPos();
                 while (miBitsAvailable <= 24 && miBitsAvailable + bitPos < part2_3_end)
                 {
                     muBitBuffer |= static_cast<u32>(*mpBitPointer++) << (24 - miBitsAvailable);
                     miBitsAvailable += 8;
                 }
 
-                const s16 entry = pEntries[muBitBuffer >> 24];
-                s32 y = entry;
+                s32 y = pEntries[muBitBuffer >> 24];
                 if (y >= 0)
                 {
-                    const s16 length = entry >> 8;
+                    const s16 length = pEntries[muBitBuffer >> 24] >> 8;
                     y &= 255;
                     miBitsAvailable -= length;
                     muBitBuffer <<= length;
@@ -611,7 +611,7 @@ void EALayer3Core::DecodeHuffman(s32 ch, s32 gr, f32 *output, s32 part2_start)
         output[SToPowerOf4over3Index[j]] *= SToPowerOf4over3Results[j];
 
     const HuffCountTable *pCountTable = &sHuffCountTables[pGranuleInfo->count1TableSelect];
-    s32 bitPos = GetBitPos();
+    bitPos = GetBitPos();
     while (bitPos < part2_3_end && line < 576)
     {
         while (miBitsAvailable <= 24 && bitPos + miBitsAvailable < part2_3_end)

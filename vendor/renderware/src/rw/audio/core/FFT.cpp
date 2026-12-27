@@ -70,8 +70,8 @@ namespace rw { namespace audio { namespace core
 
         for (s32 i = 0; i < tableLength; ++i)
         {
-            pCos[i] = cosf(i * 3.14159265f / size);
-            pSin[i] = sinf(i * 3.14159265f / size);
+            pCos[i] = cosf((i * 3.14159265f) / size); // 0x8214AED4
+            pSin[i] = sinf((i * 3.14159265f) / size); // 0x8214AED4
         }
 
         for (s32 i = 0; i < size; ++i)
@@ -561,18 +561,16 @@ namespace rw { namespace audio { namespace core
         pData[size + 1] = pData[1];
         for (s32 i = 0, j = 0; i <= (size >> 1); i += 2, ++j)
         {
-            const f32 highReal = pData[size - i];
-            const f32 highImag = pData[size - i + 1];
-            const f32 lowReal = pData[i];
-            const f32 lowImag = pData[i + 1];
-            const f32 deltaReal = lowReal - highReal;
-            const f32 sumReal = lowReal + highReal;
-            const f32 sumImag = lowImag + highImag;
-            const f32 deltaImag = lowImag - highImag;
-            const f32 sineReal = sine[j] * deltaReal;
-            const f32 cosineReal = cosine[j] * deltaReal;
-            const f32 cosineImag = cosine[j] * sumImag;
-            const f32 sineImag = sine[j] * sumImag;
+            const f32 sumReal = pData[i] + pData[size - i];
+            const f32 deltaReal = pData[i] - pData[size - i];
+            const f32 sumImag = pData[i + 1] + pData[size - i + 1];
+            const f32 deltaImag = pData[i + 1] - pData[size - i + 1];
+            const f32 cosineTerm = cosine[j];
+            const f32 sineTerm = sine[j];
+            const f32 sineReal = sineTerm * deltaReal;
+            const f32 cosineReal = cosineTerm * deltaReal;
+            const f32 sineImag = sineTerm * sumImag;
+            const f32 cosineImag = cosineTerm * sumImag;
             pData[i] = ((sumReal - sineReal) + cosineImag) * 0.5f;
             pData[i + 1] = ((deltaImag - cosineReal) - sineImag) * 0.5f;
             pData[size - i] = ((sineReal + sumReal) - cosineImag) * 0.5f;
@@ -591,18 +589,16 @@ namespace rw { namespace audio { namespace core
         const s32 size = 1 << (log2Size + 1);
         for (s32 i = 0; i <= (size >> 1); i += 2)
         {
-            const f32 highReal = pData[size - i];
-            const f32 highImag = pData[size - i + 1];
-            const f32 lowReal = pData[i];
-            const f32 lowImag = pData[i + 1];
-            const f32 deltaReal = lowReal - highReal;
-            const f32 sumReal = lowReal + highReal;
-            const f32 sumImag = lowImag + highImag;
-            const f32 deltaImag = lowImag - highImag;
-            const f32 cosineReal = cosine[i >> 1] * deltaReal;
-            const f32 sineReal = sine[i >> 1] * deltaReal;
-            const f32 cosineImag = cosine[i >> 1] * sumImag;
-            const f32 sineImag = sine[i >> 1] * sumImag;
+            const f32 sumReal = pData[i] + pData[size - i];
+            const f32 deltaReal = pData[i] - pData[size - i];
+            const f32 sumImag = pData[i + 1] + pData[size - i + 1];
+            const f32 deltaImag = pData[i + 1] - pData[size - i + 1];
+            const f32 cosineTerm = cosine[i >> 1];
+            const f32 sineTerm = sine[i >> 1];
+            const f32 cosineReal = cosineTerm * deltaReal;
+            const f32 sineReal = sineTerm * deltaReal;
+            const f32 cosineImag = cosineTerm * sumImag;
+            const f32 sineImag = sineTerm * sumImag;
             pData[i + 1] = (cosineReal + deltaImag) - sineImag;
             pData[i] = (sumReal - sineReal) - cosineImag;
             pData[size - i] = (cosineImag + sineReal) + sumReal;

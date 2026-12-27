@@ -159,13 +159,14 @@ int Voice::CreateInstanceHandler(Command *pCom)
     {
         // The active-voice array is full: grow it by 32 slots.
         const int newCapacity = pVoice->mpSystem->muActiveVoiceCapacity + 32;
+        const u32 newSize = newCapacity * sizeof(VoiceActiveNode);
         const u32 oldSize = pVoice->mpSystem->muActiveVoiceCapacity * sizeof(VoiceActiveNode);
-        VoiceActiveNode *pNodes = static_cast<VoiceActiveNode *>(pVoice->mpSystem->mpAllocator->Alloc(
-            newCapacity * sizeof(VoiceActiveNode), "rw::audio::core::System::mpVoiceListNodes", 1, 16, 0));
+        VoiceActiveNode *pNodes = static_cast<VoiceActiveNode *>(pVoice->mpSystem->Alloc(
+            newSize, "rw::audio::core::System::mpVoiceListNodes", 16, 0));
         if (pNodes)
         {
             XMemCpy(pNodes, pVoice->mpSystem->mppVoiceListNodes, oldSize);
-            pVoice->mpSystem->mpAllocator->Free(pVoice->mpSystem->mppVoiceListNodes, 0);
+            pVoice->mpSystem->Free(pVoice->mpSystem->mppVoiceListNodes, 0);
             pVoice->mpSystem->mppVoiceListNodes = pNodes;
             pVoice->mpSystem->muActiveVoiceCapacity = static_cast<u16>(newCapacity);
         }

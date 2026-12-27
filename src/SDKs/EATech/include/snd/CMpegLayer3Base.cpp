@@ -247,7 +247,7 @@ static void Imdct12X1(f32 (*input)[4], f32 (*output)[4])
 
         // Twiddle factors on the odd indices.
         tmp3 *= 1.9318516f;  // 0x821564D0
-        tmp4 *= cos4_0;
+        tmp4 *= 0.70710677f; // 0x8214BFB8
         tmp5 *= 0.5176381f;  // 0x821564D4
 
         // Output butterflies on the two 3-point IDCTs.
@@ -263,10 +263,10 @@ static void Imdct12X1(f32 (*input)[4], f32 (*output)[4])
 
         // Twiddle factors for the 12-point IDCT.
         tmp0 *= 0.5043145f;  // 0x821564D8
-        tmp1 *= cos8_0;
+        tmp1 *= 0.5411961f; // 0x8214BFB0
         tmp2 *= 0.6302362f;  // 0x821564DC
         tmp3 *= 0.8213398f;  // 0x821564E0
-        tmp4 *= cos8_1;
+        tmp4 *= 1.306563f; // 0x8214BFB4
         tmp5 *= 3.830649f;   // 0x821564E4
 
         // The 12-point modified IDCT times the short window, in the order in which ARTIST's constants first appear.
@@ -276,14 +276,14 @@ static void Imdct12X1(f32 (*input)[4], f32 (*output)[4])
         tmp10 = -tmp1 * 0.38268343f;  // 0x821564F4
         tmp6 = -tmp2 * 0.9914449f;  // 0x821564F8
         tmp11 = -tmp2 * 0.13052619f;  // 0x821564FC
-        tmp1 = tmp4 * 0.38268343f;  // 0x82156500
-        tmp4 = -tmp4 * 0.9238795f;  // 0x821564F0
+        tmp1 = tmp4 * 0.38268343f; // 0x82156500
+        tmp4 = -tmp4 * 0.9238795f; // 0x821564F0
         save = tmp5;
         tmp0 = tmp3;
-        tmp3 = -save * 0.7933533f;  // 0x821564E8
-        tmp5 = -tmp0 * 0.9914449f;  // 0x821564F8
-        tmp0 *= 0.13052619f;  // 0x82156504
-        tmp2 = save * 0.6087614f;  // 0x82156508
+        tmp3 = -tmp5 * 0.7933533f; // 0x821564E8
+        tmp5 = -tmp0 * 0.9914449f; // 0x821564F8
+        tmp2 = save * 0.6087614f; // 0x82156508
+        tmp0 *= 0.13052619f; // 0x82156504
 
         if (offset == 0)
         {

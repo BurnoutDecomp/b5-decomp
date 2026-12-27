@@ -1258,7 +1258,7 @@ void* mp3PlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
 {
     rw::audio::core::System::GetInstance()->Lock();
     MP3STATE* lpState = static_cast<MP3STATE*>(
-        SNDMEMI_alloc("MP3 Player Instance", 0x2FC)); // 0x8214B44C
+        SNDMEMI_alloc("MP3 Player Instance", sizeof(MP3STATE) + SNDPKTPLAY_overhead(11))); // 0x8214B44C
     rw::audio::core::System::GetInstance()->Unlock();
     lpState->pPlayerState = apPlayerState;
     lpState->pMem = apMem;
@@ -1277,7 +1277,7 @@ void* mp3PlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     lpState->variableTimerClient.pClientData = lpState;
     lpState->variableTimerClient.pClientFunc = mp3VariableTimerCallback;
     Util::AddVariableTimerClient(&lpState->variableTimerClient);
-    lpState->packetHandle = SNDPKTPLAY_create(mp3FilePacketRelease, 0, lpState, lpState + 1, 0x1F8);
+    lpState->packetHandle = SNDPKTPLAY_create(mp3FilePacketRelease, 0, lpState, lpState + 1, SNDPKTPLAY_overhead(11));
     lpState->playMode = 1;
     if (lpState->fileSize == -1)
         lpState->fileSize = static_cast<int>(apStream->GetFileSize());
@@ -1308,15 +1308,14 @@ void* mp3PlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
 // state's tail, then a walk to the first frame (parseLayer3's answer picks the arm: a RIFF wrapper is searched for its
 // "data" chunk, an ID3v2 tag skipped, anything unparseable resynchronised with FindSyncHeader, a failure ends the
 // playback), the player's settings in the SND API's integers and ten packets of one frame each.
-// Not exact: ARTIST builds the size of the resync search as (pMem - lpData) + memSize with pMem loaded first
-// (0x82B83998..0x82B839A8), ours as (memSize - lpData) + pMem. The compiler orders the two by the number of temporaries made
-// before the state's first store; one to three more there give ARTIST's order, and nothing in the audio PDB shows them.
 void* mp3PlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize)
 {
     SNDPACKET lPacket = {};
+    // One size for the allocation and the packet channel (0x82B838A0 and 0x82B838BC).
+    int liPacketSize = SNDPKTPLAY_overhead(10);
     MP3STATE* lpState = static_cast<MP3STATE*>(
-        SNDMEMI_alloc("MP3 Player Instance", 0x2DC)); // 0x8214B438
-    lpState->packetHandle = SNDPKTPLAY_create(mp3MemPacketRelease, 0, lpState, lpState + 1, 0x1D8);
+        SNDMEMI_alloc("MP3 Player Instance", sizeof(MP3STATE) + liPacketSize)); // 0x8214B438
+    lpState->packetHandle = SNDPKTPLAY_create(mp3MemPacketRelease, 0, lpState, lpState + 1, liPacketSize);
     SNDplaysetdef(&lpState->spo);
     SND_attrsetdef(&lpState->ssa);
     lpState->pPlayerState = apPlayerState;
@@ -1464,8 +1463,10 @@ void* wavePlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     unsigned short lusSampleSize;
     short lsNumChannels;
     unsigned long lulNumSampleFrames;
+    // One size for the allocation and the packet channel (0x82B84894 and 0x82B848B4).
+    int liPacketSize = SNDPKTPLAY_overhead(12);
     WAVESTATE* lpState = static_cast<WAVESTATE*>(
-        SNDMEMI_alloc("WAVE Player Instance", 0x314)); // 0x8214B494
+        SNDMEMI_alloc("WAVE Player Instance", sizeof(WAVESTATE) + liPacketSize)); // 0x8214B494
     lpState->pPlayerState = apPlayerState;
     lpState->submitPosition = 0;
     lpState->playPosition = 0;
@@ -1483,7 +1484,7 @@ void* wavePlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     lpState->fileSizeRemaining = aiMemSize;
     lpState->firstFrame = 1;
     lpState->pStream = 0;
-    lpState->packetHandle = SNDPKTPLAY_create(waveMemPacketRelease, 0, lpState, lpState + 1, 0x218);
+    lpState->packetHandle = SNDPKTPLAY_create(waveMemPacketRelease, 0, lpState, lpState + 1, liPacketSize);
     SNDplaysetdef(&lpState->spo);
     SND_attrsetdef(&lpState->ssa);
     // The X360 audio PDB declares findchunk(char* pMem, unsigned findid, int memsize); the player's buffer is `unsigned char*` (call at ARTIST 0x82B84970 / 0x82B84404).
@@ -1597,7 +1598,7 @@ void* wavePlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSi
     int liIndex;
     rw::audio::core::System::GetInstance()->Lock();
     WAVESTATE* lpState = static_cast<WAVESTATE*>(
-        SNDMEMI_alloc("WAVE Player Instance", 0x314)); // 0x8214B460
+        SNDMEMI_alloc("WAVE Player Instance", sizeof(WAVESTATE) + SNDPKTPLAY_overhead(12))); // 0x8214B460
     rw::audio::core::System::GetInstance()->Unlock();
     lpState->pPlayerState = apPlayerState;
     lpState->pStream = apStream;
@@ -1627,7 +1628,7 @@ void* wavePlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSi
         lpState->codaBufferStatus[liIndex] = CODA_BUFFER_READY;
         lpState->pChunkBeingProcessed[liIndex] = 0;
     }
-    lpState->packetHandle = SNDPKTPLAY_create(waveFilePacketRelease, 0, lpState, lpState + 1, 0x218);
+    lpState->packetHandle = SNDPKTPLAY_create(waveFilePacketRelease, 0, lpState, lpState + 1, SNDPKTPLAY_overhead(12));
     // The X360 audio PDB declares findchunk(char* pMem, unsigned findid, int memsize); the player's buffer is `unsigned char*` (call at ARTIST 0x82B84970 / 0x82B84404).
     char* lpFmt = findchunk(reinterpret_cast<char*>(apMem), 0x666D7420, aiMemSize); // "fmt "
     // The "fmt " chunk is read as the tail of the PDB's WAVECCHUNK from Subchunk1ID: NumChannels at +0xA, ARTIST 0x82B84980 / 0x82B84990.
@@ -1719,8 +1720,10 @@ void* aiffPlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     unsigned int luNumSampleFrames;
     short lsSampleSize;
     short lsNumChannels;
+    // One size for the allocation and the packet channel (0x82B83190 and 0x82B831B0).
+    int liPacketSize = SNDPKTPLAY_overhead(12);
     AIFFSTATE* lpState = static_cast<AIFFSTATE*>(
-        SNDMEMI_alloc("AIFF Player Instance", 0x314)); // 0x8214B3FC
+        SNDMEMI_alloc("AIFF Player Instance", sizeof(AIFFSTATE) + liPacketSize)); // 0x8214B3FC
     lpState->pPlayerState = apPlayerState;
     lpState->submitPosition = 0;
     lpState->playPosition = 0;
@@ -1738,7 +1741,7 @@ void* aiffPlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     lpState->pStream = 0;
     lpState->pPreBufferChunk = 0;
     lpState->numPreBuffered = 0;
-    lpState->packetHandle = SNDPKTPLAY_create(aiffMemPacketRelease, 0, lpState, lpState + 1, 0x218);
+    lpState->packetHandle = SNDPKTPLAY_create(aiffMemPacketRelease, 0, lpState, lpState + 1, liPacketSize);
     SNDplaysetdef(&lpState->spo);
     SND_attrsetdef(&lpState->ssa);
     // The X360 audio PDB declares findchunk(char* pMem, unsigned findid, int memsize); the player's buffer is `unsigned char*`
@@ -1782,7 +1785,8 @@ void* aiffPlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     // As above (call at ARTIST 0x82B83578); the samples start after the chunk's sixteen-byte header (ARTIST addi r11,r3,0x10 at
     // 0x82B8357C).
     char* lpSound = findchunk(reinterpret_cast<char*>(apMem), 0x53534E44, aiMemSize); // "SSND"
-    lpState->pMem = reinterpret_cast<unsigned char*>(lpSound + 0x10);
+    lpState->pMem = reinterpret_cast<unsigned char*>(lpSound + sizeof(CHUNK));
+    lpState->pMem += 8; // then the chunk's offset and block size (the audio PDB's lines 715 and 720 lie between the search and the loop)
     lpState->pCodaBuffer[0] = static_cast<unsigned char*>(
         SNDMEMI_alloc("Aiff Player decode buffers", 0x4000)); // 0x8214B414
     for (int liIndex = 0; liIndex < 4; ++liIndex)
@@ -1851,7 +1855,7 @@ void* aiffPlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSi
     int liIndex;
     rw::audio::core::System::GetInstance()->Lock();
     AIFFSTATE* lpState = static_cast<AIFFSTATE*>(
-        SNDMEMI_alloc("AIFF Player Instance", 0x314)); // 0x8214B3C8
+        SNDMEMI_alloc("AIFF Player Instance", sizeof(AIFFSTATE) + SNDPKTPLAY_overhead(12))); // 0x8214B3C8
     rw::audio::core::System::GetInstance()->Unlock();
     lpState->pPlayerState = apPlayerState;
     lpState->pStream = apStream;
@@ -1881,7 +1885,7 @@ void* aiffPlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSi
         lpState->codaBufferStatus[liIndex] = AIFF_CODA_BUFFER_READY;
         lpState->pChunkBeingProcessed[liIndex] = 0;
     }
-    lpState->packetHandle = SNDPKTPLAY_create(aiffFilePacketRelease, 0, lpState, lpState + 1, 0x218);
+    lpState->packetHandle = SNDPKTPLAY_create(aiffFilePacketRelease, 0, lpState, lpState + 1, SNDPKTPLAY_overhead(12));
     // The X360 audio PDB declares findchunk(char* pMem, unsigned findid, int memsize); the player's buffer is `unsigned char*`
     // (call at ARTIST 0x82B82CD8).
     AIFFCOMMCHUNK* lpComm = reinterpret_cast<AIFFCOMMCHUNK*>(findchunk(reinterpret_cast<char*>(apMem), 0x434F4D4D, aiMemSize)); // "COMM"
@@ -1927,7 +1931,8 @@ void* aiffPlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSi
     // As above (call at ARTIST 0x82B82FF4); the samples start after the chunk's sixteen-byte header (ARTIST addi r11,r3,0x10 at
     // 0x82B82FF8).
     char* lpSound = findchunk(reinterpret_cast<char*>(apMem), 0x53534E44, aiMemSize); // "SSND"
-    lpState->pMem = reinterpret_cast<unsigned char*>(lpSound + 0x10);
+    lpState->pMem = reinterpret_cast<unsigned char*>(lpSound + sizeof(CHUNK));
+    lpState->pMem += 8; // the chunk's offset and block size fields
     *apSizeParsed = lpState->pMem - apMem;
     lpState->streamerChunkSize = lpState->sampleSize << 11;
     if (lpState->sampleSize != 1)

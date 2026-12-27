@@ -14,29 +14,42 @@ u32 iSNDrandom()
     // then incremented. ARTIST 0x82B74490 reads and writes the six words at 0x832776E8..0x832776FC, the audio MAP's
     // SNDIrandseed (SNDSYSI_init fills it from SNDIrandseedorig), and the x64 build (sub_140929A30) uses the same
     // seed words. The second addition writes the first one's variable: ARTIST keeps a copy of the first sum there (0x82B744C0).
-    // Not exact yet: ARTIST adds the first carry behind the sum (0x82B744C8), ours before it.
-    u32 luSum = SNDIrandseed[5] + SNDIrandseed[4];
-    u32 luCarry = (luSum < SNDIrandseed[5] || luSum < SNDIrandseed[4]) ? 1u : 0u;
+    u32 luCarry = 0;
+    u32 luSum;
+    u32 luSum2;
+    u32 luSum1;
+
+    luSum = SNDIrandseed[5] + SNDIrandseed[4];
+    luCarry = luSum < SNDIrandseed[5] || luSum < SNDIrandseed[4];
     SNDIrandseed[4] = luSum;
 
     luSum = SNDIrandseed[3] + luSum + luCarry;
     luCarry = luSum < SNDIrandseed[3];
     SNDIrandseed[3] = luSum;
 
-    const u32 luSum2 = SNDIrandseed[2] + luSum + luCarry;
+    luSum2 = SNDIrandseed[2] + luSum + luCarry;
     luCarry = luSum2 < SNDIrandseed[2];
     SNDIrandseed[2] = luSum2;
 
-    const u32 luSum1 = SNDIrandseed[1] + luSum2 + luCarry;
+    luSum1 = SNDIrandseed[1] + luSum2 + luCarry;
     luCarry = luSum1 < SNDIrandseed[1];
     SNDIrandseed[1] = luSum1;
 
     SNDIrandseed[0] = SNDIrandseed[0] + luSum1 + luCarry;
 
-    if (++SNDIrandseed[5] == 0 && ++SNDIrandseed[4] == 0 && ++SNDIrandseed[3] == 0
-        && ++SNDIrandseed[2] == 0 && ++SNDIrandseed[1] == 0)
+    if (++SNDIrandseed[5] == 0)
     {
-        ++SNDIrandseed[0];
+        if (++SNDIrandseed[4] == 0)
+        {
+            if (++SNDIrandseed[3] == 0)
+            {
+                if (++SNDIrandseed[2] == 0)
+                {
+                    if (++SNDIrandseed[1] == 0)
+                        ++SNDIrandseed[0];
+                }
+            }
+        }
     }
     return SNDIrandseed[0];
 }

@@ -76,17 +76,22 @@ void EaLayer3DecBase::DecodePcm(f32 **ppDst, void *pSrc, s32 numChannels, s32 nu
 {
     if (numChannels == 2)
     {
+        s16 *pSrc0 = static_cast<s16 *>(pSrc);
+        s16 *pSrc1 = pSrc0 + 1;
         f32 *pDst0 = ppDst[0];
         f32 *pDst1 = ppDst[1];
-        s16 *pPcm = static_cast<s16 *>(pSrc);
         for (s32 i = 0; i < numSamples; ++i)
         {
             s16 sample0;
             s16 sample1;
-            ENDIAN::PutUB(sample0, *pPcm++);
-            ENDIAN::PutUB(sample1, *pPcm++);
-            pDst0[i] = sample0;
-            pDst1[i] = sample1;
+            ENDIAN::PutUB(sample0, *pSrc0);
+            ENDIAN::PutUB(sample1, *pSrc1);
+            *pDst0 = sample0;
+            *pDst1 = sample1;
+            pSrc0 += 2;
+            pSrc1 += 2;
+            ++pDst0;
+            ++pDst1;
         }
     }
     else

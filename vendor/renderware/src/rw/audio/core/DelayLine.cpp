@@ -128,8 +128,7 @@ bool DelayLine::Init(s32 channels, s32 maxDelaySamples, s32 readLength)
     bool ok = true;
     if (maxDelaySamples)
     {
-        pRing = System::GetInstance()->mpAllocator->Alloc(size, "rw::audio::core::DelayLine::DelayBuffer",
-                                                          EA::Allocator::kFlagPermMemory, 128, 0);
+        pRing = System::GetInstance()->Alloc(size, "rw::audio::core::DelayLine::DelayBuffer", 128, 0);
         if (!pRing)
             ok = false;
     }

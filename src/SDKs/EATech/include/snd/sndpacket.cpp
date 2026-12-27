@@ -12,6 +12,12 @@ using rw::audio::core::System;
 // `sndpps`; its members sit at ARTIST 0x83277910 (callbackindex), 0x83277914 (spcb) and 0x83277C14 (ppc).
 SNDPACKETSTATE sndpps;
 
+// The X360 audio PDB compiles this function; ARTIST keeps no copy, its callers fold it (aiffPlayMem 0x82B83160 and its sisters).
+extern "C" s32 SNDPKTPLAY_overhead(s32 aiMaxPackets)
+{
+    return aiMaxPackets * sizeof(SNDPACKETENTRY) + sizeof(SNDPACKETCHAN);
+}
+
 // ARTIST 0x82B7E290. The caller supplies the header and the trailing ring entries.
 extern "C" s32 SNDPKTPLAY_create(void (*apPacketReleased)(void*, void*), void (*apFramesReleased)(s32, s32, void*),
                                  void* apContext, void* apBuffer, s32 aiBufferBytes)

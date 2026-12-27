@@ -21,9 +21,9 @@ bool Collection::AddCapacity(int count)
 {
     bool failed = true;
     const int slots = count + mCapacity;
-    NodeBlockHeader *block = static_cast<NodeBlockHeader *>(System::GetInstance()->mpAllocator->Alloc(
-        sizeof(NodeBlockHeader) + sizeof(ItemNode) * static_cast<size_t>(slots),
-        "rw::audio::core::Collection: NodeBlock", 1, 16, 0));
+    const u32 size = sizeof(NodeBlockHeader) + sizeof(ItemNode) * static_cast<size_t>(slots);
+    NodeBlockHeader *block = static_cast<NodeBlockHeader *>(System::GetInstance()->Alloc(
+        size, "rw::audio::core::Collection: NodeBlock", 16, 0));
     if (block)
     {
         block->size = slots;

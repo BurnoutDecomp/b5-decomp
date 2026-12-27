@@ -3,6 +3,8 @@
 #include "types.hpp"
 #include "SDKs/EATech/include/snd/sndtypes.h"
 
+// The audio PDB's SNDPKTPLAY_overhead (int (int maxpackets)): the bytes a packet channel with maxpackets ring entries needs.
+extern "C" s32 SNDPKTPLAY_overhead(s32 aiMaxPackets);
 extern "C" s32 SNDPKTPLAY_create(void (*apPacketReleased)(void*, void*), void (*apFramesReleased)(s32, s32, void*),
                                  void* apContext, void* apBuffer, s32 aiBufferBytes);
 extern "C" s32 SNDPKTPLAY_destroy(s32 aiHandle);

@@ -264,7 +264,8 @@ void FastFirEngine::Filter(SampleBuffer *pSrcSampleBuffer, SampleBuffer *pDstSam
         for (s32 channel = miFftDone; channel < miFftDone + pMixFrameWork[miCurPass].miFftCount; ++channel)
         {
             f32 *pFFTBuf = mpInput[processing] + miBlockStride * channel;
-            XMemSet(pFFTBuf + miBlockLen, 0, (miFftClearLen - miBlockLen) * sizeof(f32));
+            const s32 clearSamples = miFftClearLen - miBlockLen;
+            XMemSet(pFFTBuf + miBlockLen, 0, clearSamples * sizeof(f32));
             FFT_ForwardReal(pFFT, pFFTBuf);
             XMemCpy(mpFreq + (miWriteBlock * miInputChannels + channel) * miField4C, pFFTBuf,
                     miField44 * sizeof(f32));
@@ -326,12 +327,12 @@ void FastFirEngine::Filter(SampleBuffer *pSrcSampleBuffer, SampleBuffer *pDstSam
     if (miCurPass >= miNumPasses - 1)
     {
         // Last frame of the block: overlap-add it, move on one block and swap the buffers.
-        f32 *pOverlap = mpOutput[!miPingA];
+        const s32 processing = !miPingA;
         for (s32 channel = 0; channel < miOutputChannels; ++channel)
         {
             f32 *pIFFTBuf = mpConv + miBlockFftLen * channel;
             f32 *pNext = mpOutput[miPingA] + miBlockLen * channel;
-            f32 *pCurrent = &pOverlap[miBlockLen * channel];
+            f32 *pCurrent = mpOutput[processing] + miBlockLen * channel;
             for (s32 i = 0; i < miBlockLen; ++i)
             {
                 pCurrent[i] += pIFFTBuf[i];
@@ -452,6 +453,9 @@ void FastFirEngine::LoadDistributionCalc(FastFirEngine *self, s32 fftOrder, s32 
 void FastFirEngine::MultiplyAccumulateComplex(FastFirEngine *self, f32 *__restrict pInput, s16 *__restrict pFilter,
                                               f32 *__restrict pOutput)
 {
+    static const int BYTESPERVEC4 = 16;
+    static const int INOUT_VEC4sPERLOOP = 8;
+    static const int FILT_VEC4sPERLOOP = 4;
     // vPerm0 / vPerm1 take the real and the imaginary lanes of two vectors, vPerm2 / vPerm3 put them back.
     static const __vector4 vPerm0 = XMVectorSetInt(0x00010203, 0x08090A0B, 0x10111213, 0x18191A1B);
     static const __vector4 vPerm1 = XMVectorSetInt(0x04050607, 0x0C0D0E0F, 0x14151617, 0x1C1D1E1F);
@@ -471,18 +475,16 @@ void FastFirEngine::MultiplyAccumulateComplex(FastFirEngine *self, f32 *__restri
     const f32 scale = 1.0f / static_cast<f32>(pFilter[0]);
     const __vector4 vScale = {scale, scale, scale, scale};
     const int loops = self->miField44 / 32;
-    int filterOffset = 0;
-    int inOutOffset = 0;
     const __vector4 *__restrict pInputVec = reinterpret_cast<const __vector4 *>(pInput);
     const __vector4 *__restrict pFilterVec = reinterpret_cast<const __vector4 *>(pFilterData);
     __vector4 *__restrict pOutputVec = reinterpret_cast<__vector4 *>(pOutput);
     for (int loop = 0; loop < loops; ++loop)
     {
-        const __vector4 packed0 = pFilterVec[0];
-        const __vector4 packed1 = pFilterVec[1];
-        const __vector4 packed2 = pFilterVec[2];
-        const __vector4 packed3 = pFilterVec[3];
-        __dcbt(filterOffset + 320, pFilterData);
+        const __vector4 packed0 = pFilterVec[loop * FILT_VEC4sPERLOOP + 0];
+        const __vector4 packed1 = pFilterVec[loop * FILT_VEC4sPERLOOP + 1];
+        const __vector4 packed2 = pFilterVec[loop * FILT_VEC4sPERLOOP + 2];
+        const __vector4 packed3 = pFilterVec[loop * FILT_VEC4sPERLOOP + 3];
+        __dcbt(loop * FILT_VEC4sPERLOOP * BYTESPERVEC4 + 320, pFilterData);
         const __vector4 filter0 = __vmulfp(__vcfsx(__vupkhsh(packed0), 0), vScale);
         const __vector4 filter1 = __vmulfp(__vcfsx(__vupklsh(packed0), 0), vScale);
         const __vector4 filter2 = __vmulfp(__vcfsx(__vupkhsh(packed1), 0), vScale);
@@ -501,15 +503,15 @@ void FastFirEngine::MultiplyAccumulateComplex(FastFirEngine *self, f32 *__restri
         const __vector4 filterReal3 = __vperm(filter6, filter7, vPerm0);
         const __vector4 filterImag3 = __vperm(filter6, filter7, vPerm1);
 
-        const __vector4 input0 = pInputVec[0];
-        const __vector4 input1 = pInputVec[1];
-        const __vector4 input2 = pInputVec[2];
-        const __vector4 input3 = pInputVec[3];
-        const __vector4 input4 = pInputVec[4];
-        const __vector4 input5 = pInputVec[5];
-        const __vector4 input6 = pInputVec[6];
-        const __vector4 input7 = pInputVec[7];
-        __dcbt(inOutOffset + 384, pInput);
+        const __vector4 input0 = pInputVec[loop * INOUT_VEC4sPERLOOP + 0];
+        const __vector4 input1 = pInputVec[loop * INOUT_VEC4sPERLOOP + 1];
+        const __vector4 input2 = pInputVec[loop * INOUT_VEC4sPERLOOP + 2];
+        const __vector4 input3 = pInputVec[loop * INOUT_VEC4sPERLOOP + 3];
+        const __vector4 input4 = pInputVec[loop * INOUT_VEC4sPERLOOP + 4];
+        const __vector4 input5 = pInputVec[loop * INOUT_VEC4sPERLOOP + 5];
+        const __vector4 input6 = pInputVec[loop * INOUT_VEC4sPERLOOP + 6];
+        const __vector4 input7 = pInputVec[loop * INOUT_VEC4sPERLOOP + 7];
+        __dcbt(loop * INOUT_VEC4sPERLOOP * BYTESPERVEC4 + 384, pInput);
 
         const __vector4 inputReal0 = __vperm(input0, input1, vPerm0);
         const __vector4 inputReal1 = __vperm(input2, input3, vPerm0);
@@ -529,14 +531,14 @@ void FastFirEngine::MultiplyAccumulateComplex(FastFirEngine *self, f32 *__restri
         const __vector4 real3 = __vsubfp(__vmulfp(filterReal3, inputReal3), __vmulfp(filterImag3, inputImag3));
         const __vector4 imag3 = __vmaddfp(filterReal3, inputImag3, __vmulfp(filterImag3, inputReal3));
 
-        const __vector4 accumulated0 = pOutputVec[0];
-        const __vector4 accumulated1 = pOutputVec[1];
-        const __vector4 accumulated2 = pOutputVec[2];
-        const __vector4 accumulated3 = pOutputVec[3];
-        const __vector4 accumulated4 = pOutputVec[4];
-        const __vector4 accumulated5 = pOutputVec[5];
-        const __vector4 accumulated6 = pOutputVec[6];
-        const __vector4 accumulated7 = pOutputVec[7];
+        const __vector4 accumulated0 = pOutputVec[loop * INOUT_VEC4sPERLOOP + 0];
+        const __vector4 accumulated1 = pOutputVec[loop * INOUT_VEC4sPERLOOP + 1];
+        const __vector4 accumulated2 = pOutputVec[loop * INOUT_VEC4sPERLOOP + 2];
+        const __vector4 accumulated3 = pOutputVec[loop * INOUT_VEC4sPERLOOP + 3];
+        const __vector4 accumulated4 = pOutputVec[loop * INOUT_VEC4sPERLOOP + 4];
+        const __vector4 accumulated5 = pOutputVec[loop * INOUT_VEC4sPERLOOP + 5];
+        const __vector4 accumulated6 = pOutputVec[loop * INOUT_VEC4sPERLOOP + 6];
+        const __vector4 accumulated7 = pOutputVec[loop * INOUT_VEC4sPERLOOP + 7];
         const __vector4 output0 = __vaddfp(__vperm(real0, imag0, vPerm2), accumulated0);
         const __vector4 output1 = __vaddfp(__vperm(real0, imag0, vPerm3), accumulated1);
         const __vector4 output2 = __vaddfp(__vperm(real1, imag1, vPerm2), accumulated2);
@@ -545,21 +547,16 @@ void FastFirEngine::MultiplyAccumulateComplex(FastFirEngine *self, f32 *__restri
         const __vector4 output5 = __vaddfp(__vperm(real2, imag2, vPerm3), accumulated5);
         const __vector4 output6 = __vaddfp(__vperm(real3, imag3, vPerm2), accumulated6);
         const __vector4 output7 = __vaddfp(__vperm(real3, imag3, vPerm3), accumulated7);
-        pOutputVec[0] = output0;
-        pOutputVec[1] = output1;
-        pOutputVec[2] = output2;
-        pOutputVec[3] = output3;
-        pOutputVec[4] = output4;
-        pOutputVec[5] = output5;
-        pOutputVec[6] = output6;
-        pOutputVec[7] = output7;
-        __dcbt(inOutOffset + 384, pOutput);
+        pOutputVec[loop * INOUT_VEC4sPERLOOP + 0] = output0;
+        pOutputVec[loop * INOUT_VEC4sPERLOOP + 1] = output1;
+        pOutputVec[loop * INOUT_VEC4sPERLOOP + 2] = output2;
+        pOutputVec[loop * INOUT_VEC4sPERLOOP + 3] = output3;
+        pOutputVec[loop * INOUT_VEC4sPERLOOP + 4] = output4;
+        pOutputVec[loop * INOUT_VEC4sPERLOOP + 5] = output5;
+        pOutputVec[loop * INOUT_VEC4sPERLOOP + 6] = output6;
+        pOutputVec[loop * INOUT_VEC4sPERLOOP + 7] = output7;
+        __dcbt(loop * INOUT_VEC4sPERLOOP * BYTESPERVEC4 + 384, pOutput);
 
-        pFilterVec += 4;
-        pInputVec += 8;
-        pOutputVec += 8;
-        filterOffset += 64;
-        inOutOffset += 128;
     }
 }
 
