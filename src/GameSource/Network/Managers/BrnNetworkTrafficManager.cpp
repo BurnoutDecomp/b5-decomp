@@ -62,29 +62,28 @@ namespace BrnNetwork
     // "Traffic running %.01fs in the past", 0x8207C66C size, 0x8207C670 "Network Traffic restart pending, frame %u"),
     // the colours as .data words (0x82F2998C / 0x82F29998 / 0x82F299A4) and the positions as .bss vectors
     // (0x82FB6D00 / 0x82FB6C00 / 0x82FB6C10) built at start-up (0x82C58800.., 0x82C588..) from the X / Y words ARTIST
-    // holds in .data (0x82F29990.. : 251.3, 158.0, 586.9, 158.0, 536.85, 133.0). The original's initialisers for
-    // those six words are not recovered (the XDK emits a .data word for a const float only when its initialiser
-    // names another constant; a literal folds to .rdata), so the values are written as literals. Remaining
-    // difference: the X / Y reads of the start-up vector initialisers.
+    // holds in .data (0x82F29990.. : 251.3, 158.0, 586.9, 158.0, 536.85, 133.0). The XDK emits a .data word for a
+    // const float only when its initialiser names another constant, and the values are those of the form the invite manager's
+    // and the hull sync error's text positions have: a centre less characters * size * 0.325, and a base line less the size.
     static const rw::RGBA KU_TRAFFIC_DIVERGED_TEXT_COLOUR(230, 0, 0, 255);   // ARTIST 0x82F2998C
     static const f32      KF_TRAFFIC_DIVERGED_TEXT_SIZE = 22.0f;             // ARTIST 0x8207C62C
     static const char     KAC_TRAFFIC_DIVERGED_TEXT[19] = "Traffic Divergence";   // ARTIST 0x8207C630
-    static const f32      KF_TRAFFIC_DIVERGED_TEXT_POS_X = 251.3f;           // ARTIST 0x82F29990
-    static const f32      KF_TRAFFIC_DIVERGED_TEXT_POS_Y = 158.0f;           // ARTIST 0x82F29994
+    static const f32      KF_TRAFFIC_DIVERGED_TEXT_POS_X = 380.0f - 18.0f * KF_TRAFFIC_DIVERGED_TEXT_SIZE * 0.325f;           // ARTIST 0x82F29990
+    static const f32      KF_TRAFFIC_DIVERGED_TEXT_POS_Y = 180.0f - KF_TRAFFIC_DIVERGED_TEXT_SIZE;           // ARTIST 0x82F29994
     static const Vector2  K_TRAFFIC_DIVERGED_TEXT_POS(KF_TRAFFIC_DIVERGED_TEXT_POS_X, KF_TRAFFIC_DIVERGED_TEXT_POS_Y);
 
     static const rw::RGBA KU_TRAFFIC_IN_PAST_TEXT_COLOUR(200, 100, 0, 255);  // ARTIST 0x82F29998
     static const f32      KF_TRAFFIC_IN_PAST_TEXT_SIZE = 22.0f;              // ARTIST 0x8207C644
     static const char     KAC_TRAFFIC_IN_PAST_TEXT[35] = "Traffic running %.01fs in the past";   // ARTIST 0x8207C648
-    static const f32      KF_TRAFFIC_IN_PAST_TEXT_POS_X = 586.9f;            // ARTIST 0x82F2999C
-    static const f32      KF_TRAFFIC_IN_PAST_TEXT_POS_Y = 158.0f;            // ARTIST 0x82F299A0
+    static const f32      KF_TRAFFIC_IN_PAST_TEXT_POS_X = 830.0f - 34.0f * KF_TRAFFIC_IN_PAST_TEXT_SIZE * 0.325f;            // ARTIST 0x82F2999C
+    static const f32      KF_TRAFFIC_IN_PAST_TEXT_POS_Y = 180.0f - KF_TRAFFIC_IN_PAST_TEXT_SIZE;            // ARTIST 0x82F299A0
     static const Vector2  K_TRAFFIC_IN_PAST_TEXT_POS(KF_TRAFFIC_IN_PAST_TEXT_POS_X, KF_TRAFFIC_IN_PAST_TEXT_POS_Y);
 
     static const rw::RGBA KU_TRAFFIC_RESTART_PENDING_TEXT_COLOUR(0, 100, 200, 255);   // ARTIST 0x82F299A4
     static const f32      KF_TRAFFIC_RESTART_PENDING_TEXT_SIZE = 22.0f;      // ARTIST 0x8207C66C
     static const char     KAC_TRAFFIC_RESTART_PENDING_TEXT[42] = "Network Traffic restart pending, frame %u";   // ARTIST 0x8207C670
-    static const f32      KF_TRAFFIC_RESTART_PENDING_TEXT_POS_X = 536.85004f;   // ARTIST 0x82F299A8 (word 0x44063667)
-    static const f32      KF_TRAFFIC_RESTART_PENDING_TEXT_POS_Y = 133.0f;    // ARTIST 0x82F299AC
+    static const f32      KF_TRAFFIC_RESTART_PENDING_TEXT_POS_X = 830.0f - 41.0f * KF_TRAFFIC_RESTART_PENDING_TEXT_SIZE * 0.325f;   // ARTIST 0x82F299A8 (word 0x44063667)
+    static const f32      KF_TRAFFIC_RESTART_PENDING_TEXT_POS_Y = 155.0f - KF_TRAFFIC_RESTART_PENDING_TEXT_SIZE;    // ARTIST 0x82F299AC
     static const Vector2  K_TRAFFIC_RESTART_PENDING_TEXT_POS(KF_TRAFFIC_RESTART_PENDING_TEXT_POS_X, KF_TRAFFIC_RESTART_PENDING_TEXT_POS_Y);
 
     // =========================================================================

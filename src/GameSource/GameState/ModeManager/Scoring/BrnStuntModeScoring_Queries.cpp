@@ -337,23 +337,27 @@ namespace BrnGameState
     void StuntModeScoring::OutputStuntsToDisplay(s32 liMaxStunts, StuntToDisplay* maOutStunts)
     {
         f32 lfLowerScoreLimit = 0.0f;           // DWARF :554, the running best (init 0.0 == flt_82001CC0)
-        // rwmath MAX_FLOAT, ARTIST 0x82020AFC = 0x7F7FFFFF (the unity's constant run, anchor r31 at 0x823211F8..0x82321214)
-        f32 lfUpperScoreLimit = rw::math::fpu::MAX_FLOAT;             // v7: each pass must beat this strictly downward
+        // The literal, not rwmath's MAX_FLOAT: ARTIST addresses both floats from this word (0x82321214 takes 0x82020AFC, EPSILON is
+        // +0x34), where the named constant is addressed from EPSILON.
+        f32 lfUpperScoreLimit = FLT_MAX;        // each pass must beat this strictly downward
+        s32        liOutIndex;                  // DWARF :556
+        EStuntType leStuntType;                 // DWARF :557
 
-        for (s32 liOutIndex = 0; liOutIndex < liMaxStunts; ++liOutIndex)
+        for (liOutIndex = 0; liOutIndex < liMaxStunts; ++liOutIndex)
         {
             // No qualifying score found yet this pass -> default the slot to "invalid".
             maOutStunts[liOutIndex].meStuntType = E_STUNT_TYPE_INVALID;   // *v3 = -1
 
-            for (s32 liType = 0; liType < KI_STUNT_TYPE_INFO_COUNT; ++liType)
+            for (leStuntType = static_cast<EStuntType>(0); leStuntType < KI_STUNT_TYPE_INFO_COUNT;
+                 leStuntType = static_cast<EStuntType>(leStuntType + 1))
             {
-                if (mStuntTypeInfo[liType].mbActive)              // *(v12+4)
+                if (mStuntTypeInfo[leStuntType].mbActive)
                 {
-                    const f32 lfScore = mStuntTypeInfo[liType].mfScore;   // *v12
-                    if (lfScore > lfLowerScoreLimit && lfScore < lfUpperScoreLimit)
+                    if (mStuntTypeInfo[leStuntType].mfScore > lfLowerScoreLimit
+                        && mStuntTypeInfo[leStuntType].mfScore < lfUpperScoreLimit)
                     {
-                        lfLowerScoreLimit = TidyStuntScore(lfScore);
-                        maOutStunts[liOutIndex].meStuntType = (EStuntType)liType;
+                        lfLowerScoreLimit = TidyStuntScore(mStuntTypeInfo[leStuntType].mfScore);
+                        maOutStunts[liOutIndex].meStuntType = leStuntType;
                         maOutStunts[liOutIndex].miStuntScore = (s32)lfLowerScoreLimit;  // fctiwz
                     }
                 }

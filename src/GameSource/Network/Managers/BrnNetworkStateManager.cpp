@@ -4060,40 +4060,6 @@ namespace BrnNetwork
     }
 
     // ------------------------------------------------------------------------------------
-    // Tell the game state to start round liRoundIndex: copy that round's route (landmarks
-    // and traffic-light trigger) into a start-round event. The host also records the
-    // round's event id in telemetry.
-    // ------------------------------------------------------------------------------------
-    void StateManager::SendStartNextRoundMessage(s32 liRoundIndex)
-    {
-        GsmIO::StartNetworkRoundEvent lEvent;
-        GsmIO::SpecificGameModeEventInterface::Event laEvents[GsmIO::KU_MAX_ONLINE_ROUNDS_IN_MODE];
-        NetworkPlayerID lPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-
-        mpNetworkManager->GetSelectedRoutesManager()->GetRouteData(laEvents);
-
-        lEvent.miNumLandmarksInRound = laEvents[liRoundIndex].GetNumLandmarks();
-        lEvent.mLightTriggerID       = laEvents[liRoundIndex].GetTrafficLightTriggerId();
-        for (s32 liLandmarkIndex = 0; liLandmarkIndex < lEvent.miNumLandmarksInRound; ++liLandmarkIndex)
-        {
-            lEvent.maLandmarks[liLandmarkIndex] = laEvents[liRoundIndex].GetLandmark(liLandmarkIndex);
-        }
-
-        mpNetworkModule->GetGameEventQueue()->AddGameEvent(lEvent);
-
-        mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lPlayerID);
-        CGS_ASSERT_AT(lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-            "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
-            CGS_ARTIST_FILE, 4481 /* ARTIST 0x82569F88 */);
-
-        if (mpNetworkManager->GetPlayerManager()->GetHostPlayerID() == lPlayerID)
-        {
-            mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_HOST_TRACKID,
-                                                    laEvents[liRoundIndex].GetEventID());
-        }
-    }
-
-    // ------------------------------------------------------------------------------------
     // The game's post-processing is done. Still in the game: stop host migration, clear
     // every player's car choice and camera state and fall back into the freeburn lobby.
     // Out of the game: leave (suspending if logged in) and, outside the lobby modes, put
@@ -4507,6 +4473,40 @@ namespace BrnNetwork
             {
                 mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_HOST_IS_RANKED, "false");
             }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------
+    // Tell the game state to start round liRoundIndex: copy that round's route (landmarks
+    // and traffic-light trigger) into a start-round event. The host also records the
+    // round's event id in telemetry.
+    // ------------------------------------------------------------------------------------
+    void StateManager::SendStartNextRoundMessage(s32 liRoundIndex)
+    {
+        GsmIO::StartNetworkRoundEvent lEvent;
+        GsmIO::SpecificGameModeEventInterface::Event laEvents[GsmIO::KU_MAX_ONLINE_ROUNDS_IN_MODE];
+        NetworkPlayerID lPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+
+        mpNetworkManager->GetSelectedRoutesManager()->GetRouteData(laEvents);
+
+        lEvent.miNumLandmarksInRound = laEvents[liRoundIndex].GetNumLandmarks();
+        lEvent.mLightTriggerID       = laEvents[liRoundIndex].GetTrafficLightTriggerId();
+        for (s32 liLandmarkIndex = 0; liLandmarkIndex < lEvent.miNumLandmarksInRound; ++liLandmarkIndex)
+        {
+            lEvent.maLandmarks[liLandmarkIndex] = laEvents[liRoundIndex].GetLandmark(liLandmarkIndex);
+        }
+
+        mpNetworkModule->GetGameEventQueue()->AddGameEvent(lEvent);
+
+        mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lPlayerID);
+        CGS_ASSERT_AT(lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
+            "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
+            CGS_ARTIST_FILE, 4481 /* ARTIST 0x82569F88 */);
+
+        if (mpNetworkManager->GetPlayerManager()->GetHostPlayerID() == lPlayerID)
+        {
+            mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_HOST_TRACKID,
+                                                    laEvents[liRoundIndex].GetEventID());
         }
     }
 

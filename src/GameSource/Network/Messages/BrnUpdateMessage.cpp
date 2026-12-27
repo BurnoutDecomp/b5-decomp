@@ -1,3 +1,12 @@
+// ARTIST's constant block gives the order (0x82085380..0x82085510): the resource names, the rwmath constants, the text tables, then
+// 0.85, 15.0 and the network accuracies. The accuracies are named before MAX_FLOAT: 0x8257CA88 and 0x8257F360 address both from 0x82085510.
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                                      // 0x82085380
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"                                // 0x820853D4
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"                                              // 0x820853E0
+#include "GameShared/GameClasses/Network/Time/CgsTimeManager.h"                                   // 0x82085500
+#include "GameSource/Network/Parameters/BrnNetworkCarDeformAmount.h"                              // 0x82085504
+#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"   // 0x82085508
+#include "GameSource/Network/Utilities/BrnNetworkRounder.h"                                       // 0x8208550C
 #include "GameSource/Network/Messages/BrnUpdateMessage.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT (UpdateMessage validity guards)
 #include "rw/math/vpu/vector3_operation.h"          // Magnitude / Normalize / Min / Max
