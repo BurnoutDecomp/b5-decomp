@@ -26,6 +26,129 @@ def u32(data, off):
     return struct.unpack_from('>I', data, off)[0]
 
 
+def verify_thread_startup(image, base, map_lines, data_sec, text_sec):
+    """Resolve CRT symbols from this link and read their order from the mapped XEX."""
+    # ARTIST _cinit (0x829346B4) walks __xc_a..__xc_z in ascending order.
+    # Slots 0x82CD0014..1C must be ready when 0x82CD2FC4 calls GetThreadId.
+    symbols = {
+        '__xc_a': '__xc_a',
+        '__xc_z': '__xc_z',
+        '??__EgThreadHandleTable@?A0x@@YAXXZ': 'gThreadHandleTable',
+        '??__EsTLSAlloc@Thread@EA@@YAXXZ': 'sTLSAlloc',
+        '??__EnLastProcessor@Thread@EA@@YAXXZ': 'nLastProcessor',
+        '??__E?_mUThreadId@BaseResourcePtr@CgsResource@@1PAXA@@YAXXZ': '_mUThreadId',
+    }
+    addresses = {}
+    for line in map_lines:
+        fields = line.split()
+        if len(fields) < 3 or ':' not in fields[0]:
+            continue
+        # MSVC puts a translation-unit discriminator in anonymous namespaces.
+        symbol = re.sub(r'\?A0x[0-9a-fA-F]+@', '?A0x@', fields[1])
+        if symbol in symbols:
+            name = symbols[symbol]
+            require(name not in addresses, f'duplicate CRT symbol {name}')
+            addresses[name] = int(fields[2], 16)
+    for name in symbols.values():
+        require(name in addresses, f'missing CRT symbol {name}')
+
+    start = addresses.pop('__xc_a') - base
+    end = addresses.pop('__xc_z') - base
+    require(data_sec and data_sec[1] <= start < end <= data_sec[1] + data_sec[2] - 4
+            and start % 4 == end % 4 == 0, 'invalid CRT table bounds')
+    require(u32(image, start) == u32(image, end) == 0, 'invalid CRT sentinels')
+    table = [u32(image, off) for off in range(start + 4, end, 4)]
+    slots = {}
+    for name, address in addresses.items():
+        require(text_sec[1] <= address - base < text_sec[1] + text_sec[2] and address % 4 == 0,
+                f'CRT initializer outside .text: {name}')
+        require(table.count(address) == 1, f'expected exactly one CRT registration for {name}')
+        slots[name] = table.index(address) + 1
+    require([slots['gThreadHandleTable'], slots['sTLSAlloc'], slots['nLastProcessor']] == [1, 2, 3]
+            and slots['_mUThreadId'] > 3, f'EAThread CRT order differs from ARTIST: {slots}')
+    return slots
+
+
+def map_functions(map_lines):
+    functions = []
+    for line in map_lines:
+        fields = line.split()
+        if len(fields) >= 4 and fields[3] == 'f' and ':' in fields[0]:
+            functions.append((fields[1], int(fields[2], 16)))
+    return functions
+
+
+def verify_buffer_read(image, base, functions, text_sec, caller, accessor, count=1):
+    """Resolve the actual bl targets. The const and mutable getters demangle to the same name."""
+    starts = {a for name, a in functions if name.startswith(caller)}
+    targets = {a for name, a in functions if name.startswith(accessor)}
+    readers = {a for name, a in functions if name.startswith(accessor + 'QBAPBV')}
+    require(len(starts) == len(readers) == 1, f'missing or ambiguous {caller} or const {accessor}')
+    start = starts.pop()
+    reader = readers.pop()
+    limit = base + text_sec[1] + text_sec[2]
+    end = min((a for _, a in functions if a > start), default=limit)
+    require(base + text_sec[1] <= start < end <= limit, f'invalid {caller} extent')
+    calls = []
+    for pc in range(start, end, 4):
+        instruction = u32(image, pc - base)
+        if instruction & 0xFC000003 == 0x48000001:  # bl, signed 26-bit relative displacement
+            target = pc + ((instruction & 0x03FFFFFC) ^ 0x02000000) - 0x02000000
+            if target in targets:
+                calls.append((pc, target))
+    actual = ', '.join(f'{pc:#x} -> {target:#x}' for pc, target in calls) or 'no call'
+    require(len(calls) == count and all(target == reader for _, target in calls),
+            f'{caller} expected {count} const {accessor} calls to {reader:#x}, got {actual}')
+    return [{'call': hex(pc), 'reader': hex(target)} for pc, target in calls]
+
+
+def verify_locked_buffers(image, base, functions, text_sec):
+    args = image, base, functions, text_sec
+    return {
+        # ARTIST 0x823F01AC -> 0x823B9798 (the writer at 0x8231D560 asserts at line 269).
+        'game_prepare_resource_read': verify_buffer_read(
+            *args, '?GamePrepare@BrnGameModule@BrnGame@@',
+            '?GetResourceRequestInterface@OutputBuffer@GameStateModuleIO@BrnGameState@@')[0],
+        # ARTIST 0x828C7720 and 0x828C77D8 -> 0x828AF270 for the first and next events.
+        'frustum_query_reads': verify_buffer_read(
+            *args, '?ProcessFrustumTestJobRequests@SceneManagerModule@CgsSceneManager@@',
+            '?GetCoarseQueryQueue@InputBuffer_Query@SceneManagerIO@CgsSceneManager@@', 2),
+        # ARTIST 0x828D5F4C -> 0x828B0890 when printing the culler's contact count.
+        'contact_count_read': verify_buffer_read(
+            *args, '?UpdateContactGeneration@SceneManagerModule@CgsSceneManager@@',
+            '?GetContactQueue@OutputBuffer@OverlapCullingIO@CgsSceneManager@@')[0],
+    }
+
+
+def verify_colour_cube(image, base, map_lines, rdata, text):
+    """Check the handlers the resource loader will actually dispatch, including folded bodies."""
+    symbol = '??_7RwColourCubeResourceType@CgsResource@@6B@'
+    tables = []
+    for line in map_lines:
+        if symbol in line:
+            fields = line.split()
+            if len(fields) >= 3 and fields[1] == symbol:
+                tables.append(int(fields[2], 16))
+    require(len(tables) == 1, 'missing or ambiguous colour cube vtable')
+    table = tables[0] - base
+    require(rdata[1] <= table and table + 0x14 <= rdata[1] + rdata[2] and table % 4 == 0,
+            'colour cube vtable outside .rdata')
+
+    # ARTIST 0x820A1460. Slots +0x0C and +0x10 point to 0x8267DF70 and
+    # 0x8267DF60, both folded with other resource types. They load m_pixels
+    # at +4, subtract/add the base in r4 and store the result back at +4.
+    result = {'vtable': hex(tables[0])}
+    for name, slot, operation in [('FixDown', 0x0C, 0x7D645850), ('FixUp', 0x10, 0x7D6B2214)]:
+        target = u32(image, table + slot)
+        off = target - base
+        require(text[1] <= off and off + 16 <= text[1] + text[2] and off % 4 == 0,
+                f'colour cube {name} outside .text')
+        require(struct.unpack_from('>4I', image, off) == (0x81640004, operation, 0x91640004, 0x4E800020),
+                f'colour cube {name} at {target:#x} does not relocate the pixel pointer as ARTIST does')
+        result[name] = hex(target)
+    return result
+
+
 def export_table(pe, pe_data, xex, sec, base, expected, image, text_sec):
     """The range of the XEX export table, checked against the PE's export directory; None when the PE exports nothing.
 
@@ -114,7 +237,8 @@ def main():
 
     rx = re.compile(r'^\s*([0-9a-fA-F]{4}):([0-9a-fA-F]{8})\s+([0-9a-fA-F]+)H\s+(\S+)\s+(DATA|CODE)\s*$')
     rows = {}
-    for line in map_data.decode(errors='replace').splitlines():
+    map_lines = map_data.decode(errors='replace').splitlines()
+    for line in map_lines:
         m = rx.match(line)
         if m and m[4] in ('.idata$5', '.xidata'):
             require(m[4] not in rows, 'duplicate map range')
@@ -139,6 +263,10 @@ def main():
         if a != b:
             differences[0 if ds <= i < ds + dl else 1 if ts <= i < ts + tl else 2] += 1
     require(differences[2] == 0, 'mapped bytes differ outside import ranges')
+    writable = next((s for s in sections if s[0] == '.data'), None)
+    startup = verify_thread_startup(image, base, map_lines, writable, text_sec)
+    buffer_reads = verify_locked_buffers(image, base, map_functions(map_lines), text_sec)
+    colour_cube = verify_colour_cube(image, base, map_lines, data_sec, text_sec)
     imp = headers[0x103ff]
     import_size, strings_size, libraries = u32(xex, imp), u32(xex, imp + 4), u32(xex, imp + 8)
     require(imp + import_size <= len(xex) and strings_size <= import_size - 12 and libraries > 0, 'bad import metadata')
@@ -165,6 +293,9 @@ def main():
               'import_slot_bytes': dl, 'import_thunks_verified': tl // 16, 'import_library_count': libraries,
               'different_bytes': {'.idata$5': differences[0], '.xidata': differences[1], 'outside_import_ranges': differences[2]},
               'exports_verified': exports[2] if exports else 0,
+              'thread_startup_slots': startup,
+              **buffer_reads,
+              'colour_cube': colour_cube,
               'sections_outside_image': excluded,
               'scope': 'Static mapped image with validated import metadata; no loader execution'}
     with args.output.open('x', encoding='utf-8') as out:

@@ -14,6 +14,14 @@
 
 #include "SDKs/EATech/eathread/eathread_pc_dynamicthreadarray.h"
 
+// ARTIST's first three CRT slots (0x82CD0014..0x82CD001C) initialize the thread
+// table, TLS and processor counter before _mUThreadId calls GetThreadId at
+// slot 0x82CD2FC4. Use the early segment from EAThread's source/pc/eathread_pc.cpp.
+#pragma warning(push)
+#pragma warning(disable: 4074)
+#pragma init_seg(compiler)
+#pragma warning(pop)
+
 namespace
 {
     // Module-global TLS index for the cached thread HANDLE.

@@ -686,7 +686,10 @@ void SceneManagerModule::UpdateContactGeneration(CgsModule::IOBufferStack* lpInp
         if (_lbPrintContactCount)
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
-                *CgsDev::Log::gpDebugPrint << "Contact count from culler: " << lpOverlapCullingOutputBuffer->GetContactQueue()->GetLength() << "\n";
+                // ARTIST 0x828D5F4C calls the const getter at 0x828B0890 while the culler output is read-locked.
+                *CgsDev::Log::gpDebugPrint << "Contact count from culler: "
+                    << static_cast<const OverlapCullingIO::OutputBuffer*>(lpOverlapCullingOutputBuffer)->GetContactQueue()->GetLength()
+                    << "\n";
         }
         BridgeOverlapCullerToOutputBuffer(lpSceneOutputBuffer, lpOverlapCullingOutputBuffer);
         BridgeOverlapGenerationToOutputBuffer(lpSceneOutputBuffer, lpOverlapGenerationOutputBuffer);
@@ -860,7 +863,7 @@ static u32 KA_FRUSTUM_QUERY_JOB_INDEX[32] =
 // ===========================================================================
 void SceneManagerModule::ProcessFrustumTestJobRequests(CgsModule::IOBufferStack* lpInputBufferStack,
                                                        CgsModule::IOBufferStack* lpOutputBufferStack,
-                                                       SceneManagerIO::InputBuffer_Query* lpSceneInputBuffer,
+                                                       const SceneManagerIO::InputBuffer_Query* lpSceneInputBuffer,
                                                        SceneManagerIO::OutputBuffer* lpSceneOutputBuffer)
 {
     ScopedPerfMon lProcessSceneQueries(siProcessSceneQueriesPerfMon);

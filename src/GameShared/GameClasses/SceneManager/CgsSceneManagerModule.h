@@ -148,11 +148,11 @@ namespace CgsSceneManager
     class SceneManagerModule : public CgsModule::ModuleSingleBuffered
     {
     public:
-        // ADDITIVE (WorldModule::GenerateFrustumQueries @0x827DADF8 hands the staged
-        // frustum-test queries to the job system through this). Declaration-only.
+        // DecFIGS CgsSceneManagerModule.h:294. ARTIST reads the staged queries
+        // through the const queue accessor at 0x828C7720 and 0x828C77D8.
         void ProcessFrustumTestJobRequests( CgsModule::IOBufferStack* lpInputBufferStack,
                                             CgsModule::IOBufferStack* lpOutputBufferStack,
-                                            SceneManagerIO::InputBuffer_Query* lpQueryInput,
+                                            const SceneManagerIO::InputBuffer_Query* lpQueryInput,
                                             SceneManagerIO::OutputBuffer* lpQueryOutput );
 
         // ---- THE SCENE-QUERY PIPELINE (scene-query wave 1, 2026-09-02) -------------------

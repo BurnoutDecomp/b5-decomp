@@ -2551,7 +2551,10 @@ namespace BrnGame
                                               lpGDMOutput->GetAllocatorList()))
                 {
                     lpGameStateOutputBuffer->LockForRead();
-                    lpGDMInput->AppendRequestInterface<3072>(lpGameStateOutputBuffer->GetResourceRequestInterface());
+                    // ARTIST 0x823F01AC calls the const accessor (0x823B9798) under the read lock.
+                    lpGDMInput->AppendRequestInterface<3072>(
+                        static_cast<const BrnGameState::GameStateModuleIO::OutputBuffer*>(lpGameStateOutputBuffer)
+                            ->GetResourceRequestInterface());
                     lpGameStateOutputBuffer->UnlockForRead();
                     mpUpdateOutputBufferStack->DestroyIOBuffer(&lpGameStateOutputBuffer);
                 }
