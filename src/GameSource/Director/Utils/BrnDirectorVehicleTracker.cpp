@@ -137,16 +137,16 @@ void VehicleTracker::Update(
     if (lpGameState->GetCurrentEventState() == GameState::E_EVENT_STATE_RACING && lpGameState->meEventType == 0)
     {
         f32 lfDesiredRaceEndAmount;   // :134
-        if (mScoreData.GetDistanceToFinishLive() < KF_DISTANCE_TO_FINISH_BEFORE_EFFECTS)
+        if (mScoreData.mfDistanceToFinishLive < KF_DISTANCE_TO_FINISH_BEFORE_EFFECTS)
         {
-            if (mScoreData.GetDistanceToFinishLive() < KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS)
+            if (mScoreData.mfDistanceToFinishLive < KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS)
             {
                 lfDesiredRaceEndAmount = 1.0f;
             }
             else
             {
                 lfDesiredRaceEndAmount = 1.0f - rw::math::fpu::Clamp(
-                    (mScoreData.GetDistanceToFinishLive() - KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS)
+                    (mScoreData.mfDistanceToFinishLive - KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS)
                         / (KF_DISTANCE_TO_FINISH_BEFORE_EFFECTS - KF_DISTANCE_TO_FINISH_BEFORE_FULL_EFFECTS),
                     0.0f, 1.0f);
             }

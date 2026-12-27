@@ -199,8 +199,8 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     }
 
     // 0x823307E0..0x823307EC `lfs 0x318(r26) * lfs 0xC(r24) -> stfs 0x30(r31)`.
-    lpGameModeParams->SetTrafficDensityScale(lpStartGameModeParams->GetTrafficDensity() *
-                                             lpProgressionRankData->GetTrafficDensityRoadRage());
+    lpGameModeParams->mfTrafficDensityScale = lpStartGameModeParams->GetTrafficDensity() *
+                                             lpProgressionRankData->GetTrafficDensityRoadRage();
 
     // 0x823307F0..0x82330810 -- the inlined GetProgressionRankAsRatio (its own assert, BrnGameModeParams.h:960).
     // 0x82330814..0x8233081C -- ONE load, TWO stores: the mode's own copy (+0xFC) and the params'.
@@ -266,7 +266,7 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->miNumNetworkPlayers = 0;
     // The grid size reads the narrowed s8 back from the params (ARTIST 0x82330964 `addi r5,r10,1` on the value
     // 0x8233094C narrowed with extsb), as BurningRoute / StuntAttack / Survivor do.
-    mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->GetNumRivals() + 1, false);
+    mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->miNumRivals + 1, false);
 
     // 0x82330978..0x823309C4 -- the rank's takedown target (u32, widened at 0x82330980) converted to the gold
     // need. The PS3 line table puts this statement (RoadRage.cpp:126) before the threshold (:127).

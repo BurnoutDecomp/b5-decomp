@@ -329,7 +329,7 @@ void ScoringSystem::ClearHighestPositions()
         if (lpCarData != NULL)
         {
             GameStateModuleIO::CarScoreData* lpScoreData = lpCarData->GetScoreData();
-            lpScoreData->SetHighestRacePosition(lpScoreData->GetRacePosition());
+            lpScoreData->muHighestPosition = lpScoreData->GetRacePosition();
         }
     }
 }

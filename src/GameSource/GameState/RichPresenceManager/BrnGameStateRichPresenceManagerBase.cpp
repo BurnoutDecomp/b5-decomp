@@ -395,19 +395,28 @@ const RichPresenceManagerBase::ERichPresenceStates
 RichPresenceManagerBase::ERichPresenceStates
 RichPresenceManagerBase::EGameModeTypeToERichPresenceState(GameStateModuleIO::EGameModeType leGameMode)
 {
+    ERichPresenceStates lePresenceStatus;   // DWARF cpp:457
+
     CGS_ASSERT_AT(leGameMode >= GameStateModuleIO::E_MODE_NONE,
                "leModeType >= GameStateModuleIO::E_MODE_NONE", CGS_ARTIST_FILE, 458);
     CGS_ASSERT_AT(static_cast<s32>(leGameMode) <= KI_INVALID_LOBBY_TYPE,
                "leModeType <= GameStateModuleIO::E_MODE_COUNT", CGS_ARTIST_FILE, 459);
 
-    if (leGameMode == GameStateModuleIO::E_MODE_NONE || static_cast<s32>(leGameMode) == KI_INVALID_LOBBY_TYPE)
+    // PS3 cpp:464 / :468 test the two endpoints, :474 reads the table and :478 returns the local.
+    if (leGameMode == GameStateModuleIO::E_MODE_NONE)
     {
-        return E_PRESENCE_STATE_OFFLINE_DEFAULT;
+        lePresenceStatus = E_PRESENCE_STATE_OFFLINE_DEFAULT;
+    }
+    else if (static_cast<s32>(leGameMode) == KI_INVALID_LOBBY_TYPE)
+    {
+        lePresenceStatus = E_PRESENCE_STATE_OFFLINE_DEFAULT;
     }
     else
     {
-        return KE_GAME_MODES_TO_RICH_PRESENCE_STATES[static_cast<s32>(leGameMode)];
+        lePresenceStatus = KE_GAME_MODES_TO_RICH_PRESENCE_STATES[static_cast<s32>(leGameMode)];
     }
+
+    return lePresenceStatus;
 }
 
 }

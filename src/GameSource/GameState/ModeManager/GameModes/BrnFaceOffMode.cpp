@@ -98,7 +98,7 @@ void FaceOffMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->miNumNetworkPlayers = 0;
     lpGameModeParams->muEventJunctionID   = lpStartGameModeParams->GetEventJunctionId();
     lpGameModeParams->SetNumRivals(KI_NUM_RIVALS_IN_FACE_OFF);
-    lpGameModeParams->SetTrafficDensityScale(KF_OFFLINE_RACE_TRAFFIC_DENSITY_SCALE);   // 0.75, 0x82020E88
+    lpGameModeParams->mfTrafficDensityScale = KF_OFFLINE_RACE_TRAFFIC_DENSITY_SCALE;   // 0.75, 0x82020E88
     lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(1));
     lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
@@ -107,7 +107,7 @@ void FaceOffMode::Start(const StartGameModeParams* lpStartGameModeParams,
                       GameModeParams::KU_FLAG_REMOVE_RIVALS_FROM_WORLD
                     | GameModeParams::KU_FLAG_HAS_ROUTE
                     | GameModeParams::KU_FLAG_SET_ALL_CARS_TO_STARTING_AI_CONTROL);
-    lpGameModeParams->SetStartMechanism(lpStartGameModeParams->GetStartMechanism());
+    lpGameModeParams->meStartMechanism = lpStartGameModeParams->GetStartMechanism();
     lpGameModeParams->mePursuedCarGlobalIndex = lpStartGameModeParams->GetPursuedCarGlobalIndex();
 
     miNumRivalsInRace = KI_NUM_RIVALS_IN_FACE_OFF;

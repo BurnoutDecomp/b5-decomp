@@ -379,7 +379,6 @@ public:
 
     const BrnResource::WheelList* GetWheelList() const;
 
-    CgsModule::VariableEventQueue<1536, 16>* GetDebugGameEventQueue() { return &mGameEventCarryQueue; }
     void HandleChangePlayerCarEvent(const GameStateModuleIO::ChangePlayerCarEvent* lpEvent,
                                    GameStateModuleIO::GameActionQueue* lpActions);
 
@@ -399,6 +398,7 @@ public:
 
 private:
     friend class GameStateDebugComponent;
+    friend class ResetPlayerDebugComponent;   // reads mpWheelList and mLastGameEventQueue in place (0x82382B68, 0x82382B98): DWARF has no accessor for either
 
     friend CgsModule::VariableEventQueue<1536, 16>* GameStateModuleIO::PostWorldInput(GameStateModule*);
 
@@ -551,7 +551,7 @@ private:
     CgsModule::EventReceiverQueue<3072, 16> mReceiverQueue;             //38BC0
     BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface mLastActiveRaceCarInterface; //397E0
     BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface mLastGlobalRaceCarInterface; //3C0D0
-    CgsModule::VariableEventQueue<1536, 16> mGameEventCarryQueue;        //3CA40
+    GameStateModuleIO::GameEventQueue mLastGameEventQueue;        //3CA40
     CgsModule::EventQueue<TakedownEvent, 8> mTakedownEventQueue;         //3D050
     CgsModule::EventQueue<BrnPhysics::Vehicle::RaceCarCrashEvent, 8> mRaceCarCrashEventQueue; //3D1A0
     BrnPhysics::ContactSpy::ContactSpyInterface mContactSpyInterface;   //3D3B0

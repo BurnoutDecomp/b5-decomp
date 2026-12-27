@@ -230,10 +230,10 @@ void OnlineRaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_HAS_ROUTE | GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);   // `oris 0x2000 / ori 0x2800`
     lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     lpGameModeParams->mbIsOnline = true;
-    lpGameModeParams->SetTrafficDensityScale(KF_ONLINE_RACE_TRAFFIC_DENSITY);
+    lpGameModeParams->mfTrafficDensityScale = KF_ONLINE_RACE_TRAFFIC_DENSITY;
     lpGameModeParams->mbInfiniteBoost = false;
     lpGameModeParams->SetProgressionRankAsRatio(0.0f);
-    lpGameModeParams->SetStartMechanism(E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS);
+    lpGameModeParams->meStartMechanism = E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS;
     lpGameModeParams->meOnlineBoostStrategy = static_cast<EBoostType_Stub>(lpStartNetworkRaceEvent->GetBoostType());
 
     CGS_ASSERT_AT(lpStartNetworkRoundEvent->miNumLandmarksInRound > 0,
@@ -248,7 +248,7 @@ void OnlineRaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     if (!lpStartNetworkRaceEvent->GetTrafficOn())
     {
-        lpGameModeParams->SetTrafficDensityScale(0.0f);
+        lpGameModeParams->mfTrafficDensityScale = 0.0f;
     }
     if (!lpStartNetworkRaceEvent->IsTrafficCheckingOn())
     {

@@ -2288,7 +2288,6 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
     ::EActiveRaceCarIndex leActiveRaceCarIndex;   // DWARF BrnChallengeManager.cpp:1662
     const BrnResource::ChallengeListEntryAction* lpAction = mpCurrentChallenge->GetAction(liActionIndex);
 
-    s32 liOverallTargetRemaining;
     if (lpAction->GetNumTargets() != 0 && lpAction->GetTargetValue(0) > 1)
     {
         // ARTIST compares the coop type with an if/else chain (cmplwi 4, then 1 / 6, then 2, then 3), one load of the byte;
@@ -2417,7 +2416,7 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
                    "liTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE", CGS_ARTIST_FILE, 1956);   // :1956
         CGS_ASSERT_AT(lpUpdateAction->miNumTargetsUsed < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE,
                    "lpOutEvent->miNumTargetsUsed < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE", CGS_ARTIST_FILE, 1957);   // :1957
-        liOverallTargetRemaining = maiRemainingTarget[liActionIndex];
+        lpUpdateAction->maiOverallTargetRemaining[lpUpdateAction->miNumTargetsUsed] = maiRemainingTarget[liActionIndex];
     }
     else
     {
@@ -2425,10 +2424,8 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
                     sizeof(lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed]));
         CGS_ASSERT_AT(lpUpdateAction->miNumTargetsUsed < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE,
                    "lpOutEvent->miNumTargetsUsed < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE", CGS_ARTIST_FILE, 1963);   // :1963
-        liOverallTargetRemaining = 0;
+        lpUpdateAction->maiOverallTargetRemaining[lpUpdateAction->miNumTargetsUsed] = 0;
     }
-
-    lpUpdateAction->maiOverallTargetRemaining[lpUpdateAction->miNumTargetsUsed] = liOverallTargetRemaining;
 
     for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
     {
@@ -5948,13 +5945,12 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
         UpdateActionSuccess(lpAction, liActionIndex, leActionStatus, lePlayerActiveRaceCarIndex,
                             liFramesSinceNetworkStart, lpActionQueue, lbIsOnline);
 
-        if (lpAction->GetCombineAction() == BrnResource::ChallengeListEntryAction::E_COMBINE_ACTION_CHAIN)
+        // PS3 cpp:3764 tests both on one line.
+        if (lpAction->GetCombineAction() == BrnResource::ChallengeListEntryAction::E_COMBINE_ACTION_CHAIN &&
+            leActionStatus == E_CHALLENGE_STATUS_SUCCESS)
         {
-            if (leActionStatus == E_CHALLENGE_STATUS_SUCCESS)
-            {
-                ++miCurrentChallengeAction;
-                continue;
-            }
+            ++miCurrentChallengeAction;
+            continue;
         }
         else if (leActionStatus == E_CHALLENGE_STATUS_SUCCESS)
         {
@@ -6038,16 +6034,16 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
 
                 GameStateModuleIO::FreeburnChallengeAction lResetAction;
                 lResetAction.Construct();
-                lResetAction.mChallengeID = mpCurrentChallenge->GetChallengeID();
+                lResetAction.mbIsHost                = false;
+                lResetAction.miNumChallengesComplete = -1;
+                lResetAction.miTotalNumChallenges    = -1;
+                lResetAction.mbAbortingToStartNewChallenge = false;
+                lResetAction.mChallengeID            = mpCurrentChallenge->GetChallengeID();
                 lResetAction.meChallengeStatus       = E_CHALLENGE_STATUS_ONGOING;
                 // X360 DRIFT: raw enumerator 4 -- the X360 EChallengeEventType carries one extra
                 // (unattested) enumerator ahead of ENDED, so this is NOT E_CHALLENGE_EVENT_ENDED.
                 lResetAction.meEventType             = 4;
                 lResetAction.miActionIndex           = liLastResetAction;
-                lResetAction.mbIsHost                = false;
-                lResetAction.miNumChallengesComplete = -1;
-                lResetAction.miTotalNumChallenges    = -1;
-                lResetAction.mbAbortingToStartNewChallenge = false;
 
                 for (s32 liResetIndex = 0; liResetIndex < liLastResetAction + 1; ++liResetIndex)
                 {

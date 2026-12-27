@@ -12,7 +12,9 @@ BrnWorld::WorldRegion
 StuntManagerDebugComponent::GetTriggerWorldRegion(const BrnTrigger::GenericRegion* lpGenericRegion)
 {
     BrnWorld::WorldRegion lWorldRegion;                                                                                  // :288
-    u8 lValue = mpStuntManager->GetDistrictMap().GetValue(lpGenericRegion->GetBoxRegion()->GetPosition());         // :289
+    u8 lValue;                                                                                                          // :289
+
+    lValue = mpStuntManager->GetDistrictMap().GetValue(lpGenericRegion->GetBoxRegion()->GetPosition());                // :291
 
     lWorldRegion.Construct(BrnWorld::E_DISTRICT_INVALID);
 

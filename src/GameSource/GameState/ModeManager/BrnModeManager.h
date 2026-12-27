@@ -1123,7 +1123,7 @@ inline void ModeManager::SetNetworkStuntScore(BrnNetwork::NetworkPlayerID lNetwo
 
     // Snapshot the prior online stunt score (CarData+0xD4 == CarScoreData::miOnlineStuntScore) and the
     // car's active-race-car index (CarData+0x144 == meRaceCarIndex) into the network-stunt cache.
-    const s32 liPreviousScore = lpCarData->GetScoreData()->GetOnlineStuntScore();   // X360 CarData+0xD4
+    const s32 liPreviousScore = lpCarData->GetScoreData()->miOnlineStuntScore;   // X360 CarData+0xD4
     const s32 liActiveCarIndex = static_cast<s32>(lpCarData->GetActiveRaceCarIndex()); // X360 CarData+0x144
 
     mHUDMessageLogic.miScoreSampleThisFrame = liScore;            // X360 +0x6CD4

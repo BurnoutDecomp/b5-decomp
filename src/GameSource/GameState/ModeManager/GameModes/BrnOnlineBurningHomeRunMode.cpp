@@ -90,9 +90,9 @@ void OnlineBurningHomeRunMode::Start(const StartGameModeParams* lpStartGameModeP
     // PS3 DecFIGS BrnOnlineBurningHomeRunMode.cpp:62..:67 (OnlineBurningHomeRunMode::Start 0x1EB8D4): light trigger,
     // start mechanism, mbIsOnline, traffic density, progression ratio, boost strategy.
     lpGameModeParams->SetTrafficLightTriggerId(lpStartNetworkRoundEvent->mLightTriggerID);
-    lpGameModeParams->SetStartMechanism(E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS);
+    lpGameModeParams->meStartMechanism = E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS;
     lpGameModeParams->mbIsOnline = true;
-    lpGameModeParams->SetTrafficDensityScale(0.5f);
+    lpGameModeParams->mfTrafficDensityScale = 0.5f;
     lpGameModeParams->SetProgressionRankAsRatio(0.0f);
     lpGameModeParams->meOnlineBoostStrategy = static_cast<EBoostType_Stub>(lpStartNetworkGameEvent->GetBoostType());
     lpGameModeParams->SetOnlineTimeLimit(lpStartNetworkGameEvent->GetTimeLimit());
@@ -101,7 +101,7 @@ void OnlineBurningHomeRunMode::Start(const StartGameModeParams* lpStartGameModeP
 
     if (!lpStartNetworkGameEvent->GetTrafficOn())
     {
-        lpGameModeParams->SetTrafficDensityScale(0.0f);
+        lpGameModeParams->mfTrafficDensityScale = 0.0f;
     }
     if (!lpStartNetworkGameEvent->IsTrafficCheckingOn())
     {
@@ -184,7 +184,7 @@ void OnlineBurningHomeRunMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* l
     CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 197);
     CGS_ASSERT_AT(lpCarData->GetScoreData(), "lpCarData->GetScoreData()", CGS_ARTIST_FILE, 198);
 
-    const s32 liNumberOfCrashesAsRunner = lpCarData->GetScoreData()->GetMarkedManTakedownsFor() - miNumCrashesWhenPlayerBecameRunner;
+    const s32 liNumberOfCrashesAsRunner = lpCarData->GetScoreData()->miMarkedManTakedownsFor - miNumCrashesWhenPlayerBecameRunner;
     if (liNumberOfCrashesAsRunner == miNumCrashesAsRunner)
     {
         return;
@@ -271,7 +271,7 @@ void OnlineBurningHomeRunMode::SwitchBurningHomeRunRunner(::EActiveRaceCarIndex 
         CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 312);
         CGS_ASSERT_AT(lpCarData->GetScoreData(), "lpCarData->GetScoreData()", CGS_ARTIST_FILE, 313);
 
-        miNumCrashesWhenPlayerBecameRunner = lpCarData->GetScoreData()->GetMarkedManTakedownsFor();
+        miNumCrashesWhenPlayerBecameRunner = lpCarData->GetScoreData()->miMarkedManTakedownsFor;
         miNumCrashesAsRunner               = 0;
         mfTimeSinceRunnerSwitch            = 0.0f;
     }
@@ -355,7 +355,7 @@ void OnlineBurningHomeRunMode::PickNewBurningHomeRunRunner(
     {
         const CarData* lpPotentialRunnerCarData = mpModeManager->GetScoringSystem()->GetCarData(leActiveRaceCarIndex);
         if (lpPotentialRunnerCarData != NULL &&
-            !lpPotentialRunnerCarData->GetScoreData()->GetDisconnected() &&
+            !lpPotentialRunnerCarData->GetScoreData()->mbDisconnected &&
             lpPotentialRunnerCarData->GetTeam() == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
         {
             Vector3 lPotentialRunnerToOldRunner =

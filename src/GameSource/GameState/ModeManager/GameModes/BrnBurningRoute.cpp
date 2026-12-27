@@ -32,7 +32,7 @@ void BurningRouteMode::Start(const StartGameModeParams* lpStartGameModeParams,
         *CgsDev::Log::gpDebugPrint << "lpStartGameModeParams->GetTrafficDensity() :             "
                                   << lpStartGameModeParams->GetTrafficDensity() << "\n";
     // Unlike Race/Marked Man, ARTIST does not multiply by the rank's density here.
-    lpGameModeParams->SetTrafficDensityScale(lpStartGameModeParams->GetTrafficDensity());
+    lpGameModeParams->mfTrafficDensityScale = lpStartGameModeParams->GetTrafficDensity();
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpProgressionRankData->GetLargeVehicleProbability() :    "
                                   << lpRank->GetLargeVehicleProbability() << "\n";
@@ -46,9 +46,9 @@ void BurningRouteMode::Start(const StartGameModeParams* lpStartGameModeParams,
         | GameModeParams::KU_FLAG_DISABLE_ALL_TDS
         | GameModeParams::KU_FLAG_DISABLE_CRASH_EXTENSIONS
         | GameModeParams::KU_FLAG_USES_NAVIGATION);
-    lpGameModeParams->SetStartMechanism(lpStartGameModeParams->GetStartMechanism());
+    lpGameModeParams->meStartMechanism = lpStartGameModeParams->GetStartMechanism();
     lpGameModeParams->SetTrafficLightTriggerId(lpStartGameModeParams->GetTrafficLightTriggerId());
-    mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->GetNumRivals() + 1, false);
+    mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->miNumRivals + 1, false);
     // ARTIST reloads the mode's ModeManager and its progression manager at every use (0x82331D08, 0x82331D34..40:
     // `lwz 0xA0(r23) ; lwz 0x6D5C`), the profile test is the profile's ADDRESS (`addic. r11,r11,0x170`), and the
     // target event is keyed on the params' event junction id (`lwz r4,0x44(r31)`), not the junction id.

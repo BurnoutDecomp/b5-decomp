@@ -218,7 +218,7 @@ namespace BrnGameState
                 for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0;
                      leCar < static_cast<s32>(mpModeManager->mScoringSystem.GetNumberOfActiveCars()); leCar++)
                 {
-                    lStrStream << mpModeManager->mScoringSystem.GetCarData(leCar)->GetScoreData()->GetOnlineStuntScore() << " ";
+                    lStrStream << mpModeManager->mScoringSystem.GetCarData(leCar)->GetScoreData()->miOnlineStuntScore << " ";
                 }
                 lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 160.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
             }
@@ -241,7 +241,7 @@ namespace BrnGameState
         case 0:
             *lpRGBAOut = KU_TEMP_PLAYER_LIST_COLOUR;
             // ARTIST keeps the elimination in the score record where the PS3 build has a player status.
-            if (mpModeManager->GetScoringSystem()->GetCarData(lpPlayerStatus->meActiveRaceCarIndex)->GetScoreData()->GetEliminated())
+            if (mpModeManager->GetScoringSystem()->GetCarData(lpPlayerStatus->meActiveRaceCarIndex)->GetScoreData()->mbEliminated)
                 strcpy(lpcTextOut, "X");
             else
                 strcpy(lpcTextOut, " ");
@@ -415,7 +415,7 @@ namespace BrnGameState
         lPos.Set(KF_TEMP_PLAYER_TEAM_STATUS_POS_X, KF_TEMP_PLAYER_TEAM_STATUS_POS_Y);
         lpcText = 0;
 
-        if (mpModeManager->GetScoringSystem()->GetCarData(mpModeManager->mpGameStateModule->GetPlayerActiveRaceCarIndex())->GetScoreData()->GetEliminated())
+        if (mpModeManager->GetScoringSystem()->GetCarData(mpModeManager->mpGameStateModule->GetPlayerActiveRaceCarIndex())->GetScoreData()->mbEliminated)
             return;
 
         switch (mpModeManager->GetScoringSystem()->GetPlayerTeam(mpModeManager->mpGameStateModule->GetPlayerActiveRaceCarIndex()))

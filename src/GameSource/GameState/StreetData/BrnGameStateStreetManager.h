@@ -733,6 +733,18 @@ inline CgsID StreetManager::GetParRivalId(s32 liRoadIndex, BrnStreetData::ScoreT
     return maaParRivalIds[liRoadIndex][leScoreType];
 }
 
+// Header-inline: PS3 BrnGameStateStreetManager.h:1025..:1030 inside GameStateModule::StartModeAtLights; ARTIST expands the same five
+// stores there (0x823972C0..0x823972DC).
+inline void StreetManager::ClearUpcomingRoadIds()
+{
+    mLeftRoadIndex                = BrnStreetData::KI_INVALID_ROAD_INDEX;
+    mRightRoadIndex               = BrnStreetData::KI_INVALID_ROAD_INDEX;
+    miOriginalInterStateRoadIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;
+
+    mbRightRoadHighlighted        = false;
+    mbLeftRoadHighlighted         = false;
+}
+
 // ARTIST 0x8230F990 / 0x8230FA20, the bounded portal-walk stack.
 inline void StreetManager::PushSectionIndex(u16 section)
 {

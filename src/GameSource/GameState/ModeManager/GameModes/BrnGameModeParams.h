@@ -314,11 +314,9 @@ public:
     // ---- Inlined-in-X360 mutators/accessors used by RaceMode::Start --------------------
     // These had no standalone address in the X360 ledger (the compiler inlined them at the
     // call site); modelled here as trivial inline methods over the named members. (de_inlined)
-    void SetTrafficDensityScale(f32 lfScale)            { mfTrafficDensityScale = lfScale; }
     void SetLargeVehicleProbability(f32 lfProbability)  { mfLargeVehicleProbability = lfProbability; }
     void SetNumRivals(s32 liNumRivals)                  { miNumRivals = static_cast<s8>(liNumRivals); }
     void SetProgressionRankAsRatio(f32 lfRatio)         { mfProgressionRankAsRatio = lfRatio; }
-    void SetStartMechanism(EGameModeStartMechanism leM) { meStartMechanism = leM; }
     void SetTrafficLightTriggerId(LightTriggerId luId)  { mTrafficLightTriggerId = luId; }
     // The READ twin of the setter above, same (de_inlined) treatment. The member is private and
     // Construct seeds it to the all-ones invalid handle, so a reader with no accessor cannot ask
@@ -326,7 +324,6 @@ public:
     // (it resolves the id to the event's junction logic box) and the console inlines the load.
     LightTriggerId GetTrafficLightTriggerId() const     { return mTrafficLightTriggerId; }
     void SetFlag(u64 luFlags)                           { muFlags |= luFlags; }
-    s32  GetNumRivals() const                           { return miNumRivals; }
 
     // [stuntrace start-grid wave, 2026-08-27] The WHOLE 64-bit word, not a bit test. The
     // console copies it wholesale in RaceCarEntityModule::HandlePrepareForModeAction
@@ -342,6 +339,7 @@ public:
     void SetDefaultPlayerRouteFindingStyle(ERouteFindingStyle_Stub leStyle) { meDefaultPlayerRouteFindingStyle = leStyle; }
     void SetDefaultAIRouteFindingStyle(ERouteFindingStyle_Stub leStyle)     { meDefaultAIRouteFindingStyle = leStyle; }
     void SetAISpeedSelectionMethod(EAISpeedSelMethod_Stub leMethod)         { meAISpeedSelectionMethod = leMethod; }
+    s32                     GetAIAggressiveCarCount() const           { return miAIAggressiveCarCount; }   // no DWARF declaration; AIModule reads the private word
     void SetAIAggresiveCarCount(s32 liCount)                                { miAIAggressiveCarCount = liCount; }   // sic, DWARF spelling
     void SetPlayerWreckCount(s32 liWreckCount)                              { miPlayerWreckCount = liWreckCount; }
 
@@ -358,7 +356,6 @@ public:
     ERouteFindingStyle_Stub GetDefaultPlayerRouteFindingStyle() const { return meDefaultPlayerRouteFindingStyle; }
     ERouteFindingStyle_Stub GetDefaultAIRouteFindingStyle() const     { return meDefaultAIRouteFindingStyle; }
     EAISpeedSelMethod_Stub  GetAISpeedSelectionMethod() const         { return meAISpeedSelectionMethod; }
-    s32                     GetAIAggressiveCarCount() const           { return miAIAggressiveCarCount; }
     EAStarDistFunc_Stub     GetAStarDistanceFunction() const          { return meAStarDistanceFunction; }
 
     // ===========================================================================================
@@ -703,28 +700,28 @@ inline void StartGameModeParams::Construct(GameStateModuleIO::EGameModeType leGa
 {
     CGS_ASSERT_AT(static_cast<u32>(leStartMechanism) < E_GAMEMODESTARTMECHANISM_COUNT, "(uint32_t)leStartMechanism < E_GAMEMODESTARTMECHANISM_COUNT", CGS_ARTIST_BRNGAMEMODEPARAMS_H_FILE, 700);
 
-    // The members in DWARF's declaration order (BrnGameModeParams.h:303..327). ARTIST's store cluster starts with
-    // the checkpoint array's count word (0x8231C270) and the 8-byte miRaceId (0x8231C274, `std`), and sets
-    // mPursuedCarID with the other `std` (0x8231C280). muEventJunctionId (+0x328) and mpPlayerCarVehicleListEntry
-    // (+0x33C) are not written here.
-    maCheckpointDataArray.Construct();        // count @ +704
-    miRaceId                 = 0;             // +712 (`std r11, 0x2C8`)
-    meGameModeType           = leGameModeType;   // +720
-    mPlayerPosition          = lPlayerPosition;  // +736 (vmr128 v127,v1)
+    // The statements follow the PS3 line table (BrnGameModeParams.h:693..:715, inlined in GameStateModule::StartModeAtLights).
+    // The PS3 lines name the array and the trigger id only through their helpers (CgsArray.h:188, BrnTriggerId.h:129); ARTIST stores
+    // the first before the race id (0x8231C270) and the second after the pursued car's index (0x8231C29C).
+    // muEventJunctionId (+0x328) and mpPlayerCarVehicleListEntry (+0x33C) are not written here.
+    meGameModeType           = leGameModeType;   // +720  :693
+    meStartMechanism         = leStartMechanism; // +784  :694
+    maCheckpointDataArray.Construct();           // count @ +704
+    miRaceId                 = 0;                // +712 (`std r11, 0x2C8`)  :698
+    miTakedownTarget         = -1;               // +768  :699
+    miShotGroup              = -1;               // +800  :700
+    mfTrafficDensity         = 0.0f;             // +792  :701
+    mfBoostEarning           = 1.0f;             // +796 (the binary's one 1.0 store)  :702
+    mPlayerPosition          = lPlayerPosition;  // +736 (vmr128 v127,v1)  :704
     mStartDirection.SetZero();                   // +752 (vspltisw v0,0)
-    miTakedownTarget         = -1;            // +768
-    mePursuedCarGlobalIndex  = static_cast<EGlobalRaceCarIndex_Stub>(-1);   // +772
-    mPursuedCarID            = 0;             // +776 (`std r11, 0x308`)
-    meStartMechanism         = leStartMechanism; // +784
-    mTrafficLightTriggerId.SetInvalid();      // +788
-    mfTrafficDensity         = 0.0f;          // +792
-    mfBoostEarning           = 1.0f;          // +796 (the binary's one 1.0 store)
-    miShotGroup              = -1;            // +800
-    mfPlayerBaseDeformation  = 0.0f;          // +804
-    mpEventData              = NULL;          // +812
-    muJunctionID             = 0;             // +816
-    mpProgressionRankData    = NULL;          // +820
-    mfProgressionRankAsRatio = 0.0f;          // +824
+    mePursuedCarGlobalIndex  = static_cast<EGlobalRaceCarIndex_Stub>(-1);   // +772  :706
+    mPursuedCarID            = 0;                // +776 (`std r11, 0x308`)  :707
+    mTrafficLightTriggerId.SetInvalid();         // +788
+    mpEventData              = NULL;             // +812  :710
+    muJunctionID             = 0;                // +816  :711
+    mpProgressionRankData    = NULL;             // +820  :712
+    mfProgressionRankAsRatio = 0.0f;             // +824  :713
+    mfPlayerBaseDeformation  = 0.0f;             // +804  :715
 }
 
 // -----------------------------------------------------------------------------

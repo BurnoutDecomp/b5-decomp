@@ -48,8 +48,9 @@ public:
     // :73
     void SetOwner(u8 luOwner) { mID = (mID & 0x00FFFFFFu) | (static_cast<u32>(luOwner) << 24); }
 
-    // :77
-    void SetIndex(u32 luIndex) { mID = (mID & 0xFF000000u) | (luIndex & 0x00FFFFFFu); }
+    // :77. LightTriggerId::SetInvalid passes all ones through it (PS3 body line BrnTriggerId.h:129): the merge then folds to a plain
+    // `stw -1`, which GameModeParams::Construct (0x8231C3A4) and StartGameModeParams::Construct (0x8231C29C) keep in statement order.
+    void SetIndex(u32 luIndex) { mID = (mID & 0xFF000000u) | luIndex; }
 
     // :80
     operator u32() const { return mID; }

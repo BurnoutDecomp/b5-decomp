@@ -182,7 +182,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR = 1.35f;   // DWARF BrnScoringSy
                 const CgsSystem::Time lTeamTime(lfDeltaTime);
                 lpScore->GetTimeInTeam(lpCar->GetTeam()) += lTeamTime;
                 const CgsSystem::Time lCurrentTeamTime(lfDeltaTime);
-                lpScore->GetTimeInCurrentTeam() += lCurrentTeamTime;
+                lpScore->mTimeInCurrentTeam += lCurrentTeamTime;
             }
         }
     }
@@ -348,10 +348,10 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR = 1.35f;   // DWARF BrnScoringSy
                           "RwMathFPU::IsValid( lfCheckpointDistanceToFinish )", CGS_ARTIST_FILE, 650);
 
             lpRaceCarPositioningData->meActiveRaceCarIndex       = leActiveRaceCarIndex;
-            lpRaceCarPositioningData->miFinishPosition           = lpCarData->GetScoreData()->GetFinishPosition();
+            lpRaceCarPositioningData->miFinishPosition           = lpCarData->GetScoreData()->muFinishPosition;
             lpRaceCarPositioningData->miCurrentCheckpoint        = lpCarData->GetCurrentCheckPoint();
             lpRaceCarPositioningData->mfDistanceToNextCheckpoint = lfDistanceToNextCheckpoint;
-            lpRaceCarPositioningData->mbDisconnected             = lpCarData->GetScoreData()->GetDisconnected();
+            lpRaceCarPositioningData->mbDisconnected             = lpCarData->GetScoreData()->mbDisconnected;
 
             if (lfDistanceToNextCheckpoint != BrnWorld::KF_INVALID_DISTANCE)
             {
@@ -415,27 +415,27 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR = 1.35f;   // DWARF BrnScoringSy
                         mbNewLastPlace     = true;
                     }
 
-                    if (!lpCarData->GetScoreData()->GetHasFinished())
+                    if (!lpCarData->GetScoreData()->mbHasFinished)
                     {
-                        lpCarData->GetScoreData()->SetRacePosition(liActualCarsLeftInMode);
-                        lpCarData->GetScoreData()->SetDistanceToFinishLive(maRaceCarPositioningData[liCurrentCarInMode].mfDistanceToFinish);
-                        lpCarData->GetScoreData()->SetDistanceToNextCheckpointLive(maRaceCarPositioningData[liCurrentCarInMode].mfDistanceToNextCheckpoint);
+                        lpCarData->GetScoreData()->muRacePosition = liActualCarsLeftInMode;
+                        lpCarData->GetScoreData()->mfDistanceToFinishLive = maRaceCarPositioningData[liCurrentCarInMode].mfDistanceToFinish;
+                        lpCarData->GetScoreData()->mfDistanceToNextCheckpointLive = maRaceCarPositioningData[liCurrentCarInMode].mfDistanceToNextCheckpoint;
                     }
                     else
                     {
-                        lpCarData->GetScoreData()->SetDistanceToFinishLive(0.0f);
-                        lpCarData->GetScoreData()->SetDistanceToNextCheckpointLive(0.0f);
+                        lpCarData->GetScoreData()->mfDistanceToFinishLive = 0.0f;
+                        lpCarData->GetScoreData()->mfDistanceToNextCheckpointLive = 0.0f;
                     }
 
-                    lpCarData->GetScoreData()->SetRacePositionImproved(false);
+                    lpCarData->GetScoreData()->mbRacePositionImproved = false;
                     if (lpCarData->GetScoreData()->muRacePosition < lpCarData->GetScoreData()->muHighestPosition)
                     {
                         // 9 is the "no position yet" seed (0x8232AC40).
                         if (lpCarData->GetScoreData()->muHighestPosition != 9)
                         {
-                            lpCarData->GetScoreData()->SetRacePositionImproved(true);
+                            lpCarData->GetScoreData()->mbRacePositionImproved = true;
                         }
-                        lpCarData->GetScoreData()->SetHighestRacePosition(lpCarData->GetScoreData()->GetRacePosition());
+                        lpCarData->GetScoreData()->muHighestPosition = lpCarData->GetScoreData()->GetRacePosition();
                     }
                 }
             }
@@ -537,16 +537,16 @@ namespace BrnGameState
             if (lpAggressorCarData != NULL && lpVictimCarData != NULL)
             {
                 // +0x4C aggressor takedowns / +0x50 victim takedowns-against.
-                lpAggressorCarData->GetScoreData()->SetTakedowns(lpAggressorCarData->GetScoreData()->GetTakedowns() + 1);
-                lpVictimCarData->GetScoreData()->SetTakedownsAgainst(lpVictimCarData->GetScoreData()->GetTakedownsAgainst() + 1);
+                lpAggressorCarData->GetScoreData()->miTakedowns = lpAggressorCarData->GetScoreData()->miTakedowns + 1;
+                lpVictimCarData->GetScoreData()->miTakedownsAgainst = lpVictimCarData->GetScoreData()->miTakedownsAgainst + 1;
 
                 // Marked-man takedown event: +0x108 aggressor / +0x10C victim.
                 if (lpTakedownQueue->GetEvent(liTakedownQueueIndex).mbMarkedManTakeDown)
                 {
-                    lpAggressorCarData->GetScoreData()->SetMarkedManTakedownEventsFor(
-                        lpAggressorCarData->GetScoreData()->GetMarkedManTakedownEventsFor() + 1);
-                    lpVictimCarData->GetScoreData()->SetMarkedManTakedownEventsAgainst(
-                        lpVictimCarData->GetScoreData()->GetMarkedManTakedownEventsAgainst() + 1);
+                    lpAggressorCarData->GetScoreData()->miMarkedManTakedownEventsFor = 
+                        lpAggressorCarData->GetScoreData()->miMarkedManTakedownEventsFor + 1;
+                    lpVictimCarData->GetScoreData()->miMarkedManTakedownEventsAgainst = 
+                        lpVictimCarData->GetScoreData()->miMarkedManTakedownEventsAgainst + 1;
                 }
 
                 // Traitorous takedown: aggressor on a real team AND same team as the victim.
@@ -608,7 +608,7 @@ namespace BrnGameState
                 {
                     GameStateModuleIO::CarScoreData* lpScore = lpCarData->GetScoreData();
                     // +0x54 crash tally (committed slot miMarkedManTakedownsFor -- see FLAG above).
-                    lpScore->SetMarkedManTakedownsFor(lpScore->GetMarkedManTakedownsFor() + 1);
+                    lpScore->miMarkedManTakedownsFor = lpScore->miMarkedManTakedownsFor + 1;
                 }
             }
         }
@@ -669,12 +669,12 @@ namespace BrnGameState
                 GameStateModuleIO::CarScoreData* lpAggressorScore = lpAggressorCarData->GetScoreData();
                 GameStateModuleIO::CarScoreData* lpVictimScore    = lpVictimCarData->GetScoreData();
 
-                lpAggressorScore->SetTakedowns(lpAggressorScore->GetTakedowns() + 1);                  // +0x4C
-                lpVictimScore->SetTakedownsAgainst(lpVictimScore->GetTakedownsAgainst() + 1);          // +0x50
-                lpAggressorScore->SetPaybackTakedownsType4For(
-                    lpAggressorScore->GetPaybackTakedownsType4For() + 1);                              // +0x118
-                lpVictimScore->SetPaybackTakedownsType4Against(
-                    lpVictimScore->GetPaybackTakedownsType4Against() + 1);                             // +0x11C
+                lpAggressorScore->miTakedowns = lpAggressorScore->miTakedowns + 1;                  // +0x4C
+                lpVictimScore->miTakedownsAgainst = lpVictimScore->miTakedownsAgainst + 1;          // +0x50
+                lpAggressorScore->miPaybackTakedownsType4For = 
+                    lpAggressorScore->miPaybackTakedownsType4For + 1;                              // +0x118
+                lpVictimScore->miPaybackTakedownsType4Against = 
+                    lpVictimScore->miPaybackTakedownsType4Against + 1;                             // +0x11C
             }
             else if (liStatus == 2)
             {
@@ -686,10 +686,10 @@ namespace BrnGameState
                 GameStateModuleIO::CarScoreData* lpAggressorScore = lpAggressorCarData->GetScoreData();
                 GameStateModuleIO::CarScoreData* lpVictimScore    = lpVictimCarData->GetScoreData();
 
-                lpAggressorScore->SetPaybackTakedownsType2For(
-                    lpAggressorScore->GetPaybackTakedownsType2For() + 1);                              // +0x110
-                lpVictimScore->SetPaybackTakedownsType2Against(
-                    lpVictimScore->GetPaybackTakedownsType2Against() + 1);                             // +0x114
+                lpAggressorScore->miPaybackTakedownsType2For = 
+                    lpAggressorScore->miPaybackTakedownsType2For + 1;                              // +0x110
+                lpVictimScore->miPaybackTakedownsType2Against = 
+                    lpVictimScore->miPaybackTakedownsType2Against + 1;                             // +0x114
             }
         }
     }

@@ -109,7 +109,7 @@ void CrashMode::Start(const StartGameModeParams* /*lpStartGameModeParams*/,
     // (CrashMode::Start 0x1D6B70), where the same store reads the literal 2.5
     // (`*(lpGameModeParams + 48) = 2.5`). Same source -> the X360 value is 2.5.
     // KF_CRASH_TRAFFIC_DENSITY_SCALE: the literal 2.5f at its uses (no DWARF name)
-    lpGameModeParams->SetTrafficDensityScale(2.5f);   // 0x82005548 (ARTIST CrashMode::Start 0x82322210)
+    lpGameModeParams->mfTrafficDensityScale = 2.5f;   // 0x82005548 (ARTIST CrashMode::Start 0x82322210)
 
     // mfTrafficSpeedScale = 1.3: ARTIST 0x8232225C `stfs f13, 0x38` (flt_8201ECC8 == 0x3FA66666) and
     // PS3 DecFIGS 0x1D6B70 `*(+56) = 1.3`; +0x38 is the member GameModeParams::Construct seeds third

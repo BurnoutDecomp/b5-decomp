@@ -719,7 +719,7 @@ namespace BrnGameState
         for (liIndex = 0; liIndex < liLength; liIndex++)
         {
             const CgsInput::InputIO::PlayJoltEffectEvent& lJoltEvent = mPlayJoltEffectEventQueue.GetEvent(liIndex);
-            lpInputInputBuffer->PostPlayJoltEffectByPlayer(lJoltEvent.miPlayer, lJoltEvent.miRumblePriority,
+            lpInputInputBuffer->PostPlayJoltEffectByPlayer(lJoltEvent.GetPlayer(), lJoltEvent.miRumblePriority,
                                                            lJoltEvent.mJoltEffect);
         }
 
@@ -727,14 +727,14 @@ namespace BrnGameState
         for (liIndex = 0; liIndex < liLength; liIndex++)
         {
             const CgsInput::InputIO::StopRumbleEffectEvent& lStopRumbleEvent = mStopRumbleEffectEventQueue.GetEvent(liIndex);
-            lpInputInputBuffer->PostStopRumbleEffectByPlayer(lStopRumbleEvent.miPlayer, lStopRumbleEvent.miRumbleId);
+            lpInputInputBuffer->PostStopRumbleEffectByPlayer(lStopRumbleEvent.GetPlayer(), lStopRumbleEvent.miRumbleId);
         }
 
         liLength = mPlayRumbleEffectEventQueue.GetLength();
         for (liIndex = 0; liIndex < liLength; liIndex++)
         {
             const CgsInput::InputIO::PlayRumbleEffectEvent& lPlayRumbleEvent = mPlayRumbleEffectEventQueue.GetEvent(liIndex);
-            lpInputInputBuffer->PostPlayRumbleEffectByPlayer(lPlayRumbleEvent.miPlayer, lPlayRumbleEvent.miRumblePriority,
+            lpInputInputBuffer->PostPlayRumbleEffectByPlayer(lPlayRumbleEvent.GetPlayer(), lPlayRumbleEvent.miRumblePriority,
                                                              lPlayRumbleEvent.mJoltEffect, lPlayRumbleEvent.miRumbleId,
                                                              lPlayRumbleEvent.mfRumbleVolume);
         }
@@ -744,7 +744,7 @@ namespace BrnGameState
         {
             const CgsInput::InputIO::ChangeVolumeRumbleEffectEvent& lChangeVolumeRumbleEvent =
                 mChangeVolumeRumbleEffectEventQueue.GetEvent(liIndex);
-            lpInputInputBuffer->PostChangeVolumeRumbleEffectByPlayer(lChangeVolumeRumbleEvent.miPlayer,
+            lpInputInputBuffer->PostChangeVolumeRumbleEffectByPlayer(lChangeVolumeRumbleEvent.GetPlayer(),
                                                                      lChangeVolumeRumbleEvent.mJoltEffect,
                                                                      lChangeVolumeRumbleEvent.miRumbleId,
                                                                      lChangeVolumeRumbleEvent.mfRumbleVolume);

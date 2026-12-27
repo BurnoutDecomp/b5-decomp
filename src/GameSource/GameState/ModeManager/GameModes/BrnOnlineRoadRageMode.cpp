@@ -68,15 +68,15 @@ void OnlineRoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // PS3 DecFIGS BrnOnlineRoadRageMode.cpp:68..:73 (OnlineRoadRageMode::Start 0x1EBC30): light trigger, start
     // mechanism, mbIsOnline, traffic density, progression ratio, boost strategy.
     lpGameModeParams->SetTrafficLightTriggerId(lpStartNetworkRoundEvent->mLightTriggerID);
-    lpGameModeParams->SetStartMechanism(E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS);
+    lpGameModeParams->meStartMechanism = E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS;
     lpGameModeParams->mbIsOnline = true;
-    lpGameModeParams->SetTrafficDensityScale(0.5f);
+    lpGameModeParams->mfTrafficDensityScale = 0.5f;
     lpGameModeParams->SetProgressionRankAsRatio(0.0f);
     lpGameModeParams->meOnlineBoostStrategy = static_cast<EBoostType_Stub>(lpStartNetworkGameEvent->GetBoostType());
 
     if (!lpStartNetworkGameEvent->GetTrafficOn())
     {
-        lpGameModeParams->SetTrafficDensityScale(0.0f);
+        lpGameModeParams->mfTrafficDensityScale = 0.0f;
     }
     if (!lpStartNetworkGameEvent->IsTrafficCheckingOn())
     {

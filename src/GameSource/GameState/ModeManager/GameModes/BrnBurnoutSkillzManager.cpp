@@ -1095,7 +1095,7 @@ void BurnoutSkillzManager::PostWorldUpdate(
         CarData* lpCarData = mpScoringSystem->GetCarData(leLocalPlayerActiveRaceCarIndex);
         if (lpCarData)
         {
-            const s32 liTakedowns = lpCarData->GetScoreData()->GetTakedowns();
+            const s32 liTakedowns = lpCarData->GetScoreData()->miTakedowns;
             SetNewSkillIfGreater(static_cast<BurnoutSkillzData::EBurnoutSkillType>(9), lpSkillzData,
                                  leLocalPlayerActiveRaceCarIndex, static_cast<f32>(liTakedowns));
         }

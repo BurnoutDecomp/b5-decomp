@@ -278,7 +278,7 @@ namespace BrnGameState
         //   * CarData+252 (0xFC) is inside the embedded CarScoreData and is already named there --
         //     miBarrelRollCount, pinned by ScoringSystem::PlayerPerformedBarrelRolls @0x823634D0
         //     (`lwz/add/stw 0xFC(GetCarData)`). DeveloperChallengeManager::OnEventWin @0x8238DE64
-        //     reads that same slot, so the call site now says GetScoreData()->GetBarrelRollCount().
+        //     reads that same slot, so the call site now says GetScoreData()->miBarrelRollCount.
         //   * "CarData+32" was a mis-attribution: OnEventWin's flawless test @0x8238DF78..0x8238DF8C
         //     reads +0x20 of a DIFFERENT object -- the BoostOutputInfo the ACTIVE-CAR OUTPUT
         //     INTERFACE hands back (GetBoostOutputInfoN @0x823101C0 returns iface+0x210+36*idx, and
@@ -527,7 +527,7 @@ namespace BrnGameState
             {
                 return false;
             }
-            return lpCarData->GetScoreData()->GetRacePositionImproved();
+            return lpCarData->GetScoreData()->mbRacePositionImproved;
         }
 
         // ===== lead / last (trivial inline) =====
@@ -576,7 +576,7 @@ namespace BrnGameState
             {
                 return 0;
             }
-            return lpCarData->GetScoreData()->GetMarkedManTakedownsFor();
+            return lpCarData->GetScoreData()->miMarkedManTakedownsFor;
         }
         const s32 GetNumberOfTakedownsAgainst(EActiveRaceCarIndex leRaceCarIndex) const;     // :736 / 0x82326DD0
 
@@ -705,7 +705,7 @@ namespace BrnGameState
             {
                 return false;
             }
-            return GetCarData(leRaceCarIndex)->GetScoreData()->GetDisconnected();
+            return GetCarData(leRaceCarIndex)->GetScoreData()->mbDisconnected;
         }
         bool GetPlayerDisconnected(BrnNetwork::NetworkPlayerID lID) const;                    // :911 / 0x8231DA00
         void ClearDisconnectedPlayers();                                                      // :915 / 0x8231DBB0
@@ -773,7 +773,7 @@ namespace BrnGameState
             {
                 return 0.0f;
             }
-            return lpCarData->GetScoreData()->GetDistanceAccumulator();
+            return lpCarData->GetScoreData()->mfDistanceAccumulator;
         }
 
         // Header-inline (inlined into AwardNetworkRatings): the has-finished byte at CarScoreData
@@ -791,7 +791,7 @@ namespace BrnGameState
             {
                 return false;
             }
-            return lpCarData->GetScoreData()->GetHasFinished();
+            return lpCarData->GetScoreData()->mbHasFinished;
         }
         CgsSystem::Time GetTimeSpentInFirstPlace(EActiveRaceCarIndex leRaceCarIndex) const;   // :994 / 0x82326F28
         CgsSystem::Time GetTimeSpentInLastPlace(EActiveRaceCarIndex leRaceCarIndex) const;    // :999 / 0x82326FC0
@@ -1102,7 +1102,7 @@ namespace BrnGameState
         {
             return 0;
         }
-        return static_cast<u32>(lpCarData->GetScoreData()->GetCompletedLaps());
+        return static_cast<u32>(lpCarData->GetScoreData()->muCompletedLaps);
     }
 
     inline u32 ScoringSystem::GetCarRacePosition(EActiveRaceCarIndex leRaceCarIndex) const
@@ -1132,7 +1132,7 @@ namespace BrnGameState
         {
             return static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT);
         }
-        return lpCarData->GetScoreData()->GetFinishPosition();
+        return lpCarData->GetScoreData()->muFinishPosition;
     }
 
     inline f32 ScoringSystem::GetRaceCarDistanceToFinish(EActiveRaceCarIndex leRaceCarIndex) const
@@ -1147,7 +1147,7 @@ namespace BrnGameState
         {
             return 0.0f;
         }
-        return lpCarData->GetScoreData()->GetDistanceToFinishLive();
+        return lpCarData->GetScoreData()->mfDistanceToFinishLive;
     }
 
     // DWARF BrnScoringSystem.h:645 / :603. Only the mode debug component's dropped online helpers read them, so no ARTIST copy or
@@ -1169,7 +1169,7 @@ namespace BrnGameState
         {
             return 0;
         }
-        return lpCarData->GetScoreData()->GetCumulativeCheckpoints();
+        return lpCarData->GetScoreData()->miCumulativeCheckpoints;
     }
 
     inline f32 ScoringSystem::GetRaceCarDistanceToFinishAtRoundEnd(EActiveRaceCarIndex leActiveRaceCarIndex) const
@@ -1199,7 +1199,7 @@ namespace BrnGameState
         {
             return E_ACTIVE_RACE_CAR_INDEX_INVALID;
         }
-        return lpCarData->GetScoreData()->GetEliminatorRaceCarIndex();
+        return lpCarData->GetScoreData()->meEliminatorRaceCarIndex;
     }
 
     inline s32 ScoringSystem::GetNumberOfEliminations(EActiveRaceCarIndex leRaceCarIndex) const
@@ -1214,7 +1214,7 @@ namespace BrnGameState
         {
             return 0;
         }
-        return lpCarData->GetScoreData()->GetNumEliminations();
+        return lpCarData->GetScoreData()->miNumEliminations;
     }
 
     inline CgsSystem::Time ScoringSystem::GetFinishTime(EActiveRaceCarIndex leActiveRaceCarIndex) const
@@ -1244,7 +1244,7 @@ namespace BrnGameState
         {
             return 0;
         }
-        return lpCarData->GetScoreData()->GetTakedowns();
+        return lpCarData->GetScoreData()->miTakedowns;
     }
 
     inline const s32 ScoringSystem::GetNumberOfTakedownsAgainst(EActiveRaceCarIndex leRaceCarIndex) const
@@ -1259,7 +1259,7 @@ namespace BrnGameState
         {
             return 0;
         }
-        return lpCarData->GetScoreData()->GetTakedownsAgainst();
+        return lpCarData->GetScoreData()->miTakedownsAgainst;
     }
 
     // Header-inline (PS3 line table h:1600..1604 and h:1620..1627, expanded in GameStateDebugComponent::RenderHUD).
@@ -1631,7 +1631,7 @@ inline s32 ScoringSystem::GetOnlineFinishPosition(EActiveRaceCarIndex leRaceCarI
         {
             if (maCarData[leScoreIndex].GetNetworkPlayerID() == lID)
             {
-                return maCarData[leScoreIndex].GetScoreData()->GetDisconnected();
+                return maCarData[leScoreIndex].GetScoreData()->mbDisconnected;
             }
         }
 
@@ -1661,17 +1661,17 @@ inline s32 ScoringSystem::GetOnlineFinishPosition(EActiveRaceCarIndex leRaceCarI
         if (lpEliminatedCar)
         {
             GameStateModuleIO::CarScoreData* lpScore = lpEliminatedCar->GetScoreData();
-            lpScore->SetEliminatorRaceCarIndex(leEliminator);
+            lpScore->meEliminatorRaceCarIndex = leEliminator;
             lpScore->SetEliminated(true);
             // ARTIST 0x82326844 reads the live distance through a second GetCarData call.
-            lpScore->SetDistanceToFinish(GetCarData(leRaceCarIndex)->GetScoreData()->GetDistanceToFinishLive());
+            lpScore->mfDistanceToFinish = GetCarData(leRaceCarIndex)->GetScoreData()->mfDistanceToFinishLive;
         }
 
         CarData* lpEliminatorCar = GetCarData(leEliminator);
         if (lpEliminatorCar)
         {
             GameStateModuleIO::CarScoreData* lpEliminatorScore = lpEliminatorCar->GetScoreData();
-            lpEliminatorScore->SetNumEliminations(lpEliminatorScore->GetNumEliminations() + 1);
+            lpEliminatorScore->miNumEliminations = lpEliminatorScore->miNumEliminations + 1;
         }
     }
 
@@ -1691,7 +1691,7 @@ inline s32 ScoringSystem::GetOnlineFinishPosition(EActiveRaceCarIndex leRaceCarI
         {
             return CgsSystem::Time(0.0f);
         }
-        return lpCar->GetScoreData()->GetTimeInFirstPlace();
+        return lpCar->GetScoreData()->mTimeInFirstPlace;
     }
 
     // ------------------------------------------------------------------------
@@ -1710,7 +1710,7 @@ inline s32 ScoringSystem::GetOnlineFinishPosition(EActiveRaceCarIndex leRaceCarI
         {
             return CgsSystem::Time(0.0f);
         }
-        return lpCar->GetScoreData()->GetTimeInLastPlace();
+        return lpCar->GetScoreData()->mTimeInLastPlace;
     }
 
     // ------------------------------------------------------------------------
@@ -1749,7 +1749,7 @@ inline s32 ScoringSystem::GetOnlineFinishPosition(EActiveRaceCarIndex leRaceCarI
             const CarData* lpCar = GetCarData(static_cast<EActiveRaceCarIndex>(liSlot));
             if (lpCar && static_cast<s32>(lpCar->GetTeam()) == liTeam)
             {
-                liTeamScore += lpCar->GetScoreData()->GetOnlineStuntScore();
+                liTeamScore += lpCar->GetScoreData()->miOnlineStuntScore;
             }
 
             CGS_ASSERT_AT(liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
@@ -1803,7 +1803,7 @@ inline s32 ScoringSystem::GetOnlineFinishPosition(EActiveRaceCarIndex leRaceCarI
             const CarData* lpCar = GetCarData(static_cast<EActiveRaceCarIndex>(liSlot));
             if (lpCar &&
                 static_cast<s32>(lpCar->GetTeam()) == liTeam &&
-                !lpCar->GetScoreData()->GetEliminated())
+                !lpCar->GetScoreData()->mbEliminated)
             {
                 return false;
             }
@@ -1830,7 +1830,7 @@ inline s32 ScoringSystem::GetOnlineFinishPosition(EActiveRaceCarIndex leRaceCarI
             const CarData* lpCar = GetCarData(static_cast<EActiveRaceCarIndex>(liSlot));
             if (lpCar &&
                 static_cast<s32>(lpCar->GetTeam()) != liTeam &&
-                !lpCar->GetScoreData()->GetEliminated())
+                !lpCar->GetScoreData()->mbEliminated)
             {
                 return false;
             }

@@ -104,13 +104,13 @@ namespace BrnGame
                 else
                 {
                     lDistanceRemainingEvent.mafDistanceToFinish[leActiveRaceCarIndex] =
-                        lpScoringOutputInterface->maCarScoreData[leActiveRaceCarIndex].GetDistanceToFinishLive();
+                        lpScoringOutputInterface->maCarScoreData[leActiveRaceCarIndex].mfDistanceToFinishLive;
                 }
 
                 lDistanceRemainingEvent.maCarId[leActiveRaceCarIndex] = lpScoringOutputInterface->maCarIds[leActiveRaceCarIndex];
                 lDistanceRemainingEvent.mabPlayerEliminated[leActiveRaceCarIndex] = lpScoringOutputInterface->mabPlayerEliminated[leActiveRaceCarIndex];
                 lDistanceRemainingEvent.mabValid[leActiveRaceCarIndex] = true;
-                lDistanceRemainingEvent.maiOnlineStuntScore[leActiveRaceCarIndex] = lpScoringOutputInterface->maCarScoreData[leActiveRaceCarIndex].GetOnlineStuntScore();
+                lDistanceRemainingEvent.maiOnlineStuntScore[leActiveRaceCarIndex] = lpScoringOutputInterface->maCarScoreData[leActiveRaceCarIndex].miOnlineStuntScore;
             }
             else
             {
@@ -125,14 +125,14 @@ namespace BrnGame
 
         BrnGui::GuiEventRaceDistanceToCheckpoint lDistanceToCheckpoint;
         lDistanceToCheckpoint.mfDistanceToCheckpoint =
-            lpScoringOutputInterface->maCarScoreData[lpScoringOutputInterface->mePlayerRaceCarIndex].GetDistanceToNextCheckpointLive();
+            lpScoringOutputInterface->maCarScoreData[lpScoringOutputInterface->mePlayerRaceCarIndex].mfDistanceToNextCheckpointLive;
         mGuiModule.AddGuiEvent(lDistanceToCheckpoint, lpGuiInput);
 
         CGS_ASSERT_AT(mTimerStatusInterface.GetGameTimerStatus() != 0, "mTimerStatusInterface.GetGameTimerStatus()", CGS_ARTIST_FILE, 481);
         lCurrentStatusEvent.mTime = mTimerStatusInterface.GetGameTimerStatus()->GetTime();
         lCurrentStatusEvent.mfTimestep = mTimerStatusInterface.GetGameTimerStatus()->GetCurrentTimeStep();
         lCurrentStatusEvent.mfDistanceToFinishLive =
-            lpScoringOutputInterface->maCarScoreData[lpScoringOutputInterface->mePlayerRaceCarIndex].GetDistanceToFinishLive();
+            lpScoringOutputInterface->maCarScoreData[lpScoringOutputInterface->mePlayerRaceCarIndex].mfDistanceToFinishLive;
         lCurrentStatusEvent.mfDistanceDrivenInCurrentCar = lpScoringOutputInterface->mfDistanceDrivenInCurrentCar;
         memcpy(lCurrentStatusEvent.maePlayerTeam, lpOnlScoringOutputInterface->maePlayerTeam, sizeof(lCurrentStatusEvent.maePlayerTeam));
 
@@ -163,7 +163,7 @@ namespace BrnGame
             BrnGui::GuiEventScoreUpdate lScoreUpdate;
             lScoreUpdate.meCurrentMedalTarget = lpScoringOutputInterface->meCurrentMedalTarget;
             lScoreUpdate.mfDistanceToNextCheckpoint =
-                lpScoringOutputInterface->maCarScoreData[lpScoringOutputInterface->mePlayerRaceCarIndex].GetDistanceToNextCheckpointLive();
+                lpScoringOutputInterface->maCarScoreData[lpScoringOutputInterface->mePlayerRaceCarIndex].mfDistanceToNextCheckpointLive;
             lScoreUpdate.mfModeTime = lpScoringOutputInterface->mfModeTimeElapsed;
             switch (lpScoringOutputInterface->meGameModeType)
             {
@@ -273,16 +273,16 @@ namespace BrnGame
                     lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mfFinishingTime = lCarScoreData.GetFinishTime().GetFloatVal();
                     lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mFinishingTime = lCarScoreData.GetFinishTime();
                     lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mfDistanceFromFinish = lCarScoreData.GetDistanceToFinish();
-                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].muValue14 = lCarScoreData.GetOnlineStuntScore();
-                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miPointsFromThisRound = lCarScoreData.GetOnlineFinishPositionScore();
-                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miResultsTablePosition = lCarScoreData.GetOnlineStandingsPosition();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].muValue14 = lCarScoreData.miOnlineStuntScore;
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miPointsFromThisRound = lCarScoreData.miOnlineFinishPositionScore;
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miResultsTablePosition = lCarScoreData.miOnlineStandingsPosition;
                     lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miTotalPoints = lpScoringOutputInterface->maiCumulativeScoreData[leOnlinePlayerActiveRaceCarIndex];
                     lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbHasTimedOut = lCarScoreData.GetTimedOut();
-                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbHasDisconnected = lCarScoreData.GetDisconnected();
-                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbWasEliminated = (lCarScoreData.GetEliminatorRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID);
-                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miEliminations = lCarScoreData.GetNumEliminations();
-                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miLandmarksVisited = lCarScoreData.GetOnlinePostEventValueC0();
-                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miCumulativeLandmarksVisited = lCarScoreData.GetCumulativeCheckpoints();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbHasDisconnected = lCarScoreData.mbDisconnected;
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbWasEliminated = (lCarScoreData.meEliminatorRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID);
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miEliminations = lCarScoreData.miNumEliminations;
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miLandmarksVisited = lCarScoreData.muOnlinePostEventValueC0;
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miCumulativeLandmarksVisited = lCarScoreData.miCumulativeCheckpoints;
 
                     if (lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mfFinishingTime > 0.0f ||
                         lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbHasTimedOut ||

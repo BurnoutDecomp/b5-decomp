@@ -360,7 +360,7 @@ void ModeManager::WriteDataToOutput(GameStateModuleIO::ScoringOutputInterface* l
 // X360 0x82327B98. Publish the live per-car race-distance snapshot into the output interface.
 // No-op when there is no current mode. The X360 writes the active-car count + total race distance
 // directly, then loops all eight active-race-car slots writing each car's live distance-to-finish
-// (the CarScoreData +0x18 field, via GetCarData()->GetScoreData()->GetDistanceToFinishLive());
+// (the CarScoreData +0x18 field, via GetCarData()->GetScoreData()->mfDistanceToFinishLive);
 // an absent car (GetCarData returns null) contributes 0.0f. (The X360's per-iteration index asserts
 // -- liRaceCarIndex >= 0 / < KI_MAX_ACTIVE_RACE_CARS, the inlined SetRaceCarDistToFinish bounds
 // check -- are carried by the named setter; the GetCarData enum-range assert is GetCarData's own.)
@@ -451,7 +451,7 @@ void ModeManager::SendModeResults(GameStateModuleIO::GameActionQueue* lpOutputQu
     lAction.meEliminatorIndex    = lpScoringSystem->GetRaceCarEliminatorIndex(lePlayer);
 
     // The eliminated flag (CarData+0xD9 == CarScoreData::mbEliminated) + the per-mode latch byte.
-    lAction.mbWonRound         = lpScoringSystem->GetCarData(lePlayer)->GetScoreData()->GetEliminated();
+    lAction.mbWonRound         = lpScoringSystem->GetCarData(lePlayer)->GetScoreData()->mbEliminated;
     lAction.meBeatenRivalIndex = E_GLOBAL_RACE_CAR_INDEX_INVALID;   // X360 `li r11,-1` -> var_48
     lAction.mbTimedOut         = mbHasTimedOut;
 
@@ -1042,29 +1042,29 @@ EActiveRaceCarIndex ModeManager::GlobalToActiveRaceCarIndex(EGlobalRaceCarIndex 
 //   0x8232799C..0x823279A4  fctiwz / stfiwx / lwz r3 -> return
 u32 ModeManager::GetRoadRageTakedownTarget()
 {
-    const BrnProgression::ProgressionData* lpProgressionData = GetProgressionManager()->GetProgressionData();
+    const BrnProgression::ProgressionData* lpProgressionData = mpProgressionManager->GetProgressionData();
     CGS_ASSERT_AT(lpProgressionData != 0, "lpProgressionData != NULL", CGS_ARTIST_FILE, 1315);
 
     // The rank count comes from a second GetProgressionData call (ARTIST 0x82327590..0x823275B8, PS3 :1152).
     const s8 liLastRankForGameMode =
-        static_cast<s8>(GetProgressionManager()->GetProgressionData()->GetProgressionRankCount() - 1);
+        static_cast<s8>(mpProgressionManager->GetProgressionData()->GetProgressionRankCount() - 1);
     const BrnProgression::ProgressionRankData* lpProgressionRankDataLastRank =
         lpProgressionData->GetProgressionRankData(liLastRankForGameMode);
     CGS_ASSERT_AT(lpProgressionRankDataLastRank != 0, "lpProgressionRankDataLastRank", CGS_ARTIST_FILE, 1320);
 
-    const f32 lfCurrentRank = GetProgressionManager()->GetProgressionRankForGameMode(GameStateModuleIO::E_MODE_ROAD_RAGE);
+    const f32 lfCurrentRank = mpProgressionManager->GetProgressionRankForGameMode(GameStateModuleIO::E_MODE_ROAD_RAGE);
     if (lfCurrentRank >= liLastRankForGameMode)
     {
         return lpProgressionRankDataLastRank->GetRoadRageTakedownTarget();
     }
 
-    const s8 liThisRankForGameMode = GetProgressionManager()->GetProgressionRankForGameMode(GameStateModuleIO::E_MODE_ROAD_RAGE);
+    const s8 liThisRankForGameMode = mpProgressionManager->GetProgressionRankForGameMode(GameStateModuleIO::E_MODE_ROAD_RAGE);
     const BrnProgression::ProgressionRankData* lpProgressionRankDataThisRank =
         lpProgressionData->GetProgressionRankData(liThisRankForGameMode);
     CGS_ASSERT_AT(lpProgressionRankDataThisRank != 0, "lpProgressionRankDataThisRank", CGS_ARTIST_FILE, 1331);
 
     const s8 liNextRankForGameMode =
-        static_cast<s8>(GetProgressionManager()->GetProgressionRankForGameMode(GameStateModuleIO::E_MODE_ROAD_RAGE) + 1);
+        static_cast<s8>(mpProgressionManager->GetProgressionRankForGameMode(GameStateModuleIO::E_MODE_ROAD_RAGE) + 1);
     const BrnProgression::ProgressionRankData* lpProgressionRankDataNextRank =
         lpProgressionData->GetProgressionRankData(liNextRankForGameMode);
     CGS_ASSERT_AT(lpProgressionRankDataNextRank != 0, "lpProgressionRankDataNextRank", CGS_ARTIST_FILE, 1335);
@@ -1083,7 +1083,7 @@ u32 ModeManager::GetRoadRageTakedownTarget()
     const f32 lfTotalNumberOfWinsForNextRank = static_cast<f32>(
         mpProgressionManager->GetRankThresholdForEvent(liThisRankForGameMode + 1, GameStateModuleIO::E_MODE_ROAD_RAGE));
     const f32 lfCurrentEventWins = static_cast<f32>(
-        GetProgressionManager()->GetProfile()->GetNumRankWinsForGameMode(GameStateModuleIO::E_MODE_ROAD_RAGE));
+        mpProgressionManager->GetProfile()->GetNumRankWinsForGameMode(GameStateModuleIO::E_MODE_ROAD_RAGE));
 
     const f32 lfCurrentRelativeEventRatio = (lfCurrentEventWins - lfTotalNumberOfWinsForThisRank) /
                                             (lfTotalNumberOfWinsForNextRank - lfTotalNumberOfWinsForThisRank);
@@ -1458,7 +1458,7 @@ void ModeManager::SetupOpponentData(const StartGameModeParams* lpStartGameModePa
     // ResourcePtr<ProgressionData>::operator->() @0x82325790 (the "Can not instance resource
     // pointer - it has no main memory resource" assert). That IS GetProgressionData().
     const BrnProgression::ProgressionData* lpProgressionData =
-        GetProgressionManager()->GetProgressionData();                                  // DWARF :4856
+        mpProgressionManager->GetProgressionData();                                  // DWARF :4856
 
     const BrnProgression::RaceEventData* lpRaceEventData = lpStartGameModeParams->GetEventData();  // :4857
 
@@ -1473,7 +1473,7 @@ void ModeManager::SetupOpponentData(const StartGameModeParams* lpStartGameModePa
         // though the accessor returns u32.
         const s32   liOpponentCount     = static_cast<s32>(lpRaceEventData->GetStartGridCount());  // :4863
         const CgsID lPlayerCarModelId   = mpGameStateModule->GetCurrentCarId();                    // :4864, ldx gsm+0x456D8
-        const s32   liRank              = GetProgressionManager()->GetProgressionRank();           // :4865, extsb r31, r3
+        const s32   liRank              = mpProgressionManager->GetProgressionRank();           // :4865, extsb r31, r3
         const CgsID lCarId              = mpGameStateModule->GetOriginalCarId(lPlayerCarModelId);  // :4868, 0x8232940C
 
         const BrnProgression::CarOpponentSet* lpOpponentSet =
@@ -1532,13 +1532,13 @@ void ModeManager::SetupOpponentData(const StartGameModeParams* lpStartGameModePa
             // one, forks the rank ratio between the per-mode arm (modes 0/3/7/8) and the global one
             // (0x8237B610 == GetProgressionRankNormalised()).
             f32 lfInterpolationValue;                                                               // :4883
-            if (GetProgressionManager()->DoesGameModeRankUpIndividually(lpStartGameModeParams->GetGameModeType()))
+            if (mpProgressionManager->DoesGameModeRankUpIndividually(lpStartGameModeParams->GetGameModeType()))
             {
-                lfInterpolationValue = GetProgressionManager()->GetProgressionRankForGameModeNormalised(lpStartGameModeParams->GetGameModeType());   // PS3 :4915
+                lfInterpolationValue = mpProgressionManager->GetProgressionRankForGameModeNormalised(lpStartGameModeParams->GetGameModeType());   // PS3 :4915
             }
             else
             {
-                lfInterpolationValue = GetProgressionManager()->GetProgressionRankNormalised();     // PS3 :4919
+                lfInterpolationValue = mpProgressionManager->GetProgressionRankNormalised();     // PS3 :4919
             }
 
             BrnProgression::OpponentBalanceData lRankedUpBalanceGraph;                              // :4884
@@ -3628,7 +3628,7 @@ void ModeManager::SetupOnlineStartingGrid(GameModeParams* lpGameModeParams, s32 
             static_cast<GameStateModuleIO::EPlayerScoringIndex>(liCarIndex));
         lPosAndScore.liGridPosition = liCarIndex;
 
-        if (lPosAndScore.lpCarData != 0 && lPosAndScore.lpCarData->GetScoreData()->GetDisconnected())
+        if (lPosAndScore.lpCarData != 0 && lPosAndScore.lpCarData->GetScoreData()->mbDisconnected)
         {
             laaiTeamMembers[9].Append(lPosAndScore);
         }
@@ -6052,7 +6052,7 @@ void ModeManager::HandleOnlineTeamTakedowns(const BrnNetwork::BrnNetworkModuleIO
     {
         const EActiveRaceCarIndex leRaceCarIndex =
             lpPlayerStatusInterface->GetPlayerStatusData(liIndex)->meActiveRaceCarIndex;
-        if (!lrScoringSystem.GetCarData(leRaceCarIndex)->GetScoreData()->GetEliminated())
+        if (!lrScoringSystem.GetCarData(leRaceCarIndex)->GetScoreData()->mbEliminated)
         {
             if (lpScoringSystem->GetPlayerTeam(leRaceCarIndex) == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
             {
@@ -6070,7 +6070,7 @@ void ModeManager::HandleOnlineTeamTakedowns(const BrnNetwork::BrnNetworkModuleIO
         const EActiveRaceCarIndex leVictimIndex = lTakedownEvent.meVictimIndex;
         const GameStateModuleIO::EPlayerTeam leVictimTeam = lpScoringSystem->GetPlayerTeam(leVictimIndex);
 
-        if (lrScoringSystem.GetCarData(leVictimIndex)->GetScoreData()->GetEliminated())
+        if (lrScoringSystem.GetCarData(leVictimIndex)->GetScoreData()->mbEliminated)
         {
             continue;
         }
@@ -6147,7 +6147,7 @@ void ModeManager::HandleOnlineTeamCheckForModeFinished()
     {
         if (!lpScoringSystem->GetPlayerDisconnected(leRaceCarIndex) &&
             lpScoringSystem->GetPlayerTeam(leRaceCarIndex) == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM &&
-            !lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->GetEliminated() &&
+            !lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->mbEliminated &&
             !lpScoringSystem->HasRaceCarFinished(leRaceCarIndex))
         {
             return;
@@ -6195,7 +6195,7 @@ void ModeManager::HandleOnlineBurningHomeRunCheckForModeFinished()
                 leRaceCarIndex = mpGameStateModule->GetActiveRaceCarIndex(leGlobalRaceCarIndex);
                 if (leRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                 {
-                    lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->SetCompletedBurningHomeRun(true);
+                    lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->mbCompletedBurningHomeRun = true;
 
                     leLocalPlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
                     lbLocalPlayerTimedOut = false;
@@ -6363,7 +6363,7 @@ ModeManager::PreWorldUpdate(GameStateModuleIO::OutputBuffer*              lpOutp
                 if (lpPlayerResultsData->mbValid && lpPlayerResultsData->meActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                 {
                     CarData* lpCarData = mScoringSystem.GetCarData(lpPlayerResultsData->meActiveRaceCarIndex);
-                    if (lpCarData != NULL && lpPlayerResultsData->mbEliminated && !lpCarData->GetScoreData()->GetEliminated())
+                    if (lpCarData != NULL && lpPlayerResultsData->mbEliminated && !lpCarData->GetScoreData()->mbEliminated)
                     {
                         mHUDMessageLogic.meEliminationRaceCarIndex = lpPlayerResultsData->meActiveRaceCarIndex;
                     }
@@ -6895,8 +6895,8 @@ void ModeManager::HandleBurningHomeRunRunnerSwitch(const GameStateModuleIO::Burn
     maCarCheckpointData[leNewRunnerGlobalRaceCarIndex].SetupCheckpoints(static_cast<s32>(muNumLandmarks));
     maCarCheckpointData[leOldRunnerGlobalRaceCarIndex].SetupCheckpoints(static_cast<s32>(muNumLandmarks));
 
-    mScoringSystem.GetCarData(leNewActiveRunnerRaceCarIndex)->GetScoreData()->SetOnlinePostEventValueC0(0);
-    mScoringSystem.GetCarData(leOldRunnerActiveRaceCarIndex)->GetScoreData()->SetOnlinePostEventValueC0(0);
+    mScoringSystem.GetCarData(leNewActiveRunnerRaceCarIndex)->GetScoreData()->muOnlinePostEventValueC0 = 0;
+    mScoringSystem.GetCarData(leOldRunnerActiveRaceCarIndex)->GetScoreData()->muOnlinePostEventValueC0 = 0;
 }
 
 }
@@ -7021,7 +7021,7 @@ void ModeManager::SetPlayerDisconnected(
 
 
     CarData* lpCarData = mScoringSystem.GetCarData(lPlayerID);
-    if (lpCarData != NULL && !lpCarData->GetScoreData()->GetDisconnected())
+    if (lpCarData != NULL && !lpCarData->GetScoreData()->mbDisconnected)
     {
         mScoringSystem.SetPlayerDisconnected(lPlayerID);
 

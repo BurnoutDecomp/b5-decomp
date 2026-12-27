@@ -1054,16 +1054,8 @@ namespace BrnGameState
         miNextFreeSectionSlot = 0;
     }
 
+    // DWARF h:814.
     inline void StreetManager::ClearUpcomingRoadStickiness()
-    {
-        mLeftRoadIndex                = BrnStreetData::KI_INVALID_ROAD_INDEX;
-        mRightRoadIndex               = BrnStreetData::KI_INVALID_ROAD_INDEX;
-        miOriginalInterStateRoadIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;
-        mbRightRoadHighlighted        = false;
-        mbLeftRoadHighlighted         = false;
-    }
-
-    inline void StreetManager::ClearUpcomingRoadIds()
     {
         mfHopefulRoadTimer          = 0.0f;
         mbNeedToUpdateUpcomingRoads = true;
@@ -1119,8 +1111,8 @@ namespace BrnGameState
         mCurrentPlayerSectionExitRight.SetZero();
         mFirstJunctionPosition.SetZero();
         ClearSectionWalkingData();
-        ClearUpcomingRoadStickiness();
         ClearUpcomingRoadIds();
+        ClearUpcomingRoadStickiness();
         mfGuidanceLockTime             = 0.0f;
         mfTimeInJunction               = 0.0f;
         mfTotalTimeGoinTheWrongWay     = 0.0f;
@@ -1427,10 +1419,8 @@ namespace BrnGameState
                                     laSectionWalkData[liNumPortalsToExplore].mEntryPos = lPortalPosition;
                                     laSectionWalkData[liNumPortalsToExplore].mEntryDir = rw::math::fpu::Normalize( laSectionWalkData[liNumPortalsToExplore].mEntryPos - lEntryPos );
 
-                                    // Accept only portals ahead of the player along the original entry direction.
-                                    if ( lOriginalEntryDir.X() * ( laSectionWalkData[liNumPortalsToExplore].mEntryPos.X() - lPlayerPos.X() )
-                                       + lOriginalEntryDir.Y() * ( laSectionWalkData[liNumPortalsToExplore].mEntryPos.Y() - lPlayerPos.Y() )
-                                       + lOriginalEntryDir.Z() * ( laSectionWalkData[liNumPortalsToExplore].mEntryPos.Z() - lPlayerPos.Z() ) >= 0.0f )
+                                    // Accept only portals ahead of the player along the original entry direction (PS3 cpp:1111; ARTIST 0x8233EF70..0x8233EF94).
+                                    if ( rw::math::fpu::Dot( lOriginalEntryDir, laSectionWalkData[liNumPortalsToExplore].mEntryPos - lPlayerPos ) >= 0.0f )
                                     {
                                         laSectionWalkData[liNumPortalsToExplore].mpLinkPortal   = lpPortal;
                                         laSectionWalkData[liNumPortalsToExplore].muSectionIndex = luLinkSectionIndex;
@@ -1439,7 +1429,7 @@ namespace BrnGameState
                                         // Signed entry angle: the turn from the entry direction to the portal.
                                         lEntryCrossProduct = rw::math::fpu::Cross( laSectionWalkData[liNumPortalsToExplore].mEntryDir, lEntryAt );
                                         laSectionWalkData[liNumPortalsToExplore].mfEntryAngle =
-                                            rw::math::fpu::ASin( rw::math::fpu::Sgn( lEntryCrossProduct.Y() ) * rw::math::fpu::Magnitude( lEntryCrossProduct ) );
+                                            rw::math::fpu::ASin( rw::math::fpu::Magnitude( lEntryCrossProduct ) * rw::math::fpu::Sgn( lEntryCrossProduct.Y() ) );
 
                                         ++liNumPortalsToExplore;
                                     }
@@ -1678,7 +1668,7 @@ namespace BrnGameState
                 miHopefulForwardPlayerRoadIndex = miNewestForwardPlayerRoadIndex;
                 miHopefulLeftPlayerRoadIndex    = miNewestLeftPlayerRoadIndex;
                 miHopefulRightPlayerRoadIndex   = miNewestRightPlayerRoadIndex;
-                ClearUpcomingRoadIds();
+                ClearUpcomingRoadStickiness();
             }
             else
             {
@@ -1698,7 +1688,7 @@ namespace BrnGameState
             {
                 if ( mbNeedToUpdateUpcomingRoads )
                 {
-                    ClearUpcomingRoadStickiness();
+                    ClearUpcomingRoadIds();
 
                     if ( miHopefulLeftPlayerRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX )
                     {
@@ -1847,8 +1837,8 @@ namespace BrnGameState
             {
                 // In a junction: drop the upcoming roads, and take the signs down after a while.
                 ClearSectionWalkingData();
-                ClearUpcomingRoadStickiness();
                 ClearUpcomingRoadIds();
+                ClearUpcomingRoadStickiness();
 
                 mfTimeInJunction += lfSimTimeStep;
                 if ( mfTimeInJunction > KF_TIME_IN_JUNCTION_TO_KILL_UPCOMING )

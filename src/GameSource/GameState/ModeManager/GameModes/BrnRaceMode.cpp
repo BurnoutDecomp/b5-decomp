@@ -79,8 +79,8 @@ void RaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
         *CgsDev::Log::gpDebugPrint << "**********************************************************************************************\n";
     }
 
-    lpGameModeParams->SetTrafficDensityScale(
-        lpStartGameModeParams->GetTrafficDensity() * lpProgressionRankData->GetTrafficDensityRace());
+    lpGameModeParams->mfTrafficDensityScale = 
+        lpStartGameModeParams->GetTrafficDensity() * lpProgressionRankData->GetTrafficDensityRace();
     lpGameModeParams->SetLargeVehicleProbability(lpProgressionRankData->GetLargeVehicleProbability());
 
     // The event's start-rival count, clamped to the rank's race-rival number (an unsigned compare, 0x82330334).
@@ -111,10 +111,10 @@ void RaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     lpGameModeParams->SetAIAggresiveCarCount(2);
-    lpGameModeParams->SetStartMechanism(lpStartGameModeParams->GetStartMechanism());
+    lpGameModeParams->meStartMechanism = lpStartGameModeParams->GetStartMechanism();
     lpGameModeParams->SetTrafficLightTriggerId(lpStartGameModeParams->GetTrafficLightTriggerId());
 
-    mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->GetNumRivals() + 1, false);
+    mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->miNumRivals + 1, false);
 
     // DWARF :143 / :144; the call list has GetStartDirection alone, whose array access is the one at 0x82330410.
     Vector3 lPlayerPos;

@@ -188,7 +188,7 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->muJunctionID      = lpStartGameModeParams->GetJunctionID();
     lpGameModeParams->miNumNetworkPlayers = 0;                 // `stb r23, 1(r31)`
     lpGameModeParams->SetNumRivals(0);                         // `stb r23, 0(r31)`
-    lpGameModeParams->SetTrafficDensityScale(0.25f);
+    lpGameModeParams->mfTrafficDensityScale = 0.25f;
 
     // 0x82331F78..0x82331FD4 -- the filtered debug print (PS3 line :77; DWARF's call list names
     // StrStreamBase::operator<<), as RoadRageMode / SurvivorMode print their densities.
@@ -223,13 +223,13 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
                     | GameModeParams::KU_FLAG_DONUT_START);
 
     // 0x8233204C..0x82332050.
-    lpGameModeParams->SetStartMechanism(lpStartGameModeParams->GetStartMechanism());
+    lpGameModeParams->meStartMechanism = lpStartGameModeParams->GetStartMechanism();
 
     // 0x82332054..0x82332078. The console reads the CURRENT miNumRivals back out of the params
     // (`lbz r11, 0(r31); extsb; addi r5, r11, 1`) to size the grid -- rivals plus the player -- so
     // for a stunt race that is exactly one car. lbPushForwards is `li r6,1`.
     lpGameModeParams->SetTrafficLightTriggerId(lpStartGameModeParams->GetTrafficLightTriggerId());
-    mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->GetNumRivals() + 1, true);
+    mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->miNumRivals + 1, true);
 
     // 0x8233207C..0x82332088. `li r4,7` == E_MODE_STUNT_ATTACK; the caller sign-extends the s8
     // result (`extsb r30, r30` @0x82332240) before using it as a rank index.

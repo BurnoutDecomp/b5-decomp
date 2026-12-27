@@ -78,7 +78,7 @@ s32 ScoringSystem::GetNumberOfNetworkPlayersStillConnected() const
          leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
     {
         const CarData& lCar = maCarData[leScoreIndex];
-        if (lCar.GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_COUNT && !lCar.GetScoreData()->GetDisconnected())
+        if (lCar.GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_COUNT && !lCar.GetScoreData()->mbDisconnected)
         {
             ++liCount;
         }
@@ -258,12 +258,12 @@ void ScoringSystem::SaveNetworkRoundData(BrnNetwork::NetworkPlayerID lID, CgsSys
 
         // ---- cumulative-stat header, in the order ARTIST stores it (0x4DE0, 0x4DF4, 0x4DE4, 0x4DE8, 0x4DEC, 0x4DF0,
         //      then the car id at 0x4DD0) ----
-        mOnlineGameResults.mfMetersDriven += lpScoreData->GetDistanceAccumulator();
-        mOnlineGameResults.miMarkedManTakedownsFor += lpScoreData->GetMarkedManTakedownsFor();
-        mOnlineGameResults.miTakedownsFor += lpScoreData->GetTakedowns();
-        mOnlineGameResults.miTakedownsAgainst += lpScoreData->GetTakedownsAgainst();
-        mOnlineGameResults.miTraitorousTakedownsFor += lpScoreData->GetTraitorousTakedownsFor();
-        mOnlineGameResults.miTraitorousTakedownsAgainst += lpScoreData->GetTraitorousTakedownsAgainst();
+        mOnlineGameResults.mfMetersDriven += lpScoreData->mfDistanceAccumulator;
+        mOnlineGameResults.miMarkedManTakedownsFor += lpScoreData->miMarkedManTakedownsFor;
+        mOnlineGameResults.miTakedownsFor += lpScoreData->miTakedowns;
+        mOnlineGameResults.miTakedownsAgainst += lpScoreData->miTakedownsAgainst;
+        mOnlineGameResults.miTraitorousTakedownsFor += lpScoreData->miTraitorousTakedownsFor;
+        mOnlineGameResults.miTraitorousTakedownsAgainst += lpScoreData->miTraitorousTakedownsAgainst;
         mOnlineGameResults.mCarUsed = lpCarData->GetCarID();
 
         // ---- accumulate this round's time: the car's recorded finish time if it has one,
@@ -307,7 +307,7 @@ void ScoringSystem::SaveNetworkRoundData(BrnNetwork::NetworkPlayerID lID, CgsSys
             {
                 const s32 liTeamStuntScore = GetTeamStuntScore(lpCarData->GetTeam());
                 mOnlineGameResults.SetStuntResults(mOnlineGameResults.miNumberOfRoundsPlayed,
-                                                   lpScoreData->GetOnlineStuntScore(), liTeamStuntScore);
+                                                   lpScoreData->miOnlineStuntScore, liTeamStuntScore);
                 break;
             }
 

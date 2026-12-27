@@ -220,6 +220,20 @@ struct ProgressionData
                       BRN_PROGRESSION_ARTIST_HEADER, 310);
         return mpaPlayerCarIds[luIndex];
     }
+    // DWARF h:118, body :394..; ARTIST expands the scan in GameStateModule::StartModeAtLights (0x82397208..0x82397238).
+    const EventJunction* FindEventJunction(u32 luEventJunctionID) const
+    {
+        for (u32 luIndex = 0; luIndex < muEventJunctionCount; ++luIndex)
+        {
+            const EventJunction* lpEventJunction = &GetEventJunctions()[luIndex];
+            if (lpEventJunction->GetID() == luEventJunctionID)
+            {
+                return lpEventJunction;
+            }
+        }
+        return 0;
+    }
+
     const RaceEventData* FindOfflineEvent(u32 luEventID) const
     {
         // DWARF BrnProgressionData.h:427/:429: the loop index luIndex and a lpEventJunction local inside the loop.

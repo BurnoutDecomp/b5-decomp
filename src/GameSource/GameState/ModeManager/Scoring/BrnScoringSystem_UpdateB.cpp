@@ -224,7 +224,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
             {
                 lRaceCarPos = lpActiveRaceCarInterface->maCarsInTheRace[luCarIndex].mPosition;
                 lDifference = lPlayerPos - lRaceCarPos;
-                lpCarData->GetScoreData()->SetDistanceToPlayer(rw::math::vpu::Magnitude(lDifference));
+                lpCarData->GetScoreData()->mfDistanceToPlayer = rw::math::vpu::Magnitude(lDifference);
             }
         }
     }
@@ -258,7 +258,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
             if (lpCar)
             {
                 // miCumulativePoints (+0x130) += miOnlineFinishPositionScore (+0x58)
-                lpCar->IncrementCumulativePoints(lpCar->GetScoreData()->GetOnlineFinishPositionScore());
+                lpCar->IncrementCumulativePoints(lpCar->GetScoreData()->miOnlineFinishPositionScore);
 
                 if (lbFinal)
                 {
@@ -426,16 +426,16 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
                         if (lpCar && lpPlayerResultsData->mbValid)   // ARTIST re-tests the record's valid byte after GetCarData (0x8231FB78)
                         {
                             GameStateModuleIO::CarScoreData* lpScore = lpCar->GetScoreData();
-                            lpScore->SetFinishTime(lpPlayerResultsData->mFinishTime);
-                            lpScore->SetDistanceToFinish(lpPlayerResultsData->mfDistanceToFinish);
-                            lpScore->SetEliminatorRaceCarIndex(
-                                static_cast< ::EActiveRaceCarIndex>(lpPlayerResultsData->meEliminatorIndex));
+                            lpScore->mTotalTime = lpPlayerResultsData->mFinishTime;
+                            lpScore->mfDistanceToFinish = lpPlayerResultsData->mfDistanceToFinish;
+                            lpScore->meEliminatorRaceCarIndex = 
+                                static_cast< ::EActiveRaceCarIndex>(lpPlayerResultsData->meEliminatorIndex);
                             lpScore->SetTimedOut(lpPlayerResultsData->mbTimedOut);
                             // Statement order: the count before the valid flag. ARTIST's schedule (0x8231FBA8 stb 0x68,
                             // 0x8231FBAC lwz the count, 0x8231FBB0 stb 0x6B, 0x8231FBB4 stw 0x64, 0x8231FBBC stb 0xD9)
                             // is what the XDK makes of this order; the flag-first order leaves the 0x6B store a step early.
-                            lpScore->SetNumEliminations(lpPlayerResultsData->miEliminations);
-                            lpScore->SetHasNetworkResults(true);
+                            lpScore->miNumEliminations = lpPlayerResultsData->miEliminations;
+                            lpScore->mbHasNetworkResults = true;
                             lpScore->SetEliminated(lpPlayerResultsData->mbEliminated);
                         }
                     }
@@ -526,7 +526,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
                 const BrnPhysics::Vehicle::RaceCarState* lpState = lpActiveRaceCarInterface->GetRaceCarState(leActiveCarIndex);
                 GameStateModuleIO::CarScoreData*         lpCarScoreData = lpCarData->GetScoreData();
 
-                if (!lpCarScoreData->GetHasFinished())
+                if (!lpCarScoreData->mbHasFinished)
                 {
                     lpCarScoreData->mfDistanceAccumulator += rw::math::fpu::Abs(lpState->mfSpeedMPH) * lfSimTimeStep;
 
@@ -541,7 +541,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
                     }
                     else if (lpCarData->GetDriftDistance() > lpCarScoreData->GetLongestDrift())
                     {
-                        lpCarScoreData->SetLongestDrift(lpCarData->GetDriftDistance());
+                        lpCarScoreData->mfLongestDrift = lpCarData->GetDriftDistance();
                         lpCarData->SetDriftDistance(0.0f);
                     }
                 }
@@ -563,7 +563,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
 
         if (GetCarData(leRaceCarIndex))
         {
-            GetCarData(leRaceCarIndex)->GetScoreData()->SetOnlineStuntScore(liScore);
+            GetCarData(leRaceCarIndex)->GetScoreData()->miOnlineStuntScore = liScore;
         }
     }
 
@@ -577,7 +577,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
     void ScoringSystem::SetNetworkStuntScore(BrnNetwork::NetworkPlayerID lID, s32 liScore)
     {
         CarData* lpCar = GetCarData(lID);
-        lpCar->GetScoreData()->SetOnlineStuntScore(liScore);
+        lpCar->GetScoreData()->miOnlineStuntScore = liScore;
     }
 
     // ------------------------------------------------------------------------
@@ -607,7 +607,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
         {
             GameStateModuleIO::CarScoreData* lpScore = lpCar->GetScoreData();
             lpScore->SetStuntMultiplierInfo(lMultiplierInfo);
-            lpScore->SetCurrentChainableMultiplier(liMultiplier);
+            lpScore->miCurrentChainableMultiplier = liMultiplier;
             lpScore->SetChainActive(true);
         }
     }
@@ -634,10 +634,10 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
 
                 // EXPIRE a stale chain (current time - 300ms past the recorded multiplier slot).
                 if (lpScore->GetChainActive() &&
-                    (liCurrentTimeMs - 300) > lpScore->GetCurrentChainableMultiplier())
+                    (liCurrentTimeMs - 300) > lpScore->miCurrentChainableMultiplier)
                 {
                     lpScore->ClearStuntMultiplierInfo();
-                    lpScore->SetCurrentChainableMultiplier(0);
+                    lpScore->miCurrentChainableMultiplier = 0;
                     lpScore->SetChainActive(false);
                 }
 

@@ -195,13 +195,13 @@ void OnlineFreeBurnLobbyMode::Start(const StartGameModeParams* /*lpStartGameMode
     // start event says traffic is off (event +0xF5 mbIsTrafficOn).
     lpGameModeParams->mbIsOnline = true;
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_CAR_SELECT_ALLOWED);
-    lpGameModeParams->SetTrafficDensityScale(0.5f);
+    lpGameModeParams->mfTrafficDensityScale = 0.5f;
     lpGameModeParams->mbInfiniteBoost       = false;
     lpGameModeParams->meOnlineBoostStrategy = static_cast<EBoostType_Stub>(0);
     lpGameModeParams->SetProgressionRankAsRatio(0.0f);
     if (!lpStartNetworkGameEvent->mbIsTrafficOn)
     {
-        lpGameModeParams->SetTrafficDensityScale(0.0f);
+        lpGameModeParams->mfTrafficDensityScale = 0.0f;
     }
 
     // The eight teams: event +0x78..+0x94 (maePlayerTeam) -> params +0x118..+0x134 (maePlayerTeam).

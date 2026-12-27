@@ -386,7 +386,7 @@ void ScoringSystem::WriteDataToOutput(GameStateModuleIO::ScoringOutputInterface*
         memcpy(&lrOut.maCarScoreData[leRaceCarIndex], lpCarData->GetScoreData(), sizeof(GameStateModuleIO::CarScoreData));
         lrOut.maiCumulativeScoreData[leRaceCarIndex] = lpCarData->GetCumulativePoints();
         lrOut.maCarIds[leRaceCarIndex]               = lpCarData->GetCarID();
-        lrOut.mabPlayerEliminated[leRaceCarIndex]    = lpCarData->GetScoreData()->GetEliminated();
+        lrOut.mabPlayerEliminated[leRaceCarIndex]    = lpCarData->GetScoreData()->mbEliminated;
     }
 
     // ASM lwz 0x4EE8 / stw 0xA38(out): the active-car count published into the output's race-car-index slot.

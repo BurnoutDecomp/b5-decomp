@@ -41,67 +41,31 @@
 #define CGS_ARTIST_FILE_BRNMODEMANAGER "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/BrnModeManager.cpp"
 namespace BrnGameState
 {
-namespace
-{
-    // The online stunt-run mode duration: ARTIST's .data float 0x82CDB7B4 == 0x42B40000 == 90.0f (x360rd),
-    // defined once in BrnOnlineStuntRunMode.cpp (KF_ONLINE_STUNT_RUN_MODE_TIME_LIMIT, declared extern in
-    // its header) and also stored into GameModeParams::mfModeTimeLimit by OnlineStuntRunMode::Start
-    // @0x82339E70 (`lfs` @0x82339F10 -> `stfs 0x6C`). The "leading" generator reads it at 0x823949A4 and
-    // gates on `90.0 - remaining > 10.0` (`fsubs` @0x823949AC, `fcmpu ; ble` vs flt_8202AC38).
-    // [FX-FLOW 2026-09-24] was 120.0f, an inferred length; the image word is 90.0f.
 #define CGS_ARTIST_BRNHUDMESSAGELOGIC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\Hud/BrnHUDMessageLogic.h"
-    // The generator gates (X360 read-only floats). Recognisable round constants from the
-    // comparison context: elapsed > 10s before reporting a new leader. The online time
-    // generator (GenerateOnlineStuntRunTimeMessages) writes its 0 / 31 / 30 as literals.
-    const f32 KF_LEADING_MIN_ELAPSED_SECONDS = 10.0f;   // 0x8202AC38
-
-    // DetectOnlineCrashes' buffer time: `lfs f0, -0x60E8(r25)` @0x8239468C == flt_82029F18, which
-    // the image holds as 0x3FC00000 == 1.5f. The same word seeds mTimeSinceNewLeader in Prepare
-    // (`lfs f1, -4(r29)` @0x82366508).
-    const f32 KF_TIME_TO_BUFFER_CRASHING_CAR_MESSAGES = 1.5f;   // 0x82029F18
-
-    // The buffered-crash pool's capacity; DetectOnlineCrashes' second loop and
-    // RemoveCrashingMessagesForTakendownPlayers both walk every slot (`cmpwi r31, 8`).
-    const s32 KI_NUM_BUFFERED_CRASHING_CARS = 8;
-
-    // [FX-FLOW 2026-09-24, G11-D1 remainder] The race-arm generators' constants, read from the image.
-    //
-    // GenerateLeaderMessages turns the leader's distance lead into seconds by dividing by
-    // flt_82FADF1C, a .bss float the TU initialiser @0x82C4D820..0x82C4D838 sets to
-    // flt_82F31928 (0x3EE4E26D, 0.44704 -- one mph in m/s) `fmuls` flt_82020A70 (0x43200000, 160.0):
-    // 160 mph in m/s, 0x428F0D84. Spelt as the same single-precision product.
-    // KF_MPH_TO_METRES_PER_SECOND is CgsCore::KF_MPH_TO_MPS (DWARF CgsCoreConstants.h:58; ARTIST .data 0x82F31928, loaded by 97 functions).
-    const f32 KF_LEADER_SPLIT_SPEED_MPH     = 160.0f;                                     // flt_82020A70
-    const f32 KF_LEADER_SPLIT_SPEED         = CgsCore::KF_MPH_TO_MPS * KF_LEADER_SPLIT_SPEED_MPH; // flt_82FADF1C
-    // The split is announced only between 1 s and 1000 s: flt_82001C98 (0x3F800000) and
-    // flt_82009E10 (0x447A0000), `blt` / `bgt` @0x82394204 / @0x82394214.
-    const f32 KF_MIN_TIME_SEPARATION_FOR_LEADER_MESSAGES   = 1.0f;                                       // flt_82001C98
-    const f32 KF_MAX_TIME_SEPARATION_FOR_LEADER_MESSAGES   = 1000.0f;                                    // flt_82009E10
-    // GenerateRivalCheckpointMessage announces a rival only this far ahead of the player
-    // (`lfs flt_8200A034` @0x823943CC, 0x43FA0000); GenerateDistanceToFinishMessage steps its next
-    // mark down by the same word (@0x82395B90).
-    const f32 KF_MIN_CHECKPOINT_MESSAGE_SEPARATION = 500.0f;                               // flt_8200A034
-    // GenerateFirstOrLastMessage's debounce: a new leader is announced once it has held the lead
-    // for flt_82029F18 (0x3FC00000, 1.5 s -- KF_TIME_TO_BUFFER_CRASHING_CAR_MESSAGES's word), a new last
-    // place after flt_82029F1C (0x40F00000, 7.5 s). Prepare seeds the two clocks with the same words.
-    const f32 KF_NEW_LEADER_MESSAGE_SECONDS = 1.5f;                                       // flt_82029F18
-    const f32 KF_NEW_LAST_MESSAGE_SECONDS   = 7.5f;                                       // flt_82029F1C
-    // GenerateDistanceToFinishMessage forms its first mark from distance minus 100 m
-    // and a 500 m modulus (the first word of unk_8202AEE0, 0x43FA0000). The quotient
-    // is rounded toward zero by vrfiz, including for negative inputs. A distance of FLT_MAX (flt_82CDB9AC,
-    // 0x7F7FFFFF) means "no distance yet"; the literal -1.0 (flt_820037C8, 0xBF800000) is Prepare's "not set".
-    const f32 KF_DISTANCE_TO_FINISH_MESSAGE_SEPARATION = 500.0f;                                // unk_8202AEE0[0]
-    const f32 KF_RACE_START_NO_DISTANCE_MESSAGE_DISTANCE  = 100.0f;                                // flt_820049E0
-    const f32 KF_NO_RACE_DISTANCE                = 3.4028234663852886e+38f;               // flt_82CDB9AC (FLT_MAX)
-
-    // X360 HUDMessageLogic's online Road Rage generators (0x82395218, 0x823953B0,
-    // 0x82395548). Values are confirmed by the named ARTIST loads and bounded x360rd reads.
-    const f32 KF_BLUE_TEAM_ESCAPE_MIN_GAP_METRES  = 400.0f;       // 0x8200889C
-    const f32 KF_BLUE_TEAM_ESCAPE_SECONDS        = 60.0f;        // 0x82004C6C
-    const f32 KF_BLUE_TEAM_BEHIND_GAP_METRES     = 15.0f;        // 0x8202AEC4
-    const f32 KF_BLUE_TEAM_BEHIND_SECONDS        = 8.0f;         // 0x82029F04
-    const f32 KF_INITIAL_DISTANCE_BOUNDARY       = 5.0f;         // 0x8200426C (0x40A00000)
-}
+#ifndef BRN_GAMESTATE_UNITY
+// Build accommodation: DWARF BrnGameStateModule.cpp:127..:141 declares these with internal linkage in the unit's first member, and
+// ARTIST's HUDMessageLogic functions read them there (0x82029EF8..0x82029F1C). This member compiled alone needs its own copy.
+static const f32 KF_BLUE_TEAM_IS_ESCAPING_DISTANCE   = 400.0f;   // 0x82029EF8
+static const f32 KF_BLUE_TEAM_IS_ESCAPING_TIME       = 60.0f;   // 0x82029EFC
+static const f32 KF_BLUE_TEAM_IS_BEHIND_YOU_DISTANCE = 15.0f;   // 0x82029F00
+static const f32 KF_BLUE_TEAM_IS_BEHIND_YOU_TIME     = 8.0f;   // 0x82029F04
+static const f32 KF_TIME_TO_REGISTER_NEW_LEAD        = 1.5f;   // 0x82029F18
+static const f32 KF_TIME_TO_REGISTER_NEW_LAST        = 7.5f;   // 0x82029F1C
+#endif
+// DWARF BrnHUDMessageLogic.cpp's file-scope constants, in its order; the words are ARTIST's 0x8202AED0..0x8202AEE4.
+// 160 mph in m/s, written by the unit's initialiser 0x82C4D820 (0x82F31928 * 160.0 from 0x82020A70) into 0x82FADF1C.
+static const f32 KF_AVERAGE_RACE_SPEED_MPS                   = CgsCore::KF_MPH_TO_MPS * 160.0f;   // 0x82FADF1C
+static const f32 KF_MIN_TIME_SEPARATION_FOR_LEADER_MESSAGES  = 1.0f;      // 0x8202AED0
+static const f32 KF_MAX_TIME_SEPARATION_FOR_LEADER_MESSAGES  = 1000.0f;   // 0x8202AED4
+static const f32 KF_MIN_CHECKPOINT_MESSAGE_SEPARATION        = 500.0f;    // 0x8202AED8
+static const f32 KF_RACE_START_NO_DISTANCE_MESSAGE_DISTANCE  = 100.0f;    // 0x8202AEDC
+static const f32 KF_DISTANCE_TO_FINISH_MESSAGE_SEPARATION    = 500.0f;    // 0x8202AEE0 (anchor of 0x82395AF4)
+static const f32 KF_TIME_TO_BUFFER_CRASHING_CAR_MESSAGES     = 1.5f;      // 0x8202AEE4 (DetectOnlineCrashes loads the pooled 0x82029F18)
+// The X360 stunt run messages came after DWARF's build, so these two have no recorded name.
+static const s32 KI_SCORE_MILESTONE             = 1000000;   // 0x8202AEEC
+static const f32 KF_LEADING_MIN_ELAPSED_SECONDS = 10.0f;     // 0x8202AEF0
+// The buffered-crash pool's capacity; both walks of the pool end at 8 (`cmpwi r31, 8`).
+static const s32 KI_NUM_BUFFERED_CRASHING_CARS = 8;
 
 // ============================================================================
 // Lifecycle + per-frame entry points.
@@ -189,13 +153,13 @@ void HUDMessageLogic::Prepare()
     mRivalCheckpointID = 0;
     miBurningHomeRunCrashesToGo = 0;                                    // +0x24C
 
-    mfNextMileBoundaryForMessage = KF_INITIAL_DISTANCE_BOUNDARY;        // +0x204
-    mfNextKMBoundaryForMessage   = KF_INITIAL_DISTANCE_BOUNDARY;        // +0x208
+    mfNextMileBoundaryForMessage = 5.0f;        // +0x204  5.0: 0x8200426C
+    mfNextKMBoundaryForMessage   = 5.0f;        // +0x208  5.0: 0x8200426C
     mfBlueTeamIsAheadTime        = 0.0f;                                // +0x20C
     mfBlueTeamIsBehindTime       = 0.0f;                                // +0x210
 
-    mTimeSinceNewLeader.SetFloatVal(KF_NEW_LEADER_MESSAGE_SECONDS);     // +0x214  1.5 s
-    mTimeSinceNewLast.SetFloatVal(KF_NEW_LAST_MESSAGE_SECONDS);         // +0x21C  7.5 s
+    mTimeSinceNewLeader.SetFloatVal(KF_TIME_TO_REGISTER_NEW_LEAD);     // +0x214  1.5 s
+    mTimeSinceNewLast.SetFloatVal(KF_TIME_TO_REGISTER_NEW_LAST);         // +0x21C  7.5 s
 
     mbDoneNeckAndNeck = false;                                          // +0x238
     mfNextDistanceToFinishMessage = -1.0f;                              // +0x250
@@ -447,7 +411,7 @@ void HUDMessageLogic::GenerateLeaderMessages(
     }
 
     const f32 lfDistanceSeparation = lfSecondDistanceToFinish - lfLeaderDistanceToFinish;
-    const f32 lfTimeSeparation     = lfDistanceSeparation / KF_LEADER_SPLIT_SPEED;
+    const f32 lfTimeSeparation     = lfDistanceSeparation / KF_AVERAGE_RACE_SPEED_MPS;
     if (lfTimeSeparation < KF_MIN_TIME_SEPARATION_FOR_LEADER_MESSAGES)
     {
         return;
@@ -571,9 +535,9 @@ void HUDMessageLogic::GenerateFirstOrLastMessage(
         {
             mTimeSinceNewLeader.SetFloatVal(0.0f);
         }
-        if (mTimeSinceNewLeader < KF_NEW_LEADER_MESSAGE_SECONDS)
+        if (mTimeSinceNewLeader < KF_TIME_TO_REGISTER_NEW_LEAD)
         {
-            if (mTimeSinceNewLeader + lfTimeStep >= KF_NEW_LEADER_MESSAGE_SECONDS)
+            if (mTimeSinceNewLeader + lfTimeStep >= KF_TIME_TO_REGISTER_NEW_LEAD)
             {
                 const EActiveRaceCarIndex leLeadCarIndex = lpScoringSystem->GetLead();
                 if (leLeadCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID && leLeadCarIndex != lePlayerActiveRaceCarIndex)
@@ -594,9 +558,9 @@ void HUDMessageLogic::GenerateFirstOrLastMessage(
     {
         mTimeSinceNewLast.SetFloatVal(0.0f);
     }
-    if (mTimeSinceNewLast < KF_NEW_LAST_MESSAGE_SECONDS)
+    if (mTimeSinceNewLast < KF_TIME_TO_REGISTER_NEW_LAST)
     {
-        if (mTimeSinceNewLast + lfTimeStep >= KF_NEW_LAST_MESSAGE_SECONDS)
+        if (mTimeSinceNewLast + lfTimeStep >= KF_TIME_TO_REGISTER_NEW_LAST)
         {
             const EActiveRaceCarIndex leLastCarIndex = lpScoringSystem->GetLast();
             if (leLastCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID && leLastCarIndex != lePlayerActiveRaceCarIndex)
@@ -631,7 +595,7 @@ void HUDMessageLogic::GenerateDistanceToFinishMessage(ScoringSystem* lpScoringSy
     }
 
     const f32 lfPlayerDistanceToFinish = lpScoringSystem->GetRaceCarDistanceToFinish(lePlayerRaceCarIndex);
-    if (lfPlayerDistanceToFinish == KF_NO_RACE_DISTANCE)
+    if (lfPlayerDistanceToFinish == BrnWorld::KF_INVALID_DISTANCE)
     {
         return;
     }
@@ -1096,7 +1060,6 @@ void HUDMessageLogic::GenerateOnlineStuntRunTimeMessages(
 // milestone this frame, announce it with that rival's network id; then clear the watch slot.
 void HUDMessageLogic::GenerateOnlineStuntRunScoreMessages(ScoringSystem* lpScoringSystem)
 {
-    const s32 KI_SCORE_MILESTONE = 1000000;
 
     const EActiveRaceCarIndex leWatchedCar = miScoreMessageRaceCarIndex;
     if (leWatchedCar == -1)
@@ -1149,14 +1112,14 @@ void HUDMessageLogic::GenerateOnlineBlueTeamEscapingMessage(
             {
                 lfLocalDistanceToFinish = lpScoringSystem->GetRaceCarDistanceToFinish(leRaceCarIndex);
 
-                if (!lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->GetEliminated() &&
+                if (!lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->mbEliminated &&
                     lpScoringSystem->GetPlayerTeam(leRaceCarIndex) ==
                         GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
                 {
                     lbFoundBlueTeam = true;
                     // ARTIST uses fcmpu + bge: include unordered values by spelling this as
                     // "not less" rather than C++ >= (which is false for NaN).
-                    if (!((lfLocalDistanceToFinish + KF_BLUE_TEAM_ESCAPE_MIN_GAP_METRES) < lfDistanceToFinish))
+                    if (!((lfLocalDistanceToFinish + KF_BLUE_TEAM_IS_ESCAPING_DISTANCE) < lfDistanceToFinish))
                     {
                         lbBlueTeamIsEscaping = false;
                         break;
@@ -1174,7 +1137,7 @@ void HUDMessageLogic::GenerateOnlineBlueTeamEscapingMessage(
             }
 
             // ARTIST uses fcmpu + ble-to-skip; an unordered timer falls through and posts.
-            if (!(mfBlueTeamIsAheadTime <= KF_BLUE_TEAM_ESCAPE_SECONDS))
+            if (!(mfBlueTeamIsAheadTime <= KF_BLUE_TEAM_IS_ESCAPING_TIME))
             {
                 GameStateModuleIO::BlueTeamIsEscapingAction lAction;
                 mActionQueue.AddGameAction(lAction);
@@ -1212,12 +1175,12 @@ void HUDMessageLogic::GenerateOnlineBlueTeamAreBehindYouMessage(
             {
                 lfLocalDistanceToFinish = lpScoringSystem->GetRaceCarDistanceToFinish(leRaceCarIndex);
 
-                if (!lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->GetEliminated() &&
+                if (!lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->mbEliminated &&
                     lpScoringSystem->GetPlayerTeam(leRaceCarIndex) !=
                         GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
                 {
                     lbFoundBlueTeam = true;
-                    if (lfLocalDistanceToFinish < (lfDistanceToFinish + KF_BLUE_TEAM_BEHIND_GAP_METRES))
+                    if (lfLocalDistanceToFinish < (lfDistanceToFinish + KF_BLUE_TEAM_IS_BEHIND_YOU_DISTANCE))
                     {
                         lbBlueTeamIsBehindYou = false;
                         break;
@@ -1235,7 +1198,7 @@ void HUDMessageLogic::GenerateOnlineBlueTeamAreBehindYouMessage(
             }
 
             // ARTIST uses fcmpu + ble-to-skip; an unordered timer falls through and posts.
-            if (!(mfBlueTeamIsBehindTime <= KF_BLUE_TEAM_BEHIND_SECONDS))
+            if (!(mfBlueTeamIsBehindTime <= KF_BLUE_TEAM_IS_BEHIND_YOU_TIME))
             {
                 GameStateModuleIO::BlueTeamIsBehindYouAction lAction;
                 mActionQueue.AddGameAction(lAction);
@@ -1277,7 +1240,7 @@ void HUDMessageLogic::GenerateOnlineLeaderMilestoneMessage(
         {
             liPosition = lpScoringSystem->GetCarRacePosition(leRaceCarIndex);
 
-            if (!lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->GetEliminated())
+            if (!lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->mbEliminated)
             {
                 if ((lpScoringSystem->GetPlayerTeam(leRaceCarIndex) != GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM ||
                      lpScoringSystem->GetPlayerTeam(leRaceCarIndex) != GameStateModuleIO::E_PLAYER_TEAM_NONE) &&

@@ -240,8 +240,8 @@ namespace BrnGameState
                 Vector2(600.0f, static_cast<f32>(mpScoringSystem->GetNumberOfActiveCars() + 1) * (KF_TEXT_SCALE + KF_ROW_GAP)),
                 KU_BOX_COLOUR);
 
-            // The text starts 2 (0x820211CC) and 3 (0x82020F90) units inside the box.
-            lv2Position = Vector2(lv2Position.GetX() + 2.0f, lv2Position.GetY() + 3.0f);
+            // The text starts 3 (0x82020F90) units right of and 2 (0x820211CC) below the box's corner (0x82337DC8, 0x82337DE0).
+            lv2Position = Vector2(lv2Position.GetX() + 3.0f, lv2Position.GetY() + 2.0f);
 
             // Seven columns, each as wide as its longest entry.
             for (s32 liColumn = 0; liColumn < 7; ++liColumn)

@@ -153,8 +153,8 @@ bool OnlineStuntRunMode::ShouldFinish(ScoringSystem* lpScoringSystem)
                 // X360 reads the per-car eliminated flag (CarScoreData +0xD9) and the disconnected
                 // flag (CarScoreData +0x69), both through the embedded score record. A player who
                 // is still in keeps the run going (ARTIST leaves for the return at once).
-                if (!lpCarData->GetScoreData()->GetEliminated()
-                    && !lpCarData->GetScoreData()->GetDisconnected())
+                if (!lpCarData->GetScoreData()->mbEliminated
+                    && !lpCarData->GetScoreData()->mbDisconnected)
                 {
                     return false;
                 }
@@ -224,20 +224,18 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     lpGameModeParams->Construct(lpStartGameModeParams->GetGameModeType());
 
-    lpGameModeParams->mbIsOnline = true;                                    // *(a3+148) = 1
-
-    // muFlags |= KU_FLAG_CLEAR_NEARBY_TRAFFIC (0x800).
-    lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);
-
-    lpGameModeParams->SetTrafficDensityScale(KF_STUNT_RUN_TRAFFIC_DENSITY);  // *(a3+48) = 0.40000001 (0x82021210)
-    // `stw r30(0),0x840` / `stw r30(0),0x844` @0x82339EE4 / 0x82339EE8: the default player / AI route-finding style,
-    // stored explicitly although Construct already zeroes both (the member is still the ERouteFindingStyle_Stub
-    // placeholder, so the enumerator has no name here).
+    // The order of the online siblings (BrnOnlineRaceMode.cpp's Start): the styles around the flags, then the online byte and the
+    // density. ARTIST stores the byte first (0x82339ECC) and the flags last (0x82339EEC); both styles are 0 again after Construct
+    // (0x82339EE4 / 0x82339EE8; the member is still the ERouteFindingStyle_Stub placeholder, so the enumerator has no name here).
     lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(0));
+    lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);
     lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(0));
+    lpGameModeParams->mbIsOnline = true;
+    lpGameModeParams->mfTrafficDensityScale = KF_STUNT_RUN_TRAFFIC_DENSITY;   // 0.4 (0x82021210)
+
     lpGameModeParams->mbInfiniteBoost = false;                              // *(a3+316) = 0
     lpGameModeParams->SetProgressionRankAsRatio(0.0f);                      // *(a3+4) = 0.0 (flt_82001CC0)
-    lpGameModeParams->SetStartMechanism(E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS); // *(a3+60) = 2
+    lpGameModeParams->meStartMechanism = E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS; // *(a3+60) = 2
     lpGameModeParams->meOnlineBoostStrategy =
         static_cast<EBoostType_Stub>(lpStartNetworkGameEvent->meBoostType); // *(a3+320) = *(v6+236)
     // *(a3+108) = flt_82CDB7B4 (90.0f): +0x6C is mfModeTimeLimit under the pinned medal run
@@ -269,7 +267,7 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // Traffic off -> density 0; traffic-checking off -> disable traffic checking.
     if (!lpStartNetworkGameEvent->mbIsTrafficOn)
     {
-        lpGameModeParams->SetTrafficDensityScale(0.0f);                     // *(a3+48) = 0.0
+        lpGameModeParams->mfTrafficDensityScale = 0.0f;                     // *(a3+48) = 0.0
     }
     if (!lpStartNetworkGameEvent->mbIsTrafficCheckingOn)
     {

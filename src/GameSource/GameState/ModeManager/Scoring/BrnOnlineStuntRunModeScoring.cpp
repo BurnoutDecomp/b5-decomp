@@ -108,7 +108,7 @@ s32 OnlineStuntRunModeScoring::GetTeamScore(s32 liTeam, const ScoringSystem* lpS
         const CarData* lpCarData = lpScoringSystem->GetCarData(leEnumIndex);
         if (lpCarData != NULL && static_cast<s32>(lpCarData->GetTeam()) == liTeam)
         {
-            liTeamScore += lpCarData->GetScoreData()->GetOnlineStuntScore();
+            liTeamScore += lpCarData->GetScoreData()->miOnlineStuntScore;
         }
     }
 
@@ -142,8 +142,8 @@ void OnlineStuntRunModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSyste
 
         laPlayerData[leEnumIndex].miRaceCarIndex  = leEnumIndex;
         laPlayerData[leEnumIndex].mbOnWinningTeam = (static_cast<s32>(lpCarData->GetTeam()) == liWinningTeam);
-        laPlayerData[leEnumIndex].miScore         = lpScore->GetOnlineStuntScore();
-        laPlayerData[leEnumIndex].mbDisconnected  = lpScore->GetDisconnected();
+        laPlayerData[leEnumIndex].miScore         = lpScore->miOnlineStuntScore;
+        laPlayerData[leEnumIndex].mbDisconnected  = lpScore->mbDisconnected;
     }
 
     // ---- (2) team tally: one row per contesting team ----
@@ -189,15 +189,15 @@ void OnlineStuntRunModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSyste
         {
             CGS_ASSERT_AT(lpCarData->GetTeam() >= 0, "lpCarData->GetTeam() >= GsmIO::E_PLAYER_TEAM_START", CGS_ARTIST_FILE, 208);
             CGS_ASSERT_AT(lpCarData->GetTeam() < KI_MAX_PLAYER_TEAMS, "lpCarData->GetTeam() < GsmIO::E_PLAYER_TEAM_COUNT", CGS_ARTIST_FILE, 209);
-            lpScore->SetOnlineRacePoints(laTeamStandings[lpCarData->GetTeam()]);
+            lpScore->miOnlineFinishPositionScore = laTeamStandings[lpCarData->GetTeam()];
         }
         else
         {
-            lpScore->SetOnlineRacePoints(0);
+            lpScore->miOnlineFinishPositionScore = 0;
         }
 
         SetPlayerPosition(lRow.miRaceCarIndex, leEnumIndex);
-        lpScore->SetOnlineFinishPosition(leEnumIndex);
+        lpScore->miOnlineStandingsPosition = leEnumIndex;
     }
 }
 

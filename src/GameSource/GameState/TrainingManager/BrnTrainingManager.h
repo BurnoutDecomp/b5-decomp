@@ -164,7 +164,6 @@ public:
     // and each compares it against 77 == BrnProgression::E_TRAINING_TYPE_NOT_TIMED_COUNT, i.e.
     // "a BLOCKING (non-timed) tip is latched right now, so do not offer / do not start an event".
     // De-inlined to this named accessor so no reconstructed body pokes the byte offset.
-    BrnProgression::ETrainingType GetCurrentTrainingType() const { return meCurrentTrainingType; }
 
     // X360 0x823590A0. True when a tip of this type is allowed in the current game mode. PRE-EXISTING
     // (was private); surfaced public additively so the DriveThruManager TU's TryPlayTrainingTip guard

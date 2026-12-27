@@ -18,6 +18,8 @@ namespace BrnStreetData { struct StreetData; }
      ResourcePtrAssertTypeMatches<Type, BrnTrigger::TriggerData>::value || \
      ResourcePtrAssertTypeMatches<Type, BrnAI::AISectionsData>::value || \
      ResourcePtrAssertTypeMatches<Type, BrnStreetData::StreetData>::value)
+// BrnHUDMessageLogic.cpp reads BrnGameStateModule.cpp's static constants by name.
+#define BRN_GAMESTATE_UNITY
 #include "../GameState/BrnGameStateModule.cpp"
 #include "../GameState/GameStateModule_GetActiveRaceCarIndexFromNetworkPlayer.cpp"  // holds functions of BrnGameStateModule.cpp (x360 tree split)
 #include "../GameState/GameStateModule_SendSetUpAllDriveThrus.cpp"  // holds functions of BrnGameStateModule.cpp (x360 tree split)

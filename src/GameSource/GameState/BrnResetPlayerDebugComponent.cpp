@@ -146,7 +146,7 @@ namespace BrnGameState
 
         lStream.Reset();
         lStream << "Default wheel name: " << lpVehicleData->GetDefaultWheelName();
-        if (mpGameStateModule->GetWheelList()->FindWheelIndexFromName(lpVehicleData->GetDefaultWheelName()) == -1)
+        if (mpGameStateModule->mpWheelList->FindWheelIndexFromName(lpVehicleData->GetDefaultWheelName()) == -1)
         {
             lStream << " - WHEEL NOT FOUND IN GAME";
         }
@@ -183,9 +183,7 @@ namespace BrnGameState
         GameStateModuleIO::TeleportPlayerCarEvent lEvent;
         lEvent.mPosition = maLocationPositions[miCurrentLocationIndex];
         lEvent.mDirection = maLocationDirections[miCurrentLocationIndex];
-        mpGameStateModule->GetDebugGameEventQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lEvent),
-            GameStateModuleIO::E_EVENT_TELEPORT_PLAYER_CAR, sizeof(lEvent));
+        mpGameStateModule->mLastGameEventQueue.AddGameEvent(lEvent);
     }
 
     // ARTIST 0x82382B20 checks the full current-mode pointer, then queues the
@@ -195,13 +193,11 @@ namespace BrnGameState
         if (!mpGameStateModule->GetModeManager()->IsInGameMode())
         {
             GameStateModuleIO::ChangePlayerCarEvent lEvent;
-            lEvent.mbResetPlayerCamera = true;
             lEvent.mCarModelId = maCarVersionIds[miCurrentCarVersionIndex];
-            lEvent.mWheelModelId = mpGameStateModule->GetWheelList()->GetWheelData(miCurrentWheelIndex)->mID;
+            lEvent.mbResetPlayerCamera = true;
+            lEvent.mWheelModelId = mpGameStateModule->mpWheelList->GetWheelData(miCurrentWheelIndex)->GetId();
             lEvent.mbKeepResetSection = true;
-            mpGameStateModule->GetDebugGameEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lEvent),
-                GameStateModuleIO::E_EVENT_CHANGE_PLAYER_CAR, sizeof(lEvent));
+            mpGameStateModule->mLastGameEventQueue.AddGameEvent(lEvent);
         }
     }
 
@@ -243,59 +239,44 @@ namespace BrnGameState
         // DWARF BrnResetPlayerDebugComponent.cpp:404..:422: liCarIndex, liCarCount, lpVehicleData,
         // lacCarIdString, lStrStream. ARTIST re-reads the vehicle list from the game state module
         // (0x82382C50 / 0x82382CB4 / 0x82382DC8) and the filter prefix (0x82382CE0) every time.
-        s32 liCarIndex = 0;
+        s32 liCarIndex;
         s32 liCarCount = 0;
         miCurrentCarIndex = 0;
 
-        for (liCarIndex = 0; liCarIndex < mpGameStateModule->GetVehicleList()->GetVehicleCount(); ++liCarIndex)
+        // PS3 cpp:409 tests both bounds in the loop header; :414 and :420 open the two nested blocks.
+        for (liCarIndex = 0; liCarIndex < mpGameStateModule->mpVehicleList->GetVehicleCount() && liCarCount < KI_MAX_CAR_NAME_COUNT; ++liCarIndex)
         {
-            if (liCarCount >= KI_MAX_CAR_NAME_COUNT)
+            const BrnResource::VehicleListEntry* lpVehicleData = mpGameStateModule->mpVehicleList->GetVehicleData(liCarIndex);
+
+            // Only parent entries are listed: a variant holds its parent's id (+8).
+            if (lpVehicleData->GetParentId() == 0)
             {
-                break;
+                char lacCarIdString[KI_CGSID_STRING_LEN];
+                CgsIDUnCompress(lpVehicleData->GetId(), lacCarIdString);
+
+                if (::strncmp(lacCarIdString, KAPC_CAR_FILTER_PREFIXES[miCurrentCarFilter],
+                              ::strlen(KAPC_CAR_FILTER_PREFIXES[miCurrentCarFilter])) == 0)
+                {
+                    // "<vehicle name> - <id>"; operator<< prints "<NULLSTRING>" for a null name (0x82382D34..0x82382D54).
+                    CgsDev::StrStream lStrStream(maCarStrings[liCarCount], KI_CAR_TEXT_LENGTH);
+                    lStrStream << lpVehicleData->GetVehicleName() << " - " << lacCarIdString;
+
+                    // The option name is read back from the stream's buffer pointer (0x82382D90 `lwz 0x68(r1)`).
+                    maCarNames[liCarCount].miValue = liCarCount;
+                    maCarNames[liCarCount].mpcName = lStrStream.GetBuffer();
+                    maCarIds[liCarCount]           = lpVehicleData->GetId();
+
+                    if (mpGameStateModule->GetCurrentCarId() == lpVehicleData->GetId())
+                    {
+                        miCurrentCarIndex = liCarCount;
+                    }
+
+                    ++liCarCount;
+                }
             }
-
-            const BrnResource::VehicleListEntry* lpVehicleData = mpGameStateModule->GetVehicleList()->GetVehicleData(liCarIndex);
-
-            // Skip "child"/variant entries (the X360 tests the parent-id qword @+8 != 0).
-            if (lpVehicleData->GetParentId() != 0)
-            {
-                continue;
-            }
-
-            // Expand the car id to its printable form and apply the filter prefix.
-            char lacCarIdString[KI_CGSID_STRING_LEN];
-            CgsIDUnCompress(lpVehicleData->GetId(), lacCarIdString);
-
-            if (::strncmp(lacCarIdString, KAPC_CAR_FILTER_PREFIXES[miCurrentCarFilter],
-                          ::strlen(KAPC_CAR_FILTER_PREFIXES[miCurrentCarFilter])) != 0)
-            {
-                continue;
-            }
-
-            // Build the "<vehicle name> - <id>" label into this option's backing string. The X360
-            // streams the entry's display name (entry+0x30; operator<<(const char*) substitutes
-            // "<NULLSTRING>" for null, 0x82382D34..0x82382D54), then " - " (0x8202F5C0) and the id string.
-            CgsDev::StrStream lStrStream(maCarStrings[liCarCount], KI_CAR_TEXT_LENGTH);
-            lStrStream << lpVehicleData->GetVehicleName() << " - " << lacCarIdString;
-
-            // 0x82382D90..0x82382DA0: the option name is read back from the stream's buffer pointer
-            // (lwz 0x68(r1)); the id is re-read from the entry.
-            maCarNames[liCarCount].miValue = liCarCount;
-            maCarNames[liCarCount].mpcName = lStrStream.GetBuffer();
-            maCarIds[liCarCount]           = lpVehicleData->GetId();
-
-            // Pre-select this option when it is the player's currently-active car (X360 compares the
-            // active player car id at GSM+0x456D8 against this entry's id).
-            if (mpGameStateModule->GetCurrentCarId() == lpVehicleData->GetId())
-            {
-                miCurrentCarIndex = liCarCount;
-            }
-
-            ++liCarCount;
         }
 
-        // X360 clamps the upper bound to 99 (0x82382DE0..0x82382DEC).
-        SetRange(&miCurrentCarIndex, 0, (liCarCount - 1 >= KI_MAX_CAR_NAME_COUNT - 1) ? KI_MAX_CAR_NAME_COUNT - 1 : liCarCount - 1);
+        SetRange(&miCurrentCarIndex, 0, rw::math::fpu::Min<s32>(liCarCount - 1, KI_MAX_CAR_NAME_COUNT - 1));   // 0x82382DE0..0x82382DEC
 
         OnChangeCarSelection();
     }
@@ -311,7 +292,7 @@ namespace BrnGameState
         s32 liCarCount = 0;
         s32 liCarIndex;
         const BrnResource::VehicleList* lpVehicleList = mpGameStateModule->GetVehicleList();
-        const BrnResource::WheelList*   lpWheelList   = mpGameStateModule->GetWheelList();
+        const BrnResource::WheelList*   lpWheelList   = mpGameStateModule->mpWheelList;
 
         // The wheel scan re-evaluates the selected car's entry on every pass (ARTIST 0x82376FC4..0x82377004: the
         // header-inline GetVehicleData(CgsID), GetVehicleIndex then the entry or NULL below 0, sits inside the loop).
@@ -386,10 +367,10 @@ namespace BrnGameState
 
         // --- the wheel list, with the player's wheel selected
         for (liWheelIndex = 0;
-             liWheelIndex < mpGameStateModule->GetWheelList()->GetWheelCount() && liWheelIndex < KI_MAX_WHEEL_NAME_COUNT;
+             liWheelIndex < mpGameStateModule->mpWheelList->GetWheelCount() && liWheelIndex < KI_MAX_WHEEL_NAME_COUNT;
              ++liWheelIndex)
         {
-            const BrnResource::WheelListEntry* lpWheelData = mpGameStateModule->GetWheelList()->GetWheelData(liWheelIndex);
+            const BrnResource::WheelListEntry* lpWheelData = mpGameStateModule->mpWheelList->GetWheelData(liWheelIndex);
 
             if (lpWheelData->mID == mpGameStateModule->GetCurrentWheelId())
             {
@@ -466,7 +447,7 @@ namespace BrnGameState
 
         RegisterVariable(&miCurrentWheelIndex, "Wheel");
         SetOptions(&miCurrentWheelIndex, maWheelNames);
-        SetRange(&miCurrentWheelIndex, 0, rw::math::fpu::Min<s32>(mpGameStateModule->GetWheelList()->GetWheelCount() - 1, KI_MAX_WHEEL_NAME_COUNT - 1));
+        SetRange(&miCurrentWheelIndex, 0, rw::math::fpu::Min<s32>(mpGameStateModule->mpWheelList->GetWheelCount() - 1, KI_MAX_WHEEL_NAME_COUNT - 1));
 
         RegisterVariable(&mbShowCarInfo, "Show car info");
 

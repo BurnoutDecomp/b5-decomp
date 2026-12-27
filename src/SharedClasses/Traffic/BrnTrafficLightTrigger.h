@@ -81,8 +81,8 @@ public:
         TriggerId::Set(static_cast<u8>(KU_LIGHT_TRIGGER_ID_OWNER_TAG >> 24), luIndex);
     }
 
-    // :66 -- `stw -1` (DWARF callers: BrnTriggerQueryManager.cpp:34 / :316, BrnModeManager.cpp:2395, BrnMapIconManager.cpp:227 / :1267).
-    void SetInvalid() { SetID(0xFFFFFFFFu); }
+    // :66 -- `stw -1` through TriggerId::SetIndex (DWARF callers: BrnTriggerQueryManager.cpp:34 / :316, BrnModeManager.cpp:2395, BrnMapIconManager.cpp:227 / :1267).
+    void SetInvalid() { TriggerId::SetIndex(0xFFFFFFFFu); }
 
     // :70 -- neither half all-ones. TrafficData::GetJunctionLogicBoxForTrafficLight 0x82207FA4..0x82207FB4 and
     // GetStartDataForTrafficLight 0x8231CC5C..0x8231CC70 extract the hull (extrwi 16,8) and test it against 0xFFFF,

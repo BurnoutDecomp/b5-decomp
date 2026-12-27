@@ -464,7 +464,7 @@ void DeveloperChallengeManager::OnEventWin(s32 liGameModeType)
 
         // `lwz r11, 0xFC(r3) ; cmpwi 0 ; ble` 0x8238DE64: CarScoreData::miBarrelRollCount (written by
         // ScoringSystem::PlayerPerformedBarrelRolls 0x823634D0, zeroed by CarScoreData::ClearData).
-        if (lpCarData->GetScoreData()->GetBarrelRollCount() > 0)
+        if (lpCarData->GetScoreData()->miBarrelRollCount > 0)
         {
             // 0x8238DE70..0x8238DE9C `addis r30, mpGameStateModule, 4 ; addi r30, r30, -0x6820` == the
             // module's embedded mLastActiveRaceCarInterface, then the `lpActiveCarInterface` assert (:346).

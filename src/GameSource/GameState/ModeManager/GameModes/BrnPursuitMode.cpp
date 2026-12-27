@@ -31,8 +31,8 @@ void PursuitMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     // Traffic density = the start params' base density scaled by the rank's pursuit factor
     // (ProgressionRankData::mfTrafficDensityPursuit, +0x14; DWARF :282/:124).
-    lpGameModeParams->SetTrafficDensityScale(
-        lpStartGameModeParams->GetTrafficDensity() * lpProgressionRankData->GetTrafficDensityPursuit());
+    lpGameModeParams->mfTrafficDensityScale = 
+        lpStartGameModeParams->GetTrafficDensity() * lpProgressionRankData->GetTrafficDensityPursuit();
 
     lpGameModeParams->SetProgressionRankAsRatio(lpStartGameModeParams->GetProgressionRankAsRatio());
 

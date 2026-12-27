@@ -94,7 +94,7 @@ namespace BrnGameState
     const f32 TakedownManager::KF_MIN_SPEED_FOR_PLAYER_RESET            = 40.0f  * CgsCore::KF_MPH_TO_MPS;   // 0x82FADF14
     const f32 TakedownManager::KF_MAX_SPEED_FOR_PLAYER_RESET            = 140.0f * CgsCore::KF_MPH_TO_MPS;   // 0x82FAE05C
     // UpdatePlayerResetStatus @0x82388CD4: the tilt angle vs flt_82CDBDC0 (0x3F490FDB == pi/4)
-    const f32 TakedownManager::KF_MIN_ANGLE_FOR_PLAYER_RESET            = 0.785398185f; // 0x82CDBDC0
+    const f32 TakedownManager::KF_MIN_ANGLE_FOR_PLAYER_RESET            = 45.0f * rw::math::fpu::DEGREES_TO_RADIANS; // 0x82CDBDC0, in .data as a folded product
     // UpdatePlayerResetStatus @0x82388D00: |angular velocity| vs flt_8202AEB8 (2.5)
     const f32 TakedownManager::KF_MAX_ANGULAR_VELOCITY_FOR_PLAYER_RESET = 2.5f;      // 0x8202AEB8
     // UpdatePlayerResetStatus @0x82388CC0: mfTimeWithWheelsOffGround vs flt_82001DA0 (0.5)

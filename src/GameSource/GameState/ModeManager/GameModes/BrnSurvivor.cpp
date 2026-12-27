@@ -43,7 +43,7 @@ void SurvivorMode::Start(const StartGameModeParams* lpStartGameModeParams,
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpStartGameModeParams->GetTrafficDensity() :             "
                                   << lpStartGameModeParams->GetTrafficDensity() << "\n";
-    lpGameModeParams->SetTrafficDensityScale(lpStartGameModeParams->GetTrafficDensity() * lpProgressionRankData->GetTrafficDensitySurvival());
+    lpGameModeParams->mfTrafficDensityScale = lpStartGameModeParams->GetTrafficDensity() * lpProgressionRankData->GetTrafficDensitySurvival();
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpProgressionRankData->GetLargeVehicleProbability() :    "
                                   << lpProgressionRankData->GetLargeVehicleProbability() << "\n";
@@ -66,9 +66,9 @@ void SurvivorMode::Start(const StartGameModeParams* lpStartGameModeParams,
         | GameModeParams::KU_FLAG_AI_RESET_ON_TRACK_BEHIND
         | GameModeParams::KU_FLAG_ENFORCE_SOFT_TAKEDOWNS
         | GameModeParams::KU_FLAG_SET_OPPONENTS_TO_COPS);
-    lpGameModeParams->SetStartMechanism(lpStartGameModeParams->GetStartMechanism());
+    lpGameModeParams->meStartMechanism = lpStartGameModeParams->GetStartMechanism();
     lpGameModeParams->SetTrafficLightTriggerId(lpStartGameModeParams->GetTrafficLightTriggerId());
-    mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->GetNumRivals() + 1, false);
+    mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->miNumRivals + 1, false);
     lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(2));
     lpGameModeParams->SetAIAggresiveCarCount(miMaxOpponentCount);
     lpGameModeParams->SetPlayerWreckCount(CalculateMaxPlayerWrecks(lpStartGameModeParams));

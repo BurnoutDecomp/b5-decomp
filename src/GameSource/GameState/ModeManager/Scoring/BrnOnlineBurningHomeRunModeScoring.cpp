@@ -227,10 +227,10 @@ OnlineBurningHomeRunModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSyst
         laFinishTimes[leRaceCarIndex].mNetworkPlayerID               = lpCarData->GetNetworkPlayerID();
         laFinishTimes[leRaceCarIndex].mFinishTime                    = lpCarScoreData->GetFinishTime();
         laFinishTimes[leRaceCarIndex].mbTimedOut                     = lpCarScoreData->GetTimedOut();
-        laFinishTimes[leRaceCarIndex].mbDisconnected                 = lpCarScoreData->GetDisconnected();
-        laFinishTimes[leRaceCarIndex].miNumberOfCumlativeCheckpoints = lpCarScoreData->GetCumulativeCheckpoints();
-        laFinishTimes[leRaceCarIndex].mbCompletedBurningHomeRun      = lpCarScoreData->GetCompletedBurningHomeRun();
-        laFinishTimes[leRaceCarIndex].miTakedowns                    = lpCarScoreData->GetTakedowns();
+        laFinishTimes[leRaceCarIndex].mbDisconnected                 = lpCarScoreData->mbDisconnected;
+        laFinishTimes[leRaceCarIndex].miNumberOfCumlativeCheckpoints = lpCarScoreData->miCumulativeCheckpoints;
+        laFinishTimes[leRaceCarIndex].mbCompletedBurningHomeRun      = lpCarScoreData->mbCompletedBurningHomeRun;
+        laFinishTimes[leRaceCarIndex].miTakedowns                    = lpCarScoreData->miTakedowns;
         laFinishTimes[leRaceCarIndex].mTimeAsRunner                  = lpCarScoreData->GetTimeAsRunner();
     }
 
@@ -254,14 +254,14 @@ OnlineBurningHomeRunModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSyst
             GameStateModuleIO::CarScoreData* lpCarScoreData = lpCarData->GetScoreData();
             if (laFinishTimes[liIndex].mbDisconnected)
             {
-                lpCarScoreData->SetOnlineRacePoints(0);
+                lpCarScoreData->miOnlineFinishPositionScore = 0;
             }
             else
             {
-                lpCarScoreData->SetOnlineRacePoints(liScore);
+                lpCarScoreData->miOnlineFinishPositionScore = liScore;
                 --liScore;
             }
-            lpCarScoreData->SetOnlineFinishPosition(liIndex);
+            lpCarScoreData->miOnlineStandingsPosition = liIndex;
 
             SetPlayerPosition(leRaceCarIndex, liIndex);
         }

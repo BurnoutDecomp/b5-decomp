@@ -102,8 +102,7 @@ namespace fpu
     template <class T>
     inline Vector3Template<T> Cross(const Vector3Template<T>& a, const Vector3Template<T>& b)
     {
-        Vector3Template<T> r;
-        Cross(a, b, r);
+        const Vector3Template<T> r(a.Y() * b.Z() - a.Z() * b.Y(), a.Z() * b.X() - a.X() * b.Z(), a.X() * b.Y() - a.Y() * b.X());
         return r;
     }
 

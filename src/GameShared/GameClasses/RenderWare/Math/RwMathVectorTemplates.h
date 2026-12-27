@@ -573,9 +573,9 @@ namespace rw { namespace math { namespace fpu {
 template<typename Type>
 inline bool IsSimilar(const Vector3Template<Type>& a, const Vector3Template<Type>& b, Type tolerance)
 {
-    return std::fabs(a.X() - b.X()) <= tolerance
-        && std::fabs(a.Y() - b.Y()) <= tolerance
-        && std::fabs(a.Z() - b.Z()) <= tolerance;
+    return Abs(a.X() - b.X()) <= tolerance
+        && Abs(a.Y() - b.Y()) <= tolerance
+        && Abs(a.Z() - b.Z()) <= tolerance;
 }
 // ARTIST 0x8231A638.
 template<typename Type>

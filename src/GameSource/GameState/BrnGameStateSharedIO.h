@@ -837,20 +837,13 @@ namespace BrnGameState
             // X360 binary they read CarData fields at +0x144 / +0x148 (past sizeof(CarScoreData)),
             // so they live on CarData (see BrnScoringSystem.h), not on this record.
             const CgsSystem::Time& GetFinishTime() const  { return mTotalTime; }              // +0x00
-            void            SetFinishTime(const CgsSystem::Time& lTime) { mTotalTime = lTime; }  // +0x00 (RegisterFinishForCar writes the accumulated total race time)
             f32             GetDistanceToFinish() const     { return mfDistanceToFinish; }      // +0x48
-            s32             GetTakedowns() const            { return miTakedowns; }             // +0x4C
-            void            SetTakedowns(s32 liTakedowns)   { miTakedowns = liTakedowns; }      // +0x4C (UpdateTakedowns/UpdatePaybackTakedowns @0x8232AC88/0x82338320 increment the aggressor's takedown count)
             bool            GetTimedOut() const             { return mbTimedOut; }              // +0x68
             void            SetTimedOut(bool lbTimedOut)    { mbTimedOut = lbTimedOut; }        // +0x68 (UpdateNetworkPlayerResults stb 0x68)
-            bool            GetDisconnected() const         { return mbDisconnected; }          // +0x69
             void            SetDisconnected(bool lbDisconnected) { mbDisconnected = lbDisconnected; } // +0x69 (Set/Clear-PlayerDisconnected)
             const CgsSystem::Time& GetTimeAsRunner() const         { return maTimeInTeam[E_PLAYER_TEAM_BLUE_TEAM]; }           // +0x84
-            bool            GetCompletedBurningHomeRun() const { return mbCompletedBurningHomeRun; } // +0xBC
             // [FX-GS 2026-09-23, crash-parity G11-D4] the flag's one writer:
             // ModeManager::HandleOnlineBurningHomeRunCheckForModeFinished `stb 1, 0xBC(r3)` @0x82328B3C.
-            void            SetCompletedBurningHomeRun(bool lbCompleted) { mbCompletedBurningHomeRun = lbCompleted; } // +0xBC
-            s32             GetCumulativeCheckpoints() const { return miCumulativeCheckpoints; } // +0xC4
             // The checkpoint tallies ModeManager::HasRaceCarHitValidCheckpoint bumps (ARTIST 0x82329B24 / 0x82329B3C).
             void            IncrementCumulativeCheckpoints() { ++miCumulativeCheckpoints; }     // +0xC4
             void            IncrementCheckpointValueC0()     { ++muOnlinePostEventValueC0; }    // +0xC0
@@ -861,8 +854,6 @@ namespace BrnGameState
             // first call SetOnlineRacePoints, the Burning-Home-Run scorer spells it
             // SetOnlineFinishPosition; both target +0x58, so they are unified here. Likewise the
             // second slot (+0x5C, ClearData = -1) is the standings rank.
-            void SetOnlineRacePoints(s32 liPoints)          { miOnlineFinishPositionScore = liPoints; } // +0x58
-            void SetOnlineFinishPosition(s32 liPosition)    { miOnlineStandingsPosition = liPosition; } // +0x5C
 
             // ===== Race / team-stat scoring accessors (grown for ScoringSystem query/update) =====
             //
@@ -870,19 +861,10 @@ namespace BrnGameState
             // Inline so the ScoringSystem TU needs no out-of-line body. Offsets are the X360-proven
             // field offsets documented on each member in the private section below.
             s32             GetRacePosition() const                { return muRacePosition; }            // +0x08
-            void            SetRacePosition(s32 liPosition)        { muRacePosition = liPosition; }       // +0x08
 
-            s32             GetHighestRacePosition() const         { return muHighestPosition; }      // +0x0C
-            void            SetHighestRacePosition(s32 liPosition) { muHighestPosition = liPosition; } // +0x0C
 
-            s32             GetCompletedLaps() const               { return muCompletedLaps; }            // +0x10
-            void            SetCompletedLaps(s32 liLaps)           { muCompletedLaps = liLaps; }          // +0x10
 
-            s32             GetFinishPosition() const              { return muFinishPosition; }           // +0x14
-            void            SetFinishPosition(s32 liPosition)      { muFinishPosition = liPosition; }     // +0x14
 
-            f32             GetDistanceToFinishLive() const        { return mfDistanceToFinishLive; }     // +0x18
-            void            SetDistanceToFinishLive(f32 lfDistance) { mfDistanceToFinishLive = lfDistance; } // +0x18
 
             // Per-lap times, KU_MAX_LAPS == 4 (8-byte Time stride at +0x24).
             // ARTIST's callers (e.g. ScoringSystem::GetRaceCarFastestLapTime 0x8231F880) read and store the lap slot
@@ -896,62 +878,28 @@ namespace BrnGameState
                 maaLapTimes[luLap] = lTime;
             }
 
-            bool            GetHasFinished() const                 { return mbHasFinished; }              // +0x45
-            void            SetHasFinished(bool lbHasFinished)     { mbHasFinished = lbHasFinished; }     // +0x45
 
             // Getter for mfDistanceToFinish already exists above (GetDistanceToFinish, +0x48);
             // add the matching setter (SetPlayerEliminated captures the live distance into this slot).
-            void            SetDistanceToFinish(f32 lfDistance)    { mfDistanceToFinish = lfDistance; }   // +0x48
 
-            s32             GetTakedownsAgainst() const            { return miTakedownsAgainst; }         // +0x50
-            void            SetTakedownsAgainst(s32 liTakedowns)   { miTakedownsAgainst = liTakedowns; }  // +0x50
-            s32             GetMarkedManTakedownsFor() const       { return miMarkedManTakedownsFor; }       // +0x54
-            void            SetMarkedManTakedownsFor(s32 li)       { miMarkedManTakedownsFor = li; }         // +0x54 (UpdateCrashes @0x8231F9B8 increments this per primary crash -- see crash-tally FLAG below)
-            s32             GetTraitorousTakedownsFor() const      { return miTraitorousTakedownsFor; }      // +0x120
-            void            SetTraitorousTakedownsFor(s32 li)      { miTraitorousTakedownsFor = li; }        // +0x120 (UpdateTakedowns @0x8232AC88 increments on a same-team "traitorous" takedown)
-            s32             GetTraitorousTakedownsAgainst() const  { return miTraitorousTakedownsAgainst; }  // +0x124
-            void            SetTraitorousTakedownsAgainst(s32 li)  { miTraitorousTakedownsAgainst = li; }    // +0x124 (UpdateTakedowns @0x8232AC88 increments on a same-team "traitorous" takedown)
 
             // Marked-man takedown-event tallies (UpdateTakedowns @0x8232AC88 increments the +0x108
             // aggressor / +0x10C victim slot when TakedownEvent::mbMarkedManTakeDown is set).
-            s32             GetMarkedManTakedownEventsFor() const         { return miMarkedManTakedownEventsFor; }     // +0x108
-            void            SetMarkedManTakedownEventsFor(s32 li)         { miMarkedManTakedownEventsFor = li; }       // +0x108
-            s32             GetMarkedManTakedownEventsAgainst() const     { return miMarkedManTakedownEventsAgainst; } // +0x10C
-            void            SetMarkedManTakedownEventsAgainst(s32 li)     { miMarkedManTakedownEventsAgainst = li; }   // +0x10C
 
             // Payback / dirty-trick takedown tallies (UpdatePaybackTakedowns @0x82338320 increments
             // the for/against pair selected by the DirtyTrickEvent status word: status 2 -> +0x110/+0x114,
             // status 4 -> +0x118/+0x11C).
-            s32             GetPaybackTakedownsType2For() const           { return miPaybackTakedownsType2For; }       // +0x110
-            void            SetPaybackTakedownsType2For(s32 li)           { miPaybackTakedownsType2For = li; }         // +0x110
-            s32             GetPaybackTakedownsType2Against() const       { return miPaybackTakedownsType2Against; }   // +0x114
-            void            SetPaybackTakedownsType2Against(s32 li)       { miPaybackTakedownsType2Against = li; }     // +0x114
-            s32             GetPaybackTakedownsType4For() const           { return miPaybackTakedownsType4For; }       // +0x118
-            void            SetPaybackTakedownsType4For(s32 li)           { miPaybackTakedownsType4For = li; }         // +0x118
-            s32             GetPaybackTakedownsType4Against() const       { return miPaybackTakedownsType4Against; }   // +0x11C
-            void            SetPaybackTakedownsType4Against(s32 li)       { miPaybackTakedownsType4Against = li; }     // +0x11C
 
             // Setter for +0x58 already exists above (SetOnlineRacePoints); add the matching getter
             // (UpdateCumulativeResults reads this slot).
-            s32             GetOnlineFinishPositionScore() const   { return miOnlineFinishPositionScore; } // +0x58
-            s32             GetOnlineStandingsPosition() const     { return miOnlineStandingsPosition; }  // +0x5C
             // ARTIST 823EF070 loads this original 32-bit slot into the online
             // results record. Its gameplay name is not attested by DecFIGS.
-            u32             GetOnlinePostEventValueC0() const      { return muOnlinePostEventValueC0; }   // +0xC0
             // ModeManager::HandleBurningHomeRunRunnerSwitch zeroes it for both runners (`stw 0, 0xC0`).
-            void            SetOnlinePostEventValueC0(u32 luValue) { muOnlinePostEventValueC0 = luValue; } // +0xC0
 
-            EActiveRaceCarIndex GetEliminatorRaceCarIndex() const  { return meEliminatorRaceCarIndex; }   // +0x60
-            void            SetEliminatorRaceCarIndex(EActiveRaceCarIndex leIndex) { meEliminatorRaceCarIndex = leIndex; } // +0x60
 
-            s32             GetNumEliminations() const             { return miNumEliminations; }          // +0x64
-            void            SetNumEliminations(s32 liEliminations) { miNumEliminations = liEliminations; } // +0x64
 
-            CgsSystem::Time& GetTimeInCurrentTeam() { return mTimeInCurrentTeam; }
-            void SetTimeInCurrentTeam(CgsSystem::Time lTime) { mTimeInCurrentTeam = lTime; }
             CgsSystem::Time& GetTimeInTeam(EPlayerTeam leTeam) { return maTimeInTeam[leTeam]; }
 
-            bool            GetEliminated() const                  { return mbEliminated; }               // +0xD9
             void            SetEliminated(bool lbEliminated)       { mbEliminated = lbEliminated; }       // +0xD9
 
             // +0x6B flag. ClearData (0x821F2B28) zeroes it (stb 0,0x6B); UpdateNetworkPlayerResults
@@ -959,14 +907,8 @@ namespace BrnGameState
             // network result this update. FLAG: identity inferred from those two writes only -- no
             // DWARF name -- so "HasNetworkResults" is a best-guess for the results-applied/valid
             // semantic; treat as provisional (the byte itself is the X360-proven +0x6B slot).
-            bool            GetHasNetworkResults() const            { return mbHasNetworkResults; }        // +0x6B
-            void            SetHasNetworkResults(bool lbHasResults) { mbHasNetworkResults = lbHasResults; } // +0x6B
 
-            CgsSystem::Time GetTimeInFirstPlace() const            { return mTimeInFirstPlace; }          // +0xE0
-            void            SetTimeInFirstPlace(CgsSystem::Time lTime) { mTimeInFirstPlace = lTime; }     // +0xE0
 
-            CgsSystem::Time GetTimeInLastPlace() const             { return mTimeInLastPlace; }           // +0xE8
-            void            SetTimeInLastPlace(CgsSystem::Time lTime) { mTimeInLastPlace = lTime; }       // +0xE8
 
             CgsSystem::Time GetTimeBoosting() const                { return mTimeBoosting; }              // +0xF0
             void            SetTimeBoosting(CgsSystem::Time lTime) { mTimeBoosting = lTime; }             // +0xF0
@@ -975,27 +917,17 @@ namespace BrnGameState
             // |GetPlayerPosition() - thisCar.mPosition| each frame and stores it here (X360
             // stfs 0x1C(GetCarData)). First of the two f32 words ClearData zeroes at +0x1C/+0x20.
             f32             GetDistanceToPlayer() const            { return mfDistanceToPlayer; }         // +0x1C
-            void            SetDistanceToPlayer(f32 lfDistance)    { mfDistanceToPlayer = lfDistance; }   // +0x1C
-            f32             GetDistanceToNextCheckpointLive() const { return mfDistanceToNextCheckpointLive; }  // +0x20
-            void            SetDistanceToNextCheckpointLive(f32 lf) { mfDistanceToNextCheckpointLive = lf; }    // +0x20
-            bool            GetRacePositionImproved() const         { return mbRacePositionImproved; }          // +0x44
-            void            SetRacePositionImproved(bool lbImproved) { mbRacePositionImproved = lbImproved; }   // +0x44
 
             // Per-frame distance accumulator (f32). UpdateGeneralStats (X360 0x8232B8C0) reads it,
             // adds |currentSpeed| * deltaTime, and writes it back each frame
             // (X360 v27[55] == byte offset 0xDC on GetCarData == this record).
-            f32             GetDistanceAccumulator() const         { return mfDistanceAccumulator; }      // +0xDC
-            void            SetDistanceAccumulator(f32 lfDistance) { mfDistanceAccumulator = lfDistance; } // +0xDC
 
             // Longest-drift / longest-continuous-run max distance (f32). UpdateGeneralStats
             // (X360 0x8232B8C0) writes the recorded maximum here (stfs 0xF8(GetCarData)).
             f32             GetLongestDrift() const                { return mfLongestDrift; }             // +0xF8
-            void            SetLongestDrift(f32 lfDistance)        { mfLongestDrift = lfDistance; }       // +0xF8
 
             // Per-car online stunt score (+0xD4). Summed per-team by ScoringSystem::GetTeamStuntScore
             // and read by the online stunt-run scorer's gather loop.
-            s32             GetOnlineStuntScore() const            { return miOnlineStuntScore; }         // +0xD4
-            void            SetOnlineStuntScore(s32 liScore)       { miOnlineStuntScore = liScore; }      // +0xD4
 
             const BrnNetwork::StuntMultiplierMessage::MultiplierInfo& GetStuntMultiplierInfo() const
             {
@@ -1011,8 +943,6 @@ namespace BrnGameState
                 mStuntMultiplierInfo.mu16FlatSpins = 0;
                 mStuntMultiplierInfo.mu16BarrelRolls = 0;
             }
-            s32 GetCurrentChainableMultiplier() const { return miCurrentChainableMultiplier; }
-            void SetCurrentChainableMultiplier(s32 liMultiplier) { miCurrentChainableMultiplier = liMultiplier; }
             bool GetChainActive() const { return mbChainActive != 0; }
             void SetChainActive(bool lbActive) { mbChainActive = lbActive ? 1 : 0; }
 
@@ -1022,8 +952,6 @@ namespace BrnGameState
             // (asm 0x8236352C lwz 0xFC(r3) / add / 0x82363534 stw 0xFC(r3)). Carved as a named s32 out of
             // the old maStorageFC[12] pad PRESERVING the record's sizeof (an 8-byte pad now covers
             // +0x100..+0x108; ClearData zeroes +0xFC/+0x100/+0x104).
-            s32             GetBarrelRollCount() const             { return miBarrelRollCount; }          // +0xFC
-            void            SetBarrelRollCount(s32 liCount)        { miBarrelRollCount = liCount; }       // +0xFC
             void            AddBarrelRolls(s32 liCount)            { miBarrelRollCount += liCount; }      // +0xFC
 
             // The members are public: DWARF prints the struct (BrnGameStateSharedIO.h:464) with no access specifier ahead of

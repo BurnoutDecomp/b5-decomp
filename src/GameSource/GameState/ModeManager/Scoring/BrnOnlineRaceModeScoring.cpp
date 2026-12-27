@@ -199,7 +199,7 @@ void OnlineRaceModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSystem, s
         laFinishTimes[leRaceCarIndex].mFinishTime        = lpCarScoreData->GetFinishTime();
         laFinishTimes[leRaceCarIndex].mfDistanceToFinish = lpCarScoreData->GetDistanceToFinish();
         laFinishTimes[leRaceCarIndex].mbTimedOut         = lpCarScoreData->GetTimedOut();
-        laFinishTimes[leRaceCarIndex].mbDisconnected     = lpCarScoreData->GetDisconnected();
+        laFinishTimes[leRaceCarIndex].mbDisconnected     = lpCarScoreData->mbDisconnected;
         // mbFinished is left at its gather default; the sort derives "finished" from mFinishTime.
     }
 
@@ -223,14 +223,14 @@ void OnlineRaceModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSystem, s
             GameStateModuleIO::CarScoreData* lpCarScoreData = lpCarData->GetScoreData();
             if (laFinishTimes[liIndex].mbDisconnected)
             {
-                lpCarScoreData->SetOnlineRacePoints(0);
+                lpCarScoreData->miOnlineFinishPositionScore = 0;
             }
             else
             {
-                lpCarScoreData->SetOnlineRacePoints(liScore);
+                lpCarScoreData->miOnlineFinishPositionScore = liScore;
                 --liScore;
             }
-            lpCarScoreData->SetOnlineFinishPosition(liIndex);
+            lpCarScoreData->miOnlineStandingsPosition = liIndex;
             SetPlayerPosition(leRaceCarIndex, liIndex);
         }
     }

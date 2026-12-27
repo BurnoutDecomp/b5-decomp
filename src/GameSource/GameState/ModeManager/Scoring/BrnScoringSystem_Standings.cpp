@@ -167,7 +167,7 @@ namespace BrnGameState
         for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
         {
             CarData* lpCarData = GetCarData(leActiveRaceCarIndex);
-            if (lpCarData && !lpCarData->GetScoreData()->GetDisconnected())
+            if (lpCarData && !lpCarData->GetScoreData()->mbDisconnected)
             {
                 ++liNumPlayers;
             }
@@ -189,7 +189,7 @@ namespace BrnGameState
             const CarData* lpCarData = GetCarData(leActiveRaceCarIndex);
             if (lpCarData &&
                 lpCarData->GetTeam() == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM &&
-                !lpCarData->GetScoreData()->GetEliminated())
+                !lpCarData->GetScoreData()->mbEliminated)
             {
                 return false;
             }
@@ -217,7 +217,7 @@ namespace BrnGameState
             {
                 lpCar->SetTeam(leTeam);
                 // DWARF/ARTIST: Time::SetFloatVal on the member in place (0x8231FEDC, r3 = score + 0x6C).
-                lpCar->GetScoreData()->GetTimeInCurrentTeam().SetFloatVal(0.0f);
+                lpCar->GetScoreData()->mTimeInCurrentTeam.SetFloatVal(0.0f);
             }
         }
     }

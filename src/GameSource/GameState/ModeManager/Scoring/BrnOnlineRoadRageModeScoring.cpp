@@ -125,14 +125,14 @@ void OnlineRoadRageModeScoring::CalculateRedTeamEliminations(const ScoringSystem
         const CarData* lpCarData = lpScoringSystem->GetCarData(leRaceCarIndex);
         if (lpCarData != NULL)
         {
-            if (lpCarData->GetScoreData()->GetEliminatorRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            if (lpCarData->GetScoreData()->meEliminatorRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
             {
-                CGS_ASSERT_AT((lpCarData->GetScoreData()->GetEliminatorRaceCarIndex() > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                                  (lpCarData->GetScoreData()->GetEliminatorRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                CGS_ASSERT_AT((lpCarData->GetScoreData()->meEliminatorRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                                  (lpCarData->GetScoreData()->meEliminatorRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                               "( lpCarData->GetScoreData()->meEliminatorRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )"
                               " && ( lpCarData->GetScoreData()->meEliminatorRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )",
                               CGS_ARTIST_FILE, 701);
-                ++maiEliminationCount[lpCarData->GetScoreData()->GetEliminatorRaceCarIndex()];
+                ++maiEliminationCount[lpCarData->GetScoreData()->meEliminatorRaceCarIndex];
             }
         }
     }
@@ -161,7 +161,7 @@ void OnlineRoadRageModeScoring::CalculateBlueTeamFinishTypes(const ScoringSystem
         if (lpCarData != NULL)
         {
             const GameStateModuleIO::CarScoreData* lpScore = lpCarData->GetScoreData();
-            if (lpScore->GetEliminatorRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            if (lpScore->meEliminatorRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
             {
                 maeBlueTeamFinishTypes[leRaceCarIndex] = GameStateModuleIO::E_BLUE_TEAM_FINISH_TYPE_ELIMINATED;
             }
@@ -229,9 +229,9 @@ int OnlineRoadRageModeScoring::_CompareForTablePosition(const void* lpData1, con
 
     // Still racing: no finish time, not timed out, not disconnected.
     lbPlayer1Racing = (lpPlayer1->mpScoreData->GetFinishTime().GetFloatVal() == 0.0f) &&
-                      !lpPlayer1->mpScoreData->GetTimedOut() && !lpPlayer1->mpScoreData->GetDisconnected();
+                      !lpPlayer1->mpScoreData->GetTimedOut() && !lpPlayer1->mpScoreData->mbDisconnected;
     lbPlayer2Racing = (lpPlayer2->mpScoreData->GetFinishTime().GetFloatVal() == 0.0f) &&
-                      !lpPlayer2->mpScoreData->GetTimedOut() && !lpPlayer2->mpScoreData->GetDisconnected();
+                      !lpPlayer2->mpScoreData->GetTimedOut() && !lpPlayer2->mpScoreData->mbDisconnected;
 
     // Empty rows sort last.
     if (lpPlayer1->mNetworkPlayerID == -1)
@@ -266,22 +266,22 @@ int OnlineRoadRageModeScoring::_CompareForTablePosition(const void* lpData1, con
     }
 
     // Disconnected rows behind connected ones, then the online position score (+0x58), then timed-out rows behind.
-    if (lpPlayer1->mpScoreData->GetDisconnected() && lpPlayer2->mpScoreData->GetDisconnected())
+    if (lpPlayer1->mpScoreData->mbDisconnected && lpPlayer2->mpScoreData->mbDisconnected)
     {
     }
-    else if (lpPlayer2->mpScoreData->GetDisconnected())
+    else if (lpPlayer2->mpScoreData->mbDisconnected)
     {
         return -1;
     }
-    else if (lpPlayer1->mpScoreData->GetDisconnected())
+    else if (lpPlayer1->mpScoreData->mbDisconnected)
     {
         return 1;
     }
-    else if (lpPlayer1->mpScoreData->GetOnlineFinishPositionScore() > lpPlayer2->mpScoreData->GetOnlineFinishPositionScore())
+    else if (lpPlayer1->mpScoreData->miOnlineFinishPositionScore > lpPlayer2->mpScoreData->miOnlineFinishPositionScore)
     {
         return -1;
     }
-    else if (lpPlayer1->mpScoreData->GetOnlineFinishPositionScore() < lpPlayer2->mpScoreData->GetOnlineFinishPositionScore())
+    else if (lpPlayer1->mpScoreData->miOnlineFinishPositionScore < lpPlayer2->mpScoreData->miOnlineFinishPositionScore)
     {
         return 1;
     }
@@ -510,9 +510,9 @@ void OnlineRoadRageModeScoring::CalculatePositionsInResultsTable(ScoringSystem* 
     {
         // ARTIST 0x8232EED4..0x8232EEE0 stores the position into the record and reads it straight back for
         // SetPlayerPosition.
-        laTablePositionData[liIndex].mpScoreData->SetOnlineFinishPosition(liIndex);
+        laTablePositionData[liIndex].mpScoreData->miOnlineStandingsPosition = liIndex;
         SetPlayerPosition(laTablePositionData[liIndex].meRaceCarIndex,
-                          laTablePositionData[liIndex].mpScoreData->GetOnlineStandingsPosition());
+                          laTablePositionData[liIndex].mpScoreData->miOnlineStandingsPosition);
     }
 }
 
@@ -561,7 +561,7 @@ void OnlineRoadRageModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSyste
                 laRedTeamResults[liNumRedTeam].meRaceCarIndex   = lpCarData->GetActiveRaceCarIndex();
                 laRedTeamResults[liNumRedTeam].mNetworkPlayerID = lpCarData->GetNetworkPlayerID();
                 laRedTeamResults[liNumRedTeam].mbTimedOut       = false;
-                laRedTeamResults[liNumRedTeam].mbDisconnected   = lpCarScoreData->GetDisconnected();
+                laRedTeamResults[liNumRedTeam].mbDisconnected   = lpCarScoreData->mbDisconnected;
                 laRedTeamResults[liNumRedTeam].miEliminations   = maiEliminationCount[leRaceCarIndex];
                 ++liNumRedTeam;
             }
@@ -570,11 +570,11 @@ void OnlineRoadRageModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSyste
                 laBlueTeamResults[liNumBlueTeam].meRaceCarIndex     = lpCarData->GetActiveRaceCarIndex();
                 laBlueTeamResults[liNumBlueTeam].mNetworkPlayerID   = lpCarData->GetNetworkPlayerID();
                 laBlueTeamResults[liNumBlueTeam].mbTimedOut         = lpCarScoreData->GetTimedOut();
-                laBlueTeamResults[liNumBlueTeam].mbEliminated       = (lpCarScoreData->GetEliminatorRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID);
-                laBlueTeamResults[liNumBlueTeam].mbDisconnected     = lpCarScoreData->GetDisconnected();
-                laBlueTeamResults[liNumBlueTeam].mfDistanceToFinish = lpCarScoreData->GetDistanceToFinishLive();
+                laBlueTeamResults[liNumBlueTeam].mbEliminated       = (lpCarScoreData->meEliminatorRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID);
+                laBlueTeamResults[liNumBlueTeam].mbDisconnected     = lpCarScoreData->mbDisconnected;
+                laBlueTeamResults[liNumBlueTeam].mfDistanceToFinish = lpCarScoreData->mfDistanceToFinishLive;
                 laBlueTeamResults[liNumBlueTeam].mFinishTime        = lpCarScoreData->GetFinishTime();
-                laBlueTeamResults[liNumBlueTeam].miTakedowns        = lpCarScoreData->GetTakedowns();
+                laBlueTeamResults[liNumBlueTeam].miTakedowns        = lpCarScoreData->miTakedowns;
                 ++liNumBlueTeam;
             }
         }
@@ -615,7 +615,7 @@ void OnlineRoadRageModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSyste
             CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 477);
 
             lpCarScoreData = lpCarData->GetScoreData();
-            lpCarScoreData->SetOnlineRacePoints(liMaxRedPoints - liIndex);
+            lpCarScoreData->miOnlineFinishPositionScore = liMaxRedPoints - liIndex;
 
             // As many eliminations as the car in front: the same points.
             if (liIndex > 0 && maiEliminationCount[leRaceCarIndex] == maiEliminationCount[laRedTeamResults[liIndex - 1].meRaceCarIndex])
@@ -624,12 +624,12 @@ void OnlineRoadRageModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSyste
                 CGS_ASSERT_AT(lpPreviousPlayerCarData, "lpPreviousPlayerCarData", CGS_ARTIST_FILE, 491);
 
                 lpPreviousPlayerCarScoreData = lpPreviousPlayerCarData->GetScoreData();
-                lpCarScoreData->SetOnlineRacePoints(lpPreviousPlayerCarScoreData->GetOnlineFinishPositionScore());
+                lpCarScoreData->miOnlineFinishPositionScore = lpPreviousPlayerCarScoreData->miOnlineFinishPositionScore;
             }
 
-            if (lpCarScoreData->GetDisconnected())
+            if (lpCarScoreData->mbDisconnected)
             {
-                lpCarScoreData->SetOnlineRacePoints(0);
+                lpCarScoreData->miOnlineFinishPositionScore = 0;
             }
         }
 
@@ -644,7 +644,7 @@ void OnlineRoadRageModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSyste
             CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 515);
 
             lpCarScoreData = lpCarData->GetScoreData();
-            lpCarScoreData->SetOnlineRacePoints(liMaxBluePoints - liIndex);
+            lpCarScoreData->miOnlineFinishPositionScore = liMaxBluePoints - liIndex;
 
             // Both timed out the same distance from the finish: the same points.
             if (liIndex > 0 && laBlueTeamResults[liIndex].mbTimedOut && laBlueTeamResults[liIndex - 1].mbTimedOut &&
@@ -654,12 +654,12 @@ void OnlineRoadRageModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSyste
                 CGS_ASSERT_AT(lpPreviousPlayerCarData, "lpPreviousPlayerCarData", CGS_ARTIST_FILE, 531);
 
                 lpPreviousPlayerCarScoreData = lpPreviousPlayerCarData->GetScoreData();
-                lpCarScoreData->SetOnlineRacePoints(lpPreviousPlayerCarScoreData->GetOnlineFinishPositionScore());
+                lpCarScoreData->miOnlineFinishPositionScore = lpPreviousPlayerCarScoreData->miOnlineFinishPositionScore;
             }
 
-            if (lpCarScoreData->GetDisconnected())
+            if (lpCarScoreData->mbDisconnected)
             {
-                lpCarScoreData->SetOnlineRacePoints(0);
+                lpCarScoreData->miOnlineFinishPositionScore = 0;
             }
         }
 

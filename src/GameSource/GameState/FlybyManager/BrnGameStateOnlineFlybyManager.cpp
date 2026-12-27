@@ -278,7 +278,7 @@ const CgsNetwork::PlayerName* OnlineFlybyManager::GetRivalName(BrnNetwork::Netwo
 // GetCarData result is dereferenced directly, matching the original continuation.
 void OnlineFlybyManager::CalculateDisconnectRating(FlybyManager::RivalRating* lpRating)
 {
-    if (GetScoringSystem()->GetCarData(lpRating->mPlayerID)->GetScoreData()->GetDisconnected())
+    if (GetScoringSystem()->GetCarData(lpRating->mPlayerID)->GetScoreData()->mbDisconnected)
         lpRating->miRivalWeighting = -1;
 }
 

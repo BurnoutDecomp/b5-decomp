@@ -959,7 +959,7 @@ void SoundLogicModule::ProcessGameActionQueue(
                     {
                         const s32 liTeam = leTeam == lePlayerTeam ? 0 : 1;
                         laiTeamScore[liTeam] +=
-                            lpScoringInterface->maCarScoreData[leCarIndex].GetOnlineStuntScore();
+                            lpScoringInterface->maCarScoreData[leCarIndex].miOnlineStuntScore;
                     }
                 }
                 if (laiTeamScore[0] < laiTeamScore[1])

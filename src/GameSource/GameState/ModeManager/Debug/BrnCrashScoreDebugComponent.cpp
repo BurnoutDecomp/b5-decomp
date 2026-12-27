@@ -63,7 +63,7 @@ namespace BrnGameState
     {
         // DWARF BrnCrashScoreDebugComponent.cpp:157..:165; the positions are 190 (0x82022E60) and 120, 150, 170, 190, 210, 230.
         const f32 KF_LARGE_TEXT_SIZE = 30.0f;   // 0x82022E4C
-        const f32 KF_SMALL_TEXT_SIZE = 20.0f;   // 0x82022E34
+        static const f32 KF_SMALL_TEXT_SIZE = 20.0f;   // 0x82022E34, loaded again at each use (0x823122F0, 0x82312330, ..)
         f32       lfTextXPos = 190.0f;
         f32       lfTextYPos = 120.0f;
         Vector2   lTextPos;
