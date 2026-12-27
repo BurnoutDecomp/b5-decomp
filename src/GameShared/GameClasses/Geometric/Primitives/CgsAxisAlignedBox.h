@@ -39,14 +39,8 @@ namespace CgsGeometric
         void SetMin(Vector3 lMin) { mMin = lMin; }
         void SetMax(Vector3 lMax) { mMax = lMax; }
 
-        // DWARF CgsAxisAlignedBox.h:65, header-inline. FLAG: no build at hand calls it, so the two values are inferred: ARTIST's
-        // units that parse this header hold MIN_FLOAT and MAX_FLOAT side by side (0x8208F5E8 / 0x8208F5EC here, also the small
-        // frustum and traffic jobs, 0x82187D50 and 0x82100704), and no other inline of those units names MIN_FLOAT.
-        void SetInvalid()
-        {
-            mMin = Vector3(rw::math::fpu::MAX_FLOAT, rw::math::fpu::MAX_FLOAT, rw::math::fpu::MAX_FLOAT);
-            mMax = Vector3(rw::math::fpu::MIN_FLOAT, rw::math::fpu::MIN_FLOAT, rw::math::fpu::MIN_FLOAT);
-        }
+        // DWARF CgsAxisAlignedBox.h:65. Declared only: no build holds a compiled copy or a caller, so the body is not known.
+        void SetInvalid();
 
         // Set, ARTIST 0x823A6108: header-inline (PS3 line table: CgsAxisAlignedBox.h:117 / :118 inside IntersectTriangleBox;
         // ARTIST expands it there at 0x82840808 / 0x82840834).
