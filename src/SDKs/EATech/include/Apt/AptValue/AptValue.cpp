@@ -21,7 +21,7 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"   // the deferred-release vector
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"              // mp__Proto__ (the MC parent-chain walk)
 #include "eathread/eathread.h"                                    // EA::Thread::GetThreadId / ThreadId
-#include "SDKs/EATech/Apt/AptInit.h"                               // AptIsSimulationThread, AptIsRenderThread
+#include "SDKs/EATech/Apt/AptThreadID.h"                           // AptIsSimulationThread, AptIsRenderThread
 
 #include "SDKs/EATech/include/Apt/AptValue/AptBoolean.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptLookup.h"

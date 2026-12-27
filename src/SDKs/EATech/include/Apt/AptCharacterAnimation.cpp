@@ -6,6 +6,7 @@
 #include "SDKs/EATech/include/Apt/AptCharacterImage.h"
 #include "SDKs/EATech/include/Apt/AptCharacterStaticText.h"
 #include "SDKs/EATech/Apt/AptInit.h"
+#include "SDKs/EATech/Apt/AptThreadID.h"   // AptIsSimulationThread
 #include "eathread/eathread.h"
 #include "eathread/eathread_mutex.h"
 #include "SDKs/EATech/include/Apt/AptCharacterAnimationInst.h" // native embedded movie accessor

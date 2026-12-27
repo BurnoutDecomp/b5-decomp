@@ -30,7 +30,7 @@
 
 #include "eathread/eathread_storage.h"                       // EA::Thread::ThreadLocalStorage
 #include "eathread/eathread.h"                               // EA::Thread::GetThreadId / ThreadId
-#include "SDKs/EATech/Apt/AptInit.h"                          // AptIsRenderThread
+#include "SDKs/EATech/Apt/AptThreadID.h"                      // AptIsRenderThread
 
 #include <new>   // placement new for the inline AptLinker sub-object
 
