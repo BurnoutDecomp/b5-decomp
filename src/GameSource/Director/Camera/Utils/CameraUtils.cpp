@@ -973,15 +973,15 @@ bool PointWillLeaveFrustrum(Vector3 lPoint, Vector3 lVelocity, const Matrix44Aff
                             f32 lfHorizontalFOVDegs, f32 lfVerticalFOVDegs, f32* lpfTimeBeforeLeavingSecs)
 {
     CGS_ASSERT_AT(lpfTimeBeforeLeavingSecs != 0, "lpfTimeBeforeLeavingSecs != NULL", CGS_ARTIST_FILE, 1196);
-    CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lFustrumTransform, rw::math::fpu::EPSILON), "IsOrthogonal3x3(lFustrumTransform)", CGS_ARTIST_FILE, 1197);
+    CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lFustrumTransform), "IsOrthogonal3x3(lFustrumTransform)", CGS_ARTIST_FILE, 1197);
 
     const Matrix44Affine lToFrustrumLocalSpace = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lFustrumTransform);
 
     const Vector3 lLocalPoint    = rw::math::vpu::TransformPoint(lPoint, lToFrustrumLocalSpace);
     const Vector3 lLocalVelocity = rw::math::vpu::TransformVector(lVelocity, lToFrustrumLocalSpace);
 
-    const VecFloat lXWidthAtDisplacement = rw::math::vpu::Tan(lfHorizontalFOVDegs * (0.5f * rw::math::fpu::DEGREES_TO_RADIANS)) * lLocalPoint.Z();
-    const VecFloat lYWidthAtDisplacement = rw::math::vpu::Tan(lfVerticalFOVDegs * (0.5f * rw::math::fpu::DEGREES_TO_RADIANS)) * lLocalPoint.Z();
+    const VecFloat lXWidthAtDisplacement = rw::math::vpu::Tan(VecFloat(lfHorizontalFOVDegs * (0.5f * rw::math::fpu::DEGREES_TO_RADIANS))) * lLocalPoint.Z();
+    const VecFloat lYWidthAtDisplacement = rw::math::vpu::Tan(VecFloat(lfVerticalFOVDegs * (0.5f * rw::math::fpu::DEGREES_TO_RADIANS))) * lLocalPoint.Z();
 
     if (rw::math::vpu::Abs(lLocalPoint.X()) >= lXWidthAtDisplacement || rw::math::vpu::Abs(lLocalPoint.Y()) >= lYWidthAtDisplacement)
     {

@@ -106,7 +106,7 @@ namespace BrnDirector
             // each ',' closes a field through atof. Fields are counted on commas
             // ONLY (a NUL without a trailing comma drops the final field), and the
             // scan stops after 6 fields or the NUL, whichever first.
-            char lacField[16];   // X360 sp+0x50 field accumulator
+            char lacField[12];   // the slot 0x50 (0x82209674): below 16 bytes, or the two Vector3 temporaries would stand in front of it
             f32  lafValues[6];
             s32  liNumValues = 0;
             s32  liFieldLength = 0;

@@ -294,10 +294,9 @@ void cParticleEmitterManager::UnRegister(cParticleEmitter* apEmitter)
 // &emitter_descriptor || emitter_descriptor.IsChildOf(apDescriptor)`, :325) and hands the emitter to the sibling chain
 // (Bind, :335) unless the chain is absent, already holds it or the descriptor skips the auto emitter (UnRegister, :340);
 // the other arm (:350..:365) tests the emitter's bindings first (:354), then the descriptor (:356).
-// STUCK 90.5: ARTIST keeps apBindings in r28 and apBindBase in r27 (0x829146E4 / 0x829146E8); ours numbers them the other
-// way round. Unchanged by the accessor form of the bindings test, and swapping the arms moves the layout (47.3).
+// The PS3 name (0xD4354C, ...R13cLionBindingsPS3_) has apBindings without const.
 void cParticleEmitterManager::UnRegister(const cParticleDescriptor& apDescriptor,
-                                         const cLionBindings& apBindings,
+                                         cLionBindings& apBindings,
                                          cLionBindings* apBindBase)
 {
     cParticleEmitter* lpEmit = mpUsed;
@@ -311,11 +310,17 @@ void cParticleEmitterManager::UnRegister(const cParticleDescriptor& apDescriptor
             const cParticleDescriptor& emitter_descriptor = *lpEmit->GetDescriptor();
             if (&emitter_descriptor == &apDescriptor || emitter_descriptor.IsChildOf(apDescriptor))
             {
-                if (apBindBase != 0
-                    && lpEmit->mpBindings != apBindBase
-                    && (apDescriptor.mFlags & cParticleDescriptor::E_FLAG_SKIP_AUTO_EMITTER) == 0)
+                // PS3 lines :327, :329 and :335 / :340: the flag has a test of its own; as one condition ARTIST's r27 and r28 swap (0x829146E4).
+                if (apBindBase != 0 && lpEmit->mpBindings != apBindBase)
                 {
-                    lpEmit->Bind(*apBindBase);
+                    if ((apDescriptor.mFlags & cParticleDescriptor::E_FLAG_SKIP_AUTO_EMITTER) == 0)
+                    {
+                        lpEmit->Bind(*apBindBase);
+                    }
+                    else
+                    {
+                        UnRegister(lpEmit);
+                    }
                 }
                 else
                 {

@@ -560,29 +560,29 @@ void FrustrumCollisionResolver::RequestFrustumLineTests(const SceneQueryInterfac
     lLineStart = lStart + lLeft + lUp;
     lLineEnd   = lEnd + lForward + lLeft + lUp;
     lpRequestInterface->LineTestNearest(mTopLeft, KU_FRUSTUM_TEST_ENTITY_TYPES, 0xFFu,
-        rw::math::vpu::Normalize(lLineStart - lStart) * sTestStartWidthPadding + lLineStart,
-        rw::math::vpu::Normalize(lLineEnd - lLineStart) * sTestLengthPadding + lLineEnd,
+        lLineStart + rw::math::vpu::Normalize(lLineStart - lStart) * sTestStartWidthPadding,
+        lLineEnd + rw::math::vpu::Normalize(lLineEnd - lLineStart) * sTestLengthPadding,
         CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);
 
     lLineStart = lStart - lLeft + lUp;
     lLineEnd   = lEnd + lForward - lLeft + lUp;
     lpRequestInterface->LineTestNearest(mTopRight, KU_FRUSTUM_TEST_ENTITY_TYPES, 0xFFu,
-        rw::math::vpu::Normalize(lLineStart - lStart) * sTestStartWidthPadding + lLineStart,
-        rw::math::vpu::Normalize(lLineEnd - lLineStart) * sTestLengthPadding + lLineEnd,
+        lLineStart + rw::math::vpu::Normalize(lLineStart - lStart) * sTestStartWidthPadding,
+        lLineEnd + rw::math::vpu::Normalize(lLineEnd - lLineStart) * sTestLengthPadding,
         CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);
 
     lLineStart = lStart + lLeft - lUp;
     lLineEnd   = lEnd + lForward + lLeft - lUp;
     lpRequestInterface->LineTestNearest(mBottomLeft, KU_FRUSTUM_TEST_ENTITY_TYPES, 0xFFu,
-        rw::math::vpu::Normalize(lLineStart - lStart) * sTestStartWidthPadding + lLineStart,
-        rw::math::vpu::Normalize(lLineEnd - lLineStart) * sTestLengthPadding + lLineEnd,
+        lLineStart + rw::math::vpu::Normalize(lLineStart - lStart) * sTestStartWidthPadding,
+        lLineEnd + rw::math::vpu::Normalize(lLineEnd - lLineStart) * sTestLengthPadding,
         CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);
 
     lLineStart = lStart - lLeft - lUp;
     lLineEnd   = lEnd + lForward - lLeft - lUp;
     lpRequestInterface->LineTestNearest(mBottomRight, KU_FRUSTUM_TEST_ENTITY_TYPES, 0xFFu,
-        rw::math::vpu::Normalize(lLineStart - lStart) * sTestStartWidthPadding + lLineStart,
-        rw::math::vpu::Normalize(lLineEnd - lLineStart) * sTestLengthPadding + lLineEnd,
+        lLineStart + rw::math::vpu::Normalize(lLineStart - lStart) * sTestStartWidthPadding,
+        lLineEnd + rw::math::vpu::Normalize(lLineEnd - lLineStart) * sTestLengthPadding,
         CgsSceneManager::K_INVALID_ENTITY_ID, CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY);
 }
 

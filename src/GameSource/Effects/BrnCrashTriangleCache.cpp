@@ -68,7 +68,7 @@ namespace BrnEffects
 
         lVec4AddResult6 = Add(lVec4AddResult3, lVec4AddResult4);
 
-        lVecFinalResult = Add(Mult(lVec4AddResult4, lVec4AddResult6), lpPackedTriangle->mVertex2Z);
+        lVecFinalResult = Add(lpPackedTriangle->mVertex2Z, Mult(lVec4AddResult4, lVec4AddResult6));
 
         lpPackedTriangle->mVertexHash = lVecFinalResult;
     }

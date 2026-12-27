@@ -85,10 +85,10 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     bool ArbStateRaceIntro::Prepare(ArbStateSharedInfo& lSharedInfo)
     {
-        if (meState != E_STATE_ACTIVE_PRE_COUNTDOWN &&
-            meState != E_STATE_ACTIVE_COUNTDOWN &&
-            meState != E_STATE_CHANGING_TO_ROAMING)
+        if (meState == E_STATE_ACTIVE_PRE_COUNTDOWN || meState == E_STATE_ACTIVE_COUNTDOWN || meState == E_STATE_CHANGING_TO_ROAMING)
         {
+            return true;
+        }
             meState = E_STATE_PREPARING;   // +0x194 = 1
 
             if (!mRaceIntroBehaviourHandle.IsAllocated())
@@ -140,8 +140,6 @@ namespace BrnDirector
                 mRaceIntroBehaviourHandle.Get()->SetUseCollisionPolicy(true);       // +0xE28
                 mRaceIntroBehaviourHandle.Get()->SetCollisionPolicyCanFail(false);  // policy +0x08 = 0
             }
-        }
-
         return true;
     }
 
