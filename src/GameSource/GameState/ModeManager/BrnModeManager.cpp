@@ -5842,13 +5842,12 @@ void ModeManager::UpdateCheckpointDistanceRequests(GameStateModuleIO::GameAction
         CGS_ASSERT_AT(muNextDistanceRequestCheckpoint < (muNumLandmarks - 1),
                    "muNextDistanceRequestCheckpoint < muNumLandmarks - 1", CGS_ARTIST_FILE, 2288);
 
-        const u32 luStartCheckpointIndex       = muNextDistanceRequestCheckpoint;
-        const u32 luDestinationCheckpointIndex = luStartCheckpointIndex + 1;
-
-        const BrnTrigger::Landmark* lpCurrentLandmark =
-            GetTriggerData()->GetLandmarkFromRegionIndex(maLandmarkIndices[luStartCheckpointIndex]);
-        const BrnTrigger::Landmark* lpDestinationLandmark =
-            GetTriggerData()->GetLandmarkFromRegionIndex(maLandmarkIndices[luDestinationCheckpointIndex]);
+        const BrnTrigger::Landmark* lpCurrentLandmark;
+        const BrnTrigger::Landmark* lpDestinationLandmark;
+        u32 luStartCheckpointIndex       = muNextDistanceRequestCheckpoint;
+        u32 luDestinationCheckpointIndex = muNextDistanceRequestCheckpoint + 1;
+        lpCurrentLandmark     = GetTriggerData()->GetLandmarkFromRegionIndex(maLandmarkIndices[luStartCheckpointIndex]);
+        lpDestinationLandmark = GetTriggerData()->GetLandmarkFromRegionIndex(maLandmarkIndices[luDestinationCheckpointIndex]);
 
         CGS_ASSERT_AT(lpCurrentLandmark, "lpCurrentLandmark", CGS_ARTIST_FILE, 2297);
         CGS_ASSERT_AT(lpDestinationLandmark, "lpDestinationLandmark", CGS_ARTIST_FILE, 2298);

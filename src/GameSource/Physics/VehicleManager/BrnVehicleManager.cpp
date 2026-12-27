@@ -3083,11 +3083,8 @@ namespace Vehicle
 
             if (lbHitWater)
             {
-                lpManagerOutputInterface->AddTrafficRemovedEvent(
-                    CgsSceneManager::EntityId(maTrafficEntityIDs[liTraffic]),
-                    static_cast<ETrafficType>(GetTrafficVehicle(liTraffic)->mePhysicalTrafficState));
-                RemoveTrafficVehicle(static_cast<u8>(liTraffic), lpOutputRequestInterface,
-                                     lpDeformationInterface, KB_DO_NOT_FAIL_IF_RIGID_BODY_NOT_FOUND);
+                SendTrafficVehicleRecycledEvents(liTraffic, lpManagerOutputInterface, lpOutputRequestInterface,
+                                                 lpDeformationInterface);   // PS3 :4274
             }
         }
     }
@@ -3803,7 +3800,7 @@ namespace Vehicle
             if (lpCarA->IsCrashing()                                            // 0x82646DA4  +0x710
                 && !lpCarA->IsFatallyCrashing())                                // 0x82646DB0  +0x711
             {
-                if (lpCarA->GetEntityCausingCrash() == lSpy.mEntityIdB          // 0x82646DC4  +0x1450 (whole word)
+                if (lSpy.mEntityIdB == lpCarA->mEntityCausingCrash          // 0x82646DC4  +0x1450 (whole word)
                     && (luOwnerB == BrnWorld::E_ENTITYTYPE_RACECAR              // 0x82646DCC
                         || luOwnerB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE   // 0x82646DD4
                         || vpu::Dot(lSpy.mNormal, -lpCarA->GetNormalCausingCrash()) // 0x82646DE4..E18

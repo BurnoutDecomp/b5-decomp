@@ -505,7 +505,7 @@ bool BehaviourIceAnim::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSha
     const rw::math::vpu::Matrix44Affine& lCar2ToWorld = mSecondaryVehicleRef.GetTransform(lrSharedInfo);
     mHeadingSpaceTransform.GetW() = lCar2ToWorld.GetW();
     VecFloat lUnused;
-    rw::math::vpu::Vector3 lFlatZ(lCar2ToWorld.GetZ().GetX(), rw::math::vpu::GetVecFloat_Zero(), VecFloat(lCar2ToWorld.GetZ().GetZ()));
+    rw::math::vpu::Vector3 lFlatZ(lCar2ToWorld.GetZ().GetX(), rw::math::vpu::GetVecFloat_Zero(), lCar2ToWorld.GetZ().GetZ());
     mHeadingSpaceTransform = rw::math::vpu::SLerp(mHeadingSpaceTransform,
                                                   Utils::CreateLookAt(lCar2ToWorld.GetW(), lCar2ToWorld.GetW() + lFlatZ),
                                                   KF_HEADING_SPACE_2_SLERP_AMOUNT, lUnused);

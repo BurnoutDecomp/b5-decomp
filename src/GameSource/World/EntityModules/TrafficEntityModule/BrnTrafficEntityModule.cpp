@@ -8887,8 +8887,8 @@ void TrafficEntityModule::UpdateStreaming( BrnTrafficIO::OutputBuffer_PostPhysic
     u32 luNumBonusAssets = 0;
     if ( mbReplayPlayback )
     {
-        luNumBonusAssets = mTrafficEntitySerialiser.GetStaticLayout()->muNumBonusAssets;
-        lpauBonusAssets = mTrafficEntitySerialiser.GetStaticLayout()->maBonusAssets;
+        luNumBonusAssets = static_cast<const BrnReplays::TrafficEntitySerialiser&>( mTrafficEntitySerialiser ).GetStaticLayout()->muNumBonusAssets;   // the const overload, 0x82707090
+        lpauBonusAssets = static_cast<const BrnReplays::TrafficEntitySerialiser&>( mTrafficEntitySerialiser ).GetStaticLayout()->maBonusAssets;
     }
     mStreamer.Update( lpauBonusAssets, luNumBonusAssets );
 
@@ -8923,6 +8923,9 @@ void TrafficEntityModule::UpdateStreaming( BrnTrafficIO::OutputBuffer_PostPhysic
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::AddVehiclesToTargetList()
 {
+    u32         luRaceCarHull;
+    const Hull* lpHull;
+
     // 0x8272247C `lwz r11, 0x713F0(this) ; cmpwi r11, -1 ; beq` -- no local player, no camera
     // to stream around.
     if ( meLocalPlayerIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID )
@@ -8933,8 +8936,35 @@ void TrafficEntityModule::AddVehiclesToTargetList()
     // The console's two-part test (0x8272249C, 0x827224B8) short-circuits exactly like this:
     // mpData is dereferenced only when the override is >= 0. TrafficData +0x14 ==
     // muNumFlowTypes.
-    if ( miDEBUGFlowtypeOverride >= 0
-         && static_cast<u32>( miDEBUGFlowtypeOverride ) < mpData->muNumFlowTypes )
+    if ( miDEBUGFlowtypeOverride < 0
+         || static_cast<u32>( miDEBUGFlowtypeOverride ) >= mpData->muNumFlowTypes )
+    {
+        // DWARF local luRaceCarHull is a uint32_t (:8143; ARTIST lhz straight into r4, no clrlwi).
+        // ARTIST lays the live-hull arm out first and the replay arm last (bne 0x82722614).
+        if ( !mbReplayPlayback )
+        {
+            if ( maaRaceCarHulls[meLocalPlayerIndex].GetLength() == 0 )
+            {
+                return;
+            }
+            luRaceCarHull = maaRaceCarHulls[meLocalPlayerIndex][0];
+        }
+        else
+        {
+            // ARTIST 0x82722614-0x82722624 selects the recorded player hull, through the const overload (0x82707090).
+            luRaceCarHull = static_cast<const BrnReplays::TrafficEntitySerialiser&>( mTrafficEntitySerialiser ).GetStaticLayout()->muLocalPlayerHull;
+        }
+
+        if ( luRaceCarHull != KU_INVALID_HULL )
+        {
+            lpHull = GetHull( luRaceCarHull );
+            CGS_ASSERT_AT( lpHull != 0, "lpHull" , KAC_ARTIST_ASSERT_SOURCE, 8287);            // baked .cpp line 8287
+
+            mStreamer.AddVehiclesToTargetList( lpHull->muNumVehicleAssets,
+                                               lpHull->mauVehicleAssets );
+        }
+    }
+    else
     {
         // DWARF BrnTrafficEntityModule.cpp:8172: Array<uint8_t,16u> lAssetIds (ARTIST compares
         // the bytes unsigned: FindFirstInstanceOf 0x8270D680 lbzx + cmplw, no extsb).
@@ -8943,11 +8973,12 @@ void TrafficEntityModule::AddVehiclesToTargetList()
         // (operator[], :8172 block).
         const FlowType* lpFlowType = mpData->mpapFlowTypes[miDEBUGFlowtypeOverride];
         CgsContainers::Array<u8, 16> lAssetIds;
+        u32 luVehicleTypeIndex;
         lAssetIds.Construct();
 
-        for (u32 luVehicleTypeIndex = 0; luVehicleTypeIndex < lpFlowType->muNumVehicleTypes; ++luVehicleTypeIndex)
+        for (luVehicleTypeIndex = 0; luVehicleTypeIndex < lpFlowType->muNumVehicleTypes; ++luVehicleTypeIndex)
         {
-            const u32 luVehicleType = lpFlowType->mpauVehicleTypeIds[luVehicleTypeIndex];
+            u32 luVehicleType = lpFlowType->mpauVehicleTypeIds[luVehicleTypeIndex];
             const VehicleTypeData* lpVehicleType = &mpData->mpaVehicleTypes[luVehicleType];
             if (!lAssetIds.Contains(lpVehicleType->muAssetId))
             {
@@ -8956,33 +8987,6 @@ void TrafficEntityModule::AddVehiclesToTargetList()
         }
 
         mStreamer.AddVehiclesToTargetList(lAssetIds.GetLength(), &lAssetIds[0]);
-        return;
-    }
-
-    // DWARF local luRaceCarHull is a uint32_t (:8143; ARTIST lhz straight into r4, no clrlwi).
-    // ARTIST lays the live-hull arm out first and the replay arm last (bne 0x82722614).
-    u32 luRaceCarHull;
-    if ( !mbReplayPlayback )
-    {
-        if ( maaRaceCarHulls[meLocalPlayerIndex].GetLength() == 0 )
-        {
-            return;
-        }
-        luRaceCarHull = maaRaceCarHulls[meLocalPlayerIndex][0];
-    }
-    else
-    {
-        // ARTIST 0x82722614–0x82722624 selects the recorded player hull.
-        luRaceCarHull = mTrafficEntitySerialiser.GetStaticLayout()->muLocalPlayerHull;
-    }
-
-    if ( luRaceCarHull != KU_INVALID_HULL )
-    {
-        const Hull* lpHull = GetHull( luRaceCarHull );
-        CGS_ASSERT_AT( lpHull != 0, "lpHull" , KAC_ARTIST_ASSERT_SOURCE, 8287);            // baked .cpp line 8287
-
-        mStreamer.AddVehiclesToTargetList( lpHull->muNumVehicleAssets,
-                                           lpHull->mauVehicleAssets );
     }
 }
 
