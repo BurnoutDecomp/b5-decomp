@@ -102,22 +102,22 @@ namespace CgsFileSystem
             {
                 if (liMaxIndex < 0)
                 {
-                    liMaxPriority = maOperations[liIndex].GetPriority();
                     liMaxIndex = liIndex;
+                    liMaxPriority = maOperations[liIndex].GetPriority();
                     luEarliestNumber = mauOperationNumbers[liIndex];
                 }
                 else if (maOperations[liIndex].GetPriority() > liMaxPriority)
                 {
-                    luEarliestNumber = mauOperationNumbers[liIndex];
-                    liMaxPriority = maOperations[liIndex].GetPriority();
                     liMaxIndex = liIndex;
+                    liMaxPriority = maOperations[liIndex].GetPriority();
+                    luEarliestNumber = mauOperationNumbers[liIndex];
                 }
                 else if (maOperations[liIndex].GetPriority() == liMaxPriority &&
                          mauOperationNumbers[liIndex] < luEarliestNumber)
                 {
-                    luEarliestNumber = mauOperationNumbers[liIndex];
-                    liMaxPriority = maOperations[liIndex].GetPriority();
                     liMaxIndex = liIndex;
+                    liMaxPriority = maOperations[liIndex].GetPriority();
+                    luEarliestNumber = mauOperationNumbers[liIndex];
                 }
             }
         }

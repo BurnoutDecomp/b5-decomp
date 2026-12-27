@@ -107,7 +107,11 @@ namespace CgsResource
     {
         mbCachedCanDefrag = CanDefrag();
         muCachedId = GetTypeID();
-        if (!mbCachedCanDefrag && (CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL))
-            *CgsDev::Log::gpDebugPrint << "Type found that can't defrag\n";
+        // PS3 lines 57 and 59: the message macro stands inside the test.
+        if (!mbCachedCanDefrag)
+        {
+            if (CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL)
+                *CgsDev::Log::gpDebugPrint << "Type found that can't defrag\n";
+        }
     }
 }

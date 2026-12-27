@@ -352,7 +352,7 @@ void AIVehicleStateManager::UpdateParams( f32 lfTimeStep )
         CgsSound::Logic::StateManager::UpdateParams( mfTimeStepSimulation );
 
         BrnSound::Module::Io::LogicInputBuffer* lpInput =                                   // :393
-            static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() )->GetBrnInputStructure();
+            GetBrnLogicModule()->GetBrnInputStructure();
         const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lVehicleInterface =  // :394
             lpInput->GetVehicleInterface();
         CGS_ASSERT_AT( lpInput != 0, "lpInput", CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 397 );
@@ -393,7 +393,7 @@ void AIVehicleStateManager::UpdateParams( f32 lfTimeStep )
                     else
                     {
                         VecFloat lfDistanceBetweenPlayer =                                  // :458
-                            GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+                            GetBrnLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
                                 CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
                                 CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 )->GetDistanceSqrdFromPoint(
                                     lpAIRaceCarData->mTransform.Pos() );
@@ -412,15 +412,19 @@ void AIVehicleStateManager::UpdateParams( f32 lfTimeStep )
                 {
                     if ( lpCurrentState->IsAttached() )
                     {
-                        if ( lpCurrentClosest == 0
-                             || rw::math::vpu::MagnitudeSquared(
+                        // PS3 lines 483 and 489: two statements, each with its own assignment.
+                        if ( lpCurrentClosest == 0 )
+                        {
+                            lpCurrentClosest = lpCurrentState;
+                        }
+                        else if ( rw::math::vpu::MagnitudeSquared(
                                     lpCurrentState->GetVehicleData()->mTransform.Pos()
-                                    - GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+                                    - GetBrnLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
                                           CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
                                           CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 )->GetCurPosition() )
                                 < rw::math::vpu::MagnitudeSquared(
                                     lpCurrentClosest->GetVehicleData()->mTransform.Pos()
-                                    - GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+                                    - GetBrnLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
                                           CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
                                           CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 )->GetCurPosition() ) )
                         {

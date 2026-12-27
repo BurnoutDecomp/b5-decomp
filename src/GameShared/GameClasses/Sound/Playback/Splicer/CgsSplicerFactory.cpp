@@ -86,7 +86,7 @@ SplicerFactory::SplicerFactory(Environment& arEnvironment,
 }
 
 // DWARF CgsSplicerFactory.cpp:87. ARTIST 0x826C3040: the in-place SpliceManager's destructor (its
-// one store, gpSpliceManager = 0), then the member handle's destructor (the inline
+// one store, SpliceManager::spSpliceManager = 0), then the member handle's destructor (the inline
 // `if (mpObject) Object::Release`), then the Factory base destructor.
 SplicerFactory::~SplicerFactory()
 {

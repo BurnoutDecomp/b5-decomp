@@ -639,24 +639,18 @@ void OnlineFlybyManager::CalculateOnlineRivals()
 
         if (leLocalPlayerCarIndex == GetGameStateModule()->GetActiveRaceCarIndex(lPlayerID))
         {
-            laRivalRatings[liPlayerIndex].mbHasValidRelationship = false;
-            laRivalRatings[liPlayerIndex].mPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-            laRivalRatings[liPlayerIndex].miRivalWeighting = 0;
+            laRivalRatings[liPlayerIndex].Prepare(CgsNetwork::K_INVALID_PLAYER_ID);
         }
         else
         {
-            laRivalRatings[liPlayerIndex].mbHasValidRelationship = false;
-            laRivalRatings[liPlayerIndex].mPlayerID = lPlayerID;
-            laRivalRatings[liPlayerIndex].miRivalWeighting = 0;
+            laRivalRatings[liPlayerIndex].Prepare(lPlayerID);
         }
     }
 
     // The slots nobody uses.
     for (; liPlayerIndex < 8; ++liPlayerIndex)
     {
-        laRivalRatings[liPlayerIndex].mbHasValidRelationship = false;
-        laRivalRatings[liPlayerIndex].mPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-        laRivalRatings[liPlayerIndex].miRivalWeighting = 0;
+        laRivalRatings[liPlayerIndex].Prepare(CgsNetwork::K_INVALID_PLAYER_ID);
     }
 
     for (liPlayerIndex = 0; liPlayerIndex < 8; ++liPlayerIndex)

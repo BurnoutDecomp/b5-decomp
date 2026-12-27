@@ -31,13 +31,15 @@ protected:
     // DecFIGS CgsPriorityQueue.h:166..:175, header-inline: ARTIST expands it at 0x828EBB48..0x828EBB7C and holds no copy.
     void Construct(u32 luMaxEntries, u32 luNumberToCheck, u32* lpuEntryIndices, s32* lpiEntryPriorities)
     {
+        u32 luIndex;   // DWARF :163; the statements in the PS3's order (:166..:175)
+
         muMaxEntries = luMaxEntries;
         muNumberToCheck = luNumberToCheck;
-        muNumEntries = 0;
         mpuEntryIndices = lpuEntryIndices;
         mpiEntryPriorities = lpiEntryPriorities;
-        for (u32 lu = 0; lu < muMaxEntries; ++lu)
-            mpuEntryIndices[lu] = lu;
+        muNumEntries = 0;
+        for (luIndex = 0; luIndex < muMaxEntries; ++luIndex)
+            mpuEntryIndices[luIndex] = luIndex;
     }
     u32  AddEntry(s32 liPriority);
     void RemoveEntry(u32 luEntryIndex);

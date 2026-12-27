@@ -24,7 +24,7 @@ namespace rw { namespace audio { namespace core {
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for
 // every offset, side-effect and branch. Layout/type shape is DecFIGS DWARF gated on
 // the X360 ledger (see SpliceObjects.h). The global SpliceManager instance is
-// gpSpliceManager (X360 off_82FFB9F0); the process-wide RWAC System is fetched through
+// SpliceManager::spSpliceManager (X360 off_82FFB9F0); the process-wide RWAC System is fetched through
 // CgsSound::Playback::GetDefaultRwacSystem (X360 off_83271928).
 // ============================================================================
 
@@ -73,21 +73,21 @@ void SpliceSample::StartVoice()
     if ( mpVoicePluginPair )
     {
         SpliceManager::AssertCallbackFunc lpfnAssert =
-            gpSpliceManager->GetAssertCallbackFunction();
+            SpliceManager::Get()->GetAssertCallbackFunction();
         if ( lpfnAssert )
             lpfnAssert( "SpliceSample already has a voice!" );
     }
 
-    mpVoicePluginPair = gpSpliceManager->AllocateMonoVoicePluginPair( this );
+    mpVoicePluginPair = SpliceManager::Get()->AllocateMonoVoicePluginPair( this );
     if ( !mpVoicePluginPair )
     {
         rw::audio::core::System::GetInstance()->Lock();
         mpVoicePluginPair = &mDynamicVoicePluginPair;
-        gpSpliceManager->CreateMonoVoice( &mDynamicVoicePluginPair );
+        SpliceManager::Get()->CreateMonoVoice( &mDynamicVoicePluginPair );
         if ( !mpVoicePluginPair->mpVoice )
         {
             SpliceManager::AssertCallbackFunc lpfnAssert =
-                gpSpliceManager->GetAssertCallbackFunction();
+                SpliceManager::Get()->GetAssertCallbackFunction();
             if ( lpfnAssert )
                 lpfnAssert( "Failed to dynamically create mono voice" );
         }
@@ -98,7 +98,7 @@ void SpliceSample::StartVoice()
     if ( !mpVoicePluginPair )
     {
         SpliceManager::AssertCallbackFunc lpfnAssert =
-            gpSpliceManager->GetAssertCallbackFunction();
+            SpliceManager::Get()->GetAssertCallbackFunction();
         if ( lpfnAssert )
             lpfnAssert( "No plugin pair" );
     }
@@ -232,15 +232,15 @@ void SpliceSample::FreeVoice()
         rw::audio::core::System::GetInstance()->Lock();
         if ( mbUsingDynamicVoice )
         {
-            gpSpliceManager->DestroyVoice( mpVoicePluginPair );
+            SpliceManager::Get()->DestroyVoice( mpVoicePluginPair );
         }
         else if ( !rw::math::fpu::IsSimilar( mpData->mfAzimuth, KI_STEREO_SAMPLE_AZIMUTH ) )   // DWARF
         {
-            gpSpliceManager->FreeMonoVoicePlugInPair( mpVoicePluginPair );
+            SpliceManager::Get()->FreeMonoVoicePlugInPair( mpVoicePluginPair );
         }
         else
         {
-            gpSpliceManager->FreeStereoVoicePlugInPair( mpVoicePluginPair );
+            SpliceManager::Get()->FreeStereoVoicePlugInPair( mpVoicePluginPair );
         }
 
         mpVoicePluginPair = 0;
@@ -266,12 +266,12 @@ void StereoSpliceSample::StartVoice()
 
     if ( mpVoicePluginPair )
     {
-        SpliceManager::AssertCallbackFunc lpfnAssert = gpSpliceManager->GetAssertCallbackFunction();
+        SpliceManager::AssertCallbackFunc lpfnAssert = SpliceManager::Get()->GetAssertCallbackFunction();
         if ( lpfnAssert )
             lpfnAssert( "StereoSpliceSample already has a voice" );
     }
 
-    mpVoicePluginPair = gpSpliceManager->AllocateStereoVoicePluginPair( this );
+    mpVoicePluginPair = SpliceManager::Get()->AllocateStereoVoicePluginPair( this );
 
     if ( !mpVoicePluginPair )
     {
@@ -279,11 +279,11 @@ void StereoSpliceSample::StartVoice()
         // each call (ARTIST 0x826A4004 / 0x826A4054); read through System::GetInstance().
         rw::audio::core::System::GetInstance()->Lock();
         mpVoicePluginPair = &mDynamicVoicePluginPair;
-        gpSpliceManager->CreateStereoVoice( &mDynamicVoicePluginPair );
+        SpliceManager::Get()->CreateStereoVoice( &mDynamicVoicePluginPair );
 
         if ( !mpVoicePluginPair->mpVoice )
         {
-            SpliceManager::AssertCallbackFunc lpfnAssert = gpSpliceManager->GetAssertCallbackFunction();
+            SpliceManager::AssertCallbackFunc lpfnAssert = SpliceManager::Get()->GetAssertCallbackFunction();
             if ( lpfnAssert )
                 lpfnAssert( "Failed to dynamically create stereo voice" );
         }
@@ -294,7 +294,7 @@ void StereoSpliceSample::StartVoice()
 
     if ( !mpVoicePluginPair )
     {
-        SpliceManager::AssertCallbackFunc lpfnAssert = gpSpliceManager->GetAssertCallbackFunction();
+        SpliceManager::AssertCallbackFunc lpfnAssert = SpliceManager::Get()->GetAssertCallbackFunction();
         if ( lpfnAssert )
             lpfnAssert( "No plugin pair" );
     }
@@ -310,7 +310,7 @@ void StereoSpliceSample::StartVoice()
 
 Splice::Splice( SPLICE_TYPE aeType, int aiIndex,
                 rw::audio::core::PlugIn* apSubMix )
-    : mpData( gpSpliceManager->FindSplice( aeType, aiIndex ) )
+    : mpData( SpliceManager::Get()->FindSplice( aeType, aiIndex ) )
 {
     SPLICE_Data* const lpData = mpData;
     // C++03 spelling of the data-pointer constructor path: keep FindSplice in the
@@ -321,7 +321,7 @@ Splice::Splice( SPLICE_TYPE aeType, int aiIndex,
     if ( !apSubMix || !lpData )
     {
         SpliceManager::AssertCallbackFunc lpfnAssert =
-            gpSpliceManager->GetAssertCallbackFunction();
+            SpliceManager::Get()->GetAssertCallbackFunction();
         if ( lpfnAssert )
             lpfnAssert( !apSubMix ? "There's no sub mix plugin" : "There's no data" );
     }
@@ -333,7 +333,7 @@ Splice::Splice( SPLICE_TYPE aeType, int aiIndex,
         SPLICE_SampleRef* lpRef = lpData->pSampleRefList + lu;
         if ( fabsf( lpRef->mfAzimuth - KI_STEREO_SAMPLE_AZIMUTH ) < 0.000015258789f )
         {
-            void* lpMemory = gpSpliceManager->Allocate(
+            void* lpMemory = SpliceManager::Get()->Allocate(
                 static_cast<u32>(sizeof(StereoSpliceSample)), "StereoSpliceSample" );
             if ( lpMemory )
                 mSampleRefs[lu] = ::new (lpMemory)
@@ -341,7 +341,7 @@ Splice::Splice( SPLICE_TYPE aeType, int aiIndex,
         }
         else
         {
-            void* lpMemory = gpSpliceManager->Allocate(
+            void* lpMemory = SpliceManager::Get()->Allocate(
                 static_cast<u32>(sizeof(SpliceSample)), "SpliceSample" );
             if ( lpMemory )
                 mSampleRefs[lu] = ::new (lpMemory) SpliceSample( lpRef, apSubMix );
@@ -359,13 +359,13 @@ Splice::Splice( SPLICE_Data* lpData, rw::audio::core::PlugIn* lpSubMix )
 {
     if ( !lpSubMix )
     {
-        if ( gpSpliceManager->GetAssertCallbackFunction() )
-            gpSpliceManager->GetAssertCallbackFunction()( "There's no sub mix plugin" );
+        if ( SpliceManager::Get()->GetAssertCallbackFunction() )
+            SpliceManager::Get()->GetAssertCallbackFunction()( "There's no sub mix plugin" );
     }
     if ( !lpData )
     {
-        if ( gpSpliceManager->GetAssertCallbackFunction() )
-            gpSpliceManager->GetAssertCallbackFunction()( "There's no data" );
+        if ( SpliceManager::Get()->GetAssertCallbackFunction() )
+            SpliceManager::Get()->GetAssertCallbackFunction()( "There's no data" );
     }
 
     for ( int n = 0; n < 15; ++n )
@@ -378,13 +378,13 @@ Splice::Splice( SPLICE_Data* lpData, rw::audio::core::PlugIn* lpSubMix )
         SPLICE_SampleRef* lSampleData = GetData()->pSampleRefList + n;
         if ( !rw::math::fpu::IsSimilar( lSampleData->mfAzimuth, KI_STEREO_SAMPLE_AZIMUTH ) )
         {
-            lpvMem = gpSpliceManager->Allocate(
+            lpvMem = SpliceManager::Get()->Allocate(
                 static_cast<u32>(sizeof(SpliceSample)), "SpliceSample" );
             mSampleRefs[n] = ::new (lpvMem) SpliceSample( lSampleData, lpSubMix );
         }
         else
         {
-            lpvMem = gpSpliceManager->Allocate(
+            lpvMem = SpliceManager::Get()->Allocate(
                 static_cast<u32>(sizeof(StereoSpliceSample)), "StereoSpliceSample" );
             mSampleRefs[n] = ::new (lpvMem) StereoSpliceSample( lSampleData, lpSubMix );
         }
@@ -400,7 +400,7 @@ Splice::~Splice()
         if ( mSampleRefs[n] )
         {
             mSampleRefs[n]->SpliceSample::~SpliceSample();
-            gpSpliceManager->Free( mSampleRefs[n] );
+            SpliceManager::Get()->Free( mSampleRefs[n] );
             mSampleRefs[n] = 0;
         }
     }
@@ -414,10 +414,10 @@ Splice::~Splice()
 // ============================================================================
 void* Splice::operator new( usize auSize )
 {
-    void* lpMemory = gpSpliceManager->Allocate( (u32)auSize, "Splice" );
+    void* lpMemory = SpliceManager::Get()->Allocate( (u32)auSize, "Splice" );
     if ( !lpMemory )
     {
-        SpliceManager::AssertCallbackFunc lpfnAssert = gpSpliceManager->GetAssertCallbackFunction();
+        SpliceManager::AssertCallbackFunc lpfnAssert = SpliceManager::Get()->GetAssertCallbackFunction();
         if ( lpfnAssert )
             lpfnAssert( "Failed to dynamically new splice" );
     }
@@ -433,7 +433,7 @@ void* Splice::operator new( usize auSize )
 void Splice::operator delete( void* apMemory )
 {
     if ( apMemory )
-        gpSpliceManager->Free( apMemory );
+        SpliceManager::Get()->Free( apMemory );
 }
 
 // ============================================================================
@@ -473,7 +473,7 @@ void Splice::Update( rw::audio::core::System* lpRwacSystem, f32 lVol, f32 lPitch
             {
                 // The base destructor explicitly for both sample classes (:152), then the manager's heap.
                 mSampleRefs[n]->SpliceSample::~SpliceSample();
-                gpSpliceManager->Free( mSampleRefs[n] );
+                SpliceManager::Get()->Free( mSampleRefs[n] );
                 mSampleRefs[n] = 0;
             }
         }
@@ -552,8 +552,8 @@ void SpliceSample::Update( rw::audio::core::System* lpRwacSystem,
     {
         if ( !mpVoicePluginPair )                                           // :424
         {
-            if ( gpSpliceManager->GetAssertCallbackFunction() )
-                gpSpliceManager->GetAssertCallbackFunction()( "No Voice Plug-in pair" );
+            if ( SpliceManager::Get()->GetAssertCallbackFunction() )
+                SpliceManager::Get()->GetAssertCallbackFunction()( "No Voice Plug-in pair" );
         }
 
         mtTimeIntoPlayback = mtTimeIntoPlayback + (lastPitchMult * tDelta);                       // :426
@@ -595,8 +595,8 @@ void SpliceSample::Update( rw::audio::core::System* lpRwacSystem,
     {
         if ( !mpVoicePluginPair )                                           // :497
         {
-            if ( gpSpliceManager->GetAssertCallbackFunction() )
-                gpSpliceManager->GetAssertCallbackFunction()( "No Voice Plug-in pair" );
+            if ( SpliceManager::Get()->GetAssertCallbackFunction() )
+                SpliceManager::Get()->GetAssertCallbackFunction()( "No Voice Plug-in pair" );
         }
 
         rw::audio::core::PlugIn** lppPlugin = mpVoicePluginPair->mppPlugIn; // :499
@@ -606,8 +606,8 @@ void SpliceSample::Update( rw::audio::core::System* lpRwacSystem,
             memset( &playParams, 0, sizeof( playParams ) );                 // :505
             playParams.startTime = 0.0;
             playParams.expelMode = 0.0f;
-            int DataOffset = gpSpliceManager->GetSpliceContainer( GetData()->mcSpliceType )->mpTableOfContents[GetData()->muSampleId];
-            playParams.pRamData = gpSpliceManager->GetSpliceContainer( GetData()->mcSpliceType )->mpSampleData + DataOffset;
+            int DataOffset = SpliceManager::Get()->GetSpliceContainer( GetData()->mcSpliceType )->mpTableOfContents[GetData()->muSampleId];
+            playParams.pRamData = SpliceManager::Get()->GetSpliceContainer( GetData()->mcSpliceType )->mpSampleData + DataOffset;
             lppPlugin[0]->Event( 0, &playParams );                          // :514
 
             rw::audio::core::PlugIn::SetAttribute( lppPlugin[1], 0, 0.0f ); // :518
@@ -627,8 +627,8 @@ void SpliceSample::Update( rw::audio::core::System* lpRwacSystem,
             memset( &playParams, 0, sizeof( playParams ) );                 // :542
             playParams.startTime = 0.0;
             playParams.expelMode = 0.0f;
-            int DataOffset = gpSpliceManager->GetSpliceContainer( GetData()->mcSpliceType )->mpTableOfContents[GetData()->muSampleId];
-            playParams.pRamData = gpSpliceManager->GetSpliceContainer( GetData()->mcSpliceType )->mpSampleData + DataOffset;
+            int DataOffset = SpliceManager::Get()->GetSpliceContainer( GetData()->mcSpliceType )->mpTableOfContents[GetData()->muSampleId];
+            playParams.pRamData = SpliceManager::Get()->GetSpliceContainer( GetData()->mcSpliceType )->mpSampleData + DataOffset;
             lppPlugin[0]->Event( 0, &playParams );                          // :551
 
             rw::audio::core::PlugIn::SetAttribute( lppPlugin[1], 0, 0.0f ); // :555

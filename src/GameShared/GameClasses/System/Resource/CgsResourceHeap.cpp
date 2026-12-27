@@ -1442,7 +1442,7 @@ namespace CgsResource
             lpFreeNode = mUnusedNodes.RemoveHead();
             CGS_ASSERT_STREAM_AT(lpFreeNode != 0, "Unable to get a free node to use for temporary storage - maybe need more?\n", CGS_ARTIST_RESOURCE_HEAP_FILE, 1373);
 
-            lpFreeNode->SetData(mpNodes[lpRelocateRequests[luCurrentRequest].muNode].GetData());
+            *lpFreeNode->GetData() = *mpNodes[lpRelocateRequests[luCurrentRequest].muNode].GetData();
             Free(lpRelocateRequests[luCurrentRequest].muNode);
             lTempNodes.AddTail(lpFreeNode);
         }

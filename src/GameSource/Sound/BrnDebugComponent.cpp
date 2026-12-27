@@ -799,7 +799,7 @@ void DebugComponent::UpdateSpliceAudition()
         else
         {
             uint32_t luIndexToPlay = miSpliceIndexTens + miSpliceIndexUnits;
-            SPLICE_Data* lpSpliceData = gpSpliceManager->FindSplice(static_cast<s8>(miSpliceBankIndex), luIndexToPlay);   // :996
+            SPLICE_Data* lpSpliceData = SpliceManager::Get()->FindSplice(static_cast<s8>(miSpliceBankIndex), luIndexToPlay);   // :996
             if (lpSpliceData)
                 mpSpliceAuditionVoice = new Splice(lpSpliceData, rw::audio::core::System::GetInstance()->GetMasteringSubMix());   // :1001
             if (mpSpliceAuditionVoice)

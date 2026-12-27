@@ -94,8 +94,4 @@ struct SpliceBankStatistics
 } // namespace Playback
 } // namespace CgsSound
 
-// The global SpliceManager instance the bank routes allocations through (X360
-// off_82FFB9F0). Declared here; the SpliceManager type is SpliceManager.h.
-extern SpliceManager* gpSpliceManager;
-
 #endif // CGS_SOUND_PLAYBACK_SPLICER_CGSSPLICEBANKSTATISTICS_H

@@ -65,6 +65,9 @@ namespace CgsGraphics
         void FixupAnimatedMaterial();
 
     public:
+        // DWARF :66. A header inline; ARTIST extends the byte again at each use (0x828A9254, 0x828A9268, 0x828A92BC).
+        s8 GetNumSamplers() const { return mi8NumSamplers; }
+
         // GetMaterial @ 0x827E6720: bounds-checked technique-table accessor.
         MaterialTechnique* GetMaterial(u32 luIndex) const
         {

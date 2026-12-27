@@ -1096,23 +1096,25 @@ namespace CgsResource
     // translated into the absolute source/destination addresses the Relocator works in and the
     // whole op list is fired in one go rather than a slice per frame.
     void Pool::BeginEmergencyDefragmentation(CgsMemory::Relocator* lpRelocator,
-                                             CgsMemory::RelocationParams* lpParams,
-                                             RelocateRequest* lpRequests, RelocateSource* lpSources,
-                                             u32 luNum, s32 liMemType)
+                                             CgsMemory::RelocationParams* lpRelocationParams,
+                                             RelocateRequest* lpRelocateRequests, RelocateSource* lpRelocateSources,
+                                             u32 luNumRelocations, s32 liMemType)
     {
         CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2027);
         CGS_ASSERT_STREAM_AT(mbAllowDefragmentation, "This pool does not have defragmentation enabled\n", CGS_ARTIST_POOL_FILE, 2028);
 
         mpCurrentRelocator = lpRelocator;
-        miDefragFrame      = 0;
-        miDefragMemType    = liMemType;
-        mpRelocateRequests = lpRequests;
-        mpRelocateSources  = lpSources;
-        muNextRelocation   = 0;
-        muNumRelocations   = luNum;
-        meDefragStage      = DEFRAGSTAGE_MAKE_DEST_COPIES;
 
-        maHeaps[liMemType].ExecuteBatchRelocation(lpRequests, luNum);
+        miDefragFrame      = 0;
+        meDefragStage      = DEFRAGSTAGE_MAKE_DEST_COPIES;
+        miDefragMemType    = liMemType;
+
+        mpRelocateRequests = lpRelocateRequests;
+        mpRelocateSources  = lpRelocateSources;
+        muNextRelocation   = 0;
+        muNumRelocations   = luNumRelocations;
+
+        maHeaps[miDefragMemType].ExecuteBatchRelocation(lpRelocateRequests, luNumRelocations);
 
         char* lpcBase = maHeaps[liMemType].GetBaseAddress();
 
@@ -1121,19 +1123,18 @@ namespace CgsResource
         if (liMemType != 0)
             luFlags |= 3;
 
-        s32 liIndex;   // DWARF :2059
-        for (liIndex = 0; liIndex < static_cast<s32>(muNumRelocations); ++liIndex)
+        for (s32 liIndex = 0; liIndex < static_cast<s32>(muNumRelocations); ++liIndex)
         {
-            CgsMemory::RelocateOp& lEntry = lpParams->mpOps[liIndex];   // DWARF :2062
-            lEntry.mpDest        = lpcBase + lpRequests[liIndex].muDestOffset;
-            lEntry.mpSource      = lpcBase + lpSources[liIndex].muSourceOffset;
-            lEntry.muSize        = lpSources[liIndex].muSize;
+            CgsMemory::RelocateOp& lEntry = lpRelocationParams->mpOps[liIndex];
+            lEntry.mpDest        = lpcBase + lpRelocateRequests[liIndex].muDestOffset;
+            lEntry.mpSource      = lpcBase + lpRelocateSources[liIndex].muSourceOffset;
+            lEntry.muSize        = lpRelocateSources[liIndex].muSize;
             lEntry.muMemorySpace = luFlags;
         }
 
-        lpParams->miNumOps = muNumRelocations;
+        lpRelocationParams->miNumOps = muNumRelocations;
 
-        mpCurrentRelocator->Execute(lpParams);
+        mpCurrentRelocator->Execute(lpRelocationParams);
     }
 
     // ARTIST 829024D8: retire only loaded resources after their original signed

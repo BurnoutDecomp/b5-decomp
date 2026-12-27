@@ -96,6 +96,9 @@ namespace renderengine
                                             ProgramVariableHandle* lpHandle);
         static ProgramBufferData* Initialize(rw::Resource* lpResource, const ProgramBufferParameters* lpParams);
         static void Release(ProgramBufferData* lpData);
+        // DWARF programbuffer.h:139. The PS3 calls it from RwShaderProgramBufferResourceType::FixDown (0xC46020); here it
+        // is empty: the call at ARTIST 0x828A8D1C reaches the folded one-instruction return 0x82AD5078.
+        static void EndianSwapUnfix(ProgramBufferData* lpData);
         static u32  Xbox2CreateConstantTable(const void* lpFunction, void* lpDestTable, u32* lpTotalSize);
     };
 

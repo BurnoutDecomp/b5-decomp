@@ -25,6 +25,14 @@ void FlybyManager::Construct(GameStateModule* lpGameStateModule, ScoringSystem* 
 }
 
 
+// PS3 0x23CF44 (cpp:54..:56). ARTIST expands it in CalculateOnlineRivals (0x82386390..0x82386398) and holds no copy.
+void FlybyManager::RivalRating::Prepare(BrnNetwork::NetworkPlayerID lPlayerId)
+{
+    mbHasValidRelationship = false;
+    miRivalWeighting = 0;
+    mPlayerID = lPlayerId;
+}
+
 s32 FlybyManager::RivalRating::SortRivalsCallback(const void* lpData0, const void* lpData1)
 {
     const RivalRating* lpRival0 = static_cast<const RivalRating*>(lpData0);

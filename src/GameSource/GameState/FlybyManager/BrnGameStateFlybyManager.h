@@ -47,6 +47,7 @@ public:
         BrnNetwork::NetworkPlayerID mPlayerID;
         s32                         miRivalWeighting;
 
+        void Prepare(BrnNetwork::NetworkPlayerID lPlayerId);
         static s32 SortRivalsCallback(const void* lpData0, const void* lpData1);
     };
 

@@ -100,29 +100,30 @@ namespace CgsResource
     // DWARF CgsClusteredMeshResourceType.cpp:390 (the `ArenaIterator * lpIter` :390, `lpOffset` :392, `lpMeshData`
     // :395, `volume` :400, `mau8FakeIter` :433). ARTIST 0x828A91BC..0x828A9210: the mesh data is relocated first, then
     // the volume's aggregate becomes absolute again, its vtable word the table's aggregate entry, and the mesh's own
-    // fix-up runs over a zeroed block (0x15C bytes) in r4. Remaining difference (57.6, same size): ARTIST keeps the
-    // volume in r31 across the memset and reloads the aggregate from the volume (0x828A920C `lwz r3, 0x44(r31)`), where
-    // ours forwards the stored aggregate through a register; no evidenced source form moved it (DWARF's locals are all
-    // used, SetAggregate / GetAggregate and a plain member read compile alike).
+    // fix-up runs over a zeroed block (0x15C bytes) in r4.
+    // DWARF lists all five locals in one scope, so a missing volume returns early instead of guarding a block.
     void ClusteredMeshResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
         using namespace rw::collision;
 
-        CgsPhysics::CollisionMeshData* lpMeshData = static_cast<CgsPhysics::CollisionMeshData*>(lpResource);
+        rw::core::arena::ArenaIterator* lpIter;
         void* lpOffset = lBaseResource.GetMemoryResource();
+        CgsPhysics::CollisionMeshData* lpMeshData = static_cast<CgsPhysics::CollisionMeshData*>(lpResource);
         lpMeshData->FixUp(lpOffset);
-        AggregateVolume* volume = static_cast<AggregateVolume*>(const_cast<Volume*>(lpMeshData->GetVolume()));
-        if (volume)
+        Volume* volume = const_cast<Volume*>(lpMeshData->GetVolume());
+        if (volume == NULL)
         {
-            volume->SetAggregate(reinterpret_cast<Aggregate*>(
-                reinterpret_cast<uintptr_t>(volume->GetAggregate()) + reinterpret_cast<uintptr_t>(lpOffset)));
-            volume->mpVTable = gVolumeVTable[VOLUMETYPEAGGREGATE];   // ARTIST 0x828A91F4..0x828A9200: the table's entry 6
-
-            // DWARF declares u8 mau8FakeIter[360] (the PS3 layout); ARTIST clears 0x15C bytes (0x828A91E0).
-            u8 mau8FakeIter[348];
-            memset(mau8FakeIter, 0, sizeof(mau8FakeIter));
-            ClusteredMesh::Fixup(volume->GetAggregate(), reinterpret_cast<rw::core::arena::ArenaIterator*>(mau8FakeIter));
+            return;
         }
+        volume->mAggregateData.mpAggregate = reinterpret_cast<Aggregate*>(
+            reinterpret_cast<uintptr_t>(volume->mAggregateData.mpAggregate) + reinterpret_cast<uintptr_t>(lpOffset));
+        volume->mpVTable = gVolumeVTable[VOLUMETYPEAGGREGATE];   // ARTIST 0x828A91F4..0x828A9200: the table's entry 6
+
+        // DWARF declares u8 mau8FakeIter[360] (the PS3 layout); ARTIST clears 0x15C bytes (0x828A91E0).
+        u8 mau8FakeIter[348];
+        lpIter = reinterpret_cast<rw::core::arena::ArenaIterator*>(mau8FakeIter);
+        memset(lpIter, 0, sizeof(mau8FakeIter));
+        ClusteredMesh::Fixup(volume->mAggregateData.mpAggregate, lpIter);
     }
 
     void ClusteredMeshResourceType::GetImportPointer(const void*, uint32_t, uint32_t*, const void**) const

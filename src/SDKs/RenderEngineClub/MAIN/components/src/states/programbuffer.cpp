@@ -157,4 +157,9 @@ namespace renderengine
         Device::UnSetResource(lpData);
         lpData->miShaderType = -1;
     }
+
+    // The data is big-endian like the console: nothing to swap (ARTIST 0x82AD5078, called at 0x828A8D1C).
+    void ProgramBuffer::EndianSwapUnfix(ProgramBufferData* /*lpData*/)
+    {
+    }
 }

@@ -75,9 +75,8 @@ namespace CgsResource
         }
     }
 
-    // Faithful to X360 0x828A8D00: the exact inverse of FixUp (the X360 body opens with a
-    // STUB() placeholder for the un-registration leg, then de-relocates every name offset by
-    // m_baseResources[0] and mpPhysicalPart.muSlot by m_baseResources[2]).
+    // ARTIST 0x828A8D00, the inverse of FixUp: the program buffer's own swap first (as the PS3 names it, 0xC46020), then every
+    // name offset goes back by the main base and the physical part by the secondary one.
     void RwShaderProgramBufferResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
         renderengine::ProgramBufferData* lpData = static_cast<renderengine::ProgramBufferData*>(lpResource);
@@ -85,6 +84,8 @@ namespace CgsResource
         const u32 luMainBase      = CgsResource::GetLoadBase(lrResource);
         const u32 luSecondaryBase =
             static_cast<u32>(reinterpret_cast<uintptr_t>(lrResource.m_baseResources[2]));
+
+        renderengine::ProgramBuffer::EndianSwapUnfix(lpData);
 
         renderengine::ProgramVariableDescriptor* lpVariable =
             reinterpret_cast<renderengine::ProgramVariableDescriptor*>(

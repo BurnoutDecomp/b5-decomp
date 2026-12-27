@@ -41,10 +41,11 @@ namespace CgsResource
             lu32AlignedSize = (lTotalSize + luCurrentSize + 15) & ~15u;
             lu32AlignedOffset = lu32AlignedSize - lTotalSize - luCurrentSize;
             lTotalSize += lu32AlignedOffset;
-            for (lIndex = 0; lIndex < lpShaderConstants->muNumConstantsInstances; ++lIndex)
-            {
-                lTotalSize += (lpShaderConstants->mpauConstantsInstanceSize[lIndex] * 16 + 15) & ~15u;
-            }
+        }
+
+        for (lIndex = 0; lIndex < lpShaderConstants->muNumConstantsInstances; ++lIndex)
+        {
+            lTotalSize += (lpShaderConstants->mpauConstantsInstanceSize[lIndex] * 16 + 15) & ~15u;
         }
 
         lTotalSize += lpShaderConstants->muNumConstantsInstances * 4;
@@ -75,11 +76,11 @@ namespace CgsResource
         luCurrSize = sizeof(CgsGraphics::MaterialAssembly) + lpMaterial->mu8NumMaterials * sizeof(CgsGraphics::MaterialTechnique*);
 
         int8_t lIndex;
-        for (lIndex = 0; lIndex < lpMaterial->mi8NumSamplers; ++lIndex)
+        for (lIndex = 0; lIndex < lpMaterial->GetNumSamplers(); ++lIndex)
         {
             luCurrSize += (static_cast<uint32_t>(std::strlen(lpMaterial->mpaSamplers[lIndex].purpose)) + 4) & ~3u;
         }
-        luCurrSize += lpMaterial->mi8NumSamplers * sizeof(CgsGraphics::Sampler);
+        luCurrSize += lpMaterial->GetNumSamplers() * sizeof(CgsGraphics::Sampler);
 
         luShaderConstantsTotal = GetShaderConstantSerialisedResourceDescriptorSize(lpMaterial->mpVertexShaderConstants, luCurrSize);
         luShaderConstantsTotal += GetShaderConstantSerialisedResourceDescriptorSize(lpMaterial->mpPixelShaderConstants, luCurrSize + luShaderConstantsTotal);

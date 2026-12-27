@@ -13,7 +13,7 @@
 //   * eight per-source splice banks (m_Splices), each a SpliceContainer describing a
 //     loaded splice-data blob; and
 //   * a heap the splice objects (Splice, SpliceBankStatistics) route allocations
-//     through (SpliceManager::Allocate on the global instance gpSpliceManager).
+//     through (SpliceManager::Allocate on the global instance spSpliceManager).
 //
 // Shape is DWARF ground truth (DecFIGS SpliceManager.h) gated on the X360 ledger; the
 // member layout is reproduced BY NAME and in DWARF declaration ORDER -- the 32-bit
@@ -75,13 +75,12 @@ struct SPLICE_Data
 namespace CgsSound { namespace Playback { struct Environment; } }
 
 struct SpliceManager;
-extern SpliceManager* gpSpliceManager;   // defined in SpliceManager.cpp (the instance pointer; ~SpliceManager resets it)
 
 struct SpliceManager
 {
     // The SpliceManager's assertion sink (DWARF `void (*)(char*)`). When set on the
     // global instance it is called with the failing check's message; when null the
-    // check is silent. Read via gpSpliceManager->mAssertCallbackFunc.
+    // check is silent. Read via spSpliceManager->mAssertCallbackFunc.
     typedef void (*AssertCallbackFunc)( char* lpMessage );
 
     // SpliceManager.h:15 (DWARF).
@@ -248,7 +247,13 @@ private:
     // allocator through it (the console's +0x30 hop == Environment::GetAllocator).
     const CgsSound::Playback::Environment* mpEnvironment;    // :240 (+0x6C4)
 
+    // :243 -- the one instance (ARTIST 0x82FFB9F0): the constructor installs it, the destructor clears it.
+    static SpliceManager* spSpliceManager;
+
 public:
+    // DWARF SpliceManager.h:62, a header inline.
+    static SpliceManager* Get() { return spSpliceManager; }
+
     // @ 0x826C30C8 (AEMS-cascade slice 3; full decode progress/scratch_dossiers/
     // aems_factory_cascade_codex.md). Constructed in place at the tail of the
     // SplicerFactory carve. Body in SpliceManager.cpp.
@@ -257,7 +262,7 @@ public:
 
     // DWARF SpliceManager.h:56. ARTIST has no out-of-line copy: SplicerFactory::~SplicerFactory
     // (0x826C3040) inlines its one store, the instance pointer reset (`stw 0, off_82FFB9F0`).
-    ~SpliceManager() { gpSpliceManager = 0; }
+    ~SpliceManager() { spSpliceManager = 0; }
 
     // The assert-sink installer (the SplicerFactory ctor's manager+0x610 store).
     void SetAssertCallbackFunction( AssertCallbackFunc apfnAssert )
@@ -265,12 +270,6 @@ public:
         mAssertCallbackFunc = apfnAssert;
     }
 };
-
-// The global SpliceManager instance (X360 off_82FFB9F0 / DWARF spSpliceManager). The
-// splice objects route allocations and read the assert sink through it. Declared here
-// (its home); the ctor installs `this` into it. Also re-declared in
-// CgsSpliceBankStatistics.h for the bank code that predates this header.
-extern SpliceManager* gpSpliceManager;
 
 // Header-inline: ARTIST keeps no copy and expands it, with Environment::Free inside, in ~SpliceBankStatistics
 // (0x826A1180..0x826A11BC) and in SplicerContent's operator delete (0x826A37A4..0x826A37F0). DWARF declares the

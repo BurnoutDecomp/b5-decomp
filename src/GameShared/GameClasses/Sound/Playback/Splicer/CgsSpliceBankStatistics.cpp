@@ -37,7 +37,7 @@ SpliceBankStatistics::SpliceBankStatistics(const SpliceManager::SpliceContainer*
         // placement new's null test is the `cmplwi r10,0; beq` at 0x826D5864.
         muStatCount = lpSpliceBank->mNumSplices;
         size_t luSize = sizeof(Stats) * lpSpliceBank->mNumSplices;
-        mpaStats = static_cast<Stats*>(gpSpliceManager->Allocate(luSize, "SpliceBankStatistics"));
+        mpaStats = static_cast<Stats*>(SpliceManager::Get()->Allocate(luSize, "SpliceBankStatistics"));
 
         for (u16 i = 0; i < muStatCount; ++i)
         {
@@ -58,7 +58,7 @@ SpliceBankStatistics::~SpliceBankStatistics()
         // forward the block through the manager's heap allocator, mgr->mEnvironment's
         // +0x30 block allocator). De-inlined to the owning call: free through the global
         // SpliceManager (DWARF-attested SpliceManager::Free, own TU).
-        gpSpliceManager->Free(mpaStats);
+        SpliceManager::Get()->Free(mpaStats);
         mpaStats = 0;   // +0x08
     }
 
