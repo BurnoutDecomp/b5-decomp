@@ -141,10 +141,9 @@ namespace Vehicle
                                        const Matrix44Affine& lrTrailerWorldTransform,
                                        Vector3 lWorldSpaceJointPos);
 
-        // DWARF :128 / :132. No build calls them; they are the header's readers of KF_JOINT_ANGLE_BREAK_EXTENT, and the bodies
-        // follow from the names of the constant and of the two members.
-        VecFloat GetSwingBreakAngleRadians() const { return VecFloat(rw::math::fpu::DegToRad(mfSwingAngleDegrees * KF_JOINT_ANGLE_BREAK_EXTENT)); }
-        VecFloat GetTwistBreakAngleRadians() const { return VecFloat(rw::math::fpu::DegToRad(mfTwistAngleDegrees * KF_JOINT_ANGLE_BREAK_EXTENT)); }
+        // DWARF :128 / :132. Declared only: no build holds a compiled copy or a caller, so what they return is not known.
+        VecFloat GetSwingBreakAngleRadians() const;
+        VecFloat GetTwistBreakAngleRadians() const;
 
         // Never called; bodied in BrnArticulatedJointPool.cpp (a MOUNTED TU) and nothing but
         // static_asserts. Static so it can see the private block through offsetof.
