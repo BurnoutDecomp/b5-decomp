@@ -221,16 +221,12 @@ Attrib::HashMap::Bucket* Attrib::HashMap::Find(u64 luKey) const
 // (0x20) an offset into the owning class's static data block, else the stored pointer.
 void* Attrib::HashMap::Node::GetPointer(void* lpLayout, const Collection* lpCollection) const
 {
-    if ((mFlags & 0x40) != 0)
+    if (IsByValue())
         return const_cast<void**>(&mpValue);
-    if ((mFlags & 0x10) != 0)
+    if (IsLaidOut())
         return static_cast<u8*>(lpLayout) + muOffset;
-    if ((mFlags & 0x20) != 0)
-    {
-        const ClassPrivate* lpClassPrivate =
-            static_cast<const ClassPrivate*>(lpCollection->mpClass->GetPrivates());
-        return static_cast<u8*>(lpClassPrivate->mStaticData) + muOffset;
-    }
+    if (IsInherited())
+        return static_cast<u8*>(GetCollectionStaticData(lpCollection)) + muOffset;
     return mpValue;
 }
 

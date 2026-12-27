@@ -70,6 +70,15 @@ namespace Attrib
         // the stack).
         Node() {}
 
+        // DWARF attribhashmap.h:243 (private) and :278..:287: every flag is read through GetFlag.
+        bool GetFlag(unsigned int luMask) const { return (muFlags & luMask) != 0; }
+        bool RequiresRelease() const { return GetFlag(0x1u); }
+        bool IsArray() const { return GetFlag(0x2u); }
+        bool IsInherited() const { return GetFlag(0x20u); }
+        bool IsLaidOut() const { return GetFlag(0x10u); }
+        bool IsByValue() const { return GetFlag(0x40u); }
+        bool IsValid() const { return GetFlag(0x80u); }
+
         // GetPointer(layout, collection) @ 0x828045B0 — resolve this node's value pointer.
         // Four cases, in the order the X360 tests them: the value stored INLINE in the node
         // (0x40 -> `this + 8`); a laid-out node (0x10 -> lpLayout + muValue); an inherited
@@ -113,6 +122,9 @@ namespace Attrib
         // Attribute @ 0x82805AF0 — bind to (instance, collection, node); cache the value
         // pointer unless the node is flagged no-pointer (0x2).
         Attribute(const Instance& lrInstance, const Collection* lpCollection, Node* lpNode);
+
+        // DWARF attribsys.h:233, body attribute.cpp:50 (PS3 0xAE7C44): bound to a node.
+        bool IsValid() const { return mpNode != NULL; }
 
         // IsInherited @ 0x82803600 — true when the value comes from the instance's
         // resolved collection rather than the attribute's recorded one (i.e. inherited
@@ -164,18 +176,14 @@ namespace Attrib
     //   else -> muValue is itself the pointer (the X360 32-bit pointer image; read the FULL-WIDTH member on the host).
     inline void* Node::GetPointer(void* lpLayout, const Collection* lpCollection) const
     {
-        if ((muFlags & 0x40u) != 0)
+        if (IsByValue())
             return const_cast<u32*>(&muValue);
 
-        if ((muFlags & 0x10u) != 0)
+        if (IsLaidOut())
             return static_cast<u8*>(lpLayout) + muValue;
 
-        if ((muFlags & 0x20u) != 0)
-        {
-            const ClassPrivate* lpPrivate =
-                lpCollection->mpClass->GetPrivates();
-            return static_cast<u8*>(lpPrivate->mStaticData) + muValue;
-        }
+        if (IsInherited())
+            return static_cast<u8*>(GetCollectionStaticData(lpCollection)) + muValue;
 
         return mpValue;
     }
@@ -185,11 +193,11 @@ namespace Attrib
     // Attribute::GetInternalPointer.
     inline Array* Node::GetArray(void* lpLayout, const Collection* lpCollection) const
     {
-        if ((muFlags & 0x10u) != 0)
+        if (IsLaidOut())
             return reinterpret_cast<Array*>(static_cast<u8*>(lpLayout) + muValue);
-        if ((muFlags & 0x20u) != 0)
+        if (IsInherited())
             return reinterpret_cast<Array*>(
-                static_cast<u8*>(lpCollection->mpClass->GetPrivates()->mStaticData) + muValue);
+                static_cast<u8*>(GetCollectionStaticData(lpCollection)) + muValue);
         return static_cast<Array*>(mpValue);
     }
 
@@ -197,9 +205,9 @@ namespace Attrib
     // value one, an array its header's count.
     inline unsigned int Node::GetCount(void* lpLayout, const Collection* lpCollection)
     {
-        if ((muFlags & 0x80u) != 0)
+        if (IsValid())
         {
-            if ((muFlags & 0x2u) != 0)
+            if (IsArray())
                 return GetArray(lpLayout, lpCollection)->muNumElements;
             return 1;
         }

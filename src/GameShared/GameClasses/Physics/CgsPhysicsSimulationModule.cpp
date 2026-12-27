@@ -1768,32 +1768,30 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::ProcessApplyForceQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        const PhysicsSimulationIO::InputBuffer::InApplyForceQueue* const lpQueue =
-            lpInput->GetApplyForceQueue();                                  // `bl sub_8289E558`
+        const PhysicsSimulationIO::InputBuffer::InApplyForceQueue* lpApplyForceQueue = lpInput->GetApplyForceQueue();
 
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+        for (s32 liIndex = 0; liIndex < lpApplyForceQueue->GetLength(); ++liIndex)
         {
-            const PhysicsSimulationIO::InApplyForce& lrEvent = lpQueue->GetEvent(li);
+            s32 liBodyIndex;
+            const PhysicsSimulationIO::InApplyForce& lEvent = lpApplyForceQueue->GetEvent(liIndex);
 
-            const s32 liBodyIndex = mBodyData.GetIndexFromGameID(RigidBodyId(lrEvent.mID));
-            if (liBodyIndex == -1)
+            liBodyIndex = mBodyData.GetIndexFromGameID(RigidBodyId(lEvent.mID));
+            if (liBodyIndex != -1)
             {
-                continue;   // SILENT -- 0x828A6BEC
-            }
+                rw_physics::RigidBody* lpBody = mBodyData.GetRigidBody(liBodyIndex);
+                CGS_ASSERT_AT(lpBody != NULL, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1405);
 
-            rw_physics::RigidBody* const lpBody = mBodyData.GetRigidBody(liBodyIndex);   // called @0x8289D020
-            CGS_ASSERT_AT(lpBody != NULL, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1405);   // .cpp:1405
+                lpBody->AddForce(lEvent.mForce, rw_physics::WORLD_SPACE);   // 0x828A6C1C..0x828A6C7C
 
-            lpBody->AddForce(lrEvent.mForce, rw_physics::WORLD_SPACE);   // 0x828A6C1C..0x828A6C7C
-
-            lpBody->SetCoolDown(0);                     // unconditional first store
-            if ((lpBody->GetState() & rw_physics::STATIC_BODY) == 0)
-            {
-                lpBody->SetCoolDown(0);                 // the shipped second store
-            }
-            if ((lpBody->GetState() & rw_physics::FROZEN_BODY) != 0)
-            {
-                mpSimulation->ActivateRigidBody(lpBody);   // 0x828A6CAC
+                lpBody->SetCoolDown(0);
+                if ((lpBody->GetState() & rw_physics::STATIC_BODY) == 0)
+                {
+                    lpBody->SetCoolDown(0);
+                }
+                if ((lpBody->GetState() & rw_physics::FROZEN_BODY) != 0)
+                {
+                    mpSimulation->ActivateRigidBody(lpBody);   // 0x828A6CAC
+                }
             }
         }
     }

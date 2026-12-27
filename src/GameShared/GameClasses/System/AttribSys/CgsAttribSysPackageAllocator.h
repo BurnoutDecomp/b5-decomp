@@ -74,7 +74,12 @@ public:
     // exhaustion fires a "<package> memory overload" assert. X360 0x821F0358.
     void* Malloc(size_t lnSize, int liFlags);
 
-    void* Malloc(s32 liSize, const char* lpcTag);
+    // DWARF :114, header-inline like the tagged Free below: the tag is unused. ARTIST's EditRecord::ProcessReplace sets the
+    // zero flags before it moves the size (0x8280D62C, 0x8280D854), the order this forwarding gives.
+    void* Malloc(s32 liSize, const char* /*lpcTag*/)
+    {
+        return Malloc(static_cast<size_t>(liSize), 0);
+    }
     void* MallocAligned(size_t lnSize, size_t lnAlignment, size_t lnOffset, int liFlags);
 
     // Header-inline: the assert names this header, line 324 (0x828020F8 in the standalone copy 0x828020C8), and

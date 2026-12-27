@@ -52,6 +52,7 @@
 #include "SDKs/EATech/include/Apt/AptRenderTreeManager.h"
 #include "SDKs/EATech/include/Apt/AptRenderingContext.h"
 #include "SDKs/EATech/include/Apt/AptTarget.h"          // gpAptTargetTLS / mppRenderRootAnchor
+#include <xtl.h>   // _InterlockedExchange
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"   // gnCurrUpdateTick
 #include "SDKs/EATech/Apt/AptMath.h"                    // AptMath::ClipStackMakeUnit
 #include "SDKs/EATech/include/Apt/AptRenderManagerQueue.h"  // AptRenderManagerQueue::Clean
@@ -418,16 +419,10 @@ static void AptDecoupleTreeTraversal(AptRenderItem* pItem, int nTick, AptRenderi
 // ---------------------------------------------------------------------------
 static void AptRenderInternal(int nElapsedMs, int nLayerMask)
 {
-    AptTarget* lpTarget = gpAptTargetTLS;
-    if (lpTarget == 0)
-        return;
-    // The render-enabled gate: the console checks *(off_8324E578 + 0x18) (the animation target).
-    if (lpTarget->mpAnimationTarget == 0)
+    if (gpAptTargetTLS->GetAnimationTarget() == 0)
         return;
 
-    // Drain the VM deferred-release queue (dword_8324E508 / off_8324E2C8 under unk_8324E728):
-    // each parked font unit goes back through the host free thunk, its slot zeroed. The
-    // single-threaded PC unresolve releases directly, so the queue is normally empty.
+    // The textures the VM parked for release go back through the host callback.
     if (gAptDeferredReleaseCount != 0)
     {
         gAptFreeTextureMutex.Lock();
@@ -440,35 +435,23 @@ static void AptRenderInternal(int nElapsedMs, int nLayerMask)
         gAptFreeTextureMutex.Unlock();
     }
 
-    // Flush the render-manager teardown queue only when it holds deferred cells (the X360
-    // gates the Clean call on the dword_8324E7D8 head word).
     if (gAptRenderManagerQueue.mpHead != 0)
         gAptRenderManagerQueue.Clean();
 
-    // Push a fresh identity/full-screen clip for this pass (X360 ++word_8324E390 then the
-    // unit store == ClipStackPush + ClipStackMakeUnit; popped after the walk).
     AptMath::ClipStackPush();
     AptMath::ClipStackMakeUnit();
 
-    // Consume the elapsed milliseconds against the update side's banked tick credit: the
-    // render tick may never reach the update tick (strictly below), so items committed
-    // this update become renderable once the render bank catches up (the decoupled pair).
-    int nTick = gnCurrRenderTickConsumed + nElapsedMs;
-    if (nTick - gnCurrUpdateTick >= 0)
-        nTick = gnCurrUpdateTick - 1;
-    gnCurrRenderTickConsumed = nTick;   // console: interrupt-masked lwarx/stwcx. commit
+    // The render tick may never reach the update tick, which the console reads first (0x82AF3364).
+    volatile long* pnRenderTick = reinterpret_cast<volatile long*>(&gnCurrRenderTickConsumed);
+    const int nUpdateTick = gnCurrUpdateTick;
+    int nTick = *pnRenderTick + nElapsedMs;
+    if (nTick - nUpdateTick >= 0)
+        nTick = nUpdateTick - 1;
+    _InterlockedExchange(pnRenderTick, nTick);   // 0x82AF3380..0x82AF3394
 
-    // The render-root chain head lives in the target's anchor slot (mppRenderRootAnchor).
-    AptRenderTreeManager::_AptRenderItemRootList** ppHead = lpTarget->mppRenderRootAnchor;
-    if (ppHead != 0)
-    {
-        AptRenderTreeManager* lpMgr =
-            reinterpret_cast<AptRenderTreeManager*>(lpTarget->mppRenderRootAnchor);
-        AptRenderItem* lpRoot = lpMgr->Render_GetRoot(nTick);
-
-        if (lpRoot != 0)
-            AptDecoupleTreeTraversal(lpRoot, nTick, gpAptRenderingContext, NormalOp(), 0, nLayerMask, true);
-    }
+    AptRenderItem* lpRoot = gpAptTargetTLS->GetRenderManager()->Render_GetRoot(nTick);
+    if (lpRoot != 0)
+        AptDecoupleTreeTraversal(lpRoot, nTick, gpAptRenderingContext, NormalOp(), 0, nLayerMask, true);
 
     AptMath::ClipStackPop();
 }

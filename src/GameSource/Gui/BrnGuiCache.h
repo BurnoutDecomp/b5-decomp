@@ -1300,6 +1300,17 @@ namespace BrnGui
         {
             return &mVisibleOverheadSignArray;
         }
+        // DWARF h:1073. ARTIST expands it in GetStuntToDisplay (0x8240F770) and EventInfoComponent::UpdateStuntAttack
+        // (0x8242A548..0x8242A560): the valid records before the first one of type -1.
+        s32 GetNumberOfStuntsToDisplay() const
+        {
+            s32 liCount = 0;
+            while (liCount < 1 && maDisplayedStunts[liCount].meStuntType != BrnGameState::E_STUNT_TYPE_INVALID)
+            {
+                ++liCount;
+            }
+            return liCount;
+        }
         const BrnGameState::StuntToDisplay* GetStuntToDisplay(s32 liIndex) const; // X360 @0x8240F770 (maDisplayedStunts @0xAC5C)
         const PresetRace* GetPresetRace(s32 liPresetRaceIndex) const;   // X360 @0x824B2FE8 (maPresetRaces @0x4FB0, count miNumPresetRaces @0x5280)
 

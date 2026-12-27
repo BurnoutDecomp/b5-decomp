@@ -184,10 +184,15 @@ AptValue* AptActionInterpreter::cbCallMethod_boolean(AptValue* /*pThis*/, int nA
         if (_isNaN(pValue))
         {
             if (pValue->isBoolean())
-                return AptBoolean::Create(pValue->c_boolean()->GetBool());
-            // An empty string is false; so is every string before version 7.
-            if (pValue->isString() && gnAptSwfVersion == 7)
-                return AptBoolean::Create(!pValue->c_string()->GetInternalString()->IsEmpty());
+            {
+                if (pValue->c_boolean()->GetBool() == true)
+                    return AptBoolean::Create(true);
+            }
+            else if (pValue->isString() && gnAptSwfVersion == 7)
+            {
+                if (!pValue->c_string()->GetInternalString()->IsEmpty())
+                    return AptBoolean::Create(true);
+            }
         }
         else if (pValue->toFloat() != 0.0f)
         {

@@ -22,6 +22,13 @@ namespace Attrib
     static unsigned int gSearchCacheLines = 0;   // :13  total probe cache lines   (ARTIST 0x83011BB8)
     static unsigned int gTotalAttribNodes = 0;   // :15  attributes added          (ARTIST 0x83011BBC)
     static unsigned int gByValueBytes = 0;       // :17  by-value payload bytes    (ARTIST 0x83011BC0)
+
+    // DWARF attribcollection.cpp:8 (PS3 0xAE98C4): the static data block of the collection's class. Node::GetPointer and
+    // Node::GetArray reach an inherited value through it (attribhashmap.h:296).
+    void* GetCollectionStaticData(const Collection* lpCollection)
+    {
+        return lpCollection->mpClass->GetPrivates()->mStaticData;
+    }
 }
 
 #define CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribcollection.cpp"
@@ -124,7 +131,7 @@ Attrib::Collection::~Collection()
     // capacity * 16). The console's 16 is sizeof(Node) THERE; ReleaseBucketsForTeardown
     // (attribhashmap.cpp -- the same seam ~ClassPrivate uses) is the sizeof-based host
     // equivalent.
-    CGS_ASSERT_AT(GetCount() == 0, "Attrib::HashMap not empty when destroyed.", CGS_ARTIST_FILE_ATTRIBHASHMAP_H, 412);
+    CGS_ASSERT_AT(HashMap::Count() == 0, "Attrib::HashMap not empty when destroyed.", CGS_ARTIST_FILE_ATTRIBHASHMAP_H, 412);
     ReleaseBucketsForTeardown();
 }
 
@@ -270,13 +277,13 @@ void Attrib::Collection::Clean()
         Attrib::Node* node = GetNode(iterator.GetKey(), container);
         if (container != this)
             continue;
-        CGS_ASSERT_AT((node->muFlags & 0x80u) != 0, "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 495);
+        CGS_ASSERT_AT(node->IsValid(), "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 495);
         ITypeHandler* handler = node->GetTypeDesc().mHandler;
         if (handler != NULL)
         {
             // ARTIST tests the array bit first and expands Node::GetArray (header-inline) on that arm, Node::GetPointer on the
             // other (0x82809D70..0x82809EA0).
-            if ((node->muFlags & 2u) != 0)
+            if (node->IsArray())
             {
                 Array* array = node->GetArray(mpData, this);
                 for (u32 i = 0; i < array->muNumElements; ++i)
@@ -355,6 +362,13 @@ void Attrib::Collection::FreeNodeData(bool lbIsArray, void* lpData, bool lbRequi
     }
 }
 
+// DWARF attribcollection.cpp:229 (PS3 0xAE9274): this collection's own entries and those of its class layout. ARTIST
+// expands it at the top of Clear (0x8280AE78..0x8280AE90).
+unsigned int Attrib::Collection::Count() const
+{
+    return HashMap::Count() + mpClass->GetPrivates()->mLayoutTable.Count();
+}
+
 // ============================================================================
 // Attrib::Collection::Clear @ 0x8280AE60
 // ============================================================================
@@ -370,31 +384,34 @@ void Attrib::Collection::Clear()
     // Locals are DWARF's (attribcollection.cpp:421..:472): numAttributes / numAttributesCleared / index (:424..:427),
     // layoutTable (:450), then per node: node, isArray, releaseRequired, typeDesc, data (:431..:441), and in the layout walk
     // attribKey, node, data, isArray, releaseRequired, typeDesc (:455..:469).
-    unsigned int numAttributes = static_cast<unsigned int>(mpClass->GetPrivates()->mLayoutTable.muCount) + static_cast<unsigned int>(muCount);
+    unsigned int numAttributes = Count();
     unsigned int numAttributesCleared = 0;
 
     // ---- Phase 1: remove every attribute this collection owns -----------------------
-    for (unsigned int index = GetNextValidIndex(0xFFFFFFFFu); ValidIndex(index); index = GetNextValidIndex(index))
+    unsigned int index = GetNextValidIndex(0xFFFFFFFFu);
+    while (ValidIndex(index))
     {
-        HashMap::Node* node = GetNodeAtIndex(index);
+        Attrib::Node* node = reinterpret_cast<Attrib::Node*>(GetNodeAtIndex(index));
         // ARTIST 0x8280AF8C (li r5,0x1b0): the assert sits at attribcollection.cpp:432.
         CGS_ASSERT_AT(node->IsValid(), "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 432);
 
-        bool isArray = (node->mFlags & 0x2u) != 0;
-        bool releaseRequired = (node->mFlags & 0x1u) != 0;
+        bool isArray = node->IsArray();
+        bool releaseRequired = node->RequiresRelease();
         // Attrib::Node and HashMap::Node are one console type (attribute.h banner, cross-checked by attribute_embed_check.cpp);
         // DWARF's node local is the Attrib::Node, whose GetTypeDesc ARTIST expands here (0x8280AFA8..0x8280B028).
-        const TypeDesc& typeDesc = reinterpret_cast<Attrib::Node*>(node)->GetTypeDesc();
+        const TypeDesc& typeDesc = node->GetTypeDesc();
 
-        void* data = Remove(node, mpData, this, false);
+        void* data = Remove(reinterpret_cast<HashMap::Node*>(node), mpData, this, false);
         ++numAttributesCleared;
         if (data != NULL)
             FreeNodeData(isArray, data, releaseRequired, typeDesc);
+        index = GetNextValidIndex(index);
     }
 
     // ---- Phase 2: free this instance's data for every laid-out/inherited attribute ---
     const HashMap& layoutTable = mpClass->GetPrivates()->mLayoutTable;
-    for (unsigned int index = layoutTable.GetNextValidIndex(0xFFFFFFFFu); layoutTable.ValidIndex(index); index = layoutTable.GetNextValidIndex(index))
+    index = layoutTable.GetNextValidIndex(0xFFFFFFFFu);
+    while (layoutTable.ValidIndex(index))
     {
         u64 attribKey = layoutTable.GetKeyAtIndex(index);
         // Same one-type cast as above: DWARF attribcollection.cpp:457 types its local as Attrib::Node* and ARTIST reads
@@ -403,13 +420,13 @@ void Attrib::Collection::Clear()
         if (node != NULL)
         {
             // ARTIST 0x8280B1B8 (li r5,0x1cd): the assert sits at attribcollection.cpp:461.
-            CGS_ASSERT_AT((node->muFlags & 0x80u) != 0, "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 461);
+            CGS_ASSERT_AT(node->IsValid(), "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 461);
 
             void* data = node->GetPointer(mpData, this);
             if (data != NULL)
             {
-                bool isArray = (node->muFlags & 0x2u) != 0;
-                bool releaseRequired = (node->muFlags & 0x1u) != 0;
+                bool isArray = node->IsArray();
+                bool releaseRequired = node->RequiresRelease();
                 const TypeDesc& typeDesc = node->GetTypeDesc();
                 FreeNodeData(isArray, data, releaseRequired, typeDesc);
                 ++numAttributesCleared;
@@ -419,6 +436,7 @@ void Attrib::Collection::Clear()
         {
             CGS_FAIL_AT("Attribute wasn't freed from collection", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 476);
         }
+        index = layoutTable.GetNextValidIndex(index);
     }
 
     CGS_ASSERT_AT(numAttributes == numAttributesCleared,
@@ -510,13 +528,13 @@ u64 Attrib::Collection::FirstKey(bool& lrbInLayoutTable) const
 // with its schema type index.
 Attrib::Collection::Collection(const CollectionLoadData& loadData, Vault* v)
     : HashMap(loadData.mTableReserve, loadData.mTableKeyShift, true)
+    , mpParent(NULL)
+    , mKey(loadData.mKey)
 {
-    mpParent = NULL;
-    mKey     = loadData.mKey;
 
     // Owning class (must already be registered -- ClassExportPolicy runs first).
     mpClass  = GetDatabasePrivate()->mClasses.Find(loadData.mClass);
-    mpData   = loadData.GetLayout();
+    mpData   = reinterpret_cast<void*>(static_cast<uintptr_t>(loadData.mLayout));
     mpSource = v;
 
     AddRef();
@@ -526,9 +544,8 @@ Attrib::Collection::Collection(const CollectionLoadData& loadData, Vault* v)
     // (X360 `++vault->mRefCount` inline).
     mpSource->AddRef(0);
 
-    const bool success = mpClass->GetPrivates()->mCollections.Add(mKey, this);
+    bool success = mpClass->GetPrivates()->mCollections.Add(mKey, this);
     CGS_ASSERT_AT(success, "Failed to add Attrib::Collection.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 59);
-    (void)success;
 
     // ... and one on the class's shared layout table it resolves inherited
     // attributes through.
@@ -566,7 +583,7 @@ Attrib::Collection::Collection(const CollectionLoadData& loadData, Vault* v)
     for (u32 i = 0; i < loadData.mNumEntries; ++i)
     {
         const CollectionLoadData::AttribEntry& entry = entries[i];
-        CGS_ASSERT_AT(entry.muTypeIndex <= loadData.mNumTypes,
+        CGS_ASSERT_AT(!(entry.muTypeIndex > loadData.mNumTypes),
                    "Invalid type index while loading collection.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 85);
 
         if ((entry.mu8Flags & 0x40u) != 0)
@@ -594,15 +611,13 @@ Attrib::Collection::Collection(const CollectionLoadData& loadData, Vault* v)
     // :101, k :102, container :105, node :106.
     bool inLayout;
     u64 k = FirstKey(inLayout);
-
-    for (; k != 0; k = NextKey(k, inLayout))
+    while (k != 0)
     {
         const Collection* container = NULL;
         Attrib::Node* node = GetNode(k, container);
-        if (container != this || node == NULL || (node->muFlags & 0x2u) == 0)
-            continue;
-
-        node->GetArray(mpData, this)->SetTypeIndex(node->GetTypeDesc().GetIndex());
+        if (this == container && node != NULL && node->IsArray())
+            node->GetArray(mpData, this)->SetTypeIndex(node->GetTypeDesc().GetIndex());
+        k = NextKey(k, inLayout);
     }
 }
 

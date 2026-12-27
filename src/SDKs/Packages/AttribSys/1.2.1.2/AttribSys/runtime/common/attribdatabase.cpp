@@ -562,6 +562,14 @@ const TypeDesc& Database::GetTypeDesc(u64 luType) const
     return *const_cast<TypeDescPtrVec&>(mPrivates.mCompiledTypes)[0];
 }
 
+void Database::Delete(const Collection* c)
+{
+    DatabasePrivate::QueueForDelete(c, const_cast<DatabasePrivate&>(mPrivates).mGarbageCollections);
+}
+void Database::Delete(const Class* c)
+{
+    DatabasePrivate::QueueForDelete(c, const_cast<DatabasePrivate&>(mPrivates).mGarbageClasses);
+}
 } // namespace Attrib
 
 #undef CGS_ARTIST_FILE

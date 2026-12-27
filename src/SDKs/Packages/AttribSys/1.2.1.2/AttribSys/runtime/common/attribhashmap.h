@@ -47,6 +47,7 @@ namespace Attrib
     // HashMap::Release / the +0x08 refcount ops). Forward-declared here as a struct to match
     // that definition so the pointer-only uses below link.
     struct Collection;
+    void* GetCollectionStaticData(const Collection* lpCollection);   // attribcollection.cpp:8, the class's static block
 
     // Attrib::HashMap -- open-addressing attribute hash map (X360 non-templated spine).
     class HashMap
@@ -73,7 +74,14 @@ namespace Attrib
 
             // DWARF attribhashmap.h:287 / :323 / :329 / :330 / :331 (Node members; the tree keeps Node
             // nested in HashMap). A bucket is valid (occupied) iff the top flag bit is set.
-            bool IsValid() const { return (mFlags & 0x80) != 0; }
+            // DWARF attribhashmap.h:243 (private) and :278..:287: every flag is read through GetFlag.
+            bool GetFlag(unsigned int luMask) const { return (mFlags & luMask) != 0; }
+            bool RequiresRelease() const { return GetFlag(0x1u); }
+            bool IsArray() const { return GetFlag(0x2u); }
+            bool IsInherited() const { return GetFlag(0x20u); }
+            bool IsLaidOut() const { return GetFlag(0x10u); }
+            bool IsByValue() const { return GetFlag(0x40u); }
+            bool IsValid() const { return GetFlag(0x80u); }
             // The stored key (0 when free), matching the X360 `flags&0x80 ? key : 0` idiom.
             u64  GetKey() const { return IsValid() ? mKey : 0; }
             unsigned int MaxSearch() const { return mu8SearchLen; }
@@ -161,7 +169,7 @@ namespace Attrib
         // DWARF attribhashmap.h:624 / :625.
         unsigned int GetRefs() const { return muRefCount; }
         bool IsReferenced() const { return muRefCount > 0; }
-        u16  GetCount() const { return muCount; }
+        unsigned int Count() const { return muCount; }   // DWARF :574
         // FAKEMATCH: Inlining keeps the shared guard in the ARTIST callers.
         __forceinline void AddRef() const
         {

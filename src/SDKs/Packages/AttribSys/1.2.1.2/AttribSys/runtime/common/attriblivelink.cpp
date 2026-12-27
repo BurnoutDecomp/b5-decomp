@@ -209,7 +209,9 @@ namespace Attrib
         // PS3 attribsys.h:286 .. :289.
         if (mpData != NULL)
         {
-            return luIndex == 0 ? mpData : NULL;
+            if (luIndex != 0)
+                return NULL;
+            return mpData;
         }
         return GetInternalPointer(luIndex);
     }
@@ -305,7 +307,7 @@ namespace Attrib
         {
             Instance instance(collection, NULL);
             Attribute attrib = instance.Get(editSpec.GetAttribKey());
-            if (attrib.GetLength() != 0 && attrib.GetLength() > editSpec.GetIndex() && !attrib.IsInherited())
+            if (attrib.IsValid() && attrib.GetLength() != 0 && attrib.GetLength() > editSpec.GetIndex() && !attrib.IsInherited())
             {
                 TweakableAttribute tAttrib(attrib);
                 dataptr = static_cast<unsigned char*>(tAttrib.GetPointer(editSpec.GetIndex()));
@@ -441,8 +443,9 @@ namespace Attrib
             if (mOriginalImage == NULL)
             {
                 mTypeSize = typeSize;
+                // The inlined overload drops its tag, so no build keeps the text that stood here.
                 mOriginalImage = static_cast<unsigned char*>(
-                    CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(typeSize, 0));
+                    CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(static_cast<s32>(typeSize), static_cast<const char*>(NULL)));
                 XMemCpy(mOriginalImage, destptr, typeSize);
             }
             else
@@ -471,10 +474,10 @@ namespace Attrib
                 *tempPtr++ = *fixupPtr++;
             *tempPtr = 0;
             extraSize = static_cast<unsigned int>(atoi(tempBuffer));
-            if (*fixupPtr != ':')
+            msgBody = fixupPtr;
+            if (*msgBody++ != ':')
                 return kDecodeMalformedFixupList;
-
-            msgBody = ++fixupPtr;
+            fixupPtr = msgBody;
             while (*msgBody != 0 && *msgBody != ']')
                 ++msgBody;
             if (*msgBody != ']')
@@ -492,7 +495,7 @@ namespace Attrib
                     CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Free(mExtraImage, static_cast<s32>(mExtraSize), "Attrib::EditRecord::ExtraImage");
                 mExtraSize = extraSize;
                 mExtraImage = static_cast<unsigned char*>(
-                    CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(extraSize, 0));
+                    CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(static_cast<s32>(extraSize), "Attrib::EditRecord::ExtraImage"));
             }
             ModifyMemory(mExtraImage, extraSize, msgBody);
         }

@@ -356,6 +356,7 @@ namespace
     // "blank this field" store in PrepareComponentsForGameMode passes it. No DWARF name: kept as this file-local
     // constant because spelling the three uses as the plain literal moves PrepareComponentsForGameMode
     // 0x82429150 off exact (the two string anchors load in the other register order).
+    // UpdateStuntAttack 0x82429C08 loads its anchor before "increase" and "transin" (0x8242A280), which only this form gives.
     const char* const KAC_EMPTY_STRING_EventInfo = "";
 
     // The child clip MoveAnimation re-binds out of the mode frame every time.
@@ -983,28 +984,16 @@ void EventInfoComponent::Update(GuiCache* lpCache)
 // ---------------------------------------------------------------------------
 void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 {
-    // The X360 prologue: r30 (the stunt cursor), r16 / r19 (the two "did it just start"
-    // edge flags) and r29 (the event state, seeded to "idle") are all live across the
-    // whole body.
-    s32  liStuntIndex        = 0;                        // r30
-    bool lbComboStarted      = false;                    // r16 -- IDA's v10
-    bool lbMultiplierStarted = false;                    // r19 -- IDA's v11
-    s32  liEventState        = KI_EVENT_STATE_IDLE;      // r29
+    // Locals and scopes are DWARF's (BrnEventInfo.cpp:1235..:1545). The online team states, the add-score field and the
+    // eliminated banner exist only in ARTIST (0x82429C38..0x82429CA0, 0x82429E1C, 0x82429F9C), and so does liEventState.
+    bool lbScoreIncreasedFromZero    = false;
+    bool lbMultiplierIncreasedFromOne = false;
+    bool lbForceRefreshScore         = false;   // DWARF :1239; neither build reads it
+    s32  liEventState                = KI_EVENT_STATE_IDLE;
 
-    char lacNewText[KI_TEXT_BUFFER_SIZE];                // v96[128]
-    char lacStuntScore[KI_STUNT_SCORE_BUFFER_SIZE];      // v97[64]
-
-    // ---- 1. the mode-frame latch @0x82429C38-0x82429CD4 --------------------
-    // Offline the state is always "idle"; online it names which team is ahead. Note the
-    // asymmetry the asm carries and the pseudocode obscures: on the BLUE team the test is
-    // `target <= current` (ble -> 2 else 5), off it the test is `target > current`
-    // (bgt -> 4 else 3).
     if (lbOnline)
     {
-        const EActiveRaceCarIndex lePlayerActiveRaceCarIndex =
-            static_cast<EActiveRaceCarIndex>(lpCache->GetPlayerActiveRaceCarIndex());
-
-        if (lpCache->GetCurrentOnlinePlayerTeam(lePlayerActiveRaceCarIndex) == KI_PLAYER_TEAM_BLUE)
+        if (lpCache->GetCurrentOnlinePlayerTeam(static_cast<EActiveRaceCarIndex>(lpCache->GetPlayerActiveRaceCarIndex())) == KI_PLAYER_TEAM_BLUE)
         {
             liEventState = (lpCache->GetTargetScoreInEvent() > lpCache->GetCurrentScoreInEvent())
                          ? KI_EVENT_STATE_RIVAL_RED_LEADS
@@ -1020,54 +1009,42 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 
     if (miCurrentEventStateIndex != liEventState)
     {
-        // MoveAnimation re-binds mEventMovieClip and re-runs PrepareComponentsForGameMode,
-        // so every text field below is resolved fresh after this call -- which is exactly
-        // why the two cached scores are invalidated with it.
+        // MoveAnimation binds the movie clip again and prepares every component, so both cached scores are stale after it.
         MoveAnimation(KAPC_EVENT_STATE_NAMES[liEventState]);
         miCurrentEventStateIndex = liEventState;
-        miTargetScoreInEvent     = -1;                   // stw r17, 0x42C
-        miCurrentScoreInEvent    = -1;                   // stw r17, 0x430
+        miTargetScoreInEvent     = -1;
+        miCurrentScoreInEvent    = -1;
     }
 
-    // ---- 2. the target score -> maTextField[0] @0x82429CD4-0x82429D84 ------
-    // The console reads miScoreTarget three times through the inlined getter and fires
-    // its "-1 < miScoreTarget" assert (BrnGuiCache.h:3099) on the first two; the third
-    // read, the one that feeds SPrintf and the cache, is unasserted. Restored as two
-    // real GetTargetScoreInEvent() calls -- the getter carries the assert.
-    const s32 liTargetScore = lpCache->GetTargetScoreInEvent();
-
-    if (liTargetScore != miTargetScoreInEvent)
+    if (lpCache->GetTargetScoreInEvent() != miTargetScoreInEvent)
     {
-        miTargetScoreInEvent = lpCache->GetTargetScoreInEvent();
+        char lacNewText[KI_TEXT_BUFFER_SIZE];
 
+        miTargetScoreInEvent = lpCache->GetTargetScoreInEvent();
         CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", miTargetScoreInEvent);
         maTextField[0].SetLocalisedText(KPC_STUNTRUN_SCORE_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
                                         1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
     }
 
-    // ---- 3. the current score -> maTextField[1] @0x82429D84-0x82429E1C -----
-    // Same shape, "-1 < miScoreCurrent" (BrnGuiCache.h:3083).
-    const s32 liCurrentScore = lpCache->GetCurrentScoreInEvent();
-
-    if (liCurrentScore != miCurrentScoreInEvent)
+    if (lpCache->GetCurrentScoreInEvent() != miCurrentScoreInEvent)
     {
-        miCurrentScoreInEvent = lpCache->GetCurrentScoreInEvent();
+        char lacNewText[KI_TEXT_BUFFER_SIZE];
 
+        miCurrentScoreInEvent = lpCache->GetCurrentScoreInEvent();
         CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", miCurrentScoreInEvent);
         maTextField[1].SetLocalisedText(KPC_STUNTRUN_SCORE_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
                                         1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
     }
 
-    // ---- 4. the add-score delta -> maTextField[6] @0x82429E1C-0x82429E70 ---
-    // ONLINE only, and the seventh text field is the one the DWARF/PS3 build does not
-    // have (maTextField is [7] on X360 -- see the header's layout note). The delta is
-    // computed from the two CACHED scores, not from fresh cache reads.
+    // ARTIST only: the lead over the target, from the two cached scores (0x82429E1C..0x82429E70).
     if (lbOnline)
     {
         const s32 liAddScore = miCurrentScoreInEvent - miTargetScoreInEvent;
 
         if (miAddScoreDisplayed != liAddScore)
         {
+            char lacNewText[KI_TEXT_BUFFER_SIZE];
+
             CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", liAddScore);
             maTextField[6].SetLocalisedText(KPC_STUNTRUN_SCORE_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
                                             1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
@@ -1075,26 +1052,28 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
         }
     }
 
-    // ---- 5. the clock -> maTextField[2] @0x82429E70-0x82429F9C -------------
-    // mfEventTime is an f32 and BOTH reads here are `lfs` (@0x82429E80 / @0x82429EA8):
-    // the inlined GetCurrentTimeInEvent() assert ("0.0f <= mfEventTime",
-    // BrnGuiCache.h:2962) and the change test. The panel redraws only on a change.
     if (lpCache->GetCurrentTimeInEvent() != mfTimeLeft)
     {
+        s32  lnMinutes;
+        s32  lnSeconds;
+        char lacNewText[KI_TEXT_BUFFER_SIZE];
+
         mfTimeLeft = lpCache->GetCurrentTimeInEvent();
-
-        // `fmuls` by 1/60 then `fctiwz`, then `fnmsubs f0, (f32)minutes, 60.0f, time`
-        // (== time - minutes*60) and another `fctiwz`. Both are TRUNCATIONS, not rounds.
-        const s32 liMinutes = static_cast<s32>(mfTimeLeft * 0.016666668f);
-        const s32 liSeconds = static_cast<s32>(mfTimeLeft
-                                             - static_cast<f32>(liMinutes) * KF_SECONDS_PER_MINUTE);
-
-        CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%dm%02ds", liMinutes, liSeconds);
+        lnMinutes  = static_cast<s32>(mfTimeLeft * 0.016666668f);
+        lnSeconds  = static_cast<s32>(mfTimeLeft - static_cast<f32>(lnMinutes) * KF_SECONDS_PER_MINUTE);
+        CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%dm%02ds", lnMinutes, lnSeconds);
         maTextField[2].SetText(lacNewText, false);
 
         SetTextFieldDangerColour(&maTextField[2], mfTimeLeft);
-
-        if (mfTimeLeft >= KF_DANGERTIME_START)
+        if (mfTimeLeft < KF_DANGERTIME_START)
+        {
+            if (!mbTimeRemainingFlashing)
+            {
+                mTimeAnimatorStuntRun.Run("flashing");
+                mbTimeRemainingFlashing = true;
+            }
+        }
+        else
         {
             if (mbTimeRemainingFlashing)
             {
@@ -1102,352 +1081,237 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
                 mbTimeRemainingFlashing = false;
             }
         }
-        else if (!mbTimeRemainingFlashing)
-        {
-            mTimeAnimatorStuntRun.Run("flashing");
-            mbTimeRemainingFlashing = true;
-        }
     }
 
-    // ---- 6. the eliminated banner -> maTextField[2] @0x82429F9C-0x8242A00C -
-    // ONLINE only. Two independent sources: the cache's own elimination table, and the
-    // online-player record's own flag. The record lookup is the X360's inlined
-    // GetOnlinePlayerInfo()-by-active-race-car-index scan, restored as a real call.
+    // ARTIST only: the eliminated banner takes the clock's place. The record is read without a test, as the console does
+    // (0x82429FE8..0x82429FEC); the local player is always in the table.
     if (lbOnline)
     {
-        const EActiveRaceCarIndex lePlayerActiveRaceCarIndex =
-            static_cast<EActiveRaceCarIndex>(lpCache->GetPlayerActiveRaceCarIndex());
-
-        bool lbEliminated = lpCache->IsOnlinePlayerEliminated(lePlayerActiveRaceCarIndex);
-
-        if (!lbEliminated)
-        {
-            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo = 0;
-
-            for (s32 liPlayer = 0; liPlayer < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liPlayer)
-            {
-                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpCandidate =
-                    lpCache->GetOnlinePlayerInfoByIndex(liPlayer);
-
-                if (lpCandidate->meActiveRaceCarIndex == lePlayerActiveRaceCarIndex)
-                {
-                    lpPlayerInfo = lpCandidate;
-                    break;
-                }
-            }
-
-            // [FLAG console-bug guard] The X360's not-found path does NOT bail: it leaves
-            // r11 == r30 == 0 (`mr r11, r30` @0x82429FE8) and falls straight into
-            // `lbz r11, 0x130(r11)` @0x82429FEC -- a read through a null record. The
-            // scan cannot miss in practice (the local player is always in the table), so
-            // the console never trips it. Guarded rather than reproduced.
-            // DELETE-WHEN the record table is proven to be populated before this runs.
-            //
-            // Record +0x130 == 304 is the byte the console tests: mbIsEliminated.
-            lbEliminated = (lpPlayerInfo != 0) && lpPlayerInfo->mbIsEliminated;
-        }
-
-        if (lbEliminated)
+        if (lpCache->IsOnlinePlayerEliminated(static_cast<EActiveRaceCarIndex>(lpCache->GetPlayerActiveRaceCarIndex())) == true
+            || lpCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpCache->GetPlayerActiveRaceCarIndex()))->mbIsEliminated)
         {
             maTextField[2].SetText(KPC_ONLINE_SR_HUD_ELIMINATED, false);
         }
     }
 
-    // ---- 7. the combo-warning wedge @0x8242A00C-0x8242A20C ------------------
-    // GuiCache::mbComboWarningActive is the cache's live flag; this component's
-    // mbComboWarningActive is its own latched copy, so the block is a pure edge detector.
-    if (lpCache->mbComboWarningActive)
+    if (lpCache->mbComboWarningActive && !mbComboWarningActive)
     {
-        if (!mbComboWarningActive)
+        const f32 lfComboWarningTimeActive = lpCache->mfComboWarningTimeActive;
+        const s32 liFrameNameIndex = static_cast<s32>(lfComboWarningTimeActive);
+
+        CGS_ASSERT_AT(liFrameNameIndex >= 0, "liFrameNameIndex >= 0", CGS_ARTIST_FILE, 1439);
+        CGS_ASSERT_AT(liFrameNameIndex <= KI_NUM_TIMEOUT_WEDGE_FRAMES,
+                   "liFrameNameIndex <= KI_NUM_TIMEOUT_WEDGE_FRAMES", CGS_ARTIST_FILE, 1440);
+
+        const char* lpcPulseStartFrameName =
+            KAPC_TIMEOUT_WEDGE_FRAME_NAMES[rw::math::fpu::Clamp(liFrameNameIndex, 0, KI_LAST_TIMEOUT_WEDGE_FRAME)];
+
+        mbComboWarningActive = true;
+        mScoreAnimator.Run(lpcPulseStartFrameName);
+        if (miMultiplierInEvent > 1)
         {
-            // RISING EDGE. mfComboWarningTimeActive is an f32 loaded with `lfsx` and
-            // TRUNCATED by `fctiwz` @0x8242A04C-0x8242A054 -- IDA prints an int read of
-            // float memory here. See the banner note (2).
-            const s32 liFrameNameIndex = static_cast<s32>(lpCache->mfComboWarningTimeActive);
-
-            CGS_ASSERT_AT(liFrameNameIndex >= 0,
-                       "liFrameNameIndex >= 0", CGS_ARTIST_FILE, 1439);                                   // cpp:1439
-            CGS_ASSERT_AT(liFrameNameIndex <= KI_NUM_TIMEOUT_WEDGE_FRAMES,
-                       "liFrameNameIndex <= KI_NUM_TIMEOUT_WEDGE_FRAMES", CGS_ARTIST_FILE, 1440);         // cpp:1440
-
-            // Clamp<s32>(index, 0, KI_NUM_TIMEOUT_WEDGE_FRAMES - 1), inlined
-            // @0x8242A0A4-0x8242A0D4. Note the asserted bound is 5 but the clamp is 4:
-            // the console tolerates the off-by-one rather than reading past the table.
-            const s32 liClampedFrameNameIndex =
-                rw::math::fpu::Clamp(liFrameNameIndex, 0, KI_LAST_TIMEOUT_WEDGE_FRAME);
-
-            mbComboWarningActive = true;                                           // stb before the Run
-            mScoreAnimator.Run(KAPC_TIMEOUT_WEDGE_FRAME_NAMES[liClampedFrameNameIndex]);
-
-            if (miMultiplierInEvent > 1)
-            {
-                mMultiplierAnimator.Run("startpulse");
-            }
+            mMultiplierAnimator.Run("startpulse");
         }
     }
-    else if (mbComboWarningActive)
+    else if (!lpCache->mbComboWarningActive && mbComboWarningActive)
     {
-        // FALLING EDGE. Either the combo BANKED (the cache's combo dropped below the
-        // one on display) or it simply ran out.
         mbComboWarningActive = false;
 
         if (lpCache->GetCurrentComboInEvent() < miCurrentComboInEvent)
         {
-            // BANKING. The banking animator's frame trigger calls
-            // BankingTransitionCompleteCallback @0x824214C8, which is what clears
-            // mbTottingUp again -- without it the tot-up latches on forever.
+            // The combo is banked: its frame trigger ends in BankingTransitionCompleteCallback (0x824214C8), which clears
+            // mbTottingUp again.
             mBankingAnimator.Run("banking");
             mScoreAnimator.Run("default");
 
-            mbTottingUp = true;
-
-            const f32 lfNow            = lpCache->GetTime();
-            const s32 liBankedCombo    = miCurrentComboInEvent;   // lwz 0x438
-            const s32 liBankedMultiplier = miMultiplierInEvent;   // lwz 0x43C
-
-            // The ramp: the combo count counts UP to combo*multiplier while the
-            // multiplier counts DOWN to 1. (`mullw r11, r11, r10` @0x8242A174 is the
-            // finish score; the three `fcfid`/`frsp` pairs are the int->float casts.)
-            mfTotupFinishMultiplier = 1.0f;                                        // stfs 0x45C
-            mfTotupStartTime        = lfNow;                                       // stfs 0x460
-            mfTotupStartScore       = static_cast<f32>(liBankedCombo);             // stfs 0x450
-            mfTotupFinishScore      = static_cast<f32>(liBankedCombo * liBankedMultiplier); // stfs 0x454
-            mfTotupStartMultiplier  = static_cast<f32>(liBankedMultiplier);        // stfs 0x458
+            mbTottingUp             = true;
+            mfTotupStartTime        = lpCache->GetTime();
+            mfTotupStartScore       = static_cast<f32>(miCurrentComboInEvent);
+            mfTotupFinishScore      = static_cast<f32>(miCurrentComboInEvent * miMultiplierInEvent);
+            mfTotupStartMultiplier  = static_cast<f32>(miMultiplierInEvent);
+            mfTotupFinishMultiplier = 1.0f;
         }
         else
         {
-            // Timed out. The console re-reads both counters through their getters here.
-            mScoreAnimator.Run((lpCache->GetCurrentComboInEvent() > 0) ? "endofincrease" : "default");
-            mMultiplierAnimator.Run((lpCache->GetMultiplierInEvent() > 1) ? "endofincrease" : "default");
+            if (lpCache->GetCurrentComboInEvent() > 0)
+            {
+                mScoreAnimator.Run("endofincrease");
+            }
+            else
+            {
+                mScoreAnimator.Run("default");
+            }
+            if (lpCache->GetMultiplierInEvent() > 1)
+            {
+                mMultiplierAnimator.Run("endofincrease");
+            }
+            else
+            {
+                mMultiplierAnimator.Run("default");
+            }
         }
     }
 
-    // ---- 8. combo + multiplier @0x8242A20C-0x8242A53C ----------------------
-    // "-1 < miScoreCombo" (BrnGuiCache.h:3115) / "-1 < miComboMultiplier"
-    // (BrnGuiCache.h:3130) -- one assert each; the console's second load of each word is
-    // unasserted, so one getter call each is the faithful count.
-    const s32 liCurrentCombo      = lpCache->GetCurrentComboInEvent();
-    const s32 liCurrentMultiplier = lpCache->GetMultiplierInEvent();
+    s32 liNewComboScore = lpCache->GetCurrentComboInEvent();
+    s32 liNewMultiplier = lpCache->GetMultiplierInEvent();
 
     if (mbTottingUp)
     {
-        // The banking ramp. Two `fsel` pairs clamp the progression to [0, 1]; the two
-        // lerps are `fmadds` (delta * t + start) and each is IntRound'ed.
-        const f32 lfElapsed = lpCache->GetTime() - mfTotupStartTime;
-
-        const f32 lfProgression = rw::math::fpu::Clamp(lfElapsed / KF_TOTUP_DURATION, 0.0f, 1.0f);
-
-        const s32 liTotupMultiplier = rw::math::fpu::IntRound(mfTotupStartMultiplier
-            + (mfTotupFinishMultiplier - mfTotupStartMultiplier) * lfProgression);
-        const s32 liTotupScore = rw::math::fpu::IntRound(mfTotupStartScore
+        // The score counts up to combo * multiplier while the multiplier counts down to one.
+        f32 lfProgression = rw::math::fpu::Clamp((lpCache->GetTime() - mfTotupStartTime) / KF_TOTUP_DURATION, 0.0f, 1.0f);
+        s32 liCurrentTotupScore = rw::math::fpu::IntRound(mfTotupStartScore
             + (mfTotupFinishScore - mfTotupStartScore) * lfProgression);
+        s32 liCurrentTotupMultiplier = rw::math::fpu::IntRound(mfTotupStartMultiplier
+            + (mfTotupFinishMultiplier - mfTotupStartMultiplier) * lfProgression);
 
-        // The banked running total goes to its OWN field (mBankScoreTextField, X360
-        // +0x7C), not to the combo field.
-        mBankScoreTextField.SetLocalisedText(liTotupScore, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+        mBankScoreTextField.SetLocalisedText(liCurrentTotupScore, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
 
-        if (liTotupMultiplier <= 1)
+        if (liCurrentTotupMultiplier > 1)
         {
-            maTextField[4].SetText("", false);
-            mMultiplierAnimator.Run("default");
-        }
-        else
-        {
-            CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", liTotupMultiplier);
+            char lacNewText[KI_TEXT_BUFFER_SIZE];
+
+            CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", liCurrentTotupMultiplier);
             maTextField[4].SetLocalisedText(KPC_STUNTRUN_MULT_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
                                             1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
         }
-    }
-    else if (liCurrentCombo != miCurrentComboInEvent || liCurrentMultiplier != miMultiplierInEvent)
-    {
-        // Something moved. Note the console does NOT write miCurrentComboInEvent when
-        // nothing changed and does not write it at all on the tot-up path.
-        if (miCurrentComboInEvent <= 0 && liCurrentCombo > 0)
+        else
         {
-            lbComboStarted = true;
+            maTextField[4].SetText(KAC_EMPTY_STRING_EventInfo, false);
+            mMultiplierAnimator.Run("default");
         }
-        if (miMultiplierInEvent <= 1 && liCurrentMultiplier > 1)
+    }
+    else if (liNewComboScore != miCurrentComboInEvent || liNewMultiplier != miMultiplierInEvent)
+    {
+        if (miCurrentComboInEvent <= 0 && liNewComboScore > 0)
         {
-            lbMultiplierStarted = true;
+            lbScoreIncreasedFromZero = true;
+        }
+        if (miMultiplierInEvent <= 1 && liNewMultiplier > 1)
+        {
+            lbMultiplierIncreasedFromOne = true;
         }
 
-        // The score backing plate slides in when a combo starts and out when it ends.
-        // (@0x8242A410-0x8242A43C: "transin" only on the 0 -> >0 edge; "transout" on any
-        // frame the live combo is exactly 0; a NEGATIVE live combo drives neither.)
-        if (liCurrentCombo > 0 && miCurrentComboInEvent <= 0)
+        if (miCurrentComboInEvent <= 0 && liNewComboScore > 0)
         {
             mScoreBackgroundAnimator.Run("transin");
         }
-        else if (liCurrentCombo == 0)
+        else if (liNewComboScore == 0)
         {
             mScoreBackgroundAnimator.Run("transout");
         }
 
-        // The multiplier walks ONE step per frame toward the live value (`addi r11, r11, 1`
-        // @0x8242A454), but snaps straight back to 1 on the way down.
-        if (liCurrentMultiplier > 1 && liCurrentMultiplier > miMultiplierInEvent)
+        // The multiplier climbs one step a frame and falls straight back to one.
+        if (liNewMultiplier > 1 && liNewMultiplier > miMultiplierInEvent)
         {
-            miMultiplierInEvent = miMultiplierInEvent + 1;
-            mMultiplierAnimator.Run(lbMultiplierStarted ? "transin" : "increase");
+            miMultiplierInEvent++;
+            if (lbMultiplierIncreasedFromOne)
+            {
+                mMultiplierAnimator.Run("transin");
+            }
+            else
+            {
+                mMultiplierAnimator.Run("increase");
+            }
         }
-        else if (liCurrentMultiplier < miMultiplierInEvent)
+        else if (liNewMultiplier < miMultiplierInEvent)
         {
             miMultiplierInEvent = 1;
             mMultiplierAnimator.Run("default");
         }
 
-        miCurrentComboInEvent = liCurrentCombo;                                    // stw 0x438
-
-        if (liCurrentCombo <= 0)
+        miCurrentComboInEvent = liNewComboScore;
+        if (liNewComboScore > 0)
         {
-            maTextField[3].SetText("", false);
-            maTextField[4].SetText("", false);
-        }
-        else
-        {
-            CGS_ASSERT_AT(miMultiplierInEvent >= 1, "miMultiplierInEvent >= 1", CGS_ARTIST_FILE, 1594);      // cpp:1594
+            CGS_ASSERT_AT(miMultiplierInEvent >= 1, "miMultiplierInEvent >= 1", CGS_ARTIST_FILE, 1594);
 
-            // The combo score goes through the INTEGER SetLocalisedText overload
-            // (sub_8246CF18 @0x8246CF18) -- no string id, just the thousands-separated
-            // number. The multiplier goes through the id-lookup varargs form.
             maTextField[3].SetLocalisedText(miCurrentComboInEvent, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+            if (miMultiplierInEvent > 1)
+            {
+                char lacNewText[KI_TEXT_BUFFER_SIZE];
 
-            if (miMultiplierInEvent <= 1)
-            {
-                maTextField[4].SetText("", false);
-            }
-            else
-            {
                 CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", miMultiplierInEvent);
                 maTextField[4].SetLocalisedText(KPC_STUNTRUN_MULT_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
                                                 1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             }
-        }
-    }
-
-    // ---- 9. the stunt name @0x8242A53C-0x8242A82C --------------------------
-    // GetNumberOfStuntsToDisplay(), inlined @0x8242A548: walk the cache's -1-terminated
-    // list. The console's loop is bounded at ONE (`cmpwi r28, 1 ; blt`), which is the
-    // same bound GetStuntToDisplay @0x8240F770 carries -- the cache surfaces exactly one
-    // stunt per frame.
-    s32 liNumStuntsToDisplay = 0;
-    {
-        const BrnGameState::StuntToDisplay* lpCachedStunt = lpCache->maDisplayedStunts;
-        do
-        {
-            if (lpCachedStunt->meStuntType == BrnGameState::E_STUNT_TYPE_INVALID)
+            else
             {
-                break;
+                maTextField[4].SetText(KAC_EMPTY_STRING_EventInfo, false);
             }
-            ++liNumStuntsToDisplay;
-            ++lpCachedStunt;
         }
-        while (liNumStuntsToDisplay < 1);
-    }
-
-    if (liNumStuntsToDisplay > 0)
-    {
-        // Two `lwz`/`stw` pairs per entry -- the cache's {miStuntId, miField_04} record
-        // is copied word-for-word into this component's {meStuntType, miStuntScore}.
-        for (liStuntIndex = 0; liStuntIndex < liNumStuntsToDisplay; ++liStuntIndex)
+        else
         {
-            const BrnGameState::StuntToDisplay* lpCachedStunt = lpCache->GetStuntToDisplay(liStuntIndex);
-
-            maDisplayedStunt[liStuntIndex].meStuntType =
-                lpCachedStunt->meStuntType;
-            maDisplayedStunt[liStuntIndex].miStuntScore = lpCachedStunt->miStuntScore;
+            maTextField[3].SetText(KAC_EMPTY_STRING_EventInfo, false);
+            maTextField[4].SetText(KAC_EMPTY_STRING_EventInfo, false);
         }
     }
 
-    if (liStuntIndex < 1)
+    s32 liIndex;
+    s32 liStuntCount = lpCache->GetNumberOfStuntsToDisplay();
+
+    for (liIndex = 0; liIndex < liStuntCount; ++liIndex)
     {
-        // Stamp the unfilled tail invalid (@0x8242A5A4). Only the TYPE word is written --
-        // the console's `stw r17, 0(r10)` never touches the score half.
-        s32 liPadIndex = liStuntIndex;
-        do
-        {
-            maDisplayedStunt[liPadIndex].meStuntType = BrnGameState::E_STUNT_TYPE_INVALID;
-            ++liPadIndex;
-        }
-        while (liPadIndex < 1);
+        maDisplayedStunt[liIndex] = *lpCache->GetStuntToDisplay(liIndex);
+    }
+    for (; liIndex < 1; ++liIndex)
+    {
+        maDisplayedStunt[liIndex].meStuntType = BrnGameState::E_STUNT_TYPE_INVALID;
     }
 
-    const BrnGameState::EStuntType leStuntType   = maDisplayedStunt[0].meStuntType;
-    const s32                      liStuntScore  = maDisplayedStunt[0].miStuntScore;
+    char lacBuffer[KI_STUNT_SCORE_BUFFER_SIZE];
+    BrnGameState::EStuntType leStuntType = maDisplayedStunt[0].meStuntType;
+    s32 liScore = maDisplayedStunt[0].miStuntScore;
+    s32 liTextFieldIndex = 5;
 
-    if (leStuntType != BrnGameState::E_STUNT_TYPE_INVALID && liStuntScore != 0)
+    if (leStuntType != BrnGameState::E_STUNT_TYPE_INVALID && liScore != 0)
     {
-        // The console's bound is EIGHTEEN (`cmplwi r30, 0x12` @0x8242A5E8) even though
-        // its own assert text names BrnGameState::E_STUNT_TYPE_COUNT, which this tree
-        // spells 15. The assert text is reproduced verbatim; the bound is the component's
-        // own table size, so types 15..17 do NOT trip it.
+        // The bound is eighteen (0x8242A5E8), the size of the string table.
         CGS_ASSERT_AT(leStuntType >= 0 && leStuntType < KI_STUNT_TYPE_STRING_ID_COUNT,
-                   "leStuntType >= 0 && leStuntType < BrnGameState::E_STUNT_TYPE_COUNT", CGS_ARTIST_FILE, 1677);  // cpp:1677
+                   "leStuntType >= 0 && leStuntType < BrnGameState::E_STUNT_TYPE_COUNT", CGS_ARTIST_FILE, 1677);
 
-        CgsCore::SnPrintf(lacStuntScore, KI_STUNT_SCORE_PRINT_CAP, "%d", liStuntScore);
+        CgsCore::SnPrintf(lacBuffer, KI_STUNT_SCORE_PRINT_CAP, "%d", liScore);
 
         if ((lpCache->muCurrentStunts & KU_STUNT_MASK_BOOST) != 0
             && leStuntType != BrnGameState::E_STUNT_TYPE_BOOST)
         {
-            // Boosting THROUGH some other trick: "<BOOST> <trick> <score>". Three
-            // parameter pairs -- see banner note (3) for where the third one hides.
-            maTextField[5].SetLocalisedText(
+            maTextField[liTextFieldIndex].SetLocalisedText(
                 KPC_STUNTRUN_BOOSTTRICK_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP, 3,
                 KAC_STUNT_TYPE_STRING_IDS[BrnGameState::E_STUNT_TYPE_BOOST], KI_FORMAT_TEXT_DATABASE_LOOKUP,
                 KAC_STUNT_TYPE_STRING_IDS[leStuntType],                      KI_FORMAT_TEXT_DATABASE_LOOKUP,
-                lacStuntScore,                                               CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                lacBuffer,                                                   CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+            mStuntAnimator.Run("displaythenfade");
         }
         else if ((lpCache->muAllStunts & KU_STUNT_MASK_REVERSE_TAKEOFF) != 0
                  && (leStuntType == BrnGameState::E_STUNT_TYPE_AIR
                      || leStuntType == BrnGameState::E_STUNT_TYPE_SPIN
                      || leStuntType == BrnGameState::E_STUNT_TYPE_BARREL_ROLL))
         {
-            // A reverse take-off earlier in the run qualifies the air/spin/roll that
-            // followed it: "<REVERSE TAKEOFF> <trick> <score>". The asm tests the three
-            // types individually (`cmpwi r30, 2 / 0 / 1` @0x8242A6B8-0x8242A6CC), which
-            // is what IDA collapses into `v76 <= 2`.
-            maTextField[5].SetLocalisedText(
+            maTextField[liTextFieldIndex].SetLocalisedText(
                 KPC_STUNTRUN_BOOSTTRICK_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP, 3,
                 KAC_STUNT_TYPE_STRING_IDS[BrnGameState::E_STUNT_TYPE_REVERSE_TAKEOFF], KI_FORMAT_TEXT_DATABASE_LOOKUP,
                 KAC_STUNT_TYPE_STRING_IDS[leStuntType],                                KI_FORMAT_TEXT_DATABASE_LOOKUP,
-                lacStuntScore,                                                         CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                lacBuffer,                                                             CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+            mStuntAnimator.Run("displaythenfade");
         }
         else
         {
-            maTextField[5].SetLocalisedText(
+            maTextField[liTextFieldIndex].SetLocalisedText(
                 KPC_STUNTRUN_TRICK_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP, 2,
                 KAC_STUNT_TYPE_STRING_IDS[leStuntType], KI_FORMAT_TEXT_DATABASE_LOOKUP,
-                lacStuntScore,                          CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                lacBuffer,                              CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+            mStuntAnimator.Run("displaythenfade");
         }
-
-        mStuntAnimator.Run("displaythenfade");
     }
     else
     {
-        // Nothing left to display: retire whatever is still in the stunt field by handing
-        // its text to the add-score field and flying that into the score. @0x8242A780.
-        const char* lpcCurrentText = maTextField[5].GetText();
-
-        // The console walks to the NUL and subtracts (@0x8242A790-0x8242A7A8) -- an
-        // is-it-empty test spelled as a strlen.
-        s32 liTextLength = 0;
-        while (lpcCurrentText[liTextLength] != '\0')
+        // The last stunt's text leaves its field for the add-score field, which flies into the score.
+        if (strlen(maTextField[liTextFieldIndex].GetText()) != 0)
         {
-            ++liTextLength;
-        }
-
-        if (liTextLength != 0)
-        {
-            // GetText is called a SECOND time for the hand-off (@0x8242A7B8); the first
-            // result is only used for the length test.
-            mAddScoreTextField.SetText(maTextField[5].GetText(), false);
+            mAddScoreTextField.SetText(maTextField[liTextFieldIndex].GetText(), false);
             mAddScoreAnimator.Run("moveToScore");
 
-            // While the combo-warning wedge is up the score animator is already busy, so
-            // the console leaves it alone.
             if (!mbComboWarningActive)
             {
-                if (lbComboStarted)
+                if (lbScoreIncreasedFromZero)
                 {
                     mScoreAnimator.Run("transin");
                 }
@@ -1457,8 +1321,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
                 }
             }
         }
-
-        maTextField[5].SetText("", false);
+        maTextField[liTextFieldIndex].SetText(KAC_EMPTY_STRING_EventInfo, false);
     }
 }
 

@@ -45,114 +45,45 @@ extern int gnAptSwfVersion;
 // AptActionInterpreterBuiltins.cpp.
 extern bool         _isNaN(AptValue* pValue);
 
-namespace
-{
-    inline bool ShouldCompute(const AptValue* pTop, const AptValue* pUnder)
-    {
-        if (AptGetSwfVersion() == 7 &&
-            !(pTop->getIsDefined() && pUnder->getIsDefined()) &&
-            gpUndefinedValue)
-            return false;
-        return true;
-    }
-
-    // The shared two-operand collapse: release the operands, push the result (AddRef).
-    inline void CollapseTwo(AptActionInterpreter* pInterp, AptValue* pResult)
-    {
-        int top = pInterp->mOperandStack.mnTop;
-        if (top >= 2)
-        {
-            pInterp->mOperandStack.mppItems[top - 1]->Release();
-            pInterp->mOperandStack.mppItems[top - 2]->Release();
-            top -= 2;
-            pInterp->mOperandStack.mnTop = top;
-        }
-        pInterp->mOperandStack.mppItems[top] = pResult;
-        pInterp->mOperandStack.mnTop = top + 1;
-        pResult->AddRef();
-    }
-
-    // ---- Equals2 (ECMA-262 abstract equality) helpers --------------------
-
-    // A live CharacterInstHandle (type 12 defined) or its "none" sentinel (type 37); a destroyed
-    // CIH (its linked character's type tag == 0xF) collapses to the shared `undefined` singleton
-    // before the comparison runs.
-    inline bool IsCIHForRedirect(const AptValue* pV)
-    {
-        AptVirtualFunctionTable_Indices t = pV->getVtblIndex();
-        return (t == AptVFT_CharacterInstHandle && pV->getIsDefined())
-            || t == AptVFT_CIHNone;
-    }
-
-    // Resolve a CIH operand to gpUndefinedValue when its character instance is the
-    // destroyed/movie-end placeholder (mTypeFlags & 0xFC000000) == 0x3C000000, i.e.
-    // GetTypeTag() == 0xF.  (asm: lwz mpCharacterInst[+0x20]; lwz mTypeFlags[+8];
-    // clrrwi 26; cmpw 0x3C000000.)
-    inline AptValue* ResolveCIHToUndefined(AptValue* pV)
-    {
-        if (IsCIHForRedirect(pV))
-        {
-            const AptCharacterInst* pInst =
-                static_cast<const AptCIH*>(pV)->GetCharacterInst();
-            if ((pInst->mnType) == 15)   // x64 low-6-bit tag (X360 form 0x3C000000)
-                return gpUndefinedValue;
-        }
-        return pV;
-    }
-
-    // type is one of the "primitive" comparison types (number/string/bool/string-obj) AND the value
-    // is defined -- the repeated `(type==N) && isDefined` guard.
-    inline bool IsDefinedType(const AptValue* pV, int nType)
-    {
-        return static_cast<int>(pV->getVtblIndex()) == nType && pV->getIsDefined();
-    }
-
-    inline bool IsPrimitiveCompareType(const AptValue* pV)
-    {
-        return IsDefinedType(pV, AptVFT_Integer)        // 7
-            || IsDefinedType(pV, AptVFT_Float)          // 6
-            || IsDefinedType(pV, AptVFT_Boolean)        // 5
-            || IsDefinedType(pV, AptVFT_StringValue)    // 1
-            || IsDefinedType(pV, AptVFT_StringObject);  // 33
-    }
-
-    // A defined string value (primitive type 1 or boxed type 33).
-    inline bool IsDefinedStringType(const AptValue* pV)
-    {
-        return IsDefinedType(pV, AptVFT_StringValue)
-            || IsDefinedType(pV, AptVFT_StringObject);
-    }
-
-    // toFloat of a value that is "really" an integer (widened via fcfid).
-    inline float IntToFloat(int n) { return static_cast<float>(n); }
-}
-
-// ARTIST @0x82ADDEE8 (0x66). StrictEquals resolves destroyed CIHs to undefined,
-// applies the SWF-v7 undefined rule, then compares matching tags or numeric values.
+// ARTIST 0x82ADDEE8 (0x66). Two operands of one type, or two numbers, are compared by value; a movie-end CIH counts as
+// undefined, and a SWF v7 movie calls two undefined operands equal. nEqual (r31) counts the undefined operands first and
+// holds the answer afterwards.
 void AptActionInterpreter::_FunctionAptActionStrictEquals(AptActionInterpreter* pInterp, LocalContextT*)
 {
-    AptValue* pTop = ResolveCIHToUndefined(pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1]);
-    AptValue* pUnder = ResolveCIHToUndefined(pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2]);
+    int nEqual = 0;
+    AptValue* pTop = pInterp->stackAt(0);
+    AptValue* pUnder = pInterp->stackAt(1);
 
-    if (AptGetSwfVersion() == 7 && (!pTop->getIsDefined() || !pUnder->getIsDefined()))
+    if (pTop->isCIH() && static_cast<AptCIH*>(pTop)->GetCharacterInst()->mnType == 15)
+        pTop = gpUndefinedValue;
+    if (pUnder->isCIH() && static_cast<AptCIH*>(pUnder)->GetCharacterInst()->mnType == 15)
+        pUnder = gpUndefinedValue;
+
+    if (gnAptSwfVersion == 7)
     {
-        pInterp->stackPopAndPush(2, AptBoolean::Create(!pTop->getIsDefined() && !pUnder->getIsDefined()));
-        return;
+        if (!pTop->getIsDefined())
+            nEqual = 1;
+        if (!pUnder->getIsDefined())
+            nEqual++;
+        if (nEqual > 0)
+        {
+            pInterp->stackPopAndPush(2, AptBoolean::Create(nEqual == 2));
+            return;
+        }
     }
 
-    const AptVirtualFunctionTable_Indices eTop = pTop->getVtblIndex();
-    const AptVirtualFunctionTable_Indices eUnder = pUnder->getVtblIndex();
-    bool bEqual = false;
-    if (eTop == eUnder ||
-        ((pTop->isInteger() || pTop->isFloat()) && (pUnder->isInteger() || pUnder->isFloat())))
+    if (((pTop->isInteger() || pTop->isFloat()) && (pUnder->isInteger() || pUnder->isFloat()))
+        || pTop->getVtblIndex() == pUnder->getVtblIndex())
     {
-        switch (eTop)
+        switch (pTop->getVtblIndex())
         {
         case AptVFT_Float:
         {
             const float fTop = pTop->toFloat();
-            const float fUnder = pUnder->isInteger() ? IntToFloat(pUnder->toInteger()) : pUnder->toFloat();
-            bEqual = fabsf(fTop - fUnder) < 0.001f;
+            if (pUnder->isInteger())
+                nEqual = fabsf(fTop - static_cast<float>(pUnder->toInteger())) < 0.001f;
+            else
+                nEqual = fabsf(fTop - pUnder->toFloat()) < 0.001f;
             break;
         }
         case AptVFT_Integer:
@@ -160,21 +91,22 @@ void AptActionInterpreter::_FunctionAptActionStrictEquals(AptActionInterpreter* 
         {
             const int nTop = pTop->toInteger();
             if (pUnder->isInteger())
-                bEqual = nTop == pUnder->toInteger();
+                nEqual = nTop == pUnder->toInteger();
             else
-                bEqual = fabsf(IntToFloat(nTop) - pUnder->toFloat()) < 0.001f;
+                nEqual = fabsf(static_cast<float>(nTop) - pUnder->toFloat()) < 0.001f;
             break;
         }
         case AptVFT_StringValue:
         case AptVFT_StringObject:
-            bEqual = pUnder->c_string()->GetInternalString()->EqualNoCase(*pTop->c_string()->GetInternalString());
+            if (pUnder->c_string()->GetInternalString()->EqualNoCase(*pTop->c_string()->GetInternalString()))
+                nEqual = 1;
             break;
         default:
-            bEqual = pTop == pUnder;
+            nEqual = pTop == pUnder;
             break;
         }
     }
-    pInterp->stackPopAndPush(2, AptBoolean::Create(bEqual));
+    pInterp->stackPopAndPush(2, AptBoolean::Create(nEqual != 0));
 }
 
 
@@ -261,42 +193,46 @@ void AptActionInterpreter::_FunctionAptActionGreater(AptActionInterpreter* pInte
 
 // ---------------------------------------------------------------------------
 // _FunctionAptActionLessThan2 (0x48; PS3 @0x801A28) -- ECMA `under < top`,
-// type-aware. SWF v7: any undefined operand -> undefined result (ShouldCompute).
+// type-aware. SWF v7: any undefined operand -> undefined result.
 // Both defined strings -> strcmp(under, top) < 0; else a NaN operand -> undefined;
 // else either defined Float -> toFloat under < top; else toInteger under < top.
 // Result collapses the two operands (the console's inline pop-2 + push + AddRef).
 // ---------------------------------------------------------------------------
 void AptActionInterpreter::_FunctionAptActionLessThan2(AptActionInterpreter* pInterp, LocalContextT*)
 {
-    AptValue* pTop   = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];   // v4
-    AptValue* pUnder = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];   // v5
+    AptValue* pTop = pInterp->stackAt(0);
+    AptValue* pUnder = pInterp->stackAt(1);
+    int nLess;
 
-    AptValue* pResult = gpUndefinedValue;
-    if (ShouldCompute(pTop, pUnder))
+    if (gnAptSwfVersion == 7 && (!pTop->getIsDefined() || !pUnder->getIsDefined()))
     {
-        if (pTop->isString() && pUnder->isString())
-        {
-            // Lexical: strcmp(under, top) < 0  <=>  under < top.
-            const char* sUnder = pUnder->c_string()->GetInternalString()->GetBuffer();
-            const char* sTop   = pTop->c_string()->GetInternalString()->GetBuffer();
-            pResult = AptBoolean::Create(strcmp(sUnder, sTop) < 0);
-        }
-        else if (_isNaN(pTop) || _isNaN(pUnder))   // isNaN @0x82AF9768 (Builtins.cpp)
-        {
-            pResult = gpUndefinedValue;
-        }
-        else if ((pTop->getVtblIndex()   == AptVFT_Float && pTop->getIsDefined()) ||
-                 (pUnder->getVtblIndex() == AptVFT_Float && pUnder->getIsDefined()))
-        {
-            pResult = AptBoolean::Create(pUnder->toFloat() < pTop->toFloat());
-        }
-        else
-        {
-            pResult = AptBoolean::Create(pUnder->toInteger() < pTop->toInteger());
-        }
+        pInterp->stackPop(2);
+        pInterp->stackPush(gpUndefinedValue);
+        return;
     }
 
-    CollapseTwo(pInterp, pResult);
+    if (pTop->isString() && pUnder->isString())
+    {
+        nLess = strcmp(pUnder->c_string()->GetInternalString()->GetBuffer(), pTop->c_string()->GetInternalString()->GetBuffer()) < 0;
+    }
+    else if (_isNaN(pTop) || _isNaN(pUnder))
+    {
+        pInterp->stackPop(2);
+        pInterp->stackPush(gpUndefinedValue);
+        return;
+    }
+    else if (pTop->isFloat() || pUnder->isFloat())
+    {
+        nLess = pUnder->toFloat() < pTop->toFloat();
+    }
+    else
+    {
+        nLess = pUnder->toInteger() < pTop->toInteger();
+    }
+
+    AptValue* pResult = AptBoolean::Create(nLess != 0);
+    pInterp->stackPop(2);
+    pInterp->stackPush(pResult);
 }
 
 // ---------------------------------------------------------------------------

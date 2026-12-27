@@ -200,35 +200,23 @@ AptValue* AptScriptColour::objectMemberLookup(AptValue* const /*pThis*/,
 // ---------------------------------------------------------------------------
 AptValue* AptScriptColour::sMethod_setRGB(AptScriptColour* pThis, int /*nArgCount*/)
 {
-    AptValue* pTarget = pThis->mpTarget;            // PS3: v2 = *(this + 8)
+    AptValue* pTarget = pThis->mpTarget;
+    AptValue* pColour = gAptActionInterpreter.stackAt(0);
     if (pTarget)
     {
-        // The packed 0xRRGGBB colour sits on top of the native-call arg stack.
-        const int nCode = gAptActionInterpreter.stackAt(0)->toInteger();
+        const int nCode = pColour->toInteger();
+        AptCharacterInst* pCharInst = static_cast<AptCIH*>(pTarget)->mpCharacterInst;
+        AptCXForm* pColorMatrix = pCharInst->GetRenderItemWritable()->GetColorMatrixWritable();
 
-        AptCharacterInst* pCharInst   = static_cast<AptCIH*>(pTarget)->mpCharacterInst;
-        AptRenderItem*    pRenderItem = pCharInst->GetRenderItemWritable();
-        AptCXForm*        pColorMatrix = pRenderItem->GetColorMatrixWritable();
+        // SetValuef holds each channel to -255 .. 255 (0x821455F4, 0x82010C20). The colour is additive; the scale is cleared.
+        pColorMatrix->translate.SetValuef(AptColorHelper::Red, static_cast<f32>((nCode >> 16) & 0xFF));
+        pColorMatrix->translate.SetValuef(AptColorHelper::Green, static_cast<f32>((nCode >> 8) & 0xFF));
+        pColorMatrix->translate.SetValuef(AptColorHelper::Blue, static_cast<f32>(nCode & 0xFF));
+        pColorMatrix->scale.SetValuef(AptColorHelper::Red, 0.0f);
+        pColorMatrix->scale.SetValuef(AptColorHelper::Green, 0.0f);
+        pColorMatrix->scale.SetValuef(AptColorHelper::Blue, 0.0f);
 
-        // Per-byte channels (the PS3 v6 / BYTE1(v3) / BYTE2(v3)), each clamped [0,255]
-        // (the PS3 fsel(255 - c) / fsel(c + 255) pair).
-        f32 fRed   = static_cast<f32>((nCode >> 16) & 0xFF);
-        f32 fGreen = static_cast<f32>((nCode >>  8) & 0xFF);
-        f32 fBlue  = static_cast<f32>( nCode        & 0xFF);
-        if (fRed   < 0.0f)   fRed   = 0.0f;   if (fRed   > 255.0f) fRed   = 255.0f;
-        if (fGreen < 0.0f)   fGreen = 0.0f;   if (fGreen > 255.0f) fGreen = 255.0f;
-        if (fBlue  < 0.0f)   fBlue  = 0.0f;   if (fBlue  > 255.0f) fBlue  = 255.0f;
-
-        // Additive (translate) R/G/B = the colour; multiplicative (scale) R/G/B = 0.
-        pColorMatrix->translate.SetValuef(AptColorHelper::Red,   fRed);
-        pColorMatrix->translate.SetValuef(AptColorHelper::Green, fGreen);
-        pColorMatrix->translate.SetValuef(AptColorHelper::Blue,  fBlue);
-        pColorMatrix->scale.SetValuef(AptColorHelper::Red,   0.0f);   // ColorMatrix[2] = 0
-        pColorMatrix->scale.SetValuef(AptColorHelper::Green, 0.0f);   // ColorMatrix[3] = 0
-        pColorMatrix->scale.SetValuef(AptColorHelper::Blue,  0.0f);   // ColorMatrix[4] = 0
-
-        // Mark the clip's render/colour state AS-changed (x64 mFlagsA bit 0).
-        static_cast<AptCIH*>(pTarget)->mFlagsA |= 0x80000000u;               // X360 reversed form |= 0x80000000
+        static_cast<AptCIH*>(pTarget)->mFlagsA |= 0x80000000u;   // colour changed by ActionScript (0x82AE6B80)
     }
 
     return gpUndefinedValue;

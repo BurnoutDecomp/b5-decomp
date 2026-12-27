@@ -143,16 +143,6 @@ namespace Attrib
         static void operator delete(void*, void*) {}
     };
 
-    inline void Database::Delete(const Collection* c)
-    {
-        DatabasePrivate& lrPrivates = const_cast<DatabasePrivate&>(mPrivates);
-        DatabasePrivate::QueueForDelete(c, lrPrivates.mGarbageCollections);
-    }
-    inline void Database::Delete(const Class* c)
-    {
-        DatabasePrivate& lrPrivates = const_cast<DatabasePrivate&>(mPrivates);
-        DatabasePrivate::QueueForDelete(c, lrPrivates.mGarbageClasses);
-    }
     inline bool Database::AddClass(Class* c)
     {
         return const_cast<DatabasePrivate&>(mPrivates).mClasses.Add(c->GetKey(), c);

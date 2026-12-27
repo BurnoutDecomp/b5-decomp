@@ -3,6 +3,7 @@
 //   GetHasClass @0x7DF374 / SetHasClass @0x7DF34C / objectMemberLookup @0x7FC7E8.
 // ===========================================================================
 
+#include "SDKs/EATech/include/Apt/AptValue/AptString.h"   // c_string()->GetInternalString()
 #include "SDKs/EATech/include/Apt/AptObject.h"
 #include "SDKs/EATech/include/Apt/AptArray.h"              // implemented-objects AptArray view
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"
@@ -178,35 +179,20 @@ AptValue* AptObject::RegisterClassNative(AptValue* /*pContext*/, int nNumParams)
 {
     if (nNumParams == 2)
     {
-        AptValue* const pName = gAptActionInterpreter.mOperandStack.mppItems[gAptActionInterpreter.mOperandStack.mnTop - 1];
-        if (pName != 0 && pName->getIsDefined())
+        AptValue* pName = gAptActionInterpreter.stackAt(0);
+        if (pName->getIsDefined() && pName->isString())
         {
-            const int nNameType = static_cast<int>(pName->getVtblIndex());
-            if (nNameType == AptVFT_StringValue || nNameType == AptVFT_StringObject)
-            {
-                AptValue* const pClass =
-                    gAptActionInterpreter.mOperandStack.mppItems[gAptActionInterpreter.mOperandStack.mnTop - 2];
+            AptValue* pClass = gAptActionInterpreter.stackAt(1);
 
-                if (gpAptClassRegistry == 0)
-                {
-                    // Console: DOGMA Allocate(20) + {cap=8, table=null...} == AptNativeHash(8).
-                    void* pMem = gpNonGCPoolManager
-                        ? gpNonGCPoolManager->Allocate(sizeof(AptNativeHash)) : 0;
-                    gpAptClassRegistry = pMem ? ::new (pMem) AptNativeHash(8) : 0;
-                }
+            if (gpAptClassRegistry == 0)
+                gpAptClassRegistry = new AptNativeHash(8);
 
-                if (gpAptClassRegistry != 0)
-                {
-                    EAStringC nameText;
-                    pName->toString(&nameText);
-                    if (pClass != 0 && pClass->getVtblIndex() == AptVFT_None)
-                        gpAptClassRegistry->Unset(nameText);
-                    else
-                        gpAptClassRegistry->Set(nameText, pClass);
-                }
-                return AptBoolean::Create(true);    // off_8324E418
-            }
+            if (pClass->getVtblIndex() == AptVFT_None)
+                gpAptClassRegistry->Unset(*pName->c_string()->GetInternalString());
+            else
+                gpAptClassRegistry->Set(*pName->c_string()->GetInternalString(), pClass);
+            return AptBoolean::Create(true);
         }
     }
-    return AptBoolean::Create(false);               // off_8324E414
+    return AptBoolean::Create(false);
 }

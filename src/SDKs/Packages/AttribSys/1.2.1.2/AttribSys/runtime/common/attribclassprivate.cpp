@@ -98,7 +98,7 @@ Attrib::ClassPrivate::~ClassPrivate()
 
     mCollections.Clear();
 
-    CGS_ASSERT_AT(mLayoutTable.GetCount() == 0,
+    CGS_ASSERT_AT(mLayoutTable.Count() == 0,
                "Attrib::HashMap not empty when destroyed.", CGS_ARTIST_FILE_ATTRIBHASHMAP_H, 412);
 
     mLayoutTable.ReleaseBucketsForTeardown();

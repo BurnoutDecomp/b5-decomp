@@ -208,7 +208,7 @@ namespace Attrib
     inline u64 Class::GetNextDefinition(u64 luKey) const
     {
         const Definition* b = GetPrivates()->mDefinitions;
-        const Definition* e = b + GetPrivates()->mNumDefinitions;
+        const Definition* e = GetPrivates()->mDefinitions + GetPrivates()->mNumDefinitions;
         const Definition* result = eastl::lower_bound(b, e, Definition(luKey));
         unsigned int index = static_cast<unsigned int>(result - b) + 1;
         if (index < GetNumDefinitions())
