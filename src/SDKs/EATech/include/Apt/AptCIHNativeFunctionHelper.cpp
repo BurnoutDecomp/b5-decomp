@@ -313,8 +313,8 @@ AptCharacter* findCharacterInLibrary(AptCIH* pNode, EAStringC* pName, bool bSear
     int32_t i;
     for (i = 0; i < pAnim->mnInitListCount; ++i)
     {
-        const char* szClass = static_cast<const char*>(pAnim->mpInitList[i].mpInitObject);
-        if (_stricmp(pName->GetBuffer(), szClass) == 0)
+        const char* pEntryName = static_cast<const char*>(pAnim->mpInitList[i].mpInitObject);   // our name: no build lists the locals; ARTIST counts it as a value of its own
+        if (_stricmp(pName->GetBuffer(), pEntryName) == 0)
         {
             AptCharacter* const pFound = pAnim->mpCharacterTable[pAnim->mpInitList[i].mnIndicator];
             // An unbound character takes the file of the node whose library holds it (0x82AFE04C..0x82AFE060).
@@ -328,8 +328,8 @@ AptCharacter* findCharacterInLibrary(AptCIH* pNode, EAStringC* pName, bool bSear
     {
         for (i = 0; i < pAnim->mnImportCount; ++i)
         {
-            const char* szClass = pAnim->mpImportTable[i].mpClassName;
-            if (_stricmp(pName->GetBuffer(), szClass) == 0)
+            const char* pEntryName = pAnim->mpImportTable[i].mpClassName;
+            if (_stricmp(pName->GetBuffer(), pEntryName) == 0)
                 return pAnim->mpCharacterTable[pAnim->mpImportTable[i].mnId];
         }
     }
