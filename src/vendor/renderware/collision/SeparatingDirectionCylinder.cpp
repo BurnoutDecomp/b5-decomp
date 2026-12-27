@@ -184,8 +184,16 @@ Vector3 RimToEdge(Vector3 aRimCentre, Vector3 aRimAxis, VecFloat aRimRadius,
     }
 }
 
+// How far a point lies along the second rim's tangent at a point of that rim. ARTIST expands it four times in RimToRim (its dot products are at
+// 0x82BB5CD8, 0x82BB5CF4, 0x82BB5DB0 and 0x82BB6014) and keeps no copy. Our name: no build has one.
+static inline VecFloat DistanceAlongRimTangent(Vector3::InParam aRimCentre, Vector3::InParam aRimAxis, Vector3::InParam aRimPoint, Vector3::InParam aPoint)
+{
+    using namespace rw::math::vpu;
+    return Dot(aRimPoint - aRimCentre, Cross(aRimAxis, aPoint - aRimCentre));
+}
+
 // ARTIST 0x82BB56C8: the separating direction between two rims that face each other across aSepDir. Returns false when they do not touch rim to rim.
-// No build at hand has the locals; their names are ours. Still different: registers, and four copies in the set-up of the two starting pairs (0x82BB5B70).
+// No build at hand has the locals; their names are ours. The order of the two starting pairs is the PS3 build's (0xDE93B4..0xDE94D4).
 bool RimToRim(const Vector3& aRimCentre1, const Vector3& aRimAxis1, const VecFloat& aRimRadius1,
                 const Vector3& aRimCentre2, const Vector3& aRimAxis2, const VecFloat& aRimRadius2,
                 const Vector3& aSepDir, Vector3& arCandidate)
@@ -246,17 +254,17 @@ bool RimToRim(const Vector3& aRimCentre1, const Vector3& aRimAxis1, const VecFlo
     }
 
     // Two pairs of points, one on either side of the zero of the distance along the second rim's tangent.
-    Vector3 lLow1 = NearestRimPoint(aRimCentre1, aRimAxis1, aRimRadius1, lLowOffset);
     Vector3 lHigh2 = NearestRimPoint(aRimCentre2, aRimAxis2, aRimRadius2, lStart - aRimCentre2);
+    Vector3 lLow1 = NearestRimPoint(aRimCentre1, aRimAxis1, aRimRadius1, lLow2 - aRimCentre1);
     Vector3 lHigh1 = NearestRimPoint(aRimCentre1, aRimAxis1, aRimRadius1, lHigh2 - aRimCentre1);
-    VecFloat lLow = Dot(lLow2 - aRimCentre2, Cross(aRimAxis2, lLow1 - aRimCentre2));
-    VecFloat lHigh = Dot(lHigh2 - aRimCentre2, Cross(aRimAxis2, lHigh1 - aRimCentre2));
+    VecFloat lLow = DistanceAlongRimTangent(aRimCentre2, aRimAxis2, lLow2, lLow1);
+    VecFloat lHigh = DistanceAlongRimTangent(aRimCentre2, aRimAxis2, lHigh2, lHigh1);
     if (lLow * lHigh > 0.0f)
     {
         // Both on one side: take the opposite point of the second rim.
         lLow2 = aRimCentre2 + aRimCentre2 - lLow2;
         lLow1 = NearestRimPoint(aRimCentre1, aRimAxis1, aRimRadius1, lLow2 - aRimCentre1);
-        lLow = Dot(lLow2 - aRimCentre2, Cross(aRimAxis2, lLow1 - aRimCentre2));
+        lLow = DistanceAlongRimTangent(aRimCentre2, aRimAxis2, lLow2, lLow1);
         if (lLow * lHigh > 0.0f)
         {
             return false;
@@ -277,34 +285,39 @@ bool RimToRim(const Vector3& aRimCentre1, const Vector3& aRimAxis1, const VecFlo
 
     // Up to ten steps between bisection and false position; the share of the bisection halves each time.
     VecFloat lWeight(1.0f);
-    Vector3 lOffset1;
-    Vector3 lOffset2;
-    Vector3 lDirection;
     for (u32 luStep = 0; ; ++luStep)
     {
         if (lHigh > -lLow)
         {
             if (lLow > -lTolerance || luStep == 10)
             {
-                lOffset2 = lLow2 - aRimCentre2;
-                lOffset1 = lLow1 - aRimCentre1;
-                lDirection = lLow2 - lLow1;
+                const Vector3 lDirection = lLow2 - lLow1;
+                const VecFloat lSquare = MagnitudeSquared(lDirection);
+                const Vector3 lUnit = lDirection * ReciprocalLengthFast(lSquare);
+                const Vector3 lTangent1 = Cross(lLow1 - aRimCentre1, aRimAxis1);
+                const Vector3 lTangent2 = Cross(lLow2 - aRimCentre2, aRimAxis2);
+                const Vector3 lNormal = NormalizeFast(Cross(lTangent1, lTangent2));
+                arCandidate = Select(CompLessThan(lSquare, VEC_MIN_FLOAT), lNormal, lUnit);
                 break;
             }
         }
         else if (lHigh < lTolerance || luStep == 10)
         {
-            lOffset2 = lHigh2 - aRimCentre2;
-            lOffset1 = lHigh1 - aRimCentre1;
-            lDirection = lHigh2 - lHigh1;
+            const Vector3 lDirection = lHigh2 - lHigh1;
+            const VecFloat lSquare = MagnitudeSquared(lDirection);
+            const Vector3 lUnit = lDirection * ReciprocalLengthFast(lSquare);
+            const Vector3 lTangent1 = Cross(lHigh1 - aRimCentre1, aRimAxis1);
+            const Vector3 lTangent2 = Cross(lHigh2 - aRimCentre2, aRimAxis2);
+            const Vector3 lNormal = NormalizeFast(Cross(lTangent1, lTangent2));
+            arCandidate = Select(CompLessThan(lSquare, VEC_MIN_FLOAT), lNormal, lUnit);
             break;
         }
 
         const VecFloat lTime = (lHigh / (lHigh - lLow) + lWeight * 0.5f) / (lWeight + 1.0f);
-        const Vector3 lPoint = lHigh2 * VecFloat(1.0f - lTime) + lLow2 * lTime;
+        const Vector3 lPoint = lLow2 * lTime + lHigh2 * VecFloat(1.0f - lTime);
         const Vector3 lPoint2 = aRimCentre2 + Normalize(lPoint - aRimCentre2) * aRimRadius2;
         const Vector3 lPoint1 = NearestRimPoint(aRimCentre1, aRimAxis1, aRimRadius1, lPoint2 - aRimCentre1);
-        const VecFloat lValue = Dot(lPoint2 - aRimCentre2, Cross(aRimAxis2, lPoint1 - aRimCentre2));
+        const VecFloat lValue = DistanceAlongRimTangent(aRimCentre2, aRimAxis2, lPoint2, lPoint1);
         if (lValue < 0.0f)
         {
             lLow2 = lPoint2;
@@ -319,13 +332,6 @@ bool RimToRim(const Vector3& aRimCentre1, const Vector3& aRimAxis1, const VecFlo
         }
         lWeight *= 0.5f;
     }
-
-    // The rims touch: the direction square to both.
-    const Vector3 lTangent2 = Cross(lOffset2, aRimAxis2);
-    const Vector3 lTangent1 = Cross(lOffset1, aRimAxis1);
-    const VecFloat lSquare = MagnitudeSquared(lDirection);
-    const Vector3 lUnit = lDirection * ReciprocalLengthFast(lSquare);
-    arCandidate = Select(CompLessThan(lSquare, VEC_MIN_FLOAT), NormalizeFast(Cross(lTangent1, lTangent2)), lUnit);
     return true;
 }
 
