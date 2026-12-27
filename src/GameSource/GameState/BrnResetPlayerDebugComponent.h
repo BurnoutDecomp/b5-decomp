@@ -76,6 +76,8 @@ namespace BrnGameState
 
         // ---- DWARF sizes (BrnResetPlayerDebugComponent.h) ------------------------------------------
         static const s32 KI_CAR_FILTER_COUNT            = 10;    // :114
+        static const char* KAPC_CAR_FILTER_STRINGS[KI_CAR_FILTER_COUNT];    // :115, 0x82CDB8D4
+        static const char* KAPC_CAR_FILTER_PREFIXES[KI_CAR_FILTER_COUNT];   // :116, 0x82CDB8FC
         static const s32 KI_LOCATION_TEXT_LENGTH        = 64;    // :117
         static const s32 KI_CAR_TEXT_LENGTH             = 64;    // :118
         static const s32 KI_MAX_CAR_NAME_COUNT          = 100;   // ARTIST OnActivate count, +0x460..+0x780

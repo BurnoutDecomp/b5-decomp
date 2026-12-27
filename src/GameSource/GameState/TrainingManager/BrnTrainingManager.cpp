@@ -613,27 +613,25 @@ void TrainingManager::RequestTraining(BrnProgression::ETrainingType leTrainingTy
     if (leTrainingType == 0)
     {
         meTrainingState = E_TRAINING_STATE_WAIT_FOR_MESSAGE;   // LEAVES_JUNKYARD settles first (0x82365F48: state 4)
+        return;
     }
-    else
+
+    // type 58 (TRY_A_FLAT_SPIN): the FIRST air is swallowed (and swallowed for good once
+    // the FLAT_SPIN tip -- seen-bit 36, mask 1 << 36 at 0x82365F60 -- has played).
+    if (leTrainingType == 58)
     {
-        // type 58 (TRY_A_FLAT_SPIN): the FIRST air is swallowed (and swallowed for good once
-        // the FLAT_SPIN tip -- seen-bit 36, mask 1 << 36 at 0x82365F60 -- has played).
-        if (leTrainingType == 58 &&
-            (lpProfile->HasPlayerSeenTrainingType(
-                 BrnProgression::E_TRAINING_TYPE_FLAT_SPIN) ||
-             !mbGotAirBefore))
+        if (lpProfile->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_FLAT_SPIN) || !mbGotAirBefore)
         {
             mbGotAirBefore = true;
-        }
-        else
-        {
-            if (leTrainingType >= 50 && leTrainingType <= 54)
-            {
-                mfLastBoostMessagePlayTime = lpProfile->GetInCarTimePlayed();
-            }
-            meTrainingState = E_TRAINING_STATE_PENDING_MESSAGE;
+            return;
         }
     }
+
+    if (meCurrentTrainingType >= 50 && meCurrentTrainingType <= 54)   // 0x82365FA4: tested again although 58 is known on this path
+    {
+        mfLastBoostMessagePlayTime = lpProfile->GetInCarTimePlayed();
+    }
+    meTrainingState = E_TRAINING_STATE_PENDING_MESSAGE;
 }
 
 // ---------------------------------------------------------------------------

@@ -147,7 +147,18 @@ namespace BrnNetwork
             s32 GetNumPlayers() const { return miNumPlayers; }
 
             // ---- declared-only API (bodies are separate TUs) ----
-            const InGamePlayerStatusData* GetPlayerStatusDataByActiveRaceCarIndex(EActiveRaceCarIndex leIndex) const;
+            // Header-inline in the PS3 build (lines 263..267): the first record of that race car, or NULL.
+            const InGamePlayerStatusData* GetPlayerStatusDataByActiveRaceCarIndex(EActiveRaceCarIndex leIndex) const
+            {
+                for (s32 liIndex = 0; liIndex < miNumPlayers; ++liIndex)
+                {
+                    if (maInGamePlayerData[liIndex].meActiveRaceCarIndex == leIndex)
+                    {
+                        return &maInGamePlayerData[liIndex];
+                    }
+                }
+                return 0;
+            }
             // Header-inline on the console (reference): the OnlineFlybyManager readers inline the
             // linear search over the first miNumPlayers records with no assert; a miss returns NULL.
             const InGamePlayerStatusData* GetPlayerStatusDataByPlayerID(NetworkPlayerID lPlayerID) const

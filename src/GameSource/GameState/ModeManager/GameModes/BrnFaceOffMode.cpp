@@ -27,8 +27,7 @@ namespace
     // SelectRandomDestinations' distance bands are literals at the two call sites (f1 min, f2 max):
     //   first  call: 0x8233051C f1 = flt_820266C4 (1500.0), 0x823304F0 f2 = flt_82020FA4 (1000.0)
     //   second call: 0x8233055C f1 = flt_8200A034 ( 500.0), 0x82330550 f2 = flt_82004D08 (2000.0)
-    // The first band is empty on the console too (1500 < d < 1000 cannot hold), reproduced as written. The
-    // traffic density scale is the literal 0.75f (flt_82020E88).
+    // The first band is empty on the console too (1500 < d < 1000 cannot hold), reproduced as written.
 
     // The two stack arrays handed to SelectRandomDestinations: 0x400 bytes each (0xA0 and 0x4A0 off r1) of
     // 16-bit elements (DWARF BrnFaceOffMode.cpp:115 / :116, `[512]`).
@@ -97,17 +96,17 @@ void FaceOffMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // event junction id :89, rivals :90, traffic density :93, start mechanism :105, pursued car :108.
     lpGameModeParams->muJunctionID        = lpStartGameModeParams->GetJunctionID();
     lpGameModeParams->miNumNetworkPlayers = 0;
-    lpGameModeParams->SetFlag(
-                      GameModeParams::KU_FLAG_REMOVE_RIVALS_FROM_WORLD
-                    | GameModeParams::KU_FLAG_HAS_ROUTE
-                    | GameModeParams::KU_FLAG_SET_ALL_CARS_TO_STARTING_AI_CONTROL);
     lpGameModeParams->muEventJunctionID   = lpStartGameModeParams->GetEventJunctionId();
     lpGameModeParams->SetNumRivals(KI_NUM_RIVALS_IN_FACE_OFF);
-    lpGameModeParams->SetTrafficDensityScale(0.75f);
+    lpGameModeParams->SetTrafficDensityScale(KF_OFFLINE_RACE_TRAFFIC_DENSITY_SCALE);   // 0.75, 0x82020E88
     lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(1));
     lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     lpGameModeParams->SetAIAggresiveCarCount(1);
+    lpGameModeParams->SetFlag(
+                      GameModeParams::KU_FLAG_REMOVE_RIVALS_FROM_WORLD
+                    | GameModeParams::KU_FLAG_HAS_ROUTE
+                    | GameModeParams::KU_FLAG_SET_ALL_CARS_TO_STARTING_AI_CONTROL);
     lpGameModeParams->SetStartMechanism(lpStartGameModeParams->GetStartMechanism());
     lpGameModeParams->mePursuedCarGlobalIndex = lpStartGameModeParams->GetPursuedCarGlobalIndex();
 
@@ -131,10 +130,7 @@ void FaceOffMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // The condition is spelled `> 0u`: with `!= 0u` the XDK threads the first test of luNumLandmarksInRange through
     // this one (the first call's success path jumps over both the retry and the assert, and the file string is
     // hoisted into the first block, one more callee-saved register), where ARTIST keeps the join (0x82330568:
-    // lis / cmplwi / addi / bne) and saves r27..r31 only. What remains (89.9): ARTIST reads 0.75f (0x82020E88) and
-    // 1000.0f (0x82020FA4) from the unity's own constant block through one anchor (`addi r28,r11,0xfa4`,
-    // `lfs -0x11c(r28)`), 71 words apart, i.e. as named constants of other members; no DWARF names them, so the
-    // two stay literals.
+    // lis / cmplwi / addi / bne) and saves r27..r31 only.
     CGS_ASSERT_AT(luNumLandmarksInRange > 0u, "Still no landmarks found, please make a note of the world location",
                   CGS_ARTIST_FILE, 150);
 

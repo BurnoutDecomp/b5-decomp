@@ -594,14 +594,6 @@ namespace BrnGameState
         {
             return CgsSceneManager::EntityId(static_cast<u32>(lpCrashEvent->mCrasherEntityID));
         }
-
-        // The active-race-car output interface speaks the GLOBAL ::EActiveRaceCarIndex
-        // (BurnoutConstants.h); this manager's DWARF shape speaks the same-valued BrnGameState::
-        // EActiveRaceCarIndex (BrnTakedownManagerTypes.h, which already notes the split). Bridge at
-        // the interface boundary only.
-        inline ::EActiveRaceCarIndex GlobalIndex(EActiveRaceCarIndex leIndex)   { return static_cast<::EActiveRaceCarIndex>(leIndex); }
-        inline EActiveRaceCarIndex   LocalIndex(::EActiveRaceCarIndex leIndex)  { return static_cast<EActiveRaceCarIndex>(leIndex); }
-
     }
 
     // ----------------------------------------------------------------------------------------
@@ -631,7 +623,7 @@ namespace BrnGameState
         {
             if (IsInTakedownCamera())
             {
-                EndTakedownCamera(lpOutput->GetGameActionQueue(), LocalIndex(lpActiveCarInterface->GetPlayerActiveRaceCarIndex()));
+                EndTakedownCamera(lpOutput->GetGameActionQueue(), lpActiveCarInterface->GetPlayerActiveRaceCarIndex());
             }
         }
         else
@@ -698,7 +690,7 @@ namespace BrnGameState
             return;
         }
 
-        const EActiveRaceCarIndex lePlayerActiveRaceCarIndex = LocalIndex(lpActiveCarInterface->GetPlayerActiveRaceCarIndex());
+        const EActiveRaceCarIndex lePlayerActiveRaceCarIndex = lpActiveCarInterface->GetPlayerActiveRaceCarIndex();
 
         // DWARF BrnTakedownManager.cpp:404 / :410 / :411 locals.
         for (s32 liCrashIndex = 0; liCrashIndex < lpCrashQueue->GetLength(); ++liCrashIndex)
@@ -756,15 +748,15 @@ namespace BrnGameState
                     static_cast<EActiveRaceCarIndex>(GetCrasherEntityId(lpCrashEvent).GetEntityIndex());
                 RaceCarData* lpInstantAggresorCarData = GetRaceCarData(leInstantAggressorActiveRaceCarIndex);
 
-                if (lpActiveCarInterface->IsRaceCarActive(GlobalIndex(leInstantAggressorActiveRaceCarIndex)) &&
-                    !lpActiveCarInterface->GetRaceCarState(GlobalIndex(leInstantAggressorActiveRaceCarIndex))->mbCrashing)
+                if (lpActiveCarInterface->IsRaceCarActive(leInstantAggressorActiveRaceCarIndex) &&
+                    !lpActiveCarInterface->GetRaceCarState(leInstantAggressorActiveRaceCarIndex)->mbCrashing)
                 {
                     TakedownEvent* lpAggressorTakedownEvent = &lpInstantAggresorCarData->mPendingTakedownEvent;
                     lpAggressorTakedownEvent->Construct();
                     lpAggressorTakedownEvent->meAggressorIndex = leInstantAggressorActiveRaceCarIndex;
                     lpAggressorTakedownEvent->meVictimIndex    = leCrashedActiveRaceCarIndex;
-                    lpAggressorTakedownEvent->mAggressorCarID  = lpActiveCarInterface->GetCarModelId(GlobalIndex(leInstantAggressorActiveRaceCarIndex));
-                    lpAggressorTakedownEvent->mVictimCarID     = lpActiveCarInterface->GetCarModelId(GlobalIndex(leCrashedActiveRaceCarIndex));
+                    lpAggressorTakedownEvent->mAggressorCarID  = lpActiveCarInterface->GetCarModelId(leInstantAggressorActiveRaceCarIndex);
+                    lpAggressorTakedownEvent->mVictimCarID     = lpActiveCarInterface->GetCarModelId(leCrashedActiveRaceCarIndex);
                     lpAggressorTakedownEvent->meType           = lpCrashEvent->meInstantTakedownType;
 
                     ProcessTakedownEvent(lpInput, lpActiveCarInterface, lpOutput, lpAggressorTakedownEvent);
@@ -800,12 +792,12 @@ namespace BrnGameState
         const EActiveRaceCarIndex leVictimActiveRaceCarIndex =
             static_cast<EActiveRaceCarIndex>(lVictimInstanceID.GetEntityIDEntityIndex());
 
-        if (!lpActiveCarInterface->IsRaceCarActive(GlobalIndex(leVictimActiveRaceCarIndex)))
+        if (!lpActiveCarInterface->IsRaceCarActive(leVictimActiveRaceCarIndex))
         {
             return;
         }
 
-        const RaceCarState* lpVictimRaceCarState = lpActiveCarInterface->GetRaceCarState(GlobalIndex(leVictimActiveRaceCarIndex));
+        const RaceCarState* lpVictimRaceCarState = lpActiveCarInterface->GetRaceCarState(leVictimActiveRaceCarIndex);
         EActiveRaceCarIndex leAggressorActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
         if (!IsBeingAttacked(lpVictimRaceCarState, &leAggressorActiveRaceCarIndex))
         {
@@ -817,11 +809,11 @@ namespace BrnGameState
         CGS_ASSERT_AT(leAggressorActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
                    "leAggressorActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 534);            // :534
 
-        if (!lpActiveCarInterface->IsRaceCarActive(GlobalIndex(leAggressorActiveRaceCarIndex)))
+        if (!lpActiveCarInterface->IsRaceCarActive(leAggressorActiveRaceCarIndex))
         {
             return;
         }
-        if (lpActiveCarInterface->GetRaceCarState(GlobalIndex(leAggressorActiveRaceCarIndex))->mbCrashing)
+        if (lpActiveCarInterface->GetRaceCarState(leAggressorActiveRaceCarIndex)->mbCrashing)
         {
             return;
         }
@@ -834,8 +826,8 @@ namespace BrnGameState
         lpAggressorTakedownEvent->Construct();
         lpAggressorTakedownEvent->meAggressorIndex = leAggressorActiveRaceCarIndex;
         lpAggressorTakedownEvent->meVictimIndex    = leVictimActiveRaceCarIndex;
-        lpAggressorTakedownEvent->mAggressorCarID  = lpActiveCarInterface->GetCarModelId(GlobalIndex(leAggressorActiveRaceCarIndex));
-        lpAggressorTakedownEvent->mVictimCarID     = lpActiveCarInterface->GetCarModelId(GlobalIndex(leVictimActiveRaceCarIndex));
+        lpAggressorTakedownEvent->mAggressorCarID  = lpActiveCarInterface->GetCarModelId(leAggressorActiveRaceCarIndex);
+        lpAggressorTakedownEvent->mVictimCarID     = lpActiveCarInterface->GetCarModelId(leVictimActiveRaceCarIndex);
 
         if (lpAggressorCarData->miMultipleTakedownLength > 1)
         {
@@ -945,9 +937,9 @@ namespace BrnGameState
 
                 if (lpRaceCarData->mfTimeSinceVictimCrashed > lfTakedownConfirmationTime)
                 {
-                    if (lpActiveCarInterface->IsRaceCarActive(GlobalIndex(leRaceCarIndex)))
+                    if (lpActiveCarInterface->IsRaceCarActive(leRaceCarIndex))
                     {
-                        const RaceCarState* lpRaceCarState = lpActiveCarInterface->GetRaceCarState(GlobalIndex(leRaceCarIndex));
+                        const RaceCarState* lpRaceCarState = lpActiveCarInterface->GetRaceCarState(leRaceCarIndex);
                         if (!lpRaceCarState->mbCrashing &&
                             (lpRaceCarState->mfSpeedMPH * CgsCore::KF_MPH_TO_MPS > KF_MIN_TAKEDOWN_SPEED ||
                              mpModeManager->IsOnlineGameMode()))
@@ -975,8 +967,8 @@ namespace BrnGameState
     {
         CGS_ASSERT_AT(lpTakedownEvent->meType != E_TAKEDOWN_NONE, "lpTakedownEvent->meType != E_TAKEDOWN_NONE", CGS_ARTIST_FILE, 721);  // :721
 
-        const EActiveRaceCarIndex leAggressorActiveRaceCarIndex = lpTakedownEvent->meAggressorIndex;
-        const EActiveRaceCarIndex leVictimActiveRaceCarIndex    = lpTakedownEvent->meVictimIndex;
+        EActiveRaceCarIndex leAggressorActiveRaceCarIndex = lpTakedownEvent->meAggressorIndex;
+        EActiveRaceCarIndex leVictimActiveRaceCarIndex    = lpTakedownEvent->meVictimIndex;
         RaceCarData* lpAggressorRaceCarData = GetRaceCarData(leAggressorActiveRaceCarIndex);
         RaceCarData* lpVictimRaceCarData    = GetRaceCarData(leVictimActiveRaceCarIndex);
 
@@ -995,8 +987,8 @@ namespace BrnGameState
         // (0x82393E1C..0x82393E34) and tests it.
         if (!mpModeManager->IsOnlineFreeBurnLobby())
         {
-            if (lMarkedManInterface.CheckForMarkedManTakedown(static_cast<::EActiveRaceCarIndex>(leAggressorActiveRaceCarIndex),
-                                                              static_cast<::EActiveRaceCarIndex>(leVictimActiveRaceCarIndex)))
+            if (lMarkedManInterface.CheckForMarkedManTakedown(leAggressorActiveRaceCarIndex,
+                                                              leVictimActiveRaceCarIndex))
             {
                 lpTakedownEvent->mbMarkedManTakeDown = true;
             }
@@ -1010,19 +1002,19 @@ namespace BrnGameState
               mpModeManager->GetCurrentGameModeParams()->GetFlag(GameModeParams::KU_FLAG_ENFORCE_SOFT_TAKEDOWNS)) &&
             !mpModeManager->IsOnlineGameMode())
         {
-            if (leAggressorActiveRaceCarIndex == LocalIndex(lpActiveCarInterface->GetPlayerActiveRaceCarIndex()))
+            if (leAggressorActiveRaceCarIndex == lpActiveCarInterface->GetPlayerActiveRaceCarIndex())
             {
                 StartTakedownCamera(lpOutput->GetGameActionQueue(), leVictimActiveRaceCarIndex, lpTakedownEvent->meType);
                 mfPlayerSpeedAtTakedown = lpActiveCarInterface->GetPlayerRaceCarState()->mfSpeedMPH * CgsCore::KF_MPH_TO_MPS;
             }
         }
 
-        if (leAggressorActiveRaceCarIndex == LocalIndex(lpActiveCarInterface->GetPlayerActiveRaceCarIndex()))
+        if (leAggressorActiveRaceCarIndex == lpActiveCarInterface->GetPlayerActiveRaceCarIndex())
         {
             // DWARF cpp:766 / :767 locals; the victim index is read from the event again (ARTIST 0x82393FA4 `lwz r4,4(r31)`).
             GameStateModuleIO::OnPlayerTakedownAction lPlayerTakedownAction;
-            const EActiveRaceCarIndex leVistimActiveRaceCarIndex = lpTakedownEvent->meVictimIndex;
-            lPlayerTakedownAction.meVictimGlobalRaceCarIndex = lpActiveCarInterface->GetGlobalRaceCarIndex(GlobalIndex(leVistimActiveRaceCarIndex));
+            EActiveRaceCarIndex leVistimActiveRaceCarIndex = lpTakedownEvent->meVictimIndex;
+            lPlayerTakedownAction.meVictimGlobalRaceCarIndex = lpActiveCarInterface->GetGlobalRaceCarIndex(leVistimActiveRaceCarIndex);
             lpOutput->GetGameActionQueue()->AddGameAction(lPlayerTakedownAction);
         }
 
@@ -1054,8 +1046,8 @@ namespace BrnGameState
         {
             // Free burn: the player taking down a rival shuts that rival down (and wins the pursuit). The event's
             // own fields are read again for each test (ARTIST 0x82394088 / 0x823940A0).
-            if (lpTakedownEvent->meVictimIndex != LocalIndex(lpActiveCarInterface->GetPlayerActiveRaceCarIndex()) &&
-                lpTakedownEvent->meAggressorIndex == LocalIndex(lpActiveCarInterface->GetPlayerActiveRaceCarIndex()))
+            if (lpTakedownEvent->meVictimIndex != lpActiveCarInterface->GetPlayerActiveRaceCarIndex() &&
+                lpTakedownEvent->meAggressorIndex == lpActiveCarInterface->GetPlayerActiveRaceCarIndex())
             {
                 // DWARF cpp:795 / :796 locals lShutdown / lRivalId; ARTIST writes only the victim car id and index.
                 GameStateModuleIO::ShutdownAction lShutdown;
@@ -1063,7 +1055,7 @@ namespace BrnGameState
                 lShutdown.meVictimIndex = lpTakedownEvent->meVictimIndex;
                 lpOutput->GetGameActionQueue()->AddGameAction(lShutdown);
 
-                const CgsID lRivalId = lpActiveCarInterface->GetRivalId(GlobalIndex(lpTakedownEvent->meVictimIndex));
+                CgsID lRivalId = lpActiveCarInterface->GetRivalId(lpTakedownEvent->meVictimIndex);
                 // 0x823940E4..0x823940F8: r5 = lpOutput->GetGameActionQueue() (the write-locked queue
                 // accessor), r4 = the rival id just read, r3 = `lwz 0x290(r30)` == mpProgressionManager,
                 // bl ProgressionManager::OnPursuitWon @0x82389F40 -- the pursuit win: FindRivalIndexFromId

@@ -68,31 +68,26 @@ namespace BrnGameState
     // post-loop assert is unreachable for these fixed 0..7 loops.
     void TakedownManagerDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpRender)
     {
-        bool lbPlayerCarActive = false;
-        EActiveRaceCarIndex lePlayerActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-
         if (mbShowVulnerability)
         {
+            EActiveRaceCarIndex leActiveRaceCarIndex;                                      // DWARF :159
             const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface =
-                mpTakedownManager->mpModeManager->GetGameStateModule()->GetLastActiveRaceCarInterface();
+                mpTakedownManager->mpModeManager->GetGameStateModule()->GetLastActiveRaceCarInterface();   // :161
 
-            for (s32 liIndex = 0; liIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liIndex)
+            for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
             {
-                const EActiveRaceCarIndex leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(liIndex);
-                if (!lpActiveCarInterface->IsRaceCarActive(leActiveRaceCarIndex))
+                if (lpActiveCarInterface->IsRaceCarActive(leActiveRaceCarIndex))
                 {
-                    continue;
-                }
+                    const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState = lpActiveCarInterface->GetRaceCarState(leActiveRaceCarIndex);   // :168
 
-                const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
-                    lpActiveCarInterface->GetRaceCarState(leActiveRaceCarIndex);
-                if (lpRaceCarState->mShuntEffect.IsActive() || lpRaceCarState->mSlamEffect.mfSlamLife > 0.0f)
-                {
-                    lpRender->DrawSolidSphere(lpRaceCarState->mTransform.Pos(), 2.0f, rw::RGBA(255, 0, 0, 0x40));
-                }
-                else if (lpRaceCarState->mfTimeSinceLastRaceCarContact < 2.0f)
-                {
-                    lpRender->DrawSolidSphere(lpRaceCarState->mTransform.Pos(), 2.0f, rw::RGBA(255, 255, 0, 0x40));
+                    if (lpRaceCarState->mShuntEffect.IsActive() || lpRaceCarState->mSlamEffect.IsActive())
+                    {
+                        lpRender->DrawSolidSphere(lpRaceCarState->mTransform.Pos(), 2.0f, rw::RGBA(255, 0, 0, 0x40));     // 0x82001D9C
+                    }
+                    else if (lpRaceCarState->mfTimeSinceLastRaceCarContact < TakedownManager::KF_TAKEDOWN_TIME_CONTACT)
+                    {
+                        lpRender->DrawSolidSphere(lpRaceCarState->mTransform.Pos(), 2.0f, rw::RGBA(255, 255, 0, 0x40));   // 0x82001D9C
+                    }
                 }
             }
         }
@@ -100,36 +95,25 @@ namespace BrnGameState
         if (mbShowRevengeTakedownInfo)
         {
             const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface =
-                mpTakedownManager->mpModeManager->GetGameStateModule()->GetLastActiveRaceCarInterface();
-            lbPlayerCarActive = lpActiveCarInterface->IsPlayerCarActive();
-            if (lbPlayerCarActive)
+                mpTakedownManager->mpModeManager->GetGameStateModule()->GetLastActiveRaceCarInterface();   // :184
+
+            if (lpActiveCarInterface->IsPlayerCarActive())
             {
-                lePlayerActiveRaceCarIndex = lpActiveCarInterface->GetPlayerActiveRaceCarIndex();
-                CGS_ASSERT_AT(lePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                           "Player car index hasn't been set", "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h", 980);
-                const TakedownManager::RaceCarData* lpPlayerRaceCarData =
-                    mpTakedownManager->GetRaceCarData(lePlayerActiveRaceCarIndex);
+                TakedownManager::RaceCarData* lpPlayerRaceCarData =
+                    &mpTakedownManager->maRaceCarData[lpActiveCarInterface->GetPlayerActiveRaceCarIndex()];               // :189
+                EActiveRaceCarIndex leActiveRaceCarIndex;                                                                // :190
 
-                for (s32 liIndex = 0; liIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liIndex)
+                for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
                 {
-                    const EActiveRaceCarIndex leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(liIndex);
-                    if (!lpActiveCarInterface->IsRaceCarActive(leActiveRaceCarIndex))
+                    if (lpActiveCarInterface->IsRaceCarActive(leActiveRaceCarIndex) &&
+                        lpPlayerRaceCarData->mabRevengeRelationships[leActiveRaceCarIndex])
                     {
-                        continue;
+                        lpRender->DrawSolidSphere(lpActiveCarInterface->GetRaceCarState(leActiveRaceCarIndex)->mTransform.Pos(), 2.0f,
+                                                  rw::RGBA(255, 0, 0, 0x40));                                             // 0x82001D9C
                     }
-                    if (!lpPlayerRaceCarData->mabRevengeRelationships[liIndex])
-                    {
-                        continue;
-                    }
-
-                    const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
-                        lpActiveCarInterface->GetRaceCarState(leActiveRaceCarIndex);
-                    lpRender->DrawSolidSphere(lpRaceCarState->mTransform.Pos(), 2.0f, rw::RGBA(255, 0, 0, 0x40));
                 }
             }
         }
-
-
     }
 
     void TakedownManagerDebugComponent::OnActivate()

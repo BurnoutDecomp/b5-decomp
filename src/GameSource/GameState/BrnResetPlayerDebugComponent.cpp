@@ -41,16 +41,14 @@ namespace BrnGameState
     // ---- file-scope menu tables (DWARF BrnResetPlayerDebugComponent.cpp:37/51) ----------------------
     //
     // ARTIST pointer tables at 0x82CDB8D4 (labels) and 0x82CDB8FC (ID prefixes).
-    static const s32 KI_CAR_FILTER_COUNT = 10;
-
-    static const char* KAPC_CAR_FILTER_STRINGS[KI_CAR_FILTER_COUNT] =
+    const char* ResetPlayerDebugComponent::KAPC_CAR_FILTER_STRINGS[KI_CAR_FILTER_COUNT] =
     {
         "All cars",   // filter 0 (X360 off_82CDB8D4[0])
         "Race cars", "Traffic cars", "US race cars", "Euro race cars", "Asian race cars",
         "Special race cars", "US Trophy race cars", "Euro Trophy race cars", "Asian Trophy race cars",
     };
 
-    static const char* KAPC_CAR_FILTER_PREFIXES[KI_CAR_FILTER_COUNT] =
+    const char* ResetPlayerDebugComponent::KAPC_CAR_FILTER_PREFIXES[KI_CAR_FILTER_COUNT] =
     {
         "",   // filter 0: no prefix -> every car passes (X360 off_82CDB8FC[0])
         "P", "T", "PUS", "PEU", "PAS",
@@ -119,8 +117,6 @@ namespace BrnGameState
 
     void ResetPlayerDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
     {
-        static const f32  KF_X          = 400.0f;
-        static const f32  KF_TEXT_SCALE = 20.0f;
         // KU_COLOUR retired (no DWARF name): its 6 use(s) spell rw::RGBA(255, 0, 0, 255), the immediate the u32 constant gave
 
         if (!GetUI().IsVisible() || !mbShowCarInfo)
@@ -128,46 +124,50 @@ namespace BrnGameState
             return;
         }
 
-        char lacText[256];
-        CgsDev::StrStream lStream(lacText, sizeof(lacText));
+        char lacBuffer[256];
+        CgsDev::StrStream lStream(lacBuffer, sizeof(lacBuffer));
 
-        const BrnResource::VehicleListEntry* lpVehicle =
+        const BrnResource::VehicleListEntry* lpVehicleData =
             mpGameStateModule->GetVehicleList()->GetVehicleData(miCurrentCarIndex);
+        f32 KF_BASE_X = 400.0f;                      // :275
+        f32 KF_BASE_Y = 200.0f;                      // :276
+        f32 KF_SIZE   = 20.0f;                       // :277
+        rw::RGBA K_COLOUR(255, 0, 0, 255);           // :278
 
         lStream.Reset();
-        lStream << "Vehicle name: " << lpVehicle->GetVehicleName();
-        lpRender->DrawText(lStream.GetBuffer(), KF_X, 200.0f, KF_TEXT_SCALE, rw::RGBA(255, 0, 0, 255));
+        lStream << "Vehicle name: " << lpVehicleData->GetVehicleName();
+        lpRender->DrawText(lStream.GetBuffer(), KF_BASE_X, KF_BASE_Y, KF_SIZE, K_COLOUR);
 
-        char lacIdText[16];
-        CgsIDUnCompress(lpVehicle->GetId(), lacIdText);
+        char lacId[13];
+        CgsIDUnCompress(lpVehicleData->GetId(), lacId);
         lStream.Reset();
-        lStream << "Vehicle id: " << lacIdText;
-        lpRender->DrawText(lStream.GetBuffer(), KF_X, 225.0f, KF_TEXT_SCALE, rw::RGBA(255, 0, 0, 255));
+        lStream << "Vehicle id: " << lacId;
+        lpRender->DrawText(lStream.GetBuffer(), KF_BASE_X, KF_BASE_Y + 25.0f, KF_SIZE, K_COLOUR);
 
         lStream.Reset();
-        lStream << "Default wheel name: " << lpVehicle->GetDefaultWheelName();
-        if (mpGameStateModule->GetWheelList()->FindWheelIndexFromName(lpVehicle->GetDefaultWheelName()) == -1)
+        lStream << "Default wheel name: " << lpVehicleData->GetDefaultWheelName();
+        if (mpGameStateModule->GetWheelList()->FindWheelIndexFromName(lpVehicleData->GetDefaultWheelName()) == -1)
         {
             lStream << " - WHEEL NOT FOUND IN GAME";
         }
-        lpRender->DrawText(lStream.GetBuffer(), KF_X, 250.0f, KF_TEXT_SCALE, rw::RGBA(255, 0, 0, 255));
+        lpRender->DrawText(lStream.GetBuffer(), KF_BASE_X, KF_BASE_Y + 50.0f, KF_SIZE, K_COLOUR);
 
         lStream.Reset();
-        lStream << "Is race vehicle: " << lpVehicle->GetGamePlayData()->IsRaceVehicle();
-        lpRender->DrawText(lStream.GetBuffer(), KF_X, 275.0f, KF_TEXT_SCALE, rw::RGBA(255, 0, 0, 255));
+        lStream << "Is race vehicle: " << lpVehicleData->GetGamePlayData()->IsRaceVehicle();
+        lpRender->DrawText(lStream.GetBuffer(), KF_BASE_X, KF_BASE_Y + 75.0f, KF_SIZE, K_COLOUR);
 
         lStream.Reset();
-        lStream << "Is trailer: " << lpVehicle->GetGamePlayData()->IsTrailer();
-        lpRender->DrawText(lStream.GetBuffer(), KF_X, 300.0f, KF_TEXT_SCALE, rw::RGBA(255, 0, 0, 255));
+        lStream << "Is trailer: " << lpVehicleData->GetGamePlayData()->IsTrailer();
+        lpRender->DrawText(lStream.GetBuffer(), KF_BASE_X, KF_BASE_Y + 100.0f, KF_SIZE, K_COLOUR);
 
-        if (lpVehicle->GetGamePlayData()->IsRaceVehicle())
+        if (lpVehicleData->GetGamePlayData()->IsRaceVehicle())
         {
             lStream.Reset();
-            lStream << "Boost: "       << GetGamePlayStat(lpVehicle, E_PLAYERSTATS_BOOST)
-                    << ", Speed: "     << GetGamePlayStat(lpVehicle, E_PLAYERSTATS_SPEED)
-                    << ", Control: "   << GetGamePlayStat(lpVehicle, E_PLAYERSTATS_CONTROL)
-                    << ", Strength: "  << GetGamePlayStat(lpVehicle, E_PLAYERSTATS_STRENGTH);
-            lpRender->DrawText(lStream.GetBuffer(), KF_X, 325.0f, KF_TEXT_SCALE, rw::RGBA(255, 0, 0, 255));
+            lStream << "Boost: " << lpVehicleData->GetGamePlayData()->GetStat(BrnResource::VehicleListEntryGamePlayData::E_PLAYERSTATS_BOOST);
+            lStream << ", Speed: " << lpVehicleData->GetGamePlayData()->GetStat(BrnResource::VehicleListEntryGamePlayData::E_PLAYERSTATS_SPEED);
+            lStream << ", Control: " << lpVehicleData->GetGamePlayData()->GetStat(BrnResource::VehicleListEntryGamePlayData::E_PLAYERSTATS_CONTROL);
+            lStream << ", Strength: " << lpVehicleData->GetGamePlayData()->GetStat(BrnResource::VehicleListEntryGamePlayData::E_PLAYERSTATS_STRENGTH);
+            lpRender->DrawText(lStream.GetBuffer(), KF_BASE_X, KF_BASE_Y + 125.0f, KF_SIZE, K_COLOUR);
         }
     }
 

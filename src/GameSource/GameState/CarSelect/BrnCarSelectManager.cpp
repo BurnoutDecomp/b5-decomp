@@ -1640,40 +1640,21 @@ void CarSelectManager::TeleportCurrentVehicle(GameStateModuleIO::GameActionQueue
 // ============================================================================
 void CarSelectManager::SetupSpawnLocations()
 {
-    if (mJunkyardId == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mJunkyardId != kCGSID_NULL", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1063));
-        CgsDev::Assert::EndAssert();
-    }
-    if (mpTriggerQueryManager == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpTriggerQueryManager", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1064));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(mJunkyardId != 0, "mJunkyardId != kCGSID_NULL", KAC_CSM_FILE, 1063);
+    CGS_ASSERT_AT(mpTriggerQueryManager != 0, "mpTriggerQueryManager", KAC_CSM_FILE, 1064);
 
-    for (u32 lu = 0; lu < KU_CARSELECT_SPAWNLOCATION_COUNT; ++lu)
-        maSpawnLocations[lu] = 0;
+    for (u32 luClearIndex = 0; luClearIndex < KU_CARSELECT_SPAWNLOCATION_COUNT; ++luClearIndex)
+    {
+        maSpawnLocations[luClearIndex] = 0;
+    }
 
     const BrnTrigger::TriggerData* lpTriggerData = mpTriggerQueryManager->GetTriggerData();
-    if (lpTriggerData == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpTriggerData", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1082));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(lpTriggerData != 0, "lpTriggerData", KAC_CSM_FILE, 1082);
 
-    const s32 liSpawnCount = lpTriggerData->GetSpawnLocationCount();
-    for (s32 li = 0; li < liSpawnCount; ++li)
+    for (s32 liSpawnLocation = 0; liSpawnLocation < lpTriggerData->GetSpawnLocationCount(); ++liSpawnLocation)
     {
-        const BrnTrigger::SpawnLocation* lpSpawnLocation = lpTriggerData->GetSpawnLocation(li);
-        if (lpSpawnLocation == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpSpawnLocation", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1088));
-            CgsDev::Assert::EndAssert();
-        }
+        const BrnTrigger::SpawnLocation* lpSpawnLocation = lpTriggerData->GetSpawnLocation(liSpawnLocation);
+        CGS_ASSERT_AT(lpSpawnLocation != 0, "lpSpawnLocation", KAC_CSM_FILE, 1088);
 
         if (lpSpawnLocation->GetJunkyardId() == mJunkyardId)
         {
@@ -1697,13 +1678,7 @@ void CarSelectManager::SetupSpawnLocations()
             else
             {
                 // type 1..3 -> the matching dedicated slot (exactly one of each).
-                if (maSpawnLocations[lSpawnLocationType] != 0)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "maSpawnLocations[lSpawnLocationType] == NULL", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1110));
-                    CgsDev::Assert::EndAssert();
-                }
+                CGS_ASSERT_AT(maSpawnLocations[lSpawnLocationType] == 0, "maSpawnLocations[lSpawnLocationType] == NULL", KAC_CSM_FILE, 1110);
                 maSpawnLocations[lSpawnLocationType] = lpSpawnLocation;
             }
         }
@@ -1711,32 +1686,25 @@ void CarSelectManager::SetupSpawnLocations()
 
     // ARTIST 0x8236ECB4..0x8236ED6C. Keep the authored slot order unless
     // the active player's heading opposes the second generic spawn.
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpLastActiveCar =
+    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpLastActiveRaceCarInterface =
         mpGameStateModule->GetLastActiveRaceCarInterface();
-    if (lpLastActiveCar == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpLastActiveRaceCarInterface", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 1119));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(lpLastActiveRaceCarInterface != 0, "lpLastActiveRaceCarInterface", KAC_CSM_FILE, 1119);
 
-    if (lpLastActiveCar->IsPlayerCarActive())
+    if (lpLastActiveRaceCarInterface->IsPlayerCarActive())
     {
-        const Vector3 lvSpawnDirection = maSpawnLocations[4]->mDirection;
-        const Vector3 lvPlayerDirection = lpLastActiveCar->GetPlayerDirection();
-        if (rw::math::vpu::Dot(lvSpawnDirection, lvPlayerDirection) < 0.0f)
+        if (rw::math::vpu::Dot(maSpawnLocations[4]->GetDirection(), lpLastActiveRaceCarInterface->GetPlayerDirection()) < 0.0f)
         {
-            const BrnTrigger::SpawnLocation* lpFirst = maSpawnLocations[0];
-            maSpawnLocations[0] = maSpawnLocations[4];
-            maSpawnLocations[4] = lpFirst;
+            const BrnTrigger::SpawnLocation* lpTemp = maSpawnLocations[4];   // :1127
+            maSpawnLocations[4] = maSpawnLocations[0];
+            maSpawnLocations[0] = lpTemp;
         }
     }
 
     // --- All five slots must now be filled --------------------------------------------------------
-    for (u32 lu = 0; lu < KU_CARSELECT_SPAWNLOCATION_COUNT; ++lu)
+    for (u32 luDebugIndex = 0; luDebugIndex < KU_CARSELECT_SPAWNLOCATION_COUNT; ++luDebugIndex)
     {
         // ARTIST 0x8236EDA0..: the streamed assert (line 1140).
-        CGS_ASSERT_STREAM_AT(maSpawnLocations[lu] != 0,
+        CGS_ASSERT_STREAM_AT(maSpawnLocations[luDebugIndex] != 0,
                              "The junkyard does not have all of the spawn locations setup.", KAC_CSM_FILE, 1140);
     }
 }

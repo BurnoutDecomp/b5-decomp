@@ -1154,12 +1154,16 @@ public:
     // 8-byte stride cursor), with no second id scan anywhere in the function.
     void ResetEventMedals(u32 luEventIndex, bool lbEventHasSpecialCar)
     {
-        ProfileEvent& lrEvent = maEvents[luEventIndex];
-        const u16 lu16Keep = static_cast<u16>(
-            lbEventHasSpecialCar
-                ? (ProfileEvent::E_FLAG_DISCOVERED | ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE)   // 0x11
-                : (ProfileEvent::E_FLAG_DISCOVERED | ProfileEvent::E_FLAG_WON_EVENT_BEFORE));         // 0x21
-        lrEvent.SetFlags(static_cast<u16>(lrEvent.GetFlags() & lu16Keep));
+        if (!lbEventHasSpecialCar)
+        {
+            maEvents[luEventIndex].SetFlags(static_cast<u16>(maEvents[luEventIndex].GetFlags()
+                & (ProfileEvent::E_FLAG_DISCOVERED | ProfileEvent::E_FLAG_WON_EVENT_BEFORE)));   // 0x21
+        }
+        else
+        {
+            maEvents[luEventIndex].SetFlags(static_cast<u16>(maEvents[luEventIndex].GetFlags()
+                & (ProfileEvent::E_FLAG_DISCOVERED | ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE)));   // 0x11
+        }
     }
 
     // The non-const twin of GetRivalData above. ProgressionManager::DEBUG_ClearMedals @0x82366BF8

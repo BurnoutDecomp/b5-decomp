@@ -1150,6 +1150,28 @@ namespace BrnGameState
         return lpCarData->GetScoreData()->GetDistanceToFinishLive();
     }
 
+    // DWARF BrnScoringSystem.h:645 / :603. Only the mode debug component's dropped online helpers read them, so no ARTIST copy or
+    // assert line exists. The counter ARTIST has in that role is the cumulative checkpoint count.
+    inline f32 ScoringSystem::GetRaceCarDistanceToPlayer(EActiveRaceCarIndex leRaceCarIndex) const
+    {
+        const CarData* lpCarData = GetCarData(leRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            return 0.0f;
+        }
+        return lpCarData->GetScoreData()->GetDistanceToPlayer();
+    }
+
+    inline s32 ScoringSystem::GetOnlineLandmarksVisited(EActiveRaceCarIndex leRaceCarIndex)
+    {
+        const CarData* lpCarData = GetCarData(leRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            return 0;
+        }
+        return lpCarData->GetScoreData()->GetCumulativeCheckpoints();
+    }
+
     inline f32 ScoringSystem::GetRaceCarDistanceToFinishAtRoundEnd(EActiveRaceCarIndex leActiveRaceCarIndex) const
     {
         CGS_ASSERT_AT((leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&

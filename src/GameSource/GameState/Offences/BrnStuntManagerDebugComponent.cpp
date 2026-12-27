@@ -61,7 +61,7 @@ namespace BrnGameState
 namespace BrnGameState
 {
     // ARTIST off_82CDB93C. The table is indexed by StuntElementType.
-    const char* KAPC_STUNT_NAMES[E_STUNT_ELEMENT_TYPE_COUNT] =
+    static const char* KAPC_STUNT_NAMES[E_STUNT_ELEMENT_TYPE_COUNT] =
     {
         "Jump",
         "Smash",
@@ -227,19 +227,19 @@ namespace BrnGameState
     // the first one, which is retained as the HUD/world marker.
     void StuntManagerDebugComponent::CompleteAllStuntTypeButOne(StuntElementType leStuntElementType)
     {
-        BrnTrigger::GenericRegion::Type leRegionType;
+        BrnTrigger::GenericRegion::Type leType;
         switch (leStuntElementType)
         {
         case E_STUNT_ELEMENT_TYPE_JUMP:
-            leRegionType = BrnTrigger::GenericRegion::E_TYPE_JUMP;
+            leType = BrnTrigger::GenericRegion::E_TYPE_JUMP;
             break;
         case E_STUNT_ELEMENT_TYPE_SMASH:
-            leRegionType = BrnTrigger::GenericRegion::E_TYPE_SMASH;
+            leType = BrnTrigger::GenericRegion::E_TYPE_SMASH;
             break;
         case E_STUNT_ELEMENT_TYPE_BILLBOARD:
             // ARTIST maps billboard stunt elements to generic-region slot 12. The
             // near-ancestor DWARF retains that slot's older OVERDRIVE_BOOST name.
-            leRegionType = BrnTrigger::GenericRegion::E_TYPE_OVERDRIVE_BOOST;
+            leType = BrnTrigger::GenericRegion::E_TYPE_OVERDRIVE_BOOST;
             break;
         default:
             CGS_FAIL_AT("Unknown stunt type.", CGS_ARTIST_FILE, 245);
@@ -256,39 +256,24 @@ namespace BrnGameState
         {
             const BrnTrigger::GenericRegion* lpGenericRegion =
                 lpTriggerData->GetGenericRegion(liGenericRegionIndex);
-            if (lpGenericRegion->GetType() != leRegionType)
+            if (lpGenericRegion->GetType() != leType)
                 continue;
 
-            const BrnWorld::WorldRegion lTriggerWorldRegion =
-                GetTriggerWorldRegion(lpGenericRegion);
+            BrnWorld::WorldRegion lTriggerWorldRegion = GetTriggerWorldRegion(lpGenericRegion);   // :258
 
             if (lbFirstTrigger)
             {
-                const Vector3 lPosition = lpGenericRegion->GetBoxRegion()->GetPosition();
-                maLastPositions[leStuntElementType] = lPosition;
                 lbFirstTrigger = false;
-
-                CgsDev::SimpleStrStream& lrStream = maStrStreams[leStuntElementType];
-                lrStream.Reset();
-                lrStream << "Last ";
-                lrStream << KAPC_STUNT_NAMES[leStuntElementType];
-                lrStream << ": ";
-                lrStream << BrnWorld::WorldRegion::DistrictToString(
-                    lTriggerWorldRegion.GetDistrict());
-                lrStream << ", ";
-                lrStream.AppendFormat("(%f, %f, %f)",
-                                      lPosition.GetX().GetFloat(),
-                                      lPosition.GetY().GetFloat(),
-                                      lPosition.GetZ().GetFloat());
+                maLastPositions[leStuntElementType] = lpGenericRegion->GetBoxRegion()->GetPosition();
+                maStrStreams[leStuntElementType].Reset();
+                maStrStreams[leStuntElementType] << "Last " << KAPC_STUNT_NAMES[leStuntElementType] << ": "
+                                                 << BrnWorld::WorldRegion::DistrictToString(lTriggerWorldRegion.GetDistrict());
+                maStrStreams[leStuntElementType] << ", " << lpGenericRegion->GetBoxRegion()->GetPosition();
             }
             else
             {
-                CgsID lId = lpGenericRegion->GetGroupId();
-                if (lId == 0)
-                    lId = lpGenericRegion->GetId();
-
-                mpStuntManager->GetProgressionManager()->GetProfile()->AddStuntElement(
-                    leStuntElementType, lId, lTriggerWorldRegion.GetCounty());
+                mpStuntManager->GetProgressionManager()->AddStuntElement(leStuntElementType, lpGenericRegion->GetGroupId(),
+                                                                         lTriggerWorldRegion.GetCounty());
             }
         }
     }

@@ -213,6 +213,10 @@ public:
     }
 };
 
+// DWARF BrnModeManager.cpp:52, the first of that file's constants. In the header so that BrnFaceOffMode.cpp also compiles alone:
+// FaceOffMode::Start loads this word (0x823304A0, 0x82020E88), not a pooled 0.75.
+static const f32 KF_OFFLINE_RACE_TRAFFIC_DENSITY_SCALE = 0.75f;
+
 // ===================================================================================================
 //  ModeManager
 // ===================================================================================================

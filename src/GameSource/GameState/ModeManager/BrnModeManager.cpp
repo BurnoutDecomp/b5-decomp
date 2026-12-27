@@ -22,6 +22,7 @@
 // GetOnlineActiveCarCount names described the wrong quantities and were renamed. No offset is
 // fabricated in this TU.
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/BrnModeManager.cpp"
+#include "GameSource/GameState/BrnGameStateModuleIO.h"   // first: ARTIST has its 0.25 (0x82020E70) before the mode headers' constants
 #include "GameSource/GameState/ModeManager/BrnModeManager.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #define CGS_ARTIST_FILE_BRNMODEMANAGER "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\BrnModeManager.h"
@@ -43,7 +44,7 @@ namespace BrnGameState
 // order of ARTIST's .rdata run 0x82020E88..0x82020EF4. DWARF also lists KI_TIME_TILL_FIRST_ELIMINATION (:58) and
 // KF_ONLINE_FREEBURN_TIME_LIMIT_SECONDS (:64); the X360 run has no word for either (0x82020E8C is followed by 7200.0f
 // and that by 0.1f).
-static const f32 KF_OFFLINE_RACE_TRAFFIC_DENSITY_SCALE = 0.75f;     // :52, 0x82020E88
+// KF_OFFLINE_RACE_TRAFFIC_DENSITY_SCALE (:52, 0x82020E88) stands in the header: FaceOffMode::Start reads it too (0x823304A0).
 static const f32 KF_ONLINE_ROAD_RAGE_SECONDS_PER_KM    = 120.0f;    // :55, 0x82020E8C
 static const f32 KF_ONLINE_RACE_TIME_LIMIT_SECONDS     = 7200.0f;   // :61, 0x82020E90
 static const f32 KF_TOTALLED_TIME_MODE_END             = 0.1f;      // :67, 0x82020E94
