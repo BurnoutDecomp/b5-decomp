@@ -133,20 +133,43 @@ namespace
     // The console's row w lanes are permute leftovers that DynamicUpdate's stores replace with the
     // member's own w (vrlimi128 mask 1).
     // ARTIST expands it in DynamicUpdate (0x82BC2C94..0x82BC2D14) and keeps no copy.
-    __forceinline rw::math::vpu::Matrix33 Matrix33FromQuaternion(const rw::math::vpu::Quaternion& lrQ)
+    __forceinline rw::math::vpu::Matrix33 Matrix33FromQuaternion(rw::math::vpu::Quaternion::InParam lrQ)
     {
-        static const CGS_ALIGN(16) f32 kSqrt2[4] = {1.41421354f, 1.41421354f, 1.41421354f, 1.41421354f};   // ARTIST 0x821814F0
-        const __vector4 s = __vmulfp(__lvx(&lrQ, 0), __lvx(kSqrt2, 0));
-        const __vector4 half = __vcfsx(__vspltisw(1), 1);
-        const __vector4 d = __vnmsubfp(s, s, half);
-        const __vector4 p = __vmulfp(s, __vpermwi(s, 0x60));
-        const __vector4 r = __vmulfp(__vspltw(s, 3), __vpermwi(s, 0x84));
-        const __vector4 diagonal = __vaddfp(d, __vpermwi(d, 0x60));
-        const __vector4 add = __vaddfp(p, r);
-        const __vector4 sub = __vsubfp(p, r);
-        const __vector4 x = __vrlimi(__vperm(diagonal, add, __lvx(rw::math::vpu::detail::VectorPermuteConstant<1, 4, 0, 0>::value, 0)), sub, 2, 0);
-        const __vector4 y = __vrlimi(__vperm(sub, diagonal, __lvx(rw::math::vpu::detail::VectorPermuteConstant<0, 6, 0, 0>::value, 0)), add, 2, 3);
-        const __vector4 z = __vrlimi(__vperm(add, sub, __lvx(rw::math::vpu::detail::VectorPermuteConstant<2, 5, 0, 0>::value, 0)), diagonal, 2, 2);
+        // The locals of DWARF's macro block (matrix44affine_type_inline.h:457), as in Matrix44AffineFromQuaternion.
+        using namespace rw::math::vpu;
+        VectorIntrinsic x;
+        VectorIntrinsic y;
+        VectorIntrinsic z;
+        {
+            const VectorIntrinsic sqrt2s = detail::gSqrt2s;
+            const VectorIntrinsic scaled_q = __vmulfp(sqrt2s, lrQ.mV);
+            const VectorIntrinsic halves = __vcfsx(__vspltisw(1), 1);
+            const VectorIntrinsic neg_qq = __vnmsubfp(scaled_q, scaled_q, halves);
+            const VectorIntrinsic scaled_q_yzx = __vpermwi(scaled_q, 0x60);
+            const VectorIntrinsic xy_yz_zx = __vmulfp(scaled_q, scaled_q_yzx);
+            const VectorIntrinsic scaled_q_zxy = __vpermwi(scaled_q, 0x84);
+            const VectorIntrinsic scaled_q_w = __vspltw(scaled_q, 3);
+            const VectorIntrinsic wz_wx_wy = __vmulfp(scaled_q_w, scaled_q_zxy);
+            const VectorIntrinsic addVec = __vaddfp(xy_yz_zx, wz_wx_wy);
+            const VectorIntrinsic subVec = __vsubfp(xy_yz_zx, wz_wx_wy);
+            const VectorIntrinsic neg_yy_zz_xx = __vpermwi(neg_qq, 0x60);
+            const VectorIntrinsic diagonalValues = __vaddfp(neg_qq, neg_yy_zz_xx);
+            {
+                const VectorIntrinsic result = __vperm(diagonalValues, addVec,
+                    __lvx(detail::VectorPermuteConstant<1, 4, 0, 0>::value, 0));
+                x = __vrlimi(result, subVec, 2, 0);
+            }
+            {
+                const VectorIntrinsic result = __vperm(subVec, diagonalValues,
+                    __lvx(detail::VectorPermuteConstant<0, 6, 0, 0>::value, 0));
+                y = __vrlimi(result, addVec, 2, 3);
+            }
+            {
+                const VectorIntrinsic result = __vperm(addVec, subVec,
+                    __lvx(detail::VectorPermuteConstant<2, 5, 0, 0>::value, 0));
+                z = __vrlimi(result, diagonalValues, 2, 2);
+            }
+        }
         return rw::math::vpu::Matrix33(x, y, z);
     }
 }
@@ -172,9 +195,10 @@ void RigidBody::DynamicUpdate()
     const __vector4 cross = __vpermwi(__vnmsubfp(__vpermwi(spin.mV, 0x63), q, __vmulfp(spin.mV, __vpermwi(q, 0x63))), 0x63);
     const __vector4 vec = __vmulfp(__vmaddfp(spin.mV, __vspltw(q, 3), cross), half);
     const __vector4 real = __vmulfp(__vmsum3fp(spin.mV, q), __vxor(half, sign));
-    mQuat = rw::math::vpu::Normalize(rw::math::vpu::Quaternion(__vaddfp(q, __vrlimi(vec, real, 1, 0))));
-
-    const rw::math::vpu::Matrix33 basis = Matrix33FromQuaternion(mQuat);
+    // ARTIST builds the matrix from the register it has just stored, not from the member again (0x82BC2C94).
+    const rw::math::vpu::Quaternion quat = rw::math::vpu::Normalize(rw::math::vpu::Quaternion(__vaddfp(q, __vrlimi(vec, real, 1, 0))));
+    mQuat = quat;
+    const rw::math::vpu::Matrix33 basis = Matrix33FromQuaternion(quat);
     reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mRi)->SetVector3(basis.xAxis);
     reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mUp)->SetVector3(basis.yAxis);
     reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mAt)->SetVector3(basis.zAxis);

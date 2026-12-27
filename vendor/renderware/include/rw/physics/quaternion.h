@@ -10,7 +10,7 @@ namespace physics
 
 // The Hamilton product a * b, ARTIST 0x82BC55E8..0x82BC568C: the fused cross product, b by the real part of a, a by the real part
 // of b, then the real lane. The name is ours.
-__forceinline rw::math::vpu::Quaternion Multiply(const rw::math::vpu::Quaternion& a, const rw::math::vpu::Quaternion& b)
+__forceinline rw::math::vpu::Quaternion Multiply(rw::math::vpu::Quaternion::InParam a, rw::math::vpu::Quaternion::InParam b)
 {
     using namespace rw::math::vpu;
     const VectorIntrinsic q0 = a.mV;
