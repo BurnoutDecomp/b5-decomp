@@ -342,7 +342,7 @@ inline void AddRimToEdgeCandidate(const Vector3& arRimCentre, const Vector3& arR
     lapCandidateDirs[aruNumCandidateDirs++] = RimToEdge(arRimCentre, arRimAxis, arRimRadius, lEdgeP1, lEdgeP2);
 }
 
-// ARTIST 0x82BB61C0
+// ARTIST 0x82BB61C0. Still different: which of the first call's two rim centres is made first (0x82BB62A4..0x82BB6314).
 void AddRimToRimCandidates(const GPCylinder& arGP1, const GPCylinder& arGP2,
                            Vector3* lapCandidateDirs, u32& aruNumCandidateDirs)
 {
@@ -357,32 +357,32 @@ void AddRimToRimCandidates(const GPCylinder& arGP1, const GPCylinder& arGP2,
         const Vector3 lvAxis2 = arGP2.mEdgeDirections[0];
         const VecFloat lvRadius1 = arGP1.mDimensions.GetY();
         const VecFloat lvRadius2 = arGP2.mDimensions.GetY();
-        const Vector3 lvAxisOffset1 = lvAxis1 * arGP1.mDimensions.GetX();
-        const Vector3 lvAxisOffset2 = lvAxis2 * arGP2.mDimensions.GetX();
+        const VecFloat lvLength1 = arGP1.mDimensions.GetX();
+        const VecFloat lvLength2 = arGP2.mDimensions.GetX();
 
-        if (RimToRim(arGP1.mPos + lvAxisOffset1, lvAxis1, lvRadius1,
-                     arGP2.mPos + lvAxisOffset2, lvAxis2, lvRadius2,
+        if (RimToRim(arGP1.mPos + lvAxis1 * lvLength1, lvAxis1, lvRadius1,
+                     arGP2.mPos + lvAxis2 * lvLength2, lvAxis2, lvRadius2,
                      lvSepDir, lapCandidateDirs[aruNumCandidateDirs]))
         {
             ++aruNumCandidateDirs;
         }
 
-        if (RimToRim(arGP1.mPos - lvAxisOffset1, -lvAxis1, lvRadius1,
-                     arGP2.mPos + lvAxisOffset2, lvAxis2, lvRadius2,
+        if (RimToRim(arGP1.mPos - lvAxis1 * lvLength1, -lvAxis1, lvRadius1,
+                     arGP2.mPos + lvAxis2 * lvLength2, lvAxis2, lvRadius2,
                      -lvSepDir, lapCandidateDirs[aruNumCandidateDirs]))
         {
             ++aruNumCandidateDirs;
         }
 
-        if (RimToRim(arGP1.mPos + lvAxisOffset1, lvAxis1, lvRadius1,
-                     arGP2.mPos - lvAxisOffset2, -lvAxis2, lvRadius2,
+        if (RimToRim(arGP1.mPos + lvAxis1 * lvLength1, lvAxis1, lvRadius1,
+                     arGP2.mPos - lvAxis2 * lvLength2, -lvAxis2, lvRadius2,
                      -lvSepDir, lapCandidateDirs[aruNumCandidateDirs]))
         {
             ++aruNumCandidateDirs;
         }
 
-        if (RimToRim(arGP1.mPos - lvAxisOffset1, -lvAxis1, lvRadius1,
-                     arGP2.mPos - lvAxisOffset2, -lvAxis2, lvRadius2,
+        if (RimToRim(arGP1.mPos - lvAxis1 * lvLength1, -lvAxis1, lvRadius1,
+                     arGP2.mPos - lvAxis2 * lvLength2, -lvAxis2, lvRadius2,
                      lvSepDir, lapCandidateDirs[aruNumCandidateDirs]))
         {
             ++aruNumCandidateDirs;

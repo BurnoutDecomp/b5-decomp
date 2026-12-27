@@ -236,45 +236,49 @@ VecFloat FindBestSeparatingDirectionBoxBox(Vector3& arBestSepDir,
 {
     using namespace rw::math::vpu;
 
-    const Vector3 lFace1X = arGP1.FaceNormal(0);
-    const Vector3 lFace1Y = arGP1.FaceNormal(1);
-    const Vector3 lFace1Z = arGP1.FaceNormal(2);
-    const Vector3 lFace2X = arGP2.FaceNormal(0);
-    const Vector3 lFace2Y = arGP2.FaceNormal(1);
-    const Vector3 lFace2Z = arGP2.FaceNormal(2);
     const Vector3 lEdge1X = arGP1.EdgeDirection(0);
     const Vector3 lEdge1Y = arGP1.EdgeDirection(1);
     const Vector3 lEdge1Z = arGP1.EdgeDirection(2);
     const Vector3 lEdge2X = arGP2.EdgeDirection(0);
     const Vector3 lEdge2Y = arGP2.EdgeDirection(1);
     const Vector3 lEdge2Z = arGP2.EdgeDirection(2);
-
     Vector3 laDirections[16];
-    laDirections[0] = lFace1Z;
-    laDirections[1] = lFace1Y;
-    laDirections[2] = lFace1X;
-    laDirections[3] = lFace2Z;
-    laDirections[4] = lFace2Y;
-    laDirections[5] = lFace2X;
-    laDirections[6] = NormalizeEstimate(Cross(lEdge1X, lEdge2X));
-    laDirections[7] = NormalizeEstimate(Cross(lEdge1X, lEdge2Y));
-    laDirections[8] = NormalizeEstimate(Cross(lEdge1X, lEdge2Z));
-    laDirections[9] = NormalizeEstimate(Cross(lEdge1Y, lEdge2X));
-    laDirections[10] = NormalizeEstimate(Cross(lEdge1Y, lEdge2Y));
-    laDirections[11] = NormalizeEstimate(Cross(lEdge1Y, lEdge2Z));
-    laDirections[12] = NormalizeEstimate(Cross(lEdge1Z, lEdge2X));
-    laDirections[13] = NormalizeEstimate(Cross(lEdge1Z, lEdge2Y));
-    laDirections[14] = NormalizeEstimate(Cross(lEdge1Z, lEdge2Z));
+    laDirections[0] = arGP1.FaceNormal(2);
+    laDirections[1] = arGP1.FaceNormal(1);
+    laDirections[2] = arGP1.FaceNormal(0);
+    laDirections[3] = arGP2.FaceNormal(2);
+    laDirections[4] = arGP2.FaceNormal(1);
+    laDirections[5] = arGP2.FaceNormal(0);
+    const Vector3 lCross00 = Cross(lEdge1X, lEdge2X);
+    const Vector3 lCross01 = Cross(lEdge1X, lEdge2Y);
+    const Vector3 lCross02 = Cross(lEdge1X, lEdge2Z);
+    const Vector3 lCross10 = Cross(lEdge1Y, lEdge2X);
+    const Vector3 lCross11 = Cross(lEdge1Y, lEdge2Y);
+    const Vector3 lCross12 = Cross(lEdge1Y, lEdge2Z);
+    const Vector3 lCross20 = Cross(lEdge1Z, lEdge2X);
+    const Vector3 lCross21 = Cross(lEdge1Z, lEdge2Y);
+    const Vector3 lCross22 = Cross(lEdge1Z, lEdge2Z);
+    laDirections[6] = NormalizeEstimate(lCross00);
+    laDirections[7] = NormalizeEstimate(lCross01);
+    laDirections[8] = NormalizeEstimate(lCross02);
+    laDirections[9] = NormalizeEstimate(lCross10);
+    laDirections[10] = NormalizeEstimate(lCross11);
+    laDirections[11] = NormalizeEstimate(lCross12);
+    laDirections[12] = NormalizeEstimate(lCross20);
+    laDirections[13] = NormalizeEstimate(lCross21);
+    laDirections[14] = NormalizeEstimate(lCross22);
     laDirections[15] = laDirections[14];
 
+    const Vector3 lDimensions1 = arGP1.mDimensions;
+    const Vector3 lDimensions2 = arGP2.mDimensions;
     const Vector3 lCentre1 = arGP1.Pos();
     const Vector3 lCentre2 = arGP2.Pos();
-    const Vector3 lExtent1X = lFace1X * arGP1.mDimensions.X();
-    const Vector3 lExtent1Y = lFace1Y * arGP1.mDimensions.Y();
-    const Vector3 lExtent1Z = lFace1Z * arGP1.mDimensions.Z();
-    const Vector3 lExtent2X = lFace2X * arGP2.mDimensions.X();
-    const Vector3 lExtent2Y = lFace2Y * arGP2.mDimensions.Y();
-    const Vector3 lExtent2Z = lFace2Z * arGP2.mDimensions.Z();
+    const Vector3 lExtent1X = arGP1.FaceNormal(0) * lDimensions1.GetX();
+    const Vector3 lExtent1Y = arGP1.FaceNormal(1) * lDimensions1.GetY();
+    const Vector3 lExtent1Z = arGP1.FaceNormal(2) * lDimensions1.GetZ();
+    const Vector3 lExtent2X = arGP2.FaceNormal(0) * lDimensions2.GetX();
+    const Vector3 lExtent2Y = arGP2.FaceNormal(1) * lDimensions2.GetY();
+    const Vector3 lExtent2Z = arGP2.FaceNormal(2) * lDimensions2.GetZ();
 
     // The first direction seeds the search.
     const VecFloat lFirstCentre1 = Dot(laDirections[0], lCentre1);
@@ -296,10 +300,14 @@ VecFloat FindBestSeparatingDirectionBoxBox(Vector3& arBestSepDir,
 
     for (u32 luFirst = 0; luFirst < 16; luFirst += 4)
     {
-        const Vector4 lProjection1 = Vector4(Dot(laDirections[luFirst], lCentre1), Dot(laDirections[luFirst + 1], lCentre1), Dot(laDirections[luFirst + 2], lCentre1), Dot(laDirections[luFirst + 3], lCentre1));
-        const Vector4 lRadius1 = Abs(Vector4(Dot(lExtent1X, laDirections[luFirst]), Dot(lExtent1X, laDirections[luFirst + 1]), Dot(lExtent1X, laDirections[luFirst + 2]), Dot(lExtent1X, laDirections[luFirst + 3]))) + Abs(Vector4(Dot(lExtent1Y, laDirections[luFirst]), Dot(lExtent1Y, laDirections[luFirst + 1]), Dot(lExtent1Y, laDirections[luFirst + 2]), Dot(lExtent1Y, laDirections[luFirst + 3]))) + Abs(Vector4(Dot(lExtent1Z, laDirections[luFirst]), Dot(lExtent1Z, laDirections[luFirst + 1]), Dot(lExtent1Z, laDirections[luFirst + 2]), Dot(lExtent1Z, laDirections[luFirst + 3])));
-        const Vector4 lProjection2 = Vector4(Dot(laDirections[luFirst], lCentre2), Dot(laDirections[luFirst + 1], lCentre2), Dot(laDirections[luFirst + 2], lCentre2), Dot(laDirections[luFirst + 3], lCentre2));
-        const Vector4 lRadius2 = Abs(Vector4(Dot(lExtent2X, laDirections[luFirst]), Dot(lExtent2X, laDirections[luFirst + 1]), Dot(lExtent2X, laDirections[luFirst + 2]), Dot(lExtent2X, laDirections[luFirst + 3]))) + Abs(Vector4(Dot(lExtent2Y, laDirections[luFirst]), Dot(lExtent2Y, laDirections[luFirst + 1]), Dot(lExtent2Y, laDirections[luFirst + 2]), Dot(lExtent2Y, laDirections[luFirst + 3]))) + Abs(Vector4(Dot(lExtent2Z, laDirections[luFirst]), Dot(lExtent2Z, laDirections[luFirst + 1]), Dot(lExtent2Z, laDirections[luFirst + 2]), Dot(lExtent2Z, laDirections[luFirst + 3])));
+        const Vector3& lDirection0 = laDirections[luFirst];
+        const Vector3& lDirection1 = laDirections[luFirst + 1];
+        const Vector3& lDirection2 = laDirections[luFirst + 2];
+        const Vector3& lDirection3 = laDirections[luFirst + 3];
+        const Vector4 lProjection1 = Vector4(Dot(lDirection0, lCentre1), Dot(lDirection1, lCentre1), Dot(lDirection2, lCentre1), Dot(lDirection3, lCentre1));
+        const Vector4 lRadius1 = Abs(Vector4(Dot(lExtent1X, lDirection0), Dot(lExtent1X, lDirection1), Dot(lExtent1X, lDirection2), Dot(lExtent1X, lDirection3))) + Abs(Vector4(Dot(lExtent1Y, lDirection0), Dot(lExtent1Y, lDirection1), Dot(lExtent1Y, lDirection2), Dot(lExtent1Y, lDirection3))) + Abs(Vector4(Dot(lExtent1Z, lDirection0), Dot(lExtent1Z, lDirection1), Dot(lExtent1Z, lDirection2), Dot(lExtent1Z, lDirection3)));
+        const Vector4 lProjection2 = Vector4(Dot(lDirection0, lCentre2), Dot(lDirection1, lCentre2), Dot(lDirection2, lCentre2), Dot(lDirection3, lCentre2));
+        const Vector4 lRadius2 = Abs(Vector4(Dot(lExtent2X, lDirection0), Dot(lExtent2X, lDirection1), Dot(lExtent2X, lDirection2), Dot(lExtent2X, lDirection3))) + Abs(Vector4(Dot(lExtent2Y, lDirection0), Dot(lExtent2Y, lDirection1), Dot(lExtent2Y, lDirection2), Dot(lExtent2Y, lDirection3))) + Abs(Vector4(Dot(lExtent2Z, lDirection0), Dot(lExtent2Z, lDirection1), Dot(lExtent2Z, lDirection2), Dot(lExtent2Z, lDirection3)));
         const Vector4 lMin1 = lProjection1 - lRadius1;
         const Vector4 lMax1 = lProjection1 + lRadius1;
         const Vector4 lMin2 = lProjection2 - lRadius2;
@@ -310,23 +318,30 @@ VecFloat FindBestSeparatingDirectionBoxBox(Vector3& arBestSepDir,
         const Vector4 lSeparation = Select(lReversed, lSeparation1, lSeparation2);
         const Vector4 lSign = Select(lReversed, -lOnes, lOnes);
 
-        MaskScalar lBetter;
-        lBetter = CompGreaterThan(lSeparation.X(), lBestSeparation);
-        lBestSeparation = Select(lBetter, lSeparation.X(), lBestSeparation);
-        lBestDirection = Select(lBetter, laDirections[luFirst], lBestDirection);
-        lBestSign = Select(lBetter, lSign.X(), lBestSign);
-        lBetter = CompGreaterThan(lSeparation.Y(), lBestSeparation);
-        lBestSeparation = Select(lBetter, lSeparation.Y(), lBestSeparation);
-        lBestDirection = Select(lBetter, laDirections[luFirst + 1], lBestDirection);
-        lBestSign = Select(lBetter, lSign.Y(), lBestSign);
-        lBetter = CompGreaterThan(lSeparation.Z(), lBestSeparation);
-        lBestSeparation = Select(lBetter, lSeparation.Z(), lBestSeparation);
-        lBestDirection = Select(lBetter, laDirections[luFirst + 2], lBestDirection);
-        lBestSign = Select(lBetter, lSign.Z(), lBestSign);
-        lBetter = CompGreaterThan(lSeparation.W(), lBestSeparation);
-        lBestSeparation = Select(lBetter, lSeparation.W(), lBestSeparation);
-        lBestDirection = Select(lBetter, laDirections[luFirst + 3], lBestDirection);
-        lBestSign = Select(lBetter, lSign.W(), lBestSign);
+        const VecFloat lSeparationX = lSeparation.X();
+        const VecFloat lSeparationY = lSeparation.Y();
+        const VecFloat lSeparationZ = lSeparation.Z();
+        const VecFloat lSeparationW = lSeparation.W();
+        const VecFloat lSignX = lSign.X();
+        const MaskScalar lBetterX = CompGreaterThan(lSeparationX, lBestSeparation);
+        lBestSeparation = Select(lBetterX, lSeparationX, lBestSeparation);
+        lBestDirection = Select(lBetterX, laDirections[luFirst], lBestDirection);
+        lBestSign = Select(lBetterX, lSignX, lBestSign);
+        const VecFloat lSignY = lSign.Y();
+        const MaskScalar lBetterY = CompGreaterThan(lSeparationY, lBestSeparation);
+        lBestSeparation = Select(lBetterY, lSeparationY, lBestSeparation);
+        lBestDirection = Select(lBetterY, laDirections[luFirst + 1], lBestDirection);
+        lBestSign = Select(lBetterY, lSignY, lBestSign);
+        const VecFloat lSignZ = lSign.Z();
+        const MaskScalar lBetterZ = CompGreaterThan(lSeparationZ, lBestSeparation);
+        lBestSeparation = Select(lBetterZ, lSeparationZ, lBestSeparation);
+        lBestDirection = Select(lBetterZ, laDirections[luFirst + 2], lBestDirection);
+        lBestSign = Select(lBetterZ, lSignZ, lBestSign);
+        const VecFloat lSignW = lSign.W();
+        const MaskScalar lBetterW = CompGreaterThan(lSeparationW, lBestSeparation);
+        lBestSeparation = Select(lBetterW, lSeparationW, lBestSeparation);
+        lBestDirection = Select(lBetterW, laDirections[luFirst + 3], lBestDirection);
+        lBestSign = Select(lBetterW, lSignW, lBestSign);
     }
 
     arBestSepDir = lBestDirection * lBestSign;
@@ -358,45 +373,50 @@ VecFloat FindBestSeparatingDirectionTriBox(Vector3& arBestSepDir,
 {
     using namespace rw::math::vpu;
 
-    const Vector3 lNormal = arGP1.FaceNormal(0);
-    const Vector3 lFace2X = arGP2.FaceNormal(0);
-    const Vector3 lFace2Y = arGP2.FaceNormal(1);
-    const Vector3 lFace2Z = arGP2.FaceNormal(2);
     const Vector3 lEdge1X = arGP1.EdgeDirection(0);
     const Vector3 lEdge1Y = arGP1.EdgeDirection(1);
     const Vector3 lEdge1Z = arGP1.EdgeDirection(2);
     const Vector3 lEdge2X = arGP2.EdgeDirection(0);
     const Vector3 lEdge2Y = arGP2.EdgeDirection(1);
     const Vector3 lEdge2Z = arGP2.EdgeDirection(2);
-
     Vector3 laDirections[13];
-    laDirections[0] = lNormal;
-    laDirections[1] = lFace2Z;
-    laDirections[2] = lFace2Y;
-    laDirections[3] = lFace2X;
-    laDirections[4] = NormalizeEstimate(Cross(lEdge1X, lEdge2X));
-    laDirections[5] = NormalizeEstimate(Cross(lEdge1X, lEdge2Y));
-    laDirections[6] = NormalizeEstimate(Cross(lEdge1X, lEdge2Z));
-    laDirections[7] = NormalizeEstimate(Cross(lEdge1Y, lEdge2X));
-    laDirections[8] = NormalizeEstimate(Cross(lEdge1Y, lEdge2Y));
-    laDirections[9] = NormalizeEstimate(Cross(lEdge1Y, lEdge2Z));
-    laDirections[10] = NormalizeEstimate(Cross(lEdge1Z, lEdge2X));
-    laDirections[11] = NormalizeEstimate(Cross(lEdge1Z, lEdge2Y));
-    laDirections[12] = NormalizeEstimate(Cross(lEdge1Z, lEdge2Z));
+    laDirections[0] = arGP1.FaceNormal(0);
+    laDirections[1] = arGP2.FaceNormal(2);
+    laDirections[2] = arGP2.FaceNormal(1);
+    laDirections[3] = arGP2.FaceNormal(0);
+    const Vector3 lCross00 = Cross(lEdge1X, lEdge2X);
+    const Vector3 lCross01 = Cross(lEdge1X, lEdge2Y);
+    const Vector3 lCross02 = Cross(lEdge1X, lEdge2Z);
+    const Vector3 lCross10 = Cross(lEdge1Y, lEdge2X);
+    const Vector3 lCross11 = Cross(lEdge1Y, lEdge2Y);
+    const Vector3 lCross12 = Cross(lEdge1Y, lEdge2Z);
+    const Vector3 lCross20 = Cross(lEdge1Z, lEdge2X);
+    const Vector3 lCross21 = Cross(lEdge1Z, lEdge2Y);
+    const Vector3 lCross22 = Cross(lEdge1Z, lEdge2Z);
+    laDirections[4] = NormalizeEstimate(lCross00);
+    laDirections[5] = NormalizeEstimate(lCross01);
+    laDirections[6] = NormalizeEstimate(lCross02);
+    laDirections[7] = NormalizeEstimate(lCross10);
+    laDirections[8] = NormalizeEstimate(lCross11);
+    laDirections[9] = NormalizeEstimate(lCross12);
+    laDirections[10] = NormalizeEstimate(lCross20);
+    laDirections[11] = NormalizeEstimate(lCross21);
+    laDirections[12] = NormalizeEstimate(lCross22);
 
+    const Vector3 lDimensions2 = arGP2.mDimensions;
+    const Vector3 lCentre2 = arGP2.Pos();
     // A triangle keeps its second and third vertex in the places of the other face normals.
     const Vector3 lVertex0 = arGP1.Pos();
     const Vector3 lVertex1 = arGP1.FaceNormal(1);
     const Vector3 lVertex2 = arGP1.FaceNormal(2);
-    const Vector3 lCentre2 = arGP2.Pos();
-    const Vector3 lExtent2X = lFace2X * arGP2.mDimensions.X();
-    const Vector3 lExtent2Y = lFace2Y * arGP2.mDimensions.Y();
-    const Vector3 lExtent2Z = lFace2Z * arGP2.mDimensions.Z();
+    const Vector3 lExtent2X = arGP2.FaceNormal(0) * lDimensions2.GetX();
+    const Vector3 lExtent2Y = arGP2.FaceNormal(1) * lDimensions2.GetY();
+    const Vector3 lExtent2Z = arGP2.FaceNormal(2) * lDimensions2.GetZ();
 
     // The first direction seeds the search.
-    const VecFloat lFirst0 = Dot(lVertex0, laDirections[0]);
-    const VecFloat lFirstA = Dot(lVertex1, laDirections[0]);
-    const VecFloat lFirstB = Dot(lVertex2, laDirections[0]);
+    const VecFloat lFirst0 = Dot(laDirections[0], lVertex0);
+    const VecFloat lFirstA = Dot(laDirections[0], lVertex1);
+    const VecFloat lFirstB = Dot(laDirections[0], lVertex2);
     const VecFloat lFirstMin1 = Min(lFirst0, Min(lFirstA, lFirstB));
     const VecFloat lFirstMax1 = Max(lFirst0, Max(lFirstA, lFirstB));
     const VecFloat lFirstCentre2 = Dot(laDirections[0], lCentre2);
@@ -414,13 +434,17 @@ VecFloat FindBestSeparatingDirectionTriBox(Vector3& arBestSepDir,
 
     for (u32 luFirst = 1; luFirst < 13; luFirst += 4)
     {
-        const Vector4 lProjection0 = Vector4(Dot(lVertex0, laDirections[luFirst]), Dot(lVertex0, laDirections[luFirst + 1]), Dot(lVertex0, laDirections[luFirst + 2]), Dot(lVertex0, laDirections[luFirst + 3]));
-        const Vector4 lProjection1 = Vector4(Dot(lVertex1, laDirections[luFirst]), Dot(lVertex1, laDirections[luFirst + 1]), Dot(lVertex1, laDirections[luFirst + 2]), Dot(lVertex1, laDirections[luFirst + 3]));
-        const Vector4 lProjection2 = Vector4(Dot(lVertex2, laDirections[luFirst]), Dot(lVertex2, laDirections[luFirst + 1]), Dot(lVertex2, laDirections[luFirst + 2]), Dot(lVertex2, laDirections[luFirst + 3]));
+        const Vector3& lDirection0 = laDirections[luFirst];
+        const Vector3& lDirection1 = laDirections[luFirst + 1];
+        const Vector3& lDirection2 = laDirections[luFirst + 2];
+        const Vector3& lDirection3 = laDirections[luFirst + 3];
+        const Vector4 lProjection0 = Vector4(Dot(lVertex0, lDirection0), Dot(lVertex0, lDirection1), Dot(lVertex0, lDirection2), Dot(lVertex0, lDirection3));
+        const Vector4 lProjection1 = Vector4(Dot(lVertex1, lDirection0), Dot(lVertex1, lDirection1), Dot(lVertex1, lDirection2), Dot(lVertex1, lDirection3));
+        const Vector4 lProjection2 = Vector4(Dot(lVertex2, lDirection0), Dot(lVertex2, lDirection1), Dot(lVertex2, lDirection2), Dot(lVertex2, lDirection3));
         const Vector4 lMin1 = Min(lProjection0, Min(lProjection1, lProjection2));
         const Vector4 lMax1 = Max(lProjection0, Max(lProjection1, lProjection2));
-        const Vector4 lCentre = Vector4(Dot(laDirections[luFirst], lCentre2), Dot(laDirections[luFirst + 1], lCentre2), Dot(laDirections[luFirst + 2], lCentre2), Dot(laDirections[luFirst + 3], lCentre2));
-        const Vector4 lRadius2 = Abs(Vector4(Dot(lExtent2X, laDirections[luFirst]), Dot(lExtent2X, laDirections[luFirst + 1]), Dot(lExtent2X, laDirections[luFirst + 2]), Dot(lExtent2X, laDirections[luFirst + 3]))) + Abs(Vector4(Dot(lExtent2Y, laDirections[luFirst]), Dot(lExtent2Y, laDirections[luFirst + 1]), Dot(lExtent2Y, laDirections[luFirst + 2]), Dot(lExtent2Y, laDirections[luFirst + 3]))) + Abs(Vector4(Dot(lExtent2Z, laDirections[luFirst]), Dot(lExtent2Z, laDirections[luFirst + 1]), Dot(lExtent2Z, laDirections[luFirst + 2]), Dot(lExtent2Z, laDirections[luFirst + 3])));
+        const Vector4 lCentre = Vector4(Dot(lDirection0, lCentre2), Dot(lDirection1, lCentre2), Dot(lDirection2, lCentre2), Dot(lDirection3, lCentre2));
+        const Vector4 lRadius2 = Abs(Vector4(Dot(lExtent2X, lDirection0), Dot(lExtent2X, lDirection1), Dot(lExtent2X, lDirection2), Dot(lExtent2X, lDirection3))) + Abs(Vector4(Dot(lExtent2Y, lDirection0), Dot(lExtent2Y, lDirection1), Dot(lExtent2Y, lDirection2), Dot(lExtent2Y, lDirection3))) + Abs(Vector4(Dot(lExtent2Z, lDirection0), Dot(lExtent2Z, lDirection1), Dot(lExtent2Z, lDirection2), Dot(lExtent2Z, lDirection3)));
         const Vector4 lMin2 = lCentre - lRadius2;
         const Vector4 lMax2 = lCentre + lRadius2;
         const Vector4 lSeparation1 = lMin1 - lMax2;
@@ -429,23 +453,22 @@ VecFloat FindBestSeparatingDirectionTriBox(Vector3& arBestSepDir,
         const Vector4 lSeparation = Select(lReversed, lSeparation1, lSeparation2);
         const Vector4 lSign = Select(lReversed, -lOnes, lOnes);
 
-        MaskScalar lBetter;
-        lBetter = CompGreaterThan(lSeparation.X(), lBestSeparation);
-        lBestSeparation = Select(lBetter, lSeparation.X(), lBestSeparation);
-        lBestDirection = Select(lBetter, laDirections[luFirst], lBestDirection);
-        lBestSign = Select(lBetter, lSign.X(), lBestSign);
-        lBetter = CompGreaterThan(lSeparation.Y(), lBestSeparation);
-        lBestSeparation = Select(lBetter, lSeparation.Y(), lBestSeparation);
-        lBestDirection = Select(lBetter, laDirections[luFirst + 1], lBestDirection);
-        lBestSign = Select(lBetter, lSign.Y(), lBestSign);
-        lBetter = CompGreaterThan(lSeparation.Z(), lBestSeparation);
-        lBestSeparation = Select(lBetter, lSeparation.Z(), lBestSeparation);
-        lBestDirection = Select(lBetter, laDirections[luFirst + 2], lBestDirection);
-        lBestSign = Select(lBetter, lSign.Z(), lBestSign);
-        lBetter = CompGreaterThan(lSeparation.W(), lBestSeparation);
-        lBestSeparation = Select(lBetter, lSeparation.W(), lBestSeparation);
-        lBestDirection = Select(lBetter, laDirections[luFirst + 3], lBestDirection);
-        lBestSign = Select(lBetter, lSign.W(), lBestSign);
+        const MaskScalar lBetterX = CompGreaterThan(lSeparation.X(), lBestSeparation);
+        lBestSeparation = Select(lBetterX, lSeparation.X(), lBestSeparation);
+        lBestDirection = Select(lBetterX, laDirections[luFirst], lBestDirection);
+        lBestSign = Select(lBetterX, lSign.X(), lBestSign);
+        const MaskScalar lBetterY = CompGreaterThan(lSeparation.Y(), lBestSeparation);
+        lBestSeparation = Select(lBetterY, lSeparation.Y(), lBestSeparation);
+        lBestDirection = Select(lBetterY, laDirections[luFirst + 1], lBestDirection);
+        lBestSign = Select(lBetterY, lSign.Y(), lBestSign);
+        const MaskScalar lBetterZ = CompGreaterThan(lSeparation.Z(), lBestSeparation);
+        lBestSeparation = Select(lBetterZ, lSeparation.Z(), lBestSeparation);
+        lBestDirection = Select(lBetterZ, laDirections[luFirst + 2], lBestDirection);
+        lBestSign = Select(lBetterZ, lSign.Z(), lBestSign);
+        const MaskScalar lBetterW = CompGreaterThan(lSeparation.W(), lBestSeparation);
+        lBestSeparation = Select(lBetterW, lSeparation.W(), lBestSeparation);
+        lBestDirection = Select(lBetterW, laDirections[luFirst + 3], lBestDirection);
+        lBestSign = Select(lBetterW, lSign.W(), lBestSign);
     }
 
     arBestSepDir = lBestDirection * lBestSign;

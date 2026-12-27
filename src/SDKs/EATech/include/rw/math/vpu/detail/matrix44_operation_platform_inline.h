@@ -87,17 +87,11 @@ __forceinline Matrix44 operator*(Matrix44::InParam a, Matrix44::InParam b)
 // BrnCrashTriangleCache::CollideWithTriangleCache 0x82284BEC..0x82284C60 (three of them).
 inline Matrix44 Transpose(Matrix44::InParam m)
 {
-    Matrix44 r;
-    {
-        const VectorIntrinsic temp0 = __vmrghw(m.xAxis.mV, m.zAxis.mV);
-        const VectorIntrinsic temp1 = __vmrghw(m.yAxis.mV, m.wAxis.mV);
-        const VectorIntrinsic temp2 = __vmrglw(m.xAxis.mV, m.zAxis.mV);
-        const VectorIntrinsic temp3 = __vmrglw(m.yAxis.mV, m.wAxis.mV);
-        r.xAxis = Vector4(__vmrghw(temp0, temp1));
-        r.yAxis = Vector4(__vmrglw(temp0, temp1));
-        r.zAxis = Vector4(__vmrghw(temp2, temp3));
-        r.wAxis = Vector4(__vmrglw(temp2, temp3));
-    }
+    const VectorIntrinsic temp0 = __vmrghw(m.xAxis.mV, m.zAxis.mV);
+    const VectorIntrinsic temp1 = __vmrghw(m.yAxis.mV, m.wAxis.mV);
+    const VectorIntrinsic temp2 = __vmrglw(m.xAxis.mV, m.zAxis.mV);
+    const VectorIntrinsic temp3 = __vmrglw(m.yAxis.mV, m.wAxis.mV);
+    Matrix44 r(Vector4(__vmrghw(temp0, temp1)), Vector4(__vmrglw(temp0, temp1)), Vector4(__vmrghw(temp2, temp3)), Vector4(__vmrglw(temp2, temp3)));
     return r;
 }
 

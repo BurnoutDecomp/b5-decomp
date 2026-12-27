@@ -22,7 +22,7 @@
 // SimpleVehiclePhysics::SetAboveGroundTestResult -- the above-ground (down-ray) latch this manager
 // resets every frame in ResetAboveGroundTestResults and that ValidateTrafficContact reads. The
 // `stw r10(5), 0xA8(r30)` at 0x8261D9F4 is the witness (both other producers write 4), and it is
-// why StreamCommand::KI_MAX_LINES_PER_COMMAND is 5.
+// why StreamCommand::KI_MAX_NUM_LINES is 5.
 // =================================================================================================
 
 // ARTIST compiled this unit through the nested CgsBitArray.h include (its BitArray asserts name
@@ -197,20 +197,20 @@ void PhysicalTrafficManager::ReadTrafficTractionLineTestResults(
 
         for (lu8Wheel = 0; lu8Wheel < 4; ++lu8Wheel)   // :1511
         {
-            if (lpResult->mabHit[lu8Wheel])
+            if (lpResult->mbIntersections[lu8Wheel])
             {
                 EVehicleDrivenWheel leWheel = static_cast<EVehicleDrivenWheel>(lu8Wheel);   // :1516
-                lpTrafficPhysics->AddTractionPoint(leWheel, Vector3(lpResult->maHitPosition[lu8Wheel].mV),
-                                                   Vector3(lpResult->maHitNormal[lu8Wheel].mV), lpResult->mauSurfaceTag[lu8Wheel]);
+                lpTrafficPhysics->AddTractionPoint(leWheel, lpResult->mIntersectPoints[lu8Wheel],
+                                                   lpResult->mIntersectNormals[lu8Wheel], lpResult->muSurfaceTags[lu8Wheel]);
             }
         }
 
         // The fifth line is the above-ground test.
-        if (lpResult->mabHit[4])   // :1527
+        if (lpResult->mbIntersections[4])   // :1527
         {
-            lpTrafficPhysics->SetAboveGroundTestResult(Vector3(lpResult->maHitPosition[4].mV), Vector3(lpResult->maHitNormal[4].mV),
-                                                       static_cast<u16>(lpResult->mauSurfaceTag[4] >> 16),
-                                                       static_cast<u16>(lpResult->mauSurfaceTag[4]));
+            lpTrafficPhysics->SetAboveGroundTestResult(lpResult->mIntersectPoints[4], lpResult->mIntersectNormals[4],
+                                                       static_cast<u16>(lpResult->muSurfaceTags[4] >> 16),
+                                                       static_cast<u16>(lpResult->muSurfaceTags[4]));
         }
 
         lpResultIterator->GetNext();

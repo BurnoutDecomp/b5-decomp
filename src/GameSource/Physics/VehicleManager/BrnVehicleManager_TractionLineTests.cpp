@@ -65,33 +65,6 @@ namespace
     // reconstructed from parts. Do not "derive" it; if a future wave finds the real expression in
     // the console header, replace this and say so.
     const s32 KI_MAX_TRACTION_LINE_STREAM_COMMANDS = 136;
-
-    // ---------------------------------------------------------------------------------------
-    // The 192-byte line-test RESULT record, laid out from the seats
-    // ReadRaceCarTractionLineTestResults reads at 0x8261817C..0x826181B0. The console's own type
-    // name for this record is NOT recoverable from the image (the stream is untyped on both sides),
-    // so this is a FILE-LOCAL descriptive model, not a claim about a shipped identifier:
-    //     lbz  r11, 0xB4(result + wheel)      -> +180 + wheel   u8   per-wheel hit flag
-    //     lvx128 v1, 16*wheel (result)        -> +0   + 16*w    16B  hit position
-    //     lvx128 v2, 16*(wheel+5) (result)    -> +80  + 16*w    16B  hit normal
-    //     lwzx r5, 4*(wheel+40) (result)      -> +160 + 4*w     u32  surface / collision tag
-    // The 16 bytes at +64 and the tail past +184 are never read by this harvest and are left as
-    // named padding rather than guessed at. sizeof is gated below against the 192 the producer is
-    // constructed with.
-    // ---------------------------------------------------------------------------------------
-    struct TractionLineTestResultRecord
-    {
-        rw::math::vpu::Vector3 maHitPosition[BrnPhysics::Vehicle::eNumDrivenWheels];   // +0x00
-        f32 mafUnread40[4];                                             // +0x40 (not read here)
-        rw::math::vpu::Vector3 maHitNormal[BrnPhysics::Vehicle::eNumDrivenWheels];     // +0x50
-        f32 mafUnread90[4];                                             // +0x90 (not read here)
-        u32 mauSurfaceTag[BrnPhysics::Vehicle::eNumDrivenWheels];       // +0xA0
-        u8  mau8UnreadB0[4];                                            // +0xB0 (not read here)
-        u8  mau8HitFlags[BrnPhysics::Vehicle::eNumDrivenWheels];        // +0xB4
-        u8  mau8UnreadTail[8];                                          // +0xB8 (not read here)
-    };
-
-
 }
 
     // =============================================================================================
@@ -206,19 +179,19 @@ namespace
 
         for (liRaceCar = mUsedRaceCars.GetFirstNonZeroBit(); liRaceCar >= 0; liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))   // :2179
         {
-            const TractionLineTestResultRecord* lpResult =
-                static_cast<const TractionLineTestResultRecord*>(lpResultIterator->GetCurrent());   // :2183
+            const CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamResult* lpResult =
+                static_cast<const CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamResult*>(lpResultIterator->GetCurrent());   // :2183
 
             for (lu8Wheel = 0; lu8Wheel < eNumDrivenWheels; ++lu8Wheel)   // :2188
             {
                 EVehicleDrivenWheel leWheel = static_cast<EVehicleDrivenWheel>(lu8Wheel);   // :2190
 
-                if (lpResult->mau8HitFlags[lu8Wheel])   // :2193
+                if (lpResult->mbIntersections[lu8Wheel])   // :2193
                 {
                     RaceCarPhysics* lpRaceCar = &maRaceCarVehicles[liRaceCar];   // :2195
 
-                    lpRaceCar->AddTractionPoint(leWheel, lpResult->maHitPosition[lu8Wheel], lpResult->maHitNormal[lu8Wheel],
-                                                lpResult->mauSurfaceTag[lu8Wheel]);   // :2202
+                    lpRaceCar->AddTractionPoint(leWheel, lpResult->mIntersectPoints[lu8Wheel], lpResult->mIntersectNormals[lu8Wheel],
+                                                lpResult->muSurfaceTags[lu8Wheel]);   // :2202
 
                     u8 lu8SurfaceId = lpRaceCar->GetWheel(leWheel).mRoadContact.mCollisionTag.GetSurfaceId();   // :2205
                     CGS_ASSERT_AT(static_cast<s32>(lu8SurfaceId) < KI_NUM_USED_SURFACES,
@@ -416,17 +389,5 @@ namespace
 
         CgsDev::PerfMonCpu::StopMonitor(gs_iTractionProcessResultsPM);
     }
-
-    // Layout gate for the result record above: the producer is constructed with a 192-byte result
-    // stride (CgsCollisionGenerator_LineStream.cpp), and every seat this harvest reads is derived
-    // from that record, so a silent size change here would silently mis-seat every wheel.
-    CGS_STATIC_ASSERT((sizeof(TractionLineTestResultRecord) == 192),
-                  "the line-test result stride is the 0xC0 the console constructs the stream with");
-    CGS_STATIC_ASSERT((offsetof(TractionLineTestResultRecord, maHitNormal) == 0x50),
-                  "hit normals sit at 16*(wheel+5) -- lvx128 v2, r10, r29 @0x826181A8");
-    CGS_STATIC_ASSERT((offsetof(TractionLineTestResultRecord, mauSurfaceTag) == 0xA0),
-                  "surface tags sit at 4*(wheel+40) -- lwzx r5, r9, r29 @0x826181AC");
-    CGS_STATIC_ASSERT((offsetof(TractionLineTestResultRecord, mau8HitFlags) == 0xB4),
-                  "hit flags sit at 180+wheel -- lbz r11, 0xB4(r11) @0x82618170");
 }
 }

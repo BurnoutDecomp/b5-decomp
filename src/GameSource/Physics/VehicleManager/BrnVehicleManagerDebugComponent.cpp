@@ -823,10 +823,10 @@ namespace Vehicle
         CGS_ASSERT_AT(lpResult != 0, "lpResult != NULL", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManagerDebugComponent.cpp", 1197);   // ARTIST 0x825B7A74
         for (s32 liResult = 0; liResult < 4; ++liResult) // X360 loop bound 4 (DWARF cpp:1199 liResult); the StreamResult has five slots
         {
-            if (lpResult->mabHit[liResult] != 0)
+            if (lpResult->mbIntersections[liResult])
             {
                 mabStuckInCollisionIntersection[liResult] = true;
-                maStuckInCollisionLineTestPoint[liResult] = Vector3(lpResult->maHitPosition[liResult].mV);
+                maStuckInCollisionLineTestPoint[liResult] = lpResult->mIntersectPoints[liResult];
             }
         }
     }

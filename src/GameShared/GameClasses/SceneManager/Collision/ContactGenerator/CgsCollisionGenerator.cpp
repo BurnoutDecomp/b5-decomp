@@ -54,33 +54,7 @@ namespace CgsCollision
 
 // Static perfmon latch (X360 byte_83011D70 / dword_82F310B4).
 bool BaseCollisionGenerator::_mbInitializedPerfMons = false;
-s32  BaseCollisionGenerator::_miStartJobsPerfMon    = 0;
-
-// =================================================================================================
-// byte_82F310B0 -- the file-scope "optimised box tests are available" switch that
-// CollidePrimitiveListAgainstTriangleList ANDs with its caller's request before seating the
-// descriptor flag. AUTHORED NAME (0x82F310B0 carries no symbol and no DWARF candidate is
-// identified), MEASURED VALUE.
-//
-// MEASURED 2026-08-19 with headless IDA 9.3 on a PRIVATE copy of IDA Files/BURNOUT_X360_ARTIST.XEX.i64
-// (scratchpad/waveQ6/ida_worldc/): the 64 bytes at 0x82F310A0 read
-//     00000000 00000000 00000000 82000B1C  01000000 FFFFFFFF 82000B1C 00000000 ...
-// so 0x82F310B0 == 0x01, and an `idautils.XrefsTo` scan over the WHOLE IDB returns EXACTLY ONE
-// reference to it -- the `lbz` at 0x828142A8 in that one function. No writer is known to IDA.
-// ⚠️ WHY THE 0x82FB9xxx "PLACEHOLDER ZERO" TRAP (gotcha 13) DOES NOT APPLY HERE, stated so nobody
-// has to re-derive it: that trap is zero-in-the-static-image + a dynamic-initialiser thunk that
-// writes the real value at startup. This byte is NON-ZERO in the static image and sits inside an
-// initialised .data run beside a live pointer word (0x82000B1C), so there is nothing for a thunk
-// to supply. (I did NOT walk the 0x82CD0014..0x82CD3170 initialiser table for this address -- the
-// static value plus the single-xref scan is the whole measurement, and it is stated as such.)
-// So the shipped console build has the switch ON. ⚠️ The read is a RUNTIME load, not a folded
-// constant, so the AND is reproduced at the use site rather than optimised away here.
-// ⚠️ ITS HOME IS NOT RECOVERED. The DWARF names no such variable in CgsCollisionGenerator.cpp, so
-// this is a file-local definition in the same MOVE-WHEN-IT-LANDS form the tree already uses for
-// KF_TRIANGLE_CACHE_PADDING (PropManager_wQ_03.cpp:60) and for byte_82F2A39C's twin in
-// PropManager_wQ2_03.cpp. If a real home appears, collapse it there.
-// =================================================================================================
-static volatile bool sbOptimisedBoxTestsEnabled = true;
+s32  BaseCollisionGenerator::_miStartJobsPerfMon    = -1;   // 0x82F310B4
 
 // X360 0x828105F8. Register the shared "StartJobs" CPU perfmon exactly once (guarded by the
 // static latch).
@@ -259,7 +233,7 @@ u16 BaseCollisionGenerator::CollidePrimitiveListAgainstTriangleList(
     const u16 lu16BatchIndex = CreateNewBatch();
     maCollisionBatches[lu16BatchIndex].PreparePrimitiveListAgainstTriangleList(
         lpPrimitiveList, lpTriangleList, mapCollisionResultLists[lu16ResultListIndex],
-        sbOptimisedBoxTestsEnabled && lbUseOptimisedBoxTests);
+        lbUseOptimisedBoxTests);
 
     CgsDev::PerfMonCpu::StartMonitor(_miStartJobsPerfMon);
     maCollisionBatches[lu16BatchIndex].StartJob();

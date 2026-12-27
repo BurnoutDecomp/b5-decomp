@@ -314,9 +314,9 @@ namespace
         // Lines 0/1 are FL<->RR both ways, 2/3 are FR<->RL both ways (see the Add's store map).
         // A diagonal counts only when BOTH directions hit: geometry between the two wheels.
         bool lbStuckAlongFrontLeftToRearRight =
-            (lpResult->mabHit[0] != 0) && (lpResult->mabHit[1] != 0);
+            (lpResult->mbIntersections[0] != 0) && (lpResult->mbIntersections[1] != 0);
         bool lbStuckAlongFrontRightToRearLeft =
-            (lpResult->mabHit[2] != 0) && (lpResult->mabHit[3] != 0);
+            (lpResult->mbIntersections[2] != 0) && (lpResult->mbIntersections[3] != 0);
 
         if (lbStuckAlongFrontLeftToRearRight || lbStuckAlongFrontRightToRearLeft)
         {

@@ -75,7 +75,7 @@ namespace CgsCollision
     struct LineWithTriangleListStreamJobDesc : public CollisionJobDescription
     {
         // The per-command line capacity, settled four ways in the banner above.
-        static const s32 KI_MAX_LINES_PER_COMMAND = 5;
+        static const s32 KI_MAX_NUM_LINES = 5;
 
         // One posted batch of line tests. Written by VehicleManager::AddRaceCarTractionLineTests
         // @0x825E9640 / PhysicalTrafficManager::AddTrafficTractionLineTests @0x8261D580 /
@@ -88,8 +88,8 @@ namespace CgsCollision
         // field name would read as a triangle count; it is not one, and the name here says so.
         struct CGS_ALIGN(16) StreamCommand
         {
-            Vector3      maLineStart[KI_MAX_LINES_PER_COMMAND];  // +0x00, DWARF CgsLineWithTriangleListJobDesc.h:61
-            Vector3      maLineEnd[KI_MAX_LINES_PER_COMMAND];    // +0x50
+            Vector3      maLineStart[KI_MAX_NUM_LINES];  // +0x00, DWARF CgsLineWithTriangleListJobDesc.h:61
+            Vector3      maLineEnd[KI_MAX_NUM_LINES];    // +0x50
             TriangleList mTriangleList;                          // +0xA0, :63
             s32          miNumLines;                             // +0xA8
         };
@@ -105,10 +105,10 @@ namespace CgsCollision
         // this project keeps paying for -- so the clear is unconditional here too.
         struct CGS_ALIGN(16) StreamResult
         {
-            Vector4 maHitPosition[KI_MAX_LINES_PER_COMMAND];  // +0x00
-            Vector4 maHitNormal[KI_MAX_LINES_PER_COMMAND];    // +0x50
-            u32     mauSurfaceTag[KI_MAX_LINES_PER_COMMAND];  // +0xA0
-            u8      mabHit[KI_MAX_LINES_PER_COMMAND];         // +0xB4
+            Vector3 mIntersectPoints[KI_MAX_NUM_LINES];   // +0x00, DWARF CgsLineWithTriangleListJobDesc.h:71
+            Vector3 mIntersectNormals[KI_MAX_NUM_LINES];  // +0x50
+            u32     muSurfaceTags[KI_MAX_NUM_LINES];      // +0xA0
+            bool    mbIntersections[KI_MAX_NUM_LINES];    // +0xB4
         };
 
         // X360 +0x00, the only member of the derived part.
@@ -148,11 +148,11 @@ namespace CgsCollision
                   "maLineEnd @ +0x50 -- the stride the worker indexes with (addi r16, r18, 0x50)");
     CGS_STATIC_ASSERT((offsetof(LineWithTriangleListStreamJobDesc::StreamCommand, mTriangleList) == 0xA0),
                   "mTriangleList @ +0xA0");
-    CGS_STATIC_ASSERT((offsetof(LineWithTriangleListStreamJobDesc::StreamResult, maHitNormal) == 0x50),
-                  "maHitNormal @ +0x50");
-    CGS_STATIC_ASSERT((offsetof(LineWithTriangleListStreamJobDesc::StreamResult, mauSurfaceTag) == 0xA0),
-                  "mauSurfaceTag @ +0xA0");
-    CGS_STATIC_ASSERT((offsetof(LineWithTriangleListStreamJobDesc::StreamResult, mabHit) == 0xB4),
-                  "mabHit @ +0xB4 -- where BOTH consumers read the per-line hit flag");
+    CGS_STATIC_ASSERT((offsetof(LineWithTriangleListStreamJobDesc::StreamResult, mIntersectNormals) == 0x50),
+                  "mIntersectNormals @ +0x50");
+    CGS_STATIC_ASSERT((offsetof(LineWithTriangleListStreamJobDesc::StreamResult, muSurfaceTags) == 0xA0),
+                  "muSurfaceTags @ +0xA0");
+    CGS_STATIC_ASSERT((offsetof(LineWithTriangleListStreamJobDesc::StreamResult, mbIntersections) == 0xB4),
+                  "mbIntersections @ +0xB4 -- where BOTH consumers read the per-line hit flag");
 }
 }

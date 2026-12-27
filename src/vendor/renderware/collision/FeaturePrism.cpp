@@ -1,3 +1,5 @@
+#include "rw/math/fpu/constants.h"
+#include "rw/rwcore_structs.h"
 #include "vendor/renderware/collision/GPInstance.hpp"
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73DF0 (slot 0x82CD3C7C)
 
@@ -5,7 +7,6 @@
 #include "SDKs/EATech/include/rw/math/vpu/detail/vector4_operation_inline.h"
 #include "SDKs/EATech/include/rw/math/vpu/detail/matrix44_operation_platform_inline.h"   // Transpose(Matrix44)
 
-#include "rw/math/fpu/constants.h"
 #include <cmath>   // fabsf
 
 // ===========================================================================
@@ -280,8 +281,6 @@ RwBool FindFacePointPrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Ve
 namespace
 {
     // The face and edge pair's constants, in ARTIST's order. Our names: no build has them.
-    const f32 KF_PRISM_PARALLEL_DENOM = 0.05f;      // 0x821809D0: both rows are unit rows, about 2.9 degrees
-    const f32 KF_POINT_CONTACT_TOLERANCE = 0.001f;  // 0x821809D4: the shortest stretch, and the shortest wall normal
 }
 
 // ===========================================================================
@@ -341,14 +340,14 @@ RwBool FindFaceEdgePrismInterval(Feature& arFaceFeature, Feature& arEdgeFeature,
     {
         Vector3 lNormal = Cross(arSepDir, arFaceFeature.edges[liEdge].dir);
         const f32 lfLength = Magnitude(lNormal);
-        if (lfLength < KF_POINT_CONTACT_TOLERANCE)
+        if (lfLength < krGPMinimumAllowedClippingAngle)
         {
             continue;
         }
         lNormal = Normalize(lNormal);
         const f32 lfDenominator = Dot(arEdgeFeature.edges[0].dir, lNormal);
         const f32 lfNumerator = Dot(arFaceFeature.edges[liEdge].base - arEdgeFeature.edges[0].base, lNormal);
-        if (fabsf(lfDenominator) < KF_PRISM_PARALLEL_DENOM)
+        if (fabsf(lfDenominator) < krGPFeatureSimplificationThreshold)
         {
             if (lfNumerator > 0.0f)
             {
@@ -444,7 +443,7 @@ RwBool FindFaceEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
         return 1;
     }
 
-    if (lfT1 - lfT0 > KF_POINT_CONTACT_TOLERANCE)
+    if (lfT1 - lfT0 > krGPMinimumAllowedClippingAngle)
     {
         const f32 lfSpan = lfT1 - lfT0;
         // The edge runs along a wall: that stretch, moved onto the wall and into the prism.
@@ -455,13 +454,9 @@ RwBool FindFaceEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
         const Vector3 lEnd = lStart + arEdgeFeature.edges[0].dir * VecFloat(lfSpan);
         lapPtsOnF[0] = lStart;
         lapPtsOnF[1] = lEnd;
-        const u32 luRegion0 = FaceConstrainPoint(arFaceFeature, arSepDir, lapPtsOnF[0]);
+        u32 luRegion0 = FaceConstrainPoint(arFaceFeature, arSepDir, lapPtsOnF[0]);
         u32 luRegion1 = FaceConstrainPoint(arFaceFeature, arSepDir, lapPtsOnF[1]);
-        if (luRegion0 > luRegion1)
-        {
-            luRegion1 = luRegion0;
-        }
-        arFaceFeature.region += luRegion1 & ~1u;
+        arFaceFeature.region += (luRegion0 > luRegion1 ? luRegion0 : luRegion1) & ~1u;
         lapPtsOnE[0] = lapPtsOnF[0];
         lapPtsOnE[1] = lapPtsOnF[1];
         arEdgeFeature.edges[0].constrain_point(lapPtsOnE[0]);

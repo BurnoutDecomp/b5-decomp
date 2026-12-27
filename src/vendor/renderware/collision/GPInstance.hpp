@@ -360,12 +360,12 @@ struct GPTriangle : public GPInstance
         const Vector3 edge0 = aV2 - aV0;
         const Vector3 edge1 = aV1 - aV2;
         const Vector3 edge2 = aV0 - aV1;
-        mVolumeTag = auVolumeTag;
-        SetPos(aV0);
         mVolumeType = TRIANGLE;
         mNumFaceNormals = 1;
         mNumEdgeDirections = 3;
+        mVolumeTag = auVolumeTag;
         mUserTag = auUserTag;
+        SetPos(aV0);
         SetFaceNormal(1, aV1);
         SetFaceNormal(2, aV2);
         mFatness = arFatness;
@@ -373,8 +373,11 @@ struct GPTriangle : public GPInstance
         SetEdgeCosines(afEdgeCos0, afEdgeCos1, afEdgeCos2);
         mFlags = auFlags;
 
-        const Vector3 invLengths(ReciprocalRootFast(MagnitudeSquared(edge0)), ReciprocalRootFast(MagnitudeSquared(edge1)),
-                                 ReciprocalRootFast(MagnitudeSquared(edge2)));
+        const VecFloat square0 = MagnitudeSquared(edge0);
+        const VecFloat square1 = MagnitudeSquared(edge1);
+        const VecFloat square2 = MagnitudeSquared(edge2);
+        const Vector3 invLengths(ReciprocalRootFast(square0), ReciprocalRootFast(square1),
+                                 ReciprocalRootFast(square2));
         const Vector3 direction0 = edge0 * invLengths.GetX();
         const Vector3 direction1 = edge1 * invLengths.GetY();
         const Vector3 direction2 = edge2 * invLengths.GetZ();

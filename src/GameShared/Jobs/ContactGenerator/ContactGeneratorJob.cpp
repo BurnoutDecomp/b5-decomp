@@ -68,6 +68,7 @@
 
 #define CGS_RESOURCE_PTR_SETS_THIS   // ARTIST 0x82C71CE8, see CgsResourcePtr.h
 #include "GameShared/Jobs/ContactGenerator/ContactGeneratorJob.h"
+#include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"
 
 #include "GameShared/Jobs/CgsJobAssertBuffer.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
@@ -288,10 +289,14 @@ void ContactGeneratorJob::Execute(void* lpvJobData)
 // ⚠️ THE RESULT IS CLEARED FOR EVERY LINE BEFORE THE HIT TEST, MISS INCLUDED (0x82922144..
 // 0x82922190). Skipping the clear would leave the previous command's answer in place and hand a
 // stale road surface to AddTractionPoint -- a textbook silent-drop. Kept unconditional.
+//
+// The test itself is CgsGeometric::TestLinesAgainstTriangle4 (DWARF CgsLineTests.cpp:846), expanded at 0x82921B28..0x82922140. Still different: two spill slots
+// (0x82921AA4 / 0x82921AC8: the cursor's address and the assert's text).
 // =============================================================================================
 void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
 {
     using rw::math::vpu::GetVecFloat_Zero;
+    using rw::math::vpu::GetVector3_Zero;
     using rw::math::vpu::GetVector4_One;
     using rw::math::vpu::GetVector4_Zero;
     using rw::math::vpu::Mask4;
@@ -330,114 +335,36 @@ void ContactGeneratorJob::ExecuteLineWithTriangleListStream()
     while (lConsumer.ReadCo(lpCommand, &luCommandIndex) == 0)
     {
         const TriangleList lTriangleList = lpCommand->mTriangleList;
+        const CgsGeometric::Triangle4* lpTriangles = lTriangleList.mpTriangles;
+        const s32 liNumTriangles = lTriangleList.miNumTriangles;
         const s32 liNumLines = lpCommand->miNumLines;
         const Vector3* lpaLineStart = lpCommand->maLineStart;
         const Vector3* lpaLineEnd = lpCommand->maLineEnd;
 
-        // The nearest hit of each line so far (0x82921B28..0x82921BCC).
-        bool     labHit[Desc::KI_MAX_LINES_PER_COMMAND];
-        VecFloat laLineParam[Desc::KI_MAX_LINES_PER_COMMAND];
-        VecFloat laSurfaceTag[Desc::KI_MAX_LINES_PER_COMMAND];
-        Vector4  laNormal[Desc::KI_MAX_LINES_PER_COMMAND];
+        bool     labHit[Desc::KI_MAX_NUM_LINES];
+        VecFloat laLineParam[Desc::KI_MAX_NUM_LINES];
+        VecFloat laSurfaceTag[Desc::KI_MAX_NUM_LINES];
+        Vector4  laNormal[Desc::KI_MAX_NUM_LINES];
 
-        for (s32 liLine = 0; liLine < liNumLines; ++liLine)
-        {
-            labHit[liLine] = false;
-        }
-        for (s32 liLine = 0; liLine < liNumLines; ++liLine)
-        {
-            laNormal[liLine] = GetVector4_Zero();
-        }
-        for (s32 liLine = 0; liLine < liNumLines; ++liLine)
-        {
-            laSurfaceTag[liLine] = GetVecFloat_Zero();
-        }
-        for (s32 liLine = 0; liLine < liNumLines; ++liLine)
-        {
-            laLineParam[liLine] = KF_NO_HIT_DISTANCE;
-        }
-
-        for (s32 liBatch = 0; liBatch < lTriangleList.miNumTriangles; ++liBatch)
-        {
-            const CgsGeometric::Triangle4* lpTriangle4 = &lTriangleList.mpTriangles[liBatch];
-
-            // The four unit face normals, (v0 - v1) x (v0 - v2) (0x82921C18..0x82921DFC).
-            const Matrix44 lVertices0Matrix = Transpose(Matrix44(lpTriangle4->mVertex0X, lpTriangle4->mVertex0Y, lpTriangle4->mVertex0Z, GetVector4_One()));
-            const Matrix44 lVertices1Matrix = Transpose(Matrix44(lpTriangle4->mVertex1X, lpTriangle4->mVertex1Y, lpTriangle4->mVertex1Z, GetVector4_One()));
-            const Matrix44 lVertices2Matrix = Transpose(Matrix44(lpTriangle4->mVertex2X, lpTriangle4->mVertex2Y, lpTriangle4->mVertex2Z, GetVector4_One()));
-
-            const Vector4 lTri1Normal = Normalize(CrossXYZ(lVertices0Matrix.xAxis - lVertices1Matrix.xAxis, lVertices0Matrix.xAxis - lVertices2Matrix.xAxis));
-            const Vector4 lTri2Normal = Normalize(CrossXYZ(lVertices0Matrix.yAxis - lVertices1Matrix.yAxis, lVertices0Matrix.yAxis - lVertices2Matrix.yAxis));
-            const Vector4 lTri3Normal = Normalize(CrossXYZ(lVertices0Matrix.zAxis - lVertices1Matrix.zAxis, lVertices0Matrix.zAxis - lVertices2Matrix.zAxis));
-            const Vector4 lTri4Normal = Normalize(CrossXYZ(lVertices0Matrix.wAxis - lVertices1Matrix.wAxis, lVertices0Matrix.wAxis - lVertices2Matrix.wAxis));
-
-            for (s32 liLine = 0; liLine < liNumLines; ++liLine)
-            {
-                Vector4 lDeterminant;
-                Vector4 lBarycentricParams1;
-                Vector4 lBarycentricParams2;
-                Vector4 lLineParams;
-
-                // One segment against the four triangles (0x82921E38..0x82921F84), masked by the lanes that hold a triangle (0x82921F88).
-                const Mask4 lIntersectMask = And(rw::collision::TriangleLineSegIntersect(
-                    lpTriangle4->mVertex0X, lpTriangle4->mVertex0Y, lpTriangle4->mVertex0Z,
-                    lpTriangle4->mVertex1X - lpTriangle4->mVertex0X, lpTriangle4->mVertex1Y - lpTriangle4->mVertex0Y, lpTriangle4->mVertex1Z - lpTriangle4->mVertex0Z,
-                    lpTriangle4->mVertex2X - lpTriangle4->mVertex0X, lpTriangle4->mVertex2Y - lpTriangle4->mVertex0Y, lpTriangle4->mVertex2Z - lpTriangle4->mVertex0Z,
-                    lpaLineStart[liLine], lpaLineEnd[liLine] - lpaLineStart[liLine],
-                    lDeterminant, lBarycentricParams1, lBarycentricParams2, lLineParams), lpTriangle4->mValidMasks);
-
-                const bool lbAnyHit = lIntersectMask.GetX().GetBool() || lIntersectMask.GetY().GetBool() ||
-                                      lIntersectMask.GetZ().GetBool() || lIntersectMask.GetW().GetBool();
-                if (lbAnyHit)
-                {
-                    labHit[liLine] = true;
-                    lLineParams /= lDeterminant;
-
-                    // The lanes in order, each against the nearest so far: of two equal distances the lower lane wins.
-                    {
-                        const MaskScalar lIsNearest = And(CompLessThan(lLineParams.GetX(), laLineParam[liLine]), lIntersectMask.GetX());
-                        laLineParam[liLine] = Select(lIsNearest, lLineParams.GetX(), laLineParam[liLine]);
-                        laSurfaceTag[liLine] = Select(lIsNearest, lpTriangle4->mSurfaceTags.GetX(), laSurfaceTag[liLine]);
-                        laNormal[liLine] = Select(lIsNearest, lTri1Normal, laNormal[liLine]);
-                    }
-                    {
-                        const MaskScalar lIsNearest = And(CompLessThan(lLineParams.GetY(), laLineParam[liLine]), lIntersectMask.GetY());
-                        laLineParam[liLine] = Select(lIsNearest, lLineParams.GetY(), laLineParam[liLine]);
-                        laSurfaceTag[liLine] = Select(lIsNearest, lpTriangle4->mSurfaceTags.GetY(), laSurfaceTag[liLine]);
-                        laNormal[liLine] = Select(lIsNearest, lTri2Normal, laNormal[liLine]);
-                    }
-                    {
-                        const MaskScalar lIsNearest = And(CompLessThan(lLineParams.GetZ(), laLineParam[liLine]), lIntersectMask.GetZ());
-                        laLineParam[liLine] = Select(lIsNearest, lLineParams.GetZ(), laLineParam[liLine]);
-                        laSurfaceTag[liLine] = Select(lIsNearest, lpTriangle4->mSurfaceTags.GetZ(), laSurfaceTag[liLine]);
-                        laNormal[liLine] = Select(lIsNearest, lTri3Normal, laNormal[liLine]);
-                    }
-                    {
-                        const MaskScalar lIsNearest = And(CompLessThan(lLineParams.GetW(), laLineParam[liLine]), lIntersectMask.GetW());
-                        laLineParam[liLine] = Select(lIsNearest, lLineParams.GetW(), laLineParam[liLine]);
-                        laSurfaceTag[liLine] = Select(lIsNearest, lpTriangle4->mSurfaceTags.GetW(), laSurfaceTag[liLine]);
-                        laNormal[liLine] = Select(lIsNearest, lTri4Normal, laNormal[liLine]);
-                    }
-                }
-            }
-        }
+        CgsGeometric::TestLinesAgainstTriangle4(lpTriangles, liNumTriangles, liNumLines, lpaLineStart, lpaLineEnd,
+                                                laLineParam, laNormal, laSurfaceTag, labHit);
 
         // Every slot is cleared, a miss included (0x82922144..0x829221F4).
         for (s32 liLine = 0; liLine < liNumLines; ++liLine)
         {
-            lpResult->maHitPosition[liLine] = GetVector4_Zero();
-            lpResult->maHitNormal[liLine] = GetVector4_Zero();
-            lpResult->mauSurfaceTag[liLine] = 0;
-            lpResult->mabHit[liLine] = labHit[liLine];
-
+            lpResult->mIntersectPoints[liLine] = GetVector3_Zero();
+            lpResult->mIntersectNormals[liLine] = GetVector3_Zero();
+            lpResult->muSurfaceTags[liLine] = 0;
+            lpResult->mbIntersections[liLine] = labHit[liLine];
             if (labHit[liLine])
             {
-                const VecFloat lSurfaceTag = laSurfaceTag[liLine];
-
-                lpResult->maHitPosition[liLine] = Vector4(lpaLineStart[liLine] +
-                    (lpaLineEnd[liLine] - lpaLineStart[liLine]) * laLineParam[liLine], GetVecFloat_Zero());
-                lpResult->maHitNormal[liLine] = laNormal[liLine];
-                lpResult->mauSurfaceTag[liLine] = *reinterpret_cast<const u32*>(&lSurfaceTag);
+                const Vector3 lLineStart = lpaLineStart[liLine];
+                const Vector3 lLineDirection = lpaLineEnd[liLine] - lLineStart;
+                lpResult->mIntersectPoints[liLine] = lLineStart + lLineDirection * laLineParam[liLine];
+                lpResult->mIntersectNormals[liLine] = laNormal[liLine].mV;
+                rw::math::vpu::detail::VectorIntrinsicUnion lSurfaceTag;
+                lSurfaceTag.vector = laSurfaceTag[liLine].mV;
+                lpResult->muSurfaceTags[liLine] = lSurfaceTag.scalarUInt[0];
             }
         }
 
@@ -1043,6 +970,10 @@ void ContactGeneratorJob::ExecutePrimitiveListWithTriangleList(const PrimitiveLi
     for (u16 lu16Triangle = 0; lu16Triangle < lu16NumTriangles; ++lu16Triangle)
     {
         const Triangle4& lTriangles = lTriangleList.mpTriangles[lu16Triangle];
+        GPTriangle lGPTriangle0;
+        GPTriangle lGPTriangle1;
+        GPTriangle lGPTriangle2;
+        GPTriangle lGPTriangle3;
         Triangle4::AOSTriangle lTriangle0;
         Triangle4::AOSTriangle lTriangle1;
         Triangle4::AOSTriangle lTriangle2;
@@ -1052,20 +983,16 @@ void ContactGeneratorJob::ExecutePrimitiveListWithTriangleList(const PrimitiveLi
         lTriangles.GetAOSTriangle(2, &lTriangle2);
         lTriangles.GetAOSTriangle(3, &lTriangle3);
 
-        GPTriangle lGPTriangle0;
-        GPTriangle lGPTriangle1;
-        GPTriangle lGPTriangle2;
-        GPTriangle lGPTriangle3;
-        lGPTriangle0.Initialize(lTriangle0.mVertex0, lTriangle0.mVertex1, lTriangle0.mVertex2, 0.0f, 0,
+        lGPTriangle0.Initialize(lTriangle0.mVertex0.GetVector(), lTriangle0.mVertex1.GetVector(), lTriangle0.mVertex2.GetVector(), 0.0f, 0,
                                 lTriangle0.mfEdgeCosine0, lTriangle0.mfEdgeCosine1, lTriangle0.mfEdgeCosine2, 0,
                                 GPInstance::FLAG_TRIANGLEDEFAULT | GPInstance::FLAG_TRIANGLEONESIDED, lTriangle0.mNormal);
-        lGPTriangle1.Initialize(lTriangle1.mVertex0, lTriangle1.mVertex1, lTriangle1.mVertex2, 0.0f, 0,
+        lGPTriangle1.Initialize(lTriangle1.mVertex0.GetVector(), lTriangle1.mVertex1.GetVector(), lTriangle1.mVertex2.GetVector(), 0.0f, 0,
                                 lTriangle1.mfEdgeCosine0, lTriangle1.mfEdgeCosine1, lTriangle1.mfEdgeCosine2, 0,
                                 GPInstance::FLAG_TRIANGLEDEFAULT | GPInstance::FLAG_TRIANGLEONESIDED, lTriangle1.mNormal);
-        lGPTriangle2.Initialize(lTriangle2.mVertex0, lTriangle2.mVertex1, lTriangle2.mVertex2, 0.0f, 0,
+        lGPTriangle2.Initialize(lTriangle2.mVertex0.GetVector(), lTriangle2.mVertex1.GetVector(), lTriangle2.mVertex2.GetVector(), 0.0f, 0,
                                 lTriangle2.mfEdgeCosine0, lTriangle2.mfEdgeCosine1, lTriangle2.mfEdgeCosine2, 0,
                                 GPInstance::FLAG_TRIANGLEDEFAULT | GPInstance::FLAG_TRIANGLEONESIDED, lTriangle2.mNormal);
-        lGPTriangle3.Initialize(lTriangle3.mVertex0, lTriangle3.mVertex1, lTriangle3.mVertex2, 0.0f, 0,
+        lGPTriangle3.Initialize(lTriangle3.mVertex0.GetVector(), lTriangle3.mVertex1.GetVector(), lTriangle3.mVertex2.GetVector(), 0.0f, 0,
                                 lTriangle3.mfEdgeCosine0, lTriangle3.mfEdgeCosine1, lTriangle3.mfEdgeCosine2, 0,
                                 GPInstance::FLAG_TRIANGLEDEFAULT | GPInstance::FLAG_TRIANGLEONESIDED, lTriangle3.mNormal);
 

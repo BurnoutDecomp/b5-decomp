@@ -45,6 +45,10 @@ void ContactGeneratorEntry(EA::Jobs::Param, EA::Jobs::Param, EA::Jobs::Param, EA
 // loaded as the SetCode argument at 0x82810E08..0x82810E10 in RunFillTriangleCacheStream).
 void PolygonSoupTesterEntry(EA::Jobs::Param, EA::Jobs::Param, EA::Jobs::Param, EA::Jobs::Param);
 
+// DWARF CgsCollisionBatch.cpp:365; the PS3 PreparePrimitiveListAgainstTriangleList reads it under this name (:375). ARTIST 0x82F310B0 = 1, in
+// initialised data, read once (0x828142A8).
+bool _gbUseOptimizedBoxTests = true;
+
 namespace CgsSceneManager
 {
 namespace CgsCollision
@@ -129,7 +133,7 @@ bool CollisionBatch::PreparePrimitiveListAgainstTriangleList(const PrimitivePair
                                                              CollisionResultList* lpResultList, bool lbAllowOptimisedBoxTests)
 {
     static_cast<PrimitiveListWithTriangleListJobDesc*>(mJobDescription.GetBuffer())->Prepare(
-        lpPrimitiveList, lpTriangleList, lpResultList, lbAllowOptimisedBoxTests);
+        lpPrimitiveList, lpTriangleList, lpResultList, _gbUseOptimizedBoxTests && lbAllowOptimisedBoxTests);
     return true;
 }
 
