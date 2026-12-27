@@ -45,30 +45,8 @@ template bool ImRenderer<BasicColouredVertex>::SetProgram(s8);
 
 
 
-template <>
-void ImRenderer<BasicColouredVertex>::Render(renderengine::PrimitiveType lePrimitiveType, const BasicColouredVertex* lpVertices, u32 luCount)
-{
-    CGS_ASSERT(mgpActiveRenderer == static_cast<ImRendererBase*>(this), "mgpActiveRenderer == this");
-    mDirectDrawParameters.SetPrimitiveType(lePrimitiveType);
-    shadow::Device::FlushVertexProgramState();
-    const D3DPRIMITIVETYPE leType = static_cast<D3DPRIMITIVETYPE>(mDirectDrawParameters.GetPrimitiveType());
-    D3DDevice* const lpDevice = gpD3DDevice;
-    CGS_ASSERT(lpVertices != 0, "lpVertices");
-    if (16u * luCount > 0x80000u)
-        D3DDevice_InsertFence(lpDevice);
-    struct PackedVertex { Vector3F mPosition; RGBA8 mColour; };
-    CGS_STATIC_ASSERT((sizeof(PackedVertex) == 16), "ARTIST untextured GPU vertex stride");
-    PackedVertex* const lpOutput = static_cast<PackedVertex*>(
-        D3DDevice_BeginVertices(lpDevice, leType, luCount, sizeof(PackedVertex)));
-        for (u32 luVertex = 0; luVertex < luCount; ++luVertex)
-            {
-                lpOutput[luVertex].mPosition.x = lpVertices[luVertex].mv3Pos.GetX().GetFloat();
-                lpOutput[luVertex].mPosition.y = lpVertices[luVertex].mv3Pos.GetY().GetFloat();
-                lpOutput[luVertex].mPosition.z = lpVertices[luVertex].mv3Pos.GetZ().GetFloat();
-                lpOutput[luVertex].mColour = lpVertices[luVertex].mv4Colour;
-            }
-    D3DDevice_EndVertices(lpDevice);
-}
+// ImRenderer<V>::Render is header-inline (CgsImRenderer.h).
+template void ImRenderer<BasicColouredVertex>::Render(renderengine::PrimitiveType, const BasicColouredVertex*, u32);
 
 template void ImRenderer<BasicColouredVertex>::BeginRendering();
 template void ImRenderer<BasicColouredVertex>::EndRendering();

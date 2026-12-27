@@ -3,6 +3,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/vertexdescriptor.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/drvvertexiterator.h"   // VertexIteratorBaseClass
 #include "SDKs/EATech/include/cmn/renderengine/types.h"   // renderengine::RGBA8
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // rw::math::fpu::Vector2Template
 
@@ -32,6 +33,23 @@ namespace CgsGraphics
 
         Vector2 mv2Pos;     // +0x00 (DWARF CgsBasic2dColouredVertex.h:46)
         RGBA8   mv4Colour;  // +0x08 (DWARF :47)
+
+        // DWARF _compile/BrnGraphicsUnity.cpp:5960 / :5964. ARTIST 0x82404A08..0x82404A34: the cursor goes one word further before each of
+        // the two floats and the colour.
+        struct VertexIterator : public renderengine::VertexIteratorBaseClass
+        {
+            u32 GetStride() { return sizeof(Basic2dColouredVertex); }
+
+            void Write(const Basic2dColouredVertex& lValue)
+            {
+                m_dest = static_cast<u8*>(m_dest) + sizeof(f32);
+                *static_cast<f32*>(m_dest) = lValue.mv2Pos.X();
+                m_dest = static_cast<u8*>(m_dest) + sizeof(f32);
+                *static_cast<f32*>(m_dest) = lValue.mv2Pos.Y();
+                m_dest = static_cast<u8*>(m_dest) + sizeof(RGBA8);
+                *static_cast<RGBA8*>(m_dest) = lValue.mv4Colour;
+            }
+        };
 
         // DecFIGS CgsBasic2dColouredVertex.h and ARTIST 0x827F8E54-0x827F8EB8.
         static void FillVertexDescriptorParameters(renderengine::VertexDescriptor::Parameters& lVertexDescriptorParameters)

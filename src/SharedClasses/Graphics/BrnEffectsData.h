@@ -110,9 +110,9 @@ struct BloomData
     void SetToBlend(const BloomData& lValue0, f32 lfWeight0,
                     const BloomData& lValue1, f32 lfWeight1)
     {
-        mfLuminance = lValue0.mfLuminance * lfWeight0 + lValue1.mfLuminance * lfWeight1;
-        mfThreshold = lValue0.mfThreshold * lfWeight0 + lValue1.mfThreshold * lfWeight1;
-        mv4Scale    = lValue0.mv4Scale * lfWeight0 + lValue1.mv4Scale * lfWeight1;
+        mfLuminance = (lValue0.mfLuminance * lfWeight0) + (lValue1.mfLuminance * lfWeight1);
+        mfThreshold = (lValue0.mfThreshold * lfWeight0) + (lValue1.mfThreshold * lfWeight1);
+        mv4Scale    = (lValue0.mv4Scale * lfWeight0) + (lValue1.mv4Scale * lfWeight1);
     }
 
     // 4-way per-member weighted blend (DWARF :120, X360 @0x823F34B0). Each scalar and each

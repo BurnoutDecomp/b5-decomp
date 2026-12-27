@@ -1163,8 +1163,8 @@ void BrnRendererModule::RenderThreeThreadMonitors(bool lbUpdateOver, bool lbDisp
     mIm2dRendererUntex.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
     mIm2dRendererUntex.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
 
-    float lRed[3] = { 255.0f, 0.0f, 0.0f };                                                     // DWARF :2073
-    float lGreen[3] = { 0.0f, 255.0f, 0.0f };                                                   // DWARF :2074
+    float lRed[3];                                                                              // DWARF :2073, one a strip
+    float lGreen[3];                                                                            // DWARF :2074
     const float kfRectLeft = 0.55f;                                                             // DWARF :2075..:2079
     const float kfRectTop = 0.91f;
     const float kfRectBottom = 0.94f;
@@ -1183,20 +1183,47 @@ void BrnRendererModule::RenderThreeThreadMonitors(bool lbUpdateOver, bool lbDisp
     lVertexList[2][1].mv2Pos.Set(kfRectLeft + kfXOffset * 2.0f, kfRectBottom);
     lVertexList[2][2].mv2Pos.Set(kfRectRight + kfXOffset * 2.0f, kfRectTop);
     lVertexList[2][3].mv2Pos.Set(kfRectRight + kfXOffset * 2.0f, kfRectBottom);
-    rw::RGBA lVertexColour0 = lbUpdateOver ? rw::RGBA(lRed[0], lRed[1], lRed[2], 255)
-        : rw::RGBA(lGreen[0], lGreen[1], lGreen[2], 255);
+    if (lbUpdateOver)                                                                         // :2098
+    {
+        lRed[0] = 255.0f;
+        lGreen[0] = 0.0f;
+    }
+    else
+    {
+        lRed[0] = 0.0f;
+        lGreen[0] = 255.0f;
+    }
+    rw::RGBA lVertexColour0(lRed[0], lGreen[0], 0, 255);                                       // DWARF :2109
     lVertexList[0][0].mv4Colour = lVertexColour0;
     lVertexList[0][1].mv4Colour = lVertexColour0;
     lVertexList[0][2].mv4Colour = lVertexColour0;
     lVertexList[0][3].mv4Colour = lVertexColour0;
-    rw::RGBA lVertexColour1 = lbDispatchOver ? rw::RGBA(lRed[0], lRed[1], lRed[2], 255)
-        : rw::RGBA(lGreen[0], lGreen[1], lGreen[2], 255);
+    if (lbDispatchOver)                                                                         // :2117
+    {
+        lRed[1] = 255.0f;
+        lGreen[1] = 0.0f;
+    }
+    else
+    {
+        lRed[1] = 0.0f;
+        lGreen[1] = 255.0f;
+    }
+    rw::RGBA lVertexColour1(lRed[1], lGreen[1], 0, 255);                                       // DWARF :2128
     lVertexList[1][0].mv4Colour = lVertexColour1;
     lVertexList[1][1].mv4Colour = lVertexColour1;
     lVertexList[1][2].mv4Colour = lVertexColour1;
     lVertexList[1][3].mv4Colour = lVertexColour1;
-    rw::RGBA lVertexColour2 = lbGpuOver ? rw::RGBA(lRed[0], lRed[1], lRed[2], 255)
-        : rw::RGBA(lGreen[0], lGreen[1], lGreen[2], 255);
+    if (lbGpuOver)                                                                         // :2136
+    {
+        lRed[2] = 255.0f;
+        lGreen[2] = 0.0f;
+    }
+    else
+    {
+        lRed[2] = 0.0f;
+        lGreen[2] = 255.0f;
+    }
+    rw::RGBA lVertexColour2(lRed[2], lGreen[2], 0, 255);                                       // DWARF :2147
     lVertexList[2][0].mv4Colour = lVertexColour2;
     lVertexList[2][1].mv4Colour = lVertexColour2;
     lVertexList[2][2].mv4Colour = lVertexColour2;
@@ -2457,17 +2484,17 @@ void BrnRendererModule::DebugDisplayRenderTarget(renderengine::Texture* lpTextur
     mIm2dRenderer.SetState(mpTextureState);
 
     lVertexList[0].mv2Pos.Set(lPosition.GetX(), lPosition.GetY());
-    lVertexList[0].mv4Colour = renderengine::RGBA8(lColour);
-    lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
     lVertexList[1].mv2Pos.Set(lPosition.GetX(), lPosition.GetY() + lSize.GetY());
-    lVertexList[1].mv4Colour = renderengine::RGBA8(lColour);
-    lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
     lVertexList[2].mv2Pos.Set(lPosition.GetX() + lSize.GetX(), lPosition.GetY());
-    lVertexList[2].mv4Colour = renderengine::RGBA8(lColour);
-    lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
     lVertexList[3].mv2Pos.Set(lPosition.GetX() + lSize.GetX(), lPosition.GetY() + lSize.GetY());
-    lVertexList[3].mv4Colour = renderengine::RGBA8(lColour);
+    lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+    lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+    lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
     lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
+    lVertexList[0].mv4Colour = renderengine::RGBA8(lColour);                                 // PS3 :4976..:4979, one line a vertex
+    lVertexList[1].mv4Colour = lVertexList[0].mv4Colour;
+    lVertexList[2].mv4Colour = lVertexList[0].mv4Colour;
+    lVertexList[3].mv4Colour = lVertexList[0].mv4Colour;
 
     mIm2dRenderer.SetTransform(CgsGraphics::Im2dTransform::GetDefault());
     mIm2dRenderer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);

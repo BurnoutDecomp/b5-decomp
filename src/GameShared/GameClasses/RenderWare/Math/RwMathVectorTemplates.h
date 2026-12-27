@@ -231,6 +231,15 @@ public:
     const Vector3Template<Type>& GetY() const { return yAxis; }
     const Vector3Template<Type>& GetZ() const { return zAxis; }
     // matrix33.h:265..:267
+    // matrix33.h:125 -- DWARF's call list in BrnSkyDomeManager::CreateGeometry: three Vector3Template::Set.
+    void SetIdentity()
+    {
+        const Type lfZero = static_cast<Type>(0);
+        const Type lfOne  = static_cast<Type>(1);
+        xAxis.Set(lfOne,  lfZero, lfZero);
+        yAxis.Set(lfZero, lfOne,  lfZero);
+        zAxis.Set(lfZero, lfZero, lfOne);
+    }
     void SetX(const Vector3Template<Type>& lrX) { xAxis = lrX; }
     void SetY(const Vector3Template<Type>& lrY) { yAxis = lrY; }
     void SetZ(const Vector3Template<Type>& lrZ) { zAxis = lrZ; }

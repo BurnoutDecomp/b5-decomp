@@ -187,7 +187,9 @@ void BrnBlobbyShadowManager::Render(Matrix44::InParam lViewProjectionMatrix,
             VecFloat lfFadeAmount = rw::math::vpu::Clamp(lfHeightOffGround * lInvFadeDistance,
                 rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());               // DWARF :197
             VecFloat lfShadowScale = rw::math::vpu::GetVecFloat_One() + lfFadeAmount * kfAmbientShadowScaleFactor;   // DWARF :201
-            s32 liOpacity = static_cast<s32>(static_cast<f32>(lfMaxOpacity - lfMaxOpacity * lfFadeAmount));   // DWARF :206
+            // The opacity goes through the fade's own variable: ARTIST stores both values to one slot (0x82407470, 0x82407480).
+            lfFadeAmount = lfMaxOpacity - lfMaxOpacity * lfFadeAmount;
+            s32 liOpacity = static_cast<s32>(lfFadeAmount.GetFloat());   // DWARF :206
             Vector3 lFront = lShadowData.mvPos
                 + lShadowData.mvAt * lShadowData.mvFront_Rear_BackAxle_FrontAxle.GetX() * lfShadowScale;   // DWARF :219..:222
             Vector3 lFrontAxel = lShadowData.mvPos + lShadowData.mvAt * lShadowData.mvFront_Rear_BackAxle_FrontAxle.GetW();

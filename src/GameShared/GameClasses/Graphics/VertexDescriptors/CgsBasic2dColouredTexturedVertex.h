@@ -24,16 +24,10 @@ namespace CgsGraphics
 
             void Write(const Basic2dColouredTexturedVertex& lValue)
             {
-                m_dest = static_cast<u8*>(m_dest) + sizeof(f32);
-                *static_cast<f32*>(m_dest) = lValue.mv2Pos.X();
-                m_dest = static_cast<u8*>(m_dest) + sizeof(f32);
-                *static_cast<f32*>(m_dest) = lValue.mv2Pos.Y();
+                reinterpret_cast<renderengine::VertexIterator<renderengine::VertexTypeFloat2>*>(this)->Write(lValue.mv2Pos);
                 m_dest = static_cast<u8*>(m_dest) + sizeof(RGBA8);
                 *static_cast<RGBA8*>(m_dest) = lValue.mv4Colour;
-                m_dest = static_cast<u8*>(m_dest) + sizeof(f32);
-                *static_cast<f32*>(m_dest) = lValue.mv2Tex0UV.X();
-                m_dest = static_cast<u8*>(m_dest) + sizeof(f32);
-                *static_cast<f32*>(m_dest) = lValue.mv2Tex0UV.Y();
+                reinterpret_cast<renderengine::VertexIterator<renderengine::VertexTypeFloat2>*>(this)->Write(lValue.mv2Tex0UV);
             }
         };
 

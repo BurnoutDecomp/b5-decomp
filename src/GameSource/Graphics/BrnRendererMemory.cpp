@@ -448,38 +448,38 @@ void BrnRendererMemory::CreateDepthOfFieldBuffer(rw::IResourceAllocator* lpAlloc
 
 void BrnRendererMemory::CreateParticleBuffer(rw::IResourceAllocator* lpAllocator)
 {
-    CgsRenderTarget* lpParticle = new CgsRenderTarget();
+    CgsRenderTarget* lpRenderTarget = new CgsRenderTarget();                                    // DWARF :1044
 
     // DWARF :1046 / :1047. ARTIST aligns the height to 32 rows (0x823F730C..0x823F7314) and sizes the surface
-    // (0x823F72F0..0x823F7334) before the colour clear; the stores run in ARTIST's order (0x823F7354..).
+    // (0x823F72F0..0x823F7334) with the SDK's XGSurfaceSize before the colour clear; the stores run in ARTIST's order (0x823F7354..).
     u32 luBufferWidth = mu32ScreenWidth / 2u;
     u32 luBufferHeight = mu32ScreenHeight / 2u;
-    const u32 luDepthTargetEDRAMBase = XGNextMultiple(luBufferWidth, GPU_EDRAM_TILE_WIDTH_IN_FRAGMENTS) *
-        ((luBufferHeight + KU_EDRAM_PARTICLE_ROW_ALIGNMENT - 1) & ~(KU_EDRAM_PARTICLE_ROW_ALIGNMENT - 1)) * 4 / GPU_EDRAM_TILE_SIZE;
+    const u32 luDepthTargetEDRAMBase = XGSurfaceSize(luBufferWidth, (luBufferHeight + KU_EDRAM_PARTICLE_ROW_ALIGNMENT - 1) & ~(KU_EDRAM_PARTICLE_ROW_ALIGNMENT - 1), D3DFMT_LIN_A8R8G8B8, D3DMULTISAMPLE_NONE);
 
-    lpParticle->ClearColourTargetInUse();
+    lpRenderTarget->ClearColourTargetInUse();
 
-    lpParticle->SetDimensions(luBufferWidth, luBufferHeight);
-    lpParticle->SetNumMipMaps(1);
+    lpRenderTarget->SetDimensions(luBufferWidth, luBufferHeight);
+    lpRenderTarget->SetNumMipMaps(1);
 
-    lpParticle->SetUseDepthStencilAsTexture(true);
+    lpRenderTarget->SetUseDepthStencilAsTexture(true);
 
-    lpParticle->SetColourTargetInUse(0, true);
-    lpParticle->SetDepthTargetInUse(true);
+    lpRenderTarget->SetColourTargetInUse(0, true);
+    lpRenderTarget->SetDepthTargetInUse(true);
 
-    lpParticle->SetMultisampleFormat(0);
+    u32 luMSAAFormat = D3DMULTISAMPLE_NONE;                                                     // DWARF :1076
+    lpRenderTarget->SetMultisampleFormat(luMSAAFormat);
 
-    lpParticle->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
-    lpParticle->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
-    lpParticle->SetColourTargetBaseEDRAM(0, 0);
+    lpRenderTarget->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
+    lpRenderTarget->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
+    lpRenderTarget->SetColourTargetBaseEDRAM(0, 0);
 
-    lpParticle->SetDepthTargetBaseEDRAM(luDepthTargetEDRAMBase);
-    lpParticle->SetDepthTargetBufferFormat(KU_DEPTH_SURFACE_FORMAT);
-    lpParticle->SetDepthTargetTextureFormat(KU_DEPTH_SURFACE_FORMAT);
+    lpRenderTarget->SetDepthTargetBaseEDRAM(luDepthTargetEDRAMBase);
+    lpRenderTarget->SetDepthTargetBufferFormat(KU_DEPTH_SURFACE_FORMAT);
+    lpRenderTarget->SetDepthTargetTextureFormat(KU_DEPTH_SURFACE_FORMAT);
 
-    lpParticle->Construct(lpAllocator);
+    lpRenderTarget->Construct(lpAllocator);
 
-    mapRenderTarget[E_RENDER_TARGET_PARTICLE] = lpParticle;
+    mapRenderTarget[E_RENDER_TARGET_PARTICLE] = lpRenderTarget;
 }
 
 void BrnRendererMemory::CreateSunCoronaBuffer(rw::IResourceAllocator* lpAllocator)
@@ -592,9 +592,9 @@ void BrnRendererMemory::BlitDepth(CgsGraphics::Im2d& lIm2d, CgsRenderTarget* lpI
     lIm2d.SetTransform(lTransform);
     {
         renderengine::TextureState::Parameters lBlitTextureStateParams;                         // DWARF :1506
+        lBlitTextureStateParams.SetTexture(lpSourceRenderTarget->mDepthTarget.mpTexture);
         lBlitTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_NEAREST);
         lBlitTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_NEAREST);
-        lBlitTextureStateParams.SetTexture(lpSourceRenderTarget->mDepthTarget.mpTexture);
         mpBlitTextureState = renderengine::TextureState::Initialize(mBlitTextureStateResource, lBlitTextureStateParams);
         lIm2d.SetState(mpBlitTextureState);
     }

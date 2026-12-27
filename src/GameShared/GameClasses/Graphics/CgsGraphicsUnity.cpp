@@ -14,6 +14,8 @@
 #define CGS_ARTIST_CGSMODEL_RELATIVE_HEADER "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\CgsModel.h"
 #define CGS_ARTIST_CGSINSTANCE_H_PATH "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\instances\\CgsInstance.h"
 #include <exception>
+// ARTIST's constant block opens with CgsUnicode.h's three tables (0x820D1710..0x820D182F), before the resource type names (0x820D1830).
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"
 #include "CgsMaterialAssembly.cpp"
 // Before CgsModel.cpp: ARTIST lays the .bss objects that have an initialiser down in definition order, and saBlendStates (0x83010F70) is the
 // first of them, directly before CgsModel.cpp's sbIsDuringInstanceCollection (0x83010F94).

@@ -22,6 +22,11 @@ public:
         u32 type;
         u32 depth;
         u32 numIndices;
+
+        // DWARF indexbuffer.h, in CreateGeometry's call list.
+        void SetType(u32 value) { type = value; }
+        void SetDepth(u32 value) { depth = value; }
+        void SetNumIndices(u32 value) { numIndices = value; }
     };
 
     // DecFIGS names; ARTIST 82B60760 writes both words on a successful lock.
@@ -36,8 +41,8 @@ public:
         rw::ResourceDescriptor descriptor;
         descriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(sizeof(IndexBuffer), 4);
         const u32 bytesPerIndex = parameters.depth == 16 ? 2u : 4u;
-        descriptor.m_baseResourceDescriptors[2] =
-            rw::BaseResourceDescriptor((bytesPerIndex * parameters.numIndices + 15u) & ~15u, D3DINDEXBUFFER_ALIGNMENT);
+        const u32 size = bytesPerIndex * parameters.numIndices;
+        descriptor.m_baseResourceDescriptors[2] = rw::BaseResourceDescriptor((size + 15) & ~15, 4);
         return descriptor;
     }
 

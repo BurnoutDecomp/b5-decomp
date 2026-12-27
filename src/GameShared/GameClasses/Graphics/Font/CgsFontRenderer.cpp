@@ -355,7 +355,7 @@ namespace CgsGraphics
         const CgsUtf8* lpUtf8String = lTextObject.GetText();
         f32 lfLeft = lTextObject.mv2TopLeft.x;
         f32 lfTop = lTextObject.mv2TopLeft.y;
-        f32 lfVColourScale = rw::math::fpu::Abs(lfCurrentFontHeight / lpFont->mScaleUV.y * KF_GRADIENT_SCALE);
+        f32 lfVColourScale = rw::math::fpu::Abs((lfCurrentFontHeight / lpFont->mScaleUV.y) * KF_GRADIENT_SCALE);
         Basic2dColouredVertex::Vector2 lUVScale = lpFont->mScaleUV * lfCurrentFontHeight;
         Basic2dColouredVertex::Vector2 lCursor(lfLeft, lfTop);
         f32 lfProportionalWidth = (lTextObject.mv2BottomRight.x - lTextObject.mv2TopLeft.x) / lfCurrentFontHeight;
@@ -409,10 +409,10 @@ namespace CgsGraphics
                 CGS_ASSERT_STREAM_AT(lTextObject.meAlignment > TextObject::E_ALIGNMENT_START && lTextObject.meAlignment <= TextObject::E_ALIGNMENT_COUNT,
                                      "Invalid alignment in TextRenderer::RenderString", CGS_ARTIST_CGSFONTRENDERER_FILE, 628);
                 f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
-                lfOffsetX += lTextObject.mv2TopLeft.x;
+                lCursor.x = lTextObject.mv2TopLeft.x + lfOffsetX;
                 if (*lpUtf8String != 0)
                 {
-                    lfOffsetX -= lpFont->GetFontChar(lpUtf8String)->mStart.x * lfCurrentFontHeight;
+                    lCursor.x -= lpFont->GetFontChar(lpUtf8String)->mStart.x * lfCurrentFontHeight;
                 }
 
                 luLineLength = 0;
@@ -425,7 +425,6 @@ namespace CgsGraphics
                                          CGS_ARTIST_CGSFONTRENDERER_FILE, 648);
                     ++luLineLength;
                 }
-                lCursor.x = lfOffsetX;
             }
             else
             {
@@ -445,9 +444,8 @@ namespace CgsGraphics
                     }
                 }
                 f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
-                lfOffsetX += lTextObject.mv2TopLeft.x;
+                lCursor.x = lTextObject.mv2TopLeft.x + lfOffsetX;
                 lpUtf8StringEnd = lpUtf8String + luStringLengthInBytes;
-                lCursor.x = lfOffsetX;
             }
             if (luLineLength == 0)
             {
@@ -538,8 +536,8 @@ namespace CgsGraphics
                     lpVerts[4].mv2Tex0UV.Set(lfRightU, lfTopV);
                     lpVerts[5].mv2Tex0UV.Set(lfRightU, lfTopV);
 
-                    Basic2dColouredVertex::Vector2 lStartTimesScale(lpFontChar->mStart.x * lUVScale.x, lpFontChar->mStart.y * lUVScale.y);
-                    Basic2dColouredVertex::Vector2 lScaleTimesSize(lpFontChar->mDimensionsUV.x * lUVScale.x, lpFontChar->mDimensionsUV.y * lUVScale.y);
+                    Basic2dColouredVertex::Vector2 lStartTimesScale = lUVScale * lpFontChar->mStart;
+                    Basic2dColouredVertex::Vector2 lScaleTimesSize = lUVScale * lpFontChar->mDimensionsUV;
                     Basic2dColouredVertex::Vector2 lTopLeft = lStartTimesScale + lCursor;
                     Basic2dColouredVertex::Vector2 lBottomRight = lTopLeft + lScaleTimesSize;
 
@@ -676,7 +674,7 @@ namespace CgsGraphics
         const CgsUtf8* lpUtf8String = lTextObject.GetText();
         f32 lfLeft = lTextObject.mv2TopLeft.x;
         f32 lfTop = lTextObject.mv2TopLeft.y;
-        f32 lfVColourScale = rw::math::fpu::Abs(lfCurrentFontHeight / lpFont->mScaleUV.y * KF_GRADIENT_SCALE);
+        f32 lfVColourScale = rw::math::fpu::Abs((lfCurrentFontHeight / lpFont->mScaleUV.y) * KF_GRADIENT_SCALE);
         Basic2dColouredVertex::Vector2 lUVScale = lpFont->mScaleUV * lfCurrentFontHeight;
         Basic2dColouredVertex::Vector2 lCursor(lfLeft, lfTop);
         f32 lfProportionalWidth = (lTextObject.mv2BottomRight.x - lTextObject.mv2TopLeft.x) / lfCurrentFontHeight;
@@ -729,10 +727,11 @@ namespace CgsGraphics
                 }
                 CGS_ASSERT_STREAM_AT(lTextObject.meAlignment > TextObject::E_ALIGNMENT_START && lTextObject.meAlignment <= TextObject::E_ALIGNMENT_COUNT,
                                      "Invalid alignment in TextRenderer::RenderString", CGS_ARTIST_CGSFONTRENDERER_FILE, 1101);
-                f32 lfOffsetX = lTextObject.mv2TopLeft.x + KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
+                f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
+                lCursor.x = lTextObject.mv2TopLeft.x + lfOffsetX;
                 if (*lpUtf8String != 0)
                 {
-                    lfOffsetX -= lpFont->GetFontChar(lpUtf8String)->mStart.x * lfCurrentFontHeight;
+                    lCursor.x -= lpFont->GetFontChar(lpUtf8String)->mStart.x * lfCurrentFontHeight;
                 }
 
                 luLineLength = 0;
@@ -745,7 +744,6 @@ namespace CgsGraphics
                                          CGS_ARTIST_CGSFONTRENDERER_FILE, 1121);
                     ++luLineLength;
                 }
-                lCursor.x = lfOffsetX;
             }
             else
             {
@@ -756,9 +754,9 @@ namespace CgsGraphics
                 {
                     lfLineWidth *= lTextObject.mfCharSpacingMultiplier;
                 }
-                f32 lfOffsetX = lTextObject.mv2TopLeft.x + KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
+                f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
+                lCursor.x = lTextObject.mv2TopLeft.x + lfOffsetX;
                 lpUtf8StringEnd = lpUtf8String + luStringLengthInBytes;
-                lCursor.x = lfOffsetX;
             }
             if (luLineLength == 0)
             {
@@ -845,8 +843,8 @@ namespace CgsGraphics
                 lpFontChar = lpFont->GetFontChar(lpUtf8String);
                 if (lpFontChar->mbIsRenderable && lpVerts != NULL)
                 {
-                    Basic2dColouredVertex::Vector2 lStartTimesScale(lpFontChar->mStart.x * lUVScale.x, lpFontChar->mStart.y * lUVScale.y);
-                    Basic2dColouredVertex::Vector2 lScaleTimesSize(lpFontChar->mDimensionsUV.x * lUVScale.x, lpFontChar->mDimensionsUV.y * lUVScale.y);
+                    Basic2dColouredVertex::Vector2 lStartTimesScale = lUVScale * lpFontChar->mStart;
+                    Basic2dColouredVertex::Vector2 lScaleTimesSize = lUVScale * lpFontChar->mDimensionsUV;
                     Basic2dColouredVertex::Vector2 lTopLeft = lStartTimesScale + lCursor;
                     Basic2dColouredVertex::Vector2 lBottomRight = lTopLeft + lScaleTimesSize;
 

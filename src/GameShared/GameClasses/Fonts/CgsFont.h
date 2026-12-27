@@ -129,8 +129,20 @@ namespace CgsResource
 
     inline const FontChar* Font::GetFontChar(const CgsUtf8* lpUtf8Char) const
     {
+        CgsUtf16 lUtf16UnicodeChar;                                                          // :204
         CGS_ASSERT_AT(lpUtf8Char != 0, "lpUtf8Char != NULL", CGS_ARTIST_FONT_HEADER_FILE, 206);
-        return GetFontChar(CgsUnicode::ConvertUtf8CharToUtf16Char(lpUtf8Char));
+        lUtf16UnicodeChar = CgsUnicode::ConvertUtf8CharToUtf16Char(lpUtf8Char);
+        const FontChar* lpFontChar = FindFontChar(lUtf16UnicodeChar);                        // :210
+        if (lpFontChar != 0)
+        {
+            return lpFontChar;
+        }
+        lpFontChar = FindFontChar(static_cast<CgsUtf16>(KUTF16_DEFAULT_CHARACTER));
+        if (lpFontChar != 0)
+        {
+            return lpFontChar;
+        }
+        return mpaFontChars;
     }
 }
 

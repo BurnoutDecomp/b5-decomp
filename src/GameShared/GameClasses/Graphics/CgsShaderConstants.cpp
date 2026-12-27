@@ -3,10 +3,8 @@
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialAnimation.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
-static const char KAC_ARTIST_ASSERT_HEADER[] =
-    "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsShaderConstants.h";
-static const char KAC_ARTIST_MATERIAL_ANIMATION_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsMaterialAnimation.cpp";
+#define KAC_ARTIST_ASSERT_HEADER "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsShaderConstants.h"
+#define KAC_ARTIST_MATERIAL_ANIMATION_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsMaterialAnimation.cpp"
 #include "GameShared/GameClasses/Development/CgsStrStream.h" // native missing shader-constant assert text
 // renderengine::ProgramBufferData / ProgramVariableHandle / ProgramBuffer::GetVariableHandleByName
 // -- the program-side half of ShaderConstantsExternal::FixUp(const ProgramBuffer*).
@@ -707,3 +705,5 @@ void ShaderConstantTable::AddDirtyConstantsToDispatchBin(Vector4* lpBinHeaderSpa
 
 #undef CGS_ARTIST_FILE
 #undef CGS_ARTIST_CGSSHADERCONSTANTS_FILE
+#undef KAC_ARTIST_ASSERT_HEADER
+#undef KAC_ARTIST_MATERIAL_ANIMATION_FILE

@@ -407,8 +407,8 @@ void ObjectToMeshJob::ExecuteImplementation(ObjectToMeshJobInfo* lpData)
 
     SortKeyBlock* lpCurrentKeyBlock;
     s32 liCurrentBaseIndex = 0;
-    for (lpCurrentKeyBlock = lJobState.lInputDispatchList.GetFirstKeyBlock(); lpCurrentKeyBlock != 0;
-         lpCurrentKeyBlock = lpCurrentKeyBlock->mpNextBlock)
+    lpCurrentKeyBlock = lJobState.lInputDispatchList.GetFirstKeyBlock();
+    while (lpCurrentKeyBlock != 0)
     {
         lJobState.lInputDispatchList.SetSingleKeyBlock(lpCurrentKeyBlock);
         s32 liLocalStartIndex = lpData->miStartIndex - liCurrentBaseIndex;
@@ -419,6 +419,7 @@ void ObjectToMeshJob::ExecuteImplementation(ObjectToMeshJobInfo* lpData)
         lJobState.lInputDispatchList.DispatchAllObjectToMesh(lpData->mpDispatchInterpreter, &lJobState.lDispatchFrameLocal,
             &lLocalDispatchContext, liLocalStartIndex, liLocalEndIndex - liLocalStartIndex);
         liCurrentBaseIndex += lpCurrentKeyBlock->muKeyCount;
+        lpCurrentKeyBlock = lpCurrentKeyBlock->mpNextBlock;
     }
 
     lJobState.lDispatchFrameLocal.FlushBlockToSharedMemory();
@@ -1279,15 +1280,15 @@ void DispatchList::DispatchAllMeshesZOnly(const DispatchPacketInterpreter* lpInt
 
 void DispatchFrame::FlushBlockToSharedMemory()
 {
-    if (mpDispatchBinOutputAddress)
+    if (mpDispatchBinOutputAddress != 0)
     {
-        const uintptr_t luSource = reinterpret_cast<uintptr_t>(m_Bin.GetBase());
-        RelocateForMainMemory(luSource, mpDispatchBinOutputAddress, mpDispatchBinMasterAddress);
-        void* const lpDestination = reinterpret_cast<void*>(mpDispatchBinOutputAddress);
-        const DispatchCommand* const lpSource = m_Bin.GetBase();
-        if (lpDestination != lpSource)
-            std::memcpy(lpDestination, lpSource,
-                        sizeof(DispatchCommand) * m_Bin.GetSizeQwords());
+        RelocateForMainMemory(reinterpret_cast<uintptr_t>(GetBin().GetBase()), mpDispatchBinOutputAddress, mpDispatchBinMasterAddress);
+
+        void* lpDispatchBinOutput = reinterpret_cast<void*>(mpDispatchBinOutputAddress);   // :2909
+        if (lpDispatchBinOutput != GetBin().GetBase())
+        {
+            std::memcpy(lpDispatchBinOutput, GetBin().GetBase(), GetBin().GetSizeQwords() * sizeof(DispatchCommand));
+        }
     }
     mpDispatchBinOutputAddress = 0;
 }

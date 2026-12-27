@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // Vector3Template, Vector2Template
 
 // BrnGraphics::Im3dSkyDomeVertex - the vertex used by the immediate-mode 3D sky-dome renderer
 // (CgsGraphics::ImRenderer<BrnGraphics::Im3dSkyDomeVertex>, driven by BrnSkyDomeManager::Render /
@@ -30,14 +31,8 @@ namespace BrnGraphics
 {
     struct Im3dSkyDomeVertex
     {
-        // element[0] @ +0x00 -- the outward ray direction for this dome vertex (a unit Vector3).
-        f32 mfDirectionX;          // +0x00
-        f32 mfDirectionY;          // +0x04
-        f32 mfDirectionZ;          // +0x08
-
-        // element[1] @ +0x0C -- {ray-sphere distance along the direction, the direction's XZ length}.
-        f32 mfRaySphereDistance;   // +0x0C
-        f32 mfXZLength;            // +0x10
+        rw::math::fpu::Vector3Template<f32> mDirection;   // BrnSkyDomeVertex.h:43; the unit direction of the vertex
+        rw::math::fpu::Vector2Template<f32> mDistances;   // BrnSkyDomeVertex.h:44; ray-sphere distance, XZ length
     };
 
     // The stride BrnSkyDomeManager::CreateGeometry allocates (20 * vertexCount).

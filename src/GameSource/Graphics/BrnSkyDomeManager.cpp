@@ -19,16 +19,6 @@
 
 #include <cmath>   // sqrtf / fabsf / sinf / cosf
 
-namespace
-{
-    rw::Resource AllocateSkyBuffer(rw::IResourceAllocator* lpAllocator,
-                                  const CgsResource::ResourceDescriptor& lrDescriptor)
-    {
-        return lpAllocator->DoAllocate(
-            reinterpret_cast<const rw::ResourceDescriptor&>(lrDescriptor), 0);
-    }
-}
-
 // =============================================================================================
 // The draw path (added 2026-07-29).
 //
@@ -105,16 +95,6 @@ float BrnSkyDomeManager::RaySphereDistance(
 // (lfs/fmuls/fmadds/fsqrts/fabs), with no call to any rw::math::fpu helper. It is therefore
 // reconstructed here store-for-store as plain scalar math; the two rodata constants are
 // flt_82001C98 = 1.0f (target magnitude) and flt_82013F90 = 0.001f (similarity epsilon).
-//
-// CreateGeometry allocates one sky-dome mesh (slices x sectors + apex) through the resource
-// allocator, exactly like EffectsVertexBufferManager::Construct: build a Parameters block,
-// GetResourceDescriptor, allocator->DoAllocate, Initialize, then lock/write/unlock. The
-// per-vertex normal is the current Y-rotation matrix applied to (cos(elev), sin(elev), 0),
-// with the elevation ramped as t^2 * (pi/2) across the slices; each vertex stores
-// {normal.xyz, RaySphereDistance(normal), sqrt(x^2 + z^2)}. The index buffer is a stitched
-// triangle strip (primitive type 6) with degenerate restarts between rings and a fan cap to
-// the apex. The two un-homed rwmath helpers (Matrix33FromYRotationAngle / Mult) are
-// reconstructed in rw/math/fpu/matrix33_operation.h.
 
 // BrnSkyDomeManager::Prepare  X360 0x82408DF0
 // Allocate both sky-dome meshes: a high-density main dome (45 slices x 22 sectors) and a
@@ -151,11 +131,10 @@ bool BrnSkyDomeManager::Release(rw::IResourceAllocator* lpAlloc)
     return true;
 }
 
-// BrnSkyDomeManager::CreateGeometry  X360 0x824076D8
-// Allocate and fill one sky-dome mesh: a ring of liSectorCount vertices per liSliceCount
-// elevation slices plus a single apex vertex, tessellated as a stitched triangle strip.
-// Vertex stride is 20 bytes (5 floats): {normal.x, normal.y, normal.z, ray-sphere distance,
-// sqrt(normal.x^2 + normal.z^2)}. Reconstructed store-for-store against the inlined asm.
+// BrnSkyDomeManager::CreateGeometry  X360 0x824076D8 (DWARF BrnSkyDomeManager.cpp:111)
+// Allocate and fill one sky-dome mesh: a ring of liSectorCount vertices per elevation slice plus the apex, and one
+// stitched triangle strip over them. rotY turns the slice's direction by one sector a vertex; every other slice starts
+// half a sector further. Statements in the order of the PS3 line table.
 void BrnSkyDomeManager::CreateGeometry(
     BrnGraphics::Im3dSkyDome* lpRenderer,
     rw::IResourceAllocator* lpAlloc,
@@ -165,248 +144,200 @@ void BrnSkyDomeManager::CreateGeometry(
     int32_t liSliceCount,
     int32_t liSectorCount)
 {
-    (void)lpRenderer;   // unused on X360 (the renderer arg is never read by CreateGeometry)
+    rw::math::fpu::Matrix33Template<float> rotY;     // :114
+    rw::math::fpu::Matrix33Template<float> rotYD;    // :115
+    rw::math::fpu::Matrix33Template<float> rotYDH;   // :116
 
-    // The sphere the rays are cast against, and the two per-sector Y-rotation matrices.
-    float laSkyCenter[3] = { 0.0f, -99000.0f, 0.0f };   // flt_82047BB4 = -99000.0f
-    const float lfSphereRadius = 100000.0f;             // flt_820080E8
+    rw::math::fpu::Vector3Template<float> lSkyCenter(0.0f, -99000.0f, 0.0f);   // :118, 0x82047BB4
+    rw::math::fpu::Vector2Template<float> lSkyRadii;                          // :119, no code in either build
 
-    const float lfSectorAngle = 6.2831855f / static_cast<float>(liSectorCount);   // 2*pi / sectors
-    float laRotSector[9];
-    rw::math::fpu::Matrix33FromYRotationAngle<float>(laRotSector, lfSectorAngle);
-    float laRotHalfSector[9];
-    rw::math::fpu::Matrix33FromYRotationAngle<float>(laRotHalfSector, lfSectorAngle * 0.5f);
+    rotY.SetIdentity();
+
+    f32 lfDAng = 6.2831855f / static_cast<f32>(liSectorCount);     // :123, 0x82001C94
+    rotYD = rw::math::fpu::Matrix33FromYRotationAngle<float>(lfDAng);          // :125
+    rotYDH = rw::math::fpu::Matrix33FromYRotationAngle<float>(lfDAng * 0.5f);  // :126
+
+    f32 lfF = 0.0f;                                                     // :128
+    f32 lfFD = 1.0f / static_cast<f32>(liSliceCount);              // :129
+
+    int32_t liVertex = 0;   // :131
+    int32_t liPoly = 0;     // :132
+    int32_t liInd = 0;      // :133
+    int32_t liSector;       // :134
+    int32_t liSlice;        // :135
 
     CGS_ASSERT_AT(lpAlloc, "lpAlloc", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 137);
     CGS_ASSERT_AT(lppVertexBuffer, "lppVertexBuffer", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 138);
     CGS_ASSERT_AT(lppIndexBuffer, "lppIndexBuffer", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 139);
     CGS_ASSERT_AT(lpDrawIndexedParams, "lpDrawIndexedParams", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 140);
 
-    const int32_t liVertexCount = liSliceCount * liSectorCount + 1;
-    const int32_t liSliceCountMinusOne = liSliceCount - 1;
-    const int32_t liIndexCount =
-        (2 * liSectorCount + 3) * (liSliceCount - 1) + 2 * liSectorCount + liSliceCount + 1;
+    int32_t liVertexCount = liSliceCount * liSectorCount + 1;                                                          // :143
+    int32_t liIndexCount = (liSliceCount - 1) * (2 * liSectorCount + 3) + 2 * liSectorCount + liSliceCount + 1;         // :144
 
-    // ---- Vertex buffer -------------------------------------------------------------------
-    renderengine::VertexBuffer::Parameters lVbParams;
-    lVbParams.SetType(0u);
-    lVbParams.SetBufferSize(static_cast<u32>(20 * liVertexCount));
-
-    rw::ResourceDescriptor lVbResDesc = renderengine::VertexBuffer::GetResourceDescriptor(lVbParams);
-    rw::Resource lVbResource = lpAlloc->DoAllocate(lVbResDesc, 0);
-    CGS_ASSERT_AT(lVbResource.m_baseResources[0], "vbResource.GetMemoryResource()", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 154);
-
-    renderengine::VertexBuffer* lpVbHeader = renderengine::VertexBuffer::Initialize(lVbResource, lVbParams);
-    *lppVertexBuffer = lpVbHeader;
-    CGS_ASSERT_AT(*lppVertexBuffer, "NULL != (*lppVertexBuffer)", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 158);
-
-    lpDrawIndexedParams->SetBaseVertexIndex(0u);
-
-    lpVbHeader->Xbox2UnSet();
-    u8* const lpVertexBase = static_cast<u8*>(D3DVertexBuffer_Lock(lpVbHeader, 0, 0, 0));
-
-    float laCurrent[9] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f };   // identity
-    int32_t liVertex = 0;
-    const float lfElevationStep = 1.0f / static_cast<float>(liSliceCount);
-    float lfElevationAccum = 0.0f;
-    float lfElevationParam = 0.0f;
-    for (int32_t liSlice = 0; liSlice < liSliceCount; ++liSlice)
     {
-        const float lfElevation = (lfElevationParam * lfElevationParam) * 1.5707964f;   // t^2 * pi/2
-        const float lfSin = static_cast<float>(std::sin(lfElevation));
-        const float lfCos = static_cast<float>(std::cos(lfElevation));
+        renderengine::VertexBuffer::Parameters lVertexBufferParams;   // :148
+        lVertexBufferParams.SetType(0);
+        lVertexBufferParams.SetBufferSize(liVertexCount * sizeof(BrnGraphics::Im3dSkyDomeVertex));
 
-        float* lpWrite = reinterpret_cast<float*>(lpVertexBase + 20 * liVertex);
-        liVertex += liSectorCount;
-        for (int32_t liSector = 0; liSector < liSectorCount; ++liSector)
+        rw::ResourceDescriptor vbResDesc = renderengine::VertexBuffer::GetResourceDescriptor(lVertexBufferParams);   // :152
+        rw::Resource vbResource = lpAlloc->Allocate(vbResDesc, 0);                                                    // :153
+        CGS_ASSERT_AT(vbResource.GetMemoryResource(), "vbResource.GetMemoryResource()", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 154);
+
+        *lppVertexBuffer = renderengine::VertexBuffer::Initialize(vbResource, lVertexBufferParams);   // :157
+        CGS_ASSERT_AT(NULL != (*lppVertexBuffer), "NULL != (*lppVertexBuffer)", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 158);
+    }
+
+    lpDrawIndexedParams->SetBaseVertexIndex(0);
+
+    renderengine::VertexBuffer::BatchIterator batchIterator;   // :167
+    CGS_ASSERT_AT((*lppVertexBuffer)->Lock(renderengine::VertexBuffer::LOCK_WRITE, batchIterator),
+                  "(*lppVertexBuffer)->Lock(renderengine::VertexBuffer::LOCK_WRITE, batchIterator)", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 168);
+    BrnGraphics::Im3dSkyDomeVertex* lpaWriteVertex = static_cast<BrnGraphics::Im3dSkyDomeVertex*>(batchIterator.GetLockedBuffer());   // :169
+
+    for (liSlice = 0; liSlice < liSliceCount; liSlice++)   // :171
+    {
+        f32 lfAng = lfF * lfF * 1.5707964f;          // :173, 0x82047B38
+        f32 lfS = rw::math::fpu::Sin(lfAng), lfC = rw::math::fpu::Cos(lfAng);   // :174
+        rw::math::fpu::Vector3Template<float> lNrm_(lfC, lfS, 0.0f);                  // :176
+
+        for (liSector = 0; liSector < liSectorCount; liSector++)   // :180
         {
-            // normal = current * (cos, sin, 0)  (column-major; third column * 0)
-            const float lfNormalX = laCurrent[0] * lfCos + laCurrent[3] * lfSin + laCurrent[6] * 0.0f;
-            const float lfNormalY = laCurrent[1] * lfCos + laCurrent[4] * lfSin + laCurrent[7] * 0.0f;
-            const float lfNormalZ = laCurrent[2] * lfCos + laCurrent[5] * lfSin + laCurrent[8] * 0.0f;
+            rw::math::fpu::Vector3Template<float> lNrm = lNrm_ * rotY;                 // :182
+            f32 lrDistance;                                                     // :183
+            lrDistance = RaySphereDistance(lNrm, lSkyCenter, 100000.0f);               // :185, 0x820080E8
 
-            float laDirection[3] = { lfNormalX, lfNormalY, lfNormalZ };
-            const float lfDistance = RaySphereDistance(
-                reinterpret_cast<const rw::math::fpu::Vector3Template<float>&>(laDirection[0]),
-                reinterpret_cast<const rw::math::fpu::Vector3Template<float>&>(laSkyCenter[0]),
-                lfSphereRadius);
+            lpaWriteVertex[liVertex].mDirection = lNrm;
+            lpaWriteVertex[liVertex].mDistances.SetX(lrDistance);                      // :189
+            lpaWriteVertex[liVertex].mDistances.SetY(sqrtf(lNrm.X() * lNrm.X() + lNrm.Z() * lNrm.Z()));   // :191
 
-            lpWrite[0] = lfNormalX;
-            lpWrite[1] = lfNormalY;
-            lpWrite[2] = lfNormalZ;
-            lpWrite[3] = lfDistance;
-            lpWrite[4] = static_cast<float>(std::sqrt(lfNormalX * lfNormalX + lfNormalZ * lfNormalZ));
-            lpWrite += 5;
-
-            float laNext[9];
-            rw::math::fpu::Mult<float>(laNext, laRotSector, laCurrent);
-            for (int32_t liElement = 0; liElement < 9; ++liElement)
-            {
-                laCurrent[liElement] = laNext[liElement];
-            }
+            liVertex++;                                                               // :194
+            rotY = rotYD * rotY;                                                      // :196
         }
 
-        lfElevationAccum += lfElevationStep;
-        if (liSlice % 2)
+        lfF += lfFD;               // :199
+        if ((liSlice % 2) == 0)    // :201
         {
-            // Odd slice: reset the rotation to identity for the next ring.
-            laCurrent[0] = 1.0f; laCurrent[1] = 0.0f; laCurrent[2] = 0.0f;
-            laCurrent[3] = 0.0f; laCurrent[4] = 1.0f; laCurrent[5] = 0.0f;
-            laCurrent[6] = 0.0f; laCurrent[7] = 0.0f; laCurrent[8] = 1.0f;
+            rotY = rotYDH;
         }
         else
         {
-            // Even slice: offset the next ring by half a sector (staggered strip).
-            for (int32_t liElement = 0; liElement < 9; ++liElement)
-            {
-                laCurrent[liElement] = laRotHalfSector[liElement];
-            }
+            rotY.SetIdentity();
         }
-        lfElevationParam = lfElevationAccum;
     }
 
-    // Apex vertex (straight up).
     {
-        float laDirection[3] = { 0.0f, 1.0f, 0.0f };
-        const float lfDistance = RaySphereDistance(
-            reinterpret_cast<const rw::math::fpu::Vector3Template<float>&>(laDirection[0]),
-            reinterpret_cast<const rw::math::fpu::Vector3Template<float>&>(laSkyCenter[0]),
-            lfSphereRadius);
-        float* lpApex = reinterpret_cast<float*>(lpVertexBase + 20 * liVertex);
-        lpApex[0] = 0.0f;
-        lpApex[1] = 1.0f;
-        lpApex[2] = 0.0f;
-        lpApex[3] = lfDistance;
-        lpApex[4] = static_cast<float>(std::sqrt(0.0f));
+        rw::math::fpu::Vector3Template<float> lNrm;    // :208
+        f32 lrDistance;                          // :209
+        lNrm.Set(0.0f, 1.0f, 0.0f);
+        lrDistance = RaySphereDistance(lNrm, lSkyCenter, 100000.0f);   // :213
+
+        lpaWriteVertex[liVertex].mDirection = lNrm;                    // :216
+        lpaWriteVertex[liVertex].mDistances.SetX(lrDistance);          // :217
+        lpaWriteVertex[liVertex].mDistances.SetY(sqrtf(lNrm.X() * lNrm.X() + lNrm.Z() * lNrm.Z()));   // :219
+        liVertex++;
     }
-    CGS_ASSERT_AT(liVertex + 1 == liVertexCount, "liVertex == liVertexCount", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 224);
 
-    D3DVertexBuffer_Unlock(lpVbHeader);
+    CGS_ASSERT_AT(liVertex == liVertexCount, "liVertex == liVertexCount", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 224);
 
-    // Cache the horizon (+X) and zenith (+Y) ray-sphere distances on the manager.
+    (*lppVertexBuffer)->Unlock(batchIterator);   // :227
+
+    mrHorizonDistance = RaySphereDistance(rw::math::fpu::Vector3Template<float>(1.0f, 0.0f, 0.0f), lSkyCenter, 100000.0f);   // :229
+    mrZenithDistance = RaySphereDistance(rw::math::fpu::Vector3Template<float>(0.0f, 1.0f, 0.0f), lSkyCenter, 100000.0f);    // :230
+
     {
-        float laDirection[3] = { 1.0f, 0.0f, 0.0f };
-        mrHorizonDistance = RaySphereDistance(
-            reinterpret_cast<const rw::math::fpu::Vector3Template<float>&>(laDirection[0]),
-            reinterpret_cast<const rw::math::fpu::Vector3Template<float>&>(laSkyCenter[0]),
-            lfSphereRadius);
+        renderengine::IndexBuffer::Parameters lIndexBufferParams;   // :234
+        lIndexBufferParams.SetType(0);
+        lIndexBufferParams.SetDepth(16);
+        lIndexBufferParams.SetNumIndices(liIndexCount);
+
+        rw::ResourceDescriptor ibResDesc = renderengine::IndexBuffer::GetResourceDescriptor(lIndexBufferParams);   // :240
+        rw::Resource ibResource = lpAlloc->Allocate(ibResDesc, 0);                                                  // :241
+        CGS_ASSERT_AT(ibResource.GetMemoryResource(), "ibResource.GetMemoryResource()", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 242);
+
+        *lppIndexBuffer = renderengine::IndexBuffer::Initialize(ibResource, lIndexBufferParams);   // :244
+        CGS_ASSERT_AT((*lppIndexBuffer), "(*lppIndexBuffer)", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 245);
     }
-    {
-        float laDirection[3] = { 0.0f, 1.0f, 0.0f };
-        mrZenithDistance = RaySphereDistance(
-            reinterpret_cast<const rw::math::fpu::Vector3Template<float>&>(laDirection[0]),
-            reinterpret_cast<const rw::math::fpu::Vector3Template<float>&>(laSkyCenter[0]),
-            lfSphereRadius);
-    }
 
-    // ---- Index buffer --------------------------------------------------------------------
-    renderengine::IndexBuffer::Parameters lIbParams;
-    lIbParams.type = 0u;
-    lIbParams.depth = 16u;                            // 16-bit indices
-    lIbParams.numIndices = static_cast<u32>(liIndexCount);
-
-    // ARTIST expands the header-inline IndexBuffer::GetResourceDescriptor (DWARF indexbuffer.h:112) here.
-    rw::ResourceDescriptor lIbResDesc = renderengine::IndexBuffer::GetResourceDescriptor(lIbParams);
-
-    rw::Resource lIbResource = AllocateSkyBuffer(lpAlloc, lIbResDesc);
-    CGS_ASSERT_AT(lIbResource.m_baseResources[0], "ibResource.GetMemoryResource()", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 242);
-
-    renderengine::IndexBuffer* lpIbHeader = renderengine::IndexBuffer::Initialize(lIbResource, lIbParams);
-    *lppIndexBuffer = lpIbHeader;
-    CGS_ASSERT_AT(*lppIndexBuffer, "(*lppIndexBuffer)", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 245);
-
-    lpDrawIndexedParams->SetStartIndex(0u);
-    lpDrawIndexedParams->SetIndexCount(static_cast<u32>(liIndexCount));
+    lpDrawIndexedParams->SetStartIndex(0);
+    lpDrawIndexedParams->SetIndexCount(liIndexCount);
     lpDrawIndexedParams->SetPrimitiveType(static_cast<renderengine::PrimitiveType>(6));
 
-    renderengine::IndexBuffer::Locked lLockInfo;
-    const bool liLocked = lpIbHeader->Lock(renderengine::IndexBuffer::LOCK_WRITE, lLockInfo);
-    CGS_ASSERT_AT(liLocked,
-               "(*lppIndexBuffer)->Lock(renderengine::IndexBuffer::LOCK_WRITE, lLockedBuffer)", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 257);
+    int32_t itp = liVertex - 1;   // :253, the apex
+    int32_t i00, i10;     // :254
 
-    u16* const lpIndices = reinterpret_cast<u16*>(lLockInfo.indices);
-    int32_t liInd = 0;
-    int32_t liSlice = 0;
-    if (liSliceCountMinusOne > 0)
+    renderengine::IndexBuffer::Locked lLockedBuffer;   // :256
+    CGS_ASSERT_AT((*lppIndexBuffer)->Lock(renderengine::IndexBuffer::LOCK_WRITE, lLockedBuffer),
+                  "(*lppIndexBuffer)->Lock(renderengine::IndexBuffer::LOCK_WRITE, lLockedBuffer)", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 257);
+    uint16_t* lpu16DestIndices = static_cast<uint16_t*>(lLockedBuffer.indices);   // :258
+
+    for (liSlice = 0; liSlice < liSliceCount - 1; liSlice++)   // :260
     {
-        int32_t liRowBase = 0;
-        do
+        i00 = liSlice * liSectorCount;           // :262
+        i10 = (liSlice + 1) * liSectorCount;     // :263
+
+        if (liSlice != 0)                        // :265
         {
-            const int32_t liNextRowBase = liRowBase + liSectorCount;
-            int32_t liLower = liRowBase;
-            int32_t liUpper = liRowBase + liSectorCount;
-            if (liSlice)
+            if ((liSlice % 2) == 0)              // :268
             {
-                lpIndices[liInd++] = static_cast<u16>((liSlice % 2) ? liNextRowBase : liRowBase);
-            }
-            if (liSectorCount > 0)
-            {
-                int32_t liRemaining = liSectorCount;
-                do
-                {
-                    if (liSlice % 2)
-                    {
-                        lpIndices[liInd] = static_cast<u16>(liUpper);
-                        lpIndices[liInd + 1] = static_cast<u16>(liLower);
-                    }
-                    else
-                    {
-                        lpIndices[liInd] = static_cast<u16>(liLower);
-                        lpIndices[liInd + 1] = static_cast<u16>(liUpper);
-                    }
-                    liInd += 2;
-                    --liRemaining;
-                    ++liLower;
-                    ++liUpper;
-                }
-                while (liRemaining);
-            }
-            int32_t liDegenerate;
-            if (liSlice % 2)
-            {
-                liDegenerate = liRowBase;
-                lpIndices[liInd] = static_cast<u16>(liNextRowBase);
+                lpu16DestIndices[liInd++] = static_cast<uint16_t>(liSlice * liSectorCount);
             }
             else
             {
-                liDegenerate = liRowBase + liSectorCount;
-                lpIndices[liInd] = static_cast<u16>(liRowBase);
+                lpu16DestIndices[liInd++] = static_cast<uint16_t>((liSlice + 1) * liSectorCount);
             }
-            ++liSlice;
-            liRowBase += liSectorCount;
-            lpIndices[liInd + 1] = static_cast<u16>(liDegenerate);
-            lpIndices[liInd + 2] = static_cast<u16>(liDegenerate);
-            liInd += 3;
         }
-        while (liSlice < liSliceCountMinusOne);
+
+        for (liSector = 0; liSector < liSectorCount; liSector++)   // :279
+        {
+            if ((liSlice % 2) == 0)              // :281
+            {
+                lpu16DestIndices[liInd++] = static_cast<uint16_t>(i00);
+                lpu16DestIndices[liInd++] = static_cast<uint16_t>(i10);
+            }
+            else
+            {
+                lpu16DestIndices[liInd++] = static_cast<uint16_t>(i10);
+                lpu16DestIndices[liInd++] = static_cast<uint16_t>(i00);
+            }
+
+            i00++;   // :296
+            i10++;   // :297
+        }
+
+        if ((liSlice % 2) == 0)                  // :304
+        {
+            lpu16DestIndices[liInd++] = static_cast<uint16_t>(liSlice * liSectorCount);   // :306
+            lpu16DestIndices[liInd++] = static_cast<uint16_t>((liSlice + 1) * liSectorCount);   // :307
+            lpu16DestIndices[liInd++] = static_cast<uint16_t>((liSlice + 1) * liSectorCount);   // :310
+        }
+        else
+        {
+            lpu16DestIndices[liInd++] = static_cast<uint16_t>((liSlice + 1) * liSectorCount);   // :314
+            lpu16DestIndices[liInd++] = static_cast<uint16_t>(liSlice * liSectorCount);   // :315
+            lpu16DestIndices[liInd++] = static_cast<uint16_t>(liSlice * liSectorCount);   // :318
+        }
     }
 
-    const int32_t liLastRowBase = liSlice * liSectorCount;
+    i00 = liSlice * liSectorCount;
     CGS_ASSERT_AT(liSlice != 0, "liSlice != 0", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 326);
 
-    int32_t liCap = liInd + 2;
-    lpIndices[liInd] = static_cast<u16>(liLastRowBase);
-    lpIndices[liInd + 1] = static_cast<u16>(liLastRowBase);
-    int32_t liRunning = liLastRowBase;
-    if (liSectorCount > 1)
-    {
-        int32_t liRemaining = liSectorCount - 1;
-        do
-        {
-            lpIndices[liCap] = static_cast<u16>(liVertex);   // apex vertex index
-            ++liRunning;
-            lpIndices[liCap + 1] = static_cast<u16>(liRunning);
-            liCap += 2;
-            --liRemaining;
-        }
-        while (liRemaining);
-    }
-    lpIndices[liCap] = static_cast<u16>(liVertex);           // apex vertex index
-    lpIndices[liCap + 1] = static_cast<u16>(liLastRowBase);
-    lpIndices[liCap + 2] = static_cast<u16>(liLastRowBase);
-    CGS_ASSERT_AT(liCap + 3 == liIndexCount, "liInd == liIndexCount", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 353);
+    lpu16DestIndices[liInd++] = static_cast<uint16_t>(i00);   // :329
+    lpu16DestIndices[liInd++] = static_cast<uint16_t>(i00);   // :330
 
-    lpIbHeader->Unlock(lLockInfo);
+    for (liSector = 1; liSector < liSectorCount; liSector++)   // :334
+    {
+        i00++;
+        lpu16DestIndices[liInd++] = static_cast<uint16_t>(itp);            // :338
+        lpu16DestIndices[liInd++] = static_cast<uint16_t>(i00);            // :339
+    }
+
+    i00 = liSlice * liSectorCount;
+    lpu16DestIndices[liInd++] = static_cast<uint16_t>(itp);                       // :347
+    lpu16DestIndices[liInd++] = static_cast<uint16_t>(i00);
+    lpu16DestIndices[liInd++] = static_cast<uint16_t>(i00);
+
+    CGS_ASSERT_AT(liInd == liIndexCount, "liInd == liIndexCount", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 353);
+    (*lppIndexBuffer)->Unlock(lLockedBuffer);   // :354
 }
 
 // BrnSkyDomeManager::Render  X360 0x82400238

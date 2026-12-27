@@ -44,6 +44,10 @@
 
 namespace CgsGraphics
 {
+    // DWARF CgsOcclusionCullManager.cpp:40, ARTIST 0x820D183C (3F8020C5): the last word before the unit's shader programs. It keeps the
+    // font renderer's constants in the holes behind the programs (0x820D213C on).
+    static const f32 KF_OCCLUSION_BOUNDING_BOX_RADIUS = 1.001f;
+
     CGS_STATIC_ASSERT((sizeof(Matrix44) == 0x40),
                   "ARTIST Construct allocates one 64-byte Matrix44 per query slot");
 
@@ -79,15 +83,15 @@ namespace CgsGraphics
             maCubeVertices[liCount].mv4Colour = renderengine::RGBA8(rw::RGBA(255, static_cast<u8>(liCount * 8), 0, 255));
         }
 
-        // The corners reach a little past the unit box: 1.001 is 0x820D183C, -1.001 is 0x820D6E80.
-        maCubeVertices[0].mv3Pos = Vector3(-1.001f, 1.001f, -1.001f);
-        maCubeVertices[1].mv3Pos = Vector3(1.001f, 1.001f, -1.001f);
-        maCubeVertices[2].mv3Pos = Vector3(1.001f, -1.001f, -1.001f);
-        maCubeVertices[3].mv3Pos = Vector3(-1.001f, -1.001f, -1.001f);
-        maCubeVertices[4].mv3Pos = Vector3(-1.001f, -1.001f, 1.001f);
-        maCubeVertices[5].mv3Pos = Vector3(1.001f, -1.001f, 1.001f);
-        maCubeVertices[6].mv3Pos = Vector3(1.001f, 1.001f, 1.001f);
-        maCubeVertices[7].mv3Pos = Vector3(-1.001f, 1.001f, 1.001f);
+        // The corners reach a little past the unit box: the negated constant is the literal at 0x820D6E80.
+        maCubeVertices[0].mv3Pos = Vector3(-KF_OCCLUSION_BOUNDING_BOX_RADIUS, KF_OCCLUSION_BOUNDING_BOX_RADIUS, -KF_OCCLUSION_BOUNDING_BOX_RADIUS);
+        maCubeVertices[1].mv3Pos = Vector3(KF_OCCLUSION_BOUNDING_BOX_RADIUS, KF_OCCLUSION_BOUNDING_BOX_RADIUS, -KF_OCCLUSION_BOUNDING_BOX_RADIUS);
+        maCubeVertices[2].mv3Pos = Vector3(KF_OCCLUSION_BOUNDING_BOX_RADIUS, -KF_OCCLUSION_BOUNDING_BOX_RADIUS, -KF_OCCLUSION_BOUNDING_BOX_RADIUS);
+        maCubeVertices[3].mv3Pos = Vector3(-KF_OCCLUSION_BOUNDING_BOX_RADIUS, -KF_OCCLUSION_BOUNDING_BOX_RADIUS, -KF_OCCLUSION_BOUNDING_BOX_RADIUS);
+        maCubeVertices[4].mv3Pos = Vector3(-KF_OCCLUSION_BOUNDING_BOX_RADIUS, -KF_OCCLUSION_BOUNDING_BOX_RADIUS, KF_OCCLUSION_BOUNDING_BOX_RADIUS);
+        maCubeVertices[5].mv3Pos = Vector3(KF_OCCLUSION_BOUNDING_BOX_RADIUS, -KF_OCCLUSION_BOUNDING_BOX_RADIUS, KF_OCCLUSION_BOUNDING_BOX_RADIUS);
+        maCubeVertices[6].mv3Pos = Vector3(KF_OCCLUSION_BOUNDING_BOX_RADIUS, KF_OCCLUSION_BOUNDING_BOX_RADIUS, KF_OCCLUSION_BOUNDING_BOX_RADIUS);
+        maCubeVertices[7].mv3Pos = Vector3(-KF_OCCLUSION_BOUNDING_BOX_RADIUS, KF_OCCLUSION_BOUNDING_BOX_RADIUS, KF_OCCLUSION_BOUNDING_BOX_RADIUS);
 
         mau16CubeIndices[0] = 0;
         mau16CubeIndices[1] = 1;

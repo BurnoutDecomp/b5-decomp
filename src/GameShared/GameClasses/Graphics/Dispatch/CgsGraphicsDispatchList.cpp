@@ -33,8 +33,8 @@ namespace
     }
 }
 
-static const char KAC_ARTIST_ASSERT_CPP[] = "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcher.cpp";
-static const char KAC_ARTIST_ASSERT_HEADER[] = "..\\..\\..\\GameShared\\GameClasses\\Graphics\\Dispatch\\CgsDispatcher.h";
+#define KAC_ARTIST_ASSERT_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcher.cpp"
+#define KAC_ARTIST_ASSERT_HEADER "..\\..\\..\\GameShared\\GameClasses\\Graphics\\Dispatch\\CgsDispatcher.h"
 }
 
 namespace CgsGraphics
@@ -193,3 +193,5 @@ void DispatchList::Append(DispatchList* lpListToAppend)
     }
 }
 }
+#undef KAC_ARTIST_ASSERT_CPP
+#undef KAC_ARTIST_ASSERT_HEADER

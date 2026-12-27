@@ -209,24 +209,11 @@ namespace CgsGraphics
         shadow::Device::FlushVertexProgramState();
         renderengine::Device::BeginDirectDraw(mDirectDrawParameters, lDirectDrawBatchIterator);
         CGS_ASSERT_AT(lpVertices, "lpVertices", CGS_ARTIST_CGSIMRENDERER_H_FILE, 676);
-        if (lDirectDrawBatchIterator.BeginBatch(lnNumVertices, lVertexIterator))
-        {
-            for (u32 i = 0; i < lnNumVertices; ++i)
-                lVertexIterator.Write(lpVertices[i]);
-            lDirectDrawBatchIterator.EndBatch(lVertexIterator);
-        }
+        lDirectDrawBatchIterator.BeginBatch(lnNumVertices, lVertexIterator);
+        for (u32 i = 0; i < lnNumVertices; ++i)   // :678, in the function's own scope: ARTIST unrolls the scalar copies by four (0x823C7120)
+            lVertexIterator.Write(lpVertices[i]);
+        lDirectDrawBatchIterator.EndBatch(lVertexIterator);
     }
-
-    // These three keep their own native upload paths until their vertex iterators are recovered.
-    struct Basic2dColouredVertex;
-    struct BasicColouredTexturedVertex;
-    struct BasicColouredVertex;
-    template <> void ImRenderer<Basic2dColouredVertex>::Render(
-        renderengine::PrimitiveType lePrimitiveType, const Basic2dColouredVertex* lpVertices, u32 luCount);
-    template <> void ImRenderer<BasicColouredTexturedVertex>::Render(
-        renderengine::PrimitiveType lePrimitiveType, const BasicColouredTexturedVertex* lpVertices, u32 luCount);
-    template <> void ImRenderer<BasicColouredVertex>::Render(
-        renderengine::PrimitiveType lePrimitiveType, const BasicColouredVertex* lpVertices, u32 luCount);
 }
 
 

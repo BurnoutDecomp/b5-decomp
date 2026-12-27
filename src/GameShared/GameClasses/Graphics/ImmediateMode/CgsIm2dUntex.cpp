@@ -11,17 +11,6 @@
 #include "GameShared/GameClasses/Graphics/CgsResourceAllocatorCreate.h"
 
 
-namespace CgsGraphics
-{
-namespace
-{
-
-
-    const u32 KU_VERTEX_STRIDE      = 12u;
-    const u32 KU_FENCE_BYTE_THRESHOLD = 0x80000u;
-}
-} // namespace CgsGraphics
-
 namespace shadow
 {
     void DeviceSetVertexProgramInternal(void* lpVertexProgram);
@@ -83,43 +72,8 @@ void Im2dUntex::Construct(rw::IResourceAllocator* lpAllocator)
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dSetTransform.inl"
 
-template <>
-void ImRenderer<Basic2dColouredVertex>::Render(renderengine::PrimitiveType lePrimitiveType, const Basic2dColouredVertex* lpVertices, u32 luCount)
-{
-    CGS_ASSERT_AT(mgpActiveRenderer == static_cast<ImRendererBase*>(this), "mgpActiveRenderer == this",
-                  CGS_ARTIST_CGSIMRENDERER_H_FILE, 667);
-
-    mDirectDrawParameters.SetPrimitiveType(lePrimitiveType);
-
-    shadow::Device::FlushVertexProgramState();
-
-    const D3DPRIMITIVETYPE leType = static_cast<D3DPRIMITIVETYPE>(mDirectDrawParameters.GetPrimitiveType());
-    D3DDevice* const lpDevice = gpD3DDevice;
-
-    CGS_ASSERT_AT(lpVertices != 0, "lpVertices", CGS_ARTIST_CGSIMRENDERER_H_FILE, 676);
-
-    if ((KU_VERTEX_STRIDE * luCount) > KU_FENCE_BYTE_THRESHOLD)
-    {
-        D3DDevice_InsertFence(lpDevice);
-    }
-
-    void* lpRing = D3DDevice_BeginVertices(lpDevice, leType, luCount, KU_VERTEX_STRIDE);
-
-    u32* lpDst = reinterpret_cast<u32*>(lpRing);
-    {
-        const u8* lpSrc = reinterpret_cast<const u8*>(lpVertices);
-        for (u32 luVertex = 0; luVertex < luCount; ++luVertex)
-        {
-            const u32* lpVertexWords = reinterpret_cast<const u32*>(lpSrc + luVertex * KU_VERTEX_STRIDE);
-            lpDst[0] = lpVertexWords[0];   // mv2Pos.x (float bits)
-            lpDst[1] = lpVertexWords[1];   // mv2Pos.y (float bits)
-            lpDst[2] = lpVertexWords[2];   // mv4Colour (packed dword)
-            lpDst += 3;
-        }
-    }
-
-    D3DDevice_EndVertices(lpDevice);
-}
+// ImRenderer<V>::Render is header-inline (CgsImRenderer.h).
+template void ImRenderer<Basic2dColouredVertex>::Render(renderengine::PrimitiveType, const Basic2dColouredVertex*, u32);
 
 template void ImRenderer<Basic2dColouredVertex>::Construct(
     rw::IResourceAllocator*, const void* const*, const u32*, const void* const*, const u32*, s8);

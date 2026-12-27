@@ -119,9 +119,8 @@ namespace shadow
     {
         char maData[renderengine::VertexProgramState::X360NoBindStorageSize];
     };
-    static const char KAC_ARTIST_SHADOW_HEADER[] = "..\\..\\..\\GameShared\\GameClasses\\Graphics/Dispatch/shadowingdevice.h";
-    static const char KAC_ARTIST_SHADOW_SOURCE[] =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/shadowingdevice.cpp";
+#define KAC_ARTIST_SHADOW_HEADER "..\\..\\..\\GameShared\\GameClasses\\Graphics/Dispatch/shadowingdevice.h"
+#define KAC_ARTIST_SHADOW_SOURCE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/shadowingdevice.cpp"
 
     static VertexProgramStateData sVertexProgramStateData;
     static rw::Resource sVertexProgramStateResource;
@@ -1153,3 +1152,5 @@ namespace shadow
         m_Shadow.m_pMeshState = 0;
     }
 }
+#undef KAC_ARTIST_SHADOW_HEADER
+#undef KAC_ARTIST_SHADOW_SOURCE
