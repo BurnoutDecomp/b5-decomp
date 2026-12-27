@@ -8,7 +8,6 @@
 #include "SDKs/EATech/Apt/AptInit.h"
 #include "eathread/eathread.h"
 #include "eathread/eathread_mutex.h"
-extern EA::Thread::ThreadId gAptSimThreadId;
 #include "SDKs/EATech/include/Apt/AptCharacterAnimationInst.h" // native embedded movie accessor
 // ===========================================================================
 // EATech Apt -- AptCharacterAnimation accessors.   DECOMPILED from the PS3
@@ -346,12 +345,14 @@ void AptCharacterAnimation::ExecuteInitActions(void* pCIH, int32_t nId)
 }
 
 // ARTIST 0x82AF77B0: inverse relocation of the native 32-bit records.
-void AptCharacterAnimation::Unresolve(intptr_t nBase)
+void AptCharacterAnimation::Unresolve(void* pBase)
 {
+    const intptr_t nBase = reinterpret_cast<intptr_t>(pBase);
     mnParsedValueCount = 0;
 
     // Morph shapes go back to ids; an imported character loses the reference Link took.
-    for (int32_t i = 0; i < mnCharacterCount; ++i)
+    int32_t i;
+    for (i = 0; i < mnCharacterCount; ++i)
     {
         if (mpCharacterTable[i])
         {
@@ -372,7 +373,7 @@ void AptCharacterAnimation::Unresolve(intptr_t nBase)
         }
     }
 
-    for (int32_t i = 0; i < mnCharacterCount; ++i)
+    for (i = 0; i < mnCharacterCount; ++i)
     {
         if (mpCharacterTable[i] && IsImport(i) == -1)
         {
@@ -401,8 +402,7 @@ void AptCharacterAnimation::Unresolve(intptr_t nBase)
                 if (mpCharacterTable[i]->mbTextureLoaded)
                 {
                     // On the simulation thread the texture waits in the release queue (0x82AF7A80..0x82AF7AC8).
-                    const EA::Thread::ThreadId lSimThreadId = gAptSimThreadId;
-                    if (lSimThreadId == EA::Thread::GetThreadId())
+                    if (AptIsSimulationThread())
                     {
                         gAptFreeTextureMutex.Lock();
                         gAptDeferredReleaseQueue[gAptDeferredReleaseCount++] = static_cast<AptCharacterImage*>(mpCharacterTable[i])->mTexture;
@@ -428,13 +428,13 @@ void AptCharacterAnimation::Unresolve(intptr_t nBase)
         }
     }
 
-    for (int32_t i = 0; i < mnImportCount; ++i)
+    for (i = 0; i < mnImportCount; ++i)
     {
         mpImportTable[i].mpFile = AptFilePtr();
         mpCharacterTable[mpImportTable[i].mnId] = 0;
     }
 
-    for (int32_t i = 0; i < mnCharacterCount; ++i)
+    for (i = 0; i < mnCharacterCount; ++i)
     {
         if (mpCharacterTable[i])
         {
@@ -444,13 +444,13 @@ void AptCharacterAnimation::Unresolve(intptr_t nBase)
     }
     mpCharacterTable = mpCharacterTable ? reinterpret_cast<AptCharacter**>(reinterpret_cast<intptr_t>(mpCharacterTable) - nBase) : 0;
 
-    for (int32_t i = 0; i < mnImportCount; ++i)
+    for (i = 0; i < mnImportCount; ++i)
     {
         mpImportTable[i].mpImportFileName = mpImportTable[i].mpImportFileName ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(mpImportTable[i].mpImportFileName) - nBase) : 0;
         mpImportTable[i].mpClassName = mpImportTable[i].mpClassName ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(mpImportTable[i].mpClassName) - nBase) : 0;
     }
 
-    for (int32_t i = 0; i < mnInitListCount; ++i)
+    for (i = 0; i < mnInitListCount; ++i)
     {
         mpInitList[i].mpInitObject = mpInitList[i].mpInitObject ? reinterpret_cast<void*>(reinterpret_cast<intptr_t>(mpInitList[i].mpInitObject) - nBase) : 0;
         if (mpInitList[i].mnIndicator < 0)

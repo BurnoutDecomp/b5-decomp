@@ -81,8 +81,6 @@ private:
 
     // --- Generated tables (extracted from X360 .rdata; see .cpp). ---
     // asso_values[256]: per-byte hash contribution (X360 byte_82F72CB0).
-    static const unsigned char asso_values[256];
     // wordlist[WORDLIST_SLOTS]: keyword entries indexed directly by hash value
     //                           (X360 off_82F79AB0). Empty slots hold {"",0}.
-    static const Entry         wordlist[WORDLIST_SLOTS];
 };

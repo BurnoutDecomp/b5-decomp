@@ -102,8 +102,10 @@ const unsigned char* AptActionInterpreter::runStream(
     if (nLength == -1)
         thisStack.pop();
 
+    // The values waiting for release go once the stack is empty but for an `undefined` (0x82ADD62C..0x82ADD664).
+    const int nStackSize = mOperandStack.mnTop;
     bool bIdle = false;
-    if (mOperandStack.mnTop == 0 || (mOperandStack.mnTop == 1 && stackAt(0) == gpUndefinedValue))
+    if (nStackSize == 0 || (nStackSize == 1 && stackAt(0) == gpUndefinedValue))
         bIdle = true;
     if (bIdle && gpValuesToRelease->GetNumValues() != 0)
         gpValuesToRelease->ReleaseValues();

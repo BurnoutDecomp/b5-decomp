@@ -21,6 +21,7 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"   // the deferred-release vector
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"              // mp__Proto__ (the MC parent-chain walk)
 #include "eathread/eathread.h"                                    // EA::Thread::GetThreadId / ThreadId
+#include "SDKs/EATech/Apt/AptInit.h"                               // AptIsSimulationThread, AptIsRenderThread
 
 #include "SDKs/EATech/include/Apt/AptValue/AptBoolean.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptLookup.h"
@@ -210,8 +211,6 @@ void AptValue::ForceDelete()
 //       compare the current thread (EA::Thread::GetThreadId) against.
 // ---------------------------------------------------------------------------
 extern AptValueVector* gpValuesToRelease;   // off_8324E51C
-extern EA::Thread::ThreadId gAptSimThreadId;      // AptInit.cpp
-extern void*                gAptRenderThreadId;   // AptGlobals.cpp (EA::Thread::ThreadId)
 
 // The active script "current target" MovieClips the parent-chain walk stops at
 // (X360 dword_8324D818 = the highlighted/current target, dword_8324D830 = the
@@ -254,9 +253,7 @@ AptValue::AptValue(AptVirtualFunctionTable_Indices eType)
     }
     else
     {
-        // ARTIST 0x82AE307C captures the simulation-thread ID before GetThreadId.
-        const EA::Thread::ThreadId lSimThreadId = gAptSimThreadId;
-        if (lSimThreadId == EA::Thread::GetThreadId())
+        if (AptIsSimulationThread())
         {
             SetReleaseAtEnd();
             AptValueVector* lpVec = gpValuesToRelease;
@@ -357,29 +354,30 @@ void AptValue::Release()
         return;
     }
 
-    if (!getAllowsDelayedDeletion())
+    if (getAllowsDelayedDeletion())
+    {
+        if (!IsReleaseAtEnd())
+        {
+            if (AptIsRenderThread())
+            {
+                ForceDelete();
+            }
+            // In the deferred vector, +4 mnCapacity is the live top and +0 mnTop is the limit. ARTIST reloads the
+            // vector after setting the flag.
+            else if (gpValuesToRelease->IsVectorFull())
+            {
+                ForceDelete();
+            }
+            else
+            {
+                SetReleaseAtEnd();
+                gpValuesToRelease->PushValue(this);   // full again: takes the mark back (0x82AE3298)
+            }
+        }
+    }
+    else
     {
         ForceDelete();
-    }
-    else if (!IsReleaseAtEnd())
-    {
-        // ARTIST 0x82AE3258 captures the render-thread ID before GetThreadId.
-        const EA::Thread::ThreadId lRenderThreadId = gAptRenderThreadId;
-        if (lRenderThreadId == EA::Thread::GetThreadId())
-        {
-            ForceDelete();
-        }
-        // In the deferred vector, +4 mnCapacity is the live top and +0 mnTop is the limit. ARTIST reloads the
-        // vector after setting the flag.
-        else if (!gpValuesToRelease->IsVectorFull())
-        {
-            SetReleaseAtEnd();
-            gpValuesToRelease->PushValue(this);   // full again: takes the mark back (0x82AE3298)
-        }
-        else
-        {
-            ForceDelete();
-        }
     }
 }
 

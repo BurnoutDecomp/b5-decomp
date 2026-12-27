@@ -30,6 +30,7 @@
 
 #include "eathread/eathread_storage.h"                       // EA::Thread::ThreadLocalStorage
 #include "eathread/eathread.h"                               // EA::Thread::GetThreadId / ThreadId
+#include "SDKs/EATech/Apt/AptInit.h"                          // AptIsRenderThread
 
 #include <new>   // placement new for the inline AptLinker sub-object
 
@@ -65,11 +66,6 @@ AptTarget* gpAptTargetTLS     = 0;   // off_8324E578
 // forces it to 1 across the sub-object teardown, then restores it, and uses its
 // pre-shutdown value to decide whether the render-root anchor can be freed inline
 // (this thread owns it) or must be deferred. Defined in AptGlobals.cpp.
-
-// dword_8324E504 -- the render/main thread id (a pointer-sized id;
-// EA::Thread::ThreadId == void*). Compared against GetThreadId() to decide if the
-// caller may free the render-root anchor inline. Defined in AptGlobals.cpp.
-extern EA::Thread::ThreadId gAptRenderThreadId;   // dword_8324E504
 
 // dword_8324E7D8 -- the global render-manager deferred-teardown queue. When
 // Shutdown runs off the render thread it hands the render-root anchor here for
@@ -172,14 +168,6 @@ AptTarget::AptTarget(const AptTargetInitParams* lpTargetParams)
     // ---- the two TBD slots (+0x24 / +0x28), zeroed last (asm order) ----
     mpNext = 0;
     mpPrevious = 0;
-}
-
-// Whether this is the render side's thread. ARTIST reads the recorded thread before the call (0x82B02430), as an
-// expanded helper with a value of its own does; no build carries its name.
-static inline bool AptIsRenderThread()
-{
-    const EA::Thread::ThreadId nRenderThread = gAptRenderThreadId;
-    return nRenderThread == EA::Thread::GetThreadId();
 }
 
 // AptTarget::GetAnimationTarget @0x82AD5770 (`lwz r3,0x18(r3); blr`) and

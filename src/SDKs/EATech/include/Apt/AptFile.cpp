@@ -35,7 +35,7 @@ AptFile::~AptFile()
     {
         if (mpData)
         {
-            AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData))->Unresolve(reinterpret_cast<intptr_t>(mpResolveContext));
+            AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData))->Unresolve(mpResolveContext);
             gAptFuncs.pfnFreeAnimation(mpDataBlock);
         }
     }

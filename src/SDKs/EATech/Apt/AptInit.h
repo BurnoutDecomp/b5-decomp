@@ -1,5 +1,7 @@
 #pragma once
 
+#include "eathread/eathread.h"   // EA::Thread::ThreadId, GetThreadId
+
 // ===========================================================================
 // EATech Apt -- AptInit.h: the Apt runtime BRING-UP entry points.
 //
@@ -39,6 +41,15 @@ void AptAllocatorInitialize(int nGcMain, int nGcOvf, int nDogmaMain, int nDogmaO
 // ARTIST 0x82AD8F90 and 0x82AD8EF0. Record the current EA thread IDs.
 void AptSetSimulationThreadID();
 void AptSetRenderThreadID();
+
+// The two recorded threads and the tests against them (PS3 0xF19058, 0xF19064, 0xF19070, 0xF190B0). ARTIST expands them all
+// and reads the recorded thread before it calls GetThreadId (0x82AF7A80, 0x82AE307C, 0x82B02430).
+extern EA::Thread::ThreadId gAptSimThreadId;   // ARTIST 0x8324E500
+extern void* gAptRenderThreadId;               // ARTIST 0x8324E504
+inline EA::Thread::ThreadId AptGetRenderThreadID() { return gAptRenderThreadId; }
+inline EA::Thread::ThreadId AptGetSimulationThreadID() { return gAptSimThreadId; }
+inline bool AptIsSimulationThread() { return AptGetSimulationThreadID() == EA::Thread::GetThreadId(); }
+inline bool AptIsRenderThread() { return AptGetRenderThreadID() == EA::Thread::GetThreadId(); }
 
 // ARTIST 0x82AE91F0. Initialize the shared animation and string data.
 void AptCommonInitialize(const AptInitParmsT* pConfig);

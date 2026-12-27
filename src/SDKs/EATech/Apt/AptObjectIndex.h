@@ -64,10 +64,7 @@ private:
 
     // --- Opaque generated tables (X360 .rdata; fill from binary dump). ---
     // asso_values[256]: per-byte hash contribution (X360 byte_82F72EF8).
-    static const unsigned char asso_values[256];
     // lookup[]: hash -> wordlist index (>=0) or duplicate-table escape (<0)
     //           (X360 byte_82F79D50; byte_82F79D51 is &lookup[1], same array).
-    static const signed char   lookup[];
     // wordlist[TOTAL_KEYWORDS]: the keyword entries (X360 off_82F79C20).
-    static const Entry         wordlist[];
 };

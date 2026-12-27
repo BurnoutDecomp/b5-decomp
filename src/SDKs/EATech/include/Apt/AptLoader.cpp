@@ -175,14 +175,13 @@ void AptLoader::Invalidate(AptFile* pFile)
         RawFileList::Iterator previous = mFiles.Begin();
         while (previous != mFiles.End())
         {
-            RawFileList::Iterator next = previous;
-            ++next;
+            RawFileList::Iterator next = previous.Next();
             if (next != mFiles.End() && *next == pFile)
             {
                 mFiles.EraseAfter(previous);
                 break;
             }
-            previous = next;
+            ++previous;
         }
     }
 

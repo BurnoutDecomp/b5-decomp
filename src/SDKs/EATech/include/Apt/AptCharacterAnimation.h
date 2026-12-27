@@ -90,10 +90,9 @@ struct AptCharacterAnimation
 
     // @0x82AF77B0 -- Unresolve: the inverse of Fixup. Releases the per-character
     // animation refs, un-relocates every record's pointer slot (subtracting the load
-    // base), tears down the imports, and stamps the freed characters. nBase is the
+    // base), tears down the imports, and stamps the freed characters. pBase is the
     // load base (r4). Returns the last sub-result. Body in the .cpp.
-    // nBase is the 32-bit load address.
-    void Unresolve(intptr_t nBase);
+    void Unresolve(void* pBase);
 
     // @0x82AD92A8 (PS3 @0x7E37A4) -- restore the init-indicator list (declared above
     // as ResetInitIndicators); body now in the .cpp.

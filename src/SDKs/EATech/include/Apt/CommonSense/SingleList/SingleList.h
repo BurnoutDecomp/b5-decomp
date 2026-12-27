@@ -30,6 +30,10 @@ public:
     public:
         Iterator() : mNode(0) {}
 
+        // The successor as a value. ARTIST's AptLoader::Invalidate shows it (0x82AEEA18, 0x82AEEA30: the step reuses the link the
+        // test read); no build keeps the name.
+        Iterator Next() const { return Iterator(mNode->mNext); }
+
         Iterator& operator++()
         {
             mNode = mNode->mNext;

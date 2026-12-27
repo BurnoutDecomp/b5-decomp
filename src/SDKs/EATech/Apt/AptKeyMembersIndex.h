@@ -73,13 +73,9 @@ private:
 
     // --- Opaque generated tables (X360 .rdata; fill from binary dump). ---
     // asso_values[256]: per-byte hash contribution (X360 byte_82F723B0).
-    static const unsigned char asso_values[256];
     // lookup[]: hash -> wordlist index (>=0) or duplicate-table escape (<0)
     //           (X360 byte_82F78FB4; byte_82F78FB5 == &lookup[1], same array).
-    static const signed char   lookup[];
     // lengths[]: per-slot expected keyword length (X360 byte_82F78F98; the dup
     //            path's unk_82F78FB3 is an interior pointer into this same table).
-    static const unsigned char lengths[];
     // wordlist[]: the keyword entries (X360 off_82F78EC0).
-    static const Entry         wordlist[];
 };

@@ -181,7 +181,7 @@ unsigned int Attrib::HashMap::CountSearchCacheLines(u64 luKey, unsigned int luLi
     unsigned int searchLen = 0;
     unsigned int maxSearchlen = table[actualIndex].MaxSearch();
 
-    currline = reinterpret_cast<uintptr_t>(table + actualIndex) >> luLineSize;
+    currline = reinterpret_cast<uintptr_t>(mpBuckets + actualIndex) >> luLineSize;
     if (currline != prevline)
     {
         prevline = currline;
@@ -190,7 +190,7 @@ unsigned int Attrib::HashMap::CountSearchCacheLines(u64 luKey, unsigned int luLi
     for (; searchLen < maxSearchlen && table[actualIndex].GetKey() != luKey; ++searchLen)
     {
         actualIndex = HashMapTablePolicy::WrapIndex(actualIndex + 1, muCapacity, mu8KeyShift);
-        currline = reinterpret_cast<uintptr_t>(table + actualIndex) >> luLineSize;
+        currline = reinterpret_cast<uintptr_t>(mpBuckets + actualIndex) >> luLineSize;
         if (currline != prevline)
         {
             prevline = currline;

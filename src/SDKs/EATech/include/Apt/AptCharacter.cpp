@@ -112,22 +112,8 @@ void AptCharacter::SetupCharacter()
     }
 }
 
-// render @0x810E74 -- draw a shape character's geometry.
-//
-// The console handles only shape characters (mnType == 1) here; other character
-// types render through their own paths (the display-list walk / the render-item
-// subtypes), so this returns for them. For a shape:
-//   * the SIMPLE case (no imported sub-characters -- flag bit 0x8000 clear) hands
-//     the shape straight to the host shape-draw rasteriser hook;
-//   * the IMPORT case walks the owning movie's character table, resolves each
-//     imported sub-character against its source .apt (IsImport/GetIDFromImport-
-//     File + the resolve/draw hooks) and draws the resolved glyphs.
-//
-// FLAG: the import-resolution branch couples to the full loaded-.apt data layout
-// (built by the .apt parse) + the import draw/resolve hooks; it is deferred. The
-// base shape geometry is still drawn through the hook in both cases, so a plain
-// (non-importing) shape -- the common boot-UI case -- renders correctly now. The
-// host shape-draw hook (AptHook_DrawShape) IS the RW 2D rasteriser boundary.
+// render 0x82AFE608: only a shape (type 1) is drawn here. The first drawing binds the images of its movie, then the
+// host's shape call draws it (0x82AFE9C4..0x82AFE9D8).
 void AptCharacter::render(AptRenderingContext* pCtx, AptMaskRenderOperation eOp, int nTick)
 {
     if (mnType != 1)
@@ -199,7 +185,8 @@ void AptCharacter::render(AptRenderingContext* pCtx, AptMaskRenderOperation eOp,
                 }
                 else if (AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnType == 1)
                 {
-                    AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mbBindImages = 0;
+                    // The whole flag halfword is read and stored here (0x82AFE99C..0x82AFE9B0), not the bit field.
+                    AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags = AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags & ~0x8000;
                 }
             }
         }
