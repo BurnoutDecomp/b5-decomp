@@ -92,7 +92,7 @@ void CameraRig::Construct(const Params& lrData, const AABBox& lrAABB, bool lbRev
     mRigTransform.SetIdentity();
     mRigTransform = rw::math::vpu::Mult(lRotation, mRigTransform);
     mRigTransform = rw::math::vpu::Mult(lOffsetFromRotationCentre, mRigTransform);
-    mRigTransform.SetW(rw::math::vpu::Mult(mRigTransform.GetW(), lSize));
+    mRigTransform.Pos() = rw::math::vpu::Mult(mRigTransform.Pos(), lSize);
     mRigTransform = rw::math::vpu::Mult(mRigTransform, lOffsetFromCar);
 
     if (lbReverse)

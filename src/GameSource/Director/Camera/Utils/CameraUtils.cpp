@@ -313,8 +313,16 @@ Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition)
     const Vector3& lUp = rw::math::vpu::GetVector3_YAxis();   // DWARF :709
 
     Vector3 lZaxis = lTargetPosition - lEyePosition;          // :711
-    if (rw::math::vpu::IsZero(lZaxis) || !rw::math::vpu::IsValid(lZaxis = rw::math::vpu::Normalize(lZaxis)))
+    if (!rw::math::vpu::IsZero(lZaxis))
+    {
+        lZaxis = rw::math::vpu::Normalize(lZaxis);
+        if (!rw::math::vpu::IsValid(lZaxis))
+            lZaxis = rw::math::vpu::GetVector3_ZAxis();
+    }
+    else
+    {
         lZaxis = rw::math::vpu::GetVector3_ZAxis();
+    }
 
     Vector3 lXaxis = rw::math::vpu::Cross(lUp, lZaxis);       // :730
     if (!rw::math::vpu::IsZero(lXaxis))

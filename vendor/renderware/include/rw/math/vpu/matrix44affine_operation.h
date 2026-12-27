@@ -236,21 +236,23 @@ namespace vpu
     // The SDK declares it `inline __attribute__ ((always_inline))`, the GCC spelling of a forced
     // inline, as for IsValid(Matrix44Affine) below; ARTIST inlines it into the /Os rwcollision
     // GetBBox. operator*(a, b) is Mult(a, b) (matrix44affine_operation_inline.h).
+    // The DWARF locals bx / by / bz / zero belong to the PS3's own file (detail/ps3/ppu/matrix44affine_operation_platform_inline.h
+    // :86..:90). ARTIST reads b's rows in place: with a register copy of the first row, ApplyJumpEffects (`vmr v6,v8` at 0x82225260)
+    // and ResolveVehicleCollisions (0x82224038) lose the second copy they keep of it.
     __forceinline Matrix44Affine Mult(Matrix44Affine::InParam m, Matrix44Affine::InParam b)
     {
         VectorIntrinsic sp0, sp1, sp2, sp3;
         VectorIntrinsic ma0, ma1, ma2, ma3;
-        VectorIntrinsic bx = b.xAxis.mV;
 
         sp0 = __vspltw(m.xAxis.mV, 0);
         sp1 = __vspltw(m.yAxis.mV, 0);
         sp2 = __vspltw(m.zAxis.mV, 0);
         sp3 = __vspltw(m.wAxis.mV, 0);
 
-        ma0 = __vmulfp(sp0, bx);
-        ma1 = __vmulfp(sp1, bx);
-        ma2 = __vmulfp(sp2, bx);
-        ma3 = __vmaddfp(sp3, bx, b.wAxis.mV);
+        ma0 = __vmulfp(sp0, b.xAxis.mV);
+        ma1 = __vmulfp(sp1, b.xAxis.mV);
+        ma2 = __vmulfp(sp2, b.xAxis.mV);
+        ma3 = __vmaddfp(sp3, b.xAxis.mV, b.wAxis.mV);
 
         sp0 = __vspltw(m.xAxis.mV, 1);
         sp1 = __vspltw(m.yAxis.mV, 1);
@@ -835,7 +837,8 @@ namespace vpu
         VecFloat twoSinTheta = Magnitude(twoSinThetaAxis);
         if (twoSinTheta > GetVecFloat_Zero())
         {
-            unitAxis = twoSinThetaAxis * (GetVecFloat_One() / twoSinTheta);
+            const VecFloat lrRecipLength = GetVecFloat_One() / twoSinTheta;
+            unitAxis = twoSinThetaAxis * lrRecipLength;
         }
         else
         {
@@ -848,7 +851,8 @@ namespace vpu
         }
 
         Vector3 axisXpos = Cross(unitAxis, matrix.wAxis);
-        centre = Cross(axisXpos, unitAxis) * 0.5f + axisXpos * ((0.5f * twoSinTheta) / (2.0f - twoCosTheta));
+        centre = Cross(axisXpos, unitAxis) * VecFloat(0.5f);
+        centre += axisXpos * ((VecFloat(0.5f) * twoSinTheta) / (VecFloat(2.0f) - twoCosTheta));
     }
 
     // DWARF matrix44affine_operation_platform_inline.h:303, locals :305..:309. ARTIST 0x82216858. The angle left after the
@@ -882,10 +886,7 @@ namespace vpu
             Matrix44Affine lLerpmat(lTo.xAxis - lFrom.xAxis, lTo.yAxis - lFrom.yAxis, lTo.zAxis - lFrom.zAxis,
                                     lTo.wAxis - lFrom.wAxis);
 
-            lLerpmat.xAxis = lLerpmat.xAxis * lrParam;
-            lLerpmat.yAxis = lLerpmat.yAxis * lrParam;
-            lLerpmat.zAxis = lLerpmat.zAxis * lrParam;
-            lLerpmat.wAxis = lLerpmat.wAxis * lrParam;
+            lLerpmat = Mult(lLerpmat, lrParam);
 
             lReturnmatrix.xAxis = Normalize(lFrom.xAxis + lLerpmat.xAxis);
             lReturnmatrix.yAxis = Normalize(lFrom.yAxis + lLerpmat.yAxis);
@@ -895,13 +896,15 @@ namespace vpu
         else
         {
             Matrix44Affine lRotatematrix;
+            Vector3 lStartPos = lFrom.wAxis;
+            Vector3 lEndPos = lTo.wAxis;
 
             lReturnmatrix = lFrom;
             lReturnmatrix.wAxis = GetVector3_Zero();
 
             lRotatematrix = Matrix44AffineFromAxisRotationAngle(axis, (lrAngle * lrParam));
             lReturnmatrix = Mult(lReturnmatrix, lRotatematrix);
-            lReturnmatrix.wAxis = lFrom.wAxis + (lTo.wAxis - lFrom.wAxis) * lrParam;
+            lReturnmatrix.wAxis = lStartPos + (lEndPos - lStartPos) * lrParam;
         }
 
         lprAngle = lrAngle - (lrAngle * lrParam);

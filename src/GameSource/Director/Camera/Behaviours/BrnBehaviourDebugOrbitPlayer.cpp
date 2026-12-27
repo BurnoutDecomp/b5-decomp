@@ -194,14 +194,15 @@ void BehaviourDebugOrbitPlayer::Update(Camera& lrCamera, Matrix44Affine lTransfo
     Matrix44Affine lCameraTransform;
     lCameraTransform = Utils::CreateLookAt(lCameraPos, Vector3(0.0f, 0.0f, 0.0f));
     lCameraTransform.Pos() += lAABB.mMin + lSize * 0.5f;
+    lCameraTransform = lCameraTransform * lTransform;
 
-    Matrix44Affine lNewTransform = lCameraTransform * lTransform;
+    Matrix44Affine lNewTransform;
     Vector3        lEulerRotationAnglesSecondary(mfSecondaryPitch, mfSecondaryYaw, mfSecondaryRoll);
 
-    lRotationMatrix.SetIdentity();
-    Utils::RotateMatrix44AffineByEulerAnglesZXY(lRotationMatrix, lEulerRotationAnglesSecondary);
+    lNewTransform.SetIdentity();
+    Utils::RotateMatrix44AffineByEulerAnglesZXY(lNewTransform, lEulerRotationAnglesSecondary);
 
-    lrCamera.SetTransform(lRotationMatrix * lNewTransform);
+    lrCamera.SetTransform(lNewTransform * lCameraTransform);
     lrCamera.ValidateTransformWithDebugInfo();
 }
 
