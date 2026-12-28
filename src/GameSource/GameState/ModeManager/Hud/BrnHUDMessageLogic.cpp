@@ -1269,14 +1269,14 @@ void HUDMessageLogic::GenerateOnlineLeaderMilestoneMessage(
                 mfNextMileBoundaryForMessage -= 1.0f;
             }
 
-            // DWARF's KF_TEMP_KM_TO_METRES (BrnGameStateModule.cpp, an earlier member of the unit): ARTIST keeps its word at
-            // 0x82029F08, which only a named use puts there, and loads the pooled 1000.0 (0x82009E10) at 0x82395704.
-            if (lfBlueLeaderDistanceToFinish < mfNextKMBoundaryForMessage * KF_TEMP_KM_TO_METRES)
+            // 1000.0f: ARTIST loads the pooled literal 0x82009E10 at 0x82395704. DWARF's KF_TEMP_KM_TO_METRES of BrnGameStateModule.cpp,
+            // an earlier member of the unit, may be what the original names here: its word stands at 0x82029F08.
+            if (lfBlueLeaderDistanceToFinish < mfNextKMBoundaryForMessage * 1000.0f)
             {
                 if (lbEventIsInProgress)
                 {
                     GameStateModuleIO::LeaderReachedBoundaryAction lBoundary;
-                    lBoundary.mfDistanceInMetres = mfNextKMBoundaryForMessage * KF_TEMP_KM_TO_METRES;
+                    lBoundary.mfDistanceInMetres = mfNextKMBoundaryForMessage * 1000.0f;
                     lBoundary.meRaceCarIndex = leBlueLeaderRaceCarIndex;
                     lBoundary.mbIsBoundaryInMiles = false;
                     mActionQueue.AddGameAction(lBoundary);
