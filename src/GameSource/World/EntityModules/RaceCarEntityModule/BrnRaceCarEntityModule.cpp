@@ -1397,12 +1397,13 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
             const CgsGraphics::Model* lpModel = lpCarGraphicsSpec->mppPartModels[ luPartIdx ];                // :3502
             if ( lpModel && lpModel->DoesStateExist( lpRenderParams->GetLOD() ) )
             {
+                Matrix44Affine lPartMatrix;                                                                 // :3506, set at :3511 (PS3)
                 CGS_ASSERT_AT( rw::math::vpu::IsNormal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ], 0.01f ),
                                "IsNormal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ], 0.01f )", CGS_ARTIST_FILE, 3583 );
                 CGS_ASSERT_AT( rw::math::vpu::IsOrthogonal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ] ),
                                "IsOrthogonal3x3( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ] )", CGS_ARTIST_FILE, 3584 );
 
-                Matrix44Affine lPartMatrix = rw::math::vpu::Mult( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ], lBodyTransform );   // :3506
+                lPartMatrix = rw::math::vpu::Mult( lpCarGraphicsSpec->mpPartLocators[ luPartIdx ], lBodyTransform );
                 bool lbIsAttached = true;                                                                   // :3512
 
                 for ( s32 liDetachedPartEventIndex = 0; liDetachedPartEventIndex < lpRenderParams->GetDetachedPartQueue().GetLength();
@@ -1476,44 +1477,45 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
                 u32 luActualbodyPartIndex = lpPart->muBodyPartType - 16;                                     // :3628
                 u8 lu8PartDamageFlag = static_cast< u8 >( 1u << luActualbodyPartIndex );                       // :3631
                 f32 lfCrackedGlassFractureAmount = lpRenderParams->GetCrackedGlassFractureAmountN( luActualbodyPartIndex );   // :3633
-                if ( ( lpRenderParams->GetRenderDamageFlag() & lu8PartDamageFlag ) != 0 && lfCrackedGlassFractureAmount <= 1.0f )
+                if ( ( lpRenderParams->GetRenderDamageFlag() & lu8PartDamageFlag ) == 0 || lfCrackedGlassFractureAmount > 1.0f )   // PS3 :3637
                 {
-                    f32 lfEqualisationFactor = lpRenderParams->GetCrackedGlassEqualisationFactorN( luActualbodyPartIndex );   // :3642
-                    SetGlassFractureConstants( lfCrackedGlassFractureAmount, lfEqualisationFactor,
-                                               lpRenderParams->GetCrackedGlassScaleFactorsN( luActualbodyPartIndex ),
-                                               KAV_GLASS_FRACTURE_UV_OFFSETS[ luPart ] );
+                    continue;
+                }
+                f32 lfEqualisationFactor = lpRenderParams->GetCrackedGlassEqualisationFactorN( luActualbodyPartIndex );   // :3642
+                SetGlassFractureConstants( lfCrackedGlassFractureAmount, lfEqualisationFactor,
+                                           lpRenderParams->GetCrackedGlassScaleFactorsN( luActualbodyPartIndex ),
+                                           KAV_GLASS_FRACTURE_UV_OFFSETS[ luPart ] );
 
-                    Matrix44Affine lPartMatrix = rw::math::vpu::Mult( lpCarGraphicsSpec->mpPartLocators[ lpPart->muBodyPartIndex ], lBodyTransform );   // :3647
-                    for ( s32 liDetachedPartEventIndex = 0; liDetachedPartEventIndex < lpRenderParams->GetDetachedPartQueue().GetLength();
-                          ++liDetachedPartEventIndex )                                                      // :3650
+                Matrix44Affine lPartMatrix = rw::math::vpu::Mult( lpCarGraphicsSpec->mpPartLocators[ lpPart->muBodyPartIndex ], lBodyTransform );   // :3647
+                for ( s32 liDetachedPartEventIndex = 0; liDetachedPartEventIndex < lpRenderParams->GetDetachedPartQueue().GetLength();
+                      ++liDetachedPartEventIndex )                                                      // :3650
+                {
+                    const DetachedPartRenderEvent* lpDetachedPart =
+                        &lpRenderParams->GetDetachedPartQueue().GetEvent( liDetachedPartEventIndex );   // :3652
+                    if ( lpDetachedPart->miPartIndex == static_cast< s32 >( lpPart->muBodyPartIndex ) )
                     {
-                        const DetachedPartRenderEvent* lpDetachedPart =
-                            &lpRenderParams->GetDetachedPartQueue().GetEvent( liDetachedPartEventIndex );   // :3652
-                        if ( lpDetachedPart->miPartIndex == static_cast< s32 >( lpPart->muBodyPartIndex ) )
-                        {
-                            lPartMatrix = lpDetachedPart->mTransform;
-                            break;
-                        }
+                        lPartMatrix = lpDetachedPart->mTransform;
+                        break;
                     }
-                    if ( !lbRenderDamagedCar && !DEBUG_mbOverrideDamage )
-                    {
-                        liTechnique = lbUseZOnlyPath ? 2 : 1;
-                    }
-                    else
-                    {
-                        liTechnique = lbUseZOnlyPath ? 3 : 0;
-                    }
+                }
+                if ( !lbRenderDamagedCar && !DEBUG_mbOverrideDamage )
+                {
+                    liTechnique = lbUseZOnlyPath ? 2 : 1;
+                }
+                else
+                {
+                    liTechnique = lbUseZOnlyPath ? 3 : 0;
+                }
 
-                    if ( lbUseZOnlyPath )
-                    {
-                        lpPart->mpModel->RenderZOnly( CgsGraphics::Model::E_STATE_LOD_0, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList,
-                                                         liOpaqueList, liTechnique, false, 0 );
-                    }
-                    else
-                    {
-                        lpPart->mpModel->RenderModelOnly( CgsGraphics::Model::E_STATE_LOD_0, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList,
-                                                             liOpaqueList, liTransparentList, true, liTechnique, false, false, 0xFF, 0, 0, 0, 0, 0 );
-                    }
+                if ( lbUseZOnlyPath )
+                {
+                    lpPart->mpModel->RenderZOnly( CgsGraphics::Model::E_STATE_LOD_0, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList,
+                                                     liOpaqueList, liTechnique, false, 0 );
+                }
+                else
+                {
+                    lpPart->mpModel->RenderModelOnly( CgsGraphics::Model::E_STATE_LOD_0, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList,
+                                                         liOpaqueList, liTransparentList, true, liTechnique, false, false, 0xFF, 0, 0, 0, 0, 0 );
                 }
             }
         }

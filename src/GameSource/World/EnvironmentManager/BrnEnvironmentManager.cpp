@@ -974,6 +974,15 @@ bool EnvironmentManager::SetupBlend( BlendFrame& lRes, f32 lfCarSpeed,
     {
         switch ( meBlendMode )
         {
+        // These two stand first: the switch is PS3 :1376 and `if ( mbOverrideSeason )` :1395, and ARTIST's early returns all
+        // jump to the tool case's `return true` (0x827D5140).
+        case E_BLENDMODE_PAUSED:
+            return false;
+
+        case KI_BLENDMODE_TOOL:
+            SetupUpdateFromToolBlend( lRes, lpOutput );
+            return true;
+
         case E_BLENDMODE_TIMEOFDAY:
             if ( mbOverrideSeason )
             {
@@ -1018,13 +1027,6 @@ bool EnvironmentManager::SetupBlend( BlendFrame& lRes, f32 lfCarSpeed,
             }
             meBlendMode = E_BLENDMODE_TIMEOFDAY;
             break;
-
-        case E_BLENDMODE_PAUSED:
-            return false;
-
-        case KI_BLENDMODE_TOOL:
-            SetupUpdateFromToolBlend( lRes, lpOutput );
-            return true;
         }
 
         CGS_ASSERT_STREAM_AT( luNumIts++ < 2, "Incorrect time keys fed to the environment manager", CGS_ARTIST_FILE, 1455 );
