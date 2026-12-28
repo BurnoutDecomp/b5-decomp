@@ -648,26 +648,23 @@ namespace
     __forceinline rw::math::vpu::Vector3 ProjectToPlane(rw::math::vpu::Vector3::InParam aPoint, rw::math::vpu::Vector3::InParam aPlanePoint,
                                                         rw::math::vpu::Vector3::InParam aNormal)
     {
-        return aNormal * Dot(aNormal, aPlanePoint - aPoint) + aPoint;
+        return aPoint + aNormal * Dot(aNormal, aPlanePoint - aPoint);
     }
 
     // Every edge of the second face against the plane of every edge of the first (0x82BB9444..0x82BB9510). A crossing counts when the two are
-    // not parallel and it lies within both edges; both faces get its projection.
+    // not parallel and it lies within both edges.
     template<int NUMEDGES1, int NUMEDGES2>
-    __forceinline u32 CrossEdges(const Feature& arFace1, const Feature& arFace2, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2)
+    __forceinline void CrossEdges(const Feature& arFace1, const Feature& arFace2, rw::math::vpu::Vector3* lapPoints, rw::math::vpu::MaskScalar* lapInside)
     {
         using namespace rw::math::vpu;
 
-        MaskScalar laValid[NUMEDGES1 * NUMEDGES2];
-        Vector3 laPoints[NUMEDGES1 * NUMEDGES2];
-        MaskScalar laInside[NUMEDGES1 * NUMEDGES2];
         {
             s32 liPoint = 0;
             for (s32 liEdge1 = 0; liEdge1 < NUMEDGES1; ++liEdge1)
             {
-                const Vector3 lBase1 = arFace1.edges[liEdge1].base;
-                const Vector3 lDirection1 = arFace1.edges[liEdge1].dir;
                 const Vector3 lNormal1 = arFace1.edges[liEdge1].pn;
+                const Vector3 lDirection1 = arFace1.edges[liEdge1].dir;
+                const Vector3 lBase1 = arFace1.edges[liEdge1].base;
                 const VecFloat lLength1 = arFace1.edges[liEdge1].length;
                 for (s32 liEdge2 = 0; liEdge2 < NUMEDGES2; ++liEdge2)
                 {
@@ -686,27 +683,35 @@ namespace
                     const VecFloat lDistance1 = Dot(lPoint - lBase1, lDirection1);
                     const MaskScalar lOutside1 = Or(CompLessThan(lDistance1, GetVecFloat_Zero()), CompGreaterThan(lDistance1, lLength1));
 
-                    laInside[liPoint] = And(And(lNotParallel, Not(lOutside2)), Not(lOutside1));
-                    laPoints[liPoint] = lPoint;
+                    lapInside[liPoint] = And(And(lNotParallel, Not(lOutside2)), Not(lOutside1));
+                    lapPoints[liPoint] = lPoint;
                     ++liPoint;
                 }
             }
         }
+    }
 
+    // Both faces get the projections of the crossings that count (0x82BB9520..0x82BB9610).
+    template<int NUMEDGES1, int NUMEDGES2>
+    __forceinline void AddCrossings(const Feature& arFace1, const Feature& arFace2, const rw::math::vpu::Vector3* lapPoints,
+                                    const rw::math::vpu::MaskScalar* lapInside, u32& arNumPoints, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2)
+    {
+        using namespace rw::math::vpu;
+
+        MaskScalar laValid[NUMEDGES1 * NUMEDGES2];
         Vector3 laPoints1[NUMEDGES1 * NUMEDGES2];
         Vector3 laPoints2[NUMEDGES1 * NUMEDGES2];
         const Vector3 lPlanePoint1 = arFace1.edges[0].base;
         const Vector3 lPlaneNormal1 = arFace1.ownNormal;
         const Vector3 lPlanePoint2 = arFace2.edges[0].base;
         const Vector3 lPlaneNormal2 = arFace2.ownNormal;
-        u32 luNumPoints = 0;
         for (s32 liEdge1 = 0; liEdge1 < NUMEDGES1; ++liEdge1)
         {
             for (s32 liEdge2 = 0; liEdge2 < NUMEDGES2; ++liEdge2)
             {
-                laPoints1[liEdge1 * NUMEDGES2 + liEdge2] = ProjectToPlane(laPoints[liEdge1 * NUMEDGES2 + liEdge2], lPlanePoint1, lPlaneNormal1);
-                laPoints2[liEdge1 * NUMEDGES2 + liEdge2] = ProjectToPlane(laPoints[liEdge1 * NUMEDGES2 + liEdge2], lPlanePoint2, lPlaneNormal2);
-                laValid[liEdge1 * NUMEDGES2 + liEdge2] = laInside[liEdge1 * NUMEDGES2 + liEdge2];
+                laPoints1[liEdge1 * NUMEDGES2 + liEdge2] = ProjectToPlane(lapPoints[liEdge1 * NUMEDGES2 + liEdge2], lPlanePoint1, lPlaneNormal1);
+                laPoints2[liEdge1 * NUMEDGES2 + liEdge2] = ProjectToPlane(lapPoints[liEdge1 * NUMEDGES2 + liEdge2], lPlanePoint2, lPlaneNormal2);
+                laValid[liEdge1 * NUMEDGES2 + liEdge2] = lapInside[liEdge1 * NUMEDGES2 + liEdge2];
             }
         }
 
@@ -716,13 +721,12 @@ namespace
             {
                 if (reinterpret_cast<const s32&>(laValid[liEdge1 * NUMEDGES2 + liEdge2]))
                 {
-                    lapPtsOn1[luNumPoints] = laPoints1[liEdge1 * NUMEDGES2 + liEdge2];
-                    lapPtsOn2[luNumPoints] = laPoints2[liEdge1 * NUMEDGES2 + liEdge2];
-                    ++luNumPoints;
+                    lapPtsOn1[arNumPoints] = laPoints1[liEdge1 * NUMEDGES2 + liEdge2];
+                    lapPtsOn2[arNumPoints] = laPoints2[liEdge1 * NUMEDGES2 + liEdge2];
+                    ++arNumPoints;
                 }
             }
         }
-        return luNumPoints;
     }
 
     // Whether four points lie inside one edge plane (0x82BB9720..0x82BB97D8 tests the four planes at once).
@@ -763,22 +767,20 @@ namespace
         lPoints.xAxis = lDistance * Vector4(__vspltw(arSepDir.mV, 0)) + lCorners.xAxis;
         lPoints.yAxis = lDistance * Vector4(__vspltw(arSepDir.mV, 1)) + lCorners.yAxis;
         lPoints.zAxis = lDistance * Vector4(__vspltw(arSepDir.mV, 2)) + lCorners.zAxis;
-        lPoints.wAxis = GetVector4_One();
-
         const Mask4 lInside0 = InsideEdge<0>(lPoints, lBases, lNormals);
         const Mask4 lInside1 = InsideEdge<1>(lPoints, lBases, lNormals);
         const Mask4 lInside2 = InsideEdge<2>(lPoints, lBases, lNormals);
+        lPoints.wAxis = GetVector4_One();
         Mask4 lInside = And(And(lInside0, lInside1), lInside2);
         if (NUMPLANES == 4)
         {
             lInside = And(lInside, InsideEdge<3>(lPoints, lBases, lNormals));
         }
-
         lPoints = Transpose(lPoints);
-        const Vector3 lPlanePoint2 = arFace2.edges[0].base;
-        const Vector3 lPlaneNormal2 = arFace2.ownNormal;
         const Vector3 lPlanePoint1 = arFace1.edges[0].base;
         const Vector3 lPlaneNormal1 = arFace1.ownNormal;
+        const Vector3 lPlanePoint2 = arFace2.edges[0].base;
+        const Vector3 lPlaneNormal2 = arFace2.ownNormal;
         Vector3 laPoints1[NUMCORNERS];
         Vector3 laPoints2[NUMCORNERS];
         laPoints1[0] = ProjectToPlane(Vector3(lPoints.xAxis.mV), lPlanePoint1, lPlaneNormal1);
@@ -811,7 +813,11 @@ namespace
 RwBool FindFaceFacePrism4x3(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2,
                             Feature& arFaceFeature1, Feature& arFaceFeature2, const rw::math::vpu::Vector3& arSepDir)
 {
-    u32 luNumPoints = CrossEdges<4, 3>(arFaceFeature1, arFaceFeature2, lapPtsOn1, lapPtsOn2);
+    u32 luNumPoints = 0;   // cleared before the first loop here (0x82BB8CB8), after it in the 4x4 form (0x82BB9530)
+    rw::math::vpu::Vector3 laPoints[4 * 3];
+    rw::math::vpu::MaskScalar laInside[4 * 3];
+    CrossEdges<4, 3>(arFaceFeature1, arFaceFeature2, laPoints, laInside);
+    AddCrossings<4, 3>(arFaceFeature1, arFaceFeature2, laPoints, laInside, luNumPoints, lapPtsOn1, lapPtsOn2);
     SweepCorners<4, 3>(arFaceFeature1, arFaceFeature2, arFaceFeature1, arFaceFeature2, arSepDir, luNumPoints, lapPtsOn1, lapPtsOn2);
     SweepCorners<3, 4>(arFaceFeature2, arFaceFeature1, arFaceFeature1, arFaceFeature2, arSepDir, luNumPoints, lapPtsOn1, lapPtsOn2);
 
@@ -825,7 +831,11 @@ RwBool FindFaceFacePrism4x3(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::
 RwBool FindFaceFacePrism4x4(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vector3* lapPtsOn1, rw::math::vpu::Vector3* lapPtsOn2,
                             Feature& arFaceFeature1, Feature& arFaceFeature2, const rw::math::vpu::Vector3& arSepDir)
 {
-    u32 luNumPoints = CrossEdges<4, 4>(arFaceFeature1, arFaceFeature2, lapPtsOn1, lapPtsOn2);
+    rw::math::vpu::Vector3 laPoints[4 * 4];
+    rw::math::vpu::MaskScalar laInside[4 * 4];
+    CrossEdges<4, 4>(arFaceFeature1, arFaceFeature2, laPoints, laInside);
+    u32 luNumPoints = 0;
+    AddCrossings<4, 4>(arFaceFeature1, arFaceFeature2, laPoints, laInside, luNumPoints, lapPtsOn1, lapPtsOn2);
     SweepCorners<4, 4>(arFaceFeature1, arFaceFeature2, arFaceFeature1, arFaceFeature2, arSepDir, luNumPoints, lapPtsOn1, lapPtsOn2);
     SweepCorners<4, 4>(arFaceFeature2, arFaceFeature1, arFaceFeature1, arFaceFeature2, arSepDir, luNumPoints, lapPtsOn1, lapPtsOn2);
 

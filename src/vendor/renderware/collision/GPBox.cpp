@@ -110,21 +110,19 @@ void GPBox::GetMaximumFeature(RwBool abCcw, math::vpu::Vector3 arDir, Feature& a
             sign = -sign;
         }
 
-        const Vector3 uAxis = FaceNormal(gaiOtherAxes[alignedAxis][0]);
-        const Vector3 vAxis = FaceNormal(gaiOtherAxes[alignedAxis][1]);
 
         Vector3 uOffsets[2];
-        uOffsets[0] = uAxis * VecFloat(mDimensions[gaiOtherAxes[alignedAxis][0]]);
-        uOffsets[1] = uAxis * -VecFloat(mDimensions[gaiOtherAxes[alignedAxis][0]]);
+        uOffsets[0] = FaceNormal(gaiOtherAxes[alignedAxis][0]) * VecFloat(mDimensions[gaiOtherAxes[alignedAxis][0]]);
+        uOffsets[1] = FaceNormal(gaiOtherAxes[alignedAxis][0]) * -VecFloat(mDimensions[gaiOtherAxes[alignedAxis][0]]);
         Vector3 vOffsets[2];
-        vOffsets[0] = vAxis * VecFloat(mDimensions[gaiOtherAxes[alignedAxis][1]]);
-        vOffsets[1] = vAxis * -VecFloat(mDimensions[gaiOtherAxes[alignedAxis][1]]);
+        vOffsets[0] = FaceNormal(gaiOtherAxes[alignedAxis][1]) * VecFloat(mDimensions[gaiOtherAxes[alignedAxis][1]]);
+        vOffsets[1] = FaceNormal(gaiOtherAxes[alignedAxis][1]) * -VecFloat(mDimensions[gaiOtherAxes[alignedAxis][1]]);
 
         Vector3 directions[4];
-        directions[0] = -vAxis;
-        directions[1] = -uAxis;
-        directions[2] = vAxis;
-        directions[3] = uAxis;
+        directions[0] = -FaceNormal(gaiOtherAxes[alignedAxis][1]);
+        directions[1] = -FaceNormal(gaiOtherAxes[alignedAxis][0]);
+        directions[2] = FaceNormal(gaiOtherAxes[alignedAxis][1]);
+        directions[3] = FaceNormal(gaiOtherAxes[alignedAxis][0]);
 
         Vector3 walls[4];
         if (abCcw)
@@ -170,9 +168,9 @@ void GPBox::GetMaximumFeature(RwBool abCcw, math::vpu::Vector3 arDir, Feature& a
     }
     else
     {
-        s32 best = -1;
         if (numPerpendicular == 1)
         {
+            s32 best = -1;
             for (s32 i = 0; i < 4; ++i)
             {
                 const Vector3 corner = Pos() + FaceNormal(gaiOtherAxes[perpendicularAxis][0]) * (VecFloat(mDimensions[gaiOtherAxes[perpendicularAxis][0]]) * gafCornerParams[i][0])
@@ -186,12 +184,15 @@ void GPBox::GetMaximumFeature(RwBool abCcw, math::vpu::Vector3 arDir, Feature& a
                 }
             }
 
-            arFeature.edges[0] = FeatureEdge(point - FaceNormal(perpendicularAxis) * VecFloat(mDimensions[perpendicularAxis]),
-                                             point + FaceNormal(perpendicularAxis) * VecFloat(mDimensions[perpendicularAxis]));
+            // The half edge is worked out for each end, both before either end is stored (0x82BA9078..0x82BA90A0).
+            const Vector3 toStart = FaceNormal(perpendicularAxis) * VecFloat(mDimensions[perpendicularAxis]);
+            const Vector3 toEnd = FaceNormal(perpendicularAxis) * VecFloat(mDimensions[perpendicularAxis]);
+            arFeature.edges[0] = FeatureEdge(point - toStart, point + toEnd);
             arFeature.numedges = 1;
         }
         else
         {
+            s32 best = -1;
             for (s32 i = 0; i < 8; ++i)
             {
                 const Vector3 corner = Pos() + FaceNormal(0) * (VecFloat(mDimensions[0]) * (i > 3 ? 1.0f : -1.0f))

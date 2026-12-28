@@ -399,12 +399,17 @@ void AddRimToRimCandidates(const GPCylinder& arGP1, const GPCylinder& arGP2,
 // ===========================================================================
 // rw::collision::FindBestSepDirWithCylinder_FindCandidates, ARTIST 0x82BB64C0 (no name there, and the PS3 build has it inside
 // FindBestSepDirWithCylinder 0xDEA5EC; the name is ours): the directions along which a cylinder and another volume may lie apart.
-// Still different: the stack slots of the locals and temporaries, and the operand order of the last call (0x82BB74D0).
 // ===========================================================================
 u32 FindBestSepDirWithCylinder_FindCandidates(Vector3* lapCandidates, const GPCylinder& arGPCylinder, const GPInstance& arGPOther)
 {
     using namespace rw::math::vpu;
 
+    // One set for the whole function: the rim of either cylinder shares the slots 0xC0, 0x90 and 0xD0 (0x82BB672C..0x82BB6738 and
+    // 0x82BB67F0..0x82BB6820), and the three corners of a box share 0xA0 (0x82BB6AE8, 0x82BB6D78, 0x82BB7090).
+    Vector3 lRimCentre;
+    VecFloat lRadius;
+    Vector3 lAxis;
+    Vector3 lCorner;
     u32 luNumCandidates = 0;
     lapCandidates[luNumCandidates++] = arGPCylinder.EdgeDirection(0);
     for (s32 liNormal = 0; liNormal < arGPOther.mNumFaceNormals; ++liNormal)
@@ -429,20 +434,20 @@ u32 FindBestSepDirWithCylinder_FindCandidates(Vector3* lapCandidates, const GPCy
 
     if (arGPOther.mVolumeType == GPInstance::CYLINDER)
     {
-        const Vector3 lOtherAxis = arGPOther.EdgeDirection(0);
-        const VecFloat lOtherRadius = arGPOther.mDimensions.GetY();
-        Vector3 lOtherCentre = arGPOther.Pos() + lOtherAxis * arGPOther.mDimensions.GetX();
-        AddRimToEdgeCandidate(lOtherCentre, lOtherAxis, lOtherRadius,
+        lAxis = arGPOther.EdgeDirection(0);
+        lRadius = arGPOther.mDimensions.GetY();
+        lRimCentre = arGPOther.Pos() + lAxis * arGPOther.mDimensions.GetX();
+        AddRimToEdgeCandidate(lRimCentre, lAxis, lRadius,
                               arGPCylinder.Pos(), arGPCylinder.EdgeDirection(0), 0.0f, VecFloat(arGPCylinder.mDimensions.GetX()), lapCandidates, luNumCandidates);
-        lOtherCentre = arGPOther.Pos() - lOtherAxis * arGPOther.mDimensions.GetX();
-        AddRimToEdgeCandidate(lOtherCentre, lOtherAxis, lOtherRadius,
+        lRimCentre = arGPOther.Pos() - lAxis * arGPOther.mDimensions.GetX();
+        AddRimToEdgeCandidate(lRimCentre, lAxis, lRadius,
                               arGPCylinder.Pos(), arGPCylinder.EdgeDirection(0), 0.0f, VecFloat(arGPCylinder.mDimensions.GetX()), lapCandidates, luNumCandidates);
         AddRimToRimCandidates(arGPCylinder, static_cast<const GPCylinder&>(arGPOther), lapCandidates, luNumCandidates);
     }
 
-    const Vector3 lAxis = arGPCylinder.EdgeDirection(0);
-    const VecFloat lRadius = arGPCylinder.mDimensions.GetY();
-    Vector3 lRimCentre = arGPCylinder.Pos() + lAxis * arGPCylinder.mDimensions.GetX();
+    lAxis = arGPCylinder.EdgeDirection(0);
+    lRadius = arGPCylinder.mDimensions.GetY();
+    lRimCentre = arGPCylinder.Pos() + lAxis * arGPCylinder.mDimensions.GetX();
     if (arGPOther.mNumEdgeDirections == 1)
     {
         const f32 lfHalfLength = VecFloat(arGPOther.mDimensions[0]);
@@ -462,7 +467,7 @@ u32 FindBestSepDirWithCylinder_FindCandidates(Vector3* lapCandidates, const GPCy
             const VecFloat lHalf0 = Dot(lOffset, arGPOther.EdgeDirection(0)) < 0.0f ? -arGPOther.mDimensions[0] : arGPOther.mDimensions[0];
             const VecFloat lHalf1 = Dot(lOffset, arGPOther.EdgeDirection(1)) < 0.0f ? -arGPOther.mDimensions[1] : arGPOther.mDimensions[1];
             const VecFloat lHalf2 = Dot(lOffset, arGPOther.EdgeDirection(2)) < 0.0f ? -arGPOther.mDimensions[2] : arGPOther.mDimensions[2];
-            const Vector3 lCorner = arGPOther.EdgeDirection(0) * lHalf0 + arGPOther.EdgeDirection(1) * lHalf1 + arGPOther.EdgeDirection(2) * lHalf2 + arGPOther.Pos();
+            lCorner = arGPOther.EdgeDirection(0) * lHalf0 + arGPOther.EdgeDirection(1) * lHalf1 + arGPOther.EdgeDirection(2) * lHalf2 + arGPOther.Pos();
             AddRimToEdgeCandidate(lRimCentre, lAxis, lRadius, lCorner, arGPOther.EdgeDirection(0), -lHalf0, arGPOther.mDimensions[0],
                                   lapCandidates, luNumCandidates);
             AddRimToEdgeCandidate(lRimCentre, lAxis, lRadius, lCorner, arGPOther.EdgeDirection(1), -lHalf1, arGPOther.mDimensions[1],
@@ -476,7 +481,7 @@ u32 FindBestSepDirWithCylinder_FindCandidates(Vector3* lapCandidates, const GPCy
             const VecFloat lHalf0 = Dot(lOffset, arGPOther.EdgeDirection(0)) < 0.0f ? -arGPOther.mDimensions[0] : arGPOther.mDimensions[0];
             const VecFloat lHalf1 = Dot(lOffset, arGPOther.EdgeDirection(1)) < 0.0f ? -arGPOther.mDimensions[1] : arGPOther.mDimensions[1];
             const VecFloat lHalf2 = Dot(lOffset, arGPOther.EdgeDirection(2)) < 0.0f ? -arGPOther.mDimensions[2] : arGPOther.mDimensions[2];
-            const Vector3 lCorner = arGPOther.EdgeDirection(0) * lHalf0 + arGPOther.EdgeDirection(1) * lHalf1 + arGPOther.EdgeDirection(2) * lHalf2 + arGPOther.Pos();
+            lCorner = arGPOther.EdgeDirection(0) * lHalf0 + arGPOther.EdgeDirection(1) * lHalf1 + arGPOther.EdgeDirection(2) * lHalf2 + arGPOther.Pos();
             AddRimToEdgeCandidate(lRimCentre, lAxis, lRadius, lCorner, arGPOther.EdgeDirection(0), -lHalf0, arGPOther.mDimensions[0],
                                   lapCandidates, luNumCandidates);
             AddRimToEdgeCandidate(lRimCentre, lAxis, lRadius, lCorner, arGPOther.EdgeDirection(1), -lHalf1, arGPOther.mDimensions[1],
@@ -490,13 +495,13 @@ u32 FindBestSepDirWithCylinder_FindCandidates(Vector3* lapCandidates, const GPCy
             const VecFloat lHalf0 = Dot(lAxis, arGPOther.EdgeDirection(0)) < 0.0f ? -arGPOther.mDimensions[0] : arGPOther.mDimensions[0];
             const VecFloat lHalf1 = Dot(lAxis, arGPOther.EdgeDirection(1)) < 0.0f ? -arGPOther.mDimensions[1] : arGPOther.mDimensions[1];
             const VecFloat lHalf2 = Dot(lAxis, arGPOther.EdgeDirection(2)) < 0.0f ? -arGPOther.mDimensions[2] : arGPOther.mDimensions[2];
-            Vector3 lCorner = arGPOther.EdgeDirection(0) * -lHalf0 + arGPOther.EdgeDirection(1) * lHalf1 + arGPOther.EdgeDirection(2) * lHalf2 + arGPOther.Pos();
+            lCorner = arGPOther.EdgeDirection(0) * -lHalf0 + arGPOther.EdgeDirection(1) * lHalf1 + arGPOther.EdgeDirection(2) * lHalf2 + arGPOther.Pos();
             AddLineToEdgeCandidate(arGPCylinder.Pos(), lAxis, lCorner, arGPOther.EdgeDirection(1), -lHalf1, arGPOther.mDimensions[1],
                                    lapCandidates, luNumCandidates);
             AddLineToEdgeCandidate(arGPCylinder.Pos(), lAxis, lCorner, arGPOther.EdgeDirection(2), -lHalf2, arGPOther.mDimensions[2],
                                    lapCandidates, luNumCandidates);
             lCorner = arGPOther.EdgeDirection(0) * lHalf0 - arGPOther.EdgeDirection(1) * lHalf1 + arGPOther.EdgeDirection(2) * lHalf2 + arGPOther.Pos();
-            AddLineToEdgeCandidate(arGPCylinder.Pos(), lAxis, lCorner, arGPOther.EdgeDirection(2), -lHalf2, arGPOther.mDimensions[2],
+            AddLineToEdgeCandidate(arGPCylinder.Pos(), lAxis, lCorner, arGPOther.EdgeDirection(2), (-lHalf2).GetFloat(), arGPOther.mDimensions[2],
                                    lapCandidates, luNumCandidates);
             AddLineToEdgeCandidate(arGPCylinder.Pos(), lAxis, lCorner, arGPOther.EdgeDirection(0), -lHalf0, arGPOther.mDimensions[0],
                                    lapCandidates, luNumCandidates);
@@ -521,7 +526,7 @@ u32 FindBestSepDirWithCylinder_FindCandidates(Vector3* lapCandidates, const GPCy
                                lapCandidates, luNumCandidates);
         AddLineToEdgeCandidate(arGPCylinder.Pos(), lAxis, arGPOther.FaceNormal(1), arGPOther.EdgeDirection(1), arGPOther.mDimensions[1] * 0.5f, arGPOther.mDimensions[1] * 0.5f,
                                lapCandidates, luNumCandidates);
-        AddLineToEdgeCandidate(arGPCylinder.Pos(), lAxis, arGPOther.FaceNormal(2), arGPOther.EdgeDirection(2), arGPOther.mDimensions[2] * 0.5f, arGPOther.mDimensions[2] * 0.5f,
+        AddLineToEdgeCandidate(arGPCylinder.Pos(), lAxis, arGPOther.FaceNormal(2), arGPOther.EdgeDirection(2), (arGPOther.mDimensions[2] * 0.5f).GetFloat(), (arGPOther.mDimensions[2] * 0.5f).GetFloat(),
                                lapCandidates, luNumCandidates);
     }
     return luNumCandidates;

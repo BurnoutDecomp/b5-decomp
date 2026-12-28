@@ -339,21 +339,19 @@ s32 TriangleNearestPointRegion(rw::math::vpu::Vector3* lpNearest, f32* lpfParamS
         if (lfD >= 0.0f)
         {
             lfS = 0.0f;
-            lfT = 0.0f;
             liRegion = 0;           // vertex V0
         }
         else if (-lfD >= lfA)
         {
             lfS = 1.0f;
-            lfT = 0.0f;
             liRegion = 1;           // vertex V1
         }
         else
         {
             lfS = -(lfD / lfA);
-            lfT = 0.0f;
             liRegion = 3;           // edge V0V1
         }
+        lfT = 0.0f;   // once for the three (0x82BBA9C4)
         break;
 
     case 1:
@@ -513,7 +511,11 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
 {
     using namespace rw::math::vpu;
 
-    u32 luSteps = 5;
+    // One of each for the whole function: 0x98, 0xA0 and 0x80 of the frame hold them in every arm (0x82BBB52C, 0x82BBB2D8, 0x82BBB108).
+    f32 lfTime;
+    Fraction lPlane;
+    Vector3 lPoint;
+
     lpResult->lineParam = 0.0f;
 
     const Vector3 lEdge1 = aV1 - aV0;
@@ -567,7 +569,7 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
         // The near offset plane.
         const Vector3 lNormal = Cross(lEdge2, lEdge1);
         lNearest = lStart - lpResult->normal * VecFloat(lfSign * afFatness);
-        f32 lfTime = Dot(lNearest, lNormal);
+        lfTime = Dot(lNearest, lNormal);
         lfTime = -(lfTime * lfSign);
         if (lfTime > lfDeterminant)
         {
@@ -596,7 +598,7 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
         }
     }
 
-    Vector3 lPoint = lStart + aV0;
+    lPoint = lStart + aV0;
     s32 liRegion = TriangleNearestPointRegion(&lNearest, &lfU, &lfV, lPoint, aV0, aV1, aV2);
     const Vector3 lOffset = lPoint - lNearest;
     const f32 lfDistanceSquare = MagnitudeSquared(lOffset);
@@ -621,9 +623,8 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
 
     // Regions 0 to 2 are the vertices, 3 to 5 the edges.
     Fraction lDistance;
-    do
+    for (u32 luSteps = 5; luSteps; --luSteps)
     {
-        --luSteps;
         if (liRegion <= 2)
         {
             s32 liHit = rwcSphereLineSegIntersect(&lDistance, &lPoint, &lSegment, &lNearest, afFatness);
@@ -650,7 +651,6 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
                 lDirection2 = aV1 - aV2;
                 break;
             }
-            Fraction lPlane;
             lPlane.den = Dot(lSegment, lDirection1);
             if (lPlane.den > KF_MINIMUM_LINE_DENOMINATOR)
             {
@@ -677,7 +677,7 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
             }
             if (liHit <= 2)
             {
-                const f32 lfTime = lDistance.num / lDistance.den;
+                lfTime = lDistance.num / lDistance.den;
                 lpResult->lineParam += lfTime;
                 lpResult->position = lPoint + lSegment * VecFloat(lfTime);
                 lpResult->normal = lpResult->position - lNearest;
@@ -714,7 +714,6 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
 
             // The planes between the edge and its two vertices.
             RwBool lbFarVertex = 0;
-            Fraction lPlane;
             lPlane.den = Dot(lSegment, lAxis);
             if (lPlane.den > KF_MINIMUM_LINE_DENOMINATOR)
             {
@@ -748,7 +747,7 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
             }
             if (liRegion > 2)
             {
-                const f32 lfTime = lDistance.num / lDistance.den;
+                lfTime = lDistance.num / lDistance.den;
                 lpResult->lineParam += lfTime;
                 const Vector3 lPosition = lPoint + lSegment * VecFloat(lfTime);
                 f32 lfAlong = MagnitudeSquared(lAxis);
@@ -773,7 +772,7 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
         }
 
         // On to the next region.
-        const f32 lfTime = lDistance.num / lDistance.den;
+        lfTime = lDistance.num / lDistance.den;
         lPoint += lSegment * VecFloat(lfTime);
         lpResult->lineParam += (1.0f - lpResult->lineParam) * lfTime;
         lSegment = lSegment * VecFloat(1.0f - lfTime);
@@ -781,7 +780,7 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
         {
             return 0;
         }
-    } while (luSteps);
+    }
     return 1;
 }
 
