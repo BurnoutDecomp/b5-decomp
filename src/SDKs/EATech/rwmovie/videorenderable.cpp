@@ -56,7 +56,6 @@ namespace rw
 
         VideoRenderable::VideoRenderable()
         {
-            mMagicNumber = KU_MAGIC_NUMBER;
             mData[0] = 0;
             mData[1] = 0;
             mData[2] = 0;
@@ -70,10 +69,12 @@ namespace rw
             mFrameNumber = 0;
             mNumBuffersUsed = 0;
             mUseCount = 0;
-            mIsReadyToRender = false;
             mContext[0] = 0;
             mContext[1] = 0;
             mContext[2] = 0;
+            // ARTIST stores the magic word and the ready flag behind the contexts (0x82BC0F04, 0x82BC0F08).
+            mMagicNumber = KU_MAGIC_NUMBER;
+            mIsReadyToRender = false;
             mDropFrameFlag = false;
             mFlipFlag = false;
         }

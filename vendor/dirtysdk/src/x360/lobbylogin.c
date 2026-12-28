@@ -1382,7 +1382,8 @@ const LobbyLoginAlertT* LobbyLoginAlert(LobbyLoginRefT* pLogin, s32 eContext)
         uEntry = 0;
     if (pLogin->uLastCode == 0x646f776e)
     {
-        pLogin->DynamicAlert = pLogin->pAlertList[uEntry];
+        // The whole entry goes as one block: ARTIST 0x82B211E8..0x82B21204 finishes the four words before the next store (PS3 lobbylogin.c:2774).
+        memcpy(&pLogin->DynamicAlert, &pLogin->pAlertList[uEntry], sizeof(pLogin->DynamicAlert));
         pLogin->DynamicAlert.uFlags = -1;
         pLogin->DynamicAlert.pBody = pLogin->strRespBuf;
         return &pLogin->DynamicAlert;

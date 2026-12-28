@@ -13,8 +13,7 @@
 //  channel volumes into the bound NFS master-mix channel procs.
 //
 //  Range and type checks use IDynamicMixer::DMixAssert through the mixer owner.
-//  Snapshot timers use -1.0f for an inactive ramp and 0.0f for its completion. ARTIST reads every -1.0f of this file at
-//  0x82147C24, not at the pooled 0x820037C8: a constant of this file that no build names.
+//  Snapshot timers use -1.0f for an inactive ramp and 0.0f for its completion.
 // ===========================================================================
 
 namespace Nicotine
@@ -85,7 +84,7 @@ void SnapshotMixer::InitSnapshots(SnapshotHeader* lpHdr)
         for (int i = 0; i < miNumSnapshots; ++i)
         {
             SnapshotStatus* lpSnap = &mpSnapshots[i];
-            lpSnap->mfTimeRemaining = -1.0f;
+            lpSnap->mfTimeRemaining = KF_SNAPSHOT_TIME_OFF;
             lpSnap->mFlags          = 0;
         }
     }
@@ -251,7 +250,7 @@ void SnapshotMixer::TurnOffAllSnapshots()
     for (int i = 0; i < miNumSnapshots; ++i)
     {
         SnapshotStatus* lpSnap = &mpSnapshots[i];
-        lpSnap->mfTimeRemaining = -1.0f;
+        lpSnap->mfTimeRemaining = KF_SNAPSHOT_TIME_OFF;
         lpSnap->mFlags &= 0xFE;
     }
 }
@@ -269,7 +268,7 @@ void SnapshotMixer::TurnOnSnapshot(int liSnapshotIdx)
         return;
 
     SnapshotStatus* lpSnap = &mpSnapshots[liSnapshotIdx];
-    lpSnap->mfTimeRemaining = -1.0f;
+    lpSnap->mfTimeRemaining = KF_SNAPSHOT_TIME_OFF;
     lpSnap->mFlags |= 1;
 }
 
@@ -289,7 +288,7 @@ void SnapshotMixer::SetSnapshot(int liSnapshotIdx, bool lbActive)
             lpSnap->mFlags |= 1;
         else
             lpSnap->mFlags &= 0xFE;
-        lpSnap->mfTimeRemaining = -1.0f;
+        lpSnap->mfTimeRemaining = KF_SNAPSHOT_TIME_OFF;
     }
 }
 
@@ -325,7 +324,7 @@ void SnapshotMixer::SetSnapshotOverride(bool lbOverride)
                 lpSnap->mFlags |= 1;
             else
                 lpSnap->mFlags &= 0xFE;
-            lpSnap->mfTimeRemaining = -1.0f;
+            lpSnap->mfTimeRemaining = KF_SNAPSHOT_TIME_OFF;
         }
     }
 
@@ -633,8 +632,11 @@ namespace Nicotine {
             }
             case 5:
             {
-                const s32 liIndex = static_cast<s32>(lfRatio * 511.0f - 511.0f);   // 511.0f: 0x821478B0
-                return lfOne - KF_SnapshotVolumeCurve[-liIndex];
+                // Scaled, then moved back by one table, in two statements (ARTIST 0x82B454D8 fmsubs, no negated constant).
+                // The local's name is ours.
+                f32 lfPosition = lfRatio * 511.0f;   // 0x821478B0
+                lfPosition -= 511.0f;
+                return lfOne - KF_SnapshotVolumeCurve[-static_cast<s32>(lfPosition)];
             }
             case 7:
             {

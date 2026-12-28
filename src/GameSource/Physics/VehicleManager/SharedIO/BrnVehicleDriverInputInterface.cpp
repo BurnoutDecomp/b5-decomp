@@ -52,19 +52,9 @@ namespace Vehicle
              leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
              leRaceCarIndex++)
         {
-            // The header's two range-checked setters, inlined (asserts h:277/278 and h:296/297,
-            // ARTIST 0x822CBFC4..0x822CC028; see CopyBaseDeformationParams).
-            CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,   "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                          CGS_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 277);
-            CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                          CGS_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 278);
-            maBaseDeformationAmounts[leRaceCarIndex] = 0.0f;
-
-            CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,   "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                          CGS_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 296);
-            CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                          CGS_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 297);
-            maBaseDeformationFrames[leRaceCarIndex] = -1;
+            // The header's two range-checked setters (asserts h:277/278 and h:296/297, ARTIST 0x822CBFC4..0x822CC028).
+            SetBaseDeformationAmount(leRaceCarIndex, 0.0f);
+            SetBaseDeformationFrame(leRaceCarIndex, -1);
         }
     }
 
@@ -102,26 +92,10 @@ namespace Vehicle
              leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
              leRaceCarIndex++)
         {
-            // ARTIST inlines the header's range-checked accessors here: the amount getter
-            // (h:286/287, out of line at 0x825B3588), its setter (h:277/278), the frame getter
-            // (h:305/306, 0x825B3600) and its setter (h:296/297). The setters have no ARTIST copy and
-            // no DWARF (the PS3 build predates these members), so their range checks are spelled
-            // here on their header lines.
-            const f32 lfAmount = lpInterfaceToCopy->GetBaseDeformationAmount(leRaceCarIndex);
-
-            CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,   "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                          CGS_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 277);
-            CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                          CGS_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 278);
-            maBaseDeformationAmounts[leRaceCarIndex] = lfAmount;
-
-            const s32 liFrame = lpInterfaceToCopy->Ge(leRaceCarIndex);
-
-            CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,   "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                          CGS_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 296);
-            CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                          CGS_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 297);
-            maBaseDeformationFrames[leRaceCarIndex] = liFrame;
+            // The header's range-checked accessors, expanded: the amount getter (h:286/287, out of line at 0x825B3588) and
+            // setter (h:277/278), the frame getter (h:305/306, 0x825B3600) and setter (h:296/297).
+            SetBaseDeformationAmount(leRaceCarIndex, lpInterfaceToCopy->GetBaseDeformationAmount(leRaceCarIndex));
+            SetBaseDeformationFrame(leRaceCarIndex, lpInterfaceToCopy->Ge(leRaceCarIndex));
         }
     }
 

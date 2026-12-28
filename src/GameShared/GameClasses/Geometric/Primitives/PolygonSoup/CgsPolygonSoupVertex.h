@@ -33,6 +33,14 @@ namespace CgsGeometric
             return lPos;
         }
 
+        // DWARF names it and its four parameters (_compile/CgsSceneManagerUnity.cpp:5941); ARTIST 0x828AF11C..0x828AF1BC expands it.
+        Vector3 GetVector3(s32 liOffsetX, s32 liOffsetY, s32 liOffsetZ, f32 lfVertexGranularity) const
+        {
+            return Vector3(static_cast<f32>(liOffsetX + mu16X) * lfVertexGranularity,
+                           static_cast<f32>(liOffsetY + mu16Y) * lfVertexGranularity,
+                           static_cast<f32>(liOffsetZ + mu16Z) * lfVertexGranularity);
+        }
+
     protected:
         u16 mu16X;   // DWARF :101
         u16 mu16Y;   // DWARF :102

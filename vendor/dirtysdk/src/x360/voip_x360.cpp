@@ -35,20 +35,19 @@ void VoipDefaultEventCallback(VoipRefT*, s32, s32, void*)
 // The unpooled texts of ARTIST (0x821465EC..0x82146A18) keep the order of the original's functions. They show four small
 // ones the compiler expanded (the headset poll, the local voice, the quality level and the XUID text); no build has their names.
 
-// Inlined in VoipSetLocalUser (0x82B29104) and VoipConnect4 (0x82B29288): the 16 digits of a user id text.
-static __forceinline XUID _VoipXuidFromText(const char* pText)
+// Inlined in VoipSetLocalUser (0x82B29104) and VoipConnect4 (0x82B29288): the 16 digits of a user id text, built up in the
+// caller's variable.
+static __forceinline void _VoipXuidFromText(XUID* pXuid, const char* pText)
 {
     s32 iDigit;
-    XUID Xuid;
 
-    for (iDigit = 0, Xuid = 0; iDigit < 16; ++iDigit)
+    for (iDigit = 0, *pXuid = 0; iDigit < 16; ++iDigit)
     {
         char cDigit = pText[iDigit + 1];
-        Xuid <<= 4;
+        *pXuid <<= 4;
         cDigit -= ((cDigit >= '0') && (cDigit < '0' + 10)) ? '0' : 'a' - 10;
-        Xuid |= cDigit;
+        *pXuid |= cDigit;
     }
-    return Xuid;
 }
 
 // Inlined at ARTIST 0x82B28D48
@@ -512,10 +511,11 @@ extern "C" void VoipShutdown(VoipRefT* pVoip)
 // ARTIST 0x82B290F0; the XUID text is parsed and compared to the four signed-in users.
 extern "C" void VoipSetLocalUser(VoipRefT* pVoip, const char* pUserID)
 {
-    XUID Xuid = _VoipXuidFromText(pUserID);
+    XUID Xuid;
     XUID LocalXuid;
     s32 iUserIndex;
 
+    _VoipXuidFromText(&Xuid, pUserID);
     for (iUserIndex = 0; iUserIndex < 4; ++iUserIndex)
     {
         XUserGetXUID(iUserIndex, &LocalXuid);
@@ -563,7 +563,8 @@ extern "C" s32 VoipConnect4(VoipRefT* pVoip, s32 iConnID, const char* pUserID,
 
     if (pUserID != 0)
     {
-        XUID Xuid = _VoipXuidFromText(pUserID);
+        XUID Xuid;
+        _VoipXuidFromText(&Xuid, pUserID);
         RtlEnterCriticalSection(&pVoip->Connectionlist.ThreadCrit);
         VoipConnectionStart(&pVoip->Connectionlist, iConnID, reinterpret_cast<VoipUserT*>(&Xuid), uAddress, uGamePort, uGamePort, uClientId, uSessionId);
         RtlLeaveCriticalSection(&pVoip->Connectionlist.ThreadCrit);

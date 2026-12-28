@@ -10,55 +10,57 @@
 
 namespace CgsDev
 {
+    // DWARF has the constant and the record types in CgsDev itself (CgsPerfMonGpuPS3.cpp:33..61).
+    const s32 KI_NUMBUFFERS = 5;
+    const s32 KI_NUMTIMERS = KI_PERFMONGPUMAXMONITORS + 1;
+
+    // ARTIST828259B8 uses33 costs followed by33 start times in each0x210-byte
+    // record. These X360 records differ from the DecFIGS RSX query-ID form.
+    struct PerfMonGpuX360_Values
+    {
+        u64 mau64Cost[KI_NUMTIMERS];
+        u64 mau64StartTime[KI_NUMTIMERS];
+    };
+
+    struct PerfMonGpuX360_Buffer
+    {
+        PerfMonGpuX360_Values maValues[KI_NUMBUFFERS];
+        bool mabUsedThisFrame[KI_PERFMONGPUMAXMONITORS];
+        s32 miCurrentCPUReadBuffer;
+        s32 miCurrentGPUWriteBuffer;
+    };
+
+    // Each producer stores two big-endian halfwords; D3DCALLBACK receives
+    // the corresponding DWORD. Frame marks leave the unused ID unwritten.
+    union GpuTimeMark
+    {
+        struct
+        {
+            u16 mu16Type;
+            u16 mu16MonitorID;
+        } mFields;
+        DWORD muContext;
+    };
+
+    CGS_STATIC_ASSERT((sizeof(PerfMonGpuX360_Values) == 0x210), "ARTIST GPU timer record");
+    CGS_STATIC_ASSERT((offsetof(PerfMonGpuX360_Values, mau64StartTime) == 0x108), "ARTIST GPU start timers");
+    CGS_STATIC_ASSERT((sizeof(PerfMonGpuX360_Buffer) == 0xA78), "ARTIST GPU timer bank");
+    CGS_STATIC_ASSERT((offsetof(PerfMonGpuX360_Buffer, mabUsedThisFrame) == 0xA50), "ARTIST GPU monitor use flags");
+    CGS_STATIC_ASSERT((offsetof(PerfMonGpuX360_Buffer, miCurrentCPUReadBuffer) == 0xA70), "ARTIST GPU CPU read index");
+    CGS_STATIC_ASSERT((offsetof(PerfMonGpuX360_Buffer, miCurrentGPUWriteBuffer) == 0xA74), "ARTIST GPU write index");
+    CGS_STATIC_ASSERT((sizeof(GpuTimeMark) == 4), "ARTIST GPU callback context");
+    CGS_STATIC_ASSERT((offsetof(GpuTimeMark, mFields.mu16Type) == 0), "ARTIST GPU callback mark half");
+    CGS_STATIC_ASSERT((offsetof(GpuTimeMark, mFields.mu16MonitorID) == 2), "ARTIST GPU callback ID half");
+
+    // ARTIST 0x83018270..0x83018CE7 and 0x83018CE8. DWARF CgsPerfMonGpuPS3.cpp:61 has gValues (volatile) in CgsDev itself, not
+    // in the unnamed namespace. Static: ARTIST reaches both from one base (0x82825C24, 0x8282631C).
+    // The scale's name is ours. Zeroed variables lie in the order of a hash of their names: ARTIST's scale stands between
+    // gValues and gaMessageFilterNames (0x83018CF0), as this name does; other names would too.
+    static volatile PerfMonGpuX360_Buffer gValues;
+    static f32 gfGpuCycleToPercentage;
+
     namespace
     {
-        const s32 KI_NUMBUFFERS = 5;
-        const s32 KI_NUMTIMERS = KI_PERFMONGPUMAXMONITORS + 1;
-
-        // ARTIST828259B8 uses33 costs followed by33 start times in each0x210-byte
-        // record. These X360 records differ from the DecFIGS RSX query-ID form.
-        struct PerfMonGpuX360_Values
-        {
-            u64 mau64Cost[KI_NUMTIMERS];
-            u64 mau64StartTime[KI_NUMTIMERS];
-        };
-
-        struct PerfMonGpuX360_Buffer
-        {
-            PerfMonGpuX360_Values maValues[KI_NUMBUFFERS];
-            bool mabUsedThisFrame[KI_PERFMONGPUMAXMONITORS];
-            s32 miCurrentCPUReadBuffer;
-            s32 miCurrentGPUWriteBuffer;
-        };
-
-        // Each producer stores two big-endian halfwords; D3DCALLBACK receives
-        // the corresponding DWORD. Frame marks leave the unused ID unwritten.
-        union GpuTimeMark
-        {
-            struct
-            {
-                u16 mu16Type;
-                u16 mu16MonitorID;
-            } mFields;
-            DWORD muContext;
-        };
-
-        CGS_STATIC_ASSERT((sizeof(PerfMonGpuX360_Values) == 0x210), "ARTIST GPU timer record");
-        CGS_STATIC_ASSERT((offsetof(PerfMonGpuX360_Values, mau64StartTime) == 0x108), "ARTIST GPU start timers");
-        CGS_STATIC_ASSERT((sizeof(PerfMonGpuX360_Buffer) == 0xA78), "ARTIST GPU timer bank");
-        CGS_STATIC_ASSERT((offsetof(PerfMonGpuX360_Buffer, mabUsedThisFrame) == 0xA50), "ARTIST GPU monitor use flags");
-        CGS_STATIC_ASSERT((offsetof(PerfMonGpuX360_Buffer, miCurrentCPUReadBuffer) == 0xA70), "ARTIST GPU CPU read index");
-        CGS_STATIC_ASSERT((offsetof(PerfMonGpuX360_Buffer, miCurrentGPUWriteBuffer) == 0xA74), "ARTIST GPU write index");
-        CGS_STATIC_ASSERT((sizeof(GpuTimeMark) == 4), "ARTIST GPU callback context");
-        CGS_STATIC_ASSERT((offsetof(GpuTimeMark, mFields.mu16Type) == 0), "ARTIST GPU callback mark half");
-        CGS_STATIC_ASSERT((offsetof(GpuTimeMark, mFields.mu16MonitorID) == 2), "ARTIST GPU callback ID half");
-
-        // ARTIST83018270..83018CE7 and83018CE8. Callback/CPU accesses retain the
-        // original repeated loads; DecFIGS corroborates the volatile bank.
-        // File statics: ARTIST reaches both from one base (0x82825C24, 0x8282631C).
-        static volatile PerfMonGpuX360_Buffer gValues;
-        static f32 gfCyclesToPercent;
-
         // ARTIST828259B8; exact native SDK D3DCALLBACK signature is void(DWORD).
         void GpuTimerCallback(DWORD luContext)
         {
@@ -116,7 +118,7 @@ namespace CgsDev
             Assert::FireAssert("QueryPerformanceFrequency(&lFrequency)", CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0xD1));
             Assert::EndAssert();
         }
-        gfCyclesToPercent = 100.0f / static_cast<f32>(static_cast<u64>(lFrequency.QuadPart));
+        gfGpuCycleToPercentage = 100.0f / static_cast<f32>(static_cast<u64>(lFrequency.QuadPart));   // 0x820049E0 (ARTIST 0x82825CA0)
         return true;
     }
 
@@ -258,8 +260,8 @@ namespace CgsDev
             Assert::EndAssert();
         case E_PMF_60HZ: lfCycleCostToPercentageConvertor = 59.94f; break;
         }
-        // The scale is read first: ARTIST 0x82826318 takes gValues as the base and reaches gfCyclesToPercent from it (+0xA78).
-        lfCost = gfCyclesToPercent * static_cast<f32>(gValues.maValues[gValues.miCurrentCPUReadBuffer].mau64Cost[liMonitorId]) *
+        // The scale is read first: ARTIST 0x82826318 takes gValues as the base and reaches gfGpuCycleToPercentage from it (+0xA78).
+        lfCost = gfGpuCycleToPercentage * static_cast<f32>(gValues.maValues[gValues.miCurrentCPUReadBuffer].mau64Cost[liMonitorId]) *
                  lfCycleCostToPercentageConvertor;
         return lfCost;
     }

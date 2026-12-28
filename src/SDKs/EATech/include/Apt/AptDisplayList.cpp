@@ -387,7 +387,9 @@ AptCIH* AptDisplayList::AddToDisplayList(AptNativeHash* pHash, AptPseudoCIH_t* p
             {
                 // mpAnimationFile is an AptSharedPtr<AptFile> (m_pAnimFile); ARTIST assigns it through
                 // AptSharedPtr<AptFile>::operator= (bl 0x82AFD548 at 0x82B0B228, this = &pCharacter+0xC).
-                pCharacter->mpAnimationFile = pTmpAnim->mpImportTable[nImpID].mpFile;
+                // The import comes from the parent's animation, asked for again as the slot below is.
+                pCharacter->mpAnimationFile = AptGetMovieCharacterAnimation(
+                    pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink)->mpImportTable[nImpID].mpFile;
             }
             else
             {

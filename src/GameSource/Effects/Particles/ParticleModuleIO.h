@@ -72,13 +72,14 @@ namespace ParticleIO
         // :54 / :58
         void Construct()
         {
-            CgsModule::IOBuffer::Construct();
+            // The dispatch frame first (PS3 ParticleModuleIO.cpp:39), then the base; ARTIST 0x8228E774 / 0x8228E7A0.
             mpDispatchFrame          = 0;
+            CgsModule::IOBuffer::Construct();
             mKeyLightDirection.SetZero();
             mKeyLightColour.SetZero();
             mAverageIrradianceColour.SetZero();
             mpEnvironmentMap         = 0;
-            mfWhiteLevel             = 0.0f;
+            mfWhiteLevel             = 1.0f;   // 0x82001C98 (ARTIST 0x8228E788)
         }
         void Destruct() { CgsModule::IOBuffer::Destruct(); }
 

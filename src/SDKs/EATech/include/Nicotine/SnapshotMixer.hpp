@@ -27,6 +27,10 @@ namespace Nicotine
 
 class IDynamicMixer;
 
+// The hold timer of a snapshot that is off. ARTIST reads every -1.0f of SnapshotMixer.cpp at 0x82147C24, a word of its own, not at the
+// pooled 0x820037C8. The name is ours: no build holds the original's.
+static const f32 KF_SNAPSHOT_TIME_OFF = -1.0f;
+
 // ---------------------------------------------------------------------------
 //  SnapshotStatus -- one entry of the mixer's runtime status array (mpSnapshots,
 //  stride 8). Each element tracks whether its snapshot is active and, when a
@@ -58,7 +62,7 @@ struct SnapshotStatus : public MixerMemBase
             mFlags |= 1;
         else
             mFlags &= 0xFE;
-        mfTimeRemaining = -1.0f;   // 0x82147C24
+        mfTimeRemaining = KF_SNAPSHOT_TIME_OFF;
     }
 
     void SetPrevFrameEnabled(bool lbEnabled)

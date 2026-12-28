@@ -172,7 +172,7 @@ extern "C" s32 ProtoFilterResult(ProtoFilterRefT* pFilter, u32 uRequest)
     if (XGetOverlappedExtendedError(&pSlot->Overlapped) != ERROR_IO_INCOMPLETE)
     {
         pSlot->bPending = 0;
-        return pSlot->iStringResult != S_OK;
+        return S_OK != pSlot->iStringResult;
     }
     return -1;
 }
