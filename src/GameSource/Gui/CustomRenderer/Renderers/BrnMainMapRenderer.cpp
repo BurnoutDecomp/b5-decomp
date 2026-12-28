@@ -41,6 +41,7 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/texture2d.h"   // renderengine::Texture2D (RecvEvent's lpTexture, DWARF cpp:304 / :322)
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnMainMapRenderer.cpp"
+#include "GameSource/Gui/BrnCustomRendererManager.h"        // BrnGui::UnsetMaskRect
 #include "GameSource/Gui/BrnGuiCache.h"                     // BrnGui::GuiCache (GetTime)
 #include "SharedClasses/Gui/SatNav/BrnMapUtils.h"           // BrnGui::MapTransform
 #include "GameSource/Gui/SatNav/BrnMapManager.h"            // MapManager::sActiveTextures / SatNavTile::sTexture
@@ -495,7 +496,7 @@ void MainMapRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
         }
     }
 
-    lpImRenderBuffer->PopMask();        // cpp:546
+    UnsetMaskRect(lpImRenderBuffer);        // cpp:546
     lpImRenderBuffer->EndRendering();   // cpp:548
 }
 

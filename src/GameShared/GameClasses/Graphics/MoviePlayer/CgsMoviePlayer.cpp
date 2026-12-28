@@ -324,11 +324,9 @@ namespace CgsGraphics
     {
         if (IsFinished())
         {
-            miCurrentFrame = maVP6Headers[0].mTotalFrames;
-            mePlayerState = E_RW_MOVIE_PLAYER_STOPPED;
-            return;
+            Stop();
         }
-        if (mePlayerState != E_RW_MOVIE_PLAYER_PLAYING)
+        if (GetPlayerState() != E_RW_MOVIE_PLAYER_PLAYING)
             return;
 
         const u64 luCurrentTimeInCycles = CgsSystem::GetSystemTimerBaseTime();

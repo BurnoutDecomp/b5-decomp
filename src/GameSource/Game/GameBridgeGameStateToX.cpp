@@ -2430,11 +2430,11 @@ namespace BrnGame
                 lIncomingStatsEvent.miWinsToNextRank = lStatsAction->mGameStats.GetValue(GameStats::E_INT_VALUE_TYPE_TOTAL_WINS_FOR_NEXT_RANK);
                 lIncomingStatsEvent.miCarsToShutdown = lStatsAction->mGameStats.GetValue(GameStats::E_INT_VALUE_TYPE_TOTAL_CARS_TO_SHUTDOWN);
                 lIncomingStatsEvent.miDriveThrusFound = mGameStateModule.GetProgressionManager()->GetProfile()->GetDriveThrusFound();
-                lIncomingStatsEvent.miRacesWon = mGameStateModule.GetProgressionManager()->GetProfile()->GetGameModeTypeCompletedSinceTheStart(E_MODE_OFFLINE_RACE);
-                lIncomingStatsEvent.miRoadRagesWon = mGameStateModule.GetProgressionManager()->GetProfile()->GetGameModeTypeCompletedSinceTheStart(E_MODE_ROAD_RAGE);
-                lIncomingStatsEvent.miMarkedManWon = mGameStateModule.GetProgressionManager()->GetProfile()->GetGameModeTypeCompletedSinceTheStart(E_MODE_MARKED_MAN);
-                lIncomingStatsEvent.miChallengesWon = mGameStateModule.GetProgressionManager()->GetProfile()->GetGameModeTypeCompletedSinceTheStart(E_MODE_BURNING_ROUTE);
-                lIncomingStatsEvent.miStuntRunsWon = mGameStateModule.GetProgressionManager()->GetProfile()->GetGameModeTypeCompletedSinceTheStart(E_MODE_STUNT_ATTACK);
+                lIncomingStatsEvent.miRacesWon = mGameStateModule.GetProgressionManager()->GetProfile()->GetGameModeTypeCompletedAmountSinceTheStart(E_MODE_OFFLINE_RACE);
+                lIncomingStatsEvent.miRoadRagesWon = mGameStateModule.GetProgressionManager()->GetProfile()->GetGameModeTypeCompletedAmountSinceTheStart(E_MODE_ROAD_RAGE);
+                lIncomingStatsEvent.miMarkedManWon = mGameStateModule.GetProgressionManager()->GetProfile()->GetGameModeTypeCompletedAmountSinceTheStart(E_MODE_MARKED_MAN);
+                lIncomingStatsEvent.miChallengesWon = mGameStateModule.GetProgressionManager()->GetProfile()->GetGameModeTypeCompletedAmountSinceTheStart(E_MODE_BURNING_ROUTE);
+                lIncomingStatsEvent.miStuntRunsWon = mGameStateModule.GetProgressionManager()->GetProfile()->GetGameModeTypeCompletedAmountSinceTheStart(E_MODE_STUNT_ATTACK);
                 lIncomingStatsEvent.miBestShowtime = lStatsAction->mGameStats.GetValue(GameStats::E_INT_VALUE_TYPE_BEST_SHOWTIME);
                 lIncomingStatsEvent.miBestBoostChain = lStatsAction->mGameStats.GetValue(GameStats::E_INT_VALUE_TYPE_BEST_BOOST_CHAIN);
                 lIncomingStatsEvent.miBestDrift = lStatsAction->mGameStats.GetValue(GameStats::E_INT_VALUE_TYPE_BEST_DRIFT);

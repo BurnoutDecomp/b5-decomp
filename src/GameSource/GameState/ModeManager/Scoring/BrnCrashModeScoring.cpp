@@ -1071,13 +1071,20 @@ namespace BrnGameState
         }
         while (liNumAttachedWheels < miNumWheelsLastFrame)                   // +0x2D8
         {
-            ++miCarDestructionBonus;                                         // +0x328
+            DealWithDetachedWheel();                                         // PS3 :326
             --miNumWheelsLastFrame;
         }
         miNumWheelsLastFrame = liNumAttachedWheels;
 
         // 0x82320CDC -- the tail store the whole distance block depends on next frame.
         mPlayerPosLastFrame = lPlayerPosition;                               // +0x20
+    }
+
+    // DWARF BrnCrashModeScoring.cpp:721 (PS3 0x1CCCD8): one car destruction bonus for a wheel lost. ARTIST expands it in Update
+    // (0x82320C68..0x82320CE0).
+    void CrashModeScoring::DealWithDetachedWheel()
+    {
+        ++miCarDestructionBonus;                                             // +0x328
     }
 
     // ========================================================================

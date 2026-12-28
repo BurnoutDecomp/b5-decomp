@@ -234,7 +234,7 @@ namespace CgsNetwork
         liDestHeight = lpDstTexture->GetHeight();
         liSourceWidth = lpSrcTexture->GetWidth();
         liSourceHeight = lpSrcTexture->GetHeight();
-        CgsCore::MemSet(lpDstTexture->GetTexture(), 0, lpDstTexture->GetStride() * liDestHeight);
+        CgsCore::MemSet(lpDstTexture->GetTexture(), 0, lpDstTexture->GetStride() * lpDstTexture->GetHeight());
 
         if (liSourceWidth <= liDestWidth && liSourceHeight <= liDestHeight &&
             liSourceWidth * 2 >= liDestWidth && liSourceHeight * 2 >= liDestHeight)
@@ -284,8 +284,8 @@ namespace CgsNetwork
 
             for (liDestY = 0; liDestY < liDestHeight; ++liDestY)
             {
-                lauSourceY[0] = (liSourceHeight << 8) * liDestY / liDestHeight;
-                lauSourceY[1] = (liSourceHeight << 8) * (liDestY + 1) / liDestHeight;
+                lauSourceY[0] = liSourceHeight * 256 * liDestY / liDestHeight;
+                lauSourceY[1] = liSourceHeight * 256 * (liDestY + 1) / liDestHeight;
                 luIncrementY = (lauSourceY[1] >> 8) - (lauSourceY[0] >> 8);   // PS3 line :293
                 luSourceYFraction = lauSourceY[1] & 0xFF;
                 luTest = rw::core::stdc::Min(1u, luIncrementY * luSourceYFraction);
@@ -296,7 +296,7 @@ namespace CgsNetwork
                 for (liDestX = 0; liDestX < liDestWidth; ++liDestX)
                 {
                     lauSourceX[0] = lauSourceX[1];
-                    lauSourceX[1] = (liSourceWidth << 8) * (liDestX + 1) / liDestWidth;
+                    lauSourceX[1] = liSourceWidth * 256 * (liDestX + 1) / liDestWidth;
                     luIncrementX = (lauSourceX[1] >> 8) - (lauSourceX[0] >> 8);   // PS3 line :306
                     luSourceXFraction = lauSourceX[1] & 0xFF;
                     luTest = rw::core::stdc::Min(1u, luIncrementX * luSourceXFraction);
@@ -318,18 +318,20 @@ namespace CgsNetwork
                     lauSourcePixel[2] = lpuSource[liPixelOffsetY];
                     lauSourcePixel[3] = lpuSource[liPixelOffsetY + liPixelOffsetX];
 
-                    lauSourceR[0] = (lauSourcePixel[0] >> 16) & 0xFF;
-                    lauSourceR[1] = (lauSourcePixel[1] >> 16) & 0xFF;
-                    lauSourceR[2] = (lauSourcePixel[2] >> 16) & 0xFF;
-                    lauSourceR[3] = (lauSourcePixel[3] >> 16) & 0xFF;
-                    lauSourceG[0] = (lauSourcePixel[0] >> 8) & 0xFF;
-                    lauSourceG[1] = (lauSourcePixel[1] >> 8) & 0xFF;
-                    lauSourceG[2] = (lauSourcePixel[2] >> 8) & 0xFF;
-                    lauSourceG[3] = (lauSourcePixel[3] >> 8) & 0xFF;
                     lauSourceB[0] = lauSourcePixel[0] & 0xFF;
                     lauSourceB[1] = lauSourcePixel[1] & 0xFF;
                     lauSourceB[2] = lauSourcePixel[2] & 0xFF;
                     lauSourceB[3] = lauSourcePixel[3] & 0xFF;
+
+                    lauSourceG[0] = (lauSourcePixel[0] >> 8) & 0xFF;
+                    lauSourceG[1] = (lauSourcePixel[1] >> 8) & 0xFF;
+                    lauSourceG[2] = (lauSourcePixel[2] >> 8) & 0xFF;
+                    lauSourceG[3] = (lauSourcePixel[3] >> 8) & 0xFF;
+
+                    lauSourceR[0] = (lauSourcePixel[0] >> 16) & 0xFF;
+                    lauSourceR[1] = (lauSourcePixel[1] >> 16) & 0xFF;
+                    lauSourceR[2] = (lauSourcePixel[2] >> 16) & 0xFF;
+                    lauSourceR[3] = (lauSourcePixel[3] >> 16) & 0xFF;
 
                     luDestR = (lauSourceR[0] * luRatio00 + lauSourceR[1] * luRatio10 +
                                lauSourceR[2] * luRatio01 + lauSourceR[3] * luRatio11) >> 19 & 0x1F;
@@ -339,13 +341,13 @@ namespace CgsNetwork
                                lauSourceB[2] * luRatio01 + lauSourceB[3] * luRatio11) >> 19 & 0x1F;
 
                     *lpu16Dest = static_cast<u16>(((luDestR + 32) * 32 + luDestG) * 32 + luDestB);
-                    ++lpu16Dest;
                     lpuSource += luIncrementX;
+                    ++lpu16Dest;
                 }
 
-                lpu16Dest += luDestRowIncrement;
                 // ARTIST 0x8288F228..0x8288F238: the product with (1 - luIncrementY) is subtracted.
                 lpuSource += luIncrementY * luSourceRowIncrement - (1 - luIncrementY) * liSourceWidth;
+                lpu16Dest += luDestRowIncrement;
             }
         }
         else

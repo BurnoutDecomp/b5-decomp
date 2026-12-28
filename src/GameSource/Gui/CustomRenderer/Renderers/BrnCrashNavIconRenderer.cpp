@@ -35,6 +35,7 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/texture2d.h"   // renderengine::Texture2D (InitResources' lpTexture)
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnCrashNavIconRenderer.cpp"
+#include "GameSource/Gui/BrnCustomRendererManager.h"        // BrnGui::UnsetMaskRect
 #include "GameSource/Gui/BrnGuiCache.h"                          // BrnGui::GuiCache (resource pump + GetTime)
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h" // sResourceTuple / GuiEventLoadNotification
 #include "GameShared/GameClasses/Language/CgsLanguageManager.h"  // CgsLanguage::LanguageManager
@@ -735,7 +736,7 @@ void CrashNavIconRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
 
     RenderIcons(lpIm2dRenderBuffer);
 
-    lpIm2dRenderBuffer->PopMask();
+    UnsetMaskRect(lpIm2dRenderBuffer);
     lpIm2dRenderBuffer->EndRendering();
 }
 

@@ -194,13 +194,13 @@ private:
 // 0..1-proportion rect {x0,y0,x1,y1} into the mask's screen space, order the two corners
 // min/max, and push an Im2dRenderBuffer clip mask (opcode 17) bound to lpTextureState with the
 // corner UVs taken from lv4MaskUVs {u0,v0, u1,v1}. Body + PC-fold notes in BrnCustomRenderer.cpp.
-// (The PS3 export also names the paired pop as BrnGui::UnsetMaskRect -- a plain PopMask wrapper
-// the X360 build ICF-folds onto Im2dRenderBuffer::PopMask itself, so no separate symbol here.)
+// UnsetMaskRect (DWARF BrnCustomRenderer.cpp:906) is its pair.
 // ---------------------------------------------------------------------------------------------
 void SetMaskRect(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer,
                  const renderengine::TextureState* lpTextureState,
                  const rw::math::vpu::Vector4& lrv4Rect,
                  const rw::math::vpu::Vector4& lrv4MaskUVs);
+void UnsetMaskRect(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer);
 
 // ---------------------------------------------------------------------------------
 // Free mask helpers homed in BrnCustomRenderer.cpp (their X360 assert strings name

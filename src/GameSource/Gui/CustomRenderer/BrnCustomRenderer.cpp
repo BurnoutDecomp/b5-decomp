@@ -132,6 +132,12 @@ void SetMaskRect(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer,
     lpIm2dRenderBuffer->PushMask(lpTextureState, lVertexList);
 }
 
+// DWARF BrnCustomRenderer.cpp:906 (PS3 0x41E6FC): pops the mask SetMaskRect pushed.
+void UnsetMaskRect(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer)
+{
+    lpIm2dRenderBuffer->PopMask();
+}
+
 void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>& lrCmd,
                  const renderengine::TextureState* lpMaskTextureState,
                  const Vector4& lv4Rect, const Vector4& lv4MaskUv)

@@ -584,32 +584,8 @@ public:
         }
         return false;
     }
-    // ADDITIVE GROW [pause-stats wave 2026-08-29] -- the FOURTH tally array (+336), the sibling
-    // of the +264 one above. AddGameModeTypeCompleted @0x82354B10 increments BOTH, which is what
-    // pins the pair; this is the "since the start of the game" copy that survives a rank reset.
-    // The Driver Details panel's five "won" counters are five indexed reads of exactly this
-    // array -- TranslateGameActionsToGuiEvents case 180 reads Profile+336/+348/+356/+364/+368
-    // (`lwzx` off the module base), i.e. modes 0 / 3 / 5 / 7 / 8 == OFFLINE_RACE / ROAD_RAGE /
-    // BURNING_ROUTE / STUNT_ATTACK / MARKED_MAN, which is exactly how the GUI labels them
-    // (races / road rages / "challenges" == burning routes / stunt runs / marked man).
-    // X360-INLINED at every call site (no standalone symbol), so an inline body is the faithful
-    // form -- the same precedent as GetGameModeTypeCompleted above.
-    s32  GetGameModeTypeCompletedSinceTheStart(BrnGameState::GameStateModuleIO::EGameModeType lEGameModeType) const
-    {
-        return maGameModeTypeAmountCompletedSinceTheStart[lEGameModeType];
-    }
-
-    // ---- [progression wave: profile] ------------------------------------------------------
-    // The SAME array under the name the console gave the out-of-line copy it emitted. The X360
-    // has BOTH forms: the inline above (open-coded at the pause-stats / Driver-Details sites) and
-    // a standalone symbol @0x82354B98 -- `if (lEGameModeType <= -1) assert(...)` at the baked
-    // location BrnProfile.h:2108, then `return *(4 * (mode + 84) + this)` == +336 + 4*mode ==
-    // maGameModeTypeAmountCompletedSinceTheStart[mode]. Its one caller is ProgressionManager::
-    // OnEventFinishUpdateProfile @0x823A0040 (asm 0x823A0424), which compares it against
-    // GetGameModeTypeAmount to decide the "every event of this mode completed" trophy -- the
-    // comparison BrnProgressionManager_EventFinish.cpp's PARK P4 used to stand in for.
-    // Bodied out-of-line (BrnProfile.cpp) because it carries the range assert the inline does not;
-    // both names are kept because both shapes are in the image.
+    // DWARF BrnProfile.h: the tally of won events since the start of the game (+336). ARTIST keeps one copy, 0x82354B98 (assert at
+    // line 2108), and expands it in TranslateGameActionsToGuiEvents, where the assert folds away for the five constant modes.
     s32  GetGameModeTypeCompletedAmountSinceTheStart(
              BrnGameState::GameStateModuleIO::EGameModeType lEGameModeType) const;   // 0x82354B98
 

@@ -51,7 +51,7 @@ rw::math::vpu::VecFloat KVF_CAR_MIC_OFFSET = rw::math::vpu::VecFloat(2.5f);
 const CgsSound::Logic::ModuleParams K_MODULE_PARAMS = { 16, 16, 16 };
 
 // DWARF BrnSoundLogicModule.cpp:108: the collection key of BurnoutGlobalData.bin (ARTIST 0x82F2C9FC -> "292859").
-const char* KPC_GLOBAL_DATA_KEY = "292859";
+static const char* KPC_GLOBAL_DATA_KEY = "292859";   // DWARF BrnSoundLogicModule.cpp:108: internal linkage
 
 // ARTIST 0x826978D0. The registrar calls this through the requester vtable.
 void SoundLogicModule::ResourcesAreReady()

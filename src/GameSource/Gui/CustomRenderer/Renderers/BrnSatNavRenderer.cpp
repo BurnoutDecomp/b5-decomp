@@ -440,7 +440,7 @@ void SatNavRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
                         Vector4(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_One()));
     lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
     RenderIconsForSatNav(lpIm2dRenderBuffer);
-    lpIm2dRenderBuffer->PopMask();
+    UnsetMaskRect(lpIm2dRenderBuffer);
     lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
     lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
     lpIm2dRenderBuffer->EndRendering();

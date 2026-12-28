@@ -1073,7 +1073,7 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
                 BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpWhiteTextureState, lv4BoostingFlameClipRect,
                                     ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
                 mBillboardRenderer[4].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
-                lpIm2dRenderBuffer->PopMask();
+                UnsetMaskRect(lpIm2dRenderBuffer);
             }
 
             if (mChainedBoostInterpolator.IsValid())
@@ -1097,7 +1097,7 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
                     RenderQuad(lv4FireRect, v4GlowColour, mpGlowTextureState,
                                CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive,
                                ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
-                    lpIm2dRenderBuffer->PopMask();
+                    UnsetMaskRect(lpIm2dRenderBuffer);
 
                     static const f32 sfTransitionMaskXoffset = 0.05f;   // cpp:1261, 0x82058210
                     ::Vector4 lv4ActiveMaskRect(GetVecFloat_Zero(), GetVecFloat_Zero(), lvfTransitionMaskX + ::VecFloat(sfTransitionMaskXoffset), GetVecFloat_One());   // cpp:1262
@@ -1105,7 +1105,7 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
                     BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMaskTextureState, lv4ActiveMaskRect,
                                         ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
                     RenderFire(lv4FireRect, lv4AlphaWhite, lfTimeNow);
-                    lpIm2dRenderBuffer->PopMask();
+                    UnsetMaskRect(lpIm2dRenderBuffer);
                 }
                 else
                 {
@@ -1124,7 +1124,7 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
                 RenderFire(lv4FireRect, lv4AlphaWhite, lfTimeNow);
                 if (meBoostBarStatus == E_STATUS_DANGER_BOOST_INACTIVE)
                 {
-                    lpIm2dRenderBuffer->PopMask();
+                    UnsetMaskRect(lpIm2dRenderBuffer);
                 }
 
                 if (mfIsBoostingProp > 0.0f)
@@ -1159,7 +1159,7 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
                 BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpWhiteTextureState, lv4EndCapRect,
                                     ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
                 mBillboardRenderer[5].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
-                lpIm2dRenderBuffer->PopMask();
+                UnsetMaskRect(lpIm2dRenderBuffer);
             }
 
             // The flame at the start of the bar while boost is being earned: a quarter second in, a quarter second out.
@@ -1215,7 +1215,7 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
                                             lv4BackgroundRect.GetZ(), lv4BackgroundRect.GetW());
                 BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMultiplierTextureState, lv4MultiplierRect, lv4UvPosition);
                 RenderFire(lv4MultiplierRect, lv4AlphaWhite * 0.4f, lfTimeNow);
-                lpIm2dRenderBuffer->PopMask();
+                UnsetMaskRect(lpIm2dRenderBuffer);
             }
 
             lpIm2dRenderBuffer->SetProgram(0);
@@ -1230,7 +1230,7 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
                 RenderQuad(lv4FlameRect, sv4EarnFireColour, mpEndGlowTextureState,
                            CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive,
                            ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
-                lpIm2dRenderBuffer->PopMask();
+                UnsetMaskRect(lpIm2dRenderBuffer);
             }
         }
 
@@ -1321,7 +1321,7 @@ void BoostBarRenderer::RenderFire(const Vector4& lv4FireRect, const Vector4& lv4
         BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMaskTextureState, lv4FireMaskRect,
                             ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
         mBillboardRenderer[1].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
-        lpIm2dRenderBuffer->PopMask();
+        UnsetMaskRect(lpIm2dRenderBuffer);
     }
 
     // The end cap.
@@ -1338,7 +1338,7 @@ void BoostBarRenderer::RenderFire(const Vector4& lv4FireRect, const Vector4& lv4
     BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpWhiteTextureState, lv4EndCapRect,
                         ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
     mBillboardRenderer[3].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
-    lpIm2dRenderBuffer->PopMask();
+    UnsetMaskRect(lpIm2dRenderBuffer);
 
     // The overlay, in the overlay colour with the fire's alpha.
     ::Vector4 v4OverlayColour = KV4_OVERLAY_COLOUR;   // cpp:1548
@@ -1375,7 +1375,7 @@ void BoostBarRenderer::RenderFire(const Vector4& lv4FireRect, const Vector4& lv4
         BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMaskTextureState, lv4FireMaskRect,
                             ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
         mBillboardRenderer[2].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
-        lpIm2dRenderBuffer->PopMask();
+        UnsetMaskRect(lpIm2dRenderBuffer);
     }
 }
 
@@ -1465,7 +1465,7 @@ void BoostBarRenderer::RenderBillboardBar(const Vector4& lv4Rect, f32 lfXSize,
     BrnGui::SetMaskRect(mpImRenderers->mpIm2dRenderBuffer, mpWhiteTextureState, lv4Rect,
                         ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
     lpBillboardRenderer->Render(mpImRenderers->mpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
-    mpImRenderers->mpIm2dRenderBuffer->PopMask();
+    UnsetMaskRect(mpImRenderers->mpIm2dRenderBuffer);
 }
 
 // BrnGui::BoostBarRenderer::RenderShatteredBar, ARTIST 0x82460630 (PS3 cpp:1707): the bar in its last moments, 48 triangles that
@@ -1810,7 +1810,7 @@ void BoostBarRenderer::SetBackground(Im2dCommandBuffer* lpIm2dRenderBuffer, Vect
                    CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard, lv4UvPosition);   // ARTIST 0x83010F20
     }
 
-    lpIm2dRenderBuffer->PopMask();
+    UnsetMaskRect(lpIm2dRenderBuffer);
 }
 
 // Faithful port of PS3 0x3FA100 (the X360 inlines it into SetBackground @0x8245B040, which
@@ -2152,7 +2152,7 @@ void BoostBarRenderer::RenderDebugFireBody(const Vector4& lv4FireRect,
         BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMaskTextureState, lv4FireMaskRect,
                             ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
         mBillboardRenderer[1].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
-        lpIm2dRenderBuffer->PopMask();
+        UnsetMaskRect(lpIm2dRenderBuffer);
     }
 }
 
@@ -2218,7 +2218,7 @@ void BoostBarRenderer::RenderDebugFireOverlay(const Vector4& lv4FireRect,
         BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMaskTextureState, lv4FireMaskRect,
                             ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
         mBillboardRenderer[2].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
-        lpIm2dRenderBuffer->PopMask();
+        UnsetMaskRect(lpIm2dRenderBuffer);
     }
 }
 
@@ -2263,7 +2263,7 @@ void BoostBarRenderer::RenderDebugFireEndCap(const Vector4& lv4FireRect,
     BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpWhiteTextureState, lv4EndCapRect,
                         ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
     mBillboardRenderer[3].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
-    lpIm2dRenderBuffer->PopMask();
+    UnsetMaskRect(lpIm2dRenderBuffer);
 }
 
 // Faithful port of X360 RenderDebugFireGlow @0x8245B2C0 (PS3 0x425FC0; the mangling confirms
