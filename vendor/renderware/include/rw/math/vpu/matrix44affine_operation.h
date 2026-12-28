@@ -805,17 +805,19 @@ namespace vpu
     // rwmath 1.02.00 matrix44affine_operation_inline.h:215-221 combines the four row results
     // with a bitwise `&` (every row is evaluated, no short-circuit): ARTIST
     // PhysicalBodyPart::UpdateRW materialises four bools and ANDs them (0x825E7CC8..0x825E7CD0).
-    // The rows are read through their accessors because ARTIST's order of the four ANDs in SolvePenetration (0x82621E94)
-    // needs them; the PS3 lines matrix44affine_type_inline.h:392..395 are the copy constructor of its by-value parameter.
+    // The rows are read as members, not through XAxis()..WAxis(): DWARF lists those accessors in the bodies that use them, and in none
+    // that expands this check; the PS3 lines matrix44affine_type_inline.h:392..395 beside it are the copy constructor of its by-value
+    // parameter. The accessors would give ARTIST's order of the four ANDs in SolvePenetration (0x82621E94), which lacks one temporary
+    // of its own before its first check; they break RenderInertiaBoxes 0x822DC520.
     // The SDK declares it `inline __attribute__ ((always_inline))`, the GCC spelling of a forced
     // inline; ARTIST inlines it with its four row checks, which the XDK inliner declines for a
     // plain `inline` of this size.
     __forceinline bool IsValid(const Matrix44Affine& lrMatrix)
     {
-        return (bool)( IsValid(lrMatrix.XAxis()) &
-                       IsValid(lrMatrix.YAxis()) &
-                       IsValid(lrMatrix.ZAxis()) &
-                       IsValid(lrMatrix.WAxis()) );
+        return (bool)( IsValid(lrMatrix.xAxis) &
+                       IsValid(lrMatrix.yAxis) &
+                       IsValid(lrMatrix.zAxis) &
+                       IsValid(lrMatrix.wAxis) );
     }
 
     // -- the axis, angle and centre of an affine rotation, and the blend of two transforms ------------------------------
