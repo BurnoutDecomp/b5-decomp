@@ -57,7 +57,9 @@ namespace vpu
     // quaternion_operation_inline.h:111 (DWARF): the four-lane sum of products, splat to every lane.
     __forceinline VecFloat Dot(Quaternion::InParam a, Quaternion::InParam b)   // always_inline in the SDK (`inline __attribute__ ((always_inline))`)
     {
-        return Dot(Vector4(a.mV), Vector4(b.mV));
+        VectorIntrinsic ret;
+        ret = __vmsum4fp(a.mV, b.mV);
+        return VecFloat(ret);
     }
 
     __forceinline VecFloat MagnitudeSquared(Quaternion::InParam q)   // always_inline in the SDK (`inline __attribute__ ((always_inline))`)

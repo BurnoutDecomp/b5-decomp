@@ -19,18 +19,58 @@ namespace math
 {
 namespace vpu
 {
-    // DecFIGS quaternion_operation_platform_inline.h:39: the normalised blend along the shorter arc. ARTIST expands it in
-    // CameraShakeICEController::Update 0x8223F50C..0x8223F56C: both blends, the select on the sign of the dot product, then
-    // Normalize.
-    __forceinline Quaternion Lerp(Quaternion::InParam quat1, Quaternion::InParam quat2, VecFloat::InParam t)
+    // DecFIGS quaternion_operation_platform_inline.h:39: the blend along the shorter arc on DWARF's six locals (:50 the dot product and its
+    // sign, :55..:57 / :59..:60 the two blends, :62 the select), not normalised: the PS3 lines put the root of the length in NLerp. ARTIST
+    // expands it in CameraShakeICEController::Update 0x8223F50C..0x8223F534, the PS3's four-term sum being one vmsum4fp there.
+    __forceinline Quaternion Lerp(Quaternion::InParam q0, Quaternion::InParam q1, VecFloat::InParam t)
     {
-        const VectorIntrinsic negative = __vnmsubfp(__vaddfp(quat2.mV, quat1.mV), t.mV, quat1.mV);
-        const VectorIntrinsic positive = __vmaddfp(__vsubfp(quat2.mV, quat1.mV), t.mV, quat1.mV);
-        const VectorIntrinsic mask = __vcmpgtfp(__vmsum4fp(quat1.mV, quat2.mV), __vspltisw(0));
-        return Normalize(Quaternion(__vsel(negative, positive, mask)));
+        VectorIntrinsic dot_q0_q1, zero_vector, is_dot_q0_q1_gte_zero;
+        zero_vector = __vspltisw(0);
+        dot_q0_q1 = __vmsum4fp(q0.mV, q1.mV);
+        VectorIntrinsic result_gt_zero, result_lt_zero, result;
+        result_gt_zero = __vsubfp(q1.mV, q0.mV);
+        result_gt_zero = __vmaddfp(result_gt_zero, t.mV, q0.mV);
+        result_lt_zero = __vaddfp(q1.mV, q0.mV);
+        result_lt_zero = __vnmsubfp(result_lt_zero, t.mV, q0.mV);
+        is_dot_q0_q1_gte_zero = __vcmpgtfp(dot_q0_q1, zero_vector);
+        result = __vsel(result_lt_zero, result_gt_zero, is_dot_q0_q1_gte_zero);
+        return Quaternion(result);
     }
 
-    // DecFIGS quaternion_operation_platform_inline.h:66: the great-circle interpolation along the shorter arc, a Lerp when the
+    // DecFIGS quaternion_operation_inline.h:205: Lerp, then the unit length (:209), on DWARF's locals. It stands here because it calls Lerp.
+    // ARTIST 0x8223F538..0x8223F56C.
+    __forceinline Quaternion NLerp(Quaternion::InParam q0, Quaternion::InParam q1, VecFloat::InParam t)
+    {
+        Quaternion l = Lerp(q0, q1, t);
+        VectorIntrinsic ret;
+        {
+            VectorIntrinsic temp_one_over_rqrt_dot;
+            {
+                VectorIntrinsic dotproduct = __vmsum4fp(l.mV, l.mV);
+                {
+                    VectorIntrinsic secondEstimate;
+                    VectorIntrinsic vZero, vOne, vHalf;
+                    {
+                        VectorIntrinsic estimate;
+                        VectorIntrinsic vZero, vOne, vHalf;
+                        estimate = __vrsqrtefp(dotproduct);
+                        vZero = __vspltisw(0);
+                        vOne = __vcfsx(__vspltisw(1), 0);
+                        vHalf = __vcfsx(__vspltisw(1), 1);
+                        secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+                    }
+                    vZero = __vspltisw(0);
+                    vOne = __vcfsx(__vspltisw(1), 0);
+                    vHalf = __vcfsx(__vspltisw(1), 1);
+                    temp_one_over_rqrt_dot = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
+                }
+            }
+            ret = __vmulfp(l.mV, temp_one_over_rqrt_dot);
+        }
+        return Quaternion(ret);
+    }
+
+    // DecFIGS quaternion_operation_platform_inline.h:66: the great-circle interpolation along the shorter arc, an NLerp (PS3 :86 and inline :209) when the
     // two are less than VECTOR_MIN_SLERP_ANGLE apart. ARTIST expands it in CameraShakeICEController::Update
     // 0x8223F4B4..0x8223F60C.
     __forceinline Quaternion SLerp(Quaternion::InParam quat1, Quaternion::InParam quat2, VecFloat::InParam t)
@@ -44,7 +84,7 @@ namespace vpu
         }
         if (dp > Cos(VecFloat(::rw::math::fpu::VECTOR_MIN_SLERP_ANGLE)))
         {
-            return Lerp(v0temp, quat2, t);
+            return NLerp(v0temp, quat2, t);
         }
         VecFloat theta = ACos(dp);
         return Add(Mult(v0temp, Sin((GetVecFloat_One() - t) * theta) / Sin(theta)), Mult(quat2, Sin(t * theta) / Sin(theta)));

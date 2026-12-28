@@ -303,8 +303,9 @@ void NFSLiveLink::UpdateChannelMonitoring()
                     stMasterMixChProc* lpProc = lpState->GetMasterMixChProc(miMonitorChannel, miMonitorState);
                     *mpMonitorWrite++ = lpProc->pMixChData_U->Output;
                     lppInputs = reinterpret_cast<int**>(lpProc->pMixChData_U->pInputs);
-                    liNumInputs = (lpProc->pMixChData_S->pMapParams->MIXCHID >> 16) & 0xFF;
-                    lpInputIDs = reinterpret_cast<const int*>(lpProc->pMixChData_S->pMapParams + 1);
+                    const stMasterMixChSharedData* lpShared = lpProc->pMixChData_S;   // ARTIST 0x82B46450 keeps the shared record in one register
+                    liNumInputs = (lpShared->pMapParams->MIXCHID >> 16) & 0xFF;
+                    lpInputIDs = reinterpret_cast<const int*>(lpShared->pMapParams + 1);
                 }
                 int liSeen = 0;
                 while (liSeen < liNumInputs)

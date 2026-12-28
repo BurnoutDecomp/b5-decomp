@@ -751,14 +751,15 @@ namespace vpu
 
         determinant.mV = __vmsum3fp(m.xAxis.mV, temp_inverse_crossYZ);
 
-        // The three crosses transposed: rows (YZ.x, ZX.x, XY.x, ZX.x), (YZ.y, ZX.y, XY.y, ZX.y), (YZ.z, ZX.z, XY.z, ZX.z).
-        const VectorIntrinsic temp0 = __vmrghw(temp_inverse_crossZX, temp_inverse_crossZX);
-        const VectorIntrinsic temp1 = __vmrglw(temp_inverse_crossZX, temp_inverse_crossZX);
-        const VectorIntrinsic temp2 = __vmrghw(temp_inverse_crossYZ, temp_inverse_crossXY);
-        const VectorIntrinsic temp3 = __vmrglw(temp_inverse_crossYZ, temp_inverse_crossXY);
-        const VectorIntrinsic temp_inverse_x = __vmrghw(temp2, temp0);
-        const VectorIntrinsic temp_inverse_y = __vmrglw(temp2, temp0);
-        const VectorIntrinsic temp_inverse_z = __vmrghw(temp3, temp1);
+        // The three crosses transposed: rows (YZ.x, ZX.x, XY.x, ZX.x), (YZ.y, ZX.y, XY.y, ZX.y), (YZ.z, ZX.z, XY.z, ZX.z), in the order of
+        // the 3x3 Inverse's transpose (matrix33_operation.h): with YZ / XY first, ARTIST MotionBlurState::Update 0x823F8490 is exact.
+        const VectorIntrinsic temp0 = __vmrghw(temp_inverse_crossYZ, temp_inverse_crossXY);
+        const VectorIntrinsic temp1 = __vmrghw(temp_inverse_crossZX, temp_inverse_crossZX);
+        const VectorIntrinsic temp2 = __vmrglw(temp_inverse_crossYZ, temp_inverse_crossXY);
+        const VectorIntrinsic temp3 = __vmrglw(temp_inverse_crossZX, temp_inverse_crossZX);
+        const VectorIntrinsic temp_inverse_x = __vmrghw(temp0, temp1);
+        const VectorIntrinsic temp_inverse_y = __vmrglw(temp0, temp1);
+        const VectorIntrinsic temp_inverse_z = __vmrghw(temp2, temp3);
 
         // 1 / determinant: vrefp, then two refinements est = est * (1 - est * det) + est.
         const VectorIntrinsic splattedAxis = __vspltw(determinant.mV, 0);
