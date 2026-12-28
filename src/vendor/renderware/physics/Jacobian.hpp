@@ -5,6 +5,7 @@
 #include "rw/physics/xenonconstants.h"
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // fpu::Vector3Template
 #include "rw/math/vpu/types.h"   // rw::math::vpu::{Quaternion, Vector3, Vector4, Matrix33}
+#include "rw/math/vpu/vector4_operation.h"   // MultAdd
 
 // ===========================================================================
 // rw::physics::Jacobian_RQD -- the "rotational quaternion-derivative" Jacobian
@@ -28,10 +29,14 @@ namespace rw
 namespace physics
 {
 
-// u * M: three fused products over the zero register (0x82BC4CA4..0x82BC4D5C, 0x82BC17A4..0x82BC1860). The name is ours.
-__forceinline __vector4 TransformRows(__vector4 u, __vector4 row0, __vector4 row1, __vector4 row2, __vector4 zero)
+// u * M: three fused products over the zero register (0x82BC4CA4..0x82BC4D5C, 0x82BC17A4..0x82BC1860). The name is ours. The lanes
+// are read through the vector class: with bare vspltw JointJacobian::Build comes out 60 bytes short and its joint, frames and limits
+// in other registers than ARTIST's r27, r26 and r28. Still open there: three dead stores of the angular axes that ARTIST lacks.
+__forceinline rw::math::vpu::Vector4 TransformRows(const rw::math::vpu::Vector4& u, const rw::math::vpu::Vector4& row0, const rw::math::vpu::Vector4& row1,
+                                                   const rw::math::vpu::Vector4& row2, const rw::math::vpu::Vector4& zero)
 {
-    return __vmaddfp(row2, __vspltw(u, 2), __vmaddfp(row1, __vspltw(u, 1), __vmaddfp(row0, __vspltw(u, 0), zero)));
+    using rw::math::vpu::Vector4;
+    return MultAdd(row2, Vector4(u.Z()), MultAdd(row1, Vector4(u.Y()), MultAdd(row0, Vector4(u.X()), zero)));
 }
 
 // A body's float triple read as a whole register, its fourth word included.

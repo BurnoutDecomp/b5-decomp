@@ -55,6 +55,7 @@
 #include "vendor/renderware/physics/DriveFrames.hpp" // SpyDriveJacobians re-runs Build's prologue
 #include "vendor/renderware/physics/JointFrames.hpp" // rw::math::vpu::QuaternionFromMatrix33 (AddRigidBody)
 
+#include <new>        // placement new -- Initialize
 #include <string.h>   // memset -- the `vspltisb v0,0` + four stvx128 block-clear
 #include "rw/math/vpu/matrix44affine_operation.h"   // TransformPoint (SpyDriveJacobians)
 #include "rw/math/fpu/constants.h"   // rw::math::fpu::MAX_FLOAT -- AddRigidBody's mKine seed (X360 flt_821815B0 = 0x7F7FFFFF)
@@ -273,8 +274,7 @@ Joint* Simulation::AddJoint(RigidBody* lpA, RigidBody* lpB, void* lpFrames, void
 //
 // Instruction-for-instruction, the console does:
 //   1. re-run GetResourceDescriptor for the block ALIGNMENT alone (it reads only
-//      `lwz r11, var_8C(r1)` == entry[0].m_alignment); the four unrolled {0,1} descriptor
-//      fills either side of it are dead stack scratch and are not modelled.
+//      `lwz r11, var_8C(r1)` == entry[0].m_alignment), then the four record descriptors.
 //   2. m_RF_Max = bodies; m_RF_Stack = block + RoundUp(192, alignment).
 //   3. zero the reaction-force blocks (`vspltisb v0,0` + four stvx128 per 64-byte block).
 //   4. carve rigid bodies, joints, drives; the first FOUR bodies and the first TWO joints
@@ -303,8 +303,11 @@ Simulation* Simulation::Initialize(const Resource& lrMemory, u32 luMaxBodies, u3
     const ResourceDescriptor lJointDescriptor(sizeof(Joint), 16u);
     const ResourceDescriptor lDriveDescriptor(sizeof(Drive), 16u);
 
-    // 2. `lwz r3, 0(r29)` -- the object is the head of its own block.
-    Simulation* const lpSim = static_cast<Simulation*>(lrMemory.GetMemoryResource());
+    // 2. `lwz r3, 0(r29)` -- the object is constructed at the head of its own block. The constructor does nothing (DWARF
+    // simulation.h:262 declares it), but the null test of the placement separates the descriptors from the run lengths: ARTIST
+    // keeps the three sizes in registers and multiplies by them (li 0x82BC5194 / 0x82BC51B4 / 0x82BC51D4, mullw 0x82BC5208 /
+    // 0x82BC5220 / 0x82BC522C), where a plain cast folds them.
+    Simulation* const lpSim = new (lrMemory.GetMemoryResource()) Simulation;
 
     char* const lpReactionForces = reinterpret_cast<char*>(lpSim)
         + RoundUpTo(static_cast<u32>(sizeof(Simulation)), lSimulationDescriptor.GetAlignment());
