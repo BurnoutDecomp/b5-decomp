@@ -2241,7 +2241,7 @@ void DebugComponent::DrawShowtime(CgsDev::Debug3DImmediateRender* lpDisplay) con
 
         if (lpVehicle->IsAlive())
         {
-            lpDisplay->DrawSolidSphere(lpVehicle->mTargetPos, 0.2f, rw::RGBA(0, 255, 255, 100));
+            lpDisplay->DrawSolidSphere(lpVehicle->GetTargetPos(), 0.2f, rw::RGBA(0, 255, 255, 100));
         }
     }
 

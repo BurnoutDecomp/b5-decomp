@@ -1657,7 +1657,13 @@ struct RoadRulesUpdateAction : public GameAction<E_ACTION_ROAD_RULES_UPDATE>
     }
     // Consumer-side reads (the GUI translation of action 279).
     bool IsScoreActive(BrnStreetData::ScoreType leScoreType) const { return mabScoreIsActive[leScoreType]; }
-    f32  GetScore(BrnStreetData::ScoreType leScoreType) const      { return mafScores[leScoreType]; }
+    // The range test is the PS3's (its line 6143); ARTIST's only caller passes a constant, which folds it.
+    f32  GetScore(BrnStreetData::ScoreType leScoreType) const
+    {
+        CGS_ASSERT_AT(leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT, "leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT",
+                      "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameActions.h", 6143);
+        return mafScores[leScoreType];
+    }
 
 private:
     f32  mafScores[BrnStreetData::E_SCORE_TYPE_COUNT];          // +0x00

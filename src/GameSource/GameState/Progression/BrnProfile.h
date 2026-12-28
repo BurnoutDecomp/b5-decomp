@@ -1064,12 +1064,16 @@ public:
     // DWARF :817 `void SetNumRankWinsForGameMode(int32_t, EGameModeType);` -- ARG ORDER IS THE
     // DWARF's (value first). The setter half of GetNumRankWinsForGameMode (+508 + 4*mode);
     // ProgressionManager::FixGameModeRanks @0x82395CD8 stores through it four times
-    // (`stw r11, 0x36C/0x378/0x388/0x38C(progMgr)`). The console does NOT fire the getter's range
-    // assert at those four sites -- all four modes are compile-time constants there and the
-    // compiler folded it away -- so it is not restated here either.
+    // (`stw r11, 0x36C/0x378/0x388/0x38C(progMgr)`). The range test is the PS3's (its line
+    // 2102, eight before AddWinForGameMode's as in ARTIST): all four modes are constants, so
+    // ARTIST folds it.
     void SetNumRankWinsForGameMode(s32 liWins,
                                    BrnGameState::GameStateModuleIO::EGameModeType leGameModeType)
     {
+        CGS_ASSERT_AT((leGameModeType < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT) &&
+                          (leGameModeType > BrnGameState::GameStateModuleIO::E_MODE_NONE),
+            "( leGameModeType < GsmIO::E_MODE_OFFLINE_COUNT ) && ( leGameModeType > GsmIO::E_MODE_NONE )",
+                CGS_ARTIST_FILE_BRNPROFILE, 2102);
         maiRankWinsPerOfflineGameMode[leGameModeType] = liWins;
     }
 
