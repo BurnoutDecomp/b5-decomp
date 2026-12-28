@@ -4035,7 +4035,7 @@ void StreetManager::Update( bool lbIsAnythingPaused,
         if ( lfTimeGoingTheWrongWay > 0.0f )
         {
             mfTotalTimeGoinTheWrongWay += lfTimeGoingTheWrongWay;
-            if ( mfTotalTimeGoinTheWrongWay >= 10.0f )
+            if ( mfTotalTimeGoinTheWrongWay >= KI_MIN_TIME_GOING_WRONG_WAY )
             {
                 mbWrongWay = true;
             }

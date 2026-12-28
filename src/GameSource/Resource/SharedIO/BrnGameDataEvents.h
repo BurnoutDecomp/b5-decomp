@@ -130,8 +130,8 @@ namespace GameDataIO
         // queue before the id (RequestInterface<1024>::GetPropInstances @0x82303E3C).
         void Construct(CgsModule::BaseEventReceiverQueue* lpReceiverQueue, s32 liEventId)
         {
-            mpReceiverQueue = lpReceiverQueue;
-            miEventId       = liEventId;
+            SetReceiverQueue(lpReceiverQueue);
+            SetEventId(liEventId);
         }
 
         // DWARF BrnGameDataEvents.h:55 / :58 / :61 / :64.
@@ -309,7 +309,7 @@ namespace GameDataIO
                        const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
         {
             GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_PHYSICS, lbFailFlag);
-            mVehiclePhysicsObjectHandle = lrHandle;
+            SetVehiclePhysicsObjectHandle(lrHandle);
         }
         const CgsResource::ResourceHandle& GetVehiclePhysicsObjectHandle() const { return mVehiclePhysicsObjectHandle; }
         void SetVehiclePhysicsObjectHandle(const CgsResource::ResourceHandle& lrHandle) { mVehiclePhysicsObjectHandle = lrHandle; }
@@ -325,7 +325,7 @@ namespace GameDataIO
                        const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
         {
             GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
-            mWheelGraphicsObjectHandle = lrHandle;
+            SetWheelGraphicsObjectHandle(lrHandle);
         }
         const CgsResource::ResourceHandle& GetWheelGraphicsObjectHandle() const { return mWheelGraphicsObjectHandle; }
         void SetWheelGraphicsObjectHandle(const CgsResource::ResourceHandle& lrHandle) { mWheelGraphicsObjectHandle = lrHandle; }
@@ -341,7 +341,7 @@ namespace GameDataIO
                        const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
         {
             GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_PHYSICS, lbFailFlag);
-            mPropPhysicsHandle = lrHandle;
+            SetPropPhysicsObjectHandle(lrHandle);
         }
         const CgsResource::ResourceHandle& GetPropPhysicsObjectHandle() const { return mPropPhysicsHandle; }
         void SetPropPhysicsObjectHandle(const CgsResource::ResourceHandle& lrHandle) { mPropPhysicsHandle = lrHandle; }
@@ -357,7 +357,7 @@ namespace GameDataIO
                        const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
         {
             GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_PHYSICS, lbFailFlag);
-            mPropInstancesHandle = lrHandle;
+            SetPropInstancesObjectHandle(lrHandle);
         }
         s32 GetZoneId() const { return GetZoneIdFromPropInstancesId(GetGameDataId()); }
         const CgsResource::ResourceHandle& GetPropInstancesObjectHandle() const { return mPropInstancesHandle; }
@@ -374,7 +374,7 @@ namespace GameDataIO
                        const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
         {
             GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
-            mPropGraphicsListHandle = lrHandle;
+            SetPropGraphicsListObjectHandle(lrHandle);
         }
         s32 GetZoneId() const { return GetZoneIdFromPropGraphicsId(GetGameDataId()); }
         const CgsResource::ResourceHandle& GetPropGraphicsListObjectHandle() const { return mPropGraphicsListHandle; }
@@ -391,7 +391,7 @@ namespace GameDataIO
                        const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
         {
             GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_DATA, lbFailFlag);
-            mPVSHandle = lrHandle;
+            SetPVSHandle(lrHandle);
         }
         const CgsResource::ResourceHandle& GetPVSHandle() const { return mPVSHandle; }
         void SetPVSHandle(const CgsResource::ResourceHandle& lrHandle) { mPVSHandle = lrHandle; }
@@ -407,7 +407,7 @@ namespace GameDataIO
                        const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
         {
             GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
-            mTrafficLaneHandle = lrHandle;
+            SetTrafficLaneHandle(lrHandle);
         }
         const CgsResource::ResourceHandle& GetTrafficLaneHandle() const { return mTrafficLaneHandle; }
         void SetTrafficLaneHandle(const CgsResource::ResourceHandle& lrHandle) { mTrafficLaneHandle = lrHandle; }
@@ -423,7 +423,7 @@ namespace GameDataIO
                        const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
         {
             GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
-            mAIDataHandle = lrHandle;
+            SetAIDataHandle(lrHandle);
         }
         const CgsResource::ResourceHandle& GetAIDataHandle() const { return mAIDataHandle; }
         void SetAIDataHandle(const CgsResource::ResourceHandle& lrHandle) { mAIDataHandle = lrHandle; }
@@ -439,7 +439,7 @@ namespace GameDataIO
                        const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
         {
             GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
-            mWorldUnitGraphicsHandle = lrHandle;
+            SetWorldUnitGraphicsHandle(lrHandle);
         }
         const CgsResource::ResourceHandle& GetWorldUnitGraphicsHandle() const { return mWorldUnitGraphicsHandle; }
         void SetWorldUnitGraphicsHandle(const CgsResource::ResourceHandle& lrHandle) { mWorldUnitGraphicsHandle = lrHandle; }
@@ -455,7 +455,7 @@ namespace GameDataIO
                        const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
         {
             GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
-            mICEMovieObjectHandle = lrHandle;
+            SetICEMovieObjectHandle(lrHandle);
         }
         const CgsResource::ResourceHandle& GetICEMovieObjectHandle() const { return mICEMovieObjectHandle; }
         void SetICEMovieObjectHandle(const CgsResource::ResourceHandle& lrHandle) { mICEMovieObjectHandle = lrHandle; }

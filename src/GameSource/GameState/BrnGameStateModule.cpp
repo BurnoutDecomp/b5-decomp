@@ -1,3 +1,4 @@
+#include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"
 #include "GameSource/GameState/BrnGameStateModule.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -2468,6 +2469,14 @@ void GameStateModule::OnEnterOnline(GameStateModuleIO::OutputBuffer*    lpOutput
     lpActionQueue->AddGameAction(lResetCrashingAction);
 
     mRoadRulesManager.SetRoadRulesMode(lpOutput, true);
+}
+
+// DWARF cpp:6280, the counterpart of OnEnterOnline. ARTIST expands it in its only caller, ProcessGameEvents'
+// E_EVENT_LOCAL_PLAYER_LEFT_LOBBY arm; the PS3 build keeps it out of line (0x24105C).
+void GameStateModule::OnLeaveOnline(GameStateModuleIO::OutputBuffer* lpOutput)
+{
+    mProgressionManager.RequestUpdateRivals();
+    mRoadRulesManager.SetRoadRulesMode(lpOutput, false);
 }
 
 }

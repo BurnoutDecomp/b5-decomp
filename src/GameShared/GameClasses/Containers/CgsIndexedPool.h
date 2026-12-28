@@ -96,7 +96,7 @@ public:
     // bump msNumAllocated and drop msNumFree. Returns the allocated handle, or -1 when full.
     IndexType PopIndex()
     {
-        if (msNumFree == 0)
+        if (GetNumFree() == 0)
         {
             return static_cast<IndexType>(-1);
         }

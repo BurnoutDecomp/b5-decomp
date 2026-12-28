@@ -212,7 +212,7 @@ namespace Events
         void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId, CgsFileSystem::FileHandle lFile)
         {
             FileEvent::Construct(lpUser, liEventId);
-            mFile = lFile;
+            SetFileHandle(lFile);
         }
         // The base's two-argument form stays callable: ResourceModule::AddOpenFileRequest / AddCloseFileRequest build
         // their responses in two steps (Construct, then SetFileHandle).
@@ -315,7 +315,7 @@ namespace Events
                        CgsFileSystem::ReadStream lStream)
         {
             FileEvent::Construct(lpUser, liEventId);
-            mStream = lStream;
+            SetStream(lStream);
         }
         CgsFileSystem::ReadStream GetStream() const       { return mStream; }    // :1073
         void SetStream(CgsFileSystem::ReadStream lStream) { mStream = lStream; } // :1076

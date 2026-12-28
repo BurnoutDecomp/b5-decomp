@@ -1449,8 +1449,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 mModeManager.UserCancelCurrentMode();
             }
 
-            mProgressionManager.RequestUpdateRivals();
-            mRoadRulesManager.SetRoadRulesMode(lpOutput, false);
+            OnLeaveOnline(lpOutput);
             mModeManager.CancelFreeburnChallenge(lpOutputActionQueue);
             OnPlayerCarChange(mCurrentCarId, mCurrentWheelId, lpOutputActionQueue, true);
             mModeManager.GetScoringSystem()->ClearAllBurnoutSkillzData();

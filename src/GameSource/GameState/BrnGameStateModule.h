@@ -414,6 +414,7 @@ private:
     void ProcessStreamingCompleteEvent(const GameStateModuleIO::StreamingCompleteEvent* lpEvent,
                                        GameStateModuleIO::GameActionQueue*              lpActionQueue);
     void OnEnterOnline(GameStateModuleIO::OutputBuffer* lpOutput, GameStateModuleIO::GameActionQueue* lpActionQueue);
+    void OnLeaveOnline(GameStateModuleIO::OutputBuffer* lpOutput);         // DWARF h:826 / cpp:6280
     void SendAllRivalryData(GameStateModuleIO::GameActionQueue* lpActionQueue);
     bool IsStreamingCompleteForAllModules();                                // DWARF h:745 / cpp:5935
     void SetModuleStreamingComplete(bool lbComplete);                       // DWARF h:748 / cpp:5959

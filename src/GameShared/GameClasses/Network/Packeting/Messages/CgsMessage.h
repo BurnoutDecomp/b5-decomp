@@ -162,7 +162,7 @@ namespace CgsNetwork
             CGS_ASSERT_AT(lu16Frame != KU16_INVALID_FRAME, "lu16Frame != KU16_INVALID_FRAME",
                           "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsMessage.h", 594);
             SetType(static_cast< ::EMessageType>(leType));
-            mu16Frame = lu16Frame;
+            SetU16Frame(lu16Frame);
             mx8Flags |= KX8_FLAGS_VALID;
         }
         void PrepareAck(::EMessageType leType, u16 lu16Frame, u8 lu8GameID);
