@@ -21,34 +21,31 @@
 // packed PlugIn instances form a hand-rolled sub-allocation inside the one block, so
 // CreateInstance computes their positions arithmetically (offsetof/sizeof/alignment), the
 // same layout the asm builds by hand.
-//   +0x00  mfAverageCpuTicks + mafCpuTickHistory[2] (3x f32, init 800.0 -- the fresh-voice
-//          deprioritisation seed; zeroed when the voice is silenced. Mixer::Execute
-//          @0x82B6D900 grounds the semantics: +0x00 = the 3-sample moving average of the
-//          voice's per-frame mix cost, +0x04/+0x08 = the two toggled history samples)
-//   +0x0C  muCpuHistoryIndex     (Mixer::Execute's history-slot toggle, 0<->1)
+//   +0x00  mCpuCycleAverager     (overridden with 800.0 for a fresh voice, 0 for a silenced one)
 //   +0x10  mpSystem              (owning System)
 //   +0x14  mpName                ("Unknown" by default)
-//   +0x18  mpStageData           (points at the inline per-stage record array in this block)
-//   +0x1C  mExpelLink            (intrusive node in System::mExpelledVoiceList)
-//   +0x24  mfVolume              (f32, init 1.0)
-//   +0x28  mfFadeStart           (f32, init 0.0)
-//   +0x2C  mfParam2C             (f32, init 0.0)
-//   +0x30  mfFadeEnd             (f32, init 0.0; ExpelAfterDecay copies mfFadeStart here)
-//   +0x34  muCreateStamp         (snapshot of System::muFrameCounter at create time)
-//   +0x38  mfPriority            (f32, init 100.0; SetPriorityHandler writes here)
-//   +0x3C  miLastFrameCpuTicks   (init 0; zeroed on expel; Mixer::Execute's raw frame cost)
-//   +0x40  muBlockSize           (total allocation size; also the active-node key)
-//   +0x44  mucNumStages          (plug-in stage count)
-//   +0x45  mucFlag45             (init 0)
-//   +0x46  mcSourceStageIndex    (init 0xFF; index of the source/decoder stage, or 0xFF)
-//   +0x47  mucState              (0=active, 1=decaying, 2=expelled)
-//   +0x48  mucPriorityClass      (byte sort key for the active-voice list)
-//   +0x49  mucExpelImmediate     (init 0)
-//   +0x4C  mpPlugIns[mucNumStages] (trailing PlugIn* array -- the stage instances)
+//   +0x18  mpPlugInLocationDescs           (points at the inline per-stage record array in this block)
+//   +0x1C  mExpelNode            (intrusive node in System::mExpelledVoiceList)
+//   +0x24  mPitch              (f32, init 1.0)
+//   +0x28  mDecaySamples           (f32, init 0.0)
+//   +0x2C  mDecayEatenSamples             (f32, init 0.0)
+//   +0x30  mExpelAfterDecaySamples             (f32, init 0.0; ExpelAfterDecay copies mDecaySamples here)
+//   +0x34  mCreationTimeStamp         (snapshot of System::muFrameCounter at create time)
+//   +0x38  mPriority            (f32, init 100.0; SetPriorityHandler writes here)
+//   +0x3C  mCpuTicks   (init 0; zeroed on expel; Mixer::Execute's raw frame cost)
+//   +0x40  mSize           (total allocation size; also the active-node key)
+//   +0x44  mNumPlugIns          (plug-in stage count)
+//   +0x45  mDiscontinuityPlugIn             (init 0)
+//   +0x46  mInputPlugInStartPoint    (init 0xFF; index of the source/decoder stage, or 0xFF)
+//   +0x47  mState              (0=active, 1=decaying, 2=expelled)
+//   +0x48  mProcessingStage      (byte sort key for the active-voice list)
+//   +0x49  mExpelReason     (init 0)
+//   +0x4C  mpPlugIns[mNumPlugIns] (trailing PlugIn* array -- the stage instances)
 // =====================================================================================
 
 #include "types.hpp" // f32, s8, u8, u16, u32, s32
 
+#include "rw/audio/core/private/pbase.h" // CpuCycleAverager
 #include "rw/audio/core/PlugIn.h" // System, PlugIn, PlugInDescRunTime (+ Voice/link fwd decls)
 
 namespace rw
@@ -60,26 +57,26 @@ namespace core
 
 
 // -------------------------------------------------------------------------------------
-// VoiceActiveNode -- one 8-byte entry (on X360) of System::mppVoiceListNodes, the priority-
-// sorted array of live voices. muKey snapshots the voice's muBlockSize. Reached only by
+// VoiceListNode -- one 8-byte entry (on X360) of System::mppVoiceListNodes, the priority-
+// sorted array of live voices. size snapshots the voice's mSize. Reached only by
 // name / array index, so its (widening) size is not layout-critical.
 // -------------------------------------------------------------------------------------
-struct VoiceActiveNode
+struct VoiceListNode
 {
-    Voice *mpVoice; // +0x00
-    u32 muKey;      // +0x04 (== Voice::muBlockSize at insert time)
+    Voice *pVoice; // +0x00
+    u32 size;      // +0x04 (== Voice::mSize at insert time)
 };
 
 // -------------------------------------------------------------------------------------
-// VoiceStageData -- one per-stage record, laid out inline (12-byte stride on X360) in the
-// Voice block at mpStageData. CreateInstance copies the stage descriptor's pre-process /
+// PlugInLocationDesc -- one per-stage record, laid out inline (12-byte stride on X360) in the
+// Voice block at mpPlugInLocationDescs. CreateInstance copies the stage descriptor's pre-process /
 // process hooks here and records the stage's sample count.
 // -------------------------------------------------------------------------------------
-struct VoiceStageData
+struct PlugInLocationDesc
 {
-    void *mpPreProcess;  // +0x00 (from PlugInDescRunTime +0x0C)
-    void *mpProcess;     // +0x04 (from PlugInDescRunTime +0x10)
-    u16 muSampleCount;   // +0x08 (low 16 bits of the stage's GetSize())
+    void *pPreProcess;  // +0x00 (from PlugInDescRunTime +0x0C)
+    void *pProcess;     // +0x04 (from PlugInDescRunTime +0x10)
+    u16 instanceSize;   // +0x08 (low 16 bits of the stage's GetSize())
     u16 mPad0A;          // +0x0A
 };
 
@@ -123,10 +120,9 @@ enum ExpelReason
 class Voice
 {
 public:
-    // Default ctor = zero muCpuHistoryIndex only. Grounded in System::New2<Voice> @0x82B6E140, whose
-    // inlined construction performs exactly this one store (every other field is written
-    // by CreateInstance afterwards).
-    Voice() : muCpuHistoryIndex(0) {}
+    // Constructs the averager, whose constructor clears its slot switcher: the one store of
+    // System::New2<Voice> @0x82B6E140 (CreateInstance writes every other field afterwards).
+    Voice() {}
 
     // @0x82B6EC50 -- allocate + lay out a voice for `numStages` stages, placement-construct
     // each stage's PlugIn, insert the create-handler command into the ring. Returns the
@@ -167,41 +163,45 @@ public:
     // @0x82B6EED0 -- queue a set-priority command (SetPriorityHandler) into the System ring.
     static Voice *SetPriority(Voice *self, f32 priority);
 
-    // @0x82B6E128 -- deferred handler: write the queued priority into mfPriority. Returns the
+    // @0x82B6E128 -- deferred handler: write the queued priority into mPriority. Returns the
     // record size: X360 `li r3,0xC` is the CONSOLE sizeof -- on the host return
     // sizeof(VoiceSetPriorityCommand) (24), matching the producer's cursor advance.
     static int SetPriorityHandler(Command *cmd);
 
-    bool IsExpelled() const { return mucState == 2; }   // DWARF voice.h:489 (inlined in 0x8268A7E8)
+    bool IsExpelled() const { return mState == 2; }   // DWARF voice.h:489 (inlined in 0x8268A7E8)
+    // The X360 audio PDB's Voice::ProvideCpuEstimate(float): raises the averaged cost to an estimate.
+    // ARTIST carries it inline in ReverbIR1::ApplyReverbHandler.
+    void ProvideCpuEstimate(f32 cycles)
+    {
+        if (mCpuCycleAverager.GetAverage() < cycles)
+            mCpuCycleAverager.OverRide(cycles);
+    }
     // The X360 audio PDB's Voice::AdjustDecaySamples(float) (its mDecaySamples is +0x28).
-    void AdjustDecaySamples(f32 adjustment) { mfFadeStart += adjustment; }
+    void AdjustDecaySamples(f32 adjustment) { mDecaySamples += adjustment; }
 
     // ---- layout (X360 byte offsets in the file-header comment; x64 widths, by-name access) ----
-    // The per-voice mix-cost stat block (semantics grounded by Mixer::Execute
-    // @0x82B6D900; formerly the mafBandFreq/mUnk0C guesses).
-    f32 mfAverageCpuTicks;      // +0x00 -- 3-sample moving average of the frame cost
-    f32 mafCpuTickHistory[2];   // +0x04 -- the two toggled history samples
-    u32 muCpuHistoryIndex;      // +0x0C -- which history slot Execute overwrites (0<->1)
+    // Names and types: the X360 audio PDB.
+    CpuCycleAverager mCpuCycleAverager; // +0x00 -- the voice's mix cost per frame (Mixer::Execute @0x82B6D900)
     System *mpSystem;      // +0x10
     const char *mpName;    // +0x14
-    VoiceStageData *mpStageData; // +0x18
-    ListDNode mExpelLink;        // +0x1C (the audio PDB's linklist node; head: System::mExpelledVoiceList)
-    f32 mfVolume;          // +0x24
-    f32 mfFadeStart;       // +0x28
-    f32 mfParam2C;         // +0x2C
-    f32 mfFadeEnd;         // +0x30
-    u32 muCreateStamp;     // +0x34
-    f32 mfPriority;        // +0x38
-    s32 miLastFrameCpuTicks; // +0x3C -- raw cycles of the last mix frame
-    u32 muBlockSize;       // +0x40
-    u8 mucNumStages;       // +0x44
-    u8 mucFlag45;          // +0x45
-    u8 mcSourceStageIndex; // +0x46 (audio PDB: uchar mInputPlugInStartPoint)
-    u8 mucState;           // +0x47
-    u8 mucPriorityClass;   // +0x48
-    u8 mucExpelImmediate;  // +0x49
+    PlugInLocationDesc *mpPlugInLocationDescs; // +0x18
+    ListDNode mExpelNode;        // +0x1C (the audio PDB's linklist node; head: System::mExpelledVoiceList)
+    f32 mPitch;          // +0x24
+    f32 mDecaySamples;       // +0x28
+    f32 mDecayEatenSamples;         // +0x2C
+    f32 mExpelAfterDecaySamples;         // +0x30
+    u32 mCreationTimeStamp;     // +0x34
+    f32 mPriority;        // +0x38
+    s32 mCpuTicks; // +0x3C -- raw cycles of the last mix frame
+    u32 mSize;       // +0x40
+    u8 mNumPlugIns;       // +0x44
+    u8 mDiscontinuityPlugIn;          // +0x45
+    u8 mInputPlugInStartPoint; // +0x46 (audio PDB: uchar mInputPlugInStartPoint)
+    u8 mState;           // +0x47
+    u8 mProcessingStage;   // +0x48
+    u8 mExpelReason;  // +0x49
     u8 mPad4A[2];          // +0x4A -- align the trailing pointer array
-    PlugIn *mpPlugIns[1];  // +0x4C -- trailing flexible array: mucNumStages entries
+    PlugIn *mpPlugIns[1];  // +0x4C -- trailing flexible array: mNumPlugIns entries
 };
 
 // Every ARTIST CreateInstance that changes its decay carries this body inline, e.g.

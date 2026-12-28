@@ -108,7 +108,7 @@ f32 AemsPlayerVoice::GetCpuTicks()
     muAemsTicks = 0;
     for (AemsRWSamplePlayer* lpPlayer = mpFirstPlayer; lpPlayer; lpPlayer = lpPlayer->mpNext)
     {
-        muAemsTicks += lpPlayer->mpVoice->miLastFrameCpuTicks;
+        muAemsTicks += lpPlayer->mpVoice->mCpuTicks;
     }
     return static_cast<f32>(muAemsTicks) + GenericRwacVoice::GetCpuTicks();
 }

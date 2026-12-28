@@ -230,7 +230,7 @@ void AemsStandardSamplePlayer::GetOutputs(int aiNumOutputs, int* apValues)
         apValues[liOutput] = 0;
     }
 
-    if (mpVoice->mucState == 2)
+    if (mpVoice->mState == 2)
     {
         return;
     }
@@ -238,7 +238,7 @@ void AemsStandardSamplePlayer::GetOutputs(int aiNumOutputs, int* apValues)
     {
         for (int liVoice = 0; liVoice < mNumPannerVoices; ++liVoice)
         {
-            if (mpPannerVoice[liVoice]->mucState == 2)
+            if (mpPannerVoice[liVoice]->mState == 2)
             {
                 return;
             }

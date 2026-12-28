@@ -16,7 +16,7 @@
 #include "rw/audio/core/Iir2Filters.h"
 #include "rw/audio/core/PlugIn.h"        // PlugInDescRunTime (the real descriptor record)
 #include "rw/audio/core/plugins/Delay.h" // Delay::GetSize (the ICF-shared GetSize body)
-#include "rw/audio/core/Voice.h"   // the owning Voice (mfFadeStart decay accumulator)
+#include "rw/audio/core/Voice.h"   // the owning Voice (mDecaySamples decay accumulator)
 
 #include <cmath>
 
@@ -91,7 +91,7 @@ void HighShelfIir2::CalculateFilterCoefficients(f32 w, f32 gainLinear)
 // CreateInstance @0x82BA2EA8
 // As LowShelf but seeds cutoff/cached omega to 96000 (a Nyquist-parked high shelf):
 // Initialize<HighShelfIir2>(self, 0x28), clear active flag, cutoff 96000 / gain 1
-// (live + cached), fold (700 - oldAttr) into the voice's decay accumulator (mfFadeStart), park
+// (live + cached), fold (700 - oldAttr) into the voice's decay accumulator (mDecaySamples), park
 // at 700. (Initialize<T> reproduced inline; FLAGGED.)
 // -------------------------------------------------------------------------------------
 bool HighShelfIir2::CreateInstance(PlugIn* instance, void* /*context*/)

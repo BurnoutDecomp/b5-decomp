@@ -38,7 +38,7 @@
 
 #include "rw/audio/core/plugins/ReverbModel1.h"
 #include <xtl.h>
-#include "rw/audio/core/Voice.h"   // the owning Voice (mfFadeStart decay accumulator)
+#include "rw/audio/core/Voice.h"   // the owning Voice (mDecaySamples decay accumulator)
 #include "rw/audio/core/PlugIn.h"        // rw::audio::core::System (mTimerManager @+0x60)
 #include "rw/audio/core/TimerManager.h"  // rw::audio::core::TimerManager::AddTimer
 #include "rw/audio/core/IFilter.h"       // rw::audio::core::IFilter (filter apply/reset install)
@@ -571,10 +571,10 @@ void ReverbModel1::UpdateLatencyAndDecay()
         (apDelay * 10.0f) / static_cast<f32>(log10(maxGain)))) + combLatency;
 
     // Fold the decay-tail change into the owning voice's accumulator
-    // (voice+0x28 == Voice::mfFadeStart, by name -- the expel-after-decay deadline;
+    // (voice+0x28 == Voice::mDecaySamples, by name -- the expel-after-decay deadline;
     // 2026-08-25 wave 4: the former "+0x28 latency word" raw reinterpret is retired),
     // then latch it.
-    mpVoice->mfFadeStart += (newDecay - mDecaySamples);
+    mpVoice->mDecaySamples += (newDecay - mDecaySamples);
     mDecaySamples = newDecay;
 }
 

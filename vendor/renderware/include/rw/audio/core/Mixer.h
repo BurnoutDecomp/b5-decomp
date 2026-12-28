@@ -46,8 +46,8 @@ namespace core
 class System;
 class Voice;
 class PlugIn;
-struct VoiceActiveNode;
-struct VoiceStageData;
+struct VoiceListNode;
+struct PlugInLocationDesc;
 
 // -------------------------------------------------------------------------------------
 // MixerExecuteParams -- the per-frame parameter block Dac::Mix @0x82B96E80 fills from
@@ -59,7 +59,7 @@ struct VoiceStageData;
 struct MixerExecuteParams
 {
     f64 mfSystemTime;                    // +0x00 (PDB: systemTime; System::mfSystemTime snapshot)
-    VoiceActiveNode *mpVoiceListNodes;   // +0x08 (PDB: pVoiceListNodes; System +0x58)
+    VoiceListNode *mpVoiceListNodes;   // +0x08 (PDB: pVoiceListNodes; System +0x58)
     f32 mfSampleRate;                    // +0x0C (PDB: outputSampleRate; the 48000.0f literal
                                          //   Dac::Mix stores -- the committed AudioFormat
                                          //   spelling, read by every filter Process)
@@ -142,8 +142,8 @@ public:
     // descriptors over the sample regions (resetting the src/dst ping-pong), then
     // iterates params->mpVoiceListNodes [0..muNumVoices): per voice runs
     // ProcessInputPlugIns (unless the voice has no source stage), then each remaining
-    // stage's process callback (VoiceStageData::mpProcess)(plugin, mixer,
-    // stage > mucFlag45), falling back to HandleBufferStatusUnavailable when a stage
+    // stage's process callback (PlugInLocationDesc::pProcess)(plugin, mixer,
+    // stage > mDiscontinuityPlugIn), falling back to HandleBufferStatusUnavailable when a stage
     // reports no buffer; folds the per-voice CPU cycle costs into the voice's stat
     // block. Returns the LAST stage status (1 = the src slot holds a valid frame;
     // 0 with zero voices -- the Dac then emits silence, the faithful idle state).
@@ -156,8 +156,8 @@ public:
     // stage 0), good chunks assembled into the aux region until a full 256-sample
     // frame publishes into the dst slot and the src/dst pair ping-pongs. REAL
     // (register decode: mixer_voicepath_decode_codex.md section 1).
-    static int ProcessInputPlugIns(Mixer *self, VoiceStageData *apStageData,
-                                   VoiceActiveNode *apNode, Voice *apVoice);
+    static int ProcessInputPlugIns(Mixer *self, PlugInLocationDesc *apStageData,
+                                   VoiceListNode *apNode, Voice *apVoice);
 
     // @0x82B69F78 -- a stage returned buffer-unavailable: ring the voice's decay
     // tail out as silence (advance the +0x2C accumulator toward the clamped fade

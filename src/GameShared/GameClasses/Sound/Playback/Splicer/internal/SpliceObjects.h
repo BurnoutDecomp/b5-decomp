@@ -4,7 +4,7 @@
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Sound/Playback/Splicer/SpliceManager.h" // SpliceManager, VoicePluginPair, SPLICE_Data, SPLICE_TYPE
-#include "rw/audio/core/Voice.h" // rw::audio::core::Voice (mucState) + PlugIn (via PlugIn.h)
+#include "rw/audio/core/Voice.h" // rw::audio::core::Voice (mState) + PlugIn (via PlugIn.h)
 
 // ============================================================================
 // GameShared/GameClasses/Sound/Playback/Splicer/internal/SpliceObjects.h

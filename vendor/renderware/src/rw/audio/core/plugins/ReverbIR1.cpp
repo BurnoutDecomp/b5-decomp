@@ -108,14 +108,7 @@ int ReverbIR1::ApplyReverbHandler(Command *command)
     const f32 budget = reverb->mFastFirEngine[0].EstimateLoad(
         reverb->mFilter[0].numSamplesPerChannel, reverb->mFilter[0].samplesPerBlock,
         reverb->mFilter[0].samplesPerBlockRetained, Mixer::KU_FRAME_SIZE);
-    Voice *voice = reverb->GetVoice();
-    if (voice->mfAverageCpuTicks * 64.0f < budget)
-    {
-        const f32 normalized = budget * (1.0f / 64.0f);
-        voice->mfAverageCpuTicks = normalized;
-        voice->mafCpuTickHistory[0] = normalized;
-        voice->mafCpuTickHistory[1] = normalized;
-    }
+    reverb->GetVoice()->ProvideCpuEstimate(budget);
 
     reverb->Configure(0);
     reverb->mFilterState = FILTERSTATE_ON;
@@ -145,7 +138,7 @@ void ReverbIR1::Configure(int firFilterNumber)
 
     mLatencyInSamples = static_cast<f32>(mFilter[firFilterNumber].samplesPerBlock - Mixer::KU_FRAME_SIZE);
     const f32 decay = static_cast<f32>(mFilter[firFilterNumber].numSamplesPerChannel) + mLatencyInSamples;
-    mpVoice->mfFadeStart = (decay - mDecaySamples) + mpVoice->mfFadeStart;
+    mpVoice->mDecaySamples = (decay - mDecaySamples) + mpVoice->mDecaySamples;
     mDecaySamples = decay;
 }
 

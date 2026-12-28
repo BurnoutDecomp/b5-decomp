@@ -26,11 +26,17 @@ inline int Min(int a, int b)
 // DWARF pbase.h:347.
 struct CpuCycleAverager
 {
-    void OverRide(f32 value)
+    // ARTIST System::New2<Voice> 0x82B6E140 and CpuLoadBalancer's constructor carry it inline.
+    CpuCycleAverager() : mSlotSwitcher(0) {}
+
+    // The X360 audio PDB's lines (pbase.h:359, then 361..363) scale the cycles before the three stores.
+    void OverRide(f32 cycles)
     {
-        mAverage = value;
-        mHistory[0] = value;
-        mHistory[1] = value;
+        const f32 normalized = cycles * (1.0f / CPU_CLOCK_MULTIPLIER);
+
+        mAverage = normalized;
+        mHistory[0] = normalized;
+        mHistory[1] = normalized;
     }
 
     void Average(f32 value)

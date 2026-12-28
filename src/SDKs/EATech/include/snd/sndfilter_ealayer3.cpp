@@ -192,7 +192,9 @@ int SFILTER_unpackealayer3l(void* pstate, int framestoup, void*, void* pdstp, in
         pdst += frames;
         if (pfs->numchannels <= 2)
         {
-            pfs->pdecstate->requestdecoded[pfs->sfn.requester] += frames;
+            // One index for the read and the write; the name is the audio PDB's for the filters' last parameter.
+            const int requester = pfs->sfn.requester;
+            pfs->pdecstate->requestdecoded[requester] += frames;
             if (pfs->pdecstate->requestdecoded[0] == pfs->pdecstate->requestdecoded[1])
             {
                 pfs->pdecstate->requestdecoded[0] = 0;
@@ -358,7 +360,9 @@ int SFILTER_unpackealayer3p(void* pstate, int framestoup, void*, void* pdstp, in
         }
 
         total += frames;
-        pdecstate->requestdecoded[pfs->sfn.requester] += frames;
+        // One index for the read and the write; the name is the audio PDB's for the filters' last parameter.
+        const int requester = pfs->sfn.requester;
+        pdecstate->requestdecoded[requester] += frames;
         if (pdecstate->requestdecoded[0] == pdecstate->requestdecoded[1])
         {
             pdecstate->requestdecoded[0] = 0;

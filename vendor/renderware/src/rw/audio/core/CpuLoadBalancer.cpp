@@ -12,7 +12,7 @@
 
 #include "rw/audio/core/CpuLoadBalancer.h"
 #include "rw/audio/core/PlugIn.h" // rw::audio::core::System (voice array + CPU-load fields)
-#include "rw/audio/core/Voice.h"  // rw::audio::core::Voice / VoiceActiveNode
+#include "rw/audio/core/Voice.h"  // rw::audio::core::Voice / VoiceListNode
 #include "rw/audio/core/private/pbase.h" // PRIORITY_PERMANENT, PI, CPU_CLOCK_MULTIPLIER
 #include <cfloat>
 
@@ -78,10 +78,10 @@ void CpuLoadBalancer::Balance()
     if (system->mfCpuLoadPercent < PRIORITY_PERMANENT)
     {
         f32 lfBudget = system->mfCpuLoadPercent * 170666.67f; // ARTIST 0x8214B280
-        f32 lfProjected = mOverheadAverager.mAverage * CPU_CLOCK_MULTIPLIER;
+        f32 lfProjected = mOverheadAverager.GetAverage();
 
         for (u32 i = 0; i < mpSystem->muActiveVoiceCount; ++i)
-            lfProjected += mpSystem->mppVoiceListNodes[i].mpVoice->mfAverageCpuTicks * CPU_CLOCK_MULTIPLIER;
+            lfProjected += mpSystem->mppVoiceListNodes[i].pVoice->mCpuCycleAverager.GetAverage();
 
         if (lfProjected - lfBudget > 0.0f)
             CullVoices(lfProjected - lfBudget);
@@ -98,9 +98,9 @@ void CpuLoadBalancer::Balance()
 // FindLowestPriorityVoice @0x82B67658 -- pick the culling victim.
 //
 // Walk the System's active-voice array, skipping already-expelled voices. Track the voice
-// with the lowest mfPriority; a voice created this very frame (its create stamp == the
+// with the lowest mPriority; a voice created this very frame (its create stamp == the
 // current frame counter minus one) is treated as priority-class index 0, and ties on
-// mfPriority are broken by the lower priority-class index. Returns the selected voice, or 0
+// mPriority are broken by the lower priority-class index. Returns the selected voice, or 0
 // when none qualifies or the lowest priority is at/above the 100.0 floor.
 // -------------------------------------------------------------------------------------
 Voice *CpuLoadBalancer::FindLowestPriorityVoice()
@@ -114,14 +114,14 @@ Voice *CpuLoadBalancer::FindLowestPriorityVoice()
     // ARTIST 0x82B67678: a signed walk over the active count.
     for (int i = 0; i < system->muActiveVoiceCount; ++i)
     {
-        Voice *voice = system->mppVoiceListNodes[i].mpVoice;
-        if (voice->mucState != 2)
+        Voice *voice = system->mppVoiceListNodes[i].pVoice;
+        if (voice->mState != 2)
         {
-            u32 luIndex = voice->muCreateStamp;
+            u32 luIndex = voice->mCreationTimeStamp;
             if (luIndex == luFreshStamp)
                 luIndex = 0;
 
-            f32 lfPriority = voice->mfPriority;
+            f32 lfPriority = voice->mPriority;
             if (lfPriority < lfBestPriority)
             {
                 lfBestPriority = lfPriority;
@@ -154,7 +154,7 @@ void CpuLoadBalancer::CullVoices(f32 afExcessCycles)
         Voice* lpVoice = FindLowestPriorityVoice();
         if (!lpVoice)
             break;
-        afExcessCycles -= lpVoice->mfAverageCpuTicks * CPU_CLOCK_MULTIPLIER;
+        afExcessCycles -= lpVoice->mCpuCycleAverager.GetAverage();
         lpVoice->ExpelImmediate(EXPELREASON_CPULIMIT);
     }
 }

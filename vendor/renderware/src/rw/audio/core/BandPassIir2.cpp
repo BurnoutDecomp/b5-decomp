@@ -16,7 +16,7 @@
 #include "rw/audio/core/Iir2Filters.h"
 #include "rw/audio/core/PlugIn.h"        // PlugInDescRunTime (the real descriptor record)
 #include "rw/audio/core/plugins/Delay.h" // Delay::GetSize (the ICF-shared GetSize body)
-#include "rw/audio/core/Voice.h"   // the owning Voice (mfFadeStart decay accumulator)
+#include "rw/audio/core/Voice.h"   // the owning Voice (mDecaySamples decay accumulator)
 
 #include <cmath>
 
@@ -99,7 +99,7 @@ void BandPassIir2::CalculateFilterCoefficients(f64 omegaLo, f64 omegaHi)
 // CreateInstance @0x82BA2398
 // Initialize<BandPassIir2>(self, 0x28) clears the 6 state slots and bases attributes at
 // self+0x28; then seeds both band edges to 1e6, the cached omegas to 1e6, re-bases the
-// owning voice's decay accumulator (voice+0x28 == Voice::mfFadeStart) by (1000 - oldAttr), parks
+// owning voice's decay accumulator (voice+0x28 == Voice::mDecaySamples) by (1000 - oldAttr), parks
 // 1000. (Initialize<T> is the templated PlugIn helper from another TU; its observable
 // effect is reproduced inline. FLAGGED.)
 // -------------------------------------------------------------------------------------
@@ -118,9 +118,9 @@ bool BandPassIir2::CreateInstance(PlugIn* instance, void* /*context*/)
     self->mLastNormalizedBandwidth = 1000000.0f;                 // stfs -> 0xB0
 
     // Fold this shape's decay-tail delta into the owning voice's accumulator:
-    // voice+0x28 == Voice::mfFadeStart, BY NAME (2026-08-25 wave 4; was a raw
+    // voice+0x28 == Voice::mDecaySamples, BY NAME (2026-08-25 wave 4; was a raw
     // reinterpret over the old void* mpInput misreading).
-    self->GetVoice()->mfFadeStart = (1000.0f - oldAttr) + self->GetVoice()->mfFadeStart;
+    self->GetVoice()->mDecaySamples = (1000.0f - oldAttr) + self->GetVoice()->mDecaySamples;
 
     self->mDecaySamples = 1000.0f;                  // stfs flt_82009E10 -> 0x18
     return true;

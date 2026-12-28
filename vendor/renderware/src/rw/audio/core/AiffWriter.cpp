@@ -18,6 +18,7 @@
 // =====================================================================================
 
 #include "rw/audio/core/AiffWriter.h"
+#include "SDKs/EATech/include/snd/snd_endian.h"
 #include "rw/audio/core/PlugIn.h"       // rw::audio::core::System (Alloc/Free/RemoveTimer, ring)
 #include "rw/audio/core/Mixer.h"
 #include "rw/audio/core/StackAllocator.h"
@@ -354,107 +355,81 @@ struct InstrumentChunkStruct
     char gain[2]; AIFCLOOP sustainloop; AIFCLOOP releaseloop;
 };
 
-// Copies a word or a half word in memory order: AIFF is big-endian, as the console is.
-inline void CopyBytes4(void *pDst, const void *pSrc)
-{
-    static_cast<char *>(pDst)[0] = static_cast<const char *>(pSrc)[0];
-    static_cast<char *>(pDst)[1] = static_cast<const char *>(pSrc)[1];
-    static_cast<char *>(pDst)[2] = static_cast<const char *>(pSrc)[2];
-    static_cast<char *>(pDst)[3] = static_cast<const char *>(pSrc)[3];
-}
-inline void CopyBytes2(void *pDst, const void *pSrc)
-{
-    static_cast<char *>(pDst)[0] = static_cast<const char *>(pSrc)[0];
-    static_cast<char *>(pDst)[1] = static_cast<const char *>(pSrc)[1];
-}
-
 int AiffWriter::StopHandler(Command *pCommand)
 {
     AiffWriter *pThis = static_cast<AiffWriter *>(pCommand->pObject);
+
+    // One scope, as in the X360 audio PDB: ARTIST writes the bytes of each record before it loads mpFile
+    // again. The PDB's frame offsets (0x50, 0x58, 0x60, 0x70, 0x80, 0xA0) are ARTIST's.
+    AIFCCHUNK ac;
+    int dataSize;
+    int aifcDataSize;
+    AIFCSOUNDCHUNK asc;
+    AIFCCOMMONCHUNK acc;
+    u32 value;
+    AIFCCHUNKHDR ach;
+    InstrumentChunkStruct aic;
+    u16 valueshort;
 
     if (!pThis->mpFile)
         goto abort;
 
     fseek(pThis->mpFile, 0, SEEK_SET);
-    {
-        AIFCCHUNK ac;
-        AIFCSOUNDCHUNK asc;
-        AIFCCOMMONCHUNK acc;
-        AIFCCHUNKHDR ach;
-        InstrumentChunkStruct aic;
 
-        const int dataSize = pThis->muSampleFrameCount * pThis->GetInputChannels() * sizeof(s16);
-        {
-            int aifcDataSize = dataSize + 74;
-            strncpy(ach.id, "FORM", 4);
-            CopyBytes4(ach.size, &aifcDataSize);
-        }
-        fwrite(&ach, 1, sizeof(ach), pThis->mpFile);
-        strncpy(ac.form, "AIFF", 4);
-        fwrite(&ac, 1, sizeof(ac), pThis->mpFile);
+    dataSize = pThis->muSampleFrameCount * pThis->GetInputChannels() * sizeof(s16);
+    aifcDataSize = dataSize + 74;
+    strncpy(ach.id, "FORM", 4);
+    ENDIAN::PutUB(reinterpret_cast<int &>(ach.size), aifcDataSize);
+    fwrite(&ach, 1, sizeof(ach), pThis->mpFile);
+    strncpy(ac.form, "AIFF", 4);
+    fwrite(&ac, 1, sizeof(ac), pThis->mpFile);
 
-        strncpy(ach.id, "COMM", 4);
-        {
-            const u32 value = sizeof(acc);
-            CopyBytes4(ach.size, &value);
-        }
-        fwrite(&ach, 1, sizeof(ach), pThis->mpFile);
-        IntToExtended(acc.samplerate, pThis->muSampleRate);
-        {
-            const u16 valueshort = 16;
-            CopyBytes2(acc.bitspersample, &valueshort);
-        }
-        {
-            const u16 valueshort = pThis->GetInputChannels();
-            CopyBytes2(acc.numchannels, &valueshort);
-        }
-        CopyBytes4(acc.numframes, &pThis->muSampleFrameCount);
-        fwrite(&acc, 1, sizeof(acc), pThis->mpFile);
+    strncpy(ach.id, "COMM", 4);
+    value = sizeof(acc);
+    ENDIAN::PutUB(reinterpret_cast<int &>(ach.size), value);
+    fwrite(&ach, 1, sizeof(ach), pThis->mpFile);
+    IntToExtended(acc.samplerate, pThis->muSampleRate);
+    valueshort = 16;
+    ENDIAN::PutUB(reinterpret_cast<short &>(acc.bitspersample), valueshort);
+    valueshort = pThis->GetInputChannels();
+    ENDIAN::PutUB(reinterpret_cast<short &>(acc.numchannels), valueshort);
+    ENDIAN::PutUB(reinterpret_cast<int &>(acc.numframes), pThis->muSampleFrameCount);
+    fwrite(&acc, 1, sizeof(acc), pThis->mpFile);
 
-        strncpy(ach.id, "INST", 4);
-        {
-            const u32 value = sizeof(aic);
-            CopyBytes4(ach.size, &value);
-        }
-        fwrite(&ach, 1, sizeof(ach), pThis->mpFile);
-        aic.basenote[0] = 60;
-        aic.detune[0] = 0;
-        aic.lownote[0] = 0;
-        aic.highnote[0] = 127;
-        aic.lowvelocity[0] = 0;
-        aic.highvelocity[0] = 127;
-        aic.gain[0] = 0;
-        aic.gain[1] = 0;
-        aic.sustainloop.playmode[0] = 0;
-        aic.sustainloop.playmode[1] = 0;
-        aic.sustainloop.beginloop[0] = 0;
-        aic.sustainloop.beginloop[1] = 0;
-        aic.sustainloop.endloop[0] = 0;
-        aic.sustainloop.endloop[1] = 0;
-        aic.releaseloop.playmode[0] = 0;
-        aic.releaseloop.playmode[1] = 0;
-        aic.releaseloop.beginloop[0] = 0;
-        aic.releaseloop.beginloop[1] = 0;
-        aic.releaseloop.endloop[0] = 0;
-        aic.releaseloop.endloop[1] = 0;
-        fwrite(&aic, 1, sizeof(aic), pThis->mpFile);
+    strncpy(ach.id, "INST", 4);
+    value = sizeof(aic);
+    ENDIAN::PutUB(reinterpret_cast<int &>(ach.size), value);
+    fwrite(&ach, 1, sizeof(ach), pThis->mpFile);
+    aic.basenote[0] = 60;
+    aic.detune[0] = 0;
+    aic.lownote[0] = 0;
+    aic.highnote[0] = 127;
+    aic.lowvelocity[0] = 0;
+    aic.highvelocity[0] = 127;
+    aic.gain[0] = 0;
+    aic.gain[1] = 0;
+    aic.sustainloop.playmode[0] = 0;
+    aic.sustainloop.playmode[1] = 0;
+    aic.sustainloop.beginloop[0] = 0;
+    aic.sustainloop.beginloop[1] = 0;
+    aic.sustainloop.endloop[0] = 0;
+    aic.sustainloop.endloop[1] = 0;
+    aic.releaseloop.playmode[0] = 0;
+    aic.releaseloop.playmode[1] = 0;
+    aic.releaseloop.beginloop[0] = 0;
+    aic.releaseloop.beginloop[1] = 0;
+    aic.releaseloop.endloop[0] = 0;
+    aic.releaseloop.endloop[1] = 0;
+    fwrite(&aic, 1, sizeof(aic), pThis->mpFile);
 
-        strncpy(ach.id, "SSND", 4);
-        {
-            u32 value = dataSize + 8;
-            CopyBytes4(ach.size, &value);
-        }
-        fwrite(&ach, 1, sizeof(ach), pThis->mpFile);
-        asc.offset[0] = 0;
-        asc.offset[1] = 0;
-        asc.offset[2] = 0;
-        asc.offset[3] = 0;
-        asc.blocksize[0] = 0;
-        asc.blocksize[1] = 0;
-        asc.blocksize[2] = 0;
-        asc.blocksize[3] = 0;
-        fwrite(&asc, 1, sizeof(asc), pThis->mpFile);
-    }
+    strncpy(ach.id, "SSND", 4);
+    value = dataSize + 8;
+    ENDIAN::PutUB(reinterpret_cast<int &>(ach.size), value);
+    fwrite(&ach, 1, sizeof(ach), pThis->mpFile);
+    value = 0;
+    ENDIAN::PutUB(reinterpret_cast<int &>(asc.offset), value);
+    ENDIAN::PutUB(reinterpret_cast<int &>(asc.blocksize), value);
+    fwrite(&asc, 1, sizeof(asc), pThis->mpFile);
 
     fclose(pThis->mpFile);
     pThis->mpFile = 0;

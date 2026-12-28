@@ -14,7 +14,7 @@
 
 #include "rw/audio/core/Mixer.h"
 #include "rw/audio/core/PlugIn.h" // System (the full layout) + PlugIn::mCpuTicks
-#include "rw/audio/core/Voice.h"  // Voice / VoiceActiveNode / VoiceStageData
+#include "rw/audio/core/Voice.h"  // Voice / VoiceListNode / PlugInLocationDesc
 
 #include "types.hpp" // uintptr_t (the console's clrrwi alignment at host width)
 #include <cstring> // memcpy / memset
@@ -39,7 +39,7 @@ namespace
     SampleBuffer sSampleBuffers[Mixer::KU_NUM_REGIONS];
 
     // The stage process callback shape Execute dispatches out of the copied
-    // VoiceStageData::mpProcess slot: (plugin, mixer, alreadyProcessedThisFrame).
+    // PlugInLocationDesc::pProcess slot: (plugin, mixer, alreadyProcessedThisFrame).
     // Cast at the call site -- the console's own generic-dispatch site (bctrl
     // @0x82B6DA9C).
     typedef int (*VoiceStageProcessFn)(PlugIn *, Mixer *, int);
@@ -75,11 +75,11 @@ Mixer::Mixer()
 //      re-publish them at mpSampleBuffer[0..2];
 //   3. per active voice (params->mpVoiceListNodes x muNumVoices, both re-read each
 //      lap): reset mfTotalPitch to 1.0, run the source stages (ProcessInputPlugIns)
-//      unless the voice has none (mcSourceStageIndex == -1 starts the walk at stage 0
+//      unless the voice has none (mInputPlugInStartPoint == -1 starts the walk at stage 0
 //      with status 1), then each remaining stage's process callback; a stage that
 //      declines falls back to HandleBufferStatusUnavailable, and a hard decline stops
-//      the voice's walk. A full pass latches mucFlag45 = mucNumStages. Stage-0 success
-//      clears the voice's decay accumulator (mfParam2C). Per-stage and per-voice CPU
+//      the voice's walk. A full pass latches mDiscontinuityPlugIn = mNumPlugIns. Stage-0 success
+//      clears the voice's decay accumulator (mDecayEatenSamples). Per-stage and per-voice CPU
 //      cycles land in PlugIn::mCpuTicks and the voice's 3-sample stat block.
 //   4. stamp muMixerCpuCycles; return the LAST status (0 with zero voices -- the
 //      Dac then emits silence, the faithful idle frame).
@@ -105,18 +105,18 @@ int Mixer::Execute(Mixer *self, MixerExecuteParams *apParams)
     int liStatus = 0;
     for (int liVoice = 0; liVoice < self->mpFormat->muNumVoices; ++liVoice)
     {
-        VoiceActiveNode *lpNode = &self->mpFormat->mpVoiceListNodes[liVoice];
+        VoiceListNode *lpNode = &self->mpFormat->mpVoiceListNodes[liVoice];
         u32 luVoiceStartCycle = GetCpuCycle();
-        Voice *lpVoice = lpNode->mpVoice;
-        VoiceStageData *lpStageData = lpVoice->mpStageData;
+        Voice *lpVoice = lpNode->pVoice;
+        PlugInLocationDesc *lpStageData = lpVoice->mpPlugInLocationDescs;
         self->mfResampleGain = 1.0f;
 
         int liStage;
-        if (lpVoice->mcSourceStageIndex < 0xFF)
+        if (lpVoice->mInputPlugInStartPoint < 0xFF)
         {
             self->mdStreamTime = self->mpFormat->mfSystemTime;
             liStatus = ProcessInputPlugIns(self, lpStageData, lpNode, lpVoice);
-            liStage = lpVoice->mcSourceStageIndex + 1;
+            liStage = lpVoice->mInputPlugInStartPoint + 1;
         }
         else
         {
@@ -127,13 +127,13 @@ int Mixer::Execute(Mixer *self, MixerExecuteParams *apParams)
 
         if (liStatus == 1)
         {
-            for (; liStage < lpVoice->mucNumStages; ++liStage)
+            for (; liStage < lpVoice->mNumPlugIns; ++liStage)
             {
                 u32 luStageStartCycle = GetCpuCycle();
                 PlugIn *lpPlugIn = lpVoice->mpPlugIns[liStage];
                 VoiceStageProcessFn lpfnProcess =
-                    reinterpret_cast<VoiceStageProcessFn>(lpStageData[liStage].mpProcess);
-                liStatus = lpfnProcess(lpPlugIn, self, liStage > lpVoice->mucFlag45);
+                    reinterpret_cast<VoiceStageProcessFn>(lpStageData[liStage].pProcess);
+                liStatus = lpfnProcess(lpPlugIn, self, liStage > lpVoice->mDiscontinuityPlugIn);
                 if (!liStatus)
                 {
                     liStatus = HandleBufferStatusUnavailable(self, lpVoice, lpPlugIn, KU_FRAME_SIZE);
@@ -142,23 +142,19 @@ int Mixer::Execute(Mixer *self, MixerExecuteParams *apParams)
                 }
                 else if (liStage == 0)
                 {
-                    lpVoice->mfParam2C = 0.0f;
+                    lpVoice->mDecayEatenSamples = 0.0f;
                 }
                 lpPlugIn->mCpuTicks = GetCpuCycle() - luStageStartCycle;
             }
 
             if (liStatus == 1)
-                lpVoice->mucFlag45 = lpVoice->mucNumStages;
+                lpVoice->mDiscontinuityPlugIn = lpVoice->mNumPlugIns;
         }
 
         // Latch the voice's cycles and fold them into its three-sample moving average.
         u32 luVoiceCycles = GetCpuCycle() - luVoiceStartCycle;
-        lpVoice->miLastFrameCpuTicks = static_cast<s32>(luVoiceCycles);
-        f32 lfCycles = static_cast<f32>(luVoiceCycles);
-        lpVoice->mfAverageCpuTicks =
-            (lpVoice->mafCpuTickHistory[0] + lpVoice->mafCpuTickHistory[1] + lfCycles) * 0.33333334f; // 0x820065E0
-        lpVoice->mafCpuTickHistory[lpVoice->muCpuHistoryIndex] = lfCycles;
-        lpVoice->muCpuHistoryIndex = !lpVoice->muCpuHistoryIndex;
+        lpVoice->mCpuTicks = static_cast<s32>(luVoiceCycles);
+        lpVoice->mCpuCycleAverager.Average(static_cast<f32>(luVoiceCycles));
     }
 
     self->muMixerCpuCycles = GetCpuCycle() - luFrameStartCycle;
@@ -177,11 +173,11 @@ int Mixer::Execute(Mixer *self, MixerExecuteParams *apParams)
 // The incoming node (r5) is decode-attested UNUSED. The caller guarantees a valid
 // source-stage index (Execute rejects the 0xFF sentinel first).
 // -------------------------------------------------------------------------------------
-int Mixer::ProcessInputPlugIns(Mixer *self, VoiceStageData *apStageData,
-                               VoiceActiveNode * /*apNode -- r5, unused (attested)*/,
+int Mixer::ProcessInputPlugIns(Mixer *self, PlugInLocationDesc *apStageData,
+                               VoiceListNode * /*apNode -- r5, unused (attested)*/,
                                Voice *apVoice)
 {
-    // The pre-process callback shape from the copied VoiceStageData::mpPreProcess slot:
+    // The pre-process callback shape from the copied PlugInLocationDesc::pPreProcess slot:
     // (plugin, mixer, alreadyProcessedThisFrame, requestedCount) -> the count handed to
     // the next lower stage. Cast at the call site (bctrl @0x82B6A124).
     typedef int (*VoiceStagePreProcessFn)(PlugIn *, Mixer *, int, int);
@@ -199,14 +195,14 @@ int Mixer::ProcessInputPlugIns(Mixer *self, VoiceStageData *apStageData,
         self->mfResampleGain = 1.0f;
 
         // Pre-process from the source stage down to stage 0; each returned count is the next request.
-        for (int liStage = apVoice->mcSourceStageIndex; liStage >= 0; --liStage)
+        for (int liStage = apVoice->mInputPlugInStartPoint; liStage >= 0; --liStage)
         {
             u32 luStartCycle = GetCpuCycle();
             PlugIn *lpPlugIn = apVoice->mpPlugIns[liStage];
             liRequested = liNumSamples;
             VoiceStagePreProcessFn lpfnPreProcess =
-                reinterpret_cast<VoiceStagePreProcessFn>(apStageData[liStage].mpPreProcess);
-            liNumSamples = lpfnPreProcess(lpPlugIn, self, liStage > apVoice->mucFlag45, liNumSamples);
+                reinterpret_cast<VoiceStagePreProcessFn>(apStageData[liStage].pPreProcess);
+            liNumSamples = lpfnPreProcess(lpPlugIn, self, liStage > apVoice->mDiscontinuityPlugIn, liNumSamples);
             if (liNumSamples >= KU_FRAME_SIZE)
                 liNumSamples = KU_FRAME_SIZE;
             if (luPass == 0)
@@ -216,13 +212,13 @@ int Mixer::ProcessInputPlugIns(Mixer *self, VoiceStageData *apStageData,
         ++luPass;
 
         // Process from stage 0 up to the source stage.
-        for (int liStage = 0; liStage <= apVoice->mcSourceStageIndex; ++liStage)
+        for (int liStage = 0; liStage <= apVoice->mInputPlugInStartPoint; ++liStage)
         {
             u32 luStartCycle = GetCpuCycle();
             PlugIn *lpPlugIn = apVoice->mpPlugIns[liStage];
             VoiceStageProcessFn lpfnProcess =
-                reinterpret_cast<VoiceStageProcessFn>(apStageData[liStage].mpProcess);
-            liStatus = lpfnProcess(lpPlugIn, self, liStage > apVoice->mucFlag45);
+                reinterpret_cast<VoiceStageProcessFn>(apStageData[liStage].pProcess);
+            liStatus = lpfnProcess(lpPlugIn, self, liStage > apVoice->mDiscontinuityPlugIn);
             if (!liStatus)
             {
                 liStatus = HandleBufferStatusUnavailable(self, apVoice, lpPlugIn, liRequested);
@@ -234,7 +230,7 @@ int Mixer::ProcessInputPlugIns(Mixer *self, VoiceStageData *apStageData,
             }
             else if (liStage == 0)
             {
-                apVoice->mfParam2C = 0.0f;
+                apVoice->mDecayEatenSamples = 0.0f;
             }
             lpPlugIn->mCpuTicks += GetCpuCycle() - luStartCycle;
         }
@@ -294,23 +290,23 @@ int Mixer::ProcessInputPlugIns(Mixer *self, VoiceStageData *apStageData,
 // fade start, and while the accumulator has not reached it: advance the accumulator by
 // the sample count, zero the src slot's channels (the PLUG-IN's output channel count)
 // and report the silence chunk as available (1). Once the tail is rung out: clear
-// mucFlag45 and decline for good (0). Register-level decode:
+// mDiscontinuityPlugIn and decline for good (0). Register-level decode:
 // mixer_voicepath_decode_codex.md section 2.
 // -------------------------------------------------------------------------------------
 int Mixer::HandleBufferStatusUnavailable(Mixer *self, Voice *apVoice,
                                          PlugIn *apPlugIn, int aiNumSamples)
 {
     // fadeEnd = max(fadeEnd, fadeStart) -- the literal clamp.
-    if (apVoice->mfFadeEnd < apVoice->mfFadeStart)
-        apVoice->mfFadeEnd = apVoice->mfFadeStart;
+    if (apVoice->mExpelAfterDecaySamples < apVoice->mDecaySamples)
+        apVoice->mExpelAfterDecaySamples = apVoice->mDecaySamples;
 
-    if (apVoice->mfParam2C >= apVoice->mfFadeEnd)
+    if (apVoice->mDecayEatenSamples >= apVoice->mExpelAfterDecaySamples)
     {
-        apVoice->mucFlag45 = 0;
+        apVoice->mDiscontinuityPlugIn = 0;
         return 0;   // the tail is rung out -- decline
     }
 
-    apVoice->mfParam2C += static_cast<f32>(aiNumSamples);   // fcfid/frsp then fadds
+    apVoice->mDecayEatenSamples += static_cast<f32>(aiNumSamples);   // fcfid/frsp then fadds
 
     // Zero the src slot's channels from sample 0 (the PLUG-IN's output channel count
     // bounds the loop; the mixer's own +0x3002C is NOT written here).

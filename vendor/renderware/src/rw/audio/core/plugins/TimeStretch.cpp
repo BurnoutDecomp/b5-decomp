@@ -597,7 +597,7 @@ inline void TimeStretch::UpdateLatencyAndDecay()
 {
     f32 latency = static_cast<f32>(mInputBufferSamples);
     mLatencyInSamples = latency;
-    mpVoice->mfFadeStart += latency - mDecaySamples;
+    mpVoice->mDecaySamples += latency - mDecaySamples;
     mDecaySamples = latency;
 }
 

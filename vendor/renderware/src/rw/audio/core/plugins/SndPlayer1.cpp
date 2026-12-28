@@ -587,7 +587,7 @@ int SndPlayer1::PlayHandler(Command *pCommand)
 
             pRequestExternal->pStreamPool = StreamPool::GetInstance(pPlayCommand->streamPoolGuid);
             pRequestExternal->streamHandle = pRequestExternal->pStreamPool->AcquireStream(
-                pThis->GetVoice()->mfPriority, &SndPlayer1::StreamLostCallback, pThis);
+                pThis->GetVoice()->mPriority, &SndPlayer1::StreamLostCallback, pThis);
             if (!pRequestExternal->streamHandle)
             {
                 pRequestInternal->numSamples = 0;
@@ -1328,7 +1328,7 @@ abort:
 void SndPlayer1::RwacTimerClient(void *pContext, f32 /*timeToNextCall*/)
 {
     SndPlayer1 *pThis = static_cast<SndPlayer1 *>(pContext);
-    if (pThis->GetVoice()->mucState == 2)
+    if (pThis->GetVoice()->mState == 2)
         return;
 
     pThis->FeedCleanup();
@@ -1366,7 +1366,7 @@ void SndPlayer1::RwacTimerClient(void *pContext, f32 /*timeToNextCall*/)
         pRequestExternal = &pThis->mpRequestExternal[requestIndex];
         if (pRequestExternal->streamHandle)
             pRequestExternal->pStreamPool->SetStreamPriority(
-                pRequestExternal->streamHandle, pThis->GetVoice()->mfPriority);
+                pRequestExternal->streamHandle, pThis->GetVoice()->mPriority);
 
         if (pRequestInternal->state == REQUESTSTATE_QUEUED)
         {

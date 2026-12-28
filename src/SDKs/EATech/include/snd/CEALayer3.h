@@ -100,8 +100,15 @@ public:
 
     s32 Feed(void *pSampleData, s32, s32 numSamples)
     {
-        if (mMaxSamples >= 0 ? mMaxSamples > 0 : mInputSize > 0)
+        if (mMaxSamples >= 0)
+        {
+            if (mMaxSamples > 0)
+                return -1;
+        }
+        else if (mInputSize > 0)
+        {
             return -1;
+        }
 
         mInputData = static_cast<u8 *>(pSampleData);
         mMaxSamples = numSamples;

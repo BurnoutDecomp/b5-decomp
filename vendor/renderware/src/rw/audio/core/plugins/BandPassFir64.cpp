@@ -17,9 +17,6 @@ namespace core
 
 namespace
 {
-const f32 kBandPassPi = 3.1415927410125732f;
-const f32 kBandPassInitialFrequency = 1000000.0f;
-const f32 kBandPassInitialBandwidth = 1000000.0f;
 }
 
 ChannelMapPair BandPassFir64::sChannelMaps[] = {
@@ -64,10 +61,10 @@ bool BandPassFir64::CreateInstance(PlugIn *plugIn, void *)
     BandPassFir64 *filter = static_cast<BandPassFir64 *>(plugIn);
     new (filter) BandPassFir64;
     filter->mpAttribute = filter->mAttribute;
-    filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = kBandPassInitialFrequency;
-    filter->mLastNormalizedFrequency = kBandPassInitialFrequency;
-    filter->mAttribute[ATTRIBUTE_SETBANDWIDTH].f32 = kBandPassInitialBandwidth;
-    filter->mLastNormalizedBandwidth = kBandPassInitialBandwidth;
+    filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 1000000.0f;
+    filter->mLastNormalizedFrequency = 1000000.0f;
+    filter->mAttribute[ATTRIBUTE_SETBANDWIDTH].f32 = 1000000.0f;
+    filter->mLastNormalizedBandwidth = 1000000.0f;
 
     filter->SetLatency(FILTER_ORDER / 2);
     filter->SetDecay(FILTER_ORDER);
@@ -91,8 +88,8 @@ void BandPassFir64::CalculateFilterCoefficients(f32 frequency, f32 bandwidth)
     if (low < 0.0f)
         low = 0.0f;
     f32 high = halfBandwidth + frequency;
-    if (high > kBandPassPi)
-        high = kBandPassPi;
+    if (high > PI)
+        high = PI;
 
     int tap = -FILTER_ORDER / 2;
     f32 *coefficient = mCoefficients;
@@ -101,11 +98,11 @@ void BandPassFir64::CalculateFilterCoefficients(f32 frequency, f32 bandwidth)
         const f32 position = static_cast<f32>(tap);
         const f32 upper = static_cast<f32>(sin(position * high));
         const f32 lower = static_cast<f32>(sin(position * low));
-        *coefficient++ = (upper - lower) / (position * kBandPassPi);
+        *coefficient++ = (upper - lower) / (position * PI);
         ++tap;
     }
 
-    mCoefficients[FILTER_ORDER / 2] = (high - low) * (1.0f / kBandPassPi);
+    mCoefficients[FILTER_ORDER / 2] = (high - low) * (1.0f / PI);
     fir->HammingWindow(mCoefficients, FILTER_ORDER);
 }
 
@@ -114,21 +111,21 @@ BufferStatus BandPassFir64::Process(PlugIn *plugIn, Mixer *mixer, bool)
     BandPassFir64 *filter = static_cast<BandPassFir64 *>(plugIn);
     Fir64 *fir = reinterpret_cast<Fir64 *>(reinterpret_cast<char *>(filter) + filter->mFir64Offset);
     const f32 inverseRate = 1.0f / mixer->mpFormat->mfSampleRate;
-    f32 frequency = filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 * inverseRate * (2.0f * kBandPassPi);
-    f32 bandwidth = filter->mAttribute[ATTRIBUTE_SETBANDWIDTH].f32 * inverseRate * (2.0f * kBandPassPi);
+    f32 frequency = filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 * inverseRate * (2.0f * PI);
+    f32 bandwidth = filter->mAttribute[ATTRIBUTE_SETBANDWIDTH].f32 * inverseRate * (2.0f * PI);
     if (frequency < 0.0f)
         frequency = 0.0f;
-    if (frequency > kBandPassPi)
-        frequency = kBandPassPi;
+    if (frequency > PI)
+        frequency = PI;
     if (bandwidth < 0.0f)
         bandwidth = 0.0f;
 
-    const f32 mid = kBandPassPi * 0.5f;
-    if ((frequency <= mid && bandwidth > (kBandPassPi - frequency) * 2.0f) ||
+    const f32 mid = PI * 0.5f;
+    if ((frequency <= mid && bandwidth > (PI - frequency) * 2.0f) ||
         (frequency > mid && bandwidth > frequency * 2.0f))
     {
         const f32 previous = filter->mLastNormalizedFrequency;
-        if ((previous > mid || filter->mLastNormalizedBandwidth <= (kBandPassPi - previous) * 2.0f) &&
+        if ((previous > mid || filter->mLastNormalizedBandwidth <= (PI - previous) * 2.0f) &&
             (previous <= mid || filter->mLastNormalizedBandwidth <= previous * 2.0f))
             fir->ClearBuffer();
         filter->mLastNormalizedFrequency = frequency;

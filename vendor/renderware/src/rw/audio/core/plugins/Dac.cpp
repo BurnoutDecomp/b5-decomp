@@ -79,7 +79,7 @@ namespace
     volatile bool gXenonThreadActive = false; // PDB: volatile bool
 
     // dword_8327EE04 -- the supported-mode list (capacity 6; entry 0 = mode 3 == 5.1).
-    int sCapModes[6] = { 0, 0, 0, 0, 0, 0 };
+    Dac::Mode sCapModes[6] = { Dac::MODE_MONO };
 
     // flt_8327EE1C -- the supported-rate list (capacity 7; entry 0 = 48000.0).
     f32 sCapSampleRates[7] = { 0, 0, 0, 0, 0, 0, 0 };
@@ -437,7 +437,6 @@ int Dac::SetModeHandler(Command *pCommand)
         Mode preferredModeOrder[4] = { MODE_5POINT1, MODE_QUAD, MODE_STEREO, MODE_MONO };
 
         // The requested mode's place in the preference order, the first when it has none.
-        bool found = false;
         int start = 0;
         for (int i = 0; i < 4; ++i)
         {
@@ -448,9 +447,12 @@ int Dac::SetModeHandler(Command *pCommand)
             }
         }
 
+        bool found = false;
         for (; start < 4 && !found; ++start)
         {
-            for (int j = 0; j < sCapNumModes; ++j)
+            // ARTIST reads preferredModeOrder[start] again for every j (82B9DC40): the loop has the
+            // same two conditions as the one around it.
+            for (int j = 0; j < sCapNumModes && !found; ++j)
             {
                 if (preferredModeOrder[start] == sCapModes[j])
                 {

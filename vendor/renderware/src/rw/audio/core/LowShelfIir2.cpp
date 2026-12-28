@@ -16,7 +16,7 @@
 #include "rw/audio/core/Iir2Filters.h"
 #include "rw/audio/core/PlugIn.h"        // PlugInDescRunTime (the real descriptor record)
 #include "rw/audio/core/plugins/Delay.h" // Delay::GetSize (the ICF-shared GetSize body)
-#include "rw/audio/core/Voice.h"   // the owning Voice (mfFadeStart decay accumulator)
+#include "rw/audio/core/Voice.h"   // the owning Voice (mDecaySamples decay accumulator)
 
 #include <cmath>
 
@@ -91,7 +91,7 @@ void LowShelfIir2::CalculateFilterCoefficients(f32 w, f32 gainLinear)
 // CreateInstance @0x82BA3198
 // Initialize<LowShelfIir2>(self, 0x28) clears the 6 state slots and bases attributes at
 // self+0x28; then clears the active flag, seeds cutoff 0 / gain 1 (live + cached),
-// folds (700 - oldAttr) into the owning voice's decay accumulator (mfFadeStart), parks the live
+// folds (700 - oldAttr) into the owning voice's decay accumulator (mDecaySamples), parks the live
 // attribute at 700. (Initialize<T> reproduced inline; FLAGGED.)
 // -------------------------------------------------------------------------------------
 bool LowShelfIir2::CreateInstance(PlugIn* instance, void* /*context*/)

@@ -78,7 +78,15 @@ public:
 
     ItemNode *GetNodes() const
     {
-        return reinterpret_cast<ItemNode *>(mUsed.GetHead());
+        // The node around the list's link, or null: ARTIST keeps the test and a
+        // multiplication by one (82B6BF34..82B6BF48), the link's distance in the node
+        // taken from the head itself.
+        return mUsed.GetHead()
+            ? reinterpret_cast<ItemNode *>(
+                  reinterpret_cast<char *>(mUsed.GetHead())
+                  - (reinterpret_cast<char *>(&reinterpret_cast<ItemNode *>(mUsed.GetHead())->node)
+                     - reinterpret_cast<char *>(mUsed.GetHead())))
+            : 0;
     }
 
     ListQueue mNodeBlocks; // +0x00

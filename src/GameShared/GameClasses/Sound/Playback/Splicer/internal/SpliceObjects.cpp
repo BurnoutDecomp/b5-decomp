@@ -112,7 +112,7 @@ void SpliceSample::StartVoice()
 u32 SpliceSample::GetCpuTicks()
 {
     return (mpVoicePluginPair && mpVoicePluginPair->mpVoice)
-        ? static_cast<u32>(mpVoicePluginPair->mpVoice->miLastFrameCpuTicks) : 0u;
+        ? static_cast<u32>(mpVoicePluginPair->mpVoice->mCpuTicks) : 0u;
 }
 
 // ============================================================================
@@ -135,7 +135,7 @@ bool SpliceSample::IsPlaying()
 
     bool isplaying = false;
     if (mpVoicePluginPair && mpVoicePluginPair->mpVoice)
-        isplaying = mpVoicePluginPair->mpVoice->mucState != 2;
+        isplaying = mpVoicePluginPair->mpVoice->mState != 2;
 
     return isplaying;
 }
@@ -560,7 +560,7 @@ void SpliceSample::Update( rw::audio::core::System* lpRwacSystem,
         GetEnvelopeVolume( lVol );                                          // :428
 
         float lDuration = GetData()->mfBasePitch / mLocPitch * GetData()->mfEnvLength;   // :434
-        if ( lDuration < mtTimeIntoPlayback || mpVoicePluginPair->mpVoice->mucState == 2 )   // :437
+        if ( lDuration < mtTimeIntoPlayback || mpVoicePluginPair->mpVoice->mState == 2 )   // :437
         {
             mpVoicePluginPair->mppPlugIn[0]->Event( 1, 0 );                 // :439
             FreeVoice();                                                    // :440

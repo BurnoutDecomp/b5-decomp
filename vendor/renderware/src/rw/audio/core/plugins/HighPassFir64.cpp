@@ -16,7 +16,6 @@ namespace core
 
 namespace
 {
-const f32 kHighPassPi = 3.1415927410125732f;
 }
 
 ChannelMapPair HighPassFir64::sChannelMaps[] = {
@@ -84,14 +83,14 @@ void HighPassFir64::CalculateFilterCoefficients(f32 frequency)
     for (int remaining = FILTER_ORDER / 2; remaining != 0; --remaining)
     {
         const f32 position = static_cast<f32>(tap);
-        const f32 denominator = position * kHighPassPi;
+        const f32 denominator = position * PI;
         const f32 upper = static_cast<f32>(sin(denominator));
         const f32 lower = static_cast<f32>(sin(position * frequency));
         *coefficient++ = (upper - lower) / denominator;
         ++tap;
     }
 
-    mCoefficients[FILTER_ORDER / 2] = 1.0f - frequency * (1.0f / kHighPassPi);
+    mCoefficients[FILTER_ORDER / 2] = 1.0f - frequency * (1.0f / PI);
     fir->HammingWindow(mCoefficients, FILTER_ORDER);
 }
 
@@ -99,7 +98,7 @@ BufferStatus HighPassFir64::Process(PlugIn *plugIn, Mixer *mixer, bool)
 {
     HighPassFir64 *filter = static_cast<HighPassFir64 *>(plugIn);
     Fir64 *fir = reinterpret_cast<Fir64 *>(reinterpret_cast<char *>(filter) + filter->mFir64Offset);
-    f32 frequency = (filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 / mixer->mpFormat->mfSampleRate) * (2.0f * kHighPassPi);
+    f32 frequency = (filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 / mixer->mpFormat->mfSampleRate) * (2.0f * PI);
     if (!(frequency > 0.0f))
     {
         if (filter->mLastNormalizedFrequency > 0.0f)
@@ -108,8 +107,8 @@ BufferStatus HighPassFir64::Process(PlugIn *plugIn, Mixer *mixer, bool)
     }
     else
     {
-        if (frequency > kHighPassPi)
-            frequency = kHighPassPi;
+        if (frequency > PI)
+            frequency = PI;
         if (frequency != filter->mLastNormalizedFrequency)
         {
             filter->CalculateFilterCoefficients(frequency);

@@ -16,7 +16,7 @@
 #include <cstddef> // offsetof
 #include "rw/audio/core/Iir2Filters.h"
 #include "rw/audio/core/PlugIn.h"  // PlugInDescRunTime (the real descriptor record)
-#include "rw/audio/core/Voice.h"   // the owning Voice (mfFadeStart decay accumulator)
+#include "rw/audio/core/Voice.h"   // the owning Voice (mDecaySamples decay accumulator)
 
 #include <cmath>
 

@@ -59,6 +59,7 @@
 #include "../Physics/VehicleManager/BrnVehicleManagerIO.cpp"
 #include "../Physics/VehicleManager/BrnPhysicalTrafficManagerDebugComponent.cpp"
 #include "../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
+#include "../Physics/VehicleManager/BrnPhysicalTrafficManager_Prepare.cpp"  // holds functions of BrnPhysicalTrafficManager.cpp (x360 tree split)
 #include "../Physics/VehicleManager/BrnPhysicalTrafficManager_Remove.cpp"  // holds functions of BrnPhysicalTrafficManager.cpp (x360 tree split)
 #include "../Physics/VehicleManager/BrnPhysicalTrafficManager_TrafficEvents.cpp"  // holds functions of BrnPhysicalTrafficManager.cpp (x360 tree split)
 #include "../Physics/VehicleManager/BrnPhysicalTrafficManager_CrashResponse.cpp"  // holds functions of BrnPhysicalTrafficManager.cpp (x360 tree split)

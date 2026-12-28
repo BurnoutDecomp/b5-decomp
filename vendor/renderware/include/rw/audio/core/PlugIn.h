@@ -54,7 +54,7 @@ class System;
 class Voice;              // rwaudio PDB: PlugIn::mpVoice (+0x08)
 
 struct StackAllocator;    // System::GetStackAllocator; defined in StackAllocator.h
-struct VoiceActiveNode;   // one entry of System::mppVoiceListNodes (defined in Voice.h)
+struct VoiceListNode;   // one entry of System::mppVoiceListNodes (defined in Voice.h)
 class DecoderRegistry;    // System::mpDecoderRegistry (+0x2C); defined in DecoderRegistry.h
 class EncoderRegistry;    // System::mpEncoderRegistry (+0x30); defined in EncoderRegistry.h
 class Profiler;           // System::mpProfiler (+0x34); defined in Profiler.h
@@ -581,7 +581,7 @@ public:
                                                   //   after the two carved mutexes)
     u32 *mppThreadId;                            // +0x54  (PDB: mpRwAudioCoreThreadId; points at the 4-byte tail
                                                   //   word -- SetRwAudioCoreThreadId writes through it)
-    VoiceActiveNode *mppVoiceListNodes;          // +0x58  (PDB: VoiceListNode *mpVoiceListNodes) active-voice array
+    VoiceListNode *mppVoiceListNodes;          // +0x58  (PDB: VoiceListNode *mpVoiceListNodes) active-voice array
     ListDNode *mpTimerListHead;                  // +0x5C  (PDB: ListDStack mTimerList.phead -- the ITask list
                                                   //   ExecuteCommands ticks; each node lives at ITask +0x04 (X360))
     TimerManager mTimerManager;                   // +0x60  embedded profiling-timer manager

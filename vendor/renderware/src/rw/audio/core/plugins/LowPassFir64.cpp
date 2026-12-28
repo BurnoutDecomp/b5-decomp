@@ -16,7 +16,6 @@ namespace core
 
 namespace
 {
-const f32 kLowPassPi = 3.1415927410125732f;
 }
 
 ChannelMapPair LowPassFir64::sChannelMaps[] = {
@@ -85,11 +84,11 @@ void LowPassFir64::CalculateFilterCoefficients(f32 frequency)
     {
         const f32 position = static_cast<f32>(tap);
         const f32 numerator = static_cast<f32>(sin(position * frequency));
-        *coefficient++ = numerator / (position * kLowPassPi);
+        *coefficient++ = numerator / (position * PI);
         ++tap;
     }
 
-    mCoefficients[FILTER_ORDER / 2] = frequency * (1.0f / kLowPassPi);
+    mCoefficients[FILTER_ORDER / 2] = frequency * (1.0f / PI);
     fir->HammingWindow(mCoefficients, FILTER_ORDER);
 }
 
@@ -97,10 +96,10 @@ BufferStatus LowPassFir64::Process(PlugIn *plugIn, Mixer *mixer, bool)
 {
     LowPassFir64 *filter = static_cast<LowPassFir64 *>(plugIn);
     Fir64 *fir = reinterpret_cast<Fir64 *>(reinterpret_cast<char *>(filter) + filter->mFir64Offset);
-    f32 frequency = (filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 / mixer->mpFormat->mfSampleRate) * (2.0f * kLowPassPi);
-    if (!(frequency < kLowPassPi))
+    f32 frequency = (filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 / mixer->mpFormat->mfSampleRate) * (2.0f * PI);
+    if (!(frequency < PI))
     {
-        if (filter->mLastNormalizedFrequency < kLowPassPi)
+        if (filter->mLastNormalizedFrequency < PI)
             fir->ClearBuffer();
         filter->mLastNormalizedFrequency = frequency;
     }

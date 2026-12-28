@@ -12,9 +12,8 @@
 // See TimerManager.h for the byte layout and TimerHandle.h / Collection.h for the record
 // types. Every method is scalar pointer/list manipulation -- no SIMD, no DSP.
 //
-// The two `x ? x : 0` idioms the pseudocode shows for the used-list head and a node's
-// owner back-pointer are identities (clrlwi r,r,0 is a plain move on both branches), so
-// they are de-optimised to a direct load here.
+// The used-list head and a node's owner back-pointer go through a cast from a member to the
+// object around it that keeps null.
 // =====================================================================================
 
 #include "rw/audio/core/TimerManager.h"
@@ -88,8 +87,15 @@ void TimerManager::ExecuteTimers(TimerManager *self, int collectionIndex)
     {
         u32 startCycle = GetCpuCycle();
 
-        // TimerHandle starts with the ItemHandle the collection registered.
-        TimerHandle *pHandle = reinterpret_cast<TimerHandle *>(pNode->pHandle);
+        // The timer that holds the registered ItemHandle, or null. The member's distance is
+        // taken from the handle itself: ARTIST keeps the test of a null handle and a
+        // multiplication by one (82B6BF5C..82B6BF6C).
+        TimerHandle *pHandle = pNode->pHandle
+            ? reinterpret_cast<TimerHandle *>(
+                  reinterpret_cast<char *>(pNode->pHandle)
+                  - (reinterpret_cast<char *>(&reinterpret_cast<TimerHandle *>(pNode->pHandle)->mItemHandle)
+                     - reinterpret_cast<char *>(pNode->pHandle)))
+            : 0;
 
         self->mpDeferredRemoveNode = 0;    // +0x44 = 0
         f32 fTime = self->mfCallbackTime;        // +0x38

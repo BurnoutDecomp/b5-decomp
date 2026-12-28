@@ -92,8 +92,10 @@ bool PhysicalTrafficManager::Prepare(rw::IResourceAllocator* lpPhysicsAllocator)
         rw::ResourceDescriptor lSimpleTrafficResDesc(liSimpleTrafficSize, KU_POOL_ALIGNMENT);
         rw::Resource lSimpleTrafficRes = lpPhysicsAllocator->Allocate(lSimpleTrafficResDesc, "Simple traffic physics");
         // DWARF lists SimpleVehiclePhysics::SimpleVehiclePhysics among the calls: the placement construction of the
-        // pool's one element (0x8262CD28..0x8262CD78, behind the allocator's null result).
-        mpaSimpleVehiclePhysics = new (lSimpleTrafficRes.GetMemoryResource()) SimpleVehiclePhysics;
+        // pool's one element (0x8262CD28..0x8262CD78, behind the allocator's null result). It is an array of one: only
+        // then does the compiler keep the three `vector constructor iterator` calls of its members.
+        mpaSimpleVehiclePhysics =
+            new (lSimpleTrafficRes.GetMemoryResource()) SimpleVehiclePhysics[KU_NUM_SIMPLE_TRAFFIC_PHYSICS];
         CGS_ASSERT_STREAM_AT(mpaSimpleVehiclePhysics != 0,
                    "Failed to allocate array of simple traffic physics from physics allocator", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_PREPARE_FILE, 180); // .cpp:180
     }

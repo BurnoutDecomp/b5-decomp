@@ -31,6 +31,9 @@ public:
 
     void Reset() { phead = 0; } // :106
 
+    // The X360 audio PDB: IsEmpty.
+    bool IsEmpty() { return phead == 0; }
+
     CListDNode* GetHead() { return phead; } // :110
 
     // :112. ARTIST's Class / Function / GlobalVariable Subscribe*Fast bodies (0x82B0F5F0, 0x82B0FBA8, 0x82B0FF30):

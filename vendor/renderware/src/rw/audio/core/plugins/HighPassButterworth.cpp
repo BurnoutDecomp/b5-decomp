@@ -26,7 +26,7 @@
 
 #include <cstddef> // offsetof (the host header span in GetSize)
 #include "rw/audio/core/PlugIn.h"  // PlugInDescRunTime (the real descriptor record)
-#include "rw/audio/core/Voice.h"   // the owning Voice (mfFadeStart decay accumulator)
+#include "rw/audio/core/Voice.h"   // the owning Voice (mDecaySamples decay accumulator)
 
 namespace rw
 {
@@ -97,7 +97,7 @@ u32 HighPassButterworth::GetSize(PlugInConfig *config)
 // Installs the concrete v-table (only when self != null), seeds the three design attributes
 // and the cutoff-history init value, lays out the embedded Butterworth kernel over
 // mButterworth (recording its relative offset), then folds this node's decay-tail delta
-// into the owning voice's accumulator (voice+0x28 == Voice::mfFadeStart) and parks its
+// into the owning voice's accumulator (voice+0x28 == Voice::mDecaySamples) and parks its
 // own mDecaySamples at 450 -- the same decay-rebase idiom the Iir2* shapes use.
 // Returns 1 (the asm loads r3 = 1 for the return).
 // -------------------------------------------------------------------------------------

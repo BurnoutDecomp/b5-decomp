@@ -35,8 +35,8 @@ inline void LinearAllocAddSize(unsigned int &totalSize, unsigned int size, unsig
 template <class T1, class T2>
 inline void LinearAlloc(T1 &addr, T2 &memBlock, unsigned int size, unsigned int alignment)
 {
-    addr = static_cast<T1>((memBlock + alignment - 1) & ~(alignment - 1));
-    memBlock = addr + size;
+    addr = (T1)((memBlock + (alignment - 1)) & ~(alignment - 1));
+    memBlock = (T2)addr + size;
 }
 
 // ibase.h:71. The XDK build copies with XMemCpy (ARTIST 0x82BA43A4).

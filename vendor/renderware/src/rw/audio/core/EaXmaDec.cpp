@@ -38,6 +38,7 @@
 // =====================================================================================
 
 #include "rw/audio/core/EaXmaDec.h"
+#include "SDKs/EATech/include/snd/snd_endian.h"
 #include <ppcintrinsics.h>
 #include <vectorintrinsics.h>
 #include "rw/audio/core/ibase.h"
@@ -1356,11 +1357,7 @@ void EaXmaDec::Service()
 inline s32 EaXmaDec::ParseFirstFrameOffset(const u8 *pXmaPacket)
 {
     s32 iHeader;
-    u8 *pHeader = reinterpret_cast<u8 *>(&iHeader);
-    pHeader[0] = pXmaPacket[0];
-    pHeader[1] = pXmaPacket[1];
-    pHeader[2] = pXmaPacket[2];
-    pHeader[3] = pXmaPacket[3];
+    ENDIAN::PutUB(iHeader, *reinterpret_cast<const s32 *>(pXmaPacket));
 
     s32 iFrameOffset = (iHeader >> 11) & 0x7FFF;
     if (iFrameOffset >= 0x3FE0)
@@ -1376,8 +1373,9 @@ s32 EaXmaDec::StartPair(DecPair *pPair, u32 uPairIndex, const DecoderRequest *pR
     if (!pRequest->mucContinue)
         iTargetFrame = (pRequest->miStartSample + 384) / 512;
 
-    pPairData += 4;
-    const u8 *pXmaPacket = pPairData;
+    // ARTIST keeps this address in a register of its own (82B95AAC, 82B95BB8); the name is ours.
+    const u8 *pFirstPacket = pPairData + 4;
+    const u8 *pXmaPacket = pFirstPacket;
     s32 iFrameOffset = ParseFirstFrameOffset(pXmaPacket);
 
     const u8 *pSeekTable = pRequest->mpSeekData;
@@ -1403,7 +1401,7 @@ s32 EaXmaDec::StartPair(DecPair *pPair, u32 uPairIndex, const DecoderRequest *pR
         ParseToNextFrame(&pXmaPacket, &iFrameOffset);
 
     pPair->mpInputCursor = pXmaPacket;
-    pPair->miInputBytesRemaining = (pPairData - pXmaPacket) + iSliceBytes - 4;
+    pPair->miInputBytesRemaining = (pFirstPacket - pXmaPacket) + iSliceBytes - 4;
     pPair->miPendingBitOffset = iFrameOffset;
     return iSliceBytes;
 }

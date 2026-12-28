@@ -16,7 +16,7 @@
 #include <cstddef> // offsetof
 #include "rw/audio/core/Iir2Filters.h"
 #include "rw/audio/core/PlugIn.h"  // PlugInDescRunTime (the real descriptor record)
-#include "rw/audio/core/Voice.h"   // the owning Voice (mfFadeStart decay accumulator)
+#include "rw/audio/core/Voice.h"   // the owning Voice (mDecaySamples decay accumulator)
 
 #include <cmath>
 
@@ -97,7 +97,7 @@ void PeakingIir2::CalculateFilterCoefficients(f32 w, f32 gainLinear, f32 Q)
 // CreateInstance @0x82BA3708
 // Initialize<PeakingIir2>(self, 0x28) clears the 6 state slots and bases attributes at
 // self+0x28; then clears the active flag, seeds cutoff 96000 / gain 1 / Q 3 (live +
-// cached), folds (1500 - oldAttr) into the voice's decay accumulator (mfFadeStart) and parks
+// cached), folds (1500 - oldAttr) into the voice's decay accumulator (mDecaySamples) and parks
 // the live attribute at 1500. (Initialize<T> reproduced inline; FLAGGED.)
 // -------------------------------------------------------------------------------------
 bool PeakingIir2::CreateInstance(PlugIn* instance, void* /*context*/)

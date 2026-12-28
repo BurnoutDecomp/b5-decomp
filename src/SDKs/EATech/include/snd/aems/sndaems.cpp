@@ -714,9 +714,7 @@ s32 BeginRemoveModuleBank(s32 aiBankHandle)
     rw::audio::core::System* lpSystem = rw::audio::core::System::GetInstance();
     lpSystem->Lock();
 
-    s32 liResult = KI_MODULE_BANK_NOT_FOUND;
-    CListDNode* lpLink = sndaems.modulebank.GetHead();
-    while (lpLink)
+    for (CListDNode* lpLink = sndaems.modulebank.GetHead(); lpLink; )
     {
         ModuleBank* lpBank = ModuleBankFromLink(lpLink);
         if (aiBankHandle == lpBank->miModuleBankHandle)
@@ -751,23 +749,17 @@ s32 BeginRemoveModuleBank(s32 aiBankHandle)
             }
             lpBank->miBankState = BANKSTATE_REMOVING;
 
-            const u32 luCursor = lpSystem->muDeferredRingCursor;
-            RemoveModuleBankCommand* lpCmd = reinterpret_cast<RemoveModuleBankCommand*>(
-                lpSystem->mpDeferredRingBase + luCursor);
-            // ARTIST 82B72358 advances by the native 12-byte command.
-            lpSystem->muDeferredRingCursor =
-                luCursor + static_cast<u32>(sizeof(RemoveModuleBankCommand)); // X360: +0xC
+            RemoveModuleBankCommand* lpCmd = static_cast<RemoveModuleBankCommand*>(lpSystem->GetCommandSlot(sizeof(RemoveModuleBankCommand)));
             lpCmd->handler  = &Snd9::RemoveModuleBankHandler;
             lpCmd->pObject   = 0;
             lpCmd->miBankHandle = aiBankHandle;
-            liResult = RESULT_OK;
-            break;
+            lpSystem->Unlock();
+            return RESULT_OK;
         }
         lpLink = lpBank->mLn.GetNext();
     }
-
     lpSystem->Unlock();
-    return liResult;
+    return KI_MODULE_BANK_NOT_FOUND;
 }
 
 // ----------------------------------------------------------------------------
@@ -783,23 +775,24 @@ bool IsModuleBankRemoved(s32 aiBankHandle)
     rw::audio::core::System* lpSystem = rw::audio::core::System::GetInstance();
     lpSystem->Lock();
 
-    // The X360 audio PDB lists the label `removed` in this function.
+    // The X360 audio PDB lists the label `removed`. ARTIST tests the empty list on its own (82B71784),
+    // and both ends unlock and return for themselves.
     bool lbRemoved;
-    CListDNode* lpLink = sndaems.modulebank.GetHead();
-    while (lpLink)
+    if (sndaems.modulebank.IsEmpty())
+        goto removed;
+
+    for (CListDNode* lpLink = sndaems.modulebank.GetHead(); lpLink; lpLink = lpLink->GetNext())
     {
-        ModuleBank* lpBank = ModuleBankFromLink(lpLink);
-        if (aiBankHandle == lpBank->miModuleBankHandle)
+        if (aiBankHandle == ModuleBankFromLink(lpLink)->miModuleBankHandle)
         {
             lbRemoved = false;
-            goto removed;
+            lpSystem->Unlock();
+            return lbRemoved;
         }
-        lpLink = lpBank->mLn.GetNext();
     }
-    lbRemoved = true;
 
 removed:
-
+    lbRemoved = true;
     lpSystem->Unlock();
     return lbRemoved;
 }
@@ -1604,18 +1597,18 @@ int SNDAEMSI_updaterandomshuffle(AemsDef::RANDOMSHUFFLESTATE* apState)
         return apState->miCurrent;
 
     const u16 luCursor = apState->muCursor;
-    const u32 luPick = iSNDrandom() % static_cast<u32>(apState->muLimit - apState->miCycleComplete - luCursor) + luCursor;
+    const u32 luPick = iSNDrandom() % static_cast<u32>(apState->muLimit - apState->miCycleComplete - luCursor);
     if (apState->muValueWidth == 1)
     {
-        apState->miCurrent = apState->maValues[luPick];
-        apState->maValues[luPick] = apState->maValues[luCursor];
+        apState->miCurrent = apState->maValues[luCursor + luPick];
+        apState->maValues[luCursor + luPick] = apState->maValues[luCursor];
         apState->maValues[apState->muCursor] = static_cast<u8>(apState->miCurrent);
     }
     else
     {
         u16* lpValues = reinterpret_cast<u16*>(apState);
-        apState->miCurrent = lpValues[8 + luPick];
-        lpValues[8 + luPick] = lpValues[8 + luCursor];
+        apState->miCurrent = lpValues[8 + luCursor + luPick];
+        lpValues[8 + luCursor + luPick] = lpValues[8 + luCursor];
         lpValues[8 + apState->muCursor] = static_cast<u16>(apState->miCurrent);
     }
     const u16 luNext = static_cast<u16>(apState->muCursor + 1);

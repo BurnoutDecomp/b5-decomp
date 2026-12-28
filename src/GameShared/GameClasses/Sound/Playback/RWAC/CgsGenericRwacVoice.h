@@ -65,7 +65,7 @@ struct GenericRwacVoice
 
     f32 GetCpuTicks()
     {
-        return mpVoice ? static_cast<f32>(static_cast<u32>(mpVoice->miLastFrameCpuTicks))
+        return mpVoice ? static_cast<f32>(static_cast<u32>(mpVoice->mCpuTicks))
                        : 0.0f;
     }
     // DWARF CgsGenericRwacVoice.h:532 (header-inline member template, one instantiation per wrapper voice:

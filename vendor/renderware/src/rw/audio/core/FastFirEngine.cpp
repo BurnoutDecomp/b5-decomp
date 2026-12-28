@@ -572,15 +572,15 @@ void FastFirEngine::MultiplyAccumulateComplex(FastFirEngine *self, f32 *__restri
 // -------------------------------------------------------------------------------------
 f32 FastFirEngine::EstimateLoad(s32 filterLength, s32 blockSize, s32 samplesRetained, s32 mixFrameSamples)
 {
-    const f32 blockSamples = static_cast<f32>(blockSize);
-    const f32 fftCost = blockSamples * static_cast<f32>(std::log(static_cast<f64>(blockSamples)))
-                      / static_cast<f32>(std::log(2.0));
+    // The X360 audio PDB's lines have the conversion of blockSize in this same statement.
+    const f32 fftCost = static_cast<f32>(blockSize) * std::log(static_cast<f32>(blockSize))
+                      / std::log(2.0f);
 
     const f32 fftLoad = static_cast<f32>(miInputChannels) * fftCost * K_FFT;
-    const f32 macLoad = (static_cast<f32>(samplesRetained) / blockSamples) * static_cast<f32>(filterLength)
+    const f32 macLoad = (static_cast<f32>(samplesRetained) / static_cast<f32>(blockSize)) * static_cast<f32>(filterLength)
                       * static_cast<f32>(miOutputChannels) * K_MAC;
     const f32 ifftLoad = static_cast<f32>(miOutputChannels) * fftCost * K_FFT;
-    const f32 oaddLoad = static_cast<f32>(miOutputChannels) * blockSamples * K_OADD;
+    const f32 oaddLoad = static_cast<f32>(miOutputChannels) * static_cast<f32>(blockSize) * K_OADD;
     return (fftLoad + macLoad + ifftLoad + oaddLoad) / static_cast<f32>(blockSize / mixFrameSamples);
 }
 

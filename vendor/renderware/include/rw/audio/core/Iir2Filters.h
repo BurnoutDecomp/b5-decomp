@@ -67,7 +67,7 @@ enum { KI_IIR2_MAX_CHANNELS = 6 };
 //     enabled the `+0x28` offset-hack family this rename retires.)
 //   * mLatencyInSamples (+0x14, was mfAttrib0): written only by Delay.
 //   * mDecaySamples (+0x18, was mfAttrib1): each shape's decay-tail length; the
-//     CreateInstance idiom folds its delta into mpVoice->mfFadeStart (Voice.h:170,
+//     CreateInstance idiom folds its delta into mpVoice->mDecaySamples (Voice.h:170,
 //     the per-voice decay-tail SUM System::UpdateExpellingVoices rings out on).
 // Remaining slots keep the older view names with the canonical mapping:
 //   mpSystem(+0x04)=mpSystemUseGetSystemAccessor  mpAttributes(+0x0C)=mpAttribute

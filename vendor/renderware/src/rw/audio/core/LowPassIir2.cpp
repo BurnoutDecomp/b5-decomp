@@ -17,7 +17,7 @@
 #include "rw/audio/core/Iir2Filters.h"
 #include "rw/audio/core/PlugIn.h"           // PlugInDescRunTime (the real descriptor record)
 #include "rw/audio/core/plugins/Limiter1.h" // Limiter1::GetSize (the ICF-shared GetSize body)
-#include "rw/audio/core/Voice.h"   // the owning Voice (mfFadeStart decay accumulator)
+#include "rw/audio/core/Voice.h"   // the owning Voice (mDecaySamples decay accumulator)
 
 #include <cmath>
 
@@ -99,7 +99,7 @@ void LowPassIir2::CalculateFilterCoefficients(f32 omega)
 // CreateInstance @0x82BA3130
 // Initialize<LowPassIir2>(self, 0x28) clears the 6 state slots and points mpAttributes
 // at self+0x28; then this seeds the cutoff fields, folds (450 - oldDecay) into the owning
-// voice's decay accumulator (mfFadeStart), and parks mDecaySamples at 450.
+// voice's decay accumulator (mDecaySamples), and parks mDecaySamples at 450.
 // Initialize<T> is the templated PlugIn helper defined in another TU; its observable
 // effect (clear states, set attribute base) is reproduced inline. FLAGGED: the real
 // Initialize<T> body lives in the PlugIn allocator TU.

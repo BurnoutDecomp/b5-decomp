@@ -12,7 +12,7 @@
 // =====================================================================================
 
 #include "rw/audio/core/plugins/Delay.h"
-#include "rw/audio/core/Voice.h"   // the owning Voice (mfFadeStart decay accumulator)
+#include "rw/audio/core/Voice.h"   // the owning Voice (mDecaySamples decay accumulator)
 #include "rw/audio/core/PlugIn.h"       // rw::audio::core::System (mTimerManager @+0x60)
 #include "rw/audio/core/TimerManager.h" // rw::audio::core::TimerManager::AddTimer
 #include "rw/audio/core/IFilter.h"      // rw::audio::core::IFilter (filter apply/reset install)
@@ -192,7 +192,7 @@ BufferStatus Delay::Process(PlugIn *plugIn, Mixer *ctx, bool)
 // +0x14: the raw delay length the mixer must pre-roll) and its DECAY-TAIL length
 // (mDecaySamples, +0x18: the Schroeder RT60 form  d - d*5/log10(|g|) -- how long the
 // feedback tail rings), folding the decay CHANGE into the owning voice's decay
-// accumulator (voice+0x28 == Voice::mfFadeStart, the expel-after-decay deadline).
+// accumulator (voice+0x28 == Voice::mDecaySamples, the expel-after-decay deadline).
 // When the delay is not running (state != 1) both collapse to zero.
 // (2026-08-25 wave 4: the "+0x28 latency word" naming here was WRONG -- the
 // accumulator is the fade/decay deadline System::UpdateExpellingVoices consumes.)

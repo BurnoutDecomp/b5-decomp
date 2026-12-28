@@ -17,7 +17,7 @@
 #include "rw/audio/core/ibase.h"
 #include "rw/audio/core/PlugIn.h"       // rw::audio::core::System (+ PlugInRegistry, hooks)
 #include "rw/audio/core/Mixer.h"        // StackAllocator (the typed static object table)
-#include "rw/audio/core/Voice.h"        // Voice / VoiceListLink / VoiceActiveNode
+#include "rw/audio/core/Voice.h"        // Voice / VoiceListLink / VoiceListNode
 #include "rw/audio/core/TimerManager.h" // rw::audio::core::TimerManager
 #include "rw/audio/core/Profiler.h"     // rw::audio::core::Profiler
 #include "rw/audio/core/Decoder.h"
@@ -130,7 +130,7 @@ System *System::CreateInstance(EA::Allocator::ICoreAllocator *allocator, u32 com
     typedef char NativeAudioThreadId[offsetof(System, mppThreadId) == 0x54 ? 1 : -1];
     typedef char NativeTimerOffset[offsetof(System, mTimerManager) == 0x60 ? 1 : -1];
     typedef char NativeTimerSize[sizeof(TimerManager) == 0x48 ? 1 : -1];
-    typedef char NativeVoiceNode[sizeof(VoiceActiveNode) == 8 ? 1 : -1];
+    typedef char NativeVoiceNode[sizeof(VoiceListNode) == 8 ? 1 : -1];
     typedef char NativeDebugFlags[offsetof(System, maucDebugFeatures) == 0x10FB ? 1 : -1];
     const size_t luBlockSize =
         sizeof(System) + 2 * sizeof(EA::Thread::Mutex) + 8 + sizeof(u32);
@@ -183,8 +183,8 @@ System *System::CreateInstance(EA::Allocator::ICoreAllocator *allocator, u32 com
         lpSelf->mfCpuLoadPercent = 90.0f; // flt_82004F64
 
         // The X360 immediate 8 is its sizeof(VoiceListNode) {Voice*, u32} -- host sizeof here.
-        lpSelf->mppVoiceListNodes = static_cast<VoiceActiveNode *>(
-            allocator->Alloc(sizeof(VoiceActiveNode), "rw::audio::core::System::mpVoiceListNodes",
+        lpSelf->mppVoiceListNodes = static_cast<VoiceListNode *>(
+            allocator->Alloc(sizeof(VoiceListNode), "rw::audio::core::System::mpVoiceListNodes",
                              1, 16, 0));
         if (!lpSelf->mppVoiceListNodes)
             goto abort;
@@ -508,7 +508,7 @@ int System::ReleaseHandler(Command *cmd)
     System *self = static_cast<System *>(cmd->pObject);
 
     while (self->muActiveVoiceCount)
-        Voice::ReleaseImmediate(self->mppVoiceListNodes->mpVoice, 0);
+        Voice::ReleaseImmediate(self->mppVoiceListNodes->pVoice, 0);
 
     ListDNode *link = self->mExpelledVoiceList.GetHead();
     while (link)
@@ -516,7 +516,7 @@ int System::ReleaseHandler(Command *cmd)
         // ARTIST 0x82B6EA90..0x82B6EAA4 converts the embedded link with a
         // null result and reads the next link before releasing the voice.
         Voice *voice = link ? reinterpret_cast<Voice *>(
-            reinterpret_cast<char *>(link) - offsetof(Voice, mExpelLink)) : 0;
+            reinterpret_cast<char *>(link) - offsetof(Voice, mExpelNode)) : 0;
         link = link->pnext;
         Voice::ReleaseImmediate(voice, 0);
     }
@@ -669,11 +669,11 @@ void System::UpdateExpellingVoices()
     while (index < muExpelAfterDecayCount)
     {
         Voice *voice = mpExpelAfterDecayList[index];
-        if (voice->mucState == 1)
+        if (voice->mState == 1)
         {
-            if (voice->mfFadeEnd < voice->mfFadeStart)
-                voice->mfFadeEnd = voice->mfFadeStart;
-            if (voice->mfParam2C >= voice->mfFadeEnd)
+            if (voice->mExpelAfterDecaySamples < voice->mDecaySamples)
+                voice->mExpelAfterDecaySamples = voice->mDecaySamples;
+            if (voice->mDecayEatenSamples >= voice->mExpelAfterDecaySamples)
                 voice->ExpelImmediate(EXPELREASON_PLAYBACKOVER);
             ++index;
         }

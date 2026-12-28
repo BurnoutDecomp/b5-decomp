@@ -277,7 +277,7 @@ void PacketPlayer::RwacTimerClient(void *pContext, f32 timeToNextCall)
 {
     PacketPlayer *pThis = static_cast<PacketPlayer *>(pContext);
 
-    if (pThis->GetVoice()->mucState == 2)
+    if (pThis->GetVoice()->mState == 2)
         return;
 
     pThis->FeedCleanup();
