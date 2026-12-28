@@ -1443,13 +1443,27 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
                 CGS_ASSERT_STREAM_AT( mbInReplay || rw::math::vpu::IsOrthogonal3x3( lPartMatrix ),
                                           "Part matrix is not orthogonal" << lPartMatrix, CGS_ARTIST_FILE, 3628 );
 
-                if ( !lbRenderDamagedCar && !DEBUG_mbOverrideDamage )
+                if ( lbRenderDamagedCar || DEBUG_mbOverrideDamage )   // PS3 :3555, :3557, :3569
                 {
-                    liTechnique = lbUseZOnlyPath ? 2 : 1;
+                    if ( lbUseZOnlyPath )
+                    {
+                        liTechnique = 3;
+                    }
+                    else
+                    {
+                        liTechnique = 0;
+                    }
                 }
                 else
                 {
-                    liTechnique = lbUseZOnlyPath ? 3 : 0;
+                    if ( lbUseZOnlyPath )
+                    {
+                        liTechnique = 2;
+                    }
+                    else
+                    {
+                        liTechnique = 1;
+                    }
                 }
 
                 if ( lbUseZOnlyPath )
@@ -1498,13 +1512,27 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
                         break;
                     }
                 }
-                if ( !lbRenderDamagedCar && !DEBUG_mbOverrideDamage )
+                if ( lbRenderDamagedCar || DEBUG_mbOverrideDamage )   // PS3 :3661, :3663, :3675
                 {
-                    liTechnique = lbUseZOnlyPath ? 2 : 1;
+                    if ( lbUseZOnlyPath )
+                    {
+                        liTechnique = 3;
+                    }
+                    else
+                    {
+                        liTechnique = 0;
+                    }
                 }
                 else
                 {
-                    liTechnique = lbUseZOnlyPath ? 3 : 0;
+                    if ( lbUseZOnlyPath )
+                    {
+                        liTechnique = 2;
+                    }
+                    else
+                    {
+                        liTechnique = 1;
+                    }
                 }
 
                 if ( lbUseZOnlyPath )
@@ -1568,8 +1596,8 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
                         CGS_ASSERT_AT( rw::math::vpu::IsValid( lWheelMatrix ), "rw::math::IsValid(lWheelMatrix)", CGS_ARTIST_FILE, 3856 );
 
                         laWheelInstancingMatrixArray[ liWheelInstancingCount ] = lWheelMatrix;
-                        laWheelInstancingStreamDataArray[ liWheelInstancingCount ] = lvWheelBlur;
-                        laWheelInstancingMatrixPointers[ liWheelInstancingCount ] = &laWheelInstancingMatrixArray[ liWheelInstancingCount ];
+                        laWheelInstancingMatrixPointers[ liWheelInstancingCount ] = &laWheelInstancingMatrixArray[ liWheelInstancingCount ];   // PS3 :3784
+                        laWheelInstancingStreamDataArray[ liWheelInstancingCount ] = lvWheelBlur;                                                 // :3785
                         ++liWheelInstancingCount;
                     }
                 }

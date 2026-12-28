@@ -258,8 +258,9 @@ namespace CgsDev
             Assert::EndAssert();
         case E_PMF_60HZ: lfCycleCostToPercentageConvertor = 59.94f; break;
         }
-        lfCost = static_cast<f32>(gValues.maValues[gValues.miCurrentCPUReadBuffer].mau64Cost[liMonitorId]) *
-                 gfCyclesToPercent * lfCycleCostToPercentageConvertor;
+        // The scale is read first: ARTIST 0x82826318 takes gValues as the base and reaches gfCyclesToPercent from it (+0xA78).
+        lfCost = gfCyclesToPercent * static_cast<f32>(gValues.maValues[gValues.miCurrentCPUReadBuffer].mau64Cost[liMonitorId]) *
+                 lfCycleCostToPercentageConvertor;
         return lfCost;
     }
 }

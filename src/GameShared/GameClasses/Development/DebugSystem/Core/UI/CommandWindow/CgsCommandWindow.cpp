@@ -67,30 +67,35 @@ namespace CgsDev
             Console* lpConsole = &GetUI().GetConsole();   // DWARF CgsCommandWindow.cpp:141
             if (lpConsole->IsEnabled())
             {
-                if (GetUI().GetController().IsKeyboardPresent())
+                // Without a keyboard only the console shows: PS3 :150, eight lines before the window test at :158. ARTIST 0x828309A0 joins this
+                // call with the last one, and keeps lpConsole in r30.
+                if (!GetUI().GetController().IsKeyboardPresent())
                 {
-                    if (GetUI().IsWindowAdded(this))
-                    {
-                        if (GetUI().GetActiveWindow() == this)
-                        {
-                            lpConsole->ToggleShow();
-                            GetUI().RemoveWindow(this);
-                        }
-                        else
-                        {
-                            GetUI().SetActiveWindow(this);
-                        }
-                        return;
-                    }
-
-                    // ARTIST 0x82830970 loads the 2.0f border multiplier from 0x82001D9C.
-                    Window::Prepare(GetMetrics().mfScreenWidth,
-                                    GetMetrics().mfTextSize + GetMetrics().mfWindowBorderSize * 2.0f,
-                                    0,
-                                    KX_FLAGNOCAPTION | KX_FLAGNOCASCADE | KX_FLAGNOCLAMPTOSCREEN);
-                    UpdatePosition();
-                    GetUI().AddWindow(this);
+                    lpConsole->ToggleShow();
+                    return;
                 }
+
+                if (GetUI().IsWindowAdded(this))
+                {
+                    if (GetUI().GetActiveWindow() == this)
+                    {
+                        lpConsole->ToggleShow();
+                        GetUI().RemoveWindow(this);
+                    }
+                    else
+                    {
+                        GetUI().SetActiveWindow(this);
+                    }
+                    return;
+                }
+
+                // ARTIST 0x82830970 loads the 2.0f border multiplier from 0x82001D9C.
+                Window::Prepare(GetMetrics().mfScreenWidth,
+                                GetMetrics().mfTextSize + GetMetrics().mfWindowBorderSize * 2.0f,
+                                0,
+                                KX_FLAGNOCAPTION | KX_FLAGNOCASCADE | KX_FLAGNOCLAMPTOSCREEN);
+                UpdatePosition();
+                GetUI().AddWindow(this);
                 lpConsole->ToggleShow();
             }
         }
