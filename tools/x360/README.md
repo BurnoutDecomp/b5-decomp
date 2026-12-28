@@ -40,6 +40,24 @@ The ARTIST census uses the sibling BP-Decomp_Workflow checkout with
 bytes through `BRN_ARTIST_RAW` or `BRN_IMAGE_BIN` as appropriate. Keep those
 inputs, the SDK and all build output outside Git.
 
+## Local title database
+
+The XEX builder reads `BURNOUT_X360_ARTIST.XEX` from `BRN_X360_ROOT` or
+`[inputs].x360_root` in the workflow's `build.config.toml`. A standalone
+build can pass `--artist-xex <file>` to `tools/x360/build_xex.py`. Use the
+local unencrypted BASIC image. Keep the input, the generated SPA and the
+resulting XEX out of Git.
+
+The builder validates ARTIST's `45410806` XDBF and adds it to ImageXEX as a
+read-only section. The post-link verifier checks the section name, location,
+page protection and exact contents. Check `title_resource` in
+`mapped-image-verification.json` before testing. Without a local input the
+default configuration still permits a static link, with a warning and a null
+`title_resource`. It keeps that file in the per-commit directory and leaves
+`latest/` intact. A title ID alone leaves Xenia without the achievement
+definitions and can stop loading at AchievementManagerX360 line 291.
+An explicit `--xex-config` owns its sections and disables automatic discovery.
+
 For a completed link with the R173-style receipt layout, set these paths to the
 corresponding local directories. Create the reports directory before running
 the commands. The tools write new reports and refuse to overwrite an existing

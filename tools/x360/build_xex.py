@@ -13,7 +13,7 @@ Steps:
      minus every source that another linked source #includes (unity members);
   3. link strictly with the prepared XDK linker (tools/prepare_x360_linker.py),
      /ENTRY:mainCRTStartup, the XDK import libraries below and /XEXCONFIG (the
-     title-id-only raw/unencrypted config from the r161 archive): the linker runs
+     raw/unencrypted config plus the local ARTIST title database when available): the linker runs
      imagexex itself and writes native-game.exe (the XEX2 container), .pe, .map, .xdb;
   4. if the link exits 0, run tools/x360/verify_native_title_xex.py on the PE/XEX
      pair and copy the container to default.xex.
@@ -25,7 +25,7 @@ Usage (from anywhere; paths relative to the tree unless absolute):
   python -B tools/x360/build_xex.py --compile --jobs 6
   python -B tools/x360/build_xex.py --objects <out>/objects
 Output: <out>/<commit-date>_<head12>/default.xex (plus the PE, map, link inputs and the
-verification), and <out>/latest/ refreshed with the newest verified build. The default <out>
+verification), and <out>/latest/ refreshed with the newest verified build with title data. The default <out>
 is build/x360/xex in the workflow checkout (the folder holding the nearest build.config.toml
 above the tree), beside the PC build's build/game/; a tree with no such folder above it uses
 its own build/x360/xex.
@@ -35,7 +35,9 @@ Options:
   --out DIR          output root: objects/ (with --compile), <date>_<head12>/ and latest/
   --objects DIR      folder holding compile-results.json (default <out>/objects)
   --exclusions FILE  JSON {"exclusions": {source: reason}} of sources never linked
-  --xex-config FILE  /XEXCONFIG input (default the r161 execution-id-raw.xml)
+  --artist-xex FILE  local unencrypted ARTIST XEX supplying the 45410806 title database.
+                     Defaults to BURNOUT_X360_ARTIST.XEX in BRN_X360_ROOT or [inputs].x360_root.
+  --xex-config FILE  use a custom /XEXCONFIG instead of automatic title resource packaging
   --linker FILE      startable link.exe (default build/x360/tool-host/link.exe,
                      prepared on demand)
   --allow-dirty      link a tree with tracked changes (the head is then not a pin)
@@ -51,6 +53,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 TREE = Path(__file__).resolve().parents[2]
@@ -82,7 +86,6 @@ def find_sdk(arg):
         return Path(arg).resolve()
     if os.environ.get("BRN_XDK"):
         return Path(os.environ["BRN_XDK"]).resolve()
-    import tomllib
     for folder in [TREE, *TREE.parents]:
         config = folder / "build.config.toml"
         if config.is_file():
@@ -100,6 +103,44 @@ def workflow_root():
         if (folder / "build.config.toml").is_file():
             return folder
     return None
+
+
+def find_artist(arg):
+    """Prefer an explicit input, then the workflow's configured local game folder."""
+    if arg:
+        return resolve(arg).resolve(strict=True)
+    root = os.environ.get("BRN_X360_ROOT")
+    if not root and (workflow := workflow_root()):
+        config = tomllib.loads((workflow / "build.config.toml").read_text(encoding="utf-8"))
+        if value := config.get("inputs", {}).get("x360_root"):
+            root = workflow / value
+    if root:
+        source = Path(root) / "BURNOUT_X360_ARTIST.XEX"
+        if source.is_file():
+            return source.resolve()
+    return None
+
+
+def artist_spa(path):
+    """Read only the validated, named XDBF resource from a local ARTIST image."""
+    from verify_native_title_xex import read_title, title_resource
+
+    raw = path.read_bytes()
+    image, headers, _, _ = read_title(raw)
+    _, data = title_resource(raw, image, headers)
+    return data
+
+
+def config_with_spa(template, out, data):
+    """Add the binary resource through ImageXEX. Leave the historical XML unchanged."""
+    spa = out / "45410806.spa"
+    spa.write_bytes(data)
+    xml = ET.parse(template)
+    # XDK 6534.4 accepts the eight ASCII digits without the 0x prefix (IM1045).
+    ET.SubElement(xml.getroot(), "section", file=str(spa.resolve()), name="45410806", memory="RO")
+    config = out / "title.xml"
+    xml.write(config, encoding="utf-8", xml_declaration=True)
+    return config, spa
 
 
 def default_out():
@@ -196,13 +237,20 @@ def main():
     cli.add_argument("--compile", action="store_true")
     cli.add_argument("--jobs", type=int, default=4)
     cli.add_argument("--exclusions", default="tools/x360/xex_link_exclusions.json")
-    cli.add_argument("--xex-config", default=DEFAULT_CONFIG)
+    title = cli.add_mutually_exclusive_group()
+    title.add_argument("--xex-config")
+    title.add_argument("--artist-xex")
     cli.add_argument("--linker", default="build/x360/tool-host/link.exe")
     cli.add_argument("--allow-dirty", action="store_true")
     cli.add_argument("--link-timeout", type=int, default=900)
     args = cli.parse_args()
 
     sdk = find_sdk(args.sdk)
+    source = None if args.xex_config else find_artist(args.artist_xex)
+    spa_data = artist_spa(source) if source else None
+    if not source and not args.xex_config:
+        print("WARNING: No local BURNOUT_X360_ARTIST.XEX. Link-only build without the title database. "
+              "Set BRN_X360_ROOT or use --artist-xex for achievement enumeration.", flush=True)
     dirty = bool(git("status", "--porcelain", "--untracked-files=no").strip())
     if dirty and not args.allow_dirty:
         raise SystemExit("Tracked changes in the tree; commit nothing, pass --allow-dirty to link anyway")
@@ -257,13 +305,18 @@ def main():
     sdk_lib = sdk / "lib/xbox"
     libraries = [sdk_lib / name for name in LIBRARIES]
     image_tool = sdk / "bin/win32/imagexex.exe"
-    config = resolve(args.xex_config)
+    config = resolve(args.xex_config or DEFAULT_CONFIG)
 
     out = out_root / f"{commit_date}_{head[:12]}{'_dirty' if dirty else ''}"
     if out.exists():
         raise SystemExit(f"Output already exists: {out}")
     temp = out / "temp"
     temp.mkdir(parents=True)
+    config_inputs = [config]
+    if spa_data is not None:
+        config, spa = config_with_spa(config, out, spa_data)
+        config_inputs.extend([config, spa])
+        print(f"Packaging ARTIST title database from {source}: {len(spa_data)} bytes", flush=True)
     rows = [{"source": s, "object": results[s]["object"], "sha256": sha(results[s]["object"])} for s in selected]
     opts = ["/NOLOGO", "/MACHINE:PPCBE", "/SUBSYSTEM:XBOX", "/ENTRY:mainCRTStartup",
             "/INCREMENTAL:NO", "/VERBOSE:LIB", f"/OUT:{out}/native-game.exe",
@@ -281,7 +334,7 @@ def main():
     write_json(out / "inputs.json", {
         "head": head, "native_entry": "mainCRTStartup", "source_count": len(sources),
         "objects": rows, "excluded": excluded, "unity_members": unity,
-        "tool_sha256": {str(p): sha(p) for p in [linker, image_tool, config, rsp, *libraries]},
+        "tool_sha256": {str(p): sha(p) for p in [linker, image_tool, *config_inputs, rsp, *libraries]},
         "command": command,
     })
     print(f"Linking {len(rows)} objects of {len(sources)} sources at {head[:12]} into {out}", flush=True)
@@ -307,20 +360,23 @@ def main():
     container, pe, map_ = out / "native-game.exe", out / "native-game.pe", out / "native-game.map"
     verification = out / "mapped-image-verification.json"
     subprocess.run([sys.executable, "-B", str(TREE / "tools/x360/verify_native_title_xex.py"), "--pe", str(pe),
-                    "--map", str(map_), "--xex", str(container), "--output", str(verification)], check=True)
+                    "--map", str(map_), "--xex", str(container), "--output", str(verification),
+                    *(["--require-title-resource"] if spa_data is not None else [])], check=True)
     shutil.copyfile(container, out / "default.xex")
     verified = json.loads(verification.read_bytes())
     if verified.get("status") != "pass" or sha(out / "default.xex") != verified["xex_sha256"]:
         raise SystemExit("Verification failed or default.xex hash mismatch")
-    if not dirty:
-        # latest/ always holds the newest verified build of a pushed-state tree, never a dirty one.
+    if not dirty and verified["title_resource"]:
+        # A link-only image must not displace a testable build when the local input is unavailable.
         latest = out_root / "latest"
         latest.mkdir(parents=True, exist_ok=True)
         for name in ("default.xex", "result.json", "mapped-image-verification.json"):
             shutil.copyfile(out / name, latest / name)
         (latest / "BUILD.txt").write_text(
             f"x360 {head}\ncommit date {commit_date}\nbuild folder {out.name}\n"
-            f"default.xex sha256 {verified['xex_sha256']}\n", encoding="utf-8")
+            f"default.xex sha256 {verified['xex_sha256']}\n"
+            f"Title database {verified['title_resource']['sha256']}\n",
+            encoding="utf-8")
     print(out / "default.xex")
     return 0
 
