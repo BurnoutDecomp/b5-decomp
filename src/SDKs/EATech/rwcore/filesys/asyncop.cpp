@@ -2,7 +2,6 @@
 #include "SDKs/EATech/rwcore/filesys/device.h"  // Device / Manager / Allocator (AsyncOp dispatches here)
 
 #include <cstring>   // memcpy
-#include <new>       // placement new (Handle construction over allocator storage)
 #include <xtl.h>     // MemoryBarrier
 
 namespace rw
@@ -94,7 +93,7 @@ namespace rw
                 // ARTIST 0x82BC0120..0x82BC0154 is the inlined strlen, then + 1 (PS3 DecFIGS
                 // AsyncOp::Open: strlen(path) + 1 -> Manager::Allocate -> memcpy).
                 const size_t luLen = ::strlen(lpcPath) + 1;
-                void* lpPathCopy = gpFileSysAllocator->Alloc(luLen, "rw::core::filesystem::Manager::Allocate", 0, 4, 0);
+                void* lpPathCopy = Manager::Allocate(luLen);
                 mpBuffer = lpPathCopy;          // *(a1+48) = v15
                 ::memcpy(lpPathCopy, lpcPath, luLen);
 
@@ -103,10 +102,11 @@ namespace rw
                 mpfnComplete = lpfnComplete;    // *(a1+24) = a4
                 mpfnDoIo = &AsyncOp::DoOpen;    // *(a1+68) = DoOpen
 
-                Device* lpQueue = mpDevice;
-                if (lpQueue->IsExternalThread()) // *(v16+6) -- external-thread device flag
-                    lpQueue = gpFileSysManager->mpDefaultDevice;  // *(off_8327F078+10)
-                lpQueue->InsertOp(this);
+                // An externally pumped device leaves the op to the default device. The two calls are joined, their argument set ahead (0x82BC01A0).
+                if (mpDevice->IsExternalThread())
+                    gpFileSysManager->mpDefaultDevice->InsertOp(this);
+                else
+                    mpDevice->InsertOp(this);
             }
 
             // -----------------------------------------------------------------------------
@@ -222,14 +222,12 @@ namespace rw
             // -----------------------------------------------------------------------------
             AsyncOp::OpStatus AsyncOp::DoOpen(AsyncOp* lpOp)
             {
-                void* lpRaw = gpFileSysAllocator->Alloc(sizeof(Handle), "rw::core::filesystem::Manager::Allocate", 0, 4, 0);
                 // Handle::Handle(storage, path=mpBuffer(+0x30), openFlags=(u32)mu64Position(+0x24),
                 //                device=mpDevice(+0x40)). The asm `ld r5,0x20(r31)` passes the full
                 // doubleword; big-endian byte +0x24 is the LOW 32 bits, which Open stored via
                 // `std clrldi(r5,32)` = the open-flags arg zero-extended (high word 0, low word = flags).
-                // The non-throwing placement new tests the storage itself (ARTIST 0x82BBFAB8:
-                // `cmplwi r3,0` ... `li r3,0`).
-                lpOp->mpFileHandle = new (lpRaw) Handle(static_cast<const char*>(lpOp->mpBuffer),
+                // The new-expression tests the storage (ARTIST 0x82BBFAB8: `cmplwi r3,0` ... `li r3,0`).
+                lpOp->mpFileHandle = new Handle(static_cast<const char*>(lpOp->mpBuffer),
                                                         static_cast<u32>(lpOp->mu64Position),
                                                         lpOp->mpDevice);
 

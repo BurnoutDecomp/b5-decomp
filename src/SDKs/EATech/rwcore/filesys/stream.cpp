@@ -153,6 +153,8 @@ namespace rw
                 // Stop reason (DecFIGS Stream::ParseStopReason): 0 continue, 1 need more data,
                 // 2 end chunk found. Parse result (ParseReturnValue): 0 more data needed,
                 // 1 chunk, 2 chunk ending the request.
+                u32 luConsumed;                                   // declared ahead of lpReq: ARTIST reads it again after every store
+                                                                  // through the request (0x82BBF348, 0x82BBF35C)
                 s32 liTap = 1;
                 ParseReturnValue leParse = PARSE_RETURN_MORE_DATA_NEEDED;
                 ParseStopReason leStop = CONTINUE;
@@ -163,7 +165,7 @@ namespace rw
                 while (leStop == CONTINUE && lpReq->miState != REQUESTSTATE_CANCELLED)
                 {
                     FilterStruct* lpFilter = mFilters.mpHead;
-                    u32 luConsumed = 0;
+                    luConsumed = 0;
                     for (; lpFilter; lpFilter = lpFilter->mpNext)
                     {
                         leParse = lpReq->mpfnParse(
@@ -681,13 +683,14 @@ namespace rw
             Request* Stream::locaterequest(s32 liRequestId)
             {
                 const s32 liSlot = liRequestId & 0xFF;
-                if (liSlot < miRequestCount)
-                {
-                    Request* lpReq = &mpRequests[liSlot];
-                    if (liRequestId == lpReq->miId && lpReq->miState != REQUESTSTATE_FREE)
-                        return lpReq;
-                }
-                return 0;
+                if (liSlot >= miRequestCount)
+                    return 0;
+                Request* lpReq = &mpRequests[liSlot];
+                if (liRequestId != lpReq->miId)
+                    return 0;
+                if (lpReq->miState == REQUESTSTATE_FREE)
+                    return 0;
+                return lpReq;
             }
 
             // -----------------------------------------------------------------------------
@@ -755,55 +758,49 @@ namespace rw
                 Stream* lpState = GetStreamHeaderFromHandle(this);
                 lpState->mLock.Lock();
 
-                if ((liRequestId & 0xFF) < lpState->miRequestCount)
+                Request* lpReq = lpState->locaterequest(liRequestId);
+                if (lpReq && lpReq->miState != REQUESTSTATE_CANCELLED)
                 {
-                    Request* lpReq = &lpState->mpRequests[liRequestId & 0xFF];
-                    if (liRequestId == lpReq->miId)
+                    if (lpReq->miState == REQUESTSTATE_PENDING)
                     {
-                        RequestState leState = lpReq->miState;
-                        if (leState != REQUESTSTATE_FREE && leState != REQUESTSTATE_CANCELLED)
+                        lpState->freerequest(lpReq);
+                    }
+                    else
+                    {
+                        bool lbTouched = false;
+                        lpReq->miState = REQUESTSTATE_CANCELLED;
+                        for (ChunkNode* lpNode = lpState->mChunks.mpHead; lpNode; lpNode = lpNode->mpNext)
                         {
-                            if (leState == REQUESTSTATE_PENDING)
+                            if (lpNode->mChunk.miRequestId == lpReq->miId && !lpNode->mChunk.miState)
                             {
-                                lpState->freerequest(lpReq);
+                                s32 liTap = lpNode->mChunk.miKey;
+                                lbTouched = true;
+                                TapStruct* lpTap = lpState->mTaps.mpHead;
+                                for (; --liTap; lpTap = lpTap->mpNext)
+                                    ;
+                                lpTap->miUsage -= static_cast<s32>(lpNode->mChunk.muSize);
+                                lpState->decbufferusage(static_cast<s32>(lpNode->mChunk.muSize));
+                                lpNode->mChunk.miState = 2;
                             }
-                            else
+                        }
+                        if (lbTouched)
+                        {
+                            for (TapStruct* lpTap = lpState->mTaps.mpHead; lpTap; lpTap = lpTap->mpNext)
                             {
-                                bool lbTouched = false;
-                                lpReq->miState = REQUESTSTATE_CANCELLED;
-                                for (ChunkNode* lpNode = lpState->mChunks.mpHead; lpNode; lpNode = lpNode->mpNext)
+                                if (lpTap->miUsage > 0)
                                 {
-                                    if (lpNode->mChunk.miRequestId == lpReq->miId && !lpNode->mChunk.miState)
+                                    if (lpTap->mpCurrentChunk->mChunk.miState)
                                     {
-                                        s32 liTap = lpNode->mChunk.miKey;
-                                        lbTouched = true;
-                                        TapStruct* lpTap = lpState->mTaps.mpHead;
-                                        for (; --liTap; lpTap = lpTap->mpNext)
-                                            ;
-                                        lpTap->miUsage -= static_cast<s32>(lpNode->mChunk.muSize);
-                                        lpState->decbufferusage(static_cast<s32>(lpNode->mChunk.muSize));
-                                        lpNode->mChunk.miState = 2;
+                                        const s32 liTapId = lpTap->miKey;   // name ours; the PS3 reads the id once (0xE4EE14)
+                                        ChunkNode* lpMatch = lpState->mChunks.mpHead;
+                                        while (lpMatch->mChunk.miKey != liTapId || lpMatch->mChunk.miState)
+                                            lpMatch = lpMatch->mpNext;
+                                        lpTap->mpCurrentChunk = lpMatch;
                                     }
                                 }
-                                if (lbTouched)
+                                else
                                 {
-                                    for (TapStruct* lpTap = lpState->mTaps.mpHead; lpTap; lpTap = lpTap->mpNext)
-                                    {
-                                        if (lpTap->miUsage > 0)
-                                        {
-                                            if (lpTap->mpCurrentChunk->mChunk.miState)
-                                            {
-                                                ChunkNode* lpMatch = lpState->mChunks.mpHead;
-                                                while (lpMatch->mChunk.miKey != lpTap->miKey || lpMatch->mChunk.miState)
-                                                    lpMatch = lpMatch->mpNext;
-                                                lpTap->mpCurrentChunk = lpMatch;
-                                            }
-                                        }
-                                        else
-                                        {
-                                            lpTap->mpCurrentChunk = 0;
-                                        }
-                                    }
+                                    lpTap->mpCurrentChunk = 0;
                                 }
                             }
                         }

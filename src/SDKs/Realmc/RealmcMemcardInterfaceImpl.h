@@ -47,7 +47,7 @@ public:
     bool IsResettable();
     void SetSignedUserIndex(int liUserIndex);
     void MessageDone(int liChoice);
-    void SetMessageState(int liMode, int liMask);
+    void SetMessageState(int liMode, unsigned int luMask);
     void CheckCard(int liArg);
     void SetActiveCard(int liArg1, int liArg2, int liArg3);
     void BootupCheck(const SaveInfo& rSaveInfo, int liNumEntries,

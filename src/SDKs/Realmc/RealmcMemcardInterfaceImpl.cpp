@@ -182,9 +182,9 @@ void MemcardInterfaceImpl::MessageDone(int liChoice)
 }
 
 // @0x82B52138. The two incoming words pass directly to MemcardState::SetMessage.
-void MemcardInterfaceImpl::SetMessageState(int liMode, int liMask)
+void MemcardInterfaceImpl::SetMessageState(int liMode, unsigned int luMask)
 {
-    mMemcardState.SetMessage(liMode, liMask);
+    mMemcardState.SetMessage(liMode, luMask);
 }
 
 // @0x82B52140.

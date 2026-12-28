@@ -178,6 +178,9 @@ namespace rw
                 // string, resolving each entry to a Device via Device::GetInstance.
                 void SetSearchPath(const char* lpcSearchPath);
 
+                // DecFIGS manager.h:212. ARTIST keeps only its two ";" literals (0x821811AC, 0x821811B0).
+                void AddSearchLocation(const char* lpcLocation, unsigned int luFirst);
+
                 // @0x82BBD640 -- allocate luSize bytes through the global filesys allocator.
                 static void* Allocate(u32 luSize);
 
@@ -246,6 +249,11 @@ namespace rw
             // mutex +0x18, work condition +0x48, worker thread +0xA8, completion mutex
             // +0xB0, completion condition +0xE0, driver +0x140, read budget +0x148). Those
             // Native EAThread objects preserve these offsets.
+            inline void* Handle::operator new(size_t luSize)
+            {
+                return Manager::Allocate(luSize);
+            }
+
             class Device : public detail::ListNodeS
             {
             public:
@@ -263,6 +271,12 @@ namespace rw
                 static void operator delete(void* lpBlock)
                 {
                     Manager::Free(lpBlock);
+                }
+
+                // RegisterDevice's storage comes from Manager::Allocate (tag string at 0x82BBE32C).
+                static void* operator new(size_t luSize)
+                {
+                    return Manager::Allocate(luSize);
                 }
 
                 // @0x82BBF608 -- Open the driver; if external just mark running, else spin

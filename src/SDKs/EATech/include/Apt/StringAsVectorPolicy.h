@@ -59,7 +59,8 @@ template <typename T>
 struct StringAsVectorEncoding
 {
     typedef T CharType;
-    static void Terminate(T& element) { element = T(); }
+    // Inline at every use in ARTIST, which has no copy of it (0x82AF51A4, 0x82AF8544, 0x82AEC558).
+    static __forceinline void Terminate(T& element) { element = T(); }
 };
 
 template <typename T>

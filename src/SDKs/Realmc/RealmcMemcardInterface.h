@@ -96,7 +96,9 @@ public:
     virtual bool IsResettable() = 0;                              // slot 3  (+0x0C)
     virtual void SetSignedUserIndex(int liUserIndex) = 0;         // slot 4  (+0x10)
     virtual void MessageDone(int liChoice) = 0;                   // slot 5  (+0x14)
-    virtual void SetMessageState(int liMode, int liMask) = 0;     // slot 6  (+0x18)
+    // The mask is unsigned: SetSilentMode 0x82473110 keeps its all-ones argument in r29 over both calls, where an int -1 is
+    // loaded at each.
+    virtual void SetMessageState(int liMode, unsigned int luMask) = 0;     // slot 6  (+0x18)
     virtual void CheckCard(int liArg) = 0;                         // slot 7  (+0x1C)
     virtual void SetActiveCard(int liArg1, int liArg2, int liArg3) = 0; // slot 8 (+0x20)
     // SaveInfo and SaveCheckParams are taken by const reference: ARTIST's callers pass the result of

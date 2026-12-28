@@ -131,6 +131,9 @@ namespace rw
                 // the class-level delete. Defined below, after gpFileSysAllocator.
                 static void operator delete(void* lpBlock);
 
+                // The storage comes from Manager::Allocate, whose tag string DoOpen loads (0x82BBFA94). Defined in device.h, behind Manager.
+                static void* operator new(size_t luSize);
+
                 u32           mField0;         // +0x00
                 Handle*       mpOwnerHandle;   // +0x04
                 void*         mpFile;          // +0x08

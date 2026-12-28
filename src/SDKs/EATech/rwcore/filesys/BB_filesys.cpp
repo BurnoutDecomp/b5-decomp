@@ -22,8 +22,9 @@
 
 #include "asyncop.cpp"
 #include "stream.cpp"
-#include "xenonfiledriver.cpp"
+#include "directoryentry.cpp"   // its literals (0x82181158..0x8218117F) stand before device.cpp's "/" (0x82181180)
 #include "device.cpp"
 #include "devicedriver.cpp"
 #include "manager.cpp"
 #include "handle.cpp"
+#include "xenonfiledriver.cpp"   // last: "null:", "D:", "CACHE:", "NET:" (0x821811C0..0x821811D4) follow handle.cpp's "%s/%s"

@@ -313,9 +313,13 @@ EAStringC& EAStringC::Duplicate(const EAStringC& strText)
 EAStringC& EAStringC::operator=(const EAStringC& strText)
 {
     // Inc source before dec self -> self-assignment safe.
-    const_cast<EAStringC&>(strText).IncreaseInternalRefCount();
+    // The source is reached through a reference that may write it: ARTIST's callers read their temporary again after the
+    // call (0x82AF51D4, 0x82AF8570, 0x82AEC594), so its compiler did not hold the parameter for unwritten.
+    // The name strSource is ours: DWARF only declares the operator.
+    EAStringC& strSource = const_cast<EAStringC&>(strText);
+    strSource.IncreaseInternalRefCount();
     DecreaseInternalRefCount(m_pData);
-    m_pData = strText.m_pData;
+    m_pData = strSource.m_pData;
     return *this;
 }
 

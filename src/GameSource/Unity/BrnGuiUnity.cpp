@@ -48,4 +48,5 @@
 #include "../Gui/PFX/Resource/BrnGuiPFXHooksResource.cpp"
 #include "../Gui/PFX/BrnGuiEffectsArbitrator.cpp"
 #include "../Gui/PFX/BrnPfxHookBlender.cpp"
+#include "../Gui/Events/BrnGuiEventRoadRuleUpcomingRoads.cpp"  // ARTIST 0x82504718..0x82504B78, right behind PFXHookNodeBlender::Initialise.
 #include "../Gui/BrnGuiEventTypeDefs.cpp"

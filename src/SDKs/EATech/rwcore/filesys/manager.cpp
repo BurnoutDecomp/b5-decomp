@@ -27,7 +27,7 @@
 #include "SDKs/EATech/rwcore/filesys/xenonfiledriver.h"   // Manager / Device / Allocator / Options
 
 #include <cstring>   // memset, strchr, strcpy, strlen
-#include <new>       // placement new (Manager construction over allocator storage)
+#include <malloc.h>  // _alloca
 
 namespace rw
 {
@@ -35,20 +35,8 @@ namespace rw
     {
         namespace filesys
         {
-            // The allocation tag string the X360 hands as Alloc's name argument
-            // (aRwCoreFilesyst). Reproduced verbatim from the asm string reference.
-            static const char KAC_ALLOC_TAG[] = "rw::core::filesystem::Manager::Allocate";
-
             // The global filesys Manager (null until CreateInstance).
             Manager* gpFileSysManager = 0;
-
-            // ARTIST82BBF0B8 registers the genuine null fallback first, then
-            // the three native CRT-owned DVD/cache/network provider instances.
-            // The default search path is the literal "D:" at821811B4.
-            namespace
-            {
-                const char KAC_DEFAULT_SEARCH_PATH[] = "D:";
-            }
 
             // -----------------------------------------------------------------------------
             // Manager::Allocate @0x82BBD640
@@ -57,7 +45,7 @@ namespace rw
             // -----------------------------------------------------------------------------
             void* Manager::Allocate(u32 luSize)
             {
-                return gpFileSysAllocator->Alloc(luSize, KAC_ALLOC_TAG, 0, 4, 0);
+                return gpFileSysAllocator->Alloc(luSize, "rw::core::filesystem::Manager::Allocate", 0, 4, 0);   // 0x82181184
             }
 
             // ARTIST 0x82BBD678. Native async completion calls this owner.
@@ -152,6 +140,49 @@ namespace rw
             }
 
             // -----------------------------------------------------------------------------
+            // Manager::AddSearchLocation (DecFIGS manager.h:212). ARTIST's linker dropped the function (nothing calls it); its
+            // two ";" literals are still between the allocation tag and "D:" (0x821811AC, 0x821811B0). The body is the internal PS3
+            // build's (0xE4A7F8): SetSearchPath left the scratch buffer split into strings, so it is joined with ';' again,
+            // and the new location goes before or behind it. Local names are ours.
+            // -----------------------------------------------------------------------------
+            void Manager::AddSearchLocation(const char* lpcLocation, unsigned int luFirst)
+            {
+                char* lpJoin = mpScratchBuffer;
+                while (lpJoin[1])
+                {
+                    while (*lpJoin)
+                        ++lpJoin;
+                    // The PS3 build stores the '/' one byte on (0xE4A888) and the ';' over it (0xE4A894): kept as it is.
+                    if (lpJoin[1] == '\0' && lpJoin[2])
+                        *++lpJoin = '/';
+                    *lpJoin = ';';
+                }
+                *lpJoin = '\0';
+
+                char* lpNew = static_cast<char*>(_alloca(muScratchSize));
+                ::memset(lpNew, 0, muScratchSize);
+                if (luFirst)
+                {
+                    ::strcpy(lpNew, lpcLocation);
+                    ::strcat(lpNew, ";");
+                    ::strcat(lpNew, mpScratchBuffer);
+                }
+                else
+                {
+                    ::strcpy(lpNew, mpScratchBuffer);
+                    ::strcat(lpNew, ";");
+                    ::strcat(lpNew, lpcLocation);
+                }
+                SetSearchPath(lpNew);
+            }
+
+            // The default search path, 0x821811B4: one array, both of Init's uses load the same address.
+            namespace
+            {
+                const char KAC_DEFAULT_SEARCH_PATH[] = "D:";
+            }
+
+            // -----------------------------------------------------------------------------
             // Manager::Init @0x82BBF0B8
             //
             // Allocate the scratch buffer (muScratchSize) and the search-path table
@@ -168,13 +199,8 @@ namespace rw
                 // target is gpFileSysManager (== this);8327F098 is the null driver.
                 mpDefaultDevice = GetInstance()->RegisterDevice(&gNullFileDriver, 0);
 
-                DeviceDriver* const* lpEntry = gaBuiltinDeviceDrivers;
-                DeviceDriver* const* lpEnd = gaBuiltinDeviceDrivers + 3;
-                do
-                {
-                    RegisterDevice(*lpEntry, 0);
-                    ++lpEntry;
-                } while (lpEntry < lpEnd);
+                for (s32 liDriver = 0; liDriver < 3; ++liDriver)
+                    RegisterDevice(gaBuiltinDeviceDrivers[liDriver], 0);
 
                 mpCurrentDir = KAC_DEFAULT_SEARCH_PATH;     // a1[12] = &unk_821811B4
                 SetSearchPath(KAC_DEFAULT_SEARCH_PATH);
@@ -191,7 +217,7 @@ namespace rw
             // -----------------------------------------------------------------------------
             void* Manager::operator new(size_t luSize)
             {
-                return gpFileSysAllocator->Alloc(luSize, KAC_ALLOC_TAG, 0, 4, 0);
+                return Allocate(luSize);
             }
 
             Manager* Manager::CreateInstance(const Options& lrOptions)
@@ -234,8 +260,7 @@ namespace rw
             // -----------------------------------------------------------------------------
             Device* Manager::RegisterDevice(DeviceDriver* lpDriver, unsigned int luFlags) const
             {
-                void* lpRaw = Allocate(sizeof(Device));
-                Device* lpDevice = lpRaw ? new (lpRaw) Device(lpDriver, luFlags) : 0;
+                Device* lpDevice = new Device(lpDriver, luFlags);
                 gpFileSysManager->mDeviceList.Append(lpDevice);
                 return lpDevice;
             }
