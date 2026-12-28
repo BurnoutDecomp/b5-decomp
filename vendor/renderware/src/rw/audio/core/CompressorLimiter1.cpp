@@ -174,16 +174,12 @@ void CompressorLimiter1::Process(Mixer *pMixer, int numChannels)
                 compExponentCurrent[30] = CalcExponent(compExponentCurrent[29], lpfDelay1[30]);
                 lpfDelay1[31] = FilterAbsSignal(pSrc[i + 31], lpfDelay1[30]);
                 compExponentCurrent[31] = CalcExponent(compExponentCurrent[30], lpfDelay1[31]);
-
                 __dcbt(512 + i * 128, pSrc);
-                __dcbt(512 + i * 128, pDst);
-
-                pHistory->lpfDelay1 = lpfDelay1[31];
                 pHistory->compExponentCurrent = compExponentCurrent[31];
-
+                pHistory->lpfDelay1 = lpfDelay1[31];
+                __dcbt(512 + i * 128, pDst);
                 const f32 thresholdOnInverse = 1.0f / mThresholdOn;
                 const __vector4 thresholdOnInverseVec = { thresholdOnInverse, thresholdOnInverse, thresholdOnInverse, thresholdOnInverse };
-
                 __vector4 lpfDelay1Vec1 = { lpfDelay1[0], lpfDelay1[1], lpfDelay1[2], lpfDelay1[3] };
                 __vector4 exponentVals1 = { compExponentCurrent[0], compExponentCurrent[1], compExponentCurrent[2], compExponentCurrent[3] };
                 *reinterpret_cast<__vector4 *>(&pDst[i + 0]) = XMVectorPowEst(__vmulfp(lpfDelay1Vec1, thresholdOnInverseVec), exponentVals1);
@@ -294,16 +290,12 @@ void CompressorLimiter1::Process(Mixer *pMixer, int numChannels)
                 compExponentCurrent[30] = CalcExponent(compExponentCurrent[29], lpfDelay1[30]);
                 lpfDelay1[31] = FilterAbsSignal(pSrc[i + 31], lpfDelay1[30]);
                 compExponentCurrent[31] = CalcExponent(compExponentCurrent[30], lpfDelay1[31]);
-
                 __dcbt(512 + i * 128, pSrc);
-                __dcbt(512 + i * 128, pGroupGains);
-
-                pHistory->lpfDelay1 = lpfDelay1[31];
                 pHistory->compExponentCurrent = compExponentCurrent[31];
-
+                pHistory->lpfDelay1 = lpfDelay1[31];
+                __dcbt(512 + i * 128, pGroupGains);
                 const f32 thresholdOnInverse = 1.0f / mThresholdOn;
                 const __vector4 thresholdOnInverseVec = { thresholdOnInverse, thresholdOnInverse, thresholdOnInverse, thresholdOnInverse };
-
                 __vector4 lpfDelay1Vec1 = { lpfDelay1[0], lpfDelay1[1], lpfDelay1[2], lpfDelay1[3] };
                 __vector4 exponentVals1 = { compExponentCurrent[0], compExponentCurrent[1], compExponentCurrent[2], compExponentCurrent[3] };
                 __vector4 gains1 = XMVectorPowEst(__vmulfp(lpfDelay1Vec1, thresholdOnInverseVec), exponentVals1);
@@ -328,7 +320,6 @@ void CompressorLimiter1::Process(Mixer *pMixer, int numChannels)
                 __vector4 lpfDelay1Vec8 = { lpfDelay1[28], lpfDelay1[29], lpfDelay1[30], lpfDelay1[31] };
                 __vector4 exponentVals8 = { compExponentCurrent[28], compExponentCurrent[29], compExponentCurrent[30], compExponentCurrent[31] };
                 __vector4 gains8 = XMVectorPowEst(__vmulfp(lpfDelay1Vec8, thresholdOnInverseVec), exponentVals8);
-
                 const __vector4 current1 = *reinterpret_cast<const __vector4 *>(&pGroupGains[i + 0]);
                 *reinterpret_cast<__vector4 *>(&pGroupGains[i + 0]) = __vsel(__vsel(current1, gains1, __vcmpgtuw(current1, gains1)), gains1, isFirstChannel);
                 const __vector4 current2 = *reinterpret_cast<const __vector4 *>(&pGroupGains[i + 4]);

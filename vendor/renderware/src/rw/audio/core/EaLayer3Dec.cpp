@@ -26,11 +26,6 @@ namespace
 
 const usize kCoreAlignment = 16;
 
-usize AlignCore(usize address)
-{
-    return (address + kCoreAlignment - 1) & ~(kCoreAlignment - 1);
-}
-
 
 } // namespace
 
@@ -76,7 +71,7 @@ bool EaLayer3DecBase::CreateInstance(Decoder *pDecoder, char version)
     unsigned int bytes = 0;
 
     for (s32 i = 0; i < self->mNumEaLayer3CoreInstances; ++i)
-        bytes = AlignCore(bytes) + sizeof(EALayer3Core);
+        LinearAllocAddSize(bytes, sizeof(EALayer3Core), kCoreAlignment);
 
     u32 storage = reinterpret_cast<u32>(
         self->mpSystemUseGetSystemAccessor->Alloc(bytes, "EALayer3Core Instances", kCoreAlignment, 0));

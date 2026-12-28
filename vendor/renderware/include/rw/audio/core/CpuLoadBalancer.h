@@ -40,10 +40,17 @@ namespace core
 class System;
 class Voice;
 
+u32 GetCpuCycle();
+
 struct CpuCycleCounter
 {
     void Reset() { mCpuCycles = 0; }
-    u32 GetCycles() { return mCpuCycles; } // audio PDB pbase.h:324
+    u32 GetCycles() { return mCpuCycles; }
+    void Start() { mCpuCycleStart = GetCpuCycle(); }
+    void Stop()
+    {
+        mCpuCycles += GetCpuCycle() - mCpuCycleStart;
+    }
 
     u32 mCpuCycles;
     u32 mCpuCycleStart;
@@ -83,6 +90,9 @@ private:
 
     // Cull the lowest-priority voices until the frame cost fits the CPU budget.
     void CullVoices(f32 afExcessCycles);
+    f32 GetCyclesRequired();
+    void ResumeOverheadCounting() { mOverheadCounter.Start(); }
+    void PauseOverheadCounting() { mOverheadCounter.Stop(); }
 };
 
 } // namespace core

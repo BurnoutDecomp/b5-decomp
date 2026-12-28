@@ -24,8 +24,6 @@ namespace core
 {
 
 // Shared platform cycle counter at 0x82B64558.
-u32 GetCpuCycle();
-
 // Numeric rodata immediates from the balancer's asm.
 static const f32 KF_CPU_CLOCK_RATE      = 3200000000.0f; // flt_820AA80C -- 3.2 GHz (Init seed)
 
@@ -61,37 +59,34 @@ void CpuLoadBalancer::Reset()
 // -------------------------------------------------------------------------------------
 void CpuLoadBalancer::Balance()
 {
-    u32 luStartCycle = GetCpuCycle();
+    const u32 startCycle = GetCpuCycle();
+    PauseOverheadCounting();
 
-    // Close the frame's useful span: (now + accumulator) - last stamp.
-    mOverheadCounter.mCpuCycles += GetCpuCycle() - mOverheadCounter.mCpuCycleStart;
-
-    // Roll into the moving average, then overwrite the current history slot with this frame.
+    // Roll the span into the moving average and count anew.
     mOverheadAverager.Average(static_cast<f32>(mOverheadCounter.GetCycles()));
     mOverheadCounter.Reset();
+    ResumeOverheadCounting();
 
-    // Re-anchor the span for the culling work below.
-    u32 luStamp = GetCpuCycle();
-    System *system = mpSystem;
-    mOverheadCounter.mCpuCycleStart = luStamp;
-
-    if (system->mfCpuLoadPercent < PRIORITY_PERMANENT)
+    // The limit is a percentage; ARTIST reads the pooled 100.0 at 0x8214AED0.
+    if (mpSystem->mfCpuLoadPercent < 100.0f)
     {
-        f32 lfBudget = system->mfCpuLoadPercent * 170666.67f; // ARTIST 0x8214B280
-        f32 lfProjected = mOverheadAverager.GetAverage();
-
-        for (u32 i = 0; i < mpSystem->muActiveVoiceCount; ++i)
-            lfProjected += mpSystem->mppVoiceListNodes[i].pVoice->mCpuCycleAverager.GetAverage();
-
-        if (lfProjected - lfBudget > 0.0f)
-            CullVoices(lfProjected - lfBudget);
+        const f32 budget = mpSystem->mfCpuLoadPercent * 170666.67f; // ARTIST 0x8214B280
+        const f32 excess = GetCyclesRequired() - budget;
+        if (excess > 0.0f)
+            CullVoices(excess);
     }
 
-    // Fold the culling overhead back in, then publish this frame's total balance duration.
-    mOverheadCounter.mCpuCycles += GetCpuCycle() - mOverheadCounter.mCpuCycleStart;
+    PauseOverheadCounting();
+    mpSystem->muBalanceCycles = GetCpuCycle() - startCycle;
+}
 
-    u32 luFinal = GetCpuCycle();
-    mpSystem->muBalanceCycles = luFinal - luStartCycle;
+// The X360 audio PDB: the average of the overhead and of every active voice, in cycles. ARTIST carries it inline.
+inline f32 CpuLoadBalancer::GetCyclesRequired()
+{
+    f32 cycles = mOverheadAverager.GetAverage();
+    for (int i = 0; i < mpSystem->muActiveVoiceCount; ++i)
+        cycles += mpSystem->mppVoiceListNodes[i].pVoice->mCpuCycleAverager.GetAverage();
+    return cycles;
 }
 
 // -------------------------------------------------------------------------------------

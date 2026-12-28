@@ -129,6 +129,18 @@ public:
         mpSrcBuffer = previousDestination;
     }
 
+    // mixer.h:181..:246, inline in every stage (names and types: DWARF and the X360 audio PDB).
+    void ScalePitch(f32 pitch) { mfResampleGain *= pitch; }
+    f32 GetPitch() { return mfResampleGain; }
+    int GetSrcNumSamples() { return mNumSamples; }
+    int GetSrcNumChannels() { return mbChannelCount; }
+    f32 GetSrcSampleRate() { return mfSampleRate; }
+    void SetSrcNumSamples(int numSamples) { mNumSamples = numSamples; }
+    void SetSrcNumChannels(int numChannels) { mbChannelCount = static_cast<u8>(numChannels); }
+    void SetSrcSampleRate(f32 sampleRate) { mfSampleRate = sampleRate; }
+    f64 GetTime() { return mdStreamTime; }
+    f32 GetOutputSampleRate() { return mpFormat->mfSampleRate; }
+
     // The engine audio-frame quantum: 256 samples per channel per frame (the `li r4,
     // 0x100` Execute seeds every SampleBuffer stride with, and the 256.0f/rate period
     // Dac::CreateInstance publishes into the System).

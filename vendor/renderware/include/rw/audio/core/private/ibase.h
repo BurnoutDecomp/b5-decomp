@@ -21,21 +21,24 @@ namespace core
 template <class T>
 inline T AlignUp(T value, unsigned int alignment)
 {
-    return static_cast<T>((value + alignment - 1) & ~(alignment - 1));
+    // DWARF pbase.h:130. The local decides the operand order of the additions behind it (Voice::CreateInstance 0x82B6EDCC).
+    uintptr_t mask = alignment - 1;
+    return (T)((value + mask) & ~mask);
 }
 
 // ibase.h:54. ARTIST SndPlayer1::GetSize 0x82BA0250..0x82BA025C: the running size is aligned
 // first and the block added after it.
 inline void LinearAllocAddSize(unsigned int &totalSize, unsigned int size, unsigned int alignment)
 {
-    totalSize = ((totalSize + alignment - 1) & ~(alignment - 1)) + size;
+    totalSize = AlignUp(totalSize, alignment);
+    totalSize += size;
 }
 
 // ibase.h:63. ARTIST SndPlayer1::CreateInstance 0x82BA6CC8..0x82BA6D00.
 template <class T1, class T2>
 inline void LinearAlloc(T1 &addr, T2 &memBlock, unsigned int size, unsigned int alignment)
 {
-    addr = (T1)((memBlock + (alignment - 1)) & ~(alignment - 1));
+    addr = (T1)AlignUp(memBlock, alignment);
     memBlock = (T2)addr + size;
 }
 

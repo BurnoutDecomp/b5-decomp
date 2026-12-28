@@ -119,13 +119,18 @@ private:
     // off threshold, and holds it in between (audio debug data; ARTIST expands every call).
     f32 CalcExponent(f32 currentExponent, f32 filteredAbsSignal)
     {
+        // Six differences, three selections, the result, then the return: the form that gives the PDB's lines (465, 466, 468).
+        const f64 attackTest = currentExponent - mCompExponent;
         const f64 attackExponent = currentExponent + mCompExponentStepOn;
+        const f64 onTest = filteredAbsSignal - mThresholdOn;
         const f64 releaseExponent = currentExponent - mCompExponentStepOff;
         const f64 releaseTest = mCompExponentStepOff - currentExponent;
-        const f64 attack = __fsel(currentExponent - mCompExponent, attackExponent, currentExponent);
+        const f64 offTest = mThresholdOff - filteredAbsSignal;
+        const f64 attack = __fsel(attackTest, attackExponent, currentExponent);
         const f64 release = __fsel(releaseTest, releaseExponent, 0.0);
-        const f64 exponent = __fsel(mThresholdOff - filteredAbsSignal, release, currentExponent);
-        return static_cast<f32>(__fsel(filteredAbsSignal - mThresholdOn, attack, exponent));
+        const f64 hold = __fsel(offTest, release, currentExponent);
+        const f64 result = __fsel(onTest, attack, hold);
+        return static_cast<f32>(result);
     }
 };
 

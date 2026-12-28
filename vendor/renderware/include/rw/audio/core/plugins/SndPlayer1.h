@@ -307,7 +307,11 @@ private:
     {
         // The request record stores the state in one byte.
         const RequestState leState = static_cast<RequestState>(au8State);
-        return leState != REQUESTSTATE_COMPLETE && leState != REQUESTSTATE_FREE;
+        // X360 audio PDB: the test on line 394, the closing brace on 397. Process orders its add (0x82BA0834) by the
+        // temporaries the if form makes.
+        if (leState != REQUESTSTATE_COMPLETE && leState != REQUESTSTATE_FREE)
+            return true;
+        return false;
     }
     static int StopHandler(Command *apCommand);
     static int PlayHandler(Command *apCommand);

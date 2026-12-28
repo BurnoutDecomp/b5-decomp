@@ -44,7 +44,7 @@ namespace core
 // instead of letting it silently shift the two sample fields.
 //
 // What is actually invariant is the ORDER and the self-consistency of the ring, so that is
-// what is pinned now. Every committed consumer reaches the ring through RequestQueue()[i],
+// what is pinned now. Every committed consumer reaches the ring through GetRequestDescArray()[i],
 // i.e. host array indexing, so they all stay in step automatically.
 //
 // ⚠️ THE ONE THING THAT MUST MATCH THIS: whoever ALLOCATES the ring must size it with
@@ -75,7 +75,7 @@ CGS_STATIC_ASSERT((sizeof(DecoderRequest) >= 2 * sizeof(void *) + 3 * sizeof(u32
 // -------------------------------------------------------------------------------------
 void Decoder::AdvanceDecodeState(s32 count)
 {
-    DecoderRequest *request = RequestAt(mucRequestDecodeIndex);
+    DecoderRequest *request = GetRequestDesc(mucRequestDecodeIndex);
     miCurrentSampleOffset += count;
     if (miCurrentSampleOffset != request->miEndSample)
         return;
@@ -124,7 +124,7 @@ s32 Decoder::Decode(DecoderBuffer *pDecodedSampleBuffer, s32 numSamples)
 
         while (samplesDecoded < numSamples)
         {
-            DecoderRequest *pRequest = RequestAt(mucRequestDecodeIndex);
+            DecoderRequest *pRequest = GetRequestDesc(mucRequestDecodeIndex);
             if (pRequest->miEndSample == 0)
                 break;
 
@@ -150,11 +150,11 @@ s32 Decoder::Decode(DecoderBuffer *pDecodedSampleBuffer, s32 numSamples)
     {
         while (samplesDecoded < numSamples)
         {
-            if (RequestAt(mucRequestDecodeIndex)->miEndSample == 0)
+            if (GetRequestDesc(mucRequestDecodeIndex)->miEndSample == 0)
                 break;
 
             const s32 samplesWanted = numSamples - samplesDecoded;
-            const s32 samplesLeft = RequestAt(mucRequestDecodeIndex)->miEndSample - miCurrentSampleOffset;
+            const s32 samplesLeft = GetRequestDesc(mucRequestDecodeIndex)->miEndSample - miCurrentSampleOffset;
             const s32 samplesToDecode = samplesWanted < samplesLeft ? samplesWanted : samplesLeft;
             mpDecodeCallback(this, pDecodedSampleBuffer, samplesToDecode);
             samplesDecoded += samplesToDecode;
@@ -183,7 +183,7 @@ Decoder::RequestHandle Decoder::Feed(const void *data, s32 numSamples, FeedType 
                                      const u8 *seekData, s32 seekVersion)
 {
     const RequestHandle slot = mucRequestWriteIndex;
-    DecoderRequest *request = RequestAt(slot);
+    DecoderRequest *request = GetRequestDesc(slot);
     if (request->miEndSample)
         return 0;
 

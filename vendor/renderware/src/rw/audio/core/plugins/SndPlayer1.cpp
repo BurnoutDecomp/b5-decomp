@@ -1139,8 +1139,7 @@ BufferStatus SndPlayer1::Process(PlugIn *pPlugIn, Mixer *pMixer, bool /*disconti
 
     pThis->mpLoadedDecoder = 0;
     RequestInternal *pRequestInternal = pThis->GetRequestInternal(pThis->mCurrentRequest);
-    u8 *pMem = 0;
-    u8 *pLastTop = 0;
+    StackMemoryHandle decoderHandle = { 0, 0 };
     int samplesSkipped = 0;
     int samplesDecoded = 0;
 
@@ -1204,15 +1203,10 @@ BufferStatus SndPlayer1::Process(PlugIn *pPlugIn, Mixer *pMixer, bool /*disconti
                 pRequestInternal->startTime = 0.0;
             }
 
-            {
-                StackAllocator *pStackAllocator = static_cast<StackAllocator *>(
-                    pThis->GetSystem()->mpObjectTable);
-                pLastTop = pStackAllocator->mpTop;
-                pStackAllocator->mpTop -= (pRequestInternal->decoderInstanceSize + 127) & ~127;
-                pMem = pStackAllocator->mpTop;
-            }
+            pThis->GetSystem()->GetStackAllocator()->Alloc(&decoderHandle, pRequestInternal->decoderInstanceSize);
 
-            pThis->mpLoadedDecoder = pRequestInternal->pDecoder;
+            pThis->mpLoadedDecoder = Decoder::LoadDecoder(
+                pRequestInternal->pDecoder, decoderHandle.pMem, pRequestInternal->decoderInstanceSize, pThis->GetSystem());
             int samplesRemaining = pThis->mpLoadedDecoder->GetSamplesRemaining(
                 pThis->mFeedDesc[pThis->mNextFeedSlotToFree].decoderRequestHandle);
 
@@ -1245,7 +1239,8 @@ BufferStatus SndPlayer1::Process(PlugIn *pPlugIn, Mixer *pMixer, bool /*disconti
                     pRequestInternal->numSamplesToSkipStream + pRequestInternal->numSamplesToSkipDecoder;
             }
             samplesRemaining = samplesRemaining - samplesDecoded - samplesSkipped;
-            pThis->mCurrentRequestSamplesPlayed += samplesDecoded + samplesSkipped;
+            pThis->mCurrentRequestSamplesPlayed += samplesDecoded;
+            pThis->mCurrentRequestSamplesPlayed += samplesSkipped;
             pThis->mCurrentRequestSampleRate = pRequestInternal->sampleRate;
             pThis->mCurrentRequestNumSamples = pRequestInternal->numSamples;
             pThis->mFeedDesc[pThis->mNextFeedSlotToFree].chunkSamplesPlayed +=
@@ -1262,20 +1257,17 @@ BufferStatus SndPlayer1::Process(PlugIn *pPlugIn, Mixer *pMixer, bool /*disconti
                     pRequestInternal->state = REQUESTSTATE_COMPLETE;
                     if (pThis->mpLoadedDecoder)
                     {
+                        pThis->mpLoadedDecoder->SaveDecoder();
                         pThis->mpLoadedDecoder = 0;
-                        static_cast<StackAllocator *>(
-                            pThis->GetSystem()->mpObjectTable)->mpTop = pLastTop;
+                        pThis->GetSystem()->GetStackAllocator()->Free(&decoderHandle);
                     }
                     pThis->AdvanceCurrentRequest();
                     pRequestInternal = pThis->GetRequestInternal(pThis->mCurrentRequest);
                     if (pThis->IsRequestActive(pRequestInternal->state) && pRequestInternal->pDecoder)
                     {
-                        StackAllocator *pStackAllocator = static_cast<StackAllocator *>(
-                            pThis->GetSystem()->mpObjectTable);
-                        pLastTop = pStackAllocator->mpTop;
-                        pStackAllocator->mpTop -= (pRequestInternal->decoderInstanceSize + 127) & ~127;
-                        pMem = pStackAllocator->mpTop;
-                        pThis->mpLoadedDecoder = pRequestInternal->pDecoder;
+                        pThis->GetSystem()->GetStackAllocator()->Alloc(&decoderHandle, pRequestInternal->decoderInstanceSize);
+                        pThis->mpLoadedDecoder = Decoder::LoadDecoder(
+                            pRequestInternal->pDecoder, decoderHandle.pMem, pRequestInternal->decoderInstanceSize, pThis->GetSystem());
                     }
                 }
             }
@@ -1298,10 +1290,10 @@ BufferStatus SndPlayer1::Process(PlugIn *pPlugIn, Mixer *pMixer, bool /*disconti
 abort:
     if (pThis->mpLoadedDecoder)
     {
+        pThis->mpLoadedDecoder->SaveDecoder();
         pThis->mpLoadedDecoder = 0;
-        if (pMem)
-            static_cast<StackAllocator *>(
-                pThis->GetSystem()->mpObjectTable)->mpTop = pLastTop;
+        if (decoderHandle.pMem)
+            pThis->GetSystem()->GetStackAllocator()->Free(&decoderHandle);
     }
 
     pMixer->mbChannelCount = pThis->GetOutputChannels();

@@ -483,9 +483,8 @@ namespace core
 bool EaXmaDec::CreateInstanceEvent(Decoder *pDecoder)
 {
     EaXmaDec *pSelf = static_cast<EaXmaDec *>(pDecoder);
-    // The channel count is read first: ARTIST builds the object without a null test (0x82B93CA4..0x82B93CC4).
     u32 uChannels = pSelf->mucChannelCount;
-    new (pSelf) EaXmaDec;
+    new (pDecoder) EaXmaDec;
 
     const u32 uPairCount = (uChannels + 1) >> 1;
 
@@ -1001,7 +1000,7 @@ s32 EaXmaDec::DecodeEvent(Decoder *pDecoder, DecoderBuffer *pOutput, s32 iNumSam
         if (pSelf->miSamplesRemaining == 0)
         {
             // Start the next request: skip up to its first sample inside the frame.
-            DecoderRequest *pRequest = pSelf->RequestAt(pSelf->mucRequestDecodeIndex);
+            DecoderRequest *pRequest = pSelf->GetRequestDesc(pSelf->mucRequestDecodeIndex);
             if (pRequest->miEndSample == 0)
                 pRequest = 0;
 
@@ -1263,56 +1262,61 @@ void EaXmaDec::Service()
             }
             else
             {
-                while (pPair->miInputBytesRemaining != 0)
+                // The X360 audio PDB puts the call and its test on two lines (520 and 521), so the answer is a local; the loop
+                // tests it before the byte count (ARTIST 0x82B95FD0). The name is ours.
+                int bufferValid = 0;
+                while (!bufferValid && pPair->miInputBytesRemaining != 0)
                 {
-                    u32 uChunk;
                     if (!pPair->mbNextInputIsBuffer1)
                     {
-                        if (XMAIsInputBuffer0Valid(pPair->mpRecord->mpContext))
-                            break;
-
-                        uChunk = pPair->miInputBytesRemaining;
-                        if (uChunk >= 2048)
-                            uChunk = 2048;
-
-                        XMAmemcpy(pPair->mpRecord->mpInputBuffer0, pPair->mpInputCursor, uChunk);
-                        XMADisableContext(pPair->mpRecord->mpContext, 1);
-                        XMASetInputBuffer0Valid(pPair->mpRecord->mpContext);
-                        if (pPair->miPendingBitOffset > 0)
+                        bufferValid = XMAIsInputBuffer0Valid(pPair->mpRecord->mpContext);
+                        if (!bufferValid)
                         {
-                            XMASetInputBufferReadOffset(pPair->mpRecord->mpContext, pPair->miPendingBitOffset + 32);
-                            pPair->miPendingBitOffset = 0;
-                        }
-                        XMAEnableContext(pPair->mpRecord->mpContext);
+                            u32 uChunk = pPair->miInputBytesRemaining;
+                            if (uChunk >= 2048)
+                                uChunk = 2048;
 
-                        pPair->miInputBytesRemaining -= uChunk;
-                        miPendingInputBytes -= uChunk;
-                        pPair->mbNextInputIsBuffer1 = true;
+                            XMAmemcpy(pPair->mpRecord->mpInputBuffer0, pPair->mpInputCursor, uChunk);
+                            XMADisableContext(pPair->mpRecord->mpContext, 1);
+                            XMASetInputBuffer0Valid(pPair->mpRecord->mpContext);
+                            if (pPair->miPendingBitOffset > 0)
+                            {
+                                XMASetInputBufferReadOffset(pPair->mpRecord->mpContext, pPair->miPendingBitOffset + 32);
+                                pPair->miPendingBitOffset = 0;
+                            }
+                            XMAEnableContext(pPair->mpRecord->mpContext);
+
+                            pPair->miInputBytesRemaining -= uChunk;
+                            miPendingInputBytes -= uChunk;
+                            pPair->mbNextInputIsBuffer1 = true;
+                            pPair->mpInputCursor += uChunk;
+                        }
                     }
                     else
                     {
-                        if (XMAIsInputBuffer1Valid(pPair->mpRecord->mpContext))
-                            break;
-
-                        uChunk = pPair->miInputBytesRemaining;
-                        if (uChunk >= 2048)
-                            uChunk = 2048;
-
-                        XMAmemcpy(pPair->mpRecord->mpInputBuffer1, pPair->mpInputCursor, uChunk);
-                        XMADisableContext(pPair->mpRecord->mpContext, 1);
-                        XMASetInputBuffer1Valid(pPair->mpRecord->mpContext);
-                        if (pPair->miPendingBitOffset > 0)
+                        bufferValid = XMAIsInputBuffer1Valid(pPair->mpRecord->mpContext);
+                        if (!bufferValid)
                         {
-                            XMASetInputBufferReadOffset(pPair->mpRecord->mpContext, pPair->miPendingBitOffset + 32);
-                            pPair->miPendingBitOffset = 0;
-                        }
-                        XMAEnableContext(pPair->mpRecord->mpContext);
+                            u32 uChunk = pPair->miInputBytesRemaining;
+                            if (uChunk >= 2048)
+                                uChunk = 2048;
 
-                        pPair->miInputBytesRemaining -= uChunk;
-                        miPendingInputBytes -= uChunk;
-                        pPair->mbNextInputIsBuffer1 = false;
+                            XMAmemcpy(pPair->mpRecord->mpInputBuffer1, pPair->mpInputCursor, uChunk);
+                            XMADisableContext(pPair->mpRecord->mpContext, 1);
+                            XMASetInputBuffer1Valid(pPair->mpRecord->mpContext);
+                            if (pPair->miPendingBitOffset > 0)
+                            {
+                                XMASetInputBufferReadOffset(pPair->mpRecord->mpContext, pPair->miPendingBitOffset + 32);
+                                pPair->miPendingBitOffset = 0;
+                            }
+                            XMAEnableContext(pPair->mpRecord->mpContext);
+
+                            pPair->miInputBytesRemaining -= uChunk;
+                            miPendingInputBytes -= uChunk;
+                            pPair->mbNextInputIsBuffer1 = false;
+                            pPair->mpInputCursor += uChunk;
+                        }
                     }
-                    pPair->mpInputCursor += uChunk;
                 }
             }
         }

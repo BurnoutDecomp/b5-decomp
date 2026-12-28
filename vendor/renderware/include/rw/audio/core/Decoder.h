@@ -69,7 +69,7 @@ class DecoderRegistry;
 // moves. ⭐ The second pointer was found on 2026-08-29; the revision before that had typed
 // only the first and put the host size at 24.
 // Consequences, all of which are already handled but must stay handled:
-//   * every consumer reaches the ring as RequestQueue()[i] (host array indexing), so they
+//   * every consumer reaches the ring as GetRequestDescArray()[i] (host array indexing), so they
 //     all stay in step automatically -- do NOT reintroduce a literal 0x14 anywhere;
 //   * whoever ALLOCATES the ring must size it with sizeof(DecoderRequest). That is
 //     DecoderRegistry::DecoderFactory @0x82B6C778 (`mulli r21, r26, 0x14`), which uses
@@ -183,7 +183,7 @@ protected:
     // that slot is empty.
     DecoderRequest *GetCurrentRequestDesc()
     {
-        DecoderRequest *request = RequestAt(mucRequestReadIndex);
+        DecoderRequest *request = GetRequestDesc(mucRequestReadIndex);
         if (!request->miEndSample)
             return 0;
 
@@ -194,7 +194,7 @@ protected:
     // PDB: the request being decoded, or null when that slot is empty (inlined in EaLayer3DecBase::SkipBlocks 0x82B94C18).
     DecoderRequest *GetDecodingRequestDesc()
     {
-        DecoderRequest *request = RequestAt(mucRequestDecodeIndex);
+        DecoderRequest *request = GetRequestDesc(mucRequestDecodeIndex);
         if (!request->miEndSample)
             request = 0;
         return request;
@@ -219,6 +219,14 @@ public:
         System::GetInstance()->Free(this, 0);
     }
 
+    // X360 audio PDB, both inline (lines 112 and 122): the Xbox 360 keeps the instance in main memory, so there is
+    // nothing to copy in or out.
+    static Decoder *LoadDecoder(void *pDecoder, void *pMemLs, int instanceSize, System *pSystem)
+    {
+        return static_cast<Decoder *>(pDecoder);
+    }
+    void SaveDecoder() {}
+
     // @0x82B67A50 -- decode up to `iNumSamples` samples into `pOutput`; returns the
     // number actually produced.
     s32 Decode(DecoderBuffer *pOutput, s32 iNumSamples);
@@ -227,17 +235,16 @@ public:
     // The out-of-line copy at 0x826914D0 is used by CgsStreamMod::Process.
     s32 GetSamplesRemaining(u8 ucIndex)
     {
-        const DecoderRequest& request = RequestQueue()[ucIndex];
-        const s32 iEnd = request.miEndSample;
-        if (iEnd == 0)
+        DecoderRequest *pRequestDesc = GetRequestDesc(ucIndex);
+        s32 samplesRemaining = pRequestDesc->miEndSample;
+        if (samplesRemaining == 0)
             return 0;
 
-        s32 iSamplesRemaining;
         if (ucIndex == mucRequestDecodeIndex)
-            iSamplesRemaining = iEnd - miCurrentSampleOffset;
+            samplesRemaining -= miCurrentSampleOffset;
         else
-            iSamplesRemaining = iEnd - request.miStartSample;
-        return iSamplesRemaining;
+            samplesRemaining -= pRequestDesc->miStartSample;
+        return samplesRemaining;
     }
 
     // @0x82B67920 -- hand the decoder one more chunk to decode. Fills the request slot at
@@ -264,13 +271,12 @@ protected:
     // Base of the inline request ring: `this` + muRequestQueueOffset. Protected: codec
     // subclasses index the ring directly in the binary (EaXmaDec::DecodeEvent @0x82B96380
     // computes `this + muRequestQueueOffset + 0x14 * mucRequestDecodeIndex` itself).
-    // ⚠️ Index through THIS accessor (RequestQueue()[i]) rather than reproducing that
+    // ⚠️ Index through THIS accessor (GetRequestDescArray()[i]) rather than reproducing that
     // console arithmetic: the record grew past 0x14 on the host once its leading pointer
     // was typed honestly -- see the DecoderRequest note above.
-    DecoderRequest *RequestQueue()
+    DecoderRequest *GetRequestDescArray()
     {
-        return reinterpret_cast<DecoderRequest *>(
-            reinterpret_cast<u8 *>(this) + muRequestQueueOffset);
+        return reinterpret_cast<DecoderRequest *>(reinterpret_cast<u8 *>(this) + muRequestQueueOffset);
     }
     // The inline source Buffer: `this` + muSourceBufferOffset.
     DecoderBuffer *SourceBuffer()
@@ -312,9 +318,11 @@ private:
     void AdvanceDecodeState(s32 count);
 
 protected:
-    DecoderRequest *RequestAt(u32 index)
+    // decoder.h:388
+    DecoderRequest *GetRequestDesc(u32 slot)
     {
-        return &RequestQueue()[index];
+        DecoderRequest *pRequestDesc = GetRequestDescArray();
+        return &pRequestDesc[slot];
     }
 
     DecoderRequest *AdvanceSlot(RequestHandle *slot)
@@ -322,7 +330,7 @@ protected:
         ++*slot;
         if (*slot >= mucRequestCount)
             *slot = 0;
-        return RequestAt(*slot);
+        return GetRequestDesc(*slot);
     }
 
 };

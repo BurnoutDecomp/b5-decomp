@@ -182,6 +182,23 @@ int GainFader::StartFadeHandler(Command *apCommand)
 // vector is built in the DESTINATION buffer as scratch and applied IN PLACE to the source;
 // this plug-in does NOT swap the buffer slots.
 // -------------------------------------------------------------------------------------
+// X360 audio PDB: VectorProductInPlace(float *pSrc1Dst, float *pSrc2, int numSamples), inline, 132 bytes. The bottom-tested
+// loop over the sample index gives that size; ARTIST expands it at 0x82B97570. It does not match yet: ARTIST bases the
+// sample pointer on the third vector of a group (0x82B9756C), this form on the second.
+static inline void VectorProductInPlace(f32 *pSrc1Dst, f32 *pSrc2, int numSamples)
+{
+    f32 *pDst = pSrc1Dst;
+    int i = 0;
+    do
+    {
+        *reinterpret_cast<__vector4 *>(&pDst[i]) = __vmulfp(*reinterpret_cast<__vector4 *>(&pSrc2[i]), *reinterpret_cast<__vector4 *>(&pSrc1Dst[i]));
+        *reinterpret_cast<__vector4 *>(&pDst[i + 4]) = __vmulfp(*reinterpret_cast<__vector4 *>(&pSrc2[i + 4]), *reinterpret_cast<__vector4 *>(&pSrc1Dst[i + 4]));
+        *reinterpret_cast<__vector4 *>(&pDst[i + 8]) = __vmulfp(*reinterpret_cast<__vector4 *>(&pSrc2[i + 8]), *reinterpret_cast<__vector4 *>(&pSrc1Dst[i + 8]));
+        *reinterpret_cast<__vector4 *>(&pDst[i + 12]) = __vmulfp(*reinterpret_cast<__vector4 *>(&pSrc2[i + 12]), *reinterpret_cast<__vector4 *>(&pSrc1Dst[i + 12]));
+        i += 16;
+    } while (i < numSamples);
+}
+
 int GainFader::Process(GainFader *self, AudioProcessContext *ctx, bool /*discontinuity*/)
 {
     const f32 lfSampleRate = ctx->mpFormat->mfSampleRate;
@@ -265,15 +282,7 @@ int GainFader::Process(GainFader *self, AudioProcessContext *ctx, bool /*discont
     // Apply it to every source channel.
     for (u32 luChannel = 0; luChannel < self->GetInputChannels(); ++luChannel)
     {
-        __vector4 *lpSamples = reinterpret_cast<__vector4 *>(lpSrc->LockChannel(luChannel));
-        const __vector4 *lpGains = reinterpret_cast<const __vector4 *>(lpGainVector);
-        for (s32 i = 0; i < 64; i += 4)
-        {
-            lpSamples[i] = __vmulfp(lpGains[i], lpSamples[i]);
-            lpSamples[i + 1] = __vmulfp(lpGains[i + 1], lpSamples[i + 1]);
-            lpSamples[i + 2] = __vmulfp(lpGains[i + 2], lpSamples[i + 2]);
-            lpSamples[i + 3] = __vmulfp(lpGains[i + 3], lpSamples[i + 3]);
-        }
+        VectorProductInPlace(lpSrc->LockChannel(luChannel), lpGainVector, 256);
     }
 
     // The frame's last gain becomes the hold level and the readable attribute.

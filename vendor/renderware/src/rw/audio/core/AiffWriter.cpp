@@ -179,7 +179,8 @@ void AiffWriter::EventEvent(int event, void *pParameterBuffer)
         StartParams *pParams = static_cast<StartParams *>(pParameterBuffer);
         // The record carries the path and its terminator, rounded up to a word.
         const int size = (strlen(pParams->pFileName) + 1 + sizeof(int) + sizeof(Command) + 3) & ~3;
-        Command *pCommand = pSystem->GetCommandSlot(size);
+        // ARTIST loads the ring base ahead of the size (0x82BA5470): this arm asks for the System again.
+        Command *pCommand = GetSystem()->GetCommandSlot(size);
         pCommand->handler = &AiffWriter::StartHandler;
         pCommand->pObject = this;
         int *pRecordSize = reinterpret_cast<int *>(pCommand + 1);

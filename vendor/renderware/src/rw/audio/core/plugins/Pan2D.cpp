@@ -172,7 +172,9 @@ void Pan2D::ComputeLevels()
     mLevel[5] = lfeLevel;
 
     // The part of the signal without direction.
-    const f32 r0Scale = sqrtf(1.0f - radius * radius);
+    f32 r0Scale = radius * radius;
+    r0Scale = 1.0f - r0Scale;
+    r0Scale = sqrtf(r0Scale);
     mLevel[0] = mR0Level[0] * r0Scale;
     mLevel[1] = mR0Level[1] * r0Scale;
     mLevel[2] = mR0Level[2] * r0Scale;
@@ -181,8 +183,10 @@ void Pan2D::ComputeLevels()
 
     // Bring the angle into [-front, 2 pi - front), then add the directional part between the two
     // speakers around it.
-    const f32 turns = (azimuth + mFrontAngle) * 0.15915494f; // 0x82001C90
-    const f32 angle = (turns - static_cast<f32>(floor(turns))) * 6.2831855f - mFrontAngle; // 0x82001C94
+    f32 angle = (azimuth + mFrontAngle) * 0.15915494f; // 0x82001C90
+    angle -= static_cast<f32>(floor(angle));
+    angle = angle * 6.2831855f - mFrontAngle; // 0x82001C94
+
     const f32 sine = std::sin(angle);
     const f32 cosine = std::cos(angle);
 
@@ -194,52 +198,44 @@ void Pan2D::ComputeLevels()
         if (numOutputChannels == 6)
         {
             // Move the part both sides share to the center speaker.
-            if (left < right)
-                center = left;
-            else
-                center = right;
+            center = left < right ? left : right;
             center *= centerLevel;
             left -= center;
             right -= center;
             center *= mFrontProjection;
         }
         scale = 1.0f / sqrtf(left * left + right * right + center * center);
-        left *= scale;
-        right *= scale;
-        center *= scale;
-        mLevel[0] += left * radius;
-        mLevel[1] += right * radius;
-        mLevel[4] += center * radius;
+
+        mLevel[0] += left * scale * radius;
+        mLevel[1] += right * scale * radius;
+        mLevel[4] += center * scale * radius;
     }
     else if (angle < mRearAngle)
     {
         f32 gainA = mfSectorMatrix[1][0] * sine + mfSectorMatrix[1][1] * cosine;
         f32 gainB = mfSectorMatrix[1][2] * sine + mfSectorMatrix[1][3] * cosine;
         scale = 1.0f / sqrtf(gainA * gainA + gainB * gainB);
-        gainA *= scale;
-        gainB *= scale;
-        mLevel[1] += gainA * radius;
-        mLevel[3] += gainB * radius;
+
+        mLevel[1] += gainA * scale * radius;
+        mLevel[3] += gainB * scale * radius;
     }
     else if (angle < 6.2831855f - mRearAngle)
     {
         f32 gainA = mfSectorMatrix[2][0] * sine + mfSectorMatrix[2][1] * cosine;
         f32 gainB = mfSectorMatrix[2][2] * sine + mfSectorMatrix[2][3] * cosine;
         scale = 1.0f / sqrtf(gainA * gainA + gainB * gainB);
-        gainA *= scale;
-        gainB *= scale;
-        mLevel[3] += gainA * radius;
-        mLevel[2] += gainB * radius;
+
+        mLevel[3] += gainA * scale * radius;
+        mLevel[2] += gainB * scale * radius;
     }
     else
     {
         f32 gainA = mfSectorMatrix[3][0] * sine + mfSectorMatrix[3][1] * cosine;
         f32 gainB = mfSectorMatrix[3][2] * sine + mfSectorMatrix[3][3] * cosine;
         scale = 1.0f / sqrtf(gainA * gainA + gainB * gainB);
-        gainA *= scale;
-        gainB *= scale;
-        mLevel[2] += gainA * radius;
-        mLevel[0] += gainB * radius;
+
+        mLevel[2] += gainA * scale * radius;
+        mLevel[0] += gainB * scale * radius;
     }
 
     // Constant power, then the main level.
