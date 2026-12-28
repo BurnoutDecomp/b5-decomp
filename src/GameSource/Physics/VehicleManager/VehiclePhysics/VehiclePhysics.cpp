@@ -3563,7 +3563,7 @@ namespace Vehicle
         {
             const f32 lfSteeringOverrideFactor = mSlamEffect.mfSlamLife / mSlamEffect.mfTotalSlamTime;
 
-            mSlamEffect.mfSteering = (mSlamEffect.mfOriginalSteering * 2.0f) * (lfSteeringOverrideFactor - lfSteeringOverrideFactor * lfSteeringOverrideFactor);
+            mSlamEffect.mfSteering = (mSlamEffect.mfOriginalSteering * 2.0f) * (lfSteeringOverrideFactor - (lfSteeringOverrideFactor * lfSteeringOverrideFactor));
 
             if (lpVehicleControls->GetType() == E_DRIVER_TYPE_AI)
             {

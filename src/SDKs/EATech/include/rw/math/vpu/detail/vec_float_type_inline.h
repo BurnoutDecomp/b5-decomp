@@ -164,10 +164,13 @@ __forceinline void VecFloat::SetFloat(float v)
 // copy the register: SuspensionSpring::SetStiffness 0x8259F318 streams `lfs f1, 0xd0(r1)` from the parameter's home slot, and
 // with the union copy twelve exact functions stop matching (the nine SuspensionSpring setters 0x8259F318..0x825BFCA8,
 // CollisionStateManager::SetCameraInfo 0x8269FFD0, TriangleCacheManager::ProcessUpdateCachedPositionEvents 0x828BE898,
-// rw::collision::GPCylinder::GetIntervals 0x82BAD938). The lane is read in place.
+// rw::collision::GPCylinder::GetIntervals 0x82BAD938). The lane is read in place. `ret` (:161) is DWARF's: without it
+// BehaviourGameplayExternal::Update 0x82240828 keeps 0x10 in another register than ARTIST's r14.
 __forceinline float VecFloat::GetFloat() const
 {
-    return mV.v[VectorAxisX];
+    float ret;
+    ret = mV.v[VectorAxisX];
+    return ret;
 }
 
 // DecFIGS vec_float_type_inline.h:176 (locals `float ret` :179 and `VectorIntrinsicUnion vecUnion` :180): the lane is read from a union

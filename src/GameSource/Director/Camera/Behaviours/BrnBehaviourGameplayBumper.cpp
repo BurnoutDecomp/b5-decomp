@@ -301,7 +301,8 @@ bool BehaviourGameplayBumper::Update(Camera& lCamera, const BehaviourSharedInfo&
     }
 
     mLastCameraAngles += rw::math::vpu::Mult(lCameraDiffAngles, lSpring);
-    Utils::RotateMatrix44AffineByEulerAnglesZXY(lCameraMatrix, rw::math::vpu::Mult(-lCameraDiffAngles, lInverseSpring));
+    lCameraDiffAngles = rw::math::vpu::Mult(-lCameraDiffAngles, lInverseSpring);
+    Utils::RotateMatrix44AffineByEulerAnglesZXY(lCameraMatrix, lCameraDiffAngles);
 
     lCamera.SetTransform(rw::math::vpu::Mult(lCameraMatrix, lWheelPlaneMatrix));
 

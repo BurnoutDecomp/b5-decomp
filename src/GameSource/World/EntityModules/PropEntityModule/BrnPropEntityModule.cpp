@@ -4687,7 +4687,7 @@ PropEntityModule::RenderModel(
 
     f32 lfLodDistance;                                                                                      // :2434
 
-    lfDistanceSquared = rw::math::vpu::MagnitudeSquared( lCameraPosition - lpTransform->Pos() ).GetFloat() * lfLodDistanceZoomScale;
+    lfDistanceSquared = ( rw::math::vpu::MagnitudeSquared( lCameraPosition - lpTransform->Pos() ).GetFloat() * lfLodDistanceZoomScale );
 
     u32 luNumLods = lpModel->GetNumLods();                                                                  // :2446
     leLodState = CgsGraphics::Model::E_STATE_LOD_0;

@@ -469,11 +469,12 @@ void BehaviourGameplayExternal::CalcSpringCoeffs(f32 lfSpeedMPH,
     CGS_ASSERT_STREAM_AT(rw::math::fpu::IsValid(lfYSpringCoeff),
         "lfXSpringCoeff: " << lfXSpringCoeff << " lfYSpringCoeff: " << lfYSpringCoeff << "\n", CGS_ARTIST_FILE, 721);
 
+    // The two coefficients are clamped in their parameters, which DWARF has without the const of lfSpeedMPH.
+    lfXSpringCoeff = rw::math::fpu::Clamp(lfXSpringCoeff, 0.0f, 1.0f);
+    lfYSpringCoeff = rw::math::fpu::Clamp(lfYSpringCoeff, 0.0f, 1.0f);
     f32 lfSpeedFactor = rw::math::fpu::Min(rw::math::fpu::Abs(lfSpeedMPH) * 0.019999999f, 1.0f);
 
-    lInverseSpring.Set((1.0f - rw::math::fpu::Clamp(lfXSpringCoeff, 0.0f, 1.0f)) * lfSpeedFactor,
-                       1.0f - rw::math::fpu::Clamp(lfYSpringCoeff, 0.0f, 1.0f),
-                       0.0f);
+    lInverseSpring.Set((1.0f - lfXSpringCoeff) * lfSpeedFactor, 1.0f - lfYSpringCoeff, 0.0f);
     lSpring = rw::math::vpu::GetVector3_One() - lInverseSpring;
 }
 
@@ -1481,7 +1482,7 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
         // The faster the car, the less the stick may pitch the camera up.
         const ::VecFloat kvfPitchLimitMaxSpeed  = CgsCore::KVF_MPH_TO_MPS * 100.0f;
         ::VecFloat       lvfPitchLimitReduction = rw::math::vpu::Min(lvfPlayerSpeed, kvfPitchLimitMaxSpeed) / kvfPitchLimitMaxSpeed * kvfMaxPitchLimit;
-        f32              lfPitchLimitReduction  = lvfPitchLimitReduction;
+        f32              lfPitchLimitReduction  = lvfPitchLimitReduction.GetFloat();
         // ARTIST reads the three speeds where they stand (lfs 0xB0(r1) 0x82240940, 0(r28) 0x82240A98, 0xD0(r1) 0x82240AA0), without the union copy
         // of operator float, which DWARF lists for this assert.
         CGS_ASSERT_STREAM_AT(rw::math::fpu::IsValid(lfPitchLimitReduction),
@@ -1594,7 +1595,7 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
             lDebugInterface.GetRender().DrawLine(lWorldspacePivotCentre, lWorldspacePivotCentre + Vector3(0.0f, 2.0f, 0.0f), lDebugColour);
         }
 
-        f32 lfAdditionalBoostFOV = lrSharedInfo.mfSpeedRatio * lrSharedInfo.mfTempFOVBoostAmount * 15.0f;
+        f32 lfAdditionalBoostFOV = lrSharedInfo.mfSpeedRatio * rw::math::fpu::Lerp<f32>(0.0f, 15.0f, lrSharedInfo.mfTempFOVBoostAmount);   // 15.0: 0x820047C4; PS3 :375, scalar.h:277
         if (!mbEnableBoostEffects)
         {
             lfAdditionalBoostFOV = 0.0f;
@@ -1645,16 +1646,18 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
 
         UpdateJumping(lrSharedInfo, lfTimestep, lCamera);
 
+        f32       lfImpactForce               = lrSharedInfo.mPlayerInfo.mfHardestImpact;
         const f32 kfScale                     = 0.0001f;   // 0x82002540
         const f32 kfMaxImpactOutput           = 0.8f;      // 0x820054C8
         const f32 kfImpactDampeningSpeedRange = 40.0f;     // 0x82004D0C
-        f32 lfImpactForce = rw::math::fpu::Sqrt(lrSharedInfo.mPlayerInfo.mfHardestImpact) * kfScale;
+        lfImpactForce = rw::math::fpu::Sqrt(lfImpactForce) * kfScale;
         f32 lfAbsSpeed    = rw::math::fpu::Abs(lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH);
         if (lfAbsSpeed < kfImpactDampeningSpeedRange)
         {
-            lfImpactForce *= lfAbsSpeed / kfImpactDampeningSpeedRange;
+            lfImpactForce = lfImpactForce * lfAbsSpeed / kfImpactDampeningSpeedRange;
         }
-        mfImpactShakeFactor = rw::math::fpu::Max(mfImpactShakeFactor, rw::math::fpu::Clamp(lfImpactForce, 0.0f, kfMaxImpactOutput));
+        lfImpactForce       = rw::math::fpu::Clamp(lfImpactForce, 0.0f, kfMaxImpactOutput);
+        mfImpactShakeFactor = rw::math::fpu::Max(mfImpactShakeFactor, lfImpactForce);
 
         ApplySlideyEffects(*mpParameters, lCameraMatrix, lPlayerTransform, lrSharedInfo);
         CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCameraMatrix), lCameraMatrix, CGS_ARTIST_FILE, 550);

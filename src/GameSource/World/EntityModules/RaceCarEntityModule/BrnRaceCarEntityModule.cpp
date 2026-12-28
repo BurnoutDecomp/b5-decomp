@@ -10298,9 +10298,9 @@ bool RaceCarEntityModule::IsCarColourInUse( s32 liPaletteIndex, s32 liColourInde
             }
 
             lCompareRGB = lpActiveRaceCar->GetRenderParams()->GetPaintColour();
-            lfRGBSpaceDistance = rw::math::vpu::Abs( lCompareRGB.X() - lRGB.X() ).GetFloat()
-                               + rw::math::vpu::Abs( lCompareRGB.Z() - lRGB.Z() ).GetFloat()
-                               + rw::math::vpu::Abs( lCompareRGB.Y() - lRGB.Y() ).GetFloat();
+            lfRGBSpaceDistance = rw::math::vpu::Abs( lCompareRGB.X() - lRGB.X() ).GetFloat();
+            lfRGBSpaceDistance += rw::math::vpu::Abs( lCompareRGB.Y() - lRGB.Y() ).GetFloat();
+            lfRGBSpaceDistance += rw::math::vpu::Abs( lCompareRGB.Z() - lRGB.Z() ).GetFloat();
             if( lfRGBSpaceDistance < KF_MIN_COLOUR_SPACE_DISTANCE )
             {
                 return true;
