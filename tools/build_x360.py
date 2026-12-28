@@ -183,7 +183,9 @@ PATH_FLAGS = {
     "vendor/PPMalloc/": ["/Os", "/GF-"],
     "src/vendor/renderware/physics/": ["/Os"],
     "vendor/renderware/src/rw/physics/": ["/Os"],
-    "src/SDKs/EATech/rwcore/filesys/": ["/Os"],
+    # /GF-: the object keeps its literals in its own .rdata once per use, those of the functions ARTIST's linker dropped
+    # included ("%s/%s" three times, "/" twice, ";" twice, 0x82181158..0x821811D8).
+    "src/SDKs/EATech/rwcore/filesys/": ["/Os", "/GF-"],
     "src/SDKs/Realmc/": ["/Os", "/GF-"],
     "vendor/lua/": ["/Od", "/Oi-"],
     "vendor/renderware/src/rw/audio/": ["/Os", "/GF-"],
