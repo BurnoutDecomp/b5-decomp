@@ -2298,8 +2298,8 @@ namespace Deformation
 
         // THE ITERATION IS A HARD ZERO (`vspltisw128 v126, 0` hoisted out of the loop at 0x82647C94,
         // `vmr128 v2, v126` feeds both Apply* arms at 0x82647D78): ARTIST's single sweep folds liIter == 0.
-        const s32 liNumIterations = 1;                           // :1890
-        const VecFloat lvfIteration = vpu::GetVecFloat_Zero();   // :1892
+        s32 liNumIterations = 1;                           // :1890
+        VecFloat lvfIteration = vpu::GetVecFloat_Zero();   // :1892
 
         for ( s32 liIter = 0; liIter < liNumIterations; ++liIter )   // :1893
         {
@@ -2311,23 +2311,25 @@ namespace Deformation
             CGS_ASSERT_AT(maDeformationSensors[liSensor].GetImpulse(lContact),
                           "maDeformationSensors[liSensor].GetImpulse(lContact)", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1901);   // :1901
 
-            bool lbApplied;
             if ( lContact.mpOtherSensor == 0 )   // +0x34; see the sort-loop note above
             {
-                lbApplied = ApplyCarWorldImpulse(lContact, lvfTimeStep, lvfIteration, liSensor);
+                if ( !ApplyCarWorldImpulse(lContact, lvfTimeStep, lvfIteration, liSensor) )
+                {
+                    continue;
+                }
             }
             else
             {
-                lbApplied = ApplyCarCarImpulse(lContact, lvfTimeStep, lvfIteration, liSensor, lrRandom);
+                if ( !ApplyCarCarImpulse(lContact, lvfTimeStep, lvfIteration, liSensor, lrRandom) )
+                {
+                    continue;
+                }
             }
 
-            if ( lbApplied )
+            mVehicleBody.GetVehiclePhysics()->CalculateNewVelocity(lvfTimeStep);
+            if ( lContact.mpOtherSensor != 0 )
             {
-                mVehicleBody.GetVehiclePhysics()->CalculateNewVelocity(lvfTimeStep);
-                if ( lContact.mpOtherSensor != 0 )
-                {
-                    lContact.mpOtherVehicle->mVehicleBody.GetVehiclePhysics()->CalculateNewVelocity(lvfTimeStep);
-                }
+                lContact.mpOtherVehicle->mVehicleBody.GetVehiclePhysics()->CalculateNewVelocity(lvfTimeStep);
             }
         }
         }

@@ -378,13 +378,12 @@ namespace Vehicle
 
         const f32 krAdditionalSuspensionHeight = 0.4f;                                                               // :508, 0x8200473C
         const f32 krAdditionalSuspensionLength = 1.0f;                                                               // :509, 0x82001C98
-        lSusLineStart = vpu::Mult3x3(maWheels[leWheel].GetPosition(), mTransform);
-        lSusLineStart += mTransform.Pos();
+        lSusLineStart = vpu::Mult3x3(maWheels[leWheel].GetPosition(), mTransform) + mTransform.Pos();
         CGS_ASSERT_AT(GetSimpleAttribs()->IsValid(), "GetSimpleAttribs()->IsValid()", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 511);
 
         lSusLineEnd = lSusLineStart;
-        lSusLineStart += mTransform.yAxis * krAdditionalSuspensionHeight;
-        lSusLineEnd -= mTransform.yAxis * (maWheels[leWheel].GetDistToBottomOfSuspension()
+        lSusLineStart += mTransform.YAxis() * krAdditionalSuspensionHeight;
+        lSusLineEnd -= mTransform.YAxis() * (maWheels[leWheel].GetDistToBottomOfSuspension()
                                            + GetSimpleAttribs()->GetTractionLineLength() + krAdditionalSuspensionLength + maWheels[leWheel].GetRadius());
         lOutSusLineStart = lSusLineStart;
         lOutSusLineEnd = lSusLineEnd;

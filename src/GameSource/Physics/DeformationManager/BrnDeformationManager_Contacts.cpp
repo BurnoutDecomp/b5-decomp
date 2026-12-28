@@ -123,7 +123,10 @@ namespace Deformation
 
         // The world is body 28: an identity transform and no weight (0x82621B44..0x82621C24).
         lTransform.SetIdentity();
-        lpPenetrationSolver->AddObject(KI_MAX_DEFORMATION_MODELS, lTransform, rw::math::vpu::GetVecFloat_Zero());
+        // The matrix goes in as a temporary: ARTIST's order of the four ANDs in the check of :947 (0x82621E94) needs one more by-value
+        // vector copy before it, and the second AddObject (:959) makes none. DWARF lists the copy constructor before both calls, which the
+        // PS3's by-value parameter gives too, so ARTIST alone tells the two calls apart.
+        lpPenetrationSolver->AddObject(KI_MAX_DEFORMATION_MODELS, Matrix44Affine(lTransform), rw::math::vpu::GetVecFloat_Zero());
 
         for (s32 liObject = mModelsAdded.GetFirstNonZeroBit();
              liObject != -1;

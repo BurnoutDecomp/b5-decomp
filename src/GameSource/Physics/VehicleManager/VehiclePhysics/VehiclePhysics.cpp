@@ -817,14 +817,15 @@ namespace Vehicle
         Vector3        lCarAngularVelocity;                             // :6459
         VecFloat       lfCarRotationSpeedYAxis;                         // :6460
 
-        lUpVector = GetTransform().Up();                             // :6462
+        lUpVector = GetTransform().YAxis();                             // :6462
 
         lCarAngularVelocity     = GetAngularVelocity();
         lfCarRotationSpeedYAxis = vpu::Dot(lCarAngularVelocity, lUpVector);
-        mAngularVelocity        = lCarAngularVelocity - lUpVector * lfCarRotationSpeedYAxis;
+        lCarAngularVelocity    -= lUpVector * lfCarRotationSpeedYAxis;
+        SetAngularVelocity(lCarAngularVelocity);
 
         lMatrix              = vpu::Matrix44AffineFromAxisRotationAngle(lUpVector, GetPackedSteeringAngle());   // :6467
-        lAtVector            = GetTransform().At();
+        lAtVector            = GetTransform().ZAxis();
         lFrontWheelDirection = vpu::Mult3x3(lAtVector, lMatrix);        // :6468
 
         lBodyVelocity   = GetLocalVelocity(maWheels[eFrontLeftWheel].GetPosition(), rw::physics::BODY_SPACE);   // :6471
@@ -1646,7 +1647,7 @@ namespace Vehicle
     // from a slow start the boost opens with a kick whose length falls with the speed.
     void VehiclePhysics::UpdateBoost(BrnPlayerDriverControls* lpControls, const VecFloat lfTimeStep)
     {
-        const VehicleAttribs::BoostAttribs* lpBoostAttribs = &mpAttribs->mBoostAttribs;
+        VehicleAttribs::BoostAttribs* lpBoostAttribs = &mpAttribs->mBoostAttribs;
         bool lbRearWheelsHaveTraction = maWheels[eRearLeftWheel].IsOnGround() && maWheels[eRearRightWheel].IsOnGround();
 
         if (lpControls->mbBoost && mfSpeedMPH >= 5.0f && lbRearWheelsHaveTraction)

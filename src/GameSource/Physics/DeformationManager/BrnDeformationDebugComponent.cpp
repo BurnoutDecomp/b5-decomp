@@ -270,22 +270,25 @@ namespace Deformation
         // condition (0x825DF2C4..0x825DF2D0: lwz 0x14(r3), lwz 0x18e0, lbz 0x652): the sensor count is not cached.
         if ( mpSelectedRig != 0 && mpSelectedRig->mpDeformationSpec != 0 )
         {
-            for ( s32 liSensor = 0; liSensor < mpSelectedRig->mpDeformationSpec->GetNumDeformationSensors(); ++liSensor )
+            for ( s32 liSensor = 0; liSensor < mpSelectedRig->GetDeformationSpec()->GetNumDeformationSensors(); ++liSensor )
             {
-                DeformationSensor* lpSensor = &mpSelectedRig->GetSensorDebug(liSensor);
-                const SensorSpec* lpSpec = lpSensor->mpSpec;
-                Vector3 lLocalPosition = rw::math::vpu::GetVector3_Zero();   // 0x825DF0CC
+                DeformationSensor* lpSensor;
+                const SensorSpec* lpSpec;
+                Vector3 lLocalPosition;
                 Matrix44Affine lVehicleTransform;
+                lLocalPosition.SetZero();   // 0x825DF0CC
+                lpSensor = &mpSelectedRig->GetSensorDebug(liSensor);
+                lpSpec = lpSensor->mpSpec;
                 lLocalPosition = lpSpec->GetInitialOffset();
 
                 // The six per-direction compression limits are scalars in the streamed spec (lvlx + vspltw at
                 // 0x825DF154 / 0x825DF178 / ..): each axis adds the positive limit and subtracts the negative one.
-                lLocalPosition.SetX(lLocalPosition.GetX() + lpSpec->GetCompressionLimit(E_NSD_POS_XAXIS) * lfCompressPosXAxis);
-                lLocalPosition.SetX(lLocalPosition.GetX() - lpSpec->GetCompressionLimit(E_NSD_NEG_XAXIS) * lfCompressNegXAxis);
-                lLocalPosition.SetY(lLocalPosition.GetY() + lpSpec->GetCompressionLimit(E_NSD_POS_YAXIS) * lfCompressPosYAxis);
-                lLocalPosition.SetY(lLocalPosition.GetY() - lpSpec->GetCompressionLimit(E_NSD_NEG_YAXIS) * lfCompressNegYAxis);
-                lLocalPosition.SetZ(lLocalPosition.GetZ() + lpSpec->GetCompressionLimit(E_NSD_POS_ZAXIS) * lfCompressPosZAxis);
-                lLocalPosition.SetZ(lLocalPosition.GetZ() - lpSpec->GetCompressionLimit(E_NSD_NEG_ZAXIS) * lfCompressNegZAxis);
+                lLocalPosition.SetX(lLocalPosition.X() + lpSpec->GetCompressionLimit(E_NSD_POS_XAXIS) * lfCompressPosXAxis);
+                lLocalPosition.SetX(lLocalPosition.X() - lpSpec->GetCompressionLimit(E_NSD_NEG_XAXIS) * lfCompressNegXAxis);
+                lLocalPosition.SetY(lLocalPosition.Y() + lpSpec->GetCompressionLimit(E_NSD_POS_YAXIS) * lfCompressPosYAxis);
+                lLocalPosition.SetY(lLocalPosition.Y() - lpSpec->GetCompressionLimit(E_NSD_NEG_YAXIS) * lfCompressNegYAxis);
+                lLocalPosition.SetZ(lLocalPosition.Z() + lpSpec->GetCompressionLimit(E_NSD_POS_ZAXIS) * lfCompressPosZAxis);
+                lLocalPosition.SetZ(lLocalPosition.Z() - lpSpec->GetCompressionLimit(E_NSD_NEG_ZAXIS) * lfCompressNegZAxis);
 
                 mpSelectedRig->GetTransform(lVehicleTransform);   // read before the sensor is written (0x825DF270)
                 lpSensor->SetLocalPosition(lLocalPosition);
