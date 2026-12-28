@@ -27,6 +27,8 @@
 
 #include "types.hpp"
 #include "rw/math/vpu/types.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"
+#include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"
 #include "SDKs/EATech/include/cmn/renderengine/types.h"   // RGBA8
 
 namespace BrnParticle
@@ -54,6 +56,20 @@ namespace Native
                        rw::math::vpu::Vector4               lColour,
                        rw::math::vpu::VecFloat::InParam     lAge,
                        rw::math::vpu::VecFloat::InParam     lAlpha) const;
+
+        // The lighting range as its middle and half its width; alpha is not lit. Render expands it (0x8291E654..0x8291E6F0): each
+        // of the two vectors is stored before its w lane is set and again after.
+        explicit ShadedRotatingRenderMethod(const rw::math::vpu::Vector2& lrLightingMinMax)
+        {
+            const rw::math::vpu::VecFloat lLightingMin = rw::math::vpu::Min(rw::math::vpu::GetVecFloat_One(), rw::math::vpu::VecFloat(lrLightingMinMax.GetX()));
+            const rw::math::vpu::VecFloat lLightingMax = rw::math::vpu::Min(rw::math::vpu::GetVecFloat_One(), rw::math::vpu::VecFloat(lrLightingMinMax.GetY()));
+            const rw::math::vpu::VecFloat lHalfRange = (lLightingMax - lLightingMin) * rw::math::vpu::GetVecFloat_Half();
+            mvLightingRange = rw::math::vpu::Vector4(lHalfRange);
+            mvLightingRange.SetW(rw::math::vpu::GetVecFloat_Zero());
+            mvLightingBase = rw::math::vpu::Vector4(lLightingMin + lHalfRange);
+            mvLightingBase.SetW(rw::math::vpu::GetVecFloat_One());
+            mCornerScale.SetFloat(1.4142135381698608f);   // 0x821012CC
+        }
 
         rw::math::vpu::VecFloat mCornerScale;     // +0x00
         rw::math::vpu::Vector4 mvLightingBase;    // +0x10

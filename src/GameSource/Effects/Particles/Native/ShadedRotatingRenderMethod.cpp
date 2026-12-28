@@ -61,10 +61,17 @@ namespace Native
 
         const rw::math::vpu::Vector4 lSinRange = mvLightingRange * lSinCos.GetX();
         const rw::math::vpu::Vector4 lCosRange = mvLightingRange * lSinCos.GetY();
-        lpaColours[1] = ConvertColour(lColour * (mvLightingBase + lSinRange));
-        lpaColours[0] = ConvertColour(lColour * (mvLightingBase + lCosRange));
-        lpaColours[2] = ConvertColour(lColour * (mvLightingBase - lCosRange));
-        lpaColours[3] = ConvertColour(lColour * (mvLightingBase - lSinRange));
+        // The four products come before the first conversion (0x8291E314..0x8291E330). Same instructions as ARTIST's from here back
+        // to the start; still different: their order around the three sign masks (0x8291E1A4..0x8291E1D0) and the last pack.
+        rw::math::vpu::Vector4 laShades[4];
+        laShades[1] = lColour * (mvLightingBase + lSinRange);
+        laShades[0] = lColour * (mvLightingBase + lCosRange);
+        laShades[2] = lColour * (mvLightingBase - lCosRange);
+        laShades[3] = lColour * (mvLightingBase - lSinRange);
+        lpaColours[1] = ConvertColour(laShades[1]);
+        lpaColours[0] = ConvertColour(laShades[0]);
+        lpaColours[2] = ConvertColour(laShades[2]);
+        lpaColours[3] = ConvertColour(laShades[3]);
     }
 }
 }
