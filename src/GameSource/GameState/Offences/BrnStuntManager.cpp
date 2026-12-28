@@ -606,9 +606,10 @@ void StuntManager::UpdateJumps(const BrnWorld::RaceCarEntityModuleIO::RCEntityAc
             mbIsAttemptingJumpForFirstTime = !lbHasBeenDoneBefore;
         }
 
-        mfJumpLandingTime     = 0.0f;
+        // PS3 :879..:881, in this order.
         mbJumpActive          = true;
         mbHasPlayerLeftGround = false;
+        mfJumpLandingTime     = 0.0f;
     }
     else if (mbShowJumpNameNextFrame)
     {
@@ -632,19 +633,22 @@ void StuntManager::UpdateJumps(const BrnWorld::RaceCarEntityModuleIO::RCEntityAc
 
     if (!lbPlayerInAir)
     {
-        mfJumpLandingTime = lfTimeStep + mfJumpLandingTime;
+        mfJumpLandingTime += lfTimeStep;
 
         if (mbHasPlayerLeftGround && mfJumpLandingTime > KF_JUMP_LANDING_TIME)
         {
             ProcessStuntElement(lpActionQueue, true, lbIsAGameModeActive);
-            ClearActiveJump();
+            // PS3 :919 / :920: written out here; ClearActiveJump stands in DWARF's call list for the crash arm only (h:332 / :333).
+            mpLastJumpElement = NULL;
+            mbJumpActive      = false;
+
             mbIsAttemptingJumpForFirstTime = false;
         }
     }
     else
     {
-        mfJumpLandingTime     = 0.0f;
         mbHasPlayerLeftGround = true;
+        mfJumpLandingTime     = 0.0f;
     }
 }
 

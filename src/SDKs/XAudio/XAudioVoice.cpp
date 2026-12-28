@@ -287,11 +287,12 @@ namespace XAUDIO
 // XAudio C-API helpers reached by these two bodies. Each is its own (todo) TU;
 // the signatures are call-site-attested from the asm. Declared file-scope here
 // exactly as the committed XAudioVoice.cpp declares XAudioEffectManager_CreateEffect.
-s32 XAudioCreateFrameBuffer(const CFrameBufferDesc* apDesc, void* apAllocator,
+// SDK entry points (xaudfx.h, STDAPI: C linkage; ARTIST 0x82965138, 0x829650E0, 0x82C2EFC8).
+extern "C" s32 XAudioCreateFrameBuffer(const CFrameBufferDesc* apDesc, void* apAllocator,
                             CFrameBuffer** appFrameBuffer);
-s32 XAudioQueryFrameBufferSize(const CFrameBufferDesc* apDesc, u32* apSize);
+extern "C" s32 XAudioQueryFrameBufferSize(const CFrameBufferDesc* apDesc, u32* apSize);
 s32 XAudioFrameBuffer_AddRef(CFrameBuffer* apFrameBuffer);
-s32 XAudioEffectManager_QueryEffectSize(CEffectManager* apManager,
+extern "C" s32 XAudioEffectManager_QueryEffectSize(CEffectManager* apManager,
                                         const void* apEffectDesc, u32* apSize);
 
 // 0x8007000E -- the XAudio out-of-memory HRESULT the allocation failure returns.
@@ -369,8 +370,8 @@ s32 CVoice::GetObjectAdditionalSize(const SVoiceInit* apInit, u32* apSize)
     if (!apInit->mpFrameBuffer)
     {
         CFrameBufferDesc lDesc = {};
+        lDesc.mFormat.muByte0      = 0;    // 0x82C321DC, before 0x82C321E0
         lDesc.muUseExternalBuffer  = 0;
-        lDesc.mFormat.muByte0      = 0;
         lDesc.mFormat.muChannels   = apInit->mFormat.muChannels;
         lDesc.mFormat.muSampleRate = 48000;
         liResult = XAudioQueryFrameBufferSize(&lDesc, &luSize);

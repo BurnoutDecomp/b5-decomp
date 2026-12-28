@@ -1790,7 +1790,7 @@ void NFSMixMap::AllocateInputArrays()
 
     m_pDynMixInputBlocks = static_cast<int*>(g_pMixerAllocator->Alloc(
         sizeof(int) * 16 * (liNumEventInputs + liNum3DInputs + liNumScaleInputs + liNumCurveInputs),
-        "DMIX SFXOBJ,SFXCTL Input Block", 0));
+        "DMIX SFXOBJ, SFXCTL Input Block", 0));
 }
 
 void NFSMixMap::AllocateDMixIOArrays()

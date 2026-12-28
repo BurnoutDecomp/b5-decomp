@@ -225,112 +225,109 @@ namespace BrnReplays
 
         // ARTIST 0x82659138..0x82659184: IsStalled() / IsPreparing() / IsRestoring() each tested
         // through its materialised bool, all three leaving to the same block.
-        if (IsStalled() || IsPreparing() || IsRestoring())
+        // One guard and one way out, as in the other serialisers' Read functions (0x82659138..0x82659184, 0x82659188..0x8265919C);
+        // with a return at each guard the XDK loads the two terms of the time sum (0x826591CC / 0x826591D4) the other way round.
+        if (!IsStalled() && !IsPreparing() && !IsRestoring())
         {
-            if (IsKeyFrame())
+            if (mbExtraFlag || IsKeyFrame())
             {
-                mbExtraFlag = false;
-            }
-            return Unlock();
-        }
-
-        if (!mbExtraFlag && !IsKeyFrame())
-        {
-            return Unlock();
-        }
-
-        // --- delta-time seed (the current frame's time step) ---
-        if (IsKeyFrame())
-        {
-            mbExtraFlag = true;
-            Read(lpStatic->mCurrentFrame.mfTimeStep);
-        }
-        else
-        {
-            lpStatic->mCurrentFrame.mfTimeStep = lpStatic->mLastKeyFrame.mfTimeStep;
-        }
-        mfAccumulatedFrameTime += lpStatic->mCurrentFrame.mfTimeStep;   // += the serialised blob frame delta (this+0x5C, NOT mfTime@+0x54)
-
-        ReadVariableQueue(&lpStatic->mEventQueue);
-        Read(lpStatic->mfA24);
-
-        // --- collisions ---
-        Read(&lpStatic->miNumCollisions, 4);
-        const s32 liNumCollisions = lpStatic->miNumCollisions;
-        for (s32 liCollision = 0; liCollision < liNumCollisions; ++liCollision)
-        {
-            BrnSound::Logic::Collision::OutputCollision& lrCollision = lpStatic->maCollisions[liCollision];
-            Read(&lrCollision.maEntityID[0], 4);
-            Read(&lrCollision.maEntityID[1], 4);
-            Read(&lrCollision.mBinKey, 8);
-            Read(&lrCollision.meAction, 4);
-            Read(&lrCollision.meBankType, 4);
-            Read(&lrCollision.meFatality, 4);
-            Read(&lrCollision.mePipeline, 4);
-            Read(&lrCollision.meSize, 4);
-            Read(lrCollision.mfPriority);
-            Read(&lrCollision.mNormalizedImpulse, 16);
-            Read(&lrCollision.mPosition, 16);
-            lrCollision.miSampleID = 0;
-            lrCollision.mScrapeInfo = BrnSound::Logic::Collision::ScrapeInfo();
-        }
-
-        // --- scrapes ---
-        Read(&lpStatic->miNumScrapes, 4);
-        const s32 liNumScrapes = lpStatic->miNumScrapes;
-        for (s32 liScrape = 0; liScrape < liNumScrapes; ++liScrape)
-        {
-            BrnSound::Logic::Collision::ScrapeInfo& lrScrape = lpStatic->maScrapes[liScrape];
-            Read(&lrScrape.mCollisionTagB, 4);
-            Read(&lrScrape.mEntityIdA, 4);
-            Read(&lrScrape.mEntityIdB, 4);
-            Read(&lrScrape.meOrientation, 4);
-            Read(lrScrape.mfIntensity);
-            lrScrape.mbValid = true;
-            Read(&lpStatic->maScrapePositions[liScrape], 16);
-        }
-
-        // --- traffic entities ---
-        Read(&lpStatic->mCurrentFrame.miNumTrafficEntities, 4);
-        const s32 liNumTraffic = lpStatic->mCurrentFrame.miNumTrafficEntities;
-
-        if (IsKeyFrame())
-        {
-            for (s32 liEntity = 0; liEntity < liNumTraffic; ++liEntity)
-            {
-                ReadKeyFrame(&lpStatic->mCurrentFrame.maTrafficEntities[liEntity]);
-            }
-        }
-        else
-        {
-            for (s32 liEntity = 0; liEntity < liNumTraffic; ++liEntity)
-            {
-                ReadUpdateFrame(liEntity, &lpStatic->mCurrentFrame, &lpStatic->mLastKeyFrame);
-            }
-        }
-
-        // --- per-entity state (gated by the entity's mbIsPhysical, then the packed flag byte and a float) ---
-        for (s32 liEntity = 0; liEntity < liNumTraffic; ++liEntity)
-        {
-            BrnTraffic::BrnTrafficIO::TrafficSoundEntity& lrEntity = lpStatic->mCurrentFrame.maTrafficEntities[liEntity];
-            if (lrEntity.mbIsPhysical)
-            {
-                SoundSerialiserTrafficEntityState& lrState = lpStatic->mCurrentFrame.maTrafficEntityStates[liEntity];
-                u8 luBits;
-                Read(luBits);
-                for (s32 liFlag = 0; liFlag < 4; ++liFlag)
+                if (IsKeyFrame())
                 {
-                    lrState.mabIsOnGround[liFlag] = (luBits & (1 << liFlag)) != 0;
+                    mbExtraFlag = true;
+                    Read(lpStatic->mCurrentFrame.mfTimeStep);
                 }
-                lrState.mbIsCrashing = (luBits & 0x10) != 0;
-                Read(lrState.mfDriftFactor);
+                else
+                {
+                    lpStatic->mCurrentFrame.mfTimeStep = lpStatic->mLastKeyFrame.mfTimeStep;
+                }
+                mfAccumulatedFrameTime += lpStatic->mCurrentFrame.mfTimeStep;   // += the serialised blob frame delta (this+0x5C, NOT mfTime@+0x54)
+
+                ReadVariableQueue(&lpStatic->mEventQueue);
+                Read(lpStatic->mfA24);
+
+                // --- collisions ---
+                Read(&lpStatic->miNumCollisions, 4);
+                const s32 liNumCollisions = lpStatic->miNumCollisions;
+                for (s32 liCollision = 0; liCollision < liNumCollisions; ++liCollision)
+                {
+                    BrnSound::Logic::Collision::OutputCollision& lrCollision = lpStatic->maCollisions[liCollision];
+                    Read(&lrCollision.maEntityID[0], 4);
+                    Read(&lrCollision.maEntityID[1], 4);
+                    Read(&lrCollision.mBinKey, 8);
+                    Read(&lrCollision.meAction, 4);
+                    Read(&lrCollision.meBankType, 4);
+                    Read(&lrCollision.meFatality, 4);
+                    Read(&lrCollision.mePipeline, 4);
+                    Read(&lrCollision.meSize, 4);
+                    Read(lrCollision.mfPriority);
+                    Read(&lrCollision.mNormalizedImpulse, 16);
+                    Read(&lrCollision.mPosition, 16);
+                    lrCollision.miSampleID = 0;
+                    lrCollision.mScrapeInfo = BrnSound::Logic::Collision::ScrapeInfo();
+                }
+
+                // --- scrapes ---
+                Read(&lpStatic->miNumScrapes, 4);
+                const s32 liNumScrapes = lpStatic->miNumScrapes;
+                for (s32 liScrape = 0; liScrape < liNumScrapes; ++liScrape)
+                {
+                    BrnSound::Logic::Collision::ScrapeInfo& lrScrape = lpStatic->maScrapes[liScrape];
+                    Read(&lrScrape.mCollisionTagB, 4);
+                    Read(&lrScrape.mEntityIdA, 4);
+                    Read(&lrScrape.mEntityIdB, 4);
+                    Read(&lrScrape.meOrientation, 4);
+                    Read(lrScrape.mfIntensity);
+                    lrScrape.mbValid = true;
+                    Read(&lpStatic->maScrapePositions[liScrape], 16);
+                }
+
+                // --- traffic entities ---
+                Read(&lpStatic->mCurrentFrame.miNumTrafficEntities, 4);
+                const s32 liNumTraffic = lpStatic->mCurrentFrame.miNumTrafficEntities;
+
+                if (IsKeyFrame())
+                {
+                    for (s32 liEntity = 0; liEntity < liNumTraffic; ++liEntity)
+                    {
+                        ReadKeyFrame(&lpStatic->mCurrentFrame.maTrafficEntities[liEntity]);
+                    }
+                }
+                else
+                {
+                    for (s32 liEntity = 0; liEntity < liNumTraffic; ++liEntity)
+                    {
+                        ReadUpdateFrame(liEntity, &lpStatic->mCurrentFrame, &lpStatic->mLastKeyFrame);
+                    }
+                }
+
+                // --- per-entity state (gated by the entity's mbIsPhysical, then the packed flag byte and a float) ---
+                for (s32 liEntity = 0; liEntity < liNumTraffic; ++liEntity)
+                {
+                    BrnTraffic::BrnTrafficIO::TrafficSoundEntity& lrEntity = lpStatic->mCurrentFrame.maTrafficEntities[liEntity];
+                    if (lrEntity.mbIsPhysical)
+                    {
+                        SoundSerialiserTrafficEntityState& lrState = lpStatic->mCurrentFrame.maTrafficEntityStates[liEntity];
+                        u8 luBits;
+                        Read(luBits);
+                        for (s32 liFlag = 0; liFlag < 4; ++liFlag)
+                        {
+                            lrState.mabIsOnGround[liFlag] = (luBits & (1 << liFlag)) != 0;
+                        }
+                        lrState.mbIsCrashing = (luBits & 0x10) != 0;
+                        Read(lrState.mfDriftFactor);
+                    }
+                }
+
+                if (IsKeyFrame())
+                {
+                    lpStatic->mLastKeyFrame = lpStatic->mCurrentFrame;
+                    mfAccumulatedFrameTime = 0.0f;   // stfs 0x5C (key-frame reset)
+                }
             }
         }
-
-        if (IsKeyFrame())
+        else if (IsKeyFrame())
         {
-            lpStatic->mLastKeyFrame = lpStatic->mCurrentFrame;
-            mfAccumulatedFrameTime = 0.0f;   // stfs 0x5C (key-frame reset)
+            mbExtraFlag = false;
         }
 
         return Unlock();

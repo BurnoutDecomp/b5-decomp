@@ -312,7 +312,9 @@ public:
     u32               muNumProcessingThreads; // +0x130
     void*             mThreadHandles[6];      // +0x134 processing-thread handles
     void*             mThreadListMarker[6];   // +0x14C per-hw-thread list marker
-    __int64           mSyncCheckpoints[2];    // +0x164 processing sync checkpoints
+    // Two 64-bit checkpoint words, as word pairs: an __int64 member would align the class to 8 and move every member after
+    // the vptr by 4, where ARTIST reads the effect manager at +0x3C (0x82C32230).
+    u32               mSyncCheckpoints[2][2]; // +0x164 processing sync checkpoints
 };
 
 // The engine singleton the ctor publishes (`off_832BB944`) and the dtor clears.

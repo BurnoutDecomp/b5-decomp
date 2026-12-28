@@ -54,6 +54,9 @@ int System::Unlock() { ::ReleaseMutex(gMutexHandle); return 0; }
 // ARTIST 82B0F2A8: native header +28hex followed by 12/12/16-byte records.
 int System::Subscribe(void* data)
 {
+    // One index for the three loops: ARTIST orders the operands of the six adds so (0x82B0F2F8, 0x82B0F350, 0x82B0F358, 0x82B0F378,
+    // 0x82B0F3B0, 0x82B0F3D8); an index per loop turns all six round.
+    int i;
     SystemContent* content = static_cast<SystemContent*>(data);
     char* lp = reinterpret_cast<char*>(content + 1);
     content->pFunctionDesc = reinterpret_cast<CsisDef::FunctionDesc*>(lp);
@@ -61,21 +64,21 @@ int System::Subscribe(void* data)
     content->pClassDesc = reinterpret_cast<CsisDef::ClassDesc*>(lp);
     lp += content->numClasses * sizeof(CsisDef::ClassDesc);
     content->pGlobalVariableDesc = reinterpret_cast<CsisDef::GlobalVariableDesc*>(lp);
-    for (int i = 0; i < content->numFunctions; ++i)
+    for (i = 0; i < content->numFunctions; ++i)
     {
         // The stored string id is an offset from the record until subscription: ARTIST 0x82B0F2F4..0x82B0F2FC adds the record's address.
         content->pFunctionDesc[i].pStringId += reinterpret_cast<uintptr_t>(content);
         if (++gUniqueKeyId < 0) gUniqueKeyId = 1;
         content->pFunctionDesc[i].u.crcAndKey.key = gUniqueKeyId;
     }
-    for (int i = 0; i < content->numClasses; ++i)
+    for (i = 0; i < content->numClasses; ++i)
     {
         // Same relocation of the class ids, ARTIST 0x82B0F354..0x82B0F35C.
         content->pClassDesc[i].pStringId += reinterpret_cast<uintptr_t>(content);
         if (++gUniqueKeyId < 0) gUniqueKeyId = 1;
         content->pClassDesc[i].u.crcAndKey.key = gUniqueKeyId;
     }
-    for (int i = 0; i < content->numGlobalVariables; ++i)
+    for (i = 0; i < content->numGlobalVariables; ++i)
     {
         // Same relocation of the global variable ids, ARTIST 0x82B0F3B4..0x82B0F3BC.
         content->pGlobalVariableDesc[i].pStringId += reinterpret_cast<uintptr_t>(content);

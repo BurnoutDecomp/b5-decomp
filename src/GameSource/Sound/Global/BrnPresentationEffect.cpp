@@ -194,12 +194,18 @@ PresentationEffect::eMode PresentationEffect::GetMode(
     // DWARF (_compile/BrnSoundUnity.cpp:4611): leState :734, leResult :736, calls GetCurrentState /
     // State::GetGameModeState; PS3 :738 tests the type, :742 the state (ARTIST inlines it into UpdateParams
     // at 0x826D2A4C).
-    const EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();
+    EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();
     eMode leResult = E_MODE_NONE;
-    if (lpGameModeInterface->GetCurrentState()->GetGameModeType() == E_MODE_ONLINE_FREE_BURN_LOBBY &&
-        (leState == E_GMS_ONLINE_LOADING || leState == E_GMS_INTRO))
+
+    // The type at PS3 :738, the state four lines lower at :742, the return at :759: a switch with the state test in its one arm.
+    switch (lpGameModeInterface->GetCurrentState()->GetGameModeType())
     {
-        leResult = E_MODE_ONLINE_ENTRANCE;
+    case E_MODE_ONLINE_FREE_BURN_LOBBY:
+        if (leState == E_GMS_ONLINE_LOADING || leState == E_GMS_INTRO)
+        {
+            leResult = E_MODE_ONLINE_ENTRANCE;
+        }
+        break;
     }
     return leResult;
 }
@@ -464,7 +470,7 @@ void PresentationEffect::UpdateParams(f32 lf32TimeStep)
     if (mMode.HasChangedTo(E_MODE_ONLINE_ENTRANCE))
     {
         PlayStream(static_cast<CgsSound::Logic::Command::QueueElement>(
-            CgsSound::Playback::Name::MakeHash("OnlineEntry")));
+            CgsSound::Playback::Name("OnlineEntry").GetValue()));   // DWARF lists Name::Name() here
         mu8StreamOutput = 9;
     }
 }
