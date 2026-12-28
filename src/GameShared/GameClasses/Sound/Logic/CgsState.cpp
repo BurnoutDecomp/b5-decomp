@@ -538,7 +538,8 @@ State::~State()
 // (object list at +0x20) and 0x826A52E4..0x826A52F4 (control list at +0x1C): the first effect whose id matches.
 EffectBase* State::GetEffectObject(s32 liId)
 {
-    for (EffectBase* CurSFXOBj = mpHeadEffectObject; CurSFXOBj; CurSFXOBj = CurSFXOBj->mpNextEffectBase)
+    EffectBase* CurSFXOBj = mpHeadEffectObject;
+    for (; CurSFXOBj; CurSFXOBj = CurSFXOBj->mpNextEffectBase)
     {
         if (CurSFXOBj->GetEffectID() == liId)
             return CurSFXOBj;
@@ -548,12 +549,14 @@ EffectBase* State::GetEffectObject(s32 liId)
 
 EffectBase* State::GetEffectControl(s32 liId)
 {
-    for (EffectBase* CurSFXCtl = mpHeadEffectControl; CurSFXCtl; CurSFXCtl = CurSFXCtl->mpNextEffectBase)
+    // PS3 lines :760 to :769: the search leaves the loop and returns the pointer; GetEffectObject returns from inside (:743, :746).
+    EffectBase* CurSFXCtl = mpHeadEffectControl;
+    for (; CurSFXCtl; CurSFXCtl = CurSFXCtl->mpNextEffectBase)
     {
         if (CurSFXCtl->GetEffectID() == liId)
-            return CurSFXCtl;
+            break;
     }
-    return 0;
+    return CurSFXCtl;
 }
 
 } // namespace Logic

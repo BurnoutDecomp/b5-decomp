@@ -2295,11 +2295,7 @@ void ProgressionManager::OnEventFinishUpdateProfile(GsmIO::GameActionQueue* lpGa
 
             if (lpRaceEventData->IsSpecialEvent() == true)
             {
-                // Measured 97.1 (BrnGameStateUnity). Remaining difference: ARTIST tests this flag as a mask on the shared
-                // flags load (rlwinm 0,27,27 at 0x823A0210) and reloads it for EnableFlags (0x823A021C); ours extracts the
-                // bit (srwi / clrlwi) and keeps the load. `(GetFlags() & X) == 0` gives the mask but swaps the
-                // lpEvent / lpRaceEventData registers (91.7), so IsFlagSet, the DWARF accessor, stays.
-                if (lpEvent->IsFlagSet(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE) == false)
+                if ((lpEvent->GetFlags() & ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE) == 0)
                 {
                     lpEvent->EnableFlags(ProfileEvent::E_FLAG_RANK_WIN | ProfileEvent::E_FLAG_WON_EVENT_BEFORE);
 
@@ -2321,14 +2317,13 @@ void ProgressionManager::OnEventFinishUpdateProfile(GsmIO::GameActionQueue* lpGa
                         mbCheckAllWinTypesArmed = true;
                         meModeToCheckForAllWinTypes = static_cast<RaceEventData::EModeType>(lpRaceEventData->GetMode());
                     }
-
-                    lpEvent->EnableFlags(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE);
                 }
                 else
                 {
                     lbSpecialEventWonBefore = true;
-                    lpEvent->EnableFlags(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE);
                 }
+                // Once behind both arms, where the PS3 build joins them (0x2B56A0); ARTIST ends each arm with a copy (0x823A0310, 0x823A032C).
+                lpEvent->EnableFlags(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE);
             }
             else
             {

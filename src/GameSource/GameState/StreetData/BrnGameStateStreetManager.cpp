@@ -63,7 +63,12 @@ namespace BrnGameState
     const f32  KF_UPCOMING_ROADS_STICKY_TIME_RACE         = 0.1f;            // :49, 0x820213BC
     const s32  KI_MIN_NODES_FOR_DECISION                  = 2;               // :50
     const s32  KI_ROUTE_ROAD_PREDICTION_LOOKAHEAD_NODES   = 13;              // :51
+    const f32  KF_MIN_DISTANCE_FOR_DECSION                = 500.0f;          // :52, unread; no word of its own in the ARTIST run 0x820213B0..0x820213D0
     const f32  KF_TIME_IN_JUNCTION_TO_KILL_UPCOMING       = 2.0f;            // :53, 0x820213C0
+    const f32  KI_MIN_TIME_GOING_WRONG_WAY                = 10.0f;           // :54, 0x820213C4
+    const f32  KF_MIN_TIME_BEFORE_WE_SHOW_SIGN            = 4.0f;            // :56, 0x820213C8
+    const f32  KF_MIN_DISTANCE_BEFORE_WE_SHOW_SIGN        = 50.0f;           // :57, 0x820213CC
+    const f32  KF_ROUTE_GUIDANCE_LOCK_TIME                = 1.0f;            // :59, 0x820213D0
 
     // :61..:64, the four interstate section road indices.
     const BrnStreetData::RoadIndex KI_INTERSTATE_SECTION_1 = 52;
@@ -2022,7 +2027,7 @@ namespace BrnGameState
                             mSecondLastNode        = lNodePos;
                             miLastRoadNodeIndex    = liNodeIndex;
 
-                            if ( mbLockRightSign && mfGuidanceLockTime < 1.0f )
+                            if ( mbLockRightSign && mfGuidanceLockTime < KF_ROUTE_GUIDANCE_LOCK_TIME )
                             {
                                 mbRightRoadHighlighted = true;
                                 SendUpcomingRoadMessage( lpOutput, lpLastAICarOutputInterface, true, lpActiveRaceCarInterface );
@@ -2032,8 +2037,8 @@ namespace BrnGameState
                             // Four seconds at the current speed (ARTIST 0x8234F3C0 reads mfSpeedMPH +0x3CC).
                             lfDistanceToRoadChange = CalculateDistanceToTurning( lpLastAICarOutputInterface, lpActiveRaceCarInterface );
                             lfPlayerSpeed = lpActiveRaceCarInterface->GetRaceCarState( lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex() )->mfSpeedMPH;
-                            lfPlayerSpeed *= CgsCore::KF_MPH_TO_MPS;   // then four seconds (0x820211D4) or 50 m (0x820238DC)
-                            if ( ( lfPlayerSpeed * 4.0f > lfDistanceToRoadChange || lfDistanceToRoadChange < 50.0f )
+                            lfPlayerSpeed *= CgsCore::KF_MPH_TO_MPS;
+                            if ( ( lfPlayerSpeed * KF_MIN_TIME_BEFORE_WE_SHOW_SIGN > lfDistanceToRoadChange || lfDistanceToRoadChange < KF_MIN_DISTANCE_BEFORE_WE_SHOW_SIGN )
                               && lfDistanceToRoadChange != 0.0f )
                             {
                                 mfGuidanceLockTime = 0.0f;
@@ -2067,7 +2072,7 @@ namespace BrnGameState
                             mSecondLastNode       = lNodePos;
                             miLastRoadNodeIndex   = liNodeIndex;
 
-                            if ( mbLockLeftSign && mfGuidanceLockTime < 1.0f )
+                            if ( mbLockLeftSign && mfGuidanceLockTime < KF_ROUTE_GUIDANCE_LOCK_TIME )
                             {
                                 mbLeftRoadHighlighted = true;
                                 SendUpcomingRoadMessage( lpOutput, lpLastAICarOutputInterface, true, lpActiveRaceCarInterface );
@@ -2076,8 +2081,8 @@ namespace BrnGameState
 
                             lfDistanceToRoadChange = CalculateDistanceToTurning( lpLastAICarOutputInterface, lpActiveRaceCarInterface );
                             lfPlayerSpeed = lpActiveRaceCarInterface->GetRaceCarState( lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex() )->mfSpeedMPH;
-                            lfPlayerSpeed *= CgsCore::KF_MPH_TO_MPS;   // then four seconds (0x820211D4) or 50 m (0x820238DC)
-                            if ( ( lfPlayerSpeed * 4.0f > lfDistanceToRoadChange || lfDistanceToRoadChange < 50.0f )
+                            lfPlayerSpeed *= CgsCore::KF_MPH_TO_MPS;
+                            if ( ( lfPlayerSpeed * KF_MIN_TIME_BEFORE_WE_SHOW_SIGN > lfDistanceToRoadChange || lfDistanceToRoadChange < KF_MIN_DISTANCE_BEFORE_WE_SHOW_SIGN )
                               && lfDistanceToRoadChange != 0.0f )
                             {
                                 mfGuidanceLockTime = 0.0f;
@@ -2119,8 +2124,8 @@ namespace BrnGameState
             mfGuidanceLockTime = 0.0f;
         }
 
-        mbRightRoadHighlighted = mbLockRightSign;
         mbLeftRoadHighlighted  = mbLockLeftSign;
+        mbRightRoadHighlighted = mbLockRightSign;
 
         SendUpcomingRoadMessage( lpOutput, lpLastAICarOutputInterface, true, lpActiveRaceCarInterface );
     }

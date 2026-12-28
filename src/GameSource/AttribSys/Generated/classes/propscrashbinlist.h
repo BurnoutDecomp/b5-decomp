@@ -42,6 +42,9 @@ namespace Gen
         static const u64 KU_CLASS_KEY = 0x963577B14F10D01Full;
         explicit propscrashbinlist(Collection* lpCollection = 0, void* lpOwner = 0);
 
+        // DWARF propscrashbinlist.h:32: hides Instance::Change.
+        void Change(const Collection* lpCollection) { Instance::Change(lpCollection); }
+
         // DWARF `void ChangeWithDefault(Attribute::Key)`.
         void ChangeWithDefault(u64 luCollectionKey)
         {

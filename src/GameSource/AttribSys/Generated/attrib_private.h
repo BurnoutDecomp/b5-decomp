@@ -8,7 +8,7 @@
 //                            Attrib::Array* ToArray(); const Attrib::Array* ToArray() const; };
 //
 // The generated array accessors (worldemitterlist::mWorldEmitters,
-// languagestreamconfiguration::GetContentSpecsData, speechdata::OnlineVoiceOvers,
+// languagestreamconfiguration::ContentSpecs, speechdata::OnlineVoiceOvers,
 // songlist::Songs, sampletags::*, burnoutglobaldata::*) reinterpret an array
 // attribute's data pointer as an Attrib::Private* and ask it for the live element
 // count before indexing. Only GetLength() is exercised on the X360 ledger; its body

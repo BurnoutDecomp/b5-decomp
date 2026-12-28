@@ -29,24 +29,25 @@ namespace Gen
         // DWARF languagestreamconfiguration.h:22: the collection by its key.
         explicit languagestreamconfiguration(u64 luKey, void* lpOwner = 0);
 
-        // Resolve the per-index data pointer for this instance's ContentSpecs array
-        // attribute. REAL X360 function @0x82686D80. Bounds-checks luIndex against the
-        // array header's Private::GetLength(); out-of-range returns the shared
-        // DefaultDataArea(4) sentinel (a single zeroed u32), otherwise returns a byte
-        // pointer into the block: 4*(luIndex+2) + base — an 8-byte header skip
-        // (count/capacity words) followed by 4-byte-stride elements, i.e.
-        // &((u32*)mpAttributeData)[luIndex + 2].
+        // DWARF languagestreamconfiguration.h:84: the class's layout, the array's Private header before its elements.
+        struct _LayoutStruct
+        {
+            Private _Array_ContentSpecs;
+            u32     ContentSpecs[6];
+        };
+
         bool IsValid() const { return Instance::IsValid(); }
         // DWARF languagestreamconfiguration.h:35: re-point the instance at the RefSpec's collection, or the class default (ARTIST
         // calls Attrib::Instance::ChangeWithDefault 0x8280D258 from MusicEffect::GetStreamFromVideoName 0x826BBA24).
         void ChangeWithDefault(const RefSpec& lrRefSpec) { Instance::ChangeWithDefault(lrRefSpec); }
-        const void* GetContentSpecsData(u32 luIndex) const;
-        // DWARF languagestreamconfiguration.h:118 ContentSpecs(unsigned index) and Num_ContentSpecs(): the array's length is
-        // its Private header's GetLength(), the element the accessor above.
-        unsigned int Num_ContentSpecs() const { return static_cast<const Private*>(mpAttributeData)->GetLength(); }
+        // DWARF languagestreamconfiguration.h:120 / :118 (local lp). ARTIST keeps ContentSpecs out of line at 0x82686D80:
+        // the element after the 8-byte Private header, or the shared default area when luIndex is out of range.
+        unsigned int Num_ContentSpecs() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->_Array_ContentSpecs.GetLength(); }
         const u32& ContentSpecs(u32 luIndex) const
         {
-            return *static_cast<const u32*>(GetContentSpecsData(luIndex));
+            const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+            return luIndex < lp->_Array_ContentSpecs.GetLength() ? lp->ContentSpecs[luIndex]
+                                                                 : *static_cast<const u32*>(DefaultDataArea(sizeof(u32)));
         }
     };
 
@@ -82,18 +83,6 @@ namespace Gen
             AssertOnClassCheck(GetClass(), KU_LANGUAGESTREAMCONFIGURATION_CLASS, GetCollection());
         if (!mpAttributeData)
             mpAttributeData = DefaultDataArea(0x20u);
-    }
-
-    // X360 @0x82686D80: v2 = *(this+4) (mpAttributeData, the ContentSpecs array's data
-    // block). If luIndex >= Private::GetLength(v2) return DefaultDataArea(4); else return
-    // 4*(luIndex+2) + v2.
-    inline const void* languagestreamconfiguration::GetContentSpecsData(u32 luIndex) const
-    {
-        void* lpArrayData = mpAttributeData;
-        if (luIndex < static_cast<const Private*>(lpArrayData)->GetLength())
-            return reinterpret_cast<u8*>(lpArrayData) + 4 * (luIndex + 2);
-        else
-            return DefaultDataArea(4u);
     }
 }
 }
