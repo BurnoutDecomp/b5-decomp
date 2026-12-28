@@ -28,11 +28,6 @@ namespace audio
 namespace core
 {
 
-// The cost model's weights, in the units LoadDistributionCalc divides out (audio PDB static members).
-const f32 FastFirEngine::K_FFT = 25.15f;  // ARTIST 0x8214AFB4, per channel per N log2 N
-const f32 FastFirEngine::K_MAC = 19.22f;  // ARTIST 0x8214AFB8, per complex MAC sample
-const f32 FastFirEngine::K_OADD = 50.09f; // ARTIST 0x8214AFBC, per output channel per sample
-
 // -------------------------------------------------------------------------------------
 // FastFirEngine::FastFirEngine -- clear only the running-state / handle slots the console
 // writes (the sizing/pointer members are set later by Configure). Store order matches.
@@ -112,123 +107,104 @@ int FastFirEngine::SetChannels(s32 inputChannels, s32 outputChannels)
 // (blockSize-a4)/blockSize * 100.0 (flt_8214AED0). The dead compiler trap checks (__twllei /
 // __twlgei divide guards) are dropped -- the divisions express them.
 // -------------------------------------------------------------------------------------
-int FastFirEngine::Configure(s32 mixFrameSamples, s32 blockSize, s32 retainedBlockSamples,
-                             s32 retainedFFTSamples, s32 filterChannels, s32 impulseSamples,
-                             s16 *pImpulse, bool swapData)
+int FastFirEngine::Configure(s32 numMixFrameSamples, s32 numBlockSamples, s32 numRetainedBlockSamples,
+                             s32 numRetainedFFTSamples, s32 numFilterChannels, s32 numFilterSamples,
+                             s16 *pFastFirEngineIR, bool swapData)
 {
     if (mpBuffer)
         Reset();
 
-    // Partition the impulse response into blockSize-sample blocks; a partial tail becomes
-    // its own (shorter) block.
-    if (impulseSamples % blockSize == 0)
+    // The impulse response in blocks of numBlockSamples; what is left over is a shorter block of its own.
+    if (numFilterSamples % numBlockSamples == 0)
     {
-        miField34 = blockSize;
-        miNumBlocks = impulseSamples / blockSize;
+        miNumBlocks = numFilterSamples / numBlockSamples;
+        miField34 = numBlockSamples;
     }
     else
     {
-        miField34 = impulseSamples % blockSize;
-        miNumBlocks = impulseSamples / blockSize + 1;
+        miNumBlocks = numFilterSamples / numBlockSamples + 1;
+        miField34 = numFilterSamples % numBlockSamples;
     }
 
-    miFrameLen = mixFrameSamples;   // +0x38 (samples delivered per Filter call)
-    miBlockLen = blockSize;  // +0x3C
-    miField50 = blockSize;   // +0x50
+    miFrameLen = numMixFrameSamples;
+    miBlockLen = numBlockSamples;
+    mfField60 = (static_cast<f32>(numBlockSamples - numRetainedBlockSamples) / static_cast<f32>(numBlockSamples)) * 100.0f;
 
-    const s32 fftClearLen = 2 * blockSize + 2;
-    miFftClearLen = fftClearLen; // +0x40
+    // The transform's length in whole vectors.
+    miFftClearLen = 2 * numBlockSamples + 2;
+    s32 fftLength = miFftClearLen / 16;
+    if (miFftClearLen % 16)
+        ++fftLength;
+    fftLength *= 16;
 
-    // mfField60 = ((blockSize - retainedBlockSamples) / blockSize) * 100  (overlap percentage).
-    mfField60 = (static_cast<f32>(blockSize - retainedBlockSamples) / static_cast<f32>(blockSize)) * 100.0f;
+    miField50 = numBlockSamples;
+    miField44 = numRetainedFFTSamples;
+    miField4C = numRetainedFFTSamples;
+    miBlockStride = fftLength;
+    miBlockFftLen = fftLength;
+    miNumPasses = numBlockSamples / numMixFrameSamples;
 
-    // Transform length rounded up to a multiple of 16.
-    s32 v37 = fftClearLen / 16;
-    if (fftClearLen % 16)
-        ++v37;
-    const s32 blockFftLen = 16 * v37;
+    miConvBytes = 4 * miOutputChannels * fftLength;
+    const u32 inputBytes = 4 * miInputChannels * fftLength;
+    const u32 filterBytes = miNumBlocks * miInputChannels * miField44 * sizeof(f32);
+    const u32 outputBytes = 8 * miOutputChannels * numBlockSamples;
+    const u32 totalBytes = 2 * inputBytes + miNumPasses * sizeof(LoadRecord) + miConvBytes + outputBytes + filterBytes;
 
-    const s32 outputChannels = miOutputChannels; // v38 (a1[30])
-    const s32 inputChannels = miInputChannels;   // v40 (a1[29])
+    // Straight to the System allocator's aligned Alloc (flags 1, align 16, offset 0).
+    mpBuffer = System::GetInstance()->mpAllocator->Alloc(totalBytes, "Reverb IR Buffer", 1, 16, 0);
+    XMemSet(mpBuffer, 0, totalBytes);
 
-    miField44 = retainedFFTSamples;              // +0x44
-    miField4C = retainedFFTSamples;              // +0x4C
-    miBlockStride = blockFftLen; // +0x48
-    miBlockFftLen = blockFftLen; // +0x24
-    miNumPasses = blockSize / mixFrameSamples; // +0x54
-
-    // Byte spans of the sub-regions inside the single scratch block.
-    const s32 numBlocks = miNumBlocks;
-    const s32 numPasses = blockSize / mixFrameSamples;                        // v42
-    const s32 outPartBytes = 8 * outputChannels * blockSize;           // v44
-    const s32 inFreqBytes = 4 * inputChannels * blockFftLen;           // v45
-    const s32 convBytes = 4 * outputChannels * blockFftLen;            // v46
-    const s32 impFreqBytes = 4 * numBlocks * inputChannels * retainedFFTSamples;       // v47
-
-    miConvBytes = convBytes; // +0x20
-
-    const u32 totalBytes = static_cast<u32>(
-        2 * (6 * numPasses + inFreqBytes) + convBytes + outPartBytes + impFreqBytes); // v48
-
-    // Straight to the System allocator's aligned Alloc (flags 1, align 16, offset 0); the
-    // console does not go through System::Alloc here.
-    void *buffer = System::GetInstance()->mpAllocator->Alloc(totalBytes, "Reverb IR Buffer", 1, 16, 0);
-    mpBuffer = buffer;
-    XMemSet(buffer, 0, totalBytes);
-
-    // Carve the sub-region bases (the asm walks a running byte cursor).
-    char *cursor = static_cast<char *>(buffer);
+    char *cursor = static_cast<char *>(mpBuffer);
     mpInput[0] = reinterpret_cast<f32 *>(cursor);
-    cursor += inFreqBytes;
+    cursor += inputBytes;
     mpInput[1] = reinterpret_cast<f32 *>(cursor);
-    cursor += inFreqBytes;
+    cursor += inputBytes;
     mpFreq = reinterpret_cast<f32 *>(cursor);
-    cursor += impFreqBytes;
+    cursor += filterBytes;
     mpConv = reinterpret_cast<f32 *>(cursor);
-    cursor += convBytes;
+    cursor += miConvBytes;
     mpOutput[0] = reinterpret_cast<f32 *>(cursor);
-    cursor += outPartBytes / 2;
+    cursor += outputBytes / 2;
     mpOutput[1] = reinterpret_cast<f32 *>(cursor);
-    cursor += outPartBytes / 2;
+    cursor += outputBytes / 2;
     mpDist = reinterpret_cast<LoadRecord *>(cursor);
 
-    // log2 of the (2*blockSize) transform size for the FFT allocation.
-    s32 sizeLog2 = 0;
-    for (s32 n = 2 * blockSize; n > 1; n /= 2)
-        ++sizeLog2;
+    // The transform's order.
+    s32 fftOrder = 0;
+    for (s32 n = 2 * numBlockSamples; n > 1; n /= 2)
+        ++fftOrder;
 
     if (!mFFTInstance.pData)
     {
-        FFT_Alloc(sizeLog2, false, &mFFTInstance);
+        FFT_Alloc(fftOrder, false, &mFFTInstance);
         FFT_Init(mFFTInstance.pData);
     }
 
-    miField28 = filterChannels;             // +0x28
-    mpImpulse = pImpulse;       // +0x10
-    const s32 impStride = retainedFFTSamples + 8;     // v60
-    miField58 = impStride;      // +0x58
+    miField28 = numFilterChannels;
+    miField58 = miField44 + 8;
+    mpImpulse = pFastFirEngineIR;
 
-    // History-prime walk. In the X360 build this loop carries NO memory side effect (the
-    // body was folded away by the compiler); reproduced faithfully for parity.
     if (swapData == 1)
     {
-        const s32 guard = miNumBlocks * impStride * filterChannels;
-        if (guard > 0)
+        s16 *p = pFastFirEngineIR;
+        for (s32 n = 0; n < miField58 * miNumBlocks * miField28; ++n)
         {
-            s16 *pWalk = pImpulse;
-            s32 count = 0;
-            do
-            {
-                ++count;
-                pWalk += 2;
-            } while (count < miField58 * miNumBlocks * miField28);
-            (void)pWalk;
+            // Nothing is left of the swap on this console but its loop (0x82B6F2E4..0x82B6F304).
+            const s16 value = *p;
+            *p = value;
+            ++p;
         }
     }
 
-    LoadDistributionCalc(this, sizeLog2, miNumBlocks);
+    LoadDistributionCalc(this, fftOrder, miNumBlocks);
     return 1;
 }
+
+// The cost model's weights, in the units LoadDistributionCalc divides out (audio PDB static members). ARTIST holds
+// them behind Configure's string (0x8214AFA0).
+const f32 FastFirEngine::K_FFT = 25.15f;  // ARTIST 0x8214AFB4, per channel per N log2 N
+const f32 FastFirEngine::K_MAC = 19.22f;  // ARTIST 0x8214AFB8, per complex MAC sample
+const f32 FastFirEngine::K_OADD = 50.09f; // ARTIST 0x8214AFBC, per output channel per sample
 
 // -------------------------------------------------------------------------------------
 // FastFirEngine::Filter @0x82B6D068 -- process one frame:

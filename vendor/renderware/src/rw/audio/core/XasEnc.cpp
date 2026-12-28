@@ -27,11 +27,6 @@ namespace core
 
 namespace
 {
-const f32 KF_FULL_SCALE = 32767.0f;
-const f32 KF_HEADER_ROUND = 8.0f;         // rounds a header sample to its 12-bit grid
-const f32 KF_BEST_ERROR_INIT = 1.0e9f;
-const f32 KF_SILENT_ERROR = 7.0f;         // predictor 0 is taken outright at or below this
-
 // The four second-order predictors, {c0 (previous sample), c1 (sample before)} pairs, as
 // stored in the image's rodata.
 const f32 KAF_PREDICTOR[4][2] = {
@@ -44,51 +39,9 @@ const f32 KAF_PREDICTOR[4][2] = {
 enum
 {
     KI_RESIDUALS = 30, // samples per block after the two header samples
-    KI_PREDICTORS = 4,
-    KI_MAX_SHIFT = 12
+    KI_PREDICTORS = 4
 };
 
-// A header sample: scaled, rounded by +8, truncated, its low nibble cleared, and clamped
-// from above only.
-s32 HeaderSample(f32 afSample)
-{
-    s32 liValue = static_cast<s32>((afSample * KF_FULL_SCALE + KF_HEADER_ROUND)) & ~0xF;
-    if (liValue > 0x7FF0)
-        liValue = 0x7FF0;
-    return liValue;
-}
-
-// The block shift: the number of leading positions, from bit 14 down, before the peak
-// error (rounded at three bits below each probe) reaches a set bit, at most 12.
-s32 ShiftForPeak(f32 afPeakError)
-{
-    s32 liPeak = static_cast<s32>(afPeakError);
-    if (liPeak > 0x7FFF)
-        liPeak = 0x7FFF;
-    if (liPeak < -0x8000)
-        liPeak = -0x8000;
-
-    s32 liShift = 0;
-    for (s32 liMask = 0x4000; liShift < KI_MAX_SHIFT; liMask >>= 1)
-    {
-        if (((liMask >> 3) + liPeak) & liMask)
-            break;
-        ++liShift;
-    }
-    return liShift;
-}
-
-// Quantise one scaled residual: round at bit 11, keep the top four bits of the 16-bit
-// range, clamp to s16.
-s32 QuantiseResidual(f32 afScaled)
-{
-    s32 liValue = (static_cast<s32>(afScaled) + 0x800) & ~0xFFF;
-    if (liValue > 0x7FFF)
-        liValue = 0x7FFF;
-    if (liValue < -0x8000)
-        liValue = -0x8000;
-    return liValue;
-}
 } // namespace
 
 // -------------------------------------------------------------------------------------
@@ -113,101 +66,122 @@ abort:   // the form and the label of Xas1Enc::CreateInstance
     return 0;
 }
 
+// The four second-order predictors, {previous sample, sample before} pairs (0x8217F5C8).
+const f32 XasEnc::sFilterPairs[4][2] = {
+    { 0.0f, 0.0f },
+    { -0.9375f, 0.0f },
+    { -1.796875f, 0.8125f },
+    { -1.53125f, 0.859375f },
+};
+
 // -------------------------------------------------------------------------------------
 // EncodeBlock -- per channel: take the first two frames as the header samples, pick the
 // predictor whose largest open-loop error over the remaining 30 frames is smallest
 // (predictor 0 wins at once when its error is at most 7), derive the shift from that peak
 // error, then quantise the stored open-loop errors against a closed-loop history that
 // starts from zero. The selected predictor index is NOT reset between channels.
+// The X360 audio debug data names src, dest, channels, smp1, dstarr, tempint and maxerror; the locals kept in registers
+// have names of ours. Both row pointers step through the frame and are indexed by channel (0x82BA6EF0, 0x82BA6F50).
 // -------------------------------------------------------------------------------------
-void XasEnc::EncodeBlock(f32 *pafFrames, u8 *pOutput, s32 iNumChannels)
+void XasEnc::EncodeBlock(f32 *src, u8 *dest, s32 channels)
 {
-    s32 liPredictor = 0;
-    u8 *lpHeader1 = pOutput + 2 * iNumChannels;   // the second header-word row
-    u8 *lpResidualBase = lpHeader1 + 2 * iNumChannels;
+    s32 predictor = 0;
 
-    for (s32 liChannel = 0; liChannel < iNumChannels; ++liChannel)
+    for (s32 chan = 0; chan < channels; ++chan)
     {
-        const f32 *lpFrame0 = pafFrames + liChannel;
-        const s32 liHeader0 = HeaderSample(lpFrame0[0]);
-        const s32 liHeader1 = HeaderSample(lpFrame0[iNumChannels]);
-        const f32 *lpRest = lpFrame0 + 2 * iNumChannels;
+        f32 dstarr[KI_PREDICTORS][KI_RESIDUALS];
+        f32 maxerror[KI_PREDICTORS];
+        f32 minerror = 1.0e9f;
 
-        f32 lfBestError = KF_BEST_ERROR_INIT;
-        f32 lafPeakError[KI_PREDICTORS];
-        f32 lafError[KI_PREDICTORS][KI_RESIDUALS];
+        // The two header samples: scaled, rounded to twelve bits, clamped from above only.
+        const f32 *in = src;
+        s32 header0 = static_cast<s32>(in[chan] * 32767.0f + 8.0f) & ~0xF;
+        in += channels;
+        s32 header1 = static_cast<s32>(in[chan] * 32767.0f + 8.0f) & ~0xF;
+        if (header0 > 0x7FF0)
+            header0 = 0x7FF0;
+        if (header1 > 0x7FF0)
+            header1 = 0x7FF0;
+        in += channels;
 
-        for (s32 liK = 0; liK < KI_PREDICTORS; ++liK)
+        f32 hist1, hist2;
+        hist1 = hist2 = 0.0f;
+
+        for (s32 k = 0; k < KI_PREDICTORS; ++k)
         {
-            const f32 lfC0 = KAF_PREDICTOR[liK][0];
-            const f32 lfC1 = KAF_PREDICTOR[liK][1];
-            f32 lfPeak = 0.0f;
-            lafPeakError[liK] = 0.0f;
-
-            s32 liPrev1 = liHeader1;
-            s32 liPrev2 = liHeader0;
-            const f32 *lpIn = lpRest;
-            for (s32 liN = 0; liN < KI_RESIDUALS; ++liN)
+            s32 smp1 = header1;
+            s32 smp2 = header0;
+            maxerror[k] = 0.0f;
+            const f32 *p = in + chan;
+            for (s32 n = 0; n < KI_RESIDUALS; ++n)
             {
-                const f32 lfScaled = *lpIn * KF_FULL_SCALE;
-                f32 lfError = (static_cast<f32>(liPrev1) * lfC0 +
-                               static_cast<f32>(liPrev2) * lfC1) + lfScaled;
-                lafError[liK][liN] = lfError;
-                if (!(lfError > 0.0f))
-                    lfError = -lfError;
-                if (!(lfPeak >= lfError))
-                    lfPeak = lfError;
-
-                liPrev2 = liPrev1;
-                liPrev1 = static_cast<s32>(lfScaled);
-                lpIn += iNumChannels;
+                const f32 sample = p[n * channels] * 32767.0f;
+                f32 error = smp2 * sFilterPairs[k][1] + smp1 * sFilterPairs[k][0] + sample;
+                dstarr[k][n] = error;
+                if (!(error > 0.0f))
+                    error = -error;
+                if (!(maxerror[k] >= error))
+                    maxerror[k] = error;
+                smp2 = smp1;
+                smp1 = static_cast<s32>(sample);
             }
-            lafPeakError[liK] = lfPeak;
-
-            if (!(lfBestError <= lfPeak))
+            if (!(minerror <= maxerror[k]))
             {
-                lfBestError = lfPeak;
-                liPredictor = liK;
+                minerror = maxerror[k];
+                predictor = k;
             }
-            if (liK == 0 && lafPeakError[0] <= KF_SILENT_ERROR)
+            if (k == 0 && maxerror[0] <= 7.0f)
             {
-                liPredictor = 0;
+                predictor = 0;
                 break;
             }
         }
 
-        const s32 liShift = ShiftForPeak(lafPeakError[liPredictor]);
+        // The peak error decides the shift: the leading positions free below bit 14, at most 12.
+        s32 tempint = static_cast<s32>(maxerror[predictor]);
+        if (tempint > 0x7FFF)
+            tempint = 0x7FFF;
+        if (tempint < -0x8000)
+            tempint = -0x8000;
 
-        const s32 liWord0 = liHeader0 | liPredictor;
-        const s32 liWord1 = liShift | liHeader1;
-        pOutput[2 * liChannel] = static_cast<u8>(liWord0);
-        pOutput[2 * liChannel + 1] = static_cast<u8>(liWord0 >> 8);
-        lpHeader1[2 * liChannel] = static_cast<u8>(liWord1);
-        lpHeader1[2 * liChannel + 1] = static_cast<u8>(liWord1 >> 8);
-
-        const f32 lfC0 = KAF_PREDICTOR[liPredictor][0];
-        const f32 lfC1 = KAF_PREDICTOR[liPredictor][1];
-        const f32 lfScale = static_cast<f32>(1 << liShift);
-        f32 lfHist1 = 0.0f;
-        f32 lfHist2 = 0.0f;
-        u8 *lpResidual = lpResidualBase + liChannel;
-
-        for (s32 liJ = 0; liJ < KI_RESIDUALS; ++liJ)
+        s32 mask = 0x4000;
+        s32 shift;
+        for (shift = 0; shift < 12; ++shift)
         {
-            const f32 lfTarget = (lfC1 * lfHist2 + lfHist1 * lfC0) + lafError[liPredictor][liJ];
-            s32 liCode = QuantiseResidual(lfScale * lfTarget);
-            if (liJ & 1)
+            if (((mask >> 3) + tempint) & mask)
+                break;
+            mask >>= 1;
+        }
+
+        const s32 word0 = header0 | predictor;
+        const s32 word1 = shift | header1;
+        u8 *out = dest;
+        out[chan * 2] = static_cast<u8>(word0);
+        out[chan * 2 + 1] = static_cast<u8>(word0 >> 8);
+        out += channels * 2;
+        out[chan * 2] = static_cast<u8>(word1);
+        out[chan * 2 + 1] = static_cast<u8>(word1 >> 8);
+        out += channels * 2 + chan;
+
+        for (s32 n = 0; n < KI_RESIDUALS; ++n)
+        {
+            const f32 target = hist1 * sFilterPairs[predictor][0] + hist2 * sFilterPairs[predictor][1] + dstarr[predictor][n];
+            s32 code = (static_cast<s32>((1 << shift) * target) + 0x800) & ~0xFFF;
+            if (code > 0x7FFF)
+                code = 0x7FFF;
+            if (code < -0x8000)
+                code = -0x8000;
+            if (n & 1)
             {
-                *lpResidual = static_cast<u8>(*lpResidual | ((liCode >> 12) & 0xF));
-                lpResidual += iNumChannels;
+                *out |= (code >> 12) & 0xF;
+                out += channels;
             }
             else
             {
-                *lpResidual = static_cast<u8>((liCode >> 8) & 0xF0);
+                *out = static_cast<u8>((code >> 8) & 0xF0);
             }
-            liCode >>= liShift;
-            lfHist2 = lfHist1;
-            lfHist1 = static_cast<f32>(liCode) - lfTarget;
+            hist2 = hist1;
+            hist1 = static_cast<f32>(code >> shift) - target;
         }
     }
 }

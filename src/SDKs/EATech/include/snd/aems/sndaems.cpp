@@ -2168,11 +2168,11 @@ void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
 
             ModuleInstanceHeader* lpHeader = reinterpret_cast<ModuleInstanceHeader*>(lpInstance);
             lpModule->mInstanceList.Push(&lpHeader->mModuleLink);
-            lpHeader->mpData = lpInstance + sizeof(ModuleInstanceHeader);
             lpHeader->mpProgram = static_cast<const u8*>(lpModule->mpProgram);
+            lpHeader->mpData = lpInstance + sizeof(ModuleInstanceHeader);
             sndaems.timerclient.Push(&lpHeader->mUpdateLink);
 
-            u8* lpCursor = lpHeader->mpData;
+            u8* lpCursor = lpInstance + sizeof(ModuleInstanceHeader);
             if (lpModule->mbHasDestructor)
             {
                 AemsDef::ClassDestructorState* lpState = reinterpret_cast<AemsDef::ClassDestructorState*>(lpCursor);
@@ -2197,13 +2197,15 @@ void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
                 apClass->SubscribeMemberDataFast(&lpState->mClient);
                 lpCursor += 0x14 + sizeof(u32) * lpState->muParameterCount;
             }
+            // The function records are walked by a pointer of their own, as in SNDAEMSI_updatedestroy.
+            u8* lpFunction = lpCursor;
             for (s32 liFunction = 0; liFunction < lpModule->muFunctionCount; ++liFunction)
             {
-                AemsDef::FunctionState* lpState = reinterpret_cast<AemsDef::FunctionState*>(lpCursor);
-                lpState->mClient.mpContext = lpCursor;
+                AemsDef::FunctionState* lpState = reinterpret_cast<AemsDef::FunctionState*>(lpFunction);
+                lpState->mClient.mpContext = lpFunction;
                 lpState->mClient.mpfnCallback = &CsisFunctionCallback;
                 lpState->mFunction.SubscribeFast(&lpState->mClient);
-                lpCursor += 0x1C + sizeof(u32) * lpState->muParameterCount;
+                lpFunction += 0x1C + sizeof(u32) * lpState->muParameterCount;
             }
             ++lpModule->muCurrentInstances;
         }
@@ -2239,11 +2241,13 @@ int SNDAEMSI_updatedestroy(AemsDef::DESTROYSTATE* apState)
             apState->mpClass->UnsubscribeMemberDataFast(reinterpret_cast<Csis::ClassClientNode*>(lpCursor));
             lpCursor += 0x14 + sizeof(u32) * lpCursor[0x10];
         }
+        // The function records are walked by a pointer of their own (it shares r30 with the cursor, 0x82B6FFD8..0x82B6FFFC).
+        u8* lpFunction = lpCursor;
         for (s32 liFunction = 0; liFunction < apState->mpModule->muFunctionCount; ++liFunction)
         {
-            reinterpret_cast<Csis::Function*>(lpCursor)->UnsubscribeFast(
-                reinterpret_cast<Csis::Function::Subscriber*>(lpCursor + 8));
-            lpCursor += 0x1C + sizeof(u32) * lpCursor[0x18];
+            reinterpret_cast<Csis::Function*>(lpFunction)->UnsubscribeFast(
+                reinterpret_cast<Csis::Function::Subscriber*>(lpFunction + 8));
+            lpFunction += 0x1C + sizeof(u32) * lpFunction[0x18];
         }
 
         const s32* lpOffsets = ModuleRecordOffsets(apState->mpModule);

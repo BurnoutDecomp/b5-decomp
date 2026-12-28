@@ -756,9 +756,9 @@ namespace CgsMemory
                     return MemoryIO::E_RESULT_NOT_ENOUGH_GLOBAL_BLOCKS;
                 }
                 lChild.SetBlockSize(liResource, lpParams->mau16ChildBankBlockSizes[liResource]);
-                lChild.SetNumBlocks(liResource, static_cast<u16>(luRequiredChildBlocks[liResource]));
                 lChild.SetFirstBlock(liResource, luFirstBlockIndex);
                 lChild.SetLastBlock(liResource, luLastBlockIndex);
+                lChild.SetNumBlocks(liResource, static_cast<u16>(luRequiredChildBlocks[liResource]));
                 lChild.SetData(liResource, static_cast<u8*>(lParent.GetData(liResource))
                                            + ((luFirstParentCount[liResource] * lParent.GetBlockSize(liResource)) << 10));
             }

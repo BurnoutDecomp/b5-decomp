@@ -68,7 +68,10 @@ private:
 
     static bool CreateInstanceEvent(Decoder *decoder);
     static u32 GetSize(u32 numChannels, u32 *alignment);
-    void DecodeChannel(u8 *encoded, f32 *output);
+    void DecodeChannel(u8 *pSrc, f32 *pDst);
+
+    static const f32 sShiftMulLut[13];   // ARTIST 0x8215A864 (DWARF decxas1.h:34)
+    static const f32 sFilterPairs[4][2]; // ARTIST 0x8215A844 (DWARF decxas1.h:35)
     void Reset();
     u8  *mpEncodedSample;      // +0x34
     s32  mRemainingSamples;   // +0x38

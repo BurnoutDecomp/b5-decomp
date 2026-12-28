@@ -44,12 +44,15 @@ namespace
         return p ? reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(p) - base) : 0;
     }
 
-    // Each way stores the pointer (one load, one shared store: 0x82AF3518..0x82AF3538).
-    #define APT_RELOCATE(pointer, base) \
-        if (bUnresolve) \
-            pointer = Unresolved(pointer, base); \
-        else \
-            pointer = Resolved(pointer, base)
+    // A pointer of an operand record becomes an address on load and an offset again on release. Each way stores it
+    // (one load, one shared store: 0x82AF3518..0x82AF3538). Expanded at each of its uses in ARTIST.
+    template <class T> __forceinline void Relocate(T*& p, uintptr_t base, int bUnresolve)
+    {
+        if (bUnresolve)
+            p = Unresolved(p, base);
+        else
+            p = Resolved(p, base);
+    }
 
     // The value of one record of the constant table. Expanded in the one place that asks (0x82AF359C..0x82AF3768).
     __forceinline AptValue* CreateConstant(AptConstFile* pContext, int nIndex)
@@ -121,7 +124,7 @@ void AptActionInterpreter::_parseStream(unsigned char* pStream, uintptr_t nBase,
             pc = AlignActionOperand(pc);
             const char** ppString = reinterpret_cast<const char**>(pc);
             pc += sizeof(*ppString);
-            APT_RELOCATE(*ppString, nBase);
+            Relocate(*ppString, nBase, bUnresolve);
             break;
         }
 
@@ -131,8 +134,22 @@ void AptActionInterpreter::_parseStream(unsigned char* pStream, uintptr_t nBase,
             AptParsedValueList* pList = reinterpret_cast<AptParsedValueList*>(pc);
             pc += sizeof(*pList);
             if (!bUnresolve)
-            {
                 pList->mpValues = Resolved(pList->mpValues, nBase);
+            if (bUnresolve)
+            {
+                for (int i = 0; i < pList->mnCount; ++i)
+                {
+                    AptValue* pValue = pList->mpValues[i].mpValue;
+                    if (pValue->isString())
+                        StringPool::RemoveFromPool(pValue->c_string());
+                    else
+                        pValue->Release();
+                    pList->mpValues[i].mnIndex = *pnValueCount;
+                    ++*pnValueCount;
+                }
+            }
+            else
+            {
                 for (int i = 0; i < pList->mnCount; ++i)
                 {
                     const int nIndex = pList->mpValues[i].mnIndex;
@@ -147,25 +164,33 @@ void AptActionInterpreter::_parseStream(unsigned char* pStream, uintptr_t nBase,
                         gpValuesToRelease->ReleaseValues();
                 }
             }
-            else
-            {
-                for (int i = 0; i < pList->mnCount; ++i)
-                {
-                    AptValue* pValue = pList->mpValues[i].mpValue;
-                    if (pValue->isString())
-                        StringPool::RemoveFromPool(pValue->c_string());
-                    else
-                        pValue->Release();
-                    pList->mpValues[i].mnIndex = *pnValueCount;
-                    ++*pnValueCount;
-                }
-            }
             if (bUnresolve)
                 pList->mpValues = Unresolved(pList->mpValues, nBase);
             break;
         }
 
-        case 0x81: case 0x87: case 0x99: case 0x9D: case 0x9F: case 0xB8:
+        // Six opcodes with one four-byte operand; ARTIST keeps one copy of their code (0x82AF3810).
+        case 0x81:
+            pc = AlignActionOperand(pc) + 4;
+            break;
+
+        case 0x87:
+            pc = AlignActionOperand(pc) + 4;
+            break;
+
+        case 0x99:
+            pc = AlignActionOperand(pc) + 4;
+            break;
+
+        case 0x9D:
+            pc = AlignActionOperand(pc) + 4;
+            break;
+
+        case 0x9F:
+            pc = AlignActionOperand(pc) + 4;
+            break;
+
+        case 0xB8:
             pc = AlignActionOperand(pc) + 4;
             break;
 
@@ -174,8 +199,8 @@ void AptActionInterpreter::_parseStream(unsigned char* pStream, uintptr_t nBase,
             pc = AlignActionOperand(pc);
             AptParsedUrl* pUrl = reinterpret_cast<AptParsedUrl*>(pc);
             pc += sizeof(*pUrl);
-            APT_RELOCATE(pUrl->mpUrl, nBase);
-            APT_RELOCATE(pUrl->mpTarget, nBase);
+            Relocate(pUrl->mpUrl, nBase, bUnresolve);
+            Relocate(pUrl->mpTarget, nBase, bUnresolve);
             break;
         }
 
@@ -184,12 +209,17 @@ void AptActionInterpreter::_parseStream(unsigned char* pStream, uintptr_t nBase,
             pc = AlignActionOperand(pc);
             AptScriptFunction1ByteCode* pFunction = reinterpret_cast<AptScriptFunction1ByteCode*>(pc);
             pc += offsetof(AptScriptFunction1ByteCode, maByteCode);
-            APT_RELOCATE(pFunction->mpName, nBase);
+            Relocate(pFunction->mpName, nBase, bUnresolve);
             if (!bUnresolve)
                 pFunction->mppArgumentNames = Resolved(pFunction->mppArgumentNames, nBase);
             for (int i = 0; i < pFunction->mnNumArguments; ++i)
             {
-                APT_RELOCATE(pFunction->mppArgumentNames[i], nBase);
+                // Written out here: ARTIST addresses the entry by array and offset for the load and the store alike
+                // (0x82AF38F8, 0x82AF3918).
+                if (bUnresolve)
+                    pFunction->mppArgumentNames[i] = Unresolved(pFunction->mppArgumentNames[i], nBase);
+                else
+                    pFunction->mppArgumentNames[i] = Resolved(pFunction->mppArgumentNames[i], nBase);
             }
             if (bUnresolve)
             {
@@ -217,12 +247,12 @@ void AptActionInterpreter::_parseStream(unsigned char* pStream, uintptr_t nBase,
             pc = AlignActionOperand(pc);
             AptScriptFunction2ByteCode* pFunction = reinterpret_cast<AptScriptFunction2ByteCode*>(pc);
             pc += offsetof(AptScriptFunction2ByteCode, maByteCode);
-            APT_RELOCATE(pFunction->mpName, nBase);
+            Relocate(pFunction->mpName, nBase, bUnresolve);
             if (!bUnresolve)
                 pFunction->mpArgTable = Resolved(pFunction->mpArgTable, nBase);
             for (int i = 0; i < pFunction->mnNumArguments; ++i)
             {
-                APT_RELOCATE(pFunction->mpArgTable[i].mpName, nBase);
+                Relocate(pFunction->mpArgTable[i].mpName, nBase, bUnresolve);
             }
             if (bUnresolve)
             {
@@ -240,7 +270,7 @@ void AptActionInterpreter::_parseStream(unsigned char* pStream, uintptr_t nBase,
             pc += sizeof(*pTry);
             if (!(pTry->maFlagsAndRegister[0] & 4))   // a name, not a register
             {
-                APT_RELOCATE(pTry->mpCatchName, nBase);
+                Relocate(pTry->mpCatchName, nBase, bUnresolve);
             }
             break;
         }

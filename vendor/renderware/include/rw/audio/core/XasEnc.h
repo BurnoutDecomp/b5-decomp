@@ -48,9 +48,11 @@ public:
     f32 mafBuffer[KI_BLOCK_SAMPLES * KI_MAX_BUFFERED_CHANNELS];     // +0x24
 
 private:
-    // Code one 32-frame block of iNumChannels interleaved channels from pafFrames into
-    // 19 * iNumChannels bytes at pOutput.
-    void EncodeBlock(f32 *pafFrames, u8 *pOutput, s32 iNumChannels);
+    // Code one 32-frame block of `channels` interleaved channels from src into
+    // 19 * channels bytes at dest.
+    void EncodeBlock(f32 *src, u8 *dest, s32 channels);
+
+    static const f32 sFilterPairs[4][2];   // ARTIST 0x8217F5C8 (the X360 build only; named as in Xas1Enc)
 };
 
 } // namespace core

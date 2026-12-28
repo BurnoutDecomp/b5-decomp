@@ -121,12 +121,12 @@ s32 Xas1Dec::DecodeEvent(Decoder *decoder, DecoderBuffer *output, s32)
 
 // -------------------------------------------------------------------------------------
 // XAS1 coefficient rodata -- the binary's per-TU DUPLICATE copies of the XAS tables
-// (flt_8215A844 pair table / flt_8215A864 scale ladder), byte-identical to XasDec.cpp's
-// KF_XAS0_FILTER_COEF @0x8215A7F0 / KF_XAS0_RESIDUAL_SCALE @0x8215A810 (see that TU's
+// (flt_8215A844 pair table / flt_8215A864 scale ladder), byte-identical to XasDec's
+// own @0x8215A7F0 / @0x8215A810 (see that TU's
 // measurement notes; the duplication itself is the shipped `static const` per-TU copy,
 // reproduced here 2026-08-25, faithful-audio-engine phase A).
 // -------------------------------------------------------------------------------------
-static const f32 KF_XAS1_FILTER_COEF[4][2] =
+const f32 Xas1Dec::sFilterPairs[4][2] =
 {
     { 0.0f,      0.0f      }, // 0x00000000, 0x00000000
     { 0.9375f,   0.0f      }, // 0x3F700000, 0x00000000   ( 240/256, 0)
@@ -134,16 +134,13 @@ static const f32 KF_XAS1_FILTER_COEF[4][2] =
     { 1.53125f,  -0.859375f}, // 0x3FC40000, 0xBF5C0000   ( 392/256, -220/256)
 };
 
-static const f32 KF_XAS1_RESIDUAL_SCALE[13] =
+const f32 Xas1Dec::sShiftMulLut[13] =
 {
     4.65661287e-10f, 2.32830644e-10f, 1.16415322e-10f, 5.82076609e-11f,
     2.91038305e-11f, 1.45519152e-11f, 7.27595761e-12f, 3.63797881e-12f,
     1.81898940e-12f, 9.09494702e-13f, 4.54747351e-13f, 2.27373675e-13f,
     1.13686838e-13f,
 };
-
-// Seed-sample dequantisation constant (flt_820ADBE8 = 2^-15 = 1/32768, shared image-wide).
-static const f32 KF_XAS1_SEED_SCALE = 3.0517578125e-05f;
 
 // -------------------------------------------------------------------------------------
 // DecodeChannel @0x82B91EB8  (reconstructed 2026-08-25, faithful-audio-engine phase A --
@@ -165,55 +162,51 @@ static const f32 KF_XAS1_SEED_SCALE = 3.0517578125e-05f;
 //
 // DecodeEvent advances the encoded cursor after the channel decode.
 // -------------------------------------------------------------------------------------
-void Xas1Dec::DecodeChannel(u8 *pEncoded, f32 *pOutput)
+// The X360 audio debug data names pSrc, pDst, f0, f1, shiftMul and interleavedDst (written, never read, as in ARTIST).
+void Xas1Dec::DecodeChannel(u8 *pSrc, f32 *pDst)
 {
-    f32 lafCoef0[4];
-    f32 lafCoef1[4];
-    f32 lafScale[4];
+    f32 f0[4];
+    f32 f1[4];
+    f32 shiftMul[4];
+    f32 interleavedDst[8];
 
-    // --- the 16 header bytes: seeds + filter/scale selects, 4 bytes per sub-stream ---
-    for (s32 iSub = 0; iSub < 4; ++iSub)
+    // The sixteen header bytes: two seed samples, the filter and the scale of each of the four interleaved streams.
+    for (s32 i = 0; i < 4; ++i)
     {
-        const u8 *pHdr = pEncoded + 4 * iSub;
-        f32 *pSub = pOutput + 32 * iSub;
+        s32 seed = (static_cast<s8>(pSrc[1]) << 8) + (pSrc[0] & 0xF0);
+        const s32 index = pSrc[0] & 0xF;
+        f0[i] = sFilterPairs[index][0];
+        f1[i] = sFilterPairs[index][1];
+        f32 sample = static_cast<f32>(seed) * 3.0517578125e-05f;
+        pDst[32 * i] = sample;
+        interleavedDst[i] = sample;
 
-        const s32 iSeed0 = (static_cast<s32>(static_cast<s8>(pHdr[1])) << 8) +
-                           (pHdr[0] & 0xF0);
-        const u32 uFilter = pHdr[0] & 0xFu;              // clrlslwi ..,28,3 = idx*8 into the pair table
-        lafCoef0[iSub] = KF_XAS1_FILTER_COEF[uFilter][0];
-        lafCoef1[iSub] = KF_XAS1_FILTER_COEF[uFilter][1];
-        pSub[0] = static_cast<f32>(iSeed0) * KF_XAS1_SEED_SCALE;
-
-        const s32 iSeed1 = (static_cast<s32>(static_cast<s8>(pHdr[3])) << 8) +
-                           (pHdr[2] & 0xF0);
-        lafScale[iSub] = KF_XAS1_RESIDUAL_SCALE[pHdr[2] & 0xF];  // clrlslwi ..,28,2 = e*4 into the ladder
-        pSub[1] = static_cast<f32>(iSeed1) * KF_XAS1_SEED_SCALE;
+        seed = (static_cast<s8>(pSrc[3]) << 8) + (pSrc[2] & 0xF0);
+        shiftMul[i] = sShiftMulLut[pSrc[2] & 0xF];
+        pDst[32 * i + 1] = static_cast<f32>(seed) * 3.0517578125e-05f;
+        interleavedDst[i + 4] = pDst[32 * i + 1];
+        pSrc += 4;
     }
 
-    // --- the 60 residual bytes: 15 rows x 4 sub-streams, 2 samples per byte ---
-    const u8 *pResidual = pEncoded + 16;
-    for (s32 iRow = 0; iRow < 15; ++iRow)
+    // Fifteen rows of four bytes, two residuals each, planted in the top nibble.
+    f32 *p = pDst + 2;
+    for (s32 row = 0; row < 15; ++row)
     {
-        for (s32 iSub = 0; iSub < 4; ++iSub)
+        for (s32 j = 0; j < 4; ++j)
         {
-            const u8 uByte = *pResidual++;
-            // Nibbles pre-shifted to nibble<<28, SIGNED (extlwi + extsw in the asm).
-            const s32 iHi = static_cast<s32>(static_cast<u32>(uByte >> 4)  << 28);
-            const s32 iLo = static_cast<s32>(static_cast<u32>(uByte & 0xF) << 28);
-
-            f32 *p = pOutput + 32 * iSub + 1 + 2 * iRow;   // p[0] = out[n-1], p[-1] = out[n-2]
-            const f32 fPrev2 = p[-1];
-            const f32 fPrev1 = p[0];
-
-            const f32 fOut1 = lafCoef0[iSub] * fPrev1 + lafCoef1[iSub] * fPrev2 +
-                              static_cast<f32>(iHi) * lafScale[iSub];
-            p[1] = fOut1;
-            const f32 fOut2 = lafCoef0[iSub] * fOut1 + lafCoef1[iSub] * fPrev1 +
-                              static_cast<f32>(iLo) * lafScale[iSub];
-            p[2] = fOut2;
+            const s32 packed = pSrc[row * 4 + j];
+            const s32 high = static_cast<s32>((packed << 24) & 0xF0000000);
+            const s32 low = packed << 28;
+            // These three stand alone before the sums (0x82B9201C, 0x82B91FF0, 0x82B92020): elements of an array, named by us.
+            f32 terms[3];
+            terms[2] = static_cast<f32>(low) * shiftMul[j];
+            terms[0] = p[32 * j - 2] * f1[j] + static_cast<f32>(high) * shiftMul[j];
+            terms[1] = p[32 * j - 1] * f1[j];
+            p[32 * j] = p[32 * j - 1] * f0[j] + terms[0];
+            p[32 * j + 1] = p[32 * j] * f0[j] + terms[1] + terms[2];
         }
+        p += 2;
     }
-
 }
 
 } // namespace core

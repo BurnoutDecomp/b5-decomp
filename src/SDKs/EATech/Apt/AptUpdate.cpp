@@ -21,6 +21,7 @@
 #include "types.hpp"
 
 #include <cstdio>   // sprintf (the input-recorder frame stamp, gated off by default)
+#include <xtl.h>    // _InterlockedExchangeAdd
 #include <cstring>  // memcpy / strlen (the saved-input stream reads)
 
 #include "SDKs/EATech/include/Apt/AptTarget.h"                    // AptTarget + gpAptTarget + the target API
@@ -89,19 +90,16 @@ static int AptUpdateRunTargetFrames(int nElapsedMs, int nDepthLayerMask, int nMa
     AptAnimationTarget* pAnim = gpAptTarget->mpAnimationTarget;
 
     AptCharacterInst* pRootInst = pAnim->mDisplayList.mpHead->mpFirst->GetCharacterInst();
-    if ((pRootInst->mnType) != 9)   // x64: tag in LOW 6 bits (X360 form 0xFC000000/0x24000000)
+    if (pRootInst->mnType != 9)
         return 0;
 
-    AptCharacterAnimationInst* pRootAnimInst =
-        static_cast<AptCharacterAnimationInst*>(pRootInst);
-    uint32_t nBankedMs = pRootAnimInst->mnAccumulatedUpdateMs + nElapsedMs;
-    uint32_t nMsPerFrame = AptGetMovieCharacterAnimation(
-        pRootInst->mpRenderItem->mpCharacter)->mnMillisecondsPerFrame;
+    u32 nBankedMs = static_cast<AptCharacterAnimationInst*>(pRootInst)->mnAccumulatedUpdateMs + nElapsedMs;
+    const u32 nMsPerFrame = AptGetMovieCharacterAnimation(pRootInst->mpRenderItem->mpCharacter)->mnMillisecondsPerFrame;
 
     if (nBankedMs >= nMsPerFrame)
     {
         bTicked = 1;
-        for (;;)
+        do
         {
             pAnim->TickIntervalTimers(nMsPerFrame);
             pAnim->mDisplayList.tick(nDepthLayerMask, 1);
@@ -112,55 +110,35 @@ static int AptUpdateRunTargetFrames(int nElapsedMs, int nDepthLayerMask, int nMa
             nBankedMs -= nMsPerFrame;
             gnCurTick += nMsPerFrame;
 
-            // The tick can retire the root (level unload): when the root instance is
-            // no longer a class-tagged movie, bail WITHOUT the accumulator store or
-            // the generalised-process pass (the X360 break path).
-            AptCharacterInst* pCurrentRoot =
-                gpAptTarget->mpAnimationTarget->mDisplayList.mpHead->mpFirst->GetCharacterInst();
-            if ((pCurrentRoot->mnType) != 9)   // x64 low-6-bit tag
+            // The tick may have replaced the root.
+            if (pAnim->mDisplayList.mpHead->mpFirst->GetCharacterInst()->mnType != 9)
                 return 1;
 
-            // Single-step when the input recorder is armed; otherwise keep catching
-            // up while a full frame is banked.
-            if (gAptInputRecorderEnabled || nBankedMs < nMsPerFrame)
+            // While a session is recorded one frame is ticked for each call.
+            if (gAptInputRecorderEnabled)
                 break;
-        }
+        } while (nBankedMs >= nMsPerFrame);
     }
 
-    // Store the (partial-frame) remainder back on the root instance.
-    {
-        AptCharacterInst* pStoreRoot =
-            gpAptTarget->mpAnimationTarget->mDisplayList.mpHead->mpFirst->GetCharacterInst();
-        if ((pStoreRoot->mnType) == 9)   // x64 low-6-bit tag
-            static_cast<AptCharacterAnimationInst*>(pStoreRoot)->mnAccumulatedUpdateMs = nBankedMs;
-    }
+    AptCharacterInst* pStoreRoot = gpAptTarget->mpAnimationTarget->mDisplayList.mpHead->mpFirst->GetCharacterInst();
+    if (pStoreRoot->mnType == 9)
+        static_cast<AptCharacterAnimationInst*>(pStoreRoot)->mnAccumulatedUpdateMs = nBankedMs;
 
     if (bTicked)
     {
-        // The deferred generalised-process pass: install the three per-node passes,
-        // walk the tree once, restore the previous slots.
         AptCIHProcessCallback pPrevCb = AptCIH_sCIHProcessCb;
         AptCIHProcessCallback pPrevCb1 = AptCIH_sCIHProcessCb1;
         AptCIHProcessCallback pPrevCb2 = AptCIH_sCIHProcessCb2;
         AptCIH_sCIHProcessCb  = &AptCIH::ProcessTextInst;
         AptCIH_sCIHProcessCb1 = &AptCIH::ProcessCustomControls;
         AptCIH_sCIHProcessCb2 = &AptCIH::ProcessMaskMatricies;
-        AptDisplayList::GeneralisedProcess(&pAnim->mDisplayList, 0, nDepthLayerMask, true);
+        AptDisplayList::GeneralisedProcess(&gpAptTarget->mpAnimationTarget->mDisplayList, 0, nDepthLayerMask, true);
         AptCIH_sCIHProcessCb  = pPrevCb;
         AptCIH_sCIHProcessCb1 = pPrevCb1;
         AptCIH_sCIHProcessCb2 = pPrevCb2;
 
-        // Bank one frame of update-tick credit unless the update side is already the
-        // full banked-frame cap ahead of the render side. The console performs the
-        // add with an interrupt-masked lwarx/stwcx. reservation; the PC gate is
-        // single-threaded, so a plain add reproduces the observable state.
-        // (The X360 also traps on nMsPerFrame == 0 -- twllei -- before the divide.)
-        if (nMsPerFrame != 0
-            && static_cast<int>(static_cast<unsigned int>(gnCurrUpdateTick - gnCurrRenderTickConsumed) / nMsPerFrame)
-                   < nMaxBankedFrames)
-        {
-            gnCurrUpdateTick += nMsPerFrame;
-        }
+        if (static_cast<int>(static_cast<u32>(gnCurrUpdateTick - gnCurrRenderTickConsumed) / nMsPerFrame) < nMaxBankedFrames)
+            _InterlockedExchangeAdd(reinterpret_cast<volatile long*>(&gnCurrUpdateTick), nMsPerFrame);
     }
     return bTicked;
 }

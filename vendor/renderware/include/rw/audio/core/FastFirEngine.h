@@ -81,9 +81,9 @@ public:
     int SetChannels(s32 inputChannels, s32 outputChannels);
 
     // Build the FFT partitions in the one contiguous scratch allocation.
-    int Configure(s32 mixFrameSamples, s32 blockSamples, s32 retainedBlockSamples,
-                  s32 retainedFFTSamples, s32 filterChannels, s32 filterSamples,
-                  s16 *filterData, bool swapData);
+    int Configure(s32 numMixFrameSamples, s32 numBlockSamples, s32 numRetainedBlockSamples,
+                  s32 numRetainedFFTSamples, s32 numFilterChannels, s32 numFilterSamples,
+                  s16 *pFastFirEngineIR, bool swapData);
 
     // Process one sample frame through the FFT convolution partitions.
     void Filter(SampleBuffer *source, SampleBuffer *destination, System *system);
