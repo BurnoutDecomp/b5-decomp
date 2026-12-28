@@ -803,7 +803,15 @@ namespace Vehicle
                     CGS_ASSERT_AT(vpu::IsValid(GetLinearVelocity()), "IsValid(GetLinearVelocity())", KAC_RACECARPHYSICS_FILE, 1314);
 
                     // Input space, and the roll goes the way the car already turns (0x82600490..0x826004C0).
-                    u32 lxEffectFlags = (GetAngularVelocity().Y() >= 0.0f) ? 5130u : 3082u;   // :1317
+                    u32 lxEffectFlags;                                                        // DWARF :1317
+                    if (GetAngularVelocity().Y() >= 0.0f)                                     // PS3 :1318; ARTIST 0x826004A8..C0
+                    {
+                        lxEffectFlags = 5130u;
+                    }
+                    else
+                    {
+                        lxEffectFlags = 3082u;
+                    }
                     AddAirRam(lxEffectFlags, KF_INITIAL_ROLL_AIR_RAM_POWER, KF_INITIAL_ROLL_AIR_RAM_DECAY,
                               vpu::GetVector3_Zero(), vpu::GetVector3_Zero(), 0.0f);          // :1334
 

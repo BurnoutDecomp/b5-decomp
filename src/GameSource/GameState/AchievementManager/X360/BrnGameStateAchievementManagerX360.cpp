@@ -278,83 +278,83 @@ bool AchievementManagerX360::GetAchievementsFromX360Api(GameStateModuleIO::Outpu
             CGS_FAIL_STREAM_AT("XEnumerate failed for reason: " << luResult, CGS_ARTIST_FILE, 291);
         }
     }
-    break;
+    // The rest of the work stands in this case: its assert is :318, the default's :362 and the one after the switch :367.
     case KI_STATE_ENUMERATING:
-        break;
-    default:
-        // ARTIST 0x8238C9C4 / 0x8238CA40: two streamed messages, cpp lines 362 and 367.
-        CGS_FAIL_STREAM_AT("Achievement manager is confused!", CGS_ARTIST_FILE, 362);
-        CGS_FAIL_STREAM_AT("The achievement manager logic is screwed up!", CGS_ARTIST_FILE, 367);
-        return false;
-    }
-
-    miState = KI_STATE_ENUMERATING;
-
-    if (mOverLapped.IsOperationInProgress())
     {
-        return false;
-    }
+        miState = KI_STATE_ENUMERATING;
 
-    if (XGetOverlappedResult(ToXOverlapped(&mOverLapped), 0, 0) != KU_ERROR_SUCCESS)
-    {
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        if (mOverLapped.IsOperationInProgress())
         {
-            *CgsDev::Log::gpDebugPrint << "Failed to download achievements "
-                                       << CgsSystem::CgsXOverlapped::GetResultString(ToXOverlapped(&mOverLapped)) << "\n";
-        }
-        miState = KI_STATE_IDLE;
-        CloseHandle(mhEnumerator);
-        return false;
-    }
-
-    CGS_ASSERT_AT(mAchievementsToWrite.GetFirstNonZeroBit() == CgsContainers::BitArray<KU_NUM_ACHIEVEMENTS>::KI_INVALID_BITINDEX,
-               "mAchievementsToWrite.GetFirstNonZeroBit() == -1", CGS_ARTIST_FILE, 318);   // ARTIST 0x8238CCE4: mr r4,r28 (the file)
-    mAchievementsToWrite.UnSetAll();
-    mAchievementsEarnt.UnSetAll();
-
-    for (u32 luDetail = 0; luDetail < KU_NUM_ACHIEVEMENTS; ++luDetail)
-    {
-        const XACHIEVEMENT_DETAILS& lrDetails = maAchievementDetails[luDetail];
-        // The XDK's big-endian FILETIME holds dwHighDateTime first: ARTIST 0x8238CD34 tests that word first.
-        if (lrDetails.ftAchieved.dwHighDateTime == 0 && lrDetails.ftAchieved.dwLowDateTime == 0)
-        {
-            continue;
+            return false;
         }
 
-        s32 liIndex = -1;
-        // A signed index: ARTIST 0x8238CD70 closes the loop with a signed pointer compare (cmpw).
-        for (s32 liId = 0; liId < static_cast<s32>(KU_NUM_ACHIEVEMENTS); ++liId)
+        if (XGetOverlappedResult(ToXOverlapped(&mOverLapped), 0, 0) != KU_ERROR_SUCCESS)
         {
-            if (static_cast<s32>(KAU_ACHIEVEMENT_IDS[liId]) == static_cast<s32>(lrDetails.dwId))
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
-                liIndex = liId;
-                break;
+                *CgsDev::Log::gpDebugPrint << "Failed to download achievements "
+                                           << CgsSystem::CgsXOverlapped::GetResultString(ToXOverlapped(&mOverLapped)) << "\n";
             }
+            miState = KI_STATE_IDLE;
+            CloseHandle(mhEnumerator);
+            return false;
         }
-        if (liIndex == -1)
+
+        CGS_ASSERT_AT(mAchievementsToWrite.GetFirstNonZeroBit() == CgsContainers::BitArray<KU_NUM_ACHIEVEMENTS>::KI_INVALID_BITINDEX,
+                   "mAchievementsToWrite.GetFirstNonZeroBit() == -1", CGS_ARTIST_FILE, 318);   // ARTIST 0x8238CCE4: mr r4,r28 (the file)
+        mAchievementsToWrite.UnSetAll();
+        mAchievementsEarnt.UnSetAll();
+
+        for (u32 luDetail = 0; luDetail < KU_NUM_ACHIEVEMENTS; ++luDetail)
         {
-            continue;
+            const XACHIEVEMENT_DETAILS& lrDetails = maAchievementDetails[luDetail];
+            // The XDK's big-endian FILETIME holds dwHighDateTime first: ARTIST 0x8238CD34 tests that word first.
+            if (lrDetails.ftAchieved.dwHighDateTime == 0 && lrDetails.ftAchieved.dwLowDateTime == 0)
+            {
+                continue;
+            }
+
+            s32 liIndex = -1;
+            // A signed index: ARTIST 0x8238CD70 closes the loop with a signed pointer compare (cmpw).
+            for (s32 liId = 0; liId < static_cast<s32>(KU_NUM_ACHIEVEMENTS); ++liId)
+            {
+                if (static_cast<s32>(KAU_ACHIEVEMENT_IDS[liId]) == static_cast<s32>(lrDetails.dwId))
+                {
+                    liIndex = liId;
+                    break;
+                }
+            }
+            if (liIndex == -1)
+            {
+                continue;
+            }
+
+            // BitArray<50>::SetBit's inlined bounds guard (CgsBitArray.h).
+            mAchievementsEarnt.SetBit(static_cast<u32>(liIndex));
         }
 
-        // BitArray<50>::SetBit's inlined bounds guard (CgsBitArray.h).
-        mAchievementsEarnt.SetBit(static_cast<u32>(liIndex));
+        CloseHandle(mhEnumerator);
+        mhEnumerator = 0;
+        mcbBuffer    = 0;
+        mOverLapped.Construct();
+
+        if (IsAchievementEarnt(E_CONSOLE_ACHIEVEMENT_CAUGHT_FEVER))
+        {
+            // DWARF BrnGameActions.h:5704 CaughtFeverAction (empty) through AddGameAction<CaughtFeverAction>
+            // (DWARF BrnGameActions.h:501): ARTIST 0x8238CE74..0x8238CE88 posts the 1-byte slot at r1+0x50 with no store.
+            GameStateModuleIO::CaughtFeverAction lAction;
+            lpOutputBuffer->GetGameActionQueue()->AddGameAction(lAction);
+        }
+
+        miState = KI_STATE_DOWNLOADED;
+        return true;
     }
-
-    CloseHandle(mhEnumerator);
-    mhEnumerator = 0;
-    mcbBuffer    = 0;
-    mOverLapped.Construct();
-
-    if (IsAchievementEarnt(E_CONSOLE_ACHIEVEMENT_CAUGHT_FEVER))
-    {
-        // DWARF BrnGameActions.h:5704 CaughtFeverAction (empty) through AddGameAction<CaughtFeverAction>
-        // (DWARF BrnGameActions.h:501): ARTIST 0x8238CE74..0x8238CE88 posts the 1-byte slot at r1+0x50 with no store.
-        GameStateModuleIO::CaughtFeverAction lAction;
-        lpOutputBuffer->GetGameActionQueue()->AddGameAction(lAction);
+    default:
+        CGS_FAIL_STREAM_AT("Achievement manager is confused!", CGS_ARTIST_FILE, 362);
+        break;
     }
-
-    miState = KI_STATE_DOWNLOADED;
-    return true;
+    CGS_FAIL_STREAM_AT("The achievement manager logic is screwed up!", CGS_ARTIST_FILE, 367);
+    return false;
 }
 
 // ----------------------------------------------------------------------------

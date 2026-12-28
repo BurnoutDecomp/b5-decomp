@@ -660,7 +660,9 @@ namespace BrnGui
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
             qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortLowToHigh);
             break;
-        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:   // its own body: the PS3 leaves 20 lines between :704 and :724, one case more than the joined code shows
+            qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortTeamLowToHigh);
+            break;
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
             qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortTeamLowToHigh);
             break;
@@ -670,6 +672,9 @@ namespace BrnGui
             break;
         default:
             CGS_FAIL_STREAM_AT("Unhandled game mode : " << meGameMode << "\n", CGS_ARTIST_FILE, 753);
+            // The default sorts itself too; ARTIST 0x82421D58 joins it with the cases below (`this` then ranks first, r31).
+            qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortHighToLow);
+            break;
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:
             qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortHighToLow);

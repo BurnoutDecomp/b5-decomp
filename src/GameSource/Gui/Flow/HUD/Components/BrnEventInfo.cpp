@@ -464,20 +464,18 @@ void EventInfoComponent::MoveAnimation(const char* lpcAnimation)
     {
         SetEventType(KAC_MODE_FRAME_NAMES[meCurrentEventType]);
     }
-    // A challenge in flight, or the per-event panel not showing, keeps the plain
-    // lobby frame; only "no challenge AND the event panel showing" reaches the
-    // event frame.
-    else if ((mFreeburnChallengeID != 0) || !mbFreeBurnInfoShowing)
+    else if (mFreeburnChallengeID != 0)   // PS3 :479
     {
         SetEventType(KAC_FREEBURN_LOBBY_FRAME_NAME);
     }
-    else
+    else if (mbFreeBurnInfoShowing)       // PS3 :483, an arm of its own: ARTIST joins the two equal calls (this in r30, the clip in r31)
     {
         SetEventType(KAC_FREEBURN_LOBBY_EVENT_FRAME_NAME);
     }
-
-    // The X360 hands FindChildMovieClipOnFrame a stack MovieClipRef and then copies
-    // BOTH words of the returned ref into mEventMovieClip (+0x0C/+0x10). Preserved.
+    else
+    {
+        SetEventType(KAC_FREEBURN_LOBBY_FRAME_NAME);
+    }
     mEventMovieClip = mAptRef.FindChildMovieClipOnFrame(KAC_EVENT_MOVIECLIP_NAME);
 
     mEventMovieClip.ResetTimeline();   // BrnFlaptMovieClipRef.h:272 tripwire + MovieClipInstance::ResetTimeline

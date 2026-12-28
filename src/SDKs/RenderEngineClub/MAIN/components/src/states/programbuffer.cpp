@@ -136,9 +136,11 @@ namespace renderengine
                                                 ProgramVariableHandle* lpHandle)
     {
         const u32 luCount = lpData->mu16NumVariables;
-        const ProgramVariableDescriptor* lpVariable = lpData->GetVariableDescriptors();
-        for (u32 luIndex = 0; luIndex < luCount; ++luIndex, ++lpVariable)
+        // The locals are ours, no build lists any. The table is indexed: ARTIST walks its own pointer (r8, 0x82B60A0C) beside the count.
+        const ProgramVariableDescriptor* lpVariables = lpData->GetVariableDescriptors();
+        for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
         {
+            const ProgramVariableDescriptor* lpVariable = &lpVariables[luIndex];
             if (std::strcmp(lpVariable->mpcName.Get(), reinterpret_cast<const char*>(lpName)) == 0)
             {
                 lpHandle->mu8RegisterIndex = lpVariable->mu8RegisterIndex;

@@ -32,8 +32,8 @@ COutBitStream::COutBitStream(u8* lpBuffer, u32 luSize, s32 liEscapeEnabled)
     muBufferSize    = luSize;
     mpBufferStart   = lpBuffer;
     mpCursor        = lpBuffer;
-    miEscapeEnabled = liEscapeEnabled;
     muBitsFree      = 32;
+    miEscapeEnabled = liEscapeEnabled;
     muBitBuffer     = 0;
     muByteCount     = 0;
     muMassageState  = 0;

@@ -354,25 +354,30 @@ U32 LionParticleRender::CreateInternalMaterial(const cParticleMaterial* apMateri
     // through unchanged, as does eBLEND_COPYALPHA, which has no arm of its own.
     switch (apMaterial->mBlendMode)
     {
+    // The three straight-copy modes have a body each: the PS3's switch runs from :561 to :639, which leaves room for 13 bodies,
+    // and ARTIST keeps 0 and 7 in r31 / r30, before the material.
     case cParticleMaterial::eBLEND_COPYRGB:                    // 0
+        params.SetSource(lTargetID, D3DBLEND_ONE);
+        params.SetDestination(lTargetID, D3DBLEND_ZERO);
+        break;
     case cParticleMaterial::eBLEND_SRCDEST_5050:               // 10
+        params.SetSource(lTargetID, D3DBLEND_ONE);
+        params.SetDestination(lTargetID, D3DBLEND_ZERO);
+        break;
     case cParticleMaterial::eBLEND_COPYRGB_KEEP:               // 13
         params.SetSource(lTargetID, D3DBLEND_ONE);
         params.SetDestination(lTargetID, D3DBLEND_ZERO);
         break;
-
     case cParticleMaterial::eBLEND_SRCALPHA:                   // 1
     case cParticleMaterial::eBLEND_SRCALPHA_KEEP:              // 2
         params.SetSource(lTargetID, D3DBLEND_SRCALPHA);
         params.SetDestination(lTargetID, D3DBLEND_INVSRCALPHA);
         break;
-
     case cParticleMaterial::eBLEND_DESTALPHA:                  // 4
     case cParticleMaterial::eBLEND_DESTALPHA_KEEP:             // 5
         params.SetSource(lTargetID, D3DBLEND_DESTALPHA);
         params.SetDestination(lTargetID, D3DBLEND_INVDESTALPHA);
         break;
-
     case cParticleMaterial::eBLEND_SRCALPHA_ADD:               // 6   -- THE ADDITIVE ONE
     case cParticleMaterial::eBLEND_SRCALPHA_ADD_KEEP:          // 11
         params.SetSource(lTargetID, D3DBLEND_SRCALPHA);
@@ -382,43 +387,36 @@ U32 LionParticleRender::CreateInternalMaterial(const cParticleMaterial* apMateri
         params.SetSourceAlpha(lTargetID, D3DBLEND_ZERO);
         params.SetOperationAlpha(lTargetID, D3DBLENDOP_ADD);
         break;
-
     case cParticleMaterial::eBLEND_DESTALPHA_ADD:              // 7
     case cParticleMaterial::eBLEND_DESTALPHA_ADD_KEEP:         // 12
         params.SetSource(lTargetID, D3DBLEND_DESTALPHA);
         params.SetDestination(lTargetID, D3DBLEND_ONE);
         break;
-
     case cParticleMaterial::eBLEND_SRCALPHA_SUB:               // 8
         params.SetSource(lTargetID, D3DBLEND_SRCALPHA);
         params.SetDestination(lTargetID, D3DBLEND_ONE);
         params.SetOperation(lTargetID, D3DBLENDOP_REVSUBTRACT);
         break;
-
     case cParticleMaterial::eBLEND_DESTALPHA_SUB:              // 9
         params.SetSource(lTargetID, D3DBLEND_DESTALPHA);
         params.SetDestination(lTargetID, D3DBLEND_INVDESTALPHA);
         params.SetOperation(lTargetID, D3DBLENDOP_REVSUBTRACT);
         break;
-
     case cParticleMaterial::eBLEND_SRCINVALPHA:                // 14
     case cParticleMaterial::eBLEND_SRCINVALPHA_KEEP:           // 15
         params.SetSource(lTargetID, D3DBLEND_INVSRCALPHA);
         params.SetDestination(lTargetID, D3DBLEND_SRCALPHA);
         break;
-
     case cParticleMaterial::eBLEND_DESTINVALPHA:               // 16
     case cParticleMaterial::eBLEND_DESTINVALPHA_KEEP:          // 17
         params.SetSource(lTargetID, D3DBLEND_INVDESTALPHA);
         params.SetDestination(lTargetID, D3DBLEND_DESTALPHA);
         break;
-
     case cParticleMaterial::eBLEND_SRCALPHA_LIGHTMAP:          // 18
     case cParticleMaterial::eBLEND_SRCALPHA_LIGHTMAP_KEEP:     // 19
         params.SetSource(lTargetID, D3DBLEND_SRCCOLOR);
         params.SetDestination(lTargetID, D3DBLEND_DESTCOLOR);
         break;
-
     default:
         break;
     }

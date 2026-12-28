@@ -109,11 +109,10 @@ void NFSLiveLink::ReadMixControlVolumes()
     NFSMixMaster* lpMaster = g_pNFSMixMaster;
     const int* lpInput = mInput;
     if (!lpMaster) return;
-    int liID = *lpInput;
-    for (; liID != 0; liID = *lpInput)
+    while (*lpInput != 0)   // the walk of ReadMasterVolumes: both words are taken before the state (ARTIST 0x82B45AE8, 0x82B45AEC)
     {
-        const int liVolume = *++lpInput;
-        ++lpInput;
+        const int liID = *lpInput++;
+        const int liVolume = *lpInput++;
         const int liState = (liID >> 16) & 0xff;
         if (!lpMaster->m_pMainMixMap->m_StateRefCount[liState]) continue;
         NFSMixMapState* lpState = lpMaster->m_pMainMixMap->m_pStateProcs[liState];
@@ -172,8 +171,8 @@ void NFSLiveLink::ReadMasterVolumes()
                 if (lpState)
                 {
                     stMasterMixChProc* lpProc = lpState->m_pFirstInstance->m_MixStateParams.pMasterMixChProcs + (liID & 0xFF);
-                    stMasterMixChParams* lpParams = lpProc->pMixChData_S->pMapParams;
-                    lpParams->MixData = (lpParams->MixData & 0xFFFF) | (-liVolume << 16);
+                    lpProc->pMixChData_S->pMapParams->MixData =
+                        (lpProc->pMixChData_S->pMapParams->MixData & 0xFFFF) | (-liVolume << 16);
                     if (Nicotine::g_pSnapshotMixer)
                         Nicotine::g_pSnapshotMixer->UpdateNicotineChannelData(liID);
                 }

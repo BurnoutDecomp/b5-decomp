@@ -167,6 +167,9 @@ BufferStatus MapChannels::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontin
     {
         for (u32 i = inputChannels; i < pThis->mOutputChannels; i++)
             XMemSet(pMixer->mpSrcBuffer->LockChannel(i), 0, numSamples * sizeof(f32));
+
+        // Written in both arms (the X360 audio PDB has a line of its own, :74, for this one's branch): ARTIST joins the two at 0x82B98130, and `pThis` ranks before the byte count (r24, r23).
+        pMixer->mbChannelCount = pThis->mOutputChannels;
     }
     else
     {
@@ -185,9 +188,9 @@ BufferStatus MapChannels::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontin
             }
         }
         pMixer->SwapBuffers();
+        pMixer->mbChannelCount = pThis->mOutputChannels;
     }
 
-    pMixer->mbChannelCount = pThis->mOutputChannels;
     return BUFFERSTATUS_AVAILABLE;
 }
 

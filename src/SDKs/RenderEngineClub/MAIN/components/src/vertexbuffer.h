@@ -35,14 +35,6 @@ public:
         u32 GetLockedBufferSize() const { return m_bufferSize; }
         u32 GetFlags() const { return m_flags; }
 
-        void Initialize(void* lpData, u32 luSize, VertexBuffer* lpVertexBuffer, u32 luFlags)
-        {
-            m_bufferSize = luSize;
-            m_flags = luFlags;
-            m_vb = lpVertexBuffer;
-            m_lockedBuffer = static_cast<u8*>(lpData);
-        }
-
         // DWARF vertexbuffer.h:285 / :299 (PfxHelper::PfxHelper's QuadVertexIterator is ARTIST's instance): the batch
         // seeds the caller's iterator over the locked memory. ARTIST discards the result and emits no range test for
         // batchSize, and EndBatch leaves no code of its own (the Unlock that follows takes only the iterator).
@@ -95,8 +87,13 @@ public:
             lockFlags = D3DLOCK_NOOVERWRITE;
         }
 
-        u8* const data = static_cast<u8*>(D3DVertexBuffer_Lock(this, 0, 0, lockFlags)) + offset;
-        iterator.Initialize(data, size, this, flags);
+        // DWARF's BatchIterator has no setter and names VertexBuffer its friend: the members are written here (ARTIST 0x8227D138
+        // .. 0x8227D14C), so `this` stays in r31 and the iterator in r30.
+        u8* const data = static_cast<u8*>(D3DVertexBuffer_Lock(this, 0, 0, lockFlags));
+        iterator.m_lockedBuffer = data + offset;
+        iterator.m_bufferSize = size;
+        iterator.m_flags = flags;
+        iterator.m_vb = this;
         return true;
     }
     // Expanded at every caller (EffectsVertexBufferManager::Construct 0x8228090C calls D3DVertexBuffer_Unlock itself).

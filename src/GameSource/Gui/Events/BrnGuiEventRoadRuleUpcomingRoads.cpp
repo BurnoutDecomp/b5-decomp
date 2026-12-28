@@ -226,9 +226,8 @@ void GuiEventRoadRuleUpcomingRoads::FindRoadRuler(ERoadSide leRoadSide,
     s32   liBestKnownScore;   // DWARF cpp:428
     CgsID lTempRivalID;       // DWARF cpp:429
     maaeLeaderTypes[leRoadSide][leRoadRuleType] = E_ROADRULELEADERTYPE_AI;
-    s32   liParScore;         // DWARF cpp:434
-    lpParScores->GetScore(leRoadRuleType, &liParScore, &lTempRivalID);
-    liBestKnownScore = liParScore;
+    lpParScores->GetScore(leRoadRuleType, &liBestKnownScore, &lTempRivalID);   // DWARF cpp:432
+    s32 liParScore = liBestKnownScore;   // DWARF cpp:434
 
     s32 liFriendBest = 0;     // DWARF cpp:438
     if (lpFriendScores->ContainsData(leRoadRuleType))

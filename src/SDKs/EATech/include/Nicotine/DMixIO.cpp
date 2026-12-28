@@ -64,8 +64,11 @@ int DMixIO::GetDMixOutput(int iSlot, int ePreset)
 
     switch (ePreset)
     {
+    // Each of the three has its own body: ARTIST joins them at 0x82B44958, and the shift then ranks before the packed word (r11, r10).
     case DMX_VOL:    // 0
+        return (iPacked >> iShift) & 0x7FFF;
     case DMX_FREQ:   // 2
+        return (iPacked >> iShift) & 0x7FFF;
     case DMX_DEPTH:  // 4
         // sraw then clrlwi #17 -> arithmetic shift, keep low 15 bits.
         return (iPacked >> iShift) & 0x7FFF;

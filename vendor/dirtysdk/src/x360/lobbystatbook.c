@@ -277,10 +277,12 @@ static void _LobbyStatbookRowCb(LobbyApiRefT* pLobby, LobbyApiMsgT* pMsg, void* 
     case 'time':
         pStatbook->iError = LOBBYSTATBOOK_ERROR_TIMEOUT;
         return;
-    default:
-        NetPrintfCode("_LobbyStatbookRowCb: unexpected error %x\n", pMsg->code);
     case 'dber':
     case 'over':
+        pStatbook->iError = LOBBYSTATBOOK_ERROR_MISC;
+        return;
+    default:   // its own store, joined at ARTIST 0x82B2368C: the state then stays in r31 and the slot in r30
+        NetPrintfCode("_LobbyStatbookRowCb: unexpected error %x\n", pMsg->code);
         pStatbook->iError = LOBBYSTATBOOK_ERROR_MISC;
         return;
     }
