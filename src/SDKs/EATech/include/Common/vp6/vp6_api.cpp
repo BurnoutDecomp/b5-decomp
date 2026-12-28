@@ -88,14 +88,15 @@ void VP6_DeletePBInstance(xPB_INST* pbi)
 
 PB_INSTANCE* VP6_CreatePBInstance(void)
 {
-    CONFIG_TYPE lConfiguration = {};
+    CONFIG_TYPE lConfiguration = { 0, 0, 0, 0, 0 };
 
     PB_INSTANCE* pbi = static_cast<PB_INSTANCE*>(duck_mallocAlign(sizeof(PB_INSTANCE), 16, 0));
     if (!pbi)
         return 0;
 
     memset(pbi, 0, sizeof(PB_INSTANCE));
-    memcpy(&pbi->Configuration, &lConfiguration, sizeof(CONFIG_TYPE));
+    // A call in ARTIST (0x82B588D0): see VP6_ResetLeftContext for the cast.
+    memcpy((void*)&pbi->Configuration, &lConfiguration, sizeof(CONFIG_TYPE));
 
     if (!VP6_AllocateTmpBuffers(pbi))
     {

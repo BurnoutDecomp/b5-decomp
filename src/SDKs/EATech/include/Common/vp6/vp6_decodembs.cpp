@@ -299,8 +299,12 @@ void VP6_ConfigureEntropyDecoder(PB_INSTANCE* pbi, unsigned char FrameType)
 
 void VP6_ResetLeftContext(PB_INSTANCE* pbi)
 {
-    for (unsigned int i = 0; i < 4; i++)
-        memset(&pbi->LeftBlockContexts[i], 0, sizeof(BLOCK_CONTEXT));
+    // ARTIST calls memset four times (0x82B5A3AC-0x82B5A3E8). Through the plain pointer the compiler
+    // knows the alignment and stores the sixteen bytes as words; void* hides it.
+    memset((void*)&pbi->LeftBlockContexts[0], 0, sizeof(BLOCK_CONTEXT));
+    memset((void*)&pbi->LeftBlockContexts[1], 0, sizeof(BLOCK_CONTEXT));
+    memset((void*)&pbi->LeftBlockContexts[2], 0, sizeof(BLOCK_CONTEXT));
+    memset((void*)&pbi->LeftBlockContexts[3], 0, sizeof(BLOCK_CONTEXT));
 
     pbi->LeftBlockContexts[0].BlockMode = -1;
     pbi->LeftBlockContexts[1].BlockMode = -1;

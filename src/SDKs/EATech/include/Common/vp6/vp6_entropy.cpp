@@ -38,37 +38,28 @@ void VP6_ConfigureMvEntropyDecoder(PB_INSTANCE* pbi, unsigned char /*FrameType*/
     {
         if (VP6_DecodeBool(&pbi->br, VP6_MvUpdateProbs[liComponent][0]))
         {
-            unsigned int luValue = 0;
-            for (int liBit = 6; liBit >= 0; --liBit)
-                luValue |= VP6_DecodeBool128(&pbi->br) << liBit;
-            pbi->IsMvShortProb[liComponent] = static_cast<unsigned char>(luValue << 1);
+            pbi->IsMvShortProb[liComponent] = static_cast<unsigned char>(VP6_ReadBits(&pbi->br, 7) << 1);
             if (!pbi->IsMvShortProb[liComponent])
                 pbi->IsMvShortProb[liComponent] = 1;
         }
 
         if (VP6_DecodeBool(&pbi->br, VP6_MvUpdateProbs[liComponent][1]))
         {
-            unsigned int luValue = 0;
-            for (int liBit = 6; liBit >= 0; --liBit)
-                luValue |= VP6_DecodeBool128(&pbi->br) << liBit;
-            pbi->MvSignProbs[liComponent] = static_cast<unsigned char>(luValue << 1);
+            pbi->MvSignProbs[liComponent] = static_cast<unsigned char>(VP6_ReadBits(&pbi->br, 7) << 1);
             if (!pbi->MvSignProbs[liComponent])
                 pbi->MvSignProbs[liComponent] = 1;
         }
     }
 
+    // The update table is walked by its own counter: 2 to 8 here and 9 to 16 below, as in the PS3 build
+    // (0xE596E4).
     for (int liComponent = 0; liComponent < 2; ++liComponent)
     {
-        unsigned int luNode = 0;
-        const unsigned char* UpdateProbs = &VP6_MvUpdateProbs[liComponent][2];
-        for (; luNode < 7; ++luNode)
+        for (unsigned int luNode = 0, luUpdate = 2; luNode < 7; ++luNode, ++luUpdate)
         {
-            if (VP6_DecodeBool(&pbi->br, *UpdateProbs++))
+            if (VP6_DecodeBool(&pbi->br, VP6_MvUpdateProbs[liComponent][luUpdate]))
             {
-                unsigned int luValue = 0;
-                for (int liBit = 6; liBit >= 0; --liBit)
-                    luValue |= VP6_DecodeBool128(&pbi->br) << liBit;
-                pbi->MvShortProbs[liComponent][luNode] = static_cast<unsigned char>(luValue << 1);
+                pbi->MvShortProbs[liComponent][luNode] = static_cast<unsigned char>(VP6_ReadBits(&pbi->br, 7) << 1);
                 if (!pbi->MvShortProbs[liComponent][luNode])
                     pbi->MvShortProbs[liComponent][luNode] = 1;
             }
@@ -77,18 +68,13 @@ void VP6_ConfigureMvEntropyDecoder(PB_INSTANCE* pbi, unsigned char /*FrameType*/
 
     for (int liComponent = 0; liComponent < 2; ++liComponent)
     {
-        unsigned int luBit = 0;
-        const unsigned char* UpdateProbs = &VP6_MvUpdateProbs[liComponent][9];
-        for (; luBit < 8; ++luBit)
+        for (unsigned int luNode = 0, luUpdate = 9; luNode < 8; ++luNode, ++luUpdate)
         {
-            if (VP6_DecodeBool(&pbi->br, *UpdateProbs++))
+            if (VP6_DecodeBool(&pbi->br, VP6_MvUpdateProbs[liComponent][luUpdate]))
             {
-                unsigned int luValue = 0;
-                for (int liBit = 6; liBit >= 0; --liBit)
-                    luValue |= VP6_DecodeBool128(&pbi->br) << liBit;
-                pbi->MvSizeProbs[liComponent][luBit] = static_cast<unsigned char>(luValue << 1);
-                if (!pbi->MvSizeProbs[liComponent][luBit])
-                    pbi->MvSizeProbs[liComponent][luBit] = 1;
+                pbi->MvSizeProbs[liComponent][luNode] = static_cast<unsigned char>(VP6_ReadBits(&pbi->br, 7) << 1);
+                if (!pbi->MvSizeProbs[liComponent][luNode])
+                    pbi->MvSizeProbs[liComponent][luNode] = 1;
             }
         }
     }

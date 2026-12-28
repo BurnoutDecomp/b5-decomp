@@ -1,21 +1,9 @@
-// On2 VP6 decoder: the boolean (arithmetic) decoder, the raw header bit reader and the frame
-// header.
+// On2 VP6 decoder: the raw header bit reader and the frame header (ARTIST 0x82B5AC48-0x82B5AF94).
 
 #include "SDKs/EATech/include/Common/vp6/vp6_decoder.h"
 
 extern "C"
 {
-
-void VP6_StartDecode(BOOL_CODER* br, const unsigned char* source)
-{
-    br->buffer = source;
-    br->pos = 0;
-    br->lowvalue = 0;
-    br->range = 255;
-    br->count = 8;
-    br->value = Vp6ReadBigEndian32(source);
-    br->pos = 4;
-}
 
 void InitHeaderBuffer(HEADER_BUFFER* Header, const unsigned char* Buffer)
 {
@@ -50,125 +38,6 @@ unsigned int ReadHeaderBits(HEADER_BUFFER* Header, unsigned int BitsToRead)
     return HighBits | (Value >> (32 - BitsToRead));
 }
 
-// Decode one bool of the given probability (of a 0, in 1/256).
-int VP6_DecodeBool(BOOL_CODER* br, int probability)
-{
-    int liBit = 0;
-    unsigned int luRange = br->range;
-    unsigned int luValue = br->value;
-    int liCount = br->count;
-
-    const unsigned int luSplit = 1 + (((luRange - 1) * probability) >> 8);
-    const unsigned int luBigSplit = luSplit << 24;
-
-    if (luValue >= luBigSplit)
-    {
-        luRange = luRange - luSplit;
-        luValue = luValue - luBigSplit;
-        liBit = 1;
-    }
-    else
-    {
-        luRange = luSplit;
-    }
-
-    if (luRange < 0x80)
-    {
-        do
-        {
-            --liCount;
-            luRange <<= 1;
-            luValue <<= 1;
-            if (liCount == 0)
-            {
-                liCount = 8;
-                luValue |= br->buffer[br->pos++];
-            }
-        } while (luRange < 0x80);
-        br->count = liCount;
-    }
-
-    br->range = luRange;
-    br->value = luValue;
-    return liBit;
-}
-
-// Decode one bool of probability one half; the range always needs exactly one shift.
-int VP6_DecodeBool128(BOOL_CODER* br)
-{
-    int liBit;
-    unsigned int luRange = br->range;
-    unsigned int luValue = br->value;
-    int liCount = br->count;
-
-    const unsigned int luSplit = (luRange + 1) >> 1;
-    const unsigned int luBigSplit = luSplit << 24;
-
-    if (luValue >= luBigSplit)
-    {
-        luRange = (luRange - luSplit) << 1;
-        luValue = (luValue - luBigSplit) << 1;
-        liBit = 1;
-    }
-    else
-    {
-        luRange = luSplit << 1;
-        luValue = luValue << 1;
-        liBit = 0;
-    }
-
-    if (--liCount == 0)
-    {
-        liCount = 8;
-        luValue |= br->buffer[br->pos++];
-    }
-
-    br->count = liCount;
-    br->value = luValue;
-    br->range = luRange;
-    return liBit;
-}
-
-// The token decoder's copy of VP6_DecodeBool.
-int nDecodeBool(BOOL_CODER* br, int probability)
-{
-    int liBit = 0;
-    unsigned int luRange = br->range;
-    unsigned int luValue = br->value;
-    int liCount = br->count;
-
-    const unsigned int luSplit = 1 + (((luRange - 1) * probability) >> 8);
-    const unsigned int luBigSplit = luSplit << 24;
-
-    if (luValue >= luBigSplit)
-    {
-        luRange = luRange - luSplit;
-        luValue = luValue - luBigSplit;
-        liBit = 1;
-    }
-    else
-    {
-        luRange = luSplit;
-    }
-
-    while (luRange < 0x80)
-    {
-        --liCount;
-        luRange <<= 1;
-        luValue <<= 1;
-        if (liCount == 0)
-        {
-            liCount = 8;
-            luValue |= br->buffer[br->pos++];
-        }
-    }
-
-    br->count = liCount;
-    br->value = luValue;
-    br->range = luRange;
-    return liBit;
-}
-
 // Parse the frame header: frame type, quantiser and partition offset from the raw bits; on a key
 // frame the picture size (re-initialising the instance when it changed), otherwise the golden-frame
 // refresh flag; then whether the coefficients are Huffman coded.
@@ -189,23 +58,13 @@ static int VP6_LoadFrameHeader(PB_INSTANCE* pbi)
         VP6_StartDecode(&pbi->br, lpHeader->buffer + 4);
         pbi->Buff2Offset = ReadHeaderBits(lpHeader, 16);
 
-        unsigned int luMbRows = 0;
-        for (int liBit = 7; liBit >= 0; --liBit)
-            luMbRows |= VP6_DecodeBool128(&pbi->br) << liBit;
-        const unsigned int luVFragments = (luMbRows & 0xFF) << 1;
-
-        unsigned int luMbCols = 0;
-        for (int liBit = 7; liBit >= 0; --liBit)
-            luMbCols |= VP6_DecodeBool128(&pbi->br) << liBit;
-        const unsigned int luHFragments = (luMbCols & 0xFF) << 1;
+        const unsigned int luVFragments = static_cast<unsigned char>(VP6_ReadBits(&pbi->br, 8)) * 2;
+        const unsigned int luHFragments = static_cast<unsigned char>(VP6_ReadBits(&pbi->br, 8)) * 2;
 
         // Displayed size and scaling mode: not used by this decoder.
-        for (int liBit = 7; liBit >= 0; --liBit)
-            VP6_DecodeBool128(&pbi->br);
-        for (int liBit = 7; liBit >= 0; --liBit)
-            VP6_DecodeBool128(&pbi->br);
-        for (int liBit = 1; liBit >= 0; --liBit)
-            VP6_DecodeBool128(&pbi->br);
+        VP6_ReadBits(&pbi->br, 8);
+        VP6_ReadBits(&pbi->br, 8);
+        VP6_ReadBits(&pbi->br, 2);
 
         if (luVFragments != pbi->VFragments || luHFragments != pbi->HFragments)
         {

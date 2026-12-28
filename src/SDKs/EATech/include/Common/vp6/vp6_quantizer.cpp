@@ -37,6 +37,61 @@ static const int VP6_UvQThreshTable[64] =
     8, 7, 6, 5, 4, 3, 2, 1,
 };
 
+// The encoder's zero-bin and rounding tables: VP6_init_quantizer reads them in the PS3 build (0xE52BE0),
+// which gives the names. The linker dropped that function from ARTIST and kept its tables. Which pair is the
+// zero bin and which the rounding is taken from their size against the quantiser: no code in ARTIST says.
+// AC zero bin, luma. ARTIST 0x82148DB0.
+extern const int VP6_ZBinTable[64] =
+{
+    330, 314, 298, 284, 264, 246, 228, 213,
+    201, 190, 178, 167, 156, 153, 149, 146,
+    144, 141, 138, 135, 132, 130, 127, 124,
+    121, 115, 110, 104, 99, 96, 94, 90,
+    85, 82, 79, 76, 74, 71, 69, 66,
+    63, 61, 58, 55, 53, 50, 47, 45,
+    43, 40, 38, 36, 33, 31, 28, 24,
+    21, 18, 16, 13, 10, 7, 4, 2,
+};
+
+// AC zero bin, chroma. ARTIST 0x82148EB0.
+extern const int VP6_UvZBinTable[64] =
+{
+    330, 314, 298, 284, 264, 246, 228, 213,
+    201, 190, 178, 167, 156, 153, 149, 146,
+    144, 141, 138, 135, 132, 130, 127, 124,
+    121, 115, 110, 104, 99, 96, 94, 90,
+    85, 82, 79, 76, 74, 71, 69, 66,
+    63, 61, 58, 55, 53, 50, 47, 45,
+    43, 40, 38, 36, 33, 31, 28, 24,
+    21, 18, 16, 13, 10, 7, 4, 2,
+};
+
+// AC rounding, luma. ARTIST 0x82148FB0.
+extern const int VP6_RTable[64] =
+{
+    48, 56, 64, 70, 78, 82, 86, 88,
+    91, 92, 94, 94, 99, 103, 102, 100,
+    99, 97, 95, 93, 91, 89, 87, 85,
+    83, 79, 77, 73, 71, 69, 67, 65,
+    64, 62, 60, 58, 56, 54, 52, 50,
+    48, 46, 44, 42, 40, 38, 36, 34,
+    32, 30, 28, 26, 24, 22, 20, 18,
+    16, 14, 12, 10, 8, 6, 4, 2,
+};
+
+// AC rounding, chroma. ARTIST 0x821490B0.
+extern const int VP6_UvRTable[64] =
+{
+    48, 56, 64, 70, 78, 82, 86, 88,
+    91, 92, 94, 94, 99, 103, 102, 100,
+    99, 97, 95, 93, 91, 89, 87, 85,
+    83, 79, 77, 73, 71, 69, 67, 65,
+    64, 62, 60, 58, 56, 54, 52, 50,
+    48, 46, 44, 42, 40, 38, 36, 34,
+    32, 30, 28, 26, 24, 22, 20, 18,
+    16, 14, 12, 10, 8, 6, 4, 2,
+};
+
 // DC quantiser value per frame quantiser index, luma.
 const short VP6_DcQuant[64] =
 {
@@ -61,6 +116,58 @@ static const short VP6_UvDcQuant[64] =
     19, 19, 18, 18, 17, 16, 16, 16,
     16, 16, 15, 11, 11, 11, 10, 10,
     9, 8, 7, 5, 3, 3, 2, 2,
+};
+
+// DC zero bin, luma. ARTIST 0x821492B0.
+extern const int VP6_DcZBinTable[64] =
+{
+    170, 162, 152, 150, 140, 130, 125, 121,
+    121, 118, 113, 111, 110, 108, 108, 106,
+    105, 96, 93, 87, 86, 83, 83, 83,
+    83, 78, 78, 78, 66, 66, 63, 63,
+    61, 61, 58, 58, 56, 56, 46, 46,
+    46, 46, 43, 43, 41, 38, 38, 38,
+    38, 38, 35, 24, 24, 24, 23, 23,
+    20, 19, 16, 13, 6, 6, 4, 4,
+};
+
+// DC zero bin, chroma. ARTIST 0x821493B0.
+extern const int VP6_UvDcZBinTable[64] =
+{
+    170, 162, 152, 150, 140, 130, 125, 121,
+    121, 118, 113, 111, 110, 108, 108, 106,
+    105, 96, 93, 87, 86, 83, 83, 83,
+    83, 78, 78, 78, 66, 66, 63, 63,
+    61, 61, 58, 58, 56, 56, 46, 46,
+    46, 46, 43, 43, 41, 38, 38, 38,
+    38, 38, 35, 24, 24, 24, 23, 23,
+    20, 19, 16, 13, 6, 6, 4, 4,
+};
+
+// DC rounding, luma. ARTIST 0x821494B0.
+extern const int VP6_DcRTable[64] =
+{
+    20, 28, 38, 40, 44, 46, 50, 50,
+    51, 57, 59, 61, 62, 64, 66, 67,
+    67, 62, 63, 64, 64, 62, 62, 62,
+    62, 62, 62, 62, 54, 54, 52, 52,
+    50, 50, 48, 48, 46, 46, 38, 38,
+    38, 38, 36, 36, 34, 32, 32, 32,
+    32, 32, 30, 22, 22, 22, 20, 20,
+    18, 16, 14, 10, 6, 6, 4, 4,
+};
+
+// DC rounding, chroma. ARTIST 0x821495B0.
+extern const int VP6_UvDcRTable[64] =
+{
+    20, 30, 38, 40, 44, 46, 50, 50,
+    51, 57, 59, 61, 62, 64, 66, 67,
+    67, 62, 63, 64, 64, 62, 62, 62,
+    62, 62, 62, 62, 54, 54, 52, 52,
+    50, 50, 48, 48, 46, 46, 38, 38,
+    38, 38, 36, 36, 34, 32, 32, 32,
+    32, 32, 30, 22, 22, 22, 20, 20,
+    18, 16, 14, 10, 6, 6, 4, 4,
 };
 
 // Scan position of every raster coefficient.
@@ -91,21 +198,22 @@ void VP6_init_dequantizer(QUANTIZER* pbi)
     }
     pbi->DequantCoeffs[1][0] = static_cast<short>(VP6_UvDcQuant[pbi->FrameQIndex] << 2);
 
-    for (int liRow = 0; liRow < 8; ++liRow)
+    // The coefficients as floats, two vectors to a row. ARTIST unpacks the low half first and converts it only
+    // after the high half is stored (0x82B59018-0x82B59028): the row and its low half share one local array.
+    __vector4 laRow[2];
+    int liFloatOffset = 0;
+    for (int liOffset = 0; liOffset < 128; liOffset += 16)
     {
-        __vector4 lRow = __lvx(pbi->DequantCoeffs[0], liRow * 16);
-        __vector4 lLow = __vupklsh(lRow);
-        __vector4 lHigh = __vcfsx(__vupkhsh(lRow), 0);
-        lLow = __vcfsx(lLow, 0);
-        __stvx(lHigh, pbi->FloatDequantCoeffs[0], liRow * 32);
-        __stvx(lLow, pbi->FloatDequantCoeffs[0] + liRow * 8, 16);
+        laRow[0] = __lvx(pbi->DequantCoeffs[0], liOffset);
+        laRow[1] = __vupklsh(laRow[0]);
+        __stvx(__vcfsx(__vupkhsh(laRow[0]), 0), pbi->FloatDequantCoeffs[0], liFloatOffset);
+        __stvx(__vcfsx(laRow[1], 0), reinterpret_cast<char*>(pbi->FloatDequantCoeffs[0]) + liFloatOffset, 16);
 
-        lRow = __lvx(pbi->DequantCoeffs[1], liRow * 16);
-        lLow = __vupklsh(lRow);
-        lHigh = __vcfsx(__vupkhsh(lRow), 0);
-        lLow = __vcfsx(lLow, 0);
-        __stvx(lHigh, pbi->FloatDequantCoeffs[1], liRow * 32);
-        __stvx(lLow, pbi->FloatDequantCoeffs[1] + liRow * 8, 16);
+        laRow[0] = __lvx(pbi->DequantCoeffs[1], liOffset);
+        laRow[1] = __vupklsh(laRow[0]);
+        __stvx(__vcfsx(__vupkhsh(laRow[0]), 0), pbi->FloatDequantCoeffs[1], liFloatOffset);
+        __stvx(__vcfsx(laRow[1], 0), reinterpret_cast<char*>(pbi->FloatDequantCoeffs[1]) + liFloatOffset, 16);
+        liFloatOffset += 32;
     }
 }
 

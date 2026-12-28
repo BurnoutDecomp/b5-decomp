@@ -29,341 +29,338 @@ extern "C"
 void ScalarReconInter_Xenon(unsigned char* ReconPtr, const unsigned char* RefPtr, const short* ChangePtr,
                             unsigned int LineStep)
 {
-    const __vector4 lUnpack = __lvx(KAU_VEC_BYTES_TO_HALVES, 0);
-    const __vector4 lZero = __lvx(KAU_VEC_ZERO, 0);
-    const __vector4 lChange0 = __lvx(ChangePtr, 0);
-    const __vector4 lChange1 = __lvx(ChangePtr, 16);
-    __vector4 lRow0;
-    __vector4 lRow1;
-
+    __vector4 laVec[4];
+    __vector4 lZero;
+    __vector4 lUnpack;
     if (reinterpret_cast<unsigned int>(ReconPtr) & 15)
     {
-        lRow0 = __vperm(lZero, __lvlx(RefPtr, 0), lUnpack);
-        lRow1 = __vperm(lZero, __lvlx(RefPtr, LineStep), lUnpack);
-        lRow0 = __vaddshs(lRow0, lChange0);
-        lRow1 = __vaddshs(lRow1, lChange1);
-        lRow0 = __vpkshus(lRow1, lRow0);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        lUnpack = *reinterpret_cast<const __vector4*>(KAU_VEC_BYTES_TO_HALVES);
+        lZero = *reinterpret_cast<const __vector4*>(KAU_VEC_ZERO);
+        laVec[2] = __lvx(ChangePtr, 0);
+        laVec[3] = __lvx(ChangePtr, 16);
+        laVec[0] = __lvlx(RefPtr, 0);
+        laVec[1] = __lvlx(RefPtr, LineStep);
+        laVec[0] = __vperm(lZero, laVec[0], lUnpack);
+        laVec[1] = __vperm(lZero, laVec[1], lUnpack);
+        laVec[0] = __vaddshs(laVec[0], laVec[2]);
+        laVec[1] = __vaddshs(laVec[1], laVec[3]);
+        laVec[0] = __vpkshus(laVec[1], laVec[0]);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
+        laVec[0] = __vsldoi(laVec[0], laVec[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
         ReconPtr += LineStep;
-
-        lRow0 = __vperm(lZero, __lvlx(RefPtr, 2 * LineStep), lUnpack);
-        lRow1 = __vperm(lZero, __lvlx(RefPtr, 3 * LineStep), lUnpack);
-        lRow0 = __vaddshs(lRow0, __lvx(ChangePtr, 32));
-        lRow1 = __vaddshs(lRow1, __lvx(ChangePtr, 48));
-        lRow0 = __vpkshus(lRow1, lRow0);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laVec[0] = __lvlx(RefPtr, 2 * LineStep);
+        laVec[1] = __lvlx(RefPtr, 3 * LineStep);
+        laVec[0] = __vperm(lZero, laVec[0], lUnpack);
+        laVec[1] = __vperm(lZero, laVec[1], lUnpack);
+        laVec[2] = __lvx(ChangePtr, 32);
+        laVec[3] = __lvx(ChangePtr, 48);
+        laVec[0] = __vaddshs(laVec[0], laVec[2]);
+        laVec[1] = __vaddshs(laVec[1], laVec[3]);
+        laVec[0] = __vpkshus(laVec[1], laVec[0]);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
+        laVec[0] = __vsldoi(laVec[0], laVec[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
         ReconPtr += LineStep;
-
-        lRow0 = __vperm(lZero, __lvlx(RefPtr, 4 * LineStep), lUnpack);
-        lRow1 = __vperm(lZero, __lvlx(RefPtr, 5 * LineStep), lUnpack);
-        lRow0 = __vaddshs(lRow0, __lvx(ChangePtr, 64));
-        lRow1 = __vaddshs(lRow1, __lvx(ChangePtr, 80));
-        lRow0 = __vpkshus(lRow1, lRow0);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laVec[0] = __lvlx(RefPtr, 4 * LineStep);
+        laVec[1] = __lvlx(RefPtr, 5 * LineStep);
+        laVec[0] = __vperm(lZero, laVec[0], lUnpack);
+        laVec[1] = __vperm(lZero, laVec[1], lUnpack);
+        laVec[2] = __lvx(ChangePtr, 64);
+        laVec[3] = __lvx(ChangePtr, 80);
+        laVec[0] = __vaddshs(laVec[0], laVec[2]);
+        laVec[1] = __vaddshs(laVec[1], laVec[3]);
+        laVec[0] = __vpkshus(laVec[1], laVec[0]);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
+        laVec[0] = __vsldoi(laVec[0], laVec[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
         ReconPtr += LineStep;
-
-        lRow0 = __vperm(lZero, __lvlx(RefPtr, 6 * LineStep), lUnpack);
-        lRow1 = __vperm(lZero, __lvlx(RefPtr, 7 * LineStep), lUnpack);
-        lRow0 = __vaddshs(lRow0, __lvx(ChangePtr, 96));
-        lRow1 = __vaddshs(lRow1, __lvx(ChangePtr, 112));
-        lRow0 = __vpkshus(lRow1, lRow0);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laVec[0] = __lvlx(RefPtr, 6 * LineStep);
+        laVec[1] = __lvlx(RefPtr, 7 * LineStep);
+        laVec[0] = __vperm(lZero, laVec[0], lUnpack);
+        laVec[1] = __vperm(lZero, laVec[1], lUnpack);
+        laVec[2] = __lvx(ChangePtr, 96);
+        laVec[3] = __lvx(ChangePtr, 112);
+        laVec[0] = __vaddshs(laVec[0], laVec[2]);
+        laVec[1] = __vaddshs(laVec[1], laVec[3]);
+        laVec[0] = __vpkshus(laVec[1], laVec[0]);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
+        laVec[0] = __vsldoi(laVec[0], laVec[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
     }
     else
     {
-        lRow0 = __vperm(lZero, __lvlx(RefPtr, 0), lUnpack);
-        lRow1 = __vperm(lZero, __lvlx(RefPtr, LineStep), lUnpack);
-        lRow0 = __vaddshs(lRow0, lChange0);
-        lRow1 = __vaddshs(lRow1, lChange1);
-        lRow0 = __vpkshus(lRow0, lRow1);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        lUnpack = *reinterpret_cast<const __vector4*>(KAU_VEC_BYTES_TO_HALVES);
+        lZero = *reinterpret_cast<const __vector4*>(KAU_VEC_ZERO);
+        laVec[2] = __lvx(ChangePtr, 0);
+        laVec[3] = __lvx(ChangePtr, 16);
+        laVec[0] = __lvlx(RefPtr, LineStep);
+        laVec[1] = __lvlx(RefPtr, 0);
+        laVec[0] = __vperm(lZero, laVec[0], lUnpack);
+        laVec[1] = __vperm(lZero, laVec[1], lUnpack);
+        laVec[0] = __vaddshs(laVec[0], laVec[3]);
+        laVec[1] = __vaddshs(laVec[1], laVec[2]);
+        laVec[0] = __vpkshus(laVec[1], laVec[0]);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
+        laVec[0] = __vsldoi(laVec[0], laVec[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
         ReconPtr += LineStep;
-
-        lRow0 = __vperm(lZero, __lvlx(RefPtr, 2 * LineStep), lUnpack);
-        lRow1 = __vperm(lZero, __lvlx(RefPtr, 3 * LineStep), lUnpack);
-        lRow0 = __vaddshs(lRow0, __lvx(ChangePtr, 32));
-        lRow1 = __vaddshs(lRow1, __lvx(ChangePtr, 48));
-        lRow0 = __vpkshus(lRow0, lRow1);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laVec[0] = __lvlx(RefPtr, 3 * LineStep);
+        laVec[1] = __lvlx(RefPtr, 2 * LineStep);
+        laVec[0] = __vperm(lZero, laVec[0], lUnpack);
+        laVec[1] = __vperm(lZero, laVec[1], lUnpack);
+        laVec[2] = __lvx(ChangePtr, 48);
+        laVec[3] = __lvx(ChangePtr, 32);
+        laVec[0] = __vaddshs(laVec[0], laVec[2]);
+        laVec[1] = __vaddshs(laVec[1], laVec[3]);
+        laVec[0] = __vpkshus(laVec[1], laVec[0]);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
+        laVec[0] = __vsldoi(laVec[0], laVec[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
         ReconPtr += LineStep;
-
-        lRow0 = __vperm(lZero, __lvlx(RefPtr, 4 * LineStep), lUnpack);
-        lRow1 = __vperm(lZero, __lvlx(RefPtr, 5 * LineStep), lUnpack);
-        lRow0 = __vaddshs(lRow0, __lvx(ChangePtr, 64));
-        lRow1 = __vaddshs(lRow1, __lvx(ChangePtr, 80));
-        lRow0 = __vpkshus(lRow0, lRow1);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laVec[0] = __lvlx(RefPtr, 5 * LineStep);
+        laVec[1] = __lvlx(RefPtr, 4 * LineStep);
+        laVec[0] = __vperm(lZero, laVec[0], lUnpack);
+        laVec[1] = __vperm(lZero, laVec[1], lUnpack);
+        laVec[2] = __lvx(ChangePtr, 80);
+        laVec[3] = __lvx(ChangePtr, 64);
+        laVec[0] = __vaddshs(laVec[0], laVec[2]);
+        laVec[1] = __vaddshs(laVec[1], laVec[3]);
+        laVec[0] = __vpkshus(laVec[1], laVec[0]);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
+        laVec[0] = __vsldoi(laVec[0], laVec[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
         ReconPtr += LineStep;
-
-        lRow0 = __vperm(lZero, __lvlx(RefPtr, 6 * LineStep), lUnpack);
-        lRow1 = __vperm(lZero, __lvlx(RefPtr, 7 * LineStep), lUnpack);
-        lRow0 = __vaddshs(lRow0, __lvx(ChangePtr, 96));
-        lRow1 = __vaddshs(lRow1, __lvx(ChangePtr, 112));
-        lRow0 = __vpkshus(lRow0, lRow1);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laVec[0] = __lvlx(RefPtr, 7 * LineStep);
+        laVec[1] = __lvlx(RefPtr, 6 * LineStep);
+        laVec[0] = __vperm(lZero, laVec[0], lUnpack);
+        laVec[1] = __vperm(lZero, laVec[1], lUnpack);
+        laVec[2] = __lvx(ChangePtr, 112);
+        laVec[3] = __lvx(ChangePtr, 96);
+        laVec[0] = __vaddshs(laVec[0], laVec[2]);
+        laVec[1] = __vaddshs(laVec[1], laVec[3]);
+        laVec[0] = __vpkshus(laVec[1], laVec[0]);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
+        laVec[0] = __vsldoi(laVec[0], laVec[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laVec[0], ReconPtr, 0);
+        __stvewx(laVec[0], ReconPtr, 4);
     }
 }
 
 // Destination = 128 + residual, saturated (intra block).
 void ScalarReconIntra_Xenon(unsigned char* ReconPtr, const short* ChangePtr, unsigned int LineStep)
 {
-    const __vector4 lBias = __lvx(KAU_VEC_128_HALVES, 0);
-    __vector4 lRow0;
-    __vector4 lRow1;
-
-    lRow0 = __vaddshs(__lvx(ChangePtr, 0), lBias);
-    lRow1 = __vaddshs(__lvx(ChangePtr, 16), lBias);
-
+    __vector4 laRow[2];
+    __vector4 lBias;
+    laRow[0] = __lvx(ChangePtr, 0);
+    laRow[1] = __lvx(ChangePtr, 16);
+    lBias = *reinterpret_cast<const __vector4*>(KAU_VEC_128_HALVES);
+    laRow[0] = __vaddshs(laRow[0], lBias);
+    laRow[1] = __vaddshs(laRow[1], lBias);
     if (reinterpret_cast<unsigned int>(ReconPtr) & 15)
     {
-        lRow0 = __vpkshus(lRow1, lRow0);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
         ReconPtr += LineStep;
-
-        lRow0 = __vaddshs(__lvx(ChangePtr, 32), lBias);
-        lRow1 = __vaddshs(__lvx(ChangePtr, 48), lBias);
-        lRow0 = __vpkshus(lRow1, lRow0);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __lvx(ChangePtr, 32);
+        laRow[1] = __lvx(ChangePtr, 48);
+        laRow[0] = __vaddshs(laRow[0], lBias);
+        laRow[1] = __vaddshs(laRow[1], lBias);
+        laRow[0] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
         ReconPtr += LineStep;
-
-        lRow0 = __vaddshs(__lvx(ChangePtr, 64), lBias);
-        lRow1 = __vaddshs(__lvx(ChangePtr, 80), lBias);
-        lRow0 = __vpkshus(lRow1, lRow0);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __lvx(ChangePtr, 64);
+        laRow[1] = __lvx(ChangePtr, 80);
+        laRow[0] = __vaddshs(laRow[0], lBias);
+        laRow[1] = __vaddshs(laRow[1], lBias);
+        laRow[0] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
         ReconPtr += LineStep;
-
-        lRow0 = __vaddshs(__lvx(ChangePtr, 96), lBias);
-        lRow1 = __vaddshs(__lvx(ChangePtr, 112), lBias);
-        lRow0 = __vpkshus(lRow1, lRow0);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __lvx(ChangePtr, 96);
+        laRow[1] = __lvx(ChangePtr, 112);
+        laRow[0] = __vaddshs(laRow[0], lBias);
+        laRow[1] = __vaddshs(laRow[1], lBias);
+        laRow[0] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
     }
     else
     {
-        lRow0 = __vpkshus(lRow0, lRow1);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __vpkshus(laRow[0], laRow[1]);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
         ReconPtr += LineStep;
-
-        lRow0 = __vaddshs(__lvx(ChangePtr, 32), lBias);
-        lRow1 = __vaddshs(__lvx(ChangePtr, 48), lBias);
-        lRow0 = __vpkshus(lRow0, lRow1);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __lvx(ChangePtr, 48);
+        laRow[1] = __lvx(ChangePtr, 32);
+        laRow[0] = __vaddshs(laRow[0], lBias);
+        laRow[1] = __vaddshs(laRow[1], lBias);
+        laRow[0] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
         ReconPtr += LineStep;
-
-        lRow0 = __vaddshs(__lvx(ChangePtr, 64), lBias);
-        lRow1 = __vaddshs(__lvx(ChangePtr, 80), lBias);
-        lRow0 = __vpkshus(lRow0, lRow1);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __lvx(ChangePtr, 80);
+        laRow[1] = __lvx(ChangePtr, 64);
+        laRow[0] = __vaddshs(laRow[0], lBias);
+        laRow[1] = __vaddshs(laRow[1], lBias);
+        laRow[0] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
         ReconPtr += LineStep;
-
-        lRow0 = __vaddshs(__lvx(ChangePtr, 96), lBias);
-        lRow1 = __vaddshs(__lvx(ChangePtr, 112), lBias);
-        lRow0 = __vpkshus(lRow0, lRow1);
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __lvx(ChangePtr, 112);
+        laRow[1] = __lvx(ChangePtr, 96);
+        laRow[0] = __vaddshs(laRow[0], lBias);
+        laRow[1] = __vaddshs(laRow[1], lBias);
+        laRow[0] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         ReconPtr += LineStep;
-        __stvewx(lRow0, ReconPtr, 0);
-        __stvewx(lRow0, ReconPtr, 4);
+        __stvewx(laRow[0], ReconPtr, 0);
+        __stvewx(laRow[0], ReconPtr, 4);
     }
 }
 
 // Destination = 16-bit prediction + residual, saturated.
 void ReconBlock_Xenon(const short* SrcPtr, const short* ChangePtr, unsigned char* DestPtr, unsigned int LineStep)
 {
-    __vector4 lRow0;
-    __vector4 lRow1;
-
-    lRow0 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-    SrcPtr += 8;
-    ChangePtr += 8;
-    lRow1 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-    SrcPtr += 8;
-    ChangePtr += 8;
-
+    __vector4 laRow[2];
+    const __vector4* lpSrc = reinterpret_cast<const __vector4*>(SrcPtr);
+    const __vector4* lpChange = reinterpret_cast<const __vector4*>(ChangePtr);
+    laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
+    laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
     if (reinterpret_cast<unsigned int>(DestPtr) & 15)
     {
-        lRow0 = __vpkshus(lRow1, lRow0);
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         DestPtr += LineStep;
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
         DestPtr += LineStep;
-
-        lRow0 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-        SrcPtr += 8;
-        ChangePtr += 8;
-        lRow1 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-        SrcPtr += 8;
-        ChangePtr += 8;
-        lRow0 = __vpkshus(lRow1, lRow0);
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
+        laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
+        laRow[0] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         DestPtr += LineStep;
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
         DestPtr += LineStep;
-
-        lRow0 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-        SrcPtr += 8;
-        ChangePtr += 8;
-        lRow1 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-        SrcPtr += 8;
-        ChangePtr += 8;
-        lRow0 = __vpkshus(lRow1, lRow0);
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
+        laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
+        laRow[0] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         DestPtr += LineStep;
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
         DestPtr += LineStep;
-
-        lRow0 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-        SrcPtr += 8;
-        ChangePtr += 8;
-        lRow1 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-        SrcPtr += 8;
-        ChangePtr += 8;
-        lRow0 = __vpkshus(lRow1, lRow0);
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
+        laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
+        laRow[0] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         DestPtr += LineStep;
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
     }
     else
     {
-        lRow0 = __vpkshus(lRow0, lRow1);
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __vpkshus(laRow[0], laRow[1]);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         DestPtr += LineStep;
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
         DestPtr += LineStep;
-
-        lRow0 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-        SrcPtr += 8;
-        ChangePtr += 8;
-        lRow1 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-        SrcPtr += 8;
-        ChangePtr += 8;
-        lRow0 = __vpkshus(lRow0, lRow1);
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
+        laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
+        laRow[0] = __vpkshus(laRow[0], laRow[1]);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         DestPtr += LineStep;
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
         DestPtr += LineStep;
-
-        lRow0 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-        SrcPtr += 8;
-        ChangePtr += 8;
-        lRow1 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-        SrcPtr += 8;
-        ChangePtr += 8;
-        lRow0 = __vpkshus(lRow0, lRow1);
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
+        laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
+        laRow[0] = __vpkshus(laRow[0], laRow[1]);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         DestPtr += LineStep;
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
         DestPtr += LineStep;
-
-        lRow0 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-        SrcPtr += 8;
-        ChangePtr += 8;
-        lRow1 = __vaddshs(__lvx(SrcPtr, 0), __lvx(ChangePtr, 0));
-        SrcPtr += 8;
-        ChangePtr += 8;
-        lRow0 = __vpkshus(lRow0, lRow1);
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
-        lRow0 = __vsldoi(lRow0, lRow0, 8);
+        laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
+        laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
+        laRow[0] = __vpkshus(laRow[0], laRow[1]);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
+        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
         DestPtr += LineStep;
-        __stvewx(lRow0, DestPtr, 0);
-        __stvewx(lRow0, DestPtr, 4);
+        __stvewx(laRow[0], DestPtr, 0);
+        __stvewx(laRow[0], DestPtr, 4);
     }
 }
 
@@ -374,16 +371,17 @@ void FilterBlock2dBil_FirstPass_Xenon(const unsigned char* SrcPtr, float* Output
                                       unsigned int OutputHeight, unsigned int /*OutputWidth*/,
                                       const float* VpFilter)
 {
-    const __vector4 lTaps = __lvx(VpFilter, 0);
+    __vector4* lpOutput = reinterpret_cast<__vector4*>(OutputPtr);
+    const __vector4 lTaps = *reinterpret_cast<const __vector4*>(VpFilter);
     const __vector4 lTap0 = __vspltw(lTaps, 0);
     const __vector4 lTap1 = __vspltw(lTaps, 1);
     if (OutputHeight != 0)
     {
-        const __vector4 lZero = __lvx(KAU_VEC_ZERO, 0);
-        const __vector4 lBytes03 = __lvx(KAU_VEC_BYTES_0_3, 0);
-        const __vector4 lBytes47 = __lvx(KAU_VEC_BYTES_4_7, 0);
-        const __vector4 lByte8 = __lvx(KAU_VEC_BYTE_8, 0);
-        const __vector4 lHalf = __lvx(KAU_VEC_HALF, 0);
+        const __vector4 lZero = *reinterpret_cast<const __vector4*>(KAU_VEC_ZERO);
+        const __vector4 lBytes03 = *reinterpret_cast<const __vector4*>(KAU_VEC_BYTES_0_3);
+        const __vector4 lBytes47 = *reinterpret_cast<const __vector4*>(KAU_VEC_BYTES_4_7);
+        const __vector4 lByte8 = *reinterpret_cast<const __vector4*>(KAU_VEC_BYTE_8);
+        const __vector4 lHalf = *reinterpret_cast<const __vector4*>(KAU_VEC_HALF);
 
         do
         {
@@ -400,10 +398,8 @@ void FilterBlock2dBil_FirstPass_Xenon(const unsigned char* SrcPtr, float* Output
             lPixels47 = __vsldoi(lPixels47, lPixel8, 4);
             lPixels03 = __vrfiz(__vmaddfp(lPixels03, lTap1, lLeft));
             lPixels47 = __vrfiz(__vmaddfp(lPixels47, lTap1, lRight));
-            __stvx(lPixels03, OutputPtr, 0);
-            OutputPtr += 4;
-            __stvx(lPixels47, OutputPtr, 0);
-            OutputPtr += 4;
+            *lpOutput++ = lPixels03;
+            *lpOutput++ = lPixels47;
         } while (--OutputHeight != 0);
     }
 }
@@ -414,15 +410,15 @@ void FilterBlock1dBilV_Xenon(const unsigned char* SrcPtr, short* OutputPtr, unsi
                              unsigned int PixelStep, unsigned int OutputHeight, unsigned int /*OutputWidth*/,
                              const float* VpFilter)
 {
-    const __vector4 lTaps = __lvx(VpFilter, 0);
+    const __vector4 lTaps = *reinterpret_cast<const __vector4*>(VpFilter);
     const __vector4 lTap0 = __vspltw(lTaps, 0);
     const __vector4 lTap1 = __vspltw(lTaps, 1);
     if (OutputHeight != 0)
     {
-        const __vector4 lZero = __lvx(KAU_VEC_ZERO, 0);
-        const __vector4 lBytes03 = __lvx(KAU_VEC_BYTES_0_3, 0);
-        const __vector4 lBytes47 = __lvx(KAU_VEC_BYTES_4_7, 0);
-        const __vector4 lHalf = __lvx(KAU_VEC_HALF, 0);
+        const __vector4 lZero = *reinterpret_cast<const __vector4*>(KAU_VEC_ZERO);
+        const __vector4 lBytes03 = *reinterpret_cast<const __vector4*>(KAU_VEC_BYTES_0_3);
+        const __vector4 lBytes47 = *reinterpret_cast<const __vector4*>(KAU_VEC_BYTES_4_7);
+        const __vector4 lHalf = *reinterpret_cast<const __vector4*>(KAU_VEC_HALF);
         const unsigned char* lpNext = SrcPtr + PixelStep;
 
         do
@@ -470,14 +466,14 @@ void FilterBlock_Xenon(const unsigned char* ReconPtr1, const unsigned char* Reco
 
     if (liDiff == 1)
     {
-        const __vector4 lTaps = __lvx(VP6_BilinearFiltersXenon[ModX], 0);
+        const __vector4 lTaps = *reinterpret_cast<const __vector4*>(VP6_BilinearFiltersXenon[ModX]);
         const __vector4 lTap0 = __vspltw(lTaps, 0);
         const __vector4 lTap1 = __vspltw(lTaps, 1);
-        const __vector4 lZero = __lvx(KAU_VEC_ZERO, 0);
-        const __vector4 lBytes03 = __lvx(KAU_VEC_BYTES_0_3, 0);
-        const __vector4 lBytes47 = __lvx(KAU_VEC_BYTES_4_7, 0);
-        const __vector4 lByte8 = __lvx(KAU_VEC_BYTE_8, 0);
-        const __vector4 lHalf = __lvx(KAU_VEC_HALF, 0);
+        const __vector4 lZero = *reinterpret_cast<const __vector4*>(KAU_VEC_ZERO);
+        const __vector4 lBytes03 = *reinterpret_cast<const __vector4*>(KAU_VEC_BYTES_0_3);
+        const __vector4 lBytes47 = *reinterpret_cast<const __vector4*>(KAU_VEC_BYTES_4_7);
+        const __vector4 lByte8 = *reinterpret_cast<const __vector4*>(KAU_VEC_BYTE_8);
+        const __vector4 lHalf = *reinterpret_cast<const __vector4*>(KAU_VEC_HALF);
 
         for (int liRow = 8; liRow != 0; --liRow)
         {
@@ -517,10 +513,10 @@ void FilterBlock_Xenon(const unsigned char* ReconPtr1, const unsigned char* Reco
             FilterBlock2dBil_FirstPass_Xenon(ReconPtr1, TmpBuffer, PixelsPerLine, 1, 9, 8,
                                              VP6_BilinearFiltersXenon[ModX]);
 
-            const __vector4 lTaps = __lvx(VP6_BilinearFiltersXenon[ModY], 0);
+            const __vector4 lTaps = *reinterpret_cast<const __vector4*>(VP6_BilinearFiltersXenon[ModY]);
             const __vector4 lTap0 = __vspltw(lTaps, 0);
             const __vector4 lTap1 = __vspltw(lTaps, 1);
-            const __vector4 lHalf = __lvx(KAU_VEC_HALF, 0);
+            const __vector4 lHalf = *reinterpret_cast<const __vector4*>(KAU_VEC_HALF);
 
             for (int liRow = 8; liRow != 0; --liRow)
             {

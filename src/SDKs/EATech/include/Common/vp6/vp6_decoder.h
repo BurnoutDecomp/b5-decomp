@@ -469,12 +469,6 @@ extern "C"
                            short* ReconRefPtr, unsigned int PixelsPerLine, int ModX, int ModY,
                            int UseBicubic, float* TmpBuffer);
 
-    // Inverse transforms of the vector build (vp6_idct_xenon.cpp): dequantise, transform into the
-    // 8x8 residual and clear the coefficients that were used.
-    void IDct1_Xenon(short* Coeffs, const short* Dequant, short* ReconData);
-    void IDct10_Xenon(short* Coeffs, const float* FloatDequant, short* ReconData, unsigned char* lpTmp);
-    void IDctSlow_Xenon(short* Coeffs, const float* FloatDequant, short* ReconData, unsigned char* lpTmp);
-
     // Constant tables (vp6_tables.cpp).
     extern const int  VP6_NearMacroBlockPositions[12][2];
     extern const int  VP6_QThreshTable[64];
@@ -483,12 +477,10 @@ extern "C"
     extern const unsigned char VP6_BlockToPlane[6];
     extern const int  VP6_CoeffToBand[64];
     extern const int  VP6_DctRangeMinVals[12];
-    extern const int  VP6_CoeffToHuffBand[64];
     extern const unsigned char VP6_DefaultScanBands[64];
     extern const unsigned char VP6_DefaultInterlacedScanBands[64];
     extern const int  VP6_ModeUsesMC[10];
     extern const int  VP6_Mode2Frame[10];
-    extern const unsigned int VP6_LoMaskTbl[33];
     extern const unsigned char VP6_DcUpdateProbs[2][11];
     extern const unsigned char VP6_ScanBandUpdateProbs[64];
     extern const unsigned char VP6_ZeroRunUpdateProbs[2][14];
@@ -505,18 +497,6 @@ extern "C"
     extern const VP6_TOKENEXTRABITS VP6_DctExtraBits[12];
     extern const int  VP6_BilinearFilters[8][2];
     extern const float VP6_BilinearFiltersXenon[8][4];
-    extern const unsigned char VP6_XenonConstants[54][16];
-}
-
-// PowerPC shifts: a shift count of 32..63 yields 0 (C++ leaves it undefined).
-inline unsigned int Vp6Srw(unsigned int luValue, unsigned int luShift)
-{
-    return (luShift & 0x20u) ? 0u : (luValue >> (luShift & 0x1Fu));
-}
-
-inline unsigned int Vp6Slw(unsigned int luValue, unsigned int luShift)
-{
-    return (luShift & 0x20u) ? 0u : (luValue << (luShift & 0x1Fu));
 }
 
 // Big-endian 32-bit load from the bitstream.
@@ -526,6 +506,17 @@ inline unsigned int Vp6ReadBigEndian32(const unsigned char* lpBytes)
     luValue = (luValue << 8) + lpBytes[1];
     luValue = (luValue << 8) + lpBytes[2];
     return (luValue << 8) + lpBytes[3];
+}
+
+// A BitsToRead-bit number, most significant bit first, each bit coded with probability one half. No build keeps
+// the name: it is ours. ARTIST expands it wherever it is used, also for three numbers of the key-frame header
+// whose values nobody takes (0x82B5AE14-0x82B5AE50).
+inline unsigned int VP6_ReadBits(BOOL_CODER* br, int BitsToRead)
+{
+    unsigned int luValue = 0;
+    for (int liBit = BitsToRead - 1; liBit >= 0; --liBit)
+        luValue |= VP6_DecodeBool128(br) << liBit;
+    return luValue;
 }
 
 #endif // VP6_DECODER_H
