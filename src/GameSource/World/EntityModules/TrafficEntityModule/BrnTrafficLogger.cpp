@@ -138,8 +138,7 @@ namespace BrnTraffic
                         break;
 
                     default:
-                        CGS_FAIL_STREAM_AT("Invalid param plan in log: " << static_cast<u32>(lpData->maPlans[luPlan].muType), CGS_ARTIST_FILE_BRNTRAFFICLOGGER_CPP, 433);
-                        break;
+                        CGS_FAIL_STREAM_AT("Invalid param plan in log: " << lpData->maPlans[luPlan].muType, CGS_ARTIST_FILE_BRNTRAFFICLOGGER_CPP, 433);
                     }
                 }
 

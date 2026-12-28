@@ -298,19 +298,18 @@ namespace BrnAI
             lStrStream << "In game mode or JYard";
             // ARTIST reads 80.0f at 0x82004A18 and 16.0f at 0x82004000.
             lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 80.0f, 16.0f, rw::RGBA(200, 128, 128, 255));
+            return;   // PS3 :317 leaves here, with an epilogue of its own
         }
-        else
-        {
-            lStrStream << miCarsAwaitingCollection << " for collection, ";
-            lStrStream << "Free burn time " << static_cast<s32>(mfTimeInFreeRoam);
-            // ARTIST reads 80.0f at 0x82004A18 and 16.0f at 0x82004000.
-            lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 80.0f, 16.0f, rw::RGBA(200, 128, 128, 255));
 
-            lStrStream.Reset();
-            lStrStream << "Num cars in buzz list " << miNumActiveCars;
-            // ARTIST reads 80.0f at 0x82004A18, 100.0f at 0x820C3FAC and 16.0f at 0x82004000.
-            lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 100.0f, 16.0f, rw::RGBA(128, 128, 200, 255));
-        }
+        lStrStream << miCarsAwaitingCollection << " for collection, ";
+        lStrStream << "Free burn time " << static_cast<s32>(mfTimeInFreeRoam);
+        // ARTIST reads 80.0f at 0x82004A18 and 16.0f at 0x82004000.
+        lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 80.0f, 16.0f, rw::RGBA(200, 128, 128, 255));
+
+        lStrStream.Reset();
+        lStrStream << "Num cars in buzz list " << miNumActiveCars;
+        // ARTIST reads 80.0f at 0x82004A18, 100.0f at 0x820C3FAC and 16.0f at 0x82004000.
+        lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 100.0f, 16.0f, rw::RGBA(128, 128, 200, 255));
     }
 
     // ------------------------------------------------------------------------

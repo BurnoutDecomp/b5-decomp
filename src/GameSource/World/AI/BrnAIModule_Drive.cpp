@@ -460,41 +460,44 @@ void AIModule::SetSuitabilityForAggression(EActiveRaceCarIndex leDriverActiveRac
 
     // Each failed test leaves the function (PS3 BrnAIModule.cpp:1278..:1310). NaN polarity: both float tests are `fcmpu ; blt -> return`
     // (0x8276E8D4 and 0x8276E8F4), so an unordered compare falls through to "suitable".
-    if (!lpCar->IsInRoadRage())
+    if (lpCar->IsInRoadRage())
     {
-        lpAggression->SetSuitabilityForAggression(false);
+        lpAggression->SetSuitabilityForAggression(true);   // the pair of the last statement; ARTIST joins them at 0x8276E8FC
+        return;
+    }
 
-        if (mbIsInOnlineGameMode)
+    lpAggression->SetSuitabilityForAggression(false);
+
+    if (mbIsInOnlineGameMode)
+    {
+        return;
+    }
+
+    if (!lpDriver->mbIsActive)
+    {
+        return;
+    }
+
+    if (!mbDoAggressiveDriving)
+    {
+        return;
+    }
+
+    if (mePlayerActiveRaceCarIndex == leDriverActiveRaceCarIndex)
+    {
+        return;
+    }
+
+    if (lpCar->GetSpeed() < KF_MIN_SPEED_FOR_AGGRESSION)
+    {
+        return;
+    }
+
+    if (lpCar->GetRouteFindingStyle() != E_ROUTE_FINDING_FREE_ROAM)
+    {
+        if (lpCar->mfRaceTimer < KF_RACE_START_NO_FIGHTING_TIME)
         {
             return;
-        }
-
-        if (!lpDriver->mbIsActive)
-        {
-            return;
-        }
-
-        if (!mbDoAggressiveDriving)
-        {
-            return;
-        }
-
-        if (mePlayerActiveRaceCarIndex == leDriverActiveRaceCarIndex)
-        {
-            return;
-        }
-
-        if (lpCar->GetSpeed() < KF_MIN_SPEED_FOR_AGGRESSION)
-        {
-            return;
-        }
-
-        if (lpCar->GetRouteFindingStyle() != E_ROUTE_FINDING_FREE_ROAM)
-        {
-            if (lpCar->mfRaceTimer < KF_RACE_START_NO_FIGHTING_TIME)
-            {
-                return;
-            }
         }
     }
 

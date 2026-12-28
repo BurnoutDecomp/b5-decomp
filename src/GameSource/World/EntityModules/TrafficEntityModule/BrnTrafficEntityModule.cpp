@@ -4460,7 +4460,7 @@ void TrafficEntityModule::GeneratePotentialLeapedAndStompedCarsOutput(
         }
 
         // 0x8271F608..0x8271F618 `bl sub_82710BD8` ; `bl sub_823102F0` (GetPlayerPosition) -> v126.
-        Vector3 lPlayerPosition(lpInput->GetActiveRaceCarOutputInterface()->GetPlayerPosition().GetVector());
+        Vector3 lPlayerPosition = lpInput->GetActiveRaceCarOutputInterface()->GetPlayerPosition();
 
         // Vehicles 0..599: 0x8271F9E8 `cmplwi r28, 0x258 ; blt`.
         for (u32 luVehicle = 0; luVehicle < KU_MAX_TOTAL_TRAFFIC; ++luVehicle)
@@ -8774,30 +8774,35 @@ void TrafficEntityModule::NukeTrafficJams()
             }
 
             // Five cars or more make a jam, and every third one goes (0x82735F0C, 0x827361FC).
-            if (lQueueingParams.GetLength() > 4)
+            // A short queue is let go here: DWARF declares luQueueingParam (:8025) beside luCurrParam, not inside an `if` (:8015).
+            if (lQueueingParams.GetLength() <= 4)
             {
-                for (u32 luQueueingParam = 0; luQueueingParam < lQueueingParams.GetLength(); luQueueingParam += 3)
+                lQueueingParams.Clear();
+                continue;
+            }
+
+            u32 luQueueingParam;
+            for (luQueueingParam = 0; luQueueingParam < lQueueingParams.GetLength(); luQueueingParam += 3)
+            {
+                luParam = lQueueingParams[luQueueingParam];
+
+                // Where the player's view may decide, a car that was drawn last frame or stands near the camera stays.
+                if (mbAllowDivergentBehaviour)
                 {
-                    luParam = lQueueingParams[luQueueingParam];
-
-                    // Where the player's view may decide, a car that was drawn last frame or stands near the camera stays.
-                    if (mbAllowDivergentBehaviour)
+                    if (mVehicleSoaData.mVehiclesRenderedLastFrame.IsBitSet(luParam))
                     {
-                        if (mVehicleSoaData.mVehiclesRenderedLastFrame.IsBitSet(luParam))
-                        {
-                            continue;
-                        }
-
-                        Vector3 lDiff = GetParamTransform(luParam)->GetLerpedPos() - mCameraLastFrame.GetTransform().Pos();
-                        if (rw::math::vpu::Magnitude(lDiff) < KF_NUKER_MIN_DIST_FOR_KILLING)
-                        {
-                            continue;
-                        }
+                        continue;
                     }
 
-                    Param* lpParamToKill = GetParam(luParam);
-                    lpParamToKill->SetShouldBeRemoved();
+                    Vector3 lDiff = GetParamTransform(luParam)->GetLerpedPos() - mCameraLastFrame.GetTransform().Pos();
+                    if (rw::math::vpu::Magnitude(lDiff) < KF_NUKER_MIN_DIST_FOR_KILLING)
+                    {
+                        continue;
+                    }
                 }
+
+                Param* lpParamToKill = GetParam(luParam);
+                lpParamToKill->SetShouldBeRemoved();
             }
 
             lQueueingParams.Clear();
@@ -9942,63 +9947,70 @@ u32 TrafficEntityModule::FindNextParamRelative(u32 luStartParamIndex, f32 lfPara
     u32 luCurrParam = luStartParamIndex;
     if (luCurrParam != KU_INVALID_PARAM)
     {
-    const ParamListNode* lpNode = &maParamListNodes[luCurrParam];
-    f32 lfNodeParamAlong = lpNode->mfParamAlong;
+        const ParamListNode* lpNode           = &maParamListNodes[luCurrParam];
+        f32                  lfNodeParamAlong = lpNode->mfParamAlong;
 
-    if (lfNodeParamAlong > lfParamAlong)
-    {
-        u32 luPrevParam = lpNode->muPrevParam;
-        while (luPrevParam != KU_INVALID_PARAM)
+        // Both walks read the next link at the top of the loop (PS3 :9178 and :9212, where DWARF declares
+        // it with the loop's other locals) and leave through returns of their own (ARTIST 0x8270879C
+        // returns luNextParam straight).
+        if (lfNodeParamAlong > lfParamAlong)
         {
-            CGS_ASSERT_STREAM_AT(luPrevParam < KU_MAX_PARAMS, "Out of range param in list: " << luPrevParam, CGS_ARTIST_FILE, 9311);
-
-            const ParamListNode* lpPrevNode = &maParamListNodes[luPrevParam];
-            f32 lfPrevNodeParamAlong = lpPrevNode->mfParamAlong;
-
-            CGS_ASSERT_AT(lpPrevNode->muNextParam == luCurrParam, "lpPrevNode->muNextParam == luCurrParam", CGS_ARTIST_FILE, 9316);
-            CGS_ASSERT_AT(lfPrevNodeParamAlong <= lfNodeParamAlong, "lfPrevNodeParamAlong <= lfNodeParamAlong", CGS_ARTIST_FILE, 9317);
-
-            if (lfParamAlong > lfPrevNodeParamAlong ||
-                (lfParamAlong == lfPrevNodeParamAlong && luCurrParam > luPrevParam))
+            while (true)
             {
-                break;
-            }
+                u32 luPrevParam = lpNode->muPrevParam;
+                if (luPrevParam == KU_INVALID_PARAM)
+                {
+                    return luCurrParam;
+                }
+                CGS_ASSERT_STREAM_AT(luPrevParam < KU_MAX_PARAMS, "Out of range param in list: " << luPrevParam, CGS_ARTIST_FILE, 9311);
 
-            luCurrParam      = luPrevParam;
-            lpNode           = lpPrevNode;
-            lfNodeParamAlong = lfPrevNodeParamAlong;
-            luPrevParam      = lpNode->muPrevParam;
+                const ParamListNode* lpPrevNode           = &maParamListNodes[luPrevParam];
+                f32                  lfPrevNodeParamAlong = lpPrevNode->mfParamAlong;
+
+                CGS_ASSERT_AT(lpPrevNode->muNextParam == luCurrParam, "lpPrevNode->muNextParam == luCurrParam", CGS_ARTIST_FILE, 9316);
+                CGS_ASSERT_AT(lfPrevNodeParamAlong <= lfNodeParamAlong, "lfPrevNodeParamAlong <= lfNodeParamAlong", CGS_ARTIST_FILE, 9317);
+
+                if (lfParamAlong > lfPrevNodeParamAlong ||
+                    (lfParamAlong == lfPrevNodeParamAlong && luCurrParam > luPrevParam))
+                {
+                    return luCurrParam;
+                }
+
+                luCurrParam      = luPrevParam;
+                lpNode           = lpPrevNode;
+                lfNodeParamAlong = lfPrevNodeParamAlong;
+            }
         }
-        return luCurrParam;
-    }
-    else
-    {
-        u32 luNextParam = lpNode->muNextParam;
-        while (luNextParam != KU_INVALID_PARAM)
+        else
         {
-            CGS_ASSERT_STREAM_AT(luNextParam < KU_MAX_PARAMS, "Out of range param in list: " << luNextParam, CGS_ARTIST_FILE, 9345);
-
-            const ParamListNode* lpNextNode = &maParamListNodes[luNextParam];
-            f32 lfNextNodeParamAlong = lpNextNode->mfParamAlong;
-
-            CGS_ASSERT_AT(lpNextNode->muPrevParam == luCurrParam, "lpNextNode->muPrevParam == luCurrParam", CGS_ARTIST_FILE, 9350);
-            CGS_ASSERT_AT(lfNextNodeParamAlong >= lfNodeParamAlong, "lfNextNodeParamAlong >= lfNodeParamAlong", CGS_ARTIST_FILE, 9351);
-
-            if (lfNextNodeParamAlong > lfParamAlong ||
-                (lfParamAlong == lfNextNodeParamAlong && luNextParam > luCurrParam))
+            while (true)
             {
-                luCurrParam = luNextParam;
-                break;
-            }
+                u32 luNextParam = lpNode->muNextParam;
+                if (luNextParam == KU_INVALID_PARAM)
+                {
+                    return luCurrParam;
+                }
+                CGS_ASSERT_STREAM_AT(luNextParam < KU_MAX_PARAMS, "Out of range param in list: " << luNextParam, CGS_ARTIST_FILE, 9345);
 
-            luCurrParam      = luNextParam;
-            lpNode           = lpNextNode;
-            lfNodeParamAlong = lfNextNodeParamAlong;
-            luNextParam      = lpNode->muNextParam;
+                const ParamListNode* lpNextNode           = &maParamListNodes[luNextParam];
+                f32                  lfNextNodeParamAlong = lpNextNode->mfParamAlong;
+
+                CGS_ASSERT_AT(lpNextNode->muPrevParam == luCurrParam, "lpNextNode->muPrevParam == luCurrParam", CGS_ARTIST_FILE, 9350);
+                CGS_ASSERT_AT(lfNextNodeParamAlong >= lfNodeParamAlong, "lfNextNodeParamAlong >= lfNodeParamAlong", CGS_ARTIST_FILE, 9351);
+
+                if (lfNextNodeParamAlong > lfParamAlong ||
+                    (lfParamAlong == lfNextNodeParamAlong && luNextParam > luCurrParam))
+                {
+                    return luNextParam;
+                }
+
+                luCurrParam      = luNextParam;
+                lpNode           = lpNextNode;
+                lfNodeParamAlong = lfNextNodeParamAlong;
+            }
         }
     }
-    return luCurrParam;
-    }
+
     return KU_INVALID_PARAM;
 }
 
@@ -15764,8 +15776,10 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
                 lfGasBrake = CalculateDriverGasBrake(luVehicle, lfDistAhead,
                                                      lpParamTransform->GetDirection() * lpParamTransform->GetSpeed());
             }
-            lpOutControls->mfGas   = rw::math::vpu::Clamp(lfGasBrake, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
-            lpOutControls->mfBrake = rw::math::vpu::Clamp(-lfGasBrake, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+            // ARTIST 0x8273D828..0x8273D844 has the value first and the bound second, and the PS3 keeps two Max of
+            // their own here: DWARF's one Clamp is the one inside CalculateDriverGasBrake, which the PS3 expands.
+            lpOutControls->mfGas   = rw::math::vpu::Min(rw::math::vpu::Max(lfGasBrake, rw::math::vpu::GetVecFloat_Zero()), rw::math::vpu::GetVecFloat_One());
+            lpOutControls->mfBrake = rw::math::vpu::Min(rw::math::vpu::Max(-lfGasBrake, rw::math::vpu::GetVecFloat_Zero()), rw::math::vpu::GetVecFloat_One());
 
             // Close enough, or out of patience: pick the way this car is going to lose it.
             bool lbDistanceForFlipOut;
@@ -15842,8 +15856,8 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
                     lfGasBrake = CalculateDriverGasBrake(luVehicle, lfDistAhead,
                                                          lpParamTransform->GetDirection() * lpParamTransform->GetSpeed());
                 }
-                lpOutControls->mfGas   = rw::math::vpu::Clamp(lfGasBrake, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
-                lpOutControls->mfBrake = rw::math::vpu::Clamp(-lfGasBrake, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+                lpOutControls->mfGas   = rw::math::vpu::Min(rw::math::vpu::Max(lfGasBrake, rw::math::vpu::GetVecFloat_Zero()), rw::math::vpu::GetVecFloat_One());
+                lpOutControls->mfBrake = rw::math::vpu::Min(rw::math::vpu::Max(-lfGasBrake, rw::math::vpu::GetVecFloat_Zero()), rw::math::vpu::GetVecFloat_One());
             }
         }
         break;
@@ -15895,10 +15909,8 @@ bool TrafficEntityModule::GetSympCrashingTargetPos(CgsSceneManager::EntityId lTa
             return false;
         }
         lOutTargetPos = GetVehicleTransform(lTargetId.GetEntityIndex()).Pos();
-        return true;
     }
-
-    if (lTargetId.GetOwner() == KU_ENTITY_OWNER_RACE_CAR)
+    else if (lTargetId.GetOwner() == KU_ENTITY_OWNER_RACE_CAR)
     {
         const EActiveRaceCarIndex leActiveRaceCarIndex =
             static_cast<EActiveRaceCarIndex>(lTargetId.GetEntityIndex());
@@ -15907,13 +15919,16 @@ bool TrafficEntityModule::GetSympCrashingTargetPos(CgsSceneManager::EntityId lTa
             return false;
         }
         lOutTargetPos = mRaceCarState.maActiveRaceCarPositions[leActiveRaceCarIndex];
-        return true;
+    }
+    else
+    {
+        CGS_FAIL_STREAM_AT("Unknown type of symp. crash target. Entity id=" << CgsDev::E_PRINTMODE_HEXONCE
+                           << static_cast<u32>(lTargetId), CGS_ARTIST_FILE, 16518);
+        lOutTargetPos.SetZero();
+        return false;
     }
 
-    CGS_FAIL_STREAM_AT("Unknown type of symp. crash target. Entity id=" << CgsDev::E_PRINTMODE_HEXONCE
-                       << static_cast<u32>(lTargetId), CGS_ARTIST_FILE, 16518);
-    lOutTargetPos.SetZero();
-    return false;
+    return true;
 }
 
     // (GetVehicle(u32 luIndex) const is header-inline: BrnTrafficEntityModule.h.)
@@ -16029,9 +16044,18 @@ void TrafficEntityModule::DriveTowardsTarget(u32 luVehicle, bool lbAllowRecovery
     Vector3 lNewDirection = rw::math::vpu::Normalize(lMoveVector);
     VecFloat lfAvoidOverallRisk;
 
-    if (lpVehicle->IsExtremeSwerving() && lpVehicle->GetPhysicalTime() < KF_EXTREME_SWERVE_DONT_USE_AVOIDANCE_TIME)
+    // PS3 :16449 and :16451 are two tests, so the avoidance call stands in both outer arms: ARTIST sets the two calls'
+    // first arguments before it branches (0x8273E528 / 0x8273E530) and joins the second copy.
+    if (lpVehicle->IsExtremeSwerving())
     {
-        CalculateAndSetSteering(luVehicle, lNewDirection, lpOutControls, rw::math::vpu::GetVecFloat_Zero());
+        if (lpVehicle->GetPhysicalTime() < KF_EXTREME_SWERVE_DONT_USE_AVOIDANCE_TIME)
+        {
+            CalculateAndSetSteering(luVehicle, lNewDirection, lpOutControls, rw::math::vpu::GetVecFloat_Zero());
+        }
+        else
+        {
+            CalculateAndSetSteeringUsingAvoidance(luVehicle, lNewDirection, lfDistFromTarget, lpOutControls, lfAvoidOverallRisk);
+        }
     }
     else
     {

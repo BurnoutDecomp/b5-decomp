@@ -143,19 +143,21 @@ namespace BrnAI
     {
         f32 lfAngle = FindUnsignedAngleBetween2DVectors(lVector1, lVector2);
 
-        if (lfAngle != 0.0f)
+        if (lfAngle == 0.0f)
         {
-            const f32 lfDet = lVector1.X() * lVector2.Y() - lVector1.Y() * lVector2.X();
-
-            CGS_ASSERT_AT(!rw::math::vpu::IsNaN(lfDet), "NAN error in AIDriver::FindSignedAngleBetween2DVectors",
-                          CGS_ARTIST_FILE, 65);
-
-            // Sgn is -1 for a NaN determinant (both of its masks are clear).
-            lfAngle *= rw::math::vpu::Sgn(lfDet);
-
-            CGS_ASSERT_AT(!rw::math::vpu::IsNaN(lfAngle), "NAN error in AIDriver::FindSignedAngleBetween2DVectors",
-                          CGS_ARTIST_FILE, 70);
+            return lfAngle;   // PS3 :48 leaves here with an epilogue of its own
         }
+
+        const f32 lfDet = lVector1.X() * lVector2.Y() - lVector1.Y() * lVector2.X();
+
+        CGS_ASSERT_AT(!rw::math::vpu::IsNaN(lfDet), "NAN error in AIDriver::FindSignedAngleBetween2DVectors",
+                      CGS_ARTIST_FILE, 65);
+
+        // Sgn is -1 for a NaN determinant (both of its masks are clear).
+        lfAngle *= rw::math::vpu::Sgn(lfDet);
+
+        CGS_ASSERT_AT(!rw::math::vpu::IsNaN(lfAngle), "NAN error in AIDriver::FindSignedAngleBetween2DVectors",
+                      CGS_ARTIST_FILE, 70);
 
         return lfAngle;
     }

@@ -1118,13 +1118,19 @@ void BrnAI::AIAggression::UpdateAggressionStateAttackSlam()
     if (StateHasTimedOut())
     {
         SetState(E_AI_AGGRESSION_STATE_OUT_OF_RANGE, KF_POST_ATTACK_VEER_TIME);
-        return;
     }
-
+    else
     {
-        // `fcmpu lead, flt_820C42DC (-3.0) ; blt -> 0x82793C38` @0x82793BB0/0x82793BB4: a NaN lead
-        // falls through to the lineup arm (FX-AINAN2; `lead >= -3` sent it to OVERTAKE_TO_SLAM).
-        if (!(GetLeadingSeparation(mpPlayerCar, mpCar) < KF_ATTACKING_AI_FALLEN_BEHIND))
+        f32 lfSeparation = GetLeadingSeparation(mpPlayerCar, mpCar);
+
+        // A car that has fallen behind and one that is too far across both go round again: the same two
+        // statements in both places (PS3 :1388 to :1396, ARTIST joins them at 0x82793C38).
+        if (lfSeparation < KF_ATTACKING_AI_FALLEN_BEHIND)
+        {
+            SetSlowOvertakingSpeed();
+            SetState(E_AI_AGGRESSION_STATE_OVERTAKE_TO_SLAM, KF_QUICK_PRE_SLAM_STATE_TIME);
+        }
+        else
         {
             mTargetPos       = GetPositionNextToTarget(mpTargetCar, mpCar, -KF_SLAM_THROUGH_DISTANCE);
             mbTargetPosValid = true;
@@ -1132,15 +1138,13 @@ void BrnAI::AIAggression::UpdateAggressionStateAttackSlam()
             if (OutOfSpeedMatchRange(mpCar, mpTargetCar))
             {
                 SetState(E_AI_AGGRESSION_STATE_OUT_OF_RANGE, -1.0f);
-                return;
             }
-
-            if (!AcrossSeparationTooBig(mpCar, mpTargetCar))
-                return;
+            else if (AcrossSeparationTooBig(mpCar, mpTargetCar))
+            {
+                SetSlowOvertakingSpeed();
+                SetState(E_AI_AGGRESSION_STATE_OVERTAKE_TO_SLAM, KF_QUICK_PRE_SLAM_STATE_TIME);
+            }
         }
-
-        SetSlowOvertakingSpeed();
-        SetState(E_AI_AGGRESSION_STATE_OVERTAKE_TO_SLAM, KF_QUICK_PRE_SLAM_STATE_TIME);
     }
 }
 

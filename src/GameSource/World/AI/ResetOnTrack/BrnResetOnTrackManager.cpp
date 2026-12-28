@@ -1487,16 +1487,18 @@ bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
         lpSideRouteSection = lpNextSideRouteSection;
 
         Vector2 lVectorFromPlayer = BrnMath::Flatten(lExitNodePosition - lpPlayerAICar->GetPosition());
-        if (!rw::math::vpu::IsZero(lVectorFromPlayer))
+        if (rw::math::vpu::IsZero(lVectorFromPlayer))
         {
-            lVectorFromPlayer = rw::math::vpu::Normalize(lVectorFromPlayer);
-            const f32 lfOffset = rw::math::vpu::Abs(rw::math::vpu::Dot(lVectorFromPlayer, lPlayerDirection));
-            if (lfOffset < KF_ANGLE_TO_JOIN_FROM_SIDE_ROAD)
-            {
-                break;
-            }
-            lEntranceNodePosition = lExitNodePosition;
+            continue;
         }
+
+        lVectorFromPlayer = rw::math::vpu::Normalize(lVectorFromPlayer);
+        const f32 lfOffset = rw::math::vpu::Abs(rw::math::vpu::Dot(lVectorFromPlayer, lPlayerDirection));
+        if (lfOffset < KF_ANGLE_TO_JOIN_FROM_SIDE_ROAD)
+        {
+            break;
+        }
+        lEntranceNodePosition = lExitNodePosition;
     }
 
     lpResetData->mPosition = InterpolatePositionFromAngle(BrnMath::Flatten(lpPlayerAICar->GetPosition()), lPlayerDirection,
@@ -1517,13 +1519,16 @@ bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
     }
     lfAheadness = rw::math::vpu::Dot(lRelativePosition, lpPlayerAICar->GetDirection());
 
-    if (lfAheadness < KF_ASSUMED_FOV_FOR_RESET_AHEAD && lfSeparation < KF_TOO_CLOSE_TO_SPAWN_IN_VIEW)
+    if (lfAheadness < KF_ASSUMED_FOV_FOR_RESET_AHEAD)       // PS3 :2101
     {
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        if (lfSeparation < KF_TOO_CLOSE_TO_SPAWN_IN_VIEW)   // PS3 :2105
         {
-            *CgsDev::Log::gpDebugPrint << "Pop up prevented\n";
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "Pop up prevented\n";
+            }
+            return false;
         }
-        return false;
     }
 
     lDirection3D = lEntranceNodePosition - lExitNodePosition;

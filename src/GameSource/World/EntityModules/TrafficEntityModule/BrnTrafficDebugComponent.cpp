@@ -2001,10 +2001,9 @@ void DebugComponent::DrawAvoidance(CgsDev::Debug3DImmediateRender* lpDisplay) co
     char laBuffer[5120];
     CgsDev::StrStream lStream(laBuffer, sizeof(laBuffer));
 
-    u32 luCachedIndex;
+    u32 luCachedIndex;         // DWARF :2959 and :2960: both outside the loops
     u32 luCachedStructIndex;
     u32 luCachedCount = 0;
-
     for (luCachedIndex = 0; luCachedIndex < mpModule->mCachedCollidableList.GetLength(); ++luCachedIndex)
     {
         const CollidableVehicleInfo4* lpInfo = &mpModule->mCachedCollidableList[luCachedIndex];
