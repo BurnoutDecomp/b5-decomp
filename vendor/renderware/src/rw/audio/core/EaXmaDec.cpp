@@ -1000,16 +1000,17 @@ s32 EaXmaDec::DecodeEvent(Decoder *pDecoder, DecoderBuffer *pOutput, s32 iNumSam
         if (pSelf->miSamplesRemaining == 0)
         {
             // Start the next request: skip up to its first sample inside the frame.
-            DecoderRequest *pRequest = pSelf->GetRequestDesc(pSelf->mucRequestDecodeIndex);
-            if (pRequest->miEndSample == 0)
-                pRequest = 0;
+            DecoderRequest *pRequest = pSelf->GetDecodingRequestDesc();
 
             s32 iPrime = 0;
             if (!pRequest->mucContinue)
                 iPrime = 384;
             s32 iSkip = pRequest->miStartSample - (pRequest->miStartSample + iPrime) / 512 * 512 + iPrime + pSelf->miOutputSampleBias;
             for (u32 i = 0; i < pSelf->muPairCount; ++i)
-                pSelf->mpPairs[i].muSamplesQueued += iSkip;
+            {
+                DecPair *pPair = &pSelf->mpPairs[i];
+                pPair->muSamplesQueued += iSkip;
+            }
 
             pSelf->miOutputSampleBias = 0;
             pSelf->miSamplesRemaining = pRequest->miEndSample - pRequest->miStartSample;
@@ -1043,7 +1044,7 @@ s32 EaXmaDec::DecodeEvent(Decoder *pDecoder, DecoderBuffer *pOutput, s32 iNumSam
                     if (uSkipBytes > pPair->mucChannels * pPair->muSamplesQueued * 2)
                         uSkipBytes = pPair->mucChannels * pPair->muSamplesQueued * 2;
 
-                    pPair->muRingReadOffset = uSkipBytes + pPair->muRingReadOffset;
+                    pPair->muRingReadOffset += uSkipBytes;
                     if (pPair->muRingReadOffset >= KI_OUTPUT_RING_BYTES)
                         pPair->muRingReadOffset -= KI_OUTPUT_RING_BYTES;
                     iAvailableBytes -= uSkipBytes;

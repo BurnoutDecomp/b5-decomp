@@ -196,7 +196,7 @@ protected:
     {
         DecoderRequest *request = GetRequestDesc(mucRequestDecodeIndex);
         if (!request->miEndSample)
-            request = 0;
+            return 0;
         return request;
     }
 
