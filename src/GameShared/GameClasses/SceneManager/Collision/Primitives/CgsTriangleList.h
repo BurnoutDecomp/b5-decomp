@@ -54,11 +54,15 @@ namespace CgsCollision
         // entry; DWARF's call list of VehicleManager::DoRaceCarWorldContactGeneration names it, and ARTIST holds no
         // standalone copy). It seats mpaTriangleBatches then miNumTriangleBatches (stores 0x58 / 0x5c at
         // 0x825EB278..0x825EB27C). The tree keeps its two fields public under its own names (DWARF has them private);
-        // the base pointer is const as in DWARF.
+        // the base pointer is const as in DWARF. It checks the buffer itself: the PS3 has the two stores (:117, :118), the
+        // alignment check and the validation on ONE line of each caller (BrnPhysicalTrafficManager.cpp:1441), and
+        // AddTrafficTractionLineTests 0x8261D580 is exact only with the two calls in here.
         void SetTriangleBuffer(const CgsGeometric::Triangle4* lpaTriangleBatches, s32 liNumTriangleBatches)
         {
             mpTriangles = lpaTriangleBatches;
             miNumTriangles = liNumTriangleBatches;
+            CheckAlignment();
+            ValidateTriangles();
         }
 
         // Defined here: its assert names this header (:164) and ARTIST emits its copy inside the physics unit.

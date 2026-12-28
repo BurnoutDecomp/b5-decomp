@@ -3909,7 +3909,7 @@ namespace Vehicle
 
             lDownForce.Set(vpu::GetVecFloat_Zero(), -GetDownForce() * lfDownforceStabilityFactor, vpu::GetVecFloat_Zero());
 
-            AddWorldSpaceForce(lDownForce);
+            AddForce(lDownForce, rw::physics::WORLD_SPACE);
         }
 
         if (mpDebugComponent)
@@ -4573,6 +4573,13 @@ namespace Vehicle
         SetTimeSinceHardLanding(0.0f);
     }
 
+    // DWARF VehiclePhysics.cpp:1344 (PS3 0x6B7BB4). No ARTIST copy: expanded in UpdateDriving 0x82638148, its one caller.
+    void VehiclePhysics::StoreStats(const BrnPlayerDriverControls* lpControls, const VecFloat lfTimeStep)
+    {
+        mfSpeedMPH = vpu::Dot(mLinearVelocity, mTransform.zAxis) * krMPS2MPH;
+        mbCrashedThisFrame = false;
+    }
+
     // @0x82638148 (DWARF VehiclePhysics.cpp:928).
     void VehiclePhysics::UpdateDriving(const VecFloat lvfSimTimerTimeStep, const rw::math::vpu::Matrix44Affine* lCameraMatrix,
                                        const BrnPlayerDriverControls* lpControls, CgsNumeric::Random& lRandom)
@@ -4662,8 +4669,7 @@ namespace Vehicle
         CheckState("After linear drag");
         StoreLocalWheelPositions();
         CheckState("After update wheel effects");
-        mfSpeedMPH = vpu::Dot(mLinearVelocity, mTransform.zAxis) * krMPS2MPH;
-        mbCrashedThisFrame = false;
+        StoreStats(&lVehicleControls, lvfSimTimerTimeStep);   // PS3 :1100
         CheckState("After update freezing");
 
         if (lVehicleControls.mbReset)

@@ -256,8 +256,6 @@ namespace
 
                 // The command's {triangles, batch count} pair at +0xA0 is a TriangleList.
                 lpCommand->mTriangleList.SetTriangleBuffer(lpCachedTriangles, liNumCachedTri4s);                   // PS3 :2115
-                lpCommand->mTriangleList.CheckAlignment();
-                lpCommand->mTriangleList.ValidateTriangles();
 
                 return 1;
             }

@@ -654,8 +654,6 @@ namespace Vehicle
 
             TriangleList lTriList;
             lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TriangleStructs);          // DWARF CgsTriangleList.h:78
-            lTriList.CheckAlignment();
-            lTriList.ValidateTriangles();
 
             lpContactGenerator->AddSphereListWithTriangleListToStream(
                 &lSphereList, &lTriList,
@@ -680,8 +678,6 @@ namespace Vehicle
 
             TriangleList lTriList;
             lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TriangleStructs);
-            lTriList.CheckAlignment();
-            lTriList.ValidateTriangles();
 
             lpContactGenerator->AddSweptSphereListWithTriangleListToStream(
                 &lSphereList, &lTriList,
@@ -776,8 +772,6 @@ namespace Vehicle
             lPrimPairList.AddPrimitive(&lSimpleTrafficBox, kfBoxTrafficPadding, 0);
 
             lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TriangleStructures);
-            lTriList.CheckAlignment();
-            lTriList.ValidateTriangles();
 
             lpContactGenerator->CollidePrimitiveListAgainstTriangleList(
                 &lPrimPairList, &lTriList, 100,
@@ -795,8 +789,6 @@ namespace Vehicle
             lPrimPairList.AddPrimitive(&lDeformedBox, kfBoxTrafficPadding, 0);
 
             lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TriangleStructures);
-            lTriList.CheckAlignment();
-            lTriList.ValidateTriangles();
 
             lpContactGenerator->CollidePrimitiveListAgainstTriangleList(
                 &lPrimPairList, &lTriList, 100,
@@ -820,8 +812,6 @@ namespace Vehicle
 
                 TriangleList lTriList;                                                             // :1212
                 lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TriangleStructures);
-                lTriList.CheckAlignment();
-                lTriList.ValidateTriangles();
 
                 lpContactGenerator->AddSphereListWithTriangleListToStream(
                     &lSphereList, &lTriList,
@@ -844,8 +834,6 @@ namespace Vehicle
 
                 TriangleList lTriList;                                                             // :1238
                 lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TriangleStructures);
-                lTriList.CheckAlignment();
-                lTriList.ValidateTriangles();
 
                 lpContactGenerator->CollideSweptSphereListWithTriangleList(
                     &lSphereList, &lTriList,

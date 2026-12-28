@@ -1128,7 +1128,7 @@ namespace Vehicle
                     lToTargetPosition.GetY() = msPlayerParams.mvfTargetAssistLerpFactor * (lIdealVelocity.GetY() - mLinearVelocity.GetY());
                     lTargetAssistForce = lToTargetPosition;
                     lTargetAssistForce *= rw::math::fpu::Min(lfDistance.GetFloat() * KF_TARGET_ASSIST_FORCE_BY_DISTANCE, KF_TARGET_ASSIST_MAX_FORCE);   // 0x82F2A31C, 0x82F2A320
-                    AddWorldSpaceForce(lTargetAssistForce);
+                    AddForce(lTargetAssistForce, rw::physics::WORLD_SPACE);
                     mUsedAirRams.UnSetAll();
                 }
             }
@@ -1300,7 +1300,7 @@ namespace Vehicle
 
             if (!vpu::IsZero(vpu::MagnitudeSquared(lTotalRotationForce)))                                            // :659
             {
-                AddWorldSpaceForce(lTotalRotationForce);
+                AddForce(lTotalRotationForce, rw::physics::WORLD_SPACE);
             }
 
             if (mbPlayerCarInShowtime)                                                                               // :668

@@ -1069,6 +1069,15 @@ namespace Vehicle
         // in VehiclePhysics.cpp.
         void HackedResetAndFlyAround(const BrnPlayerDriverControls* lpControls,
                                      VecFloat lvfTimeStep);
+        // In DWARF's call list of VehicleManager::Construct, where ARTIST carries this assert with this header's line.
+        void SetDebugComponent(DebugComponent* lpDebugComponent)
+        {
+            CGS_ASSERT_AT(lpDebugComponent != NULL, "lpDebugComponent != NULL",
+                          "..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h", 2228);
+            mpDebugComponent = lpDebugComponent;
+        }
+        void ClearJustResetCarTransform() { mbResetCarTransform = false; }   // DWARF VehiclePhysics.h:1947
+        void StoreStats(const BrnPlayerDriverControls* lpControls, VecFloat lfTimeStep);   // DWARF VehiclePhysics.cpp:1344
 
         // @0x8261E498 (21): switch the active attribute set: SimpleVehiclePhysics::SwitchAttribs,
         // seat mpAttribs, copy the EngineAttribs block (attribs+0x190, 0xA0 bytes) into the

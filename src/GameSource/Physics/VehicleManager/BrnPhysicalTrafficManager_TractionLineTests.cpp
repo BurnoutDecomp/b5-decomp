@@ -135,8 +135,6 @@ s32 PhysicalTrafficManager::AddTrafficTractionLineTests(
         lpCommand = static_cast<CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamCommand*>(lpCommandAddress);
 
         lpCommand->mTriangleList.SetTriangleBuffer(lpCachedTriangles, liNumCachedTri4s);
-        lpCommand->mTriangleList.CheckAlignment();
-        lpCommand->mTriangleList.ValidateTriangles();
 
         Vector3 lTractionLineStart;   // :1443
         Vector3 lTractionLineEnd;     // :1444

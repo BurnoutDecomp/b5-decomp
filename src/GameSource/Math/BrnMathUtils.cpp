@@ -17,7 +17,7 @@ namespace BrnMath
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lUp), "RwMath::IsValid( lUp )", CGS_ARTIST_BRNMATHUTILS_FILE, 52);
         CGS_ASSERT_AT(IsNormal(lAt), "IsNormal( lAt )", CGS_ARTIST_BRNMATHUTILS_FILE, 53);
         CGS_ASSERT_AT(IsNormal(lUp), "IsNormal( lUp )", CGS_ARTIST_BRNMATHUTILS_FILE, 54);
-        CGS_ASSERT_AT(!rw::math::vpu::IsSimilar(lAt, lUp, VecFloat(rw::math::fpu::SMALL_FLOAT)), "!RwMath::IsSimilar( lAt, lUp )",
+        CGS_ASSERT_AT(!rw::math::vpu::IsSimilar(lAt, lUp), "!RwMath::IsSimilar( lAt, lUp )",
                       CGS_ARTIST_BRNMATHUTILS_FILE, 55);
 
         Matrix44Affine lTransform;
@@ -26,9 +26,9 @@ namespace BrnMath
         lTransform.SetX(rw::math::vpu::Normalize(rw::math::vpu::Cross(lUp, lAt)));
         lTransform.SetZ(rw::math::vpu::Normalize(rw::math::vpu::Cross(lTransform.GetX(), lTransform.GetY())));
 
-        CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lTransform, VecFloat(rw::math::fpu::EPSILON)), "RwMath::IsOrthogonal3x3( lTransform )",
+        CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lTransform), "RwMath::IsOrthogonal3x3( lTransform )",
                       CGS_ARTIST_BRNMATHUTILS_FILE, 64);
-        CGS_ASSERT_AT(rw::math::vpu::IsNormal3x3(lTransform, VecFloat(rw::math::fpu::EPSILON)), "RwMath::IsNormal3x3( lTransform )",
+        CGS_ASSERT_AT(rw::math::vpu::IsNormal3x3(lTransform), "RwMath::IsNormal3x3( lTransform )",
                       CGS_ARTIST_BRNMATHUTILS_FILE, 65);
 
         return lTransform;

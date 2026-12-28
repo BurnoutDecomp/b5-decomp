@@ -116,8 +116,15 @@ namespace fpu
         return a.X() * b.X() + a.Y() * b.Y();
     }
 
-    inline Vector2Template<float> GetVector2_Zero() { return Vector2Template<float>(0.0f, 0.0f); }
-    inline Vector2Template<float> GetVector2_One() { return Vector2Template<float>(1.0f, 1.0f); }
+    // DWARF fpu/constants_operation.h: `GetVector2_ZeroTemplate<float>` (:132) and `GetVector2_OneTemplate<float>`, which
+    // the PS3 calls in RenderRaceCar (:3428) and RenderTrafficCar (:14936) through the two plain functions.
+    template <class T>
+    inline Vector2Template<T> GetVector2_ZeroTemplate() { return Vector2Template<T>(static_cast<T>(0), static_cast<T>(0)); }
+    template <class T>
+    inline Vector2Template<T> GetVector2_OneTemplate() { return Vector2Template<T>(static_cast<T>(1), static_cast<T>(1)); }
+
+    inline Vector2Template<float> GetVector2_Zero() { return GetVector2_ZeroTemplate<float>(); }
+    inline Vector2Template<float> GetVector2_One() { return GetVector2_OneTemplate<float>(); }
 }
 }
 }

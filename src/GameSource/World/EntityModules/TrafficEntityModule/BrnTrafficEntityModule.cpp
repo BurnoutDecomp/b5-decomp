@@ -154,7 +154,7 @@
 
 // BrnTrafficEntityModule.h's asserts use the header's own literal BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE:
 // ARTIST keeps one pooled copy of the path, shared with the inlined header accessors (e.g.
-// GetTrafficPhysicsInfoForVehicl 0x82714514: one r27 for GetVehicle h:2459 and h:2500..2510).
+// GetTrafficPhysicsInfoForVehicle 0x82714514: one r27 for GetVehicle h:2459 and h:2500..2510).
 
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule_Constants.h"   // DWARF :85..:414, ARTIST slots 0x82CD23A4..0x82CD2450
 
@@ -2569,7 +2569,7 @@ void TrafficEntityModule::Reset()
                 Vehicle* lpVehicle = GetVehicle(luVehicle);
                 if (lpVehicle->IsPhysical())
                 {
-                    GetTrafficPhysicsInfoForVehicl(luVehicle);   // 0x8272DE04, the result is not used
+                    GetTrafficPhysicsInfoForVehicle(luVehicle);   // 0x8272DE04, the result is not used
                 }
                 mTrafficEntitySerialiser.SetVehicleData(luVehicle, lpVehicle);
             }
@@ -4018,7 +4018,7 @@ void TrafficEntityModule::ProcessDeformationData(
             u32 luOffset = lGlassEvent.meGlassPart - 16;
             CGS_ASSERT_AT( luOffset < 8, "luOffset < 8", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3293 );
 
-            TrafficPhysicsInfo* lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl( luIndex );
+            TrafficPhysicsInfo* lpPhysicsInfo = GetTrafficPhysicsInfoForVehicle( luIndex );
             if ( lGlassEvent.meNewState == BrnPhysics::Deformation::E_GLASS_STATE_CRACKED )
             {
                 f32 lfPreviousCrackAmount = lpPhysicsInfo->mafGlassPaneFractureAmounts[ luOffset ];
@@ -7016,7 +7016,7 @@ void TrafficEntityModule::HandleExternalResponses(const BrnTrafficIO::InputBuffe
                                      << " is alive but not physical",
                                  CGS_ARTIST_FILE, 6405);
 
-            TrafficPhysicsInfo*       lpPhysicsInfo        = GetTrafficPhysicsInfoForVehicl(luVehicle);
+            TrafficPhysicsInfo*       lpPhysicsInfo        = GetTrafficPhysicsInfoForVehicle(luVehicle);
             const VehicleTypeRuntime* lpVehicleTypeRuntime = GetVehicleTypeRuntime(lpVehicle->GetVehicleType());
 
             // The physics body sits at the centre of the bounding box: take the offset back out.
@@ -7239,7 +7239,7 @@ void TrafficEntityModule::HandleContactPoints(const BrnTrafficIO::InputBuffer_Po
 //   0x82720CD8  `extrwi r30, id, 14, 8` == the 14-bit entity index; GetVehicle + "lpVehicle"
 //               (.cpp 6620)
 //   0x82720D14  `lbz 5(vehicle)` & E_FLAG_PHYSICAL, then & E_FLAG_ALIVE -- else out
-//   0x82720D38  GetTrafficPhysicsInfoForVehicl + "lpPhysInfo" (.cpp 6631)
+//   0x82720D38  GetTrafficPhysicsInfoForVehicle + "lpPhysInfo" (.cpp 6631)
 //   0x82720D64  GetVehicleType (0x8270E528: its own IsAlive assert, already true here) ->
 //               GetVehicleTypeRuntime + "lpVehicleTypeRuntime" (.cpp 6635)
 //   0x82720DB0  GetVehicleTransform (sret): row 0 = right (var_80), row 2 = dir (var_60),
@@ -7290,7 +7290,7 @@ void TrafficEntityModule::ProcessContactPoint(const BrnPhysics::ContactSpy::Traf
         return;
     }
 
-    TrafficPhysicsInfo* const lpPhysInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+    TrafficPhysicsInfo* const lpPhysInfo = GetTrafficPhysicsInfoForVehicle(luVehicle);
     CGS_ASSERT_AT(lpPhysInfo != 0, "lpPhysInfo", KAC_ARTIST_ASSERT_SOURCE, 6631);                                      // .cpp 6631
 
     const VehicleTypeRuntime* const lpVehicleTypeRuntime =
@@ -10850,7 +10850,7 @@ void TrafficEntityModule::UpdateParams_BuildListOfCrashingThings(
             VecFloat lfDistanceFromCentreSq = rw::math::vpu::MagnitudeSquared(lVehicleToCentre);
             if (lfDistanceFromCentreSq <= KF_JUNCTION_FUP_MAX_RADIUS_SQ)
             {
-                const TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+                const TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicle(luVehicle);
                 CGS_ASSERT_AT(lpPhysInfo != 0, "lpPhysInfo", CGS_ARTIST_FILE, 10222);
                 if (lpPhysInfo->mbIsFatallyCrashing || lpPhysInfo->mfTimeNotDriving >= KF_JUNCTION_FUP_VEHICLE_NOT_DRIVING_TIME)
                 {
@@ -14370,7 +14370,7 @@ TrafficEntityModule::SubmitCoronasForVehicle( BrnCoronaManager::BrnSubmissionInt
 
         if ( lpVehicle->IsPhysical() )
         {
-            lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl( luVehicle );
+            lpPhysicsInfo = GetTrafficPhysicsInfoForVehicle( luVehicle );
             if ( lpPhysicsInfo->mbIsFatallyCrashing )
             {
                 return;
@@ -14859,7 +14859,7 @@ void TrafficEntityModule::GenerateNetworkUpdateEvents(const BrnTrafficIO::InputB
 //
 // ---- THE LIVE ARM (@0x82728BF8 onward) ----------------------------------------------
 //   GetVehicle(idx) -> flags byte at +5: bit0 (ALIVE) and bit1 must BOTH be set, else bail;
-//   bit3 (PHYSICAL) -> GetTrafficPhysicsInfoForVehicl (asserting non-null, :15106) and the
+//   bit3 (PHYSICAL) -> GetTrafficPhysicsInfoForVehicle (asserting non-null, :15106) and the
 //   "not physical" latch cleared. Then GetVehicleType, GetVehicleTransform,
 //   GetPitch_Roll_Steering_WheelRot and GetSpeed in the original.
 // ============================================================================
@@ -14897,7 +14897,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
         }
         if (lpVehicle->IsPhysical())
         {
-            lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl(luEntityIdx);
+            lpPhysicsInfo = GetTrafficPhysicsInfoForVehicle(luEntityIdx);
             CGS_ASSERT_AT(lpPhysicsInfo != NULL, "lpPhysicsInfo", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15106);
             lbNotPhysical = false;
         }
@@ -15327,7 +15327,7 @@ void TrafficEntityModule::GenerateDriverInputs(BrnTrafficIO::OutputBuffer_PrePhy
             lpVehicle->AddPhysicalTime(mfSimTimeStep);
             lpVehicle->AddManoeuvreTime(mfSimTimeStep);
 
-            TrafficPhysicsInfo* lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+            TrafficPhysicsInfo* lpPhysicsInfo = GetTrafficPhysicsInfoForVehicle(luVehicle);
             lpPhysicsInfo->mfTimeNotDriving += mfSimTimeStep;
             UpdateVehicleStuckTimers(lpPhysicsInfo);
 
@@ -15553,7 +15553,7 @@ bool TrafficEntityModule::TryClearupOffscreenTraffic(
 //                           never hides the next car.
 //   0x8273CE44..0x8273CE70  the inlined GetVehicle (.h 2459 bound) + assert "lpVehicle"
 //                           (.cpp 0x3ED8 == 16088)
-//   0x8273CE7C              GetTrafficPhysicsInfoForVehicl + assert "lpPhysInfo" (.cpp 16092)
+//   0x8273CE7C              GetTrafficPhysicsInfoForVehicle + assert "lpPhysInfo" (.cpp 16092)
 //   0x8273CEA4              `lbz 0xFE6(info)` == mbIsFatallyCrashing -> remove
 //   0x8273CEB4              else GetCurrentManoeuvre() == 3 (E_MANOEUVRE_GIVE_UP) -> remove
 //   0x8273CEC8              RemoveVehicle(luVehicle)
@@ -15573,7 +15573,7 @@ void TrafficEntityModule::ClearupCrashedTraffic()
         Vehicle* lpVehicle = GetVehicle(luVehicle);
         CGS_ASSERT_AT(lpVehicle != 0, "lpVehicle", CGS_ARTIST_FILE, 16088);
 
-        TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+        TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicle(luVehicle);
         CGS_ASSERT_AT(lpPhysInfo != 0, "lpPhysInfo", CGS_ARTIST_FILE, 16092);
 
         if (lpPhysInfo->mbIsFatallyCrashing || lpVehicle->GetCurrentManoeuvre() == Vehicle::E_MANOEUVRE_GIVE_UP)
@@ -15738,7 +15738,7 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
 
     lpVehicle->AddSympatheticTime(lfSimTimeStep);
 
-    TrafficPhysicsInfo* lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+    TrafficPhysicsInfo* lpPhysicsInfo = GetTrafficPhysicsInfoForVehicle(luVehicle);
     CGS_ASSERT_AT(lpPhysicsInfo != 0, "lpPhysicsInfo", CGS_ARTIST_FILE, 16310);
 
     // The give-up arm: below 2 mph (0x8300CB90) the car goes back to normal driving.
@@ -16126,7 +16126,7 @@ void TrafficEntityModule::DriveTowardsTarget(u32 luVehicle, bool lbAllowRecovery
 // The two fsel operands were decoded from the raw instruction words rather than from IDA's
 // printed order (AGENTS.md: "fsel prints D,A,C,B"), so the sign convention is the image's own:
 // mfBrake receives the NEGATIVE driving direction, exactly as the console stores it.
-// 0x8273E87C..0x8273E884: GetTrafficPhysicsInfoForVehicl's result is read at +0xFE0 straight away
+// 0x8273E87C..0x8273E884: GetTrafficPhysicsInfoForVehicle's result is read at +0xFE0 straight away
 // -- no tripwire and no null test on it. The PC's `lpPhysInfo` assert + early return and the
 // BRN_TRAFFIC_NO_SLAM_DRIVE behaviour switch (a pre-2026-09-07 A/B knob) are gone (crash parity
 // FX-NETCRASH item 4, FX-TRAFFIC5 follow-up): PC-only behaviour knobs are not 1:1.
@@ -16154,7 +16154,7 @@ void TrafficEntityModule::UpdateRecoveringFromSlam(
     if (lpVehicle->IsRecoveringFromSlam() &&
         lpVehicle->GetPhysicalTime() < KF_VEHICLE_TIME_TO_STEER_FROM_SLAM)
     {
-        const TrafficPhysicsInfo* const lpInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);   // 0x8273E87C
+        const TrafficPhysicsInfo* const lpInfo = GetTrafficPhysicsInfoForVehicle(luVehicle);   // 0x8273E87C
         // +0xFE0 is read again for the brake (0x8273E894 `lfs f0, 0xfe0(r3)`): the store through lpControls may alias it.
         lpControls->mfGas   = (lpInfo->mfDrivingDirection >= 0.0f) ? lpInfo->mfDrivingDirection : 0.0f;
         lpControls->mfBrake = (lpInfo->mfDrivingDirection >= 0.0f) ? 0.0f : lpInfo->mfDrivingDirection;
@@ -16368,7 +16368,7 @@ void TrafficEntityModule::UpdateGiveUpManoeuvre(u32 luVehicle,
     case 1:
         if (lpVehicle->GetManoeuvreTime() >= KF_UNGIVEUP_TIME)
         {
-            TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+            TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicle(luVehicle);
             CGS_ASSERT_AT(lpPhysInfo != 0, "lpPhysInfo", CGS_ARTIST_FILE, 16938);
 
             bool lbStuckFront = lpPhysInfo->IsStuckFront();
@@ -16409,7 +16409,7 @@ void TrafficEntityModule::UpdateGiveUpManoeuvre(u32 luVehicle,
 //   phase 0 block: lVehicleAt, lfSteering.
 //   0x8271945C  "lpDriverControls" (.cpp 16988) ; GetVehicle inlined (.h 2459)
 //   0x827194BC  manoeuvre == STUCK_REVERSE (.cpp 16993) ; IsOfStandardSpecies (.cpp 16994)
-//   0x82719518  GetTrafficPhysicsInfoForVehicl ; "lpPhysInfo" (.cpp 16997)
+//   0x82719518  GetTrafficPhysicsInfoForVehicle ; "lpPhysInfo" (.cpp 16997)
 //   0x82719550  GetVehicleTransform ; GetTargetPos ; lDiffPos = target - row 3 (vsubfp) ;
 //               lDirToTarget = |lDiffPos|^2 != 0 ? lDiffPos * rsqrt : row 2 (vcmpeqfp / vsel128)
 //   0x827195D4  GetCurrentManoeuvrePhase (extsb ; cmplwi 1): 0 -> 0x82719768, 1 -> 0x82719678,
@@ -16433,7 +16433,7 @@ void TrafficEntityModule::UpdateStuckReverseManoeuvre(u32 luVehicle,
                   "lpVehicle->GetCurrentManoeuvre() == Vehicle::E_MANOEUVRE_STUCK_REVERSE", CGS_ARTIST_FILE, 16993);
     CGS_ASSERT_AT(lpVehicle->IsOfStandardSpecies(), "lpVehicle->IsOfStandardSpecies()", CGS_ARTIST_FILE, 16994);
 
-    TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+    TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicle(luVehicle);
     CGS_ASSERT_AT(lpPhysInfo != 0, "lpPhysInfo", CGS_ARTIST_FILE, 16997);
 
     Matrix44Affine lVehicleTransform = GetVehicleTransform(luVehicle);
@@ -16771,7 +16771,7 @@ void TrafficEntityModule::Pressure_PickSplitToTake(const Section* lpCurrentSecti
 // @0x8272C010  TrafficEntityModule::CheckIfPhysicalVehicleIsStuck   (141 insns)
 //   DWARF locals (BrnTrafficUnity): lpPhysicsInfo :17118, lpVehicle :17130, lbFrontStuck :17133,
 //   lbBackStuck :17134, leResponse :17135.
-//   0x8272C024  GetTrafficPhysicsInfoForVehicl ; "lpPhysicsInfo" (.cpp 17334)
+//   0x8272C024  GetTrafficPhysicsInfoForVehicle ; "lpPhysicsInfo" (.cpp 17334)
 //   0x8272C058  NeedToTakeActionAgainstJunctionFUP, inlined (+0x72875 ; +0x717E7 && +0x725E0 >= 65)
 //               -> 0x8272C0C8 stfs 0.0 to +0xFD0 / +0xFCC / +0xFD4 (back, front, debounce) ; return 0
 //   0x8272C0E8  GetVehicle ; "lpVehicle" (.cpp 17346)
@@ -16784,7 +16784,7 @@ void TrafficEntityModule::Pressure_PickSplitToTake(const Section* lpCurrentSecti
 // --------------------------------------------------------------------------------------------
 bool TrafficEntityModule::CheckIfPhysicalVehicleIsStuck(u32 luVehicle)
 {
-    TrafficPhysicsInfo* const lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+    TrafficPhysicsInfo* const lpPhysicsInfo = GetTrafficPhysicsInfoForVehicle(luVehicle);
     CGS_ASSERT_AT(lpPhysicsInfo != 0, "lpPhysicsInfo", KAC_ARTIST_ASSERT_SOURCE, 17334);                                  // .cpp 17334
     if (NeedToTakeActionAgainstJunctionFUP())
     {
@@ -16915,7 +16915,7 @@ void TrafficEntityModule::UpdateJunctionFUP()
     for (lItVehicle = lVehicles_Alive_And_Physical.Begin(); lItVehicle != lVehicles_Alive_And_Physical.End(); ++lItVehicle)
     {
         const u32 luVehicle = lItVehicle.GetIndex();
-        TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+        TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicle(luVehicle);
         CGS_ASSERT_AT(lpPhysInfo, "lpPhysInfo", CGS_ARTIST_FILE, 17457);
 
         Matrix44Affine lVehicleTransform;
@@ -17049,7 +17049,7 @@ bool TrafficEntityModule::JunctionFUP_TryClearupNonMovingPhysical(
     const u32 luVehicle = static_cast<u32>(lrItVehicle.GetIndex());
 
     // 0x8273F3A4..0x8273F3D8.
-    const TrafficPhysicsInfo* const lpPhysInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+    const TrafficPhysicsInfo* const lpPhysInfo = GetTrafficPhysicsInfoForVehicle(luVehicle);
     CGS_ASSERT_AT(lpPhysInfo != 0, "lpPhysInfo", KAC_ARTIST_ASSERT_SOURCE, 17597);   // baked .cpp 17597
 
     // 0x8273F3DC..0x8273F3F8 -- still driving and not crashing, so it is not the problem.

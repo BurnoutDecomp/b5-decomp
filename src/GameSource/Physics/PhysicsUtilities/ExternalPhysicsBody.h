@@ -55,6 +55,7 @@ namespace BrnPhysics
         // Accumulate a world-space force/torque/(linear)impulse/angular-impulse. Each asserts
         // the input vector is finite (RwMathVPU::IsValid) then adds it to the matching
         // accumulator (vaddfp the member by the input). @0x825BE710 / .9D0 / .8F8 / .EAA8.
+        void AddForce(Vector3 lForce, rw::physics::InputSpace leForceSpace);   // h:74
         void AddWorldSpaceForce(Vector3 lvForce);            // h:87  @0x825BE710
         void AddWorldSpaceLinearForce(Vector3 lvForce) { mTotalLinearForce += lvForce; }   // ARTIST expands it at 0x825D47F0..0x825D47FC
         void AddWorldSpaceTorque(Vector3 lvTorque);          // h:93  @0x825BE9D0
@@ -294,6 +295,20 @@ namespace BrnPhysics
     }
 
     // ARTIST emits these five with the physics unit's header inlines (0x825BE710..0x825BEB7C); their asserts name this header (:449..:575).
+    // DWARF :74, expanded where the space is a constant: UpdateDownForce, UpdateTargetAssist and UpdateAftertouch call it, and
+    // both forms below stand behind it in DWARF's list of the second physics unity.
+    inline void ExternalPhysicsBody::AddForce(Vector3 lForce, rw::physics::InputSpace leForceSpace)
+    {
+        if (leForceSpace == rw::physics::WORLD_SPACE)
+        {
+            AddWorldSpaceForce(lForce);
+        }
+        else
+        {
+            AddLocalSpaceForce(lForce);
+        }
+    }
+
     inline void ExternalPhysicsBody::AddWorldSpaceForce(Vector3 value)
     {
         CGS_ASSERT_AT(rw::math::vpu::IsValid(value), "Bad force added ", KAC_EXTERNALPHYSICSBODY_H, 449);

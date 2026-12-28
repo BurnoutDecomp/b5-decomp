@@ -1410,6 +1410,9 @@ bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
     Vector3 lEntranceNodePosition;
     lEntranceNodePosition.SetZero();
 
+    // PS3 :1926. Overwritten before it is read (:2115): ARTIST keeps no code of it.
+    Convert2DVectorTo3D(lfRouteDirection, 0.0f, lDirection3D);
+
     for (liPortal = 0; liPortal < lpJunctionSection->GetPortalCount(); ++liPortal)
     {
         const AISection* lpNeighbourAISection =

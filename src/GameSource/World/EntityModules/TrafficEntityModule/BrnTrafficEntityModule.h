@@ -755,10 +755,10 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // the body is in _wT2_06.cpp.
         bool  GetSympCrashingTargetPos(CgsSceneManager::EntityId lTargetId, Vector3& lOutTargetPos) const;
         // @0x82714500 (153). BODIED in _wT3_00.cpp. DWARF :1242/:1245
-        // (`GetTrafficPhysicsInfoForVehicle`; the X360/ledger symbol truncates the name).
+        // (ARTIST's own symbol list cuts the name behind `Vehicl`).
         // Returns &maTrafficPhysicsInfoList[ GetVehicle(luVehicle)->GetPhysicalPartsIndex() ].
-        TrafficPhysicsInfo*       GetTrafficPhysicsInfoForVehicl(u32 luVehicle);
-        const TrafficPhysicsInfo* GetTrafficPhysicsInfoForVehicl(u32 luVehicle) const;
+        TrafficPhysicsInfo*       GetTrafficPhysicsInfoForVehicle(u32 luVehicle);
+        const TrafficPhysicsInfo* GetTrafficPhysicsInfoForVehicle(u32 luVehicle) const;
         // DWARF :1905 / :1908. BODIED (crash parity FX-TRAFFICLIGHTS, 2026-09-25) beside their one caller,
         // HandleExternalRequests: action 75 (the ONLINE car select starts) hides the traffic, action 77 (the
         // online car select ends) brings it back.
@@ -2152,13 +2152,13 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
     }
 
     // @0x82714500 (153). DWARF :1242 `TrafficPhysicsInfo* GetTrafficPhysicsInfoForVehicle(u32)`
-    // -- the ledger/X360 symbol truncates the name, which is the spelling kept here.
+    // (ARTIST's own symbol list cuts the name behind `Vehicl`).
     // Six baked asserts, at the console's own file/lines (BrnTrafficEntityModule.h
     // :2500 / :2501 / :2504 / :2505 / :2506 / :2510, plus the inlined GetVehicle :2459 twice
     // and the BitArray.h:203 index message).
     // GetPhysicalPartsIndex returns int8_t (DWARF BrnTrafficVehicle.h:387): the callee hands back
     // the loaded byte and this caller sign-extends it (0x827145C4 extsb).
-    inline TrafficPhysicsInfo* TrafficEntityModule::GetTrafficPhysicsInfoForVehicl(u32 luVehicle)
+    inline TrafficPhysicsInfo* TrafficEntityModule::GetTrafficPhysicsInfoForVehicle(u32 luVehicle)
     {
         CGS_ASSERT_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luVehicle < KU_MAX_TOTAL_TRAFFIC", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2500);
         CGS_ASSERT_AT(GetVehicle(luVehicle)->IsPhysical(), "GetVehicle( luVehicle )->IsPhysical()", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2501);
@@ -2181,9 +2181,9 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
     }
 
     // The const twin (DWARF :1245). One console body serves both.
-    inline const TrafficPhysicsInfo* TrafficEntityModule::GetTrafficPhysicsInfoForVehicl(u32 luVehicle) const
+    inline const TrafficPhysicsInfo* TrafficEntityModule::GetTrafficPhysicsInfoForVehicle(u32 luVehicle) const
     {
-        return const_cast<TrafficEntityModule*>(this)->GetTrafficPhysicsInfoForVehicl(luVehicle);
+        return const_cast<TrafficEntityModule*>(this)->GetTrafficPhysicsInfoForVehicle(luVehicle);
     }
 
     // @0x82707D18 -- map a static-vehicle index into the full vehicle index space (+400).

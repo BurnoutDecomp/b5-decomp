@@ -4041,8 +4041,6 @@ void PropManager::DoPartWorldContactGeneration(
 
     TriangleList lListOfCachedTris;
     lListOfCachedTris.SetTriangleBuffer( lp4Tris, liNum4Tris );
-    lListOfCachedTris.CheckAlignment();
-    lListOfCachedTris.ValidateTriangles();
 
     // 0x82612084: maPropsAddedToContactGen[miNumPropsAddedToContactGen] = the event's id.
     // The console does NOT bounds-check the 45-entry array; none is added.
@@ -4195,8 +4193,6 @@ void PropManager::DoPropInstanceWorldContactGeneration(
 
     TriangleList lListOfCachedTris;                                               // DWARF :2580
     lListOfCachedTris.SetTriangleBuffer( lp4Tris, liNum4Tris );
-    lListOfCachedTris.CheckAlignment();
-    lListOfCachedTris.ValidateTriangles();
 
     // 0x826125E0: maPropsAddedToContactGen[miNumPropsAddedToContactGen] = the event's id.
     // The console does NOT bounds-check the 45-entry array; none is added.

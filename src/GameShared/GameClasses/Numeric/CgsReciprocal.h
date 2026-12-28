@@ -27,8 +27,8 @@ namespace CgsNumeric
     inline rw::math::vpu::VectorIntrinsic NewtonRaphsonReciprocalIteratation(rw::math::vpu::VectorIntrinsicInParam lValue,
                                                                              rw::math::vpu::VectorIntrinsicInParam lEstimate)
     {
-        rw::math::vpu::VectorIntrinsic lMinusValDotEst = __vnmsubfp(lValue, lEstimate, __vcfsx(__vspltisw(1), 0));
-        rw::math::vpu::VectorIntrinsic lResult = __vmaddfp(lEstimate, lMinusValDotEst, lEstimate);
+        rw::math::vpu::VectorIntrinsic lMinusValDotEst = rw::math::vpl::VecNegMultSub(lValue, lEstimate, rw::math::vpl::VecGetOne());
+        rw::math::vpu::VectorIntrinsic lResult = rw::math::vpl::VecMultAdd(lEstimate, lMinusValDotEst, lEstimate);
         return lResult;
     }
 
@@ -64,7 +64,7 @@ namespace CgsNumeric
     // DWARF CgsReciprocal.h:140.
     inline rw::math::vpu::VectorIntrinsic NewtonRaphsonReciprocal3(rw::math::vpu::VectorIntrinsicInParam lValue)
     {
-        rw::math::vpu::VectorIntrinsic lEstimate = __vrefp(lValue);
+        rw::math::vpu::VectorIntrinsic lEstimate = rw::math::vpl::VecRecipEst(lValue);
         lEstimate = NewtonRaphsonReciprocalIteratation(lValue, lEstimate);
         lEstimate = NewtonRaphsonReciprocalIteratation(lValue, lEstimate);
         lEstimate = NewtonRaphsonReciprocalIteratation(lValue, lEstimate);

@@ -863,7 +863,7 @@ namespace Camera
     template <typename TBehaviour>
     inline const Camera& BehaviourHandle<TBehaviour>::GetCamera() const
     {
-        CGS_ASSERT_AT(mbAllocated, "IsAllocated()", CGS_ARTIST_BRNBEHAVIOURMANAGER_FILE, 610);
+        CGS_ASSERT_AT(IsAllocated(), "IsAllocated()", CGS_ARTIST_BRNBEHAVIOURMANAGER_FILE, 610);
         return (*mpHelperPool)[mBehaviourHelperIndex].GetCamera();
     }
 

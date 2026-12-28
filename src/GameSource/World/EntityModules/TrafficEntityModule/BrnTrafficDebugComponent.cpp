@@ -1354,7 +1354,7 @@ void DebugComponent::DrawPhysicalVehicleState(CgsDev::Debug3DImmediateRender* lp
             {
                 lMatrix.GetW() += Vector3(0.0f, 2.0f, 0.0f);
 
-                const TrafficPhysicsInfo* lpPhysicsInfo = mpModule->GetTrafficPhysicsInfoForVehicl(luVehicle);
+                const TrafficPhysicsInfo* lpPhysicsInfo = mpModule->GetTrafficPhysicsInfoForVehicle(luVehicle);
                 if (lpPhysicsInfo->mbIsDeforming || lpPhysicsInfo->mbIsFatallyCrashing)
                 {
                     char lacBuf[128];
@@ -1435,7 +1435,7 @@ void DebugComponent::DrawStuckDetection(CgsDev::Debug3DImmediateRender* lpDispla
         const Vehicle* lpVehicle = &mpModule->maVehicles[luVehicle];
         if (lpVehicle->IsAlive() && lpVehicle->IsPhysical())
         {
-            const TrafficPhysicsInfo* lpPhysicsInfo = mpModule->GetTrafficPhysicsInfoForVehicl(luVehicle);
+            const TrafficPhysicsInfo* lpPhysicsInfo = mpModule->GetTrafficPhysicsInfoForVehicle(luVehicle);
 
             const VehicleTypeRuntime* lpVehicleTypeRuntime = mpModule->GetVehicleTypeRuntime(lpVehicle->GetVehicleType());
             CGS_ASSERT_AT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2149);
@@ -1467,8 +1467,8 @@ void DebugComponent::DrawStuckDetection(CgsDev::Debug3DImmediateRender* lpDispla
             const Vector3 lBase = lVehiclePos + Vector3(0.0f, 2.5f, 0.0f);
             static const Vector2 K_FRONT_OFFSET_POS(-0.8f, 0.4f);
             static const Vector2 K_BACK_OFFSET_POS(0.8f, 0.4f);
-            const f32 KF_BAR_WIDTH = 0.3f;
-            const f32 KF_BAR_HEIGHT = 2.0f;
+            static const f32 KF_BAR_WIDTH = 0.3f;     // both read again for each call: 0x8275B274, 0x8275B2A0
+            static const f32 KF_BAR_HEIGHT = 2.0f;
             static const rw::RGBA K_BAR_SCALE_COL(0, 255, 0, 255);
             static const rw::RGBA K_MARKER_COL(255, 0, 0, 200);
 

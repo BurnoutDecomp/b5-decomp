@@ -109,7 +109,7 @@ namespace vpu
 
     // DecFIGS matrix44affine_operation_inline.h:911; always_inline in the SDK, ARTIST keeps no out-of-line copy
     // (see the block comment above).
-    __forceinline bool IsNormal3x3(Matrix44Affine::InParam matrix, VecFloat::InParam tolerance)
+    __forceinline bool IsNormal3x3(Matrix44Affine::InParam matrix, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::EPSILON))
     {
         return IsZero(GetNormalError3x3(matrix), tolerance);
     }

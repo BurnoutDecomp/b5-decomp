@@ -29,20 +29,23 @@ namespace CgsModule
     {
     public:
         // The members stand in DWARF's line order (Construct :158 .. GetQueueStartPointer :484): the compiler emits the ones a
-        // unit uses in this order, one call level at a time.
+        // unit uses in this order, one call level at a time. Which member calls which follows DWARF's list of each unit, where
+        // an inline stands behind its first user: Construct is followed by SetEventPointer and Clear, Append by GetLength,
+        // GetMaxLength and GetQueueStartPointer, AddEvent, AddEventSafe and AllocateEventSafe by GetLength and GetMaxLength.
+        // Append is exact only with the accessors in its second assert (0x827A6488, 0x827A6E20, 0x827A7BA8).
         void Construct(T* lpEventBuffer, s32 liMaxLength)
         {
             CGS_ASSERT_AT(lpEventBuffer != 0,
                 "lpEventBuffer != NULL", KAC_BASE_EVENT_QUEUE_FILE, 160);
-            mpEvents = lpEventBuffer;
+            SetEventPointer(lpEventBuffer);
             miMaxLength = liMaxLength;
-            miLength = 0;
+            Clear();
         }
 
         // Inlined at its call sites as the single length store:
         // PostWorldInputBuffer::Destruct empties its crash-event and traffic-type response
         // queues with exactly that store and nothing else.
-        void Destruct() { miLength = 0; }
+        void Destruct() { Clear(); }
 
         // Drop all live events without touching the backing buffer (X360 sets miLength = 0
         // directly; e.g. inlined into NetworkInputInterface::operator= before each per-car
@@ -97,7 +100,7 @@ namespace CgsModule
             // (the bounds-gated "return false on full" variant is the separate AddEventSafe).
             CGS_ASSERT_AT(mpEvents != 0,
                 "mpEvents != NULL", KAC_BASE_EVENT_QUEUE_FILE, 312);
-            if (miLength >= miMaxLength)
+            if (!(GetLength() < GetMaxLength()))
             {
                 CgsDev::Assert::BeginAssert();
                 CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
@@ -121,7 +124,7 @@ namespace CgsModule
                 "mpEvents != NULL", KAC_BASE_EVENT_QUEUE_FILE, 331);
             // ARTIST 0x825A338C / 0x82367A74: `bge` to the trailing `li r3,0` -- the append sits
             // inside the room test and the false return follows it.
-            if (miLength < miMaxLength)
+            if (GetLength() < GetMaxLength())
             {
                 mpEvents[miLength++] = lEvent;
                 return true;
@@ -188,7 +191,7 @@ namespace CgsModule
         {
             CGS_ASSERT_AT(mpEvents != 0,
                 "mpEvents != NULL", KAC_BASE_EVENT_QUEUE_FILE, 381);
-            if (miLength < miMaxLength)
+            if (GetLength() < GetMaxLength())
             {
                 T* const lpEvent = &mpEvents[miLength];
                 ++miLength;
@@ -205,13 +208,11 @@ namespace CgsModule
         {
             CGS_ASSERT_AT(mpEvents != 0,
                 "mpEvents != NULL", KAC_BASE_EVENT_QUEUE_FILE, 413);
-            CGS_ASSERT_AT(lSource.miLength + miLength <= miMaxLength,
+            CGS_ASSERT_AT(lSource.GetLength() + GetLength() <= GetMaxLength(),
                 "Base event queue overflow", KAC_BASE_EVENT_QUEUE_FILE, 414);
 
-            const s32 liSourceLength = lSource.miLength;
-            const T* lpSourceEvents = lSource.GetQueueStartPointer();
-            XMemCpy(mpEvents + miLength, lpSourceEvents, sizeof(T) * liSourceLength);
-            miLength += lSource.miLength;
+            XMemCpy(mpEvents + miLength, lSource.GetQueueStartPointer(), sizeof(T) * lSource.GetLength());
+            miLength += lSource.GetLength();
             return true;
         }
 
@@ -239,6 +240,9 @@ namespace CgsModule
         }
 
     protected:
+        // DWARF :468 (body :470), protected.
+        void SetEventPointer(T* lpEventBuffer) { mpEvents = lpEventBuffer; }
+
         T*  mpEvents;
         s32 miMaxLength;
         s32 miLength;

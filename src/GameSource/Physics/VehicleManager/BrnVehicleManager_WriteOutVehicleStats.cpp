@@ -354,7 +354,7 @@ void VehicleManager::ProcessResetEvents(
          i >= 0;
          i = mUsedRaceCars.GetNextNonZeroBit(i))
     {
-        maRaceCarVehicles[i].mbResetCarTransform = false;
+        maRaceCarVehicles[i].ClearJustResetCarTransform();
     }
 
     const VehicleInputInterface::ResetRaceCarEventQueue* lpRaceCarResetQueue =

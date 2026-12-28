@@ -53,7 +53,7 @@ namespace SceneManagerIO
         {
             CGS_ASSERT_AT(mpTriangleCacheManager != 0,
                        "mpTriangleCacheManager != NULL", CGS_SCENEMANAGERMODULEIO_H_ASSERT_FILE, 1295);
-            return mpTriangleCacheManager->mpaCachedObjectSlots[liCacheSlotIndex].miNumCachedTriangleBatches;
+            return mpTriangleCacheManager->GetNumTriangleBatchesForCachedObject(liCacheSlotIndex);
         }
 
         // ⭐ ADDED 2026-08-11 (triangle-cache wiring wave). THE ONLY SEEDER OF THIS

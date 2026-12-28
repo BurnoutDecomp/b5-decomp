@@ -258,8 +258,6 @@ namespace
             lpCommand = static_cast<CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamCommand*>(lpCommandAddress);   // :2002
 
             lpCommand->mTriangleList.SetTriangleBuffer(lpCachedTriangles, liNumCachedTri4s);   // :2005
-            lpCommand->mTriangleList.CheckAlignment();
-            lpCommand->mTriangleList.ValidateTriangles();
 
             for (lu8Wheel = 0; lu8Wheel < eNumDrivenWheels; ++lu8Wheel)   // :2009
             {

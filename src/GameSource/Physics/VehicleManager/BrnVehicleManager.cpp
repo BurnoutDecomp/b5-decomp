@@ -52,7 +52,6 @@
 #include "GameSource/Physics/VehicleManager/BrnVehicleManagerConstants.h"   // the file-scope scalars (DWARF BrnVehicleManager.cpp:85..:247)
 #include "SDKs/XboxMath/XMVectorACos.h"   // XboxMath::XMVectorACos (X360 0x821F0980), the angle between the cars
 #include <cstddef>  // offsetof (layout asserts)
-#define CGS_ARTIST_VEHICLEPHYSICS_H_FILE "..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
 // includes folded in from the BrnVehicleManager_w*.cpp partfiles (2026-09-15)
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"   // the four tables + gbReadSurfaceProperties
@@ -1909,19 +1908,7 @@ namespace Vehicle
             maeRaceCarTypes[liCar]                = BrnWorld::E_RACE_CAR_TYPE_INACTIVE;   // == 3
             mauNetworkCarHiddenFramesRemaining[liCar] = 0;
 
-            // The console's own assert, at the console's own file/line (`li r5, 0x8B4` ==
-            // VehiclePhysics.h:2228). It is VACUOUS HERE and that is stated rather than dressed
-            // up: on the X360 the argument is a walking cursor register (`addi r27,r27,0x400`) that
-            // the compiler cannot prove non-null, while here it is the address of an array element,
-            // which the standard guarantees is never null. Kept because it is the console's own
-            // check at the console's own site, not because it can fire.
-            CGS_ASSERT_AT(&maRaceCarDebugComponent[liCar] != NULL, "lpDebugComponent != NULL", CGS_ARTIST_VEHICLEPHYSICS_H_FILE, 2228);
-
-            // A plain address-of a constructed object. This used to be a cast through an opaque
-            // 8x1024 byte span, with a banner explaining why writing the down-force mirror through
-            // it at a raw console offset was still in bounds; the span and the offset write are both
-            // gone, so the banner goes with them. UpdateDownForce reaches the mirror by name.
-            maRaceCarVehicles[liCar].mpDebugComponent = &maRaceCarDebugComponent[liCar];
+            maRaceCarVehicles[liCar].SetDebugComponent(&maRaceCarDebugComponent[liCar]);
         }
 
         mPhysicalTrafficManager.Construct();   // +44768

@@ -127,6 +127,7 @@ namespace CgsSceneManager
         // (stb 0x2e, stw 0x28, sth 0x2c) and calls no out-of-line copy.
         bool IsDirty() const { return mbIsDirty; }                                   // DWARF :132
         s32 GetIndexIntoTriangleCache() const { return miIndexIntoTriangleCache; }   // DWARF :105
+        s32 GetNumCachedTriangleBatches() { return miNumCachedTriangleBatches; }     // DWARF :112
         s32 GetOverflow() const { return miOverflow; }                               // DWARF :136
         const CgsGeometric::Sphere& GetLastCachedSphere() const { return mLastCachedSphere; }  // DWARF :115
         void SetIsDirty(bool lbIsDirty) { mbIsDirty = lbIsDirty; }
@@ -221,7 +222,14 @@ namespace CgsSceneManager
         // keeps one copy beside EffectsModule, 0x82277790 (its exported name is cut to ...CachedObjec).
         const CgsGeometric::Triangle4* GetTrianglesForCachedObject(s32 liObjectIndex) const
         {
-            return mTrianglesForCachedObjects.GetCachedTriangle(mpaCachedObjectSlots[liObjectIndex].miIndexIntoTriangleCache);
+            s32 liIndexIntoTriangleCache = mpaCachedObjectSlots[liObjectIndex].GetIndexIntoTriangleCache();   // :367
+            return mTrianglesForCachedObjects.GetCachedTriangle(liIndexIntoTriangleCache);
+        }
+
+        // DWARF CgsTriangleCacheManager.h:234.
+        s32 GetNumTriangleBatchesForCachedObject(s32 liCachedObjectSlot) const
+        {
+            return mpaCachedObjectSlots[liCachedObjectSlot].GetNumCachedTriangleBatches();
         }
 
         // ------------------------------------------------------------------

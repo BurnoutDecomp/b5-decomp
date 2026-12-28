@@ -562,13 +562,13 @@ namespace BrnAI
             mpDriver->ClearOffCentreBias();                                                 // 0x8277BEB8..0x8277BEC4
         }
 
-        if (meRouteFindingStyle == E_ROUTE_FINDING_ROAD_RAGE)                               // 0x8277BE58
+        if (IsInRoadRage())                                                                 // PS3 :432, 0x8277BE58
         {
             SetRoadRageMadness(0.0f);
             return;
         }
 
-        if (meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)                              // 0x8277BE84
+        if (IsInMarkedMan())                                                                // PS3 :437, 0x8277BE84
         {
             mAggressiveness.SetAggression(KF_MARKED_MAN_MIN_AGGRESSION + (KF_MARKED_MAN_MAX_AGGRESSION
                                           - KF_MARKED_MAN_MIN_AGGRESSION) * lfProgressionRankAsRatio);

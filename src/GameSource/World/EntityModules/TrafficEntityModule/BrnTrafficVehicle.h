@@ -434,7 +434,7 @@ public:
 
     // X360 @0x8270F928: DWARF h:387 `int8_t GetPhysicalPartsIndex() const`. The callee returns
     // the byte as loaded (lbz @0x8270F99C) and the caller sign-extends it
-    // (GetTrafficPhysicsInfoForVehicl 0x827145C4 extsb), the XDK's convention for a char return.
+    // (GetTrafficPhysicsInfoForVehicle 0x827145C4 extsb), the XDK's convention for a char return.
     // Its asserts carry the original header's lines h:1091/h:1092 (li r5,0x443/0x444).
     s8 GetPhysicalPartsIndex() const
     {

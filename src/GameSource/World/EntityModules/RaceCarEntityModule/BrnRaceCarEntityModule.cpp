@@ -1723,7 +1723,7 @@ void RaceCarEntityModule::Construct()
 
     ClearAllActiveRaceCarToPlayerScoringMappings();   // 0x822FE2B4
 
-    mfClippedTime              = 0.0f;
+    ResetClipTime();                                  // PS3 :551
     mbInCarSelectScreen        = false;
     mbInCarModScreen           = false;
     mbCarSelectDontStreamAudio = false;

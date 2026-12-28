@@ -3828,8 +3828,6 @@ namespace Deformation
 
                             lpCachedTriangles = lpTriCache->GetCache(liCacheSlotIndex);
                             lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TriangleStructures);
-                            lTriList.CheckAlignment();
-                            lTriList.ValidateTriangles();
 
                             static const VecFloat KVF_DEFAULT_PADDING(0.5f);                    // 0x82001DA0
                             VecFloat lvfMinDimension = CgsNumeric::GetVector3MinComponent(lBoundingBox.GetDimensions());
@@ -3880,8 +3878,6 @@ namespace Deformation
 
                     lpCachedTriangles = lpTriCache->GetCache(liCacheSlotIndex);
                     lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TrianglesStructures);
-                    lTriList.CheckAlignment();
-                    lTriList.ValidateTriangles();
 
                     bool lbIsPlayer = mVehicleBody.GetVehiclePhysics()->GetPreviousControls()->GetType() == Vehicle::E_DRIVER_TYPE_PLAYER;
                     bool lbUseOptimisedBoxTest = !lbIsPlayer;
@@ -3933,8 +3929,6 @@ namespace Deformation
                         CgsSceneManager::CgsCollision::TriangleList lTriList;
                         const CgsGeometric::Triangle4* lpCachedTriangles = lpTriCache->GetCache(liCacheSlotIndex);
                         lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCachedTriangleBatches);
-                        lTriList.CheckAlignment();
-                        lTriList.ValidateTriangles();
 
                         lWheelCollisionList.Prepare(lpMalloc, 1);
                         CgsGeometric::Cylinder lCylinder;
