@@ -6,6 +6,7 @@
 #include "GameSource/GameState/BrnGameStateTypes.h"   // StuntElementType
 #include "GameSource/GameState/BrnTakedownType.h"     // ETakedownType
 #include "SharedClasses/Progression/BrnRace.h"   // BrnProgression::Race (LandmarkVariableInfo)
+#include "SharedClasses/StreetData/BrnChallengeData.h"   // BrnStreetData::ScoreType
 
 // Owning header for the BrnGameState::GameStateModuleIO value-record types reconstructed by the
 // GameMode/ModeManager leaf batch: PlayerInfo (X360 0x82355038) and GameStats (0x82354F38).
