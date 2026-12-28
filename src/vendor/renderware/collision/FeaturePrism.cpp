@@ -138,8 +138,8 @@ RwBool FindEdgeEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
 
         const f32 lfStart1 = Dot(lAxis, arEdgeFeature1.edges[0].base);
         const f32 lfStart2 = Dot(lAxis, arEdgeFeature2.edges[0].base);
-        const f32 lfEnd1 = Dot(lAxis, arEdgeFeature1.edges[0].end_point());
-        const f32 lfEnd2 = Dot(lAxis, arEdgeFeature2.edges[0].end_point());
+        const f32 lfEnd1 = Dot(lAxis, arEdgeFeature1.edges[0].endpoint());
+        const f32 lfEnd2 = Dot(lAxis, arEdgeFeature2.edges[0].endpoint());
         const Interval lInterval1 = OrderedInterval(VecFloat(lfStart1), VecFloat(lfEnd1));
         const Interval lInterval2 = OrderedInterval(VecFloat(lfStart2), VecFloat(lfEnd2));
         Interval lOverlap;
@@ -173,7 +173,7 @@ RwBool FindEdgeEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
                 }
                 else
                 {
-                    lapPtsOn1[0] = arEdgeFeature1.edges[0].end_point();
+                    lapPtsOn1[0] = arEdgeFeature1.edges[0].endpoint();
                     arEdgeFeature1.region += 1;
                 }
                 if (lfStart2 < lfEnd2)
@@ -183,7 +183,7 @@ RwBool FindEdgeEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
                 }
                 else
                 {
-                    lapPtsOn2[0] = arEdgeFeature2.edges[0].end_point();
+                    lapPtsOn2[0] = arEdgeFeature2.edges[0].endpoint();
                     arEdgeFeature2.region += 1;
                 }
             }
@@ -196,7 +196,7 @@ RwBool FindEdgeEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
                 }
                 else
                 {
-                    lapPtsOn1[0] = arEdgeFeature1.edges[0].end_point();
+                    lapPtsOn1[0] = arEdgeFeature1.edges[0].endpoint();
                     arEdgeFeature1.region += 1;
                 }
                 if (lfStart2 > lfEnd2)
@@ -206,7 +206,7 @@ RwBool FindEdgeEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
                 }
                 else
                 {
-                    lapPtsOn2[0] = arEdgeFeature2.edges[0].end_point();
+                    lapPtsOn2[0] = arEdgeFeature2.edges[0].endpoint();
                     arEdgeFeature2.region += 1;
                 }
             }

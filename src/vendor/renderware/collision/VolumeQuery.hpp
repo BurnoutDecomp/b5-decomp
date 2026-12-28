@@ -198,15 +198,15 @@ namespace collision
         VolumeLineQuery(u32 luStackMax, u32 luResults, u32 luInstVolMax);
         static VolumeLineQuery* Initialize(const Resource& lrResource, u32 luVolumes, u32 luResults);
 
-        // --- the line walk (DWARF volumelinequery.h:117-213; RwBool is s32 in this directory) --------------------
+        // --- the line walk (DWARF volumelinequery.h:117-213) --------------------
         // @ 0x82BB3230 -- DWARF :117. Stage one primitive for the line test: the volume, a copy of lpTransform's
         // four rows with the reference's transform pointer aimed at that copy (or no transform), the tag and its
         // bit count. 0 when the primitive buffer is full (m_primNext >= m_primBufferSize), else 1.
-        s32 AddPrimitiveRef(const Volume* lpVolume, const math::vpu::Matrix44Affine* lpTransform, u32 luTag,
+        u32 AddPrimitiveRef(const Volume* lpVolume, const math::vpu::Matrix44Affine* lpTransform, u32 luTag,
                             u8 luNumTagBits);
         // @ 0x82BB3300 -- DWARF :165. An AGGREGATE (descriptor type 6) goes on the traversal stack the same way
         // (0 when m_stackNext >= m_stackMax); anything else is a tail call to AddPrimitiveRef.
-        s32 AddVolumeRef(const Volume* lpVolume, const math::vpu::Matrix44Affine* lpTransform, u32 luTag,
+        u32 AddVolumeRef(const Volume* lpVolume, const math::vpu::Matrix44Affine* lpTransform, u32 luTag,
                          u8 luNumTagBits);
         // @ 0x82BB3470 -- DWARF :200 (protected there). An EXPORT HOLE: no per-address JSON, read with
         // tools/re/ppcdis.py. Fills the result buffer from the inputs, the stack and the staged primitives; returns

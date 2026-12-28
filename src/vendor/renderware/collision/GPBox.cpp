@@ -121,10 +121,10 @@ void GPBox::GetMaximumFeature(RwBool abCcw, math::vpu::Vector3 arDir, Feature& a
         vOffsets[1] = vAxis * -VecFloat(mDimensions[gaiOtherAxes[alignedAxis][1]]);
 
         Vector3 directions[4];
-        directions[2] = vAxis;
-        directions[3] = uAxis;
         directions[0] = -vAxis;
         directions[1] = -uAxis;
+        directions[2] = vAxis;
+        directions[3] = uAxis;
 
         Vector3 walls[4];
         if (abCcw)
@@ -173,11 +173,10 @@ void GPBox::GetMaximumFeature(RwBool abCcw, math::vpu::Vector3 arDir, Feature& a
         s32 best = -1;
         if (numPerpendicular == 1)
         {
-            const s32* axes = gaiOtherAxes[perpendicularAxis];
             for (s32 i = 0; i < 4; ++i)
             {
-                const Vector3 corner = Pos() + FaceNormal(axes[0]) * (VecFloat(mDimensions[axes[0]]) * gafCornerParams[i][0])
-                                     + FaceNormal(axes[1]) * (VecFloat(mDimensions[axes[1]]) * gafCornerParams[i][1]);
+                const Vector3 corner = Pos() + FaceNormal(gaiOtherAxes[perpendicularAxis][0]) * (VecFloat(mDimensions[gaiOtherAxes[perpendicularAxis][0]]) * gafCornerParams[i][0])
+                                     + FaceNormal(gaiOtherAxes[perpendicularAxis][1]) * (VecFloat(mDimensions[gaiOtherAxes[perpendicularAxis][1]]) * gafCornerParams[i][1]);
                 const f32 dot = Dot(corner, arDir);
                 if (best < 0 || dot > maxDot)
                 {
@@ -187,11 +186,8 @@ void GPBox::GetMaximumFeature(RwBool abCcw, math::vpu::Vector3 arDir, Feature& a
                 }
             }
 
-            Vector3 start;
-            Vector3 end;
-            start = point - FaceNormal(perpendicularAxis) * VecFloat(mDimensions[perpendicularAxis]);
-            end = point + FaceNormal(perpendicularAxis) * VecFloat(mDimensions[perpendicularAxis]);
-            arFeature.edges[0] = FeatureEdge(start, end);
+            arFeature.edges[0] = FeatureEdge(point - FaceNormal(perpendicularAxis) * VecFloat(mDimensions[perpendicularAxis]),
+                                             point + FaceNormal(perpendicularAxis) * VecFloat(mDimensions[perpendicularAxis]));
             arFeature.numedges = 1;
         }
         else

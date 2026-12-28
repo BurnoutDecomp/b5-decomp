@@ -296,76 +296,41 @@ RwBool CylinderVolume::CreateGPInstance(GPInstance& arInst, const Matrix44Affine
 //      about the transform translation (row 3).
 // All paths: min = centre - extent, max = centre + extent; returns 1.
 // ---------------------------------------------------------------------------
-static __vector4 CylinderSqrt(__vector4 value)
-{
-    const __vector4 zero = __vspltisw(0);
-    const __vector4 one = __vcfsx(__vspltisw(1), 0);
-    const __vector4 half = __vcfsx(__vspltisw(1), 1);
-    const __vector4 isZero = __vcmpeqfp(zero, value);
-    __vector4 estimate = __vrsqrtefp(value);
-    __vector4 square = __vmulfp(estimate, estimate);
-    __vector4 scale = __vmulfp(estimate, half);
-    __vector4 correction = __vnmsubfp(value, square, one);
-    estimate = __vmaddfp(scale, correction, estimate);
-    square = __vmulfp(estimate, estimate);
-    scale = __vmulfp(estimate, half);
-    correction = __vnmsubfp(value, square, one);
-    estimate = __vmaddfp(scale, correction, estimate);
-    return __vsel(__vmulfp(value, estimate), zero, isZero);
-}
-
-static __vector4 CylinderAxisExtent(__vector4 axis, __vector4 height, __vector4 radius)
-{
-    const __vector4 ones = __vspltisw(-1);
-    const __vector4 sign = __vslw(ones, ones);
-    const __vector4 sq = __vmulfp(axis, axis);
-    const f32 square = sq.x;
-    const f32 difference = 1.0f - square;
-    const __vector4 absDifference = __vandc(__vspltw(__lvlx(&difference, 0), 0), sign);
-    const __vector4 axial = __vmulfp(__vandc(axis, sign), height);
-    return __vmaddfp(CylinderSqrt(absDifference), radius, axial);
-}
-
 RwBool CylinderVolume::GetBBox(const Matrix44Affine* lpTransform, RwBool abTight, AABBox& arResult) const
 {
-    const f32 radial = mfRadius + mCylinderData.mfInnerRadius;
-    const f32 axial = mfRadius + mCylinderData.mfHalfHeight;
+    using namespace math::vpu;
+    // The library has no DWARF: the locals are ours. The three sizes are read before the first branch (0x82BAD490..0x82BAD49C, PS3 0xDDA07C..
+    // 0xDDA084) and the fatness is added in each arm, as the PS3 does. Open: ARTIST keeps `li r3, 1 / blr` in the first arm and the other arm
+    // branches back to it (0x82BAD7F4), the only function of the image that does; ours returns at the end.
+    const f32 lfInnerRadius = GetInnerRadius();
+    const f32 lfHalfLength = GetHalfHeight();
+    const f32 lfFatness = mfRadius;
     if (!lpTransform)
     {
-        const Vector3 extent(radial, radial, axial);
-        const __vector4 ones = __vspltisw(-1);
-        const __vector4 sign = __vslw(ones, ones);
-        arResult.mMax = extent;
-        arResult.mMin.mV = __vxor(extent.mV, sign);
-        return 1;
-    }
-    __vector4 extent;
-    if (!abTight)
-    {
-        volatile f32 radiusSquare = radial * radial;
-        const f32 distanceSquare = axial * axial + radiusSquare;
-        const __vector4 distance = CylinderSqrt(__vspltw(__lvlx(&distanceSquare, 0), 0));
-        const f32 d = distance.x;
-        extent = Vector3(d, d, d).mV;
+        const Vector3 lExtent(lfInnerRadius + lfFatness, lfInnerRadius + lfFatness, lfHalfLength + lfFatness);
+        arResult.Set(-lExtent, lExtent);
     }
     else
     {
-        const __vector4 axis = lpTransform->zAxis.mV;
-        const __vector4 height = __vspltw(__lvlx(&axial, 0), 0);
-        const __vector4 radius = __vspltw(__lvlx(&radial, 0), 0);
-        const __vector4 x = CylinderAxisExtent(__vspltw(axis, 0), height, radius);
-        const __vector4 y = CylinderAxisExtent(__vspltw(axis, 1), height, radius);
-        const __vector4 z = CylinderAxisExtent(__vspltw(axis, 2), height, radius);
-        // The original builds this row from the spilled axis-x square; its W
-        // lane survives the three component inserts.
-        const __vector4 axisX = __vspltw(axis, 0);
-        extent = __vrlimi(__vmulfp(axisX, axisX), x, 8, 0);
-        extent = __vrlimi(extent, y, 4, 0);
-        extent = __vrlimi(extent, z, 2, 0);
+        Vector3 lExtent;
+        if (!abTight)
+        {
+            const f32 lfRadius = lfInnerRadius + lfFatness;
+            const f32 lfHalfHeight = lfHalfLength + lfFatness;
+            const f32 lfDistance = Sqrt(VecFloat(lfRadius * lfRadius + lfHalfHeight * lfHalfHeight)).GetFloat();
+            lExtent = Vector3(lfDistance, lfDistance, lfDistance);
+        }
+        else
+        {
+            const f32 lfRadius = lfInnerRadius + lfFatness;
+            const f32 lfHalfHeight = lfHalfLength + lfFatness;
+            const Vector3 lAxis = lpTransform->zAxis;
+            lExtent.X() = Sqrt(Abs(1.0f - lAxis.GetX() * lAxis.GetX())) * lfRadius + Abs(lAxis.GetX()) * lfHalfHeight;
+            lExtent.Y() = Sqrt(Abs(1.0f - lAxis.GetY() * lAxis.GetY())) * lfRadius + Abs(lAxis.GetY()) * lfHalfHeight;
+            lExtent.Z() = Sqrt(Abs(1.0f - lAxis.GetZ() * lAxis.GetZ())) * lfRadius + Abs(lAxis.GetZ()) * lfHalfHeight;
+        }
+        arResult.Set(lpTransform->wAxis - lExtent, lpTransform->wAxis + lExtent);
     }
-    const __vector4 centre = lpTransform->wAxis.mV;
-    arResult.mMin.mV = __vsubfp(centre, extent);
-    arResult.mMax.mV = __vaddfp(centre, extent);
     return 1;
 }
 
@@ -638,6 +603,21 @@ RwBool CylinderVolume::ThinLineSegIntersect(const rw::math::vpu::Vector3& arPt1,
     return 1;
 }
 
+// The test of the barrel with its fraction divided out. ARTIST expands it: the fraction's address goes to the call (0x82BAEFE8), yet its slot
+// 0x90 also holds a comparison word and two floats (0x82BAECA4, 0x82BAEF28, 0x82BAF02C), which only a local of an expanded helper allows.
+// The name is ours: no build has one.
+inline s32 BarrelIntersect(f32& arTime, f32 afAxisLengthSq, f32 afRadius, u32 abInvert, u32 abIgnoreInside, rw::math::vpu::Vector3 aLineStart,
+                           rw::math::vpu::Vector3 aLineDelta, rw::math::vpu::Vector3 aBase, rw::math::vpu::Vector3 aAxis)
+{
+    Fraction lDistance;
+    const s32 liHit = rwcCylinderLineSegIntersect(&lDistance, afAxisLengthSq, afRadius, abInvert, abIgnoreInside, aLineStart, aLineDelta, aBase, aAxis);
+    if (liHit == 1)
+    {
+        arTime = lDistance.num / lDistance.den;
+    }
+    return liHit;
+}
+
 // ===========================================================================
 // rw::collision::CylinderVolume::FatLineSegIntersect @ 0x82BAEB10 (733 insns). The fattened arm of the cylinder's line kernel (the dispatcher below sends every
 // call whose mfFatness + afFatness is not exactly 0 here): the cylinder |z| <= h, radius r, grown by
@@ -671,7 +651,6 @@ RwBool CylinderVolume::ThinLineSegIntersect(const rw::math::vpu::Vector3& arPt1,
 //                           radial is 0 -- vsel; its reciprocal by vrefp + 2 steps) to p, normalised
 //   0x82BAF58C..0x82BAF668  ALWAYS on the way out (hit or not): position / normal out of the frame -- read from the
 //                           result record as it stands -- then position -= normal * afFatness
-// ARTIST's instructions are all here; the stack slots of the temporaries differ.
 // ===========================================================================
 RwBool CylinderVolume::FatLineSegIntersect(const rw::math::vpu::Vector3& arPt1, const rw::math::vpu::Vector3& arPt2, const rw::math::vpu::Matrix44Affine* lpTransform,
                                            VolumeLineSegIntersectResult& arResult, f32 afFatness) const
@@ -699,8 +678,8 @@ RwBool CylinderVolume::FatLineSegIntersect(const rw::math::vpu::Vector3& arPt1, 
     const Vector3 lEnd = TransformPoint(arPt2, lInverse);
     const Vector3 lSegment = lEnd - lStart;
     const f32 lfHalfHeight = GetHalfHeight();
-    const f32 lfFatness = mfRadius + afFatness;
     const f32 lfRadiusSquare = GetInnerRadius() * GetInnerRadius();
+    const f32 lfFatness = mfRadius + afFatness;
 
     // Both ends beyond the same cap: no hit.
     if (lStart.Z() > lfHalfHeight + lfFatness && lEnd.Z() > lfHalfHeight + lfFatness)
@@ -749,10 +728,9 @@ RwBool CylinderVolume::FatLineSegIntersect(const rw::math::vpu::Vector3& arPt1, 
             lbTorus = 1;
         }
 
-        Fraction lDistance;
-        if (rwcCylinderLineSegIntersect(&lDistance, 1.0f, GetInnerRadius() + lfFatness, 0, 0, lStart, lSegment, lOrigin, lAxis) == 1)
+        f32 lfBarrelTime;
+        if (BarrelIntersect(lfBarrelTime, 1.0f, GetInnerRadius() + lfFatness, 0, 0, lStart, lSegment, lOrigin, lAxis) == 1)
         {
-            const f32 lfBarrelTime = lDistance.num / lDistance.den;
             const Vector3 lBarrelPoint = lStart + lSegment * lfBarrelTime;
             if (lBarrelPoint.Z() < lfHalfHeight && lBarrelPoint.Z() > -lfHalfHeight)
             {
@@ -792,7 +770,8 @@ RwBool CylinderVolume::FatLineSegIntersect(const rw::math::vpu::Vector3& arPt1, 
             {
                 f32 lfRoot = 0.0f;
                 const f32 lfSpan = lfExit - lfEnter;
-                if (rwcTorusLineSegIntersect(lfRoot, lStartOnCap + lSegment * lfEnter, lSegment * lfSpan, GetInnerRadius(), lfFatness) == 1
+                const Vector3 lClipStart = lStartOnCap + lSegment * lfEnter;
+                if (rwcTorusLineSegIntersect(lfRoot, lClipStart, lSegment * lfSpan, GetInnerRadius(), lfFatness) == 1
                     && (lfRoot < arResult.lineParam || !lbHit))
                 {
                     arResult.lineParam = lfEnter + lfSpan * lfRoot;

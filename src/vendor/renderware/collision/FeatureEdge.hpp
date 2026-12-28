@@ -94,7 +94,12 @@ public:
         using namespace rw::math::vpu;
         pn = Cross(dir, arExtrusionDir);
         const VecFloat lengthSq = MagnitudeSquared(pn);
-        pn *= Select(CompGreaterThan(lengthSq, VEC_EPSILON), VecFloat(detail::Vector3NativeReciprocalRoot(lengthSq.mV, 1)), GetVecFloat_Zero());
+        // One refinement in NormalizeFast's form (estimate 0x82BB9DD4 and 0x82BB9E78, the constants before each loop 0x82BB9D94, 0x82BB9E30).
+        const VectorIntrinsic lEstimate = __vrsqrtefp(lengthSq.mV);
+        const VectorIntrinsic lOne = __vcfsx(__vspltisw(1), 0);
+        const VectorIntrinsic lHalf = __vcfsx(__vspltisw(1), 1);
+        const VecFloat lReciprocal(__vmaddfp(__vmulfp(lEstimate, lHalf), __vnmsubfp(lengthSq.mV, __vmulfp(lEstimate, lEstimate), lOne), lEstimate));
+        pn *= Select(CompGreaterThan(lengthSq, VEC_EPSILON), lReciprocal, GetVecFloat_Zero());
     }
 
     // @ 0x82BB7728 -- constrain arPoint onto this edge segment in place;
@@ -102,9 +107,8 @@ public:
     // length). Canonical rwccore.h:912 (uint32_t return).
     u32 constrain_point(rw::math::vpu::Vector3& arPoint) const;
 
-    // The far end. ARTIST expands it at 0x82BB7AE0..0x82BB7B04, 0x82BB7E6C, 0x82BB7EC0 and 0x82BB7EE8, each time from the edge's own address.
-    // Our name: no build has one.
-    rw::math::vpu::Vector3 end_point() const { return base + dir * length; }
+    // DWARF volume.h:139. ARTIST expands it at 0x82BB7AE0..0x82BB7B04, 0x82BB7E6C, 0x82BB7EC0 and 0x82BB7EE8, each time from the edge's own address.
+    rw::math::vpu::Vector3 endpoint() const { return base + dir * length; }
 
     // .rdata constants recovered only by reference (flagged as inferred).
     static const f32 KF_DEGENERATE_EPSILON;   // X360 unk_8327EEA0 (ctor guard)

@@ -605,7 +605,7 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
     {
         lpResult->position = lPoint;
         lpResult->volParam = Vector3(lfU, lfV, lfDepth);
-        lpResult->normal = Normalize(lOffset);
+        lpResult->normal = Normalize(lPoint - lNearest);   // squared again, 0x82BBB144
         return 1;
     }
     if (liRegion == 6)

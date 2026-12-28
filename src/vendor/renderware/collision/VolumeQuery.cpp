@@ -1,3 +1,4 @@
+#include "rw/math/vpu/matrix44affine_operation.h"   // Mult (GetIntersections)
 #include "vendor/renderware/collision/VolumeQuery.hpp"
 #include "vendor/renderware/collision/KdTreeLineQuery.hpp"
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"
@@ -65,39 +66,10 @@ VolumeLineQuery* VolumeLineQuery::Initialize(const Resource& lrResource, u32 luS
 // the aggregates still to open on the stack m_stackVRefBuffer, and writes one 0xD0-byte
 // VolumeLineSegIntersectResult per hit into m_resBuffer.
 // ===========================================================================
-namespace
-{
-    void ComposeLineTransform(math::vpu::Matrix44Affine& out,
-                              const math::vpu::Matrix44Affine& left,
-                              const math::vpu::Matrix44Affine& right)
-    {
-        const __vector4 tx = right.xAxis.mV, ty = right.yAxis.mV;
-        const __vector4 tz = right.zAxis.mV, tw = right.wAxis.mV;
-        const __vector4 lx = left.xAxis.mV, ly = left.yAxis.mV;
-        const __vector4 lz = left.zAxis.mV, lw = left.wAxis.mV;
-        __vector4 x = __vmulfp(__vspltw(lx, 0), tx);
-        __vector4 y = __vmulfp(__vspltw(ly, 0), tx);
-        __vector4 z = __vmulfp(__vspltw(lz, 0), tx);
-        __vector4 w = __vmaddfp(__vspltw(lw, 0), tx, tw);
-        x = __vmaddfp(__vspltw(lx, 1), ty, x);
-        y = __vmaddfp(__vspltw(ly, 1), ty, y);
-        z = __vmaddfp(__vspltw(lz, 1), ty, z);
-        w = __vmaddfp(__vspltw(lw, 1), ty, w);
-        out.xAxis.mV = __vmaddfp(__vspltw(lx, 2), tz, x);
-        out.yAxis.mV = __vmaddfp(__vspltw(ly, 2), tz, y);
-        out.zAxis.mV = __vmaddfp(__vspltw(lz, 2), tz, z);
-        out.wAxis.mV = __vmaddfp(__vspltw(lw, 2), tz, w);
-    }
-
-
-
-
-}
-
 // @ 0x82BB3230 -- stage one primitive. `cmplw m_primNext (+0xDC), m_primBufferSize (+0xE0) ; blt` -- a full
 // buffer returns 0 and writes nothing; otherwise the entry m_primVRefBuffer[m_primNext] (+0xD8, `slwi 7`) is
 // filled and m_primNext incremented, returning 1.
-s32 VolumeLineQuery::AddPrimitiveRef(const Volume* lpVolume, const math::vpu::Matrix44Affine* lpTransform, u32 luTag,
+u32 VolumeLineQuery::AddPrimitiveRef(const Volume* lpVolume, const math::vpu::Matrix44Affine* lpTransform, u32 luTag,
                                      u8 luNumTagBits)
 {
     if (!(m_primNext < m_primBufferSize))
@@ -125,7 +97,7 @@ s32 VolumeLineQuery::AddPrimitiveRef(const Volume* lpVolume, const math::vpu::Ma
 // `cmplw m_stackNext (+0xD0), m_stackMax (+0xD4) ; blt`, full -> 0; else m_stackVRefBuffer[m_stackNext] (+0x44)
 // filled, m_stackNext incremented, 1.
 // (The host reads the descriptor as gVolumeVTable[+0x40 enum], CollisionVolume.hpp's GetVolumeDescriptor.)
-s32 VolumeLineQuery::AddVolumeRef(const Volume* lpVolume, const math::vpu::Matrix44Affine* lpTransform, u32 luTag,
+u32 VolumeLineQuery::AddVolumeRef(const Volume* lpVolume, const math::vpu::Matrix44Affine* lpTransform, u32 luTag,
                                   u8 luNumTagBits)
 {
     if (lpVolume->GetType() != VOLUMETYPEAGGREGATE)
@@ -152,34 +124,11 @@ s32 VolumeLineQuery::AddVolumeRef(const Volume* lpVolume, const math::vpu::Matri
     return 1;
 }
 
-// @ 0x82BB3470 (an export hole; 235 words to the `b __restgprlr_23` at 0x82BB3818). r31 = this, r23 = 0.
-//   0x82BB3490  m_resCount (+0x14) = 0, m_instVolCount (+0xE8) = 0, m_tag (+0x104) = 0, m_numTagBits (+0x108) = 0.
-//   0x82BB34A0  THE OUTER LOOP. Nothing left -- m_currInput >= m_numInputs (cmplw), no current volume (+0x50) and
-//               m_primNext + m_stackNext == 0 (`add.`) -- or no room (m_resCount >= m_resMax, cmplw) -> return
-//               m_resCount (0x82BB3810).
-//   0x82BB34DC  r29 (full) = 0. THE FILL LOOP (0x82BB34E0), left for the test loop when nothing is left to
-//               stage (inputs consumed, no current volume, empty stack) or r29 is set:
-//     0x82BB3510  with no current volume, an empty stack and an input left: the input m_inputVols[m_currInput]
-//                 -- a disabled one (Volume::m_flags +0x5C bit 0 clear, `clrlwi. 31`) only advances
-//                 m_currInput; otherwise AddVolumeRef(input, m_inputMats ? m_inputMats[i] : 0, 0, 0), its result
-//                 NOT read (the `cmplwi r3, 0` at 0x82BB3584 is overwritten before any branch), and m_currInput++.
-//     0x82BB3590  no current volume: an empty stack goes round again; else pop it, m_currVRef =
-//                 m_stackVRefBuffer[--m_stackNext] (VolRef::operator= @0x82BB33E8).
-//     0x82BB35D0  m_tag / m_numTagBits = the current reference's tag (+0xC0) / tag-bit byte (+0xC4).
-//                 Not an aggregate: AddPrimitiveRef(volume, its transform word +0x54, tag, bits) -- 1 spends the
-//                 reference (+0x50 = 0, 0x82BB36F0), 0 sets r29 (0x82BB3608).
-//     0x82BB3610  an aggregate: its LineIntersectionQuery -- see the trap below.
-//   0x82BB3800  THE TEST LOOP, while m_primNext > 0 (cmplwi ; bgt), last staged first:
-//     0x82BB36F8  no room (m_resCount >= m_resMax) -> the outer loop. Else --m_primNext; the result record is
-//                 m_resBuffer[m_resCount] (`mulli 0xD0`); r28 / r29 = the entry's volume / transform words.
-//     0x82BB3738  a disabled volume is passed over (m_primNext already decremented).
-//     0x82BB3744  the descriptor's lineSegIntersect (+0x18): (r3 = volume, r4 = &m_pt1 +0x20, r5 = &m_pt2 +0x30,
-//                 r6 = the transform word, r7 = the result, f1 = m_fatness +0x40). 0 -> passed over.
-//     0x82BB3770  a hit: with m_resultsSet (+0x100) != 0, m_endClipVal (+0xFC) = lineParam (+0x40) when lineParam
-//                 is below it (`fcmpu ; bge` skips -- a NaN never clips); then result +0x50 (vRef volume) = r28,
-//                 +0x00 (v) = m_inputVols[m_currInput - 1]; with a transform word its rows are copied to +0x60..
-//                 and +0x54 aimed at them, else +0x54 = 0; +0xC0 (vRef tag) = the entry's tag (+0x70) -- the
-//                 tag-bit byte (+0xC4) is NOT written; m_resCount++.
+// @ 0x82BB3470 (PS3 0xDD30F8). DWARF volumelinequery.h:106 gives the declaration only; the locals are ours.
+// Volumes are staged from the inputs and the stack until they are spent or a primitive does not fit; then the staged primitives are tested,
+// the last one first, until the result buffer is full. The walk state stays in the query, so a full buffer can be continued.
+// A disabled input or primitive is passed over (0x82BB3540, 0x82BB3738). With m_resultsSet set, the end of the segment is drawn back to each
+// nearer hit (0x82BB3778..0x82BB378C).
 u32 VolumeLineQuery::GetIntersections()
 {
     m_resCount     = 0;
@@ -187,122 +136,116 @@ u32 VolumeLineQuery::GetIntersections()
     m_tag          = 0;
     m_numTagBits   = 0;
 
-    for (;;)
+    while ((m_currInput < m_numInputs || m_currVRef.volume != 0 || m_stackNext + m_primNext > 0) && m_resCount < m_resMax)
     {
-        if (m_currInput >= m_numInputs && m_currVRef.volume == 0 && (m_primNext + m_stackNext) == 0)
+        // Volumes are staged until the inputs and the stack are spent or no more fit.
+        RwBool lbFull = 0;
+        while ((m_currInput < m_numInputs || m_currVRef.volume != 0 || m_stackNext > 0) && !lbFull)
         {
-            break;
-        }
-        if (m_resCount >= m_resMax)
-        {
-            break;
-        }
-
-        // ---- the fill loop (0x82BB34DC..0x82BB36F4) ----------------------------------------------------------
-        s32 liFull = 0;   // r29
-        for (;;)
-        {
-            const u32 luCurrInput = m_currInput;   // r10
-            const u32 luNumInputs = m_numInputs;   // r11
-            if (luCurrInput >= luNumInputs && m_currVRef.volume == 0 && m_stackNext == 0)
+            if (m_currVRef.volume == 0 && m_stackNext == 0 && m_currInput < m_numInputs)
             {
-                break;
-            }
-            if (liFull != 0)
-            {
-                break;
-            }
-
-            if (m_currVRef.volume == 0 && m_stackNext == 0 && luCurrInput < luNumInputs)
-            {
-                const Volume* lpInput = m_inputVols[luCurrInput];
-                if ((lpInput->muFlags & KU_VOLUMEFLAG_ISENABLED) == 0)
+                const Volume* lpInput = m_inputVols[m_currInput];
+                if (!(lpInput->muFlags & KU_VOLUMEFLAG_ISENABLED))
                 {
-                    m_currInput = luCurrInput + 1;
+                    ++m_currInput;
                     continue;
                 }
-                const math::vpu::Matrix44Affine* lpInputMat = (m_inputMats != 0) ? m_inputMats[luCurrInput] : 0;
-                AddVolumeRef(lpInput, lpInputMat, 0, 0);   // the result is not read on the console either
-                ++m_currInput;
+                // ARTIST tests the result (0x82BB3584) and steps to the next input either way.
+                if (AddVolumeRef(lpInput, m_inputMats ? m_inputMats[m_currInput] : 0, 0, 0))
+                {
+                    ++m_currInput;
+                }
+                else
+                {
+                    ++m_currInput;
+                }
             }
 
+            if (m_currVRef.volume == 0 && m_stackNext == 0)
+            {
+                continue;
+            }
             if (m_currVRef.volume == 0)
             {
-                if (m_stackNext == 0)
-                {
-                    continue;
-                }
                 --m_stackNext;
                 m_currVRef = m_stackVRefBuffer[m_stackNext];
             }
 
-            const Volume* lpVolume = m_currVRef.volume;
             m_tag        = m_currVRef.tag;
             m_numTagBits = m_currVRef.numTagBits;
-            if (lpVolume->GetType() != VOLUMETYPEAGGREGATE)
+            if (m_currVRef.volume->GetType() != VOLUMETYPEAGGREGATE)
             {
-                if (AddPrimitiveRef(lpVolume,
-                                    m_currVRef.tm,
-                                    m_currVRef.tag, m_currVRef.numTagBits) == 0)
+                if (AddPrimitiveRef(m_currVRef.volume, m_currVRef.tm, m_currVRef.tag, m_currVRef.numTagBits))
                 {
-                    liFull = 1;
-                    continue;
+                    m_currVRef.volume = 0;
                 }
-                m_currVRef.volume = 0;
-                continue;
+                else
+                {
+                    lbFull = 1;
+                }
             }
-
-            math::vpu::Matrix44Affine composed;
-            const math::vpu::Matrix44Affine* aggregateTransform = lpVolume->GetRelativeTransform();
-            if (m_currVRef.tm)
+            else
             {
-                ComposeLineTransform(composed, *lpVolume->GetRelativeTransform(), *m_currVRef.tm);
-                aggregateTransform = &composed;
+                const math::vpu::Matrix44Affine* lpTransform;
+                math::vpu::Matrix44Affine lComposed;
+                if (m_currVRef.tm)
+                {
+                    lComposed = math::vpu::Mult(*m_currVRef.volume->GetRelativeTransform(), *m_currVRef.tm);
+                    lpTransform = &lComposed;
+                }
+                else
+                {
+                    lpTransform = m_currVRef.volume->GetRelativeTransform();
+                }
+                if (m_currVRef.volume->mAggregateData.mpAggregate->LineIntersectionQuery(this, lpTransform))
+                {
+                    m_curSpatialMapQuery = 0;
+                    m_aggIndex = 0;
+                    m_currVRef.volume = 0;
+                }
+                else
+                {
+                    lbFull = 1;
+                }
             }
-            Aggregate* aggregate = lpVolume->mAggregateData.mpAggregate;
-            if (!aggregate->LineIntersectionQuery(this, aggregateTransform))
-            {
-                liFull = 1;
-                continue;
-            }
-            m_curSpatialMapQuery = 0;
-            m_aggIndex = 0;
-            m_currVRef.volume = 0;
         }
 
-        // ---- the test loop (0x82BB36F8..0x82BB380C) ----------------------------------------------------------
+        // The staged primitives, the last one first.
         while (m_primNext > 0)
         {
             if (m_resCount >= m_resMax)
             {
                 break;
             }
-            --m_primNext;
+            const u32 luPrimitive = --m_primNext;
+            const Volume* lpPrimitive = m_primVRefBuffer[luPrimitive].volume;
+            const math::vpu::Matrix44Affine* lpTransform = m_primVRefBuffer[luPrimitive].tm;
+            const f32 lfFatness = m_fatness;
             VolumeLineSegIntersectResult& lrResult = m_resBuffer[m_resCount];
-            const VolRef&       lrEntry     = m_primVRefBuffer[m_primNext];
-            const Volume* lpPrimitive = lrEntry.volume;
-            const math::vpu::Matrix44Affine* lpTransform = lrEntry.tm;
-            if ((lpPrimitive->muFlags & KU_VOLUMEFLAG_ISENABLED) == 0) continue;
-            const RwBool lbHit = lpPrimitive->LineSegIntersect(m_pt1, m_pt2, lpTransform, lrResult, m_fatness);
-            if (lbHit == 0)
+            if (!(lpPrimitive->muFlags & KU_VOLUMEFLAG_ISENABLED))
             {
                 continue;
             }
-
-            if (m_resultsSet != ALLLINEINTERSECTIONS && lrResult.lineParam < m_endClipVal)
+            if (lpPrimitive->LineSegIntersect(m_pt1, m_pt2, lpTransform, lrResult, lfFatness))
             {
-                m_endClipVal = lrResult.lineParam;
+                if (m_resultsSet != ALLLINEINTERSECTIONS && lrResult.lineParam < m_endClipVal)
+                {
+                    m_endClipVal = lrResult.lineParam;
+                }
+                lrResult.v = m_inputVols[m_currInput - 1];
+                lrResult.vRef.volume = lpPrimitive;
+                if (lpTransform)
+                {
+                    lrResult.vRef.tmContents = *lpTransform;
+                    lrResult.vRef.tm = &lrResult.vRef.tmContents;
+                }
+                else
+                {
+                    lrResult.vRef.tm = 0;
+                }
+                lrResult.vRef.tag = m_primVRefBuffer[luPrimitive].tag;
+                ++m_resCount;
             }
-            lrResult.vRef.volume = lrEntry.volume;
-            lrResult.v = m_inputVols[m_currInput - 1];
-            if (lpTransform)
-            {
-                lrResult.vRef.tmContents = *lpTransform;
-                lrResult.vRef.tm = &lrResult.vRef.tmContents;
-            }
-            else lrResult.vRef.tm = 0;
-            lrResult.vRef.tag = m_primVRefBuffer[m_primNext].tag;
-            ++m_resCount;
         }
     }
     return m_resCount;

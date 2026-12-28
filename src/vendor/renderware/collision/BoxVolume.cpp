@@ -598,7 +598,7 @@ s32 rwcPlaneLineSegIntersect(Fraction* lpDist, f32 afOrig, f32 afSeg, f32 afSign
 //               position -= normal * fatness; return 1.
 // lineParam SUMS the step fractions, each taken over the remaining segment -- the console's accumulation
 // (the fat triangle walk accumulates the same way).
-// Still different from ARTIST: f0 and f13 change places in the first loop, and the operands of three additions to the line parameter.
+// Still different from ARTIST: f0 and f13 change places in the first loop (0x82BA96AC..0x82BA96E0).
 // ===========================================================================
 // 0x8218017C (.rdata, 0x00800000 = FLT_MIN): the edge test divides by one below it (read at 0x82BA99CC). Our name: no build has one.
 static const f32 KF_MINIMUM_DENOMINATOR = FLT_MIN;
@@ -648,17 +648,17 @@ RwBool BoxVolume::LineSegIntersect(const rw::math::vpu::Vector3& arPt1, const rw
         const f32 lfSegment = lSegment[luI];
         lafDirection[luI] = lfSegment >= 0.0f ? 1.0f : -1.0f;   // 0x820037C8
 
-        f32 lfSeparation = -lfHalf - lfPoint;
-        if (lfSeparation > lfMaxSeparation)
+        const f32 lfBelow = -lfHalf - lfPoint;
+        if (lfBelow > lfMaxSeparation)
         {
-            lfMaxSeparation = lfSeparation;
+            lfMaxSeparation = lfBelow;
             liMaxAxis = luI;
             lfMaxSign = -1.0f;   // 0x820037C8
         }
-        lfSeparation = lfPoint - lfHalf;
-        if (lfSeparation > lfMaxSeparation)
+        const f32 lfAbove = lfPoint - lfHalf;
+        if (lfAbove > lfMaxSeparation)
         {
-            lfMaxSeparation = lfSeparation;
+            lfMaxSeparation = lfAbove;
             liMaxAxis = luI;
             lfMaxSign = 1.0f;
         }
@@ -686,8 +686,8 @@ RwBool BoxVolume::LineSegIntersect(const rw::math::vpu::Vector3& arPt1, const rw
         }
     }
 
-    arResult.lineParam = 0.0f;
     arResult.v = this;
+    arResult.lineParam = 0.0f;
 
     RwBool lbHit = 0;
     Fraction lDistance;
