@@ -213,7 +213,9 @@ namespace vpu
     // vsel v0,v7(zero),v0(delta*recip),v9(mask): dir = Select(nonZero, ..., GetVector3_Zero())).
     inline Vector3 Select(MaskScalar::InParam mask, Vector3::InParam trueValue, Vector3::InParam falseValue)
     {
-        return Vector3(__vsel(falseValue.mV, trueValue.mV, mask.mV));
+        VectorIntrinsic result;
+        result = __vsel(falseValue.mV, trueValue.mV, mask.mV);
+        return Vector3(result);
     }
 
     // The three world basis vectors -- the bodies just return the SDK's three rodata registers

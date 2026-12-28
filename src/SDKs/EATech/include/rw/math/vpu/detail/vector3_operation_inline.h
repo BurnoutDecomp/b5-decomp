@@ -109,12 +109,16 @@ inline Vector3 Subtract(Vector3::InParam a, Vector3::InParam b)
 
 inline Vector3 Mult(Vector3::InParam a, Vector3::InParam b)
 {
-    return Vector3(__vmulfp(a.mV, b.mV));
+    VectorIntrinsic ret;
+    ret = __vmulfp(a.mV, b.mV);
+    return Vector3(ret);
 }
 
 inline Vector3 MultAdd(Vector3::InParam a, Vector3::InParam b, Vector3::InParam c)
 {
-    return Vector3(__vmaddfp(a.mV, b.mV, c.mV));
+    VectorIntrinsic ret;
+    ret = __vmaddfp(a.mV, b.mV, c.mV);
+    return Vector3(ret);
 }
 
 // rwmath 1.02.00 detail/vector3_operation_inline.h: Xenon bodies through the macro expansions the VecFloat operator set
@@ -184,7 +188,9 @@ __forceinline Vector3 Divide(Vector3::InParam v, VecFloatRefIndex::InParam s)
 
 inline VecFloat Dot(Vector3::InParam a, Vector3::InParam b)
 {
-    return VecFloat(__vmsum3fp(a.mV, b.mV));
+    VectorIntrinsic ret;
+    ret = __vmsum3fp(a.mV, b.mV);
+    return VecFloat(ret);
 }
 
 inline Vector3 Cross(Vector3::InParam a, Vector3::InParam b)
@@ -193,7 +199,9 @@ inline Vector3 Cross(Vector3::InParam a, Vector3::InParam b)
     const VectorIntrinsic ayzx = __vpermwi(a.mV, 0x63);
     const VectorIntrinsic byzx = __vpermwi(b.mV, 0x63);
     const VectorIntrinsic product = __vmulfp(a.mV, byzx);
-    return Vector3(__vpermwi(__vnmsubfp(ayzx, b.mV, product), 0x63));
+    VectorIntrinsic ret;
+    ret = __vpermwi(__vnmsubfp(ayzx, b.mV, product), 0x63);
+    return Vector3(ret);
 }
 
 // =====================================================================================
@@ -202,7 +210,9 @@ inline Vector3 Cross(Vector3::InParam a, Vector3::InParam b)
 
 inline VecFloat MagnitudeSquared(Vector3::InParam v)
 {
-    return Dot(v, v);
+    VectorIntrinsic ret;
+    ret = __vmsum3fp(v.mV, v.mV);
+    return VecFloat(ret);
 }
 
 inline VecFloat MagnitudeRecip(Vector3::InParam v)
@@ -368,9 +378,37 @@ inline Vector3 Normalize(Vector3::InParam v, VecFloat& magnitude)
 
 inline VecFloat NormalizeReturnMagnitude(Vector3::InParam v, Vector3& result)
 {
-    VecFloat magnitude;
-    result = Normalize(v, magnitude);
-    return magnitude;
+    VectorIntrinsic magnitude;
+    {
+        VectorIntrinsic temp_dot = __vmsum3fp(v.mV, v.mV);
+        VectorIntrinsic one_over_rqrt;
+        VectorIntrinsic result_mag;
+        VectorIntrinsic zero;
+        VectorIntrinsic input_is_zero;
+        {
+            VectorIntrinsic secondEstimate;
+            VectorIntrinsic vZero, vOne, vHalf;
+            {
+                VectorIntrinsic estimate;
+                VectorIntrinsic vZero, vOne, vHalf;
+                estimate = __vrsqrtefp(temp_dot);
+                vZero = __vspltisw(0);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(temp_dot, __vmulfp(estimate, estimate), vOne), estimate);
+            }
+            vZero = __vspltisw(0);
+            vOne = __vcfsx(__vspltisw(1), 0);
+            vHalf = __vcfsx(__vspltisw(1), 1);
+            one_over_rqrt = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(temp_dot, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
+        }
+        result_mag = __vmulfp(temp_dot, one_over_rqrt);
+        result.mV = __vmulfp(v.mV, one_over_rqrt);
+        zero = __vspltisw(0);
+        input_is_zero = __vcmpeqfp(temp_dot, zero);
+        magnitude = __vsel(result_mag, zero, input_is_zero);
+    }
+    return VecFloat(magnitude);
 }
 
 // DecFIGS vector3_operation_inline.h:216..:224 (_compile/BrnPhysicsUnity2.cpp:17992, whose locals these are): the zero vector and a
@@ -550,14 +588,20 @@ inline Vector3 Negate(Vector3::InParam v)
     return Vector3(__vxor(v.mV, sign));
 }
 
+// The named result of these bodies is DWARF's (Min `result` :305, Max `r` :312, Mult / MultAdd / Dot `ret`, Abs `ret`, `mask`, `signBitMask`).
+// It counts: with a value returned in place TrafficEntityModule::RenderTrafficLightCoronas 0x8271EC80 orders one lwzx the other way.
 inline Vector3 Min(Vector3::InParam v0, Vector3::InParam v1)
 {
-    return Vector3(__vminfp(v0.mV, v1.mV));
+    VectorIntrinsic result;
+    result = __vminfp(v0.mV, v1.mV);
+    return Vector3(result);
 }
 
 inline Vector3 Max(Vector3::InParam v0, Vector3::InParam v1)
 {
-    return Vector3(__vmaxfp(v0.mV, v1.mV));
+    VectorIntrinsic r;
+    r = __vmaxfp(v0.mV, v1.mV);
+    return Vector3(r);
 }
 
 inline Vector3 Clamp(Vector3::InParam v0, Vector3::InParam v1, Vector3::InParam v2)
@@ -572,8 +616,13 @@ inline Vector3 Clamp(Vector3::InParam v0, Vector3::InParam v1, Vector3::InParam 
 
 inline Vector3 Abs(Vector3::InParam v)
 {
-    const VectorIntrinsic allOnes = __vspltisw(-1);
-    return Vector3(__vandc(v.mV, __vslw(allOnes, allOnes)));
+    VectorIntrinsic ret;
+    {
+        const VectorIntrinsic mask = __vspltisw(-1);
+        const VectorIntrinsic signBitMask = __vslw(mask, mask);
+        ret = __vandc(v.mV, signBitMask);
+    }
+    return Vector3(ret);
 }
 
 // =====================================================================================

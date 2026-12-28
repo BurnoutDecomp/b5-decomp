@@ -138,18 +138,43 @@ namespace vpu
     }
     inline Vector2& operator += (Vector2& v, Vector2::InParam b) { v.mV = __vaddfp(v.mV, b.mV); return v; }
     inline Vector2& operator -= (Vector2& v, Vector2::InParam b) { v.mV = __vsubfp(v.mV, b.mV); return v; }
-    inline Vector2 operator * (Vector2::InParam v, VecFloat::InParam s) { return Vector2(__vmulfp(v.mV, s.mV)); }
+    inline Vector2 operator * (Vector2::InParam v, VecFloat::InParam s)
+    {
+        VectorIntrinsic ret;
+        ret = __vmulfp(v.mV, s.mV);
+        return Vector2(ret);
+    }
     // The lane-wise product: ARTIST EffectsModule::BurstAreaEmitParticles 0x82292534 (vmulfp128 of the pair with itself).
-    inline Vector2 operator * (Vector2::InParam a, Vector2::InParam b) { return Vector2(__vmulfp(a.mV, b.mV)); }
+    inline Vector2 operator * (Vector2::InParam a, Vector2::InParam b)
+    {
+        VectorIntrinsic ret;
+        ret = __vmulfp(a.mV, b.mV);
+        return Vector2(ret);
+    }
     // DecFIGS vector2_operation_inline.h:104 / :125 / :146 / :203 `Vector2 operator*(Vector2, float)`: the scalar goes
     // through the SDK's CreateVectorFromScalar (`{ f }` with three zero words, lvx, vspltw 0), as Vector3's does. ARTIST
     // VectorFont::Construct inlined in Debug2DImmediateRender::Construct 0x8281A258 (lfs 0x82004010, stfs, three stw 0,
     // lvx128, vspltw, vmulfp128 size * scale) and Debug2DImmediateRender::DrawText 0x82823FDC..0x82824030.
-    inline Vector2 operator * (Vector2::InParam v, float s) { return Vector2(__vmulfp(v.mV, RW_MATH_VPU_CreateVectorFromScalar_R(s))); }
-    inline Vector2 operator * (VecFloat::InParam s, Vector2::InParam v) { return Vector2(__vmulfp(v.mV, s.mV)); }
+    inline Vector2 operator * (Vector2::InParam v, float s)
+    {
+        VectorIntrinsic ret;
+        ret = __vmulfp(v.mV, RW_MATH_VPU_CreateVectorFromScalar_R(s));
+        return Vector2(ret);
+    }
+    inline Vector2 operator * (VecFloat::InParam s, Vector2::InParam v)
+    {
+        VectorIntrinsic ret;
+        ret = __vmulfp(v.mV, s.mV);
+        return Vector2(ret);
+    }
     // DecFIGS vector2_operation_inline.h:441 `Vector2 operator*(float, Vector2)` (the world AI unity's own copy; AIDebugComponent::
     // DrawAISectionEdge's call list): the same scalar path. ARTIST DrawAISectionEdge 0x8277F590..0x8277F5DC.
-    inline Vector2 operator * (float s, Vector2::InParam v) { return Vector2(__vmulfp(v.mV, RW_MATH_VPU_CreateVectorFromScalar_R(s))); }
+    inline Vector2 operator * (float s, Vector2::InParam v)
+    {
+        VectorIntrinsic ret;
+        ret = __vmulfp(v.mV, RW_MATH_VPU_CreateVectorFromScalar_R(s));
+        return Vector2(ret);
+    }
     inline Vector2& operator *= (Vector2& v, VecFloat::InParam s) { v.mV = __vmulfp(v.mV, s.mV); return v; }
     // DecFIGS vector2_operation_inline.h:677: lane by lane (ARTIST VehiclePhysics::HandleWheelPairFriction 0x825FBB4C).
     inline Vector2& operator *= (Vector2& v, Vector2::InParam b) { v.mV = __vmulfp(v.mV, b.mV); return v; }
@@ -159,8 +184,18 @@ namespace vpu
     // ARTIST OnlineSelectRoute::CalculateZoomFactor 0x8248F398 keeps the running bounds in v127 / v126 with `vminfp128
     // v127,v127,v0` / `vmaxfp128 v126,v126,v0` (0x8248F428 / 0x8248F42C); the DWARF call list of
     // BrnOnlineSelectRoute.cpp:1985..:1991 names Max and Min.
-    __forceinline Vector2 Min(Vector2::InParam a, Vector2::InParam b) { return Vector2(__vminfp(a.mV, b.mV)); }
-    __forceinline Vector2 Max(Vector2::InParam a, Vector2::InParam b) { return Vector2(__vmaxfp(a.mV, b.mV)); }
+    __forceinline Vector2 Min(Vector2::InParam a, Vector2::InParam b)
+    {
+        VectorIntrinsic result;
+        result = __vminfp(a.mV, b.mV);
+        return Vector2(result);
+    }
+    __forceinline Vector2 Max(Vector2::InParam a, Vector2::InParam b)
+    {
+        VectorIntrinsic result;
+        result = __vmaxfp(a.mV, b.mV);
+        return Vector2(result);
+    }
 
     // The SDK's Abs(Vector2) (DWARF call list of RouteRequestManager::ChooseDistanceFunction), the Vector3 form's body: the larger
     // of the vector and its negation. ARTIST 0x82788D38..0x82788D40 (vslw128, vxor128, vmaxfp128).
@@ -339,7 +374,12 @@ namespace vpu
     inline bool operator == (Vector2::InParam a, Vector2::InParam b) { return _asmIsEqualV2(a.mV, b.mV); }
     inline bool operator != (Vector2::InParam a, Vector2::InParam b) { return !_asmIsEqualV2(a.mV, b.mV); }
 
-    inline VecFloat MagnitudeSquared(Vector2 lrVector) { return Dot(lrVector, lrVector); }
+    inline VecFloat MagnitudeSquared(Vector2::InParam v)
+    {
+        VectorIntrinsic ret;
+        ret = Dot(v, v).mV;
+        return VecFloat(ret);
+    }
 
     // DecFIGS _compile/CgsGeometricUnity.cpp lists NormalizeReturnMagnitude on the 2D edges of IntersectTriangleSweptSphere: the Vector3
     // form (detail/vector3_operation_inline.h:209) on the two-lane dot. ARTIST 0x8283E4E0..0x8283E578: the zero mask, two Newton steps,
@@ -453,12 +493,16 @@ namespace vpu
     __forceinline Vector2 GetVector2_Zero() { return Vector2(__vspltisw(0)); }
     __forceinline Vector2 Select(MaskScalar::InParam mask, Vector2::InParam trueValue, Vector2::InParam falseValue)
     {
-        return Vector2(__vsel(falseValue.mV, trueValue.mV, mask.mV));
+        VectorIntrinsic result;
+        result = __vsel(falseValue.mV, trueValue.mV, mask.mV);
+        return Vector2(result);
     }
     // DecFIGS vector2_operation_inline.h:768: the lane-by-lane form. ARTIST VehiclePhysics::HandleWheelPairFriction 0x825FBA2C.
     __forceinline Vector2 Select(Mask2::InParam mask, Vector2::InParam trueValue, Vector2::InParam falseValue)
     {
-        return Vector2(__vsel(falseValue.mV, trueValue.mV, mask.mV));
+        VectorIntrinsic result;
+        result = __vsel(falseValue.mV, trueValue.mV, mask.mV);
+        return Vector2(result);
     }
 }
 }

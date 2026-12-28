@@ -219,11 +219,10 @@ namespace Deformation
 namespace BrnPhysics { namespace Deformation {
     inline const PhysicalBodyPart* PhysicalBodyPartPool::GetPart(s16 li16Index) const
     {
-        const u32 luIndex = static_cast<u32>(li16Index);
         CGS_ASSERT_AT(static_cast<s32>(li16Index) < static_cast<s32>(KU_MAX_DETACHED_PARTS),
                       "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 176);
-        CGS_ASSERT_AT(mUsedParts.IsBitSet(luIndex), "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 177);
-        return &maParts[luIndex];
+        CGS_ASSERT_AT(mUsedParts.IsBitSet(li16Index), "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 177);
+        return &maParts[li16Index];
     }
 }}
 
@@ -234,8 +233,7 @@ namespace BrnPhysics { namespace Deformation {
         CGS_ASSERT_STREAM_AT(li16Index < static_cast<s32>(KU_MAX_DETACHED_PARTS),
                              "Part index out of range: " << li16Index << "\n",
                              CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 162);
-        const u32 luIndex = static_cast<u32>(li16Index);
-        CGS_ASSERT_AT(mUsedParts.IsBitSet(luIndex), "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 163);
-        return &maParts[luIndex];
+        CGS_ASSERT_AT(mUsedParts.IsBitSet(li16Index), "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 163);
+        return &maParts[li16Index];
     }
 }}

@@ -75,9 +75,9 @@ namespace vpu
     // lvx128 0x82C5CA64, vspltw 0x82C5CA6C, vmulfp128 0x82C5CA74.
     inline VecFloat Mult(VecFloat::InParam a, const float& b)
     {
-        VectorIntrinsic bVec;
-        { VectorIntrinsic u = { b }; bVec = __vspltw(u, 0); };
-        return VecFloat(__vmulfp(a.mV, bVec));
+        VectorIntrinsic ret;
+        { VectorIntrinsic floatVec; { VectorIntrinsic u = { b }; floatVec = __vspltw(u, 0); } ret = __vmulfp(a.mV, floatVec); }
+        return VecFloat(ret);
     }
 }
 }

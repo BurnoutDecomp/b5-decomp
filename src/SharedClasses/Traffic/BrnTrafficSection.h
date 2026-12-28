@@ -367,8 +367,9 @@ inline f32 Section::CalcDistanceAlongSection(f32 lfParam, u32 luSegment,
     CGS_ASSERT_AT(lpafRungLengths[GetNumSegments()] == mfLength,
                   "lpafCumulativeLengths[GetNumSegments()] == mfLength", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 389);
 
-    const f32 lfLength        = lpafRungLengths[luSegment];
-    const f32 lfSegmentLength = lpafRungLengths[luSegment + 1] - lfLength;
+    const u32 luRung          = luSegment;
+    const f32 lfLength        = lpafRungLengths[luRung];
+    const f32 lfSegmentLength = lpafRungLengths[luRung + 1] - lfLength;
     // DWARF calls rw::math::fpu::Floor<float> (the double-precision fsel floor, 0x82705B74..0x82705BA4).
     const f32 lfLocalParam    = lfParam - rw::math::fpu::Floor(lfParam);
 

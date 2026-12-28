@@ -139,20 +139,14 @@ namespace CgsGeometric {
 
     inline void Triangle4::AssertIsValid() const
     {
-        for (s32 liIndex = 0; liIndex < 4; ++liIndex)
+        AOSTriangle lTriangle;
+        for (s32 liTriangleIndex = 0; liTriangleIndex < 4; ++liTriangleIndex)
         {
-            CGS_ASSERT_AT(liIndex < 4, "liIndex < 4", CGS_ARTIST_CGSTRIANGLE4_H_FILE, 131);   // CgsTriangle4.h:131
-
-            // The lane splat (lvsl / vspltw / vperm) compared against the zero register (vcmpeqfp128.):
-            // an all-zero lane mask means the lane carries no triangle, and the console skips it.
-            if (rw::math::vpu::Vector4(mValidMasks.mV).GetComponent(liIndex) == rw::math::vpu::GetVecFloat_Zero())
+            if (IsUsed(liTriangleIndex).GetBool())
             {
-                continue;
+                GetAOSTriangle(liTriangleIndex, &lTriangle);
+                lTriangle.AssertIsValid();
             }
-
-            AOSTriangle lTriangle;
-            GetAOSTriangle(liIndex, &lTriangle);
-            lTriangle.AssertIsValid();
         }
     }
 }

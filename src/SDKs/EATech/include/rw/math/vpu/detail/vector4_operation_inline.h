@@ -95,24 +95,36 @@ inline Vector4 Negate(Vector4::InParam v)
 
 inline Vector4 Min(Vector4::InParam v0, Vector4::InParam v1)
 {
-    return Vector4(__vminfp(v0.mV, v1.mV));
+    VectorIntrinsic r;
+    r = __vminfp(v0.mV, v1.mV);
+    return Vector4(r);
 }
 
 inline Vector4 Max(Vector4::InParam v0, Vector4::InParam v1)
 {
-    return Vector4(__vmaxfp(v0.mV, v1.mV));
+    VectorIntrinsic r;
+    r = __vmaxfp(v0.mV, v1.mV);
+    return Vector4(r);
 }
 
 inline Vector4 Clamp(Vector4::InParam v0, Vector4::InParam v1, Vector4::InParam v2)
 {
     // r = vmaxfp(v0,v1); r = vminfp(r,v2).
-    return Min(Max(v0, v1), v2);
+    VectorIntrinsic r;
+    r = __vmaxfp(v0.mV, v1.mV);
+    r = __vminfp(r, v2.mV);
+    return Vector4(r);
 }
 
 inline Vector4 Abs(Vector4::InParam v)
 {
-    const VectorIntrinsic allOnes = __vspltisw(-1);
-    return Vector4(__vandc(v.mV, __vslw(allOnes, allOnes)));
+    VectorIntrinsic ret;
+    {
+        const VectorIntrinsic mask = __vspltisw(-1);
+        const VectorIntrinsic signBitMask = __vslw(mask, mask);
+        ret = __vandc(v.mV, signBitMask);
+    }
+    return Vector4(ret);
 }
 
 // =====================================================================================
@@ -122,7 +134,9 @@ inline Vector4 Abs(Vector4::InParam v)
 inline VecFloat Dot(Vector4::InParam a, Vector4::InParam b)
 {
     // ARTIST825B2768 uses distinct Vector4 rows of the native matrix inverse.
-    return VecFloat(__vmsum4fp(a.mV, b.mV));
+    VectorIntrinsic ret;
+    ret = __vmsum4fp(a.mV, b.mV);
+    return VecFloat(ret);
 }
 
 // rwmath 1.02.00 detail/vector4_operation_inline.h: the Xenon expansions of the VecFloat operator set
@@ -217,12 +231,16 @@ inline Vector4 Subtract(Vector4::InParam a, Vector4::InParam b)
 
 inline Vector4 Mult(Vector4::InParam a, Vector4::InParam b)
 {
-    return Vector4(__vmulfp(a.mV, b.mV));
+    VectorIntrinsic ret;
+    ret = __vmulfp(a.mV, b.mV);
+    return Vector4(ret);
 }
 
 inline Vector4 MultAdd(Vector4::InParam a, Vector4::InParam b, Vector4::InParam c)
 {
-    return Vector4(__vmaddfp(a.mV, b.mV, c.mV));
+    VectorIntrinsic ret;
+    ret = __vmaddfp(a.mV, b.mV, c.mV);
+    return Vector4(ret);
 }
 
 inline Vector4 DivideByW(Vector4::InParam v)

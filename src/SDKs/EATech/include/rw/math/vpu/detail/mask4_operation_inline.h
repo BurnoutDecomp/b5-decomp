@@ -7,11 +7,23 @@ namespace rw { namespace math { namespace vpu {
 // DecFIGS mask4_operation_inline.h:22/29/36. Preserve every mask bit;
 // numeric floating-point operations do not define this interface.
 inline Mask4 Not(Mask4::InParam value)
-{ return Mask4(__vnor(value.mV, value.mV)); }
+{
+    VectorIntrinsic result;
+    result = __vnor(value.mV, value.mV);
+    return Mask4(result);
+}
 inline Mask4 And(Mask4::InParam a, Mask4::InParam b)
-{ return Mask4(__vand(a.mV, b.mV)); }
+{
+    VectorIntrinsic result;
+    result = __vand(a.mV, b.mV);
+    return Mask4(result);
+}
 inline Mask4 Or(Mask4::InParam a, Mask4::InParam b)
-{ return Mask4(__vor(a.mV, b.mV)); }
+{
+    VectorIntrinsic result;
+    result = __vor(a.mV, b.mV);
+    return Mask4(result);
+}
 
 // DecFIGS mask4_operation_inline.h:66 CompAnyTrue (locals result :68 and anytrueGatheredBytes :69) and :73
 // CompAllTrue (locals result :75 and anytrueGatheredBytes :76). ARTIST keeps no out-of-line copy of either
