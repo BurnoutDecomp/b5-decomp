@@ -127,6 +127,9 @@ unsigned int XMassiveAdClientSubscriber::GetCrexID()
     return 0;
 }
 
+// ARTIST .data 0x82F91A7C -> 0x82183C58; the SDK library's DEFAULT_SAVE_PATH, in an unnamed namespace there.
+static const char* gpcDefaultSavePath = "game:\\";
+
 // ---------------------------------------------------------------------------
 // XMassiveAdClientSubscriber::MediaDownloadComplete @ 0x82BCEC70
 //
@@ -147,26 +150,48 @@ int XMassiveAdClientSubscriber::MediaDownloadComplete(const void* pData, int nSi
     if (!pData)
         return 1;
 
-    const char* lpcExtension = 0;  // media type 0 -> no extension (null, as the X360)
+    const char* lpcExtension = 0;
     switch (nMediaType)
     {
-        case 1:      lpcExtension = ".jpg"; break;
-        case 2:      lpcExtension = ".gif"; break;
-        case 3:      lpcExtension = ".png"; break;
-        case 4:      lpcExtension = ".bmp"; break;
-        case 5:      lpcExtension = ".tga"; break;
-        case 6:
-        case 7:      lpcExtension = ".dds"; break;
-        case 0x801:  lpcExtension = ".wav"; break;
-        case 0x1002: lpcExtension = ".3ds"; break;
-        case 0:      break;  // no extension
-        default:
-            lpcExtension = (nMediaType >= 0x15 && nMediaType <= 0x17) ? ".bmp" : ".bin";
-            break;
+    case 0:
+        break;
+    case 1:
+        lpcExtension = ".jpg";
+        break;
+    case 3:
+        lpcExtension = ".png";
+        break;
+    case 4:
+    case 0x15:
+    case 0x16:
+    case 0x17:
+        lpcExtension = ".bmp";
+        break;
+    case 6:
+        lpcExtension = ".dds";
+        break;
+    case 7:
+        lpcExtension = ".dds";
+        break;
+    case 5:
+        lpcExtension = ".tga";
+        break;
+    case 2:
+        lpcExtension = ".gif";
+        break;
+    case 0x1002:
+        lpcExtension = ".3ds";
+        break;
+    case 0x801:
+        lpcExtension = ".wav";
+        break;
+    default:
+        lpcExtension = ".bin";
+        break;
     }
 
-    char lacPath[288];  // v20 (the X360 reserves 288 bytes; the format is capped at 256)
-    _snprintf(lacPath, 0x100, "%s%d_%s%s", "game:\\", nAdvertId, mpcName, lpcExtension);
+    char lacPath[256];   // SDK library: char szFileName[256]
+    _snprintf(lacPath, sizeof(lacPath), "%s%d_%s%s", gpcDefaultSavePath, nAdvertId, mpcName, lpcExtension);
 
     void* lpFile = MassiveFileOpen(lacPath, "wb");
     if (lpFile)

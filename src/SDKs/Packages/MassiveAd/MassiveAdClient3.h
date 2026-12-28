@@ -104,8 +104,8 @@ extern "C"
     void* MassiveFileOpen(const char* pcFilename, const char* pcMode);
     int   MassiveFileWrite(const void* pData, unsigned int nElemSize, unsigned int nCount,
                            void* pFile);
-    void  MassiveFileFlush(void* pFile);
-    void  MassiveFileClose(void* pFile);
+    int   MassiveFileFlush(void* pFile);
+    int   MassiveFileClose(void* pFile);
 }
 
 // The default name handed to a CMassiveBaseObject constructed without (or with an
@@ -132,11 +132,6 @@ extern const char* gpcDefaultBaseObjectName;
 
 class CMassiveBaseObject;
 
-// The same log sink's data-dump entry (compiled out too): ARTIST calls the shared empty body with
-// r3 = the request, r4 = the data pointer, r5 = the u16 element count (ReadAssetBlock 0x82BDB984 after
-// the hash log, ReadIEBlock 0x82BDB308 after the asset-id array log).
-// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82BDB984
-void MassiveLogDump(CMassiveBaseObject* pObject, const void* pData, unsigned short nCount);
 
 // ---------------------------------------------------------------------------
 // CMassiveBaseObject -- polymorphic base for MassiveAd client objects.
@@ -299,6 +294,8 @@ public:
 
     // @ 0x82BD3830. Allocates a node through the MassiveAd heap hook.
     static void* operator new(std::size_t nSize);
+    // The SDK library's massivelistnode.obj; ARTIST folds it into 0x82BCF0B8.
+    static void operator delete(void* pMemory);
 
     // Additive accessor (not its own console function): the asset-id rotation reads the
     // cursor node's successor (+0x00) to decide between stepping on and wrapping.
@@ -440,14 +437,14 @@ public:
     // Formats a 64-bit server timestamp (Unix milliseconds) as
     // "YYYY-MM-DD HH:MM:SS,mmm" via localtime64 into pcBuffer (capacity nCount);
     // writes "Time Unavailable" when localtime64 fails. Returns the formatted length.
-    int GetServerTimeFormatted(unsigned long long nMilliseconds, char* pcBuffer,
+    void GetServerTimeFormatted(unsigned long long nMilliseconds, char* pcBuffer,
                                unsigned int nCount);
 
     // @ 0x82BD23D0. Queries the title XNADDR (XNetGetTitleXnAddr) and formats the
     // 6-byte ethernet MAC into a freshly MassiveMalloc'd 18-byte string at *ppcOut
     // ("AA:BB:CC:DD:EE:FF"). Returns the XNetGetTitleXnAddr status (<0 on error,
     // also returned when the allocation fails).
-    signed int GetHardwareAddress(char** ppcOut);
+    void GetHardwareAddress(char** ppcOut);
 
     // @ 0x82BD2628. Allocates a 37-byte buffer at *ppcOut and formats a
     // pseudo-GUID from the buffer address + tick counter + a SYSTEMTIME-derived

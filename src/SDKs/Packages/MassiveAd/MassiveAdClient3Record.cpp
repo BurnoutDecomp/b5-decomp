@@ -99,8 +99,8 @@ void CMassiveRecord::RemoveInteractionRecords()
 // ---------------------------------------------------------------------------
 void CMassiveRecord::Reset()
 {
-    mImpression0.Reset();
-    mImpression1.Reset();
+    mImpression0.Reset(mImpression0.mnParentRecord);
+    mImpression1.Reset(mImpression1.mnParentRecord);
     RemoveInteractionRecords();
 }
 

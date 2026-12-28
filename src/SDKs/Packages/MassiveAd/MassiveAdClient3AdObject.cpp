@@ -312,8 +312,8 @@ int CMassiveAdObject::StateDownload()
             if (mnRotationType == 1)
             {
                 SetLastError(-396, "");
-                mpDownloadAsset = 0;
                 SetValid(E_STATE_DOWNLOAD_FAILED);
+                mpDownloadAsset = 0;
             }
             else
             {

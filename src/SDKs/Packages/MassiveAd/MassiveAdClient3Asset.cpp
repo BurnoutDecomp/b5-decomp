@@ -287,7 +287,7 @@ int CMassiveAsset::Resume()
 // decrement the media-buffer reference count (floored at 0) and remove the request
 // from the collection. The error-code argument is unused by the X360.
 // ---------------------------------------------------------------------------
-int CMassiveAsset::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
+void CMassiveAsset::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
 {
     if (pRequest->GetServerType() == 84)  // *(a2 + 0x14) == 84
     {
@@ -297,7 +297,7 @@ int CMassiveAsset::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
 
     muRefCount = muRefCount ? muRefCount - 1 : 0;
 
-    return RemoveFromRequestCollect(pRequest);
+    RemoveFromRequestCollect(pRequest);
 }
 
 // ---------------------------------------------------------------------------
@@ -310,7 +310,7 @@ int CMassiveAsset::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
 // core. An empty payload marks the asset failed (state 23, error -593). In every
 // case remove the request from the builder's collection.
 // ---------------------------------------------------------------------------
-int CMassiveAsset::HandleResponse(CRequestObject* pRequest)
+void CMassiveAsset::HandleResponse(CRequestObject* pRequest)
 {
     if (pRequest->GetServerType() == 84)  // *(a2 + 0x14) == 84
     {
@@ -332,7 +332,7 @@ int CMassiveAsset::HandleResponse(CRequestObject* pRequest)
         }
     }
 
-    return RemoveFromRequestCollect(pRequest);
+    RemoveFromRequestCollect(pRequest);
 }
 
 // ---------------------------------------------------------------------------

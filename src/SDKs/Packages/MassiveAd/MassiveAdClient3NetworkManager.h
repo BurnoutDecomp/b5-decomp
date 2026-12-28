@@ -117,12 +117,12 @@ public:
     // Separate ledger TU (its body is not in this TU's slice); declared as an
     // override so the class is concrete (the ctor installs the vftable and
     // Initialize instantiates it). Body lives in the CNetworkManager response TU.
-    virtual int HandleResponse(CRequestObject* pRequest);
+    virtual void HandleResponse(CRequestObject* pRequest);
 
     // @ 0x82BD14E8 (slot 2, +0x08). Clears the pending heartbeat and tail-calls the
     // base CRequestBuilder::RemoveFromRequestCollect to drop pRequest. Ignores the
     // error code (the asm uses only this + the request).
-    virtual int HandleError(CRequestObject* pRequest, int nErrorCode);
+    virtual void HandleError(CRequestObject* pRequest, int nErrorCode);
 
     // ----- lazy process singleton -----------------------------------------
 

@@ -51,8 +51,8 @@ char* CRequestEnterZone::GetRequestURL()
     return m_szRequestURL;
 }
 
-int CRequestEnterZone::WriteEnterZoneRequest(const char* pcZoneName, int nBandwidthTotalSize,
-                                             int nBandwidthTotalTime, unsigned short sBandwidthTotalItems)
+int CRequestEnterZone::WriteEnterZoneRequest(const char* pcZoneName, unsigned int nBandwidthTotalSize,
+                                             unsigned int nBandwidthTotalTime, unsigned short sBandwidthTotalItems)
 {
     CLog::Log(5, GetName(), "Writing Request...");
 
@@ -87,8 +87,8 @@ int CRequestEnterZone::WriteEnterZoneRequest(const char* pcZoneName, int nBandwi
     return 1;
 }
 
-int CRequestEnterZone::CreateRequest(CRequestBuilder* pBuilder, const char* pcZoneName, int nBandwidthTotalSize,
-                                     int nBandwidthTotalTime, unsigned short sBandwidthTotalItems)
+int CRequestEnterZone::CreateRequest(CRequestBuilder* pBuilder, const char* pcZoneName, unsigned int nBandwidthTotalSize,
+                                     unsigned int nBandwidthTotalTime, unsigned short sBandwidthTotalItems)
 {
     if (!pBuilder || !pcZoneName)
         return -1100;
@@ -149,19 +149,20 @@ void CRequestEnterZone::GetMAOs(CMassiveList* pMAOList, CMassiveZoneManager* pZo
 // composite.
 CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
 {
+    unsigned char lnRequiredFields = 0;
     CLog::Log(5, GetName(), "Reading Inventory Element Block...");
 
-    unsigned short luSizeThreshold = KU_DEFAULT_SIZE_THRESHOLD;
-    unsigned short luRotationType = 0;
-    char* lpcName = 0;
-    float lfAngleThreshold = KF_DEFAULT_ANGLE_THRESHOLD;
-    float lfDistanceThreshold = KF_DEFAULT_IE_DISTANCE;
+    CMassiveAdObject* lpAdObject = 0;
+    int lnIEID = 0;
     unsigned short luAssetCount = 0;
     unsigned int* lpAssetIDs = 0;
-    unsigned char lbPrimaryMatchListSize = 0;
-    unsigned char lnRequiredFields = 0;
-    int lnIEID = 0;
+    char* lpcName = 0;
+    unsigned short luRotationType = 0;
     unsigned int luMediaType = 0;
+    unsigned char lbPrimaryMatchListSize = 0;
+    float lfAngleThreshold = KF_DEFAULT_ANGLE_THRESHOLD;
+    float lfDistanceThreshold = KF_DEFAULT_IE_DISTANCE;
+    unsigned short luSizeThreshold = KU_DEFAULT_SIZE_THRESHOLD;
 
     unsigned int luBlockLength = ReadU32();
     CLog::Log(5, GetName(), "Block Length: %d", luBlockLength);
@@ -191,7 +192,7 @@ CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
             ReadU32Array(&lpAssetIDs, &luAssetCount);
             if (!lpAssetIDs && luAssetCount)
                 break;
-            MassiveLogDump(this, lpAssetIDs, luAssetCount);
+            DumpU32Array(lpAssetIDs, luAssetCount);
             ++lnRequiredFields;
             break;
 
@@ -242,82 +243,68 @@ CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
         }
     }
 
-    if (lnRequiredFields != 6)
+    if (lnRequiredFields == 6)
+    {
+        CLog::Log(5, GetName(), "IE Block contains all of the required fields.");
+    }
+    else
     {
         CLog::Log(2, GetName(), "IE Block does not contain all of the required fields.");
         return 0;
     }
 
-    CLog::Log(5, GetName(), "IE Block contains all of the required fields.");
     CLog::Log(5, GetName(), "Done Reading Inventory Element Block...");
 
-    CMassiveAdObject* lpAdObject = 0;
-    void* lpMemory = 0;
     if (luMediaType < 0x400)
     {
         if (luRotationType == KI_ROTATION_DYNAMIC)
         {
-            lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectTextureDynamic));
-            if (lpMemory)
-                lpAdObject = ::new (lpMemory) CMassiveAdObjectTextureDynamic(lpcName, lnIEID, KI_ROTATION_DYNAMIC, 0);
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectTextureDynamic));
+            lpAdObject = lpMemory ? ::new (lpMemory) CMassiveAdObjectTextureDynamic(lpcName, lnIEID, KI_ROTATION_DYNAMIC, 0) : 0;
         }
         else
         {
-            lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectTexture));
-            if (lpMemory)
-                lpAdObject = ::new (lpMemory) CMassiveAdObjectTexture(lpcName, lnIEID, luSizeThreshold,
-                                                                      lfAngleThreshold, luRotationType, 0);
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectTexture));
+            lpAdObject = lpMemory ? ::new (lpMemory) CMassiveAdObjectTexture(lpcName, lnIEID, luSizeThreshold, lfAngleThreshold, luRotationType, 0) : 0;
         }
     }
     else if (luMediaType - 0x401 <= 0x3FE)
     {
         if (luRotationType == KI_ROTATION_DYNAMIC)
         {
-            lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectVideoDynamic));
-            if (lpMemory)
-                lpAdObject = ::new (lpMemory) CMassiveAdObjectVideoDynamic(lpcName, lnIEID, lfDistanceThreshold,
-                                                                           KI_ROTATION_DYNAMIC, 0);
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectVideoDynamic));
+            lpAdObject = lpMemory ? ::new (lpMemory) CMassiveAdObjectVideoDynamic(lpcName, lnIEID, lfDistanceThreshold, KI_ROTATION_DYNAMIC, 0) : 0;
         }
         else
         {
-            lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectVideo));
-            if (lpMemory)
-                lpAdObject = ::new (lpMemory) CMassiveAdObjectVideo(lpcName, lnIEID, luSizeThreshold, lfAngleThreshold,
-                                                                    lfDistanceThreshold, luRotationType, 0);
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectVideo));
+            lpAdObject = lpMemory ? ::new (lpMemory) CMassiveAdObjectVideo(lpcName, lnIEID, luSizeThreshold, lfAngleThreshold, lfDistanceThreshold, luRotationType, 0) : 0;
         }
     }
     else if (luMediaType - 0x801 <= 0x7FE)
     {
         if (luRotationType == KI_ROTATION_DYNAMIC)
         {
-            lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectAudioDynamic));
-            if (lpMemory)
-                lpAdObject = ::new (lpMemory) CMassiveAdObjectAudioDynamic(lpcName, lnIEID, lfDistanceThreshold,
-                                                                           KI_ROTATION_DYNAMIC, 0);
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectAudioDynamic));
+            lpAdObject = lpMemory ? ::new (lpMemory) CMassiveAdObjectAudioDynamic(lpcName, lnIEID, lfDistanceThreshold, KI_ROTATION_DYNAMIC, 0) : 0;
         }
         else
         {
-            lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectAudio));
-            if (lpMemory)
-                lpAdObject = ::new (lpMemory) CMassiveAdObjectAudio(lpcName, lnIEID, lfDistanceThreshold,
-                                                                    luRotationType, 0);
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectAudio));
+            lpAdObject = lpMemory ? ::new (lpMemory) CMassiveAdObjectAudio(lpcName, lnIEID, lfDistanceThreshold, luRotationType, 0) : 0;
         }
     }
     else if (luMediaType > 0x1000)
     {
         if (luRotationType == KI_ROTATION_DYNAMIC)
         {
-            lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectModelDynamic));
-            if (lpMemory)
-                lpAdObject = ::new (lpMemory) CMassiveAdObjectModelDynamic(lpcName, lnIEID, luSizeThreshold,
-                                                                           KI_ROTATION_DYNAMIC, 0);
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectModelDynamic));
+            lpAdObject = lpMemory ? ::new (lpMemory) CMassiveAdObjectModelDynamic(lpcName, lnIEID, luSizeThreshold, KI_ROTATION_DYNAMIC, 0) : 0;
         }
         else
         {
-            lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectModel));
-            if (lpMemory)
-                lpAdObject = ::new (lpMemory) CMassiveAdObjectModel(lpcName, lnIEID, luSizeThreshold,
-                                                                    luRotationType, 0);
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectModel));
+            lpAdObject = lpMemory ? ::new (lpMemory) CMassiveAdObjectModel(lpcName, lnIEID, luSizeThreshold, luRotationType, 0) : 0;
         }
     }
     else
@@ -348,9 +335,9 @@ CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
 // time (all required), plus optional size / angle / distance thresholds.
 CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
 {
+    unsigned char lnRequiredFields = 0;
     CLog::Log(5, GetName(), "Reading Asset Block...");
 
-    unsigned char lnRequiredFields = 0;
     unsigned int lnAssetID = 0;
     unsigned int lnCrexID = 0;
     char* lpcURL = 0;
@@ -363,10 +350,10 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
     unsigned short luSizeThreshold = 100;
 
     unsigned int luBlockLength = ReadU32();
-    unsigned char* lpHash = 0;
-    unsigned short luHashLength = 0;
     CLog::Log(5, GetName(), "Block Length: %d", luBlockLength);
     int lnBlockStart = mnPosition;
+    unsigned char* lpHash = 0;
+    unsigned short luHashLength = 0;
     while (static_cast<unsigned int>(mnPosition - lnBlockStart) < luBlockLength)
     {
         unsigned char lbTag = ReadU8();
@@ -416,7 +403,7 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
             if (!lpHash)
                 break;
             CLog::Log(5, GetName(), "Asset Hash:");
-            MassiveLogDump(this, lpHash, luHashLength);
+            DumpByteArray(reinterpret_cast<signed char*>(lpHash), luHashLength);
             ++lnRequiredFields;
             break;
 
@@ -474,39 +461,41 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
 // blocks; every asset joins this request's asset list and is attached to the order.
 CMassiveOrder* CRequestEnterZone::ReadOrderBlock()
 {
+    unsigned char lnRequiredFields = 0;
     CLog::Log(5, GetName(), "Reading Order Block...");
 
-    unsigned char lnRequiredFields = 0;
     int lnOrderID = 0;
     int lnFrequencyCap = 0;
     unsigned short luAssetCount = 0;
-    unsigned short luAssetsRead = 0;
     CMassiveList lOrderAssets;
 
     unsigned int luBlockLength = ReadU32();
     CLog::Log(5, GetName(), "Block Length: %d", luBlockLength);
     int lnBlockStart = mnPosition;
+    unsigned short luAssetsRead = 0;
     while (static_cast<unsigned int>(mnPosition - lnBlockStart) < luBlockLength)
     {
         unsigned char lbTag = static_cast<unsigned char>(ReadU8());
-        if (lbTag == 0x01)
+        switch (lbTag)
         {
-            luAssetCount = static_cast<unsigned short>(ReadU16());
-            CLog::Log(5, GetName(), "Asset Count: %d", luAssetCount);
-            ++lnRequiredFields;
-        }
-        else if (lbTag == 0x03)
-        {
-            lnFrequencyCap = static_cast<int>(ReadU32());
-            CLog::Log(5, GetName(), "Order Frequency Cap: %d", lnFrequencyCap);
-        }
-        else if (lbTag == 0x13)
-        {
+        case 0x13:
             lnOrderID = static_cast<int>(ReadU32());
             CLog::Log(5, GetName(), "Order ID: %d", lnOrderID);
             ++lnRequiredFields;
-        }
-        else if (lbTag == 0xDE)
+            break;
+
+        case 0x03:
+            lnFrequencyCap = static_cast<int>(ReadU32());
+            CLog::Log(5, GetName(), "Order Frequency Cap: %d", lnFrequencyCap);
+            break;
+
+        case 0x01:
+            luAssetCount = static_cast<unsigned short>(ReadU16());
+            CLog::Log(5, GetName(), "Asset Count: %d", luAssetCount);
+            ++lnRequiredFields;
+            break;
+
+        case 0xDE:
         {
             CMassiveAsset* lpAsset = ReadAssetBlock();
             if (!lpAsset || !lpAsset->GetValid())
@@ -514,19 +503,25 @@ CMassiveOrder* CRequestEnterZone::ReadOrderBlock()
             mAssetList.Append(new CMassiveListNode(lpAsset));
             lOrderAssets.Append(new CMassiveListNode(lpAsset));
             ++luAssetsRead;
+            break;
         }
-        else if (!SkipField(lbTag))
-        {
-            return 0;
+
+        default:
+            if (!SkipField(lbTag))
+                return 0;
+            break;
         }
     }
 
-    if (lnRequiredFields != 2 || luAssetCount != luAssetsRead)
+    if (lnRequiredFields == 2 && luAssetCount == luAssetsRead)
+    {
+        CLog::Log(5, GetName(), "Order Block contains all of the required fields.");
+    }
+    else
     {
         CLog::Log(2, GetName(), "Order Block does not contain all of the required fields.");
         return 0;
     }
-    CLog::Log(5, GetName(), "Order Block contains all of the required fields.");
 
     void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveOrder));
     CMassiveOrder* lpOrder = lpMemory ? ::new (lpMemory) CMassiveOrder(lnOrderID, lnFrequencyCap) : 0;
@@ -579,14 +574,6 @@ int CRequestEnterZone::Parse()
         unsigned char lbTag = static_cast<unsigned char>(ReadU8());
         switch (lbTag)
         {
-        case 0x1E:
-            ReadRemoveSignature();
-            CLog::Log(5, GetName(), "Reading HMAC Signature:");
-            // (the signature is hex-dumped to the compiled-out logger)
-            luBlockLength -= 22;
-            ++lnRequiredFields;
-            break;
-
         case 0x25:
             mnIECount = static_cast<unsigned short>(ReadU16());
             CLog::Log(5, GetName(), "IE Count: %d", mnIECount);
@@ -619,6 +606,14 @@ int CRequestEnterZone::Parse()
             break;
         }
 
+        case 0x1E:
+            ReadRemoveSignature();
+            CLog::Log(5, GetName(), "Reading HMAC Signature:");
+            DumpByteArray(reinterpret_cast<signed char*>(mpSignature), 20);
+            ++lnRequiredFields;
+            luBlockLength -= 22;   // the length and the digest taken out of the buffer
+            break;
+
         default:
             if (!SkipField(lbTag))
                 return 0;
@@ -626,12 +621,15 @@ int CRequestEnterZone::Parse()
         }
     }
 
-    if (lnRequiredFields != 3 || mnIECount != luIEsRead || mnOrderCount != luOrdersRead)
+    if (lnRequiredFields == 3 && mnIECount == luIEsRead && mnOrderCount == luOrdersRead)
+    {
+        CLog::Log(5, GetName(), "Response contains all of the required fields.");
+    }
+    else
     {
         CLog::Log(2, GetName(), "Response does not contain all of the required fields.");
         return 0;
     }
-    CLog::Log(5, GetName(), "Response contains all of the required fields.");
 
     if (!VerifyHMACSignature())
         return 0;

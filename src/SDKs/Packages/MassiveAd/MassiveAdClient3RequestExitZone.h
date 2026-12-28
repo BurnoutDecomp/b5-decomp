@@ -73,7 +73,7 @@ public:
     // CreateRequest(pBuilder, 256, 256), writes the exit-zone block, sets status
     // 2 (ready to submit) and logs. Returns 0 on success.
     int CreateRequest(CRequestBuilder* pBuilder, const char* pcZoneName,
-                      int nBandwidthTotalSize, int nBandwidthTotalTime,
+                      unsigned int nBandwidthTotalSize, unsigned int nBandwidthTotalTime,
                       unsigned short sBandwidthTotalItems);
 
     // @ 0x82BDC538. Builds the outgoing exit-zone block: zone name (tag 71), the
@@ -81,8 +81,8 @@ public:
     // three bandwidth values are non-zero -- the bandwidth-usage triple
     // (total size tag 16, total time tag 17, total items tag 18). Seals it with
     // FinishBaseBlock(207, timestamp, sign). Returns 1.
-    int WriteExitZoneRequest(const char* pcZoneName, int nBandwidthTotalSize,
-                             int nBandwidthTotalTime,
+    int WriteExitZoneRequest(const char* pcZoneName, unsigned int nBandwidthTotalSize,
+                             unsigned int nBandwidthTotalTime,
                              unsigned short sBandwidthTotalItems);
 
 private:

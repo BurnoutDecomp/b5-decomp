@@ -59,15 +59,12 @@ CRequestManager::~CRequestManager()
 // ---------------------------------------------------------------------------
 CRequestManager* CRequestManager::Initialize()
 {
-    CRequestManager* lpInstance = m_pInstance;               // lwz r3, off_8327F368
-    if (!lpInstance)                                        // bne -> skip
+    if (!m_pInstance)
     {
         void* lpMemory = CMassiveListNode::operator new(sizeof(CRequestManager));
-        lpInstance = lpMemory ? ::new (lpMemory) CRequestManager() // bl CRequestManager ctor
-                              : 0;                            // li r3, 0
-        m_pInstance = lpInstance;                            // stw r3, off_8327F368
+        m_pInstance = lpMemory ? ::new (lpMemory) CRequestManager() : 0;
     }
-    return lpInstance;
+    return m_pInstance;
 }
 
 // ---------------------------------------------------------------------------
@@ -225,25 +222,28 @@ CRequestObject* CRequestManager::GetNextRequest()
     if (!mCriticalSection.TryEnter("CRequestManager::RemoveRequest"))
         return 0;
 
-    CRequestObject* lpRequest = 0;
-    if (!mbSuspended)                                       // lwz 0x28; bne
+    if (mbSuspended)
     {
-        mRequestQueue.GoToStart();
-        while ((lpRequest =
-                    static_cast<CRequestObject*>(mRequestQueue.GetCurrData())) != 0)
+        mCriticalSection.Exit("CRequestManager::GetNextRequest");
+        return 0;
+    }
+
+    CRequestObject* lpRequest;
+    mRequestQueue.GoToStart();
+    while ((lpRequest = static_cast<CRequestObject*>(mRequestQueue.GetCurrData())) != 0)
+    {
+        if (lpRequest->IsActive())
         {
-            if (lpRequest->IsActive())                     // bl IsActive; bne
-            {
-                mRequestQueue.Remove(mRequestQueue.mpCurrent, 1);
-                lpRequest->SetStatus(0x100);               // li r4, 0x100; bl SetStatus
-                break;
-            }
-            mRequestQueue.GoToNext();
+            mRequestQueue.Remove(mRequestQueue.mpCurrent, 1);
+            lpRequest->SetStatus(0x100);
+            mCriticalSection.Exit("CRequestManager::GetNextRequest");
+            return lpRequest;
         }
+        mRequestQueue.GoToNext();
     }
 
     mCriticalSection.Exit("CRequestManager::GetNextRequest");
-    return lpRequest;
+    return 0;
 }
 
 } // namespace MassiveAdClient3

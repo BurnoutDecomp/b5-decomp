@@ -61,12 +61,12 @@ public:
     // subsystem overrides it in its own TU. The real override name is attested by
     // CMassiveZoneManager::HandleResponse (0x82BD3410) -- the earlier minimal home
     // guessed OnRequestComplete; corrected here to the ledger name.
-    virtual int HandleResponse(CRequestObject* pRequest) = 0;
+    virtual void HandleResponse(CRequestObject* pRequest) = 0;
 
     // Slot 2 (+0x08). Invoked by CRequestObject::Error on a non-cancelled
     // request. Pure in the base (overridden per subsystem). The real override name
     // is attested by CMassiveZoneManager::HandleError (0x82BD3368).
-    virtual int HandleError(CRequestObject* pRequest, int nErrorCode) = 0;
+    virtual void HandleError(CRequestObject* pRequest, int nErrorCode) = 0;
 
     // @ 0x82BD4868. Under the request manager's critical section, suspends every
     // pending request in the collection. Returns 0 on success, -998 on an empty

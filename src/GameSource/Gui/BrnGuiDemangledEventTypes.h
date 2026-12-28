@@ -676,6 +676,11 @@ namespace BrnGui
     class GuiEventSuperJumpFailed : public CgsGui::GuiEvent<549> { public: };
     // DWARF BrnGuiEventTypeDefs.h:299..302: GuiEvent<521> on PS3; id 536 on the X360
     // (AddGuiEvent<GuiEventTickerClearMessages> @0x823D2718).
+    // DWARF BrnGuiEventTypeDefs.h:292..294: GuiEvent<520> on PS3; id 535 on the X360 (0x82468B78 reads the one float).
+    struct GuiEventTickerSetYPos : public CgsGui::GuiEvent<535>
+    {
+        f32 mfNewYPos;   // h:294
+    };
     struct GuiEventTickerClearMessages : public CgsGui::GuiEvent<536>
     {
         bool mbForceFadeOut;              // h:301
@@ -726,6 +731,17 @@ namespace BrnGui
             std::strncpy(macMessageStrings[mi8NumStrings], text, 512);
             maeStringTypes[mi8NumStrings++] = type;
         }
+        // DWARF BrnGuiEventTypeDefs.h:335..352 (PS3 returns the string on :412). RecvEvent's arm 0x82468C7C expands them all.
+        s8 GetNumStrings() const { return mi8NumStrings; }
+        const char* GetString(s32 liIndex, EStringType* lpeStringType) const
+        {
+            *lpeStringType = static_cast<EStringType>(maeStringTypes[liIndex]);
+            return macMessageStrings[liIndex];
+        }
+        bool GetLoopMessage() const { return mbLoopMessage; }
+        bool GetTrainingMessage() const { return mbTrainingMessage; }
+        bool GetChallengeMessage() const { return mbIsChallengeMessage; }
+        bool GetAllowDuplicates() const { return mbAllowDuplicates; }
     };
     CGS_STATIC_ASSERT((sizeof(GuiEventTickerCustomMessage) == 2072), "ARTIST ticker payload");
     class GuiEventTimeUp : public CgsGui::GuiEvent<550> { public: bool mbIsPositive; };

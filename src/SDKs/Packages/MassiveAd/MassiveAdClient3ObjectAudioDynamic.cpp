@@ -102,16 +102,20 @@ int CMassiveAdObjectAudioDynamic::GetNextAssetID()
 
 int CMassiveAdObjectAudioDynamic::SetAssetExpired(unsigned int nAssetID)
 {
-    if (!CMassiveAdObject::SetAssetExpired(nAssetID))
-        return 0;
+    if (CMassiveAdObject::SetAssetExpired(nAssetID))
+    {
+        if (muActiveAssetCount)
+            --muActiveAssetCount;
+        else
+            muActiveAssetCount = 0;
 
-    if (muActiveAssetCount)
-        --muActiveAssetCount;
-    else
-        muActiveAssetCount = 0;
-    if (mnCurrentAssetID == nAssetID)
-        mnCurrentAssetID = 0;
-    return 1;
+        if (mnCurrentAssetID == nAssetID)
+            mnCurrentAssetID = 0;
+
+        return 1;
+    }
+
+    return 0;
 }
 
 // Ticks every slave; the first non-zero result stops the walk and is returned.

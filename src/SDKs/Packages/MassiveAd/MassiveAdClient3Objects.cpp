@@ -72,13 +72,6 @@ bool CLog::Initialize(const SMassiveClientInit* /*pInit*/, const char* /*pcLogNa
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// The library's log dump is compiled out like CLog::Log, whose empty body is inline in the class.
-// ---------------------------------------------------------------------------
-void MassiveLogDump(CMassiveBaseObject* /*pObject*/, const void* /*pData*/, unsigned short /*nCount*/)
-{
-}
-
 // ===========================================================================
 // CMassiveTime -- a monotonic client clock with a pause offset.
 // ===========================================================================

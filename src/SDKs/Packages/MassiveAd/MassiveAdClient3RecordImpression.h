@@ -65,14 +65,16 @@ public:
     // its low bit is set.
     virtual ~CMassiveRecordImpression();
 
-    // Additive accessor (FLAG: not its own X360 function -- the impression has no
-    // standalone Reset symbol). CMassiveRecord::Reset @ 0x82BDD7A8 zeros every
-    // accumulator slot of each embedded impression IN PLACE while preserving
-    // mnParentRecord (it reads +0x14 then writes it back unchanged). This exposes
-    // that exact field-reset to the owning record BY NAME instead of having the
-    // record reach into these private members. The float slots reset to 0.0f
-    // (flt_82001CC0), every integer/u16 slot to 0.
-    void Reset();
+    // The SDK library's CMassiveRecordImpression::Reset(RECORD_TYPE). ARTIST expands both calls in CMassiveRecord::Reset
+    // 0x82BDD7A8, which stores the types again (2 at +0x34, 1 at +0x94).
+    void Reset(int nParentRecord)
+    {
+        mnParentRecord = nParentRecord;
+        mfField20 = mfField28 = 0.0f;
+        mnField18 = mnField30 = mnField34 = 0;
+        mnField40 = mnField48 = mnField50 = 0;
+        msField1C = msField24 = msField58 = msField2C = 0;
+    }
 
     // Additive accessors (FLAG: not their own X360 functions). CMassiveAsset::
     // SendReport @ 0x82BDA688 builds one media-type impression-report block from

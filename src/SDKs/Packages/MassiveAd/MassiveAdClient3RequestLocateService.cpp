@@ -157,234 +157,189 @@ int CRequestLocateService::CreateRequest(CRequestBuilder* pBuilder, const char* 
 // ---------------------------------------------------------------------------
 int CRequestLocateService::Parse()
 {
-    int lnServerTimeCount = 0;      // v38 -- the required server-time field counter
-
-    mnPosition = 0;                 // stw 0, 0x20(this) -- rewind the read cursor
+    unsigned char lnRequiredFields = 0;
+    mnPosition = 0;
     CLog::Log(5, GetName(), "Reading Response...");
 
     if (!ReadRemoveVerifyProtocolVersion())
         return 0;
 
-    unsigned char lbBlockId = (unsigned char)ReadU8();
-    CLog::Log(5, GetName(), "Block ID: %d", lbBlockId);
-    if (lbBlockId != 202)           // 0xCA
+    unsigned char lbBlockID = static_cast<unsigned char>(ReadU8());
+    CLog::Log(5, GetName(), "Block ID: %d", lbBlockID);
+    if (lbBlockID != 202)
     {
-        CLog::Log(2, GetName(),
-                   "Block ID of %d is not correct. Assuming its an error block.", lbBlockId);
+        CLog::Log(2, GetName(), "Block ID of %d is not correct. Assuming its an error block.", lbBlockID);
         return 0;
     }
 
-    unsigned int lnBlockLength = ReadU32();
-    CLog::Log(5, GetName(), "Block Length: %d", lnBlockLength);
-
-    int lnStartPosition = mnPosition;   // v39 -- snapshot before the field loop
-    if (lnBlockLength)
+    unsigned int luBlockLength = ReadU32();
+    CLog::Log(5, GetName(), "Block Length: %d", luBlockLength);
+    int lnBlockStart = mnPosition;
+    while (static_cast<unsigned int>(mnPosition - lnBlockStart) < luBlockLength)
     {
-        do
+        unsigned char lbTag = static_cast<unsigned char>(ReadU8());
+        switch (lbTag)
         {
-            unsigned char lbFieldTag = (unsigned char)ReadU8();
-            switch (lbFieldTag)
+        case 0x48:   // the Zone server's address
+        {
+            char* lpcAddress = ReadString();
+            if (!lpcAddress)
             {
-            case 0x48:  // 'H' -- Zone Server address
-            {
-                char* pcAddress = ReadString();
-                if (!pcAddress)
-                {
-                    CLog::Log(2, GetName(),
-                               "ALLOCATION Failed, could not allocate memory for Zone Server String");
-                    return 0;
-                }
-                CAddressIndexPair* lpPair = 0;
-                void* lpMem = CMassiveListNode::operator new(sizeof(CAddressIndexPair));
-                if (lpMem)
-                    lpPair = ::new (lpMem) CAddressIndexPair(pcAddress, 3);
-                if (!lpPair)
-                {
-                    CLog::Log(2, GetName(),
-                               "ALLOCATION Failed, could not allocate memory for CAddressIndexPair for Zone Server");
-                    return 0;
-                }
-                void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-                CMassiveListNode* lpNode = lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpPair) : 0;
-                mAddressPairs.Append(lpNode);
-                CLog::Log(5, GetName(), "Reading Zone Server:%s", lpPair->GetAddress());
-                MassiveFree(pcAddress);   // LABEL_42 -- off_82F91C18
-                break;
+                CLog::Log(2, GetName(), "ALLOCATION Failed, could not allocate memory for Zone Server String");
+                return 0;
             }
 
-            case 0x22:  // Impression Server address
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CAddressIndexPair));
+            CAddressIndexPair* lpPair = lpMemory ? ::new (lpMemory) CAddressIndexPair(lpcAddress, 3) : 0;
+            if (!lpPair)
             {
-                char* pcAddress = ReadString();
-                if (!pcAddress)
-                {
-                    // The X360 shares the "Zone Server String" rodata here (both
-                    // paths branch to the same message); reproduced verbatim.
-                    CLog::Log(2, GetName(),
-                               "ALLOCATION Failed, could not allocate memory for Zone Server String");
-                    return 0;
-                }
-                CAddressIndexPair* lpPair = 0;
-                void* lpMem = CMassiveListNode::operator new(sizeof(CAddressIndexPair));
-                if (lpMem)
-                    lpPair = ::new (lpMem) CAddressIndexPair(pcAddress, 5);
-                if (!lpPair)
-                {
-                    CLog::Log(2, GetName(),
-                               "ALLOCATION Failed, could not allocate memory for CAddressIndexPair for Impression Server");
-                    return 0;
-                }
-                void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-                CMassiveListNode* lpNode = lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpPair) : 0;
-                mAddressPairs.Append(lpNode);
-                CLog::Log(5, GetName(), "Reading Impression Server:%s", lpPair->GetAddress());
-                MassiveFree(pcAddress);   // LABEL_42
-                break;
+                CLog::Log(2, GetName(), "ALLOCATION Failed, could not allocate memory for CAddressIndexPair for Zone Server");
+                return 0;
             }
 
-            case 0x2D:  // '-' -- Media Server address
-            {
-                char* pcAddress = ReadString();
-                if (!pcAddress)
-                {
-                    CLog::Log(2, GetName(),
-                               "ALLOCATION Failed, could not allocate memory for Media Server String");
-                    return 0;
-                }
-                CAddressIndexPair* lpPair = 0;
-                void* lpMem = CMassiveListNode::operator new(sizeof(CAddressIndexPair));
-                if (lpMem)
-                    lpPair = ::new (lpMem) CAddressIndexPair(pcAddress, 4);
-                if (!lpPair)
-                {
-                    CLog::Log(2, GetName(),
-                               "ALLOCATION Failed, could not allocate memory for CAddressIndexPair for Media Server");
-                    return 0;
-                }
-                void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-                CMassiveListNode* lpNode = lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpPair) : 0;
-                mAddressPairs.Append(lpNode);
-                CLog::Log(5, GetName(), "Reading Media Server:%s", lpPair->GetAddress());
-                MassiveFree(pcAddress);   // LABEL_42
-                break;
-            }
-
-            case 0x49:  // 'I' -- Zone Server port
-            {
-                CPortIndexPair* lpPair = 0;
-                void* lpMem = CMassiveListNode::operator new(sizeof(CPortIndexPair));
-                if (lpMem)
-                {
-                    unsigned short lnPort = (unsigned short)ReadU16();
-                    lpPair = ::new (lpMem) CPortIndexPair(lnPort, 3);
-                }
-                if (!lpPair)
-                {
-                    CLog::Log(2, GetName(),
-                               "ALLOCATION Failed, could not allocate memory for CPortIndexPair for Zone Port");
-                    return 0;
-                }
-                void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-                CMassiveListNode* lpNode = lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpPair) : 0;
-                mPortPairs.Append(lpNode);
-                CLog::Log(5, GetName(), "Reading Zone Server Port:%u", lpPair->GetPort());
-                break;
-            }
-
-            case 0x4A:  // 'J' -- Media Server port
-            {
-                CPortIndexPair* lpPair = 0;
-                void* lpMem = CMassiveListNode::operator new(sizeof(CPortIndexPair));
-                if (lpMem)
-                {
-                    unsigned short lnPort = (unsigned short)ReadU16();
-                    lpPair = ::new (lpMem) CPortIndexPair(lnPort, 4);
-                }
-                if (!lpPair)
-                {
-                    CLog::Log(2, GetName(),
-                               "ALLOCATION Failed, could not allocate memory for CPortIndexPair for Media Port");
-                    return 0;
-                }
-                void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-                CMassiveListNode* lpNode = lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpPair) : 0;
-                mPortPairs.Append(lpNode);
-                CLog::Log(5, GetName(), "Reading Media Server Port:%u", lpPair->GetPort());
-                break;
-            }
-
-            case 0x4B:  // 'K' -- Impression Server port
-            {
-                CPortIndexPair* lpPair = 0;
-                void* lpMem = CMassiveListNode::operator new(sizeof(CPortIndexPair));
-                if (lpMem)
-                {
-                    unsigned short lnPort = (unsigned short)ReadU16();
-                    lpPair = ::new (lpMem) CPortIndexPair(lnPort, 5);
-                }
-                if (!lpPair)
-                {
-                    CLog::Log(2, GetName(),
-                               "ALLOCATION Failed, could not allocate memory for CPortIndexPair for Impression Port");
-                    return 0;
-                }
-                void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-                CMassiveListNode* lpNode = lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpPair) : 0;
-                mPortPairs.Append(lpNode);
-                CLog::Log(5, GetName(), "Reading Impression Server Port:%u", lpPair->GetPort());
-                break;
-            }
-
-            case 0x0D:  // Auto Reporting Time
-            {
-                unsigned char lbValue = (unsigned char)ReadU8();
-                mbHasAutoReportingTime = 1;         // stw 1, 0x7C
-                mbAutoReportingTime = lbValue;      // stb, 0x7A
-                CLog::Log(5, GetName(), "Reading Auto Reporting Time:%u", lbValue);
-                break;
-            }
-
-            case 0x54:  // 'T' -- Heartbeat Period
-            {
-                unsigned char lbValue = (unsigned char)ReadU8();
-                mbHasHeartbeatPeriod = 1;           // stw 1, 0x84
-                mbHeartbeatPeriod = lbValue;        // stb, 0x80
-                CLog::Log(5, GetName(), "Reading Heartbeat Period:%u", lbValue);
-                break;
-            }
-
-            case 0x3A:  // ':' -- Server Configurable Options
-            {
-                unsigned short lnOptions = (unsigned short)ReadU16();
-                mnServerConfigOptions = lnOptions;  // sth, 0x78
-                CLog::Log(5, GetName(), "Reading Server Configurable Options:%u", lnOptions);
-                break;
-            }
-
-            case 0x3B:  // ';' -- Server Time (the single REQUIRED field)
-            {
-                unsigned long long lnServerTime = ReadU64();
-                mnServerTime = lnServerTime;        // std, 0x70
-                CLog::Log(5, GetName(), "Reading Server Time:%lu", lnServerTime);
-                ++lnServerTimeCount;
-                break;
-            }
-
-            default:
-                if (!SkipField(lbFieldTag))
-                    return 0;
-                break;
-            }
+            void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
+            mAddressPairs.Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpPair) : 0);
+            CLog::Log(5, GetName(), "Reading Zone Server:%s", lpPair->GetAddress());
+            MassiveFree(lpcAddress);
+            break;
         }
-        while ((unsigned int)(mnPosition - lnStartPosition) < lnBlockLength);
+
+        case 0x2D:   // the Media server's address
+        {
+            char* lpcAddress = ReadString();
+            if (!lpcAddress)
+            {
+                CLog::Log(2, GetName(), "ALLOCATION Failed, could not allocate memory for Media Server String");
+                return 0;
+            }
+
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CAddressIndexPair));
+            CAddressIndexPair* lpPair = lpMemory ? ::new (lpMemory) CAddressIndexPair(lpcAddress, 4) : 0;
+            if (!lpPair)
+            {
+                CLog::Log(2, GetName(), "ALLOCATION Failed, could not allocate memory for CAddressIndexPair for Media Server");
+                return 0;
+            }
+
+            void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
+            mAddressPairs.Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpPair) : 0);
+            CLog::Log(5, GetName(), "Reading Media Server:%s", lpPair->GetAddress());
+            MassiveFree(lpcAddress);
+            break;
+        }
+
+        case 0x22:   // the Impression server's address
+        {
+            char* lpcAddress = ReadString();
+            if (!lpcAddress)
+            {
+                CLog::Log(2, GetName(), "ALLOCATION Failed, could not allocate memory for Zone Server String");   // the zone server's text, in ARTIST too
+                return 0;
+            }
+
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CAddressIndexPair));
+            CAddressIndexPair* lpPair = lpMemory ? ::new (lpMemory) CAddressIndexPair(lpcAddress, 5) : 0;
+            if (!lpPair)
+            {
+                CLog::Log(2, GetName(), "ALLOCATION Failed, could not allocate memory for CAddressIndexPair for Impression Server");
+                return 0;
+            }
+
+            void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
+            mAddressPairs.Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpPair) : 0);
+            CLog::Log(5, GetName(), "Reading Impression Server:%s", lpPair->GetAddress());
+            MassiveFree(lpcAddress);
+            break;
+        }
+
+        case 0x3B:   // the one required field
+            mnServerTime = ReadU64();
+            CLog::Log(5, GetName(), "Reading Server Time:%lu", mnServerTime);
+            ++lnRequiredFields;
+            break;
+
+        case 0x3A:
+            mnServerConfigOptions = ReadU16();
+            CLog::Log(5, GetName(), "Reading Server Configurable Options:%u", mnServerConfigOptions);
+            break;
+
+        case 0x0D:
+            mbAutoReportingTime = ReadU8();
+            mbHasAutoReportingTime = 1;
+            CLog::Log(5, GetName(), "Reading Auto Reporting Time:%u", mbAutoReportingTime);
+            break;
+
+        case 0x54:
+            mbHeartbeatPeriod = ReadU8();
+            mbHasHeartbeatPeriod = 1;
+            CLog::Log(5, GetName(), "Reading Heartbeat Period:%u", mbHeartbeatPeriod);
+            break;
+
+        case 0x49:   // the Zone server's port
+        {
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CPortIndexPair));
+            CPortIndexPair* lpPair = lpMemory ? ::new (lpMemory) CPortIndexPair(ReadU16(), 3) : 0;
+            if (!lpPair)
+            {
+                CLog::Log(2, GetName(), "ALLOCATION Failed, could not allocate memory for CPortIndexPair for Zone Port");
+                return 0;
+            }
+
+            void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
+            mPortPairs.Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpPair) : 0);
+            CLog::Log(5, GetName(), "Reading Zone Server Port:%u", lpPair->GetPort());
+            break;
+        }
+
+        case 0x4A:   // the Media server's port
+        {
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CPortIndexPair));
+            CPortIndexPair* lpPair = lpMemory ? ::new (lpMemory) CPortIndexPair(ReadU16(), 4) : 0;
+            if (!lpPair)
+            {
+                CLog::Log(2, GetName(), "ALLOCATION Failed, could not allocate memory for CPortIndexPair for Media Port");
+                return 0;
+            }
+
+            void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
+            mPortPairs.Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpPair) : 0);
+            CLog::Log(5, GetName(), "Reading Media Server Port:%u", lpPair->GetPort());
+            break;
+        }
+
+        case 0x4B:   // the Impression server's port
+        {
+            void* lpMemory = CMassiveListNode::operator new(sizeof(CPortIndexPair));
+            CPortIndexPair* lpPair = lpMemory ? ::new (lpMemory) CPortIndexPair(ReadU16(), 5) : 0;
+            if (!lpPair)
+            {
+                CLog::Log(2, GetName(), "ALLOCATION Failed, could not allocate memory for CPortIndexPair for Impression Port");
+                return 0;
+            }
+
+            void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
+            mPortPairs.Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpPair) : 0);
+            CLog::Log(5, GetName(), "Reading Impression Server Port:%u", lpPair->GetPort());
+            break;
+        }
+
+        default:
+            if (!SkipField(lbTag))
+                return 0;
+            break;
+        }
     }
 
-    if (lnServerTimeCount != 1)
+    if (lnRequiredFields == 1)
+    {
+        CLog::Log(5, GetName(), "Response contains all of the required fields.");
+    }
+    else
     {
         CLog::Log(2, GetName(), "Response does not contain all of the required fields.");
         return 0;
     }
 
-    CLog::Log(5, GetName(), "Response contains all of the required fields.");
     CLog::Log(5, GetName(), "Response successfully read and parsed.");
     return 1;
 }

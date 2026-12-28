@@ -277,4 +277,44 @@ unsigned long CRequestImpressionUpdate::Finish()
     return 0;
 }
 
+
+// ARTIST 0x82BD9DA8; the SDK library compiles it in requestimpressionupdate.obj, away from the dump it calls.
+int CRequestImpressionUpdate::Parse()
+{
+    unsigned char lnSignatureBlocks = 0;
+    mnPosition = 0;
+
+    if (!ReadRemoveVerifyProtocolVersion() ||
+        static_cast<unsigned char>(ReadU8()) != 212)
+    {
+        return 0;
+    }
+
+    unsigned int lnRemaining = ReadU32();
+    int lnBase = mnPosition;
+
+    while (static_cast<unsigned int>(mnPosition - lnBase) < lnRemaining)
+    {
+        unsigned char lnTag = static_cast<unsigned char>(ReadU8());
+        switch (lnTag)
+        {
+        case 30:
+            ReadRemoveSignature();
+            DumpByteArray(reinterpret_cast<signed char*>(mpSignature), 20);
+            ++lnSignatureBlocks;
+            lnRemaining -= 22;   // the length and the digest taken out of the buffer
+            break;
+
+        default:
+            if (!SkipField(lnTag))
+                return 0;
+            break;
+        }
+    }
+
+    if (lnSignatureBlocks != 1)
+        return 0;
+
+    return VerifyHMACSignature() != 0;
+}
 } // namespace MassiveAdClient3

@@ -25,10 +25,8 @@ namespace MassiveAdClient3
 // ---------------------------------------------------------------------------
 CMassiveBenchmark::CMassiveBenchmark()
     : CMassiveBaseObject("CMassiveBenchMark")
-    , m_uTotalData(0)  // stw 0, 0x14
-    , m_uTotalTime(0)  // stw 0, 0x18
-    , m_uCount(0)      // stw 0, 0x1C
 {
+    m_uTotalData = m_uTotalTime = m_uCount = 0;   // 0x82BD391C..0x82BD3924: the last member first
 }
 
 // ---------------------------------------------------------------------------
@@ -62,9 +60,7 @@ void CMassiveBenchmark::AddData(unsigned int uData, unsigned int uTime)
 // ---------------------------------------------------------------------------
 void CMassiveBenchmark::Reset()
 {
-    m_uTotalData = 0;
-    m_uTotalTime = 0;
-    m_uCount     = 0;
+    m_uTotalData = m_uTotalTime = m_uCount = 0;
 }
 
 } // namespace MassiveAdClient3

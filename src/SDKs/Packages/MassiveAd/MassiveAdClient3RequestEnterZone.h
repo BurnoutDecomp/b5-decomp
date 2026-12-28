@@ -28,9 +28,9 @@ public:
     // Builds the request block (zone name, player / session ids and, when all three are
     // non-zero, the bandwidth usage since the last zone) and marks it ready to submit.
     // -1100 without a builder or zone name.
-    int CreateRequest(CRequestBuilder* pBuilder, const char* pcZoneName, int nBandwidthTotalSize,
-                      int nBandwidthTotalTime, unsigned short sBandwidthTotalItems);
-    int WriteEnterZoneRequest(const char* pcZoneName, int nBandwidthTotalSize, int nBandwidthTotalTime,
+    int CreateRequest(CRequestBuilder* pBuilder, const char* pcZoneName, unsigned int nBandwidthTotalSize,
+                      unsigned int nBandwidthTotalTime, unsigned short sBandwidthTotalItems);
+    int WriteEnterZoneRequest(const char* pcZoneName, unsigned int nBandwidthTotalSize, unsigned int nBandwidthTotalTime,
                               unsigned short sBandwidthTotalItems);
 
     // Append the parsed placements (stamped with pZoneManager), assets and orders to the

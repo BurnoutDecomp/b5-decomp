@@ -1830,6 +1830,7 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
 
     RoadSign lRoadSign;                                          // DWARF cpp:1925
     lRoadSign = mRoadSignList.maRoadSigns[liIconIndex];          // RoadSign::operator= 0x8244BBB8
+    RoadSignIcon lRoadSignIcon;                                  // DWARF cpp:1926
     s32 liRoadSignIconIndex;                                     // DWARF cpp:1927
 
     for (liRoadSignIconIndex = 0; liRoadSignIconIndex < 65; ++liRoadSignIconIndex)

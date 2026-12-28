@@ -36,7 +36,12 @@ namespace fpu
         Matrix44AffineTemplate() {}                                                            // :110
         Matrix44AffineTemplate(const Vector3Template<T>& row0, const Vector3Template<T>& row1, const Vector3Template<T>& row2,
                                const Vector3Template<T>& row3)                                  // :113
-            : xAxis(row0), yAxis(row1), zAxis(row2), wAxis(row3) {}
+        {
+            xAxis = row0;
+            yAxis = row1;
+            zAxis = row2;
+            wAxis = row3;
+        }
         Matrix44AffineTemplate(T m0, T m1, T m2, T m3, T m4, T m5, T m6, T m7, T m8, T m9, T m10, T m11)   // :123
         {
             xAxis.Set(m0, m1, m2);

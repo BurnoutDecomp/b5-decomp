@@ -140,59 +140,42 @@ void* CMassiveZoneManager::VectorDeletingDestructor(char bDelete)
 // state 4, the client core unlinks + DELETES this zone manager (so `this` is
 // dead past that call -- the X360 returns the core's result unchanged).
 // ---------------------------------------------------------------------------
-int CMassiveZoneManager::HandleResponse(CRequestObject* pRequest)
+void CMassiveZoneManager::HandleResponse(CRequestObject* pRequest)
 {
-    switch (pRequest->GetServerType())  // v4 = *(a2 + 20)
+    if (pRequest->GetServerType() == 0x33)   // enter zone
     {
-        case 0x33:  // '3' -- enter zone
-        {
-            CRequestEnterZone* lpEnterZone = static_cast<CRequestEnterZone*>(pRequest);
-            lpEnterZone->GetMAOs(&mAdObjectList, this);  // addi r4, r31, 0x3C
-            lpEnterZone->GetOrders(&mOrderList);         // addi r4, r31, 0x5C
+        CRequestEnterZone* lpEnterZone = static_cast<CRequestEnterZone*>(pRequest);
+        lpEnterZone->GetMAOs(&mAdObjectList, this);
+        lpEnterZone->GetOrders(&mOrderList);
 
-            void* lpAssetMem = CMassiveListNode::operator new(sizeof(CMassiveAsset)); // li r3,0x78
-            CMassiveAsset* lpAsset =
-                lpAssetMem ? ::new (lpAssetMem) CMassiveAsset(0, 0, 0, 0, 0, 0, 0,
-                                                              0, 0,
-                                                              0.0f, 0.0f,  // flt_82001CC0 twice
-                                                              0, 0)
-                           : 0;
+        // The default asset goes on the list first, then the parsed ones.
+        void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAsset));
+        CMassiveAsset* lpAsset =
+            lpMemory ? ::new (lpMemory) CMassiveAsset(0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0f, 0.0f, 0, 0) : 0;
+        void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
+        mAssetList.Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpAsset) : 0);
+        lpEnterZone->GetAssets(&mAssetList);
 
-            void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode)); // li r3,0xC
-            CMassiveListNode* lpNode =
-                lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpAsset) : 0;
-            mAssetList.Append(lpNode);                   // the default asset goes on first
-            lpEnterZone->GetAssets(&mAssetList);         // then the parsed/downloaded ones
+        CreateImpUpdateReque();
+        SetValid(2);
 
-            CreateImpUpdateReque();
-            SetValid(2);  // *(a1 + 16) = 2 -- zone entered
-
-            // The X360 re-fetches the singleton for each access (Instance() is an
-            // opaque call, so the compiler could not fold them).
-            if (CMassiveClientCore::Instance()->mbIsValid == 13
-                || CMassiveClientCore::Instance()->mbIsValid == 15)
-            {
-                CMassiveClientCore::Instance()->mbIsValid = 14;
-            }
-            break;
-        }
-        case 0x43:  // 'C' -- exit zone
-            SetValid(4);  // *(a1 + 16) = 4 -- exit complete
-            break;
-        case 0x65:  // 'e' -- impression update
-            CLog::Log(5, GetName(), "Impression Update received successfully");
-            break;
-        default:
-            break;
+        if (CMassiveClientCore::Instance()->mbIsValid == 13 || CMassiveClientCore::Instance()->mbIsValid == 15)
+            CMassiveClientCore::Instance()->mbIsValid = 14;
+    }
+    else if (pRequest->GetServerType() == 0x43)   // exit zone
+    {
+        SetValid(4);
+    }
+    else if (pRequest->GetServerType() == 0x65)   // impression update
+    {
+        CLog::Log(5, GetName(), "Impression Update received successfully");
     }
 
-    int lnResult = RemoveFromRequestCollect(pRequest);
-    if (GetValid() == 4)  // *(a1 + 16) == 4
-    {
-        // Unlinks and DELETES this zone manager -- nothing may touch `this` after.
-        lnResult = CMassiveClientCore::Instance()->ZoneManagerRemove(this);
-    }
-    return lnResult;
+    RemoveFromRequestCollect(pRequest);
+
+    // Unlinks and deletes this zone manager.
+    if (GetValid() == 4)
+        CMassiveClientCore::Instance()->ZoneManagerRemove(this);
 }
 
 // ---------------------------------------------------------------------------
@@ -204,7 +187,7 @@ int CMassiveZoneManager::HandleResponse(CRequestObject* pRequest)
 // zone state on a failed enter, then remove the request from the collection. The
 // X360 leaves the error-code argument unused.
 // ---------------------------------------------------------------------------
-int CMassiveZoneManager::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
+void CMassiveZoneManager::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
 {
     const int lnType = pRequest->GetServerType();  // v4 = *(a2 + 20)
     if (lnType == 0x33)  // '3' -- enter zone
@@ -221,7 +204,7 @@ int CMassiveZoneManager::HandleError(CRequestObject* pRequest, int /*nErrorCode*
         SetLastError(-391, "Impression Updated failed for Zone: %s", mpcZoneName);
     }
 
-    return RemoveFromRequestCollect(pRequest);
+    RemoveFromRequestCollect(pRequest);
 }
 
 // ---------------------------------------------------------------------------

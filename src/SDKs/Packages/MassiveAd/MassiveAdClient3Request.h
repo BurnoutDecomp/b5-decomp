@@ -187,12 +187,12 @@ public:
     // Parse(), routes a parse failure into Error(5), and -- unless the request
     // was cancelled (status & 0xF00000) -- notifies the builder via its slot-1
     // callback.
-    int Complete();
+    void Complete();
 
     // @ 0x82BD0008. Marks the request failed (status 0x2000) and -- unless the
     // request was cancelled -- notifies the builder via its slot-2 callback with
     // the error code.
-    int Error(int nErrorCode);
+    void Error(int nErrorCode);
 
     // @ 0x82BD0070. Marks the request cancelled (status 0x103000) and removes it
     // from the CRequestManager singleton; when the manager answers -697 (not
@@ -364,6 +364,10 @@ public:
     // this function carries no ledger row of its own because it was never
     // IDA-exported, but it is a CRequestObject member and this is its home TU.
     void ReadRemoveSignature();
+    // The digest and array dumps, compiled out like CLog::Log (ARTIST 0x82AD5078, the shared empty function; names and
+    // parameters: the SDK library's requestobject.obj). Every Parse calls DumpByteArray on the signature it removed.
+    void DumpByteArray(signed char* pBytes, unsigned short nLength);
+    void DumpU32Array(unsigned int* pValues, unsigned short nLength);
 
     // @ 0x82BCF538. Recomputes the SHA1-HMAC over the live payload with the
     // client HMAC key and compares it against the 20-byte received signature

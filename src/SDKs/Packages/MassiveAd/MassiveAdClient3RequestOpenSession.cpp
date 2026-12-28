@@ -249,105 +249,88 @@ namespace MassiveAdClient3
 // ---------------------------------------------------------------------------
 int CRequestOpenSession::Parse()
 {
-    unsigned char lnRequiredFields = 0;   // li r28, 0
-    mnPosition = 0;                       // stw r28, 0x20(r31) -- rewind cursor
+    unsigned char lnRequiredFields = 0;
+    mnPosition = 0;
 
     CLog::Log(5, GetName(), "Reading Open Session Response...");
 
-    if (!ReadRemoveVerifyProtocolVersion())   // cmpwi r3, 0 ; beq -> return 0
+    if (!ReadRemoveVerifyProtocolVersion())
         return 0;
 
-    unsigned char lnBlockID = static_cast<unsigned char>(ReadU8());  // clrlwi r30, r11, 24
-    CLog::Log(5, GetName(), "Block ID: %d", lnBlockID);             // r6 = r30
-    if (lnBlockID != 204)                     // cmplwi cr6, r30, 0xCC
+    unsigned char lnBlockID = static_cast<unsigned char>(ReadU8());
+    CLog::Log(5, GetName(), "Block ID: %d", lnBlockID);
+    if (lnBlockID != 204)
     {
         CLog::Log(2, GetName(),
                    "Block ID of %d is not correct. Assuming its an error block.", lnBlockID);
         return 0;
     }
 
-    unsigned int lnRemaining = ReadU32();     // r29 = block length
-    CLog::Log(5, GetName(), "Block Length: %d", lnRemaining);       // r6 = r29
+    unsigned int lnRemaining = ReadU32();
+    CLog::Log(5, GetName(), "Block Length: %d", lnRemaining);
 
-    int lnBase = mnPosition;                  // r22 -- post-header cursor
+    int lnBase = mnPosition;
 
-    // `subf r11, r22, r22` @0x82BD4F0C makes the first consumed value 0, and the
-    // entry test (`cmplw cr6, r11, r29 ; bge -> loc_82BD5038`) is the same
-    // UNSIGNED compare the bottom test uses -- a zero-length block skips the
-    // loop entirely and lands straight on the required-field check.
-    for (unsigned int lnConsumed = 0; lnConsumed < lnRemaining;
-         lnConsumed = static_cast<unsigned int>(mnPosition - lnBase))
+    while (static_cast<unsigned int>(mnPosition - lnBase) < lnRemaining)
     {
-        unsigned char lnTag = static_cast<unsigned char>(ReadU8());  // clrlwi r11, r4, 24
+        unsigned char lnTag = static_cast<unsigned char>(ReadU8());
 
-        if (lnTag == 30)                      // cmpwi cr6, r11, 0x1E -- HMAC signature
+        switch (lnTag)
         {
-            ReadRemoveSignature();            // r3 = this, already loaded
-            CLog::Log(5, GetName(), "Reading HMAC Signature:");
-            // bl 0x82AD5078 with (r3 = this, r4 = mpSignature [lwz r4, 0x30(r31)],
-            // r5 = 20 [li r5, 0x14, the SHA1-HMAC digest length]). MEASURED: the
-            // callee's whole body is a single `blr` (4 bytes, 150 xrefs across
-            // unrelated subsystems) -- the ICF-folded, compiled-out debug/trace
-            // hook. Attested no-op: there is no behaviour to reproduce and the
-            // fold destroyed the original name, so the call is DOCUMENTED here
-            // rather than modelled (inventing a hook name would be fabrication).
-            // Same treatment as the sibling CRequestImpressionUpdate::Parse.
-            lnRemaining -= 22;                // addi r29, r29, -0x16 (the 2-byte
-                                              // length + 20-byte digest that
-                                              // ReadRemoveSignature pulled back
-                                              // out of the buffer)
-            ++lnRequiredFields;               // falls through into loc_82BD501C
-        }
-        else if (lnTag == 42)                 // cmpwi cr6, r11, 0x2A -- player id
-        {
-            mnMassivePlayerID = ReadU32();    // mr r6, r3 ; stw r6, 0x50(r31)
-            // r6 still carries the freshly-read value into the log call (the
-            // Hex-Rays pseudocode DROPS this vararg; the asm at 0x82BD4FE4 has it).
+        case 42:
+            mnMassivePlayerID = ReadU32();
             CLog::Log(5, GetName(), "Reading Massive Player ID: %d", mnMassivePlayerID);
-            ++lnRequiredFields;               // b loc_82BD4FD0 -> loc_82BD501C
-        }
-        else if (lnTag == 43)                 // cmpwi cr6, r11, 0x2B -- session id
-        {
-            mnMassiveSessionID = ReadU32();   // mr r6, r3 ; stw r6, 0x54(r31)
+            ++lnRequiredFields;
+            break;
+
+        case 43:
+            mnMassiveSessionID = ReadU32();
             CLog::Log(5, GetName(), "Reading Massive Session ID: %d", mnMassiveSessionID);
-            ++lnRequiredFields;               // -> loc_82BD501C
-        }
-        else if (lnTag == 71)                 // cmpwi cr6, r11, 0x47 -- zone name
+            ++lnRequiredFields;
+            break;
+
+        case 30:
+            ReadRemoveSignature();
+            CLog::Log(5, GetName(), "Reading HMAC Signature:");
+            DumpByteArray(reinterpret_cast<signed char*>(mpSignature), 20);
+            ++lnRequiredFields;
+            lnRemaining -= 22;   // the length and the digest taken out of the buffer
+            break;
+
+        case 71:
         {
-            // NOTE: this branch does NOT touch the required-field counter -- it
-            // rejoins the loop at loc_82BD5028, past the increment.
             char* lpcZoneName = ReadString();
-            if (lpcZoneName)                  // mr. r30, r3 ; beq loc_82BD5028
+            if (lpcZoneName)
             {
-                // bl Instance ; mr r4, r30 ; bl ZoneNameAdd -- r3 falls straight
-                // through from the singleton getter into the member call.
                 CMassiveClientCore::Instance()->ZoneNameAdd(lpcZoneName);
                 CLog::Log(5, GetName(), "Reading Zone Name: %s", lpcZoneName);
-                MassiveFree(lpcZoneName);     // off_82F91C18 indirect, AFTER the log
+                MassiveFree(lpcZoneName);
             }
+            break;
         }
-        else if (!SkipField(lnTag))           // cmpwi r3, 0 ; beq -> return 0
-        {
-            // (The X360 hands SkipField the unmasked ReadU8 return in r4; the
-            // callee's parameter is the same u8, so passing the masked tag is
-            // byte-identical.)
-            return 0;
+
+        default:
+            if (!SkipField(lnTag))
+                return 0;
+            break;
         }
     }
 
-    if (lnRequiredFields != 3)                // clrlwi r11, r28, 24 ; cmplwi r11, 3 ; bne
+    if (lnRequiredFields == 3)
+    {
+        CLog::Log(5, GetName(), "Response contains all of the required fields.");
+    }
+    else
     {
         CLog::Log(2, GetName(), "Response does not contain all of the required fields.");
-        return 0;                             // falls into li r3, 0 @loc_82BD5094
+        return 0;
     }
 
-    CLog::Log(5, GetName(), "Response contains all of the required fields.");
-
-    if (!VerifyHMACSignature())               // cmpwi r3, 0 ; beq loc_82BD5094
+    if (!VerifyHMACSignature())
         return 0;
 
     CLog::Log(5, GetName(), "Response successfully read and parsed.");
-    return 1;                                 // li r3, 1
+    return 1;
 }
 
 } // namespace MassiveAdClient3

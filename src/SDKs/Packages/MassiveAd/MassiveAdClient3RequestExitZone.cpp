@@ -64,8 +64,8 @@ CRequestExitZone::~CRequestExitZone()
 //     [16,u32 size][17,u32 time][18,u16 items]
 //   FinishBaseBlock(207, 1, 1);   return 1;
 // ---------------------------------------------------------------------------
-int CRequestExitZone::WriteExitZoneRequest(const char* pcZoneName, int nBandwidthTotalSize,
-                                           int nBandwidthTotalTime,
+int CRequestExitZone::WriteExitZoneRequest(const char* pcZoneName, unsigned int nBandwidthTotalSize,
+                                           unsigned int nBandwidthTotalTime,
                                            unsigned short sBandwidthTotalItems)
 {
     CLog::Log(5, GetName(), "Writing Request...");
@@ -131,71 +131,61 @@ int CRequestExitZone::WriteExitZoneRequest(const char* pcZoneName, int nBandwidt
 // ---------------------------------------------------------------------------
 int CRequestExitZone::Parse()
 {
-    unsigned char lnSignatureBlocks = 0;      // r27 = 0
-    mnPosition = 0;                           // stw r27, 0x20(r31)
+    unsigned char lnSignatureBlocks = 0;
+    mnPosition = 0;
     CLog::Log(5, GetName(), "Reading ExitZone Response...");
 
-    if (!ReadRemoveVerifyProtocolVersion())   // cmpwi r3, 0 ; beq
+    if (!ReadRemoveVerifyProtocolVersion())
         return 0;
 
-    unsigned char lnBlockID = static_cast<unsigned char>(ReadU8()); // clrlwi r30, r11, 24
+    unsigned char lnBlockID = static_cast<unsigned char>(ReadU8());
     CLog::Log(5, GetName(), "Block ID: %d", lnBlockID);
-    if (lnBlockID != 208)                     // cmplwi cr6, r30, 0xD0 ; beq
+    if (lnBlockID != 208)
     {
         CLog::Log(2, GetName(), "Block ID of %d is not correct. Assuming its an error block.",
                    lnBlockID);
         return 0;
     }
 
-    unsigned int lnRemaining = ReadU32();     // r30 = remaining-byte total
+    unsigned int lnRemaining = ReadU32();
     CLog::Log(5, GetName(), "Block Length: %d", lnRemaining);
-    int lnBase = mnPosition;                  // r29 = post-header cursor
+    int lnBase = mnPosition;
 
-    // Entry test: `subf r11, r29, r29` (consumed = 0) ; `cmplw cr6, r11, r30 ;
-    // bge loc_82BDC834`; the bottom test at loc_82BDC824 re-derives consumed
-    // from the live cursor.
-    for (unsigned int lnConsumed = 0; lnConsumed < lnRemaining;
-         lnConsumed = static_cast<unsigned int>(mnPosition - lnBase))
+    while (static_cast<unsigned int>(mnPosition - lnBase) < lnRemaining)
     {
-        unsigned char lnTag = static_cast<unsigned char>(ReadU8()); // clrlwi r11, r4, 24
-        if (lnTag == 30)                      // cmplwi cr6, r11, 0x1E
+        unsigned char lnTag = static_cast<unsigned char>(ReadU8());
+        switch (lnTag)
         {
+        case 30:
             ReadRemoveSignature();
             CLog::Log(5, GetName(), "Reading HMAC Signature:");
-            // bl 0x82AD5078 with (r3 = this, r4 = mpSignature [lwz r4,
-            // 0x30(r31)], r5 = 20 [li r5, 0x14, the SHA1-HMAC digest length]).
-            // MEASURED (see MassiveAdClient3Request_wL_01.cpp): the callee's
-            // entire body is a single `blr` shared by ~150 call sites -- an
-            // ICF-folded empty digest-dump debug hook compiled out of the
-            // retail build. Attested no-op: no behaviour to reproduce, and the
-            // fold destroyed the name, so the call is DOCUMENTED here rather
-            // than modelled (inventing a hook name would be fabrication).
-            lnRemaining -= 22;                // addi r30, r30, -0x16 (2-byte
-                                              // length + 20-byte digest that
-                                              // ReadRemoveSignature removed
-                                              // from the buffer; the tag byte
-                                              // stays accounted for by the
-                                              // cursor)
-            ++lnSignatureBlocks;              // addi r11, r11, 1 ; clrlwi r27, r11, 24
-        }
-        else if (!SkipField(lnTag))           // cmpwi r3, 0 ; beq -> fail
-        {
-            return 0;
+            DumpByteArray(reinterpret_cast<signed char*>(mpSignature), 20);
+            ++lnSignatureBlocks;
+            lnRemaining -= 22;   // the length and the digest taken out of the buffer
+            break;
+
+        default:
+            if (!SkipField(lnTag))
+                return 0;
+            break;
         }
     }
 
-    if (lnSignatureBlocks != 1)               // clrlwi r11, r27, 24 ; cmplwi cr6, r11, 1 ; bne
+    if (lnSignatureBlocks == 1)
+    {
+        CLog::Log(5, GetName(), "Response contains all of the required fields.");
+    }
+    else
     {
         CLog::Log(2, GetName(), "Response does not contain all of the required fields.");
         return 0;
     }
-    CLog::Log(5, GetName(), "Response contains all of the required fields.");
 
-    if (!VerifyHMACSignature())               // cmpwi r3, 0 ; beq
+    if (!VerifyHMACSignature())
         return 0;
 
     CLog::Log(5, GetName(), "Response successfully read and parsed.");
-    return 1;                                 // li r3, 1
+    return 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -206,7 +196,7 @@ int CRequestExitZone::Parse()
 // to submit (SetStatus 2), logs, and returns 0.
 // ---------------------------------------------------------------------------
 int CRequestExitZone::CreateRequest(CRequestBuilder* pBuilder, const char* pcZoneName,
-                                    int nBandwidthTotalSize, int nBandwidthTotalTime,
+                                    unsigned int nBandwidthTotalSize, unsigned int nBandwidthTotalTime,
                                     unsigned short sBandwidthTotalItems)
 {
     if (!pBuilder || !pcZoneName)

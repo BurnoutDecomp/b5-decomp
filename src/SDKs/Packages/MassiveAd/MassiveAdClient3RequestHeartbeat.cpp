@@ -89,53 +89,40 @@ char* CRequestHeartbeat::GetRequestURL()
 // ---------------------------------------------------------------------------
 int CRequestHeartbeat::Parse()
 {
-    unsigned char lnSignatureBlocks = 0;      // r28 = 0
-    mnPosition = 0;                           // stw r28, 0x20(r31)
+    unsigned char lnSignatureBlocks = 0;
+    mnPosition = 0;
 
-    if (!ReadRemoveVerifyProtocolVersion() ||             // cmpwi r3, 0 ; beq
-        static_cast<unsigned char>(ReadU8()) != 215)      // clrlwi 24 ; cmplwi 0xD7
+    if (!ReadRemoveVerifyProtocolVersion() ||
+        static_cast<unsigned char>(ReadU8()) != 215)
     {
-        return 0;                             // li r3, 0
+        return 0;
     }
 
-    unsigned int lnRemaining = ReadU32();     // r30 = remaining-byte total
-    int lnBase = mnPosition;                  // r29 = post-header cursor
+    unsigned int lnRemaining = ReadU32();
+    int lnBase = mnPosition;
 
-    // subf r11, r29, r29 => the first consumed value is 0; the loop test lives
-    // at loc_82BD8768 (`cmplw cr6, r11, r30 ; blt loc_82BD8708`).
-    for (unsigned int lnConsumed = 0; lnConsumed < lnRemaining;
-         lnConsumed = static_cast<unsigned int>(mnPosition - lnBase))
+    while (static_cast<unsigned int>(mnPosition - lnBase) < lnRemaining)
     {
-        unsigned char lnTag = static_cast<unsigned char>(ReadU8()); // clrlwi r11, r4, 24
-        if (lnTag == 30)                      // cmplwi cr6, r11, 0x1E
+        unsigned char lnTag = static_cast<unsigned char>(ReadU8());
+        switch (lnTag)
         {
+        case 30:
             ReadRemoveSignature();
-            // bl 0x82AD5078 with (r3 = this, r4 = mpSignature [lwz r4, 0x30(r31)],
-            // r5 = 20 [li r5, 0x14, the SHA1-HMAC digest length]). MEASURED: the
-            // callee's entire body is a single `blr` (4 bytes) shared by ~150
-            // call sites across unrelated subsystems -- an ICF-folded empty
-            // debug/trace hook compiled out of the retail build. Attested no-op:
-            // there is no behaviour to reproduce and the fold destroyed the name,
-            // so the call is DOCUMENTED here rather than modelled (inventing a
-            // hook name would be fabrication).
-            lnRemaining -= 22;                // addi r30, r30, -0x16 (2-byte
-                                              // length + 20-byte digest that
-                                              // ReadRemoveSignature removed
-                                              // from the buffer; the tag byte
-                                              // itself stays accounted for by
-                                              // the cursor)
-            ++lnSignatureBlocks;              // addi r11, r11, 1 ; clrlwi r28, r11, 24
-        }
-        else if (!SkipField(lnTag))           // cmpwi r3, 0 ; bne -> next iteration
-        {
-            return 0;
+            DumpByteArray(reinterpret_cast<signed char*>(mpSignature), 20);
+            ++lnSignatureBlocks;
+            lnRemaining -= 22;   // the length and the digest taken out of the buffer
+            break;
+
+        default:
+            if (!SkipField(lnTag))
+                return 0;
+            break;
         }
     }
 
-    if (lnSignatureBlocks != 1)               // clrlwi r11, r28, 24 ; cmplwi r11, 1 ; bne
+    if (lnSignatureBlocks != 1)
         return 0;
 
-    // cntlzw / extrwi 1,26 / xori 1 == a plain "!= 0" normalisation.
     return VerifyHMACSignature() != 0;
 }
 

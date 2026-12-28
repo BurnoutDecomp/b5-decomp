@@ -135,40 +135,6 @@ void CMassiveBaseObject::operator delete(void* pMemory)
 }
 
 // ---------------------------------------------------------------------------
-// CMassiveListNode::CMassiveListNode @ 0x82BD3808
-//
-// X360 store order: mpOwner first (+8 = a2), then mpNext (+0 = 0) and
-// mpPrev (+4 = 0).
-// ---------------------------------------------------------------------------
-CMassiveListNode::CMassiveListNode(void* pOwner)
-{
-    mpOwner = pOwner;   // result[2] = a2
-    mpNext  = 0;        // *result   = 0
-    mpPrev  = 0;        // result[1] = 0
-}
-
-// ---------------------------------------------------------------------------
-// CMassiveListNode::~CMassiveListNode @ 0x82BD3820
-//
-// Clears the owner pointer; the list links are unlinked by CMassiveList::Remove
-// before the node is destroyed.
-// ---------------------------------------------------------------------------
-CMassiveListNode::~CMassiveListNode()
-{
-    mpOwner = 0;   // *(result + 8) = 0
-}
-
-// ---------------------------------------------------------------------------
-// CMassiveListNode::operator new @ 0x82BD3830
-//
-// Thunk straight into the MassiveAd heap hook.
-// ---------------------------------------------------------------------------
-void* CMassiveListNode::operator new(std::size_t nSize)
-{
-    return MassiveMalloc(nSize);
-}
-
-// ---------------------------------------------------------------------------
 // CMassiveList::Append @ 0x82BCEFE8
 //
 // X360: a null node returns 0. When the list is non-empty (head != 0) the new
@@ -234,8 +200,7 @@ int CMassiveList::Remove(CMassiveListNode* pNode, int bDelete)
 
     if (bDelete)                           // if (a3)
     {
-        pNode->~CMassiveListNode();        // CMassiveListNode::~CMassiveListNode(a2)
-        CMassiveBaseObject::operator delete(pNode); // ...::operator delete(a2)
+        delete pNode;                      // 0x82BD3820, then 0x82BCF0B8
     }
 
     --muCount;                             // --a1[3]
@@ -340,7 +305,7 @@ struct MassiveXnAddr  // mirrors the leading bytes of the X360 XNADDR
 {
     unsigned char abLeading[0x0A]; // ina + inaOnline (8) + wPortOnline (2)
     unsigned char abEnet[6];       // +0x0A: ethernet MAC (the only field used)
-    unsigned char abPad[0x60 - 0x10];
+    unsigned char abPad[0x24 - 0x10];   // XNADDR is 0x24 bytes (winsockx.h; ARTIST frame 0xA0)
 };
 
 extern "C" signed int XNetGetTitleXnAddr(MassiveXnAddr* pxna);
@@ -464,7 +429,7 @@ unsigned long long CMassiveSystem::GetSystemTime()
 //   *(tm+0x00)=tm_sec  *(tm+0x04)=tm_min  *(tm+0x08)=tm_hour  *(tm+0x0C)=tm_mday
 //   *(tm+0x10)=tm_mon  *(tm+0x14)=tm_year
 // ---------------------------------------------------------------------------
-int CMassiveSystem::GetServerTimeFormatted(unsigned long long nMilliseconds, char* pcBuffer,
+void CMassiveSystem::GetServerTimeFormatted(unsigned long long nMilliseconds, char* pcBuffer,
                                            unsigned int nCount)
 {
     __time64_t lnSeconds = static_cast<__time64_t>(nMilliseconds / 1000);
@@ -480,17 +445,18 @@ int CMassiveSystem::GetServerTimeFormatted(unsigned long long nMilliseconds, cha
                   lpTm->tm_mon + 1,       // r7 = *(tm+0x10)+1
                   lpTm->tm_mday);         // r8 = *(tm+0x0C)
 
-        unsigned int luMsRemainder = static_cast<unsigned int>(nMilliseconds % 1000);
         _snprintf(lacTime, 0x20, "%.2d:%.2d:%.2d,%.3d",
                   lpTm->tm_hour,          // r6 = *(tm+0x08)
                   lpTm->tm_min,           // r7 = *(tm+0x04)
                   lpTm->tm_sec,           // r8 = *(tm+0x00)
-                  luMsRemainder);
+                  nMilliseconds % 1000);
 
-        return _snprintf(pcBuffer, nCount, "%s%s", lacDate, lacTime); // r6=date,r7=time
+        _snprintf(pcBuffer, nCount, "%s%s", lacDate, lacTime);
     }
-
-    return _snprintf(pcBuffer, nCount, "Time Unavailable");
+    else
+    {
+        _snprintf(pcBuffer, nCount, "Time Unavailable");
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -501,29 +467,20 @@ int CMassiveSystem::GetServerTimeFormatted(unsigned long long nMilliseconds, cha
 // "%02X:%02X:%02X:%02X:%02X:%02X". Returns a negative XNetGetTitleXnAddr status
 // directly, 0 when the allocation fails, else the formatted length.
 // ---------------------------------------------------------------------------
-signed int CMassiveSystem::GetHardwareAddress(char** ppcOut)
+void CMassiveSystem::GetHardwareAddress(char** ppcOut)
 {
-    MassiveXnAddr lXnAddr;  // var_40 (XNADDR scratch)
+    MassiveXnAddr lXnAddr;
 
-    signed int lnStatus = XNetGetTitleXnAddr(&lXnAddr);  // r3 = status
-    if (lnStatus < 0)                                    // blt -> return status
-        return lnStatus;
-
-    char* lpcBuffer = static_cast<char*>(MassiveMalloc(0x12));
-    *ppcOut = lpcBuffer;
-    if (!lpcBuffer)
-        return 0;
-
-    std::memset(lpcBuffer, 0, 0x12);                          // memset(...,0,18)
-
-    // r6..r10 + a stacked 6th arg = abEnet[0..5] (struct +0x0A..+0x0F).
-    return _snprintf(*ppcOut, 0x11, "%02X:%02X:%02X:%02X:%02X:%02X",
-                     lXnAddr.abEnet[0],   // var_36 (+0x0A)
-                     lXnAddr.abEnet[1],   // var_35 (+0x0B)
-                     lXnAddr.abEnet[2],   // var_34 (+0x0C)
-                     lXnAddr.abEnet[3],   // var_33 (+0x0D)
-                     lXnAddr.abEnet[4],   // var_32 (+0x0E)
-                     lXnAddr.abEnet[5]);  // var_31 (+0x0F, stacked vararg)
+    if (XNetGetTitleXnAddr(&lXnAddr) >= 0)
+    {
+        *ppcOut = static_cast<char*>(MassiveMalloc(0x12));
+        if (*ppcOut)
+        {
+            std::memset(*ppcOut, 0, 0x12);
+            _snprintf(*ppcOut, 0x11, "%02X:%02X:%02X:%02X:%02X:%02X", lXnAddr.abEnet[0], lXnAddr.abEnet[1], lXnAddr.abEnet[2],
+                      lXnAddr.abEnet[3], lXnAddr.abEnet[4], lXnAddr.abEnet[5]);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -536,18 +493,18 @@ void* MassiveFileOpen(const char* pcFilename, const char* pcMode)
     return std::fopen(pcFilename, pcMode);
 }
 
-void MassiveFileClose(void* pFile)
+int MassiveFileClose(void* pFile)
 {
     if (!pFile)
-        return;
-    std::fclose(static_cast<std::FILE*>(pFile));
+        return 0;   // r3 is the null handle already (0x82BD2530 / 0x82BD2540: a bare blr)
+    return std::fclose(static_cast<std::FILE*>(pFile));
 }
 
-void MassiveFileFlush(void* pFile)
+int MassiveFileFlush(void* pFile)
 {
     if (!pFile)
-        return;
-    std::fflush(static_cast<std::FILE*>(pFile));
+        return 0;   // r3 is the null handle already (0x82BD2530 / 0x82BD2540: a bare blr)
+    return std::fflush(static_cast<std::FILE*>(pFile));
 }
 
 int MassiveFileWrite(const void* pData, unsigned int nElemSize, unsigned int nCount, void* pFile)

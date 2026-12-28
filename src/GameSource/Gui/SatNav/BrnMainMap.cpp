@@ -154,9 +154,9 @@ namespace BrnGui
         mMapManager.Construct(lpStateInterface);
 
         // The console's default: E_ZOOMFACTOR_HIGH, with both zoom scalars seeded from that
-        // slot of the live table (`lfs f0, (flt_82F259E4 - flt_82F259DC)(r10)` -- index 2).
+        // slot of the live table (`lfs f0, 8(r10)` at 0x8245E3E8 -- index 2, the member just stored).
         meCurrentZoomFactor      = E_ZOOMFACTOR_HIGH;
-        mfDesiredWorldZoomFactor = mfZoomScalFactors[E_ZOOMFACTOR_HIGH];
+        mfDesiredWorldZoomFactor = mfZoomScalFactors[meCurrentZoomFactor];
         mfWorldZoomScaleFactor   = mfDesiredWorldZoomFactor;
 
         // The caller's bundle, in the console's store order (view rect, padding rect, type).

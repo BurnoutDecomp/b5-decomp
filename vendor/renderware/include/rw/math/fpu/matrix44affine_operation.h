@@ -26,9 +26,9 @@ namespace fpu
     template <class T>
     inline Vector3Template<T> TransformVector(const Vector3Template<T>& vec, const Matrix44AffineTemplate<T>& matrix)
     {
-        Vector3Template<T> transformedPoint = vec.X() * matrix.XAxis();
-        transformedPoint += vec.Y() * matrix.YAxis();
-        transformedPoint += vec.Z() * matrix.ZAxis();
+        Vector3Template<T> transformedPoint = matrix.XAxis() * vec.X();
+        transformedPoint += matrix.YAxis() * vec.Y();
+        transformedPoint += matrix.ZAxis() * vec.Z();
         return transformedPoint;
     }
 

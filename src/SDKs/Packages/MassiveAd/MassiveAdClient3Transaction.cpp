@@ -62,48 +62,83 @@ CTransactionHTTP::~CTransactionHTTP()
 }
 
 // ---------------------------------------------------------------------------
-// CTransactionHTTP::AllocateHTTPDataBuffer @ 0x82BD9048
+// CTransactionHTTP::ProcessRequest @ 0x82BD8980
+//
+// Wraps the current request's wire block with the outgoing HTTP request, exactly
+// once (gated on the request's "HTTP wrapped" flag). Builds the Host string from
+// the resolved server host-name (falling back to the dotted address) plus the
+// port, formats the header block, prepends it, then prepends the request URL and
+// the GET/POST method.
 // ---------------------------------------------------------------------------
-int CTransactionHTTP::AllocateHTTPDataBuffer(int nSize)
+int CTransactionHTTP::ProcessRequest()
 {
-    m_pHTTPData = static_cast<char*>(MassiveMalloc(nSize));
-    m_pHTTPDataReadWritePos = m_pHTTPData;
-    if (m_pHTTPData)
+    CRequestObject* lpRequest = m_pRequest;
+    if (!lpRequest)
     {
-        m_i32HTTPDataBufferLength = nSize;
-        m_i32HTTPDataLength = 0;
-        return 0;
+        CLog::Log(1, GetName(), "Can not process null request.");
+        return -900;
     }
 
-    m_i32HTTPDataLength = 0;
-    m_i32HTTPDataBufferLength = 0;
-    CLog::Log(1, GetName(), "ALLOCATION Failed, could not allocate HTTP buffer.");
-    return -99;
-}
-
-// ---------------------------------------------------------------------------
-// CTransactionHTTP::ReallocateHTTPDataBuff @ 0x82BD91D0
-// ---------------------------------------------------------------------------
-int CTransactionHTTP::ReallocateHTTPDataBuff(int nNewSize)
-{
-    if (m_pHTTPData && m_i32HTTPDataBufferLength)
+    if (!lpRequest->IsHTTPWrapped())
     {
-        char* lpBuffer = static_cast<char*>(MassiveMalloc(nNewSize));
-        if (lpBuffer)
+        CLog::Log(5, GetName(), "Processing Request(Wrapping with HTTP Headers)...");
+
+        int lnContentLength = lpRequest->GetDataLength();
+
+        // ARTIST 0x82BD89EC / 0x82BD89F8: each buffer is cleared by a zero first byte and a memset of
+        // the rest (the aggregate initialiser's expansion), not by a memset of the whole array.
+        char lacHost[128] = { 0 };
+        char lacHeaders[512] = { 0 };
+
+        const char* lpcHostName =
+            CNetworkManager::GetServerHostName(lpRequest->GetServerIndex());
+        std::sprintf(lacHost, "%s", lpcHostName);
+        if (!strlen(lacHost))
         {
-            memcpy(lpBuffer, m_pHTTPData, m_i32HTTPDataLength);
-            MassiveFree(m_pHTTPData);
-            m_pHTTPData = lpBuffer;
-            m_i32HTTPDataBufferLength = nNewSize;
-            m_pHTTPDataReadWritePos = lpBuffer + m_i32HTTPDataLength;
-            return 0;
+            unsigned int u32Address = CNetworkManager::GetServerAddressU32(m_pRequest->GetServerIndex());
+            MassiveInet_ntop(2, &u32Address, lacHost, 16);
         }
 
-        CLog::Log(1, GetName(), "ALLOCATION Failed, could not reallocate HTTP buffer.");
-        return -99;
+        unsigned short lnPort =
+            CNetworkManager::GetServerPortU16(m_pRequest->GetServerIndex());
+        std::sprintf(lacHost, "%s:%d", lacHost, lnPort);
+
+        if (_snprintf(lacHeaders, 0x200,
+                      " HTTP/1.1\r\n"
+                      "Host:%s\r\n"
+                      "Content-Length:%d\r\n"
+                      "Content-Type:application/massive\r\n"
+                      "User-Agent:%s%s\r\n"
+                      "\r\n",
+                      lacHost, lnContentLength,
+                      "Adclient Massive Inc./", "3.3.0.22") < 0)
+        {
+            CLog::Log(1, GetName(), "HTTP Header Buffer too small");
+        }
+
+        m_pRequest->PrependToRequestBuffer(lacHeaders, strlen(lacHeaders));
+        CLog::Log(5, GetName(), "HTTP Request Headers:%s", lacHeaders);
+
+        const char* lpcURL = m_pRequest->GetRequestURL();
+        m_pRequest->PrependToRequestBuffer(lpcURL, strlen(lpcURL));
+        CLog::Log(4, GetName(), "HTTP Request URL:%s", lpcURL);
+
+        if (m_pRequest->GetServerType() == 84)  // 'T' -> GET
+        {
+            m_pRequest->PrependToRequestBuffer("GET ", 4);
+            CLog::Log(5, GetName(), "HTTP Method: GET");
+        }
+        else
+        {
+            m_pRequest->PrependToRequestBuffer("POST ", 5);
+            CLog::Log(5, GetName(), "HTTP Method: POST");
+        }
+
+        m_pRequest->SetHTTPWrapped(1);
+        CLog::Log(5, GetName(), "Done Processing Request(Wrapping with HTTP Headers)");
     }
 
-    return AllocateHTTPDataBuffer(nNewSize);
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -126,6 +161,58 @@ int CTransactionHTTP::SetRequest(CRequestObject* pRequest)
         Reset();
     }
     return 0;
+}
+
+// ---------------------------------------------------------------------------
+// CTransactionHTTP::ProcessResponse @ 0x82BD9430
+//
+// Drives one received chunk of the response. A null/zero final call finalises the
+// request (content-length verification -> Complete or Error); otherwise the data
+// is routed to the header collector or the chunked/unchunked body forwarders.
+// ---------------------------------------------------------------------------
+int CTransactionHTTP::ProcessResponse(char* pData, int nLength)
+{
+    CRequestObject* lpRequest = m_pRequest;
+    if (!lpRequest)
+    {
+        CLog::Log(1, GetName(), "Can not process response for null request object.");
+        Reset();
+        return 1;
+    }
+
+    if (lpRequest->GetStatus() != 0x300)
+    {
+        CLog::Log(1, GetName(), "Trying to process response, but request is not in the proper state.");
+        Reset();
+        return 1;
+    }
+
+    if (!nLength || !pData)
+    {
+        int lnExpected = m_i32HTTPExpectedContentLength;
+        m_bTransactionComplete = 1;
+        int lnActual = lpRequest->GetDataLength();
+        if (lnActual == lnExpected)
+        {
+            lpRequest->Complete();
+        }
+        else
+        {
+            CLog::Log(1, GetName(),
+                       "Expected Content Length(%d) does not match Actual Content Length(%d)",
+                       lnExpected, lnActual);
+            m_pRequest->Error(6);
+        }
+        Reset();
+        m_pRequest = 0;
+        return 1;
+    }
+
+    if (!m_bHeadersComplete)
+        return ForwardToHTTPData(pData, nLength);
+    if (m_bIsChunked)
+        return ForwardChunkedToRequest(pData, nLength);
+    return ForwardUnChunkedToRequest(pData, nLength);
 }
 
 // ---------------------------------------------------------------------------
@@ -197,6 +284,22 @@ int CTransactionHTTP::ParseHeaders()
     CLog::Log(5, GetName(), "Unknown HTTP Status %d %s", lnResponseCode, lacResponseString);
     m_bTransactionComplete = 1;
     return 0;
+}
+
+// ---------------------------------------------------------------------------
+// CTransactionHTTP::Reset
+// ---------------------------------------------------------------------------
+void CTransactionHTTP::Reset()
+{
+    m_bHeadersComplete = 0;
+    m_bTransactionComplete = 0;
+    std::memset(m_pHTTPData, 0, m_i32HTTPDataBufferLength);
+    m_i32HTTPDataLength = 0;
+    m_bIsChunked = 0;
+    m_i32HTTPExpectedChunkLength = 0;
+    m_i32HTTPCurrentChunkLength = 0;
+    m_pHTTPDataReadWritePos = m_pHTTPData;
+    m_i32HTTPExpectedContentLength = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -383,152 +486,51 @@ int CTransactionHTTP::ForwardToHTTPData(char* pData, int nLength)
 }
 
 // ---------------------------------------------------------------------------
-// CTransactionHTTP::ProcessRequest @ 0x82BD8980
-//
-// Wraps the current request's wire block with the outgoing HTTP request, exactly
-// once (gated on the request's "HTTP wrapped" flag). Builds the Host string from
-// the resolved server host-name (falling back to the dotted address) plus the
-// port, formats the header block, prepends it, then prepends the request URL and
-// the GET/POST method.
+// CTransactionHTTP::ReallocateHTTPDataBuff @ 0x82BD91D0
 // ---------------------------------------------------------------------------
-int CTransactionHTTP::ProcessRequest()
+int CTransactionHTTP::ReallocateHTTPDataBuff(int nNewSize)
 {
-    CRequestObject* lpRequest = m_pRequest;
-    if (!lpRequest)
+    if (m_pHTTPData && m_i32HTTPDataBufferLength)
     {
-        CLog::Log(1, GetName(), "Can not process null request.");
-        return -900;
+        char* lpBuffer = static_cast<char*>(MassiveMalloc(nNewSize));
+        if (lpBuffer)
+        {
+            memcpy(lpBuffer, m_pHTTPData, m_i32HTTPDataLength);
+            MassiveFree(m_pHTTPData);
+            m_pHTTPData = lpBuffer;
+            m_i32HTTPDataBufferLength = nNewSize;
+            m_pHTTPDataReadWritePos = lpBuffer + m_i32HTTPDataLength;
+            return 0;
+        }
+
+        CLog::Log(1, GetName(), "ALLOCATION Failed, could not reallocate HTTP buffer.");
+        return -99;
     }
 
-    if (!lpRequest->IsHTTPWrapped())
-    {
-        CLog::Log(5, GetName(), "Processing Request(Wrapping with HTTP Headers)...");
-
-        int lnContentLength = lpRequest->GetDataLength();
-
-        // ARTIST 0x82BD89EC / 0x82BD89F8: each buffer is cleared by a zero first byte and a memset of
-        // the rest (the aggregate initialiser's expansion), not by a memset of the whole array.
-        char lacHost[128] = { 0 };
-        char lacHeaders[512] = { 0 };
-
-        const char* lpcHostName =
-            CNetworkManager::GetServerHostName(lpRequest->GetServerIndex());
-        std::sprintf(lacHost, "%s", lpcHostName);
-        if (!strlen(lacHost))
-        {
-            unsigned int u32Address = CNetworkManager::GetServerAddressU32(m_pRequest->GetServerIndex());
-            MassiveInet_ntop(2, &u32Address, lacHost, 16);
-        }
-
-        unsigned short lnPort =
-            CNetworkManager::GetServerPortU16(m_pRequest->GetServerIndex());
-        std::sprintf(lacHost, "%s:%d", lacHost, lnPort);
-
-        if (_snprintf(lacHeaders, 0x200,
-                      " HTTP/1.1\r\n"
-                      "Host:%s\r\n"
-                      "Content-Length:%d\r\n"
-                      "Content-Type:application/massive\r\n"
-                      "User-Agent:%s%s\r\n"
-                      "\r\n",
-                      lacHost, lnContentLength,
-                      "Adclient Massive Inc./", "3.3.0.22") < 0)
-        {
-            CLog::Log(1, GetName(), "HTTP Header Buffer too small");
-        }
-
-        m_pRequest->PrependToRequestBuffer(lacHeaders, strlen(lacHeaders));
-        CLog::Log(5, GetName(), "HTTP Request Headers:%s", lacHeaders);
-
-        const char* lpcURL = m_pRequest->GetRequestURL();
-        m_pRequest->PrependToRequestBuffer(lpcURL, strlen(lpcURL));
-        CLog::Log(4, GetName(), "HTTP Request URL:%s", lpcURL);
-
-        if (m_pRequest->GetServerType() == 84)  // 'T' -> GET
-        {
-            m_pRequest->PrependToRequestBuffer("GET ", 4);
-            CLog::Log(5, GetName(), "HTTP Method: GET");
-        }
-        else
-        {
-            m_pRequest->PrependToRequestBuffer("POST ", 5);
-            CLog::Log(5, GetName(), "HTTP Method: POST");
-        }
-
-        m_pRequest->SetHTTPWrapped(1);
-        CLog::Log(5, GetName(), "Done Processing Request(Wrapping with HTTP Headers)");
-    }
-
-    return 0;
-}
-
-// ---------------------------------------------------------------------------
-// CTransactionHTTP::ProcessResponse @ 0x82BD9430
-//
-// Drives one received chunk of the response. A null/zero final call finalises the
-// request (content-length verification -> Complete or Error); otherwise the data
-// is routed to the header collector or the chunked/unchunked body forwarders.
-// ---------------------------------------------------------------------------
-int CTransactionHTTP::ProcessResponse(char* pData, int nLength)
-{
-    CRequestObject* lpRequest = m_pRequest;
-    if (!lpRequest)
-    {
-        CLog::Log(1, GetName(), "Can not process response for null request object.");
-        Reset();
-        return 1;
-    }
-
-    if (lpRequest->GetStatus() != 0x300)
-    {
-        CLog::Log(1, GetName(), "Trying to process response, but request is not in the proper state.");
-        Reset();
-        return 1;
-    }
-
-    if (!nLength || !pData)
-    {
-        int lnExpected = m_i32HTTPExpectedContentLength;
-        m_bTransactionComplete = 1;
-        int lnActual = lpRequest->GetDataLength();
-        if (lnActual == lnExpected)
-        {
-            lpRequest->Complete();
-        }
-        else
-        {
-            CLog::Log(1, GetName(),
-                       "Expected Content Length(%d) does not match Actual Content Length(%d)",
-                       lnExpected, lnActual);
-            m_pRequest->Error(6);
-        }
-        Reset();
-        m_pRequest = 0;
-        return 1;
-    }
-
-    if (!m_bHeadersComplete)
-        return ForwardToHTTPData(pData, nLength);
-    if (m_bIsChunked)
-        return ForwardChunkedToRequest(pData, nLength);
-    return ForwardUnChunkedToRequest(pData, nLength);
+    return AllocateHTTPDataBuffer(nNewSize);
 }
 
 
 // ---------------------------------------------------------------------------
-// CTransactionHTTP::Reset
+// CTransactionHTTP::AllocateHTTPDataBuffer @ 0x82BD9048
 // ---------------------------------------------------------------------------
-void CTransactionHTTP::Reset()
+int CTransactionHTTP::AllocateHTTPDataBuffer(int nSize)
 {
-    m_bHeadersComplete = 0;
-    m_bTransactionComplete = 0;
-    std::memset(m_pHTTPData, 0, m_i32HTTPDataBufferLength);
-    m_i32HTTPDataLength = 0;
-    m_bIsChunked = 0;
-    m_i32HTTPExpectedChunkLength = 0;
-    m_i32HTTPCurrentChunkLength = 0;
+    m_pHTTPData = static_cast<char*>(MassiveMalloc(nSize));
+
+    if (m_pHTTPData)
+    {
+        m_i32HTTPDataLength = 0;
+        m_i32HTTPDataBufferLength = nSize;
+        m_pHTTPDataReadWritePos = m_pHTTPData;
+        return 0;
+    }
+
     m_pHTTPDataReadWritePos = m_pHTTPData;
-    m_i32HTTPExpectedContentLength = 0;
+    m_i32HTTPDataLength = 0;
+    m_i32HTTPDataBufferLength = 0;
+    CLog::Log(1, GetName(), "ALLOCATION Failed, could not allocate HTTP buffer.");
+    return -99;
 }
 
 } // namespace MassiveAdClient3

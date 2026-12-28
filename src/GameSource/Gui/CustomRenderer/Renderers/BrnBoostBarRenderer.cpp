@@ -1173,16 +1173,16 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
             if (lfEarnFlameProp > 0.0f && meBoostBarStatus != E_STATUS_DANGER_BOOST_INACTIVE && meBoostBarStatus != E_STATUS_DANGER_BOOST_ACTIVE)
             {
                 ::VecFloat lfEarnFlameYpos   = (lv4BoostBarRect.GetW() + lv4BoostBarRect.GetY()) * GetVecFloat_Half();                              // cpp:1349
-                ::VecFloat lfEarnFlameHeight = (lv4BoostBarRect.GetW() - lv4BoostBarRect.GetY()) * KF_EARN_FLAME_Y_SCALE * GetVecFloat_Half();      // cpp:1350
+                ::VecFloat lfEarnFlameHeight = (lv4BoostBarRect.GetW() - lv4BoostBarRect.GetY()) * KF_EARN_FLAME_Y_SCALE;   // cpp:1350; halved at each use (0x82467CE4 after the first corner)
 
                 CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];   // cpp:1352
-                lVertexList[0].mv2Pos.Set(lv4BoostBarRect.GetX() + KF_EARN_FLAME_X_OFFSET, lfEarnFlameYpos - lfEarnFlameHeight);
+                lVertexList[0].mv2Pos.Set(lv4BoostBarRect.GetX() + KF_EARN_FLAME_X_OFFSET, lfEarnFlameYpos - lfEarnFlameHeight * GetVecFloat_Half());
                 lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
-                lVertexList[1].mv2Pos.Set(lv4BoostBarRect.GetX() + KF_EARN_FLAME_X_OFFSET, lfEarnFlameYpos + lfEarnFlameHeight);
+                lVertexList[1].mv2Pos.Set(lv4BoostBarRect.GetX() + KF_EARN_FLAME_X_OFFSET, lfEarnFlameYpos + lfEarnFlameHeight * GetVecFloat_Half());
                 lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
-                lVertexList[2].mv2Pos.Set(lv4BoostBarRect.GetX() + KF_EARN_FLAME_X_OFFSET + KF_EARN_FLAME_WIDTH, lfEarnFlameYpos - lfEarnFlameHeight);
+                lVertexList[2].mv2Pos.Set(lv4BoostBarRect.GetX() + KF_EARN_FLAME_X_OFFSET + KF_EARN_FLAME_WIDTH, lfEarnFlameYpos - lfEarnFlameHeight * GetVecFloat_Half());
                 lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
-                lVertexList[3].mv2Pos.Set(lv4BoostBarRect.GetX() + KF_EARN_FLAME_X_OFFSET + KF_EARN_FLAME_WIDTH, lfEarnFlameYpos + lfEarnFlameHeight);
+                lVertexList[3].mv2Pos.Set(lv4BoostBarRect.GetX() + KF_EARN_FLAME_X_OFFSET + KF_EARN_FLAME_WIDTH, lfEarnFlameYpos + lfEarnFlameHeight * GetVecFloat_Half());
                 lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
 
                 ::VecFloat lfEarnFlameAlpha = lfEarnFlameProp * lfBaseAlpha;                                                      // cpp:1363

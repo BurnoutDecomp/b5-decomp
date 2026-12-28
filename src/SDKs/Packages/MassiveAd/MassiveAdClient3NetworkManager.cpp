@@ -197,10 +197,10 @@ void CNetworkManager::SetServerAddress(unsigned int nIndex, int nAddress, const 
 // Same body as HandleError (the console folds both slots onto one function): drop
 // the pending heartbeat and remove the finished request from the collection.
 // ---------------------------------------------------------------------------
-int CNetworkManager::HandleResponse(CRequestObject* pRequest)
+void CNetworkManager::HandleResponse(CRequestObject* pRequest)
 {
     mpHeartbeatRequest = 0;
-    return RemoveFromRequestCollect(pRequest);
+    RemoveFromRequestCollect(pRequest);
 }
 
 // ---------------------------------------------------------------------------
@@ -210,10 +210,11 @@ int CNetworkManager::HandleResponse(CRequestObject* pRequest)
 // drop the failed request. The error code is unused (the asm passes only this +
 // the request into RemoveFromRequestCollect).
 // ---------------------------------------------------------------------------
-int CNetworkManager::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
+void CNetworkManager::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
 {
     mpHeartbeatRequest = 0;                                 // stw 0, 0x74
-    return RemoveFromRequestCollect(pRequest);             // b ...RemoveFromRequestCollect
+    RemoveFromRequestCollect(pRequest);
+    return;             // b ...RemoveFromRequestCollect
 }
 
 // ---------------------------------------------------------------------------

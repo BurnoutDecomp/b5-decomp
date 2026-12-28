@@ -370,11 +370,13 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEven
     }
 
     case 535:
-        // DWARF's GuiEventTickerSetYPos: the record is the new Y alone.
-        mfTextPosY = *reinterpret_cast<const f32*>(lpEvent);
+    {
+        const GuiEventTickerSetYPos* lpSetYPosMessage = reinterpret_cast<const GuiEventTickerSetYPos*>(lpEvent);   // cpp:469
+        mfTextPosY = lpSetYPosMessage->mfNewYPos;
         CGS_ASSERT_STREAM_AT(mfTextPosY >= 0.0f && mfTextPosY < 720.0f,
                              "Moving ticker off-screen to " << mfTextPosY << " - is this right?", CGS_ARTIST_FILE, 472);
         break;
+    }
 
     case 536:
     {
@@ -395,16 +397,15 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEven
         const GuiEventTickerCustomMessage* lpCustomMessage = reinterpret_cast<const GuiEventTickerCustomMessage*>(lpEvent);
         const char* lpMessageText;
         s32 liStringIndex;
-        s8 li8NumStrings = lpCustomMessage->mi8NumStrings;
+        s8 li8NumStrings = lpCustomMessage->GetNumStrings();
         s8 li8NumParams = li8NumStrings - 1;
         const CgsUnicode::CgsUtf8* lapMessageStrings[GuiEventTickerCustomMessage::KI_MAX_NUM_STRINGS];
         std::memset(lapMessageStrings, 0, sizeof(lapMessageStrings));   // 0x82468C8C / 0x82468C90, two doublewords
 
         for (liStringIndex = 0; liStringIndex < li8NumStrings; ++liStringIndex)
         {
-            GuiEventTickerCustomMessage::EStringType leStringType =
-                static_cast<GuiEventTickerCustomMessage::EStringType>(lpCustomMessage->maeStringTypes[liStringIndex]);
-            lpMessageText = lpCustomMessage->macMessageStrings[liStringIndex];
+            GuiEventTickerCustomMessage::EStringType leStringType;
+            lpMessageText = lpCustomMessage->GetString(liStringIndex, &leStringType);
             switch (leStringType)
             {
             case GuiEventTickerCustomMessage::E_STRINGTYPE_TEXT:
@@ -423,20 +424,20 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEven
             }
         }
 
-        if (lpCustomMessage->mbTrainingMessage)
+        if (lpCustomMessage->GetTrainingMessage())
         {
             ClearAllMessages(false, false);
         }
 
-        if (!AddNewMessage(false, false, true, lpCustomMessage->mbLoopMessage, lpCustomMessage->mbTrainingMessage,
-                           lpCustomMessage->mbAllowDuplicates, lpCustomMessage->mbIsChallengeMessage,
+        if (!AddNewMessage(false, false, true, lpCustomMessage->GetLoopMessage(), lpCustomMessage->GetTrainingMessage(),
+                           lpCustomMessage->GetAllowDuplicates(), lpCustomMessage->GetChallengeMessage(),
                            lapMessageStrings[0], li8NumParams, lapMessageStrings[1], lapMessageStrings[2], lapMessageStrings[3]))
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 *CgsDev::Log::gpDebugPrint << "Unable to add a new GUI custom ticker message (too full), so dropping it.\n";
             }
-            CGS_ASSERT_AT(!lpCustomMessage->mbTrainingMessage, "Ticker is too full for a training message!\n", CGS_ARTIST_FILE, 556);
+            CGS_ASSERT_AT(!lpCustomMessage->GetTrainingMessage(), "Ticker is too full for a training message!\n", CGS_ARTIST_FILE, 556);
         }
         break;
     }

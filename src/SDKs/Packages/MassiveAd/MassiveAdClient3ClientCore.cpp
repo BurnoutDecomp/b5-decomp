@@ -1057,7 +1057,7 @@ int CMassiveClientCore::RequestLocateService()
     return 0;
 }
 
-int CMassiveClientCore::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
+void CMassiveClientCore::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
 {
     int lnError;
     switch (pRequest->GetServerType())
@@ -1075,15 +1075,16 @@ int CMassiveClientCore::HandleError(CRequestObject* pRequest, int /*nErrorCode*/
             lnError = -188;
             break;
         default:
-            return RemoveFromRequestCollect(pRequest);
+            RemoveFromRequestCollect(pRequest);
+            return;
     }
     SetLastError(lnError, "");
     SetValid(0);
-    return RemoveFromRequestCollect(pRequest);
+    RemoveFromRequestCollect(pRequest);
 }
 
 // Request types: 17 LocateService, 35 OpenSession, 115 CloseSession.
-int CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
+void CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
 {
     const int lnType = pRequest->GetServerType();
 
@@ -1135,7 +1136,8 @@ int CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
             CMassiveClientCore* lpCore = spInstance;
             CLog::Log(2, lpCore->GetName(), lpcFailure);
             lpCore->SetValid(0);
-            return spInstance->SetLastError(-99, "");
+            spInstance->SetLastError(-99, "");
+            return;
         }
 
         if (lpLocate->mbHasHeartbeatPeriod)
@@ -1158,7 +1160,7 @@ int CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
         {
             CLog::Log(4, GetBaseObjectName(), "Server Configuration: Shutdown Client");
             SetValid(6);
-            return 0;
+            return;
         }
         if (mInternalFlags.mnFlags & 4)
             spInstance->mnImpressionFlushInterval = 0;
@@ -1182,7 +1184,7 @@ int CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
             MPSessionJoin(CMassiveSystem::Instance()->mpcGuid);
     }
 
-    return RemoveFromRequestCollect(pRequest);
+    RemoveFromRequestCollect(pRequest);
 }
 
 void CMassiveClientCore::SetCustomMemoryFunctions(TMassiveMallocFn pfnMalloc, TMassiveFreeFn pfnFree)

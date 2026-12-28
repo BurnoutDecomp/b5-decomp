@@ -176,18 +176,20 @@ void CMassiveAdObjectModelDynamic::Resume()
 // ---------------------------------------------------------------------------
 int CMassiveAdObjectModelDynamic::SetAssetExpired(unsigned int nAssetId)
 {
-    if (!CMassiveAdObject::SetAssetExpired(nAssetId))
-        return 0;
+    if (CMassiveAdObject::SetAssetExpired(nAssetId))
+    {
+        if (muActiveAssetCount)
+            --muActiveAssetCount;
+        else
+            muActiveAssetCount = 0;
 
-    if (muActiveAssetCount)
-        --muActiveAssetCount;
-    else
-        muActiveAssetCount = 0;
+        if (mnCurrentAssetID == nAssetId)
+            mnCurrentAssetID = 0;
 
-    if (mnCurrentAssetID == nAssetId)
-        mnCurrentAssetID = 0;
+        return 1;
+    }
 
-    return 1;
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
