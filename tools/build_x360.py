@@ -183,6 +183,10 @@ PATH_FLAGS = {
     "vendor/PPMalloc/": ["/Os", "/GF-"],
     "src/vendor/renderware/physics/": ["/Os"],
     "vendor/renderware/src/rw/physics/": ["/Os"],
+    # rw::movie's own sources (not the WMV codec beside them): /Os like the other EA package libraries. GetDataBufSizes 0x82BC0F18
+    # tests its cases as a compare tree where /O2 writes a jump table.
+    "src/SDKs/EATech/rwmovie/videorenderable.cpp": ["/Os"],
+    "src/SDKs/EATech/rwmovie/ivideorenderer.cpp": ["/Os"],
     # /GF-: the object keeps its literals in its own .rdata once per use, those of the functions ARTIST's linker dropped
     # included ("%s/%s" three times, "/" twice, ";" twice, 0x82181158..0x821811D8).
     "src/SDKs/EATech/rwcore/filesys/": ["/Os", "/GF-"],
