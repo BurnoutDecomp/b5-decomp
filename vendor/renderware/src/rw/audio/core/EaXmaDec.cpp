@@ -479,9 +479,10 @@ namespace core
 bool EaXmaDec::CreateInstanceEvent(Decoder *pDecoder)
 {
     EaXmaDec *pSelf = static_cast<EaXmaDec *>(pDecoder);
+    // The channel count is read first: ARTIST builds the object without a null test (0x82B93CA4..0x82B93CC4).
+    u32 uChannels = pSelf->mucChannelCount;
     new (pSelf) EaXmaDec;
 
-    u32 uChannels = pSelf->mucChannelCount;
     const u32 uPairCount = (uChannels + 1) >> 1;
 
     bool bFailed = false;

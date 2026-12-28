@@ -34,7 +34,7 @@ unsigned int SinePlayer::GetSize(PlugInConfig *)
 bool SinePlayer::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorParams*/)
 {
     SinePlayer *pSinePlayer = static_cast<SinePlayer *>(pPlugIn);
-    Initialize(pSinePlayer, offsetof(SinePlayer, mAttribute));
+    Initialize(pSinePlayer, reinterpret_cast<uintptr_t>(pSinePlayer->mAttribute) - reinterpret_cast<uintptr_t>(pSinePlayer));
     pSinePlayer->mAngle = 0.0f;
     pSinePlayer->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 0.0f;
     pSinePlayer->mPlaying = false;
@@ -87,7 +87,7 @@ BufferStatus SinePlayer::Process(PlugIn *pPlugInLs, Mixer *pMixer, bool /*discon
 
     // Publish this frame's descriptor into the mixer (before the playing gate).
     pMixer->mNumSamples = self->mOutputSamplesRequested; // +0x30020
-    pMixer->mbChannelCount = self->mOutputChannels;      // +0x3002C
+    pMixer->mbChannelCount = self->GetOutputChannels();      // +0x3002C
     pMixer->mfSampleRate = pMixer->mpFormat->mfSampleRate; // +0x30024 = *(format + 0x0C)
 
     SampleBuffer *pDst = pMixer->mpDstBuffer; // *(mixer + 0x30010), loaded before the playing gate (0x82B9B9A0)
@@ -108,7 +108,7 @@ BufferStatus SinePlayer::Process(PlugIn *pPlugInLs, Mixer *pMixer, bool /*discon
         if (sampleTime >= self->mStartTime) // +0x28
         {
             // Emit the current angle's sine into every channel.
-            for (u32 channel = 0; channel < self->mOutputChannels; ++channel)
+            for (u32 channel = 0; channel < self->GetOutputChannels(); ++channel)
             {
                 f32 *pChannel = pDst->mpSamples + pDst->muStride * channel;
                 pChannel[sample] = static_cast<f32>(std::sin(self->mAngle));
@@ -117,7 +117,7 @@ BufferStatus SinePlayer::Process(PlugIn *pPlugInLs, Mixer *pMixer, bool /*discon
         else
         {
             // Not started yet: write silence to every channel.
-            for (u32 channel = 0; channel < self->mOutputChannels; ++channel)
+            for (u32 channel = 0; channel < self->GetOutputChannels(); ++channel)
                 pDst->mpSamples[pDst->muStride * channel + sample] = 0.0f;
         }
 

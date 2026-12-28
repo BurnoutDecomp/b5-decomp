@@ -77,6 +77,11 @@ class System; // owning rwaudio sub-system (PlugIn.h) -- used only through the .
 // -------------------------------------------------------------------------------------
 class ReverbModel1 : public PlugIn
 {
+public:
+    // Declared inline in the X360 audio PDB (line 47 of its header); the destructor is the compiler's.
+    ReverbModel1() {}
+
+private:
     int CalculateG2Values(f32 *pCombG2);
     void UpdateLatencyAndDecay();
 

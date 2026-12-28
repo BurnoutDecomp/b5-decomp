@@ -46,7 +46,6 @@ PlugInDescRunTime Gain::sPlugInDescRunTime = {
 // The full mixer frame is processed per Process call (li r7, 0x100 == MIXER_FRAME_SIZE),
 // and the de-click ramp spans GAIN_DECLICK_FRAME_SIZE (64) samples, so the per-sample step
 // scale is 1/64 == 0.015625 (flt_820ADC00).
-enum { KI_MIXER_FRAME_SIZE = 256 };
 static const f32 KF_GAIN_DECLICK_STEP = 0.015625f; // 1 / GAIN_DECLICK_FRAME_SIZE
 
 PlugInDescRunTime *Gain::GetPlugInDescRunTime()
@@ -91,12 +90,12 @@ BufferStatus Gain::Process(PlugIn *pPlugIn, Mixer *ctx, bool discontinuity)
 
     const f32 step = (self->mAttribute[ATTRIBUTE_SETGAIN].f32 - self->mPreviousGain) * KF_GAIN_DECLICK_STEP;
 
-    const u32 channelCount = self->mOutputChannels; // lbz +0x21
+    const u32 channelCount = self->GetOutputChannels(); // lbz +0x21
     for (u32 channel = 0; channel < channelCount; ++channel)
     {
         f32 *pDst = dstBuffer->mpSamples + dstBuffer->muStride * channel;
         f32 *pSrc = srcBuffer->mpSamples + srcBuffer->muStride * channel;
-        CopyWithGainRamp(pDst, pSrc, self->mPreviousGain, step, KI_MIXER_FRAME_SIZE);
+        CopyWithGainRamp(pDst, pSrc, self->mPreviousGain, step, Mixer::KU_FRAME_SIZE);
     }
 
     // Ping-pong the src/dst channel-buffer slots for the next stage.

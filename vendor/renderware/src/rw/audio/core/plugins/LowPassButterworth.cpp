@@ -89,7 +89,7 @@ u32 LowPassButterworth::GetSize(PlugInConfig *config)
 bool LowPassButterworth::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorParams*/)
 {
     LowPassButterworth *const self = static_cast<LowPassButterworth *>(pPlugIn);
-    Initialize(self, offsetof(LowPassButterworth, mAttribute));
+    Initialize(self, reinterpret_cast<uintptr_t>(self->mAttribute) - reinterpret_cast<uintptr_t>(self));
 
     self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 = 96000.0f;
     self->mAttribute[ATTRIBUTE_FILTERORDER].f32 = 4.0f;
@@ -97,11 +97,11 @@ bool LowPassButterworth::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorPa
     self->mAttributePrevious[ATTRIBUTE_CUTOFFFREQUENCY].f32 = 15000.0f; // 0x8217F5AC
 
     // ARTIST sizes the kernel here and drops the result.
-    Butterworth::GetSize(self->mOutputChannels);
+    Butterworth::GetSize(self->GetOutputChannels());
 
     // The kernel follows the object, aligned to eight bytes.
     const u32 butterworthAddress = (reinterpret_cast<u32>(self + 1) + 7u) & ~7u;
-    Butterworth::CreateInstance(self->mpSystemUseGetSystemAccessor, self->mOutputChannels, butterworthAddress);
+    Butterworth::CreateInstance(self->GetSystem(), self->GetOutputChannels(), butterworthAddress);
     self->mButterworthOffset = static_cast<u16>(butterworthAddress - reinterpret_cast<u32>(self));
 
     self->SetDecay(450.0f);

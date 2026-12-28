@@ -59,11 +59,11 @@ PlugInDescRunTime *MatrixPanner::GetPlugInDescRunTime()
 bool MatrixPanner::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
 {
     MatrixPanner *pThis = static_cast<MatrixPanner *>(pPlugIn);
-    Initialize(pThis, offsetof(MatrixPanner, mAttribute));
+    Initialize(pThis, reinterpret_cast<uintptr_t>(pThis->mAttribute) - reinterpret_cast<uintptr_t>(pThis));
 
-    if (pThis->mOutputChannels == 2)
+    if (pThis->GetOutputChannels() == 2)
         pThis->mConfigChannelMapIndex = 0;
-    else if (pThis->mOutputChannels == 4)
+    else if (pThis->GetOutputChannels() == 4)
         pThis->mConfigChannelMapIndex = 1;
     else
         pThis->mConfigChannelMapIndex = 2;
@@ -84,7 +84,7 @@ BufferStatus MatrixPanner::Process(PlugIn *pPlugIn, Mixer *pMixer, bool disconti
     u8 *pChannelMap = sConfigChannelMap[pThis->mConfigChannelMapIndex];
     SampleBuffer *pSrc = pMixer->mpSrcBuffer;
     SampleBuffer *pDst = pMixer->mpDstBuffer;
-    u32 numOutputChannels = pThis->mOutputChannels;
+    u32 numOutputChannels = pThis->GetOutputChannels();
 
     if (discontinuity)
     {

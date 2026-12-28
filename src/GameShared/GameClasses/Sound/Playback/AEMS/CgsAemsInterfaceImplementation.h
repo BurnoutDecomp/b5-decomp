@@ -4,6 +4,8 @@
 #include "types.hpp"
 
 #include "SDKs/EATech/include/snd/sndo.h" // Snd9::IAemsSamplePlayer (the base)
+#include "rw/audio/core/PlugIn.h" // PlugInRegistry::PlugInHandle
+#include "rw/audio/core/Voice.h"  // PlugInConfig
 #include "GameShared/GameClasses/Sound/Playback/CgsFactory.h" // Factory (AemsRWSampleFactory base)
 
 // ============================================================================
@@ -70,22 +72,6 @@ namespace Playback
     typedef rw::audio::core::System System;
     struct AemsPlayerVoice;
 
-    // CgsAemsInterfaceImplementation.h (DWARF). A plug-in config slot the
-    // AemsRWSampleFactory holds three of, by value (console 12 bytes: ptr @+0,
-    // handle @+4, count byte @+8). TYPED (AEMS-cascade slice 2) from the
-    // AemsRWSampleFactory ctor's store triples (@0x826C26B8 orders 17-25: word+0
-    // = an initial-value pointer or 0, word+4 = a plug-in handle, byte+8 = the
-    // channel count) -- the same triple shape the SpliceManager voice helpers
-    // build on the stack (Voice::CreateInstance's stage-config records).
-    struct PlugInConfig
-    {
-        void*     mpInitialValue;    // console +0 (stack-float pointer or 0)
-        uintptr_t muPlugInHandle;    // console +4 (a PlugInRegistry handle -- a 4-byte
-                                     // node word on console, host-width here: the host
-                                     // GetPlugInHandle returns a pointer-sized handle)
-        u8        mu8ChannelCount;   // console +8
-    };
-
     // CgsAemsInterfaceImplementation.h:102 (DWARF):
     //   AemsRWSamplePlayer : public Snd9::IAemsSamplePlayer
     struct AemsRWSamplePlayer : public Snd9::IAemsSamplePlayer
@@ -98,7 +84,7 @@ namespace Playback
         };
 
         // CgsAemsInterfaceImplementation.h:141. Max sample channels.
-        static const u8 KU_MAX_SAMPLE_CHANNELS = 6;
+        static const unsigned char MAX_SAMPLE_CHANNELS = 6;
 
         // that TU (own TU).
         AemsRWSamplePlayer(Environment& arEnvironment, AemsPlayerVoice* apPlayerVoice);
@@ -169,10 +155,10 @@ namespace Playback
         AemsRWSampleFactory(Name aName, Environment& arEnvironment);
 
         // CgsAemsInterfaceImplementation.cpp:460 (own TUs; declared for vtable shape).
-        virtual Snd9::IAemsSamplePlayer* CreateInstance(void* apParams, int aiNumOutputs,
-                                                        const int* apOutputs, const char* apcName,
-                                                        int aiValue,
-                                                        const Snd9::AemsPlayerInputAccessor* apAccessor);
+        virtual Snd9::IAemsSamplePlayer* CreateInstance(void* lpRamSample, int lnSamplePriority,
+                                                        const int* lpSampleAzimuths, const char* pStreamFilePath,
+                                                        int streamFileOffset,
+                                                        const Snd9::AemsPlayerInputAccessor* lpInputs);
         virtual void Release();                                        // own TU
 
         // DWARF lists `virtual ~AemsRWSampleFactory()` with no declaration line: an IMPLICIT destructor
@@ -181,19 +167,16 @@ namespace Playback
 
     protected:
         // Layout faithful to DWARF (CgsAemsInterfaceImplementation.h:84..95).
-        // Handle words host-widened (console 4-byte PlugInRegistry::PlugInHandle
-        // node words; the host GetPlugInHandle returns pointer-sized handles) --
-        // by-name access only, the AEMS-cascade slice-2 convention.
-        PlugInConfig                     maAemsSubMixPlugInConfig[3]; // :84  (console +0x14/+0x20/+0x2C)
-        rw::audio::core::PlugInRegistry* mpPlugInRegistry;            // :87  (console +0x38)
-        uintptr_t mGainHandle;      // :88  (console +0x3C)
-        uintptr_t mPan2DHandle;     // :89  (console +0x40)
-        uintptr_t mRouteHandle;     // :90  (console +0x44)
-        uintptr_t mSendHandle;      // :91  (console +0x48, 'Sen0' lookup)
-        uintptr_t mSndPlayer1Handle;// :92  (console +0x4C)
-        uintptr_t mRechannelHandle; // :93  (console +0x50)
-        uintptr_t mResampleHandle;  // :94  (console +0x54)
-        uintptr_t mSubMixHandle;    // :95  (console +0x58, 'Sub0' lookup)
+        rw::audio::core::PlugInConfig    mAemsSubMixPlugInConfig[3];  // :84  (+0x14)
+        rw::audio::core::PlugInRegistry* mpPlugInRegistry;            // :87  (+0x38)
+        rw::audio::core::PlugInRegistry::PlugInHandle mGainHandle;       // :88  (+0x3C)
+        rw::audio::core::PlugInRegistry::PlugInHandle mPan2DHandle;      // :89  (+0x40)
+        rw::audio::core::PlugInRegistry::PlugInHandle mRouteHandle;      // :90  (+0x44)
+        rw::audio::core::PlugInRegistry::PlugInHandle mSendHandle;       // :91  (+0x48)
+        rw::audio::core::PlugInRegistry::PlugInHandle mSndPlayer1Handle; // :92  (+0x4C)
+        rw::audio::core::PlugInRegistry::PlugInHandle mRechannelHandle;  // :93  (+0x50)
+        rw::audio::core::PlugInRegistry::PlugInHandle mResampleHandle;   // :94  (+0x54)
+        rw::audio::core::PlugInRegistry::PlugInHandle mSubMixHandle;     // :95  (+0x58)
     };
 
 } // namespace Playback

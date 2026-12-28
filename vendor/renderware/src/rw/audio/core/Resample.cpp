@@ -73,7 +73,7 @@ bool Resample::CreateInstance(PlugIn *plugIn, void *)
     const uintptr_t base = reinterpret_cast<uintptr_t>(self);
     const uintptr_t history = (base + sizeof(Resample) + 7u) & ~static_cast<uintptr_t>(7u);
     self->mHistoryBufferOffset = static_cast<u16>(history - base);
-    XMemSet(self->GetHistoryBuffer(), 0, MAX_RESAMPLE_HISTORY * sizeof(f32) * self->mOutputChannels);
+    XMemSet(self->GetHistoryBuffer(), 0, MAX_RESAMPLE_HISTORY * sizeof(f32) * self->GetOutputChannels());
 
     self->mPreviousSampleRate = 48000.0f;
     self->mIncr16_16 = 0;
@@ -310,7 +310,7 @@ BufferStatus Resample::Process(PlugIn *plugIn, Mixer *mixer, bool)
     u32 &frameSamples = mixer->mNumSamples;
     SampleBuffer *&sourceSlot = mixer->mpSrcBuffer;
     SampleBuffer *&destinationSlot = mixer->mpDstBuffer;
-    StackAllocator *allocator = static_cast<StackAllocator *>(self->mpSystemUseGetSystemAccessor->mpObjectTable);
+    StackAllocator *allocator = static_cast<StackAllocator *>(self->GetSystem()->mpObjectTable);
     u8 *savedTop = allocator->mpTop;
     const u32 inputs = frameSamples;
     const u32 totalInput = inputs + self->mCurrentHistorySamples;
@@ -327,7 +327,7 @@ BufferStatus Resample::Process(PlugIn *plugIn, Mixer *mixer, bool)
 
     u32 fraction = 0;
     u32 residual = 0;
-    for (u32 channel = 0; channel < self->mOutputChannels; ++channel)
+    for (u32 channel = 0; channel < self->GetOutputChannels(); ++channel)
     {
         const u8 carried = self->mCurrentHistorySamples;
         if (carried)
@@ -351,7 +351,7 @@ BufferStatus Resample::Process(PlugIn *plugIn, Mixer *mixer, bool)
     frameSamples = outputs;
     mixer->SwapBuffers();
     sampleRate = mixer->mpFormat->mfSampleRate;
-    static_cast<StackAllocator *>(self->mpSystemUseGetSystemAccessor->mpObjectTable)->mpTop = savedTop;
+    static_cast<StackAllocator *>(self->GetSystem()->mpObjectTable)->mpTop = savedTop;
     return BUFFERSTATUS_AVAILABLE;
 }
 

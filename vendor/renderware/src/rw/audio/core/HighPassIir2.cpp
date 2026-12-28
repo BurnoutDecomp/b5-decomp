@@ -80,7 +80,7 @@ bool HighPassIir2::CreateInstance(PlugIn* instance, void* /*context*/)
     HighPassIir2* self = static_cast<HighPassIir2*>(instance);
     // Reference plugin.h:1776 Initialize<T>: placement construction (vtable, six Iir2
     // constructors) and the attribute table at +0x28 (ARTIST li r4,0x28 before the call).
-    Initialize(self, offsetof(HighPassIir2, mAttribute));
+    Initialize(self, reinterpret_cast<uintptr_t>(self->mAttribute) - reinterpret_cast<uintptr_t>(self));
 
     self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 0.0f;                        // stfs flt_82001CC0 -> 0x28
     self->mLastNormalizedFrequency = 0.0f;                   // stfs -> 0xA4
@@ -132,7 +132,7 @@ int HighPassIir2::Process(AudioProcessContext *ctx)
     {
         if (mLastNormalizedFrequency > KF_OMEGA_LO)
         {
-            for (u32 ch = 0; ch < mOutputChannels; ++ch)
+            for (u32 ch = 0; ch < GetOutputChannels(); ++ch)
                 mIir2[ch].ClearBuffer();
         }
         mLastNormalizedFrequency = omega;
@@ -150,7 +150,7 @@ int HighPassIir2::Process(AudioProcessContext *ctx)
 
         AudioChannelBuffer *src = ctx->mpSrcBuffer;
         AudioChannelBuffer *dst = ctx->mpDstBuffer;
-        for (u32 ch = 0; ch < mOutputChannels; ++ch)
+        for (u32 ch = 0; ch < GetOutputChannels(); ++ch)
         {
             mIir2[ch].Filter(dst->mpSamples + dst->muStride * ch,
                               src->mpSamples + src->muStride * ch,

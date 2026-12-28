@@ -14,13 +14,6 @@ namespace audio
 namespace core
 {
 
-struct EventDescToolSide;
-struct EventDescRunTime
-{
-    int numParameters;
-    EventDescToolSide *pEventDescToolSide;
-};
-
 // ARTIST 0x82169E8C
 const PacketPlayer::DecoderIndexToGuidDesc PacketPlayer::sDecoderGuidLut[] = {
     { 0x50364C30u } // 'P6L0'
@@ -78,19 +71,19 @@ u32 PacketPlayer::GetSize(PlugInConfig *pPlugInConfig)
 bool PacketPlayer::CreateInstance(PlugIn *pPlugIn, void *)
 {
     PacketPlayer *pThis = static_cast<PacketPlayer *>(pPlugIn);
-    Initialize(pThis, offsetof(PacketPlayer, mAttribute));
+    Initialize(pThis, reinterpret_cast<uintptr_t>(pThis->mAttribute) - reinterpret_cast<uintptr_t>(pThis));
 
     pThis->mTimerAdded = 0;
     pThis->mDeclickBufferOffset = static_cast<u16>(
         ((reinterpret_cast<uintptr_t>(pThis + 1) + 7) & ~7) - reinterpret_cast<uintptr_t>(pThis));
 
-    pThis->mpRequestExternal = static_cast<RequestExternal *>(pThis->mpSystemUseGetSystemAccessor->Alloc(
+    pThis->mpRequestExternal = static_cast<RequestExternal *>(pThis->GetSystem()->Alloc(
         sizeof(RequestExternal), "PacketPlayer RequestExternal array", 16, 0));
     if (pThis->mpRequestExternal == 0)
         goto abort;
 
     pThis->mPlayRequestInfo.state = REQUESTSTATE_FREE;
-    pThis->mMaxChannels = pThis->mOutputChannels;
+    pThis->mMaxChannels = pThis->GetOutputChannels();
     pThis->mAttribute[ATTRIBUTE_GETTIMEPLAYED].f64 = 0.0;
     pThis->mSubmittedPackets.Reset();
     pThis->mCurrentSamplesPlayed = 0;
@@ -106,7 +99,7 @@ bool PacketPlayer::CreateInstance(PlugIn *pPlugIn, void *)
         pThis->mFeedDesc[i].pPacket = 0;
     }
 
-    if (pThis->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
+    if (pThis->GetSystem()->mTimerManager.AddTimer(
             &pThis->mTimerHandle, &PacketPlayer::RwacTimerClient, pThis, "PacketPlayer",
             TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
         goto abort;
@@ -122,16 +115,16 @@ abort:
 void PacketPlayer::ReleaseEvent()
 {
     if (mTimerAdded)
-        System::RemoveTimer(mpSystemUseGetSystemAccessor, &mTimerHandle);
+        System::RemoveTimer(GetSystem(), &mTimerHandle);
 
     if (mpRequestExternal)
-        mpSystemUseGetSystemAccessor->Free(mpRequestExternal, 0);
+        GetSystem()->Free(mpRequestExternal, 0);
 }
 
 // ARTIST 0x82BA66A0
 void PacketPlayer::EventEvent(int event, void *pParameterBuffer)
 {
-    System *pSystem = mpSystemUseGetSystemAccessor;
+    System *pSystem = GetSystem();
 
     if (event == EVENT_PLAY)
     {
@@ -284,7 +277,7 @@ void PacketPlayer::RwacTimerClient(void *pContext, f32 timeToNextCall)
 {
     PacketPlayer *pThis = static_cast<PacketPlayer *>(pContext);
 
-    if (pThis->mpVoice->mucState == 2)
+    if (pThis->GetVoice()->mucState == 2)
         return;
 
     pThis->FeedCleanup();
@@ -355,16 +348,16 @@ inline void *PacketPlayer::GetDecoderHandle(DecoderRegistry *pDecoderRegistry, i
 // ARTIST 0x82BA3408
 bool PacketPlayer::StartPlaying()
 {
-    System *pSystem = mpSystemUseGetSystemAccessor;
+    System *pSystem = GetSystem();
     bool started = false;
     RequestExternal *pRequestExternal = mpRequestExternal;
 
     pSystem->Lock();
 
-    DecoderRegistry *pDecoderRegistry = System::GetDecoderRegistry(mpSystemUseGetSystemAccessor);
+    DecoderRegistry *pDecoderRegistry = System::GetDecoderRegistry(GetSystem());
     void *decoderHandle = GetDecoderHandle(pDecoderRegistry, pRequestExternal->codec);
     mPlayRequestInfo.pDecoder = pDecoderRegistry->DecoderFactory(
-        decoderHandle, mPlayRequestInfo.numChannels, MAX_DECODERFEEDS, mpSystemUseGetSystemAccessor);
+        decoderHandle, mPlayRequestInfo.numChannels, MAX_DECODERFEEDS, GetSystem());
     if (mPlayRequestInfo.pDecoder)
     {
         mPlayRequestInfo.decoderInstanceSize = static_cast<u16>(mPlayRequestInfo.pDecoder->GetInstanceSize());
@@ -384,7 +377,7 @@ BufferStatus PacketPlayer::Declick(Mixer *pMixer)
     u32 numDeclickSamples = mNumDeclickSamples;
     u32 numSamples = numDeclickSamples < mSamplesRequested ? numDeclickSamples : mSamplesRequested;
 
-    for (u32 channel = 0; channel < mOutputChannels; channel++)
+    for (u32 channel = 0; channel < GetOutputChannels(); channel++)
     {
         f32 *__restrict pDstData = pDst->LockChannel(channel);
         f32 delta = pDeclickBuffer[channel] * (1.0f / static_cast<int>(numDeclickSamples));
@@ -397,7 +390,7 @@ BufferStatus PacketPlayer::Declick(Mixer *pMixer)
 
     mNumDeclickSamples = static_cast<u8>(numDeclickSamples - numSamples);
     pMixer->SwapBuffers();
-    pMixer->mbChannelCount = mOutputChannels;
+    pMixer->mbChannelCount = GetOutputChannels();
     pMixer->mfSampleRate = mPreviousSampleRate;
     pMixer->mNumSamples = numSamples;
 
@@ -433,7 +426,7 @@ BufferStatus PacketPlayer::Process(PlugIn *pPlugIn, Mixer *pMixer, bool disconti
         goto abort;
 
     if (pThis->mPlayRequestInfo.sampleRate != pThis->mPreviousSampleRate ||
-        pThis->mPlayRequestInfo.numChannels != pThis->mOutputChannels)
+        pThis->mPlayRequestInfo.numChannels != pThis->GetOutputChannels())
     {
         pMixer->mNumSamples = 0;
         pMixer->mbChannelCount = pThis->mPlayRequestInfo.numChannels;
@@ -455,7 +448,7 @@ BufferStatus PacketPlayer::Process(PlugIn *pPlugIn, Mixer *pMixer, bool disconti
     if (pThis->mFeedDesc[pThis->mNextFeedSlotToFree].feedState != FEEDSTATE_FED)
         goto abort;
 
-    pThis->mpSystemUseGetSystemAccessor->GetStackAllocator()->Alloc(&decoderHandle,
+    pThis->GetSystem()->GetStackAllocator()->Alloc(&decoderHandle,
                                                                      pThis->mPlayRequestInfo.decoderInstanceSize);
 
     pThis->mpLoadedDecoder = pThis->mPlayRequestInfo.pDecoder;
@@ -501,10 +494,10 @@ abort:
     {
         pThis->mpLoadedDecoder = 0;
         if (decoderHandle.pMem)
-            pThis->mpSystemUseGetSystemAccessor->GetStackAllocator()->Free(&decoderHandle);
+            pThis->GetSystem()->GetStackAllocator()->Free(&decoderHandle);
     }
 
-    pMixer->mbChannelCount = pThis->mOutputChannels;
+    pMixer->mbChannelCount = pThis->GetOutputChannels();
     pMixer->mfSampleRate = pThis->mPreviousSampleRate;
 
     if (samplesDecoded == 0 && pThis->mSamplesRequested)

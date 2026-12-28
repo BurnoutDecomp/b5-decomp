@@ -108,7 +108,7 @@ bool BandPassIir2::CreateInstance(PlugIn* instance, void* /*context*/)
     BandPassIir2* self = static_cast<BandPassIir2*>(instance);
     // Reference plugin.h:1776 Initialize<T>: placement construction (vtable, six Iir2
     // constructors) and the attribute table at +0x28 (ARTIST li r4,0x28 before the call).
-    Initialize(self, offsetof(BandPassIir2, mAttribute));
+    Initialize(self, reinterpret_cast<uintptr_t>(self->mAttribute) - reinterpret_cast<uintptr_t>(self));
 
     const f32 oldAttr = self->mDecaySamples;       // lfs 0x18
 
@@ -120,7 +120,7 @@ bool BandPassIir2::CreateInstance(PlugIn* instance, void* /*context*/)
     // Fold this shape's decay-tail delta into the owning voice's accumulator:
     // voice+0x28 == Voice::mfFadeStart, BY NAME (2026-08-25 wave 4; was a raw
     // reinterpret over the old void* mpInput misreading).
-    self->mpVoice->mfFadeStart = (1000.0f - oldAttr) + self->mpVoice->mfFadeStart;
+    self->GetVoice()->mfFadeStart = (1000.0f - oldAttr) + self->GetVoice()->mfFadeStart;
 
     self->mDecaySamples = 1000.0f;                  // stfs flt_82009E10 -> 0x18
     return true;
@@ -168,7 +168,7 @@ int BandPassIir2::Process(AudioProcessContext *ctx)
 
         AudioChannelBuffer *src = ctx->mpSrcBuffer;
         AudioChannelBuffer *dst = ctx->mpDstBuffer;
-        for (u32 ch = 0; ch < mOutputChannels; ++ch)
+        for (u32 ch = 0; ch < GetOutputChannels(); ++ch)
         {
             mIir2[ch].Filter(dst->mpSamples + dst->muStride * ch,
                               src->mpSamples + src->muStride * ch,
@@ -188,7 +188,7 @@ int BandPassIir2::Process(AudioProcessContext *ctx)
             (lastLo <= KF_HALF_PI || mLastNormalizedBandwidth <= (mLastNormalizedFrequency * 2.0f));
         if (lastValid)
         {
-            for (u32 ch = 0; ch < mOutputChannels; ++ch)
+            for (u32 ch = 0; ch < GetOutputChannels(); ++ch)
                 mIir2[ch].ClearBuffer();
         }
         mLastNormalizedFrequency = omegaLo;

@@ -116,7 +116,7 @@ bool GainFader::CreateInstance(PlugIn* instance, void* /*context*/)
 void GainFader::EventEvent(int aiEventId, void *apParam)
 {
     // The native event entry reads the owning System before testing the event ID.
-    System *lpSystem = mpSystemUseGetSystemAccessor;
+    System *lpSystem = GetSystem();
     if (aiEventId != EVENT_STARTFADE)
         return;
     const u32 luCursor = lpSystem->muDeferredRingCursor;         // lwz +0x10B8
@@ -263,7 +263,7 @@ int GainFader::Process(GainFader *self, AudioProcessContext *ctx, bool /*discont
     }
 
     // Apply it to every source channel.
-    for (u32 luChannel = 0; luChannel < self->mInputChannels; ++luChannel)
+    for (u32 luChannel = 0; luChannel < self->GetInputChannels(); ++luChannel)
     {
         __vector4 *lpSamples = reinterpret_cast<__vector4 *>(lpSrc->LockChannel(luChannel));
         const __vector4 *lpGains = reinterpret_cast<const __vector4 *>(lpGainVector);

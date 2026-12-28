@@ -16,7 +16,7 @@ namespace core
 
 namespace
 {
-const f32 kPi = 3.1415927410125732f;
+const f32 kHighPassPi = 3.1415927410125732f;
 }
 
 ChannelMapPair HighPassFir64::sChannelMaps[] = {
@@ -58,7 +58,7 @@ bool HighPassFir64::CreateInstance(PlugIn *plugIn, void *)
     CGS_STATIC_ASSERT(offsetof(HighPassFir64, mCoefficients) == 0x30, "ARTIST coefficient table");
     CGS_STATIC_ASSERT(offsetof(HighPassFir64, mFir64Offset) == 0xB8, "ARTIST FIR offset");
     HighPassFir64 *filter = static_cast<HighPassFir64 *>(plugIn);
-    Initialize(filter, offsetof(HighPassFir64, mAttribute));
+    Initialize(filter, reinterpret_cast<uintptr_t>(filter->mAttribute) - reinterpret_cast<uintptr_t>(filter));
 
     filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 0.0f;
     filter->mLastNormalizedFrequency = 0.0f;
@@ -66,12 +66,12 @@ bool HighPassFir64::CreateInstance(PlugIn *plugIn, void *)
     filter->SetDecay(FILTER_ORDER);
 
     // ARTIST sizes the kernel here and drops the result.
-    Fir64::GetSize(filter->mOutputChannels, FILTER_ORDER);
+    Fir64::GetSize(filter->GetOutputChannels(), FILTER_ORDER);
 
     // ARTIST aligns the kernel following the derived object to eight bytes.
     const uintptr_t start = reinterpret_cast<uintptr_t>(filter + 1);
     const uintptr_t firStorage = (start + 7) & ~static_cast<uintptr_t>(7);
-    Fir64::CreateInstance(filter->mpSystemUseGetSystemAccessor, filter->mOutputChannels, FILTER_ORDER, firStorage);
+    Fir64::CreateInstance(filter->GetSystem(), filter->GetOutputChannels(), FILTER_ORDER, firStorage);
     filter->mFir64Offset = static_cast<u16>(firStorage - reinterpret_cast<uintptr_t>(filter));
     return true;
 }
@@ -84,14 +84,14 @@ void HighPassFir64::CalculateFilterCoefficients(f32 frequency)
     for (int remaining = FILTER_ORDER / 2; remaining != 0; --remaining)
     {
         const f32 position = static_cast<f32>(tap);
-        const f32 denominator = position * kPi;
+        const f32 denominator = position * kHighPassPi;
         const f32 upper = static_cast<f32>(sin(denominator));
         const f32 lower = static_cast<f32>(sin(position * frequency));
         *coefficient++ = (upper - lower) / denominator;
         ++tap;
     }
 
-    mCoefficients[FILTER_ORDER / 2] = 1.0f - frequency * (1.0f / kPi);
+    mCoefficients[FILTER_ORDER / 2] = 1.0f - frequency * (1.0f / kHighPassPi);
     fir->HammingWindow(mCoefficients, FILTER_ORDER);
 }
 
@@ -99,7 +99,7 @@ BufferStatus HighPassFir64::Process(PlugIn *plugIn, Mixer *mixer, bool)
 {
     HighPassFir64 *filter = static_cast<HighPassFir64 *>(plugIn);
     Fir64 *fir = reinterpret_cast<Fir64 *>(reinterpret_cast<char *>(filter) + filter->mFir64Offset);
-    f32 frequency = (filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 / mixer->mpFormat->mfSampleRate) * (2.0f * kPi);
+    f32 frequency = (filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 / mixer->mpFormat->mfSampleRate) * (2.0f * kHighPassPi);
     if (!(frequency > 0.0f))
     {
         if (filter->mLastNormalizedFrequency > 0.0f)
@@ -108,8 +108,8 @@ BufferStatus HighPassFir64::Process(PlugIn *plugIn, Mixer *mixer, bool)
     }
     else
     {
-        if (frequency > kPi)
-            frequency = kPi;
+        if (frequency > kHighPassPi)
+            frequency = kHighPassPi;
         if (frequency != filter->mLastNormalizedFrequency)
         {
             filter->CalculateFilterCoefficients(frequency);

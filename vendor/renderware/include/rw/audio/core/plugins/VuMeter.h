@@ -24,6 +24,9 @@ namespace core
 class VuMeter : public PlugIn
 {
 public:
+    // Declared inline in the X360 audio PDB (line 57 of its header); the destructor is the compiler's.
+    VuMeter() {}
+
     enum EventId
     {
         EVENT_RESET

@@ -66,17 +66,17 @@ bool Snd9Service::CreateInstance(PlugIn *pPlugIn, void *)
     new (pThis) Snd9Service;
 
     pThis->mTimerAdded = false;
-    pThis->mpMixBufStart = static_cast<f32 *>(pThis->mpSystemUseGetSystemAccessor->Alloc(
+    pThis->mpMixBufStart = static_cast<f32 *>(pThis->GetSystem()->Alloc(
         OUTPUT_CHANNELS * MIXBUFSIZE * sizeof(f32), "rw::audio::core::Snd9Service::mpMixBufStart",
         128, 0));
     if (!pThis->mpMixBufStart)
         return false;
 
-    pThis->mpMixBuf[4] = pThis->mpMixBufStart;
     pThis->mpMixBuf[0] = pThis->mpMixBufStart + MIXBUFSIZE;
     pThis->mpMixBuf[1] = pThis->mpMixBufStart + 2 * MIXBUFSIZE;
-    pThis->mpMixBuf[3] = pThis->mpMixBufStart + 3 * MIXBUFSIZE;
     pThis->mpMixBuf[2] = pThis->mpMixBufStart + 4 * MIXBUFSIZE;
+    pThis->mpMixBuf[3] = pThis->mpMixBufStart + 3 * MIXBUFSIZE;
+    pThis->mpMixBuf[4] = pThis->mpMixBufStart;
     pThis->mpMixBuf[5] = pThis->mpMixBufStart + 5 * MIXBUFSIZE;
 
     pThis->mSampleRate = 48000.0f;
@@ -84,7 +84,7 @@ bool Snd9Service::CreateInstance(PlugIn *pPlugIn, void *)
     pThis->mTimerSamplesMixed = 0;
     pThis->mSamplesToTimer = 0;
 
-    if (pThis->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
+    if (pThis->GetSystem()->mTimerManager.AddTimer(
             &pThis->mTimerHandle, &Snd9Service::RwacTimerClient, pThis, "Snd9Service",
             TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
         goto abort;
@@ -99,7 +99,7 @@ abort:
 void Snd9Service::ReleaseEvent()
 {
     if (mTimerAdded == 1)
-        System::RemoveTimer(mpSystemUseGetSystemAccessor, &mTimerHandle);
+        System::RemoveTimer(GetSystem(), &mTimerHandle);
 
     SNDSYS_restore();
 

@@ -50,6 +50,9 @@ class SampleBuffer;
 class SndPlayer1 : public PlugIn
 {
 public:
+    // Declared inline in the X360 audio PDB (line 146 of its header); the destructor is the compiler's.
+    SndPlayer1() {}
+
     enum { KU_GUID = 0x536E5031u };                        // 'SnP1'
     enum { KU_MAX_DECODERFEEDS = 20 };                     // vendor MAX_DECODERFEEDS
     enum { KI_MAX_REQUEST_HANDLE_VALUE = 4194304 };        // vendor MAX_REQUEST_HANDLE_VALUE

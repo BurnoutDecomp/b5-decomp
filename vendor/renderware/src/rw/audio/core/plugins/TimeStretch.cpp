@@ -58,9 +58,9 @@ u32 TimeStretch::GetSize(PlugInConfig *pPlugInConfig)
 bool TimeStretch::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
 {
     TimeStretch *pThis = static_cast<TimeStretch *>(pPlugIn);
-    Initialize(pThis, offsetof(TimeStretch, mAttribute));
+    Initialize(pThis, reinterpret_cast<uintptr_t>(pThis->mAttribute) - reinterpret_cast<uintptr_t>(pThis));
 
-    System *pSystem = pThis->mpSystemUseGetSystemAccessor;
+    System *pSystem = pThis->GetSystem();
     f32 windowSize;
     MultiChannelMode multiChannelMode;
     Efficiency efficiency;
@@ -80,7 +80,7 @@ bool TimeStretch::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
     }
 
     int windowSizeSamples = CalcWindowSizeInSamples(windowSize, 48000.0f);
-    int numChannels = pThis->mOutputChannels;
+    int numChannels = pThis->GetOutputChannels();
 
     TSChanData *pTSChanData = reinterpret_cast<TSChanData *>((reinterpret_cast<uintptr_t>(pThis + 1) + 7) & ~7);
     pThis->mTSChanDataOffset = static_cast<u16>(reinterpret_cast<char *>(pTSChanData) - reinterpret_cast<char *>(pThis));
@@ -158,7 +158,7 @@ void TimeStretch::ReleaseEvent()
 {
     if (mpBuffers)
     {
-        mpSystemUseGetSystemAccessor->Free(mpBuffers, 0);
+        GetSystem()->Free(mpBuffers, 0);
         mpBuffers = 0;
     }
 }

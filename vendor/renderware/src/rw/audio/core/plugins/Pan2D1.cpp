@@ -48,7 +48,6 @@ inline void Pan2D1::Emitter::ComputeAngle()
     angle = atan2f(y, x);
 }
 
-static const f32 KF_DEG2RAD = 0.017453292f; // 0x8217F364
 
 f32 Pan2D1::mDefaultConstructorFrontAngle = 45.0f; // 0x82F8EFEC
 f32 Pan2D1::mDefaultConstructorRearAngle = 135.0f; // 0x82F8EFF0
@@ -94,22 +93,22 @@ bool Pan2D1::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
 {
     Pan2D1 *pThis = static_cast<Pan2D1 *>(pPlugIn);
     f32 normalizationMode;
-    Initialize<Pan2D1>(pThis, offsetof(Pan2D1, mAttribute));
+    Initialize<Pan2D1>(pThis, reinterpret_cast<uintptr_t>(pThis->mAttribute) - reinterpret_cast<uintptr_t>(pThis));
 
-    pThis->mNumEmitters = pThis->mInputChannels == 6 ? 5 : pThis->mInputChannels;
-    pThis->mNumSpeakers = pThis->mOutputChannels == 6 ? 5 : pThis->mOutputChannels;
+    pThis->mNumEmitters = pThis->GetInputChannels() == 6 ? 5 : pThis->GetInputChannels();
+    pThis->mNumSpeakers = pThis->GetOutputChannels() == 6 ? 5 : pThis->GetOutputChannels();
 
     if (pConstructorParams)
     {
         ConstructorParams *pParams = static_cast<ConstructorParams *>(pConstructorParams);
-        pThis->mConstructorFrontAngle = pParams->frontAngle * KF_DEG2RAD;
-        pThis->mConstructorRearAngle = pParams->rearAngle * KF_DEG2RAD;
+        pThis->mConstructorFrontAngle = pParams->frontAngle * 0.017453292f;
+        pThis->mConstructorRearAngle = pParams->rearAngle * 0.017453292f;
         normalizationMode = pParams->normalizationMode;
     }
     else
     {
-        pThis->mConstructorFrontAngle = mDefaultConstructorFrontAngle * KF_DEG2RAD;
-        pThis->mConstructorRearAngle = mDefaultConstructorRearAngle * KF_DEG2RAD;
+        pThis->mConstructorFrontAngle = mDefaultConstructorFrontAngle * 0.017453292f;
+        pThis->mConstructorRearAngle = mDefaultConstructorRearAngle * 0.017453292f;
         normalizationMode = mDefaultConstructorNormMode;
     }
 
@@ -456,9 +455,9 @@ void Pan2D1::RampPanOutput(SampleBuffer *pDstSampleBuffer, SampleBuffer *pSrcSam
         }
     }
 
-    if (mOutputChannels == 6)
+    if (GetOutputChannels() == 6)
     {
-        if (mInputChannels == 6)
+        if (GetInputChannels() == 6)
         {
             CopyWithGainRamp(pDstSampleBuffer->LockChannel(5), pSrcSampleBuffer->LockChannel(5),
                              oldLFELevel, lfeIncrement, Mixer::KU_FRAME_SIZE);
@@ -511,9 +510,9 @@ void Pan2D1::PanOutput(SampleBuffer *pDstSampleBuffer, SampleBuffer *pSrcSampleB
         }
     }
 
-    if (mOutputChannels == 6)
+    if (GetOutputChannels() == 6)
     {
-        if (mInputChannels == 6)
+        if (GetInputChannels() == 6)
         {
             CopyWithGain(pDstSampleBuffer->LockChannel(5), pSrcSampleBuffer->LockChannel(5), mLFELevel,
                          Mixer::KU_FRAME_SIZE);

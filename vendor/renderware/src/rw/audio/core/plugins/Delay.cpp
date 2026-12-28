@@ -60,7 +60,6 @@ PlugInDescRunTime *Delay::GetPlugInDescRunTime()
     return &sPlugInDescRunTime;
 }
 
-static const f32 KF_INTERNAL_RATE = 48000.0f; // flt_820AA808
 
 // The per-frame scratch local buffer Process reserves for the delay line: 704 f32 samples
 // (0xB00 bytes) carved off the top of the System object table's scratch cursor (word [3]).
@@ -73,7 +72,7 @@ static const s32 KI_SCRATCH_SAMPLES = 704; // li r5, 0x2C0
 bool Delay::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
 {
     Delay *self = static_cast<Delay *>(pPlugIn);
-    Initialize(self, offsetof(Delay, mAttribute));
+    Initialize(self, reinterpret_cast<uintptr_t>(self->mAttribute) - reinterpret_cast<uintptr_t>(self));
 
     self->mTimerAdded = 0;
     self->mAttribute[ATTRIBUTE_SETDELAYTIME].f32 = 0.0f;
@@ -84,11 +83,11 @@ bool Delay::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
     if (pConstructorParams)
         self->mMaxDelaySeconds = static_cast<ConstructorParams *>(pConstructorParams)->maxDelaySeconds;
 
-    const s32 maxSamples = static_cast<s32>(self->mMaxDelaySeconds * self->mSampleRate);
-    if (!self->mDelayLine.Init(self->mInputChannels, maxSamples, self->mDelayFilter.miReadLength))
+    int maxSamples = static_cast<s32>(self->mMaxDelaySeconds * self->mSampleRate);
+    if (!self->mDelayLine.Init(self->GetInputChannels(), maxSamples, self->mDelayFilter.GetReadLength()))
         goto abort;
 
-    if (self->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
+    if (self->GetSystem()->mTimerManager.AddTimer(
             &self->mTimerHandle, &Delay::RwacTimerClient, self, "Delay",
             TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
         goto abort;
@@ -123,7 +122,7 @@ BufferStatus Delay::Process(PlugIn *plugIn, Mixer *ctx, bool)
     pDelayLine->SetFilter(pFilter);
 
     // Reserve a 704-sample region from the System scratch stack.
-    System *system = self->mpSystemUseGetSystemAccessor;
+    System *system = self->GetSystem();
     StackAllocator *scratch = static_cast<StackAllocator *>(system->mpObjectTable);
     u8 *scratchTop = scratch->mpTop;
     u8 *localBuffer = scratchTop - KI_SCRATCH_SAMPLES * sizeof(f32);
@@ -183,7 +182,7 @@ BufferStatus Delay::Process(PlugIn *plugIn, Mixer *ctx, bool)
 
     self->UpdateLatencyAndDecay();
 
-    System *owner = self->mpSystemUseGetSystemAccessor;
+    System *owner = self->GetSystem();
     static_cast<StackAllocator *>(owner->mpObjectTable)->mpTop = scratchTop;
     return BUFFERSTATUS_AVAILABLE;
 }
@@ -231,9 +230,9 @@ void Delay::RwacTimerClient(void *context, f32)
     if (self->mMaxDelaySeconds < self->mAttribute[ATTRIBUTE_SETDELAYTIME].f32)
         self->mMaxDelaySeconds = self->mAttribute[ATTRIBUTE_SETDELAYTIME].f32;
 
-    if (self->mSampleRate != KF_INTERNAL_RATE)
+    if (self->mSampleRate != 48000.0f)
     {
-        self->mSampleRate = KF_INTERNAL_RATE;
+        self->mSampleRate = 48000.0f;
         self->mFilterState = FILTERSTATE_OFF;
     }
 

@@ -117,9 +117,9 @@ bool SubMix::CreateInstance(PlugIn* instance, void* context)
     // The bus buffer: 256 frames per channel. The console forms this with `rotlwi 10` on
     // the zero-extended channel byte, which IS channels * 1024 -- expressed here as the
     // frame maths it actually is, not as a rotate.
-    const u32 luBytes = static_cast<u32>(self->mOutputChannels)
+    const u32 luBytes = static_cast<u32>(self->GetOutputChannels())
                       * KI_FRAME_SAMPLES * sizeof(f32);
-    void *lpBuffer = self->mpSystemUseGetSystemAccessor->Alloc(luBytes, KSZ_SUBMIX_BUFFER_TAG, KI_BUFFER_ALIGN, 0);
+    void *lpBuffer = self->GetSystem()->Alloc(luBytes, KSZ_SUBMIX_BUFFER_TAG, KI_BUFFER_ALIGN, 0);
 
     // The store happens on BOTH paths -- the console writes r3 to +0x24 before testing it,
     // so a failed allocation explicitly leaves mpSubMixBuffer null rather than stale.
@@ -130,7 +130,7 @@ bool SubMix::CreateInstance(PlugIn* instance, void* context)
     XMemSet(lpBuffer, 0, luBytes);                             // 0x82BA4720
 
     // Queue the deferred registry push.
-    System *lpSystem = self->mpSystemUseGetSystemAccessor;
+    System *lpSystem = self->GetSystem();
     const u32 luCursor = lpSystem->muDeferredRingCursor;       // lwz +0x10B8
     Command *lpCommand =
         reinterpret_cast<Command *>(lpSystem->mpDeferredRingBase + luCursor);
@@ -193,17 +193,17 @@ BufferStatus SubMix::Process(PlugIn *plugIn, Mixer *mixer, bool)
     SampleBuffer *output = mixer->mpDstBuffer;
     mixer->SwapBuffers();
 
-    for (u32 channel = 0; channel < self->mOutputChannels; ++channel)
+    for (u32 channel = 0; channel < self->GetOutputChannels(); ++channel)
         XMemCpy(output->LockChannel(channel), self->mpSubMixBuffer + KI_FRAME_SAMPLES * channel,
                 KI_FRAME_SAMPLES * sizeof(f32));
 
     if (self->mDeClickRequired)
     {
-        DeClick(output, self->mDeClickValueTotal, self->mOutputChannels, KI_FRAME_SAMPLES);
+        DeClick(output, self->mDeClickValueTotal, self->GetOutputChannels(), KI_FRAME_SAMPLES);
         self->mDeClickRequired = 0;
     }
 
-    XMemSet(self->mpSubMixBuffer, 0, self->mOutputChannels * KI_FRAME_SAMPLES * sizeof(f32));
+    XMemSet(self->mpSubMixBuffer, 0, self->GetOutputChannels() * KI_FRAME_SAMPLES * sizeof(f32));
     return BUFFERSTATUS_AVAILABLE;
 }
 

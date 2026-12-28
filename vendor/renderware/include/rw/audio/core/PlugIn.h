@@ -120,6 +120,12 @@ public:
     void SetAttribute(System *pSystem, int attribute, f32 value);
     static int SetAttributeHandler(Command *cmd);
 
+    // The header-inline accessors of the X360 audio PDB (plugin.h:1707, :2112, :2138, :2162).
+    System *GetSystem() const { return mpSystemUseGetSystemAccessor; }
+    Voice *GetVoice() const { return mpVoice; }
+    int GetInputChannels() const { return mInputChannels; }
+    int GetOutputChannels() const { return mOutputChannels; }
+
     // FLAG (rwaudio PDB reconcile -- the X360 audio PDB,
     // rw::audio::core::PlugIn [sizeof=36]): the ARTIST-asm-derived offsets below MATCH
     // the PDB exactly (every field aligns), so the PDB member NAMES/TYPES are
@@ -142,7 +148,7 @@ public:
     u8 mOutputChannels;                   // +0x21  (was mbFlag21)
 
 protected:
-    // Reference rwaudiocore 2.11.00 plugin.h:2151 (protected): the user-declared inline constructor.
+    // X360 audio PDB plugin.h:2325 (protected): the user-declared inline constructor.
     PlugIn() {}
 
     // The X360 audio PDB declares both setters protected (plugin.h). SetDecay needs the complete
@@ -150,28 +156,41 @@ protected:
     void SetLatency(f32 latency) { mLatencyInSamples = latency; }
     void SetDecay(f32 decay);
 
-    // Reference rwaudiocore 2.11.00 plugin.h:1776 (protected): placement-construct the plug-in
+    // X360 audio PDB plugin.h:1921 (protected): placement-construct the plug-in
     // (its vtable and member constructors), then point the attribute table at the first
     // attribute. ARTIST keeps the instantiations out of line, e.g. PlugIn::Initialize<LowPassIir2>
     // 0x82BA1480 (null-checked vtable store + six Iir2 constructors, then `if (offset)
     // mpAttribute = this + offset`).
+    // The callers pass the distance of their attribute table as a difference of two addresses: a constant argument makes the
+    // compiler expand every instantiation, ARTIST calls the larger ones (Delay 0x82BA2938, ReverbModel1 0x82BA6810).
     template<class TClass>
-    static void Initialize(TClass *pThis, uintptr_t attributeOffset)
-    {
-        new (pThis) TClass();
-
-        if (attributeOffset)
-        {
-            pThis->mpAttribute =
-                reinterpret_cast<Attribute_t *>((reinterpret_cast<uintptr_t>(pThis) + attributeOffset));
-        }
-    }
+    static void Initialize(TClass *pThis, unsigned int attributeOffset);
 };
+
+template<class TClass>
+void PlugIn::Initialize(TClass *pThis, unsigned int attributeOffset)
+{
+    new (pThis) TClass();
+
+    if (attributeOffset)
+    {
+        pThis->mpAttribute =
+            reinterpret_cast<Attribute_t *>((reinterpret_cast<uintptr_t>(pThis) + attributeOffset));
+    }
+}
 
 // (The former separate `PlugInCreateDesc` a4-record view is RETIRED -- the record
 // PlugIn::CreateInstance reads at `a4` IS the PlugInConfig (Voice.h): context
 // at +0, init byte at +8. The host view's own layout diverged from the widened
 // config -- the phase-D probe crash -- so the create path reads the config by name.)
+
+// One entry per event of a plug-in, in its descriptor (X360 audio PDB, plugin.h).
+struct EventDescToolSide;
+struct EventDescRunTime
+{
+    int numParameters;
+    EventDescToolSide *pEventDescToolSide;
+};
 
 // A queued SetAttribute command, pushed into the System command ring by
 // SetAttribute and replayed by SetAttributeHandler. Grounded in SetAttribute
@@ -388,6 +407,14 @@ public:
 
     // X360 audio PDB (header-inline): the scratch stack, the System's first word.
     StackAllocator *GetStackAllocator() { return static_cast<StackAllocator *>(mpObjectTable); }
+
+    // X360 audio PDB system.h:903, :988, :1057 (header-inline): the mixer thread's settings.
+    int GetThreadProcessor() const { return mucThreadProcessor; }
+    int GetThreadPriority() const { return miThreadPriority; }
+    unsigned int GetThreadStackSize() const { return muThreadStackSize; }
+
+    // X360 audio PDB system.h:2500 (header-inline): the output rate, and the timer period of one mix frame.
+    void SetSampleRate(f32 sampleRate);
 
     // Free `mem` back through `allocatorOverride` (or, when null, the System's own
     // ICoreAllocator @+0x14). Grounded in Free @0x82B6BE48: v3 = a3 ? a3 : this->mpAllocator;
@@ -649,6 +676,13 @@ inline void System::New2(T **ppThis, const char *name, unsigned size, unsigned a
     *ppThis = static_cast<T *>(Alloc(size, name, alignment, pAllocator));
     if (*ppThis)
         *ppThis = new (*ppThis) T;
+}
+
+inline void System::SetSampleRate(f32 sampleRate)
+{
+    mfSampleRate = sampleRate;
+    mfSystemTimerPeriod = 256.0f / sampleRate;
+    mTimerManager.mfCallbackTime = mfSystemTimerPeriod;
 }
 
 inline void PlugIn::SetAttribute(System *pSystem, int attribute, f32 value)

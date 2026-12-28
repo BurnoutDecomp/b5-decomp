@@ -118,7 +118,7 @@ BufferStatus Rechannel::Process(PlugIn* plugIn, Mixer* mixer, bool)
     if (!numSamples)
         plugIn->mInputChannels = static_cast<u8>(inputChannels);
 
-    const unsigned outputChannels = plugIn->mOutputChannels;
+    const unsigned outputChannels = plugIn->GetOutputChannels();
     if (inputChannels != outputChannels)
     {
         if (numSamples)
@@ -134,13 +134,13 @@ BufferStatus Rechannel::Process(PlugIn* plugIn, Mixer* mixer, bool)
 
             for (unsigned i = 0; i < srcChannels; ++i)
                 src[i] = input->LockChannel(i);
-            for (unsigned i = 0; i < plugIn->mOutputChannels; ++i)
+            for (unsigned i = 0; i < plugIn->GetOutputChannels(); ++i)
                 dst[i] = output->LockChannel(i);
 
             ReChannelGainWrite(dst, src, 1.0f, outputChannels, inputChannels, numSamples);
         }
         mixer->SwapBuffers();
-        mixer->mbChannelCount = plugIn->mOutputChannels;
+        mixer->mbChannelCount = plugIn->GetOutputChannels();
     }
     return BUFFERSTATUS_AVAILABLE;
 }

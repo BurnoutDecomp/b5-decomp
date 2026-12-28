@@ -73,12 +73,12 @@ bool BandPassFir64::CreateInstance(PlugIn *plugIn, void *)
     filter->SetDecay(FILTER_ORDER);
 
     // ARTIST 0x82BA234C..0x82BA2354 asks for the kernel's size and drops the answer.
-    Fir64::GetSize(filter->mOutputChannels, FILTER_ORDER);
+    Fir64::GetSize(filter->GetOutputChannels(), FILTER_ORDER);
 
     // ARTIST aligns the kernel following the derived object to eight bytes.
     const uintptr_t start = reinterpret_cast<uintptr_t>(filter + 1);
     const uintptr_t firStorage = (start + 7) & ~static_cast<uintptr_t>(7);
-    Fir64::CreateInstance(filter->mpSystemUseGetSystemAccessor, filter->mOutputChannels, FILTER_ORDER, firStorage);
+    Fir64::CreateInstance(filter->GetSystem(), filter->GetOutputChannels(), FILTER_ORDER, firStorage);
     filter->mFir64Offset = static_cast<u16>(firStorage - reinterpret_cast<uintptr_t>(filter));
     return true;
 }

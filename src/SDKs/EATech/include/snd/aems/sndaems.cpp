@@ -566,27 +566,27 @@ namespace Snd9
 // typedef IAemsSamplePlayer::LegacyAzimuthData = int[6][6]; SNDAEMSI_resolvemodulebank fills the table on the first bank
 // (0x82B717F0..0x82B71830).
 static int gLegacyAzimuths[36];                                  // 0x83277500
-static rw::audio::core::PlugIn* gpAemsFxBusSubMix;               // 0x83277590 (nothing in ARTIST ever stores it: always null)
+static rw::audio::core::PlugIn* gpAemsFxBusSubMix = 0;               // 0x83277590 (nothing in ARTIST ever stores it: always null)
 // The sub-mix voice's three stages (SubMix, Pan2D, Send), the table every panner voice is created from (the game's twin
 // AemsRWSampleFactory keeps the same records as mAemsSubMixPlugInConfig[3], DWARF CgsAemsInterfaceImplementation.h:84).
 // PROVISIONAL NAME: the PDB's module stream lists no static for it, so it is not a file-local one: ARTIST addresses it from
 // its own anchor register (0x83277594, `lis ; addi r29`) while every static below hangs off the 0x83277590 anchor, and
 // the XDK reproduces that split only when the array has external linkage (62.0 against 51.5 with `static`).
-rw::audio::core::PlugInConfig gAemsSubMixPlugInConfig[3]; // 0x83277594
-static rw::audio::core::PlugIn* gpMasteringSubMix;               // 0x832775B8
-static bool gAreLegacyAzimuthsInitialized;                       // 0x832775BC
-static bool gAemsPlugInsRegistered;                              // 0x832775BD
-static rw::audio::core::PlugInRegistry* gpPlugInRegistry;        // 0x832775C0
-static rw::audio::core::PlugInDescRunTime* gGainHandle;          // 0x832775C4
-static rw::audio::core::PlugInDescRunTime* gHighPassIir2Handle;  // 0x832775C8
-static rw::audio::core::PlugInDescRunTime* gLowPassIir2Handle;   // 0x832775CC
-static rw::audio::core::PlugInDescRunTime* gPan2DHandle;         // 0x832775D0
-static rw::audio::core::PlugInDescRunTime* gRouteHandle;         // 0x832775D4
-static rw::audio::core::PlugInDescRunTime* gSendHandle;          // 0x832775D8
-static rw::audio::core::PlugInDescRunTime* gSndPlayer1Handle;    // 0x832775DC
-static rw::audio::core::PlugInDescRunTime* gRechannelHandle;     // 0x832775E0
-static rw::audio::core::PlugInDescRunTime* gResampleHandle;      // 0x832775E4
-static rw::audio::core::PlugInDescRunTime* gSubMixHandle;        // 0x832775E8
+rw::audio::core::PlugInConfig gAemsSubMixPlugInConfig[3] = { { 0, 0, 0 } }; // 0x83277594
+static rw::audio::core::PlugIn* gpMasteringSubMix = 0;               // 0x832775B8
+static bool gAreLegacyAzimuthsInitialized = 0;                       // 0x832775BC
+static bool gAemsPlugInsRegistered = false;                              // 0x832775BD
+static rw::audio::core::PlugInRegistry* gpPlugInRegistry = 0;        // 0x832775C0
+static rw::audio::core::PlugInDescRunTime* gGainHandle = 0;          // 0x832775C4
+static rw::audio::core::PlugInDescRunTime* gHighPassIir2Handle = 0;  // 0x832775C8
+static rw::audio::core::PlugInDescRunTime* gLowPassIir2Handle = 0;   // 0x832775CC
+static rw::audio::core::PlugInDescRunTime* gPan2DHandle = 0;         // 0x832775D0
+static rw::audio::core::PlugInDescRunTime* gRouteHandle = 0;         // 0x832775D4
+static rw::audio::core::PlugInDescRunTime* gSendHandle = 0;          // 0x832775D8
+static rw::audio::core::PlugInDescRunTime* gSndPlayer1Handle = 0;    // 0x832775DC
+static rw::audio::core::PlugInDescRunTime* gRechannelHandle = 0;     // 0x832775E0
+static rw::audio::core::PlugInDescRunTime* gResampleHandle = 0;      // 0x832775E4
+static rw::audio::core::PlugInDescRunTime* gSubMixHandle = 0;        // 0x832775E8
 
 // The default factory object (ARTIST 0x82F87E60, vtable 0x8214B304) and the process-global factory pointer (0x82F87DBC),
 // which starts out pointing at it; Aems::SetSamplePlayerFactory replaces it and SNDAEMSI_restore puts it back.
@@ -892,36 +892,35 @@ IAemsSamplePlayer* AemsStandardSamplePlayerFactory::CreateInstance(void* pRamSam
     // filters, the optional wet send to the FX bus, the gain stage, then either one Pan2D and the dry Send (mono) or
     // one Route per channel.
     rw::audio::core::PlugInConfig mainPlugInConfig[14];
-    mainPlugInConfig[0].pConstructorParams = 0;
     mainPlugInConfig[0].plugInHandle = gSndPlayer1Handle;
+    mainPlugInConfig[0].pConstructorParams = 0;
     mainPlugInConfig[0].outputChannels = pThis->mNumChannels;
-    mainPlugInConfig[1].pConstructorParams = 0;
     mainPlugInConfig[1].plugInHandle = gRechannelHandle;
+    mainPlugInConfig[1].pConstructorParams = 0;
     mainPlugInConfig[1].outputChannels = pThis->mNumChannels;
-    mainPlugInConfig[2].pConstructorParams = 0;
     mainPlugInConfig[2].plugInHandle = gResampleHandle;
+    mainPlugInConfig[2].pConstructorParams = 0;
     mainPlugInConfig[2].outputChannels = pThis->mNumChannels;
-    mainPlugInConfig[3].pConstructorParams = 0;
     mainPlugInConfig[3].plugInHandle = gHighPassIir2Handle;
+    mainPlugInConfig[3].pConstructorParams = 0;
     mainPlugInConfig[3].outputChannels = pThis->mNumChannels;
-    mainPlugInConfig[4].pConstructorParams = 0;
     mainPlugInConfig[4].plugInHandle = gLowPassIir2Handle;
+    mainPlugInConfig[4].pConstructorParams = 0;
     mainPlugInConfig[4].outputChannels = pThis->mNumChannels;
     int numStages = 5;
     int sendWetIndex = -1;
     if (Aems::GetFxBusSubMix())
     {
-        mainPlugInConfig[5].pConstructorParams = 0;
         mainPlugInConfig[5].plugInHandle = gSendHandle;
+        mainPlugInConfig[5].pConstructorParams = 0;
         mainPlugInConfig[5].outputChannels = pThis->mNumChannels;
         sendWetIndex = 5;
         numStages = 6;
     }
-    const int gainIndex = numStages;
-    mainPlugInConfig[gainIndex].pConstructorParams = 0;
+    const int gainIndex = numStages++;
     mainPlugInConfig[gainIndex].plugInHandle = gGainHandle;
+    mainPlugInConfig[gainIndex].pConstructorParams = 0;
     mainPlugInConfig[gainIndex].outputChannels = pThis->mNumChannels;
-    ++numStages;
     int panIndex = -1;
     int sendDryIndex = -1;
     int mainRouteIndex[6];
@@ -929,24 +928,22 @@ IAemsSamplePlayer* AemsStandardSamplePlayerFactory::CreateInstance(void* pRamSam
     {
         for (int liChannel = 0; liChannel < pThis->mNumChannels; ++liChannel)
         {
-            mainRouteIndex[liChannel] = numStages;
-            mainPlugInConfig[numStages].pConstructorParams = 0;
-            mainPlugInConfig[numStages].plugInHandle = gRouteHandle;
-            mainPlugInConfig[numStages].outputChannels = pThis->mNumChannels;
-            ++numStages;
+            mainRouteIndex[liChannel] = numStages++;
+            mainPlugInConfig[mainRouteIndex[liChannel]].plugInHandle = gRouteHandle;
+            mainPlugInConfig[mainRouteIndex[liChannel]].pConstructorParams = 0;
+            mainPlugInConfig[mainRouteIndex[liChannel]].outputChannels = pThis->mNumChannels;
         }
     }
     else
     {
-        panIndex = numStages;
-        mainPlugInConfig[panIndex].pConstructorParams = 0;
+        panIndex = numStages++;
         mainPlugInConfig[panIndex].plugInHandle = gPan2DHandle;
+        mainPlugInConfig[panIndex].pConstructorParams = 0;
         mainPlugInConfig[panIndex].outputChannels = 6;
-        sendDryIndex = numStages + 1;
-        mainPlugInConfig[sendDryIndex].pConstructorParams = 0;
+        sendDryIndex = numStages++;
         mainPlugInConfig[sendDryIndex].plugInHandle = gSendHandle;
+        mainPlugInConfig[sendDryIndex].pConstructorParams = 0;
         mainPlugInConfig[sendDryIndex].outputChannels = 6;
-        numStages += 2;
     }
 
     rw::audio::core::PlugIn** mainPlugInPtrs;
@@ -974,14 +971,14 @@ IAemsSamplePlayer* AemsStandardSamplePlayerFactory::CreateInstance(void* pRamSam
 
     rw::audio::core::SndPlayer1::PlayParams playParams;
     playParams.startTime = 0.0;
-    playParams.streamFileOffset = static_cast<double>(streamFileOffset);
-    playParams.pStreamFilePath = pStreamFilePath;
-    playParams.pRamData = pRamSample;
-    playParams.streamPoolGuid = 0x41454D53; // 'AEMS'
     playParams.expelMode = 1.0f;
+    playParams.pRamData = pRamSample;
+    playParams.pStreamFilePath = pStreamFilePath;
+    playParams.streamFileOffset = static_cast<double>(streamFileOffset);
     if (playParams.streamFileOffset < 0.0)
         playParams.streamFileOffset = 0.0;
     playParams.requestHandle = 0.0f;
+    playParams.streamPoolGuid = 0x41454D53; // 'AEMS'
     pThis->mpSndPlayer->Event(0, &playParams);
     pThis->mRequestHandle = playParams.requestHandle;
 
@@ -1023,8 +1020,8 @@ IAemsSamplePlayer* AemsStandardSamplePlayerFactory::CreateInstance(void* pRamSam
             if (!pThis->mpPannerVoice[liVoice])
                 goto abort;
             pThis->mpPannerVoice[liVoice]->mpName = "Aems Panner";
-            pThis->mpPan2D[liVoice] = subMixVoicePtrs[1];
             pSubMix[liVoice] = subMixVoicePtrs[0];
+            pThis->mpPan2D[liVoice] = subMixVoicePtrs[1];
             pSendDry[liVoice] = subMixVoicePtrs[2];
             rw::audio::core::Voice::SetPriority(pThis->mpPannerVoice[liVoice], priority);
             // 0.0054931641f = 360 / 65536: ARTIST .rdata 0x820AD9B0 (0x3BB40000, `lfs f29,-0x2650(r11)` at 0x82B72A6C), the
@@ -1085,7 +1082,8 @@ namespace Snd9
 // The 36 source bytes the table is filled from, each scaled by 256 (ARTIST .rdata 0x8214B360..0x8214B384: read with
 // x360rd, the old statically initialised table's values divided by 256).
 // PROVISIONAL NAME: no DWARF/PDB/SDK name found; ARTIST 0x8214B360.
-static const u8 kLegacyAzimuthBytes[36] =
+// External: SNDAEMSI_resolvemodulebank reaches it from its own anchor (0x82B717FC), not from its string's (0x82B71A78).
+extern const u8 kLegacyAzimuthBytes[36] =
 {
     0x00, 0x01, 0x01, 0x01, 0x01, 0x01,
     0xE0, 0x20, 0x01, 0x01, 0x01, 0x01,
@@ -2093,9 +2091,8 @@ void SNDAEMSI_resolvemodulebank(AemsDef::ModuleBank* apModuleBank, AemsDef::FUNC
         lpModule->mConstructorNode.mpfnConstructor = &SNDAEMSI_CreateModuleInstance;
         Csis::Class::SubscribeConstructorFast(&lpModule->mClassHandle, &lpModule->mConstructorNode);
         s32* lpOffsets = Snd9::Aems::ModuleRecordOffsets(lpModule);
-        s32* lpOffset = lpOffsets;
-        for (s32 liPlayer = 0; liPlayer < lpModule->muSamplePlayerCount; ++liPlayer, ++lpOffset)
-            *reinterpret_cast<void**>(static_cast<u8*>(lpModule->mpInstanceTemplate) + *lpOffset) = apModuleBank;
+        for (s32 liPlayer = 0; liPlayer < lpModule->muSamplePlayerCount; ++liPlayer)
+            *reinterpret_cast<void**>(static_cast<u8*>(lpModule->mpInstanceTemplate) + lpOffsets[liPlayer]) = apModuleBank;
         lpModule = reinterpret_cast<Snd9::Aems::ModuleRecord*>(
             lpOffsets + (lpModule->muAlternateCount + lpModule->muSamplePlayerCount));
     }

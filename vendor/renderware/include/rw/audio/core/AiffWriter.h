@@ -68,6 +68,9 @@ typedef Mixer AudioProcessContext;       // pointer param only
 class AiffWriter : public PlugIn
 {
 public:
+    // Declared inline in the X360 audio PDB (line 36 of its header); the destructor is the compiler's.
+    AiffWriter() {}
+
     // Audio PDB: the start event's parameters and its queued command.
     struct StartParams { const char *pFileName; };
     struct StartCommand;

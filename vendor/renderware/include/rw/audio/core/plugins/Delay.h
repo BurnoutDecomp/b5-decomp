@@ -56,6 +56,9 @@ struct PlugInConfig;
 class Delay : public PlugIn
 {
 public:
+    // Declared inline in the X360 audio PDB (line 42 of its header); the destructor is the compiler's.
+    Delay() {}
+
     enum Attribute
     {
         ATTRIBUTE_SETDELAYTIME = 0,

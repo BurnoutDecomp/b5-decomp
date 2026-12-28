@@ -57,15 +57,6 @@ namespace
     // initial image is zero. All four observed consumers are in this TU.
     s32 sProcessingMode = 0;
 
-    // ARTIST 0x82108F08 / 0x82108F38, native XAudio effect table.
-    const XAUDIOFXTABLEENTRY sEffects[4] = {
-        { 0, XAudioQuerySourceEffectSize, XAudioCreateSourceEffect },
-        { 1, XAudioQueryRouterEffectSize, XAudioCreateRouterEffect },
-        { 2, XAudioQueryNativeRenderEffectSize, XAudioCreateNativeRenderEffect },
-        { 3, XAudioQueryReverbEffectSize, XAudioCreateReverbEffect }
-    };
-    const XAUDIOFXTABLE sEffectTable = { 4, sEffects };
-
     // dword_8327A580 -- the Profiler CreateInstance caches (a null fetch fails create).
     Profiler *spProfiler = 0;
 
@@ -231,22 +222,21 @@ bool Dac::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorParams*/)
     XAUDIOENGINEINIT engineInit = {0};
     XAUDIOSOURCEVOICEINIT sourceVoiceInit = {0};
 
-    Initialize(self, offsetof(Dac, mAttribute));
+    Initialize(self, reinterpret_cast<uintptr_t>(self->mAttribute) - reinterpret_cast<uintptr_t>(self));
 
     self->mpMixer = 0;
     sCpuLoadBalancer.mOverheadAverager.mSlotSwitcher = 0;
-    sCpuLoadBalancer.Init(self->mpSystemUseGetSystemAccessor);
+    sCpuLoadBalancer.Init(self->GetSystem());
 
-    spProfiler = self->mpSystemUseGetSystemAccessor->GetProfiler();
+    spProfiler = self->GetSystem()->GetProfiler();
     if (!spProfiler)
         return false;
 
-    self->mpMixer = static_cast<Mixer *>(self->mpSystemUseGetSystemAccessor->Alloc(sizeof(Mixer), 0, 128, 0));
-    self->mpMixer = new (self->mpMixer) Mixer;
+    self->GetSystem()->New2(&self->mpMixer, 0, 0, 128, 0);
     if (!self->mpMixer)
         return false;
 
-    self->mpMixer->mpSystem = self->mpSystemUseGetSystemAccessor;
+    self->mpMixer->mpSystem = self->GetSystem();
 
     sStarted = 0;
     sStartRequested = 0;
@@ -271,18 +261,13 @@ bool Dac::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorParams*/)
     }
 
     // One mix frame of 256 samples paces the system timer.
-    System *pSystem = self->mpSystemUseGetSystemAccessor;
-    const f32 sampleRate = self->mAttribute[ATTRIBUTE_GETSAMPLERATE].f32;
-    const f32 period = 256.0f / sampleRate;
-    pSystem->mfSampleRate = sampleRate;
-    pSystem->mfSystemTimerPeriod = period;
-    pSystem->mTimerManager.mfCallbackTime = period;
+    self->GetSystem()->SetSampleRate(self->mAttribute[ATTRIBUTE_GETSAMPLERATE].f32);
 
     gXenonThreadActive = true;
 
     if (sProcessingMode == 0)
     {
-        engineInit.pEffectTable = &sEffectTable;
+        engineInit.pEffectTable = &XAudioDefaultEffectTable;
         XAudioInitialize(&engineInit);
 
         sourceVoiceInit.Format.SampleType = XAUDIOSAMPLETYPE_FLOAT;
@@ -299,10 +284,10 @@ bool Dac::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorParams*/)
         XMemSet(self->maPacketDesc, 0, sizeof(self->maPacketDesc));
         for (int i = 0; i < 2; ++i)
         {
-            self->maPacketDesc[i].pBuffer = self->mau8PacketPcm[i];
+            self->mXAudioPacketStatus[i] = STATUS_FREE;
             self->maPacketDesc[i].BufferSize = 0x1800;
             self->maPacketDesc[i].pContext = const_cast<PACKET_STATUS *>(&self->mXAudioPacketStatus[i]);
-            self->mXAudioPacketStatus[i] = STATUS_FREE;
+            self->maPacketDesc[i].pBuffer = self->mau8PacketPcm[i];
         }
         XMemSet(self->mau8PacketPcm, 0, sizeof(self->mau8PacketPcm));
         self->miSubmitPacketIndex = 0;
@@ -312,14 +297,14 @@ bool Dac::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorParams*/)
         {
             EA::Thread::Thread xenonThreadObject;
             EA::Thread::ThreadParameters threadParam;
-            threadParam.mnPriority = self->mpSystemUseGetSystemAccessor->miThreadPriority;
-            threadParam.mnStackSize = self->mpSystemUseGetSystemAccessor->muThreadStackSize;
-            threadParam.mnProcessor = self->mpSystemUseGetSystemAccessor->mucThreadProcessor;
+            threadParam.mnPriority = self->GetSystem()->GetThreadPriority();
+            threadParam.mnStackSize = self->GetSystem()->GetThreadStackSize();
+            threadParam.mnProcessor = self->GetSystem()->GetThreadProcessor();
             threadParam.mbSuspended = false;
             threadParam.mpName = "RWAudioCore Dac";
             u32 threadId = reinterpret_cast<u32>(xenonThreadObject.Begin(&Dac::XenonThreadFunc, self, &threadParam,
                 EA::Thread::Thread::GetGlobalRunnableFunctionUserWrapper()));
-            System::SetRwAudioCoreThreadId(self->mpSystemUseGetSystemAccessor, &threadId);
+            System::SetRwAudioCoreThreadId(self->GetSystem(), &threadId);
         }
 
         XAudioSourceVoice_Start(self->mpXAudioVoice, 0);
@@ -332,7 +317,7 @@ bool Dac::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorParams*/)
 // =====================================================================================
 void Dac::EventEvent(int event, void *pParameterBuffer)
 {
-    System *pSystem = mpSystemUseGetSystemAccessor;
+    System *pSystem = GetSystem();
 
     if (event == EVENT_ENUMERATEMODE)
     {
@@ -558,16 +543,16 @@ BufferStatus Dac::Mix()
 {
     sCpuLoadBalancer.Balance();
 
-    sMixerExecuteParams.mfSystemTime = mpSystemUseGetSystemAccessor->mfSystemTime;
-    sMixerExecuteParams.mpVoiceListNodes = mpSystemUseGetSystemAccessor->mppVoiceListNodes;
+    sMixerExecuteParams.mfSystemTime = GetSystem()->mfSystemTime;
+    sMixerExecuteParams.mpVoiceListNodes = GetSystem()->mppVoiceListNodes;
     sMixerExecuteParams.mfSampleRate = 48000.0f;
-    sMixerExecuteParams.muNumVoices = mpSystemUseGetSystemAccessor->muActiveVoiceCount;
+    sMixerExecuteParams.muNumVoices = GetSystem()->muActiveVoiceCount;
     sMixerExecuteParams.mbVerifyFloats = System::GetInstance()->maucDebugFeatures[2] != 0;
 
     const BufferStatus status = static_cast<BufferStatus>(Mixer::Execute(mpMixer, &sMixerExecuteParams));
 
-    mpSystemUseGetSystemAccessor->muMixerCpuTicks = mpMixer->muMixerCpuCycles;
-    System *pSystem = mpSystemUseGetSystemAccessor;
+    GetSystem()->muMixerCpuTicks = mpMixer->muMixerCpuCycles;
+    System *pSystem = GetSystem();
     pSystem->mfSystemTime = pSystem->mfSystemTime + pSystem->mfSystemTimerPeriod;
     sCpuLoadBalancer.mOverheadCounter.mCpuCycleStart = GetCpuCycle();
     return status;
@@ -588,10 +573,10 @@ void Dac::ReleaseEvent()
         XAudioShutDown();
     }
     u32 luZeroThreadId = 0;
-    System::SetRwAudioCoreThreadId(mpSystemUseGetSystemAccessor, &luZeroThreadId);
+    System::SetRwAudioCoreThreadId(GetSystem(), &luZeroThreadId);
     StopImmediate();
     if (mpMixer)
-        mpSystemUseGetSystemAccessor->Free(mpMixer, 0);
+        GetSystem()->Free(mpMixer, 0);
 }
 
 // ARTIST 82B97208 / 82B97228: XAudio supplies the voice and packet contexts.
@@ -618,7 +603,7 @@ intptr_t Dac::XenonThreadFunc(void *pContext)
 // ARTIST 82B96F40: one execute-commands lock around the packet worker.
 void Dac::XenonThread()
 {
-    System *pSystem = mpSystemUseGetSystemAccessor;
+    System *pSystem = GetSystem();
     pSystem->ExecuteCommandsLock();
 
     while (gXenonThreadActive)

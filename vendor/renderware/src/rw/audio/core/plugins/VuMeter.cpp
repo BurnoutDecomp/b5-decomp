@@ -28,13 +28,13 @@ u32 VuMeter::GetSize(PlugInConfig *)
 // 0x82B9D158. The meter's six positions are fixed; the source channels land on them by layout.
 void VuMeter::UpdateAttributes()
 {
-    if (mOutputChannels == 1)
+    if (GetOutputChannels() == 1)
     {
         mAttribute[ATTRIBUTE_GETLARGESTPEAK_CENTER].f32 = mMaxPeakLevel[0];
         mAttribute[ATTRIBUTE_GETPEAK_CENTER].f32 = mPeakLevel[0];
         mAttribute[ATTRIBUTE_GETRMS_CENTER].f32 = mRMSLevel[0];
     }
-    else if (mOutputChannels == 2)
+    else if (GetOutputChannels() == 2)
     {
         mAttribute[ATTRIBUTE_GETLARGESTPEAK_FRONTLEFT].f32 = mMaxPeakLevel[0];
         mAttribute[ATTRIBUTE_GETLARGESTPEAK_FRONTRIGHT].f32 = mMaxPeakLevel[1];
@@ -45,7 +45,7 @@ void VuMeter::UpdateAttributes()
         mAttribute[ATTRIBUTE_GETRMS_FRONTLEFT].f32 = mRMSLevel[0];
         mAttribute[ATTRIBUTE_GETRMS_FRONTRIGHT].f32 = mRMSLevel[1];
     }
-    else if (mOutputChannels == 4)
+    else if (GetOutputChannels() == 4)
     {
         mAttribute[ATTRIBUTE_GETLARGESTPEAK_FRONTLEFT].f32 = mMaxPeakLevel[0];
         mAttribute[ATTRIBUTE_GETLARGESTPEAK_FRONTRIGHT].f32 = mMaxPeakLevel[1];
@@ -90,7 +90,7 @@ void VuMeter::UpdateAttributes()
 // 0x82BA0FB0. Four samples a time while the block has room for them, one at a time otherwise.
 void VuMeter::UpdateRunningPeakandRMS(SampleBuffer *pSrcSampleBuffer, int inputNumSamples)
 {
-    const u32 numChannels = mOutputChannels;
+    const u32 numChannels = GetOutputChannels();
     u32 curBlockSamples = 0;
 
     for (u32 channel = 0; channel < numChannels; channel++)
@@ -199,7 +199,7 @@ inline void VuMeter::ResetNonMaxAttributes()
 bool VuMeter::CreateInstance(PlugIn *pPlugIn, void *)
 {
     VuMeter *pThis = static_cast<VuMeter *>(pPlugIn);
-    Initialize<VuMeter>(pThis, offsetof(VuMeter, mAttribute));
+    Initialize<VuMeter>(pThis, reinterpret_cast<uintptr_t>(pThis->mAttribute) - reinterpret_cast<uintptr_t>(pThis));
 
     pThis->mBlockSamples = 479;
     pThis->mTimerAdded = false;
@@ -215,7 +215,7 @@ bool VuMeter::CreateInstance(PlugIn *pPlugIn, void *)
         pThis->mPeakCollected[i] = 0.0f;
     }
 
-    if (pThis->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
+    if (pThis->GetSystem()->mTimerManager.AddTimer(
             &pThis->mTimerHandle, &VuMeter::RwacTimerClient, pThis, "VuMeter",
             TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
         goto abort;
@@ -230,7 +230,7 @@ abort:
 void VuMeter::ReleaseEvent()
 {
     if (mTimerAdded == 1)
-        System::RemoveTimer(mpSystemUseGetSystemAccessor, &mTimerHandle);
+        System::RemoveTimer(GetSystem(), &mTimerHandle);
 }
 
 void VuMeter::RwacTimerClient(void *pContext, f32)
@@ -254,7 +254,7 @@ int VuMeter::ResetHandler(Command *pCommand)
 
 void VuMeter::EventEvent(int, void *)
 {
-    Command *pCommand = mpSystemUseGetSystemAccessor->GetCommandSlot(sizeof(Command));
+    Command *pCommand = GetSystem()->GetCommandSlot(sizeof(Command));
     pCommand->handler = &VuMeter::ResetHandler;
     pCommand->pObject = this;
 }

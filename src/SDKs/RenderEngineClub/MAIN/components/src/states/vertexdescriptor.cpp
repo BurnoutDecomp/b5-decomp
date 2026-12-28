@@ -104,8 +104,14 @@ VertexDescriptorData* VertexDescriptor::Initialize(rw::Resource* lpResource,
                     lauStreamStrides[lpParameters->maElements[luIndex].mu16Stream] = luEnd;
             }
 
-            lpData->maElements[luCount].mauTail[1] = lpParameters->maElements[luIndex].mu8Pad1 == 0xFF ? gauVertexFormatDefaults[lpParameters->maElements[luIndex].mu8UsageIndex * 2] : lpParameters->maElements[luIndex].mu8Pad1;
-            lpData->maElements[luCount].mauTail[2] = lpParameters->maElements[luIndex].mu8Usage == 0xFF ? gauVertexFormatDefaults[lpParameters->maElements[luIndex].mu8UsageIndex * 2 + 1] : lpParameters->maElements[luIndex].mu8Usage;
+            if (lpParameters->maElements[luIndex].mu8Pad1 == 0xFF)
+                lpData->maElements[luCount].mauTail[1] = gauVertexFormatDefaults[lpParameters->maElements[luIndex].mu8UsageIndex * 2];
+            else
+                lpData->maElements[luCount].mauTail[1] = lpParameters->maElements[luIndex].mu8Pad1;
+            if (lpParameters->maElements[luIndex].mu8Usage == 0xFF)
+                lpData->maElements[luCount].mauTail[2] = gauVertexFormatDefaults[lpParameters->maElements[luIndex].mu8UsageIndex * 2 + 1];
+            else
+                lpData->maElements[luCount].mauTail[2] = lpParameters->maElements[luIndex].mu8Usage;
 
             if (lpParameters->maElements[luIndex].muElementClass == 2)
                 lpData->muType2Mask |= 1u << lpParameters->maElements[luIndex].mu16Stream;
@@ -117,7 +123,12 @@ VertexDescriptorData* VertexDescriptor::Initialize(rw::Resource* lpResource,
     lpData->muElementCount = static_cast<u8>(luCount);
     u8* lpElementStrides = lpData->GetElementStrides();
     for (luIndex = 0; luIndex < luCount; ++luIndex)
-        lpElementStrides[luIndex] = static_cast<u8>(lpParameters->GetElementStride(luIndex) ? lpParameters->GetElementStride(luIndex) : lauStreamStrides[lpData->maElements[luIndex].muStream]);
+    {
+        if (lpParameters->GetElementStride(luIndex) == 0)
+            lpElementStrides[luIndex] = static_cast<u8>(lauStreamStrides[lpData->maElements[luIndex].muStream]);
+        else
+            lpElementStrides[luIndex] = lpParameters->GetElementStride(luIndex);
+    }
     lpData->muInitialised = 1;
     CreateD3DObject(lpData);
     return lpData;

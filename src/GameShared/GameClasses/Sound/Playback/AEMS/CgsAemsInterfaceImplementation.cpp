@@ -46,18 +46,6 @@ namespace CgsSound
 {
 namespace Playback
 {
-    namespace
-    {
-        void AddStage(rw::audio::core::PlugInConfig* apStages, u32& arStage,
-                      void* apContext, uintptr_t auHandle, u32 auOutputChannels)
-        {
-            apStages[arStage].pConstructorParams = apContext;
-            apStages[arStage].plugInHandle = reinterpret_cast<rw::audio::core::PlugInDescRunTime*>(auHandle);
-            apStages[arStage].outputChannels = auOutputChannels;
-            ++arStage;
-        }
-    }
-
     AemsRWSamplePlayer::AemsRWSamplePlayer(
         Environment& arEnvironment, AemsPlayerVoice* apPlayerVoice)
         : mEnvironment(arEnvironment),
@@ -133,38 +121,18 @@ namespace Playback
             // record first, this call takes the console's dupe-detect path and
             // returns that existing node -- which is exactly the handle this
             // member is supposed to hold.
-            mGainHandle = reinterpret_cast<uintptr_t>(
-                mpPlugInRegistry->RegisterPlugInRunTime(
-                    reinterpret_cast<rw::audio::core::PlugInDescRunTime*>(
-                        rw::audio::core::Gain::GetPlugInDescRunTime())));       // @0x82B97350 -> +0x3C
-            mPan2DHandle = reinterpret_cast<uintptr_t>(
-                mpPlugInRegistry->RegisterPlugInRunTime(
-                    reinterpret_cast<rw::audio::core::PlugInDescRunTime*>(
-                        rw::audio::core::Pan2D::GetPlugInDescRunTime())));      // @0x82B984E8 -> +0x40
-            mRouteHandle = reinterpret_cast<uintptr_t>(
-                mpPlugInRegistry->RegisterPlugInRunTime(
-                    reinterpret_cast<rw::audio::core::PlugInDescRunTime*>(
-                        rw::audio::core::Route::GetPlugInDescRunTime())));     // @0x82B9B258 -> +0x44
-            mSndPlayer1Handle = reinterpret_cast<uintptr_t>(
-                mpPlugInRegistry->RegisterPlugInRunTime(
-                    reinterpret_cast<rw::audio::core::PlugInDescRunTime*>(
-                        rw::audio::core::SndPlayer1::GetPlugInDescRunTime()))); // @0x82B9BE60 -> +0x4C
-            mRechannelHandle = reinterpret_cast<uintptr_t>(
-                mpPlugInRegistry->RegisterPlugInRunTime(
-                    reinterpret_cast<rw::audio::core::PlugInDescRunTime*>(
-                        rw::audio::core::Rechannel::GetPlugInDescRunTime())));  // @0x82B9A718 -> +0x50
-            mResampleHandle = reinterpret_cast<uintptr_t>(
-                mpPlugInRegistry->RegisterPlugInRunTime(
-                    reinterpret_cast<rw::audio::core::PlugInDescRunTime*>(
-                        rw::audio::core::Resample::GetPlugInDescRunTime())));   // @0x82B9A850 -> +0x54
+            mGainHandle = mpPlugInRegistry->RegisterPlugInRunTime(rw::audio::core::Gain::GetPlugInDescRunTime());       // @0x82B97350 -> +0x3C
+            mPan2DHandle = mpPlugInRegistry->RegisterPlugInRunTime(rw::audio::core::Pan2D::GetPlugInDescRunTime());      // @0x82B984E8 -> +0x40
+            mRouteHandle = mpPlugInRegistry->RegisterPlugInRunTime(rw::audio::core::Route::GetPlugInDescRunTime());     // @0x82B9B258 -> +0x44
+            mSndPlayer1Handle = mpPlugInRegistry->RegisterPlugInRunTime(rw::audio::core::SndPlayer1::GetPlugInDescRunTime()); // @0x82B9BE60 -> +0x4C
+            mRechannelHandle = mpPlugInRegistry->RegisterPlugInRunTime(rw::audio::core::Rechannel::GetPlugInDescRunTime());  // @0x82B9A718 -> +0x50
+            mResampleHandle = mpPlugInRegistry->RegisterPlugInRunTime(rw::audio::core::Resample::GetPlugInDescRunTime());   // @0x82B9A850 -> +0x54
 
             // Orders 15-16: the two handle lookups ('Sen0' 0x53656E30 -> +0x48,
             // 'Sub0' 0x53756230 -> +0x58). Read-only walks; null on the
             // still-empty registry.
-            mSendHandle = reinterpret_cast<uintptr_t>(
-                mpPlugInRegistry->GetPlugInHandle(0x53656E30));
-            mSubMixHandle = reinterpret_cast<uintptr_t>(
-                mpPlugInRegistry->GetPlugInHandle(0x53756230));
+            mSendHandle = mpPlugInRegistry->GetPlugInHandle(0x53656E30);
+            mSubMixHandle = mpPlugInRegistry->GetPlugInHandle(0x53756230);
 
             // The decoder registrations (real typed records): XasDec @0x82B91E80
             // then Xas1Dec @0x82B91E90 through RegisterDecoder @0x82B67CB0.
@@ -179,16 +147,16 @@ namespace Playback
         // values -- {0, SubMix handle, 1ch}, {0, Pan2D handle, 6ch},
         // {0, Send handle, 6ch}. (The console's +0x18/+0x24/+0x30 handle loads
         // reload the members stored above.)
-        maAemsSubMixPlugInConfig[0].mpInitialValue  = 0;
-        maAemsSubMixPlugInConfig[0].muPlugInHandle  = mSubMixHandle;
-        maAemsSubMixPlugInConfig[0].mu8ChannelCount = 1;
-        maAemsSubMixPlugInConfig[1].mpInitialValue  = 0;
-        maAemsSubMixPlugInConfig[1].muPlugInHandle  = mPan2DHandle;
-        maAemsSubMixPlugInConfig[1].mu8ChannelCount = 6;
+        mAemsSubMixPlugInConfig[0].pConstructorParams = 0;
+        mAemsSubMixPlugInConfig[0].plugInHandle  = mSubMixHandle;
+        mAemsSubMixPlugInConfig[0].outputChannels = 1;
+        mAemsSubMixPlugInConfig[1].pConstructorParams = 0;
+        mAemsSubMixPlugInConfig[1].plugInHandle  = mPan2DHandle;
+        mAemsSubMixPlugInConfig[1].outputChannels = 6;
         // ARTIST 0x826C2834 stores the Send handle before its initial value.
-        maAemsSubMixPlugInConfig[2].muPlugInHandle  = mSendHandle;
-        maAemsSubMixPlugInConfig[2].mpInitialValue  = 0;
-        maAemsSubMixPlugInConfig[2].mu8ChannelCount = 6;
+        mAemsSubMixPlugInConfig[2].plugInHandle  = mSendHandle;
+        mAemsSubMixPlugInConfig[2].pConstructorParams = 0;
+        mAemsSubMixPlugInConfig[2].outputChannels = 6;
     }
 
     // ------------------------------------------------------------------------
@@ -199,184 +167,201 @@ namespace Playback
     // layer's per-sample voice bring-up -- content-gated, nothing reaches it
     // before the content campaign).
     // ------------------------------------------------------------------------
+    // DWARF CgsAemsInterfaceImplementation.cpp:460; statements in the order of the PS3 line table.
     Snd9::IAemsSamplePlayer* AemsRWSampleFactory::CreateInstance(
-        void* apParams, int aiNumOutputs, const int* apOutputs,
-        const char* apcName, int aiValue,
-        const Snd9::AemsPlayerInputAccessor* apAccessor)
+        void* lpRamSample, int lnSamplePriority, const int* lpSampleAzimuths,
+        const char* pStreamFilePath, int streamFileOffset,
+        const Snd9::AemsPlayerInputAccessor* lpInputs)
     {
-        CGS_ASSERT(apParams, "apParams");
-        CGS_ASSERT(apAccessor, "apAccessor");
-        if (!apParams || !apAccessor)
+        CGS_ASSERT_AT(lpRamSample, "lpRamSample", CGS_ARTIST_FILE, 464);
+
+        Handle<AemsPlayerVoice> lAemsPlayerVoice = GetEnvironment().GetVoice(
+            lpInputs->GetValueByType(Snd9::IAemsSamplePlayer::PLAYER_INPUT_USER_FIRST));
+        if (!lAemsPlayerVoice)
             return 0;
 
-        Handle<Voice> lhVoice = GetEnvironment().GetVoice(
-            static_cast<u32>(apAccessor->GetValueByType(
-                Snd9::IAemsSamplePlayer::PLAYER_INPUT_USER_FIRST)));
-        Voice* lpBaseVoice = lhVoice.GetObject();
-        if (!lpBaseVoice)
-            return 0;
-        AemsPlayerVoice* lpPlayerVoice =
-            static_cast<AemsPlayerVoice*>(lpBaseVoice);
+        void* pMem = rw::audio::core::System::GetInstance()->Alloc(
+            sizeof(AemsRWSamplePlayer), "AemsRWSamplePlayer", 16, 0);
+        AemsRWSamplePlayer* lpThis = new (pMem) AemsRWSamplePlayer(GetEnvironment(), &*lAemsPlayerVoice);
 
-        rw::audio::core::System* lpSystem = GetDefaultRwacSystem();
-        void* lpMemory = lpSystem->Alloc(
-            static_cast<u32>(sizeof(AemsRWSamplePlayer)),
-            "AemsRWSamplePlayer", 16, 0);
-        if (!lpMemory)
+        rw::audio::core::SndPlayer1::FileInfo fileInfo;
+        rw::audio::core::SndPlayer1::GetFileInfo(lpRamSample, &fileInfo);
+        lpThis->mNumChannels = fileInfo.numChannels;
+        lpThis->mSampleLength = static_cast<double>(fileInfo.numSamples) / static_cast<double>(fileInfo.sampleRate);
+        CGS_ASSERT_STREAM_AT(lpThis->mNumChannels >= 1 && lpThis->mNumChannels <= AemsRWSamplePlayer::MAX_SAMPLE_CHANNELS,
+            "AEMS - Sample data must be no more than 6 channels.", CGS_ARTIST_FILE, 496);
+
+        // The main voice's stages: the player, the channel remap, the pitch and the gain, then one Pan2D and
+        // the dry Send (mono) or one Route per channel. ARTIST has no wet Send here (the PS3 has).
+        const unsigned char MAINVOICE_MAX_INDEX = 14;
+        rw::audio::core::PlugInConfig mainPlugInConfig[MAINVOICE_MAX_INDEX];
+        int plugInIndex = 0;
+        int mainSndPlayerIndex = plugInIndex;
+        mainPlugInConfig[mainSndPlayerIndex].plugInHandle = mSndPlayer1Handle;
+        mainPlugInConfig[mainSndPlayerIndex].pConstructorParams = 0;
+        mainPlugInConfig[mainSndPlayerIndex].outputChannels = lpThis->mNumChannels;
+        plugInIndex++;
+        int mainRechannelIndex = plugInIndex;
+        mainPlugInConfig[mainRechannelIndex].plugInHandle = mRechannelHandle;
+        mainPlugInConfig[mainRechannelIndex].pConstructorParams = 0;
+        mainPlugInConfig[mainRechannelIndex].outputChannels = lpThis->mNumChannels;
+        plugInIndex++;
+        int mainResampleIndex = plugInIndex;
+        mainPlugInConfig[mainResampleIndex].plugInHandle = mResampleHandle;
+        mainPlugInConfig[mainResampleIndex].pConstructorParams = 0;
+        mainPlugInConfig[mainResampleIndex].outputChannels = lpThis->mNumChannels;
+        plugInIndex++;
+        int mainGainIndex = plugInIndex;
+        mainPlugInConfig[mainGainIndex].plugInHandle = mGainHandle;
+        mainPlugInConfig[mainGainIndex].pConstructorParams = 0;
+        mainPlugInConfig[mainGainIndex].outputChannels = lpThis->mNumChannels;
+        plugInIndex++;
+
+        int mainRouteIndex[6];
+        int mainPan2dIndex = -1;
+        int mainSendDryIndex = -1;
+        if (lpThis->mNumChannels > 1)
         {
-            return 0;
-        }
-
-        AemsRWSamplePlayer* lpPlayer = ::new (lpMemory)
-            AemsRWSamplePlayer(GetEnvironment(), lpPlayerVoice);
-        lpPlayer->mpRwacSystem = lpSystem;
-
-        rw::audio::core::SndPlayer1::FileInfo lFileInfo = {};
-        rw::audio::core::SndPlayer1::GetFileInfo(apParams, &lFileInfo);
-        lpPlayer->mNumChannels = lFileInfo.numChannels;
-        if (lFileInfo.sampleRate)
-            lpPlayer->mSampleLength = static_cast<f64>(lFileInfo.numSamples) /
-                                      static_cast<f64>(lFileInfo.sampleRate);
-        CGS_ASSERT(lpPlayer->mNumChannels >= 1 &&
-                   lpPlayer->mNumChannels <= AemsRWSamplePlayer::KU_MAX_SAMPLE_CHANNELS,
-                   "mNumChannels");
-        if (lpPlayer->mNumChannels < 1 ||
-            lpPlayer->mNumChannels > AemsRWSamplePlayer::KU_MAX_SAMPLE_CHANNELS)
-        {
-            lpPlayer->Release();
-            return 0;
-        }
-
-        f32 lfOne = 1.0f;
-        rw::audio::core::PlugInConfig laMain[10] = {};
-        u32 luStage = 0;
-        const u32 luChannels = lpPlayer->mNumChannels;
-        AddStage(laMain, luStage, &lfOne, mSndPlayer1Handle, luChannels);
-        AddStage(laMain, luStage, 0, mRechannelHandle, luChannels);
-        AddStage(laMain, luStage, 0, mResampleHandle, luChannels);
-        AddStage(laMain, luStage, 0, mGainHandle, luChannels);
-        if (luChannels == 1)
-        {
-            AddStage(laMain, luStage, 0, mPan2DHandle, 6);
-            AddStage(laMain, luStage, 0, mSendHandle, 6);
+            for (int i = 0; i < lpThis->mNumChannels; i++)
+            {
+                mainRouteIndex[i] = plugInIndex++;
+                mainPlugInConfig[mainRouteIndex[i]].plugInHandle = mRouteHandle;
+                mainPlugInConfig[mainRouteIndex[i]].pConstructorParams = 0;
+                mainPlugInConfig[mainRouteIndex[i]].outputChannels = lpThis->mNumChannels;
+                CGS_ASSERT_AT(plugInIndex <= MAINVOICE_MAX_INDEX, "plugInIndex <= MAINVOICE_MAX_INDEX", CGS_ARTIST_FILE, 562);
+            }
         }
         else
         {
-            for (u32 luChannel = 0; luChannel < luChannels; ++luChannel)
-                // ARTIST 826C2B24..28: each Route sees every source channel.
-                AddStage(laMain, luStage, 0, mRouteHandle, luChannels);
+            mainPan2dIndex = plugInIndex;
+            mainPlugInConfig[mainPan2dIndex].plugInHandle = mPan2DHandle;
+            mainPlugInConfig[mainPan2dIndex].pConstructorParams = 0;
+            mainPlugInConfig[mainPan2dIndex].outputChannels = 6;
+            plugInIndex++;
+            mainSendDryIndex = plugInIndex;
+            mainPlugInConfig[mainSendDryIndex].plugInHandle = mSendHandle;
+            mainPlugInConfig[mainSendDryIndex].pConstructorParams = 0;
+            mainPlugInConfig[mainSendDryIndex].outputChannels = 6;
+            plugInIndex++;
+            CGS_ASSERT_AT(plugInIndex <= MAINVOICE_MAX_INDEX, "plugInIndex <= MAINVOICE_MAX_INDEX", CGS_ARTIST_FILE, 579);
         }
 
-        rw::audio::core::PlugIn** lppMainPlugins = 0;
-        lpPlayer->mpVoice = rw::audio::core::Voice::CreateInstance(
-            0, static_cast<int>(luStage), laMain, &lppMainPlugins, lpSystem);
-        if (!lpPlayer->mpVoice)
+        rw::audio::core::PlugIn** mainPlugInPtrs;
+        lpThis->mpVoice = rw::audio::core::Voice::CreateInstance(
+            0, plugInIndex, mainPlugInConfig, &mainPlugInPtrs, rw::audio::core::System::GetInstance());
+        if (!lpThis->mpVoice)
         {
-            lpPlayer->Release();
+            CGS_FAIL_AT("Failed to allocate Aems Voice", CGS_ARTIST_FILE, 589);
+            rw::audio::core::Voice::Release(lpThis->mpVoice);
             return 0;
         }
 
-        lpPlayer->mpSndPlayer = lppMainPlugins[0];
-        lpPlayer->mpResample = lppMainPlugins[2];
-        lpPlayer->mpGain = lppMainPlugins[3];
-        rw::audio::core::PlugIn::SetAttribute(lpPlayer->mpResample, 0, 1.0f);
-        rw::audio::core::PlugIn::SetAttribute(lpPlayer->mpGain, 0, 1.0f);
-        rw::audio::core::Voice::SetPriority(
-            lpPlayer->mpVoice, static_cast<f32>(aiNumOutputs) * 0.01f);
+        lpThis->mpSndPlayer = mainPlugInPtrs[mainSndPlayerIndex];
+        lpThis->mpResample = mainPlugInPtrs[mainResampleIndex];
+        lpThis->mpGain = mainPlugInPtrs[mainGainIndex];
 
-        rw::audio::core::SubMix* lpInternalSubmix =
-            reinterpret_cast<rw::audio::core::SubMix*>(
-                lpPlayerVoice->GetInternalSubmix());
-        if (luChannels == 1)
+        rw::audio::core::PlugIn::SetAttribute(lpThis->mpResample, 0, 1.0f);
+        lpThis->mfPreviousPitch = 1.0f;
+        rw::audio::core::PlugIn::SetAttribute(lpThis->mpGain, 0, 1.0f);
+        lpThis->mfPreviousDry = 1.0f;
+
+        rw::audio::core::PlugIn* pRoute[6];
+        if (lpThis->mNumChannels > 1)
         {
-            lpPlayer->mNumPannerVoices = 1;
-            lpPlayer->mpPan2D[0] = lppMainPlugins[4];
-            // ARTIST 826C2D08 leaves mpSendWet null. The dry Send stays
-            // local (r30 at 826C2F60), so wet controls cannot mute it.
-            rw::audio::core::PlugIn* lpDrySend = lppMainPlugins[5];
-            if (apOutputs)
+            for (int i = 0; i < lpThis->mNumChannels; i++)
+                pRoute[i] = mainPlugInPtrs[mainRouteIndex[i]];
+        }
+
+        // The sample priority is in hundredths (ARTIST 0x82002138).
+        float fpriority = static_cast<float>(lnSamplePriority) * 0.01f;
+        rw::audio::core::Voice::SetPriority(lpThis->mpVoice, fpriority);
+
+        rw::audio::core::SndPlayer1::PlayParams playParams;
+        playParams.startTime = 0.0;
+        playParams.expelMode = 1.0f;
+        playParams.pRamData = lpRamSample;
+        playParams.pStreamFilePath = pStreamFilePath;
+        playParams.streamFileOffset = static_cast<double>(streamFileOffset);
+        if (playParams.streamFileOffset < 0.0)
+            playParams.streamFileOffset = 0.0;
+        lpThis->mpSndPlayer->Event(0, &playParams);
+        lpThis->mRequestHandle = playParams.requestHandle;
+
+        // ARTIST has no wet bus either (0x826C2D08).
+        lpThis->mpSendWet = 0;
+
+        lpThis->mNumPannerVoices = lpThis->mNumChannels;
+        if (lpThis->mNumChannels == 6)
+        {
+            lpThis->mNumPannerVoices = 5;
+
+            rw::audio::core::Route::ConnectByPointerParams connectByPointerParams;
+            CGS_ASSERT_AT(lAemsPlayerVoice->GetInternalSubmix(), "lAemsPlayerVoice->GetInternalSubmix()", CGS_ARTIST_FILE, 688);
+            connectByPointerParams.pSubMix = lAemsPlayerVoice->GetInternalSubmix();
+            connectByPointerParams.sourceChannel = 5.0f; // ARTIST 0x820ABCD8
+            connectByPointerParams.targetChannel = 5.0f;
+            connectByPointerParams.numChannels = 1.0f;
+            pRoute[5]->Event(0, &connectByPointerParams);
+        }
+
+        rw::audio::core::PlugIn* pSubMix[5];
+        rw::audio::core::PlugIn* pSendDry[5];
+        if (lpThis->mNumChannels > 1)
+        {
+            for (int i = 0; i < lpThis->mNumPannerVoices; i++)
             {
-                const f32 lfAzimuth = static_cast<f32>(apOutputs[0]) *
-                                      0.0054931641f;
-                rw::audio::core::PlugIn::SetAttribute(
-                    lpPlayer->mpPan2D[0], 0, lfAzimuth);
-                lpPlayer->mafPreviousAzimuths[0] = lfAzimuth;
+                rw::audio::core::PlugIn** subMixVoicePtrs;
+                lpThis->mpPannerVoice[i] = rw::audio::core::Voice::CreateInstance(
+                    1, 3, mAemsSubMixPlugInConfig, &subMixVoicePtrs, rw::audio::core::System::GetInstance());
+                if (!lpThis->mpPannerVoice[i])
+                {
+                    rw::audio::core::Voice::Release(lpThis->mpVoice);
+                    return 0;
+                }
+
+                pSubMix[i] = subMixVoicePtrs[0];
+                lpThis->mpPan2D[i] = subMixVoicePtrs[1];
+                pSendDry[i] = subMixVoicePtrs[2];
+                rw::audio::core::Voice::SetPriority(lpThis->mpPannerVoice[i], fpriority);
+
+                // 360 degrees over 65536 (ARTIST 0x820AD9B0).
+                f32 lfAzimuth = static_cast<f32>(lpSampleAzimuths[i]) * 0.0054931641f;
+                rw::audio::core::PlugIn::SetAttribute(lpThis->mpPan2D[i], 0, lfAzimuth);
+                lpThis->mafPreviousAzimuths[i] = lfAzimuth;
+
+                rw::audio::core::Send::ConnectByPointerParams connectByPointerParams;
+                CGS_ASSERT_AT(lAemsPlayerVoice->GetInternalSubmix(), "lAemsPlayerVoice->GetInternalSubmix()", CGS_ARTIST_FILE, 764);
+                connectByPointerParams.pSubMix = lAemsPlayerVoice->GetInternalSubmix();
+                pSendDry[i]->Event(0, &connectByPointerParams);
+
+                rw::audio::core::Route::ConnectByPointerParams routeConnectByPointerParams;
+                routeConnectByPointerParams.pSubMix = pSubMix[i];
+                routeConnectByPointerParams.sourceChannel = static_cast<float>(i);
+                routeConnectByPointerParams.targetChannel = 0.0f;
+                routeConnectByPointerParams.numChannels = 1.0f;
+                pRoute[i]->Event(0, &routeConnectByPointerParams);
             }
-            void* lapTarget[1] = { lpInternalSubmix };
-            lpDrySend->Event(0, lapTarget);
         }
         else
         {
-            lpPlayer->mNumPannerVoices = static_cast<u8>(
-                luChannels == 6 ? 5 : luChannels);
-            for (u32 luChannel = 0;
-                 luChannel < lpPlayer->mNumPannerVoices; ++luChannel)
-            {
-                rw::audio::core::PlugInConfig laPanner[3] = {};
-                for (u32 luConfig = 0; luConfig < 3; ++luConfig)
-                {
-                    laPanner[luConfig].pConstructorParams =
-                        maAemsSubMixPlugInConfig[luConfig].mpInitialValue;
-                    laPanner[luConfig].plugInHandle = reinterpret_cast<
-                        rw::audio::core::PlugInDescRunTime*>(
-                            maAemsSubMixPlugInConfig[luConfig].muPlugInHandle);
-                    laPanner[luConfig].outputChannels =
-                        maAemsSubMixPlugInConfig[luConfig].mu8ChannelCount;
-                }
-                rw::audio::core::PlugIn** lppPannerPlugins = 0;
-                lpPlayer->mpPannerVoice[luChannel] =
-                    rw::audio::core::Voice::CreateInstance(
-                        1, 3, laPanner, &lppPannerPlugins, lpSystem);
-                if (!lpPlayer->mpPannerVoice[luChannel])
-                    continue;
-                // ARTIST 826C2DE8/2E08 uses the main voice priority.
-                rw::audio::core::Voice::SetPriority(
-                    lpPlayer->mpPannerVoice[luChannel],
-                    static_cast<f32>(aiNumOutputs) * 0.01f);
-                lpPlayer->mpPan2D[luChannel] = lppPannerPlugins[1];
-                if (apOutputs)
-                {
-                    const f32 lfAzimuth = static_cast<f32>(apOutputs[luChannel]) *
-                                          0.0054931641f;
-                    rw::audio::core::PlugIn::SetAttribute(
-                        lpPlayer->mpPan2D[luChannel], 0, lfAzimuth);
-                    lpPlayer->mafPreviousAzimuths[luChannel] = lfAzimuth;
-                }
-                void* lapTarget[1] = { lpInternalSubmix };
-                // ARTIST 0x826C2E74 calls PlugIn::Event for the send.
-                lppPannerPlugins[2]->Event(0, lapTarget);
+            lpThis->mpPan2D[0] = mainPlugInPtrs[mainPan2dIndex];
+            pSendDry[0] = mainPlugInPtrs[mainSendDryIndex];
 
-                rw::audio::core::RouteConnectEvent lRoute = {};
-                lRoute.mpSubMix = reinterpret_cast<rw::audio::core::SubMix*>(
-                    lppPannerPlugins[0]);
-                lRoute.mfGain0 = static_cast<f32>(luChannel);
-                lRoute.mfGain1 = 0.0f;
-                lRoute.mfGain2 = 1.0f;
-                // ARTIST 0x826C2EB0 dispatches through the route's event slot.
-                lppMainPlugins[4 + luChannel]->Event(0, &lRoute);
-            }
-            if (luChannels == 6)
+            f32 lfAzimuth = static_cast<f32>(lpSampleAzimuths[0]) * 0.0054931641f; // ARTIST 0x820AD9B0
+            rw::audio::core::PlugIn::SetAttribute(lpThis->mpPan2D[0], 0, lfAzimuth);
+            lpThis->mafPreviousAzimuths[0] = lfAzimuth;
+
+            if (lAemsPlayerVoice->GetInternalSubmix())
             {
-                rw::audio::core::RouteConnectEvent lRoute = {};
-                lRoute.mpSubMix = lpInternalSubmix;
-                lRoute.mfGain0 = 5.0f;
-                lRoute.mfGain1 = 5.0f;
-                lRoute.mfGain2 = 1.0f;
-                lppMainPlugins[9]->Event(0, &lRoute);
+                rw::audio::core::Send::ConnectByPointerParams connectByPointerParams;
+                CGS_ASSERT_AT(lAemsPlayerVoice->GetInternalSubmix(), "lAemsPlayerVoice->GetInternalSubmix()", CGS_ARTIST_FILE, 793);
+                connectByPointerParams.pSubMix = lAemsPlayerVoice->GetInternalSubmix();
+                pSendDry[0]->Event(0, &connectByPointerParams);
             }
         }
 
-        rw::audio::core::SndPlayer1::PlayLegacyParams lPlay = {};
-        lPlay.startTime = 0.0;
-        lPlay.streamFileOffset = static_cast<f64>((std::max)(aiValue, 0));
-        lPlay.pStreamFilePath = apcName;
-        lPlay.pRamData = apParams;
-        lPlay.streamPoolGuid = 0;
-        lPlay.expelMode = 1.0f;
-        lpPlayer->mpSndPlayer->Event(0, &lPlay);
-        lpPlayer->mRequestHandle = lPlay.requestHandle;
-
-        return lpPlayer;
+        lpThis->mpRwacSystem = rw::audio::core::System::GetInstance();
+        return lpThis;
     }
     // The console body @0x8284CB38 is a bare `blr` (raw 4E 80 00 20) -- an ICF-shared
     // empty function. This empty body is therefore the FAITHFUL one, not a stub:

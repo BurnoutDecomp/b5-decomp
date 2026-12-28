@@ -24,6 +24,9 @@ namespace core
 class Snd9Service : public PlugIn
 {
 public:
+    // Declared inline in the X360 audio PDB (line 26 of its header); the destructor is the compiler's.
+    Snd9Service() {}
+
     static const u32 GUID = 0x53395330u;                                   // 'S9S0'
     static PlugInDescRunTime *GetPlugInDescRunTime();                      // @0x82B9BB28
 

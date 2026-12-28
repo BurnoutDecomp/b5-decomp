@@ -61,7 +61,7 @@ void UserMusicArbiter::SourceScaling(f32 startVolume, f32 endVolume, Mixer *mixe
 
     SampleBuffer *source = mixer->mpSrcBuffer;
     const f32 step = (endVolume - startVolume) * (1.0f / Mixer::KU_FRAME_SIZE);
-    for (u32 channel = 0; channel < mOutputChannels; ++channel)
+    for (u32 channel = 0; channel < GetOutputChannels(); ++channel)
     {
         f32 *sample = source->LockChannel(channel);
         f32 gain = startVolume;
@@ -94,7 +94,7 @@ BufferStatus UserMusicArbiter::Process(PlugIn *plugIn, Mixer *mixer, bool)
     }
     else if (!mPreviousTitleHasControl)
     {
-        for (u32 channel = 0; channel < arbiter->mOutputChannels; ++channel)
+        for (u32 channel = 0; channel < arbiter->GetOutputChannels(); ++channel)
             XMemSet(source->LockChannel(channel), 0, sizeof(f32) * Mixer::KU_FRAME_SIZE);
     }
     return BUFFERSTATUS_AVAILABLE;

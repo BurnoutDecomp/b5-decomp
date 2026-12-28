@@ -49,7 +49,6 @@ static PlugInDescRunTime g_Pan2DDesc = {
 static f32 gFrontAngle = 45.0f;
 static f32 gRearAngle = 135.0f;
 
-static const f32 KF_DEG2RAD = 0.017453292f; // 0x8217F364
 
 // -------------------------------------------------------------------------------------
 // GetSize @0x82B982C0 -- the plug-in's instance size in bytes.
@@ -104,13 +103,13 @@ void Pan2D::SpeakerConfig()
 {
     if (mConstructorPresent)
     {
-        mFrontAngle = mConstructorFrontAngle * KF_DEG2RAD;
-        mRearAngle = mConstructorRearAngle * KF_DEG2RAD;
+        mFrontAngle = mConstructorFrontAngle * 0.017453292f;
+        mRearAngle = mConstructorRearAngle * 0.017453292f;
     }
     else
     {
-        mFrontAngle = gFrontAngle * KF_DEG2RAD;
-        mRearAngle = gRearAngle * KF_DEG2RAD;
+        mFrontAngle = gFrontAngle * 0.017453292f;
+        mRearAngle = gRearAngle * 0.017453292f;
     }
 
     mFrontProjection = 2.0f * std::cos(mFrontAngle);
@@ -130,7 +129,7 @@ void Pan2D::SpeakerConfig()
 void Pan2D::ComputeZeroRadiusLevels()
 {
     f32 centre = 0.0f;
-    if (mOutputChannels == 6)
+    if (GetOutputChannels() == 6)
         centre = mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32; // +0x38
 
     const f32 front = (1.0f - centre) / mFrontProjection;     // +0x74
@@ -153,8 +152,8 @@ void Pan2D::ComputeZeroRadiusLevels()
 // -------------------------------------------------------------------------------------
 void Pan2D::ComputeLevels()
 {
-    const u32 numOutputChannels = mOutputChannels;
-    const f32 azimuth = mAttribute[ATTRIBUTE_SETAZIMUTH].f32 * KF_DEG2RAD;
+    const u32 numOutputChannels = GetOutputChannels();
+    const f32 azimuth = mAttribute[ATTRIBUTE_SETAZIMUTH].f32 * 0.017453292f;
     const f32 radius = mAttribute[ATTRIBUTE_SETRADIUS].f32;
     const f32 centerLevel = mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;
     const f32 mainLevel = mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;
@@ -262,7 +261,7 @@ void Pan2D::ComputeLevels()
 void Pan2D::RampPanOutput(SampleBuffer *pDstSampleBuffer, SampleBuffer *pSrcSampleBuffer, f32 *oldLevels)
 {
     f32 increments[6];
-    const u32 numOutputChannels = mOutputChannels;
+    const u32 numOutputChannels = GetOutputChannels();
     for (u32 i = 0; i < numOutputChannels; ++i)
         increments[i] = (mLevel[i] - oldLevels[i]) * (1.0f / 64.0f); // 0x820ADC00
 
@@ -307,8 +306,8 @@ BufferStatus Pan2D::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity)
         self->ComputeLevels();
     }
 
-    const u32 numOutputChannels = self->mOutputChannels;
-    const f32 azimuth = self->mAttribute[ATTRIBUTE_SETAZIMUTH].f32 * KF_DEG2RAD;
+    const u32 numOutputChannels = self->GetOutputChannels();
+    const f32 azimuth = self->mAttribute[ATTRIBUTE_SETAZIMUTH].f32 * 0.017453292f;
     const f32 radius = self->mAttribute[ATTRIBUTE_SETRADIUS].f32;
     const f32 centerLevel = self->mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;
     const f32 mainLevel = self->mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;
@@ -375,7 +374,7 @@ BufferStatus Pan2D::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity)
 bool Pan2D::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
 {
     Pan2D *self = static_cast<Pan2D *>(pPlugIn);
-    Initialize(self, offsetof(Pan2D, mAttribute));
+    Initialize(self, reinterpret_cast<uintptr_t>(self->mAttribute) - reinterpret_cast<uintptr_t>(self));
 
     if (pConstructorParams)
     {

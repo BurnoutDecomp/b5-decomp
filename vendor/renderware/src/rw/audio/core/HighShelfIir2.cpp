@@ -99,7 +99,7 @@ bool HighShelfIir2::CreateInstance(PlugIn* instance, void* /*context*/)
     HighShelfIir2* self = static_cast<HighShelfIir2*>(instance);
     // Reference plugin.h:1776 Initialize<T>: placement construction (vtable, six Iir2
     // constructors) and the attribute table at +0x28 (ARTIST li r4,0x28 before the call).
-    Initialize(self, offsetof(HighShelfIir2, mAttribute));
+    Initialize(self, reinterpret_cast<uintptr_t>(self->mAttribute) - reinterpret_cast<uintptr_t>(self));
 
     self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 96000.0f;                    // stfs flt_820AA8F0 -> 0x28
     self->mAttribute[ATTRIBUTE_SETGAIN].f32 = 1.0f;                              // stfs flt_82001C98 -> 0x30
@@ -129,7 +129,7 @@ int HighShelfIir2::Process(AudioProcessContext *ctx)
     {
         if (mFilterState == FILTERSTATE_ON)
         {
-            for (u32 ch = 0; ch < mOutputChannels; ++ch)
+            for (u32 ch = 0; ch < GetOutputChannels(); ++ch)
                 mIir2[ch].ClearBuffer();
             mFilterState = FILTERSTATE_OFF;
         }
@@ -151,7 +151,7 @@ int HighShelfIir2::Process(AudioProcessContext *ctx)
 
         AudioChannelBuffer *src = ctx->mpSrcBuffer;
         AudioChannelBuffer *dst = ctx->mpDstBuffer;
-        for (u32 ch = 0; ch < mOutputChannels; ++ch)
+        for (u32 ch = 0; ch < GetOutputChannels(); ++ch)
         {
             mIir2[ch].Filter(dst->mpSamples + dst->muStride * ch,
                               src->mpSamples + src->muStride * ch,

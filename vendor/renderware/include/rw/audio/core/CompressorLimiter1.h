@@ -129,6 +129,19 @@ private:
     }
 };
 
+// Rounds half away from zero. The audio PDB's line table gives each rounding in Compressor1::Configure and
+// Limiter1::Configure one source line (limiter1process.cpp 111 and 112), so it is an inline function; no
+// build gives its name.
+inline s32 RoundHalfAwayFromZero(f32 afValue)
+{
+    s32 result;
+    if (afValue >= 0.0f)
+        result = static_cast<s32>(afValue + 0.5f);
+    else
+        result = static_cast<s32>(afValue - 0.5f);
+    return result;
+}
+
 } // namespace core
 } // namespace audio
 } // namespace rw

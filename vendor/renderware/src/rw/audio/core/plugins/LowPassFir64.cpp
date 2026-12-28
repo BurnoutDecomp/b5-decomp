@@ -16,7 +16,7 @@ namespace core
 
 namespace
 {
-const f32 kPi = 3.1415927410125732f;
+const f32 kLowPassPi = 3.1415927410125732f;
 }
 
 ChannelMapPair LowPassFir64::sChannelMaps[] = {
@@ -58,7 +58,7 @@ bool LowPassFir64::CreateInstance(PlugIn *plugIn, void *)
     CGS_STATIC_ASSERT(offsetof(LowPassFir64, mCoefficients) == 0x30, "ARTIST coefficient table");
     CGS_STATIC_ASSERT(offsetof(LowPassFir64, mFir64Offset) == 0xB8, "ARTIST FIR offset");
     LowPassFir64 *filter = static_cast<LowPassFir64 *>(plugIn);
-    Initialize(filter, offsetof(LowPassFir64, mAttribute));
+    Initialize(filter, reinterpret_cast<uintptr_t>(filter->mAttribute) - reinterpret_cast<uintptr_t>(filter));
 
     filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 1000000.0f;
     filter->mLastNormalizedFrequency = 1000000.0f;
@@ -66,12 +66,12 @@ bool LowPassFir64::CreateInstance(PlugIn *plugIn, void *)
     filter->SetDecay(FILTER_ORDER);
 
     // ARTIST sizes the kernel here and drops the result.
-    Fir64::GetSize(filter->mOutputChannels, FILTER_ORDER);
+    Fir64::GetSize(filter->GetOutputChannels(), FILTER_ORDER);
 
     // ARTIST aligns the kernel following the derived object to eight bytes.
     const uintptr_t start = reinterpret_cast<uintptr_t>(filter + 1);
     const uintptr_t firStorage = (start + 7) & ~static_cast<uintptr_t>(7);
-    Fir64::CreateInstance(filter->mpSystemUseGetSystemAccessor, filter->mOutputChannels, FILTER_ORDER, firStorage);
+    Fir64::CreateInstance(filter->GetSystem(), filter->GetOutputChannels(), FILTER_ORDER, firStorage);
     filter->mFir64Offset = static_cast<u16>(firStorage - reinterpret_cast<uintptr_t>(filter));
     return true;
 }
@@ -85,11 +85,11 @@ void LowPassFir64::CalculateFilterCoefficients(f32 frequency)
     {
         const f32 position = static_cast<f32>(tap);
         const f32 numerator = static_cast<f32>(sin(position * frequency));
-        *coefficient++ = numerator / (position * kPi);
+        *coefficient++ = numerator / (position * kLowPassPi);
         ++tap;
     }
 
-    mCoefficients[FILTER_ORDER / 2] = frequency * (1.0f / kPi);
+    mCoefficients[FILTER_ORDER / 2] = frequency * (1.0f / kLowPassPi);
     fir->HammingWindow(mCoefficients, FILTER_ORDER);
 }
 
@@ -97,10 +97,10 @@ BufferStatus LowPassFir64::Process(PlugIn *plugIn, Mixer *mixer, bool)
 {
     LowPassFir64 *filter = static_cast<LowPassFir64 *>(plugIn);
     Fir64 *fir = reinterpret_cast<Fir64 *>(reinterpret_cast<char *>(filter) + filter->mFir64Offset);
-    f32 frequency = (filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 / mixer->mpFormat->mfSampleRate) * (2.0f * kPi);
-    if (!(frequency < kPi))
+    f32 frequency = (filter->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 / mixer->mpFormat->mfSampleRate) * (2.0f * kLowPassPi);
+    if (!(frequency < kLowPassPi))
     {
-        if (filter->mLastNormalizedFrequency < kPi)
+        if (filter->mLastNormalizedFrequency < kLowPassPi)
             fir->ClearBuffer();
         filter->mLastNormalizedFrequency = frequency;
     }

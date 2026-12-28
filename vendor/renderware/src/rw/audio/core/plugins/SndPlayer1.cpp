@@ -141,13 +141,13 @@ bool SndPlayer1::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
         maxRequests = 1;
 
     SndPlayer1 *pThis = static_cast<SndPlayer1 *>(pPlugIn);
-    Initialize<SndPlayer1>(pThis, offsetof(SndPlayer1, mAttribute));
+    Initialize<SndPlayer1>(pThis, reinterpret_cast<uintptr_t>(pThis->mAttribute) - reinterpret_cast<uintptr_t>(pThis));
 
     uintptr_t pMemBlock = reinterpret_cast<uintptr_t>(pThis) + sizeof(SndPlayer1);
     uintptr_t pDeclickBuffer;
     uintptr_t pRequestInternalArray;
     pThis->mbTimerAdded = false;
-    LinearAlloc(pDeclickBuffer, pMemBlock, sizeof(f32) * pThis->mOutputChannels, 8);
+    LinearAlloc(pDeclickBuffer, pMemBlock, sizeof(f32) * pThis->GetOutputChannels(), 8);
     pThis->mDeclickBufferOffset =
         static_cast<u16>(pDeclickBuffer - reinterpret_cast<uintptr_t>(pThis));
     LinearAlloc(pRequestInternalArray, pMemBlock, sizeof(RequestInternal) * maxRequests, 8);
@@ -155,7 +155,7 @@ bool SndPlayer1::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
         static_cast<u16>(pRequestInternalArray - reinterpret_cast<uintptr_t>(pThis));
 
     // One block holds the request handle counter, then the RequestExternal array at +4.
-    pThis->mpRequestHandle = static_cast<f32 *>(pThis->mpSystemUseGetSystemAccessor->Alloc(
+    pThis->mpRequestHandle = static_cast<f32 *>(pThis->GetSystem()->Alloc(
         sizeof(f32) + sizeof(RequestExternal) * maxRequests,
         "SndPlayer1 RequestHandle and RequestExternal array", 16, 0));
     if (!pThis->mpRequestHandle)
@@ -166,7 +166,7 @@ bool SndPlayer1::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
     for (unsigned int i = 0; i < maxRequests; i++)
         pThis->GetRequestInternal(i)->state = REQUESTSTATE_FREE;
 
-    pThis->mMaxChannels = pThis->mOutputChannels;
+    pThis->mMaxChannels = pThis->GetOutputChannels();
     pThis->mAttribute[ATTRIBUTE_GETCURRENTREQUEST].f32 = 0.0f;
     pThis->mAttribute[ATTRIBUTE_GETSAMPLELENGTH].f64 = 0.0;
     pThis->mAttribute[ATTRIBUTE_GETSAMPLEPOSITION].f64 = 0.0;
@@ -193,7 +193,7 @@ bool SndPlayer1::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
         pThis->mFeedDesc[i].pChunkInfo = 0;
     }
 
-    if (pThis->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
+    if (pThis->GetSystem()->mTimerManager.AddTimer(
             &pThis->mTimerClient, &SndPlayer1::RwacTimerClient, pThis, "SndPlayer",
             TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
         goto abort;
@@ -254,7 +254,7 @@ BufferStatus SndPlayer1::Declick(Mixer *pMixer)
     const u32 numSamples =
         mNumDeclickSamples < mSamplesRequested ? mNumDeclickSamples : mSamplesRequested;
 
-    for (int channel = 0; channel < mOutputChannels; channel++)
+    for (int channel = 0; channel < GetOutputChannels(); channel++)
     {
         f32 *__restrict pDst = pDstBuffer->LockChannel(channel);
         const f32 delta = pDeclickBuffer[channel] * (1.0f / static_cast<f32>(mNumDeclickSamples));
@@ -267,7 +267,7 @@ BufferStatus SndPlayer1::Declick(Mixer *pMixer)
 
     mNumDeclickSamples = static_cast<u8>(mNumDeclickSamples - numSamples);
     pMixer->SwapBuffers();
-    pMixer->mbChannelCount = mOutputChannels;
+    pMixer->mbChannelCount = GetOutputChannels();
     pMixer->mfSampleRate = mPreviousSampleRate;
     pMixer->mNumSamples = numSamples;
     if (mNumDeclickSamples == 0)
@@ -355,9 +355,9 @@ void SndPlayer1::ReleaseEvent()
 {
     StreamLostCallback(this);
     if (mbTimerAdded == 1)
-        System::RemoveTimer(mpSystemUseGetSystemAccessor, &mTimerClient);
+        System::RemoveTimer(GetSystem(), &mTimerClient);
     if (mpRequestHandle != 0)
-        mpSystemUseGetSystemAccessor->Free(mpRequestHandle, 0);
+        GetSystem()->Free(mpRequestHandle, 0);
 }
 
 void SndPlayer1::GetFileInfo(void* apData, FileInfo* apInfo)
@@ -390,7 +390,7 @@ f64 SndPlayer1::GetSampleLengthAttribute() const
 // block is widened into a PlayParams1 first.
 void SndPlayer1::EventEvent(int event, void *pParameterBuffer)
 {
-    System *pSystem = mpSystemUseGetSystemAccessor;
+    System *pSystem = GetSystem();
 
     if (event == EVENT_PLAY || event == EVENT_PLAY1)
     {
@@ -542,7 +542,7 @@ int SndPlayer1::PlayHandler(Command *pCommand)
 
     pThis->mLastRequestHandleProcessed = pPlayCommand->requestHandle;
     RequestInternal *pRequestInternal = pThis->GetRequestInternal(pThis->mNextFreeRequest);
-    System *pSystem = pThis->mpSystemUseGetSystemAccessor;
+    System *pSystem = pThis->GetSystem();
     if (pRequestInternal->state == REQUESTSTATE_FREE)
     {
         RequestExternal *pRequestExternal = &pThis->mpRequestExternal[pThis->mNextFreeRequest];
@@ -587,7 +587,7 @@ int SndPlayer1::PlayHandler(Command *pCommand)
 
             pRequestExternal->pStreamPool = StreamPool::GetInstance(pPlayCommand->streamPoolGuid);
             pRequestExternal->streamHandle = pRequestExternal->pStreamPool->AcquireStream(
-                pThis->mpVoice->mfPriority, &SndPlayer1::StreamLostCallback, pThis);
+                pThis->GetVoice()->mfPriority, &SndPlayer1::StreamLostCallback, pThis);
             if (!pRequestExternal->streamHandle)
             {
                 pRequestInternal->numSamples = 0;
@@ -688,7 +688,7 @@ int SndPlayer1::ModifyStartTimeHandler(Command *rawCommand)
         if (request->requestHandle != command->requestHandle ||
             !self->IsRequestActive(request->state))
             continue;
-        if (request->startTime > self->mpSystemUseGetSystemAccessor->mfSystemTime)
+        if (request->startTime > self->GetSystem()->mfSystemTime)
             request->startTime = command->startTime;
         break;
     }
@@ -697,7 +697,7 @@ int SndPlayer1::ModifyStartTimeHandler(Command *rawCommand)
 
 void SndPlayer1::RemoveRequest(u32 index)
 {
-    System *system = mpSystemUseGetSystemAccessor;
+    System *system = GetSystem();
     RequestInternal *request = GetRequestInternal(index);
     RequestExternal &external = mpRequestExternal[index];
 
@@ -889,18 +889,18 @@ void *SndPlayer1::GetDecoderHandle(DecoderRegistry *pDecoderRegistry, int codec)
 // StartRequest @0x82BA6438. DWARF sndplayer1.cpp:2367-2439 gives the locals and the abort label.
 bool SndPlayer1::StartRequest(unsigned int requestIndex)
 {
-    System *pSystem = mpSystemUseGetSystemAccessor;
+    System *pSystem = GetSystem();
     RequestInternal *pRequestInternal = GetRequestInternal(requestIndex);
     RequestExternal *pRequestExternal = &mpRequestExternal[requestIndex];
 
     pSystem->Lock();
 
-    DecoderRegistry *pDecoderRegistry = System::GetDecoderRegistry(mpSystemUseGetSystemAccessor);
+    DecoderRegistry *pDecoderRegistry = System::GetDecoderRegistry(GetSystem());
     void *decoderHandle =
         GetDecoderHandle(pDecoderRegistry, pRequestExternal->codec);
     pRequestInternal->pDecoder = pDecoderRegistry->DecoderFactory(
         decoderHandle, pRequestInternal->numChannels, KU_MAX_DECODERFEEDS,
-        mpSystemUseGetSystemAccessor);
+        GetSystem());
     if (!pRequestInternal->pDecoder)
         goto abort;
 
@@ -1158,7 +1158,7 @@ BufferStatus SndPlayer1::Process(PlugIn *pPlugIn, Mixer *pMixer, bool /*disconti
         }
 
         if (pRequestInternal->sampleRate != pThis->mPreviousSampleRate ||
-            pRequestInternal->numChannels != pThis->mOutputChannels)
+            pRequestInternal->numChannels != pThis->GetOutputChannels())
         {
             pMixer->mNumSamples = 0;
             pMixer->mbChannelCount = pRequestInternal->numChannels;
@@ -1206,7 +1206,7 @@ BufferStatus SndPlayer1::Process(PlugIn *pPlugIn, Mixer *pMixer, bool /*disconti
 
             {
                 StackAllocator *pStackAllocator = static_cast<StackAllocator *>(
-                    pThis->mpSystemUseGetSystemAccessor->mpObjectTable);
+                    pThis->GetSystem()->mpObjectTable);
                 pLastTop = pStackAllocator->mpTop;
                 pStackAllocator->mpTop -= (pRequestInternal->decoderInstanceSize + 127) & ~127;
                 pMem = pStackAllocator->mpTop;
@@ -1264,14 +1264,14 @@ BufferStatus SndPlayer1::Process(PlugIn *pPlugIn, Mixer *pMixer, bool /*disconti
                     {
                         pThis->mpLoadedDecoder = 0;
                         static_cast<StackAllocator *>(
-                            pThis->mpSystemUseGetSystemAccessor->mpObjectTable)->mpTop = pLastTop;
+                            pThis->GetSystem()->mpObjectTable)->mpTop = pLastTop;
                     }
                     pThis->AdvanceCurrentRequest();
                     pRequestInternal = pThis->GetRequestInternal(pThis->mCurrentRequest);
                     if (pThis->IsRequestActive(pRequestInternal->state) && pRequestInternal->pDecoder)
                     {
                         StackAllocator *pStackAllocator = static_cast<StackAllocator *>(
-                            pThis->mpSystemUseGetSystemAccessor->mpObjectTable);
+                            pThis->GetSystem()->mpObjectTable);
                         pLastTop = pStackAllocator->mpTop;
                         pStackAllocator->mpTop -= (pRequestInternal->decoderInstanceSize + 127) & ~127;
                         pMem = pStackAllocator->mpTop;
@@ -1301,10 +1301,10 @@ abort:
         pThis->mpLoadedDecoder = 0;
         if (pMem)
             static_cast<StackAllocator *>(
-                pThis->mpSystemUseGetSystemAccessor->mpObjectTable)->mpTop = pLastTop;
+                pThis->GetSystem()->mpObjectTable)->mpTop = pLastTop;
     }
 
-    pMixer->mbChannelCount = pThis->mOutputChannels;
+    pMixer->mbChannelCount = pThis->GetOutputChannels();
     pMixer->mfSampleRate = pThis->mPreviousSampleRate;
     if (samplesDecoded == 0 && samplesSkipped == 0 && pThis->mSamplesRequested != 0)
         return BUFFERSTATUS_UNAVAILABLE;
@@ -1328,7 +1328,7 @@ abort:
 void SndPlayer1::RwacTimerClient(void *pContext, f32 /*timeToNextCall*/)
 {
     SndPlayer1 *pThis = static_cast<SndPlayer1 *>(pContext);
-    if (pThis->mpVoice->mucState == 2)
+    if (pThis->GetVoice()->mucState == 2)
         return;
 
     pThis->FeedCleanup();
@@ -1366,7 +1366,7 @@ void SndPlayer1::RwacTimerClient(void *pContext, f32 /*timeToNextCall*/)
         pRequestExternal = &pThis->mpRequestExternal[requestIndex];
         if (pRequestExternal->streamHandle)
             pRequestExternal->pStreamPool->SetStreamPriority(
-                pRequestExternal->streamHandle, pThis->mpVoice->mfPriority);
+                pRequestExternal->streamHandle, pThis->GetVoice()->mfPriority);
 
         if (pRequestInternal->state == REQUESTSTATE_QUEUED)
         {
@@ -1376,7 +1376,7 @@ void SndPlayer1::RwacTimerClient(void *pContext, f32 /*timeToNextCall*/)
             if (pRequestExternal->codec == 3 && pRequestInternal->startTime == 0.0 &&
                 requestIndex == pThis->mCurrentRequest)
             {
-                pRequestInternal->startTime = pThis->mpSystemUseGetSystemAccessor->mfSystemTime +
+                pRequestInternal->startTime = pThis->GetSystem()->mfSystemTime +
                                               0.005333333333333333 /* 0x820B6460 */;
             }
         }

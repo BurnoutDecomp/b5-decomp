@@ -43,20 +43,7 @@ const f32 Limiter1::ATTACKTIME = 0.05f;         // 0x820047C8
 const f32 Limiter1::INIT_RELEASETIME = 0.1f;    // 0x8215BF00
 const f32 Limiter1::MAX_RELEASETIME = 10.0f;    // 0x8215BF14
 
-namespace
-{
-    // Rounds half away from zero. The audio PDB's line table gives each rounding in Configure one source line
-    // (limiter1process.cpp 111 and 112), so it is an inline function; no build gives its name.
-    s32 RoundHalfAwayFromZero(f32 afValue)
-    {
-        s32 result;
-        if (afValue >= 0.0f)
-            result = static_cast<s32>(afValue + 0.5f);
-        else
-            result = static_cast<s32>(afValue - 0.5f);
-        return result;
-    }
-}
+
 
 // The dispatch thunk for the record's Process slot: the console callback's r3 is the
 // instance and the PC body is already the (instance, ctx, flag) static, so the descriptor
@@ -120,7 +107,7 @@ bool Limiter1::CreateInstance(PlugIn* instance, void* /*context*/)
 {
     Limiter1* self = static_cast<Limiter1*>(instance);
     // Reference plugin.h:1776; ARTIST calls the out-of-line instance (li r4,0x28; bl 0x82BA1418).
-    Initialize(self, offsetof(Limiter1, mAttribute));
+    Initialize(self, reinterpret_cast<uintptr_t>(self->mAttribute) - reinterpret_cast<uintptr_t>(self));
 
     self->mAttribute[ATTRIBUTE_SETTHRESHOLD].f32 = INIT_THRESHOLD;
     self->mAttribute[ATTRIBUTE_SETRELEASETIME].f32 = INIT_RELEASETIME;
@@ -223,7 +210,7 @@ BufferStatus Limiter1::Process(PlugIn *pPlugIn, Mixer *ctx, bool /*discontinuity
         // The kernel reads the source, writes the destination, and performs the src/dst SWAP
         // ITSELF -- which is exactly why this body does not swap (the two must stay distinct
         // while the gain curve is being built in the destination).
-        self->mCompressorLimiter1.Process(ctx, self->mOutputChannels); // lbz +0x21
+        self->mCompressorLimiter1.Process(ctx, self->GetOutputChannels()); // lbz +0x21
     }
     return BUFFERSTATUS_AVAILABLE;
 }

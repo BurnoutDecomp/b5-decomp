@@ -38,20 +38,7 @@ namespace audio
 namespace core
 {
 
-namespace
-{
-    // Rounds half away from zero. The audio PDB's line table gives each rounding in Configure one source line
-    // (limiter1process.cpp 111 and 112, the same code), so it is an inline function; no build gives its name.
-    s32 RoundHalfAwayFromZero(f32 afValue)
-    {
-        s32 result;
-        if (afValue >= 0.0f)
-            result = static_cast<s32>(afValue + 0.5f);
-        else
-            result = static_cast<s32>(afValue - 0.5f);
-        return result;
-    }
-}
+
 
 const f32 Compressor1::INIT_ATTACKTIME = 0.1f;   // 0x8215BF00
 const f32 Compressor1::MAX_ATTACKTIME = 10.0f;   // 0x8215BF14
@@ -99,7 +86,7 @@ bool Compressor1::CreateInstance(PlugIn *instance, void * /*context*/)
 {
     Compressor1 *self = static_cast<Compressor1 *>(instance);
     // Reference plugin.h:1776; ARTIST calls the out-of-line instance 0x82BA12A0 with r4 = 0x28.
-    Initialize(self, offsetof(Compressor1, mAttribute));
+    Initialize(self, reinterpret_cast<uintptr_t>(self->mAttribute) - reinterpret_cast<uintptr_t>(self));
 
     self->mAttribute[ATTRIBUTE_SETTHRESHOLD].f32 = INIT_THRESHOLD;
     self->mAttribute[ATTRIBUTE_SETRATIO].f32 = INIT_RATIO;
@@ -237,7 +224,7 @@ BufferStatus Compressor1::Process(PlugIn *pPlugIn, Mixer *ctx, bool /*discontinu
             self->mLastSampleRate  = lfSampleRate;
         }
 
-        self->mCompressorLimiter1.Process(ctx, self->mOutputChannels);
+        self->mCompressorLimiter1.Process(ctx, self->GetOutputChannels());
     }
     else
     {

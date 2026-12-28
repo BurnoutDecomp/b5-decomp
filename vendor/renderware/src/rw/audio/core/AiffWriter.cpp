@@ -146,8 +146,8 @@ bool AiffWriter::CreateInstance(PlugIn* instance, void* /*context*/)
     self->mbTimerCreated = 0;      // stb 0 -> +0x4D
 
     // Buffer size = muBufferChannels * 512 bytes (rotlwi r4, r10, 9 == <<9).
-    void *buf = self->mpSystemUseGetSystemAccessor->Alloc(
-        static_cast<u32>(self->mOutputChannels) << 9, "rw::audio::core::AiffWriter::mpBuf", 16, 0);
+    void *buf = self->GetSystem()->Alloc(
+        static_cast<u32>(self->GetOutputChannels()) << 9, "rw::audio::core::AiffWriter::mpBuf", 16, 0);
     self->mpBuf = buf; // +0x40
     return buf != 0;
 }
@@ -171,7 +171,7 @@ bool AiffWriter::CreateInstance(PlugIn* instance, void* /*context*/)
 // -------------------------------------------------------------------------------------
 void AiffWriter::EventEvent(int event, void *pParameterBuffer)
 {
-    System *pSystem = mpSystemUseGetSystemAccessor;
+    System *pSystem = GetSystem();
 
     if (event == 0)
     {
@@ -251,11 +251,11 @@ BufferStatus AiffWriter::Process(PlugIn *pPlugIn, Mixer *pMixer, bool)
 
         SampleBuffer *pSrc = pMixer->mpSrcBuffer;
         StackMemoryHandle handle;
-        StackAllocator *pStack = pThis->mpSystemUseGetSystemAccessor->GetStackAllocator();
+        StackAllocator *pStack = pThis->GetSystem()->GetStackAllocator();
         pStack->Alloc(&handle, KI_AIFF_SCRATCH_BYTES);
         s16 *pBuf = static_cast<s16 *>(handle.pMem);
 
-        for (unsigned channel = 0; channel < pThis->mInputChannels; channel++)
+        for (unsigned channel = 0; channel < pThis->GetInputChannels(); channel++)
         {
             f32 *pSamples = pSrc->LockChannel(channel);
             for (int i = 0; i < 256; i++)
@@ -267,14 +267,14 @@ BufferStatus AiffWriter::Process(PlugIn *pPlugIn, Mixer *pMixer, bool)
                     sample = -1.0f;
                 sample *= 32767.0f;
                 s16 temp = static_cast<s16>(sample);
-                char *pDest = reinterpret_cast<char *>(&pBuf[i * pThis->mInputChannels + channel]);
+                char *pDest = reinterpret_cast<char *>(&pBuf[i * pThis->GetInputChannels() + channel]);
                 pDest[0] = reinterpret_cast<char *>(&temp)[0];
                 pDest[1] = reinterpret_cast<char *>(&temp)[1];
             }
         }
 
-        XMemCpy(pThis->mpBuf, pBuf, pThis->mInputChannels * 256 * sizeof(s16));
-        pThis->mpSystemUseGetSystemAccessor->GetStackAllocator()->Free(&handle);
+        XMemCpy(pThis->mpBuf, pBuf, pThis->GetInputChannels() * 256 * sizeof(s16));
+        pThis->GetSystem()->GetStackAllocator()->Free(&handle);
         pThis->mbDataWritten = 1;
     }
     return BUFFERSTATUS_AVAILABLE;
@@ -299,13 +299,14 @@ BufferStatus AiffWriter::Process(PlugIn *pPlugIn, Mixer *pMixer, bool)
 // -------------------------------------------------------------------------------------
 int AiffWriter::StartHandler(Command *pCommandRecord)
 {
-    StartCommand *record = static_cast<StartCommand *>(pCommandRecord);
-    AiffWriter *self = static_cast<AiffWriter *>(record->pObject); // v1 = *(a1+4)
+    AiffWriter *self = static_cast<AiffWriter *>(pCommandRecord->pObject);
 
     // The 82-byte header placeholder: a 12-byte "PlaceHolder\0" tag then 70 zero bytes.
     char header[82];
-    std::memcpy(header, "PlaceHolder", 12); // strcpy -> memcpy(Size=0xC)
+    strcpy(header, "PlaceHolder");
     std::memset(&header[12], 0, 70);
+    int *pSize = reinterpret_cast<int *>(pCommandRecord + 1);
+    char *pFileName = reinterpret_cast<char *>(pSize + 1);
 
     if (!self->mpFile) // *(v1+60)
     {
@@ -313,14 +314,14 @@ int AiffWriter::StartHandler(Command *pCommandRecord)
         self->muSampleFrameCount = 0; // *(v1+68) = 0
         self->muSampleRate       = 0; // *(v1+72) = 0
 
-        self->mpFile = std::fopen(record->mFileName, "wb");
+        self->mpFile = std::fopen(pFileName, "wb");
         if (self->mpFile)
         {
             std::fwrite(header, 1, 82, self->mpFile);
 
             // Register the pump timer in the System TimerManager (collection 1, visible).
             // AddTimer returns 0 on success; the asm tests only its low byte.
-            if (!self->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
+            if (!self->GetSystem()->mTimerManager.AddTimer(
                       &self->mTimerHandle,
                       &AiffWriter::RwacTimerClient,
                       self, "AiffWriter", TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
@@ -330,7 +331,7 @@ int AiffWriter::StartHandler(Command *pCommandRecord)
         }
     }
 
-    return static_cast<int>(record->mSize); // result = *(a1+8)
+    return *pSize;
 }
 
 // -------------------------------------------------------------------------------------
@@ -382,7 +383,7 @@ int AiffWriter::StopHandler(Command *pCommand)
         AIFCCHUNKHDR ach;
         InstrumentChunkStruct aic;
 
-        const int dataSize = pThis->muSampleFrameCount * pThis->mInputChannels * sizeof(s16);
+        const int dataSize = pThis->muSampleFrameCount * pThis->GetInputChannels() * sizeof(s16);
         {
             int aifcDataSize = dataSize + 74;
             strncpy(ach.id, "FORM", 4);
@@ -404,7 +405,7 @@ int AiffWriter::StopHandler(Command *pCommand)
             CopyBytes2(acc.bitspersample, &valueshort);
         }
         {
-            const u16 valueshort = pThis->mInputChannels;
+            const u16 valueshort = pThis->GetInputChannels();
             CopyBytes2(acc.numchannels, &valueshort);
         }
         CopyBytes4(acc.numframes, &pThis->muSampleFrameCount);
@@ -460,7 +461,7 @@ int AiffWriter::StopHandler(Command *pCommand)
 
     if (pThis->mbTimerCreated)
     {
-        System::RemoveTimer(pThis->mpSystemUseGetSystemAccessor, &pThis->mTimerHandle);
+        System::RemoveTimer(pThis->GetSystem(), &pThis->mTimerHandle);
         pThis->mbTimerCreated = 0;
     }
 
@@ -481,7 +482,7 @@ void AiffWriter::ReleaseEvent()
     StopHandler(&rec);
 
     if (mpBuf)
-        mpSystemUseGetSystemAccessor->Free(mpBuf, 0);
+        GetSystem()->Free(mpBuf, 0);
 }
 
 unsigned int AiffWriter::GetPpuTicksEvent() const
@@ -494,7 +495,7 @@ unsigned int AiffWriter::GetPpuTicksEvent() const
 void AiffWriter::RwacTimerClient(void *context, f32)
 {
     AiffWriter *self = static_cast<AiffWriter *>(context);
-    const u32 bytes = self->mInputChannels * KI_AIFF_BLOCK_SAMPLES * sizeof(s16);
+    const u32 bytes = self->GetInputChannels() * KI_AIFF_BLOCK_SAMPLES * sizeof(s16);
     if (!self->mbDataWritten)
         XMemSet(self->mpBuf, 0, bytes);
     std::fwrite(self->mpBuf, 1, bytes, self->mpFile);

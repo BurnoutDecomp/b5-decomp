@@ -46,7 +46,7 @@ int RawPuller2::GetSize()
 // @0x82B9F358
 void RawPuller2::EventEvent(int event, void *pParameterBuffer)
 {
-    System *pSystem = mpSystemUseGetSystemAccessor;
+    System *pSystem = GetSystem();
 
     if (event == EVENT_PLAY)
         pSystem->SetParamHandler(static_cast<PlayParams *>(pParameterBuffer), &RawPuller2::PlayHandler, this);

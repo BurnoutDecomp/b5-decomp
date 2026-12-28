@@ -19,6 +19,9 @@ struct EventDescRunTime;
 class SampleCapture : public PlugIn
 {
 public:
+    // Declared inline in the X360 audio PDB (line 103 of its header); the destructor is the compiler's.
+    SampleCapture() {}
+
     static const u32 GUID = 0x53637030u; // 'Scp0'
 
     typedef void (*RecordingCallbackFunc)(void *pBuffer, u32 numBytes, void *pUserData);

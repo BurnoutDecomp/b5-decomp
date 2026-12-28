@@ -124,7 +124,7 @@ int Route::Process(Route *self, AudioProcessContext *ctx, char /*resetRamp*/)
 // Route::EventEvent @0x82BA3DC8. The parameter block is copied whole into the command.
 void Route::EventEvent(int, void *pParameterBuffer)
 {
-    System *pSystem = mpSystemUseGetSystemAccessor;
+    System *pSystem = GetSystem();
     RouteConnectCommand *pCommand =
         static_cast<RouteConnectCommand *>(pSystem->GetCommandSlot(sizeof(RouteConnectCommand)));
     pCommand->handler = &Route::ConnectByPointerHandler;

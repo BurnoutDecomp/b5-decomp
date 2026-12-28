@@ -41,6 +41,10 @@ struct IFilter
         : mpApplyFunc(0), mpResetFunc(0), miReadLength(0), miChannels(0)
     {
     }
+    // Inline in the X360 audio PDB too (its next line); the derived filters declare none.
+    ~IFilter() {}
+    // Inline in the X360 audio PDB.
+    int GetReadLength() { return miReadLength; }
 
     enum FilterOutputMode
     {

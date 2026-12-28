@@ -82,7 +82,6 @@ static PlugInDescRunTime g_SendDesc = {
 };
 
 // Full mixer frame processed per Process call (li r?, 0x100).
-enum { KI_MIXER_FRAME_SIZE = 256 };
 
 // -------------------------------------------------------------------------------------
 // GetSize @0x82B98300 -- li r3, 0x68 ; blr
@@ -168,7 +167,7 @@ void Send::DisconnectImmediate()
             destination[channel] = &foldback[channel];
         }
 
-        ReChannelGainWrite(destination, source, 1.0f, channels, mInputChannels, 1);
+        ReChannelGainWrite(destination, source, 1.0f, channels, GetInputChannels(), 1);
         mSubMixConnector.Disconnect(foldback);
         for (unsigned channel = 0; channel < 6; ++channel)
             mDeClickValue[channel] = 0.0f;
@@ -217,7 +216,7 @@ BufferStatus Send::Process(PlugIn* plugIn, Mixer* ctx, bool resetRamp)
         return BUFFERSTATUS_AVAILABLE;
     }
 
-    const u32 luInputChannels = self->mInputChannels;              // lbz +0x20 (input channels)
+    const u32 luInputChannels = self->GetInputChannels();              // lbz +0x20 (input channels)
     f32* const pSubMixBuffer = static_cast<f32*>(self->mSubMixConnector.mpSubMixBuffer); // lwz +0x38
     AudioChannelBuffer* srcBuffer = ctx->mpSrcBuffer;             // *(ctx+0x3000C)
 
@@ -228,14 +227,14 @@ BufferStatus Send::Process(PlugIn* plugIn, Mixer* ctx, bool resetRamp)
         lpSrcChannel[lc] = srcBuffer->LockChannel(lc);
 
     for (u32 li = 0; li < luNumSubMixChannels; ++li)
-        lpDstChannel[li] = pSubMixBuffer + KI_MIXER_FRAME_SIZE * li; // +1024 bytes/channel
+        lpDstChannel[li] = pSubMixBuffer + Mixer::KU_FRAME_SIZE * li; // +1024 bytes/channel
 
     if (self->mAttribute[ATTRIBUTE_SETGAIN].f32 != self->mPreviousGain)
         ReChannelGainMixRamp(lpDstChannel, lpSrcChannel, self->mAttribute[ATTRIBUTE_SETGAIN].f32, self->mPreviousGain,
-                             luNumSubMixChannels, luInputChannels, KI_MIXER_FRAME_SIZE);
+                             luNumSubMixChannels, luInputChannels, Mixer::KU_FRAME_SIZE);
     else
         ReChannelGainMix(lpDstChannel, lpSrcChannel, self->mAttribute[ATTRIBUTE_SETGAIN].f32,
-                         luNumSubMixChannels, luInputChannels, KI_MIXER_FRAME_SIZE);
+                         luNumSubMixChannels, luInputChannels, Mixer::KU_FRAME_SIZE);
 
     self->mPreviousGain = self->mAttribute[ATTRIBUTE_SETGAIN].f32; // stfs mAttribute[ATTRIBUTE_SETGAIN].f32, 0x5C
 
@@ -283,7 +282,7 @@ int Send::ConnectByPointerHandler(Command * cmd)
     if (lpSubMix)
     {
         SubMixConnector* lpConn = &lpSend->mSubMixConnector; // conn = send+0x30
-        lpConn->Connect(lpSend->mpVoice, lpSubMix);
+        lpConn->Connect(lpSend->GetVoice(), lpSubMix);
     }
     return static_cast<int>(sizeof(SendConnectByPointerCommand)); // X360: li r3, 0xC @0x82B9FF64
 }
@@ -363,7 +362,7 @@ int Send::ConnectByPointerHandler(Command * cmd)
 // Send::EventEvent @0x82BA3F00
 void Send::EventEvent(int event, void *pParameterBuffer)
 {
-    System *pSystem = mpSystemUseGetSystemAccessor;
+    System *pSystem = GetSystem();
     if (event == EVENT_CONNECTBYPOINTER)
     {
         SendConnectByPointerCommand *pCommand = static_cast<SendConnectByPointerCommand *>(
@@ -497,7 +496,7 @@ int Send::ConnectByNameHandler(Command *pCommand)
     {
         if (strcmp(pName, pSubMix->GetName()) == 0)
         {
-            pThis->mSubMixConnector.Connect(pThis->mpVoice, pSubMix);
+            pThis->mSubMixConnector.Connect(pThis->GetVoice(), pSubMix);
             break;
         }
     }

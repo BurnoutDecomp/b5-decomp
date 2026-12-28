@@ -491,13 +491,13 @@ int ReverbModel1::ConfigureModel(System *)
 
     if (!mbAllPassConfigured || sampleRateChanged == 1)
     {
-        if (mOutputChannels == 1)
+        if (GetOutputChannels() == 1)
         {
             mbAllPassCount = 1;
             mfAllPassGain[0] = 0.7f; // 0x8216F8EC
             miAllPassDelaySamples[0] = 288;
         }
-        else if (mOutputChannels == 2 || mOutputChannels == 4)
+        else if (GetOutputChannels() == 2 || GetOutputChannels() == 4)
         {
             mbAllPassCount = 2;
             mfAllPassGain[0] = 0.63f; // 0x82109E88
@@ -602,7 +602,7 @@ void ReverbModel1::RwacTimerClient(void *pContext, f32)
             pThis->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 != pThis->mfLastDamping ||
             pThis->mfLastSampleRate != 48000.0f /* 0x820AA808 */)
         {
-            pThis->ConfigureModel(pThis->mpSystemUseGetSystemAccessor);
+            pThis->ConfigureModel(pThis->GetSystem());
         }
     }
 }
@@ -645,7 +645,7 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
     SampleBuffer *pSrc = ctx->mpSrcBuffer;
     SampleBuffer *pDst = ctx->mpDstBuffer;
 
-    System *system = self->mpSystemUseGetSystemAccessor;
+    System *system = self->GetSystem();
     StackAllocator *scratch = static_cast<StackAllocator *>(system->mpObjectTable);
     u8 *scratchTop = scratch->mpTop;
     u8 *localBuffer = scratchTop - KI_REVERB_SCRATCH_SAMPLES * sizeof(f32);
@@ -674,7 +674,7 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
     if (!(self->mAttribute[ATTRIBUTE_SETREVERBTIME].f32 > 0.0f))
     {
         // Reverb time has fallen to zero: silence every channel of the frame's src buffer.
-        for (u32 channel = 0; channel < self->mOutputChannels; ++channel)
+        for (u32 channel = 0; channel < self->GetOutputChannels(); ++channel)
             XMemSet(pSrc->LockChannel(channel), 0, 0x400); // XMemSet
     }
     else
@@ -691,7 +691,7 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
 
         // The comb output feeds the all-pass ladder. Copy each tap's channel zero
         // to the other channels served by that tap.
-        const u8 mode = self->mOutputChannels;
+        const u8 mode = self->GetOutputChannels();
         if (mode == 1)
         {
             self->mAllPassDelay[0].ApplyFilter(256, pOldDst, pOldSrc, IFilter::OVERWRITE);
@@ -728,7 +728,7 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
         ctx->SwapBuffers();
     }
 
-    System *owner = self->mpSystemUseGetSystemAccessor;
+    System *owner = self->GetSystem();
     static_cast<StackAllocator *>(owner->mpObjectTable)->mpTop = scratchTop;
     return BUFFERSTATUS_AVAILABLE;
 }
@@ -748,11 +748,10 @@ inline int ReverbModel1::CalculateNumAllPasses(int outputChannels)
 bool ReverbModel1::CreateInstance(PlugIn *pPlugIn, void *)
 {
     ReverbModel1 *pThis = static_cast<ReverbModel1 *>(pPlugIn);
-    f32 numReverbChannels;
-    Initialize<ReverbModel1>(pThis, offsetof(ReverbModel1, mAttribute));
+    Initialize<ReverbModel1>(pThis, reinterpret_cast<uintptr_t>(pThis->mAttribute) - reinterpret_cast<uintptr_t>(pThis));
 
     pThis->mbTimerAdded = 0;
-    const int numAllPasses = CalculateNumAllPasses(pThis->mOutputChannels);
+    const int numAllPasses = CalculateNumAllPasses(pThis->GetOutputChannels());
     pThis->mbAllPassCount = static_cast<u8>(numAllPasses);
 
     pThis->mAttribute[ATTRIBUTE_SETREVERBTIME].f32 = 0.0f;
@@ -763,19 +762,17 @@ bool ReverbModel1::CreateInstance(PlugIn *pPlugIn, void *)
     pThis->mfLastDamping = 1.0f;
 
     for (int i = 0; i < 6; i++)
-        pThis->mCombDelay[i].Init(1, 0, pThis->mComb[i].miReadLength);
+        pThis->mCombDelay[i].Init(1, 0, pThis->mComb[i].GetReadLength());
     for (int i = 0; i < numAllPasses; i++)
-        pThis->mAllPassDelay[i].Init(1, 0, pThis->mAllPass[i].miReadLength);
+        pThis->mAllPassDelay[i].Init(1, 0, pThis->mAllPass[i].GetReadLength());
 
-    if (pThis->mOutputChannels <= 4)
-        numReverbChannels = static_cast<f32>(pThis->mOutputChannels);
+    if (pThis->GetOutputChannels() <= 4)
+        pThis->mfAllPassMixGain = 2.0f / static_cast<f32>(pThis->GetOutputChannels());
     else
-        numReverbChannels = static_cast<f32>(pThis->mOutputChannels) - 1.0f;
-
+        pThis->mfAllPassMixGain = 2.0f / (static_cast<f32>(pThis->GetOutputChannels()) - 1.0f);
     pThis->mbAllPassConfigured = 0;
-    pThis->mfAllPassMixGain = 2.0f / numReverbChannels;
 
-    if (pThis->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
+    if (pThis->GetSystem()->mTimerManager.AddTimer(
             &pThis->mTimer, &ReverbModel1::RwacTimerClient, pThis, "ReverbModel1",
             TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
         goto abort;

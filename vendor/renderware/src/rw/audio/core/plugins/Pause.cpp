@@ -116,7 +116,7 @@ BufferStatus Pause::Process(PlugIn *plugIn, Mixer *mixer, bool)
     if (control == static_cast<f32>(PAUSECONTROL_PAUSED) && self->mPauseState == STATE_PAUSED)
     {
         mixer->mNumSamples = self->mOutputSamplesRequested;
-        for (u32 channel = 0; channel < self->mOutputChannels; ++channel)
+        for (u32 channel = 0; channel < self->GetOutputChannels(); ++channel)
             XMemSet(source->LockChannel(channel), 0, sizeof(f32) * self->mOutputSamplesRequested);
         return BUFFERSTATUS_AVAILABLE;
     }
@@ -154,7 +154,7 @@ BufferStatus Pause::Process(PlugIn *plugIn, Mixer *mixer, bool)
     const u32 tail = frameSamples - rampCount;
     // This is the original fallback gain when there are no output channels.
     f32 gain = 2.0f;
-    for (u32 channel = 0; channel < self->mOutputChannels; ++channel)
+    for (u32 channel = 0; channel < self->GetOutputChannels(); ++channel)
     {
         f32 *input = source->LockChannel(channel);
         f32 *output = destination->LockChannel(channel);

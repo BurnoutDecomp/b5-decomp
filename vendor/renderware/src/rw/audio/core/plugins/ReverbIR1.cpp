@@ -13,13 +13,6 @@ namespace audio
 namespace core
 {
 
-struct EventDescToolSide;
-struct EventDescRunTime
-{
-    int numParameters;
-    EventDescToolSide *pEventDescToolSide;
-};
-
 ChannelMapPair ReverbIR1::sChannelMaps[] = {
     { CHANNELMAPVALUE_STANDARD, CHANNELMAPVALUE_SAMEASINPUT },
     { 1, 2 }, { 1, 4 }, { 1, 6 },
@@ -67,7 +60,7 @@ bool ReverbIR1::CreateInstance(PlugIn *plugIn, void *)
     for (int i = 0; i < MAX_NUMBER_OF_FASTFIRS; i++)
     {
         reverb->mFilter[i].pFilter = 0;
-        reverb->mFastFirEngine[i].SetChannels(reverb->mInputChannels, reverb->mOutputChannels);
+        reverb->mFastFirEngine[i].SetChannels(reverb->GetInputChannels(), reverb->GetOutputChannels());
     }
     reverb->mFilterState = FILTERSTATE_OFF;
     return true;
@@ -75,7 +68,7 @@ bool ReverbIR1::CreateInstance(PlugIn *plugIn, void *)
 
 void ReverbIR1::EventEvent(int event, void *parameterBuffer)
 {
-    System *system = mpSystemUseGetSystemAccessor;
+    System *system = GetSystem();
     if (event == EVENT_APPLYREVERB)
     {
         ApplyReverbCommand *command = reinterpret_cast<ApplyReverbCommand *>(
@@ -115,7 +108,7 @@ int ReverbIR1::ApplyReverbHandler(Command *command)
     const f32 budget = reverb->mFastFirEngine[0].EstimateLoad(
         reverb->mFilter[0].numSamplesPerChannel, reverb->mFilter[0].samplesPerBlock,
         reverb->mFilter[0].samplesPerBlockRetained, Mixer::KU_FRAME_SIZE);
-    Voice *voice = reverb->mpVoice;
+    Voice *voice = reverb->GetVoice();
     if (voice->mfAverageCpuTicks * 64.0f < budget)
     {
         const f32 normalized = budget * (1.0f / 64.0f);
@@ -166,12 +159,12 @@ BufferStatus ReverbIR1::Process(PlugIn *plugIn, Mixer *mixer, bool)
         case FILTERSTATE_ON:
         {
             SampleBuffer *&destinationSlot = mixer->mpDstBuffer;
-            reverb->mFastFirEngine[0].Filter(source, destinationSlot, reverb->mpSystemUseGetSystemAccessor);
+            reverb->mFastFirEngine[0].Filter(source, destinationSlot, reverb->GetSystem());
             mixer->SwapBuffers();
             break;
         }
         case FILTERSTATE_OFF:
-            for (u32 channel = 0; channel < reverb->mOutputChannels; ++channel)
+            for (u32 channel = 0; channel < reverb->GetOutputChannels(); ++channel)
                 XMemSet(source->LockChannel(channel), 0, sizeof(f32) * Mixer::KU_FRAME_SIZE);
             break;
     }

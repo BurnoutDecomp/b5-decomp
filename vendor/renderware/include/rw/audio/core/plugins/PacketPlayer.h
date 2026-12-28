@@ -22,6 +22,9 @@ struct EventDescRunTime;
 class PacketPlayer : public PlugIn
 {
 public:
+    // Declared inline in the X360 audio PDB (line 323 of its header); the destructor is the compiler's.
+    PacketPlayer() {}
+
     static const u32 GUID = 0x50506C30u; // 'PPl0'
 
     enum Attribute

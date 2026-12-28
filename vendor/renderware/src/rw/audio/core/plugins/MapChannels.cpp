@@ -116,7 +116,7 @@ bool MapChannels::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
     MapChannels *pThis = static_cast<MapChannels *>(pPlugIn);
     Initialize(pThis, 0);
 
-    int numChannels = pThis->mOutputChannels;
+    int numChannels = pThis->GetOutputChannels();
     s8 *pMapChannels = reinterpret_cast<s8 *>((reinterpret_cast<uintptr_t>(pThis + 1) + 7) & ~7);
     pThis->mMapChannelsOffset = static_cast<u16>(pMapChannels - reinterpret_cast<s8 *>(pThis));
 
@@ -153,7 +153,7 @@ BufferStatus MapChannels::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontin
         pThis->mInputChannels = static_cast<u8>(inputChannels);
 
     bool passThrough = true;
-    u32 numChannels = inputChannels < pThis->mOutputChannels ? inputChannels : pThis->mOutputChannels;
+    u32 numChannels = inputChannels < pThis->GetOutputChannels() ? inputChannels : pThis->GetOutputChannels();
     for (u32 i = 0; i < numChannels; i++)
     {
         if (static_cast<u32>(pMapChannels[i]) != i)
@@ -165,11 +165,11 @@ BufferStatus MapChannels::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontin
 
     if (passThrough)
     {
-        for (u32 i = inputChannels; i < pThis->mOutputChannels; i++)
+        for (u32 i = inputChannels; i < pThis->GetOutputChannels(); i++)
             XMemSet(pMixer->mpSrcBuffer->LockChannel(i), 0, numSamples * sizeof(f32));
 
         // Written in both arms (the X360 audio PDB has a line of its own, :74, for this one's branch): ARTIST joins the two at 0x82B98130, and `pThis` ranks before the byte count (r24, r23).
-        pMixer->mbChannelCount = pThis->mOutputChannels;
+        pMixer->mbChannelCount = pThis->GetOutputChannels();
     }
     else
     {
@@ -177,7 +177,7 @@ BufferStatus MapChannels::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontin
         {
             SampleBuffer *pSrc = pMixer->mpSrcBuffer;
             SampleBuffer *pDst = pMixer->mpDstBuffer;
-            for (u32 i = 0; i < pThis->mOutputChannels; i++)
+            for (u32 i = 0; i < pThis->GetOutputChannels(); i++)
             {
                 u32 inputChannel = pMapChannels[i];
                 f32 *pDstData = pDst->LockChannel(i);
@@ -188,7 +188,7 @@ BufferStatus MapChannels::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontin
             }
         }
         pMixer->SwapBuffers();
-        pMixer->mbChannelCount = pThis->mOutputChannels;
+        pMixer->mbChannelCount = pThis->GetOutputChannels();
     }
 
     return BUFFERSTATUS_AVAILABLE;
