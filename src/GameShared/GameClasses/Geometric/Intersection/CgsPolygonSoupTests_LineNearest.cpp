@@ -272,6 +272,10 @@ namespace CgsGeometric
         VecFloat lOutParam = GetVecFloat_Two();
         VectorIntrinsic lOutSurfaceTag = VecGetZero();
 
+        // DWARF :1714: neither is read; the result is the comparison at the end.
+        MaskScalar lTrueResult(rw::math::vpl::VecNor(VecGetZero(), VecGetZero()));
+        MaskScalar lFalseResult(VecGetZero());
+
         u16 luQuadCount = lPolygonSoup.GetNumQuads();
         u16 luTriCount = lPolygonSoup.GetNumTriangles();
         u16 luQuad2Count = luQuadCount / 2;
@@ -286,21 +290,22 @@ namespace CgsGeometric
 
         for (luQuad2Index = 0; luQuad2Index < luQuad2Count; luQuad2Index++)
         {
-            Vector3 lQ0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lQ0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lQ0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
-            Vector3 lQ0V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            Vector3 lQ0V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lQ0V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lQ0V2 = laVectors[lpPoly->GetVertexIndex(2)];
+            Vector3 lQ0V3 = laVectors[lpPoly->GetVertexIndex(3)];
             VectorIntrinsic luQ0Flags = lpPoly->LoadTag();
             ++lpPoly;
 
-            Vector3 lQ1V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lQ1V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lQ1V2 = laVectors[lpPoly->mau8VertexIndex[2]];
-            Vector3 lQ1V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            Vector3 lQ1V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lQ1V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lQ1V2 = laVectors[lpPoly->GetVertexIndex(2)];
+            Vector3 lQ1V3 = laVectors[lpPoly->GetVertexIndex(3)];
             VectorIntrinsic luQ1Flags = lpPoly->LoadTag();
             ++lpPoly;
 
-            Mask4 lMask = IntersectLinePolySoupQuadSingleSided2(lQ0V0, lQ0V1, lQ0V2, lQ0V3, lQ1V0, lQ1V1, lQ1V2, lQ1V3,
+            Mask4 lMask;
+            lMask = IntersectLinePolySoupQuadSingleSided2(lQ0V0, lQ0V1, lQ0V2, lQ0V3, lQ1V0, lQ1V1, lQ1V2, lQ1V3,
                                                                 lLineStart, lLineEnd, lT0Result, lT1Result, lT2Result, lT3Result);
 
             VectorIntrinsic lNewParam, lNewPassed;
@@ -324,14 +329,15 @@ namespace CgsGeometric
 
         if (luQuadRemaining)
         {
-            Vector3 lQ0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lQ0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lQ0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
-            Vector3 lQ0V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            Vector3 lQ0V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lQ0V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lQ0V2 = laVectors[lpPoly->GetVertexIndex(2)];
+            Vector3 lQ0V3 = laVectors[lpPoly->GetVertexIndex(3)];
             VectorIntrinsic luQ0Flags = lpPoly->LoadTag();
             ++lpPoly;
 
-            Mask4 lMask = IntersectLinePolySoupQuadSingleSided2(lQ0V0, lQ0V1, lQ0V2, lQ0V3, lQ0V0, lQ0V1, lQ0V2, lQ0V3,
+            Mask4 lMask;
+            lMask = IntersectLinePolySoupQuadSingleSided2(lQ0V0, lQ0V1, lQ0V2, lQ0V3, lQ0V0, lQ0V1, lQ0V2, lQ0V3,
                                                                 lLineStart, lLineEnd, lT0Result, lT1Result, lT1Result, lT1Result);
 
             VectorIntrinsic lNewParam, lNewPassed;
@@ -347,31 +353,32 @@ namespace CgsGeometric
 
         for (luTri4Index = 0; luTri4Index < luTri4Count; luTri4Index++)
         {
-            Vector3 lT0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lT0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lT0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lT0V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lT0V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lT0V2 = laVectors[lpPoly->GetVertexIndex(2)];
             VectorIntrinsic luT0Flags = lpPoly->LoadTag();
             ++lpPoly;
 
-            Vector3 lT1V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lT1V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lT1V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lT1V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lT1V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lT1V2 = laVectors[lpPoly->GetVertexIndex(2)];
             VectorIntrinsic luT1Flags = lpPoly->LoadTag();
             ++lpPoly;
 
-            Vector3 lT2V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lT2V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lT2V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lT2V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lT2V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lT2V2 = laVectors[lpPoly->GetVertexIndex(2)];
             VectorIntrinsic luT2Flags = lpPoly->LoadTag();
             ++lpPoly;
 
-            Vector3 lT3V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lT3V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lT3V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lT3V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lT3V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lT3V2 = laVectors[lpPoly->GetVertexIndex(2)];
             VectorIntrinsic luT3Flags = lpPoly->LoadTag();
             ++lpPoly;
 
-            Mask4 lMask = IntersectLinePolySoupTriangleSingleSided4(lT0V0, lT0V1, lT0V2, lT1V0, lT1V1, lT1V2, lT2V0, lT2V1, lT2V2, lT3V0, lT3V1, lT3V2,
+            Mask4 lMask;
+            lMask = IntersectLinePolySoupTriangleSingleSided4(lT0V0, lT0V1, lT0V2, lT1V0, lT1V1, lT1V2, lT2V0, lT2V1, lT2V2, lT3V0, lT3V1, lT3V2,
                                                                     lLineStart, lLineEnd, lT0Result, lT1Result, lT2Result, lT3Result);
 
             VectorIntrinsic lNewParam, lNewPassed;
@@ -395,13 +402,14 @@ namespace CgsGeometric
 
         for (luTriIndex = 0; luTriIndex < luTriRemaining; luTriIndex++)
         {
-            Vector3 lT0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lT0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lT0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lT0V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lT0V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lT0V2 = laVectors[lpPoly->GetVertexIndex(2)];
             VectorIntrinsic luT0Flags = lpPoly->LoadTag();
             ++lpPoly;
 
-            Mask4 lMask = IntersectLinePolySoupTriangleSingleSided4(lT0V0, lT0V1, lT0V2, lT0V0, lT0V1, lT0V2, lT0V0, lT0V1, lT0V2, lT0V0, lT0V1, lT0V2,
+            Mask4 lMask;
+            lMask = IntersectLinePolySoupTriangleSingleSided4(lT0V0, lT0V1, lT0V2, lT0V0, lT0V1, lT0V2, lT0V0, lT0V1, lT0V2, lT0V0, lT0V1, lT0V2,
                                                                     lLineStart, lLineEnd, lT0Result, lT1Result, lT2Result, lT3Result);
 
             VectorIntrinsic lNewParam, lNewPassed;
@@ -456,17 +464,17 @@ namespace CgsGeometric
 
         for (luQuad2Index = 0; luQuad2Index < luQuad2Count; luQuad2Index++)
         {
-            Vector3 lQ0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lQ0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lQ0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
-            Vector3 lQ0V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            Vector3 lQ0V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lQ0V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lQ0V2 = laVectors[lpPoly->GetVertexIndex(2)];
+            Vector3 lQ0V3 = laVectors[lpPoly->GetVertexIndex(3)];
             VectorIntrinsic luQ0Flags = lpPoly->LoadTag();
             ++lpPoly;
 
-            Vector3 lQ1V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lQ1V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lQ1V2 = laVectors[lpPoly->mau8VertexIndex[2]];
-            Vector3 lQ1V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            Vector3 lQ1V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lQ1V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lQ1V2 = laVectors[lpPoly->GetVertexIndex(2)];
+            Vector3 lQ1V3 = laVectors[lpPoly->GetVertexIndex(3)];
             VectorIntrinsic luQ1Flags = lpPoly->LoadTag();
             ++lpPoly;
 
@@ -549,10 +557,10 @@ namespace CgsGeometric
 
         if (luQuadRemaining)
         {
-            Vector3 lQ0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lQ0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lQ0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
-            Vector3 lQ0V3 = laVectors[lpPoly->mau8VertexIndex[3]];
+            Vector3 lQ0V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lQ0V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lQ0V2 = laVectors[lpPoly->GetVertexIndex(2)];
+            Vector3 lQ0V3 = laVectors[lpPoly->GetVertexIndex(3)];
             VectorIntrinsic luQ0Flags = lpPoly->LoadTag();
             ++lpPoly;
 
@@ -599,27 +607,27 @@ namespace CgsGeometric
 
         for (luTri4Index = 0; luTri4Index < luTri4Count; luTri4Index++)
         {
-            Vector3 lT0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lT0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lT0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lT0V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lT0V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lT0V2 = laVectors[lpPoly->GetVertexIndex(2)];
             VectorIntrinsic luT0Flags = lpPoly->LoadTag();
             ++lpPoly;
 
-            Vector3 lT1V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lT1V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lT1V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lT1V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lT1V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lT1V2 = laVectors[lpPoly->GetVertexIndex(2)];
             VectorIntrinsic luT1Flags = lpPoly->LoadTag();
             ++lpPoly;
 
-            Vector3 lT2V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lT2V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lT2V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lT2V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lT2V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lT2V2 = laVectors[lpPoly->GetVertexIndex(2)];
             VectorIntrinsic luT2Flags = lpPoly->LoadTag();
             ++lpPoly;
 
-            Vector3 lT3V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lT3V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lT3V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lT3V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lT3V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lT3V2 = laVectors[lpPoly->GetVertexIndex(2)];
             VectorIntrinsic luT3Flags = lpPoly->LoadTag();
             ++lpPoly;
 
@@ -702,9 +710,9 @@ namespace CgsGeometric
 
         for (luTriIndex = 0; luTriIndex < luTriRemaining; luTriIndex++)
         {
-            Vector3 lT0V0 = laVectors[lpPoly->mau8VertexIndex[0]];
-            Vector3 lT0V1 = laVectors[lpPoly->mau8VertexIndex[1]];
-            Vector3 lT0V2 = laVectors[lpPoly->mau8VertexIndex[2]];
+            Vector3 lT0V0 = laVectors[lpPoly->GetVertexIndex(0)];
+            Vector3 lT0V1 = laVectors[lpPoly->GetVertexIndex(1)];
+            Vector3 lT0V2 = laVectors[lpPoly->GetVertexIndex(2)];
             VectorIntrinsic luT0Flags = lpPoly->LoadTag();
             ++lpPoly;
 

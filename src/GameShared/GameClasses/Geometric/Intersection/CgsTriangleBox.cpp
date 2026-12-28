@@ -86,7 +86,9 @@ namespace CgsGeometric
 
         const MaskScalar lAllPositive = And(And(CompLessThan(GetVecFloat_Zero(), lrU), CompLessThan(GetVecFloat_Zero(), lrV)), CompLessThan(GetVecFloat_Zero(), lrW));
         const MaskScalar lAllNegative = And(And(CompGreaterEqual(GetVecFloat_Zero(), lrU), CompGreaterEqual(GetVecFloat_Zero(), lrV)), CompGreaterEqual(GetVecFloat_Zero(), lrW));
-        lPoint = lPosition;
+        // DWARF's call list has operator+ twice, so the point is the interpolation again and not lPosition; the compiler joins
+        // the two (ARTIST 0x82839EC0 computes it once).
+        lPoint = lLineStart + (lLineEnd - lLineStart) * lParam;
         const MaskScalar lRayIntersects = Or(lAllPositive, lAllNegative);
         const MaskScalar lNoneParallel = CompNotEqual(lPlaneLength, GetVecFloat_Zero());
         const MaskScalar lLinePlaneIntersects = And(CompGreaterEqual(lParam, GetVecFloat_Zero()),
@@ -218,6 +220,8 @@ namespace CgsGeometric
         laBoxVertMaxMinMax.Construct(lAABox.GetMax().X(), lAABox.GetMin().Y(), lAABox.GetMax().Z(), lTriangleData.mNormal, lTriangleData.mPlaneOffset);
         laBoxVertMaxMaxMin.Construct(lAABox.GetMax().X(), lAABox.GetMax().Y(), lAABox.GetMin().Z(), lTriangleData.mNormal, lTriangleData.mPlaneOffset);
         laBoxVertMaxMaxMax.Construct(lAABox.GetMax().X(), lAABox.GetMax().Y(), lAABox.GetMax().Z(), lTriangleData.mNormal, lTriangleData.mPlaneOffset);
+
+        Vector3 lNewPoint;                                           // :905, never read
 
         lpaDestValid[0] = ClipBoxEdgeAgainstTriangle(lTriangleData, laBoxVertMinMinMin, laBoxVertMinMaxMin, lpaDest[0]);
         lpaDestValid[1] = ClipBoxEdgeAgainstTriangle(lTriangleData, laBoxVertMaxMinMin, laBoxVertMaxMaxMin, lpaDest[1]);

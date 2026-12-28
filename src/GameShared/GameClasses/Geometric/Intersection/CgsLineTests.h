@@ -429,11 +429,12 @@ namespace CgsGeometric
         rw::math::vpu::Matrix44 lSup = Transpose(lAOSSup);
         rw::math::vpu::Matrix44 lInf = Transpose(lAOSInf);
 
+        // DWARF :788..:793: the three of one side, then the three of the other (ARTIST 0x828BD908 begins with their z).
         rw::math::vpu::Vector4 lSourceParam1X = lLineReciprocal.xAxis * (lSup.xAxis - lLineStart.xAxis);
-        rw::math::vpu::Vector4 lSourceParam2X = lLineReciprocal.xAxis * (lInf.xAxis - lLineStart.xAxis);
         rw::math::vpu::Vector4 lSourceParam1Y = lLineReciprocal.yAxis * (lSup.yAxis - lLineStart.yAxis);
-        rw::math::vpu::Vector4 lSourceParam2Y = lLineReciprocal.yAxis * (lInf.yAxis - lLineStart.yAxis);
         rw::math::vpu::Vector4 lSourceParam1Z = lLineReciprocal.zAxis * (lSup.zAxis - lLineStart.zAxis);
+        rw::math::vpu::Vector4 lSourceParam2X = lLineReciprocal.xAxis * (lInf.xAxis - lLineStart.xAxis);
+        rw::math::vpu::Vector4 lSourceParam2Y = lLineReciprocal.yAxis * (lInf.yAxis - lLineStart.yAxis);
         rw::math::vpu::Vector4 lSourceParam2Z = lLineReciprocal.zAxis * (lInf.zAxis - lLineStart.zAxis);
 
         rw::math::vpu::Vector4 lParamMinX = Min(lSourceParam1X, lSourceParam2X);

@@ -1164,8 +1164,10 @@ namespace CgsGeometric
                                                                           l2DEdge01Magnitude, l2DEdge12Magnitude, l2DEdge20Magnitude, l2DResultAtT0);
 
         // The later contacts with the edges and vertices.
-        const VecFloat lfVDotN = lProjectTranslationOntoPlaneNormal;
-        const VecFloat lfPDotNMinusK = lPosPlaneOffset;
+        // DWARF :1480 / :1481. V . N and P . N - K, worked out again: the compiler joins them with the values above, but ARTIST's
+        // registers (0x8283DD00) only follow with the products written here.
+        const VecFloat lfVDotN = Dot(lSphereTranslation, lTriangleNormal);
+        const VecFloat lfPDotNMinusK = Dot(lSpherePos, lTriangleNormal) - lfPlaneOffset;
         const VecFloat lfR1 = lfVDotN * lfVDotN;
         const VecFloat lfR2 = GetVecFloat_Two() * lfPDotNMinusK * lfVDotN;
         const VecFloat lfR3 = lfPDotNMinusK * lfPDotNMinusK - lSphereRad * lSphereRad;

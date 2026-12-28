@@ -353,15 +353,15 @@ namespace CgsSceneManager
         const CgsGeometric::PolygonSoupPoly* lpPoly =
             reinterpret_cast<const CgsGeometric::PolygonSoupPoly*>(lpPolySoup->GetPolygon(lu8Poly));
 
-        laPolyPoints[0] = lpPolySoup->GetVertexPosition(lpPoly->mau8VertexIndex[0]);
-        laPolyPoints[1] = lpPolySoup->GetVertexPosition(lpPoly->mau8VertexIndex[1]);
-        laPolyPoints[2] = lpPolySoup->GetVertexPosition(lpPoly->mau8VertexIndex[2]);
+        laPolyPoints[0] = lpPolySoup->GetVertexPosition(lpPoly->GetVertexIndex(0));
+        laPolyPoints[1] = lpPolySoup->GetVertexPosition(lpPoly->GetVertexIndex(1));
+        laPolyPoints[2] = lpPolySoup->GetVertexPosition(lpPoly->GetVertexIndex(2));
 
         lPolyNormal = rw::math::vpu::Normalize(rw::math::vpu::Cross(laPolyPoints[1] - laPolyPoints[0], laPolyPoints[2] - laPolyPoints[0]));
 
         if (lbIsQuad)
         {
-            laPolyPoints[3] = lpPolySoup->GetVertexPosition(lpPoly->mau8VertexIndex[3]);
+            laPolyPoints[3] = lpPolySoup->GetVertexPosition(lpPoly->GetVertexIndex(3));
             lAvgPoint = (laPolyPoints[0] + laPolyPoints[1] + laPolyPoints[2] + laPolyPoints[3]) / 4.0f;   // 0x82004EF4
             lfSqDistToPoly = rw::math::vpu::MagnitudeSquared(lpDisplay->GetCameraPosition() - lAvgPoint);
             lbIsPolyVisible = IsPolyVisible(laPolyPoints, 4, lpDisplay);

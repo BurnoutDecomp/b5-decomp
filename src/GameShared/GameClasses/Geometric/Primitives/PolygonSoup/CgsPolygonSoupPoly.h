@@ -109,6 +109,9 @@ namespace CgsGeometric
         // DWARF :111 (body :147): ARTIST 0x82844D58 `lwz r29, 0(r31)`.
         u32 GetCollisionTag() const { return muSurfaceTag; }
 
+        // DWARF :119: one of the four indices; the array itself is protected there.
+        u8 GetVertexIndex(s32 liVertex) const { return mau8VertexIndex[liVertex]; }
+
         // DWARF :92 / :102: the record loaded unaligned, and its tag word in every lane (ARTIST 0x8283C684..0x8283C6BC).
         rw::math::vpu::VectorIntrinsic LoadTagAndIndicesAndCompressedCosines() const { return __loadunalignedvector(this); }
         rw::math::vpu::VectorIntrinsic LoadTag() const { return __vspltw(LoadTagAndIndicesAndCompressedCosines(), 0); }
