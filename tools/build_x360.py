@@ -144,10 +144,9 @@ FLAGS = [
 #   as its own copy: MIX_createFxglobals 0x82B7B360 allocates with two "Global FX mems" at 0x8215627C and 0x8215628C, and
 #   MIX_create 0x82B85A40 addresses its "Mixer Ping Pong Temp Buf" / "Mixer Output Buffer" / "Mixer Voice State" from one
 #   anchor each (`addi r5,r27,-0x30`, `-0x14`), the layout of an unpooled build.
-#   src/SDKs/EATech/include/snd/aems/: /GF (pooling restored; prefix matches accumulate in dict order and the last flag
-#   wins). The AEMS object (rwaudiocore_aems) pools: /GF- takes SNDAEMSI_resolvemodulebank 0x82B717C8 from 91.0 to 82.3,
-#   which is why the AEMS sources (sndaems.cpp, sndaemssampleplayer.cpp, sndaems_linkclosure.cpp) live in their own
-#   subfolder: the flag is per folder.
+#   src/SDKs/EATech/include/snd/aems/ (the AEMS object, rwaudiocore_aems) takes the folder's /GF- too:
+#   AemsStandardSamplePlayerFactory::CreateInstance 0x82B72448 is exact only without pooling. It had /GF for
+#   SNDAEMSI_resolvemodulebank 0x82B717C8, whose table is a global now and no longer moves with the flag.
 # src/SDKs/EATech/include/EASTL/: /Os, like the other EA package libraries above (eajobs, eathread,
 #   PPMalloc, dirtysdk). EASTL's red_black_tree.cpp, 0x82B445E8..0x82B448AC (RBTreeDecrement 0x82B445E8,
 #   RBTreeRotateLeft 0x82B44660, RBTreeRotateRight 0x82B446C8, RBTreeInsert 0x82B44730), is ARTIST's
@@ -202,7 +201,6 @@ PATH_FLAGS = {
     "src/SDKs/EATech/include/NFSMix/": ["/EHsc"],
     "src/SDKs/EATech/include/Nicotine/": ["/EHsc"],    # CreateInstance 0x82B44AD0: funclets 0x82B44BE4 / 0x82B44C14
     "src/SDKs/EATech/include/snd/": ["/Os", "/GF-"],
-    "src/SDKs/EATech/include/snd/aems/": ["/GF"],
     # Apt (the runtime unity and its members): /GF- (no string pooling). ARTIST's Apt .rdata keeps a literal once per
     # use: "name" at 0x82143490 and 0x821434AC, "message" 0x82143488 / 0x821434A4, "toString" 0x82143498 / 0x82143A80,
     # "addListener" 0x8214330C / 0x82143928, and 87 repeated literals in 0x82142800..0x82145000 (the member names
