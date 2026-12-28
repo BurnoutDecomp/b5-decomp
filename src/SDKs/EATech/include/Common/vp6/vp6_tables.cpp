@@ -56,43 +56,11 @@ const int VP6_CoeffToBand[64] =
     5, 5, 5, 5, 5, 5, 5, 5,
 };
 
-// Smallest magnitude coded by each DCT token.
-const int VP6_DctRangeMinVals[12] =
-{
-    0, 1, 2, 3, 4, 5, 7, 11,
-    19, 35, 67, 0,
-};
-
-// Default coefficient band of each scan position, progressive frames.
-const unsigned char VP6_DefaultScanBands[64] =
-{
-    0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4, 4,
-    5, 5, 5, 5, 6, 6, 7, 7, 7, 7, 7, 8, 8, 9, 9, 9,
-    9, 9, 9, 10, 10, 11, 11, 11, 11, 11, 11, 12, 12, 12, 12, 12,
-    12, 13, 13, 13, 13, 13, 14, 14, 14, 14, 15, 15, 15, 15, 15, 15,
-};
-
-// Default coefficient band of each scan position, interlaced frames.
-const unsigned char VP6_DefaultInterlacedScanBands[64] =
-{
-    0, 1, 0, 1, 1, 2, 5, 3, 2, 2, 2, 2, 4, 7, 8, 10,
-    9, 7, 5, 4, 2, 3, 5, 6, 8, 9, 11, 12, 13, 12, 11, 10,
-    9, 7, 5, 4, 6, 7, 9, 11, 12, 12, 13, 13, 14, 12, 11, 9,
-    7, 9, 11, 12, 14, 14, 14, 15, 13, 11, 13, 15, 15, 15, 15, 15,
-};
-
 // Macroblock coding modes predicted through a motion vector.
 const int VP6_ModeUsesMC[10] =
 {
     0, 0, 1, 1, 1, 0, 1, 1,
     1, 1,
-};
-
-// Reference frame of each macroblock coding mode (0 intra, 1 previous, 2 golden).
-const int VP6_Mode2Frame[10] =
-{
-    1, 0, 1, 1, 1, 2, 2, 1,
-    2, 2,
 };
 
 // Update probabilities of the DC token probabilities, per plane.

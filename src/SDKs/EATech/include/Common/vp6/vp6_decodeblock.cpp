@@ -6,7 +6,21 @@
 #include <ppcintrinsics.h>
 #include <vectorintrinsics.h>
 
-// This object's own tables: ARTIST reaches them and the vector constants from one anchor (r31 = 0x8214A150).
+// This object's own tables: ARTIST reaches them and the vector constants from one anchor (r31 = 0x8214A150), so
+// everything from 0x82149B38 on is one object. The compiler takes the last constant as the anchor only when a table
+// stands before the band table, as VP6_DctRangeMinVals does at 0x82149B04.
+extern "C"
+{
+
+// Smallest magnitude coded by each DCT token.
+const int VP6_DctRangeMinVals[12] =
+{
+    0, 1, 2, 3, 4, 5, 7, 11,
+    19, 35, 67, 0,
+};
+
+}
+
 // 0x82149B38: band of each scan position for the Huffman-coded tokens.
 static const int KAI_COEFF_TO_HUFF_BAND[64] =
 {
@@ -20,6 +34,36 @@ static const int KAI_COEFF_TO_HUFF_BAND[64] =
     3, 3, 3, 3, 3, 3, 3, 3,
 };
 
+extern "C"
+{
+
+// Default coefficient band of each scan position, progressive frames.
+const unsigned char VP6_DefaultScanBands[64] =
+{
+    0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4, 4,
+    5, 5, 5, 5, 6, 6, 7, 7, 7, 7, 7, 8, 8, 9, 9, 9,
+    9, 9, 9, 10, 10, 11, 11, 11, 11, 11, 11, 12, 12, 12, 12, 12,
+    12, 13, 13, 13, 13, 13, 14, 14, 14, 14, 15, 15, 15, 15, 15, 15,
+};
+
+// Default coefficient band of each scan position, interlaced frames.
+const unsigned char VP6_DefaultInterlacedScanBands[64] =
+{
+    0, 1, 0, 1, 1, 2, 5, 3, 2, 2, 2, 2, 4, 7, 8, 10,
+    9, 7, 5, 4, 2, 3, 5, 6, 8, 9, 11, 12, 13, 12, 11, 10,
+    9, 7, 5, 4, 6, 7, 9, 11, 12, 12, 13, 13, 14, 12, 11, 9,
+    7, 9, 11, 12, 14, 14, 14, 15, 13, 11, 13, 15, 15, 15, 15, 15,
+};
+
+// Reference frame of each macroblock coding mode (0 intra, 1 previous, 2 golden).
+const int VP6_Mode2Frame[10] =
+{
+    1, 0, 1, 1, 1, 2, 2, 1,
+    2, 2,
+};
+
+}
+
 // 0x82149D00: (1 << n) - 1 for n = 0..32.
 static const unsigned int KAU_LO_MASK[33] =
 {
@@ -30,9 +74,11 @@ static const unsigned int KAU_LO_MASK[33] =
     0xFFFFFFFFu,
 };
 
-// Vector constants of the inverse transforms. The cosine factors are cos(n * pi / 16) * 65536; the ROW masks take
+// Vector constants of the inverse transforms. ZERO has its own address load and is read twice (0x82B5DE48, 0x82B5DE6C,
+// 0x82B5DE80): it is not static.
+// The cosine factors are cos(n * pi / 16) * 65536; the ROW masks take
 // a half row of the raster block (A columns 0-3, B columns 4-7) out of the zigzag-ordered coefficient vectors.
-static __declspec(align(16)) const unsigned int KAU_IDCT_ZERO[4] = { 0x00000000, 0x00000000, 0x00000000, 0x00000000 };   // 0x82149E80
+extern __declspec(align(16)) const unsigned int KAU_IDCT_ZERO[4] = { 0x00000000, 0x00000000, 0x00000000, 0x00000000 };   // 0x82149E80
 static __declspec(align(16)) const unsigned int KAU_IDCT_DC_ROUND[4] = { 0x0000000F, 0x0000000F, 0x0000000F, 0x0000000F };   // 0x82149E90: 15, the rounding of a lone DC
 static __declspec(align(16)) const unsigned int KAU_IDCT_FACTOR_SHIFT[4] = { 0x00000010, 0x00000010, 0x00000010, 0x00000010 };   // 0x82149EA0: 16, after a multiplication by a cosine
 static __declspec(align(16)) const unsigned int KAU_IDCT_RESULT_SHIFT[4] = { 0x00000004, 0x00000004, 0x00000004, 0x00000004 };   // 0x82149EB0: 4, after the second pass
@@ -173,14 +219,21 @@ namespace
 
     // ---- the Huffman partition's bit reader ------------------------------------------------
 
+    // The next big-endian word. An expression, not a function: a call's temporaries would turn the operands of
+    // ARTIST's last addition round (0x82B5CDE0, 0x82B5CEC8, 0x82B5CF48). The name is ours.
+    #define HUFF_LOAD_WORD(lpBytes) \
+        ((((((lpBytes)[0] << 8) + (lpBytes)[1]) << 8) + (lpBytes)[2]) << 8) + (lpBytes)[3]
+
     // Peek the next 6 or 8 bits without consuming them (may look into the next word). With 32 bits left the
     // console's shift gives 0 and the mask covers the whole word (slw, 0x82B5CD48).
     __forceinline unsigned int HuffPeekBits(const HUFF_BIT_READER* br, int liBits)
     {
-        const unsigned int luValid = br->Value & ((1u << br->BitsLeft) - 1u);
+        unsigned int luCode = br->Value & ((1u << br->BitsLeft) - 1u);
         if (static_cast<unsigned int>(br->BitsLeft) >= static_cast<unsigned int>(liBits))
-            return luValid >> (br->BitsLeft - liBits);
-        return ((luValid << 8) | *br->Position) >> (br->BitsLeft + 8 - liBits);
+            return luCode >> (br->BitsLeft - liBits);
+        luCode <<= 8;
+        luCode |= *br->Position;
+        return luCode >> (br->BitsLeft + 8 - liBits);
     }
 
     __forceinline void HuffConsume(HUFF_BIT_READER* br, int liBits)
@@ -188,7 +241,7 @@ namespace
         br->BitsLeft -= liBits;
         if (br->BitsLeft < 0)
         {
-            br->Value = Vp6ReadBigEndian32(br->Position);
+            br->Value = HUFF_LOAD_WORD(br->Position);
             br->BitsLeft += 32;
             br->Position += 4;
         }
@@ -202,26 +255,26 @@ namespace
             return (br->Value >> br->BitsLeft) & 1;
         }
 
-        br->Value = Vp6ReadBigEndian32(br->Position);
+        br->Value = HUFF_LOAD_WORD(br->Position);
         br->BitsLeft = 31;
         br->Position += 4;
         return br->Value >> 31;
     }
 
+    // The bits still missing are counted down in the parameter: ARTIST keeps one register for both (0x82B5CFAC-0x82B5D018).
     __forceinline unsigned int HuffReadBits(HUFF_BIT_READER* br, int liBits)
     {
         unsigned int luHighBits = 0;
         br->Value &= KAU_LO_MASK[br->BitsLeft];
-        int liMissing = liBits - br->BitsLeft;
-        if (liMissing > 0)
+        liBits -= br->BitsLeft;
+        if (liBits > 0)
         {
-            luHighBits = br->Value << liMissing;
-            liMissing -= 32;
-            br->Value = Vp6ReadBigEndian32(br->Position);
+            luHighBits = br->Value << liBits;
+            liBits -= 32;
+            br->Value = HUFF_LOAD_WORD(br->Position);
             br->Position += 4;
         }
-
-        br->BitsLeft = -liMissing;
+        br->BitsLeft = -liBits;
         return (br->Value >> br->BitsLeft) | luHighBits;
     }
 
@@ -264,8 +317,8 @@ namespace
         return luRun;
     }
 
-    // Magnitude of a value token: its smallest value plus the extra bits.
-    __forceinline int HuffReadExtraBits(HUFF_BIT_READER* br, int liToken, int liValue)
+    // The extra bits of a value token, added to its smallest value.
+    __forceinline void HuffAddExtraBits(HUFF_BIT_READER* br, int liToken, int& liValue)
     {
         if (liToken > 4)
         {
@@ -274,7 +327,6 @@ namespace
             else
                 liValue += HuffReadBits(br, 11);
         }
-        return liValue;
     }
 
     // Huffman-coded tokens of one block, returning the end-of-block position. Runs of blocks with a
@@ -317,7 +369,7 @@ namespace
                 }
                 else
                 {
-                    liValue = HuffReadExtraBits(br, liToken, liValue);
+                    HuffAddExtraBits(br, liToken, liValue);
                     const int liSign = static_cast<int>(HuffReadBit(br));
                     Coeffs[0] = static_cast<short>((liValue ^ -liSign) + liSign);
                     liPrec = (liValue > 1) ? 2 : 1;
@@ -358,7 +410,7 @@ namespace
             }
             else
             {
-                liValue = HuffReadExtraBits(br, liToken, liValue);
+                HuffAddExtraBits(br, liToken, liValue);
                 const int liSign = static_cast<int>(HuffReadBit(br));
                 Coeffs[pbi->ScanOrder[liPosition]] = static_cast<short>((liValue ^ -liSign) + liSign);
                 liPrec = (liValue > 1) ? 2 : 1;
@@ -373,10 +425,9 @@ namespace
     // ARTIST has no copy of them: it expands all three in VP6_DecodeBlock (0x82B5DC50-0x82B5DCF0,
     // 0x82B5DD04-0x82B5E36C, 0x82B5E3D4-0x82B5F1F0).
 
-    __forceinline __vector4 IdctConstant(const unsigned int* lpWords)
-    {
-        return *reinterpret_cast<const __vector4*>(lpWords);
-    }
+    // A constant as a vector. An expression, not a function: as calls these reads used up the inlining budget of
+    // VP6_DecodeBlock, and UnpackBlock_C stayed a call where ARTIST expands it. The name is ours.
+    #define IDCT_CONSTANT(lauWords) (*reinterpret_cast<const __vector4*>(lauWords))
 
     // The product with a 16.16 cosine factor, taken in float and truncated.
     __forceinline __vector4 IdctScale(__vector4 lFactor, __vector4 lValue, __vector4 lShift)
@@ -389,17 +440,19 @@ namespace
     __forceinline void IdctDequantise(const short* Coeffs, const float* Dequant, int& liCoeff, int& liDequant,
                                       __vector4& lHigh, __vector4& lLow)
     {
-        const float* lpDequant = reinterpret_cast<const float*>(reinterpret_cast<const char*>(Dequant) + liDequant);
-        lHigh = __lvx(Coeffs, liCoeff);
-        lLow = lHigh;
-        lHigh = __vupkhsh(lHigh);
-        lLow = __vupklsh(lLow);
-        lHigh = __vcfsx(lHigh, 0);
-        lLow = __vcfsx(lLow, 0);
-        lHigh = __vmulfp(lHigh, __lvx(lpDequant, 0));
-        lLow = __vmulfp(lLow, __lvx(lpDequant, 16));
-        lHigh = __vctsxs(lHigh, 0);
-        lLow = __vctsxs(lLow, 0);
+        // The row, its high and its low half (0x82B5E434-0x82B5E450: one load, two copies).
+        __vector4 laRow[3];
+        laRow[0] = __lvx(Coeffs, liCoeff);
+        laRow[1] = laRow[0];
+        laRow[2] = laRow[0];
+        laRow[2] = __vupklsh(laRow[2]);
+        laRow[1] = __vupkhsh(laRow[1]);
+        laRow[2] = __vcfsx(laRow[2], 0);
+        laRow[1] = __vcfsx(laRow[1], 0);
+        laRow[2] = __vmulfp(laRow[2], __lvx(reinterpret_cast<const char*>(Dequant) + liDequant, 16));
+        laRow[1] = __vmulfp(laRow[1], __lvx(reinterpret_cast<const char*>(Dequant) + liDequant, 0));
+        lHigh = __vctsxs(laRow[1], 0);
+        lLow = __vctsxs(laRow[2], 0);
         liCoeff += 16;
         liDequant += 32;
     }
@@ -418,18 +471,18 @@ namespace
 
     __forceinline void IdctLoadFactors(IDCT_FACTORS& lC)
     {
-        lC.C1S7 = __vcfsx(IdctConstant(KAU_IDCT_C1S7), 0);
-        lC.C7S1 = __vcfsx(IdctConstant(KAU_IDCT_C7S1), 0);
-        lC.C3S5 = __vcfsx(IdctConstant(KAU_IDCT_C3S5), 0);
-        lC.C5S3 = __vcfsx(IdctConstant(KAU_IDCT_C5S3), 0);
-        lC.C4S4 = __vcfsx(IdctConstant(KAU_IDCT_C4S4), 0);
-        lC.C2S6 = __vcfsx(IdctConstant(KAU_IDCT_C2S6), 0);
-        lC.C6S2 = __vcfsx(IdctConstant(KAU_IDCT_C6S2), 0);
-        lC.Shift = IdctConstant(KAU_IDCT_FACTOR_SHIFT);
+        lC.C1S7 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C1S7), 0);
+        lC.C7S1 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C7S1), 0);
+        lC.C3S5 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C3S5), 0);
+        lC.C5S3 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C5S3), 0);
+        lC.C4S4 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C4S4), 0);
+        lC.C2S6 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C2S6), 0);
+        lC.C6S2 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C6S2), 0);
+        lC.Shift = IDCT_CONSTANT(KAU_IDCT_FACTOR_SHIFT);
     }
 
     // One pass over four columns, eight input rows; the results go two vectors apart (A and B halves).
-    __forceinline void IdctPassFull(const IDCT_FACTORS& lC, const __vector4* Ip, __vector4* Op)
+    __forceinline void IdctPassFull(IDCT_FACTORS lC, const __vector4* Ip, __vector4* Op)
     {
         const __vector4 A = __vaddsws(IdctScale(lC.C1S7, Ip[1], lC.Shift), IdctScale(lC.C7S1, Ip[7], lC.Shift));
         const __vector4 B = __vsubsws(IdctScale(lC.C7S1, Ip[1], lC.Shift), IdctScale(lC.C1S7, Ip[7], lC.Shift));
@@ -464,7 +517,7 @@ namespace
     }
 
     // The same for inputs whose rows 4-7 are zero, in place (ARTIST stores the rows first, 0x82B5DE04-0x82B5DE7C).
-    __forceinline void IdctPassShort(const IDCT_FACTORS& lC, __vector4* Ip)
+    __forceinline void IdctPassShort(IDCT_FACTORS lC, __vector4* Ip)
     {
         const __vector4 A = IdctScale(lC.C1S7, Ip[2], lC.Shift);
         const __vector4 B = IdctScale(lC.C7S1, Ip[2], lC.Shift);
@@ -498,7 +551,7 @@ namespace
     }
 
     // The second passes work in place, round and scale down by sixteen.
-    __forceinline void IdctSecondPassFull(const IDCT_FACTORS& lC, __vector4* Ip)
+    __forceinline void IdctSecondPassFull(IDCT_FACTORS lC, __vector4* Ip)
     {
         const __vector4 A = __vaddsws(IdctScale(lC.C1S7, Ip[2], lC.Shift), IdctScale(lC.C7S1, Ip[14], lC.Shift));
         const __vector4 B = __vsubsws(IdctScale(lC.C7S1, Ip[2], lC.Shift), IdctScale(lC.C1S7, Ip[14], lC.Shift));
@@ -510,8 +563,8 @@ namespace
         const __vector4 Cd = __vaddsws(A, C);
         const __vector4 Dd = __vaddsws(B, D);
 
-        const __vector4 lRound = IdctConstant(KAU_IDCT_RESULT_ROUND);
-        const __vector4 lShift = IdctConstant(KAU_IDCT_RESULT_SHIFT);
+        const __vector4 lRound = IDCT_CONSTANT(KAU_IDCT_RESULT_ROUND);
+        const __vector4 lShift = IDCT_CONSTANT(KAU_IDCT_RESULT_SHIFT);
         const __vector4 E = IdctScale(lC.C4S4, __vaddsws(Ip[0], Ip[8]), lC.Shift);
         const __vector4 F = IdctScale(lC.C4S4, __vsubsws(Ip[0], Ip[8]), lC.Shift);
         const __vector4 G = __vaddsws(IdctScale(lC.C2S6, Ip[4], lC.Shift), IdctScale(lC.C6S2, Ip[12], lC.Shift));
@@ -534,7 +587,7 @@ namespace
         Ip[12] = __vsraw(__vsubsws(Fd, Bdd), lShift);
     }
 
-    __forceinline void IdctSecondPassShort(const IDCT_FACTORS& lC, __vector4* Ip)
+    __forceinline void IdctSecondPassShort(IDCT_FACTORS lC, __vector4* Ip)
     {
         const __vector4 A = IdctScale(lC.C1S7, Ip[2], lC.Shift);
         const __vector4 B = IdctScale(lC.C7S1, Ip[2], lC.Shift);
@@ -546,8 +599,8 @@ namespace
         const __vector4 Cd = __vaddsws(A, C);
         const __vector4 Dd = __vsubsws(B, D);
 
-        const __vector4 lRound = IdctConstant(KAU_IDCT_RESULT_ROUND);
-        const __vector4 lShift = IdctConstant(KAU_IDCT_RESULT_SHIFT);
+        const __vector4 lRound = IDCT_CONSTANT(KAU_IDCT_RESULT_ROUND);
+        const __vector4 lShift = IDCT_CONSTANT(KAU_IDCT_RESULT_SHIFT);
         const __vector4 E = IdctScale(lC.C4S4, Ip[0], lC.Shift);
         const __vector4 G = IdctScale(lC.C2S6, Ip[4], lC.Shift);
         const __vector4 H = IdctScale(lC.C6S2, Ip[4], lC.Shift);
@@ -572,8 +625,8 @@ namespace
     // Four rows of four words, two vectors apart, turned into columns.
     __forceinline void IdctTranspose(const __vector4* Ip, __vector4* Op)
     {
-        const __vector4 lHigh = IdctConstant(KAU_IDCT_HIGH_DOUBLES);
-        const __vector4 lLow = IdctConstant(KAU_IDCT_LOW_DOUBLES);
+        const __vector4 lHigh = IDCT_CONSTANT(KAU_IDCT_HIGH_DOUBLES);
+        const __vector4 lLow = IDCT_CONSTANT(KAU_IDCT_LOW_DOUBLES);
         __vector4 lFirst = __vmrghw(Ip[0], Ip[2]);
         __vector4 lSecond = __vmrghw(Ip[4], Ip[6]);
         Op[0] = __vperm(lFirst, lSecond, lHigh);
@@ -601,8 +654,8 @@ namespace
     __forceinline void IDct1(const short* Coeffs, const short* Dequant, short* ReconData)
     {
         __vector4 lDc = __vmulfp(__vcfsx(__vupkhsh(__lvx(Coeffs, 0)), 0), __vcfsx(__vupkhsh(__lvx(Dequant, 0)), 0));
-        lDc = __vaddsws(__vctsxs(lDc, 0), IdctConstant(KAU_IDCT_DC_ROUND));
-        lDc = __vspltw(__vsraw(lDc, IdctConstant(KAU_IDCT_DC_SHIFT)), 0);
+        lDc = __vaddsws(__vctsxs(lDc, 0), IDCT_CONSTANT(KAU_IDCT_DC_ROUND));
+        lDc = __vspltw(__vsraw(lDc, IDCT_CONSTANT(KAU_IDCT_DC_SHIFT)), 0);
         lDc = __vpkswss(lDc, lDc);
         __stvx(lDc, ReconData, 0);
         __stvx(lDc, ReconData, 16);
@@ -627,18 +680,20 @@ namespace
         IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[0], laQ[1]);
         IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[2], laQ[3]);
 
-        lpTmp[0] = __vperm(laQ[0], laQ[2], IdctConstant(KAU_IDCT_ROW0A));
-        lpTmp[2] = __vperm(__vperm(laQ[0], laQ[2], IdctConstant(KAU_IDCT_ROW1A_0)), laQ[1], IdctConstant(KAU_IDCT_ROW1A_1));
-        lpTmp[4] = __vperm(laQ[1], IdctConstant(KAU_IDCT_ZERO), IdctConstant(KAU_IDCT_ROW2A_0));
-        lpTmp[6] = __vperm(laQ[1], IdctConstant(KAU_IDCT_ZERO), IdctConstant(KAU_IDCT_ROW3A_0));
+        lpTmp[0] = __vperm(laQ[0], laQ[2], IDCT_CONSTANT(KAU_IDCT_ROW0A));
+        lpTmp[2] = __vperm(__vperm(laQ[0], laQ[2], IDCT_CONSTANT(KAU_IDCT_ROW1A_0)), laQ[1], IDCT_CONSTANT(KAU_IDCT_ROW1A_1));
+        lpTmp[4] = __vperm(laQ[1], IDCT_CONSTANT(KAU_IDCT_ZERO), IDCT_CONSTANT(KAU_IDCT_ROW2A_0));
+        lpTmp[6] = __vperm(laQ[1], IDCT_CONSTANT(KAU_IDCT_ZERO), IDCT_CONSTANT(KAU_IDCT_ROW3A_0));
 
         IDCT_FACTORS lC;
         IdctLoadFactors(lC);
         IdctPassShort(lC, lpTmp);
 
-        __vector4* lpOut = lpTmp + 16;
-        IdctTranspose(lpTmp, lpOut);
-        IdctTranspose(lpTmp + 8, lpOut + 1);
+        // The transposes start from the parameter again (0x82B5DE54-0x82B5DE78).
+        const __vector4* lpRows = static_cast<__vector4*>(TmpBuffer);
+        __vector4* lpOut = static_cast<__vector4*>(TmpBuffer) + 16;
+        IdctTranspose(lpRows, lpOut);
+        IdctTranspose(lpRows + 8, lpOut + 1);
         IdctSecondPassShort(lC, lpOut);
         IdctSecondPassShort(lC, lpOut + 1);
         IdctPack(lpOut, ReconData);
@@ -662,36 +717,38 @@ namespace
         IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[12], laQ[13]);
         IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[14], laQ[15]);
 
-        const __vector4 lJoin = IdctConstant(KAU_IDCT_JOIN);
+        const __vector4 lJoin = IDCT_CONSTANT(KAU_IDCT_JOIN);
         __vector4 laIpA[8];
         __vector4 laIpB[8];
-        laIpA[0] = __vperm(laQ[0], laQ[2], IdctConstant(KAU_IDCT_ROW0A));
-        laIpB[0] = __vperm(__vperm(laQ[2], laQ[5], IdctConstant(KAU_IDCT_ROW0B_0)), laQ[8], IdctConstant(KAU_IDCT_ROW0B_1));
-        laIpA[1] = __vperm(__vperm(laQ[0], laQ[2], IdctConstant(KAU_IDCT_ROW1A_0)), laQ[1], IdctConstant(KAU_IDCT_ROW1A_1));
-        laIpB[1] = __vperm(__vperm(laQ[4], laQ[5], IdctConstant(KAU_IDCT_ROW1B_0)), __vperm(laQ[8], laQ[9], IdctConstant(KAU_IDCT_ROW1B_1)), lJoin);
-        laIpA[2] = __vperm(__vperm(laQ[1], laQ[3], IdctConstant(KAU_IDCT_ROW2A_0)), laQ[4], IdctConstant(KAU_IDCT_ROW2A_1));
-        laIpB[2] = __vperm(__vperm(laQ[5], laQ[8], IdctConstant(KAU_IDCT_ROW2B_0)), __vperm(laQ[9], laQ[12], IdctConstant(KAU_IDCT_ROW2B_1)), lJoin);
-        laIpA[3] = __vperm(__vperm(laQ[1], laQ[3], IdctConstant(KAU_IDCT_ROW3A_0)), __vperm(laQ[4], laQ[6], IdctConstant(KAU_IDCT_ROW3A_1)), lJoin);
-        laIpB[3] = __vperm(__vperm(laQ[8], laQ[9], IdctConstant(KAU_IDCT_ROW3B_0)), __vperm(laQ[11], laQ[12], IdctConstant(KAU_IDCT_ROW3B_1)), lJoin);
-        laIpA[4] = __vperm(__vperm(laQ[3], laQ[4], IdctConstant(KAU_IDCT_ROW4A_0)), __vperm(laQ[6], laQ[7], IdctConstant(KAU_IDCT_ROW4A_1)), lJoin);
-        laIpB[4] = __vperm(__vperm(laQ[9], laQ[11], IdctConstant(KAU_IDCT_ROW4B_0)), __vperm(laQ[12], laQ[14], IdctConstant(KAU_IDCT_ROW4B_1)), lJoin);
-        laIpA[5] = __vperm(__vperm(laQ[3], laQ[6], IdctConstant(KAU_IDCT_ROW5A_0)), __vperm(laQ[7], laQ[10], IdctConstant(KAU_IDCT_ROW5A_1)), lJoin);
-        laIpB[5] = __vperm(__vperm(laQ[11], laQ[14], IdctConstant(KAU_IDCT_ROW5B_0)), laQ[12], IdctConstant(KAU_IDCT_ROW5B_1));
-        laIpA[6] = __vperm(__vperm(laQ[6], laQ[7], IdctConstant(KAU_IDCT_ROW6A_0)), __vperm(laQ[10], laQ[11], IdctConstant(KAU_IDCT_ROW6A_1)), lJoin);
-        laIpB[6] = __vperm(__vperm(laQ[13], laQ[14], IdctConstant(KAU_IDCT_ROW6B_0)), laQ[15], IdctConstant(KAU_IDCT_ROW6B_1));
-        laIpA[7] = __vperm(__vperm(laQ[7], laQ[10], IdctConstant(KAU_IDCT_ROW7A_0)), laQ[13], IdctConstant(KAU_IDCT_ROW7A_1));
-        laIpB[7] = __vperm(laQ[13], laQ[15], IdctConstant(KAU_IDCT_ROW7B));
+        laIpA[0] = __vperm(laQ[0], laQ[2], IDCT_CONSTANT(KAU_IDCT_ROW0A));
+        laIpB[0] = __vperm(__vperm(laQ[2], laQ[5], IDCT_CONSTANT(KAU_IDCT_ROW0B_0)), laQ[8], IDCT_CONSTANT(KAU_IDCT_ROW0B_1));
+        laIpA[1] = __vperm(__vperm(laQ[0], laQ[2], IDCT_CONSTANT(KAU_IDCT_ROW1A_0)), laQ[1], IDCT_CONSTANT(KAU_IDCT_ROW1A_1));
+        laIpB[1] = __vperm(__vperm(laQ[4], laQ[5], IDCT_CONSTANT(KAU_IDCT_ROW1B_0)), __vperm(laQ[8], laQ[9], IDCT_CONSTANT(KAU_IDCT_ROW1B_1)), lJoin);
+        laIpA[2] = __vperm(__vperm(laQ[1], laQ[3], IDCT_CONSTANT(KAU_IDCT_ROW2A_0)), laQ[4], IDCT_CONSTANT(KAU_IDCT_ROW2A_1));
+        laIpB[2] = __vperm(__vperm(laQ[5], laQ[8], IDCT_CONSTANT(KAU_IDCT_ROW2B_0)), __vperm(laQ[9], laQ[12], IDCT_CONSTANT(KAU_IDCT_ROW2B_1)), lJoin);
+        laIpA[3] = __vperm(__vperm(laQ[1], laQ[3], IDCT_CONSTANT(KAU_IDCT_ROW3A_0)), __vperm(laQ[4], laQ[6], IDCT_CONSTANT(KAU_IDCT_ROW3A_1)), lJoin);
+        laIpB[3] = __vperm(__vperm(laQ[8], laQ[9], IDCT_CONSTANT(KAU_IDCT_ROW3B_0)), __vperm(laQ[11], laQ[12], IDCT_CONSTANT(KAU_IDCT_ROW3B_1)), lJoin);
+        laIpA[4] = __vperm(__vperm(laQ[3], laQ[4], IDCT_CONSTANT(KAU_IDCT_ROW4A_0)), __vperm(laQ[6], laQ[7], IDCT_CONSTANT(KAU_IDCT_ROW4A_1)), lJoin);
+        laIpB[4] = __vperm(__vperm(laQ[9], laQ[11], IDCT_CONSTANT(KAU_IDCT_ROW4B_0)), __vperm(laQ[12], laQ[14], IDCT_CONSTANT(KAU_IDCT_ROW4B_1)), lJoin);
+        laIpA[5] = __vperm(__vperm(laQ[3], laQ[6], IDCT_CONSTANT(KAU_IDCT_ROW5A_0)), __vperm(laQ[7], laQ[10], IDCT_CONSTANT(KAU_IDCT_ROW5A_1)), lJoin);
+        laIpB[5] = __vperm(__vperm(laQ[11], laQ[14], IDCT_CONSTANT(KAU_IDCT_ROW5B_0)), laQ[12], IDCT_CONSTANT(KAU_IDCT_ROW5B_1));
+        laIpA[6] = __vperm(__vperm(laQ[6], laQ[7], IDCT_CONSTANT(KAU_IDCT_ROW6A_0)), __vperm(laQ[10], laQ[11], IDCT_CONSTANT(KAU_IDCT_ROW6A_1)), lJoin);
+        laIpB[6] = __vperm(__vperm(laQ[13], laQ[14], IDCT_CONSTANT(KAU_IDCT_ROW6B_0)), laQ[15], IDCT_CONSTANT(KAU_IDCT_ROW6B_1));
+        laIpA[7] = __vperm(__vperm(laQ[7], laQ[10], IDCT_CONSTANT(KAU_IDCT_ROW7A_0)), laQ[13], IDCT_CONSTANT(KAU_IDCT_ROW7A_1));
+        laIpB[7] = __vperm(laQ[13], laQ[15], IDCT_CONSTANT(KAU_IDCT_ROW7B));
 
         IDCT_FACTORS lC;
         IdctLoadFactors(lC);
         IdctPassFull(lC, laIpA, lpTmp);
         IdctPassFull(lC, laIpB, lpTmp + 1);
 
-        __vector4* lpOut = lpTmp + 16;
-        IdctTranspose(lpTmp, lpOut);
-        IdctTranspose(lpTmp + 1, lpOut + 8);
-        IdctTranspose(lpTmp + 8, lpOut + 1);
-        IdctTranspose(lpTmp + 9, lpOut + 9);
+        // The transposes start from the parameter again (0x82B5DE54-0x82B5DE78).
+        const __vector4* lpRows = static_cast<__vector4*>(TmpBuffer);
+        __vector4* lpOut = static_cast<__vector4*>(TmpBuffer) + 16;
+        IdctTranspose(lpRows, lpOut);
+        IdctTranspose(lpRows + 1, lpOut + 8);
+        IdctTranspose(lpRows + 8, lpOut + 1);
+        IdctTranspose(lpRows + 9, lpOut + 9);
         IdctSecondPassFull(lC, lpOut);
         IdctSecondPassFull(lC, lpOut + 1);
         IdctPack(lpOut, ReconData);
@@ -712,7 +769,7 @@ namespace
     }
 
     // Motion-compensated prediction. The PS3 build keeps VP6_PredictFilteredBlock out of line (0xE5B5D4).
-    __forceinline void VP6_PredictFilteredBlock(PB_INSTANCE* pbi, short* OutputPtr, unsigned int bp)
+    __forceinline void VP6_PredictFilteredBlock(PB_INSTANCE* pbi, short* OutputPtr, int bp)
     {
         const int MvShift = pbi->MvShift;
         const int MvModMask = pbi->MvMask;
@@ -723,13 +780,15 @@ namespace
         const int Stride = pbi->CurrentStride;
         int MotionOffset = 0;
 
-        // Whole-pixel part of the vector (rounded toward zero) and its sub-pixel fraction.
-        const int MvX = pbi->Mv[bp].x;
-        const int MvY = pbi->Mv[bp].y;
+        // Whole-pixel part of the vector (rounded toward zero) and its sub-pixel fraction. ARTIST rounds the vector in
+        // place and masks a copy (0x82B5F2D8-0x82B5F2FC).
+        int MvX = pbi->Mv[bp].x;
+        int MvY = pbi->Mv[bp].y;
         int ModX = MvX & MvModMask;
         int ModY = MvY & MvModMask;
-        unsigned char* ReferencePtr = ReferenceFrame + ((MvY + ((MvY >> 31) & MvModMask)) >> MvShift) * Stride +
-                                      ((MvX + ((MvX >> 31) & MvModMask)) >> MvShift) + pbi->ReconOffset;
+        MvX += (MvX >> 31) & MvModMask;
+        MvY += (MvY >> 31) & MvModMask;
+        unsigned char* ReferencePtr = ReferenceFrame + (MvY >> MvShift) * Stride + (MvX >> MvShift) + pbi->ReconOffset;
 
         // Offset of the second reference sample towards the fraction.
         if (ModX)
@@ -747,16 +806,15 @@ namespace
             }
 
             const unsigned char* FirstPtr;
-            const unsigned char* SecondPtr;
+            // The second pointer is the reference pointer itself, moved (0x82B5F384-0x82B5F390).
             if (MotionOffset > 0)
             {
                 FirstPtr = ReferencePtr;
-                SecondPtr = ReferencePtr + MotionOffset;
+                ReferencePtr += MotionOffset;
             }
             else
             {
                 FirstPtr = ReferencePtr + MotionOffset;
-                SecondPtr = ReferencePtr;
             }
 
             __dcbt(0, FirstPtr);
@@ -767,7 +825,7 @@ namespace
             __dcbt(Stride + 16, FirstPtr);
             __dcbt(Stride * 2 + 16, FirstPtr);
             __dcbt(Stride * 3 + 16, FirstPtr);
-            FilterBlock_Xenon(FirstPtr, SecondPtr, OutputPtr, Stride, ModX, ModY, 0, static_cast<float*>(pbi->FilterTmpBuffer));
+            FilterBlock_Xenon(FirstPtr, ReferencePtr, OutputPtr, Stride, ModX, ModY, 0, static_cast<float*>(pbi->FilterTmpBuffer));
         }
         else
         {
@@ -1173,12 +1231,11 @@ void VP6_FindNearestandNextNearest(PB_INSTANCE* pbi, unsigned int MBrow, unsigne
 void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int /*MBrow*/, unsigned int /*MBcol*/, unsigned int bp)
 {
     int Eob;
-    const unsigned int CoeffOffset = bp * 64;
 
     if (pbi->UseHuffman)
-        Eob = HuffReadTokens(pbi, pbi->Coeffs + CoeffOffset, pbi->CurrentPlane != 0);
+        Eob = HuffReadTokens(pbi, pbi->Coeffs + bp * 64, pbi->CurrentPlane != 0);
     else
-        Eob = VP6_ReadTokensPredictA(pbi, pbi->Coeffs + CoeffOffset, pbi->CurrentPlane != 0, &pbi->AboveContext->Token,
+        Eob = VP6_ReadTokensPredictA(pbi, pbi->Coeffs + bp * 64, pbi->CurrentPlane != 0, &pbi->AboveContext->Token,
                                      &pbi->LeftContext->Token);
 
     VP6_PredictDC(pbi, bp, pbi->LastDc, pbi->AboveContext, pbi->LeftContext);
@@ -1186,7 +1243,7 @@ void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int /*MBrow*/, unsigned int /*MB
     // Leave this block's context for its neighbours.
     pbi->LeftContext->BlockMode = pbi->BlockMode[bp];
     pbi->AboveContext->BlockMode = pbi->LeftContext->BlockMode;
-    pbi->LeftContext->Dc = pbi->Coeffs[CoeffOffset];
+    pbi->LeftContext->Dc = pbi->Coeffs[bp * 64];
     pbi->AboveContext->Dc = pbi->LeftContext->Dc;
     pbi->LeftContext->Frame = static_cast<unsigned short>(VP6_Mode2Frame[pbi->Mode]);
     pbi->AboveContext->Frame = pbi->LeftContext->Frame;
@@ -1194,27 +1251,27 @@ void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int /*MBrow*/, unsigned int /*MB
     // Inverse transform into the residual, sized by how far the coefficients reach; then clear what was used.
     if (Eob <= 1)
     {
-        IDct1(pbi->Coeffs + CoeffOffset, pbi->quantizer->DequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer);
-        pbi->Coeffs[CoeffOffset] = 0;
+        IDct1(pbi->Coeffs + bp * 64, pbi->quantizer->DequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer);
+        pbi->Coeffs[bp * 64] = 0;
     }
     else if (Eob <= 10)
     {
         __dcbt(0, KAU_IDCT_ZERO);
-        IDct10(pbi->Coeffs + CoeffOffset, pbi->quantizer->FloatDequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer,
+        IDct10(pbi->Coeffs + bp * 64, pbi->quantizer->FloatDequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer,
                pbi->FilterTmpBuffer);
-        __int64* lpCoeffs = reinterpret_cast<__int64*>(pbi->Coeffs + CoeffOffset);
+        __int64* lpCoeffs = reinterpret_cast<__int64*>(pbi->Coeffs + bp * 64);
         lpCoeffs[0] = 0;
         lpCoeffs[1] = 0;
-        reinterpret_cast<__int64*>(pbi->Coeffs + CoeffOffset)[2] = 0;
-        reinterpret_cast<__int64*>(pbi->Coeffs + CoeffOffset)[4] = 0;
-        reinterpret_cast<__int64*>(pbi->Coeffs + CoeffOffset)[6] = 0;
-        pbi->Coeffs[CoeffOffset + 32] = 0;
+        reinterpret_cast<__int64*>(pbi->Coeffs + bp * 64)[2] = 0;
+        reinterpret_cast<__int64*>(pbi->Coeffs + bp * 64)[4] = 0;
+        reinterpret_cast<__int64*>(pbi->Coeffs + bp * 64)[6] = 0;
+        pbi->Coeffs[bp * 64 + 32] = 0;
     }
     else
     {
-        IDctSlow(pbi->Coeffs + CoeffOffset, pbi->quantizer->FloatDequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer,
+        IDctSlow(pbi->Coeffs + bp * 64, pbi->quantizer->FloatDequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer,
                  pbi->FilterTmpBuffer);
-        __dcbz128(0, pbi->Coeffs + CoeffOffset);
+        __dcbz128(0, pbi->Coeffs + bp * 64);
     }
 
     VP6_ReconstructBlock(pbi, bp);
@@ -1222,6 +1279,17 @@ void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int /*MBrow*/, unsigned int /*MB
 
 void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBcol)
 {
+    // One set of locals for the whole function: with a second liX, liY, lMv and liBlock in the inner blocks the operands
+    // of ARTIST's product at 0x82B5F92C come out the other way round.
+    MOTION_VECTOR lMv;
+    int liType;
+    int liMode;
+    int liBlock;
+    int liX;
+    int liY;
+    int liLowerRowOffset;
+    int liYOffset;
+
     // Field coding flag, its probability skewed by the previous macroblock's choice.
     if (pbi->Configuration.Interlaced)
     {
@@ -1246,10 +1314,9 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
     }
     else
     {
-        int liType;
         VP6_FindNearestandNextNearest(pbi, MBrow, MBcol, 1, &liType);
 
-        const int liMode = VP6_DecodeMode(pbi, pbi->LastMode, liType);
+        liMode = VP6_DecodeMode(pbi, pbi->LastMode, liType);
         pbi->LastMode = liMode;
         pbi->MbModes[MBrow * pbi->MBCols + MBcol] = static_cast<signed char>(liMode);
         pbi->Mode = liMode;
@@ -1263,9 +1330,9 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
             pbi->BlockMode[4] = KI_CODE_INTER_FOURMV;
             pbi->BlockMode[5] = KI_CODE_INTER_FOURMV;
 
-            int liX = 0;
-            int liY = 0;
-            for (int liBlock = 0; liBlock < 4; ++liBlock)
+            liX = 0;
+            liY = 0;
+            for (liBlock = 0; liBlock < 4; ++liBlock)
             {
                 if (pbi->BlockMode[liBlock] == KI_CODE_INTER_NO_MV)
                 {
@@ -1288,7 +1355,6 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
                 }
                 else if (pbi->BlockMode[liBlock] == KI_CODE_INTER_PLUS_MV)
                 {
-                    MOTION_VECTOR lMv;
                     VP6_decodeMotionVector(pbi, &lMv, KI_CODE_INTER_PLUS_MV);
                     pbi->Mv[liBlock].x = lMv.x;
                     pbi->Mv[liBlock].y = lMv.y;
@@ -1310,9 +1376,6 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
         }
         else
         {
-            MOTION_VECTOR lMv;
-            int liX;
-            int liY;
             switch (liMode)
             {
             case KI_CODE_INTER_PLUS_MV:
@@ -1352,7 +1415,7 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
 
             pbi->MbMotionVectors[MBrow * pbi->MBCols + MBcol].x = static_cast<short>(liX);
             pbi->MbMotionVectors[MBrow * pbi->MBCols + MBcol].y = static_cast<short>(liY);
-            for (int liBlock = 0; liBlock < 6; ++liBlock)
+            for (liBlock = 0; liBlock < 6; ++liBlock)
             {
                 pbi->Mv[liBlock].x = static_cast<short>(liX);
                 pbi->Mv[liBlock].y = static_cast<short>(liY);
@@ -1363,7 +1426,6 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
 
     // Luma: four 8x8 blocks; a field-coded macroblock interleaves its two fields, so the lower
     // blocks start one line down and every block steps two lines.
-    int liLowerRowOffset;
     if (pbi->MbInterlaced == 0)
     {
         liLowerRowOffset = 8;
@@ -1379,7 +1441,7 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
     pbi->CurrentPlane = 0;
     pbi->PixelRow = MBrow * 16;
     pbi->PixelColumn = MBcol * 16;
-    const int liYOffset = pbi->PixelRow * pbi->CurrentStride + pbi->ReconYDataOffset + pbi->PixelColumn;
+    liYOffset = pbi->PixelRow * pbi->CurrentStride + pbi->ReconYDataOffset + pbi->PixelColumn;
     pbi->ReconOffset = liYOffset;
     pbi->LastDc = pbi->LastDcValues[0];
     pbi->AboveContext = &pbi->AboveBlockContexts[0][MBcol * 2];
@@ -1411,10 +1473,10 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
     pbi->MvShift = 3;
     pbi->MvMask = 7;
     pbi->CurrentPlane = 1;
+    pbi->LeftContext = &pbi->LeftBlockContexts[2];
     pbi->CurrentStride = pbi->Configuration.UVStride;
     pbi->PixelRow = MBrow * 8;
     pbi->AboveContext = &pbi->AboveBlockContexts[1][MBcol];
-    pbi->LeftContext = &pbi->LeftBlockContexts[2];
     pbi->LastDc = pbi->LastDcValues[1];
     pbi->PixelColumn = MBcol * 8;
     pbi->ReconStride = pbi->Configuration.UVStride;

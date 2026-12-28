@@ -12,14 +12,14 @@
 #include <ppcintrinsics.h>
 #include <vectorintrinsics.h>
 
-// Vector constants. The first two have their own address loads in ARTIST; the byte selectors share an anchor
-// (0x82B5C974, 0x82B5CA30).
+// Vector constants. HALF, ZERO and BYTES_TO_HALVES have their own address loads in ARTIST (0x82B5C954, 0x82B5C948,
+// 0x82B5C340); the byte selectors share an anchor (0x82B5C974, 0x82B5CA30).
 extern __declspec(align(16)) const unsigned int KAU_VEC_HALF[4] = { 0x3F000000, 0x3F000000, 0x3F000000, 0x3F000000 };   // 0x82149E00: 0.5f in every word
 extern __declspec(align(16)) const unsigned int KAU_VEC_ZERO[4] = { 0, 0, 0, 0 };   // 0x82149E10
 static __declspec(align(16)) const unsigned int KAU_VEC_BYTES_0_3[4] = { 0x00000010, 0x00000011, 0x00000012, 0x00000013 };   // 0x82149E20: bytes 0..3 of the second operand as words
 static __declspec(align(16)) const unsigned int KAU_VEC_BYTES_4_7[4] = { 0x00000014, 0x00000015, 0x00000016, 0x00000017 };   // 0x82149E30: bytes 4..7 as words
 static __declspec(align(16)) const unsigned int KAU_VEC_BYTE_8[4] = { 0x00000018, 0, 0, 0 };   // 0x82149E40: byte 8 as word 0, the other words zero
-static __declspec(align(16)) const unsigned int KAU_VEC_BYTES_TO_HALVES[4] = { 0x00100011, 0x00120013, 0x00140015, 0x00160017 };   // 0x82149E50: bytes 0..7 of the second operand as halfwords
+extern __declspec(align(16)) const unsigned int KAU_VEC_BYTES_TO_HALVES[4] = { 0x00100011, 0x00120013, 0x00140015, 0x00160017 };   // 0x82149E50: bytes 0..7 of the second operand as halfwords
 static __declspec(align(16)) const unsigned int KAU_VEC_128_HALVES[4] = { 0x00800080, 0x00800080, 0x00800080, 0x00800080 };   // 0x82149E60: 128 in every halfword
 
 extern "C"
@@ -277,90 +277,118 @@ void ScalarReconIntra_Xenon(unsigned char* ReconPtr, const short* ChangePtr, uns
 // Destination = 16-bit prediction + residual, saturated.
 void ReconBlock_Xenon(const short* SrcPtr, const short* ChangePtr, unsigned char* DestPtr, unsigned int LineStep)
 {
-    __vector4 laRow[2];
-    const __vector4* lpSrc = reinterpret_cast<const __vector4*>(SrcPtr);
+    __vector4 laRow[3];
     const __vector4* lpChange = reinterpret_cast<const __vector4*>(ChangePtr);
-    laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
-    laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
+    const __vector4* lpSrc = reinterpret_cast<const __vector4*>(SrcPtr);
+    laRow[0] = __vaddshs(*lpSrc, *lpChange);
+    lpSrc++;
+    lpChange++;
+    laRow[1] = __vaddshs(*lpSrc, *lpChange);
+    lpSrc++;
+    lpChange++;
     if (reinterpret_cast<unsigned int>(DestPtr) & 15)
     {
-        laRow[0] = __vpkshus(laRow[1], laRow[0]);
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
-        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
+        laRow[2] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
+        laRow[2] = __vsldoi(laRow[2], laRow[2], 8);
         DestPtr += LineStep;
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
         DestPtr += LineStep;
-        laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
-        laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
-        laRow[0] = __vpkshus(laRow[1], laRow[0]);
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
-        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
+        laRow[0] = __vaddshs(*lpSrc, *lpChange);
+        lpSrc++;
+        lpChange++;
+        laRow[1] = __vaddshs(*lpSrc, *lpChange);
+        lpSrc++;
+        lpChange++;
+        laRow[2] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
+        laRow[2] = __vsldoi(laRow[2], laRow[2], 8);
         DestPtr += LineStep;
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
         DestPtr += LineStep;
-        laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
-        laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
-        laRow[0] = __vpkshus(laRow[1], laRow[0]);
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
-        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
+        laRow[0] = __vaddshs(*lpSrc, *lpChange);
+        lpSrc++;
+        lpChange++;
+        laRow[1] = __vaddshs(*lpSrc, *lpChange);
+        lpSrc++;
+        lpChange++;
+        laRow[2] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
+        laRow[2] = __vsldoi(laRow[2], laRow[2], 8);
         DestPtr += LineStep;
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
         DestPtr += LineStep;
-        laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
-        laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
-        laRow[0] = __vpkshus(laRow[1], laRow[0]);
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
-        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
+        laRow[0] = __vaddshs(*lpSrc, *lpChange);
+        lpSrc++;
+        lpChange++;
+        laRow[1] = __vaddshs(*lpSrc, *lpChange);
+        lpSrc++;
+        lpChange++;
+        laRow[2] = __vpkshus(laRow[1], laRow[0]);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
+        laRow[2] = __vsldoi(laRow[2], laRow[2], 8);
         DestPtr += LineStep;
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
     }
     else
     {
-        laRow[0] = __vpkshus(laRow[0], laRow[1]);
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
-        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
+        laRow[2] = __vpkshus(laRow[0], laRow[1]);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
+        laRow[2] = __vsldoi(laRow[2], laRow[2], 8);
         DestPtr += LineStep;
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
         DestPtr += LineStep;
-        laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
-        laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
-        laRow[0] = __vpkshus(laRow[0], laRow[1]);
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
-        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
+        laRow[0] = __vaddshs(*lpSrc, *lpChange);
+        lpSrc++;
+        lpChange++;
+        laRow[1] = __vaddshs(*lpSrc, *lpChange);
+        lpSrc++;
+        lpChange++;
+        laRow[2] = __vpkshus(laRow[0], laRow[1]);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
+        laRow[2] = __vsldoi(laRow[2], laRow[2], 8);
         DestPtr += LineStep;
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
         DestPtr += LineStep;
-        laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
-        laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
-        laRow[0] = __vpkshus(laRow[0], laRow[1]);
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
-        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
+        laRow[0] = __vaddshs(*lpSrc, *lpChange);
+        lpSrc++;
+        lpChange++;
+        laRow[1] = __vaddshs(*lpSrc, *lpChange);
+        lpSrc++;
+        lpChange++;
+        laRow[2] = __vpkshus(laRow[0], laRow[1]);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
+        laRow[2] = __vsldoi(laRow[2], laRow[2], 8);
         DestPtr += LineStep;
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
         DestPtr += LineStep;
-        laRow[0] = __vaddshs(*lpSrc++, *lpChange++);
-        laRow[1] = __vaddshs(*lpSrc++, *lpChange++);
-        laRow[0] = __vpkshus(laRow[0], laRow[1]);
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
-        laRow[0] = __vsldoi(laRow[0], laRow[0], 8);
+        laRow[0] = __vaddshs(*lpSrc, *lpChange);
+        lpSrc++;
+        lpChange++;
+        laRow[1] = __vaddshs(*lpSrc, *lpChange);
+        lpSrc++;
+        lpChange++;
+        laRow[2] = __vpkshus(laRow[0], laRow[1]);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
+        laRow[2] = __vsldoi(laRow[2], laRow[2], 8);
         DestPtr += LineStep;
-        __stvewx(laRow[0], DestPtr, 0);
-        __stvewx(laRow[0], DestPtr, 4);
+        __stvewx(laRow[2], DestPtr, 0);
+        __stvewx(laRow[2], DestPtr, 4);
     }
 }
 
