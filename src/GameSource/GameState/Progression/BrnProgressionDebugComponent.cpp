@@ -759,7 +759,7 @@ namespace BrnProgression
             {
                 // DWARF cpp:611..:614.
                 const CarOpponentSet* lpCarOpponentSet =
-                    &mpProgressionManager->GetProgressionData()->GetCarOpponentSets()[luCarIndex];
+                    &mpProgressionManager->GetProgressionData()->mpaCarOpponentSet[luCarIndex];
 
                 CgsDev::SimpleStrStream lSimpleStrStream;
                 char lCgsIDString[KI_CGSID_STRING_LEN];

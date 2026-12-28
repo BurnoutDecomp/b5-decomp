@@ -85,7 +85,7 @@ struct ProgressionData
     {
         CGS_ASSERT_AT(luIndex < muProgressionRankCount, "luIndex < muProgressionRankCount",
                       BRN_PROGRESSION_ARTIST_HEADER, 330);
-        return &GetProgressionRanks()[luIndex];
+        return &mpaProgressionRanks[luIndex];
     }
 
     // ADDITIVE GROW: the rank-table length at +0x14. The X360 reads it inline --
@@ -102,7 +102,7 @@ struct ProgressionData
     {
         CGS_ASSERT_AT(luIndex < muTrophyUnlockCount, "luIndex < muTrophyUnlockCount",
                       BRN_PROGRESSION_ARTIST_HEADER, 302);
-        return &GetTrophyUnlocks()[luIndex];
+        return &mpaTrophyUnlocks[luIndex];
     }
 
     // The trophy table's length. The X360 has no standalone symbol -- ProgressionManager::
@@ -156,7 +156,7 @@ struct ProgressionData
     const Rival* GetRival(s32 liIndex) const
     {
         CGS_ASSERT_AT(liIndex < miRivalCount, "liIndex < miRivalCount", BRN_PROGRESSION_ARTIST_HEADER, 460);
-        return &GetRivals()[liIndex];
+        return &mpaRivals[liIndex];
     }
     // The non-const overload's own assert is BrnProgressionData.h:468 (`li r5,0x1D4`): UpdateRivals 0x82396298,
     // UnlockRivals 0x8236F658, DefeatRivalAndUnlockCar 0x8237B1D0, OnPursuitWon 0x82389F40, RenderHUD 0x8238B340.
@@ -164,7 +164,7 @@ struct ProgressionData
     Rival* GetRival(s32 liIndex)
     {
         CGS_ASSERT_AT(liIndex < miRivalCount, "liIndex < miRivalCount", BRN_PROGRESSION_ARTIST_HEADER, 468);
-        return &GetRivals()[liIndex];
+        return &mpaRivals[liIndex];
     }
 
     // ADDITIVE GROW (declare-only; bodies in the ProgressionData TU).
@@ -225,7 +225,7 @@ struct ProgressionData
     {
         for (u32 luIndex = 0; luIndex < muEventJunctionCount; ++luIndex)
         {
-            const EventJunction* lpEventJunction = &GetEventJunctions()[luIndex];
+            const EventJunction* lpEventJunction = &mpaEventJunctions[luIndex];
             if (lpEventJunction->GetID() == luEventJunctionID)
             {
                 return lpEventJunction;
@@ -239,7 +239,7 @@ struct ProgressionData
         // DWARF BrnProgressionData.h:427/:429: the loop index luIndex and a lpEventJunction local inside the loop.
         for (u32 luIndex = 0; luIndex < muEventJunctionCount; ++luIndex)
         {
-            const EventJunction* lpEventJunction = &GetEventJunctions()[luIndex];
+            const EventJunction* lpEventJunction = &mpaEventJunctions[luIndex];
             if (lpEventJunction->GetID() == luEventID)
             {
                 return lpEventJunction->GetOfflineEvent();
@@ -254,7 +254,7 @@ struct ProgressionData
     {
         for (u32 luIndex = 0; luIndex < muEventJunctionCount; ++luIndex)
         {
-            const EventJunction* lpEventJunction = &GetEventJunctions()[luIndex];
+            const EventJunction* lpEventJunction = &mpaEventJunctions[luIndex];
             if (lpEventJunction->GetID() == luEventID)
             {
                 return lpEventJunction->GetOnlineEvent();
@@ -317,13 +317,10 @@ private:
     CarOpponentSet* mpaCarOpponentSet; // 0x48  (DWARF :276)  word 18  CarOpponentSet[]
     u32 muCarOpponentsCount;     // 0x4C  (DWARF :277)  word 19
 
-    ProgressionRankData*   GetProgressionRanks() const { return mpaProgressionRanks; }
+    // Not in DWARF; the .cpp's FixUp and FixDown (0x8267F220 / 0x8267F338) still read the tables through them.
     EventJunction*         GetEventJunctions() const   { return mpaEventJunctions; }
     RaceEventData*         GetEvents() const           { return mpaEvents; }
     Rival*                 GetRivals() const           { return mpaRivals; }
-    OpponentBalanceData*   GetAIBalances() const       { return mpaAIBalances; }
-    EventRacerPersonality* GetPersonalities() const    { return mpaPersonalities; }
-    TrophyUnlockData*      GetTrophyUnlocks() const    { return mpaTrophyUnlocks; }
     CarOpponentSet*        GetCarOpponentSets() const  { return mpaCarOpponentSet; }
 };
 
@@ -332,7 +329,7 @@ inline const OpponentBalanceData* ProgressionData::GetAIBalanceGraph(u32 luIndex
 {
     CGS_ASSERT_AT(luIndex < muAIBalanceCount, "luIndex < muAIBalanceCount",
                   "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\progression\\BrnProgressionData.h", 482);
-    return &GetAIBalances()[luIndex];
+    return &mpaAIBalances[luIndex];
 }
 
 // The 0x50 (80-byte) root ProgressionData::FixDown @0x8267F220 reads as 20 u32 words, and the

@@ -698,7 +698,7 @@ namespace BrnWorld
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 722);
 
         s32  liPropIndex         = lEntityId.GetEntityIndex();                                           // :694
-        bool lbFellOutOfTheWorld = lTransform.Pos().GetY() < BrnPhysics::Props::KVF_PROP_FLOOR;          // :696, 0x822F0B9C
+        bool lbFellOutOfTheWorld = lTransform.Pos().Y() < BrnPhysics::Props::KVF_PROP_FLOOR;          // :696, 0x822F0B9C
 
         lpProp = &maProps[liPropIndex];
         lpType = laTypeData->GetType(lpProp->GetTypeId());                                               // :700
@@ -836,7 +836,7 @@ namespace BrnWorld
             // The part ids count from one: part 0 is the prop itself.
             lpPart = &maParts[lpProp->GetFirstPartIndex() + lEntityId.GetPartIndex() - 1];
             lpPart->mWorldTransform = lTransform;
-            lpPartType = &laTypeData->GetType(lpPart->muTypeId)->GetParts()[lpPart->muPartId];           // :842
+            lpPartType = &laTypeData->GetType(lpPart->muTypeId)->maParts[lpPart->muPartId];           // :842
             lPropVolumeInstanceID.Construct();
             lPropVolumeInstanceID.SetPropEntityId(lEntityId);
 

@@ -2596,8 +2596,7 @@ namespace CgsSceneManager
     {
         // DWARF CgsSceneManagerBridgeFunctions.cpp:898..:933 (the Frustum twin's layout, :850..:884): the query is the
         // reference `lCommand`, the tripwire at :898 (ARTIST li r5, 0x382), locals lOutEvent :911, lpResult :921,
-        // lpEntityIds :923, liI :928, lID :932. No other local: with the exact Frustum / Volume twins' two extra locals
-        // (the coarse result buffer pointer, the query id) this body measures 95.7, without them 92.9 (D20: DWARF lists neither).
+        // lpEntityIds :923, liI :928, lID :932.
         CGS_ASSERT_STREAM_AT((lrQuery.mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
                              "World volume tests not currently supported\n", KAC_COARSE_BRIDGE_ARTIST_FILE, 898);
 
@@ -2619,11 +2618,15 @@ namespace CgsSceneManager
         const SpatialPartitionIO::OutEventCoarseTestResult* lpResult = &lOutEvent;                // :921
         EntityId* lpEntityIds = lpSceneOutputBuffer->GetResultsQueue()->AllocateCoarseResult(     // :923
             lpResult->mQueryId, lpResult->miNumResultsStored, lpResult->miActualNumResults);
-        for (s32 liI = 0; liI < lpResult->miNumResultsStored; ++liI)                              // :928
+        if (lpResult->miNumResultsStored > 0)                                                     // :925, a test of its own: the PS3 compares here and again at the loop, :930
         {
-            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpau16Results[liI]);
-            CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 933);
-            lpEntityIds[liI] = lID;
+            s32 liI;                                                                      // :928
+            for (liI = 0; liI < lpResult->miNumResultsStored; ++liI)                              // :930
+            {
+                const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpau16Results[liI]);
+                CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 933);
+                lpEntityIds[liI] = lID;
+            }
         }
     }
 
@@ -2757,8 +2760,7 @@ namespace CgsSceneManager
     {
         // DWARF CgsSceneManagerBridgeFunctions.cpp:947..:981 (the Frustum twin's layout): the query is the reference
         // `lCommand`, the tripwire at :947 (ARTIST li r5, 0x3b3), locals lOutEvent :959, lpResult :969, lpEntityIds :971,
-        // liI :976, lID :980. No other local: with the two extra locals of the Frustum / Volume twins (the coarse result
-        // buffer pointer, the query id) this body measures 97.2, without them 90.1 (D20: DWARF lists neither).
+        // liI :976, lID :980.
         CGS_ASSERT_STREAM_AT((lrQuery.mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
                              "World volume tests not currently supported\n", KAC_COARSE_BRIDGE_ARTIST_FILE, 947);
 
@@ -2779,11 +2781,15 @@ namespace CgsSceneManager
         const SpatialPartitionIO::OutEventCoarseTestResult* lpResult = &lOutEvent;                // :969
         EntityId* lpEntityIds = lpSceneOutputBuffer->GetResultsQueue()->AllocateCoarseResult(     // :971
             lpResult->mQueryId, lpResult->miNumResultsStored, lpResult->miActualNumResults);
-        for (s32 liI = 0; liI < lpResult->miNumResultsStored; ++liI)                              // :976
+        if (lpResult->miNumResultsStored > 0)                                                     // :973, a test of its own: the PS3 compares here and again at the loop, :978
         {
-            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpau16Results[liI]);  // :980
-            CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 981);
-            lpEntityIds[liI] = lID;
+            s32 liI;                                                                      // :976
+            for (liI = 0; liI < lpResult->miNumResultsStored; ++liI)                              // :978
+            {
+                const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpau16Results[liI]);  // :980
+                CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 981);
+                lpEntityIds[liI] = lID;
+            }
         }
     }
 
@@ -2820,11 +2826,15 @@ namespace CgsSceneManager
         const SpatialPartitionIO::OutEventCoarseTestResult* lpResult = &lOutEvent;                // :726
         EntityId* lpEntityIds = lpSceneOutputBuffer->GetResultsQueue()->AllocateCoarseResult(     // :728
             lpResult->mQueryId, lpResult->miNumResultsStored, lpResult->miActualNumResults);
-        for (s32 liI = 0; liI < lpResult->miNumResultsStored; ++liI)                              // :733
+        if (lpResult->miNumResultsStored > 0)                                                     // :730, a test of its own: the PS3 compares here and again at the loop, :735
         {
-            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpau16Results[liI]);  // :737
-            CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 738);
-            lpEntityIds[liI] = lID;
+            s32 liI;                                                                      // :733
+            for (liI = 0; liI < lpResult->miNumResultsStored; ++liI)                              // :735
+            {
+                const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpau16Results[liI]);  // :737
+                CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 738);
+                lpEntityIds[liI] = lID;
+            }
         }
     }
 
@@ -2858,11 +2868,15 @@ namespace CgsSceneManager
         const SpatialPartitionIO::OutEventCoarseTestResult* lpResult = &lOutEvent;                // :872
         EntityId* lpEntityIds = lpSceneOutputBuffer->GetResultsQueue()->AllocateCoarseResult(     // :874
             lpResult->mQueryId, lpResult->miNumResultsStored, lpResult->miActualNumResults);
-        for (s32 liI = 0; liI < lpResult->miNumResultsStored; ++liI)                              // :879
+        if (lpResult->miNumResultsStored > 0)                                                     // :876, a test of its own: the PS3 compares here and again at the loop, :881
         {
-            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpau16Results[liI]);  // :883
-            CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 884);
-            lpEntityIds[liI] = lID;
+            s32 liI;                                                                      // :879
+            for (liI = 0; liI < lpResult->miNumResultsStored; ++liI)                              // :881
+            {
+                const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpau16Results[liI]);  // :883
+                CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 884);
+                lpEntityIds[liI] = lID;
+            }
         }
     }
 
@@ -2998,9 +3012,9 @@ namespace CgsSceneManager
         LineTestIntersection* lpaOutResults = lpSceneOutputBuffer->GetResultsQueue()->AddLineTestFineResult(
             lpInputQuery->mQueryId, liWorldTestResultCount + liSceneTestResultCount);                // :1117
 
-        s32 liCurrentResultIndex = 0;                                                                // :1120
-        s32 liTotalResultIndex   = 0;                                                                // :1120
-        for (liCurrentResultIndex = 0; liCurrentResultIndex < liWorldTestResultCount; ++liCurrentResultIndex)
+        s32 liTotalResultIndex;     // :1120
+        s32 liCurrentResultIndex;   // :1120
+        for (liCurrentResultIndex = 0, liTotalResultIndex = 0; liCurrentResultIndex < liWorldTestResultCount; ++liCurrentResultIndex)   // :1121, ARTIST 0x828CE074 / 0x828CE078
         {
             // The PS3 line table's order (:1123 line parameter, :1124 normal, :1125 position, :1126 / :1127 tags, :1128 entity id,
             // :1129 volume instance id); the parameter is read as the float lane (ARTIST 0x828CE124 `lfs 0x90(r10)`, no vector spill).
