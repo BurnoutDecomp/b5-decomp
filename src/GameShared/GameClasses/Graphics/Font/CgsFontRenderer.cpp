@@ -56,32 +56,35 @@ namespace CgsGraphics
     // 0x8280150C / 0x8280154C (the gradient colour pair of a glyph quad). It lerps each channel of two packed
     // colours on a 0..1 scale and truncates to a byte: (b/255 - a/255) * t + a/255, times 255.
     // The gradient branches of RenderStringInternal and RenderStringFadingY call it (the glyph's top and bottom colours).
-    static RGBA Interpolate(RGBA lColour0, RGBA lColour1, f32 lfInterpolation)
+    static RGBA Interpolate(RGBA lColourA, RGBA lColourB, f32 lfT)
     {
-        const f32 lfAlpha0 = static_cast<f32>(lColour0.GetAlpha()) * (1.0f / 255.0f);
-        const f32 lfBlue0  = static_cast<f32>(lColour0.GetBlue())  * (1.0f / 255.0f);
-        const f32 lfGreen0 = static_cast<f32>(lColour0.GetGreen()) * (1.0f / 255.0f);
-        const f32 lfRed0   = static_cast<f32>(lColour0.GetRed())   * (1.0f / 255.0f);
-        const f32 lfAlpha  = ((static_cast<f32>(lColour1.GetAlpha()) * (1.0f / 255.0f)) - lfAlpha0) * lfInterpolation + lfAlpha0;
-        const f32 lfBlue   = ((static_cast<f32>(lColour1.GetBlue())  * (1.0f / 255.0f)) - lfBlue0)  * lfInterpolation + lfBlue0;
-        const f32 lfGreen  = ((static_cast<f32>(lColour1.GetGreen()) * (1.0f / 255.0f)) - lfGreen0) * lfInterpolation + lfGreen0;
-        const f32 lfRed    = ((static_cast<f32>(lColour1.GetRed())   * (1.0f / 255.0f)) - lfRed0)   * lfInterpolation + lfRed0;
-        return RGBA(static_cast<u8>(lfRed * 255.0f), static_cast<u8>(lfGreen * 255.0f),
-                    static_cast<u8>(lfBlue * 255.0f), static_cast<u8>(lfAlpha * 255.0f));
+        const f32 KF_ONE_OVER_255 = 1.0f / 255.0f;
+        f32 lfR1 = static_cast<f32>(lColourA.GetRed()) * KF_ONE_OVER_255;
+        f32 lfG1 = static_cast<f32>(lColourA.GetGreen()) * KF_ONE_OVER_255;
+        f32 lfB1 = static_cast<f32>(lColourA.GetBlue()) * KF_ONE_OVER_255;
+        f32 lfA1 = static_cast<f32>(lColourA.GetAlpha()) * KF_ONE_OVER_255;
+        f32 lfR2 = static_cast<f32>(lColourB.GetRed()) * KF_ONE_OVER_255;
+        f32 lfG2 = static_cast<f32>(lColourB.GetGreen()) * KF_ONE_OVER_255;
+        f32 lfB2 = static_cast<f32>(lColourB.GetBlue()) * KF_ONE_OVER_255;
+        f32 lfA2 = static_cast<f32>(lColourB.GetAlpha()) * KF_ONE_OVER_255;
+        return RGBA(static_cast<u8>(((lfR2 - lfR1) * lfT + lfR1) * 255.0f),
+                    static_cast<u8>(((lfG2 - lfG1) * lfT + lfG1) * 255.0f),
+                    static_cast<u8>(((lfB2 - lfB1) * lfT + lfB1) * 255.0f),
+                    static_cast<u8>(((lfA2 - lfA1) * lfT + lfA1) * 255.0f));
     }
 
     // DWARF CgsFontRenderer.cpp:462, namespace CgsGraphics, printed without `extern`: a file-local `RGBA8 Min(RGBA8, RGBA8)`.
     // ARTIST expands it at the glyph's gradient colour (0x82800410..0x82800440): the first colour is kept only when each of
     // its red, green and blue is below the other's (alpha is not compared); otherwise the second colour is the result.
-    static renderengine::RGBA8 Min(renderengine::RGBA8 lColour0, renderengine::RGBA8 lColour1)
+    static renderengine::RGBA8 Min(renderengine::RGBA8 lColourA, renderengine::RGBA8 lColourB)
     {
-        if (lColour0.GetRed() < lColour1.GetRed() &&
-            lColour0.GetGreen() < lColour1.GetGreen() &&
-            lColour0.GetBlue() < lColour1.GetBlue())
+        if (lColourA.GetRed() < lColourB.GetRed() &&
+            lColourA.GetGreen() < lColourB.GetGreen() &&
+            lColourA.GetBlue() < lColourB.GetBlue())
         {
-            return lColour0;
+            return lColourA;
         }
-        return lColour1;
+        return lColourB;
     }
 
     // DWARF CgsFontRenderer.cpp:487, namespace CgsGraphics, printed without `extern`: a file-local `RGBA8 Neg(RGBA8)`.
@@ -555,8 +558,7 @@ namespace CgsGraphics
                     {
                         {
                             renderengine::RGBA8 lTopColour(Interpolate(lGradientColour1, lGradientColour2, lfTopColourScale));
-                            renderengine::RGBA8 lBottomColour = Min(renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2, lfBottomColourScale)),
-                                                                    renderengine::RGBA8(lGradientColour2));
+                            renderengine::RGBA8 lBottomColour = Min(Interpolate(lGradientColour1, lGradientColour2, lfBottomColourScale), renderengine::RGBA8(lGradientColour2));
                             lpVerts[0].mv4Colour = lBottomColour;
                             lpVerts[1].mv4Colour = lBottomColour;
                             lpVerts[2].mv4Colour = lBottomColour;
@@ -886,7 +888,7 @@ namespace CgsGraphics
                     f32 lfLeftU = lpFontChar->mTopLeftUV.x;
                     f32 lfTopV = lpFontChar->mTopLeftUV.y;
                     f32 lfRightU = lfLeftU + lpFontChar->mDimensionsUV.x;
-                    f32 lfBottomV = lfTopV + lpFontChar->mDimensionsUV.y;
+                    f32 lfBottomV = lfTopV + lpFontChar->mDimensionsUV.GetY();
                     f32 lfCorrectedTopV = lfTopV + (lfBottomV - lfTopV) * lfTopVInterp;
                     f32 lfCorrectedBottomV = lfTopV + (lfBottomV - lfTopV) * lfBottomVInterp;
 
@@ -902,8 +904,7 @@ namespace CgsGraphics
                     if (lTextObject.mbGradient)
                     {
                         renderengine::RGBA8 lTopColour(Interpolate(lGradientColour1, lGradientColour2, lfTopColourScale));
-                        renderengine::RGBA8 lBottomColour = Min(renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2, lfBottomColourScale)),
-                                                                renderengine::RGBA8(lGradientColour2));
+                        renderengine::RGBA8 lBottomColour = Min(Interpolate(lGradientColour1, lGradientColour2, lfBottomColourScale), renderengine::RGBA8(lGradientColour2));
                         lTopColour.SetAlpha(static_cast<s32>(lTopColour.GetAlpha() * lfTopFade));
                         lBottomColour.SetAlpha(static_cast<s32>(lBottomColour.GetAlpha() * lfBottomFade));
                         lpVerts[3].mv4Colour = lTopColour;

@@ -1877,14 +1877,10 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     lv2ScreenPos.Set(lv2ScreenPosVpu.GetX(), lv2ScreenPosVpu.GetY());
 
     // ---- the POLE quad ---------------------------------------------------------------
-    lv2TopLeft = Basic2dVector2(-KV_POST_QUAD_HALF_SIZE.X(), -KV_POST_QUAD_HALF_SIZE.Y());
-    lv2TopLeft = lv2TopLeft * mRoadSignIconStatus.mfScaleFactor;
-    lv2BottomLeft = Basic2dVector2(-KV_POST_QUAD_HALF_SIZE.X(), KV_POST_QUAD_HALF_SIZE.Y());
-    lv2BottomLeft = lv2BottomLeft * mRoadSignIconStatus.mfScaleFactor;
-    lv2TopRight = Basic2dVector2(KV_POST_QUAD_HALF_SIZE.X(), -KV_POST_QUAD_HALF_SIZE.Y());
-    lv2TopRight = lv2TopRight * mRoadSignIconStatus.mfScaleFactor;
-    lv2BottomRight = Basic2dVector2(KV_POST_QUAD_HALF_SIZE.X(), KV_POST_QUAD_HALF_SIZE.Y());
-    lv2BottomRight = lv2BottomRight * mRoadSignIconStatus.mfScaleFactor;
+    lv2TopLeft = Basic2dVector2(-KV_POST_QUAD_HALF_SIZE.X(), -KV_POST_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+    lv2BottomLeft = Basic2dVector2(-KV_POST_QUAD_HALF_SIZE.X(), KV_POST_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+    lv2TopRight = Basic2dVector2(KV_POST_QUAD_HALF_SIZE.X(), -KV_POST_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+    lv2BottomRight = Basic2dVector2(KV_POST_QUAD_HALF_SIZE.X(), KV_POST_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
     Basic2dVector2 lv2PoleOffset = lRoadSign.mvPoleOffset * mRoadSignIconStatus.mfScaleFactor;   // DWARF cpp:1984
     lv2TopLeft += lv2ScreenPos;
     lv2BottomLeft += lv2ScreenPos;
@@ -1909,14 +1905,10 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     switch (lRoadSign.meSignSize)
     {
     case RoadSign::E_SIGNSIZE_LARGE:
-        lv2TopLeft.Set(-KV_LARGE_SIGN_QUAD_HALF_SIZE.X(), -KV_LARGE_SIGN_QUAD_HALF_SIZE.Y());
-        lv2BottomLeft.Set(-KV_LARGE_SIGN_QUAD_HALF_SIZE.X(), KV_LARGE_SIGN_QUAD_HALF_SIZE.Y());
-        lv2TopRight.Set(KV_LARGE_SIGN_QUAD_HALF_SIZE.X(), -KV_LARGE_SIGN_QUAD_HALF_SIZE.Y());
-        lv2BottomRight.Set(KV_LARGE_SIGN_QUAD_HALF_SIZE.X(), KV_LARGE_SIGN_QUAD_HALF_SIZE.Y());
-        lv2TopLeft = lv2TopLeft * mRoadSignIconStatus.mfScaleFactor;
-        lv2BottomLeft = lv2BottomLeft * mRoadSignIconStatus.mfScaleFactor;
-        lv2TopRight = lv2TopRight * mRoadSignIconStatus.mfScaleFactor;
-        lv2BottomRight = lv2BottomRight * mRoadSignIconStatus.mfScaleFactor;
+        lv2TopLeft = Basic2dVector2(-KV_LARGE_SIGN_QUAD_HALF_SIZE.X(), -KV_LARGE_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomLeft = Basic2dVector2(-KV_LARGE_SIGN_QUAD_HALF_SIZE.X(), KV_LARGE_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+        lv2TopRight = Basic2dVector2(KV_LARGE_SIGN_QUAD_HALF_SIZE.X(), -KV_LARGE_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomRight = Basic2dVector2(KV_LARGE_SIGN_QUAD_HALF_SIZE.X(), KV_LARGE_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
         switch (mRoadSignIconStatus.mpRoadSignIcons[liRoadSignIconIndex].meSignColour)
         {
         case RoadSignIcon::E_SIGN_COLOUR_GREEN:
@@ -1941,14 +1933,10 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
         }
         break;
     case RoadSign::E_SIGNSIZE_MID_1:
-        lv2TopLeft.Set(-KV_MID1_SIGN_QUAD_HALF_SIZE.X(), -KV_MID1_SIGN_QUAD_HALF_SIZE.Y());
-        lv2BottomLeft.Set(-KV_MID1_SIGN_QUAD_HALF_SIZE.X(), KV_MID1_SIGN_QUAD_HALF_SIZE.Y());
-        lv2TopRight.Set(KV_MID1_SIGN_QUAD_HALF_SIZE.X(), -KV_MID1_SIGN_QUAD_HALF_SIZE.Y());
-        lv2BottomRight.Set(KV_MID1_SIGN_QUAD_HALF_SIZE.X(), KV_MID1_SIGN_QUAD_HALF_SIZE.Y());
-        lv2TopLeft = lv2TopLeft * mRoadSignIconStatus.mfScaleFactor;
-        lv2BottomLeft = lv2BottomLeft * mRoadSignIconStatus.mfScaleFactor;
-        lv2TopRight = lv2TopRight * mRoadSignIconStatus.mfScaleFactor;
-        lv2BottomRight = lv2BottomRight * mRoadSignIconStatus.mfScaleFactor;
+        lv2TopLeft = Basic2dVector2(-KV_MID1_SIGN_QUAD_HALF_SIZE.X(), -KV_MID1_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomLeft = Basic2dVector2(-KV_MID1_SIGN_QUAD_HALF_SIZE.X(), KV_MID1_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+        lv2TopRight = Basic2dVector2(KV_MID1_SIGN_QUAD_HALF_SIZE.X(), -KV_MID1_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomRight = Basic2dVector2(KV_MID1_SIGN_QUAD_HALF_SIZE.X(), KV_MID1_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
         switch (mRoadSignIconStatus.mpRoadSignIcons[liRoadSignIconIndex].meSignColour)
         {
         case RoadSignIcon::E_SIGN_COLOUR_GREEN:
@@ -1973,14 +1961,10 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
         }
         break;
     case RoadSign::E_SIGNSIZE_MID_2:
-        lv2TopLeft.Set(-KV_MID2_SIGN_QUAD_HALF_SIZE.X(), -KV_MID2_SIGN_QUAD_HALF_SIZE.Y());
-        lv2BottomLeft.Set(-KV_MID2_SIGN_QUAD_HALF_SIZE.X(), KV_MID2_SIGN_QUAD_HALF_SIZE.Y());
-        lv2TopRight.Set(KV_MID2_SIGN_QUAD_HALF_SIZE.X(), -KV_MID2_SIGN_QUAD_HALF_SIZE.Y());
-        lv2BottomRight.Set(KV_MID2_SIGN_QUAD_HALF_SIZE.X(), KV_MID2_SIGN_QUAD_HALF_SIZE.Y());
-        lv2TopLeft = lv2TopLeft * mRoadSignIconStatus.mfScaleFactor;
-        lv2BottomLeft = lv2BottomLeft * mRoadSignIconStatus.mfScaleFactor;
-        lv2TopRight = lv2TopRight * mRoadSignIconStatus.mfScaleFactor;
-        lv2BottomRight = lv2BottomRight * mRoadSignIconStatus.mfScaleFactor;
+        lv2TopLeft = Basic2dVector2(-KV_MID2_SIGN_QUAD_HALF_SIZE.X(), -KV_MID2_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomLeft = Basic2dVector2(-KV_MID2_SIGN_QUAD_HALF_SIZE.X(), KV_MID2_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+        lv2TopRight = Basic2dVector2(KV_MID2_SIGN_QUAD_HALF_SIZE.X(), -KV_MID2_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomRight = Basic2dVector2(KV_MID2_SIGN_QUAD_HALF_SIZE.X(), KV_MID2_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
         switch (mRoadSignIconStatus.mpRoadSignIcons[liRoadSignIconIndex].meSignColour)
         {
         case RoadSignIcon::E_SIGN_COLOUR_GREEN:
@@ -2005,14 +1989,10 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
         }
         break;
     case RoadSign::E_SIGNSIZE_SMALL:
-        lv2TopLeft.Set(-KV_SMALL_SIGN_QUAD_HALF_SIZE.X(), -KV_SMALL_SIGN_QUAD_HALF_SIZE.Y());
-        lv2BottomLeft.Set(-KV_SMALL_SIGN_QUAD_HALF_SIZE.X(), KV_SMALL_SIGN_QUAD_HALF_SIZE.Y());
-        lv2TopRight.Set(KV_SMALL_SIGN_QUAD_HALF_SIZE.X(), -KV_SMALL_SIGN_QUAD_HALF_SIZE.Y());
-        lv2BottomRight.Set(KV_SMALL_SIGN_QUAD_HALF_SIZE.X(), KV_SMALL_SIGN_QUAD_HALF_SIZE.Y());
-        lv2TopLeft = lv2TopLeft * mRoadSignIconStatus.mfScaleFactor;
-        lv2BottomLeft = lv2BottomLeft * mRoadSignIconStatus.mfScaleFactor;
-        lv2TopRight = lv2TopRight * mRoadSignIconStatus.mfScaleFactor;
-        lv2BottomRight = lv2BottomRight * mRoadSignIconStatus.mfScaleFactor;
+        lv2TopLeft = Basic2dVector2(-KV_SMALL_SIGN_QUAD_HALF_SIZE.X(), -KV_SMALL_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomLeft = Basic2dVector2(-KV_SMALL_SIGN_QUAD_HALF_SIZE.X(), KV_SMALL_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+        lv2TopRight = Basic2dVector2(KV_SMALL_SIGN_QUAD_HALF_SIZE.X(), -KV_SMALL_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomRight = Basic2dVector2(KV_SMALL_SIGN_QUAD_HALF_SIZE.X(), KV_SMALL_SIGN_QUAD_HALF_SIZE.Y()) * mRoadSignIconStatus.mfScaleFactor;
         switch (mRoadSignIconStatus.mpRoadSignIcons[liRoadSignIconIndex].meSignColour)
         {
         case RoadSignIcon::E_SIGN_COLOUR_GREEN:
@@ -2068,32 +2048,32 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     Basic2dVector2 lv2BottomRightBounds;  // DWARF cpp:2248
 
     // Line 0 -- right-aligned inside the authored text box.
-    lv2TopLeftBounds = lRoadSign.mvTextOffset * mRoadSignIconStatus.mfScaleFactor;
-    lv2TopLeftBounds += lv2ScreenPos;
+    lv2TopLeftBounds = lv2ScreenPos;
+    lv2BottomRightBounds = lv2ScreenPos;
+    lv2TopLeftBounds += lRoadSign.mvTextOffset * mRoadSignIconStatus.mfScaleFactor;
+    lv2BottomRightBounds += lRoadSign.mvTextOffset * mRoadSignIconStatus.mfScaleFactor;
     lv2TopLeftBounds += lRoadSign.mavIndividualTextOffsets[0] * mRoadSignIconStatus.mfScaleFactor;
-    lv2TopLeftBounds += Basic2dVector2(lRoadSign.mavTextBoxBounds[0].X(), lRoadSign.mavTextBoxBounds[0].Y()) * mRoadSignIconStatus.mfScaleFactor;
-    lv2BottomRightBounds = lRoadSign.mvTextOffset * mRoadSignIconStatus.mfScaleFactor;
-    lv2BottomRightBounds += lv2ScreenPos;
     lv2BottomRightBounds += lRoadSign.mavIndividualTextOffsets[0] * mRoadSignIconStatus.mfScaleFactor;
-    lv2BottomRightBounds += Basic2dVector2(lRoadSign.mavTextBoxBounds[0].Z(), lRoadSign.mavTextBoxBounds[0].W()) * mRoadSignIconStatus.mfScaleFactor;
+    lv2TopLeftBounds += Basic2dVector2(lRoadSign.mavTextBoxBounds[0].x, lRoadSign.mavTextBoxBounds[0].y) * mRoadSignIconStatus.mfScaleFactor;
+    lv2BottomRightBounds += Basic2dVector2(lRoadSign.mavTextBoxBounds[0].z, lRoadSign.mavTextBoxBounds[0].w) * mRoadSignIconStatus.mfScaleFactor;
     // DWARF h:68 declares mapcText as `char *[2]`; TextObject::SetText takes the font's CgsUtf8 text (CgsFontRenderer.h:96).
     mTextObject.SetText(reinterpret_cast<const CgsResource::CgsUtf8*>(lRoadSign.mapcText[0]));
     mTextObject.mfFontHeight = (lRoadSign.mafFontSize[0] * KF_FONTFACTOR) * mRoadSignIconStatus.mfScaleFactor;
     mTextObject.mTextColour = CgsGui::ParticleSystem2d::GetRGBA(lv4TextColour);
     mTextObject.mv2TopLeft = lv2TopLeftBounds;
     mTextObject.mv2BottomRight = lv2BottomRightBounds;
-    mTextObject.mfCharSpacingMultiplier = KF_CHAR_SPACING;
     mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_RIGHT;
+    mTextObject.mfCharSpacingMultiplier = KF_CHAR_SPACING;
     mTextObject.SetStringWidth(mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String));
     lpRenderBuffer->SetTransform(mTextTransform);
     mpTextRenderer->RenderString(lpRenderBuffer, mTextObject);
 
     // Line 1 -- left-aligned at a bare anchor point.
-    lv2TopLeftBounds = lRoadSign.mvTextOffset * mRoadSignIconStatus.mfScaleFactor;
-    lv2TopLeftBounds += lv2ScreenPos;
+    lv2TopLeftBounds = lv2ScreenPos;
+    lv2BottomRightBounds = lv2ScreenPos;
+    lv2TopLeftBounds += lRoadSign.mvTextOffset * mRoadSignIconStatus.mfScaleFactor;
+    lv2BottomRightBounds += lRoadSign.mvTextOffset * mRoadSignIconStatus.mfScaleFactor;
     lv2TopLeftBounds += lRoadSign.mavIndividualTextOffsets[1] * mRoadSignIconStatus.mfScaleFactor;
-    lv2BottomRightBounds = lRoadSign.mvTextOffset * mRoadSignIconStatus.mfScaleFactor;
-    lv2BottomRightBounds += lv2ScreenPos;
     lv2BottomRightBounds += lRoadSign.mavIndividualTextOffsets[1] * mRoadSignIconStatus.mfScaleFactor;
     // DWARF h:68 char *[2] mapcText, CgsFontRenderer.h:96 SetText(const CgsUtf8*): the same cast as line 0.
     mTextObject.SetText(reinterpret_cast<const CgsResource::CgsUtf8*>(lRoadSign.mapcText[1]));
@@ -2101,8 +2081,8 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     mTextObject.mTextColour = CgsGui::ParticleSystem2d::GetRGBA(lv4TextColour);
     mTextObject.mv2TopLeft = lv2TopLeftBounds;
     mTextObject.mv2BottomRight = lv2BottomRightBounds;
-    mTextObject.mfCharSpacingMultiplier = KF_CHAR_SPACING;
     mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
+    mTextObject.mfCharSpacingMultiplier = KF_CHAR_SPACING;
     mTextObject.SetStringWidth(mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String));
     mpTextRenderer->RenderString(lpRenderBuffer, mTextObject);
 
