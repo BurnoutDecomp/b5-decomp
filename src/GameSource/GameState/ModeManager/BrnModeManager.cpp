@@ -22,6 +22,24 @@
 // GetOnlineActiveCarCount names described the wrong quantities and were renamed. No offset is
 // fabricated in this TU.
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/BrnModeManager.cpp"
+// The headers whose constants ARTIST's unit holds before the mode headers', in the order of its block.
+#include "GameShared/GameClasses/System/Resource/CgsSmallResourcePS3.h"                                                // 0x82020B34
+#include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"                                                      // 0x82020B40
+#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"                    // 0x82020B44
+#include "GameSource/Network/Utilities/BrnNetworkRounder.h"                                                            // 0x82020B48
+#include "GameShared/GameClasses/Graphics/CgsCamera.h"                                                                 // 0x82020B4C
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"                                                                   // 0x82020B50
+#include "rw/audio/core/plugins/LowPassFir64.h"                                                                        // 0x82020C70
+#include "rw/audio/core/util.h"                                                                                        // 0x82020C78
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"                                                    // 0x82020C84
+#include "rw/physics/rigidbody.h"                                                                                      // 0x82020C90
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"                                                     // 0x82020D30
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"                               // 0x82020D3C
+#include "GameSource/Director/Camera/BrnCameraEffects.h"                                                               // 0x82020D48
+#include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"                                             // 0x82020D50
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"                               // 0x82020D58
+#include "SDKs/Packages/ICE/ICEMath.hpp"                                                                               // 0x82020D78
+#include "SDKs/Packages/ICE/ICEWidget/ICEWidgetMenu.hpp"                                                               // 0x82020D90
 #include "GameSource/GameState/BrnGameStateModuleIO.h"   // first: ARTIST has its 0.25 (0x82020E70) before the mode headers' constants
 #include "GameSource/GameState/ModeManager/BrnModeManager.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"

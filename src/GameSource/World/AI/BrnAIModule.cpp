@@ -10,9 +10,6 @@
 #include "rw/audio/core/util.h"                                  // 0x820C3CBC
 #include "GameSource/Replays/Stream/BrnReplayStreamHeader.h"     // 0x820C3CC8
 #include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"
-// No console word: ARTIST's AI unit does not hold this header's 10.0f. It stands here, not behind the race car headers, because the unit still
-// lacks 0x820C3FC8 (ICE::MILE) and 0x820C3FD4 (KF_VECTOR_NORMALISED_TOLERANCE), whose readers no build names.
-#include "GameSource/World/EntityModules/RaceCarEntityModule/NearMisses/BrnNearMissData.h"
 #include "GameSource/World/AI/BrnAICar.h"
 // ARTIST 0x82CD25B0..0x82CD2628: these come before the first constant of this file.
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"

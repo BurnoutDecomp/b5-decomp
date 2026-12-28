@@ -13,6 +13,9 @@ namespace BrnAI
     const f32 KF_AI_MAX_SPEED_MULTIPLIER = 1.2f;
     // DWARF :34, ARTIST 0x820C3D90 and 0x8208F880.
     const f32 KF_AI_MAX_BOOST_SPEED_MULTIPLIER = 1.1f;
+    // DWARF :36, ARTIST 0x820C3D94. The race balancing's two graph tests name it; the compiler loads the pooled 80.0 (0x82004A18) for them
+    // and keeps this word in the unit's constants without a reader.
+    const f32 KF_IN_FRONT_OF_PLAYER_DISTANCE = 80.0f;
     // DWARF BrnAISharedConstants.h:38. ARTIST 0x82C4C458 multiplies 80.0f (0x82004A18) by KF_MPH_TO_MPS (0x82F31928).
     const f32 KF_RAM_SLOW_PLAYER_WHEN_AGGRESSIVE = 80.0f * CgsCore::KF_MPH_TO_MPS;
 

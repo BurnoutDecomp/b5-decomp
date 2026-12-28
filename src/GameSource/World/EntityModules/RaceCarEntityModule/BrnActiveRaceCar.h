@@ -118,6 +118,12 @@ const f32 KF_BLUESTWOS_FLASH_HALF_DURATION     = KF_BLUESTWOS_FLASH_DURATION * 0
 const f32 KF_BLUESTWOS_ONE_OVER_FLASH_DURATION = 1.0f / KF_BLUESTWOS_FLASH_DURATION;
 const f32 KF_BLUESTWOS_FLASH_TIMEOUT           = 0.1f;    // 0x820147E0
 const f32 KF_EVENT_START_RESET_DEFER_TIME      = 0.15f;   // DWARF :76, 0x820147E4
+// PLACEHOLDER, not original code. ARTIST keeps this constant at 0x820147E4 (and 0x820351D4, 0x8205AA4C, 0x8206F51C,
+// 0x8208C5F8, 0x8208FB38, 0x820BA728, 0x820C1038, 0x820C40CC, 0x820C8FFC, 0x820CA4FC, 0x820CDB44, 0x820F7850) although nothing
+// in it reads it through this header; a function of this header must have named it, and no build shows which. This one only
+// keeps the word in place and is never called. DWARF declares ActiveRaceCar::RequestDeferredPlaceOnTrack (:891), the likely
+// reader; no build has a compiled copy, so it has no body here.
+inline f32 PlaceholderReader_KF_EVENT_START_RESET_DEFER_TIME() { return KF_EVENT_START_RESET_DEFER_TIME; }
 
 // The deformation system's per-car verlet-point budget: the width of
 // RenderParams::maVerletOffsets, which the X360 DEBUG_OverrideScratchAmount

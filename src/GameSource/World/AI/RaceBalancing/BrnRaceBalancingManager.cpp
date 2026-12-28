@@ -318,7 +318,7 @@ f32 RaceBalancingManager::ComputeTargetSpeed(const AICar* lpAICar,
     if (mbInRace && lpAICar->GetRouteFindingStyle() == E_ROUTE_FINDING_RACE && lpAICar->HasValidRoute()
         && lpAICar->GetNextRouteNodeIndex() < maRaceBalancingRoutes[lpAICar->GetOpponentIndex()].GetTimeCount())
     {
-        if (lpAICar->GetDistanceAheadOfPlayer() > 80.0f)   // 0x82004A18
+        if (lpAICar->GetDistanceAheadOfPlayer() > KF_IN_FRONT_OF_PLAYER_DISTANCE)   // the pooled word, 0x82004A18
         {
             return ComputeTargetSpeed(E_GRAPH_TYPE_AHEAD, lpAICar, lpAISectionsData);
         }

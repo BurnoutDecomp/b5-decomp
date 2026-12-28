@@ -20,6 +20,25 @@
 // ============================================================================
 
 #define CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/BrnEffectsDebugComponent.cpp"
+// The headers whose constants ARTIST's unit holds first, in the order of its block.
+#include "GameShared/GameClasses/System/Resource/CgsSmallResourcePS3.h"                                                // 0x8200D994
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"                                                                   // 0x8200D9A0
+#include "GameShared/GameClasses/Graphics/CgsCamera.h"                                                                 // 0x8200DAC0
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"                                                    // 0x8200DAC4
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"                                    // 0x8200DAC8
+#include "rw/physics/rigidbody.h"                                                                                      // 0x8200DAD0
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"                                                     // 0x8200DB70
+#include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"                                                      // 0x8200DB7C
+#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"                    // 0x8200DB80
+#include "GameSource/Network/Utilities/BrnNetworkRounder.h"                                                            // 0x8200DB84
+#include "rw/audio/core/plugins/LowPassFir64.h"                                                                        // 0x8200DB88
+#include "rw/audio/core/util.h"                                                                                        // 0x8200DB90
+#include "GameSource/Director/Camera/BrnCameraEffects.h"                                                               // 0x8200DB9C
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"                               // 0x8200DBA4
+#include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"                                             // 0x8200DBB0
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"                               // 0x8200DBB8
+#include "SDKs/Packages/ICE/ICEMath.hpp"                                                                               // 0x8200DBD8
+#include "SDKs/Packages/ICE/ICEWidget/ICEWidgetMenu.hpp"                                                               // 0x8200DBF0
 #include "GameSource/Effects/BrnEffectsDebugComponent.h"
 
 #include <cmath>

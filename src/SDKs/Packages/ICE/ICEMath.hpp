@@ -53,6 +53,12 @@ namespace ICE
     const f32 TWO_PI       = 6.2831855f;
     const s32 ICE_FPS      = 30;
     const f32 MILE         = 1.609344f;     // kilometres
+    // PLACEHOLDER, not original code. ARTIST keeps this constant at 0x8200199C (and 0x8200DBE4, 0x820146D8, 0x82020D84,
+    // 0x82029DFC, 0x820350D0, 0x8203B95C, 0x8204B9A8, 0x8205A948, 0x8205DD54, 0x82063B94, 0x8206553C, 0x8206F3F0, 0x8207A940,
+    // 0x8208C4CC, 0x8208F8C4, 0x8209DA08, 0x8209FB54, 0x820A38F4, 0x820AA36C, 0x820BA620, 0x820C0E50, 0x820C3FC8, 0x820C8EF8,
+    // 0x820CA3F8, 0x820CDA40, 0x820F774C) although nothing in it reads it through this header; a function of this header must have
+    // named it, and no build shows which. This one only keeps the word in place and is never called.
+    inline f32 PlaceholderReader_MILE() { return MILE; }
 
     // ------------------------------------------------------------------------
     // ICE::Angle -- a u16 fixed-point angle. The full circle is 65536, so the

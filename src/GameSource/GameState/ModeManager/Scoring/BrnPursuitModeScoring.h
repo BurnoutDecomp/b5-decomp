@@ -19,6 +19,12 @@ namespace BrnGameState
 
     // DWARF BrnPursuitModeScoring.h:30 (value 20 in every PS3 unit).
     const f32 KF_OUT_OF_RANGE_TO_LOSE_TIME = 20.0f;
+    // PLACEHOLDER, not original code. ARTIST keeps this constant at 0x82014874 (and 0x82020E74, 0x82029EEC, 0x8205AAC4,
+    // 0x8206F570, 0x8208FB88, 0x820AA518, 0x820BA77C, 0x820C4134, 0x820CDB9C, 0x820F78C8) although nothing in it reads it through
+    // this header; a function of this header must have named it, and no build shows which. This one only keeps the word in place
+    // and is never called. DWARF declares PursuitModeScoring::IsRivalOutOfRange (:115), the likely reader; no build has a compiled
+    // copy, so it has no body here.
+    inline f32 PlaceholderReader_KF_OUT_OF_RANGE_TO_LOSE_TIME() { return KF_OUT_OF_RANGE_TO_LOSE_TIME; }
 
     // DWARF BrnPursuitModeScoring.h:48.
     struct PursuitModeScoring

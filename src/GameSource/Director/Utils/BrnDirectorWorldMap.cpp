@@ -33,6 +33,7 @@
 #include "SharedClasses/Trigger/BrnGenericRegion.h"             // BrnTrigger::GenericRegion (+ TriggerRegion/BoxRegion)
 #include "rw/math/vpu/vector3_operation.h"                      // operator-, operator*, Dot, MagnitudeSquared
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"           // GetVecFloat_Zero
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"   // KF_APPROX_LANE_WIDTH_lhs
 
 namespace BrnDirector
 {
@@ -478,7 +479,7 @@ namespace BrnDirector
             lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lNearest.mfParamAlongSection,
                                                 lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
-            lNearest.mPosition -= lRight * 2.25f   /* 0x82009A74: the drop below the lane (DWARF names no constant) */;
+            lNearest.mPosition -= lRight * (BrnTraffic::KF_APPROX_LANE_WIDTH_lhs * 0.5f)   /* folded to 0x82009A74; the unit keeps the 4.5 at 0x820019C4 */;
         }
 
         lOut = lNearest.mPosition;   // the sampled point verbatim when the rung is not valid
@@ -562,7 +563,7 @@ namespace BrnDirector
             lpSection->CalcTransformAtParameter(lpHull->mpaRungs, lNearest.mfParamAlongSection,
                                                 lNearest.muRung, lNearest.mPosition, lDirection, lRight);
 
-            lNearest.mPosition -= lRight * 2.25f   /* 0x82009A74: the drop below the lane (DWARF names no constant) */;
+            lNearest.mPosition -= lRight * (BrnTraffic::KF_APPROX_LANE_WIDTH_lhs * 0.5f)   /* folded to 0x82009A74; the unit keeps the 4.5 at 0x820019C4 */;
         }
 
         lOut = lNearest.mPosition;

@@ -90,6 +90,12 @@ namespace Vehicle
     // DWARF BrnArticulatedJointPool.h:42: the share of the joint's own limit at which it breaks. ARTIST holds the word in every unit
     // that includes this header (0x82014830, 0x820BA758, 0x820C40F0, 0x8208F9C8).
     const f32 KF_JOINT_ANGLE_BREAK_EXTENT = 0.8f;
+    // PLACEHOLDER, not original code. ARTIST keeps this constant at 0x82014830 (and 0x82035208, 0x8205AA80, 0x8206F550,
+    // 0x8208C5D0, 0x8208F9C8, 0x820BA758, 0x820C40F0, 0x820C9030, 0x820CA534, 0x820CDB78, 0x820F7884) although nothing in it reads
+    // it through this header; a function of this header must have named it, and no build shows which. This one only keeps the word
+    // in place and is never called. DWARF declares GetSwingBreakAngleRadians (:128) and GetTwistBreakAngleRadians (:132), the
+    // likely readers; no build has a compiled copy, so they have no body here.
+    inline f32 PlaceholderReader_KF_JOINT_ANGLE_BREAK_EXTENT() { return KF_JOINT_ANGLE_BREAK_EXTENT; }
 
     // DWARF BrnArticulatedJointPool.h:69. `struct` matches the DWARF's class-key.
     struct ArticulatedJointPool

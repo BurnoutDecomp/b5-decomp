@@ -864,7 +864,7 @@ bool BehaviourRoadRunner::Update(Camera& lCamera, const BehaviourSharedInfo& lrS
 
     lCamera.SetTransform(mTrafficLaneTruck.GetTransform());
     lCamera.mTransform.SetW(lCamera.mTransform.GetW() + lCamera.mTransform.GetY() * VecFloat(mHeight.Get())
-                            + lCamera.mTransform.GetX() * 2.25f);   // 0x82009A74
+                            + lCamera.mTransform.GetX() * (BrnTraffic::KF_APPROX_LANE_WIDTH_lhs * 0.5f));   // folded to 0x82009A74; the word is 0x820019C4
     lCamera.SetFOV(95.0f);                                           // 0x8200A030
     lCamera.GetEffects().SetShowBlackBars(true);
 

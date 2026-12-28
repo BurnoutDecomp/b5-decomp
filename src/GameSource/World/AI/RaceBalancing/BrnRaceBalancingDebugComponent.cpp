@@ -219,7 +219,7 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
                 lStrStream << "CAR LOCATION: ";
                 lStrStream << static_cast<s32>(lpAICar->GetDistanceAheadOfPlayer()) << "m ";
                 lStrStream << " ahead ";
-                if (lpAICar->GetDistanceAheadOfPlayer() > 80.0f)
+                if (lpAICar->GetDistanceAheadOfPlayer() > KF_IN_FRONT_OF_PLAYER_DISTANCE)
                 {
                     lStrStream << "(slow graph), ";
                 }

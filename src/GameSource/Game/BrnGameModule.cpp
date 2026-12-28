@@ -8,6 +8,9 @@
 #include "GameSource/Gui/Events/BrnGuiPFXEvents.h"                     // BrnGui::GuiPFXHookEnumeration (case 501 size pin)
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "GameSource/Game/BrnGameModule.hpp"
+// Not this header's word: ARTIST's unit holds a 0.5 at 0x820351F8 whose name is unknown, and the traffic header's 0.5 takes its place
+// (as in the race car and AI units).
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficPhysicsInfo_Inline.h"
 #include "GameSource/Game/BrnDebugChecks.h"
 #include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemCpy
 #include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/SpatialPartitions/CgsLooseOctree.h"   // sizeof (CheckClassSizes)

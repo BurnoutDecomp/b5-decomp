@@ -2,6 +2,25 @@
 // BASERESOURCE_BASERESOURCETYPENAMES at 0x82001720, ahead of the rwmath constants (MIN_FLOAT 0x82001738), and nothing
 // between KF_ASPECTRATIO_WIDESCREEN 0x82001774 and KF_SUPER_SLO_MO_FACTOR 0x82001778.
 #include "rw/rwcore_structs.h"
+// The headers whose constants ARTIST's unit holds first, in the order of its block.
+#include "GameShared/GameClasses/Graphics/CgsCamera.h"                                                                 // 0x82001774
+#include "GameSource/Director/Camera/BrnCameraEffects.h"                                                               // 0x82001778
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"                                                    // 0x82001780
+#include "GameShared/GameClasses/System/Resource/CgsSmallResourcePS3.h"                                                // 0x82001784
+#include "rw/physics/rigidbody.h"                                                                                      // 0x82001790
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"                                    // 0x82001830
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"                                                     // 0x82001838
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"                                                                   // 0x82001840
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"                               // 0x82001964
+#include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"                                                      // 0x82001970
+#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"                    // 0x82001974
+#include "GameSource/Network/Utilities/BrnNetworkRounder.h"                                                            // 0x82001978
+#include "rw/audio/core/plugins/LowPassFir64.h"                                                                        // 0x8200197C
+#include "rw/audio/core/util.h"                                                                                        // 0x82001984
+#include "SDKs/Packages/ICE/ICEMath.hpp"                                                                               // 0x82001990
+#include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"                                             // 0x820019A8
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"                               // 0x820019B0
+#include "SDKs/Packages/ICE/ICEWidget/ICEWidgetMenu.hpp"                                                               // 0x820019D8
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitrator.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT (the fly-world handle tripwire)

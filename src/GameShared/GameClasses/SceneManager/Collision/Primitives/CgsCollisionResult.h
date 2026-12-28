@@ -32,6 +32,15 @@ namespace CgsCollision
     // DWARF CgsCollisionResult.h:35: the line-test record is the polygon-soup kernel's result.
     // DWARF CgsCollisionResultList.h:39: the size of one result, by result type (primitive test, line test, custom). ARTIST 0x8208F774.
     const s32 KAI_RESULT_TYPE_MEMORY_SIZE[3] = { 80, 112, 0 };
+    // PLACEHOLDER, not original code. ARTIST keeps this constant at 0x82001964 (and 0x8200DBA4, 0x82014470, 0x82020D3C,
+    // 0x82029DB4, 0x82035084, 0x8203B91C, 0x8204B960, 0x82054F00, 0x8205A8FC, 0x8205DD0C, 0x82063B4C, 0x820654F4, 0x8206F39C,
+    // 0x8207AB40, 0x8207C5E8, 0x820855E4, 0x82087230, 0x8208C314, 0x8208F774, 0x8209DA1C, 0x8209FD64, 0x820A38B4, 0x820AA32C,
+    // 0x820BA4AC, 0x820C0DE0, 0x820C3DC4, 0x820C8EAC, 0x820CA3AC, 0x820CD9F4, 0x820DA7FC, 0x820F270C, 0x820F7700, 0x820FF318,
+    // 0x820FF5AC, 0x8210160C, 0x821016C4) although nothing in it reads it through this header; a function of this header must have
+    // named it, and no build shows which. This one only keeps the word in place and is never called. DWARF declares
+    // GetMaxResultsDataSize (CgsCollisionResultList.h:91) and GetUsedResultsDataSize (:95), the likely readers; no build has a
+    // compiled copy, so they have no body here.
+    inline s32 PlaceholderReader_KAI_RESULT_TYPE_MEMORY_SIZE(s32 liType) { return KAI_RESULT_TYPE_MEMORY_SIZE[liType]; }
 
     typedef CgsGeometric::IntersectLinePolygonSoupResult LineTestResult;
 

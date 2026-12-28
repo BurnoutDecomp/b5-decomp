@@ -41,12 +41,9 @@ namespace BrnWorld
     const f32 KF_INFORMATION_REMEMBER_TIME_GENERAL   = 0.5f;
     const f32 KF_INFORMATION_REMEMBER_TIME_TAKEDOWNS = 10.0f;
 
-    // Per-race-car near-miss/contact/crash/takedown/check bookkeeping. The bodies below are
-    // all inline template definitions (both the <4,7> and <4,8> instantiations force them via
-    // the explicit `template class` instantiations in BrnNearMissData.cpp). Member names and method
-    // const-ness follow DWARF (BrnNearMissData.h:132..138, cpp:44..545); the query loops re-test
-    // GetLength() each pass (ARTIST re-loads the count word and re-runs its Construct assert per
-    // iteration). The X360 addresses of each instantiation's copy are noted per method.
+    // Per-race-car near-miss/contact/crash/takedown/check bookkeeping. The bodies stand in BrnNearMissData.cpp: DWARF gives every
+    // member a line of that file (:44..:545), and ARTIST shows it too: the header's two words (0.5, 10.0) stand in the entity unit's
+    // constants only (0x82014800, 0x82014804), not in those of the other units with this header (traffic 0x820BA734: one 0.5, then 100).
     template <u32 A, u32 B>
     class NearMissData
     {
@@ -62,269 +59,24 @@ namespace BrnWorld
             f32 mfTime;       // BrnNearMissData.h:124  (remaining timer, elem+4)
         };
 
-        // Prepare -- declared at. Empties all seven lists: one `stw 0` into each count word
-        // (+0x10, +0x24, +0x48, +0x6C and the three B-sized lists), emitted inline in
-        // RaceCarEntityModule::Prepare through NearMissManager::Prepare. That call site
-        // does not test the result.
-        bool Prepare()
-        {
-            mauCurrentFrameNearTraffic.Clear();
-            mauPreviousFrameNearTraffic.Clear();
-            maRecentTrafficNearMisses.Clear();
-            maRecentTrafficContacted.Clear();
-            maRecentlyCrashedTraffic.Clear();
-            maRecentlyTakenDownTraffic.Clear();
-            maRecentlyCheckedTraffic.Clear();
-            return true;
-        }
-
-        // ---- logging / ageing (mutating) ----
-
-        // RememberNearMiss -- <4,7> @0x822E4608 / <4,8> @0x822E3CC8. Log luEntityId into the
-        // near-miss list with a fresh 0.5s timer, de-duping any prior record and evicting the
-        // oldest (front) when the list is full.
-        void RememberNearMiss(u32 luEntityId)
-        {
-            VehicleTimePair loRecord;
-            loRecord.miEntityId = luEntityId;
-            loRecord.mfTime     = KF_INFORMATION_REMEMBER_TIME_GENERAL;
-
-            for (u32 luIndex = 0; luIndex < maRecentTrafficNearMisses.GetLength(); ++luIndex)
-            {
-                if (maRecentTrafficNearMisses[luIndex].miEntityId == luEntityId)
-                {
-                    maRecentTrafficNearMisses.Erase(luIndex);
-                    break;
-                }
-            }
-            if (maRecentTrafficNearMisses.GetLength() == A)
-            {
-                maRecentTrafficNearMisses.Erase(0);
-            }
-            maRecentTrafficNearMisses.Append(loRecord);
-        }
-
-        // AddContacted -- <4,7> @0x822E4780 / <4,8> @0x822E3E40. (maRecentTrafficContacted, cap A.)
-        void AddContacted(u32 luEntityId)
-        {
-            VehicleTimePair loRecord;
-            loRecord.miEntityId = luEntityId;
-            loRecord.mfTime     = KF_INFORMATION_REMEMBER_TIME_GENERAL;
-            for (u32 luIndex = 0; luIndex < maRecentTrafficContacted.GetLength(); ++luIndex)
-            {
-                if (maRecentTrafficContacted[luIndex].miEntityId == luEntityId)
-                {
-                    maRecentTrafficContacted.Erase(luIndex);
-                    break;
-                }
-            }
-            if (maRecentTrafficContacted.GetLength() == maRecentTrafficContacted.GetSize())
-            {
-                maRecentTrafficContacted.Erase(0);
-            }
-            maRecentTrafficContacted.Append(loRecord);
-        }
-
-        // AddCrashed -- <4,7> @0x822E4868 / <4,8> @0x822E3F28. (maRecentlyCrashedTraffic, cap B.)
-        void AddCrashed(u32 luEntityId)
-        {
-            VehicleTimePair loRecord;
-            loRecord.miEntityId = luEntityId;
-            loRecord.mfTime     = KF_INFORMATION_REMEMBER_TIME_GENERAL;
-            for (u32 luIndex = 0; luIndex < maRecentlyCrashedTraffic.GetLength(); ++luIndex)
-            {
-                if (maRecentlyCrashedTraffic[luIndex].miEntityId == luEntityId)
-                {
-                    maRecentlyCrashedTraffic.Erase(luIndex);
-                    break;
-                }
-            }
-            if (maRecentlyCrashedTraffic.GetLength() == maRecentlyCrashedTraffic.GetSize())
-            {
-                maRecentlyCrashedTraffic.Erase(0);
-            }
-            maRecentlyCrashedTraffic.Append(loRecord);
-        }
-
-        // AddTakenDown -- <4,7> @0x822E4950. (maRecentlyTakenDownTraffic, cap B; the longer 10s timer.)
-        void AddTakenDown(u32 luEntityId)
-        {
-            VehicleTimePair loRecord;
-            loRecord.miEntityId = luEntityId;
-            loRecord.mfTime     = KF_INFORMATION_REMEMBER_TIME_TAKEDOWNS;
-            for (u32 luIndex = 0; luIndex < maRecentlyTakenDownTraffic.GetLength(); ++luIndex)
-            {
-                if (maRecentlyTakenDownTraffic[luIndex].miEntityId == luEntityId)
-                {
-                    maRecentlyTakenDownTraffic.Erase(luIndex);
-                    break;
-                }
-            }
-            if (maRecentlyTakenDownTraffic.GetLength() == maRecentlyTakenDownTraffic.GetSize())
-            {
-                maRecentlyTakenDownTraffic.Erase(0);
-            }
-            maRecentlyTakenDownTraffic.Append(loRecord);
-        }
-
-        // AddChecked -- <4,8> @0x822E4010. (maRecentlyCheckedTraffic, cap B.)
-        void AddChecked(u32 luEntityId)
-        {
-            VehicleTimePair loRecord;
-            loRecord.miEntityId = luEntityId;
-            loRecord.mfTime     = KF_INFORMATION_REMEMBER_TIME_GENERAL;
-            for (u32 luIndex = 0; luIndex < maRecentlyCheckedTraffic.GetLength(); ++luIndex)
-            {
-                if (maRecentlyCheckedTraffic[luIndex].miEntityId == luEntityId)
-                {
-                    maRecentlyCheckedTraffic.Erase(luIndex);
-                    break;
-                }
-            }
-            if (maRecentlyCheckedTraffic.GetLength() == maRecentlyCheckedTraffic.GetSize())
-            {
-                maRecentlyCheckedTraffic.Erase(0);
-            }
-            maRecentlyCheckedTraffic.Append(loRecord);
-        }
-
-        // UpdateTimers -- <4,7> @0x822E4330 / <4,8> @0x822E39F0. Age every remembered record
-        // by lfDeltaTime across all five VehicleTimePair lists (in declared order) and drop any
-        // whose timer has fallen below zero (Erase + re-visit the shifted-down successor).
-        void UpdateTimers(f32 lfDeltaTime)
-        {
-            for (u32 luIndex = 0; luIndex < maRecentTrafficNearMisses.GetLength(); ++luIndex)
-            {
-                maRecentTrafficNearMisses[luIndex].mfTime -= lfDeltaTime;
-                if (maRecentTrafficNearMisses[luIndex].mfTime < 0.0f) { maRecentTrafficNearMisses.Erase(luIndex); --luIndex; }
-            }
-            for (u32 luIndex = 0; luIndex < maRecentTrafficContacted.GetLength(); ++luIndex)
-            {
-                maRecentTrafficContacted[luIndex].mfTime -= lfDeltaTime;
-                if (maRecentTrafficContacted[luIndex].mfTime < 0.0f) { maRecentTrafficContacted.Erase(luIndex); --luIndex; }
-            }
-            for (u32 luIndex = 0; luIndex < maRecentlyCrashedTraffic.GetLength(); ++luIndex)
-            {
-                maRecentlyCrashedTraffic[luIndex].mfTime -= lfDeltaTime;
-                if (maRecentlyCrashedTraffic[luIndex].mfTime < 0.0f) { maRecentlyCrashedTraffic.Erase(luIndex); --luIndex; }
-            }
-            for (u32 luIndex = 0; luIndex < maRecentlyTakenDownTraffic.GetLength(); ++luIndex)
-            {
-                maRecentlyTakenDownTraffic[luIndex].mfTime -= lfDeltaTime;
-                if (maRecentlyTakenDownTraffic[luIndex].mfTime < 0.0f) { maRecentlyTakenDownTraffic.Erase(luIndex); --luIndex; }
-            }
-            for (u32 luIndex = 0; luIndex < maRecentlyCheckedTraffic.GetLength(); ++luIndex)
-            {
-                maRecentlyCheckedTraffic[luIndex].mfTime -= lfDeltaTime;
-                if (maRecentlyCheckedTraffic[luIndex].mfTime < 0.0f) { maRecentlyCheckedTraffic.Erase(luIndex); --luIndex; }
-            }
-        }
-
-        // BackupNearArray -- <4,7> @0x822E4BE8 / <4,8> @0x822E42A8. Snapshot the live
-        // near-section list into the backup (clear backup first), then clear the live list.
-        // Both are Array<u32,A> (AISectionId lists), distinct from the VehicleTimePair lists.
-        void BackupNearArray()
-        {
-            mauPreviousFrameNearTraffic.Clear();
-            for (u32 luIndex = 0; luIndex < mauCurrentFrameNearTraffic.GetLength(); ++luIndex)
-            {
-                mauPreviousFrameNearTraffic.Append(mauCurrentFrameNearTraffic.GetItem(luIndex));
-            }
-            mauCurrentFrameNearTraffic.Clear();
-        }
-
-        // AddNear -- append luEntityId to the current-frame near-section working list (cap A).
-        // The length<A guard silently drops the id when the working list is full. There is NO
-        // assert in AddNear; the not-contained assert lives in the NearMissManager caller
-        // (AddNearRaceCar/AddNearTraffic). (DWARF cpp:212)
-        void AddNear(u32 luEntityId)
-        {
-            if (mauCurrentFrameNearTraffic.GetLength() < A) { mauCurrentFrameNearTraffic.Append(luEntityId); }
-        }
-
-        // IsContainedInNearArray -- is luEntityId already in the current-frame near-section list?
-        // Array<u32,A>::Contains on mauCurrentFrameNearTraffic. Non-const per DWARF (cpp:516).
-        bool IsContainedInNearArray(u32 luEntityId)
-        {
-            return mauCurrentFrameNearTraffic.Contains(luEntityId);
-        }
-
-        // ---- queries (const) ----
-
-        // GetNumPreviousFrameNearElements / GetPreviousFrameNearElement -- read back the
-        // previous frame's near-section working list (the mauPreviousFrameNearTraffic snapshot that
-        // BackupNearArray populated). NearMissManager::Update iterates these to replay each
-        // remembered vehicle. The X360 inlines both as mauPreviousFrameNearTraffic.GetLength()/GetItem
-        // (count @ +0x24, GetItem on the +0x14 array) -- see NearMissManager::Update.
-        // Non-const per DWARF (cpp:531/545): ARTIST's NearMissManager::Update calls the
-        // non-const Array<u32,4>::GetItem (0x822B02F0, asserts CgsArray.h:556/557).
-        u32 GetNumPreviousFrameNearElements()
-        {
-            return mauPreviousFrameNearTraffic.GetLength();
-        }
-        u32 GetPreviousFrameNearElement(u32 luIndex)
-        {
-            return mauPreviousFrameNearTraffic.GetItem(luIndex);
-        }
-
-        // HasRecentlyCrashed -- <4,7> @0x822E46F0 / <4,8> @0x822E3DB0.
-        // Non-const (DWARF cpp:101): ARTIST calls the non-const operator[] instance
-        // (<4,8> sub_822B0608, <4,7> sub_822B0A28, shared with UpdateTimers).
-        bool HasRecentlyCrashed(u32 luEntityId)
-        {
-            for (u32 luIndex = 0; luIndex < maRecentlyCrashedTraffic.GetLength(); ++luIndex)
-            {
-                if (luEntityId == maRecentlyCrashedTraffic[luIndex].miEntityId) { return true; }
-            }
-            return false;
-        }
-
-        // HasThereBeenARecentNearMiss -- <4,7> @0x822C8988. True iff the near-miss list is non-empty.
-        bool HasThereBeenARecentNearMiss() const
-        {
-            return maRecentTrafficNearMisses.GetLength() > 0;   // subfic/subfe at 0x822C89CC
-        }
-
-        // IsRecentNearMiss -- <4,7> @0x822E4AC8 / <4,8> @0x822E40F8.
-        bool IsRecentNearMiss(u32 luEntityId) const
-        {
-            for (u32 luIndex = 0; luIndex < maRecentTrafficNearMisses.GetLength(); ++luIndex)
-            {
-                if (luEntityId == maRecentTrafficNearMisses[luIndex].miEntityId) { return true; }
-            }
-            return false;
-        }
-
-        // IsRecentContacted -- <4,7> @0x822E4B58 / <4,8> @0x822E4188.
-        bool IsRecentContacted(u32 luEntityId) const
-        {
-            for (u32 luIndex = 0; luIndex < maRecentTrafficContacted.GetLength(); ++luIndex)
-            {
-                if (luEntityId == maRecentTrafficContacted[luIndex].miEntityId) { return true; }
-            }
-            return false;
-        }
-
-        // IsRecentlyTakeDown -- <4,7> @0x822E4A38. (maRecentlyTakenDownTraffic, cap B.)
-        // Non-const (DWARF cpp:299): calls the non-const operator[] sub_822B0A28.
-        bool IsRecentlyTakeDown(u32 luEntityId)
-        {
-            for (u32 luIndex = 0; luIndex < maRecentlyTakenDownTraffic.GetLength(); ++luIndex)
-            {
-                if (luEntityId == maRecentlyTakenDownTraffic[luIndex].miEntityId) { return true; }
-            }
-            return false;
-        }
-
-        // IsRecentTrafficCheck -- <4,8> @0x822E4218. (maRecentlyCheckedTraffic, cap B.)
-        bool IsRecentTrafficCheck(u32 luEntityId) const
-        {
-            for (u32 luIndex = 0; luIndex < maRecentlyCheckedTraffic.GetLength(); ++luIndex)
-            {
-                if (luEntityId == maRecentlyCheckedTraffic[luIndex].miEntityId) { return true; }
-            }
-            return false;
-        }
+        bool Prepare();   // cpp:44
+        void RememberNearMiss(u32 luEntityId);   // cpp:67
+        bool HasRecentlyCrashed(u32 luEntityId);   // cpp:101
+        bool IsRecentNearMiss(u32 luEntityId) const;   // cpp:124
+        bool IsRecentContacted(u32 luEntityId) const;   // cpp:148
+        bool IsRecentTrafficCheck(u32 luEntityId) const;   // cpp:172
+        bool HasThereBeenARecentNearMiss() const;   // cpp:197
+        void AddNear(u32 luEntityId);   // cpp:212
+        void AddTakenDown(u32 luEntityId);   // cpp:230
+        void AddChecked(u32 luEntityId);   // cpp:264
+        bool IsRecentlyTakeDown(u32 luEntityId);   // cpp:299
+        void AddContacted(u32 luEntityId);   // cpp:346
+        void AddCrashed(u32 luEntityId);   // cpp:381
+        void UpdateTimers(f32 lfDeltaTime);   // cpp:420
+        void BackupNearArray();   // cpp:494
+        bool IsContainedInNearArray(u32 luEntityId);   // cpp:516
+        u32 GetPreviousFrameNearElement(u32 luIndex);   // cpp:531
+        u32 GetNumPreviousFrameNearElements();   // cpp:545
 
     private:
         // Head: section-index working list (count @ +0x10) and its backup (count @ +0x24).

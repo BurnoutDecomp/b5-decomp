@@ -18,6 +18,7 @@
 #include "GameSource/World/BrnWorldSharedConstants.h"
 #include "SharedClasses/BrnSharedConstants.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"          // 0x820855E4, before the traffic constants
 #include "GameSource/World/AI/BrnAISharedConstants.h"
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"
 #include "SharedClasses/Physics/Props/BrnPropConstants.h"

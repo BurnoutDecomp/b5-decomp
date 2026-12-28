@@ -389,6 +389,11 @@ namespace Vehicle
 
     // DWARF BrnVehicleManager.h:90. ARTIST holds the word in every unit that includes this header (0x82014848, 0x820BA770, 0x8208F9E0).
     const f32 KF_SHOWTIME_UNCAP_SPEED_LIMIT_TIME = 0.3f;
+    // PLACEHOLDER, not original code. ARTIST keeps this constant at 0x82014848 (and 0x82035220, 0x8205AA98, 0x8206F568,
+    // 0x8208C5E8, 0x8208F9E0, 0x820BA770, 0x820C4108, 0x820C9048, 0x820CA54C, 0x820CDB90, 0x820F789C) although nothing in it reads
+    // it through this header; a function of this header must have named it, and no build shows which. This one only keeps the word
+    // in place and is never called.
+    inline f32 PlaceholderReader_KF_SHOWTIME_UNCAP_SPEED_LIMIT_TIME() { return KF_SHOWTIME_UNCAP_SPEED_LIMIT_TIME; }
 
     class VehicleManager
     {

@@ -11,6 +11,8 @@
 #define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 // CgsIOBuffer.h too: the out-of-line IOBuffer::Destruct 0x82216E60 names ..\..\..\GameShared\GameClasses\Module/CgsIOBuffer.h (0x82005ED8).
 #define CGS_IO_BUFFER_MATCH_RELATIVE_ASSERTS
+// ARTIST's block of this unit does not hold the replay stream's "REPLAY " (KAC_STREAM_MAGIC_NUMBER).
+#define BRN_UNIT_WITHOUT_REPLAY_STREAM_HEADER
 #include "../Director/Arbitrator/BrnDirectorArbitrator.cpp"
 #include "../Director/Arbitrator/BrnDirectorArbitratorSharedCameraContainer.cpp"
 #include "../Director/Arbitrator/BrnDirectorArbitratorStateContainer.cpp"
