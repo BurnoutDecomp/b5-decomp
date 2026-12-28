@@ -426,14 +426,6 @@ namespace BrnReplays
 
         switch (liResult)
         {
-        case -2:
-            miState = KI_STATE_FAILED;
-            CGS_FAIL_STREAM_AT("Read failed on: " << macFileName << "\n", CGS_ARTIST_FILE, 775);
-            break;
-        case -1:
-            miState = KI_STATE_FAILED;
-            CGS_FAIL_STREAM_AT("Read cancelled on: " << macFileName << "\n", CGS_ARTIST_FILE, 768);
-            break;
         case 0:
         {
             GlobalBlock& lGlobal = maGlobalBlocks[lpLocal->miGlobalBlockIndex];
@@ -459,6 +451,14 @@ namespace BrnReplays
             --miBlocksInTertiary;
             break;
         }
+        case -1:
+            miState = KI_STATE_FAILED;
+            CGS_FAIL_STREAM_AT("Read cancelled on: " << macFileName << "\n", CGS_ARTIST_FILE, 768);
+            break;
+        case -2:
+            miState = KI_STATE_FAILED;
+            CGS_FAIL_STREAM_AT("Read failed on: " << macFileName << "\n", CGS_ARTIST_FILE, 775);
+            break;
         default:
             CGS_FAIL_STREAM_AT("Unhandled response: " << liResult << "\n", CGS_ARTIST_FILE, 781);
             break;

@@ -212,9 +212,12 @@ WorldEntityModule::RenderInstance(
     {
         f32 lfDistance = rw::math::fpu::Sqrt( lfDistanceSquared );                                          // :147
         f32 lfModifiedDistance = lfDistance + lfLodDistanceModifier;                                        // :148
-        lfDistanceSquared = lfModifiedDistance * lfModifiedDistance;
+        lfDistanceSquared = lfModifiedDistance * lfModifiedDistance * lfLodDistanceZoomScale;               // :149
     }
-    lfDistanceSquared *= lfLodDistanceZoomScale;
+    else
+    {
+        lfDistanceSquared *= lfLodDistanceZoomScale;                                                        // :153, the test is :155
+    }
 
     if ( lfDistanceSquared > lpInstance->mfMaxDrawDistanceSq )
     {
@@ -282,8 +285,9 @@ WorldEntityModule::RenderInstance(
     }
 
     // X360 only (0x822D64EC..0x822D6684): the "draw bounding spheres" debug circles of the player's track unit, one colour per LOD.
-    // One entry per LOD state, LOD_0..LOD_15: ARTIST keeps 64 bytes for it (0x1B0..0x1EF of the frame) and sets the first five.
-    rw::RGBA laLodColours[CgsGraphics::Model::E_STATE_GAME_SPECIFIC_0] =
+    // ARTIST keeps 52 to 60 bytes for it (0x1B0..0x1EF of the frame, in front of the 16-byte slot 0x1F0; an array of 64 bytes would
+    // stand behind that slot), so 13 to 15 entries, and sets the first five.
+    rw::RGBA laLodColours[CgsGraphics::Model::E_STATE_LOD_15] =
     {
         rw::RGBA( 0, 255, 0, 255 ), rw::RGBA( 0, 0, 255, 255 ), rw::RGBA( 255, 0, 0, 255 ), rw::RGBA( 255, 255, 0, 255 ), rw::RGBA( 0, 255, 255, 255 )
     };

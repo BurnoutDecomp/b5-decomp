@@ -5492,8 +5492,12 @@ void RaceCarEntityModule::UpdateRaceCarContacts(
         {
             GetActiveRaceCar( leActiveRaceCarIndex )->SetTouchingAnotherRaceCar( true );
 
-            if( mePlayerActiveRaceCarIndex == leActiveRaceCarIndex
-                || mePlayerActiveRaceCarIndex == static_cast<EActiveRaceCarIndex>( lEntityIdB.GetEntityIndex() ) )
+            if( mePlayerActiveRaceCarIndex == leActiveRaceCarIndex )
+            {
+                GetActiveRaceCar( leActiveRaceCarIndex )->SetTouchingPlayer( true );
+            }
+            // PS3 :4617 and :4622 test separately and :4625 is the joined call: ARTIST needs the statement in both arms (0x822F5CB0..0x822F5CD4).
+            else if( mePlayerActiveRaceCarIndex == static_cast<EActiveRaceCarIndex>( lEntityIdB.GetEntityIndex() ) )
             {
                 GetActiveRaceCar( leActiveRaceCarIndex )->SetTouchingPlayer( true );
             }
