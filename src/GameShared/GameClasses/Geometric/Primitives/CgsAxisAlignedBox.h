@@ -41,6 +41,17 @@ namespace CgsGeometric
 
         // DWARF CgsAxisAlignedBox.h:65. Declared only: no build holds a compiled copy or a caller, so the body is not known.
         void SetInvalid();
+        // PLACEHOLDER, not original code. ARTIST keeps this constant at 0x82001738 (and 0x8200D958, 0x82014428, 0x82020AF8,
+        // 0x82029B6C, 0x82034E18, 0x8203B6C8, 0x8204B5F8, 0x82054BC8, 0x820589D0, 0x8205A698, 0x8205DAB8, 0x82063908, 0x82065298,
+        // 0x8206B5F8, 0x8206F118, 0x8207A8F8, 0x8207C218, 0x82085398, 0x82086F68, 0x8208C228, 0x8208F5E8, 0x8209D7A8, 0x8209FAEC,
+        // 0x820A3668, 0x820AA0D8, 0x820BA238, 0x820C0B88, 0x820C3B38, 0x820C8C58, 0x820CA14C, 0x820CD798, 0x820D16C8, 0x820D87A8,
+        // 0x820DA7C0, 0x820DB560, 0x820DBFB0, 0x820DF498, 0x820E0668, 0x820E5888, 0x820F1038, 0x820F1E64, 0x820F2598, 0x820F6FDC,
+        // 0x820FF468, 0x821007C8, 0x82101180, 0x8210122C, 0x821012B0, 0x82101688, 0x821489F4, 0x82148A44, 0x82148A94) although nothing
+        // in it reads it; a function of a header must have named it, and no build shows which. This one only keeps the word in place
+        // and is never called. It is not beside the constant (rw/math/fpu/constants.h): units that see only that header hold MAX_FLOAT
+        // alone or neither (0x820E8A44..0x820E8A48, 0x820DE384..0x820DE388), so the reader stood in another one. SetInvalid above is a
+        // likely one in part of the units.
+        static f32 PlaceholderReader_MIN_FLOAT() { return rw::math::fpu::MIN_FLOAT; }
 
         // Set, ARTIST 0x823A6108: header-inline (PS3 line table: CgsAxisAlignedBox.h:117 / :118 inside IntersectTriangleBox;
         // ARTIST expands it there at 0x82840808 / 0x82840834).

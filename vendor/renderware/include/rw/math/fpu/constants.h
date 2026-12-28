@@ -22,18 +22,6 @@ namespace fpu
     const int      MAX_INT32                      = (1u << 31) - 1;                   // constants.h:34
     const int      MIN_INT32                      = -MAX_INT32 - 1;                   // constants.h:37
     const float    MIN_FLOAT                      = 1.17549435e-38f;                  // constants.h:40; 0x82001738 = 0x00800000
-    // PLACEHOLDER, not original code. ARTIST keeps this constant at 0x82001738 (and 0x8200D958, 0x82014428, 0x82020AF8,
-    // 0x82029B6C, 0x82034E18, 0x8203B6C8, 0x8204B5F8, 0x82054BC8, 0x820589D0, 0x8205A698, 0x8205DAB8, 0x82063908, 0x82065298,
-    // 0x8206B5F8, 0x8206F118, 0x8207A8F8, 0x8207C218, 0x82085398, 0x82086F68, 0x8208C228, 0x8208F5E8, 0x8209D7A8, 0x8209FAEC,
-    // 0x820A3668, 0x820AA0D8, 0x820BA238, 0x820C0B88, 0x820C3B38, 0x820C8C58, 0x820CA14C, 0x820CD798, 0x820D16C8, 0x820D87A8,
-    // 0x820DA7C0, 0x820DB560, 0x820DBFB0, 0x820DF498, 0x820E0668, 0x820E5888, 0x820F1038, 0x820F1E64, 0x820F2598, 0x820F6FDC,
-    // 0x820FF468, 0x821007C8, 0x82101180, 0x8210122C, 0x821012B0, 0x82101688, 0x821489F4, 0x82148A44, 0x82148A94) although nothing
-    // in it reads it; a function of a header must have named it, and no build shows which. This one only keeps the word in place
-    // and is never called. The units that hold MAX_FLOAT alone or neither (0x820E8A44..0x820E8A48, 0x820DE384..0x820DE388) show
-    // that the reader stood in another header; it is here because the constant is declared here. DWARF declares
-    // AxisAlignedBox::SetInvalid (CgsAxisAlignedBox.h:65), a likely reader in part of the units; no build has a compiled copy, so
-    // it has no body.
-    inline float PlaceholderReader_MIN_FLOAT() { return MIN_FLOAT; }
     const float    MAX_FLOAT                      = 3.402823466e+38f;                 // constants.h:43; 0x8200173C = 0x7F7FFFFF
     const float    SMALL_FLOAT                    = (1.0f / 65536.0f);                // constants.h:53; 0x82001740 = 0x37800000
     const float    DEGREES_TO_RADIANS             = 0.01745329252f;                   // constants.h:56; 0x82001744 = 0x3C8EFA35
