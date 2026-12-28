@@ -160,44 +160,59 @@ namespace CgsGeometric
         Vector3Plus    mDimensionsAndFatness;  // +0x40 (DWARF :57) xyz = half-dims, w = fatness
     };
 
-    // ========================================================================
-    // The three free OBB-overlap functions the DWARF declares in this header --
-    // references/DecFIGS/dwarfdump/GameShared/GameClasses/Geometric/Primitives/CgsBox.h
-    // :62/:65/:68, verbatim:
-    //     extern VecFloat   GetBoxExtentsAlongAxis(const Box &, Vector3);      // :143
-    //     extern MaskScalar BoxOverlappingTest(const Box &, const Box &, Vector3);  // :165
-    //     extern MaskScalar BoxOverlappingTest(const Box &, const Box &);      // :190
-    // (The same DWARF also gives `typedef const Box & BoxArg;` at CgsBox.h:60, which is
-    //  how the intersection headers spell the parameter; it is not needed here.)
-    //
-    // All three are BODIED in CgsBox.cpp. MaskScalar is spelled fully qualified because
-    // BrnCommonTypes.h aliases Vector3/Vector4/VecFloat but not MaskScalar; the type
-    // itself is the committed vendor one (rw/math/vpu/types.h:115).
-    //
-    // ⭐ THE TWO-ARGUMENT OVERLOAD IS `sub_825BF090` IN THE EXPORT -- unnamed there and
-    // absent from progress/identity.json entirely. It is named from the DWARF; the match
-    // is nailed by its callee set (six calls to the three-argument overload and nothing
-    // else), its argument registers (r3/r4, no VMX argument) and its only REAL caller,
-    // BrnPhysics::Vehicle::VehicleManager::EndVehicleContactGeneration @0x8261AC38, whose
-    // own DWARF names CgsGeometric::BoxOverlappingTest.
-    // ⚠️ "only REAL caller": the dump lists TWO xrefs to 0x825BF090 -- 0x8261AFF4 (inside
-    // EndVehicleContactGeneration) and 0x821CE540, which is a LINKER BRANCH ISLAND rather
-    // than a caller. Every function in that dump carries one companion xref in 0x821B..0x821D
-    // (Box::Set -> 0x821CEBA0, EndVehicleContactGeneration -> 0x821CF2D8, sub_821F0FC0 ->
-    // 0x821BB070), and none of those addresses has a per-address export of its own.
-    //
-    // ⚠️ FOR THE `carcar` OWNER: the banner in BrnVehicleManagerContactGeneration.cpp that
-    // said "CgsGeometric::Box / Box::Set @0x825E6918 / BoxOverlappingTest (PS3 0x7A7B18) are
-    // also absent from the tree; reconstruct them WITH this tail" is corrected. All three now
-    // exist, so the HIDE_ONLINE unhide tail's remaining blocker is the network path itself,
-    // not these primitives.
-    // ========================================================================
-    VecFloat GetBoxExtentsAlongAxis(const Box& lrBox, Vector3 lAxis);
+    // The three free functions DecFIGS puts in this header (:143, :165, :190). ARTIST emits both overlap tests in the physics unit
+    // (0x825BEFA0, 0x825BF090); the caller EndVehicleContactGeneration (0x8261AC38) keeps its registers over the second one.
 
-    rw::math::vpu::MaskScalar BoxOverlappingTest(const Box& lrBox1, const Box& lrBox2,
-                                                 Vector3 lAxis);
+    // DWARF CgsBox.h:143, local lMaxExtent :145. ARTIST has no copy of its own: it expands it twice in the three-argument
+    // BoxOverlappingTest. The extent is the largest of the three terms, not their sum.
+    inline VecFloat GetBoxExtentsAlongAxis(const Box& lBox, Vector3::InParam lAxis)
+    {
+        VecFloat lMaxExtent = rw::math::vpu::Abs(rw::math::vpu::Dot(lAxis, lBox.GetTransform().Right())) * lBox.GetDimensions().X();
+        lMaxExtent = rw::math::vpu::Max(rw::math::vpu::Abs(rw::math::vpu::Dot(lAxis, lBox.GetTransform().Up())) * lBox.GetDimensions().Y(), lMaxExtent);
+        lMaxExtent = rw::math::vpu::Max(rw::math::vpu::Abs(rw::math::vpu::Dot(lAxis, lBox.GetTransform().At())) * lBox.GetDimensions().Z(), lMaxExtent);
+        return lMaxExtent;
+    }
 
-    rw::math::vpu::MaskScalar BoxOverlappingTest(const Box& lrBox1, const Box& lrBox2);
+    // ARTIST 0x825BEFA0, one separating-axis test. DWARF locals :167..:174.
+    inline rw::math::vpu::MaskScalar BoxOverlappingTest(const Box& lBox1, const Box& lBox2, Vector3 lAxis)
+    {
+        VecFloat lBox1Pos = rw::math::vpu::Dot(lBox1.GetTransform().Pos(), lAxis);
+        VecFloat lBox2Pos = rw::math::vpu::Dot(lBox2.GetTransform().Pos(), lAxis);
+        VecFloat lBox1Extents = GetBoxExtentsAlongAxis(lBox1, lAxis);
+        VecFloat lBox2Extents = GetBoxExtentsAlongAxis(lBox2, lAxis);
+        VecFloat lDistance = rw::math::vpu::Abs(lBox1Pos - lBox2Pos);
+        lDistance -= lBox1Extents + lBox2Extents;
+        rw::math::vpu::MaskScalar lOverlapping = rw::math::vpu::CompLessThan(lDistance, rw::math::vpu::GetVecFloat_Zero());
+        return lOverlapping;
+    }
+
+    // ARTIST 0x825BF090: the three rows of each box's transform are the axes, tested one after the other without an early out
+    // (0x825BF0AC..0x825BF130), and the six results are joined left to right (0x825BF134..0x825BF144). The rows are read from the
+    // boxes at each call, without a copy of the transforms.
+    inline rw::math::vpu::MaskScalar BoxOverlappingTest(const Box& lrBox1, const Box& lrBox2)
+    {
+        const rw::math::vpu::MaskScalar lBox1RightTest =
+            BoxOverlappingTest(lrBox1, lrBox2, lrBox1.GetTransform().Right());
+        const rw::math::vpu::MaskScalar lBox1UpTest =
+            BoxOverlappingTest(lrBox1, lrBox2, lrBox1.GetTransform().Up());
+        const rw::math::vpu::MaskScalar lBox1AtTest =
+            BoxOverlappingTest(lrBox1, lrBox2, lrBox1.GetTransform().At());
+        const rw::math::vpu::MaskScalar lBox2RightTest =
+            BoxOverlappingTest(lrBox1, lrBox2, lrBox2.GetTransform().Right());
+        const rw::math::vpu::MaskScalar lBox2UpTest =
+            BoxOverlappingTest(lrBox1, lrBox2, lrBox2.GetTransform().Up());
+        const rw::math::vpu::MaskScalar lBox2AtTest =
+            BoxOverlappingTest(lrBox1, lrBox2, lrBox2.GetTransform().At());
+
+        // DWARF lOverlapping :192 -- the five vand128 plus the closing vand, same association.
+        const rw::math::vpu::MaskScalar lOverlapping =
+            rw::math::vpu::And(rw::math::vpu::And(rw::math::vpu::And(rw::math::vpu::And(rw::math::vpu::And(lBox1RightTest, lBox1UpTest),
+                                                lBox1AtTest),
+                                       lBox2RightTest),
+                              lBox2UpTest),
+                     lBox2AtTest);
+        return lOverlapping;
+    }
 }
 
 #endif // CGS_BOX_H

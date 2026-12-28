@@ -416,8 +416,7 @@ void BrnRendererModule::Construct(const BrnGame::BrnCpuMonitors& lCpuMonitors,
     mbIsInterlaced = false;
     mfAspectCorrection = 1.0f;
     const f32 lfFixedAspect = 16.0f / 9.0f;     // DWARF :801; the quotient is ARTIST's word 0x82009A78
-    renderengine::Device::Parameters lDeviceParameters;
-    lDeviceParameters.Initialize(4);
+    renderengine::Device::Parameters lDeviceParameters(renderengine::Device::Parameters::DISPLAYTYPE_HDTV_720P);
     lfOutAspectRatio = lfFixedAspect;
     mu16FrontBufferHeight = static_cast<u16>(lDeviceParameters.GetFrontBufferHeight());
     mbIsHD = mu16FrontBufferHeight >= 720;
@@ -676,8 +675,7 @@ void BrnRendererModule::DeviceInitialise()
         CgsDev::Assert::FireAssert("RenderClub Graphics device intialise failed.\n", CGS_ASSERT_LOCATION(lpcFile, 488));
         CgsDev::Assert::EndAssert();
     }
-    renderengine::Device::Parameters lParameters;
-    lParameters.Initialize(4);
+    renderengine::Device::Parameters lParameters(renderengine::Device::Parameters::DISPLAYTYPE_HDTV_720P);
     lParameters.primaryRingBufferSize = 0x8000;
     lParameters.secondaryRingBufferSize = 0x800000;
     lParameters.numVsyncs = 1;

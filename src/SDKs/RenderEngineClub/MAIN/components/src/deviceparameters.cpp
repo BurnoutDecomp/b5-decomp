@@ -11,6 +11,10 @@
 
 namespace renderengine
 {
+    // ARTIST 0x82F87B00. The start-up initializer 0x82C73AE8 (_cinit slot 0x82CD3C24) is the default constructor with Initialize
+    // expanded: the constant members are in the image, the display mode and the scaler are written at run time.
+    Device::Parameters Device::m_parameterCopy;
+
     // ARTIST82B61960: the output is the XDK's 124-byte presentation record.
     void Device::InitPresentParameters(D3DPRESENT_PARAMETERS& lrPresent, const Parameters& lrParameters)
     {

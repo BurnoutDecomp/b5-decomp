@@ -44,6 +44,7 @@
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"   // Triangle4 (the fill destination)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h" // AxisAlignedBox (the derived query box)
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/JobDescription/CgsLineWithPolySoupListJobDesc.h" // the line arm's StreamCommand
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsTriangleList.h" // TriangleList (LoadPrimitives)
 
 namespace CgsGeometric { struct PolygonSoupListSpatialMap; struct Line; }
 namespace CgsMemory { struct SimpleDataStreamConsumer; }
@@ -106,6 +107,8 @@ struct PolygonSoupTesterJob
     // CollisionResultList header copied word by word (source r4, destination r5).
     void LoadTriangleListDestination(CgsGeometric::Triangle4* lpSourceTriangleList,
                                      CgsGeometric::Triangle4** lppDestinationTriangleList);
+    void LoadPrimitives(const CgsSceneManager::CgsCollision::TriangleList* lpSourceTriangleList,
+                        CgsSceneManager::CgsCollision::TriangleList*       lpDestinationTriangleList);
     void LoadResultList(const CgsSceneManager::CgsCollision::CollisionResultList* lpSourceResultList,
                         CgsSceneManager::CgsCollision::CollisionResultList*       lpDestinationResultList);
     void SaveResults(const CgsSceneManager::CgsCollision::CollisionResultList* lpSourceResultList,

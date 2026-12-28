@@ -23,7 +23,6 @@ D3DDevice* gpD3DDevice = 0;
 namespace renderengine
 {
     Device::State Device::m_currentState = Device::STATE_COLD;
-    Device::Parameters Device::m_parameterCopy;
     u32 gPresentationFences[2]; // ARTIST 832716A8 (the current fence) and 832716AC (the previous one).
     LARGE_INTEGER gDevicePerformanceCounter832716B0;
     VertexProgramState* gpCurrentVertexProgramState = 0;

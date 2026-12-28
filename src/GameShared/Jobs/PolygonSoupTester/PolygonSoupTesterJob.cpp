@@ -367,6 +367,16 @@ void PolygonSoupTesterJob::LoadTriangleListDestination(CgsGeometric::Triangle4* 
     *lppDestinationTriangleList = lpSourceTriangleList;
 }
 
+// 0x82916988, without a caller. ARTIST leaves it unnamed; the name is that of the contact generator job's function with the same two
+// parameters and the same asserts (0x829210F0), and the copy is the list's eight bytes.
+void PolygonSoupTesterJob::LoadPrimitives(const CgsSceneManager::CgsCollision::TriangleList* lpSourceTriangleList,
+                                          CgsSceneManager::CgsCollision::TriangleList*       lpDestinationTriangleList)
+{
+    POLYGONSOUPTESTER_JOB_ASSERT(lpSourceTriangleList != NULL, 766, "lpSourceTriangleList != NULL");
+    POLYGONSOUPTESTER_JOB_ASSERT(lpDestinationTriangleList != NULL, 767, "lpDestinationTriangleList != NULL");
+    *lpDestinationTriangleList = *lpSourceTriangleList;
+}
+
 // LoadPrimitive @0x82916AB8 (8): `*a3 = a2`.
 void PolygonSoupTesterJob::LoadPrimitive(const CgsGeometric::PolygonSoupListSpatialMap*  lpSourceSpatialMap,
                                          const CgsGeometric::PolygonSoupListSpatialMap** lppDestinationSpatialMap)

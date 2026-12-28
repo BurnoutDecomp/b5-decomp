@@ -222,65 +222,94 @@ namespace Snd
         }
     }
 
-    // Convert the live reflection coefficients to a direct-form predictor and
-    // run count blocks of 12 samples of state->data (from index) through the
-    // all-pole synthesis filter, in place.
-    //
-    // The predictor is derived from the lattice itself: the lattice state is
-    // seeded with k0..k10 and a unit value in its feedback slot, run for twelve
-    // steps (each step's output feeds back into the slot), and the predictor is
-    // the deconvolution of that response. The filter history is a 12-entry ring
-    // in state->output; sample k of each block is written to slot 11 - k and is
-    // predicted from every slot with the coefficient rotated by k, i.e.
-    //   y[n] = x[n] + sum_{j=0..11} c[j] * y[n-1-j].
-    // ARTIST 0x82B79820.
+    // The PDB's reftolpc, with its locals u and y: the twelve reflection coefficients become the predictor of the synthesis
+    // filter. The lattice u starts from the coefficients and a unit value in its feedback slot and runs for twelve steps; the
+    // predictor is the deconvolution of its response y. ARTIST expands it in filter (0x82B79834..0x82B7991C).
+    static inline void reftolpc(float* ref, float* lpc)
+    {
+        float y[12];
+        float u[12];
+        for (int i = 10; i >= 0; i--)
+            u[i + 1] = ref[i];
+        u[0] = 1.0f;
+
+        for (int i = 0; i < 12; i++)
+        {
+            float x = -(ref[11] * u[11]);
+            for (int j = 10; j >= 0; j--)
+            {
+                x -= u[j] * ref[j];
+                u[j + 1] = ref[j] * x + u[j];
+            }
+            u[0] = x;
+            y[i] = x;
+
+            for (int j = 0; j < i; j++)
+                x -= lpc[j] * y[i - 1 - j];
+            lpc[i] = x;
+        }
+    }
+
+    // ARTIST 0x82B79820: count blocks of twelve samples through the all-pole filter, in place. The history is a ring of twelve in
+    // state->output, sample k goes to slot 11 - k, and every slot is weighted by the predictor turned by k. ARTIST has the twelve
+    // samples written out one after the other (0x82B7995C..0x82B79E9C).
     void filter(UTALKSTATE_CODA* state, int index, int count)
     {
-        const f32* lpRefl = state->coeff;
+        float lpc[12];
+        float* data = &state->data[index];
+        reftolpc(state->coeff, lpc);
 
-        // lafLattice[0] is the feedback slot, lafLattice[1 + i] the state of stage i.
-        f32 lafLattice[12];
-        for (s32 li = 10; li >= 0; --li)
-            lafLattice[1 + li] = lpRefl[li];
-
-        const f32 lfLastRefl = lpRefl[11];
-        lafLattice[0] = 1.0f;
-
-        f32 lafResponse[12];
-        f32 lafCoef[12];
-        for (s32 liStep = 0; liStep < 12; ++liStep)
+        for (int i = 0; i < count; i++)
         {
-            f32 lfValue = -(lfLastRefl * lafLattice[11]);
-            for (s32 liStage = 10; liStage >= 0; --liStage)
-            {
-                const f32 lfK    = lpRefl[liStage];
-                const f32 lfPrev = lafLattice[liStage];
-                lfValue = lfValue - lfPrev * lfK;
-                lafLattice[liStage + 1] = lfK * lfValue + lfPrev;
-            }
-            lafLattice[0] = lfValue;
-            lafResponse[liStep] = lfValue;
-
-            for (s32 li = 0; li < liStep; ++li)
-                lfValue = lfValue - lafCoef[li] * lafResponse[liStep - 1 - li];
-            lafCoef[liStep] = lfValue;
-        }
-
-        f32* lpHistory = state->output;
-        f32* lpOut = &state->data[index];
-        for (s32 liBlock = 0; liBlock < count; ++liBlock)
-        {
-            for (s32 liSample = 0; liSample < 12; ++liSample)
-            {
-                f32 lfAcc = lpHistory[0] * lafCoef[liSample];
-                for (s32 li = 1; li < 12; ++li)
-                    lfAcc = lfAcc + lpHistory[li] * lafCoef[(li + liSample) % 12];
-                lfAcc = lfAcc + lpOut[liSample];
-
-                lpHistory[(11) - liSample] = lfAcc;
-                lpOut[liSample] = lfAcc;
-            }
-            lpOut += 12;
+            data[0] = state->output[11] = state->output[0] * lpc[0] + state->output[1] * lpc[1] + state->output[2] * lpc[2]
+                + state->output[3] * lpc[3] + state->output[4] * lpc[4] + state->output[5] * lpc[5]
+                + state->output[6] * lpc[6] + state->output[7] * lpc[7] + state->output[8] * lpc[8]
+                + state->output[9] * lpc[9] + state->output[10] * lpc[10] + state->output[11] * lpc[11] + data[0];
+            data[1] = state->output[10] = state->output[0] * lpc[1] + state->output[1] * lpc[2] + state->output[2] * lpc[3]
+                + state->output[3] * lpc[4] + state->output[4] * lpc[5] + state->output[5] * lpc[6]
+                + state->output[6] * lpc[7] + state->output[7] * lpc[8] + state->output[8] * lpc[9]
+                + state->output[9] * lpc[10] + state->output[10] * lpc[11] + state->output[11] * lpc[0] + data[1];
+            data[2] = state->output[9] = state->output[0] * lpc[2] + state->output[1] * lpc[3] + state->output[2] * lpc[4]
+                + state->output[3] * lpc[5] + state->output[4] * lpc[6] + state->output[5] * lpc[7]
+                + state->output[6] * lpc[8] + state->output[7] * lpc[9] + state->output[8] * lpc[10]
+                + state->output[9] * lpc[11] + state->output[10] * lpc[0] + state->output[11] * lpc[1] + data[2];
+            data[3] = state->output[8] = state->output[0] * lpc[3] + state->output[1] * lpc[4] + state->output[2] * lpc[5]
+                + state->output[3] * lpc[6] + state->output[4] * lpc[7] + state->output[5] * lpc[8]
+                + state->output[6] * lpc[9] + state->output[7] * lpc[10] + state->output[8] * lpc[11]
+                + state->output[9] * lpc[0] + state->output[10] * lpc[1] + state->output[11] * lpc[2] + data[3];
+            data[4] = state->output[7] = state->output[0] * lpc[4] + state->output[1] * lpc[5] + state->output[2] * lpc[6]
+                + state->output[3] * lpc[7] + state->output[4] * lpc[8] + state->output[5] * lpc[9]
+                + state->output[6] * lpc[10] + state->output[7] * lpc[11] + state->output[8] * lpc[0]
+                + state->output[9] * lpc[1] + state->output[10] * lpc[2] + state->output[11] * lpc[3] + data[4];
+            data[5] = state->output[6] = state->output[0] * lpc[5] + state->output[1] * lpc[6] + state->output[2] * lpc[7]
+                + state->output[3] * lpc[8] + state->output[4] * lpc[9] + state->output[5] * lpc[10]
+                + state->output[6] * lpc[11] + state->output[7] * lpc[0] + state->output[8] * lpc[1]
+                + state->output[9] * lpc[2] + state->output[10] * lpc[3] + state->output[11] * lpc[4] + data[5];
+            data[6] = state->output[5] = state->output[0] * lpc[6] + state->output[1] * lpc[7] + state->output[2] * lpc[8]
+                + state->output[3] * lpc[9] + state->output[4] * lpc[10] + state->output[5] * lpc[11]
+                + state->output[6] * lpc[0] + state->output[7] * lpc[1] + state->output[8] * lpc[2]
+                + state->output[9] * lpc[3] + state->output[10] * lpc[4] + state->output[11] * lpc[5] + data[6];
+            data[7] = state->output[4] = state->output[0] * lpc[7] + state->output[1] * lpc[8] + state->output[2] * lpc[9]
+                + state->output[3] * lpc[10] + state->output[4] * lpc[11] + state->output[5] * lpc[0]
+                + state->output[6] * lpc[1] + state->output[7] * lpc[2] + state->output[8] * lpc[3]
+                + state->output[9] * lpc[4] + state->output[10] * lpc[5] + state->output[11] * lpc[6] + data[7];
+            data[8] = state->output[3] = state->output[0] * lpc[8] + state->output[1] * lpc[9] + state->output[2] * lpc[10]
+                + state->output[3] * lpc[11] + state->output[4] * lpc[0] + state->output[5] * lpc[1]
+                + state->output[6] * lpc[2] + state->output[7] * lpc[3] + state->output[8] * lpc[4]
+                + state->output[9] * lpc[5] + state->output[10] * lpc[6] + state->output[11] * lpc[7] + data[8];
+            data[9] = state->output[2] = state->output[0] * lpc[9] + state->output[1] * lpc[10] + state->output[2] * lpc[11]
+                + state->output[3] * lpc[0] + state->output[4] * lpc[1] + state->output[5] * lpc[2]
+                + state->output[6] * lpc[3] + state->output[7] * lpc[4] + state->output[8] * lpc[5]
+                + state->output[9] * lpc[6] + state->output[10] * lpc[7] + state->output[11] * lpc[8] + data[9];
+            data[10] = state->output[1] = state->output[0] * lpc[10] + state->output[1] * lpc[11] + state->output[2] * lpc[0]
+                + state->output[3] * lpc[1] + state->output[4] * lpc[2] + state->output[5] * lpc[3]
+                + state->output[6] * lpc[4] + state->output[7] * lpc[5] + state->output[8] * lpc[6]
+                + state->output[9] * lpc[7] + state->output[10] * lpc[8] + state->output[11] * lpc[9] + data[10];
+            data[11] = state->output[0] = state->output[0] * lpc[11] + state->output[1] * lpc[0] + state->output[2] * lpc[1]
+                + state->output[3] * lpc[2] + state->output[4] * lpc[3] + state->output[5] * lpc[4]
+                + state->output[6] * lpc[5] + state->output[7] * lpc[6] + state->output[8] * lpc[7]
+                + state->output[9] * lpc[8] + state->output[10] * lpc[9] + state->output[11] * lpc[10] + data[11];
+            data += 12;
         }
     }
 

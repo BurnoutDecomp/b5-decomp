@@ -52,6 +52,10 @@ namespace
 
     // ARTIST initializer 0x82C5EB08 writes the cosine of 0x8209D74C to 0x82FB9E78.
     const f32 KF_TAILGATING_CONE_COS = vpu::Cos(VecFloat(0.346f)).GetFloat();
+
+    // ARTIST initializer 0x82C5EB58, the last of this unit, writes the square of ninety miles an hour (90 at 0x82004F64) to
+    // 0x82FB8380. No function of the image reads it and DWARF does not list it: the name is ours.
+    const f32 KF_UNREAD_82FB8380 = (CgsCore::KF_MPH_TO_MPS * 90.0f) * (CgsCore::KF_MPH_TO_MPS * 90.0f);
 }
 
 namespace BrnPhysics

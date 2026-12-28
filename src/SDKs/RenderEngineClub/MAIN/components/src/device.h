@@ -223,6 +223,10 @@ namespace renderengine
                 DISPLAYTYPE_FORCEENUMSIZEINT = 0x7FFFFFFF
             };
 
+            // The start-up initializer of m_parameterCopy (0x82C73AE8) is Initialize(DISPLAYTYPE_DEFAULT) expanded; BrnRendererModule
+            // calls Initialize (0x82B61540). The second constructor is DecFIGS device.h:1175; no build lists the first.
+            Parameters() { Initialize(DISPLAYTYPE_DEFAULT); }
+            Parameters(DisplayType leDisplayType) { Initialize(leDisplayType); }
             void Initialize(u32 videoMode);
             bool Validate() const;
             void FixD3DDefaults();

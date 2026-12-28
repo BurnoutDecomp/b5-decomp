@@ -605,8 +605,8 @@ void NFSMixMapState::InitializeMasterChannels()
         int* lp3DInputs = reinterpret_cast<int*>(lpProc->pMixChData_U->p3DData);
         for (int li = 0; li < li3DInputs; ++li)
         {
-            const int liInputID = *lpInputIDs++ & 0xFFFF07FF;
-            *lp3DInputs++ = liInputID | (m_ObjectIndex << 11);
+            const int liInputID = *lpInputIDs++;
+            *lp3DInputs++ = (liInputID & 0xFFFF07FF) | (m_ObjectIndex << 11);
         }
 
         int* lpInputs = lpProc->pMixChData_U->pInputs;
