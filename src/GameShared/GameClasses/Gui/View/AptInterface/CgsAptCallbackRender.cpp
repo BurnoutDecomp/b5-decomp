@@ -128,7 +128,7 @@ namespace CgsGui
         CgsDev::PerfMonCpu::StartMonitor(AptRenderHandler::miCgsAptDrawRenderingUnit);
         CGS_ASSERT_STREAM_AT(AptAuxPointer::mpAptAuxInst != 0, "Invalid pointer to AptAux in AptCallbackRender::DrawRenderingUnit", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 449);
         CgsResource::GuiGeometryFile* lpGuiGeometry = static_cast<CgsResource::GuiGeometryFile*>(lpRenderingUnit);   // DWARF :451
-        CGS_ASSERT_STREAM_AT(lpGuiGeometry != 0, "Invalid geometry in AptCallbackRender::DrawRenderingUnit", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 452);
+        CGS_ASSERT_STREAM_AT(lpRenderingUnit != 0, "Invalid geometry in AptCallbackRender::DrawRenderingUnit", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 452);
         AptRenderHandler* lpRenderHandler = AptAuxPointer::mpAptAuxInst->GetRenderHandler();   // DWARF :454
         CGS_ASSERT_STREAM_AT(lpRenderHandler != 0, "Invalid pointer to AptRenderHandler in AptCallbackRender::DrawRenderingUnit", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 455);
         switch (leMaskOperation)

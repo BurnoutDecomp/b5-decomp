@@ -411,13 +411,17 @@ namespace postfx
                 QuadVertexIterator;
             uint32_t batchSize = 3;
             QuadVertexIterator iterator;
-            vertexBufferBatch.BeginBatch(batchSize, iterator);
-            // ARTIST 0x824084B0..0x824085AC: three vertices, the position from the file-scope Vertex[] (a lvx128 each
-            // off one anchor, 0x82FAFFF0) and the UV from a Vector2 built on the stack (stfs x2 + a zeroed doubleword).
-            iterator.Write(postfx::Vertex[0], rw::math::vpu::Vector2(0.0f, 1.0f));
-            iterator.Write(postfx::Vertex[1], rw::math::vpu::Vector2(1.0f, 1.0f));
-            iterator.Write(postfx::Vertex[2], rw::math::vpu::Vector2(0.0f, 0.0f));
-            vertexBufferBatch.EndBatch(iterator);
+            // The batch always begins, so the test folds away, but it keeps both five-entry descriptor constructors of the
+            // debugger block below rolled (ARTIST 0x824087E4 and 0x82408804).
+            if (vertexBufferBatch.BeginBatch(batchSize, iterator))
+            {
+                // ARTIST 0x824084B0..0x824085AC: three vertices, the position from the file-scope Vertex[] (a lvx128 each
+                // off one anchor, 0x82FAFFF0) and the UV from a Vector2 built on the stack (stfs x2 + a zeroed doubleword).
+                iterator.Write(postfx::Vertex[0], rw::math::vpu::Vector2(0.0f, 1.0f));
+                iterator.Write(postfx::Vertex[1], rw::math::vpu::Vector2(1.0f, 1.0f));
+                iterator.Write(postfx::Vertex[2], rw::math::vpu::Vector2(0.0f, 0.0f));
+                vertexBufferBatch.EndBatch(iterator);
+            }
             vbHelper->Unlock(vertexBufferBatch, vbHelperParams);
         }
 

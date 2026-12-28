@@ -295,8 +295,8 @@ namespace LocalBackend
         if (ToJobInstance(hInstance))
         {
             const int index = hInstance.mIndex;
-            const PriorityQueueEntry& rEntry = mpPriorityQueue[index];
-            return rEntry.IsFree() || rEntry.IsReclaimed() || hInstance.mSubmissionId != rEntry.SubmissionId();
+            return mpPriorityQueue[index].IsFree() || mpPriorityQueue[index].IsReclaimed()
+                || hInstance.mSubmissionId != mpPriorityQueue[index].SubmissionId();
         }
 
         return true;

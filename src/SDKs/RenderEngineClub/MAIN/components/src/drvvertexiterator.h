@@ -68,10 +68,15 @@ namespace renderengine
     template<> template<>
     inline void VertexIterator<VertexTypeFloat3>::Write<rw::math::vpu::Vector3>(const rw::math::vpu::Vector3& val)
     {
-        const __vector4 v = val.mV;   // DWARF :276 `v`: ARTIST loads the vector once (lvx128 @0x824084B8)
-        __stvewx(__vspltw(v, 0), static_cast<u8*>(m_dest) + 4, 0);
-        __stvewx(__vspltw(v, 1), static_cast<u8*>(m_dest) + 8, 0);
-        __stvewx(__vspltw(v, 2), static_cast<u8*>(m_dest) + 12, 0);
+        // The Xenon body reads the parameter for each lane, as Write<Vector2> does, and has all three lanes out before the
+        // stores (0x824084C0..0x824084F4). DWARF has only the PS3 body of this header (v, permFlags, vbData for
+        // its permute), so the names of the three lanes are ours.
+        const __vector4 lX = __vspltw(val.mV, 0);
+        const __vector4 lY = __vspltw(val.mV, 1);
+        const __vector4 lZ = __vspltw(val.mV, 2);
+        __stvewx(lX, static_cast<u8*>(m_dest) + 4, 0);
+        __stvewx(lY, static_cast<u8*>(m_dest) + 8, 0);
+        __stvewx(lZ, static_cast<u8*>(m_dest) + 12, 0);
         m_dest = static_cast<u8*>(m_dest) + 12;
     }
 

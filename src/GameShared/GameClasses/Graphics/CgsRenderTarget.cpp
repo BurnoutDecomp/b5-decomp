@@ -89,46 +89,49 @@ void CgsRenderTarget::Construct(rw::IResourceAllocator* lpAllocator)
 
     mpAllocator = lpAllocator;
 
+    u32 i;                              // DWARF :52
     bool lbFoundColourTarget = false;   // DWARF :54
     bool lbFoundDeviceTarget = false;   // DWARF :55
-    rw::graphics::postfx::RenderTarget::Parameters lParameters;
-    lParameters.SetAllocator(lpAllocator);
-    lParameters.SetWidth(mu32MaxWidth);
-    lParameters.SetHeight(mu32MaxHeight);
-    lParameters.SetNumMipMaps(1);
-    lParameters.SetUseDepthStencilAsTexture(mbUseDepthStencilAsTexture);
-    lParameters.SetNumSections(mu8NumSections);
+    rw::graphics::postfx::RenderTarget::Parameters lRenderTargetParameters;
+    lRenderTargetParameters.SetAllocator(lpAllocator);
+    lRenderTargetParameters.SetWidth(mu32MaxWidth);
+    lRenderTargetParameters.SetHeight(mu32MaxHeight);
+    lRenderTargetParameters.SetNumMipMaps(1);
+    lRenderTargetParameters.SetUseDepthStencilAsTexture(mbUseDepthStencilAsTexture);
+    lRenderTargetParameters.SetNumSections(mu8NumSections);
 
-    for (u32 luSection = 0; luSection < KU_NUM_COLOUR_SECTIONS; ++luSection)
+    for (i = 0; i < KU_NUM_COLOUR_SECTIONS; ++i)
     {
-        CgsRenderTargetSurface&                   lrSurface = maRenderTargets[luSection];
+        CgsRenderTargetSurface&                   lRenderTarget = maRenderTargets[i];
 
-        lbFoundColourTarget |= lrSurface.GetInUse();
-        lbFoundDeviceTarget |= lrSurface.GetUseDevice();
+        lbFoundColourTarget |= lRenderTarget.GetInUse();
+        lbFoundDeviceTarget |= lRenderTarget.GetUseDevice();
 
-        rw::graphics::postfx::Target::Parameters& lrColour  = lParameters.GetColorTargetParameters(luSection);
-        lrColour.SetWidth(mu32MaxWidth);
-        lrColour.SetHeight(mu32MaxHeight);
-        lrColour.SetBufferFormat(static_cast<renderengine::PixelFormat>(lrSurface.GetBufferFormat()));
-        lrColour.SetTextureFormat(static_cast<renderengine::PixelFormat>(lrSurface.GetTextureFormat()));
-        lrColour.SetTextureType(static_cast<renderengine::Texture::Type>(lrSurface.GetTextureType()));
-        lrColour.SetMultisampleFormat(static_cast<u32>(mn32MultiSampleFormat));
-        lrColour.SetBaseEDRAM(static_cast<s32>(lrSurface.GetBaseEDRAM()));
-        lrColour.SetAllocator(lpAllocator);
-        lrColour.SetUseSystemMemory(lrSurface.GetUseSystemMemory());
-        lrColour.SetFilterMode(lrSurface.GetFilterMode());
-        lrColour.SetNumSections(mu8NumSections);
+        rw::graphics::postfx::Target::Parameters& lColourParams  = lRenderTargetParameters.GetColorTargetParameters(i);
+        lColourParams.SetWidth(mu32MaxWidth);
+        lColourParams.SetHeight(mu32MaxHeight);
+        lColourParams.SetBufferFormat(static_cast<renderengine::PixelFormat>(lRenderTarget.GetBufferFormat()));
+        lColourParams.SetTextureFormat(static_cast<renderengine::PixelFormat>(lRenderTarget.GetTextureFormat()));
+        lColourParams.SetTextureType(static_cast<renderengine::Texture::Type>(lRenderTarget.GetTextureType()));
+        lColourParams.SetMultisampleFormat(static_cast<u32>(mn32MultiSampleFormat));
+        lColourParams.SetBaseEDRAM(static_cast<s32>(lRenderTarget.GetBaseEDRAM()));
+        lColourParams.SetAllocator(lpAllocator);
+        lColourParams.SetUseSystemMemory(lRenderTarget.GetUseSystemMemory());
+        lColourParams.SetFilterMode(lRenderTarget.GetFilterMode());
+        lColourParams.SetNumSections(mu8NumSections);
 
-        lrColour.SetPS3CompressionBase(lrSurface.GetPS3CompressionBase());
+        lColourParams.SetPS3CompressionBase(lRenderTarget.GetPS3CompressionBase());
 
         // A section that shares another target's memory is un-tiled; otherwise it keeps its tile slot.
-        if (lrSurface.GetSharedTarget() != 0)
+        // The section is named directly here: one read past the local (DWARF :68) gives ARTIST's operand orders. Neither build
+        // shows which of the reads it is.
+        if (maRenderTargets[i].GetSharedTarget() != 0)
         {
-            lrColour.ShareMemoryWithTarget(lrSurface.GetSharedTarget(), lrSurface.GetSharedAddress());
+            lColourParams.ShareMemoryWithTarget(lRenderTarget.GetSharedTarget(), lRenderTarget.GetSharedAddress());
         }
         else
         {
-            lrColour.SetTileIndex(lrSurface.GetTileIndex());
+            lColourParams.SetTileIndex(lRenderTarget.GetTileIndex());
         }
     }
 
@@ -143,47 +146,47 @@ void CgsRenderTarget::Construct(rw::IResourceAllocator* lpAllocator)
     {
         lTargetMode = rw::graphics::postfx::RenderTarget::eRenderTarget_NONE;
     }
-    lParameters.SetColorMode(lTargetMode);
+    lRenderTargetParameters.SetColorMode(lTargetMode);
 
     // --- the depth / stencil section ---------------------------------------------------------------
     if (mDepthTarget.GetTarget() != 0)
     {
-        lParameters.SetDepthStencilMode(rw::graphics::postfx::RenderTarget::eRenderTarget_USE_PROVIDED);
-        lParameters.SetProvidedDepthStencilTarget(mDepthTarget.GetTarget());
+        lRenderTargetParameters.SetDepthStencilMode(rw::graphics::postfx::RenderTarget::eRenderTarget_USE_PROVIDED);
+        lRenderTargetParameters.SetProvidedDepthStencilTarget(mDepthTarget.GetTarget());
     }
     else
     {
-        lParameters.SetDepthStencilMode(mDepthTarget.GetInUse()
+        lRenderTargetParameters.SetDepthStencilMode(mDepthTarget.GetInUse()
                                           ? rw::graphics::postfx::RenderTarget::eRenderTarget_CREATE
                                           : rw::graphics::postfx::RenderTarget::eRenderTarget_NONE);
     }
 
-    rw::graphics::postfx::Target::Parameters& lrDepth = lParameters.GetDepthStencilParameters();
-    lrDepth.SetWidth(mu32MaxWidth);
-    lrDepth.SetHeight(mu32MaxHeight);
-    lrDepth.SetBufferFormat(static_cast<renderengine::PixelFormat>(mDepthTarget.GetBufferFormat()));
-    lrDepth.SetTextureFormat(static_cast<renderengine::PixelFormat>(mDepthTarget.GetTextureFormat()));
-    lrDepth.SetMultisampleFormat(static_cast<u32>(mn32MultiSampleFormat));
-    lrDepth.SetBaseEDRAM(static_cast<s32>(mDepthTarget.GetBaseEDRAM()));
-    lrDepth.SetAllocator(lpAllocator);
-    lrDepth.SetUseSystemMemory(mDepthTarget.GetUseSystemMemory());
-    lrDepth.SetZCullIndex(mDepthTarget.GetZCullIndex());
-    lrDepth.SetZCullAddress(mDepthTarget.GetZCullAddress());
-    lrDepth.SetNumSections(mu8NumSections);
-    lrDepth.SetPS3CompressionBase(mDepthTarget.GetPS3CompressionBase());
+    rw::graphics::postfx::Target::Parameters& lDepthStencilParams = lRenderTargetParameters.GetDepthStencilParameters();
+    lDepthStencilParams.SetWidth(mu32MaxWidth);
+    lDepthStencilParams.SetHeight(mu32MaxHeight);
+    lDepthStencilParams.SetBufferFormat(static_cast<renderengine::PixelFormat>(mDepthTarget.GetBufferFormat()));
+    lDepthStencilParams.SetTextureFormat(static_cast<renderengine::PixelFormat>(mDepthTarget.GetTextureFormat()));
+    lDepthStencilParams.SetMultisampleFormat(static_cast<u32>(mn32MultiSampleFormat));
+    lDepthStencilParams.SetBaseEDRAM(static_cast<s32>(mDepthTarget.GetBaseEDRAM()));
+    lDepthStencilParams.SetAllocator(lpAllocator);
+    lDepthStencilParams.SetUseSystemMemory(mDepthTarget.GetUseSystemMemory());
+    lDepthStencilParams.SetZCullIndex(mDepthTarget.GetZCullIndex());
+    lDepthStencilParams.SetZCullAddress(mDepthTarget.GetZCullAddress());
+    lDepthStencilParams.SetNumSections(mu8NumSections);
+    lDepthStencilParams.SetPS3CompressionBase(mDepthTarget.GetPS3CompressionBase());
     // The depth record forwards NO texture type and NO filter mode - the X360 writes neither.
     if (mDepthTarget.GetSharedTarget() != 0)
     {
-        lrDepth.ShareMemoryWithTarget(mDepthTarget.GetSharedTarget(), mDepthTarget.GetSharedAddress());
+        lDepthStencilParams.ShareMemoryWithTarget(mDepthTarget.GetSharedTarget(), mDepthTarget.GetSharedAddress());
     }
     else
     {
-        lrDepth.SetTileIndex(mDepthTarget.GetTileIndex());
+        lDepthStencilParams.SetTileIndex(mDepthTarget.GetTileIndex());
     }
 
     // (The X360 leaves -1 sitting in r4 at the call from the tile-index stores above; the callee is
     // the one-argument RenderTarget::Initialize(const Parameters&), so that register is dead.)
-    mpRenderTarget = rw::graphics::postfx::RenderTarget::Initialize(lParameters);
+    mpRenderTarget = rw::graphics::postfx::RenderTarget::Initialize(lRenderTargetParameters);
 }
 
 // ================================================================================================

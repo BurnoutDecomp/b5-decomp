@@ -36,7 +36,7 @@ public:
         u32 GetFlags() const { return m_flags; }
 
         // DWARF vertexbuffer.h:285 / :299 (PfxHelper::PfxHelper's QuadVertexIterator is ARTIST's instance): the batch
-        // seeds the caller's iterator over the locked memory. ARTIST discards the result and emits no range test for
+        // seeds the caller's iterator over the locked memory. ARTIST folds the result and emits no range test for
         // batchSize, and EndBatch leaves no code of its own (the Unlock that follows takes only the iterator).
         template<class VertexIteratorType>
         bool BeginBatch(const u32& batchSize, VertexIteratorType& vertexIterator)

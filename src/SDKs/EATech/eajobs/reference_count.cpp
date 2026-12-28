@@ -35,9 +35,9 @@ namespace Detail
     // @ 0x82BCA520
     bool ReferenceCount::Increment()
     {
-        uint32_t nValue;
-        while ((nValue = mCount) != 0)
+        while (mCount != 0)
         {
+            const uint32_t nValue = mCount;
             if (AtomicCompareAndSwap(&mCount, nValue, nValue + 1))
                 return true;
         }
@@ -47,9 +47,9 @@ namespace Detail
     // @ 0x82BCA580
     bool ReferenceCount::Decrement()
     {
-        uint32_t nValue;
-        while ((nValue = mCount) > 1)
+        while (mCount > 1)
         {
+            const uint32_t nValue = mCount;
             if (AtomicCompareAndSwap(&mCount, nValue, nValue - 1))
                 return true;
         }

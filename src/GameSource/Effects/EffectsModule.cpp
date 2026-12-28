@@ -2945,7 +2945,9 @@ void EffectsModule::UpdateActiveRaceCars(EActiveRaceCarIndex lePlayerActiveRaceC
             }
             else
             {
-                HandleCrashingTrail(lRaceCar, lEffectsModuleParams.mDt, lEffectsModuleParams.mTime, lpRaceCarState, leCurrentActiveRaceCarIndex,
+                // The car is named directly here: one read past the local (DWARF :3113) gives ARTIST's operand orders. Neither
+                // build shows which of the reads it is.
+                HandleCrashingTrail(maActiveRaceCarData[leCurrentActiveRaceCarIndex], lEffectsModuleParams.mDt, lEffectsModuleParams.mTime, lpRaceCarState, leCurrentActiveRaceCarIndex,
                                     lpActiveRaceCarInterface->GetRaceCarColour(leCurrentActiveRaceCarIndex),
                                     mAIRaceCarCrashingTrailDebris);
             }

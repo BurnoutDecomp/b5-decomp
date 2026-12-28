@@ -302,7 +302,8 @@ void CollisionPolicyAttachedToVehicle::ProcessSceneQueryResults(const CollisionP
             UpdateMinElevation(lrSharedInfo, lfOriginalDistance, lfAdjustedDistance, lrCamera);
 
         if (mbSmoothRadiusChanges)
-            UpdateRadius(lrCamera, lfOriginalDistance, lfAdjustedDistance, lCameraPostResolve - lCarPos);
+            // The camera is read again here (ARTIST 0x822529D4), not through :162.
+            UpdateRadius(lrCamera, lfOriginalDistance, lfAdjustedDistance, lrCamera.mTransform.GetW() - lCarPos);
     }
 }
 

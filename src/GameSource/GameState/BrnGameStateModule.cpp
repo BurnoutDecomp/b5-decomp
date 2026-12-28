@@ -438,7 +438,7 @@ void GameStateModule::EmmPreWorldUpdate(
         mModeManager.PreWorldUpdate(lpOutput, lpInput, mTimerStatusInterface,
                                     GetPlayerActiveRaceCarIndex(), static_cast<EGlobalRaceCarIndex>(GetPlayerGlobalRaceCarIndex()),
                                     lbAllCarsReady, lpActionQueue,
-                                    &mLastGlobalRaceCarInterface, lpActiveRaceCarInterface,
+                                    &mLastGlobalRaceCarInterface, &mLastActiveRaceCarInterface,
                                     mTakedownManager.IsInTakedownCamera());
         CgsDev::PerfMonCpu::StopMonitor(miModeManagerPrePM);
     }

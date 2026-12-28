@@ -428,20 +428,21 @@ void AptDisplayList::ReplaceDisplyListItem(AptNativeHash* pHash, AptCIH* pOrigin
             AptCIH* pSprInst = pParent;
             AptCharacterAnimation* pTmpAnim = AptGetMovieCharacterAnimation(
                 pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink);
-            AptCharacter* pCharacter = static_cast<AptCharacter*>(pNewItem->mpPseudoData->mpData);
 
-            if (pCharacter->mnType != 9 && !pCharacter->mpAnimationFile)
+            // The placement's character is named at each use: a local for it gives other registers from 0x82B0B304 on.
+            if (static_cast<AptCharacter*>(pNewItem->mpPseudoData->mpData)->mnType != 9
+                && !static_cast<AptCharacter*>(pNewItem->mpPseudoData->mpData)->mpAnimationFile)
             {
                 const int nImpID = pTmpAnim->IsImport(pNewItem->mpSource->GetBody()->mi32CharacterId);
                 if (nImpID != -1)
                 {
                     // AptSharedPtr<AptFile>::operator= on the slot at +0xC (bl 0x82AFD548 at 0x82B0B388), as in AddToDisplayList.
-                    pCharacter->mpAnimationFile = pTmpAnim->mpImportTable[nImpID].mpFile;
+                    static_cast<AptCharacter*>(pNewItem->mpPseudoData->mpData)->mpAnimationFile = pTmpAnim->mpImportTable[nImpID].mpFile;
                 }
                 else
                 {
                     // The same assignment from the parent's own character slot (0x82B0B384).
-                    pCharacter->mpAnimationFile = pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpAnimationFile;
+                    static_cast<AptCharacter*>(pNewItem->mpPseudoData->mpData)->mpAnimationFile = pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpAnimationFile;
                 }
             }
         }
