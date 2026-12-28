@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Memory/CgsHeapMalloc.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
+#include "GameShared/GameClasses/Development/MessageSystem/CgsMessage.h"   // KX_FILTER_GLOBAL
 #include "GameShared/GameClasses/Network/CgsNetworkUtils.h"   // IPAddressIntToString
 #include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemSet / MemCpy (ARTIST calls XMemSet / XMemCpy)
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Network\\Packeting\\CgsNetworkAdapterBase.cpp"
@@ -150,7 +151,13 @@ bool NetworkAdapterBase::SendTo(void* lpData, s32 liLength, ConnectionData lConn
     {
         char lacIPAddress[17];
         IPAddressIntToString(lacIPAddress, lConnectionData.miIPAddress);
-        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "NetGameLinkSend failed to " << lacIPAddress << "\n";
+        // The PS3 build streams this message under the filter test of the debug messages (:215, 0xBF99AC, tests
+        // gxMessageFilterFlags & 1). ARTIST has no test left, but it calls the three operator<< (0x8287119C), which
+        // the compiler expands when no condition stands around them: the mask alone is our reading of that condition.
+        if (CgsDev::Message::KX_FILTER_GLOBAL)
+        {
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "NetGameLinkSend failed to " << lacIPAddress << "\n";
+        }
         return false;
     }
 

@@ -89,7 +89,15 @@ namespace BrnNetwork
         // Number of distinct processes (maProcessActions is indexed [process][action], 2 actions
         // per process; InitialiseActionArray validates 4 process rows).
         static const s32 KI_NUM_PROCESSES        = 4;
-        static const s32 KI_ACTIONS_PER_PROCESS  = 2;
+
+        // The actions of one process, in the form DWARF gives PostRoundManager and MatchMakingManager.
+        struct ProcessActions
+        {
+            static const s32 KI_MAX_ACTIONS = 2;
+
+            s32 maeAction[KI_MAX_ACTIONS];
+        };
+
         static const s32 KI_NUM_ACTION_FUNCTIONS = 5;
         static const s32 KI_NUM_UPDATE_FUNCTIONS = 2;
 
@@ -215,7 +223,7 @@ namespace BrnNetwork
         TeamSelectionData  maTeamSelectionData[KI_MAX_PLAYERS];                     // +0x000
         ActiveRaceCarTeam  maActiveRaceCarTeam[KI_MAX_ACTIVE_RACE_CARS];            // +0x674
         s32                miNumPlayersAssigned;                                    // +0x6B4
-        s32                maProcessActions[KI_NUM_PROCESSES * KI_ACTIONS_PER_PROCESS]; // +0x6B8
+        ProcessActions     maProcessActions[KI_NUM_PROCESSES]; // +0x6B8
         ActionFunction     maActionFunctions[KI_NUM_ACTION_FUNCTIONS];             // +0x6D8
         UpdateFunction     maUpdateFunctions[KI_NUM_UPDATE_FUNCTIONS];             // +0x6EC
         s32                meSubState;                                             // +0x6F4

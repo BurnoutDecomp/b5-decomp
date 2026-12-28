@@ -251,6 +251,7 @@ namespace CgsNetwork
             {
                 return HLBBudIsBlocked(lpBuddy) == 1;
             }
+            return false;
         }
         return false;
     }

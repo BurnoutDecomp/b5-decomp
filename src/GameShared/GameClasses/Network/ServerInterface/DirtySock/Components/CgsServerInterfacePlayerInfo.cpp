@@ -625,9 +625,40 @@ namespace CgsNetwork
     {
         // The settings ref is fetched per call (ARTIST 0x82879478 / 0x828794AC / 0x828794C4 /
         // 0x82879504 reload mpServerInterface+0x88).
-        LobbySettingSetNumber(mpServerInterface->GetSettingRef(), "TELE_NABL", lbTelemetryEnable ? 1 : 0);
-        LobbySettingSetNumber(mpServerInterface->GetSettingRef(), "SPM_EA",   lbAgreeToShareInfoEA ? 1 : 0);
-        LobbySettingSetNumber(mpServerInterface->GetSettingRef(), "SPM_PART", lbAgreeToShareInfoPartners ? 1 : 0);
+        // ARTIST makes all three numbers before the first call (0x82879468 to 0x828794A4), so each stands in a
+        // local of its own. The PS3 build has other code here; the names follow DWARF's liTelemetryEnable of
+        // GetAccountSettings (:1251).
+        s32 liTelemetryEnable;
+        if (lbTelemetryEnable)
+        {
+            liTelemetryEnable = 1;
+        }
+        else
+        {
+            liTelemetryEnable = 0;
+        }
+        s32 liAgreeToShareInfoEA;
+        if (lbAgreeToShareInfoEA)
+        {
+            liAgreeToShareInfoEA = 1;
+        }
+        else
+        {
+            liAgreeToShareInfoEA = 0;
+        }
+        s32 liAgreeToShareInfoPartners;
+        if (lbAgreeToShareInfoPartners)
+        {
+            liAgreeToShareInfoPartners = 1;
+        }
+        else
+        {
+            liAgreeToShareInfoPartners = 0;
+        }
+
+        LobbySettingSetNumber(mpServerInterface->GetSettingRef(), "TELE_NABL", liTelemetryEnable);
+        LobbySettingSetNumber(mpServerInterface->GetSettingRef(), "SPM_EA",   liAgreeToShareInfoEA);
+        LobbySettingSetNumber(mpServerInterface->GetSettingRef(), "SPM_PART", liAgreeToShareInfoPartners);
 
         meCurrentAction = E_ACTION_UPDATE_ACCOUNT;
         StartActionCore(KAPC_ACTION_NAMES[E_ACTION_UPDATE_ACCOUNT]);   // virtual here (bctrl 0x82879500)

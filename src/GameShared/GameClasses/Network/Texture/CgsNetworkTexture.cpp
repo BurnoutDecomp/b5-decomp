@@ -106,6 +106,10 @@ namespace CgsNetwork
         CGS_ASSERT_AT(lpHeapMalloc,
             "lpHeapMalloc", CGS_ARTIST_FILE, 72 /* ARTIST 0x8289396C */);
 
+        // Unused, but built: the PS3 build initialises a descriptor here with size 1 and alignment 1
+        // (CgsNetworkTexture.cpp:74, resourcetarget.h:105 at 0xC22D60); its name is that of the other overload.
+        rw::ResourceDescriptor lResourceDescriptor(1, 1);
+
         miWidth        = liWidth;
         miHeight       = liHeight;
         mFormat        = lFormat;
@@ -150,6 +154,9 @@ namespace CgsNetwork
                                  s32 liHeight, renderengine::PixelFormat lFormat)
     {
         CGS_ASSERT_AT(lacTextureBuffer, "lacTextureBuffer", CGS_ARTIST_FILE, 109 /* ARTIST 0x82893AC8, li r5 0x6D */);
+
+        // DWARF CgsNetworkTexture.cpp:111. Unused; ARTIST and the PS3 build only show its constructor's effect.
+        rw::ResourceDescriptor lResourceDescriptor;
 
         miWidth        = liWidth;
         miHeight       = liHeight;

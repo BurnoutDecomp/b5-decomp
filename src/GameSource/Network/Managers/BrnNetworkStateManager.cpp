@@ -469,9 +469,12 @@ namespace BrnNetwork
         BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 416);
 
         {
-            CgsNetwork::ServerInterfaceGames* lpGamesComponent =
-                mpNetworkManager->GetServerInterface()->GetGameComponent();
+            CgsNetwork::ServerInterfaceGames* lpGamesComponent;
+            NetworkPlayerID lLocalNetworkPlayerID;
             PlayerParams lPlayerParams;
+            EActiveRaceCarIndex lePlayerActiveRaceCarIndex;
+
+            lpGamesComponent = mpNetworkManager->GetServerInterface()->GetGameComponent();
 
             CGS_ASSERT_AT(lpGamesComponent != 0, "lpGamesComponent", CGS_ARTIST_FILE, 425);
             CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_FILE, 427);
@@ -479,8 +482,7 @@ namespace BrnNetwork
 
             if (lpInput->GetActiveRaceCarInterface()->IsPlayerCarActive())
             {
-                const EActiveRaceCarIndex lePlayerActiveRaceCarIndex =
-                    lpInput->GetActiveRaceCarInterface()->GetPlayerActiveRaceCarIndex();
+                lePlayerActiveRaceCarIndex = lpInput->GetActiveRaceCarInterface()->GetPlayerActiveRaceCarIndex();
 
                 if (lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0
                     && lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)
@@ -501,7 +503,7 @@ namespace BrnNetwork
                         {
                             lPlayerParams.Prepare();
 
-                            NetworkPlayerID lLocalNetworkPlayerID = -1;
+                            lLocalNetworkPlayerID = -1;
                             if (mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID))
                             {
                                 lpGamesComponent->GetPlayerParametersByPlayerID(lLocalNetworkPlayerID, &lPlayerParams);
@@ -645,9 +647,8 @@ namespace BrnNetwork
             if (mpNetworkManager->GetServerInterface()->NativeServerInterface::GetStatus(CgsNetwork::E_COMPONENTS_GAMES)
                 != CgsNetwork::ServerInterfaceDirtySock::E_STATUS_BUSY)
             {
-                const auto leModifyStatus = mpNetworkManager->GetServerInterface()
-                    ->NativeServerInterface::GetStatus(CgsNetwork::E_COMPONENTS_GAMES);
-                if (leModifyStatus == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_ERROR)
+                if (mpNetworkManager->GetServerInterface()->NativeServerInterface::GetStatus(CgsNetwork::E_COMPONENTS_GAMES)
+                    == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_ERROR)
                 {
                     mpNetworkManager->GetServerInterface()->NativeServerInterface::ClearLastError(CgsNetwork::E_COMPONENTS_GAMES);
                 }
@@ -695,15 +696,6 @@ namespace BrnNetwork
             case CgsNetwork::ServerInterfaceDirtySock::E_STATUS_BUSY:
                 break;
 
-            case CgsNetwork::ServerInterfaceDirtySock::E_STATUS_ERROR:
-            {
-                BrnNetworkModuleIO::NetworkOutAccountUpdateComplete lNetworkUpdateAccountCompleteEvent;
-                mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNetworkUpdateAccountCompleteEvent);
-                mpNetworkManager->GetServerInterface()->GetPlayerInfoComponent()->ClearLastError();
-                meState = E_STATE_COUNT;
-                break;
-            }
-
             case CgsNetwork::ServerInterfaceDirtySock::E_STATUS_IDLE:
             {
                 BrnNetworkModuleIO::NetworkOutAccountUpdateComplete lNetworkUpdateAccountCompleteEvent;
@@ -715,6 +707,15 @@ namespace BrnNetwork
                 mpNetworkManager->GetServerInterface()->GetPlayerInfoComponent()->GetAccountSettings(
                     &lbAgreeToShareInfoEA, &lbAgreeToShareInfoPartners, &lbTelemetryEnable);
                 mpNetworkManager->GetServerInterface()->GetTelemetryComponent()->EnableTemetry(lbTelemetryEnable);
+                meState = E_STATE_COUNT;
+                break;
+            }
+
+            case CgsNetwork::ServerInterfaceDirtySock::E_STATUS_ERROR:
+            {
+                BrnNetworkModuleIO::NetworkOutAccountUpdateComplete lNetworkUpdateAccountCompleteEvent;
+                mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNetworkUpdateAccountCompleteEvent);
+                mpNetworkManager->GetServerInterface()->GetPlayerInfoComponent()->ClearLastError();
                 meState = E_STATE_COUNT;
                 break;
             }
@@ -741,9 +742,8 @@ namespace BrnNetwork
             if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame()
                 && mpNetworkManager->GetServerInterface()->NativeServerInterface::GetStatus(CgsNetwork::E_COMPONENTS_GAMES)
                        == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_IDLE
-                && !mpNetworkManager->GetServerInterface()->GetGameComponent()->IsGameStarted())
-            {
-                if (mMarkedManData.mbValid
+                && !mpNetworkManager->GetServerInterface()->GetGameComponent()->IsGameStarted()
+                && (mMarkedManData.mbValid
                     || mNewCarData.mbValid
                     || mFeverData.mbValid
                     || (mDistrictData.mbValid
@@ -752,8 +752,8 @@ namespace BrnNetwork
                     || (mCarColourData.mbValid
                         && mCarColourData.mfLastSentTime + CachedCarColourData::KF_CAR_COLOUR_UPDATE_INTERVAL
                                < mpNetworkManager->GetTime().GetFloatVal())
-                    || mbSetNotPlaying)
-                {
+                    || mbSetNotPlaying))
+            {
                     PlayerParams    lLocalPlayerParams;
                     NetworkPlayerID lLocalNetworkPlayerID = -1;
                     bool            lbParamsUpdated       = false;
@@ -837,7 +837,6 @@ namespace BrnNetwork
                             meState = E_STATE_WAIT_SERVER_INTERFACE_ACTION;
                         }
                     }
-                }
             }
             BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 852);
             break;
@@ -852,15 +851,14 @@ namespace BrnNetwork
         // for a freeburn-lobby / showtime round) joins the launch.
         if (mpNetworkModule != 0 && mpNetworkModule->GetGameStateToNetworkInterface() != 0)
         {
-            if (meState == E_STATE_COUNT
+            if ((meState == E_STATE_COUNT
                 || (meState == E_STATE_SYNC_TIME
                     && BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(
                            mpNetworkModule->GetGameStateToNetworkInterface()->GetCurrentGameMode())))
-            {
-                if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame()
+                && mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame()
                     && !mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerHost()
                     && mpNetworkManager->GetServerInterface()->GetGameComponent()->IsGameStarted())
-                {
+            {
                     GameParams lGameParams;
 
                     if (meState == E_STATE_SYNC_TIME)
@@ -884,7 +882,6 @@ namespace BrnNetwork
                     // ARTIST 0x82577DA8..0x82577DC8: the network log channel.
                     CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
                         << "Setting state to launching: starting launch\n";
-                }
             }
             BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 904);
         }

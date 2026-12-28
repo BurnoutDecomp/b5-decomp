@@ -69,21 +69,40 @@ namespace BrnNetwork
         for (s32 liCheck = 0; liCheck < KI_NUM_ACTION_FUNCTIONS; ++liCheck)
             CGS_ASSERT_AT(maActionFunctions[liCheck] != 0, "No update function supplied for this substate", CGS_ARTIST_FILE, 147);
 
-        // Fill every action slot with the "no action" sentinel (X360 fills 8 slots with 5).
-        for (s32 liFill = 0; liFill < KI_NUM_PROCESSES * KI_ACTIONS_PER_PROCESS; ++liFill)
-            maProcessActions[liFill] = KI_NO_ACTION;
+        // Every action slot defaults to "no action".
+        for (s32 liProcessIndex = 0; liProcessIndex < KI_NUM_PROCESSES; ++liProcessIndex)
+        {
+            for (s32 liActionIndex = 0; liActionIndex < ProcessActions::KI_MAX_ACTIONS; ++liActionIndex)
+            {
+                maProcessActions[liProcessIndex].maeAction[liActionIndex] = KI_NO_ACTION;
+            }
+        }
 
-        // Write the real action indices per process (X360 stores: [0]=0,[2]=1,[4]=2,[5]=3,[6]=4).
-        maProcessActions[0] = 0;   // FFA:               action 0
-        maProcessActions[2] = 1;   // co-op:             action 1
-        maProcessActions[4] = 2;   // autobalance host:  action 2
-        maProcessActions[5] = 3;   // autobalance host:  then broadcast
-        maProcessActions[6] = 4;   // autobalance client: wait-for-final
+        // ARTIST 0x8256FFE8..0x82570028. No PS3 build has this class; the counting index is the form of
+        // PostRoundManager::InitialiseActionArray, whose DWARF lists liActionIndex.
+        s32 liActionIndex;
+
+        // Free for all: assign the teams.
+        liActionIndex = 0;
+        maProcessActions[0].maeAction[liActionIndex++] = 0;
+
+        // Co-operative.
+        liActionIndex = 0;
+        maProcessActions[1].maeAction[liActionIndex++] = 1;
+
+        // Autobalance on the host: balance, then broadcast the selection.
+        liActionIndex = 0;
+        maProcessActions[2].maeAction[liActionIndex++] = 2;
+        maProcessActions[2].maeAction[liActionIndex++] = 3;
+
+        // Autobalance on a client: wait for the final selection.
+        liActionIndex = 0;
+        maProcessActions[3].maeAction[liActionIndex++] = 4;
 
         // Assert no active process row was left with the sentinel still in slot 0 (X360 walks the
         // 4 process rows at stride 2 and asserts slot[0] != 5).
         for (s32 liProcess = 0; liProcess < KI_NUM_PROCESSES; ++liProcess)
-            CGS_ASSERT_STREAM_AT(maProcessActions[liProcess * KI_ACTIONS_PER_PROCESS] != KI_NO_ACTION,
+            CGS_ASSERT_STREAM_AT(maProcessActions[liProcess].maeAction[0] != KI_NO_ACTION,
                        "No actions supplied for this process", CGS_ARTIST_FILE, 181);
     }
 
@@ -340,9 +359,9 @@ namespace BrnNetwork
     void TeamSelectionManager::SetNextAction()
     {
         const u32 luActionCursor = mu8ActionIndex;
-        const s32 leAction = maProcessActions[KI_ACTIONS_PER_PROCESS * meCurrentProcess + luActionCursor];
+        const s32 leAction = maProcessActions[meCurrentProcess].maeAction[luActionCursor];
 
-        if (luActionCursor == KI_ACTIONS_PER_PROCESS || leAction == KI_NO_ACTION)
+        if (luActionCursor == ProcessActions::KI_MAX_ACTIONS || leAction == KI_NO_ACTION)
         {
             CompletionCallback lpfCallback = mpfCompletionCallback;
             void*              lpUserData  = mpCompletionUserData;

@@ -168,6 +168,10 @@ namespace CgsNetwork
     // ---- ClearData --------------------------------------------------------------
     // No voice ref, no local headset state, unprepared, and every talker slot free
     // with both headset messages reset. The blocked flag is left alone.
+    // DWARF lists only liIndex, and the PS3 build indexes the array anew for each member (0xBE1524). ARTIST's
+    // NetworkManager::Construct (0x8289B340) keeps its zero in r30 across the call although this body leaves r4
+    // alone; ours uses r4 there. An `inline` here would explain it, but the PS3 build places the function among
+    // the ordinary ones of this file (0xBE14C0): open.
     void VoIPManager::ClearData()
     {
         mpVoiceRef              = 0;
@@ -182,14 +186,11 @@ namespace CgsNetwork
         s32 liIndex;   // DWARF CgsVoIPManagerDirtySock.cpp:113
         for (liIndex = 0; liIndex < KI_NUM_TALKERS; ++liIndex)
         {
-            // Indexed through maRegisteredTalkers this loop is ARTIST's 140 bytes, but NetworkManager::Construct
-            // (0x8289B340) then keeps a zero in r4 across the call where ARTIST uses r30: open question.
-            VoIPClient& lClient = maRegisteredTalkers[liIndex];
-            lClient.mPlayerID      = K_INVALID_PLAYER_ID;
-            lClient.miConnectionID = -1;
-            lClient.mHeadsetSendMsg.Construct();
-            lClient.mHeadsetRecMsg.Construct();
-            lClient.mbCanTalk      = true;
+            maRegisteredTalkers[liIndex].mPlayerID      = K_INVALID_PLAYER_ID;
+            maRegisteredTalkers[liIndex].miConnectionID = -1;
+            maRegisteredTalkers[liIndex].mHeadsetSendMsg.Construct();
+            maRegisteredTalkers[liIndex].mHeadsetRecMsg.Construct();
+            maRegisteredTalkers[liIndex].mbCanTalk      = true;
         }
     }
 
@@ -672,16 +673,16 @@ void VoIPManager::SetBroadcastClients(u32 luActiveConnections)
 
 void VoIPManager::UpdateConnectionIDsAndSendMask(ServerInterface* lpServerInterface)
 {
-    CGS_ASSERT_AT(lpServerInterface,
-        "lpServerInterface",
-        CGS_ARTIST_FILE, 584 /* ARTIST 0x828994E8 */);
     DirtySock::ConnApiRefT* lpConnApi;
     const DirtySock::ConnApiClientListT* lpClientList;
     const DirtySock::ConnApiClientT* lpClient;
     s32 liIndex;
-    s32 liVoipConnID;
+    s32 liVoipConnID;   // no line of the PS3 build writes it
     u32 luMask;
 
+    CGS_ASSERT_AT(lpServerInterface,
+        "lpServerInterface",
+        CGS_ARTIST_FILE, 584 /* ARTIST 0x828994E8 */);
     CGS_ASSERT_AT(meStatus != E_VOIP_MANAGER_STATUS_UNPREPARED,
         "meStatus != E_VOIP_MANAGER_STATUS_UNPREPARED",
         CGS_ARTIST_FILE, 586 /* ARTIST 0x82899510 */);
@@ -702,14 +703,13 @@ void VoIPManager::UpdateConnectionIDsAndSendMask(ServerInterface* lpServerInterf
         s32 liEntryIndex = GetIndexFromPlayerName(lpClient->UserInfo.strName);
         if (liEntryIndex >= 0)
         {
+            PlayerName lPlayerName;
             CGS_ASSERT_AT(liEntryIndex < static_cast<s32>(sizeof(maRegisteredTalkers) / sizeof(maRegisteredTalkers[0])),
                 "liEntryIndex < KI_MAX_NETWORK_PLAYERS",
                 CGS_ARTIST_FILE, 607 /* ARTIST 0x828995BC */);
 
-            liVoipConnID = lpClient->iVoipConnId;
-            maRegisteredTalkers[liEntryIndex].miConnectionID = liVoipConnID;
+            maRegisteredTalkers[liEntryIndex].miConnectionID = lpClient->iVoipConnId;
 
-            PlayerName lPlayerName;
             lPlayerName.Construct(lpClient->UserInfo.strName);
             maRegisteredTalkers[liEntryIndex].mbIsBlocked = mpBuddyManager->IsBuddyBlocked(&lPlayerName);
         }
