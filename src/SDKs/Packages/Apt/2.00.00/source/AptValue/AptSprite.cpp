@@ -40,7 +40,8 @@ SpriteMembersIndex::in_word_set(const char* lpcStr, unsigned int luLen)
 // h += asso_values[str[1]]                  (len >= 2 -- always true past the gate)
 // h += asso_values[str[5]]                  (len >= 6)
 // h += asso_values[str[7]]                  (len >= 8)
-unsigned int
+// inline, as gperf writes it: its COMDAT is why in_word_set keeps the string in r31 across the call (0x82AD6814).
+inline unsigned int
 SpriteMembersIndex::hash(const char* lpcStr, unsigned int luLen)
 {
     const unsigned char* lpucStr = (const unsigned char*)lpcStr;

@@ -50,13 +50,14 @@ namespace CgsCollision
 
         // GetCacheSph @0x82916EF0 — pointer to the query cache sphere (the first member,
         // so the asm returns `this` unchanged).
-        const CgsGeometric::Sphere* GetCacheSphere() const;
+        // Header-inline like its neighbours: ARTIST's only copy is the unoptimised job's.
+        const CgsGeometric::Sphere* GetCacheSphere() const { return &GetData()->mCacheSphere; }
 
         // @0x82916EC0 -- the spatial map (+0x10); ExecuteFillTriangleCache 0x82915B74 / 0x82915CC8 call it.
         const CgsGeometric::PolygonSoupListSpatialMap* GetSpatialMapPointer() const { return GetData()->mpSpatialMap; }
 
         // GetTriangleLis @0x82916F18 — the destination triangle list the job fills.
-        CgsGeometric::Triangle4* GetTriangleListMainMemoryDestination();
+        CgsGeometric::Triangle4* GetTriangleListMainMemoryDestination() { return GetData()->mpaTrianglesDestination; }
 
         // GetMaxNumTriangles @0x82916F48 — cap on triangles collected (u16, lhz).
         // Header-inline: ARTIST's one copy is the unoptimised PolygonSoupTester job's (ExecuteFillTriangleCache 0x82915AE0).

@@ -191,7 +191,7 @@ namespace CgsSystem
     // otherwise line 161 (li r5,0xa1) streams "Difference is : " <delta> " Hex: " <delta in hex> " high low: "
     // <+4> " " <+8> " as hex : " <+4 hex> " " <+8 hex> "\n" (0x828E1438..0x828E1578; the PrintMode
     // store `stw 2, 4(r31)` is E_PRINTMODE_HEXONCE, the 64-bit insertions are the unity's own copy
-    // of operator<<(u64) at 0x828E0518, the 32-bit ones the s32 overload 0x821F0E50).
+    // of the signed operator<<(s64) at 0x828E0518, the 32-bit ones the s32 overload 0x821F0E50).
     s32 DateAndTime::GetDifferenceInSeconds(const DateAndTime& lDateAndTime) const
     {
         CGS_ASSERT_STREAM_AT(mFileTime.muHighDateTime != 0 && mFileTime.muLowDateTime != 0,
@@ -202,8 +202,8 @@ namespace CgsSystem
         const s64 lDifference = static_cast<s64>(GetRawTimeValue() - lDateAndTime.GetRawTimeValue()) / 10000000;
 
         CGS_ASSERT_STREAM_AT(lDifference < 0x7FFFFFFF,
-                             "Difference is : " << static_cast<u64>(lDifference)
-                             << " Hex: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u64>(lDifference)
+                             "Difference is : " << lDifference
+                             << " Hex: " << CgsDev::E_PRINTMODE_HEXONCE << lDifference
                              << " high low: " << static_cast<s32>(mFileTime.muLowDateTime)
                              << " " << static_cast<s32>(mFileTime.muHighDateTime)
                              << " as hex : " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<s32>(mFileTime.muLowDateTime)

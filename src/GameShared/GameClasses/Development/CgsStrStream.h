@@ -189,6 +189,23 @@ namespace CgsDev
             meCurrentPrintMode = lePrintMode;
             return *this;
         }
+        // The signed twin is ARTIST's (copy 0x828E0518, its hexadecimal arm calls the signed Append64IntHex 0x828D6030); DWARF
+        // has the unsigned one alone.
+        StrStreamBase& operator<<(s64 li64Int)
+        {
+            switch (meCurrentPrintMode)
+            {
+            case E_PRINTMODE_DECIMAL:
+                Append64IntDecimal(li64Int);
+                break;
+            case E_PRINTMODE_HEXONCE:
+            case E_PRINTMODE_HEX:
+                Append64IntHex(li64Int);
+                meCurrentPrintMode = meCurrentPrintMode == E_PRINTMODE_HEXONCE ? E_PRINTMODE_DECIMAL : meCurrentPrintMode;
+                break;
+            }
+            return *this;
+        }
         // DWARF CgsStrStream.h:668 (ARTIST copy 0x82203EE8: Append64IntDecimal inline, Append64IntHex
         // called at 0x821F1138).
         StrStreamBase& operator<<(u64 lu64Int)
@@ -239,6 +256,15 @@ namespace CgsDev
         {
             const u32 lA = static_cast<u32>(lu64Int >> 32);
             const u32 lB = static_cast<u32>(lu64Int);
+            AppendFormat(KAC_PADDED_HEX, lA);
+            AppendFormat(KAC_PADDED_HEX_NO_PREFIX, lB);
+        }
+
+        // ARTIST 0x828D6030: the signed halves (sradi 0x828D604C, extsw 0x828D6064); names from the unsigned body.
+        void Append64IntHex(s64 li64Int)
+        {
+            const s32 lA = static_cast<s32>(li64Int >> 32);
+            const s32 lB = static_cast<s32>(li64Int);
             AppendFormat(KAC_PADDED_HEX, lA);
             AppendFormat(KAC_PADDED_HEX_NO_PREFIX, lB);
         }

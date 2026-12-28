@@ -96,6 +96,21 @@ bool EaLayer3DecBase::CreateInstance(Decoder *pDecoder, char version)
     return true;
 }
 
+// ARTIST 0x82B8AB50, the release callback of the three EALayer3 v2 descriptors (0x82F8932C, 0x82F89348, 0x82F89364): the
+// cores share the block that the first one starts.
+void EaLayer3DecBase::ReleaseEvent(Decoder *pDecoder)
+{
+    EaLayer3DecBase *self = static_cast<EaLayer3DecBase *>(pDecoder);
+
+    if (self->mppEaLayer3Core[0])
+    {
+        for (s32 i = 0; i < self->mNumEaLayer3CoreInstances; ++i)
+            self->mppEaLayer3Core[i]->~EALayer3Core();
+
+        self->mpSystemUseGetSystemAccessor->Free(self->mppEaLayer3Core[0], 0);
+    }
+}
+
 CMpegBase::CMpegBase()
 {
     mResetSynthRequired = 0;

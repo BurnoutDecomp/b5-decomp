@@ -18,23 +18,6 @@ template<class V> void Im3dRenderBufferBase<V>::Dispatch(Im3dBase<V>* lpImRender
     }
 }
 
-// DWARF CgsIm3dRenderBuffer.h:190.
-template<class V> void Im3dRenderBufferBase<V>::SetTransform(Matrix44::InParam lViewProjectionMatrix)
-{
-    ImCommandSetTransform3dVp lCommand;
-    lCommand.mViewProjectionMatrix = lViewProjectionMatrix;
-    this->PostCommand(16, &lCommand, sizeof(lCommand));
-}
-
-// DWARF CgsIm3dRenderBuffer.h:179.
-template<class V> void Im3dRenderBufferBase<V>::SetTransform(Matrix44::InParam lModelToWorldMatrix, Matrix44::InParam lViewProjectionMatrix)
-{
-    ImCommandSetTransform3dMtwVp lCommand;
-    lCommand.mModelToWorldMatrix = lModelToWorldMatrix;
-    lCommand.mViewProjectionMatrix = lViewProjectionMatrix;
-    this->PostCommand(20, &lCommand, sizeof(lCommand));
-}
-
 // DWARF CgsIm3dRenderBuffer.h:230..:299, one lpCommand per case.
 template<class V> bool Im3dRenderBufferBase<V>::HandleCommand(const ImCommand* lpCurrentCommand, Im3dBase<V>* lpImRenderer) const
 {
@@ -165,12 +148,12 @@ bool Im3dRenderBuffer::HandleCommand(const ImCommand* c, Im3dBase<BasicColouredT
 
 #define INSTANTIATE(V) \
 template void Im3dRenderBufferBase<V>::Dispatch(Im3dBase<V>*) const; \
-template void Im3dRenderBufferBase<V>::SetTransform(Matrix44::InParam); \
 template void Im3dRenderBufferBase<V>::SetTransform(Matrix44::InParam,Matrix44::InParam); \
 template bool Im3dRenderBufferBase<V>::HandleCommand(const ImCommand*, Im3dBase<V>*) const;
 INSTANTIATE(BasicColouredTexturedVertex)
 INSTANTIATE(BasicColouredVertex)
 #undef INSTANTIATE
+template void Im3dRenderBufferBase<BasicColouredVertex>::SetTransform(Matrix44::InParam);   // the textured one, 0x8281AF00, comes from the Development unit
 }
 
 #undef CGS_ARTIST_FILE

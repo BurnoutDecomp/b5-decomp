@@ -100,13 +100,12 @@ void OnlineTeamSelection::OnLeave()
 
 void OnlineTeamSelection::Update()
 {
-
-
+    // The screen is the X360 build's alone. A while loop: with a for loop the compiler calls the second GetAccessPointers() and
+    // GetGuiCache() of the disconnect case, which ARTIST expands (0x824AEAD8..0x824AEB28).
     const CgsModule::Event* lpEvent;
     s32 liSize;
-    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-         lpEvent != 0;
-         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+    s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+    while (lpEvent != 0)
     {
         switch (liEventId)
         {
@@ -146,13 +145,15 @@ void OnlineTeamSelection::Update()
             break;
         }
 
-        case KI_EVENT_APT_TRIGGER:
-            break;
-
         default:
             CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 188 << "\n", CGS_ARTIST_FILE, 188);
             break;
+
+        case KI_EVENT_APT_TRIGGER:   // nothing to do: ARTIST sends it to the end of the switch (0x824AEC88)
+            break;
         }
+
+        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
     }
 
     if (meSubState == E_SUBSTATE_MAIN)

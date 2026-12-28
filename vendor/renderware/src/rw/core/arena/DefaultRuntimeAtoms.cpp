@@ -15,6 +15,14 @@ namespace core
 namespace arena
 {
 
+// The two default callbacks, ARTIST 0x82F91730 (vtable 0x8217FFF4) and 0x82F91734 (vtable 0x8217FFFC). The names are the PS3
+// build's, which keeps both in this unit's unnamed namespace. Their implicit destructors are 0x82BA7EA8 and 0x82BA7EF0.
+namespace
+{
+    DefaultRuntimeAtomFixup       runtimeFixupToGlobalAtomTable;
+    DefaultRuntimeUnfixRefixAtoms runtimeUnfixRefixToGlobalAtomTable;
+}
+
 // ---------------------------------------------------------------------------
 // DefaultRuntimeAtomFixup::At
 //

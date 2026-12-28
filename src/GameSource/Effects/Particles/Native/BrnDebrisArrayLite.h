@@ -72,6 +72,11 @@ namespace Native
                     CgsNumeric::Random* lpRandom);
 
     private:
+        // ARTIST 0x82C08410 takes no array: static. DWARF is the PS3 build's and lists only Initialize (BrnDebrisRenderer.h:219).
+        static bool UpdateDebrisBucket(BrnDebrisArray::DebrisBucket* lpBucket, const BrnEffects::BrnCrashTriangleCache* lpTriCache, rw::math::vpu::VecFloat::InParam lfTimeStep,
+                                       f32 lfCurrentTime, bool lbCollisionEnabled, CgsNumeric::Random* lpRandom,
+                                       Vector3::InParam lvBounciness, rw::math::vpu::VecFloat::InParam lfDragResistance);
+
         BrnDebrisArray::DebrisBucket* mpBucketList;        // :256  +0x00
         Vector3                       mBounciness;         // :257  +0x10
         f32                           mfDragResistance;    // :258  +0x20

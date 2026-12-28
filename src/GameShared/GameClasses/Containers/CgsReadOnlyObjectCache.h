@@ -2,7 +2,9 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#ifndef CGS_ARTIST_FILE_CGSREADONLYOBJECTCACHE_H   // the job unit spells the path its own way (0x821005FC)
 #define CGS_ARTIST_FILE_CGSREADONLYOBJECTCACHE_H "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsReadOnlyObjectCache.h"
+#endif
 
 // =============================================================================
 // GameShared/GameClasses/Containers/CgsReadOnlyObjectCache.h

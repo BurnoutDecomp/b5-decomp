@@ -994,7 +994,10 @@ bool BehaviourRoadRunner::PostCollisionUpdate(Camera& /*lrCamera*/, const Behavi
     if (mLineTestFineA.HasPackage() && mLineTestFineA.GetPackage()->miNumIntersections > 0)
     {
         const CgsSceneManager::SceneManagerIO::OutEventLineTestFineResult& lResult = *mLineTestFineA.GetPackage();   // DWARF :925
-        for (s32 liLoop = 0; liLoop < lResult.miNumIntersections; ++liLoop)
+        // DWARF lists liLoop (:927) in the scope of lResult, not in one of its own. The while form is inferred from the code: with
+        // two for loops the second GetPackage() is expanded, and ARTIST calls it.
+        s32 liLoop = 0;
+        while (liLoop < lResult.miNumIntersections)
         {
             BrnWorld::CollisionTag lTag;
             lTag.Construct(lResult.GetIntersections()[liLoop].mu16MaterialTag, lResult.GetIntersections()[liLoop].mu16GroupTag);
@@ -1009,6 +1012,8 @@ bool BehaviourRoadRunner::PostCollisionUpdate(Camera& /*lrCamera*/, const Behavi
                     lbOccludedThisFrame = true;
                 }
             }
+
+            ++liLoop;
         }
     }
 

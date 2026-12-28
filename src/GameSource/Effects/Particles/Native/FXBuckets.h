@@ -38,7 +38,9 @@
 #include "rw/math/fpu/scalar_operation.h"          // rw::math::fpu::Min<u16> / Max<f32> (GetNewParticle, DWARF call list)
 
 // The header's baked __FILE__ (string 0x82010D58 in ARTIST: the FXBucket asserts at h:178 / :193).
+#ifndef CGS_ARTIST_FXBUCKETS_H_FILE   // the debris job spells the path in full
 #define CGS_ARTIST_FXBUCKETS_H_FILE "..\\..\\..\\GameSource\\Effects/Particles/Native/FXBuckets.h"
+#endif
 
 namespace CgsMemory { class HeapMalloc; }
 
@@ -117,6 +119,13 @@ namespace BrnParticle
         }
 
         // DWARF FXBuckets.h:150. ARTIST 0x8228B370..0x8228B398 (line 152).
+        // The writable twin of the debris job, ARTIST 0x82C08378.
+        TParticleType& GetParticleData( u8 luParticle )
+        {
+            CGS_ASSERT_AT( luParticle < KuMaxNumParticles, "luParticle < KuMaxNumParticles", CGS_ARTIST_FXBUCKETS_H_FILE, 143 );
+            return maParticleData[luParticle];
+        }
+
         u16 NumParticlesInBucket() const
         {
             CGS_ASSERT_AT( mu16NumberOfParticlesInBucket <= KuMaxNumParticles, "mu16NumberOfParticlesInBucket <= KuMaxNumParticles",

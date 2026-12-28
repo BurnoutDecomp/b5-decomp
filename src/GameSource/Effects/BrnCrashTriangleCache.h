@@ -50,6 +50,15 @@ namespace BrnEffects
     // at h:49; no X360 ledger row attests it, so it is not declared here.)
     struct BrnCrashLineTriangleCacheFormat
     {
+        // DWARF h:49; ARTIST expands it in the debris job (0x82C08790..0x82C087C8).
+        void Initialise(Vector3::InParam lLineStart, Vector3::InParam lLineEnd)
+        {
+            mLineStartPosition = lLineStart;
+            mLineEndPos        = lLineEnd;
+            mLineIntersectNormalPlusLineParms.SetZero();
+            mLineIntersectNormalPlusLineParms.SetPlus(rw::math::vpu::GetVecFloat_One());
+        }
+
         Vector3     mLineStartPosition;                 // h:59  +0x00
         Vector3     mLineEndPos;                        // h:60  +0x10
         Vector3Plus mLineIntersectNormalPlusLineParms;  // h:61  +0x20  xyz = normal, w = line param

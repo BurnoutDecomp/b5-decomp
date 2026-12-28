@@ -22,6 +22,8 @@
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"        // the default values (0x82CD3200 .. 0x82CD3240)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"                     // NULLResourcePtr (0x82CD3248)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                    // CGS_ASSERT
+#define CGS_ARTIST_FILE_CGSREADONLYOBJECTCACHE_H "..\\..\\GameClasses\\Containers/CgsReadOnlyObjectCache.h"   // ARTIST 0x821005FC
+#include "GameShared/Jobs/CgsJobAssert.h"                                             // the job form of the shared inlines' assertions (0x8291712C, 0x82917260)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                            // gpDebugPrint (the two named gates)
 #include "GameShared/GameClasses/Containers/CgsReadOnlyObjectCache.h"                 // ReadOnlyObjectCache<>
 #include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"               // TestAxisAlignedBoxAxisAlignedBox
@@ -59,6 +61,11 @@ namespace
     const s32 KI_QUERY_BUFFER_ENTRIES = 2048;
     const s32 KI_QUERY_BUFFER_BYTES   = KI_QUERY_BUFFER_ENTRIES * static_cast<s32>(sizeof(u16));
 }
+
+// THE NAMES OF THE LOCALS ARE OURS: no DWARF or PS3 symbol of this job names them. At /Od the compiler gives a function's locals their
+// stack slots in the order of a hash of the names (sixteen groups; inside one group the last declared comes first), so ARTIST's slots
+// in Execute, FillTriangleCache and LineTestNearestSS limit which names are possible. The two functions that share locals agree on
+// them. A for loop's index has its slot among the function's own locals there: it is declared before the loop.
 
 // The job-side assertion as ARTIST expands it in this TU (AllocateMemory 0x82916C10..0x82916C6C):
 // PrintStringed(file, 0, line, message) and the MSR[SE] trap, twice, each expansion with its own
@@ -99,10 +106,10 @@ void PolygonSoupTesterJob::Execute(void* lpvJobData)
 {
     // Four locals set to -1 and never read (0x82915944..0x82915960: 0x5C, 0x58, 0x50, 0x54(r1)), then the seven tags in
     // this order. PROVISIONAL NAMES: no DWARF/PS3 name for this job.
-    s32 liFetchTag0 = -1;
-    s32 liFetchTag1 = -1;
-    s32 liFetchTag2 = -1;
-    s32 liFetchTag3 = -1;
+    s32 liResultTag = -1;
+    s32 liDataTag = -1;
+    s32 liMapTag = -1;
+    s32 liJobTag = -1;
 
     maiFetchTags[0] = -1;
     maiFetchTags[1] = -1;
@@ -218,58 +225,59 @@ u16 PolygonSoupTesterJob::FillTriangleCache(
     u16                                            lu16MaxNumTriangleBatches,
     s32*                                           lpiOutOverflow)
 {
-    CgsGeometric::Sphere         lQuerySphere;
-    CgsGeometric::AxisAlignedBox lQueryBox;
+    CgsGeometric::Sphere         lSphere;
+    CgsGeometric::AxisAlignedBox lCacheSphereBox;
 
     POLYGONSOUPTESTER_JOB_ASSERT(lpSpatialMap != NULL, 240, "No spacial map\n");
     POLYGONSOUPTESTER_JOB_ASSERT(lpaDestinationTriangles != NULL, 241, "No triangle list destination\n");
 
-    const s32 liSavedAllocCursor = miAllocCursor;
+    const s32 liMemoryCursor = miAllocCursor;
 
-    lQuerySphere = *lpCacheSphere;
-    lQueryBox.Set(lQuerySphere.GetPosition() - lQuerySphere.GetRadius(),
-                  lQuerySphere.GetPosition() + lQuerySphere.GetRadius());
+    lSphere = *lpCacheSphere;
+    lCacheSphereBox.Set(lSphere.GetPosition() - lSphere.GetRadius(),
+                  lSphere.GetPosition() + lSphere.GetRadius());
 
     // The leaf cache lives in the arena, scoped to this call by the cursor save and restore.
     CgsContainers::ReadOnlyObjectCache<CgsGeometric::PolygonSoupLeafNode>* lpLeafNodeCache =
         static_cast<CgsContainers::ReadOnlyObjectCache<CgsGeometric::PolygonSoupLeafNode>*>(
             AllocateMemory(sizeof(CgsContainers::ReadOnlyObjectCache<CgsGeometric::PolygonSoupLeafNode>), 128));
 
-    s32  liTotalOverflow = 0;
-    u16* lpaLeafIndices;
-    s32  liNumLeafIndices;
-    RunBoxQuery(lpSpatialMap, &lQueryBox, &lpaLeafIndices, &liNumLeafIndices);
+    s32  liNumOverflow = 0;
+    u16* lpaLeafNodeIndices;
+    s32  liNumResults;
+    RunBoxQuery(lpSpatialMap, &lCacheSphereBox, &lpaLeafNodeIndices, &liNumResults);
 
     lpLeafNodeCache->Construct(lpSpatialMap->GetPolygonSoup(0), lpSpatialMap->GetNumLeafNodes(), 0, 1);
 
-    s32       liNumBatches    = 0;
-    const s32 liMaxNumBatches = lu16MaxNumTriangleBatches;
+    s32       liTotalBatches    = 0;
+    const s32 liMaxTriangleBatches = lu16MaxNumTriangleBatches;
 
-    for (s32 liResult = 0; liResult < liNumLeafIndices; ++liResult)
+    s32 liNodeIndex;
+    for (liNodeIndex = 0; liNodeIndex < liNumResults; ++liNodeIndex)
     {
-        const CgsGeometric::PolygonSoupLeafNode* lpLeafNode = lpLeafNodeCache->Get(lpaLeafIndices[liResult]);
+        const CgsGeometric::PolygonSoupLeafNode* lpLeafNode = lpLeafNodeCache->Get(lpaLeafNodeIndices[liNodeIndex]);
 
-        if (CgsGeometric::TestAxisAlignedBoxAxisAlignedBox(lpLeafNode->mBox, lQueryBox).GetBool())
+        if (CgsGeometric::TestAxisAlignedBoxAxisAlignedBox(lpLeafNode->mBox, lCacheSphereBox).GetBool())
         {
             const CgsGeometric::PolygonSoup* lpPolygonSoup = lpLeafNode->mpPolygonSoup;
             s32                              liOverflow;
-            liNumBatches += CgsGeometric::ExtractTriangle4ListIntersectingSphere(
-                *lpPolygonSoup, lQuerySphere, lpaDestinationTriangles + liNumBatches, liMaxNumBatches - liNumBatches,
+            liTotalBatches += CgsGeometric::ExtractTriangle4ListIntersectingSphere(
+                *lpPolygonSoup, lSphere, lpaDestinationTriangles + liTotalBatches, liMaxTriangleBatches - liTotalBatches,
                 &liOverflow);
-            liTotalOverflow += liOverflow;
+            liNumOverflow += liOverflow;
         }
 
         lpLeafNodeCache->Release(lpLeafNode);
     }
 
-    miAllocCursor = liSavedAllocCursor;
+    miAllocCursor = liMemoryCursor;
 
     if (lpiOutOverflow)
     {
-        *lpiOutOverflow = liTotalOverflow;
+        *lpiOutOverflow = liNumOverflow;
     }
 
-    return static_cast<u16>(liNumBatches);
+    return static_cast<u16>(liTotalBatches);
 }
 
 // ----------------------------------------------------------------------------
@@ -542,7 +550,7 @@ void PolygonSoupTesterJob::LineTestNearestSS(CgsMemory::SimpleDataStreamConsumer
 {
     POLYGONSOUPTESTER_JOB_ASSERT(lpSpatialMap != NULL, 523, "No spacial map\n");
 
-    const s32 liSavedAllocCursor = miAllocCursor;
+    const s32 liMemoryCursor = miAllocCursor;
 
     CgsContainers::ReadOnlyObjectCache<CgsGeometric::PolygonSoupLeafNode>* lpLeafNodeCache =
         static_cast<CgsContainers::ReadOnlyObjectCache<CgsGeometric::PolygonSoupLeafNode>*>(
@@ -551,9 +559,9 @@ void PolygonSoupTesterJob::LineTestNearestSS(CgsMemory::SimpleDataStreamConsumer
     const Vector3 lLineStart = lpCommand->mLine.GetStart();
     const Vector3 lLineEnd   = lpCommand->mLine.GetEnd();
 
-    u16* lpaLeafIndices;
-    s32  liNumLeafIndices;
-    RunLineQuery(lpSpatialMap, lpCommand->mLine, &lpaLeafIndices, &liNumLeafIndices);
+    u16* lpaLeafNodeIndices;
+    s32  liNumResults;
+    RunLineQuery(lpSpatialMap, lpCommand->mLine, &lpaLeafNodeIndices, &liNumResults);
 
     LineWithPolySoupStreamJobDesc::StreamResult* lpResult =
         static_cast<LineWithPolySoupStreamJobDesc::StreamResult*>(
@@ -564,16 +572,17 @@ void PolygonSoupTesterJob::LineTestNearestSS(CgsMemory::SimpleDataStreamConsumer
 
     lpResult->muNumResults = 0;
 
-    CgsGeometric::IntersectLinePolygonSoupResult* lpNearestResult = &lpResult->maResults[0];
-    lpNearestResult->mParam = rw::math::vpu::GetVecFloat_Two();
+    CgsGeometric::IntersectLinePolygonSoupResult* lpBestIntersection = &lpResult->maResults[0];
+    lpBestIntersection->mParam = rw::math::vpu::GetVecFloat_Two();
 
-    if (liNumLeafIndices > 0 && lpSpatialMap->GetPolygonSoup(0))
+    s32 liNodeIndex;
+    if (liNumResults > 0 && lpSpatialMap->GetPolygonSoup(0))
     {
         lpLeafNodeCache->Construct(lpSpatialMap->GetPolygonSoup(0), lpSpatialMap->GetNumLeafNodes(), 0, 1);
 
-        for (s32 liResult = 0; liResult < liNumLeafIndices; ++liResult)
+        for (liNodeIndex = 0; liNodeIndex < liNumResults; ++liNodeIndex)
         {
-            const CgsGeometric::PolygonSoupLeafNode* lpLeafNode = lpLeafNodeCache->Get(lpaLeafIndices[liResult]);
+            const CgsGeometric::PolygonSoupLeafNode* lpLeafNode = lpLeafNodeCache->Get(lpaLeafNodeIndices[liNodeIndex]);
 
             if (CgsGeometric::TestLineStartEndAxisAlignedBox(lpLeafNode->mBox, lLineStart, lLineEnd).GetBool())
             {
@@ -582,10 +591,10 @@ void PolygonSoupTesterJob::LineTestNearestSS(CgsMemory::SimpleDataStreamConsumer
                 if (CgsGeometric::IntersectLinePolygonSoupNearestSingleSided(*lpPolygonSoup, lLineStart, lLineEnd,
                                                                              lpTestResult).GetBool())
                 {
-                    if (lpTestResult->mParam < lpNearestResult->mParam)
+                    if (lpTestResult->mParam < lpBestIntersection->mParam)
                     {
                         lpResult->muNumResults = 1;
-                        *lpNearestResult       = *lpTestResult;
+                        *lpBestIntersection       = *lpTestResult;
                     }
                 }
             }
@@ -596,7 +605,7 @@ void PolygonSoupTesterJob::LineTestNearestSS(CgsMemory::SimpleDataStreamConsumer
 
     lpConsumer->AddResult(lpResult, luResultIndex);
 
-    miAllocCursor = liSavedAllocCursor;
+    miAllocCursor = liMemoryCursor;
 }
 
 // ----------------------------------------------------------------------------

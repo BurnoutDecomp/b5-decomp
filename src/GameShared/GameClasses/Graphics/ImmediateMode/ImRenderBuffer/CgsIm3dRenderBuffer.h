@@ -31,6 +31,23 @@ protected:
     virtual bool HandleCommand(const ImCommand* lpCommand, Im3dBase<V>* lpRenderer) const;
 };
 
+// DWARF CgsIm3dRenderBuffer.h:190. Both bodies are the header's.
+template<class V> void Im3dRenderBufferBase<V>::SetTransform(Matrix44::InParam lViewProjectionMatrix)
+{
+    ImCommandSetTransform3dVp lCommand;
+    lCommand.mViewProjectionMatrix = lViewProjectionMatrix;
+    this->PostCommand(16, &lCommand, sizeof(lCommand));
+}
+
+// DWARF CgsIm3dRenderBuffer.h:179.
+template<class V> void Im3dRenderBufferBase<V>::SetTransform(Matrix44::InParam lModelToWorldMatrix, Matrix44::InParam lViewProjectionMatrix)
+{
+    ImCommandSetTransform3dMtwVp lCommand;
+    lCommand.mModelToWorldMatrix = lModelToWorldMatrix;
+    lCommand.mViewProjectionMatrix = lViewProjectionMatrix;
+    this->PostCommand(20, &lCommand, sizeof(lCommand));
+}
+
 // DecFIGS CgsIm3dRenderBuffer.h:130; the CPU vertex is32bytes and the
 // immediate renderer writes the packed24-byte native stream.
 class Im3dRenderBuffer : public Im3dRenderBufferBase<BasicColouredTexturedVertex>

@@ -33,7 +33,7 @@ class FixupAtoms
 public:
     // @ 0x82BA7DD8 (deleting-destructor thunk). The thunk restores the vtable at
     // +0 and conditionally frees; the destructor body itself is empty.
-    virtual ~FixupAtoms();
+    virtual ~FixupAtoms() {}   // inline: the derived destructors expand it (ARTIST 0x82BA7EB8..0x82BA7EC8)
 
     // Slot 1: map an atom name to the atom id the fixed-up data should carry.
     // Pure in this base (its vtable slot holds _purecall); implemented by

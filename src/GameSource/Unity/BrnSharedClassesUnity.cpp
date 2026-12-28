@@ -46,6 +46,7 @@
 #include "../World/EnvironmentSettings/BrnEnvScatteringData.cpp"  // Holds BrnEnvironmentData.cpp functions.
 #include "../World/EnvironmentSettings/BrnEnvLightingData.cpp"  // Holds BrnEnvironmentData.cpp functions.
 #include "../World/EnvironmentSettings/BrnEnvCloudsData.cpp"  // Holds BrnEnvironmentData.cpp functions.
+#include "../World/EnvironmentSettings/BrnEnvironmentKeyframe.cpp"  // ARTIST 0x82676298, between CloudsData::SetToBlend and KeyframeResourceType::GetTypeID.
 #include "../../SharedClasses/DataLists/BrnHudMessageController.cpp"
 #include "../../SharedClasses/World/BrnEnvironmentKeyframeResourceType.cpp"
 #include "../../SharedClasses/World/BrnEnvironmentTimeLineResourceType.cpp"

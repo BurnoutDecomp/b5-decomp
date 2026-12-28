@@ -166,9 +166,9 @@ namespace Native
         const ::Vector3 lvMinusHalfTrailSize = kvMinusHalfTrailSize;     // 0x82FAB940
         const ::Vector3 lvHalfTrailSize      = kvHalfTrailSize;          // 0x82FAB930
 
-        for (lnEmitterIndex = 0; lnEmitterIndex < lnEmitterCount; ++lnEmitterIndex)   // PS3 :127
+        for (lnEmitterIndex = 0; lnEmitterIndex < lnEmitterCount; ++lnEmitterIndex, ++lppEmitter)   // PS3 :127; the pointer walks (0x82295C20)
         {
-            lpEmitter    = lppEmitter[lnEmitterIndex];
+            lpEmitter    = *lppEmitter;
             lnBufferSize = lpEmitter->mn8NumSegments;
 
             if (lnBufferSize >= 2)   // PS3 :133

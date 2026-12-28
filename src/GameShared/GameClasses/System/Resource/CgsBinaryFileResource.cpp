@@ -38,10 +38,9 @@ namespace CgsResource
     {
         // DWARF cpp:63 `lpBinaryResource`: the record's payload size plus its header size (r8 = +0, r9 = +4).
         const BinaryFileResource* lpBinaryResource = static_cast<const BinaryFileResource*>(lpResource);
-        const u32 luSize = lpBinaryResource->GetSize();
 
         // A returned temporary, DWARF resourcetarget.h:105: ARTIST seeds all five entries (0x828EC9A4..0x828EC9D8) and
         // replaces entry 0 with the {size, 4} temporary (0x828EC9CC..0x828EC9DC).
-        return ResourceDescriptor(luSize, BinaryFileResource::ALIGNMENT);
+        return ResourceDescriptor(lpBinaryResource->GetSize(), BinaryFileResource::ALIGNMENT);
     }
 }

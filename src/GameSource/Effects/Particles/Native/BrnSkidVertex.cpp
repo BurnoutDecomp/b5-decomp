@@ -37,13 +37,6 @@ namespace CgsGraphics
 {
 namespace
 {
-    // ImRenderer<V>::Render submits this vertex with a 28-byte GPU stream stride (li r6, 0x1C) and
-    // inserts a GPU fence whenever the batch byte-size (28 * count) exceeds this threshold
-    // (lis r10,8 -> 0x80000). The in-memory SkidVertex is 32 bytes (Vector3 + Vector4, both 16-byte
-    // vpu), so the per-vertex source advance is sizeof(V) == 32 (asm addi r11,r11,0x20).
-    const u32 KU_SKID_VERTEX_STRIDE   = 28u;
-    const u32 KU_FENCE_BYTE_THRESHOLD = 0x80000u;
-
     // ⭐⭐ THE THREE "PER-MODULE SHADOW CACHES" THAT USED TO LIVE HERE ARE GONE, AND THAT WAS
     // THE TYRE MARK'S LAST GATE. This TU declared
     //     renderengine::ProgramBufferData*          spgLastVertexProgram;   // dword_8301095C
@@ -82,10 +75,6 @@ namespace shadow
     void DeviceSetVertexDescriptor(void* lpVertexDescriptor);
 }
 
-// The D3D immediate-vertex ring API ImRenderer<V>::Render drives (X360 D3DDevice_* calls); minimal
-// external surfaces matching the asm calling convention. Their bodies live in the platform D3D TU.
-struct D3DDevice;
-
 namespace CgsGraphics
 {
 
@@ -109,64 +98,7 @@ namespace CgsGraphics
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererBindPrograms.inl"
 
-// ---------------------------------------------------------------------------------------------------
-// ImRenderer<SkidVertex>::Render  @ 0x8228E068
-// Submit luCount skid vertices as a 28-byte-stride immediate vertex run on the GPU ring. Asserts this
-// is the active renderer and the vertex pointer is non-null, flushes the shadowed vertex-program
-// state, inserts a GPU fence when the batch exceeds 0x80000 bytes, then copies each vertex's SEVEN
-// meaningful floats into the ring between D3DDevice_BeginVertices / D3DDevice_EndVertices.
-//
-// The X360 packs the copy with VMX splats (two lvx128 per vertex + vspltw + stvewx): the first 16-byte
-// load supplies pos.x/y/z (source words 0,1,2 -- the Vector3's w-pad word 3 is NOT copied); the second
-// 16-byte load (source +16) supplies uv.x/y/z/w (source words 4,5,6,7). The source cursor advances
-// sizeof(SkidVertex) == 32 bytes per vertex (addi r11,r11,0x20); the GPU dest stride is 28 bytes.
-// Mirroring the committed ImRenderer<Basic2dColouredVertex>::Render de-optimisation, the tiled VMX
-// scatter is reconstructed as one straight per-vertex linear copy of the SAME seven words the asm
-// stores -- reading source words {0,1,2, 4,5,6,7} (skipping the Vector3 pad), writing seven contiguous
-// dwords per 28-byte GPU vertex.
-// ---------------------------------------------------------------------------------------------------
-template <>
-void ImRenderer<BrnGraphics::SkidVertex>::Render(renderengine::PrimitiveType lePrimitiveType, const BrnGraphics::SkidVertex* lpVertices, u32 luCount)
-{
-    CGS_ASSERT(mgpActiveRenderer == static_cast<ImRendererBase*>(this), "mgpActiveRenderer == this");
-
-    const u32 luPrimitiveType = static_cast<u32>(lePrimitiveType);
-
-    shadow::Device::FlushVertexProgramState();
-
-    D3DDevice* lpDevice = ::gpD3DDevice;
-
-    CGS_ASSERT(lpVertices != 0, "lpVertices");
-
-    if ((KU_SKID_VERTEX_STRIDE * luCount) > KU_FENCE_BYTE_THRESHOLD)
-    {
-        D3DDevice_InsertFence(lpDevice);
-    }
-
-    void* lpRing = D3DDevice_BeginVertices(lpDevice, static_cast<D3DPRIMITIVETYPE>(luPrimitiveType), luCount, KU_SKID_VERTEX_STRIDE);
-
-    u32* lpDst = reinterpret_cast<u32*>(lpRing);
-    if (lpDst != 0)
-    {
-        const u8* lpSrc = reinterpret_cast<const u8*>(lpVertices);
-        for (u32 luVertex = 0; luVertex < luCount; ++luVertex)
-        {
-            const u32* lpVertexWords = reinterpret_cast<const u32*>(lpSrc + luVertex * sizeof(BrnGraphics::SkidVertex));
-            lpDst[0] = lpVertexWords[0];   // mv3Pos.x          (float bits, source word 0)
-            lpDst[1] = lpVertexWords[1];   // mv3Pos.y          (float bits, source word 1)
-            lpDst[2] = lpVertexWords[2];   // mv3Pos.z          (float bits, source word 2)
-            lpDst[3] = lpVertexWords[4];   // mv4UvTimeAlpha.x  (float bits, source word 4 -- skips pad word 3)
-            lpDst[4] = lpVertexWords[5];   // mv4UvTimeAlpha.y  (float bits, source word 5)
-            lpDst[5] = lpVertexWords[6];   // mv4UvTimeAlpha.z  (float bits, source word 6)
-            lpDst[6] = lpVertexWords[7];   // mv4UvTimeAlpha.w  (float bits, source word 7)
-            lpDst += 7;
-        }
-    }
-
-    D3DDevice_EndVertices(lpDevice);
-}
-
-// Emit the five X360-attested ImRenderer<SkidVertex> member bodies. We instantiate the members
+// Emit the X360-attested ImRenderer<SkidVertex> member bodies. We instantiate the members
 // INDIVIDUALLY rather than `template struct ImRenderer<...>` because the rest of the template's API
 // (EndRendering / SetTransform / RenderStart / RenderEnd) is not attested by the X360 ARTIST for this
 // TU -- a whole-struct explicit instantiation would force fabricated bodies for them.

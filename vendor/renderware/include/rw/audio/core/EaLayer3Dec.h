@@ -23,6 +23,8 @@ public:
     static u32 GetSize(u32 numChannels, u32 *pAlignment);
     // ARTIST 0x82B953A0
     static bool CreateInstance(Decoder *pDecoder, char version);
+    // ARTIST 0x82B8AB50
+    static void ReleaseEvent(Decoder *pDecoder);
     // ARTIST 0x82B95800
     static s32 DecodeEvent(Decoder *pDecoder, DecoderBuffer *pSampleBuffer, s32 numSamples);
 

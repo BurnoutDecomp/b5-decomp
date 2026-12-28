@@ -38,7 +38,7 @@ public:
     // @ 0x82BA7E20 (deleting-destructor thunk). The thunk restores the vtable at
     // +0 (off_8217FFE8) and conditionally frees; the destructor body itself is
     // empty.
-    virtual ~UnfixRefixAtoms();
+    virtual ~UnfixRefixAtoms() {}   // inline: the derived destructors expand it (ARTIST 0x82BA7F00..0x82BA7F10)
 
 protected:
     // The two atom lookups an unfix/refix pass calls, both pure in this base
