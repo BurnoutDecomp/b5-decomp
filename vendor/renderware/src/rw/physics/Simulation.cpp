@@ -815,15 +815,15 @@ void Simulation::SpyContactJacobians()
                 rw::math::vpu::Vector3 point = (posA * rw::math::vpu::VecFloat(invmA) + posB * rw::math::vpu::VecFloat(invmB))
                                                * rw::math::vpu::VecFloat(recip);
 
+                spy->mpBodyA = bodyA;
+                spy->mpBodyB = bodyB;
+                spy->muTag   = tag;
                 spy->mRi     = ri.mV;
                 spy->mUp     = up.mV;
                 spy->mAt     = at.mV;
                 spy->mForceN = forceN.mV;
                 spy->mForceT = forceT.mV;
                 spy->mPoint  = point.mV;
-                spy->mpBodyA = bodyA;
-                spy->mpBodyB = bodyB;
-                spy->muTag   = tag;
                 ++spy;
                 ++m_CS_Count;
             }
