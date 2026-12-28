@@ -284,16 +284,7 @@ void DebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay)
     if (mbDrawPressure)              DrawPressure(lpDisplay);
     if (mbDrawVehicleSwervingDebug)  DrawVehicleSwervingDebugging(lpDisplay);
 
-    if (mbDrawJunctionFUPDetection)
-    {
-        // X360 @0x82764214..0x8276425C: compare mfJunctionFUP with 65.0, select the exact
-        // packed colour, then DrawSolidSphere(mAveragePhysicalCentre, 60.0, colour).
-        rw::RGBA lColour;
-        lColour.m_rgba = (mpModule->mfJunctionFUP < KF_JUNCTION_FUP_SCORE_NEEDS_ACTION)
-            ? 0x64640000u : 0x640000FFu;
-        lpDisplay->DrawSolidSphere(mpModule->mAveragePhysicalCentre,
-                                   KF_JUNCTION_FUP_MAX_RADIUS, lColour);
-    }
+    if (mbDrawJunctionFUPDetection)  DrawJunctionFUPDetection(lpDisplay);
 
     if (mpModule->mbDEBUGPickVehicleFromCamera)
         DrawPickedVehicle(lpDisplay);
@@ -2278,6 +2269,15 @@ void DebugComponent::DrawShowtime(CgsDev::Debug3DImmediateRender* lpDisplay) con
             }
         }
     }
+}
+
+// DWARF BrnTrafficDebugComponent.cpp:3442, PS3 0x9895F8. ARTIST expands it in RenderWorld (0x82764214..0x8276425C).
+void DebugComponent::DrawJunctionFUPDetection(CgsDev::Debug3DImmediateRender* lpDisplay) const
+{
+    rw::RGBA lColour;
+    lColour.m_rgba = (mpModule->mfJunctionFUP < KF_JUNCTION_FUP_SCORE_NEEDS_ACTION)
+        ? 0x64640000u : 0x640000FFu;
+    lpDisplay->DrawSolidSphere(mpModule->mAveragePhysicalCentre, KF_JUNCTION_FUP_MAX_RADIUS, lColour);
 }
 
 // @0x82750748. Only fire the clear when the local-player cache is valid.

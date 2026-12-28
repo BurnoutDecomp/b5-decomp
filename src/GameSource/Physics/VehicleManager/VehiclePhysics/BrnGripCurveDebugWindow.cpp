@@ -46,12 +46,12 @@ namespace Vehicle
 
         // ARTIST guards two function-local statics (0x82630004, bits 0 and 1): red 0x82FBA2B0 for the left wheel and blue
         // 0x82FBA2AC for the right.
-        static const rw::RGBA lLeftWheelColour(255, 0, 0, 255);
-        static const rw::RGBA lRightWheelColour(0, 0, 255, 255);
-        mLongGripCurveGraph.PlotCurrentValue(lpDisplay, mpLeftWheel->GetLongSlipRatio(), lLeftWheelColour);
-        mLongGripCurveGraph.PlotCurrentValue(lpDisplay, mpRightWheel->GetLongSlipRatio(), lRightWheelColour);
-        mLatGripCurveGraph.PlotCurrentValue(lpDisplay, mpLeftWheel->GetLatSlipRatio(), lLeftWheelColour);
-        mLatGripCurveGraph.PlotCurrentValue(lpDisplay, mpRightWheel->GetLatSlipRatio(), lRightWheelColour);
+        static const rw::RGBA kLeftWheelGripColour(255, 0, 0, 255);
+        static const rw::RGBA kRightWheelGripColour(0, 0, 255, 255);
+        mLongGripCurveGraph.PlotCurrentValue(lpDisplay, mpLeftWheel->GetLongSlipRatio(), kLeftWheelGripColour);
+        mLongGripCurveGraph.PlotCurrentValue(lpDisplay, mpRightWheel->GetLongSlipRatio(), kRightWheelGripColour);
+        mLatGripCurveGraph.PlotCurrentValue(lpDisplay, mpLeftWheel->GetLatSlipRatio(), kLeftWheelGripColour);
+        mLatGripCurveGraph.PlotCurrentValue(lpDisplay, mpRightWheel->GetLatSlipRatio(), kRightWheelGripColour);
 
         lpDisplay->DrawText("Long grip curve", mLongGripCurveGraph.GetTitleLocation().GetX(),
                             mLongGripCurveGraph.GetTitleLocation().GetY(), KF_GRIP_CURVE_GRAPH_TEXT_SIZE, rw::RGBA(0, 0, 0, 255));

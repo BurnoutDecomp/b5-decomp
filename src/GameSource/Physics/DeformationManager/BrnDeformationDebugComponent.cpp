@@ -307,7 +307,7 @@ namespace Deformation
     // =============================================================================================
     void DeformationDebugComponent::CompressSelectedRig_MaxDrivetime()
     {
-        const f32 KF_COMPRESS_STEP = 0.01f;   // DWARF :1760, 0x82002138
+        static const f32 KF_COMPRESS_STEP = 0.01f;   // DWARF :1760, 0x82002138
 
         // DWARF :1762..:1767.
         f32 lfCompressPosXAxis;
@@ -329,8 +329,8 @@ namespace Deformation
                 lDrivetimeLimits.Set( mpSelectedRig->mDriveTimeBBoxLimitMin, mpSelectedRig->mDriveTimeBBoxLimitMax );
 
                 f32 lfLastAbsDeformedBoxAlongAxis = rw::math::fpu::MAX_FLOAT;   // 0x8208F5EC
-                f32 lfDrivetimeLimitAlongAxis = rw::math::fpu::Abs( lDrivetimeLimits.GetExtent( leAxis ) );
                 f32 lfDeformedBoxAlongAxis = lDeformedBox.GetExtent( leAxis );
+                f32 lfDrivetimeLimitAlongAxis = rw::math::fpu::Abs( lDrivetimeLimits.GetExtent( leAxis ) );
 
                 // Compress this side until the box is inside the drive-time limit or stops shrinking.
                 while ( rw::math::fpu::Abs( lfDeformedBoxAlongAxis ) > lfDrivetimeLimitAlongAxis && lfCompression < 0.99000001f /* 0x820224B0 */ )

@@ -1061,6 +1061,7 @@ namespace
 static const s32 KI_EVENT_RACE_CAR_NEEDS_HIDING = 40;
 
 // The blues-and-twos strobe shaping constants, all read straight out of the asm:
+// (external: ARTIST forms the address of each word on its own, 0x822D181C and 0x822D1864, which the XDK does not do for two statics)
 //   flt_82CDB628 = 0.5   (DATA_DUMP.md, .data image word 0x3F000000) -- the HALF-CYCLE split:
 //                        tag 18 (BLUESTWOS1) owns phase <= 0.5, tag 19 (BLUESTWOS2) phase >= 0.5.
 //   flt_820147FC = 0.5   (@0x822D1998 `fmuls f0, f0, f26`) -- tag 18's quarter point is spelled
@@ -1068,7 +1069,7 @@ static const s32 KI_EVENT_RACE_CAR_NEEDS_HIDING = 40;
 //                        spellings of the same number in the console; both are kept.
 //   flt_82003F40 = 0.25  -- already homed in this TU as KF_DEFORMATION_LIGHTBREAK_THRESHOLD.
 //   flt_82004EF4 = 4.0 and flt_82014984 = 2.0 -- the triangle wave `t*4` / `-(t*4 - 2)`.
-static f32 KF_BLUES_AND_TWOS_HALF_CYCLE  = 0.5f;   // 0x82CDB628 (.data)
+f32 KF_BLUES_AND_TWOS_HALF_CYCLE  = 0.5f;   // 0x82CDB628 (.data)
 
 // flt_82CDB62C -- the scale applied to mfLightOpacityFlipFlop before it is used as the strobe
 // PHASE (`fmuls f29, f13, f0` @0x822D1838).
@@ -1079,7 +1080,7 @@ static f32 KF_BLUES_AND_TWOS_HALF_CYCLE  = 0.5f;   // 0x82CDB628 (.data)
 // tag 18 covers phase <= 0.5 with a triangle that peaks at phase 0.25, and tag 19 covers phase
 // >= 0.5 with the same triangle on (phase - 0.5) -- the two arms tile [0,1] exactly once at this
 // scale. (A wrong value would not crash: it desynchronises the two strobe halves.)
-static f32 KF_BLUES_AND_TWOS_PHASE_SCALE = 1.0f;   // X360 flt_82CDB62C @0x82CDB62C, image word 3F800000
+f32 KF_BLUES_AND_TWOS_PHASE_SCALE = 1.0f;   // X360 flt_82CDB62C @0x82CDB62C, image word 3F800000
 
 const f32 KF_MIN_SPEED_TO_BOOST = 25.0f;   // :4328  0x82014938
 
@@ -4838,7 +4839,7 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
         case BrnPhysics::Deformation::E_TAGPOINT_FXGLASSSMASHPOINT1:
             if( lbShouldHaveBrakeLightsOn )
             {
-                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lpRenderParams->GetLightLocatorPos( luTagPoint ), lTagPointToWorldMat );
                 const Vector3 lCoronaDirection = -lBodyAtVector;
                 lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfBrakeLightScale, lfBrakeLightOpacity, leCoronaTypeBrakeLight );
             }
@@ -4847,7 +4848,7 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTRUNNINGLEFT:
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTRUNNINGRIGHT:
             {
-                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lpRenderParams->GetLightLocatorPos( luTagPoint ), lTagPointToWorldMat );
                 const Vector3 lCoronaDirection = lBodyAtVector;
                 lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfFrontRunningLightScale, lfFrontRunningLightOpacity, leCoronaTypeHeadLight );
             }
@@ -4856,7 +4857,7 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_REARRUNNINGLEFT:
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_REARRUNNINGRIGHT:
             {
-                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lpRenderParams->GetLightLocatorPos( luTagPoint ), lTagPointToWorldMat );
                 const Vector3 lCoronaDirection = -lBodyAtVector;
                 lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfTailRunningLightScale, lfTailRunningLightOpacity, leCoronaTypeRearLight );
             }
@@ -4866,7 +4867,7 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_REVERSERIGHT:
             if( lbShouldHaveReversingLightsOn )
             {
-                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lpRenderParams->GetLightLocatorPos( luTagPoint ), lTagPointToWorldMat );
                 const Vector3 lCoronaDirection = -lBodyAtVector;
                 lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfReversingLightScale, lfReversingLightOpacity, leCoronaTypeReversingLight );
             }
@@ -4875,7 +4876,7 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BLUESTWOS1:
             if( lbShouldHaveBluesTwosLightsOn && lfCopCarLightsOpacity <= KF_BLUES_AND_TWOS_HALF_CYCLE )
             {
-                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lpRenderParams->GetLightLocatorPos( luTagPoint ), lTagPointToWorldMat );
                 const Vector3 lCoronaDirection = -lBodyAtVector;
 
                 // 0x822D1998..0x822D19D0
@@ -4897,7 +4898,7 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BLUESTWOS2:
             if( lbShouldHaveBluesTwosLightsOn && lfCopCarLightsOpacity >= KF_BLUES_AND_TWOS_HALF_CYCLE )
             {
-                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lpRenderParams->GetLightLocatorPos( luTagPoint ), lTagPointToWorldMat );
                 const Vector3 lCoronaDirection = -lBodyAtVector;
 
                 // 0x822D1A28..0x822D1A60; the quarter point is the literal 0x82003F40 here.
@@ -4921,7 +4922,7 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_SPOTLIGHT1:
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_SPOTLIGHT2:
             {
-                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lpRenderParams->GetLightLocatorPos( luTagPoint ), lTagPointToWorldMat );
                 const Vector3 lCoronaDirection = lBodyAtVector;
                 lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfSpotlightsScale, lfSpotlightsOpacity, leCoronaTypeSpots );
             }
@@ -4930,7 +4931,7 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORFRONTRIGHT:
             if( lbShouldHaveRightIndicatorOn )
             {
-                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lpRenderParams->GetLightLocatorPos( luTagPoint ), lTagPointToWorldMat );
                 const Vector3 lCoronaDirection = lBodyAtVector;
                 lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfIndicatorScale, lfIndicatorOpacity, leCoronaTypeIndicator );
             }
@@ -4939,7 +4940,7 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORFRONTLEFT:
             if( lbShouldHaveLeftIndicatorOn )
             {
-                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lpRenderParams->GetLightLocatorPos( luTagPoint ), lTagPointToWorldMat );
                 const Vector3 lCoronaDirection = lBodyAtVector;
                 lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfIndicatorScale, lfIndicatorOpacity, leCoronaTypeIndicator );
             }
@@ -4948,7 +4949,7 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORREARRIGHT:
             if( lbShouldHaveRightIndicatorOn )
             {
-                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lpRenderParams->GetLightLocatorPos( luTagPoint ), lTagPointToWorldMat );
                 const Vector3 lCoronaDirection = -lBodyAtVector;
                 lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfIndicatorScale, lfIndicatorOpacity, leCoronaTypeIndicator );
             }
@@ -4957,7 +4958,7 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORREARLEFT:
             if( lbShouldHaveLeftIndicatorOn )
             {
-                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lpRenderParams->GetLightLocatorPos( luTagPoint ), lTagPointToWorldMat );
                 const Vector3 lCoronaDirection = -lBodyAtVector;
                 lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfIndicatorScale, lfIndicatorOpacity, leCoronaTypeIndicator );
             }
@@ -4965,7 +4966,7 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
 
         case BrnPhysics::Deformation::E_TAGPOINT_FXGLASSSMASHPOINT2:
             {
-                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lpRenderParams->GetLightLocatorPos( luTagPoint ), lTagPointToWorldMat );
                 const Vector3 lCoronaDirection = -lBodyAtVector;
                 lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, 1.0f, 1.0f, eCoronaTypePlayerCarPS3BluRayLights );
             }

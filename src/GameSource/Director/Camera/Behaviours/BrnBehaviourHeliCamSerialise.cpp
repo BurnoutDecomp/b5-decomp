@@ -34,15 +34,27 @@ void BehaviourHeliCam::Parameters::Serialise(TSerialiser& lrSerialiser)
     muVersion.muVersion = luCurrentVersion;
     lrSerialiser.Serialise("Version Number (dont change)", muVersion);
 
+    // Both versions write the five scalars inside their own arm: ARTIST calls the text writer's leaves there (0x8224DFD8..0x8224E034),
+    // which the XDK does only for a call inside an arm, and joins the two equal tails (0x8224DFB8).
     switch (muVersion.muVersion)
     {
     case KU_HELI_CAM_PARAMETERS_VERSION_SHAKE_ONLY:
         lrSerialiser.Serialise("Shake Parameters", mShakeParams);
+        lrSerialiser.Serialise("Height (KM)", mfHeight);
+        lrSerialiser.Serialise("Initial Distance X (KM)", mfInitialDistanceX);
+        lrSerialiser.Serialise("Initial Distance Z (KM)", mfInitialDistanceZ);
+        lrSerialiser.Serialise("Velocity MPS", mfVelocityMPS);
+        lrSerialiser.Serialise("FOV", mFOV);
         break;
 
     case luCurrentVersion:
         lrSerialiser.Serialise("Shake Parameters", mShakeParams);
         lrSerialiser.Serialise("Looker Parameters", mLookerParams);
+        lrSerialiser.Serialise("Height (KM)", mfHeight);
+        lrSerialiser.Serialise("Initial Distance X (KM)", mfInitialDistanceX);
+        lrSerialiser.Serialise("Initial Distance Z (KM)", mfInitialDistanceZ);
+        lrSerialiser.Serialise("Velocity MPS", mfVelocityMPS);
+        lrSerialiser.Serialise("FOV", mFOV);
         break;
 
     default:
@@ -51,14 +63,8 @@ void BehaviourHeliCam::Parameters::Serialise(TSerialiser& lrSerialiser)
         CGS_FAIL_STREAM_AT("BehaviourHeliCam::Parameters : code/data version mismatch, code is version: "
                            << luCurrentVersion << " data is version: " << muVersion.muVersion,
                            "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BehaviourHeliCam.h", 186);
-        return;
+        break;
     }
-
-    lrSerialiser.Serialise("Height (KM)", mfHeight);
-    lrSerialiser.Serialise("Initial Distance X (KM)", mfInitialDistanceX);
-    lrSerialiser.Serialise("Initial Distance Z (KM)", mfInitialDistanceZ);
-    lrSerialiser.Serialise("Velocity MPS", mfVelocityMPS);
-    lrSerialiser.Serialise("FOV", mFOV);
 }
 
 template void BehaviourHeliCam::Parameters::Serialise<TextFileReadSerialiser>(TextFileReadSerialiser&);

@@ -496,7 +496,9 @@ BoostBurnout2::ApplyUpdate(f32 lfTimeStep)
         char lacBoostKey[KU_BOOST_KEY_TEXT_SIZE];
         rw::core::stdc::ConvertI64ToA(KI_DEFAULT_DANGER_BOOST_PARAMS_GUID, lacBoostKey, 10);
 
-        Attrib::Gen::boostparamsasset lBoostParams(Attrib::StringToKey(lacBoostKey));
+        // This block is in ARTIST alone. The key is evaluated before the owner argument (0x822C146C, 0x822C1470); its name is ours.
+        const Attrib::Key lBoostKey = Attrib::StringToKey(lacBoostKey);
+        Attrib::Gen::boostparamsasset lBoostParams(lBoostKey);
 
         // ---- the 34 tuning params, in member order (== asm store order) -----
         mfNearMissBoostEarning    = lBoostParams.NearMissBoostEarning();     // +0x10 <- rec+0x3C
