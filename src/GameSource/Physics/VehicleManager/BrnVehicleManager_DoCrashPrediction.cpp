@@ -47,15 +47,17 @@ void VehicleManager::DoCrashPrediction(
     ClearCachedCarCarPrediction();
     mPhysicalTrafficManager.AllocateInternalBuffers(lpInputBufferStack, lpOutputBufferStack);
 
-    lContactPairAverager.Reset();
+    lContactPairAverager.Construct();
     mDiscardedContacts.Clear();
 
     for (liContIndex = 0; liContIndex < lpPotentialContactQueue->GetTrafficWithTrafficQueue().GetLength(); ++liContIndex)
     {
         lContact = lpPotentialContactQueue->GetTrafficWithTrafficQueue().GetEvent(liContIndex);
 
-        u8 luOwnerA = lContact.muVolumeInstanceIdA.GetEntityIDOwner();
-        u8 luOwnerB = lContact.muVolumeInstanceIdB.GetEntityIDOwner();
+        // Through the entity id, the spelling of the game's own assert texts ("mIDB.GetEntityId().GetOwner() == .."). The PS3 folds each
+        // read to one lbz (:2906 / :2907) and DWARF lists no call for it; ARTIST's operand order at 0x82646554 has this form's temporaries.
+        u8 luOwnerA = lContact.muVolumeInstanceIdA.GetEntityId().GetOwner();
+        u8 luOwnerB = lContact.muVolumeInstanceIdB.GetEntityId().GetOwner();
 
         CGS_ASSERT_STREAM_AT(!(luOwnerA == 0 && luOwnerB == 1),
                              "Found a race car-world potential contact outside of race car-world queue", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 2911);

@@ -303,7 +303,8 @@ namespace BrnPhysics
     inline void ExternalPhysicsBody::AddLocalSpaceForce(Vector3 value)
     {
         CGS_ASSERT_AT(rw::math::vpu::IsValid(value), "Bad force added ", KAC_EXTERNALPHYSICSBODY_H, 457);
-        mTotalLinearForce += rw::math::vpu::Mult3x3(value, mTransform);
+        // TransformVector, not Mult3x3: the PS3 expands matrix44affine_operation_platform_inline.h:41..:43 at :458 (UpdateWheels).
+        mTotalLinearForce += rw::math::vpu::TransformVector(value, mTransform);
     }
 
     inline void ExternalPhysicsBody::AddWorldSpaceImpulse(Vector3 value)

@@ -318,11 +318,12 @@ namespace Vehicle
         for (liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)
         {
             liAxle = liWheelIndex / 2;
-            lfPosY = static_cast<f32>(liAxle) * 250.0f + ((lMetrics.mfScreenHeight - lMetrics.mfScreenBorderBottom) - 450.0f);   // 250.0 0x82004A24, 450.0 0x8203869C
+            lfPosY = lMetrics.mfScreenHeight - lMetrics.mfScreenBorderBottom - 450.0f + static_cast<f32>(liAxle) * 250.0f;   // 250.0 0x82004A24, 450.0 0x8203869C
+            // The transform is read as a member: DWARF lists Inverse and TransformVector here and no GetTransform.
             Vector3 lWheelLongDirection =
-                TransformVector(mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetLongForceDirection(), Inverse(mpRaceCarPhysics->GetTransform()));
+                TransformVector(mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetLongForceDirection(), Inverse(mpRaceCarPhysics->mTransform));
             Vector3 lWheelLatDirection =
-                TransformVector(mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetLatForceDirection(), Inverse(mpRaceCarPhysics->GetTransform()));
+                TransformVector(mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetLatForceDirection(), Inverse(mpRaceCarPhysics->mTransform));
             const Wheel::TireAttribs& lTireAttribs = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetTireAttribs();
             if (mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mRoadContact.mbIsOnGround)
             {

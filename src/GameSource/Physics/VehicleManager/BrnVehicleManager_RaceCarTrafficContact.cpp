@@ -633,7 +633,7 @@ void VehicleManager::HandleCrashPredictionForRaceCarAndTrafficVehicle(
                                                 lpManagerOutputInterface, lpDeformationInterface,
                                                 lfTimestep);
     }
-    lpContactPairAverager->Reset();
+    lpContactPairAverager->Construct();
 }
 
 // -------------------------------------------------------------------------------------------

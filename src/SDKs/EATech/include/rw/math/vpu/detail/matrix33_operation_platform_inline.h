@@ -214,12 +214,12 @@ namespace vpu
         return lReturnmatrix;
     }
     // DWARF `rw::math::vpu::Mult3x3(const Vector3 v, const Matrix44Affine& m)` (_compile/BrnPhysicsUnity2.cpp, no locals, called by
-    // VehiclePhysics::CalculateWeightTransfer): Mult by the leading 3x3 of the affine. The affine's first three rows are a
-    // Matrix33 in memory (xAxis / yAxis / zAxis at +0 / +0x10 / +0x20), the SDK's own reinterpret as GetNormalError(Matrix44Affine)
-    // does (matrix44affine_operation.h:92); ARTIST keeps no out-of-line copy and reads the three rows directly.
+    // VehiclePhysics::CalculateWeightTransfer): Mult by a Matrix33 of the affine's first three rows, built as the 3x3 checks build theirs
+    // (matrix44affine_operation.h, GetNormalError3x3). ARTIST keeps no out-of-line copy. A cast of the affine to a Matrix33 leaves one
+    // temporary out: ARTIST loads the translation after the product's rows (0x825D8778..0x825D8798 in GetTractionLine).
     __forceinline Vector3 Mult3x3(Vector3::InParam v, const Matrix44Affine& m)
     {
-        return Mult(v, *reinterpret_cast<const Matrix33*>(&m));
+        return Mult(v, Matrix33(m.xAxis, m.yAxis, m.zAxis));
     }
 }
 }

@@ -3048,9 +3048,17 @@ namespace Vehicle
              ++liWheel, lvSpringMassScalers = rw::math::vpl::VecRotateLeftWithMaskedInsertionImm<15, 1>(lvSpringMassScalers, lvSpringMassScalers))   // :3223
         {
             rw::math::vpu::VectorIntrinsic lvCurrentSpringMassScaler = rw::math::vpl::VecSplat_Word<0>(lvSpringMassScalers);   // :3226
-            if (!maWheels[liWheel].IsDetached() && !maWheels[liWheel].IsOnGround())                                           // :3228
+            // Two tests on two PS3 lines (:3228 detached, :3230 on the ground); ARTIST joins the two equal arms at 0x825F8020.
+            if (!maWheels[liWheel].IsDetached())
             {
-                lvfExtraWeight = rw::math::vpl::VecAdd(lvfExtraWeight, rw::math::vpl::VecMult(lvfMass, lvCurrentSpringMassScaler));   // :3230
+                if (!maWheels[liWheel].IsOnGround())
+                {
+                    lvfExtraWeight = rw::math::vpl::VecAdd(lvfExtraWeight, rw::math::vpl::VecMult(lvfMass, lvCurrentSpringMassScaler));
+                }
+                else
+                {
+                    lvfScaleTotal = rw::math::vpl::VecAdd(lvfScaleTotal, lvCurrentSpringMassScaler);
+                }
             }
             else
             {

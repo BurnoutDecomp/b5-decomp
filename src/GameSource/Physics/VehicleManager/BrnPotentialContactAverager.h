@@ -53,9 +53,8 @@ namespace Vehicle
         void GetAveragedContactPoint(u32 luIndex,
                                      CgsSceneManager::SceneManagerIO::PotentialContact& lrOutContact) const;
 
-        // Not an X360 symbol: the console clears the accumulator by storing 0 to +0x690 at the
-        // tail of each Handle*CrashPrediction* driver (`stw r24, 0x690(r30)` @0x82640C14).
-        void Reset() { muContactPairCount = 0; }
+        // DWARF BrnVehicleManager.cpp:338 (body :378); ARTIST expands it (`stw r24, 0x690(r30)` @0x82640C14).
+        void Construct() { muContactPairCount = 0; }
 
         CgsSceneManager::SceneManagerIO::PotentialContact maContactPairs[KU_MAX_CONTACT_PAIRS];   // +0x0000
         f32                                              mafContactPairsCounts[KU_MAX_CONTACT_PAIRS]; // +0x0640
