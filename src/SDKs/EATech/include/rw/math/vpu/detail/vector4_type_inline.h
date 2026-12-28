@@ -32,6 +32,8 @@ inline void Vector4::Set(float x, float y, float z, float w)
     mV = u.vector;
 }
 
+// DWARF vector4_type_inline.h:38, :56 and :211: temp0 / temp1 of the create macro are locals of the setters and of the runtime-lane
+// constructor; only the constructors :194 and :221 call _asmCreateVectorAxis.
 inline void Vector4::Set(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InParam z, VecFloat::InParam w)
 {
     // DWARF vector4_type_inline.h:38. 2x vperm + vsldoi assemble: lane0<-x.X, lane1<-y.Y, lane2<-z.Z,
@@ -39,7 +41,12 @@ inline void Vector4::Set(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InP
     // BrnSunCorona::ComputeSunPositionOnScreen 0x823FD87C..0x823FD888 holds the vperm / vperm /
     // vsldoi triple for the inlined Set (DWARF lists `Vector4::Set` in that function's calls; the PS3
     // line table places it at :38).
-    mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ, VectorAxisW>(x.mV, y.mV, z.mV, w.mV);
+    {
+        VectorIntrinsic temp0, temp1;
+        temp0 = __vperm(x.mV, y.mV, *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<0, 0, VectorAxisX, 4 + VectorAxisY>::value));
+        temp1 = __vperm(z.mV, w.mV, *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<VectorAxisZ, 4 + VectorAxisW, 0, 0>::value));
+        mV = __vsldoi(temp0, temp1, 8);
+    }
 }
 
 inline void Vector4::Set(VecFloatRefIndex::InParam x, VecFloatRefIndex::InParam y,
@@ -61,7 +68,12 @@ inline void Vector4::Set(VecFloatRef<XSRC_INDEX> x, VecFloatRef<YSRC_INDEX> y,
     // Set<A, A, A, A> calls inlined into CgsGeometric::Frustum::SetFromRwFrustum (CgsFrustum.cpp:70); ARTIST
     // 0x82839FA8 (eight stvx128 at 0x8283A05C..0x8283A114, each vsldoi(vperm, vperm, 8)) attests the Xenon
     // form.
-    mV = _asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX, ZSRC_INDEX, WSRC_INDEX>(x.mV, y.mV, z.mV, w.mV);
+    {
+        VectorIntrinsic temp0, temp1;
+        temp0 = __vperm(x.mV, y.mV, *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<0, 0, XSRC_INDEX, 4 + YSRC_INDEX>::value));
+        temp1 = __vperm(z.mV, w.mV, *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<ZSRC_INDEX, 4 + WSRC_INDEX, 0, 0>::value));
+        mV = __vsldoi(temp0, temp1, 8);
+    }
 }
 
 // =====================================================================================
@@ -216,7 +228,12 @@ inline Vector4::Vector4(VecFloatRefIndex::InParam x, VecFloatRefIndex::InParam y
     { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(y.mIndex))), 0); yV = __vperm(y.mV, y.mV, permConstant); }
     { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(z.mIndex))), 0); zV = __vperm(z.mV, z.mV, permConstant); }
     { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(w.mIndex))), 0); wV = __vperm(w.mV, w.mV, permConstant); }
-    mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ, VectorAxisW>(xV, yV, zV, wV);
+    {
+        VectorIntrinsic temp0, temp1;
+        temp0 = __vperm(xV, yV, *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<0, 0, VectorAxisX, 4 + VectorAxisY>::value));
+        temp1 = __vperm(zV, wV, *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<VectorAxisZ, 4 + VectorAxisW, 0, 0>::value));
+        mV = __vsldoi(temp0, temp1, 8);
+    }
 }
 
 template<VectorAxis XSRC_INDEX, VectorAxis YSRC_INDEX, VectorAxis ZSRC_INDEX, VectorAxis WSRC_INDEX>
@@ -286,12 +303,12 @@ inline Vector4::Vector4(VecFloat::InParam x)
 inline Vector4::Vector4(float x, float y, float z, float w)
 {
     // ARTIST821F0DD8/821F0E00: scalar inputs assembled, then one raw row copy.
-    VectorIntrinsic lValue;
-    lValue.v[0] = x;
-    lValue.v[1] = y;
-    lValue.v[2] = z;
-    lValue.v[3] = w;
-    mV = lValue;
+    detail::VectorIntrinsicUnion u;
+    u.scalarFloat[0] = x;
+    u.scalarFloat[1] = y;
+    u.scalarFloat[2] = z;
+    u.scalarFloat[3] = w;
+    mV = u.vector;
 }
 
 inline Vector4::Vector4(const float xyzw[4])

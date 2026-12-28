@@ -27,9 +27,19 @@ inline void Vector3::Set(float x, float y, float z)
     mV = lValue;
 }
 
+// DWARF vector3_type_inline.h:36, :48, :57 and :201: the setters and the runtime-lane constructor hold the create macro's own locals
+// (result, permuteControl); only the constructors call _asmCreateVectorAxis.
 inline void Vector3::Set(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InParam z)
 {
-    mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ>(x.mV, y.mV, z.mV);
+    {
+        VectorIntrinsic result;
+        {
+            VectorIntrinsic permuteControl;
+            permuteControl = *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<VectorAxisX, 4 + VectorAxisY, 0, 0>::value);
+            result = __vperm(x.mV, y.mV, permuteControl);
+        }
+        mV = __vrlimi(result, z.mV, 2, (VectorAxisZ + 2) & 3);
+    }
 }
 
 inline void Vector3::Set(VecFloatRefIndex::InParam x,
@@ -45,7 +55,15 @@ inline void Vector3::Set(VecFloatRefIndex::InParam x,
     { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(x.mIndex))), 0); xV = __vperm(x.mV, x.mV, permConstant); }
     { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(y.mIndex))), 0); yV = __vperm(y.mV, y.mV, permConstant); }
     { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(z.mIndex))), 0); zV = __vperm(z.mV, z.mV, permConstant); }
-    mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ>(xV, yV, zV);
+    {
+        VectorIntrinsic result;
+        {
+            VectorIntrinsic permuteControl;
+            permuteControl = *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<VectorAxisX, 4 + VectorAxisY, 0, 0>::value);
+            result = __vperm(xV, yV, permuteControl);
+        }
+        mV = __vrlimi(result, zV, 2, (VectorAxisZ + 2) & 3);
+    }
 }
 
 template<VectorAxis XSRC_INDEX, VectorAxis YSRC_INDEX, VectorAxis ZSRC_INDEX>
@@ -53,7 +71,15 @@ inline void Vector3::Set(VecFloatRef<XSRC_INDEX> x,
                          VecFloatRef<YSRC_INDEX> y,
                          VecFloatRef<ZSRC_INDEX> z)
 {
-    mV = _asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX, ZSRC_INDEX>(x.mV, y.mV, z.mV);
+    {
+        VectorIntrinsic result;
+        {
+            VectorIntrinsic permuteControl;
+            permuteControl = *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<XSRC_INDEX, 4 + YSRC_INDEX, 0, 0>::value);
+            result = __vperm(x.mV, y.mV, permuteControl);
+        }
+        mV = __vrlimi(result, z.mV, 2, (ZSRC_INDEX + 2) & 3);
+    }
 }
 
 // =====================================================================================
@@ -172,10 +198,19 @@ inline Vector3::Vector3(VecFloatRefIndex::InParam x,
                         VecFloatRefIndex::InParam y,
                         VecFloatRefIndex::InParam z)
 {
-    const VecFloat xValue(x);
-    const VecFloat yValue(y);
-    const VecFloat zValue(z);
-    mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ>(xValue.mV, yValue.mV, zValue.mV);
+    VectorIntrinsic xV, yV, zV;
+    { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(x.mIndex))), 0); xV = __vperm(x.mV, x.mV, permConstant); }
+    { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(y.mIndex))), 0); yV = __vperm(y.mV, y.mV, permConstant); }
+    { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(z.mIndex))), 0); zV = __vperm(z.mV, z.mV, permConstant); }
+    {
+        VectorIntrinsic result;
+        {
+            VectorIntrinsic permuteControl;
+            permuteControl = *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<VectorAxisX, 4 + VectorAxisY, 0, 0>::value);
+            result = __vperm(xV, yV, permuteControl);
+        }
+        mV = __vrlimi(result, zV, 2, (VectorAxisZ + 2) & 3);
+    }
 }
 
 template<VectorAxis XSRC_INDEX, VectorAxis YSRC_INDEX, VectorAxis ZSRC_INDEX>

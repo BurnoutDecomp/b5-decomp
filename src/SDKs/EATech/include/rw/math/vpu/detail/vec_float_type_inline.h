@@ -218,7 +218,9 @@ __forceinline VecFloatRef<INDEX>::VecFloatRef(const VecFloatRef<INDEX> & v)
 template<VectorAxis INDEX>
 __forceinline float VecFloatRef<INDEX>::GetFloat() const
 {
-    return mV.v[INDEX];
+    float ret;
+    ret = mV.v[INDEX];
+    return ret;
 }
 
 template<VectorAxis INDEX>

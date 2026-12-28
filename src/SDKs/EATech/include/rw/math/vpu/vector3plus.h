@@ -21,10 +21,12 @@ namespace vpu
         Vector3Plus() {}
         Vector3Plus(float x, float y, float z, float plus)
         {
-            VectorIntrinsic value;
-            value.v[0] = x; value.v[1] = y;
-            value.v[2] = z; value.v[3] = plus;
-            mV = value;
+            detail::VectorIntrinsicUnion u;
+            u.scalarFloat[0] = x;
+            u.scalarFloat[1] = y;
+            u.scalarFloat[2] = z;
+            u.scalarFloat[3] = plus;
+            mV = u.vector;
         }
         explicit Vector3Plus(const float xyzplus[4])
         {
@@ -33,7 +35,7 @@ namespace vpu
             value.v[2] = xyzplus[2]; value.v[3] = xyzplus[3];
             mV = value;
         }
-        Vector3Plus(VectorIntrinsicInParam value) : mV(value) {}
+        Vector3Plus(VectorIntrinsicInParam value) { mV = value; }
         Vector3Plus(VecFloat::InParam x, VecFloat::InParam y,
                     VecFloat::InParam z, VecFloat::InParam plus)
         { Set(x, y, z, plus); }
@@ -54,16 +56,23 @@ namespace vpu
 
         void Set(float x, float y, float z, float plus)
         {
-            VectorIntrinsic value;
-            value.v[0] = x; value.v[1] = y;
-            value.v[2] = z; value.v[3] = plus;
-            mV = value;
+            detail::VectorIntrinsicUnion u;
+            u.scalarFloat[0] = x;
+            u.scalarFloat[1] = y;
+            u.scalarFloat[2] = z;
+            u.scalarFloat[3] = plus;
+            mV = u.vector;
         }
         void Set(VecFloat::InParam x, VecFloat::InParam y,
                  VecFloat::InParam z, VecFloat::InParam plus)
         {
             // ARTIST BrnSkyDomeManager::Render 0x8240036C..0x824003E0: the two controls 0x82CDA3C0 / 0x82CDA400.
-            mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ, VectorAxisW>(x.mV, y.mV, z.mV, plus.mV);
+            {
+                VectorIntrinsic temp0, temp1;
+                temp0 = __vperm(x.mV, y.mV, *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<0, 0, VectorAxisX, 4 + VectorAxisY>::value));
+                temp1 = __vperm(z.mV, plus.mV, *reinterpret_cast<const VectorIntrinsic*>(detail::VectorPermuteConstant<VectorAxisZ, 4 + VectorAxisW, 0, 0>::value));
+                mV = __vsldoi(temp0, temp1, 8);
+            }
         }
         void Set(VecFloatRefIndex::InParam x, VecFloatRefIndex::InParam y,
                  VecFloatRefIndex::InParam z, VecFloatRefIndex::InParam plus)

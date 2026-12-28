@@ -22,8 +22,13 @@ namespace vpu
         typedef Matrix33& InOutParam;
 
         Matrix33() {}
+        // DWARF matrix33_type_inline.h:345 (PS3 lines :349..:351): the rows are assigned in the body.
         Matrix33(const Matrix33& m)
-            : xAxis(m.xAxis), yAxis(m.yAxis), zAxis(m.zAxis) {}
+        {
+            xAxis = m.xAxis;
+            yAxis = m.yAxis;
+            zAxis = m.zAxis;
+        }
         Matrix33(Vector3::InParam row0, Vector3::InParam row1, Vector3::InParam row2)
             : xAxis(row0), yAxis(row1), zAxis(row2) {}
         Matrix33(VectorIntrinsicInParam row0, VectorIntrinsicInParam row1,

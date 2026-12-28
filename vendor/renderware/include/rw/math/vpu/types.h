@@ -65,7 +65,7 @@ namespace vpu
         }
         // rwmath vector2.h / vector2_type_inline.h: the raw-register constructor the
         // vector2 operations return through (e.g. operator+ = Vector2(vaddfp(a, b))).
-        Vector2(VectorIntrinsicInParam v) : mV(v) {}
+        Vector2(VectorIntrinsicInParam v) { mV = v; }
         // DecFIGS vector2_type_inline.h:114 `operator=(VectorIntrinsicInParam v)`: a register goes straight into the vector (the SinCosFast
         // result SteeringFan::GenerateFanVectors stores at 0x827796C8).
         Vector2& operator=(VectorIntrinsicInParam v) { mV = v; return *this; }
@@ -167,7 +167,7 @@ namespace vpu
         VectorIntrinsic mV;                                                    // quaternion.h:158
 
         Quaternion() {}                                                        // quaternion_type_inline.h:218, no body
-        Quaternion(const Quaternion& rhs) : mV(rhs.mV) {}                      // quaternion.h:49, quaternion_type_inline.h:249
+        Quaternion(const Quaternion& rhs) { mV = rhs.mV; }                      // quaternion.h:49, quaternion_type_inline.h:249
         // quaternion.h:49 / :61 (the copy constructor and operator=(Quaternion), quaternion_type_inline.h:249 / :263) stay IMPLICIT, as Vector4's do (vector4.h:
         // XDK passinreg plus implicit copy/assignment): a user-written pair is kept out of line by the XDK in InAddJoint's copies (BaseEventQueue<InAddJoint>::AddEvent
         // 0x825E40C0 fell 100 -> 54.4 and
@@ -249,9 +249,14 @@ namespace vpu
         // DecFIGS matrix44.h:28/31; the nontrivial copy is also required by
         // ARTIST's pointer ABI for Matrix44 values (for example 8227B8A0).
         Matrix44() {}
+        // DWARF matrix44_type_inline.h:409 (PS3 lines :413..:416): the rows are assigned in the body.
         Matrix44(const Matrix44& lrMatrix)
-            : xAxis(lrMatrix.xAxis), yAxis(lrMatrix.yAxis),
-              zAxis(lrMatrix.zAxis), wAxis(lrMatrix.wAxis) {}
+        {
+            xAxis = lrMatrix.xAxis;
+            yAxis = lrMatrix.yAxis;
+            zAxis = lrMatrix.zAxis;
+            wAxis = lrMatrix.wAxis;
+        }
         // DecFIGS matrix44.h:61 and matrix44_type_inline.h:22 declare the
         // original assignment. ARTIST 0x827B0060 copies all four SIMD rows.
         Matrix44& operator=(const Matrix44& lrMatrix)
@@ -331,9 +336,14 @@ namespace vpu
         // DecFIGS matrix44affine.h:61/63/64. ARTIST 822B33B8 receives
         // this value through r5; the explicit copy preserves all four raw rows.
         Matrix44Affine() {}
+        // DWARF matrix44affine_type_inline.h:388 (PS3 lines :392..:395): the rows are assigned in the body.
         Matrix44Affine(const Matrix44Affine& lrMatrix)
-            : xAxis(lrMatrix.xAxis), yAxis(lrMatrix.yAxis),
-              zAxis(lrMatrix.zAxis), wAxis(lrMatrix.wAxis) {}
+        {
+            xAxis = lrMatrix.xAxis;
+            yAxis = lrMatrix.yAxis;
+            zAxis = lrMatrix.zAxis;
+            wAxis = lrMatrix.wAxis;
+        }
         // Original SDK matrix44affine_type_inline.h:26 copies all four raw SIMD rows.
         Matrix44Affine& operator=(const Matrix44Affine& lrMatrix)
         {
@@ -431,11 +441,11 @@ namespace vpu
         {
             return Vector4(__vmrglw(__vmrghw(xAxis.mV, zAxis.mV), __vmrghw(yAxis.mV, wAxis.mV)));
         }
-        void SetRow(int i, Vector3 lV) { GetRow(i) = lV; }
-        void SetX(Vector3 lV) { SetRow(0, lV); }
-        void SetY(Vector3 lV) { SetRow(1, lV); }
-        void SetZ(Vector3 lV) { SetRow(2, lV); }
-        void SetW(Vector3 lV) { SetRow(3, lV); }
+        void SetRow(int i, Vector3::InParam lV) { GetRow(i) = lV; }
+        void SetX(Vector3::InParam lV) { SetRow(0, lV); }
+        void SetY(Vector3::InParam lV) { SetRow(1, lV); }
+        void SetZ(Vector3::InParam lV) { SetRow(2, lV); }
+        void SetW(Vector3::InParam lV) { SetRow(3, lV); }
 
         // DWARF matrix44affine.h: the rows by axis name (RenderTrafficCar's call list has WAxis).
         Vector3& XAxis() { return xAxis; }

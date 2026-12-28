@@ -18,7 +18,9 @@ inline MaskScalar::MaskScalar(unsigned int value)
 inline bool MaskScalar::GetBool() const
 {
     // ARTIST821F0D78..98: not(all four FP lanes compare equal to zero).
-    return !_asmIsEqualV4(mV, __vspltisw(0));
+    bool equalToFalse;
+    equalToFalse = _asmIsEqualV4(mV, __vspltisw(0));
+    return !equalToFalse;
 }
 inline unsigned int MaskScalar::ToUInt32() const
 {
