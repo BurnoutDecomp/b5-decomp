@@ -8,7 +8,7 @@
 //   lpSrc        first pixel of the band
 //   liSrcPitch   bytes per source scan line
 //   liNumBlocks  blocks across the band
-//   luFlags      0x100 explicit (4-bit) alpha block, 0x200 interpolated alpha block, 0x10 skip
+//   liFlags      0x100 explicit (4-bit) alpha block, 0x200 interpolated alpha block, 0x10 skip
 //                the colour block; 0 compresses colour only
 //   liQuality    endpoint-search effort, 0..100 (0 takes the colour bounding box as is)
 //   leFormat     renderengine::PixelFormat of the source (A1R5G5B5, the 16-bit 8_8 YUY2 plane,
@@ -17,5 +17,5 @@
 //
 // The block bytes are written the way the texture unit reads them: every 16-bit word of the
 // block is byte-swapped after encoding.
-void fdxt(u8* lpDst, const u8* lpSrc, s32 liSrcPitch, s32 liNumBlocks, u32 luFlags,
+void fdxt(u8* lpDst, const u8* lpSrc, s32 liSrcPitch, s32 liNumBlocks, s32 liFlags,
           s32 liQuality, s32 leFormat, bool lbInputIsUncompressedYUYV);

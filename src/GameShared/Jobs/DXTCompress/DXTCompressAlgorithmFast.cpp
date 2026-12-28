@@ -11,7 +11,7 @@
 #include "GameShared/Jobs/DXTCompress/DXTCompressAlgorithmFast.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/pixelformat.h"
 
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/Jobs/CgsJobAssert.h"   // CGS_ASSERT_STREAM_AT, the job form
 
 namespace
 {
@@ -20,10 +20,11 @@ namespace
     const s32 KI_FORMAT_YUY2     = static_cast<s32>(renderengine::PIXELFORMAT_G8B8);   // the camera's packed 4:2:2 plane
     const s32 KI_FORMAT_ARGB32   = static_cast<s32>(renderengine::PIXELFORMAT_X8R8G8B8);
 
-    const u32 KU_FLAG_EXPLICIT_ALPHA     = 0x100;
-    const u32 KU_FLAG_INTERPOLATED_ALPHA = 0x200;
-    const u32 KU_FLAG_ALPHA_MASK         = 0x300;
-    const u32 KU_FLAG_NO_COLOUR_BLOCK    = 0x10;
+    // Block selection flags: ARTIST tests them as signed (cmpwi, 0x82AD1F14, 0x82AD1F34, 0x82AD1F88).
+    const s32 KI_FLAG_EXPLICIT_ALPHA     = 0x100;
+    const s32 KI_FLAG_INTERPOLATED_ALPHA = 0x200;
+    const s32 KI_FLAG_ALPHA_MASK         = 0x300;
+    const s32 KI_FLAG_NO_COLOUR_BLOCK    = 0x10;
 
     const u32 KU_WORST_ERROR = 0x7FFFFFFF;
 
@@ -223,9 +224,9 @@ namespace
     // Interpolated alpha: the block's maximum and minimum, then twelve bits of codes per row. ARTIST 0x82AD0080 (called by fdxt).
     void CompressInterpolatedAlphaBlock(const u8* lpBlock, s32 liPitch, u8* lpDst)
     {
+        const u8* lpRow = lpBlock;
         u32 luMin = 0xFF;
         u32 luMax = 0;
-        const u8* lpRow = lpBlock;
         for (s32 liRow = 0; 4 > liRow; ++liRow)
         {
             for (s32 liOffset = 0; liOffset < 16; liOffset += 4)
@@ -247,13 +248,11 @@ namespace
 
         lpDst[0] = static_cast<u8>(luMax);
         lpDst[1] = static_cast<u8>(luMin);
-        lpDst += 2;
-        const u32 luWord0 = static_cast<u16>(luRow1 << 12) | luRow0;
-        const u32 luWord1 = static_cast<u16>(luRow2 << 8) | (luRow1 >> 4);
-        const u32 luWord2 = (luRow3 << 4) | (luRow2 >> 8);
-        StoreU16(lpDst, luWord0);
-        StoreU16(lpDst + 2, luWord1);
-        StoreU16(lpDst + 4, luWord2);
+        // The code bytes have their own pointer (0x82AD0564).
+        u8* lpCodes = lpDst + 2;
+        StoreU16(lpCodes, static_cast<u16>(luRow1 << 12) | luRow0);
+        StoreU16(lpCodes + 2, static_cast<u16>(luRow2 << 8) | (luRow1 >> 4));
+        StoreU16(lpCodes + 4, (luRow3 << 4) | (luRow2 >> 8));
     }
 }
 
@@ -875,51 +874,43 @@ namespace
     }
 }
 
-void fdxt(u8* lpDst, const u8* lpSrc, s32 liSrcPitch, s32 liNumBlocks, u32 luFlags,
+void fdxt(u8* lpDst, const u8* lpSrc, s32 liSrcPitch, s32 liNumBlocks, s32 liFlags,
           s32 liQuality, s32 leFormat, bool lbInputIsUncompressedYUYV)
 {
+    // The console initialises none of these: its unsupported-format arm goes on with what the stack slots hold
+    // (0x82AD1E54, 0x82AD1E58), and so does the block pointer of a plain ARGB source until the loop sets it (0x82AD1E7C).
     u8 lauBlock[16 * 4];
-
-    // The two endpoint slots. The A1R5G5B5 arm also parks the pixel pitch in the second slot
-    // before the loop reads it; the console leaves both uninitialised otherwise, and only the
-    // unsupported-format arm reads them before the first block writes them.
-    u32 luColour0 = 0;
-    u32 luColour1 = 0;
-
+    u32 luColour0;
+    u32 luColour1;
+    s32 liPixelPitch;                // the A1R5G5B5 source counts pixels
+    s32 liSrcAdvance;                // source bytes per block
+    const u8* lpBlock;
     s32 liBlockPitch = liSrcPitch;   // pitch of the block the compressors read
-    s32 liSrcAdvance = 0;            // source bytes per block
-    const u8* lpBlock = 0;
 
-    if (leFormat == KI_FORMAT_A1R5G5B5)
+    switch (leFormat)
     {
-        luColour1    = static_cast<u32>(liSrcPitch / 2);
-        liSrcAdvance = 8;
-        lpBlock      = lauBlock;
-        liBlockPitch = 16;
-    }
-    else if (leFormat == KI_FORMAT_YUY2)
-    {
-        liSrcAdvance = 8;
-        lpBlock      = lauBlock;
-        liBlockPitch = 16;
-    }
-    else if (leFormat == KI_FORMAT_ARGB32)
-    {
+    default:
+        CGS_ASSERT_STREAM_AT(false, " Unsupported image format passed to DXT compression job", "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameShared\\Jobs\\DXTCompress\\DXTCompressAlgorithmFast.cpp", 1220);
+        break;
+    case KI_FORMAT_ARGB32:
         if (lbInputIsUncompressedYUYV)
         {
             liBlockPitch = 16;
             lpBlock      = lauBlock;
-            liSrcAdvance = 16;
         }
-        else
-        {
-            liSrcAdvance = 16;
-        }
-    }
-    else
-    {
-        CGS_FAIL(" Unsupported image format passed to DXT compression job");
-        liSrcAdvance = static_cast<s32>(luColour0);
+        liSrcAdvance = 16;
+        break;
+    case KI_FORMAT_A1R5G5B5:
+        liPixelPitch = liSrcPitch / 2;
+        liBlockPitch = 16;
+        lpBlock      = lauBlock;
+        liSrcAdvance = 8;
+        break;
+    case KI_FORMAT_YUY2:
+        liBlockPitch = 16;
+        lpBlock      = lauBlock;
+        liSrcAdvance = 8;
+        break;
     }
 
     if (liNumBlocks <= 0)
@@ -927,18 +918,16 @@ void fdxt(u8* lpDst, const u8* lpSrc, s32 liSrcPitch, s32 liNumBlocks, u32 luFla
         return;
     }
 
-    const s32 liA1R5G5B5Pitch = static_cast<s32>(luColour1);
-    const u32 luExplicitAlpha = luFlags & KU_FLAG_EXPLICIT_ALPHA;
-    const u32 luColourBlock   = ~luFlags & KU_FLAG_NO_COLOUR_BLOCK;
-
-    for (s32 liBlock = liNumBlocks; liBlock != 0; --liBlock)
+    const s32 liExplicitAlpha = liFlags & KI_FLAG_EXPLICIT_ALPHA;
+    const s32 liColourBlock = ~liFlags & KI_FLAG_NO_COLOUR_BLOCK;
+    for (s32 liBlock = 0; liBlock < liNumBlocks; ++liBlock)
     {
         if (leFormat == KI_FORMAT_A1R5G5B5)
         {
             // The byte buffers are the helper's typed pixel rows: ARTIST 0x82AD0818 reads the source
             // with `lhz ; extsh` and writes the block with `stw` (see the helper's comment).
             CreateARGBBlockFromA1R5G5B5(reinterpret_cast<u32*>(lauBlock), reinterpret_cast<const s16*>(lpSrc),
-                                        liA1R5G5B5Pitch);
+                                        liPixelPitch);
         }
         else if (leFormat == KI_FORMAT_YUY2)
         {
@@ -953,23 +942,23 @@ void fdxt(u8* lpDst, const u8* lpSrc, s32 liSrcPitch, s32 liNumBlocks, u32 luFla
             lpBlock = lpSrc;
         }
 
-        if (luExplicitAlpha != 0)
+        if (liExplicitAlpha)
         {
             CompressExplicitAlphaBlock(lpBlock, liBlockPitch, lpDst);
             SwapBlockHalfWords(lpDst);
             lpDst += 8;
         }
-        else if ((luFlags & KU_FLAG_INTERPOLATED_ALPHA) != 0)
+        else if (liFlags & KI_FLAG_INTERPOLATED_ALPHA)
         {
             CompressInterpolatedAlphaBlock(lpBlock, liBlockPitch, lpDst);
             SwapBlockHalfWords(lpDst);
             lpDst += 8;
         }
 
-        if (luColourBlock != 0)
+        if (liColourBlock)
         {
-            FindColourEndpoints(lpBlock, liBlockPitch, &luColour0, &luColour1, luFlags, liQuality);
-            EncodeColourBlock(lpBlock, liBlockPitch, lpDst, luColour0, luColour1, luFlags & KU_FLAG_ALPHA_MASK);
+            FindColourEndpoints(lpBlock, liBlockPitch, &luColour0, &luColour1, liFlags, liQuality);
+            EncodeColourBlock(lpBlock, liBlockPitch, lpDst, luColour0, luColour1, liFlags & KI_FLAG_ALPHA_MASK);
             SwapBlockHalfWords(lpDst);
             lpDst += 8;
         }
