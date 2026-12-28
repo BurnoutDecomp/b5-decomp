@@ -141,9 +141,12 @@ BufferStatus LowPassButterworth::Process(PlugIn *pPlugIn, Mixer *pMixer, bool /*
         if (self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 < lowGuard)
             self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 = lowGuard;
 
-        if (self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 != self->mAttributePrevious[ATTRIBUTE_CUTOFFFREQUENCY].f32 ||
-            self->mAttribute[ATTRIBUTE_FILTERORDER].f32 != self->mAttributePrevious[ATTRIBUTE_FILTERORDER].f32 ||
-            self->mAttribute[ATTRIBUTE_PARAM3].f32 != self->mAttributePrevious[ATTRIBUTE_PARAM3].f32)
+        // ARTIST reads the cutoff again for the call (0x82B97CC8): the comparison reads both tables through pointers. The names are ours.
+        Attribute_t *const pAttribute = self->mAttribute;
+        Attribute_t *const pPrevious = self->mAttributePrevious;
+        if (pAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 != pPrevious[ATTRIBUTE_CUTOFFFREQUENCY].f32 ||
+            pAttribute[ATTRIBUTE_FILTERORDER].f32 != pPrevious[ATTRIBUTE_FILTERORDER].f32 ||
+            pAttribute[ATTRIBUTE_PARAM3].f32 != pPrevious[ATTRIBUTE_PARAM3].f32)
         {
             butterworth->CalculateFilterCoefficients(
                 self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32,

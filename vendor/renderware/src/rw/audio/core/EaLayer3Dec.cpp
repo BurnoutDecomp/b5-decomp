@@ -539,8 +539,12 @@ void CMpegLayer3Base::SToPowerOf4over3(s32 SToPowerOf4over3Count, s16 *pSToPower
         s32 SToPowerOf4over3Index = 14 - (x & 0x3F);
         if (SToPowerOf4over3Index > 8)
             SToPowerOf4over3Index = 8;
-        *pSToPowerOf4over3Results++ = sToPowerOf4over3Coefficients[SToPowerOf4over3Index][0]
-            + sToPowerOf4over3Coefficients[SToPowerOf4over3Index][1] * static_cast<f32>(value);
+        // ARTIST multiplies and adds without fusing (0x82B8C350): the two terms are elements of an array. The name is ours.
+        f32 term[3];
+        term[2] = static_cast<f32>(value);
+        term[0] = sToPowerOf4over3Coefficients[SToPowerOf4over3Index][1] * term[2];
+        term[1] = sToPowerOf4over3Coefficients[SToPowerOf4over3Index][0];
+        *pSToPowerOf4over3Results++ = term[0] + term[1];
     }
 }
 

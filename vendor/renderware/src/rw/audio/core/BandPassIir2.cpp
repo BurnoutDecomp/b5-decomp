@@ -77,22 +77,22 @@ char **BandPassIir2::GetPlugInDescRunTime()
 //   b1 = 0
 //   b2 = -(k * alpha)
 // -------------------------------------------------------------------------------------
-void BandPassIir2::CalculateFilterCoefficients(f64 omegaLo, f64 omegaHi)
+void BandPassIir2::CalculateFilterCoefficients(f32 omegaLo, f32 omegaHi)
 {
-    f64 qp = (omegaLo / omegaHi);
-    if (qp > 20.0)
-        qp = 20.0;
+    f32 q = omegaLo / omegaHi;
+    if (q > 20.0f) // ARTIST 0x820054CC
+        q = 20.0f;
 
-    const f32 s = static_cast<f32>(sin(omegaLo)); // fp30/fp31 (frsp'd path)
-    const f64 alpha = s / (qp * 2.0);
-    const f64 k = 1.0 / (alpha + 1.0);
-    const f64 c = cos(omegaLo);
+    const f32 sine = static_cast<f32>(sin(static_cast<f64>(omegaLo)));
+    const f32 cosine = static_cast<f32>(cos(static_cast<f64>(omegaLo)));
+    const f32 alpha = sine / (q * 2.0f);
+    const f32 reciprocal = 1.0f / (alpha + 1.0f);
 
-    mCoefficients.b0 = static_cast<f32>(k * alpha);
+    mCoefficients.a1 = (cosine * -2.0f) * reciprocal;
+    mCoefficients.a2 = (1.0f - alpha) * reciprocal;
+    mCoefficients.b0 = reciprocal * alpha;
     mCoefficients.b1 = 0.0f;
-    mCoefficients.a2 = static_cast<f32>((1.0 - alpha) * k);
-    mCoefficients.b2 = static_cast<f32>(-(k * alpha));
-    mCoefficients.a1 = static_cast<f32>((c * -2.0) * k);
+    mCoefficients.b2 = -(reciprocal * alpha);
 }
 
 // -------------------------------------------------------------------------------------
@@ -153,47 +153,32 @@ int BandPassIir2::Process(AudioProcessContext *ctx)
     if (omegaHi < KF_OMEGA_LO)
         omegaHi = KF_OMEGA_LO;
 
-    const bool valid =
-        (omegaLo > KF_HALF_PI || omegaHi <= ((KF_PI - omegaLo) * 2.0f)) &&
-        (omegaLo <= KF_HALF_PI || omegaHi <= (omegaLo * 2.0f));
-
-    if (valid)
+    if ((omegaLo <= KF_HALF_PI && omegaHi > ((KF_PI - omegaLo) * 2.0f)) ||
+        (omegaLo > KF_HALF_PI && omegaHi > (omegaLo * 2.0f)))
     {
-        if (omegaLo != mLastNormalizedFrequency || omegaHi != mLastNormalizedBandwidth)
-        {
-            CalculateFilterCoefficients(omegaLo, omegaHi);
-            mLastNormalizedFrequency = omegaLo;
-            mLastNormalizedBandwidth = omegaHi;
-        }
-
-        AudioChannelBuffer *src = ctx->mpSrcBuffer;
-        AudioChannelBuffer *dst = ctx->mpDstBuffer;
-        for (u32 ch = 0; ch < GetOutputChannels(); ++ch)
-        {
-            mIir2[ch].Filter(dst->mpSamples + dst->muStride * ch,
-                              src->mpSamples + src->muStride * ch,
-                              &mCoefficients);
-        }
-        AudioChannelBuffer *tmp = ctx->mpSrcBuffer;
-        ctx->mpSrcBuffer = ctx->mpDstBuffer;
-        ctx->mpDstBuffer = tmp;
-    }
-    else
-    {
-        // The re-test on the cached omegas mirrors the asm (it gates the clear on the
-        // previously-valid band) before parking the new omegas.
-        const f32 lastLo = mLastNormalizedFrequency;
-        const bool lastValid =
-            (lastLo > KF_HALF_PI || mLastNormalizedBandwidth <= ((KF_PI - mLastNormalizedFrequency) * 2.0f)) &&
-            (lastLo <= KF_HALF_PI || mLastNormalizedBandwidth <= (mLastNormalizedFrequency * 2.0f));
-        if (lastValid)
+        if (!((mLastNormalizedFrequency <= KF_HALF_PI && mLastNormalizedBandwidth > ((KF_PI - mLastNormalizedFrequency) * 2.0f)) ||
+              (mLastNormalizedFrequency > KF_HALF_PI && mLastNormalizedBandwidth > (mLastNormalizedFrequency * 2.0f))))
         {
             for (u32 ch = 0; ch < GetOutputChannels(); ++ch)
                 mIir2[ch].ClearBuffer();
         }
         mLastNormalizedFrequency = omegaLo;
         mLastNormalizedBandwidth = omegaHi;
+        return 1;
     }
+
+    if (omegaLo != mLastNormalizedFrequency || omegaHi != mLastNormalizedBandwidth)
+    {
+        CalculateFilterCoefficients(omegaLo, omegaHi);
+        mLastNormalizedFrequency = omegaLo;
+        mLastNormalizedBandwidth = omegaHi;
+    }
+
+    AudioChannelBuffer *src = ctx->mpSrcBuffer;
+    AudioChannelBuffer *dst = ctx->mpDstBuffer;
+    for (u32 ch = 0; ch < GetOutputChannels(); ++ch)
+        mIir2[ch].Filter(dst->LockChannel(ch), src->LockChannel(ch), &mCoefficients);
+    ctx->SwapBuffers();
     return 1;
 }
 

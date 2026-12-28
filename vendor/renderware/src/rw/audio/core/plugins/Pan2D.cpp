@@ -153,6 +153,7 @@ void Pan2D::ComputeZeroRadiusLevels()
 void Pan2D::ComputeLevels()
 {
     const u32 numOutputChannels = GetOutputChannels();
+    f32 scale;
     const f32 azimuth = mAttribute[ATTRIBUTE_SETAZIMUTH].f32 * 0.017453292f;
     const f32 radius = mAttribute[ATTRIBUTE_SETRADIUS].f32;
     const f32 centerLevel = mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;
@@ -202,10 +203,10 @@ void Pan2D::ComputeLevels()
             right -= center;
             center *= mFrontProjection;
         }
-        const f32 magnitude = sqrtf(left * left + right * right + center * center);
-        left /= magnitude;
-        right /= magnitude;
-        center /= magnitude;
+        scale = 1.0f / sqrtf(left * left + right * right + center * center);
+        left *= scale;
+        right *= scale;
+        center *= scale;
         mLevel[0] += left * radius;
         mLevel[1] += right * radius;
         mLevel[4] += center * radius;
@@ -214,9 +215,9 @@ void Pan2D::ComputeLevels()
     {
         f32 gainA = mfSectorMatrix[1][0] * sine + mfSectorMatrix[1][1] * cosine;
         f32 gainB = mfSectorMatrix[1][2] * sine + mfSectorMatrix[1][3] * cosine;
-        const f32 magnitude = sqrtf(gainA * gainA + gainB * gainB);
-        gainA /= magnitude;
-        gainB /= magnitude;
+        scale = 1.0f / sqrtf(gainA * gainA + gainB * gainB);
+        gainA *= scale;
+        gainB *= scale;
         mLevel[1] += gainA * radius;
         mLevel[3] += gainB * radius;
     }
@@ -224,9 +225,9 @@ void Pan2D::ComputeLevels()
     {
         f32 gainA = mfSectorMatrix[2][0] * sine + mfSectorMatrix[2][1] * cosine;
         f32 gainB = mfSectorMatrix[2][2] * sine + mfSectorMatrix[2][3] * cosine;
-        const f32 magnitude = sqrtf(gainA * gainA + gainB * gainB);
-        gainA /= magnitude;
-        gainB /= magnitude;
+        scale = 1.0f / sqrtf(gainA * gainA + gainB * gainB);
+        gainA *= scale;
+        gainB *= scale;
         mLevel[3] += gainA * radius;
         mLevel[2] += gainB * radius;
     }
@@ -234,15 +235,15 @@ void Pan2D::ComputeLevels()
     {
         f32 gainA = mfSectorMatrix[3][0] * sine + mfSectorMatrix[3][1] * cosine;
         f32 gainB = mfSectorMatrix[3][2] * sine + mfSectorMatrix[3][3] * cosine;
-        const f32 magnitude = sqrtf(gainA * gainA + gainB * gainB);
-        gainA /= magnitude;
-        gainB /= magnitude;
+        scale = 1.0f / sqrtf(gainA * gainA + gainB * gainB);
+        gainA *= scale;
+        gainB *= scale;
         mLevel[2] += gainA * radius;
         mLevel[0] += gainB * radius;
     }
 
     // Constant power, then the main level.
-    f32 scale = 1.0f / sqrtf(mLevel[0] * mLevel[0] + mLevel[1] * mLevel[1] + mLevel[2] * mLevel[2]
+    scale = 1.0f / sqrtf(mLevel[0] * mLevel[0] + mLevel[1] * mLevel[1] + mLevel[2] * mLevel[2]
                              + mLevel[3] * mLevel[3] + mLevel[4] * mLevel[4]);
     scale *= mainLevel;
     mLevel[0] *= scale;

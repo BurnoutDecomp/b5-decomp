@@ -299,59 +299,54 @@ void Resample::LinearInterpolate(u32 frames, f32 *__restrict pSrc, f32 *__restri
 BufferStatus Resample::Process(PlugIn *plugIn, Mixer *mixer, bool)
 {
     Resample *self = static_cast<Resample *>(plugIn);
-    f32 &sampleRate = mixer->mfSampleRate;
-    if (sampleRate != self->mPreviousSampleRate)
+    if (mixer->mfSampleRate != self->mPreviousSampleRate)
     {
-        self->mPreviousSampleRate = sampleRate;
-        sampleRate = mixer->mpFormat->mfSampleRate;
+        self->mPreviousSampleRate = mixer->mfSampleRate;
+        mixer->mfSampleRate = mixer->mpFormat->mfSampleRate;
         return BUFFERSTATUS_AVAILABLE;
     }
 
-    u32 &frameSamples = mixer->mNumSamples;
-    SampleBuffer *&sourceSlot = mixer->mpSrcBuffer;
-    SampleBuffer *&destinationSlot = mixer->mpDstBuffer;
-    StackAllocator *allocator = static_cast<StackAllocator *>(self->GetSystem()->mpObjectTable);
-    u8 *savedTop = allocator->mpTop;
-    const u32 inputs = frameSamples;
-    const u32 totalInput = inputs + self->mCurrentHistorySamples;
-    const u32 scratchSize = (sizeof(f32) * (inputs + MAX_RESAMPLE_HISTORY) + 127u) & ~127u;
-    allocator->mpTop = savedTop - scratchSize;
-    f32 *scratch = reinterpret_cast<f32 *>(allocator->mpTop);
+    StackMemoryHandle scratchHandle;
+    const u32 inputSamples = mixer->mNumSamples;
+    const u32 totalInputSamples = inputSamples + self->mCurrentHistorySamples;
+    self->GetSystem()->GetStackAllocator()->Alloc(&scratchHandle, (inputSamples + MAX_RESAMPLE_HISTORY) * sizeof(f32));
 
-    f32 *history = self->GetHistoryBuffer();
-    SampleBuffer *source = sourceSlot;
-    SampleBuffer *destination = destinationSlot;
-    u32 outputs = self->GetOutputSamples(totalInput);
-    if (outputs > self->mOutputSamplesRequested)
-        outputs = self->mOutputSamplesRequested;
+    f32 *__restrict pScratch = static_cast<f32 *>(scratchHandle.pMem);
+    f32 *pHistoryBuffer = self->GetHistoryBuffer();
+    SampleBuffer *pSrcBuffer = mixer->GetSrcSampleBuffer();
+    SampleBuffer *pDstBuffer = mixer->GetDstSampleBuffer();
+    u32 outputSamples = self->GetOutputSamples(totalInputSamples);
+    if (outputSamples > self->mOutputSamplesRequested)
+        outputSamples = self->mOutputSamplesRequested;
 
-    u32 fraction = 0;
-    u32 residual = 0;
+    u32 accFrac = 0;
+    u32 remainingSamples = 0;
     for (u32 channel = 0; channel < self->GetOutputChannels(); ++channel)
     {
-        const u8 carried = self->mCurrentHistorySamples;
-        if (carried)
-            std::memcpy(scratch, history, sizeof(f32) * carried);
+        f32 *__restrict pHistory = pHistoryBuffer + channel * MAX_RESAMPLE_HISTORY;
+        for (u32 i = 0; i < self->mCurrentHistorySamples; i++)
+            pScratch[i] = pHistory[i];
 
-        f32 *input = source->LockChannel(channel);
-        f32 *output = destination->LockChannel(channel);
-        XMemCpy(scratch + carried, input, sizeof(f32) * inputs);
+        f32 *__restrict pSrc = pSrcBuffer->LockChannel(channel);
+        f32 *__restrict pDst = pDstBuffer->LockChannel(channel);
+        // ARTIST shifts the sample count twice (0x82B9F45C for the scratch size, 0x82B9F4BC for this size).
+        XMemCpy(pScratch + self->mCurrentHistorySamples, pSrc, inputSamples << 2);
 
-        u32 whole = 0;
-        fraction = self->mAcc16_16 << 16;
-        self->LinearInterpolate(outputs, scratch, output, &whole, &fraction, self->mIncr16_16);
-        residual = totalInput - whole;
-        if (residual)
-            std::memcpy(history, scratch + whole, sizeof(f32) * residual);
-        history += MAX_RESAMPLE_HISTORY;
+        u32 accWhole = 0;
+        accFrac = self->mAcc16_16 << 16;
+        self->LinearInterpolate(outputSamples, pScratch, pDst, &accWhole, &accFrac, self->mIncr16_16);
+
+        remainingSamples = totalInputSamples - accWhole;
+        for (u32 i = 0; i < remainingSamples; i++)
+            pHistory[i] = pScratch[accWhole + i];
     }
 
-    self->mCurrentHistorySamples = static_cast<u8>(residual);
-    self->mAcc16_16 = fraction >> 16;
-    frameSamples = outputs;
+    self->mCurrentHistorySamples = static_cast<u8>(remainingSamples);
+    self->mAcc16_16 = accFrac >> 16;
+    mixer->mNumSamples = outputSamples;
     mixer->SwapBuffers();
-    sampleRate = mixer->mpFormat->mfSampleRate;
-    static_cast<StackAllocator *>(self->GetSystem()->mpObjectTable)->mpTop = savedTop;
+    mixer->mfSampleRate = mixer->mpFormat->mfSampleRate;
+    self->GetSystem()->GetStackAllocator()->Free(&scratchHandle);
     return BUFFERSTATUS_AVAILABLE;
 }
 

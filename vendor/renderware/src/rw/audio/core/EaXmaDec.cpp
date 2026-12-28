@@ -153,27 +153,30 @@ void EaXmaDec::AllocateResources()
     if (sbResourcesAllocated)
         return;
 
-    System *lpSystem = System::GetInstance();
     sbResourcesAllocated = true;
+    System *lpSystem = System::GetInstance();
+    const u32 inputSize = suNumContexts * KU_XMA_INPUT_BYTES_PER_CONTEXT;
+    const u32 outputSize = suNumContexts * KU_XMA_OUTPUT_RING_BYTES;
 
     spInputMemory = 0;
     spInputMemory = static_cast<u8 *>(
-        System::PhysicalAlloc(lpSystem, suNumContexts * KU_XMA_INPUT_BYTES_PER_CONTEXT, 2048, 0x404,
+        System::PhysicalAlloc(lpSystem, inputSize, 2048, 0x404,
                               "XMA input buffers"));
     spOutputMemory = static_cast<u8 *>(
-        System::PhysicalAlloc(lpSystem, suNumContexts * KU_XMA_OUTPUT_RING_BYTES, 2048, 4,
+        System::PhysicalAlloc(lpSystem, outputSize, 2048, 4,
                               "XMA output buffers"));
 
+    const u32 blockSize = suNumContexts * sizeof(ContextRecord) + sizeof(EA::Thread::Mutex);
     // The pool mutex, then the context records.
     u8 *lpBlock = static_cast<u8 *>(
-        lpSystem->Alloc(sizeof(EA::Thread::Mutex) + suNumContexts * sizeof(ContextRecord), "Snd Xma Resources", 16, 0));
+        lpSystem->Alloc(blockSize, "Snd Xma Resources", 16, 0));
     spPoolMutex = new (lpBlock) EA::Thread::Mutex(0, true);
     EA::Thread::MutexParameters lMutexParams(true, 0);
     spPoolMutex->Init(&lMutexParams);
 
+    spRecords = reinterpret_cast<ContextRecord *>(lpBlock + sizeof(EA::Thread::Mutex));
     mXmaContextFreeList.Reset();
     mXmaContextAllocatedList.Reset();
-    spRecords = reinterpret_cast<ContextRecord *>(lpBlock + sizeof(EA::Thread::Mutex));
 
     for (u32 luIndex = 0; luIndex < suNumContexts; ++luIndex)
     {

@@ -211,10 +211,10 @@ SnapshotChannelData* SnapshotMixer::GetSnapshotChannel(int liSnapshotIdx, int li
                 liIndex = i;
             ++i;
         }
-        if (liIndex != KI_CHANNEL_NOT_FOUND)
-            return &GetSnapshot(liSnapshotIdx)[liIndex];
     }
-    return 0;
+    if (liIndex == KI_CHANNEL_NOT_FOUND)
+        return 0;
+    return &GetSnapshot(liSnapshotIdx)[liIndex];
 }
 
 // ---------------------------------------------------------------------------

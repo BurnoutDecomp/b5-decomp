@@ -85,6 +85,9 @@ struct SampleBuffer
         return mpSamples + channel * muStride;
     }
 
+    // Empty in this build: the X360 audio PDB has a four-byte body (only `blr`) and its callers expand it to nothing.
+    void UnlockChannel(unsigned) {}
+
     System *mpSystem;        // +0x00 -- Execute seeds the owning System (was the opaque
                              //   AudioChannelBuffer header word)
     f32 *mpSamples;          // +0x04 -- Execute seeds the region base (Mixer::mBuffer[i])

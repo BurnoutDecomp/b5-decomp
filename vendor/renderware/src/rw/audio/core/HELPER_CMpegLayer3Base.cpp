@@ -260,8 +260,11 @@ void HELPER_CMpegLayer3Base::SToPowerOf4over3(s32 SToPowerOf4over3Count, s16 *pS
         s32 SToPowerOf4over3Index = HELPER_LeadingZeroesCount(value) - 18;
         if (SToPowerOf4over3Index > 8)
             SToPowerOf4over3Index = 8;
-        *pSToPowerOf4over3Results++ = sToPowerOf4over3Coefficients[SToPowerOf4over3Index][0]
-            + sToPowerOf4over3Coefficients[SToPowerOf4over3Index][1] * static_cast<f32>(value);
+        // ARTIST multiplies and adds without fusing (0x82B888C4): the two terms are elements of an array. The name is ours.
+        f32 term[2];
+        term[0] = sToPowerOf4over3Coefficients[SToPowerOf4over3Index][1] * static_cast<f32>(value);
+        term[1] = sToPowerOf4over3Coefficients[SToPowerOf4over3Index][0];
+        *pSToPowerOf4over3Results++ = term[0] + term[1];
     }
 }
 

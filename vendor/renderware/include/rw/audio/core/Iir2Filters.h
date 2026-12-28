@@ -209,7 +209,7 @@ public:
 
     static char **GetPlugInDescRunTime();                       // @0x82B96A40
     static bool CreateInstance(PlugIn* instance, void* context);    // @0x82BA2398
-    void CalculateFilterCoefficients(f64 omegaLo, f64 omegaHi); // @0x82B96A50
+    void CalculateFilterCoefficients(f32 omegaLo, f32 omegaHi); // @0x82B96A50
     int  Process(AudioProcessContext *ctx);                     // @0x82B9D778
 
 private:

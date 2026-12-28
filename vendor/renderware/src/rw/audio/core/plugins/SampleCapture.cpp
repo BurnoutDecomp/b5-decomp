@@ -2,6 +2,7 @@
 
 #include "rw/audio/core/MixKernels.h"
 #include "rw/audio/core/StackAllocator.h"
+#include "SDKs/EATech/include/snd/snd_endian.h"
 
 #include <cmath>
 #include <cstddef>
@@ -313,11 +314,14 @@ BufferStatus SampleCapture::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discont
     SampleBuffer *pSrc = pMixer->mpSrcBuffer;
     f32 sampleRate = pMixer->mpFormat->mfSampleRate;
     u32 numInputChannels = pThis->GetOutputChannels();
-    u32 numChannels = pThis->mNumChannels;
     u32 numSamples = Mixer::KU_FRAME_SIZE;
+    u32 numChannels = pThis->mNumChannels;
 
     for (u32 channel = 0; channel < numInputChannels; channel++)
         pSrcPointers[channel] = pSrc->LockChannel(channel);
+    // UnlockChannel is empty (X360 audio PDB); the loop leaves two of the compiler's temporaries before 0x82BA5998.
+    for (u32 channel = 0; channel < numInputChannels; channel++)
+        pSrc->UnlockChannel(channel);
 
     if (numInputChannels != numChannels)
     {
@@ -353,30 +357,28 @@ BufferStatus SampleCapture::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discont
         f32 *__restrict pScratch = static_cast<f32 *>(scratchHandle.pMem);
         numSamples = pThis->GetOutputSamples(totalInputSamples);
 
-        u32 accumulator = 0;
+        u32 accFrac = 0;
         u32 remainingSamples = 0;
         for (u32 channel = 0; channel < numChannels; channel++)
         {
-            f32 *__restrict pHistory = pHistoryBuffer + channel * MAX_RESAMPLE_HISTORY;
-            u8 historySamples = pThis->mCurrentHistorySamples;
-            for (u32 i = 0; i < historySamples; i++)
-                pScratch[i] = pHistory[i];
+            for (u32 i = 0; i < pThis->mCurrentHistorySamples; i++)
+                pScratch[i] = pHistoryBuffer[channel * MAX_RESAMPLE_HISTORY + i];
 
-            f32 *pDst = pDstPointers[channel];
-            XMemCpy(pScratch + historySamples, pSrcPointers[channel], Mixer::KU_FRAME_SIZE * sizeof(f32));
+            f32 *__restrict pSrcData = pSrcPointers[channel];
+            f32 *__restrict pDst = pDstPointers[channel];
+            XMemCpy(pScratch + pThis->mCurrentHistorySamples, pSrcData, Mixer::KU_FRAME_SIZE * sizeof(f32));
 
             u32 accWhole = 0;
-            u32 accFrac = pThis->mAcc16_16 << 16;
+            accFrac = pThis->mAcc16_16 << 16;
             LinearInterpolate(numSamples, pScratch, pDst, &accWhole, &accFrac, pThis->mIncr16_16);
 
             remainingSamples = totalInputSamples - accWhole;
             for (u32 i = 0; i < remainingSamples; i++)
-                pHistory[i] = pScratch[accWhole + i];
-            accumulator = accFrac;
+                pHistoryBuffer[channel * MAX_RESAMPLE_HISTORY + i] = pScratch[accWhole + i];
         }
 
         pThis->mCurrentHistorySamples = static_cast<u8>(remainingSamples);
-        pThis->mAcc16_16 = accumulator >> 16;
+        pThis->mAcc16_16 = accFrac >> 16;
 
         for (u32 channel = 0; channel < numChannels; channel++)
             pSrcPointers[channel] = pDstPointers[channel];
@@ -384,39 +386,37 @@ BufferStatus SampleCapture::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discont
 
     u32 numBytes = pThis->mSizeOfSample * numChannels * numSamples;
     pThis->GetSystem()->GetStackAllocator()->Alloc(&interleavedHandle, numBytes);
-    if (interleavedHandle.pMem)
-    {
-        if (pThis->mSamplingFormat == FORMAT_16BIT_INT_LE)
-        {
-            for (u32 channel = 0; channel < numChannels; channel++)
-            {
-                f32 *pSrcData = pSrcPointers[channel];
-                u8 *pDst = static_cast<u8 *>(interleavedHandle.pMem) + channel * sizeof(s16);
-                for (u32 i = 0; i < numSamples; i++)
-                {
-                    f32 sample = pSrcData[i];
-                    if (sample > 1.0f)
-                        sample = 1.0f;
-                    else if (sample < -1.0f)
-                        sample = -1.0f;
+    if (!interleavedHandle.pMem)
+        goto abort;
 
-                    s16 temp = static_cast<s16>(sample * 32767.0f);
-                    u8 *pTemp = reinterpret_cast<u8 *>(&temp);
-                    pDst[0] = pTemp[1];
-                    pDst[1] = pTemp[0];
-                    pDst += numChannels * sizeof(s16);
-                }
+    if (pThis->mSamplingFormat == FORMAT_16BIT_INT_LE)
+    {
+        for (u32 channel = 0; channel < numChannels; channel++)
+        {
+            f32 *pSrcData = pSrcPointers[channel];
+            s16 *pDst = static_cast<s16 *>(interleavedHandle.pMem) + channel;
+            for (u32 i = 0; i < numSamples; i++)
+            {
+                f32 sample = pSrcData[i];
+                if (sample > 1.0f)
+                    sample = 1.0f;
+                else if (sample < -1.0f)
+                    sample = -1.0f;
+
+                s16 temp = static_cast<s16>(sample * 32767.0f);
+                ENDIAN::PutUL(pDst[i * numChannels], temp);
             }
         }
-
-        pThis->mNumBytesBuffered = numBytes;
-        if (numBytes > pThis->mSizeOfBuffer)
-            pThis->mNumBytesBuffered = pThis->mSizeOfBuffer;
-
-        XMemCpy(pThis->mpBuf, interleavedHandle.pMem, pThis->mNumBytesBuffered);
-        pThis->GetSystem()->GetStackAllocator()->Free(&interleavedHandle);
     }
 
+    pThis->mNumBytesBuffered = numBytes;
+    if (numBytes > pThis->mSizeOfBuffer)
+        pThis->mNumBytesBuffered = pThis->mSizeOfBuffer;
+
+    XMemCpy(pThis->mpBuf, interleavedHandle.pMem, pThis->mNumBytesBuffered);
+    pThis->GetSystem()->GetStackAllocator()->Free(&interleavedHandle);
+
+abort:
     if (resampledHandle.pMem)
         pThis->GetSystem()->GetStackAllocator()->Free(&resampledHandle);
     if (scratchHandle.pMem)

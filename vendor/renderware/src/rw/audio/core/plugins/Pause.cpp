@@ -125,54 +125,51 @@ BufferStatus Pause::Process(PlugIn *plugIn, Mixer *mixer, bool)
     if (control == static_cast<f32>(PAUSECONTROL_UNPAUSED) && self->mPauseState == STATE_UNPAUSED)
         return BUFFERSTATUS_AVAILABLE;
 
-    const s32 oldRemaining = self->mSamplesRemainingUntilStateChange;
-    const u32 frameSamples = mixer->mNumSamples;
-    u32 rampCount = oldRemaining;
-    f32 numerator;
+    u32 numSamples = mixer->mNumSamples;
+    u32 rampSamples = self->mSamplesRemainingUntilStateChange;
+    f32 slope;
     if (control == static_cast<f32>(PAUSECONTROL_UNPAUSED))
     {
         self->mPauseState = STATE_UNPAUSED;
-        if (rampCount > frameSamples)
+        if (rampSamples > numSamples)
         {
-            rampCount = frameSamples;
+            rampSamples = numSamples;
             self->mPauseState = STATE_UNPAUSING;
         }
-        numerator = 1.0f - self->mGain;
+        slope = (1.0f - self->mGain) / static_cast<f32>(self->mSamplesRemainingUntilStateChange);
     }
     else
     {
         self->mPauseState = STATE_PAUSED;
-        if (rampCount > frameSamples)
+        if (rampSamples > numSamples)
         {
-            rampCount = frameSamples;
+            rampSamples = numSamples;
             self->mPauseState = STATE_PAUSING;
         }
-        numerator = self->mGain * -1.0f;
+        slope = (self->mGain * -1.0f) / static_cast<f32>(self->mSamplesRemainingUntilStateChange);
     }
+    const u32 copySamples = numSamples - rampSamples;
 
-    const f32 step = numerator / static_cast<f32>(oldRemaining);
-    const u32 tail = frameSamples - rampCount;
-    // This is the original fallback gain when there are no output channels.
+    // The gain that remains when there are no output channels (ARTIST 0x82B9A37C).
     f32 gain = 2.0f;
     for (u32 channel = 0; channel < self->GetOutputChannels(); ++channel)
     {
         f32 *input = source->LockChannel(channel);
         f32 *output = destination->LockChannel(channel);
         gain = self->mGain;
-        for (u32 i = rampCount; i; --i)
+        for (u32 i = 0; i < rampSamples; ++i)
         {
             *output++ = *input++ * gain;
-            gain += step;
+            gain += slope;
         }
-        for (u32 i = tail; i; --i)
+        for (u32 i = 0; i < copySamples; ++i)
             *output++ = *input++;
     }
 
-    const u8 state = self->mPauseState;
-    self->mSamplesRemainingUntilStateChange -= static_cast<u8>(rampCount);
-    if (state == STATE_UNPAUSED)
+    self->mSamplesRemainingUntilStateChange -= static_cast<u8>(rampSamples);
+    if (self->mPauseState == STATE_UNPAUSED)
         self->mGain = 1.0f;
-    else if (state == STATE_PAUSED)
+    else if (self->mPauseState == STATE_PAUSED)
         self->mGain = 0.0f;
     else
         self->mGain = gain;

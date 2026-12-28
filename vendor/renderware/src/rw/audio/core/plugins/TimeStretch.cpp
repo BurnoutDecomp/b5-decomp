@@ -447,16 +447,14 @@ int TimeStretch::FindCorrPeak(f32 *pInWindow0, f32 *pInWindow1)
 {
     AutoCorrData autoCorrData;
     f32 peakCorr = -1.0f;
+    int peakDelay = mWindowSizeSamples / 2;
     f32 peakAutoCorr = 0.0f;
     int peakCoarseIndex = 0;
-    int peakDelay;
     int delay;
 
     autoCorrData.dataValid = false;
-
     int numCoarseSteps = (mWindowSizeSamples / 2) / mCoarseCorrGranularity;
     int remainder = (mWindowSizeSamples / 2) % mCoarseCorrGranularity;
-    peakDelay = mWindowSizeSamples / 2;
     if (remainder > 0)
         numCoarseSteps++;
 
@@ -679,17 +677,19 @@ BufferStatus TimeStretch::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontin
     if (pThis->mTSState == TSSTATE_NOTSTRETCHING)
         return BUFFERSTATUS_AVAILABLE;
 
-    TSChanData *pTSChanData = pThis->GetTSChanData();
     int numSrcSamples = pMixer->mNumSamples;
     SampleBuffer *pSrc = pMixer->mpSrcBuffer;
     SampleBuffer *pDst = pMixer->mpDstBuffer;
     int inputBufferSamples = pThis->mInputBufferSamples;
     int newestInBuffer = pThis->mOldestInBuffer ^ 1;
+    TSChanData *pTSChanData = pThis->GetTSChanData();
     f32 *pLoadedInBuf[INPUTBUFFERWINDOWS];
     f32 *pLoadedCombinedInBuf[INPUTBUFFERWINDOWS];
 
-    bool outputNeeded = true;
-    if (pThis->mMinOutputSamplesAvailable >= pThis->mOutputSamplesRequested)
+    bool outputNeeded;
+    if (pThis->mMinOutputSamplesAvailable < pThis->mOutputSamplesRequested)
+        outputNeeded = true;
+    else
         outputNeeded = false;
 
     bool inputReady;
@@ -921,8 +921,9 @@ BufferStatus TimeStretch::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontin
             minSamplesBuffered = pChannel->outputSamplesBuffered;
         }
 
-        copySamples = outputSamplesStillRequired;
-        if (outputSamplesStillRequired > minSamplesBuffered)
+        if (outputSamplesStillRequired <= minSamplesBuffered)
+            copySamples = outputSamplesStillRequired;
+        else
             copySamples = minSamplesBuffered;
 
         XMemCpy(pDst->LockChannel(channel) + samplesTransferred, pOutBuffer + pChannel->outputBufferStart,

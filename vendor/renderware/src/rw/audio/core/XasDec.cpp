@@ -205,11 +205,12 @@ s32 XasDec::DecodeEvent(Decoder *pDecoder, DecoderBuffer *pSampleBuffer, s32)
             const s32 high = static_cast<s32>((packed << 24) & 0xF0000000);
             const s32 low = packed << 28;
             pSrc += numChannels;
-
-            *pDst = pDst[-1] * c0 + pDst[-2] * c1 + static_cast<f32>(high) * shiftMul;
-            ++pDst;
-            *pDst = (pDst[-1] * c0 + pDst[-2] * c1) + static_cast<f32>(low) * shiftMul;
-            ++pDst;
+            // ARTIST adds the second residual without fusing (0x82B942BC): it is an element of an array. The name is ours.
+            f32 samples[2];
+            samples[0] = pDst[-1] * c0 + pDst[-2] * c1 + static_cast<f32>(high) * shiftMul;
+            samples[1] = static_cast<f32>(low) * shiftMul;
+            *pDst++ = samples[0];
+            *pDst++ = pDst[-1] * c0 + pDst[-2] * c1 + samples[1];
         }
     }
 

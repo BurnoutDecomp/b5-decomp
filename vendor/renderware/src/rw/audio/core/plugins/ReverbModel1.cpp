@@ -370,6 +370,7 @@ int ReverbModel1::CalculateG1Values(f32 *combG1Values, f32 sampleRate)
     int rateIndex;
     f32 rate;
     f32 fraction;
+    f32 inverseFraction;
 
     if (sampleRate >= G1_SAMPLERATES[2])
         rate = G1_SAMPLERATES[2];
@@ -382,14 +383,15 @@ int ReverbModel1::CalculateG1Values(f32 *combG1Values, f32 sampleRate)
     {
         rateIndex = 0;
         fraction = (G1_SAMPLERATES[1] - rate) * 0.000066666667f /* 0x8217F378, 1 / 15000 */;
+        inverseFraction = 1.0f - fraction;
     }
     else
     {
         rateIndex = 1;
         fraction = (G1_SAMPLERATES[2] - rate) * 0.000039999999f /* 0x8217F37C, 1 / 25000 */;
+        inverseFraction = 1.0f - fraction;
     }
 
-    const f32 inverseFraction = 1.0f - fraction;
     f32 g1Values[2][9] = { 0.0f };
     for (int j = 0; j < 9; j++)
     {
@@ -416,9 +418,9 @@ int ReverbModel1::CalculateG1Values(f32 *combG1Values, f32 sampleRate)
 
     if (mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 != mfLastDamping)
     {
-        const f32 minimumBrightness = combG1Values[5] + 0.001f /* 0x82013F90 */;
-        if (mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 < minimumBrightness)
-            mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 = minimumBrightness;
+        f32 minimumBrightness = combG1Values[5];
+        if (mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 < minimumBrightness + 0.001f /* 0x82013F90 */)
+            mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 = minimumBrightness + 0.001f;
 
         for (int i = 0; i < 6; i++)
         {
