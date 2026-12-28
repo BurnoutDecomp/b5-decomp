@@ -8,6 +8,7 @@
 #include "GameSource/World/AI/BrnAIPortal.h"         // Portal (AISection::GetPortal indexes the array)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT (GetAISection's header-inline assert)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"  // GetMiddle's streamed range assert
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // AISection::Vector2
 
 // ARTIST's own spelling of this header's path, as the asserts it carries record it. A unit that reached the header
 // through a nested include defines its own spelling first (AISectionsData.cpp: ARTIST 0x8267A5D8 / 0x8267A7B0).
@@ -57,29 +58,9 @@ const s32 KI_AI_SECTION_EDGES = 4;
 // BrnAI::AISection -- DWARF AISectionsData.h:339 (members :462-473); X360 24-byte stride.
 struct AISection
 {
-    // -------------------------------------------------------------------------
-    // AISection::Vector2 -- the PACKED 2D point type of the section footprint.
-    //
-    // ⚠️ NOT rw::math::vpu::Vector2, and deliberately NESTED. The DWARF declares it inside
-    // this struct (`typedef Vector2Template<float> Vector2;`, AISectionsData.h; the
-    // FontChar::/SmoothStep:: prefixes elsewhere in the dump are namespace-merge artifacts),
-    // i.e. a plain {x, y} pair -- 8 bytes. The X360 agrees three times over: IsInside
-    // @0x82677058 / PassesThrough @0x826772A8 walk mpaCorners with an 8-byte stride and
-    // terminate at offset 0x20 == 4 * 8; GetMiddle @0x826771D0 reads the four X lanes at
-    // +0/+8/+0x10/+0x18 and the four Z lanes at +4/+0xC/+0x14/+0x1C; and every section's
-    // corner block in the shipped AI.DAT is exactly 32 bytes of eight consecutive floats.
-    //
-    // The unqualified `Vector2` (BrnCommonTypes.h) is the 16-byte SIMD register alias, which
-    // the REST of namespace BrnAI really does use (RouteMapModuleIO's ExtrapolatedRouteRequest
-    // pins mCarPosition/mCarDirection at +0x10/+0x20 on 16-byte lanes). Keeping this one
-    // nested is what lets both be right -- hoisting it to namespace scope would silently
-    // re-stride those request records.
-    // -------------------------------------------------------------------------
-    struct Vector2
-    {
-        f32 x;
-        f32 y;
-    };
+    // DWARF declares it inside this struct: `typedef Vector2Template<float> Vector2;`, two floats and not the 16-byte vpu::Vector2 the
+    // rest of the namespace uses. ARTIST walks mpaCorners in steps of 8 bytes (IsInside 0x82677058, PassesThrough 0x826772A8).
+    typedef rw::math::fpu::Vector2Template<f32> Vector2;
     CGS_STATIC_ASSERT((sizeof(Vector2) == 8), "AISection::Vector2 is the packed 2-float corner type");
 
     // Native pointer and scalar offsets, checked below.
@@ -138,7 +119,7 @@ struct AISection
         CGS_ASSERT_AT(liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES, "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES",
                       CGS_ARTIST_AISECTIONSDATA_H_FILE, 1093);
 
-        return ::Vector2(mpaCorners[liCornerIndex].x, mpaCorners[liCornerIndex].y);
+        return ::Vector2(mpaCorners[liCornerIndex].X(), mpaCorners[liCornerIndex].Y());
     }
 
     // DWARF AISectionsData.h:311 / :314 (bodies :1109/:1110 and :1125/:1126), header-inline: ARTIST inlines both in

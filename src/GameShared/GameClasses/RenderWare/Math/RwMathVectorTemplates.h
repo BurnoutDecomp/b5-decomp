@@ -78,11 +78,11 @@ class Vector3Template
 public:
     // DecFIGS vector3.h:38/45; preserve the genuine scalar copy operation.
     Vector3Template(const Vector3Template& lrOther)
-        : mX(lrOther.mX), mY(lrOther.mY), mZ(lrOther.mZ) {}
+        : x(lrOther.x), y(lrOther.y), z(lrOther.z) {}
     // DecFIGS vector3.h:52, the SIMD vector's lanes widened (ARTIST Camera::LookAt 0x827F9544..0x827F957C: three lfs per vector).
     explicit Vector3Template(const rw::math::vpu::Vector3& lrVector)
-        : mX(lrVector.GetX().GetFloat()), mY(lrVector.GetY().GetFloat()), mZ(lrVector.GetZ().GetFloat()) {}
-    Vector3Template(Type lX, Type lY, Type lZ) : mX(lX), mY(lY), mZ(lZ) {}
+        : x(lrVector.GetX().GetFloat()), y(lrVector.GetY().GetFloat()), z(lrVector.GetZ().GetFloat()) {}
+    Vector3Template(Type lX, Type lY, Type lZ) : x(lX), y(lY), z(lZ) {}
 
     // DecFIGS fpu/vector3.h:69 declares the copy assignment (the dump prints the <double> instance of the same
     // template): a lane-by-lane copy through the FPU, like Vector2Template's above and this type's scalar copy
@@ -90,9 +90,9 @@ public:
     // rw::math::fpu::Vector3Template<float>::operator= (the assignment of LionEffect's velocity).
     Vector3Template& operator=(const Vector3Template& lrOther)
     {
-        mX = lrOther.mX;
-        mY = lrOther.mY;
-        mZ = lrOther.mZ;
+        x = lrOther.x;
+        y = lrOther.y;
+        z = lrOther.z;
         return *this;
     }
 
@@ -102,7 +102,7 @@ public:
     // +0x1D40..+0x1D6F; BrnGameState::SectionWalkData embeds two). The X360 runs no
     // per-lane init on those embeds (StreetManager::Construct calls SetZero
     // explicitly), so uninitialised lanes are faithful. Layout unchanged
-    // (mX@+0, mY@+4, mZ@+8; no vtable).
+    // (x@+0, y@+4, z@+8; no vtable).
     Vector3Template() {}
 
     // Additive grow (StreetManager keystone, wave B): component readers on the
@@ -110,33 +110,33 @@ public:
     // (StreetManager::Construct hint calls rw::math::fpu::Vector3Template<float>::
     // SetZero four times) and a whole-vector setter for the X360's three-lane
     // stfs store idiom. Layout unchanged.
-    const Type& X() const { return mX; }
-    const Type& Y() const { return mY; }
-    const Type& Z() const { return mZ; }
+    const Type& X() const { return x; }
+    const Type& Y() const { return y; }
+    const Type& Z() const { return z; }
     // DecFIGS vector3.h:108-110. The debug UI binds these mutable scalar lanes
     // by address; references preserve the three-float member layout.
-    Type& X() { return mX; }
-    Type& Y() { return mY; }
-    Type& Z() { return mZ; }
+    Type& X() { return x; }
+    Type& Y() { return y; }
+    Type& Z() { return z; }
     // DecFIGS fpu/vector3.h:44..71 (SetX/SetY/SetZ, const and non-const GetX/GetY/GetZ).
-    Type& GetComponent(int liIndex) { return (&mX)[liIndex]; }                // DWARF vector3.h:113
-    const Type& GetComponent(int liIndex) const { return (&mX)[liIndex]; }
-    void SetX(Type lX) { mX = lX; }
-    void SetY(Type lY) { mY = lY; }
-    void SetZ(Type lZ) { mZ = lZ; }
-    const Type& GetX() const { return mX; }
-    const Type& GetY() const { return mY; }
-    const Type& GetZ() const { return mZ; }
-    Type& GetX() { return mX; }
-    Type& GetY() { return mY; }
-    Type& GetZ() { return mZ; }
-    void Set(Type lX, Type lY, Type lZ) { mX = lX; mY = lY; mZ = lZ; }
-    void SetZero() { mX = static_cast<Type>(0); mY = static_cast<Type>(0); mZ = static_cast<Type>(0); }
+    Type& GetComponent(int liIndex) { return (&x)[liIndex]; }                // DWARF vector3.h:113
+    const Type& GetComponent(int liIndex) const { return (&x)[liIndex]; }
+    void SetX(Type lX) { x = lX; }
+    void SetY(Type lY) { y = lY; }
+    void SetZ(Type lZ) { z = lZ; }
+    const Type& GetX() const { return x; }
+    const Type& GetY() const { return y; }
+    const Type& GetZ() const { return z; }
+    Type& GetX() { return x; }
+    Type& GetY() { return y; }
+    Type& GetZ() { return z; }
+    void Set(Type lX, Type lY, Type lZ) { x = lX; y = lY; z = lZ; }
+    void SetZero() { x = static_cast<Type>(0); y = static_cast<Type>(0); z = static_cast<Type>(0); }
 
-private:
-    Type mX;
-    Type mY;
-    Type mZ;
+    // Public, as DWARF has them (vector3.h).
+    Type x;
+    Type y;
+    Type z;
 
     // Additive grow (Im2dTransform keystone group): by-name access to the three
     // lanes for the @0x8231A5C8 self-equality validity test; layout unchanged.
@@ -182,6 +182,11 @@ public:
     const Type& Y() const { return y; }
     const Type& Z() const { return z; }
     const Type& W() const { return w; }
+    // DWARF vector4.h:120 .. :123 (BoostBarRenderer::RenderShatteredBar's list: GetX, GetY).
+    const Type& GetX() const { return x; }
+    const Type& GetY() const { return y; }
+    const Type& GetZ() const { return z; }
+    const Type& GetW() const { return w; }
 
     // DWARF vector4.h:141 / :142 -- the lane by index.
     Type& operator[](int liIndex) { return (&x)[liIndex]; }
@@ -262,7 +267,7 @@ private:
 template <typename Type>
 inline bool IsValid(const Vector3Template<Type>& lrVector)
 {
-    return (IsValid(lrVector.mX) && IsValid(lrVector.mY) && IsValid(lrVector.mZ));
+    return (IsValid(lrVector.x) && IsValid(lrVector.y) && IsValid(lrVector.z));
 }
 
 // DWARF fpu/matrix33_operation.h:701 IsValid<float>(const Matrix33Template<float>&): the three rows, short-circuited.

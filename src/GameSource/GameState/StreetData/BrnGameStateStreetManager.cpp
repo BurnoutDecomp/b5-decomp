@@ -1618,7 +1618,7 @@ namespace BrnGameState
             lfMaxDot = 0.0f;
             lExitEdgeStart.SetZero();
             lExitEdgeEnd.SetZero();
-            lSectionEntryPos2D.Set( lSectionEntryPos.X(), lSectionEntryPos.Z() );
+            lSectionEntryPos2D.Set( lSectionEntryPos.GetX(), lSectionEntryPos.GetZ() );
 
             for ( liCornerIndex = 0; liCornerIndex < BrnAI::KI_AI_SECTION_EDGES; ++liCornerIndex )
             {
@@ -1641,8 +1641,8 @@ namespace BrnGameState
             lPerp2D = rw::math::fpu::Normalize( lExitEdgeStart - lExitEdgeEnd );
 
             lSectionEntryDir.SetZero();
-            lSectionEntryDir.SetX( -lPerp2D.Y() );
-            lSectionEntryDir.SetZ( lPerp2D.X() );
+            lSectionEntryDir.SetX( -lPerp2D.GetY() );
+            lSectionEntryDir.SetZ( lPerp2D.GetX() );
             lSectionEntryDir = rw::math::fpu::Normalize( lSectionEntryDir );
 
             lPlayerToPortalVec = lSectionEntryPos - lPlayerPos;
@@ -1651,7 +1651,7 @@ namespace BrnGameState
                 lSectionEntryDir *= -1.0f;
             }
 
-            mCurrentPlayerSectionExitRight.Set( lPerp2D.X(), 0.0f, lPerp2D.Y() );
+            mCurrentPlayerSectionExitRight.Set( lPerp2D.GetX(), 0.0f, lPerp2D.GetY() );
             mCurrentPlayerSectionExitRight = rw::math::fpu::Normalize( mCurrentPlayerSectionExitRight );
 
             lPlayerRight = RoadVector3( lpActiveRaceCarInterface->GetPlayerRaceCarState()->mTransform.GetX() );

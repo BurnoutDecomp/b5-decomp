@@ -378,7 +378,7 @@ void SatNavRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
     lv2TexturePos[0] = MapTransform::Transform(rw::math::vpu::GetVector2_Zero(), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
     lv2TexturePos[1] = MapTransform::Transform(rw::math::vpu::GetVector2_YAxis(), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
     lv2TexturePos[2] = MapTransform::Transform(rw::math::vpu::GetVector2_XAxis(), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
-    lv2TexturePos[3] = MapTransform::Transform(Vector2(rw::math::vpu::GetVecFloat_One().mV), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
+    lv2TexturePos[3] = MapTransform::Transform(rw::math::vpu::GetVector2_One(), lm33NormalisedToView, MapTransform::GetNormalisedSpace());
 
     CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];   // cpp:540
     for (int i = 0; i < 4; i++)   // cpp:543
@@ -415,11 +415,11 @@ void SatNavRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
     if (mpMapBlendState == 0)
     {
         renderengine::BlendState::Parameters lBlendStateParams;   // cpp:587
+        lBlendStateParams.SetColorWriteEnable(static_cast<renderengine::RenderTargetState::TargetID>(0), true, true, true, false);
         lBlendStateParams.SetBlendEnable(true);
         lBlendStateParams.SetSource(static_cast<renderengine::RenderTargetState::TargetID>(0), D3DBLEND_ZERO);
-        lBlendStateParams.SetDestination(static_cast<renderengine::RenderTargetState::TargetID>(0), D3DBLEND_SRCALPHA);
         lBlendStateParams.SetOperation(static_cast<renderengine::RenderTargetState::TargetID>(0), D3DBLENDOP_ADD);
-        lBlendStateParams.muState4 = 7;   // red, green and blue only
+        lBlendStateParams.SetDestination(static_cast<renderengine::RenderTargetState::TargetID>(0), D3DBLEND_SRCALPHA);
         mMapBlendStateResource = mpHeapAllocator->Allocate(renderengine::BlendState::GetResourceDescriptor(lBlendStateParams), 0);
         mpMapBlendState = renderengine::BlendState::Initialize(mMapBlendStateResource, lBlendStateParams);
     }

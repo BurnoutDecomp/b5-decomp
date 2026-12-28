@@ -29,23 +29,27 @@ namespace fpu
     template <class T>
     inline Vector3Template<T> operator-(const Vector3Template<T>& a, const Vector3Template<T>& b)
     {
-        const Vector3Template<T> r(a.X() - b.X(), a.Y() - b.Y(), a.Z() - b.Z());
+        const Vector3Template<T> r(a.x - b.x, a.y - b.y, a.z - b.z);
         return r;
     }
+
+    // DWARF's function lists of the units never show a lane accessor behind one of these operations, so they read the public lanes
+    // (ARTIST Mult<float> 0x82459E90 and Camera::LookAt 0x827F9510 need it). MagnitudeRecip, Mult and Dot keep the accessors: with
+    // the lanes StreetManager::FindUpcomingStreetsByRecursiveWalking 0x8234E8C8 differs in one operand order (0x8234EBD0).
 
     // vector3_operation.h:119 (DWARF) -- lane-wise sum. CrashNavIconRenderer::RotatateRect 0x8245DD28 moves each rotated
     // corner back to the rectangle's centre with it (0x8245DDF0..0x8245DE28).
     template <class T>
     inline Vector3Template<T> operator+(const Vector3Template<T>& a, const Vector3Template<T>& b)
     {
-        return Vector3Template<T>(a.X() + b.X(), a.Y() + b.Y(), a.Z() + b.Z());
+        return Vector3Template<T>(a.x + b.x, a.y + b.y, a.z + b.z);
     }
 
     // vector3_operation.h:48 -- the lane sums, through Set (PS3 vector3.h:88).
     template <class T>
     inline Vector3Template<T>& operator+=(Vector3Template<T>& a, const Vector3Template<T>& b)
     {
-        a.Set(a.X() + b.X(), a.Y() + b.Y(), a.Z() + b.Z());
+        a.Set(a.x + b.x, a.y + b.y, a.z + b.z);
         return a;
     }
 
@@ -53,14 +57,14 @@ namespace fpu
     template <class T>
     inline Vector3Template<T>& operator*=(Vector3Template<T>& vec, const T& scalar)
     {
-        vec.Set(vec.X() * scalar, vec.Y() * scalar, vec.Z() * scalar);
+        vec.Set(vec.x * scalar, vec.y * scalar, vec.z * scalar);
         return vec;
     }
 
     template <class T>
     inline Vector3Template<T> operator*(const Vector3Template<T>& vec, const T& scalar)
     {
-        Vector3Template<T> r(vec.X() * scalar, vec.Y() * scalar, vec.Z() * scalar);
+        Vector3Template<T> r(vec.x * scalar, vec.y * scalar, vec.z * scalar);
         return r;
     }
 
@@ -68,7 +72,7 @@ namespace fpu
     template <class T>
     inline Vector3Template<T> operator*(const T& scalar, const Vector3Template<T>& vec)
     {
-        Vector3Template<T> r(scalar * vec.X(), scalar * vec.Y(), scalar * vec.Z());
+        Vector3Template<T> r(scalar * vec.x, scalar * vec.y, scalar * vec.z);
         return r;
     }
 
@@ -76,14 +80,14 @@ namespace fpu
     template <class T>
     inline T MagnitudeSquared(const Vector3Template<T>& vec)
     {
-        return vec.X() * vec.X() + vec.Y() * vec.Y() + vec.Z() * vec.Z();
+        return vec.x * vec.x + vec.y * vec.y + vec.z * vec.z;
     }
 
     // vector3_operation.h:180 -- Sqrt of the squared length (the fsqrts DWARF's call list names as Sqrt<float>).
     template <class T>
     inline T Magnitude(const Vector3Template<T>& vec)
     {
-        return Sqrt(vec.X() * vec.X() + vec.Y() * vec.Y() + vec.Z() * vec.Z());
+        return Sqrt(vec.x * vec.x + vec.y * vec.y + vec.z * vec.z);
     }
 
     // vector3_operation.h:192 -- one over the length.
@@ -95,14 +99,14 @@ namespace fpu
 
     // vector3_operation.h:206 -- the cross product (ARTIST CgsGraphics::Camera::LookAt 0x827F95A8..0x827F95BC).
     template <class T>
-    inline void Cross(const Vector3Template<T>& a, const Vector3Template<T>& b, Vector3Template<T>& r)
+    inline void Cross(const Vector3Template<T>& v0, const Vector3Template<T>& v1, Vector3Template<T>& r)
     {
-        r = Vector3Template<T>(a.Y() * b.Z() - a.Z() * b.Y(), a.Z() * b.X() - a.X() * b.Z(), a.X() * b.Y() - a.Y() * b.X());
+        r = Vector3Template<T>(v0.y * v1.z - v0.z * v1.y, v0.z * v1.x - v0.x * v1.z, v0.x * v1.y - v0.y * v1.x);
     }
     template <class T>
     inline Vector3Template<T> Cross(const Vector3Template<T>& a, const Vector3Template<T>& b)
     {
-        const Vector3Template<T> r(a.Y() * b.Z() - a.Z() * b.Y(), a.Z() * b.X() - a.X() * b.Z(), a.X() * b.Y() - a.Y() * b.X());
+        const Vector3Template<T> r(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
         return r;
     }
 
@@ -134,19 +138,19 @@ namespace fpu
     template <class T>
     inline Vector3Template<T> Clamp(const Vector3Template<T>& v, const Vector3Template<T>& lo, const Vector3Template<T>& hi)
     {
-        return Vector3Template<T>(Clamp(v.X(), lo.X(), hi.X()), Clamp(v.Y(), lo.Y(), hi.Y()), Clamp(v.Z(), lo.Z(), hi.Z()));
+        return Vector3Template<T>(Clamp(v.x, lo.x, hi.x), Clamp(v.y, lo.y, hi.y), Clamp(v.z, lo.z, hi.z));
     }
 
     template <class T>
     inline bool operator==(const Vector3Template<T>& a, const Vector3Template<T>& b)
     {
-        return a.X() == b.X() && a.Y() == b.Y() && a.Z() == b.Z();
+        return a.x == b.x && a.y == b.y && a.z == b.z;
     }
 
     template <class T>
     inline bool operator!=(const Vector3Template<T>& a, const Vector3Template<T>& b)
     {
-        return a.X() != b.X() || a.Y() != b.Y() || a.Z() != b.Z();
+        return a.x != b.x || a.y != b.y || a.z != b.z;
     }
 }
 }

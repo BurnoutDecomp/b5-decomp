@@ -87,7 +87,14 @@ struct NativeRasterizerShadow
 
 struct NativeSamplerShadow
 {
-    u8 filter[8];
+    u8 mu8MinFilter;
+    u8 mu8MinFilterZ;
+    u8 mu8MagFilter;
+    u8 mu8MagFilterZ;
+    u8 mbSeparateZFilterEnable;
+    u8 mu8MaxAnisotropy;
+    u8 mu8MaxMipLevel;
+    u8 mu8MinMipLevel;
     f32 lodBias;
     f32 anisotropyBias;
 };
@@ -147,6 +154,7 @@ namespace shadow
     // individually leaves the XDK load order unchanged.
     void ApplyNativeSamplerState(const renderengine::SamplerState* state, u32 sampler, bool wasUnset)
     {
+        NativeSamplerShadow& cache = gLowLevelShadow.maSamplers[sampler];
         D3DDevice* const device = gpD3DDevice;
         const u32 hardwareSampler = GPU_CONVERT_D3D_TO_HARDWARE_TEXTUREFETCHCONSTANT(sampler);
         GPUTEXTURE_FETCH_CONSTANT& fetch = device->m_Constants.TextureFetch[hardwareSampler];
@@ -163,18 +171,17 @@ namespace shadow
         fetch.TriClamp = state->mu8TrilinearClamp;
 
         // ARTIST 0x827E8988-0x827E8990 addresses the sampler array from the shared state base.
-        NativeSamplerShadow& cache = gLowLevelShadow.maSamplers[sampler];
         // The two float biases are read from the state where they are used, never copied first: ARTIST reloads
         // them (0x827E8A98 lfs 4(r31), 0x827E8B18 lwz r5, 4(r31), 0x827E8C38 lfs 0xc(r28)). The XDK sampler-state
         // setters take the float's DWORD bits (the documented D3DSAMP_MIPMAPLODBIAS idiom), loaded straight
         // from the field (`lwz r5, 0(r31)`).
         if (wasUnset)
         {
-            cache.filter[0] = state->mu8MinFilter; cache.filter[1] = state->mu8MinFilterZ;
-            cache.filter[2] = state->mu8MagFilter; cache.filter[3] = state->mu8MagFilterZ;
-            cache.filter[4] = state->mbSeparateZFilterEnable; cache.filter[5] = state->mu8MaxAnisotropy;
+            cache.mu8MinFilter = state->mu8MinFilter; cache.mu8MinFilterZ = state->mu8MinFilterZ;
+            cache.mu8MagFilter = state->mu8MagFilter; cache.mu8MagFilterZ = state->mu8MagFilterZ;
+            cache.mbSeparateZFilterEnable = state->mbSeparateZFilterEnable; cache.mu8MaxAnisotropy = state->mu8MaxAnisotropy;
             cache.anisotropyBias = state->mfAnisotropyBias; cache.lodBias = state->mfMipLodBias;
-            cache.filter[6] = state->mu8MaxMipLevel; cache.filter[7] = state->mu8MinMipLevel;
+            cache.mu8MaxMipLevel = state->mu8MaxMipLevel; cache.mu8MinMipLevel = state->mu8MinMipLevel;
             D3DDevice_SetSamplerState_MinFilter(device, sampler, state->mu8MinFilter);
             D3DDevice_SetSamplerState_MinFilterZ(device, sampler, state->mu8MinFilterZ);
             D3DDevice_SetSamplerState_MagFilter(device, sampler, state->mu8MagFilter);
@@ -188,12 +195,12 @@ namespace shadow
             D3DDevice_SetSamplerState_MinMipLevel(device, sampler, state->mu8MinMipLevel);
             return;
         }
-        if (cache.filter[0] != state->mu8MinFilter) { cache.filter[0] = state->mu8MinFilter; D3DDevice_SetSamplerState_MinFilter(device, sampler, state->mu8MinFilter); }
-        if (cache.filter[1] != state->mu8MinFilterZ) { cache.filter[1] = state->mu8MinFilterZ; D3DDevice_SetSamplerState_MinFilterZ(device, sampler, state->mu8MinFilterZ); }
-        if (cache.filter[2] != state->mu8MagFilter) { cache.filter[2] = state->mu8MagFilter; D3DDevice_SetSamplerState_MagFilter(device, sampler, state->mu8MagFilter); }
-        if (cache.filter[3] != state->mu8MagFilterZ) { cache.filter[3] = state->mu8MagFilterZ; D3DDevice_SetSamplerState_MagFilterZ(device, sampler, state->mu8MagFilterZ); }
-        if (cache.filter[4] != state->mbSeparateZFilterEnable) { cache.filter[4] = state->mbSeparateZFilterEnable; D3DDevice_SetSamplerState_SeparateZFilterEnable(device, sampler, state->mbSeparateZFilterEnable); }
-        if (cache.filter[5] != state->mu8MaxAnisotropy) { cache.filter[5] = state->mu8MaxAnisotropy; D3DDevice_SetSamplerState_MaxAnisotropy(device, sampler, state->mu8MaxAnisotropy); }
+        if (cache.mu8MinFilter != state->mu8MinFilter) { cache.mu8MinFilter = state->mu8MinFilter; D3DDevice_SetSamplerState_MinFilter(device, sampler, state->mu8MinFilter); }
+        if (cache.mu8MinFilterZ != state->mu8MinFilterZ) { cache.mu8MinFilterZ = state->mu8MinFilterZ; D3DDevice_SetSamplerState_MinFilterZ(device, sampler, state->mu8MinFilterZ); }
+        if (cache.mu8MagFilter != state->mu8MagFilter) { cache.mu8MagFilter = state->mu8MagFilter; D3DDevice_SetSamplerState_MagFilter(device, sampler, state->mu8MagFilter); }
+        if (cache.mu8MagFilterZ != state->mu8MagFilterZ) { cache.mu8MagFilterZ = state->mu8MagFilterZ; D3DDevice_SetSamplerState_MagFilterZ(device, sampler, state->mu8MagFilterZ); }
+        if (cache.mbSeparateZFilterEnable != state->mbSeparateZFilterEnable) { cache.mbSeparateZFilterEnable = state->mbSeparateZFilterEnable; D3DDevice_SetSamplerState_SeparateZFilterEnable(device, sampler, state->mbSeparateZFilterEnable); }
+        if (cache.mu8MaxAnisotropy != state->mu8MaxAnisotropy) { cache.mu8MaxAnisotropy = state->mu8MaxAnisotropy; D3DDevice_SetSamplerState_MaxAnisotropy(device, sampler, state->mu8MaxAnisotropy); }
         if (cache.anisotropyBias != state->mfAnisotropyBias)
         {
             cache.anisotropyBias = state->mfAnisotropyBias;
@@ -206,8 +213,8 @@ namespace shadow
             // ARTIST 0x827E8C74 loads the float word into the XDK setter's DWORD parameter.
             D3DDevice_SetSamplerState_MipMapLodBias(device, sampler, *reinterpret_cast<const u32*>(&state->mfMipLodBias));
         }
-        if (cache.filter[6] != state->mu8MaxMipLevel) { cache.filter[6] = state->mu8MaxMipLevel; D3DDevice_SetSamplerState_MaxMipLevel(device, sampler, state->mu8MaxMipLevel); }
-        if (cache.filter[7] != state->mu8MinMipLevel) { cache.filter[7] = state->mu8MinMipLevel; D3DDevice_SetSamplerState_MinMipLevel(device, sampler, state->mu8MinMipLevel); }
+        if (cache.mu8MaxMipLevel != state->mu8MaxMipLevel) { cache.mu8MaxMipLevel = state->mu8MaxMipLevel; D3DDevice_SetSamplerState_MaxMipLevel(device, sampler, state->mu8MaxMipLevel); }
+        if (cache.mu8MinMipLevel != state->mu8MinMipLevel) { cache.mu8MinMipLevel = state->mu8MinMipLevel; D3DDevice_SetSamplerState_MinMipLevel(device, sampler, state->mu8MinMipLevel); }
     }
 
     // =================================================================================

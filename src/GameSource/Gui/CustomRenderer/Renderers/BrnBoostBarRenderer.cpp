@@ -1476,6 +1476,8 @@ void BoostBarRenderer::RenderShatteredBar(const rw::math::fpu::Vector4Template<f
     f32 lfChunkPerturbationX = lv4Rect.X() - mv2VertexPos[0][0].GetX();
     f32 lfChunkPerturbationY = lv4Rect.Y() - mv2VertexPos[0][0].GetY();
 
+    const f32 KF_SHARED_WIDTH_PROP  = 1.0f / KI_CHUNK_LOSS_NUM_OF_SHARD_COLUMNS;   // cpp:1717
+    const f32 KF_SHARED_HEIGHT_PROP = 1.0f / KI_CHUNK_LOSS_NUM_OF_SHARD_ROWS;      // cpp:1718
     f32 lfShardWidth = (lv4Rect.Z() - lv4Rect.X()) * KF_SHARED_WIDTH_PROP;
     f32 lfShardHeight = (lv4Rect.W() - lv4Rect.Y()) * KF_SHARED_HEIGHT_PROP;
 
@@ -1531,7 +1533,7 @@ void BoostBarRenderer::RenderShatteredBar(const rw::math::fpu::Vector4Template<f
         lv4VertexPosition.Set(mv2VertexPos[liCurrentRow][liCurrentCol].GetX() + lfChunkPerturbationX,
                               mv2VertexPos[liCurrentRow][liCurrentCol].GetY() + lfChunkPerturbationY, 0.0f, 1.0f);
         lv4VertexPosition = lv4VertexPosition * lm44ShardTransform;
-        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.X(), lv4VertexPosition.Y());
+        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.GetX(), lv4VertexPosition.GetY());
         lVertexList[liCurrentVertex].mv2Tex0UV.Set(mv2VertexTex[liCurrentRow][liCurrentCol].GetX(), mv2VertexTex[liCurrentRow][liCurrentCol].GetY());
         lVertexList[liCurrentVertex].mv4Colour = CgsGui::ParticleSystem2d::GetRGBA(lv4BaseColour);
         lVertexList[liCurrentVertex].mv4Colour.SetAlpha(luShardAlpha);
@@ -1540,7 +1542,7 @@ void BoostBarRenderer::RenderShatteredBar(const rw::math::fpu::Vector4Template<f
         lv4VertexPosition.Set(mv2VertexPos[liCurrentRow][liCurrentCol + 1].GetX() + lfChunkPerturbationX,
                               mv2VertexPos[liCurrentRow][liCurrentCol + 1].GetY() + lfChunkPerturbationY, 0.0f, 1.0f);
         lv4VertexPosition = lv4VertexPosition * lm44ShardTransform;
-        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.X(), lv4VertexPosition.Y());
+        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.GetX(), lv4VertexPosition.GetY());
         lVertexList[liCurrentVertex].mv2Tex0UV.Set(mv2VertexTex[liCurrentRow][liCurrentCol + 1].GetX(), mv2VertexTex[liCurrentRow][liCurrentCol + 1].GetY());
         lVertexList[liCurrentVertex].mv4Colour = CgsGui::ParticleSystem2d::GetRGBA(Vector4(rw::math::vpu::GetVecFloat_One()));
         lVertexList[liCurrentVertex].mv4Colour.SetAlpha(luShardAlpha);
@@ -1549,7 +1551,7 @@ void BoostBarRenderer::RenderShatteredBar(const rw::math::fpu::Vector4Template<f
         lv4VertexPosition.Set(mv2VertexPos[liCurrentRow + 1][liCurrentCol].GetX() + lfChunkPerturbationX,
                               mv2VertexPos[liCurrentRow + 1][liCurrentCol].GetY() + lfChunkPerturbationY, 0.0f, 1.0f);
         lv4VertexPosition = lv4VertexPosition * lm44ShardTransform;
-        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.X(), lv4VertexPosition.Y());
+        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.GetX(), lv4VertexPosition.GetY());
         lVertexList[liCurrentVertex].mv2Tex0UV.Set(mv2VertexTex[liCurrentRow + 1][liCurrentCol].GetX(), mv2VertexTex[liCurrentRow + 1][liCurrentCol].GetY());
         lVertexList[liCurrentVertex].mv4Colour = CgsGui::ParticleSystem2d::GetRGBA(Vector4(rw::math::vpu::GetVecFloat_One()));
         lVertexList[liCurrentVertex].mv4Colour.SetAlpha(luShardAlpha);
@@ -1585,7 +1587,7 @@ void BoostBarRenderer::RenderShatteredBar(const rw::math::fpu::Vector4Template<f
         lv4VertexPosition.Set(mv2VertexPos[liCurrentRow + 1][liCurrentCol].GetX() + lfChunkPerturbationX,
                               mv2VertexPos[liCurrentRow + 1][liCurrentCol].GetY() + lfChunkPerturbationY, 0.0f, 1.0f);
         lv4VertexPosition = lv4VertexPosition * lm44ShardTransform;
-        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.X(), lv4VertexPosition.Y());
+        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.GetX(), lv4VertexPosition.GetY());
         lVertexList[liCurrentVertex].mv2Tex0UV.Set(mv2VertexTex[liCurrentRow + 1][liCurrentCol].GetX(), mv2VertexTex[liCurrentRow + 1][liCurrentCol].GetY());
         lVertexList[liCurrentVertex].mv4Colour = CgsGui::ParticleSystem2d::GetRGBA(lv4BaseColour);
         lVertexList[liCurrentVertex].mv4Colour.SetAlpha(luShardAlpha);
@@ -1594,7 +1596,7 @@ void BoostBarRenderer::RenderShatteredBar(const rw::math::fpu::Vector4Template<f
         lv4VertexPosition.Set(mv2VertexPos[liCurrentRow + 1][liCurrentCol + 1].GetX() + lfChunkPerturbationX,
                               mv2VertexPos[liCurrentRow + 1][liCurrentCol + 1].GetY() + lfChunkPerturbationY, 0.0f, 1.0f);
         lv4VertexPosition = lv4VertexPosition * lm44ShardTransform;
-        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.X(), lv4VertexPosition.Y());
+        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.GetX(), lv4VertexPosition.GetY());
         lVertexList[liCurrentVertex].mv2Tex0UV.Set(mv2VertexTex[liCurrentRow + 1][liCurrentCol + 1].GetX(), mv2VertexTex[liCurrentRow + 1][liCurrentCol + 1].GetY());
         lVertexList[liCurrentVertex].mv4Colour = CgsGui::ParticleSystem2d::GetRGBA(Vector4(rw::math::vpu::GetVecFloat_One()));
         lVertexList[liCurrentVertex].mv4Colour.SetAlpha(luShardAlpha);
@@ -1603,7 +1605,7 @@ void BoostBarRenderer::RenderShatteredBar(const rw::math::fpu::Vector4Template<f
         lv4VertexPosition.Set(mv2VertexPos[liCurrentRow][liCurrentCol + 1].GetX() + lfChunkPerturbationX,
                               mv2VertexPos[liCurrentRow][liCurrentCol + 1].GetY() + lfChunkPerturbationY, 0.0f, 1.0f);
         lv4VertexPosition = lv4VertexPosition * lm44ShardTransform;
-        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.X(), lv4VertexPosition.Y());
+        lVertexList[liCurrentVertex].mv2Pos.Set(lv4VertexPosition.GetX(), lv4VertexPosition.GetY());
         lVertexList[liCurrentVertex].mv2Tex0UV.Set(mv2VertexTex[liCurrentRow][liCurrentCol + 1].GetX(), mv2VertexTex[liCurrentRow][liCurrentCol + 1].GetY());
         lVertexList[liCurrentVertex].mv4Colour = CgsGui::ParticleSystem2d::GetRGBA(Vector4(rw::math::vpu::GetVecFloat_One()));
         lVertexList[liCurrentVertex].mv4Colour.SetAlpha(luShardAlpha);
@@ -1642,8 +1644,8 @@ void BoostBarRenderer::CalculateShardVertices()
     s32 liCurrentCol;   // cpp:2004
     for (liCurrentCol = 0; liCurrentCol < KI_CHUNK_LOSS_NUM_OF_SHARD_COLUMNS + 1; ++liCurrentCol)
     {
-        f32 lfCurrentX = lv4OriginalChunkRect[0] + liCurrentCol * lfShardWidth;
-        f32 lfCurrentU = liCurrentCol * KF_SHARED_WIDTH_PROP * ((lv4OriginalChunkRect[2] - lv4OriginalChunkRect[0]) / KF_BACKGROUND_TILE_WIDTH);
+        f32 lfCurrentX = lv4OriginalChunkRect.X() + liCurrentCol * lfShardWidth;
+        f32 lfCurrentU = liCurrentCol * KF_SHARED_WIDTH_PROP * ((lv4OriginalChunkRect.Z() - lv4OriginalChunkRect.X()) / KF_BACKGROUND_TILE_WIDTH);
 
         for (liCurrentRow = 0; liCurrentRow < KI_CHUNK_LOSS_NUM_OF_SHARD_ROWS + 1; ++liCurrentRow)
         {

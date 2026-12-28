@@ -81,8 +81,8 @@ namespace BrnGame
             const rw::math::fpu::Vector2Template<f32>& lPoint, f32 lfSin, f32 lfCos)
         {
             CgsGraphics::Basic2dColouredVertex::Vector2 lResult;
-            lResult.x = lPoint.X() * lfCos - lPoint.Y() * lfSin;
-            lResult.y = lPoint.X() * lfSin + lPoint.Y() * lfCos;
+            lResult.SetX(lPoint.GetX() * lfCos - lPoint.GetY() * lfSin);
+            lResult.SetY(lPoint.GetX() * lfSin + lPoint.GetY() * lfCos);
             return lResult;
         }
     };

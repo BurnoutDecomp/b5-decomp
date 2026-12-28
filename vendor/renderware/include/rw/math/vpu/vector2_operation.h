@@ -486,6 +486,8 @@ namespace vpu
     // (0x823E8828 / 0x823E8814) and scales each by one float.
     inline Vector2 GetVector2_XAxis() { return Vector2(detail::gIVector); }
     inline Vector2 GetVector2_YAxis() { return Vector2(detail::gJVector); }
+    // DecFIGS `Vector2 GetVector2_One()` (first used by SatNavRenderer::RenderComponent, ARTIST 0x82466190).
+    inline Vector2 GetVector2_One() { return Vector2(GetVecFloat_One().mV); }
 
     // DecFIGS `Vector2 GetVector2_Zero()` and `Vector2 Select(MaskScalar, Vector2, Vector2)` (the call list of
     // PVSModule::Update, BrnPVSModule.cpp:402): the zero register and vsel(falseValue, trueValue, mask), as the Vector4

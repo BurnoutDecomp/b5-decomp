@@ -17,9 +17,9 @@ namespace fpu
     template <class T>
     inline Vector3Template<T> TransformPoint(const Vector3Template<T>& pt, const Matrix44AffineTemplate<T>& matrix)
     {
-        return Vector3Template<T>(pt.X() * matrix.XAxis().X() + pt.Y() * matrix.YAxis().X() + pt.Z() * matrix.ZAxis().X() + matrix.WAxis().X(),
-                                  pt.X() * matrix.XAxis().Y() + pt.Y() * matrix.YAxis().Y() + pt.Z() * matrix.ZAxis().Y() + matrix.WAxis().Y(),
-                                  pt.X() * matrix.XAxis().Z() + pt.Y() * matrix.YAxis().Z() + pt.Z() * matrix.ZAxis().Z() + matrix.WAxis().Z());
+        return Vector3Template<T>(matrix.xAxis.x * pt.x + matrix.yAxis.x * pt.y + matrix.zAxis.x * pt.z + matrix.wAxis.x,
+                                  matrix.xAxis.y * pt.x + matrix.yAxis.y * pt.y + matrix.zAxis.y * pt.z + matrix.wAxis.y,
+                                  matrix.xAxis.z * pt.x + matrix.yAxis.z * pt.y + matrix.zAxis.z * pt.z + matrix.wAxis.z);
     }
 
     // :465, local transformedPoint (:467)
@@ -37,9 +37,10 @@ namespace fpu
     inline Vector4Template<T> Mult(const Vector4Template<T>& v, const Matrix44AffineTemplate<T>& m)
     {
         // ARTIST sums the four products from the left (fmuls, fmadds, fadds, fadds at 0x82460988..0x824609A0).
-        return Vector4Template<T>(((v.X() * m.XAxis().X() + v.Y() * m.YAxis().X()) + v.Z() * m.ZAxis().X()) + v.W() * m.WAxis().X(),
-                                  ((v.X() * m.XAxis().Y() + v.Y() * m.YAxis().Y()) + v.Z() * m.ZAxis().Y()) + v.W() * m.WAxis().Y(),
-                                  ((v.X() * m.XAxis().Z() + v.Y() * m.YAxis().Z()) + v.Z() * m.ZAxis().Z()) + v.W() * m.WAxis().Z(),
+        // The rows are read as members: PS3 0x43F278 holds no line of matrix44affine.h.
+        return Vector4Template<T>(((v.X() * m.xAxis.X() + v.Y() * m.yAxis.X()) + v.Z() * m.zAxis.X()) + v.W() * m.wAxis.X(),
+                                  ((v.X() * m.xAxis.Y() + v.Y() * m.yAxis.Y()) + v.Z() * m.zAxis.Y()) + v.W() * m.wAxis.Y(),
+                                  ((v.X() * m.xAxis.Z() + v.Y() * m.yAxis.Z()) + v.Z() * m.zAxis.Z()) + v.W() * m.wAxis.Z(),
                                   v.W());
     }
 
