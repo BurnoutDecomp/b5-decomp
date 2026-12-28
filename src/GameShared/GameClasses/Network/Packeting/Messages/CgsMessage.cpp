@@ -772,9 +772,7 @@ namespace CgsNetwork
     // rw::math::fpu::SMALL_FLOAT) of zero gives zero pitch and yaw; otherwise the direction is normalised and clamped to
     // [-1, 1], the pitch is its arc-sine and the yaw the vector ATan2 of z over x, zero at the poles (ARTIST lays the zero arm
     // last, the `!=` test).
-    // STUCK 72.0: ARTIST reads PI and HALF_PI as one base register (r30 = PI, 0x820E8A58) with SMALL_FLOAT 0xC below it, all in
-    // the plain-section rwmath table (0x820E8A48..0x820E8A7C) that our unity lays out differently (constants in the sdk lane's
-    // headers); the register numbering of the saved vector registers differs after it.
+    // The tolerance is written as a VecFloat: ARTIST builds it before the magnitude is loaded back (0x82881A08..0x82881A64).
     void Message::GetAnglesFromVector(rw::math::vpu::Vector3 lVectorArg,
                                       f32* lpfYaw, f32* lpfPitch, f32* lpfMagnitude)
     {
@@ -782,7 +780,7 @@ namespace CgsNetwork
         rw::math::vpu::Vector3 lOneVector(1.0f, 1.0f, 1.0f);
 
         *lpfMagnitude = rw::math::vpu::Magnitude(lVectorArg);
-        if (rw::math::vpu::IsSimilar(*lpfMagnitude, 0.0f, rw::math::fpu::SMALL_FLOAT))
+        if (rw::math::vpu::IsSimilar(*lpfMagnitude, 0.0f, rw::math::vpu::VecFloat(rw::math::fpu::SMALL_FLOAT)))
         {
             *lpfPitch = 0.0f;
             *lpfYaw = 0.0f;

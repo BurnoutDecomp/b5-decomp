@@ -284,12 +284,12 @@ inline String16& String16::append(const char16_t* pFirst, const char16_t* pLast)
     {
         const std::size_t nOldSize  = static_cast<std::size_t>(mpEnd - mpBegin);
         const std::size_t nCount    = static_cast<std::size_t>(pLast - pFirst);
-        const std::size_t nNewSize  = nOldSize + nCount;
         const std::size_t nCapacity = static_cast<std::size_t>(mpCapEnd - mpBegin) - 1u;
 
-        if (nNewSize > nCapacity)
+        // The new size is written out twice: ARTIST builds the word whose address goes to max_alt inside this arm only (0x82B578D4).
+        if (nOldSize + nCount > nCapacity)
         {
-            const std::size_t nLength = eastl::max_alt((nCapacity > 8u) ? (2u * nCapacity) : 8u, nNewSize) + 1u;
+            const std::size_t nLength = eastl::max_alt((nCapacity > 8u) ? (2u * nCapacity) : 8u, nOldSize + nCount) + 1u;
             char16_t* const pNewBegin = static_cast<char16_t*>(mAllocator.allocate(nLength * sizeof(char16_t), 0));
             char16_t* pNewEnd = CharStringUninitializedCopy(mpBegin, mpEnd, pNewBegin);
             pNewEnd  = CharStringUninitializedCopy(pFirst, pLast, pNewEnd);

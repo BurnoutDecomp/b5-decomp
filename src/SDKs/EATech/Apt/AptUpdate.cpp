@@ -21,8 +21,8 @@
 #include "types.hpp"
 
 #include <cstdio>   // sprintf (the input-recorder frame stamp, gated off by default)
-#include <xtl.h>    // _InterlockedExchangeAdd
 #include <cstring>  // memcpy / strlen (the saved-input stream reads)
+#include <xtl.h>    // _InterlockedExchangeAdd
 
 #include "SDKs/EATech/include/Apt/AptTarget.h"                    // AptTarget + gpAptTarget + the target API
 #include "SDKs/EATech/include/Apt/AptAnimationTarget.h"           // TickIntervalTimers / RunActions / ProcessInputs + mDisplayList
@@ -93,39 +93,36 @@ static int AptUpdateRunTargetFrames(int nElapsedMs, int nDepthLayerMask, int nMa
     if (pRootInst->mnType != 9)
         return 0;
 
-    u32 nBankedMs = static_cast<AptCharacterAnimationInst*>(pRootInst)->mnAccumulatedUpdateMs + nElapsedMs;
-    const u32 nMsPerFrame = AptGetMovieCharacterAnimation(pRootInst->mpRenderItem->mpCharacter)->mnMillisecondsPerFrame;
+    uint32_t nBankedMs = static_cast<AptCharacterAnimationInst*>(pRootInst)->mnAccumulatedUpdateMs + nElapsedMs;
+    const uint32_t nMsPerFrame = reinterpret_cast<const AptCharacterAnimation*>(pRootInst->mpRenderItem->mpCharacter + 1)->mnMillisecondsPerFrame;
 
-    if (nBankedMs >= nMsPerFrame)
+    // STUCK: r27 and r29 trade places (the display list has one reference more in ARTIST, 0x82B0D630 / 0x82B0D67C).
+    while (nBankedMs >= nMsPerFrame)
     {
         bTicked = 1;
-        do
-        {
-            pAnim->TickIntervalTimers(nMsPerFrame);
-            pAnim->mDisplayList.tick(nDepthLayerMask, 1);
-            pAnim->RunActions();
-            pAnim->ProcessInputs();
-            gpAptTarget->mpLinker->Update();
+        pAnim->TickIntervalTimers(nMsPerFrame);
+        pAnim->mDisplayList.tick(nDepthLayerMask, 1);
+        pAnim->RunActions();
+        pAnim->ProcessInputs();
+        gpAptTarget->mpLinker->Update();
 
-            nBankedMs -= nMsPerFrame;
-            gnCurTick += nMsPerFrame;
+        nBankedMs -= nMsPerFrame;
+        gnCurTick += nMsPerFrame;
 
-            // The tick may have replaced the root.
-            if (pAnim->mDisplayList.mpHead->mpFirst->GetCharacterInst()->mnType != 9)
-                return 1;
-
-            // While a session is recorded one frame is ticked for each call.
-            if (gAptInputRecorderEnabled)
-                break;
-        } while (nBankedMs >= nMsPerFrame);
+        if (pAnim->mDisplayList.mpHead->mpFirst->GetCharacterInst()->mnType != 9)
+            return 1;   // the tick has retired the root (a level was unloaded)
+        if (gAptInputRecorderEnabled)
+            break;
     }
 
-    AptCharacterInst* pStoreRoot = gpAptTarget->mpAnimationTarget->mDisplayList.mpHead->mpFirst->GetCharacterInst();
-    if (pStoreRoot->mnType == 9)
-        static_cast<AptCharacterAnimationInst*>(pStoreRoot)->mnAccumulatedUpdateMs = nBankedMs;
+    // What is left over goes back to the root.
+    pRootInst = gpAptTarget->mpAnimationTarget->mDisplayList.mpHead->mpFirst->GetCharacterInst();
+    if (pRootInst->mnType == 9)
+        static_cast<AptCharacterAnimationInst*>(pRootInst)->mnAccumulatedUpdateMs = nBankedMs;
 
     if (bTicked)
     {
+        // Text, custom controls and masks: one walk over the tree with the three per-node passes installed.
         AptCIHProcessCallback pPrevCb = AptCIH_sCIHProcessCb;
         AptCIHProcessCallback pPrevCb1 = AptCIH_sCIHProcessCb1;
         AptCIHProcessCallback pPrevCb2 = AptCIH_sCIHProcessCb2;
@@ -137,7 +134,10 @@ static int AptUpdateRunTargetFrames(int nElapsedMs, int nDepthLayerMask, int nMa
         AptCIH_sCIHProcessCb1 = pPrevCb1;
         AptCIH_sCIHProcessCb2 = pPrevCb2;
 
-        if (static_cast<int>(static_cast<u32>(gnCurrUpdateTick - gnCurrRenderTickConsumed) / nMsPerFrame) < nMaxBankedFrames)
+        // Bank one frame of update ticks unless the update side is already nMaxBankedFrames ahead of the render side
+        // (0x82B0D798..0x82B0D7CC; the render tick is read as AptRenderInternal reads it).
+        volatile long* pnRenderTick = reinterpret_cast<volatile long*>(&gnCurrRenderTickConsumed);
+        if (static_cast<int>(static_cast<uint32_t>(gnCurrUpdateTick - *pnRenderTick) / nMsPerFrame) < nMaxBankedFrames)
             _InterlockedExchangeAdd(reinterpret_cast<volatile long*>(&gnCurrUpdateTick), nMsPerFrame);
     }
     return bTicked;

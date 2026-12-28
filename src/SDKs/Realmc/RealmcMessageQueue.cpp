@@ -261,7 +261,9 @@ ResponsePtr MessageQueue::_WaitForResponse(const MessagePtr& rMessage)
                 lbFound = true;
         }
 
-        if (!mbShuttingDown && !mResponseList.empty())
+        // The second test compares the iterators: ARTIST gives the list head the register of the value with more references
+        // (r28 over r27, 0x82C47270), which empty() does not.
+        if (!mbShuttingDown && mResponseList.begin() != mResponseList.end())
             mCondition.Signal(true);
 
         if (!lbFound)
