@@ -7,6 +7,7 @@
 // bottom-up emission order of one translation unit. Inside it Update inlines GameTalkManager::GetInstance and
 // GameTalkManager::Update (no standalone copy of the second exists), while the twelve callers in other
 // translation units call GetInstance 0x82836CF8 out of line.
+#include <exception>   // its static `_bad_alloc_Message` opens the unit's .data (ARTIST 0x82F32F94 -> 0x82000B1C)
 #include "CgsGameTalk.cpp"
 #include "../../../../SDKs/EA/GameTalk/GameTalk.cpp"
 #include "X360/CgsGameTalkProtocolX360.cpp"

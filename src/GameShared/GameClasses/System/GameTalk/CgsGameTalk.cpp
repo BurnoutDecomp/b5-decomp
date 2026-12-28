@@ -1,3 +1,5 @@
+// Before CgsGameTalk.h: ARTIST's .data holds the AttribSys debug component's two pointers (0x82F32F98) before the GameTalk ones (0x82F32FA0).
+#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysDebugComponent.h"
 #include "GameShared/GameClasses/System/GameTalk/CgsGameTalk.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -47,14 +49,6 @@ namespace CgsGameTalk
     // The GameTalk manager is created with a small fixed channel count and no flags
     // (asm `li r4, 0xA; li r5, 0`).
     static const s32         KI_GAMETALK_MAX_CHANNELS = 10;            // li r4, 0xA
-
-    // The string pointers below are writable .data slots in ARTIST (each accessor lwz-loads its
-    // slot), so they are plain const char* variables, not const pointers the compiler folds.
-    // GameTalkDebugComponent's name/path, returned verbatim by GetName/GetPath. These are the
-    // .data const char* pointers the two accessors lwz through (off_82F30E90 -> "GameTalk",
-    // off_82F30E94 -> "Core"); distinct from the KAC_LOG_WINDOW_* pair Prepare uses.
-    static const char* KAC_DEBUG_COMPONENT_NAME = "GameTalk"; // off_82F30E90
-    static const char* KAC_DEBUG_COMPONENT_PATH = "Core";     // off_82F30E94
 
     // The size OnActivate passes to Window::SetSize (flt_820DEDB8 / flt_820DEDBC).
     static const f32 KF_DEBUG_WINDOW_WIDTH  = 250.0f; // flt_820DEDB8
@@ -129,17 +123,5 @@ namespace CgsGameTalk
         DebugComponent::OnActivate();
 
         sLogWindow.SetSize(KF_DEBUG_WINDOW_WIDTH, KF_DEBUG_WINDOW_HEIGHT);
-    }
-
-    // X360 0x827DB690 -- lwz r3, off_82F30E90 -> "GameTalk".
-    const char* GameTalkDebugComponent::GetName() const
-    {
-        return KAC_DEBUG_COMPONENT_NAME;
-    }
-
-    // X360 0x827DB6A0 -- lwz r3, off_82F30E94 -> "Core".
-    const char* GameTalkDebugComponent::GetPath() const
-    {
-        return KAC_DEBUG_COMPONENT_PATH;
     }
 }

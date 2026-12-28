@@ -3,8 +3,8 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/System/GameTalk/CgsGameTalkDebugComponent.h"   // before the protocol: ARTIST .data 0x82F32FA0 / 0x82F32FA8
 #include "GameShared/GameClasses/System/GameTalk/X360/CgsGameTalkProtocolX360.h"
-#include "GameShared/GameClasses/System/GameTalk/CgsGameTalkDebugComponent.h"
 #include "SDKs/EA/GameTalk/GameTalk.h"
 
 // <windows.h>'s A/W macro rewrites the SendMessage identifier to SendMessageA, which would rename

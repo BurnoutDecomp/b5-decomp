@@ -199,9 +199,12 @@ namespace BrnGui
         static const s32 KI_NUM_ROADRULES_INTERVAL_MESSAGES = 3;                // DWARF
         static const s32 KI_NUM_ROADRULES_BETWEEN_INTERVAL_MESSAGES = 10;       // DWARF
         static const char KAC_AUDIO_TRIGGER_LABEL[11];           // ARTIST 0x82055008
-        static const f32 K_MESSAGE_DELAY_TIME;                   // DWARF
+        static const f32 K_MESSAGE_DELAY_TIME;                   // DWARF :296, ARTIST 0x82054F1C (0.8f)
+        static const f32 K_MESSAGE_FADEIN_TIME;                  // DWARF :297, ARTIST 0x82054F20 (0.3f)
         static const f32 K_BACKGROUND_MAX_ALPHA;                 // DWARF, ARTIST 0x82054F28 (128.0f)
         static const f32 K_MESSAGE_MAX_ALPHA;                    // DWARF, ARTIST 0x82054F2C (255.0f)
+        static const f32 K_MESSAGE_LEFT;                         // DWARF :334, ARTIST 0x82054F30 (0.0f)
+        static const f32 K_MESSAGE_RIGHT;                        // DWARF :335, ARTIST 0x82054F34 (1280.0f)
         static const f32 K_MESSAGE_SCROLL_SPEED[8];              // DWARF, ARTIST 0x82054F40
         static const f32 K_MESSAGE_HEIGHT;                       // DWARF BrnInGameMessageRenderer.cpp:52, ARTIST 0x82054F38 (44.0f)
         static const f32 K_MESSAGE_START_POS_X;                  // DWARF BrnInGameMessageRenderer.cpp:54, ARTIST 0x82054F3C (1280.0f)

@@ -42,9 +42,6 @@ namespace BrnNetwork
         // (X360 cmpwi 0xA against GetGameStateToNetworkInterface()'s current-game-mode field).
         const s32 KI_GAME_MODE_DISCONNECT_BOUND = 10;
 
-        // Prepare arms the wait timer to this many seconds (X360 SetFloatVal 60.0).
-        const f32 KF_PREPARE_TIMEOUT_SECONDS = 60.0f;
-
         // UpdateConnected asserts the connection does not outlive this budget (X360 fcmpu 120.0).
         const f32 KF_CONNECTED_BUDGET_SECONDS = 120.0f;
 
@@ -87,7 +84,7 @@ namespace BrnNetwork
     bool
     AutoLoginManager::Prepare()
     {
-        mTimer.SetFloatVal(KF_PREPARE_TIMEOUT_SECONDS);
+        mTimer.SetFloatVal(60.0f);  // the pooled 60.0 (0x82004C6C): the unit's constant block (..0x8207C738) has none
         mProcessesComplete.UnSetAll();
         return true;
     }

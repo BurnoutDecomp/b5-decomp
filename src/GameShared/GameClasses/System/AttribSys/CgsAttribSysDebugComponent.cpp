@@ -4,14 +4,10 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Windows/CgsLogWindow.h"  // CgsDev::DebugUI::LogWindow (Prepare + SetSize)
 
 // CgsAttribSys::AttribSysDebugComponent member functions, reconstructed from
-// BURNOUT_X360_ARTIST.XEX. GetName/GetPath return TU-local const char* rodata pointers
-// (off_82F30E88 / off_82F30E8C), homed here as KPAC_DEBUG_COMPONENT_NAME / KPAC_DEBUG_COMPONENT_PATH.
+// BURNOUT_X360_ARTIST.XEX. GetName and GetPath stand in the header (DWARF :135).
 
 namespace CgsAttribSys
 {
-    const char* KPAC_DEBUG_COMPONENT_NAME = "AttribSys";
-    const char* KPAC_DEBUG_COMPONENT_PATH = "Core";
-
     // ARTIST off_82F31050: the same window constructed by AttribSysModule.
     extern CgsDev::DebugUI::LogWindow sLogWindow;
 
@@ -33,17 +29,5 @@ namespace CgsAttribSys
 
         sLogWindow.Prepare( KPAC_LOG_WINDOW_PATH, KPAC_LOG_WINDOW_CAPTION, 0 );
         sLogWindow.SetSize( KF_LOG_WINDOW_WIDTH, KF_LOG_WINDOW_HEIGHT );
-    }
-
-    // X360 0x827DB668 -- lwz r3, off_82F30E88 -> "AttribSys".
-    const char* AttribSysDebugComponent::GetName() const
-    {
-        return KPAC_DEBUG_COMPONENT_NAME;
-    }
-
-    // X360 0x827DB678 -- lwz r3, off_82F30E8C -> "Core".
-    const char* AttribSysDebugComponent::GetPath() const
-    {
-        return KPAC_DEBUG_COMPONENT_PATH;
     }
 }

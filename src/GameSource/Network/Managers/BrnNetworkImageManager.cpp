@@ -1269,7 +1269,7 @@ namespace BrnNetwork
             CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(),
                 "mpNetworkModule->GetNetworkManager()",
                 CGS_ARTIST_FILE, 1062 /* ARTIST 0x82564D44 */);
-            mpNetworkModule->GetNetworkManager()->CaptureTelemetryEvent(E_TELEMETRY_MUGSHOT_PHOTO, 0);
+            mpNetworkModule->GetNetworkManager()->CaptureTelemetryEvent(E_TELEMETRY_MUGSHOT_PHOTO, static_cast<const char*>(0));
 
             BrnNetworkModuleIO::NetworkOutSentMugshot lMugshotSentEvent;
             mpNetworkModule->GetNetworkEventQueue()->AddEvent(lMugshotSentEvent);
@@ -1287,7 +1287,7 @@ namespace BrnNetwork
             CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(),
                 "mpNetworkModule->GetNetworkManager()",
                 CGS_ARTIST_FILE, 1084 /* ARTIST 0x82564E0C */);
-            mpNetworkModule->GetNetworkManager()->CaptureTelemetryEvent(E_TELEMETRY_MUGSHOT_GAMERPIC, 0);
+            mpNetworkModule->GetNetworkManager()->CaptureTelemetryEvent(E_TELEMETRY_MUGSHOT_GAMERPIC, static_cast<const char*>(0));
         }
 
         meImageTypeToSend = BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_COUNT;

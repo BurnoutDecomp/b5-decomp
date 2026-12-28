@@ -237,8 +237,8 @@ namespace ModelInstanceCollector
     // BeginInstanceCollection @ 0x827E6E58  (36 instructions)
     //
     // Latch the pass parameters and open the collection. Store order is exactly
-    // the asm's (frame, viewProj, modelOnlyList, opaqueList, transparentList,
-    // length=0, preZList, zOnlyPath, flag=1) at 0x827E6EB8..0x827E6EDC.
+    // the asm's at 0x827E6EB8..0x827E6EDC; the PS3 lines :670 .. :680 give the order
+    // of the statements.
     // =========================================================================
     void BeginInstanceCollection(CgsGraphics::DispatchFrame* lpDispatchFrame,
                                  const rw::math::vpu::Matrix44* lpCameraViewProjection,
@@ -255,9 +255,10 @@ namespace ModelInstanceCollector
         siModelOnlyDisplayList          = liModelOnlyDisplayList;
         siOpaqueList                    = liOpaqueList;
         siTransparentList               = liTransparentList;
-        siInstanceRenderingBufferLength = 0;
         su8PreZList                     = lu8PreZList;
         sbEnableZOnlyRenderPath         = lbEnableZOnlyRenderPath;
+        // CgsModel.cpp:678 on the PS3, behind the two flags: the last global named first here is the anchor of all of them (0x83010F98).
+        siInstanceRenderingBufferLength = 0;
         sbIsDuringInstanceCollection    = true;
     }
 

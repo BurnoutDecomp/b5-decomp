@@ -75,6 +75,21 @@ namespace
     const CgsID KID_INGAME_MESSAGE = 0x7E1706CFB9FCCCC0ULL;
 }
 
+// The class's constants in DWARF's order (BrnInGameMessageRenderer.h:296 .. :341, cpp:41 .. :67); ARTIST holds them back to back at
+// 0x82054F1C .. 0x82054F5F. K_MESSAGE_FADEIN_TIME, K_MESSAGE_LEFT and K_MESSAGE_RIGHT are read by no function; their values are
+// ARTIST's words at 0x82054F20, 0x82054F30 and 0x82054F34. DWARF's K_MESSAGE_TOP (:333) has no word there. The delay's readers use the
+// pooled 0.8f (0x820573F0), DrawMessages reads the height and the start position from memory (0x82455BC0, 0x82455BE0).
+const f32 InGameMessageRenderer::K_MESSAGE_DELAY_TIME = 0.8f;
+const f32 InGameMessageRenderer::K_MESSAGE_FADEIN_TIME = 0.3f;
+const f32 InGameMessageRenderer::K_MESSAGE_FADEOUT_TIME = 0.3f;
+const f32 InGameMessageRenderer::K_BACKGROUND_MAX_ALPHA = 128.0f;
+const f32 InGameMessageRenderer::K_MESSAGE_MAX_ALPHA = 255.0f;
+const f32 InGameMessageRenderer::K_MESSAGE_LEFT = 0.0f;
+const f32 InGameMessageRenderer::K_MESSAGE_RIGHT = 1280.0f;
+const f32 InGameMessageRenderer::K_MESSAGE_HEIGHT = 44.0f;
+const f32 InGameMessageRenderer::K_MESSAGE_START_POS_X = 1280.0f;
+const f32 InGameMessageRenderer::K_MESSAGE_SCROLL_SPEED[8] = { -200.0f, -200.0f, -200.0f, -200.0f, -200.0f, -300.0f, -400.0f, -200.0f };
+
 // DWARF BrnInGameMessageRenderer.cpp:67 `extern const float32_t KF_DEFAULT_MESSAGE_GAP` (100.0f: ARTIST's loads of it read
 // 0x820049E0) seeds the class static below (cpp:68) and is the floor AddNewMessage and DrawMessages use.
 const f32 InGameMessageRenderer::KF_DEFAULT_MESSAGE_GAP = 100.0f;
@@ -91,19 +106,6 @@ rw::RGBA InGameMessageRenderer::K_MARKER_COLOURS_ORANGE(255, 180, 0, 255);
 // DWARF BrnInGameMessageRenderer.cpp:72 `extern RGBA K_BACKGROUND_COLOURS_BLACK` (a class member, not const):
 // ARTIST holds 0xFF000000 at 0x82F25BB4 and DrawBackground copies it into its colour local.
 rw::RGBA InGameMessageRenderer::K_BACKGROUND_COLOURS_BLACK(0, 0, 0, 255);
-
-// DWARF BrnInGameMessageRenderer.cpp:41: the fade-out time; ARTIST reads 0.3f from 0x82054F24 where it is used.
-const f32 InGameMessageRenderer::K_MESSAGE_FADEOUT_TIME = 0.3f;
-// ARTIST 0x82054F28 and 0x82054F2C, 0x82054F40; the delay is the pooled 0.8f 0x820573F0 where it is used.
-const f32 InGameMessageRenderer::K_MESSAGE_DELAY_TIME = 0.8f;
-const f32 InGameMessageRenderer::K_BACKGROUND_MAX_ALPHA = 128.0f;
-const f32 InGameMessageRenderer::K_MESSAGE_MAX_ALPHA = 255.0f;
-const f32 InGameMessageRenderer::K_MESSAGE_SCROLL_SPEED[8] = { -200.0f, -200.0f, -200.0f, -200.0f, -200.0f, -300.0f, -400.0f, -200.0f };
-
-// DWARF BrnInGameMessageRenderer.cpp:52 / :54 `extern const float32_t K_MESSAGE_HEIGHT / K_MESSAGE_START_POS_X`: ARTIST
-// reads both from memory (DrawMessages 0x82455BC0 / 0x82455BE0 `lfs` off a hoisted `lis`), 44.0f at 0x82054F38 and 1280.0f at 0x82054F3C.
-const f32 InGameMessageRenderer::K_MESSAGE_START_POS_X = 1280.0f;
-const f32 InGameMessageRenderer::K_MESSAGE_HEIGHT = 44.0f;
 
 // DWARF BrnInGameMessageRenderer.cpp:83..:85 / :125: ARTIST holds the three strings back to back at 0x82054FC0 /
 // 0x82054FD8 / 0x82054FE0 and the four breaking-news ids (RRULES_TKR_NFLASH, _FMFEED, _FMNEWS, _FMSERV) behind the

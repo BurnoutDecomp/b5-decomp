@@ -1386,7 +1386,7 @@ namespace BrnNetwork
                 lpStateManager->StartFreeBurnLobbyGameMode(false, false, false, false);
             }
 
-            lpStateManager->mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_GAME_CREATED, 0);
+            lpStateManager->mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_GAME_CREATED, static_cast<const char*>(0));
 
             BrnNetworkManager* lpNetworkManager = lpStateManager->mpNetworkManager;
             lpNetworkManager->GetVersionDisplay()->SetGameServerGame(
@@ -1488,7 +1488,7 @@ namespace BrnNetwork
             lpStateManager->StartFreeBurnLobbyGameMode(false, false, lpStateManager->mbForceStartFreeburnLobby, false);
             lpStateManager->mbForceStartFreeburnLobby = false;
 
-            lpStateManager->mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_GAME_JOINED, 0);
+            lpStateManager->mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_GAME_JOINED, static_cast<const char*>(0));
 
             BrnNetworkManager* lpNetworkManager = lpStateManager->mpNetworkManager;
             lpNetworkManager->GetVersionDisplay()->SetGameServerGame(
@@ -1568,7 +1568,7 @@ namespace BrnNetwork
                 }
             }
 
-            lpStateManager->mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_GAME_LEFT, 0);
+            lpStateManager->mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_GAME_LEFT, static_cast<const char*>(0));
             lpStateManager->mpNetworkManager->GetVersionDisplay()->SetGameServerGame(false);
             lpStateManager->mpNetworkManager->GetStartTimeManager()->PrepareStartTime();
 
@@ -4750,7 +4750,7 @@ namespace BrnNetwork
                     mpNetworkManager->GetLaunchManager()->Start();
                     mpNetworkManager->OnGameLaunching();
                     meState = E_STATE_LAUNCHING;
-                    mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_GAME_STARTED, 0);
+                    mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_GAME_STARTED, static_cast<const char*>(0));
                 }
                 else if (mpNetworkManager->GetServerInterface()->NativeServerInterface::GetStatus(
                              CgsNetwork::E_COMPONENTS_GAMES) == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_IDLE)
