@@ -35,22 +35,19 @@ namespace vpu
     // 0x8223F4B4..0x8223F60C.
     __forceinline Quaternion SLerp(Quaternion::InParam quat1, Quaternion::InParam quat2, VecFloat::InParam t)
     {
-        Quaternion from = quat1;
-        VecFloat cosTheta = Dot(quat1, quat2);
-        if (cosTheta < GetVecFloat_Zero())
+        Quaternion v0temp = quat1;
+        VecFloat dp = Dot(quat1, quat2);
+        if (dp < GetVecFloat_Zero())
         {
-            from = Negate(from);
-            cosTheta = -cosTheta;
+            v0temp = Negate(v0temp);
+            dp = -dp;
         }
-        if (cosTheta > Cos(VecFloat(::rw::math::fpu::VECTOR_MIN_SLERP_ANGLE)))
+        if (dp > Cos(VecFloat(::rw::math::fpu::VECTOR_MIN_SLERP_ANGLE)))
         {
-            return Lerp(from, quat2, t);
+            return Lerp(v0temp, quat2, t);
         }
-        const VecFloat theta = ACos(cosTheta);
-        const VecFloat sinTheta = Sin(theta);
-        const VecFloat beta = Sin((GetVecFloat_One() - t) * theta) / sinTheta;
-        const VecFloat alpha = Sin(t * theta) / sinTheta;
-        return Quaternion(__vaddfp(__vmulfp(from.mV, beta.mV), __vmulfp(quat2.mV, alpha.mV)));
+        VecFloat theta = ACos(dp);
+        return Add(Mult(v0temp, Sin((GetVecFloat_One() - t) * theta) / Sin(theta)), Mult(quat2, Sin(t * theta) / Sin(theta)));
     }
 
     // quaternion_operation_platform_inline.h:99: the interpolation without the shortest-arc and near-parallel tests of

@@ -991,18 +991,18 @@ bool BehaviourRoadRunner::PostCollisionUpdate(Camera& /*lrCamera*/, const Behavi
 {
     bool lbOccludedThisFrame = false;   // DWARF :914
 
-    if (mLineTestFineA.HasPackage() && mLineTestFineA.GetPackage()->GetNumIntersections() > 0)
+    if (mLineTestFineA.HasPackage() && mLineTestFineA.GetPackage()->miNumIntersections > 0)
     {
         const CgsSceneManager::SceneManagerIO::OutEventLineTestFineResult& lResult = *mLineTestFineA.GetPackage();   // DWARF :925
-        for (s32 liLoop = 0; liLoop < lResult.GetNumIntersections(); ++liLoop)
+        for (s32 liLoop = 0; liLoop < lResult.miNumIntersections; ++liLoop)
         {
             BrnWorld::CollisionTag lTag;
-            lTag.Construct(lResult.GetIntersection(liLoop).mu16MaterialTag, lResult.GetIntersection(liLoop).mu16GroupTag);
+            lTag.Construct(lResult.GetIntersections()[liLoop].mu16MaterialTag, lResult.GetIntersections()[liLoop].mu16GroupTag);
             if (lTag.GetSurfaceId() != BrnWorld::KU8_COLLISION_INVISIBLE_SURFACE_ID)
             {
-                const rw::math::vpu::Vector3 lPoint = lResult.GetIntersection(liLoop).mPosition;
+                const rw::math::vpu::Vector3 lPoint = lResult.GetIntersections()[liLoop].mPosition;
                 const rw::math::vpu::Vector3 lPointInFixationSpace = rw::math::vpu::TransformPoint(lPoint, mWorldToFixation);
-                const bool lbPointInBoundingBox = rw::math::vpu::CompAllTrue(rw::math::vpu::CompLessEqual(
+                bool lbPointInBoundingBox = rw::math::vpu::CompAllTrue(rw::math::vpu::CompLessEqual(
                     rw::math::vpu::Abs(lPointInFixationSpace), rw::math::vpu::GetVector3_One())).GetBool();
                 if (!lbPointInBoundingBox)
                 {
@@ -1012,18 +1012,18 @@ bool BehaviourRoadRunner::PostCollisionUpdate(Camera& /*lrCamera*/, const Behavi
         }
     }
 
-    if (mLineTestFineB.HasPackage() && mLineTestFineB.GetPackage()->GetNumIntersections() > 0)
+    if (mLineTestFineB.HasPackage() && mLineTestFineB.GetPackage()->miNumIntersections > 0)
     {
         const CgsSceneManager::SceneManagerIO::OutEventLineTestFineResult& lResult = *mLineTestFineB.GetPackage();   // DWARF :996
-        for (s32 liLoop = 0; liLoop < lResult.GetNumIntersections(); ++liLoop)
+        for (s32 liLoop = 0; liLoop < lResult.miNumIntersections; ++liLoop)
         {
             BrnWorld::CollisionTag lTag;
-            lTag.Construct(lResult.GetIntersection(liLoop).mu16MaterialTag, lResult.GetIntersection(liLoop).mu16GroupTag);
+            lTag.Construct(lResult.GetIntersections()[liLoop].mu16MaterialTag, lResult.GetIntersections()[liLoop].mu16GroupTag);
             if (lTag.GetSurfaceId() != BrnWorld::KU8_COLLISION_INVISIBLE_SURFACE_ID)
             {
-                const rw::math::vpu::Vector3 lPoint = lResult.GetIntersection(liLoop).mPosition;
+                const rw::math::vpu::Vector3 lPoint = lResult.GetIntersections()[liLoop].mPosition;
                 const rw::math::vpu::Vector3 lPointInFixationSpace = rw::math::vpu::TransformPoint(lPoint, mWorldToFixation);
-                const bool lbPointInBoundingBox = rw::math::vpu::CompAllTrue(rw::math::vpu::CompLessEqual(
+                bool lbPointInBoundingBox = rw::math::vpu::CompAllTrue(rw::math::vpu::CompLessEqual(
                     rw::math::vpu::Abs(lPointInFixationSpace), rw::math::vpu::GetVector3_One())).GetBool();
                 if (!lbPointInBoundingBox)
                 {

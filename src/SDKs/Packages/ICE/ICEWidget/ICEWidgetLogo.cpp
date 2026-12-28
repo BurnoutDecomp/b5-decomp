@@ -89,17 +89,17 @@ namespace ICE
         const Angle leAngle(lfRadians);
         const f32 lfSin = ICEMath::Sin(leAngle);     // the oscillation source
 
-        // Advance + wrap the phase for next frame (`(timer + 1) % 60`).
         miTimer = (miTimer + 1) % KI_ICE_LOGO_PERIOD;
-
-        // --- pulse magnitude: lower-clamp -(sin), then map to a half-height -----
-        // fsel f10,f10,f11,f1: `(-sin >= 0) ? floor : sin`.
-        const f32 lfNegSin = -lfSin;
-        const f32 lfClamped = (lfNegSin >= 0.0f) ? 0.0f : lfSin;
+        f32 lfClamped;
+        if (-lfSin >= 0.0f)
+        {
+            lfClamped = 0.0f;
+        }
+        else
+        {
+            lfClamped = lfSin;
+        }
         const f32 lfHalfHeight = ((lfClamped * 0.2f) + 0.8f) * 32.0f;
-
-        // The pulsed quad (mfX, mfY +/- the oscillating half-height) ARTIST builds on the stack
-        // (0x8253474C..0x82534930) and never hands to RenderPoly.
         Poly lPoly;
         lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = mfX - lfHalfHeight;
         lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = mfX + lfHalfHeight;

@@ -1990,28 +1990,25 @@ void cParticleEmitter::Emit(cParticleRandomSeed& aSeed,
         bool lbAllocatedParticle = ParticleInsert(lpBuck, &lMat, lVel, aTime, aSeed, lIndex, lCurrentLocatorTime);
         if (lbAllocatedParticle)
         {
-            break;
+            SpawnSubEmitter(lpBuck, 0, lCurrentLocatorTime);
+            return;
         }
         lpPrevBuck = lpBuck;
         lpBuck = lpBuck->GetEmitterNext();
     }
 
-    if (lpBuck == 0)
+    // 0x82914F6C..0x82914FD0: no free slot anywhere, so a fresh bucket is taken and linked on. The PS3 lines go from the loop's
+    // head (:762) to this call (:779) without a test, and from the insertion (:789) to SpawnSubEmitter (:790) without a brace.
+    lpBuck = cParticleBucketManager::Instance().AllocateBucket(mpDescriptor->mLodGroup, aTime,
+                                                               mpDescriptor->GetRequiredBucketType());
+    if (lpBuck != 0)
     {
-        // asm 0x82914F6C..0x82914FD0 -- no free slot anywhere: take a fresh bucket and link it on.
-        lpBuck = cParticleBucketManager::Instance().AllocateBucket(mpDescriptor->mLodGroup, aTime,
-                                                                   mpDescriptor->GetRequiredBucketType());
-        if (lpBuck == 0)
-        {
-            return;
-        }
         BucketInsert(lpBuck);
         u32 lIndex = 0;
         lpBuck->SetEmitter(this);
         ParticleInsert(lpBuck, &lMat, lVel, aTime, aSeed, lIndex, lCurrentLocatorTime);
+        SpawnSubEmitter(lpBuck, 0, lCurrentLocatorTime);
     }
-
-    SpawnSubEmitter(lpBuck, 0, lCurrentLocatorTime);
 }
 
 // ================================================================================================

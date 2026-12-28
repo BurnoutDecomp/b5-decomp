@@ -207,12 +207,15 @@ namespace BrnDirector
                 case GameState::E_DRIVETHRU_TUNING_SHOP:
                     lpShotGroup = &lSharedInfo.mpDirectorResourceManager->GetDriveThruTuningShopGroup();
                     break;
+                case GameState::E_DRIVETHRU_TIRE_SHOP:
+                    lpShotGroup = &lSharedInfo.mpDirectorResourceManager->GetDriveThruTyreShopGroup();
+                    break;
                 default:
-                    // ARTIST streams "unhandled drivethru type: <n>" (no newline) into the global assert buffer (:111) and
-                    // falls into the E_DRIVETHRU_TIRE_SHOP arm, which sits after it (0x8226EAD8 falls to 0x8226EB28).
+                    // ARTIST streams "unhandled drivethru type: <n>" (no newline) into the global assert buffer (:111). The group
+                    // is chosen again behind it: the compiler joins the two arms (0x8226EAD8 falls to 0x8226EB28), and the
+                    // registers of 0x8226E948 and 0x8226EAAC count both. PS3 :111 is the last line of the switch.
                     CGS_FAIL_STREAM_AT("unhandled drivethru type: " << static_cast<s32>(lSharedInfo.mpGameState->meDriveThruType),
                                        CGS_ARTIST_FILE, 111);
-                case GameState::E_DRIVETHRU_TIRE_SHOP:
                     lpShotGroup = &lSharedInfo.mpDirectorResourceManager->GetDriveThruTyreShopGroup();
                     break;
                 }

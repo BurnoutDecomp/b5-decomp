@@ -42,7 +42,7 @@ namespace vpu
     __forceinline Quaternion Mult(Quaternion::InParam q, VecFloat::InParam s)   // always_inline in the SDK (`inline __attribute__ ((always_inline))`)
     {
         VectorIntrinsic ret;
-        ret = __vmaddfp(q.mV, s.mV, __vspltisw(0));
+        ret = __vmulfp(q.mV, s.mV);
         return Quaternion(ret);
     }
 
